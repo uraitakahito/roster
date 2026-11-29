@@ -22,7 +22,7 @@ import { envOf } from './env.ts';
  * gen/gen.sh の DEFS の castlist の tag は、定義の file が替わった版（注釈だけの変わりも含む）で上げるので、これより古いことがある）。
  * castlist の release を出したら、ここと試験の版を上げる（決まりは docs の開発の「castlist を上げる時」と、castlist の docs の「release を出す」）。
  */
-export const CASTLIST_VERSION = 'v2.2.0';
+export const CASTLIST_VERSION = 'v2.2.2';
 /** castlist の volume（1.0.0 から）。 */
 export const CASTLIST_VOLUME = 'castlist-data-v1';
 /** castlist の docs（動かし方）。 */
