@@ -307,7 +307,7 @@ castlist（アクターの台帳）と pagetray（ページの置き場）の画
 
 ## 使用量を見る画面（hexascope）
 
-AI の使用量（トークンと額）を、見る人が選んだ欄で見る画面（別の repo の [hexascope](https://github.com/uraitakahito/hexascope)。egui の WebAssembly。AI-46）。castlist の `ListUsage`（`GET /api/usage`）を読むだけの中継を持つ。data は持たない（DB も volume も無い）。Apple Container（`container` CLI）で動かし、`127.0.0.1` だけで待ち受ける。起こす・止める・版を上げるのは DevOps Engineer 担当で、命令は `roster infra run hexascope -- <命令>` で打つ（hexascope の repo の `.claude/roles/config.jsonc` が、環境 `hexascope` を「TPM に相談」の手続きで宣言している。callboard と同じく、roster は project の folder の直下の folder の宣言も合わせて読む）。
+AI の使用量（トークンと額）を、見る人が選んだ欄で見る画面（別の repo の [hexascope](https://github.com/uraitakahito/hexascope)。egui の WebAssembly。AI-46）。castlist の `ListUsage`（`GET /api/usage`）を読むだけの中継を持つ。data は持たない（DB も volume も無い）。Apple Container（`container` CLI）で動かし、`127.0.0.1` だけで待ち受ける。起こす・止める・版を上げるのは DevOps Engineer 担当で、命令は `roster infra run hexascope -- <命令>` で打つ（hexascope の repo の `.claude/roles/config.jsonc` が、環境 `hexascope` を「TPM に相談」の手続きで宣言している。hexascope の本体は project の folder の外（`ai` の隣の `hexascope`）にあり、project の folder の設定の `folders` に `../hexascope` と書いて、その宣言を合わせて読む。[設定](/configuration/#直下の-folder-の設定)の「直下の folder の設定」）。
 
 | 物 | 値 |
 |---|---|
@@ -336,7 +336,7 @@ AI の使用量（トークンと額）を、見る人が選んだ欄で見る�
 - **確かめる**: hexascope の docs の「[確かめる](https://uraitakahito.github.io/hexascope/run.html#確かめる)」を、1 から 6 まで流す（`/healthz` の `version` が起こした版（`.hexascope-version` の `@` の前）で `web` が `built` か・`127.0.0.1:8804` だけに開いているか・入口の画面・記録の頭の行）。castlist の版が 2.1.0 より古くないことも見る。
 - **止まっている時**: 使用量の画面が開けないだけで、担当の仕事と castlist は止まらない（hexascope は castlist を読むだけ）。止めるのは `roster infra run hexascope -- container stop hexascope`（「TPM に相談」の手続き）。roster を動かす機械を起こし直すと止まったままになるので、`roster infra run hexascope -- container start hexascope` で起こし、「確かめる」をする。
 - **版を上げる**: hexascope の新しい版が出て、この repo の `.hexascope-version` が上がった時（上げ方は [開発](/development/#hexascope使用量を見る画面とのつなぎ)の「hexascope を上げる時」）。castlist がその版の要る版より古ければ、先にそちらを上げる（castlist を上げるのは Product Manager）。その後、container を消して、新しい版で起こし直す（data が無いので、写しも移行も要らない）。
-- **戻す**: この repo の `.hexascope-version` を前の版に戻す PR を先に入れてから、前の版の image で起こし直す（版の file が新しいままだと、次に起こし直す時に、また新しい版で起こしてしまう）。0.4.0 以前（前の名 usagescope の版）へ戻す時は、前の名で起こす（hexascope の docs の「動かす」の「止める・起こし直す・版を上げる」）: image は `ghcr.io/uraitakahito/usagescope:<版>`（package を消した後は手元の image の倉の物）、聞く先は `USAGESCOPE_CASTLIST_URL`、container の名は `usagescope`（container に触る命令の頭は `roster infra run usagescope --`）、版の file は `.usagescope-version`。hexascope の repo の `.claude/roles/config.jsonc` から `infra.usagescope` の宣言をもう消していたら、先にそれを戻す PR を入れる（宣言が無いと、`roster infra run usagescope` が断る）。
+- **戻す**: この repo の `.hexascope-version` を前の版に戻す PR を先に入れてから、前の版の image で起こし直す（版の file が新しいままだと、次に起こし直す時に、また新しい版で起こしてしまう）。0.4.0 以前（前の名 usagescope の版）へ戻す時は、前の名で起こす（hexascope の docs の「動かす」の「止める・起こし直す・版を上げる」）: image は `ghcr.io/uraitakahito/usagescope:<版>`（package を消した後は手元の image の倉の物）、聞く先は `USAGESCOPE_CASTLIST_URL`、container の名は `usagescope`（container に触る命令の頭は `roster infra run usagescope --`）、版の file は `.usagescope-version`。hexascope の repo の `.claude/roles/config.jsonc` から `infra.usagescope` の宣言をもう消していたら、先にそれを戻す PR を入れ、hexascope の本体（project の folder の設定の `folders` が名指す作業の木）を `git pull --ff-only` してから起こす（宣言は GitHub の main でなく本体の作業の木から読まれるので、pull しないと、merge しても `roster infra run usagescope` は断ったまま）。
 
 ## メッセージキュー（NATS）
 
