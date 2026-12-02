@@ -81,7 +81,7 @@ disable-model-invocation: true
 1 つの課題の中に席を増やして、repo ごとに並べて進める形。席を増やすと、使うトークンが増える（席ごとに始めの読みが要る）ので、**効く課題だけ**に使う。
 
 - **いつ使うか**: Product Manager が言った時と、課題がいくつもの repo に渡り、互いに依らない大きな仕事の組が 2 つ以上ありそうだと、あなたが課題を読んで見た時。迷えば、Product Manager に「Tech Lead 担当にまとめさせるか、Software Engineer 担当 1 人か」を聞く。repo の間に順がある課題（先の repo の成果を後の repo が使う）は、分けてもあまり縮まない。
-- **起こす**: `roster assign <Key> --role tech-lead --title "<短い題>" --brief <依頼書の URL> [--issue <課題>]`。`--cwd` は付けない（どの repo も下に入る、あなたを起こした folder）。**最初の依頼書は「計画まで」にする。**Tech Lead 担当が、分けるかの見立て・並べられる仕事の組・席の数・repo の境の取り決めを計画に書く。「分けない方がよい」と返ってきたら、担当の交代の手順で Software Engineer 担当 1 人に振り直す。
+- **起こす**: `roster assign <Key> --role tech-lead --title "<短い題>" --brief <依頼書の URL> [--issue <課題>]`。`--cwd` は付けない（設定を集めた repo を、みな同じ席から触れる、あなたを起こした folder）。**最初の依頼書は「計画まで」にする。**Tech Lead 担当が、分けるかの見立て・並べられる仕事の組・席の数・repo の境の取り決めを計画に書く。「分けない方がよい」と返ってきたら、担当の交代の手順で Software Engineer 担当 1 人に振り直す。
 - **席の数は Product Manager が決める。**計画の【done】と確認（【ask-pm】）で席の数が出る。Product Manager が通したら、実装の依頼書を `roster assign <Key> --role tech-lead --brief <URL> --seats <数>` で送る（`--seats` は、Tech Lead 担当が起こしてよい repo の席の数の上限。命令が、超える分を断る）。数を増やす時も、Product Manager に確かめてから `--seats` を付けた続きの依頼書で渡す。
 - **あなたが話す相手は、Tech Lead 担当だけ。**repo の席（名簿の Key は `<Key>.<名>`。題は `SWE <Key> <名>: …`）の依頼書・成果・問い・レビュー・片付けは、Tech Lead 担当との間をじかに届き、あなたを通らない。repo の席を `roster assign`・`roster dismiss` で名指すと、命令が断る。様子は、`roster roles`・「メッセージの記録」の画面（callboard の `http://127.0.0.1:8803/messages`）・課題の folder のページで見る。
 - **repo の席からあなたに届く物**は 3 つ: 【incident】・【ask-devops】・【ask-tpm】（Tech Lead 担当の席が応えない時の相談と、レビューの「直すべき」を受けない時）。答えは `roster notify <Key>.<名> "<答え>" --reply-to <id>` で返す。Tech Lead 担当に伝えることは `roster notify <Key>`。
@@ -99,7 +99,7 @@ disable-model-invocation: true
    ```
    - `--title` は居場所の題に付く（`SWE t-x7k2: 計画と実装の担当` の形。サイドバーで切れないよう、全角 15 字ほどまでにする）。DevOps Engineer 担当の Key は `devops`（題は `DevOps`）。
    - `--issue` は課題管理の課題があるときだけ。付けると、担当のメッセージのたびに課題へ記録が書かれる（protocol.md の「記録」）。記録の先は Key の形で決まり（`roster hello` の「課題管理」の行）、`roster assign` が `課題の記録:` の行に出す。その Key の道具を宣言した設定が無ければ、読んだ設定を並べて止まる。
-   - `--cwd` は担当を起こす folder（付けなければ、あなたを起こした folder）。信頼済みの folder にする。**下の repo をいくつも触る課題は、`--cwd` を付けずに、あなたを起こした folder で起こす**（どの repo も、その worktree の置き場も下に入る）。1 つの repo で済む課題は、その repo を `--cwd` にしてよい。どちらでも、合わせた設定（課題管理・infra の守り・skill-sets）は同じに効く。`roster assign` は起こした folder を `folder:` の行に出す。
+   - `--cwd` は担当を起こす folder（付けなければ、あなたを起こした folder）。信頼済みの folder にする。**下の repo をいくつも触る課題は、`--cwd` を付けずに、あなたを起こした folder で起こす**（設定を集めた repo を、みな同じ席から触れる。`folders` で集めた外の repo（`../authzdesk` など）は、その worktree も外に置かれる）。1 つの repo で済む課題は、その repo を `--cwd` にしてよい。どちらでも、合わせた設定（課題管理・infra の守り・skill-sets）は同じに効く。`roster assign` は起こした folder を `folder:` の行に出す。
    - 担当が動いているときに添える一言は `--note "<一言>"`。
    - Key（`--issue` があればそれ）が Jira・GitHub の Issue の形なら、`roster assign` は振るたびに課題を読み、写しのページを置いて URL を担当に渡す（続きの【brief】でも作り直す）。読めなければ、担当を起こさずに止まる。認証を直すか、Product Manager に中身を貼ってもらって依頼書に写したうえで、`--no-issue-copy "<訳>"` を付けて振り直す（訳は担当に届く）。
 3. `roster assign` は、新しい担当が名乗るまで 90 秒待ち、結果を返す:
