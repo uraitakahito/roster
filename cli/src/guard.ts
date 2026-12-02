@@ -82,12 +82,12 @@ const REMOVE_PAGES = /^curl\b.*(?:-X ?|--request[ =])DELETE\b/;
 const REMOVE_ENDPOINTS = ['/api/pages', '/api/files'];
 
 /**
- * 置き場の CLI（pagetray。path で名指した物も）の、ページと file を消す命令: `pagetray page delete`・`pagetray file delete` と、API を直に呼ぶ `pagetray api` の DELETE
- * （method は大文字でも小文字でも通るので、どちらも見る）。
+ * 置き場の CLI（artifact-shelf と、分ける前の pagetray。path で名指した物も）の、ページと file を消す命令: `<CLI> page delete`・`<CLI> file delete` と、
+ * API を直に呼ぶ `<CLI> api` の DELETE（method は大文字でも小文字でも通るので、どちらも見る）。AI-59 で、ページと file は artifact-shelf に移った。
  */
 const PAGETRAY_REMOVE = [
-  /^(?:\S*\/)?pagetray\b.*\b(?:page|file) delete\b/,
-  /^(?:\S*\/)?pagetray\b.*\bapi\b.*(?:-X ?|--method[ =])delete\b/i,
+  /^(?:\S*\/)?(?:pagetray|artifact-shelf)\b.*\b(?:page|file) delete\b/,
+  /^(?:\S*\/)?(?:pagetray|artifact-shelf)\b.*\bapi\b.*(?:-X ?|--method[ =])delete\b/i,
 ];
 
 /** 単純な命令の頭が、担当の打ってはいけない「置き場のページか file を消す命令」か。 */

@@ -436,6 +436,12 @@ describe('置き場の CLI（pagetray）の消す命令', () => {
       'pagetray file delete http://127.0.0.1:8801/p/t-x/files/screen-1.png --yes',
       'pagetray file delete --project p --key t-x --yes',
       'pagetray api -X DELETE /api/files -f project=p',
+      // AI-59: ページと file の置き場の CLI は artifact-shelf になった。
+      `artifact-shelf page delete ${url} --yes`,
+      `~/.local/bin/artifact-shelf page delete ${url} --yes`,
+      'artifact-shelf file delete --project p --key t-x --yes',
+      'artifact-shelf api -X DELETE /api/pages -f project=p',
+      'artifact-shelf api --method=delete /api/files -f project=p',
     ]) {
       const verdict = ask(command, 'software-engineer');
       expect(verdict.allow, command).toBe(false);
@@ -445,6 +451,7 @@ describe('置き場の CLI（pagetray）の消す命令', () => {
 
   test('TPM 担当・読む命令と置く命令・命令でない字・ROSTER_RAW=1 は通す', () => {
     expect(ask(`pagetray page delete ${url} --yes`).allow).toBe(true);
+    expect(ask(`artifact-shelf page delete ${url} --yes`).allow).toBe(true);
     for (const command of [
       'pagetray page list --key t-x',
       `pagetray page view ${url}`,
@@ -457,6 +464,9 @@ describe('置き場の CLI（pagetray）の消す命令', () => {
       `echo "pagetray page delete ${url} --yes"`,
       'git commit -m "docs: pagetray page delete の使い方"',
       `ROSTER_RAW=1 pagetray page delete ${url} --yes`,
+      'artifact-shelf page list --key t-x',
+      'artifact-shelf file put screen.png --project p --key t-x --reviewed',
+      'artifact-shelf api /api/pages -f project=p',
     ]) expect(ask(command, 'software-engineer').allow, command).toBe(true);
   });
 });

@@ -47,6 +47,14 @@ export function pagesUrl(env: NodeJS.ProcessEnv): string {
   return (envOf(env, 'PAGES_URL') || DEFAULT_PAGES_URL).replace(/\/+$/, '');
 }
 
+/**
+ * 送った記録の写し（PutMessage）を置く先の URL（末尾の / は落とす）。$ROSTER_MESSAGES_URL、無ければページの置き場と同じ（pagetray 2.x は 1 つの口で両方を持つ）。
+ * AI-59 で、ページと file は artifact-shelf（8801）に、メッセージの記録は pagetray（新しい口）に分かれる。
+ */
+export function messagesUrl(env: NodeJS.ProcessEnv): string {
+  return (envOf(env, 'MESSAGES_URL') || pagesUrl(env)).replace(/\/+$/, '');
+}
+
 /** URL が置き場（今の URL か、前の置き場の URL）を指していれば、置き場の中の path（頭の / は無し。`?` と `#` から後は落とす）。違えば undefined。 */
 export function inStore(env: NodeJS.ProcessEnv, url: string): string | undefined {
   const base = [pagesUrl(env), ...LEGACY_PAGES_URLS].find(b => url.startsWith(`${b}/`));
@@ -103,8 +111,8 @@ const OUTDATED = '置き場が、この roster の呼ぶ操作を持たない（
  * （本文は shape で JSON の形にした字、code は状態の数）。答えの無い物と、2xx なのに本文を読めない答えは 000（つながらない時と同じ）。
  * 誤りの答えの本文は `{"error": <message>}`（reason が読む形）にする。送り手を断った 400（fieldList に /actorRef）には unknownSender を付ける。
  */
-async function viaPagetray<O extends { $metadata: { httpStatusCode?: number } }>(ctx: Context, send: (client: Pagetray.PagetrayClient, api: typeof Pagetray, options: { abortSignal: AbortSignal }) => Promise<O>, shape: (out: O) => unknown, wait = Number(TIMEOUT) * 1000): Promise<Reply> {
-  const sent = await sendOnce(() => ctx.clients.pagetray(pagesUrl(ctx.env)), (client, options) => send(client, pagetrayApi(), options), { server: 'pagetray', wait, outdated: OUTDATED });
+async function viaPagetray<O extends { $metadata: { httpStatusCode?: number } }>(ctx: Context, send: (client: Pagetray.PagetrayClient, api: typeof Pagetray, options: { abortSignal: AbortSignal }) => Promise<O>, shape: (out: O) => unknown, wait = Number(TIMEOUT) * 1000, base = pagesUrl(ctx.env)): Promise<Reply> {
+  const sent = await sendOnce(() => ctx.clients.pagetray(base), (client, options) => send(client, pagetrayApi(), options), { server: 'pagetray', wait, outdated: OUTDATED });
   if (sent.kind === 'down') return { body: '', code: '000', ...(sent.status === undefined ? {} : { unreadable: sent.status }) };
   if (sent.kind === 'failed') return { body: JSON.stringify({ error: sent.message }), code: String(sent.code), ...(unknownSender(sent) ? { unknownSender: true } : {}) };
   return { body: JSON.stringify(shape(sent.out)), code: String(sent.out.$metadata.httpStatusCode ?? 200) };
@@ -211,7 +219,7 @@ export async function pagesRequest(ctx: Context, request: PagesRequest): Promise
     case 'PutMessage': {
       const { message } = request;
       // 答えの記録は使わない（呼ぶ側は、置けたか（201・200）だけを見る）。
-      return viaPagetray(ctx, (client, api, options) => client.send(new api.PutMessageCommand({ ...input, ...message } as unknown as Pagetray.PutMessageCommandInput), options), () => ({}), MESSAGE_WAIT);
+      return viaPagetray(ctx, (client, api, options) => client.send(new api.PutMessageCommand({ ...input, ...message } as unknown as Pagetray.PutMessageCommandInput), options), () => ({}), MESSAGE_WAIT, messagesUrl(ctx.env));
     }
   }
 }
