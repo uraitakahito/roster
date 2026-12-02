@@ -16,13 +16,8 @@ import { ROLE_NAMES, type RoleName } from './protocol.ts';
 import { isRepoSeat, readRole } from './roster.ts';
 import { TpmError } from './skill-sets.ts';
 import { envOf } from './env.ts';
+import { pinnedImage } from './images.ts';
 
-/**
- * castlist が止まっている時に Product Manager へ出す `container run` の image の版（`.castlist-version` の版と揃える。
- * gen/gen.sh の DEFS の castlist の tag は、定義の file が替わった版（注釈だけの変わりも含む）で上げるので、これより古いことがある）。
- * castlist の release を出したら、ここと試験の版を上げる（決まりは docs の開発の「castlist を上げる時」と、castlist の docs の「release を出す」）。
- */
-export const CASTLIST_VERSION = 'v2.2.2';
 /** castlist の volume（1.0.0 から）。 */
 export const CASTLIST_VOLUME = 'castlist-data-v1';
 /** castlist の docs（動かし方）。 */
@@ -270,28 +265,48 @@ const portOf = (url: string): string => new URL(url).port || '80';
 /** castlist の container の名（0.1.1 から。同じ network の container が DNS の domain box で名で引く）。 */
 export const CASTLIST_CONTAINER = 'castlist.box';
 /** 0.1.0 の docs の container の名。この名で動かしている間は、この名で起こし直す。 */
-const LEGACY_CONTAINER = 'castlist';
+export const LEGACY_CASTLIST_CONTAINER = 'castlist';
 
 /** container が在るか（`container inspect <名>` が通る。読むだけの命令）。 */
 const exists = (ctx: Pick<Context, 'exec'>, name: string): boolean => ctx.exec('container', ['inspect', name]).status === 0;
 
 /**
- * castlist が止まっている時に、Product Manager が自分の terminal で打つ 1 行（と、要れば添える行）。
- * 新しい名の container が在れば起こし直し、0.1.0 の名の container だけが在ればその名で起こし直して名を替える docs を添え、どちらも無ければ作って起こす。
+ * castlist の container を作って起こす命令の語（起こし方の在り処はここ 1 つ。止まっている時の 1 行と roster setup が使う）。
+ * image は `.castlist-version` の版と digest で名指す（images.ts）。port は設定の castlist の URL の port。
  */
-export function pmStartLines(ctx: Pick<Context, 'exec'>, url: string): string[] {
+export function castlistRunArgs(root: string, url: string): string[] {
+  return ['container', 'run', '-d', '--name', CASTLIST_CONTAINER, '-p', `127.0.0.1:${portOf(url)}:8080`, '-v', `${CASTLIST_VOLUME}:/data`, '-m', '200M', '-c', '1', pinnedImage(root, 'castlist')];
+}
+
+/**
+ * castlist が止まっている時に、Product Manager が自分の terminal で打つ 1 行（と、要れば添える行）。
+ * 新しい名の container が在れば起こし直し、0.1.0 の名の container だけが在ればその名で起こし直して名を替える docs を添え、どちらも無ければ作って起こす
+ * （どちらも無い機械は新しい機械かもしれないので、roster setup を添える）。
+ */
+export function pmStartLines(ctx: Pick<Context, 'exec' | 'root'>, url: string): string[] {
   if (exists(ctx, CASTLIST_CONTAINER)) return [`container start ${CASTLIST_CONTAINER}`];
-  if (exists(ctx, LEGACY_CONTAINER)) {
+  if (exists(ctx, LEGACY_CASTLIST_CONTAINER)) {
     return [
-      `container start ${LEGACY_CONTAINER}`,
-      `（前の名 ${LEGACY_CONTAINER} で動いています。次に版を上げる時に、名を ${CASTLIST_CONTAINER} にして起こし直します: ${CASTLIST_DOCS}run.html の「版を上げる」）`,
+      `container start ${LEGACY_CASTLIST_CONTAINER}`,
+      `（前の名 ${LEGACY_CASTLIST_CONTAINER} で動いています。次に版を上げる時に、名を ${CASTLIST_CONTAINER} にして起こし直します: ${CASTLIST_DOCS}run.html の「版を上げる」）`,
     ];
   }
-  return [`container run -d --name ${CASTLIST_CONTAINER} -p 127.0.0.1:${portOf(url)}:8080 -v ${CASTLIST_VOLUME}:/data -m 200M -c 1 ghcr.io/uraitakahito/castlist:${CASTLIST_VERSION}`];
+  let run: string;
+  try {
+    run = castlistRunArgs(ctx.root, url).join(' ');
+  }
+  catch (e) {
+    // 版の file が読めなくても、止まっている案内そのものは出す（review-5 の指摘 4）。image の所だけ、読めない訳を書く。
+    run = `（.castlist-version を読めないので、castlist を作る 1 行を出せません: ${e instanceof Error ? e.message : String(e)}）`;
+  }
+  return [
+    run,
+    `（新しい機械なら、この 1 行の代わりに、TPM 担当を起こす project の folder で roster setup を打つと、DNS の domain box から順に、足りない物をみな作ります）`,
+  ];
 }
 
 /** castlist が止まっている時の文。done はしなかった事、after は 1 行の後に続ける行。打つ 1 行は、それだけで 1 行に置く。 */
-export function downMessage(ctx: Pick<Context, 'exec'>, url: string, done: string, after: string[] = []): string {
+export function downMessage(ctx: Pick<Context, 'exec' | 'root'>, url: string, done: string, after: string[] = []): string {
   return [
     `castlist（${url}）が応えません。${done}castlist を起こすのは Product Manager です。Product Manager が自分の terminal で次の 1 行を打ちます（docs: ${CASTLIST_DOCS}）:`,
     ...pmStartLines(ctx, url),
@@ -306,7 +321,7 @@ export const busyMessage = (url: string, done: string): string => `castlist（${
  * 起こす前（roster start・roster assign・roster audit start・roster hello）に、castlist が起きているかを GetHealth（/healthz）で見る。設定が無ければ何もしない。
  * 止まっていれば、done（しなかった事）と Product Manager が打つ 1 行を添えて止める。起きていれば、時計の差が 2 秒を超える時だけ 1 行を返す（止めない）。
  */
-export async function requireUp(ctx: Pick<Context, 'env' | 'config' | 'exec' | 'now' | 'clients'>, done: string, after: string[] = []): Promise<string[]> {
+export async function requireUp(ctx: Pick<Context, 'env' | 'config' | 'exec' | 'root' | 'now' | 'clients'>, done: string, after: string[] = []): Promise<string[]> {
   const url = castlistUrl(ctx);
   if (url === undefined) return [];
   const r = await viaNext(ctx, url, (client, api, options) => client.send(new api.GetHealthCommand({}), options), out => ({ status: out.status, version: out.version, now: out.now?.toISOString() }), HEALTH_TIMEOUT);

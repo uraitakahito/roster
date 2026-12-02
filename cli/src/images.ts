@@ -1,0 +1,50 @@
+// 外の container の image の版と digest。repo の一番上の版の file（`.castlist-version`・`.nats-version`・`.pagetray-version`・`.callboard-version`）が、ただ 1 つの在り処。
+// 形は `v<版>@sha256:<digest>`。起こす 1 行は、tag と digest を並べた参照（`<image>:<tag>@sha256:…`）で書く: digest の確かめが起こす手そのものになり、版は目で読める。
+// Apple Container は、この参照で pull・run し、digest が合わなければ取りに行って落ちる（2026-12-03 t-85wv で、この機械の 1.7.1 で確かめた）。
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { TpmError } from './skill-sets.ts';
+
+/** 版の file の中身。 */
+export interface Pinned {
+  /** 頭に v の付いた版（`v2.2.2`）。 */
+  version: string
+  /** `sha256:` の付いた digest。 */
+  digest: string
+}
+
+/** 版の file の名（`.<名>-version`）を持つ image。 */
+export type PinnedName = 'castlist' | 'pagetray' | 'callboard' | 'nats';
+
+const FORM = /^(v[0-9][0-9A-Za-z.+-]*)@(sha256:[0-9a-f]{64})$/;
+
+/** root（roster の repo）の版の file を読む。形が違えば止める（違う image を起こさない）。 */
+export function readPinned(root: string, name: PinnedName): Pinned {
+  const file = join(root, `.${name}-version`);
+  const text = readFileSync(file, 'utf8').trim();
+  const m = FORM.exec(text);
+  if (m === null) throw new TpmError(`${file} の形が違います（v<版>@sha256:<digest> の 1 行）: ${text}`);
+  return { version: m[1] ?? '', digest: m[2] ?? '' };
+}
+
+/** image の名（tag の前）。nats は Docker Hub の公式の image で、tag に v が付かない。 */
+const REPOS: Record<PinnedName, string> = {
+  castlist: 'ghcr.io/uraitakahito/castlist',
+  pagetray: 'ghcr.io/uraitakahito/pagetray',
+  callboard: 'ghcr.io/uraitakahito/callboard',
+  nats: 'nats',
+};
+
+/** 起こす 1 行に書く image の参照（`<image>:<tag>@sha256:…`）。 */
+export function pinnedImage(root: string, name: PinnedName): string {
+  const p = readPinned(root, name);
+  const tag = name === 'nats' ? p.version.replace(/^v/, '') : p.version;
+  return `${REPOS[name]}:${tag}@${p.digest}`;
+}
+
+/** container が使っている image の参照（`container inspect` の configuration.image.reference）が、版の file と同じ物か（tag か digest が合えば同じと読む）。 */
+export function sameImage(root: string, name: PinnedName, reference: string): boolean {
+  const p = readPinned(root, name);
+  const tag = name === 'nats' ? p.version.replace(/^v/, '') : p.version;
+  return reference.includes(`@${p.digest}`) || reference.endsWith(`:${tag}`);
+}

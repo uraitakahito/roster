@@ -25,6 +25,7 @@ import { registerPr } from './commands/pr.ts';
 import { registerReview } from './commands/review.ts';
 import { hello, inboxNow } from './commands/role-side.ts';
 import { seatAdd, seatBrief, seatClose, seatDismiss, seatNotify } from './commands/seat.ts';
+import { setup } from './commands/setup.ts';
 import { GAP_MINUTES, time } from './commands/time.ts';
 import { assign, close, newKey, roles, type AssignOptions } from './commands/tpm-side.ts';
 import { push } from './commands/push.ts';
@@ -174,6 +175,13 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
     });
   registerIncident(program, print);
   registerAudit(program, print, readStdin);
+  program.command('setup').description('新しい機械で、Product Manager が project の folder で 1 度打つ準備（container system・DNS の domain box・castlist・NATS・pagetray・callboard の無い物だけを順に作り、名でつながるかを確かめる。sudo は box が無い時の 1 行だけ。終了コード: 0 みな在る・1 止まった・10 --check で作る物がある）')
+    .option('--check', '見るだけ（読むだけの命令しか打たない。担当の席からも打てる）')
+    .action(async (o: { check?: boolean }) => {
+      const r = await setup(createContext(), { check: o.check === true });
+      print(r.lines);
+      process.exitCode = r.status;
+    });
 
   const infra = program.command('infra').description('インフラの環境の宣言と承認');
   infra.command('list').description('環境・手続き・承認を出す').action(() => print(infraList(createContext())));
