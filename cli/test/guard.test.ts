@@ -539,6 +539,13 @@ describe('新しい機械の準備の命令（roster setup。t-85wv）', () => {
       'echo y | xargs roster setup',
       'roster setup --check --other',
       'ROSTER_RAW=1 roster setup',
+      // roster を名で書かない形（review-5 の指摘 1）。
+      'node /r/cli/src/cli.ts setup',
+      'pnpm exec tsx /r/cli/src/cli.ts setup',
+      'printf \'y\\n\' | script -q /dev/null env -u CLAUDECODE node /r/cli/src/cli.ts setup',
+      'R=roster; $R setup',
+      '"$(command -v roster)" setup',
+      '`which roster` setup',
     ]) expect(ask(command).allow, command).toBe(false);
   });
 

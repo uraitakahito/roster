@@ -499,11 +499,17 @@ const AUDIT_START = /^roster audit start\b/;
  * 新しい機械の準備の命令（roster setup）か。Product Manager が自分の terminal で打つ物（sudo の手を含む）なので、どの席からも止める（--check だけの時は通す）。
  * 頭の語だけでなく、単純な命令の語のどの位置でも「名が roster の語の直後の setup」を当てる（`env -u CLAUDECODE roster setup` は頭を CLAUDECODE と読み、
  * `script -q /dev/null roster setup`・`timeout 60 roster setup` は前置きの語の表に無いため。splitCommands は sh -c・eval の中も開く。t-85wv の review-1・review-2）。
- * 引用の中の字（`echo "roster setup"`）は 1 つの語なので当たらない。
+ * roster の名は rosterScript で見る（`node …/src/cli.ts setup` も）。名が変数か置き換えの跡の語（`$R setup`・`"$(command -v roster)" setup`）の直後の setup も、
+ * 何が動くか読めないので止める（push の守りと同じ。t-85wv の review-5 の指摘 1）。名が置き換えだけの命令は、頭を整えない scanCommand の形で拾う。
+ * 引用の中の字（`echo "roster setup"`）は 1 つの語なので当たらない。字を出す・読むだけの道具（echo・grep など）の引数は見ない。
  */
 export function setupCall(command: string): boolean {
-  return splitCommands(command).some(words => words.some((word, i) => basename(word) === 'roster' && words[i + 1] === 'setup'
-    && !(words.length === i + 3 && words[i + 2] === '--check')));
+  return [...splitCommandsMarked(command), ...scanCommand(command).marked].some((marked) => {
+    const words = marked.map(w => w.replaceAll(SUBSTITUTED, ''));
+    if (TEXT_TOOLS.has(baseName(words[0]))) return false;
+    return words.some((word, i) => (rosterScript(word) || (marked[i] ?? '').includes(SUBSTITUTED) || word.startsWith('$'))
+      && words[i + 1] === 'setup' && !(words.length === i + 3 && words[i + 2] === '--check'));
+  });
 }
 
 /** pattern で選んだ process に合図を送る命令（引数に依らず止める）。 */

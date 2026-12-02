@@ -291,8 +291,16 @@ export function pmStartLines(ctx: Pick<Context, 'exec' | 'root'>, url: string): 
       `（前の名 ${LEGACY_CASTLIST_CONTAINER} で動いています。次に版を上げる時に、名を ${CASTLIST_CONTAINER} にして起こし直します: ${CASTLIST_DOCS}run.html の「版を上げる」）`,
     ];
   }
+  let run: string;
+  try {
+    run = castlistRunArgs(ctx.root, url).join(' ');
+  }
+  catch (e) {
+    // 版の file が読めなくても、止まっている案内そのものは出す（review-5 の指摘 4）。image の所だけ、読めない訳を書く。
+    run = `（.castlist-version を読めないので、castlist を作る 1 行を出せません: ${e instanceof Error ? e.message : String(e)}）`;
+  }
   return [
-    castlistRunArgs(ctx.root, url).join(' '),
+    run,
     `（新しい機械なら、この 1 行の代わりに、TPM 担当を起こす project の folder で roster setup を打つと、DNS の domain box から順に、足りない物をみな作ります）`,
   ];
 }

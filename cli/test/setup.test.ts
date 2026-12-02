@@ -4,7 +4,8 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, write
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { DNS_CREATE, serviceRuns, setup, type SetupDeps } from '../src/commands/setup.ts';
+import { PassThrough } from 'node:stream';
+import { askFrom, DNS_CREATE, serviceRuns, setup, type SetupDeps } from '../src/commands/setup.ts';
 import type { Context } from '../src/context.ts';
 import type { ExecResult } from '../src/exec.ts';
 import { pinnedImage } from '../src/images.ts';
@@ -289,6 +290,56 @@ describe('roster setup: 新しい機械', () => {
     const r = await setup(ctx, { check: false }, f);
     expect(r.status).toBe(1);
     expect(r.lines.join('\n')).toContain('DNS の domain box');
+  });
+});
+
+describe('roster setup: 前の名と、確かめの URL・[y/N] の読み（review-5）', () => {
+  test('前の名の castlist の後ろで pagetray を作る時は、作る前に止める（前の名は DNS で引けず、作ってもつながらない）', async () => {
+    const { w, ctx } = setupWorld({ ...PRESENT, containers: { 'castlist': 'running', 'roster-nats': 'running', 'callboard': 'running' }, volumes: VOLUMES });
+    const r = await setup(ctx, { check: false }, fakes());
+    expect(r.status).toBe(1);
+    expect(w.printed.join('\n')).toContain('今は前の名 castlist で動かしている（前の名は DNS で引けない）ので、作ってもつながらない');
+    expect(changes(w)).toEqual([]);
+  });
+
+  test('前の名の pagetray の後ろで callboard を作る時も止める', async () => {
+    const { w, ctx } = setupWorld({ ...PRESENT, containers: { 'castlist.box': 'running', 'roster-nats': 'running', 'pagetray': 'running' } });
+    const r = await setup(ctx, { check: true }, fakes());
+    expect(r.status).toBe(1);
+    expect(w.printed.join('\n')).toContain('この container は pagetray.box の名でつなぐが、今は前の名 pagetray で動かしている');
+  });
+
+  test('前の名が在って確かめが通らない時は、案内で前の名を先に挙げる', async () => {
+    const { ctx } = setupWorld({ ...PRESENT, containers: { 'castlist.box': 'running', 'roster-nats': 'running', 'pagetray': 'running', 'callboard': 'running' } });
+    const f = fakes();
+    f.get = url => Promise.resolve(url.endsWith(':8803/') ? { status: 200, body: '<p>つながっています</p><p>届きません</p>' } : { status: 200, body: '{}' });
+    const r = await setup(ctx, { check: false }, f);
+    expect(r.status).toBe(1);
+    expect(r.lines.join('\n')).toContain('前の名（pagetray）で動かしている container がある');
+  });
+
+  test('確かめの URL は roster が使う URL（$ROSTER_PAGES_URL・$ROSTER_CALLBOARD_URL）', async () => {
+    const { ctx } = setupWorld(PRESENT, { env: { ROSTER_PAGES_URL: 'http://127.0.0.1:9801', ROSTER_CALLBOARD_URL: 'http://127.0.0.1:9803' } });
+    const seen: string[] = [];
+    const f = fakes();
+    f.get = (url) => {
+      seen.push(url);
+      return Promise.resolve(url.endsWith(':9803/') ? { status: 200, body: 'つながっています つながっています' } : { status: 200, body: '{}' });
+    };
+    expect((await setup(ctx, { check: true }, f)).status).toBe(0);
+    expect(seen).toEqual(['http://127.0.0.1:8802/healthz', 'http://127.0.0.1:9801/healthz', 'http://127.0.0.1:9803/']);
+  });
+
+  test('[y/N] で入力が終わった（Ctrl-D）時は N と読む（何も打たない）', async () => {
+    const input = new PassThrough();
+    const output = new PassThrough();
+    const answer = askFrom(input, output, '? ');
+    input.end();
+    expect(await answer).toBe('');
+    const input2 = new PassThrough();
+    const answer2 = askFrom(input2, new PassThrough(), '? ');
+    input2.write('y\n');
+    expect(await answer2).toBe('y');
   });
 });
 
