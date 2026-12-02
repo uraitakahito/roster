@@ -285,7 +285,7 @@ pagetray の新しい版が出て、この repo の `.pagetray-version` が上�
 
 ## 画面のサーバー（callboard）
 
-castlist（アクターの台帳）と pagetray（ページの置き場）の画面をまとめるサーバー（別の repo の [callboard](https://github.com/uraitakahito/callboard)。AI-32）。castlist と pagetray を API で呼び、画面の HTML を組んで返す。data は持たない（DB も volume も無い）。Apple Container（`container` CLI）で動かし、`127.0.0.1` だけで待ち受ける。起こす・止める・版を上げるのは DevOps Engineer 担当で、命令は `roster infra run callboard -- <命令>` で打つ（callboard の repo の `.claude/roles/config.jsonc` が、環境 `callboard` を「TPM に相談」の手続きで宣言している。roster は、project の folder の直下の folder の宣言も合わせて読む）。
+castlist（アクターの台帳）と pagetray（ページの置き場）の画面をまとめるサーバー（別の repo の [callboard](https://github.com/uraitakahito/callboard)。AI-32）。castlist と pagetray を API で呼び、画面の HTML を組んで返す。data は持たない（DB も volume も無い）。Apple Container（`container` CLI）で動かし、`127.0.0.1` だけで待ち受ける。起こす・止める・版を上げるのは DevOps Engineer 担当で、命令は `roster infra run callboard -- <命令>` で打つ（callboard の repo の `.claude/roles/config.jsonc` が、環境 `callboard` を「TPM に相談」の手続きで宣言している。roster は、project の folder の設定の `folders` に書いた folder（書いていなければ直下の folder）の宣言も合わせて読む。[設定](/configuration/#直下の-folder-の設定)の「直下の folder の設定」）。
 
 | 物 | 値 |
 |---|---|
