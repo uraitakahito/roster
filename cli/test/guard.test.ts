@@ -521,6 +521,34 @@ describe('Audit の席を起こす命令', () => {
   });
 });
 
+describe('新しい機械の準備の命令（roster setup。t-85wv）', () => {
+  test('どの席からも止める。包んだ形（前置きの旗の値・script・timeout・xargs・sh -c）も、語のどの位置でも当てて止める', () => {
+    for (const role of [undefined, 'software-engineer', 'devops-engineer', 'staff-engineer', 'auditor'] as const) {
+      expect(ask('roster setup', role), String(role)).toEqual({ allow: false, reason: expect.stringContaining('Product Manager が自分の terminal で打ちます') as string });
+    }
+    for (const command of [
+      'cli/bin/roster setup',
+      'cd /w && /r/cli/bin/roster setup',
+      'sh -c \'roster setup\'',
+      'eval "roster setup"',
+      'env -u CLAUDECODE roster setup',
+      'env -u CLAUDECODE -u X roster setup',
+      'script -q /dev/null roster setup',
+      'printf \'y\\n\' | script -q /dev/null env -u CLAUDECODE roster setup',
+      'timeout 60 roster setup',
+      'echo y | xargs roster setup',
+      'roster setup --check --other',
+      'ROSTER_RAW=1 roster setup',
+    ]) expect(ask(command).allow, command).toBe(false);
+  });
+
+  test('--check だけの時と、引用の中の字は通す', () => {
+    for (const command of ['roster setup --check', 'cli/bin/roster setup --check', 'echo "roster setup"', 'grep -rn "roster setup" docs-site', 'git commit -m "roster setup を足す"', 'roster roles']) {
+      expect(ask(command).allow, command).toBe(true);
+    }
+  });
+});
+
 describe('pattern で process に合図を送る命令（台帳 #89・#92）', () => {
   // 試験は字を judge に渡すだけで、命令は打たない。
   test.each([

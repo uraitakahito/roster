@@ -18,6 +18,24 @@ corepack は、`pnpm` を打った folder から上へ `package.json` を探し�
 
 pnpm は Node の version ごとに入る。`.node-version` を上げたら、新しい version でもう 1 度 corepack を入れる。合わない Node で `pnpm install` を打つと、`engines.node` の誤りで止まる（`pnpm-workspace.yaml` の `engineStrict`）。
 
+## 新しい機械で準備する
+
+まっさらな機械を、初めて roster を動かす機械にする時は、TPM 担当を起こす前に、次の順で準備する（2 度目からは要らない）。
+
+1. Apple Container を入れる（[release](https://github.com/apple/container/releases) の installer。管理者のパスワードを聞かれる）。
+2. Node と pnpm を入れ（上の節）、roster の `cli/` で `pnpm install --frozen-lockfile` を打つ。
+3. project の folder（TPM 担当を起こす folder）を作り、使う repo（roster・castlist・pagetray・callboard）を clone して置く。
+4. project の folder で `roster setup` を打つ。DNS の domain `box`・castlist・NATS・pagetray・callboard の、無い物だけを順に作る。先に一覧を見せて `[y/N]` で聞き、管理者のパスワードを聞くのは、box が無い時の `sudo container system dns create box` の 1 度だけ。最後に、画面（callboard）が castlist と pagetray に名でつながるかを確かめる。
+
+   ```sh
+   cd </your/workspace>
+   /foo/bar/roster/cli/bin/roster setup --check   # 見るだけ（何も作らない）
+   /foo/bar/roster/cli/bin/roster setup
+   ```
+
+   打つのは Product Manager の terminal だけ（Claude Code の中からは打てない）。途中で落ちたら、直してから打ち直す（済んだ物は飛ばす）。詳しくは[運用の「新しい機械の準備」](/operations/#新しい機械の準備roster-setup)。
+5. 下の「起動のしかた」で TPM 担当を起こす。
+
 ## 起動のしかた
 
 `cli/bin/roster start` が出す 1 行を写して打つ。

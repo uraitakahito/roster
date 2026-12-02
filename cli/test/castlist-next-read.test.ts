@@ -4,7 +4,9 @@
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { beforeAll, describe, expect, test } from 'vitest';
-import { CALLBOARD_URL, CASTLIST_VERSION, callboardUrl, castlistClient, requireUp } from '../src/castlist.ts';
+import { join } from 'node:path';
+import { CALLBOARD_URL, callboardUrl, castlistClient, requireUp } from '../src/castlist.ts';
+import { pinnedImage } from '../src/images.ts';
 import { castlistEvents, castlistFind, castlistLineage, castlistSettings, castlistShow, seatActorsAt } from '../src/commands/castlist-read.ts';
 import { castlistHello } from '../src/commands/castlist.ts';
 import type { Context } from '../src/context.ts';
@@ -308,7 +310,8 @@ describe('起きているか（GetHealth）と版', () => {
     down.w.answers.set('container inspect castlist', { status: 1, stdout: '', stderr: '' });
     const message = await thrown(() => requireUp(down.ctx, '名乗っていません。'));
     expect(message.split('\n').slice(1)).toEqual([
-      `container run -d --name castlist.box -p 127.0.0.1:${new URL(url).port}:8080 -v castlist-data-v1:/data -m 200M -c 1 ghcr.io/uraitakahito/castlist:${CASTLIST_VERSION}`,
+      `container run -d --name castlist.box -p 127.0.0.1:${new URL(url).port}:8080 -v castlist-data-v1:/data -m 200M -c 1 ${pinnedImage(join(import.meta.dirname, '..', '..'), 'castlist')}`,
+      '（新しい機械なら、この 1 行の代わりに、TPM 担当を起こす project の folder で roster setup を打つと、DNS の domain box から順に、足りない物をみな作ります）',
     ]);
   });
 

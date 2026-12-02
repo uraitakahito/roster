@@ -5,7 +5,8 @@ import { appendFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFile
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'vitest';
-import { castlistIssuer, CASTLIST_VERSION, CASTLIST_VOLUME, emphasize, seatPrefix } from '../src/castlist.ts';
+import { castlistIssuer, CASTLIST_VOLUME, emphasize, seatPrefix } from '../src/castlist.ts';
+import { readPinned } from '../src/images.ts';
 import { auditStart } from '../src/commands/audit.ts';
 import { reviewList } from '../src/commands/review.ts';
 import { readSession, sessionEnd, sessionStart } from '../src/commands/castlist.ts';
@@ -248,8 +249,10 @@ describe('castlist が止まっている時', () => {
     const [, port, volume, version] = RUN_LINE.exec(lines[at] ?? '') ?? [];
     expect(port).toBe(new URL(dead).port);
     expect(volume).toBe(CASTLIST_VOLUME);
-    expect(version).toBe(CASTLIST_VERSION);
-    expect(CASTLIST_VERSION).toBe('v2.2.2');
+    // 版と digest は、repo の一番上の .castlist-version だけから読む（t-85wv。版の在り処を 1 つにした）。
+    const pinned = readPinned(join(import.meta.dirname, '..', '..'), 'castlist');
+    expect(version).toBe(`${pinned.version}@${pinned.digest}`);
+    expect(pinned.version).toBe('v2.2.2');
     expect(CASTLIST_VOLUME).toBe('castlist-data-v1');
     expect(lines[0]).toContain('https://uraitakahito.github.io/castlist/');
     // 前の volume（castlist-data）から移す案内は、もう出さない。

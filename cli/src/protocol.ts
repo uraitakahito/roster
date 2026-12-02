@@ -68,6 +68,7 @@ export const COMMANDS = [
   'incident follow',
   'incident timeline',
   'audit start',
+  'setup',
   'audit begin',
   'audit fresh',
   'infra list',

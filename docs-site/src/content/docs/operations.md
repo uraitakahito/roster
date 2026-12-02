@@ -184,11 +184,33 @@ cd <TPM 担当を起こした folder>
 - 席は Product Manager が閉じる（cmux で居場所を閉じる）。TPM 担当は閉じられない。閉じても、監査のページ・台帳・監査線の記録（状態の folder の `audits.jsonl`）は残る。
 - 閉じた・消えた後は、上の `roster audit start` で起こし直す。
 
+## 新しい機械の準備（roster setup）
+
+新しい機械（まっさらな機械）を、roster を動かす機械にする時に、Product Manager が 1 度打つ命令。container system・DNS の domain `box`・castlist・NATS・pagetray・callboard のうち、無い物だけを順に作り、最後に callboard の入口で、container どうしが名でつながるかを確かめる（t-85wv）。
+
+```sh
+cd </your/workspace>                       # TPM 担当を起こす project の folder（.claude/roles/config.jsonc に castlist の設定がある folder）
+</foo/bar/roster>/cli/bin/roster setup --check   # 見るだけ（何も作らない）
+</foo/bar/roster>/cli/bin/roster setup           # 一覧を見せ、[y/N] で y なら、無い物を順に作る
+```
+
+- **前に要る物**（この命令は作らない）: Apple Container を入れる（installer。管理者のパスワードを聞かれる）・Node と pnpm と roster の `pnpm install`（[はじめる](/getting-started/)）・project の folder と、そこに置く repo（roster・castlist・pagetray・callboard）を clone する。
+- **段**: 0 Apple Container が在るか → 1 `container system start`（止まっていれば。初めては kernel を入れるか端末で聞かれることがある）→ 2 `sudo container system dns create box`（無ければ）→ 3 castlist → 4 NATS → 5 pagetray → 6 callboard → 7 確かめ（castlist と pagetray の `/healthz`、callboard の入口が castlist と pagetray を「つながっています」と出すか）。後の段は前の段に依るので、ある段が落ちたら、後の段はしない。
+- **管理者の権限**: `sudo` で打つのは、段 2 の固定の 1 行だけ（box が無い時だけ）。shell を通さず、端末をそのまま渡して打つので、パスワードは sudo が聞く（roster は読まない・渡さない）。
+- **作るだけ**: 止める・消す・作り直す・版を上げることはしない。在る物は飛ばす。前の名の container（`castlist`・`pagetray`）も「在る」と読む。止まっている物は「止まっている（起こす）」と分けて出す（NATS・pagetray・callboard は、DevOps Engineer 担当が手入れで止めているかもしれないので、注を添える。[y/N] の既定は N）。版が版の file と違う物は「版が違う」と出すだけ（上げるのは、それぞれの節の「版を上げる」）。
+- **image** は、版の file（`.castlist-version` など）の版と digest を並べた参照（`<image>:<tag>@sha256:…`）で起こす。digest が合わなければ、取りに行って落ちる。
+- **打てる所**: Product Manager の terminal だけ。Claude Code の中（`CLAUDECODE`）・担当の席（`ROSTER_KEY`・`ROSTER_ROLE`）・標準入力が端末でない時は、命令が断る。guard も、どの席からも止める（`--check` だけの時は通す。[担当のあいだの決まり](/protocol/#guard)）。project でない folder で打つと、何も作らずに断る（記録の在り処と castlist の port が、打った folder で決まるため）。
+- **手続きの外の道**: NATS・pagetray・callboard は「TPM に相談」の環境で、ふだんは DevOps Engineer 担当が `roster infra run` で打つ。新しい機械にはまだ担当が居ないので、この命令が、無い物を作る（止まっている物を起こす）時だけ直に打つ。打った 1 行は、状態の folder の `infra.jsonl` に、`via: "setup"` を付けて残す（DevOps Engineer 担当が後で読める）。castlist は Product Manager の物なので残さない。
+- **途中で落ちた時**: 落ちた 1 行と出力の終わりを出し、後の手を打たずに 1 で終わる。直してから、もう 1 度打つ（済んだ手は在るので飛ばす）。
+- **worktree**: NATS は roster の `nats/` を mount するので、roster の worktree から打つと、NATS を作る段で断る（worktree を消すと設定を失うため）。本体の checkout の `cli/bin/roster` で打つ。
+- **終了コード**: 0 = みな在る（作った時は確かめも通った）・1 = 止まった・断った・打たなかった・確かめが通らない・10 = `--check` で作る物がある。
+- 控えからページを取り込む手（[控えから取り込む](#控えから取り込む)）は、この命令に入れていない。
+
 ## アクターの台帳（castlist）
 
 担当と Product Manager のアクターを残す、roster を動かす機械の中だけのサーバー（別の repo の [castlist](https://uraitakahito.github.io/castlist/)。`roster` が何を送るかは [担当のあいだの決まり](/protocol/#アクターの台帳castlist)、つなぐ設定は [設定](/configuration/#アクターの台帳castlist任意)）。**起こす・止める・data の volume を消すのは Product Manager だけ**で、命令は Product Manager が自分の terminal で直に打つ（手順は castlist の docs の「[動かす](https://uraitakahito.github.io/castlist/run.html)」）。
 
-- castlist を設定した project で castlist が止まっていると、`roster start`・`roster assign`・`roster audit start`・`roster hello` は起こさず・名乗らずに止まり、打つ 1 行を出す。container（名は `castlist.box`。castlist 0.1.1 から）が在れば `container start castlist.box`、0.1.0 の docs の名 `castlist` の container だけが在ればその名で起こし直し、次に版を上げる時に名を替えるよう添える。どちらも無ければ `container run -d --name castlist.box -p 127.0.0.1:<port>:8080 -v castlist-data-v1:/data -m 200M -c 1 ghcr.io/uraitakahito/castlist:<版>`（`<port>` は設定の URL の port、`<版>` は `cli/src/castlist.ts` の `CASTLIST_VERSION`。今は `v2.2.2`）。初めて起こす時は、先に castlist の docs の「初めて起こす」（image の digest を見る・volume を作る）をする。
+- castlist を設定した project で castlist が止まっていると、`roster start`・`roster assign`・`roster audit start`・`roster hello` は起こさず・名乗らずに止まり、打つ 1 行を出す。container（名は `castlist.box`。castlist 0.1.1 から）が在れば `container start castlist.box`、0.1.0 の docs の名 `castlist` の container だけが在ればその名で起こし直し、次に版を上げる時に名を替えるよう添える。どちらも無ければ `container run -d --name castlist.box -p 127.0.0.1:<port>:8080 -v castlist-data-v1:/data -m 200M -c 1 ghcr.io/uraitakahito/castlist:<版>`（`<port>` は設定の URL の port、`<版>` は、この repo の `.castlist-version` の版と digest を並べた参照（`v2.2.2@sha256:…`）。digest で名指すので、digest の確かめが起こす手そのものになる。起こし方の在り処は `cli/src/castlist.ts` の `castlistRunArgs` 1 つで、[新しい機械の準備](#新しい機械の準備roster-setup) も同じ物を使う）と、「新しい機械なら `roster setup`」の 1 行を出す。初めて起こす時は、先に castlist の docs の「初めて起こす」（DNS の domain `box` を見る・volume を作る）をするか、`roster setup` を打つ。
 - 担当の居場所では、guard が shell の命令（Bash・Monitor）を止め、担当が TPM 担当に 1 行を渡す。TPM 担当は `roster wait pm "castlist を起こす" --hand` で Product Manager に頼む。
 - roster を動かす機械を起こし直すと止まったままになる。`container system start` の後に `container start castlist.box` を打つ。
 - 止めている間の session の始まりと終わりは、castlist に残らない（hook は送らずに終わる）。起きた後の初めの Bash・Monitor の命令で、guard が登録する。
@@ -229,6 +251,7 @@ roster infra run pagetray -- container run -d --name pagetray.box \
 ```
 
 - `<版>` は `.pagetray-version` の `@` の前（`v2.1.0` など）。pull した image の digest が `@` の後ろと同じかを見る（見方は pagetray の docs の「[起こす](https://uraitakahito.github.io/pagetray/run.html#起こす)」）。
+- 新しい機械では、[新しい機械の準備](#新しい機械の準備roster-setup)（`roster setup`）が同じ形で作る。上の `container run` の 1 行を替える時は、`cli/src/commands/setup.ts` の `serviceRuns` も替える（試験 `cli/test/setup.test.ts` が、この 1 行と同じかを当てる）。
 - `-p` には必ず `127.0.0.1:` を書く。`-p 8801:8080` と書くと LAN に開く。
 - container の名は `pagetray.box`。Apple Container の DNS は、domain `box` の付いた名だけを答えるので、画面のサーバー（callboard）は、この名で置き場に届く（前の名 `pagetray` では引けない）。担当が使う URL と、置いたページの URL（`http://127.0.0.1:8801`）は変わらない。前の名で動いている container は、版を上げる時に、前の名で止めて消してから（`container stop pagetray`・`container delete pagetray`）、この名で起こす（volume はそのまま付く）。この repo の `.claude/roles/config.jsonc` は、どちらの名の命令も「TPM に相談」の手続きに入れてある。
 - `PAGETRAY_CASTLIST_URL` は、置き場が送り手を castlist（[アクターの台帳](#アクターの台帳castlist)）に聞く先。`roster page put`・`roster file put` は、castlist の設定がある project では送り手（session の付随する id）を付けて置き、置き場が受けたその時に castlist に聞いて記録に残す（[担当のあいだの決まり](/protocol/#ページの置き場)）。container の中の `127.0.0.1` は container 自身なので、castlist の container `castlist.box` に名でつなぐ（Apple Container の DNS が domain `box` の名を答える）。
@@ -300,6 +323,7 @@ castlist（アクターの台帳）と pagetray（ページの置き場）の画
 
 - **起こす版**: `.callboard-version` の版。`<版>` は `@` の前。取った image の digest が `@` の後ろと同じかを見る（見方は、上の「ページの置き場」の「起こす」と同じ）。
 - **起こす順**: castlist と pagetray より先に起こしてもよい（聞けない間は、入口に「届きません」と訳を出す）。
+- **新しい機械では**: [新しい機械の準備](#新しい機械の準備roster-setup)（`roster setup`）が、callboard の docs の「起こす」の 1 行と同じ形で作る（`CALLBOARD_EXCHANGES_SINCE` は作った時刻。新しい機械には前の頼みが無いため）。callboard の docs の 1 行が替わったら、`cli/src/commands/setup.ts` の `serviceRuns` も替える（callboard の docs は別の repo なので、試験では当てていない）。
 - **確かめる**: callboard の docs の「確かめる」を、1 から 6 まで流す（`/healthz` の版・`127.0.0.1:8803` だけに開いているか・入口・記録の行）。入口の画面で、castlist と pagetray が「つながっています」と出ること（pagetray が「届きません」の時は、上の「聞く先」）。メッセージの記録（`http://127.0.0.1:8803/messages`）と課題の一覧（`http://127.0.0.1:8803/messages/tasks`。1.5.0 から）とページの一覧（`http://127.0.0.1:8803/pages/`）と使用量（`http://127.0.0.1:8803/usage/`）が 200 で開くこと。castlist と pagetray の版が、callboard の `CHANGELOG.md` の「呼ぶ先の要る版」より古くないこと（1.8.0 は castlist 1.1.0 から（使用量は 2.1.0 から）・pagetray 1.3.0 から。呼ぶ先が断った訳の字を画面の言語で出すには、castlist 2.2.0・pagetray 2.1.0 から。pagetray が古いと、ページの一覧やメッセージの記録の画面が「pagetray に聞けません（404 が返りました）」になる。castlist が古いと、タイムラインが「castlist に聞けません（404 が返りました）」になり、一覧とプロフィールの「時刻ずれ」の印と、状態の横の出来事の名が、誤りを出さずに消える。castlist が 2.1.0 より古いと、使用量の画面が「castlist に聞けません（404 が返りました）」になり、一覧の額の列とプロフィールの節「使用量」が「—」と訳になる）。「届きません」の時は、`container logs callboard` の `呼ぶ先に聞けない` の行（どの呼ぶ先か・聞く先・訳）を読む。
 - **止まっている時**: 画面が開けないだけで、担当の仕事（ページを置く・メッセージを送る・アクターの登録）は止まらない。アクターの画面（一覧・プロフィール・タイムライン・相関図）は callboard だけにある（castlist は 2.0.0 から画面を持たない）ので、止まっている間は見られない。ページの一覧とメッセージの記録も callboard だけにある（pagetray は 2.0.0 から画面を持たない）ので、止まっている間は見られない。`roster castlist …`・`roster page list` の命令（読むだけ）と、置いたページの URL（8801）は、そのまま使える。
 - **版を上げる**: callboard の新しい版が出て、この repo の `.callboard-version` が上がった時（上げ方は [開発](/development/#callboard画面のサーバーとのつなぎ)の「callboard を上げる時」）。callboard の `CHANGELOG.md` の「呼ぶ先の要る版」を見て、castlist・pagetray がその版より古ければ、先にそちらを上げる（castlist を上げるのは Product Manager）。その後、container を消して、新しい版で起こし直す（data が無いので、写しは要らない）。
@@ -362,6 +386,7 @@ roster infra run nats -- container run -d --name roster-nats \
 ```
 
 - `<版>` は `.nats-version` の `@` の前から頭の `v` を取った物（`2.15.3` など）。pull した image の digest が `@` の後ろと同じかを見る。
+- 新しい機械では、[新しい機械の準備](#新しい機械の準備roster-setup)（`roster setup`）が同じ形で作る（`<この repo の checkout>` は roster の本体の checkout。worktree から打つと断る）。上の `container run` の 1 行を替える時は、`cli/src/commands/setup.ts` の `serviceRuns` も替える（試験 `cli/test/setup.test.ts` が、この 1 行と同じかを当てる）。
 - `-p` には必ず `127.0.0.1:` を書く。NATS は置いた者を確かめないので、LAN に開かない。
 - 起きたかは `container logs roster-nats` の `Server is ready` と `Version:` の行で見る。
 - 箱（stream）と取り口（consumer）は、roster が要る時に作る。手で作らない。
