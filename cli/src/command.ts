@@ -31,7 +31,7 @@ export function buildCommand(dir: string, root: string, skillSets: string[], env
   const addDirs = ['core', ...skillSets].map(s => skillSetDir(root, s));
   const bin = join(root, 'cli', 'bin');
   const claude = ['claude', '--model', settings.model, '--effort', settings.effort, '--permission-mode', settings.permissionMode, '--settings', guardSettings(join(bin, 'roster')), '--append-system-prompt', REPLY_LANGUAGE, '--add-dir', ...addDirs, '--', '/tpm'];
-  const assigns = [`PATH=${shellQuote(bin)}:"$PATH"`, `PAGETRAY_LANG=${ASK_LANGUAGE}`, ...presentSettingsEnv(env).map(([name, value]) => `${name}=${shellQuote(value)}`), ...launch];
+  const assigns = [`PATH=${shellQuote(bin)}:"$PATH"`, `PAGETRAY_LANG=${ASK_LANGUAGE}`, `ARTIFACT_SHELF_LANG=${ASK_LANGUAGE}`, ...presentSettingsEnv(env).map(([name, value]) => `${name}=${shellQuote(value)}`), ...launch];
   return `cd ${shellQuote(dir)} && ${assigns.join(' ')} ${claude.map(shellQuote).join(' ')}`;
 }
 

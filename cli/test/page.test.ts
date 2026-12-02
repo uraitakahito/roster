@@ -6,7 +6,7 @@ import { readAudits } from '../src/audits.ts';
 import { castlistIssuer } from '../src/castlist.ts';
 import { filePut } from '../src/commands/file.ts';
 import { pageDelete, pageImport, pageList, pagePath, pagePut } from '../src/commands/page.ts';
-import { isPageUrl, pagesDir, pagesUrl } from '../src/commands/store.ts';
+import { isPageUrl, messagesUrl, pagesDir, pagesUrl } from '../src/commands/store.ts';
 import type { Context } from '../src/context.ts';
 import { writeRole } from '../src/roster.ts';
 import { State } from '../src/state.ts';
@@ -641,6 +641,10 @@ describe('置き場の既定', () => {
     expect(pagesDir({ ROSTER_PAGES_DIR: '/p' })).toBe('/p');
     expect(pagesDir({ XDG_DATA_HOME: '/d' })).toBe('/d/roster/pages');
     expect(pagesUrl({})).toBe(BASE);
+    // 送った記録の写しの置き場は、無ければページの置き場と同じ（AI-59 で pagetray に分かれる）。
+    expect(messagesUrl({})).toBe(BASE);
+    expect(messagesUrl({ ROSTER_PAGES_URL: 'http://127.0.0.1:9000/' })).toBe('http://127.0.0.1:9000');
+    expect(messagesUrl({ ROSTER_MESSAGES_URL: 'http://127.0.0.1:8806/' })).toBe('http://127.0.0.1:8806');
   });
 
   test('古い在り処（.local/share/tpm）が本物の folder なら止め、symlink なら新しい在り処を使う', () => {
