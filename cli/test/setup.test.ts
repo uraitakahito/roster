@@ -34,7 +34,7 @@ const REFS: Record<string, string> = {
   'castlist.box': 'ghcr.io/uraitakahito/castlist:v2.2.2',
   'roster-nats': 'nats:2.15.3',
   'pagetray.box': 'ghcr.io/uraitakahito/pagetray:v2.1.1',
-  'callboard': 'ghcr.io/uraitakahito/callboard:v1.11.0',
+  'callboard': 'ghcr.io/uraitakahito/callboard:v1.12.0',
 };
 
 /** 機械の様子。containers は名 → 状態（無い名は、無い）。 */
@@ -141,7 +141,7 @@ describe('roster setup: 今の機械（みな在って動いている）', () =>
     const r = await setup(ctx, { check: false }, fakes());
     expect(r.status).toBe(0);
     expect(changes(w)).toEqual([]);
-    expect(w.printed.join('\n')).toMatch(/版が違う（今 ghcr\.io\/uraitakahito\/callboard:v1\.9\.0・roster は ghcr\.io\/uraitakahito\/callboard:v1\.11\.0@sha256:/);
+    expect(w.printed.join('\n')).toMatch(/版が違う（今 ghcr\.io\/uraitakahito\/callboard:v1\.9\.0・roster は ghcr\.io\/uraitakahito\/callboard:v1\.12\.0@sha256:/);
   });
 
   test('digest で名指して動いている物（tag の無い参照）も、同じ版と読む', async () => {
