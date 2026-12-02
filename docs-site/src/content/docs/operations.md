@@ -1,6 +1,6 @@
 ---
 title: 運用
-description: この repo を別の folder へ移す手順、Node の version の上げ方、依存が増えた PR を merge した後の手、アクターの台帳（castlist）が止まった時、ページの置き場（pagetray）の起こし方と保ち方、画面のサーバー（callboard）の起こし方、使用量を見る画面（usagescope）の起こし方、メッセージキュー（NATS）の起こし方と止まった時、手元の builder（buildkit）の守り、レビュー（Staff Engineer 担当の席）と監査（Auditor の席）の運び、課題の時間の分け（roster time）、CI と GitHub の見張り（roster watch）、push の前の確かめ（roster push）、担当が落ちた後の調べ方
+description: この repo を別の folder へ移す手順、Node の version の上げ方、依存が増えた PR を merge した後の手、アクターの台帳（castlist）が止まった時、ページの置き場（pagetray）の起こし方と保ち方、画面のサーバー（callboard）の起こし方、使用量を見る画面（hexascope）の起こし方、メッセージキュー（NATS）の起こし方と止まった時、手元の builder（buildkit）の守り、レビュー（Staff Engineer 担当の席）と監査（Auditor の席）の運び、課題の時間の分け（roster time）、CI と GitHub の見張り（roster watch）、push の前の確かめ（roster push）、担当が落ちた後の調べ方
 ---
 
 ## 課題の時間の分け（roster time）
@@ -291,7 +291,7 @@ castlist（アクターの台帳）と pagetray（ページの置き場）の画
 |---|---|
 | image | `ghcr.io/uraitakahito/callboard:<版>`。版と digest は、この repo の `.callboard-version`（`v<版>@<digest>`） |
 | container | `callboard`（`127.0.0.1:8803` → 中の 8080。メモリは Apple Container の下限の 200 MiB、CPU は 1） |
-| URL | `http://127.0.0.1:8803/`（入口。castlist と pagetray が生きているかと、画面への link）。どの画面の頭の帯にも、callboard の外の画面（usagescope `http://127.0.0.1:8804/`・authzdesk `http://127.0.0.1:8805/`）を新しい tab で開く link がある（1.8.0 から。URL の頭は callboard の設定 `CALLBOARD_USAGESCOPE_LINK_URL`・`CALLBOARD_AUTHZDESK_LINK_URL` で、既定のままでよい）。castlist の 4 つの画面は、みな callboard にある（0.2.0 から）: アクターの一覧（`/actors/`）・プロフィール（`/actors/<id>`）・タイムライン（`/graph/timeline`）・相関図（`/graph/network`）。pagetray の 2 つの画面も callboard にある: メッセージの記録（`/messages`。0.3.0 から。新しい記録は、押さずに入る）・課題の一覧と課題の筋（`/messages/tasks`・`/messages/tasks/<Key>`。1.5.0 から。メッセージの記録を課題ごとにまとめ、頼みから返事までの往復を棒で見る）・ページの一覧（`/pages/`。0.4.0 から。Key の画面で file を上げられる）。使用量（`/usage/`。0.5.0 から。席ごとのトークンの数と額の表と図。1.6.0 から、額の棒の幅（10 分・1 時間・1 日）を選べ、棒の下に、区切りごと × 役割の升が付く。10 分の額が正確に出るのは、roster の PR #302 から後の記録。castlist 2.1.0 が要る。アクターの一覧に額の列、プロフィールに節「使用量」も）。移した 6 つの画面は、みな callboard にあり、pagetray は 2.0.0 から画面を持たない（前の画面の URL `http://127.0.0.1:8801/`・`/messages` などは 404）。ページの本文と file の中身は、pagetray（8801）が持ち、browser が pagetray から直に読む（置いたページの URL は、前のまま `http://127.0.0.1:8801/…`） |
+| URL | `http://127.0.0.1:8803/`（入口。castlist と pagetray が生きているかと、画面への link）。どの画面の頭の帯にも、callboard の外の画面（hexascope `http://127.0.0.1:8804/`・authzdesk `http://127.0.0.1:8805/`）を新しい tab で開く link がある（1.8.0 から。URL の頭は callboard の設定 `CALLBOARD_USAGESCOPE_LINK_URL`・`CALLBOARD_AUTHZDESK_LINK_URL` で、既定のままでよい）。castlist の 4 つの画面は、みな callboard にある（0.2.0 から）: アクターの一覧（`/actors/`）・プロフィール（`/actors/<id>`）・タイムライン（`/graph/timeline`）・相関図（`/graph/network`）。pagetray の 2 つの画面も callboard にある: メッセージの記録（`/messages`。0.3.0 から。新しい記録は、押さずに入る）・課題の一覧と課題の筋（`/messages/tasks`・`/messages/tasks/<Key>`。1.5.0 から。メッセージの記録を課題ごとにまとめ、頼みから返事までの往復を棒で見る）・ページの一覧（`/pages/`。0.4.0 から。Key の画面で file を上げられる）。使用量（`/usage/`。0.5.0 から。席ごとのトークンの数と額の表と図。1.6.0 から、額の棒の幅（10 分・1 時間・1 日）を選べ、棒の下に、区切りごと × 役割の升が付く。10 分の額が正確に出るのは、roster の PR #302 から後の記録。castlist 2.1.0 が要る。アクターの一覧に額の列、プロフィールに節「使用量」も）。移した 6 つの画面は、みな callboard にあり、pagetray は 2.0.0 から画面を持たない（前の画面の URL `http://127.0.0.1:8801/`・`/messages` などは 404）。ページの本文と file の中身は、pagetray（8801）が持ち、browser が pagetray から直に読む（置いたページの URL は、前のまま `http://127.0.0.1:8801/…`） |
 | 聞く先 | castlist は `http://castlist.box:8080`（`CALLBOARD_CASTLIST_URL`）、pagetray は `http://pagetray.box:8080`（`CALLBOARD_PAGETRAY_URL`）。どちらも container の名でつなぐ（Apple Container の DNS は、domain `box` の付いた名だけを答える。container の中の `127.0.0.1` は container 自身なので、host の port には届かない）。pagetray の container が前の名 `pagetray` のままだと、名では届かず、入口は pagetray を「届きません」と出す（castlist の画面には響かない）。その時は、上の「ページの置き場」の「起こす」のとおり、`pagetray.box` の名で作り直す |
 | 返事の先を付け始めた時刻 | `CALLBOARD_EXCHANGES_SINCE=2026-11-28T08:21:46Z`（callboard 1.5.0 から。起こす時に、聞く先と一緒に渡す）。roster が、命令で引ける返事（依頼書・片付け・レビュー・確認への返事と、問いが 1 つの時の【notify】）に返事の先（`replyTo`）を付けるようになった時刻（#295・#297・#298 のうち最後の #298 を、この機械の本体の checkout に入れた時刻。その後も、頼みが記録に無い時・問いが 2 つ以上で名指さなかった時などは、返事の先が付かない）。課題の一覧（`/messages/tasks`）と課題の筋（`/messages/tasks/<Key>`）が、それより前に送った頼みを、返事が無くても返事待ちにしない。渡さなくても起きるが、前の頼みがみな返事待ちに見える。ほかの機械で動かす時は、その機械で roster を #298 より新しくした時刻にする |
 | data | 無い。止めても、消しても、起こし直せば元のまま |
@@ -305,38 +305,38 @@ castlist（アクターの台帳）と pagetray（ページの置き場）の画
 - **版を上げる**: callboard の新しい版が出て、この repo の `.callboard-version` が上がった時（上げ方は [開発](/development/#callboard画面のサーバーとのつなぎ)の「callboard を上げる時」）。callboard の `CHANGELOG.md` の「呼ぶ先の要る版」を見て、castlist・pagetray がその版より古ければ、先にそちらを上げる（castlist を上げるのは Product Manager）。その後、container を消して、新しい版で起こし直す（data が無いので、写しは要らない）。
 - **戻す**: この repo の `.callboard-version` を前の版に戻す PR を先に入れてから、前の版の image で起こし直す（版の file が新しいままだと、次に起こし直す時に、また新しい版で起こしてしまう）。castlist・pagetray も戻す時は、それぞれの版の file の PR を戻して前の版で起こし直してから、callboard を戻す（新しい操作を呼ぶ callboard を、古い castlist・pagetray に向けている間は、その画面が 503 になる。短い間で、data は失わない）。
 
-## 使用量を見る画面（usagescope）
+## 使用量を見る画面（hexascope）
 
-AI の使用量（トークンと額）を、見る人が選んだ欄で見る画面（別の repo の [usagescope](https://github.com/uraitakahito/usagescope)。egui の WebAssembly。AI-46）。castlist の `ListUsage`（`GET /api/usage`）を読むだけの中継を持つ。data は持たない（DB も volume も無い）。Apple Container（`container` CLI）で動かし、`127.0.0.1` だけで待ち受ける。起こす・止める・版を上げるのは DevOps Engineer 担当で、命令は `roster infra run usagescope -- <命令>` で打つ（usagescope の repo の `.claude/roles/config.jsonc` が、環境 `usagescope` を「TPM に相談」の手続きで宣言している。callboard と同じく、roster は project の folder の直下の folder の宣言も合わせて読む）。
+AI の使用量（トークンと額）を、見る人が選んだ欄で見る画面（別の repo の [hexascope](https://github.com/uraitakahito/hexascope)。egui の WebAssembly。AI-46）。castlist の `ListUsage`（`GET /api/usage`）を読むだけの中継を持つ。data は持たない（DB も volume も無い）。Apple Container（`container` CLI）で動かし、`127.0.0.1` だけで待ち受ける。起こす・止める・版を上げるのは DevOps Engineer 担当で、命令は `roster infra run hexascope -- <命令>` で打つ（hexascope の repo の `.claude/roles/config.jsonc` が、環境 `hexascope` を「TPM に相談」の手続きで宣言している。callboard と同じく、roster は project の folder の直下の folder の宣言も合わせて読む）。
 
 | 物 | 値 |
 |---|---|
-| image | `ghcr.io/uraitakahito/usagescope:<版>`。版と digest は、この repo の `.usagescope-version`（`v<版>@<digest>`） |
-| container | `usagescope`（`127.0.0.1:8804` → 中の 8080。メモリは Apple Container の下限の 200 MiB、CPU は 1） |
+| image | `ghcr.io/uraitakahito/hexascope:<版>`。版と digest は、この repo の `.hexascope-version`（`v<版>@<digest>`） |
+| container | `hexascope`（`127.0.0.1:8804` → 中の 8080。メモリは Apple Container の下限の 200 MiB、CPU は 1） |
 | URL | `http://127.0.0.1:8804/`（入口）。`/healthz` が生きているかを返す |
-| 聞く先 | castlist は `http://castlist.box:8080`（`USAGESCOPE_CASTLIST_URL`。必ず要る）。container の名でつなぐ（callboard の「聞く先」と同じ訳）。castlist は 2.1.0 から（`ListUsage`） |
-| 待ち受け | `USAGESCOPE_LISTEN`（container の中。既定は `0.0.0.0:8080`。ふだんは渡さない） |
+| 聞く先 | castlist は `http://castlist.box:8080`（`HEXASCOPE_CASTLIST_URL`。必ず要る）。container の名でつなぐ（callboard の「聞く先」と同じ訳）。castlist は 2.1.0 から（`ListUsage`） |
+| 待ち受け | `HEXASCOPE_LISTEN`（container の中。既定は `0.0.0.0:8080`。ふだんは渡さない） |
 | data | 無い。止めても、消しても、起こし直せば元のまま |
 
-**手順は、usagescope の docs の「[動かす](https://uraitakahito.github.io/usagescope/run.html)」にある**。そこの命令のうち、container に触る物は、頭に `roster infra run usagescope --` を付けて打つ。下は、この repo の側の決まりだけを書く。
+**手順は、hexascope の docs の「[動かす](https://uraitakahito.github.io/hexascope/run.html)」にある**。そこの命令のうち、container に触る物は、頭に `roster infra run hexascope --` を付けて打つ。下は、この repo の側の決まりだけを書く。
 
-- **起こす版**: `.usagescope-version` の版。`<版>` は `@` の前。取った image の digest が `@` の後ろと同じかを見る（見方は、上の「ページの置き場」の「起こす」と同じ）。
+- **起こす版**: `.hexascope-version` の版。`<版>` は `@` の前。取った image の digest が `@` の後ろと同じかを見る（見方は、上の「ページの置き場」の「起こす」と同じ）。
 - **起こす**:
 
   ```sh
-  roster infra run usagescope -- container run -d --name usagescope \
+  roster infra run hexascope -- container run -d --name hexascope \
     -p 127.0.0.1:8804:8080 \
     -m 200M -c 1 \
-    -e USAGESCOPE_CASTLIST_URL=http://castlist.box:8080 \
-    ghcr.io/uraitakahito/usagescope:<版>
+    -e HEXASCOPE_CASTLIST_URL=http://castlist.box:8080 \
+    ghcr.io/uraitakahito/hexascope:<版>
   ```
 
   `-p` には必ず `127.0.0.1:` を書く（`-p 8804:8080` と書くと LAN に開く）。
 - **起こす順**: castlist より先に起こしてもよい（聞けない間は、画面に「castlist に届きません」と訳を出す）。
-- **確かめる**: usagescope の docs の「[確かめる](https://uraitakahito.github.io/usagescope/run.html#確かめる)」を、1 から 6 まで流す（`/healthz` の `version` が起こした版（`.usagescope-version` の `@` の前）で `web` が `built` か・`127.0.0.1:8804` だけに開いているか・入口の画面・記録の頭の行）。castlist の版が 2.1.0 より古くないことも見る。
-- **止まっている時**: 使用量の画面が開けないだけで、担当の仕事と castlist は止まらない（usagescope は castlist を読むだけ）。止めるのは `roster infra run usagescope -- container stop usagescope`（「TPM に相談」の手続き）。roster を動かす機械を起こし直すと止まったままになるので、`roster infra run usagescope -- container start usagescope` で起こし、「確かめる」をする。
-- **版を上げる**: usagescope の新しい版が出て、この repo の `.usagescope-version` が上がった時（上げ方は [開発](/development/#usagescope使用量を見る画面とのつなぎ)の「usagescope を上げる時」）。castlist がその版の要る版より古ければ、先にそちらを上げる（castlist を上げるのは Product Manager）。その後、container を消して、新しい版で起こし直す（data が無いので、写しも移行も要らない）。
-- **戻す**: この repo の `.usagescope-version` を前の版に戻す PR を先に入れてから、前の版の image で起こし直す（版の file が新しいままだと、次に起こし直す時に、また新しい版で起こしてしまう）。
+- **確かめる**: hexascope の docs の「[確かめる](https://uraitakahito.github.io/hexascope/run.html#確かめる)」を、1 から 6 まで流す（`/healthz` の `version` が起こした版（`.hexascope-version` の `@` の前）で `web` が `built` か・`127.0.0.1:8804` だけに開いているか・入口の画面・記録の頭の行）。castlist の版が 2.1.0 より古くないことも見る。
+- **止まっている時**: 使用量の画面が開けないだけで、担当の仕事と castlist は止まらない（hexascope は castlist を読むだけ）。止めるのは `roster infra run hexascope -- container stop hexascope`（「TPM に相談」の手続き）。roster を動かす機械を起こし直すと止まったままになるので、`roster infra run hexascope -- container start hexascope` で起こし、「確かめる」をする。
+- **版を上げる**: hexascope の新しい版が出て、この repo の `.hexascope-version` が上がった時（上げ方は [開発](/development/#hexascope使用量を見る画面とのつなぎ)の「hexascope を上げる時」）。castlist がその版の要る版より古ければ、先にそちらを上げる（castlist を上げるのは Product Manager）。その後、container を消して、新しい版で起こし直す（data が無いので、写しも移行も要らない）。
+- **戻す**: この repo の `.hexascope-version` を前の版に戻す PR を先に入れてから、前の版の image で起こし直す（版の file が新しいままだと、次に起こし直す時に、また新しい版で起こしてしまう）。 0.4.0 以前（前の名 usagescope の版）へ戻す時は、前の名で起こす（hexascope の docs の「動かす」の「止める・起こし直す・版を上げる」）: image は `ghcr.io/uraitakahito/usagescope:<版>`（package を消した後は手元の image の倉の物）、聞く先は `USAGESCOPE_CASTLIST_URL`、container の名は `usagescope`、版の file は `.usagescope-version`。
 
 ## メッセージキュー（NATS）
 
