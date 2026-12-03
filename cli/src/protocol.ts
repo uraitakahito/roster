@@ -78,6 +78,7 @@ export const COMMANDS = [
   'infra run',
   'issue view',
   'issue start',
+  'issue close',
   'page put',
   'page path',
   'page list',
