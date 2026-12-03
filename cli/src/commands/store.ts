@@ -1,7 +1,7 @@
-// 置き場（別の repo の pagetray。127.0.0.1 で待つ、ページと file を DB に持つサーバー）に頼む足場と、roster を動かす機械の控えの folder。
+// 置き場（別の repo の artifact-shelf。127.0.0.1 で待つ、ページと file を DB に持つサーバー）と、メッセージの記録（別の repo の pagetray 3.0.0 から。送った記録を持つ）に頼む足場と、roster を動かす機械の控えの folder。
 // roster page と roster file が使う。置き場は roster を動かす機械に 1 つで、project をまたいで同じなので、控えの folder と URL は設定（config.jsonc）でなく環境変数で替える。
-// 置き場を起こす・止めるのは DevOps Engineer 担当（docs-site の運用のページの「ページの置き場（pagetray）」）。
-// 置き場の API（ページと file を置く・探す・消す・返事の状態・レビューの印・送った記録の写し）は、いつも生成した pagetray の client で新しい API（pagetray 1.0.0 から。送った記録は 1.1.0 から）に送る（pagesRequest）。
+// 置き場を起こす・止めるのは DevOps Engineer 担当（docs-site の運用のページの「ページの置き場（artifact-shelf）」と「メッセージの記録（pagetray）」）。
+// 置き場の API（ページと file を置く・探す・消す・返事の状態・レビューの印）と送った記録の写しは、いつも生成した pagetray の client で送る（pagesRequest）。artifact-shelf は pagetray 2.x と API の道と JSON が同じなので、同じ client で両方に送る（AI-59）。
 // 答えは Reply の形（本文は記録を snake_case にした JSON の字・code は状態の数の字）にそろえ、呼ぶ側（page.ts）は替えない。
 // ページと file の本文は URL の手の道なので、fetchTo・compareStored は curl で取る（curl で打つのは、この 2 つだけ）。
 import type { HttpHandler } from '@smithy/core/protocols';
@@ -107,14 +107,16 @@ const unknownSender = (sent: { message: string, fields: string[] }): boolean => 
 
 /** NotFound でない 404（UnknownOperationException・誤りの型の無い 404）の訳: この roster の呼ぶ操作を持たない置き場（定義より古い版）が答えた物。 */
 const OUTDATED = '置き場が、この roster の呼ぶ操作を持たない（置き場（artifact-shelf）の版が、この roster の .artifact-shelf-version より古い。置き場の版を上げるよう roster ask devops で頼む）';
+/** 送った記録の写し（PutMessage）で同じ 404 が返った時の訳: 送った先が pagetray でない（$ROSTER_MESSAGES_URL の誤り）か、pagetray が古い。 */
+const OUTDATED_MESSAGES = 'メッセージの記録の先が、この roster の呼ぶ操作を持たない（$ROSTER_MESSAGES_URL が pagetray を指していないか、pagetray の版が、この roster の .pagetray-version より古い）';
 
 /**
  * 生成した pagetray の client で 1 つ送り（clients.ts の sendOnce。送る 1 回は wait ミリ秒（既定は TIMEOUT）で切る）、答えを Reply の形にする
  * （本文は shape で JSON の形にした字、code は状態の数）。答えの無い物と、2xx なのに本文を読めない答えは 000（つながらない時と同じ）。
  * 誤りの答えの本文は `{"error": <message>}`（reason が読む形）にする。送り手を断った 400（fieldList に /actorRef）には unknownSender を付ける。
  */
-async function viaPagetray<O extends { $metadata: { httpStatusCode?: number } }>(ctx: Context, send: (client: Pagetray.PagetrayClient, api: typeof Pagetray, options: { abortSignal: AbortSignal }) => Promise<O>, shape: (out: O) => unknown, wait = Number(TIMEOUT) * 1000, base = pagesUrl(ctx.env)): Promise<Reply> {
-  const sent = await sendOnce(() => ctx.clients.pagetray(base), (client, options) => send(client, pagetrayApi(), options), { server: 'pagetray', wait, outdated: OUTDATED });
+async function viaPagetray<O extends { $metadata: { httpStatusCode?: number } }>(ctx: Context, send: (client: Pagetray.PagetrayClient, api: typeof Pagetray, options: { abortSignal: AbortSignal }) => Promise<O>, shape: (out: O) => unknown, wait = Number(TIMEOUT) * 1000, base = pagesUrl(ctx.env), outdated = OUTDATED): Promise<Reply> {
+  const sent = await sendOnce(() => ctx.clients.pagetray(base), (client, options) => send(client, pagetrayApi(), options), { server: 'pagetray', wait, outdated });
   if (sent.kind === 'down') return { body: '', code: '000', ...(sent.status === undefined ? {} : { unreadable: sent.status }) };
   if (sent.kind === 'failed') return { body: JSON.stringify({ error: sent.message }), code: String(sent.code), ...(unknownSender(sent) ? { unknownSender: true } : {}) };
   return { body: JSON.stringify(shape(sent.out)), code: String(sent.out.$metadata.httpStatusCode ?? 200) };
@@ -221,7 +223,7 @@ export async function pagesRequest(ctx: Context, request: PagesRequest): Promise
     case 'PutMessage': {
       const { message } = request;
       // 答えの記録は使わない（呼ぶ側は、置けたか（201・200）だけを見る）。
-      return viaPagetray(ctx, (client, api, options) => client.send(new api.PutMessageCommand({ ...input, ...message } as unknown as Pagetray.PutMessageCommandInput), options), () => ({}), MESSAGE_WAIT, messagesUrl(ctx.env));
+      return viaPagetray(ctx, (client, api, options) => client.send(new api.PutMessageCommand({ ...input, ...message } as unknown as Pagetray.PutMessageCommandInput), options), () => ({}), MESSAGE_WAIT, messagesUrl(ctx.env), OUTDATED_MESSAGES);
     }
   }
 }

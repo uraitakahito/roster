@@ -233,7 +233,7 @@ describe('写せなくても、送りは止めない', () => {
 
   test.each([
     ['置き場が応えない', (s: FakeStore) => { s.down = true; }, /^置き場が応えない$/],
-    ['置き場が古い版で、操作を持たない（404）', (s: FakeStore) => { s.noMessages = true; }, /^404 置き場が、この roster の呼ぶ操作を持たない/],
+    ['pagetray が古い版か、先が pagetray でなく、操作を持たない（404）', (s: FakeStore) => { s.noMessages = true; }, /^404 メッセージの記録の先が、この roster の呼ぶ操作を持たない（\$ROSTER_MESSAGES_URL が pagetray を指していないか、pagetray の版が、この roster の .pagetray-version より古い）/],
     ['置き場が castlist に聞けない（503）', (s: FakeStore) => { s.messageError = 503; }, /^503 castlist に送り手を聞けない$/],
     ['置き場が形の誤りで断る（400）', (s: FakeStore) => { s.messageError = 400; }, /^400 /],
   ])('%s: 今までどおり送り、log.jsonl に行があり、写せなかった記録が 1 行残る', async (_name, breakStore, reason) => {

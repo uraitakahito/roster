@@ -296,6 +296,19 @@ describe('roster setup: 新しい機械', () => {
   });
 });
 
+describe('roster setup: 分ける前の callboard（AI-59 の review-11）', () => {
+  test('入口が 2 節ともつながっていて 3 つに足りない時は、DNS でなく CALLBOARD_ARTIFACT_SHELF_URL の無い callboard と案内する', async () => {
+    const { ctx } = setupWorld(PRESENT);
+    const f = fakes();
+    f.get = url => Promise.resolve(url.endsWith(':8803/') ? { status: 200, body: '<p>つながっています 版 2.2.2</p><p>つながっています 版 2.1.1</p>' } : { status: 200, body: '{}' });
+    const r = await setup(ctx, { check: true }, f);
+    expect(r.status).toBe(1);
+    const text = r.lines.join('\n');
+    expect(text).toContain('CALLBOARD_ARTIFACT_SHELF_URL が無い');
+    expect(text).not.toContain('DNS の domain box');
+  });
+});
+
 describe('roster setup: 前の名と、確かめの URL・[y/N] の読み（review-5）', () => {
   test('前の名の castlist の後ろで artifact-shelf を作る時は、作る前に止める（前の名は DNS で引けず、作ってもつながらない）', async () => {
     const { w, ctx } = setupWorld({ ...PRESENT, containers: { 'castlist': 'running', 'roster-nats': 'running', 'callboard': 'running' }, volumes: VOLUMES });

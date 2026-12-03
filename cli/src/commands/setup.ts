@@ -296,6 +296,8 @@ async function verify(ctx: Context, deps: SetupDeps, url: string, legacy: string
   ];
   const lines: string[] = ['8. 確かめ:'];
   let ok = true;
+  /** callboard の入口の答え（分けていない callboard かを見分ける）。 */
+  let entrance: { status: number, body: string } | undefined;
   for (const c of checks) {
     let r = await deps.get(c.url);
     for (let i = 0; i < 10 && (r === undefined || !c.test(r)); i++) {
@@ -304,10 +306,14 @@ async function verify(ctx: Context, deps: SetupDeps, url: string, legacy: string
     }
     const pass = r !== undefined && c.test(r);
     ok &&= pass;
+    if (c === checks.at(-1)) entrance = r;
     const now = r === undefined ? 'つながらない' : `状態 ${r.status}`;
     lines.push(`    ${pass ? '通った' : '通らない'}: ${c.name}（${c.url}・${now}${pass ? '' : `・見たい物: ${c.want}`}）`);
   }
-  if (!ok && legacy.length > 0) lines.push(`    前の名（${legacy.join('・')}）で動かしている container がある。前の名は DNS で引けないので、callboard からは届かない。運用の「版を上げる」で新しい名にして起こし直す`);
+  // 入口が 2 節（castlist・pagetray）とも「つながっています」で「届きません」が無いのは、CALLBOARD_ARTIFACT_SHELF_URL の無い（分ける前に作った）callboard（AI-59 の review-11）。
+  const unsplit = entrance?.status === 200 && (entrance.body.match(/つながっています/g) ?? []).length === 2 && !entrance.body.includes('届きません');
+  if (!ok && unsplit) lines.push('    callboard の入口が 2 節だけで、どちらもつながっている。callboard に CALLBOARD_ARTIFACT_SHELF_URL が無い（分ける前に作った物）見込みが高い。運用の「画面のサーバー」の「聞く先」のとおりに作り直す');
+  else if (!ok && legacy.length > 0) lines.push(`    前の名（${legacy.join('・')}）で動かしている container がある。前の名は DNS で引けないので、callboard からは届かない。運用の「版を上げる」で新しい名にして起こし直す`);
   else if (!ok) lines.push('    callboard の入口だけが通らない時は、container の間で名が引けていない（DNS の domain box）見込みが高い。container system dns list を見る');
   return { lines, ok };
 }
