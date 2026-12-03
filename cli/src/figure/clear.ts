@@ -58,7 +58,7 @@ export function readPoints(text: string): Pt[] {
   });
 }
 
-/** 点の並びから、Archify の形の d（角を Q で丸める。丸みは 8 で、前の所の半分まで。終わりの所は矢じりの分の 8 を残す）を作る。 */
+/** 点の並びから、Archify の形の d（角を Q で丸める。丸みは 8 で、中の所は長さの半分まで。始まりと終わりの所は、端の分の 8 を残す）を作る。 */
 export function pathOf(pts: Pt[]): string {
   const first = pts[0];
   if (first === undefined) return '';
@@ -67,7 +67,7 @@ export function pathOf(pts: Pt[]): string {
     const [a, c, b] = [pts[i - 1], pts[i], pts[i + 1]] as [Pt, Pt, Pt];
     const lin = Math.hypot(c.x - a.x, c.y - a.y);
     const lout = Math.hypot(b.x - c.x, b.y - c.y);
-    const r = Math.min(RADIUS, lin / 2, i === pts.length - 2 ? lout - RADIUS : lout / 2);
+    const r = Math.min(RADIUS, i === 1 ? lin - RADIUS : lin / 2, i === pts.length - 2 ? lout - RADIUS : lout / 2);
     if (r <= 0) continue;
     const before = { x: c.x - (c.x - a.x) / lin * r, y: c.y - (c.y - a.y) / lin * r };
     const after = { x: c.x + (b.x - c.x) / lout * r, y: c.y + (b.y - c.y) / lout * r };
