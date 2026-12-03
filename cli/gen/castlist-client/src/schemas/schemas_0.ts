@@ -107,9 +107,12 @@ const _by = "by";
 const _c = "client";
 const _cB = "currentBindings";
 const _cMU = "costMicroUsd";
+const _cRCMU = "cacheReadCostMicroUsd";
 const _cRT = "cacheReadTokens";
 const _cS = "clockSkew";
 const _cSu = "currentSettings";
+const _cWCMU = "cacheWrite5mCostMicroUsd";
+const _cWCMUa = "cacheWrite1hCostMicroUsd";
 const _cWT = "cacheWrite5mTokens";
 const _cWTa = "cacheWrite1hTokens";
 const _cr = "created";
@@ -131,6 +134,7 @@ const _h = "http";
 const _hE = "httpError";
 const _hQ = "httpQuery";
 const _i = "issuer";
+const _iCMU = "inputCostMicroUsd";
 const _iK = "isKey";
 const _iT = "inputTokens";
 const _id = "id";
@@ -155,6 +159,7 @@ const _nT = "nextToken";
 const _no = "nodes";
 const _now = "now";
 const _o = "order";
+const _oCMU = "outputCostMicroUsd";
 const _oT = "outputTokens";
 const _p = "present";
 const _pa = "path";
@@ -454,13 +459,13 @@ export var PutSettingOutput$: StaticStructureSchema = [3, n2, _PSO,
 ];
 export var PutUsageInput$: StaticStructureSchema = [3, n2, _PUI,
   0,
-  [_uI, _i, _by, _mo, _sp, _sT, _fA, _tA, _tu, _iT, _oT, _cRT, _cWT, _cWTa, _wSR, _wFR, _cMU, _mC, _bu, _sA, _ag],
-  [[0, 1], 0, 0, 0, 0, 0, 5, 5, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, () => UsageBuckets, 5, 0], 20
+  [_uI, _i, _by, _mo, _sp, _sT, _fA, _tA, _tu, _iT, _oT, _cRT, _cWT, _cWTa, _wSR, _wFR, _cMU, _mC, _bu, _sA, _ag, _iCMU, _oCMU, _cRCMU, _cWCMU, _cWCMUa],
+  [[0, 1], 0, 0, 0, 0, 0, 5, 5, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, () => UsageBuckets, 5, 0, 1, 1, 1, 1, 1], 20
 ];
 export var PutUsageOutput$: StaticStructureSchema = [3, n2, _PUO,
   0,
-  [_id, _aI, _mo, _sp, _sT, _fA, _tA, _tu, _iT, _oT, _cRT, _cWT, _cWTa, _wSR, _wFR, _cMU, _mC, _bu, _sA, _rA, _cS, _sta, _ag],
-  [0, 0, 0, 0, 0, 5, 5, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, () => UsageBuckets, 5, 5, 2, [1, 32], 0], 22
+  [_id, _aI, _mo, _sp, _sT, _fA, _tA, _tu, _iT, _oT, _cRT, _cWT, _cWTa, _wSR, _wFR, _cMU, _mC, _bu, _sA, _rA, _cS, _sta, _ag, _iCMU, _oCMU, _cRCMU, _cWCMU, _cWCMUa],
+  [0, 0, 0, 0, 0, 5, 5, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, () => UsageBuckets, 5, 5, 2, [1, 32], 0, 1, 1, 1, 1, 1], 22
 ];
 export var RegisterActorInput$: StaticStructureSchema = [3, n2, _RAI,
   0,
@@ -509,8 +514,8 @@ export var TimelineEvent$: StaticStructureSchema = [3, n2, _TE,
 ];
 export var Usage$: StaticStructureSchema = [3, n2, _Us,
   0,
-  [_id, _aI, _mo, _sp, _sT, _fA, _tA, _tu, _iT, _oT, _cRT, _cWT, _cWTa, _wSR, _wFR, _cMU, _mC, _bu, _sA, _rA, _cS, _ag],
-  [0, 0, 0, 0, 0, 5, 5, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, () => UsageBuckets, 5, 5, 2, 0], 21
+  [_id, _aI, _mo, _sp, _sT, _fA, _tA, _tu, _iT, _oT, _cRT, _cWT, _cWTa, _wSR, _wFR, _cMU, _mC, _bu, _sA, _rA, _cS, _ag, _iCMU, _oCMU, _cRCMU, _cWCMU, _cWCMUa],
+  [0, 0, 0, 0, 0, 5, 5, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, () => UsageBuckets, 5, 5, 2, 0, 1, 1, 1, 1, 1], 21
 ];
 export var UsageActor$: StaticStructureSchema = [3, n2, _UA,
   0,

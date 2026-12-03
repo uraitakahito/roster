@@ -19,7 +19,7 @@ import type { Context } from '../context.ts';
 import { castlistUrl, issuerOf, listUsage, putUsage, sessionRef, type Reply, type UsageInput } from '../castlist.ts';
 import { envOf } from '../env.ts';
 import type { RoleRecord } from '../roster.ts';
-import { readTurns, sumRows, toRows, unpricedModels, type Turn, type UsageRow } from '../usage.ts';
+import { readTurns, sumRows, toRows, unpricedModels, type StoredRow, type Turn, type UsageRow } from '../usage.ts';
 
 /** 席の控え（`sessions/<session の id>.jsonc`）のうち、取り込みが読む欄。 */
 export interface SeatRecord {
@@ -380,13 +380,13 @@ interface Compared {
 const dollars = (micro: number): string => (micro / 1_000_000).toFixed(2);
 
 /** castlist の、その席の行を、窓の内でみな読む。 */
-async function storedRows(ctx: Context, url: string, actorId: string, from: Date, to: Date): Promise<UsageRow[] | Exclude<Reply, { kind: 'ok' }>> {
-  const rows: UsageRow[] = [];
+async function storedRows(ctx: Context, url: string, actorId: string, from: Date, to: Date): Promise<StoredRow[] | Exclude<Reply, { kind: 'ok' }>> {
+  const rows: StoredRow[] = [];
   let nextToken: string | undefined;
   do {
     const reply = await listUsage(ctx, url, { from, to, actorId, ...(nextToken === undefined ? {} : { nextToken }) });
     if (reply.kind !== 'ok') return reply;
-    const body = reply.body as { usage: UsageRow[], nextToken?: string };
+    const body = reply.body as { usage: StoredRow[], nextToken?: string };
     rows.push(...body.usage);
     nextToken = body.nextToken;
   } while (nextToken !== undefined);

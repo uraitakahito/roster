@@ -1253,6 +1253,31 @@ export interface Usage {
      */
     costMicroUsd: number | undefined;
     /**
+     * `inputTokens` の額（100 万分の 1 ドル）。額の内訳の 5 つは、送られた行にだけ在り、在れば和が `costMicroUsd` と合う。
+     * @public
+     */
+    inputCostMicroUsd?: number | undefined;
+    /**
+     * `outputTokens` の額。
+     * @public
+     */
+    outputCostMicroUsd?: number | undefined;
+    /**
+     * `cacheReadTokens` の額。
+     * @public
+     */
+    cacheReadCostMicroUsd?: number | undefined;
+    /**
+     * `cacheWrite5mTokens` の額。
+     * @public
+     */
+    cacheWrite5mCostMicroUsd?: number | undefined;
+    /**
+     * `cacheWrite1hTokens` の額。
+     * @public
+     */
+    cacheWrite1hCostMicroUsd?: number | undefined;
+    /**
      * 区間の内でいちばん長い文脈（トークン）。同じ時の行をまとめる時は、大きい方を取る。
      * @public
      */
@@ -1641,6 +1666,32 @@ export interface PutUsageInput {
      */
     costMicroUsd: number | undefined;
     /**
+     * `inputTokens` の額（100 万分の 1 ドル）。額の内訳の 5 つ（`inputCostMicroUsd`・`outputCostMicroUsd`・
+     * `cacheReadCostMicroUsd`・`cacheWrite5mCostMicroUsd`・`cacheWrite1hCostMicroUsd`）は、みな付けるか、みな付けない。
+     * @public
+     */
+    inputCostMicroUsd?: number | undefined;
+    /**
+     * `outputTokens` の額。
+     * @public
+     */
+    outputCostMicroUsd?: number | undefined;
+    /**
+     * `cacheReadTokens` の額。
+     * @public
+     */
+    cacheReadCostMicroUsd?: number | undefined;
+    /**
+     * `cacheWrite5mTokens` の額。
+     * @public
+     */
+    cacheWrite5mCostMicroUsd?: number | undefined;
+    /**
+     * `cacheWrite1hTokens` の額。
+     * @public
+     */
+    cacheWrite1hCostMicroUsd?: number | undefined;
+    /**
      * 区間の内でいちばん長い文脈（トークン）。
      * @public
      */
@@ -1746,6 +1797,31 @@ export interface PutUsageOutput {
      * @public
      */
     costMicroUsd: number | undefined;
+    /**
+     * `inputTokens` の額（100 万分の 1 ドル）。額の内訳の 5 つは、送られた行にだけ在り、在れば和が `costMicroUsd` と合う。
+     * @public
+     */
+    inputCostMicroUsd?: number | undefined;
+    /**
+     * `outputTokens` の額。
+     * @public
+     */
+    outputCostMicroUsd?: number | undefined;
+    /**
+     * `cacheReadTokens` の額。
+     * @public
+     */
+    cacheReadCostMicroUsd?: number | undefined;
+    /**
+     * `cacheWrite5mTokens` の額。
+     * @public
+     */
+    cacheWrite5mCostMicroUsd?: number | undefined;
+    /**
+     * `cacheWrite1hTokens` の額。
+     * @public
+     */
+    cacheWrite1hCostMicroUsd?: number | undefined;
     /**
      * 区間の内でいちばん長い文脈（トークン）。同じ時の行をまとめる時は、大きい方を取る。
      * @public
