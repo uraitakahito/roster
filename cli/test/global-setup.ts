@@ -7,10 +7,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 export default function setup(): () => void {
+  const before = process.env.TMPDIR;
   const dir = mkdtempSync(join(tmpdir(), 'roster-vitest-'));
   // worker は globalSetup の後に起こされ、この環境を受け継ぐ。os.tmpdir() は呼ぶたびに $TMPDIR を読む。
   process.env.TMPDIR = dir;
   return () => {
+    // 片付けの後に親の process で tmpdir() を呼ぶ物が、消した folder を受けないように戻す（review-1 の提案 3）。
+    if (before === undefined) delete process.env.TMPDIR;
+    else process.env.TMPDIR = before;
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
     }
