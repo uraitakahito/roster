@@ -30,7 +30,8 @@ function seat(answers: Record<string, ExecResult[]>) {
     exec: (cmd, args) => {
       const head = `${args[0] ?? ''} ${args[1] ?? ''}`;
       asked.push(`${cmd} ${args.join(' ')}`);
-      const list = answers[head] ?? answers[args[0] ?? ''];
+      // Actions の回（たまに落ちる試験を探す所）は、答えを書かない試験では「回が無い」と答える。
+      const list = answers[head] ?? (args[0] === 'api' && (args[1] ?? '').includes('/actions/runs') ? answers['actions'] ?? [ok({ workflow_runs: [] })] : answers[args[0] ?? '']);
       if (list === undefined) throw new Error(`思わぬ命令: ${cmd} ${args.join(' ')}`);
       return (list.length > 1 ? list.shift() : list[0]) as ExecResult;
     },

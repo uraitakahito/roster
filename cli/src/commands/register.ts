@@ -5,6 +5,7 @@ import { WAIT, type WaitKind } from '../protocol.ts';
 import { TpmError } from '../skill-sets.ts';
 import { INCIDENT_TYPES } from '../incidents.ts';
 import { VERDICTS } from '../reviews.ts';
+import { findFlakyMerged } from './flaky.ts';
 import { answer, askDevops, askLead, askPm, askTpm, dismiss, DONE_KINDS, doneKind, notify, reportAudit, reportDecided, reportDependabot, reportDocFix, reportDone, reportEnd, reportIncident, reportMerged, show, wait } from './messages.ts';
 import { askReview, reportReview } from './staff.ts';
 
@@ -52,11 +53,17 @@ export function registerMessages(program: Command, print: (lines: string[]) => v
   report.command('merged').description('【merged】自分の PR を 1 本 merge した（PR が merge 済みでなければ送らない）')
     .requiredOption('--pr <URL>').requiredOption('--note <一言>')
     .option('--unchecked <訳>', 'PR が merge 済みかを gh で確かめずに送る（gh で読めない PR。確かめた方法を書く）')
-    .action(async (options: { pr: string, note: string, unchecked?: string }) => print(await reportMerged(createContext(), options)));
+    .action(async (options: { pr: string, note: string, unchecked?: string }) => {
+      const ctx = createContext();
+      print([...await reportMerged(ctx, options), ...await findFlakyMerged(ctx, options.pr, options.unchecked)]);
+    });
   report.command('doc-fix').description('【doc-fix】文書の食い違いを直した PR を merge した')
     .requiredOption('--pr <URL>').requiredOption('--note <一言>')
     .option('--unchecked <訳>', 'PR が merge 済みかを gh で確かめずに送る（gh で読めない PR。確かめた方法を書く）')
-    .action(async (options: { pr: string, note: string, unchecked?: string }) => print(await reportDocFix(createContext(), options)));
+    .action(async (options: { pr: string, note: string, unchecked?: string }) => {
+      const ctx = createContext();
+      print([...await reportDocFix(ctx, options), ...await findFlakyMerged(ctx, options.pr, options.unchecked)]);
+    });
   report.command('done').description('【done】依頼書 1 つの成果を出した')
     .option('--url <URL>', '成果のページ（roster page put で置いた URL）')
     .option('--kind <種類>', `成果の種類（${Object.keys(DONE_KINDS).join('・')}。課題には ${Object.values(DONE_KINDS).join('・')} の記録を書く）`, 'result')
