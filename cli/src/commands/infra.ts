@@ -1,4 +1,5 @@
 // roster infra …: インフラの環境の宣言と承認を見る・書く。roster guard: hook から呼ばれる guard。
+import { dirname } from 'node:path';
 import { OWN_LABEL } from '../config.ts';
 import type { Context } from '../context.ts';
 import { recordGuardStop, recordReviewGuardHit } from '../evidence.ts';
@@ -90,8 +91,9 @@ export async function guard(ctx: Context, stdin: string): Promise<Verdict> {
       { name: 'project の folder', dir: ctx.project },
       { name: '状態の folder', dir: ctx.state.dir },
       { name: 'ページの控えの folder', dir: pagesDir(ctx.env) },
-      // 台帳は状態の folder の外（親の ledger/）にあるので、別に名指す（Auditor が件を Edit・Write で書き替えないように。AI-61）。
-      { name: '台帳の folder', dir: ledgerDir(ctx) },
+      // 台帳（ledger/）と、ほかの project の状態の folder は、状態の folder の外（親の下）にあるので、親を名指す
+      // （Auditor が件や、ほかの project の記録・古い台帳を Edit・Write で書き替えないように。AI-61）。
+      { name: '台帳とほかの project の状態の folder', dir: dirname(ledgerDir(ctx)) },
     ]);
     if (!verdict.allow) recordGuardStop(ctx, `${write.tool} ${write.path ?? ''}`, verdict.reason);
     return verdict;

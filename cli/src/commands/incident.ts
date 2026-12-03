@@ -79,7 +79,7 @@ export function incidentReview(ctx: Context, options: ReviewOptions = {}): strin
   const byStatus = (Object.keys(STATUS_LABEL) as IncidentStatus[]).map(s => [s, all.filter(i => i.status === s).length] as const).filter(([, n]) => n > 0);
   return [
     `台帳: ${byStatus.map(([s, n]) => `${STATUS_LABEL[s]} ${n}`).join('・')}`,
-    ...picked.map(incidentLine),
+    ...picked.map(i => incidentLine(i, projectName(ctx))),
     ...(counts.size === 0 ? [] : [`tag ごと（全件）: ${[...counts].sort((a, b) => b[1] - a[1]).map(([tag, n]) => `${tag} ${n}`).join('・')}`]),
   ];
 }
@@ -224,10 +224,10 @@ export function incidentFollow(ctx: Context, options: FollowOptions = {}): strin
   const logOf = (project: string): Sent[] => at(project).state.lines<Sent>('log.jsonl');
   const section = (title: string, lines: string[]): string[] => lines.length === 0 ? [`${title}: 無い`] : [`${title}: ${lines.length} 件`, ...lines.map(l => `- ${l}`)];
   return [
-    ...section('振ったまま', f.assigned.map(a => `${incidentLine(a.incident)}（${age(a.incident.decidedAt ?? a.incident.at, now)}前に振った。振り先: ${whereabouts(at(a.incident.project), a.to, logOf(a.incident.project))}）`)),
+    ...section('振ったまま', f.assigned.map(a => `${incidentLine(a.incident, projectName(ctx))}（${age(a.incident.decidedAt ?? a.incident.at, now)}前に振った。振り先: ${whereabouts(at(a.incident.project), a.to, logOf(a.incident.project))}）`)),
     ...section('済みの後の再発（tag）', f.recurred.map(r => `${r.tag}: 済み ${r.closed.length} 件（${r.closed.map(n => `#${n}`).join('・')}）の後に ${r.after.length} 件（${r.after.map(n => `#${n}`).join('・')}）`)),
-    ...section('古い残り（未決の「残り」と「PM の手」。古い順）', f.remaining.map(i => `${incidentLine(i)}（${age(i.at, now)}）`)),
-    ...section(`TPM 担当の決め（調べない・済み${options.since === undefined ? '' : `。${options.since} より後`}）`, f.decided.map(i => `${incidentLine(i)}（決めた: ${stamp(i.decidedAt ?? i.at)}）`)),
+    ...section('古い残り（未決の「残り」と「PM の手」。古い順）', f.remaining.map(i => `${incidentLine(i, projectName(ctx))}（${age(i.at, now)}）`)),
+    ...section(`TPM 担当の決め（調べない・済み${options.since === undefined ? '' : `。${options.since} より後`}）`, f.decided.map(i => `${incidentLine(i, projectName(ctx))}（決めた: ${stamp(i.decidedAt ?? i.at)}）`)),
   ];
 }
 

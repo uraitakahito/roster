@@ -4,7 +4,7 @@
 import { callboardUrl, castlistUrl } from '../castlist.ts';
 import type { Context } from '../context.ts';
 import type { GateStop, GuardStop, WaitChange } from '../evidence.ts';
-import { incidentLine, incidentNumber, projectName, projectStateOf, readIncidents, requireIncident, requireLedger, writeIncident, type Incident } from '../incidents.ts';
+import { incidentLine, incidentNumber, oldNumber, projectName, projectStateOf, readIncidents, requireIncident, requireLedger, writeIncident, type Incident } from '../incidents.ts';
 import { HEADINGS, type HeadingId } from '../protocol.ts';
 import { isStaffKey, repoSeatKeys, staffKey, subjectOfStaffKey } from '../roster.ts';
 import { TpmError } from '../skill-sets.ts';
@@ -12,6 +12,7 @@ import type { TrackerWrite } from '../tracker/recorded.ts';
 import { returnedIds, seenTimes, type Seen } from '../seen.ts';
 import { profileUrl, seatActorsAt } from './castlist-read.ts';
 import { putPage } from './page.ts';
+import { roleOf } from './infra.ts';
 
 /** 件の前後を拾う分の既定。 */
 export const DEFAULT_MINUTES = 30;
@@ -228,9 +229,11 @@ export async function incidentTimeline(ctx: Context, target: string, options: { 
   const minutes = options.minutes ?? DEFAULT_MINUTES;
   if (!Number.isFinite(minutes) || minutes <= 0) throw new TpmError('--minutes は 1 以上の数にしてください');
   // 件を名指した時は、件に時系列の URL を書くので、台帳が使えない間はページを置く前に止める。
-  const named = /^(?:.+)?#[1-9]\d*$|^[1-9]\d*$/.test(target);
-  if (named) requireLedger(ctx);
-  const n = named ? String(incidentNumber(ctx, target)) : undefined;
+  // 数・#数は件の番号。<字>#<数> は、移した時に振り直した件の元の番号に当たる時だけ件で、当たらなければ Key（roster#330 など）。
+  const plain = /^#?[1-9]\d*$/.test(target);
+  if (plain) requireLedger(ctx);
+  const n = plain ? String(incidentNumber(ctx, target)) : oldNumber(ctx, target)?.toString();
+  if (n !== undefined && !plain) requireLedger(ctx);
   let incident: Incident | undefined;
   let events: TimelineEvent[];
   let title: string;
@@ -267,5 +270,7 @@ export async function incidentTimeline(ctx: Context, target: string, options: { 
   }
   const { url } = await putPage(ctx, { text: render(title, lead, events, actors?.cells) }, 'timeline', key);
   if (incident !== undefined) writeIncident(ctx, { ...incident, timeline: url });
-  return [`時系列を置いた（${events.length} 行）: ${url}`, ...(incident === undefined ? [] : [`件に結んだ: #${incident.n}`])];
+  // 番号は機械に 1 つなので、ほかの project の件なら、その project を名指す（古い番号のつもりで打った席が気づくように）。
+  const elsewhere = incident !== undefined && incident.project !== projectName(ctx) && roleOf(ctx.env) !== 'auditor' ? [`件の project: ${incident.project}（この席の project と違う。番号は機械に 1 つ。移す前の番号なら <project>#<番号> で名指す）`] : [];
+  return [`時系列を置いた（${events.length} 行）: ${url}`, ...(incident === undefined ? [] : [`件に結んだ: #${incident.n}`]), ...elsewhere];
 }

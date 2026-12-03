@@ -114,8 +114,10 @@ export function legacyLedgers(ctx: Pick<Context, 'state'>): string[] {
   return projectStateDirsIn(dirname(ctx.state.dir)).filter(d => new State(d).list('incidents').length > 0);
 }
 
-/** 移しの最中の文（済みの印がまだ無い）。 */
+/** 移しの最中の文（鍵が在り、済みの印がまだ無い）。 */
 export const MIGRATING = '台帳を 1 つの folder（ledger/）に移しています（済みの印がまだ無い）。数分待って、同じ命令を打ち直してください';
+/** 移しがまだの文（印も鍵も無い。roster の版を上げたが、まだ誰も移していない）。 */
+export const NOT_MIGRATED = '台帳の移し（roster incident migrate）がまだです。何も書いていません。roster ask tpm で TPM 担当に知らせ、移した後に同じ命令を打ち直してください';
 /** 戻している最中の文（印が undoing）。 */
 export const UNDOING = '台帳を戻しています（roster incident migrate --undo の後）。TPM 担当の知らせを待ってから、同じ命令を打ち直してください';
 
@@ -127,7 +129,7 @@ export const UNDOING = '台帳を戻しています（roster incident migrate --
 export function ledgerBlocked(ctx: Pick<Context, 'state'>): string | undefined {
   const mark = readMark(ctx);
   if (mark?.status === 'undoing') return UNDOING;
-  if (mark === undefined && legacyLedgers(ctx).length > 0) return MIGRATING;
+  if (mark === undefined && legacyLedgers(ctx).length > 0) return ledger(ctx).read('migrating.lock') === undefined ? NOT_MIGRATED : MIGRATING;
   return undefined;
 }
 
@@ -165,14 +167,27 @@ export function incidentNumber(ctx: Pick<Context, 'state'>, value: string): numb
   if (plain?.[1] !== undefined) return Number(plain[1]);
   const old = /^(.+)#([1-9]\d*)$/.exec(value);
   if (old?.[1] === undefined || old[2] === undefined) throw new TpmError(`件の番号を書いてください（7・#7、移す前の番号なら web-capture#3）: ${value}`);
-  const name = old[1];
-  const was = Number(old[2]);
+  const projects = oldProjects(ctx, old[1]);
+  if (projects.length > 1) throw new TpmError(`${old[1]} は 2 つ以上の project に当たります: ${projects.join('・')}。名の全体で書いてください（${projects[0] ?? ''}#${old[2]}）`);
+  const hit = oldNumber(ctx, value);
+  if (hit === undefined) throw new TpmError(`移す前の番号 ${value} に当たる件がありません（番号を振り直したのは、番号を残した project の外の件だけ。残した project の件は、番号のまま #${old[2]}）`);
+  return hit;
+}
+
+/** 移す前の番号の project の名（全体か終わりの語）に当たる、番号を振り直した project。 */
+function oldProjects(ctx: Pick<Context, 'state'>, name: string): string[] {
   const renumbered = readMark(ctx)?.renumbered ?? [];
-  const projects = [...new Set(renumbered.map(r => r.project))].filter(p => p === name || p.endsWith(`-${name}`));
-  if (projects.length > 1) throw new TpmError(`${name} は 2 つ以上の project に当たります: ${projects.join('・')}。名の全体で書いてください（${projects[0] ?? ''}#${was}）`);
-  const hit = renumbered.find(r => r.project === projects[0] && r.was === was);
-  if (hit === undefined) throw new TpmError(`移す前の番号 ${value} に当たる件がありません（番号を振り直したのは、番号を残した project の外の件だけ。残した project の件は、番号のまま #${was}）`);
-  return hit.n;
+  return [...new Set(renumbered.map(r => r.project))].filter(p => p === name || p.endsWith(`-${name}`));
+}
+
+/** `<project>#<元の番号>` が、移した時に振り直した件にただ 1 つ当たれば、その今の番号。当たらなければ（Key の `roster#330` など）undefined。 */
+export function oldNumber(ctx: Pick<Context, 'state'>, value: string): number | undefined {
+  const old = /^(.+)#([1-9]\d*)$/.exec(value);
+  if (old?.[1] === undefined || old[2] === undefined) return undefined;
+  const projects = oldProjects(ctx, old[1]);
+  if (projects.length !== 1) return undefined;
+  const was = Number(old[2]);
+  return readMark(ctx)?.renumbered.find(r => r.project === projects[0] && r.was === was)?.n;
 }
 
 /** 件を書き直す。 */
@@ -238,12 +253,14 @@ export function foldIntoIncident(ctx: Context, incident: Incident, more: string,
 }
 
 /** 件の 1 行（`#7 [重い] 効率性 t-8zuk 11-21 09:53「…」tag: 権限`）。 */
-export function incidentLine(i: Incident): string {
+export function incidentLine(i: Incident, here?: string): string {
   const kind = i.type !== undefined ? INCIDENT_TYPES[i.type] : i.source === 'pm-hand' ? 'PM の手' : '残り';
   const extra = [
     ...(i.tags.length === 0 ? [] : [`tag: ${i.tags.join('・')}`]),
     ...(i.msg === undefined ? [] : [`msg: ${i.msg}`]),
     ...(i.timeline === undefined ? [] : [`時系列: ${i.timeline}`]),
+    // ほかの project の件が混じる一覧（--all-projects・Auditor）では、件の記録をどの project の folder で読むかを出す。
+    ...(here === undefined || i.project === here ? [] : [`project: ${i.project}`]),
     ...(i.status === 'open' ? [] : [`${STATUS_LABEL[i.status]}${[i.to, i.pr, i.lesson, i.why].filter(v => v !== undefined).map(v => `: ${v}`).join('')}`]),
   ];
   return `#${i.n}${i.severe ? ' [重い]' : ''} ${kind} ${i.key} ${i.at.slice(5, 16).replace('T', ' ')}「${i.text}」${extra.map(e => ` ${e}`).join('')}`;

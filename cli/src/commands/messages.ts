@@ -852,7 +852,8 @@ export function wait(ctx: Context, kind: WaitKind, what: string, options: { hand
     return [`状態: ${text}`];
   }
   const asked = before?.kind === 'pm' && before.hand !== undefined
-    ? ownIncidents(ctx).find(i => i.n === before.hand && i.source === 'pm-hand' && i.status === 'open')
+    // 移す前の --hand の番号は、移した時に振り直した project では was の番号（AI-61）。
+    ? ownIncidents(ctx).find(i => (i.was?.n ?? i.n) === before.hand && i.source === 'pm-hand' && i.status === 'open')
     : undefined;
   if (asked !== undefined) {
     const folded = foldIntoIncident(ctx, asked, `打ち直し: ${what}`, what);

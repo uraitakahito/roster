@@ -3,6 +3,7 @@
 // 移す間は、鍵（ledger/migrating.lock）と、済みの印（ledger/migrated.jsonc）が無いことで、台帳に書く命令が断られる（incidents.ts の ledgerBlocked）。
 // 古い folder は消さない（読むだけ。--undo だけが書き戻す）。
 import { createHash } from 'node:crypto';
+import { hostname } from 'node:os';
 import { basename } from 'node:path';
 import type { Command } from 'commander';
 import { createContext, type Context } from '../context.ts';
@@ -19,7 +20,22 @@ const MARK = 'migrated.jsonc';
 interface Lock {
   at: string
   by: { by: string, role: string }
+  /** 移しの process（動いている間は --reset を断る）。 */
+  pid: number
+  host: string
   written: string[]
+}
+
+/** 鍵を取った移しの process が、この機械でまだ動いているか。 */
+function alive(lock: Lock): boolean {
+  if (lock.host !== hostname()) return false;
+  try {
+    process.kill(lock.pid, 0);
+    return true;
+  }
+  catch (e) {
+    return (e as NodeJS.ErrnoException).code === 'EPERM';
+  }
 }
 
 /** 古い台帳の 1 件（project・was の欄は無い）。 */
@@ -144,15 +160,20 @@ export function migrate(ctx: Context, options: MigrateOptions = {}): string[] {
   }
   if (l.read<Lock>(LOCK) !== undefined) throw new TpmError(`ほかの移しが動いているか、前の移しが止まっています（${ledgerDir(ctx)}/${LOCK}）。止まった移しなら roster incident migrate --reset の後に打ち直す`);
   if (l.list('incidents').length > 0) throw new TpmError(`${ledgerDir(ctx)}/incidents に、もう件があります。移しは空の台帳にだけ書きます`);
-  const lock: Lock = { at: ctx.now().toISOString(), by: actor(ctx.env), written: [] };
+  const lock: Lock = { at: ctx.now().toISOString(), by: actor(ctx.env), pid: process.pid, host: hostname(), written: [] };
   if (!l.create(LOCK, lock)) throw new TpmError('ほかの移しが、いま鍵を取りました。終わるのを待つ');
   for (const row of rows) {
     const { incident, project } = row.source;
     const file = `incidents/${row.n}.jsonc`;
     const record: Incident = { ...incident, n: row.n, project, ...(row.renumbered ? { was: { project, n: incident.n } } : {}) };
-    if (!l.create(file, record)) throw new TpmError(`${ledgerDir(ctx)}/${file} がもう在ります。移しを止めました（印は置いていない）。roster incident migrate --reset の後に打ち直す`);
+    // 先に鍵に書いてから作る（作った後に落ちても、--reset が消せるように。無い file を消しても困らない）。
     lock.written.push(file);
     l.write(LOCK, lock);
+    if (!l.create(file, record)) {
+      lock.written.pop();
+      l.write(LOCK, lock);
+      throw new TpmError(`${ledgerDir(ctx)}/${file} がもう在ります。移しを止めました（印は置いていない）。roster incident migrate --reset の後に打ち直す`);
+    }
   }
   // 突き合わせ: 書いた件を読み戻して元の中身と比べ、古い folder を読み直して、移しの最中に増えた・替わった件が無いかを見る。
   const written = readIncidents(ctx);
@@ -204,6 +225,7 @@ export function migrateReset(ctx: Context): string[] {
   const l = ledger(ctx);
   const lock = l.read<Lock>(LOCK);
   if (lock === undefined) return ['片付ける移しはありません（鍵が無い）'];
+  if (alive(lock)) throw new TpmError(`移しが動いています（${lock.host} の pid ${lock.pid}）。終わるのを待つ（--reset は止まった移しだけを片付ける）`);
   for (const file of lock.written) l.remove(file);
   l.remove(LOCK);
   return [`止まった移しを片付けた: 移しが書いた ${lock.written.length} 件と鍵を消した（古い folder はそのまま）`];

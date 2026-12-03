@@ -67,7 +67,7 @@ describe.skipIf(sample === undefined || keep === undefined)('本物の状態の�
     // 移す前は、台帳に書く命令を断る（何も書かない）。
     const refused = run(['incident', 'add', 't-sample', '試し', '--type', 'safety']);
     expect(refused.status).not.toBe(0);
-    expect(refused.stderr).toContain('台帳を 1 つの folder（ledger/）に移しています');
+    expect(refused.stderr).toContain('台帳の移し（roster incident migrate）がまだです');
 
     const dry = run(['incident', 'migrate', '--dry-run']);
     expect(dry.status).toBe(0);
