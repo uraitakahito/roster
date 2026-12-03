@@ -36,6 +36,7 @@ export default defineConfig({
         { label: "概要", slug: "index" },
         { label: "はじめる", slug: "getting-started" },
         { label: "skill", slug: "skill" },
+        { label: "手伝いの種類", slug: "agents" },
         { label: "担当のあいだの決まり", slug: "protocol" },
         { label: "設定", slug: "configuration" },
         { label: "運用", slug: "operations" },

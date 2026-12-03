@@ -16,7 +16,7 @@ skill セット `<名前>` の skill は `skill-sets/<名前>/.claude/skills/` �
 
 ## 手伝いの定義（`.claude/agents/`）
 
-skill セットの `.claude/agents/<名>.md` は、手伝い（subagent。Agent tool と `context: fork` の skill が起こす）の定義。core の物は、どの席にも `--add-dir` で渡る。Claude Code は `--add-dir` の先の定義も読み、同じ名なら組み込みの手伝いより勝つ（Claude Code の文書には書かれていない。2.1.332 の中と手元の試しで確かめた。2026-11-28 t-cjj4）。
+skill セットの `.claude/agents/<名>.md` は、手伝い（subagent。Agent tool と `context: fork` の skill が起こす）の定義。種類ごとの意味（組み込みの種類も）は [手伝いの種類](/agents/) の頁にあり、手伝いを足したらそこにも節を足す。core の物は、どの席にも `--add-dir` で渡る。Claude Code は `--add-dir` の先の定義も読み、同じ名なら組み込みの手伝いより勝つ（Claude Code の文書には書かれていない。2.1.332 の中と手元の試しで確かめた。2026-11-28 t-cjj4）。
 
 | 定義 | model | 何のため |
 |---|---|---|
