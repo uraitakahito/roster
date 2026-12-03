@@ -3,11 +3,12 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFi
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { diagnosticLines, figureCheck, figureDraft, figureEmbed, figureId, figureNudge, figureValidate, nudgeLine, outOf, placementValueError } from '../src/commands/figure.ts';
+import { diagnosticLines, figureCheck, figureDraft, figureEmbed, figureId, figureNudge, figurePair, figureValidate, nudgeLine, outOf, placementValueError } from '../src/commands/figure.ts';
 import type { Context } from '../src/context.ts';
 import type { Exec, ExecResult } from '../src/exec.ts';
 import { archifyBin, archifyVersion } from '../src/figure/archify.ts';
 import { draftToJson, meaningDiff, parseDraft } from '../src/figure/draft.ts';
+import { fitFigure } from '../src/figure/fit.ts';
 import { world } from './helpers.ts';
 
 const FIXTURE = readFileSync(join(import.meta.dirname, 'fixtures', 'archify', 'workflow-light.svg'), 'utf8');
@@ -97,6 +98,15 @@ describe('下書きを読む（parseDraft・draftToJson）', () => {
     expect(json.edges[5]).toEqual({ id: 'e6', from: 'now_deny', to: 'after_list', label: 't-p9s6 / v3.3.2@a0 (x) [y]: z' });
   });
 
+  test('字の無い線にも役を付けられる（「 | 戻り」と「: | 戻り」）。| で始まる字は断る（review-6 の指摘 1）', () => {
+    const base = '題: t\n帯 a: A\n箱 a.b: x | | 今\n箱 a.c: y | | 今\n';
+    for (const line of ['線 a.c -> a.b | 戻り', '線 a.c -> a.b: | 戻り']) {
+      expect((draftToJson(parseDraft(base + line)) as { edges: unknown[] }).edges).toEqual([{ id: 'e1', from: 'a_c', to: 'a_b', role: 'return' }]);
+    }
+    expect(() => parseDraft(`${base}線 a.c -> a.b: |x`)).toThrow('| で始められない');
+    expect(() => parseDraft(`${base}線 a.c -> a.b 戻り`)).toThrow('線の行は');
+  });
+
   test('同じ下書きからは、いつも同じ JSON', () => {
     expect(JSON.stringify(draftToJson(parseDraft(DRAFT)))).toBe(JSON.stringify(draftToJson(parseDraft(DRAFT))));
   });
@@ -152,6 +162,11 @@ describe('意味の突き合わせ（meaningDiff）', () => {
     ['@ で決めた列', j => Object.assign(j.nodes?.[3] ?? {}, { col: 2 })],
     ['箱を足す', j => j.nodes?.push({ id: 'now_x', lane: 'now', col: 4, type: 'external', label: 'x' })],
     ['線を消す', j => j.edges?.pop()],
+    ['線に足した意味の欄（variant）', j => Object.assign(j.edges?.[0] ?? {}, { variant: 'dashed' })],
+    ['箱に足した欄（tag）', j => Object.assign(j.nodes?.[0] ?? {}, { tag: 'x' })],
+    ['帯の順', j => j.lanes?.reverse()],
+    ['同じ線の重なり', j => j.edges?.push({ ...(j.edges[0] ?? {}) })],
+    ['図の欄（groups）', j => Object.assign(j, { groups: [{ id: 'g', label: 'g' }] })],
   ])('違う: %s', (_name, change) => {
     const json = base();
     change(json);
@@ -195,6 +210,15 @@ describe('roster figure draft・validate・embed', () => {
     expect(() => figureEmbed(ctx, w.page, { out: outOf(w.page) })).toThrow(/JSON の意味が下書きと違います/);
     writeFileSync(w.page, '<!-- figure: figs/none.draft -->');
     expect(() => figureEmbed(ctx, w.page, { out: outOf(w.page) })).toThrow('下書きがありません');
+  });
+
+  test('--figure は下書きでも、隣に下書きのある JSON でも、同じ図を名指す（review-6 の提案 5）', () => {
+    const w = writer();
+    const ctx = setup(fakeArchify());
+    figureDraft(ctx, w.draft);
+    expect(figureEmbed(ctx, w.page, { out: outOf(w.page), figure: w.json }).at(-1)).toContain('1 つを埋めた');
+    expect(figurePair(w.json)).toEqual({ draft: w.draft, json: w.json, id: figureId(w.draft) });
+    expect(figureValidate(ctx, w.json)[0]).toContain('意味は下書きと同じ');
   });
 
   test('embed の --out は、書き手の file の名に .out を足した物だけ', () => {
@@ -252,6 +276,11 @@ describe('roster figure nudge', () => {
     expect(readFileSync(w.json, 'utf8')).toBe(before);
   });
 
+  test('同じ欄を 2 度 --set しない（前の値が崩れるため。review-6 の提案 6）', () => {
+    const { ctx, w } = drafted();
+    expect(() => figureNudge(ctx, w.draft, { set: ['/edges/0/labelDy=10', '/edges/0/labelDy=20'] })).toThrow('同じ欄を 2 度');
+  });
+
   test('下書きの無い JSON は書かない', () => {
     const dir = temp('bare');
     writeFileSync(join(dir, 'flow.json'), JSON.stringify(draftToJson(parseDraft(DRAFT))));
@@ -292,11 +321,17 @@ describe('roster figure check', () => {
     figureDraft(ctx, w.draft);
     const lines = figureCheck(ctx, w.draft, { round: '1' });
     const dir = join(tmpdir(), `roster-figure-check-${figureId(w.draft)}`, 'round-1');
-    expect(lines[0]).toBe('visual-check（回 1）: pass（containment pass・readability pass）');
+    expect(lines[0]).toBe('visual-check（回 1・縮める割合 0.94）: pass（containment pass・readability pass）');
     expect(lines.slice(1)).toEqual([`  明るい: ${join(dir, 'fig.1440.light.png')}`, `  暗い: ${join(dir, 'fig.1440.dark.png')}`]);
-    expect(calls[0]).toEqual(expect.arrayContaining(['finalize', 'workflow', join(dir, 'fig.json'), join(dir, 'fig.html'), '--quality', 'standard', '--out-dir', dir]));
-    expect(calls[1]).toEqual(expect.arrayContaining(['visual-check', join(dir, 'fig.html'), '--out-dir', dir, '--summary', '--require-provenance']));
+    const fin = calls.findIndex(c => c.includes('finalize'));
+    expect(calls.slice(0, fin).every(c => c.includes('export-svg'))).toBe(true);
+    expect(calls[fin]).toEqual(expect.arrayContaining(['finalize', 'workflow', join(dir, 'fig.json'), join(dir, 'fig.html'), '--quality', 'standard', '--out-dir', dir]));
+    expect(calls[fin + 1]).toEqual(expect.arrayContaining(['visual-check', join(dir, 'fig.html'), '--out-dir', dir, '--summary', '--require-provenance']));
     expect(existsSync(join(dir, 'fig.html'))).toBe(false);
+    // embed と同じ回し方で決めた箱の幅の JSON を写す（最後に描いた export-svg の入力と同じ。割合 1 の幅とは違う。review-6 の指摘 3）。
+    const drawn = JSON.parse(readFileSync(join(dir, 'fig.json'), 'utf8')) as { nodes: { width?: number }[] };
+    const plain = fitFigure(JSON.parse(readFileSync(w.json, 'utf8')) as never, 1) as { nodes: { width?: number }[] };
+    expect(drawn.nodes[0]?.width).toBeGreaterThan(plain.nodes[0]?.width ?? 0);
   });
 
   test('意味が下書きと違う・測りが落ちた・Chrome が無い時は止まる', () => {

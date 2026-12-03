@@ -9,7 +9,9 @@ import { pathToFileURL } from 'node:url';
 import { chromeArgs, resolveChrome } from '../chrome.ts';
 import type { Context } from '../context.ts';
 import { archifyVersion, runArchify, setupArchify } from '../figure/archify.ts';
-import { draftToJson, fixedNodes, meaningDiff, parseDraft, type Draft } from '../figure/draft.ts';
+import { draftToJson, fixedNodes, meaningDiff, parseDraft, PLACEMENT_FIELDS, type Draft } from '../figure/draft.ts';
+
+export { PLACEMENT_FIELDS };
 import { CHECK_SCRIPT, flawLine, readFlaws } from '../figure/check.ts';
 import { fitFigure, PAGE_WIDTH, scaleOf, viewBoxOf, type FigureJson } from '../figure/fit.ts';
 import { tidySvg } from '../figure/tidy.ts';
@@ -79,15 +81,6 @@ class DrawFailed extends TpmError {
   }
 }
 
-/**
- * 位置の欄（図の意味を変えない欄）。Archify v3.3.2 の schemas/workflow.schema.json の nodes・edges の欄から選んだ。
- * 箱の width・height は命令が字から決めるので入れない。版を上げたら、schema と照らして揃える。
- */
-export const PLACEMENT_FIELDS: Readonly<Record<'nodes' | 'edges', readonly string[]>> = {
-  nodes: ['col', 'yOffset'],
-  edges: ['labelDx', 'labelDy', 'labelSegment', 'labelAt', 'fromSide', 'toSide', 'route', 'channelX', 'channelY', 'bias', 'via'],
-};
-
 /** 直し方の path（`/nodes/2/col` など）。位置の欄でなければ undefined。 */
 function placementPath(path: string): { kind: 'nodes' | 'edges', index: number, field: string } | undefined {
   const m = /^\/(nodes|edges)\/([0-9]+)\/([A-Za-z]+)$/.exec(path);
@@ -145,6 +138,18 @@ export function jsonOfDraft(draftPath: string): string {
   return draftPath.replace(/\.draft$/, '.json');
 }
 
+/**
+ * 名指された path（下書きか JSON）から、下書き（あれば）・JSON・図の印の組を決める（validate・check・nudge・embed と shot の --figure が共に使う。review-6 の提案 5）。
+ * JSON でも、隣に同じ名の下書きがあれば下書きの図として扱う（印は下書きの path から）。
+ */
+export function figurePair(path: string): { draft?: string, json: string, id: string } {
+  const p = resolve(path);
+  if (p.endsWith('.draft')) return { draft: p, json: jsonOfDraft(p), id: figureId(p) };
+  const d = p.replace(/\.json$/i, '.draft');
+  if (/\.json$/i.test(p) && existsSync(d)) return { draft: d, json: p, id: figureId(d) };
+  return { json: p, id: figureId(p) };
+}
+
 /** 下書きを読む（無い時は、名指して止まる）。 */
 function readDraft(path: string): Draft {
   if (!existsSync(path)) throw new TpmError(`下書きがありません: ${path}`);
@@ -181,7 +186,7 @@ function readFigureJson(path: string, label: string): FigureJson {
  * （箱は s の時の字が入る幅なので、実の割合の字も入る）。s より小さければ、s を下げて描き直す（次の s は割線法で求め、前の s より小さくする）。
  * Archify が描けなければ、診断つきの DrawFailed で止まる（validate も、この同じ形で検査する）。
  */
-function renderFigure(ctx: Context, json: FigureJson, name: string, work: string): { svg: string, scale: number, rounds: number } {
+function renderFigure(ctx: Context, json: FigureJson, name: string, work: string): { svg: string, scale: number, rounds: number, fitted: FigureJson } {
   const type = json.diagram_type ?? '';
   const version = archifyVersion(ctx.root);
   let scale = 1;
@@ -206,7 +211,7 @@ function renderFigure(ctx: Context, json: FigureJson, name: string, work: string
     const svg = readFileSync(path, 'utf8');
     const next = scaleOf(svg);
     if (type !== 'workflow' && next < 1) throw new TpmError(`${type} の図は、Archify の描く幅が ${viewBoxOf(svg)[2] ?? '?'} で文書の幅（${PAGE_WIDTH}px）を超え、字が箱に収まりません（箱の幅を合わせるのは workflow だけ）。箱を減らすか、workflow で描いてください`);
-    if (type !== 'workflow' || next >= scale - 0.005) return { svg: tidySvg(svg, { prefix: name, version: version.tag }), scale: next, rounds: round };
+    if (type !== 'workflow' || next >= scale - 0.005) return { svg: tidySvg(svg, { prefix: name, version: version.tag }), scale: next, rounds: round, fitted: fitFigure(json, scale) };
     // 実の割合と見立ての差（負）を 0 にする s を、前の回との割線で見立てる。前の回が無ければ、実の割合に下げる。
     const gap = next - scale;
     const secant = prev === undefined || gap === prev.gap ? next : scale - gap * (scale - prev.scale) / (gap - prev.gap);
@@ -222,10 +227,10 @@ function renderFigure(ctx: Context, json: FigureJson, name: string, work: string
  * 通れば 1 行。描けなければ、誤りの診断ごとに、JSON の場所と、直し方（[位置] は箱の位置の直し、[意味] は図の意味を変える直し）を並べて止まる。
  */
 export function figureValidate(ctx: Context, file: string): string[] {
-  const given = resolve(file);
   // 下書き（*.draft）か、隣に下書きのある JSON なら、意味が下書きと同じかも見る。
-  const draftPath = given.endsWith('.draft') ? given : existsSync(given.replace(/\.json$/i, '.draft')) && /\.json$/i.test(given) ? given.replace(/\.json$/i, '.draft') : undefined;
-  const path = draftPath === undefined ? given : jsonOfDraft(draftPath);
+  const pair = figurePair(file);
+  const draftPath = pair.draft;
+  const path = pair.json;
   let json: FigureJson;
   let target: { path: string, json: FigureJson, fixed: ReadonlySet<string> } | undefined;
   if (draftPath === undefined) json = readFigureJson(path, path);
@@ -298,8 +303,8 @@ export function figureEmbed(ctx: Context, file: string, options: FigureEmbedOpti
     if (seen.has(pathOf(ref))) throw new TpmError(`同じ図の目印が 2 つあります: ${ref}（1 つの図は 1 か所に置く。2 か所に要るなら JSON を写して別の名にする）`);
     seen.add(pathOf(ref));
   }
-  const target = options.figure === undefined ? undefined : resolve(options.figure);
-  if (target !== undefined && ![...seen].some(p => figureId(p) === figureId(target))) throw new TpmError(`${file} に、--figure の図の目印がありません: ${options.figure}`);
+  const target = options.figure === undefined ? undefined : figurePair(options.figure).id;
+  if (target !== undefined && ![...seen].some(p => figureId(p) === target)) throw new TpmError(`${file} に、--figure の図の目印がありません: ${options.figure}`);
   const work = mkdtempSync(join(tmpdir(), 'roster-figure-'));
   const lines: string[] = [];
   const failed: { path: string, line: string }[] = [];
@@ -335,8 +340,8 @@ export function figureEmbed(ctx: Context, file: string, options: FigureEmbedOpti
     if (failed.length > 0) throw new TpmError([...lines, ...failed.map(f => f.line), `${wrote}。埋められなかった図の目印は残した。JSON を直してから打ち直す`].join('\n'));
     return [...lines, wrote];
   }
-  const mine = failed.find(f => figureId(f.path) === figureId(target));
-  const others = failed.filter(f => figureId(f.path) !== figureId(target)).map(f => `ほかの図: ${f.line}（置く用の file には、この図が欠けている。置く前に直す）`);
+  const mine = failed.find(f => figureId(f.path) === target);
+  const others = failed.filter(f => figureId(f.path) !== target).map(f => `ほかの図: ${f.line}（置く用の file には、この図が欠けている。置く前に直す）`);
   if (mine !== undefined) throw new TpmError([mine.line, ...others, wrote].join('\n'));
   return [...lines.filter(l => !l.includes('を埋められません')), ...others, wrote];
 }
@@ -367,7 +372,7 @@ export function figureShot(ctx: Context, file: string, options: FigureShotOption
   const all = [...text.matchAll(/<svg\b[^>]*data-fig="archify"[\s\S]*?<\/svg>/g)].map(m => m[0]);
   if (all.length === 0) throw new TpmError(`${file} に Archify で描いた図（data-fig="archify" の svg）がありません。先に roster figure embed を打つ`);
   const srcOf = (svg: string): string => /\bdata-src="([^"]*)"/.exec(/<svg\b[^>]*>/.exec(svg)?.[0] ?? '')?.[1] ?? '';
-  const target = options.figure === undefined ? undefined : figureId(resolve(options.figure));
+  const target = options.figure === undefined ? undefined : figurePair(options.figure).id;
   const svgs = target === undefined ? all : all.filter(svg => srcOf(svg) === target);
   if (svgs.length === 0) throw new TpmError(`${file} に、--figure の図がありません（roster figure embed で埋められていない）: ${options.figure ?? ''}`);
   // Chrome の選びも roster chrome と同じ（$ROSTER_CHROME の .app も中の実行の file に読む。review-3 の指摘 10）。
@@ -439,17 +444,26 @@ export interface FigureCheckOptions {
  * finalize が落ちた・測りが落ちた・Chrome が無い時は止まる（exit 1）。HTML は消し、png は返りの path で読めるよう残す。
  */
 export function figureCheck(ctx: Context, file: string, options: FigureCheckOptions = {}): string[] {
-  const given = resolve(file);
+  const pair = figurePair(file);
   const round = Number(options.round ?? '0');
   if (!Number.isInteger(round) || round < 0) throw new TpmError(`--round は 0 からの整数: ${options.round ?? ''}`);
-  const json = given.endsWith('.draft') ? readCheckedJson(given).json : readFigureJson(given, given);
-  const dir = join(tmpdir(), `roster-figure-check-${figureId(given)}`, `round-${String(round)}`);
+  const json = pair.draft !== undefined ? readCheckedJson(pair.draft).json : readFigureJson(pair.json, pair.json);
+  const dir = join(tmpdir(), `roster-figure-check-${pair.id}`, `round-${String(round)}`);
   rmSync(dir, { recursive: true, force: true }); // この命令が作った回の folder（同じ回を流し直す時は作り直す）。
   mkdirSync(dir, { recursive: true });
   const input = join(dir, 'fig.json');
   const html = join(dir, 'fig.html');
-  writeFileSync(input, JSON.stringify(fitFigure(json, 1), null, 2));
   try {
+    // embed と同じ縮める割合で箱の幅と高さを決めてから写す（文書に埋める図と同じ形を見せる。review-6 の指摘 3）。
+    let drawn: { scale: number, fitted: FigureJson };
+    try {
+      drawn = renderFigure(ctx, json, 'fig', dir);
+    }
+    catch (e) {
+      if (e instanceof DrawFailed) throw new TpmError(['Archify で描けません（先に roster figure validate を通す）:', ...diagnosticLines(e.diagnostics)].join('\n'));
+      throw e;
+    }
+    writeFileSync(input, JSON.stringify(drawn.fitted, null, 2));
     const fin = runArchify(ctx, ['finalize', json.diagram_type ?? '', input, html, '--quality', 'standard', '--out-dir', dir, '--json']);
     let finReply: { status?: string, diagnostics?: Diagnostic[] };
     try {
@@ -470,7 +484,7 @@ export function figureCheck(ctx: Context, file: string, options: FigureCheckOpti
     if (reply.status === 'skipped') throw new TpmError(`visual-check を流せません（Chrome が無いなど）: ${reply.error ?? ''}（Chrome の在り処が違えば $ROSTER_CHROME に書く）`);
     const shots = (reply.evidence?.screenshots ?? []).filter(s => s.width === 1440);
     const lines = [
-      `visual-check（回 ${String(round)}）: ${reply.status ?? '?'}（${Object.entries(reply.checks ?? {}).map(([k, v]) => `${k} ${v}`).join('・')}）`,
+      `visual-check（回 ${String(round)}・縮める割合 ${drawn.scale.toFixed(2)}）: ${reply.status ?? '?'}（${Object.entries(reply.checks ?? {}).map(([k, v]) => `${k} ${v}`).join('・')}）`,
       ...(reply.diagnostics ?? []).map(d => `- ${d.code ?? ''}: ${(d.message ?? '').split('\n')[0] ?? ''}`),
       ...shots.map(s => `  ${s.theme === 'dark' ? '暗い' : '明るい'}: ${s.path ?? ''}`),
     ];
@@ -516,9 +530,9 @@ export function placementValueError(field: string, value: unknown): string | und
  * --list は、箱と線の番号・名・線の端と字の表を出す（写しの字から番号を引くため）。
  */
 export function figureNudge(_ctx: Context, file: string, options: FigureNudgeOptions): string[] {
-  const given = resolve(file);
-  const draftPath = given.endsWith('.draft') ? given : given.replace(/\.json$/i, '.draft');
-  if (!existsSync(draftPath)) throw new TpmError(`下書き（${draftPath}）がありません。nudge は、下書きから roster figure draft で作った JSON だけを書く`);
+  const pair = figurePair(file);
+  const draftPath = pair.draft ?? resolve(file).replace(/\.json$/i, '.draft');
+  if (pair.draft === undefined || !existsSync(draftPath)) throw new TpmError(`下書き（${draftPath}）がありません。nudge は、下書きから roster figure draft で作った JSON だけを書く`);
   const { json, draft } = readCheckedJson(draftPath);
   const j = json as { nodes?: Record<string, unknown>[], edges?: Record<string, unknown>[] };
   const nodes = j.nodes ?? [];
@@ -538,6 +552,7 @@ export function figureNudge(_ctx: Context, file: string, options: FigureNudgeOpt
     const eq = spec.indexOf('=');
     if (eq < 0) throw new TpmError(`--set は <path>=<JSON の値>（例 /edges/3/labelDy=20）: ${spec}`);
     const path = spec.slice(0, eq);
+    if (changes.some(c => c.line.startsWith(`${path}: `))) throw new TpmError(`同じ欄を 2 度 --set しています: ${path}（1 回の nudge で 1 度だけ）`);
     const at = placementPath(path);
     if (at === undefined) throw new TpmError(`位置の欄ではありません（図の意味を変える欄か、知らない欄）: ${path}。書ける欄: 箱 ${PLACEMENT_FIELDS.nodes.join('・')}／線 ${PLACEMENT_FIELDS.edges.join('・')}`);
     const item = (at.kind === 'nodes' ? nodes : edges)[at.index];
