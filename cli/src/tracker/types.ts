@@ -1,4 +1,4 @@
-// 課題管理の口。課題を読む（題・状態・本文・コメント）・課題に記録（コメント）を書く・課題を閉じる、の 3 つを、道具（Jira・GitHub の Issue）ごとの形に写す。
+// 課題管理の口。課題を読む（題・状態・本文・コメント）・課題に記録（コメント）を書く・課題を進行中にする・課題を閉じる、の 4 つを、道具（Jira・GitHub の Issue）ごとの形に写す。
 // 誰が・いつ・どの種類を書くかは、この上の層（決まり）が持つ。
 
 /** 記録の種類（1 行目の【】の中）。 */
@@ -50,6 +50,19 @@ export interface TrackerIssue {
   comments: TrackerComment[]
 }
 
+/** start が替えなかった訳: 進行中・済み・状態の種類が読めない・道具が「進行中」を持たない（GitHub の Issue）。 */
+export type StartSkip = 'started' | 'done' | 'unknown' | 'unsupported';
+
+/** start の結果。 */
+export interface StartResult {
+  /** 前の状態の名（読めなければ空）。 */
+  from: string
+  /** 替えた（dryRun なら、替えるはずだった）か。 */
+  changed: boolean
+  /** 替えなかった訳（changed が false の時）。 */
+  skipped?: StartSkip
+}
+
 /** 課題管理の口。道具ごとの adapter（`jira.ts`・`github.ts`）と、Key の形でそれを選ぶ `routed.ts` がこの形を持つ。 */
 export interface Tracker {
   /** この道具の課題の Key か。 */
@@ -58,6 +71,11 @@ export interface Tracker {
   view(key: string): TrackerIssue
   /** 課題に記録を 1 件書く。 */
   comment(key: string, note: Note): void
+  /**
+   * 課題を進行中にする。まだ始まっていない課題（Jira の To Do・未着手）だけを替え、進行中・済みの課題は替えない。
+   * dryRun なら、状態を読むだけで替えない（替えるはずだったかを返す）。
+   */
+  start(key: string, dryRun?: boolean): StartResult
   /** 課題を済みにする。 */
   close(key: string): void
 }

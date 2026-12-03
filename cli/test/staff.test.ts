@@ -61,6 +61,14 @@ describe('名簿の Key', () => {
 });
 
 describe('roster assign --role staff-engineer', () => {
+  test('Staff の席を起こしても、課題の状態は見ない（課題の担当の側で進行中になる）', async () => {
+    const w = await started({ tracker: 'jira' }, 'AI-8');
+    w.calls.length = 0;
+    await assign(w.tpm, 'AI-8', STAFF);
+    // 課題の写しのために読むだけ（状態だけの view と transition は打たない）
+    expect(w.calls.filter(c => c.cmd === 'acli').map(c => c.args.slice(2, 6))).toEqual([['view', 'AI-8', '--fields', 'summary,status,description,comment']]);
+  });
+
   test('課題の担当の隣に、別の名簿の行で起こす。題は レビュー <課題の Key>: <見る物>、既定は Opus 5.5・high', async () => {
     const w = await started({ tracker: 'jira' }, 'AI-8');
     const out = await assign(w.tpm, 'AI-8', STAFF);
