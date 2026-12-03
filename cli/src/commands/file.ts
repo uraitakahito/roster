@@ -35,7 +35,7 @@ export interface FileRecord {
   path: string
 }
 
-/** 置き場が受ける file の種類（拡張子 → 送る Content-Type）。pagetray の定義（cli/gen/model/pagetray/pagetray.smithy の CreateFile）の一覧と揃える。 */
+/** 置き場が受ける file の種類（拡張子 → 送る Content-Type）。artifact-shelf の定義（cli/gen/model/artifact-shelf/artifact-shelf.smithy の CreateFile）の一覧と揃える。 */
 export const FILE_TYPES: Readonly<Record<string, string>> = {
   png: 'image/png',
   jpg: 'image/jpeg',
@@ -58,7 +58,7 @@ const STEM = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 /** 置き場の file の名（`<語>-<番号>.<拡張子>`。番号は頭に 0 の無い 1 以上）。 */
 const STORED = /^([a-z0-9][a-z0-9_-]{0,63})-([1-9]\d*)\.([a-z0-9]+)$/;
 
-/** 字の file の中の、秘密の形（token・鍵の頭）。pagetray の ci/strings-deny.txt と揃える。 */
+/** 字の file の中の、秘密の形（token・鍵の頭）。artifact-shelf の ci/strings-deny.txt と揃える。 */
 const SECRETS = [
   /\bgh[pousr]_[A-Za-z0-9]{30,}/,
   /\bgithub_pat_[A-Za-z0-9_]{20,}/,

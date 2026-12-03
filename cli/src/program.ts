@@ -175,7 +175,7 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
     });
   registerIncident(program, print);
   registerAudit(program, print, readStdin);
-  program.command('setup').description('新しい機械で、Product Manager が project の folder で 1 度打つ準備（container system・DNS の domain box・castlist・NATS・pagetray・callboard の無い物だけを順に作り、名でつながるかを確かめる。sudo は box が無い時の 1 行だけ。終了コード: 0 みな在る・1 止まった・10 --check で作る物がある）')
+  program.command('setup').description('新しい機械で、Product Manager が project の folder で 1 度打つ準備（container system・DNS の domain box・castlist・NATS・artifact-shelf・pagetray・callboard の無い物だけを順に作り、名でつながるかを確かめる。sudo は box が無い時の 1 行だけ。終了コード: 0 みな在る・1 止まった・10 --check で作る物がある）')
     .option('--check', '見るだけ（読むだけの命令しか打たない。担当の席からも打てる）')
     .action(async (o: { check?: boolean }) => {
       const r = await setup(createContext(), { check: o.check === true });
@@ -207,7 +207,7 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
   issue.command('close <keys...>').description('TPM 担当が課題を済みにする（roster report end も【end】の時にする。【end】に「課題を閉じられなかった」と載った時の打ち直しに使う）')
     .action((keys: string[]) => print(issueClose(createContext(), keys)));
 
-  const page = program.command('page').description('依頼書と成果のページを、置き場（127.0.0.1 の pagetray）に置く・読む・探す・消す');
+  const page = program.command('page').description('依頼書と成果のページを、置き場（127.0.0.1 の artifact-shelf）に置く・読む・探す・消す');
   page.command('put <file>').description('ページを置き場に置き、控えを写して URL を出す（置き場が応えなければ置けない）')
     .requiredOption('--kind <種類>', PAGE_KINDS.join('・'))
     .option('--key <Key>', '課題の Key（担当は $ROSTER_KEY。TPM 担当は要る）')
@@ -241,7 +241,7 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
   page.command('import').description('控えの folder にあって置き場に無いページと file を、同じ番号で置き場に入れる（切り替えと、DB を失った後）')
     .action(async () => print(await pageImport(createContext())));
 
-  const file = program.command('file').description('ページから参照する画像・PDF・字の file を、置き場（127.0.0.1 の pagetray）に上げる・読む・探す・消す');
+  const file = program.command('file').description('ページから参照する画像・PDF・字の file を、置き場（127.0.0.1 の artifact-shelf）に上げる・読む・探す・消す');
   file.command('put <file>').description('file を置き場に上げ、控えを写して URL とページからの参照を出す（画像・PDF は --reviewed が要る）')
     .option('--name <語.拡張子>', '置き場での名（無ければ元の file の名から作る）')
     .option('--reviewed', '画像・PDF の中身を Read tool で見て、秘密が写っていないと確かめた')
