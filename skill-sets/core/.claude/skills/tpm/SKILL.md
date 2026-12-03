@@ -98,7 +98,7 @@ disable-model-invocation: true
    roster assign <Key> --role tech-lead --title "<短い題>" --brief <依頼書の URL> [--issue <課題管理の課題>] [--seats <repo の席の数>]
    ```
    - `--title` は居場所の題に付く（`SWE t-x7k2: 計画と実装の担当` の形。サイドバーで切れないよう、全角 15 字ほどまでにする）。DevOps Engineer 担当の Key は `devops`（題は `DevOps`）。
-   - `--issue` は課題管理の課題があるときだけ。付けると、担当のメッセージのたびに課題へ記録が書かれる（protocol.md の「記録」）。記録の先は Key の形で決まり（`roster hello` の「課題管理」の行）、`roster assign` が `課題の記録:` の行に出す。その Key の道具を宣言した設定が無ければ、読んだ設定を並べて止まる。
+   - `--issue` は課題管理の課題があるときだけ。付けると、担当のメッセージのたびに課題へ記録が書かれる（protocol.md の「記録」）。記録の先は Key の形で決まり（`roster hello` の「課題管理」の行）、`roster assign` が `課題の記録:` の行に出す。その Key の道具を宣言した設定が無ければ、読んだ設定を並べて止まる。Jira の課題は、担当が名乗った時と続きの【brief】の時に、To Do・未着手なら命令が「進行中」にする。`課題を進行中にできませんでした` と出たら（担当は起きている）、認証切れなら Product Manager に login を頼み（`roster wait pm "acli の login" --hand`）、済んだら `roster issue start <Key>` で打ち直す。
    - `--cwd` は担当を起こす folder（付けなければ、あなたを起こした folder）。信頼済みの folder にする。**下の repo をいくつも触る課題は、`--cwd` を付けずに、あなたを起こした folder で起こす**（設定を集めた repo を、みな同じ席から触れる。`folders` で集めた外の repo（`../authzdesk` など）は、その worktree も外に置かれる）。1 つの repo で済む課題は、その repo を `--cwd` にしてよい。どちらでも、合わせた設定（課題管理・infra の守り・skill-sets）は同じに効く。`roster assign` は起こした folder を `folder:` の行に出す。
    - 担当が動いているときに添える一言は `--note "<一言>"`。
    - Key（`--issue` があればそれ）が Jira・GitHub の Issue の形なら、`roster assign` は振るたびに課題を読み、写しのページを置いて URL を担当に渡す（続きの【brief】でも作り直す）。読めなければ、担当を起こさずに止まる。認証を直すか、Product Manager に中身を貼ってもらって依頼書に写したうえで、`--no-issue-copy "<訳>"` を付けて振り直す（訳は担当に届く）。

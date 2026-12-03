@@ -1,7 +1,7 @@
 // GitHub の Issue の adapter（命令は gh）。repo は project の folder の repo。
 import type { Exec } from '../exec.ts';
 import { TpmError } from '../skill-sets.ts';
-import { noteHead, type Note, type Tracker, type TrackerComment, type TrackerIssue } from './types.ts';
+import { noteHead, type Note, type StartResult, type Tracker, type TrackerComment, type TrackerIssue } from './types.ts';
 
 /** Key は gh-12（workspace の題や branch に使う形）。#12 と 12 も受ける。 */
 const KEY = /^(?:gh-|#)?(\d+)$/i;
@@ -63,6 +63,12 @@ export class GithubTracker implements Tracker {
 
   comment(key: string, note: Note): void {
     this.run(['comment', this.number(key), '--body-file', '-'], noteToMarkdown(note));
+  }
+
+  start(key: string): StartResult {
+    // Issue は open と closed だけで「進行中」を持たない。label で示すかは、使う project ができた時に決める（t-urb8）。
+    this.number(key);
+    return { from: '', changed: false, skipped: 'unsupported' };
   }
 
   close(key: string): void {
