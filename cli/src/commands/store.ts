@@ -29,6 +29,11 @@ export const LEGACY_PAGES_URLS = ['http://127.0.0.1:8800'];
 
 /** 課題の Key として folder の名にしてよい字（path の外へ出ないように）。 */
 export const KEY = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+/**
+ * 課題の Key の、置き場の folder の名。課題の Key は # と / も持てる（Dependabot の PR の <repo>#<PR> など。roster.ts の assertKey）が、
+ * 置き場の folder の名は持てないので、2 つを _ に替える（名簿の file の名と同じ替え方。roster#330 → roster_330）。
+ */
+export const pageKey = (key: string): string => key.replaceAll(/[#/]/g, '_');
 /** 控えの folder の中の、project の folder の名にある字（状態の folder の名は - で始まる）。 */
 export const PROJECT = /^[A-Za-z0-9_-][A-Za-z0-9._-]*$/;
 /** 置き場が受ける workspace の ID の形。 */
@@ -303,8 +308,14 @@ export function requireKey(ctx: Context, keyOption?: string): string {
   const own = envOf(ctx.env, 'KEY');
   const key = keyOption ?? (own === undefined ? undefined : subjectOf(readRole(ctx, own) ?? { key: own }));
   if (!key) throw new TpmError('課題の Key がわかりません。TPM 担当は --key <Key> を付けてください');
-  if (!KEY.test(key)) throw new TpmError(`課題の Key に使えない字があります: ${key}`);
-  return key;
+  return requirePageKey(key);
+}
+
+/** 課題の Key を、置き場の folder の名（pageKey）にする。替えても folder の名にならない字があれば止める。 */
+export function requirePageKey(key: string): string {
+  const folder = pageKey(key);
+  if (!KEY.test(folder)) throw new TpmError(`課題の Key に使えない字があります: ${key}`);
+  return folder;
 }
 
 /** 置き場の中の path（`/<project>/…`）の、控えの path。 */

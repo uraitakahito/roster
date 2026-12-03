@@ -12,7 +12,7 @@ import { copyRefs, fileImport, findFiles, removeFiles, type FileRecord } from '.
 import { roleOf } from './infra.ts';
 import { assertRead } from './messages.ts';
 import { inState, isStorePage, party, REPLY_LABELS, setReply, type Party, type ReplyState } from './reply.ts';
-import { compareStored, down, fetchTo, inStore, KEY, localPath, pagesDir, pagesRequest, pagesUrl, PROJECT, reason, removeLocal, requireKey, selfAddress, sender, senderRefused, writeCopy } from './store.ts';
+import { compareStored, down, fetchTo, inStore, KEY, localPath, pageKey, pagesDir, pagesRequest, pagesUrl, PROJECT, reason, removeLocal, requireKey, requirePageKey, selfAddress, sender, senderRefused, writeCopy } from './store.ts';
 import { envOf } from '../env.ts';
 
 /** ページの種類。file の名の頭になる（`<種類>-<番号>.html`）。置き場は名の一覧を持たないので、種類を足すのはここだけ。 */
@@ -56,7 +56,7 @@ export interface PageRecord {
 }
 
 /** 課題の Key のページの控えを置く folder（`<控えの folder>/<状態の folder の名>/<Key>`）。 */
-export const pageFolder = (ctx: Context, key: string): string => join(pagesDir(ctx.env), basename(ctx.state.dir), key);
+export const pageFolder = (ctx: Context, key: string): string => join(pagesDir(ctx.env), basename(ctx.state.dir), pageKey(key));
 
 /**
  * ページを置く。置き場が番号を決めて DB に持ち、`<控えの folder>/<状態の folder の名>/<Key>/<種類>-<番号>.html` に控えを写して URL を返す。
@@ -190,7 +190,7 @@ export async function pageList(ctx: Context, options: PageListOptions): Promise<
   if (!options.allProjects) query.set('project', basename(ctx.state.dir));
   for (const name of ['key', 'role', 'workspace', 'kind', 'q'] as const) {
     const value = options[name];
-    if (value !== undefined) query.set(name, value);
+    if (value !== undefined) query.set(name, name === 'key' ? pageKey(value) : value);
   }
   if (options.oldest) query.set('sort', 'created_at');
   const reply = options.reply === undefined ? undefined : replyState(options.reply);
@@ -395,7 +395,6 @@ function deleteTargets(ctx: Context, urls: string[], options: PageDeleteOptions)
     if (options.project === undefined) throw new TpmError('消すページの URL か、--key <Key>・--project <名> を書いてください');
     return [{ query: new URLSearchParams({ project }), covers: p => p.startsWith(`/${project}/`), local: [join(dir, project)], files: true }];
   }
-  const key = options.key;
-  if (!KEY.test(key)) throw new TpmError(`課題の Key に使えない字があります: ${key}`);
+  const key = requirePageKey(options.key);
   return [{ query: new URLSearchParams({ project, key }), covers: p => p.startsWith(`/${project}/${key}/`), local: [join(dir, project, key)], files: true }];
 }
