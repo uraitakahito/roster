@@ -173,6 +173,7 @@ describe('寸法の検査の結果を読む', () => {
     const flaws = readFlaws('<body><pre id="roster-figure-check">[{&quot;kind&quot;:&quot;はみ出し&quot;,&quot;text&quot;:&quot;a &amp; b&quot;,&quot;node&quot;:&quot;x&quot;}]</pre></body>');
     expect(flaws).toEqual([{ kind: 'はみ出し', text: 'a & b', node: 'x' }]);
     expect(flawLine({ kind: '小さい字', text: 'z', px: 8.1 })).toBe('小さい字: z（8.1px）');
+    expect(flawLine({ kind: '線の字が帯の枠線に載る', text: '書く' })).toBe('助言: 線の字が帯の枠線に載る: 書く');
     expect(readFlaws('<body></body>')).toBeUndefined();
   });
 });
@@ -286,6 +287,24 @@ describe('roster figure embed', () => {
     // 1 回目は縮めずに、2 回目は 805 → 760 の割合で箱の幅を決めた。
     expect(seen.map(j => (j.nodes as { width: number }[])[0]?.width)).toEqual([113, 120]);
     expect(seen[0]?.meta).toMatchObject({ quality_profile: 'standard' });
+  });
+
+  test('帯の枠線に載る線の字は、埋める前にずらし、ずらした物を並べる（t-69tc）', () => {
+    const svg = '<svg viewBox="0 0 400 300"><title id="t">帯</title>'
+      + '<rect data-composition-frame-kind="lane" x="20" y="20" width="360" height="100" rx="10" class="c-lane"/>'
+      + '<rect data-composition-frame-kind="lane" x="20" y="140" width="360" height="100" rx="10" class="c-lane"/>'
+      + '<path data-edge-from="a" data-edge-to="b" data-edge-label="x" data-edge-key="0" data-composition-points="100,100;100,130;300,130;300,180" d="M 100 100 L 100 130 L 300 130 L 300 180" class="a-default"/>'
+      + '<g data-node-id="a" data-node-label="A"><rect x="60" y="50" width="80" height="50" class="c-external"/></g>'
+      + '<g data-node-id="b" data-node-label="B"><rect x="260" y="180" width="80" height="50" class="c-external"/></g>'
+      + '<g data-edge-from="a" data-edge-to="b" data-edge-label="x" data-edge-key="0"><rect x="185" y="113" width="30" height="14" rx="3" class="c-mask"/><text x="200" y="123" font-size="10" text-anchor="middle">x</text></g></svg>';
+    const { ctx } = setup(fakeArchify(() => svg));
+    const { file } = writer();
+    const lines = figureEmbed(ctx, file, { out: outOf(file) });
+    expect(lines[1]).toBe('  ずらした: 線の字「x」（A → B「x」）を、帯の枠線から外した');
+    // 字は縮めた後の大きさに広げてから、帯の枠線（y 120・140）に当たらない所へ動く。
+    const mask = /<g [^>]*data-edge-label="x"[^>]*><rect x="([-0-9.]+)" y="([-0-9.]+)" width="([0-9.]+)" height="([0-9.]+)"/.exec(readFileSync(outOf(file), 'utf8'));
+    const [y, h] = [Number(mask?.[2]), Number(mask?.[4])];
+    expect([120, 140].some(rule => rule > y && rule < y + h)).toBe(false);
   });
 
   test('描く幅が「箱の外の決まった幅 ＋ 箱の幅」の図は、割線で数回のうちに決まり、映る字の入る幅を箱に持つ', () => {
@@ -621,6 +640,17 @@ describe('roster figure shot', () => {
     writeFileSync(join(dir, 'out.html'), page);
     expect(() => figureShot(ctx, join(dir, 'out.html'), { dir: join(dir, 'png') })).toThrow(/寸法の検査 1 件\n {2}- はみ出し: 検査と直し（箱 val）[\s\S]*1 件の傷があります/);
     expect(existsSync(join(dir, 'png', 'fig-a.dark.png'))).toBe(true);
+  });
+
+  test('助言（帯の枠線との傷）は並べるが、止めない（t-69tc）', () => {
+    const chrome = fakeChrome([{ kind: '線が帯の枠線の際を走る', text: 'a → b' }, { kind: 'はみ出し', text: '検査と直し', node: 'val' }]);
+    const { ctx } = setup(chrome.exec);
+    const dir = temp('shot');
+    writeFileSync(join(dir, 'out.html'), page);
+    expect(() => figureShot(ctx, join(dir, 'out.html'), { dir: join(dir, 'png') })).toThrow(/寸法の検査 1 件・助言 1 件\n {2}- はみ出し: 検査と直し（箱 val）\n {2}- 助言: 線が帯の枠線の際を走る: a → b[\s\S]*1 件の傷があります/);
+    const advice = fakeChrome([{ kind: '線の字が帯の枠線に載る', text: '書く' }]);
+    const quiet = setup(advice.exec);
+    expect(figureShot(quiet.ctx, join(dir, 'out.html'), { dir: join(dir, 'png2') }).slice(0, 2)).toEqual(['図 fig-a: 寸法の検査 0 件・助言 1 件', '  - 助言: 線の字が帯の枠線に載る: 書く']);
   });
 
   test('文書の色の変数は図より前の style から取り、無ければ figures.md の色の変数。空白や # のある folder でも開ける', () => {

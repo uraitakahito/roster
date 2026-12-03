@@ -1,6 +1,9 @@
 // 文書に埋めた図を、ブラウザの寸法で検査する（model を使わない）: 字が箱からはみ出す・字と字が重なる・線の字が箱に重なる・映る字が小さすぎる。
-// 線が字や枠をかすめるような、寸法で数えにくい傷は数えない（Haiku の画像の検査が助言で拾う）。
+// 帯の枠線との傷（線の字が枠線に載る・線が枠線の際を走る・線が帯の名をかすめる）は助言として数える（止めない。embed が clear.ts で先に離すので、残るのは離せなかった物。t-69tc）。
+// 線が箱の枠をかすめるような、ほかの寸法で数えにくい傷は数えない（Haiku の画像の検査が拾う）。
 // この script の判じは、ブラウザが要るので CI では試さない。Chrome のある手元でだけ流す試験がある（test/figure-chrome.test.ts）。
+
+import { NEAR_PX, RUN_PX } from './clear.ts';
 
 /** 寸法の検査で見つけた傷 1 つ。 */
 export interface Flaw {
@@ -9,6 +12,11 @@ export interface Flaw {
   node?: string
   px?: number
 }
+
+/** 助言の傷の種類（寸法の検査で数えるが、shot を止めない）。 */
+export const ADVICE_KINDS: readonly string[] = ['線の字が帯の枠線に載る', '線が帯の枠線の際を走る', '線が帯の名をかすめる'];
+/** 線と帯の名の外枠がこれより近ければ「かすめる」（映る px）。 */
+export const GRAZE_PX = 8;
 
 /** 箱の内側に取る余白（映る px。縮めた図では SVG の単位に直して当てる）。字の外枠がこの内に入らなければ「はみ出し」。 */
 export const INSET = 6;
@@ -62,6 +70,44 @@ export const CHECK_SCRIPT = `(() => {
     }
     for (let i = 0; i < texts.length; i++) for (let j = i + 1; j < texts.length; j++)
       if (hit(texts[i].b, texts[j].b)) out.push({ kind: '字の重なり', text: texts[i].t.textContent + ' / ' + texts[j].t.textContent });
+    // 帯の枠線（助言。数え方は src/figure/clear.ts の nearRules・crossesRule と同じ）。
+    const rules = [...svg.querySelectorAll('rect[data-composition-frame-kind="lane"]')].map(r => r.getBBox()).flatMap(l => [
+      { h: true, at: l.y, from: l.x, to: l.x + l.width }, { h: true, at: l.y + l.height, from: l.x, to: l.x + l.width },
+      { h: false, at: l.x, from: l.y, to: l.y + l.height }, { h: false, at: l.x + l.width, from: l.y, to: l.y + l.height }]);
+    if (rules.length === 0) continue;
+    for (const m of svg.querySelectorAll('g[data-edge-label] > rect.c-mask')) {
+      const b = m.getBBox();
+      const label = m.parentNode.querySelector('text');
+      if (rules.some(r => r.h ? r.at > b.y && r.at < b.y + b.height && r.from < b.x + b.width && r.to > b.x : r.at > b.x && r.at < b.x + b.width && r.from < b.y + b.height && r.to > b.y))
+        out.push({ kind: '線の字が帯の枠線に載る', text: label ? label.textContent : '' });
+    }
+    const nameOf = (id) => { const n = [...svg.querySelectorAll('[data-node-id]')].find(g => g.getAttribute('data-node-id') === id); return n ? n.getAttribute('data-node-label') : id; };
+    const titles = texts.filter(x => !nodes.some(n => n.g.contains(x.t)) && !x.t.closest('g[data-edge-label]'));
+    const near = ${NEAR_PX} / scale;
+    const run = ${RUN_PX} / scale;
+    const graze = ${GRAZE_PX} / scale;
+    for (const p of svg.querySelectorAll('[data-composition-points]')) {
+      const pts = p.getAttribute('data-composition-points').split(';').filter(s => s !== '').map(s => s.split(',').map(Number));
+      const name = nameOf(p.getAttribute('data-edge-from')) + ' → ' + nameOf(p.getAttribute('data-edge-to'));
+      let along = false;
+      const grazed = new Set();
+      for (let k = 0; k + 1 < pts.length; k++) {
+        const [x1, y1] = pts[k];
+        const [x2, y2] = pts[k + 1];
+        const h = Math.abs(y1 - y2) < 0.5;
+        if (h || Math.abs(x1 - x2) < 0.5) {
+          const at = h ? y1 : x1;
+          const lo = h ? Math.min(x1, x2) : Math.min(y1, y2);
+          const hi = h ? Math.max(x1, x2) : Math.max(y1, y2);
+          const par = rules.filter(r => r.h === h && Math.min(hi, r.to) - Math.max(lo, r.from) > run);
+          // 帯の間の中ほど（反対の側の枠線とも同じ近さ）を走る線は数えない。
+          if (par.some(r => { const d = Math.abs(r.at - at); return d < near && !par.some(o => Math.sign(o.at - at) === -Math.sign(r.at - at) && Math.abs(Math.abs(o.at - at) - d) <= 1); })) along = true;
+        }
+        for (const x of titles) if (Math.max(x1, x2) > x.b.x - graze && Math.min(x1, x2) < x.b.x + x.b.width + graze && Math.max(y1, y2) > x.b.y - graze && Math.min(y1, y2) < x.b.y + x.b.height + graze) grazed.add(x.t.textContent);
+      }
+      if (along) out.push({ kind: '線が帯の枠線の際を走る', text: name });
+      for (const t of grazed) out.push({ kind: '線が帯の名をかすめる', text: name + ' / ' + t });
+    }
   }
   const pre = document.createElement('pre');
   pre.id = 'roster-figure-check';
@@ -77,9 +123,14 @@ export function readFlaws(dom: string): Flaw[] | undefined {
   return JSON.parse(text) as Flaw[];
 }
 
-/** 傷 1 つを 1 行の字にする。 */
+/** 傷が助言（shot を止めない）か。 */
+export function isAdvice(f: Flaw): boolean {
+  return ADVICE_KINDS.includes(f.kind);
+}
+
+/** 傷 1 つを 1 行の字にする（助言は頭に「助言: 」）。 */
 export function flawLine(f: Flaw): string {
   const where = f.node === undefined ? '' : `（箱 ${f.node}）`;
   const px = f.px === undefined ? '' : `（${f.px}px）`;
-  return `${f.kind}: ${f.text}${where}${px}`;
+  return `${isAdvice(f) ? '助言: ' : ''}${f.kind}: ${f.text}${where}${px}`;
 }
