@@ -6,7 +6,7 @@ import type { Exec } from '../exec.ts';
 import { TpmError } from '../skill-sets.ts';
 import { GithubTracker } from './github.ts';
 import { JiraTracker } from './jira.ts';
-import type { Note, Tracker, TrackerIssue } from './types.ts';
+import type { Note, StartResult, Tracker, TrackerIssue } from './types.ts';
 
 /** Key の記録の先: 道具と、それを宣言した設定。 */
 export interface Route {
@@ -50,6 +50,10 @@ export class RoutedTracker implements Tracker {
 
   comment(key: string, note: Note): void {
     this.pick(key).comment(key, note);
+  }
+
+  start(key: string, dryRun?: boolean): StartResult {
+    return this.pick(key).start(key, dryRun);
   }
 
   close(key: string): void {

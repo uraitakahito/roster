@@ -18,6 +18,7 @@ import { readSkillSets, skillSetDir, TpmError } from '../skill-sets.ts';
 import { route } from '../tracker/routed.ts';
 import { findHook, oldBannerConfigNotice, staleHook } from './banner.ts';
 import { castlistHello, closeLaunch, sweep } from './castlist.ts';
+import { startIssue } from './issue.ts';
 import { issueCopy, launch, paint, roleDefaults } from './launch.ts';
 import { clearSeat, tidyMail } from './mail.ts';
 import { pushLaunch, tidyUsage } from './usage.ts';
@@ -245,7 +246,8 @@ async function assignSeat(ctx: Context, subjectKey: string, options: AssignOptio
     const sent = await brief(ctx, existing, url, options.note, settled === undefined || choice === undefined ? undefined : { text: settled, choice });
     const previous = markBriefed(ctx, asks, url);
     markDelivered(ctx, asks, existing);
-    return subject === undefined ? sent : [...sent, ...relabelStaff(ctx, existing, subjectKey, asks), ...await markBrief(ctx, url, asks, previous)];
+    // 続きの【brief】でも、課題がまだ To Do なら進行中にする（入れる前から進んでいる課題も、ここで揃う）。Staff の席は替えない。
+    return subject === undefined ? [...sent, ...startIssue(ctx, existing.issue)] : [...sent, ...relabelStaff(ctx, existing, subjectKey, asks), ...await markBrief(ctx, url, asks, previous)];
   }
   if (options.issue !== undefined && !ctx.tracker.owns(options.issue)) {
     throw new TpmError(`${options.issue} に記録を書く課題管理が、どの設定にもありません（読んだ設定: ${describeTrackers(ctx.config.sources)}）。記録するなら、その課題を扱う repo の .claude/roles/config.jsonc に "tracker"（jira・github）を書いてください`);
@@ -293,7 +295,9 @@ async function assignSeat(ctx: Context, subjectKey: string, options: AssignOptio
   const more = [...(issue === undefined ? [] : [`課題の記録: ${recordingTo(ctx, issue)}`]), ...skew];
   // 起こす時に渡した依頼書を、送った記録に残す（最初の【done】の返事の先になる）。
   const spawned = briefUrl === undefined ? undefined : (seat: RoleRecord): void => void recordLaunchAsk(ctx, 'brief', seat.key, TPM_TITLE, seat, [briefUrl, issueCopyLine(seat)].filter(v => v !== undefined).join(' '));
-  return await launch(ctx, record, existing !== undefined, options.wait, more, sid ? sessionRef(sid) : undefined, undefined, spawned);
+  const launched = await launch(ctx, record, existing !== undefined, options.wait, more, sid ? sessionRef(sid) : undefined, undefined, spawned);
+  // 名乗った担当の課題を進行中にする（名乗らずに止まれば launch が投げるので、替えない。--wait 0 なら起こした後に替える）。
+  return [...launched, ...startIssue(ctx, issue)];
 }
 
 /**

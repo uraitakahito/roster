@@ -106,17 +106,19 @@ infra: pagetray（roster）（手続きは roster infra list）
 
 ### 課題の Key
 
-| `tracker` | Key の形 | 記録 | 課題を閉じる |
-|---|---|---|---|
-| `jira` | `AI-12` | コメント（ADF・段落だけ） | 状態を `完了` に進める |
-| `github` | `gh-12`（`#12`・`12` も受ける） | コメント（Markdown） | `completed` で閉じる |
-| `none` | `t-x7k2`（`roster key` が作る） | 書かない | 何もしない |
+| `tracker` | Key の形 | 記録 | 課題を進行中にする | 課題を閉じる |
+|---|---|---|---|---|
+| `jira` | `AI-12` | コメント（ADF・段落だけ） | 状態の種類が始め（To Do・未着手）なら `進行中` に進める | 状態を `完了` に進める |
+| `github` | `gh-12`（`#12`・`12` も受ける） | コメント（Markdown） | 何もしない | `completed` で閉じる |
+| `none` | `t-x7k2`（`roster key` が作る） | 書かない | 何もしない | 何もしない |
 
 記録を書く先は Key の形で決まる: `AI-12` の形は、`jira` を宣言した設定が（project の folder か直下の folder に）1 つでもあれば Jira。`gh-12` の形は、`github` を宣言した設定の folder の repo。宣言した設定が無い道具の Key に `roster assign --issue` を付けると、読んだ設定を並べて止まる。
 
 課題の中身（題・状態・本文・コメント）は、どの担当も `roster issue view <Key>` で読む。読むだけで記録を書かないので、`tracker` によらず Key の形で道具を選ぶ（どの設定も宣言していない道具の Key でも、`AI-12` は acli、`gh-12` は gh で読む。`github` を宣言した設定が無ければ、`gh` は project の folder で打つ）。`roster hello` は、担当の Key が読める形なら `課題の中身: roster issue view <Key>` の行を返す。
 
 `roster assign` は、Key（`--issue` があればそれ）が読める形なら、振るたびに課題を読んで写しのページ（`<Key>/issue-<番号>.html`）を置き、URL を名簿に書いて、担当の `roster hello` と【brief】に `課題の写し: <URL>` として渡す。読めなければ担当を起こさずに止まる。`--no-issue-copy "<訳>"` を付けると写しを作らずに振り、訳を担当に渡す。
+
+`roster assign --issue` は、起こした担当が名乗った後（名乗らずに止まったら替えない。`--wait 0` なら起こした後）と、動いている担当に続きの【brief】を送った後に、課題を進行中にする。進行中・完了の課題は替えない（済んだ課題を開け直さない）。替えられなかった時（遷移が無い・認証が切れた）は、担当を起こす・依頼書を送るのは止めずに `課題を進行中にできませんでした` の 1 行を出す。打ち直しと揃えは、TPM 担当の `roster issue start <Key>…`（`--active` で、名簿で【dismiss】を受けていない担当の課題をみな。`--dry-run` で、替えずに替わる課題を並べる）。替えた事は `tracker.jsonl` に `op: "start"` で残る。
 
 新しい担当を起こすとき（交代を含む）、`roster assign` は `--brief` の依頼書（置き場のページでなければ止まる）を読み、課題の概要の節 `<section id="summary">` が無いか、見出しを除いて 40 字に足りなければ、担当を起こさずに止まる。続きの【brief】と、`--brief` 無しで起こす担当（Dependabot の PR・DevOps Engineer 担当）では見ない。
 
@@ -125,6 +127,8 @@ infra: pagetray（roster）（手続きは roster infra list）
 ### 環境の手続き
 
 `guard` には手続き（その環境を変える前に要ること。変えると誰が困るかで決める）を書く。手続きを踏んでいない命令は、guard（`roster guard`）が実行の前に止める（[担当のあいだの決まり](/protocol/#guard)）。
+
+project の folder と、集める folder（`folders`。無ければ直下の folder）の設定のどれにも `infra` が無いと、`roster start` が警告の枠を出す（止めはしない）。宣言が無い project では、共有の環境を止める命令を guard が止めないため（ほかの project で TPM 担当を起こした時に起きる。[運用の「ほかの project で使う」](/operations/#ほかの-project-で使う)。AI-61）。
 
 | `guard` | 困る人 | 変えてよい担当 | 先に要ること |
 |---|---|---|---|

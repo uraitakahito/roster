@@ -1,7 +1,7 @@
 // 課題管理への書き込みを、状態の folder の tracker.jsonl に残す包み。
 // 課題管理の側の履歴は、人も担当も同じ account で書くので、誰の手かが分からない。roster が書いた物はここに残る（残っていなければ、roster の手ではない）。
 import type { State } from '../state.ts';
-import type { Note, NoteKind, Tracker, TrackerIssue } from './types.ts';
+import type { Note, NoteKind, StartResult, Tracker, TrackerIssue } from './types.ts';
 
 /** 課題管理への書き込み 1 件（tracker.jsonl）。 */
 export interface TrackerWrite {
@@ -11,7 +11,7 @@ export interface TrackerWrite {
   role: string
   /** 書いた先の課題。 */
   issue: string
-  op: 'comment' | 'close'
+  op: 'comment' | 'start' | 'close'
   /** 記録の種類（comment のとき）。 */
   kind?: NoteKind
   /** 道具の命令が通ったか。 */
@@ -19,7 +19,10 @@ export interface TrackerWrite {
   error?: string
 }
 
-/** 中の課題管理にそのまま渡し、書き込み（comment・close）だけを tracker.jsonl に残す。読む命令は残さない。 */
+/**
+ * 中の課題管理にそのまま渡し、書き込み（comment・start・close）だけを tracker.jsonl に残す。読む命令と、状態を替えなかった start（dry-run を含む）は残さない。
+ * start は状態を読んでから替えるので、読みが落ちた時（認証切れ・課題が無い）も、進行中にしようとして落ちた 1 行（ok: false）として残す。
+ */
 export class RecordedTracker implements Tracker {
   private readonly inner: Tracker;
   private readonly state: State;
@@ -46,12 +49,21 @@ export class RecordedTracker implements Tracker {
     this.write({ issue: key, op: 'comment', kind: note.kind }, () => this.inner.comment(key, note));
   }
 
+  start(key: string, dryRun?: boolean): StartResult {
+    if (dryRun === true) return this.inner.start(key, true);
+    let result: StartResult | undefined;
+    this.write({ issue: key, op: 'start' }, () => {
+      result = this.inner.start(key);
+    }, () => result?.changed === true);
+    return result as StartResult;
+  }
+
   close(key: string): void {
     this.write({ issue: key, op: 'close' }, () => this.inner.close(key));
   }
 
-  /** 書き込みを打ち、通っても失敗しても 1 行残す（失敗は残してから投げ直す）。 */
-  private write(what: Pick<TrackerWrite, 'issue' | 'op' | 'kind'>, run: () => void): void {
+  /** 書き込みを打ち、通っても失敗しても 1 行残す（失敗は残してから投げ直す）。通った時は、wrote が真の時だけ残す（替えなかった start）。 */
+  private write(what: Pick<TrackerWrite, 'issue' | 'op' | 'kind'>, run: () => void, wrote: () => boolean = () => true): void {
     const entry = { at: this.now().toISOString(), ...this.who, ...what };
     try {
       run();
@@ -60,6 +72,6 @@ export class RecordedTracker implements Tracker {
       this.state.append('tracker.jsonl', { ...entry, ok: false, error: (e as Error).message } satisfies TrackerWrite);
       throw e;
     }
-    this.state.append('tracker.jsonl', { ...entry, ok: true } satisfies TrackerWrite);
+    if (wrote()) this.state.append('tracker.jsonl', { ...entry, ok: true } satisfies TrackerWrite);
   }
 }

@@ -128,6 +128,34 @@ describe('JiraTracker', () => {
   test('acli が失敗したら TpmError', () => {
     expect(() => new JiraTracker(fake({ status: 1, stderr: 'not found\n' }).exec).close('AI-999')).toThrow(TpmError);
   });
+
+  /** view が状態だけを返す偽の acli。 */
+  const viewing = (name: string, key?: string) => fake({ stdout: JSON.stringify({ fields: { status: { name, ...(key === undefined ? {} : { statusCategory: { key } }) } } }) });
+
+  test('start は、状態の種類が new（To Do・未着手）の時だけ 進行中 に進める', () => {
+    const { exec, calls } = viewing('To Do', 'new');
+    expect(new JiraTracker(exec).start('AI-12')).toEqual({ from: 'To Do', changed: true });
+    expect(calls.map(c => c.args)).toEqual([
+      ['jira', 'workitem', 'view', 'AI-12', '--fields', 'status', '--json'],
+      ['jira', 'workitem', 'transition', '--key', 'AI-12', '--status', '進行中', '--yes'],
+    ]);
+  });
+
+  test.each([
+    ['進行中', 'indeterminate', 'started'],
+    ['完了', 'done', 'done'],
+    ['不明', undefined, 'unknown'],
+  ] as const)('start は %s（%s）を替えない', (name, key, skipped) => {
+    const { exec, calls } = viewing(name, key);
+    expect(new JiraTracker(exec).start('AI-12')).toEqual({ from: name, changed: false, skipped });
+    expect(calls).toHaveLength(1);
+  });
+
+  test('start の dryRun は、替えるはずの時も transition を打たない', () => {
+    const { exec, calls } = viewing('未着手', 'new');
+    expect(new JiraTracker(exec).start('HEXASCOPE-4', true)).toEqual({ from: '未着手', changed: true });
+    expect(calls).toHaveLength(1);
+  });
 });
 
 describe('GithubTracker', () => {
@@ -167,6 +195,12 @@ describe('GithubTracker', () => {
     const { exec, calls } = fake();
     new GithubTracker(exec, '/w').close('12');
     expect(calls[0]?.args).toEqual(['issue', 'close', '12', '--reason', 'completed']);
+  });
+
+  test('start は何も打たない（Issue は「進行中」を持たない）', () => {
+    const { exec, calls } = fake();
+    expect(new GithubTracker(exec, '/w').start('gh-12')).toEqual({ from: '', changed: false, skipped: 'unsupported' });
+    expect(calls).toHaveLength(0);
   });
 
   test('Key の形が違えば gh を打たずに TpmError', () => {

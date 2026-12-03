@@ -12,7 +12,7 @@ import { castlistEvents, castlistFind, castlistLineage, castlistSettings, castli
 import { bannerCheck, bannerHook, bannerLog, bannerSetup } from './commands/banner.ts';
 import { registerIncident } from './commands/incident.ts';
 import { guard, infraApprove, infraList, infraRevoke, infraRun } from './commands/infra.ts';
-import { issueView } from './commands/issue.ts';
+import { issueStart, issueView, type IssueStartOptions } from './commands/issue.ts';
 import { messageRecordsSettled } from './commands/message-record.ts';
 import { fileDelete, fileList, filePath, filePut, type FileListOptions, type FilePutOptions } from './commands/file.ts';
 import { chromeList, chromeRun, chromeStart, chromeStop, RUN_TIMEOUT_SECONDS, type ChromeOptions } from './commands/chrome.ts';
@@ -78,10 +78,10 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
       }
       // 担当の居場所の中で打っても、その担当の project と状態の folder を受け継がない（設定と状態は、渡した folder の物）。
       const ctx = createContext(withEnv(process.env, { PROJECT: dir, STATE: undefined }), dir);
-      const { warnings, alert, line } = await startTpm(ctx);
-      // castlist を設定していない警告は、Product Manager の terminal で目立つよう強める（起こす 1 行は止めない）。
+      const { warnings, alert, infra, line } = await startTpm(ctx);
+      // castlist と infra を設定していない警告は、Product Manager の terminal で目立つよう強める（起こす 1 行は止めない）。
       const prefixed = (lines: string[]): string[] => lines.map(l => `roster: ${l}`);
-      for (const warning of [...emphasize(prefixed(alert), { isTTY: process.stderr.isTTY, env: process.env }), ...prefixed(warnings)]) process.stderr.write(`${warning}\n`);
+      for (const warning of [...emphasize(prefixed([...alert, ...infra]), { isTTY: process.stderr.isTTY, env: process.env }), ...prefixed(warnings)]) process.stderr.write(`${warning}\n`);
       console.log(line);
     });
 
@@ -197,9 +197,13 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
       process.exit(r.status);
     });
 
-  const issue = program.command('issue').description('課題管理の課題（Jira・GitHub の Issue）を読む');
+  const issue = program.command('issue').description('課題管理の課題（Jira・GitHub の Issue）を読む・進行中にする');
   issue.command('view <key>').description('課題の題・状態・本文・コメントを出す（課題管理が none の project でも、Key の形で道具を選んで読む）')
     .action((key: string) => print(issueView(createContext(), key)));
+  issue.command('start [keys...]').description('TPM 担当が課題を進行中にする（To Do・未着手の課題だけ。roster assign も、名乗りを受けた時と続きの【brief】の時にする。失敗の打ち直しと揃えに使う）')
+    .option('--active', '名簿で動いている担当（【dismiss】を受けていない）の課題をみな見る')
+    .option('--dry-run', '状態を読むだけで替えない（替える課題を並べる）')
+    .action((keys: string[], options: IssueStartOptions) => print(issueStart(createContext(), keys, options)));
 
   const page = program.command('page').description('依頼書と成果のページを、置き場（127.0.0.1 の pagetray）に置く・読む・探す・消す');
   page.command('put <file>').description('ページを置き場に置き、控えを写して URL を出す（置き場が応えなければ置けない）')
