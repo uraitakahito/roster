@@ -126,6 +126,8 @@ infra: pagetray（roster）（手続きは roster infra list）
 
 `guard` には手続き（その環境を変える前に要ること。変えると誰が困るかで決める）を書く。手続きを踏んでいない命令は、guard（`roster guard`）が実行の前に止める（[担当のあいだの決まり](/protocol/#guard)）。
 
+project の folder と、集める folder（`folders`。無ければ直下の folder）の設定のどれにも `infra` が無いと、`roster start` が警告の枠を出す（止めはしない）。宣言が無い project では、共有の環境を止める命令を guard が止めないため（ほかの project で TPM 担当を起こした時に起きる。[運用の「ほかの project で使う」](/operations/#ほかの-project-で使う)。AI-61）。
+
 | `guard` | 困る人 | 変えてよい担当 | 先に要ること |
 |---|---|---|---|
 | `free` | 自分だけ | どの担当も | 無し |

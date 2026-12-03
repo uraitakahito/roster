@@ -185,6 +185,10 @@ describe('castlist を設定していない時の警告', () => {
     expect((await startTpm(configured.w.tpm)).alert).toEqual([]);
     const byEnv = world({}, { ROSTER_CASTLIST_URL: fake.url });
     expect((await startTpm(byEnv.tpm)).alert).toEqual([]);
+    // castlist の有る道でも、infra の警告は infra の欄で返す（宣言が無ければ枠、在れば空。AI-61）。
+    expect((await startTpm(byEnv.tpm)).infra).toContain('⚠ 警告: この project の設定に、環境の宣言（infra）がありません');
+    const declared = world({ infra: { box: { guard: 'tpm', match: ['container stop box'] } } }, { ROSTER_CASTLIST_URL: fake.url });
+    expect((await startTpm(declared.tpm)).infra).toEqual([]);
   });
 
   test('直下の folder の設定にだけ castlist があれば、読まないことを名指す（無ければその行は出ない）', async () => {
