@@ -1,6 +1,7 @@
 // 名指した PR が、打った担当の物かを確かめる（t-6ruy）。番号の書き違いで、別の課題の PR にレビューを頼み・見張りを起こした台帳 #759・#808・#848・#849・#868 の形を止め、
 // 正しく別の物を名指す形（repo の席・作り直された Dependabot の PR・TPM 担当・--not-mine）は止めない。
 import { describe, expect, test } from 'vitest';
+import { reportDocFix, reportMerged } from '../src/commands/messages.ts';
 import { prMerge } from '../src/commands/pr.ts';
 import { askReview } from '../src/commands/staff.ts';
 import { watchMain, watchPr } from '../src/commands/watch.ts';
@@ -152,6 +153,17 @@ describe('命令ごと', () => {
     const w = seated();
     const r = await watchPr(w.se, URL366, { timeout: 0, notMine: 'TPM 担当に頼まれた' });
     expect(r.lines[0]).toBe(`担当の物かを確かめずに名指した（--not-mine: TPM 担当に頼まれた）: ${URL366}`);
+  });
+
+  test('roster report merged・doc-fix: 別の課題の merge 済みの PR は、送らずに止める。--unchecked（gh で読まない）では見ない', async () => {
+    const w = seated();
+    await expect(reportMerged(w.se, { pr: URL366, note: 'n' })).rejects.toThrow(/roster report merged を止めました/);
+    await expect(reportDocFix(w.se, { pr: URL366, note: 'n' })).rejects.toThrow(/roster report doc-fix を止めました/);
+    await expect(reportMerged(w.se, { pr: URL370, note: 'n' })).rejects.toThrow(/この PR は merge されていません（OPEN）/);
+    expect(w.calls.filter(c => c.cmd !== 'gh')).toEqual([]);
+    // この世界には TPM 担当の宛先が無いので送る所で止まるが、持ち主の確かめでは止まらない。
+    const unchecked = await reportMerged(w.se, { pr: URL366, note: 'n', unchecked: 'x' }).then(() => '', (e: unknown) => (e as Error).message);
+    expect(unchecked).not.toContain('止めました');
   });
 
   test('roster pr merge: 別の課題の PR は、merge を打たずに止める', () => {

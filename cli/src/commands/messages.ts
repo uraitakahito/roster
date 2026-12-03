@@ -11,6 +11,7 @@ import { addIncident, foldIntoIncident, incidentLine, incidentType, INCIDENT_TYP
 import { message, ROLES, TPM_TITLE, WAIT, WAIT_CLOSE, WAIT_NEXT_BRIEF, WAIT_NEXT_BRIEF_LEAD, WAIT_SEAT_CLOSE, type HeadingId, type WaitKind } from '../protocol.ts';
 import { isRepoSeat, readRole, repoSeats, requireRole, requireSelf, requireTpm, requireTpmSide, writeRole, type RoleRecord, type TpmRecord } from '../roster.ts';
 import { latestReview, patchReview, pullKey, readReviews, reviewNote, VERDICTS } from '../reviews.ts';
+import { assertOwnPr } from '../own-pr.ts';
 import { TpmError } from '../skill-sets.ts';
 import { MAX_POINTS, type Note, type NoteKind, type NoteLink } from '../tracker/types.ts';
 import { isStorePage, pageOwner, replyLine, samePage, waitingByParty, waitingUrls, WAITING_PAGES } from './reply.ts';
@@ -1052,24 +1053,35 @@ function reviewSuffix(ctx: Context, pr: string): string {
 }
 
 /** 自分の PR を 1 本 merge したと知らせる（【merged】）。 */
-export async function reportMerged(ctx: Context, options: { pr: string, note: string, unchecked?: string }): Promise<string[]> {
+export async function reportMerged(ctx: Context, options: { pr: string, note: string, unchecked?: string, notMine?: string }): Promise<string[]> {
   const self = await sender(ctx);
   notAuditor(self, 'roster report merged');
+  const own = ownMerged(ctx, options, 'roster report merged');
   const checked = assertMerged(ctx, [options.pr], options.unchecked, UNCHECKED_BOTH);
   const main = mainWorkflows(ctx, options.pr, options.unchecked);
-  return [await toBoss(ctx, self, 'merged', `${options.pr} ${options.note}${main}${reviewSuffix(ctx, options.pr)}${checked}`)];
+  return [await toBoss(ctx, self, 'merged', `${options.pr} ${options.note}${main}${reviewSuffix(ctx, options.pr)}${checked}`), ...own];
+}
+
+/**
+ * 【merged】【doc-fix】で名指した PR が、自分の課題の merge 済みの PR かを確かめる（own-pr.ts。番号の書き違いで、別の課題の PR の【merged】を送らない。t-6ruy）。
+ * --unchecked の時は gh で読まない PR なので見ない。通した時に出す行（--not-mine の時の 1 行）を返す。
+ */
+function ownMerged(ctx: Context, options: { pr: string, unchecked?: string, notMine?: string }, command: string): string[] {
+  if (options.unchecked !== undefined) return [];
+  return assertOwnPr(ctx, options.pr, { want: 'MERGED', command, ...(options.notMine === undefined ? {} : { notMine: options.notMine }) });
 }
 
 /** 文書やコメントの食い違いを直した PR を merge したと知らせ、課題があれば記録を書く（【doc-fix】）。 */
-export async function reportDocFix(ctx: Context, options: { pr: string, note: string, unchecked?: string }): Promise<string[]> {
+export async function reportDocFix(ctx: Context, options: { pr: string, note: string, unchecked?: string, notMine?: string }): Promise<string[]> {
   const self = await sender(ctx);
   notAuditor(self, 'roster report doc-fix');
+  const own = ownMerged(ctx, options, 'roster report doc-fix');
   const checked = assertMerged(ctx, [options.pr], options.unchecked, UNCHECKED_BOTH);
   const main = mainWorkflows(ctx, options.pr, options.unchecked);
   const body = `${options.pr}（merge 済み）${options.note}${main}${reviewSuffix(ctx, options.pr)}${checked}`;
   await notRepeatToBoss(ctx, self, 'doc-fix', body);
   const recorded = record(ctx, self, { kind: '文書の修正', role: noteRole(self), summary: options.note, links: [{ label: 'PR（merge 済み）', url: options.pr }], points: [] });
-  return [...recorded, await toBoss(ctx, self, 'doc-fix', body)];
+  return [...recorded, await toBoss(ctx, self, 'doc-fix', body), ...own];
 }
 
 /** `roster report done --kind` の値（`roster page put --kind` と同じ語）と、課題に書く記録の種類。 */

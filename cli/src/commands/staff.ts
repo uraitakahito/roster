@@ -330,9 +330,10 @@ export async function askReview(ctx: Context, options: AskReviewOptions): Promis
   if (twice !== undefined) throw new TpmError(`--url に同じ PR を 2 度書いています: ${twice}。頼んでいません`);
   // 同じ物（PR は書き方が違っても同じ PR）の、判定待ちの頼みがあれば断る。判定の後の頼み（見直し）は通す。
   const same = openReviews(ctx, self.key).find(r => urls.some(url => sameTarget(r.url, url)));
-  // 名指した PR が、自分の課題の開いた PR かを確かめる（番号の書き違いで、別の課題の PR を頼まない。台帳 #759・#808・#848・#849・#868）。
-  const notMine = urls.filter(isPrUrl).flatMap(url => assertOwnPr(ctx, url, { want: 'OPEN', command: 'roster ask review', ...(options.notMine === undefined ? {} : { notMine: options.notMine }) }));
   if (same !== undefined) throw new TpmError(`同じ物のレビューを、もう頼んであります（#${same.n}。${same.askedAt} に頼んだ）。2 度目は送っていません。判定は ${isRepoSeat(self) ? 'Tech Lead 担当' : 'Staff Engineer 担当'}から【review】で届きます`);
+  // 名指した PR が、自分の課題の開いた PR かを確かめる（番号の書き違いで、別の課題の PR を頼まない。台帳 #759・#808・#848・#849・#868）。
+  // PR の head は、下の fields がもう 1 度読む（頼んだ時の head。持ち主の確かめと分けておき、読めない時はどちらも止めない）。
+  const notMine = urls.filter(isPrUrl).flatMap(url => assertOwnPr(ctx, url, { want: 'OPEN', command: 'roster ask review', ...(options.notMine === undefined ? {} : { notMine: options.notMine }) }));
   const focus = options.focus?.trim() || undefined;
   const fields = (url: string): Omit<Review, 'n' | 'askedAt' | 'key' | 'by'> => {
     const head = isPrUrl(url) ? prHead(ctx, url) : undefined;

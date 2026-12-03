@@ -53,11 +53,13 @@ export function registerMessages(program: Command, print: (lines: string[]) => v
   report.command('merged').description('【merged】自分の PR を 1 本 merge した（PR が merge 済みでなければ送らない）')
     .requiredOption('--pr <URL>').requiredOption('--note <一言>')
     .option('--unchecked <訳>', 'PR が merge 済みかを gh で確かめずに送る（gh で読めない PR。確かめた方法を書く）')
-    .action(async (options: { pr: string, note: string, unchecked?: string }) => print(await reportMerged(createContext(), options)));
+    .option('--not-mine <訳>', '自分の課題の物でない PR を、訳を書いて名指す（無ければ、PR の head の branch が <課題の Key>/ で始まらず題にも Key が無い PR は止める）')
+    .action(async (options: { pr: string, note: string, unchecked?: string, notMine?: string }) => print(await reportMerged(createContext(), options)));
   report.command('doc-fix').description('【doc-fix】文書の食い違いを直した PR を merge した')
     .requiredOption('--pr <URL>').requiredOption('--note <一言>')
     .option('--unchecked <訳>', 'PR が merge 済みかを gh で確かめずに送る（gh で読めない PR。確かめた方法を書く）')
-    .action(async (options: { pr: string, note: string, unchecked?: string }) => print(await reportDocFix(createContext(), options)));
+    .option('--not-mine <訳>', '自分の課題の物でない PR を、訳を書いて名指す（無ければ、PR の head の branch が <課題の Key>/ で始まらず題にも Key が無い PR は止める）')
+    .action(async (options: { pr: string, note: string, unchecked?: string, notMine?: string }) => print(await reportDocFix(createContext(), options)));
   report.command('done').description('【done】依頼書 1 つの成果を出した')
     .option('--url <URL>', '成果のページ（roster page put で置いた URL）')
     .option('--kind <種類>', `成果の種類（${Object.keys(DONE_KINDS).join('・')}。課題には ${Object.values(DONE_KINDS).join('・')} の記録を書く）`, 'result')
