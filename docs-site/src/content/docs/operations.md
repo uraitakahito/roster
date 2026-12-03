@@ -308,11 +308,11 @@ pagetray の新しい版が出て、この repo の `.pagetray-version` が上�
 
 project の境（どの記録が project ごとに分かれ、どれを越えて読めるか。AI-61）:
 
-- project は、TPM 担当を起こした folder（`$ROSTER_PROJECT`、無ければ打った folder）で決まり、状態の folder（`~/.local/state/roster/<project の path の英数字以外を - に替えた名>`）も、そこから決まる。担当には、起こした TPM 担当の project と状態の folder が渡る。
+- project は、TPM 担当を起こした folder（`$ROSTER_PROJECT`、無ければ打った folder）で決まり、状態の folder（`~/.local/state/roster/<project の path の、英数字と . _ - の外の字を - に替えた名>`）も、そこから決まる。担当には、起こした TPM 担当の project と状態の folder が渡る。
 - ページの project 名（置き場の `/<project 名>/<Key>/…` と、callboard の絞り）は、状態の folder の名で決まる（`$ROSTER_STATE` を替えると、ページの project 名も替わる）。
 - `roster page list`・`roster file list` は、既定で自分の project の物だけを出し、`--all-projects` でみなを出す。`roster page path`・`roster file path` は project を確かめず、ほかの project のページ・file の URL でも控えに取って返す。
 - `roster assign --cwd <folder>` で別の project の folder に担当を起こしても、ページ・台帳・記録・メッセージは、みな起こした TPM 担当の project に入る。`--cwd` の folder の設定から効くのは、担当の既定（model・effort・permissionMode。[設定](/configuration/#直下の-folder-の設定)）だけで、課題管理・castlist・infra は起こした側の設定のまま。その project の記録に残したいなら、その project の folder で TPM 担当を起こし（`roster start <folder>`）、そこから振る。
-- guard は、命令の前で `ROSTER_ROLE`・`ROSTER_KEY` を替える打ち方だけを止める。`ROSTER_PROJECT`・`ROSTER_STATE` の替えは止めないので、頭に付ければ、ほかの project の名簿や記録も読み書きできてしまう。担当は、ほかの project の物を読む時も `--all-projects` と `page path` を使い、これらの変数を替えない。
+- guard は、役割の有る席で `ROSTER_ROLE`・`ROSTER_KEY` を替える打ち方（命令の前の `ROSTER_ROLE=`・`export`・`unset`・`env -u`・`env -i`）だけを止める。`ROSTER_PROJECT`・`ROSTER_STATE` の替えは止めないので、頭に付ければ、ほかの project の名簿や記録も読み書きできてしまう。担当は、ほかの project の物を読む時も `--all-projects` と `page path` を使い、これらの変数を替えない。
 
 ## 画面のサーバー（callboard）
 
