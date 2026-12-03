@@ -104,6 +104,7 @@ export interface Price {
 
 /**
  * 値段の表。値段が替わったら、前の行は消さずに、新しい from の行を足す（前の日の額が変わらないように）。
+ * hexascope の crates/core/src/price.rs に、この表の写しが在る（額の内訳を按分するため）。値段を替えたら、そちらも同じに替える（替え忘れると、hexascope が mispricedModels で知らせる）。
  * 入力と出力と cache の読みは、Anthropic の値段の表（2026-11 の時点）。cache の書きは、入力の 1.25 倍（5 分）と 2 倍（1 時間）。
  * 速い回は、Opus 5.5 と Fable 5.2 が 2 倍（入力と出力の値段の表。cache の分にも同じ倍を掛ける見立て）。
  * web の検索の値段（回数で付く）と、Claude Code が裏で呼ぶ回（写しに回として出ない）は入らないので、Claude Code 自身の額より少し小さく出る。
