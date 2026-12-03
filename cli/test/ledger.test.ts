@@ -1,5 +1,5 @@
 // 機械に 1 つの台帳（ledger/）と、古い台帳からの移し（roster incident migrate）。AI-61。
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { hostname } from 'node:os';
 import { dirname, join } from 'node:path';
 import { describe, expect, test } from 'vitest';
@@ -218,16 +218,16 @@ describe('roster incident migrate --retire（t-jdcu）', () => {
     expect(migrateCheck(w.tpm)).toEqual([`古い folder は、移した時のまま（5 件。${readMark(w.tpm)?.retired?.at} に incidents.retired/ へ退けた: 5・incidents/: 0）`]);
   });
 
-  test('退けた後に古いコードが incidents/ に書いた件・退けた folder から消えた件を、--check が出す', async () => {
+  test('退けた後に古いコードが incidents/ に書いた件（1 から振るので退けた件と番号がぶつかる）・退けた folder から消えた件を、--check が出す', async () => {
     const { w, web } = await withLegacy();
     migrate(w.tpm);
     migrateRetire(w.tpm);
-    web.write('incidents/3.jsonc', legacy(3, '2026-11-21T00:00:00.000Z'));
+    web.write('incidents/1.jsonc', legacy(1, '2026-11-21T00:00:00.000Z', 'CAPTURE-9'));
     w.tpm.state.remove('incidents.retired/2.jsonc');
     expect(migrateCheck(w.tpm)).toEqual([
-      '古い folder が、移した後に替わっています（古いコードの命令が書いた物。台帳には入っていない）: 増えた 1・替わった 0・無い 1',
-      '  増えた: -Users-me-projects-web-capture#3',
+      '古い folder が、移した後に替わっています（古いコードの命令が書いた物。台帳には入っていない）: 増えた 0・替わった 0・無い 1・退けた後に書かれた 1',
       `  無い: ${projectName(w.tpm)}#2（incidents.retired/ にも incidents/ にも無い）`,
+      '  退けた後に書かれた: -Users-me-projects-web-capture#1（incidents/ の新しい件。incidents.retired/ の同じ番号の件とは別の物）',
       '  台帳に入れるかは TPM 担当が決める（roster incident add で書き直すなど）',
     ]);
   });
@@ -236,8 +236,18 @@ describe('roster incident migrate --retire（t-jdcu）', () => {
     const { w, web } = await withLegacy();
     migrate(w.tpm);
     web.write('incidents/3.jsonc', legacy(3, '2026-11-21T00:00:00.000Z'));
-    expect(() => migrateRetire(w.tpm)).toThrow(/増えた 1・替わった 0）。退けていません/);
+    expect(() => migrateRetire(w.tpm)).toThrow(/増えた 1・替わった 0・無い 0）。退けていません/);
     expect(w.tpm.state.list('incidents')).toEqual(['1', '2', '3']);
+    expect(readMark(w.tpm)?.retired).toBeUndefined();
+  });
+
+  test('移した後に古い folder から消えた件があれば、退けない（退けたせいで消えたように見えないように）', async () => {
+    const { w, web } = await withLegacy();
+    migrate(w.tpm);
+    web.remove('incidents/1.jsonc');
+    web.remove('incidents/2.jsonc');
+    expect(() => migrateRetire(w.tpm)).toThrow(/増えた 0・替わった 0・無い 2）。退けていません/);
+    expect(migrateCheck(w.tpm)).toContain('  無い: -Users-me-projects-web-capture#1（incidents/ にも無い）');
     expect(readMark(w.tpm)?.retired).toBeUndefined();
   });
 
@@ -256,7 +266,7 @@ describe('roster incident migrate --retire（t-jdcu）', () => {
     migrateRetire(w.tpm);
     addIncident(w.tpm, { key: 't-new', source: 'add', text: '新しい件', type: 'safety' });
     web.write('incidents/3.jsonc', legacy(3, '2026-11-21T00:00:00.000Z'));
-    expect(() => migrateUndo(w.tpm)).toThrow(/両方に件があります: -Users-me-projects-web-capture。何も替えていません/);
+    expect(() => migrateUndo(w.tpm)).toThrow(/両方に物があります: -Users-me-projects-web-capture（3\.jsonc）。何も替えていません/);
     expect(readMark(w.tpm)?.status).toBe('done');
     web.remove('incidents/3.jsonc');
     const out = migrateUndo(w.tpm);
@@ -267,6 +277,18 @@ describe('roster incident migrate --retire（t-jdcu）', () => {
     expect(w.tpm.state.list('incidents.retired')).toEqual([]);
     expect(readMark(w.tpm)).toMatchObject({ status: 'undoing' });
     expect(readMark(w.tpm)?.retired).toBeUndefined();
+  });
+
+  test('--undo は、incidents/ に .jsonc でない物（書きかけの tmp・.DS_Store）だけが在っても、どの project も替える前に止まる', async () => {
+    const { w, web } = await withLegacy();
+    migrate(w.tpm);
+    migrateRetire(w.tpm);
+    mkdirSync(join(web.dir, 'incidents'));
+    writeFileSync(join(web.dir, 'incidents', '.DS_Store'), '');
+    expect(() => migrateUndo(w.tpm)).toThrow(/両方に物があります: -Users-me-projects-web-capture（\.DS_Store）。何も替えていません/);
+    expect(w.tpm.state.list('incidents.retired')).toEqual(['1', '2', '3']);
+    expect(readMark(w.tpm)?.status).toBe('done');
+    expect(readMark(w.tpm)?.retired).toBeDefined();
   });
 
   test('--undo の後は退けない', async () => {
