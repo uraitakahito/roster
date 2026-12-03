@@ -78,10 +78,10 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
       }
       // 担当の居場所の中で打っても、その担当の project と状態の folder を受け継がない（設定と状態は、渡した folder の物）。
       const ctx = createContext(withEnv(process.env, { PROJECT: dir, STATE: undefined }), dir);
-      const { warnings, alert, line } = await startTpm(ctx);
-      // castlist を設定していない警告は、Product Manager の terminal で目立つよう強める（起こす 1 行は止めない）。
+      const { warnings, alert, infra, line } = await startTpm(ctx);
+      // castlist と infra を設定していない警告は、Product Manager の terminal で目立つよう強める（起こす 1 行は止めない）。
       const prefixed = (lines: string[]): string[] => lines.map(l => `roster: ${l}`);
-      for (const warning of [...emphasize(prefixed(alert), { isTTY: process.stderr.isTTY, env: process.env }), ...prefixed(warnings)]) process.stderr.write(`${warning}\n`);
+      for (const warning of [...emphasize(prefixed([...alert, ...infra]), { isTTY: process.stderr.isTTY, env: process.env }), ...prefixed(warnings)]) process.stderr.write(`${warning}\n`);
       console.log(line);
     });
 
