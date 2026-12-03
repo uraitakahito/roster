@@ -1,8 +1,9 @@
 // Archify（図を JSON から描く道具。https://github.com/tt-a1i/archify）を、版を固定して取って置き、呼ぶ。
 // 取るのは roster figure setup だけ。ほかの命令は取りに行かず、置いていなければ止まる（Haiku の skill の中からネットに出ないように）。
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { KEYCHAIN_SAFE_FLAGS, resolveChrome } from '../chrome.ts';
 import type { Context } from '../context.ts';
 import { TpmError } from '../skill-sets.ts';
 
@@ -83,10 +84,38 @@ export function setupArchify(ctx: Context): string[] {
   return [`置いた: Archify ${version.tag}（commit ${version.commit.slice(0, 8)}・${home}）`];
 }
 
-/** Archify の CLI を打つ（版を見に行く外への問い合わせは止める）。置いていなければ、roster figure setup を打つよう言って止まる。 */
+/** 起こし役の script の中身: Chrome を keychain に触らない旗つきで起こす。exec で Chrome に替わる（Archify が渡す pipe の fd と、止める signal を Chrome がじかに受けるため）。 */
+export function chromeShim(chrome: string): string {
+  const quote = (s: string): string => `'${s.replace(/'/g, `'\\''`)}'`;
+  return `#!/bin/sh\n# roster が Archify に渡す Chrome の起こし役（cli/src/figure/archify.ts の runArchify が書く。手で直さない）。\nexec ${quote(chrome)} ${KEYCHAIN_SAFE_FLAGS.join(' ')} "$@"\n`;
+}
+
+/**
+ * Archify の export-svg・finalize・visual-check が起こす Chrome の起こし役を、Archify の folder に置いて path を返す（中身が違えば書き直す）。
+ * Archify は Chrome を keychain に触らない旗なしで起こすので（macOS の keychain のダイアログが出うる。台帳 #402〜#404）、ARCHIFY_CHROME にこれを渡す。
+ * roster chrome と同じ選び（$ROSTER_CHROME・既定の在り処）の Chrome が無ければ undefined（Archify が自分で探す。Chrome の無い CI など）。
+ */
+export function archifyChrome(ctx: Context, home: string): string | undefined {
+  let chrome: string;
+  try {
+    chrome = resolveChrome(undefined, ctx.env);
+  }
+  catch {
+    return undefined; // $ROSTER_CHROME が Chrome の仲間でない時も、図は今までどおり Archify の探す Chrome で描く。
+  }
+  if (!existsSync(chrome)) return undefined;
+  const shim = join(home, 'roster-chrome');
+  const body = chromeShim(chrome);
+  if (!existsSync(shim) || readFileSync(shim, 'utf8') !== body) writeFileSync(shim, body);
+  chmodSync(shim, 0o755);
+  return shim;
+}
+
+/** Archify の CLI を打つ（版を見に行く外への問い合わせは止める・Chrome は起こし役で旗つきにする）。置いていなければ、roster figure setup を打つよう言って止まる。 */
 export function runArchify(ctx: Context, args: string[]): { status: number, stdout: string, stderr: string } {
   const version = archifyVersion(ctx.root);
   const bin = archifyBin(ctx.env, version);
   if (!existsSync(bin)) throw new TpmError(`Archify ${version.tag} が置かれていません。roster figure setup を打ってから、打ち直してください`);
-  return ctx.exec('env', ['ARCHIFY_UPDATE_CHECK_DISABLED=1', process.execPath, bin, ...args]);
+  const chrome = archifyChrome(ctx, archifyHome(ctx.env, version));
+  return ctx.exec('env', ['ARCHIFY_UPDATE_CHECK_DISABLED=1', ...(chrome === undefined ? [] : [`ARCHIFY_CHROME=${chrome}`]), process.execPath, bin, ...args]);
 }
