@@ -45,7 +45,7 @@ export function buildCommand(dir: string, root: string, skillSets: string[], env
 export async function startTpm(ctx: Context): Promise<{ warnings: string[], alert: string[], line: string }> {
   const settings = resolveSettings('tpm', { env: ctx.env });
   const url = castlistUrl(ctx);
-  if (url === undefined) return { warnings: [], alert: missingCastlistWarning(ctx), line: buildCommand(ctx.project, ctx.root, ctx.skillSets, ctx.env) };
+  if (url === undefined) return { warnings: [], alert: [...missingCastlistWarning(ctx), ...missingInfraWarning(ctx)], line: buildCommand(ctx.project, ctx.root, ctx.skillSets, ctx.env) };
   const done = 'TPM 担当を起こす 1 行は出していません。';
   const after = ['打ってから、もう 1 度 roster start を打ってください。'];
   const warnings = await requireUp(ctx, done, after);
@@ -60,5 +60,25 @@ export async function startTpm(ctx: Context): Promise<{ warnings: string[], aler
     `${envName('LAUNCH_EFFORT')}=${shellQuote(settings.effort)}`,
     `${envName('LAUNCH_FRESH')}=1`,
   ];
-  return { warnings, alert: [], line: buildCommand(ctx.project, ctx.root, ctx.skillSets, ctx.env, launch) };
+  return { warnings, alert: missingInfraWarning(ctx), line: buildCommand(ctx.project, ctx.root, ctx.skillSets, ctx.env, launch) };
+}
+
+const INFRA_RULE = '━'.repeat(40);
+
+/**
+ * 合わせた設定に環境の宣言（infra）が 1 つも無い時に、roster start が出す警告の枠（在れば空）。止めはしない。
+ * 宣言が無いと、共有の pagetray・NATS・builder を止める命令を guard が止めない（ほかの project で TPM 担当を起こした時に起きる。AI-61）。
+ * ほかの project の設定は書かない（写すかは Product Manager が決める）。
+ */
+export function missingInfraWarning(ctx: Pick<Context, 'config'>): string[] {
+  if (Object.keys(ctx.config.infra).length > 0) return [];
+  return [
+    INFRA_RULE,
+    '⚠ 警告: この project の設定に、環境の宣言（infra）がありません',
+    `  ${ctx.config.sources[0]?.file ?? '.claude/roles/config.jsonc'} と直下の folder の設定のどれにも infra が無いので、`,
+    '  共有の pagetray・NATS・builder などを止める命令を、guard が止めません。',
+    '  roster の repo の .claude/roles/config.jsonc の infra を写す（docs の運用の「ほかの project で使う」）。',
+    '  （写すかは Product Manager が決める。担当は何もしなくてよい。TPM 担当が伝える）',
+    INFRA_RULE,
+  ];
 }

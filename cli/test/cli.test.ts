@@ -8,7 +8,7 @@ import { beforeAll, describe, expect, test, vi } from 'vitest';
 import { missingCastlistWarning } from '../src/castlist.ts';
 import { composeRolesConfig } from '../src/config.ts';
 import { buildProgram, commandPaths, runProgram } from '../src/program.ts';
-import { REPLY_LANGUAGE } from '../src/command.ts';
+import { missingInfraWarning, REPLY_LANGUAGE } from '../src/command.ts';
 import { shellQuote } from '../src/shell.ts';
 import { COMMANDS } from '../src/protocol.ts';
 import { TpmError } from '../src/skill-sets.ts';
@@ -40,8 +40,11 @@ const runFailing = (args: string[]) => spawnSync(entry, ['start', ...args], { cw
 
 // .claude/roles/config.jsonc に text を書いた folder を作る（text が null なら config.jsonc を置かない）
 let n = 0;
-/** castlist を設定していない folder で roster start が stderr に出す警告（1 行ずつ「roster: 」を頭に付ける）。 */
-const castlistWarning = (dir: string): string => missingCastlistWarning({ env: {}, config: composeRolesConfig(dir) }).map(l => `roster: ${l}\n`).join('');
+/** castlist も infra も設定していない folder で roster start が stderr に出す警告（1 行ずつ「roster: 」を頭に付ける）。 */
+const castlistWarning = (dir: string): string => {
+  const config = composeRolesConfig(dir);
+  return [...missingCastlistWarning({ env: {}, config }), ...missingInfraWarning({ config })].map(l => `roster: ${l}\n`).join('');
+};
 
 const folder = (text: string | null): string => {
   const d = join(scratch, `f${n++}`);
@@ -184,6 +187,17 @@ describe('--verbose', () => {
     expect(r.stderr).toBe(castlistWarning(dir));
     expect(r.stderr).toContain('⚠ 警告: castlist（アクターの台帳）を設定していません');
     expect(r.stderr).not.toContain('\u001b[');
+  });
+
+  test('環境の宣言（infra）が無ければ警告の枠を出し、在れば出さない（止めはしない。AI-61）', () => {
+    const bare = folder(null);
+    const r = spawnSync(entry, ['start', bare], { cwd: scratch, encoding: 'utf8', env: env() });
+    expect(r.stderr).toContain('⚠ 警告: この project の設定に、環境の宣言（infra）がありません');
+    expect(r.status).toBe(0);
+    const declared = folder('{ "infra": { "box": { "guard": "tpm", "match": ["container stop box"] } } }');
+    const s = spawnSync(entry, ['start', declared], { cwd: scratch, encoding: 'utf8', env: env() });
+    expect(s.stderr).not.toContain('環境の宣言（infra）がありません');
+    expect(s.status).toBe(0);
   });
 });
 
