@@ -106,8 +106,14 @@ export function archifyChrome(ctx: Context, home: string): string | undefined {
   if (!existsSync(chrome)) return undefined;
   const shim = join(home, 'roster-chrome');
   const body = chromeShim(chrome);
-  if (!existsSync(shim) || readFileSync(shim, 'utf8') !== body) writeFileSync(shim, body);
-  chmodSync(shim, 0o755);
+  if (!existsSync(shim) || readFileSync(shim, 'utf8') !== body) {
+    // 一時の名に書いてから rename で置く（書きかけの script を Archify が exec しないように。席どうしが同じ時に書き直しても、どちらかの全体が残る。review-4 の提案）。
+    const tmp = `${shim}.${String(process.pid)}.tmp`;
+    writeFileSync(tmp, body, { mode: 0o755 });
+    chmodSync(tmp, 0o755);
+    renameSync(tmp, shim);
+  }
+  else chmodSync(shim, 0o755);
   return shim;
 }
 

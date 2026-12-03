@@ -11,6 +11,7 @@ import { mailGuard, settleWaiter } from './mail.ts';
 import { pagesDir } from './store.ts';
 import { checkReviewCommand } from '../review-guard.ts';
 import { envOf } from '../env.ts';
+import { agentTypeOf, FIGURE_FIXER, judgeFigureFixer } from '../figure/fixer-guard.ts';
 
 const GUARD_LABEL = { 'free': '自由', 'tpm': 'TPM に相談（DevOps Engineer 担当だけ）', 'pm': 'PM の承認（DevOps Engineer 担当だけ）', 'pm-only': 'PM だけ（どの担当も打てない）' } as const;
 
@@ -95,6 +96,14 @@ export async function guard(ctx: Context, stdin: string): Promise<Verdict> {
   }
   const command = commandOf(stdin);
   if (command === undefined) return { allow: true };
+  // 手伝いの種類 figure-fixer の席は、roster figure の命令 1 つだけ（図の JSON を手で書き替えさせない。t-p9s6）。通した命令も、続けて同じ決まりで見る。
+  if (agentTypeOf(stdin) === FIGURE_FIXER) {
+    const fixer = judgeFigureFixer(command);
+    if (!fixer.allow) {
+      recordGuardStop(ctx, command, fixer.reason);
+      return fixer;
+    }
+  }
   // 担当が Bash を使う＝作業中。残っている待つ命令を止める（作業の途中に、担当を起こさせない）。止められなくても、命令の見方は変えない。
   try {
     settleWaiter(ctx, stdin);
