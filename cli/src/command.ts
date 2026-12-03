@@ -41,11 +41,12 @@ export function buildCommand(dir: string, root: string, skillSets: string[], env
  * 1 行の頭に起こしの印を付ける: 起こしの id（打つたびに uuidgen で作る）・起こした者（Product Manager）・頼んだ model と effort・起こしたばかりの印。
  * warnings は、castlist の時計がずれている時の 1 行（標準出力の 1 行と分けて出す）。
  * alert は、castlist を設定していない時の警告の枠（強めて出す。missingCastlistWarning）。
+ * infra は、環境の宣言（infra）が無い時の警告の枠（強めて出す。missingInfraWarning）。
  */
-export async function startTpm(ctx: Context): Promise<{ warnings: string[], alert: string[], line: string }> {
+export async function startTpm(ctx: Context): Promise<{ warnings: string[], alert: string[], infra: string[], line: string }> {
   const settings = resolveSettings('tpm', { env: ctx.env });
   const url = castlistUrl(ctx);
-  if (url === undefined) return { warnings: [], alert: [...missingCastlistWarning(ctx), ...missingInfraWarning(ctx)], line: buildCommand(ctx.project, ctx.root, ctx.skillSets, ctx.env) };
+  if (url === undefined) return { warnings: [], alert: missingCastlistWarning(ctx), infra: missingInfraWarning(ctx), line: buildCommand(ctx.project, ctx.root, ctx.skillSets, ctx.env) };
   const done = 'TPM 担当を起こす 1 行は出していません。';
   const after = ['打ってから、もう 1 度 roster start を打ってください。'];
   const warnings = await requireUp(ctx, done, after);
@@ -60,7 +61,7 @@ export async function startTpm(ctx: Context): Promise<{ warnings: string[], aler
     `${envName('LAUNCH_EFFORT')}=${shellQuote(settings.effort)}`,
     `${envName('LAUNCH_FRESH')}=1`,
   ];
-  return { warnings, alert: missingInfraWarning(ctx), line: buildCommand(ctx.project, ctx.root, ctx.skillSets, ctx.env, launch) };
+  return { warnings, alert: [], infra: missingInfraWarning(ctx), line: buildCommand(ctx.project, ctx.root, ctx.skillSets, ctx.env, launch) };
 }
 
 const INFRA_RULE = '━'.repeat(40);
@@ -75,7 +76,7 @@ export function missingInfraWarning(ctx: Pick<Context, 'config'>): string[] {
   return [
     INFRA_RULE,
     '⚠ 警告: この project の設定に、環境の宣言（infra）がありません',
-    `  ${ctx.config.sources[0]?.file ?? '.claude/roles/config.jsonc'} と直下の folder の設定のどれにも infra が無いので、`,
+    `  ${ctx.config.sources[0]?.file ?? '.claude/roles/config.jsonc'} と、その下の folder の設定のどれにも infra が無いので、`,
     '  共有の pagetray・NATS・builder などを止める命令を、guard が止めません。',
     '  roster の repo の .claude/roles/config.jsonc の infra を写す（docs の運用の「ほかの project で使う」）。',
     '  （写すかは Product Manager が決める。担当は何もしなくてよい。TPM 担当が伝える）',
