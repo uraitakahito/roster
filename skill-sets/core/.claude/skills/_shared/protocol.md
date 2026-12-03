@@ -116,7 +116,7 @@ Auditor（監査の担当。Product Manager が起こす `Audit` の席）だけ
 | `efficiency`（効率性） | 権限が足りず人の手が要った・同じことを 2 度した・長く待たされた |
 
 - 担当は `roster report incident "<起きた事実>" --type <種類>`（TPM 担当に【incident】が行く）。**自分の誤りも書く。**
-- 台帳は担当の仕組みの出来事を書く所。サービスの障害（four-keys が数える repo の、手元で動いている版が壊れた。置き場が 503 を返す など）は、台帳とは別に `four-keys incident open <repo> "<何が起きたか>"` で記し、直した版が動いたのを見てから `four-keys incident close <番号> --version <直した版>` で閉じる（four-keys の変更障害率と復元時間に入る。four-keys の docs の「CLI」）。project の設定に `four-keys` が無ければ記さない。
+- 障害（置き場が 503 を返す・callboard が落ちた など）も、今までどおり台帳に書く（TPM 担当に知らせが行く）。それが four-keys の数える repo の、手元で動いている版の障害なら、**加えて** `four-keys incident open <repo> "<何が起きたか>（台帳 #<番号>）"` で記す（four-keys の変更障害率と復元時間に入る。four-keys の docs の「CLI」）。閉じるのは、直した版を起こした担当（DevOps Engineer 担当）か TPM 担当で、直した版が動いたのを見てから `four-keys incident close <番号> --version <直した版>`。project の設定に `four-keys` が無い・`four-keys` の CLI が入っていない時は、台帳だけに書く。
 - 台帳は機械に 1 つ（どの project の席も同じ台帳に書く。件は project の欄を持つ）。`roster incident review` は既定で自分の project の件だけ、`--all-projects` でみな。扱いを決めるのは、件の project の TPM 担当と Auditor。台帳に書く命令が「台帳を 1 つの folder に移しています」「台帳を戻しています」で断られたら、何も書かれていないので、出た文のとおり待って打ち直す。
 - session の権限で断られた命令は、`--tag 権限` を付けて書く。別の書き方で通そうとしない。
 - すぐ止めないと害が広がる物は `--severe` を付ける。TPM 担当が、すぐ Product Manager に伝える（監査を呼ぶかは Product Manager が決める）。
