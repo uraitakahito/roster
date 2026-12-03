@@ -170,8 +170,11 @@ export function withRepoLock<T>(ctx: Context, key: string, repo: string, body: (
       stale = Number.isInteger(pid) && pid > 0 ? !alive(pid) : Date.now() - statSync(lock).mtimeMs > FRESH_REPO_LOCK_MS;
     }
     catch {
-      // pid がまだ書かれていない（取った直後）か、lock が今消えた。
-      stale = existsSync(lock) && Date.now() - statSync(lock).mtimeMs > FRESH_REPO_LOCK_MS;
+      // pid がまだ書かれていない（取った直後）か、lock が今消えた（持ち主の rmSync は pid を消してから folder を消す）。
+      // 在るかを見てから stat すると、その間に消えて ENOENT で落ちる（AI-64）。stat を 1 度だけ打ち、消えていれば取り直す。
+      const st = statSync(lock, { throwIfNoEntry: false });
+      if (st === undefined) continue;
+      stale = Date.now() - st.mtimeMs > FRESH_REPO_LOCK_MS;
     }
     if (stale) {
       rmSync(lock, { recursive: true, force: true });
