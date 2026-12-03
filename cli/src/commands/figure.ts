@@ -304,7 +304,7 @@ export function figureEmbed(ctx: Context, file: string, options: FigureEmbedOpti
     seen.add(pathOf(ref));
   }
   const target = options.figure === undefined ? undefined : figurePair(options.figure).id;
-  if (target !== undefined && ![...seen].some(p => figureId(p) === target)) throw new TpmError(`${file} に、--figure の図の目印がありません: ${options.figure}`);
+  if (target !== undefined && ![...seen].some(p => figurePair(p).id === target)) throw new TpmError(`${file} に、--figure の図の目印がありません: ${options.figure}`);
   const work = mkdtempSync(join(tmpdir(), 'roster-figure-'));
   const lines: string[] = [];
   const failed: { path: string, line: string }[] = [];
@@ -320,7 +320,7 @@ export function figureEmbed(ctx: Context, file: string, options: FigureEmbedOpti
         // 目印が下書き（*.draft）なら、下書きが無い・JSON が無い・意味が違う、のどれでも埋めない（t-p9s6）。
         const json = isDraft ? readCheckedJson(jsonPath).json : readFigureJson(jsonPath, ref);
         const r = renderFigure(ctx, json, name, work);
-        const svg = r.svg.replace('data-fig="archify"', `data-fig="archify" data-src="${figureId(jsonPath)}"`);
+        const svg = r.svg.replace('data-fig="archify"', `data-fig="archify" data-src="${figurePair(jsonPath).id}"`);
         done.set(jsonPath, svg);
         lines.push(`図 ${name}（${ref}）: ${Buffer.byteLength(svg)} byte・縮める割合 ${r.scale.toFixed(2)}・${r.rounds} 回で決まった`);
       }
@@ -340,8 +340,8 @@ export function figureEmbed(ctx: Context, file: string, options: FigureEmbedOpti
     if (failed.length > 0) throw new TpmError([...lines, ...failed.map(f => f.line), `${wrote}。埋められなかった図の目印は残した。JSON を直してから打ち直す`].join('\n'));
     return [...lines, wrote];
   }
-  const mine = failed.find(f => figureId(f.path) === target);
-  const others = failed.filter(f => figureId(f.path) !== target).map(f => `ほかの図: ${f.line}（置く用の file には、この図が欠けている。置く前に直す）`);
+  const mine = failed.find(f => figurePair(f.path).id === target);
+  const others = failed.filter(f => figurePair(f.path).id !== target).map(f => `ほかの図: ${f.line}（置く用の file には、この図が欠けている。置く前に直す）`);
   if (mine !== undefined) throw new TpmError([mine.line, ...others, wrote].join('\n'));
   return [...lines.filter(l => !l.includes('を埋められません')), ...others, wrote];
 }
@@ -457,7 +457,10 @@ export function figureCheck(ctx: Context, file: string, options: FigureCheckOpti
     // embed と同じ縮める割合で箱の幅と高さを決めてから写す（文書に埋める図と同じ形を見せる。review-6 の指摘 3）。
     let drawn: { scale: number, fitted: FigureJson };
     try {
-      drawn = renderFigure(ctx, json, 'fig', dir);
+      // 割合を決める作業の file は、visual-check の証の folder と分ける（review-9 の提案）。
+      const draw = join(dir, 'draw');
+      mkdirSync(draw, { recursive: true });
+      drawn = renderFigure(ctx, json, 'fig', draw);
     }
     catch (e) {
       if (e instanceof DrawFailed) throw new TpmError(['Archify で描けません（先に roster figure validate を通す）:', ...diagnosticLines(e.diagnostics)].join('\n'));
