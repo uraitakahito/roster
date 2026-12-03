@@ -42,6 +42,10 @@ describe('線の道（pathOf）', () => {
   test('短い区切りでは、丸みを区切りの半分にする', () => {
     expect(pathOf(readPoints('0,0;0,10;50,10'))).toBe('M 0 0 L 0 5 Q 0 10 5 10 L 50 10');
   });
+
+  test('終わりの所が短い時は、矢じりの分の 8 を残す（Archify と同じ。review-1 の #5）', () => {
+    expect(pathOf(readPoints('750.5,400;750.5,367;765,367'))).toBe('M 750.5 400 L 750.5 373.5 Q 750.5 367 757 367 L 765 367');
+  });
 });
 
 describe('帯の枠線との近さ（nearRules・crossesRule）', () => {
@@ -50,6 +54,10 @@ describe('帯の枠線との近さ（nearRules・crossesRule）', () => {
     expect(nearRules({ x: 30, y: 130 }, { x: 300, y: 130 }, [...RULES], 12, 20)).toEqual([]);
     expect(nearRules({ x: 30, y: 122 }, { x: 40, y: 122 }, RULES, 6, 20)).toEqual([]);
     expect(nearRules({ x: 100, y: 100 }, { x: 100, y: 200 }, RULES, 6, 20)).toEqual([]);
+  });
+
+  test('枠線の真上（離れ 0）を走る線も数える（review-1 の #1）', () => {
+    expect(nearRules({ x: 30, y: 120 }, { x: 300, y: 120 }, RULES, 6, 20)).toHaveLength(1);
   });
 
   test('地を枠線が通れば当たる（枠線の外の余白も見る）', () => {
@@ -80,6 +88,28 @@ describe('線と線の字を帯の枠線から離す（clearLaneRules）', () =>
     const other = '<path data-edge-from="b" data-edge-to="a" data-edge-key="1" data-edge-id="e2" data-composition-points="340,205;360,205;360,130;140,130;140,75" d="" class="a-default"/>';
     const r = clearLaneRules(figure('100,100;100,142;300,142;300,180', { x: 185, y: 150 }, other));
     expect(pointsOf(r.svg)).toBe('100,100;100,135;300,135;300,180');
+  });
+
+  test('寄せた先がほかの線の字の地の下を通るなら、そこへは寄せない（review-1 の #2）', () => {
+    const other = '<g data-edge-from="b" data-edge-to="a" data-edge-label="y" data-edge-key="1"><rect x="105" y="123" width="30" height="14" rx="3" class="c-mask"/><text x="120" y="133" font-size="10">y</text></g>'
+      + '<path data-edge-from="b" data-edge-to="a" data-edge-key="1" data-composition-points="20,290;30,290" d="" class="a-default"/>';
+    const r = clearLaneRules(figure('80,100;80,142;300,142;300,180', { x: 185, y: 150 }, other));
+    expect(pointsOf(r.svg)).not.toBe('80,100;80,130;300,130;300,180');
+  });
+
+  test('線と一緒に動いた字の行き先がふさがっていれば、自分の線に沿って置き直す（review-1 の #3）', () => {
+    // 寄せた後の字の行き先（y 116〜130）に、ほかの線の字がある。
+    const other = '<g data-edge-from="b" data-edge-to="a" data-edge-label="y" data-edge-key="1"><rect x="180" y="100" width="40" height="18" rx="3" class="c-mask"/><text x="200" y="112" font-size="10">y</text></g>';
+    const r = clearLaneRules(figure('100,100;100,142;300,142;300,180', { x: 185, y: 128 }, other));
+    expect(pointsOf(r.svg)).toBe('100,100;100,130;300,130;300,180');
+    const [x, y] = labelAt(r.svg) as [number, number];
+    expect(x + 30 <= 180 || x >= 220 || y >= 118 + 2 || y + 14 <= 100).toBe(true);
+    expect(crossesRule({ x, y, w: 30, h: 14 }, RULES, 0)).toBe(false);
+  });
+
+  test('字の &amp; などを解いてから、動かした行に書く（review-1 の #7）', () => {
+    const r = clearLaneRules(figure('100,100;100,130;300,130;300,180', { x: 185, y: 113 }).replace('data-node-label="A"', 'data-node-label="A &amp; B"'));
+    expect(r.moved).toEqual(['線の字「x」（A & B → B「x」）を、帯の枠線から外した']);
   });
 
   test('線の端の区切り（箱に付く所）は動かさない', () => {

@@ -100,8 +100,8 @@ export const CHECK_SCRIPT = `(() => {
           const lo = h ? Math.min(x1, x2) : Math.min(y1, y2);
           const hi = h ? Math.max(x1, x2) : Math.max(y1, y2);
           const par = rules.filter(r => r.h === h && Math.min(hi, r.to) - Math.max(lo, r.from) > run);
-          // 帯の間の中ほど（反対の側の枠線とも同じ近さ）を走る線は数えない。
-          if (par.some(r => { const d = Math.abs(r.at - at); return d < near && !par.some(o => Math.sign(o.at - at) === -Math.sign(r.at - at) && Math.abs(Math.abs(o.at - at) - d) <= 1); })) along = true;
+          // 帯の間の中ほど（反対の側の枠線とも同じ近さ）を走る線は数えない。枠線の真上（離れ 0）は数える。
+          if (par.some(r => { const d = Math.abs(r.at - at); return d < near && !(d > 0 && par.some(o => o !== r && Math.sign(o.at - at) === -Math.sign(r.at - at) && Math.abs(Math.abs(o.at - at) - d) <= 1)); })) along = true;
         }
         for (const x of titles) if (Math.max(x1, x2) > x.b.x - graze && Math.min(x1, x2) < x.b.x + x.b.width + graze && Math.max(y1, y2) > x.b.y - graze && Math.min(y1, y2) < x.b.y + x.b.height + graze) grazed.add(x.t.textContent);
       }

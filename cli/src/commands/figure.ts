@@ -214,7 +214,9 @@ function renderFigure(ctx: Context, json: FigureJson, name: string, work: string
     const next = scaleOf(svg);
     if (type !== 'workflow' && next < 1) throw new TpmError(`${type} の図は、Archify の描く幅が ${viewBoxOf(svg)[2] ?? '?'} で文書の幅（${PAGE_WIDTH}px）を超え、字が箱に収まりません（箱の幅を合わせるのは workflow だけ）。箱を減らすか、workflow で描いてください`);
     if (type !== 'workflow' || next >= scale - 0.005) {
-      const cleared = clearLaneRules(tidySvg(svg, { prefix: name, version: version.tag }));
+      // 線の d を workflow の形（L と 8 の Q）で書き直すので、workflow の図だけに当てる。
+      const tidied = tidySvg(svg, { prefix: name, version: version.tag });
+      const cleared = type === 'workflow' ? clearLaneRules(tidied) : { svg: tidied, moved: [] };
       return { svg: cleared.svg, scale: next, rounds: round, fitted: fitFigure(json, scale), moved: cleared.moved };
     }
     // 実の割合と見立ての差（負）を 0 にする s を、前の回との割線で見立てる。前の回が無ければ、実の割合に下げる。

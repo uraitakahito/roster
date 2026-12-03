@@ -1,6 +1,7 @@
 // 整えた図（tidy の後の SVG）で、線と線の字を帯の枠線から離す（model を使わない。t-69tc）。
 // Archify は線の字を帯の枠線に載せたり、線を帯の枠線の際に通したりする。位置の欄（labelDy など）を替えると Archify が線を引き直して別の傷が出るので、
-// 描いた後の SVG の座標だけを動かす: 線の字は自分の線に沿って空いた所へずらし、帯の外を走る線の横（縦）の所は、帯の間の中ほどか、枠線から離れた所へ寄せる。
+// 描いた後の SVG の座標だけを動かす: 線の字は自分の線に沿って空いた所へずらし、帯の枠線の際を走る線の横（縦）の所は、帯の中を走る所も含めて、
+// 帯の外（帯の間の中ほどか、いちばん外の枠線から離れた所）へ寄せる。
 // 図の意味（帯・箱・字・色・線の端）は変えない。線の端の区切り（箱に付く所）は動かさない。
 
 import { scaleOf, textWidth, viewBoxOf } from './fit.ts';
@@ -36,7 +37,12 @@ function num(attrs: string, name: string): number | undefined {
 
 /** 属性の字を読む。 */
 function str(attrs: string, name: string): string {
-  return new RegExp(`(?:^|\\s)${name}="([^"]*)"`).exec(attrs)?.[1] ?? '';
+  return unescape(new RegExp(`(?:^|\\s)${name}="([^"]*)"`).exec(attrs)?.[1] ?? '');
+}
+
+/** XML の基本の 5 つ（&amp; など）を解いた字。 */
+function unescape(text: string): string {
+  return text.replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&quot;', '"').replaceAll('&apos;', '\'').replaceAll('&amp;', '&');
 }
 
 /** 数を SVG に書く形（0.1 まで。余分な 0 は書かない）。 */
@@ -52,7 +58,7 @@ export function readPoints(text: string): Pt[] {
   });
 }
 
-/** 点の並びから、Archify と同じ形の d（角を Q で丸める）を作る。 */
+/** 点の並びから、Archify の形の d（角を Q で丸める。丸みは 8 で、前の所の半分まで。終わりの所は矢じりの分の 8 を残す）を作る。 */
 export function pathOf(pts: Pt[]): string {
   const first = pts[0];
   if (first === undefined) return '';
@@ -61,7 +67,7 @@ export function pathOf(pts: Pt[]): string {
     const [a, c, b] = [pts[i - 1], pts[i], pts[i + 1]] as [Pt, Pt, Pt];
     const lin = Math.hypot(c.x - a.x, c.y - a.y);
     const lout = Math.hypot(b.x - c.x, b.y - c.y);
-    const r = Math.min(RADIUS, lin / 2, lout / 2);
+    const r = Math.min(RADIUS, lin / 2, i === pts.length - 2 ? lout - RADIUS : lout / 2);
     if (r <= 0) continue;
     const before = { x: c.x - (c.x - a.x) / lin * r, y: c.y - (c.y - a.y) / lin * r };
     const after = { x: c.x + (b.x - c.x) / lout * r, y: c.y + (b.y - c.y) / lout * r };
@@ -113,7 +119,8 @@ export function nearRules(p: Pt, q: Pt, rules: Rule[], near: number, run: number
   const along = rules.filter(r => r.horizontal === (axis === 'h') && Math.min(hi, r.to) - Math.max(lo, r.from) > run);
   return along.filter((r) => {
     const d = Math.abs(r.at - at);
-    return d < near && !along.some(o => Math.sign(o.at - at) === -Math.sign(r.at - at) && Math.abs(Math.abs(o.at - at) - d) <= 1);
+    // 枠線の真上（離れ 0）は中ほどでない（符号が 0 なので、反対の側を探さない）。
+    return d < near && !(d > 0 && along.some(o => o !== r && Math.sign(o.at - at) === -Math.sign(r.at - at) && Math.abs(Math.abs(o.at - at) - d) <= 1));
   });
 }
 
@@ -152,7 +159,7 @@ function parse(svg: string): Parsed {
   for (const m of svg.matchAll(/<g ([^>]*data-edge-label="[^"]*"[^>]*)><rect ([^>]*)\/><text ([^>]*)>([^<]*)<\/text><\/g>/g)) {
     const [head, rect, text] = [m[1] ?? '', m[2] ?? '', m[3] ?? ''];
     const box = { x: num(rect, 'x') ?? 0, y: num(rect, 'y') ?? 0, w: num(rect, 'width') ?? 0, h: num(rect, 'height') ?? 0 };
-    labels.push({ key: str(head, 'data-edge-key'), text: m[4] ?? '', box, textAt: { x: (num(text, 'x') ?? 0) - box.x, y: (num(text, 'y') ?? 0) - box.y }, moved: false });
+    labels.push({ key: str(head, 'data-edge-key'), text: unescape(m[4] ?? ''), box, textAt: { x: (num(text, 'x') ?? 0) - box.x, y: (num(text, 'y') ?? 0) - box.y }, moved: false });
   }
   // 帯の名（箱にも線の字にも入らない字）の外枠を、字の幅の見立てで取る。
   const rest = svg.replace(/<g [^>]*data-(?:node-id|edge-label)="[^"]*"[^>]*>(?:(?!<g\b)[\s\S])*?<\/g>/g, '');
@@ -160,7 +167,7 @@ function parse(svg: string): Parsed {
   for (const m of rest.matchAll(/<text ([^>]*)>([^<]*)<\/text>/g)) {
     const a = m[1] ?? '';
     const fs = num(a, 'font-size') ?? 13;
-    const w = textWidth(m[2] ?? '', fs);
+    const w = textWidth(unescape(m[2] ?? ''), fs);
     const anchor = str(a, 'text-anchor');
     const x0 = (num(a, 'x') ?? 0) - (anchor === 'middle' ? w / 2 : anchor === 'end' ? w : 0);
     titles.push({ x: x0, y: (num(a, 'y') ?? 0) - fs * 0.85, w, h: fs * 1.1 });
@@ -208,7 +215,7 @@ function segmentTargets(p: Parsed, edge: Edge, a: Pt, b: Pt, axis: 'h' | 'v', ru
     .sort((x, y) => Number(clearance(y) >= near) - Number(clearance(x) >= near) || Math.abs(x - at) - Math.abs(y - at));
 }
 
-/** 線の中の所を動かした後の点の並びが、使えるか（隣の区切りの向きと長さを保ち、箱・帯の名に当たらず、ほかの線と重ねて走らない）。 */
+/** 線の中の所を動かした後の点の並びが、使えるか（隣の区切りの向きと長さを保ち、箱・帯の名・ほかの線の字に当たらず、ほかの線と重ねて走らない）。 */
 function segmentFree(p: Parsed, edge: Edge, pts: Pt[], i: number): boolean {
   for (const j of [i - 1, i + 1]) {
     const [a0, b0, a1, b1] = [edge.pts[j], edge.pts[j + 1], pts[j], pts[j + 1]] as [Pt, Pt, Pt, Pt];
@@ -220,6 +227,8 @@ function segmentFree(p: Parsed, edge: Edge, pts: Pt[], i: number): boolean {
     const [a, b] = [pts[j], pts[j + 1]] as [Pt, Pt];
     if ([...p.nodes.values()].some(n => segmentHits(a, b, n.box, 1))) return false;
     if (p.titles.some(t => segmentHits(a, b, t, -2))) return false;
+    // ほかの線の字の地の下を通さない（地が線を隠す）。
+    if (p.labels.some(l => l.key !== edge.key && segmentHits(a, b, l.box, -1))) return false;
     // ほかの線と重ねて走らない。
     for (const o of p.edges) {
       if (o === edge) continue;
@@ -282,6 +291,55 @@ function labelCandidates(p: Parsed, label: Label): Box[] {
   return out.sort((x, y) => x.d - y.d).map(x => x.box);
 }
 
+/**
+ * 線の i 番目の所が帯の枠線の際を走っていれば、寄せ先の候補を順に試し、使える最初の所へ寄せて、動かした行を返す（寄せなければ undefined）。
+ * その所に載る自分の線の字も一緒に動かし、行き先が空いていなければ（labelFree）、自分の線に沿って置き直す。置けなければ、その寄せ先を捨てる。
+ */
+function shiftSegment(p: Parsed, edge: Edge, i: number, rules: Rule[]): string | undefined {
+  const near = NEAR_PX / p.scale;
+  const [a, b] = [edge.pts[i], edge.pts[i + 1]] as [Pt, Pt];
+  const axis = axisOf(a, b);
+  if (axis === undefined || nearRules(a, b, rules, near, RUN_PX / p.scale).length === 0) return undefined;
+  const at = axis === 'h' ? a.y : a.x;
+  const riding = p.labels.filter((l) => {
+    if (l.key !== edge.key) return false;
+    const center = { x: l.box.x + l.box.w / 2, y: l.box.y + l.box.h / 2 };
+    const along = axis === 'h' ? center.x >= Math.min(a.x, b.x) && center.x <= Math.max(a.x, b.x) : center.y >= Math.min(a.y, b.y) && center.y <= Math.max(a.y, b.y);
+    const off = axis === 'h' ? Math.abs(center.y - at) : Math.abs(center.x - at);
+    return along && off <= (axis === 'h' ? l.box.h : l.box.w) / 2 + near;
+  });
+  for (const c of segmentTargets(p, edge, a, b, axis, rules)) {
+    const pts = edge.pts.map(q => ({ ...q }));
+    for (const j of [i, i + 1]) {
+      const q = pts[j] as Pt;
+      if (axis === 'h') q.y = c;
+      else q.x = c;
+    }
+    if (!segmentFree(p, edge, pts, i)) continue;
+    const before = { pts: edge.pts, boxes: riding.map(l => l.box) };
+    edge.pts = pts;
+    let placed = true;
+    for (const l of riding) {
+      const shifted = axis === 'h' ? { ...l.box, y: l.box.y + c - at } : { ...l.box, x: l.box.x + c - at };
+      const box = labelFree(p, l, shifted, rules) ? shifted : labelCandidates(p, { ...l, box: shifted }).find(x => labelFree(p, l, x, rules));
+      if (box === undefined) {
+        placed = false;
+        break;
+      }
+      l.box = box;
+    }
+    if (!placed) {
+      edge.pts = before.pts;
+      riding.forEach((l, k) => l.box = before.boxes[k] as Box);
+      continue;
+    }
+    for (const l of riding) l.moved = true;
+    edge.moved = true;
+    return `線 ${edgeName(p, edge)} の${axis === 'h' ? '横' : '縦'}の所を、帯の枠線の際から離した（${fmt(at)} → ${fmt(c)}）`;
+  }
+  return undefined;
+}
+
 /** 線と線の字を帯の枠線から離した結果。 */
 export interface ClearResult {
   /** 直した SVG。 */
@@ -300,39 +358,19 @@ export function clearLaneRules(svg: string): ClearResult {
   const p = parse(svg);
   if (p.lanes.length === 0) return { svg, moved: [] };
   const rules = rulesOf(p.lanes);
-  const near = NEAR_PX / p.scale;
-  const run = RUN_PX / p.scale;
   const moved: string[] = [];
-  for (const edge of p.edges) {
-    for (let i = 1; i + 2 < edge.pts.length; i++) {
-      const [a, b] = [edge.pts[i], edge.pts[i + 1]] as [Pt, Pt];
-      const axis = axisOf(a, b);
-      if (axis === undefined || nearRules(a, b, rules, near, run).length === 0) continue;
-      const at = axis === 'h' ? a.y : a.x;
-      for (const c of segmentTargets(p, edge, a, b, axis, rules)) {
-        const pts = edge.pts.map(q => ({ ...q }));
-        for (const j of [i, i + 1]) {
-          const q = pts[j] as Pt;
-          if (axis === 'h') q.y = c;
-          else q.x = c;
-        }
-        if (!segmentFree(p, edge, pts, i)) continue;
-        // この所に載る線の字も一緒に動かす。
-        for (const l of p.labels.filter(l => l.key === edge.key)) {
-          const center = { x: l.box.x + l.box.w / 2, y: l.box.y + l.box.h / 2 };
-          const along = axis === 'h' ? center.x >= Math.min(a.x, b.x) && center.x <= Math.max(a.x, b.x) : center.y >= Math.min(a.y, b.y) && center.y <= Math.max(a.y, b.y);
-          const off = axis === 'h' ? Math.abs(center.y - at) : Math.abs(center.x - at);
-          if (!along || off > (axis === 'h' ? l.box.h : l.box.w) / 2 + near) continue;
-          if (axis === 'h') l.box = { ...l.box, y: l.box.y + c - at };
-          else l.box = { ...l.box, x: l.box.x + c - at };
-          l.moved = true;
-        }
-        edge.pts = pts;
-        edge.moved = true;
-        moved.push(`線 ${edgeName(p, edge)} の${axis === 'h' ? '横' : '縦'}の所を、帯の枠線の際から離した（${fmt(at)} → ${fmt(c)}）`);
-        break;
+  // 寄せた所が空けた場所に、別の所が寄せられることがあるので、動く物が無くなるまで回す（3 回まで）。
+  for (let round = 0; round < 3; round++) {
+    let any = false;
+    for (const edge of p.edges) {
+      for (let i = 1; i + 2 < edge.pts.length; i++) {
+        const line = shiftSegment(p, edge, i, rules);
+        if (line === undefined) continue;
+        moved.push(line);
+        any = true;
       }
     }
+    if (!any) break;
   }
   for (const label of p.labels) {
     if (!crossesRule(label.box, rules, 0)) continue;
