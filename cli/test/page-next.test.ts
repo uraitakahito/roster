@@ -175,6 +175,9 @@ describe('roster page put（CreatePage）', () => {
     expect(await thrown(() => pagePut(at(unknown), unknown.html, { kind: 'plan' }))).toBe(`この session（claude.session:${SID}）は castlist に登録が無いと、置き場が答えました（400）。ページは置けていません。session は guard が Bash・Monitor の前に登録するので、打ち直してください。続く時は roster report incident で台帳に挙げてください`);
     const busy = setup(() => ({ status: 503, type: 'Unavailable', body: 'castlist に聞けない' }), { castlist: 'http://127.0.0.1:1' });
     expect(await thrown(() => pagePut(at(busy), busy.html, { kind: 'plan' }))).toMatch(/^置き場（http:\/\/127\.0\.0\.1:8801）が castlist に送り手を聞けませんでした（503）。ページは置けていません。/);
+    // 置き場の守りの時間切れ（大きいページ）の 503 は、castlist の訳にせず、置き場の訳のまま出す（AI-59 の段 7。台帳 #765・#767）。
+    const slow = setup(() => ({ status: 503, type: 'Unavailable', body: '時間がかかりすぎた（5 秒）。少し待ってから送り直す' }), { castlist: 'http://127.0.0.1:1' });
+    expect(await thrown(() => pagePut(at(slow), slow.html, { kind: 'plan' }))).toBe('置き場がページを受け取りませんでした（503）: 時間がかかりすぎた（5 秒）。少し待ってから送り直す');
     // ほかの欄の 400 は、送り手の訳にしない。
     const other = setup(() => ({ status: 400, type: 'ValidationException', body: 'role の形が違う', fieldList: [{ path: '/role', message: '形が違う' }] }), { castlist: 'http://127.0.0.1:1' });
     expect(await thrown(() => pagePut(at(other), other.html, { kind: 'plan' }))).toBe('置き場がページを受け取りませんでした（400）: role の形が違う');

@@ -63,6 +63,14 @@ export interface StartResult {
   skipped?: StartSkip
 }
 
+/** close の結果。済んだ課題（Jira の状態の種類が done・GitHub の closed）は替えない（打ち直しを何度打っても同じ結果にする）。 */
+export interface CloseResult {
+  /** 前の状態の名（読めなければ空）。 */
+  from: string
+  /** 替えたか（false はもう済み）。 */
+  changed: boolean
+}
+
 /** 課題管理の口。道具ごとの adapter（`jira.ts`・`github.ts`）と、Key の形でそれを選ぶ `routed.ts` がこの形を持つ。 */
 export interface Tracker {
   /** この道具の課題の Key か。 */
@@ -76,8 +84,8 @@ export interface Tracker {
    * dryRun なら、状態を読むだけで替えない（替えるはずだったかを返す）。
    */
   start(key: string, dryRun?: boolean): StartResult
-  /** 課題を済みにする。 */
-  close(key: string): void
+  /** 課題を済みにする。もう済んだ課題は替えない。 */
+  close(key: string): CloseResult
 }
 
 /** 要点の数の上限。 */

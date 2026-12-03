@@ -12,11 +12,11 @@ import { castlistEvents, castlistFind, castlistLineage, castlistSettings, castli
 import { bannerCheck, bannerHook, bannerLog, bannerSetup } from './commands/banner.ts';
 import { registerIncident } from './commands/incident.ts';
 import { guard, infraApprove, infraList, infraRevoke, infraRun } from './commands/infra.ts';
-import { issueStart, issueView, type IssueStartOptions } from './commands/issue.ts';
+import { issueClose, issueStart, issueView, type IssueStartOptions } from './commands/issue.ts';
 import { messageRecordsSettled } from './commands/message-record.ts';
 import { fileDelete, fileList, filePath, filePut, type FileListOptions, type FilePutOptions } from './commands/file.ts';
 import { chromeList, chromeRun, chromeStart, chromeStop, RUN_TIMEOUT_SECONDS, type ChromeOptions } from './commands/chrome.ts';
-import { figureEmbed, figureGuide, figureSetup, figureShot, figureValidate, type FigureEmbedOptions, type FigureShotOptions } from './commands/figure.ts';
+import { figureCheck, figureDraft, figureEmbed, figureGuide, figureNudge, figureSetup, figureShot, figureValidate, type FigureCheckOptions, type FigureEmbedOptions, type FigureNudgeOptions, type FigureShotOptions } from './commands/figure.ts';
 import { PAGE_KINDS, pageDelete, pageImport, pageList, pagePath, pagePut, pageReply, type PageDeleteOptions, type PageListOptions } from './commands/page.ts';
 import { mailArm, mailCheck, mailClaim, mailGate, mailLeft, mailPrompt, mailRelease, mailWait, WAIT_STEP, type StepResult, type WaitResult } from './commands/mail.ts';
 import { registerMessages } from './commands/register.ts';
@@ -197,13 +197,15 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
       process.exit(r.status);
     });
 
-  const issue = program.command('issue').description('課題管理の課題（Jira・GitHub の Issue）を読む・進行中にする');
+  const issue = program.command('issue').description('課題管理の課題（Jira・GitHub の Issue）を読む・進行中にする・閉じる');
   issue.command('view <key>').description('課題の題・状態・本文・コメントを出す（課題管理が none の project でも、Key の形で道具を選んで読む）')
     .action((key: string) => print(issueView(createContext(), key)));
   issue.command('start [keys...]').description('TPM 担当が課題を進行中にする（To Do・未着手の課題だけ。roster assign も、名乗りを受けた時と続きの【brief】の時にする。失敗の打ち直しと揃えに使う）')
     .option('--active', '名簿で動いている担当（【dismiss】を受けていない）の課題をみな見る')
     .option('--dry-run', '状態を読むだけで替えない（替える課題を並べる）')
     .action((keys: string[], options: IssueStartOptions) => print(issueStart(createContext(), keys, options)));
+  issue.command('close <keys...>').description('TPM 担当が課題を済みにする（roster report end も【end】の時にする。【end】に「課題を閉じられなかった」と載った時の打ち直しに使う）')
+    .action((keys: string[]) => print(issueClose(createContext(), keys)));
 
   const page = program.command('page').description('依頼書と成果のページを、置き場（127.0.0.1 の pagetray）に置く・読む・探す・消す');
   page.command('put <file>').description('ページを置き場に置き、控えを写して URL を出す（置き場が応えなければ置けない）')
@@ -265,12 +267,22 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
     .action(() => print(figureSetup(createContext())));
   figure.command('guide <scenario>').description('Archify の guide を打つ（場面を一言で渡すと、勧める図の種類・入れる物・書き方の手がかりを英語で返す）')
     .action((scenario: string) => print(figureGuide(createContext(), scenario)));
-  figure.command('validate <json>').description('図の JSON 1 つを、embed と同じ形にして Archify で検査する（落ちれば、診断ごとに直し方を [位置]・[意味] に分けて並べ、exit 1）')
+  figure.command('draft <draft>').description('図の下書き（*.draft）を読み、隣の同じ名の *.json に workflow の JSON を書く（書き方は _shared/figures.md の「6. Archify で描く」。書き違いは行の番号つきで exit 1）')
+    .action((path: string) => print(figureDraft(createContext(), path)));
+  figure.command('validate <json>').description('図の JSON 1 つ（か下書き。下書きがあれば意味が同じかも見る）を、embed と同じ形にして Archify で検査する（落ちれば、診断ごとに直し方を [位置]・[意味] に分けて並べ、exit 1）')
     .action((path: string) => print(figureValidate(createContext(), path)));
   figure.command('embed <file>').description('書き手の file の目印（<!-- figure: <JSON> -->）ごとに図を描いて整え、埋めた物を --out の file に書く（書き手の file は変えない）')
     .requiredOption('--out <file>', '図を埋めた物を書く file（roster page put で置く用）')
     .option('--figure <json>', '名指した図（JSON の path）。ほかの図が描けなくても、この図が埋まれば通る')
     .action((path: string, options: FigureEmbedOptions) => print(figureEmbed(createContext(), path, options)));
+  figure.command('check <figure>').description('図 1 つ（下書きか JSON）を、使い捨ての folder で Archify の finalize と visual-check に通し、測りの結果と、見る写し（1440×900 の明るい・暗い png）の path を出す（落ちれば exit 1）')
+    .option('--round <n>', '直しの回（0 から。回ごとに別の folder で流す）', '0')
+    .action((path: string, options: FigureCheckOptions) => print(figureCheck(createContext(), path, options)));
+  figure.command('nudge <figure>').description('下書きから作った JSON の位置の欄（箱の col・yOffset、線の labelDx・labelDy など）だけを書き替える・消す。意味の欄・schema の外の値・@ で決めた列は断る')
+    .option('--set <path=value>', '書く欄と値（例 /edges/3/labelDy=20。値は JSON の形。繰り返せる）', (v: string, all: string[]) => [...all, v], [] as string[])
+    .option('--unset <path>', '消す欄（例 /edges/3/fromSide。前に無かった欄を戻す時。繰り返せる）', (v: string, all: string[]) => [...all, v], [] as string[])
+    .option('--list', '箱と線の番号・名・線の端と字の表を出す')
+    .action((path: string, options: FigureNudgeOptions) => print(figureNudge(createContext(), path, options)));
   figure.command('shot <file>').description('埋めた図ごとに、寸法の検査（字のはみ出し・重なり・小さい字）をし、明るい・暗いの png を撮る（傷があれば exit 1）')
     .option('--dir <folder>', 'png を書く folder（無ければ一時の folder）')
     .option('--figure <json>', '名指した図（JSON の path）だけを検査して撮る')

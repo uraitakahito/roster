@@ -10,6 +10,7 @@ import type { RoleName } from '../src/protocol.ts';
 import { scanCommand, splitCommands, splitCommandsMarked, SUBSTITUTED } from '../src/shell.ts';
 import { world } from './helpers.ts';
 import { withoutRosterEnv } from '../src/env.ts';
+import { agentTypeOf, judgeFigureFixer } from '../src/figure/fixer-guard.ts';
 
 describe('splitCommands', () => {
   test('単純な命令に分け、引用を外し、頭の代入・前に付く語・path・redirect の先を外す', () => {
@@ -300,7 +301,56 @@ describe('figure-fix の skill が打つ命令（AI-43）', () => {
       'roster figure embed /w/plan.html --out /w/plan.out.html',
       'roster figure shot /w/plan.out.html',
       'roster figure setup',
+      'roster figure draft /w/figs/flow.draft',
+      'roster figure check /w/figs/flow.draft --round 1',
+      'roster figure nudge /w/figs/flow.draft --set /edges/3/labelDy=20',
     ]) expect(ask(command, role)).toEqual({ allow: true });
+  });
+});
+
+describe('figure-fixer の席（t-p9s6）', () => {
+  const hook = (command: string, agent?: string): string => JSON.stringify({ tool_name: 'Bash', tool_input: { command }, ...(agent === undefined ? {} : { agent_type: agent }) });
+  const seat = (w: ReturnType<typeof world>) => ({ ...w.role('t-x7k2', 'file:1'), env: { ROSTER_KEY: 't-x7k2', ROSTER_ROLE: 'software-engineer' } });
+
+  test.each([
+    'roster figure draft /w/figs/flow.draft',
+    'roster figure validate /w/figs/flow.draft',
+    'roster figure embed /w/plan.html --out /w/plan.out.html --figure /w/figs/flow.draft',
+    'roster figure check /w/figs/flow.draft --round 1',
+    'roster figure nudge /w/figs/flow.draft --set /edges/3/labelDy=20',
+    'roster figure nudge /w/figs/flow.draft --set \'/edges/3/via=[[120,40],[200,40]]\' --set /edges/1/route="bottom-channel"',
+    'roster figure nudge /w/figs/flow.draft --list',
+    'roster figure shot /w/plan.out.html --figure /w/figs/flow.draft',
+  ])('通す: %s', async (command) => {
+    expect(judgeFigureFixer(command)).toEqual({ allow: true });
+    expect(await guard(seat(world()), hook(command, 'figure-fixer'))).toEqual({ allow: true });
+  });
+
+  test.each([
+    'python3 -c "import json"',
+    'sed -i "" s/a/b/ /w/figs/flow.json',
+    'cp /w/x.json /w/figs/flow.json',
+    'cat /w/figs/flow.json',
+    'roster figure draft /w/figs/flow.draft > /w/figs/flow.json',
+    'roster figure nudge /w/figs/flow.draft --list; rm -f /w/x',
+    'roster figure check /w/figs/flow.draft && node -e 1',
+    'roster figure validate $(cat /w/x)',
+    'roster figure shot /w/plan.out.html --dir /w/png',
+    'roster figure shot /w/plan.out.html --dir=/w/png',
+    'roster figure setup',
+    'roster figure guide x',
+    'roster report done --url x',
+  ])('止める: %s', async (command) => {
+    expect(judgeFigureFixer(command).allow).toBe(false);
+    const verdict = await guard(seat(world()), hook(command, 'figure-fixer'));
+    expect(verdict.allow).toBe(false);
+    if (!verdict.allow) expect(verdict.reason).toContain('figure-fixer の席では');
+  });
+
+  test('ほかの手伝い・本体の席には効かない', async () => {
+    expect((await guard(seat(world()), hook('cat /w/figs/flow.json'))).allow).toBe(true);
+    expect((await guard(seat(world()), hook('cat /w/figs/flow.json', 'general-purpose'))).allow).toBe(true);
+    expect(agentTypeOf('not json')).toBeUndefined();
   });
 });
 

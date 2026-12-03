@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
-import { figureEmbed, figureGuide, figureId, figureName, figureShot, figureSetup, figureValidate, isPlacementFix } from '../src/commands/figure.ts';
+import { figureEmbed, figureGuide, figureId, figureName, figureShot, figureSetup, figureValidate, isPlacementFix, outOf } from '../src/commands/figure.ts';
 import type { Context } from '../src/context.ts';
 import type { Exec, ExecResult } from '../src/exec.ts';
 import { archifyBin, archifyHome, archifyVersion, chromeShim } from '../src/figure/archify.ts';
@@ -276,12 +276,12 @@ describe('roster figure embed', () => {
   test('目印を整えた SVG に替えた物を --out に書く。書き手の file は変えない。箱の幅は縮める割合が決まるまで決め直す', () => {
     const seen: Record<string, unknown>[] = [];
     const { ctx } = setup(fakeArchify(() => FIXTURE, seen));
-    const { dir, file } = writer();
+    const { file } = writer();
     const before = readFileSync(file, 'utf8');
-    const lines = figureEmbed(ctx, file, { out: join(dir, 'out.html') });
+    const lines = figureEmbed(ctx, file, { out: outOf(file) });
     expect(lines[0]).toMatch(/^図 fig-flow（flow.json）: [0-9]+ byte・縮める割合 0\.94・2 回で決まった$/);
     expect(readFileSync(file, 'utf8')).toBe(before);
-    const out = readFileSync(join(dir, 'out.html'), 'utf8');
+    const out = readFileSync(outOf(file), 'utf8');
     expect(out).toMatch(/^<p>前<\/p><figure><svg [^>]*class="fig-flow"[\s\S]*<\/svg><figcaption>図 1<\/figcaption><\/figure><p>後<\/p>$/);
     // 1 回目は縮めずに、2 回目は 805 → 760 の割合で箱の幅を決めた。
     expect(seen.map(j => (j.nodes as { width: number }[])[0]?.width)).toEqual([113, 120]);
@@ -292,8 +292,8 @@ describe('roster figure embed', () => {
     const seen: Record<string, unknown>[] = [];
     // 箱 4 つと、箱の外の幅 500（Archify の余白と箱の間）。
     const { ctx } = setup(fakeArchify(json => `<svg viewBox="0 0 ${500 + 4 * ((json.nodes as { width: number }[])[0]?.width ?? 0)} 300"><title id="t">x</title></svg>`, seen));
-    const { dir, file } = writer();
-    const line = figureEmbed(ctx, file, { out: join(dir, 'out.html') })[0] ?? '';
+    const { file } = writer();
+    const line = figureEmbed(ctx, file, { out: outOf(file) })[0] ?? '';
     const rounds = Number(/([0-9]+) 回で決まった/.exec(line)?.[1]);
     const scale = Number(/縮める割合 ([0-9.]+)/.exec(line)?.[1]);
     expect(rounds).toBeLessThanOrEqual(5);
@@ -305,9 +305,9 @@ describe('roster figure embed', () => {
   test('Archify が描けない JSON は、診断を並べて止まる。置く用の file には目印を残す', () => {
     const fake: Exec = cmd => cmd === 'env' ? ok(JSON.stringify({ ok: false, diagnostics: [{ code: 'i18n/locale-fallback', message: 'x' }, { code: 'workflow/node-overlap', message: 'Node overlaps\nmore' }] })) : ok();
     const { ctx } = setup(fake);
-    const { dir, file } = writer();
-    expect(() => figureEmbed(ctx, file, { out: join(dir, 'out.html') })).toThrow(/図 fig-flow（flow.json）を埋められません: [^\n]*描けません[\s\S]*workflow\/node-overlap（場所なし）: Node overlaps\n {2}直し方: 無し（書き手が直す）\n書いた: .*（図 1 つのうち 0 つを埋めた/);
-    expect(readFileSync(join(dir, 'out.html'), 'utf8')).toContain('<!-- figure: flow.json -->');
+    const { file } = writer();
+    expect(() => figureEmbed(ctx, file, { out: outOf(file) })).toThrow(/図 fig-flow（flow.json）を埋められません: [^\n]*描けません[\s\S]*workflow\/node-overlap（場所なし）: Node overlaps\n {2}直し方: 無し（書き手が直す）\n書いた: .*（図 1 つのうち 0 つを埋めた/);
+    expect(readFileSync(outOf(file), 'utf8')).toContain('<!-- figure: flow.json -->');
   });
 
   test('描けない図があっても、ほかの図は埋める（ある図の誤りが、ほかの図の直しを止めない）', () => {
@@ -320,22 +320,22 @@ describe('roster figure embed', () => {
     const { dir } = writer();
     writeFileSync(join(dir, 'broken.json'), JSON.stringify({ diagram_type: 'workflow', nodes: [] }));
     writeFileSync(join(dir, 'two.html'), '<!-- figure: broken.json --><!-- figure: flow.json -->');
-    expect(() => figureEmbed(ctx, join(dir, 'two.html'), { out: join(dir, 'out.html') })).toThrow(/^図 fig-flow（flow.json）: [\s\S]*図 fig-broken（broken.json）を埋められません[\s\S]*図 2 つのうち 1 つを埋めた/);
-    const out = readFileSync(join(dir, 'out.html'), 'utf8');
+    expect(() => figureEmbed(ctx, join(dir, 'two.html'), { out: outOf(join(dir, 'two.html')) })).toThrow(/^図 fig-flow（flow.json）: [\s\S]*図 fig-broken（broken.json）を埋められません[\s\S]*図 2 つのうち 1 つを埋めた/);
+    const out = readFileSync(outOf(join(dir, 'two.html')), 'utf8');
     expect(out).toMatch(/^<!-- figure: broken.json --><svg [^>]*class="fig-flow"/);
   });
 
   test('縮める割合が決まらない図（字が長すぎる）は、字を短くするよう言って止まる', () => {
     // 描く幅が、箱の幅（割合を下げるほど広がる）の 20 倍になる図は、どれだけ縮めても収まらない。
     const { ctx } = setup(fakeArchify(json => `<svg viewBox="0 0 ${20 * ((json.nodes as { width: number }[])[0]?.width ?? 0)} 300"><title id="t">x</title></svg>`));
-    const { dir, file } = writer();
-    expect(() => figureEmbed(ctx, file, { out: join(dir, 'out.html') })).toThrow(/字が長く、文書の幅（760px）に 13px の字で収まりません/);
+    const { file } = writer();
+    expect(() => figureEmbed(ctx, file, { out: outOf(file) })).toThrow(/字が長く、文書の幅（760px）に 13px の字で収まりません/);
   });
 
   test('書き手の file が無ければ、path を名指して止まる（shot も）', () => {
     const { ctx } = setup(fakeArchify(() => FIXTURE));
     const dir = temp('embed');
-    expect(() => figureEmbed(ctx, join(dir, 'none.html'), { out: join(dir, 'o.html') })).toThrow(`file がありません: ${join(dir, 'none.html')}`);
+    expect(() => figureEmbed(ctx, join(dir, 'none.html'), { out: outOf(join(dir, 'none.html')) })).toThrow(`file がありません: ${join(dir, 'none.html')}`);
     expect(() => figureShot(ctx, join(dir, 'none.html'))).toThrow(`file がありません: ${join(dir, 'none.html')}`);
   });
 
@@ -343,12 +343,12 @@ describe('roster figure embed', () => {
     const { ctx } = setup(fakeArchify(() => FIXTURE));
     const { dir, file } = writer();
     writeFileSync(join(dir, 'none.html'), '<p>図なし</p>');
-    expect(() => figureEmbed(ctx, join(dir, 'none.html'), { out: join(dir, 'o.html') })).toThrow('目印');
+    expect(() => figureEmbed(ctx, join(dir, 'none.html'), { out: outOf(join(dir, 'none.html')) })).toThrow('目印');
     writeFileSync(join(dir, 'lost.html'), '<!-- figure: lost.json -->');
-    expect(() => figureEmbed(ctx, join(dir, 'lost.html'), { out: join(dir, 'o.html') })).toThrow('図 fig-lost（lost.json）を埋められません: JSON がありません: lost.json');
+    expect(() => figureEmbed(ctx, join(dir, 'lost.html'), { out: outOf(join(dir, 'lost.html')) })).toThrow('図 fig-lost（lost.json）を埋められません: JSON がありません: lost.json');
     expect(() => figureEmbed(ctx, file, { out: file })).toThrow('同じ path');
     const bare = setup(fakeArchify(() => FIXTURE), { placed: false });
-    expect(() => figureEmbed(bare.ctx, file, { out: join(dir, 'o.html') })).toThrow('roster figure setup を打ってから');
+    expect(() => figureEmbed(bare.ctx, file, { out: outOf(file) })).toThrow('roster figure setup を打ってから');
   });
 
   test('英字の無い名の JSON が 2 つでも、図の名と id が重ならない', () => {
@@ -358,8 +358,8 @@ describe('roster figure embed', () => {
     writeFileSync(join(dir, '流れ.json'), JSON.stringify({ diagram_type: 'workflow', meta: { title: 'a' }, nodes: [] }));
     writeFileSync(join(dir, 'b', '図.json'), JSON.stringify({ diagram_type: 'workflow', meta: { title: 'b' }, nodes: [] }));
     writeFileSync(join(dir, 'page.html'), '<!-- figure: 流れ.json --><!-- figure: b/図.json -->');
-    expect(figureEmbed(ctx, join(dir, 'page.html'), { out: join(dir, 'out.html') }).slice(0, 2).map(l => l.split('（')[0])).toEqual(['図 fig-x', '図 fig-x-2']);
-    const ids = [...readFileSync(join(dir, 'out.html'), 'utf8').matchAll(/\sid="([^"]+)"/g)].map(m => m[1]);
+    expect(figureEmbed(ctx, join(dir, 'page.html'), { out: outOf(join(dir, 'page.html')) }).slice(0, 2).map(l => l.split('（')[0])).toEqual(['図 fig-x', '図 fig-x-2']);
+    const ids = [...readFileSync(outOf(join(dir, 'page.html')), 'utf8').matchAll(/\sid="([^"]+)"/g)].map(m => m[1]);
     expect(new Set(ids).size).toBe(ids.length);
   });
 
@@ -367,16 +367,16 @@ describe('roster figure embed', () => {
     const { ctx } = setup(fakeArchify(() => FIXTURE));
     const { dir } = writer();
     writeFileSync(join(dir, 'twice.html'), '<!-- figure: flow.json --><!-- figure: ./flow.json -->');
-    expect(() => figureEmbed(ctx, join(dir, 'twice.html'), { out: join(dir, 'o.html') })).toThrow('同じ図の目印が 2 つあります: ./flow.json');
+    expect(() => figureEmbed(ctx, join(dir, 'twice.html'), { out: outOf(join(dir, 'twice.html')) })).toThrow('同じ図の目印が 2 つあります: ./flow.json');
     writeFileSync(join(dir, 'bad.json'), '{ 壊れた');
     writeFileSync(join(dir, 'bad.html'), '<!-- figure: bad.json -->');
-    expect(() => figureEmbed(ctx, join(dir, 'bad.html'), { out: join(dir, 'o.html') })).toThrow('図 fig-bad（bad.json）を埋められません: JSON を読めません: bad.json');
+    expect(() => figureEmbed(ctx, join(dir, 'bad.html'), { out: outOf(join(dir, 'bad.html')) })).toThrow('図 fig-bad（bad.json）を埋められません: JSON を読めません: bad.json');
   });
 
   test('workflow でない図は、描く幅が 760 を超えれば止まる（箱の幅を合わせないので、字が収まらない）', () => {
     const { ctx } = setup(fakeArchify(() => '<svg viewBox="0 0 1000 300"><title id="t">x</title></svg>'));
-    const { dir, file } = writer({ diagram_type: 'lifecycle', meta: { title: 'x' }, states: [] });
-    expect(() => figureEmbed(ctx, file, { out: join(dir, 'out.html') })).toThrow(/lifecycle の図は、Archify の描く幅が 1000 で[\s\S]*workflow で描いてください/);
+    const { file } = writer({ diagram_type: 'lifecycle', meta: { title: 'x' }, states: [] });
+    expect(() => figureEmbed(ctx, file, { out: outOf(file) })).toThrow(/lifecycle の図は、Archify の描く幅が 1000 で[\s\S]*workflow で描いてください/);
   });
 
   test('図の名は JSON の file の名から（英小文字・数字・-）', () => {
@@ -496,9 +496,12 @@ describe('roster figure validate', () => {
     expect(() => figureValidate(broken.ctx, join(dir, 'flow.json'))).toThrow('Archify の答えを読めません（終了コード 2）: boom');
   });
 
-  test('箱の位置の直しだけが [位置]。線の端・帯・字は [意味]', () => {
+  test('位置の欄（箱の col・yOffset、線の字の位置・道筋）の直しだけが [位置]。線の端・帯・字と、workflow に無い欄は [意味]', () => {
     expect(isPlacementFix('set /nodes/2/col to verified free column 2')).toBe(true);
-    expect(isPlacementFix('set /nodes/0/row to 1')).toBe(true);
+    expect(isPlacementFix('set /edges/3/labelDy to 12')).toBe(true);
+    expect(isPlacementFix('set /edges/0/route to "bottom-channel"')).toBe(true);
+    expect(isPlacementFix('set /nodes/0/row to 1')).toBe(false);
+    expect(isPlacementFix('set /nodes/0/width to 120')).toBe(false);
     expect(isPlacementFix('set /nodes/1/lane to verified lane id "h"')).toBe(false);
     expect(isPlacementFix('set /edges/3/to to verified node id "draw"')).toBe(false);
     expect(isPlacementFix('set /nodes/1/label to "x"')).toBe(false);

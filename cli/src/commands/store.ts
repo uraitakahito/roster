@@ -278,14 +278,16 @@ export function sender(ctx: Context): Record<string, string> {
 
 /**
  * 送り手を付けて置いた要求を、置き場が castlist に聞いた答えで断った時の文（what はページか file）。断っていなければ（送り手を付けていない・503 でも unknownSender でもない）undefined。
- * 503 は置き場が castlist に聞けない、unknownSender（fieldList に /actorRef のある 400）は castlist に登録の無い session。
- * どちらも置き場は何も置いていない。打ち直すのは担当で、roster は送り直さない。
+ * 503 は、訳が castlist の物（「castlist に聞けない…」）の時だけ置き場が castlist に聞けない、unknownSender（fieldList に /actorRef のある 400）は castlist に登録の無い session。
+ * ほかの 503（置き場の守りの時間切れ「時間がかかりすぎた」など）は castlist の訳にせず、呼ぶ側が置き場の訳のまま出す（AI-59 の段 7。大きいページの時間切れを
+ * 「castlist に送り手を聞けませんでした」と出し、担当も TPM 担当も原因を取り違えた。台帳 #765・#767）。
+ * どれも置き場は何も置いていない。打ち直すのは担当で、roster は送り直さない。
  */
-export function senderRefused(ctx: Context, query: URLSearchParams, reply: Pick<Reply, 'code' | 'unknownSender'>, what: string): TpmError | undefined {
+export function senderRefused(ctx: Context, query: URLSearchParams, reply: Pick<Reply, 'code' | 'unknownSender' | 'body'>, what: string): TpmError | undefined {
   const { code } = reply;
   const ref = query.get('actor_ref');
   if (ref === null) return undefined;
-  if (code === '503') return new TpmError(`置き場（${pagesUrl(ctx.env)}）が castlist に送り手を聞けませんでした（503）。${what}。castlist が起きてから打ち直してください。続く時は roster report incident で台帳に挙げてください`);
+  if (code === '503' && reason(reply.body).includes('castlist')) return new TpmError(`置き場（${pagesUrl(ctx.env)}）が castlist に送り手を聞けませんでした（503）。${what}。castlist が起きてから打ち直してください。続く時は roster report incident で台帳に挙げてください`);
   if (reply.unknownSender === true) return new TpmError(`この session（${ref}）は castlist に登録が無いと、置き場が答えました（${code}）。${what}。session は guard が Bash・Monitor の前に登録するので、打ち直してください。続く時は roster report incident で台帳に挙げてください`);
   return undefined;
 }

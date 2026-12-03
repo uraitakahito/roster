@@ -1,7 +1,7 @@
 // 課題管理への書き込みを、状態の folder の tracker.jsonl に残す包み。
 // 課題管理の側の履歴は、人も担当も同じ account で書くので、誰の手かが分からない。roster が書いた物はここに残る（残っていなければ、roster の手ではない）。
 import type { State } from '../state.ts';
-import type { Note, NoteKind, StartResult, Tracker, TrackerIssue } from './types.ts';
+import type { CloseResult, Note, NoteKind, StartResult, Tracker, TrackerIssue } from './types.ts';
 
 /** 課題管理への書き込み 1 件（tracker.jsonl）。 */
 export interface TrackerWrite {
@@ -20,8 +20,8 @@ export interface TrackerWrite {
 }
 
 /**
- * 中の課題管理にそのまま渡し、書き込み（comment・start・close）だけを tracker.jsonl に残す。読む命令と、状態を替えなかった start（dry-run を含む）は残さない。
- * start は状態を読んでから替えるので、読みが落ちた時（認証切れ・課題が無い）も、進行中にしようとして落ちた 1 行（ok: false）として残す。
+ * 中の課題管理にそのまま渡し、書き込み（comment・start・close）だけを tracker.jsonl に残す。読む命令と、状態を替えなかった start（dry-run を含む）・close（もう済み）は残さない。
+ * start と close は状態を読んでから替えるので、読みが落ちた時（認証切れ・課題が無い）も、替えようとして落ちた 1 行（ok: false）として残す。
  */
 export class RecordedTracker implements Tracker {
   private readonly inner: Tracker;
@@ -58,8 +58,12 @@ export class RecordedTracker implements Tracker {
     return result as StartResult;
   }
 
-  close(key: string): void {
-    this.write({ issue: key, op: 'close' }, () => this.inner.close(key));
+  close(key: string): CloseResult {
+    let result: CloseResult | undefined;
+    this.write({ issue: key, op: 'close' }, () => {
+      result = this.inner.close(key);
+    }, () => result?.changed === true);
+    return result as CloseResult;
   }
 
   /** 書き込みを打ち、通っても失敗しても 1 行残す（失敗は残してから投げ直す）。通った時は、wrote が真の時だけ残す（替えなかった start）。 */
