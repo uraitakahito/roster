@@ -55,7 +55,7 @@ flowchart TB
 | `waits.jsonl` | 状態 `wait` の移り変わり（`waits/<宛先>.jsonc` は最後の 1 つだけ）。`roster time <Key>` が、課題の時間の分けに読む（[運用](/operations/#課題の時間の分けroster-time)） |
 | `watch.jsonl` | 見張り（`roster watch`）の 1 回ごとの記録。始めた時刻・種類（`pr`・`main`・`tag`・`github`）・見張った物（PR の URL・repo・`<owner/repo>@<tag>`）・結果・終了コード・聞いた回数・かかった秒・打った担当の課題の Key と役割。命令の字やメッセージは入らない。`roster watch` を 1 度も打っていない project には無い（[運用](/operations/#ci-と-github-の見張りroster-watch)） |
 | `shown/<宛先>.jsonc` | 前の版の記録（もう書かない。読むだけ）。前の版で、`roster inbox` と送る前の検査が居場所に見せたメッセージの id と、初めて見せた時刻。見た時刻の口（`cli/src/seen.ts`）が、古い行（運んだ道の無い行）の「担当がメッセージを見た時」に使う。今の版が見せた物は、`delivered.jsonl` の `output` の行と `mail/passed/` に残る（下の「[メッセージを NATS で配る道](#メッセージを-nats-で配る道)」） |
-| `incidents/<番号>.jsonc` | 前の版の台帳（移した後は読まない。`roster incident migrate --check`・`--undo` だけが読み書きする）。台帳は今、状態の folder の外の `ledger/` に機械に 1 つ（下の「[台帳](#台帳)」。AI-61） |
+| `incidents/<番号>.jsonc` | 前の版の台帳（移した後は読まない。`roster incident migrate --check`・`--undo` だけが読み書きする。`--retire` が `incidents.retired/` に名を替えて退ける）。台帳は今、状態の folder の外の `ledger/` に機械に 1 つ（下の「[台帳](#台帳)」。AI-61） |
 | `waits/<宛先>.jsonc` | 居場所が最後に打った `roster wait` の種類と時刻。バナーの hook が「この回に `roster wait pm` を打ったか」を見る |
 | `sessions/<session の id>.jsonc`・`launches/<起こしの id>.jsonc` | castlist に登録した session の本当の id と名・稼働中か・送った出来事の番号・最後に送った見た model と effort・写し（Claude Code の session の記録）の path（[アクターの台帳](#アクターの台帳castlist)）と、起こし 1 回の session の並び。castlist を設定した project にだけある |
 | `usage/<session の id>.jsonc`・`usage/<session の id>.lock`・`usage/checked.jsonc`・`usage-refused.jsonl` | トークンの使用量の取り込み（[下](#トークンの使用量)）の控え: 写しの file ごとの読んだ所・数えた応答の id・送った行の数・送る前に書く「送る行」と、席ごとの鍵、片付けが判じた時刻・次に聞いてよい時刻・次に回る席、castlist が断った行の記録。数だけを持ち、会話の字は持たない |
@@ -449,7 +449,8 @@ Auditor（役割 `auditor`。題は `Audit`、課題の Key は `audit`。skill 
 | `--dry-run` | 書かずに、振る番号と件数だけを出す |
 | `--check` | 印の後に、古い folder へ増えた件・中身の替わった件が無いかを見る（読むだけ。移した直後と翌日に打つ） |
 | `--reset` | 止まった移しを片付ける（印が無い時だけ。鍵を取った process がこの機械で動いていれば断る。鍵に書いた「移しが書いた file」と鍵だけを消す） |
-| `--undo` | 戻す: 先に印を `undoing` にして書く命令を断らせ、印の後に書かれた件を件の project の古い folder の最大＋1 の番号に、印の前からの件で中身の替わった物を元の番号に、丸ごと書き戻す（新しい番号 → 古い番号の表を出す）。その後、移しの PR を戻す PR を merge・pull する。後でもう 1 度移す時は、`ledger/` を退けてから（印・鍵・件を、別の名の folder に移してから）`roster incident migrate` を打つ（`undoing` の印が残ったままだと、書く命令も移しも止まる） |
+| `--retire` | 移した後、どの project の状態の folder の `incidents/` も `incidents.retired/` に名を替えて退ける（消さない。t-jdcu）。印が `done` で、古い folder が移した時のまま（`--check` と同じ見方）の時だけ。替わっていれば、退けずに止まる（`--check` で件を見て、台帳に入れるかを TPM 担当が決めてから打ち直す）。`incidents.retired/` がもう在る project があれば、どれも替えずに止まる。先に印に退けた時と project を書いてから名を替えるので、途中で止まっても打ち直せる（済んでいれば「退けてあります」）。退けた後も、台帳・前の番号の引き（`was`・振り直しの表）は `ledger/` にあるので変わらない。`--check` は `incidents.retired/` と `incidents/` を合わせて見て、どちらにも無い件も出す。翌日の `--check` が「移した時のまま」と出た後に打つ |
+| `--undo` | 戻す: 退けてあれば、先に `incidents.retired/` の名を `incidents/` に戻す（両方に件がある project があれば、何も替えずに止まる）。先に印を `undoing` にして書く命令を断らせ、印の後に書かれた件を件の project の古い folder の最大＋1 の番号に、印の前からの件で中身の替わった物を元の番号に、丸ごと書き戻す（新しい番号 → 古い番号の表を出す）。その後、移しの PR を戻す PR を merge・pull する。後でもう 1 度移す時は、`ledger/` を退けてから（印・鍵・件を、別の名の folder に移してから）`roster incident migrate` を打つ（`undoing` の印が残ったままだと、書く命令も移しも止まる） |
 
 
 | 入り口 | 命令 | 打つ担当 |

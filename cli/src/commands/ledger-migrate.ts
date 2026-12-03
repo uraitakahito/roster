@@ -1,14 +1,15 @@
 // roster incident migrate: project ごとの古い台帳（状態の folder の incidents/）を、機械に 1 つの台帳（ledger/）へ 1 度だけ移す（AI-61）。
 // 番号を残す project（--keep。既定は打った席の project）の件は番号のまま、ほかの project の件は元の時刻の順に、その後ろの番号を振り、元の番号を was に残す。
 // 移す間は、鍵（ledger/migrating.lock）と、済みの印（ledger/migrated.jsonc）が無いことで、台帳に書く命令が断られる（incidents.ts の ledgerBlocked）。
-// 古い folder は消さない（読むだけ。--undo だけが書き戻す）。
+// 古い folder は消さない（読むだけ。--undo だけが書き戻す）。落ち着いた後に --retire が incidents.retired/ に名を替えて退ける（t-jdcu）。
 import { createHash } from 'node:crypto';
+import { existsSync, renameSync, rmdirSync } from 'node:fs';
 import { hostname } from 'node:os';
-import { basename } from 'node:path';
+import { basename, join } from 'node:path';
 import type { Command } from 'commander';
 import { createContext, type Context } from '../context.ts';
 import { actor } from '../evidence.ts';
-import { legacyLedgers, ledger, ledgerDir, projectName, projectStateOf, readIncidents, readMark, type Incident, type LedgerMark } from '../incidents.ts';
+import { legacyLedgers, ledger, ledgerDir, projectName, projectStateOf, readIncidents, readMark, RETIRED, type Incident, type LedgerMark } from '../incidents.ts';
 import { TpmError } from '../skill-sets.ts';
 import { State } from '../state.ts';
 import { roleOf } from './infra.ts';
@@ -63,13 +64,13 @@ const hashOf = (value: unknown): string => createHash('sha256').update(canonical
 /** hash の表の鍵。 */
 const keyOf = (project: string, n: number): string => `${project}#${n}`;
 
-/** 古い台帳の件をみな読む（project の名・番号の順）。 */
-function readLegacy(ctx: Context): Source[] {
-  return legacyLedgers(ctx).flatMap((dir) => {
+/** 古い台帳の件をみな読む（project の名・番号の順）。folder を名指せば、退けた incidents.retired/ を読む。 */
+function readLegacy(ctx: Context, folder = 'incidents'): Source[] {
+  return legacyLedgers(ctx, folder).flatMap((dir) => {
     const state = new State(dir);
     const project = basename(dir);
-    return state.list('incidents')
-      .map(name => state.read<Legacy>(`incidents/${name}.jsonc`))
+    return state.list(folder)
+      .map(name => state.read<Legacy>(`${folder}/${name}.jsonc`))
       .filter(i => i !== undefined)
       .map(incident => ({ project, incident, hash: hashOf(incident) }));
   }).sort((a, b) => a.project.localeCompare(b.project) || a.incident.n - b.incident.n);
@@ -204,18 +205,79 @@ export function migrate(ctx: Context, options: MigrateOptions = {}): string[] {
   return [...head, `移した: ${written.length} 件（突き合わせが合った）。済みの印を置いた: ${ledgerDir(ctx)}/${MARK}`, ...mark.renumbered.map(r => `  ${keyOf(r.project, r.was)} → #${r.n}`)];
 }
 
-/** 済みの印の後に、古い folder へ増えた件と、中身の替わった件を出す（読むだけ）。 */
+/**
+ * 済みの印の後に、古い folder へ増えた件と、中身の替わった件を出す（読むだけ）。
+ * 退けた後（--retire）は、退けた incidents.retired/ と、その後に古いコードが作り直した incidents/ を合わせて見て、どちらにも無い件も出す。
+ */
 export function migrateCheck(ctx: Context): string[] {
   const mark = readMark(ctx);
   if (mark === undefined) throw new TpmError('まだ移していません（済みの印が無い）');
-  const { added, changed } = drift(readLegacy(ctx), mark.hashes);
-  if (added.length === 0 && changed.length === 0) return [`古い folder は、移した時のまま（${Object.keys(mark.hashes).length} 件）`];
+  const total = Object.keys(mark.hashes).length;
+  const live = readLegacy(ctx);
+  const kept = mark.retired === undefined ? [] : readLegacy(ctx, RETIRED);
+  const { added, changed } = drift([...live, ...kept], mark.hashes);
+  const seen = new Set([...live, ...kept].map(s => keyOf(s.project, s.incident.n)));
+  const missing = mark.retired === undefined ? [] : Object.keys(mark.hashes).filter(k => !seen.has(k));
+  if (added.length === 0 && changed.length === 0 && missing.length === 0) {
+    return [mark.retired === undefined
+      ? `古い folder は、移した時のまま（${total} 件）`
+      : `古い folder は、移した時のまま（${total} 件。${mark.retired.at} に ${RETIRED}/ へ退けた: ${kept.length}・incidents/: ${live.length}）`];
+  }
   return [
-    `古い folder が、移した後に替わっています（古いコードの命令が書いた物。台帳には入っていない）: 増えた ${added.length}・替わった ${changed.length}`,
+    `古い folder が、移した後に替わっています（古いコードの命令が書いた物。台帳には入っていない）: 増えた ${added.length}・替わった ${changed.length}${mark.retired === undefined ? '' : `・無い ${missing.length}`}`,
     ...added.map(k => `  増えた: ${k}`),
     ...changed.map(k => `  替わった: ${k}`),
+    ...missing.map(k => `  無い: ${k}（${RETIRED}/ にも incidents/ にも無い）`),
     '  台帳に入れるかは TPM 担当が決める（roster incident add で書き直すなど）',
   ];
+}
+
+/**
+ * 移した後、古い folder（どの project の状態の folder の incidents/）を incidents.retired/ に名を替えて退ける（消さない。t-jdcu）。
+ * 印が done で、古い folder が移した時のまま（--check と同じ見方）の時だけ。先に印に退ける project を書いてから名を替えるので、途中で止まっても打ち直せる。
+ * 退けた後も --check は退けた folder を読み、--undo は名を戻してから書き戻す。台帳と番号の引き（was・振り直しの表）は ledger/ にあるので変わらない。
+ */
+export function migrateRetire(ctx: Context): string[] {
+  requireMigrator(ctx);
+  const mark = readMark(ctx);
+  if (mark === undefined) throw new TpmError('まだ移していません（済みの印が無い）');
+  if (mark.status === 'undoing') throw new TpmError('台帳を戻しています（印が undoing）。退けません');
+  const targets = legacyLedgers(ctx);
+  if (targets.length === 0) {
+    if (mark.retired !== undefined) return [`古い folder は退けてあります（${mark.retired.at}。${mark.retired.projects.join('・')} の ${RETIRED}/）`];
+    throw new TpmError('退ける古い folder がありません（どの project の状態の folder の incidents/ にも件が無い）');
+  }
+  const { added, changed } = drift(readLegacy(ctx), mark.hashes);
+  if (added.length > 0 || changed.length > 0) {
+    throw new TpmError(`古い folder が、移した後に替わっています（増えた ${added.length}・替わった ${changed.length}）。退けていません。roster incident migrate --check で件を見て、台帳に入れるかを TPM 担当が決めてから打ち直す`);
+  }
+  const busy = targets.filter(dir => existsSync(join(dir, RETIRED)));
+  if (busy.length > 0) throw new TpmError(`退けた folder がもう在ります: ${busy.map(dir => join(dir, RETIRED)).join('・')}。退けていません。中身を確かめ、別の名に移してから打ち直す`);
+  const projects = [...new Set([...(mark.retired?.projects ?? []), ...targets.map(dir => basename(dir))])];
+  ledger(ctx).write(MARK, { ...mark, retired: { at: ctx.now().toISOString(), by: actor(ctx.env), projects } });
+  const lines = targets.map((dir) => {
+    const count = new State(dir).list('incidents').length;
+    renameSync(join(dir, 'incidents'), join(dir, RETIRED));
+    return `  ${basename(dir)}: incidents/ → ${RETIRED}/（${count} 件）`;
+  });
+  return [`古い folder を退けた（名を替えた。消していない）: ${targets.length}`, ...lines, '移した時のままかは roster incident migrate --check。戻すのは --undo（退けた folder の名も戻す）'];
+}
+
+/** --undo の前に、退けた folder の名を incidents/ に戻し、印から退けた記録を外した物を返す。incidents/ にも件がある project があれば、何も替えずに止まる。 */
+function unretire(ctx: Context, mark: LedgerMark): { mark: LedgerMark, lines: string[] } {
+  if (mark.retired === undefined) return { mark, lines: [] };
+  const dirs = mark.retired.projects.map(p => projectStateOf(ctx, p).dir).filter(dir => existsSync(join(dir, RETIRED)));
+  const both = dirs.filter(dir => new State(dir).list('incidents').length > 0);
+  if (both.length > 0) {
+    throw new TpmError(`退けた folder（${RETIRED}/）と incidents/ の両方に件があります: ${both.map(dir => basename(dir)).join('・')}。何も替えていません。incidents/ の件（退けた後に古いコードが書いた物）を確かめ、別の名に移してから打ち直す`);
+  }
+  for (const dir of dirs) {
+    if (existsSync(join(dir, 'incidents'))) rmdirSync(join(dir, 'incidents'));
+    renameSync(join(dir, RETIRED), join(dir, 'incidents'));
+  }
+  const rest: LedgerMark = { ...mark };
+  delete rest.retired;
+  return { mark: rest, lines: [`退けた folder の名を incidents/ に戻した: ${dirs.map(dir => basename(dir)).join('・') || '無い'}`] };
 }
 
 /** 止まった移しを片付ける: 印が無い時だけ、移しが書いた file と鍵を消す（手で足した件は残る）。 */
@@ -238,8 +300,9 @@ export function migrateReset(ctx: Context): string[] {
 export function migrateUndo(ctx: Context): string[] {
   requireMigrator(ctx);
   const l = ledger(ctx);
-  const mark = readMark(ctx);
-  if (mark === undefined) throw new TpmError('まだ移していません（済みの印が無い）。止まった移しなら roster incident migrate --reset');
+  const read = readMark(ctx);
+  if (read === undefined) throw new TpmError('まだ移していません（済みの印が無い）。止まった移しなら roster incident migrate --reset');
+  const { mark, lines: restored } = unretire(ctx, read);
   const undone = mark.undone ?? [];
   let current: LedgerMark = { ...mark, status: 'undoing', undone };
   l.write(MARK, current);
@@ -271,6 +334,7 @@ export function migrateUndo(ctx: Context): string[] {
     }
   }
   return [
+    ...restored,
     `戻している: 印を undoing にした（台帳に書く命令は断られる。戻す PR を pull して古いコードに替わるまで、このまま）`,
     `印の前からの件で、中身を書き戻した: ${back.length}`,
     ...back.map(b => `  ${b}`),
@@ -287,12 +351,14 @@ export function registerMigrate(incident: Command, print: (lines: string[]) => v
     .option('--dry-run', '書かずに、振る番号と件数だけを出す')
     .option('--check', '移した後に、古い folder に増えた件・替わった件が無いかを見る（読むだけ）')
     .option('--reset', '止まった移しを片付ける（印が無い時だけ。移しが書いた file と鍵を消す）')
-    .option('--undo', '移しを戻す（印を undoing にし、印の後の件と替わった件を古い folder に書き戻す）')
-    .action((options: { keep?: string, dryRun?: boolean, check?: boolean, reset?: boolean, undo?: boolean }) => {
-      const modes = [options.check, options.reset, options.undo].filter(v => v === true).length;
-      if (modes > 1) throw new TpmError('--check・--reset・--undo は 1 つだけ付けてください');
+    .option('--undo', '移しを戻す（印を undoing にし、印の後の件と替わった件を古い folder に書き戻す。退けた folder は先に名を戻す）')
+    .option('--retire', '移した後、古い folder（incidents/）を incidents.retired/ に名を替えて退ける（消さない。古い folder が移した時のままの時だけ）')
+    .action((options: { keep?: string, dryRun?: boolean, check?: boolean, reset?: boolean, undo?: boolean, retire?: boolean }) => {
+      const modes = [options.check, options.reset, options.undo, options.retire].filter(v => v === true).length;
+      if (modes > 1) throw new TpmError('--check・--reset・--undo・--retire は 1 つだけ付けてください');
       const ctx = createContext();
       if (options.check === true) print(migrateCheck(ctx));
+      else if (options.retire === true) print(migrateRetire(ctx));
       else if (options.reset === true) print(migrateReset(ctx));
       else if (options.undo === true) print(migrateUndo(ctx));
       else print(migrate(ctx, { ...(options.keep === undefined ? {} : { keep: options.keep }), ...(options.dryRun === true ? { dryRun: true } : {}) }));
