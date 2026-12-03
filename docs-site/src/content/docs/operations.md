@@ -46,7 +46,7 @@ roster watch pr <PR の URL> --timeout 0  # 今の様子を 1 回見て、待た
 - `watch github` は、続けて 2 度応えたら「戻った」とする（戻りかけの揺れで起こさない）。`--repo` があればその repo を読めるかで、無ければ API が応えるかで見る。GitHub の障害は一部だけのことが多いので、落ちた手に近い repo を `--repo` で名指す（API が応えても、merge・push・Actions がまだ落ちていることはある。「戻った」の後に打ち直した命令がまた落ちたら、もう 1 度見張る）。上限（rate limit）に当たった時も、見張りは止まらずに聞き直す。
 - 聞く間は 20 秒から始め、長く待つほど空ける（長くて 60 秒）。GitHub が応えない間も、`watch pr`・`watch main`・`watch tag` は止まらずに聞き直す。途中の様子は出さない（担当が読む字を増やさないため）。
 - **たまに落ちる試験を拾う**（t-q49q）: `watch pr` と `watch main` が 0（通った）で終わった時、同じ commit の GitHub Actions の回に、前の試みで落ちて流し直しで通った job が無いかを見る（`cli/src/flaky.ts`）。在れば台帳に書き（種類 `reliability`・tag「たまに落ちる試験」・`source: "watch"`）、TPM 担当へ【incident】を送って、行に「台帳に書いた（#N）。手で書かなくてよい」と出す。見つけ方と書き方は [決まりの記録の台帳](/protocol/#台帳)。探せなかった時（GitHub が応えない）は 1 行出すだけで、終了コードは変えない。`--timeout 0` と、読むだけの担当（Staff Engineer 担当・Auditor）の見張りでは探さない。
-- **流し直した直後の「落ちた」**: `watch pr` は、落ちた check の回（link の `/actions/runs/<id>`）に新しい試みが動いていれば（`status` が `queued`・`in_progress` など）、「落ちた」でなく「まだ」と見る（`gh run rerun --failed` の直後に起こした見張りが、前の試みの落ちた check を見て 10 で終えないため）。
+- **流し直した直後の「落ちた」**: `watch pr` は、落ちた check（link の `/actions/runs/<回>/job/<job>`）の job の試みより回の試み（`run_attempt`）が新しく、回が終わっていなければ（流し直し中）、「落ちた」でなく「まだ」と見る。同じ試みの中でほかの job がまだ動いているだけなら、今までどおり 10 で終える（`gh run rerun --failed` の直後に起こした見張りが、前の試みの落ちた check を見て 10 で終えないため）。
 - 終わった見張り 1 回につき 1 行が、状態の folder の `watch.jsonl` に残る（始めた時刻とかかった秒を持つ。[決まりの記録](/protocol/)）。課題ごとに、CI を何分待ったかを後から数えられる。途中で止められた見張り（席が閉じた・担当が止めた）は残らない。
 
 ## push の前の確かめ（roster push）

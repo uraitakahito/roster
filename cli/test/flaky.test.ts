@@ -4,7 +4,7 @@ import { notify, reportIncident } from '../src/commands/messages.ts';
 import { hello } from '../src/commands/role-side.ts';
 import { assign } from '../src/commands/tpm-side.ts';
 import type { Exec, ExecResult } from '../src/exec.ts';
-import { lookFlaky, rerunning, runIdOf } from '../src/flaky.ts';
+import { jobRefOf, lookFlaky, rerunning } from '../src/flaky.ts';
 import { FLAKY_TAG, readIncidents, writeIncident } from '../src/incidents.ts';
 import { parsePr, type PrRef } from '../src/watch.ts';
 import { BRIEF, world, type World } from './helpers.ts';
@@ -117,6 +117,39 @@ describe('揺れを探す（lookFlaky）', () => {
     expect(lookFlaky(fake({ [runsPath()]: runs(2), ...answers }).exec, REPO, SHA, 'main')).toEqual({ state: 'none' });
   });
 
+  test('試みを 3 つ流した時は、隣り合う試みをみな見る（試み 1 で A・試み 2 で B が落ちて、試み 3 で通った）', () => {
+    const f = fake({
+      [runsPath()]: ok({ workflow_runs: [run(11, 3, 'success')] }),
+      [jobsPath(11, 1)]: jobs(['a', 'failure'], ['b', 'success']),
+      [jobsPath(11, 2)]: jobs(['a', 'success'], ['b', 'failure']),
+      [jobsPath(11, 3)]: jobs(['b', 'success']),
+    });
+    expect(lookFlaky(f.exec, REPO, SHA, 'pr')).toMatchObject({ state: 'found', finds: [{ jobs: ['a', 'b'], failedUrl: `https://github.com/${REPO}/actions/runs/11/attempts/2` }] });
+  });
+
+  test('main: 回をまたいで 2 度続けて落ちた job は数えない（push の回で落ち、流し直しの 1 度目も落ち、2 度目で通った）', () => {
+    const f = fake({
+      [runsPath()]: ok({ workflow_runs: [
+        run(21, 1, 'failure', { name: 'docs', event: 'push', created_at: '2026-12-04T00:00:00Z' }),
+        run(22, 1, 'failure', { name: 'docs', event: 'workflow_dispatch', created_at: '2026-12-04T00:10:00Z' }),
+        run(23, 1, 'success', { name: 'docs', event: 'workflow_dispatch', created_at: '2026-12-04T00:20:00Z' }),
+      ] }),
+      [jobsPath(23)]: jobs(['deploy', 'success']),
+      [jobsPath(22)]: jobs(['deploy', 'failure']),
+      [jobsPath(21)]: jobs(['deploy', 'failure']),
+    });
+    expect(lookFlaky(f.exec, REPO, SHA, 'main')).toEqual({ state: 'none' });
+  });
+
+  test('workflow は id で束ねる（名の同じ workflow が 2 つあっても混ぜない）', () => {
+    const f = fake({
+      [runsPath()]: ok({ workflow_runs: [run(11, 2, 'success', { workflow_id: 1 }), run(12, 1, 'success', { workflow_id: 2, created_at: '2026-12-04T09:00:00Z' })] }),
+      [jobsPath(11, 1)]: jobs(['cli', 'failure']),
+      [jobsPath(11, 2)]: jobs(['cli', 'success']),
+    });
+    expect(lookFlaky(f.exec, REPO, SHA, 'pr')).toMatchObject({ state: 'found', finds: [{ workflow: 'test', runIds: [11] }] });
+  });
+
   test('GitHub が応えない時は unreadable（誤りで止めない）', () => {
     const f = fake({ [runsPath()]: { status: 1, stdout: '', stderr: 'gh: HTTP 502: Bad Gateway' } });
     expect(lookFlaky(f.exec, REPO, SHA, 'pr')).toEqual({ state: 'unreadable', message: `${runsPath()}: gh: HTTP 502: Bad Gateway` });
@@ -124,13 +157,25 @@ describe('揺れを探す（lookFlaky）', () => {
 });
 
 describe('流し直した直後の見張り（rerunning）', () => {
-  test('落ちた check の回に新しい試みが動いていれば true。読めない・終わった回・Actions でない check は false', () => {
-    expect(runIdOf('https://github.com/o/r/actions/runs/42/job/7')).toBe(42);
-    expect(runIdOf('https://x/2')).toBeUndefined();
-    const status = (s: string): ExecResult => ({ status: 0, stdout: `${s}\n`, stderr: '' });
-    expect(rerunning(fake({ 'repos/o/r/actions/runs/42': status('in_progress') }).exec, REPO, ['https://github.com/o/r/actions/runs/42/job/7'])).toBe(true);
-    expect(rerunning(fake({ 'repos/o/r/actions/runs/42': status('completed') }).exec, REPO, ['https://github.com/o/r/actions/runs/42/job/7'])).toBe(false);
-    expect(rerunning(fake({ 'repos/o/r/actions/runs/42': { status: 1, stdout: '', stderr: 'x' } }).exec, REPO, ['https://github.com/o/r/actions/runs/42/job/7'])).toBe(false);
+  const LINK = 'https://github.com/o/r/actions/runs/42/job/7';
+  const tsv = (attempt: number, status: string): ExecResult => ({ status: 0, stdout: `${attempt}\t${status}\n`, stderr: '' });
+  const line = (v: string): ExecResult => ({ status: 0, stdout: `${v}\n`, stderr: '' });
+  const look = (job: ExecResult, run: ExecResult) => rerunning(fake({ 'repos/o/r/actions/jobs/7': job, 'repos/o/r/actions/runs/42': run }).exec, REPO, [LINK]);
+
+  test('落ちた job の試みより回の試みが新しく、回が終わっていなければ true（流し直し中）', () => {
+    expect(jobRefOf(LINK)).toEqual({ run: 42, job: 7 });
+    expect(jobRefOf('https://x/2')).toBeUndefined();
+    expect(look(line('1'), tsv(2, 'in_progress'))).toBe(true);
+    expect(look(line('1'), tsv(2, 'queued'))).toBe(true);
+  });
+
+  test('同じ試みの中で、ほかの job がまだ動いているだけなら false（落ちたと分かった所で終える）', () => {
+    expect(look(line('1'), tsv(1, 'in_progress'))).toBe(false);
+  });
+
+  test('新しい試みも終わった・読めない・Actions でない check は false', () => {
+    expect(look(line('1'), tsv(2, 'completed'))).toBe(false);
+    expect(look({ status: 1, stdout: '', stderr: 'x' }, tsv(2, 'in_progress'))).toBe(false);
     expect(rerunning(fake({}).exec, REPO, ['https://x/2', undefined])).toBe(false);
   });
 });
@@ -191,13 +236,41 @@ describe('見つけた揺れを台帳に書き、TPM 担当に送る', () => {
     const w = await started();
     flakyRuns(w);
     const se = { ...w.se, mailroom: () => Promise.reject(new Error('nats down')) };
-    expect(await findFlaky(se, PR, 'pr')).toEqual(['たまに落ちる試験: 台帳に書いた（#1・この job で初めて）。手で書かなくてよい。TPM 担当にはまだ送れていない（次の見張りが送り直す）']);
+    expect(await findFlaky(se, PR, 'pr')).toEqual(['たまに落ちる試験: 台帳に書いた（#1・この job で初めて）。手で書かなくてよい。TPM 担当にはまだ送れていない（次に揺れを探す時に送り直す）']);
     expect(readIncidents(w.tpm)[0]?.unsent).toBe(true);
     const posted = w.posted('tpm').length;
     expect(await findFlaky(w.se, PR, 'pr')).toEqual(['たまに落ちる試験: 台帳の #1 を、TPM 担当に送り直した']);
     expect(readIncidents(w.tpm)).toHaveLength(1);
     expect(readIncidents(w.tpm)[0]?.unsent).toBeUndefined();
     expect(w.posted('tpm')).toHaveLength(posted + 1);
+  });
+
+  test('送れなかった件は、別の commit を探す時（PR の head の後に merge の commit を見る、ふつうの流れ）にも送り直す', async () => {
+    const w = await started();
+    flakyRuns(w);
+    await findFlaky({ ...w.se, mailroom: () => Promise.reject(new Error('nats down')) }, PR, 'pr');
+    expect(readIncidents(w.tpm)[0]?.unsent).toBe(true);
+    expect(await findFlakyMerged(w.se, PR.url, undefined)).toEqual(['たまに落ちる試験: 台帳の #1 を、TPM 担当に送り直した']);
+    expect(readIncidents(w.tpm)[0]?.unsent).toBeUndefined();
+  });
+
+  test('探す手が思わぬ誤りを投げても、1 行にして返す（見張りの結果・report merged の行を変えない）', async () => {
+    const w = await started();
+    const se = {
+      ...w.se,
+      exec: () => {
+        throw new Error('exec が落ちた');
+      },
+    };
+    expect(await findFlaky(se, PR, 'pr')).toEqual(['たまに落ちる試験を探せなかった: exec が落ちた']);
+  });
+
+  test('手の件を同じ job と数えるのは、repo の名と job の名が語として文に在る時だけ（test・cli を、ほかの語の中で当てない）', async () => {
+    const w = await started();
+    await reportIncident(w.se, { text: 'other の e2e-cli-test が落ちた', type: 'reliability', tags: [FLAKY_TAG], severe: false });
+    await reportIncident(w.se, { text: 'r の cli が落ちた。流し直して通った', type: 'reliability', tags: [FLAKY_TAG], severe: false });
+    flakyRuns(w);
+    expect(await findFlaky(w.se, PR, 'pr')).toEqual(['たまに落ちる試験: 台帳に書いた（#3・この job で 2 件目（前: #2 未決））。手で書かなくてよい。TPM 担当に送った']);
   });
 
   test('まだ渡っていないメッセージがあっても、止まらずに送る（送る前の未読の検査を通さない）', async () => {

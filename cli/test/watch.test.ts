@@ -74,6 +74,18 @@ describe('roster watch pr', () => {
     expect(s.records()[0]?.result).toBe('failed');
   });
 
+  test('流し直した直後（落ちた check の回に、新しい試みが動いている）は「まだ」と見て待ち、新しい試みで判じる。同じ試みの中でほかの job が動いているだけなら 10（t-q49q）', async () => {
+    const link = 'https://github.com/o/r/actions/runs/42/job/7';
+    const failed: ExecResult = ok([{ name: 'test', bucket: 'fail', link }, { name: 'lint', bucket: 'pass', link: 'https://x/2' }]);
+    const tsv = (attempt: number, status: string): ExecResult => ({ status: 0, stdout: `${attempt}\t${status}\n`, stderr: '' });
+    const rerun = prSeat({ 'pr checks': [failed, checks(0, 'pass', 'pass')], 'api repos/o/r/actions/jobs/7': [tip('1')], 'api repos/o/r/actions/runs/42': [tsv(2, 'in_progress')] });
+    expect((await watchPr(rerun.ctx, PR)).code).toBe(WATCH_EXIT.passed);
+    const same = prSeat({ 'pr checks': [failed], 'api repos/o/r/actions/jobs/7': [tip('1')], 'api repos/o/r/actions/runs/42': [tsv(1, 'in_progress')] });
+    const r = await watchPr(same.ctx, PR);
+    expect(r.code).toBe(WATCH_EXIT.failed);
+    expect(r.lines[0]).toBe(`落ちた: test（${link}）`);
+  });
+
   test('check が付かない時は、5 分待ってから 30 で終わる（通ったの 0 にしない）', async () => {
     const s = prSeat({ 'pr checks': [NO_CHECKS] });
     const r = await watchPr(s.ctx, PR);

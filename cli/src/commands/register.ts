@@ -55,14 +55,17 @@ export function registerMessages(program: Command, print: (lines: string[]) => v
     .option('--unchecked <訳>', 'PR が merge 済みかを gh で確かめずに送る（gh で読めない PR。確かめた方法を書く）')
     .action(async (options: { pr: string, note: string, unchecked?: string }) => {
       const ctx = createContext();
-      print([...await reportMerged(ctx, options), ...await findFlakyMerged(ctx, options.pr, options.unchecked)]);
+      // 送った行を先に出す（探す所が何を返しても、【merged】を送ったことが画面に残るように）。
+      print(await reportMerged(ctx, options));
+      print(await findFlakyMerged(ctx, options.pr, options.unchecked));
     });
   report.command('doc-fix').description('【doc-fix】文書の食い違いを直した PR を merge した')
     .requiredOption('--pr <URL>').requiredOption('--note <一言>')
     .option('--unchecked <訳>', 'PR が merge 済みかを gh で確かめずに送る（gh で読めない PR。確かめた方法を書く）')
     .action(async (options: { pr: string, note: string, unchecked?: string }) => {
       const ctx = createContext();
-      print([...await reportDocFix(ctx, options), ...await findFlakyMerged(ctx, options.pr, options.unchecked)]);
+      print(await reportDocFix(ctx, options));
+      print(await findFlakyMerged(ctx, options.pr, options.unchecked));
     });
   report.command('done').description('【done】依頼書 1 つの成果を出した')
     .option('--url <URL>', '成果のページ（roster page put で置いた URL）')

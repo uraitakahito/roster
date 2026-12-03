@@ -3,7 +3,7 @@
 import type { Context } from '../context.ts';
 import { envOf } from '../env.ts';
 import { lookFlaky, prSha, type FlakyFind, type FlakyWhere } from '../flaky.ts';
-import { addIncident, FLAKY_TAG, ledgerBlocked, readIncidents, writeIncident, type FlakyMark, type Incident } from '../incidents.ts';
+import { addIncident, FLAKY_TAG, ledgerBlocked, ownIncidents, readIncidents, writeIncident, type FlakyMark, type Incident } from '../incidents.ts';
 import { parsePr, type PrRef } from '../watch.ts';
 import { sendFoundIncident } from './messages.ts';
 
@@ -19,20 +19,32 @@ export function findsFlaky(ctx: Context): boolean {
 
 const short = (sha: string): string => sha.slice(0, 7);
 
-/** 同じ揺れの件: 同じ印（repo・workflow・sha で、job が重なる）か、落ちた回の id を文に含む件（担当が手で書いた件。回の URL を書く決まり）。 */
-function sameFlaky(i: Incident, find: FlakyFind): boolean {
-  const mark = i.flaky;
-  if (mark?.where === 'ci' && mark.repo === find.repo && mark.workflow === find.workflow && mark.sha === find.sha && mark.jobs.some(j => find.jobs.includes(j))) return true;
-  // 回の id は、後ろが数字で続かない所で当てる（id 1 を /actions/runs/11 に当てない）。
-  return find.runIds.some(id => new RegExp(`/actions/runs/${id}(?!\\d)`).test(i.text));
+/** 見つけた揺れ 1 つ: 印と、台帳に書く事実の文。 */
+interface Found {
+  mark: FlakyMark
+  text: string
 }
 
-/** この揺れより前の、同じ repo・同じ job の件（命令の印か、tag「たまに落ちる試験」の手の件で、文に repo の名と job の名を含む物）。 */
-function earlierSame(all: Incident[], incident: Incident, find: FlakyFind): Incident[] {
-  const name = find.repo.split('/').pop() ?? find.repo;
-  return all.filter(i => i.n !== incident.n && (
-    (i.flaky !== undefined && i.flaky.repo === find.repo && i.flaky.jobs.some(j => find.jobs.includes(j)))
-    || (i.flaky === undefined && i.tags.includes(FLAKY_TAG) && i.text.includes(name) && find.jobs.some(j => i.text.includes(j)))
+/** 同じ揺れの件: 同じ印（where・repo・workflow・sha で、job が重なる）か、落ちた回の id を文に含む件（担当が手で書いた件。回の URL を書く決まり）。 */
+function sameFlaky(i: Incident, mark: FlakyMark): boolean {
+  const m = i.flaky;
+  if (m !== undefined && m.where === mark.where && m.repo === mark.repo && m.workflow === mark.workflow && m.sha === mark.sha && m.jobs.some(j => mark.jobs.includes(j))) return true;
+  // 回の id は、後ろが数字で続かない所で当てる（id 1 を /actions/runs/11 に当てない）。
+  return (mark.runIds ?? []).some(id => new RegExp(`/actions/runs/${id}(?!\\d)`).test(i.text));
+}
+
+/** 字の中に、語として（前後が英数字・_・- で続かずに）在るか。test・cli のような短い名を、ほかの語の中で当てないため。 */
+const hasWord = (text: string, word: string): boolean => new RegExp(`(?<![\\w-])${word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`).test(text);
+
+/**
+ * この件より前の、同じ repo・同じ job の件。命令の件は印で、tag「たまに落ちる試験」の手の件は、文に owner/repo か repo の名と、job の名を語として含む物。
+ * 前だけを数える（送り直す時に、後から書いた件を入れない）。
+ */
+function earlierSame(all: Incident[], incident: Incident, mark: FlakyMark): Incident[] {
+  const name = mark.repo.split('/').pop() ?? mark.repo;
+  return all.filter(i => i.n < incident.n && (
+    (i.flaky !== undefined && i.flaky.repo === mark.repo && i.flaky.jobs.some(j => mark.jobs.includes(j)))
+    || (i.flaky === undefined && i.tags.includes(FLAKY_TAG) && (i.text.includes(mark.repo) || hasWord(i.text, name)) && mark.jobs.some(j => hasWord(i.text, j)))
   ));
 }
 
@@ -42,59 +54,92 @@ function countLine(before: Incident[]): string {
   return `この job で ${before.length + 1} 件目（前: ${before.map(i => `#${i.n} ${i.status === 'assigned' && i.to !== undefined ? `振った ${i.to}` : i.status === 'open' ? '未決' : i.status}`).join('・')}）`;
 }
 
+/** 送れた件の unsent の印を消して書く。 */
+function markSent(ctx: Context, incident: Incident): void {
+  const sent: Incident = { ...incident };
+  delete sent.unsent;
+  writeIncident(ctx, sent);
+}
+
+/**
+ * まだ送れていない（unsent）命令の件を、みな送り直す（自分の project の物）。
+ * 送れなかった件を、同じ揺れをもう 1 度見つけた時だけに送り直すと、ふつうの流れ（PR の head で見つけ、次は merge の commit を見る）では送られないまま残るため。
+ */
+async function resendUnsent(ctx: Context): Promise<string[]> {
+  const all = readIncidents(ctx);
+  const lines: string[] = [];
+  for (const i of ownIncidents(ctx).filter(i => i.source === 'watch' && i.unsent === true && i.flaky !== undefined)) {
+    if (!await sendFoundIncident(ctx, i, [countLine(earlierSame(all, i, i.flaky as FlakyMark))])) break;
+    markSent(ctx, i);
+    lines.push(`たまに落ちる試験: 台帳の #${i.n} を、TPM 担当に送り直した`);
+  }
+  return lines;
+}
+
 /**
  * 見つけた揺れを台帳に書き、TPM 担当に送る。出す行を返す（担当の画面へ）。
- * - 同じ揺れの件が在れば書かない。その件がまだ送れていなければ（unsent）、送りだけをやり直す。
- * - 送れなければ、件に unsent の印を付ける（担当には送り直させない。次に同じ揺れを見た見張りが送る）。
+ * - 先に、まだ送れていない命令の件を送り直す。
+ * - 同じ揺れの件が在れば書かない。
+ * - 送れなければ、件に unsent の印を付ける（担当には送り直させない。次に揺れを探す命令が送る）。
  */
-export async function recordFlaky(ctx: Context, finds: FlakyFind[]): Promise<string[]> {
+async function recordFound(ctx: Context, founds: Found[]): Promise<string[]> {
   const blocked = ledgerBlocked(ctx);
   if (blocked !== undefined) return [`たまに落ちる試験を台帳に書けなかった: ${blocked}`];
   const key = envOf(ctx.env, 'KEY') ?? '';
-  const lines: string[] = [];
-  for (const find of finds) {
-    const all = readIncidents(ctx);
-    const seen = all.find(i => sameFlaky(i, find));
-    if (seen !== undefined) {
-      if (seen.unsent === true && seen.flaky !== undefined && await sendFoundIncident(ctx, seen, [countLine(earlierSame(all, seen, find))])) {
-        const sent: Incident = { ...seen };
-        delete sent.unsent;
-        writeIncident(ctx, sent);
-        lines.push(`たまに落ちる試験: 台帳の #${seen.n} を、TPM 担当に送り直した`);
-      }
-      continue;
-    }
-    const flaky: FlakyMark = { where: 'ci', repo: find.repo, workflow: find.workflow, jobs: find.jobs, sha: find.sha, runIds: find.runIds };
-    const text = `${find.repo} の ${find.workflow} / ${find.jobs.join('・')} が、同じ commit（${short(find.sha)}）で落ちた後に流し直して通った（命令が見つけた）。落ちた回 ${find.failedUrl}`;
-    const incident = addIncident(ctx, { key, source: 'watch', type: 'reliability', tags: [FLAKY_TAG], text, flaky });
-    const count = countLine(earlierSame(readIncidents(ctx), incident, find));
+  const lines = await resendUnsent(ctx);
+  for (const { mark, text } of founds) {
+    if (readIncidents(ctx).some(i => sameFlaky(i, mark))) continue;
+    const incident = addIncident(ctx, { key, source: 'watch', type: 'reliability', tags: [FLAKY_TAG], text, flaky: mark });
+    const count = countLine(earlierSame(readIncidents(ctx), incident, mark));
     const sent = await sendFoundIncident(ctx, incident, [count]);
     if (!sent) writeIncident(ctx, { ...incident, unsent: true });
-    lines.push(`たまに落ちる試験: 台帳に書いた（#${incident.n}・${count}）。手で書かなくてよい。${sent ? 'TPM 担当に送った' : 'TPM 担当にはまだ送れていない（次の見張りが送り直す）'}`);
+    lines.push(`たまに落ちる試験: 台帳に書いた（#${incident.n}・${count}）。手で書かなくてよい。${sent ? 'TPM 担当に送った' : 'TPM 担当にはまだ送れていない（次に揺れを探す時に送り直す）'}`);
   }
   return lines;
+}
+
+/**
+ * 探す手を動かし、どの誤りも「探せなかった」の 1 行にする（見張りの終了コードと、report merged の送った行を変えないため）。
+ */
+export async function safely(find: () => Promise<string[]>): Promise<string[]> {
+  try {
+    return await find();
+  }
+  catch (e) {
+    return [`たまに落ちる試験を探せなかった: ${e instanceof Error ? e.message : String(e)}`];
+  }
 }
 
 /**
  * roster report merged・doc-fix の後: merge の commit の揺れを探す（docs を gh workflow run で流し直した回は、watch main を通らず、ここで拾う）。
  * main の workflow を確かめなかった時（--unchecked）・PR の URL でない時は探さない。
  */
-export async function findFlakyMerged(ctx: Context, url: string, unchecked: string | undefined): Promise<string[]> {
+export function findFlakyMerged(ctx: Context, url: string, unchecked: string | undefined): Promise<string[]> {
   const pr = parsePr(url);
-  if (unchecked !== undefined || pr === undefined) return [];
+  if (unchecked !== undefined || pr === undefined) return Promise.resolve([]);
   return findFlaky(ctx, pr, 'main');
 }
 
 /**
  * PR の head（where: pr）か merge の commit（where: main）の揺れを探し、見つけたら書いて送る。出す行を返す（何も無ければ空）。
- * 読むだけの担当・担当でない session では探さない。GitHub を読めなければ 1 行だけ出す（見張りの結果は変えない）。
+ * 読むだけの担当・担当でない session では探さない。探す手が落ちたら（GitHub を読めない・台帳に書けない など）1 行だけ出す（見張りの結果は変えない）。
  */
-export async function findFlaky(ctx: Context, pr: PrRef, where: FlakyWhere): Promise<string[]> {
-  if (!findsFlaky(ctx)) return [];
-  const sha = prSha(ctx.exec, pr, where === 'pr' ? 'head' : 'merge');
-  if (sha === undefined) return ['たまに落ちる試験を探せなかった: PR の commit を読めない'];
-  const look = lookFlaky(ctx.exec, pr.repo, sha, where);
-  if (look.state === 'none') return [];
-  if (look.state === 'unreadable') return [`たまに落ちる試験を探せなかった: ${look.message}`];
-  return recordFlaky(ctx, look.finds);
+export function findFlaky(ctx: Context, pr: PrRef, where: FlakyWhere): Promise<string[]> {
+  if (!findsFlaky(ctx)) return Promise.resolve([]);
+  return safely(async () => {
+    const sha = prSha(ctx.exec, pr, where === 'pr' ? 'head' : 'merge');
+    if (sha === undefined) return ['たまに落ちる試験を探せなかった: PR の commit を読めない'];
+    const look = lookFlaky(ctx.exec, pr.repo, sha, where);
+    if (look.state === 'none') return resendUnsent(ctx);
+    if (look.state === 'unreadable') return [`たまに落ちる試験を探せなかった: ${look.message}`];
+    return recordFound(ctx, recordable(look.finds));
+  });
+}
+
+/** FlakyFind を、台帳に書く形にする。 */
+function recordable(finds: FlakyFind[]): Found[] {
+  return finds.map(find => ({
+    mark: { where: 'ci', repo: find.repo, workflow: find.workflow, jobs: find.jobs, sha: find.sha, runIds: find.runIds },
+    text: `${find.repo} の ${find.workflow} / ${find.jobs.join('・')} が、同じ commit（${short(find.sha)}）で落ちた後に流し直して通った（命令が見つけた）。落ちた回 ${find.failedUrl}`,
+  }));
 }
