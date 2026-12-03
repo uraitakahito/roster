@@ -12,7 +12,7 @@ import { castlistEvents, castlistFind, castlistLineage, castlistSettings, castli
 import { bannerCheck, bannerHook, bannerLog, bannerSetup } from './commands/banner.ts';
 import { registerIncident } from './commands/incident.ts';
 import { guard, infraApprove, infraList, infraRevoke, infraRun } from './commands/infra.ts';
-import { issueStart, issueView, type IssueStartOptions } from './commands/issue.ts';
+import { issueClose, issueStart, issueView, type IssueStartOptions } from './commands/issue.ts';
 import { messageRecordsSettled } from './commands/message-record.ts';
 import { fileDelete, fileList, filePath, filePut, type FileListOptions, type FilePutOptions } from './commands/file.ts';
 import { chromeList, chromeRun, chromeStart, chromeStop, RUN_TIMEOUT_SECONDS, type ChromeOptions } from './commands/chrome.ts';
@@ -197,13 +197,15 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
       process.exit(r.status);
     });
 
-  const issue = program.command('issue').description('課題管理の課題（Jira・GitHub の Issue）を読む・進行中にする');
+  const issue = program.command('issue').description('課題管理の課題（Jira・GitHub の Issue）を読む・進行中にする・閉じる');
   issue.command('view <key>').description('課題の題・状態・本文・コメントを出す（課題管理が none の project でも、Key の形で道具を選んで読む）')
     .action((key: string) => print(issueView(createContext(), key)));
   issue.command('start [keys...]').description('TPM 担当が課題を進行中にする（To Do・未着手の課題だけ。roster assign も、名乗りを受けた時と続きの【brief】の時にする。失敗の打ち直しと揃えに使う）')
     .option('--active', '名簿で動いている担当（【dismiss】を受けていない）の課題をみな見る')
     .option('--dry-run', '状態を読むだけで替えない（替える課題を並べる）')
     .action((keys: string[], options: IssueStartOptions) => print(issueStart(createContext(), keys, options)));
+  issue.command('close <keys...>').description('TPM 担当が課題を済みにする（roster report end も【end】の時にする。【end】に「課題を閉じられなかった」と載った時の打ち直しに使う）')
+    .action((keys: string[]) => print(issueClose(createContext(), keys)));
 
   const page = program.command('page').description('依頼書と成果のページを、置き場（127.0.0.1 の pagetray）に置く・読む・探す・消す');
   page.command('put <file>').description('ページを置き場に置き、控えを写して URL を出す（置き場が応えなければ置けない）')

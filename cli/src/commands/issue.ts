@@ -149,6 +149,50 @@ function owns(ctx: Context, key: string): boolean {
   }
 }
 
+/** 閉じるのを打ち直す手順（【end】の本文・roster issue close の行）。 */
+const closeRetry = (ctx: Context, key: string): string =>
+  `認証を ${authCheck(ctx, key)} で確かめ、切れていれば Product Manager に login を頼み、roster issue close ${key} で打ち直す`;
+
+/** 課題を閉じた結果（closeIssue）。 */
+export interface CloseOutcome {
+  ok: boolean
+  /** 出す 1 行。 */
+  line: string
+  /** 閉じられなかった時、【end】の本文に足す字（TPM 担当が打ち直せるように、訳と手順を書く）。 */
+  failure?: string
+}
+
+/**
+ * 課題を済みにする（roster report end・roster issue close）。失敗（認証切れ・遷移が無い・道具が応えない）は投げずに返す:
+ * 【end】の前に止まると、結果のコメントだけが残って【end】が届かず、打ち直すとコメントが 2 件になるため（t-k8jn）。
+ */
+export function closeIssue(ctx: Context, key: string): CloseOutcome {
+  try {
+    ctx.tracker.close(key);
+    return { ok: true, line: `課題を閉じた: ${key}` };
+  }
+  catch (e) {
+    const why = oneLine((e as Error).message);
+    return {
+      ok: false,
+      line: `課題を閉じられませんでした: ${key}（${why}）`,
+      failure: `課題を閉じられなかった: ${key}（${why}）。${closeRetry(ctx, key)}`,
+    };
+  }
+}
+
+/** 課題を済みにする（TPM 担当）。【end】で閉じられなかった課題の打ち直しに使う。名指した課題はみな 1 行を出す。 */
+export function issueClose(ctx: Context, keys: string[]): string[] {
+  requireTpmSide(ctx, 'roster issue close');
+  if (keys.length === 0) throw new TpmError('課題の Key を 1 つ以上書いてください');
+  const outside = keys.filter(k => !ctx.tracker.owns(k));
+  if (outside.length > 0) throw new TpmError(`記録の先（設定の tracker）が無い課題です: ${outside.join('・')}。状態は替えていません`);
+  return keys.map((key) => {
+    const r = closeIssue(ctx, key);
+    return r.ok ? r.line : `${r.line}。${closeRetry(ctx, key)}（遷移が無いと出たら、Product Manager に課題管理の画面で済みにしてもらう）`;
+  });
+}
+
 /** roster issue start の旗。 */
 export interface IssueStartOptions {
   /** 名簿で動いている担当（【dismiss】を受けていない）の課題をみな見る。 */

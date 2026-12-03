@@ -17,6 +17,7 @@ import { isStorePage, pageOwner, replyLine, samePage, waitingByParty, waitingUrl
 import { tidyMail } from './mail.ts';
 import { tidyUsage } from './usage.ts';
 import { copyMessageRecord } from './message-record.ts';
+import { closeIssue } from './issue.ts';
 import { markEscalated } from './review-marks.ts';
 import { isPageUrl } from './store.ts';
 import { lookMain, namedList, parsePr } from '../watch.ts';
@@ -1191,6 +1192,8 @@ export async function reportEnd(ctx: Context, options: EndOptions): Promise<stri
     ...options.prs.map(pr => ({ label: 'PR（merge 済み）', url: pr })),
   ];
   const out = record(ctx, self, { kind: '結果', role: noteRole(self), summary: `片付けた（残っている物: ${oneLine(left)}）`, links, points: [] });
+  // 閉じられなかった事は【end】の本文に足す（止めると、結果のコメントだけが残って【end】が届かない）。
+  let closeFailure: string | undefined;
   if (self.issue !== undefined && ctx.tracker.owns(self.issue)) {
     if (self.dismissed === 'handover') {
       out.push(`課題は閉じない: ${self.issue}（担当の交代。次の担当が引き継ぐ）`);
@@ -1200,11 +1203,13 @@ export async function reportEnd(ctx: Context, options: EndOptions): Promise<stri
       out.push(`課題は閉じない: ${self.issue}（repo の席。課題を済みにするのは、Tech Lead 担当の片付けの時）`);
     }
     else {
-      ctx.tracker.close(self.issue);
-      out.push(`課題を閉じた: ${self.issue}`);
+      const closed = closeIssue(ctx, self.issue);
+      closeFailure = closed.failure;
+      out.push(closed.ok ? closed.line : `${closed.line}。【end】に載せたので、TPM 担当が打ち直す（自分では打ち直さない）`);
     }
   }
-  out.push(await toBoss(ctx, self, 'end', body, {}, lastDismiss(ctx, self)), ...keepRemaining(ctx, self, 'end', left));
+  const sentBody = closeFailure === undefined ? body : `${body}／${closeFailure}`;
+  out.push(await toBoss(ctx, self, 'end', sentBody, {}, lastDismiss(ctx, self)), ...keepRemaining(ctx, self, 'end', left));
   // repo の席を閉じるのは、Tech Lead 担当（roster seat close）。
   const closing = isRepoSeat(self) ? WAIT_SEAT_CLOSE : WAIT_CLOSE;
   showWait(ctx, closing);
