@@ -7,7 +7,7 @@ import { basename } from 'node:path';
 import { appendAudit } from '../audits.ts';
 import type { Context } from '../context.ts';
 import { recordGateStop, recordWait } from '../evidence.ts';
-import { addIncident, foldIntoIncident, incidentLine, incidentType, INCIDENT_TYPES, ownIncidents, requireLedger, tagLines } from '../incidents.ts';
+import { addIncident, foldIntoIncident, incidentLine, incidentType, INCIDENT_TYPES, ownIncidents, requireLedger, tagLines, type Incident } from '../incidents.ts';
 import { message, ROLES, TPM_TITLE, WAIT, WAIT_CLOSE, WAIT_NEXT_BRIEF, WAIT_NEXT_BRIEF_LEAD, WAIT_SEAT_CLOSE, type HeadingId, type WaitKind } from '../protocol.ts';
 import { isRepoSeat, readRole, repoSeats, requireRole, requireSelf, requireTpm, requireTpmSide, writeRole, type RoleRecord, type TpmRecord } from '../roster.ts';
 import { latestReview, patchReview, pullKey, readReviews, reviewNote, VERDICTS } from '../reviews.ts';
@@ -938,10 +938,37 @@ export async function reportIncident(ctx: Context, options: IncidentOptions): Pr
   const checked = await unlessQueueDown(() => sender(ctx));
   const self = checked instanceof QueueDownError ? requireSelf(ctx) : checked;
   const incident = addIncident(ctx, { key: self.key, source: 'report', text: options.text, type, tags: options.tags, severe: options.severe });
+  const counts = tagLines(ctx, incident);
+  const sent = checked instanceof QueueDownError ? INCIDENT_NOT_SENT : await sentOrNot(() => toTpm(ctx, self, 'incident', incidentBody(incident, counts)));
+  return [`台帳に書いた: ${incidentLine(incident)}`, ...counts, sent];
+}
+
+/**
+ * 【incident】の本文: `#<番号>[ [重い]] <種類>: <事実>（tag: a・b）`。counts（tag ごとの件数の行など）があれば、`／` で続ける
+ * （「これで N 件目」を、打った担当の画面だけでなく TPM 担当にも見せる。t-q49q）。
+ */
+function incidentBody(incident: Incident, counts: string[]): string {
   const tags = incident.tags.length === 0 ? '' : `（tag: ${incident.tags.join('・')}）`;
-  const body = `#${incident.n}${incident.severe ? ' [重い]' : ''} ${INCIDENT_TYPES[type]}: ${options.text}${tags}`;
-  const sent = checked instanceof QueueDownError ? INCIDENT_NOT_SENT : await sentOrNot(() => toTpm(ctx, self, 'incident', body));
-  return [`台帳に書いた: ${incidentLine(incident)}`, ...tagLines(ctx, incident), sent];
+  return `#${incident.n}${incident.severe ? ' [重い]' : ''} ${incident.type === undefined ? '' : INCIDENT_TYPES[incident.type]}: ${incident.text}${tags}${counts.map(c => `／${c}`).join('')}`;
+}
+
+/**
+ * 命令が見つけた揺れの件（commands/flaky.ts）を、TPM 担当へ送る。送れたら true。
+ * 送る前の未読の検査（assertRead）は通さない: 検査は担当の行き違いを防ぐための物で、機械が見た事実の知らせには当たらない。
+ * 裏の見張りで検査が止めると、止まった時の印が関わらない所で渡り、送り直しで台帳に 2 件目ができる（t-q49q の review-1 の指摘 2）。
+ * メッセージキューが応えない・TPM 担当の居場所が無いなど、送れない時は false（誤りにしない。件に unsent の印を書くのは呼ぶ側）。
+ */
+export async function sendFoundIncident(ctx: Context, incident: Incident, counts: string[]): Promise<boolean> {
+  try {
+    const self = requireSelf(ctx);
+    // キューに届くかは、queueDown（席の状態を「待つ」に替え、gate.jsonl に止めた記録を残す）を通らずに見る: 裏の見張りは待っていない。
+    await (await ctx.mailroom()).lag();
+    await toTpm(ctx, self, 'incident', incidentBody(incident, counts));
+    return true;
+  }
+  catch {
+    return false;
+  }
 }
 
 /** 状態 wait の字を出し、移りを waits.jsonl に残す。自分の宛先を返す。 */

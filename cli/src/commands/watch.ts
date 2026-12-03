@@ -5,6 +5,8 @@ import type { Context } from '../context.ts';
 import { envOf } from '../env.ts';
 import { TpmError } from '../skill-sets.ts';
 import { badTag, lookChecks, lookGithub, lookHead, lookMain, lookTag, namedList, parsePr, span, type Look, type PrRef } from '../watch.ts';
+import { rerunning } from '../flaky.ts';
+import { findFlaky } from './flaky.ts';
 
 /**
  * 見張りの終了コード。使い方の誤りは commander が 2、決まりの誤り（TpmError）は 1 で終わるので、結果はそれと重ならない数にする。
@@ -163,13 +165,34 @@ function prOf(url: string): PrRef {
  */
 export function watchPr(ctx: Context, url: string, options: WatchOptions = {}): Promise<WatchResult> {
   const pr = prOf(url);
-  return watch(ctx, { kind: 'pr', target: pr.url, look: () => lookHead(ctx.exec, pr) ?? lookChecks(ctx.exec, pr), streak: STREAK, settle: false, noun: 'check', again: `roster watch pr ${pr.url}` }, options);
+  return watch(ctx, { kind: 'pr', target: pr.url, look: () => lookPr(ctx, pr), streak: STREAK, settle: false, noun: 'check', again: `roster watch pr ${pr.url}` }, options)
+    .then(result => withFlaky(ctx, result, pr, 'pr', options));
+}
+
+/**
+ * PR を 1 回見る。落ちた check の回に新しい試みが動いていれば（流し直した直後）、「落ちた」でなく「まだ」と見る
+ * （前の試みの落ちた check を見て 10 で終え、担当が「また落ちた」と読み違えないため。t-q49q の review-1 の指摘 4）。
+ */
+function lookPr(ctx: Context, pr: PrRef): Look {
+  const look = lookHead(ctx.exec, pr) ?? lookChecks(ctx.exec, pr);
+  if (look.state !== 'failed' || !rerunning(ctx.exec, pr.repo, look.failed.map(f => f.url))) return look;
+  return { state: 'pending', done: look.passed, total: look.passed + look.pending + look.failed.length };
+}
+
+/**
+ * 見張りが「通った」で終わったら、たまに落ちる試験を探し、見つけた行を結果に足す（終了コードは変えない）。
+ * 1 度だけ見る見張り（--timeout 0。レビューの席が CI を読む時など）では探さない。
+ */
+async function withFlaky(ctx: Context, result: WatchResult, pr: PrRef, where: 'pr' | 'main', options: WatchOptions): Promise<WatchResult> {
+  if (result.code !== WATCH_EXIT.passed || options.timeout === 0) return result;
+  return { ...result, lines: [...result.lines, ...await findFlaky(ctx, pr, where)] };
 }
 
 /** merge した PR の、merge の commit で main に動いた workflow が、みな終わるまで見張る（落ちた物が分かっても、ほかが終わるまで待つ。長さを過ぎたら、分かっている所で 10）。 */
 export function watchMain(ctx: Context, url: string, options: WatchOptions = {}): Promise<WatchResult> {
   const pr = prOf(url);
-  return watch(ctx, { kind: 'main', target: pr.url, look: () => lookMain(ctx.exec, pr, ctx.now()), streak: STREAK, settle: true, noun: 'main の workflow', again: `roster watch main ${pr.url}` }, options);
+  return watch(ctx, { kind: 'main', target: pr.url, look: () => lookMain(ctx.exec, pr, ctx.now()), streak: STREAK, settle: true, noun: 'main の workflow', again: `roster watch main ${pr.url}` }, options)
+    .then(result => withFlaky(ctx, result, pr, 'main', options));
 }
 
 /** `--repo` の形を見る。 */
