@@ -37,7 +37,9 @@ background: false
 ## 2. 埋めて、写しを見る
 
 1. `roster figure embed <書き手の file> --out <置く用の file> --figure <下書き>` を打つ。置く用の file は、書き手の file の名の拡張子の前に `.out` を足した物（例 `plan.html` → `plan.out.html`）。止まった時（exit 1）は、出た字のうち、`ほかの図:` と `書いた:` で始まる行より前の行を、みなそのまま「直せない訳」に写して返す。通った時に `ほかの図:` で始まる行があれば、返す時の「ほかの図」にそのまま写す。
-2. `roster figure check <下書き> --round 0` を打つ。止まった時（測りが落ちた・Chrome が無いなど）は、出た行をそのまま「残った傷」に写し、3 を飛ばして 4 へ。
+2. `roster figure check <下書き> --round 0` を打つ。
+   - 測りが落ちた（exit 1 で `測りが落ちました` と出た）時も、png の path が出ていれば 3 へ進み、測りの行（`- viewer/…` など）も傷として扱う。
+   - png の path が出ずに止まった（Chrome が無い・finalize が落ちた）時は、出た行をそのまま「残った傷」に写し、`visual_review: 未` にして 4 へ。
 3. 出た png 2 枚（明るい・暗い）を Read tool で見て、次の傷だけを探す。字の中身（言葉が正しいか）は見ない。画面の飾り（題・道具の欄・凡例・Node index）は傷に数えない。
    - 線の字が帯の枠線に載る・箱に重なる
    - 線が字や箱の枠をかすめる・帯の名を横切る
@@ -53,9 +55,9 @@ background: false
    - 線の字が箱に重なる・線の字が別の線に載る → `labelDx`（左右に px）か `labelDy`。
    - 線が回り道・帯をかすめる → `route`（`"bottom-channel"`・`"up-channel"`・`"straight"` など。字は `"` で囲む）か `fromSide`・`toSide`（`"left"`・`"right"`・`"top"`・`"bottom"`）。
    - 箱どうしの線が重なる → 箱の `col`（下書きで `@` を付けた箱の列は動かせない。命令が断る）。
-3. `roster figure check <下書き> --round 1`（2 回目は `--round 2`）を打ち、png 2 枚を見る。
+3. `roster figure check <下書き> --round 1`（2 回目は `--round 2`）を打ち、png 2 枚を見る（測りが落ちた時も 2 の扱いと同じ。png が出ずに止まった時は、直しを戻して「残った傷」に止まった行を書く）。
    - 傷が消え、別の傷も無ければ `visual_review: passed`。
-   - 直しで別の傷が出た・傷が残ったら、2 回目の直しを試す。2 回目の後も残る時は、`nudge` で前の値（`--list` か nudge が出した「前」の値。前に無かった欄は 0 か `"auto"`）に戻し、`visual_review: failed` にして、残った傷を書く。
+   - 直しで別の傷が出た・傷が残ったら、2 回目の直しを試す。2 回目の後も残る時は、`nudge` で前の値に戻し（nudge が出した「前」の値を `--set` で書く。「前」が「（無し）」の欄は `--unset <path>` で消す）、`visual_review: failed` にして、残った傷を書く。
 4. 直したら（戻した時も）、2 の 1 の `roster figure embed … --figure <下書き>` を打ち直す。
 
 ## 4. 寸法の検査と写し
