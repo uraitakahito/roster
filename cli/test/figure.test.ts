@@ -1,4 +1,5 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -6,7 +7,7 @@ import { describe, expect, test } from 'vitest';
 import { figureEmbed, figureGuide, figureId, figureName, figureShot, figureSetup, figureValidate, isPlacementFix } from '../src/commands/figure.ts';
 import type { Context } from '../src/context.ts';
 import type { Exec, ExecResult } from '../src/exec.ts';
-import { archifyBin, archifyHome, archifyVersion } from '../src/figure/archify.ts';
+import { archifyBin, archifyHome, archifyVersion, chromeShim } from '../src/figure/archify.ts';
 import { flawLine, readFlaws } from '../src/figure/check.ts';
 import { fitFigure, scaleOf, textWidth, viewBoxOf } from '../src/figure/fit.ts';
 import { tidySvg } from '../src/figure/tidy.ts';
@@ -395,6 +396,49 @@ describe('roster figure guide', () => {
     expect(calls[0]?.slice(-4)).toEqual(['guide', '計画の段の流れ', '--lang', 'en']);
     const bad = setup(() => ({ status: 2, stdout: '', stderr: 'boom' }));
     expect(() => figureGuide(bad.ctx, 'x')).toThrow('Archify の guide が落ちました（終了コード 2）: boom');
+  });
+});
+
+describe('Archify が起こす Chrome（keychain の旗）', () => {
+  /** 打った Archify の命令の env の字を集める周り。$ROSTER_CHROME は chrome の名の file（在るか無いかを選ぶ）。 */
+  function run(chromeExists: boolean): { calls: string[][], shim: string, chrome: string } {
+    const calls: string[][] = [];
+    const { ctx } = setup((cmd, args) => {
+      calls.push([cmd, ...args]);
+      return ok('Recommended: workflow\n');
+    });
+    const chrome = join(temp('bin'), 'chrome');
+    if (chromeExists) writeFileSync(chrome, '');
+    ctx.env = { ...ctx.env, ROSTER_CHROME: chrome };
+    figureGuide(ctx, 'x');
+    return { calls, shim: join(archifyHome(ctx.env, archifyVersion(ctx.root)), 'roster-chrome'), chrome };
+  }
+
+  test('Chrome が在れば、旗つきで起こす script を Archify の folder に置き、ARCHIFY_CHROME で渡す', () => {
+    const { calls, shim, chrome } = run(true);
+    expect(calls[0]).toContain(`ARCHIFY_CHROME=${shim}`);
+    expect(readFileSync(shim, 'utf8')).toBe(chromeShim(chrome));
+    expect(statSync(shim).mode & 0o111).toBe(0o111);
+  });
+
+  test('Chrome が無ければ渡さない（Archify が自分で探す）', () => {
+    const { calls, shim } = run(false);
+    expect(calls[0]?.some(a => a.startsWith('ARCHIFY_CHROME='))).toBe(false);
+    expect(existsSync(shim)).toBe(false);
+  });
+
+  test('script は exec で Chrome に替わり、keychain の旗を前に足して引数を渡す（path の \' も崩さない）', async () => {
+    const dir = temp('shim');
+    const log = join(dir, 'args.txt');
+    const chrome = join(dir, 'it\'s chrome');
+    writeFileSync(chrome, `#!/bin/sh\necho "$$" > '${log}'\nfor a in "$@"; do echo "$a" >> '${log}'; done\n`, { mode: 0o755 });
+    const shim = join(dir, 'roster-chrome');
+    writeFileSync(shim, chromeShim(chrome), { mode: 0o755 });
+    const child = spawn(shim, ['--remote-debugging-pipe', 'a b'], { stdio: 'ignore' });
+    await new Promise(resolve => child.on('exit', resolve));
+    const [pid, ...args] = readFileSync(log, 'utf8').trimEnd().split('\n');
+    expect(Number(pid)).toBe(child.pid);
+    expect(args).toEqual(['--use-mock-keychain', '--password-store=basic', '--remote-debugging-pipe', 'a b']);
   });
 });
 
