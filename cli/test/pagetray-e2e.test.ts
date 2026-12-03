@@ -1,5 +1,6 @@
-// cli と本物の置き場（pagetray）のつなぎの試験。$ROSTER_E2E_PAGES_URL に動いている pagetray の URL がある時だけ流す
-// （CI の pagetray-e2e.yml。手元では docs-site の開発のページの「pagetray（ページの置き場のサーバー）とのつなぎ」）。
+// cli と本物の置き場（artifact-shelf）とメッセージの記録（pagetray）のつなぎの試験。$ROSTER_E2E_PAGES_URL に動いている artifact-shelf の URL がある時だけ流す
+// （CI の pagetray-e2e.yml。手元では docs-site の開発のページの「artifact-shelf と pagetray とのつなぎ」）。
+// 送った記録は $ROSTER_E2E_MESSAGES_URL の pagetray に送る（無ければ $ROSTER_E2E_PAGES_URL。1 つの口で両方を持つ pagetray 2.x に向けて流す時）。
 // ほかの試験は偽の置き場（helpers.ts の FakeStore）で流すので、API の形（URL・引数の名・JSON の欄）のずれはここで見つける。
 // 置き場には、いつも生成した client で新しい API（pagetray 1.0.0 から。送った記録は 1.1.0 から）に送る。置き場は file・返事・レビューの印・送った記録をみな持つので、版で試験を選ばない。
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
@@ -23,6 +24,7 @@ import { pagetrayClient } from '../src/commands/store.ts';
 import type { Review } from '../src/reviews.ts';
 
 const URL = process.env.ROSTER_E2E_PAGES_URL ?? '';
+const MESSAGES = process.env.ROSTER_E2E_MESSAGES_URL || URL;
 /** PNG の頭の 8 byte と、少しの中身。 */
 const PNG = Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.from('つなぎの試験の図')]);
 
@@ -30,7 +32,7 @@ const PNG = Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.from('
 function setup() {
   const w = world();
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'roster-e2e-pages-')));
-  const real = (ctx: Context, env: NodeJS.ProcessEnv = {}): Context => ({ ...ctx, exec, clients: { ...ctx.clients, pagetray: url => pagetrayClient(url) }, env: { ...ctx.env, ROSTER_PAGES_URL: URL, ROSTER_PAGES_DIR: dir, ...env } });
+  const real = (ctx: Context, env: NodeJS.ProcessEnv = {}): Context => ({ ...ctx, exec, clients: { ...ctx.clients, pagetray: url => pagetrayClient(url) }, env: { ...ctx.env, ROSTER_PAGES_URL: URL, ROSTER_MESSAGES_URL: MESSAGES, ROSTER_PAGES_DIR: dir, ...env } });
   const html = join(dir, 'src.html');
   const put = async (ctx: Context, kind: string, text: string, key?: string): Promise<string> => {
     writeFileSync(html, text);
@@ -278,7 +280,7 @@ describe.skipIf(URL === '')('cli と pagetray のつなぎ（送った記録）'
     const old: Sent = { at: log[0]?.at ?? '', key: 'K-40', heading: 'done', from: 'SWE K-40: 計画と実装', to: 'file:tpm', text: `【done】${'長'.repeat(9000)}`, id: 'old-1', sender: { key: 'K-40' }, recipient: { key: TPM_PARTY } };
     copyMessageRecord(s.tpm, old);
     await messageRecordsSettled();
-    const client = pagetrayClient(URL);
+    const client = pagetrayClient(MESSAGES);
     const api = pagetrayApi();
     const list = async () => (await client.send(new api.ListMessagesCommand({ project: s.project, sort: 'sentAt' }))).messages ?? [];
     const found = await list();

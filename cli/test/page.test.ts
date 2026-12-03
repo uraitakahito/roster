@@ -641,10 +641,10 @@ describe('置き場の既定', () => {
     expect(pagesDir({ ROSTER_PAGES_DIR: '/p' })).toBe('/p');
     expect(pagesDir({ XDG_DATA_HOME: '/d' })).toBe('/d/roster/pages');
     expect(pagesUrl({})).toBe(BASE);
-    // 送った記録の写しの置き場は、無ければページの置き場と同じ（AI-59 で pagetray に分かれる）。
-    expect(messagesUrl({})).toBe(BASE);
-    expect(messagesUrl({ ROSTER_PAGES_URL: 'http://127.0.0.1:9000/' })).toBe('http://127.0.0.1:9000');
-    expect(messagesUrl({ ROSTER_MESSAGES_URL: 'http://127.0.0.1:8806/' })).toBe('http://127.0.0.1:8806');
+    // 送った記録の写しの先は pagetray（127.0.0.1:8806）。ページの置き場（artifact-shelf）の URL には倣わない（AI-59）。
+    expect(messagesUrl({})).toBe('http://127.0.0.1:8806');
+    expect(messagesUrl({ ROSTER_PAGES_URL: 'http://127.0.0.1:9000/' })).toBe('http://127.0.0.1:8806');
+    expect(messagesUrl({ ROSTER_MESSAGES_URL: 'http://127.0.0.1:9006/' })).toBe('http://127.0.0.1:9006');
   });
 
   test('古い在り処（.local/share/tpm）が本物の folder なら止め、symlink なら新しい在り処を使う', () => {

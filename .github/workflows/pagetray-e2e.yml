@@ -1,40 +1,44 @@
 name: pagetray-e2e
-# cli と本物の置き場のサーバー（別の repo の pagetray）のつなぎ。API の形のずれをここで見つける。
-# サーバーの試験・image の確かめ・弱点の見張りは、pagetray の repo の CI が流す。
+# cli と本物のサーバー（ページの置き場は別の repo の artifact-shelf、メッセージの記録は別の repo の pagetray。AI-59 で分けた）のつなぎ。API の形のずれをここで見つける。
+# サーバーの試験・image の確かめ・弱点の見張りは、artifact-shelf と pagetray の repo の CI が流す。
 on:
   push:
     branches: [main]
-    paths: [cli/**, .node-version, .castlist-version, .pagetray-version, .github/workflows/pagetray-e2e.yml]
+    paths: [cli/**, .node-version, .castlist-version, .artifact-shelf-version, .pagetray-version, .github/workflows/pagetray-e2e.yml]
   pull_request:
-    paths: [cli/**, .node-version, .castlist-version, .pagetray-version, .github/workflows/pagetray-e2e.yml]
+    paths: [cli/**, .node-version, .castlist-version, .artifact-shelf-version, .pagetray-version, .github/workflows/pagetray-e2e.yml]
 permissions:
   contents: read
 jobs:
   e2e:
-    # castlist は .castlist-version の、pagetray は .pagetray-version の版（運用で起こす版。動いている版と違う間は、docs-site の operations.md の「起こす」に書く）の image に向けて流す。
-    # pagetray は PAGETRAY_CASTLIST_URL で同じ docker の network の castlist に送り手を聞く（castlist の container の名でつなぐ）。
-    # roster（castlist にも pagetray にも生成した client で送る）で、pagetray-e2e の試験と castlist-e2e の試験を流す。
+    # castlist は .castlist-version の、artifact-shelf は .artifact-shelf-version の、pagetray は .pagetray-version の版（運用で起こす版。動いている版と違う間は、docs-site の operations.md の「起こす」に書く）の image に向けて流す。
+    # artifact-shelf と pagetray は、それぞれ ARTIFACT_SHELF_CASTLIST_URL・PAGETRAY_CASTLIST_URL で同じ docker の network の castlist に送り手を聞く（castlist の container の名でつなぐ）。
+    # roster（castlist にも artifact-shelf にも pagetray にも生成した client で送る）で、pagetray-e2e の試験と castlist-e2e の試験を流す。
     # image は arm64 だけなので、arm64 の runner で流す。
     runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v7
-      - name: image を、digest で取って起こす（castlist は 127.0.0.1:8812、pagetray は 127.0.0.1:8811）
+      - name: image を、digest で取って起こす（castlist は 127.0.0.1:8812、artifact-shelf は 127.0.0.1:8811、pagetray は 127.0.0.1:8813）
         run: |
           pin() { pinned=$(cat "$1"); echo "${pinned%%@*} ${pinned#*@}"; }   # v<版> sha256:<digest>
           read -r castlist_version castlist_digest < <(pin .castlist-version)
-          read -r pages_version pages_digest < <(pin .pagetray-version)
+          read -r shelf_version shelf_digest < <(pin .artifact-shelf-version)
+          read -r messages_version messages_digest < <(pin .pagetray-version)
           docker network create e2e-next
           # volume は付けない（新しい server は、空の /data に新しい DB を作る。今の volume では起こさない決まり）。
           docker run -d --name=e2e-castlist --network=e2e-next -p 127.0.0.1:8812:8080 "ghcr.io/uraitakahito/castlist@$castlist_digest"
           docker run -d --name=e2e-pages --network=e2e-next -p 127.0.0.1:8811:8080 \
-            -e PAGETRAY_CASTLIST_URL=http://e2e-castlist:8080 "ghcr.io/uraitakahito/pagetray@$pages_digest"
+            -e ARTIFACT_SHELF_CASTLIST_URL=http://e2e-castlist:8080 "ghcr.io/uraitakahito/artifact-shelf@$shelf_digest"
+          docker run -d --name=e2e-messages --network=e2e-next -p 127.0.0.1:8813:8080 \
+            -e PAGETRAY_CASTLIST_URL=http://e2e-castlist:8080 "ghcr.io/uraitakahito/pagetray@$messages_digest"
           # 起きた物の版が、書いた版と同じか（版は /healthz の version。字のまま比べる: grep -F。版の . を正規表現にしない）。
-          for port in 8812 8811; do
+          for port in 8812 8811 8813; do
             for _ in $(seq 1 40); do curl -fsS "http://127.0.0.1:$port/healthz" > "healthz-$port.json" && break; sleep 0.5; done
             cat "healthz-$port.json"; echo
           done
           grep -qF "\"version\":\"${castlist_version#v}\"" healthz-8812.json
-          grep -qF "\"version\":\"${pages_version#v}\"" healthz-8811.json
+          grep -qF "\"version\":\"${shelf_version#v}\"" healthz-8811.json
+          grep -qF "\"version\":\"${messages_version#v}\"" healthz-8813.json
       - uses: pnpm/action-setup@v6
         with:
           package_json_file: cli/package.json
@@ -50,9 +54,11 @@ jobs:
         # $ROSTER_E2E_* が無いと、これらの試験は飛ばされる（ふだんの pnpm test）。ここでは必ず渡す。
         env:
           ROSTER_E2E_PAGES_URL: http://127.0.0.1:8811
+          ROSTER_E2E_MESSAGES_URL: http://127.0.0.1:8813
           ROSTER_E2E_CASTLIST_URL: http://127.0.0.1:8812
         run: pnpm exec vitest run test/pagetray-e2e.test.ts test/castlist-e2e.test.ts
       - if: always()
         run: |
           docker logs e2e-castlist
           docker logs e2e-pages
+          docker logs e2e-messages

@@ -225,10 +225,10 @@ export ROSTER_EFFORT=medium
 | 環境変数 | 決める物 | 無いとき |
 |---|---|---|
 | `ROSTER_PAGES_DIR` | 控えの folder（置いた・読んだページと file を roster を動かす機械に写す所。前の置き場の folder と同じ） | `$XDG_DATA_HOME/roster/pages`（`$XDG_DATA_HOME` も無ければ `~/.local/share/roster/pages`） |
-| `ROSTER_PAGES_URL` | 置き場の URL（container の port の publish と同じにする） | `http://127.0.0.1:8801` |
-| `ROSTER_MESSAGES_URL` | 送った記録の写し（PutMessage）を置く先の URL。AI-59 で、ページと file は artifact-shelf（8801）に、メッセージの記録は pagetray（新しい口）に分かれる | `ROSTER_PAGES_URL` と同じ |
+| `ROSTER_PAGES_URL` | ページの置き場（artifact-shelf）の URL（container の port の publish と同じにする） | `http://127.0.0.1:8801` |
+| `ROSTER_MESSAGES_URL` | 送った記録の写し（PutMessage）を置く先、メッセージの記録のサーバー（pagetray 3.0.0 から）の URL。AI-59 で、ページと file は artifact-shelf（8801）に、メッセージの記録は pagetray（8806）に分かれた。`ROSTER_PAGES_URL` には倣わない | `http://127.0.0.1:8806` |
 
-- `roster` は置き場に、pagetray 1.0.0 からの API（`/api/…`）で頼む。頼むのは、定義から生成した client（[開発](/development/#生成した-clientcastlistpagetray-の定義から)）。ページの本文と file の中身だけは URL の手の道なので、curl で取る（`roster page path`・`roster file path`・取り込みの見比べ）。
+- `roster` は置き場（artifact-shelf）とメッセージの記録（pagetray）に、pagetray 1.0.0 からの API（`/api/…`。artifact-shelf は同じ道と JSON を引き継いだ）で頼む。頼むのは、定義から生成した client（[開発](/development/#生成した-clientcastlistpagetray-の定義から)）。ページの本文と file の中身だけは URL の手の道なので、curl で取る（`roster page path`・`roster file path`・取り込みの見比べ）。
 - 置き場が応えなければ、頼む物の答えで「置き場が応えません」と出る。呼ぶ操作を持たない古い版の置き場（`NotFound` でない 404。`UnknownOperationException` か誤りの型の無い 404）なら「置き場が、この roster の呼ぶ操作を持たない」と出る（[運用](/operations/#版を上げる)）。
 - 頼む物はどれも 1 度だけ送り（送り直さない）、10 秒まで待つ。`AWS_MAX_ATTEMPTS` などの `AWS_*` の環境変数と `~/.aws/config` は読まない。
 

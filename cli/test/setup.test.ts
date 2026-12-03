@@ -8,7 +8,7 @@ import { PassThrough } from 'node:stream';
 import { askFrom, DNS_CREATE, serviceRuns, setup, type SetupDeps } from '../src/commands/setup.ts';
 import type { Context } from '../src/context.ts';
 import type { ExecResult } from '../src/exec.ts';
-import { pinnedImage } from '../src/images.ts';
+import { pinnedImage, type PinnedName } from '../src/images.ts';
 import { world, type World } from './helpers.ts';
 
 const CASTLIST = 'http://127.0.0.1:8802';
@@ -17,7 +17,7 @@ const repo = join(import.meta.dirname, '..', '..');
 /** 試験用の roster の repo（版の file だけを写す）。worktree なら .git を file にする。 */
 function fakeRoot(worktree = false): string {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'roster-setup-root-')));
-  for (const name of ['castlist', 'pagetray', 'callboard', 'nats']) copyFileSync(join(repo, `.${name}-version`), join(root, `.${name}-version`));
+  for (const name of ['castlist', 'artifact-shelf', 'pagetray', 'callboard', 'nats']) copyFileSync(join(repo, `.${name}-version`), join(root, `.${name}-version`));
   if (worktree) writeFileSync(join(root, '.git'), 'gitdir: /x/.git/worktrees/y\n');
   else mkdirSync(join(root, '.git'));
   return root;
@@ -28,12 +28,13 @@ const box = (name: string, state: 'running' | 'stopped', reference: string): Exe
 const noContainer = (name: string): ExecResult => ({ status: 1, stdout: '', stderr: `Error: container not found: ${name}` });
 const noVolume = (name: string): ExecResult => ({ status: 1, stdout: '', stderr: `Error: volume not found: ${name}` });
 
-const CONTAINERS = ['castlist.box', 'castlist', 'roster-nats', 'pagetray.box', 'pagetray', 'callboard'];
-const VOLUMES = ['castlist-data-v1', 'roster-nats-data', 'pagetray-data-v1'];
+const CONTAINERS = ['castlist.box', 'castlist', 'roster-nats', 'artifact-shelf.box', 'pagetray.box', 'pagetray', 'callboard'];
+const VOLUMES = ['castlist-data-v1', 'roster-nats-data', 'artifact-shelf-data-v1', 'pagetray-data-v2'];
 const REFS: Record<string, string> = {
   'castlist.box': 'ghcr.io/uraitakahito/castlist:v2.2.2',
   'roster-nats': 'nats:2.15.3',
-  'pagetray.box': 'ghcr.io/uraitakahito/pagetray:v2.1.1',
+  'artifact-shelf.box': 'ghcr.io/uraitakahito/artifact-shelf:v1.0.0',
+  'pagetray.box': 'ghcr.io/uraitakahito/pagetray:v3.0.0',
   'callboard': 'ghcr.io/uraitakahito/callboard:v1.12.0',
 };
 
@@ -51,7 +52,7 @@ interface Machine {
 const PRESENT: Machine = {
   system: 'running',
   domains: ['box', 'waggle'],
-  containers: { 'castlist.box': 'running', 'roster-nats': 'running', 'pagetray.box': 'running', 'callboard': 'running' },
+  containers: { 'castlist.box': 'running', 'roster-nats': 'running', 'artifact-shelf.box': 'running', 'pagetray.box': 'running', 'callboard': 'running' },
   volumes: VOLUMES,
 };
 
@@ -92,7 +93,7 @@ function fakes(answer = 'y', web = true): Fakes {
     get: url => Promise.resolve(!web
       ? undefined
       : url.endsWith(':8803/')
-        ? { status: 200, body: '<p>つながっています 版 2.2.2</p><p>つながっています 版 2.1.1</p>' }
+        ? { status: 200, body: '<p>つながっています 版 2.2.2</p><p>つながっています 版 1.0.0</p><p>つながっています 版 3.0.0</p>' }
         : { status: 200, body: '{"status":"ok"}' }),
   };
 }
@@ -153,10 +154,10 @@ describe('roster setup: 今の機械（みな在って動いている）', () =>
   });
 
   test('止まっている物は「止まっている（起こす）」と分け、DevOps の物には注を添えて聞く（N なら何も打たない）', async () => {
-    const { w, ctx } = setupWorld({ ...PRESENT, containers: { ...PRESENT.containers, 'pagetray.box': 'stopped' } });
+    const { w, ctx } = setupWorld({ ...PRESENT, containers: { ...PRESENT.containers, 'artifact-shelf.box': 'stopped' } });
     const f = fakes('');
     const r = await setup(ctx, { check: false }, f);
-    expect(w.printed).toContain('5. pagetray（ページの置き場）: 止まっている（起こす）');
+    expect(w.printed).toContain('5. artifact-shelf（ページの置き場）: 止まっている（起こす）');
     expect(w.printed.join('\n')).toContain('DevOps Engineer 担当が手入れで止めているかもしれない');
     expect(f.asked).toHaveLength(1);
     expect(r).toEqual({ lines: ['何も打っていません'], status: 1 });
@@ -164,13 +165,12 @@ describe('roster setup: 今の機械（みな在って動いている）', () =>
   });
 
   test('前の名の container だけが在れば「在る」と読み、新しい名で作らない（止まっていれば前の名で起こす）', async () => {
-    const { w, ctx } = setupWorld({ ...PRESENT, containers: { 'castlist': 'stopped', 'roster-nats': 'running', 'pagetray': 'running', 'callboard': 'running' } });
+    const { w, ctx } = setupWorld({ ...PRESENT, containers: { 'castlist': 'stopped', 'roster-nats': 'running', 'artifact-shelf.box': 'running', 'pagetray.box': 'running', 'callboard': 'running' } });
     const r = await setup(ctx, { check: false }, fakes());
     expect(r.status).toBe(0);
     expect(changes(w)).toEqual(['container start castlist']);
     const text = w.printed.join('\n');
     expect(text).toContain('前の名 castlist で動かしている');
-    expect(text).toContain('前の名 pagetray で動かしている');
     // castlist は Product Manager の物なので、infra.jsonl には残さない。
     expect(infraLines(ctx)).toEqual([]);
   });
@@ -189,25 +189,27 @@ describe('roster setup: 新しい機械', () => {
     expect(w.printed.join('\n')).toContain('管理者のパスワードを聞きます');
   });
 
-  test('みな無い: 順に作り（image は版と digest で名指す）、NATS・pagetray・callboard の手を via: setup で infra.jsonl に残す', async () => {
+  test('みな無い: 順に作り（image は版と digest で名指す）、NATS・artifact-shelf・pagetray・callboard の手を via: setup で infra.jsonl に残す', async () => {
     const { w, ctx } = setupWorld({ system: 'running', domains: [] });
     const f = fakes();
     const r = await setup(ctx, { check: false }, f);
     expect(r.status).toBe(0);
     expect(f.ttyCalls).toEqual([[...DNS_CREATE]]);
-    const img = (n: 'castlist' | 'pagetray' | 'callboard' | 'nats'): string => pinnedImage(ctx.root, n);
+    const img = (n: PinnedName): string => pinnedImage(ctx.root, n);
     expect(changes(w)).toEqual([
       'container volume create castlist-data-v1',
       `container run -d --name castlist.box -p 127.0.0.1:8802:8080 -v castlist-data-v1:/data -m 200M -c 1 ${img('castlist')}`,
       'container volume create roster-nats-data',
       `container run -d --name roster-nats -p 127.0.0.1:4222:4222 -v roster-nats-data:/data -v ${join(ctx.root, 'nats')}:/etc/nats:ro ${img('nats')} -c /etc/nats/nats-server.conf`,
-      'container volume create pagetray-data-v1',
-      `container run -d --name pagetray.box -p 127.0.0.1:8801:8080 -p 127.0.0.1:8800:8080 -v pagetray-data-v1:/data -m 200M -c 1 -e PAGETRAY_CASTLIST_URL=http://castlist.box:8080 ${img('pagetray')}`,
-      `container run -d --name callboard -p 127.0.0.1:8803:8080 -m 200M -c 1 -e CALLBOARD_CASTLIST_URL=http://castlist.box:8080 -e CALLBOARD_PAGETRAY_URL=http://pagetray.box:8080 -e CALLBOARD_EXCHANGES_SINCE=2026-11-20T12:00:00Z ${img('callboard')}`,
+      'container volume create artifact-shelf-data-v1',
+      `container run -d --name artifact-shelf.box -p 127.0.0.1:8801:8080 -p 127.0.0.1:8800:8080 -v artifact-shelf-data-v1:/data -m 200M -c 1 -e ARTIFACT_SHELF_CASTLIST_URL=http://castlist.box:8080 ${img('artifact-shelf')}`,
+      'container volume create pagetray-data-v2',
+      `container run -d --name pagetray.box -p 127.0.0.1:8806:8080 -v pagetray-data-v2:/data -m 200M -c 1 -e PAGETRAY_CASTLIST_URL=http://castlist.box:8080 ${img('pagetray')}`,
+      `container run -d --name callboard -p 127.0.0.1:8803:8080 -m 200M -c 1 -e CALLBOARD_CASTLIST_URL=http://castlist.box:8080 -e CALLBOARD_ARTIFACT_SHELF_URL=http://artifact-shelf.box:8080 -e CALLBOARD_PAGETRAY_URL=http://pagetray.box:8080 -e CALLBOARD_EXCHANGES_SINCE=2026-11-20T12:00:00Z ${img('callboard')}`,
     ]);
-    for (const n of ['castlist', 'pagetray', 'callboard', 'nats'] as const) expect(img(n)).toMatch(/:[0-9v.]+@sha256:[0-9a-f]{64}$/);
+    for (const n of ['castlist', 'artifact-shelf', 'pagetray', 'callboard', 'nats'] as const) expect(img(n)).toMatch(/:[0-9v.]+@sha256:[0-9a-f]{64}$/);
     const records = infraLines(ctx);
-    expect(records.map(l => l.env)).toEqual(['nats', 'nats', 'pagetray', 'pagetray', 'callboard']);
+    expect(records.map(l => l.env)).toEqual(['nats', 'nats', 'artifact-shelf', 'artifact-shelf', 'pagetray', 'pagetray', 'callboard']);
     expect(records.every(l => l.via === 'setup' && l.status === 0 && l.role === undefined)).toBe(true);
     expect(r.lines.at(-1)).toBe('準備ができました。TPM 担当を起こせます（roster start）');
   });
@@ -222,7 +224,7 @@ describe('roster setup: 新しい機械', () => {
     expect(f.asked).toEqual([]);
   });
 
-  test('container system が止まっていれば、起こしてから 2〜6 を見て、もう 1 度聞く', async () => {
+  test('container system が止まっていれば、起こしてから 2〜7 を見て、もう 1 度聞く', async () => {
     const { w, ctx } = setupWorld({ ...PRESENT, system: 'stopped', domains: [] });
     const f = fakes();
     f.tty = (cmd, args) => {
@@ -245,7 +247,7 @@ describe('roster setup: 新しい機械', () => {
     expect(r.lines.at(-1)).toContain('済んだ手は在るので飛ばします');
     const made = changes(w);
     expect(made.at(-1)).toBe('container volume create roster-nats-data');
-    expect(made.some(c => c.includes('pagetray'))).toBe(false);
+    expect(made.some(c => c.includes('artifact-shelf') || c.includes('pagetray'))).toBe(false);
     expect(infraLines(ctx).map(l => [l.env, l.status])).toEqual([['nats', 1]]);
   });
 
@@ -283,18 +285,32 @@ describe('roster setup: 新しい機械', () => {
     expect(w.printed.join('\n')).toContain('Apple Container を入れてから');
   });
 
-  test('確かめで callboard の入口が「つながっています」を 2 つ出さなければ 1（名で引けていない）', async () => {
+  test('確かめで callboard の入口が「つながっています」を 3 つ出さなければ 1（名で引けていない）', async () => {
     const { ctx } = setupWorld(PRESENT);
     const f = fakes();
-    f.get = url => Promise.resolve(url.endsWith(':8803/') ? { status: 200, body: '<p>届きません</p>' } : { status: 200, body: '{}' });
+    // castlist と pagetray には届くが、artifact-shelf に届かない（分けた後の入口は 3 節）。
+    f.get = url => Promise.resolve(url.endsWith(':8803/') ? { status: 200, body: '<p>つながっています</p><p>届きません</p><p>つながっています</p>' } : { status: 200, body: '{}' });
     const r = await setup(ctx, { check: false }, f);
     expect(r.status).toBe(1);
     expect(r.lines.join('\n')).toContain('DNS の domain box');
   });
 });
 
+describe('roster setup: 分ける前の callboard（AI-59 の review-11）', () => {
+  test('入口が 2 節ともつながっていて 3 つに足りない時は、DNS でなく CALLBOARD_ARTIFACT_SHELF_URL の無い callboard と案内する', async () => {
+    const { ctx } = setupWorld(PRESENT);
+    const f = fakes();
+    f.get = url => Promise.resolve(url.endsWith(':8803/') ? { status: 200, body: '<p>つながっています 版 2.2.2</p><p>つながっています 版 2.1.1</p>' } : { status: 200, body: '{}' });
+    const r = await setup(ctx, { check: true }, f);
+    expect(r.status).toBe(1);
+    const text = r.lines.join('\n');
+    expect(text).toContain('CALLBOARD_ARTIFACT_SHELF_URL が無い');
+    expect(text).not.toContain('DNS の domain box');
+  });
+});
+
 describe('roster setup: 前の名と、確かめの URL・[y/N] の読み（review-5）', () => {
-  test('前の名の castlist の後ろで pagetray を作る時は、作る前に止める（前の名は DNS で引けず、作ってもつながらない）', async () => {
+  test('前の名の castlist の後ろで artifact-shelf を作る時は、作る前に止める（前の名は DNS で引けず、作ってもつながらない）', async () => {
     const { w, ctx } = setupWorld({ ...PRESENT, containers: { 'castlist': 'running', 'roster-nats': 'running', 'callboard': 'running' }, volumes: VOLUMES });
     const r = await setup(ctx, { check: false }, fakes());
     expect(r.status).toBe(1);
@@ -302,32 +318,33 @@ describe('roster setup: 前の名と、確かめの URL・[y/N] の読み（revi
     expect(changes(w)).toEqual([]);
   });
 
-  test('前の名の pagetray の後ろで callboard を作る時も止める', async () => {
-    const { w, ctx } = setupWorld({ ...PRESENT, containers: { 'castlist.box': 'running', 'roster-nats': 'running', 'pagetray': 'running' } });
+  test('前の名 pagetray の container（ページも持っていた 2.x）は、メッセージの記録の段の「在る」と読まない（AI-59）', async () => {
+    const { w, ctx } = setupWorld({ ...PRESENT, containers: { 'castlist.box': 'running', 'roster-nats': 'running', 'artifact-shelf.box': 'running', 'pagetray': 'running', 'callboard': 'running' } });
     const r = await setup(ctx, { check: true }, fakes());
-    expect(r.status).toBe(1);
-    expect(w.printed.join('\n')).toContain('この container は pagetray.box の名でつなぐが、今は前の名 pagetray で動かしている');
+    expect(r.status).toBe(10);
+    expect(w.printed).toContain('6. pagetray（メッセージの記録）: 無い（作る）');
+    expect(w.printed.join('\n')).not.toContain('前の名 pagetray');
   });
 
   test('前の名が在って確かめが通らない時は、案内で前の名を先に挙げる', async () => {
-    const { ctx } = setupWorld({ ...PRESENT, containers: { 'castlist.box': 'running', 'roster-nats': 'running', 'pagetray': 'running', 'callboard': 'running' } });
+    const { ctx } = setupWorld({ ...PRESENT, containers: { 'castlist': 'running', 'roster-nats': 'running', 'artifact-shelf.box': 'running', 'pagetray.box': 'running', 'callboard': 'running' } });
     const f = fakes();
-    f.get = url => Promise.resolve(url.endsWith(':8803/') ? { status: 200, body: '<p>つながっています</p><p>届きません</p>' } : { status: 200, body: '{}' });
+    f.get = url => Promise.resolve(url.endsWith(':8803/') ? { status: 200, body: '<p>届きません</p><p>つながっています</p><p>つながっています</p>' } : { status: 200, body: '{}' });
     const r = await setup(ctx, { check: false }, f);
     expect(r.status).toBe(1);
-    expect(r.lines.join('\n')).toContain('前の名（pagetray）で動かしている container がある');
+    expect(r.lines.join('\n')).toContain('前の名（castlist）で動かしている container がある');
   });
 
-  test('確かめの URL は roster が使う URL（$ROSTER_PAGES_URL・$ROSTER_CALLBOARD_URL）', async () => {
-    const { ctx } = setupWorld(PRESENT, { env: { ROSTER_PAGES_URL: 'http://127.0.0.1:9801', ROSTER_CALLBOARD_URL: 'http://127.0.0.1:9803' } });
+  test('確かめの URL は roster が使う URL（$ROSTER_PAGES_URL・$ROSTER_MESSAGES_URL・$ROSTER_CALLBOARD_URL）', async () => {
+    const { ctx } = setupWorld(PRESENT, { env: { ROSTER_PAGES_URL: 'http://127.0.0.1:9801', ROSTER_MESSAGES_URL: 'http://127.0.0.1:9806', ROSTER_CALLBOARD_URL: 'http://127.0.0.1:9803' } });
     const seen: string[] = [];
     const f = fakes();
     f.get = (url) => {
       seen.push(url);
-      return Promise.resolve(url.endsWith(':9803/') ? { status: 200, body: 'つながっています つながっています' } : { status: 200, body: '{}' });
+      return Promise.resolve(url.endsWith(':9803/') ? { status: 200, body: 'つながっています つながっています つながっています' } : { status: 200, body: '{}' });
     };
     expect((await setup(ctx, { check: true }, f)).status).toBe(0);
-    expect(seen).toEqual(['http://127.0.0.1:8802/healthz', 'http://127.0.0.1:9801/healthz', 'http://127.0.0.1:9803/']);
+    expect(seen).toEqual(['http://127.0.0.1:8802/healthz', 'http://127.0.0.1:9801/healthz', 'http://127.0.0.1:9806/healthz', 'http://127.0.0.1:9803/']);
   });
 
   test('[y/N] で入力が終わった（Ctrl-D）時は N と読む（何も打たない）', async () => {
@@ -356,6 +373,7 @@ describe('roster setup: 起こし方が運用の docs の 1 行と同じ', () =>
 
   test.each([
     ['castlist', 'castlist.box', ['127.0.0.1:8802:8080', '127.0.0.1:<port>:8080']],
+    ['artifact-shelf', 'artifact-shelf.box', []],
     ['pagetray', 'pagetray.box', []],
     ['nats', 'roster-nats', [`${join(ctx.root, 'nats')}:/etc/nats:ro`, '<この repo の checkout>/nats:/etc/nats:ro']],
   ] as const)('%s', (key, name, swap) => {

@@ -1,5 +1,5 @@
 // roster setup: 新しい機械で、Product Manager が 1 度打つ準備の命令（t-85wv の plan-4）。
-// container system・DNS の domain box・castlist・NATS・pagetray・callboard の、無い物だけを順に作り、最後に callboard の入口で名でつながるかを確かめる。
+// container system・DNS の domain box・castlist・NATS・artifact-shelf・pagetray・callboard の、無い物だけを順に作り、最後に callboard の入口で名でつながるかを確かめる。
 // 管理者の権限で動く道を狭くする決め（plan-4 の要 #0〜#6）:
 //   #0 打つのは TPM 担当を起こす project の folder（config.jsonc と castlist の設定が無ければ、何も作らずに断る）。
 //   #1 打てるのは Product Manager の端末だけ（Claude Code の中・担当の席・端末でない時は、ここで断る。guard も止める: guard.ts の setupCall）。
@@ -7,14 +7,14 @@
 //   #3 作る・起こすだけ。止める・消す・作り直す・版を上げるはしない。前の名の container も「在る」と読む。
 //   #4 先に一覧を見せ、[y/N]（既定は N）で聞く。
 //   #5 image は版の file の版と digest で名指す（images.ts）。
-//   #6 NATS・pagetray・callboard を作る手は、手続き（roster infra run）の外の道。打った 1 行を infra.jsonl に、via: setup を付けて残す。
+//   #6 NATS・artifact-shelf・pagetray・callboard を作る手は、手続き（roster infra run）の外の道。打った 1 行を infra.jsonl に、via: setup を付けて残す。
 // --check は見るだけ（読むだけの命令しか打たない）。担当の席からも打てる。
 import { spawnSync } from 'node:child_process';
 import { existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { CASTLIST_CONTAINER, CASTLIST_VOLUME, callboardUrl, castlistRunArgs, castlistUrl, LEGACY_CASTLIST_CONTAINER } from '../castlist.ts';
-import { pagesUrl } from './store.ts';
+import { messagesUrl, pagesUrl } from './store.ts';
 import type { Context } from '../context.ts';
 import { envOf } from '../env.ts';
 import { pinnedImage, sameImage, type PinnedName } from '../images.ts';
@@ -98,8 +98,9 @@ interface Row {
 
 /** 唯一の sudo の手（#2）。 */
 export const DNS_CREATE: readonly string[] = ['sudo', 'container', 'system', 'dns', 'create', 'box'];
-/** 置き場（pagetray）と画面（callboard）の口。運用の docs の「起こす」と同じ。 */
-const PAGETRAY_PORTS = ['8801', '8800'];
+/** ページの置き場（artifact-shelf）・メッセージの記録（pagetray）・画面（callboard）の口。運用の docs の「起こす」と同じ。 */
+const SHELF_PORTS = ['8801', '8800'];
+const PAGETRAY_PORT = '8806';
 const CALLBOARD_PORT = '8803';
 const DEVOPS_NOTE = 'DevOps Engineer 担当が手入れで止めているかもしれない（TPM 担当に聞いてから起こすのがよい）';
 
@@ -199,13 +200,14 @@ const isWorktree = (root: string): boolean => {
  * 段 3〜6 の container を作って起こす命令の語。運用の docs の「起こす」と同じ形（docs の 1 行と同じかは、試験 setup.test.ts が docs の字を読んで当てる）。
  * castlist は castlist.ts の castlistRunArgs（止まっている時の 1 行と同じ在り処）。
  */
-export function serviceRuns(ctx: Pick<Context, 'root' | 'now'>, url: string): Record<'castlist' | 'nats' | 'pagetray' | 'callboard', string[]> {
+export function serviceRuns(ctx: Pick<Context, 'root' | 'now'>, url: string): Record<'castlist' | 'nats' | 'artifact-shelf' | 'pagetray' | 'callboard', string[]> {
   return {
-    castlist: castlistRunArgs(ctx.root, url),
-    nats: ['container', 'run', '-d', '--name', 'roster-nats', '-p', '127.0.0.1:4222:4222', '-v', 'roster-nats-data:/data', '-v', `${join(ctx.root, 'nats')}:/etc/nats:ro`, pinnedImage(ctx.root, 'nats'), '-c', '/etc/nats/nats-server.conf'],
-    pagetray: ['container', 'run', '-d', '--name', 'pagetray.box', ...PAGETRAY_PORTS.flatMap(p => ['-p', `127.0.0.1:${p}:8080`]), '-v', 'pagetray-data-v1:/data', '-m', '200M', '-c', '1', '-e', `PAGETRAY_CASTLIST_URL=http://${CASTLIST_CONTAINER}:8080`, pinnedImage(ctx.root, 'pagetray')],
+    'castlist': castlistRunArgs(ctx.root, url),
+    'nats': ['container', 'run', '-d', '--name', 'roster-nats', '-p', '127.0.0.1:4222:4222', '-v', 'roster-nats-data:/data', '-v', `${join(ctx.root, 'nats')}:/etc/nats:ro`, pinnedImage(ctx.root, 'nats'), '-c', '/etc/nats/nats-server.conf'],
+    'artifact-shelf': ['container', 'run', '-d', '--name', 'artifact-shelf.box', ...SHELF_PORTS.flatMap(p => ['-p', `127.0.0.1:${p}:8080`]), '-v', 'artifact-shelf-data-v1:/data', '-m', '200M', '-c', '1', '-e', `ARTIFACT_SHELF_CASTLIST_URL=http://${CASTLIST_CONTAINER}:8080`, pinnedImage(ctx.root, 'artifact-shelf')],
+    'pagetray': ['container', 'run', '-d', '--name', 'pagetray.box', '-p', `127.0.0.1:${PAGETRAY_PORT}:8080`, '-v', 'pagetray-data-v2:/data', '-m', '200M', '-c', '1', '-e', `PAGETRAY_CASTLIST_URL=http://${CASTLIST_CONTAINER}:8080`, pinnedImage(ctx.root, 'pagetray')],
     // 返事の先を付け始めた時刻。新しい機械には前の頼みが無いので、作る時刻でよい（plan-4 の気になる所）。
-    callboard: ['container', 'run', '-d', '--name', 'callboard', '-p', `127.0.0.1:${CALLBOARD_PORT}:8080`, '-m', '200M', '-c', '1', '-e', `CALLBOARD_CASTLIST_URL=http://${CASTLIST_CONTAINER}:8080`, '-e', 'CALLBOARD_PAGETRAY_URL=http://pagetray.box:8080', '-e', `CALLBOARD_EXCHANGES_SINCE=${ctx.now().toISOString().replace(/\.\d+Z$/, 'Z')}`, pinnedImage(ctx.root, 'callboard')],
+    'callboard': ['container', 'run', '-d', '--name', 'callboard', '-p', `127.0.0.1:${CALLBOARD_PORT}:8080`, '-m', '200M', '-c', '1', '-e', `CALLBOARD_CASTLIST_URL=http://${CASTLIST_CONTAINER}:8080`, '-e', 'CALLBOARD_ARTIFACT_SHELF_URL=http://artifact-shelf.box:8080', '-e', 'CALLBOARD_PAGETRAY_URL=http://pagetray.box:8080', '-e', `CALLBOARD_EXCHANGES_SINCE=${ctx.now().toISOString().replace(/\.\d+Z$/, 'Z')}`, pinnedImage(ctx.root, 'callboard')],
   };
 }
 
@@ -252,8 +254,10 @@ function survey(ctx: Context, url: string): { rows: Row[], deferred: boolean, le
       precheck: () => isWorktree(ctx.root) ? `roster を worktree（${ctx.root}）から動かしています。NATS は roster の nats/ の設定を mount するので、worktree を消すと設定を失います。roster の本体の checkout の cli/bin/roster で打ち直してください` : undefined,
       run: () => runs.nats,
     },
-    { title: '5. pagetray（ページの置き場）', name: 'pagetray.box', legacy: 'pagetray', volume: 'pagetray-data-v1', pinned: 'pagetray', env: 'pagetray', precheck: reaches(CASTLIST_CONTAINER), run: () => runs.pagetray },
-    { title: '6. callboard（画面）', name: 'callboard', pinned: 'callboard', env: 'callboard', precheck: reaches(CASTLIST_CONTAINER, 'pagetray.box'), run: () => runs.callboard },
+    { title: '5. artifact-shelf（ページの置き場）', name: 'artifact-shelf.box', volume: 'artifact-shelf-data-v1', pinned: 'artifact-shelf', env: 'artifact-shelf', precheck: reaches(CASTLIST_CONTAINER), run: () => runs['artifact-shelf'] },
+    // pagetray は 3.0.0 からメッセージの記録だけを持つ（AI-59）。前の名 pagetray の container は、ページも持っていた 2.x の物なので、この段の「在る」と読まない。
+    { title: '6. pagetray（メッセージの記録）', name: 'pagetray.box', volume: 'pagetray-data-v2', pinned: 'pagetray', env: 'pagetray', precheck: reaches(CASTLIST_CONTAINER), run: () => runs.pagetray },
+    { title: '7. callboard（画面）', name: 'callboard', pinned: 'callboard', env: 'callboard', precheck: reaches(CASTLIST_CONTAINER), run: () => runs.callboard },
   ];
   for (const s of services) {
     const row = serviceRow(ctx, s);
@@ -272,25 +276,28 @@ function render(rows: Row[], deferred: boolean): string[] {
     for (const n of r.notes) out.push(`    注: ${n}`);
     if (r.blocked !== undefined) out.push(`    止まる: ${r.blocked}`);
   }
-  if (deferred) out.push('2〜6 は、container system を起こしてから見る（起こした後に、もう 1 度一覧を出して聞く）');
+  if (deferred) out.push('2〜7 は、container system を起こしてから見る（起こした後に、もう 1 度一覧を出して聞く）');
   return out;
 }
 
-/** 名でつながるかの確かめ（段 7。読むだけ）。起こしたばかりの物は、少し待つ。 */
+/** 名でつながるかの確かめ（段 8。読むだけ）。起こしたばかりの物は、少し待つ。 */
 async function verify(ctx: Context, deps: SetupDeps, url: string, legacy: string[]): Promise<{ lines: string[], ok: boolean }> {
-  // 見る URL は、roster が使う URL（$ROSTER_PAGES_URL・$ROSTER_CALLBOARD_URL で替えた機械でも合う。review-5 の指摘 3）。
+  // 見る URL は、roster が使う URL（$ROSTER_PAGES_URL・$ROSTER_MESSAGES_URL・$ROSTER_CALLBOARD_URL で替えた機械でも合う。review-5 の指摘 3）。
   const checks: Array<{ name: string, url: string, test: (r: { status: number, body: string }) => boolean, want: string }> = [
     { name: 'castlist の /healthz', url: new URL('/healthz', url).toString(), test: r => r.status === 200, want: '200' },
-    { name: 'pagetray の /healthz', url: `${pagesUrl(ctx.env)}/healthz`, test: r => r.status === 200, want: '200' },
+    { name: 'artifact-shelf の /healthz', url: `${pagesUrl(ctx.env)}/healthz`, test: r => r.status === 200, want: '200' },
+    { name: 'pagetray の /healthz', url: `${messagesUrl(ctx.env)}/healthz`, test: r => r.status === 200, want: '200' },
     {
-      name: 'callboard の入口（castlist と pagetray に、container の名でつながるか）',
+      name: 'callboard の入口（castlist・artifact-shelf・pagetray に、container の名でつながるか）',
       url: `${callboardUrl(ctx)}/`,
-      test: r => r.status === 200 && (r.body.match(/つながっています/g) ?? []).length >= 2,
-      want: '「つながっています」が 2 つ（castlist・pagetray）',
+      test: r => r.status === 200 && (r.body.match(/つながっています/g) ?? []).length >= 3,
+      want: '「つながっています」が 3 つ（castlist・artifact-shelf・pagetray）',
     },
   ];
-  const lines: string[] = ['7. 確かめ:'];
+  const lines: string[] = ['8. 確かめ:'];
   let ok = true;
+  /** callboard の入口の答え（分けていない callboard かを見分ける）。 */
+  let entrance: { status: number, body: string } | undefined;
   for (const c of checks) {
     let r = await deps.get(c.url);
     for (let i = 0; i < 10 && (r === undefined || !c.test(r)); i++) {
@@ -299,10 +306,14 @@ async function verify(ctx: Context, deps: SetupDeps, url: string, legacy: string
     }
     const pass = r !== undefined && c.test(r);
     ok &&= pass;
+    if (c === checks.at(-1)) entrance = r;
     const now = r === undefined ? 'つながらない' : `状態 ${r.status}`;
     lines.push(`    ${pass ? '通った' : '通らない'}: ${c.name}（${c.url}・${now}${pass ? '' : `・見たい物: ${c.want}`}）`);
   }
-  if (!ok && legacy.length > 0) lines.push(`    前の名（${legacy.join('・')}）で動かしている container がある。前の名は DNS で引けないので、callboard からは届かない。運用の「版を上げる」で新しい名にして起こし直す`);
+  // 入口が 2 節（castlist・pagetray）とも「つながっています」で「届きません」が無いのは、CALLBOARD_ARTIFACT_SHELF_URL の無い（分ける前に作った）callboard（AI-59 の review-11）。
+  const unsplit = entrance?.status === 200 && (entrance.body.match(/つながっています/g) ?? []).length === 2 && !entrance.body.includes('届きません');
+  if (!ok && unsplit) lines.push('    callboard の入口が 2 節だけで、どちらもつながっている。callboard に CALLBOARD_ARTIFACT_SHELF_URL が無い（分ける前に作った物）見込みが高い。運用の「画面のサーバー」の「聞く先」のとおりに作り直す');
+  else if (!ok && legacy.length > 0) lines.push(`    前の名（${legacy.join('・')}）で動かしている container がある。前の名は DNS で引けないので、callboard からは届かない。運用の「版を上げる」で新しい名にして起こし直す`);
   else if (!ok) lines.push('    callboard の入口だけが通らない時は、container の間で名が引けていない（DNS の domain box）見込みが高い。container system dns list を見る');
   return { lines, ok };
 }
@@ -373,7 +384,7 @@ export async function setup(ctx: Context, options: { check: boolean }, deps: Set
       const v = await verify(ctx, deps, url, legacy);
       return { lines: [...v.lines, v.ok ? '準備ができました。TPM 担当を起こせます（roster start）' : '確かめが通りません。上の「通らない」を見てください'], status: v.ok ? 0 : 1 };
     }
-    // container system を起こした: 2〜6 を見て、もう 1 度聞く。
+    // container system を起こした: 2〜7 を見て、もう 1 度聞く。
   }
   return { lines: ['container system を起こしても、一覧が進みません。container system status を見てください'], status: 1 };
 }

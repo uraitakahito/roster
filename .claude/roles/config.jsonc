@@ -32,9 +32,10 @@
     ],
   },
   "infra": {
-    // ページの置き場（別の repo の pagetray の image で動かす container と、DB を置く volume）。
-    // 止めると担当はページを置けず、volume を消すと置かれたページの記録（役割・workspace の ID）が消える。
-    // 起こし方は docs-site の運用のページの「ページの置き場（pagetray）」と、pagetray の docs の「動かす」（https://uraitakahito.github.io/pagetray/run.html）。
+    // メッセージの記録（別の repo の pagetray の image で動かす container と、DB を置く volume）。pagetray は 3.0.0 から送った記録だけを持つ（AI-59）。
+    // ページの置き場は artifact-shelf（環境 artifact-shelf。その repo の .claude/roles/config.jsonc が宣言する）。
+    // 止めると送った記録が pagetray に抜け、volume を消すと記録が消える。pagetray-data* は、切り替えの前の DB の控え pagetray-data-v1（ページも入っている）も守る。
+    // 起こし方は docs-site の運用のページの「メッセージの記録（pagetray）」と、pagetray の docs の「動かす」（https://uraitakahito.github.io/pagetray/run.html）。
     // guard の当て方は docs-site の設定のページの「環境の手続き」。要るところだけ:
     // - 項目は命令の語で当て、末尾に * の語は前方一致（pagetray-data* は volume の pagetray-data-v1 と -v の値 pagetray-data-v1:/data に当たる）。
     //   container の命令の旗はそろえてから当てるので、--name=…・--volume …・--mount …,source=… も、--name …・-v … の項目で当たる。
