@@ -7,7 +7,7 @@ import { basename } from 'node:path';
 import { appendAudit } from '../audits.ts';
 import type { Context } from '../context.ts';
 import { recordGateStop, recordWait } from '../evidence.ts';
-import { addIncident, foldIntoIncident, incidentLine, incidentType, INCIDENT_TYPES, readIncidents, tagLines } from '../incidents.ts';
+import { addIncident, foldIntoIncident, incidentLine, incidentType, INCIDENT_TYPES, ownIncidents, requireLedger, tagLines } from '../incidents.ts';
 import { message, ROLES, TPM_TITLE, WAIT, WAIT_CLOSE, WAIT_NEXT_BRIEF, WAIT_NEXT_BRIEF_LEAD, WAIT_SEAT_CLOSE, type HeadingId, type WaitKind } from '../protocol.ts';
 import { isRepoSeat, readRole, repoSeats, requireRole, requireSelf, requireTpm, requireTpmSide, writeRole, type RoleRecord, type TpmRecord } from '../roster.ts';
 import { latestReview, patchReview, pullKey, readReviews, reviewNote, VERDICTS } from '../reviews.ts';
@@ -847,6 +847,8 @@ export const PM_HAND = 'pm-hand';
  */
 export function wait(ctx: Context, kind: WaitKind, what: string, options: { hand?: boolean } = {}): string[] {
   if (options.hand === true && kind !== 'pm') throw new TpmError('--hand は roster wait pm だけに付ける（Product Manager に手の操作を頼んだ回）');
+  // 台帳に書く回は、状態を替える前に、台帳が使えるかを見る（使えなければ何も書かずに止める。AI-61）。
+  if (options.hand === true) requireLedger(ctx);
   const text = WAIT[kind](what);
   const address = showWait(ctx, text);
   const before = ctx.state.read<WaitRecord>(waitFile(address));
@@ -856,7 +858,8 @@ export function wait(ctx: Context, kind: WaitKind, what: string, options: { hand
     return [`状態: ${text}`];
   }
   const asked = before?.kind === 'pm' && before.hand !== undefined
-    ? readIncidents(ctx).find(i => i.n === before.hand && i.source === 'pm-hand' && i.status === 'open')
+    // 移す前の --hand の番号は、移した時に振り直した project では was の番号（AI-61）。
+    ? ownIncidents(ctx).find(i => (i.was?.n ?? i.n) === before.hand && i.source === 'pm-hand' && i.status === 'open')
     : undefined;
   if (asked !== undefined) {
     const folded = foldIntoIncident(ctx, asked, `打ち直し: ${what}`, what);
@@ -872,10 +875,13 @@ export function wait(ctx: Context, kind: WaitKind, what: string, options: { hand
  * 「残り」「残っている物」が「なし」でなければ、台帳に入れる（振るか捨てるかを決めるまで、見直しに出続ける）。入れた行を返す。
  * 【end】の「残っている物」は、同じ Key の未決の【done】の「残り」があれば、そのいちばん新しい件に寄せる（中身が重なることが多いため）。
  */
+/** 「残り」「残っている物」が「なし」か（台帳に入れない）。 */
+const noneLeft = (text: string): boolean => /^(なし|無し)/.test(text.trim());
+
 function keepRemaining(ctx: Context, self: RoleRecord, heading: 'done' | 'end', text: string): string[] {
-  if (/^(なし|無し)/.test(text.trim())) return [];
+  if (noneLeft(text)) return [];
   const done = heading === 'end'
-    ? readIncidents(ctx).filter(i => i.source === 'remaining' && i.status === 'open' && i.key === self.key && i.text.startsWith('【done】')).at(-1)
+    ? ownIncidents(ctx).filter(i => i.source === 'remaining' && i.status === 'open' && i.key === self.key && i.text.startsWith('【done】')).at(-1)
     : undefined;
   if (done !== undefined) {
     foldIntoIncident(ctx, done, `【end】の残り: ${text}`, text);
@@ -928,6 +934,7 @@ async function sentOrNot(send: () => Promise<string>): Promise<string> {
  */
 export async function reportIncident(ctx: Context, options: IncidentOptions): Promise<string[]> {
   const type = incidentType(options.type);
+  requireLedger(ctx);
   const checked = await unlessQueueDown(() => sender(ctx));
   const self = checked instanceof QueueDownError ? requireSelf(ctx) : checked;
   const incident = addIncident(ctx, { key: self.key, source: 'report', text: options.text, type, tags: options.tags, severe: options.severe });
@@ -1140,6 +1147,8 @@ export async function reportDone(ctx: Context, options: DoneOptions): Promise<st
   notAuditor(self, 'roster report done');
   const remaining = required(options.remaining, '--remaining（残り）');
   const decisions = required(options.decisions, '--decisions（決めてほしいこと）');
+  // 「残り」を台帳に入れる回は、課題管理・送りより前に、台帳が使えるかを見る（途中で止まって、打ち直しで記録が 2 重にならないように。AI-61）。
+  if (!noneLeft(remaining)) requireLedger(ctx);
   const kind = DONE_KINDS[options.kind];
   const naming = options.briefs !== undefined && options.briefs.length > 0;
   // 名指した時は、引き当てが誤りで止まれば送らない。名指さない時の数えは案内のためだけなので、連携の道具が誤りで止まっても送る（今までどおり）。
@@ -1189,6 +1198,7 @@ export async function reportEnd(ctx: Context, options: EndOptions): Promise<stri
   const seats = self.role === 'tech-lead' ? repoSeats(ctx, self.key) : [];
   if (seats.length > 0) throw new TpmError(`repo の席が名簿に残っています（${seats.map(r => r.key).join('・')}）。【end】は送っていません。席ごとに roster seat dismiss <名> で片付けの指示を送り、【end】を受けて roster seat close <名> で閉じてから、打ち直してください（居場所の無い席は、そのまま roster seat close <名> で閉じる）`);
   const left = required(options.left, '--left（残っている物）');
+  if (!noneLeft(left)) requireLedger(ctx);
   const checked = assertMerged(ctx, options.prs, options.prs.length === 0 ? undefined : options.unchecked);
   const body = `成果: ${options.url ?? 'なし'}／merge した PR: ${options.prs.join(' ') || 'なし'}／消した worktree: ${options.removed.join(' ') || 'なし'}／残っている物: ${left}${checked}`;
   await notRepeatToBoss(ctx, self, 'end', body, END_TAIL);

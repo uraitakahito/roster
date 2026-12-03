@@ -1,8 +1,12 @@
-// 台帳: 思わぬ出来事（信頼性・安全性・効率性が落ちた時）を 1 件 1 ファイルで覚える。状態の folder の incidents/<番号>.jsonc。
+// 台帳: 思わぬ出来事（信頼性・安全性・効率性が落ちた時）を 1 件 1 ファイルで覚える。
+// 機械に 1 つ: 状態の folder の親（~/.local/state/roster）の ledger/incidents/<番号>.jsonc。どの project の席も同じ台帳に書き、件は project の欄を持つ（AI-61）。
+// 前は project ごとの状態の folder の incidents/ にあった。roster incident migrate が 1 度だけ ledger/ に移す（ledger-migrate.ts）。
 // 書くのは事実だけ（何が起きたか）。原因は、後で監査の担当が調べる。中身は roster を動かす機械の外に写さない。
+import { basename, dirname, join } from 'node:path';
 import type { Context } from './context.ts';
 import { actor } from './evidence.ts';
 import { TpmError } from './skill-sets.ts';
+import { projectStateDirsIn, State } from './state.ts';
 
 /** 出来事の種類（`--type` の値）と、出す字。 */
 export const INCIDENT_TYPES = { reliability: '信頼性', safety: '安全性', efficiency: '効率性' } as const;
@@ -33,6 +37,10 @@ export const STATUS_LABEL: Record<IncidentStatus, string> = { open: '未決', as
 export interface Incident {
   n: number
   at: string
+  /** 件の project の状態の folder の名（-Users-me-projects-ai など。basename(ctx.state.dir)）。件の記録は、台帳の隣のこの folder にある。 */
+  project: string
+  /** 移した時に番号が替わった件の、元の project と番号（roster incident migrate が書く）。 */
+  was?: { project: string, n: number }
   /** 出来事のあった課題の Key（TPM 担当の手の操作などは tpm）。 */
   key: string
   /** 書いた担当の課題の Key（TPM 担当は tpm）と役割。 */
@@ -67,23 +75,133 @@ export interface Incident {
 
 const fileOf = (n: number): string => `incidents/${n}.jsonc`;
 
-/** 台帳の全件を番号の順に返す。 */
-export function readIncidents(ctx: Context): Incident[] {
-  return ctx.state.list('incidents')
-    .map(name => ctx.state.read<Incident>(`incidents/${name}.jsonc`))
+/** 台帳の folder: 状態の folder の親の ledger（本番は ~/.local/state/roster/ledger）。$ROSTER_STATE を一時の folder にした試験は、台帳も一時の folder に閉じる。 */
+export const ledgerDir = (ctx: Pick<Context, 'state'>): string => join(dirname(ctx.state.dir), 'ledger');
+
+/** 台帳の folder を読み書きする State。 */
+export const ledger = (ctx: Pick<Context, 'state'>): State => new State(ledgerDir(ctx));
+
+/** 自分の project の名（状態の folder の名）。件の project の欄に書く。 */
+export const projectName = (ctx: Pick<Context, 'state'>): string => basename(ctx.state.dir);
+
+/** 件の project の状態の folder（台帳の隣）。 */
+export const projectStateOf = (ctx: Pick<Context, 'state'>, project: string): State => new State(join(dirname(ctx.state.dir), project));
+
+/** 移しの印（ledger/migrated.jsonc）。done は済み、undoing は戻している（書く命令を断る）。 */
+export interface LedgerMark {
+  status: 'done' | 'undoing'
+  at: string
+  by: { by: string, role: string }
+  /** 番号を残した project。 */
+  keep: string
+  /** 番号を振り直した件の、初めの番号（振り直した件が無ければ無い）。 */
+  start?: number
+  /** project ごとの、移した件数。 */
+  counts: Record<string, number>
+  /** 番号を振り直した件: 元の project と番号 → 新しい番号。 */
+  renumbered: { project: string, was: number, n: number }[]
+  /** 移した時の、古い folder の件ごとの中身の hash（`<project>#<番号>` → sha256）。roster incident migrate --check と --undo が比べる。 */
+  hashes: Record<string, string>
+  /** --undo が古い folder に書き戻した、印の後の件（台帳の番号 → 件の project の古い folder の番号）。打ち直しで 2 度書かないため。 */
+  undone?: { n: number, project: string, to: number }[]
+}
+
+/** 移しの印。無ければ undefined。 */
+export const readMark = (ctx: Pick<Context, 'state'>): LedgerMark | undefined => ledger(ctx).read<LedgerMark>('migrated.jsonc');
+
+/** 移す前の、project ごとの古い台帳（状態の folder の incidents/）に件がある project の状態の folder。 */
+export function legacyLedgers(ctx: Pick<Context, 'state'>): string[] {
+  return projectStateDirsIn(dirname(ctx.state.dir)).filter(d => new State(d).list('incidents').length > 0);
+}
+
+/** 移しの最中の文（鍵が在り、済みの印がまだ無い）。 */
+export const MIGRATING = '台帳を 1 つの folder（ledger/）に移しています（済みの印がまだ無い）。数分待って、同じ命令を打ち直してください';
+/** 移しがまだの文（印も鍵も無い。roster の版を上げたが、まだ誰も移していない）。 */
+export const NOT_MIGRATED = '台帳の移し（roster incident migrate）がまだです。何も書いていません。roster ask tpm で TPM 担当に知らせ、移した後に同じ命令を打ち直してください';
+/** 戻している最中の文（印が undoing）。 */
+export const UNDOING = '台帳を戻しています（roster incident migrate --undo の後）。TPM 担当の知らせを待ってから、同じ命令を打ち直してください';
+
+/**
+ * 台帳が使えない訳。使えれば undefined。
+ * 印が undoing の時と、印が無く、古い台帳（状態の folder の incidents/）に件がある時（移す前・移しの最中）。
+ * 古い件の無い機械（新しく入れた機械・試験の一時の folder）は、移す物が無いので印無しで使える。
+ */
+export function ledgerBlocked(ctx: Pick<Context, 'state'>): string | undefined {
+  const mark = readMark(ctx);
+  if (mark?.status === 'undoing') return UNDOING;
+  if (mark === undefined && legacyLedgers(ctx).length > 0) return ledger(ctx).read('migrating.lock') === undefined ? NOT_MIGRATED : MIGRATING;
+  return undefined;
+}
+
+/** 台帳に書く命令の入口で打つ: 使えなければ、何も書かずに止める（課題管理・状態・送り・台帳のどれより前に打つ）。 */
+export function requireLedger(ctx: Pick<Context, 'state'>): void {
+  const blocked = ledgerBlocked(ctx);
+  if (blocked !== undefined) throw new TpmError(blocked);
+}
+
+/** 台帳の全件（どの project の物も）を番号の順に返す。 */
+export function readIncidents(ctx: Pick<Context, 'state'>): Incident[] {
+  const l = ledger(ctx);
+  return l.list('incidents')
+    .map(name => l.read<Incident>(`incidents/${name}.jsonc`))
     .filter(i => i !== undefined)
     .sort((a, b) => a.n - b.n);
 }
 
+/** 自分の project の件だけ。 */
+export const ownIncidents = (ctx: Pick<Context, 'state'>): Incident[] => readIncidents(ctx).filter(i => i.project === projectName(ctx));
+
 /** 番号の件を読む。無ければ止まる。 */
-export function requireIncident(ctx: Context, n: number): Incident {
-  const incident = ctx.state.read<Incident>(fileOf(n));
-  if (incident === undefined) throw new TpmError(`台帳に #${n} はありません（roster incident review --all で見る）`);
+export function requireIncident(ctx: Pick<Context, 'state'>, n: number): Incident {
+  const incident = ledger(ctx).read<Incident>(fileOf(n));
+  if (incident === undefined) throw new TpmError(`台帳に #${n} はありません（roster incident review --all --all-projects で見る）`);
   return incident;
 }
 
+/**
+ * 件の番号の字を、今の番号にする: `7`・`#7`、移した時に番号が替わった件の元の番号 `web-capture#3`（`<project の名の終わり>#<元の番号>`）。
+ * project の名は、状態の folder の名の全体か、その終わりの語（`-` の後）。2 つ以上の project に当たれば、名の全体を求めて止める。
+ */
+export function incidentNumber(ctx: Pick<Context, 'state'>, value: string): number {
+  const plain = /^#?([1-9]\d*)$/.exec(value);
+  if (plain?.[1] !== undefined) return Number(plain[1]);
+  const old = /^(.+)#([1-9]\d*)$/.exec(value);
+  if (old?.[1] === undefined || old[2] === undefined) throw new TpmError(`件の番号を書いてください（7・#7、移す前の番号なら web-capture#3）: ${value}`);
+  const projects = oldProjects(ctx, old[1]);
+  if (projects.length > 1) throw new TpmError(`${old[1]} は 2 つ以上の project に当たります: ${projects.join('・')}。名の全体で書いてください（${projects[0] ?? ''}#${old[2]}）`);
+  const hit = oldNumber(ctx, value);
+  if (hit === undefined) throw new TpmError(`移す前の番号 ${value} に当たる件がありません（番号を振り直したのは、番号を残した project の外の件だけ。残した project の件は、番号のまま #${old[2]}）`);
+  return hit;
+}
+
+/** 移す前の番号の project の名（全体か終わりの語）に当たる、番号を振り直した project。 */
+function oldProjects(ctx: Pick<Context, 'state'>, name: string): string[] {
+  const renumbered = readMark(ctx)?.renumbered ?? [];
+  return [...new Set(renumbered.map(r => r.project))].filter(p => p === name || p.endsWith(`-${name}`));
+}
+
+/** `<project>#<元の番号>` が、移した時に振り直した件にただ 1 つ当たれば、その今の番号。当たらなければ（Key の `roster#330` など）undefined。 */
+export function oldNumber(ctx: Pick<Context, 'state'>, value: string): number | undefined {
+  const old = /^(.+)#([1-9]\d*)$/.exec(value);
+  if (old?.[1] === undefined || old[2] === undefined) return undefined;
+  const projects = oldProjects(ctx, old[1]);
+  if (projects.length !== 1) return undefined;
+  const was = Number(old[2]);
+  return readMark(ctx)?.renumbered.find(r => r.project === projects[0] && r.was === was)?.n;
+}
+
 /** 件を書き直す。 */
-export const writeIncident = (ctx: Context, incident: Incident): void => ctx.state.write(fileOf(incident.n), incident);
+export const writeIncident = (ctx: Pick<Context, 'state'>, incident: Incident): void => ledger(ctx).write(fileOf(incident.n), incident);
+
+/**
+ * 扱いを決める（tag・振る・調べない・済み）のは、件の project の TPM 担当か Auditor だけ。ほかの project の席なら止める。
+ * Auditor は 1 つの project でだけ起こす決まりなので、どの project の件も決められる。
+ */
+export function requireOwnIncident(ctx: Pick<Context, 'state' | 'env'>, incidents: Incident[], isAuditor: boolean): void {
+  if (isAuditor) return;
+  const others = incidents.filter(i => i.project !== projectName(ctx));
+  if (others.length > 0) throw new TpmError(`ほかの project の件です: ${others.map(i => `#${i.n}（${i.project}）`).join('・')}。どれも書き替えていません。扱いを決めるのは、件の project の TPM 担当か Auditor です`);
+}
 
 /** tag の字。空白と , を含まない短い字にする（一覧で 1 語に見えるように）。 */
 export function assertTags(tags: string[]): string[] {
@@ -102,8 +220,10 @@ export type NewIncident = Pick<Incident, 'key' | 'source' | 'text'> & Partial<Pi
  */
 export function addIncident(ctx: Context, fields: NewIncident): Incident {
   if (fields.text.trim() === '') throw new TpmError('起きた事実を 1 行で書いてください');
+  requireLedger(ctx);
   const base = {
     at: ctx.now().toISOString(),
+    project: projectName(ctx),
     key: fields.key,
     ...actor(ctx.env),
     source: fields.source,
@@ -114,9 +234,10 @@ export function addIncident(ctx: Context, fields: NewIncident): Incident {
     severe: fields.severe ?? false,
     status: 'open' as const,
   };
+  const l = ledger(ctx);
   for (let n = Math.max(0, ...readIncidents(ctx).map(i => i.n)) + 1; ; n++) {
     const incident: Incident = { n, ...base };
-    if (ctx.state.create(fileOf(n), incident)) return incident;
+    if (l.create(fileOf(n), incident)) return incident;
   }
 }
 
@@ -132,12 +253,14 @@ export function foldIntoIncident(ctx: Context, incident: Incident, more: string,
 }
 
 /** 件の 1 行（`#7 [重い] 効率性 t-8zuk 11-21 09:53「…」tag: 権限`）。 */
-export function incidentLine(i: Incident): string {
+export function incidentLine(i: Incident, here?: string): string {
   const kind = i.type !== undefined ? INCIDENT_TYPES[i.type] : i.source === 'pm-hand' ? 'PM の手' : '残り';
   const extra = [
     ...(i.tags.length === 0 ? [] : [`tag: ${i.tags.join('・')}`]),
     ...(i.msg === undefined ? [] : [`msg: ${i.msg}`]),
     ...(i.timeline === undefined ? [] : [`時系列: ${i.timeline}`]),
+    // ほかの project の件が混じる一覧（--all-projects・Auditor）では、件の記録をどの project の folder で読むかを出す。
+    ...(here === undefined || i.project === here ? [] : [`project: ${i.project}`]),
     ...(i.status === 'open' ? [] : [`${STATUS_LABEL[i.status]}${[i.to, i.pr, i.lesson, i.why].filter(v => v !== undefined).map(v => `: ${v}`).join('')}`]),
   ];
   return `#${i.n}${i.severe ? ' [重い]' : ''} ${kind} ${i.key} ${i.at.slice(5, 16).replace('T', ' ')}「${i.text}」${extra.map(e => ` ${e}`).join('')}`;
@@ -156,9 +279,11 @@ export function tagLines(ctx: Context, incident: Incident): string[] {
   });
 }
 
-/** 未決の件数の 1 行（TPM 担当の名簿の終わりに出す）。未決が無ければ空。 */
+/** 未決の件数の 1 行（TPM 担当の名簿の終わりに出す。自分の project の件だけ）。未決が無ければ空。台帳が使えない間は、その訳の 1 行。 */
 export function openLine(ctx: Context): string[] {
-  const open = readIncidents(ctx).filter(i => i.status === 'open');
+  const blocked = ledgerBlocked(ctx);
+  if (blocked !== undefined) return [`台帳: ${blocked}`];
+  const open = ownIncidents(ctx).filter(i => i.status === 'open');
   if (open.length === 0) return [];
   const severe = open.filter(i => i.severe).length;
   return [`台帳: 未決 ${open.length} 件${severe === 0 ? '' : `（重い ${severe}）`}。roster incident review で見る`];

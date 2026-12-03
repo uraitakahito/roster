@@ -4,7 +4,7 @@
 import { callboardUrl, castlistUrl } from '../castlist.ts';
 import type { Context } from '../context.ts';
 import type { GateStop, GuardStop, WaitChange } from '../evidence.ts';
-import { incidentLine, readIncidents, requireIncident, writeIncident, type Incident } from '../incidents.ts';
+import { incidentLine, incidentNumber, oldNumber, projectName, projectStateOf, readIncidents, requireIncident, requireLedger, writeIncident, type Incident } from '../incidents.ts';
 import { HEADINGS, type HeadingId } from '../protocol.ts';
 import { isStaffKey, repoSeatKeys, staffKey, subjectOfStaffKey } from '../roster.ts';
 import { TpmError } from '../skill-sets.ts';
@@ -12,6 +12,7 @@ import type { TrackerWrite } from '../tracker/recorded.ts';
 import { returnedIds, seenTimes, type Seen } from '../seen.ts';
 import { profileUrl, seatActorsAt } from './castlist-read.ts';
 import { putPage } from './page.ts';
+import { roleOf } from './infra.ts';
 
 /** 件の前後を拾う分の既定。 */
 export const DEFAULT_MINUTES = 30;
@@ -147,7 +148,7 @@ export function collect(ctx: Context, key: string, window?: { from: string, to: 
   for (const r of ctx.state.lines<InfraRun>('infra.jsonl').filter(l => l.key === key)) {
     events.push({ at: r.at, kind: 'infra', who: key, what: `${r.env}: ${r.command.join(' ')}`, notes: [`exit ${r.status}`], seat: key });
   }
-  for (const i of readIncidents(ctx).filter(i => mine(i.key))) {
+  for (const i of readIncidents(ctx).filter(i => i.project === projectName(ctx) && mine(i.key))) {
     events.push({ at: i.at, kind: '台帳', who: i.by, what: incidentLine(i), notes: [], seat: i.by });
   }
   return events
@@ -230,7 +231,12 @@ ${rows.join('\n')}
 export async function incidentTimeline(ctx: Context, target: string, options: { minutes?: number } = {}): Promise<string[]> {
   const minutes = options.minutes ?? DEFAULT_MINUTES;
   if (!Number.isFinite(minutes) || minutes <= 0) throw new TpmError('--minutes は 1 以上の数にしてください');
-  const n = /^#?([1-9]\d*)$/.exec(target)?.[1];
+  // 件を名指した時は、件に時系列の URL を書くので、台帳が使えない間はページを置く前に止める。
+  // 数・#数は件の番号。<字>#<数> は、移した時に振り直した件の元の番号に当たる時だけ件で、当たらなければ Key（roster#330 など）。
+  const plain = /^#?[1-9]\d*$/.test(target);
+  if (plain) requireLedger(ctx);
+  const n = plain ? String(incidentNumber(ctx, target)) : oldNumber(ctx, target)?.toString();
+  if (n !== undefined && !plain) requireLedger(ctx);
   let incident: Incident | undefined;
   let events: TimelineEvent[];
   let title: string;
@@ -244,10 +250,12 @@ export async function incidentTimeline(ctx: Context, target: string, options: { 
   else {
     incident = requireIncident(ctx, Number(n));
     key = incident.key;
-    const trigger = incident.msg === undefined ? undefined : ctx.state.lines<Sent>('log.jsonl').find(l => l.id === incident?.msg);
+    // 件の記録は、件の project の状態の folder にある（ほかの project の件なら、その folder を読む。ページは今の席の project に置く）。
+    const home = incident.project === projectName(ctx) ? ctx : { ...ctx, state: projectStateOf(ctx, incident.project) };
+    const trigger = incident.msg === undefined ? undefined : home.state.lines<Sent>('log.jsonl').find(l => l.id === incident?.msg);
     const center = Date.parse(trigger?.at ?? incident.at);
     const window = { from: trigger === undefined ? '' : new Date(center - minutes * 60_000).toISOString(), to: new Date(center + minutes * 60_000).toISOString() };
-    events = collect(ctx, key, window, incident.msg);
+    events = collect(home, key, window, incident.msg);
     title = `台帳 #${incident.n}（${key}）の時系列`;
     lead = [
       `件: ${incidentLine(incident)}`,
@@ -265,5 +273,7 @@ export async function incidentTimeline(ctx: Context, target: string, options: { 
   }
   const { url } = await putPage(ctx, { text: render(title, lead, events, actors?.cells) }, 'timeline', key);
   if (incident !== undefined) writeIncident(ctx, { ...incident, timeline: url });
-  return [`時系列を置いた（${events.length} 行）: ${url}`, ...(incident === undefined ? [] : [`件に結んだ: #${incident.n}`])];
+  // 番号は機械に 1 つなので、ほかの project の件なら、その project を名指す（古い番号のつもりで打った席が気づくように）。
+  const elsewhere = incident !== undefined && incident.project !== projectName(ctx) && roleOf(ctx.env) !== 'auditor' ? [`件の project: ${incident.project}（この席の project と違う。番号は機械に 1 つ。移す前の番号なら <project>#<番号> で名指す）`] : [];
+  return [`時系列を置いた（${events.length} 行）: ${url}`, ...(incident === undefined ? [] : [`件に結んだ: #${incident.n}`]), ...elsewhere];
 }
