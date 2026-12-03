@@ -7,7 +7,7 @@ import type { Command } from 'commander';
 import { appendAudit, daysSince, lastReport, pendingReports, readAudits, staleReport, type AuditEvent } from '../audits.ts';
 import { createContext, type Context } from '../context.ts';
 import { recordGateStop } from '../evidence.ts';
-import { readIncidents, requireIncident } from '../incidents.ts';
+import { ledgerBlocked, readIncidents, requireIncident } from '../incidents.ts';
 import { AUDIT_KEY, modelStatus, ROLES, WAIT } from '../protocol.ts';
 import { readRole, writeRole, type RoleRecord, type TpmRecord } from '../roster.ts';
 import { resolveSettings } from '../settings.ts';
@@ -119,7 +119,9 @@ export function auditBegin(ctx: Context, numbers: string[]): string[] {
       'Product Manager に「/clear を打ってから、もう 1 度 /audit を呼んでください」と頼んで、ここで止まってください。',
     ].join('\n'));
   }
-  const incidents = numbers.map(n => requireIncident(ctx, numberOf(n)).n);
+  const blocked = ledgerBlocked(ctx);
+  if (blocked !== undefined) throw new TpmError(`監査は始めていません。${blocked}`);
+  const incidents = numbers.map(n => requireIncident(ctx, numberOf(ctx, n)).n);
   appendAudit(ctx, { kind: 'begin', incidents });
   const all = readIncidents(ctx);
   const open = all.filter(i => i.status === 'open');

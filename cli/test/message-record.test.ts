@@ -107,7 +107,9 @@ describe('送った記録を置き場に写す', () => {
 
   test('写しは $ROSTER_MESSAGES_URL の pagetray に送る（無ければ 127.0.0.1:8806）。ページは $ROSTER_PAGES_URL のまま（AI-59）', async () => {
     const w = await started();
+    // 送った先を、client ごとに控える（メッセージの記録は pagetray の client、ページは artifact-shelf の client）。
     const bases: string[] = [];
+    const shelves: string[] = [];
     const watched = (ctx: Context, env: NodeJS.ProcessEnv): Context => ({
       ...ctx,
       env: { ...ctx.env, ...env },
@@ -116,6 +118,10 @@ describe('送った記録を置き場に写す', () => {
         pagetray: (base: string) => {
           bases.push(base);
           return ctx.clients.pagetray(base);
+        },
+        artifactShelf: (base: string) => {
+          shelves.push(base);
+          return ctx.clients.artifactShelf(base);
         },
       },
     });
@@ -130,7 +136,8 @@ describe('送った記録を置き場に写す', () => {
     const html = join(realpathSync(mkdtempSync(join(tmpdir(), 'roster-record-'))), 'p.html');
     writeFileSync(html, '<title>試し</title>');
     await pagePut(watched(w.se, { ROSTER_MESSAGES_URL: 'http://127.0.0.1:9006' }), html, { kind: 'plan' });
-    expect(bases).toEqual([DEFAULT_PAGES_URL]);
+    expect(bases).toEqual([]);
+    expect(shelves).toEqual([DEFAULT_PAGES_URL]);
     expect((await records(w.store)).map(r => r.text)).toEqual(['【notify】既定', '【notify】替えた先']);
   });
 
