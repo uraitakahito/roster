@@ -56,7 +56,8 @@
 // 頁「手伝いの種類」（src/content/docs/agents.md）は、build の時に dist/agents.json（名・節の URL・要約）を出し、
 // hexascope の画面がそれを読んで解説を出す（src/pages/agents.json.ts。t-fz5e）。次も止める:
 //
-// 22. dist/agents.json が読めない・形（version 1・page・agents の name と url と summary）が違う・要約が
+// 22. dist/agents.json が読めない・形（version 1・page・agents の name と url と summary）が違う・page が頁「手伝いの種類」
+//     （astro.config.ts の site ＋ base ＋ /agents/）でない・要約が
 //     AGENT_SUMMARY_MAX 字を超える・skill セットの手伝いの定義の名、BUILTIN_AGENTS、AGENT_DOCS_EXTRA のどれかが
 //     JSON に無い（手伝いを足した時と、Claude Code の版上げで組み込みが増えた時の書き足し忘れ。画面は「docs に解説なし」になる）
 import { execFileSync } from "node:child_process";
@@ -182,8 +183,8 @@ const AGENT_DOCS_EXTRA = ["main", "agent"];
 // 22. 要約の字の数の上限（src/pages/agents.json.ts の SUMMARY_MAX と同じ）
 const AGENT_SUMMARY_MAX = 60;
 
-/** dist/agents.json の字を見て、違反の文を返す（22）。names は節が要る手伝いの名 */
-export function checkAgentDocs(file, text, names) {
+/** dist/agents.json の字を見て、違反の文を返す（22）。names は節が要る手伝いの名、page は頁「手伝いの種類」の URL */
+export function checkAgentDocs(file, text, names, page) {
   let doc;
   try {
     doc = JSON.parse(text);
@@ -198,6 +199,11 @@ export function checkAgentDocs(file, text, names) {
     return [`${file}: 形が違う（version 1・page・agents が要る）`];
   }
   const errors = [];
+  if (doc.page !== page) {
+    errors.push(
+      `${file}: page（${doc.page}）が頁「手伝いの種類」（${page}）でない`,
+    );
+  }
   const listed = new Set();
   for (const a of doc.agents) {
     if (
@@ -462,11 +468,19 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       } catch {
         return [`${file}: 無い（pnpm run check は astro build の後に流す）`];
       }
-      return checkAgentDocs(file, text, [
-        ...defined,
-        ...BUILTIN_AGENTS,
-        ...AGENT_DOCS_EXTRA,
-      ]);
+      // 頁の URL は、check-refs.mjs と同じく astro.config.ts の site ＋ base から組む
+      const config = readFileSync(
+        join(REPO, "docs-site", "astro.config.ts"),
+        "utf8",
+      );
+      const site = config.match(/^\s*site:\s*"([^"]+)"/m)?.[1];
+      const base = config.match(/^\s*base:\s*"([^"]+)"/m)?.[1];
+      return checkAgentDocs(
+        file,
+        text,
+        [...defined, ...BUILTIN_AGENTS, ...AGENT_DOCS_EXTRA],
+        `${site}${base}/agents/`,
+      );
     })(),
   ];
   if (errors.length > 0) {

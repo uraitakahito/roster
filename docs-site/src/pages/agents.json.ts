@@ -18,11 +18,19 @@ function plain(text: string): string {
     .trim();
 }
 
-/** 本文を深さ 2 の見出しで切り、見出しの字と、直後の段落（空の行までの行を 1 つにした物）を返す。 */
+/** 本文を深さ 2 の見出しで切り、見出しの字と、直後の段落（空の行までの行を 1 つにした物）を返す。
+ * code の塊（```）の中の行は見出しとみなさない。段落は、空の行・見出し・箇条・表・code の塊・引用（>）・
+ * Starlight の aside（:::）・HTML（<）の頭で終わる（見出しの直後が平の段落でなければ、要約は空になり build が止まる）。 */
 function sections(body: string): { name: string; summary: string }[] {
   const lines = body.split(/\r?\n/);
   const found: { name: string; summary: string }[] = [];
+  let fenced = false;
   for (let i = 0; i < lines.length; i++) {
+    if (lines[i].startsWith("```")) {
+      fenced = !fenced;
+      continue;
+    }
+    if (fenced) continue;
     const m = /^## (.+)$/.exec(lines[i]);
     if (!m) continue;
     let j = i + 1;
@@ -31,7 +39,7 @@ function sections(body: string): { name: string; summary: string }[] {
     while (
       j < lines.length &&
       lines[j].trim() !== "" &&
-      !/^(#|- |\* |\d+\. |\||```)/.test(lines[j])
+      !/^(#|- |\* |\d+\. |\||```|>|:::|<)/.test(lines[j])
     ) {
       paragraph.push(lines[j]);
       j++;

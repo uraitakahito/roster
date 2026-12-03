@@ -3,12 +3,12 @@ title: 手伝いの種類
 description: Claude Code の席と手伝い（subagent）の種類の名と、その意味
 ---
 
-使用量の行（castlist の `agent`）と、それを出す画面（hexascope の「手伝いの種類」）に出る名の意味。名は Claude Code が手伝いの写しの隣の `*.meta.json` に書いた `agentType` で、roster の使用量の取り込み（[担当のあいだの決まり](/protocol/#トークンの使用量)）がそのまま castlist に送る（手伝いでない回は送らず、画面は `main` と出す）。
+使用量の行（castlist の `agent`）と、それを出す画面（hexascope の「手伝いの種類」）に出る名の意味。名は Claude Code が手伝いの写しの隣の `*.meta.json` に書いた `agentType`（無ければ `name`。どちらも無いか読めなければ `agent`）で、roster の使用量の取り込み（[担当のあいだの決まり](/protocol/#トークンの使用量)）がそのまま castlist に送る（手伝いでない回は送らず、画面は `main` と出す）。
 
-この頁は、画面が読む物でもある。build の時に `/agents.json`（名・この頁の節の URL・要約）を出し、hexascope はそれを読んで、点の吹き出しと右の盤に要約と、この頁への link を出す。書き方の決まり:
+この頁は、画面が読む物でもある。build の時に、この頁の隣に `agents.json`（`https://uraitakahito.github.io/roster/agents.json`。名・この頁の節の URL・要約）を出し、hexascope はそれを読んで、点の吹き出しと右の盤に要約と、この頁への link を出す。書き方の決まり:
 
 - 種類ごとに、名だけの見出し（深さ 2）を立てる。見出しの字は名と同じにし、ほかの字を足さない（足すと節の URL が変わり、画面の link が外れる）。
-- 見出しの直後の段落が要約。1 文・60 字まで。詳しい説明は、その後の段落か箇条に書く。
+- 見出しの直後の平の段落（箇条・表・code・aside でない）が要約。60 字まで（画面の吹き出しの 1 行に収める）。詳しい説明は、その後の段落か箇条に書く。
 - 手伝いの定義（skill セットの `.claude/agents/`）を足した時と、Claude Code の版上げで組み込みの手伝いが増えた時は、ここに節を足す（足し忘れは `check-skills.mjs` が止める）。
 
 ## main
@@ -81,6 +81,6 @@ roster の文書の図を、写しを見て位置だけ直す手伝い。
 
 ## agent
 
-種類の分からない手伝い。写しの隣に種類の file が無く、読めなかった回。
+種類の分からない手伝い。種類の file が無いか、読めなかった回。
 
-- roster の使用量の取り込み（`cli/src/commands/usage.ts`）が、`*.meta.json` を読めなかった時に付ける名。
+- roster の使用量の取り込み（`cli/src/commands/usage.ts`）が、`*.meta.json` に `agentType` も `name` も無い時と、読めなかった時に付ける名。
