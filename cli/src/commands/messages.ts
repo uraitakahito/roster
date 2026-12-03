@@ -17,6 +17,7 @@ import { isStorePage, pageOwner, replyLine, samePage, waitingByParty, waitingUrl
 import { tidyMail } from './mail.ts';
 import { tidyUsage } from './usage.ts';
 import { copyMessageRecord } from './message-record.ts';
+import { closeIssue } from './issue.ts';
 import { markEscalated } from './review-marks.ts';
 import { isPageUrl } from './store.ts';
 import { lookMain, namedList, parsePr } from '../watch.ts';
@@ -97,17 +98,22 @@ const REPEAT_SECONDS = 30;
  */
 // 今は待つ物が無い。形だけ非同期にしておく（呼ぶ側を替えずに、Promise を返す配りの口（mailroom）を待てるように）。
 // eslint-disable-next-line @typescript-eslint/require-await
-async function assertNotRepeat(ctx: Context, id: HeadingId, from: string, to: string, body: string, replyTo?: string): Promise<void> {
+async function assertNotRepeat(ctx: Context, id: HeadingId, from: string, to: string, body: string, replyTo?: string, tail?: string): Promise<void> {
   const text = message(id, body);
+  // 送る時に本文の後ろへ足しうる物（【end】の「課題を閉じられなかった」）は、足した本文も同じと見る。
+  const sameText = (sent: string): boolean => sent === text || (tail !== undefined && sent.startsWith(`${text}${tail}`));
   const since = ctx.now().getTime() - REPEAT_SECONDS * 1000;
   // 返事の先を名指さずに呼んだ時（送る前の検査。返事の先は、送る所で命令が引く）は、返事の先を問わずに比べる:
   // 命令が引いた返事の先は、1 度目が頼みを済ませると 2 度目には違う物になるので、比べると 2 度送りを見逃す。
   // 席を起こす時の頼みの行（launch）は、送った物ではないので比べない（起こした直後に、同じ依頼書を【brief】で送り直せる）。
-  const same = ctx.state.lines<Sent>('log.jsonl').findLast(l => l.launch !== true && l.from === from && l.to === to && l.text === text && (replyTo === undefined || l.replyTo === replyTo));
+  const same = ctx.state.lines<Sent>('log.jsonl').findLast(l => l.launch !== true && l.from === from && l.to === to && sameText(l.text) && (replyTo === undefined || l.replyTo === replyTo));
   if (same === undefined || Date.parse(same.at) < since) return;
   recordGateStop(ctx, 'repeat', same.id);
   throw new TpmError(`同じ【${id}】を、${same.at} にもう送っています（id ${same.id}）。2 度目は送っていません。\n打ち直しを ; や || で 1 行に続けて書いていないか確かめてください。もう 1 度送る必要があれば、${REPEAT_SECONDS} 秒待つか、中身を変えて打つ。`);
 }
+
+/** 【end】の本文の後ろに、閉じられなかった事を足す時の区切り（reportEnd）。 */
+const END_TAIL = '／';
 
 /** 担当が TPM 担当へ送る物の 2 度送りを見る（課題に記録を書く前に呼ぶ）。 */
 const notRepeatToTpm = async (ctx: Context, self: RoleRecord, id: HeadingId, body: string): Promise<void> => assertNotRepeat(ctx, id, self.title, requireTpm(ctx).address, body);
@@ -282,9 +288,9 @@ async function toBoss(ctx: Context, self: RoleRecord, id: HeadingId, body: strin
 }
 
 /** 担当が、自分に仕事を振った者へ送る物の 2 度送りを見る（課題に記録を書く前に呼ぶ）。Tech Lead 担当へ送る時は、その箱に置けるかも確かめる。 */
-async function notRepeatToBoss(ctx: Context, self: RoleRecord, id: HeadingId, body: string): Promise<void> {
+async function notRepeatToBoss(ctx: Context, self: RoleRecord, id: HeadingId, body: string, tail?: string): Promise<void> {
   const boss = bossOf(ctx, self);
-  await assertNotRepeat(ctx, id, self.title, boss.address, body);
+  await assertNotRepeat(ctx, id, self.title, boss.address, body, undefined, tail);
   if (boss.lead !== undefined) await assertReachable(ctx, boss.party);
 }
 
@@ -1195,12 +1201,14 @@ export async function reportEnd(ctx: Context, options: EndOptions): Promise<stri
   if (!noneLeft(left)) requireLedger(ctx);
   const checked = assertMerged(ctx, options.prs, options.prs.length === 0 ? undefined : options.unchecked);
   const body = `成果: ${options.url ?? 'なし'}／merge した PR: ${options.prs.join(' ') || 'なし'}／消した worktree: ${options.removed.join(' ') || 'なし'}／残っている物: ${left}${checked}`;
-  await notRepeatToBoss(ctx, self, 'end', body);
+  await notRepeatToBoss(ctx, self, 'end', body, END_TAIL);
   const links: NoteLink[] = [
     ...(options.url === undefined ? [] : [{ label: '成果', url: options.url }]),
     ...options.prs.map(pr => ({ label: 'PR（merge 済み）', url: pr })),
   ];
   const out = record(ctx, self, { kind: '結果', role: noteRole(self), summary: `片付けた（残っている物: ${oneLine(left)}）`, links, points: [] });
+  // 閉じられなかった事は【end】の本文に足す（止めると、結果のコメントだけが残って【end】が届かない）。
+  let closeFailure: string | undefined;
   if (self.issue !== undefined && ctx.tracker.owns(self.issue)) {
     if (self.dismissed === 'handover') {
       out.push(`課題は閉じない: ${self.issue}（担当の交代。次の担当が引き継ぐ）`);
@@ -1210,11 +1218,13 @@ export async function reportEnd(ctx: Context, options: EndOptions): Promise<stri
       out.push(`課題は閉じない: ${self.issue}（repo の席。課題を済みにするのは、Tech Lead 担当の片付けの時）`);
     }
     else {
-      ctx.tracker.close(self.issue);
-      out.push(`課題を閉じた: ${self.issue}`);
+      const closed = closeIssue(ctx, self.issue);
+      closeFailure = closed.failure;
+      out.push(closed.ok ? closed.line : `${closed.line}。【end】に載せたので、TPM 担当が打ち直す（自分では打ち直さない）`);
     }
   }
-  out.push(await toBoss(ctx, self, 'end', body, {}, lastDismiss(ctx, self)), ...keepRemaining(ctx, self, 'end', left));
+  const sentBody = closeFailure === undefined ? body : `${body}${END_TAIL}${closeFailure}`;
+  out.push(await toBoss(ctx, self, 'end', sentBody, {}, lastDismiss(ctx, self)), ...keepRemaining(ctx, self, 'end', left));
   // repo の席を閉じるのは、Tech Lead 担当（roster seat close）。
   const closing = isRepoSeat(self) ? WAIT_SEAT_CLOSE : WAIT_CLOSE;
   showWait(ctx, closing);

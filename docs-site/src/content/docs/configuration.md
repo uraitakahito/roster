@@ -108,8 +108,8 @@ infra: pagetray（roster）（手続きは roster infra list）
 
 | `tracker` | Key の形 | 記録 | 課題を進行中にする | 課題を閉じる |
 |---|---|---|---|---|
-| `jira` | `AI-12` | コメント（ADF・段落だけ） | 状態の種類が始め（To Do・未着手）なら `進行中` に進める | 状態を `完了` に進める |
-| `github` | `gh-12`（`#12`・`12` も受ける） | コメント（Markdown） | 何もしない | `completed` で閉じる |
+| `jira` | `AI-12` | コメント（ADF・段落だけ） | 状態の種類が始め（To Do・未着手）なら `進行中` に進める | 状態の種類が済み（done）でなければ `完了` に進める |
+| `github` | `gh-12`（`#12`・`12` も受ける） | コメント（Markdown） | 何もしない | 開いていれば `completed` で閉じる |
 | `none` | `t-x7k2`（`roster key` が作る） | 書かない | 何もしない | 何もしない |
 
 記録を書く先は Key の形で決まる: `AI-12` の形は、`jira` を宣言した設定が（project の folder か直下の folder に）1 つでもあれば Jira。`gh-12` の形は、`github` を宣言した設定の folder の repo。宣言した設定が無い道具の Key に `roster assign --issue` を付けると、読んだ設定を並べて止まる。
@@ -119,6 +119,8 @@ infra: pagetray（roster）（手続きは roster infra list）
 `roster assign` は、Key（`--issue` があればそれ）が読める形なら、振るたびに課題を読んで写しのページ（`<Key>/issue-<番号>.html`）を置き、URL を名簿に書いて、担当の `roster hello` と【brief】に `課題の写し: <URL>` として渡す。読めなければ担当を起こさずに止まる。`--no-issue-copy "<訳>"` を付けると写しを作らずに振り、訳を担当に渡す。
 
 `roster assign --issue` は、起こした担当が名乗った後（名乗らずに止まったら替えない。`--wait 0` なら起こした後）と、動いている担当に続きの【brief】を送った後に、課題を進行中にする。進行中・完了の課題は替えない（済んだ課題を開け直さない）。替えられなかった時（遷移が無い・認証が切れた）は、担当を起こす・依頼書を送るのは止めずに `課題を進行中にできませんでした` の 1 行を出す。打ち直しと揃えは、TPM 担当の `roster issue start <Key>…`（`--active` で、名簿で【dismiss】を受けていない担当の課題をみな。`--dry-run` で、替えずに替わる課題を並べる）。替えた事は `tracker.jsonl` に `op: "start"` で残る。
+
+`roster report end` は、担当の課題を閉じる（担当の交代の【dismiss】と repo の席の【end】のほかは閉じる。【dismiss】を待たずに終える Sustaining Engineer 担当も閉じる）。閉じる前に状態を読み、もう済んだ課題（Jira の状態の種類が done・GitHub の closed）は替えない。閉じられなかった時（認証が切れた・遷移が無い・状態の名が `完了` でない・道具が応えない）も、結果のコメントは書いたまま止まらずに【end】を送り、本文の終わりに `課題を閉じられなかった: <Key>（<訳>）` と打ち直し方を足す（止めると【end】が届かず、担当が打ち直すと結果のコメントが 2 件になるため）。訳は 300 字で切る（全文は `tracker.jsonl` の `error`）。足した【end】も、30 秒の内の 2 度目は同じ物と見て止める。打ち直しは、TPM 担当の `roster issue close <Key>…`（名指した課題を閉じ、1 件ずつ `課題を閉じた`・`課題はもう済んでいた`・`課題を閉じられませんでした` の行を出す。何度打っても同じ結果になる）。閉じた事・閉じられなかった事は `tracker.jsonl` に `op: "close"`（`ok`）で残る。
 
 新しい担当を起こすとき（交代を含む）、`roster assign` は `--brief` の依頼書（置き場のページでなければ止まる）を読み、課題の概要の節 `<section id="summary">` が無いか、見出しを除いて 40 字に足りなければ、担当を起こさずに止まる。続きの【brief】と、`--brief` 無しで起こす担当（Dependabot の PR・DevOps Engineer 担当）では見ない。
 
