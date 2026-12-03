@@ -19,8 +19,10 @@ import { TpmError } from '../skill-sets.ts';
 import { envOf } from '../env.ts';
 import { rosterHome } from '../state.ts';
 
-/** 置き場の URL の既定（container の port の publish の 127.0.0.1:8801）。 */
+/** 置き場（artifact-shelf。ページと file）の URL の既定（container の port の publish の 127.0.0.1:8801）。 */
 export const DEFAULT_PAGES_URL = 'http://127.0.0.1:8801';
+/** メッセージの記録（pagetray 3.0.0 から、メッセージだけを持つ）の URL の既定（127.0.0.1:8806。AI-59）。 */
+export const DEFAULT_MESSAGES_URL = 'http://127.0.0.1:8806';
 /** 前の置き場（Nginx）の URL。前に置いたページの URL も、読む時は受ける。 */
 export const LEGACY_PAGES_URLS = ['http://127.0.0.1:8800'];
 
@@ -48,11 +50,11 @@ export function pagesUrl(env: NodeJS.ProcessEnv): string {
 }
 
 /**
- * 送った記録の写し（PutMessage）を置く先の URL（末尾の / は落とす）。$ROSTER_MESSAGES_URL、無ければページの置き場と同じ（pagetray 2.x は 1 つの口で両方を持つ）。
- * AI-59 で、ページと file は artifact-shelf（8801）に、メッセージの記録は pagetray（新しい口）に分かれる。
+ * 送った記録の写し（PutMessage）を置く先の URL（末尾の / は落とす）。$ROSTER_MESSAGES_URL、無ければ既定。
+ * AI-59 で、ページと file は artifact-shelf（8801）に、メッセージの記録は pagetray（8806）に分かれた。$ROSTER_PAGES_URL には倣わない（別のサーバー）。
  */
 export function messagesUrl(env: NodeJS.ProcessEnv): string {
-  return (envOf(env, 'MESSAGES_URL') || pagesUrl(env)).replace(/\/+$/, '');
+  return (envOf(env, 'MESSAGES_URL') || DEFAULT_MESSAGES_URL).replace(/\/+$/, '');
 }
 
 /** URL が置き場（今の URL か、前の置き場の URL）を指していれば、置き場の中の path（頭の / は無し。`?` と `#` から後は落とす）。違えば undefined。 */
@@ -104,7 +106,7 @@ const UNREGISTERED = 'castlist に登録の無い送り手';
 const unknownSender = (sent: { message: string, fields: string[] }): boolean => sent.fields.includes('/actorRef') && sent.message.startsWith(UNREGISTERED);
 
 /** NotFound でない 404（UnknownOperationException・誤りの型の無い 404）の訳: この roster の呼ぶ操作を持たない置き場（定義より古い版）が答えた物。 */
-const OUTDATED = '置き場が、この roster の呼ぶ操作を持たない（置き場（pagetray）の版が、この roster の .pagetray-version より古い。置き場の版を上げるよう roster ask devops で頼む）';
+const OUTDATED = '置き場が、この roster の呼ぶ操作を持たない（置き場（artifact-shelf）の版が、この roster の .artifact-shelf-version より古い。置き場の版を上げるよう roster ask devops で頼む）';
 
 /**
  * 生成した pagetray の client で 1 つ送り（clients.ts の sendOnce。送る 1 回は wait ミリ秒（既定は TIMEOUT）で切る）、答えを Reply の形にする

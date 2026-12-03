@@ -11,7 +11,7 @@ import { askTpm, notify, TPM_PARTY, type Sent } from '../src/commands/messages.t
 import { pagePut } from '../src/commands/page.ts';
 import { hello } from '../src/commands/role-side.ts';
 import { askReview } from '../src/commands/staff.ts';
-import { DEFAULT_PAGES_URL, pagetrayClient } from '../src/commands/store.ts';
+import { DEFAULT_MESSAGES_URL, DEFAULT_PAGES_URL, pagetrayClient } from '../src/commands/store.ts';
 import { assign } from '../src/commands/tpm-side.ts';
 import type { Context } from '../src/context.ts';
 import { runProgram } from '../src/program.ts';
@@ -105,7 +105,7 @@ describe('送った記録を置き場に写す', () => {
     expect((await records(w.store)).at(-1)).toMatchObject({ id: sent?.id, key: 't-x7k2', heading: 'ask-review', from: 't-x7k2', to: 't-x7k2.staff', text: sent?.text, state: 'waiting' });
   });
 
-  test('写しは $ROSTER_MESSAGES_URL の置き場に送る（無ければページの置き場と同じ）。ページは $ROSTER_PAGES_URL のまま（AI-59）', async () => {
+  test('写しは $ROSTER_MESSAGES_URL の pagetray に送る（無ければ 127.0.0.1:8806）。ページは $ROSTER_PAGES_URL のまま（AI-59）', async () => {
     const w = await started();
     const bases: string[] = [];
     const watched = (ctx: Context, env: NodeJS.ProcessEnv): Context => ({
@@ -121,17 +121,17 @@ describe('送った記録を置き場に写す', () => {
     });
     await notify(watched(w.tpm, {}), 't-x7k2', { text: '既定' });
     await messageRecordsSettled();
-    expect(bases).toEqual([DEFAULT_PAGES_URL]);
+    expect(bases).toEqual([DEFAULT_MESSAGES_URL]);
     bases.length = 0;
-    await notify(watched(w.tpm, { ROSTER_MESSAGES_URL: 'http://127.0.0.1:8806/' }), 't-x7k2', { text: '分けた後' });
+    await notify(watched(w.tpm, { ROSTER_MESSAGES_URL: 'http://127.0.0.1:9006/' }), 't-x7k2', { text: '替えた先' });
     await messageRecordsSettled();
-    expect(bases).toEqual(['http://127.0.0.1:8806']);
+    expect(bases).toEqual(['http://127.0.0.1:9006']);
     bases.length = 0;
     const html = join(realpathSync(mkdtempSync(join(tmpdir(), 'roster-record-'))), 'p.html');
     writeFileSync(html, '<title>試し</title>');
-    await pagePut(watched(w.se, { ROSTER_MESSAGES_URL: 'http://127.0.0.1:8806' }), html, { kind: 'plan' });
+    await pagePut(watched(w.se, { ROSTER_MESSAGES_URL: 'http://127.0.0.1:9006' }), html, { kind: 'plan' });
     expect(bases).toEqual([DEFAULT_PAGES_URL]);
-    expect((await records(w.store)).map(r => r.text)).toEqual(['【notify】既定', '【notify】分けた後']);
+    expect((await records(w.store)).map(r => r.text)).toEqual(['【notify】既定', '【notify】替えた先']);
   });
 
   test('castlist の設定と session の id があれば、ページを置く時と同じ送り手の付随する id を付ける', async () => {

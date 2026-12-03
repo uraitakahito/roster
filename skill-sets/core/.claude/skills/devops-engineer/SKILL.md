@@ -1,6 +1,6 @@
 ---
 name: devops-engineer
-description: DevOps Engineer 担当として、project の設定に書いた環境（container・サーバーなど）のビルド・デプロイ・整備と、ページの置き場（環境 pagetray。依頼書と成果のページを DB に持ち、API で渡すサーバー）を起こして保つことと、画面のサーバー（環境 callboard。ページの一覧などの画面を出す）と、使用量を見る画面（環境 hexascope）を起こして保つことを受け持つ。TPM 担当（/tpm）が `roster assign` で起こした Claude Code が、最初の入力 `/devops-engineer` で使う。
+description: DevOps Engineer 担当として、project の設定に書いた環境（container・サーバーなど）のビルド・デプロイ・整備と、ページの置き場（環境 artifact-shelf。依頼書と成果のページを DB に持ち、API で渡すサーバー）とメッセージの記録（環境 pagetray。担当が送ったメッセージの記録を持つサーバー）を起こして保つことと、画面のサーバー（環境 callboard。ページの一覧などの画面を出す）と、使用量を見る画面（環境 hexascope）を起こして保つことを受け持つ。TPM 担当（/tpm）が `roster assign` で起こした Claude Code が、最初の入力 `/devops-engineer` で使う。
 disable-model-invocation: true
 ---
 
@@ -44,21 +44,29 @@ roster infra list
 - **PR は、みな merge の前に**、`/software-engineer` と同じく `roster ask review` で Staff Engineer 担当に頼む（protocol.md の「レビュー」。頼みと判定は TPM 担当を通らず、じかに届く。判定の後に commit を足したら、見直しを頼み（`--light` で足りる）、返ってから merge する）。計画に別の目が要ると見たら、計画も頼める（依頼書に「レビューを受ける」とあれば必ず頼む。「直すべき」を受けない時だけ `roster ask tpm … --review <番号>` で上げる）。
 - 迷ったら `roster ask tpm`。
 
-### ページの置き場（pagetray）
+### ページの置き場（artifact-shelf）
 
-- 依頼書・確認・提案・計画・結果のページは、Artifact でなく、roster を動かす機械の置き場（環境 `pagetray`。`127.0.0.1:8801` で待つ、別の repo の pagetray の container。前の置き場の `8800` でも待ち受ける）で渡す。image を取る・起こす・止める・直す・保つのはこの担当。
-- 置き場は自動では起きない（roster を動かす機械を起こし直すと止まったまま）。止まっていると、ほかの担当はページを置けず、callboard のページの一覧とメッセージの記録は「pagetray に聞けません」の 503 の画面になる（担当は、控えにあるページなら読める）。
-- DB は名前つきの volume `pagetray-data-v1` にある。消さない。版を上げる前と volume に触る前に、DB の写しを取る。
+- 依頼書・確認・提案・計画・結果のページは、Artifact でなく、roster を動かす機械の置き場（環境 `artifact-shelf`。`127.0.0.1:8801` で待つ、別の repo の artifact-shelf の container `artifact-shelf.box`。前の置き場の `8800` でも待ち受ける）で渡す。image を取る・起こす・止める・直す・保つのはこの担当。AI-59 までは、pagetray 2.x が同じ口で置き場をしていた。
+- 置き場は自動では起きない（roster を動かす機械を起こし直すと止まったまま）。止まっていると、ほかの担当はページを置けず、callboard のページの一覧は「artifact-shelf に聞けません」の 503 の画面になる（担当は、控えにあるページなら読める）。
+- DB は名前つきの volume `artifact-shelf-data-v1` にある。消さない。版を上げる前と volume に触る前に、DB の写しを取る。切り替えの前の volume `pagetray-data-v1` も消さない・付けて起こさない。
+- image は artifact-shelf の release の物を使い、自分では作らない。版は roster の repo の `.artifact-shelf-version`。
+- 手順（起こす・確かめる・DB の写し・写しから戻す・取り込む・版を上げる）は、docs-site の運用のページ（`docs-site/src/content/docs/operations.md` の「ページの置き場」）と、そこが指す artifact-shelf の docs（https://uraitakahito.github.io/artifact-shelf/run.html の「動かす」）。命令は `roster infra run artifact-shelf -- <命令>` で打つ。止める・作り直す・volume を変えるは「TPM に相談」の手続き。
+- 置き場を起こした後・版を上げた後は、artifact-shelf の docs の「確かめる」の後に、callboard のページの一覧（`curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8803/pages/`）が 200 で、置き場の `/`（`http://127.0.0.1:8801/`）が 404 かを見る（置き場は画面を持たない。打ち方は運用のページ）。出力を結果のページに載せる。browser で見ることを Product Manager に頼まない。
+
+### メッセージの記録（pagetray）
+
+- 担当が送ったメッセージの記録は、別の repo の pagetray（3.0.0 から、送った記録だけを持つ）の container `pagetray.box`（環境 `pagetray`。`127.0.0.1:8806` で待つ）に置かれる。image を取る・起こす・止める・直す・保つのはこの担当。
+- 止まっていても担当はメッセージを送れるが、その間の記録は pagetray に抜ける（写せなかった事は、状態の folder の `message-records.jsonl` に残る）。callboard のメッセージの記録と課題の一覧は「pagetray に聞けません」の 503 の画面になる。
+- DB は名前つきの volume `pagetray-data-v2` にある。消さない。版を上げる前と volume に触る前に、DB の写し（`http://127.0.0.1:8806/api/backup`）を取る。
 - image は pagetray の release の物を使い、自分では作らない。版は roster の repo の `.pagetray-version`。
-- 手順（起こす・確かめる・DB の写し・写しから戻す・取り込む・版を上げる）は、docs-site の運用のページ（`docs-site/src/content/docs/operations.md` の「ページの置き場」）と、そこが指す pagetray の docs（https://uraitakahito.github.io/pagetray/run.html の「動かす」）。命令は `roster infra run pagetray -- <命令>` で打つ。止める・作り直す・volume を変えるは「TPM に相談」の手続き。
-- 置き場を起こした後・版を上げた後は、pagetray の docs の「確かめる」の後に、callboard のページの一覧（`curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8803/pages/`）が 200 で、pagetray の前の一覧（`http://127.0.0.1:8801/`）が 404 かを見る（pagetray は 2.0.0 から画面を持たない。打ち方は運用のページ）。出力を結果のページに載せる。browser で見ることを Product Manager に頼まない。
+- 手順は、docs-site の運用のページの「メッセージの記録」と、pagetray の docs（https://uraitakahito.github.io/pagetray/run.html の「動かす」）。命令は `roster infra run pagetray -- <命令>` で打つ。起こした後は、callboard のメッセージの記録（`http://127.0.0.1:8803/messages`）が 200 かを見る。
 
 ### 画面のサーバー（callboard）
 
-- castlist と pagetray の画面をまとめるサーバー（環境 `callboard`。`127.0.0.1:8803` で待つ、別の repo の callboard の container）。image を取る・起こす・止める・版を上げるのはこの担当。data は持たない（volume は無い。写しも要らない）。
+- castlist・artifact-shelf・pagetray の画面をまとめるサーバー（環境 `callboard`。`127.0.0.1:8803` で待つ、別の repo の callboard の container）。image を取る・起こす・止める・版を上げるのはこの担当。data は持たない（volume は無い。写しも要らない）。
 - image は callboard の release の物を使い、自分では作らない。版は roster の repo の `.callboard-version`。
 - 手順（設定・起こす・確かめる・版を上げる・戻す）は、docs-site の運用のページ（`docs-site/src/content/docs/operations.md` の「画面のサーバー」）と、そこが指す callboard の docs（https://uraitakahito.github.io/callboard/run.html の「動かす」）。命令は `roster infra run callboard -- <命令>` で打つ。止める・作り直すは「TPM に相談」の手続き。
-- 起こした後・版を上げた後は、callboard の docs の「確かめる」を 1 から 6 まで流す（`/healthz` の版が起こした版か・`lsof` で `127.0.0.1:8803` だけに開いているか、も）。入口（`curl -s http://127.0.0.1:8803/`）が、castlist と pagetray を「つながっています」と出すかを見る。メッセージの記録（`/messages`）とページの一覧（`/pages/`）と使用量（`/usage/`）が 200 で開くかも見る。聞く先は、どちらも container の名（`castlist.box`・`pagetray.box`。運用のページの「聞く先」）。「届きません」の時は、`container logs callboard` の `呼ぶ先に聞けない` の行を読み、聞く先の設定を直す。pagetray の container が前の名 `pagetray` のままで届かない時は、**自分の判断で pagetray を作り直さない**（置き場を止めるのは「TPM に相談」の手続き。依頼書にあるか、【ask-tpm】で答えを得てから、運用のページの「ページの置き場」の「起こす」のとおり `pagetray.box` の名で作り直す）。castlist の版が、callboard の `CHANGELOG.md` の「呼ぶ先の要る版」より古くないことも見る。出力を結果のページに載せる。
+- 起こした後・版を上げた後は、callboard の docs の「確かめる」を 1 から 6 まで流す（`/healthz` の版が起こした版か・`lsof` で `127.0.0.1:8803` だけに開いているか、も）。入口（`curl -s http://127.0.0.1:8803/`）が、castlist・artifact-shelf・pagetray の 3 つを「つながっています」と出すかを見る。メッセージの記録（`/messages`）とページの一覧（`/pages/`）と使用量（`/usage/`）が 200 で開くかも見る。聞く先は、みな container の名（`castlist.box`・`artifact-shelf.box`（`CALLBOARD_ARTIFACT_SHELF_URL`）・`pagetray.box`。運用のページの「聞く先」）。「届きません」の時は、`container logs callboard` の `呼ぶ先に聞けない` の行を読み、聞く先の設定を直す。artifact-shelf・pagetray の container に届かない時は、**自分の判断で作り直さない**（止めるのは「TPM に相談」の手続き。依頼書にあるか、【ask-tpm】で答えを得てから、運用のページの「起こす」のとおりに作り直す）。castlist の版が、callboard の `CHANGELOG.md` の「呼ぶ先の要る版」より古くないことも見る。出力を結果のページに載せる。
 - castlist の container には触らない（castlist を起こす・止めるのは Product Manager だけ）。callboard の聞く先に castlist の名を書くだけ。
 
 ### 使用量を見る画面（hexascope）
