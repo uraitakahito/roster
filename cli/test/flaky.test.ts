@@ -315,8 +315,8 @@ describe('見つけた揺れを台帳に書き、TPM 担当に送る', () => {
 
 describe('roster push の揺れ（findPushFlaky）', () => {
   const at = (m: number) => `2026-12-04T00:0${m}:00.000Z`;
-  const failed = (m: number, check: Partial<PushRecord['checks'][number]>, more: Partial<PushRecord> = {}): PushRecord => ({ at: at(m), repo: REPO, target: 'b', sha: SHA, untracked: 0, code: 10, result: 'failed', checks: [{ name: 'cli-test', code: 1, seconds: 50, log: '/s/push/x/cli-test.log', failedTests: ['test/chrome.test.ts > 一時の profile'], ...check }, { name: 'lint', code: 0, seconds: 3 }], ...more });
-  const pushed = (m: number, more: Partial<PushRecord> = {}): PushRecord => ({ at: at(m), repo: REPO, target: 'b', sha: SHA, untracked: 0, code: 0, result: 'pushed', checks: [{ name: 'cli-test', code: 0, seconds: 50 }, { name: 'lint', code: 0, seconds: 3 }], ...more });
+  const failed = (m: number, check: Partial<PushRecord['checks'][number]>, more: Partial<PushRecord> = {}): PushRecord => ({ at: at(m), repo: REPO, target: 'b', sha: SHA, untrackedTests: [], code: 10, result: 'failed', checks: [{ name: 'cli-test', code: 1, seconds: 50, log: '/s/push/x/cli-test.log', failedTests: ['test/chrome.test.ts > 一時の profile'], ...check }, { name: 'lint', code: 0, seconds: 3 }], ...more });
+  const pushed = (m: number, more: Partial<PushRecord> = {}): PushRecord => ({ at: at(m), repo: REPO, target: 'b', sha: SHA, untrackedTests: [], code: 0, result: 'pushed', checks: [{ name: 'cli-test', code: 0, seconds: 50 }, { name: 'lint', code: 0, seconds: 3 }], ...more });
   const run = async (w: World & { se: ReturnType<World['role']> }, ...records: PushRecord[]) => {
     for (const r of records) w.se.state.append(PUSH_LOG, r);
     return findPushFlaky(w.se, records.at(-1) as PushRecord);
@@ -340,7 +340,7 @@ describe('roster push の揺れ（findPushFlaky）', () => {
     ['試験の落ちの行も時間切れも無い', { failedTests: undefined }, {}],
     ['終了コード 127（命令・dir が無い）', { code: 127 }, {}],
     ['依存（node_modules）が無かった', { missingDeps: true as const }, {}],
-    ['git に入っていない file の数が違う', {}, { untracked: 2 }],
+    ['git に入っていない試験の file が違う（作りかけの試験を足した）', {}, { untrackedTests: ['test/new.test.ts'] }],
     ['sha が違う', {}, { sha: 'other' }],
     ['repo が違う', {}, { repo: 'o/other' }],
   ])('数えない: %s', async (_label, check, more) => {
@@ -357,13 +357,37 @@ describe('roster push の揺れ（findPushFlaky）', () => {
     expect(readIncidents(w.tpm)).toEqual([]);
   });
 
-  test('読むだけの担当・untracked を記録していない前の版の記録では探さない', async () => {
+  test('間に push-failed・refused の記録が入っても、その確かめが落ちた、いちばん新しい記録と比べる', async () => {
+    const w = await started();
+    const between = (m: number, result: 'push-failed' | 'refused'): PushRecord => ({ ...pushed(m), code: result === 'refused' ? 1 : 2, result });
+    expect(await run(w, failed(1, {}), between(2, 'push-failed'), between(3, 'refused'), pushed(4))).toHaveLength(1);
+  });
+
+  test('確かめごとに比べる: 1 度目に A が落ち、2 度目に A は通って B が落ち、3 度目に push した → A も B も拾う', async () => {
+    const w = await started();
+    const ab = (m: number, a: number, b: number): PushRecord => ({ ...failed(m, {}), checks: [
+      { name: 'a', code: a, seconds: 1, ...(a === 0 ? {} : { failedTests: ['test/a.test.ts > x'] }) },
+      { name: 'b', code: b, seconds: 1, ...(b === 0 ? {} : { failedTests: ['test/b.test.ts > y'] }) },
+    ] });
+    const ok3: PushRecord = { ...pushed(3), checks: [{ name: 'a', code: 0, seconds: 1 }, { name: 'b', code: 0, seconds: 1 }] };
+    expect(await run(w, ab(1, 1, 0), ab(2, 0, 1), ok3)).toHaveLength(2);
+    expect(readIncidents(w.tpm).map(i => i.flaky?.workflow)).toEqual(['a', 'b']);
+  });
+
+  test('前の落ちが無い push でも、送れていない命令の件は送り直す', async () => {
+    const w = await started();
+    flakyRuns(w);
+    await findFlaky({ ...w.se, mailroom: () => Promise.reject(new Error('nats down')) }, PR, 'pr');
+    expect(await findPushFlaky(w.se, pushed(1))).toEqual(['たまに落ちる試験: 台帳の #1 を、TPM 担当に送り直した']);
+  });
+
+  test('読むだけの担当・git に入っていない試験の file を記録していない前の版の記録では探さない', async () => {
     const w = await started();
     const staff = { ...w.se, env: { ...w.se.env, ROSTER_ROLE: 'staff-engineer' } };
     w.se.state.append(PUSH_LOG, failed(1, {}));
     expect(await findPushFlaky(staff, pushed(2))).toEqual([]);
     const old = pushed(3);
-    delete old.untracked;
+    delete old.untrackedTests;
     expect(await findPushFlaky(w.se, old)).toEqual([]);
   });
 });

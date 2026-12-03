@@ -29,7 +29,7 @@ import { seatAdd, seatBrief, seatClose, seatDismiss, seatNotify } from './comman
 import { setup } from './commands/setup.ts';
 import { GAP_MINUTES, time } from './commands/time.ts';
 import { assign, close, newKey, roles, type AssignOptions } from './commands/tpm-side.ts';
-import { push, PUSH_EXIT, PUSH_LOG, type PushRecord } from './commands/push.ts';
+import { push, PUSH_EXIT } from './commands/push.ts';
 import { findPushFlaky } from './commands/flaky.ts';
 import { WATCH_MINUTES, watchGithub, watchMain, watchPr, watchTag, type WatchResult } from './commands/watch.ts';
 import { composeSkillSets, readConfigSources } from './config.ts';
@@ -174,8 +174,8 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
       const ctx = createContext();
       const r = push(ctx, { cwd: process.cwd(), ...(options.tag === undefined ? {} : { tag: options.tag }), ...(options.forceWithLease === true ? { forceWithLease: true } : {}), ...(noChecks === undefined ? {} : { noChecks }) });
       // push した時は、同じ commit の前の落ちと比べ、たまに落ちる試験を台帳に書く（終了コードは変えない。t-q49q）。
-      const last = r.code === PUSH_EXIT.pushed ? ctx.state.lines<PushRecord>(PUSH_LOG).at(-1) : undefined;
-      print([...r.lines, ...(last === undefined ? [] : await findPushFlaky(ctx, last))]);
+      print(r.lines);
+      if (r.code === PUSH_EXIT.pushed && r.record !== undefined) print(await findPushFlaky(ctx, r.record));
       process.exit(r.code);
     });
   registerIncident(program, print);
