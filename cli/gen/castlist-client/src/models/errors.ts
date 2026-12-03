@@ -5,28 +5,6 @@ import { CastlistServiceException as __BaseException } from "./CastlistServiceEx
 import type { ValidationExceptionField } from "./models_0";
 
 /**
- * 受けない要求。castlist を動かす機械の外からの名（`Host`）と、browser の中のページからの書く要求（`Origin` の付いた
- * `GET`・`HEAD` のほか）を断る。どの操作の前でも効く（server の守りの層）。
- * @public
- */
-export class Forbidden extends __BaseException {
-  public static readonly shapeId: string = "ai.common#Forbidden";
-  readonly name = "Forbidden" as const;
-  readonly $fault = "client" as const;
-  /**
-   * @internal
-   */
-  constructor(opts: __ExceptionOptionType<Forbidden, __BaseException>) {
-    super({
-      name: "Forbidden",
-      $fault: "client",
-      ...opts,
-    });
-    Object.setPrototypeOf(this, Forbidden.prototype);
-  }
-}
-
-/**
  * server の中で失敗した（DB の誤りなど）。送り直しても直らない見込みなので、@retryable は付けない。
  * 訳は server の記録に書き、答えの `message` は決まった字にする（中の誤りの字を外に出さない）。
  * @public
@@ -66,27 +44,6 @@ export class NotFound extends __BaseException {
       ...opts,
     });
     Object.setPrototypeOf(this, NotFound.prototype);
-  }
-}
-
-/**
- * 本文が上限より大きい。どの操作の前でも効く（server の守りの層。上限は server が決める）。
- * @public
- */
-export class PayloadTooLarge extends __BaseException {
-  public static readonly shapeId: string = "ai.common#PayloadTooLarge";
-  readonly name = "PayloadTooLarge" as const;
-  readonly $fault = "client" as const;
-  /**
-   * @internal
-   */
-  constructor(opts: __ExceptionOptionType<PayloadTooLarge, __BaseException>) {
-    super({
-      name: "PayloadTooLarge",
-      $fault: "client",
-      ...opts,
-    });
-    Object.setPrototypeOf(this, PayloadTooLarge.prototype);
   }
 }
 
@@ -162,5 +119,48 @@ export class Conflict extends __BaseException {
       ...opts,
     });
     Object.setPrototypeOf(this, Conflict.prototype);
+  }
+}
+
+/**
+ * 受けない要求。castlist を動かす機械の外からの名（`Host`）と、browser の中のページからの書く要求（`Origin` の付いた
+ * `GET`・`HEAD` のほか）を断る。どの操作の前でも効く（server の守りの層）。
+ * @public
+ */
+export class Forbidden extends __BaseException {
+  public static readonly shapeId: string = "ai.common#Forbidden";
+  readonly name = "Forbidden" as const;
+  readonly $fault = "client" as const;
+  /**
+   * @internal
+   */
+  constructor(opts: __ExceptionOptionType<Forbidden, __BaseException>) {
+    super({
+      name: "Forbidden",
+      $fault: "client",
+      ...opts,
+    });
+    Object.setPrototypeOf(this, Forbidden.prototype);
+  }
+}
+
+/**
+ * 本文が上限より大きい。どの操作の前でも効く（server の守りの層。上限は server が決める）。
+ * @public
+ */
+export class PayloadTooLarge extends __BaseException {
+  public static readonly shapeId: string = "ai.common#PayloadTooLarge";
+  readonly name = "PayloadTooLarge" as const;
+  readonly $fault = "client" as const;
+  /**
+   * @internal
+   */
+  constructor(opts: __ExceptionOptionType<PayloadTooLarge, __BaseException>) {
+    super({
+      name: "PayloadTooLarge",
+      $fault: "client",
+      ...opts,
+    });
+    Object.setPrototypeOf(this, PayloadTooLarge.prototype);
   }
 }

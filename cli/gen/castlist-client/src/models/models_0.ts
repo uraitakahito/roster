@@ -2,6 +2,51 @@
 import type { DocumentType as __DocumentType } from "@smithy/types";
 
 /**
+ * アクターを指す時の短い形。
+ * @public
+ */
+export interface ActorSummary {
+  /**
+   * アクターの id（castlist が出す UUID v7 の字。小文字の 16 進）。
+   * @public
+   */
+  id: string | undefined;
+
+  /**
+   * `<接頭辞>.<番号>`（番号は出し手と接頭辞ごとに 1 から）。
+   * @public
+   */
+  name: string | undefined;
+
+  /**
+   * アクターの種類: `ai` か `human`。
+   * enum にしないのは、smithy-rs（codegen-server 0.1.40）が、答えに要る enum のある操作の要求の例（`@httpRequestTests`）から、
+   * 空の字の enum を作って落ちる試験を作るため。wire の形は enum と同じ字。ただし smithy diff は、string から enum への型の替えを
+   * 壊す変わり（ERROR。ChangedShapeType）とする（2026-11-24 に確かめた）ので、enum に替えるなら v1.0.0 を出す前にする。
+   * @public
+   */
+  kind: string | undefined;
+}
+
+/**
+ * Describes one specific validation failure for an input member.
+ * @public
+ */
+export interface ValidationExceptionField {
+  /**
+   * A JSONPointer expression to the structure member whose value failed to satisfy the modeled constraints.
+   * @public
+   */
+  path: string | undefined;
+
+  /**
+   * A detailed description of the validation failure.
+   * @public
+   */
+  message: string | undefined;
+}
+
+/**
  * 付随する id 1 つ（行のまま）。
  * @public
  */
@@ -464,24 +509,6 @@ export interface GetActorOutput {
    * @public
    */
   asOf: Date | undefined;
-}
-
-/**
- * Describes one specific validation failure for an input member.
- * @public
- */
-export interface ValidationExceptionField {
-  /**
-   * A JSONPointer expression to the structure member whose value failed to satisfy the modeled constraints.
-   * @public
-   */
-  path: string | undefined;
-
-  /**
-   * A detailed description of the validation failure.
-   * @public
-   */
-  message: string | undefined;
 }
 
 /**
@@ -2115,33 +2142,6 @@ export interface RegisterActorInput {
    * @public
    */
   settings?: RequestedSettings | undefined;
-}
-
-/**
- * アクターを指す時の短い形。
- * @public
- */
-export interface ActorSummary {
-  /**
-   * アクターの id（castlist が出す UUID v7 の字。小文字の 16 進）。
-   * @public
-   */
-  id: string | undefined;
-
-  /**
-   * `<接頭辞>.<番号>`（番号は出し手と接頭辞ごとに 1 から）。
-   * @public
-   */
-  name: string | undefined;
-
-  /**
-   * アクターの種類: `ai` か `human`。
-   * enum にしないのは、smithy-rs（codegen-server 0.1.40）が、答えに要る enum のある操作の要求の例（`@httpRequestTests`）から、
-   * 空の字の enum を作って落ちる試験を作るため。wire の形は enum と同じ字。ただし smithy diff は、string から enum への型の替えを
-   * 壊す変わり（ERROR。ChangedShapeType）とする（2026-11-24 に確かめた）ので、enum に替えるなら v1.0.0 を出す前にする。
-   * @public
-   */
-  kind: string | undefined;
 }
 
 /**

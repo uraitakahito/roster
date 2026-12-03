@@ -26,7 +26,7 @@ export interface ListMessagesCommandOutput extends ListMessagesOutput, __Metadat
  * メッセージの記録を探す（送った時刻の新しい順が既定）。どの条件も、書いた物だけで絞る（重ねれば、どれにも合う物）。
  * - `to`・`from`・`state`・`heading`・`project`・`key` は、同じ値の物。
  * - `q` は前後の空白を落とし、空なら絞らない。本文か `from` か `to` に、`q` を含む物（大小を分ける）。
- * - 頁は `sentAt` と行の順で続ける（ListPages と同じ作り）。`nextToken` は同じ `sort` の答えの物を渡す（違えば 400）。
+ * - 頁は `sentAt` と行の順で続ける（頁の作りは 2.x の ListPages と同じ）。`nextToken` は同じ `sort` の答えの物を渡す（違えば 400）。
  * @example
  * Use a bare-bones client and the command you need to make an API call.
  * ```javascript

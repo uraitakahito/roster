@@ -186,6 +186,18 @@ function serviceRow(ctx: Context, s: Service): Row {
   return row;
 }
 
+/**
+ * まだ分けていない機械か（AI-59 の review-11）: pagetray.box が 2.x の image（ページと file も持ち、8801・8800 を使う）で在れば、artifact-shelf.box を同じ口で作っても起きない。
+ * 版は image の参照の tag で見る（digest だけの参照は版が読めないので、止めない）。
+ */
+function unsplit(ctx: Pick<Context, 'exec'>): string | undefined {
+  const old = inspectContainer(ctx, 'pagetray.box');
+  if (old.kind !== 'ok') return undefined;
+  const major = /:v(\d+)\./.exec(old.value.reference)?.[1];
+  if (major === undefined || Number(major) >= 3) return undefined;
+  return `pagetray.box が ${old.value.reference}（ページと file も持つ 2.x。8801・8800 を使う）で在るので、artifact-shelf.box を作っても口が重なって起きない。この機械は、まだ置き場を分けていない。先に artifact-shelf の docs の「pagetray の DB から移る」と pagetray の docs の「3.0.0 に上げる」のとおりに分けてから（DevOps Engineer 担当）、もう 1 度 roster setup を打ってください`;
+}
+
 /** roster の repo が git の worktree か（.git が file）。 */
 const isWorktree = (root: string): boolean => {
   try {
@@ -254,7 +266,7 @@ function survey(ctx: Context, url: string): { rows: Row[], deferred: boolean, le
       precheck: () => isWorktree(ctx.root) ? `roster を worktree（${ctx.root}）から動かしています。NATS は roster の nats/ の設定を mount するので、worktree を消すと設定を失います。roster の本体の checkout の cli/bin/roster で打ち直してください` : undefined,
       run: () => runs.nats,
     },
-    { title: '5. artifact-shelf（ページの置き場）', name: 'artifact-shelf.box', volume: 'artifact-shelf-data-v1', pinned: 'artifact-shelf', env: 'artifact-shelf', precheck: reaches(CASTLIST_CONTAINER), run: () => runs['artifact-shelf'] },
+    { title: '5. artifact-shelf（ページの置き場）', name: 'artifact-shelf.box', volume: 'artifact-shelf-data-v1', pinned: 'artifact-shelf', env: 'artifact-shelf', precheck: () => reaches(CASTLIST_CONTAINER)() ?? unsplit(ctx), run: () => runs['artifact-shelf'] },
     // pagetray は 3.0.0 からメッセージの記録だけを持つ（AI-59）。前の名 pagetray の container は、ページも持っていた 2.x の物なので、この段の「在る」と読まない。
     { title: '6. pagetray（メッセージの記録）', name: 'pagetray.box', volume: 'pagetray-data-v2', pinned: 'pagetray', env: 'pagetray', precheck: reaches(CASTLIST_CONTAINER), run: () => runs.pagetray },
     { title: '7. callboard（画面）', name: 'callboard', pinned: 'callboard', env: 'callboard', precheck: reaches(CASTLIST_CONTAINER), run: () => runs.callboard },

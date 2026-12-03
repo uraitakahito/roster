@@ -1,29 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.Conflict = exports.ValidationException = exports.Unavailable = exports.PayloadTooLarge = exports.NotFound = exports.InternalError = exports.Forbidden = void 0;
+exports.PayloadTooLarge = exports.Forbidden = exports.Conflict = exports.ValidationException = exports.Unavailable = exports.NotFound = exports.InternalError = void 0;
 const CastlistServiceException_1 = require("./CastlistServiceException");
-/**
- * 受けない要求。castlist を動かす機械の外からの名（`Host`）と、browser の中のページからの書く要求（`Origin` の付いた
- * `GET`・`HEAD` のほか）を断る。どの操作の前でも効く（server の守りの層）。
- * @public
- */
-class Forbidden extends CastlistServiceException_1.CastlistServiceException {
-    static shapeId = "ai.common#Forbidden";
-    name = "Forbidden";
-    $fault = "client";
-    /**
-     * @internal
-     */
-    constructor(opts) {
-        super({
-            name: "Forbidden",
-            $fault: "client",
-            ...opts,
-        });
-        Object.setPrototypeOf(this, Forbidden.prototype);
-    }
-}
-exports.Forbidden = Forbidden;
 /**
  * server の中で失敗した（DB の誤りなど）。送り直しても直らない見込みなので、@retryable は付けない。
  * 訳は server の記録に書き、答えの `message` は決まった字にする（中の誤りの字を外に出さない）。
@@ -67,27 +45,6 @@ class NotFound extends CastlistServiceException_1.CastlistServiceException {
     }
 }
 exports.NotFound = NotFound;
-/**
- * 本文が上限より大きい。どの操作の前でも効く（server の守りの層。上限は server が決める）。
- * @public
- */
-class PayloadTooLarge extends CastlistServiceException_1.CastlistServiceException {
-    static shapeId = "ai.common#PayloadTooLarge";
-    name = "PayloadTooLarge";
-    $fault = "client";
-    /**
-     * @internal
-     */
-    constructor(opts) {
-        super({
-            name: "PayloadTooLarge",
-            $fault: "client",
-            ...opts,
-        });
-        Object.setPrototypeOf(this, PayloadTooLarge.prototype);
-    }
-}
-exports.PayloadTooLarge = PayloadTooLarge;
 /**
  * 混んでいる・時間がかかりすぎた・呼ぶ先が答えない。少し待って送り直す。
  * 時間切れは、どの操作の前でも効く（server の守りの層）。
@@ -162,3 +119,46 @@ class Conflict extends CastlistServiceException_1.CastlistServiceException {
     }
 }
 exports.Conflict = Conflict;
+/**
+ * 受けない要求。castlist を動かす機械の外からの名（`Host`）と、browser の中のページからの書く要求（`Origin` の付いた
+ * `GET`・`HEAD` のほか）を断る。どの操作の前でも効く（server の守りの層）。
+ * @public
+ */
+class Forbidden extends CastlistServiceException_1.CastlistServiceException {
+    static shapeId = "ai.common#Forbidden";
+    name = "Forbidden";
+    $fault = "client";
+    /**
+     * @internal
+     */
+    constructor(opts) {
+        super({
+            name: "Forbidden",
+            $fault: "client",
+            ...opts,
+        });
+        Object.setPrototypeOf(this, Forbidden.prototype);
+    }
+}
+exports.Forbidden = Forbidden;
+/**
+ * 本文が上限より大きい。どの操作の前でも効く（server の守りの層。上限は server が決める）。
+ * @public
+ */
+class PayloadTooLarge extends CastlistServiceException_1.CastlistServiceException {
+    static shapeId = "ai.common#PayloadTooLarge";
+    name = "PayloadTooLarge";
+    $fault = "client";
+    /**
+     * @internal
+     */
+    constructor(opts) {
+        super({
+            name: "PayloadTooLarge",
+            $fault: "client",
+            ...opts,
+        });
+        Object.setPrototypeOf(this, PayloadTooLarge.prototype);
+    }
+}
+exports.PayloadTooLarge = PayloadTooLarge;

@@ -27,27 +27,6 @@ export class InternalError extends __BaseException {
 }
 
 /**
- * 名指した物が無い。
- * @public
- */
-export class NotFound extends __BaseException {
-  public static readonly shapeId: string = "ai.common#NotFound";
-  readonly name = "NotFound" as const;
-  readonly $fault = "client" as const;
-  /**
-   * @internal
-   */
-  constructor(opts: __ExceptionOptionType<NotFound, __BaseException>) {
-    super({
-      name: "NotFound",
-      $fault: "client",
-      ...opts,
-    });
-    Object.setPrototypeOf(this, NotFound.prototype);
-  }
-}
-
-/**
  * 混んでいる・時間がかかりすぎた・呼ぶ先が答えない。少し待って送り直す。
  * 時間切れは、どの操作の前でも効く（server の守りの層）。
  * @public
@@ -102,27 +81,6 @@ export class ValidationException extends __BaseException {
 }
 
 /**
- * 同じ id の物がもうあり、中身が違う。
- * @public
- */
-export class Conflict extends __BaseException {
-  public static readonly shapeId: string = "ai.common#Conflict";
-  readonly name = "Conflict" as const;
-  readonly $fault = "client" as const;
-  /**
-   * @internal
-   */
-  constructor(opts: __ExceptionOptionType<Conflict, __BaseException>) {
-    super({
-      name: "Conflict",
-      $fault: "client",
-      ...opts,
-    });
-    Object.setPrototypeOf(this, Conflict.prototype);
-  }
-}
-
-/**
  * 受けない要求。castlist を動かす機械の外からの名（`Host`）と、browser の中のページからの書く要求（`Origin` の付いた
  * `GET`・`HEAD` のほか）を断る。どの操作の前でも効く（server の守りの層）。
  * @public
@@ -162,27 +120,5 @@ export class PayloadTooLarge extends __BaseException {
       ...opts,
     });
     Object.setPrototypeOf(this, PayloadTooLarge.prototype);
-  }
-}
-
-/**
- * file の種類を受けない: 受けない拡張子・拡張子と合わない `Content-Type`・頭が拡張子の形でない中身（CreateFile）。
- * 生成した層が返す `UnsupportedMediaTypeException`（操作の決めた `Content-Type` でない要求）とは別。
- * @public
- */
-export class UnsupportedMediaType extends __BaseException {
-  public static readonly shapeId: string = "ai.pagetray#UnsupportedMediaType";
-  readonly name = "UnsupportedMediaType" as const;
-  readonly $fault = "client" as const;
-  /**
-   * @internal
-   */
-  constructor(opts: __ExceptionOptionType<UnsupportedMediaType, __BaseException>) {
-    super({
-      name: "UnsupportedMediaType",
-      $fault: "client",
-      ...opts,
-    });
-    Object.setPrototypeOf(this, UnsupportedMediaType.prototype);
   }
 }

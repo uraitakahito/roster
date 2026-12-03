@@ -296,6 +296,25 @@ describe('roster setup: 新しい機械', () => {
   });
 });
 
+describe('roster setup: まだ分けていない機械（AI-59 の review-11）', () => {
+  test('pagetray.box が 2.x で在り artifact-shelf.box が無ければ、何も作らずに止める（8801・8800 が重なるため）', async () => {
+    const { w, ctx } = setupWorld({ ...PRESENT, containers: { 'castlist.box': 'running', 'roster-nats': 'running', 'pagetray.box': 'running', 'callboard': 'running' }, volumes: ['castlist-data-v1', 'roster-nats-data'] });
+    w.answers.set('container inspect pagetray.box', box('pagetray.box', 'running', 'ghcr.io/uraitakahito/pagetray:v2.1.1'));
+    const r = await setup(ctx, { check: false }, fakes());
+    expect(r.status).toBe(1);
+    expect(w.printed.join('\n')).toContain('この機械は、まだ置き場を分けていない');
+    expect(changes(w)).toEqual([]);
+  });
+
+  test('pagetray.box が 3.0.0 なら、分けた後なので artifact-shelf.box を作る', async () => {
+    const { w, ctx } = setupWorld({ ...PRESENT, containers: { 'castlist.box': 'running', 'roster-nats': 'running', 'pagetray.box': 'running', 'callboard': 'running' } });
+    const r = await setup(ctx, { check: true }, fakes());
+    expect(r.status).toBe(10);
+    expect(w.printed).toContain('5. artifact-shelf（ページの置き場）: 無い（作る）');
+    expect(w.printed.join('\n')).not.toContain('まだ置き場を分けていない');
+  });
+});
+
 describe('roster setup: 分ける前の callboard（AI-59 の review-11）', () => {
   test('入口が 2 節ともつながっていて 3 つに足りない時は、DNS でなく CALLBOARD_ARTIFACT_SHELF_URL の無い callboard と案内する', async () => {
     const { ctx } = setupWorld(PRESENT);
