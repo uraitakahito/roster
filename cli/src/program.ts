@@ -149,13 +149,16 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
     print(r.lines);
     process.exit(r.code);
   };
+  const notMine: [string, string] = ['--not-mine <訳>', '自分の課題の物でない PR を、訳を書いて見張る（無ければ、PR の head の branch が <課題の Key>/ で始まらず題にも Key が無い PR と、状態の合わない PR は、見張らずに 1 で終わる）'];
   const timeout = (kind: keyof typeof WATCH_MINUTES): [string, string] => ['--timeout <分>', `見張る長さ（分。既定は ${WATCH_MINUTES[kind]}。0 なら、今の様子を 1 回見て、待たずに終わる）`];
   watching.command('pr <url>').description('PR の今の head の commit の check が、みな終わるまで見張る（数では待たない。落ちた check が 1 つ分かれば、そこで終わる）')
     .option(...timeout('pr'))
-    .action(async (url: string, options: { timeout?: string }) => watched(await watchPr(createContext(), url, options.timeout === undefined ? {} : { timeout: Number(options.timeout) })));
+    .option(...notMine)
+    .action(async (url: string, options: { timeout?: string, notMine?: string }) => watched(await watchPr(createContext(), url, { ...(options.timeout === undefined ? {} : { timeout: Number(options.timeout) }), ...(options.notMine === undefined ? {} : { notMine: options.notMine }) })));
   watching.command('main <url>').description('merge した PR の、merge の commit で main に動いた workflow が、みな終わるまで見張る（workflow ごとに、いちばん新しい回で判じる。落ちた物が分かっても、みな終わるまで待つ）')
     .option(...timeout('main'))
-    .action(async (url: string, options: { timeout?: string }) => watched(await watchMain(createContext(), url, options.timeout === undefined ? {} : { timeout: Number(options.timeout) })));
+    .option(...notMine)
+    .action(async (url: string, options: { timeout?: string, notMine?: string }) => watched(await watchMain(createContext(), url, { ...(options.timeout === undefined ? {} : { timeout: Number(options.timeout) }), ...(options.notMine === undefined ? {} : { notMine: options.notMine }) })));
   watching.command('tag <tag>').description('tag の push で動いた workflow（release・docs など）が、みな終わるまで見張る（tag の commit の回だけ。判じ方は main と同じ。落ちた物が分かっても、みな終わるまで待つ）')
     .requiredOption('--repo <owner/repo>', 'tag を打った repo')
     .option(...timeout('tag'))

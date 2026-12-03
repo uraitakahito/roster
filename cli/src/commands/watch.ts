@@ -3,6 +3,7 @@
 // 出す字は短くする（結果の 1〜数行だけ。途中の様子は出さない）。通ったかは、終了コードで分かる。
 import type { Context } from '../context.ts';
 import { envOf } from '../env.ts';
+import { assertOwnPr } from '../own-pr.ts';
 import { TpmError } from '../skill-sets.ts';
 import { badTag, lookChecks, lookGithub, lookHead, lookMain, lookTag, namedList, parsePr, span, type Look, type PrRef } from '../watch.ts';
 
@@ -25,6 +26,8 @@ export interface WatchResult {
 export interface WatchOptions {
   /** 見張る長さ（分）。0 なら、今の様子を 1 回見て、待たずに終わる。 */
   timeout?: number
+  /** 自分の課題の物でない PR を見張る訳（pr・main だけ。付ければ、PR が担当の物かを確かめない。own-pr.ts）。 */
+  notMine?: string
 }
 
 /** 既定の長さ（分）。 */
@@ -163,14 +166,26 @@ function prOf(url: string): PrRef {
  */
 export function watchPr(ctx: Context, url: string, options: WatchOptions = {}): Promise<WatchResult> {
   const pr = prOf(url);
-  return watch(ctx, { kind: 'pr', target: pr.url, look: () => lookHead(ctx.exec, pr) ?? lookChecks(ctx.exec, pr), streak: STREAK, settle: false, noun: 'check', again: `roster watch pr ${pr.url}` }, options);
+  const note = ownPr(ctx, pr.url, 'OPEN', 'roster watch pr', options);
+  return watch(ctx, { kind: 'pr', target: pr.url, look: () => lookHead(ctx.exec, pr) ?? lookChecks(ctx.exec, pr), streak: STREAK, settle: false, noun: 'check', again: `roster watch pr ${pr.url}` }, options).then(r => withNote(note, r));
 }
 
 /** merge した PR の、merge の commit で main に動いた workflow が、みな終わるまで見張る（落ちた物が分かっても、ほかが終わるまで待つ。長さを過ぎたら、分かっている所で 10）。 */
 export function watchMain(ctx: Context, url: string, options: WatchOptions = {}): Promise<WatchResult> {
   const pr = prOf(url);
-  return watch(ctx, { kind: 'main', target: pr.url, look: () => lookMain(ctx.exec, pr, ctx.now()), streak: STREAK, settle: true, noun: 'main の workflow', again: `roster watch main ${pr.url}` }, options);
+  const note = ownPr(ctx, pr.url, 'MERGED', 'roster watch main', options);
+  return watch(ctx, { kind: 'main', target: pr.url, look: () => lookMain(ctx.exec, pr, ctx.now()), streak: STREAK, settle: true, noun: 'main の workflow', again: `roster watch main ${pr.url}` }, options).then(r => withNote(note, r));
 }
+
+/**
+ * 見張る前に、名指した PR が自分の課題の物で、命令に合う状態かを確かめる（own-pr.ts。台帳 #759・#808・#848・#849・#868）。
+ * 違えば見張らずに止める（TpmError なので 1 で終わる）。通れば、結果の前に足す行（--not-mine を付けた時の 1 行）。
+ */
+const ownPr = (ctx: Context, url: string, want: 'OPEN' | 'MERGED', command: string, options: WatchOptions): string[] =>
+  assertOwnPr(ctx, url, { want, command, ...(options.notMine === undefined ? {} : { notMine: options.notMine }) });
+
+/** 結果の行の前に、確かめの行を足す。 */
+const withNote = (note: string[], result: WatchResult): WatchResult => ({ ...result, lines: [...note, ...result.lines] });
 
 /** `--repo` の形を見る。 */
 function repoOf(repo: string): string {

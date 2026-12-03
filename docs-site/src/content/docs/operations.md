@@ -37,7 +37,9 @@ roster watch pr <PR の URL> --timeout 0  # 今の様子を 1 回見て、待た
 | 10 | 落ちた物がある | 落ちた check・workflow の名と URL。`watch pr` は、ほかがまだ動いていても、1 つ分かった時に終わる。`watch main` は、みな終わるまで待ってから終わる（`roster report merged` が、みな終わるまで送らないため）。`watch tag` も、みな終わるまで待つ（release の手順の次の段へ、みな見てから進むため） |
 | 20 | まだ（長さを過ぎた。GitHub が応えないまま過ぎた時も） | まだの数と、もう 1 度見張る命令 |
 | 30 | check・workflow の回が付いていない | 「通ったのではない」と出す。**0 にしない**（GitHub が遅い時に、CI を見ずに merge へ進まないため） |
-| 1 | 見張れない（PR が無い・認証や権限が無い・merge していない PR の `watch main`・PR の URL でない字・`watch tag` の tag が無い） | 訳 |
+| 1 | 見張れない（PR が無い・認証や権限が無い・merge していない PR の `watch main`・PR の URL でない字・`watch tag` の tag が無い・名指した PR が自分の課題の物でない） | 訳 |
+
+`watch pr`・`watch main` は、見張る前に、名指した PR が打った担当の課題の物か（[決まり](/protocol/)の「名指した PR の持ち主」。違う物を正しく見張る時は `--not-mine "<訳>"`）と、命令に合う状態か（`watch pr` は開いた PR、`watch main` は merge 済みの PR）を見て、違えば見張らずに 1 で終わる。
 
 - **数では待たない。** `watch pr` は、付いている check がみな終わったかで判じる（docs と skill だけの PR は check が 3 つ、など、数は PR で違う）。check が 1 つも付いていない間は 5 分まで待ち、付かなければ 30 で終わる。毎回、先に PR の head と branch の先（push した commit）を比べ、違う間は「まだ」と見て check を読まない（push の直後は、PR の head が前の commit のままで、`gh pr checks` が前の commit の落ちた check を返し、10 で終わっていた。2026-11-27 の roster #270、台帳 #340）。PR が開いていない時（merge・close した PR は、GitHub が head を止めるが、branch は進みうる）・branch が無い時（merge して消した）・head の repo が無いか読めない時は比べない。
 - **1 度見ただけでは「通った」にしない。** みな終わったのを、間を空けて 2 度続けて見てから 0 で終わる（遅れて付く check・遅れて作られる回を待つため。`--timeout 0` は 1 度だけ見る）。

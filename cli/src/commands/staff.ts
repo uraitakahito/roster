@@ -17,6 +17,7 @@ import { putPage } from './page.ts';
 import { pageOwner } from './reply.ts';
 import { markBrief, markVerdict } from './review-marks.ts';
 import { isPageUrl, pageKey } from './store.ts';
+import { assertOwnPr } from '../own-pr.ts';
 import { checkoutPull, ensurePlace, parsePull, placeDir } from '../review-place.ts';
 import { pruneReview } from '../review-run.ts';
 
@@ -306,6 +307,8 @@ export interface AskReviewOptions {
   wait?: number
   /** 軽い見方でよい（版上げ・CHANGELOG・文書・lock だけの差分）。 */
   light?: boolean
+  /** 自分の課題の物でない PR を名指す訳（付ければ、PR が担当の物かを確かめない。own-pr.ts）。 */
+  notMine?: string
 }
 
 /**
@@ -327,6 +330,8 @@ export async function askReview(ctx: Context, options: AskReviewOptions): Promis
   if (twice !== undefined) throw new TpmError(`--url に同じ PR を 2 度書いています: ${twice}。頼んでいません`);
   // 同じ物（PR は書き方が違っても同じ PR）の、判定待ちの頼みがあれば断る。判定の後の頼み（見直し）は通す。
   const same = openReviews(ctx, self.key).find(r => urls.some(url => sameTarget(r.url, url)));
+  // 名指した PR が、自分の課題の開いた PR かを確かめる（番号の書き違いで、別の課題の PR を頼まない。台帳 #759・#808・#848・#849・#868）。
+  const notMine = urls.filter(isPrUrl).flatMap(url => assertOwnPr(ctx, url, { want: 'OPEN', command: 'roster ask review', ...(options.notMine === undefined ? {} : { notMine: options.notMine }) }));
   if (same !== undefined) throw new TpmError(`同じ物のレビューを、もう頼んであります（#${same.n}。${same.askedAt} に頼んだ）。2 度目は送っていません。判定は ${isRepoSeat(self) ? 'Tech Lead 担当' : 'Staff Engineer 担当'}から【review】で届きます`);
   const focus = options.focus?.trim() || undefined;
   const fields = (url: string): Omit<Review, 'n' | 'askedAt' | 'key' | 'by'> => {
@@ -334,7 +339,7 @@ export async function askReview(ctx: Context, options: AskReviewOptions): Promis
     return { url, ...(focus === undefined ? {} : { focus }), ...(options.light === true ? { light: true } : {}), ...(head === undefined ? {} : { askedHead: head }) };
   };
   // repo の席の頼みは、親の課題の Tech Lead 担当が見る（Staff Engineer 担当の席は起こさない）。
-  if (isRepoSeat(self)) return await askLeadReview(ctx, self, urls.map(fields), focus);
+  if (isRepoSeat(self)) return [...await askLeadReview(ctx, self, urls.map(fields), focus), ...notMine];
   const subject = staffSubject(ctx, self.key);
   const seat = readRole(ctx, staffKey(self.key));
   const alive = seat?.address !== undefined && ctx.seats.seats().some(s => s.address === seat.address);
@@ -392,7 +397,7 @@ export async function askReview(ctx: Context, options: AskReviewOptions): Promis
       throw new TpmError(`${message}\n頼み ${reviews.map(r => `#${r.n}`).join(' ')} は残してあります。Staff Engineer 担当の席が名乗らないことを、roster ask tpm で TPM 担当に知らせてください（TPM 担当が、残った居場所を roster close ${staffKey(self.key)} で閉じてから起こし直す）。`);
     }
   }
-  return [...out, ...wait(ctx, 'review', reviewLabel(reviews).target)];
+  return [...out, ...notMine, ...wait(ctx, 'review', reviewLabel(reviews).target)];
 }
 
 /** 【ask-review】の本文: 依頼書の URL・頼みの番号・見る物・見てほしい所・軽い見方・先に済ませる頼み。 */
