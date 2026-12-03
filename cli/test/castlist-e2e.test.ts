@@ -15,7 +15,7 @@ import { fileList, filePut } from '../src/commands/file.ts';
 import { pageList, pagePut } from '../src/commands/page.ts';
 import { startTpm } from '../src/command.ts';
 import type { Context } from '../src/context.ts';
-import { pagetrayClient } from '../src/commands/store.ts';
+import { artifactShelfClient, pagetrayClient } from '../src/commands/store.ts';
 import { exec } from '../src/exec.ts';
 import { world } from './helpers.ts';
 
@@ -29,7 +29,7 @@ const PNG = Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.from('
 function setup() {
   const w = world({ castlist: CASTLIST });
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'roster-e2e-castlist-')));
-  const real = (ctx: Context, env: NodeJS.ProcessEnv = {}): Context => ({ ...ctx, exec, clients: { ...ctx.clients, pagetray: url => pagetrayClient(url) }, now: () => new Date(), env: { ...ctx.env, ...(PAGES === '' ? {} : { ROSTER_PAGES_URL: PAGES }), ROSTER_PAGES_DIR: dir, ...env } });
+  const real = (ctx: Context, env: NodeJS.ProcessEnv = {}): Context => ({ ...ctx, exec, clients: { ...ctx.clients, artifactShelf: url => artifactShelfClient(url), pagetray: url => pagetrayClient(url) }, now: () => new Date(), env: { ...ctx.env, ...(PAGES === '' ? {} : { ROSTER_PAGES_URL: PAGES }), ROSTER_PAGES_DIR: dir, ...env } });
   return { w, dir, real, tpm: real(w.tpm) };
 }
 

@@ -1,5 +1,5 @@
-// 置き場の道（ページ・file・返事の状態・レビューの印・版）を、生成した pagetray の client で新しい API に送る道（AI-36 の段 6c。段 9 で、ただ 1 つの道になった）。
-// Context の clients.pagetray に、偽の HTTP の handler（next-fake.ts）を持つ client を差し込み、送った道と引数を見て、決まりの形（restJson1）で答える。
+// 置き場の道（ページ・file・返事の状態・レビューの印・版）を、生成した artifact-shelf の client で新しい API に送る道（AI-36 の段 6c。AI-59 の段 7 で pagetray の client から替えた）。
+// Context の clients.artifactShelf に、偽の HTTP の handler（next-fake.ts）を持つ client を差し込み、送った道と引数を見て、決まりの形（restJson1）で答える。
 // 出す物（URL・表・--json）の形を見る。ページの本文と file の中身（GET /<project>/<Key>/…）は URL の手の道なので curl のまま（偽の置き場が答える）。
 // curl で置き場の API（/api/…）を呼ばないことも見る。本物の置き場には触らない。
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
@@ -13,7 +13,7 @@ import { fileDelete, fileList, filePath, filePut } from '../src/commands/file.ts
 import { pageDelete, pageImport, pageList, pagePath, pagePut, pageReply } from '../src/commands/page.ts';
 import { waitingUrls } from '../src/commands/reply.ts';
 import { markVerdict } from '../src/commands/review-marks.ts';
-import { pagetrayClient } from '../src/commands/store.ts';
+import { artifactShelfClient } from '../src/commands/store.ts';
 import type { Context } from '../src/context.ts';
 import { writeRole } from '../src/roster.ts';
 import { nextHandler, type NextAnswer, type NextSeen } from './next-fake.ts';
@@ -42,9 +42,9 @@ function setup(answer: (seen: NextSeen) => NextAnswer | undefined = () => undefi
     env: { ...ctx.env, ROSTER_PAGES_DIR: dir, ...env },
     clients: {
       ...ctx.clients,
-      pagetray: (url: string) => {
+      artifactShelf: (url: string) => {
         made += 1;
-        return pagetrayClient(url, handler);
+        return artifactShelfClient(url, handler);
       },
     },
   });
@@ -80,7 +80,7 @@ const created = (s: NextSeen): NextAnswer | undefined => {
   return { status: 201, body: { ...page(project, key, kind, n, { role: s.query.role, workspace: s.query.workspace ?? '' }), url: `${BASE}/${project}/${key}/${kind}-${n}.html` }, headers: { location: `${BASE}/${project}/${key}/${kind}-${n}.html` } };
 };
 
-describe('pagetray の client を作る所（pagetrayClient）', () => {
+describe('artifact-shelf の client を作る所（artifactShelfClient）', () => {
   const seen: IncomingMessage[] = [];
   let url: string;
   const server = createServer((req, res) => {
@@ -104,7 +104,7 @@ describe('pagetray の client を作る所（pagetrayClient）', () => {
   test('503（Unavailable は @retryable）でも、AWS_MAX_ATTEMPTS=5 を置いても 1 度しか送らない。Host は URL の 127.0.0.1:<port>、Origin は付けない', async () => {
     vi.stubEnv('AWS_MAX_ATTEMPTS', '5');
     const s = setup();
-    const ctx: Context = { ...s.role, env: { ...s.role.env, ROSTER_PAGES_URL: url }, clients: { ...s.role.clients, pagetray: (u: string) => pagetrayClient(u) } };
+    const ctx: Context = { ...s.role, env: { ...s.role.env, ROSTER_PAGES_URL: url }, clients: { ...s.role.clients, artifactShelf: (u: string) => artifactShelfClient(u) } };
     expect(await thrown(() => pagePut(ctx, s.html, { kind: 'brief' }))).toMatch(/^置き場がページを受け取りませんでした（503）: 混んでいる$/);
     // 置く要求を 1 度だけ。
     expect(seen.map(r => (r.url ?? '').split('?')[0])).toEqual([`/api/projects/${s.project}/keys/t-x7k2/kinds/brief/pages`]);
@@ -115,7 +115,7 @@ describe('pagetray の client を作る所（pagetrayClient）', () => {
   });
 });
 
-describe('pagetray の client の守り', () => {
+describe('artifact-shelf の client の守り', () => {
   test('置き場が答えの頭を返して本文を送らなければ、送る 1 回の全部を 10 秒で切って 000（置き場が応えません）', async () => {
     const stall = createServer((req, res) => {
       req.resume();
@@ -129,7 +129,7 @@ describe('pagetray の client の守り', () => {
     const url = `http://127.0.0.1:${(stall.address() as AddressInfo).port}`;
     try {
       const s = setup();
-      const ctx: Context = { ...s.role, env: { ...s.role.env, ROSTER_PAGES_URL: url }, clients: { ...s.role.clients, pagetray: (u: string) => pagetrayClient(u) } };
+      const ctx: Context = { ...s.role, env: { ...s.role.env, ROSTER_PAGES_URL: url }, clients: { ...s.role.clients, artifactShelf: (u: string) => artifactShelfClient(u) } };
       const started = Date.now();
       expect(await thrown(() => pagePut(ctx, s.html, { kind: 'plan' }))).toMatch(new RegExp(`^置き場（${url}）が応えません。ページは置けていません`));
       const took = Date.now() - started;
@@ -192,8 +192,8 @@ describe('roster page put（CreatePage）', () => {
     const unloadable = (): never => {
       throw new Error('Cannot find module \'@smithy/core\'');
     };
-    const ctx: Context = { ...missing.role, clients: { ...missing.role.clients, pagetray: unloadable } };
-    expect(await thrown(() => pagePut(ctx, missing.html, { kind: 'plan' }))).toMatch(/^生成した pagetray の client を読めません（.*）。cli\/ で pnpm install --frozen-lockfile を打ってください$/);
+    const ctx: Context = { ...missing.role, clients: { ...missing.role.clients, artifactShelf: unloadable } };
+    expect(await thrown(() => pagePut(ctx, missing.html, { kind: 'plan' }))).toMatch(/^生成した artifact-shelf の client を読めません（.*）。cli\/ で pnpm install --frozen-lockfile を打ってください$/);
   });
 });
 

@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.UnsupportedMediaType = exports.PayloadTooLarge = exports.Forbidden = exports.Conflict = exports.ValidationException = exports.Unavailable = exports.NotFound = exports.InternalError = void 0;
+exports.PayloadTooLarge = exports.Forbidden = exports.ValidationException = exports.Unavailable = exports.InternalError = void 0;
 const PagetrayServiceException_1 = require("./PagetrayServiceException");
 /**
  * server の中で失敗した（DB の誤りなど）。送り直しても直らない見込みなので、@retryable は付けない。
@@ -24,27 +24,6 @@ class InternalError extends PagetrayServiceException_1.PagetrayServiceException 
     }
 }
 exports.InternalError = InternalError;
-/**
- * 名指した物が無い。
- * @public
- */
-class NotFound extends PagetrayServiceException_1.PagetrayServiceException {
-    static shapeId = "ai.common#NotFound";
-    name = "NotFound";
-    $fault = "client";
-    /**
-     * @internal
-     */
-    constructor(opts) {
-        super({
-            name: "NotFound",
-            $fault: "client",
-            ...opts,
-        });
-        Object.setPrototypeOf(this, NotFound.prototype);
-    }
-}
-exports.NotFound = NotFound;
 /**
  * 混んでいる・時間がかかりすぎた・呼ぶ先が答えない。少し待って送り直す。
  * 時間切れは、どの操作の前でも効く（server の守りの層）。
@@ -99,27 +78,6 @@ class ValidationException extends PagetrayServiceException_1.PagetrayServiceExce
 }
 exports.ValidationException = ValidationException;
 /**
- * 同じ id の物がもうあり、中身が違う。
- * @public
- */
-class Conflict extends PagetrayServiceException_1.PagetrayServiceException {
-    static shapeId = "ai.common#Conflict";
-    name = "Conflict";
-    $fault = "client";
-    /**
-     * @internal
-     */
-    constructor(opts) {
-        super({
-            name: "Conflict",
-            $fault: "client",
-            ...opts,
-        });
-        Object.setPrototypeOf(this, Conflict.prototype);
-    }
-}
-exports.Conflict = Conflict;
-/**
  * 受けない要求。castlist を動かす機械の外からの名（`Host`）と、browser の中のページからの書く要求（`Origin` の付いた
  * `GET`・`HEAD` のほか）を断る。どの操作の前でも効く（server の守りの層）。
  * @public
@@ -162,25 +120,3 @@ class PayloadTooLarge extends PagetrayServiceException_1.PagetrayServiceExceptio
     }
 }
 exports.PayloadTooLarge = PayloadTooLarge;
-/**
- * file の種類を受けない: 受けない拡張子・拡張子と合わない `Content-Type`・頭が拡張子の形でない中身（CreateFile）。
- * 生成した層が返す `UnsupportedMediaTypeException`（操作の決めた `Content-Type` でない要求）とは別。
- * @public
- */
-class UnsupportedMediaType extends PagetrayServiceException_1.PagetrayServiceException {
-    static shapeId = "ai.pagetray#UnsupportedMediaType";
-    name = "UnsupportedMediaType";
-    $fault = "client";
-    /**
-     * @internal
-     */
-    constructor(opts) {
-        super({
-            name: "UnsupportedMediaType",
-            $fault: "client",
-            ...opts,
-        });
-        Object.setPrototypeOf(this, UnsupportedMediaType.prototype);
-    }
-}
-exports.UnsupportedMediaType = UnsupportedMediaType;

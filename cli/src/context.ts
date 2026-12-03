@@ -1,10 +1,11 @@
 // 命令が動くときの周り: どの project の設定と状態を使い、どの道具の adapter を使うか。
 import { realpathSync } from 'node:fs';
 import { basename, join } from 'node:path';
+import type { ArtifactShelfClient } from '../gen/artifact-shelf-client/dist-types/index.js';
 import type { CastlistClient } from '../gen/castlist-client/dist-types/index.js';
 import type { PagetrayClient } from '../gen/pagetray-client/dist-types/index.js';
 import { castlistClient } from './castlist.ts';
-import { pagetrayClient } from './commands/store.ts';
+import { artifactShelfClient, pagetrayClient } from './commands/store.ts';
 import { composeRolesConfig, composeSkillSets, type RolesConfig } from './config.ts';
 import { actor } from './evidence.ts';
 import { exec as realExec, type Exec } from './exec.ts';
@@ -23,7 +24,9 @@ import { assertNoLegacySeat, envOf } from './env.ts';
 export interface Clients {
   /** castlist の URL から、生成した castlist の client を作る（castlist.ts の castlistClient）。 */
   castlist: (url: string) => CastlistClient
-  /** 置き場の URL から、生成した pagetray の client を作る（commands/store.ts の pagetrayClient）。 */
+  /** 置き場（ページと file）の URL から、生成した artifact-shelf の client を作る（commands/store.ts の artifactShelfClient）。 */
+  artifactShelf: (url: string) => ArtifactShelfClient
+  /** メッセージの記録の URL から、生成した pagetray の client を作る（commands/store.ts の pagetrayClient）。 */
   pagetray: (url: string) => PagetrayClient
 }
 
@@ -47,7 +50,7 @@ export interface Context {
   sleep: (ms: number) => Promise<void>
   /** 今の時刻（試験で替える）。 */
   now: () => Date
-  /** 生成した client を作る関数（castlist と pagetray に送る物は、みなこれで作った client で送る。試験は偽の HTTP を差し込む）。 */
+  /** 生成した client を作る関数（castlist・artifact-shelf・pagetray に送る物は、みなこれで作った client で送る。試験は偽の HTTP を差し込む）。 */
   clients: Clients
   /**
    * 配りの口（NATS JetStream。担当どうしのメッセージは、いつもこれで運ぶ）。要る時に 1 度だけ作る（使わない命令は、NATS の client を読まない）。
@@ -112,7 +115,7 @@ export function createContext(env: NodeJS.ProcessEnv = process.env, cwd: string 
     skillSets: composeSkillSets(config.sources, root),
     sleep,
     now: () => new Date(),
-    clients: { castlist: url => castlistClient(url), pagetray: url => pagetrayClient(url) },
+    clients: { castlist: url => castlistClient(url), artifactShelf: url => artifactShelfClient(url), pagetray: url => pagetrayClient(url) },
     // 作るのに失敗した時（NATS の client を読めない）は、失敗を覚えたままにしない（次に呼ばれた時に、作り直す）。
     mailroom: () => room ??= openMailroom(envOf(env, 'NATS_URL') || DEFAULT_NATS_URL, basename(state.dir)).catch((e: unknown) => {
       room = undefined;

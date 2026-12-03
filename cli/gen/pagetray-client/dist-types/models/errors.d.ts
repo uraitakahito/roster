@@ -16,19 +16,6 @@ export declare class InternalError extends __BaseException {
     constructor(opts: __ExceptionOptionType<InternalError, __BaseException>);
 }
 /**
- * 名指した物が無い。
- * @public
- */
-export declare class NotFound extends __BaseException {
-    static readonly shapeId: string;
-    readonly name: "NotFound";
-    readonly $fault: "client";
-    /**
-     * @internal
-     */
-    constructor(opts: __ExceptionOptionType<NotFound, __BaseException>);
-}
-/**
  * 混んでいる・時間がかかりすぎた・呼ぶ先が答えない。少し待って送り直す。
  * 時間切れは、どの操作の前でも効く（server の守りの層）。
  * @public
@@ -65,19 +52,6 @@ export declare class ValidationException extends __BaseException {
     constructor(opts: __ExceptionOptionType<ValidationException, __BaseException>);
 }
 /**
- * 同じ id の物がもうあり、中身が違う。
- * @public
- */
-export declare class Conflict extends __BaseException {
-    static readonly shapeId: string;
-    readonly name: "Conflict";
-    readonly $fault: "client";
-    /**
-     * @internal
-     */
-    constructor(opts: __ExceptionOptionType<Conflict, __BaseException>);
-}
-/**
  * 受けない要求。castlist を動かす機械の外からの名（`Host`）と、browser の中のページからの書く要求（`Origin` の付いた
  * `GET`・`HEAD` のほか）を断る。どの操作の前でも効く（server の守りの層）。
  * @public
@@ -103,18 +77,4 @@ export declare class PayloadTooLarge extends __BaseException {
      * @internal
      */
     constructor(opts: __ExceptionOptionType<PayloadTooLarge, __BaseException>);
-}
-/**
- * file の種類を受けない: 受けない拡張子・拡張子と合わない `Content-Type`・頭が拡張子の形でない中身（CreateFile）。
- * 生成した層が返す `UnsupportedMediaTypeException`（操作の決めた `Content-Type` でない要求）とは別。
- * @public
- */
-export declare class UnsupportedMediaType extends __BaseException {
-    static readonly shapeId: string;
-    readonly name: "UnsupportedMediaType";
-    readonly $fault: "client";
-    /**
-     * @internal
-     */
-    constructor(opts: __ExceptionOptionType<UnsupportedMediaType, __BaseException>);
 }

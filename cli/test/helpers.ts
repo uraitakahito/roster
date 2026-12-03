@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { FILE_TYPES, type FileRecord } from '../src/commands/file.ts';
 import type { PageRecord } from '../src/commands/page.ts';
-import { DEFAULT_PAGES_URL, pagetrayClient } from '../src/commands/store.ts';
+import { artifactShelfClient, DEFAULT_PAGES_URL, pagetrayClient } from '../src/commands/store.ts';
 import { createContext, type Context } from '../src/context.ts';
 import type { Exec, ExecOptions, ExecResult } from '../src/exec.ts';
 import { nextHandler, type NextAnswer, type NextSeen } from './next-fake.ts';
@@ -123,8 +123,10 @@ export class FakeStore {
   /** 生成した client に差し込む偽の HTTP の handler。 */
   private readonly handler = nextHandler(seen => this.answer(seen)).handler;
 
-  /** この置き場に送る、生成した pagetray の client（Context の clients.pagetray）。 */
+  /** この置き場に送る、生成した pagetray の client（Context の clients.pagetray。メッセージの記録）。偽の置き場は、ページと file とメッセージの記録を 1 つで持つ。 */
   client = (url: string): ReturnType<typeof pagetrayClient> => pagetrayClient(url, this.handler);
+  /** この置き場に送る、生成した artifact-shelf の client（Context の clients.artifactShelf。ページと file）。 */
+  shelfClient = (url: string): ReturnType<typeof artifactShelfClient> => artifactShelfClient(url, this.handler);
 
   /** 新しい API の要求に答える。知らない道は undefined（型の無い 404 でなく、偽の handler の UnknownOperationException）。 */
   private answer(seen: NextSeen): NextAnswer | undefined {
@@ -505,7 +507,7 @@ export class FakeProcs implements Procs {
 }
 
 /** 置き場の API を、偽の置き場（生成した client に差し込む handler）に送る周り。 */
-const withStore = (ctx: Context, store: FakeStore): Context => ({ ...ctx, clients: { ...ctx.clients, pagetray: store.client } });
+const withStore = (ctx: Context, store: FakeStore): Context => ({ ...ctx, clients: { ...ctx.clients, artifactShelf: store.shelfClient, pagetray: store.client } });
 
 /**
  * config は .claude/roles/config.jsonc に書く中身（transport は file に固定する）。env は TPM 担当の周りの環境変数に足す物。

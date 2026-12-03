@@ -219,6 +219,10 @@ describe('roster figure draft・validate・embed', () => {
     expect(figureEmbed(ctx, w.page, { out: outOf(w.page), figure: w.json }).at(-1)).toContain('1 つを埋めた');
     expect(figurePair(w.json)).toEqual({ draft: w.draft, json: w.json, id: figureId(w.draft) });
     expect(figureValidate(ctx, w.json)[0]).toContain('意味は下書きと同じ');
+    // JSON を指す前の形の目印でも、隣に下書きがあれば、--figure の下書きと JSON のどちらでも同じ図（review-9 の提案）。
+    writeFileSync(w.page, '<!-- figure: figs/flow.json -->');
+    expect(figureEmbed(ctx, w.page, { out: outOf(w.page), figure: w.draft }).at(-1)).toContain('1 つを埋めた');
+    expect(readFileSync(outOf(w.page), 'utf8')).toContain(`data-src="${figureId(w.draft)}"`);
   });
 
   test('embed の --out は、書き手の file の名に .out を足した物だけ', () => {
@@ -323,6 +327,7 @@ describe('roster figure check', () => {
     const dir = join(tmpdir(), `roster-figure-check-${figureId(w.draft)}`, 'round-1');
     expect(lines[0]).toBe('visual-check（回 1・縮める割合 0.94）: pass（containment pass・readability pass）');
     expect(lines.slice(1)).toEqual([`  明るい: ${join(dir, 'fig.1440.light.png')}`, `  暗い: ${join(dir, 'fig.1440.dark.png')}`]);
+    expect(calls.filter(c => c.includes('export-svg')).every(c => (c[c.indexOf('export-svg') + 2] ?? '').startsWith(join(dir, 'draw')))).toBe(true);
     const fin = calls.findIndex(c => c.includes('finalize'));
     expect(calls.slice(0, fin).every(c => c.includes('export-svg'))).toBe(true);
     expect(calls[fin]).toEqual(expect.arrayContaining(['finalize', 'workflow', join(dir, 'fig.json'), join(dir, 'fig.html'), '--quality', 'standard', '--out-dir', dir]));
