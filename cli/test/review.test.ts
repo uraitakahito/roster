@@ -309,6 +309,26 @@ describe('roster report review', () => {
     expect(w.wire.status('file:2')?.wait).toBe('回答待ち(レビュー): 次の頼み');
   });
 
+  test('<repo>#<PR> の課題（Dependabot の PR）も、依頼書・レビューのページを roster_330 に置き、report review が通る（t-jdcu）', async () => {
+    const w = world();
+    const tpm = { ...w.tpm, root: staffRoot() };
+    await hello(tpm, TPM);
+    await assign(tpm, 'roster#330', { role: 'software-engineer', title: 'PR', brief: BRIEF, wait: 0 });
+    const base = w.role('roster#330', 'file:1');
+    const se = { ...base, root: staffRoot(), env: { ...base.env, ROSTER_ROLE: 'software-engineer' } };
+    await hello(se);
+    await askReview(se, { url: [PR], wait: 0 });
+    const staffBase = w.role('roster#330.staff', 'file:2');
+    const staff = { ...staffBase, env: { ...staffBase.env, ROSTER_ROLE: 'staff-engineer' } };
+    await hello(staff);
+    const html = join(realpathSync(mkdtempSync(join(tmpdir(), 'roster-review-'))), 'r.html');
+    writeFileSync(html, '<title>試し</title>');
+    const page = (await pagePut(staff, html, { kind: 'review' })).find(l => l.startsWith('URL: '))?.slice(5) ?? '';
+    expect(page).toMatch(/\/roster_330\/review-1\.html$/);
+    expect((await reportReview(staff, { url: page, verdict: 'approve', summary: 'よい' }))[0]).toBe('送った: 【review】→ file:1（相手の手が空いた時に届く。送り直さない）');
+    expect(readReviews(w.tpm)[0]).toMatchObject({ key: 'roster#330', verdict: 'approve', page });
+  });
+
   test('課題があれば、記録「レビュー」を書く', async () => {
     const w = await asked({ tracker: 'jira' }, 'AI-8');
     const out = await reportReview(w.staff, { url: await w.put(w.staff, 'review'), verdict: 'reject', summary: '依頼と違う' });
