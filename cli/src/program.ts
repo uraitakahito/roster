@@ -12,7 +12,7 @@ import { castlistEvents, castlistFind, castlistLineage, castlistSettings, castli
 import { bannerCheck, bannerHook, bannerLog, bannerSetup } from './commands/banner.ts';
 import { registerIncident } from './commands/incident.ts';
 import { guard, infraApprove, infraList, infraRevoke, infraRun } from './commands/infra.ts';
-import { sendStarted, startedOf } from './four-keys.ts';
+import { backfill, sendStarted, startedOf } from './four-keys.ts';
 import { issueClose, issueStart, issueView, type IssueStartOptions } from './commands/issue.ts';
 import { messageRecordsSettled } from './commands/message-record.ts';
 import { fileDelete, fileList, filePath, filePut, type FileListOptions, type FilePutOptions } from './commands/file.ts';
@@ -432,6 +432,15 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
     });
   mail.command('left').description('（TPM 担当が打つ）メッセージキュー（NATS）に残っている物を、受け手ごとに出す（読むだけ）')
     .action(async () => print(await mailLeft(createContext())));
+  const fourKeys = program.command('four-keys').description('開発の Four Keys（four-keys）: 起こし直しを送る（infra run と setup が送る。four-keys を設定していなければ何もしない）');
+  fourKeys.command('backfill').description('infra.jsonl の過去の起こし直しを four-keys に送る（生きた送りと同じ id なので、2 度打っても 1 件）')
+    .option('--dry-run', '送らずに、送る物を並べる')
+    .action(async (options: { dryRun?: boolean }) => {
+      const r = await backfill(createContext(), { dryRun: options.dryRun === true });
+      print(r.lines);
+      process.exit(r.status);
+    });
+
   const castlist = program.command('castlist').description('アクターの台帳（castlist）: session の始まりと終わりを送る（hook が呼ぶ。castlist を設定していなければ何もしない）・監査の検索を読む（find・show・lineage・events・settings。読むだけ）');
   castlist.command('session-start').description('（SessionStart の hook が呼ぶ）session を登録し、登場・再登場・要約・分身と、起こした・継いだ線を送る')
     .action(async () => {
