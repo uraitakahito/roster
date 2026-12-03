@@ -79,7 +79,7 @@ export function projectStateDirs(env: NodeJS.ProcessEnv = process.env): string[]
 }
 
 /** base の下の project の状態の folder（tpm.jsonc か roles/ がある物）。base が無ければ空。 */
-function projectStateDirsIn(base: string): string[] {
+export function projectStateDirsIn(base: string): string[] {
   if (!existsSync(base)) return [];
   return readdirSync(base, { withFileTypes: true })
     .filter(e => e.isDirectory())

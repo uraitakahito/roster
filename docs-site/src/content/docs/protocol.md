@@ -55,7 +55,7 @@ flowchart TB
 | `waits.jsonl` | 状態 `wait` の移り変わり（`waits/<宛先>.jsonc` は最後の 1 つだけ）。`roster time <Key>` が、課題の時間の分けに読む（[運用](/operations/#課題の時間の分けroster-time)） |
 | `watch.jsonl` | 見張り（`roster watch`）の 1 回ごとの記録。始めた時刻・種類（`pr`・`main`・`tag`・`github`）・見張った物（PR の URL・repo・`<owner/repo>@<tag>`）・結果・終了コード・聞いた回数・かかった秒・打った担当の課題の Key と役割。命令の字やメッセージは入らない。`roster watch` を 1 度も打っていない project には無い（[運用](/operations/#ci-と-github-の見張りroster-watch)） |
 | `shown/<宛先>.jsonc` | 前の版の記録（もう書かない。読むだけ）。前の版で、`roster inbox` と送る前の検査が居場所に見せたメッセージの id と、初めて見せた時刻。見た時刻の口（`cli/src/seen.ts`）が、古い行（運んだ道の無い行）の「担当がメッセージを見た時」に使う。今の版が見せた物は、`delivered.jsonl` の `output` の行と `mail/passed/` に残る（下の「[メッセージを NATS で配る道](#メッセージを-nats-で配る道)」） |
-| `incidents/<番号>.jsonc` | 台帳。思わぬ出来事（信頼性・安全性・効率性が落ちた時）の 1 件 1 ファイル。書いた担当・種類・起きた事実・tag・扱い（未決・振った・調べない・済み）と、結んだ振り先・PR |
+| `incidents/<番号>.jsonc` | 前の版の台帳（移した後は読まない。`roster incident migrate --check`・`--undo` だけが読み書きする）。台帳は今、状態の folder の外の `ledger/` に機械に 1 つ（下の「[台帳](#台帳)」。AI-61） |
 | `waits/<宛先>.jsonc` | 居場所が最後に打った `roster wait` の種類と時刻。バナーの hook が「この回に `roster wait pm` を打ったか」を見る |
 | `sessions/<session の id>.jsonc`・`launches/<起こしの id>.jsonc` | castlist に登録した session の本当の id と名・稼働中か・送った出来事の番号・最後に送った見た model と effort・写し（Claude Code の session の記録）の path（[アクターの台帳](#アクターの台帳castlist)）と、起こし 1 回の session の並び。castlist を設定した project にだけある |
 | `usage/<session の id>.jsonc`・`usage/<session の id>.lock`・`usage/checked.jsonc`・`usage-refused.jsonl` | トークンの使用量の取り込み（[下](#トークンの使用量)）の控え: 写しの file ごとの読んだ所・数えた応答の id・送った行の数・送る前に書く「送る行」と、席ごとの鍵、片付けが判じた時刻・次に聞いてよい時刻・次に回る席、castlist が断った行の記録。数だけを持ち、会話の字は持たない |
@@ -435,13 +435,30 @@ Auditor（役割 `auditor`。題は `Audit`、課題の Key は `audit`。skill 
 
 思わぬ出来事を、気づいた担当がその場で 1 行書く置き場（いつ・何を書くかは `protocol.md` の「思わぬ出来事」「監査」と `/tpm` の「監査」）。コードは `cli/src/incidents.ts` と `cli/src/commands/incident.ts`。
 
+- **機械に 1 つ**: 状態の folder の親の `ledger/incidents/<番号>.jsonc`（本番は `~/.local/state/roster/ledger/`）。どの project の席も同じ台帳に書き、件は `project`（件の project の状態の folder の名）を持つ。前は project ごとの状態の folder の `incidents/` にあり、ほかの project で起きた出来事が監査に出なかった（AI-61）。
+- 移しの前（済みの印 `ledger/migrated.jsonc` が無く、どれかの project の状態の folder の `incidents/` に件がある間。鍵が在れば「移しています。数分待つ」、鍵も無ければ「移しがまだ。TPM 担当に知らせる」）と、戻している間（印が `undoing`）は、台帳に書く命令（`report incident`・`incident add`・`tag`・`assign`・`drop`・`close`・`timeline <番号>`、「なし」でない【done】の「残り」・【end】の「残っている物」、`wait pm --hand`）を、命令の入口で断る（課題管理・状態・送り・台帳のどれも書く前）。読む命令は、訳を 1 行出す。古い件の無い機械は、印無しで書ける。
+- `roster incident review`・`follow` は、既定で自分の project の件だけを出し、`--all-projects` でみなを出す。Auditor の席は、付けなくてもみなを見る。TPM 担当の名簿の「台帳: 未決 N 件」と、【done】の「残り」を寄せる先も、自分の project の件だけ。tag の「これで N 件目」は、みなの project を数える。
+- 扱いを決める（`tag`・`assign`・`drop`・`close`）のは、件の project の TPM 担当か Auditor だけ。`timeline`・`follow` は、件の project の状態の folder の記録（`log.jsonl`・名簿など）を読み、ページは打った席の project に置く。
+- 番号を受ける命令は、移す前の番号（`web-capture#3`。project の名の全体か、その終わりの語）も受ける。
+
+移し（`roster incident migrate`。1 度だけ。TPM 担当・Product Manager・Software Engineer 担当が打つ）:
+
+| 旗 | すること |
+|---|---|
+| 無し | 鍵（`ledger/migrating.lock`）を取り、どの project の状態の folder の `incidents/` もみな読んで `ledger/` に書く。番号を残す project（`--keep <状態の folder の名>`。既定は打った席の project）の件は番号のまま、ほかは元の時刻の順に、その最大＋1 から振り、元の番号を `was` に残す。書いた件を読み戻して元の中身と比べ、古い folder を読み直して移しの最中に増えた・替わった件が無ければ、済みの印（件数・振り直しの表・古い件ごとの中身の hash）を置く。合わなければ印を置かずに止まる |
+| `--dry-run` | 書かずに、振る番号と件数だけを出す |
+| `--check` | 印の後に、古い folder へ増えた件・中身の替わった件が無いかを見る（読むだけ。移した直後と翌日に打つ） |
+| `--reset` | 止まった移しを片付ける（印が無い時だけ。鍵を取った process がこの機械で動いていれば断る。鍵に書いた「移しが書いた file」と鍵だけを消す） |
+| `--undo` | 戻す: 先に印を `undoing` にして書く命令を断らせ、印の後に書かれた件を件の project の古い folder の最大＋1 の番号に、印の前からの件で中身の替わった物を元の番号に、丸ごと書き戻す（新しい番号 → 古い番号の表を出す）。その後、移しの PR を戻す PR を merge・pull する。後でもう 1 度移す時は、`ledger/` を退けてから（印・鍵・件を、別の名の folder に移してから）`roster incident migrate` を打つ（`undoing` の印が残ったままだと、書く命令も移しも止まる） |
+
+
 | 入り口 | 命令 | 打つ担当 |
 |---|---|---|
 | 気づいた出来事 | `roster incident add`・`roster report incident`（【incident】） | TPM 担当・担当 |
 | 【done】の「残り」・【end】の「残っている物」 | `roster report done`・`roster report end`（「なし」で始まらなければ入る。【end】は、同じ Key の未決の【done】の「残り」があれば、そのいちばん新しい件に寄せる） | 担当 |
 | Product Manager に頼んだ手の操作 | `roster wait pm "<何を>" --hand`（前の wait がその頼みのまま打ち直したら、前の件に寄せる） | TPM 担当 |
 
-- 番号は、今の最大＋1 から、無い番号の file を「在れば失敗」で作って決める（担当が同時に書いても同じ番号にならない）。
+- 番号は、今の最大＋1 から、無い番号の file を「在れば失敗」で作って決める（担当が同時に書いても、どの project の席でも、同じ番号にならない）。
 - 種類（`--type`）は `reliability`・`safety`・`efficiency`。tag は任意で、書いた時に同じ tag の前の件数を返す（「権限: これで 4 件目」）。
 - 見直す（`roster incident review`）・tag を足す（`roster incident tag`）・扱いを決める（`roster incident assign`・`roster incident drop`・`roster incident close`）のは、TPM 担当と Auditor（役割 `auditor`）。ほかの担当の居場所からは止まる。扱いを決めると、件に誰が決めたか（`decidedBy`。課題の Key と役割）が残る。
 - **種類のある件（出来事）を「調べない」「済み」にできるのは Auditor だけ**（`roster incident drop`・`roster incident close`。TPM 担当の誤りの件を、TPM 担当が自分で決めないため。tag で分けると、付けなければすり抜けるので、役割で分ける）。種類の無い件（「残り」と「PM の手」）は TPM 担当も決められる。名指した件に出来事が 1 つでも混じっていれば、どれも書き替えない。tag を足す・振り先を結ぶのは、TPM 担当もできる。

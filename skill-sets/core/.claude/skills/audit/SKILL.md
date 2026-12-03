@@ -92,7 +92,7 @@ Product Manager がこの席に答えたら:
 
 ## しないこと
 
-- **repo・設定・環境・記録を変えない。** PR を出さない。Edit・Write で project の folder・状態の folder・ページの控えの下を書き替えること、`git` と `gh` の変える命令は、guard が止める。止まったら、別の書き方（shell の redirect など）で通そうとしない。
+- **repo・設定・環境・記録を変えない。** PR を出さない。Edit・Write で project の folder・状態の folder・台帳の folder（`ledger/`）・ページの控えの下を書き替えること、`git` と `gh` の変える命令は、guard が止める。止まったら、別の書き方（shell の redirect など）で通そうとしない。
 - **見つけた文書やコメントの食い違いも、直さない。** 監査のページの「見つけた食い違い」に挙げる（決まりの「文書の食い違い」）。
 - どの改善をするか・受け入れるかを決めない。課題を振らない。課題管理に書かない。
 - TPM 担当に、報告を取り次がせない。Product Manager とは、この席でじかに話す。
