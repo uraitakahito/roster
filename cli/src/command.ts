@@ -76,7 +76,7 @@ export function missingInfraWarning(ctx: Pick<Context, 'config'>): string[] {
   return [
     INFRA_RULE,
     '⚠ 警告: この project の設定に、環境の宣言（infra）がありません',
-    `  ${ctx.config.sources[0]?.file ?? '.claude/roles/config.jsonc'} と、その下の folder の設定のどれにも infra が無いので、`,
+    `  ${ctx.config.sources[0]?.file ?? '.claude/roles/config.jsonc'} と、集める folder（folders。無ければ直下）の設定のどれにも infra が無いので、`,
     '  共有の pagetray・NATS・builder などを止める命令を、guard が止めません。',
     '  roster の repo の .claude/roles/config.jsonc の infra を写す（docs の運用の「ほかの project で使う」）。',
     '  （写すかは Product Manager が決める。担当は何もしなくてよい。TPM 担当が伝える）',
