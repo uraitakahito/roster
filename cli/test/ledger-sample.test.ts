@@ -20,7 +20,7 @@ const repo = join(import.meta.dirname, '..', '..');
 function incidentsIn(dir: string): Map<number, Record<string, unknown>> {
   const d = join(dir, 'incidents');
   const out = new Map<number, Record<string, unknown>>();
-  let names: string[] = [];
+  let names: string[];
   try {
     names = readdirSync(d).filter(f => f.endsWith('.jsonc'));
   }
