@@ -1,8 +1,9 @@
-// 生成した client（cli/gen/<server>-client/。server の Smithy の定義から作った restJson1 の client）の土台。castlist と pagetray には、これで送る。
+// 生成した client（cli/gen/<server>-client/。server の Smithy の定義から作った restJson1 の client）の土台。castlist・artifact-shelf・pagetray には、これで送る。
 // 生成した client は、使う時だけ読む（module の頭で読まない。送る物の無い guard の起動を遅くしない）。build した JS（dist-cjs/）を createRequire で読み、型は dist-types/ から取る。
 import { createRequire } from 'node:module';
 import type { HttpHandler, HttpHandlerUserInput } from '@smithy/core/protocols';
 import type { BuildMiddleware, Provider, UserAgent } from '@smithy/types';
+import type * as ArtifactShelf from '../gen/artifact-shelf-client/dist-types/index.js';
 import type * as Castlist from '../gen/castlist-client/dist-types/index.js';
 import type * as Pagetray from '../gen/pagetray-client/dist-types/index.js';
 import { ASK_LANGUAGE } from './env.ts';
@@ -12,6 +13,9 @@ const load = createRequire(import.meta.url);
 
 /** 生成した castlist の client の module。初めて呼んだ時に読む（Node が控えるので、2 度目からは読まない）。 */
 export const castlistApi = (): typeof Castlist => load('../gen/castlist-client/dist-cjs/index.js') as typeof Castlist;
+
+/** 生成した artifact-shelf の client の module。初めて呼んだ時に読む。 */
+export const artifactShelfApi = (): typeof ArtifactShelf => load('../gen/artifact-shelf-client/dist-cjs/index.js') as typeof ArtifactShelf;
 
 /** 生成した pagetray の client の module。初めて呼んだ時に読む。 */
 export const pagetrayApi = (): typeof Pagetray => load('../gen/pagetray-client/dist-cjs/index.js') as typeof Pagetray;
@@ -111,7 +115,7 @@ export interface Closable {
 
 /** {@link sendOnce} の、server ごとに違う所。 */
 export interface SendHow {
-  /** 訳に入れる server の名（castlist・pagetray）。 */
+  /** 訳に入れる server の名（castlist・artifact-shelf・pagetray）。 */
   server: string
   /** 送る 1 回の全部（つなぐ・送る・答えの本文を読み終えるまで）の上限のミリ秒（curl の --max-time と同じ）。 */
   wait: number

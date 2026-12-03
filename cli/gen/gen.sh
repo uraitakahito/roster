@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 2 つの server（castlist・pagetray）の定義から、roster が呼ぶ TypeScript の client（cli/gen/<repo>-client/）を作り直す（AI-36）。
+# 3 つの server（castlist・artifact-shelf・pagetray）の定義から、roster が呼ぶ TypeScript の client（cli/gen/<repo>-client/）を作り直す（AI-36）。
 # 生成した TS（src/）と、tsc で build した JS（dist-cjs/）と型（dist-types/）を repo に入れ、手で直さない。
 # roster は build 無しで動くので、ESM の roster からは dist-cjs/ を createRequire で読む（生成した TS は拡張子の無い import なので、
 # Node が型を消して直に動かす形は通らない）。
@@ -30,11 +30,13 @@ sha_for() {
 #   <repo> <release の tag> <repo の中の path> <SHA-256> [<この file の service から作る client の shape id>]
 # 取った file は cli/gen/model/<repo>/ に置く。5 つ目の欄がある行ごとに、client を cli/gen/<repo>-client/ に作る。
 # 上げる・足す時は行を替えて gen.sh を流し、取った定義と作り直した client を同じ commit に入れる。
-# pagetray の定義（ai.pagetray）は ai.common を使うが、それは castlist の common.smithy を使う（pagetray の tag の model/castlist/ の写しと同じ digest）。
+# artifact-shelf（ai.artifactshelf。ページと file）と pagetray（ai.pagetray。3.0.0 からメッセージの記録だけ）の定義は ai.common を使うが、
+# それは castlist の common.smithy を使う（どちらの tag の model/castlist/ の写しも同じ digest）。AI-59 で 2 つに分けた。
 DEFS="
 castlist v2.2.0 model/model/common.smithy 6425614b79d58d7149f17396cebc3eb30e0e6c511516957d82004eb329fb66d0
 castlist v2.2.0 model/model/castlist.smithy f54ca9bec27404382b3f696d08cd5fecac5fff09056bd9824dd2ec2250c20539 ai.castlist#Castlist
-pagetray v2.0.0 model/model/pagetray.smithy f9e4d1db81d35847f73ff3e95a91b55a9899ff9f74d85cd8d5ca93f592faa1ec ai.pagetray#Pagetray
+artifact-shelf v1.0.0 model/model/artifact-shelf.smithy db1b5bcd2c00e6ddeba5a6e072fab4ae8213b756e67d863e0115bc6b1dbe8da9 ai.artifactshelf#ArtifactShelf
+pagetray v3.0.0 model/model/pagetray.smithy 15404d41c1b4b6f5f0430c105c92ac2cd8e5077ceec8b1b3ba26f80676905e7f ai.pagetray#Pagetray
 "
 MIN_AGE_SECONDS=$((2 * 24 * 60 * 60))
 # つなぎの一時の失敗（github.com や Maven Central への時間切れ）は、少し待って送り直す（pagetray の ci/gen.sh と同じ）。
