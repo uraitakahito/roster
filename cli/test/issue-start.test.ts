@@ -1,7 +1,8 @@
 // 課題を進行中にする（t-urb8）: roster assign が、名乗りを受けた時と続きの【brief】の時に、To Do の課題を進行中にする。
 // 揃えと打ち直しは roster issue start（TPM 担当）。Jira の状態は偽の acli で答え、本物は替えない。
 import { describe, expect, test } from 'vitest';
-import { issueStart, issueView } from '../src/commands/issue.ts';
+import { issueStart, issueView, startIssue } from '../src/commands/issue.ts';
+import { requireRole, writeRole } from '../src/roster.ts';
 import { dismiss } from '../src/commands/messages.ts';
 import { hello } from '../src/commands/role-side.ts';
 import { assign } from '../src/commands/tpm-side.ts';
@@ -156,6 +157,14 @@ describe('roster issue start', () => {
     expect(acli(w)).toEqual([['view', 'AI-8'], ['transition', 'AI-8'], ['view', 'AI-9']]);
   });
 
+  test('--active で記録の先の外の課題は、見なかったと 1 行で出す', async () => {
+    const w = await seated();
+    writeRole(w.tpm, { ...requireRole(w.tpm, 'AI-9'), key: 't-ab12', issue: 'gh-12' });
+    answerStatus(w, 'AI-8', status('進行中', 'indeterminate'));
+    answerStatus(w, 'AI-9', status('進行中', 'indeterminate'));
+    expect(issueStart(w.tpm, [], { active: true })).toEqual(['替えない: AI-8（進行中・もう進行中）', '替えない: AI-9（進行中・もう進行中）', '見ない: gh-12（記録の先（設定の tracker）が無い）']);
+  });
+
   test('名指した課題の失敗は 1 行にし、ほかの課題は続ける', async () => {
     const w = await seated();
     answerStatus(w, 'AI-8', { status: 1, stdout: '', stderr: 'boom' });
@@ -180,5 +189,12 @@ describe('認証の手がかり', () => {
     const w = await jiraWorld();
     w.answers.set('acli jira workitem view AI-8 --fields summary,status,description,comment --json', { status: 1, stdout: '', stderr: 'unauthorized' });
     expect(() => issueView(w.tpm, 'AI-8')).toThrow(/acli jira auth status/);
+  });
+});
+
+describe('設定の誤り', () => {
+  test('github の設定が 2 つ以上で gh- の Key が決まらない時も、投げずに 1 行にする', () => {
+    const w = world({}, {}, { api: { tracker: 'github' }, web: { tracker: 'github' } });
+    expect(startIssue(w.tpm, 'gh-12')[0]).toMatch(/^課題を進行中にできませんでした: gh-12（gh-12 がどの repo の Issue かが決まりません/);
   });
 });

@@ -19,7 +19,10 @@ export interface TrackerWrite {
   error?: string
 }
 
-/** 中の課題管理にそのまま渡し、書き込み（comment・start・close）だけを tracker.jsonl に残す。読む命令と、状態を替えなかった start（dry-run を含む）は残さない。 */
+/**
+ * 中の課題管理にそのまま渡し、書き込み（comment・start・close）だけを tracker.jsonl に残す。読む命令と、状態を替えなかった start（dry-run を含む）は残さない。
+ * start は状態を読んでから替えるので、読みが落ちた時（認証切れ・課題が無い）も、進行中にしようとして落ちた 1 行（ok: false）として残す。
+ */
 export class RecordedTracker implements Tracker {
   private readonly inner: Tracker;
   private readonly state: State;

@@ -127,13 +127,25 @@ function startLine(key: string, r: StartResult, mode: 'assign' | 'run' | 'dry'):
  * 失敗（遷移が無い・認証が切れた・道具が応えない）は投げずに 1 行にする。担当を起こす・依頼書を送るのは止めない。
  */
 export function startIssue(ctx: Context, key: string | undefined, mode: 'assign' | 'run' | 'dry' = 'assign'): string[] {
-  if (key === undefined || !ctx.tracker.owns(key)) return [];
+  if (key === undefined) return [];
   try {
+    // owns も投げうる（github の設定が 2 つ以上ある時の gh- の Key）ので、try の中で見る。
+    if (!ctx.tracker.owns(key)) return [];
     const line = startLine(key, ctx.tracker.start(key, mode === 'dry'), mode);
     return line === undefined ? [] : [line];
   }
   catch (e) {
     return [`課題を進行中にできませんでした: ${key}（${oneLine((e as Error).message)}）。認証は ${authCheck(ctx, key)} で確かめ、切れていれば Product Manager に login を頼み、roster issue start ${key} で打ち直してください`];
+  }
+}
+
+/** 記録の先がある課題か。設定の誤りで決まらない Key（github の設定が 2 つ以上の gh- の Key）は、無いとみなす。 */
+function owns(ctx: Context, key: string): boolean {
+  try {
+    return ctx.tracker.owns(key);
+  }
+  catch {
+    return false;
   }
 }
 
@@ -154,8 +166,12 @@ export function issueStart(ctx: Context, keys: string[], options: IssueStartOpti
     ? [...new Set(allRoles(ctx).filter(r => r.dismissed === undefined).map(r => r.issue).filter(i => i !== undefined))].sort()
     : keys;
   if (targets.length === 0) throw new TpmError(options.active === true ? '名簿で動いている担当に、課題管理の課題を持つ物がありません' : '課題の Key を 1 つ以上書くか、--active を付けてください');
-  const outside = targets.filter(k => !ctx.tracker.owns(k));
-  if (outside.length > 0 && options.active !== true) throw new TpmError(`記録の先（設定の tracker）が無い課題です: ${outside.join('・')}。状態は替えていません`);
-  const lines = targets.filter(k => ctx.tracker.owns(k)).flatMap(k => startIssue(ctx, k, options.dryRun === true ? 'dry' : 'run'));
+  if (options.active !== true) {
+    // 名指した Key は、ここで投げる誤り（設定の誤り）をそのまま見せる。
+    const outside = targets.filter(k => !ctx.tracker.owns(k));
+    if (outside.length > 0) throw new TpmError(`記録の先（設定の tracker）が無い課題です: ${outside.join('・')}。状態は替えていません`);
+  }
+  // --active で記録の先の外の課題は、見なかったと 1 行で出す（揃えが済んだのか、何も見なかったのかを見分けるため）。
+  const lines = targets.flatMap(k => owns(ctx, k) ? startIssue(ctx, k, options.dryRun === true ? 'dry' : 'run') : [`見ない: ${k}（記録の先（設定の tracker）が無い）`]);
   return options.dryRun === true ? [...lines, '（--dry-run: 状態は替えていない）'] : lines;
 }

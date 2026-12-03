@@ -102,7 +102,7 @@ Auditor（監査の担当。Product Manager が起こす `Audit` の席）だけ
 | `roster report end` | `結果`。続けて課題を済みにする（担当の交代の【dismiss】のときは済みにしない） |
 
 - 中身はページに書き、記録には写さない。
-- 課題の状態: TPM 担当の `roster assign` が、担当が名乗った時と続きの【brief】の時に、課題が始め（Jira の To Do・未着手）なら「進行中」にする。済みにするのは `roster report end` だけ。GitHub の Issue は替えない。
+- 課題の状態: TPM 担当の `roster assign` が、担当を起こした時（名乗りを待つなら名乗った後）と続きの【brief】の時に、課題が始め（Jira の To Do・未着手）なら「進行中」にする。済みにするのは `roster report end` だけ。GitHub の Issue は替えない。
 - GitHub の Issue を使う project では、PR の題か本文に課題の Key を書くとき `Refs #12` と書く。`Closes #12` と書くと merge で勝手に閉じ、【dismiss】で閉じる決まりとずれる。
 
 ## 思わぬ出来事
