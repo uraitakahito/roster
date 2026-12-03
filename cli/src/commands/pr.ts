@@ -4,6 +4,7 @@ import { mkdirSync } from 'node:fs';
 import type { Command } from 'commander';
 import { createContext, type Context } from '../context.ts';
 import { envOf } from '../env.ts';
+import { assertOwnPr } from '../own-pr.ts';
 import { latestReview, parsePullName, pullKey, readReviews, reviewNote, VERDICTS, type Review } from '../reviews.ts';
 import { TpmError } from '../skill-sets.ts';
 
@@ -81,12 +82,14 @@ function repoMethod(ctx: Context, owner: string, repo: string): MergeMethod {
  * gh は project の外の folder（状態の folder）で打つ（worktree の中で打つと、手元の branch を動かそうとして落ちることがある）。
  * --delete-branch は付けない（branch の片付けは今どおり担当がする）。
  */
-export function prMerge(ctx: Context, url: string, options: { method?: MergeMethod }): string[] {
+export function prMerge(ctx: Context, url: string, options: { method?: MergeMethod, notMine?: string }): string[] {
   // 見る者（Staff Engineer 担当）と Auditor は merge しない（自分で「よい」を返して merge できないように）。
   const role = envOf(ctx.env, 'ROLE');
   if (role === 'staff-engineer' || role === 'auditor') throw new TpmError(`${role === 'auditor' ? 'Auditor' : 'Staff Engineer 担当'}は roster pr merge を打ちません（merge は PR を出した担当がする）`);
   const pull = parsePullName(url);
   if (pull === undefined) throw new TpmError(`github.com の PR の URL（https://github.com/<owner>/<repo>/pull/<番号>）か <owner>/<repo>#<番号> にしてください: ${url}`);
+  // 名指した PR が、自分の課題の物かを確かめる（番号の書き違いで、別の課題の PR を merge しない。own-pr.ts）。
+  const notMine = assertOwnPr(ctx, pull.url, { want: 'OPEN', command: 'roster pr merge', ...(options.notMine === undefined ? {} : { notMine: options.notMine }) });
   const pr = ghJson<Partial<PrView>>(ctx, ['pr', 'view', pull.url, '--json', 'state,headRefOid,isDraft'], 'PR ');
   const judged = judgeMerge(readReviews(ctx), pull.url, { state: pr.state ?? '', headRefOid: pr.headRefOid ?? '', isDraft: pr.isDraft === true });
   if (!judged.ok) throw new TpmError(judged.why);
@@ -100,6 +103,7 @@ export function prMerge(ctx: Context, url: string, options: { method?: MergeMeth
     `merge した: ${pull.url}（--${method}・${head.slice(0, 7)}）`,
     `通した頼み: ${reviewNote(review)}${review.page === undefined ? '' : `・レビューのページ ${review.page}`}`,
     `次: roster watch main ${pull.url} を裏で起こして main の workflow を待ち、roster report merged --pr ${pull.url} で知らせる`,
+    ...notMine,
   ];
 }
 
@@ -110,10 +114,11 @@ export function registerPr(program: Command, print: (lines: string[]) => void): 
     .option('--merge', 'merge の commit を作る')
     .option('--squash', 'squash して merge する')
     .option('--rebase', 'rebase して merge する')
-    .action((url: string, options: Partial<Record<MergeMethod, boolean>>) => {
+    .option('--not-mine <訳>', '自分の課題の物でない PR を、訳を書いて merge する（無ければ、PR の head の branch が <課題の Key>/ で始まらず題にも Key が無い PR は止める）')
+    .action((url: string, options: Partial<Record<MergeMethod, boolean>> & { notMine?: string }) => {
       const methods = MERGE_METHODS.filter(m => options[m] === true);
       if (methods.length > 1) throw new TpmError('--merge・--squash・--rebase は、どれか 1 つだけを付けてください');
       const [method] = methods;
-      print(prMerge(createContext(), url, method === undefined ? {} : { method }));
+      print(prMerge(createContext(), url, { ...(method === undefined ? {} : { method }), ...(options.notMine === undefined ? {} : { notMine: options.notMine }) }));
     });
 }

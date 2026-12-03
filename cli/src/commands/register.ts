@@ -47,13 +47,15 @@ export function registerMessages(program: Command, print: (lines: string[]) => v
     .requiredOption('--url <URL>', '見る物（置き場のページか PR の URL）。PR なら繰り返せる（PR ごとに頼み 1 件。依頼書と【ask-review】は 1 つ）', collect, [] as string[])
     .option('--focus <見てほしい所>', '特に見てほしい所')
     .option('--light', '軽い見方でよい（版上げ・CHANGELOG・文書・lock だけの差分）', false)
-    .action(async (options: { url: string[], focus?: string, light: boolean }) => print(await askReview(createContext(), options)));
+    .option('--not-mine <訳>', '自分の課題の物でない PR を、訳を書いて名指す（無ければ、PR の head の branch が <課題の Key>/ で始まらず題にも Key が無い PR と、開いていない PR は止める）')
+    .action(async (options: { url: string[], focus?: string, light: boolean, notMine?: string }) => print(await askReview(createContext(), options)));
 
   const report = program.command('report').description('担当が TPM 担当に知らせる');
   report.command('merged').description('【merged】自分の PR を 1 本 merge した（PR が merge 済みでなければ送らない）')
     .requiredOption('--pr <URL>').requiredOption('--note <一言>')
     .option('--unchecked <訳>', 'PR が merge 済みかを gh で確かめずに送る（gh で読めない PR。確かめた方法を書く）')
-    .action(async (options: { pr: string, note: string, unchecked?: string }) => {
+    .option('--not-mine <訳>', '自分の課題の物でない PR を、訳を書いて名指す（無ければ、PR の head の branch が <課題の Key>/ で始まらず題にも Key が無い PR は止める）')
+    .action(async (options: { pr: string, note: string, unchecked?: string, notMine?: string }) => {
       const ctx = createContext();
       // 送った行を先に出す（探す所が何を返しても、【merged】を送ったことが画面に残るように）。
       print(await reportMerged(ctx, options));
@@ -62,7 +64,8 @@ export function registerMessages(program: Command, print: (lines: string[]) => v
   report.command('doc-fix').description('【doc-fix】文書の食い違いを直した PR を merge した')
     .requiredOption('--pr <URL>').requiredOption('--note <一言>')
     .option('--unchecked <訳>', 'PR が merge 済みかを gh で確かめずに送る（gh で読めない PR。確かめた方法を書く）')
-    .action(async (options: { pr: string, note: string, unchecked?: string }) => {
+    .option('--not-mine <訳>', '自分の課題の物でない PR を、訳を書いて名指す（無ければ、PR の head の branch が <課題の Key>/ で始まらず題にも Key が無い PR は止める）')
+    .action(async (options: { pr: string, note: string, unchecked?: string, notMine?: string }) => {
       const ctx = createContext();
       print(await reportDocFix(ctx, options));
       print(await findFlakyMerged(ctx, options.pr, options.unchecked));
