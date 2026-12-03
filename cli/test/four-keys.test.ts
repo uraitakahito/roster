@@ -1,6 +1,6 @@
 // four-keys（開発の Four Keys を数えるサーバー）に起こし直しを送る所（src/four-keys.ts。AI-55 の段 9）。
 // 試験は、偽の four-keys（PutDeployment だけに答える小さな HTTP）と、何も待っていない port を使う。本物の four-keys と container には触らない。
-import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -148,5 +148,43 @@ describe('送る・溜める・送り直す', () => {
     const t0 = Date.now();
     expect((await sendStarted(c, started(1))).outcome).toBe('queued');
     expect(Date.now() - t0).toBeLessThan(FOUR_KEYS_TIMEOUT_MS + 1500);
+  });
+});
+
+describe('送りの道の誤りで命令を止めない（review-17）', () => {
+  test('client を作れなくても投げず、溜める', async () => {
+    const c = ctx('http://127.0.0.1:1');
+    c.clients = { fourKeys: () => {
+      throw new Error('生成した client を読めない');
+    } } as unknown as Context['clients'];
+    const r = await sendStarted(c, started(1));
+    expect(r.outcome).toBe('queued');
+    expect(r.note).toMatch(/送りで誤り（生成した four-keys の client を読めません/);
+    expect(c.state.list(OUTBOX)).toHaveLength(1);
+  });
+
+  test('読めない溜めの file は、その 1 件だけを外し、ほかは送る', async () => {
+    const f = await fake();
+    fakes.push(f);
+    const c = ctx(f.url);
+    c.state.create(`${OUTBOX}/roster_2026-12-01.jsonc`, started(1));
+    mkdirSync(join(c.state.dir, OUTBOX), { recursive: true });
+    writeFileSync(join(c.state.dir, OUTBOX, 'broken.jsonc'), '{ "id": ');
+    expect(await sendStarted(c, started(2))).toEqual({ outcome: 'sent' });
+    expect(f.seen.map(s => s.id)).toEqual([started(1).id, started(2).id]);
+    expect(c.state.list(OUTBOX)).toEqual([]);
+    expect(c.state.lines<{ id: string, reason: string }>('four-keys-refused.jsonl')).toEqual([expect.objectContaining({ id: 'broken', reason: expect.stringMatching(/溜めの file を読めない/) as unknown })]);
+  });
+
+  test('2 つ同時に走っても投げず、溜めは空になり、id ごとに届く', async () => {
+    const f = await fake();
+    fakes.push(f);
+    const c = ctx(f.url);
+    c.state.create(`${OUTBOX}/a.jsonc`, started(1));
+    c.state.create(`${OUTBOX}/b.jsonc`, started(2));
+    const [x, y] = await Promise.all([sendStarted(c, started(3)), sendStarted(c, started(4))]);
+    expect([x.outcome, y.outcome]).toEqual(['sent', 'sent']);
+    expect(c.state.list(OUTBOX)).toEqual([]);
+    expect(new Set(f.seen.map(s => s.id))).toEqual(new Set([started(1).id, started(2).id, started(3).id, started(4).id]));
   });
 });

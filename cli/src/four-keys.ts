@@ -80,16 +80,47 @@ async function sendOne(ctx: Pick<Context, 'clients'>, url: string, s: Started): 
  * 返すのは s の結果（s が無ければ溜めの結果の 'sent' か 'queued'）と、人に見せる 1 行（無ければ空）。
  */
 export async function sendStarted(ctx: Pick<Context, 'env' | 'config' | 'state' | 'clients' | 'now'>, s?: Started): Promise<{ outcome: Outcome, note?: string }> {
+  // 送りの道のどんな誤り（client を作れない・state の file の誤り）も投げない。投げると、container はもう起きているのに
+  // 命令が誤りで終わり、担当が起こしが落ちたと読むため（review-17 の指摘 1）。
+  try {
+    return await deliver(ctx, s);
+  }
+  catch (e) {
+    const reason = e instanceof Error ? e.message : String(e);
+    if (s === undefined) return { outcome: 'queued', note: `four-keys への送りで誤り（${reason}）。溜めは残した` };
+    try {
+      ctx.state.create(outboxName(s.id), s);
+      return { outcome: 'queued', note: `four-keys への送りで誤り（${reason}）。溜めて、次に送る` };
+    }
+    catch {
+      return { outcome: 'refused', note: `four-keys への送りで誤り（${reason}）。溜められなかった（roster four-keys backfill で送り直せる）` };
+    }
+  }
+}
+
+/** sendStarted の中身（誤りは投げうる。sendStarted が受ける）。 */
+async function deliver(ctx: Pick<Context, 'env' | 'config' | 'state' | 'clients' | 'now'>, s?: Started): Promise<{ outcome: Outcome, note?: string }> {
   const url = fourKeysUrl(ctx);
   if (url === undefined) return { outcome: 'off' };
-  const refuse = (item: Started, reason: string): void => {
+  const refuse = (item: Partial<Started>, reason: string): void => {
     ctx.state.append('four-keys-refused.jsonl', { at: ctx.now().toISOString(), ...item, reason });
   };
-  // 1. 溜めを、動き始めた順に送る。応えなかった所でやめる（残りは溜めたまま）。
-  const pending = ctx.state.list(OUTBOX)
-    .map(name => ({ name: `${OUTBOX}/${name}.jsonc`, item: ctx.state.read<Started>(`${OUTBOX}/${name}.jsonc`) }))
-    .filter((p): p is { name: string, item: Started } => p.item !== undefined)
-    .sort((a, b) => a.item.startedAt.localeCompare(b.item.startedAt));
+  // 1. 溜めを、動き始めた順に送る。応えなかった所でやめる（残りは溜めたまま）。読めない溜めの file は、その 1 件だけを外す。
+  const pending: { name: string, item: Started }[] = [];
+  for (const base of ctx.state.list(OUTBOX)) {
+    const name = `${OUTBOX}/${base}.jsonc`;
+    let item: Started | undefined;
+    try {
+      item = ctx.state.read<Started>(name);
+    }
+    catch (e) {
+      refuse({ id: base }, `溜めの file を読めない（${e instanceof Error ? e.message : String(e)}）`);
+      ctx.state.remove(name);
+      continue;
+    }
+    if (item !== undefined) pending.push({ name, item });
+  }
+  pending.sort((a, b) => a.item.startedAt.localeCompare(b.item.startedAt));
   let down = false;
   for (const p of pending) {
     const r = await sendOne(ctx, url, p.item);
