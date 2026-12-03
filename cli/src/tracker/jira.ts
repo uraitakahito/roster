@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import type { Exec } from '../exec.ts';
 import { TpmError } from '../skill-sets.ts';
 import { adfToText, noteToAdf } from './adf.ts';
-import type { Note, StartResult, StartSkip, Tracker, TrackerComment, TrackerIssue } from './types.ts';
+import type { CloseResult, Note, StartResult, StartSkip, Tracker, TrackerComment, TrackerIssue } from './types.ts';
 
 /** 課題を済みにするときの状態の名前。 */
 const DONE_STATUS = '完了';
@@ -82,17 +82,32 @@ export class JiraTracker implements Tracker {
 
   start(key: string, dryRun = false): StartResult {
     // 始めの状態の名は project で違う（To Do・未着手）ので、名でなく状態の種類（new・indeterminate・done）で決める。
-    const status = (JSON.parse(this.run(['view', key, '--fields', 'status', '--json'])) as JiraView).fields?.status;
-    const from = status?.name ?? '';
-    const category = status?.statusCategory?.key ?? '';
+    const { from, category } = this.status(key);
     const skipped = category === 'new' ? undefined : CATEGORY_SKIP[category] ?? 'unknown';
     if (skipped !== undefined) return { from, changed: false, skipped };
     if (!dryRun) this.run(['transition', '--key', key, '--status', STARTED_STATUS, '--yes']);
     return { from, changed: true };
   }
 
-  close(key: string): void {
+  close(key: string): CloseResult {
+    // 済んだ課題は、状態の種類で見て替えない（済みの名は project で違いうる）。
+    const { from, category } = this.status(key);
+    if (category === 'done') return { from, changed: false };
     this.run(['transition', '--key', key, '--status', DONE_STATUS, '--yes']);
+    return { from, changed: true };
+  }
+
+  /** 状態の名と種類（new・indeterminate・done）。 */
+  private status(key: string): { from: string, category: string } {
+    const out = this.run(['view', key, '--fields', 'status', '--json']);
+    let status;
+    try {
+      status = (JSON.parse(out) as JiraView).fields?.status;
+    }
+    catch {
+      throw new TpmError(`acli jira workitem view ${key} の出力が JSON ではありません: ${out.trim().slice(0, 200)}`);
+    }
+    return { from: status?.name ?? '', category: status?.statusCategory?.key ?? '' };
   }
 
   private run(args: string[]): string {

@@ -119,10 +119,23 @@ describe('JiraTracker', () => {
     expect(calls[0]?.args).toEqual(['jira', 'workitem', 'view', 'AI-14', '--fields', 'summary,status,description,comment', '--json']);
   });
 
-  test('close は状態を 完了 に進める', () => {
-    const { exec, calls } = fake();
-    new JiraTracker(exec).close('AI-12');
-    expect(calls[0]?.args).toEqual(['jira', 'workitem', 'transition', '--key', 'AI-12', '--status', '完了', '--yes']);
+  test('close は状態を読み、済んでいなければ 完了 に進める', () => {
+    const { exec, calls } = viewing('進行中', 'indeterminate');
+    expect(new JiraTracker(exec).close('AI-12')).toEqual({ from: '進行中', changed: true });
+    expect(calls.map(c => c.args)).toEqual([
+      ['jira', 'workitem', 'view', 'AI-12', '--fields', 'status', '--json'],
+      ['jira', 'workitem', 'transition', '--key', 'AI-12', '--status', '完了', '--yes'],
+    ]);
+  });
+
+  test('close は、状態の種類が done（済みの名が違っても）なら替えない（打ち直しを何度打っても同じ）', () => {
+    const { exec, calls } = viewing('Done', 'done');
+    expect(new JiraTracker(exec).close('AI-12')).toEqual({ from: 'Done', changed: false });
+    expect(calls).toHaveLength(1);
+  });
+
+  test('close で view の出力が JSON でなければ TpmError（【end】を止めない誤りにする）', () => {
+    expect(() => new JiraTracker(fake({ stdout: '<html>502</html>' }).exec).close('AI-12')).toThrow(/出力が JSON ではありません/);
   });
 
   test('acli が失敗したら TpmError', () => {
@@ -191,10 +204,13 @@ describe('GithubTracker', () => {
     expect(calls[0]).toEqual({ cmd: 'gh', args: ['issue', 'view', '12', '--json', 'title,state,url,body,comments'], options: { cwd: '/w' } });
   });
 
-  test('close は completed で閉じる', () => {
-    const { exec, calls } = fake();
-    new GithubTracker(exec, '/w').close('12');
-    expect(calls[0]?.args).toEqual(['issue', 'close', '12', '--reason', 'completed']);
+  test('close は状態を読み、開いていれば completed で閉じる。閉じていれば替えない', () => {
+    const open = fake({ stdout: JSON.stringify({ state: 'OPEN' }) });
+    expect(new GithubTracker(open.exec, '/w').close('12')).toEqual({ from: 'OPEN', changed: true });
+    expect(open.calls.map(c => c.args)).toEqual([['issue', 'view', '12', '--json', 'state'], ['issue', 'close', '12', '--reason', 'completed']]);
+    const closed = fake({ stdout: JSON.stringify({ state: 'CLOSED' }) });
+    expect(new GithubTracker(closed.exec, '/w').close('12')).toEqual({ from: 'CLOSED', changed: false });
+    expect(closed.calls).toHaveLength(1);
   });
 
   test('start は何も打たない（Issue は「進行中」を持たない）', () => {
@@ -219,7 +235,7 @@ describe('route・RoutedTracker', () => {
   const web = source('web', 'github');
 
   test('Key の形で道具を選ぶ。gh は、github を宣言した設定の folder で打つ', () => {
-    const { exec, calls } = fake();
+    const { exec, calls } = fake({ stdout: '{}' });
     const trackers = { jira: [jira], github: [web] };
     expect(route(trackers, exec, 'AI-12')).toEqual({ tool: 'jira', source: jira });
     expect(route(trackers, exec, 'gh-12')).toEqual({ tool: 'github', source: web });
@@ -227,7 +243,7 @@ describe('route・RoutedTracker', () => {
     const tracker = new RoutedTracker(trackers, exec);
     tracker.comment('gh-12', note);
     tracker.close('AI-12');
-    expect(calls.map(c => [c.cmd, c.options?.cwd])).toEqual([['gh', '/w/web'], ['acli', undefined]]);
+    expect(calls.map(c => [c.cmd, c.options?.cwd])).toEqual([['gh', '/w/web'], ['acli', undefined], ['acli', undefined]]);
   });
 
   test('宣言した設定が無い道具の Key は持たず、何も打たない', () => {

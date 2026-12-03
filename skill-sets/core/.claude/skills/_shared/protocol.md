@@ -99,10 +99,10 @@ Auditor（監査の担当。Product Manager が起こす `Audit` の席）だけ
 | `roster report review` | `レビュー`。レビューのページの URL と、判定 |
 | `roster ask pm` | `確認`。確認のページの URL と、項目の題 |
 | `roster answer`（TPM 担当） | `決定`。【answer】を返す前に書かれる |
-| `roster report end` | `結果`。続けて課題を済みにする（担当の交代の【dismiss】のときは済みにしない） |
+| `roster report end` | `結果`。続けて課題を済みにする（担当の交代の【dismiss】のときは済みにしない）。済みにできなかったら、止まらずに【end】を送り、本文に `課題を閉じられなかった` の訳を足す（自分では打ち直さない。TPM 担当が `roster issue close` で打ち直す） |
 
 - 中身はページに書き、記録には写さない。
-- 課題の状態: TPM 担当の `roster assign` が、担当を起こした時（名乗りを待つなら名乗った後）と続きの【brief】の時に、課題が始め（Jira の To Do・未着手）なら「進行中」にする。済みにするのは `roster report end` だけ。GitHub の Issue は替えない。
+- 課題の状態: TPM 担当の `roster assign` が、担当を起こした時（名乗りを待つなら名乗った後）と続きの【brief】の時に、課題が始め（Jira の To Do・未着手）なら「進行中」にする。済みにするのは `roster report end`（済みにできなかった時の打ち直しは、TPM 担当の `roster issue close`）だけ。GitHub の Issue は進行中には替えない。
 - GitHub の Issue を使う project では、PR の題か本文に課題の Key を書くとき `Refs #12` と書く。`Closes #12` と書くと merge で勝手に閉じ、【dismiss】で閉じる決まりとずれる。
 
 ## 思わぬ出来事
@@ -193,7 +193,7 @@ Auditor（監査の担当。Product Manager が起こす `Audit` の席）だけ
 | connector で書いてよい | connector で書かない（`roster` の命令で書く） |
 |---|---|
 | 依頼書が変えることを求めた課題の欄: コンポーネント・ラベル・題・本文など | コメント（記録は `roster report …`・`roster ask pm` が書く） |
-| | 状態を進める（進行中にするのは `roster assign`、済みにするのは `roster report end` だけ） |
+| | 状態を進める（進行中にするのは `roster assign`、済みにするのは `roster report end`・`roster issue close` だけ） |
 
 - guard は shell の命令（Bash・Monitor）だけを見るので、connector のコメントや状態を進める道具は止めない。止められなくても使わない（使うと記録と状態が抜ける）。
 - 書いたら、1 件ずつ `roster issue view <Key>` か connector で読み戻して確かめる。
