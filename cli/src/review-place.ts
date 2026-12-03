@@ -3,7 +3,8 @@
 // この folder で起きるので、PR の head を探して課題の担当の worktree へ行く訳が無くなる（段 0 の 1 で確かめた）。
 // clone の git の folder は作業の木の外（<場所>/.git-<repo>/）に分け、手元の git はいつも git の folder を名指して打つ。
 // 作業の木の .git の file や入れ子の .git を、container の中のコード（段 3）が書き替えても、手元の git が自前の config を読まないため（review-4 の指摘 1・段 0 の 6）。
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import type { Context } from './context.ts';
@@ -132,8 +133,6 @@ const ORIGIN_MAIN = 'refs/remotes/origin/main';
 /** repo の lock を待つ長さ（これを過ぎたら止まる）と、見直す間。 */
 export const REPO_LOCK_WAIT_MS = 120_000;
 const REPO_LOCK_STEP_MS = 200;
-/** pid の書かれていない lock を、取った直後とみなす長さ。 */
-const FRESH_REPO_LOCK_MS = 60_000;
 
 /** pid の process が居るか。 */
 function alive(pid: number): boolean {
@@ -146,49 +145,91 @@ function alive(pid: number): boolean {
   }
 }
 
+/** fs の誤りの code が codes のどれかか。 */
+function codeIn(e: unknown, ...codes: string[]): boolean {
+  return codes.includes((e as NodeJS.ErrnoException).code ?? '');
+}
+
+/**
+ * lock を取ってみる。持ち主の印（owner の名の file。中身は pid）を入れた途中の folder を作り、rename で lock の名に置く。
+ * rename は、lock が無いか空の folder（持ち主が印を消した後）の時だけ通り、印の在る lock には ENOTEMPTY（Linux は EEXIST も）で落ちる。
+ * 印の無い lock がいつも無いので、「pid がまだ書かれていない lock」を時刻で見分ける要が無い。
+ */
+function tryTakeRepoLock(lock: string, owner: string): boolean {
+  const draft = `${lock}.${owner}`;
+  mkdirSync(draft);
+  try {
+    writeFileSync(join(draft, owner), String(process.pid));
+    renameSync(draft, lock);
+    return true;
+  }
+  catch (e) {
+    rmSync(draft, { recursive: true, force: true });
+    if (codeIn(e, 'ENOTEMPTY', 'EEXIST')) return false;
+    throw e;
+  }
+}
+
+/** lock の持ち主の印の名と、そこに書いた pid（前の版の lock は、印の名が `pid`）。lock が今消えた・空なら undefined。 */
+function repoLockHolder(lock: string): { owner: string, pid: number } | undefined {
+  try {
+    const owner = readdirSync(lock)[0];
+    return owner === undefined ? undefined : { owner, pid: Number(readFileSync(join(lock, owner), 'utf8')) };
+  }
+  catch (e) {
+    if (codeIn(e, 'ENOENT')) return undefined;
+    throw e;
+  }
+}
+
+/**
+ * owner の印を消して lock を手放す。消すのは名指した印だけなので、ほかの者が取り直した lock（印の名が違う）には触れない（AI-65）。
+ * 印が無ければ（ほかの者が先に消した）何もしない。印を消した後の空の folder は、ほかの者が rename で上書きしうるので、消せなければそのままにする。
+ */
+function dropRepoLock(lock: string, owner: string): void {
+  try {
+    unlinkSync(join(lock, owner));
+  }
+  catch (e) {
+    if (codeIn(e, 'ENOENT')) return;
+    throw e;
+  }
+  try {
+    rmdirSync(lock);
+  }
+  catch (e) {
+    if (!codeIn(e, 'ENOENT', 'ENOTEMPTY', 'EEXIST')) throw e;
+  }
+}
+
 /**
  * 課題の場所の、repo ごとの lock（`.lock-<repo>/`）を持って body を打つ。checkout と --main（取り直しから、読む命令が終わるまで）を
  * 1 つずつにする（並べて打つと、同じ git の folder の index.lock・ref の lock でぶつかり、読んだ commit の字もずれる。review-1 の指摘 1・2）。
  * ほかが持っていれば待つ。取った roster が居なければ（切られた）、古い lock とみなして取り直す。
+ * 古い lock は、folder ごとでなく、見た持ち主の印だけを消す。2 者が同時に同じ古い lock を「古い」と見ても、後の者は先の者が
+ * 取り直した lock（印の名が違う）を消さない（AI-65。folder ごと消すと、後の者が先の者の lock を消して、2 者が同時に中に入った）。
  */
 export function withRepoLock<T>(ctx: Context, key: string, repo: string, body: () => T): T {
   assertName(repo, 'repo の名');
   const lock = join(ensurePlace(ctx, key), `.lock-${repo}`);
-  const note = join(lock, 'pid');
+  const owner = `${process.pid}.${randomUUID()}`;
   const until = Date.now() + REPO_LOCK_WAIT_MS;
-  for (;;) {
-    try {
-      mkdirSync(lock);
-      break;
-    }
-    catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
-    }
-    let stale: boolean;
-    try {
-      const pid = Number(readFileSync(note, 'utf8'));
-      stale = Number.isInteger(pid) && pid > 0 ? !alive(pid) : Date.now() - statSync(lock).mtimeMs > FRESH_REPO_LOCK_MS;
-    }
-    catch {
-      // pid がまだ書かれていない（取った直後）か、lock が今消えた（持ち主の rmSync は pid を消してから folder を消す）。
-      // 在るかを見てから stat すると、その間に消えて ENOENT で落ちる（AI-64）。stat を 1 度だけ打ち、消えていれば取り直す。
-      const st = statSync(lock, { throwIfNoEntry: false });
-      if (st === undefined) continue;
-      stale = Date.now() - st.mtimeMs > FRESH_REPO_LOCK_MS;
-    }
-    if (stale) {
-      rmSync(lock, { recursive: true, force: true });
+  while (!tryTakeRepoLock(lock, owner)) {
+    const held = repoLockHolder(lock);
+    // 今消えた・空（持ち主が手放す途中）なら、すぐ取り直す（AI-64）。
+    if (held === undefined) continue;
+    if (!(Number.isInteger(held.pid) && held.pid > 0 && alive(held.pid))) {
+      dropRepoLock(lock, held.owner);
       continue;
     }
     if (Date.now() > until) throw new TpmError(`ほかの roster review が ${repo} の lock を長く持っています（${lock}）。終わってから打ち直してください`);
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, REPO_LOCK_STEP_MS);
   }
-  writeFileSync(note, String(process.pid));
   try {
     return body();
   }
   finally {
-    rmSync(lock, { recursive: true, force: true });
+    dropRepoLock(lock, owner);
   }
 }
 
