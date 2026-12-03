@@ -29,7 +29,8 @@ import { seatAdd, seatBrief, seatClose, seatDismiss, seatNotify } from './comman
 import { setup } from './commands/setup.ts';
 import { GAP_MINUTES, time } from './commands/time.ts';
 import { assign, close, newKey, roles, type AssignOptions } from './commands/tpm-side.ts';
-import { push } from './commands/push.ts';
+import { push, PUSH_EXIT } from './commands/push.ts';
+import { findPushFlaky } from './commands/flaky.ts';
 import { WATCH_MINUTES, watchGithub, watchMain, watchPr, watchTag, type WatchResult } from './commands/watch.ts';
 import { composeSkillSets, readConfigSources } from './config.ts';
 import { createContext, mailroomsClosed } from './context.ts';
@@ -168,10 +169,13 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
     .option('--tag <tag>', 'release の tag を push する（確かめは流さない。tag の commit が origin の既定の branch に在る時だけ）')
     .option('--force-with-lease', 'rebase した branch を、remote が動いていない時だけ上書きする（--force は受けない）')
     .option('--no-checks <訳>', 'push する commit に確かめの宣言が無い時に、確かめを流さずに push する訳（push する commit に宣言があれば断る。宣言が足される前に切った branch も断る。担当は自分で付けず、roster ask tpm で聞く）')
-    .action((options: { tag?: string, forceWithLease?: boolean, checks?: string | boolean }) => {
+    .action(async (options: { tag?: string, forceWithLease?: boolean, checks?: string | boolean }) => {
       const noChecks = typeof options.checks === 'string' ? options.checks : undefined;
-      const r = push(createContext(), { cwd: process.cwd(), ...(options.tag === undefined ? {} : { tag: options.tag }), ...(options.forceWithLease === true ? { forceWithLease: true } : {}), ...(noChecks === undefined ? {} : { noChecks }) });
+      const ctx = createContext();
+      const r = push(ctx, { cwd: process.cwd(), ...(options.tag === undefined ? {} : { tag: options.tag }), ...(options.forceWithLease === true ? { forceWithLease: true } : {}), ...(noChecks === undefined ? {} : { noChecks }) });
+      // push した時は、同じ commit の前の落ちと比べ、たまに落ちる試験を台帳に書く（終了コードは変えない。t-q49q）。
       print(r.lines);
+      if (r.code === PUSH_EXIT.pushed && r.record !== undefined) print(await findPushFlaky(ctx, r.record));
       process.exit(r.code);
     });
   registerIncident(program, print);

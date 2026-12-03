@@ -73,6 +73,7 @@ roster push --no-checks "<訳>"    # push する commit に宣言が無い時だ
 - 確かめの一覧は push する commit の物を読み（[設定](/configuration/#push-の前の確かめpush)）、branch が一覧に加えた変更を、確かめの前に `確かめの一覧の差（main と分かれた所と比べて）: 消した: …／変えた: …（run・env）／足した: …` の 1 行で出す。消した・変えたがあれば、PR の本文に差と訳を書き、レビューを必ず頼む案内も出す。push の欄ごと消した branch は、宣言の無い repo と同じに断る（`--no-checks "<訳>"` なら push する）。main と分かれた後に main に足された・中身を変えられた確かめは、branch に無いか古いままなら、注意に名を出す（取り込めば流れる）。
 - **空の repo の初めの push**: origin が空（ref が 1 つも無い）の時は、`git fetch` の落ちを網の誤りと読まず（名指し無しの `git ls-remote --exit-code origin` が「無い」（2）を返すかで見分ける。中身が在って `main` だけが無い repo は、今どおり終了 2）、初めの push として扱う。既定の branch を作る push なので `main` の上からだけ打てる（ほかの名の branch から打つと断る。先に出した branch を GitHub が既定の branch にするため）。push する commit の一覧で確かめる（差は空の一覧と比べて、みな「足した」）。一覧が無ければ、宣言の無い repo と同じく `--no-checks "<訳>"` で push する。tag は断る（2026-11-29 t-f73c。台帳 #531）。
 - 1 回につき 1 行が、状態の folder の `pushes.jsonl` に残る（時刻・Key・repo・先・sha・確かめごとの終了コードと秒・結果・`--no-checks` の訳・一覧の差 `configDiff`（`base`（`merge-base` か、分かれた所が取れない・読めない時の `default-branch` か、初めの push の `none`）・`removed`・`changed`・`added`・`sectionRemoved`・`mainAdded`・`mainChanged`・`baseUnreadable`。差が無ければ無い））。確かめが落ちて止めた回（10）は、前なら CI で落ちていた回として数えられる。
+- 落ちた確かめの行は、log の path（`log`）と、たまに落ちる試験を見分ける材料を持つ。roster が止めた時間切れなら `timedOut`、log の試験の落ちの行（vitest の `FAIL`。`×` の行は時間が付くので拾わない）は `failedTests`、依存が無かったなら `missingDeps`。確かめを流した記録は、git に入っていない試験の file の並び（`untrackedTests`）も持つ。push した時に、同じ commit の前の落ちた記録と比べ、落ちた確かめが今は通っていれば、台帳に書いて TPM 担当に送る（[決まりの記録の台帳](/protocol/#台帳)。t-q49q）。
 
 ## 移す手順
 
