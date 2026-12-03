@@ -83,12 +83,15 @@ export function parseDraft(text: string): Draft {
       return;
     }
     if (head === '線') {
-      const em = /^([^\s:]+)\s+->\s+([^\s:]+)(?::\s*(.*))?$/.exec(rest);
-      if (em === null) return fail(n, '線の行は「線 <帯の id>.<箱の id> -> <帯の id>.<箱の id>[: <字>][ | <役>]」');
-      const [, from = '', to = '', tail = ''] = em;
-      const parts = tail.split(SEP).map(f => f.trim());
+      // 線 <箱> -> <箱>、続けて「: <字>」「: <字> | <役>」「: | <役>」「 | <役>」（字の無い線の役）のどれか。
+      const em = /^([^\s:|]+)\s+->\s+([^\s:|]+)(.*)$/.exec(rest);
+      const tail = em?.[3] ?? '';
+      if (em === null || (tail !== '' && !tail.startsWith(':') && !/^\s+\|\s/.test(tail))) return fail(n, '線の行は「線 <帯の id>.<箱の id> -> <帯の id>.<箱の id>[: <字>][ | <役>]」');
+      const [, from = '', to = ''] = em;
+      const parts = ` ${tail.startsWith(':') ? tail.slice(1) : tail} `.split(SEP).map(f => f.trim());
       if (parts.length > 2) return fail(n, '線の字に「 | 」は書けない（字 | 役 の 2 つまで）');
       const [label = '', role = ''] = parts;
+      if (label.startsWith('|')) return fail(n, `線の字「${label}」は | で始められない（役だけなら「: | <役>」）`);
       if (role !== '' && !(role in ROLES)) return fail(n, `線の役「${role}」は ${Object.keys(ROLES).join('・')} のどれか（普通の線は書かない）`);
       edges.push({ from, to, label, role, line: n });
       return;
@@ -166,16 +169,42 @@ function meaningOf(json: FigureJson, fixed: ReadonlySet<string>): string[] {
   return out;
 }
 
+/**
+ * 位置の欄（PLACEMENT_FIELDS。\@ で決めた箱の col は残す）を除き、object の鍵を並べ替えた字（配列の順は残す）。
+ * 下書きから作った JSON とこれが同じなら、意味は同じ（足された欄・帯や箱や線の順・同じ行の重なりも違いになる。review-6 の指摘 2）。
+ */
+function canonical(json: FigureJson, fixed: ReadonlySet<string>): string {
+  const copy = JSON.parse(JSON.stringify(json)) as Record<string, unknown>;
+  for (const kind of ['nodes', 'edges'] as const) {
+    for (const item of (copy[kind] ?? []) as Record<string, unknown>[]) {
+      for (const f of PLACEMENT_FIELDS[kind]) if (!(kind === 'nodes' && f === 'col' && fixed.has(String(item.id)))) delete item[f];
+    }
+  }
+  const sort = (v: unknown): unknown => Array.isArray(v) ? v.map(sort) : v !== null && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map(k => [k, sort((v as Record<string, unknown>)[k])])) : v;
+  return JSON.stringify(sort(copy));
+}
+
 /** JSON の意味が下書きと同じかを見る。違う所の行（下書きの側・JSON の側）を返す（同じなら空）。 */
 export function meaningDiff(draft: Draft, json: FigureJson): string[] {
-  const fixed = new Set(draft.boxes.filter(b => b.fixed).map(b => nodeId(b.lane, b.id)));
-  const want = meaningOf(draftToJson(draft), fixed);
+  const fixed = fixedNodes(draft);
+  const made = draftToJson(draft);
+  if (canonical(made, fixed) === canonical(json, fixed)) return [];
+  const want = meaningOf(made, fixed);
   const have = meaningOf(json, fixed);
   const lines: string[] = [];
   for (const w of want) if (!have.includes(w)) lines.push(`下書き: ${w}`);
   for (const h of have) if (!want.includes(h)) lines.push(`JSON: ${h}`);
-  return lines;
+  return lines.length > 0 ? lines : ['JSON: 位置の欄のほかに、下書きから作った JSON と違う所がある（足された欄・帯や箱や線の順・同じ行の重なりなど）'];
 }
+
+/**
+ * 位置の欄（図の意味を変えない欄）。Archify v3.3.2 の schemas/workflow.schema.json の nodes・edges の欄から選んだ。
+ * 箱の width・height は命令が字から決めるので入れない。版を上げたら、schema と照らして揃える。
+ */
+export const PLACEMENT_FIELDS: Readonly<Record<'nodes' | 'edges', readonly string[]>> = {
+  nodes: ['col', 'yOffset'],
+  edges: ['labelDx', 'labelDy', 'labelSegment', 'labelAt', 'fromSide', 'toSide', 'route', 'channelX', 'channelY', 'bias', 'via'],
+};
 
 /** 下書きで \@ の列を決めた箱の JSON の id。 */
 export function fixedNodes(draft: Draft): Set<string> {
