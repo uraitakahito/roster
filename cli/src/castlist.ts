@@ -234,6 +234,12 @@ export interface UsageInput {
   webSearchRequests: number
   webFetchRequests: number
   costMicroUsd: number
+  /** 額の内訳（castlist 2.3.0 から。5 つの和は costMicroUsd）。 */
+  inputCostMicroUsd: number
+  outputCostMicroUsd: number
+  cacheReadCostMicroUsd: number
+  cacheWrite5mCostMicroUsd: number
+  cacheWrite1hCostMicroUsd: number
   maxContext: number
   buckets: { bucket: number, turns: number, costMicroUsd: number }[]
 }
