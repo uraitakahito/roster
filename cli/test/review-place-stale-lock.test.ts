@@ -57,11 +57,11 @@ function holdInChild(reviewDir: string, project: string, inside: string, hold: n
 }
 
 describe('古い lock の取り直し（AI-65）', () => {
-  test('2 者が同時に同じ古い lock を「古い」と見ても、先に取り直した者の lock を後の者が消さない', () => {
+  // 切られた roster が残した lock: 前の版の形（印の名が pid）と、今の形（印の名が <pid>.<uuid>）。
+  test.each(['pid', `${DEAD}.gone`])('2 者が同時に同じ古い lock（印 %s）を「古い」と見ても、先に取り直した者の lock を後の者が消さない', (mark) => {
     const { ctx, reviewDir, place, lock } = setup();
-    // 切られた roster が残した lock（前の版の形: folder の中に pid の file）。
     mkdirSync(lock);
-    writeFileSync(join(lock, 'pid'), String(DEAD));
+    writeFileSync(join(lock, mark), String(DEAD));
     const inside = join(place, 'child-inside');
     // 自分が「pid の roster は居ない」と見る、その手の間に、もう 1 つの roster が同じ古い lock を取り直して中に入る。
     const kill = process.kill.bind(process);

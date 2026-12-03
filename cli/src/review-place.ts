@@ -154,6 +154,7 @@ function codeIn(e: unknown, ...codes: string[]): boolean {
  * lock を取ってみる。持ち主の印（owner の名の file。中身は pid）を入れた途中の folder を作り、rename で lock の名に置く。
  * rename は、lock が無いか空の folder（持ち主が印を消した後）の時だけ通り、印の在る lock には ENOTEMPTY（Linux は EEXIST も）で落ちる。
  * 印の無い lock がいつも無いので、「pid がまだ書かれていない lock」を時刻で見分ける要が無い。
+ * mkdir と rename の間に殺されると途中の folder（`.lock-<repo>.<owner>`）が残るが、名が一意なので取り合いは止めず、場所ごと消える。
  */
 function tryTakeRepoLock(lock: string, owner: string): boolean {
   const draft = `${lock}.${owner}`;
