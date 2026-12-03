@@ -2,20 +2,6 @@ import type { ExceptionOptionType as __ExceptionOptionType } from "@smithy/core/
 import { CastlistServiceException as __BaseException } from "./CastlistServiceException";
 import type { ValidationExceptionField } from "./models_0";
 /**
- * 受けない要求。castlist を動かす機械の外からの名（`Host`）と、browser の中のページからの書く要求（`Origin` の付いた
- * `GET`・`HEAD` のほか）を断る。どの操作の前でも効く（server の守りの層）。
- * @public
- */
-export declare class Forbidden extends __BaseException {
-    static readonly shapeId: string;
-    readonly name: "Forbidden";
-    readonly $fault: "client";
-    /**
-     * @internal
-     */
-    constructor(opts: __ExceptionOptionType<Forbidden, __BaseException>);
-}
-/**
  * server の中で失敗した（DB の誤りなど）。送り直しても直らない見込みなので、@retryable は付けない。
  * 訳は server の記録に書き、答えの `message` は決まった字にする（中の誤りの字を外に出さない）。
  * @public
@@ -41,19 +27,6 @@ export declare class NotFound extends __BaseException {
      * @internal
      */
     constructor(opts: __ExceptionOptionType<NotFound, __BaseException>);
-}
-/**
- * 本文が上限より大きい。どの操作の前でも効く（server の守りの層。上限は server が決める）。
- * @public
- */
-export declare class PayloadTooLarge extends __BaseException {
-    static readonly shapeId: string;
-    readonly name: "PayloadTooLarge";
-    readonly $fault: "client";
-    /**
-     * @internal
-     */
-    constructor(opts: __ExceptionOptionType<PayloadTooLarge, __BaseException>);
 }
 /**
  * 混んでいる・時間がかかりすぎた・呼ぶ先が答えない。少し待って送り直す。
@@ -103,4 +76,31 @@ export declare class Conflict extends __BaseException {
      * @internal
      */
     constructor(opts: __ExceptionOptionType<Conflict, __BaseException>);
+}
+/**
+ * 受けない要求。castlist を動かす機械の外からの名（`Host`）と、browser の中のページからの書く要求（`Origin` の付いた
+ * `GET`・`HEAD` のほか）を断る。どの操作の前でも効く（server の守りの層）。
+ * @public
+ */
+export declare class Forbidden extends __BaseException {
+    static readonly shapeId: string;
+    readonly name: "Forbidden";
+    readonly $fault: "client";
+    /**
+     * @internal
+     */
+    constructor(opts: __ExceptionOptionType<Forbidden, __BaseException>);
+}
+/**
+ * 本文が上限より大きい。どの操作の前でも効く（server の守りの層。上限は server が決める）。
+ * @public
+ */
+export declare class PayloadTooLarge extends __BaseException {
+    static readonly shapeId: string;
+    readonly name: "PayloadTooLarge";
+    readonly $fault: "client";
+    /**
+     * @internal
+     */
+    constructor(opts: __ExceptionOptionType<PayloadTooLarge, __BaseException>);
 }

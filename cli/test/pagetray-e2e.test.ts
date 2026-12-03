@@ -20,7 +20,7 @@ import { exec } from '../src/exec.ts';
 import { ROLE_NAMES } from '../src/protocol.ts';
 import { BRIEF, world } from './helpers.ts';
 import { markBrief, markEscalated, markVerdict } from '../src/commands/review-marks.ts';
-import { pagetrayClient } from '../src/commands/store.ts';
+import { artifactShelfClient, pagetrayClient } from '../src/commands/store.ts';
 import type { Review } from '../src/reviews.ts';
 
 const URL = process.env.ROSTER_E2E_PAGES_URL ?? '';
@@ -32,7 +32,7 @@ const PNG = Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.from('
 function setup() {
   const w = world();
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'roster-e2e-pages-')));
-  const real = (ctx: Context, env: NodeJS.ProcessEnv = {}): Context => ({ ...ctx, exec, clients: { ...ctx.clients, pagetray: url => pagetrayClient(url) }, env: { ...ctx.env, ROSTER_PAGES_URL: URL, ROSTER_MESSAGES_URL: MESSAGES, ROSTER_PAGES_DIR: dir, ...env } });
+  const real = (ctx: Context, env: NodeJS.ProcessEnv = {}): Context => ({ ...ctx, exec, clients: { ...ctx.clients, artifactShelf: url => artifactShelfClient(url), pagetray: url => pagetrayClient(url) }, env: { ...ctx.env, ROSTER_PAGES_URL: URL, ROSTER_MESSAGES_URL: MESSAGES, ROSTER_PAGES_DIR: dir, ...env } });
   const html = join(dir, 'src.html');
   const put = async (ctx: Context, kind: string, text: string, key?: string): Promise<string> => {
     writeFileSync(html, text);

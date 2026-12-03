@@ -1,15 +1,16 @@
 // 置き場（別の repo の artifact-shelf。127.0.0.1 で待つ、ページと file を DB に持つサーバー）と、メッセージの記録（別の repo の pagetray 3.0.0 から。送った記録を持つ）に頼む足場と、roster を動かす機械の控えの folder。
 // roster page と roster file が使う。置き場は roster を動かす機械に 1 つで、project をまたいで同じなので、控えの folder と URL は設定（config.jsonc）でなく環境変数で替える。
 // 置き場を起こす・止めるのは DevOps Engineer 担当（docs-site の運用のページの「ページの置き場（artifact-shelf）」と「メッセージの記録（pagetray）」）。
-// 置き場の API（ページと file を置く・探す・消す・返事の状態・レビューの印）と送った記録の写しは、いつも生成した pagetray の client で送る（pagesRequest）。artifact-shelf は pagetray 2.x と API の道と JSON が同じなので、同じ client で両方に送る（AI-59）。
+// 置き場の API（ページと file を置く・探す・消す・返事の状態・レビューの印）は artifact-shelf の定義から、送った記録の写しは pagetray（3.0.0）の定義から生成した client で送る（pagesRequest。AI-59 の段 7 で 2 つに分けた）。
 // 答えは Reply の形（本文は記録を snake_case にした JSON の字・code は状態の数の字）にそろえ、呼ぶ側（page.ts）は替えない。
 // ページと file の本文は URL の手の道なので、fetchTo・compareStored は curl で取る（curl で打つのは、この 2 つだけ）。
 import type { HttpHandler } from '@smithy/core/protocols';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
+import type * as ArtifactShelf from '../../gen/artifact-shelf-client/dist-types/index.js';
 import type * as Pagetray from '../../gen/pagetray-client/dist-types/index.js';
-import { askingJapanese, clientConfig, pagetrayApi, sendOnce, toSnake, withoutAwsMiddleware } from '../clients.ts';
+import { artifactShelfApi, askingJapanese, clientConfig, pagetrayApi, sendOnce, toSnake, withoutAwsMiddleware, type Sent } from '../clients.ts';
 import type { Context } from '../context.ts';
 import type { RoleRecord, TpmRecord } from '../roster.ts';
 import { castlistUrl, issuerOf, sessionRef } from '../castlist.ts';
@@ -85,8 +86,16 @@ function fetchBody(ctx: Context, storePath: string, out: string): string {
 }
 
 /**
- * 生成した pagetray の client を作る（pagetray の client を作る所は、ここだけ）。送り直さず、時間切れは本文を取る curl と同じ（TIMEOUT）。誤りの文は日本語を頼む（askingJapanese）。
+ * 生成した artifact-shelf の client を作る（artifact-shelf の client を作る所は、ここだけ）。送り直さず、時間切れは本文を取る curl と同じ（TIMEOUT）。誤りの文は日本語を頼む（askingJapanese）。
  * requestHandler は試験が偽の HTTP を差し込む所。
+ */
+export function artifactShelfClient(url: string, requestHandler?: HttpHandler): ArtifactShelf.ArtifactShelfClient {
+  const { ArtifactShelfClient } = artifactShelfApi();
+  return askingJapanese(withoutAwsMiddleware(new ArtifactShelfClient(clientConfig(url, Number(TIMEOUT) * 1000, requestHandler))));
+}
+
+/**
+ * 生成した pagetray の client を作る（pagetray の client を作る所は、ここだけ）。作りは {@link artifactShelfClient} と同じ。
  */
 export function pagetrayClient(url: string, requestHandler?: HttpHandler): Pagetray.PagetrayClient {
   const { PagetrayClient } = pagetrayApi();
@@ -111,15 +120,23 @@ const OUTDATED = '置き場が、この roster の呼ぶ操作を持たない（
 const OUTDATED_MESSAGES = 'メッセージの記録の先が、この roster の呼ぶ操作を持たない（$ROSTER_MESSAGES_URL が pagetray を指していないか、pagetray の版が、この roster の .pagetray-version より古い）';
 
 /**
- * 生成した pagetray の client で 1 つ送り（clients.ts の sendOnce。送る 1 回は wait ミリ秒（既定は TIMEOUT）で切る）、答えを Reply の形にする
- * （本文は shape で JSON の形にした字、code は状態の数）。答えの無い物と、2xx なのに本文を読めない答えは 000（つながらない時と同じ）。
+ * clients.ts の sendOnce の答えを Reply の形にする（本文は shape で JSON の形にした字、code は状態の数）。答えの無い物と、2xx なのに本文を読めない答えは 000（つながらない時と同じ）。
  * 誤りの答えの本文は `{"error": <message>}`（reason が読む形）にする。送り手を断った 400（fieldList に /actorRef）には unknownSender を付ける。
  */
-async function viaPagetray<O extends { $metadata: { httpStatusCode?: number } }>(ctx: Context, send: (client: Pagetray.PagetrayClient, api: typeof Pagetray, options: { abortSignal: AbortSignal }) => Promise<O>, shape: (out: O) => unknown, wait = Number(TIMEOUT) * 1000, base = pagesUrl(ctx.env), outdated = OUTDATED): Promise<Reply> {
-  const sent = await sendOnce(() => ctx.clients.pagetray(base), (client, options) => send(client, pagetrayApi(), options), { server: 'pagetray', wait, outdated });
+function replyOf<O extends { $metadata: { httpStatusCode?: number } }>(sent: Sent<O>, shape: (out: O) => unknown): Reply {
   if (sent.kind === 'down') return { body: '', code: '000', ...(sent.status === undefined ? {} : { unreadable: sent.status }) };
   if (sent.kind === 'failed') return { body: JSON.stringify({ error: sent.message }), code: String(sent.code), ...(unknownSender(sent) ? { unknownSender: true } : {}) };
   return { body: JSON.stringify(shape(sent.out)), code: String(sent.out.$metadata.httpStatusCode ?? 200) };
+}
+
+/** 生成した artifact-shelf の client で、置き場（$ROSTER_PAGES_URL）に 1 つ送る（送る 1 回は TIMEOUT で切る）。 */
+async function viaShelf<O extends { $metadata: { httpStatusCode?: number } }>(ctx: Context, send: (client: ArtifactShelf.ArtifactShelfClient, api: typeof ArtifactShelf, options: { abortSignal: AbortSignal }) => Promise<O>, shape: (out: O) => unknown): Promise<Reply> {
+  return replyOf(await sendOnce(() => ctx.clients.artifactShelf(pagesUrl(ctx.env)), (client, options) => send(client, artifactShelfApi(), options), { server: 'artifact-shelf', wait: Number(TIMEOUT) * 1000, outdated: OUTDATED }), shape);
+}
+
+/** 生成した pagetray の client で、メッセージの記録（$ROSTER_MESSAGES_URL）に 1 つ送る（送る命令を待たせないよう、MESSAGE_WAIT で切る）。 */
+async function viaPagetray<O extends { $metadata: { httpStatusCode?: number } }>(ctx: Context, send: (client: Pagetray.PagetrayClient, api: typeof Pagetray, options: { abortSignal: AbortSignal }) => Promise<O>, shape: (out: O) => unknown): Promise<Reply> {
+  return replyOf(await sendOnce(() => ctx.clients.pagetray(messagesUrl(ctx.env)), (client, options) => send(client, pagetrayApi(), options), { server: 'pagetray', wait: MESSAGE_WAIT, outdated: OUTDATED_MESSAGES }), shape);
 }
 
 /**
@@ -176,11 +193,11 @@ async function listAll(ctx: Context, op: 'ListPages' | 'ListFiles', query: URLSe
   do {
     const input = { ...filter, maxResults: want - rows.length, ...(nextToken === undefined ? {} : { nextToken }) };
     let token: string | undefined;
-    const r = await viaPagetray<Pagetray.ListPagesCommandOutput | Pagetray.ListFilesCommandOutput>(
+    const r = await viaShelf<ArtifactShelf.ListPagesCommandOutput | ArtifactShelf.ListFilesCommandOutput>(
       ctx,
       (client, api, options) => op === 'ListPages'
-        ? client.send(new api.ListPagesCommand(input as Pagetray.ListPagesCommandInput), options)
-        : client.send(new api.ListFilesCommand(input as Pagetray.ListFilesCommandInput), options),
+        ? client.send(new api.ListPagesCommand(input as ArtifactShelf.ListPagesCommandInput), options)
+        : client.send(new api.ListFilesCommand(input as ArtifactShelf.ListFilesCommandInput), options),
       (out) => {
         token = out.nextToken;
         return { [items]: ('pages' in out ? out.pages : out.files) ?? [] };
@@ -194,7 +211,7 @@ async function listAll(ctx: Context, op: 'ListPages' | 'ListFiles', query: URLSe
 }
 
 /**
- * 置き場の API に頼む（ページと file を置く・探す・消す・返事の状態とレビューの印を書く・送った記録を写す）。生成した pagetray の client で送る。
+ * 置き場の API に頼む（ページと file を置く・探す・消す・返事の状態とレビューの印を書く・送った記録を写す）。送った記録の写しは pagetray の、ほかは artifact-shelf の生成した client で送る。
  * 答えは Reply の形（記録は snake_case の欄の名。誤りは `{"error": …}` の本文）。
  */
 export async function pagesRequest(ctx: Context, request: PagesRequest): Promise<Reply> {
@@ -203,27 +220,27 @@ export async function pagesRequest(ctx: Context, request: PagesRequest): Promise
     case 'CreatePage': {
       const { source } = request;
       const body = 'file' in source ? readFileSync(source.file) : Buffer.from(source.text);
-      return viaPagetray(ctx, (client, api, options) => client.send(new api.CreatePageCommand({ ...input, body } as unknown as Pagetray.CreatePageCommandInput), options), recordOf);
+      return viaShelf(ctx, (client, api, options) => client.send(new api.CreatePageCommand({ ...input, body } as unknown as ArtifactShelf.CreatePageCommandInput), options), recordOf);
     }
     case 'CreateFile': {
       const body = readFileSync(request.file);
-      return viaPagetray(ctx, (client, api, options) => client.send(new api.CreateFileCommand({ ...input, contentType: request.contentType, body } as unknown as Pagetray.CreateFileCommandInput), options), recordOf);
+      return viaShelf(ctx, (client, api, options) => client.send(new api.CreateFileCommand({ ...input, contentType: request.contentType, body } as unknown as ArtifactShelf.CreateFileCommandInput), options), recordOf);
     }
     case 'ListPages': case 'ListFiles': return listAll(ctx, request.op, request.query);
     case 'DeletePages':
-      return viaPagetray(ctx, (client, api, options) => client.send(new api.DeletePagesCommand(input as unknown as Pagetray.DeletePagesCommandInput), options), out => ({ removed: out.removed ?? [] }));
+      return viaShelf(ctx, (client, api, options) => client.send(new api.DeletePagesCommand(input as unknown as ArtifactShelf.DeletePagesCommandInput), options), out => ({ removed: out.removed ?? [] }));
     case 'DeleteFiles':
-      return viaPagetray(ctx, (client, api, options) => client.send(new api.DeleteFilesCommand(input as unknown as Pagetray.DeleteFilesCommandInput), options), out => ({ removed: out.removed ?? [] }));
+      return viaShelf(ctx, (client, api, options) => client.send(new api.DeleteFilesCommand(input as unknown as ArtifactShelf.DeleteFilesCommandInput), options), out => ({ removed: out.removed ?? [] }));
     case 'SetReplyState':
-      return viaPagetray(ctx, (client, api, options) => client.send(new api.SetReplyStateCommand(input as unknown as Pagetray.SetReplyStateCommandInput), options), recordOf);
+      return viaShelf(ctx, (client, api, options) => client.send(new api.SetReplyStateCommand(input as unknown as ArtifactShelf.SetReplyStateCommandInput), options), recordOf);
     case 'AddReviewMarks': {
       const { marks } = request;
-      return viaPagetray(ctx, (client, api, options) => client.send(new api.AddReviewMarksCommand({ ...input, ...marks } as unknown as Pagetray.AddReviewMarksCommandInput), options), recordOf);
+      return viaShelf(ctx, (client, api, options) => client.send(new api.AddReviewMarksCommand({ ...input, ...marks } as unknown as ArtifactShelf.AddReviewMarksCommandInput), options), recordOf);
     }
     case 'PutMessage': {
       const { message } = request;
       // 答えの記録は使わない（呼ぶ側は、置けたか（201・200）だけを見る）。
-      return viaPagetray(ctx, (client, api, options) => client.send(new api.PutMessageCommand({ ...input, ...message } as unknown as Pagetray.PutMessageCommandInput), options), () => ({}), MESSAGE_WAIT, messagesUrl(ctx.env), OUTDATED_MESSAGES);
+      return viaPagetray(ctx, (client, api, options) => client.send(new api.PutMessageCommand({ ...input, ...message } as unknown as Pagetray.PutMessageCommandInput), options), () => ({}));
     }
   }
 }
