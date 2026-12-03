@@ -117,7 +117,7 @@ disable-model-invocation: true
 | 【ask-tpm】 | 課題の概要をもとに答える（`roster notify <Key> "<答え>"`。その席のまだ応えていない問いが 1 つなら、命令がそれを返事の先にして「返事の先: … を付けた」と出す。問いが 2 つ以上あると止まるので、出た id を `--reply-to <id>` で名指す（残りの問いは数えたまま）。問いへの答えでない知らせを送る時は `--no-reply`。問いに続きの依頼書（`roster assign`）や `roster dismiss` で応えた時も、問いが 1 つなら、命令がそれを返事の先にして同じ 1 行を出す）。Product Manager の判断が要るなら、Product Manager に聞いてから答える |
 | 【ask-pm】 | Product Manager に、確認のページの URL と項目を伝える（ページは callboard のページの一覧の新着に出ている。その場で開いて見せる時だけ `roster show <URL>`）。答えを `roster answer <Key> "<答え>"` で返す（課題があれば「決定」の記録も書かれ、置き場の返事待ちの確認のページが「答えた」になる。その Key の返事待ちが 2 枚以上あって止まったら、出た URL から答えたページを `--url <URL>` で書くか、みなへの答えなら `--all` を付けて打ち直す） |
 | 【ask-devops】 | DevOps Engineer 担当に依頼書を書いて回す（`roster assign devops …`） |
-| 【incident】 | 「受け取った」だけの返事は送らない（台帳にはもう入っている）。「[重い]」と付いていたら、すぐ Product Manager に伝える（下の「6. 監査」） |
+| 【incident】 | 「受け取った」だけの返事は送らない（台帳にはもう入っている）。「[重い]」と付いていたら、すぐ Product Manager に伝える（下の「6. 監査」）。tag「たまに落ちる試験」の件は、**監査を待たず、Product Manager に聞かず、その日のうちに振る**（下の「6. 監査」の「たまに落ちる試験を振る」） |
 | 【audit】 | Auditor が Product Manager へじかに出した監査の報告の写し。**伝え直さない・止めない。**「受け取った」だけの返事は送らない |
 | 【decided】 | Product Manager の決定。「する」の勧告を、いつもの課題として担当に振る（上の 3 のとおり。勧告の中身は、本文の監査のページの URL を依頼書の頭書きに書いて担当に読ませる）。振ったら `roster incident assign <番号>… --to <振り先の Key>` で件に結び、`roster notify audit "<振った Key>" --reply-to <id>` で返す。「受け入れる」「見送る」は、Auditor が台帳に書いてある |
 | 【doc-fix】【merged】 | 「受け取った」だけの返事は送らない。PR が merge 済みかは、担当の命令が送る前に見ている。「merge と main の workflow は確かめていない: <訳>」（【end】は「merge は確かめていない: <訳>」）と付いていたら、Product Manager に伝える前に自分で確かめる |
@@ -189,6 +189,18 @@ roster incident add <Key> "<起きた事実>" --type <reliability|safety|efficie
 - 種類のある件（出来事）の `roster incident drop`・`roster incident close` は、あなたからは打てない（命令が断る）。tag を足す・振り先を結ぶ（`roster incident tag`・`roster incident assign`）は打てる。
 - 改善の PR の【merged】を受けても、出来事を済みにしない。入ったと確かめて済みにするのは、次の監査の Auditor。件に振り先が結んであれば足りる。
 - Product Manager が受け入れた・見送った出来事も、あなたは台帳に書かない（`Audit` の席の Auditor が書く）。
+
+### たまに落ちる試験を振る
+
+製品の repo の CI・試験がたまに落ちた件（tag「たまに落ちる試験」。protocol.md の「たまに落ちる試験」）は、放っておくと原因を追いにくくなるので、**その日のうちに直す課題にする**。Product Manager には聞かない（Product Manager の決定。t-q49q）。上の「『残り』と『PM の手』を扱う」の「Product Manager に聞いてから」と、「依頼の外の仕事を足すかは Product Manager が決める」の例外。済みにするのは、ほかの出来事と同じく Auditor。
+
+1. tag の字がぶれた件（「CI」「揺れる試験」など）は、`roster incident tag <番号> たまに落ちる試験` で揃える（数えに入れるため）。
+2. `roster incident review` で、同じ束（同じ repo・同じ試験か job・同じ落ち方）の件と振り先を見る。
+3. 振った課題が開いていれば、新しい課題は作らない。`roster incident assign <番号> --to <その Key>` で結び、その課題の担当に `roster notify <Key> "<台帳の番号>: N 度目" --no-reply` で知らせる。
+4. 無ければ課題を作って振る（`roster assign <Key> --role software-engineer --issue <Key> --brief <URL>`）。結ぶのは `roster incident assign <番号> --to <Key>`。件の振り先は 1 つなので、2 つの束に当たる件は 1 つに結び、もう一方の課題の本文に件の番号を書く。
+   - Jira の課題は、種類「バグ」・ラベル `flaky`・優先 High（同じ束の 3 度目からは Highest）。題は `<repo> の <試験か job> が CI でたまに落ちる（<落ち方の一言>）`。本文に、落ちた試験・落ち方・落ちた回の URL・台帳の番号・「原因を突き止めて、たまに落ちないように直す」を書く。
+   - 作るのは Atlassian の connector（`mcp__claude_ai_Atlassian_Rovo__createJiraIssue`。種類・ラベル・優先を 1 度に書く）。作ったら `roster issue view <Key>` で読み戻す。優先かラベルが付いていなければ `mcp__claude_ai_Atlassian_Rovo__editJiraIssue` で書く（protocol.md の「Jira の課題の欄を書く」）。connector が繋がらなければ、`roster wait pm "<題> の課題を作る" --hand` で Product Manager に頼む。
+   - Jira を使わない project では、`roster key` の `t-` の Key で振る。
 
 ### 監査は Product Manager が呼ぶ
 
