@@ -58,7 +58,7 @@ import { parse } from "yaml";
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 // 15. fork の skill の本文で打ってよい roster の命令（読むだけの物と、Auditor が証拠に使う時系列のページと、
-// file だけを書く図の命令（figure-fix が打つ。知らせ・状態・名簿は変えない）。
+// file だけを書く図の命令（figure-fix の skill が手伝いの種類 figure-fixer で打つ。知らせ・状態・名簿は変えない）。
 // ここに無い命令は止まるので、roster に命令が増えても、知らせる命令が fork に入り込まない
 const FORK_COMMANDS = [
   "page path",
@@ -76,8 +76,11 @@ const FORK_COMMANDS = [
   "castlist lineage",
   "castlist events",
   "castlist settings",
+  "figure draft",
   "figure validate",
   "figure embed",
+  "figure check",
+  "figure nudge",
   "figure shot",
 ];
 // protocol.ts は型の import だけなので、Node がそのまま読める（check-refs.mjs の 10 と同じ）
