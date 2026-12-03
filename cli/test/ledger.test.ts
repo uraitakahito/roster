@@ -86,10 +86,10 @@ describe('移す前（済みの印が無く、古い台帳に件がある）', (
   test('<repo>#<PR> の形（roster#330）は、移す前も後も、台帳の番号でなく Key として読む', async () => {
     const { w } = await withLegacy();
     w.tpm.state.append('log.jsonl', { at: '2026-11-20T03:00:00.000Z', key: 'roster#330', heading: 'merge-request', from: 'SE', to: 'TPM', text: 'PR の記録', id: 'r-1' });
-    // Key として集めてページを置きに行く（ページの Key の字の検査は # を受けないので、そこで止まる。前からの振る舞い）。台帳の訳では止まらない。
-    await expect(incidentTimeline(w.tpm, 'roster#330')).rejects.toThrow('課題の Key に使えない字があります: roster#330');
+    // Key として集めてページを置く（置き場の folder は roster_330。t-jdcu）。台帳の訳では止まらない。
+    expect((await incidentTimeline(w.tpm, 'roster#330'))[0]).toMatch(/^時系列を置いた（1 行）: .*\/roster_330\/timeline-1\.html$/);
     migrate(w.tpm);
-    await expect(incidentTimeline(w.tpm, 'roster#330')).rejects.toThrow('課題の Key に使えない字があります: roster#330');
+    expect((await incidentTimeline(w.tpm, 'roster#330'))[0]).toMatch(/\/roster_330\/timeline-2\.html$/);
   });
 
   test('入口で断るので、課題管理・状態・送り・台帳のどれも書かない（【done】の残り・wait --hand・report incident）', async () => {

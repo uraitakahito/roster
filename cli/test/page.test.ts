@@ -60,6 +60,16 @@ describe('roster page put', () => {
     await expect(pagePut(s.tpm, s.html, { kind: 'brief' })).rejects.toThrow('--key');
   });
 
+  test('<repo>#<PR> の Key（Sustaining Engineer 担当の席・Dependabot の PR のレビュー）は、# と / を _ に替えた folder に置き、--key でも同じ folder を引く', async () => {
+    const s = setup();
+    const sustaining = { ...s.role, env: { ...s.role.env, ROSTER_KEY: 'roster#330', ROSTER_ROLE: 'sustaining-engineer' } };
+    expect((await pagePut(sustaining, s.html, { kind: 'result' }))[1]).toBe(`URL: ${BASE}/${s.project}/roster_330/result-1.html`);
+    expect((await pagePut(s.tpm, s.html, { kind: 'brief', key: 'uraitakahito/roster#330' }))[1]).toBe(`URL: ${BASE}/${s.project}/uraitakahito_roster_330/brief-1.html`);
+    expect(await pageList(s.tpm, { key: 'roster#330' })).toEqual([expect.stringContaining('roster_330  result-1')]);
+    // 替えても folder の名にならない字（空白など）は、今までどおり止める。
+    await expect(pagePut(s.tpm, s.html, { kind: 'brief', key: 'roster 330' })).rejects.toThrow('課題の Key に使えない字があります: roster 330');
+  });
+
   test('名簿に宛先が無くても置ける（居場所は空）', async () => {
     const s = setup();
     const other = { ...s.role, env: { ...s.role.env, ROSTER_KEY: 't-none' } };

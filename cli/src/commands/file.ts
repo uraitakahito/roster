@@ -8,7 +8,7 @@ import type { Context } from '../context.ts';
 import { TpmError } from '../skill-sets.ts';
 import { roleOf } from './infra.ts';
 import type { PageRecord } from './page.ts';
-import { compareStored, down, fetchTo, inStore, KEY, localPath, pagesDir, pagesRequest, pagesUrl, PROJECT, reason, removeLocal, requireKey, selfAddress, sender, senderRefused, writeCopy } from './store.ts';
+import { compareStored, down, fetchTo, inStore, KEY, localPath, pageKey, pagesDir, pagesRequest, pagesUrl, PROJECT, reason, removeLocal, requireKey, selfAddress, sender, senderRefused, writeCopy } from './store.ts';
 
 /** 置き場が返す、file 1 つの記録（中身は入らない）。 */
 export interface FileRecord {
@@ -151,7 +151,7 @@ export async function filePut(ctx: Context, file: string, options: FilePutOption
     throw new TpmError(`秘密の形（token・鍵）に当たる行があります: ${secrets.join('・')} 行目（${file}）。上げていません。その行を消してから上げるか、秘密でないと確かめたなら --allow-secret を付けて打ってください`);
   }
   const role = roleOf(ctx.env) ?? 'tpm';
-  const query = new URLSearchParams({ project: basename(ctx.state.dir), key, name: `${stem}.${ext}`, role, workspace: selfAddress(ctx), ...sender(ctx) });
+  const query = new URLSearchParams({ project: basename(ctx.state.dir), key: pageKey(key), name: `${stem}.${ext}`, role, workspace: selfAddress(ctx), ...sender(ctx) });
   const record = await postFile(ctx, file, ext, query);
   if (record === 'taken') throw new TpmError('置き場が番号を決められませんでした（409）。もう 1 度打ってください');
   const path = localPath(ctx, record.path);
@@ -255,7 +255,7 @@ export async function fileList(ctx: Context, options: FileListOptions): Promise<
   if (!options.allProjects) query.set('project', basename(ctx.state.dir));
   for (const name of ['key', 'role', 'q'] as const) {
     const value = options[name];
-    if (value !== undefined) query.set(name, value);
+    if (value !== undefined) query.set(name, name === 'key' ? pageKey(value) : value);
   }
   const files = (await findFiles(ctx, query)).map(f => ({ ...f, url: `${pagesUrl(ctx.env)}${f.path}` }));
   if (options.json) return [JSON.stringify(files, null, 2)];
