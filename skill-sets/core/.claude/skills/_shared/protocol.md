@@ -119,12 +119,27 @@ Auditor（監査の担当。Product Manager が起こす `Audit` の席）だけ
 - 障害（置き場が 503 を返す・callboard が落ちた など）も、今までどおり台帳に書く（TPM 担当に知らせが行く）。それが four-keys の数える repo の、手元で動いている版の障害なら、**加えて** `four-keys incident open <repo> "<何が起きたか>（台帳 #<番号>）"` で記す（four-keys の変更障害率と復元時間に入る。four-keys の docs の「CLI」）。閉じるのは、直した版を起こした担当（DevOps Engineer 担当）か TPM 担当で、直した版が動いたのを見てから `four-keys incident close <番号> --version <直した版>`。project の設定に `four-keys` が無い・`four-keys` の CLI が入っていない時は、台帳だけに書く。
 - 台帳は機械に 1 つ（どの project の席も同じ台帳に書く。件は project の欄を持つ）。`roster incident review` は既定で自分の project の件だけ、`--all-projects` でみな。扱いを決めるのは、件の project の TPM 担当と Auditor。台帳に書く命令が「台帳を 1 つの folder に移しています」「台帳を戻しています」で断られたら、何も書かれていないので、出た文のとおり待って打ち直す。
 - session の権限で断られた命令は、`--tag 権限` を付けて書く。別の書き方で通そうとしない。
+- 製品の repo の CI・試験がたまに落ちた（揺れた）時も台帳に書く（下の「たまに落ちる試験」）。
 - すぐ止めないと害が広がる物は `--severe` を付ける。TPM 担当が、すぐ Product Manager に伝える（監査を呼ぶかは Product Manager が決める）。
 - 【done】の「残り」と【end】の「残っている物」は、「なし」でなければ命令が台帳に入れる（書き直さなくてよい）。【end】の「残っている物」は、同じ Key の未決の【done】の「残り」があれば、その件に寄せる（新しい件にしない）。TPM 担当が Product Manager に手の操作を頼んだ回（`roster wait pm "<何を>" --hand`）も入る。前の wait がその頼みのまま打ち直した `--hand` は、前の件に寄せる。この 2 つ（種類の無い件）は、TPM 担当が扱う（振る・調べない・済み）。
 - `roster incident timeline <件の番号|課題の Key>` が、その前後の記録（メッセージと届いた時刻・課題管理への書き込み・guard と入口の検査が止めた回・`wait` の移り）を時刻の順に 1 枚のページにして置く。届く前に相手が次を送った所には「行き違い」の印が付く。原因を調べる Auditor が読む。
 - 原因の調べと、種類のある件（出来事）の扱い（調べない・済み）を決めるのは、Auditor（下の「監査」）。TPM 担当は出来事を「調べない」「済み」にできない（命令が断る）。振り先を結ぶ・tag を足すことはできる。
 - TPM 担当は `roster incident add <Key> "<起きた事実>" --type <種類>` で書く。見直す・扱いを決める命令（`roster incident review` など）は、TPM 担当と Auditor のほかの担当からは打てない。
 - **台帳・送ったメッセージの記録（state の `*.jsonl`）は、メッセージや命令の字を持つ。roster を動かす機械の外（課題管理のコメント・PR の本文・公開の site）に写さない。**【incident】は課題管理に記録を書かない。
+
+### たまに落ちる試験
+
+製品の repo の CI・試験がたまに落ちる（同じ commit で落ちたり通ったりする）のを放っておくと、原因を追いにくくなり、どの PR も止まる。見つけた担当が必ず台帳に書き、TPM 担当がその日のうちに直す課題にする（t-q49q）。
+
+- **流してよい時**: `roster watch pr`・`roster watch main` が 10 で終わるか、`roster push` の確かめが落ちて、落ちた所が変えた所と関わらない時は、1 度だけ流し直してよい。PR・main の CI は落ちた job だけを流し直す（`gh run rerun <回の id> --failed`）。docs の公開は、今までどおり `gh workflow run` で流す（`/software-engineer` の 2）。`roster push` は、同じ commit のまま打ち直す。
+- **流し直した直後に `roster watch pr` を起こさない。**直後の見張りは前の試みの落ちた check を見て、すぐ 10 で終わることがある。`gh run view <回の id> --json attempt,status` で attempt が増え、status が `completed` でなくなったのを見てから起こす。
+- **流し直したら、通っても通らなくても書く**（見張りの結果を見てから）:
+  ```sh
+  roster report incident "<repo> の <check か試験の名> が <落ち方> で落ちた。<回の URL（/actions/runs/<id>）か log の path>。流し直して <通った|また落ちた>" --type reliability --tag たまに落ちる試験
+  ```
+  回の URL か log の path は必ず入れる。tag はこの字に決める（ほかの字で書くと数えに入らない）。
+- **2 度続けて落ちたら**、揺れでなく本物の落ちとみなして直す（流し直しは 1 度まで）。ただし落ち方が外の障害（依存の取り損ね・GitHub の 5xx）なら、直す物は無いので、`roster watch github` で待つか `roster ask tpm` で知らせる。その時の件にも同じ tag を付け、本文に「外の障害」と書く。
+- 振るのは TPM 担当（`/tpm` の【incident】）。件を済みにするのは、ほかの出来事と同じく Auditor。
 
 ## 監査
 
@@ -195,6 +210,7 @@ Auditor（監査の担当。Product Manager が起こす `Audit` の席）だけ
 |---|---|
 | 依頼書が変えることを求めた課題の欄: コンポーネント・ラベル・題・本文など | コメント（記録は `roster report …`・`roster ask pm` が書く） |
 | | 状態を進める（進行中にするのは `roster assign`、済みにするのは `roster report end`・`roster issue close` だけ） |
+| TPM 担当が課題を作る（たまに落ちる試験を振る時。`/tpm` の「たまに落ちる試験を振る」） | |
 
 - guard は shell の命令（Bash・Monitor）だけを見るので、connector のコメントや状態を進める道具は止めない。止められなくても使わない（使うと記録と状態が抜ける）。
 - 書いたら、1 件ずつ `roster issue view <Key>` か connector で読み戻して確かめる。
