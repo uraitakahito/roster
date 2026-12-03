@@ -141,7 +141,7 @@ disable-model-invocation: true
 【done】を受けたら、Product Manager の判断が要るときだけ聞く。次のどれかに当たれば聞く:
 
 1. 【done】の「決めてほしいこと」が「なし」でない（【ask-pm】が来ている。提案・計画の【done】はここに入る）。
-2. 【done】の「残り」が「なし」でなく、台帳の件を「仕事として振る」と決めた（依頼の外の仕事を足すかは Product Manager が決める。決め方は下の「6. 監査」の「『残り』と『PM の手』を扱う」。もう済んでいる・要らないと決めた残りでは聞かない）。
+2. 【done】の「残り」が「なし」でなく、台帳の件を「仕事として振る」と決めた（依頼の外の仕事を足すかは Product Manager が決める。tag「たまに落ちる試験」の件は例外で聞かない。下の「たまに落ちる試験を振る」。決め方は下の「6. 監査」の「『残り』と『PM の手』を扱う」。もう済んでいる・要らないと決めた残りでは聞かない）。
 3. 依頼書の段が最後でない（提案まで・計画までの依頼書）。
 4. Product Manager が、この課題では終える前に見せるよう言った。
 
@@ -177,7 +177,7 @@ roster incident add <Key> "<起きた事実>" --type <reliability|safety|efficie
 
 | 決め | 命令 |
 |---|---|
-| 仕事として振る（Product Manager に聞いてから） | いつもの課題として振り、`roster incident assign <番号>… --to <振り先の Key>` |
+| 仕事として振る（Product Manager に聞いてから。tag「たまに落ちる試験」の件は例外で聞かない。下の「たまに落ちる試験を振る」） | いつもの課題として振り、`roster incident assign <番号>… --to <振り先の Key>` |
 | 要らない（1 度きりで害が無い・Product Manager が見送った） | `roster incident drop <番号>… --why "<訳>"` |
 | もう済んでいる | `roster incident close <番号>… --pr <直した PR の URL>`（教訓に入れただけなら `--lesson "<file と一言>"`） |
 
@@ -199,7 +199,7 @@ roster incident add <Key> "<起きた事実>" --type <reliability|safety|efficie
 3. 振った課題が開いていれば、新しい課題は作らない。`roster incident assign <番号> --to <その Key>` で結び、その課題の担当に `roster notify <Key> "<台帳の番号>: N 度目" --no-reply` で知らせる。
 4. 無ければ課題を作って振る（`roster assign <Key> --role software-engineer --issue <Key> --brief <URL>`）。結ぶのは `roster incident assign <番号> --to <Key>`。件の振り先は 1 つなので、2 つの束に当たる件は 1 つに結び、もう一方の課題の本文に件の番号を書く。
    - Jira の課題は、種類「バグ」・ラベル `flaky`・優先 High（同じ束の 3 度目からは Highest）。題は `<repo> の <試験か job> が CI でたまに落ちる（<落ち方の一言>）`。本文に、落ちた試験・落ち方・落ちた回の URL・台帳の番号・「原因を突き止めて、たまに落ちないように直す」を書く。
-   - 作るのは Atlassian の connector（`mcp__claude_ai_Atlassian_Rovo__createJiraIssue`。種類・ラベル・優先を 1 度に書く）。作ったら `roster issue view <Key>` で読み戻す。優先かラベルが付いていなければ `mcp__claude_ai_Atlassian_Rovo__editJiraIssue` で書く（protocol.md の「Jira の課題の欄を書く」）。connector が繋がらなければ、`roster wait pm "<題> の課題を作る" --hand` で Product Manager に頼む。
+   - 作るのは Atlassian の connector（`mcp__claude_ai_Atlassian_Rovo__createJiraIssue`。種類・ラベル・優先を 1 度に書く）。作ったら `roster issue view <Key>` で読み戻す。projectKey は振る先の project の Jira のスペース（ai なら AI）、種類の名は AI-64 に合わせて「バグ」。優先かラベルが付いていなければ `mcp__claude_ai_Atlassian_Rovo__editJiraIssue` で書く（protocol.md の「Jira の課題の欄を書く」）。connector が繋がらなければ、`roster wait pm "<題> の課題を作る" --hand` で Product Manager に頼む。
    - Jira を使わない project では、`roster key` の `t-` の Key で振る。
 
 ### 監査は Product Manager が呼ぶ

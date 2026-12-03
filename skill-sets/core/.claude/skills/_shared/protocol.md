@@ -138,8 +138,10 @@ Auditor（監査の担当。Product Manager が起こす `Audit` の席）だけ
   roster report incident "<repo> の <check か試験の名> が <落ち方> で落ちた。<回の URL（/actions/runs/<id>）か log の path>。流し直して <通った|また落ちた>" --type reliability --tag たまに落ちる試験
   ```
   回の URL か log の path は必ず入れる。tag はこの字に決める（ほかの字で書くと数えに入らない）。
+- **命令が書いた時は書かない**: `roster watch pr`・`roster watch main`・`roster report merged` が、同じ commit で落ちた後に流し直しで通った job を見つけると、命令が台帳に書いて TPM 担当に送り、「たまに落ちる試験: 台帳に書いた（#N）。手で書かなくてよい」と出す。出たら、手では書かない（命令が拾えるのは GitHub Actions の回の流し直しだけ。また落ちた時と、Actions でない check は手で書く）。
 - **2 度続けて落ちたら**、揺れでなく本物の落ちとみなして直す（流し直しは 1 度まで）。ただし落ち方が外の障害（依存の取り損ね・GitHub の 5xx）なら、直す物は無いので、`roster watch github` で待つか `roster ask tpm` で知らせる。その時の件にも同じ tag を付け、本文に「外の障害」と書く。
 - 振るのは TPM 担当（`/tpm` の【incident】）。件を済みにするのは、ほかの出来事と同じく Auditor。
+- Staff Engineer 担当は、流し直さず、書かない（見つけたらレビューのページに挙げる。命令も、読むだけの担当の見張りでは探さない）。
 
 ## 監査
 

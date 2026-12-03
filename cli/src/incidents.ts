@@ -23,9 +23,26 @@ export function incidentType(value: string): IncidentType {
 
 /**
  * 件がどこから入ったか。add は TPM 担当が書いた、report は担当が書いた（【incident】）、
- * remaining は【done】の「残り」・【end】の「残っている物」、pm-hand は Product Manager に頼んだ手の操作（`roster wait pm --hand`）。
+ * remaining は【done】の「残り」・【end】の「残っている物」、pm-hand は Product Manager に頼んだ手の操作（`roster wait pm --hand`）、
+ * watch は命令が見つけたたまに落ちる試験（roster watch・roster report merged。t-q49q）。
  */
-export type IncidentSource = 'add' | 'report' | 'remaining' | 'pm-hand';
+export type IncidentSource = 'add' | 'report' | 'remaining' | 'pm-hand' | 'watch';
+
+/** たまに落ちる試験の tag（担当が手で書く時も、命令が書く時も、この字。protocol.md の「たまに落ちる試験」）。 */
+export const FLAKY_TAG = 'たまに落ちる試験';
+
+/** 命令が見つけた揺れの印（同じ揺れを 2 度書かないため）。where は ci（GitHub Actions）か push（roster push の確かめ）。 */
+export interface FlakyMark {
+  where: 'ci' | 'push'
+  repo: string
+  /** CI は workflow の名、push は確かめの名。 */
+  workflow: string
+  /** CI は落ちた job の名、push は落ちた試験の名（拾えなければ確かめの名）。 */
+  jobs: string[]
+  sha: string
+  /** 落ちた回の id（CI だけ）。 */
+  runIds?: number[]
+}
 
 /** 件の扱い。open は未決、assigned は調べを振った、dropped は調べないと決めた、closed は改善が済んだ。 */
 export type IncidentStatus = 'open' | 'assigned' | 'dropped' | 'closed';
@@ -71,6 +88,10 @@ export interface Incident {
   decidedAt?: string
   /** 扱いを替えた担当（課題の Key と役割。TPM 担当は tpm）。この欄ができる前に決めた件には無い。 */
   decidedBy?: { by: string, role: string }
+  /** 命令が見つけた揺れの印（source が watch の件）。 */
+  flaky?: FlakyMark
+  /** 命令が書いた件を、TPM 担当にまだ送れていない（次に同じ揺れを見つけた時に送り直す）。送れた件には無い。 */
+  unsent?: true
 }
 
 const fileOf = (n: number): string => `incidents/${n}.jsonc`;
@@ -217,7 +238,7 @@ export function assertTags(tags: string[]): string[] {
 }
 
 /** 台帳に書く物（番号・時刻・書いた担当・扱いは命令が決める）。 */
-export type NewIncident = Pick<Incident, 'key' | 'source' | 'text'> & Partial<Pick<Incident, 'type' | 'tags' | 'msg' | 'severe'>>;
+export type NewIncident = Pick<Incident, 'key' | 'source' | 'text'> & Partial<Pick<Incident, 'type' | 'tags' | 'msg' | 'severe' | 'flaky'>>;
 
 /**
  * 台帳に 1 件足す。番号は、今の最大＋1 から、無い番号の file を「在れば失敗」で作って決める
@@ -238,6 +259,7 @@ export function addIncident(ctx: Context, fields: NewIncident): Incident {
     ...(fields.msg === undefined ? {} : { msg: fields.msg }),
     severe: fields.severe ?? false,
     status: 'open' as const,
+    ...(fields.flaky === undefined ? {} : { flaky: fields.flaky }),
   };
   const l = ledger(ctx);
   for (let n = Math.max(0, ...readIncidents(ctx).map(i => i.n)) + 1; ; n++) {
