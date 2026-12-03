@@ -276,8 +276,9 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
   figure.command('check <figure>').description('図 1 つ（下書きか JSON）を、使い捨ての folder で Archify の finalize と visual-check に通し、測りの結果と、見る写し（1440×900 の明るい・暗い png）の path を出す（落ちれば exit 1）')
     .option('--round <n>', '直しの回（0 から。回ごとに別の folder で流す）', '0')
     .action((path: string, options: FigureCheckOptions) => print(figureCheck(createContext(), path, options)));
-  figure.command('nudge <figure>').description('下書きから作った JSON の位置の欄（箱の col・yOffset、線の labelDx・labelDy など）だけを書き替える。意味の欄・schema の外の値・@ で決めた列は断る')
+  figure.command('nudge <figure>').description('下書きから作った JSON の位置の欄（箱の col・yOffset、線の labelDx・labelDy など）だけを書き替える・消す。意味の欄・schema の外の値・@ で決めた列は断る')
     .option('--set <path=value>', '書く欄と値（例 /edges/3/labelDy=20。値は JSON の形。繰り返せる）', (v: string, all: string[]) => [...all, v], [] as string[])
+    .option('--unset <path>', '消す欄（例 /edges/3/fromSide。前に無かった欄を戻す時。繰り返せる）', (v: string, all: string[]) => [...all, v], [] as string[])
     .option('--list', '箱と線の番号・名・線の端と字の表を出す')
     .action((path: string, options: FigureNudgeOptions) => print(figureNudge(createContext(), path, options)));
   figure.command('shot <file>').description('埋めた図ごとに、寸法の検査（字のはみ出し・重なり・小さい字）をし、明るい・暗いの png を撮る（傷があれば exit 1）')
