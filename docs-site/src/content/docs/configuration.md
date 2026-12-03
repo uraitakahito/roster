@@ -264,7 +264,8 @@ export ROSTER_EFFORT=medium
 - project の folder の `.claude/roles/config.jsonc` に `"four-keys": "http://127.0.0.1:8807"` を書くと送る。書かなければ何も送らない（警告も出さない）。直下の folder の設定に書いた値は読まない（castlist と同じ）。
 - 送るのは、`container run` で `-d` が在り `--rm` が無く、ghcr の image（`ghcr.io/<owner>/<名>` に tag か digest の付いた物）を起こして、終了コードが 0 だった物だけ（一度きりの run と、ghcr でない image は送らない）。
 - デプロイの id は `roster:<infra.jsonl に書いた時刻>:<環境>`。2 度送っても four-keys が 1 件にする。
-- 送りは命令を止めない: 1 度だけ送り、2 秒まで待つ。届かなければ（応えない・503）、状態の folder の `four-keys-outbox/` に 1 件 1 file で溜め、次に送る時に先に（動き始めた順で）送る。four-keys が断った物（repo を足していない 404 など）は溜めず、`four-keys-refused.jsonl` に残す。どちらの時も stderr に 1 行出し、命令の終了コードは替えない。
+- 過去の起こし直し（four-keys を設定する前の物）は、`roster four-keys backfill` が infra.jsonl の行を同じ絞りと同じ id で送る（生きた送りの後に打っても、2 度打っても 1 件。`--dry-run` で送る物を並べる）。溜めには入れず、four-keys が応えなくなった所で止まる（起こしてから打ち直す）。
+- 送りは命令を止めない: 1 度だけ送り、2 秒まで待つ。届かなければ（応えない・503）、状態の folder の `four-keys-outbox/` に 1 件 1 file で溜め、次に送る時に先に（動き始めた順で）送る。four-keys が断った物（repo を足していない 404 など）は溜めず、`four-keys-refused.jsonl` に残す（repo を足した後に `roster four-keys backfill` で送り直せる。同じ id なので 2 件にならない。だから初めは、four-keys に `four-keys repo add` で repo を足してから、設定に URL を書く）。どちらの時も stderr に 1 行出し、命令の終了コードは替えない。送りの道の誤り（client を作れない・溜めの file を読めない）でも、命令は止めない。
 - 環境変数 `ROSTER_FOUR_KEYS_URL` があれば、設定の値より先に使う。
 
 | 環境変数 | 決める物 | 無いとき |

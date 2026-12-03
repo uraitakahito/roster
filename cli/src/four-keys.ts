@@ -7,6 +7,7 @@ import type * as FourKeys from '../gen/four-keys-client/dist-types/index.js';
 import { askingJapanese, clientConfig, fourKeysApi, sendOnce, withoutAwsMiddleware } from './clients.ts';
 import type { Context } from './context.ts';
 import { envOf } from './env.ts';
+import { TpmError } from './skill-sets.ts';
 
 /** 送る 1 回の全部の上限のミリ秒。命令を止めないため短くする（plan-2 の段 9）。 */
 export const FOUR_KEYS_TIMEOUT_MS = 2000;
@@ -158,4 +159,40 @@ export function startedOf(entry: { at: string, env: string, command: readonly st
   if (entry.status !== 0) return undefined;
   const imageRef = startedImage(entry.command);
   return imageRef === undefined ? undefined : { id: deploymentId(entry.at, entry.env), imageRef, startedAt: entry.at };
+}
+
+/** infra.jsonl の 1 行（infra run と setup が書く）。command は前の版で字のこともある。 */
+interface InfraLine {
+  at: string
+  env: string
+  command: readonly string[] | string
+  status: number
+}
+
+/**
+ * 過去の起こし直しを送る（`roster four-keys backfill`。段 10）。infra.jsonl の行を、生きた送りと同じ絞り（startedOf）と同じ id で送るので、
+ * 生きた送りの後に打っても、2 度打っても 1 件。溜めには入れず、four-keys が応えなくなった所で止まる（送った所までは残る。起こしてから打ち直す）。
+ * 断られた物（repo を足していない 404 など）は数えて続け、four-keys-refused.jsonl に残す。dryRun は送らずに並べる。
+ */
+export async function backfill(ctx: Pick<Context, 'env' | 'config' | 'state' | 'clients' | 'now'>, options: { dryRun?: boolean } = {}): Promise<{ lines: string[], status: number }> {
+  const url = fourKeysUrl(ctx);
+  if (url === undefined) throw new TpmError('four-keys の URL がありません（project の folder の設定の four-keys か $ROSTER_FOUR_KEYS_URL）');
+  const items = ctx.state.lines<InfraLine>('infra.jsonl')
+    .map(l => startedOf({ ...l, command: typeof l.command === 'string' ? l.command.split(/\s+/) : l.command }))
+    .filter((s): s is Started => s !== undefined);
+  if (options.dryRun === true) return { lines: [...items.map(s => `${s.startedAt}  ${s.id}  ${s.imageRef}`), `送る物 ${items.length} 件（送っていない）`], status: 0 };
+  let sent = 0;
+  let refused = 0;
+  for (const s of items) {
+    const r = await sendOne(ctx, url, s);
+    if (r === 'sent') sent += 1;
+    else if (r === 'down') {
+      return { lines: [`four-keys（${url}）が応えない。${items.length} 件のうち ${sent} 件を送り、${refused} 件を断られた所で止めた。起こしてから打ち直す（送った物は同じ id で 1 件のまま）`], status: 1 };
+    }
+    else {
+      refused += 1;
+      ctx.state.append('four-keys-refused.jsonl', { at: ctx.now().toISOString(), ...s, reason: r.refused });
+    }
+  }
+  return { lines: [`送った ${sent} 件・断られた ${refused} 件（four-keys-refused.jsonl）・infra.jsonl の起こし ${items.length} 件`], status: 0 };
 }
