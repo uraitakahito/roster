@@ -16,7 +16,7 @@ import { notAuditor, notRepeatToPeer, oneLine, record, recordLaunchAsk, sender, 
 import { putPage } from './page.ts';
 import { pageOwner } from './reply.ts';
 import { markBrief, markVerdict } from './review-marks.ts';
-import { isPageUrl } from './store.ts';
+import { isPageUrl, pageKey } from './store.ts';
 import { checkoutPull, ensurePlace, parsePull, placeDir } from '../review-place.ts';
 import { pruneReview } from '../review-run.ts';
 
@@ -519,7 +519,7 @@ export async function reportReview(ctx: Context, options: ReviewOptions): Promis
   const verdict = options.verdict as Verdict;
   if (!isPageUrl(ctx.env, options.url) || !REVIEW_PAGE.test(options.url)) throw new TpmError(`--url は、roster page put --kind review で置いたレビューのページの URL にしてください: ${options.url}`);
   const subject = subjectOf(self);
-  if (pageOwner(ctx, options.url)?.key !== subject) throw new TpmError(`--url は、${subject} のレビューのページにしてください（別の課題のページ）: ${options.url}`);
+  if (pageOwner(ctx, options.url)?.key !== pageKey(subject)) throw new TpmError(`--url は、${subject} のレビューのページにしてください（別の課題のページ）: ${options.url}`);
   // 返すのは、いちばん古い依頼書の頼みだけ（依頼書は積まれた順にこなす。後ろに積まれた依頼書の頼みは、次の【review】で返す）。
   // Tech Lead 担当は、自分の課題の repo の席の頼みを束ねて受ける（頼みの lead の欄。頼んだ席を閉じた後も引ける）。判定は、頼んだ席へ返す。
   const briefed = lead ? leadReviews(ctx, self.key) : readReviews(ctx).filter(r => r.verdict === undefined && r.brief !== undefined && r.reviewer === undefined && r.key === subject);

@@ -6,7 +6,7 @@ import { basename } from 'node:path';
 import type { Context } from '../context.ts';
 import { TpmError } from '../skill-sets.ts';
 import type { PageRecord } from './page.ts';
-import { inStore, pagesRequest, pagesUrl, reason } from './store.ts';
+import { inStore, pageKey, pagesRequest, pagesUrl, reason } from './store.ts';
 
 /** 返事の状態。置き場の API の `state`・`reply` の値と同じ名。 */
 export type ReplyState = 'waiting' | 'answered';
@@ -31,7 +31,7 @@ const PAGE_PATH = /^([^/]+)\/([^/]+)\/([a-z][a-z0-9-]{0,31})-([1-9]\d*)\.html$/;
 /** URL が、置き場のページ（file や一覧でなく）を指しているか。 */
 export const isStorePage = (ctx: Context, url: string): boolean => PAGE_PATH.test(inStore(ctx.env, url) ?? '');
 
-/** 置き場のページの URL の、project と Key。置き場のページでなければ undefined。 */
+/** 置き場のページの URL の、project と Key。置き場のページでなければ undefined。Key は置き場の folder の名なので、課題の Key と比べる時は pageKey に替えてから比べる。 */
 export function pageOwner(ctx: Context, url: string): { project: string, key: string } | undefined {
   const at = PAGE_PATH.exec(inStore(ctx.env, url) ?? '');
   return at === null ? undefined : { project: at[1] ?? '', key: at[2] ?? '' };
@@ -83,7 +83,7 @@ export function inState(page: PageRecord, state: ReplyState, on: Party = 'pm'): 
  * 置き場は、`on` の無い `reply` に Product Manager の分だけを返す（レビュー待ち・上げた件は入らない）。記録の欄でも絞る。
  */
 export async function waitingUrls(ctx: Context, key: string): Promise<string[] | undefined> {
-  const query = new URLSearchParams({ project: basename(ctx.state.dir), key, reply: 'waiting', sort: 'created_at', limit: '1000' });
+  const query = new URLSearchParams({ project: basename(ctx.state.dir), key: pageKey(key), reply: 'waiting', sort: 'created_at', limit: '1000' });
   const r = await pagesRequest(ctx, { op: 'ListPages', query });
   if (r.code !== '200') return undefined;
   return (JSON.parse(r.body) as { pages: PageRecord[] }).pages.filter(p => inState(p, 'waiting')).map(p => `${pagesUrl(ctx.env)}${p.path}`);
@@ -95,7 +95,7 @@ export async function waitingUrls(ctx: Context, key: string): Promise<string[] |
  */
 export async function waitingByParty(ctx: Context, key: string): Promise<Record<Party, string[]> | undefined> {
   const of = async (on: Party): Promise<string[] | undefined> => {
-    const query = new URLSearchParams({ project: basename(ctx.state.dir), key, reply: 'waiting', ...(on === 'pm' ? {} : { on }), sort: 'created_at', limit: '1000' });
+    const query = new URLSearchParams({ project: basename(ctx.state.dir), key: pageKey(key), reply: 'waiting', ...(on === 'pm' ? {} : { on }), sort: 'created_at', limit: '1000' });
     const r = await pagesRequest(ctx, { op: 'ListPages', query });
     if (r.code !== '200') return undefined;
     return (JSON.parse(r.body) as { pages: PageRecord[] }).pages.filter(p => inState(p, 'waiting', on)).map(p => `${pagesUrl(ctx.env)}${p.path}`);

@@ -104,14 +104,19 @@ export interface LedgerMark {
   hashes: Record<string, string>
   /** --undo が古い folder に書き戻した、印の後の件（台帳の番号 → 件の project の古い folder の番号）。打ち直しで 2 度書かないため。 */
   undone?: { n: number, project: string, to: number }[]
+  /** --retire が古い folder（incidents/）を incidents.retired/ に名を替えて退けた時と、退けた project。--undo が戻す。 */
+  retired?: { at: string, by: { by: string, role: string }, projects: string[] }
 }
 
 /** 移しの印。無ければ undefined。 */
 export const readMark = (ctx: Pick<Context, 'state'>): LedgerMark | undefined => ledger(ctx).read<LedgerMark>('migrated.jsonc');
 
-/** 移す前の、project ごとの古い台帳（状態の folder の incidents/）に件がある project の状態の folder。 */
-export function legacyLedgers(ctx: Pick<Context, 'state'>): string[] {
-  return projectStateDirsIn(dirname(ctx.state.dir)).filter(d => new State(d).list('incidents').length > 0);
+/** 古い台帳を退けた folder の名（状態の folder の中。roster incident migrate --retire が incidents/ の名を替える）。 */
+export const RETIRED = 'incidents.retired';
+
+/** 移す前の、project ごとの古い台帳（状態の folder の incidents/。folder を名指せば、退けた incidents.retired/ も）に件がある project の状態の folder。 */
+export function legacyLedgers(ctx: Pick<Context, 'state'>, folder = 'incidents'): string[] {
+  return projectStateDirsIn(dirname(ctx.state.dir)).filter(d => new State(d).list(folder).length > 0);
 }
 
 /** 移しの最中の文（鍵が在り、済みの印がまだ無い）。 */
