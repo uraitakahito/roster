@@ -1,0 +1,278 @@
+// roster incident migrate: project ごとの古い台帳（状態の folder の incidents/）を、機械に 1 つの台帳（ledger/）へ 1 度だけ移す（AI-61）。
+// 番号を残す project（--keep。既定は打った席の project）の件は番号のまま、ほかの project の件は元の時刻の順に、その後ろの番号を振り、元の番号を was に残す。
+// 移す間は、鍵（ledger/migrating.lock）と、済みの印（ledger/migrated.jsonc）が無いことで、台帳に書く命令が断られる（incidents.ts の ledgerBlocked）。
+// 古い folder は消さない（読むだけ。--undo だけが書き戻す）。
+import { createHash } from 'node:crypto';
+import { basename } from 'node:path';
+import type { Command } from 'commander';
+import { createContext, type Context } from '../context.ts';
+import { actor } from '../evidence.ts';
+import { legacyLedgers, ledger, ledgerDir, projectName, projectStateOf, readIncidents, readMark, type Incident, type LedgerMark } from '../incidents.ts';
+import { TpmError } from '../skill-sets.ts';
+import { State } from '../state.ts';
+import { roleOf } from './infra.ts';
+
+const LOCK = 'migrating.lock';
+const MARK = 'migrated.jsonc';
+
+/** 移しの鍵。written は、移しが ledger/ に書いた file（--reset が消すのは、これと鍵だけ）。 */
+interface Lock {
+  at: string
+  by: { by: string, role: string }
+  written: string[]
+}
+
+/** 古い台帳の 1 件（project・was の欄は無い）。 */
+type Legacy = Omit<Incident, 'project' | 'was'>;
+
+/** 古い台帳から読んだ 1 件と、その project と中身の hash。 */
+interface Source {
+  project: string
+  incident: Legacy
+  hash: string
+}
+
+/** 鍵の順をそろえた JSON（同じ中身なら、書いた順によらず同じ字）。 */
+function canonical(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
+  if (value !== null && typeof value === 'object') {
+    return `{${Object.keys(value).sort().map(k => `${JSON.stringify(k)}:${canonical((value as Record<string, unknown>)[k])}`).join(',')}}`;
+  }
+  return JSON.stringify(value);
+}
+
+/** 件の中身の hash。 */
+const hashOf = (value: unknown): string => createHash('sha256').update(canonical(value)).digest('hex');
+
+/** hash の表の鍵。 */
+const keyOf = (project: string, n: number): string => `${project}#${n}`;
+
+/** 古い台帳の件をみな読む（project の名・番号の順）。 */
+function readLegacy(ctx: Context): Source[] {
+  return legacyLedgers(ctx).flatMap((dir) => {
+    const state = new State(dir);
+    const project = basename(dir);
+    return state.list('incidents')
+      .map(name => state.read<Legacy>(`incidents/${name}.jsonc`))
+      .filter(i => i !== undefined)
+      .map(incident => ({ project, incident, hash: hashOf(incident) }));
+  }).sort((a, b) => a.project.localeCompare(b.project) || a.incident.n - b.incident.n);
+}
+
+/** 台帳の 1 件から、古い台帳の形（project・was を除き、番号を元の番号にした物）を作る。 */
+function legacyOf(incident: Incident, n: number): Legacy {
+  const rest: Partial<Incident> = { ...incident };
+  delete rest.project;
+  delete rest.was;
+  return { ...(rest as Legacy), n };
+}
+
+/** 移しを打てるのは、役割の無い session（TPM 担当の席・Product Manager の terminal）と Software Engineer 担当の席。 */
+function requireMigrator(ctx: Context): void {
+  const role = roleOf(ctx.env);
+  if (role !== undefined && role !== 'software-engineer') {
+    throw new TpmError('台帳を移す（roster incident migrate）のは、TPM 担当・Product Manager・Software Engineer 担当です');
+  }
+}
+
+/** 移しの 1 行（元 → 新しい番号）。 */
+interface Row {
+  source: Source
+  n: number
+  renumbered: boolean
+}
+
+/** 移しの割り振り: 残す project の件は番号のまま、ほかは元の時刻の順に、残す project の最大の後ろから。 */
+function allot(sources: Source[], keep: string): { rows: Row[], start?: number } {
+  const kept = sources.filter(s => s.project === keep);
+  const others = sources.filter(s => s.project !== keep)
+    .sort((a, b) => a.incident.at.localeCompare(b.incident.at) || a.project.localeCompare(b.project) || a.incident.n - b.incident.n);
+  const start = Math.max(0, ...kept.map(s => s.incident.n)) + 1;
+  return {
+    rows: [...kept.map(source => ({ source, n: source.incident.n, renumbered: false })), ...others.map((source, i) => ({ source, n: start + i, renumbered: true }))],
+    ...(others.length === 0 ? {} : { start }),
+  };
+}
+
+/** project ごとの件数。 */
+function countsOf(sources: Source[]): Record<string, number> {
+  const counts: Record<string, number> = {};
+  for (const s of sources) counts[s.project] = (counts[s.project] ?? 0) + 1;
+  return counts;
+}
+
+/** 件数の 1 行。 */
+const countLine = (counts: Record<string, number>): string => Object.entries(counts).map(([p, n]) => `${p} ${n}`).join('・');
+
+/** 古い台帳の今と、印の hash の表との違い（増えた件・中身の替わった件）。 */
+function drift(sources: Source[], hashes: Record<string, string>): { added: string[], changed: string[] } {
+  const added: string[] = [];
+  const changed: string[] = [];
+  for (const s of sources) {
+    const key = keyOf(s.project, s.incident.n);
+    const was = hashes[key];
+    if (was === undefined) added.push(key);
+    else if (was !== s.hash) changed.push(key);
+  }
+  return { added, changed };
+}
+
+/** `roster incident migrate` の旗。 */
+export interface MigrateOptions {
+  keep?: string
+  dryRun?: boolean
+}
+
+/** 古い台帳を ledger/ に移し、突き合わせが合えば済みの印を置く。 */
+export function migrate(ctx: Context, options: MigrateOptions = {}): string[] {
+  requireMigrator(ctx);
+  const l = ledger(ctx);
+  if (readMark(ctx) !== undefined) throw new TpmError(`移しは済んでいます（${ledgerDir(ctx)}/${MARK}）。後から古い folder に件が増えていないかは roster incident migrate --check`);
+  const sources = readLegacy(ctx);
+  if (sources.length === 0) throw new TpmError('移す件がありません（どの project の状態の folder の incidents/ にも件が無い）');
+  const keep = options.keep ?? projectName(ctx);
+  if (!sources.some(s => s.project === keep)) throw new TpmError(`番号を残す project（--keep）の件がありません: ${keep}（件のある project: ${Object.keys(countsOf(sources)).join('・')}）`);
+  const { rows, start } = allot(sources, keep);
+  const counts = countsOf(sources);
+  const head = [
+    `移す件: ${sources.length}（${countLine(counts)}）`,
+    `番号を残す project: ${keep}`,
+    start === undefined ? '番号を振り直す件: 無い' : `番号を振り直す件: ${rows.filter(r => r.renumbered).length}（#${start} から。元の時刻の順）`,
+  ];
+  if (options.dryRun === true) {
+    return [...head, ...rows.filter(r => r.renumbered).map(r => `  ${keyOf(r.source.project, r.source.incident.n)} → #${r.n}`), '（--dry-run: 何も書いていない）'];
+  }
+  if (l.read<Lock>(LOCK) !== undefined) throw new TpmError(`ほかの移しが動いているか、前の移しが止まっています（${ledgerDir(ctx)}/${LOCK}）。止まった移しなら roster incident migrate --reset の後に打ち直す`);
+  if (l.list('incidents').length > 0) throw new TpmError(`${ledgerDir(ctx)}/incidents に、もう件があります。移しは空の台帳にだけ書きます`);
+  const lock: Lock = { at: ctx.now().toISOString(), by: actor(ctx.env), written: [] };
+  if (!l.create(LOCK, lock)) throw new TpmError('ほかの移しが、いま鍵を取りました。終わるのを待つ');
+  for (const row of rows) {
+    const { incident, project } = row.source;
+    const file = `incidents/${row.n}.jsonc`;
+    const record: Incident = { ...incident, n: row.n, project, ...(row.renumbered ? { was: { project, n: incident.n } } : {}) };
+    if (!l.create(file, record)) throw new TpmError(`${ledgerDir(ctx)}/${file} がもう在ります。移しを止めました（印は置いていない）。roster incident migrate --reset の後に打ち直す`);
+    lock.written.push(file);
+    l.write(LOCK, lock);
+  }
+  // 突き合わせ: 書いた件を読み戻して元の中身と比べ、古い folder を読み直して、移しの最中に増えた・替わった件が無いかを見る。
+  const written = readIncidents(ctx);
+  const wrong = rows.filter((row) => {
+    const back = written.find(i => i.n === row.n);
+    return back === undefined || hashOf(legacyOf(back, row.source.incident.n)) !== row.source.hash;
+  });
+  if (written.length !== sources.length || wrong.length > 0) {
+    throw new TpmError(`突き合わせが合いません（書いた ${written.length}・元 ${sources.length}・中身の違う件 ${wrong.map(r => `#${r.n}`).join('・') || '無い'}）。印は置いていません。訳を確かめて roster incident migrate --reset の後に打ち直す`);
+  }
+  const hashes = Object.fromEntries(sources.map(s => [keyOf(s.project, s.incident.n), s.hash]));
+  const moved = drift(readLegacy(ctx), hashes);
+  if (moved.added.length > 0 || moved.changed.length > 0) {
+    throw new TpmError(`移しの最中に古い folder が替わりました（増えた: ${moved.added.join('・') || '無い'}／替わった: ${moved.changed.join('・') || '無い'}）。印は置いていません。roster incident migrate --reset の後に打ち直す`);
+  }
+  const mark: LedgerMark = {
+    status: 'done',
+    at: ctx.now().toISOString(),
+    by: actor(ctx.env),
+    keep,
+    ...(start === undefined ? {} : { start }),
+    counts,
+    renumbered: rows.filter(r => r.renumbered).map(r => ({ project: r.source.project, was: r.source.incident.n, n: r.n })),
+    hashes,
+  };
+  l.write(MARK, mark);
+  l.remove(LOCK);
+  return [...head, `移した: ${written.length} 件（突き合わせが合った）。済みの印を置いた: ${ledgerDir(ctx)}/${MARK}`, ...mark.renumbered.map(r => `  ${keyOf(r.project, r.was)} → #${r.n}`)];
+}
+
+/** 済みの印の後に、古い folder へ増えた件と、中身の替わった件を出す（読むだけ）。 */
+export function migrateCheck(ctx: Context): string[] {
+  const mark = readMark(ctx);
+  if (mark === undefined) throw new TpmError('まだ移していません（済みの印が無い）');
+  const { added, changed } = drift(readLegacy(ctx), mark.hashes);
+  if (added.length === 0 && changed.length === 0) return [`古い folder は、移した時のまま（${Object.keys(mark.hashes).length} 件）`];
+  return [
+    `古い folder が、移した後に替わっています（古いコードの命令が書いた物。台帳には入っていない）: 増えた ${added.length}・替わった ${changed.length}`,
+    ...added.map(k => `  増えた: ${k}`),
+    ...changed.map(k => `  替わった: ${k}`),
+    '  台帳に入れるかは TPM 担当が決める（roster incident add で書き直すなど）',
+  ];
+}
+
+/** 止まった移しを片付ける: 印が無い時だけ、移しが書いた file と鍵を消す（手で足した件は残る）。 */
+export function migrateReset(ctx: Context): string[] {
+  requireMigrator(ctx);
+  if (readMark(ctx) !== undefined) throw new TpmError('移しは済んでいます（済みの印がある）。戻すなら roster incident migrate --undo');
+  const l = ledger(ctx);
+  const lock = l.read<Lock>(LOCK);
+  if (lock === undefined) return ['片付ける移しはありません（鍵が無い）'];
+  for (const file of lock.written) l.remove(file);
+  l.remove(LOCK);
+  return [`止まった移しを片付けた: 移しが書いた ${lock.written.length} 件と鍵を消した（古い folder はそのまま）`];
+}
+
+/**
+ * 移しを戻す: 先に印を undoing にして台帳に書く命令を断らせ、印の後に台帳に書かれた件と、印の後に中身が替わった件を、件の project の古い folder へ書き戻す。
+ * 戻す PR を pull して古いコードに替わるまで、印は undoing のまま（書く命令は断られたまま）。打ち直しても、書き戻した件は 2 度書かない。
+ */
+export function migrateUndo(ctx: Context): string[] {
+  requireMigrator(ctx);
+  const l = ledger(ctx);
+  const mark = readMark(ctx);
+  if (mark === undefined) throw new TpmError('まだ移していません（済みの印が無い）。止まった移しなら roster incident migrate --reset');
+  const undone = mark.undone ?? [];
+  let current: LedgerMark = { ...mark, status: 'undoing', undone };
+  l.write(MARK, current);
+  const back: string[] = [];
+  const table: string[] = [];
+  for (const incident of readIncidents(ctx)) {
+    const origin = incident.was ?? (incident.project === mark.keep ? { project: incident.project, n: incident.n } : undefined);
+    const known = origin === undefined ? undefined : mark.hashes[keyOf(origin.project, origin.n)];
+    if (origin !== undefined && known !== undefined) {
+      // 印の前から在った件: 中身が替わっていれば、元の番号の件に丸ごと書き戻す。
+      const legacy = legacyOf(incident, origin.n);
+      if (hashOf(legacy) !== known) {
+        projectStateOf(ctx, origin.project).write(`incidents/${origin.n}.jsonc`, legacy);
+        back.push(`#${incident.n} → ${keyOf(origin.project, origin.n)}`);
+      }
+      continue;
+    }
+    // 印の後に書かれた件: 件の project の古い folder の、最大＋1 の番号で書き戻す（もう書き戻した件は飛ばす）。
+    if (undone.some(u => u.n === incident.n)) continue;
+    const state = projectStateOf(ctx, incident.project);
+    for (let n = Math.max(0, ...state.list('incidents').map(Number)) + 1; ; n++) {
+      if (state.create(`incidents/${n}.jsonc`, legacyOf(incident, n))) {
+        undone.push({ n: incident.n, project: incident.project, to: n });
+        current = { ...current, undone };
+        l.write(MARK, current);
+        table.push(`#${incident.n} → ${keyOf(incident.project, n)}`);
+        break;
+      }
+    }
+  }
+  return [
+    `戻している: 印を undoing にした（台帳に書く命令は断られる。戻す PR を pull して古いコードに替わるまで、このまま）`,
+    `印の前からの件で、中身を書き戻した: ${back.length}`,
+    ...back.map(b => `  ${b}`),
+    `印の後の件を書き戻した（新しい番号 → 古い folder と番号）: ${table.length}`,
+    ...table.map(t => `  ${t}`),
+    ...(undone.length > table.length ? [`（前の --undo で書き戻した件: ${undone.length - table.length}）`] : []),
+  ];
+}
+
+/** `roster incident migrate` を命令の木に足す。 */
+export function registerMigrate(incident: Command, print: (lines: string[]) => void): void {
+  incident.command('migrate').description('project ごとの古い台帳を、機械に 1 つの台帳（ledger/）へ 1 度だけ移す（TPM 担当・Product Manager・Software Engineer 担当）')
+    .option('--keep <状態の folder の名>', '番号を残す project（既定は打った席の project）')
+    .option('--dry-run', '書かずに、振る番号と件数だけを出す')
+    .option('--check', '移した後に、古い folder に増えた件・替わった件が無いかを見る（読むだけ）')
+    .option('--reset', '止まった移しを片付ける（印が無い時だけ。移しが書いた file と鍵を消す）')
+    .option('--undo', '移しを戻す（印を undoing にし、印の後の件と替わった件を古い folder に書き戻す）')
+    .action((options: { keep?: string, dryRun?: boolean, check?: boolean, reset?: boolean, undo?: boolean }) => {
+      const modes = [options.check, options.reset, options.undo].filter(v => v === true).length;
+      if (modes > 1) throw new TpmError('--check・--reset・--undo は 1 つだけ付けてください');
+      const ctx = createContext();
+      if (options.check === true) print(migrateCheck(ctx));
+      else if (options.reset === true) print(migrateReset(ctx));
+      else if (options.undo === true) print(migrateUndo(ctx));
+      else print(migrate(ctx, { ...(options.keep === undefined ? {} : { keep: options.keep }), ...(options.dryRun === true ? { dryRun: true } : {}) }));
+    });
+}

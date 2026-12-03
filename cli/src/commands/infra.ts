@@ -9,6 +9,7 @@ import { TpmError } from '../skill-sets.ts';
 import { castlistGuard } from './castlist.ts';
 import { mailGuard, settleWaiter } from './mail.ts';
 import { pagesDir } from './store.ts';
+import { ledgerDir } from '../incidents.ts';
 import { checkReviewCommand } from '../review-guard.ts';
 import { envOf } from '../env.ts';
 
@@ -89,6 +90,8 @@ export async function guard(ctx: Context, stdin: string): Promise<Verdict> {
       { name: 'project の folder', dir: ctx.project },
       { name: '状態の folder', dir: ctx.state.dir },
       { name: 'ページの控えの folder', dir: pagesDir(ctx.env) },
+      // 台帳は状態の folder の外（親の ledger/）にあるので、別に名指す（Auditor が件を Edit・Write で書き替えないように。AI-61）。
+      { name: '台帳の folder', dir: ledgerDir(ctx) },
     ]);
     if (!verdict.allow) recordGuardStop(ctx, `${write.tool} ${write.path ?? ''}`, verdict.reason);
     return verdict;

@@ -254,7 +254,7 @@ describe('命令の一覧', () => {
 
   test('決まりの誤りは roster: で始まる 1 行を出して exit 1', () => {
     // scratch の直下には、ほかの試験がわざと誤りを書いた設定がある（集めて読むと止まる）ので、空の folder で打つ。受け継いだ $ROSTER_PROJECT も消す。
-    const r = spawnSync(entry, ['ask', 'tpm', 'x', '--waiting-for', 'y'], { cwd: folder(null), encoding: 'utf8', env: { ...withoutRosterEnv(process.env), ROSTER_STATE: mkdirp(join(scratch, 'state')) } });
+    const r = spawnSync(entry, ['ask', 'tpm', 'x', '--waiting-for', 'y'], { cwd: folder(null), encoding: 'utf8', env: { ...withoutRosterEnv(process.env), XDG_STATE_HOME: join(scratch, 'xdg-state'), ROSTER_STATE: mkdirp(join(scratch, 'state')) } });
     expect(r.status).toBe(1);
     expect(r.stderr).toMatch(/^roster: \$ROSTER_KEY がありません/);
   });
@@ -311,7 +311,7 @@ describe('命令の入口（runProgram）は、非同期の誤りも同期の誤
     const d = folder(null);
     const stdin = JSON.stringify({ session_id: 's-async', tool_name: 'Bash', tool_input: { command: 'ls' }, cwd: d });
     // castlist の URL の形の誤りは、castlist の分（Bash を通すと決めた後）で投げる。
-    const r = await runIn(buildProgram(() => stdin), ['guard'], { ROSTER_PROJECT: d, ROSTER_STATE: mkdirp(join(d, 'state')), ROSTER_CASTLIST_URL: 'http://example.com:1' });
+    const r = await runIn(buildProgram(() => stdin), ['guard'], { ROSTER_PROJECT: d, XDG_STATE_HOME: join(d, 'xdg-state'), ROSTER_STATE: mkdirp(join(d, 'state')), ROSTER_CASTLIST_URL: 'http://example.com:1' });
     expect(r.status).toBe(2);
     expect(r.stderr).toBe('roster guard: guard が命令を見られません: $ROSTER_CASTLIST_URL は http://127.0.0.1:<port> か http://localhost:<port> の形にしてください: http://example.com:1\n');
   });
@@ -319,7 +319,7 @@ describe('命令の入口（runProgram）は、非同期の誤りも同期の誤
   test.each(['session-start', 'session-end'])('castlist %s の hook は、非同期に誤っても stderr に 1 行を書いて 0 で終わる', async (hook) => {
     const d = folder(null);
     const stdin = JSON.stringify({ session_id: 's-async', source: 'startup', cwd: d });
-    const r = await runIn(buildProgram(() => stdin), ['castlist', hook], { ROSTER_PROJECT: d, ROSTER_STATE: mkdirp(join(d, 'state')), ROSTER_CASTLIST_URL: 'http://example.com:1' });
+    const r = await runIn(buildProgram(() => stdin), ['castlist', hook], { ROSTER_PROJECT: d, XDG_STATE_HOME: join(d, 'xdg-state'), ROSTER_STATE: mkdirp(join(d, 'state')), ROSTER_CASTLIST_URL: 'http://example.com:1' });
     // hook の失敗を Claude Code の画面に出さないため、どんな誤りでも 0（process.exit を呼ばない）。
     expect(r.status).toBeUndefined();
     expect(r.stderr).toMatch(new RegExp(`^roster castlist ${hook}: [^\\n]+\\n$`));

@@ -44,7 +44,7 @@ Auditor（`/audit`）が、監査のたびに読む手順。何のために・�
 | 材料 | 在り処 |
 |---|---|
 | state の記録（メッセージ・届いた時刻・課題管理への書き込み・guard と入口の検査が止めた回・状態の移り・監査線の記録） | 状態の folder の `*.jsonl`。file ごとの中身の表は `docs-site/src/content/docs/protocol.md` にある（名簿と状態の置き場の節） |
-| 台帳 | `roster incident review --all`・`roster incident follow`。1 件ずつは状態の folder の `incidents/` |
+| 台帳 | `roster incident review --all`・`roster incident follow`（Auditor の席では、どの project の件もみな出る）。1 件ずつは、状態の folder の親の `ledger/incidents/`（機械に 1 つ。件の `project` の欄が、その件の記録のある状態の folder の名） |
 | 依頼書・成果のページ | `roster page list`（`--key`・`--kind`・`--role` で絞る）と `roster page path <URL>` |
 | 席ごとの文脈の長さと使用量（トークンの数と額。効率性の件の重さ・件の時刻の文脈の長さ・圧縮の前後） | 画面のサーバー callboard の使用量の画面（`<callboard>/usage/`。期間・ラベル（`tpm.key:<Key>`・`tpm.role:<役割>`）で絞る。役割ごと・課題ごとの表と、日ごとの図）と、アクターのプロフィールの節「使用量」（1 時間ごとの文脈の長さの線と、要約（圧縮）の印）。数が抜けていないかは `roster castlist usage-check [--from <時刻>] [--to <時刻>]`（写しから直に数えた値と、castlist の行の合計を、席ごとに並べる。読むだけ）。額は API の値段に直した目安で、払う額ではない。数は roster が溜めた物（castlist 2.1.0 から。2026-11-22 より前の席は無い） |
 | コードと skill の文 | repo（読むだけ）。変わった所は git の記録（`git log`・`git diff`） |

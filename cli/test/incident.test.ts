@@ -1,9 +1,12 @@
-import { describe, expect, test } from 'vitest';
+import { existsSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, test, vi } from 'vitest';
 import { incidentAdd, incidentAssign, incidentClose, incidentDrop, incidentFollow, incidentReview, incidentTag } from '../src/commands/incident.ts';
 import { dismiss, reportDone, reportEnd, reportIncident, wait } from '../src/commands/messages.ts';
 import { hello } from '../src/commands/role-side.ts';
 import { assign, roles } from '../src/commands/tpm-side.ts';
-import { addIncident, incidentType, readIncidents } from '../src/incidents.ts';
+import { addIncident, incidentType, ledger, ledgerDir, projectName, readIncidents } from '../src/incidents.ts';
+import { State } from '../src/state.ts';
 import { BRIEF, world, type World } from './helpers.ts';
 
 async function started(config: Record<string, unknown> = {}, issue?: string): Promise<World & { se: ReturnType<World['role']> }> {
@@ -30,7 +33,7 @@ describe('台帳に書く', () => {
       'pm-hand: 初めて',
       '重い件: すぐ Product Manager に伝える（監査を呼ぶなら、Audit の席で /audit <番号>）',
     ]);
-    expect(readIncidents(w.tpm)[2]).toEqual({ n: 3, at: '2026-11-20T12:00:00.000Z', key: 'AI-21', by: 'tpm', role: 'tpm', source: 'add', type: 'safety', text: '画面の操作を頼んだ', tags: ['権限', 'pm-hand'], msg: 'm-1', severe: true, status: 'open' });
+    expect(readIncidents(w.tpm)[2]).toEqual({ n: 3, at: '2026-11-20T12:00:00.000Z', project: projectName(w.tpm), key: 'AI-21', by: 'tpm', role: 'tpm', source: 'add', type: 'safety', text: '画面の操作を頼んだ', tags: ['権限', 'pm-hand'], msg: 'm-1', severe: true, status: 'open' });
   });
 
   test('種類は英語で書く。日本語なら替わりの値を案内する。事実と tag の形も見る', async () => {
@@ -150,10 +153,14 @@ describe('台帳に書く', () => {
   test('同時に書いても、同じ番号にならない（在る番号は飛ばす）', async () => {
     const w = await started();
     // 別の担当が、番号を数えた後・書く前に #1 を作った、という順を作る。
-    w.tpm.state.write('incidents/1.jsonc', { n: 1, tags: [], status: 'open' });
-    const list = w.tpm.state.list.bind(w.tpm.state);
-    w.tpm.state.list = folder => folder === 'incidents' ? [] : list(folder);
+    ledger(w.tpm).write('incidents/1.jsonc', { n: 1, project: projectName(w.tpm), tags: [], status: 'open' });
+    const dir = ledgerDir(w.tpm);
+    const read = (state: State, folder: string): string[] => existsSync(join(state.dir, folder)) ? readdirSync(join(state.dir, folder)).filter(f => f.endsWith('.jsonc')).map(f => f.slice(0, -'.jsonc'.length)).sort() : [];
+    const spy = vi.spyOn(State.prototype, 'list').mockImplementation(function (this: State, folder: string) {
+      return this.dir === dir && folder === 'incidents' ? [] : read(this, folder);
+    });
     expect(addIncident(w.tpm, { key: 't-x7k2', source: 'add', text: 'x' }).n).toBe(2);
+    spy.mockRestore();
   });
 });
 
@@ -297,7 +304,7 @@ describe('追いかけの一覧（roster incident follow）', () => {
     add(w, 't-x7k2', '振る件', { type: 'safety' });
     incidentAssign(w.tpm, ['6'], { to: 't-x7k2' });
     // #2 は、誰が決めたかの欄ができる前に TPM 担当が済みにした件（欄が無い）。#3 は Auditor が済みにした件。
-    w.tpm.state.write('incidents/2.jsonc', { ...readIncidents(w.tpm)[1], status: 'closed', pr: 'https://github.com/o/r/pull/9', decidedAt: '2026-11-21T00:00:00.000Z' });
+    ledger(w.tpm).write('incidents/2.jsonc', { ...readIncidents(w.tpm)[1], status: 'closed', pr: 'https://github.com/o/r/pull/9', decidedAt: '2026-11-21T00:00:00.000Z' });
     incidentClose({ ...auditorOf(w), now: w.tpm.now }, ['3'], { pr: 'https://github.com/o/r/pull/9' });
     incidentDrop(w.tpm, ['4'], { why: '1 度きり' });
     at(w, '2026-11-22T06:00:00.000Z');

@@ -1,0 +1,211 @@
+// 機械に 1 つの台帳（ledger/）と、古い台帳からの移し（roster incident migrate）。AI-61。
+import { mkdirSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { describe, expect, test } from 'vitest';
+import { incidentDrop, incidentReview, incidentTag } from '../src/commands/incident.ts';
+import { migrate, migrateCheck, migrateReset, migrateUndo } from '../src/commands/ledger-migrate.ts';
+import { reportDone, reportIncident, wait } from '../src/commands/messages.ts';
+import { hello } from '../src/commands/role-side.ts';
+import { assign } from '../src/commands/tpm-side.ts';
+import { incidentTimeline } from '../src/commands/timeline.ts';
+import { addIncident, incidentNumber, ledger, ledgerDir, MIGRATING, openLine, projectName, readIncidents, readMark, UNDOING } from '../src/incidents.ts';
+import { State } from '../src/state.ts';
+import type { Context } from '../src/context.ts';
+import { BRIEF, world, type World } from './helpers.ts';
+
+/** 古い台帳の 1 件（project・was の欄は無い）。 */
+const legacy = (n: number, at: string, key = 't-old', more: Record<string, unknown> = {}): Record<string, unknown> =>
+  ({ n, at, key, by: key, role: 'software-engineer', source: 'report', type: 'reliability', text: `件 ${n}`, tags: [], severe: false, status: 'open', ...more });
+
+/** 台帳の隣に、ほかの project の状態の folder を作る（tpm.jsonc を置いて project と数えさせる）。 */
+function otherProject(ctx: Context, name: string): State {
+  const dir = join(dirname(ctx.state.dir), name);
+  mkdirSync(dir, { recursive: true });
+  const state = new State(dir);
+  state.write('tpm.jsonc', { address: 'file:other' });
+  return state;
+}
+
+/** その project の TPM 担当の周り（状態の folder だけ替える）。 */
+const tpmOf = (ctx: Context, state: State): Context => ({ ...ctx, state });
+
+/** TPM 担当が名乗った world。 */
+async function started(): Promise<World> {
+  const w = world();
+  await hello(w.tpm, { model: 'claude-opus-5-5', effort: 'medium' });
+  return w;
+}
+
+/** 自分の project に 3 件、web-capture に 2 件の古い台帳を置く（web-capture の #2 が、自分の #3 より前の時刻）。 */
+async function withLegacy(): Promise<{ w: World, web: State }> {
+  const w = await started();
+  w.tpm.state.write('incidents/1.jsonc', legacy(1, '2026-11-20T01:00:00.000Z'));
+  w.tpm.state.write('incidents/2.jsonc', legacy(2, '2026-11-20T02:00:00.000Z'));
+  w.tpm.state.write('incidents/3.jsonc', legacy(3, '2026-11-20T05:00:00.000Z'));
+  const web = otherProject(w.tpm, '-Users-me-projects-web-capture');
+  web.write('incidents/1.jsonc', legacy(1, '2026-11-20T04:00:00.000Z', 'CAPTURE-1'));
+  web.write('incidents/2.jsonc', legacy(2, '2026-11-20T03:00:00.000Z', 'CAPTURE-2'));
+  return { w, web };
+}
+
+describe('台帳の置き場', () => {
+  test('状態の folder の親の ledger/。古い台帳の無い機械では、印が無くても書ける', async () => {
+    const w = await started();
+    expect(ledgerDir(w.tpm)).toBe(join(dirname(w.tpm.state.dir), 'ledger'));
+    const incident = addIncident(w.tpm, { key: 't-x7k2', source: 'add', text: 'x', type: 'safety' });
+    expect(incident).toMatchObject({ n: 1, project: projectName(w.tpm) });
+    expect(ledger(w.tpm).read('incidents/1.jsonc')).toMatchObject({ n: 1 });
+    expect(w.tpm.state.list('incidents')).toEqual([]);
+  });
+
+  test('$ROSTER_STATE だけを一時の folder にすると、台帳もその隣に閉じる（ほかの機械の古い台帳を見ない）', async () => {
+    const { w } = await withLegacy();
+    const lone = join(dirname(dirname(w.tpm.state.dir)), 'elsewhere', 'state');
+    mkdirSync(lone, { recursive: true });
+    const ctx = tpmOf(w.tpm, new State(lone));
+    expect(ledgerDir(ctx)).toBe(join(dirname(lone), 'ledger'));
+    expect(addIncident(ctx, { key: 't-x7k2', source: 'add', text: 'x', type: 'safety' }).n).toBe(1);
+  });
+});
+
+describe('移す前（済みの印が無く、古い台帳に件がある）', () => {
+  test('台帳に書く命令は断り、読む命令は訳を 1 行出す', async () => {
+    const { w } = await withLegacy();
+    expect(() => addIncident(w.tpm, { key: 't-x7k2', source: 'add', text: 'x', type: 'safety' })).toThrow(MIGRATING);
+    expect(incidentReview(w.tpm)).toEqual([`台帳: ${MIGRATING}`]);
+    expect(openLine(w.tpm)).toEqual([`台帳: ${MIGRATING}`]);
+    expect(() => incidentDrop(w.tpm, ['1'], { why: 'x' })).toThrow(MIGRATING);
+    await expect(incidentTimeline(w.tpm, '#1')).rejects.toThrow(MIGRATING);
+    expect(w.store.pages.size).toBe(0);
+  });
+
+  test('入口で断るので、課題管理・状態・送り・台帳のどれも書かない（【done】の残り・wait --hand・report incident）', async () => {
+    const { w } = await withLegacy();
+    await assign(w.tpm, 't-x7k2', { role: 'software-engineer', title: '計画', brief: BRIEF, wait: 0 });
+    const se = w.role('t-x7k2', 'file:1');
+    await hello(se);
+    const before = ['log.jsonl', 'tracker.jsonl', 'waits.jsonl'].map(f => w.tpm.state.lines(f).length);
+    const posted = w.posted('tpm').length;
+    await expect(reportDone(se, { kind: 'result', summary: 's', remaining: '残りがある', decisions: 'なし', points: [] })).rejects.toThrow(MIGRATING);
+    expect(() => wait(se, 'pm', '画面の操作', { hand: true })).toThrow(MIGRATING);
+    await expect(reportIncident(se, { text: 'x', type: 'safety', tags: [], severe: false })).rejects.toThrow(MIGRATING);
+    expect(['log.jsonl', 'tracker.jsonl', 'waits.jsonl'].map(f => w.tpm.state.lines(f).length)).toEqual(before);
+    expect(w.posted('tpm').length).toBe(posted);
+    // 残りが「なし」なら、台帳に書かないので送れる。
+    expect((await reportDone(se, { kind: 'result', summary: 's', remaining: 'なし', decisions: 'なし', points: [] })).join('\n')).toMatch(/送った/);
+  });
+});
+
+describe('roster incident migrate', () => {
+  test('--dry-run は何も書かない。残す project の番号はそのまま、ほかは元の時刻の順に後ろから振り、was に元の番号を残す', async () => {
+    const { w } = await withLegacy();
+    const dry = migrate(w.tpm, { dryRun: true });
+    expect(dry).toContain('番号を振り直す件: 2（#4 から。元の時刻の順）');
+    expect(readIncidents(w.tpm)).toEqual([]);
+    expect(readMark(w.tpm)).toBeUndefined();
+    const out = migrate(w.tpm);
+    expect(out).toContain(`移した: 5 件（突き合わせが合った）。済みの印を置いた: ${ledgerDir(w.tpm)}/migrated.jsonc`);
+    const all = readIncidents(w.tpm);
+    expect(all.map(i => [i.n, i.project, i.key, i.was])).toEqual([
+      [1, projectName(w.tpm), 't-old', undefined],
+      [2, projectName(w.tpm), 't-old', undefined],
+      [3, projectName(w.tpm), 't-old', undefined],
+      [4, '-Users-me-projects-web-capture', 'CAPTURE-2', { project: '-Users-me-projects-web-capture', n: 2 }],
+      [5, '-Users-me-projects-web-capture', 'CAPTURE-1', { project: '-Users-me-projects-web-capture', n: 1 }],
+    ]);
+    expect(readMark(w.tpm)).toMatchObject({ status: 'done', keep: projectName(w.tpm), start: 4, counts: { [projectName(w.tpm)]: 3, '-Users-me-projects-web-capture': 2 } });
+    expect(ledger(w.tpm).read('migrating.lock')).toBeUndefined();
+    // 移した後は書ける。古い folder は消さない。
+    expect(addIncident(w.tpm, { key: 't-x7k2', source: 'add', text: 'x', type: 'safety' }).n).toBe(6);
+    expect(w.tpm.state.list('incidents')).toEqual(['1', '2', '3']);
+    expect(() => migrate(w.tpm)).toThrow(/移しは済んでいます/);
+  });
+
+  test('移す前の番号（web-capture#2）で引ける。名が 2 つ以上の project に当たれば、名の全体を求める', async () => {
+    const { w } = await withLegacy();
+    const other = otherProject(w.tpm, '-Users-me-web-capture');
+    other.write('incidents/1.jsonc', legacy(1, '2026-11-20T06:00:00.000Z'));
+    migrate(w.tpm);
+    expect(incidentNumber(w.tpm, '#3')).toBe(3);
+    expect(incidentNumber(w.tpm, '-Users-me-projects-web-capture#2')).toBe(4);
+    expect(() => incidentNumber(w.tpm, 'web-capture#2')).toThrow(/2 つ以上の project に当たります/);
+    expect(incidentNumber(w.tpm, 'projects-web-capture#1')).toBe(5);
+  });
+
+  test('打てるのは TPM 担当・Product Manager・Software Engineer 担当', async () => {
+    const { w } = await withLegacy();
+    const staff = { ...w.tpm, env: { ...w.tpm.env, ROSTER_KEY: 't-x7k2.staff', ROSTER_ROLE: 'staff-engineer' } };
+    expect(() => migrate(staff)).toThrow(/TPM 担当・Product Manager・Software Engineer 担当です/);
+    const se = { ...w.tpm, env: { ...w.tpm.env, ROSTER_KEY: 't-x7k2', ROSTER_ROLE: 'software-engineer' } };
+    expect(migrate(se, { dryRun: true })[0]).toBe(`移す件: 5（${projectName(w.tpm)} 3・-Users-me-projects-web-capture 2）`);
+  });
+
+  test('鍵がある時は止まる。--reset は移しが書いた file と鍵だけを消す（手で足した件は残る）', async () => {
+    const { w } = await withLegacy();
+    const l = ledger(w.tpm);
+    l.write('incidents/1.jsonc', { n: 1 });
+    l.write('incidents/9.jsonc', { n: 9 });
+    l.write('migrating.lock', { at: 'x', by: { by: 'tpm', role: 'tpm' }, written: ['incidents/1.jsonc'] });
+    expect(() => migrate(w.tpm)).toThrow(/前の移しが止まっています/);
+    expect(migrateReset(w.tpm)).toEqual(['止まった移しを片付けた: 移しが書いた 1 件と鍵を消した（古い folder はそのまま）']);
+    expect(l.list('incidents')).toEqual(['9']);
+    expect(() => migrate(w.tpm)).toThrow(/もう件があります/);
+  });
+
+  test('--check は、移した後に古い folder へ増えた件と、中身の替わった件を出す', async () => {
+    const { w, web } = await withLegacy();
+    migrate(w.tpm);
+    expect(migrateCheck(w.tpm)).toEqual(['古い folder は、移した時のまま（5 件）']);
+    web.write('incidents/3.jsonc', legacy(3, '2026-11-21T00:00:00.000Z'));
+    w.tpm.state.write('incidents/2.jsonc', { ...legacy(2, '2026-11-20T02:00:00.000Z'), status: 'dropped' });
+    expect(migrateCheck(w.tpm).slice(1, 3)).toEqual(['  増えた: -Users-me-projects-web-capture#3', `  替わった: ${projectName(w.tpm)}#2`]);
+  });
+
+  test('--undo: 先に印を undoing にし（書く命令は断る）、印の後の件と替わった件を古い folder へ書き戻す。打ち直しても 2 度書かない', async () => {
+    const { w, web } = await withLegacy();
+    migrate(w.tpm);
+    addIncident(w.tpm, { key: 't-new', source: 'add', text: '新しい件', type: 'safety' });
+    incidentTag(tpmOf(w.tpm, web), '-Users-me-projects-web-capture#1', ['権限']);
+    const out = migrateUndo(w.tpm);
+    expect(out).toContain('  #5 → -Users-me-projects-web-capture#1');
+    expect(out).toContain(`  #6 → ${projectName(w.tpm)}#4`);
+    expect(readMark(w.tpm)?.status).toBe('undoing');
+    expect(web.read('incidents/1.jsonc')).toMatchObject({ n: 1, key: 'CAPTURE-1', tags: ['権限'] });
+    expect(web.read<Record<string, unknown>>('incidents/1.jsonc')?.project).toBeUndefined();
+    expect(w.tpm.state.read('incidents/4.jsonc')).toMatchObject({ n: 4, key: 't-new', text: '新しい件' });
+    expect(() => addIncident(w.tpm, { key: 't-x', source: 'add', text: 'x', type: 'safety' })).toThrow(UNDOING);
+    migrateUndo(w.tpm);
+    expect(w.tpm.state.list('incidents')).toEqual(['1', '2', '3', '4']);
+  });
+});
+
+describe('移した後の見え方と扱い', () => {
+  test('review は既定で自分の project の件だけ、--all-projects でみな。Auditor はみな', async () => {
+    const { w } = await withLegacy();
+    migrate(w.tpm);
+    expect(incidentReview(w.tpm).filter(l => l.startsWith('#')).map(l => l.split(' ')[0])).toEqual(['#1', '#2', '#3']);
+    expect(incidentReview(w.tpm, { allProjects: true }).filter(l => l.startsWith('#'))).toHaveLength(5);
+    const auditor = { ...w.tpm, env: { ...w.tpm.env, ROSTER_KEY: 'audit', ROSTER_ROLE: 'auditor' } };
+    expect(incidentReview(auditor).filter(l => l.startsWith('#'))).toHaveLength(5);
+  });
+
+  test('扱いを決めるのは、件の project の TPM 担当か Auditor だけ', async () => {
+    const { w, web } = await withLegacy();
+    migrate(w.tpm);
+    expect(() => incidentDrop(tpmOf(w.tpm, web), ['1'], { why: 'x' })).toThrow(/ほかの project の件です: #1/);
+    expect(readIncidents(w.tpm)[0]?.status).toBe('open');
+    const webTpm = tpmOf(w.tpm, web);
+    expect(incidentTag(webTpm, '4', ['x'])[0]).toMatch(/^tag を付けた: #4 /);
+  });
+
+  test('ほかの project の件の時系列は、その project の記録を読み、ページは今の席の project に置く', async () => {
+    const { w, web } = await withLegacy();
+    web.append('log.jsonl', { at: '2026-11-20T03:00:00.000Z', key: 'CAPTURE-2', heading: 'incident', from: 'SWE', to: 'TPM', text: 'web の記録', id: 'w-1' });
+    migrate(w.tpm);
+    const out = await incidentTimeline(w.tpm, '4', { minutes: 10 });
+    expect(out[0]).toMatch(/^時系列を置いた/);
+    const page = [...w.store.pages.values()].find(p => p.record.kind === 'timeline');
+    expect(page?.body.toString()).toContain('web の記録');
+    expect(readIncidents(w.tpm)[3]?.timeline).toMatch(/timeline-1\.html$/);
+  });
+});

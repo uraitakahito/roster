@@ -5,7 +5,8 @@
 import type { Command } from 'commander';
 import { createContext, type Context } from '../context.ts';
 import { actor } from '../evidence.ts';
-import { addIncident, assertTags, incidentLine, incidentType, INCIDENT_TYPES, readIncidents, requireIncident, STATUS_LABEL, tagLines, writeIncident, type Incident, type IncidentStatus } from '../incidents.ts';
+import { addIncident, assertTags, incidentLine, incidentNumber, incidentType, INCIDENT_TYPES, ledgerBlocked, ownIncidents, projectName, projectStateOf, readIncidents, requireIncident, requireLedger, requireOwnIncident, STATUS_LABEL, tagLines, writeIncident, type Incident, type IncidentStatus } from '../incidents.ts';
+import { registerMigrate } from './ledger-migrate.ts';
 import { TPM_TITLE } from '../protocol.ts';
 import { assertKey, readRole, requireTpmSide } from '../roster.ts';
 import { TpmError } from '../skill-sets.ts';
@@ -23,12 +24,11 @@ function requireLedgerSide(ctx: Context): void {
   }
 }
 
-/** `7` か `#7` を番号にする。 */
-export function numberOf(value: string): number {
-  const m = /^#?([1-9]\d*)$/.exec(value);
-  if (m?.[1] === undefined) throw new TpmError(`件の番号を書いてください（7 か #7）: ${value}`);
-  return Number(m[1]);
-}
+/** `7`・`#7`・移す前の番号 `web-capture#3` を、今の番号にする（incidentNumber）。 */
+export const numberOf = (ctx: Context, value: string): number => incidentNumber(ctx, value);
+
+/** Auditor の席か（Auditor は 1 つの project でだけ起こす決まりなので、どの project の件も見て、決められる）。 */
+const isAuditor = (ctx: Context): boolean => roleOf(ctx.env) === 'auditor';
 
 /** `roster incident add` の旗。 */
 export interface AddOptions {
@@ -50,6 +50,8 @@ export function incidentAdd(ctx: Context, key: string, options: AddOptions): str
 /** `roster incident review` の旗。 */
 export interface ReviewOptions {
   all?: boolean
+  /** ほかの project の件も出す（Auditor の席は、付けなくてもみなを出す）。 */
+  allProjects?: boolean
   tag?: string
   json?: boolean
 }
@@ -61,7 +63,10 @@ const order = (i: Incident): number => (i.severe ? 0 : 10) + TYPE_ORDER.indexOf(
 /** 未決の件（`--all` ならすべて）を、重い物・種類の順に並べ、tag ごとの件数を出す。 */
 export function incidentReview(ctx: Context, options: ReviewOptions = {}): string[] {
   requireLedgerSide(ctx);
-  const all = readIncidents(ctx);
+  const blocked = ledgerBlocked(ctx);
+  if (blocked !== undefined) return [`台帳: ${blocked}`];
+  const every = options.allProjects === true || isAuditor(ctx);
+  const all = every ? readIncidents(ctx) : ownIncidents(ctx);
   const picked = all
     .filter(i => options.all === true || i.status === 'open')
     .filter(i => options.tag === undefined || i.tags.includes(options.tag))
@@ -82,7 +87,9 @@ export function incidentReview(ctx: Context, options: ReviewOptions = {}): strin
 /** 件に tag を足す（見直しの時に付け直す）。 */
 export function incidentTag(ctx: Context, n: string, tags: string[]): string[] {
   requireLedgerSide(ctx);
-  const incident = requireIncident(ctx, numberOf(n));
+  requireLedger(ctx);
+  const incident = requireIncident(ctx, numberOf(ctx, n));
+  requireOwnIncident(ctx, [incident], isAuditor(ctx));
   incident.tags = assertTags([...incident.tags, ...tags]);
   writeIncident(ctx, incident);
   return [`tag を付けた: ${incidentLine(incident)}`, ...tagLines(ctx, incident)];
@@ -91,9 +98,11 @@ export function incidentTag(ctx: Context, n: string, tags: string[]): string[] {
 /** 件の扱いを替える。fields は扱いと一緒に書く欄（振り先・PR・訳）。誰が決めたかも残す。 */
 function decide(ctx: Context, numbers: string[], status: IncidentStatus, fields: Partial<Pick<Incident, 'to' | 'pr' | 'lesson' | 'why'>>): string[] {
   requireLedgerSide(ctx);
+  requireLedger(ctx);
   if (numbers.length === 0) throw new TpmError('件の番号を 1 つ以上書いてください');
-  // 先にみな読む（番号の誤りがあれば、どれも書き替えない）。
-  const incidents = numbers.map(n => requireIncident(ctx, numberOf(n)));
+  // 先にみな読む（番号の誤り・ほかの project の件があれば、どれも書き替えない）。
+  const incidents = numbers.map(n => requireIncident(ctx, numberOf(ctx, n)));
+  requireOwnIncident(ctx, incidents, isAuditor(ctx));
   if ((status === 'dropped' || status === 'closed') && roleOf(ctx.env) !== 'auditor') {
     const typed = incidents.filter(i => i.type !== undefined);
     if (typed.length > 0) {
@@ -133,6 +142,8 @@ export function incidentClose(ctx: Context, numbers: string[], options: { pr?: s
 
 /** `roster incident follow` の旗。 */
 export interface FollowOptions {
+  /** ほかの project の件も見る（Auditor の席は、付けなくてもみなを見る）。 */
+  allProjects?: boolean
   /** 「TPM 担当の決め」に出す件を、この時より後に決めた物に絞る（前の監査の日。Date が読める字）。 */
   since?: string
   json?: boolean
@@ -167,7 +178,7 @@ function age(from: string, now: Date): string {
   return hours < 24 ? `${hours} 時間` : `${Math.floor(hours / 24)} 日`;
 }
 
-/** 振り先の今: 名簿に居るか・居場所が動いているかと、その Key が最後に返した【done】【end】【merged】。 */
+/** 振り先の今: 名簿に居るか・居場所が動いているかと、その Key が最後に返した【done】【end】【merged】。名簿と log は件の project の物を読む。 */
 function whereabouts(ctx: Context, to: string, log: Sent[]): string {
   const record = readRole(ctx, to);
   const alive = record?.address !== undefined && ctx.seats.seats().some(s => s.address === record.address);
@@ -177,8 +188,8 @@ function whereabouts(ctx: Context, to: string, log: Sent[]): string {
 }
 
 /** 台帳から、追いかけの一覧を作る。 */
-export function follow(ctx: Context, since?: string): Follow {
-  const all = readIncidents(ctx);
+export function follow(ctx: Context, since?: string, allProjects = false): Follow {
+  const all = allProjects || isAuditor(ctx) ? readIncidents(ctx) : ownIncidents(ctx);
   const after = since === undefined ? undefined : Date.parse(since);
   if (after !== undefined && Number.isNaN(after)) throw new TpmError(`--since は日付にしてください（2026-11-22 など）: ${since}`);
   const recurred = [...new Set(all.flatMap(i => i.tags))].flatMap((tag) => {
@@ -203,13 +214,17 @@ export function follow(ctx: Context, since?: string): Follow {
  */
 export function incidentFollow(ctx: Context, options: FollowOptions = {}): string[] {
   requireLedgerSide(ctx);
-  const f = follow(ctx, options.since);
+  const blocked = ledgerBlocked(ctx);
+  if (blocked !== undefined) return [`台帳: ${blocked}`];
+  const f = follow(ctx, options.since, options.allProjects === true);
   if (options.json === true) return [JSON.stringify(f, null, 2)];
   const now = ctx.now();
-  const log = ctx.state.lines<Sent>('log.jsonl');
+  // 振り先の今は、件の project の名簿と log で見る（ほかの project の件の振り先は、その project の名簿に居る）。
+  const at = (project: string): Context => project === projectName(ctx) ? ctx : { ...ctx, state: projectStateOf(ctx, project) };
+  const logOf = (project: string): Sent[] => at(project).state.lines<Sent>('log.jsonl');
   const section = (title: string, lines: string[]): string[] => lines.length === 0 ? [`${title}: 無い`] : [`${title}: ${lines.length} 件`, ...lines.map(l => `- ${l}`)];
   return [
-    ...section('振ったまま', f.assigned.map(a => `${incidentLine(a.incident)}（${age(a.incident.decidedAt ?? a.incident.at, now)}前に振った。振り先: ${whereabouts(ctx, a.to, log)}）`)),
+    ...section('振ったまま', f.assigned.map(a => `${incidentLine(a.incident)}（${age(a.incident.decidedAt ?? a.incident.at, now)}前に振った。振り先: ${whereabouts(at(a.incident.project), a.to, logOf(a.incident.project))}）`)),
     ...section('済みの後の再発（tag）', f.recurred.map(r => `${r.tag}: 済み ${r.closed.length} 件（${r.closed.map(n => `#${n}`).join('・')}）の後に ${r.after.length} 件（${r.after.map(n => `#${n}`).join('・')}）`)),
     ...section('古い残り（未決の「残り」と「PM の手」。古い順）', f.remaining.map(i => `${incidentLine(i)}（${age(i.at, now)}）`)),
     ...section(`TPM 担当の決め（調べない・済み${options.since === undefined ? '' : `。${options.since} より後`}）`, f.decided.map(i => `${incidentLine(i)}（決めた: ${stamp(i.decidedAt ?? i.at)}）`)),
@@ -230,6 +245,7 @@ export function registerIncident(program: Command, print: (lines: string[]) => v
     .action((key: string, text: string, options: { type: string, tag: string[], msg?: string, severe: boolean }) => print(incidentAdd(createContext(), key, { ...options, text, tags: options.tag })));
   incident.command('review').description('未決の件を、重い物・種類の順に並べ、tag ごとの件数を出す')
     .option('--all', '扱いを決めた件も出す')
+    .option('--all-projects', 'ほかの project の件も出す（Auditor の席は、付けなくてもみな）')
     .option('--tag <tag>', 'この tag の件だけ')
     .option('--json', '件を JSON で出す')
     .action((options: ReviewOptions) => print(incidentReview(createContext(), options)));
@@ -248,9 +264,11 @@ export function registerIncident(program: Command, print: (lines: string[]) => v
     .action((n: string[], options: { pr?: string, lesson?: string, why?: string }) => print(incidentClose(createContext(), n, options)));
   incident.command('follow').description('追いかけの一覧を出す: 振ったまま止まった件・済みの後に同じ tag が起きた件・古い「残り」・TPM 担当が調べない・済みにした件')
     .option('--since <日付>', '「TPM 担当の決め」を、この時より後に決めた件に絞る（前の監査の日）')
+    .option('--all-projects', 'ほかの project の件も見る（Auditor の席は、付けなくてもみな）')
     .option('--json', '一覧を JSON で出す')
     .action((options: FollowOptions) => print(incidentFollow(createContext(), options)));
   incident.command('timeline <target>').description('件の番号か課題の Key の前後の記録を、時刻の順に 1 枚のページにして置く（依頼書に URL を貼る）')
     .option('--minutes <分>', '件の前後に拾う分（番号を名指した時）', String(DEFAULT_MINUTES))
     .action(async (target: string, options: { minutes: string }) => print(await incidentTimeline(createContext(), target, { minutes: Number(options.minutes) })));
+  registerMigrate(incident, print);
 }
