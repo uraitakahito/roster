@@ -25,6 +25,8 @@ async function dismissed(config: Record<string, unknown>, issue: string): Promis
 
 const endsTo = (w: World): string[] => w.posted('tpm').map(m => m.text).filter(t => t.startsWith('【end】'));
 const closes = (w: World): TrackerWrite[] => w.tpm.state.lines<TrackerWrite>('tracker.jsonl').filter(l => l.op === 'close');
+/** 【end】の結果のコメント（前の【done】の記録も種類は 結果 なので、1 件目を除く）。 */
+const results = (w: World): TrackerWrite[] => w.tpm.state.lines<TrackerWrite>('tracker.jsonl').filter(l => l.op === 'comment' && l.kind === '結果').slice(1);
 
 describe('roster report end で課題を閉じるのが落ちた時', () => {
   test('止まらずに【end】を送り、本文に訳と打ち直し方を載せる。結果のコメントは 1 件だけ', async () => {
@@ -37,8 +39,37 @@ describe('roster report end で課題を閉じるのが落ちた時', () => {
     expect(endsTo(w)).toEqual([`【end】成果: ${OUT}／merge した PR: なし／消した worktree: なし／残っている物: なし／課題を閉じられなかった: AI-8（${why}）。認証を acli jira auth status で確かめ、切れていれば Product Manager に login を頼み、roster issue close AI-8 で打ち直す`]);
     expect(out.at(-1)).toBe(`状態: ${WAIT_CLOSE}（居場所は自分で閉じない）`);
     // 結果のコメントは 1 度だけ書き、閉じられなかった事は tracker.jsonl に残る
-    expect(w.calls.filter(c => c.cmd === 'acli' && c.args[2] === 'comment')).toHaveLength(2);
+    expect(results(w)).toHaveLength(1);
     expect(closes(w)).toMatchObject([{ issue: 'AI-8', by: 't-x7k2', ok: false }]);
+  });
+
+  test('閉じられなかった【end】の後の 2 度目（30 秒の内）は、本文の後ろが違っても止まり、コメントも書かない', async () => {
+    const w = await dismissed({ tracker: 'jira' }, 'AI-8');
+    w.answers.set(CLOSE_AI8, { status: 1, stdout: '', stderr: 'unauthorized' });
+    await reportEnd(w.se, { url: OUT, prs: [], removed: [], left: 'なし' });
+    await expect(reportEnd(w.se, { url: OUT, prs: [], removed: [], left: 'なし' })).rejects.toThrow(/同じ【end】を、.* にもう送っています/);
+    expect(endsTo(w)).toHaveLength(1);
+    expect(results(w)).toHaveLength(1);
+  });
+
+  test('道具の誤りが長くても、訳を切って【end】を送る（全文は tracker.jsonl に残る）', async () => {
+    const w = await dismissed({ tracker: 'jira' }, 'AI-8');
+    const page = `<html>${'x'.repeat(20000)}</html>`;
+    w.answers.set(CLOSE_AI8, { status: 1, stdout: '', stderr: page });
+    await reportEnd(w.se, { url: OUT, prs: [], removed: [], left: 'なし' });
+    const [end] = endsTo(w);
+    expect(end).toMatch(/…（全文は tracker\.jsonl の error））。認証を acli jira auth status で確かめ/);
+    expect((end ?? '').length).toBeLessThan(1000);
+    expect(closes(w)[0]?.error).toContain(page);
+  });
+
+  test('もう済んだ課題は替えずに、そう出す（本文には何も足さない）', async () => {
+    const w = await dismissed({ tracker: 'jira' }, 'AI-8');
+    w.answers.set('acli jira workitem view AI-8 --fields status --json', { status: 0, stdout: JSON.stringify({ fields: { status: { name: '完了', statusCategory: { key: 'done' } } } }), stderr: '' });
+    expect(await reportEnd(w.se, { url: OUT, prs: [], removed: [], left: 'なし' })).toContain('課題はもう済んでいた: AI-8（完了。替えていない）');
+    expect(endsTo(w)).toEqual([`【end】成果: ${OUT}／merge した PR: なし／消した worktree: なし／残っている物: なし`]);
+    expect(w.calls.some(c => c.args[2] === 'transition')).toBe(false);
+    expect(closes(w)).toEqual([]);
   });
 
   test('閉じられた時は、今までどおり本文に何も足さない', async () => {
@@ -50,6 +81,7 @@ describe('roster report end で課題を閉じるのが落ちた時', () => {
 
   test('GitHub の Issue でも、gh の認証の確かめ方を載せる', async () => {
     const w = await dismissed({ tracker: 'github' }, 'gh-12');
+    w.answers.set('gh issue view 12 --json state', { status: 0, stdout: JSON.stringify({ state: 'OPEN' }), stderr: '' });
     w.answers.set('gh issue close 12 --reason completed', { status: 1, stdout: '', stderr: 'HTTP 401: Bad credentials' });
     await reportEnd(w.se, { prs: [], removed: [], left: 'なし' });
     expect(endsTo(w)[0]).toMatch(/／課題を閉じられなかった: gh-12（gh issue close 12 --reason completed が失敗しました（1）: HTTP 401: Bad credentials）。認証を gh auth status で確かめ、.*roster issue close gh-12 で打ち直す$/);

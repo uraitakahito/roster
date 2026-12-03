@@ -162,17 +162,28 @@ export interface CloseOutcome {
   failure?: string
 }
 
+/** 【end】の本文に載せる、閉じられなかった訳の長さの上限（字）。道具の誤りが長い（HTML の誤りのページなど）と【end】が本文の上限で送れなくなるため。全文は tracker.jsonl の error に残る。 */
+const WHY_MAX = 300;
+
+/** 訳を 1 行にし、長ければ切る。 */
+const shortWhy = (message: string): string => {
+  const line = oneLine(message);
+  return line.length <= WHY_MAX ? line : `${line.slice(0, WHY_MAX)}…（全文は tracker.jsonl の error）`;
+};
+
 /**
- * 課題を済みにする（roster report end・roster issue close）。失敗（認証切れ・遷移が無い・道具が応えない）は投げずに返す:
+ * 課題を済みにする（roster report end・roster issue close）。もう済んだ課題は替えない。
+ * 失敗（認証切れ・遷移が無い・道具が応えない。道具の命令の誤り TpmError）は投げずに返す:
  * 【end】の前に止まると、結果のコメントだけが残って【end】が届かず、打ち直すとコメントが 2 件になるため（t-k8jn）。
  */
 export function closeIssue(ctx: Context, key: string): CloseOutcome {
   try {
-    ctx.tracker.close(key);
-    return { ok: true, line: `課題を閉じた: ${key}` };
+    const r = ctx.tracker.close(key);
+    return { ok: true, line: r.changed ? `課題を閉じた: ${key}` : `課題はもう済んでいた: ${key}（${r.from || '状態なし'}。替えていない）` };
   }
   catch (e) {
-    const why = oneLine((e as Error).message);
+    if (!(e instanceof TpmError)) throw e;
+    const why = shortWhy(e.message);
     return {
       ok: false,
       line: `課題を閉じられませんでした: ${key}（${why}）`,
