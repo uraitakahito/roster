@@ -18,6 +18,8 @@ pnpm test            # Vitest
 
 build は無い。`cli/bin/roster` は `cli/src/cli.ts` を node で直に動かす（Node が型を消して動かす）ので、main を pull すれば次から新しいコードで動く。そのため `cli/src/` には消せる型だけを書き、import の先は `.ts` と書く（`cli/tsconfig.json` の `erasableSyntaxOnly`・`allowImportingTsExtensions`）。GitHub Actions でも上と同じ順に流す（`.github/workflows/test.yml`）。
 
+試験が `tmpdir()` に作る一時の folder は、回ごとに作る `$TMPDIR`（`cli/test/global-setup.ts`。機械の `$TMPDIR` の下の `roster-vitest-*`）の下にでき、回の終わりに丸ごと消える。試験の中で消さなくてよいが、`tmpdir()` の中を読んで（`readdirSync` など）数を当てる試験は書かない（同じ回のほかの試験の物も入る）。何も残らないことを見る試験は、`vi.stubEnv('TMPDIR', <空の folder>)` でその試験だけの folder にする（`cli/test/chrome.test.ts` の「一時の profile を残さない」。前は機械の `$TMPDIR` を読み、試験の残した 88 万の物のため負荷の高い時に 5 秒を過ぎた。AI-68）。
+
 `cli/src/` のコメントの決まり:
 
 - export した関数・型・class・定数と method には、`/** */` で一言を書く（何か・何を返すか）。`pnpm run doccheck` が抜けを止める（設定は `cli/typedoc.json`）。interface の欄には、名前で分からない物にだけ書く。
