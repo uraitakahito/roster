@@ -87,6 +87,9 @@ const direction = (heading: string): 'role' | 'tpm' | undefined => Object.hasOwn
 /** じかのやりとりの相手の Key（課題の担当 ⇄ その課題の Staff Engineer 担当の席）。 */
 const counterpart = (key: string): string => isStaffKey(key) ? subjectOfStaffKey(key) : staffKey(key);
 
+/** 課題管理への書き込みの字（コメントは記録の種類を添えるので、ここに無い）。 */
+const TRACKER_OP: Partial<Record<TrackerWrite['op'], string>> = { start: '「進行中」', close: '「済み」' };
+
 /**
  * Key の記録を集めて、時刻の順の行にする。window（from・to の ISO）があれば、その間だけ。
  * メッセージには届いた時刻を添え、届く前に相手が送ったメッセージがあれば「行き違い」の印を付ける。
@@ -131,7 +134,7 @@ export function collect(ctx: Context, key: string, window?: { from: string, to: 
     return { at: m.at, kind: 'メッセージ', who: m.from, what: `${cut(m.text)}（id ${m.id}）`, notes, ...(m.id === triggerId ? { trigger: true } : {}), ...(seat === undefined ? {} : { seat }) };
   });
   for (const w of ctx.state.lines<TrackerWrite>('tracker.jsonl').filter(l => l.issue === key || mine(l.by))) {
-    events.push({ at: w.at, kind: '課題管理', who: w.by, what: `${w.issue} に${w.op === 'close' ? '「済み」' : `コメント【${w.kind ?? ''}】`}${w.ok ? '' : `（失敗: ${w.error ?? ''}）`}`, notes: [], seat: w.by });
+    events.push({ at: w.at, kind: '課題管理', who: w.by, what: `${w.issue} に${TRACKER_OP[w.op] ?? `コメント【${w.kind ?? ''}】`}${w.ok ? '' : `（失敗: ${w.error ?? ''}）`}`, notes: [], seat: w.by });
   }
   for (const g of ctx.state.lines<GuardStop>('guard.jsonl').filter(l => mine(l.by))) {
     events.push({ at: g.at, kind: 'guard', who: g.by, what: `止めた: ${g.command}`, notes: [g.reason], seat: g.by });

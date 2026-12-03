@@ -263,7 +263,8 @@ describe('課題への記録（設定は直下の folder。上の folder から�
     expect((await reportDone(w.se, { url: OUT, kind: 'result', summary: '実装した', remaining: 'なし', decisions: 'なし', points: [] }))[0]).toBe('記録を書いた: AI-20【結果】');
     await dismiss(w.tpm, 't-x7k2', { handover: false });
     expect(await reportEnd(w.se, { url: OUT, prs: [PR], removed: [], left: 'なし' })).toContain('課題を閉じた: AI-20');
-    expect(w.calls.filter(c => c.cmd !== 'curl').map(c => c.cmd)).toEqual(['acli', 'acli', 'acli']);
+    // 起こした時に状態を読み（偽の acli は状態の種類を返さないので替えない）、【done】と【end】の記録を書き、済みにする。
+    expect(w.calls.filter(c => c.cmd !== 'curl').map(c => [c.cmd, c.args[2]])).toEqual([['acli', 'view'], ['acli', 'comment'], ['acli', 'comment'], ['acli', 'transition']]);
   });
 
   test('gh- の Key の課題は、github を宣言した folder で gh を打つ', async () => {

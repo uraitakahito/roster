@@ -326,11 +326,13 @@ describe('設定の出どころ（roster hello・roster assign）', () => {
 
   test('roster assign は、担当を起こした folder と課題の記録の先を出す', async () => {
     const w = world({}, {}, { skills: { tracker: 'jira' } });
+    w.answers.set('acli jira workitem view AI-20 --fields status --json', { status: 0, stdout: JSON.stringify({ fields: { status: { name: 'To Do', statusCategory: { key: 'new' } } } }), stderr: '' });
     expect(await assign(w.tpm, 'AI-20', { ...SE, issue: 'AI-20', noIssueCopy: '試験' })).toEqual([
       '起こした: SWE AI-20: 計画と実装（file:1・Opus 5.5 · medium）',
       `folder: ${w.project}`,
       '課題の記録: jira（skills の設定）',
       '名乗り（roster hello）は待っていない',
+      '課題を進行中にした: AI-20（To Do → 進行中）',
     ]);
     // project の folder 自身の設定なら、道具の名だけ
     const own = world({ tracker: 'jira' });
