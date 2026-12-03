@@ -170,10 +170,14 @@ describe('送りの道の誤りで命令を止めない（review-17）', () => {
     c.state.create(`${OUTBOX}/roster_2026-12-01.jsonc`, started(1));
     mkdirSync(join(c.state.dir, OUTBOX), { recursive: true });
     writeFileSync(join(c.state.dir, OUTBOX, 'broken.jsonc'), '{ "id": ');
+    writeFileSync(join(c.state.dir, OUTBOX, 'odd.jsonc'), '{ "id": 1 }');
     expect(await sendStarted(c, started(2))).toEqual({ outcome: 'sent' });
     expect(f.seen.map(s => s.id)).toEqual([started(1).id, started(2).id]);
     expect(c.state.list(OUTBOX)).toEqual([]);
-    expect(c.state.lines<{ id: string, reason: string }>('four-keys-refused.jsonl')).toEqual([expect.objectContaining({ id: 'broken', reason: expect.stringMatching(/溜めの file を読めない/) as unknown })]);
+    expect(c.state.lines<{ id: string, reason: string }>('four-keys-refused.jsonl')).toEqual([
+      expect.objectContaining({ id: 'broken', reason: expect.stringMatching(/溜めの file を読めない/) as unknown }),
+      expect.objectContaining({ id: 'odd', reason: expect.stringMatching(/溜めの file の形が違う/) as unknown }),
+    ]);
   });
 
   test('2 つ同時に走っても投げず、溜めは空になり、id ごとに届く', async () => {

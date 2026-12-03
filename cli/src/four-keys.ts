@@ -118,7 +118,14 @@ async function deliver(ctx: Pick<Context, 'env' | 'config' | 'state' | 'clients'
       ctx.state.remove(name);
       continue;
     }
-    if (item !== undefined) pending.push({ name, item });
+    if (item === undefined) continue;
+    // 形の合わない file（手で書いた・前の版の形）も、その 1 件だけを外す（送る時に毎回落ちないように。review-18 の提案）。
+    if (typeof item.id !== 'string' || typeof item.imageRef !== 'string' || typeof item.startedAt !== 'string') {
+      refuse({ id: base }, '溜めの file の形が違う（id・imageRef・startedAt の字が要る）');
+      ctx.state.remove(name);
+      continue;
+    }
+    pending.push({ name, item });
   }
   pending.sort((a, b) => a.item.startedAt.localeCompare(b.item.startedAt));
   let down = false;
