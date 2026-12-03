@@ -5,6 +5,7 @@ import type { HttpHandler, HttpHandlerUserInput } from '@smithy/core/protocols';
 import type { BuildMiddleware, Provider, UserAgent } from '@smithy/types';
 import type * as ArtifactShelf from '../gen/artifact-shelf-client/dist-types/index.js';
 import type * as Castlist from '../gen/castlist-client/dist-types/index.js';
+import type * as FourKeys from '../gen/four-keys-client/dist-types/index.js';
 import type * as Pagetray from '../gen/pagetray-client/dist-types/index.js';
 import { ASK_LANGUAGE } from './env.ts';
 import { TpmError } from './skill-sets.ts';
@@ -19,6 +20,9 @@ export const artifactShelfApi = (): typeof ArtifactShelf => load('../gen/artifac
 
 /** 生成した pagetray の client の module。初めて呼んだ時に読む。 */
 export const pagetrayApi = (): typeof Pagetray => load('../gen/pagetray-client/dist-cjs/index.js') as typeof Pagetray;
+
+/** 生成した four-keys の client の module。初めて呼んだ時に読む。 */
+export const fourKeysApi = (): typeof FourKeys => load('../gen/four-keys-client/dist-cjs/index.js') as typeof FourKeys;
 
 /** 生成した client を作る時に、必ず書く欄（clientConfig）。 */
 export interface ClientConfig {

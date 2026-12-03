@@ -17,6 +17,7 @@ import { CASTLIST_CONTAINER, CASTLIST_VOLUME, callboardUrl, castlistRunArgs, cas
 import { messagesUrl, pagesUrl } from './store.ts';
 import type { Context } from '../context.ts';
 import { envOf } from '../env.ts';
+import { sendStarted, startedOf } from '../four-keys.ts';
 import { pinnedImage, sameImage, type PinnedName } from '../images.ts';
 import { TpmError } from '../skill-sets.ts';
 
@@ -382,7 +383,16 @@ export async function setup(ctx: Context, options: { check: boolean }, deps: Set
         status = r.status;
         output = [r.stdout.trimEnd(), r.stderr.trimEnd()].filter(l => l !== '').join('\n');
       }
-      if (a.env !== undefined) ctx.state.append('infra.jsonl', { at: ctx.now().toISOString(), env: a.env, role: undefined, key: undefined, via: 'setup', command: a.argv, status });
+      if (a.env !== undefined) {
+        const at = ctx.now().toISOString();
+        ctx.state.append('infra.jsonl', { at, env: a.env, role: undefined, key: undefined, via: 'setup', command: a.argv, status });
+        // 起こした container の image を four-keys に送る（infra run と同じ。送れなければ溜める。setup は止めない）。
+        const started = startedOf({ at, env: a.env, command: a.argv, status });
+        if (started !== undefined) {
+          const sent = await sendStarted(ctx, started);
+          if (sent.note !== undefined) ctx.print([`  ${sent.note}`]);
+        }
+      }
       if (status !== 0) {
         return {
           lines: [

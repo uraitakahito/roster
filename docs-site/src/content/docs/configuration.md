@@ -19,6 +19,7 @@ TPM 担当を起こした folder（project）に置くと、道具の選び方�
 | `folders` | 設定を集める folder（project の folder からの path）の配列。書くと、直下を探さずに書いた folder だけを集める。`[]` なら集めない | 直下の folder のうち、設定がある物を全部集める |
 | `push` | `roster push` が push の前に流す確かめの一覧（`checks`）。repo の設定に書き、push する commit の物を読む（下の「[push の前の確かめ](#push-の前の確かめpush)」） | `roster push` は断る（`--no-checks "<訳>"` を付けた時だけ確かめ無しで push） |
 | `castlist` | アクターの台帳（castlist）の URL（`http://127.0.0.1:<port>` か `http://localhost:<port>`）。project の folder の設定だけが効く（下の「[アクターの台帳（castlist）](#アクターの台帳castlist任意)」） | castlist に何も送らない |
+| `four-keys` | 開発の Four Keys（four-keys）の URL（同じ形）。project の folder の設定だけが効く（下の「[開発の Four Keys（four-keys）](#開発の-four-keysfour-keys任意)」） | 起こし直しを送らない |
 | `software-engineer`・`tech-lead`・`devops-engineer`・`staff-engineer`・`auditor` | 起こす担当の `model`・`effort`・`permissionMode` | [環境変数](#model-などの既定の環境変数任意)、それも無ければ既定（Software Engineer 担当と Tech Lead 担当は Opus 5.5・medium、DevOps Engineer 担当は Opus 5.5・low、Staff Engineer 担当は Opus 5.5・high、Auditor は Fable 5.2・high、どれも `bypassPermissions`） |
 
 ```jsonc
@@ -255,6 +256,20 @@ export ROSTER_EFFORT=medium
 - 起こす前（`roster start`・`roster assign`・`roster audit start`・`roster hello`）に `/healthz` を見て、castlist が応えなければ起こさずに止まる（[運用](/operations/#アクターの台帳castlist)）。
 - 送る物はどれも 1 度だけ送り（送り直さない）、書く要求と監査の検索は 6 秒まで、`/healthz` は 1 秒まで待つ。`AWS_MAX_ATTEMPTS` などの `AWS_*` の環境変数と `~/.aws/config` は読まない。
 - 前の版の設定の欄 `api`（生成した client で送るかの選び）は、もう無い。残っていても、どんな値でも読み飛ばす（消してよい）。
+
+## 開発の Four Keys（four-keys）（任意）
+
+[four-keys](https://uraitakahito.github.io/four-keys/) は、デプロイの頻度・変更のリードタイム・変更障害率・復元時間を数える、roster を動かす機械の中だけのサーバー（別の repo。AI-55）。`roster` は、手元で container を起こした時（`roster infra run <env> -- container run …` と `roster setup`）に、「どの image が・いつ動き始めたか」を four-keys に送る。障害は `roster` でなく、four-keys の CLI（`four-keys incident open|close`）で記す（[担当のあいだの決まり](/protocol/)の「思わぬ出来事」）。
+
+- project の folder の `.claude/roles/config.jsonc` に `"four-keys": "http://127.0.0.1:8807"` を書くと送る。書かなければ何も送らない（警告も出さない）。直下の folder の設定に書いた値は読まない（castlist と同じ）。
+- 送るのは、`container run` で `-d` が在り `--rm` が無く、ghcr の image（`ghcr.io/<owner>/<名>` に tag か digest の付いた物）を起こして、終了コードが 0 だった物だけ（一度きりの run と、ghcr でない image は送らない）。
+- デプロイの id は `roster:<infra.jsonl に書いた時刻>:<環境>`。2 度送っても four-keys が 1 件にする。
+- 送りは命令を止めない: 1 度だけ送り、2 秒まで待つ。届かなければ（応えない・503）、状態の folder の `four-keys-outbox/` に 1 件 1 file で溜め、次に送る時に先に（動き始めた順で）送る。four-keys が断った物（repo を足していない 404 など）は溜めず、`four-keys-refused.jsonl` に残す。どちらの時も stderr に 1 行出し、命令の終了コードは替えない。
+- 環境変数 `ROSTER_FOUR_KEYS_URL` があれば、設定の値より先に使う。
+
+| 環境変数 | 決める物 | 無いとき |
+|---|---|---|
+| `ROSTER_FOUR_KEYS_URL` | four-keys の URL（`http://127.0.0.1:<port>` か `http://localhost:<port>`） | 設定の `four-keys`。それも無ければ、何も送らない |
 
 ## メッセージを配る道
 

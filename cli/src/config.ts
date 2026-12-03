@@ -53,6 +53,8 @@ export interface FileConfig {
   roles: Partial<Record<RoleName, Partial<RoleSettings>>>
   /** アクターの台帳（castlist）の URL。書かなければ castlist に何も送らない。 */
   castlist?: string
+  /** four-keys（開発の Four Keys を数えるサーバー）の URL。書かなければ、起こし直しを送らない。設定の欄の名は `four-keys`。 */
+  fourKeys?: string
   /** メッセージを配る道（書いた時だけ。書いても書かなくても、いつも NATS で配る）。 */
   messages?: MessageRoute
 }
@@ -88,6 +90,8 @@ export interface RolesConfig {
   roles: Partial<Record<RoleName, Partial<RoleSettings>>>
   /** アクターの台帳（castlist）の URL（project の folder の設定だけ。$ROSTER_CASTLIST_URL が勝つ。castlist.ts の castlistUrl）。 */
   castlist?: string
+  /** four-keys の URL（project の folder の設定だけ。$ROSTER_FOUR_KEYS_URL が勝つ。four-keys.ts の fourKeysUrl）。 */
+  fourKeys?: string
   /** メッセージを配る道（project の folder の設定に書いた時だけ。書いても書かなくても、いつも NATS で配る）。 */
   messages?: MessageRoute
   /** 集めた設定（project の folder 自身が先頭、次に直下の folder を名前の順）。 */
@@ -134,6 +138,7 @@ function fileConfig(config: Record<string, unknown>, configFile: string): FileCo
     infra: infraField(config.infra, configFile),
     roles: rolesField(config, configFile),
     ...castlistField(config.castlist, configFile),
+    ...fourKeysField(config['four-keys'], configFile),
     ...messagesField(config.messages, configFile),
   };
 }
@@ -147,6 +152,13 @@ function messagesField(value: unknown, configFile: string): { messages?: Message
 
 /** castlist が受けるのは、roster を動かす機械の中からだけ（Host が 127.0.0.1 か localhost）。 */
 const CASTLIST_URL = /^http:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?\/?$/;
+
+/** four-keys の欄（castlist と同じく、roster を動かす機械の中の URL だけを受ける。four-keys も Host が 127.0.0.1・localhost の要求だけを受ける）。 */
+function fourKeysField(value: unknown, configFile: string): Pick<FileConfig, 'fourKeys'> {
+  if (value === undefined) return {};
+  if (typeof value !== 'string' || !CASTLIST_URL.test(value)) throw new TpmError(`${configFile} の four-keys は http://127.0.0.1:<port> か http://localhost:<port> の形にしてください`);
+  return { fourKeys: value.replace(/\/+$/, '') };
+}
 
 function castlistField(value: unknown, configFile: string): Pick<FileConfig, 'castlist'> {
   if (value === undefined) return {};
@@ -277,6 +289,7 @@ export function composeRolesConfig(project: string): RolesConfig {
     infra,
     roles: own.config.roles,
     ...(own.config.castlist === undefined ? {} : { castlist: own.config.castlist }),
+    ...(own.config.fourKeys === undefined ? {} : { fourKeys: own.config.fourKeys }),
     ...(own.config.messages === undefined ? {} : { messages: own.config.messages }),
     sources,
   };
