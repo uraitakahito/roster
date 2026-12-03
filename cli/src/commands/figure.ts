@@ -12,7 +12,8 @@ import { archifyVersion, runArchify, setupArchify } from '../figure/archify.ts';
 import { draftToJson, fixedNodes, meaningDiff, parseDraft, PLACEMENT_FIELDS, type Draft } from '../figure/draft.ts';
 
 export { PLACEMENT_FIELDS };
-import { CHECK_SCRIPT, flawLine, readFlaws } from '../figure/check.ts';
+import { CHECK_SCRIPT, flawLine, isAdvice, readFlaws } from '../figure/check.ts';
+import { clearLaneRules } from '../figure/clear.ts';
 import { fitFigure, PAGE_WIDTH, scaleOf, viewBoxOf, type FigureJson } from '../figure/fit.ts';
 import { tidySvg } from '../figure/tidy.ts';
 import { TpmError } from '../skill-sets.ts';
@@ -184,9 +185,10 @@ function readFigureJson(path: string, label: string): FigureJson {
 /**
  * 図の JSON 1 つを描き、整えた SVG を返す。workflow は、見立てた割合 s で箱の幅を決めて描き、実の割合（760 ÷ 描く幅）が s 以上なら決まり
  * （箱は s の時の字が入る幅なので、実の割合の字も入る）。s より小さければ、s を下げて描き直す（次の s は割線法で求め、前の s より小さくする）。
+ * 整えた後に、帯の枠線に載る線の字と、枠線の際を走る線を離す（clear.ts。moved に動かした物）。
  * Archify が描けなければ、診断つきの DrawFailed で止まる（validate も、この同じ形で検査する）。
  */
-function renderFigure(ctx: Context, json: FigureJson, name: string, work: string): { svg: string, scale: number, rounds: number, fitted: FigureJson } {
+function renderFigure(ctx: Context, json: FigureJson, name: string, work: string): { svg: string, scale: number, rounds: number, fitted: FigureJson, moved: string[] } {
   const type = json.diagram_type ?? '';
   const version = archifyVersion(ctx.root);
   let scale = 1;
@@ -211,7 +213,12 @@ function renderFigure(ctx: Context, json: FigureJson, name: string, work: string
     const svg = readFileSync(path, 'utf8');
     const next = scaleOf(svg);
     if (type !== 'workflow' && next < 1) throw new TpmError(`${type} の図は、Archify の描く幅が ${viewBoxOf(svg)[2] ?? '?'} で文書の幅（${PAGE_WIDTH}px）を超え、字が箱に収まりません（箱の幅を合わせるのは workflow だけ）。箱を減らすか、workflow で描いてください`);
-    if (type !== 'workflow' || next >= scale - 0.005) return { svg: tidySvg(svg, { prefix: name, version: version.tag }), scale: next, rounds: round, fitted: fitFigure(json, scale) };
+    if (type !== 'workflow' || next >= scale - 0.005) {
+      // 線の d を workflow の形（L と 8 の Q）で書き直すので、workflow の図だけに当てる。
+      const tidied = tidySvg(svg, { prefix: name, version: version.tag });
+      const cleared = type === 'workflow' ? clearLaneRules(tidied) : { svg: tidied, moved: [] };
+      return { svg: cleared.svg, scale: next, rounds: round, fitted: fitFigure(json, scale), moved: cleared.moved };
+    }
     // 実の割合と見立ての差（負）を 0 にする s を、前の回との割線で見立てる。前の回が無ければ、実の割合に下げる。
     const gap = next - scale;
     const secant = prev === undefined || gap === prev.gap ? next : scale - gap * (scale - prev.scale) / (gap - prev.gap);
@@ -322,7 +329,7 @@ export function figureEmbed(ctx: Context, file: string, options: FigureEmbedOpti
         const r = renderFigure(ctx, json, name, work);
         const svg = r.svg.replace('data-fig="archify"', `data-fig="archify" data-src="${figurePair(jsonPath).id}"`);
         done.set(jsonPath, svg);
-        lines.push(`図 ${name}（${ref}）: ${Buffer.byteLength(svg)} byte・縮める割合 ${r.scale.toFixed(2)}・${r.rounds} 回で決まった`);
+        lines.push(`図 ${name}（${ref}）: ${Buffer.byteLength(svg)} byte・縮める割合 ${r.scale.toFixed(2)}・${r.rounds} 回で決まった`, ...r.moved.map(m => `  ずらした: ${m}`));
       }
       catch (e) {
         if (!(e instanceof TpmError)) throw e;
@@ -361,7 +368,8 @@ function themed(style: string, theme: 'light' | 'dark'): string {
 
 /**
  * roster figure shot: 置く用の file の、Archify で描いた図ごとに、寸法の検査をし、明るい・暗いの png（2 倍の細かさ）を撮る。
- * --figure があれば、その図だけ。寸法の検査で傷があれば、png を撮った上で止まる（終了コード 1）。png は figure-fix の skill（Haiku）が助言の検査に使う。
+ * --figure があれば、その図だけ。寸法の検査で傷があれば、png を撮った上で止まる（終了コード 1）。助言（帯の枠線との傷。check.ts の ADVICE_KINDS）は並べるが止めない。
+ * png は figure-fix の skill（Haiku）が画像の検査に使う。
  */
 export function figureShot(ctx: Context, file: string, options: FigureShotOptions = {}): string[] {
   const path = resolve(file);
@@ -396,10 +404,13 @@ export function figureShot(ctx: Context, file: string, options: FigureShotOption
     const checkHtml = join(dir, `${name}.check.html`);
     writeFileSync(checkHtml, page('light', CHECK_SCRIPT));
     const dumped = ctx.exec(chrome, [...base, `--window-size=${PAGE_WIDTH + 16},${height}`, '--virtual-time-budget=2000', '--dump-dom', pathToFileURL(checkHtml).href]);
-    const flaws = readFlaws(dumped.stdout);
-    if (flaws === undefined) throw new TpmError(`図 ${label} の寸法の検査を読めません（Chrome: ${chrome}。在り処が違えば $ROSTER_CHROME に書く）: ${dumped.stderr.trim().split('\n')[0] ?? ''}`);
+    const found = readFlaws(dumped.stdout);
+    if (found === undefined) throw new TpmError(`図 ${label} の寸法の検査を読めません（Chrome: ${chrome}。在り処が違えば $ROSTER_CHROME に書く）: ${dumped.stderr.trim().split('\n')[0] ?? ''}`);
+    // 助言（帯の枠線との傷）は数えて並べるが、止めない（t-69tc）。
+    const flaws = found.filter(f => !isAdvice(f));
+    const advice = found.filter(isAdvice);
     flawed += flaws.length;
-    lines.push(`図 ${label}: 寸法の検査 ${flaws.length} 件`, ...flaws.map(f => `  - ${flawLine(f)}`));
+    lines.push(`図 ${label}: 寸法の検査 ${flaws.length} 件${advice.length === 0 ? '' : `・助言 ${advice.length} 件`}`, ...[...flaws, ...advice].map(f => `  - ${flawLine(f)}`));
     for (const theme of ['light', 'dark'] as const) {
       const html = join(dir, `${name}.${theme}.html`);
       const png = join(dir, `${name}.${theme}.png`);

@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { figureShot } from '../src/commands/figure.ts';
 import { exec } from '../src/exec.ts';
+import { clearLaneRules } from '../src/figure/clear.ts';
 import { tidySvg } from '../src/figure/tidy.ts';
 import { world } from './helpers.ts';
 
@@ -39,5 +40,17 @@ describe.skipIf(process.env.CI !== undefined || !existsSync(CHROME))('寸法の�
 
   test('字を小さくした図は「小さい字」で止まる', () => {
     expect(shot(tidy.replace(/font-size="10\.6"/, 'font-size="7"'))).toMatch(/小さい字: /);
+  }, 60_000);
+
+  // 帯の枠線との傷は助言（止めない）。t-69tc。
+  const onRule = tidy.replace('x="187.8" y="98.6"', 'x="187.8" y="148.6"').replace('x="204.75" y="109"', 'x="204.75" y="159"');
+
+  test('線の字の地を帯の枠線が通る図は、助言を出して通る。clearLaneRules の後は出ない', () => {
+    expect(shot(onRule)).toMatch(/寸法の検査 0 件・助言 1 件\n {2}- 助言: 線の字が帯の枠線に載る: JSON\n/);
+    expect(shot(clearLaneRules(onRule).svg)).toMatch(/寸法の検査 0 件\n/);
+  }, 60_000);
+
+  test('線が帯の枠線と近く平行に走る図は「線が帯の枠線の際を走る」の助言を出す', () => {
+    expect(shot(tidy.replace('data-composition-points="291,243;337.8,243"', 'data-composition-points="291,178;337.8,178"'))).toMatch(/- 助言: 線が帯の枠線の際を走る: /);
   }, 60_000);
 });
