@@ -306,6 +306,15 @@ describe('roster setup: まだ分けていない機械（AI-59 の review-11）'
     expect(changes(w)).toEqual([]);
   });
 
+  test('前の名 pagetray の container が 2.x でも止める（review-16）', async () => {
+    const { w, ctx } = setupWorld({ ...PRESENT, containers: { 'castlist.box': 'running', 'roster-nats': 'running', 'pagetray': 'running', 'callboard': 'running' }, volumes: ['castlist-data-v1', 'roster-nats-data'] });
+    w.answers.set('container inspect pagetray', box('pagetray', 'running', 'ghcr.io/uraitakahito/pagetray:v2.0.0'));
+    const r = await setup(ctx, { check: false }, fakes());
+    expect(r.status).toBe(1);
+    expect(w.printed.join('\n')).toContain('pagetray が ghcr.io/uraitakahito/pagetray:v2.0.0');
+    expect(changes(w)).toEqual([]);
+  });
+
   test('pagetray.box が 3.0.0 なら、分けた後なので artifact-shelf.box を作る', async () => {
     const { w, ctx } = setupWorld({ ...PRESENT, containers: { 'castlist.box': 'running', 'roster-nats': 'running', 'pagetray.box': 'running', 'callboard': 'running' } });
     const r = await setup(ctx, { check: true }, fakes());

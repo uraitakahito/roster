@@ -191,11 +191,14 @@ function serviceRow(ctx: Context, s: Service): Row {
  * 版は image の参照の tag で見る（digest だけの参照は版が読めないので、止めない）。
  */
 function unsplit(ctx: Pick<Context, 'exec'>): string | undefined {
-  const old = inspectContainer(ctx, 'pagetray.box');
+  // .box の名に無ければ、前の名（pagetray 1.2.0 より前の名のまま上げた機械）も見る（review-16）。
+  const name = ['pagetray.box', 'pagetray'].find(n => inspectContainer(ctx, n).kind === 'ok');
+  if (name === undefined) return undefined;
+  const old = inspectContainer(ctx, name);
   if (old.kind !== 'ok') return undefined;
   const major = /:v(\d+)\./.exec(old.value.reference)?.[1];
   if (major === undefined || Number(major) >= 3) return undefined;
-  return `pagetray.box が ${old.value.reference}（ページと file も持つ 2.x。8801・8800 を使う）で在るので、artifact-shelf.box を作っても口が重なって起きない。この機械は、まだ置き場を分けていない。先に artifact-shelf の docs の「pagetray の DB から移る」と pagetray の docs の「3.0.0 に上げる」のとおりに分けてから（DevOps Engineer 担当）、もう 1 度 roster setup を打ってください`;
+  return `${name} が ${old.value.reference}（ページと file も持つ 2.x。8801・8800 を使う）で在るので、artifact-shelf.box を作っても口が重なって起きない。この機械は、まだ置き場を分けていない。先に artifact-shelf の docs の「pagetray の DB から移る」と pagetray の docs の「3.0.0 に上げる」のとおりに分けてから（DevOps Engineer 担当）、もう 1 度 roster setup を打ってください`;
 }
 
 /** roster の repo が git の worktree か（.git が file）。 */
