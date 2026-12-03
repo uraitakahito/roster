@@ -236,7 +236,7 @@ Auditor（監査の担当。Product Manager が起こす `Audit` の席）だけ
   | 依頼書 | 要る所だけ（読むのは担当） |
 
   - 図を入れないページには、入れない訳を頭に 1 行書く（例: 「図: 無し。変えたのは文 1 行だけ」）。
-  - 図の中の字は SVG の text で書き（画像の中の字にしない）、`role="img"` と `aria-label` を付ける。色は明るい画面と暗い画面の両方で読めるように、ひな形の色の変数を使う。Archify で描く図は、`roster figure embed` がこの形に整えて埋める（書き手は図の下書きを書き、`roster figure draft` が JSON にし、Haiku で動く skill `figure-fix`（手伝いの種類 figure-fixer）が visual-check の写しを見て位置を直す。字は箱の名 13px・補いと線の字 10px）。
+  - 図の中の字は SVG の text で書き（画像の中の字にしない）、`role="img"` と `aria-label` を付ける。色は明るい画面と暗い画面の両方で読めるように、ひな形の色の変数を使う。Archify で描く図は、`roster figure embed` がこの形に整えて埋める（書き手は図の下書きを書き、`roster figure draft` が JSON にし、Haiku で動く skill `figure-fix`（手伝いの種類 figure-fixer）が 文書の図の写しを見て位置を直す。字は箱の名 13px・補いと線の字 10px）。
 - file（画像・PDF・字の file）: ページに付ける画面の写し・図・log は、置き場に上げて、ページから相対で参照する。受けるのは png・jpg・jpeg・gif・webp・pdf・txt・log・md・csv・json で、1 つ 16 MiB まで（動画・HTML・SVG は受けない）。
   - 上げる: `roster file put <file> --reviewed`（TPM 担当は `--key <Key>` も）。画像と PDF は、上げる前に Read tool で見て、token・鍵・個人の情報・ほかの人の画面・roster を動かす機械の path が写っていないか確かめる（`--reviewed` が無いと止まる）。字の file は秘密の形を走査し、当たれば行の番号を出して止まる。置き場での名は元の名から作り（`--name <語>.<拡張子>` で替えられる）、番号は置き場が付ける。同じ名で上げ直すと次の番号になり、前の物は残る。
   - ページには、出た `ページからの参照:` の形で相対に書く（同じ Key なら `<img src="files/<語>-<n>.<拡張子>">`、別の Key なら `../<Key>/files/…`）。置き場でも控えでも同じ形で開く。

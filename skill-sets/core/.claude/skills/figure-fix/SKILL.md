@@ -1,6 +1,6 @@
 ---
 name: figure-fix
-description: 文書に Archify で描く図 1 つを、書き手の下書き（*.draft）から命令で JSON にし、検査を通し、visual-check の写しを見て位置だけを 2 回まで直し、整えて置く用の file に埋め、結果を返す。図の意味（帯・箱・字・色・線の端）は変えない。
+description: 文書に Archify で描く図 1 つを、書き手の下書き（*.draft）から命令で JSON にし、検査を通し、文書の図の写しを見て位置だけを 2 回まで直し（visual-check は測りに使う）、整えて置く用の file に埋め、結果を返す。図の意味（帯・箱・字・色・線の端）は変えない。
 when_to_use: 提案・計画・結果の文書で、「流れ」「前と後」の図の下書きを書いた（変えた）後に、図ごとに 1 つずつ Skill tool で呼ぶ（並べて呼ばない。引数は書き手の file と図の下書きの path で、どちらも空白の無い path。手順は _shared/figures.md の「6. Archify で描く」）。呼ばないのは、下書きを変えずに文書の字だけを直した時（roster figure embed を直に打つ）・確認の選ぶ問いの木と監査の図（手で描く）・Staff Engineer 担当と Auditor の居場所。
 user-invocable: false
 argument-hint: "<書き手の file> <図の下書き>"
@@ -34,18 +34,18 @@ background: false
    - 落ちて、`打つ: roster figure nudge …` の行があれば、その先頭の 1 つをそのまま打ち、この 2 を打ち直す（validate は 3 回まで）。
    - `打つ:` の行が無い（`[意味]` だけ・「無し」・意味が下書きと違う）・3 回目も落ちた時は、出た行をそのまま「直せない訳」に写して返す。
 
-## 2. 埋めて、写しを見る
+## 2. 埋めて、文書の図を見る
 
 1. `roster figure embed <書き手の file> --out <置く用の file> --figure <下書き>` を打つ。置く用の file は、書き手の file の名の拡張子の前に `.out` を足した物（例 `plan.html` → `plan.out.html`）。止まった時（exit 1）は、出た字のうち、`ほかの図:` と `書いた:` で始まる行より前の行を、みなそのまま「直せない訳」に写して返す。通った時に `ほかの図:` で始まる行があれば、返す時の「ほかの図」にそのまま写す。
-2. `roster figure check <下書き> --round 0` を打つ。
-   - 測りが落ちた（exit 1 で `測りが落ちました` と出た）時も、png の path が出ていれば 3 へ進み、測りの行（`- viewer/…` など）も傷として扱う。
-   - png の path が出ずに止まった（Chrome が無い・finalize が落ちた）時は、出た行をそのまま「残った傷」に写し、`visual_review: 未` にして 4 へ。
-3. 出た png 2 枚（明るい・暗い）を Read tool で見て、次の傷だけを探す。字の中身（言葉が正しいか）は見ない。画面の飾り（題・道具の欄・凡例・Node index）は傷に数えない。
+2. `roster figure shot <置く用の file> --figure <下書き>` を打つ（`--dir` は付けない）。文書に埋める図そのものを撮る（明るい・暗い）。寸法の傷（`  - ` の行）が出た時（exit 1）も、png の path が出ていれば 3 へ進み、その行も傷として扱う。
+3. 出た png 2 枚（明るい・暗い）を Read tool で見て、次の傷だけを探す。字の中身（言葉が正しいか）は見ない。
    - 線の字が帯の枠線に載る・箱に重なる
-   - 線が字や箱の枠をかすめる・帯の名を横切る
-   - 矢印の向きや行き先が分かりにくい（矢じりが重なる・角に入る）
+   - 線が帯の枠線の上や際を走る・字や箱の枠をかすめる・帯の名を横切る
+   - 線が図の外へ回り道する・矢印の向きや行き先が分かりにくい（矢じりが重なる・角に入る）
    - 字が箱からはみ出す・字と字が重なる
-   - 傷が無ければ `visual_review: passed` で 4 へ。
+   - 傷が無ければ `visual_review: passed`。
+4. `roster figure check <下書き> --round 0` を打つ（Archify の visual-check の測り。png は見なくてよい）。止まった時（測りが落ちた・Chrome が無いなど）は、出た `- ` の行を「残った傷」に写す。
+5. 傷が無く、測りも通れば 4 へ。傷があれば 3 へ。
 
 ## 3. 位置を直す（2 回まで）
 
@@ -53,19 +53,16 @@ background: false
 2. 傷ごとに、位置の欄の直しを決めて、`roster figure nudge <下書き> --set <path>=<値>` を打つ（1 回の直しで 1〜2 つ）。よく効く直し:
    - 線の字が帯の枠線に載る → その線の `labelDy`（上下に px。例 `--set /edges/3/labelDy=12`。枠線の上なら負、下なら正）か `labelSegment`（字を置く線の区切り。0 から）。
    - 線の字が箱に重なる・線の字が別の線に載る → `labelDx`（左右に px）か `labelDy`。
-   - 線が回り道・帯をかすめる → `route`（`"bottom-channel"`・`"up-channel"`・`"straight"` など。字は `"` で囲む）か `fromSide`・`toSide`（`"left"`・`"right"`・`"top"`・`"bottom"`）。
+   - 線が回り道・帯の枠線の際を走る → `route`（`"bottom-channel"`・`"up-channel"`・`"straight"` など。字は `"` で囲む）か `fromSide`・`toSide`（`"left"`・`"right"`・`"top"`・`"bottom"`）か `channelY`（横に走る所の高さ）。
    - 箱どうしの線が重なる → 箱の `col`（下書きで `@` を付けた箱の列は動かせない。命令が断る）。
-3. `roster figure check <下書き> --round 1`（2 回目は `--round 2`）を打ち、png 2 枚を見る（測りが落ちた時も 2 の扱いと同じ。png が出ずに止まった時は、直しを戻して「残った傷」に止まった行を書く）。
-   - 傷が消え、別の傷も無ければ `visual_review: passed`。
-   - 直しで別の傷が出た・傷が残ったら、2 回目の直しを試す。2 回目の後も残る時は、`nudge` で直す前（回 1 の直しの前）の値に戻し（回 1 と回 2 の nudge が出した行のうち、欄ごとにいちばん初めの「前」の値を `--set` で書く。それが「（無し）」の欄は `--unset <path>` で消す）、`visual_review: failed` にして、残った傷を書く。
-4. 直したら（戻した時も）、2 の 1 の `roster figure embed … --figure <下書き>` を打ち直す。
+3. 2 の 1・2 と同じく `roster figure embed … --figure <下書き>` と `roster figure shot … --figure <下書き>` を打ち直して png 2 枚を見、`roster figure check <下書き> --round 1`（2 回目は `--round 2`）で測る。
+   - 傷が消え、別の傷も無く、測りも通れば `visual_review: passed`。
+   - 直しで別の傷が出た・傷が残ったら、2 回目の直しを試す。2 回目の後も残る時は、`nudge` で直す前（回 1 の直しの前）の値に戻し（回 1 と回 2 の nudge が出した行のうち、欄ごとにいちばん初めの「前」の値を `--set` で書く。それが「（無し）」の欄は `--unset <path>` で消す）、embed と shot を打ち直し、`visual_review: failed` にして、残った傷を書く。
 
 ## 4. 寸法の検査と写し
 
-`roster figure shot <置く用の file> --figure <下書き>` を打つ（`--dir` は付けない）。
-
-- 傷（はみ出し・重なり・小さい字など）が出たら（exit 1）、出た `  - ` の行をそのまま「寸法の検査」に写して返す（直さない）。
-- 直した回が 1 以上なら、出た light の png の path を「後の写し」に書く（書き手が 1 度開く）。
+- 最後に打った `roster figure shot` で寸法の傷（`  - ` の行）が出ていれば、その行をそのまま「寸法の検査」に写す（直さない）。出ていなければ「0 件」。
+- 直した回が 1 以上なら、最後の shot の light の png の path を「後の写し」に書く（書き手が 1 度開く）。
 
 ## 5. 返す形（これだけ）
 
