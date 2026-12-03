@@ -21,6 +21,7 @@ export const ENV_NAMES = [
   'MESSAGES_URL',
   'PAGES_DIR',
   'CASTLIST_URL',
+  'FOUR_KEYS_URL',
   'CALLBOARD_URL',
   'NATS_URL',
   'ADDRESS',
@@ -56,7 +57,7 @@ const legacyName = (name: EnvName): string => `TPM_${name}`;
 const SEAT_ENV = ['PROJECT', 'STATE', 'KEY', 'ROLE'] as const satisfies readonly EnvName[];
 
 /** 利用者が書く名（profile・1 回だけの前置き）。 */
-const USER_ENV = ['MODEL', 'EFFORT', 'PERMISSION_MODE', 'PAGES_URL', 'MESSAGES_URL', 'PAGES_DIR', 'CASTLIST_URL', 'ADDRESS'] as const satisfies readonly EnvName[];
+const USER_ENV = ['MODEL', 'EFFORT', 'PERMISSION_MODE', 'PAGES_URL', 'MESSAGES_URL', 'PAGES_DIR', 'CASTLIST_URL', 'FOUR_KEYS_URL', 'ADDRESS'] as const satisfies readonly EnvName[];
 
 /** 起こしの印の環境変数（castlist の hook が読む。roster start の 1 行と roster run-role が渡す）。 */
 export const LAUNCH_ENV = ['LAUNCH', 'LAUNCHED_BY', 'LAUNCH_MODEL', 'LAUNCH_EFFORT', 'LAUNCH_FRESH'] as const satisfies readonly EnvName[];

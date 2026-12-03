@@ -12,6 +12,7 @@ import { castlistEvents, castlistFind, castlistLineage, castlistSettings, castli
 import { bannerCheck, bannerHook, bannerLog, bannerSetup } from './commands/banner.ts';
 import { registerIncident } from './commands/incident.ts';
 import { guard, infraApprove, infraList, infraRevoke, infraRun } from './commands/infra.ts';
+import { sendStarted, startedOf } from './four-keys.ts';
 import { issueClose, issueStart, issueView, type IssueStartOptions } from './commands/issue.ts';
 import { messageRecordsSettled } from './commands/message-record.ts';
 import { fileDelete, fileList, filePath, filePut, type FileListOptions, type FilePutOptions } from './commands/file.ts';
@@ -191,9 +192,16 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
     .action((name: string, options: { minutes: string, note?: string }) => print(infraApprove(createContext(), name, { ...options, minutes: Number(options.minutes) })));
   infra.command('revoke <env>').description('TPM 担当が承認を消す').action((name: string) => print(infraRevoke(createContext(), name)));
   infra.command('run <env> <command...>').description('環境を名指して命令を打ち、記録を残す（roster infra run <env> -- <命令>）')
-    .action((name: string, command: string[]) => {
-      const r = infraRun(createContext(), name, command);
+    .action(async (name: string, command: string[]) => {
+      const ctx = createContext();
+      const r = infraRun(ctx, name, command);
       print(r.lines);
+      // 動き始めた container の image を four-keys に送る（送れなければ溜める。命令の終了コードは替えない。four-keys.ts）。
+      const started = startedOf({ at: r.at, env: name, command, status: r.status });
+      if (started !== undefined) {
+        const sent = await sendStarted(ctx, started);
+        if (sent.note !== undefined) console.error(`roster: ${sent.note}`);
+      }
       process.exit(r.status);
     });
 

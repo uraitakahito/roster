@@ -68,16 +68,20 @@ export function infraRevoke(ctx: Context, name: string): string[] {
   return [`承認を消した: ${name}`];
 }
 
-/** 環境の名前を名指して命令を打ち、打った記録を infra.jsonl に残す。match に当たらない命令も、同じ手続きで見る。 */
-export function infraRun(ctx: Context, name: string, command: string[]): { lines: string[], status: number } {
+/**
+ * 環境の名前を名指して命令を打ち、打った記録を infra.jsonl に残す。match に当たらない命令も、同じ手続きで見る。
+ * at は記録に書いた時刻（four-keys に送るデプロイの id と動き始めた時に使う。four-keys.ts の startedOf）。
+ */
+export function infraRun(ctx: Context, name: string, command: string[]): { lines: string[], status: number, at: string } {
   const env = requireEnv(ctx, name);
   if (command.length === 0) throw new TpmError('-- の後に、打つ命令を書いてください');
   const verdict = judgeEnv(name, env, roleOf(ctx.env), readApprovals(ctx.state, ctx.config.infra)[name], ctx.now());
   if (!verdict.allow) throw new TpmError(verdict.reason);
   const [cmd = '', ...args] = command;
   const r = ctx.exec(cmd, args);
-  ctx.state.append('infra.jsonl', { at: ctx.now().toISOString(), env: name, role: roleOf(ctx.env), key: envOf(ctx.env, 'KEY'), command, status: r.status });
-  return { lines: [r.stdout.trimEnd(), r.stderr.trimEnd()].filter(l => l !== ''), status: r.status };
+  const at = ctx.now().toISOString();
+  ctx.state.append('infra.jsonl', { at, env: name, role: roleOf(ctx.env), key: envOf(ctx.env, 'KEY'), command, status: r.status });
+  return { lines: [r.stdout.trimEnd(), r.stderr.trimEnd()].filter(l => l !== ''), status: r.status, at };
 }
 
 /**

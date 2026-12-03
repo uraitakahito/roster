@@ -3,10 +3,12 @@ import { realpathSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import type { ArtifactShelfClient } from '../gen/artifact-shelf-client/dist-types/index.js';
 import type { CastlistClient } from '../gen/castlist-client/dist-types/index.js';
+import type { FourKeysClient } from '../gen/four-keys-client/dist-types/index.js';
 import type { PagetrayClient } from '../gen/pagetray-client/dist-types/index.js';
 import { castlistClient } from './castlist.ts';
 import { artifactShelfClient, pagetrayClient } from './commands/store.ts';
 import { composeRolesConfig, composeSkillSets, type RolesConfig } from './config.ts';
+import { fourKeysClient } from './four-keys.ts';
 import { actor } from './evidence.ts';
 import { exec as realExec, type Exec } from './exec.ts';
 import { realProcs, type Procs } from './mail.ts';
@@ -28,6 +30,8 @@ export interface Clients {
   artifactShelf: (url: string) => ArtifactShelfClient
   /** メッセージの記録の URL から、生成した pagetray の client を作る（commands/store.ts の pagetrayClient）。 */
   pagetray: (url: string) => PagetrayClient
+  /** four-keys の URL から、生成した four-keys の client を作る（four-keys.ts の fourKeysClient）。 */
+  fourKeys: (url: string) => FourKeysClient
 }
 
 /** 命令が動くときの周り。命令はみなこれを受け取り、試験では偽物の道具を入れて組む。 */
@@ -115,7 +119,7 @@ export function createContext(env: NodeJS.ProcessEnv = process.env, cwd: string 
     skillSets: composeSkillSets(config.sources, root),
     sleep,
     now: () => new Date(),
-    clients: { castlist: url => castlistClient(url), artifactShelf: url => artifactShelfClient(url), pagetray: url => pagetrayClient(url) },
+    clients: { castlist: url => castlistClient(url), artifactShelf: url => artifactShelfClient(url), pagetray: url => pagetrayClient(url), fourKeys: url => fourKeysClient(url) },
     // 作るのに失敗した時（NATS の client を読めない）は、失敗を覚えたままにしない（次に呼ばれた時に、作り直す）。
     mailroom: () => room ??= openMailroom(envOf(env, 'NATS_URL') || DEFAULT_NATS_URL, basename(state.dir)).catch((e: unknown) => {
       room = undefined;

@@ -1,0 +1,182 @@
+import { type HostHeaderInputConfig, type HostHeaderResolvedConfig, type UserAgentInputConfig, type UserAgentResolvedConfig } from "@aws-sdk/core/client";
+import { type DefaultsMode as __DefaultsMode, type SmithyConfiguration as __SmithyConfiguration, type SmithyResolvedConfiguration as __SmithyResolvedConfiguration, Client as __Client } from "@smithy/core/client";
+import { type EndpointInputConfig, type EndpointRequiredInputConfig, type EndpointRequiredResolvedConfig, type EndpointResolvedConfig } from "@smithy/core/endpoints";
+import { type HttpHandlerUserInput as __HttpHandlerUserInput } from "@smithy/core/protocols";
+import { type RetryInputConfig, type RetryResolvedConfig } from "@smithy/core/retry";
+import type { BodyLengthCalculator as __BodyLengthCalculator, CheckOptionalClientConfig as __CheckOptionalClientConfig, ChecksumConstructor as __ChecksumConstructor, Decoder as __Decoder, Encoder as __Encoder, HashConstructor as __HashConstructor, HttpHandlerOptions as __HttpHandlerOptions, Logger as __Logger, Provider as __Provider, StreamCollector as __StreamCollector, UrlParser as __UrlParser, UserAgent as __UserAgent } from "@smithy/types";
+import { type HttpAuthSchemeInputConfig, type HttpAuthSchemeResolvedConfig } from "./auth/httpAuthSchemeProvider";
+import type { CloseIncidentCommandInput, CloseIncidentCommandOutput } from "./commands/CloseIncidentCommand";
+import type { GetHealthCommandInput, GetHealthCommandOutput } from "./commands/GetHealthCommand";
+import type { GetMetricsCommandInput, GetMetricsCommandOutput } from "./commands/GetMetricsCommand";
+import type { GetSyncStateCommandInput, GetSyncStateCommandOutput } from "./commands/GetSyncStateCommand";
+import type { ListChangesCommandInput, ListChangesCommandOutput } from "./commands/ListChangesCommand";
+import type { ListDeploymentsCommandInput, ListDeploymentsCommandOutput } from "./commands/ListDeploymentsCommand";
+import type { ListGapsCommandInput, ListGapsCommandOutput } from "./commands/ListGapsCommand";
+import type { ListIncidentsCommandInput, ListIncidentsCommandOutput } from "./commands/ListIncidentsCommand";
+import type { ListReposCommandInput, ListReposCommandOutput } from "./commands/ListReposCommand";
+import type { OpenIncidentCommandInput, OpenIncidentCommandOutput } from "./commands/OpenIncidentCommand";
+import type { PutChangesCommandInput, PutChangesCommandOutput } from "./commands/PutChangesCommand";
+import type { PutDeploymentCommandInput, PutDeploymentCommandOutput } from "./commands/PutDeploymentCommand";
+import type { PutDeploymentCommitsCommandInput, PutDeploymentCommitsCommandOutput } from "./commands/PutDeploymentCommitsCommand";
+import type { PutReleasesCommandInput, PutReleasesCommandOutput } from "./commands/PutReleasesCommand";
+import type { PutRepoCommandInput, PutRepoCommandOutput } from "./commands/PutRepoCommand";
+import type { PutSyncRunCommandInput, PutSyncRunCommandOutput } from "./commands/PutSyncRunCommand";
+import type { VoidDeploymentCommandInput, VoidDeploymentCommandOutput } from "./commands/VoidDeploymentCommand";
+import type { VoidIncidentCommandInput, VoidIncidentCommandOutput } from "./commands/VoidIncidentCommand";
+import { type ClientInputEndpointParameters, type ClientResolvedEndpointParameters, type EndpointParameters } from "./endpoint/EndpointParameters";
+import { type RuntimeExtension, type RuntimeExtensionsConfig } from "./runtimeExtensions";
+export { __Client };
+/**
+ * @public
+ */
+export type ServiceInputTypes = CloseIncidentCommandInput | GetHealthCommandInput | GetMetricsCommandInput | GetSyncStateCommandInput | ListChangesCommandInput | ListDeploymentsCommandInput | ListGapsCommandInput | ListIncidentsCommandInput | ListReposCommandInput | OpenIncidentCommandInput | PutChangesCommandInput | PutDeploymentCommandInput | PutDeploymentCommitsCommandInput | PutReleasesCommandInput | PutRepoCommandInput | PutSyncRunCommandInput | VoidDeploymentCommandInput | VoidIncidentCommandInput;
+/**
+ * @public
+ */
+export type ServiceOutputTypes = CloseIncidentCommandOutput | GetHealthCommandOutput | GetMetricsCommandOutput | GetSyncStateCommandOutput | ListChangesCommandOutput | ListDeploymentsCommandOutput | ListGapsCommandOutput | ListIncidentsCommandOutput | ListReposCommandOutput | OpenIncidentCommandOutput | PutChangesCommandOutput | PutDeploymentCommandOutput | PutDeploymentCommitsCommandOutput | PutReleasesCommandOutput | PutRepoCommandOutput | PutSyncRunCommandOutput | VoidDeploymentCommandOutput | VoidIncidentCommandOutput;
+/**
+ * @public
+ */
+export interface ClientDefaults extends Partial<__SmithyConfiguration<__HttpHandlerOptions>> {
+    /**
+     * The HTTP handler to use or its constructor options. Fetch in browser and Https in Nodejs.
+     */
+    requestHandler?: __HttpHandlerUserInput;
+    /**
+     * A constructor for a class implementing the {@link @smithy/types#ChecksumConstructor} interface
+     * that computes the SHA-256 HMAC or checksum of a string or binary buffer.
+     * @internal
+     */
+    sha256?: __ChecksumConstructor | __HashConstructor;
+    /**
+     * The function that will be used to convert strings into HTTP endpoints.
+     * @internal
+     */
+    urlParser?: __UrlParser;
+    /**
+     * A function that can calculate the length of a request body.
+     * @internal
+     */
+    bodyLengthChecker?: __BodyLengthCalculator;
+    /**
+     * A function that converts a stream into an array of bytes.
+     * @internal
+     */
+    streamCollector?: __StreamCollector;
+    /**
+     * The function that will be used to convert a base64-encoded string to a byte array.
+     * @internal
+     */
+    base64Decoder?: __Decoder;
+    /**
+     * The function that will be used to convert binary data to a base64-encoded string.
+     * @internal
+     */
+    base64Encoder?: __Encoder;
+    /**
+     * The function that will be used to convert a UTF8-encoded string to a byte array.
+     * @internal
+     */
+    utf8Decoder?: __Decoder;
+    /**
+     * The function that will be used to convert binary data to a UTF-8 encoded string.
+     * @internal
+     */
+    utf8Encoder?: __Encoder;
+    /**
+     * The runtime environment.
+     * @internal
+     */
+    runtime?: string;
+    /**
+     * Disable dynamically changing the endpoint of the client based on the hostPrefix
+     * trait of an operation.
+     */
+    disableHostPrefix?: boolean;
+    /**
+     * Value for how many times a request will be made at most in case of retry.
+     */
+    maxAttempts?: number | __Provider<number>;
+    /**
+     * Specifies which retry algorithm to use.
+     * Accepted values are "standard" and "adaptive".
+     * @see https://docs.aws.amazon.com/sdkref/latest/guide/feature-retry-behavior.html
+     *
+     */
+    retryMode?: string | __Provider<string>;
+    /**
+     * Optional logger for logging debug/info/warn/error.
+     */
+    logger?: __Logger;
+    /**
+     * Optional extensions
+     */
+    extensions?: RuntimeExtension[];
+    /**
+     * The {@link @smithy/smithy-client#DefaultsMode} that will be used to determine how certain default configuration options are resolved in the SDK.
+     */
+    defaultsMode?: __DefaultsMode | __Provider<__DefaultsMode>;
+    /**
+     * Setting a client profile is similar to setting a value for the
+     * AWS_PROFILE environment variable. Setting a profile on a client
+     * in code only affects the single client instance, unlike AWS_PROFILE.
+     *
+     * When set, and only for environments where an AWS configuration
+     * file exists, fields configurable by this file will be retrieved
+     * from the specified profile within that file.
+     * Conflicting code configuration and environment variables will
+     * still have higher priority.
+     *
+     * For client credential resolution that involves checking the AWS
+     * configuration file, the client's profile (this value) will be
+     * used unless a different profile is set in the credential
+     * provider options.
+     *
+     */
+    profile?: string;
+    /**
+     * The provider populating default tracking information to be sent with `user-agent`, `x-amz-user-agent` header
+     * @internal
+     */
+    defaultUserAgentProvider?: __Provider<__UserAgent>;
+}
+/**
+ * @public
+ */
+export type FourKeysClientConfigType = Partial<__SmithyConfiguration<__HttpHandlerOptions>> & ClientDefaults & RetryInputConfig & HostHeaderInputConfig & EndpointInputConfig<EndpointParameters> & EndpointRequiredInputConfig & UserAgentInputConfig & HttpAuthSchemeInputConfig & ClientInputEndpointParameters;
+/**
+ * @public
+ *
+ *  The configuration interface of FourKeysClient class constructor that set the region, credentials and other options.
+ */
+export interface FourKeysClientConfig extends FourKeysClientConfigType {
+}
+/**
+ * @public
+ */
+export type FourKeysClientResolvedConfigType = __SmithyResolvedConfiguration<__HttpHandlerOptions> & Required<ClientDefaults> & RuntimeExtensionsConfig & RetryResolvedConfig & HostHeaderResolvedConfig & EndpointResolvedConfig<EndpointParameters> & EndpointRequiredResolvedConfig & UserAgentResolvedConfig & HttpAuthSchemeResolvedConfig & ClientResolvedEndpointParameters;
+/**
+ * @public
+ *
+ *  The resolved configuration interface of FourKeysClient class. This is resolved and normalized from the {@link FourKeysClientConfig | constructor configuration interface}.
+ */
+export interface FourKeysClientResolvedConfig extends FourKeysClientResolvedConfigType {
+}
+/**
+ * 開発の Four Keys（デプロイの頻度・変更のリードタイム・変更障害率・復元時間）を数えるサーバー。
+ * 受けるのは、この機械の中からの要求（`Host` が 127.0.0.1・localhost）だけ。
+ * @public
+ */
+export declare class FourKeysClient extends __Client<__HttpHandlerOptions, ServiceInputTypes, ServiceOutputTypes, FourKeysClientResolvedConfig> {
+    /**
+     * The resolved configuration of FourKeysClient class. This is resolved and normalized from the {@link FourKeysClientConfig | constructor configuration interface}.
+     */
+    readonly config: FourKeysClientResolvedConfig;
+    constructor(...[configuration]: __CheckOptionalClientConfig<FourKeysClientConfig>);
+    /**
+     * Destroy underlying resources, like sockets. It's usually not necessary to do this.
+     * However in Node.js, it's best to explicitly shut down the client's agent when it is no longer needed.
+     * Otherwise, sockets might stay open for quite a long time before the server terminates them.
+     */
+    destroy(): void;
+}
