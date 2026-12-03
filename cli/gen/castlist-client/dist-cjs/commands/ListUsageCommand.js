@@ -53,6 +53,11 @@ const schemas_0_1 = require("../schemas/schemas_0");
  * //       webSearchRequests: Number("long"), // required
  * //       webFetchRequests: Number("long"), // required
  * //       costMicroUsd: Number("long"), // required
+ * //       inputCostMicroUsd: Number("long"),
+ * //       outputCostMicroUsd: Number("long"),
+ * //       cacheReadCostMicroUsd: Number("long"),
+ * //       cacheWrite5mCostMicroUsd: Number("long"),
+ * //       cacheWrite1hCostMicroUsd: Number("long"),
  * //       maxContext: Number("long"), // required
  * //       buckets: [ // UsageBuckets // required
  * //         { // UsageBucket

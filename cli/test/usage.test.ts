@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { BUCKET_WIDTH, LAST_BUCKET, bucketOf, contextOf, costMicroUsd, priceOf, readTurns, sumRows, toRows, unpricedModels, type Price, type Turn } from '../src/usage.ts';
+import { BUCKET_WIDTH, COST_PARTS, LAST_BUCKET, bucketOf, contextOf, costMicroUsd, costParts, priceOf, readTurns, sumRows, toRows, unpricedModels, type Price, type StoredRow, type Turn } from '../src/usage.ts';
 
 /** 写しの assistant の行（見本）。usage は、要る欄だけ上書きする。 */
 function line(id: string, at: string, usage: Record<string, unknown> = {}, extra: Record<string, unknown> = {}): string {
@@ -184,6 +184,67 @@ describe('値段', () => {
     expect(costMicroUsd(turn({ model: 'claude-x', at: '2026-11-30T23:59:59.000Z', inputTokens: 1000 }), prices)).toBe(1000);
     expect(costMicroUsd(turn({ model: 'claude-x', at: '2026-12-01T00:00:00.000Z', inputTokens: 1000 }), prices)).toBe(2000);
     expect(priceOf('claude-x', '2025-12-31T00:00:00Z', prices)).toBeUndefined();
+  });
+});
+
+describe('額の内訳', () => {
+  const sum = (parts: Record<string, number>): number => Object.values(parts).reduce((a, b) => a + b, 0);
+
+  test('5 つの内訳は、トークンと値段の積で、和は回の額', () => {
+    const t = turn({ inputTokens: 1_000, outputTokens: 2_000, cacheReadTokens: 1_000_000, cacheWrite5mTokens: 10_000, cacheWrite1hTokens: 20_000 });
+    expect(costParts(t)).toEqual({ inputCostMicroUsd: 4_000, outputCostMicroUsd: 40_000, cacheReadCostMicroUsd: 200_000, cacheWrite5mCostMicroUsd: 50_000, cacheWrite1hCostMicroUsd: 160_000 });
+    expect(sum(costParts(t))).toBe(costMicroUsd(t));
+  });
+
+  test('割増（速い回・Haiku の長い文脈）は 5 つに同じに掛かり、和は回の額', () => {
+    const fast = turn({ speed: 'fast', inputTokens: 1_000_000, outputTokens: 1_000_000 });
+    expect(costParts(fast)).toMatchObject({ inputCostMicroUsd: 8_000_000, outputCostMicroUsd: 40_000_000 });
+    const long = turn({ model: 'claude-haiku-5-5', inputTokens: 100_001, outputTokens: 7, cacheReadTokens: 3 });
+    expect(sum(costParts(long))).toBe(costMicroUsd(long));
+    // 入力 50000.5・出力 17.5・読み 0.15（回の額は 50018）: 切り捨ての和 50017 に、端数の同じ入力と出力のうち、欄の順の前の入力へ 1。
+    expect(costParts(long)).toMatchObject({ inputCostMicroUsd: 50_001, outputCostMicroUsd: 17, cacheReadCostMicroUsd: 0 });
+  });
+
+  test('端数は、切り捨ててから端数の大きい順に足し、和をぴったり合わせる（同じ端数なら欄の順）', () => {
+    // 読み 0.2 × 3 = 0.6・入力 4 × 0 = 0・出力 20 × 0 = 0 … 回の額は 1（0.6 を丸める）。端数の大きい読みに 1。
+    expect(costParts(turn({ cacheReadTokens: 3 }))).toMatchObject({ cacheReadCostMicroUsd: 1, inputCostMicroUsd: 0 });
+    // 読み 0.2 × 2 = 0.4（回の額は 0）。
+    expect(sum(costParts(turn({ cacheReadTokens: 2 })))).toBe(0);
+    // 書き 5 分 5 × 0.1 相当の端数が並ぶ時: どの回でも、和は回の額。
+    const models = ['claude-opus-5-5', 'claude-fable-5-2', 'claude-sonnet-5-5', 'claude-haiku-5-5'];
+    for (let n = 0; n < 800; n += 1) {
+      const model = models[n % models.length]!;
+      const k = Math.floor(n / models.length);
+      const t = turn({ model, speed: n % 3 === 0 ? 'fast' : 'standard', inputTokens: k * 17 + 1, outputTokens: k * 3, cacheReadTokens: k * 7919, cacheWrite5mTokens: k * 11, cacheWrite1hTokens: (k * 13) % 997 });
+      const parts = costParts(t);
+      expect(sum(parts)).toBe(costMicroUsd(t));
+      for (const name of COST_PARTS) expect(parts[name]).toBeGreaterThanOrEqual(0);
+    }
+  });
+
+  test('値段の表に無い model は、みな 0', () => {
+    expect(sum(costParts(turn({ model: 'claude-unknown-9', inputTokens: 1_000_000 })))).toBe(0);
+  });
+
+  test('行は、回の内訳を足し、足し合わせも内訳を足す', () => {
+    const rows = toRows([
+      turn({ id: 'a', inputTokens: 1_000, cacheReadTokens: 3 }),
+      turn({ id: 'b', at: '2026-11-27T01:11:00.000Z', outputTokens: 1_000, cacheReadTokens: 3 }),
+    ]);
+    expect(rows).toHaveLength(1);
+    const [row] = rows;
+    expect(row).toMatchObject({ inputCostMicroUsd: 4_000, outputCostMicroUsd: 20_000, cacheReadCostMicroUsd: 2 });
+    expect(COST_PARTS.reduce((n, name) => n + row![name], 0)).toBe(row!.costMicroUsd);
+    expect(sumRows([row!, row!])).toMatchObject({ inputCostMicroUsd: 8_000, cacheReadCostMicroUsd: 4, costMicroUsd: 2 * row!.costMicroUsd });
+  });
+
+  test('内訳の無い行（castlist 2.3.0 より前に送った行）が混ざると、和にも内訳は無い（NaN にしない）', () => {
+    const [row] = toRows([turn({ inputTokens: 1_000 })]);
+    const old: StoredRow = Object.fromEntries(Object.entries(row!).filter(([k]) => !(COST_PARTS as readonly string[]).includes(k))) as StoredRow;
+    const sum = sumRows([row!, old]);
+    expect(sum?.costMicroUsd).toBe(2 * row!.costMicroUsd);
+    for (const name of COST_PARTS) expect(sum).not.toHaveProperty(name);
+    expect(sumRows([row!])).toHaveProperty('inputCostMicroUsd', 4_000);
   });
 });
 

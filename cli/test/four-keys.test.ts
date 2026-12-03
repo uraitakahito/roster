@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
 import type { Context } from '../src/context.ts';
-import { deploymentId, FOUR_KEYS_TIMEOUT_MS, fourKeysClient, OUTBOX, sendStarted, startedImage, startedOf, type Started } from '../src/four-keys.ts';
+import { backfill, deploymentId, FOUR_KEYS_TIMEOUT_MS, fourKeysClient, OUTBOX, sendStarted, startedImage, startedOf, type Started } from '../src/four-keys.ts';
 import { State } from '../src/state.ts';
 import { deadUrl } from './next-fake.ts';
 
@@ -190,5 +190,50 @@ describe('送りの道の誤りで命令を止めない（review-17）', () => {
     expect([x.outcome, y.outcome]).toEqual(['sent', 'sent']);
     expect(c.state.list(OUTBOX)).toEqual([]);
     expect(new Set(f.seen.map(s => s.id))).toEqual(new Set([started(1).id, started(2).id, started(3).id, started(4).id]));
+  });
+});
+
+describe('過去の起こし直しを送る（backfill）', () => {
+  /** infra.jsonl に、infra run と setup が書く形の行を書く。 */
+  function lines(c: ReturnType<typeof ctx>): void {
+    const run = ['container', 'run'];
+    c.state.append('infra.jsonl', { at: '2026-11-22T00:00:00.000Z', env: 'callboard', command: [...run, '-d', '--name', 'callboard', IMAGE], status: 0 });
+    c.state.append('infra.jsonl', { at: '2026-11-23T00:00:00.000Z', env: 'callboard', via: 'setup', command: [...run, '-d', IMAGE], status: 0 });
+    c.state.append('infra.jsonl', { at: '2026-11-24T00:00:00.000Z', env: 'callboard', command: [...run, '--rm', IMAGE], status: 0 });
+    c.state.append('infra.jsonl', { at: '2026-11-25T00:00:00.000Z', env: 'callboard', command: [...run, '-d', IMAGE], status: 1 });
+    c.state.append('infra.jsonl', { at: '2026-11-26T00:00:00.000Z', env: 'callboard', command: `${run.join(' ')} -d ${IMAGE}`, status: 0 });
+    c.state.append('infra.jsonl', { at: '2026-11-27T00:00:00.000Z', env: 'callboard', command: ['container', 'stop', 'x'], status: 0 });
+  }
+
+  test('生きた送りと同じ絞りと id で送り、2 度打っても同じ id', async () => {
+    const f = await fake();
+    fakes.push(f);
+    const c = ctx(f.url);
+    lines(c);
+    const dry = await backfill(c, { dryRun: true });
+    expect(dry.lines.at(-1)).toBe('送る物 3 件（送っていない）');
+    expect(f.seen).toEqual([]);
+    const r = await backfill(c);
+    expect(r).toEqual({ lines: ['送った 3 件・断られた 0 件（four-keys-refused.jsonl）・infra.jsonl の起こし 3 件'], status: 0 });
+    const ids = f.seen.map(s => s.id);
+    expect(ids).toEqual(['roster:2026-11-22T00:00:00.000Z:callboard', 'roster:2026-11-23T00:00:00.000Z:callboard', 'roster:2026-11-26T00:00:00.000Z:callboard']);
+    // 生きた送り（startedOf）と同じ id。
+    expect(ids[0]).toBe(startedOf({ at: '2026-11-22T00:00:00.000Z', env: 'callboard', command: ['container', 'run', '-d', IMAGE], status: 0 })?.id);
+    // 2 度目も同じ id（four-keys が 1 件にする）。
+    await backfill(c);
+    expect(f.seen.map(s => s.id).slice(3)).toEqual(ids);
+  });
+
+  test('four-keys が応えなければ止まり、溜めには入れない', async () => {
+    const c = ctx(await deadUrl());
+    lines(c);
+    const r = await backfill(c);
+    expect(r.status).toBe(1);
+    expect(r.lines[0]).toMatch(/応えない。3 件のうち 0 件を送り/);
+    expect(c.state.list(OUTBOX)).toEqual([]);
+  });
+
+  test('URL が無ければ断る', async () => {
+    await expect(backfill(ctx(undefined))).rejects.toThrow(/four-keys の URL がありません/);
   });
 });

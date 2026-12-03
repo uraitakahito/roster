@@ -52,6 +52,14 @@
 // 20. 同じ名の手伝いの定義が、2 つ以上の skill セットにある（どの skill セットも全部渡るので、どちらが勝つかが読む順しだいになる）
 // 21. WRITE_FREE_AGENTS の定義が tools の欄を持たない・tools に WRITE_TOOLS のどれかがある（書かないと手伝いはすべての
 //     道具を受け継ぎ、Edit で図の JSON を書ける。書き手の席の guard は Write・Edit を見ないので、ここで止める。t-p9s6）
+//
+// 頁「手伝いの種類」（src/content/docs/agents.md）は、build の時に dist/agents.json（名・節の URL・要約）を出し、
+// hexascope の画面がそれを読んで解説を出す（src/pages/agents.json.ts。t-fz5e）。次も止める:
+//
+// 22. dist/agents.json が読めない・形（version 1・page・agents の name と url と summary）が違う・page が頁「手伝いの種類」
+//     （astro.config.ts の site ＋ base ＋ /agents/）でない・要約が
+//     AGENT_SUMMARY_MAX 字を超える・skill セットの手伝いの定義の名、BUILTIN_AGENTS、AGENT_DOCS_EXTRA のどれかが
+//     JSON に無い（手伝いを足した時と、Claude Code の版上げで組み込みが増えた時の書き足し忘れ。画面は「docs に解説なし」になる）
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
@@ -168,6 +176,63 @@ const BUILTIN_AGENTS = new Set([
   "claude-code-guide",
   "web-fetch",
 ]);
+
+// 22. 頁「手伝いの種類」に節が要る、手伝いの定義でも組み込みでもない名（席の本体の回と、種類の分からない手伝い。
+// どちらも roster usage と hexascope が付ける名）
+const AGENT_DOCS_EXTRA = ["main", "agent"];
+// 22. 要約の字の数の上限（src/pages/agents.json.ts の SUMMARY_MAX と同じ）
+const AGENT_SUMMARY_MAX = 60;
+
+/** dist/agents.json の字を見て、違反の文を返す（22）。names は節が要る手伝いの名、page は頁「手伝いの種類」の URL */
+export function checkAgentDocs(file, text, names, page) {
+  let doc;
+  try {
+    doc = JSON.parse(text);
+  } catch (e) {
+    return [`${file}: JSON として読めない（${e.message}）`];
+  }
+  if (
+    doc?.version !== 1 ||
+    typeof doc.page !== "string" ||
+    !Array.isArray(doc.agents)
+  ) {
+    return [`${file}: 形が違う（version 1・page・agents が要る）`];
+  }
+  const errors = [];
+  if (doc.page !== page) {
+    errors.push(
+      `${file}: page（${doc.page}）が頁「手伝いの種類」（${page}）でない`,
+    );
+  }
+  const listed = new Set();
+  for (const a of doc.agents) {
+    if (
+      typeof a?.name !== "string" ||
+      typeof a.url !== "string" ||
+      typeof a.summary !== "string"
+    ) {
+      errors.push(`${file}: name・url・summary の字が無い行がある`);
+      continue;
+    }
+    listed.add(a.name);
+    if (!a.url.startsWith(`${doc.page}#`)) {
+      errors.push(`${file}: ${a.name} の url が頁（${doc.page}）の節でない`);
+    }
+    if ([...a.summary].length > AGENT_SUMMARY_MAX) {
+      errors.push(
+        `${file}: ${a.name} の要約が ${AGENT_SUMMARY_MAX} 字を超える`,
+      );
+    }
+  }
+  for (const n of names) {
+    if (!listed.has(n)) {
+      errors.push(
+        `${file}: 手伝いの種類 ${n} の節が頁「手伝いの種類」（src/content/docs/agents.md）に無い`,
+      );
+    }
+  }
+  return errors;
+}
 
 /** frontmatter を読む。読めなければ違反の文を返す */
 function frontmatter(file, text) {
@@ -395,6 +460,28 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     ...agents.flatMap((f) =>
       checkAgent(f, readFileSync(join(REPO, f), "utf8")),
     ),
+    ...(() => {
+      const file = "docs-site/dist/agents.json";
+      let text;
+      try {
+        text = readFileSync(join(REPO, file), "utf8");
+      } catch {
+        return [`${file}: 無い（pnpm run check は astro build の後に流す）`];
+      }
+      // 頁の URL は、check-refs.mjs と同じく astro.config.ts の site ＋ base から組む
+      const config = readFileSync(
+        join(REPO, "docs-site", "astro.config.ts"),
+        "utf8",
+      );
+      const site = config.match(/^\s*site:\s*"([^"]+)"/m)?.[1];
+      const base = config.match(/^\s*base:\s*"([^"]+)"/m)?.[1];
+      return checkAgentDocs(
+        file,
+        text,
+        [...defined, ...BUILTIN_AGENTS, ...AGENT_DOCS_EXTRA],
+        `${site}${base}/agents/`,
+      );
+    })(),
   ];
   if (errors.length > 0) {
     for (const error of errors) console.error(`✗ ${error}`);

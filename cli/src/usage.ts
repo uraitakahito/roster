@@ -79,6 +79,12 @@ export interface UsageRow {
   webSearchRequests: number
   webFetchRequests: number
   costMicroUsd: number
+  /** 額の内訳（{@link CostParts}。5 つの和は costMicroUsd）。 */
+  inputCostMicroUsd: number
+  outputCostMicroUsd: number
+  cacheReadCostMicroUsd: number
+  cacheWrite5mCostMicroUsd: number
+  cacheWrite1hCostMicroUsd: number
   maxContext: number
   buckets: Bucket[]
 }
@@ -104,7 +110,6 @@ export interface Price {
 
 /**
  * 値段の表。値段が替わったら、前の行は消さずに、新しい from の行を足す（前の日の額が変わらないように）。
- * hexascope の crates/core/src/price.rs に、この表の写しが在る（額の内訳を按分するため）。値段を替えたり model を足したりしたら、そちらも同じにする（替え忘れると、hexascope が unpricedModels・mispricedModels で知らせる。ただし Haiku のような割増の幅に収まる違いは見えない）。
  * 入力と出力と cache の読みは、Anthropic の値段の表（2026-11 の時点）。cache の書きは、入力の 1.25 倍（5 分）と 2 倍（1 時間）。
  * 速い回は、Opus 5.5 と Fable 5.2 が 2 倍（入力と出力の値段の表。cache の分にも同じ倍を掛ける見立て）。
  * web の検索の値段（回数で付く）と、Claude Code が裏で呼ぶ回（写しに回として出ない）は入らないので、Claude Code 自身の額より少し小さく出る。
@@ -144,6 +149,47 @@ export function costMicroUsd(turn: Turn, prices: readonly Price[] = PRICES): num
     + turn.cacheWrite5mTokens * p.cacheWrite5m
     + turn.cacheWrite1hTokens * p.cacheWrite1h
   ));
+}
+
+/** castlist から読んだ行。額の内訳は、castlist 2.3.0 より前に送った行には無い。 */
+export type StoredRow = Omit<UsageRow, typeof COST_PARTS[number]> & Partial<CostParts>;
+
+/** 額の内訳の欄の名（castlist の PutUsage の名。トークンの 5 つの欄と対）。 */
+export const COST_PARTS = ['inputCostMicroUsd', 'outputCostMicroUsd', 'cacheReadCostMicroUsd', 'cacheWrite5mCostMicroUsd', 'cacheWrite1hCostMicroUsd'] as const;
+
+/** 回の額の内訳（100 万分の 1 ドルの整数）。 */
+export type CostParts = Record<typeof COST_PARTS[number], number>;
+
+/**
+ * 回の額の内訳。割増（長い文脈・速い回）を掛けた後の 5 つの小数の額を、切り捨ててから、端数の大きい順（同じなら {@link COST_PARTS} の順）に
+ * 1 ずつ足し、5 つの和を {@link costMicroUsd}（回の額を丸めた物）にぴったり合わせる。合計の額は、内訳を足す前と替わらない。
+ * 値段の表に無い model の回は、みな 0。
+ */
+export function costParts(turn: Turn, prices: readonly Price[] = PRICES): CostParts {
+  const parts: CostParts = { inputCostMicroUsd: 0, outputCostMicroUsd: 0, cacheReadCostMicroUsd: 0, cacheWrite5mCostMicroUsd: 0, cacheWrite1hCostMicroUsd: 0 };
+  const p = priceOf(turn.model, turn.at, prices);
+  if (p === undefined) return parts;
+  const long = p.longFrom !== undefined && contextOf(turn) > p.longFrom ? p.longTimes ?? 1 : 1;
+  const times = long * (turn.speed === 'fast' ? p.fastTimes ?? 1 : 1);
+  const exact = [
+    turn.inputTokens * p.input,
+    turn.outputTokens * p.output,
+    turn.cacheReadTokens * p.cacheRead,
+    turn.cacheWrite5mTokens * p.cacheWrite5m,
+    turn.cacheWrite1hTokens * p.cacheWrite1h,
+  ].map(x => x * times);
+  const floors = exact.map(Math.floor);
+  let left = costMicroUsd(turn, prices) - floors.reduce((a, b) => a + b, 0);
+  const order = exact.map((x, i) => i).sort((a, b) => (exact[b]! - floors[b]!) - (exact[a]! - floors[a]!) || a - b);
+  for (const i of order) {
+    if (left <= 0) break;
+    floors[i]! += 1;
+    left -= 1;
+  }
+  COST_PARTS.forEach((name, i) => {
+    parts[name] = floors[i]!;
+  });
+  return parts;
 }
 
 /** 値段の表に無い model の名（重なりを除き、名の順）。額を 0 で数えた回が在ることを、呼ぶ側が黙らずに知らせるため。 */
@@ -265,6 +311,11 @@ export function toRows(turns: readonly Turn[], prices: readonly Price[] = PRICES
           webSearchRequests: 0,
           webFetchRequests: 0,
           costMicroUsd: 0,
+          inputCostMicroUsd: 0,
+          outputCostMicroUsd: 0,
+          cacheReadCostMicroUsd: 0,
+          cacheWrite5mCostMicroUsd: 0,
+          cacheWrite1hCostMicroUsd: 0,
           maxContext: 0,
           buckets: [],
         },
@@ -286,6 +337,8 @@ export function toRows(turns: readonly Turn[], prices: readonly Price[] = PRICES
     row.webSearchRequests += turn.webSearchRequests;
     row.webFetchRequests += turn.webFetchRequests;
     row.costMicroUsd += cost;
+    const parts = costParts(turn, prices);
+    for (const name of COST_PARTS) row[name] += parts[name];
     row.maxContext = Math.max(row.maxContext, context);
     const n = bucketOf(context);
     const bucket = group.buckets.get(n) ?? { bucket: n, turns: 0, costMicroUsd: 0 };
@@ -301,8 +354,9 @@ export function toRows(turns: readonly Turn[], prices: readonly Price[] = PRICES
 /**
  * 同じ席の行を足し合わせる時の決まり（castlist の数の表を読む側の決まり）: 数は足し、いちばん長い値は大きい方を取り、段は番号ごとに足す。
  * 区間は、いちばん早い始めと、いちばん遅い終わり。種類（model など）は見ない（呼ぶ側が、足したい行だけを渡す）。行が無ければ undefined。
+ * 額の内訳は、みな内訳を持つ時だけ足す（castlist 2.3.0 より前に送った行は持たない。1 つでも無ければ、和にも内訳は無い）。
  */
-export function sumRows(rows: readonly UsageRow[]): Omit<UsageRow, 'model' | 'agent' | 'speed' | 'serviceTier'> | undefined {
+export function sumRows(rows: readonly StoredRow[]): (Omit<StoredRow, 'model' | 'agent' | 'speed' | 'serviceTier'>) | undefined {
   const [first] = rows;
   if (first === undefined) return undefined;
   const buckets = new Map<number, Bucket>();
@@ -320,6 +374,8 @@ export function sumRows(rows: readonly UsageRow[]): Omit<UsageRow, 'model' | 'ag
     costMicroUsd: 0,
     maxContext: 0,
   };
+  const parts: CostParts = { inputCostMicroUsd: 0, outputCostMicroUsd: 0, cacheReadCostMicroUsd: 0, cacheWrite5mCostMicroUsd: 0, cacheWrite1hCostMicroUsd: 0 };
+  let split = true;
   for (const row of rows) {
     if (row.fromAt < total.fromAt) total.fromAt = row.fromAt;
     if (row.toAt > total.toAt) total.toAt = row.toAt;
@@ -332,6 +388,11 @@ export function sumRows(rows: readonly UsageRow[]): Omit<UsageRow, 'model' | 'ag
     total.webSearchRequests += row.webSearchRequests;
     total.webFetchRequests += row.webFetchRequests;
     total.costMicroUsd += row.costMicroUsd;
+    for (const name of COST_PARTS) {
+      const part = row[name];
+      if (part === undefined) split = false;
+      else parts[name] += part;
+    }
     total.maxContext = Math.max(total.maxContext, row.maxContext);
     for (const b of row.buckets) {
       const sum = buckets.get(b.bucket) ?? { bucket: b.bucket, turns: 0, costMicroUsd: 0 };
@@ -340,5 +401,5 @@ export function sumRows(rows: readonly UsageRow[]): Omit<UsageRow, 'model' | 'ag
       buckets.set(b.bucket, sum);
     }
   }
-  return { ...total, buckets: [...buckets.values()].sort((a, b) => a.bucket - b.bucket) };
+  return { ...total, ...(split ? parts : {}), buckets: [...buckets.values()].sort((a, b) => a.bucket - b.bucket) };
 }

@@ -33,6 +33,9 @@ export interface PutUsageCommandOutput extends PutUsageOutput, __MetadataBearer 
  *   ミリ秒まで残す（それより下は切る）。
  * - `buckets` は、文脈の長さの段ごとの数。同じ `bucket` は 1 度だけで、`turns` の和は行の `turns` と、`costMicroUsd` の和は行の
  *   `costMicroUsd` と合う（違えば 400）。並びは問わない（答えは `bucket` の順）。
+ * - 額の内訳（`inputCostMicroUsd`・`outputCostMicroUsd`・`cacheReadCostMicroUsd`・`cacheWrite5mCostMicroUsd`・
+ *   `cacheWrite1hCostMicroUsd`）は、5 つみな付けるか、みな付けない（一部だけなら 400）。付ければ、和は行の
+ *   `costMicroUsd` と合う（違えば 400）。付けない行は、答えにも欄ごと無い。読む側は、在る行の内訳だけを足す。
  * - 知らない model の名は、初めて来た時に一覧に足す。
  * @example
  * Use a bare-bones client and the command you need to make an API call.
@@ -61,6 +64,11 @@ export interface PutUsageCommandOutput extends PutUsageOutput, __MetadataBearer 
  *   webSearchRequests: Number("long"), // required
  *   webFetchRequests: Number("long"), // required
  *   costMicroUsd: Number("long"), // required
+ *   inputCostMicroUsd: Number("long"),
+ *   outputCostMicroUsd: Number("long"),
+ *   cacheReadCostMicroUsd: Number("long"),
+ *   cacheWrite5mCostMicroUsd: Number("long"),
+ *   cacheWrite1hCostMicroUsd: Number("long"),
  *   maxContext: Number("long"), // required
  *   buckets: [ // UsageBuckets // required
  *     { // UsageBucket
@@ -91,6 +99,11 @@ export interface PutUsageCommandOutput extends PutUsageOutput, __MetadataBearer 
  * //   webSearchRequests: Number("long"), // required
  * //   webFetchRequests: Number("long"), // required
  * //   costMicroUsd: Number("long"), // required
+ * //   inputCostMicroUsd: Number("long"),
+ * //   outputCostMicroUsd: Number("long"),
+ * //   cacheReadCostMicroUsd: Number("long"),
+ * //   cacheWrite5mCostMicroUsd: Number("long"),
+ * //   cacheWrite1hCostMicroUsd: Number("long"),
  * //   maxContext: Number("long"), // required
  * //   buckets: [ // UsageBuckets // required
  * //     { // UsageBucket
