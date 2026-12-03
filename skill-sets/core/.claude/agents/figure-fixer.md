@@ -1,6 +1,6 @@
 ---
 name: figure-fixer
-description: "Draws one Archify figure for a document from the writer's draft, looks at visual-check captures, and nudges positions only. Used only by the figure-fix skill (context: fork, agent: figure-fixer). Do NOT call it from anywhere else."
+description: "Draws one Archify figure for a document from the writer's draft, looks at the document figure captures (roster figure shot), measures with visual-check, and nudges positions only. Used only by the figure-fix skill (context: fork, agent: figure-fixer). Do NOT call it from anywhere else."
 model: haiku
 tools: Read, Bash
 omitClaudeMd: true
