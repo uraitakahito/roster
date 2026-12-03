@@ -50,6 +50,8 @@
 //     止めは引き継がれない。roster の guard は Artifact を見ないので、ここで止める。MCP の道具は、組み込みと同じく止めていない）
 // 19. skill の agent の値が、組み込みの手伝いの名でも、skill セットの .claude/agents/ にある名でもない
 // 20. 同じ名の手伝いの定義が、2 つ以上の skill セットにある（どの skill セットも全部渡るので、どちらが勝つかが読む順しだいになる）
+// 21. WRITE_FREE_AGENTS の定義が tools の欄を持たない・tools に WRITE_TOOLS のどれかがある（書かないと手伝いはすべての
+//     道具を受け継ぎ、Edit で図の JSON を書ける。書き手の席の guard は Write・Edit を見ないので、ここで止める。t-p9s6）
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
@@ -142,6 +144,9 @@ const AGENT_FIELDS = new Set([
 // 18. 読むだけの手伝いと、止める道具。Claude Code 2.1.332 の Agent tool の説明の Explore の行
 // 「All tools except …」から写した。版が上がると組み込みの並べが増えうるので、版上げの時に見直す
 const READ_ONLY_AGENTS = new Set(["Explore", "audit-reader"]);
+// 21. file を手で書かせない手伝い（tools の欄で道具を絞る）と、渡さない道具
+const WRITE_FREE_AGENTS = new Set(["figure-fixer"]);
+const WRITE_TOOLS = ["Write", "Edit", "NotebookEdit"];
 export const READ_ONLY_DENIED = [
   "Agent",
   "Artifact",
@@ -214,6 +219,19 @@ export function checkAgent(file, text) {
       errors.push(
         `${file}: 読むだけの手伝いの disallowedTools に ${missing.join("・")} が無い（定義し直すと組み込みの止めは引き継がれない）`,
       );
+  }
+  if (WRITE_FREE_AGENTS.has(fm.name)) {
+    if (fm.tools === undefined)
+      errors.push(
+        `${file}: tools の欄が無い（書かないと、すべての道具を受け継ぎ、Write・Edit で file を書ける）`,
+      );
+    else {
+      const given = toolList(fm.tools).filter((t) => WRITE_TOOLS.includes(t));
+      if (given.length > 0)
+        errors.push(
+          `${file}: tools に ${given.join("・")} がある（この手伝いには file を手で書かせない）`,
+        );
+    }
   }
   return errors;
 }
