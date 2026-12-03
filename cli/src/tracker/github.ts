@@ -1,7 +1,7 @@
 // GitHub の Issue の adapter（命令は gh）。repo は project の folder の repo。
 import type { Exec } from '../exec.ts';
 import { TpmError } from '../skill-sets.ts';
-import { noteHead, type Note, type StartResult, type Tracker, type TrackerComment, type TrackerIssue } from './types.ts';
+import { noteHead, type CloseResult, type Note, type StartResult, type Tracker, type TrackerComment, type TrackerIssue } from './types.ts';
 
 /** Key は gh-12（workspace の題や branch に使う形）。#12 と 12 も受ける。 */
 const KEY = /^(?:gh-|#)?(\d+)$/i;
@@ -71,9 +71,20 @@ export class GithubTracker implements Tracker {
     return { from: '', changed: false, skipped: 'unsupported' };
   }
 
-  close(key: string): void {
+  close(key: string): CloseResult {
     // PR の本文に Closes #12 と書くと merge で勝手に閉じる。閉じるのは【dismiss】の後のここだけにする。
-    this.run(['close', this.number(key), '--reason', 'completed']);
+    const n = this.number(key);
+    const out = this.run(['view', n, '--json', 'state']);
+    let from;
+    try {
+      from = (JSON.parse(out) as { state?: string }).state ?? '';
+    }
+    catch {
+      throw new TpmError(`gh issue view ${n} の出力が JSON ではありません: ${out.trim().slice(0, 200)}`);
+    }
+    if (from === 'CLOSED') return { from, changed: false };
+    this.run(['close', n, '--reason', 'completed']);
+    return { from, changed: true };
   }
 
   private number(key: string): string {
