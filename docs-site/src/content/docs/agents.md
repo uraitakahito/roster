@@ -1,0 +1,86 @@
+---
+title: 手伝いの種類
+description: Claude Code の席と手伝い（subagent）の種類の名と、その意味
+---
+
+使用量の行（castlist の `agent`）と、それを出す画面（hexascope の「手伝いの種類」）に出る名の意味。名は Claude Code が手伝いの写しの隣の `*.meta.json` に書いた `agentType`（無ければ `name`。どちらも無いか読めなければ `agent`）で、roster の使用量の取り込み（[担当のあいだの決まり](/protocol/#トークンの使用量)）がそのまま castlist に送る（手伝いでない回は送らず、画面は `main` と出す）。
+
+この頁は、画面が読む物でもある。build の時に、この頁の隣に `agents.json`（`https://uraitakahito.github.io/roster/agents.json`。名・この頁の節の URL・要約）を出し、hexascope はそれを読んで、点の吹き出しと右の盤に要約と、この頁への link を出す。書き方の決まり:
+
+- 種類ごとに、名だけの見出し（深さ 2）を立てる。見出しの字は名と同じにし、ほかの字を足さない（足すと節の URL が変わり、画面の link が外れる）。
+- 見出しの直後の平の段落（箇条・表・code・aside でない）が要約。60 字まで（画面の吹き出しの 1 行に収める）。詳しい説明は、その後の段落か箇条に書く。
+- 手伝いの定義（skill セットの `.claude/agents/`）を足した時と、Claude Code の版上げで組み込みの手伝いが増えた時は、ここに節を足す（足し忘れは `check-skills.mjs` が止める）。
+
+## main
+
+席の本体の会話（担当や利用者と話している Claude Code の主の session）。手伝いでない回。
+
+- 使用量の行に `agent` が無い回を、hexascope と roster がこの名で呼ぶ。Claude Code の手伝いの種類の名ではない。
+
+## general-purpose
+
+汎用の手伝い。種類を名指さずに Agent tool で呼んだ subagent。
+
+- Claude Code の組み込み。調べ・探し・いくつもの段の仕事を任せる時の既定。
+- skill の `context: fork` で `agent` を書かない時も、この種類で動く。
+
+## Explore
+
+読むだけの探し役。file と字を探して抜き出し、直さない・判じない。
+
+- 組み込みの種類を、roster が `skill-sets/core/.claude/agents/Explore.md` で置き換えている（Haiku で動く。[skill](/skill/) の「手伝いの定義」）。
+
+## Plan
+
+実装の計画を立てる、読むだけの手伝い。
+
+- Claude Code の組み込み。
+
+## fork
+
+自分の会話をまるごと受け継いだ分身の subagent。
+
+- Agent tool で `subagent_type: "fork"` と名指して呼ぶ。Claude Code の組み込み。
+- skill の `context: fork` とは別物（そちらは `general-purpose` か、skill が `agent` に書いた種類で動く）。
+
+## web-fetch
+
+Web のページを読んで答える手伝い。WebFetch を直に持たない時の代わり。
+
+- Claude Code の組み込み。
+
+## claude-code-guide
+
+Claude Code・Agent SDK・Claude API の使い方を答える手伝い。
+
+- Claude Code の組み込み。
+
+## statusline-setup
+
+Claude Code の状態の行（status line）を設定する手伝い。
+
+- Claude Code の組み込み。
+
+## claude
+
+ほかの種類に当たらない仕事を受ける、何でも屋の手伝い。
+
+- Claude Code の組み込み。
+
+## figure-fixer
+
+roster の文書の図を、写しを見て位置だけ直す手伝い。
+
+- skill `figure-fix` だけが使う（Haiku。`skill-sets/core/.claude/agents/figure-fixer.md`）。
+
+## audit-reader
+
+監査の証拠を読むだけの手伝い。skill `audit-evidence` だけが使う。
+
+- Opus で動く（`skill-sets/core/.claude/agents/audit-reader.md`）。
+
+## agent
+
+種類の分からない手伝い。種類の file が無いか、読めなかった回。
+
+- roster の使用量の取り込み（`cli/src/commands/usage.ts`）が、`*.meta.json` に `agentType` も `name` も無い時と、読めなかった時に付ける名。
