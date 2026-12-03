@@ -55,6 +55,20 @@ interface CheckResult {
   log: string
 }
 
+/**
+ * 記録に残す確かめ 1 つの結果。落ちた確かめは、log の path と、たまに落ちる試験を見分ける材料も持つ（t-q49q。commands/flaky.ts の findPushFlaky が読む）:
+ * 時間切れか（timedOut）・log の試験の落ちの行（failedTests）・依存（node_modules）が無かったか（missingDeps）。
+ */
+export interface PushCheckRecord {
+  name: string
+  code: number
+  seconds: number
+  log?: string
+  timedOut?: true
+  failedTests?: string[]
+  missingDeps?: true
+}
+
 /** push の記録 1 件（pushes.jsonl）。 */
 export interface PushRecord {
   at: string
@@ -64,7 +78,9 @@ export interface PushRecord {
   /** push した先（branch の名か、tags/<tag>）。 */
   target: string
   sha?: string
-  checks: { name: string, code: number, seconds: number }[]
+  checks: PushCheckRecord[]
+  /** 確かめを流した時の、git に入っていない file の数（同じ commit の前の落ちと比べる。違えば、作業の木が違うので揺れに数えない）。 */
+  untracked?: number
   code: number
   result: 'pushed' | 'failed' | 'refused' | 'push-failed'
   noChecks?: string
@@ -97,7 +113,7 @@ export interface ConfigDiff {
 /** 確かめ 1 つの時間の限りの既定（秒）。止まったまま返らない確かめで、roster push が返らなくならないため（review-3 の指摘 2）。 */
 export const CHECK_TIMEOUT_SECONDS = 600;
 /** 時間切れの確かめの終了コード（timeout(1) に合わせる）。 */
-const TIMED_OUT = 124;
+export const TIMED_OUT = 124;
 
 /** 落ちた確かめの log から出す終わりの行の数。 */
 const TAIL_LINES = 40;
@@ -353,6 +369,33 @@ function runCheck(root: string, logDir: string, check: PushCheck, now: () => Dat
   }
 }
 
+/** git に入っていない file（.gitignore の外）。 */
+const untrackedFiles = (ctx: Context, root: string): string[] => git(ctx, root, ['ls-files', '--others', '--exclude-standard']).stdout.split('\n').filter(f => f !== '');
+
+/** 通った確かめの記録（名・終了コード・秒だけ）。 */
+const brief = ({ name, code, seconds }: CheckResult): PushCheckRecord => ({ name, code, seconds });
+
+/** log の中の、試験の落ちの行（vitest の `FAIL  test/x.test.ts > …`・`×`）。3 つまで。 */
+const FAILED_TEST = /^\s*(?:FAIL|×)\s+(\S.*?)\s*$/;
+/** 端末の色の字（ESC [ … m）。 */
+const COLOR = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g');
+function failedTests(log: string): string[] {
+  try {
+    const found = readFileSync(log, 'utf8').split('\n').map(l => FAILED_TEST.exec(l.replace(COLOR, ''))?.[1]).filter((t): t is string => t !== undefined);
+    return [...new Set(found)].slice(0, 3);
+  }
+  catch {
+    return [];
+  }
+}
+
+/** 落ちた確かめの記録: log の path と、揺れを見分ける材料。 */
+function failedRecord(r: CheckResult, check: PushCheck | undefined, root: string): PushCheckRecord {
+  const tests = failedTests(r.log);
+  const bare = check === undefined ? [] : bareDeps(root, check.dir ?? '.');
+  return { ...brief(r), log: r.log, ...(r.code === TIMED_OUT ? { timedOut: true as const } : {}), ...(tests.length === 0 ? {} : { failedTests: tests }), ...(bare.length === 0 ? {} : { missingDeps: true as const }) };
+}
+
 /** log の終わりの行。 */
 function tail(log: string): string[] {
   try {
@@ -442,6 +485,7 @@ export function push(ctx: Context, options: PushOptions): PushResult {
   }
 
   const lines: string[] = diff === undefined ? [] : diffLines(diff.result, diff.from);
+  const untrackedCount = untrackedFiles(ctx, root).length;
   const configDiff = diff === undefined ? {} : { configDiff: diff.result.diff };
   const results: CheckResult[] = [];
   if (checks !== undefined) {
@@ -459,22 +503,23 @@ export function push(ctx: Context, options: PushOptions): PushResult {
       const bare = [...new Set(checks.filter(c => failed.some(f => f.name === c.name)).flatMap(c => bareDeps(root, c.dir ?? '.')))];
       if (bare.length > 0) lines.push('', `注意: ${bare.join('・')} に node_modules が無い（作ったばかりの worktree なら、依存を入れてから打ち直す。入れ方は repo の設定の push の欄の注）`);
       lines.push('', `push していない: 確かめ ${failed.length} つが落ちた（${failed.map(r => r.name).join('・')}）。直して commit し、もう 1 度 roster push`);
-      return finish({ repo, target, sha, checks: results.map(({ name, code, seconds }) => ({ name, code, seconds })), code: PUSH_EXIT.failed, result: 'failed', ...configDiff }, lines);
+      const records = results.map((r): PushCheckRecord => r.code === 0 ? brief(r) : failedRecord(r, checks.find(c => c.name === r.name), root));
+      return finish({ repo, target, sha, checks: records, untracked: untrackedCount, code: PUSH_EXIT.failed, result: 'failed', ...configDiff }, lines);
     }
   }
 
   // 確かめを裏で流す間に、担当が commit を足しうる。確かめた commit と木のままかを、もう 1 度見る。
   if (gitLine(ctx, root, ['rev-parse', 'HEAD']) !== sha || trackedChanges(ctx, root) !== '') {
-    return finish({ repo, target, sha, checks: results.map(({ name, code, seconds }) => ({ name, code, seconds })), code: PUSH_EXIT.error, result: 'refused', reason: '確かめの間に HEAD か追われた file が動いた', ...configDiff }, [...lines, '断った: 確かめを流す間に HEAD か追われている file が動いた（確かめた物と push する物が食い違う）。もう 1 度 roster push']);
+    return finish({ repo, target, sha, checks: results.map(brief), code: PUSH_EXIT.error, result: 'refused', reason: '確かめの間に HEAD か追われた file が動いた', ...configDiff }, [...lines, '断った: 確かめを流す間に HEAD か追われている file が動いた（確かめた物と push する物が食い違う）。もう 1 度 roster push']);
   }
-  const untracked = git(ctx, root, ['ls-files', '--others', '--exclude-standard']).stdout.split('\n').filter(f => f !== '');
+  const untracked = untrackedFiles(ctx, root);
   if (untracked.length > 0) {
     const names = untracked.slice(0, UNTRACKED_SHOWN).join('・') + (untracked.length > UNTRACKED_SHOWN ? ` ほか ${untracked.length - UNTRACKED_SHOWN} つ` : '');
     lines.push(`注意: git に入っていない file がある（確かめの木には在るが、push する commit には無い。git add の忘れなら CI で落ちる）: ${names}`);
   }
   const args = ['push', ...(options.forceWithLease === true ? [`--force-with-lease=refs/heads/${target}`] : []), 'origin', `${sha}:refs/heads/${target}`];
   const pushed = git(ctx, root, args);
-  const record = { repo, target, sha, checks: results.map(({ name, code, seconds }) => ({ name, code, seconds })), ...(options.noChecks === undefined ? {} : { noChecks: options.noChecks }), ...configDiff };
+  const record = { repo, target, sha, checks: results.map(brief), ...(checks === undefined ? {} : { untracked: untrackedCount }), ...(options.noChecks === undefined ? {} : { noChecks: options.noChecks }), ...configDiff };
   if (pushed.status !== 0) {
     return finish({ ...record, code: PUSH_EXIT.pushFailed, result: 'push-failed', reason: pushed.stderr.trim().split('\n').pop() ?? '' }, [...lines, `git push が落ちた（確かめは通った）: ${pushed.stderr.trim().split('\n').pop() ?? ''}`, '網の誤り（5xx・繋がらない）なら、roster watch github を裏で起こして待ち、戻ってから打ち直す。remote が先に進んでいる（rejected）なら、取り込んでから打ち直す']);
   }

@@ -97,6 +97,22 @@ describe('roster push', () => {
     expect(r.records().at(-1)).toMatchObject({ result: 'failed', code: 10 });
   });
 
+  test('落ちた確かめの記録に、log の path・試験の落ちの行・時間切れか・依存が無いかと、git に入っていない file の数を残す（たまに落ちる試験を見分ける材料。t-q49q）', () => {
+    // 1 度目は試験の落ちの行を出して落ち、2 度目は通る確かめ（印の file は repo の外に置く）。
+    const mark = join(mkdtempSync(join(tmpdir(), 'roster-flaky-')), 'ran');
+    const flaky = ['node', '-e', `const fs=require('fs');if(!fs.existsSync(${JSON.stringify(mark)})){fs.writeFileSync(${JSON.stringify(mark)},'');console.log(' FAIL  test/x.test.ts > 揺れる試験');process.exit(1)}`];
+    const r = repo([{ name: 'test', run: flaky }, { name: 'ok', run: PASS }]);
+    writeFileSync(join(r.work, 'scratch.txt'), 'x');
+    expect(push(r.ctx, { cwd: r.work }).code).toBe(PUSH_EXIT.failed);
+    const failed = r.records().at(-1);
+    expect(failed).toMatchObject({ result: 'failed', untracked: 1, checks: [{ name: 'test', code: 1, failedTests: ['test/x.test.ts > 揺れる試験'] }, { name: 'ok', code: 0 }] });
+    expect(failed?.checks[0]?.log).toMatch(/test\.log$/);
+    expect(failed?.checks[0]?.timedOut).toBeUndefined();
+    expect(failed?.checks[1]).toEqual({ name: 'ok', code: 0, seconds: expect.any(Number) as number });
+    expect(push(r.ctx, { cwd: r.work }).code).toBe(PUSH_EXIT.pushed);
+    expect(r.records().at(-1)).toMatchObject({ result: 'pushed', untracked: 1, sha: failed?.sha });
+  });
+
   /** 手元の branch の config.jsonc を書き替えて commit する。 */
   const commitConfig = (r: Repo, text: string, message = 'config'): void => {
     writeFileSync(join(r.work, '.claude', 'roles', 'config.jsonc'), text);

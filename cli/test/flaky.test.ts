@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
-import { findFlaky, findFlakyMerged, findsFlaky } from '../src/commands/flaky.ts';
+import { findFlaky, findFlakyMerged, findPushFlaky, findsFlaky } from '../src/commands/flaky.ts';
+import { PUSH_LOG, TIMED_OUT, type PushRecord } from '../src/commands/push.ts';
 import { notify, reportIncident } from '../src/commands/messages.ts';
 import { hello } from '../src/commands/role-side.ts';
 import { assign } from '../src/commands/tpm-side.ts';
@@ -309,5 +310,60 @@ describe('見つけた揺れを台帳に書き、TPM 担当に送る', () => {
     w.answers.set(`gh api ${runsPath()}`, { status: 1, stdout: '', stderr: 'gh: HTTP 502: Bad Gateway' });
     expect(await findFlaky(w.se, PR, 'pr')).toEqual([`たまに落ちる試験を探せなかった: ${runsPath()}: gh: HTTP 502: Bad Gateway`]);
     expect(readIncidents(w.tpm)).toEqual([]);
+  });
+});
+
+describe('roster push の揺れ（findPushFlaky）', () => {
+  const at = (m: number) => `2026-12-04T00:0${m}:00.000Z`;
+  const failed = (m: number, check: Partial<PushRecord['checks'][number]>, more: Partial<PushRecord> = {}): PushRecord => ({ at: at(m), repo: REPO, target: 'b', sha: SHA, untracked: 0, code: 10, result: 'failed', checks: [{ name: 'cli-test', code: 1, seconds: 50, log: '/s/push/x/cli-test.log', failedTests: ['test/chrome.test.ts > 一時の profile'], ...check }, { name: 'lint', code: 0, seconds: 3 }], ...more });
+  const pushed = (m: number, more: Partial<PushRecord> = {}): PushRecord => ({ at: at(m), repo: REPO, target: 'b', sha: SHA, untracked: 0, code: 0, result: 'pushed', checks: [{ name: 'cli-test', code: 0, seconds: 50 }, { name: 'lint', code: 0, seconds: 3 }], ...more });
+  const run = async (w: World & { se: ReturnType<World['role']> }, ...records: PushRecord[]) => {
+    for (const r of records) w.se.state.append(PUSH_LOG, r);
+    return findPushFlaky(w.se, records.at(-1) as PushRecord);
+  };
+
+  test('同じ commit で試験の落ちの後に通った → 1 件。落ちた試験の名と log を書き、打ち直しても 1 件のまま', async () => {
+    const w = await started();
+    expect(await run(w, failed(1, {}), pushed(2))).toEqual(['たまに落ちる試験: 台帳に書いた（#1・この job で初めて）。手で書かなくてよい。TPM 担当に送った']);
+    expect(readIncidents(w.tpm)[0]).toMatchObject({ source: 'watch', tags: [FLAKY_TAG], text: 'o/r の roster push の確かめ cli-test（test/chrome.test.ts > 一時の profile）が、同じ commit（abc1234）で落ちた後に打ち直して通った（命令が見つけた）。落ちた回の log /s/push/x/cli-test.log', flaky: { where: 'push', repo: REPO, workflow: 'cli-test', jobs: ['test/chrome.test.ts > 一時の profile'], sha: SHA } });
+    expect(await run(w, pushed(3))).toEqual([]);
+    expect(readIncidents(w.tpm)).toHaveLength(1);
+  });
+
+  test('時間切れ（124）も数える', async () => {
+    const w = await started();
+    expect(await run(w, failed(1, { code: TIMED_OUT, timedOut: true, failedTests: undefined }), pushed(2))).toHaveLength(1);
+    expect(readIncidents(w.tpm)[0]?.text).toContain('cli-test（時間切れ）');
+  });
+
+  test.each([
+    ['試験の落ちの行も時間切れも無い', { failedTests: undefined }, {}],
+    ['終了コード 127（命令・dir が無い）', { code: 127 }, {}],
+    ['依存（node_modules）が無かった', { missingDeps: true as const }, {}],
+    ['git に入っていない file の数が違う', {}, { untracked: 2 }],
+    ['sha が違う', {}, { sha: 'other' }],
+    ['repo が違う', {}, { repo: 'o/other' }],
+  ])('数えない: %s', async (_label, check, more) => {
+    const w = await started();
+    expect(await run(w, failed(1, check, more), pushed(2))).toEqual([]);
+    expect(readIncidents(w.tpm)).toEqual([]);
+  });
+
+  test('数えない: 同じ commit で 2 度続けて落ちた確かめ（本物）・また落ちた時・前の記録が落ちでない時', async () => {
+    const w = await started();
+    expect(await run(w, failed(1, {}), failed(2, {}), pushed(3))).toEqual([]);
+    expect(await run(w, failed(4, {}), failed(5, {}))).toEqual([]);
+    expect(await run(w, pushed(6))).toEqual([]);
+    expect(readIncidents(w.tpm)).toEqual([]);
+  });
+
+  test('読むだけの担当・untracked を記録していない前の版の記録では探さない', async () => {
+    const w = await started();
+    const staff = { ...w.se, env: { ...w.se.env, ROSTER_ROLE: 'staff-engineer' } };
+    w.se.state.append(PUSH_LOG, failed(1, {}));
+    expect(await findPushFlaky(staff, pushed(2))).toEqual([]);
+    const old = pushed(3);
+    delete old.untracked;
+    expect(await findPushFlaky(w.se, old)).toEqual([]);
   });
 });

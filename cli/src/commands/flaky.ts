@@ -5,6 +5,7 @@ import { envOf } from '../env.ts';
 import { lookFlaky, prSha, type FlakyFind, type FlakyWhere } from '../flaky.ts';
 import { addIncident, FLAKY_TAG, ledgerBlocked, ownIncidents, readIncidents, writeIncident, type FlakyMark, type Incident } from '../incidents.ts';
 import { parsePr, type PrRef } from '../watch.ts';
+import { PUSH_LOG, TIMED_OUT, type PushRecord } from './push.ts';
 import { sendFoundIncident } from './messages.ts';
 
 /** 揺れを探さない役割: 読むだけの担当（レビューの席・Auditor。見張りは読むために打つ。席の名で件を立てない）。 */
@@ -96,6 +97,38 @@ async function recordFound(ctx: Context, founds: Found[]): Promise<string[]> {
     lines.push(`たまに落ちる試験: 台帳に書いた（#${incident.n}・${count}）。手で書かなくてよい。${sent ? 'TPM 担当に送った' : 'TPM 担当にはまだ送れていない（次に揺れを探す時に送り直す）'}`);
   }
   return lines;
+}
+
+/**
+ * roster push が push した後: 同じ repo・同じ commit の、前の落ちた push の記録と比べ、落ちた確かめが今は通っていれば、たまに落ちる試験として書く。
+ * 環境の違いで落ちた物は数えない（commit が同じでも、作業の木や依存は違いうる。t-q49q の review-1 の指摘 5）:
+ * - 数えるのは、時間切れか、log に試験の落ちの行がある確かめだけ。終了コード 127（命令・dir が無い）と、依存（node_modules）が無かった回は数えない。
+ * - git に入っていない file の数が、前と今で違えば数えない（作りかけの試験の file を拾って落ちた、など）。
+ * - 同じ commit で 2 度続けて落ちた確かめは数えない（2 度続けて落ちたら本物）。
+ */
+export function findPushFlaky(ctx: Context, now: PushRecord): Promise<string[]> {
+  return safely(() => pushFlaky(ctx, now));
+}
+
+function pushFlaky(ctx: Context, now: PushRecord): Promise<string[]> {
+  if (!findsFlaky(ctx) || now.result !== 'pushed' || now.sha === undefined || now.untracked === undefined) return Promise.resolve([]);
+  const same = ctx.state.lines<PushRecord>(PUSH_LOG).filter(r => r.repo === now.repo && r.sha === now.sha && r.at < now.at && r.checks.length > 0);
+  const last = same.at(-1);
+  if (last?.result !== 'failed' || last.untracked !== now.untracked) return Promise.resolve([]);
+  const before = same.at(-2);
+  const founds: Found[] = [];
+  for (const c of last.checks) {
+    if (c.code === 0 || c.code === 127 || c.missingDeps === true) continue;
+    if (c.timedOut !== true && (c.failedTests ?? []).length === 0) continue;
+    if (!now.checks.some(n => n.name === c.name && n.code === 0)) continue;
+    if (before?.result === 'failed' && before.checks.some(b => b.name === c.name && b.code !== 0)) continue;
+    const jobs = c.failedTests ?? [c.name];
+    founds.push({
+      mark: { where: 'push', repo: now.repo, workflow: c.name, jobs, sha: now.sha },
+      text: `${now.repo} の roster push の確かめ ${c.name}（${c.timedOut === true && c.code === TIMED_OUT ? '時間切れ' : jobs.join('・')}）が、同じ commit（${short(now.sha)}）で落ちた後に打ち直して通った（命令が見つけた）。落ちた回の log ${c.log ?? '（無し）'}`,
+    });
+  }
+  return founds.length === 0 ? resendUnsent(ctx) : recordFound(ctx, founds);
 }
 
 /**
