@@ -503,6 +503,8 @@ export function figureCheck(ctx: Context, file: string, options: FigureCheckOpti
 export interface FigureNudgeOptions {
   /** 書く欄と値（`/edges/3/labelDy=20`。値は JSON の形）。 */
   set?: string[]
+  /** 消す欄（`/edges/3/fromSide`。前に無かった欄を、直しの後に戻す時。review-10 の指摘 1）。 */
+  unset?: string[]
   /** 箱と線の番号の表を出す。 */
   list?: boolean
 }
@@ -540,7 +542,7 @@ export function figureNudge(_ctx: Context, file: string, options: FigureNudgeOpt
   const j = json as { nodes?: Record<string, unknown>[], edges?: Record<string, unknown>[] };
   const nodes = j.nodes ?? [];
   const edges = j.edges ?? [];
-  if (options.list === true || (options.set ?? []).length === 0) {
+  if (options.list === true || [...(options.set ?? []), ...(options.unset ?? [])].length === 0) {
     const labelOf = (id: unknown): string => String(nodes.find(n => n.id === id)?.label ?? id);
     return [
       '箱（/nodes/<番号>）:',
@@ -551,11 +553,20 @@ export function figureNudge(_ctx: Context, file: string, options: FigureNudgeOpt
   }
   const fixed = fixedNodes(draft);
   const changes: { item: Record<string, unknown>, field: string, value: unknown, line: string }[] = [];
+  for (const path of options.unset ?? []) {
+    if (changes.some(c => c.line.startsWith(`${path}: `))) throw new TpmError(`同じ欄を 2 度名指しています: ${path}（1 回の nudge で 1 度だけ）`);
+    const at = placementPath(path);
+    if (at === undefined) throw new TpmError(`位置の欄ではありません（図の意味を変える欄か、知らない欄）: ${path}`);
+    if (at.kind === 'nodes' && at.field === 'col') throw new TpmError(`箱の列（${path}）は消せません（--set で列を書く）`);
+    const item = (at.kind === 'nodes' ? nodes : edges)[at.index];
+    if (item === undefined) throw new TpmError(`${at.kind === 'nodes' ? '箱' : '線'}の番号 ${String(at.index)} がありません（--list で見る）`);
+    changes.push({ item, field: at.field, value: undefined, line: `${path}: ${item[at.field] === undefined ? '（無し）' : JSON.stringify(item[at.field])} → （無し）` });
+  }
   for (const spec of options.set ?? []) {
     const eq = spec.indexOf('=');
     if (eq < 0) throw new TpmError(`--set は <path>=<JSON の値>（例 /edges/3/labelDy=20）: ${spec}`);
     const path = spec.slice(0, eq);
-    if (changes.some(c => c.line.startsWith(`${path}: `))) throw new TpmError(`同じ欄を 2 度 --set しています: ${path}（1 回の nudge で 1 度だけ）`);
+    if (changes.some(c => c.line.startsWith(`${path}: `))) throw new TpmError(`同じ欄を 2 度名指しています: ${path}（1 回の nudge で 1 度だけ）`);
     const at = placementPath(path);
     if (at === undefined) throw new TpmError(`位置の欄ではありません（図の意味を変える欄か、知らない欄）: ${path}。書ける欄: 箱 ${PLACEMENT_FIELDS.nodes.join('・')}／線 ${PLACEMENT_FIELDS.edges.join('・')}`);
     const item = (at.kind === 'nodes' ? nodes : edges)[at.index];
@@ -572,7 +583,10 @@ export function figureNudge(_ctx: Context, file: string, options: FigureNudgeOpt
     if (why !== undefined) throw new TpmError(`${path} の値 ${JSON.stringify(value)} は ${why}`);
     changes.push({ item, field: at.field, value, line: `${path}: ${item[at.field] === undefined ? '（無し）' : JSON.stringify(item[at.field])} → ${JSON.stringify(value)}` });
   }
-  for (const c of changes) c.item[c.field] = c.value;
+  for (const c of changes) {
+    if (c.value === undefined) delete c.item[c.field];
+    else c.item[c.field] = c.value;
+  }
   const jsonPath = jsonOfDraft(draftPath);
   writeFileSync(jsonPath, `${JSON.stringify(json, null, 2)}\n`);
   return [...changes.map(c => c.line), `書いた: ${jsonPath}`];

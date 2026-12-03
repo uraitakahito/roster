@@ -285,6 +285,17 @@ describe('roster figure nudge', () => {
     expect(() => figureNudge(ctx, w.draft, { set: ['/edges/0/labelDy=10', '/edges/0/labelDy=20'] })).toThrow('同じ欄を 2 度');
   });
 
+  test('--unset で前に無かった欄を消して戻せる。箱の列・意味の欄は消せない（review-10 の指摘 1）', () => {
+    const { ctx, w } = drafted();
+    const before = readFileSync(w.json, 'utf8');
+    figureNudge(ctx, w.draft, { set: ['/edges/1/fromSide="bottom"', '/edges/1/via=[[1,2]]'] });
+    expect(figureNudge(ctx, w.draft, { unset: ['/edges/1/fromSide', '/edges/1/via'] })).toEqual(['/edges/1/fromSide: "bottom" → （無し）', '/edges/1/via: [[1,2]] → （無し）', `書いた: ${w.json}`]);
+    expect(JSON.parse(readFileSync(w.json, 'utf8'))).toEqual(JSON.parse(before));
+    expect(() => figureNudge(ctx, w.draft, { unset: ['/nodes/0/col'] })).toThrow('消せません');
+    expect(() => figureNudge(ctx, w.draft, { unset: ['/edges/0/label'] })).toThrow('位置の欄ではありません');
+    expect(() => figureNudge(ctx, w.draft, { unset: ['/edges/0/labelDy'], set: ['/edges/0/labelDy=3'] })).toThrow('同じ欄を 2 度');
+  });
+
   test('下書きの無い JSON は書かない', () => {
     const dir = temp('bare');
     writeFileSync(join(dir, 'flow.json'), JSON.stringify(draftToJson(parseDraft(DRAFT))));
