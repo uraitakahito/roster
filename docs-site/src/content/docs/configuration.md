@@ -80,7 +80,7 @@ ai/                               ← ここで roster start（設定は任意�
 | `tracker` | 道具ごとに、宣言した設定を覚える（`none` は足さない）。記録を書く先は、課題の Key の形で選ぶ（下の「[課題の Key](#課題の-key)」）。`gh-12` の記録は、`github` を宣言した folder の repo の Issue に書く（`gh` をその folder で打つ）。`github` を宣言した設定が 2 つ以上あると、`gh-` の Key がどの repo の Issue かが決まらないので止まる（`folders` で 1 つに絞る） |
 | `infra` | 環境の名前ごとに合わせる。同じ名前がいくつもの設定にあれば、`match` は足し、`guard` は厳しい方（厳しい順に pm-only・pm・tpm・free）にする。どこで打った命令にも効く。`roster infra list` と guard が止めた文に、宣言した設定が出る |
 | `skill-sets` | 全部を足す（project の folder が先、次に直下の folder を名前の順。重なりは除く）。TPM 担当（`roster start`）にも、起こす担当にも効く |
-| `software-engineer`・`tech-lead`・`devops-engineer`・`staff-engineer`・`auditor` | 合わせない。**担当を起こす folder**（`roster assign --cwd`）の設定 > project の folder の設定 の順に、欄ごとに先に値がある物を使う。Auditor は project の folder で起きるので、project の folder の設定だけ |
+| `software-engineer`・`tech-lead`・`devops-engineer`・`staff-engineer`・`auditor` | 合わせない。**担当を起こす folder**（`roster assign --cwd`）の設定 > project の folder の設定 の順に、欄ごとに先に値がある物を使う。Auditor は project の folder で起きるので、project の folder の設定だけ。`--cwd` の folder が別の project でも、効くのはこの欄だけで、ページ・台帳・記録は起こした TPM 担当の project に入る（[運用の「project の境」](/operations/#ほかの-project-で使う)） |
 | `transport` | project の folder の設定だけ（直下の folder の値は読まない） |
 | `messages` | project の folder の設定だけ（直下の folder の値は読まない） |
 

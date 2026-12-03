@@ -306,6 +306,14 @@ pagetray の新しい版が出て、この repo の `.pagetray-version` が上�
 
 置き場は roster を動かす機械に 1 つで、どの project の担当も同じ置き場を使う（callboard のページの一覧では project で絞れる）。ほかの project で TPM 担当を起こすときも、その project の `.claude/roles/config.jsonc` に、この repo と同じ `infra.pagetray` の宣言を写す（写さないと、その project の担当は止める命令を断りなく打てる。[設定](/configuration/#環境の手続き)）。
 
+project の境（どの記録が project ごとに分かれ、どれを越えて読めるか。AI-61）:
+
+- project は、TPM 担当を起こした folder（`$ROSTER_PROJECT`、無ければ打った folder）で決まり、状態の folder（`~/.local/state/roster/<project の path の英数字以外を - に替えた名>`）も、そこから決まる。担当には、起こした TPM 担当の project と状態の folder が渡る。
+- ページの project 名（置き場の `/<project 名>/<Key>/…` と、callboard の絞り）は、状態の folder の名で決まる（`$ROSTER_STATE` を替えると、ページの project 名も替わる）。
+- `roster page list`・`roster file list` は、既定で自分の project の物だけを出し、`--all-projects` でみなを出す。`roster page path`・`roster file path` は project を確かめず、ほかの project のページ・file の URL でも控えに取って返す。
+- `roster assign --cwd <folder>` で別の project の folder に担当を起こしても、ページ・台帳・記録・メッセージは、みな起こした TPM 担当の project に入る。`--cwd` の folder の設定から効くのは、担当の既定（model・effort・permissionMode。[設定](/configuration/#直下の-folder-の設定)）だけで、課題管理・castlist・infra は起こした側の設定のまま。その project の記録に残したいなら、その project の folder で TPM 担当を起こし（`roster start <folder>`）、そこから振る。
+- guard は、命令の前で `ROSTER_ROLE`・`ROSTER_KEY` を替える打ち方だけを止める。`ROSTER_PROJECT`・`ROSTER_STATE` の替えは止めないので、頭に付ければ、ほかの project の名簿や記録も読み書きできてしまう。担当は、ほかの project の物を読む時も `--all-projects` と `page path` を使い、これらの変数を替えない。
+
 ## 画面のサーバー（callboard）
 
 castlist（アクターの台帳）と pagetray（ページの置き場）の画面をまとめるサーバー（別の repo の [callboard](https://github.com/uraitakahito/callboard)。AI-32）。castlist と pagetray を API で呼び、画面の HTML を組んで返す。data は持たない（DB も volume も無い）。Apple Container（`container` CLI）で動かし、`127.0.0.1` だけで待ち受ける。起こす・止める・版を上げるのは DevOps Engineer 担当で、命令は `roster infra run callboard -- <命令>` で打つ（callboard の repo の `.claude/roles/config.jsonc` が、環境 `callboard` を「TPM に相談」の手続きで宣言している。roster は、project の folder の設定の `folders` に書いた folder（書いていなければ直下の folder）の宣言も合わせて読む。[設定](/configuration/#直下の-folder-の設定)の「直下の folder の設定」）。
