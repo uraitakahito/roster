@@ -29,19 +29,19 @@ build は無い。`cli/bin/roster` は `cli/src/cli.ts` を node で直に動か
 
 `cli/src/` は層ごとにファイルを分けてある（層の説明は [担当のあいだの決まり](/protocol/#層)）。
 
-| ファイル | 中身 |
-|---|---|
-| `cli/src/program.ts` | 命令の木（`roster --help`）。`cli/src/cli.ts` が動かす |
-| `cli/src/protocol.ts` | 担当の種類・見出しの表・状態の字の形・命令の一覧 |
-| `cli/src/commands/` | 決まりの命令（`tpm-side.ts`・`role-side.ts`・`messages.ts`・`launch.ts`・`staff.ts`・`infra.ts`・`page.ts`・`issue.ts`・`review.ts`） |
-| `cli/src/roster.ts`・`cli/src/state.ts`・`cli/src/reviews.ts` | 名簿と、状態の folder と、レビューの頼みの記録 |
-| `cli/src/transport/` | 連携の口（`types.ts`。居場所の口 `SeatPort` だけ。メッセージは運ばない）と adapter（`cmux.ts`・`file.ts`） |
-| `cli/src/mailroom/` | 配りの口（`types.ts`。預ける・数える・取り置く・渡せたと返す、など）と adapter（`nats.ts`。試験用は `memory.ts`）。担当どうしのメッセージは、いつもここを通る |
-| `cli/src/mail.ts`・`cli/src/commands/mail.ts` | メッセージを NATS で配る道の、手元の物（受け手の名・名乗り・印・渡した記録）と、hook の命令（`roster mail …`）・TPM 担当の側の片付け |
-| `cli/src/tracker/` | 課題管理の口（`types.ts`）と adapter（`jira.ts`・`github.ts`）、課題の Key の形で adapter を選ぶ `routed.ts` |
-| `cli/src/guard.ts` | guard |
-| `cli/src/usage.ts` | 席の「トークンの使用量」を、Claude Code の session の記録から数える純な関数（回を読む・値段の表・時計の 10 分の枠と種類ごとの行にまとめる）。castlist の数の表へ送る行の形を作る。file も castlist も触らない。写しを読んで castlist へ送る取り込み・片付け・突き合わせは `cli/src/commands/usage.ts`（[決まりの実装](/protocol/#トークンの使用量)） |
-| `cli/src/run-role.ts` | 連携の道具が担当の居場所で動かす `roster run-role`（名簿を読んで claude を起こす） |
+| ファイル                                                      | 中身                                                                                                                                                                                                                                                                                                                                                 |
+| ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `cli/src/program.ts`                                          | 命令の木（`roster --help`）。`cli/src/cli.ts` が動かす                                                                                                                                                                                                                                                                                               |
+| `cli/src/protocol.ts`                                         | 担当の種類・見出しの表・状態の字の形・命令の一覧                                                                                                                                                                                                                                                                                                     |
+| `cli/src/commands/`                                           | 決まりの命令（`tpm-side.ts`・`role-side.ts`・`messages.ts`・`launch.ts`・`staff.ts`・`infra.ts`・`page.ts`・`issue.ts`・`review.ts`）                                                                                                                                                                                                                |
+| `cli/src/roster.ts`・`cli/src/state.ts`・`cli/src/reviews.ts` | 名簿と、状態の folder と、レビューの頼みの記録                                                                                                                                                                                                                                                                                                       |
+| `cli/src/transport/`                                          | 連携の口（`types.ts`。居場所の口 `SeatPort` だけ。メッセージは運ばない）と adapter（`cmux.ts`・`file.ts`）                                                                                                                                                                                                                                           |
+| `cli/src/mailroom/`                                           | 配りの口（`types.ts`。預ける・数える・取り置く・渡せたと返す、など）と adapter（`nats.ts`。試験用は `memory.ts`）。担当どうしのメッセージは、いつもここを通る                                                                                                                                                                                        |
+| `cli/src/mail.ts`・`cli/src/commands/mail.ts`                 | メッセージを NATS で配る道の、手元の物（受け手の名・名乗り・印・渡した記録）と、hook の命令（`roster mail …`）・TPM 担当の側の片付け                                                                                                                                                                                                                 |
+| `cli/src/tracker/`                                            | 課題管理の口（`types.ts`）と adapter（`jira.ts`・`github.ts`）、課題の Key の形で adapter を選ぶ `routed.ts`                                                                                                                                                                                                                                         |
+| `cli/src/guard.ts`                                            | guard                                                                                                                                                                                                                                                                                                                                                |
+| `cli/src/usage.ts`                                            | 席の「トークンの使用量」を、Claude Code の session の記録から数える純な関数（回を読む・値段の表・時計の 10 分の枠と種類ごとの行にまとめる）。castlist の数の表へ送る行の形を作る。file も castlist も触らない。写しを読んで castlist へ送る取り込み・片付け・突き合わせは `cli/src/commands/usage.ts`（[決まりの実装](/protocol/#トークンの使用量)） |
+| `cli/src/run-role.ts`                                         | 連携の道具が担当の居場所で動かす `roster run-role`（名簿を読んで claude を起こす）                                                                                                                                                                                                                                                                   |
 
 - **担当の種類を足す**: `cli/src/protocol.ts` の `ROLES` に足し、名の略（`cli/src/castlist.ts`）を書く。skill は `skill-sets/<名前>/.claude/skills/<役割>/SKILL.md`。合わせる物は、次の 3 つに分かれる。
   - **足さないと落ちる物**: 名の略（書き忘れは型の検査で落ちる）。居場所の色の試験（`cli/test/roster.test.ts` の「居場所の色」。色を並べた表に足す。色は、ほかの役割とも、選んだ居場所の地の青とも紛れない物）。docs に、役割の名と TPM 担当の役割の名（小文字）を並べた文を書くなら、古い名の検査の役割の一覧（`docs-site/scripts/check-old-name.mjs` の `PEERS`。並べた値の中の TPM 担当の名を、道具の古い名でなく内の名と見分けるのに使う）。
@@ -95,7 +95,7 @@ AI の使用量（トークンと額）を、見る人が選んだ欄で見る�
 
 ## Archify（図を描く道具）とのつなぎ
 
-文書の「流れ」「前と後」の図は、[Archify](https://github.com/tt-a1i/archify)（Apache-2.0。Node の CLI）で描く。担当が図の中身を JSON で書き、`roster figure embed` が Archify で SVG にし、文書の図の決まり（`skill-sets/core/.claude/skills/_shared/figures.md`）の形に整えて埋める（AI-43）。
+文書の「流れ」「前と後」の図は、[Archify](https://github.com/tt-a1i/archify)（Apache-2.0。Node の CLI）で描く。担当が図の意味を下書き（`*.draft`）に書き、`roster figure draft` が JSON にし、`roster figure embed` が Archify で SVG にし、文書の図の決まり（`skill-sets/core/.claude/skills/_shared/figures.md`）の形に整えて埋める（AI-43・t-p9s6）。見た目の確かめと位置の直しは、skill `figure-fix` が手伝いの種類 figure-fixer（`skill-sets/core/.claude/agents/figure-fixer.md`。Haiku・道具は Read と Bash・`omitClaudeMd`）で、Archify の visual-check の写しを見てする。
 
 - **合わせる版**: `.archify-version` に `<tag>@<commit>` の形で書く（今は `v3.3.2`）。Archify は npm に無いので、`roster figure setup` が tag を浅く取り、`archify/` だけを取り出し、取った HEAD の commit が印と同じかを git で見てから、`$XDG_DATA_HOME`（無ければ `~/.local/share`）の `roster/tools/archify/<commit>/` に置く（一時の folder から rename で置くので、いくつもの席が同時に打っても壊れない）。ほかの命令は取りに行かず、置いていなければ止まる（`cli/src/figure/archify.ts`）。Archify の版を見に行く外への問い合わせは、`ARCHIFY_UPDATE_CHECK_DISABLED=1` で止めて呼ぶ。
 - **箱の幅と字の大きさ**（`cli/src/figure/fit.ts`・`cli/src/commands/figure.ts`）: Archify の workflow は描く幅を自分で決め、文書の幅（760）より広いことが多い。整える時に 760 へ縮めるので、縮める分だけ字を大きくし（映る字は箱の名 13px・補いと線の字 10px）、見立てた割合で、その字が入る幅と高さを JSON の箱の `width`・`height` に書いて描き直す。実の割合（760 ÷ 描く幅）が見立て以上になれば決まり、下回れば見立てを割線で下げて描き直す（1〜4 回）。割合が 0.3 を下回る図・8 回で決まらない図は、字が長すぎるので止まる。workflow でない図（lifecycle など）は箱を合わせないので、描く幅が 760 を超えれば止まる。
