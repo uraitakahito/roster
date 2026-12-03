@@ -18,7 +18,7 @@ import { tidyMail } from './mail.ts';
 import { tidyUsage } from './usage.ts';
 import { copyMessageRecord } from './message-record.ts';
 import { markEscalated } from './review-marks.ts';
-import { isPageUrl } from './store.ts';
+import { isPageUrl, pageKey } from './store.ts';
 import { lookMain, namedList, parsePr } from '../watch.ts';
 import { returnedIds, seenTimes, type SeenAt } from '../seen.ts';
 import { envOf } from '../env.ts';
@@ -981,7 +981,7 @@ async function assertSupersede(ctx: Context, self: RoleRecord, url: string, supe
   for (const old of supersede) {
     const owner = pageOwner(ctx, old);
     if (owner === undefined) throw new TpmError(`--supersede は、置き場の確認のページの URL にしてください: ${old}`);
-    if (owner.project !== basename(ctx.state.dir) || owner.key !== self.key) {
+    if (owner.project !== basename(ctx.state.dir) || owner.key !== pageKey(self.key)) {
       throw new TpmError(`--supersede: ${self.key} の確認だけを置き換えられます（別の project・Key のページ）: ${old}`);
     }
     if (samePage(ctx, old, url)) throw new TpmError(`--supersede に、送る確認そのものは書けません: ${old}`);

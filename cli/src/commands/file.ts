@@ -151,7 +151,7 @@ export async function filePut(ctx: Context, file: string, options: FilePutOption
     throw new TpmError(`秘密の形（token・鍵）に当たる行があります: ${secrets.join('・')} 行目（${file}）。上げていません。その行を消してから上げるか、秘密でないと確かめたなら --allow-secret を付けて打ってください`);
   }
   const role = roleOf(ctx.env) ?? 'tpm';
-  const query = new URLSearchParams({ project: basename(ctx.state.dir), key, name: `${stem}.${ext}`, role, workspace: selfAddress(ctx), ...sender(ctx) });
+  const query = new URLSearchParams({ project: basename(ctx.state.dir), key: pageKey(key), name: `${stem}.${ext}`, role, workspace: selfAddress(ctx), ...sender(ctx) });
   const record = await postFile(ctx, file, ext, query);
   if (record === 'taken') throw new TpmError('置き場が番号を決められませんでした（409）。もう 1 度打ってください');
   const path = localPath(ctx, record.path);

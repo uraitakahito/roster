@@ -32,6 +32,8 @@ export const KEY = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 /**
  * 課題の Key の、置き場の folder の名。課題の Key は # と / も持てる（Dependabot の PR の <repo>#<PR> など。roster.ts の assertKey）が、
  * 置き場の folder の名は持てないので、2 つを _ に替える（名簿の file の名と同じ替え方。roster#330 → roster_330）。
+ * 置き場の記録・URL の Key はこの名、名簿・頼みの Key は元の字なので、2 つを比べる・置き場を Key で引く所は、みなこれを通す。
+ * 名簿の file の名と同じく、_ を持つ Key（roster_330）とはぶつかる（今の Key の形 AI-12・gh-12・t-xxxx・<repo>#<PR> では起きない）。
  */
 export const pageKey = (key: string): string => key.replaceAll(/[#/]/g, '_');
 /** 控えの folder の中の、project の folder の名にある字（状態の folder の名は - で始まる）。 */
@@ -299,6 +301,7 @@ export function selfAddress(ctx: Context): string {
 /**
  * 置く物の project と Key を確かめる。project は $ROSTER_PROJECT、無ければ今いる folder。roster を使う project の印（設定の file・TPM 担当が起きた印）が無い folder なら、
  * scratchpad などから打った置き間違い（その folder の名が別の project になる）なので止める。Key は keyOption、無ければ $ROSTER_KEY（担当）。
+ * 返すのは課題の Key（元の字）。置き場に送る時は pageKey で folder の名にする。
  */
 export function requireKey(ctx: Context, keyOption?: string): string {
   if (!existsSync(rolesConfigFile(ctx.project)) && ctx.state.read('tpm.jsonc') === undefined) {
@@ -308,7 +311,8 @@ export function requireKey(ctx: Context, keyOption?: string): string {
   const own = envOf(ctx.env, 'KEY');
   const key = keyOption ?? (own === undefined ? undefined : subjectOf(readRole(ctx, own) ?? { key: own }));
   if (!key) throw new TpmError('課題の Key がわかりません。TPM 担当は --key <Key> を付けてください');
-  return requirePageKey(key);
+  requirePageKey(key);
+  return key;
 }
 
 /** 課題の Key を、置き場の folder の名（pageKey）にする。替えても folder の名にならない字があれば止める。 */

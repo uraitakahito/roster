@@ -325,6 +325,12 @@ describe('返事の状態（SetReplyState）と返事待ちの一覧（ListPages
     expect(await waitingUrls(s.tpm, 't-x7k2')).toEqual([`${BASE}/${s.project}/t-x7k2/confirm-1.html`]);
     expect(s.seen[0]?.query).toEqual({ project: s.project, key: 't-x7k2', reply: 'waiting', sort: 'createdAt', maxResults: '1000' });
   });
+
+  test('<repo>#<PR> の Key は、置き場の folder の名（roster_330）で引く（t-jdcu）', async () => {
+    const s = setup(r => r.path === '/api/pages' ? { status: 200, body: { pages: [page(s.project, 'roster_330', 'confirm', '1', { askedAt: '2026-11-20T12:10:00.000Z' })] } } : undefined);
+    expect(await waitingUrls(s.tpm, 'roster#330')).toEqual([`${BASE}/${s.project}/roster_330/confirm-1.html`]);
+    expect(s.seen[0]?.query).toMatchObject({ key: 'roster_330' });
+  });
 });
 
 describe('レビューの印（AddReviewMarks）', () => {

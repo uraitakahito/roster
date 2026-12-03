@@ -89,7 +89,7 @@ export async function putPage(ctx: Context, source: { file: string } | { text: s
   const key = requireKey(ctx, keyOption);
   const query = new URLSearchParams({
     project: basename(ctx.state.dir),
-    key,
+    key: pageKey(key),
     kind,
     role: roleOf(ctx.env) ?? 'tpm',
     workspace: selfAddress(ctx),
