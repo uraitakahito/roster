@@ -15,6 +15,7 @@ import { checkReviewCommand } from '../review-guard.ts';
 import { envOf } from '../env.ts';
 import { agentTypeOf, FIGURE_FIXER, judgeFigureFixer } from '../figure/fixer-guard.ts';
 import { judgeShipReader, SHIP_READER } from '../ship/reader-guard.ts';
+import { judgeForkAgent } from '../fork-agent-guard.ts';
 
 const GUARD_LABEL = { 'free': '自由', 'tpm': 'TPM に相談（DevOps Engineer 担当だけ）', 'pm': 'PM の承認（DevOps Engineer 担当だけ）', 'pm-only': 'PM だけ（どの担当も打てない）' } as const;
 
@@ -106,6 +107,12 @@ export async function guard(ctx: Context, stdin: string): Promise<Verdict> {
   }
   const command = commandOf(stdin);
   if (command === undefined) return { allow: true };
+  // fork の skill が、席の知らない手伝いの種類を指して general-purpose（親の model）に落ちた時は、命令を止めて担当に返させる（台帳 #956。t-pb7b）。
+  const fork = judgeForkAgent(stdin);
+  if (!fork.allow) {
+    recordGuardStop(ctx, command, fork.reason);
+    return fork;
+  }
   // 手伝いの種類 figure-fixer の席は、roster figure の命令 1 つだけ（図の JSON を手で書き替えさせない。t-p9s6）。通した命令も、続けて同じ決まりで見る。
   if (agentTypeOf(stdin) === FIGURE_FIXER) {
     const fixer = judgeFigureFixer(command);
