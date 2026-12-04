@@ -49,6 +49,7 @@ roster watch pr <PR の URL> --timeout 0  # 今の様子を 1 回見て、待た
 - 聞く間は 20 秒から始め、長く待つほど空ける（長くて 60 秒）。GitHub が応えない間も、`watch pr`・`watch main`・`watch tag` は止まらずに聞き直す。途中の様子は出さない（担当が読む字を増やさないため）。
 - **たまに落ちる試験を拾う**（t-q49q）: `watch pr` と `watch main` が 0（通った）で終わった時、同じ commit の GitHub Actions の回に、前の試みで落ちて流し直しで通った job が無いかを見る（`cli/src/flaky.ts`）。在れば台帳に書き（種類 `reliability`・tag「たまに落ちる試験」・`source: "watch"`）、TPM 担当へ【incident】を送って、行に「台帳に書いた（#N）。手で書かなくてよい」と出す。見つけ方と書き方は [決まりの記録の台帳](/protocol/#台帳)。探せなかった時（GitHub が応えない）は 1 行出すだけで、終了コードは変えない。`--timeout 0` と、読むだけの担当（Staff Engineer 担当・Auditor）の見張りでは探さない。
 - **流し直した直後の「落ちた」**: `watch pr` は、落ちた check（link の `/actions/runs/<回>/job/<job>`）の job の試みより回の試み（`run_attempt`）が新しく、回が終わっていなければ（流し直し中）、「落ちた」でなく「まだ」と見る。同じ試みの中でほかの job がまだ動いているだけなら、今までどおり 10 で終える（`gh run rerun --failed` の直後に起こした見張りが、前の試みの落ちた check を見て 10 で終えないため）。
+- **落ちた所を読む**（t-pb7b）: `roster watch log <PR の URL> [pr|main] [--job <id>] [--lines <N>]` は、落ちた PR の check（`pr`。既定）か merge の後の main の workflow（`main`）の job ごとに、結び・落ちた step（step が 1 つも動いていなければ「step 無し」。runner が取れない取り消しの形）・log の終わりの N 行（既定 60。頭の job・step・時刻は落とす）だけを出す。読むだけ（見張らない・流し直さない）で、`watch.jsonl` にも書かない。Claude Code は長い Bash の出力の頭しか渡さないので、誤りの行がある終わりを命令の側で切り出す。手伝い ship-reader（skill `ship-read`）が使う。一度に読む job は 5 つまで。
 - 終わった見張り 1 回につき 1 行が、状態の folder の `watch.jsonl` に残る（始めた時刻とかかった秒を持つ。[決まりの記録](/protocol/)）。課題ごとに、CI を何分待ったかを後から数えられる。途中で止められた見張り（席が閉じた・担当が止めた）は残らない。
 
 ## レビューの後の CI と merge（roster ship）

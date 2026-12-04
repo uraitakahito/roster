@@ -24,6 +24,7 @@ import { registerMessages } from './commands/register.ts';
 import { replyLanguageCheck } from './commands/reply-language.ts';
 import { methodOf, registerPr, type MergeMethod } from './commands/pr.ts';
 import { ship } from './commands/ship.ts';
+import { LOG_LINES, watchLog } from './commands/watch-log.ts';
 import { registerReview } from './commands/review.ts';
 import { hello, inboxNow } from './commands/role-side.ts';
 import { seatAdd, seatBrief, seatClose, seatDismiss, seatNotify } from './commands/seat.ts';
@@ -169,6 +170,13 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
     .option('--repo <owner/repo>', 'この repo を読めるかで見る（無ければ、API が応えるかで見る）')
     .option(...timeout('github'))
     .action(async (options: { repo?: string, timeout?: string }) => watched(await watchGithub(createContext(), { ...(options.repo === undefined ? {} : { repo: options.repo }), ...(options.timeout === undefined ? {} : { timeout: Number(options.timeout) }) })));
+  watching.command('log <url> [side]').description('落ちた PR の check（side が pr。既定）か、merge の後の main の workflow（side が main）の job ごとに、落ちた step と log の終わりの N 行だけを出す（読むだけ。手伝い ship-reader が落ちた所を読むのに使う）')
+    .option('--job <id>', 'この job だけを読む')
+    .option('--lines <N>', `log の終わりから出す行の数（既定は ${LOG_LINES}）`)
+    .action((url: string, side: string | undefined, options: { job?: string, lines?: string }) => {
+      if (side !== undefined && side !== 'pr' && side !== 'main') throw new TpmError('side は pr か main にしてください');
+      print(watchLog(createContext(), url, { ...(side === undefined ? {} : { side }), ...(options.job === undefined ? {} : { job: Number(options.job) }), ...(options.lines === undefined ? {} : { lines: Number(options.lines) }) }));
+    });
   program.command('ship <url>').description('レビューの後の「PR の CI を待つ → みな通った時だけ merge → main の workflow を待つ」を 1 つにまとめる（裏で起こして手を止める。待つ前と merge の直前に roster pr merge と同じ確かめを通す。終了コード: merge していない 1 断った・10 CI が落ちた・20 長さを過ぎた・30 check が付いていない／merge した 0 main も通った・11 main が落ちた・12 main を見張れない・21 main が長さを過ぎた・31 main の workflow が無い／13 merge したか分からない）')
     .option('--timeout <分>', `全体の長さ（分。既定は ${WATCH_MINUTES.ship}。PR の CI はそのうち ${WATCH_MINUTES.pr} 分まで、main の workflow は残りの全部）`)
     .option('--merge', 'merge の commit を作る')

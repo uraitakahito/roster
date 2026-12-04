@@ -14,6 +14,7 @@ import { ledgerDir } from '../incidents.ts';
 import { checkReviewCommand } from '../review-guard.ts';
 import { envOf } from '../env.ts';
 import { agentTypeOf, FIGURE_FIXER, judgeFigureFixer } from '../figure/fixer-guard.ts';
+import { judgeShipReader, SHIP_READER } from '../ship/reader-guard.ts';
 
 const GUARD_LABEL = { 'free': '自由', 'tpm': 'TPM に相談（DevOps Engineer 担当だけ）', 'pm': 'PM の承認（DevOps Engineer 担当だけ）', 'pm-only': 'PM だけ（どの担当も打てない）' } as const;
 
@@ -111,6 +112,14 @@ export async function guard(ctx: Context, stdin: string): Promise<Verdict> {
     if (!fixer.allow) {
       recordGuardStop(ctx, command, fixer.reason);
       return fixer;
+    }
+  }
+  // 手伝いの種類 ship-reader の席は、落ちた CI を読む命令 1 つだけ（流し直し・merge・送ることをさせない。t-pb7b）。
+  if (agentTypeOf(stdin) === SHIP_READER) {
+    const reader = judgeShipReader(command);
+    if (!reader.allow) {
+      recordGuardStop(ctx, command, reader.reason);
+      return reader;
     }
   }
   // 担当が Bash を使う＝作業中。残っている待つ命令を止める（作業の途中に、担当を起こさせない）。止められなくても、命令の見方は変えない。

@@ -71,6 +71,8 @@ const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 // file だけを書く図の命令（figure-fix の skill が手伝いの種類 figure-fixer で打つ。知らせ・状態・名簿は変えない）。
 // ここに無い命令は止まるので、roster に命令が増えても、知らせる命令が fork に入り込まない
 const FORK_COMMANDS = [
+  // 落ちた CI の log を読むだけの命令（ship-read の skill が手伝いの種類 ship-reader で打つ。t-pb7b）
+  "watch log",
   "page path",
   "page list",
   "file path",
@@ -153,7 +155,7 @@ const AGENT_FIELDS = new Set([
 // 「All tools except …」から写した。版が上がると組み込みの並べが増えうるので、版上げの時に見直す
 const READ_ONLY_AGENTS = new Set(["Explore", "audit-reader"]);
 // 21. file を手で書かせない手伝い（tools の欄で道具を絞る）と、渡さない道具
-const WRITE_FREE_AGENTS = new Set(["figure-fixer"]);
+const WRITE_FREE_AGENTS = new Set(["figure-fixer", "ship-reader"]);
 const WRITE_TOOLS = ["Write", "Edit", "NotebookEdit"];
 export const READ_ONLY_DENIED = [
   "Agent",
