@@ -391,7 +391,7 @@ AI の使用量（トークンと額）を、見る人が選んだ欄で見る�
 | image | `ghcr.io/uraitakahito/hexascope:<版>`。版と digest は、この repo の `.hexascope-version`（`v<版>@<digest>`） |
 | container | `hexascope`（`127.0.0.1:8804` → 中の 8080。メモリは Apple Container の下限の 200 MiB、CPU は 1） |
 | URL | `http://127.0.0.1:8804/`（入口）。`/healthz` が生きているかを返す |
-| 聞く先 | castlist は `http://castlist.box:8080`（`HEXASCOPE_CASTLIST_URL`。必ず要る）。container の名でつなぐ（callboard の「聞く先」と同じ訳）。castlist は 2.1.0 から（`ListUsage`） |
+| 聞く先 | castlist は `http://castlist.box:8080`（`HEXASCOPE_CASTLIST_URL`。必ず要る）。container の名でつなぐ（callboard の「聞く先」と同じ訳）。castlist は 2.3.0 から（`ListUsage` と額の内訳。hexascope 0.14.0 から） |
 | 手伝いの種類の解説 | `HEXASCOPE_AGENT_DOCS_URL=https://uraitakahito.github.io/roster/agents.json`（hexascope 0.15.0 から。この repo の docs の頁「[手伝いの種類](/agents/)」が出す JSON。読むのは画面（ブラウザ）で、container は読まない。書かなければ解説を出さないだけ） |
 | four-keys | `HEXASCOPE_FOUR_KEYS_URL=http://four-keys.box:8080`（hexascope 0.16.0 から。**任意**で、この機械では書く。点の種類「課題」と週の数の行が読む four-keys の聞く先。書かなければ、課題の点と週の行を出さないだけ）。callboard の課題の筋への link の頭は `HEXASCOPE_CALLBOARD_LINK_URL`（既定 `http://127.0.0.1:8803`。ふだんは渡さない）。t-9gxu |
 | 待ち受け | `HEXASCOPE_LISTEN`（container の中。既定は `0.0.0.0:8080`。ふだんは渡さない） |
