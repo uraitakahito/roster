@@ -84,7 +84,7 @@ build は無い。`cli/bin/roster` は `cli/src/cli.ts` を node で直に動か
 
 castlist と pagetray の画面をまとめるサーバー（Rust）は、別の repo [callboard](https://github.com/uraitakahito/callboard) にある（[callboard の docs](https://uraitakahito.github.io/callboard/)）。この repo の cli は callboard を呼ばない（callboard は、人が browser で見る画面だけを持つ）。この repo が持つのは、起こす版と、[運用](/operations/#画面のサーバーcallboard)の手引きだけ。
 
-- **合わせる版**: `.callboard-version` に、起こす callboard の版を `v<版>@<image の digest>` の形で書く（digest は callboard の release にある。今は `v3.2.0`）。DevOps Engineer 担当は、この版で起こす。この file は `roster setup` が読む（`cli/src/images.ts`。動いている callboard の版と比べて「版が違う」と出す）。`roster setup` の試験（`cli/test/setup.test.ts`）の見本の機械と期待の字は、この版を写しているので、版を上げる時は一緒に替える。callboard を相手にしたつなぎの試験は、この repo に無い（callboard の側が、出した版の castlist と pagetray を相手に試験を流す）。
+- **合わせる版**: `.callboard-version` に、起こす callboard の版を `v<版>@<image の digest>` の形で書く（digest は callboard の release にある。今は `v3.2.1`）。DevOps Engineer 担当は、この版で起こす。この file は `roster setup` が読む（`cli/src/images.ts`。動いている callboard の版と比べて「版が違う」と出す）。`roster setup` の試験（`cli/test/setup.test.ts`）の見本の機械と期待の字は、この版を写しているので、版を上げる時は一緒に替える。callboard を相手にしたつなぎの試験は、この repo に無い（callboard の側が、出した版の castlist と pagetray を相手に試験を流す）。
 - **callboard を上げる時**: callboard で release を出す（callboard の docs の「[release を出す](https://uraitakahito.github.io/callboard/release.html)」）→ この repo で `.callboard-version` を新しい版と digest にする PR を出す → [運用](/operations/#画面のサーバーcallboard)の「版を上げる」で container を作り直す。castlist・pagetray の版も上がる時は、`.castlist-version`・`.pagetray-version` の PR と起こし直しを先に済ませる。
 - **画面の URL**: アクターのプロフィールの画面の URL（`roster castlist …` と `roster incident timeline` が出す）は、callboard の物（`<callboard>/actors/<id>`。`cli/src/castlist.ts` の `callboardUrl`。既定は `http://127.0.0.1:8803`、`$ROSTER_CALLBOARD_URL` で替えられる）。castlist は 2.0.0 から画面を持たない。メッセージの記録の画面も、callboard の物（`http://127.0.0.1:8803/messages`。0.3.0 から）。ページの一覧も、callboard の物（`http://127.0.0.1:8803/pages/`。0.4.0 から。Key の画面は `/pages/?project=<状態の folder の名>&key=<Key>`）。pagetray は 2.0.0 から画面を持たず、前の画面の URL（`http://127.0.0.1:8801/`・`/<project>/`・`/<project>/<Key>/`・`/messages`）は 404 を返す（前の URL から callboard へは移さない）。この repo の docs と skill と命令の字は、callboard の画面を指す。置いたページの URL（`http://127.0.0.1:8801/<状態の folder の名>/<Key>/…`）は、artifact-shelf が持つ物で、変わらない（AI-59 の前は pagetray が同じ口で持っていた）。
 
@@ -92,7 +92,7 @@ castlist と pagetray の画面をまとめるサーバー（Rust）は、別の
 
 AI の使用量（トークンと額）を、見る人が選んだ欄で見る画面（egui の WebAssembly）は、別の repo [hexascope](https://github.com/uraitakahito/hexascope) にある（[hexascope の docs](https://uraitakahito.github.io/hexascope/)）。castlist の `ListUsage`（`GET /api/usage`）を読むだけで、この repo の cli は hexascope を呼ばない。この repo が持つのは、起こす版と、[運用](/operations/#使用量を見る画面hexascope)の手引きだけ。
 
-- **合わせる版**: `.hexascope-version` に、起こす hexascope の版を `v<版>@<image の digest>` の形で書く（digest は hexascope の release にある。今は `v0.16.0`。0.4.0 までは前の名 usagescope で、版の file も `.usagescope-version` だった）。DevOps Engineer 担当は、この版で起こす。この file を読む試験は無い（hexascope を相手にしたつなぎの試験は、この repo に無い）。
+- **合わせる版**: `.hexascope-version` に、起こす hexascope の版を `v<版>@<image の digest>` の形で書く（digest は hexascope の release にある。今は `v0.16.1`。0.4.0 までは前の名 usagescope で、版の file も `.usagescope-version` だった）。DevOps Engineer 担当は、この版で起こす。この file を読む試験は無い（hexascope を相手にしたつなぎの試験は、この repo に無い）。
 - **hexascope を上げる時**: hexascope で release を出す（hexascope の docs の「[release を出す](https://uraitakahito.github.io/hexascope/release.html)」）→ この repo で `.hexascope-version` を新しい版と digest にする PR を出す → [運用](/operations/#使用量を見る画面hexascope)の「版を上げる」で container を作り直す。castlist の版も上がる時は、`.castlist-version` の PR と起こし直しを先に済ませる。
 
 ## Archify（図を描く道具）とのつなぎ
