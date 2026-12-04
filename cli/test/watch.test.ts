@@ -70,7 +70,8 @@ describe('roster watch pr', () => {
     const s = prSeat({ 'pr checks': [checks(8, 'pending', 'pending'), checks(1, 'pass', 'fail', 'pending', 'cancel')] });
     const r = await watchPr(s.ctx, PR);
     expect(r.code).toBe(WATCH_EXIT.failed);
-    expect(r.lines).toEqual(['落ちた: c2（https://x/2）・c4（https://x/4）', 'ほかの check: 通った 1・まだ 1（20 秒）']);
+    // 取り消し（cancel）は落ちたに数え、名の横に「取り消し」と書き分ける（runner が取れない回を、試験の落ちと読み違えない。t-pb7b）。
+    expect(r.lines).toEqual(['落ちた: c2（https://x/2）・c4（取り消し・https://x/4）', 'ほかの check: 通った 1・まだ 1（20 秒）']);
     expect(s.records()[0]?.result).toBe('failed');
   });
 

@@ -51,6 +51,31 @@ roster watch pr <PR の URL> --timeout 0  # 今の様子を 1 回見て、待た
 - **流し直した直後の「落ちた」**: `watch pr` は、落ちた check（link の `/actions/runs/<回>/job/<job>`）の job の試みより回の試み（`run_attempt`）が新しく、回が終わっていなければ（流し直し中）、「落ちた」でなく「まだ」と見る。同じ試みの中でほかの job がまだ動いているだけなら、今までどおり 10 で終える（`gh run rerun --failed` の直後に起こした見張りが、前の試みの落ちた check を見て 10 で終えないため）。
 - 終わった見張り 1 回につき 1 行が、状態の folder の `watch.jsonl` に残る（始めた時刻とかかった秒を持つ。[決まりの記録](/protocol/)）。課題ごとに、CI を何分待ったかを後から数えられる。途中で止められた見張り（席が閉じた・担当が止めた）は残らない。
 
+## レビューの後の CI と merge（roster ship）
+
+`roster ship <PR の URL>` は、レビューの判定の後の「PR の CI を待つ → みな通った時だけ merge → main の workflow を待つ」を 1 つにまとめる（t-pb7b）。担当は判定を読んだ回に裏で起こして手を止め、終わった時に 1 度だけ起こされる（`roster watch pr`・`roster pr merge`・`roster watch main` を順に打つと、そのたびに担当の model が起こされる）。`roster pr merge` は CI を見ないので、CI の確かめはこの命令が持つ。
+
+- **待つ前に確かめる**: `roster pr merge` と同じ確かめ（役・名指した PR の持ち主・開いている・draft でない・いちばん新しい判定・見た commit と今の head）を、CI を待つ前に通す。断る時は待たずに 1。merge の直前にも、もう 1 度通す（待つ間の push・判定の見直しを止める）。
+- **みな通った時だけ merge**: PR の CI は `roster watch pr` と同じ見張りで待つ（全体の長さのうち 30 分まで）。0（通った）の時だけ merge する。落ちた・取り消し（落ちたの行に「取り消し」と書く）・check が付いていない・長さを過ぎた・見張れない時は merge しない。
+- **merge したかは PR の state で決める**: merge を打った後、PR の state を読み（読めなければ 5 秒空けて 4 度まで）、MERGED の時だけ merge した道へ進む。merge の命令が落ちても（GitHub の 5xx など）merge 済みなら進み、命令が通っても OPEN のまま（merge queue に積んだだけ）なら、merge していない（1）で終わる。state を読めなければ 13（分からない）。
+- **merge の後は main を待つ**: `roster watch main` と同じ見張りで、全体の残りの長さ待つ。ここからの誤りは、みな merge した終わり方（12）にする。
+- **長さ**: `--timeout` は全体の長さ（既定 50 分）。担当の session のキャッシュが 1 時間で切れる前に起こすため。
+
+| 終了コード | merge | 意味 |
+|---|---|---|
+| 0 | した | CI が通り、main の workflow も通った |
+| 11 | した | main の workflow が落ちた |
+| 12 | した | main の workflow を見張れなかった |
+| 21 | した | main の workflow が長さの内に終わらなかった |
+| 31 | した | main で動いた workflow が無い |
+| 10 | していない | PR の CI が落ちた（取り消しも含む） |
+| 20 | していない | PR の CI が長さの内に終わらなかった |
+| 30 | していない | PR に check が付いていない（通ったのではない） |
+| 1 | していない | 始める前・merge の直前の確かめで断った、merge を断られた、merge queue に積んだだけ、PR の CI を見張れない |
+| 13 | 分からない | merge を打った後に、PR の state を読めなかった（`gh pr view <URL> --json state` で見て、MERGED なら `roster watch main`、OPEN なら `roster ship` を打ち直す） |
+
+出力の最後の行に、次に打つ命令が出る。中の見張りは `watch.jsonl` に `pr`・`main` の行を書き、足して `ship` の行（終了コードと merge したか）を 1 つ書く。`ship` の行の秒は中の `pr`・`main` の行と重なるので、CI を待った時間を足す時は `ship` の行を外す。
+
 ## push の前の確かめ（roster push）
 
 担当の push は `roster push` で打つ（2026-11-28 t-fcp8。監査 audit-2 の R15。確かめと `git commit`・`git push` を 1 行に続け、確かめが落ちたまま push した件が 2 日で 4 件あった）。`roster push` は、repo の設定に宣言した確かめ（[設定](/configuration/#push-の前の確かめpush)）をみな流し、みな通った時だけ、確かめた commit を push する。確かめは数十秒かかりうるので、担当は `roster watch` と同じく**裏で起こして**手を止める。担当の席の素の `git push` は guard が止める（branch を消すだけの push は通す。[決まり](/protocol/)）。
@@ -132,7 +157,7 @@ roster push --no-checks "<訳>"    # push する commit に宣言が無い時だ
 
 計画・提案・PR を、書いた者から離れた目で見るのは Staff Engineer 担当。席は、課題の担当がレビューを頼んだ時に、頼みの命令（`roster ask review`）がその課題の隣に起こす。頼みと判定は、TPM 担当を通らず、課題の担当と席の間をじかに届く（決まりは `skill-sets/core/.claude/skills/_shared/protocol.md` の「レビュー」）。Product Manager の手は、ふだんは無い。
 
-- **PR は、みなレビューを受ける**（Dependabot の PR・文書の食い違いだけを直す PR も）。merge は `roster pr merge` で打ち、判定が届くまでと、判定の後に足した commit の見直しが返るまでは通らない。版上げ・CHANGELOG・文書・lock だけの PR は、軽い見方（`--light`）で頼める。
+- **PR は、みなレビューを受ける**（Dependabot の PR・文書の食い違いだけを直す PR も）。merge は `roster pr merge`（か `roster ship`）で打ち、判定が届くまでと、判定の後に足した commit の見直しが返るまでは通らない。版上げ・CHANGELOG・文書・lock だけの PR は、軽い見方（`--light`）で頼める。
 - **計画・提案のレビューを必ず受けさせたい課題**は、TPM 担当に頼む時にそう言う（「この課題はレビューを受けさせて」）。TPM 担当が依頼書に「レビューを受ける」と書き、担当は計画・提案も必ず頼む。言わなければ、計画・提案は担当が要ると見た時だけ頼む。
 - 頼まれると、cmux に `レビュー <課題の Key>: <見る物>`（`レビュー t-uepv: PR #180` など）の居場所ができる。題の下に見てほしい所が出て、左の端に紫の帯（帯の色は役割ごと。[居場所の色](/protocol/#居場所の色)）が付くので、その色でサイドバーのほかの担当の席と分かる。同じ席に次の頼みが届くと、題と説明はその頼みに替わる。Staff Engineer 担当は見る物と依頼書を読み、レビューのページ（callboard のページの一覧で、役割 `staff-engineer`・種類 `review`）を置いて返す。課題管理の課題には「レビュー」の記録が付く。
 - レビューは助言で、受けるかは課題の担当が決める。担当が「直すべき」を受けない時だけ TPM 担当に上がり（`roster ask tpm --review <番号>`）、範囲・優先・設計の好みに関わる物は、TPM 担当が Product Manager に聞く。受けずに進めると決まったら、TPM 担当か Product Manager が `roster review allow <番号> --note "<決めたこと>"` で記録し、`roster pr merge` が通るようになる。TPM 担当は、上がってこないレビューのメッセージを受け取らない。

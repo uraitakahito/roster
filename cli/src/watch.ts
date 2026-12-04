@@ -40,6 +40,8 @@ export type Look =
 export interface Named {
   name: string
   url?: string
+  /** 落ちたのでなく、取り消された（PR の check の bucket が cancel。runner が取れない・concurrency・人が止めた）。 */
+  cancelled?: true
 }
 
 /** 聞き直しても変わらない誤りの字（gh の stderr）: PR・repo が無い、認証や権限が無い。 */
@@ -91,7 +93,7 @@ export function lookChecks(exec: Exec, pr: PrRef): Look {
   const failed = of('fail', 'cancel');
   const pending = checks.length - of('pass', 'skipping', 'fail', 'cancel').length;
   if (failed.length > 0) {
-    return { state: 'failed', failed: failed.map(c => ({ name: c.name ?? '（名無し）', ...(c.link ? { url: c.link } : {}) })), passed: of('pass', 'skipping').length, pending };
+    return { state: 'failed', failed: failed.map(c => ({ name: c.name ?? '（名無し）', ...(c.link ? { url: c.link } : {}), ...(c.bucket === 'cancel' ? { cancelled: true as const } : {}) })), passed: of('pass', 'skipping').length, pending };
   }
   if (pending > 0) return { state: 'pending', done: checks.length - pending, total: checks.length };
   return { state: 'passed', total: checks.length };
@@ -269,4 +271,7 @@ export function span(seconds: number): string {
 }
 
 /** 落ちた物の並び（名と URL）。 */
-export const namedList = (items: Named[]): string => items.map(f => (f.url === undefined ? f.name : `${f.name}（${f.url}）`)).join('・');
+export const namedList = (items: Named[]): string => items.map((f) => {
+  const notes = [...(f.cancelled === true ? ['取り消し'] : []), ...(f.url === undefined ? [] : [f.url])];
+  return notes.length === 0 ? f.name : `${f.name}（${notes.join('・')}）`;
+}).join('・');

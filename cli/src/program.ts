@@ -22,7 +22,8 @@ import { PAGE_KINDS, pageDelete, pageImport, pageList, pagePath, pagePut, pageRe
 import { mailArm, mailCheck, mailClaim, mailGate, mailLeft, mailPrompt, mailRelease, mailWait, WAIT_STEP, type StepResult, type WaitResult } from './commands/mail.ts';
 import { registerMessages } from './commands/register.ts';
 import { replyLanguageCheck } from './commands/reply-language.ts';
-import { registerPr } from './commands/pr.ts';
+import { methodOf, registerPr, type MergeMethod } from './commands/pr.ts';
+import { ship } from './commands/ship.ts';
 import { registerReview } from './commands/review.ts';
 import { hello, inboxNow } from './commands/role-side.ts';
 import { seatAdd, seatBrief, seatClose, seatDismiss, seatNotify } from './commands/seat.ts';
@@ -168,6 +169,16 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
     .option('--repo <owner/repo>', 'この repo を読めるかで見る（無ければ、API が応えるかで見る）')
     .option(...timeout('github'))
     .action(async (options: { repo?: string, timeout?: string }) => watched(await watchGithub(createContext(), { ...(options.repo === undefined ? {} : { repo: options.repo }), ...(options.timeout === undefined ? {} : { timeout: Number(options.timeout) }) })));
+  program.command('ship <url>').description('レビューの後の「PR の CI を待つ → みな通った時だけ merge → main の workflow を待つ」を 1 つにまとめる（裏で起こして手を止める。待つ前と merge の直前に roster pr merge と同じ確かめを通す。終了コード: merge していない 1 断った・10 CI が落ちた・20 長さを過ぎた・30 check が付いていない／merge した 0 main も通った・11 main が落ちた・12 main を見張れない・21 main が長さを過ぎた・31 main の workflow が無い／13 merge したか分からない）')
+    .option('--timeout <分>', `全体の長さ（分。既定は ${WATCH_MINUTES.ship}。PR の CI はそのうち ${WATCH_MINUTES.pr} 分まで、main の workflow は残りの全部）`)
+    .option('--merge', 'merge の commit を作る')
+    .option('--squash', 'squash して merge する')
+    .option('--rebase', 'rebase して merge する')
+    .option('--not-mine <訳>', '自分の課題の物でない PR を、訳を書いて見張り、merge する（無ければ、PR の head の branch が <課題の Key>/ で始まらず題にも Key が無い PR は止める）')
+    .action(async (url: string, options: Partial<Record<MergeMethod, boolean>> & { timeout?: string, notMine?: string }) => {
+      const method = methodOf(options);
+      watched(await ship(createContext(), url, { ...(options.timeout === undefined ? {} : { timeout: Number(options.timeout) }), ...(method === undefined ? {} : { method }), ...(options.notMine === undefined ? {} : { notMine: options.notMine }) }));
+    });
   program.command('push').description('repo に宣言した確かめ（push する commit の .claude/roles/config.jsonc の push の欄。branch が一覧を変えていれば、main と分かれた所からの差を出す）をみな流し、みな通った時だけ、確かめた commit を origin の同じ名の branch へ push する（裏で起こして手を止める。終了コード: 0 push した・10 確かめが落ちた・1 断った・2 git fetch か git push が落ちた（fetch なら確かめは流していない））')
     .option('--tag <tag>', 'release の tag を push する（確かめは流さない。tag の commit が origin の既定の branch に在る時だけ）')
     .option('--force-with-lease', 'rebase した branch を、remote が動いていない時だけ上書きする（--force は受けない）')

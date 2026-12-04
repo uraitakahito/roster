@@ -1,0 +1,208 @@
+// roster ship: レビューの後の「PR の CI を待つ → みな通った時だけ merge → main の workflow を待つ」を 1 つの命令にまとめる（t-pb7b）。
+// 担当は判定を読んだ回に、この命令を裏で起こして手を止める。終わると 1 度だけ起こされ、終了コードで merge したかと結果が分かる。
+// 見張りは roster watch pr・roster watch main と同じ物を使い、merge は roster pr merge と同じ確かめ（prepareMerge）を、待つ前と merge の直前の 2 度通す。
+// roster pr merge は CI を見ない（judgeMerge は判定と head だけ）ので、「CI がみな通った」をここで確かめてから merge する。
+// merge したかは、gh pr merge の終了コードでなく、PR の state（MERGED）で決める（5xx で落ちても merge 済みのことがあり、merge queue では 0 でも OPEN のまま）。
+import type { Context } from '../context.ts';
+import { envOf } from '../env.ts';
+import { TpmError } from '../skill-sets.ts';
+import { span } from '../watch.ts';
+import { mergedLines, prepareMerge, runMerge, type MergeMethod, type MergePlan } from './pr.ts';
+import { WATCH_EXIT, WATCH_LOG, WATCH_MINUTES, watchMain, watchPr, type WatchOptions, type WatchRecord, type WatchResult } from './watch.ts';
+
+/**
+ * roster ship の終了コード。merge した後の終わり方は 0・11・12・21・31 だけ、merge していない終わり方は 1・10・20・30 だけ、
+ * merge したか分からない時は 13 にする（担当がコードだけで merge したかを読めるように）。
+ */
+export const SHIP_EXIT = {
+  /** CI が通り、merge し、main の workflow も通った。 */
+  passed: 0,
+  /** merge していない: 始める前の確かめで断った・merge を断られた・積んだだけ（merge queue）・PR の CI を見張れない。 */
+  error: 1,
+  /** merge していない: PR の CI が落ちた（取り消しも含む）。 */
+  failed: 10,
+  /** merge した: main の workflow が落ちた。 */
+  mainFailed: 11,
+  /** merge した: main の workflow を見張れなかった。 */
+  mainError: 12,
+  /** merge したか分からない: merge を打った後に、PR の state を読めなかった。 */
+  unknown: 13,
+  /** merge していない: PR の CI が長さの内に終わらなかった。 */
+  timeout: 20,
+  /** merge した: main の workflow が長さの内に終わらなかった。 */
+  mainTimeout: 21,
+  /** merge していない: PR に check が付いていない（通ったのではない）。 */
+  none: 30,
+  /** merge した: main で動いた workflow が無い。 */
+  mainNone: 31,
+} as const;
+
+/** 終了コードから、記録（watch.jsonl の ship の行）の結果の字へ（無い物は invalid）。 */
+const RESULT_OF: Readonly<Partial<Record<number, WatchRecord['result']>>> = {
+  [SHIP_EXIT.passed]: 'passed',
+  [SHIP_EXIT.failed]: 'failed',
+  [SHIP_EXIT.mainFailed]: 'failed',
+  [SHIP_EXIT.timeout]: 'timeout',
+  [SHIP_EXIT.mainTimeout]: 'timeout',
+  [SHIP_EXIT.none]: 'none',
+  [SHIP_EXIT.mainNone]: 'none',
+};
+
+/** PR の CI を見張る長さの上限（分）。全体の残りがこれより短ければ、残りだけ。 */
+const PR_MINUTES = WATCH_MINUTES.pr;
+/** merge を打った後に PR の state を読む回数と間（GitHub の 5xx・merge の直後の古い state を待つ）。 */
+export const STATE_TRIES = 4;
+const STATE_GAP_MS = 5_000;
+
+/** roster ship の旗。 */
+export interface ShipOptions {
+  /** 全体の長さ（分。既定 50。担当の session のキャッシュが 1 時間で切れる前に起こすため）。 */
+  timeout?: number
+  method?: MergeMethod
+  notMine?: string
+}
+
+/** PR の見張りの終了コードを、roster ship の merge していない終わり方に移す。 */
+function beforeMerge(code: number): number {
+  switch (code) {
+    case WATCH_EXIT.failed: return SHIP_EXIT.failed;
+    case WATCH_EXIT.timeout: return SHIP_EXIT.timeout;
+    case WATCH_EXIT.none: return SHIP_EXIT.none;
+    default: return SHIP_EXIT.error;
+  }
+}
+
+/** main の見張りの終了コードを、roster ship の merge した終わり方に移す。 */
+function afterMerge(code: number): number {
+  switch (code) {
+    case WATCH_EXIT.passed: return SHIP_EXIT.passed;
+    case WATCH_EXIT.failed: return SHIP_EXIT.mainFailed;
+    case WATCH_EXIT.timeout: return SHIP_EXIT.mainTimeout;
+    case WATCH_EXIT.none: return SHIP_EXIT.mainNone;
+    default: return SHIP_EXIT.mainError;
+  }
+}
+
+/** 終わった時の次の手（最後の 1 行）。 */
+function nextStep(code: number, url: string): string {
+  const read = (side: string) => `落ちた行の URL の回を gh run view <回の id> --log-failed で読み（${side}）、protocol.md の「たまに落ちる試験」のとおり、揺れなら 1 度だけ流し直す`;
+  switch (code) {
+    case SHIP_EXIT.passed: return `次: roster report merged --pr ${url} --note "<一言>"`;
+    case SHIP_EXIT.mainNone: return `次: roster report merged --pr ${url} --note "<一言>"（main で動く workflow が無いのが正しいかも一言に書く）`;
+    case SHIP_EXIT.failed: return `次: merge していない。${read('PR の check')}。直したら見直しを頼み、roster ship を打ち直す`;
+    case SHIP_EXIT.mainFailed: return `次: merge した。${read('main の workflow')}。済んだら roster report merged`;
+    case SHIP_EXIT.mainError: return `次: merge した。roster watch main ${url} を打ち直し、見張れなければ roster ask tpm`;
+    case SHIP_EXIT.unknown: return `次: merge したか分からない。gh pr view ${url} --json state で state を見て、MERGED なら roster watch main ${url}、OPEN なら roster ship ${url} を打ち直す`;
+    case SHIP_EXIT.timeout: return `次: merge していない。roster ship ${url} をもう 1 度。2 度続けて過ぎたら roster ask tpm`;
+    case SHIP_EXIT.mainTimeout: return `次: merge した。roster watch main ${url} を裏で起こして待つ`;
+    case SHIP_EXIT.none: return `次: merge していない。repo に PR で動く workflow が在るはずなら、roster ship ${url} をもう 1 度`;
+    default: return '次: merge していない。上の訳を直してから打ち直す';
+  }
+}
+
+/** PR の state を読む（読めなければ、間を空けて STATE_TRIES 回まで読み直す。読めなければ undefined）。MERGED が見えたらすぐ返す。 */
+async function readState(ctx: Context, url: string): Promise<string | undefined> {
+  let last: string | undefined;
+  for (let i = 0; i < STATE_TRIES; i++) {
+    if (i > 0) await ctx.sleep(STATE_GAP_MS);
+    const r = ctx.exec('gh', ['pr', 'view', url, '--json', 'state', '-q', '.state']);
+    const state = r.status === 0 ? r.stdout.trim() : '';
+    if (state === 'MERGED') return state;
+    if (state !== '') last = state;
+  }
+  return last;
+}
+
+/**
+ * レビューの後の CI を待ち、みな通った時だけ merge し、main の workflow を待つ。
+ * 始める前の確かめ（役・自分の PR か・判定・head・方法）で断る時は、待たずに TpmError（終了コード 1）。
+ */
+export async function ship(ctx: Context, url: string, options: ShipOptions = {}): Promise<WatchResult> {
+  const total = options.timeout ?? WATCH_MINUTES.ship;
+  if (!Number.isFinite(total) || total <= 0) throw new TpmError('--timeout は、0 より大きい分にしてください');
+  const notMine = options.notMine === undefined ? {} : { notMine: options.notMine };
+  const first = prepareMerge(ctx, url, { ...notMine, ...(options.method === undefined ? {} : { method: options.method }) }, 'roster ship');
+  const start = ctx.now().getTime();
+  const elapsed = (): number => (ctx.now().getTime() - start) / 60_000;
+  // 長さを過ぎた・付いていない時の行の「もう 1 度」は、merge の前（PR の見張り）だけ roster ship を書く。merge の後（main）は roster watch main のまま。
+  const watchOptions = (minutes: number, again?: string): WatchOptions => ({ timeout: Math.max(0, minutes), ...(again === undefined ? {} : { again }), ...notMine });
+  const finish = (code: number, lines: string[], merged: boolean | undefined): WatchResult => {
+    const seconds = Math.round((ctx.now().getTime() - start) / 1000);
+    const key = envOf(ctx.env, 'KEY');
+    const role = envOf(ctx.env, 'ROLE');
+    const record: WatchRecord = {
+      at: new Date(start).toISOString(),
+      kind: 'ship',
+      target: first.url,
+      result: RESULT_OF[code] ?? 'invalid',
+      code,
+      polls: 0,
+      seconds,
+      ...(merged === undefined ? {} : { merged }),
+      ...(key === undefined ? {} : { key }),
+      ...(role === undefined ? {} : { role }),
+    };
+    try {
+      ctx.state.append(WATCH_LOG, record);
+    }
+    catch {
+      // 記録を書けなくても、終了コード（merge したか）は変えない。
+    }
+    return { code, lines: [...lines, `（roster ship: ${span(seconds)}）`, nextStep(code, first.url)] };
+  };
+  const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+
+  // 1. PR の CI を待つ。みな通った（passed）時だけ先へ進む。
+  let pr: WatchResult;
+  try {
+    pr = await watchPr(ctx, first.url, watchOptions(Math.min(PR_MINUTES, total), `roster ship ${first.url}`));
+  }
+  catch (e) {
+    if (!(e instanceof TpmError)) throw e;
+    return finish(SHIP_EXIT.error, [e.message, 'merge していない'], false);
+  }
+  if (pr.code !== WATCH_EXIT.passed) return finish(beforeMerge(pr.code), [...pr.lines, 'merge していない'], false);
+
+  // 2. merge の直前に、もう 1 度確かめる（CI を待つ間の push・判定の見直しを止める）。gh の読み誤りに備えて 1 度だけやり直す。方法は始めに決めた物。
+  let plan: MergePlan | undefined;
+  let refused = '';
+  for (let i = 0; i < 2 && plan === undefined; i++) {
+    try {
+      plan = prepareMerge(ctx, first.url, { ...notMine, method: first.method }, 'roster ship');
+    }
+    catch (e) {
+      if (!(e instanceof TpmError)) throw e;
+      refused = e.message;
+      if (i === 0) await ctx.sleep(STATE_GAP_MS);
+    }
+  }
+  if (plan === undefined) return finish(SHIP_EXIT.error, [...pr.lines, refused, 'merge していない'], false);
+
+  // 3. merge を打ち、PR の state で merge したかを決める。
+  const merged: string[] = [];
+  let mergeError: string | undefined;
+  try {
+    runMerge(ctx, plan);
+  }
+  catch (e) {
+    if (!(e instanceof TpmError)) throw e;
+    mergeError = e.message;
+  }
+  const state = await readState(ctx, plan.url);
+  if (state === undefined) return finish(SHIP_EXIT.unknown, [...pr.lines, ...(mergeError === undefined ? [] : [mergeError]), `merge を打ったが、PR の state を ${STATE_TRIES} 度読めなかった（merge したか分からない）`], undefined);
+  if (state !== 'MERGED') {
+    const why = mergeError ?? `gh pr merge は通ったが、PR は ${state} のまま（merge queue に積んだだけか、まだ merge されていない）`;
+    return finish(SHIP_EXIT.error, [...pr.lines, why, 'merge していない'], false);
+  }
+  if (mergeError !== undefined) merged.push(`gh pr merge は落ちたが、PR は merge 済みだった（${mergeError}）`);
+  merged.push(...mergedLines(plan));
+
+  // 4. main の workflow を、全体の残りの長さで待つ。ここからは merge 済みなので、どの誤りも merge した終わり方（12）にする。
+  try {
+    const main = await watchMain(ctx, plan.url, watchOptions(total - elapsed()));
+    return finish(afterMerge(main.code), [...pr.lines, ...merged, ...main.lines], true);
+  }
+  catch (e) {
+    return finish(SHIP_EXIT.mainError, [...pr.lines, ...merged, `main の workflow を見張れない: ${message(e)}`], true);
+  }
+}

@@ -15,8 +15,8 @@ import { findFlaky } from './flaky.ts';
  */
 export const WATCH_EXIT = { passed: 0, error: 1, failed: 10, timeout: 20, none: 30 } as const;
 
-/** 見張りの種類。 */
-export type WatchKind = 'pr' | 'main' | 'tag' | 'github';
+/** 見張りの種類（ship は roster ship。PR の CI と main の workflow を続けて見張る）。 */
+export type WatchKind = 'pr' | 'main' | 'tag' | 'github' | 'ship';
 
 /** 見張りの結果（出す行と終了コード）。 */
 export interface WatchResult {
@@ -30,10 +30,12 @@ export interface WatchOptions {
   timeout?: number
   /** 自分の課題の物でない PR を見張る訳（pr・main だけ。付ければ、PR が担当の物かを確かめない。own-pr.ts）。 */
   notMine?: string
+  /** 長さを過ぎた・付いていない時の行に書く、もう 1 度打つ命令（pr・main だけ。無ければ roster watch pr|main <URL>。roster ship が自分の命令を書く）。 */
+  again?: string
 }
 
 /** 既定の長さ（分）。 */
-export const WATCH_MINUTES: Readonly<Record<WatchKind, number>> = { pr: 30, main: 30, tag: 30, github: 120 };
+export const WATCH_MINUTES: Readonly<Record<WatchKind, number>> = { pr: 30, main: 30, tag: 30, github: 120, ship: 50 };
 
 /** 聞く間（ミリ秒）: 初めの間・延ばす倍率・長くてもこの間。 */
 const FIRST_MS = 20_000;
@@ -56,6 +58,8 @@ export interface WatchRecord {
   target: string
   /** 結果（Look の state。長さを過ぎた時は timeout）。 */
   result: Look['state'] | 'timeout'
+  /** roster ship が merge したか（ship の行だけ）。 */
+  merged?: boolean
   code: number
   /** 聞いた回数。 */
   polls: number
@@ -169,7 +173,7 @@ function prOf(url: string): PrRef {
 export function watchPr(ctx: Context, url: string, options: WatchOptions = {}): Promise<WatchResult> {
   const pr = prOf(url);
   const note = ownPr(ctx, pr.url, 'OPEN', 'roster watch pr', options);
-  return watch(ctx, { kind: 'pr', target: pr.url, look: () => lookPr(ctx, pr), streak: STREAK, settle: false, noun: 'check', again: `roster watch pr ${pr.url}` }, options)
+  return watch(ctx, { kind: 'pr', target: pr.url, look: () => lookPr(ctx, pr), streak: STREAK, settle: false, noun: 'check', again: options.again ?? `roster watch pr ${pr.url}` }, options)
     .then(result => withFlaky(ctx, result, pr, 'pr', options))
     .then(result => withNote(note, result));
 }
@@ -197,7 +201,7 @@ async function withFlaky(ctx: Context, result: WatchResult, pr: PrRef, where: 'p
 export function watchMain(ctx: Context, url: string, options: WatchOptions = {}): Promise<WatchResult> {
   const pr = prOf(url);
   const note = ownPr(ctx, pr.url, 'MERGED', 'roster watch main', options);
-  return watch(ctx, { kind: 'main', target: pr.url, look: () => lookMain(ctx.exec, pr, ctx.now()), streak: STREAK, settle: true, noun: 'main の workflow', again: `roster watch main ${pr.url}` }, options)
+  return watch(ctx, { kind: 'main', target: pr.url, look: () => lookMain(ctx.exec, pr, ctx.now()), streak: STREAK, settle: true, noun: 'main の workflow', again: options.again ?? `roster watch main ${pr.url}` }, options)
     .then(result => withFlaky(ctx, result, pr, 'main', options))
     .then(result => withNote(note, result));
 }
