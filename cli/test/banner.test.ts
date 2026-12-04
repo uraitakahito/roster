@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { decide, DEFAULT_BANNER, toBannerConfig } from '../src/banner.ts';
 import { bannerCheck, bannerHook, bannerLog, bannerSetup, hookCommand, hookEntry } from '../src/commands/banner.ts';
 import { wait, waitFile } from '../src/commands/messages.ts';
@@ -13,6 +13,10 @@ import type { Exec } from '../src/exec.ts';
 import { TPM_TITLE } from '../src/protocol.ts';
 import { writeRole } from '../src/roster.ts';
 import { BRIEF, world } from './helpers.ts';
+import { PROCESS_TIMEOUT } from './limits.ts';
+
+// banner の hook として bin/roster を実の process で起こすので、重い時は CPU の順番待ちで 5 秒を越えうる。限りは limits.ts（AI-68）。
+vi.setConfig({ testTimeout: PROCESS_TIMEOUT });
 
 const cli = realpathSync(join(import.meta.dirname, '..'));
 const root = join(cli, '..');

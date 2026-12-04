@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { PROCESS_TIMEOUT } from './limits.ts';
 
-// 待つ sh と node の process を起こして終わりを待つので、重い時は CPU の順番待ちで 5 秒を越える。限りは limits.ts（AI-68）。
+// 待つ sh と node の process を起こして終わりを待つので、重い時は CPU の順番待ちで 5 秒を越える（空振りの間を空ける試験は、空いた時も 5 秒を越える）。限りは limits.ts（AI-68）。
 vi.setConfig({ testTimeout: PROCESS_TIMEOUT });
 
 const cli = realpathSync(join(import.meta.dirname, '..'));

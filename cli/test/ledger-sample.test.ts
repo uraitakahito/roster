@@ -7,9 +7,13 @@ import { spawnSync } from 'node:child_process';
 import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { withoutRosterEnv } from '../src/env.ts';
 import { parseJsonc } from '../src/jsonc.ts';
+import { PROCESS_TIMEOUT } from './limits.ts';
+
+// git と bin/roster を実の process で起こすので、重い時は CPU の順番待ちで 5 秒を越えうる。限りは limits.ts（AI-68）。
+vi.setConfig({ testTimeout: PROCESS_TIMEOUT });
 
 const sample = process.env.LEDGER_MIGRATE_SAMPLE;
 const keep = process.env.LEDGER_MIGRATE_KEEP;

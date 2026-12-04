@@ -5,6 +5,10 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import type { Context } from '../src/context.ts';
 import { ensurePlace, withRepoLock } from '../src/review-place.ts';
+import { PROCESS_TIMEOUT } from './limits.ts';
+
+// lock を持つ node の process を起こし、居なくなるのを待つので、重い時は CPU の順番待ちで 5 秒を越えうる。限りは limits.ts（AI-68）。
+vi.setConfig({ testTimeout: PROCESS_TIMEOUT });
 
 /** どの process にも当たらない pid（macOS の pid の上限 99998・Linux の pid_max 4194304 を越える）。切られた roster の pid に使う。 */
 const DEAD = 1_073_741_823;
@@ -82,5 +86,5 @@ describe('古い lock の取り直し（AI-65）', () => {
     expect(overlapped).toBe(false);
     // 手放した後に、lock も途中の folder も残らない。
     expect(readdirSync(place).filter(name => name.startsWith('.lock-r'))).toEqual([]);
-  }, 20_000);
+  });
 });

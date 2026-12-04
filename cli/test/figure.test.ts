@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpath
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { figureEmbed, figureGuide, figureId, figureName, figureShot, figureSetup, figureValidate, isPlacementFix, outOf } from '../src/commands/figure.ts';
 import type { Context } from '../src/context.ts';
 import type { Exec, ExecResult } from '../src/exec.ts';
@@ -12,6 +12,10 @@ import { flawLine, readFlaws } from '../src/figure/check.ts';
 import { fitFigure, scaleOf, textWidth, viewBoxOf } from '../src/figure/fit.ts';
 import { tidySvg } from '../src/figure/tidy.ts';
 import { world } from './helpers.ts';
+import { PROCESS_TIMEOUT } from './limits.ts';
+
+// Chrome の shim を sh の process で起こす試験があるので、重い時は CPU の順番待ちで 5 秒を越えうる。限りは limits.ts（AI-68）。
+vi.setConfig({ testTimeout: PROCESS_TIMEOUT });
 
 /** Archify v3.3.2 が出した workflow の SVG（明るい用）。埋め込みの字形・CSS・NOTICE の文は、試験のため短い置き字に縮めてある。 */
 const FIXTURE = readFileSync(join(import.meta.dirname, 'fixtures', 'archify', 'workflow-light.svg'), 'utf8');

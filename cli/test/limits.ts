@@ -1,9 +1,11 @@
 // 試験の時間の限り（AI-68。Product Manager が決めた案 A）。
 // 限りは、止まった試験を見つけるための物。速さを測る物ではない。
-// 実の process（git・roster の命令・Chrome）を起こして終わりを待つ試験は、機械が重い時（10 コアに load 60〜116）、
+// 実の process（git・bin/roster・node・sh・Chrome）を起こして終わりを待つ試験は、機械が重い時（10 コアに load 60〜116）、
 // CPU の順番待ちだけで既定の 5 秒（Chrome の試験は 60 秒）を越えて落ちた。試験の中からは除けない。
-// そういう試験の file だけ、頭で vi.setConfig({ testTimeout: PROCESS_TIMEOUT }) を打ち、訳を注に書く。
-// process を起こさない試験は 5 秒のまま（遅くなれば、それは試験かコードの誤り）。
+// そういう試験を 1 つでも持つ file は、頭で vi.setConfig({ testTimeout: PROCESS_TIMEOUT }) を打ち、何の process を起こすかを注に書く。
+// 持たない file には打たない（5 秒を越えたら、試験かコードの誤りを探す）。
+// 試験の中でわざと待つ（間を空けて試し直す・切れるのを待つ）試験は、待つ長さに合わせた限りを試験ごとに書く。
+// file に PROCESS_TIMEOUT を打った file では、試験ごとの限りをそれより短くしない。
 
 /** 実の git・roster の process を起こして待つ試験の限り（ミリ秒）。重い時の測りで、空いている時の数倍（2.5〜6.6 秒）になった。 */
 export const PROCESS_TIMEOUT = 30_000;
