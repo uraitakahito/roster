@@ -3,9 +3,9 @@ name: nats-e2e
 on:
   push:
     branches: [main]
-    paths: [cli/**, nats/**, .node-version, .nats-version, .github/workflows/nats-e2e.yml]
+    paths: [cli/**, nats/**, .node-version, .nats-version, .github/workflows/nats-e2e.yml, .github/scripts/pull-image.sh]
   pull_request:
-    paths: [cli/**, nats/**, .node-version, .nats-version, .github/workflows/nats-e2e.yml]
+    paths: [cli/**, nats/**, .node-version, .nats-version, .github/workflows/nats-e2e.yml, .github/scripts/pull-image.sh]
 permissions:
   contents: read
 jobs:
@@ -14,10 +14,12 @@ jobs:
     runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v7
-      - name: image を、digest で取って起こす（127.0.0.1:4232）
+      - name: image を、digest で取る（registry の一時の誤りは取り直す）
+        run: .github/scripts/pull-image.sh "nats@$(cut -d@ -f2 .nats-version)"
+      - name: 取った image を起こす（127.0.0.1:4232）
         run: |
           pinned=$(cat .nats-version); version=${pinned%%@*}; digest=${pinned#*@}
-          docker run -d --name=e2e-nats -p 127.0.0.1:4232:4222 -v "$PWD/nats:/etc/nats:ro" "nats@$digest" -c /etc/nats/nats-server.conf
+          docker run -d --pull=never --name=e2e-nats -p 127.0.0.1:4232:4222 -v "$PWD/nats:/etc/nats:ro" "nats@$digest" -c /etc/nats/nats-server.conf
           # 起きた物の版が、書いた版と同じか（起動の記録の Version の行。字のまま比べる）。
           for _ in $(seq 1 40); do docker logs e2e-nats 2>&1 | grep -q 'Server is ready' && break; sleep 0.5; done
           docker logs e2e-nats 2>&1 | grep -F "Version:  ${version#v}"
@@ -37,5 +39,7 @@ jobs:
         env:
           ROSTER_E2E_NATS_URL: nats://127.0.0.1:4232
         run: pnpm exec vitest run test/mailroom-nats-e2e.test.ts
-      - if: always()
-        run: docker logs e2e-nats
+      - name: 起こした container の log を出す
+        if: always()
+        # 起きる前に落ちた回は container が無い。その時にこの段まで落ちて、落ちた所を見誤らせない（AI-72）。
+        run: docker logs e2e-nats || echo "(e2e-nats は起きていない)"
