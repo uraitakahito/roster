@@ -1,7 +1,7 @@
 ---
 name: ship-read
 description: roster ship が 10（PR の CI が落ちた）か 11（merge の後に main の workflow が落ちた）で終わった時に、落ちた job と step と誤りの行を読み、見立て（揺れらしい・取り消し・本当の落ち・分からない）を決まった形で 10 行ほどにまとめて返す。読むだけで、流し直し・merge・知らせは担当がする。
-when_to_use: roster ship が 10 か 11 で終わった後に、担当が Skill tool で 1 度呼ぶ（引数は PR の URL と、11 の時は main）。長い CI の log を担当の会話に入れずに、落ちた所を知るため。呼ばないのは、roster ship が 0・1・12・20・21・30・31 で終わった時（落ちた log が無い）・PR の CI を自分で直していて log の全部が要る時・Staff Engineer 担当と Auditor の居場所。
+when_to_use: roster ship が 10 か 11 で終わった後に、担当が Skill tool で 1 度呼ぶ（引数は PR の URL と、11 の時は main）。長い CI の log を担当の会話に入れずに、落ちた所を知るため。呼ばないのは、roster ship が 0・1・12・13・20・21・30・31 で終わった時（落ちた log が無い）・PR の CI を自分で直していて log の全部が要る時・Staff Engineer 担当と Auditor の居場所。
 user-invocable: false
 argument-hint: "<PR の URL> [main]"
 context: fork

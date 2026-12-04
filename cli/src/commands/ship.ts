@@ -85,12 +85,13 @@ function afterMerge(code: number): number {
 
 /** 終わった時の次の手（最後の 1 行）。 */
 function nextStep(code: number, url: string): string {
-  const read = (side: string) => `落ちた行の URL の回を gh run view <回の id> --log-failed で読み（${side}）、protocol.md の「たまに落ちる試験」のとおり、揺れなら 1 度だけ流し直す`;
+  // 落ちた所は、手伝い ship-reader（skill ship-read。Haiku・読むだけ）に読ませ、長い log を担当の会話に入れない。
+  const read = (side: string) => `落ちた所は skill ship-read を ${side === 'main' ? `${url} main` : url} で呼んで読み、protocol.md の「たまに落ちる試験」のとおり、揺れなら 1 度だけ流し直す`;
   switch (code) {
     case SHIP_EXIT.passed: return `次: roster report merged --pr ${url} --note "<一言>"`;
     case SHIP_EXIT.mainNone: return `次: roster report merged --pr ${url} --note "<一言>"（main で動く workflow が無いのが正しいかも一言に書く）`;
-    case SHIP_EXIT.failed: return `次: merge していない。${read('PR の check')}。直したら見直しを頼み、roster ship を打ち直す`;
-    case SHIP_EXIT.mainFailed: return `次: merge した。${read('main の workflow')}。済んだら roster report merged`;
+    case SHIP_EXIT.failed: return `次: merge していない。${read('pr')}。直したら見直しを頼み、roster ship を打ち直す`;
+    case SHIP_EXIT.mainFailed: return `次: merge した。${read('main')}。済んだら roster report merged`;
     case SHIP_EXIT.mainError: return `次: merge した。roster watch main ${url} を打ち直し、見張れなければ roster ask tpm`;
     case SHIP_EXIT.unknown: return `次: merge したか分からない。gh pr view ${url} --json state で state を見て、MERGED なら roster watch main ${url}、OPEN なら roster ship ${url} を打ち直す`;
     case SHIP_EXIT.timeout: return `次: merge していない。roster ship ${url} をもう 1 度。2 度続けて過ぎたら roster ask tpm`;
