@@ -86,7 +86,7 @@ roster report merge-request "<PR の URL>／CI: 緑／公開から <最も新し
 
 TPM 担当に【merge-request】が行き、状態が `回答待ち(TPM): merge` になる。
 
-- **判定の後に PR の head が変わったら**（自分の commit・`git merge origin/main`・Dependabot の rebase や作り直し）、1 から頼み直す（見た commit が今の head と違うと、TPM 担当の `roster pr merge` が断る）。
+- **判定の後に PR の head が変わったら**（自分の commit・`git merge origin/main`・Dependabot の rebase や作り直し）、1 から頼み直す（見た commit が今の head と違うと、TPM 担当の merge の命令（`roster ship`）が断る）。
 
 ## 5. 困ったら
 

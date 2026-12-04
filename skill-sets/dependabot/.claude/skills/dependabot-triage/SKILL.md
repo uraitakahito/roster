@@ -82,7 +82,7 @@ Sustaining Engineer 担当から届くメッセージ:
 
 | 見出し | すること |
 |---|---|
-| 【merge-request】 | CI が緑か（`gh pr checks`）、`release-age.ts` がまだ 0 か、差分が依頼のとおりか、本文のレビューの判定（`roster review list --key <Key>` でも見られる）を自分で見てから `roster pr merge <PR の URL> --<config.mergeMethod>`（repo の作法が違えばそれに従う。判定が無い・見た後に head が変わった PR は命令が断るので、担当にレビューを頼み直させる）。merge の commit を `roster notify "<repo>#<PR>" "merge した: <commit>"` で返す。 |
+| 【merge-request】 | CI が落ちていないか（`gh pr checks`。まだ動いているだけなら、`roster ship` が待つ）、`release-age.ts` がまだ 0 か、差分が依頼のとおりか、本文のレビューの判定（`roster review list --key <Key>` でも見られる）を自分で見てから `roster ship <PR の URL> --<config.mergeMethod>` を裏で起こして手を止める（repo の作法が違えばそれに従う。CI がみな通った時だけ merge し、main の workflow まで待つ。判定が無い・見た後に head が変わった PR は命令が待たずに断るので、担当にレビューを頼み直させる）。0・31 で終わったら、merge の commit（`gh pr view <PR の URL> --json mergeCommit -q .mergeCommit.oid`）を `roster notify "<repo>#<PR>" "merge した: <commit>"` で返す。10（CI が落ちた。merge していない）なら skill `ship-read` で読み、担当に直させる。11（merge の後に main が落ちた）なら `ship-read` を `<PR の URL> main` で読む。12・21（merge した。main を見張れない・長さを過ぎた）は `roster watch main <PR の URL>` を待ってから、merge の commit を同じく `roster notify` で返す（あなたは `roster report merged` を打たない）。ほかの終了コード（1・13・20・30）の次の手は、出力の最後の行と `/software-engineer` の 2。 |
 | 【ask-tpm】 | 答える（`roster notify`）。Product Manager の判断が要るなら、Product Manager に聞いてから答える。 |
 | 【ask-pm】 | Product Manager に、確認のページの URL と項目を伝える（その場で開いて見せる時だけ `roster show <URL>`）。答えを `roster answer` で返す（置き場の返事待ちの確認のページが「答えた」になる）。 |
 | 【not-yet】 | 時間の【not-yet】なら表の「待ち」に戻し、その担当は 5 と同じに閉じる。`rebase に … 分応じない` の【not-yet】なら、もう一度待たせるか、worktree で `origin/main` を merge させるかを決めて返す。 |
