@@ -4,7 +4,7 @@
 import { spawn } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 import { CALLBOARD_URL, castlistIssuer, PM_REF } from '../src/castlist.ts';
 import { sessionStart } from '../src/commands/castlist.ts';
 import { castlistEvents, castlistFind, castlistLineage, castlistSettings, castlistShow } from '../src/commands/castlist-read.ts';
@@ -17,6 +17,10 @@ import { startCastlist, type CastlistSeen, type FakeCastlist } from './fake-cast
 import { deadUrl } from './next-fake.ts';
 import { world, type World } from './helpers.ts';
 import { withoutRosterEnv } from '../src/env.ts';
+import { PROCESS_TIMEOUT } from './limits.ts';
+
+// roster の命令を bin/roster の process で起こす試験があるので、重い時は CPU の順番待ちで 5 秒を越えうる。限りは limits.ts（AI-68）。
+vi.setConfig({ testTimeout: PROCESS_TIMEOUT });
 
 const READS = ['castlist find', 'castlist show', 'castlist lineage', 'castlist events', 'castlist settings'];
 const tpmBin = join(realpathSync(join(import.meta.dirname, '..')), 'bin', 'roster');
@@ -342,7 +346,7 @@ describe('読むだけ', () => {
     const events = await run(['events', '--type', 'entered', '--type', 'exited', '--limit', '1']);
     expect(events.status).toBe(0);
     expect(events.stdout).toContain('/actors/');
-  }, 30_000);
+  });
 });
 
 describe('roster incident timeline のアクターの欄', () => {
