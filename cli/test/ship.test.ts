@@ -107,7 +107,7 @@ describe('roster ship', () => {
     expect(r.code).toBe(SHIP_EXIT.failed);
     expect(s.merges()).toEqual([]);
     expect(r.lines).toContain('merge していない');
-    expect(r.lines.at(-1)).toMatch(/^次: merge していない。落ちた行の URL の回を gh run view <回の id> --log-failed で読み/);
+    expect(r.lines.at(-1)).toBe(`次: merge していない。落ちた所は skill ship-read を ${PR} で呼んで読み、protocol.md の「たまに落ちる試験」のとおり、揺れなら 1 度だけ流し直す。直したら見直しを頼み、roster ship を打ち直す`);
     expect(s.records().at(-1)).toMatchObject({ kind: 'ship', result: 'failed', code: 10, merged: false });
   });
 

@@ -11,6 +11,7 @@ import { scanCommand, splitCommands, splitCommandsMarked, SUBSTITUTED } from '..
 import { world } from './helpers.ts';
 import { withoutRosterEnv } from '../src/env.ts';
 import { agentTypeOf, judgeFigureFixer } from '../src/figure/fixer-guard.ts';
+import { judgeShipReader } from '../src/ship/reader-guard.ts';
 import { PROCESS_TIMEOUT } from './limits.ts';
 
 // hook の命令として bin/roster を実の process で起こす試験があるので、重い時は CPU の順番待ちで 5 秒を越える。限りは limits.ts（AI-68）。
@@ -2296,5 +2297,55 @@ describe('字の含みを効かせる形（t-y67q）', () => {
     ['make の target（中は見えない。前から通る）', 'make stop-callboard'],
   ])('通る（弱くなる所）: %s', (_, command) => {
     expect(stops(command)).toBe(false);
+  });
+});
+
+describe('ship-reader の席（t-pb7b）', () => {
+  const hook = (command: string, agent?: string): string => JSON.stringify({ tool_name: 'Bash', tool_input: { command }, ...(agent === undefined ? {} : { agent_type: agent }) });
+  const seat = (w: ReturnType<typeof world>) => ({ ...w.role('t-pb7b', 'file:1'), env: { ROSTER_KEY: 't-pb7b', ROSTER_ROLE: 'software-engineer' } });
+  const PR = 'https://github.com/o/r/pull/7';
+
+  test.each([
+    `roster watch log ${PR}`,
+    `roster watch log ${PR} main --lines 80`,
+    `roster watch log ${PR} pr --job 456`,
+    `gh pr checks ${PR} --json name,bucket,link`,
+    `gh pr view ${PR} --json state,mergeCommit`,
+    'gh run list --repo o/r --commit abc --json databaseId,conclusion',
+    'gh run view 123 --repo o/r --json jobs',
+  ])('通す: %s', async (command) => {
+    expect(judgeShipReader(command)).toEqual({ allow: true });
+    expect(await guard(seat(world()), hook(command, 'ship-reader'))).toEqual({ allow: true });
+  });
+
+  test.each([
+    'gh run rerun 123 --failed',
+    `gh pr merge ${PR} --squash`,
+    'gh api repos/o/r/actions/jobs/7',
+    'gh run download 123',
+    `roster ship ${PR}`,
+    `roster watch pr ${PR}`,
+    'roster report incident "x" --type reliability',
+    `gh pr checks ${PR} --watch`,
+    `gh pr checks ${PR} --json name --watch`,
+    'gh run watch 123',
+    'gh run view 123 --log-failed',
+    'gh run view 123 --json jobs --log-failed',
+    'gh run view 123 --json jobs --log',
+    `gh pr view ${PR} --json state --web`,
+    `roster watch log ${PR} | tail -5`,
+    `roster watch log ${PR} > /tmp/x`,
+    `roster watch log $(cat /w/x)`,
+    'cat /w/x.log',
+  ])('止める: %s', async (command) => {
+    expect(judgeShipReader(command).allow).toBe(false);
+    const verdict = await guard(seat(world()), hook(command, 'ship-reader'));
+    expect(verdict.allow).toBe(false);
+    if (!verdict.allow) expect(verdict.reason).toContain('ship-reader の席では');
+  });
+
+  test('ほかの手伝い・本体の席には効かない', async () => {
+    expect((await guard(seat(world()), hook('gh run view 123 --log-failed'))).allow).toBe(true);
+    expect((await guard(seat(world()), hook('gh run view 123 --log-failed', 'general-purpose'))).allow).toBe(true);
   });
 });

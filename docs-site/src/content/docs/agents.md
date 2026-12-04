@@ -73,6 +73,13 @@ roster の文書の図を、写しを見て位置だけ直す手伝い。
 
 - skill `figure-fix` だけが使う（Haiku。`skill-sets/core/.claude/agents/figure-fixer.md`）。
 
+## ship-reader
+
+落ちた CI の log を読んで、短くまとめる手伝い。
+
+- skill `ship-read` だけが使う（Haiku。`skill-sets/core/.claude/agents/ship-reader.md`）。`roster ship` が 10・11 で終わった時に、担当が呼ぶ。
+- 読むだけ。流し直し・merge・知らせは担当がする（guard が、読む命令 1 つだけに絞る）。
+
 ## audit-reader
 
 監査の証拠を読むだけの手伝い。skill `audit-evidence` だけが使う。
