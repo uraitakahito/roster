@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'vitest';
 import type { Context } from '../src/context.ts';
 import type { ExecResult } from '../src/exec.ts';
-import { bareLine, errorTail, watchLog } from '../src/commands/watch-log.ts';
+import { bareLine, errorTail, fitSection, watchLog } from '../src/commands/watch-log.ts';
 import { TpmError } from '../src/skill-sets.ts';
 import { world } from './helpers.ts';
 
@@ -143,5 +143,19 @@ describe('roster watch log', () => {
     expect(bareLine(T('a'.repeat(400)))).toBe(`${'a'.repeat(300)}…（400 字）`);
     const tail = errorTail([T('one'), T(''), T('two')].join('\n'), 5);
     expect(tail).toEqual({ picked: ['one', 'two'], total: 2, cut: false });
+  });
+});
+
+describe('fitSection（全体の字の上限に収める。review-8）', () => {
+  test('収まれば、そのまま', () => {
+    expect(fitSection(['== a', '結び', '（注）', 'x', 'y'], 100)).toEqual(['== a', '結び', '（注）', 'x', 'y']);
+  });
+  test('収まらなければ、誤りの行がある終わりを残して log の頭から削り、削った数を書く。頭だけでも収まらなければ undefined', () => {
+    const log = Array.from({ length: 10 }, (_, i) => `${'z'.repeat(50)}${i}`);
+    const rows = fitSection(['== a', '結び', '（注）', ...log, '##[error]boom'], 300);
+    expect(rows?.at(-1)).toBe('##[error]boom');
+    expect(rows?.[3]).toMatch(/^（出力の上限 20000 字に収めるため、log の頭の \d+ 行を削った）$/);
+    expect((rows ?? []).join('\n').length).toBeLessThanOrEqual(300);
+    expect(fitSection(['== a', '結び', '（注）', 'x'], 5)).toBeUndefined();
   });
 });

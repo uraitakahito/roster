@@ -155,13 +155,32 @@ export function watchLog(ctx: Context, url: string, options: { side?: LogSide, j
     ...rest.map(j => `読まなかった job: ${j.name}（job ${j.id ?? '-'}。--job ${j.id ?? '<id>'} で読む）`),
   ];
   for (const job of shown) {
-    const section = jobSection(ctx, pr.repo, job, lines);
-    const size = [...out, ...section].join('\n').length;
-    if (size > MAX_TOTAL_CHARS) {
-      out.push(`（出力が ${MAX_TOTAL_CHARS} 字を超えるので、ここで止めた。残りは --job <id> と --lines で読む）`);
+    const section = fitSection(jobSection(ctx, pr.repo, job, lines), MAX_TOTAL_CHARS - out.join('\n').length - 1);
+    if (section === undefined) {
+      out.push(`（出力が ${MAX_TOTAL_CHARS} 字に達したので、ここで止めた。残りは --job <id> で読む）`);
       break;
     }
     out.push(...section);
   }
   return out;
+}
+
+/** job の段の頭の行の数（== 名・結び・log の行の数の注）。log の行は、その後ろ。 */
+const SECTION_HEAD = 3;
+
+/**
+ * job の段を、残りの字の数に収める。収まらなければ、誤りの行がある終わりを残し、log の行を頭の方から削る（削った数を注に足す）。
+ * 頭の行だけでも収まらなければ undefined。
+ */
+export function fitSection(section: string[], budget: number): string[] | undefined {
+  const size = (rows: string[]): number => rows.join('\n').length;
+  if (size(section) <= budget) return section;
+  const head = section.slice(0, SECTION_HEAD);
+  const log = section.slice(SECTION_HEAD);
+  const note = (dropped: number): string => `（出力の上限 ${MAX_TOTAL_CHARS} 字に収めるため、log の頭の ${dropped} 行を削った）`;
+  for (let dropped = 1; dropped <= log.length; dropped++) {
+    const rows = [...head, note(dropped), ...log.slice(dropped)];
+    if (size(rows) <= budget) return rows;
+  }
+  return undefined;
 }
