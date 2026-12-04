@@ -20,6 +20,8 @@ const ALLOWED: readonly { head: RegExp, needs?: RegExp, label: string }[] = [
 
 /** 待つ形の旗（手伝いを長く塞ぐ）。 */
 const WAITING = /\s--(?:watch|interval)(?:[\s=]|$)/;
+/** log の全体を出す・browser を開く旗（長い log は roster watch log で切り出して読む）。 */
+const WHOLE_LOG = /\s--(?:log|log-failed|web)(?:[\s=]|$)|\s-w(?:\s|$)/;
 
 /** ship-reader の席の shell の命令を見る。読む命令 1 つだけを通す。 */
 export function judgeShipReader(command: string): Verdict {
@@ -27,6 +29,7 @@ export function judgeShipReader(command: string): Verdict {
   const stop = (why: string): Verdict => ({ allow: false, reason: `ship-reader の席では ${why}。打てるのは ${ALLOWED.map(a => a.label).join('・')} の命令 1 つだけ（読むだけ。流し直し・merge・送ることは担当がする）` });
   if (SHELL_META.test(line)) return stop('命令をつなぐ・書き出す字（; & | < > ` $ \\ 改行）を使えない');
   if (WAITING.test(line)) return stop('待つ形（--watch・--interval）は使えない');
+  if (WHOLE_LOG.test(line)) return stop('log の全体（--log・--log-failed）と --web は使えない（落ちた所は roster watch log で読む）');
   const rule = ALLOWED.find(a => a.head.test(line));
   if (rule === undefined) return stop(`「${line.split(/\s+/).slice(0, 3).join(' ')}」は打てない`);
   if (rule.needs !== undefined && !rule.needs.test(line)) return stop(`${rule.label.split(' …')[0]} は --json を付けて読む`);

@@ -1,6 +1,9 @@
-// roster watch log: 落ちた PR の check・main の workflow の job ごとに、落ちた step と log の終わりの N 行だけを出す（読むだけ。t-pb7b）。
-// 手伝い ship-reader（Haiku）が、落ちた所を読むのに使う。Claude Code は長い Bash の出力を file に逃がして頭の 2KB ほどしか渡さないが、
-// 誤りの行は log の終わりにあるので、命令の側で終わりを切り出して渡す。何も変えない（流し直さない・merge しない）。
+// roster watch log: 落ちた PR の check・main の workflow の job ごとに、落ちた step と、誤りの所までの log の終わりの N 行だけを出す（読むだけ。t-pb7b）。
+// 手伝い ship-reader（Haiku）が、落ちた所を読むのに使う。Claude Code は長い Bash の出力を file に逃がして頭の 2KB ほどしか渡さないので、
+// 命令の側で誤りの行の辺りを切り出し、行と全体の長さにも上限を置く。何も変えない（流し直さない・merge しない）。
+// log は job ごとの API（repos/<repo>/actions/jobs/<id>/logs）で取る: 回のほかの job が走っていても、終わった job なら読め、
+// 時間切れ・取り消しで止まった step の log も入る（gh run view --log-failed は、回が終わるまで出さず、結びが failure の step しか出さない）。
+// job の log の終わりには後片付けの step が並ぶので、初めの ##[error] の行までを見て、その終わりの N 行を出す。
 import type { Context } from '../context.ts';
 import { TpmError } from '../skill-sets.ts';
 import { lookChecks, parsePr, type PrRef } from '../watch.ts';
@@ -10,6 +13,9 @@ export const LOG_LINES = 60;
 const MAX_LINES = 300;
 /** 1 度に読む job の数の上限（手伝いの文脈を小さく保つ）。 */
 const MAX_JOBS = 5;
+/** 1 行の字の上限と、出力の全体の字の上限（Claude Code の Bash の出力の上限 約 3 万字より小さく）。 */
+const MAX_LINE_CHARS = 300;
+const MAX_TOTAL_CHARS = 20_000;
 
 /** 読む側（PR の check か、merge の後の main の workflow か）。 */
 export type LogSide = 'pr' | 'main';
@@ -25,14 +31,27 @@ interface FailedJob {
 
 /** `gh api repos/<repo>/actions/jobs/<id>` の答え（読む欄だけ）。 */
 interface JobView {
-  name?: string
   conclusion?: string | null
-  html_url?: string
   steps?: { name?: string, conclusion?: string | null }[]
 }
 
+/** `gh run list --json …` の 1 行（読む欄だけ）。 */
+interface RunRow {
+  databaseId?: number
+  workflowName?: string
+  createdAt?: string
+  event?: string
+  status?: string
+  conclusion?: string
+}
+
 const JOB_LINK = /\/actions\/runs\/\d+\/job\/(\d+)/;
-const FAILED_CONCLUSIONS = new Set(['failure', 'timed_out', 'cancelled', 'startup_failure']);
+/** step・job が落ちた（止まった）結び。 */
+const STOPPED = new Set(['failure', 'timed_out', 'cancelled', 'startup_failure']);
+/** main の回のうち、読む落ちた回の結び（取り消しは roster watch main と同じく落ちたに数えない）。 */
+const RUN_FAILED = new Set(['failure', 'timed_out', 'startup_failure']);
+// eslint-disable-next-line no-control-regex -- 端末の色の字（ESC [ … m）を落とすため
+const ANSI = /\u001B\[[0-9;?]*[A-Za-z]/g;
 
 function json<T>(ctx: Context, args: string[], what: string): T {
   const r = ctx.exec('gh', args);
@@ -56,63 +75,93 @@ function failedChecks(ctx: Context, pr: PrRef): FailedJob[] {
   });
 }
 
-/** merge の commit で main に動いた workflow の、落ちた job。 */
+/**
+ * merge の commit で main に動いた workflow の、落ちた job。回の選び方は roster watch main（judgeRuns）と同じ:
+ * PR の回（pull_request・pull_request_target）を外し、workflow ごとにいちばん新しい回だけを見る（流し直して通った workflow の、前の落ちた回は読まない）。
+ */
 function failedMainJobs(ctx: Context, pr: PrRef): FailedJob[] {
   const view = json<{ state?: string, mergeCommit?: { oid?: string } | null }>(ctx, ['pr', 'view', pr.url, '--json', 'state,mergeCommit'], 'PR ');
   const sha = view.mergeCommit?.oid;
   if (view.state !== 'MERGED' || sha === undefined) throw new TpmError(`PR はまだ merge されていません（state: ${view.state ?? '?'}）。PR の check を読むなら pr を付ける`);
-  const runs = json<{ databaseId?: number, event?: string, conclusion?: string }[]>(ctx, ['run', 'list', '--repo', pr.repo, '--commit', sha, '--limit', '100', '--json', 'databaseId,event,conclusion'], 'main の回');
-  const jobs: FailedJob[] = [];
+  const runs = json<RunRow[]>(ctx, ['run', 'list', '--repo', pr.repo, '--commit', sha, '--limit', '100', '--json', 'databaseId,workflowName,createdAt,event,status,conclusion'], 'main の回');
+  const latest = new Map<string, RunRow>();
   for (const run of runs) {
-    if (run.event === 'pull_request' || run.databaseId === undefined || !FAILED_CONCLUSIONS.has(run.conclusion ?? '') || run.conclusion === 'cancelled') continue;
+    if (run.event === 'pull_request' || run.event === 'pull_request_target') continue;
+    const name = run.workflowName ?? '（名無し）';
+    const seen = latest.get(name);
+    if (seen === undefined || (run.createdAt ?? '') > (seen.createdAt ?? '')) latest.set(name, run);
+  }
+  const jobs: FailedJob[] = [];
+  for (const run of latest.values()) {
+    if (run.status !== 'completed' || run.databaseId === undefined || !RUN_FAILED.has(run.conclusion ?? '')) continue;
     const detail = json<{ jobs?: { databaseId?: number, name?: string, conclusion?: string, url?: string }[] }>(ctx, ['run', 'view', String(run.databaseId), '--repo', pr.repo, '--json', 'jobs'], '回の job');
     for (const j of detail.jobs ?? []) {
-      if (j.databaseId === undefined || !FAILED_CONCLUSIONS.has(j.conclusion ?? '')) continue;
+      if (j.databaseId === undefined || !STOPPED.has(j.conclusion ?? '')) continue;
       jobs.push({ name: j.name ?? '（名無し）', id: j.databaseId, ...(j.url === undefined ? {} : { url: j.url }) });
     }
   }
   return jobs;
 }
 
-/** gh の log の行から、job と step の名と時刻の頭を落とす（`<job>\t<step>\t<時刻> <字>` → `<字>`）。 */
+/** log の 1 行から、BOM・端末の色の字・時刻の頭を落とし、長すぎる行を切る。 */
 export function bareLine(line: string): string {
-  const fields = line.split('\t');
-  const rest = fields.length >= 3 ? fields.slice(2).join('\t') : line;
-  return rest.replace(/^\uFEFF?\d{4}-\d\d-\d\dT[\d:.]+Z\s?/, '');
+  const bare = line.replace(ANSI, '').replace(/^\uFEFF/, '').replace(/^\d{4}-\d\d-\d\dT[\d:.]+Z\s?/, '');
+  return bare.length > MAX_LINE_CHARS ? `${bare.slice(0, MAX_LINE_CHARS)}…（${bare.length} 字）` : bare;
 }
 
-/** job 1 つの段: 結び・落ちた step・log の終わりの N 行。 */
+/** job の log から、初めの ##[error] の行まで（無ければ全体）の、終わりの N 行を選ぶ。 */
+export function errorTail(log: string, lines: number): { picked: string[], total: number, cut: boolean } {
+  const all = log.split('\n').map(bareLine).filter(l => l.trim() !== '');
+  const first = all.findIndex(l => l.startsWith('##[error]'));
+  const upto = first === -1 ? all : all.slice(0, first + 1);
+  return { picked: upto.slice(-lines), total: upto.length, cut: first !== -1 };
+}
+
+/** job 1 つの段: 結び・落ちた step・誤りの所までの log の終わりの N 行。 */
 function jobSection(ctx: Context, repo: string, job: FailedJob, lines: number): string[] {
-  const head = `== ${job.name}${job.url === undefined ? '' : `（${job.url}）`}`;
+  const head = `== ${job.name}${job.url === undefined ? '' : `（${job.url}）`}（job ${job.id ?? '-'}）`;
   if (job.id === undefined) return [head, 'GitHub Actions の job でないので、log は読めない（check の URL を開く）'];
   const view = json<JobView>(ctx, ['api', `repos/${repo}/actions/jobs/${job.id}`], 'job ');
   const steps = view.steps ?? [];
-  const failedStep = steps.find(s => FAILED_CONCLUSIONS.has(s.conclusion ?? ''));
+  const failedStep = steps.find(s => STOPPED.has(s.conclusion ?? ''));
   const stepLine = steps.length === 0
     ? 'step 無し（step が 1 つも動いていない。runner が取れない・始まる前の取り消しの形）'
-    : `落ちた step: ${failedStep?.name ?? '（見つからない）'}`;
+    : `落ちた step: ${failedStep === undefined ? '（見つからない）' : `${failedStep.name ?? '（名無し）'}（${failedStep.conclusion ?? '?'}）`}`;
   const out = [head, `結び: ${view.conclusion ?? '?'} ／ ${stepLine}`];
   if (steps.length === 0) return [...out, '（log 無し）'];
-  const r = ctx.exec('gh', ['run', 'view', '--repo', repo, '--job', String(job.id), '--log-failed']);
+  const r = ctx.exec('gh', ['api', `repos/${repo}/actions/jobs/${job.id}/logs`, '--allow-escape-sequences']);
   if (r.status !== 0) return [...out, `（log を読めない: ${r.stderr.trim().split('\n').at(-1) ?? ''}）`];
-  const all = r.stdout.split('\n').filter(l => l.trim() !== '').map(bareLine);
-  if (all.length === 0) return [...out, '（落ちた step の log が空）'];
-  return [...out, ...(all.length > lines ? [`（log ${all.length} 行のうち、終わりの ${lines} 行）`] : []), ...all.slice(-lines)];
+  const { picked, total, cut } = errorTail(r.stdout, lines);
+  if (picked.length === 0) return [...out, '（log が空）'];
+  const note = `（log の${cut ? '初めの ##[error] まで' : '全体'} ${total} 行のうち、終わりの ${picked.length} 行）`;
+  return [...out, note, ...picked];
 }
 
-/** 落ちた job ごとに、落ちた step と log の終わりの N 行を出す。 */
+/** 落ちた job ごとに、落ちた step と、誤りの所までの log の終わりの N 行を出す。 */
 export function watchLog(ctx: Context, url: string, options: { side?: LogSide, job?: number, lines?: number } = {}): string[] {
   const pr = parsePr(url);
   if (pr === undefined) throw new TpmError(`PR の URL（https://github.com/<owner>/<repo>/pull/<番号>）を書いてください: ${url}`);
   const lines = options.lines ?? LOG_LINES;
   if (!Number.isInteger(lines) || lines < 1 || lines > MAX_LINES) throw new TpmError(`--lines は 1 から ${MAX_LINES} までの数にしてください`);
+  if (options.job !== undefined && (!Number.isInteger(options.job) || options.job < 1)) throw new TpmError('--job は job の id（数）にしてください');
   const side = options.side ?? 'pr';
   const found = side === 'pr' ? failedChecks(ctx, pr) : failedMainJobs(ctx, pr);
   const jobs = options.job === undefined ? found : found.filter(j => j.id === options.job);
   if (jobs.length === 0) return [options.job === undefined ? `落ちた job は無い（${side}）` : `job ${options.job} は、落ちた job の中に無い（${side}）`];
   const shown = jobs.slice(0, MAX_JOBS);
-  return [
-    `落ちた job ${jobs.length} つ（${side}。終わりの ${lines} 行ずつ${jobs.length > MAX_JOBS ? `。初めの ${MAX_JOBS} つだけ。ほかは --job <id> で` : ''}）`,
-    ...shown.flatMap(j => jobSection(ctx, pr.repo, j, lines)),
+  const rest = jobs.slice(MAX_JOBS);
+  const out = [
+    `落ちた job ${jobs.length} つ（${side}。誤りの所までの終わりの ${lines} 行ずつ${rest.length === 0 ? '' : `。初めの ${MAX_JOBS} つだけ`}）`,
+    ...rest.map(j => `読まなかった job: ${j.name}（job ${j.id ?? '-'}。--job ${j.id ?? '<id>'} で読む）`),
   ];
+  for (const job of shown) {
+    const section = jobSection(ctx, pr.repo, job, lines);
+    const size = [...out, ...section].join('\n').length;
+    if (size > MAX_TOTAL_CHARS) {
+      out.push(`（出力が ${MAX_TOTAL_CHARS} 字を超えるので、ここで止めた。残りは --job <id> と --lines で読む）`);
+      break;
+    }
+    out.push(...section);
+  }
+  return out;
 }
