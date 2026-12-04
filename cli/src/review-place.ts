@@ -3,12 +3,12 @@
 // この folder で起きるので、PR の head を探して課題の担当の worktree へ行く訳が無くなる（段 0 の 1 で確かめた）。
 // clone の git の folder は作業の木の外（<場所>/.git-<repo>/）に分け、手元の git はいつも git の folder を名指して打つ。
 // 作業の木の .git の file や入れ子の .git を、container の中のコード（段 3）が書き替えても、手元の git が自前の config を読まないため（review-4 の指摘 1・段 0 の 6）。
-import { randomUUID } from 'node:crypto';
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import type { Context } from './context.ts';
 import { envOf } from './env.ts';
+import { alive, dropLock, lockHolder, newLockOwner, tryTakeLock } from './owned-lock.ts';
 import { TpmError } from './skill-sets.ts';
 
 /**
@@ -134,75 +134,6 @@ const ORIGIN_MAIN = 'refs/remotes/origin/main';
 export const REPO_LOCK_WAIT_MS = 120_000;
 const REPO_LOCK_STEP_MS = 200;
 
-/** pid の process が居るか。 */
-function alive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  }
-  catch (e) {
-    return (e as NodeJS.ErrnoException).code === 'EPERM';
-  }
-}
-
-/** fs の誤りの code が codes のどれかか。 */
-function codeIn(e: unknown, ...codes: string[]): boolean {
-  return codes.includes((e as NodeJS.ErrnoException).code ?? '');
-}
-
-/**
- * lock を取ってみる。持ち主の印（owner の名の file。中身は pid）を入れた途中の folder を作り、rename で lock の名に置く。
- * rename は、lock が無いか空の folder（持ち主が印を消した後）の時だけ通り、印の在る lock には ENOTEMPTY（Linux は EEXIST も）で落ちる。
- * 印の無い lock がいつも無いので、「pid がまだ書かれていない lock」を時刻で見分ける要が無い。
- * mkdir と rename の間に殺されると途中の folder（`.lock-<repo>.<owner>`）が残るが、名が一意なので取り合いは止めず、場所ごと消える。
- */
-function tryTakeRepoLock(lock: string, owner: string): boolean {
-  const draft = `${lock}.${owner}`;
-  mkdirSync(draft);
-  try {
-    writeFileSync(join(draft, owner), String(process.pid));
-    renameSync(draft, lock);
-    return true;
-  }
-  catch (e) {
-    rmSync(draft, { recursive: true, force: true });
-    if (codeIn(e, 'ENOTEMPTY', 'EEXIST')) return false;
-    throw e;
-  }
-}
-
-/** lock の持ち主の印の名と、そこに書いた pid（前の版の lock は、印の名が `pid`）。lock が今消えた・空なら undefined。 */
-function repoLockHolder(lock: string): { owner: string, pid: number } | undefined {
-  try {
-    const owner = readdirSync(lock)[0];
-    return owner === undefined ? undefined : { owner, pid: Number(readFileSync(join(lock, owner), 'utf8')) };
-  }
-  catch (e) {
-    if (codeIn(e, 'ENOENT')) return undefined;
-    throw e;
-  }
-}
-
-/**
- * owner の印を消して lock を手放す。消すのは名指した印だけなので、ほかの者が取り直した lock（印の名が違う）には触れない（AI-65）。
- * 印が無ければ（ほかの者が先に消した）何もしない。印を消した後の空の folder は、ほかの者が rename で上書きしうるので、消せなければそのままにする。
- */
-function dropRepoLock(lock: string, owner: string): void {
-  try {
-    unlinkSync(join(lock, owner));
-  }
-  catch (e) {
-    if (codeIn(e, 'ENOENT')) return;
-    throw e;
-  }
-  try {
-    rmdirSync(lock);
-  }
-  catch (e) {
-    if (!codeIn(e, 'ENOENT', 'ENOTEMPTY', 'EEXIST')) throw e;
-  }
-}
-
 /**
  * 課題の場所の、repo ごとの lock（`.lock-<repo>/`）を持って body を打つ。checkout と --main（取り直しから、読む命令が終わるまで）を
  * 1 つずつにする（並べて打つと、同じ git の folder の index.lock・ref の lock でぶつかり、読んだ commit の字もずれる。review-1 の指摘 1・2）。
@@ -213,14 +144,15 @@ function dropRepoLock(lock: string, owner: string): void {
 export function withRepoLock<T>(ctx: Context, key: string, repo: string, body: () => T): T {
   assertName(repo, 'repo の名');
   const lock = join(ensurePlace(ctx, key), `.lock-${repo}`);
-  const owner = `${process.pid}.${randomUUID()}`;
+  const owner = newLockOwner();
   const until = Date.now() + REPO_LOCK_WAIT_MS;
-  while (!tryTakeRepoLock(lock, owner)) {
-    const held = repoLockHolder(lock);
+  while (!tryTakeLock(lock, owner, String(process.pid))) {
+    const held = lockHolder(lock);
     // 今消えた・空（持ち主が手放す途中）なら、すぐ取り直す（AI-64）。
     if (held === undefined) continue;
-    if (!(Number.isInteger(held.pid) && held.pid > 0 && alive(held.pid))) {
-      dropRepoLock(lock, held.owner);
+    const pid = Number(held.text);
+    if (!(Number.isInteger(pid) && pid > 0 && alive(pid))) {
+      dropLock(lock, held.owner);
       continue;
     }
     if (Date.now() > until) throw new TpmError(`ほかの roster review が ${repo} の lock を長く持っています（${lock}）。終わってから打ち直してください`);
@@ -230,7 +162,7 @@ export function withRepoLock<T>(ctx: Context, key: string, repo: string, body: (
     return body();
   }
   finally {
-    dropRepoLock(lock, owner);
+    dropLock(lock, owner);
   }
 }
 
