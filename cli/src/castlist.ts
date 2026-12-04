@@ -89,8 +89,8 @@ export function missingCastlistWarning(ctx: Pick<Context, 'env' | 'config'>): st
     RULE,
     '⚠ 警告: castlist（アクターの台帳）を設定していません',
     own?.exists === true
-      ? `  ${own.file} に castlist の行が無いので、この project の席は castlist に何も送りません（タイムラインに出ません）。`
-      : `  ${own?.file ?? '.claude/roles/config.jsonc'} が無いので、この project の席は castlist に何も送りません（タイムラインに出ません）。`,
+      ? `  ${own.file} に castlist の行が無いので、この project の席は castlist に何も送りません（callboard の相関図に出ません）。`
+      : `  ${own?.file ?? '.claude/roles/config.jsonc'} が無いので、この project の席は castlist に何も送りません（callboard の相関図に出ません）。`,
     own?.exists === true ? `  足す 1 行: "castlist": "${SUGGESTED_URL}"` : `  作って書く 1 行: { "castlist": "${SUGGESTED_URL}" }`,
     ...(unread.length === 0 ? [] : [`  （直下の folder の設定に castlist がありますが、読みません: ${unread.join('・')}）`]),
     '  （足すかは Product Manager が決める。担当は何もしなくてよい。TPM 担当が伝える）',
