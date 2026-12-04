@@ -75,7 +75,7 @@ roster watch pr <PR の URL> --timeout 0  # 今の様子を 1 回見て、待た
 | 1 | していない | 始める前・merge の直前の確かめで断った、merge を断られた、merge queue に積んだだけ、PR の CI を見張れない |
 | 13 | 分からない | merge を打った後に、PR の state を読めなかった（`gh pr view <URL> --json state` で見て、MERGED なら `roster watch main`、OPEN なら `roster ship` を打ち直す） |
 
-出力の最後の行に、次に打つ命令が出る。中の見張りは `watch.jsonl` に `pr`・`main` の行を書き、足して `ship` の行（終了コードと merge したか）を 1 つ書く。`ship` の行の秒は中の `pr`・`main` の行と重なるので、CI を待った時間を足す時は `ship` の行を外す。
+Software Engineer 担当は、PR を出した時の `roster watch pr`（レビューと並べて CI の落ちに早く気づく）はそのままに、判定の後は `roster pr merge`・`roster watch main` の代わりにこの命令を使う（`/software-engineer` の 2）。落ちた時（10・11）は、skill `ship-read`（手伝いの種類 ship-reader。Haiku・読むだけ）で、`roster watch log` の出力から落ちた所をまとめさせる（長い log を担当の会話に入れない）。出力の最後の行に、次に打つ命令が出る。中の見張りは `watch.jsonl` に `pr`・`main` の行を書き、足して `ship` の行（終了コードと merge したか）を 1 つ書く。`ship` の行の秒は中の `pr`・`main` の行と重なるので、CI を待った時間を足す時は `ship` の行を外す。
 
 ## push の前の確かめ（roster push）
 
