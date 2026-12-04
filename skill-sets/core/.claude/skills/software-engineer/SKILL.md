@@ -47,7 +47,7 @@ roster hello
     - 0（merge し、main も通った）・31（main で動いた workflow が無い）: `roster report merged` を打つ。
     - 10（PR の CI が落ちた。merge していない）: skill `ship-read` を `<PR の URL>` で呼び、落ちた所を読む（長い log を自分の会話に入れない。fork の skill は 1 回に 1 つ呼び、並べない）。揺れなら protocol.md の「たまに落ちる試験」のとおり 1 度だけ流し直し、attempt が増えたのを見てから `roster ship` を打ち直す。本当の落ちなら直し、見直しを頼む。
     - 11（merge した後に main が落ちた）: skill `ship-read` を `<PR の URL> main` で呼んで読み、流し直すか直してから `roster report merged`。
-    - 12（merge したが main を見張れない）・21（main が長さの内に終わらない）: `roster watch main <PR の URL>` を裏で起こして待つ。
+    - 12（merge したが main を見張れない）・21（main が長さの内に終わらない）: `roster watch main <PR の URL>` を裏で起こして待ち、終わってから `roster report merged` を打つ（落ちていたら 11 と同じ）。
     - 13（merge したか分からない）: `gh pr view <PR の URL> --json state` で見て、`MERGED` なら `roster watch main`、`OPEN` なら `roster ship` を打ち直す。
     - 20（PR の CI が長さの内に終わらない）・30（check が付いていない）・1（断った）: 出た行のとおり（20 は打ち直し、2 度続けば `roster ask tpm`）。
     - `roster ship` が動いている間は、ほかのメッセージで起こされても、同じ PR に push・merge をしない（命令が merge の直前に判定と head を確かめ直すが、待ちを無駄にする）。
