@@ -29,7 +29,7 @@ function setup(options: { skillAgent?: string, fork?: boolean, agentType: string
     ].join('\n'));
   }
   const stdin = JSON.stringify({ tool_name: 'Bash', tool_input: { command: 'roster watch log https://github.com/o/r/pull/7' }, agent_id: 'a1', agent_type: options.agentType, transcript_path: options.parentPath === false ? sub : parent });
-  return { stdin, parent, sub };
+  return { stdin, parent, sub, skillDir };
 }
 
 describe('fork の skill の手伝いの種類（台帳 #956）', () => {
@@ -51,6 +51,11 @@ describe('fork の skill の手伝いの種類（台帳 #956）', () => {
   test('fork でない skill・agent の無い skill・skill から呼ばれていない手伝い・写しが無い時は通す', () => {
     expect(judgeForkAgent(setup({ agentType: 'general-purpose', fork: false }).stdin)).toEqual({ allow: true });
     expect(judgeForkAgent(setup({ agentType: 'general-purpose', prompt: 'ふつうの頼み' }).stdin)).toEqual({ allow: true });
+    // skill の字を写した頼み（Base directory の行が頭でない）は、skill から呼ばれた手伝いとみなさない（review-13 の提案）
+    const { skillDir } = setup({ agentType: 'general-purpose' });
+    expect(judgeForkAgent(setup({ agentType: 'general-purpose', prompt: `次の skill を読んで:\nBase directory for this skill: ${skillDir}` }).stdin)).toEqual({ allow: true });
+    // 同じ字が頭にあれば止める（写しの頭の空白は落として見る）
+    expect(judgeForkAgent(setup({ agentType: 'general-purpose', prompt: `\nBase directory for this skill: ${skillDir}\n\n# 本文` }).stdin).allow).toBe(false);
     expect(judgeForkAgent(setup({ agentType: 'general-purpose', noSubTranscript: true }).stdin)).toEqual({ allow: true });
     expect(judgeForkAgent(setup({ agentType: 'general-purpose', skillAgent: 'general-purpose' }).stdin)).toEqual({ allow: true });
     expect(judgeForkAgent(JSON.stringify({ tool_name: 'Bash', tool_input: { command: 'ls' } }))).toEqual({ allow: true });

@@ -18,7 +18,8 @@ interface ForkInput {
 
 /** 写しの頭から読む長さ（初めの入力はここに入る）。 */
 const HEAD_BYTES = 256 * 1024;
-const SKILL_BASE = /^Base directory for this skill: (.+)$/m;
+/** fork の skill の初めの入力の頭の 1 行（skill の字を写した頼みを拾わないよう、頭の行だけを見る）。 */
+const SKILL_BASE = /^Base directory for this skill: (.+)$/;
 
 /** 手伝いの写しの path（hook の transcript_path が手伝い自身の物ならそれ、親の物なら、親の名の folder の subagents/agent-（id）.jsonl）。 */
 export function subagentTranscript(transcriptPath: string, agentId: string): string {
@@ -88,7 +89,7 @@ export function judgeForkAgent(stdin: string): Verdict {
   catch {
     return { allow: true };
   }
-  const dir = prompt === undefined ? undefined : SKILL_BASE.exec(prompt)?.[1]?.trim();
+  const dir = prompt === undefined ? undefined : SKILL_BASE.exec(prompt.trimStart().split('\n')[0] ?? '')?.[1]?.trim();
   if (dir === undefined) return { allow: true };
   let want: string | undefined;
   try {
