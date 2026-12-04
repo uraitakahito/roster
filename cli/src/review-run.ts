@@ -5,10 +5,11 @@
 // host の folder の共有は cargo の lock が効かずに落ちた）。
 // container の命令は、名を字で書いて打つ（roster-review- の頭。共有の環境の決まり）。prune・system は使わない。
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename } from 'node:path';
 import { join } from 'node:path';
 import type { Context } from './context.ts';
+import { alive, dropLock, lockHolder, newLockOwner, tryTakeLock } from './owned-lock.ts';
 import { clonedRepos, placeDir, prunePlaces, workTree } from './review-place.ts';
 import { shellQuote } from './shell.ts';
 import { TpmError } from './skill-sets.ts';
@@ -148,66 +149,73 @@ function prepare(ctx: Context, key: string, options: RunOptions): { tree: string
   return { tree, image: imageName(ctx, kind), lines };
 }
 
-/** note の無い lock を、取った直後とみなす長さ。 */
-const FRESH_LOCK_MS = 60_000;
-
-/** lock に書く物（取った roster の pid と、流している container の名）。 */
+/** lock の印に書く物（取った roster の pid と、流している container の名）。 */
 interface LockNote {
   pid: number
   name: string
 }
 
-/** pid の process が居るか。 */
-function alive(pid: number): boolean {
+/** 印の中身を読む。読めなければ（前の版の、中身を書く前に切られた lock など）undefined。 */
+function readNote(text: string): LockNote | undefined {
   try {
-    process.kill(pid, 0);
+    const note = JSON.parse(text) as Partial<LockNote>;
+    return typeof note.pid === 'number' && typeof note.name === 'string' ? { pid: note.pid, name: note.name } : undefined;
+  }
+  catch {
+    return undefined;
+  }
+}
+
+/**
+ * 古い lock の持ち主が残した container を止める。止めたら true。2 者が同時に同じ古い lock を見ると、先の者が止めた後に後の者の stop が
+ * 落ちうるので、落ちても container がもう居なければ止まった物とみなす（AI-65）。先の者の stop が終わる前に後の者の stop が落ちると、
+ * container がまだ数えられるので、後の者は「止めるのに失敗しました」で止まる（2 つの run は重ならない）。
+ */
+function stopLeft(ctx: Context, key: string, name: string): boolean {
+  if (!reviewContainers(ctx, key).includes(name)) return false;
+  try {
+    container(ctx, ['stop', name], `残った ${name} を止めるの`);
     return true;
   }
   catch (e) {
-    return (e as NodeJS.ErrnoException).code === 'EPERM';
+    if (reviewContainers(ctx, key).includes(name)) throw e;
+    return false;
   }
 }
 
 /**
  * 課題ごとの lock（同じ課題の中で 2 つの run を同時に流さない。cache の lock は VM をまたいで効かないため）。
- * lock の folder に、取った roster の pid と container の名を書く。取った roster が居なければ（Bash の時間切れなどで切られた）、
- * 古い lock とみなし、残った container を止めてから取り直す（切られても、container run の子は命令が終わるまで動き続ける。review-10 の指摘 1）。
+ * lock の印に、取った roster の pid と container の名を書く（owned-lock.ts）。ほかが持っていれば待たずに止まる。取った roster が居なければ
+ * （Bash の時間切れなどで切られた）、古い lock とみなし、残った container を止めてから、見た印だけを消して取り直す
+ * （切られても、container run の子は命令が終わるまで動き続ける。review-10 の指摘 1）。2 者が同時に同じ古い lock を「古い」と見ても、
+ * 後の者は先の者が取り直した lock を消さない（AI-65）。
  */
 function withLock<T>(ctx: Context, key: string, name: string, run: () => T): { value: T, recovered: string[] } {
   const lock = join(placeDir(ctx, key), 'run.lock');
-  const note = join(lock, 'note.json');
+  const owner = newLockOwner();
   const recovered: string[] = [];
-  for (let attempt = 0; ; attempt += 1) {
+  const take = (): boolean => {
     try {
-      mkdirSync(lock);
-      break;
+      return tryTakeLock(lock, owner, JSON.stringify({ pid: process.pid, name } satisfies LockNote));
     }
     catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== 'EEXIST' || attempt > 0) throw e instanceof TpmError ? e : new TpmError(`lock を取れませんでした: ${lock}`);
-      let held: LockNote | undefined;
-      try {
-        held = JSON.parse(readFileSync(note, 'utf8')) as LockNote;
-      }
-      catch {
-        held = undefined;
-      }
-      // note がまだ無い lock（取った直後で、書く前）は、できて間もなければ取った物とみなす（review-11 の提案）。
-      if (held === undefined && ctx.now().getTime() - statSync(lock).mtimeMs < FRESH_LOCK_MS) throw new TpmError(`この課題の container がもう流れています（lock を取ったばかり: ${lock}）。終わってから打ち直してください`);
-      if (held !== undefined && alive(held.pid)) throw new TpmError(`この課題の container がもう流れています（pid ${held.pid}・${held.name}）。終わってから打ち直してください`);
-      if (held !== undefined && reviewContainers(ctx, key).includes(held.name)) {
-        container(ctx, ['stop', held.name], `残った ${held.name} を止めるの`);
-        recovered.push(`前に切られた run の container を止めた: ${held.name}`);
-      }
-      rmSync(lock, { recursive: true, force: true });
-      recovered.push(`古い lock を取り直した: ${lock}`);
+      throw new TpmError(`lock を取れませんでした: ${lock}（${(e as Error).message}）`);
     }
+  };
+  while (!take()) {
+    const held = lockHolder(lock);
+    // 今消えた・空（持ち主が手放す途中）なら、すぐ取り直す。
+    if (held === undefined) continue;
+    const note = readNote(held.text);
+    if (note !== undefined && alive(note.pid)) throw new TpmError(`この課題の container がもう流れています（pid ${note.pid}・${note.name}）。終わってから打ち直してください`);
+    if (note !== undefined && stopLeft(ctx, key, note.name)) recovered.push(`前に切られた run の container を止めた: ${note.name}`);
+    if (dropLock(lock, held.owner)) recovered.push(`古い lock を取り直した: ${lock}`);
   }
-  writeFileSync(note, JSON.stringify({ pid: process.pid, name } satisfies LockNote));
   try {
     return { value: run(), recovered };
   }
   finally {
-    rmSync(lock, { recursive: true, force: true });
+    dropLock(lock, owner);
   }
 }
 
