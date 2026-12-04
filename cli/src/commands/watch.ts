@@ -15,8 +15,8 @@ import { findFlaky } from './flaky.ts';
  */
 export const WATCH_EXIT = { passed: 0, error: 1, failed: 10, timeout: 20, none: 30 } as const;
 
-/** 見張りの種類。 */
-export type WatchKind = 'pr' | 'main' | 'tag' | 'github';
+/** 見張りの種類（ship は roster ship。PR の CI と main の workflow を続けて見張る）。 */
+export type WatchKind = 'pr' | 'main' | 'tag' | 'github' | 'ship';
 
 /** 見張りの結果（出す行と終了コード）。 */
 export interface WatchResult {
@@ -33,7 +33,7 @@ export interface WatchOptions {
 }
 
 /** 既定の長さ（分）。 */
-export const WATCH_MINUTES: Readonly<Record<WatchKind, number>> = { pr: 30, main: 30, tag: 30, github: 120 };
+export const WATCH_MINUTES: Readonly<Record<WatchKind, number>> = { pr: 30, main: 30, tag: 30, github: 120, ship: 50 };
 
 /** 聞く間（ミリ秒）: 初めの間・延ばす倍率・長くてもこの間。 */
 const FIRST_MS = 20_000;
@@ -56,6 +56,8 @@ export interface WatchRecord {
   target: string
   /** 結果（Look の state。長さを過ぎた時は timeout）。 */
   result: Look['state'] | 'timeout'
+  /** roster ship が merge したか（ship の行だけ）。 */
+  merged?: boolean
   code: number
   /** 聞いた回数。 */
   polls: number
