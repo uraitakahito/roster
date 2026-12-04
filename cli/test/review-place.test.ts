@@ -2,11 +2,15 @@ import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import type { Context } from '../src/context.ts';
 import { withoutRosterEnv } from '../src/env.ts';
 import { exec } from '../src/exec.ts';
 import { checkoutPull, clonedRepos, ensurePlace, gitDir, mainGitDir, mainTree, placeDir, prunePlaces, PRUNE_AFTER_MS, removePlace, reviewGit, workTree } from '../src/review-place.ts';
+import { PROCESS_TIMEOUT } from './limits.ts';
+
+// git を 1 つの試験に 90 回ほど起こすので、重い時は CPU の順番待ちで 5 秒を越える。限りは limits.ts（AI-68）。
+vi.setConfig({ testTimeout: PROCESS_TIMEOUT });
 
 /** git を打つ（試しの repo を作る側。守りは付けない）。 */
 const git = (cwd: string, ...args: string[]): string => {

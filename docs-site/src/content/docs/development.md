@@ -20,6 +20,8 @@ build は無い。`cli/bin/roster` は `cli/src/cli.ts` を node で直に動か
 
 試験が `tmpdir()` に作る一時の folder は、回ごとに作る `$TMPDIR`（`cli/test/global-setup.ts`。機械の `$TMPDIR` の下の `roster-vitest-*`）の下にでき、回が普通に終わった時に丸ごと消える（消し切れなければ警告を出すだけで、回は落とさない。止めた回の folder は残るが、`$TMPDIR` の直下には 1 つしか増えない）。試験の中で消さなくてよいが、`tmpdir()` の中を読んで（`readdirSync` など）数を当てる試験は書かない（同じ回のほかの試験の物も入る）。何も残らないことを見る試験は、`vi.stubEnv('TMPDIR', <空の folder>)` でその試験だけの folder にする（`cli/test/chrome.test.ts` の「一時の profile を残さない」。前は機械の `$TMPDIR` を読み、試験の残した 88 万の物のため負荷の高い時に 5 秒を過ぎた。AI-68）。
 
+試験の時間の限りは、止まった試験を見つけるための物で、既定は 5 秒。実の process（git・`cli/bin/roster`・Chrome）を起こして終わりを待つ試験の file だけ、頭で `vi.setConfig({ testTimeout: PROCESS_TIMEOUT })`（30 秒）を打ち、本物の Chrome を起こす試験は `CHROME_TIMEOUT`（180 秒）にする（`cli/test/limits.ts`。機械が重い時、CPU の順番待ちだけで 5 秒を越えて落ちた。AI-68）。打つ file には、何の process を起こすかを注に書く。process を起こさない試験には打たない（5 秒を越えたら、試験かコードの誤りを探す）。
+
 `cli/src/` のコメントの決まり:
 
 - export した関数・型・class・定数と method には、`/** */` で一言を書く（何か・何を返すか）。`pnpm run doccheck` が抜けを止める（設定は `cli/typedoc.json`）。interface の欄には、名前で分からない物にだけ書く。

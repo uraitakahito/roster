@@ -13,6 +13,10 @@ import { shellQuote } from '../src/shell.ts';
 import { COMMANDS } from '../src/protocol.ts';
 import { TpmError } from '../src/skill-sets.ts';
 import { withoutRosterEnv } from '../src/env.ts';
+import { PROCESS_TIMEOUT } from './limits.ts';
+
+// bin/roster を実の process で起こすので、重い時は CPU の順番待ちで 5 秒を越える。限りは limits.ts（AI-68）。
+vi.setConfig({ testTimeout: PROCESS_TIMEOUT });
 
 /** cli/ の folder（bin/roster と src/ がある）と、その 1 つ上の repo。 */
 const cli = realpathSync(join(import.meta.dirname, '..'));

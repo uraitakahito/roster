@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { appendFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, afterEach, beforeAll, describe, expect, test } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
 import { castlistIssuer, CASTLIST_VOLUME, emphasize, seatPrefix } from '../src/castlist.ts';
 import { readPinned } from '../src/images.ts';
 import { auditStart } from '../src/commands/audit.ts';
@@ -26,6 +26,10 @@ import { resolveSettings } from '../src/settings.ts';
 import { startCastlist, type CastlistSeen, type FakeCastlist } from './fake-castlist.ts';
 import { deadUrl } from './next-fake.ts';
 import { BRIEF, staffRoot, world, type World } from './helpers.ts';
+import { PROCESS_TIMEOUT } from './limits.ts';
+
+// hook の命令として bin/roster を実の process で起こす試験があるので、重い時は CPU の順番待ちで 5 秒を越える。限りは limits.ts（AI-68）。
+vi.setConfig({ testTimeout: PROCESS_TIMEOUT });
 
 const SE = { role: 'software-engineer', title: '計画と実装', brief: BRIEF, wait: 0 } as const;
 const tpmSid = 'aaaaaaaa-0000-4000-8000-000000000000';
