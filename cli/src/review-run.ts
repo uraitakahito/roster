@@ -168,7 +168,8 @@ function readNote(text: string): LockNote | undefined {
 
 /**
  * 古い lock の持ち主が残した container を止める。止めたら true。2 者が同時に同じ古い lock を見ると、先の者が止めた後に後の者の stop が
- * 落ちうるので、落ちても container がもう居なければ止まった物とみなす（AI-65）。
+ * 落ちうるので、落ちても container がもう居なければ止まった物とみなす（AI-65）。先の者の stop が終わる前に後の者の stop が落ちると、
+ * container がまだ数えられるので、後の者は「止めるのに失敗しました」で止まる（2 つの run は重ならない）。
  */
 function stopLeft(ctx: Context, key: string, name: string): boolean {
   if (!reviewContainers(ctx, key).includes(name)) return false;
@@ -197,8 +198,8 @@ function withLock<T>(ctx: Context, key: string, name: string, run: () => T): { v
     try {
       return tryTakeLock(lock, owner, JSON.stringify({ pid: process.pid, name } satisfies LockNote));
     }
-    catch {
-      throw new TpmError(`lock を取れませんでした: ${lock}`);
+    catch (e) {
+      throw new TpmError(`lock を取れませんでした: ${lock}（${(e as Error).message}）`);
     }
   };
   while (!take()) {
