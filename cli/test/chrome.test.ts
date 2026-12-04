@@ -1,7 +1,7 @@
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, onTestFinished, test, vi } from 'vitest';
 import { ALWAYS_FLAGS, chromeArgs, readDevToolsPort, readListeningPort, resolveChrome } from '../src/chrome.ts';
 import { CHROME_RECORD, chromeList, chromeRun, chromeStart, chromeStop, usesProfile, type ChromeOps, type ChromeRecord } from '../src/commands/chrome.ts';
 import type { Context } from '../src/context.ts';
@@ -296,9 +296,14 @@ describe('roster chrome の片付けの当て方と支度（review-3）', () => 
   });
 
   test('使わせない旗で断った時と、Chrome が無い時は、一時の profile を残さない', async () => {
-    const key = `t-left${String(process.pid)}`;
-    const ctx = seat(key);
-    const left = (): string[] => readdirSync(tmpdir()).filter(n => n.startsWith(`roster-chrome-${key}-`));
+    // 一時の profile を作る先（tmpdir()）を、この試験だけの空の folder にして、そこに何も残らないことを見る。
+    // 共有の $TMPDIR を読むと、中の数（2026-12-04 に 88 万）に比べて遅くなり、負荷の高い時に 5 秒を過ぎた（AI-68）。
+    const ctx = seat('t-left');
+    vi.stubEnv('TMPDIR', temp('left'));
+    onTestFinished(() => {
+      vi.unstubAllEnvs();
+    });
+    const left = (): string[] => readdirSync(tmpdir());
     await expect(chromeStart(ctx, ['--password-store=keychain'], { bin: '/x/chromium' }, fakeOps())).rejects.toThrow('使えません');
     await expect(chromeRun(ctx, ['-password-store=keychain'], { bin: '/x/chromium' }, fakeOps())).rejects.toThrow('使えません');
     await expect(chromeStart(ctx, [], { bin: '/missing/chromium' }, fakeOps())).rejects.toThrow('Chrome がありません: /missing/chromium');
