@@ -391,8 +391,9 @@ AI の使用量（トークンと額）を、見る人が選んだ欄で見る�
 | image | `ghcr.io/uraitakahito/hexascope:<版>`。版と digest は、この repo の `.hexascope-version`（`v<版>@<digest>`） |
 | container | `hexascope`（`127.0.0.1:8804` → 中の 8080。メモリは Apple Container の下限の 200 MiB、CPU は 1） |
 | URL | `http://127.0.0.1:8804/`（入口）。`/healthz` が生きているかを返す |
-| 聞く先 | castlist は `http://castlist.box:8080`（`HEXASCOPE_CASTLIST_URL`。必ず要る）。container の名でつなぐ（callboard の「聞く先」と同じ訳）。castlist は 2.1.0 から（`ListUsage`） |
+| 聞く先 | castlist は `http://castlist.box:8080`（`HEXASCOPE_CASTLIST_URL`。必ず要る）。container の名でつなぐ（callboard の「聞く先」と同じ訳）。castlist は 2.3.0 から（`ListUsage` と額の内訳。hexascope 0.14.0 から） |
 | 手伝いの種類の解説 | `HEXASCOPE_AGENT_DOCS_URL=https://uraitakahito.github.io/roster/agents.json`（hexascope 0.15.0 から。この repo の docs の頁「[手伝いの種類](/agents/)」が出す JSON。読むのは画面（ブラウザ）で、container は読まない。書かなければ解説を出さないだけ） |
+| four-keys | `HEXASCOPE_FOUR_KEYS_URL=http://four-keys.box:8080`（hexascope 0.16.0 から。**任意**で、この機械では書く。点の種類「課題」と週の数の行が読む four-keys の聞く先。書かなければ、課題の点と週の行を出さないだけ）。callboard の課題の筋への link の頭は `HEXASCOPE_CALLBOARD_LINK_URL`（既定 `http://127.0.0.1:8803`。ふだんは渡さない）。t-9gxu |
 | 待ち受け | `HEXASCOPE_LISTEN`（container の中。既定は `0.0.0.0:8080`。ふだんは渡さない） |
 | data | 無い。止めても、消しても、起こし直せば元のまま |
 
@@ -407,12 +408,13 @@ AI の使用量（トークンと額）を、見る人が選んだ欄で見る�
     -m 200M -c 1 \
     -e HEXASCOPE_CASTLIST_URL=http://castlist.box:8080 \
     -e HEXASCOPE_AGENT_DOCS_URL=https://uraitakahito.github.io/roster/agents.json \
+    -e HEXASCOPE_FOUR_KEYS_URL=http://four-keys.box:8080 \
     ghcr.io/uraitakahito/hexascope:<版>
   ```
 
   `-p` には必ず `127.0.0.1:` を書く（`-p 8804:8080` と書くと LAN に開く）。
 - **起こす順**: castlist より先に起こしてもよい（聞けない間は、画面に「castlist に届きません」と訳を出す）。
-- **確かめる**: hexascope の docs の「[確かめる](https://uraitakahito.github.io/hexascope/run.html#確かめる)」を、1 から 6 まで流す（`/healthz` の `version` が起こした版（`.hexascope-version` の `@` の前）で `web` が `built` か・`127.0.0.1:8804` だけに開いているか・入口の画面・記録の頭の行）。castlist の版が 2.1.0 より古くないことも見る。
+- **確かめる**: hexascope の docs の「[確かめる](https://uraitakahito.github.io/hexascope/run.html#確かめる)」を、1 から 6 まで流す（`/healthz` の `version` が起こした版（`.hexascope-version` の `@` の前）で `web` が `built` か・`127.0.0.1:8804` だけに開いているか・入口の画面・記録の頭の行）。castlist の版が 2.3.0 より古くないことも見る（hexascope 0.14.0 から）。four-keys の聞く先を書いた時は、`/api/config` の `fourKeys` が `true` で、`/api/four-keys` が 200 を返すかも見る。
 - **止まっている時**: 使用量の画面が開けないだけで、担当の仕事と castlist は止まらない（hexascope は castlist を読むだけ）。止めるのは `roster infra run hexascope -- container stop hexascope`（「TPM に相談」の手続き）。roster を動かす機械を起こし直すと止まったままになるので、`roster infra run hexascope -- container start hexascope` で起こし、「確かめる」をする。
 - **版を上げる**: hexascope の新しい版が出て、この repo の `.hexascope-version` が上がった時（上げ方は [開発](/development/#hexascope使用量を見る画面とのつなぎ)の「hexascope を上げる時」）。castlist がその版の要る版より古ければ、先にそちらを上げる（castlist を上げるのは Product Manager）。その後、hexascope の docs の「[版を上げる](https://uraitakahito.github.io/hexascope/run.html#版を上げる)」の手順で、container を消して、新しい版で起こし直す（data が無いので、写しも移行も要らない。手順の 4 の「release の digest」は、`.hexascope-version` の `@` の後ろで照らす。release の値と同じ）。
 - **戻す**: この repo の `.hexascope-version` を前の版に戻す PR を先に入れてから、前の版の image で起こし直す（版の file が新しいままだと、次に起こし直す時に、また新しい版で起こしてしまう）。0.4.0 以前（前の名 usagescope の版）へ戻す時は、前の名で起こす（hexascope の docs の「動かす」の「[戻す](https://uraitakahito.github.io/hexascope/run.html#戻す)」）: image は `ghcr.io/uraitakahito/usagescope:<版>`（package を消した後は手元の image の倉の物）、聞く先は `USAGESCOPE_CASTLIST_URL`、container の名は `usagescope`（container に触る命令の頭は `roster infra run usagescope --`）、版の file は `.usagescope-version`。hexascope の repo の `.claude/roles/config.jsonc` から `infra.usagescope` の宣言をもう消していたら、先にそれを戻す PR を入れ、hexascope の本体（project の folder の設定の `folders` が名指す作業の木）を `git pull --ff-only` してから起こす（宣言は GitHub の main でなく本体の作業の木から読まれるので、pull しないと、merge しても `roster infra run usagescope` は断ったまま）。
