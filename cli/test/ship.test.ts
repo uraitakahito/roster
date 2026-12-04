@@ -237,6 +237,9 @@ describe('roster ship', () => {
     const mainSlow = seat({ runs: [ok([run('test', 'in_progress', '')])] });
     const r2 = await go(mainSlow, 10);
     expect(r2.code).toBe(SHIP_EXIT.mainTimeout);
+    // merge の後の行は roster watch main を打ち直すよう書く（roster ship を打ち直すと、merge 済みで断られる。review-5）
+    expect(r2.lines.join('\n')).not.toContain(`roster ship ${PR}`);
+    expect(r2.lines.join('\n')).toContain(`roster watch main ${PR}`);
     const ship = mainSlow.records().at(-1);
     expect(ship).toMatchObject({ kind: 'ship', code: 21, merged: true });
     expect(ship?.seconds).toBeLessThanOrEqual(10 * 60);

@@ -124,7 +124,8 @@ export async function ship(ctx: Context, url: string, options: ShipOptions = {})
   const first = prepareMerge(ctx, url, { ...notMine, ...(options.method === undefined ? {} : { method: options.method }) }, 'roster ship');
   const start = ctx.now().getTime();
   const elapsed = (): number => (ctx.now().getTime() - start) / 60_000;
-  const watchOptions = (minutes: number): WatchOptions => ({ timeout: Math.max(0, minutes), again: `roster ship ${first.url}`, ...notMine });
+  // 長さを過ぎた・付いていない時の行の「もう 1 度」は、merge の前（PR の見張り）だけ roster ship を書く。merge の後（main）は roster watch main のまま。
+  const watchOptions = (minutes: number, again?: string): WatchOptions => ({ timeout: Math.max(0, minutes), ...(again === undefined ? {} : { again }), ...notMine });
   const finish = (code: number, lines: string[], merged: boolean | undefined): WatchResult => {
     const seconds = Math.round((ctx.now().getTime() - start) / 1000);
     const key = envOf(ctx.env, 'KEY');
@@ -154,7 +155,7 @@ export async function ship(ctx: Context, url: string, options: ShipOptions = {})
   // 1. PR の CI を待つ。みな通った（passed）時だけ先へ進む。
   let pr: WatchResult;
   try {
-    pr = await watchPr(ctx, first.url, watchOptions(Math.min(PR_MINUTES, total)));
+    pr = await watchPr(ctx, first.url, watchOptions(Math.min(PR_MINUTES, total), `roster ship ${first.url}`));
   }
   catch (e) {
     if (!(e instanceof TpmError)) throw e;
