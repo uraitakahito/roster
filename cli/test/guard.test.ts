@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { guard, infraApprove, infraList, infraRevoke, infraRun } from '../src/commands/infra.ts';
 import { readRolesConfig, type ConfigSource, type InfraEnv } from '../src/config.ts';
 import { commandOf, guardSettings, judge, hitsWords, judgeWrite, touched, writeOf, type Approval } from '../src/guard.ts';
@@ -11,6 +11,10 @@ import { scanCommand, splitCommands, splitCommandsMarked, SUBSTITUTED } from '..
 import { world } from './helpers.ts';
 import { withoutRosterEnv } from '../src/env.ts';
 import { agentTypeOf, judgeFigureFixer } from '../src/figure/fixer-guard.ts';
+import { PROCESS_TIMEOUT } from './limits.ts';
+
+// hook の命令として bin/roster を実の process で起こす試験があるので、重い時は CPU の順番待ちで 5 秒を越える。限りは limits.ts（AI-68）。
+vi.setConfig({ testTimeout: PROCESS_TIMEOUT });
 
 describe('splitCommands', () => {
   test('単純な命令に分け、引用を外し、頭の代入・前に付く語・path・redirect の先を外す', () => {

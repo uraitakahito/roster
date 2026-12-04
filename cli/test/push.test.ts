@@ -1,11 +1,15 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 import { parsePushChecks, push, PUSH_EXIT, PUSH_LOG, type PushRecord } from '../src/commands/push.ts';
 import type { Context } from '../src/context.ts';
 import { exec } from '../src/exec.ts';
 import { world } from './helpers.ts';
+import { PROCESS_TIMEOUT } from './limits.ts';
+
+// roster push の確かめと git（clone・commit・push）を実の process で流すので、重い時は CPU の順番待ちで 5 秒を越える。限りは limits.ts（AI-68）。
+vi.setConfig({ testTimeout: PROCESS_TIMEOUT });
 
 // 実の git で、一時の folder に bare の remote と clone を作って試す（roster push は git と確かめの命令を実に打つ）。
 const saved: Record<string, string | undefined> = {};

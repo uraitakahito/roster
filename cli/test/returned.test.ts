@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import type { Context } from '../src/context.ts';
 import { answer, askTpm, notify, type Sent } from '../src/commands/messages.ts';
 import { showReturned } from '../src/commands/returned.ts';
@@ -10,6 +10,10 @@ import { hello, inboxNow } from '../src/commands/role-side.ts';
 import { assign } from '../src/commands/tpm-side.ts';
 import { requireRole, writeRole } from '../src/roster.ts';
 import { BRIEF, world, type World } from './helpers.ts';
+import { PROCESS_TIMEOUT } from './limits.ts';
+
+// bin/roster を実の process で起こす試験があるので、重い時は CPU の順番待ちで 5 秒を越える。限りは limits.ts（AI-68）。
+vi.setConfig({ testTimeout: PROCESS_TIMEOUT });
 
 const TPM = { model: 'claude-opus-5-5', effort: 'medium' };
 /** 環境変数を替えた周り（同じ居場所で起きた別の session）。 */

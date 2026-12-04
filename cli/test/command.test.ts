@@ -1,10 +1,14 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { buildCommand, REPLY_LANGUAGE } from '../src/command.ts';
 import { guardSettings } from '../src/guard.ts';
 import { shellQuote } from '../src/shell.ts';
+import { PROCESS_TIMEOUT } from './limits.ts';
+
+// 組んだ命令の行を sh の process で読ませる試験があるので、重い時は CPU の順番待ちで 5 秒を越えうる。限りは limits.ts（AI-68）。
+vi.setConfig({ testTimeout: PROCESS_TIMEOUT });
 
 // settings の中身は guard.test.ts が見る。ここは 1 行の組み方（引用）を見る。
 const head = (root: string): string => `PATH=${root.includes(' ') ? `'${root}/cli/bin'` : `${root}/cli/bin`}:"$PATH" PAGETRAY_LANG=ja ARTIFACT_SHELF_LANG=ja claude --model claude-opus-5-5 --effort medium --permission-mode bypassPermissions --settings ${shellQuote(guardSettings(`${root}/cli/bin/roster`))} --append-system-prompt ${shellQuote(REPLY_LANGUAGE)}`;

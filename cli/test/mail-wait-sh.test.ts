@@ -4,7 +4,11 @@ import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
+import { PROCESS_TIMEOUT } from './limits.ts';
+
+// 待つ sh と node の process を起こして終わりを待つので、重い時は CPU の順番待ちで 5 秒を越える（空振りの間を空ける試験は、空いた時も 5 秒を越える）。限りは limits.ts（AI-68）。
+vi.setConfig({ testTimeout: PROCESS_TIMEOUT });
 
 const cli = realpathSync(join(import.meta.dirname, '..'));
 const script = join(cli, 'bin', 'roster-mail-wait');
@@ -240,7 +244,7 @@ describe('軽い待ち方（roster-mail-wait）', () => {
     expect(f.calls().filter(c => c.includes('--check'))).toHaveLength(6);
     expect(f.calls().at(-1)).toBe('/repo/cli/src/cli.ts mail wait');
     expect(readFileSync(join(f.dir, 'stdin.heavy'), 'utf8').trim()).toBe('{"session_id":"s-1"}');
-  }, 20_000);
+  });
 
   test('CLI だけが繋げない（見る段は通るのに、聞く process が誤りで終わる）が 3 度続いたら、Node.js の待つ命令に替わる', async () => {
     const f = fake({ arm: 10, checks: [10] });
@@ -250,7 +254,7 @@ describe('軽い待ち方（roster-mail-wait）', () => {
     expect(code).toBe(0);
     expect(f.natsCalls()).toHaveLength(3);
     expect(f.calls().at(-1)).toBe('/repo/cli/src/cli.ts mail wait');
-  }, 20_000);
+  });
 
   test('構えた直後に、次の待つ命令が印を書き替えていたら、その印に触らずに 0 で終わる（待つ者を消し合わない）', async () => {
     const f = fake({ arm: 10, checks: [2] });

@@ -6,7 +6,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { pagetrayApi } from '../src/clients.ts';
 import { fileDelete, fileList, filePath, filePut, type FileRecord } from '../src/commands/file.ts';
 import { copyMessageRecord, MESSAGE_RECORDS_FILE, messageRecordsSettled } from '../src/commands/message-record.ts';
@@ -22,6 +22,10 @@ import { BRIEF, world } from './helpers.ts';
 import { markBrief, markEscalated, markVerdict } from '../src/commands/review-marks.ts';
 import { artifactShelfClient, pagetrayClient } from '../src/commands/store.ts';
 import type { Review } from '../src/reviews.ts';
+import { PROCESS_TIMEOUT } from './limits.ts';
+
+// 命令に本物の exec を渡す（git などの process を起こす）ので、重い時は CPU の順番待ちで 5 秒を越えうる。限りは limits.ts（AI-68）。
+vi.setConfig({ testTimeout: PROCESS_TIMEOUT });
 
 const URL = process.env.ROSTER_E2E_PAGES_URL ?? '';
 const MESSAGES = process.env.ROSTER_E2E_MESSAGES_URL || URL;

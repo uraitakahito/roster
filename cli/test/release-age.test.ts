@@ -3,8 +3,12 @@ import { mkdtempSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterAll, expect, test } from 'vitest';
+import { afterAll, expect, test, vi } from 'vitest';
 import { parseUpdatedDependencies, ecosystemFromBranch, depsFromCommits, versionsFromDiff, judge, exitCodeOf, EXIT } from '../src/release-age.ts';
+import { PROCESS_TIMEOUT } from './limits.ts';
+
+// release-age.ts を node の process で起こす試験があるので、重い時は CPU の順番待ちで 5 秒を越えうる。限りは limits.ts（AI-68）。
+vi.setConfig({ testTimeout: PROCESS_TIMEOUT });
 
 // group の PR が作り直された実例の差分の抜き書き。commit の本文は starlight 0.42.11 だが、差分は 0.43.1。
 const pnpmDiff = `diff --git a/docs-site/package.json b/docs-site/package.json

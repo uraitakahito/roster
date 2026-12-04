@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { castlistIssuer, PM_REF, projectPrefix } from '../src/castlist.ts';
 import { castlistGuard, readSession, sessionEnd, sessionStart } from '../src/commands/castlist.ts';
 import { castlistEvents, castlistFind, castlistSettings, castlistShow } from '../src/commands/castlist-read.ts';
@@ -18,6 +18,10 @@ import type { Context } from '../src/context.ts';
 import { artifactShelfClient, pagetrayClient } from '../src/commands/store.ts';
 import { exec } from '../src/exec.ts';
 import { world } from './helpers.ts';
+import { PROCESS_TIMEOUT } from './limits.ts';
+
+// 命令に本物の exec を渡す（git などの process を起こす）ので、重い時は CPU の順番待ちで 5 秒を越えうる。限りは limits.ts（AI-68）。
+vi.setConfig({ testTimeout: PROCESS_TIMEOUT });
 
 const CASTLIST = process.env.ROSTER_E2E_CASTLIST_URL ?? '';
 const PAGES = process.env.ROSTER_E2E_PAGES_URL ?? '';
