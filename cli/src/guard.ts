@@ -1239,7 +1239,7 @@ export function judge(asked: Asked): Verdict {
   // (9) merge の直打ち（t-pq5v の段 3）。役割の有る席も無い session（hook が付くのは TPM 担当の席だけ）も止め、ROSTER_RAW=1 でも外さない。
   const merge = commands.map(words => mergesDirect(words, asked.command)).find(words => words !== undefined);
   if (merge !== undefined) {
-    return { allow: false, reason: `merge は roster pr merge で打ってください（レビューのいちばん新しい判定と、席が見た commit を確かめてから merge します）。止めたのは ${merge.slice(0, 3).join(' ')} です（gh pr merge・gh api の merge と既定の branch の ref への書き込み・GraphQL の merge・merge の別名を作る gh alias）。担当の席も TPM 担当の席も同じで、${RAW} でも外れません。Product Manager の terminal（hook が無い）は止めません。` };
+    return { allow: false, reason: `merge は roster pr merge で打ってください（レビューのいちばん新しい判定と、席が見た commit を確かめてから merge します。CI を待ってから merge するなら roster ship）。止めたのは ${merge.slice(0, 3).join(' ')} です（gh pr merge・gh api の merge と既定の branch の ref への書き込み・GraphQL の merge・merge の別名を作る gh alias）。担当の席も TPM 担当の席も同じで、${RAW} でも外れません。Product Manager の terminal（hook が無い）は止めません。` };
   }
   // 役割の無い session（TPM 担当の席）の、既定の branch を的にする素の git push も (9) に並べて止める（役割の有る席は (7) が止める。review-9 の提案 4）。
   const toDefault = asked.role === undefined ? pushesDefault(asked.command) : undefined;

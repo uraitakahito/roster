@@ -169,12 +169,12 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
     .option('--repo <owner/repo>', 'この repo を読めるかで見る（無ければ、API が応えるかで見る）')
     .option(...timeout('github'))
     .action(async (options: { repo?: string, timeout?: string }) => watched(await watchGithub(createContext(), { ...(options.repo === undefined ? {} : { repo: options.repo }), ...(options.timeout === undefined ? {} : { timeout: Number(options.timeout) }) })));
-  program.command('ship <url>').description('レビューの後の「PR の CI を待つ → みな通った時だけ merge → main の workflow を待つ」を 1 つにまとめる（裏で起こして手を止める。待つ前と merge の直前に roster pr merge と同じ確かめを通す。終了コード: merge していない 1 断った・10 CI が落ちた・20 長さを過ぎた・30 check が付いていない／merge した 0 main も通った・11 main が落ちた・12 main を見張れない・21 main が長さを過ぎた・31 main の workflow が無い）')
+  program.command('ship <url>').description('レビューの後の「PR の CI を待つ → みな通った時だけ merge → main の workflow を待つ」を 1 つにまとめる（裏で起こして手を止める。待つ前と merge の直前に roster pr merge と同じ確かめを通す。終了コード: merge していない 1 断った・10 CI が落ちた・20 長さを過ぎた・30 check が付いていない／merge した 0 main も通った・11 main が落ちた・12 main を見張れない・21 main が長さを過ぎた・31 main の workflow が無い／13 merge したか分からない）')
     .option('--timeout <分>', `全体の長さ（分。既定は ${WATCH_MINUTES.ship}。PR の CI はそのうち ${WATCH_MINUTES.pr} 分まで、main の workflow は残りの全部）`)
     .option('--merge', 'merge の commit を作る')
     .option('--squash', 'squash して merge する')
     .option('--rebase', 'rebase して merge する')
-    .option(...notMine)
+    .option('--not-mine <訳>', '自分の課題の物でない PR を、訳を書いて見張り、merge する（無ければ、PR の head の branch が <課題の Key>/ で始まらず題にも Key が無い PR は止める）')
     .action(async (url: string, options: Partial<Record<MergeMethod, boolean>> & { timeout?: string, notMine?: string }) => {
       const method = methodOf(options);
       watched(await ship(createContext(), url, { ...(options.timeout === undefined ? {} : { timeout: Number(options.timeout) }), ...(method === undefined ? {} : { method }), ...(options.notMine === undefined ? {} : { notMine: options.notMine }) }));

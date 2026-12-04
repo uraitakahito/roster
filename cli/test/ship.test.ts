@@ -4,7 +4,7 @@ import { describe, expect, test } from 'vitest';
 import type { Context } from '../src/context.ts';
 import type { ExecResult } from '../src/exec.ts';
 import type { Review } from '../src/reviews.ts';
-import { SHIP_EXIT, ship } from '../src/commands/ship.ts';
+import { SHIP_EXIT, STATE_TRIES, ship } from '../src/commands/ship.ts';
 import { WATCH_LOG, type WatchRecord } from '../src/commands/watch.ts';
 import { TpmError } from '../src/skill-sets.ts';
 import { world } from './helpers.ts';
@@ -54,7 +54,7 @@ function seat(answers: Answers = {}, review: Partial<Review> = {}, env: Record<s
     tip: [text(H1)],
     checks: [checks(0, 'pass', 'pass')],
     merge: [text('')],
-    state: [text('OPEN')],
+    state: [text('MERGED')],
     main: [MERGED],
     runs: [ok([run('test', 'completed', 'success')])],
     ...answers,
@@ -107,7 +107,7 @@ describe('roster ship', () => {
     expect(r.code).toBe(SHIP_EXIT.failed);
     expect(s.merges()).toEqual([]);
     expect(r.lines).toContain('merge していない');
-    expect(r.lines.at(-1)).toMatch(/^次: merge していない。落ちた所を読むなら skill ship-read/);
+    expect(r.lines.at(-1)).toMatch(/^次: merge していない。落ちた行の URL の回を gh run view <回の id> --log-failed で読み/);
     expect(s.records().at(-1)).toMatchObject({ kind: 'ship', result: 'failed', code: 10, merged: false });
   });
 
@@ -163,6 +163,57 @@ describe('roster ship', () => {
     const r2 = await go(notDone);
     expect(r2.code).toBe(SHIP_EXIT.error);
     expect(r2.lines.some(l => l.startsWith('gh pr merge が通りませんでした'))).toBe(true);
+    expect(notDone.records().at(-1)).toMatchObject({ code: 1, merged: false });
+  });
+
+  test('merge の後の state の読みが 5xx でも、間を空けて読み直し、MERGED が見えたら merge した道へ（review-4 の #1）', async () => {
+    const down: ExecResult = { status: 1, stdout: '', stderr: 'gh: HTTP 502: Bad Gateway' };
+    const s = seat({ merge: [down], state: [down, down, text('MERGED')] });
+    expect((await go(s)).code).toBe(SHIP_EXIT.passed);
+  });
+
+  test('state を一度も読めなければ 13（merge したか分からない）で、merge したかを記録しない', async () => {
+    const down: ExecResult = { status: 1, stdout: '', stderr: 'gh: HTTP 502: Bad Gateway' };
+    const s = seat({ merge: [down], state: [down] });
+    const r = await go(s);
+    expect(r.code).toBe(SHIP_EXIT.unknown);
+    expect(r.lines.some(l => l.includes(`PR の state を ${STATE_TRIES} 度読めなかった`))).toBe(true);
+    expect(r.lines.at(-1)).toMatch(/^次: merge したか分からない。gh pr view/);
+    const rec = s.records().at(-1);
+    expect(rec).toMatchObject({ kind: 'ship', code: 13, result: 'invalid' });
+    expect(rec?.merged).toBeUndefined();
+  });
+
+  test('merge の命令が 0 でも PR が OPEN のまま（merge queue に積んだだけ）なら、merge していない 1 で main を見張らない（review-4 の #2）', async () => {
+    const s = seat({ state: [text('OPEN')] });
+    const r = await go(s);
+    expect(r.code).toBe(SHIP_EXIT.error);
+    expect(r.lines.some(l => l.includes('merge queue に積んだだけ'))).toBe(true);
+    expect(s.records().map(x => x.kind)).toEqual(['pr', 'ship']);
+    expect(s.records().at(-1)).toMatchObject({ merged: false });
+  });
+
+  test('長さを過ぎた・付いていない時の行は roster ship を打ち直すよう書く（roster watch pr と食い違えない。review-4 の #4）', async () => {
+    const s = seat({ checks: [NO_CHECKS] });
+    const r = await go(s);
+    expect(r.lines.join('\n')).not.toContain('roster watch pr');
+    expect(r.lines[0]).toContain(`roster ship ${PR}`);
+  });
+
+  test('CI を待つ間に PR が閉じられ、見張りが断ったら（TpmError）、ship の行を書いて 1', async () => {
+    const s = seat({ head: [ok({ state: 'CLOSED', headRefOid: H1, headRefName: 'ai-41/b', headRepository: { name: 'r' }, headRepositoryOwner: { login: 'o' } })], checks: [{ status: 1, stdout: '', stderr: 'gh: Could not resolve to a PullRequest (HTTP 404)' }] });
+    const r = await go(s);
+    expect(r.code).toBe(SHIP_EXIT.error);
+    expect(s.merges()).toEqual([]);
+    expect(s.records().at(-1)).toMatchObject({ kind: 'ship', code: 1, merged: false });
+  });
+
+  test('merge の直前の確かめは、1 度の読み誤り（5xx）ならやり直して通す。方法は始めに決めた物を使う', async () => {
+    const down: ExecResult = { status: 1, stdout: '', stderr: 'gh: HTTP 502: Bad Gateway' };
+    const open = ok({ state: 'OPEN', headRefOid: H1, isDraft: false });
+    const s = seat({ judge: [open, down, open] });
+    expect((await go(s)).code).toBe(SHIP_EXIT.passed);
+    expect(s.merges()).toHaveLength(1);
   });
 
   test('merge した後に main が落ちたら 11、見張れなければ 12、workflow が無ければ 31', async () => {

@@ -57,7 +57,8 @@ roster watch pr <PR の URL> --timeout 0  # 今の様子を 1 回見て、待た
 
 - **待つ前に確かめる**: `roster pr merge` と同じ確かめ（役・名指した PR の持ち主・開いている・draft でない・いちばん新しい判定・見た commit と今の head）を、CI を待つ前に通す。断る時は待たずに 1。merge の直前にも、もう 1 度通す（待つ間の push・判定の見直しを止める）。
 - **みな通った時だけ merge**: PR の CI は `roster watch pr` と同じ見張りで待つ（全体の長さのうち 30 分まで）。0（通った）の時だけ merge する。落ちた・取り消し（落ちたの行に「取り消し」と書く）・check が付いていない・長さを過ぎた・見張れない時は merge しない。
-- **merge の後は main を待つ**: `roster watch main` と同じ見張りで、全体の残りの長さ待つ。merge の命令が落ちても（GitHub の 5xx など）、PR の state を読み直して merge 済みなら、main を待つ道へ進む。
+- **merge したかは PR の state で決める**: merge を打った後、PR の state を読み（読めなければ 5 秒空けて 4 度まで）、MERGED の時だけ merge した道へ進む。merge の命令が落ちても（GitHub の 5xx など）merge 済みなら進み、命令が通っても OPEN のまま（merge queue に積んだだけ）なら、merge していない（1）で終わる。state を読めなければ 13（分からない）。
+- **merge の後は main を待つ**: `roster watch main` と同じ見張りで、全体の残りの長さ待つ。ここからの誤りは、みな merge した終わり方（12）にする。
 - **長さ**: `--timeout` は全体の長さ（既定 50 分）。担当の session のキャッシュが 1 時間で切れる前に起こすため。
 
 | 終了コード | merge | 意味 |
@@ -70,9 +71,10 @@ roster watch pr <PR の URL> --timeout 0  # 今の様子を 1 回見て、待た
 | 10 | していない | PR の CI が落ちた（取り消しも含む） |
 | 20 | していない | PR の CI が長さの内に終わらなかった |
 | 30 | していない | PR に check が付いていない（通ったのではない） |
-| 1 | していない | 始める前・merge の直前の確かめで断った、merge を断られた、PR の CI を見張れない |
+| 1 | していない | 始める前・merge の直前の確かめで断った、merge を断られた、merge queue に積んだだけ、PR の CI を見張れない |
+| 13 | 分からない | merge を打った後に、PR の state を読めなかった（`gh pr view <URL> --json state` で見て、MERGED なら `roster watch main`、OPEN なら `roster ship` を打ち直す） |
 
-出力の最後の行に、次に打つ命令が出る。中の見張りは `watch.jsonl` に `pr`・`main` の行を書き、足して `ship` の行（終了コードと merge したか）を 1 つ書く。
+出力の最後の行に、次に打つ命令が出る。中の見張りは `watch.jsonl` に `pr`・`main` の行を書き、足して `ship` の行（終了コードと merge したか）を 1 つ書く。`ship` の行の秒は中の `pr`・`main` の行と重なるので、CI を待った時間を足す時は `ship` の行を外す。
 
 ## push の前の確かめ（roster push）
 
