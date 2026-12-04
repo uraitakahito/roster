@@ -11,6 +11,8 @@ description: Claude Code の席と手伝い（subagent）の種類の名と、�
 - 見出しの直後の平の段落（箇条・表・code・aside でない）が要約。60 字まで（画面の吹き出しの 1 行に収める）。詳しい説明は、その後の段落か箇条に書く。
 - 手伝いの定義（skill セットの `.claude/agents/`）を足した時と、Claude Code の版上げで組み込みの手伝いが増えた時は、ここに節を足す（足し忘れは `check-skills.mjs` が止める）。
 
+新しく足した種類は、動いている席が定義を読み直すまで使えない。その間に、その種類を指す fork の skill を呼ぶと、Claude Code は知らせずに `general-purpose`（親の model）で動かし、この頁の名も `general-purpose` で出る。roster の guard は、その手伝いの初めの shell の命令を止めて、担当へ知らせる（台帳 #956。[skill の頁](/skill/)）。
+
 ## main
 
 席の本体の会話（担当や利用者と話している Claude Code の主の session）。手伝いでない回。
