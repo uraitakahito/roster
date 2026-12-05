@@ -36,7 +36,7 @@ roster hello
 
 - **求められたことに合っているか**: 課題の担当の依頼書と課題の項ごとに、合う・合わない・見ていない、を出す。依頼に無いことを足していないか、依頼の一部を落としていないかも見る。
 - **計画・提案**: 段の順・直す所の抜け・前提の誤り・試し方・戻し方・もっと小さく済む道が無いか。挙げた file や行は、自分で開いて確かめる。
-- **PR**: 差分のバグ探しは、Claude Code の `/code-review` を、自分の場所（席が起きた folder）のまま使う（手伝いも同じ folder で起き、PR の head を手元に持つ）（要れば `/security-review` も）。その指摘は、自分で差分を開いて確かめてから載せる。`/code-review` が見ない所（依頼書・計画との合い、repo の決まり、試験が求めを確かめているか、文書とコードの食い違い）は自分で見る。
+- **PR**: 差分のバグ探しは、Claude Code の `/code-review` を、自分の場所（席が起きた folder）のまま使う（subagent も同じ folder で起き、PR の head を手元に持つ）（要れば `/security-review` も）。その指摘は、自分で差分を開いて確かめてから載せる。`/code-review` が見ない所（依頼書・計画との合い、repo の決まり、試験が求めを確かめているか、文書とコードの食い違い）は自分で見る。
 - **軽い見方**（依頼書に「軽い見方でよい」とある時）: 版の番号が揃っているか（`package.json`・CHANGELOG・tag など）・CHANGELOG の字・link・秘密が無いか・差分が本当に版上げ・CHANGELOG・文書・lock だけか、を見る。それを超える差分があれば、普段の見方で見る（ページにそう書く）。
 - **見直し**: 依頼書に前の頼みの番号と見た commit があれば、`roster review checkout` で出し直してから、依頼書の 1 行（`roster review git --repo <repo> -- diff <前の head>..refs/remotes/pull/<番号>`）で前の判定からの差分を見る。依頼書に並んだ commit と file（GitHub の compare の数）は、どこを見るかの目安。前に見た commit が head の祖先でない（rebase）と書いてあれば、依頼書の `range-diff` の 1 行で、commit ごとに前と何が違うかを見る（diff の方は main の分も含む）。前の指摘が直ったかと、足した commit が新しく壊していないかを見る。
 - **まとめた頼み**（依頼書に PR がいくつも）: 頼みは PR ごとに 1 件。PR ごとに `roster review checkout` してから見る。判定が PR で違えば、`roster report review … --review <番号>` で PR ごとに返す（下の 3）。

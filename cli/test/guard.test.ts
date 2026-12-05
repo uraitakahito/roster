@@ -352,7 +352,7 @@ describe('figure-fixer の席（t-p9s6）', () => {
     if (!verdict.allow) expect(verdict.reason).toContain('figure-fixer の席では');
   });
 
-  test('ほかの手伝い・本体の席には効かない', async () => {
+  test('ほかの subagent・main の席には効かない', async () => {
     expect((await guard(seat(world()), hook('cat /w/figs/flow.json'))).allow).toBe(true);
     expect((await guard(seat(world()), hook('cat /w/figs/flow.json', 'general-purpose'))).allow).toBe(true);
     expect(agentTypeOf('not json')).toBeUndefined();
@@ -2344,7 +2344,7 @@ describe('ship-reader の席（t-pb7b）', () => {
     if (!verdict.allow) expect(verdict.reason).toContain('ship-reader の席では');
   });
 
-  test('ほかの手伝い・本体の席には効かない', async () => {
+  test('ほかの subagent・main の席には効かない', async () => {
     expect((await guard(seat(world()), hook('gh run view 123 --log-failed'))).allow).toBe(true);
     expect((await guard(seat(world()), hook('gh run view 123 --log-failed', 'general-purpose'))).allow).toBe(true);
   });

@@ -132,7 +132,7 @@ describe('軽い待ち方（roster-mail-wait）', () => {
     expect(f.calls()).toEqual([`${js} mail wait --arm --waiter ${f.calls()[0]?.split(' ').at(-1) ?? ''}`, `${js} mail wait --check --waiter 7`, `${js} mail gate`]);
   });
 
-  test('構えられない時（手伝いの中・名乗れない）は、何も聞かずに 0 で終わる', async () => {
+  test('構えられない時（subagent の中・名乗れない）は、何も聞かずに 0 で終わる', async () => {
     const f = fake({ arm: 0 });
     const { code, stderr } = await start(f).done;
     expect(code).toBe(0);

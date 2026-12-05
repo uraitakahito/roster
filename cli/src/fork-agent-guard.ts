@@ -1,8 +1,8 @@
-// fork の skill（context: fork・agent: <種類>）が、席の知らない手伝いの種類を指した時に、Claude Code が知らせずに
+// fork の skill（context: fork・agent: <種類>）が、席の知らない agent type を指した時に、Claude Code が知らせずに
 // general-purpose（親の model。担当なら Opus）で動かすのを止める（台帳 #956。t-pb7b）。
-// 新しく足した手伝いの種類と直した skill の本文は、動いている席が読み直すまで効かない。その間に呼ぶと、手伝いの種類ごとの guard
+// 新しく足した agent type と直した skill の本文は、動いている席が読み直すまで効かない。その間に呼ぶと、agent type ごとの guard
 // （agent_type で見分ける）も効かず、高い model で動く。
-// 見る所: 手伝いの席の shell の命令（Bash・Monitor の PreToolUse）。手伝いの写しの初めの入力の「Base directory for this skill: <folder>」から
+// 見る所: subagent の中の shell の命令（Bash・Monitor の PreToolUse）。subagent の写しの初めの入力の「Base directory for this skill: <folder>」から
 // 呼んだ skill を引き、その SKILL.md の agent と、hook の入力の agent_type を比べる。違えば命令を止め、担当へ返す字を渡す。
 // 写し・skill が読めない時は通す（止める訳が分からない物を止めない）。
 import { closeSync, existsSync, openSync, readFileSync, readSync } from 'node:fs';
@@ -21,7 +21,7 @@ const HEAD_BYTES = 256 * 1024;
 /** fork の skill の初めの入力の頭の 1 行（skill の字を写した頼みを拾わないよう、頭の行だけを見る）。 */
 const SKILL_BASE = /^Base directory for this skill: (.+)$/;
 
-/** 手伝いの写しの path（hook の transcript_path が手伝い自身の物ならそれ、親の物なら、親の名の folder の subagents/agent-（id）.jsonl）。 */
+/** subagent の写しの path（hook の transcript_path が subagent 自身の物ならそれ、親の物なら、親の名の folder の subagents/agent-（id）.jsonl）。 */
 export function subagentTranscript(transcriptPath: string, agentId: string): string {
   const own = `agent-${agentId}.jsonl`;
   if (basename(transcriptPath) === own) return transcriptPath;
@@ -61,7 +61,7 @@ function firstPrompt(text: string): string | undefined {
   return undefined;
 }
 
-/** SKILL.md の frontmatter から、fork の skill の手伝いの種類（agent）を読む。fork でない・agent が無ければ undefined。 */
+/** SKILL.md の frontmatter から、fork の skill の agent type（agent）を読む。fork でない・agent が無ければ undefined。 */
 export function forkAgentOf(skillMd: string): string | undefined {
   const m = /^---\n([\s\S]*?)\n---/.exec(skillMd);
   const fm = m?.[1];
@@ -69,7 +69,7 @@ export function forkAgentOf(skillMd: string): string | undefined {
   return /^agent:\s*["']?([\w-]+)["']?\s*$/m.exec(fm)?.[1];
 }
 
-/** 手伝いの席の shell の命令の前に、呼んだ fork の skill の手伝いの種類と、動いている種類を比べる。 */
+/** subagent の中の shell の命令の前に、呼んだ fork の skill の agent type と、動いている種類を比べる。 */
 export function judgeForkAgent(stdin: string): Verdict {
   let input: ForkInput;
   try {
@@ -102,6 +102,6 @@ export function judgeForkAgent(stdin: string): Verdict {
   const skill = basename(dir);
   return {
     allow: false,
-    reason: `skill ${skill} は手伝いの種類 ${want} で動くはずが、この席はまだ ${want} を知らないので ${type}（親の model）で動いている（台帳 #956）。命令を打たずに、呼んだ担当へ次の 1 行だけを返して終わる: 「skill ${skill} の手伝いの種類 ${want} が、この席にまだ読み込まれていない。${type} で動いたので止めた。少し待ってから呼び直すか、席を起こし直す」`,
+    reason: `skill ${skill} は agent type ${want} で動くはずが、この席はまだ ${want} を知らないので ${type}（親の model）で動いている（台帳 #956）。命令を打たずに、呼んだ担当へ次の 1 行だけを返して終わる: 「skill ${skill} の agent type ${want} が、この席にまだ読み込まれていない。${type} で動いたので止めた。少し待ってから呼び直すか、席を起こし直す」`,
   };
 }

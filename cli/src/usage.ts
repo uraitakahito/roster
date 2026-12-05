@@ -2,7 +2,7 @@
 //
 // castlist の数の表（PutUsage）へ送る行を作る。1 行は、席 1 つの、時計の 10 分の枠（UTC。{@link SLOT_CHARS}）の内の、同じ種類の回のまとめ。
 // 枠は UTC の時の内に収まる（castlist が受けるのは、区間が同じ UTC の時の内の行）。読む側（callboard）は、この枠で 10 分ごとの額を出す。
-// 「同じ種類」は、model・本体か手伝いか（手伝いならその種類）・速さの種類（speed）・service tier が同じ物。
+// 「同じ種類」は、model・main か subagent か（subagent ならその種類）・速さの種類（speed）・service tier が同じ物。
 //
 // ここは file も castlist も触らない（読むのは渡された行の字だけ）。読んで送るのは、取り込みの側。
 // 会話の字・命令の出力・path は読まない（使うのは、時刻・model・usage の数・応答の id・圧縮の印だけ）。
@@ -25,7 +25,7 @@ export interface Turn {
   /** 回の時刻（UTC に揃えた ISO の字。`2026-11-27T01:00:00.000Z` の形）。 */
   at: string
   model: string
-  /** 手伝い（subagent）の種類。本体の回なら無い。 */
+  /** agent type。main の回なら無い。 */
   agent?: string
   speed: string
   serviceTier: string
@@ -284,7 +284,7 @@ export function readTurns(lines: Iterable<string>, options: { agent?: string, sk
 }
 
 /**
- * 回を、castlist の数の行にまとめる: 時計の 10 分の枠（UTC。{@link SLOT_CHARS}）と種類（model・手伝いの種類・speed・service tier）ごとに 1 行。
+ * 回を、castlist の数の行にまとめる: 時計の 10 分の枠（UTC。{@link SLOT_CHARS}）と種類（model・agent type・speed・service tier）ごとに 1 行。
  * 行の区間（fromAt〜toAt）は、まとめた回の初めと終わりの時刻で、1 つの枠の内に収まる。行は、枠 → 種類の順（同じ入力なら、いつも同じ並び。送り直しの時に、同じ id に同じ本文を当てるため）。
  */
 export function toRows(turns: readonly Turn[], prices: readonly Price[] = PRICES): UsageRow[] {

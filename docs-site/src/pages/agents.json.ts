@@ -1,7 +1,7 @@
-// 頁「手伝いの種類」（src/content/docs/agents.md）から、名・節の URL・要約の一覧を JSON で出す（build の時に dist/agents.json）。
+// 頁「agent type」（src/content/docs/agents.md）から、名・節の URL・要約の一覧を JSON で出す（build の時に dist/agents.json）。
 // hexascope の画面が読み、点の吹き出しと右の盤に要約と節への link を出す（hexascope は解説の文を持たない）。
 // 節は深さ 2 の見出し 1 つ、要約は見出しの直後の段落。URL の anchor は Starlight が付けた見出しの id（render の headings）を使うので、頁とずれない。
-// 形が崩れた時（要約が無い・長い・名が重なる）は build を止める。続けて scripts/check-skills.mjs が、出た JSON と手伝いの名の一覧を突き合わせる。
+// 形が崩れた時（要約が無い・長い・名が重なる）は build を止める。続けて scripts/check-skills.mjs が、出た JSON と agent type の名の一覧を突き合わせる。
 import type { APIRoute } from "astro";
 import { getEntry, render } from "astro:content";
 

@@ -146,7 +146,7 @@ describe('席が閉じる時の hook（roster castlist session-end）', () => {
     expect(await pushUsage(se, url, SID)).toEqual({ kind: 'none' });
   });
 
-  test('手伝いの写しは、種類を付けた別の行で、親の席のアクターに付ける', async () => {
+  test('subagent の写しは、種類を付けた別の行で、親の席のアクターに付ける', async () => {
     const { se, project, transcript } = await launched();
     await sessionStart(se, startInput('startup', SID, transcript));
     writeFileSync(transcript, line('m1', '2026-11-20T10:05:00.000Z'));

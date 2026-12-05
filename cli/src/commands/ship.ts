@@ -85,7 +85,7 @@ function afterMerge(code: number): number {
 
 /** 終わった時の次の手（最後の 1 行）。 */
 function nextStep(code: number, url: string): string {
-  // 落ちた所は、手伝い ship-reader（skill ship-read。Haiku・読むだけ）に読ませ、長い log を担当の会話に入れない。
+  // 落ちた所は、subagent（agent type ship-reader。skill ship-read・Haiku・読むだけ）に読ませ、長い log を担当の会話に入れない。
   const read = (side: string) => `落ちた所は skill ship-read を ${side === 'main' ? `${url} main` : url} で呼んで読み、protocol.md の「たまに落ちる試験」のとおり、揺れなら 1 度だけ流し直す`;
   switch (code) {
     case SHIP_EXIT.passed: return `次: roster report merged --pr ${url} --note "<一言>"`;

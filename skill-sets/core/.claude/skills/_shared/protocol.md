@@ -256,7 +256,7 @@ Auditor（監査の担当。Product Manager が起こす `Audit` の席）だけ
   | 依頼書 | 要る所だけ（読むのは担当） |
 
   - 図を入れないページには、入れない訳を頭に 1 行書く（例: 「図: 無し。変えたのは文 1 行だけ」）。
-  - 図の中の字は SVG の text で書き（画像の中の字にしない）、`role="img"` と `aria-label` を付ける。色は明るい画面と暗い画面の両方で読めるように、ひな形の色の変数を使う。Archify で描く図は、`roster figure embed` がこの形に整えて埋める（書き手は図の下書きを書き、`roster figure draft` が JSON にし、Haiku で動く skill `figure-fix`（手伝いの種類 figure-fixer）が 文書の図の写しを見て位置を直す。字は箱の名 13px・補いと線の字 10px）。
+  - 図の中の字は SVG の text で書き（画像の中の字にしない）、`role="img"` と `aria-label` を付ける。色は明るい画面と暗い画面の両方で読めるように、ひな形の色の変数を使う。Archify で描く図は、`roster figure embed` がこの形に整えて埋める（書き手は図の下書きを書き、`roster figure draft` が JSON にし、Haiku で動く skill `figure-fix`（agent type figure-fixer）が 文書の図の写しを見て位置を直す。字は箱の名 13px・補いと線の字 10px）。
 - file（画像・PDF・字の file）: ページに付ける画面の写し・図・log は、置き場に上げて、ページから相対で参照する。受けるのは png・jpg・jpeg・gif・webp・pdf・txt・log・md・csv・json で、1 つ 16 MiB まで（動画・HTML・SVG は受けない）。
   - 上げる: `roster file put <file> --reviewed`（TPM 担当は `--key <Key>` も）。画像と PDF は、上げる前に Read tool で見て、token・鍵・個人の情報・ほかの人の画面・roster を動かす機械の path が写っていないか確かめる（`--reviewed` が無いと止まる）。字の file は秘密の形を走査し、当たれば行の番号を出して止まる。置き場での名は元の名から作り（`--name <語>.<拡張子>` で替えられる）、番号は置き場が付ける。同じ名で上げ直すと次の番号になり、前の物は残る。
   - ページには、出た `ページからの参照:` の形で相対に書く（同じ Key なら `<img src="files/<語>-<n>.<拡張子>">`、別の Key なら `../<Key>/files/…`）。置き場でも控えでも同じ形で開く。
@@ -325,7 +325,7 @@ GitHub の側が終わるのを待つ仕事（PR の CI・merge の後の main �
 - `gh pr checks --watch`・`gh run watch`・`sleep` で待たない。check の数でも待たない。例外は 1 つ: main で落ちた workflow を `gh workflow run` で流し直した回は、新しい回が作られたのを `createdAt` で確かめてから、`gh run watch <回の id> --exit-status` を裏で起こして待つ（表で打たない。打ってすぐの `roster watch main` は、前の落ちた回を見て終わる。手順は `/software-engineer` の 2）。
 - **push は `roster push` を裏で起こす**（確かめを流して数十秒かかりうるため）。担当の席の素の `git push` は guard が止める（branch を消すだけの push は通す。release の tag は `roster push --tag <tag>`）。終了コード: 0 = push した・10 = 確かめが落ちた・1 = 断った・2 = `git fetch` か `git push` が落ちた（fetch なら確かめは流していない。下の「GitHub が応えない時」）。打ち方は `/software-engineer` の 2。
 - **GitHub が応えない時**: `gh`・`roster push`（終了コード 2）・`git fetch` が、5xx や繋がらない誤りで落ちたら、打ち直しを続けない。`roster watch github --repo <落ちた手の owner/repo>` を裏で起こして手を止め、「戻った」（0）で起こされてから、落ちた命令を打ち直す。GitHub の障害は一部だけのことが多く、「戻った」の後も merge・push がまだ落ちることがある。打ち直しがまた落ちたら、もう 1 度見張る。20 で終わったら `roster ask tpm` で知らせる（既定で 2 時間待った後なので、1 度で知らせる）。PR の CI を見張っている間に GitHub が落ちた時は、`roster watch pr` が聞き直し続けるので、何もしなくてよい。
-- `roster ship` の終了コードは、merge していない 1・10・20・30、merge した 0・11・12・21・31、分からない 13（手順は `/software-engineer` の 2）。0・11・31 は main の workflow を見終えている。落ちた時（10・11）は、skill `ship-read`（手伝い ship-reader。Haiku・読むだけ）で落ちた所を読む。
+- `roster ship` の終了コードは、merge していない 1・10・20・30、merge した 0・11・12・21・31、分からない 13（手順は `/software-engineer` の 2）。0・11・31 は main の workflow を見終えている。落ちた時（10・11）は、skill `ship-read`（agent type ship-reader。Haiku・読むだけ）で落ちた所を読む。
 - `roster pr merge` で merge したら、先に `roster watch main <PR の URL>` を裏で起こして待ち、終わってから `roster report merged`（`roster report doc-fix`）を打つ。命令も、merge の後の main の workflow を見て、結果を本文に足す。merge から 2 分の内と、まだ動いている回がある間は、止まる（落ちた回がもう在っても。みな終わってから送る）。止まったら、`roster watch main <PR の URL>` を裏で起こして待ち、終わってから打ち直す。`--unchecked` は、merge の確かめも main の workflow の確かめも外すので、`gh` で読めない PR の時だけ使う。
 
 ## アクターの台帳（castlist）

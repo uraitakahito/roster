@@ -127,7 +127,7 @@ describe('roster reply-language check', () => {
     expect(JSON.stringify(line)).not.toContain('pagetray');
   });
 
-  test('手伝い（agent_id）の中・最後の返事が無い・壊れた入力では何もしない', () => {
+  test('subagent（agent_id）の中・最後の返事が無い・壊れた入力では何もしない', () => {
     const { ctx, log } = clocked();
     expect(replyLanguageCheck(ctx, stop(ENGLISH, { agent_id: 'a-1' }))).toBeUndefined();
     expect(replyLanguageCheck(ctx, stop(undefined))).toBeUndefined();

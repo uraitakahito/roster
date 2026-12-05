@@ -96,7 +96,7 @@ export function transcriptOf(ctx: Pick<Context, 'env'>, seat: Pick<SeatRecord, '
   return folders.map(f => join(projects, f, `${seat.session}.jsonl`)).find(p => existsSync(p));
 }
 
-/** 手伝い（subagent）の写しと、その種類。写しの隣の `<session の id>/subagents/*.jsonl`。種類は `*.meta.json` の agentType（無ければ agent）。 */
+/** subagent の写しと、その種類。写しの隣の `<session の id>/subagents/*.jsonl`。種類は `*.meta.json` の agentType（無ければ agent）。 */
 function agentFiles(transcript: string, sid: string): { path: string, agent: string }[] {
   const folder = join(dirname(transcript), sid, 'subagents');
   let names: string[];
@@ -114,7 +114,7 @@ function agentFiles(transcript: string, sid: string): { path: string, agent: str
       else if (typeof meta.name === 'string' && meta.name !== '') agent = meta.name;
     }
     catch {
-      // 種類の file が無い・読めない手伝いは agent。
+      // 種類の file が無い・読めない subagent は agent。
     }
     return { path: join(folder, name), agent: agent.slice(0, 256) };
   });

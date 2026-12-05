@@ -129,7 +129,7 @@ describe('roster guard: レビューの席の命令の記録（段 1a は止め�
     return text.split('\n').filter(l => l !== '').map(l => JSON.parse(l) as { agent: string, tool: string, command: string, outside: string[] });
   };
 
-  test('表に無い命令は、通して記録する。手伝いは agent_type で分ける', async () => {
+  test('表に無い命令は、通して記録する。subagent は agent_type で分ける', async () => {
     const w = world({});
     expect(await guard(staff(w), input('Bash', 'npx vitest run', { agent_id: 'a1', agent_type: 'general-purpose' }))).toEqual({ allow: true });
     expect(await guard(staff(w), input('Bash', 'gh pr diff 1'))).toEqual({ allow: true });

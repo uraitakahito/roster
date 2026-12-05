@@ -89,7 +89,7 @@ export function infraRun(ctx: Context, name: string, command: string[]): { lines
 /**
  * hook の標準入力を読んで決める。shell の命令を動かす道具（Bash・Monitor）と、file を書き替える道具のほかは通す。止めた命令は guard.jsonl に残す。
  * shell の命令（Bash・Monitor）は、手続きと道具の直打ちを見て通す物を、続けて castlist の分（castlistGuard。設定が無ければ何もしない）と、
- * メッセージの分（mailGuard。手伝いの中からの送る命令と、同じ返答の中で渡した物がある時の送る命令）で見る。
+ * メッセージの分（mailGuard。subagent の中からの送る命令と、同じ返答の中で渡した物がある時の送る命令）で見る。
  */
 export async function guard(ctx: Context, stdin: string): Promise<Verdict> {
   const write = writeOf(stdin);
@@ -107,13 +107,13 @@ export async function guard(ctx: Context, stdin: string): Promise<Verdict> {
   }
   const command = commandOf(stdin);
   if (command === undefined) return { allow: true };
-  // fork の skill が、席の知らない手伝いの種類を指して general-purpose（親の model）に落ちた時は、命令を止めて担当に返させる（台帳 #956。t-pb7b）。
+  // fork の skill が、席の知らない agent type を指して general-purpose（親の model）に落ちた時は、命令を止めて担当に返させる（台帳 #956。t-pb7b）。
   const fork = judgeForkAgent(stdin);
   if (!fork.allow) {
     recordGuardStop(ctx, command, fork.reason);
     return fork;
   }
-  // 手伝いの種類 figure-fixer の席は、roster figure の命令 1 つだけ（図の JSON を手で書き替えさせない。t-p9s6）。通した命令も、続けて同じ決まりで見る。
+  // agent type figure-fixer の subagent は、roster figure の命令 1 つだけ（図の JSON を手で書き替えさせない。t-p9s6）。通した命令も、続けて同じ決まりで見る。
   if (agentTypeOf(stdin) === FIGURE_FIXER) {
     const fixer = judgeFigureFixer(command);
     if (!fixer.allow) {
@@ -121,7 +121,7 @@ export async function guard(ctx: Context, stdin: string): Promise<Verdict> {
       return fixer;
     }
   }
-  // 手伝いの種類 ship-reader の席は、落ちた CI を読む命令 1 つだけ（流し直し・merge・送ることをさせない。t-pb7b）。
+  // agent type ship-reader の subagent は、落ちた CI を読む命令 1 つだけ（流し直し・merge・送ることをさせない。t-pb7b）。
   if (agentTypeOf(stdin) === SHIP_READER) {
     const reader = judgeShipReader(command);
     if (!reader.allow) {
@@ -138,7 +138,7 @@ export async function guard(ctx: Context, stdin: string): Promise<Verdict> {
   }
   const verdict = judge({ command, role: roleOf(ctx.env), config: ctx.config, approvals: readApprovals(ctx.state, ctx.config.infra), now: ctx.now() });
   const castlist = verdict.allow ? await castlistGuard(ctx, stdin) : verdict;
-  // 手伝いの中からの送る命令と、同じ返答の中で渡した物がある時の送る命令（mail.ts の mailGuard）。
+  // subagent の中からの送る命令と、同じ返答の中で渡した物がある時の送る命令（mail.ts の mailGuard）。
   const mail = castlist.allow ? mailGuard(ctx, stdin, command) : castlist;
   if (!mail.allow) recordGuardStop(ctx, command, mail.reason);
   else if (roleOf(ctx.env) === 'staff-engineer') {

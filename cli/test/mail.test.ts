@@ -159,7 +159,7 @@ describe('名乗り（roster mail claim・release）', () => {
     expect(readClaim(se, 't-1__L1')).toBeUndefined();
   });
 
-  test('手伝いの中では、名乗らない', () => {
+  test('subagent の中では、名乗らない', () => {
     const { se } = seat();
     mailClaim(se, JSON.stringify({ session_id: 's-1', agent_id: 'a-1' }));
     expect(readClaim(se, 't-1__L1')).toBeUndefined();
