@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
-import { parsePushChecks, push, PUSH_EXIT, PUSH_LOG, type PushRecord } from '../src/commands/push.ts';
+import { gitReason, parsePushChecks, push, PUSH_EXIT, PUSH_LOG, pushRetryable, type PushRecord } from '../src/commands/push.ts';
 import type { Context } from '../src/context.ts';
 import { exec } from '../src/exec.ts';
 import { world } from './helpers.ts';
@@ -428,7 +428,83 @@ describe('roster push', () => {
   test('remote が応えなければ 2（何も push しない）', () => {
     const r = repo([{ name: 'one', run: PASS }]);
     sh(r.work, 'remote', 'set-url', 'origin', join(r.remote, 'missing'));
-    expect(push(r.ctx, { cwd: r.work }).code).toBe(PUSH_EXIT.pushFailed);
+    const res = push(r.ctx, { cwd: r.work });
+    expect(res.code).toBe(PUSH_EXIT.pushFailed);
+    // 訳は最後の行（and the repository exists.）でなく fatal の行。git の出力もみな出し、記録に残す（AI-74）。
+    expect(res.lines[0]).toContain('does not appear to be a git repository');
+    expect(res.lines.join('\n')).toContain('  git| Please make sure you have the correct access rights');
+    expect(r.records().at(-1)?.stderr?.some(l => l.includes('Could not read from remote repository'))).toBe(true);
+  });
+
+  // git push の落ち（AI-74。台帳 #1014・#1038: 確かめの後の git push が「failed to push some refs」で 1 度落ち、打ち直すと通った）。
+  // 1 度目の git push を落ちたことにする exec（then があれば、落とす前に実に打つ: 届いたのに落ちたと言う形）。打った push の数も数える。
+  const REMOTE_REJECTED = 'To github.com:o/r.git\n ! [remote rejected] b -> b (cannot lock ref \'refs/heads/b\')\nerror: failed to push some refs to \'github.com:o/r.git\'\n';
+  function failingPush(r: Repo, stderr: string, times = 1, reach = false): { pushes: () => number } {
+    let n = 0;
+    r.ctx = {
+      ...r.ctx,
+      exec: (cmd, args, options) => {
+        if (cmd !== 'git' || args[0] !== 'push') return exec(cmd, args, options);
+        n += 1;
+        if (n > times) return exec(cmd, args, options);
+        if (reach) exec(cmd, args, options);
+        return { status: 1, stdout: '', stderr };
+      },
+    };
+    return { pushes: () => n };
+  }
+
+  test('git push が訳の分かる断りでなく 1 度落ちたら、待って打ち直して push する。1 度目の訳と出力を出し、記録の retry に残す', () => {
+    const r = repo([{ name: 'one', run: PASS }]);
+    const f = failingPush(r, REMOTE_REJECTED);
+    const res = push(r.ctx, { cwd: r.work, retryDelayMs: 0 });
+    expect(res.code).toBe(PUSH_EXIT.pushed);
+    expect(f.pushes()).toBe(2);
+    expect(remoteSha(r, 'refs/heads/b')).toBe(sh(r.work, 'rev-parse', 'HEAD'));
+    const out = res.lines.join('\n');
+    expect(out).toContain('git push が 1 度落ちた（確かめは通った）: ! [remote rejected] b -> b (cannot lock ref');
+    expect(out).toContain('  git| error: failed to push some refs');
+    expect(out).toContain('打ち直して通った');
+    expect(r.records().at(-1)).toMatchObject({ result: 'pushed', retry: { outcome: 'pushed', first: REMOTE_REJECTED.trim().split('\n') } });
+    expect(sh(r.work, 'rev-parse', '--abbrev-ref', '@{u}')).toBe('origin/b');
+  });
+
+  test('打ち直しも落ちたら 2。両方の出力を出し、訳の行は「failed to push some refs」でない行にする', () => {
+    const r = repo([{ name: 'one', run: PASS }]);
+    const f = failingPush(r, REMOTE_REJECTED, 2);
+    const res = push(r.ctx, { cwd: r.work, retryDelayMs: 0 });
+    expect(res.code).toBe(PUSH_EXIT.pushFailed);
+    expect(f.pushes()).toBe(2);
+    expect(res.lines.join('\n')).toContain('git push が、打ち直しでも落ちた（確かめは通った）: ! [remote rejected]');
+    expect(r.records().at(-1)).toMatchObject({ result: 'push-failed', reason: "! [remote rejected] b -> b (cannot lock ref 'refs/heads/b')", retry: { outcome: 'push-failed' } });
+    expect(r.records().at(-1)?.stderr).toEqual(REMOTE_REJECTED.trim().split('\n'));
+  });
+
+  test('1 度目が remote に届いていたら、打ち直さず push 済みにする（upstream も付ける）', () => {
+    const r = repo([{ name: 'one', run: PASS }]);
+    const f = failingPush(r, 'error: failed to push some refs to \'x\'\n', 1, true);
+    const res = push(r.ctx, { cwd: r.work, retryDelayMs: 0 });
+    expect(res.code).toBe(PUSH_EXIT.pushed);
+    expect(f.pushes()).toBe(1);
+    expect(res.lines.join('\n')).toContain('1 度目が届いていた');
+    expect(r.records().at(-1)).toMatchObject({ result: 'pushed', retry: { outcome: 'already' } });
+    expect(sh(r.work, 'rev-parse', '--abbrev-ref', '@{u}')).toBe('origin/b');
+  });
+
+  test('remote が先に進んだ（rejected）・hook が断った（declined）落ちは、打ち直さない', () => {
+    const moved = repo([{ name: 'one', run: PASS }]);
+    expect(push(moved.ctx, { cwd: moved.work }).code).toBe(PUSH_EXIT.pushed);
+    sh(moved.work, 'commit', '--quiet', '--amend', '-m', 'amended');
+    const counted = failingPush(moved, '', 0);
+    const res = push(moved.ctx, { cwd: moved.work, retryDelayMs: 0 });
+    expect(res.code).toBe(PUSH_EXIT.pushFailed);
+    expect(counted.pushes()).toBe(1);
+    expect(res.lines.join('\n')).toContain('! [rejected]');
+    expect(moved.records().at(-1)?.retry).toBeUndefined();
+    const declined = repo([{ name: 'one', run: PASS }]);
+    const f = failingPush(declined, ' ! [remote rejected] b -> b (pre-receive hook declined)\nerror: failed to push some refs to \'x\'\n', 2);
+    expect(push(declined.ctx, { cwd: declined.work, retryDelayMs: 0 }).code).toBe(PUSH_EXIT.pushFailed);
+    expect(f.pushes()).toBe(1);
   });
 
   /** 空の remote（main がまだ無い）と、main に初めの commit を作った clone（台帳 #531 の空の repo の初めの push）。 */
@@ -516,5 +592,24 @@ describe('push の欄を読む', () => {
     expect(() => parsePushChecks('{"push":{"checks":[{"name":"a","run":"true"}]}}', 'x')).toThrow('run');
     expect(() => parsePushChecks('{"push":{"checks":[{"name":"a","run":["t"],"dir":"../x"}]}}', 'x')).toThrow('dir');
     expect(() => parsePushChecks('{"push":{"checks":[{"name":"a","run":["t"]},{"name":"a","run":["t"]}]}}', 'x')).toThrow('2 つ');
+  });
+});
+
+describe('git の誤りの出力を読む（AI-74）', () => {
+  test('訳の行は、ref の断り・fatal・error（failed to push some refs を除く）・remote の誤りの順に探し、無ければ最後の行', () => {
+    expect(gitReason('To x\n ! [rejected]        b -> b (fetch first)\nerror: failed to push some refs to \'x\'\nhint: Updates were rejected\n')).toBe('! [rejected]        b -> b (fetch first)');
+    expect(gitReason('fatal: unable to access \'https://x/\': The requested URL returned error: 502\n')).toBe('fatal: unable to access \'https://x/\': The requested URL returned error: 502');
+    expect(gitReason('remote: fatal error in commit_refs\nTo x\nerror: failed to push some refs to \'x\'\n')).toBe('remote: fatal error in commit_refs');
+    expect(gitReason('error: failed to push some refs to \'x\'\n')).toBe('error: failed to push some refs to \'x\'');
+    expect(gitReason('')).toBe('');
+  });
+
+  test('rejected（remote が先に進んだ・lease が古い）と declined（hook・決まり）だけは打ち直さない', () => {
+    expect(pushRetryable(' ! [rejected]        b -> b (non-fast-forward)\n')).toBe(false);
+    expect(pushRetryable(' ! [rejected]        b -> b (stale info)\n')).toBe(false);
+    expect(pushRetryable(' ! [remote rejected] b -> b (push declined due to repository rule violations)\n')).toBe(false);
+    expect(pushRetryable(' ! [remote rejected] b -> b (cannot lock ref \'refs/heads/b\')\n')).toBe(true);
+    expect(pushRetryable('remote: fatal error in commit_refs\nerror: failed to push some refs to \'x\'\n')).toBe(true);
+    expect(pushRetryable('error: failed to push some refs to \'x\'\n')).toBe(true);
   });
 });
