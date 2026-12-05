@@ -1343,23 +1343,16 @@ export interface UsageBucket {
   bucket: number | undefined;
 
   /**
-   * その段の API リクエストの数。2.5.0 から `apiRequestCount` と同じ値（3.0.0 で外す前の名）。
+   * その段の API リクエストの数（3.0.0 から。前の名は `turns`）。
    * @public
    */
-  turns: number | undefined;
+  apiRequestCount: number | undefined;
 
   /**
    * その段の額（100 万分の 1 ドル）。
    * @public
    */
   costMicroUsd: number | undefined;
-
-  /**
-   * その段の API リクエストの数（2.5.0 から。3.0.0 で `turns` に替わって要る欄になる）。送るなら `turns` と同じ値（違えば
-   * 400）。答えには server がいつも付ける。
-   * @public
-   */
-  apiRequestCount?: number | undefined;
 }
 
 /**
@@ -1416,10 +1409,10 @@ export interface Usage {
   toAt: Date | undefined;
 
   /**
-   * API リクエストの数（`apiRequestCount` と同じ値。3.0.0 で外す前の名）。
+   * API リクエストの数（3.0.0 から。前の名は `turns`）。
    * @public
    */
-  turns: number | undefined;
+  apiRequestCount: number | undefined;
 
   /**
    * 0 以上の数（トークンの数・web の検索と取得の回数・額・total input tokens）。
@@ -1500,11 +1493,10 @@ export interface Usage {
   cacheWrite1hCostMicroUsd?: number | undefined;
 
   /**
-   * 区間で最大の total input tokens（`peakTotalInputTokens` と同じ値。3.0.0 で外す前の名）。同じ時の行をまとめる時は、
-   * 大きい方を取る。
+   * 区間で最大の total input tokens（3.0.0 から。前の名は `maxContext`）。同じ時の行をまとめる時は、大きい方を取る。
    * @public
    */
-  maxContext: number | undefined;
+  peakTotalInputTokens: number | undefined;
 
   /**
    * total input tokens の段ごとの数（`bucket` の順）。
@@ -1534,20 +1526,6 @@ export interface Usage {
    * @public
    */
   totalInputTokens?: number | undefined;
-
-  /**
-   * API リクエストの数（2.5.0 から。`turns` と同じ値）。2.5.0 からの server はいつも付けるが、定義は任意の欄にする
-   * （`totalInputTokens` と同じ訳と置き方。2 つで同じ記述）。
-   * @public
-   */
-  apiRequestCount?: number | undefined;
-
-  /**
-   * 区間で最大の total input tokens（2.5.0 から。`maxContext` と同じ値）。同じ時の行をまとめる時は、大きい方を取る。
-   * 置き方は `apiRequestCount` と同じ。
-   * @public
-   */
-  peakTotalInputTokens?: number | undefined;
 }
 
 /**
@@ -1926,10 +1904,10 @@ export interface PutUsageInput {
   toAt: Date | undefined;
 
   /**
-   * API リクエストの数。2.5.0 から `apiRequestCount` と同じ値（3.0.0 で外す前の名）。
+   * API リクエストの数（3.0.0 から。前の名は `turns`）。
    * @public
    */
-  turns: number | undefined;
+  apiRequestCount: number | undefined;
 
   /**
    * 0 以上の数（トークンの数・web の検索と取得の回数・額・total input tokens）。
@@ -2011,10 +1989,10 @@ export interface PutUsageInput {
   cacheWrite1hCostMicroUsd?: number | undefined;
 
   /**
-   * 区間で最大の total input tokens。2.5.0 から `peakTotalInputTokens` と同じ値（3.0.0 で外す前の名）。
+   * 区間で最大の total input tokens（3.0.0 から。前の名は `maxContext`）。
    * @public
    */
-  maxContext: number | undefined;
+  peakTotalInputTokens: number | undefined;
 
   /**
    * total input tokens の段ごとの数。
@@ -2027,19 +2005,6 @@ export interface PutUsageInput {
    * @public
    */
   sentAt: Date | undefined;
-
-  /**
-   * API リクエストの数（2.5.0 から。3.0.0 で `turns` に替わって要る欄になる）。送るなら `turns` と同じ値（違えば 400）。
-   * @public
-   */
-  apiRequestCount?: number | undefined;
-
-  /**
-   * 区間で最大の total input tokens（2.5.0 から。3.0.0 で `maxContext` に替わって要る欄になる）。送るなら `maxContext` と
-   * 同じ値（違えば 400）。
-   * @public
-   */
-  peakTotalInputTokens?: number | undefined;
 }
 
 /**
@@ -2096,10 +2061,10 @@ export interface PutUsageOutput {
   toAt: Date | undefined;
 
   /**
-   * API リクエストの数（`apiRequestCount` と同じ値。3.0.0 で外す前の名）。
+   * API リクエストの数（3.0.0 から。前の名は `turns`）。
    * @public
    */
-  turns: number | undefined;
+  apiRequestCount: number | undefined;
 
   /**
    * 0 以上の数（トークンの数・web の検索と取得の回数・額・total input tokens）。
@@ -2180,11 +2145,10 @@ export interface PutUsageOutput {
   cacheWrite1hCostMicroUsd?: number | undefined;
 
   /**
-   * 区間で最大の total input tokens（`peakTotalInputTokens` と同じ値。3.0.0 で外す前の名）。同じ時の行をまとめる時は、
-   * 大きい方を取る。
+   * 区間で最大の total input tokens（3.0.0 から。前の名は `maxContext`）。同じ時の行をまとめる時は、大きい方を取る。
    * @public
    */
-  maxContext: number | undefined;
+  peakTotalInputTokens: number | undefined;
 
   /**
    * total input tokens の段ごとの数（`bucket` の順）。
@@ -2220,20 +2184,6 @@ export interface PutUsageOutput {
    * @public
    */
   totalInputTokens?: number | undefined;
-
-  /**
-   * API リクエストの数（2.5.0 から。`turns` と同じ値）。2.5.0 からの server はいつも付けるが、定義は任意の欄にする
-   * （`totalInputTokens` と同じ訳と置き方。2 つで同じ記述）。
-   * @public
-   */
-  apiRequestCount?: number | undefined;
-
-  /**
-   * 区間で最大の total input tokens（2.5.0 から。`maxContext` と同じ値）。同じ時の行をまとめる時は、大きい方を取る。
-   * 置き方は `apiRequestCount` と同じ。
-   * @public
-   */
-  peakTotalInputTokens?: number | undefined;
 }
 
 /**
