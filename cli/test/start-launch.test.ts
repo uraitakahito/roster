@@ -107,8 +107,8 @@ if (process.env.READ_LINE === '1') {
     // 起こす道: 実の bin/roster を pty の中で打つ（castlist・infra を設定していないので警告が出て、Enter を待つ）。
     const byRun = join(scratch, 'run.json');
     // script の stdin は sh の pipe にする（macOS の script は node の pipe〔socket〕を読めない）。Enter を打ち、claude が起きてから hello を打つ
-    // （claude が起きた後に打った字は、node でなく claude に届く）。
-    const typing = `(printf '\\n'; i=0; while [ ! -f "$OUT" ] && [ $i -lt 200 ]; do sleep 0.05; i=$((i+1)); done; printf 'hello\\n') | script "$@"`;
+    // （claude が起きた後に打った字は、node でなく claude に届く）。claude が受け取るまで入力を閉じない（閉じると script が pty を閉じ、受け取る前に終わりうる）。
+    const typing = `(printf '\\n'; i=0; while [ ! -f "$OUT" ] && [ $i -lt 200 ]; do sleep 0.05; i=$((i+1)); done; printf 'hello\\n'; i=0; while [ ! -f "$OUT.input" ] && [ $i -lt 200 ]; do sleep 0.05; i=$((i+1)); done) | script "$@"`;
     const shown = execFileSync('sh', ['-c', typing, 'sh', ...inPty([entry, 'start', work])!], { cwd: scratch, env: { ...caller, OUT: byRun, READ_LINE: '1' }, encoding: 'utf8', timeout: 20_000 });
 
     const read = (f: string) => JSON.parse(readFileSync(f, 'utf8')) as { argv: string[], cwd: string, env: Record<string, string> };
