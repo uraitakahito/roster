@@ -491,6 +491,49 @@ describe('roster push', () => {
     expect(sh(r.work, 'rev-parse', '--abbrev-ref', '@{u}')).toBe('origin/b');
   });
 
+  test('打ち直しが落ちても、1 度目が届いていた（さっきは ls-remote が読めなかった）なら push 済みにする（review-1 の提案 3）', () => {
+    const r = repo([{ name: 'one', run: PASS }]);
+    let lsRemote = 0;
+    let pushes = 0;
+    r.ctx = {
+      ...r.ctx,
+      exec: (cmd, args, options) => {
+        if (cmd === 'git' && args[0] === 'ls-remote' && args.includes('refs/heads/b') && ++lsRemote === 1) return { status: 128, stdout: '', stderr: 'fatal: unable to access\n' };
+        if (cmd !== 'git' || args[0] !== 'push') return exec(cmd, args, options);
+        pushes += 1;
+        // 1 度目は届かずに落ち、2 度目は届いたのに落ちたと言う。
+        if (pushes === 2) exec(cmd, args, options);
+        return { status: 1, stdout: '', stderr: 'error: failed to push some refs to \'x\'\n' };
+      },
+    };
+    const res = push(r.ctx, { cwd: r.work, retryDelayMs: 0 });
+    expect(res.code).toBe(PUSH_EXIT.pushed);
+    expect(pushes).toBe(2);
+    expect(r.records().at(-1)).toMatchObject({ result: 'pushed', retry: { outcome: 'already' } });
+  });
+
+  test('記録には git の出力を 20 行より多く残し、画面には終わりの 20 行を出す（review-1 の提案 5）', () => {
+    const r = repo([{ name: 'one', run: PASS }]);
+    const long = ['remote: error: GH013: Repository rule violations found', ...Array.from({ length: 30 }, (_, i) => `remote: - line ${i}`), ' ! [remote rejected] b -> b (push declined due to repository rule violations)', 'error: failed to push some refs to \'x\''].join('\n');
+    const f = failingPush(r, long, 2);
+    const res = push(r.ctx, { cwd: r.work, retryDelayMs: 0 });
+    expect(res.code).toBe(PUSH_EXIT.pushFailed);
+    expect(f.pushes()).toBe(1);
+    expect(r.records().at(-1)?.stderr).toHaveLength(33);
+    expect(res.lines.filter(l => l.startsWith('  git| '))).toHaveLength(20);
+  });
+
+  test('branch の名に declined を含んでも、一時の落ちは打ち直す。認証の落ちは打ち直さない（review-1 の提案 1・2）', () => {
+    const named = repo([{ name: 'one', run: PASS }]);
+    const f = failingPush(named, 'To x\n ! [remote rejected] t-1/declined -> t-1/declined (cannot lock ref \'refs/heads/t-1/declined\')\nerror: failed to push some refs to \'x\'\n');
+    expect(push(named.ctx, { cwd: named.work, retryDelayMs: 0 }).code).toBe(PUSH_EXIT.pushed);
+    expect(f.pushes()).toBe(2);
+    const denied = repo([{ name: 'one', run: PASS }]);
+    const g = failingPush(denied, 'git@github.com: Permission denied (publickey).\nfatal: Could not read from remote repository.\n', 2);
+    expect(push(denied.ctx, { cwd: denied.work, retryDelayMs: 0 }).code).toBe(PUSH_EXIT.pushFailed);
+    expect(g.pushes()).toBe(1);
+  });
+
   test('remote が先に進んだ（rejected）・hook が断った（declined）落ちは、打ち直さない', () => {
     const moved = repo([{ name: 'one', run: PASS }]);
     expect(push(moved.ctx, { cwd: moved.work }).code).toBe(PUSH_EXIT.pushed);
@@ -611,5 +654,10 @@ describe('git の誤りの出力を読む（AI-74）', () => {
     expect(pushRetryable(' ! [remote rejected] b -> b (cannot lock ref \'refs/heads/b\')\n')).toBe(true);
     expect(pushRetryable('remote: fatal error in commit_refs\nerror: failed to push some refs to \'x\'\n')).toBe(true);
     expect(pushRetryable('error: failed to push some refs to \'x\'\n')).toBe(true);
+    expect(pushRetryable('To x\n ! [remote rejected] declined -> declined (Internal Server Error)\n')).toBe(true);
+    expect(pushRetryable('remote: error: GH013: Repository rule violations found for refs/heads/b.\n')).toBe(false);
+    expect(pushRetryable('ERROR: Permission to o/r.git denied to someone.\nfatal: Could not read from remote repository.\n')).toBe(false);
+    expect(pushRetryable('fatal: Authentication failed for \'https://github.com/o/r.git/\'\n')).toBe(false);
+    expect(pushRetryable(' ! [remote rejected] b -> b (refusing to allow an OAuth App to create or update workflow `.github/workflows/x.yml` without `workflow` scope)\n')).toBe(false);
   });
 });
