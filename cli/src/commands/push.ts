@@ -39,6 +39,8 @@ export interface PushOptions {
   forceWithLease?: boolean
   /** 宣言の無い repo で、確かめを流さずに push する訳（宣言のある repo では断る）。 */
   noChecks?: string
+  /** git push を打ち直す前に待つ長さ（ミリ秒。無ければ PUSH_RETRY_DELAY_MS。試験で 0 にする）。 */
+  retryDelayMs?: number
 }
 
 /** 終了コードと、出す行。 */
@@ -94,6 +96,10 @@ export interface PushRecord {
   noChecks?: string
   /** 断った・落ちた訳（1 行）。 */
   reason?: string
+  /** git push（fetch）が落ちた時の、git の誤りの出力（空行を除いた終わりの GIT_ERROR_RECORD_LINES 行）。 */
+  stderr?: string[]
+  /** git push が 1 度落ちて打ち直した（AI-74）。1 度目の誤りの出力と、打ち直しの結果（already は、1 度目が remote に届いていた）。打ち直しが落ちたのに届いていた時は、2 度目の出力（second）も残す（review-2 の提案 2）。 */
+  retry?: { first: string[], outcome: 'pushed' | 'push-failed' | 'already', second?: string[] }
   /** branch が一覧に加えた変更（差が無ければ無い）。 */
   configDiff?: ConfigDiff
 }
@@ -127,6 +133,58 @@ export const TIMED_OUT = 124;
 const TAIL_LINES = 40;
 /** 注意に名を出す untracked の file の数。 */
 const UNTRACKED_SHOWN = 10;
+/** 画面に出す、git の誤りの出力の行の数（終わりから）。 */
+const GIT_ERROR_LINES = 20;
+/** 記録に残す、git の誤りの出力の行の数（終わりから）。GitHub の決まりの断りは remote: の行が長く、頭の訳（GH013 など）が画面の 20 行から落ちうるので、多めに残す（review-1 の提案 5）。 */
+const GIT_ERROR_RECORD_LINES = 200;
+/**
+ * git push が、訳の分かる断り（rejected・declined）でなく落ちた時に、打ち直す前に待つ長さ（ミリ秒）。
+ * 同じ GitHub の repo へ別の席が 1〜2 秒の内に push した時に 1 度落ちた（台帳 #1014・#1038。AI-74）ので、その push が終わるのを待つ。
+ */
+export const PUSH_RETRY_DELAY_MS = 5000;
+
+/** git の誤りの出力の行（空行を除き、終わりの limit 行。既定は記録に残す数）。 */
+export function gitErrorLines(stderr: string, limit = GIT_ERROR_RECORD_LINES): string[] {
+  return stderr.split('\n').map(l => l.trimEnd()).filter(l => l.trim() !== '').slice(-limit);
+}
+
+/**
+ * 訳の 1 行: ref の断りの行（`! [...]`）・`fatal:`・`error:`（`failed to push some refs` は訳を言わないので除く）・`remote: error`/`remote: fatal` の順に探し、無ければ最後の行。
+ * 前は最後の行だけを出し、どの落ちも `error: failed to push some refs to …` になって訳が見えなかった（AI-74）。
+ */
+export function gitReason(stderr: string): string {
+  const lines = gitErrorLines(stderr);
+  const telling = lines.find(l => /^\s*!\s/.test(l))
+    ?? lines.find(l => /^(fatal|error):/.test(l) && !l.includes('failed to push some refs'))
+    ?? lines.find(l => /^remote:\s*(fatal|error)/i.test(l));
+  return (telling ?? lines.at(-1) ?? '').trim();
+}
+
+/**
+ * 打ち直しても同じ落ちの形（打ち直さない）:
+ * remote が先に進んだ・lease が古い（`! [rejected]`）、remote の hook や決まりの断り（ref の行の訳の `(… hook declined)`・`(push declined …)` と、remote: error: GH013 などの行）、
+ * 認証と権限の落ち（Permission denied (publickey)・Authentication failed・ERROR: Permission to … denied・`workflow` scope の無い token）。
+ * declined は ref の行の訳の決まった句だけで見る（branch・repo の名は To の行にも `(cannot lock ref 'refs/heads/<名>')` の中にも出るので、名に declined を含むと一時の落ちまで打ち直さなくなるため。review-1 の提案 1・2）。
+ */
+const NOT_RETRYABLE = [
+  /^\s*!\s*\[rejected\]/m,
+  /^\s*!\s*\[remote rejected\].*\((?:[\w\s-]*hook declined|push declined\b[^)]*)\)\s*$/m,
+  /^remote:\s*error:\s*GH\d{3}\b/m,
+  /Permission denied \(|Authentication failed|^ERROR: Permission to \S+ denied|without `workflow` scope/m,
+];
+
+/** 打ち直して通りうる落ちか（NOT_RETRYABLE のどれにも当たらない）。 */
+export function pushRetryable(stderr: string): boolean {
+  return !NOT_RETRYABLE.some(re => re.test(stderr));
+}
+
+/** git の誤りの出力を、画面に出す形にする（終わりの GIT_ERROR_LINES 行。行の頭に印を付け、roster の行と分ける）。 */
+const gitOutput = (stderr: string[]): string[] => stderr.slice(-GIT_ERROR_LINES).map(l => `  git| ${l}`);
+
+/** 手を止めて待つ（roster push は同期で動く）。 */
+function waitSync(ms: number): void {
+  if (ms > 0) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
 
 /** 設定の push の欄を読む。無ければ undefined。形が違えば訳を投げる。 */
 export function parsePushChecks(text: string, where: string): PushCheck[] | undefined {
@@ -450,7 +508,8 @@ export function push(ctx: Context, options: PushOptions): PushResult {
   // 網の誤り（128）と、中身は在って main だけが無い repo（既定の branch の名を替えた・手元の origin/HEAD が古い）とは分ける（台帳 #531・review-5 の指摘 1）。
   const firstPush = fetched.status !== 0 && git(ctx, root, ['ls-remote', '--exit-code', 'origin']).status === 2;
   if (fetched.status !== 0 && !firstPush) {
-    return finish({ repo, target: options.tag === undefined ? '' : `tags/${options.tag}`, checks: [], code: PUSH_EXIT.pushFailed, result: 'push-failed', reason: 'fetch が落ちた' }, [`git fetch origin ${main} が落ちた（確かめは流していない・push していない）: ${fetched.stderr.trim().split('\n').pop() ?? ''}`, '網の誤り（5xx・繋がらない）なら、roster watch github を裏で起こして待ち、戻ってから打ち直す']);
+    const stderr = gitErrorLines(fetched.stderr);
+    return finish({ repo, target: options.tag === undefined ? '' : `tags/${options.tag}`, checks: [], code: PUSH_EXIT.pushFailed, result: 'push-failed', reason: 'fetch が落ちた', stderr }, [`git fetch origin ${main} が落ちた（確かめは流していない・push していない）: ${gitReason(fetched.stderr)}`, ...gitOutput(stderr), '網の誤り（5xx・繋がらない）なら、roster watch github を裏で起こして待ち、戻ってから打ち直す']);
   }
 
   if (options.tag !== undefined && firstPush) return refuse(`tags/${options.tag}`, `origin に既定の branch（${main}）がまだ無い。release の tag は、main に merge した commit に打つ`);
@@ -533,10 +592,37 @@ export function push(ctx: Context, options: PushOptions): PushResult {
     lines.push(`注意: git に入っていない file がある（確かめの木には在るが、push する commit には無い。git add の忘れなら CI で落ちる）: ${names}`);
   }
   const args = ['push', ...(options.forceWithLease === true ? [`--force-with-lease=refs/heads/${target}`] : []), 'origin', `${sha}:refs/heads/${target}`];
-  const pushed = git(ctx, root, args);
-  const record = { repo, target, sha, checks: results.map(brief), ...(checks === undefined ? {} : { untrackedTests }), ...(options.noChecks === undefined ? {} : { noChecks: options.noChecks }), ...configDiff };
+  let pushed = git(ctx, root, args);
+  // 訳の分かる断りでない落ちは、待って 1 度だけ打ち直す（AI-74）。1 度目が remote に届いていたら（落ちたと言っても）、打ち直さず push 済みとする。
+  let retry: PushRecord['retry'];
+  if (pushed.status !== 0 && pushRetryable(pushed.stderr)) {
+    const first = gitErrorLines(pushed.stderr);
+    const delay = options.retryDelayMs ?? PUSH_RETRY_DELAY_MS;
+    waitSync(delay);
+    lines.push(`git push が 1 度落ちた（確かめは通った）: ${gitReason(pushed.stderr)}。${delay / 1000} 秒待って打ち直す`, ...gitOutput(first));
+    const reached = (): boolean => gitLine(ctx, root, ['ls-remote', 'origin', `refs/heads/${target}`])?.split('\t')[0] === sha;
+    let outcome: 'pushed' | 'push-failed' | 'already' = 'already';
+    let second: string[] | undefined;
+    if (!reached()) {
+      pushed = git(ctx, root, args);
+      if (pushed.status !== 0) second = gitErrorLines(pushed.stderr);
+      // 打ち直しが落ちても、1 度目が届いていた（ls-remote がさっきは読めなかった。lease 付きなら手元の古い origin/<target> で stale info になる）なら、push 済みとする（review-1 の提案 3）。
+      outcome = pushed.status === 0 ? 'pushed' : reached() ? 'already' : 'push-failed';
+    }
+    // 2 度目の出力は、打ち直しが落ちたのに届いていた時だけ残す（打ち直しも落ちた時は、記録の stderr に入る。review-3）。
+    retry = { first, outcome, ...(outcome === 'already' && second !== undefined ? { second } : {}) };
+    if (outcome === 'pushed') lines.push('打ち直して通った（1 度目の出力は、記録 pushes.jsonl の retry に残した）');
+    if (outcome === 'already') {
+      pushed = { status: 0, stdout: '', stderr: '' };
+      lines.push(`origin/${target} はもう ${sha.slice(0, 7)} だった（1 度目が届いていた）ので、push 済みとする`);
+      // 手元の origin/<target> を合わせる（upstream を付けるため）。落ちたら、upstream を付けられないことを出す（review-1 の提案 4）。
+      if (git(ctx, root, ['fetch', '--quiet', 'origin', target]).status !== 0) lines.push(`注意: git fetch origin ${target} が落ちたので、手元の origin/${target} と upstream は古いまま（次の roster push の先は変わらない）`);
+    }
+  }
+  const record = { repo, target, sha, checks: results.map(brief), ...(checks === undefined ? {} : { untrackedTests }), ...(options.noChecks === undefined ? {} : { noChecks: options.noChecks }), ...configDiff, ...(retry === undefined ? {} : { retry }) };
   if (pushed.status !== 0) {
-    return finish({ ...record, code: PUSH_EXIT.pushFailed, result: 'push-failed', reason: pushed.stderr.trim().split('\n').pop() ?? '' }, [...lines, `git push が落ちた（確かめは通った）: ${pushed.stderr.trim().split('\n').pop() ?? ''}`, '網の誤り（5xx・繋がらない）なら、roster watch github を裏で起こして待ち、戻ってから打ち直す。remote が先に進んでいる（rejected）なら、取り込んでから打ち直す']);
+    const stderr = gitErrorLines(pushed.stderr);
+    return finish({ ...record, code: PUSH_EXIT.pushFailed, result: 'push-failed', reason: gitReason(pushed.stderr), stderr }, [...lines, `git push が${retry === undefined ? '' : '、打ち直しでも'}落ちた（確かめは通った）: ${gitReason(pushed.stderr)}`, ...gitOutput(stderr), '網の誤り（5xx・繋がらない）なら、roster watch github を裏で起こして待ち、戻ってから打ち直す。remote が先に進んでいる（rejected）なら、取り込んでから打ち直す']);
   }
   // origin/main から切った branch は origin/main を追っているので、push した branch を追うように付け直す。
   if (gitLine(ctx, root, ['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}']) !== `origin/${target}`) git(ctx, root, ['branch', `--set-upstream-to=origin/${target}`, branch]);
@@ -553,7 +639,8 @@ function pushTag(ctx: Context, root: string, main: string, tag: string, refuse: 
   }
   const pushed = git(ctx, root, ['push', 'origin', `refs/tags/${tag}:refs/tags/${tag}`]);
   if (pushed.status !== 0) {
-    return finish({ repo, target, sha, checks: [], code: PUSH_EXIT.pushFailed, result: 'push-failed', reason: pushed.stderr.trim().split('\n').pop() ?? '' }, [`git push が落ちた: ${pushed.stderr.trim()}`, 'GitHub が応えないなら、roster watch github を裏で起こして待ち、戻ってから打ち直す']);
+    const stderr = gitErrorLines(pushed.stderr);
+    return finish({ repo, target, sha, checks: [], code: PUSH_EXIT.pushFailed, result: 'push-failed', reason: gitReason(pushed.stderr), stderr }, [`git push が落ちた: ${gitReason(pushed.stderr)}`, ...gitOutput(stderr), 'GitHub が応えないなら、roster watch github を裏で起こして待ち、戻ってから打ち直す']);
   }
   return finish({ repo, target, sha, checks: [], code: PUSH_EXIT.pushed, result: 'pushed' }, [`push した: tag ${tag}（${sha.slice(0, 7)}）→ origin`]);
 }
