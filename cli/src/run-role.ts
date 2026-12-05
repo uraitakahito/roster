@@ -3,7 +3,7 @@
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { guardSettings } from './guard.ts';
-import { mcpDenies, writeMcpConfig } from './mcp.ts';
+import { mcpDenies, seatServers, writeMcpConfig } from './mcp.ts';
 import { ROLES } from './protocol.ts';
 import type { RoleRecord } from './roster.ts';
 import type { RolesConfig } from './config.ts';
@@ -56,19 +56,21 @@ export function roleEnv(record: RoleRecord, project: string, state: string, root
   };
 }
 
-/** 席に渡す MCP（--mcp-config の file と、止める道具）。 */
+/** 席に渡す MCP（--mcp-config の file と、止める道具と守る file の deny）。missing は、許したが宣言に無い名（渡していない）。 */
 export interface SeatMcp {
   file?: string
   deny: string[]
+  missing?: string[]
 }
 
 /**
- * 起こすたびに、合わせた設定の mcp 欄から組む（名簿には持たせない。設定を直せば、前に振った席も次に起こす時から効く）。
- * 宣言があれば、状態の folder の mcp/<Key>.json に Claude Code の MCP の設定を書く。
+ * 起こすたびに、合わせた設定の mcp 欄から組む（宣言は名簿に持たせない。設定を直せば、前に振った席も次に起こす時から効く）。
+ * optIn の server は、名簿に許した名（roster assign --mcp）がある席にだけ渡す。宣言があれば、状態の folder に Claude Code の MCP の設定を書く。
  */
-export function seatMcp(config: Pick<RolesConfig, 'mcp'>, state: Pick<State, 'dir' | 'write'>, key: string): SeatMcp {
-  const file = writeMcpConfig(state, key, config.mcp);
-  return { ...(file === undefined ? {} : { file }), deny: mcpDenies(config.mcp) };
+export function seatMcp(config: Pick<RolesConfig, 'mcp'>, state: Pick<State, 'dir' | 'write'>, key: string, allowed: string[] = []): SeatMcp {
+  const { servers, missing } = seatServers(config.mcp, allowed);
+  const file = writeMcpConfig(state, key, servers);
+  return { ...(file === undefined ? {} : { file }), deny: mcpDenies(servers, config.mcp), ...(missing.length === 0 ? {} : { missing }) };
 }
 
 /** claude を起こし、終わるまで待って終了コードを返す。 */

@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { busyMessage, castlistUrl, downMessage, missingCastlistWarning, PM_REF, registerPm, requireUp } from './castlist.ts';
 import type { Context } from './context.ts';
 import { guardSettings } from './guard.ts';
-import { mcpWarning, probeAll } from './mcp.ts';
+import { mcpWarning, probeAll, seatServers } from './mcp.ts';
 import { seatMcp, type SeatMcp } from './run-role.ts';
 import { presentSettingsEnv, resolveSettings } from './settings.ts';
 import { shellQuote } from './shell.ts';
@@ -51,7 +51,7 @@ export async function startTpm(ctx: Context): Promise<{ warnings: string[], aler
   const settings = resolveSettings('tpm', { env: ctx.env });
   const url = castlistUrl(ctx);
   // MCP の確かめと TPM 担当の MCP の設定は、1 行を組む直前に（castlist が止まっていて 1 行を出さない時は、待たず・書かない）。
-  const withMcp = async (): Promise<{ mcp: string[], tpmMcp: SeatMcp }> => ({ mcp: mcpWarning(ctx.config.mcp, await probeAll(ctx.config.mcp, ctx.env)), tpmMcp: seatMcp(ctx.config, ctx.state, 'tpm') });
+  const withMcp = async (): Promise<{ mcp: string[], tpmMcp: SeatMcp }> => ({ mcp: mcpWarning(ctx.config.mcp, await probeAll(seatServers(ctx.config.mcp).servers, ctx.env)), tpmMcp: seatMcp(ctx.config, ctx.state, 'tpm') });
   if (url === undefined) {
     const { mcp, tpmMcp } = await withMcp();
     return { warnings: [], alert: missingCastlistWarning(ctx), infra: missingInfraWarning(ctx), mcp, line: buildCommand(ctx.project, ctx.root, ctx.skillSets, ctx.env, [], tpmMcp) };

@@ -1,4 +1,5 @@
 // roster infra …: インフラの環境の宣言と承認を見る・書く。roster guard: hook から呼ばれる guard。
+import { touchesProtected } from '../mcp.ts';
 import { dirname } from 'node:path';
 import { OWN_LABEL } from '../config.ts';
 import type { Context } from '../context.ts';
@@ -128,6 +129,14 @@ export async function guard(ctx: Context, stdin: string): Promise<Verdict> {
       recordGuardStop(ctx, command, reader.reason);
       return reader;
     }
+  }
+  // 設定の mcp 欄で守る file（書く利用者の秘密など）と、その server の headersHelper を、命令の字に含む命令は止める（DevOps Engineer 担当は秘密を扱うので通す）。
+  // 字を替えれば回れる（間違えて読む・動かすのを止める守り）。Read・Edit は settings の permissions.deny が止める（mcp.ts の mcpDenies）。
+  const secret = roleOf(ctx.env) === 'devops-engineer' ? undefined : touchesProtected(command, ctx.config.mcp);
+  if (secret !== undefined) {
+    const reason = `書く利用者の秘密か、それを読む命令（${secret}）を、席の命令から使わないでください（設定の mcp 欄の protect）。値が会話に出るためです。書く口は、TPM 担当が roster assign --mcp で許した席の MCP の道具で使います。秘密を扱うのは DevOps Engineer 担当です。`;
+    recordGuardStop(ctx, command, reason);
+    return { allow: false, reason };
   }
   // 担当が Bash を使う＝作業中。残っている待つ命令を止める（作業の途中に、担当を起こさせない）。止められなくても、命令の見方は変えない。
   try {
