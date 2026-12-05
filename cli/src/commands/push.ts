@@ -98,8 +98,8 @@ export interface PushRecord {
   reason?: string
   /** git push（fetch）が落ちた時の、git の誤りの出力（空行を除いた終わりの GIT_ERROR_RECORD_LINES 行）。 */
   stderr?: string[]
-  /** git push が 1 度落ちて打ち直した（AI-74）。1 度目の誤りの出力と、打ち直しの結果（already は、1 度目が remote に届いていたので打ち直さなかった）。 */
-  retry?: { first: string[], outcome: 'pushed' | 'push-failed' | 'already' }
+  /** git push が 1 度落ちて打ち直した（AI-74）。1 度目の誤りの出力と、打ち直しの結果（already は、1 度目が remote に届いていた）。打ち直しが落ちたのに届いていた時は、2 度目の出力（second）も残す（review-2 の提案 2）。 */
+  retry?: { first: string[], outcome: 'pushed' | 'push-failed' | 'already', second?: string[] }
   /** branch が一覧に加えた変更（差が無ければ無い）。 */
   configDiff?: ConfigDiff
 }
@@ -607,7 +607,7 @@ export function push(ctx: Context, options: PushOptions): PushResult {
       // 打ち直しが落ちても、1 度目が届いていた（ls-remote がさっきは読めなかった。lease 付きなら手元の古い origin/<target> で stale info になる）なら、push 済みとする（review-1 の提案 3）。
       outcome = pushed.status === 0 ? 'pushed' : reached() ? 'already' : 'push-failed';
     }
-    retry = { first, outcome };
+    retry = { first, outcome, ...(outcome === 'already' && pushed.status !== 0 ? { second: gitErrorLines(pushed.stderr) } : {}) };
     if (outcome === 'pushed') lines.push('打ち直して通った（1 度目の出力は、記録 pushes.jsonl の retry に残した）');
     if (outcome === 'already') {
       pushed = { status: 0, stdout: '', stderr: '' };

@@ -509,7 +509,7 @@ describe('roster push', () => {
     const res = push(r.ctx, { cwd: r.work, retryDelayMs: 0 });
     expect(res.code).toBe(PUSH_EXIT.pushed);
     expect(pushes).toBe(2);
-    expect(r.records().at(-1)).toMatchObject({ result: 'pushed', retry: { outcome: 'already' } });
+    expect(r.records().at(-1)).toMatchObject({ result: 'pushed', retry: { outcome: 'already', second: ['error: failed to push some refs to \'x\''] } });
   });
 
   test('記録には git の出力を 20 行より多く残し、画面には終わりの 20 行を出す（review-1 の提案 5）', () => {
