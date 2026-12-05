@@ -11,7 +11,7 @@ Product Manager が TPM 担当を起こし、TPM 担当が課題ごとにほか�
 
 ```mermaid
 flowchart LR
-  PM["Product Manager（人）"] -->|"roster start の 1 行 → /tpm"| TPM["Technical Program Manager"]
+  PM["Product Manager（人）"] -->|"roster start → /tpm"| TPM["Technical Program Manager"]
   TPM -->|"roster assign → /software-engineer"| SE["Software Engineer"]
   TPM -->|"roster assign → /devops-engineer"| DE["DevOps Engineer"]
   TPM -->|"roster assign → /tech-lead（いくつもの repo に渡る課題）"| TL["Tech Lead"]

@@ -56,7 +56,7 @@ export async function startTpm(ctx: Context): Promise<{ warnings: string[], aler
     const { mcp, tpmMcp } = await withMcp();
     return { warnings: [], alert: missingCastlistWarning(ctx), infra: missingInfraWarning(ctx), mcp, line: buildCommand(ctx.project, ctx.root, ctx.skillSets, ctx.env, [], tpmMcp) };
   }
-  const done = 'TPM 担当を起こす 1 行は出していません。';
+  const done = 'TPM 担当は起こしていません（起こす 1 行も出していません）。';
   const after = ['打ってから、もう 1 度 roster start を打ってください。'];
   const warnings = await requireUp(ctx, done, after);
   const registered = await registerPm(ctx, url);

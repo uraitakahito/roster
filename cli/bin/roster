@@ -7,6 +7,8 @@
 # 起こせない時（node_modules・node が無い）は 2 で終わる。hook（guard）は 2 の時だけ命令を止め、ほかの数では止めずに通すので、
 # 1 で終わると、guard が走らないまま全ての担当の Bash が通ってしまう（AI-36 の review-33）。
 set -eu
+# 手を入れる前の PATH。roster start が TPM 担当を起こす時は、打った shell の環境のまま起こす（下の start の所。t-59ea）。
+caller_path=${PATH-}
 cli=$(CDPATH='' cd -- "$(dirname -- "$(readlink -f -- "$0")")/.." && pwd)
 if [ ! -d "$cli/node_modules" ]; then
   # この時は guard も起きず、担当の Bash はみな止まるので、入れるのは Product Manager が自分の terminal で打つ。
@@ -30,5 +32,22 @@ export PATH
 # （Node.js の process を居続けさせない。無ければ、今までどおり Node.js で待つ）。
 if [ "$#" -eq 2 ] && [ "$1" = mail ] && [ "$2" = wait ]; then
   exec "$cli/bin/roster-mail-wait" "$cli/src/cli.ts"
+fi
+# roster start: 端末で打たれたら、node は起こす 1 行（--print と同じ字）を fd 3 に書いて終わり、この sh が、
+# 手を入れる前の PATH のまま、その 1 行を動かす（node の環境〔nodenv の NODENV_* など〕を claude に渡さず、claude の上に node も残さない。t-59ea）。
+# node の stdout は端末のまま（fd 4 に控えて戻す）なので、node は端末かを見分けられる。1 行を書かなかった時（--print・端末でない）は何も動かさない。
+if [ "$#" -ge 1 ] && [ "$1" = start ]; then
+  exec 4>&1
+  line=$(ROSTER_START_FD=3 node "$cli/src/cli.ts" "$@" 3>&1 1>&4 4>&-) || exit $?
+  exec 4>&-
+  [ -n "$line" ] || exit 0
+  PATH=$caller_path
+  export PATH
+  # 1 行は素の sh で動くので、alias や shell の関数だけの claude は見つからない。訳を出して止める。
+  if ! command -v claude >/dev/null 2>&1; then
+    echo "roster: PATH に claude がありません（alias や shell の関数では起こせません）。roster start --print の 1 行を写して打ってください" >&2
+    exit 127
+  fi
+  exec sh -c "$line"
 fi
 exec node "$cli/src/cli.ts" "$@"

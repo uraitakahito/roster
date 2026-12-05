@@ -9,7 +9,7 @@ skill は skill セットに分けてあり、`--add-dir` で足した skill セ
 
 | skill セット | 入るとき | skill |
 |---|---|---|
-| core | いつも（`roster start` の 1 行と、担当を起こす `roster assign`・`roster audit start` が `--add-dir` で渡す） | `/tpm`・`/software-engineer`・`/tech-lead`・`/devops-engineer`・`/staff-engineer`・`/audit`・`audit-evidence`・`figure-fix`・`_shared/protocol.md`・`_shared/audit-charter.md`・`_shared/audit.md`・`_shared/figures.md` |
+| core | いつも（`roster start` と、担当を起こす `roster assign`・`roster audit start` が `--add-dir` で渡す） | `/tpm`・`/software-engineer`・`/tech-lead`・`/devops-engineer`・`/staff-engineer`・`/audit`・`audit-evidence`・`figure-fix`・`_shared/protocol.md`・`_shared/audit-charter.md`・`_shared/audit.md`・`_shared/figures.md` |
 | dependabot | 起こす folder の `.claude/roles/config.jsonc` の `skill-sets` に `"dependabot"` と書いたとき（[設定](/configuration/)）。`roster assign` は、設定に書いた skill セットを起こす担当にも渡す | `/dependabot-triage`・`dependabot-scan`・`/sustaining-engineer` |
 
 skill セット `<名前>` の skill は `skill-sets/<名前>/.claude/skills/` に置く。skill セットは `skill-sets/` の下に兄弟の folder で置く（入れ子にすると、外側の skill セットを足したセッションが内側の skill セットの folder を触ったときに、内側の skill まで見つかりうるため）。
@@ -35,7 +35,7 @@ skill セットの `.claude/agents/<名>.md` は、subagent（Agent tool と `co
 
 | skill | 起こす人 | 担当者 | すること |
 |---|---|---|---|
-| `/tpm` | Product Manager（`roster start` が出す 1 行を打つ。`/tpm` はその 1 行の最初の入力） | TPM | Product Manager を助け、課題ごとに担当者を割り当てる |
+| `/tpm` | Product Manager（`roster start` を打つ。`/tpm` は、それが起こす claude の最初の入力） | TPM | Product Manager を助け、課題ごとに担当者を割り当てる |
 | `/software-engineer` | TPM（`roster assign <Key> --role software-engineer`）。分けた課題では Tech Lead 担当（`roster seat add <名>`。repo の席） | Software Engineer | 課題 1 つを受け持つ。`roster hello` で依頼書の URL を受け取り、調査・提案・計画・実装・テストを worktree で進め、成果をページ（置き場の HTML）と PR で出す（PR はみなレビューを受け、`roster ship` で merge する）。TPM 担当が【dismiss】を送るまで、同じ課題の続きを同じ担当が受ける |
 | `/tech-lead` | TPM（`roster assign <Key> --role tech-lead`） | Tech Lead | いくつもの repo に渡る課題 1 つの全体をまとめる。計画（並べられる仕事の組・分けるかの見立て・席の数）と repo の境の取り決めを書き、repo ごとの席（Software Engineer 担当）を `roster seat add` で起こして依頼書を渡し、その計画と PR をレビューし、repo をまたぐ合わせの PR を出す。自分では repo を受け持たない。席とのやりとりは、TPM 担当を通らず、じかに届く |
 | `/devops-engineer` | TPM（`roster assign devops --role devops-engineer`） | DevOps Engineer | project の設定に書いた環境のビルド・デプロイ・整備と、ページの置き場（環境 `artifact-shelf`）とメッセージの記録（環境 `pagetray`）と画面のサーバー（環境 `callboard`）と使用量を見る画面（環境 `hexascope`）を起こして保つこと。共有の環境を変える前に、環境ごとの手続きに従って、TPM 担当への相談か Product Manager の承認を取る |

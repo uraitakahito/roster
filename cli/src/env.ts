@@ -27,6 +27,7 @@ export const ENV_NAMES = [
   'ADDRESS',
   'REVIEW_DIR',
   'REVIEW_REMOTE',
+  'START_FD',
 ] as const;
 
 /** roster の環境変数の名の 1 つ（頭の ROSTER_ を除いた所）。 */
@@ -59,7 +60,7 @@ const SEAT_ENV = ['PROJECT', 'STATE', 'KEY', 'ROLE'] as const satisfies readonly
 /** 利用者が書く名（profile・1 回だけの前置き）。 */
 const USER_ENV = ['MODEL', 'EFFORT', 'PERMISSION_MODE', 'PAGES_URL', 'MESSAGES_URL', 'PAGES_DIR', 'CASTLIST_URL', 'FOUR_KEYS_URL', 'ADDRESS'] as const satisfies readonly EnvName[];
 
-/** 起こしの印の環境変数（castlist の hook が読む。roster start の 1 行と roster run-role が渡す）。 */
+/** 起こしの印の環境変数（castlist の hook が読む。roster start と roster run-role が渡す）。 */
 export const LAUNCH_ENV = ['LAUNCH', 'LAUNCHED_BY', 'LAUNCH_MODEL', 'LAUNCH_EFFORT', 'LAUNCH_FRESH'] as const satisfies readonly EnvName[];
 
 /** 古い名だけが在る名（新しい名の同じ物が無い）。 */
@@ -85,7 +86,7 @@ export function legacyEnvNotice(env: NodeJS.ProcessEnv): string[] {
   const launch = legacyOnly(env, LAUNCH_ENV);
   return [
     ...(user.length === 0 ? [] : [`環境変数の古い名は読みません。新しい名に替えてください: ${user.map(name => `${legacyName(name)} → ${envName(name)}`).join('・')}`]),
-    ...(launch.length === 0 ? [] : [`この TPM 担当は、道具の名を替える前の roster start の 1 行で起きています（${launch.map(legacyName).join('・')}）。roster start の 1 行で起こし直してください`]),
+    ...(launch.length === 0 ? [] : [`この TPM 担当は、道具の名を替える前の roster start の 1 行で起きています（${launch.map(legacyName).join('・')}）。roster start で起こし直してください`]),
   ];
 }
 

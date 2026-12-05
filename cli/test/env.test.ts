@@ -32,7 +32,7 @@ describe('legacyEnvNotice', () => {
   });
 
   test('起こしの印の古い名は、替えるのでなく起こし直す 1 行', () => {
-    expect(legacyEnvNotice({ TPM_LAUNCH: 'x', TPM_LAUNCH_FRESH: '1' })).toEqual(['この TPM 担当は、道具の名を替える前の roster start の 1 行で起きています（TPM_LAUNCH・TPM_LAUNCH_FRESH）。roster start の 1 行で起こし直してください']);
+    expect(legacyEnvNotice({ TPM_LAUNCH: 'x', TPM_LAUNCH_FRESH: '1' })).toEqual(['この TPM 担当は、道具の名を替える前の roster start の 1 行で起きています（TPM_LAUNCH・TPM_LAUNCH_FRESH）。roster start で起こし直してください']);
   });
 
   test('古い名が無い・新しい名も在る・コードの名（TPM_TITLE）なら、何も出さない', () => {

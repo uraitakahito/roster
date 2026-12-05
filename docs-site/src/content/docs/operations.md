@@ -110,7 +110,7 @@ roster push --no-checks "<訳>"    # push する commit に宣言が無い時だ
 2. `mv <今の folder> <新しい folder>`（git の履歴ごと移る）。
 3. 新しい folder で 1 度 Claude Code を対話で起こして信頼する（[信頼のダイアログ](/getting-started/#信頼のダイアログ)。信頼は path に付くので、移すたびに要る）。
 4. 新しい folder の `cli/` で `pnpm install --frozen-lockfile` を打つ（`cd <新しい folder>/cli && pnpm install --frozen-lockfile`）。`~/.local/bin/roster` の symlink を張っていれば張り直す（`ln -sf <新しい folder>/cli/bin/roster ~/.local/bin/roster`）。通知のバナーの hook（[設定](/configuration/#cmuxjson-に-hook-を足す)）を使っていれば、`roster banner setup` を打ち直して `~/.config/cmux/cmux.json` の命令を替え、`roster banner check` で確かめる（命令は repo の在り処を書いている。替えないと、古い在り処に入口が無いので hook は何もせず、バナーを選ばなくなる。`roster banner check` と TPM 担当の `roster hello` が在り処の違いを知らせる）。
-5. 動いている TPM 担当は、`roster start` の 1 行で起こし直す（guard の hook と `roster` の在り処が古い folder を指しているため）。担当を起こす旗は `roster assign` が自分の場所から求めるので直さない。
+5. 動いている TPM 担当は、`roster start` で起こし直す（guard の hook と `roster` の在り処が古い folder を指しているため）。担当を起こす旗は `roster assign` が自分の場所から求めるので直さない。
 
 使う側の project（TPM 担当を起こす folder）を移したときは、状態の folder（`~/.local/state/roster/<project の path から作った名>/`）も変わる。担当が 0 のときに移せば、古い folder は消してよい。
 
@@ -127,7 +127,7 @@ roster push --no-checks "<訳>"    # push する commit に宣言が無い時だ
 
 - **folder**: 古い名の folder が本物の folder（symlink でない）で在れば、`roster` は空の状態を作らずに止まり、移す 1 行（`mv ~/.local/state/tpm ~/.local/state/roster && ln -s roster ~/.local/state/tpm`。控えも同じ形）を出す。移した後、その機械で移す前に起きた担当（古い path を持つ担当と、cmux が復元する居場所の命令）が居なくなったら、古い名の symlink は消してよい（`rm "${XDG_STATE_HOME:-$HOME/.local/state}/tpm" "${XDG_DATA_HOME:-$HOME/.local/share}/tpm"`）。両方が本物の folder なら（移す間に古い在り処へ書かれた）、割れていると言って止まる。
 - **渡された状態の folder が無い時**: `$ROSTER_STATE`（か `--state`）の folder が無ければ、作らずに止まる（古い在り処の path のまま復元された居場所）。その居場所を閉じ、TPM 担当が起こし直す。
-- **環境変数**: `roster` は新しい名だけを読む。古い名を読んでいた版から上げる前に、その機械で移す前に起きた居場所を閉じ、TPM 担当を新しい `roster start` の 1 行で起こし直す。担当の名を古い名（`TPM_KEY`・`TPM_STATE` など）だけで持つ居場所では、`roster` は止まり、閉じて起こし直すよう言う（その居場所を閉じた時の退場は、castlist に残らない）。利用者が書く古い名（`TPM_MODEL` など）と、古い `roster start` の 1 行の起こしの印（`TPM_LAUNCH` など）が残っていれば、TPM 担当の `roster hello` が知らせる。`guard` を通す開発の印も `ROSTER_RAW=1` だけ。
+- **環境変数**: `roster` は新しい名だけを読む。古い名を読んでいた版から上げる前に、その機械で移す前に起きた居場所を閉じ、TPM 担当を新しい `roster start` で起こし直す。担当の名を古い名（`TPM_KEY`・`TPM_STATE` など）だけで持つ居場所では、`roster` は止まり、閉じて起こし直すよう言う（その居場所を閉じた時の退場は、castlist に残らない）。利用者が書く古い名（`TPM_MODEL` など）と、古い `roster start` の 1 行の起こしの印（`TPM_LAUNCH` など）が残っていれば、TPM 担当の `roster hello` が知らせる。`guard` を通す開発の印も `ROSTER_RAW=1` だけ。
 - **hook の id**: 古い id でも、`roster` は命令で hook を見つけるので動く。`roster banner check` が替える 1 行を出す。
 
 ## Node の version を上げる
@@ -493,7 +493,7 @@ roster を使う project では、NATS が動いていること（project ごと
 **確かめる**
 
 1. NATS が起きていることを見る（上の「起こす」）。
-2. 前の版で起こした席（メッセージを渡す hook を持たない席）は、TPM 担当を `roster start` の 1 行で、担当を `roster assign` で起こし直すと、hook を持つ。起こし直すまでも、その席宛ての物は NATS に置かれ、その席の `roster inbox` と送る前の検査が、命令の結果に本文を出す（手を止めている間には届かない）。
+2. 前の版で起こした席（メッセージを渡す hook を持たない席）は、TPM 担当を `roster start` で、担当を `roster assign` で起こし直すと、hook を持つ。起こし直すまでも、その席宛ての物は NATS に置かれ、その席の `roster inbox` と送る前の検査が、命令の結果に本文を出す（手を止めている間には届かない）。
 3. 確かめ: 起こした席の状態の folder に `mail/claims/<受け手の名>.jsonc` が出来ていること。その席に送ったメッセージの `log.jsonl` の行に `"carrier":"nats"` が付き、渡った後に `delivered.jsonl` に行が足されること。メッセージの記録の画面（callboard の `http://127.0.0.1:8803/messages`）では、状態が「まだ届いていない」から「届いた」に、押さずに替わる。
 
 **見張る物**

@@ -41,6 +41,8 @@ import type { Verdict } from './guard.ts';
 import { ROLE_NAMES, type RoleName } from './protocol.ts';
 import { requireRole } from './roster.ts';
 import { runRole, seatMcp } from './run-role.ts';
+import { resolveSettings } from './settings.ts';
+import { confirmLaunch, handOver, shouldRun, startFd } from './start-launch.ts';
 import { mcpCheckLines, probeAll } from './mcp.ts';
 import { TpmError } from './skill-sets.ts';
 import { explain } from './verbose.ts';
@@ -72,9 +74,10 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
       process.exit(err.exitCode === 0 ? 0 : EXIT_USAGE);
     });
 
-  program.command('start [folder]').description('TPM 担当の Claude Code を起こす 1 行を出す（起こすのは、それを写して打つ利用者。castlist を設定していれば、起きているかを先に見る）')
+  program.command('start [folder]').description('その端末で TPM 担当の Claude Code を起こす（--print か、端末でない時は、起こす 1 行を出すだけ。castlist を設定していれば、起きているかを先に見る）')
     .option('-v, --verbose', '読んだ config・追加の skill セット・skill セットごとの skill を stderr に出す')
-    .action(async (folder: string | undefined, options: { verbose?: boolean }) => {
+    .option('--print', '起こさずに、起こす 1 行を stdout に出す（別の terminal で打つ・中身を見る時）')
+    .action(async (folder: string | undefined, options: { verbose?: boolean, print?: boolean }) => {
       const dir = resolveFolder(folder ?? process.cwd());
       const sources = readConfigSources(dir);
       const skillSets = composeSkillSets(sources, root);
@@ -84,10 +87,27 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
       // 担当の居場所の中で打っても、その担当の project と状態の folder を受け継がない（設定と状態は、渡した folder の物）。
       const ctx = createContext(withEnv(process.env, { PROJECT: dir, STATE: undefined }), dir);
       const { warnings, alert, infra, mcp, line } = await startTpm(ctx);
-      // castlist と infra を設定していない警告と、MCP につながらない警告は、Product Manager の terminal で目立つよう強める（起こす 1 行は止めない）。
+      // castlist と infra を設定していない警告と、MCP につながらない警告は、Product Manager の terminal で目立つよう強める（起こすのは止めない）。
       const prefixed = (lines: string[]): string[] => lines.map(l => `roster: ${l}`);
-      for (const warning of [...emphasize(prefixed([...alert, ...infra, ...mcp]), { isTTY: process.stderr.isTTY, env: process.env }), ...prefixed(warnings)]) process.stderr.write(`${warning}\n`);
-      console.log(line);
+      const shown = [...emphasize(prefixed([...alert, ...infra, ...mcp]), { isTTY: process.stderr.isTTY, env: process.env }), ...prefixed(warnings)];
+      for (const warning of shown) process.stderr.write(`${warning}\n`);
+      const fd = startFd(process.env);
+      const run = shouldRun({ print: options.print === true, stdin: process.stdin.isTTY === true, stdout: process.stdout.isTTY === true, stderr: process.stderr.isTTY === true, env: process.env });
+      if (!run || fd === undefined) {
+        // 起こせる形なのに起こさない時（cli/src/cli.ts を直に動かした）は、訳を添える。
+        if (run) process.stderr.write('roster: cli/bin/roster から打つと、その場で起こします（今は 1 行を出すだけ）\n');
+        console.log(line);
+        return;
+      }
+      // 警告があれば、claude の画面が押し流す前に読めるよう 1 度待つ。
+      if (shown.length > 0 && !await confirmLaunch()) {
+        process.stderr.write('roster: TPM 担当は起こしていません\n');
+        process.exit(130);
+      }
+      const settings = resolveSettings('tpm', { env: ctx.env });
+      process.stderr.write(`roster: TPM 担当を起こします（${dir}・model ${settings.model}・effort ${settings.effort}）。起こさずに 1 行だけを出すなら roster start --print\n`);
+      // 起こすのは cli/bin/roster（sh）: 打った shell の環境のまま、この 1 行を動かす（start-launch.ts）。
+      handOver(fd, line);
     });
 
   program.command('roles').description('名簿を、動いている居場所と突き合わせて出す').action(async () => print(await roles(createContext())));
