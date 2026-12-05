@@ -234,7 +234,7 @@ export interface LaunchStaffOptions {
 export async function launchStaff(ctx: Context, subject: RoleRecord, asks: Review[], options: LaunchStaffOptions): Promise<string[]> {
   // Staff Engineer 担当の記録は、見ている課題の課題管理の課題に書く。
   const issue = options.issue ?? subject.issue;
-  // 席は、課題ごとの自分の場所（project の folder の外）で起こす。手伝いもそこで起き、PR の head を探しに行かない（t-n4j9 の段 2）。
+  // 席は、課題ごとの自分の場所（project の folder の外）で起こす。subagent もそこで起き、PR の head を探しに行かない（t-n4j9 の段 2）。
   // 設定（model など）は、今までどおり project の folder（か、--cwd で名指した folder）から読む。
   const cwd = options.cwd ?? ensurePlace(ctx, subject.key);
   const settings = resolveSettings(STAFF, { flags: options.flags ?? {}, config: roleDefaults(ctx, STAFF, options.cwd ?? ctx.project), env: ctx.env });

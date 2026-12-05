@@ -1,5 +1,5 @@
 // レビューの席の自分の場所（t-n4j9 の段 2。監査 audit-2 の R14）。
-// 課題ごとの folder（project の folder の外）に、PR の head を持つ clone を作る。席はこの folder で起き、/code-review の手伝いも
+// 課題ごとの folder（project の folder の外）に、PR の head を持つ clone を作る。席はこの folder で起き、/code-review の subagent も
 // この folder で起きるので、PR の head を探して課題の担当の worktree へ行く訳が無くなる（段 0 の 1 で確かめた）。
 // clone の git の folder は作業の木の外（<場所>/.git-<repo>/）に分け、手元の git はいつも git の folder を名指して打つ。
 // 作業の木の .git の file や入れ子の .git を、container の中のコード（段 3）が書き替えても、手元の git が自前の config を読まないため（review-4 の指摘 1・段 0 の 6）。

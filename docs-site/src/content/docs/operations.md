@@ -16,7 +16,7 @@ roster time AI-36 --gap 30   # 長い空きとみなす長さ（分。既定は 
 - **席ごと**: 状態の字の種類（作業中・PM 待ち・TPM 待ち・Lead 待ち・レビュー待ち）ごとの時間。Staff Engineer 担当の席が次の頼みを待つ間は「次の頼み待ち」と分けて出す（課題の担当が判定を待つ「レビュー待ち」と混ぜない）。決まった字に当たらない状態（`メッセージキューが応えません`・`メッセージキューの写しが遅れています`）は、その字を名にして数える。状態は、次に替えるまで続いたとして数える。片付けの終わり（【end】）を送った後の状態は、次に作業中になるまで、どの種類にも数えない（席が閉じられるのを待つ間。担当を交代した Key では、次の担当の名乗りから、また数える）。席の最後の状態は、課題の最後の記録の時刻まで続いたとする（1 行目に、最後の記録が何かを出す）。席を足すと、始めから終わりまでより長くなる。
 - **どれかの席が作業中**: 席の作業中の間を、重なりを 1 度だけ数えて足した物。
 - **長い空き**: どの席の記録（状態の移り・送ったメッセージ・送る前の検査や guard が止めた回）も、決めた長さより長く動かなかった間。空きごとに、その間の席の状態を出す（片付けを終えた席は出さない）。**空きは「roster の命令を打たなかった間」**なので、担当が roster を打たずに長く手を動かした間（大きい実装・長い試験）も空きに入る。状態が「作業中」のまま空いた間（機械の止まり・利用の上限など）は、状態だけでは見えないので、「うち、長い空きに重なる分」で見る。Product Manager の答えを待った間も、空きとして出る（状態が PM 待ち・TPM 待ち）。
-- 測れない物: 手伝い（subagent）の動き・CI の待ち・Claude Code の session の記録の時刻は読まない（roster の記録だけを読む）。席を閉じた時刻も、状態の記録に無い。状態は、担当が `roster wait` などで替えた字なので、答えが来た後に `roster wait work` を打ち忘れると、動いていた間も待ちに数えられる。session の記録も見た集計より、空きと待ちを多めに見積もる。
+- 測れない物: subagent の動き・CI の待ち・Claude Code の session の記録の時刻は読まない（roster の記録だけを読む）。席を閉じた時刻も、状態の記録に無い。状態は、担当が `roster wait` などで替えた字なので、答えが来た後に `roster wait work` を打ち忘れると、動いていた間も待ちに数えられる。session の記録も見た集計より、空きと待ちを多めに見積もる。
 - 状態の移りを書くのは、`roster hello`（担当の名乗り）・`roster wait`・送る命令（【done】の後の待ちなど）・メッセージキューの止まり。担当の名乗りとメッセージキューの止まりは、この命令を入れた版から書くので、それより前の課題は、最初の `roster wait` から数え始まる（担当を交代した後の担当も、同じく最初の `roster wait work` から）。
 
 ## CI と GitHub の見張り（roster watch）
@@ -49,7 +49,7 @@ roster watch pr <PR の URL> --timeout 0  # 今の様子を 1 回見て、待た
 - 聞く間は 20 秒から始め、長く待つほど空ける（長くて 60 秒）。GitHub が応えない間も、`watch pr`・`watch main`・`watch tag` は止まらずに聞き直す。途中の様子は出さない（担当が読む字を増やさないため）。
 - **たまに落ちる試験を拾う**（t-q49q）: `watch pr` と `watch main` が 0（通った）で終わった時、同じ commit の GitHub Actions の回に、前の試みで落ちて流し直しで通った job が無いかを見る（`cli/src/flaky.ts`）。在れば台帳に書き（種類 `reliability`・tag「たまに落ちる試験」・`source: "watch"`）、TPM 担当へ【incident】を送って、行に「台帳に書いた（#N）。手で書かなくてよい」と出す。見つけ方と書き方は [決まりの記録の台帳](/protocol/#台帳)。探せなかった時（GitHub が応えない）は 1 行出すだけで、終了コードは変えない。`--timeout 0` と、読むだけの担当（Staff Engineer 担当・Auditor）の見張りでは探さない。
 - **流し直した直後の「落ちた」**: `watch pr` は、落ちた check（link の `/actions/runs/<回>/job/<job>`）の job の試みより回の試み（`run_attempt`）が新しく、回が終わっていなければ（流し直し中）、「落ちた」でなく「まだ」と見る。同じ試みの中でほかの job がまだ動いているだけなら、今までどおり 10 で終える（`gh run rerun --failed` の直後に起こした見張りが、前の試みの落ちた check を見て 10 で終えないため）。
-- **落ちた所を読む**（t-pb7b）: `roster watch log <PR の URL> [pr|main] [--job <id>] [--lines <N>]` は、落ちた PR の check（`pr`。既定）か merge の後の main の workflow（`main`。`watch main` と同じく、PR の回を外し、workflow ごとにいちばん新しい回）の job ごとに、結び・落ちた step（step が 1 つも動いていなければ「step 無し」。runner が取れない取り消しの形）・log の初めの `##[error]` までの終わりの N 行（既定 60。時刻・色の字は落とし、1 行 300 字・全体 2 万字まで）だけを出す。log は job ごとの API で取る（回のほかの job が走っていても、終わった job なら読め、時間切れの step の log も入る）。終わりの後片付けの step は外す。読むだけ（見張らない・流し直さない）で、`watch.jsonl` にも書かない。Claude Code は長い Bash の出力の頭しか渡さないので、命令の側で切り出す。手伝い ship-reader（skill `ship-read`）が使う。一度に読む job は 5 つまでで、ほかは名と id を並べる。
+- **落ちた所を読む**（t-pb7b）: `roster watch log <PR の URL> [pr|main] [--job <id>] [--lines <N>]` は、落ちた PR の check（`pr`。既定）か merge の後の main の workflow（`main`。`watch main` と同じく、PR の回を外し、workflow ごとにいちばん新しい回）の job ごとに、結び・落ちた step（step が 1 つも動いていなければ「step 無し」。runner が取れない取り消しの形）・log の初めの `##[error]` までの終わりの N 行（既定 60。時刻・色の字は落とし、1 行 300 字・全体 2 万字まで）だけを出す。log は job ごとの API で取る（回のほかの job が走っていても、終わった job なら読め、時間切れの step の log も入る）。終わりの後片付けの step は外す。読むだけ（見張らない・流し直さない）で、`watch.jsonl` にも書かない。Claude Code は長い Bash の出力の頭しか渡さないので、命令の側で切り出す。agent type ship-reader（skill `ship-read`）が使う。一度に読む job は 5 つまでで、ほかは名と id を並べる。
 - 終わった見張り 1 回につき 1 行が、状態の folder の `watch.jsonl` に残る（始めた時刻とかかった秒を持つ。[決まりの記録](/protocol/)）。課題ごとに、CI を何分待ったかを後から数えられる。途中で止められた見張り（席が閉じた・担当が止めた）は残らない。
 
 ## レビューの後の CI と merge（roster ship）
@@ -75,7 +75,7 @@ roster watch pr <PR の URL> --timeout 0  # 今の様子を 1 回見て、待た
 | 1 | していない | 始める前・merge の直前の確かめで断った、merge を断られた、merge queue に積んだだけ、PR の CI を見張れない |
 | 13 | 分からない | merge を打った後に、PR の state を読めなかった（`gh pr view <URL> --json state` で見て、MERGED なら `roster watch main`、OPEN なら `roster ship` を打ち直す） |
 
-PR を merge する担当（Software Engineer・Tech Lead・DevOps Engineer の各担当と、Dependabot の PR を merge する TPM 担当）は、PR を出した時の `roster watch pr`（レビューと並べて CI の落ちに早く気づく）はそのままに、判定の後は `roster pr merge`・`roster watch main` の代わりにこの命令を使う（`/software-engineer` の 2。TPM 担当は `/dependabot-triage` の【merge-request】）。落ちた時（10・11）は、skill `ship-read`（手伝いの種類 ship-reader。Haiku・読むだけ）で、`roster watch log` の出力から落ちた所をまとめさせる（長い log を担当の会話に入れない）。出力の最後の行に、次に打つ命令が出る。中の見張りは `watch.jsonl` に `pr`・`main` の行を書き、足して `ship` の行（終了コードと merge したか）を 1 つ書く。`ship` の行の秒は中の `pr`・`main` の行と重なるので、CI を待った時間を足す時は `ship` の行を外す。
+PR を merge する担当（Software Engineer・Tech Lead・DevOps Engineer の各担当と、Dependabot の PR を merge する TPM 担当）は、PR を出した時の `roster watch pr`（レビューと並べて CI の落ちに早く気づく）はそのままに、判定の後は `roster pr merge`・`roster watch main` の代わりにこの命令を使う（`/software-engineer` の 2。TPM 担当は `/dependabot-triage` の【merge-request】）。落ちた時（10・11）は、skill `ship-read`（agent type ship-reader。Haiku・読むだけ）で、`roster watch log` の出力から落ちた所をまとめさせる（長い log を担当の会話に入れない）。出力の最後の行に、次に打つ命令が出る。中の見張りは `watch.jsonl` に `pr`・`main` の行を書き、足して `ship` の行（終了コードと merge したか）を 1 つ書く。`ship` の行の秒は中の `pr`・`main` の行と重なるので、CI を待った時間を足す時は `ship` の行を外す。
 
 ## push の前の確かめ（roster push）
 
@@ -418,7 +418,7 @@ AI の使用量（トークンと額）を、見る人が選んだ欄で見る�
 | container | `hexascope`（`127.0.0.1:8804` → 中の 8080。メモリは Apple Container の下限の 200 MiB、CPU は 1） |
 | URL | `http://127.0.0.1:8804/`（入口）。`/healthz` が生きているかを返す |
 | 聞く先 | castlist は `http://castlist.box:8080`（`HEXASCOPE_CASTLIST_URL`。必ず要る）。container の名でつなぐ（callboard の「聞く先」と同じ訳）。castlist は 2.3.0 から（`ListUsage` と額の内訳。hexascope 0.14.0 から） |
-| 手伝いの種類の解説 | `HEXASCOPE_AGENT_DOCS_URL=https://uraitakahito.github.io/roster/agents.json`（hexascope 0.15.0 から。この repo の docs の頁「[手伝いの種類](/agents/)」が出す JSON。読むのは画面（ブラウザ）で、container は読まない。書かなければ解説を出さないだけ） |
+| agent type の解説 | `HEXASCOPE_AGENT_DOCS_URL=https://uraitakahito.github.io/roster/agents.json`（hexascope 0.15.0 から。この repo の docs の頁「[agent type](/agents/)」が出す JSON。読むのは画面（ブラウザ）で、container は読まない。書かなければ解説を出さないだけ） |
 | four-keys | hexascope 0.17.0 から読まない（four-keys の表示をやめた。t-uh32）。0.16.x で使った `HEXASCOPE_FOUR_KEYS_URL`・`HEXASCOPE_CALLBOARD_LINK_URL` は書かない（書いてあっても読まずに起きる） |
 | 待ち受け | `HEXASCOPE_LISTEN`（container の中。既定は `0.0.0.0:8080`。ふだんは渡さない） |
 | data | 無い。止めても、消しても、起こし直せば元のまま |

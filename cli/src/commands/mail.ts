@@ -1,6 +1,6 @@
 // roster mail …: メッセージを NATS JetStream で渡す hook の命令（どの席にも、guard.ts の guardSettings が付ける）。
 // どれも hook の入力（stdin の JSON）を読み、Claude Code の作業を誤りで止めない（program.ts が、どの誤りでも exit 0 にする）。
-// 担当が中で起こした手伝い（subagent。入力に agent_id がある）の中では、何もしない。
+// 担当が中で起こした subagent（入力に agent_id がある）の中では、何もしない。
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Context } from '../context.ts';
@@ -18,7 +18,7 @@ export interface HookInput {
   session_id?: string
   /** 会話の記録（JSONL）の path。 */
   transcript_path?: string
-  /** 手伝い（subagent）の中で動いた hook にだけ在る。 */
+  /** subagent の中で動いた hook にだけ在る。 */
   agent_id?: string
   /** hook の event の名（`PostToolUse`・`PostToolUseFailure` など）。 */
   hook_event_name?: string
@@ -364,7 +364,7 @@ const CHECK_WAIT_MS = 1000;
 /**
  * 軽い待ち方の 1 段目（構える）: 名乗りを待ち、前の待つ命令を止め、待つ者の印を sh の process（waiter）で書く（T4）。
  * stdout に、sh が要る物を tab 区切りの 1 行で返す: Claude Code の pid・印の file の path・NATS の URL・合図の宛名。
- * 手伝いの中・名乗れない時は quit。配りの口が合図の在り処を持たない時（試験用の口）は heavy。
+ * subagent の中・名乗れない時は quit。配りの口が合図の在り処を持たない時（試験用の口）は heavy。
  */
 export async function mailArm(ctx: Context, stdin: string, waiter: number): Promise<StepResult> {
   const input = hookInput(stdin);
@@ -432,7 +432,7 @@ export async function mailCheck(ctx: Context, stdin: string, waiter: number): Pr
 /**
  * 担当が道具（Bash）を使う時に、残っている待つ命令を止める（roster guard が呼ぶ）。作業を始めた後に、前の待つ命令が担当を起こさないように（T4）。
  * 人の入力の時の hook（mailPrompt）が止めるのと同じ事を、入力を経ずに作業が始まった時（席を起こす時に渡した最初の入力・session の始まりの
- * 待つ命令が、名乗りを待っている間に過ぎた入力）にもする。手伝い（subagent）の道具では止めない（担当は、手を止めて待っていることがある）。
+ * 待つ命令が、名乗りを待っている間に過ぎた入力）にもする。subagent の道具では止めない（担当は、手を止めて待っていることがある）。
  */
 export function settleWaiter(ctx: Context, stdin: string): void {
   if (hookInput(stdin).agent_id !== undefined) return;
@@ -476,7 +476,7 @@ export function toolUseLine(path: string | undefined, toolUseId: string): number
 
 /**
  * roster guard に足す守り（Bash の命令が、roster の送る命令・ページを置く命令の時）。
- * - 手伝い（subagent。入力に agent_id がある）の中からの送る命令は止める（送る前の検査も、止めた後に渡す hook も、担当の物）。
+ * - subagent（入力に agent_id がある）の中からの送る命令は止める（送る前の検査も、止めた後に渡す hook も、担当の物）。
  * - 同じ返答の中で渡した物がある時は、1 度止める: この命令を書いた返答（会話の記録の中の、この道具の呼び出しの id を持つ行）より後に、
  *   hook が渡した記録（行の数で比べる。同じ session の物だけ）があれば、「渡した物を読んでから打ち直す」と止める。同じ渡した記録では、2 度止めない。
  *   会話の記録にその行が見つからない時は、止めずに、見送った事を GUARD_SKIPS_FILE に残す。
@@ -487,7 +487,7 @@ export function mailGuard(ctx: Context, stdin: string, command: string): Verdict
   if (!sendsMessage(command)) return { allow: true };
   const input = hookInput(stdin);
   if (input.agent_id !== undefined) {
-    return { allow: false, reason: '送る命令（roster ask・report・notify・answer・dismiss・assign・seat・page put）は、手伝い（subagent）でなく担当が打ちます。手伝いは、送る中身を担当に返してください（担当が、届いたメッセージを読んだうえで打つ）。' };
+    return { allow: false, reason: '送る命令（roster ask・report・notify・answer・dismiss・assign・seat・page put）は、subagent でなく担当が打ちます。subagent は、送る中身を担当に返してください（担当が、届いたメッセージを読んだうえで打つ）。' };
   }
   const name = ownName(ctx);
   if (name === undefined || input.tool_use_id === undefined) return { allow: true };

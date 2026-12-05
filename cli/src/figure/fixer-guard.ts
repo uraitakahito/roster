@@ -1,9 +1,9 @@
-// 手伝いの種類 figure-fixer（文書の図を下書きから描いて直す Haiku。skill figure-fix が使う）の席の shell の命令を絞る（t-p9s6）。
+// agent type figure-fixer（文書の図を下書きから描いて直す Haiku。skill figure-fix が使う）の席の shell の命令を絞る（t-p9s6）。
 // figure-fixer は図の JSON を手で書き替えない（意味は書き手の下書きで決まり、JSON は roster figure draft が作り、位置は nudge が書く）。
 // Write・Edit は agent の定義の tools で渡さない。Bash は、ここで roster figure の命令 1 つだけを通し、書き替え（redirect・python・sed など）を止める。
 import type { Verdict } from '../guard.ts';
 
-/** 手伝いの種類の名（skill-sets/core/.claude/agents/figure-fixer.md の name）。 */
+/** agent type の名（skill-sets/core/.claude/agents/figure-fixer.md の name）。 */
 export const FIGURE_FIXER = 'figure-fixer';
 
 /** figure-fixer の席で打ってよい roster figure の命令。 */
@@ -12,7 +12,7 @@ const ALLOWED = ['draft', 'validate', 'embed', 'check', 'nudge', 'shot'] as cons
 /** 1 つの命令の中で、命令を続ける・書き出す・中で別の命令を動かす字（引用の外でも中でも止める。nudge の JSON の値は角括弧・引用符・カンマで足りる）。 */
 const SHELL_META = /[;&|<>`$\\\n\r]|\(\s*\)/;
 
-/** hook の入力の手伝いの種類（無ければ undefined）。 */
+/** hook の入力の agent type（無ければ undefined）。 */
 export function agentTypeOf(stdin: string): string | undefined {
   try {
     const input = JSON.parse(stdin) as { agent_type?: unknown };

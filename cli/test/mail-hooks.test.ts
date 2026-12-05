@@ -117,7 +117,7 @@ describe('検査が止めた後に渡す（roster mail gate）', () => {
     expect(await mailGate(w.hook(), '{}')).toBeUndefined();
   });
 
-  test('手伝い（subagent）の中では、何もしない', async () => {
+  test('subagent の中では、何もしない', async () => {
     const w = await seated();
     await notify(w.tpm, 't-x7k2', { text: '担当に渡す物' });
     await expect(askTpm(w.se, ask)).rejects.toThrow(/まだ渡っていない/);
@@ -451,7 +451,7 @@ describe('軽い待ち方の段（roster mail wait --arm・--check。cli/bin/ros
     expect(w.se.state.read(waiterFile('t-x7k2'))).toEqual({ pid: 900, started: 'started-900' });
   });
 
-  test('構える: 手伝いの中・名乗っていない・sh が居ない時は、何も書かずに終わる。合図の在り処を持たない口では、Node.js で待つ', async () => {
+  test('構える: subagent の中・名乗っていない・sh が居ない時は、何も書かずに終わる。合図の在り処を持たない口では、Node.js で待つ', async () => {
     const w = await seated();
     w.procs.add(900, 1, 'sh');
     expect(await mailArm(await beaconed(w.hook()), '{"agent_id":"a-1"}', 900)).toEqual({ code: WAIT_STEP.quit });
@@ -480,7 +480,7 @@ describe('軽い待ち方の段（roster mail wait --arm・--check。cli/bin/ros
     expect(w.office.work).toEqual([]);
   });
 
-  test('見る: 印が自分でない（止められた・替わった）・名乗りが効かない・手伝いの中では、取らずに quit', async () => {
+  test('見る: 印が自分でない（止められた・替わった）・名乗りが効かない・subagent の中では、取らずに quit', async () => {
     const w = await seated();
     await notify(w.tpm, 't-x7k2', { text: '残る物' });
     expect(await mailCheck(w.hook(), '{}', 900)).toEqual({ code: WAIT_STEP.quit });
@@ -541,7 +541,7 @@ describe('担当が Bash を使う時に、残っている待つ命令を止め�
     expect(w.se.state.read(waiterFile('t-x7k2'))).toBeUndefined();
   });
 
-  test('手伝い（subagent）の Bash では止めない（担当は、手を止めて待っていることがある）。印が無ければ何もしない', async () => {
+  test('subagent の Bash では止めない（担当は、手を止めて待っていることがある）。印が無ければ何もしない', async () => {
     const w = await seated();
     settleWaiter(w.hook(), bash());
     expect(w.procs.stopped).toEqual([]);

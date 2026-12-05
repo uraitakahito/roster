@@ -40,26 +40,26 @@
 // 15. context: fork の skill の本文が、読む物のほかの roster の命令を書く（subagent の roster は呼んだ担当として
 //     動くので、知らせ・状態・名簿が呼んだ担当の名で変わる。知らせるのは呼んだ担当）
 //
-// skill セットの .claude/agents/*.md は、手伝い（subagent）の定義。--add-dir の先の定義も Claude Code が読み、
-// 同じ名なら組み込みの手伝いより勝つ（文書には無い。Claude Code 2.1.332 の中と、手元の試しで確かめた。
+// skill セットの .claude/agents/*.md は、subagent の定義。--add-dir の先の定義も Claude Code が読み、
+// 同じ名なら組み込みの subagent より勝つ（文書には無い。Claude Code 2.1.332 の中と、手元の試しで確かめた。
 // 2026-11-28 t-cjj4。core の Explore.md で、どの席の Explore も Haiku で動かす）。次も止める:
 //
-// 16. 手伝いの定義の frontmatter が無い・YAML の mapping として読めない・欄の名が AGENT_FIELDS に無い
+// 16. agent type の定義の frontmatter が無い・YAML の mapping として読めない・欄の名が AGENT_FIELDS に無い
 // 17. name が file の名と違う・description が空・model が無い（書かないと親の model を受け継ぎ、定義を置いた訳が消える）
 // 18. READ_ONLY_AGENTS の定義の disallowedTools が、READ_ONLY_DENIED をみな持たない（定義し直すと組み込みの
 //     止めは引き継がれない。roster の guard は Artifact を見ないので、ここで止める。MCP の道具は、組み込みと同じく止めていない）
-// 19. skill の agent の値が、組み込みの手伝いの名でも、skill セットの .claude/agents/ にある名でもない
-// 20. 同じ名の手伝いの定義が、2 つ以上の skill セットにある（どの skill セットも全部渡るので、どちらが勝つかが読む順しだいになる）
-// 21. WRITE_FREE_AGENTS の定義が tools の欄を持たない・tools に WRITE_TOOLS のどれかがある（書かないと手伝いはすべての
+// 19. skill の agent の値が、組み込みの subagent の名でも、skill セットの .claude/agents/ にある名でもない
+// 20. 同じ名の agent type の定義が、2 つ以上の skill セットにある（どの skill セットも全部渡るので、どちらが勝つかが読む順しだいになる）
+// 21. WRITE_FREE_AGENTS の定義が tools の欄を持たない・tools に WRITE_TOOLS のどれかがある（書かないと subagent はすべての
 //     道具を受け継ぎ、Edit で図の JSON を書ける。書き手の席の guard は Write・Edit を見ないので、ここで止める。t-p9s6）
 //
-// 頁「手伝いの種類」（src/content/docs/agents.md）は、build の時に dist/agents.json（名・節の URL・要約）を出し、
+// 頁「agent type」（src/content/docs/agents.md）は、build の時に dist/agents.json（名・節の URL・要約）を出し、
 // hexascope の画面がそれを読んで解説を出す（src/pages/agents.json.ts。t-fz5e）。次も止める:
 //
-// 22. dist/agents.json が読めない・形（version 1・page・agents の name と url と summary）が違う・page が頁「手伝いの種類」
+// 22. dist/agents.json が読めない・形（version 1・page・agents の name と url と summary）が違う・page が頁「agent type」
 //     （astro.config.ts の site ＋ base ＋ /agents/）でない・要約が
-//     AGENT_SUMMARY_MAX 字を超える・skill セットの手伝いの定義の名、BUILTIN_AGENTS、AGENT_DOCS_EXTRA のどれかが
-//     JSON に無い（手伝いを足した時と、Claude Code の版上げで組み込みが増えた時の書き足し忘れ。画面は「docs に解説なし」になる）
+//     AGENT_SUMMARY_MAX 字を超える・skill セットの agent type の定義の名、BUILTIN_AGENTS、AGENT_DOCS_EXTRA のどれかが
+//     JSON に無い（subagent を足した時と、Claude Code の版上げで組み込みが増えた時の書き足し忘れ。画面は「docs に解説なし」になる）
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
@@ -68,10 +68,10 @@ import { parse } from "yaml";
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 // 15. fork の skill の本文で打ってよい roster の命令（読むだけの物と、Auditor が証拠に使う時系列のページと、
-// file だけを書く図の命令（figure-fix の skill が手伝いの種類 figure-fixer で打つ。知らせ・状態・名簿は変えない）。
+// file だけを書く図の命令（figure-fix の skill が agent type figure-fixer で打つ。知らせ・状態・名簿は変えない）。
 // ここに無い命令は止まるので、roster に命令が増えても、知らせる命令が fork に入り込まない
 const FORK_COMMANDS = [
-  // 落ちた CI の log を読むだけの命令（ship-read の skill が手伝いの種類 ship-reader で打つ。t-pb7b）
+  // 落ちた CI の log を読むだけの命令（ship-read の skill が agent type ship-reader で打つ。t-pb7b）
   "watch log",
   "page path",
   "page list",
@@ -129,7 +129,7 @@ const FIELDS = new Set([
   "compatibility",
 ]);
 
-// 16. 手伝いの定義の欄。Claude Code 2.1.332 の中の、手伝いの定義の欄の並べ（JSON の定義の prompt を除く）に、
+// 16. agent type の定義の欄。Claude Code 2.1.332 の中の、agent type の定義の欄の並べ（JSON の定義の prompt を除く）に、
 // .md の frontmatter を読む所が読む color を足した物。omitClaudeMd（CLAUDE.md を読まない）は文書に無く、版の中にだけある
 const AGENT_FIELDS = new Set([
   "name",
@@ -151,10 +151,10 @@ const AGENT_FIELDS = new Set([
   "isolation",
   "color",
 ]);
-// 18. 読むだけの手伝いと、止める道具。Claude Code 2.1.332 の Agent tool の説明の Explore の行
+// 18. 読むだけの subagent と、止める道具。Claude Code 2.1.332 の Agent tool の説明の Explore の行
 // 「All tools except …」から写した。版が上がると組み込みの並べが増えうるので、版上げの時に見直す
 const READ_ONLY_AGENTS = new Set(["Explore", "audit-reader"]);
-// 21. file を手で書かせない手伝い（tools の欄で道具を絞る）と、渡さない道具
+// 21. file を手で書かせない subagent（tools の欄で道具を絞る）と、渡さない道具
 const WRITE_FREE_AGENTS = new Set(["figure-fixer", "ship-reader"]);
 const WRITE_TOOLS = ["Write", "Edit", "NotebookEdit"];
 export const READ_ONLY_DENIED = [
@@ -168,7 +168,7 @@ export const READ_ONLY_DENIED = [
   "Write",
   "NotebookEdit",
 ];
-// 19. 組み込みの手伝いの名（Claude Code 2.1.332）
+// 19. 組み込みの subagent の名（Claude Code 2.1.332）
 const BUILTIN_AGENTS = new Set([
   "general-purpose",
   "Explore",
@@ -179,13 +179,13 @@ const BUILTIN_AGENTS = new Set([
   "web-fetch",
 ]);
 
-// 22. 頁「手伝いの種類」に節が要る、手伝いの定義でも組み込みでもない名（席の本体の回と、種類の分からない手伝い。
+// 22. 頁「agent type」に節が要る、agent type の定義でも組み込みでもない名（main の回と、種類の分からない subagent。
 // どちらも roster usage と hexascope が付ける名）
 const AGENT_DOCS_EXTRA = ["main", "agent"];
 // 22. 要約の字の数の上限（src/pages/agents.json.ts の SUMMARY_MAX と同じ）
 const AGENT_SUMMARY_MAX = 60;
 
-/** dist/agents.json の字を見て、違反の文を返す（22）。names は節が要る手伝いの名、page は頁「手伝いの種類」の URL */
+/** dist/agents.json の字を見て、違反の文を返す（22）。names は節が要る subagent の名、page は頁「agent type」の URL */
 export function checkAgentDocs(file, text, names, page) {
   let doc;
   try {
@@ -203,7 +203,7 @@ export function checkAgentDocs(file, text, names, page) {
   const errors = [];
   if (doc.page !== page) {
     errors.push(
-      `${file}: page（${doc.page}）が頁「手伝いの種類」（${page}）でない`,
+      `${file}: page（${doc.page}）が頁「agent type」（${page}）でない`,
     );
   }
   const listed = new Set();
@@ -229,7 +229,7 @@ export function checkAgentDocs(file, text, names, page) {
   for (const n of names) {
     if (!listed.has(n)) {
       errors.push(
-        `${file}: 手伝いの種類 ${n} の節が頁「手伝いの種類」（src/content/docs/agents.md）に無い`,
+        `${file}: agent type ${n} の節が頁「agent type」（src/content/docs/agents.md）に無い`,
       );
     }
   }
@@ -263,7 +263,7 @@ function toolList(value) {
   return Array.isArray(value) ? value.map(String) : [];
 }
 
-/** 1 つの手伝いの定義（.claude/agents/*.md）の字を見て、違反の文を返す（16〜18） */
+/** 1 つの agent type の定義（.claude/agents/*.md）の字を見て、違反の文を返す（16〜18） */
 export function checkAgent(file, text) {
   const { fm, error } = frontmatter(file, text);
   if (error) return [error];
@@ -284,7 +284,7 @@ export function checkAgent(file, text) {
     const missing = READ_ONLY_DENIED.filter((t) => !denied.has(t));
     if (missing.length > 0)
       errors.push(
-        `${file}: 読むだけの手伝いの disallowedTools に ${missing.join("・")} が無い（定義し直すと組み込みの止めは引き継がれない）`,
+        `${file}: 読むだけの subagent の disallowedTools に ${missing.join("・")} が無い（定義し直すと組み込みの止めは引き継がれない）`,
       );
   }
   if (WRITE_FREE_AGENTS.has(fm.name)) {
@@ -296,7 +296,7 @@ export function checkAgent(file, text) {
       const given = toolList(fm.tools).filter((t) => WRITE_TOOLS.includes(t));
       if (given.length > 0)
         errors.push(
-          `${file}: tools に ${given.join("・")} がある（この手伝いには file を手で書かせない）`,
+          `${file}: tools に ${given.join("・")} がある（この subagent には file を手で書かせない）`,
         );
     }
   }
@@ -310,7 +310,7 @@ export function checkAgentRef(file, text, defined) {
   return BUILTIN_AGENTS.has(fm.agent) || defined.has(fm.agent)
     ? []
     : [
-        `${file}: agent（${fm.agent}）が組み込みの手伝いにも skill セットの .claude/agents/ にも無い`,
+        `${file}: agent（${fm.agent}）が組み込みの subagent にも skill セットの .claude/agents/ にも無い`,
       ];
 }
 
@@ -453,7 +453,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       .filter((n) => names.filter((m) => m === n).length > 1)
       .map(
         (n) =>
-          `skill-sets/*/.claude/agents/${n}.md: 同じ名の手伝いの定義が 2 つ以上の skill セットにある（どちらが勝つかが読む順しだいになる）`,
+          `skill-sets/*/.claude/agents/${n}.md: 同じ名の agent type の定義が 2 つ以上の skill セットにある（どちらが勝つかが読む順しだいになる）`,
       ),
     ...skills.flatMap((f) => {
       const text = readFileSync(join(REPO, f), "utf8");
@@ -490,6 +490,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     process.exit(1);
   }
   console.log(
-    `✓ check-skills: ${skills.length} skill・${agents.length} 手伝いの定義`,
+    `✓ check-skills: ${skills.length} skill・${agents.length} agent type の定義`,
   );
 }

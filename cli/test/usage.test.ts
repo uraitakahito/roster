@@ -122,7 +122,7 @@ describe('readTurns: 写しから回を読む', () => {
     expect(toRows(turns)[0]).toMatchObject({ webSearchRequests: 5, webFetchRequests: 2 });
   });
 
-  test('手伝いの写しは、種類を回に付ける', () => {
+  test('subagent の写しは、種類を回に付ける', () => {
     const { turns } = readTurns([line('a1', '2026-11-27T01:00:00.000Z', {}, { sessionId: 'agent-x', isSidechain: true })], { agent: 'Explore' });
     expect(turns).toHaveLength(1);
     expect(turns[0]?.agent).toBe('Explore');
@@ -321,7 +321,7 @@ describe('toRows: 時計の 10 分の枠と種類ごとに 1 行', () => {
     for (const r of rows) expect(r.fromAt.slice(0, 13)).toBe(r.toAt.slice(0, 13));
   });
 
-  test('model・手伝いの種類・speed・service tier が違えば、別の行', () => {
+  test('model・agent type・speed・service tier が違えば、別の行', () => {
     const rows = toRows([
       turn({ id: 'a' }),
       turn({ id: 'b', model: 'claude-fable-5-2' }),

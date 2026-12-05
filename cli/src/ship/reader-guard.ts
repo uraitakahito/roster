@@ -1,9 +1,9 @@
-// 手伝いの種類 ship-reader（落ちた CI の log を読んでまとめる Haiku。skill ship-read が使う）の席の shell の命令を、読むだけの物に絞る（t-pb7b）。
+// agent type ship-reader（落ちた CI の log を読んでまとめる Haiku。skill ship-read が使う）の席の shell の命令を、読むだけの物に絞る（t-pb7b）。
 // ship-reader は何も変えない（流し直さない・merge しない・送らない）。Write・Edit は agent の定義の tools で渡さず、
-// Bash は、ここで読む命令 1 つだけを通す。待つ形（--watch・gh run watch）も、手伝いを Bash の上限まで塞ぐので止める。
+// Bash は、ここで読む命令 1 つだけを通す。待つ形（--watch・gh run watch）も、subagent を Bash の上限まで塞ぐので止める。
 import type { Verdict } from '../guard.ts';
 
-/** 手伝いの種類の名（skill-sets/core/.claude/agents/ship-reader.md の name）。 */
+/** agent type の名（skill-sets/core/.claude/agents/ship-reader.md の name）。 */
 export const SHIP_READER = 'ship-reader';
 
 /** 1 つの命令の中で、命令を続ける・書き出す・中で別の命令を動かす字（引用の外でも中でも止める）。 */
@@ -18,7 +18,7 @@ const ALLOWED: readonly { head: RegExp, needs?: RegExp, label: string }[] = [
   { head: /^gh\s+run\s+view\s/, needs: /\s--json(?:[\s=]|$)/, label: 'gh run view … --json' },
 ];
 
-/** 待つ形の旗（手伝いを長く塞ぐ）。 */
+/** 待つ形の旗（subagent を長く塞ぐ）。 */
 const WAITING = /\s--(?:watch|interval)(?:[\s=]|$)/;
 /** log の全体を出す・browser を開く旗（長い log は roster watch log で切り出して読む）。 */
 const WHOLE_LOG = /\s--(?:log|log-failed|web)(?:[\s=]|$)|\s-w(?:\s|$)/;

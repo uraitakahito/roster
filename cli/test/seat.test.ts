@@ -112,7 +112,7 @@ describe('roster seat add（Tech Lead 担当が repo の席を起こす）', () 
     await expect(assign(w.tpm, 'AI-36', { role: 'tech-lead', brief: BRIEF, wait: 0, seats: 0 })).rejects.toThrow(/--seats は 1 以上の整数/);
   });
 
-  test('guard は roster seat を送る命令と見る（手伝いに打たせない守りが見分ける）', () => {
+  test('guard は roster seat を送る命令と見る（subagent に打たせない守りが見分ける）', () => {
     expect(sendsMessage('roster seat add pagetray --brief http://x')).toBe(true);
     expect(sendsMessage('roster seat close pagetray')).toBe(true);
   });

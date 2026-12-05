@@ -43,11 +43,11 @@ describe('送る命令の見分け', () => {
   });
 });
 
-describe('手伝いの中からの送る命令', () => {
-  test('手伝い（agent_id がある）の中からの送る命令を止める。ほかの命令は通す', async () => {
+describe('subagent の中からの送る命令', () => {
+  test('subagent（agent_id がある）の中からの送る命令を止める。ほかの命令は通す', async () => {
     const w = await natsWorld();
     const stopped = await guard(w.se, bash(SEND, { agent_id: 'agent-1', agent_type: 'general-purpose' }));
-    expect(stopped).toEqual({ allow: false, reason: expect.stringMatching(/^送る命令（.*）は、手伝い（subagent）でなく担当が打ちます/) as string });
+    expect(stopped).toEqual({ allow: false, reason: expect.stringMatching(/^送る命令（.*）は、subagent でなく担当が打ちます/) as string });
     expect(w.se.state.lines<{ command: string }>('guard.jsonl').at(-1)?.command).toBe(SEND);
     expect(await guard(w.se, bash('roster page put /tmp/a.html --kind result', { agent_id: 'agent-1' }))).toMatchObject({ allow: false });
     expect(await guard(w.se, bash('roster page path http://127.0.0.1:8801/x', { agent_id: 'agent-1' }))).toEqual({ allow: true });

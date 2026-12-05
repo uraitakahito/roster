@@ -1,5 +1,5 @@
 // レビューの席（Staff Engineer 担当）の手元の命令を、通す側を並べた表で読む（t-n4j9。監査 audit-2 の R14）。
-// 席と、その手伝い（/code-review の手伝いなど。guard は手伝いの命令にも効く）が、手元で試験・build・script を流さないため。
+// 席と、その subagent（/code-review の subagent など。guard は subagent の命令にも効く）が、手元で試験・build・script を流さないため。
 // 止める側を並べる表（試験の名の表）だと、表に無い名・script に包んだ試験がすり抜けるので、通す側を並べ、表に無い物はみな当たりにする。
 // 命令は頭を整えない形（scanCommand）で読む: 命令の名の path・頭の代入・前置きの語（env・xargs・time など）を、書いたままの字で見る（review-3 の指摘 3）。
 // 段 1a では止めずに、当たった命令を review-guard.jsonl に記録するだけ。記録を見て表を直してから、段 1b で止める。
