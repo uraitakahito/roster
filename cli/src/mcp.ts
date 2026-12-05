@@ -117,10 +117,14 @@ const HELPER_TIMEOUT_MS = 10_000;
 const SERVER_TIMEOUT_MS = 5_000;
 
 /**
- * headersHelper の stderr の行を警告に写す前に、token らしい字を伏せる（Bearer の後と、20 字を超える英数字・. _ - の並び）。
+ * headersHelper の stderr の行を警告に写す前に、token らしい字を伏せる（Bearer の後・JWT の形の 3 つの組・40 字以上の英数字と _ - の並び）。
+ * file の名（openmetadata-reader-token など）は伏せない（つながらない時に、どの file を置くかが分かるように）。
  * headersHelper の決まりは「stderr に値を出さない」だが、set -x などで出てしまった時に、Product Manager の terminal と席の会話に写さないため。
  */
-export const redact = (line: string): string => line.replaceAll(/(Bearer\s+)\S+/gi, '$1***').replaceAll(/[A-Za-z0-9._-]{21,}/g, '***');
+export const redact = (line: string): string => line
+  .replaceAll(/(Bearer\s+)\S+/gi, '$1***')
+  .replaceAll(/[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]+/g, '***')
+  .replaceAll(/[A-Za-z0-9_-]{40,}/g, '***');
 
 /** headersHelper を Claude Code と同じく shell で動かし、header の object を返す（落ちれば訳）。stderr は頭の 1 行だけ写す（helper は token を stdout にだけ出す決まり）。 */
 export function runHeadersHelper(helper: string, env: NodeJS.ProcessEnv): { headers: Record<string, string> } | { reason: string } {

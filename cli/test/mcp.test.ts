@@ -183,8 +183,11 @@ describe('確かめる（probeMcp・runHeadersHelper）', () => {
 describe('redact', () => {
   test('Bearer の後と、長い英数字の並びを伏せる。短い語と path は残す', () => {
     expect(redact('Authorization: Bearer abc.def')).toBe('Authorization: Bearer ***');
-    expect(redact('token=eyJhbGciOiJSUzI1NiJ9xxxxxxxx end')).toBe('token=*** end');
-    expect(redact('om-mcp-headers: token の file が読めない: /x/token')).toBe('om-mcp-headers: token の file が読めない: /x/token');
+    const jwt = ['header-part', 'payload-part', 'sig'].join('.');
+    expect(redact(`token=${jwt} end`)).toBe('token=*** end');
+    expect(redact(`key=${'a'.repeat(40)} end`)).toBe('key=*** end');
+    expect(redact('om-mcp-headers: token の file が読めない: /Users/me/.config/glossary/openmetadata-reader-token（docs/src/mcp.md）'))
+      .toBe('om-mcp-headers: token の file が読めない: /Users/me/.config/glossary/openmetadata-reader-token（docs/src/mcp.md）');
   });
 });
 
