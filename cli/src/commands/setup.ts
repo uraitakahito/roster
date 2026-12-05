@@ -18,9 +18,9 @@ import { messagesUrl, pagesUrl } from './store.ts';
 import type { Context } from '../context.ts';
 import { envOf } from '../env.ts';
 import { sendStarted, startedOf } from '../four-keys.ts';
-import { pinnedImage, sameImage, type PinnedName } from '../images.ts';
+import { pinnedImage, readPinned, sameImage, type PinnedName } from '../images.ts';
 import { TpmError } from '../skill-sets.ts';
-import { tagVersion, upgradeSteps, versionNote as upgradeNote, type Running, type Target } from '../upgrade-steps.ts';
+import { compare, tagVersion, upgradeSteps, versionNote as upgradeNote, type Running, type Target } from '../upgrade-steps.ts';
 
 /** 外の物とのつなぎ（試験で替える）。 */
 export interface SetupDeps {
@@ -135,8 +135,11 @@ function inspectImage(ctx: Pick<Context, 'exec'>, reference: string): { version?
   const r = exec(ctx, ['image', 'inspect', reference]);
   if (r.status !== 0) return {};
   try {
-    const [first] = JSON.parse(r.stdout) as Array<{ variants?: Array<{ config?: { config?: { Env?: unknown, Labels?: Record<string, unknown> } } }> }>;
-    const config = first?.variants?.[0]?.config?.config;
+    const [first] = JSON.parse(r.stdout) as Array<{ variants?: Array<{ config?: { architecture?: string, config?: { Env?: unknown, Labels?: Record<string, unknown> } } }> }>;
+    // variants は platform ごとに並ぶ。この機械の platform の物を選び、無ければ config の有る最初の物（review-1 の指摘 6）。
+    const variants = (first?.variants ?? []).filter(v => v.config?.config !== undefined);
+    const arch = process.arch === 'x64' ? 'amd64' : process.arch;
+    const config = (variants.find(v => v.config?.architecture === arch) ?? variants[0])?.config?.config;
     const label = config?.Labels?.['org.opencontainers.image.version'];
     return {
       ...(typeof label === 'string' && label !== '' ? { version: label.startsWith('v') ? label : `v${label}` } : {}),
@@ -175,11 +178,17 @@ interface Service {
 function serviceRow(ctx: Context, s: Service): Row {
   const row: Row = { title: s.title, state: '', actions: [], notes: [] };
   // 版が違えば、上げる物を控える（注の字は、上げる順が決まってから survey が差し込む。t-q6sq）。
-  const versionNote = (name: string, reference: string, env: string[]): void => {
+  const versionNote = (name: string, reference: string, env: string[], stopped: boolean): void => {
     if (sameImage(ctx.root, s.pinned, reference)) return;
     const image = inspectImage(ctx, reference);
     const version = tagVersion(reference) ?? image.version;
-    const running: Running = { name, reference, env, ...(version === undefined ? {} : { version }), ...(image.env === undefined ? {} : { imageEnv: image.env }) };
+    const pinned = readPinned(ctx.root, s.pinned).version;
+    // 版の file より新しい版で動いている時は、下げる手順を出さない（移行の当たった volume を古い版で開くと起きない。review-1 の指摘 2）。
+    if (version !== undefined && compare(version, pinned) > 0) {
+      row.notes.push(`今の版 ${version} が、roster の版の file（${pinned}）より新しい。roster の checkout が古い（roster を pull して、もう 1 度 roster setup --check）。下げる手順は出さない`);
+      return;
+    }
+    const running: Running = { name, reference, env, stopped, ...(version === undefined ? {} : { version }), ...(image.env === undefined ? {} : { imageEnv: image.env }) };
     row.upgrade = { target: { pinned: s.pinned, name: s.name, running, run: s.run(), ...(s.base === undefined ? {} : { base: s.base }) }, at: row.notes.length };
   };
   const started = (name: string, running: boolean, reference: string, env: string[], legacy: boolean): Row => {
@@ -187,7 +196,7 @@ function serviceRow(ctx: Context, s: Service): Row {
       row.legacy = name;
       row.notes.push(`前の名 ${name} で動かしている。次に版を上げる時に、名を ${s.name} にして起こし直す`);
     }
-    versionNote(name, reference, env);
+    versionNote(name, reference, env, !running);
     if (running) {
       row.state = '在る（動いている）';
       return row;

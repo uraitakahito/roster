@@ -474,12 +474,12 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
       '     打つ人: Product Manager（自分の端末で打つ。担当は打てない）',
       '     手順: https://uraitakahito.github.io/castlist/run.html の「版を上げる」',
       '     先に: callboard を v4.1.0 以上・hexascope を v0.20.0 以上にしてから（3.0.0 は使用量の前の名を外す）。callboard は上の 1',
+      '       hexascope は roster setup が見ない。今の版は curl -s http://127.0.0.1:8804/healthz の version で見る',
       '     取る（digest で名指すので、合わなければ落ちる）:',
       '       container image pull <castlist の image>',
-      '     写しを取る:',
+      '     写しを取る（落ちたら、先へ進まない）:',
       '       B=~/castlist-backup-$(date +%Y%m%d-%H%M).db',
-      '       curl -fsS -o "$B" http://127.0.0.1:8802/api/backup',
-      `       sqlite3 "$B" 'select count(*) from actors'`,
+      `       curl -fsS -o "$B" http://127.0.0.1:8802/api/backup && sqlite3 "$B" 'select count(*) from actors'`,
       '     先に試す: 写しを別の folder に置き、新しい版をその写しで別の口に起こして、移行が流れて数が前と同じかを見る（手順の頁の 3。試しの物は消す）',
       '     作り直す（-e は今の container から写した）:',
       '       container stop castlist.box',
@@ -490,7 +490,7 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
       '       dig +short @192.168.64.1 castlist.box',
       '     確かめる:',
       '       roster setup --check',
-      `     通らない時: 移行が当たる前なら、前の版（${CASTLIST_REF}）を image にして、同じ 1 行で起こし直す。当たった後は、写し（$B）から戻す（同じ頁の「バックアップからリストアする」）`,
+      `     通らない時: 移行が当たる前なら、前の版（${CASTLIST_REF}）を image にして、同じ 1 行で起こし直す。当たった後は、写し（~/castlist-backup-<日時>.db）から戻す（同じ頁の「バックアップからリストアする」）`,
     ]);
   });
 
@@ -540,11 +540,53 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
     w.answers.set('container inspect pagetray.box', box('pagetray.box', 'running', 'ghcr.io/uraitakahito/pagetray:v2.9.0'));
     await setup(ctx, { check: true }, fakes());
     const out = w.printed.join('\n');
-    expect(out).toContain('  1. castlist  v3.0.0 → v3.0.0');
+    expect(out).toContain(`    注: 版が違う（今 v3.0.0（digest が違う: ${ref}）・roster は v3.0.0）。下の「版を上げる手順」の 1`);
+    expect(out).toContain(`  1. castlist  v3.0.0（digest が違う: ${ref}） → v3.0.0`);
     expect(out).toContain('  2. pagetray  v2.9.0 → v3.0.0');
     expect(out).not.toMatch(/先に:|戻せない:/);
     expect(out).toContain('curl -fsS -o ~/pagetray-$(date +%Y%m%d-%H%M).db http://127.0.0.1:8806/api/backup');
     expect(out).toContain('dig +short @192.168.64.1 pagetray.box');
+  });
+
+  test('写して打つ 1 行は、語ごとに引用符を付ける（-e の値に空白・; があっても割れない）', async () => {
+    const { w, ctx } = screenWorld();
+    w.answers.set('container inspect callboard', running('callboard', 'ghcr.io/uraitakahito/callboard:v3.2.0', [...CALLBOARD_ENV, 'CALLBOARD_X=has space', 'CALLBOARD_Y=x;rm -rf ~']));
+    await setup(ctx, { check: true }, fakes());
+    const run = masked(ctx, w.printed).find(l => l.startsWith('       container run -d --name callboard '));
+    expect(run).toContain(`-e 'CALLBOARD_X=has space' -e 'CALLBOARD_Y=x;rm -rf ~' <callboard の image>`);
+  });
+
+  test('版の file より新しい版で動いている物には、下げる手順を出さず、roster の checkout が古いと出す', async () => {
+    const { w, ctx } = pinnedWorld();
+    w.answers.set('container inspect castlist.box', box('castlist.box', 'running', 'ghcr.io/uraitakahito/castlist:v3.1.0'));
+    const r = await setup(ctx, { check: true }, fakes());
+    expect(r.status).toBe(0);
+    expect(w.printed).toContain('    注: 今の版 v3.1.0 が、roster の版の file（v3.0.0）より新しい。roster の checkout が古い（roster を pull して、もう 1 度 roster setup --check）。下げる手順は出さない');
+    expect(w.printed.join('\n')).not.toContain('版を上げる手順');
+  });
+
+  test('止まっていて版が違う物は、写しの前に今の版のまま起こす 1 行を出す', async () => {
+    const { w, ctx } = pinnedWorld();
+    w.answers.set('container inspect castlist.box', box('castlist.box', 'stopped', 'ghcr.io/uraitakahito/castlist:v2.5.0'));
+    await setup(ctx, { check: true }, fakes());
+    const out = w.printed;
+    const start = out.indexOf('       container start castlist.box');
+    expect(out[start - 1]).toBe('     今は止まっているので、写しを取るために、先に今の版のまま起こす:');
+    expect(out[start + 1]).toBe('     写しを取る（落ちたら、先へ進まない）:');
+  });
+
+  test('image inspect の variants は、この機械の platform の物から label と Env を読む', async () => {
+    const { w, ctx } = pinnedWorld();
+    const ref = 'ghcr.io/uraitakahito/castlist@sha256:1111111111111111111111111111111111111111111111111111111111111111';
+    w.answers.set('container inspect castlist.box', running('castlist.box', ref, []));
+    const arch = process.arch === 'x64' ? 'amd64' : process.arch;
+    w.answers.set(`container image inspect ${ref}`, ok(JSON.stringify([{ id: 'x', variants: [
+      { config: { architecture: 'unknown' } },
+      { config: { architecture: 's390x', config: { Env: [], Labels: { 'org.opencontainers.image.version': '9.9.9' } } } },
+      { config: { architecture: arch, config: { Env: [], Labels: { 'org.opencontainers.image.version': '2.5.0' } } } },
+    ] }])));
+    await setup(ctx, { check: true }, fakes());
+    expect(w.printed).toContain('  1. castlist  v2.5.0 → v3.0.0');
   });
 
   test('前の名で動かしている castlist は、前の名を止めて消し、新しい名で作る', async () => {
