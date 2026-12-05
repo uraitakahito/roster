@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { composeRolesConfig } from '../src/config.ts';
-import { mcpCheckLines, mcpConfigJson, mcpDenies, mcpField, mcpWarning, probeAll, probeMcp, runHeadersHelper, writeMcpConfig, type McpServer } from '../src/mcp.ts';
+import { mcpCheckLines, mcpConfigJson, mcpConfigName, mcpDenies, mcpField, mcpWarning, probeAll, probeMcp, redact, runHeadersHelper, writeMcpConfig, type McpServer } from '../src/mcp.ts';
 import { seatMcp } from '../src/run-role.ts';
 import { State } from '../src/state.ts';
 
@@ -42,7 +42,9 @@ beforeAll(async () => {
     req.on('end', () => {
       seen.push({ auth: req.headers.authorization, body });
       if (req.url === '/slow') return;
-      if (req.url === '/notmcp') return res.writeHead(200).end('{"hello":1}');
+      if (req.url === '/notmcp') return res.writeHead(200).end('{"hello":"result"}');
+      if (req.url === '/rpcerror') return res.writeHead(200).end('{"jsonrpc":"2.0","id":1,"error":{"code":-32600,"message":"no result for you"}}');
+      if (req.url === '/sse') return res.writeHead(200, { 'Content-Type': 'text/event-stream' }).end('event: message\ndata: {"jsonrpc":"2.0","id":1,"result":{}}\n\n');
       if (req.headers.authorization !== 'Bearer good') return res.writeHead(401).end();
       res.writeHead(200, { 'Content-Type': 'application/json' }).end('{"jsonrpc":"2.0","id":1,"result":{"serverInfo":{"name":"fake"}}}');
     });
@@ -121,6 +123,11 @@ describe('Claude Code に渡す物', () => {
     expect(mcpDenies({ openmetadata: om(), x: om({ deny: [] }) })).toEqual(['mcp__openmetadata__create_entity', 'mcp__openmetadata__patch_entity']);
   });
 
+  test('file の名は、名簿と同じく Key の / や # を _ に替える', () => {
+    expect(mcpConfigName('owner/repo#12')).toBe(join('mcp', 'owner_repo_12.json'));
+    expect(mcpConfigName('t-x7k2.staff')).toBe(join('mcp', 't-x7k2.staff.json'));
+  });
+
   test('宣言があれば状態の folder に書いて path を返す。無ければ書かずに undefined', () => {
     const state = new State(join(dir, `state-${n++}`));
     expect(writeMcpConfig(state, 't-x.swe', {})).toBeUndefined();
@@ -157,6 +164,8 @@ describe('確かめる（probeMcp・runHeadersHelper）', () => {
     const good = script('good', `printf '{"Authorization": "Bearer good"}'`);
     expect(await probeMcp(om({ url: `${base}/notmcp`, headersHelper: good }), env)).toEqual({ ok: false, reason: `${base}/notmcp の答えが MCP の initialize の答えではありません` });
     expect((await probeMcp(om({ url: 'http://127.0.0.1:1/mcp', headersHelper: good }), env)).ok).toBe(false);
+    expect(await probeMcp(om({ url: `${base}/rpcerror`, headersHelper: good }), env)).toEqual({ ok: false, reason: `${base}/rpcerror が initialize を断りました: no result for you` });
+    expect(await probeMcp(om({ url: `${base}/sse`, headersHelper: good }), env)).toEqual({ ok: true });
   });
 
   test('headersHelper が無い・動かせない・落ちる・JSON でない', () => {
@@ -164,8 +173,18 @@ describe('確かめる（probeMcp・runHeadersHelper）', () => {
     const noexec = script('noexec', 'true', 0o644);
     expect(runHeadersHelper(noexec, env)).toEqual({ reason: `headersHelper の file を動かせません（実行の権限が無い）: ${noexec}` });
     expect(runHeadersHelper(script('fail', 'echo "token の file が読めない: /x/token" >&2; exit 1'), env)).toEqual({ reason: 'headersHelper が 1 で終わりました: token の file が読めない: /x/token' });
+    const leaky = runHeadersHelper(script('leaky', 'echo "+ printf Bearer eyJhbGciOiJSUzI1NiJ9.payload-part.sig" >&2; exit 1'), env);
+    expect(leaky).toEqual({ reason: 'headersHelper が 1 で終わりました: + printf Bearer ***' });
     const notjson = script('notjson', 'echo Bearer x');
     expect(runHeadersHelper(notjson, env)).toEqual({ reason: `headersHelper の出力が、字の値の JSON の object ではありません: ${notjson}` });
+  });
+});
+
+describe('redact', () => {
+  test('Bearer の後と、長い英数字の並びを伏せる。短い語と path は残す', () => {
+    expect(redact('Authorization: Bearer abc.def')).toBe('Authorization: Bearer ***');
+    expect(redact('token=eyJhbGciOiJSUzI1NiJ9xxxxxxxx end')).toBe('token=*** end');
+    expect(redact('om-mcp-headers: token の file が読めない: /x/token')).toBe('om-mcp-headers: token の file が読めない: /x/token');
   });
 });
 

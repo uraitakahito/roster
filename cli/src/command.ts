@@ -50,9 +50,12 @@ export function buildCommand(dir: string, root: string, skillSets: string[], env
 export async function startTpm(ctx: Context): Promise<{ warnings: string[], alert: string[], infra: string[], mcp: string[], line: string }> {
   const settings = resolveSettings('tpm', { env: ctx.env });
   const url = castlistUrl(ctx);
-  const tpmMcp = seatMcp(ctx.config, ctx.state, 'tpm');
-  const mcp = mcpWarning(ctx.config.mcp, await probeAll(ctx.config.mcp, ctx.env));
-  if (url === undefined) return { warnings: [], alert: missingCastlistWarning(ctx), infra: missingInfraWarning(ctx), mcp, line: buildCommand(ctx.project, ctx.root, ctx.skillSets, ctx.env, [], tpmMcp) };
+  // MCP の確かめと TPM 担当の MCP の設定は、1 行を組む直前に（castlist が止まっていて 1 行を出さない時は、待たず・書かない）。
+  const withMcp = async (): Promise<{ mcp: string[], tpmMcp: SeatMcp }> => ({ mcp: mcpWarning(ctx.config.mcp, await probeAll(ctx.config.mcp, ctx.env)), tpmMcp: seatMcp(ctx.config, ctx.state, 'tpm') });
+  if (url === undefined) {
+    const { mcp, tpmMcp } = await withMcp();
+    return { warnings: [], alert: missingCastlistWarning(ctx), infra: missingInfraWarning(ctx), mcp, line: buildCommand(ctx.project, ctx.root, ctx.skillSets, ctx.env, [], tpmMcp) };
+  }
   const done = 'TPM 担当を起こす 1 行は出していません。';
   const after = ['打ってから、もう 1 度 roster start を打ってください。'];
   const warnings = await requireUp(ctx, done, after);
@@ -67,6 +70,7 @@ export async function startTpm(ctx: Context): Promise<{ warnings: string[], aler
     `${envName('LAUNCH_EFFORT')}=${shellQuote(settings.effort)}`,
     `${envName('LAUNCH_FRESH')}=1`,
   ];
+  const { mcp, tpmMcp } = await withMcp();
   return { warnings, alert: [], infra: missingInfraWarning(ctx), mcp, line: buildCommand(ctx.project, ctx.root, ctx.skillSets, ctx.env, launch, tpmMcp) };
 }
 

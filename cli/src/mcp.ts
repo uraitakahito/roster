@@ -97,8 +97,8 @@ export function mcpDenies(mcp: Record<string, McpServer>): string[] {
   return Object.entries(mcp).flatMap(([name, s]) => s.deny.map(tool => `mcp__${name}__${tool}`));
 }
 
-/** 状態の folder の中の、MCP の設定の file の名（席ごと。TPM 担当は tpm）。 */
-export const mcpConfigName = (key: string): string => join('mcp', `${key}.json`);
+/** 状態の folder の中の、MCP の設定の file の名（席ごと。TPM 担当は tpm）。名簿の file と同じく、Key の / や # は _ に替える（roster.ts の fileOf）。 */
+export const mcpConfigName = (key: string): string => join('mcp', `${key.replaceAll(/[^A-Za-z0-9._-]/g, '_')}.json`);
 
 /** 宣言が 1 つ以上あれば、状態の folder に MCP の設定を書いて、その file の path を返す（無ければ undefined。旗を付けない）。 */
 export function writeMcpConfig(state: { dir: string, write: (name: string, value: unknown) => void }, key: string, mcp: Record<string, McpServer>): string | undefined {
@@ -116,6 +116,12 @@ const HELPER_TIMEOUT_MS = 10_000;
 /** server が答えるのを待つ長さ。 */
 const SERVER_TIMEOUT_MS = 5_000;
 
+/**
+ * headersHelper の stderr の行を警告に写す前に、token らしい字を伏せる（Bearer の後と、20 字を超える英数字・. _ - の並び）。
+ * headersHelper の決まりは「stderr に値を出さない」だが、set -x などで出てしまった時に、Product Manager の terminal と席の会話に写さないため。
+ */
+export const redact = (line: string): string => line.replaceAll(/(Bearer\s+)\S+/gi, '$1***').replaceAll(/[A-Za-z0-9._-]{21,}/g, '***');
+
 /** headersHelper を Claude Code と同じく shell で動かし、header の object を返す（落ちれば訳）。stderr は頭の 1 行だけ写す（helper は token を stdout にだけ出す決まり）。 */
 export function runHeadersHelper(helper: string, env: NodeJS.ProcessEnv): { headers: Record<string, string> } | { reason: string } {
   if (!existsSync(helper)) return { reason: `headersHelper の file がありません: ${helper}` };
@@ -126,9 +132,12 @@ export function runHeadersHelper(helper: string, env: NodeJS.ProcessEnv): { head
     return { reason: `headersHelper の file を動かせません（実行の権限が無い）: ${helper}` };
   }
   const r = spawnSync('/bin/sh', ['-c', shellQuote(helper)], { env, encoding: 'utf8', timeout: HELPER_TIMEOUT_MS });
-  if (r.error !== undefined) return { reason: `headersHelper が ${HELPER_TIMEOUT_MS / 1000} 秒の内に終わりません: ${helper}` };
+  if (r.error !== undefined) {
+    const timedOut = (r.error as NodeJS.ErrnoException).code === 'ETIMEDOUT';
+    return { reason: timedOut ? `headersHelper が ${HELPER_TIMEOUT_MS / 1000} 秒の内に終わりません: ${helper}` : `headersHelper を動かせません（${r.error.message}）: ${helper}` };
+  }
   if (r.status !== 0) {
-    const first = (r.stderr ?? '').split('\n').find(l => l.trim() !== '') ?? '';
+    const first = redact((r.stderr ?? '').split('\n').find(l => l.trim() !== '') ?? '');
     return { reason: `headersHelper が ${r.status ?? '?'} で終わりました${first === '' ? '' : `: ${first.trim()}`}` };
   }
   try {
@@ -139,6 +148,21 @@ export function runHeadersHelper(helper: string, env: NodeJS.ProcessEnv): { head
   catch {
     return { reason: `headersHelper の出力が、字の値の JSON の object ではありません: ${helper}` };
   }
+}
+
+/** JSON-RPC の答え 1 つを読む（JSON か、SSE の data: の行）。読めなければ undefined。 */
+function rpcReply(text: string): Record<string, unknown> | undefined {
+  const bodies = [text, ...text.split('\n').filter(l => l.startsWith('data:')).map(l => l.slice('data:'.length))];
+  for (const body of bodies) {
+    try {
+      const v: unknown = JSON.parse(body);
+      if (typeof v === 'object' && v !== null && !Array.isArray(v)) return v as Record<string, unknown>;
+    }
+    catch {
+      // 次の形を読む
+    }
+  }
+  return undefined;
 }
 
 /** server に MCP の initialize を送り、答えるかを見る（読むだけ。道具は呼ばない）。 */
@@ -155,8 +179,12 @@ export async function probeMcp(server: McpServer, env: NodeJS.ProcessEnv): Promi
     });
     if (res.status === 401 || res.status === 403) return { ok: false, reason: `${server.url} が ${res.status} を返しました（token が違う・期限切れ・取り消された）` };
     if (!res.ok) return { ok: false, reason: `${server.url} が ${res.status} を返しました` };
-    const text = await res.text();
-    if (!text.includes('"result"')) return { ok: false, reason: `${server.url} の答えが MCP の initialize の答えではありません` };
+    const reply = rpcReply(await res.text());
+    if (reply === undefined || (!('result' in reply) && !('error' in reply))) return { ok: false, reason: `${server.url} の答えが MCP の initialize の答えではありません` };
+    if ('error' in reply) {
+      const message = (reply.error as { message?: unknown } | null)?.message;
+      return { ok: false, reason: `${server.url} が initialize を断りました: ${redact(typeof message === 'string' ? message : JSON.stringify(reply.error)).slice(0, 200)}` };
+    }
     return { ok: true };
   }
   catch (e) {
