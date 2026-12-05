@@ -105,7 +105,6 @@ describe('席が閉じる時の hook（roster castlist session-end）', () => {
       model: 'claude-opus-5-5',
       speed: 'standard',
       serviceTier: 'standard',
-      turns: 2,
       apiRequestCount: 2,
       inputTokens: 200,
       outputTokens: 20,
@@ -114,15 +113,14 @@ describe('席が閉じる時の hook（roster castlist session-end）', () => {
       cacheWrite1hTokens: 30,
       webSearchRequests: 0,
       webFetchRequests: 0,
-      maxContext: 1130,
       peakTotalInputTokens: 1130,
-      buckets: [{ bucket: 0, turns: 2, apiRequestCount: 2, costMicroUsd: (sent[0]?.body as { costMicroUsd: number }).costMicroUsd }],
+      buckets: [{ bucket: 0, apiRequestCount: 2, costMicroUsd: (sent[0]?.body as { costMicroUsd: number }).costMicroUsd }],
     });
     expect(sent[0]?.body).not.toHaveProperty('agent');
     // 送る本文の時刻は、秒がちょうどなら小数を書かない形（送る client の決まり）。
     expect(sent[0]?.body).toMatchObject({ fromAt: '2026-11-20T10:05:00Z', toAt: '2026-11-20T10:09:59Z' });
-    expect(sent[1]?.body).toMatchObject({ turns: 1, fromAt: '2026-11-20T10:50:00Z', toAt: '2026-11-20T10:50:00Z' });
-    expect(sent[2]?.body).toMatchObject({ turns: 1, fromAt: '2026-11-20T11:01:00Z', toAt: '2026-11-20T11:01:00Z' });
+    expect(sent[1]?.body).toMatchObject({ apiRequestCount: 1, fromAt: '2026-11-20T10:50:00Z', toAt: '2026-11-20T10:50:00Z' });
+    expect(sent[2]?.body).toMatchObject({ apiRequestCount: 1, fromAt: '2026-11-20T11:01:00Z', toAt: '2026-11-20T11:01:00Z' });
     const state = readUsageState(se, SID);
     expect(state.n).toBe(3);
     expect(state.ids).toEqual(['m1', 'm2', 'm3', 'm4']);
@@ -143,7 +141,7 @@ describe('席が閉じる時の hook（roster castlist session-end）', () => {
     const puts = mark();
     expect(await pushUsage(se, url, SID)).toEqual({ kind: 'ok', sent: 1 });
     // 同じ 1 時間の、増えた分の行（読む側が足す）。
-    expect(puts().map(r => (r.body as { turns: number }).turns)).toEqual([2]);
+    expect(puts().map(r => (r.body as { apiRequestCount: number }).apiRequestCount)).toEqual([2]);
     expect(readUsageState(se, SID).ids).toEqual(['m1', 'm2', 'm3', 'm4']);
     expect(await pushUsage(se, url, SID)).toEqual({ kind: 'none' });
   });
@@ -183,7 +181,7 @@ describe('送りの途中で落ちた時', () => {
     const sent = puts();
     expect(sent.map(r => r.path.split('-').at(-1))).toEqual(['1', '2']);
     // 送り直しの行は、控えた時刻と本文のまま（castlist は、本文の写しに送り手の時刻も入れる）。
-    expect((sent[0]?.body as { turns: number, sentAt: string }).turns).toBe(1);
+    expect((sent[0]?.body as { apiRequestCount: number, sentAt: string }).apiRequestCount).toBe(1);
     expect(new Date((sent[0]?.body as { sentAt: string | number }).sentAt as string).toISOString()).toBe(pending?.rows[0]?.sentAt);
     expect(readUsageState(se, SID).pending).toBeUndefined();
     expect(readUsageState(se, SID).ids).toEqual(['m1', 'm2']);
@@ -203,7 +201,7 @@ describe('送りの途中で落ちた時', () => {
     expect(await usageCheck({ ...tpm, now: () => new Date('2026-11-20T13:00:00.000Z') }, {})).toContain('合った: どの席も、API リクエストの数と額が一致');
   });
 
-  test('更新の前に前の名（turns・maxContext）で控えた行も、新しい名に読み替えて両方の名で送り、送れていた行は 200 で済む（t-m4kv）', async () => {
+  test('更新の前に前の名（turns・maxContext）で控えた行も、新しい名に読み替えて送り、送れていた行は 200 で済む（t-m4kv）', async () => {
     const { se, tpm, transcript } = await launched();
     await sessionStart(se, startInput('startup', SID, transcript));
     writeFileSync(transcript, line('m1', '2026-11-20T10:05:00.000Z') + line('m2', '2026-11-20T11:05:00.000Z'));
@@ -225,10 +223,11 @@ describe('送りの途中で落ちた時', () => {
     const sent = puts();
     expect(sent.map(r => r.status)).toEqual([200, 201]);
     for (const r of sent) {
-      expect(r.body).toMatchObject({ turns: 1, apiRequestCount: 1 });
-      const body = r.body as { maxContext: number, peakTotalInputTokens: number, buckets: { turns: number, apiRequestCount: number }[] };
-      expect(body.peakTotalInputTokens).toBe(body.maxContext);
-      expect(body.buckets.every(b => b.apiRequestCount === b.turns)).toBe(true);
+      expect(r.body).toMatchObject({ apiRequestCount: 1 });
+      // 前の名は送らない（castlist 3.0.0 は新しい名だけ）。
+      expect(r.body).not.toHaveProperty('turns');
+      expect(r.body).not.toHaveProperty('maxContext');
+      expect((r.body as { buckets: Record<string, unknown>[] }).buckets.every(b => !('turns' in b) && typeof b.apiRequestCount === 'number')).toBe(true);
     }
     expect(await usageCheck({ ...tpm, now: () => new Date('2026-11-20T13:00:00.000Z') }, {})).toContain('合った: どの席も、API リクエストの数と額が一致');
   });
@@ -271,7 +270,7 @@ describe('同じ起こしの、ほかの session の写し（resume・fork）', 
     await sessionStart(forked, startInput('fork', SID2, copy));
     const puts = mark();
     expect(await pushUsage(forked, fake.url, SID2)).toEqual({ kind: 'ok', sent: 1 });
-    expect(puts().map(r => [(r.body as { by: string }).by, (r.body as { turns: number }).turns])).toEqual([[`claude.session:${SID2}`, 1]]);
+    expect(puts().map(r => [(r.body as { by: string }).by, (r.body as { apiRequestCount: number }).apiRequestCount])).toEqual([[`claude.session:${SID2}`, 1]]);
   });
 
   test('前の session が、castlist の止まっている間に控えて送れていない API リクエストも、次の session は 2 度数えない（review-10 の #1）', async () => {
@@ -289,7 +288,7 @@ describe('同じ起こしの、ほかの session の写し（resume・fork）', 
     // fork の席が先に取り込まれても、控えの残った m1 は数えない。
     expect(await pushUsage(forked, fake.url, SID2)).toEqual({ kind: 'ok', sent: 1 });
     expect(await pushUsage(se, fake.url, SID)).toEqual({ kind: 'ok', sent: 1 });
-    expect(puts().map(r => [(r.body as { by: string }).by, (r.body as { turns: number }).turns])).toEqual([[`claude.session:${SID2}`, 1], [`claude.session:${SID}`, 1]]);
+    expect(puts().map(r => [(r.body as { by: string }).by, (r.body as { apiRequestCount: number }).apiRequestCount])).toEqual([[`claude.session:${SID2}`, 1], [`claude.session:${SID}`, 1]]);
   });
 
   test('片付けは、起こしの古い順に回り、突き合わせも、取り込みが付けた席で数える（review-10 の #4）', async () => {

@@ -150,7 +150,6 @@ const _lIi = "linkId";
 const _lO = "linksOut";
 const _la = "label";
 const _m = "message";
-const _mC = "maxContext";
 const _mR = "maxResults";
 const _mi = "mismatch";
 const _mo = "model";
@@ -189,7 +188,6 @@ const _tA = "toAt";
 const _tIT = "totalInputTokens";
 const _ti = "time";
 const _to = "to";
-const _tu = "turns";
 const _u = "url";
 const _uI = "usageId";
 const _us = "usage";
@@ -462,13 +460,13 @@ export var PutSettingOutput$: StaticStructureSchema = [3, n2, _PSO,
 ];
 export var PutUsageInput$: StaticStructureSchema = [3, n2, _PUI,
   0,
-  [_uI, _i, _by, _mo, _sp, _sT, _fA, _tA, _tu, _iT, _oT, _cRT, _cWT, _cWTa, _wSR, _wFR, _cMU, _mC, _bu, _sA, _ag, _iCMU, _oCMU, _cRCMU, _cWCMU, _cWCMUa, _aRC, _pTIT],
-  [[0, 1], 0, 0, 0, 0, 0, 5, 5, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, () => UsageBuckets, 5, 0, 1, 1, 1, 1, 1, 1, 1], 20
+  [_uI, _i, _by, _mo, _sp, _sT, _fA, _tA, _aRC, _iT, _oT, _cRT, _cWT, _cWTa, _wSR, _wFR, _cMU, _pTIT, _bu, _sA, _ag, _iCMU, _oCMU, _cRCMU, _cWCMU, _cWCMUa],
+  [[0, 1], 0, 0, 0, 0, 0, 5, 5, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, () => UsageBuckets, 5, 0, 1, 1, 1, 1, 1], 20
 ];
 export var PutUsageOutput$: StaticStructureSchema = [3, n2, _PUO,
   0,
-  [_id, _aI, _mo, _sp, _sT, _fA, _tA, _tu, _iT, _oT, _cRT, _cWT, _cWTa, _wSR, _wFR, _cMU, _mC, _bu, _sA, _rA, _cS, _sta, _ag, _iCMU, _oCMU, _cRCMU, _cWCMU, _cWCMUa, _tIT, _aRC, _pTIT],
-  [0, 0, 0, 0, 0, 5, 5, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, () => UsageBuckets, 5, 5, 2, [1, 32], 0, 1, 1, 1, 1, 1, 1, 1, 1], 22
+  [_id, _aI, _mo, _sp, _sT, _fA, _tA, _aRC, _iT, _oT, _cRT, _cWT, _cWTa, _wSR, _wFR, _cMU, _pTIT, _bu, _sA, _rA, _cS, _sta, _ag, _iCMU, _oCMU, _cRCMU, _cWCMU, _cWCMUa, _tIT],
+  [0, 0, 0, 0, 0, 5, 5, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, () => UsageBuckets, 5, 5, 2, [1, 32], 0, 1, 1, 1, 1, 1, 1], 22
 ];
 export var RegisterActorInput$: StaticStructureSchema = [3, n2, _RAI,
   0,
@@ -517,8 +515,8 @@ export var TimelineEvent$: StaticStructureSchema = [3, n2, _TE,
 ];
 export var Usage$: StaticStructureSchema = [3, n2, _Us,
   0,
-  [_id, _aI, _mo, _sp, _sT, _fA, _tA, _tu, _iT, _oT, _cRT, _cWT, _cWTa, _wSR, _wFR, _cMU, _mC, _bu, _sA, _rA, _cS, _ag, _iCMU, _oCMU, _cRCMU, _cWCMU, _cWCMUa, _tIT, _aRC, _pTIT],
-  [0, 0, 0, 0, 0, 5, 5, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, () => UsageBuckets, 5, 5, 2, 0, 1, 1, 1, 1, 1, 1, 1, 1], 21
+  [_id, _aI, _mo, _sp, _sT, _fA, _tA, _aRC, _iT, _oT, _cRT, _cWT, _cWTa, _wSR, _wFR, _cMU, _pTIT, _bu, _sA, _rA, _cS, _ag, _iCMU, _oCMU, _cRCMU, _cWCMU, _cWCMUa, _tIT],
+  [0, 0, 0, 0, 0, 5, 5, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, () => UsageBuckets, 5, 5, 2, 0, 1, 1, 1, 1, 1, 1], 21
 ];
 export var UsageActor$: StaticStructureSchema = [3, n2, _UA,
   0,
@@ -527,8 +525,8 @@ export var UsageActor$: StaticStructureSchema = [3, n2, _UA,
 ];
 export var UsageBucket$: StaticStructureSchema = [3, n2, _UB,
   0,
-  [_buc, _tu, _cMU, _aRC],
-  [1, 1, 1, 1], 3
+  [_buc, _aRC, _cMU],
+  [1, 1, 1], 3
 ];
 export var ActorSummary$: StaticStructureSchema = [3, n0, _ASc,
   0,

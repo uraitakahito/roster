@@ -164,20 +164,12 @@ function siblingIds(ctx: Pick<Context, 'state'>, seat: SeatRecord): string[] {
 const withoutPending = (state: UsageState): UsageState => ({ session: state.session, files: state.files, ids: state.ids, n: state.n });
 
 /**
- * 行を castlist の本文にする。控えた行は、更新の前に前の名（`turns`・`maxContext`）で書いた物でありうるので、新しい名に読み替えてから組む。
- * 本文には、新しい名と前の名を同じ値で載せる（castlist 2.5.0 は前の名を要り、新しい名を受ける。t-m4kv）。
+ * 行を castlist の本文にする。控えた行は、更新の前に前の名（`turns`・`maxContext`）で書いた物でありうるので、新しい名に読み替えてから組む
+ * （castlist 3.0.0 は新しい名だけを受ける。t-m4kv）。
  */
 function bodyOf(sid: string, row: UsageRow): UsageInput {
   const { fromAt, toAt, ...rest } = withNewNames(row);
-  return {
-    by: sessionRef(sid),
-    ...rest,
-    turns: rest.apiRequestCount,
-    maxContext: rest.peakTotalInputTokens,
-    buckets: rest.buckets.map(b => ({ ...b, turns: b.apiRequestCount })),
-    fromAt: new Date(fromAt),
-    toAt: new Date(toAt),
-  };
+  return { by: sessionRef(sid), ...rest, fromAt: new Date(fromAt), toAt: new Date(toAt) };
 }
 
 /** 控えた行を送る。みな送れたら ok。途中で止まったら、その訳（控えは残す）。断られた行は、記録して先へ進む。 */

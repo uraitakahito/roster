@@ -30,12 +30,12 @@ export interface PutUsageCommandOutput extends PutUsageOutput, __MetadataBearer 
  *   PutSetting の「最新と同じなら足さない」は無い（同じかは、id と本文だけで決める）。
  * - 読む側は、数（`apiRequestCount`・トークンの数・web の検索と取得の回数・`costMicroUsd`・`buckets` の段ごとの数）を足し、
  *   `peakTotalInputTokens` は大きい方を取る。
- * - 名（2.5.0 から）: `turns` と `apiRequestCount`、`maxContext` と `peakTotalInputTokens`、段の `turns` と `apiRequestCount` は、
- *   同じ値の前の名と新しい名。2.5.0 は前の名を要り、新しい名は任意（送るなら前の名と同じ値。違えば 400）。答えには両方を付ける。
- *   3.0.0 で前の名を外す。本文の写し（同じ本文かを見る物）は、前の名の鍵で組む（どちらの名で送っても同じ写し）。
+ * - 名（3.0.0 から）: 前の名 `turns`・`maxContext`・段の `turns` を外し、`apiRequestCount`・`peakTotalInputTokens`・段の
+ *   `apiRequestCount` が要る欄になった（2.5.0 は 2 つを並べた）。本文の写し（同じ本文かを見る物）は、前の名の鍵で組む
+ *   （2.5.0 までに受けた行の送り直しも、同じ写しになる）。
  * - `fromAt`・`toAt` は区間の初めの API リクエストと終わりの API リクエストの時刻。`fromAt` は `toAt` より後でなく、2 つは同じ UTC の時（年月日と時が同じ）の内（違えば 400）。
  *   ミリ秒まで残す（それより下は切る）。
- * - `buckets` は、total input tokens の段ごとの数。同じ `bucket` は 1 度だけで、`turns` の和は行の `turns` と、`costMicroUsd` の和は行の
+ * - `buckets` は、total input tokens の段ごとの数。同じ `bucket` は 1 度だけで、`apiRequestCount` の和は行の `apiRequestCount` と、`costMicroUsd` の和は行の
  *   `costMicroUsd` と合う（違えば 400）。並びは問わない（答えは `bucket` の順）。
  * - 額の内訳（`inputCostMicroUsd`・`outputCostMicroUsd`・`cacheReadCostMicroUsd`・`cacheWrite5mCostMicroUsd`・
  *   `cacheWrite1hCostMicroUsd`）は、5 つみな付けるか、みな付けない（一部だけなら 400）。付ければ、和は行の
@@ -59,7 +59,7 @@ export interface PutUsageCommandOutput extends PutUsageOutput, __MetadataBearer 
  *   serviceTier: "STRING_VALUE", // required
  *   fromAt: new Date("TIMESTAMP"), // required
  *   toAt: new Date("TIMESTAMP"), // required
- *   turns: Number("long"), // required
+ *   apiRequestCount: Number("long"), // required
  *   inputTokens: Number("long"), // required
  *   outputTokens: Number("long"), // required
  *   cacheReadTokens: Number("long"), // required
@@ -73,18 +73,15 @@ export interface PutUsageCommandOutput extends PutUsageOutput, __MetadataBearer 
  *   cacheReadCostMicroUsd: Number("long"),
  *   cacheWrite5mCostMicroUsd: Number("long"),
  *   cacheWrite1hCostMicroUsd: Number("long"),
- *   maxContext: Number("long"), // required
+ *   peakTotalInputTokens: Number("long"), // required
  *   buckets: [ // UsageBuckets // required
  *     { // UsageBucket
  *       bucket: Number("int"), // required
- *       turns: Number("long"), // required
+ *       apiRequestCount: Number("long"), // required
  *       costMicroUsd: Number("long"), // required
- *       apiRequestCount: Number("long"),
  *     },
  *   ],
  *   sentAt: new Date("TIMESTAMP"), // required
- *   apiRequestCount: Number("long"),
- *   peakTotalInputTokens: Number("long"),
  * };
  * const command = new PutUsageCommand(input);
  * const response = await client.send(command);
@@ -97,7 +94,7 @@ export interface PutUsageCommandOutput extends PutUsageOutput, __MetadataBearer 
  * //   serviceTier: "STRING_VALUE", // required
  * //   fromAt: new Date("TIMESTAMP"), // required
  * //   toAt: new Date("TIMESTAMP"), // required
- * //   turns: Number("long"), // required
+ * //   apiRequestCount: Number("long"), // required
  * //   inputTokens: Number("long"), // required
  * //   outputTokens: Number("long"), // required
  * //   cacheReadTokens: Number("long"), // required
@@ -111,13 +108,12 @@ export interface PutUsageCommandOutput extends PutUsageOutput, __MetadataBearer 
  * //   cacheReadCostMicroUsd: Number("long"),
  * //   cacheWrite5mCostMicroUsd: Number("long"),
  * //   cacheWrite1hCostMicroUsd: Number("long"),
- * //   maxContext: Number("long"), // required
+ * //   peakTotalInputTokens: Number("long"), // required
  * //   buckets: [ // UsageBuckets // required
  * //     { // UsageBucket
  * //       bucket: Number("int"), // required
- * //       turns: Number("long"), // required
+ * //       apiRequestCount: Number("long"), // required
  * //       costMicroUsd: Number("long"), // required
- * //       apiRequestCount: Number("long"),
  * //     },
  * //   ],
  * //   sentAt: new Date("TIMESTAMP"), // required
@@ -125,8 +121,6 @@ export interface PutUsageCommandOutput extends PutUsageOutput, __MetadataBearer 
  * //   clockSkew: true || false, // required
  * //   status: Number("int"), // required
  * //   totalInputTokens: Number("long"),
- * //   apiRequestCount: Number("long"),
- * //   peakTotalInputTokens: Number("long"),
  * // };
  *
  * ```

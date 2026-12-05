@@ -63,7 +63,7 @@ export interface ListUsageCommandOutput extends ListUsageOutput, __MetadataBeare
  * //       serviceTier: "STRING_VALUE", // required
  * //       fromAt: new Date("TIMESTAMP"), // required
  * //       toAt: new Date("TIMESTAMP"), // required
- * //       turns: Number("long"), // required
+ * //       apiRequestCount: Number("long"), // required
  * //       inputTokens: Number("long"), // required
  * //       outputTokens: Number("long"), // required
  * //       cacheReadTokens: Number("long"), // required
@@ -77,21 +77,18 @@ export interface ListUsageCommandOutput extends ListUsageOutput, __MetadataBeare
  * //       cacheReadCostMicroUsd: Number("long"),
  * //       cacheWrite5mCostMicroUsd: Number("long"),
  * //       cacheWrite1hCostMicroUsd: Number("long"),
- * //       maxContext: Number("long"), // required
+ * //       peakTotalInputTokens: Number("long"), // required
  * //       buckets: [ // UsageBuckets // required
  * //         { // UsageBucket
  * //           bucket: Number("int"), // required
- * //           turns: Number("long"), // required
+ * //           apiRequestCount: Number("long"), // required
  * //           costMicroUsd: Number("long"), // required
- * //           apiRequestCount: Number("long"),
  * //         },
  * //       ],
  * //       sentAt: new Date("TIMESTAMP"), // required
  * //       receivedAt: new Date("TIMESTAMP"), // required
  * //       clockSkew: true || false, // required
  * //       totalInputTokens: Number("long"),
- * //       apiRequestCount: Number("long"),
- * //       peakTotalInputTokens: Number("long"),
  * //     },
  * //   ],
  * //   actors: [ // UsageActors // required
