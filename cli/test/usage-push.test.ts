@@ -87,7 +87,7 @@ async function launched(): Promise<{ w: World, tpm: Context, se: Context, config
 }
 
 describe('席が閉じる時の hook（roster castlist session-end）', () => {
-  test('写しの回を、時計の 10 分の枠と種類ごとの行にして castlist へ送り、どこまで読んだかを控える', async () => {
+  test('写しの API リクエストを、時計の 10 分の枠と種類ごとの行にして castlist へ送り、どこまで読んだかを控える', async () => {
     const { se, transcript } = await launched();
     writeFileSync(transcript, line('m1', '2026-11-20T10:05:00.000Z') + other('2026-11-20T10:05:01.000Z') + line('m1', '2026-11-20T10:05:02.000Z')
     + line('m2', '2026-11-20T10:09:59.000Z', { cache_creation_input_tokens: 30, cache_creation: { ephemeral_1h_input_tokens: 30 } })
@@ -106,6 +106,7 @@ describe('席が閉じる時の hook（roster castlist session-end）', () => {
       speed: 'standard',
       serviceTier: 'standard',
       turns: 2,
+      apiRequestCount: 2,
       inputTokens: 200,
       outputTokens: 20,
       cacheReadTokens: 2000,
@@ -114,7 +115,8 @@ describe('席が閉じる時の hook（roster castlist session-end）', () => {
       webSearchRequests: 0,
       webFetchRequests: 0,
       maxContext: 1130,
-      buckets: [{ bucket: 0, turns: 2, costMicroUsd: (sent[0]?.body as { costMicroUsd: number }).costMicroUsd }],
+      peakTotalInputTokens: 1130,
+      buckets: [{ bucket: 0, turns: 2, apiRequestCount: 2, costMicroUsd: (sent[0]?.body as { costMicroUsd: number }).costMicroUsd }],
     });
     expect(sent[0]?.body).not.toHaveProperty('agent');
     // 送る本文の時刻は、秒がちょうどなら小数を書かない形（送る client の決まり）。
@@ -198,7 +200,37 @@ describe('送りの途中で落ちた時', () => {
     const puts = mark();
     expect(await pushUsage(se, fake.url, SID)).toEqual({ kind: 'ok', sent: 2 });
     expect(puts().map(r => r.status)).toEqual([200, 201]);
-    expect(await usageCheck({ ...tpm, now: () => new Date('2026-11-20T13:00:00.000Z') }, {})).toContain('合った: どの席も、回の数と額が一致');
+    expect(await usageCheck({ ...tpm, now: () => new Date('2026-11-20T13:00:00.000Z') }, {})).toContain('合った: どの席も、API リクエストの数と額が一致');
+  });
+
+  test('更新の前に前の名（turns・maxContext）で控えた行も、新しい名に読み替えて両方の名で送り、送れていた行は 200 で済む（t-m4kv）', async () => {
+    const { se, tpm, transcript } = await launched();
+    await sessionStart(se, startInput('startup', SID, transcript));
+    writeFileSync(transcript, line('m1', '2026-11-20T10:05:00.000Z') + line('m2', '2026-11-20T11:05:00.000Z'));
+    let n = 0;
+    fake.intercept = seen => seen.path.startsWith('/api/usage/') && (n += 1) === 2 ? 'drop' : undefined;
+    expect(await pushUsage(se, fake.url, SID)).toEqual({ kind: 'down' });
+    fake.intercept = undefined;
+    // 控えを、前の版の roster が書いた形（前の名だけ）に書き替える。
+    const state = readUsageState(se, SID);
+    const old = (row: Record<string, unknown>): Record<string, unknown> => {
+      const { apiRequestCount, peakTotalInputTokens, buckets, ...rest } = row;
+      return { ...rest, turns: apiRequestCount, maxContext: peakTotalInputTokens, buckets: (buckets as Record<string, unknown>[]).map(({ apiRequestCount: c, ...b }) => ({ ...b, turns: c })) };
+    };
+    const pending = state.pending!;
+    se.state.write(`usage/${SID}.jsonc`, { ...state, pending: { ...pending, rows: pending.rows.map(r => ({ ...r, row: old(r.row as unknown as Record<string, unknown>) })) } });
+    expect(JSON.stringify(readUsageState(se, SID).pending)).not.toContain('apiRequestCount');
+    const puts = mark();
+    expect(await pushUsage(se, fake.url, SID)).toEqual({ kind: 'ok', sent: 2 });
+    const sent = puts();
+    expect(sent.map(r => r.status)).toEqual([200, 201]);
+    for (const r of sent) {
+      expect(r.body).toMatchObject({ turns: 1, apiRequestCount: 1 });
+      const body = r.body as { maxContext: number, peakTotalInputTokens: number, buckets: { turns: number, apiRequestCount: number }[] };
+      expect(body.peakTotalInputTokens).toBe(body.maxContext);
+      expect(body.buckets.every(b => b.apiRequestCount === b.turns)).toBe(true);
+    }
+    expect(await usageCheck({ ...tpm, now: () => new Date('2026-11-20T13:00:00.000Z') }, {})).toContain('合った: どの席も、API リクエストの数と額が一致');
   });
 
   test('数の口を持たない版の castlist（404）には、控えを残さず、上がった後に初めから送る', async () => {
@@ -221,7 +253,7 @@ describe('送りの途中で落ちた時', () => {
     expect(refused).toHaveLength(1);
     expect(refused[0]).toMatchObject({ code: 400, session: SID });
     const out = await usageCheck({ ...tpm, now: () => new Date('2026-11-20T13:00:00.000Z') }, {});
-    expect(out.some(l => l.startsWith('違い: ') && l.includes('記録 2 回') && l.includes('castlist 1 回'))).toBe(true);
+    expect(out.some(l => l.startsWith('違い: ') && l.includes('記録 2 リクエスト') && l.includes('castlist 1 リクエスト'))).toBe(true);
     expect(out).toContain('castlist が断った行: 1（状態の folder の usage-refused.jsonl）');
     expect(out.some(l => l.startsWith('値段の表に無い model（額を 0 で数えた）: claude-Opus[1m]'))).toBe(true);
   });
@@ -242,7 +274,7 @@ describe('同じ起こしの、ほかの session の写し（resume・fork）', 
     expect(puts().map(r => [(r.body as { by: string }).by, (r.body as { turns: number }).turns])).toEqual([[`claude.session:${SID2}`, 1]]);
   });
 
-  test('前の session が、castlist の止まっている間に控えて送れていない回も、次の session は 2 度数えない（review-10 の #1）', async () => {
+  test('前の session が、castlist の止まっている間に控えて送れていない API リクエストも、次の session は 2 度数えない（review-10 の #1）', async () => {
     const { se, project, transcript } = await launched();
     await sessionStart(se, startInput('startup', SID, transcript));
     writeFileSync(transcript, line('m1', '2026-11-20T10:05:00.000Z'));
@@ -273,7 +305,7 @@ describe('同じ起こしの、ほかの session の写し（resume・fork）', 
     // fork の席が先に閉じて、m1 を持っていった時も、突き合わせは合う。
     await pushUsage(forked, fake.url, SID2);
     await pushUsage(se, fake.url, SID);
-    expect((await usageCheck({ ...tpm, now: () => new Date('2026-11-20T13:00:00.000Z') }, {})).at(-1)).toBe('合った: どの席も、回の数と額が一致');
+    expect((await usageCheck({ ...tpm, now: () => new Date('2026-11-20T13:00:00.000Z') }, {})).at(-1)).toBe('合った: どの席も、API リクエストの数と額が一致');
   });
 });
 
@@ -402,17 +434,17 @@ describe('突き合わせ（roster castlist usage-check）', () => {
     await pushUsage(se, fake.url, SID);
     const at13: Context = { ...tpm, now: () => new Date('2026-11-20T13:00:00.000Z') };
     const out = await usageCheck(at13, {});
-    expect(out[1]).toMatch(/^席: 1（記録から直に数えた: 2 回・0\.00 ドル／castlist の行の合計: 2 回・0\.00 ドル）$/);
-    expect(out.at(-1)).toBe('合った: どの席も、回の数と額が一致');
+    expect(out[1]).toMatch(/^席: 1（記録から直に数えた: 2 リクエスト・0\.00 ドル／castlist の行の合計: 2 リクエスト・0\.00 ドル）$/);
+    expect(out.at(-1)).toBe('合った: どの席も、API リクエストの数と額が一致');
     appendFileSync(transcript, line('m3', '2026-11-20T11:30:00.000Z'));
     const again = await usageCheck(at13, {});
-    expect(again.some(l => /^違い: t-x7k2-swe\.1 記録 3 回.*castlist 2 回/.test(l))).toBe(true);
+    expect(again.some(l => /^違い: t-x7k2-swe\.1 記録 3 リクエスト.*castlist 2 リクエスト/.test(l))).toBe(true);
     expect(again.at(-1)).toMatch(/^合わない席: 1/);
-    // 窓の外の回は数えない。窓の端は、時の境に切り下げる（10:20〜11:10 は、10:00〜11:00）。
+    // 窓の外の API リクエストは数えない。窓の端は、時の境に切り下げる（10:20〜11:10 は、10:00〜11:00）。
     const narrow = await usageCheck(at13, { from: '2026-11-20T10:20:00Z', to: '2026-11-20T11:10:00Z' });
-    expect(narrow[0]).toBe('窓: 2026-11-20T10:00:00.000Z 〜 2026-11-20T11:00:00.000Z（回の時刻。端は時の境）');
-    expect(narrow[1]).toMatch(/^席: 1（記録から直に数えた: 1 回・0\.00 ドル／castlist の行の合計: 1 回/);
-    expect(narrow.at(-1)).toBe('合った: どの席も、回の数と額が一致');
+    expect(narrow[0]).toBe('窓: 2026-11-20T10:00:00.000Z 〜 2026-11-20T11:00:00.000Z（API リクエストの時刻。端は時の境）');
+    expect(narrow[1]).toMatch(/^席: 1（記録から直に数えた: 1 リクエスト・0\.00 ドル／castlist の行の合計: 1 リクエスト/);
+    expect(narrow.at(-1)).toBe('合った: どの席も、API リクエストの数と額が一致');
   });
 
   test('窓が 31 日を越える・読めない時刻は、送らずに断る。castlist を設定していなければ、そう言う', async () => {

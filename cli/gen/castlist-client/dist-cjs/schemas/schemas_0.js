@@ -98,6 +98,7 @@ const _aF = "activeFrom";
 const _aI = "actorId";
 const _aN = "actorName";
 const _aO = "asOf";
+const _aRC = "apiRequestCount";
 const _aT = "activeTo";
 const _ac = "active";
 const _act = "actors";
@@ -166,6 +167,7 @@ const _o = "order";
 const _oCMU = "outputCostMicroUsd";
 const _oT = "outputTokens";
 const _p = "present";
+const _pTIT = "peakTotalInputTokens";
 const _pa = "path";
 const _pr = "presence";
 const _r = "reason";
@@ -446,13 +448,13 @@ exports.PutSettingOutput$ = [3, n2, _PSO,
 ];
 exports.PutUsageInput$ = [3, n2, _PUI,
     0,
-    [_uI, _i, _by, _mo, _sp, _sT, _fA, _tA, _tu, _iT, _oT, _cRT, _cWT, _cWTa, _wSR, _wFR, _cMU, _mC, _bu, _sA, _ag, _iCMU, _oCMU, _cRCMU, _cWCMU, _cWCMUa],
-    [[0, 1], 0, 0, 0, 0, 0, 5, 5, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, () => UsageBuckets, 5, 0, 1, 1, 1, 1, 1], 20
+    [_uI, _i, _by, _mo, _sp, _sT, _fA, _tA, _tu, _iT, _oT, _cRT, _cWT, _cWTa, _wSR, _wFR, _cMU, _mC, _bu, _sA, _ag, _iCMU, _oCMU, _cRCMU, _cWCMU, _cWCMUa, _aRC, _pTIT],
+    [[0, 1], 0, 0, 0, 0, 0, 5, 5, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, () => UsageBuckets, 5, 0, 1, 1, 1, 1, 1, 1, 1], 20
 ];
 exports.PutUsageOutput$ = [3, n2, _PUO,
     0,
-    [_id, _aI, _mo, _sp, _sT, _fA, _tA, _tu, _iT, _oT, _cRT, _cWT, _cWTa, _wSR, _wFR, _cMU, _mC, _bu, _sA, _rA, _cS, _sta, _ag, _iCMU, _oCMU, _cRCMU, _cWCMU, _cWCMUa, _tIT],
-    [0, 0, 0, 0, 0, 5, 5, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, () => UsageBuckets, 5, 5, 2, [1, 32], 0, 1, 1, 1, 1, 1, 1], 22
+    [_id, _aI, _mo, _sp, _sT, _fA, _tA, _tu, _iT, _oT, _cRT, _cWT, _cWTa, _wSR, _wFR, _cMU, _mC, _bu, _sA, _rA, _cS, _sta, _ag, _iCMU, _oCMU, _cRCMU, _cWCMU, _cWCMUa, _tIT, _aRC, _pTIT],
+    [0, 0, 0, 0, 0, 5, 5, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, () => UsageBuckets, 5, 5, 2, [1, 32], 0, 1, 1, 1, 1, 1, 1, 1, 1], 22
 ];
 exports.RegisterActorInput$ = [3, n2, _RAI,
     0,
@@ -501,8 +503,8 @@ exports.TimelineEvent$ = [3, n2, _TE,
 ];
 exports.Usage$ = [3, n2, _Us,
     0,
-    [_id, _aI, _mo, _sp, _sT, _fA, _tA, _tu, _iT, _oT, _cRT, _cWT, _cWTa, _wSR, _wFR, _cMU, _mC, _bu, _sA, _rA, _cS, _ag, _iCMU, _oCMU, _cRCMU, _cWCMU, _cWCMUa, _tIT],
-    [0, 0, 0, 0, 0, 5, 5, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, () => UsageBuckets, 5, 5, 2, 0, 1, 1, 1, 1, 1, 1], 21
+    [_id, _aI, _mo, _sp, _sT, _fA, _tA, _tu, _iT, _oT, _cRT, _cWT, _cWTa, _wSR, _wFR, _cMU, _mC, _bu, _sA, _rA, _cS, _ag, _iCMU, _oCMU, _cRCMU, _cWCMU, _cWCMUa, _tIT, _aRC, _pTIT],
+    [0, 0, 0, 0, 0, 5, 5, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, () => UsageBuckets, 5, 5, 2, 0, 1, 1, 1, 1, 1, 1, 1, 1], 21
 ];
 exports.UsageActor$ = [3, n2, _UA,
     0,
@@ -511,8 +513,8 @@ exports.UsageActor$ = [3, n2, _UA,
 ];
 exports.UsageBucket$ = [3, n2, _UB,
     0,
-    [_buc, _tu, _cMU],
-    [1, 1, 1], 3
+    [_buc, _tu, _cMU, _aRC],
+    [1, 1, 1, 1], 3
 ];
 exports.ActorSummary$ = [3, n0, _ASc,
     0,
