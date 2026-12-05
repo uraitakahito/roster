@@ -494,7 +494,7 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
     ]);
   });
 
-  test('出す頁は公開の docs だけ（repo の中の path・127.0.0.1 の頁を出さない。別の Mac でも開ける）', async () => {
+  test('出す頁は公開の docs だけ（repo の中の path・127.0.0.1 の頁を出さない。ほかの機械でも開ける）', async () => {
     const { w, ctx } = screenWorld();
     await setup(ctx, { check: true }, fakes());
     const pages = w.printed.filter(l => l.includes('手順: '));

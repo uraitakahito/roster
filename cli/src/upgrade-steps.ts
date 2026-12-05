@@ -1,6 +1,6 @@
 // 版が違う container を上げる手順（t-q6sq）。roster setup は版を上げない（setup.ts の決め #3）。
 // 版が違う物ごとに、上から順に打つ 1 行（写し・pull・作り直し・名が引けるまでの待ち・確かめ）と、読む頁・打つ人・戻し方を組んで出すだけ。
-// 頁は公開の docs（GitHub Pages）だけを指す（別の Mac・project の外の folder で打っても開ける。repo の中の path と 127.0.0.1 の頁は出さない）。
+// 頁は公開の docs（GitHub Pages）だけを指す（ほかの機械・project の外の folder で打っても開ける。repo の中の path と 127.0.0.1 の頁は出さない）。
 import { pinnedImage, readPinned, type PinnedName } from './images.ts';
 
 /** 動いている container の様子（container inspect と、その image の image inspect から）。 */
