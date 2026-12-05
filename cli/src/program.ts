@@ -42,7 +42,7 @@ import { ROLE_NAMES, type RoleName } from './protocol.ts';
 import { requireRole } from './roster.ts';
 import { runRole, seatMcp } from './run-role.ts';
 import { resolveSettings } from './settings.ts';
-import { confirmLaunch, runTpm, shouldRun } from './start-launch.ts';
+import { confirmLaunch, handOver, shouldRun, startFd } from './start-launch.ts';
 import { mcpCheckLines, probeAll } from './mcp.ts';
 import { TpmError } from './skill-sets.ts';
 import { explain } from './verbose.ts';
@@ -86,12 +86,15 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
       }
       // 担当の居場所の中で打っても、その担当の project と状態の folder を受け継がない（設定と状態は、渡した folder の物）。
       const ctx = createContext(withEnv(process.env, { PROJECT: dir, STATE: undefined }), dir);
-      const { warnings, alert, infra, mcp, launch, line } = await startTpm(ctx);
+      const { warnings, alert, infra, mcp, line } = await startTpm(ctx);
       // castlist と infra を設定していない警告と、MCP につながらない警告は、Product Manager の terminal で目立つよう強める（起こすのは止めない）。
       const prefixed = (lines: string[]): string[] => lines.map(l => `roster: ${l}`);
       const shown = [...emphasize(prefixed([...alert, ...infra, ...mcp]), { isTTY: process.stderr.isTTY, env: process.env }), ...prefixed(warnings)];
       for (const warning of shown) process.stderr.write(`${warning}\n`);
-      if (!shouldRun({ print: options.print === true, stdin: process.stdin.isTTY === true, stdout: process.stdout.isTTY === true })) {
+      const fd = startFd(process.env);
+      if (!shouldRun({ print: options.print === true, stdin: process.stdin.isTTY === true, stdout: process.stdout.isTTY === true, env: process.env }) || fd === undefined) {
+        // 端末で打たれたのに起こさない時（cli/src/cli.ts を直に動かした）は、訳を添える。
+        if (fd === undefined && options.print !== true && process.stdin.isTTY && process.stdout.isTTY) process.stderr.write('roster: cli/bin/roster から打つと、その場で起こします（今は 1 行を出すだけ）\n');
         console.log(line);
         return;
       }
@@ -102,7 +105,8 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
       }
       const settings = resolveSettings('tpm', { env: ctx.env });
       process.stderr.write(`roster: TPM 担当を起こします（${dir}・model ${settings.model}・effort ${settings.effort}）。起こさずに 1 行だけを出すなら roster start --print\n`);
-      process.exit(runTpm(launch, process.env));
+      // 起こすのは cli/bin/roster（sh）: 打った shell の環境のまま、この 1 行を動かす（start-launch.ts）。
+      handOver(fd, line);
     });
 
   program.command('roles').description('名簿を、動いている居場所と突き合わせて出す').action(async () => print(await roles(createContext())));

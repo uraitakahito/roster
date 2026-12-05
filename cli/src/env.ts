@@ -27,6 +27,7 @@ export const ENV_NAMES = [
   'ADDRESS',
   'REVIEW_DIR',
   'REVIEW_REMOTE',
+  'START_FD',
 ] as const;
 
 /** roster の環境変数の名の 1 つ（頭の ROSTER_ を除いた所）。 */
