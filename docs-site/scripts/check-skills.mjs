@@ -41,14 +41,14 @@
 //     動くので、知らせ・状態・名簿が呼んだ担当の名で変わる。知らせるのは呼んだ担当）
 //
 // skill セットの .claude/agents/*.md は、subagent の定義。--add-dir の先の定義も Claude Code が読み、
-// 同じ名なら組み込みの subagent より勝つ（文書には無い。Claude Code 2.1.332 の中と、手元の試しで確かめた。
+// 同じ名なら組み込みの agent type より勝つ（文書には無い。Claude Code 2.1.332 の中と、手元の試しで確かめた。
 // 2026-11-28 t-cjj4。core の Explore.md で、どの席の Explore も Haiku で動かす）。次も止める:
 //
 // 16. agent type の定義の frontmatter が無い・YAML の mapping として読めない・欄の名が AGENT_FIELDS に無い
 // 17. name が file の名と違う・description が空・model が無い（書かないと親の model を受け継ぎ、定義を置いた訳が消える）
 // 18. READ_ONLY_AGENTS の定義の disallowedTools が、READ_ONLY_DENIED をみな持たない（定義し直すと組み込みの
 //     止めは引き継がれない。roster の guard は Artifact を見ないので、ここで止める。MCP の道具は、組み込みと同じく止めていない）
-// 19. skill の agent の値が、組み込みの subagent の名でも、skill セットの .claude/agents/ にある名でもない
+// 19. skill の agent の値が、組み込みの agent type の名でも、skill セットの .claude/agents/ にある名でもない
 // 20. 同じ名の agent type の定義が、2 つ以上の skill セットにある（どの skill セットも全部渡るので、どちらが勝つかが読む順しだいになる）
 // 21. WRITE_FREE_AGENTS の定義が tools の欄を持たない・tools に WRITE_TOOLS のどれかがある（書かないと subagent はすべての
 //     道具を受け継ぎ、Edit で図の JSON を書ける。書き手の席の guard は Write・Edit を見ないので、ここで止める。t-p9s6）
@@ -59,7 +59,7 @@
 // 22. dist/agents.json が読めない・形（version 1・page・agents の name と url と summary）が違う・page が頁「agent type」
 //     （astro.config.ts の site ＋ base ＋ /agents/）でない・要約が
 //     AGENT_SUMMARY_MAX 字を超える・skill セットの agent type の定義の名、BUILTIN_AGENTS、AGENT_DOCS_EXTRA のどれかが
-//     JSON に無い（subagent を足した時と、Claude Code の版上げで組み込みが増えた時の書き足し忘れ。画面は「docs に解説なし」になる）
+//     JSON に無い（agent type の定義を足した時と、Claude Code の版上げで組み込みが増えた時の書き足し忘れ。画面は「docs に解説なし」になる）
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
@@ -168,7 +168,7 @@ export const READ_ONLY_DENIED = [
   "Write",
   "NotebookEdit",
 ];
-// 19. 組み込みの subagent の名（Claude Code 2.1.332）
+// 19. 組み込みの agent type の名（Claude Code 2.1.332）
 const BUILTIN_AGENTS = new Set([
   "general-purpose",
   "Explore",
@@ -185,7 +185,7 @@ const AGENT_DOCS_EXTRA = ["main", "agent"];
 // 22. 要約の字の数の上限（src/pages/agents.json.ts の SUMMARY_MAX と同じ）
 const AGENT_SUMMARY_MAX = 60;
 
-/** dist/agents.json の字を見て、違反の文を返す（22）。names は節が要る subagent の名、page は頁「agent type」の URL */
+/** dist/agents.json の字を見て、違反の文を返す（22）。names は節が要る agent type の名、page は頁「agent type」の URL */
 export function checkAgentDocs(file, text, names, page) {
   let doc;
   try {
@@ -310,7 +310,7 @@ export function checkAgentRef(file, text, defined) {
   return BUILTIN_AGENTS.has(fm.agent) || defined.has(fm.agent)
     ? []
     : [
-        `${file}: agent（${fm.agent}）が組み込みの subagent にも skill セットの .claude/agents/ にも無い`,
+        `${file}: agent（${fm.agent}）が組み込みの agent type にも skill セットの .claude/agents/ にも無い`,
       ];
 }
 

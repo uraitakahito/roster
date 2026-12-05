@@ -1,4 +1,4 @@
-// agent type figure-fixer（文書の図を下書きから描いて直す Haiku。skill figure-fix が使う）の席の shell の命令を絞る（t-p9s6）。
+// subagent（agent type figure-fixer。文書の図を下書きから描いて直す Haiku。skill figure-fix が使う）の shell の命令を絞る（t-p9s6）。
 // figure-fixer は図の JSON を手で書き替えない（意味は書き手の下書きで決まり、JSON は roster figure draft が作り、位置は nudge が書く）。
 // Write・Edit は agent の定義の tools で渡さない。Bash は、ここで roster figure の命令 1 つだけを通し、書き替え（redirect・python・sed など）を止める。
 import type { Verdict } from '../guard.ts';

@@ -171,7 +171,7 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
     .option('--repo <owner/repo>', 'この repo を読めるかで見る（無ければ、API が応えるかで見る）')
     .option(...timeout('github'))
     .action(async (options: { repo?: string, timeout?: string }) => watched(await watchGithub(createContext(), { ...(options.repo === undefined ? {} : { repo: options.repo }), ...(options.timeout === undefined ? {} : { timeout: Number(options.timeout) }) })));
-  watching.command('log <url> [side]').description('落ちた PR の check（side が pr。既定）か、merge の後の main の workflow（side が main）の job ごとに、落ちた step と log の終わりの N 行だけを出す（読むだけ。agent type ship-reader が落ちた所を読むのに使う）')
+  watching.command('log <url> [side]').description('落ちた PR の check（side が pr。既定）か、merge の後の main の workflow（side が main）の job ごとに、落ちた step と log の終わりの N 行だけを出す（読むだけ。subagent（agent type ship-reader）が落ちた所を読むのに使う）')
     .option('--job <id>', 'この job だけを読む')
     .option('--lines <N>', `log の終わりから出す行の数（既定は ${LOG_LINES}）`)
     .action((url: string, side: string | undefined, options: { job?: string, lines?: string }) => {

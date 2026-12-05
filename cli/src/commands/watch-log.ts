@@ -1,5 +1,5 @@
 // roster watch log: 落ちた PR の check・main の workflow の job ごとに、落ちた step と、誤りの所までの log の終わりの N 行だけを出す（読むだけ。t-pb7b）。
-// agent type ship-reader（Haiku）が、落ちた所を読むのに使う。Claude Code は長い Bash の出力を file に逃がして頭の 2KB ほどしか渡さないので、
+// subagent（agent type ship-reader。Haiku）が、落ちた所を読むのに使う。Claude Code は長い Bash の出力を file に逃がして頭の 2KB ほどしか渡さないので、
 // 命令の側で誤りの行の辺りを切り出し、行と全体の長さにも上限を置く。何も変えない（流し直さない・merge しない）。
 // log は job ごとの API（repos/<repo>/actions/jobs/<id>/logs）で取る: 回のほかの job が走っていても、終わった job なら読め、
 // 時間切れ・取り消しで止まった step の log も入る（gh run view --log-failed は、回が終わるまで出さず、結びが failure の step しか出さない）。

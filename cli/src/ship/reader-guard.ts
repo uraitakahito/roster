@@ -1,4 +1,4 @@
-// agent type ship-reader（落ちた CI の log を読んでまとめる Haiku。skill ship-read が使う）の席の shell の命令を、読むだけの物に絞る（t-pb7b）。
+// subagent（agent type ship-reader。落ちた CI の log を読んでまとめる Haiku。skill ship-read が使う）の shell の命令を、読むだけの物に絞る（t-pb7b）。
 // ship-reader は何も変えない（流し直さない・merge しない・送らない）。Write・Edit は agent の定義の tools で渡さず、
 // Bash は、ここで読む命令 1 つだけを通す。待つ形（--watch・gh run watch）も、subagent を Bash の上限まで塞ぐので止める。
 import type { Verdict } from '../guard.ts';

@@ -2,7 +2,7 @@
 // general-purpose（親の model。担当なら Opus）で動かすのを止める（台帳 #956。t-pb7b）。
 // 新しく足した agent type と直した skill の本文は、動いている席が読み直すまで効かない。その間に呼ぶと、agent type ごとの guard
 // （agent_type で見分ける）も効かず、高い model で動く。
-// 見る所: subagent の席の shell の命令（Bash・Monitor の PreToolUse）。subagent の写しの初めの入力の「Base directory for this skill: <folder>」から
+// 見る所: subagent の中の shell の命令（Bash・Monitor の PreToolUse）。subagent の写しの初めの入力の「Base directory for this skill: <folder>」から
 // 呼んだ skill を引き、その SKILL.md の agent と、hook の入力の agent_type を比べる。違えば命令を止め、担当へ返す字を渡す。
 // 写し・skill が読めない時は通す（止める訳が分からない物を止めない）。
 import { closeSync, existsSync, openSync, readFileSync, readSync } from 'node:fs';
@@ -69,7 +69,7 @@ export function forkAgentOf(skillMd: string): string | undefined {
   return /^agent:\s*["']?([\w-]+)["']?\s*$/m.exec(fm)?.[1];
 }
 
-/** subagent の席の shell の命令の前に、呼んだ fork の skill の agent type と、動いている種類を比べる。 */
+/** subagent の中の shell の命令の前に、呼んだ fork の skill の agent type と、動いている種類を比べる。 */
 export function judgeForkAgent(stdin: string): Verdict {
   let input: ForkInput;
   try {

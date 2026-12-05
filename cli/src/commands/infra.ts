@@ -113,7 +113,7 @@ export async function guard(ctx: Context, stdin: string): Promise<Verdict> {
     recordGuardStop(ctx, command, fork.reason);
     return fork;
   }
-  // agent type figure-fixer の席は、roster figure の命令 1 つだけ（図の JSON を手で書き替えさせない。t-p9s6）。通した命令も、続けて同じ決まりで見る。
+  // agent type figure-fixer の subagent は、roster figure の命令 1 つだけ（図の JSON を手で書き替えさせない。t-p9s6）。通した命令も、続けて同じ決まりで見る。
   if (agentTypeOf(stdin) === FIGURE_FIXER) {
     const fixer = judgeFigureFixer(command);
     if (!fixer.allow) {
@@ -121,7 +121,7 @@ export async function guard(ctx: Context, stdin: string): Promise<Verdict> {
       return fixer;
     }
   }
-  // agent type ship-reader の席は、落ちた CI を読む命令 1 つだけ（流し直し・merge・送ることをさせない。t-pb7b）。
+  // agent type ship-reader の subagent は、落ちた CI を読む命令 1 つだけ（流し直し・merge・送ることをさせない。t-pb7b）。
   if (agentTypeOf(stdin) === SHIP_READER) {
     const reader = judgeShipReader(command);
     if (!reader.allow) {

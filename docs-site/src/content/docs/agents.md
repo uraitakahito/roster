@@ -1,6 +1,6 @@
 ---
 title: agent type
-description: Claude Code の席（main）と subagent の agent type の名と、その意味
+description: main（席の本体の会話）と subagent の agent type の名と、その意味
 ---
 
 **agent type** は、Claude Code が subagent（Agent tool と `context: fork` の skill が席の中で起こす子の agent）の種類に付ける名（hooks の入力の `agent_type`・写しの隣の `*.meta.json` の `agentType`）。日本語の文でも訳さずに agent type と書き、1 つずつの子は subagent、席の本体の会話は main と書く（2026-12-05 t-6j58。前の名は「手伝いの種類」「手伝い」「本体」）。roster の「担当」（席 1 つ）・「役割」（Software Engineer など）・「席」は agent type ではない。使用量の行では、担当の席の本体の回は `main`（roster と hexascope が付ける名）、席の中で起こした subagent の回は、その agent type（`Explore`・`figure-fixer` など）で分かれる。
@@ -11,7 +11,7 @@ description: Claude Code の席（main）と subagent の agent type の名と�
 
 - 種類ごとに、名だけの見出し（深さ 2）を立てる。見出しの字は名と同じにし、ほかの字を足さない（足すと節の URL が変わり、画面の link が外れる）。
 - 見出しの直後の平の段落（箇条・表・code・aside でない）が要約。60 字まで（画面の吹き出しの 1 行に収める）。詳しい説明は、その後の段落か箇条に書く。
-- agent type の定義（skill セットの `.claude/agents/`）を足した時と、Claude Code の版上げで組み込みの subagent が増えた時は、ここに節を足す（足し忘れは `check-skills.mjs` が止める）。
+- agent type の定義（skill セットの `.claude/agents/`）を足した時と、Claude Code の版上げで組み込みの agent type が増えた時は、ここに節を足す（足し忘れは `check-skills.mjs` が止める）。
 
 新しく足した種類は、動いている席が定義を読み直すまで使えない。その間に、その種類を指す fork の skill を呼ぶと、Claude Code は知らせずに `general-purpose`（親の model）で動かし、この頁の名も `general-purpose` で出る。roster の guard は、その subagent の初めの shell の命令を止めて、担当へ知らせる（台帳 #956。[skill の頁](/skill/)）。
 
@@ -23,7 +23,7 @@ description: Claude Code の席（main）と subagent の agent type の名と�
 
 ## general-purpose
 
-汎用の subagent。agent type を名指さずに Agent tool で呼んだ時の種類。
+汎用の subagent。agent type を名指さずに Agent tool で呼ぶと、これで動く。
 
 - Claude Code の組み込み。調べ・探し・いくつもの段の仕事を任せる時の既定。
 - skill の `context: fork` で `agent` を書かない時も、この種類で動く。
