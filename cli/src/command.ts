@@ -24,7 +24,7 @@ export const NEW_LAUNCH_ID: unique symbol = Symbol('起こしの id');
 export type Assign = [string, string | typeof NEW_LAUNCH_ID];
 
 /**
- * TPM 担当を起こす形。1 行に書く道（formatLaunch）と、roster start が claude を起こす道（tpm-launch.ts の runTpm）は、どちらもこれを使う
+ * TPM 担当を起こす形。1 行に書く道（formatLaunch）と、roster start が claude を起こす道（start-launch.ts の runTpm）は、どちらもこれを使う
  * （同じ引数で起きる。guard の hook は args の --settings の字で渡し、file を挟まない）。
  * bin は PATH の頭に足す folder、assigns は PATH のほかに足す環境変数（書く順）、args は claude の後ろの引数。
  */

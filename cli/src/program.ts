@@ -42,7 +42,7 @@ import { ROLE_NAMES, type RoleName } from './protocol.ts';
 import { requireRole } from './roster.ts';
 import { runRole, seatMcp } from './run-role.ts';
 import { resolveSettings } from './settings.ts';
-import { confirmLaunch, runTpm, shouldRun } from './tpm-launch.ts';
+import { confirmLaunch, runTpm, shouldRun } from './start-launch.ts';
 import { mcpCheckLines, probeAll } from './mcp.ts';
 import { TpmError } from './skill-sets.ts';
 import { explain } from './verbose.ts';

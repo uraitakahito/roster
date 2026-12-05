@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { describe, expect, test, vi } from 'vitest';
 import { type Assign, formatLaunch, NEW_LAUNCH_ID, tpmLaunch } from '../src/command.ts';
-import { confirmLaunch, launchEnv, runTpm, shouldRun, type Spawn } from '../src/tpm-launch.ts';
+import { confirmLaunch, launchEnv, runTpm, shouldRun, type Spawn } from '../src/start-launch.ts';
 import { withoutRosterEnv } from '../src/env.ts';
 import { PROCESS_TIMEOUT } from './limits.ts';
 
@@ -79,7 +79,7 @@ describe('runTpm', () => {
 
 describe('1 行を打った時と、roster start が起こした時は同じ', () => {
   test('偽の claude が受けた引数・folder・環境変数が、起こしの id の値のほか同じ', () => {
-    const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'tpm-launch-')));
+    const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'start-launch-')));
     // ai の folder の外（一時の folder）で起こす。folder の名に空白を入れ、引用も確かめる。
     const work = join(scratch, 'my work');
     mkdirSync(work);

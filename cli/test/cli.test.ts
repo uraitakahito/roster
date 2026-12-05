@@ -236,7 +236,7 @@ describe('誤りなら 1 行を出さずに止まる', () => {
 
   test.each([
     ['引数が多すぎる', ['a', 'b']],
-    ['知らない旗', ['--print']],
+    ['知らない旗', ['--no-such-flag']],
   ])('%sなら使い方の誤りで exit 2', (_, args) => {
     const r = runFailing(args);
     expect(r.status).toBe(2);
