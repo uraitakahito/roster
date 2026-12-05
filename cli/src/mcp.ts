@@ -2,7 +2,7 @@
 // 書く道具を止める deny を guard の settings（--settings）に足す。宣言した server がつながらない時の警告の枠と、確かめ（roster mcp check）もここ。
 import { spawnSync } from 'node:child_process';
 import { accessSync, constants, existsSync } from 'node:fs';
-import { dirname, isAbsolute, join, normalize, relative, sep } from 'node:path';
+import { basename, dirname, isAbsolute, join, normalize, relative, sep } from 'node:path';
 import type { ConfigSource } from './config.ts';
 import { shellQuote } from './shell.ts';
 import { TpmError } from './skill-sets.ts';
@@ -17,6 +17,10 @@ export interface McpServer {
   deny: string[]
   /** 設定の仕方を書いた docs の file（警告に出す）。 */
   doc?: string
+  /** 許した席にだけ渡す（`roster assign --mcp <名>`）。ふだんの席・TPM 担当には渡さない。 */
+  optIn?: boolean
+  /** 席から守る file（~/ か / で始まる path）。どの席でも、Bash・Monitor の命令の字と Read・Edit で止める（止めきれない。間違えて読むのを止める守り）。 */
+  protect?: string[]
   /** 宣言した設定の呼び名（合わせた設定でだけ付く）。 */
   from?: string[]
   /** 宣言した設定の file（合わせた設定でだけ付く。警告に出す）。 */
@@ -27,6 +31,8 @@ const NAME = /^[a-z0-9][a-z0-9-]*$/;
 /** host は 127.0.0.1 か localhost だけ（castlist の欄と同じ守り）。castlist と違い、path（/mcp など）を許す。 */
 const MCP_URL = /^http:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?(?:\/[A-Za-z0-9._~/-]*)?$/;
 const TOOL = /^[A-Za-z0-9_-]+$/;
+/** 守る file の path（~/ か / で始まり、.. ・空白・* を含まない）。 */
+const PROTECT = /^(?:~\/|\/)(?!.*(?:^|\/)\.\.(?:\/|$))[^\s*]+$/;
 
 /** 宣言した設定の repo の root（<root>/.claude/roles/config.jsonc）。 */
 const configRoot = (configFile: string): string => dirname(dirname(dirname(configFile)));
@@ -54,11 +60,16 @@ export function mcpField(value: unknown, configFile: string): Record<string, Mcp
     if (typeof e.url !== 'string' || !MCP_URL.test(e.url)) throw new TpmError(`${configFile} の mcp.${name}.url は http://127.0.0.1:<port>/<path> か http://localhost:<port>/<path> の形にしてください`);
     const deny = e.deny ?? [];
     if (!Array.isArray(deny) || !deny.every(t => typeof t === 'string' && TOOL.test(t))) throw new TpmError(`${configFile} の mcp.${name}.deny は、道具の名（英数字・_・-）の配列にしてください`);
+    if (e.optIn !== undefined && typeof e.optIn !== 'boolean') throw new TpmError(`${configFile} の mcp.${name}.optIn は true か false にしてください`);
+    const protect = e.protect ?? [];
+    if (!Array.isArray(protect) || !protect.every(p => typeof p === 'string' && PROTECT.test(p))) throw new TpmError(`${configFile} の mcp.${name}.protect は、~/ か / で始まる file の path の配列にしてください（.. と空白・* は書けません）`);
     servers[name] = {
       url: e.url,
       headersHelper: inRepo(e.headersHelper, `mcp.${name}.headersHelper`, configFile),
       deny: [...new Set(deny as string[])],
       ...(e.doc === undefined ? {} : { doc: inRepo(e.doc, `mcp.${name}.doc`, configFile) }),
+      ...(e.optIn === true ? { optIn: true } : {}),
+      ...(protect.length === 0 ? {} : { protect: [...new Set(protect as string[])] }),
     };
   }
   return servers;
@@ -77,11 +88,12 @@ export function composeMcp(sources: ConfigSource[], label: (s: ConfigSource) => 
         mcp[name] = { ...server, from: [label(s)], files: [s.file] };
         continue;
       }
-      if (had.url !== server.url || had.headersHelper !== server.headersHelper) {
-        throw new TpmError(`mcp.${name} を ${[...had.from ?? [], label(s)].join('・')} が違う url か headersHelper で宣言しています。1 つにそろえてください（${s.file}）`);
+      if (had.url !== server.url || had.headersHelper !== server.headersHelper || (had.optIn === true) !== (server.optIn === true)) {
+        throw new TpmError(`mcp.${name} を ${[...had.from ?? [], label(s)].join('・')} が違う url・headersHelper・optIn で宣言しています。1 つにそろえてください（${s.file}）`);
       }
       const doc = had.doc ?? server.doc;
-      mcp[name] = { ...had, deny: [...new Set([...had.deny, ...server.deny])], ...(doc === undefined ? {} : { doc }), from: [...had.from ?? [], label(s)], files: [...had.files ?? [], s.file] };
+      const protect = [...new Set([...had.protect ?? [], ...server.protect ?? []])];
+      mcp[name] = { ...had, deny: [...new Set([...had.deny, ...server.deny])], ...(doc === undefined ? {} : { doc }), ...(protect.length === 0 ? {} : { protect }), from: [...had.from ?? [], label(s)], files: [...had.files ?? [], s.file] };
     }
   }
   return mcp;
@@ -92,9 +104,37 @@ export function mcpConfigJson(mcp: Record<string, McpServer>): { mcpServers: Rec
   return { mcpServers: Object.fromEntries(Object.entries(mcp).map(([name, s]) => [name, { type: 'http' as const, url: s.url, headersHelper: shellQuote(s.headersHelper) }])) };
 }
 
-/** guard の settings に足す permissions.deny の並び（`mcp__<名>__<道具>`）。 */
-export function mcpDenies(mcp: Record<string, McpServer>): string[] {
-  return Object.entries(mcp).flatMap(([name, s]) => s.deny.map(tool => `mcp__${name}__${tool}`));
+/**
+ * 席に渡す server（ふだんの server と、許した optIn の server）と、許したが宣言に無い（消えた・optIn でなくなった）名。
+ * 名簿の名が消えていても、誤りで止めない（席が起きなくなるのを避ける。#1041）。
+ */
+export function seatServers(mcp: Record<string, McpServer>, allowed: string[] = []): { servers: Record<string, McpServer>, missing: string[] } {
+  const servers = Object.fromEntries(Object.entries(mcp).filter(([name, s]) => s.optIn !== true || allowed.includes(name)));
+  return { servers, missing: allowed.filter(name => mcp[name]?.optIn !== true) };
+}
+
+/** 守る path を、Claude Code の権限の規則の path にする（~/ はそのまま、絶対の path は // を頭に）。 */
+const rulePath = (path: string): string => path.startsWith('~/') ? path : `/${path}`;
+
+/**
+ * guard の settings に足す permissions.deny の並び: 渡す server の `mcp__<名>__<道具>` と、どの席にも、宣言した守る file の Read・Edit。
+ * all は宣言みな（守る file は、渡さない server の物も止める）。
+ */
+export function mcpDenies(servers: Record<string, McpServer>, all: Record<string, McpServer> = servers): string[] {
+  const tools = Object.entries(servers).flatMap(([name, s]) => s.deny.map(tool => `mcp__${name}__${tool}`));
+  const files = protectedFiles(all).flatMap(p => [`Read(${rulePath(p)})`, `Edit(${rulePath(p)})`]);
+  return [...tools, ...files];
+}
+
+/** 宣言した守る file（~/ のまま）と、守る file を持つ server の headersHelper（Bash から動かすと値が会話に出るため）。 */
+export function protectedFiles(mcp: Record<string, McpServer>): string[] {
+  return [...new Set(Object.values(mcp).flatMap(s => s.protect ?? []))];
+}
+
+/** 守る file か、その server の headersHelper の名を、命令の字に含むか（guard が Bash・Monitor の命令に当てる。字を替えれば回れる）。当たった字を返す。 */
+export function touchesProtected(command: string, mcp: Record<string, McpServer>): string | undefined {
+  const words = Object.values(mcp).filter(s => (s.protect ?? []).length > 0).flatMap(s => [...(s.protect ?? []).map(p => basename(p)), basename(s.headersHelper)]);
+  return words.find(w => command.includes(w));
 }
 
 /**
@@ -235,9 +275,10 @@ export function mcpWarning(mcp: Record<string, McpServer>, probes: [string, McpP
 }
 
 /** roster mcp check の出力（行と終了コード。0 みなつながる・宣言が無い、1 つながらない物がある）。 */
-export function mcpCheckLines(mcp: Record<string, McpServer>, probes: [string, McpProbe][]): { lines: string[], code: number } {
-  if (probes.length === 0) return { lines: ['MCP の宣言（config.jsonc の mcp）がありません。席に MCP の server を渡していません'], code: 0 };
+export function mcpCheckLines(mcp: Record<string, McpServer>, probes: [string, McpProbe][], skipped: string[] = []): { lines: string[], code: number } {
+  if (probes.length === 0 && skipped.length === 0) return { lines: ['MCP の宣言（config.jsonc の mcp）がありません。席に MCP の server を渡していません'], code: 0 };
+  const held = skipped.map(name => `${name}: 許した席（roster assign --mcp ${name}）だけに渡す。確かめていない（headersHelper を動かすと、書く利用者で login するため。確かめるのは Product Manager か DevOps Engineer 担当の roster mcp check --with-opt-in）`);
   const lines = probes.map(([name, p]) => `${name}: ${p.ok ? 'つながる' : `つながらない — ${p.reason}`}（${mcp[name]?.url ?? '?'}・止める道具 ${mcp[name]?.deny.length ?? 0}）`);
   const warning = mcpWarning(mcp, probes);
-  return { lines: [...lines, ...warning], code: warning.length === 0 ? 0 : 1 };
+  return { lines: [...lines, ...held, ...warning], code: warning.length === 0 ? 0 : 1 };
 }

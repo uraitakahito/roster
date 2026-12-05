@@ -39,6 +39,8 @@ export interface RoleRecord extends RoleSettings {
   launchedBy?: string
   /** 【dismiss】を送ったか。handover は担当の交代（課題は閉じない）。 */
   dismissed?: 'done' | 'handover'
+  /** 許した MCP の server の名（設定の mcp 欄で optIn の物。roster assign --mcp）。roster run-role が、これらの server も渡す。 */
+  mcp?: string[]
   /** Tech Lead 担当だけ: 起こしてよい repo の席の数の上限（roster assign --role tech-lead --seats。Product Manager が計画で通した数）。 */
   seats?: number
 }

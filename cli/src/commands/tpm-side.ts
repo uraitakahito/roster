@@ -18,7 +18,7 @@ import { readSkillSets, skillSetDir, TpmError } from '../skill-sets.ts';
 import { route } from '../tracker/routed.ts';
 import { findHook, oldBannerConfigNotice, staleHook } from './banner.ts';
 import { castlistHello, closeLaunch, sweep } from './castlist.ts';
-import { mcpWarning, probeAll } from '../mcp.ts';
+import { mcpWarning, probeAll, seatServers } from '../mcp.ts';
 import { startIssue } from './issue.ts';
 import { issueCopy, launch, paint, roleDefaults } from './launch.ts';
 import { clearSeat, tidyMail } from './mail.ts';
@@ -36,7 +36,7 @@ import { launchStaff, markBriefed, markDelivered, putStaffBrief, relabelStaff, S
  */
 export async function tpmHello(ctx: Context, options: { model?: string, effort?: string } = {}): Promise<string[]> {
   const settings = resolveSettings('tpm', { flags: { model: options.model, effort: options.effort ?? ctx.env.CLAUDE_EFFORT }, env: ctx.env });
-  const actor = [...await castlistHello(ctx), ...mcpWarning(ctx.config.mcp, await probeAll(ctx.config.mcp, ctx.env))];
+  const actor = [...await castlistHello(ctx), ...mcpWarning(ctx.config.mcp, await probeAll(seatServers(ctx.config.mcp).servers, ctx.env))];
   const address = ctx.seats.whoami();
   ctx.seats.setTitle(TPM_TITLE);
   // TPM 担当の居場所は利用者が作るので、色は名乗る時に自分で付ける。
@@ -182,6 +182,8 @@ export interface AssignOptions {
   noIssueCopy?: string
   /** Tech Lead 担当が起こしてよい repo の席の数の上限（--role tech-lead だけ）。 */
   seats?: number
+  /** 許した席にだけ渡す MCP の server の名（設定の mcp 欄で optIn の物）。 */
+  mcp?: string[]
   /** 起こした担当の roster hello を待つ秒。0 なら待たない。 */
   wait: number
 }
@@ -199,6 +201,19 @@ export async function assign(ctx: Context, subjectKey: string, options: AssignOp
   return [...lines, ...await sweep(ctx)];
 }
 
+/** MCP の server を許せる役割（課題の担当の席だけ。TPM 担当・Staff Engineer 担当・Auditor の席は受けない）。 */
+const MCP_ROLES: readonly RoleName[] = ['software-engineer', 'tech-lead', 'devops-engineer', 'sustaining-engineer'];
+
+/** roster assign --mcp の名を確かめる: 役割が許せる物か・設定に optIn で宣言した名か。 */
+function assertMcpOptIn(ctx: Context, role: RoleName, names: string[]): void {
+  if (!MCP_ROLES.includes(role)) throw new TpmError(`--mcp は、課題の担当の席（${MCP_ROLES.join('・')}）にだけ付けられます（${role} には付けない）`);
+  const bad = names.filter(name => ctx.config.mcp[name]?.optIn !== true);
+  if (bad.length > 0) {
+    const optIn = Object.keys(ctx.config.mcp).filter(name => ctx.config.mcp[name]?.optIn === true);
+    throw new TpmError(`--mcp に書けるのは、設定の mcp 欄で optIn の server だけです: ${bad.join('・')}（今の optIn: ${optIn.length === 0 ? '無し' : optIn.join('・')}）`);
+  }
+}
+
 /** roster assign の本体（上の assign が、終わりに落ちた session の突き合わせを足す）。 */
 async function assignSeat(ctx: Context, subjectKey: string, options: AssignOptions): Promise<string[]> {
   requireTpmSide(ctx, 'roster assign');
@@ -214,6 +229,7 @@ async function assignSeat(ctx: Context, subjectKey: string, options: AssignOptio
     if (options.role !== 'tech-lead') throw new TpmError('--seats は --role tech-lead だけに付ける（Tech Lead 担当が起こしてよい repo の席の数の上限）');
     if (!Number.isInteger(options.seats) || options.seats < 1) throw new TpmError('--seats は 1 以上の整数にしてください（Product Manager が計画で通した repo の席の数）');
   }
+  if (options.mcp !== undefined) assertMcpOptIn(ctx, options.role, options.mcp);
   const subject = options.role === STAFF ? staffSubject(ctx, subjectKey) : undefined;
   // 名簿の Key。Staff Engineer 担当の席だけ、課題の Key と違う。
   const key = subject === undefined ? subjectKey : staffKey(subjectKey);
@@ -243,13 +259,16 @@ async function assignSeat(ctx: Context, subjectKey: string, options: AssignOptio
     Object.assign(existing, await issueCopy(ctx, existing.issue ?? subjectKey, subjectKey, options.noIssueCopy));
     // 席の数の上限は、続きの依頼書でも替えられる（計画が通って数が決まった時）。名簿には、下の brief が書く。
     if (options.seats !== undefined) existing.seats = options.seats;
+    // 許す MCP の server も、続きの依頼書で足せる。動いている席には、起こし直すまで出ない。
+    const mcpNote = options.mcp === undefined ? [] : [`書く MCP: ${options.mcp.join('・')} を許した（名簿に残した。動いている席には、起こし直すまで道具が出ない）`];
+    if (options.mcp !== undefined) existing.mcp = [...new Set([...existing.mcp ?? [], ...options.mcp])];
     // 送る前の検査を通ってから、頼みを依頼書にする（止まった回に、渡した事にしない）。
     const url = subject === undefined ? options.brief ?? '' : await putStaffBrief(ctx, subject, asks);
     const sent = await brief(ctx, existing, url, options.note, settled === undefined || choice === undefined ? undefined : { text: settled, choice });
     const previous = markBriefed(ctx, asks, url);
     markDelivered(ctx, asks, existing);
     // 続きの【brief】でも、課題がまだ To Do なら進行中にする（入れる前から進んでいる課題も、ここで揃う）。Staff の席は替えない。
-    return subject === undefined ? [...sent, ...startIssue(ctx, existing.issue)] : [...sent, ...relabelStaff(ctx, existing, subjectKey, asks), ...await markBrief(ctx, url, asks, previous)];
+    return subject === undefined ? [...sent, ...mcpNote, ...startIssue(ctx, existing.issue)] : [...sent, ...relabelStaff(ctx, existing, subjectKey, asks), ...await markBrief(ctx, url, asks, previous)];
   }
   if (options.issue !== undefined && !ctx.tracker.owns(options.issue)) {
     throw new TpmError(`${options.issue} に記録を書く課題管理が、どの設定にもありません（読んだ設定: ${describeTrackers(ctx.config.sources)}）。記録するなら、その課題を扱う repo の .claude/roles/config.jsonc に "tracker"（jira・github）を書いてください`);
@@ -280,6 +299,8 @@ async function assignSeat(ctx: Context, subjectKey: string, options: AssignOptio
   const briefUrl = options.brief;
   // Tech Lead 担当の起こし直しで --seats が無ければ、前の行の上限を受け継ぐ（Product Manager が計画で通した数を、起こし直しで失わない）。
   const seats = options.seats ?? (options.role === 'tech-lead' && existing?.role === 'tech-lead' ? existing.seats : undefined);
+  // 起こし直しで --mcp が無ければ、前の行の許しを受け継ぐ（同じ役割の時だけ）。
+  const mcp = options.mcp ?? (existing?.role === options.role ? existing?.mcp : undefined);
   const record: RoleRecord = {
     key,
     role: options.role,
@@ -290,11 +311,12 @@ async function assignSeat(ctx: Context, subjectKey: string, options: AssignOptio
     ...(briefUrl === undefined ? {} : { brief: briefUrl, firstBrief: briefUrl }),
     ...(issue === undefined ? {} : { issue }),
     ...(seats === undefined ? {} : { seats }),
+    ...(mcp === undefined || mcp.length === 0 ? {} : { mcp }),
     ...copy,
   };
   // 担当を起こした folder と、記録の先を出す（上の folder から振ると、どちらも 1 つに決まっていないため）。
   const sid = ctx.env.CLAUDE_CODE_SESSION_ID;
-  const more = [...(issue === undefined ? [] : [`課題の記録: ${recordingTo(ctx, issue)}`]), ...skew];
+  const more = [...(issue === undefined ? [] : [`課題の記録: ${recordingTo(ctx, issue)}`]), ...(mcp === undefined || mcp.length === 0 ? [] : [`書く MCP: ${mcp.join('・')}（許した。この席にだけ渡す）`]), ...skew];
   // 起こす時に渡した依頼書を、送った記録に残す（最初の【done】の返事の先になる）。
   const spawned = briefUrl === undefined ? undefined : (seat: RoleRecord): void => void recordLaunchAsk(ctx, 'brief', seat.key, TPM_TITLE, seat, [briefUrl, issueCopyLine(seat)].filter(v => v !== undefined).join(' '));
   const launched = await launch(ctx, record, existing !== undefined, options.wait, more, sid ? sessionRef(sid) : undefined, undefined, spawned);

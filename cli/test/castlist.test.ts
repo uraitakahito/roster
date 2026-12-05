@@ -1,7 +1,7 @@
 // castlist（アクターの台帳。127.0.0.1 の別のサーバー）への組み込み。試験は偽の castlist（fake-castlist.ts。新しい API の決まりで答え、状態を持つ）と、何も待っていない port を使う。
 // 本物の castlist（8802）と container には触らない。担当は file の連携で、本当には起こさない。
 import { spawnSync } from 'node:child_process';
-import { appendFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
@@ -19,7 +19,7 @@ import { composeRolesConfig } from '../src/config.ts';
 import type { Context } from '../src/context.ts';
 import { guardSettings } from '../src/guard.ts';
 import type { RoleName } from '../src/protocol.ts';
-import { requireRole, readRole, type RoleRecord } from '../src/roster.ts';
+import { requireRole, readRole, writeRole, type RoleRecord } from '../src/roster.ts';
 import { roleEnv } from '../src/run-role.ts';
 import { readReviews } from '../src/reviews.ts';
 import { resolveSettings } from '../src/settings.ts';
@@ -174,6 +174,76 @@ describe('MCP の server につながらない時の警告（設定の mcp 欄�
     const { mcp, line } = await startTpm(w.tpm);
     expect(mcp).toEqual([]);
     expect(line).not.toContain('--mcp-config');
+  });
+});
+
+describe('許した席にだけ渡す MCP の server（optIn）と、守る file（protect）', () => {
+  /** 動いたら印の file を書く headersHelper を、world の project の bin に置く（動いたかを見るため）。 */
+  const helperIn = (w: World, name: string): string => {
+    mkdirSync(join(w.project, 'bin'), { recursive: true });
+    const file = join(w.project, 'bin', name);
+    writeFileSync(file, `#!/bin/sh\n/usr/bin/touch "${file}.ran"\nexit 1\n`, { mode: 0o755 });
+    return `${file}.ran`;
+  };
+  const config = {
+    mcp: {
+      'om': { url: 'http://127.0.0.1:1/mcp', headersHelper: 'bin/read', deny: ['patch_entity'] },
+      'om-write': { url: 'http://127.0.0.1:1/mcp', headersHelper: 'bin/write', deny: ['create_lineage'], optIn: true, protect: ['~/.config/x/writer-password'] },
+    },
+  };
+
+  test('roster assign --mcp は名簿に残す。optIn でない名・宣言に無い名・許せない役割は断る', async () => {
+    const w = world(config);
+    await expect(assign(w.tpm, 't-x7k2', { ...SE, mcp: ['om'] })).rejects.toThrow('--mcp に書けるのは、設定の mcp 欄で optIn の server だけです: om（今の optIn: om-write）');
+    await expect(assign(w.tpm, 't-x7k2', { ...SE, mcp: ['nope'] })).rejects.toThrow(/optIn の server だけです: nope/);
+    await expect(assign(w.tpm, 't-x7k2', { ...SE, role: 'staff-engineer', mcp: ['om-write'] })).rejects.toThrow(/--mcp は、課題の担当の席/);
+    const lines = await assign(w.tpm, 't-x7k2', { ...SE, mcp: ['om-write'] });
+    expect(lines).toContain('書く MCP: om-write（許した。この席にだけ渡す）');
+    expect(requireRole(w.tpm, 't-x7k2').mcp).toEqual(['om-write']);
+  });
+
+  test('許した席の hello は書く側も確かめて 1 行を出す。許していない席と TPM 担当と roster start は、書く側の headersHelper を動かさない', async () => {
+    const w = world(config);
+    const readRan = helperIn(w, 'read');
+    const writeRan = helperIn(w, 'write');
+    const tpm = tpmSeat(w);
+    await hello(tpm);
+    await startTpm(w.tpm);
+    await assign(tpm, 't-x7k2', SE);
+    const plain = await hello(seat(w, 't-x7k2', SID));
+    expect(plain.some(l => l.startsWith('書く MCP'))).toBe(false);
+    expect(existsSync(readRan)).toBe(true);
+    expect(existsSync(writeRan)).toBe(false);
+    await assign(tpm, 't-y8m3', { ...SE, mcp: ['om-write'] });
+    const allowed = await hello(seat(w, 't-y8m3', SID));
+    expect(allowed).toContain('書く MCP: om-write（TPM 担当が許した。道具は mcp__<名>__*）');
+    expect(existsSync(writeRan)).toBe(true);
+  });
+
+  test('許した名が設定から消えても、席は名乗れて、渡していないと 1 行で知らせる', async () => {
+    const w = world(config);
+    const tpm = tpmSeat(w);
+    await hello(tpm);
+    await assign(tpm, 't-x7k2', { ...SE, mcp: ['om-write'] });
+    const record = requireRole(w.tpm, 't-x7k2');
+    record.mcp = ['gone'];
+    writeRole(w.tpm, record);
+    const lines = await hello(seat(w, 't-x7k2', SID));
+    expect(lines).toContain('書く MCP: gone は許されているが、設定の mcp 欄に optIn の宣言が無いので渡していない（TPM 担当に伝える）');
+  });
+
+  test('守る file と、その server の headersHelper を字に含む命令は、DevOps Engineer 担当のほかは止める', async () => {
+    const w = world(config);
+    await assign(w.tpm, 't-x7k2', SE);
+    const se = seat(w, 't-x7k2', SID);
+    const bash = (command: string): string => JSON.stringify({ tool_name: 'Bash', tool_input: { command } });
+    const cat = await guard(se, bash('cat ~/.config/x/writer-password'));
+    expect(cat.allow).toBe(false);
+    expect(cat.allow ? '' : cat.reason).toContain('（writer-password）');
+    expect((await guard(se, bash(`${join(w.project, 'bin', 'write')}`))).allow).toBe(false);
+    expect((await guard(se, bash('cat ~/.config/x/reader-token'))).allow).toBe(true);
+    expect((await guard(tpmSeat(w), bash('cat ~/.config/x/writer-password'))).allow).toBe(false);
+    expect((await guard(withEnv(se, { ROSTER_ROLE: 'devops-engineer' }), bash('cat ~/.config/x/writer-password'))).allow).toBe(true);
   });
 });
 

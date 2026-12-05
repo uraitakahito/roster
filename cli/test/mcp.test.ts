@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { composeRolesConfig } from '../src/config.ts';
-import { mcpCheckLines, mcpConfigJson, mcpConfigName, mcpDenies, mcpField, mcpWarning, probeAll, probeMcp, redact, runHeadersHelper, writeMcpConfig, type McpServer } from '../src/mcp.ts';
+import { mcpCheckLines, mcpConfigJson, mcpConfigName, mcpDenies, mcpField, mcpWarning, probeAll, probeMcp, redact, runHeadersHelper, seatServers, touchesProtected, writeMcpConfig, type McpServer } from '../src/mcp.ts';
 import { seatMcp } from '../src/run-role.ts';
 import { migrateLegacyJson, State } from '../src/state.ts';
 
@@ -86,6 +86,53 @@ describe('mcpField', () => {
   });
 });
 
+describe('optIn と protect', () => {
+  test('読む: optIn は true か false、protect は ~/ か / で始まる path', () => {
+    const file = configFileIn(tree({ '': null }));
+    expect(mcpField({ w: { url: 'http://127.0.0.1/mcp', headersHelper: 'h', optIn: true, protect: ['~/.config/x/pw', '/etc/x/pat', '~/.config/x/pw'] } }, file).w)
+      .toMatchObject({ optIn: true, protect: ['~/.config/x/pw', '/etc/x/pat'] });
+    expect(mcpField({ w: { url: 'http://127.0.0.1/mcp', headersHelper: 'h', optIn: false } }, file).w).not.toHaveProperty('optIn');
+    expect(() => mcpField({ w: { url: 'http://127.0.0.1/mcp', headersHelper: 'h', optIn: 'yes' } }, file)).toThrow(/optIn は true か false/);
+    for (const bad of ['rel/pw', '~/x/../pw', '~/x/*', '~/a b']) {
+      expect(() => mcpField({ w: { url: 'http://127.0.0.1/mcp', headersHelper: 'h', protect: [bad] } }, file)).toThrow(/protect は/);
+    }
+  });
+
+  const read = om();
+  const write = om({ headersHelper: '/r/g/bin/om-mcp-write-headers', deny: ['create_lineage'], optIn: true, protect: ['~/.config/g/writer-password', '/abs/pat'] });
+
+  test('seatServers: optIn は許した名の時だけ渡す。許したが宣言に無い名は missing', () => {
+    expect(Object.keys(seatServers({ read, write }).servers)).toEqual(['read']);
+    expect(Object.keys(seatServers({ read, write }, ['write']).servers)).toEqual(['read', 'write']);
+    expect(seatServers({ read, write }, ['write', 'read', 'gone']).missing).toEqual(['read', 'gone']);
+  });
+
+  test('mcpDenies: 渡す server の道具と、どの席にも守る file の Read・Edit（絶対の path は // を頭に）', () => {
+    const { servers } = seatServers({ read, write });
+    expect(mcpDenies(servers, { read, write })).toEqual([
+      'mcp__read__create_entity',
+      'mcp__read__patch_entity',
+      'Read(~/.config/g/writer-password)',
+      'Edit(~/.config/g/writer-password)',
+      'Read(//abs/pat)',
+      'Edit(//abs/pat)',
+    ]);
+  });
+
+  test('touchesProtected: 守る file の名か、その server の headersHelper の名を字に含む命令', () => {
+    expect(touchesProtected('cat ~/.config/g/writer-password', { read, write })).toBe('writer-password');
+    expect(touchesProtected('/r/g/bin/om-mcp-write-headers | jq .', { read, write })).toBe('om-mcp-write-headers');
+    expect(touchesProtected('cat ~/.config/g/reader-token', { read, write })).toBeUndefined();
+    expect(touchesProtected('/r/g/bin/om h', { read, write })).toBeUndefined();
+  });
+
+  test('roster mcp check: optIn の server は確かめずに、許した席だけに渡すと出す', () => {
+    const r = mcpCheckLines({ read, write }, [['read', { ok: true }]], ['write']);
+    expect(r.code).toBe(0);
+    expect(r.lines[1]).toMatch(/^write: 許した席（roster assign --mcp write）だけに渡す。確かめていない/);
+  });
+});
+
 describe('合わせる（composeRolesConfig の mcp）', () => {
   test('同じ名を、違う headersHelper の file（別の repo の bin/h）で宣言したら止める', () => {
     const project = tree({
@@ -93,7 +140,7 @@ describe('合わせる（composeRolesConfig の mcp）', () => {
       'glossary': { mcp: { om: { url: 'http://127.0.0.1:8808/mcp', headersHelper: 'bin/h' } } },
       'other': { mcp: { om: { url: 'http://127.0.0.1:8808/mcp', headersHelper: 'bin/h' } } },
     });
-    expect(() => composeRolesConfig(project)).toThrow(/mcp\.om を glossary・other が違う url か headersHelper で宣言/);
+    expect(() => composeRolesConfig(project)).toThrow(/mcp\.om を glossary・other が違う url・headersHelper・optIn で宣言/);
   });
 
   test('同じ名・同じ url と file なら、deny を足し合わせる', () => {

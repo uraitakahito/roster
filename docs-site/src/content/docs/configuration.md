@@ -233,6 +233,12 @@ TPM 担当と、roster が起こす担当の席みなに、MCP の server を渡
 ```
 
 - **確かめる**: `roster mcp check` が同じ確かめをして、server ごとに「つながる」か訳を出す（0 みなつながる・宣言が無い、1 つながらない物がある）。担当の席からも打てる。訳は、`headersHelper` の file が無い・動かせない・落ちた（stderr の頭の 1 行）・出力が JSON でない、server が 401・403（token が違う・期限切れ）・ほかの status・届かない・5 秒の内に答えない・MCP の答えでない、のどれか。token の値は出さない。
+- **許した席にだけ渡す（`optIn`）**: `"optIn": true` の server は、ふだんの席と TPM 担当には渡さない。`roster assign <Key> … --mcp <名>` で振った席にだけ渡す（名簿の `mcp` に残り、起こし直しでも続く）。書く口（用語集の用語を直す `openmetadata-write` など）に使う。課題の担当の席（Software Engineer・Tech Lead・DevOps Engineer・Sustaining Engineer）にだけ付けられ、`optIn` でない名・宣言に無い名は断る。許した名が後で設定から消えた・`optIn` でなくなった時は、その server を渡さずに起こし、`roster hello` が 1 行で知らせる（誤りで止めない）。許した席の `roster hello` は「書く MCP: <名>（TPM 担当が許した…）」の行を出す。
+- **確かめる所**: `roster hello` は、その席に渡す server だけを確かめる（許していない `optIn` の server の headersHelper は動かさない。書く利用者で login するため）。`roster start` と TPM 担当の `roster hello` は、`optIn` の server を確かめない。`roster mcp check` は、`optIn` の server を「許した席だけに渡す。確かめていない」と出す。`--with-opt-in` を付けた時だけ headersHelper も動かして確かめる（担当の席からは打てない。DevOps Engineer 担当と Product Manager の terminal は打てる）。
+- **守る file（`protect`）**: `"protect": ["~/.config/glossary/openmetadata-writer-password", …]`（`~/` か `/` で始まる path）。どの席でも次の 2 つで止める。DevOps Engineer 担当の Bash だけは通す（秘密を扱う）。
+  - Bash・Monitor: guard が、命令の字にその file の名か、その server の headersHelper の名があれば止める。
+  - Read・Edit: `--settings` の `permissions.deny` に `Read(<path>)`・`Edit(<path>)` を足す（絶対の path は `//` を頭に）。
+  Claude Code が MCP をつなぐ時に動かす headersHelper は Bash を通らないので、許した席の書く口は止まらない。**止めきれない**: guard は命令の字を見るので、字を替えれば回れる（間違えて読む・動かすのを止める守り）。席の外の process（Product Manager の terminal など）も止めない。
 
 ## model などの既定の環境変数（任意）
 

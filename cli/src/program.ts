@@ -11,7 +11,7 @@ import { showReturned } from './commands/returned.ts';
 import { castlistEvents, castlistFind, castlistLineage, castlistSettings, castlistShow, type EventsOptions, type FindOptions, type JsonOption, type LineageOptions, type SettingsOptions } from './commands/castlist-read.ts';
 import { bannerCheck, bannerHook, bannerLog, bannerSetup } from './commands/banner.ts';
 import { registerIncident } from './commands/incident.ts';
-import { guard, infraApprove, infraList, infraRevoke, infraRun } from './commands/infra.ts';
+import { guard, infraApprove, infraList, infraRevoke, infraRun, roleOf } from './commands/infra.ts';
 import { backfill, sendStarted, startedOf } from './four-keys.ts';
 import { issueClose, issueStart, issueView, type IssueStartOptions } from './commands/issue.ts';
 import { messageRecordsSettled } from './commands/message-record.ts';
@@ -107,6 +107,7 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
     .option('--after', '続きの【brief】で、済んでいない前の依頼書を済ませてから、これをさせる（本文に載る）')
     .option('--no-issue-copy <訳>', '課題（Jira・GitHub の Issue の Key）の写しのページを作らずに振る。訳は担当に届く')
     .option('--seats <数>', 'Tech Lead 担当が起こしてよい repo の席の数の上限（--role tech-lead だけ。Product Manager が計画で通した数）')
+    .option('--mcp <名...>', '許した席にだけ渡す MCP の server（設定の mcp 欄で optIn の物）。名簿に残り、起こし直しでも続く')
     .option('--wait <秒>', '起こした担当の roster hello を待つ秒（0 なら待たない）', '90')
     .action(async (key: string, { issueCopy, seats, ...options }: Omit<AssignOptions, 'wait' | 'role' | 'noIssueCopy' | 'seats'> & { wait: string, role: string, issueCopy: true | string, seats?: string }) => {
       if (!(ROLE_NAMES as string[]).includes(options.role)) throw new TpmError(`--role は ${ROLE_NAMES.join('・')} のどれかにしてください`);
@@ -213,9 +214,14 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
 
   const mcp = program.command('mcp').description('担当の席に渡す MCP の server（設定の mcp 欄）');
   mcp.command('check').description('宣言した MCP の server に、headersHelper の header で initialize を送り、つながるかを見る（読むだけ。終了コード: 0 みなつながる・宣言が無い、1 つながらない物がある）')
-    .action(async () => {
+    .option('--with-opt-in', '許した席にだけ渡す server（optIn）の headersHelper も動かして確かめる（書く利用者で login しうる。担当の席からは打てない）')
+    .action(async (o: { withOptIn?: boolean }) => {
       const ctx = createContext();
-      const r = mcpCheckLines(ctx.config.mcp, await probeAll(ctx.config.mcp, ctx.env));
+      const role = roleOf(ctx.env);
+      if (o.withOptIn === true && role !== undefined && role !== 'devops-engineer') throw new TpmError('--with-opt-in は、担当の席からは打てません（書く側の headersHelper が書く利用者で login するため）。確かめるのは Product Manager か DevOps Engineer 担当');
+      const held = o.withOptIn === true ? [] : Object.keys(ctx.config.mcp).filter(name => ctx.config.mcp[name]?.optIn === true);
+      const probed = Object.fromEntries(Object.entries(ctx.config.mcp).filter(([name]) => !held.includes(name)));
+      const r = mcpCheckLines(ctx.config.mcp, await probeAll(probed, ctx.env), held);
       print(r.lines);
       process.exitCode = r.code;
     });
@@ -570,7 +576,7 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
     .action((key: string, options: { project: string, state: string }) => {
       const ctx = createContext(withEnv(process.env, { PROJECT: options.project, STATE: options.state }));
       const record = requireRole(ctx, key);
-      process.exit(runRole(record, ctx.project, ctx.state.dir, ctx.root, process.env, seatMcp(ctx.config, ctx.state, record.key)));
+      process.exit(runRole(record, ctx.project, ctx.state.dir, ctx.root, process.env, seatMcp(ctx.config, ctx.state, record.key, record.mcp)));
     });
 
   const banner = program.command('banner').description('通知のバナー（cmux の通知）を、居場所の役割 × きっかけで出すか消すか');

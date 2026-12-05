@@ -4,7 +4,7 @@ import { modelStatus, ROLES, WAIT } from '../protocol.ts';
 import { isRepoSeat, readRole, requireSelf, requireTpm, subjectOf, writeRole } from '../roster.ts';
 import { auditorHello } from './audit.ts';
 import { castlistHello, sweep } from './castlist.ts';
-import { mcpWarning, probeAll } from '../mcp.ts';
+import { mcpWarning, probeAll, seatServers } from '../mcp.ts';
 import { TpmError } from '../skill-sets.ts';
 import { issueTracker } from './issue.ts';
 import { paint } from './launch.ts';
@@ -28,7 +28,9 @@ export async function hello(ctx: Context, options: { model?: string, effort?: st
   }
   const record = requireSelf(ctx);
   const tpm = record.role === 'auditor' ? undefined : requireTpm(ctx);
-  const actor = [...await castlistHello(ctx), ...mcpWarning(ctx.config.mcp, await probeAll(ctx.config.mcp, ctx.env))];
+  // MCP は、この席に渡す server だけを確かめる（許していない optIn の server の headersHelper は動かさない）。
+  const given = seatServers(ctx.config.mcp, record.mcp);
+  const actor = [...await castlistHello(ctx), ...mcpWarning(ctx.config.mcp, await probeAll(given.servers, ctx.env))];
   if (tpm === undefined) return [...actor, ...auditorHello(ctx, record)];
   record.address = ctx.seats.whoami();
   record.helloAt = ctx.now().toISOString();
@@ -50,6 +52,7 @@ export async function hello(ctx: Context, options: { model?: string, effort?: st
     ...(record.subject === undefined ? [] : [`名簿の Key: ${record.key}`]),
     ...(isRepoSeat(record) ? [`Tech Lead 担当の席: ${readRole(ctx, subject)?.title ?? `${subject}（名簿に居ない）`}（この席を起こし、依頼書を渡した担当）`] : []),
     `依頼書: ${record.brief ?? '無し（【brief】を待つ）'}`,
+    ...mcpSeatLines(given, record.mcp),
     `課題管理の課題: ${record.issue === undefined ? '無し（記録しない）' : `${record.issue}（道具: ${recordingTo(ctx, record.issue)}）`}`,
     ...[issueCopyLine(record)].filter(v => v !== undefined),
     ...(issueTracker(ctx, issueKey) === undefined ? [] : [`課題の中身: roster issue view ${issueKey}`]),
@@ -58,6 +61,15 @@ export async function hello(ctx: Context, options: { model?: string, effort?: st
     `自分の宛先: ${record.address}`,
     // 落ちた session の推しの幕引き（castlist と cmux があれば。Auditor は打たない）。
     ...await sweep(ctx),
+  ];
+}
+
+/** 名乗りに出す、許した MCP の server の行（許していなければ無し）。宣言から消えた名は、渡していないと知らせる。 */
+function mcpSeatLines(given: { missing: string[] }, allowed: string[] | undefined): string[] {
+  const ok = (allowed ?? []).filter(name => !given.missing.includes(name));
+  return [
+    ...(ok.length === 0 ? [] : [`書く MCP: ${ok.join('・')}（TPM 担当が許した。道具は mcp__<名>__*）`]),
+    ...(given.missing.length === 0 ? [] : [`書く MCP: ${given.missing.join('・')} は許されているが、設定の mcp 欄に optIn の宣言が無いので渡していない（TPM 担当に伝える）`]),
   ];
 }
 
