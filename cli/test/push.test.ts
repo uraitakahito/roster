@@ -488,6 +488,8 @@ describe('roster push', () => {
     expect(f.pushes()).toBe(1);
     expect(res.lines.join('\n')).toContain('1 度目が届いていた');
     expect(r.records().at(-1)).toMatchObject({ result: 'pushed', retry: { outcome: 'already' } });
+    // 打ち直していないので、2 度目の出力は無い（review-3）。
+    expect(r.records().at(-1)?.retry?.second).toBeUndefined();
     expect(sh(r.work, 'rev-parse', '--abbrev-ref', '@{u}')).toBe('origin/b');
   });
 

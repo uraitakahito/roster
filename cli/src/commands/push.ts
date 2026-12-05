@@ -602,12 +602,15 @@ export function push(ctx: Context, options: PushOptions): PushResult {
     lines.push(`git push が 1 度落ちた（確かめは通った）: ${gitReason(pushed.stderr)}。${delay / 1000} 秒待って打ち直す`, ...gitOutput(first));
     const reached = (): boolean => gitLine(ctx, root, ['ls-remote', 'origin', `refs/heads/${target}`])?.split('\t')[0] === sha;
     let outcome: 'pushed' | 'push-failed' | 'already' = 'already';
+    let second: string[] | undefined;
     if (!reached()) {
       pushed = git(ctx, root, args);
+      if (pushed.status !== 0) second = gitErrorLines(pushed.stderr);
       // 打ち直しが落ちても、1 度目が届いていた（ls-remote がさっきは読めなかった。lease 付きなら手元の古い origin/<target> で stale info になる）なら、push 済みとする（review-1 の提案 3）。
       outcome = pushed.status === 0 ? 'pushed' : reached() ? 'already' : 'push-failed';
     }
-    retry = { first, outcome, ...(outcome === 'already' && pushed.status !== 0 ? { second: gitErrorLines(pushed.stderr) } : {}) };
+    // 2 度目の出力は、打ち直しが落ちたのに届いていた時だけ残す（打ち直しも落ちた時は、記録の stderr に入る。review-3）。
+    retry = { first, outcome, ...(outcome === 'already' && second !== undefined ? { second } : {}) };
     if (outcome === 'pushed') lines.push('打ち直して通った（1 度目の出力は、記録 pushes.jsonl の retry に残した）');
     if (outcome === 'already') {
       pushed = { status: 0, stdout: '', stderr: '' };
