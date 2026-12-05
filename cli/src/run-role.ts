@@ -3,25 +3,30 @@
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { guardSettings } from './guard.ts';
+import { mcpDenies, writeMcpConfig } from './mcp.ts';
 import { ROLES } from './protocol.ts';
 import type { RoleRecord } from './roster.ts';
+import type { RolesConfig } from './config.ts';
+import type { State } from './state.ts';
 import { ASK_LANGUAGE, type EnvName, LAUNCH_ENV, withEnv } from './env.ts';
 
 /**
  * claude の引数。--add-dir は後ろの語もまとめて folder として読むので、最初の入力の前に -- を置く。
  * --settings で guard（roster guard）の hook を付ける。hook の拒否は bypassPermissions でも効く。見る道具は役割で決まる（guardSettings）。
  * --add-dir の先の settings の hook は読まれないので、ここで渡す。
+ * mcp は、設定の mcp 欄から組んだ物（seatMcp）: file があれば --mcp-config で渡し、deny を settings の permissions.deny に足す（--add-dir の先の .mcp.json も読まれないため）。
  */
-export function claudeArgs(record: RoleRecord, root: string): string[] {
+export function claudeArgs(record: RoleRecord, root: string, mcp: SeatMcp = { deny: [] }): string[] {
   return [
     '--settings',
-    guardSettings(join(root, 'cli', 'bin', 'roster'), record.role),
+    guardSettings(join(root, 'cli', 'bin', 'roster'), record.role, mcp.deny),
     '--model',
     record.model,
     '--effort',
     record.effort,
     '--permission-mode',
     record.permissionMode,
+    ...(mcp.file === undefined ? [] : ['--mcp-config', mcp.file]),
     '--add-dir',
     ...record.addDirs,
     '--',
@@ -51,9 +56,24 @@ export function roleEnv(record: RoleRecord, project: string, state: string, root
   };
 }
 
+/** 席に渡す MCP（--mcp-config の file と、止める道具）。 */
+export interface SeatMcp {
+  file?: string
+  deny: string[]
+}
+
+/**
+ * 起こすたびに、合わせた設定の mcp 欄から組む（名簿には持たせない。設定を直せば、前に振った席も次に起こす時から効く）。
+ * 宣言があれば、状態の folder の mcp/<Key>.json に Claude Code の MCP の設定を書く。
+ */
+export function seatMcp(config: Pick<RolesConfig, 'mcp'>, state: Pick<State, 'dir' | 'write'>, key: string): SeatMcp {
+  const file = writeMcpConfig(state, key, config.mcp);
+  return { ...(file === undefined ? {} : { file }), deny: mcpDenies(config.mcp) };
+}
+
 /** claude を起こし、終わるまで待って終了コードを返す。 */
-export function runRole(record: RoleRecord, project: string, state: string, root: string, env: NodeJS.ProcessEnv = process.env): number {
-  const r = spawnSync('claude', claudeArgs(record, root), { cwd: record.cwd, env: roleEnv(record, project, state, root, env), stdio: 'inherit' });
+export function runRole(record: RoleRecord, project: string, state: string, root: string, env: NodeJS.ProcessEnv = process.env, mcp: SeatMcp = { deny: [] }): number {
+  const r = spawnSync('claude', claudeArgs(record, root, mcp), { cwd: record.cwd, env: roleEnv(record, project, state, root, env), stdio: 'inherit' });
   if (r.error) throw r.error;
   return r.status ?? 1;
 }

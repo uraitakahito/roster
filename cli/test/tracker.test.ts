@@ -228,7 +228,7 @@ describe('GithubTracker', () => {
 
 /** tracker を宣言した設定（/w/<name> の folder）。 */
 const source = (name: string, tracker: TrackerName): ConfigSource =>
-  ({ name, dir: `/w/${name}`, file: `/w/${name}/.claude/roles/config.jsonc`, exists: true, written: ['tracker'], config: { tracker, transport: 'cmux', infra: {}, roles: {} } });
+  ({ name, dir: `/w/${name}`, file: `/w/${name}/.claude/roles/config.jsonc`, exists: true, written: ['tracker'], config: { tracker, transport: 'cmux', infra: {}, mcp: {}, roles: {} } });
 
 describe('route・RoutedTracker', () => {
   const jira = source('skills', 'jira');

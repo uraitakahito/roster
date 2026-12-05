@@ -145,6 +145,38 @@ describe('castlist を設定していない時', () => {
   });
 });
 
+describe('MCP の server につながらない時の警告（設定の mcp 欄）', () => {
+  const HEAD = '⚠ 警告: MCP の server につながりません: om';
+  const declared = { mcp: { om: { url: 'http://127.0.0.1:1/mcp', headersHelper: 'bin/nope', deny: ['patch_entity'], doc: 'docs/mcp.md' } } };
+
+  test('roster start は警告を mcp に返し、1 行に TPM 担当の --mcp-config と deny を付ける', async () => {
+    const w = world(declared);
+    const { mcp, line } = await startTpm(w.tpm);
+    expect(mcp).toContain(HEAD);
+    expect(mcp).toContain(`  om: headersHelper の file がありません: ${join(w.project, 'bin', 'nope')}`);
+    expect(mcp).toContain(`    設定の仕方（token の置き場・server の起こし方）: ${join(w.project, 'docs', 'mcp.md')}`);
+    expect(line).toContain(`--mcp-config ${join(w.tpm.state.dir, 'mcp', 'tpm.json')}`);
+    expect(line).toContain('mcp__om__patch_entity');
+  });
+
+  test('roster hello は、TPM 担当にも担当にも、頭に同じ枠を出す（名乗りは止めない）', async () => {
+    const w = world(declared);
+    const tpm = tpmSeat(w);
+    expect(await hello(tpm)).toContain(HEAD);
+    await assign(tpm, 't-x7k2', SE);
+    const se = await hello(seat(w, 't-x7k2', SID));
+    expect(se).toContain(HEAD);
+    expect(se).toContain('課題の Key: t-x7k2');
+  });
+
+  test('宣言が無ければ、出さない・旗も付けない', async () => {
+    const w = world();
+    const { mcp, line } = await startTpm(w.tpm);
+    expect(mcp).toEqual([]);
+    expect(line).not.toContain('--mcp-config');
+  });
+});
+
 describe('castlist を設定していない時の警告', () => {
   const RULE = /^━+$/;
   const HEAD = '⚠ 警告: castlist（アクターの台帳）を設定していません';

@@ -3,6 +3,8 @@ import { join } from 'node:path';
 import { busyMessage, castlistUrl, downMessage, missingCastlistWarning, PM_REF, registerPm, requireUp } from './castlist.ts';
 import type { Context } from './context.ts';
 import { guardSettings } from './guard.ts';
+import { mcpWarning, probeAll } from './mcp.ts';
+import { seatMcp, type SeatMcp } from './run-role.ts';
 import { presentSettingsEnv, resolveSettings } from './settings.ts';
 import { shellQuote } from './shell.ts';
 import { ASK_LANGUAGE, envName } from './env.ts';
@@ -25,12 +27,13 @@ export const REPLY_LANGUAGE = '画面への返事は、誰の・何への返事�
  * --add-dir は後ろの語もまとめて folder として読むので、最初の入力の前に -- を置く。
  * --append-system-prompt で、Claude Code の大本の指示（system prompt）の後ろに、返事の言葉の 1 文（REPLY_LANGUAGE）を足す。--add-dir の前に置く（後ろに置くと folder として読まれる）。
  * launch は、1 行の頭に足す起こしの印（startTpm が castlist を設定した時に渡す。字のまま足す）。
+ * mcp は、設定の mcp 欄から組んだ物（担当の席と同じ。run-role.ts の seatMcp）。file があれば --mcp-config を、deny を settings に足す。--add-dir の前に置く。
  */
-export function buildCommand(dir: string, root: string, skillSets: string[], env: NodeJS.ProcessEnv, launch: string[] = []): string {
+export function buildCommand(dir: string, root: string, skillSets: string[], env: NodeJS.ProcessEnv, launch: string[] = [], mcp: SeatMcp = { deny: [] }): string {
   const settings = resolveSettings('tpm', { env });
   const addDirs = ['core', ...skillSets].map(s => skillSetDir(root, s));
   const bin = join(root, 'cli', 'bin');
-  const claude = ['claude', '--model', settings.model, '--effort', settings.effort, '--permission-mode', settings.permissionMode, '--settings', guardSettings(join(bin, 'roster')), '--append-system-prompt', REPLY_LANGUAGE, '--add-dir', ...addDirs, '--', '/tpm'];
+  const claude = ['claude', '--model', settings.model, '--effort', settings.effort, '--permission-mode', settings.permissionMode, '--settings', guardSettings(join(bin, 'roster'), undefined, mcp.deny), ...(mcp.file === undefined ? [] : ['--mcp-config', mcp.file]), '--append-system-prompt', REPLY_LANGUAGE, '--add-dir', ...addDirs, '--', '/tpm'];
   const assigns = [`PATH=${shellQuote(bin)}:"$PATH"`, `PAGETRAY_LANG=${ASK_LANGUAGE}`, `ARTIFACT_SHELF_LANG=${ASK_LANGUAGE}`, ...presentSettingsEnv(env).map(([name, value]) => `${name}=${shellQuote(value)}`), ...launch];
   return `cd ${shellQuote(dir)} && ${assigns.join(' ')} ${claude.map(shellQuote).join(' ')}`;
 }
@@ -42,11 +45,14 @@ export function buildCommand(dir: string, root: string, skillSets: string[], env
  * warnings は、castlist の時計がずれている時の 1 行（標準出力の 1 行と分けて出す）。
  * alert は、castlist を設定していない時の警告の枠（強めて出す。missingCastlistWarning）。
  * infra は、環境の宣言（infra）が無い時の警告の枠（強めて出す。missingInfraWarning）。
+ * mcp は、宣言した MCP の server につながらない時の警告の枠（強めて出す。mcp.ts の mcpWarning）。宣言があれば、TPM 担当の MCP の設定を状態の folder に書き、1 行に --mcp-config を付ける。
  */
-export async function startTpm(ctx: Context): Promise<{ warnings: string[], alert: string[], infra: string[], line: string }> {
+export async function startTpm(ctx: Context): Promise<{ warnings: string[], alert: string[], infra: string[], mcp: string[], line: string }> {
   const settings = resolveSettings('tpm', { env: ctx.env });
   const url = castlistUrl(ctx);
-  if (url === undefined) return { warnings: [], alert: missingCastlistWarning(ctx), infra: missingInfraWarning(ctx), line: buildCommand(ctx.project, ctx.root, ctx.skillSets, ctx.env) };
+  const tpmMcp = seatMcp(ctx.config, ctx.state, 'tpm');
+  const mcp = mcpWarning(ctx.config.mcp, await probeAll(ctx.config.mcp, ctx.env));
+  if (url === undefined) return { warnings: [], alert: missingCastlistWarning(ctx), infra: missingInfraWarning(ctx), mcp, line: buildCommand(ctx.project, ctx.root, ctx.skillSets, ctx.env, [], tpmMcp) };
   const done = 'TPM 担当を起こす 1 行は出していません。';
   const after = ['打ってから、もう 1 度 roster start を打ってください。'];
   const warnings = await requireUp(ctx, done, after);
@@ -61,7 +67,7 @@ export async function startTpm(ctx: Context): Promise<{ warnings: string[], aler
     `${envName('LAUNCH_EFFORT')}=${shellQuote(settings.effort)}`,
     `${envName('LAUNCH_FRESH')}=1`,
   ];
-  return { warnings, alert: [], infra: missingInfraWarning(ctx), line: buildCommand(ctx.project, ctx.root, ctx.skillSets, ctx.env, launch) };
+  return { warnings, alert: [], infra: missingInfraWarning(ctx), mcp, line: buildCommand(ctx.project, ctx.root, ctx.skillSets, ctx.env, launch, tpmMcp) };
 }
 
 const INFRA_RULE = '━'.repeat(40);

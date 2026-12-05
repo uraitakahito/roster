@@ -1358,8 +1358,9 @@ export function judgeWrite(call: WriteCall, role: RoleName | undefined, roots: P
  * 前の版が付けた、届け違いを見る hook（roster returned check）は付けない（命令は、前の版が起こした席のために残してある。何もしない）。
  * TPM 担当の席（role を渡さない呼び出し。担当の席は run-role.ts が role を渡す）にだけ、手を止める時に返事の言葉を数える hook（roster reply-language check）を、待つ hook の後ろに付ける（t-jen6）。
  * `|| true` を付けるのは、cli/bin/roster が node を起こせない時に exit 2 で終わり、待たせる Stop の hook では「止める」と読まれて手を止めるたびに続けさせるため（review-6 の指摘 4）。
+ * deny は、止める道具（設定の mcp 欄の deny から作った `mcp__<名>__<道具>`。mcp.ts の mcpDenies）。あれば permissions.deny に書く（hook と違い、bypassPermissions でも道具の一覧から消える）。
  */
-export function guardSettings(tpmBin: string, role?: RoleName): string {
+export function guardSettings(tpmBin: string, role?: RoleName, deny: string[] = []): string {
   const hook = (command: string) => ({ type: 'command', command: `${shellQuote(tpmBin)} ${command}` });
   // 待つ命令: 背景で動かし（async）、exit 2 で終わった時に stderr の字で session を起こさせる（asyncRewake）。待つのは長くて 1 日。
   const waiting = { type: 'command', async: true, asyncRewake: true, timeout: 86400, command: `${shellQuote(tpmBin)} mail wait` };
@@ -1377,5 +1378,6 @@ export function guardSettings(tpmBin: string, role?: RoleName): string {
       Stop: [{ hooks: role === undefined ? [waiting, hook('reply-language check || true')] : [waiting] }],
       UserPromptSubmit: [{ hooks: [hook('mail prompt')] }],
     },
+    ...(deny.length === 0 ? {} : { permissions: { deny } }),
   });
 }

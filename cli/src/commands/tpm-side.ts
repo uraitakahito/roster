@@ -18,6 +18,7 @@ import { readSkillSets, skillSetDir, TpmError } from '../skill-sets.ts';
 import { route } from '../tracker/routed.ts';
 import { findHook, oldBannerConfigNotice, staleHook } from './banner.ts';
 import { castlistHello, closeLaunch, sweep } from './castlist.ts';
+import { mcpWarning, probeAll } from '../mcp.ts';
 import { startIssue } from './issue.ts';
 import { issueCopy, launch, paint, roleDefaults } from './launch.ts';
 import { clearSeat, tidyMail } from './mail.ts';
@@ -31,10 +32,11 @@ import { launchStaff, markBriefed, markDelivered, putStaffBrief, relabelStaff, S
  * TPM 担当が名乗る（$ROSTER_KEY の無い roster hello）: 居場所の題と状態を出し、自分の宛先を状態に書く。続けて名簿を出す。
  * 状態の model は、旗が無ければ起こす 1 行と同じ決め方（resolveSettings）。effort は、旗が無ければ Claude Code が入れる $CLAUDE_EFFORT（実際の effort）を旗と同じに扱う。
  * castlist を設定していれば、名乗りを送り、`アクター: <名>` の行を頭に出す（castlist が止まっていれば、名乗らずに止まる）。設定していなければ、警告の枠を頭に出す。
+ * 設定の mcp 欄で宣言した MCP の server につながらなければ、その警告の枠も頭に出す（mcp.ts の mcpWarning）。
  */
 export async function tpmHello(ctx: Context, options: { model?: string, effort?: string } = {}): Promise<string[]> {
   const settings = resolveSettings('tpm', { flags: { model: options.model, effort: options.effort ?? ctx.env.CLAUDE_EFFORT }, env: ctx.env });
-  const actor = await castlistHello(ctx);
+  const actor = [...await castlistHello(ctx), ...mcpWarning(ctx.config.mcp, await probeAll(ctx.config.mcp, ctx.env))];
   const address = ctx.seats.whoami();
   ctx.seats.setTitle(TPM_TITLE);
   // TPM 担当の居場所は利用者が作るので、色は名乗る時に自分で付ける。

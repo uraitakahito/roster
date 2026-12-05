@@ -15,6 +15,7 @@ TPM 担当を起こした folder（project）に置くと、道具の選び方�
 | `transport` | 連携の道具（担当の居場所を作り、題と状態を見せる。メッセージは運ばない）。`cmux`（`file` は試験用） | `cmux` |
 | `messages` | 担当どうしのメッセージを配る道。書けるのは `nats`（NATS JetStream）だけで、書いても書かなくても同じ（下の「[メッセージを配る道](#メッセージを配る道)」）。前の版の `cmux` は誤りで止まる | `nats`（いつも NATS で配る） |
 | `infra` | インフラの環境の宣言。環境の名前（英小文字・数字・`-`）ごとに `guard`（手続き）と `match`（その環境に触る命令の語の並びの配列。語の末尾の `*` は前方一致） | 宣言なし（guard は環境を見ない） |
+| `mcp` | 担当の席に渡す MCP の server。名（英小文字・数字・`-`）ごとに `url`・`headersHelper`・`deny`・`doc`（下の「[担当の席に渡す MCP の server](#担当の席に渡す-mcp-の-servermcp)」） | 渡さない |
 | `skill-sets` | core のほかに加える、追加の skill セットの名前の配列 | core だけ |
 | `folders` | 設定を集める folder（project の folder からの path）の配列。書くと、直下を探さずに書いた folder だけを集める。`[]` なら集めない | 直下の folder のうち、設定がある物を全部集める |
 | `push` | `roster push` が push の前に流す確かめの一覧（`checks`）。repo の設定に書き、push する commit の物を読む（下の「[push の前の確かめ](#push-の前の確かめpush)」） | `roster push` は断る（`--no-checks "<訳>"` を付けた時だけ確かめ無しで push） |
@@ -80,6 +81,7 @@ ai/                               ← ここで roster start（設定は任意�
 |---|---|
 | `tracker` | 道具ごとに、宣言した設定を覚える（`none` は足さない）。記録を書く先は、課題の Key の形で選ぶ（下の「[課題の Key](#課題の-key)」）。`gh-12` の記録は、`github` を宣言した folder の repo の Issue に書く（`gh` をその folder で打つ）。`github` を宣言した設定が 2 つ以上あると、`gh-` の Key がどの repo の Issue かが決まらないので止まる（`folders` で 1 つに絞る） |
 | `infra` | 環境の名前ごとに合わせる。同じ名前がいくつもの設定にあれば、`match` は足し、`guard` は厳しい方（厳しい順に pm-only・pm・tpm・free）にする。どこで打った命令にも効く。`roster infra list` と guard が止めた文に、宣言した設定が出る |
+| `mcp` | 名ごとに合わせる。同じ名は `deny` を足し（止める方へ寄せる）、`url`・`headersHelper` が違えば止まる。`headersHelper` と `doc` は、宣言した設定の repo の root からの path なので、別の repo の同じ path は違う file になる |
 | `skill-sets` | 全部を足す（project の folder が先、次に直下の folder を名前の順。重なりは除く）。TPM 担当（`roster start`）にも、起こす担当にも効く |
 | `software-engineer`・`tech-lead`・`devops-engineer`・`staff-engineer`・`auditor` | 合わせない。**担当を起こす folder**（`roster assign --cwd`）の設定 > project の folder の設定 の順に、欄ごとに先に値がある物を使う。Auditor は project の folder で起きるので、project の folder の設定だけ。`--cwd` の folder が別の project でも、効くのはこの欄だけで、ページ・台帳・記録は起こした TPM 担当の project に入る（[運用の「project の境」](/operations/#ほかの-project-で使う)） |
 | `transport` | project の folder の設定だけ（直下の folder の値は読まない） |
@@ -195,6 +197,42 @@ container の命令の `--name`・`-v` の値に、変数（`$N`・`${N}`）・�
 - path では選ばず、宣言した確かめを毎回みな流す（この repo と castlist・callboard・pagetray の CI は、どれも `pull_request` に paths の絞りが無く、どの PR でも流れる。path で選ぶと CI より狭くなる）。
 - 入れるのは、CI の中で手元で速く流せる物（型・lint・fmt・docs と字の検査・速い試験）。e2e・image の build・別の OS の job は CI に任せる。長さは、一時の worktree で、作ったばかりの木と 2 回目で測って決める（2026-11-28 t-fcp8: roster は合わせて 40 秒ほど、Rust の repo は clippy の初めの build を入れて 15〜30 秒ほど）。
 - 欄の形が違えば、`roster push` は流さずに断る（どこが違うかを出す）。
+
+### 担当の席に渡す MCP の server（`mcp`）
+
+TPM 担当と、roster が起こす担当の席みなに、MCP の server を渡す（t-w78y。用語集の正本 OpenMetadata の組み込みの MCP を、席から読むため）。Claude Code は、`--add-dir` の先の `.mcp.json` と settings を読まないので、roster が席を起こすたびに、合わせた設定から渡す。
+
+```jsonc
+{
+  "mcp": {
+    "openmetadata": {
+      "url": "http://127.0.0.1:8808/mcp", // host は 127.0.0.1 か localhost の http（path は書ける）
+      "headersHelper": "bin/om-mcp-headers", // この repo の root からの path（.. で外へ出ない）
+      "deny": ["create_entity", "patch_entity"], // 止める道具の名（mcp__<名>__ を付けずに）
+      "doc": "docs/src/mcp.md", // 設定の仕方の頁（つながらない時の警告に出す。任意）
+    },
+  },
+}
+```
+
+- **渡し方**: `roster run-role`（席を起こす命令）と `roster start` が、起こすたびに合わせた設定を読み、状態の folder の `mcp/<Key>.json`（TPM 担当は `mcp/tpm.json`）に Claude Code の MCP の設定（`type: "http"`・`url`・`headersHelper` の絶対の path）を書いて、`claude` に `--mcp-config <file>` を付ける。名簿には持たせないので、設定を直せば、前に振った席も次に起こす時から効く。**動いている席は、閉じるまで前の設定のまま**（MCP を外したい時も同じ）。宣言が無ければ旗を付けない（今までの席と同じ）。
+- **token**: `headersHelper` は、Claude Code がつなぐ時（session の始まり・つなぎ直し）に shell で動かす命令で、`{"Authorization": "Bearer …"}` のような字の値の JSON の object を stdout に出す。token は file から読んで stdout にだけ出し、repo・設定・引数に書かない。
+- **止める**: `deny` の道具は、`--settings`（guard の hook）の `permissions.deny` に `mcp__<名>__<道具>` として足す。`bypassPermissions` の席でも、道具の一覧から消える。server の側の権限（つなぐ token の持ち主の役）と合わせて守る。server の版上げで道具の名が変わると、名で止める `deny` は外れるので、版上げの時に見直す。
+- **つながらない時**: `roster start`（Product Manager の terminal で強めて出す）と `roster hello`（TPM 担当・担当の名乗りの頭）が、宣言した server に `headersHelper` の header で MCP の `initialize` を送り（読むだけ。道具は呼ばない。`headersHelper` は 10 秒・server は 5 秒まで待つ）、つながらない物を警告の枠で出す。止めはしない（その席で `mcp__<名>__*` が使えないだけ）。
+
+```text
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+⚠ 警告: MCP の server につながりません: openmetadata
+  openmetadata: headersHelper が 1 で終わりました: om-mcp-headers: token の file が読めない: /Users/me/.config/glossary/openmetadata-reader-token
+    この席の Claude Code では mcp__openmetadata__* の道具が使えません（ほかは動く）。
+    宣言: /path/to/glossary/.claude/roles/config.jsonc の mcp.openmetadata（url http://127.0.0.1:8808/mcp・headersHelper /path/to/glossary/bin/om-mcp-headers）
+    設定の仕方（token の置き場・server の起こし方）: /path/to/glossary/docs/src/mcp.md
+  直したら roster mcp check で確かめ、席を起こし直す（動いている席は Claude Code の /mcp でつなぎ直せる）。
+  （直すのは、設定の仕方の頁が名指す担当。直せない担当は、TPM 担当に伝える）
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+```
+
+- **確かめる**: `roster mcp check` が同じ確かめをして、server ごとに「つながる」か訳を出す（0 みなつながる・宣言が無い、1 つながらない物がある）。担当の席からも打てる。訳は、`headersHelper` の file が無い・動かせない・落ちた（stderr の頭の 1 行）・出力が JSON でない、server が 401・403（token が違う・期限切れ）・ほかの status・届かない・5 秒の内に答えない・MCP の答えでない、のどれか。token の値は出さない。
 
 ## model などの既定の環境変数（任意）
 

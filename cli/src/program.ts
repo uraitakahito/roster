@@ -40,7 +40,8 @@ import { exec } from './exec.ts';
 import type { Verdict } from './guard.ts';
 import { ROLE_NAMES, type RoleName } from './protocol.ts';
 import { requireRole } from './roster.ts';
-import { runRole } from './run-role.ts';
+import { runRole, seatMcp } from './run-role.ts';
+import { mcpCheckLines, probeAll } from './mcp.ts';
 import { TpmError } from './skill-sets.ts';
 import { explain } from './verbose.ts';
 import { withEnv } from './env.ts';
@@ -82,10 +83,10 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
       }
       // 担当の居場所の中で打っても、その担当の project と状態の folder を受け継がない（設定と状態は、渡した folder の物）。
       const ctx = createContext(withEnv(process.env, { PROJECT: dir, STATE: undefined }), dir);
-      const { warnings, alert, infra, line } = await startTpm(ctx);
-      // castlist と infra を設定していない警告は、Product Manager の terminal で目立つよう強める（起こす 1 行は止めない）。
+      const { warnings, alert, infra, mcp, line } = await startTpm(ctx);
+      // castlist と infra を設定していない警告と、MCP につながらない警告は、Product Manager の terminal で目立つよう強める（起こす 1 行は止めない）。
       const prefixed = (lines: string[]): string[] => lines.map(l => `roster: ${l}`);
-      for (const warning of [...emphasize(prefixed([...alert, ...infra]), { isTTY: process.stderr.isTTY, env: process.env }), ...prefixed(warnings)]) process.stderr.write(`${warning}\n`);
+      for (const warning of [...emphasize(prefixed([...alert, ...infra, ...mcp]), { isTTY: process.stderr.isTTY, env: process.env }), ...prefixed(warnings)]) process.stderr.write(`${warning}\n`);
       console.log(line);
     });
 
@@ -208,6 +209,15 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
       const r = await setup(createContext(), { check: o.check === true });
       print(r.lines);
       process.exitCode = r.status;
+    });
+
+  const mcp = program.command('mcp').description('担当の席に渡す MCP の server（設定の mcp 欄）');
+  mcp.command('check').description('宣言した MCP の server に、headersHelper の header で initialize を送り、つながるかを見る（読むだけ。終了コード: 0 みなつながる・宣言が無い、1 つながらない物がある）')
+    .action(async () => {
+      const ctx = createContext();
+      const r = mcpCheckLines(ctx.config.mcp, await probeAll(ctx.config.mcp, ctx.env));
+      print(r.lines);
+      process.exitCode = r.code;
     });
 
   const infra = program.command('infra').description('インフラの環境の宣言と承認');
@@ -559,7 +569,8 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
     .requiredOption('--state <folder>', '状態の folder')
     .action((key: string, options: { project: string, state: string }) => {
       const ctx = createContext(withEnv(process.env, { PROJECT: options.project, STATE: options.state }));
-      process.exit(runRole(requireRole(ctx, key), ctx.project, ctx.state.dir, ctx.root, process.env));
+      const record = requireRole(ctx, key);
+      process.exit(runRole(record, ctx.project, ctx.state.dir, ctx.root, process.env, seatMcp(ctx.config, ctx.state, record.key)));
     });
 
   const banner = program.command('banner').description('通知のバナー（cmux の通知）を、居場所の役割 × きっかけで出すか消すか');
