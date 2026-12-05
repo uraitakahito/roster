@@ -1517,6 +1517,15 @@ export interface Usage {
   receivedAt: Date | undefined;
 
   clockSkew: boolean | undefined;
+  /**
+   * 区間の total input tokens の和（2.4.0 から）。total input tokens は、1 つの API リクエストで送った量（入力 ＋ cache 読み ＋
+   * cache 書き。出力は入らない。用語集の「total input tokens」）。castlist が `inputTokens`・`cacheReadTokens`・`cacheWrite5mTokens`・
+   * `cacheWrite1hTokens` の和を出す（送り手は送らない。前に足した行にも在る）。同じ時の行をまとめる時は、足す。
+   * 2.4.0 からの server はいつも付けるが、定義は任意の欄にする（required を足すと、前の版の答えを読む client を壊すため）。
+   * 欄の並びを替えないよう、mixin の UsageFields でなく、Usage と PutUsage の答えの終わりに置く（2 つで同じ記述）。
+   * @public
+   */
+  totalInputTokens?: number | undefined;
 }
 
 /**
@@ -1999,7 +2008,7 @@ export interface PutUsageInput {
 }
 
 /**
- * トークンの使用量の欄（PutUsage の答えと、ListUsage の行で同じ形）。
+ * トークンの使用量の欄（PutUsage の答えと、ListUsage の行で同じ形。2.4.0 で足した totalInputTokens は、2 つの終わりに別に置く）。
  * @public
  */
 export interface PutUsageOutput {
@@ -2165,6 +2174,16 @@ export interface PutUsageOutput {
    * @public
    */
   status: number | undefined;
+
+  /**
+   * 区間の total input tokens の和（2.4.0 から）。total input tokens は、1 つの API リクエストで送った量（入力 ＋ cache 読み ＋
+   * cache 書き。出力は入らない。用語集の「total input tokens」）。castlist が `inputTokens`・`cacheReadTokens`・`cacheWrite5mTokens`・
+   * `cacheWrite1hTokens` の和を出す（送り手は送らない。前に足した行にも在る）。同じ時の行をまとめる時は、足す。
+   * 2.4.0 からの server はいつも付けるが、定義は任意の欄にする（required を足すと、前の版の答えを読む client を壊すため）。
+   * 欄の並びを替えないよう、mixin の UsageFields でなく、Usage と PutUsage の答えの終わりに置く（2 つで同じ記述）。
+   * @public
+   */
+  totalInputTokens?: number | undefined;
 }
 
 /**

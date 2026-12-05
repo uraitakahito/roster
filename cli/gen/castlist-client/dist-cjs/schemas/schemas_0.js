@@ -188,6 +188,7 @@ const _st = "state";
 const _sta = "status";
 const _t = "type";
 const _tA = "toAt";
+const _tIT = "totalInputTokens";
 const _ti = "time";
 const _to = "to";
 const _tu = "turns";
@@ -450,8 +451,8 @@ exports.PutUsageInput$ = [3, n2, _PUI,
 ];
 exports.PutUsageOutput$ = [3, n2, _PUO,
     0,
-    [_id, _aI, _mo, _sp, _sT, _fA, _tA, _tu, _iT, _oT, _cRT, _cWT, _cWTa, _wSR, _wFR, _cMU, _mC, _bu, _sA, _rA, _cS, _sta, _ag, _iCMU, _oCMU, _cRCMU, _cWCMU, _cWCMUa],
-    [0, 0, 0, 0, 0, 5, 5, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, () => UsageBuckets, 5, 5, 2, [1, 32], 0, 1, 1, 1, 1, 1], 22
+    [_id, _aI, _mo, _sp, _sT, _fA, _tA, _tu, _iT, _oT, _cRT, _cWT, _cWTa, _wSR, _wFR, _cMU, _mC, _bu, _sA, _rA, _cS, _sta, _ag, _iCMU, _oCMU, _cRCMU, _cWCMU, _cWCMUa, _tIT],
+    [0, 0, 0, 0, 0, 5, 5, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, () => UsageBuckets, 5, 5, 2, [1, 32], 0, 1, 1, 1, 1, 1, 1], 22
 ];
 exports.RegisterActorInput$ = [3, n2, _RAI,
     0,
@@ -500,8 +501,8 @@ exports.TimelineEvent$ = [3, n2, _TE,
 ];
 exports.Usage$ = [3, n2, _Us,
     0,
-    [_id, _aI, _mo, _sp, _sT, _fA, _tA, _tu, _iT, _oT, _cRT, _cWT, _cWTa, _wSR, _wFR, _cMU, _mC, _bu, _sA, _rA, _cS, _ag, _iCMU, _oCMU, _cRCMU, _cWCMU, _cWCMUa],
-    [0, 0, 0, 0, 0, 5, 5, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, () => UsageBuckets, 5, 5, 2, 0, 1, 1, 1, 1, 1], 21
+    [_id, _aI, _mo, _sp, _sT, _fA, _tA, _tu, _iT, _oT, _cRT, _cWT, _cWTa, _wSR, _wFR, _cMU, _mC, _bu, _sA, _rA, _cS, _ag, _iCMU, _oCMU, _cRCMU, _cWCMU, _cWCMUa, _tIT],
+    [0, 0, 0, 0, 0, 5, 5, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, () => UsageBuckets, 5, 5, 2, 0, 1, 1, 1, 1, 1, 1], 21
 ];
 exports.UsageActor$ = [3, n2, _UA,
     0,

@@ -69,6 +69,7 @@ const schemas_0_1 = require("../schemas/schemas_0");
  * //       sentAt: new Date("TIMESTAMP"), // required
  * //       receivedAt: new Date("TIMESTAMP"), // required
  * //       clockSkew: true || false, // required
+ * //       totalInputTokens: Number("long"),
  * //     },
  * //   ],
  * //   actors: [ // UsageActors // required

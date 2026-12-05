@@ -117,6 +117,7 @@ declare const PutUsageCommand_base: {
  * //   receivedAt: new Date("TIMESTAMP"), // required
  * //   clockSkew: true || false, // required
  * //   status: Number("int"), // required
+ * //   totalInputTokens: Number("long"),
  * // };
  *
  * ```

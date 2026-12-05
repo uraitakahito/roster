@@ -88,6 +88,7 @@ export interface ListUsageCommandOutput extends ListUsageOutput, __MetadataBeare
  * //       sentAt: new Date("TIMESTAMP"), // required
  * //       receivedAt: new Date("TIMESTAMP"), // required
  * //       clockSkew: true || false, // required
+ * //       totalInputTokens: Number("long"),
  * //     },
  * //   ],
  * //   actors: [ // UsageActors // required
