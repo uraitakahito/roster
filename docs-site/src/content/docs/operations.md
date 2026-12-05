@@ -421,7 +421,7 @@ AI の使用量（トークンと額）を、見る人が選んだ欄で見る�
 | 聞く先 | castlist は `http://castlist.box:8080`（`HEXASCOPE_CASTLIST_URL`。必ず要る）。container の名でつなぐ（callboard の「聞く先」と同じ訳）。castlist は 2.3.0 から（`ListUsage` と額の内訳。hexascope 0.14.0 から） |
 | agent type の解説 | `HEXASCOPE_AGENT_DOCS_URL=https://uraitakahito.github.io/roster/agents.json`（hexascope 0.15.0 から。この repo の docs の頁「[agent type](/agents/)」が出す JSON。読むのは画面（ブラウザ）で、container は読まない。書かなければ解説を出さないだけ） |
 | 用語集の link | `HEXASCOPE_CASTLIST_GLOSSARY_URL=http://127.0.0.1:8808`（hexascope 0.19.0 から。用語集の道具（OpenMetadata）の口。castlist の翻訳が列の `term` を `<URL>/glossary/<項>` で書き、画面の欄の ℹ と右の盤に link が出る。開くのは見る人のブラウザなので、container の名でなく host の口で書く。container は読みに行かない。OpenMetadata が起きていない機械では書かない（書くと、開けない link が出る）） |
-| 外の源 | `HEXASCOPE_SOURCES`（hexascope 0.19.0 から。任意。受け渡しの frame を返す外の源を `名=http://<host>:<port>/<path>` で `,` で並べる）。8804 では書かない（源は castlist だけ）。書いても、castlist の画面は替わらない |
+| 外の源 | `HEXASCOPE_SOURCES`（hexascope 0.19.0 から。任意。受け渡しの frame を返す外の源を `名=http://<host>:<port>/<path>` で `,` で並べる）。8804 では書かない（源は castlist だけ）。書くと、画面の左の盤の頭に源の切り替えが出る（castlist を選んでいる時の画面は替わらない） |
 | four-keys | hexascope 0.17.0 から読まない（four-keys の表示をやめた。t-uh32）。0.16.x で使った `HEXASCOPE_FOUR_KEYS_URL`・`HEXASCOPE_CALLBOARD_LINK_URL` は書かない（書いてあっても読まずに起きる） |
 | 待ち受け | `HEXASCOPE_LISTEN`（container の中。既定は `0.0.0.0:8080`。ふだんは渡さない） |
 | data | 無い。止めても、消しても、起こし直せば元のまま |
