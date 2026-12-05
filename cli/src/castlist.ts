@@ -225,7 +225,10 @@ export interface UsageInput {
   serviceTier: string
   fromAt: Date
   toAt: Date
+  /** API リクエストの数の前の名（castlist 2.5.0 は要る欄。3.0.0 で外す。値は apiRequestCount と同じ）。 */
   turns: number
+  /** API リクエストの数（castlist 2.5.0 から）。 */
+  apiRequestCount: number
   inputTokens: number
   outputTokens: number
   cacheReadTokens: number
@@ -240,8 +243,11 @@ export interface UsageInput {
   cacheReadCostMicroUsd: number
   cacheWrite5mCostMicroUsd: number
   cacheWrite1hCostMicroUsd: number
+  /** 最大の total input tokens の前の名（castlist 2.5.0 は要る欄。3.0.0 で外す。値は peakTotalInputTokens と同じ）。 */
   maxContext: number
-  buckets: { bucket: number, turns: number, costMicroUsd: number }[]
+  /** 区間で最大の total input tokens（castlist 2.5.0 から）。 */
+  peakTotalInputTokens: number
+  buckets: { bucket: number, turns: number, apiRequestCount: number, costMicroUsd: number }[]
 }
 
 /**

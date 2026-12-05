@@ -19,7 +19,7 @@ import type { Context } from '../context.ts';
 import { castlistUrl, issuerOf, listUsage, putUsage, sessionRef, type Reply, type UsageInput } from '../castlist.ts';
 import { envOf } from '../env.ts';
 import type { RoleRecord } from '../roster.ts';
-import { readTurns, sumRows, toRows, unpricedModels, type StoredRow, type Turn, type UsageRow } from '../usage.ts';
+import { readRequests, sumRows, toRows, unpricedModels, withNewNames, type ApiRequest, type StoredRow, type UsageRow } from '../usage.ts';
 
 /** 席の控え（`sessions/<session の id>.jsonc`）のうち、取り込みが読む欄。 */
 export interface SeatRecord {
@@ -154,7 +154,7 @@ function launchSessions(ctx: Pick<Context, 'state'>, seat: Pick<SeatRecord, 'ses
 
 /**
  * 同じ起こしの、ほかの session が数えた応答の id（resume・fork で写された行を、2 度数えないため）。
- * 送る途中の控え（pending）の id も入れる（castlist が止まっている間に控えた回を、ほかの session が先に送らないため）。
+ * 送る途中の控え（pending）の id も入れる（castlist が止まっている間に控えたリクエストを、ほかの session が先に送らないため）。
  */
 function siblingIds(ctx: Pick<Context, 'state'>, seat: SeatRecord): string[] {
   return launchSessions(ctx, seat).filter(s => s !== seat.session).flatMap(s => countedIds(readUsageState(ctx, s)));
@@ -163,10 +163,21 @@ function siblingIds(ctx: Pick<Context, 'state'>, seat: SeatRecord): string[] {
 /** 送る行の控えを外した控え。 */
 const withoutPending = (state: UsageState): UsageState => ({ session: state.session, files: state.files, ids: state.ids, n: state.n });
 
-/** 行を castlist の本文にする。 */
+/**
+ * 行を castlist の本文にする。控えた行は、更新の前に前の名（`turns`・`maxContext`）で書いた物でありうるので、新しい名に読み替えてから組む。
+ * 本文には、新しい名と前の名を同じ値で載せる（castlist 2.5.0 は前の名を要り、新しい名を受ける。t-m4kv）。
+ */
 function bodyOf(sid: string, row: UsageRow): UsageInput {
-  const { fromAt, toAt, ...rest } = row;
-  return { by: sessionRef(sid), ...rest, fromAt: new Date(fromAt), toAt: new Date(toAt) };
+  const { fromAt, toAt, ...rest } = withNewNames(row);
+  return {
+    by: sessionRef(sid),
+    ...rest,
+    turns: rest.apiRequestCount,
+    maxContext: rest.peakTotalInputTokens,
+    buckets: rest.buckets.map(b => ({ ...b, turns: b.apiRequestCount })),
+    fromAt: new Date(fromAt),
+    toAt: new Date(toAt),
+  };
 }
 
 /** 控えた行を送る。みな送れたら ok。途中で止まったら、その訳（控えは残す）。断られた行は、記録して先へ進む。 */
@@ -186,13 +197,13 @@ async function sendPending(ctx: Context, url: string, state: UsageState, wait?: 
 }
 
 /**
- * 席 1 つの取り込み。写しの、まだ読んでいない所から回を読み、行にまとめて castlist へ送る。
+ * 席 1 つの取り込み。写しの、まだ読んでいない所から API リクエストを読み、行にまとめて castlist へ送る。
  * 送る前に、送る行を控えに書く（pending）。前の回の pending が残っていれば、先にそれを送る。
  */
 export async function pushUsage(ctx: Context, url: string, sid: string, wait?: () => number): Promise<Pushed> {
   const seat = ctx.state.read<SeatRecord>(`sessions/${safe(sid)}.jsonc`);
   if (seat === undefined) return { kind: 'none' };
-  // 席ごとの鍵（席の hook と TPM 担当の片付けが、同じ席を同時に読んで、同じ回を 2 度送らないため）。取れなければ、その席は飛ばす。
+  // 席ごとの鍵（席の hook と TPM 担当の片付けが、同じ席を同時に読んで、同じリクエストを 2 度送らないため）。取れなければ、その席は飛ばす。
   if (!takeLock(ctx, sid)) return { kind: 'none' };
   try {
     return await pushLocked(ctx, url, seat, wait);
@@ -236,20 +247,20 @@ async function pushLocked(ctx: Context, url: string, seat: SeatRecord, wait?: ()
   if (transcript === undefined) return sent > 0 ? { kind: 'ok', sent } : { kind: 'none' };
   const skip = new Set([...state.ids, ...siblingIds(ctx, seat)]);
   const files = { ...state.files };
-  const turns: Turn[] = [];
+  const requests: ApiRequest[] = [];
   const ids: string[] = [];
   for (const file of [{ path: transcript, agent: undefined }, ...agentFiles(transcript, sid)]) {
     const read = readFrom(file.path, files[file.path] ?? 0);
     if (read.to === (files[file.path] ?? 0)) continue;
-    const reading = readTurns(read.lines, { skip, ...(file.agent === undefined ? {} : { agent: file.agent }) });
+    const reading = readRequests(read.lines, { skip, ...(file.agent === undefined ? {} : { agent: file.agent }) });
     for (const id of reading.ids) skip.add(id);
-    turns.push(...reading.turns);
+    requests.push(...reading.requests);
     ids.push(...reading.ids);
     files[file.path] = read.to;
   }
-  const rows = toRows(turns);
+  const rows = toRows(requests);
   if (rows.length === 0) {
-    // 回の無い行（人の入力・道具の結果）だけを読んだ時も、読んだ所は進める。
+    // API リクエストの無い行（人の入力・道具の結果）だけを読んだ時も、読んだ所は進める。
     if (JSON.stringify(files) !== JSON.stringify(state.files)) ctx.state.write(stateFile(sid), { ...state, files });
     return sent > 0 ? { kind: 'ok', sent } : { kind: 'none' };
   }
@@ -295,7 +306,7 @@ export async function pushLaunch(ctx: Context, role: RoleRecord): Promise<void> 
 }
 
 /**
- * 席を回る順: 起こしごとに、起こしの控えの並び（古い順）。同じ起こしの session が写しを分け合う時（fork）、分け合う回は、先に起こした session に付く。
+ * 席を回る順: 起こしごとに、起こしの控えの並び（古い順）。同じ起こしの session が写しを分け合う時（fork）、分け合うリクエストは、先に起こした session に付く。
  * from（前の回に、時間の上限で止めた所）が在れば、その席から回る。
  */
 export function sweepOrder(ctx: Pick<Context, 'state'>, from?: string): string[] {
@@ -373,8 +384,8 @@ export async function tidyUsage(ctx: Context, options: { force?: boolean } = {})
 /** 突き合わせの 1 行（席 1 つ）。 */
 interface Compared {
   name: string
-  direct: { turns: number, costMicroUsd: number }
-  stored: { turns: number, costMicroUsd: number }
+  direct: { apiRequestCount: number, costMicroUsd: number }
+  stored: { apiRequestCount: number, costMicroUsd: number }
 }
 
 const dollars = (micro: number): string => (micro / 1_000_000).toFixed(2);
@@ -387,7 +398,8 @@ async function storedRows(ctx: Context, url: string, actorId: string, from: Date
     const reply = await listUsage(ctx, url, { from, to, actorId, ...(nextToken === undefined ? {} : { nextToken }) });
     if (reply.kind !== 'ok') return reply;
     const body = reply.body as { usage: StoredRow[], nextToken?: string };
-    rows.push(...body.usage);
+    // 2.5.0 の行は前の名と新しい名を持ち、3.0.0 の行は新しい名だけを持つ。どちらも新しい名で読む。
+    rows.push(...body.usage.map(row => withNewNames(row)));
     nextToken = body.nextToken;
   } while (nextToken !== undefined);
   return rows;
@@ -400,7 +412,7 @@ const hourOf = (at: Date): Date => new Date(Math.floor(at.getTime() / USAGE_CHEC
 const WINDOW_DAYS = 31;
 
 /**
- * 突き合わせ（roster castlist usage-check）: 窓の内の回を、session の記録から直に数えた値と、castlist の行の合計を、席ごとに並べる。
+ * 突き合わせ（roster castlist usage-check）: 窓の内の API リクエストを、session の記録から直に数えた値と、castlist の行の合計を、席ごとに並べる。
  * 数える関数は取り込みと同じなので、違いは、取り込み（どこまで読んだか・送り直し・時の境）の誤りか、まだ送っていない分を表す。
  * 既定の窓は、今から 31 日前〜1 時間前（直近の 1 時間は、まだ送っていない分が在りうる）。窓の端は、時の境（UTC）に切り下げる。違いが在れば、最後の行に数を出す。
  */
@@ -419,8 +431,8 @@ export async function usageCheck(ctx: Context, options: { from?: string, to?: st
   const compared: Compared[] = [];
   const missing: string[] = [];
   const unpriced = new Set<string>();
-  // 同じ起こしの session は、写しを分け合うことが在る（resume・fork）。分け合う回は、取り込みが実際に付けた席（その席の控えの id）に数える。
-  // まだ取り込んでいない回は、取り込みと同じ順（sweepOrder。起こしの古い順）で、先に読んだ席に数える。
+  // 同じ起こしの session は、写しを分け合うことが在る（resume・fork）。分け合うリクエストは、取り込みが実際に付けた席（その席の控えの id）に数える。
+  // まだ取り込んでいないリクエストは、取り込みと同じ順（sweepOrder。起こしの古い順）で、先に読んだ席に数える。
   const owner = new Map<string, string>();
   const seats = sweepOrder(ctx)
     .map(name => ctx.state.read<SeatRecord>(`sessions/${name}.jsonc`))
@@ -431,44 +443,44 @@ export async function usageCheck(ctx: Context, options: { from?: string, to?: st
   const seenByLaunch = new Map<string, Set<string>>();
   for (const seat of seats) {
     const transcript = transcriptOf(ctx, seat);
-    let turns: Turn[] = [];
+    let requests: ApiRequest[] = [];
     if (transcript === undefined) missing.push(seat.name);
     else {
       const seen = seenByLaunch.get(seat.launch ?? seat.session) ?? new Set<string>();
       seenByLaunch.set(seat.launch ?? seat.session, seen);
       const mine = (id: string): boolean => (owner.get(id) ?? (seen.has(id) ? undefined : seat.session)) === seat.session;
       for (const file of [{ path: transcript, agent: undefined }, ...agentFiles(transcript, seat.session)]) {
-        const reading = readTurns(readFrom(file.path, 0).lines, file.agent === undefined ? {} : { agent: file.agent });
-        turns.push(...reading.turns.filter(t => mine(t.id)));
+        const reading = readRequests(readFrom(file.path, 0).lines, file.agent === undefined ? {} : { agent: file.agent });
+        requests.push(...reading.requests.filter(r => mine(r.id)));
         for (const id of reading.ids) seen.add(id);
       }
-      turns = turns.filter(t => inWindow(t.at));
+      requests = requests.filter(r => inWindow(r.at));
     }
-    for (const model of unpricedModels(turns)) unpriced.add(model);
+    for (const model of unpricedModels(requests)) unpriced.add(model);
     const stored = await storedRows(ctx, url, seat.id, from, to);
     if (!Array.isArray(stored)) {
       if (stored.kind === 'refused') return [`castlist（${url}）が断りました（${stored.code}: ${stored.error}）`];
       return [`castlist（${url}）が応えないので、突き合わせをやめました`];
     }
-    const direct = sumRows(toRows(turns));
+    const direct = sumRows(toRows(requests));
     const sum = sumRows(stored);
     if (direct === undefined && sum === undefined) continue;
     compared.push({
       name: seat.name,
-      direct: { turns: direct?.turns ?? 0, costMicroUsd: direct?.costMicroUsd ?? 0 },
-      stored: { turns: sum?.turns ?? 0, costMicroUsd: sum?.costMicroUsd ?? 0 },
+      direct: { apiRequestCount: direct?.apiRequestCount ?? 0, costMicroUsd: direct?.costMicroUsd ?? 0 },
+      stored: { apiRequestCount: sum?.apiRequestCount ?? 0, costMicroUsd: sum?.costMicroUsd ?? 0 },
     });
   }
-  const differ = compared.filter(c => c.direct.turns !== c.stored.turns || c.direct.costMicroUsd !== c.stored.costMicroUsd);
-  const total = (pick: (c: Compared) => { turns: number, costMicroUsd: number }): string => `${compared.reduce((n, c) => n + pick(c).turns, 0)} 回・${dollars(compared.reduce((n, c) => n + pick(c).costMicroUsd, 0))} ドル`;
+  const differ = compared.filter(c => c.direct.apiRequestCount !== c.stored.apiRequestCount || c.direct.costMicroUsd !== c.stored.costMicroUsd);
+  const total = (pick: (c: Compared) => { apiRequestCount: number, costMicroUsd: number }): string => `${compared.reduce((n, c) => n + pick(c).apiRequestCount, 0)} リクエスト・${dollars(compared.reduce((n, c) => n + pick(c).costMicroUsd, 0))} ドル`;
   const refused = ctx.state.lines<{ id: string }>(REFUSED_FILE).length;
   return [
-    `窓: ${from.toISOString()} 〜 ${to.toISOString()}（回の時刻。端は時の境）`,
+    `窓: ${from.toISOString()} 〜 ${to.toISOString()}（API リクエストの時刻。端は時の境）`,
     `席: ${compared.length}（記録から直に数えた: ${total(c => c.direct)}／castlist の行の合計: ${total(c => c.stored)}）`,
-    ...differ.map(c => `違い: ${c.name} 記録 ${c.direct.turns} 回・${dollars(c.direct.costMicroUsd)} ドル／castlist ${c.stored.turns} 回・${dollars(c.stored.costMicroUsd)} ドル`),
+    ...differ.map(c => `違い: ${c.name} 記録 ${c.direct.apiRequestCount} リクエスト・${dollars(c.direct.costMicroUsd)} ドル／castlist ${c.stored.apiRequestCount} リクエスト・${dollars(c.stored.costMicroUsd)} ドル`),
     ...(missing.length === 0 ? [] : [`写しが見つからない席（30 日で消えた・ほかの機械で動いた）: ${missing.length}（castlist の行だけを数えた）`]),
     ...(unpriced.size === 0 ? [] : [`値段の表に無い model（額を 0 で数えた）: ${[...unpriced].join('・')}`]),
     ...(refused === 0 ? [] : [`castlist が断った行: ${refused}（状態の folder の ${REFUSED_FILE}）`]),
-    differ.length === 0 ? '合った: どの席も、回の数と額が一致' : `合わない席: ${differ.length}（まだ送っていない分なら、roster castlist usage の後に、もう 1 度）`,
+    differ.length === 0 ? '合った: どの席も、API リクエストの数と額が一致' : `合わない席: ${differ.length}（まだ送っていない分なら、roster castlist usage の後に、もう 1 度）`,
   ];
 }

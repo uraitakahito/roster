@@ -92,7 +92,7 @@ class Ledger {
     const q = new Query(seen.query);
     const ok = (body: unknown, status = 200): NextAnswer => ({ status, body });
     if (method === 'GET') {
-      if (path === '/healthz') return ok({ status: 'ok', version: '2.1.1', now: this.now });
+      if (path === '/healthz') return ok({ status: 'ok', version: '2.5.0', now: this.now });
       if (path === '/api/actors') return ok(this.searchActors(q));
       if (path === '/api/settings') return ok(this.searchSettings(q));
       if (path === '/api/events') return ok(this.searchEvents(q));
@@ -193,9 +193,17 @@ class Ledger {
     return { status: 201, body: without(added, 'seq') };
   }
 
-  /** トークンの使用量の 1 行（PutUsage。2.1.0 から）。本物と同じ決まり: 同じ id で同じ本文は 200・違えば 409・同じ UTC の時の内・段の和が行と合う。 */
-  private putUsage(id: string, b: Record<string, unknown>, text: string | undefined): NextAnswer {
+  /**
+   * トークンの使用量の 1 行（PutUsage。2.1.0 から）。本物と同じ決まり: 同じ id で同じ本文は 200・違えば 409・同じ UTC の時の内・段の和が行と合う。
+   * 2.5.0 から: 新しい名（apiRequestCount・peakTotalInputTokens・段の apiRequestCount）は任意で、送るなら前の名と同じ値（違えば 400）。
+   * 同じ本文かは、本物と同じく新しい名を除いて見る（前の名だけの本文と、両方の本文は同じ本文）。答えには両方を付ける。
+   */
+  private putUsage(id: string, b: Record<string, unknown>, raw: string | undefined): NextAnswer {
     const key = `usage ${id}`;
+    const given = (b.buckets ?? []) as Record<string, unknown>[];
+    const pairs: [unknown, unknown][] = [[b.apiRequestCount, b.turns], [b.peakTotalInputTokens, b.maxContext], ...given.map((x): [unknown, unknown] => [x.apiRequestCount, x.turns])];
+    if (pairs.some(([sent, old]) => sent !== undefined && sent !== old)) bad('新しい名が前の名と同じ値でない');
+    const text = raw === undefined ? undefined : JSON.stringify({ ...without(b, 'apiRequestCount', 'peakTotalInputTokens'), buckets: given.map(x => without(x, 'apiRequestCount')) });
     if (this.puts.has(key)) {
       if (this.puts.get(key) !== text) throw new Refusal(409, 'Conflict', '同じ id で本文が違う');
       return { status: 200, body: without(this.usage.find(r => r.id === id) ?? {}, 'seq') };
@@ -209,6 +217,7 @@ class Ledger {
     if (!/^[a-z0-9.-]{1,64}$/.test(String(b.model)) || Number(b.turns) < 1 || new Set(buckets.map(x => x.bucket)).size !== buckets.length
       || buckets.reduce((n, x) => n + x.turns, 0) !== b.turns || buckets.reduce((n, x) => n + x.costMicroUsd, 0) !== b.costMicroUsd) bad('形が違う');
     const rest = Object.fromEntries(Object.entries(b).filter(([k]) => k !== 'issuer' && k !== 'by'));
+    Object.assign(rest, { apiRequestCount: b.turns, peakTotalInputTokens: b.maxContext, buckets: buckets.map(x => ({ ...x, apiRequestCount: x.turns })) });
     const added = { seq: this.seq += 1, id, actorId, ...rest, fromAt, toAt, sentAt: iso(b.sentAt), receivedAt: this.now, clockSkew: false };
     this.usage.push(added);
     this.puts.set(key, text);

@@ -1142,17 +1142,17 @@ export interface UsageActor {
     labels: Record<string, string> | undefined;
 }
 /**
- * 文脈の長さの段 1 つの、回の数と額。
+ * total input tokens の段 1 つの、API リクエストの数と額。
  * @public
  */
 export interface UsageBucket {
     /**
-     * 文脈の長さの段の番号: n 段は n×25,000 以上 (n+1)×25,000 未満のトークン。40 は 1,000,000 以上。
+     * total input tokens の段の番号: n 段は n×25,000 以上 (n+1)×25,000 未満のトークン。40 は 1,000,000 以上。
      * @public
      */
     bucket: number | undefined;
     /**
-     * その段の回の数。
+     * その段の API リクエストの数。2.5.0 から `apiRequestCount` と同じ値（3.0.0 で外す前の名）。
      * @public
      */
     turns: number | undefined;
@@ -1161,6 +1161,12 @@ export interface UsageBucket {
      * @public
      */
     costMicroUsd: number | undefined;
+    /**
+     * その段の API リクエストの数（2.5.0 から。3.0.0 で `turns` に替わって要る欄になる）。送るなら `turns` と同じ値（違えば
+     * 400）。答えには server がいつも付ける。
+     * @public
+     */
+    apiRequestCount?: number | undefined;
 }
 /**
  * トークンの使用量の 1 行（欄は UsageFields）。
@@ -1183,7 +1189,7 @@ export interface Usage {
      */
     model: string | undefined;
     /**
-     * 手伝い（subagent）の種類の名。本体の回なら無い。
+     * subagent の agent type。main の API リクエストなら無い。
      * @public
      */
     agent?: string | undefined;
@@ -1198,42 +1204,42 @@ export interface Usage {
      */
     serviceTier: string | undefined;
     /**
-     * 区間の始めの回の時刻（ミリ秒まで）。
+     * 区間の初めの API リクエストの時刻（ミリ秒まで）。
      * @public
      */
     fromAt: Date | undefined;
     /**
-     * 区間の終わりの回の時刻（ミリ秒まで）。
+     * 区間の終わりの API リクエストの時刻（ミリ秒まで）。
      * @public
      */
     toAt: Date | undefined;
     /**
-     * 回の数（1 以上）。
+     * API リクエストの数（`apiRequestCount` と同じ値。3.0.0 で外す前の名）。
      * @public
      */
     turns: number | undefined;
     /**
-     * 0 以上の数（トークンの数・web の検索と取得の回数・額・文脈の長さ）。
+     * 0 以上の数（トークンの数・web の検索と取得の回数・額・total input tokens）。
      * @public
      */
     inputTokens: number | undefined;
     /**
-     * 0 以上の数（トークンの数・web の検索と取得の回数・額・文脈の長さ）。
+     * 0 以上の数（トークンの数・web の検索と取得の回数・額・total input tokens）。
      * @public
      */
     outputTokens: number | undefined;
     /**
-     * 0 以上の数（トークンの数・web の検索と取得の回数・額・文脈の長さ）。
+     * 0 以上の数（トークンの数・web の検索と取得の回数・額・total input tokens）。
      * @public
      */
     cacheReadTokens: number | undefined;
     /**
-     * 0 以上の数（トークンの数・web の検索と取得の回数・額・文脈の長さ）。
+     * 0 以上の数（トークンの数・web の検索と取得の回数・額・total input tokens）。
      * @public
      */
     cacheWrite5mTokens: number | undefined;
     /**
-     * 0 以上の数（トークンの数・web の検索と取得の回数・額・文脈の長さ）。
+     * 0 以上の数（トークンの数・web の検索と取得の回数・額・total input tokens）。
      * @public
      */
     cacheWrite1hTokens: number | undefined;
@@ -1278,12 +1284,13 @@ export interface Usage {
      */
     cacheWrite1hCostMicroUsd?: number | undefined;
     /**
-     * 区間の内でいちばん長い文脈（トークン）。同じ時の行をまとめる時は、大きい方を取る。
+     * 区間で最大の total input tokens（`peakTotalInputTokens` と同じ値。3.0.0 で外す前の名）。同じ時の行をまとめる時は、
+     * 大きい方を取る。
      * @public
      */
     maxContext: number | undefined;
     /**
-     * 文脈の長さの段ごとの数（`bucket` の順）。
+     * total input tokens の段ごとの数（`bucket` の順）。
      * @public
      */
     buckets: UsageBucket[] | undefined;
@@ -1307,6 +1314,18 @@ export interface Usage {
      * @public
      */
     totalInputTokens?: number | undefined;
+    /**
+     * API リクエストの数（2.5.0 から。`turns` と同じ値）。2.5.0 からの server はいつも付けるが、定義は任意の欄にする
+     * （`totalInputTokens` と同じ訳と置き方。2 つで同じ記述）。
+     * @public
+     */
+    apiRequestCount?: number | undefined;
+    /**
+     * 区間で最大の total input tokens（2.5.0 から。`maxContext` と同じ値）。同じ時の行をまとめる時は、大きい方を取る。
+     * 置き方は `apiRequestCount` と同じ。
+     * @public
+     */
+    peakTotalInputTokens?: number | undefined;
 }
 /**
  * @public
@@ -1605,7 +1624,7 @@ export interface PutUsageInput {
      */
     model: string | undefined;
     /**
-     * 手伝い（subagent）の種類の名。本体の回なら付けない。
+     * subagent の agent type。main の API リクエストなら付けない。
      * @public
      */
     agent?: string | undefined;
@@ -1620,32 +1639,32 @@ export interface PutUsageInput {
      */
     serviceTier: string | undefined;
     /**
-     * 区間の始めの回の時刻。
+     * 区間の初めの API リクエストの時刻。
      * @public
      */
     fromAt: Date | undefined;
     /**
-     * 区間の終わりの回の時刻。`fromAt` と同じ UTC の時の内。
+     * 区間の終わりの API リクエストの時刻。`fromAt` と同じ UTC の時の内。
      * @public
      */
     toAt: Date | undefined;
     /**
-     * 回の数。
+     * API リクエストの数。2.5.0 から `apiRequestCount` と同じ値（3.0.0 で外す前の名）。
      * @public
      */
     turns: number | undefined;
     /**
-     * 0 以上の数（トークンの数・web の検索と取得の回数・額・文脈の長さ）。
+     * 0 以上の数（トークンの数・web の検索と取得の回数・額・total input tokens）。
      * @public
      */
     inputTokens: number | undefined;
     /**
-     * 0 以上の数（トークンの数・web の検索と取得の回数・額・文脈の長さ）。
+     * 0 以上の数（トークンの数・web の検索と取得の回数・額・total input tokens）。
      * @public
      */
     outputTokens: number | undefined;
     /**
-     * 0 以上の数（トークンの数・web の検索と取得の回数・額・文脈の長さ）。
+     * 0 以上の数（トークンの数・web の検索と取得の回数・額・total input tokens）。
      * @public
      */
     cacheReadTokens: number | undefined;
@@ -1701,12 +1720,12 @@ export interface PutUsageInput {
      */
     cacheWrite1hCostMicroUsd?: number | undefined;
     /**
-     * 区間の内でいちばん長い文脈（トークン）。
+     * 区間で最大の total input tokens。2.5.0 から `peakTotalInputTokens` と同じ値（3.0.0 で外す前の名）。
      * @public
      */
     maxContext: number | undefined;
     /**
-     * 文脈の長さの段ごとの数。
+     * total input tokens の段ごとの数。
      * @public
      */
     buckets: UsageBucket[] | undefined;
@@ -1715,6 +1734,17 @@ export interface PutUsageInput {
      * @public
      */
     sentAt: Date | undefined;
+    /**
+     * API リクエストの数（2.5.0 から。3.0.0 で `turns` に替わって要る欄になる）。送るなら `turns` と同じ値（違えば 400）。
+     * @public
+     */
+    apiRequestCount?: number | undefined;
+    /**
+     * 区間で最大の total input tokens（2.5.0 から。3.0.0 で `maxContext` に替わって要る欄になる）。送るなら `maxContext` と
+     * 同じ値（違えば 400）。
+     * @public
+     */
+    peakTotalInputTokens?: number | undefined;
 }
 /**
  * トークンの使用量の欄（PutUsage の答えと、ListUsage の行で同じ形。2.4.0 で足した totalInputTokens は、2 つの終わりに別に置く）。
@@ -1737,7 +1767,7 @@ export interface PutUsageOutput {
      */
     model: string | undefined;
     /**
-     * 手伝い（subagent）の種類の名。本体の回なら無い。
+     * subagent の agent type。main の API リクエストなら無い。
      * @public
      */
     agent?: string | undefined;
@@ -1752,42 +1782,42 @@ export interface PutUsageOutput {
      */
     serviceTier: string | undefined;
     /**
-     * 区間の始めの回の時刻（ミリ秒まで）。
+     * 区間の初めの API リクエストの時刻（ミリ秒まで）。
      * @public
      */
     fromAt: Date | undefined;
     /**
-     * 区間の終わりの回の時刻（ミリ秒まで）。
+     * 区間の終わりの API リクエストの時刻（ミリ秒まで）。
      * @public
      */
     toAt: Date | undefined;
     /**
-     * 回の数（1 以上）。
+     * API リクエストの数（`apiRequestCount` と同じ値。3.0.0 で外す前の名）。
      * @public
      */
     turns: number | undefined;
     /**
-     * 0 以上の数（トークンの数・web の検索と取得の回数・額・文脈の長さ）。
+     * 0 以上の数（トークンの数・web の検索と取得の回数・額・total input tokens）。
      * @public
      */
     inputTokens: number | undefined;
     /**
-     * 0 以上の数（トークンの数・web の検索と取得の回数・額・文脈の長さ）。
+     * 0 以上の数（トークンの数・web の検索と取得の回数・額・total input tokens）。
      * @public
      */
     outputTokens: number | undefined;
     /**
-     * 0 以上の数（トークンの数・web の検索と取得の回数・額・文脈の長さ）。
+     * 0 以上の数（トークンの数・web の検索と取得の回数・額・total input tokens）。
      * @public
      */
     cacheReadTokens: number | undefined;
     /**
-     * 0 以上の数（トークンの数・web の検索と取得の回数・額・文脈の長さ）。
+     * 0 以上の数（トークンの数・web の検索と取得の回数・額・total input tokens）。
      * @public
      */
     cacheWrite5mTokens: number | undefined;
     /**
-     * 0 以上の数（トークンの数・web の検索と取得の回数・額・文脈の長さ）。
+     * 0 以上の数（トークンの数・web の検索と取得の回数・額・total input tokens）。
      * @public
      */
     cacheWrite1hTokens: number | undefined;
@@ -1832,12 +1862,13 @@ export interface PutUsageOutput {
      */
     cacheWrite1hCostMicroUsd?: number | undefined;
     /**
-     * 区間の内でいちばん長い文脈（トークン）。同じ時の行をまとめる時は、大きい方を取る。
+     * 区間で最大の total input tokens（`peakTotalInputTokens` と同じ値。3.0.0 で外す前の名）。同じ時の行をまとめる時は、
+     * 大きい方を取る。
      * @public
      */
     maxContext: number | undefined;
     /**
-     * 文脈の長さの段ごとの数（`bucket` の順）。
+     * total input tokens の段ごとの数（`bucket` の順）。
      * @public
      */
     buckets: UsageBucket[] | undefined;
@@ -1866,6 +1897,18 @@ export interface PutUsageOutput {
      * @public
      */
     totalInputTokens?: number | undefined;
+    /**
+     * API リクエストの数（2.5.0 から。`turns` と同じ値）。2.5.0 からの server はいつも付けるが、定義は任意の欄にする
+     * （`totalInputTokens` と同じ訳と置き方。2 つで同じ記述）。
+     * @public
+     */
+    apiRequestCount?: number | undefined;
+    /**
+     * 区間で最大の total input tokens（2.5.0 から。`maxContext` と同じ値）。同じ時の行をまとめる時は、大きい方を取る。
+     * 置き方は `apiRequestCount` と同じ。
+     * @public
+     */
+    peakTotalInputTokens?: number | undefined;
 }
 /**
  * 頼んだ model と effort。

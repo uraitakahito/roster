@@ -506,7 +506,7 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
       print([`castlist へ送った行: ${swept.sent}${swept.stopped === undefined ? '' : `（途中でやめた: ${swept.stopped === 'old' ? 'castlist が、数の口を持たない版' : 'castlist が応えない'}）`}`]);
     });
   castlist.command('usage-check').description('トークンの使用量の突き合わせ: session の記録から直に数えた値と、castlist の行の合計を、席ごとに並べる（読むだけ）')
-    .option('--from <時刻>', '窓の始め（回の時刻。既定は --to の 31 日前）')
+    .option('--from <時刻>', '窓の始め（API リクエストの時刻。既定は --to の 31 日前）')
     .option('--to <時刻>', '窓の終わり（既定は 1 時間前）')
     .action(async (options: { from?: string, to?: string }) => print(await usageCheck(createContext(), options)));
   // 監査の検索を読む命令（GET だけ）。旗は castlist の引数にそのまま写す（時刻は RFC 3339。値を確かめて断るのは castlist）。
