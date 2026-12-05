@@ -14,7 +14,7 @@ Node は `.node-version` の version を nodenv で入れ、pnpm は corepack �
 
 ```sh
 cd <roster の置き場所>/cli && pnpm install --frozen-lockfile   # cli/ で打つ（corepack は cli/package.json の packageManager で pnpm の版を決める）
-<roster の置き場所>/cli/bin/roster start <作業する folder>   # 出た 1 行を写して打つ
+<roster の置き場所>/cli/bin/roster start <作業する folder>   # その terminal で TPM 担当が起きる（--print なら、起こす 1 行を出すだけ）
 ```
 
 model・effort・permission mode の既定は、環境変数 `ROSTER_MODEL`・`ROSTER_EFFORT`・`ROSTER_PERMISSION_MODE` で替えられる（shell の profile で export すると、TPM 担当にも起こす担当にも効く。[設定](https://uraitakahito.github.io/roster/configuration/#model-などの既定の環境変数任意)）。

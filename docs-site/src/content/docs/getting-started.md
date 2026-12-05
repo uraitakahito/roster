@@ -38,19 +38,22 @@ pnpm は Node の version ごとに入る。`.node-version` を上げたら、�
 
 ## 起動のしかた
 
-`cli/bin/roster start` が出す 1 行を写して打つ。
+作業する folder で `cli/bin/roster start` を打つ。その terminal で TPM 担当（Claude Code）が起き、最初の入力 `/tpm` が動く。写して打つ物は無い。
 
 ```sh
 cd </foo/bar/roster> # rosterの置き場所
 cd cli && pnpm install --frozen-lockfile   # build は無い（roster は src/ を node で直に動かす）
 cd </your/workspace> # あなたが作業する場所
-/foo/bar/roster/cli/bin/roster start --verbose             # 今いる folder で TPM 担当を起こす 1 行を出す
-/foo/bar/roster/cli/bin/roster start --verbose <folder>    # その folder で起こす 1 行を出す
+/foo/bar/roster/cli/bin/roster start --verbose             # 今いる folder で TPM 担当を起こす
+/foo/bar/roster/cli/bin/roster start --verbose <folder>    # その folder で起こす
+/foo/bar/roster/cli/bin/roster start --print               # 起こさずに、起こす 1 行を出す（別の terminal で打つ・中身を見る時）
 ```
 
 担当どうしのメッセージは、メッセージキュー（NATS JetStream）で配る。TPM 担当を起こす前に、roster を動かす機械で NATS が動いていること（起こし方は[運用](/operations/#メッセージキューnats)）。止まっていると、送る命令は「メッセージキューが応えません。送っていません」で止まる（`roster report incident` だけは、台帳に書いて、送っていない事を出して終わる）。
 
-`roster start` は claude を起こさない。folder と、その直下の folder の `.claude/roles/config.jsonc`（[設定](/configuration/#直下の-folder-の設定)）を読み、`skill-sets` を確かめて、次の 1 行を出すだけ。それをそのまま打てばClaude Codeが適切に起動する。`PATH=…` は、TPM 担当が `roster` を名前だけで打てるようにする。`--settings` は、Claude Code に付ける hook（下の例では `{…}` と略した。出る 1 行には全部が書いてある）: shell の命令を実行の前に `roster guard` に見せる hook（[担当のあいだの決まり](/protocol/#guard)）・session の始まりと終わりをアクターの台帳に送る hook（`roster castlist …`。castlist を設定していなければ何もしない）・メッセージを渡す hook（`roster mail …`。[担当のあいだの決まり](/protocol/#メッセージを-nats-で配る道)）。`--append-system-prompt` は、Claude Code の大本の指示（system prompt）の後ろに、TPM 担当の返事の言葉の 1 文（「画面への返事は、誰の・何への返事でも日本語で書く。…」。`cli/src/command.ts` の `REPLY_LANGUAGE`。手順書の「返事の言葉」と同じ文）を足す（下の例では略した）。手順書の 1 行だけでは、締めの返事が英語に戻ったため（t-jen6）。`<repo>` は roster を置いた場所（上の例なら `/foo/bar/roster`）に替わる。違う場所に置いたときも、`<repo>` のところだけが変わる（場所に空白などがあれば `roster start` が引用符も付けるので、出た 1 行をそのまま写す）。
+`roster start` は、folder と、その直下の folder の `.claude/roles/config.jsonc`（[設定](/configuration/#直下の-folder-の設定)）を読み、`skill-sets` を確かめて、その terminal で `claude` を起こす（claude が終われば、その終了コードで終わる）。castlist・infra を設定していない警告や、MCP につながらない警告を出した時は、claude の画面が警告を押し流さないよう、「Enter で起こす（やめるなら Ctrl-C）」で 1 度待つ。
+
+`--print` を付けた時と、stdin か stdout が端末でない時（`$(roster start)`・担当の Bash の中など）は、起こさずに、起こす 1 行を stdout に出す（前の版の `roster start` と同じ 1 行。担当の席の中で claude が入れ子に起きないため）。起こす時の claude は、この 1 行を打った時と同じ引数・folder・環境変数で起きる（1 行に書く道と起こす道は、`cli/src/command.ts` の `tpmLaunch` の同じ物を使う。起こしの印の id だけは、1 行では `uuidgen`、起こす時は roster が作る）。1 行の中身は次のとおり。`PATH=…` は、TPM 担当が `roster` を名前だけで打てるようにする。`--settings` は、Claude Code に付ける hook（下の例では `{…}` と略した。出る 1 行には全部が書いてある）: shell の命令を実行の前に `roster guard` に見せる hook（[担当のあいだの決まり](/protocol/#guard)）・session の始まりと終わりをアクターの台帳に送る hook（`roster castlist …`。castlist を設定していなければ何もしない）・メッセージを渡す hook（`roster mail …`。[担当のあいだの決まり](/protocol/#メッセージを-nats-で配る道)）。`--append-system-prompt` は、Claude Code の大本の指示（system prompt）の後ろに、TPM 担当の返事の言葉の 1 文（「画面への返事は、誰の・何への返事でも日本語で書く。…」。`cli/src/command.ts` の `REPLY_LANGUAGE`。手順書の「返事の言葉」と同じ文）を足す（下の例では略した）。手順書の 1 行だけでは、締めの返事が英語に戻ったため（t-jen6）。`<repo>` は roster を置いた場所（上の例なら `/foo/bar/roster`）に替わる。違う場所に置いたときも、`<repo>` のところだけが変わる（場所に空白などがあれば `roster start --print` が引用符も付けるので、出た 1 行をそのまま写す）。
 
 ```sh
 # skill-sets が無い（既定）
@@ -65,21 +68,21 @@ cd <folder> && PATH=<repo>/cli/bin:"$PATH" PAGETRAY_LANG=ja ARTIFACT_SHELF_LANG=
 
 ### model と effort を替える
 
-上の 1 行の `--model claude-opus-5-5 --effort medium --permission-mode bypassPermissions` は既定。替えるときは 1 行を書き替えず、環境変数 `ROSTER_MODEL`・`ROSTER_EFFORT`・`ROSTER_PERMISSION_MODE` を書いてから `roster start` を打つ。
+起こす claude の `--model claude-opus-5-5 --effort medium --permission-mode bypassPermissions` は既定。替えるときは（`--print` の 1 行も書き替えず）、環境変数 `ROSTER_MODEL`・`ROSTER_EFFORT`・`ROSTER_PERMISSION_MODE` を書いてから `roster start` を打つ。
 
 ```sh
 # いつも替える: shell の profile（~/.zshrc など）で export する。TPM 担当にも、TPM 担当が起こす担当にも効く
 export ROSTER_MODEL=claude-fable-5-2
 export ROSTER_EFFORT=medium
 
-# 1 回だけ替える: roster start の前に付ける。出る 1 行を打った TPM 担当と、その TPM 担当が起こす担当に効く
+# 1 回だけ替える: roster start の前に付ける。起きた TPM 担当と、その TPM 担当が起こす担当に効く
 ROSTER_EFFORT=high /foo/bar/roster/cli/bin/roster start
 ```
 
-`roster start` は、書いてある `ROSTER_MODEL`・`ROSTER_EFFORT`・`ROSTER_PERMISSION_MODE` を 1 行の頭（`PATH=…` の隣）にも写す。1 回だけ付けた値も TPM 担当の Claude Code の環境に入るので、TPM 担当の状態の `model` と、`roster assign` で起こす担当に、profile に書いたときと同じに効く。
+`roster start` は、書いてある `ROSTER_MODEL`・`ROSTER_EFFORT`・`ROSTER_PERMISSION_MODE` を、起こす claude の環境変数にも入れる（`--print` の 1 行では頭の `PATH=…` の隣）。1 回だけ付けた値も TPM 担当の Claude Code の環境に入るので、TPM 担当の状態の `model` と、`roster assign` で起こす担当に、profile に書いたときと同じに効く。
 
 ```sh
-# ROSTER_EFFORT=high roster start が出す 1 行（skill-sets が無いとき）
+# ROSTER_EFFORT=high roster start --print が出す 1 行（skill-sets が無いとき）
 cd <folder> && PATH=<repo>/cli/bin:"$PATH" PAGETRAY_LANG=ja ARTIFACT_SHELF_LANG=ja ROSTER_EFFORT=high claude --model claude-opus-5-5 --effort high --permission-mode bypassPermissions --settings '…' --append-system-prompt '画面への返事は…' --add-dir <repo>/skill-sets/core -- /tpm
 ```
 
