@@ -215,7 +215,7 @@ TPM 担当と、roster が起こす担当の席みなに、MCP の server を渡
 }
 ```
 
-- **渡し方**: `roster run-role`（席を起こす命令）と `roster start` が、起こすたびに合わせた設定を読み、状態の folder の `mcp/<Key>.json`（TPM 担当は `mcp/tpm.json`）に Claude Code の MCP の設定（`type: "http"`・`url`・`headersHelper` の絶対の path）を書いて、`claude` に `--mcp-config <file>` を付ける。名簿には持たせないので、設定を直せば、前に振った席も次に起こす時から効く。**動いている席は、閉じるまで前の設定のまま**（MCP を外したい時も同じ）。宣言が無ければ旗を付けない（今までの席と同じ）。
+- **渡し方**: `roster run-role`（席を起こす命令）と `roster start` が、起こすたびに合わせた設定を読み、状態の folder の `mcp/<Key>.jsonc`（TPM 担当は `mcp/tpm.jsonc`。中身は JSON。`.json` にすると、roster の命令が起こる時に `.jsonc` へ名を替え、席が読む前に消える）に Claude Code の MCP の設定（`type: "http"`・`url`・`headersHelper` の絶対の path）を書いて、`claude` に `--mcp-config <file>` を付ける。名簿には持たせないので、設定を直せば、前に振った席も次に起こす時から効く。**動いている席は、閉じるまで前の設定のまま**（MCP を外したい時も同じ）。宣言が無ければ旗を付けない（今までの席と同じ）。
 - **token**: `headersHelper` は、Claude Code がつなぐ時（session の始まり・つなぎ直し）に shell で動かす命令で、`{"Authorization": "Bearer …"}` のような字の値の JSON の object を stdout に出す。token は file から読んで stdout にだけ出し、repo・設定・引数・stderr に書かない（つながらない時の警告は stderr の頭の 1 行を写すので、roster は `Bearer` の後・JWT の形・40 字以上の英数字の並びを伏せてから写す）。
 - **止める**: `deny` の道具は、`--settings`（guard の hook）の `permissions.deny` に `mcp__<名>__<道具>` として足す。`bypassPermissions` の席でも、道具の一覧から消える。server の側の権限（つなぐ token の持ち主の役）と合わせて守る。server の版上げで道具の名が変わると、名で止める `deny` は外れるので、版上げの時に見直す。
 - **つながらない時**: `roster start`（Product Manager の terminal で強めて出す）と `roster hello`（TPM 担当・担当の名乗りの頭）が、宣言した server に `headersHelper` の header で MCP の `initialize` を送り（読むだけ。道具は呼ばない。`headersHelper` は 10 秒・server は 5 秒まで待つ）、つながらない物を警告の枠で出す。止めはしない（その席で `mcp__<名>__*` が使えないだけ）。

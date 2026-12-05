@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { composeRolesConfig } from '../src/config.ts';
 import { mcpCheckLines, mcpConfigJson, mcpConfigName, mcpDenies, mcpField, mcpWarning, probeAll, probeMcp, redact, runHeadersHelper, writeMcpConfig, type McpServer } from '../src/mcp.ts';
 import { seatMcp } from '../src/run-role.ts';
-import { State } from '../src/state.ts';
+import { migrateLegacyJson, State } from '../src/state.ts';
 
 let dir: string;
 let n = 0;
@@ -124,15 +124,22 @@ describe('Claude Code に渡す物', () => {
   });
 
   test('file の名は、名簿と同じく Key の / や # を _ に替える', () => {
-    expect(mcpConfigName('owner/repo#12')).toBe(join('mcp', 'owner_repo_12.json'));
-    expect(mcpConfigName('t-x7k2.staff')).toBe(join('mcp', 't-x7k2.staff.json'));
+    expect(mcpConfigName('owner/repo#12')).toBe(join('mcp', 'owner_repo_12.jsonc'));
+    expect(mcpConfigName('t-x7k2.staff')).toBe(join('mcp', 't-x7k2.staff.jsonc'));
+  });
+
+  test('書いた file は、ほかの roster の命令が起こる時の名の替え（migrateLegacyJson）に消されない', () => {
+    const state = new State(join(dir, `state-${n++}`));
+    const file = writeMcpConfig(state, 't-x.swe', { openmetadata: om() }) ?? '';
+    migrateLegacyJson(state.dir);
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual(mcpConfigJson({ openmetadata: om() }));
   });
 
   test('宣言があれば状態の folder に書いて path を返す。無ければ書かずに undefined', () => {
     const state = new State(join(dir, `state-${n++}`));
     expect(writeMcpConfig(state, 't-x.swe', {})).toBeUndefined();
     const file = writeMcpConfig(state, 't-x.swe', { openmetadata: om() });
-    expect(file).toBe(join(state.dir, 'mcp', 't-x.swe.json'));
+    expect(file).toBe(join(state.dir, 'mcp', 't-x.swe.jsonc'));
     expect(JSON.parse(readFileSync(file ?? '', 'utf8'))).toEqual(mcpConfigJson({ openmetadata: om() }));
   });
 });
@@ -140,7 +147,7 @@ describe('Claude Code に渡す物', () => {
 describe('seatMcp（席を起こすたびに組む）', () => {
   test('宣言があれば file と deny、無ければ旗を付けない', () => {
     const state = new State(join(dir, `state-${n++}`));
-    expect(seatMcp({ mcp: { openmetadata: om() } }, state, 't-x.swe')).toEqual({ file: join(state.dir, 'mcp', 't-x.swe.json'), deny: ['mcp__openmetadata__create_entity', 'mcp__openmetadata__patch_entity'] });
+    expect(seatMcp({ mcp: { openmetadata: om() } }, state, 't-x.swe')).toEqual({ file: join(state.dir, 'mcp', 't-x.swe.jsonc'), deny: ['mcp__openmetadata__create_entity', 'mcp__openmetadata__patch_entity'] });
     expect(seatMcp({ mcp: {} }, state, 't-y.swe')).toEqual({ deny: [] });
   });
 });

@@ -36,9 +36,9 @@ describe('buildCommand', () => {
   });
 
   test('MCP の宣言があれば、deny を settings に足し、--mcp-config を --add-dir の前に付ける', () => {
-    const mcp = { file: '/s/mcp/tpm.json', deny: ['mcp__om__patch_entity'] };
+    const mcp = { file: '/s/mcp/tpm.jsonc', deny: ['mcp__om__patch_entity'] };
     const line = buildCommand('/w', '/r', [], {}, [], mcp);
-    expect(line).toContain(`--settings ${shellQuote(guardSettings('/r/cli/bin/roster', undefined, mcp.deny))} --mcp-config /s/mcp/tpm.json --append-system-prompt`);
+    expect(line).toContain(`--settings ${shellQuote(guardSettings('/r/cli/bin/roster', undefined, mcp.deny))} --mcp-config /s/mcp/tpm.jsonc --append-system-prompt`);
     expect(line.endsWith('--add-dir /r/skill-sets/core -- /tpm')).toBe(true);
   });
 
