@@ -476,7 +476,7 @@ describe('roster push', () => {
     expect(res.code).toBe(PUSH_EXIT.pushFailed);
     expect(f.pushes()).toBe(2);
     expect(res.lines.join('\n')).toContain('git push が、打ち直しでも落ちた（確かめは通った）: ! [remote rejected]');
-    expect(r.records().at(-1)).toMatchObject({ result: 'push-failed', reason: "! [remote rejected] b -> b (cannot lock ref 'refs/heads/b')", retry: { outcome: 'push-failed' } });
+    expect(r.records().at(-1)).toMatchObject({ result: 'push-failed', reason: '! [remote rejected] b -> b (cannot lock ref \'refs/heads/b\')', retry: { outcome: 'push-failed' } });
     expect(r.records().at(-1)?.stderr).toEqual(REMOTE_REJECTED.trim().split('\n'));
   });
 

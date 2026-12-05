@@ -590,7 +590,8 @@ export function push(ctx: Context, options: PushOptions): PushResult {
       pushed = { status: 0, stdout: '', stderr: '' };
       retry = { first: gitErrorLines(first.stderr), outcome: 'already' };
       lines.push(`origin/${target} はもう ${sha.slice(0, 7)} だった（1 度目が届いていた）ので、打ち直していない`);
-    } else {
+    }
+    else {
       pushed = git(ctx, root, args);
       retry = { first: gitErrorLines(first.stderr), outcome: pushed.status === 0 ? 'pushed' : 'push-failed' };
       if (pushed.status === 0) lines.push('打ち直して通った（1 度目の出力は、記録 pushes.jsonl の retry に残した）');
