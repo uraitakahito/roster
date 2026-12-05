@@ -89,6 +89,7 @@ declare const ListUsageCommand_base: {
  * //       sentAt: new Date("TIMESTAMP"), // required
  * //       receivedAt: new Date("TIMESTAMP"), // required
  * //       clockSkew: true || false, // required
+ * //       totalInputTokens: Number("long"),
  * //     },
  * //   ],
  * //   actors: [ // UsageActors // required

@@ -116,6 +116,7 @@ export interface PutUsageCommandOutput extends PutUsageOutput, __MetadataBearer 
  * //   receivedAt: new Date("TIMESTAMP"), // required
  * //   clockSkew: true || false, // required
  * //   status: Number("int"), // required
+ * //   totalInputTokens: Number("long"),
  * // };
  *
  * ```

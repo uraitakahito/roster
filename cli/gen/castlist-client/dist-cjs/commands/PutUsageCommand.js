@@ -97,6 +97,7 @@ const schemas_0_1 = require("../schemas/schemas_0");
  * //   receivedAt: new Date("TIMESTAMP"), // required
  * //   clockSkew: true || false, // required
  * //   status: Number("int"), // required
+ * //   totalInputTokens: Number("long"),
  * // };
  *
  * ```
