@@ -19,16 +19,16 @@ beforeAll(() => {
 
 describe('readRolesConfig', () => {
   test('ファイルが無ければ既定（課題管理なし・cmux・環境の宣言なし）', () => {
-    expect(readRolesConfig(join(dir, 'nope.jsonc'))).toEqual({ tracker: 'none', transport: 'cmux', infra: {}, roles: {} });
+    expect(readRolesConfig(join(dir, 'nope.jsonc'))).toEqual({ tracker: 'none', transport: 'cmux', infra: {}, mcp: {}, roles: {} });
   });
 
   test('コメントと末尾のカンマを書いても読む', () => {
     const file = config('{\n  // 課題は GitHub の Issue に書く\n  "tracker": "github",\n  /* 連携 */ "transport": "file",\n}\n');
-    expect(readRolesConfig(file)).toEqual({ tracker: 'github', transport: 'file', infra: {}, roles: {} });
+    expect(readRolesConfig(file)).toEqual({ tracker: 'github', transport: 'file', infra: {}, mcp: {}, roles: {} });
   });
 
   test('欄が無ければ既定', () => {
-    expect(readRolesConfig(config('{ "skill-sets": ["dependabot"] }'))).toEqual({ tracker: 'none', transport: 'cmux', infra: {}, roles: {} });
+    expect(readRolesConfig(config('{ "skill-sets": ["dependabot"] }'))).toEqual({ tracker: 'none', transport: 'cmux', infra: {}, mcp: {}, roles: {} });
   });
 
   test('書いた道具と環境を返す', () => {
@@ -41,6 +41,7 @@ describe('readRolesConfig', () => {
       tracker: 'github',
       transport: 'file',
       infra: { 'apple-container': { guard: 'free', match: ['container '] }, 'aws-staging': { guard: 'pm', match: ['aws ', 'ssh staging'] } },
+      mcp: {},
       roles: {},
     });
   });
@@ -165,7 +166,7 @@ describe('readConfigSources', () => {
 describe('composeRolesConfig', () => {
   test('設定がどこにも無ければ既定（課題管理なし・cmux・環境の宣言なし）', () => {
     const config = composeRolesConfig(tree({ '': null }));
-    expect(config).toMatchObject({ transport: 'cmux', trackers: { jira: [], github: [] }, infra: {}, roles: {} });
+    expect(config).toMatchObject({ transport: 'cmux', trackers: { jira: [], github: [] }, infra: {}, mcp: {}, roles: {} });
     expect(describeTrackers(config.sources)).toBe('この folder＝無い');
   });
 

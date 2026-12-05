@@ -1,0 +1,214 @@
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { composeRolesConfig } from '../src/config.ts';
+import { mcpCheckLines, mcpConfigJson, mcpConfigName, mcpDenies, mcpField, mcpWarning, probeAll, probeMcp, redact, runHeadersHelper, writeMcpConfig, type McpServer } from '../src/mcp.ts';
+import { seatMcp } from '../src/run-role.ts';
+import { State } from '../src/state.ts';
+
+let dir: string;
+let n = 0;
+/** 設定の file（<root>/.claude/roles/config.jsonc）の path。中身は書かない。 */
+const configFileIn = (root: string): string => join(root, '.claude', 'roles', 'config.jsonc');
+const tree = (configs: Record<string, object | null>): string => {
+  const project = join(dir, `tree-${n++}`);
+  for (const [name, body] of Object.entries(configs)) {
+    mkdirSync(join(project, name, '.claude', 'roles'), { recursive: true });
+    if (body !== null) writeFileSync(configFileIn(join(project, name)), JSON.stringify(body));
+  }
+  return project;
+};
+/** 実行できる script を置く。 */
+const script = (name: string, body: string, mode = 0o755): string => {
+  const file = join(dir, `${n++}-${name}`);
+  writeFileSync(file, `#!/bin/sh\n${body}\n`);
+  chmodSync(file, mode);
+  return file;
+};
+
+/** MCP の server の代わり。Authorization が Bearer good の時だけ initialize に答える。 */
+let server: Server;
+let base: string;
+let seen: { auth?: string, body?: string }[] = [];
+
+beforeAll(async () => {
+  dir = realpathSync(mkdtempSync(join(tmpdir(), 'roster-mcp-')));
+  server = createServer((req, res) => {
+    let body = '';
+    req.on('data', (c: Buffer) => body += c.toString());
+    req.on('end', () => {
+      seen.push({ auth: req.headers.authorization, body });
+      if (req.url === '/slow') return;
+      if (req.url === '/notmcp') return res.writeHead(200).end('{"hello":"result"}');
+      if (req.url === '/rpcerror') return res.writeHead(200).end('{"jsonrpc":"2.0","id":1,"error":{"code":-32600,"message":"no result for you"}}');
+      if (req.url === '/sse') return res.writeHead(200, { 'Content-Type': 'text/event-stream' }).end('event: message\ndata: {"jsonrpc":"2.0","id":1,"result":{}}\n\n');
+      if (req.headers.authorization !== 'Bearer good') return res.writeHead(401).end();
+      res.writeHead(200, { 'Content-Type': 'application/json' }).end('{"jsonrpc":"2.0","id":1,"result":{"serverInfo":{"name":"fake"}}}');
+    });
+  });
+  await new Promise<void>(ok => server.listen(0, '127.0.0.1', ok));
+  base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+});
+
+afterAll(() => {
+  server.closeAllConnections();
+  server.close();
+});
+
+describe('mcpField', () => {
+  test('書いた server を、repo の root からの path を絶対にして返す', () => {
+    const root = tree({ '': null });
+    const servers = mcpField({ om: { url: 'http://127.0.0.1:8808/mcp', headersHelper: 'bin/h', deny: ['patch_entity', 'patch_entity'], doc: 'docs/src/mcp.md' } }, configFileIn(root));
+    expect(servers).toEqual({ om: { url: 'http://127.0.0.1:8808/mcp', headersHelper: join(root, 'bin/h'), deny: ['patch_entity'], doc: join(root, 'docs/src/mcp.md') } });
+  });
+
+  test('無ければ空。deny と doc は書かなくてよい', () => {
+    const file = configFileIn(tree({ '': null }));
+    expect(mcpField(undefined, file)).toEqual({});
+    expect(mcpField({ om: { url: 'http://localhost/mcp', headersHelper: 'h' } }, file).om?.deny).toEqual([]);
+  });
+
+  test.each([
+    [[], /mcp は \{/],
+    [{ OM: { url: 'http://127.0.0.1/mcp', headersHelper: 'h' } }, /名は英小文字/],
+    [{ om: { url: 'https://example.com/mcp', headersHelper: 'h' } }, /url は http:\/\/127\.0\.0\.1/],
+    [{ om: { url: 'http://127.0.0.1.example.com/mcp', headersHelper: 'h' } }, /url は/],
+    [{ om: { url: 'http://127.0.0.1:8808/mcp' } }, /headersHelper は、この repo の root からの path/],
+    [{ om: { url: 'http://127.0.0.1:8808/mcp', headersHelper: '/etc/h' } }, /絶対の path は書けません/],
+    [{ om: { url: 'http://127.0.0.1:8808/mcp', headersHelper: '../x/h' } }, /\.\. で外へ出られません/],
+    [{ om: { url: 'http://127.0.0.1:8808/mcp', headersHelper: 'h', deny: 'patch' } }, /deny は、道具の名/],
+    [{ om: { url: 'http://127.0.0.1:8808/mcp', headersHelper: 'h', deny: ['a b'] } }, /deny は、道具の名/],
+  ])('形が違えば止める: %j', (value, message) => {
+    expect(() => mcpField(value, configFileIn(tree({ '': null })))).toThrow(message);
+  });
+});
+
+describe('合わせる（composeRolesConfig の mcp）', () => {
+  test('同じ名を、違う headersHelper の file（別の repo の bin/h）で宣言したら止める', () => {
+    const project = tree({
+      '': { folders: ['glossary', 'other'] },
+      'glossary': { mcp: { om: { url: 'http://127.0.0.1:8808/mcp', headersHelper: 'bin/h' } } },
+      'other': { mcp: { om: { url: 'http://127.0.0.1:8808/mcp', headersHelper: 'bin/h' } } },
+    });
+    expect(() => composeRolesConfig(project)).toThrow(/mcp\.om を glossary・other が違う url か headersHelper で宣言/);
+  });
+
+  test('同じ名・同じ url と file なら、deny を足し合わせる', () => {
+    const project = tree({
+      '': { mcp: { om: { url: 'http://127.0.0.1:8808/mcp', headersHelper: 'g/bin/h', deny: ['patch_entity'] } }, folders: ['g'] },
+      'g': { mcp: { om: { url: 'http://127.0.0.1:8808/mcp', headersHelper: 'bin/h', deny: ['create_entity', 'patch_entity'], doc: 'docs/mcp.md' } } },
+    });
+    expect(composeRolesConfig(project).mcp.om).toEqual({ url: 'http://127.0.0.1:8808/mcp', headersHelper: join(project, 'g', 'bin/h'), deny: ['patch_entity', 'create_entity'], doc: join(project, 'g', 'docs/mcp.md'), from: ['この folder', 'g'], files: [join(project, '.claude', 'roles', 'config.jsonc'), join(project, 'g', '.claude', 'roles', 'config.jsonc')] });
+  });
+
+  test('同じ file を指す宣言は、deny を足し合わせて 1 つにする', () => {
+    const project = tree({ '': { folders: ['g'] }, 'g': { mcp: { om: { url: 'http://127.0.0.1:8808/mcp', headersHelper: 'bin/h', deny: ['patch_entity'], doc: 'docs/mcp.md' } } } });
+    const { mcp } = composeRolesConfig(project);
+    expect(mcp).toEqual({ om: { url: 'http://127.0.0.1:8808/mcp', headersHelper: join(project, 'g', 'bin/h'), deny: ['patch_entity'], doc: join(project, 'g', 'docs/mcp.md'), from: ['g'], files: [join(project, 'g', '.claude', 'roles', 'config.jsonc')] } });
+  });
+
+  test('宣言が無ければ空', () => {
+    expect(composeRolesConfig(tree({ '': { tracker: 'none' } })).mcp).toEqual({});
+  });
+});
+
+const om = (over: Partial<McpServer> = {}): McpServer => ({ url: 'http://127.0.0.1:8808/mcp', headersHelper: '/r/g/bin/om h', deny: ['create_entity', 'patch_entity'], ...over });
+
+describe('Claude Code に渡す物', () => {
+  test('--mcp-config の JSON（headersHelper は shell が読むので引用する）と deny の並び', () => {
+    expect(mcpConfigJson({ openmetadata: om() })).toEqual({ mcpServers: { openmetadata: { type: 'http', url: 'http://127.0.0.1:8808/mcp', headersHelper: '\'/r/g/bin/om h\'' } } });
+    expect(mcpDenies({ openmetadata: om(), x: om({ deny: [] }) })).toEqual(['mcp__openmetadata__create_entity', 'mcp__openmetadata__patch_entity']);
+  });
+
+  test('file の名は、名簿と同じく Key の / や # を _ に替える', () => {
+    expect(mcpConfigName('owner/repo#12')).toBe(join('mcp', 'owner_repo_12.json'));
+    expect(mcpConfigName('t-x7k2.staff')).toBe(join('mcp', 't-x7k2.staff.json'));
+  });
+
+  test('宣言があれば状態の folder に書いて path を返す。無ければ書かずに undefined', () => {
+    const state = new State(join(dir, `state-${n++}`));
+    expect(writeMcpConfig(state, 't-x.swe', {})).toBeUndefined();
+    const file = writeMcpConfig(state, 't-x.swe', { openmetadata: om() });
+    expect(file).toBe(join(state.dir, 'mcp', 't-x.swe.json'));
+    expect(JSON.parse(readFileSync(file ?? '', 'utf8'))).toEqual(mcpConfigJson({ openmetadata: om() }));
+  });
+});
+
+describe('seatMcp（席を起こすたびに組む）', () => {
+  test('宣言があれば file と deny、無ければ旗を付けない', () => {
+    const state = new State(join(dir, `state-${n++}`));
+    expect(seatMcp({ mcp: { openmetadata: om() } }, state, 't-x.swe')).toEqual({ file: join(state.dir, 'mcp', 't-x.swe.json'), deny: ['mcp__openmetadata__create_entity', 'mcp__openmetadata__patch_entity'] });
+    expect(seatMcp({ mcp: {} }, state, 't-y.swe')).toEqual({ deny: [] });
+  });
+});
+
+describe('確かめる（probeMcp・runHeadersHelper）', () => {
+  const env = { PATH: process.env.PATH };
+
+  test('headersHelper の header で initialize を送り、答えればつながる', async () => {
+    seen = [];
+    const helper = script('good', `printf '{"Authorization": "Bearer good"}'`);
+    expect(await probeMcp(om({ url: `${base}/mcp`, headersHelper: helper }), env)).toEqual({ ok: true });
+    expect(seen[0]?.auth).toBe('Bearer good');
+    expect(JSON.parse(seen[0]?.body ?? '{}')).toMatchObject({ method: 'initialize' });
+  });
+
+  test('つながらない訳を 1 行で返す（token の値は書かない）', async () => {
+    const bad = script('bad', `printf '{"Authorization": "Bearer secret-value"}'`);
+    const r401 = await probeMcp(om({ url: `${base}/mcp`, headersHelper: bad }), env);
+    expect(r401).toEqual({ ok: false, reason: `${base}/mcp が 401 を返しました（token が違う・期限切れ・取り消された）` });
+    expect(JSON.stringify(r401)).not.toContain('secret-value');
+    const good = script('good', `printf '{"Authorization": "Bearer good"}'`);
+    expect(await probeMcp(om({ url: `${base}/notmcp`, headersHelper: good }), env)).toEqual({ ok: false, reason: `${base}/notmcp の答えが MCP の initialize の答えではありません` });
+    expect((await probeMcp(om({ url: 'http://127.0.0.1:1/mcp', headersHelper: good }), env)).ok).toBe(false);
+    expect(await probeMcp(om({ url: `${base}/rpcerror`, headersHelper: good }), env)).toEqual({ ok: false, reason: `${base}/rpcerror が initialize を断りました: no result for you` });
+    expect(await probeMcp(om({ url: `${base}/sse`, headersHelper: good }), env)).toEqual({ ok: true });
+  });
+
+  test('headersHelper が無い・動かせない・落ちる・JSON でない', () => {
+    expect(runHeadersHelper(join(dir, 'nope'), env)).toEqual({ reason: `headersHelper の file がありません: ${join(dir, 'nope')}` });
+    const noexec = script('noexec', 'true', 0o644);
+    expect(runHeadersHelper(noexec, env)).toEqual({ reason: `headersHelper の file を動かせません（実行の権限が無い）: ${noexec}` });
+    expect(runHeadersHelper(script('fail', 'echo "token の file が読めない: /x/token" >&2; exit 1'), env)).toEqual({ reason: 'headersHelper が 1 で終わりました: token の file が読めない: /x/token' });
+    const leaky = runHeadersHelper(script('leaky', 'echo "+ printf Bearer eyJhbGciOiJSUzI1NiJ9.payload-part.sig" >&2; exit 1'), env);
+    expect(leaky).toEqual({ reason: 'headersHelper が 1 で終わりました: + printf Bearer ***' });
+    const notjson = script('notjson', 'echo Bearer x');
+    expect(runHeadersHelper(notjson, env)).toEqual({ reason: `headersHelper の出力が、字の値の JSON の object ではありません: ${notjson}` });
+  });
+});
+
+describe('redact', () => {
+  test('Bearer の後と、長い英数字の並びを伏せる。短い語と path は残す', () => {
+    expect(redact('Authorization: Bearer abc.def')).toBe('Authorization: Bearer ***');
+    const jwt = ['header-part', 'payload-part', 'sig'].join('.');
+    expect(redact(`token=${jwt} end`)).toBe('token=*** end');
+    expect(redact(`key=${'a'.repeat(40)} end`)).toBe('key=*** end');
+    expect(redact('om-mcp-headers: token の file が読めない: /Users/me/.config/glossary/openmetadata-reader-token（docs/src/mcp.md）'))
+      .toBe('om-mcp-headers: token の file が読めない: /Users/me/.config/glossary/openmetadata-reader-token（docs/src/mcp.md）');
+  });
+});
+
+describe('警告と roster mcp check', () => {
+  test('みなつながれば、警告は出さない', () => {
+    expect(mcpWarning({ om: om() }, [['om', { ok: true }]])).toEqual([]);
+    expect(mcpCheckLines({ om: om() }, [['om', { ok: true }]])).toEqual({ lines: ['om: つながる（http://127.0.0.1:8808/mcp・止める道具 2）'], code: 0 });
+  });
+
+  test('つながらない server を、訳・宣言・設定の仕方の頁と並べる', () => {
+    const lines = mcpWarning({ om: om({ from: ['../glossary'], files: ['/r/g/.claude/roles/config.jsonc'], doc: '/r/g/docs/src/mcp.md' }) }, [['om', { ok: false, reason: 'headersHelper が 1 で終わりました' }]]);
+    expect(lines[1]).toBe('⚠ 警告: MCP の server につながりません: om');
+    expect(lines).toContain('  om: headersHelper が 1 で終わりました');
+    expect(lines).toContain('    この席の Claude Code では mcp__om__* の道具が使えません（ほかは動く）。');
+    expect(lines).toContain('    宣言: /r/g/.claude/roles/config.jsonc の mcp.om（url http://127.0.0.1:8808/mcp・headersHelper /r/g/bin/om h）');
+    expect(lines).toContain('    設定の仕方（token の置き場・server の起こし方）: /r/g/docs/src/mcp.md');
+    expect(mcpCheckLines({ om: om() }, [['om', { ok: false, reason: 'x' }]]).code).toBe(1);
+  });
+
+  test('宣言が無ければ、check は 0 で 1 行', async () => {
+    expect(await probeAll({}, {})).toEqual([]);
+    expect(mcpCheckLines({}, [])).toEqual({ lines: ['MCP の宣言（config.jsonc の mcp）がありません。席に MCP の server を渡していません'], code: 0 });
+  });
+});

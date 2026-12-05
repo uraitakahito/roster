@@ -4,6 +4,7 @@ import { modelStatus, ROLES, WAIT } from '../protocol.ts';
 import { isRepoSeat, readRole, requireSelf, requireTpm, subjectOf, writeRole } from '../roster.ts';
 import { auditorHello } from './audit.ts';
 import { castlistHello, sweep } from './castlist.ts';
+import { mcpWarning, probeAll } from '../mcp.ts';
 import { TpmError } from '../skill-sets.ts';
 import { issueTracker } from './issue.ts';
 import { paint } from './launch.ts';
@@ -18,6 +19,7 @@ import { leadReviews } from '../reviews.ts';
  * 名乗る。$ROSTER_KEY が無ければ TPM 担当の名乗り（tpmHello）。
  * 担当なら、状態を出し、名簿に自分の宛先と時刻を書き、受け持ちを返す。担当の model と effort は roster assign が決めたので、旗は受けない。
  * castlist を設定していれば、名乗りを castlist に送り、`アクター: <名>` の行を頭に出す（castlist が止まっていれば、名乗らずに止まる）。設定していなければ、警告の枠を頭に出す。
+ * 設定の mcp 欄で宣言した MCP の server につながらなければ、その警告の枠も頭に出す（mcp.ts の mcpWarning。名乗りは止めない）。
  */
 export async function hello(ctx: Context, options: { model?: string, effort?: string } = {}): Promise<string[]> {
   if (!envOf(ctx.env, 'KEY')) return await tpmHello(ctx, options);
@@ -26,7 +28,7 @@ export async function hello(ctx: Context, options: { model?: string, effort?: st
   }
   const record = requireSelf(ctx);
   const tpm = record.role === 'auditor' ? undefined : requireTpm(ctx);
-  const actor = await castlistHello(ctx);
+  const actor = [...await castlistHello(ctx), ...mcpWarning(ctx.config.mcp, await probeAll(ctx.config.mcp, ctx.env))];
   if (tpm === undefined) return [...actor, ...auditorHello(ctx, record)];
   record.address = ctx.seats.whoami();
   record.helloAt = ctx.now().toISOString();

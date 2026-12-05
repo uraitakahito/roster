@@ -3,6 +3,7 @@
 // skill-sets の欄は skill-sets.ts が読む。旗・既定と合わせて決めるのは担当を起こす所（commands/tpm-side.ts）。
 import { existsSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { composeMcp, mcpField, type McpServer } from './mcp.ts';
 import type { RoleName, RoleSettings } from './protocol.ts';
 import { shellQuote } from './shell.ts';
 import { readConfig, readSkillSets, TpmError } from './skill-sets.ts';
@@ -49,6 +50,8 @@ export interface FileConfig {
   tracker: Tracker
   transport: Transport
   infra: Record<string, InfraEnv>
+  /** 担当の席に渡す MCP の server（名 → server）。書かなければ渡さない。 */
+  mcp: Record<string, McpServer>
   /** 起こす担当ごとの model・effort・permissionMode（書いた欄だけ。無い欄は既定）。 */
   roles: Partial<Record<RoleName, Partial<RoleSettings>>>
   /** アクターの台帳（castlist）の URL。書かなければ castlist に何も送らない。 */
@@ -86,6 +89,8 @@ export interface RolesConfig {
   /** 道具ごとの、宣言した設定（集めた順）。 */
   trackers: Record<RecordingTracker, ConfigSource[]>
   infra: Record<string, InfraEnv>
+  /** 担当の席に渡す MCP の server（集めた設定を名ごとに合わせた物。mcp.ts の composeMcp）。 */
+  mcp: Record<string, McpServer>
   /** 起こす担当ごとの model・effort・permissionMode（project の folder の設定に書いた欄だけ）。 */
   roles: Partial<Record<RoleName, Partial<RoleSettings>>>
   /** アクターの台帳（castlist）の URL（project の folder の設定だけ。$ROSTER_CASTLIST_URL が勝つ。castlist.ts の castlistUrl）。 */
@@ -136,6 +141,7 @@ function fileConfig(config: Record<string, unknown>, configFile: string): FileCo
     tracker: oneOf(config.tracker, TRACKERS, 'none', 'tracker', configFile),
     transport: oneOf(config.transport, TRANSPORTS, 'cmux', 'transport', configFile),
     infra: infraField(config.infra, configFile),
+    mcp: mcpField(config.mcp, configFile),
     roles: rolesField(config, configFile),
     ...castlistField(config.castlist, configFile),
     ...fourKeysField(config['four-keys'], configFile),
@@ -267,6 +273,7 @@ const strictest = (a: Guard, b: Guard): Guard => GUARDS.indexOf(a) >= GUARDS.ind
 /**
  * project の folder とその直下の folder の設定を合わせる。
  * 課題管理: 道具ごとに、宣言した設定を覚える（none は足さない）。infra: 環境の名前ごとに合わせ、同じ名前は match を足して厳しい方の手続きにする。
+ * mcp: 名ごとに合わせ、同じ名は deny を足し合わせる（mcp.ts の composeMcp）。
  * 連携・担当の既定・castlist・メッセージを配る道: project の folder の設定だけ（直下の folder の値は読まない）。
  */
 export function composeRolesConfig(project: string): RolesConfig {
@@ -287,6 +294,7 @@ export function composeRolesConfig(project: string): RolesConfig {
     transport: own.config.transport,
     trackers: { jira: declared('jira'), github: declared('github') },
     infra,
+    mcp: composeMcp(sources, sourceLabel),
     roles: own.config.roles,
     ...(own.config.castlist === undefined ? {} : { castlist: own.config.castlist }),
     ...(own.config.fourKeys === undefined ? {} : { fourKeys: own.config.fourKeys }),

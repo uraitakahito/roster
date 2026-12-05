@@ -35,6 +35,13 @@ describe('buildCommand', () => {
     expect(buildCommand('/w', '/r', [], { ROSTER_MODEL: '', ROSTER_EFFORT: 'high' })).toMatch(/^cd \/w && PATH=\/r\/cli\/bin:"\$PATH" PAGETRAY_LANG=ja ARTIFACT_SHELF_LANG=ja ROSTER_EFFORT=high claude --model claude-opus-5-5 --effort high /);
   });
 
+  test('MCP の宣言があれば、deny を settings に足し、--mcp-config を --add-dir の前に付ける', () => {
+    const mcp = { file: '/s/mcp/tpm.json', deny: ['mcp__om__patch_entity'] };
+    const line = buildCommand('/w', '/r', [], {}, [], mcp);
+    expect(line).toContain(`--settings ${shellQuote(guardSettings('/r/cli/bin/roster', undefined, mcp.deny))} --mcp-config /s/mcp/tpm.json --append-system-prompt`);
+    expect(line.endsWith('--add-dir /r/skill-sets/core -- /tpm')).toBe(true);
+  });
+
   test('空白を含む道も引用する', () => {
     expect(buildCommand('/my work', '/my repo', [], {})).toBe(
       `cd '/my work' && ${head('/my repo')} --add-dir '/my repo/skill-sets/core' -- /tpm`,
