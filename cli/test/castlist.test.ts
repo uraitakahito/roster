@@ -155,7 +155,7 @@ describe('MCP の server につながらない時の警告（設定の mcp 欄�
     expect(mcp).toContain(HEAD);
     expect(mcp).toContain(`  om: headersHelper の file がありません: ${join(w.project, 'bin', 'nope')}`);
     expect(mcp).toContain(`    設定の仕方（token の置き場・server の起こし方）: ${join(w.project, 'docs', 'mcp.md')}`);
-    expect(line).toContain(`--mcp-config ${join(w.tpm.state.dir, 'mcp', 'tpm.json')}`);
+    expect(line).toContain(`--mcp-config ${join(w.tpm.state.dir, 'mcp', 'tpm.jsonc')}`);
     expect(line).toContain('mcp__om__patch_entity');
   });
 

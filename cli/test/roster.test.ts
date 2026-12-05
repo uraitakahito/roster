@@ -493,9 +493,9 @@ describe('run-role', () => {
 
   test('MCP の宣言から組んだ物があれば、--mcp-config を --add-dir の前に付け、deny を settings に足す', () => {
     const record = { key: 't-x.swe', role: 'software-engineer' as const, title: 'SWE', cwd: '/p', addDirs: ['/r/skill-sets/core'], ...ROLES['software-engineer'].defaults };
-    const args = claudeArgs(record, '/r', { file: '/s/mcp/t-x.swe.json', deny: ['mcp__om__patch_entity'] });
+    const args = claudeArgs(record, '/r', { file: '/s/mcp/t-x.swe.jsonc', deny: ['mcp__om__patch_entity'] });
     expect(JSON.parse(args[1] ?? '')).toMatchObject({ permissions: { deny: ['mcp__om__patch_entity'] } });
-    expect(args.slice(args.indexOf('--mcp-config'), args.indexOf('--add-dir'))).toEqual(['--mcp-config', '/s/mcp/t-x.swe.json']);
+    expect(args.slice(args.indexOf('--mcp-config'), args.indexOf('--add-dir'))).toEqual(['--mcp-config', '/s/mcp/t-x.swe.jsonc']);
     expect(claudeArgs(record, '/r')).not.toContain('--mcp-config');
     expect(JSON.parse(claudeArgs(record, '/r')[1] ?? '')).not.toHaveProperty('permissions');
   });

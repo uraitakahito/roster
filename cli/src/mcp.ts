@@ -97,8 +97,12 @@ export function mcpDenies(mcp: Record<string, McpServer>): string[] {
   return Object.entries(mcp).flatMap(([name, s]) => s.deny.map(tool => `mcp__${name}__${tool}`));
 }
 
-/** 状態の folder の中の、MCP の設定の file の名（席ごと。TPM 担当は tpm）。名簿の file と同じく、Key の / や # は _ に替える（roster.ts の fileOf）。 */
-export const mcpConfigName = (key: string): string => join('mcp', `${key.replaceAll(/[^A-Za-z0-9._-]/g, '_')}.json`);
+/**
+ * 状態の folder の中の、MCP の設定の file の名（席ごと。TPM 担当は tpm）。名簿の file と同じく、Key の / や # は _ に替える（roster.ts の fileOf）。
+ * 拡張子は .jsonc（中身は JSON）。.json にすると、ほかの roster の命令が起こる時の migrateLegacyJson（state.ts）が .jsonc に名を替え、
+ * 席の Claude Code が読む前に file が消える（roster#394 の後、新しい席が「MCP config file not found」で起きなかった）。Claude Code は名を見ずに中身を読む。
+ */
+export const mcpConfigName = (key: string): string => join('mcp', `${key.replaceAll(/[^A-Za-z0-9._-]/g, '_')}.jsonc`);
 
 /** 宣言が 1 つ以上あれば、状態の folder に MCP の設定を書いて、その file の path を返す（無ければ undefined。旗を付けない）。 */
 export function writeMcpConfig(state: { dir: string, write: (name: string, value: unknown) => void }, key: string, mcp: Record<string, McpServer>): string | undefined {
