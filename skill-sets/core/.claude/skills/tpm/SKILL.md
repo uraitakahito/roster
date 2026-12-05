@@ -101,7 +101,7 @@ disable-model-invocation: true
    - `--issue` は課題管理の課題があるときだけ。付けると、担当のメッセージのたびに課題へ記録が書かれる（protocol.md の「記録」）。記録の先は Key の形で決まり（`roster hello` の「課題管理」の行）、`roster assign` が `課題の記録:` の行に出す。その Key の道具を宣言した設定が無ければ、読んだ設定を並べて止まる。Jira の課題は、担当が名乗った時と続きの【brief】の時に、To Do・未着手なら命令が「進行中」にする。`課題を進行中にできませんでした` と出たら（担当は起きている）、認証切れなら Product Manager に login を頼み（`roster wait pm "acli の login" --hand`）、済んだら `roster issue start <Key>` で打ち直す。
    - `--cwd` は担当を起こす folder（付けなければ、あなたを起こした folder）。信頼済みの folder にする。**下の repo をいくつも触る課題は、`--cwd` を付けずに、あなたを起こした folder で起こす**（設定を集めた repo を、みな同じ席から触れる。`folders` で集めた外の repo（`../authzdesk` など）は、その worktree も外に置かれる）。1 つの repo で済む課題は、その repo を `--cwd` にしてよい。どちらでも、合わせた設定（課題管理・infra の守り・skill-sets）は同じに効く。`roster assign` は起こした folder を `folder:` の行に出す。
    - 担当が動いているときに添える一言は `--note "<一言>"`。
-   - `--mcp <名>` は、設定の `mcp` 欄で `optIn` の MCP の server（書く口。今は `openmetadata-write`: 用語集の正本 OpenMetadata の用語を直す）を、その席にだけ渡す。**用語を直す課題（依頼書に用語の直しがある）の Software Engineer 担当の席にだけ付ける**。名簿に残り、起こし直しでも続く。動いている席に続きの【brief】で付けた時は、起こし直すまで道具が出ない。TPM 担当・Staff Engineer 担当の席には付けられない。
+   - `--mcp <名>` は、設定の `mcp` 欄で `optIn` の MCP の server（書く口。今は `openmetadata-write`: 用語集の正本 OpenMetadata の用語を直す）を、その席にだけ渡す。**用語を直す課題（依頼書に用語の直しがある）の Software Engineer 担当の席にだけ付ける**。名簿に残り、起こし直しでも続く。動いている席に続きの【brief】で付けた時は、起こし直すまで道具が出ない。TPM 担当・Staff Engineer 担当の席には付けられない。用語の直しが済んで、同じ席に別の課題を振る時は `--no-mcp` で許しを外す。
    - Key（`--issue` があればそれ）が Jira・GitHub の Issue の形なら、`roster assign` は振るたびに課題を読み、写しのページを置いて URL を担当に渡す（続きの【brief】でも作り直す）。読めなければ、担当を起こさずに止まる。認証を直すか、Product Manager に中身を貼ってもらって依頼書に写したうえで、`--no-issue-copy "<訳>"` を付けて振り直す（訳は担当に届く）。
 3. `roster assign` は、新しい担当が名乗るまで 90 秒待ち、結果を返す:
    - 「名乗った」: そのまま続ける。

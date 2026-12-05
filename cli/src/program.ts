@@ -108,6 +108,7 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
     .option('--no-issue-copy <訳>', '課題（Jira・GitHub の Issue の Key）の写しのページを作らずに振る。訳は担当に届く')
     .option('--seats <数>', 'Tech Lead 担当が起こしてよい repo の席の数の上限（--role tech-lead だけ。Product Manager が計画で通した数）')
     .option('--mcp <名...>', '許した席にだけ渡す MCP の server（設定の mcp 欄で optIn の物）。名簿に残り、起こし直しでも続く')
+    .option('--no-mcp', '名簿の MCP の許し（--mcp）を外す（用語の直しが済んだ席を別の課題に移す時）')
     .option('--wait <秒>', '起こした担当の roster hello を待つ秒（0 なら待たない）', '90')
     .action(async (key: string, { issueCopy, seats, ...options }: Omit<AssignOptions, 'wait' | 'role' | 'noIssueCopy' | 'seats'> & { wait: string, role: string, issueCopy: true | string, seats?: string }) => {
       if (!(ROLE_NAMES as string[]).includes(options.role)) throw new TpmError(`--role は ${ROLE_NAMES.join('・')} のどれかにしてください`);

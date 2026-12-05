@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { accessSync, constants, existsSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, normalize, relative, sep } from 'node:path';
 import type { ConfigSource } from './config.ts';
-import { shellQuote } from './shell.ts';
+import { shellQuote, splitCommands } from './shell.ts';
 import { TpmError } from './skill-sets.ts';
 
 /** MCP の server 1 つ。path は絶対（宣言した設定の repo の root から作る）。 */
@@ -126,15 +126,37 @@ export function mcpDenies(servers: Record<string, McpServer>, all: Record<string
   return [...tools, ...files];
 }
 
-/** 宣言した守る file（~/ のまま）と、守る file を持つ server の headersHelper（Bash から動かすと値が会話に出るため）。 */
+/** 宣言した守る file（~/ のまま）。 */
 export function protectedFiles(mcp: Record<string, McpServer>): string[] {
   return [...new Set(Object.values(mcp).flatMap(s => s.protect ?? []))];
 }
 
-/** 守る file か、その server の headersHelper の名を、命令の字に含むか（guard が Bash・Monitor の命令に当てる。字を替えれば回れる）。当たった字を返す。 */
+/** headersHelper を包んで動かす命令（この次の語が動かす file）。 */
+const RUNNERS = new Set(['sh', 'bash', 'zsh', 'dash', 'env', 'exec', 'source', '.', 'command', 'nohup', 'time']);
+
+/** 単純な命令 1 つが、file を動かすか（頭の語か、包む命令の次の旗でない語が、その名で終わる）。shellcheck・git add などの名指しは動かすに数えない。 */
+function runs(words: string[], name: string): boolean {
+  const ends = (w: string | undefined): boolean => w !== undefined && (w === name || w.endsWith(`/${name}`));
+  if (ends(words[0])) return true;
+  let i = 0;
+  while (i < words.length && RUNNERS.has(basename(words[i] ?? ''))) {
+    i++;
+    while (i < words.length && ((words[i] ?? '').startsWith('-') || /^[A-Za-z_][A-Za-z0-9_]*=/.test(words[i] ?? ''))) i++;
+    if (ends(words[i])) return true;
+  }
+  return false;
+}
+
+/**
+ * 守る file の名を命令の字のどこかに含むか、守る file を持つ server の headersHelper を動かす命令か（guard が Bash・Monitor の命令に当てる。字を替えれば回れる）。当たった字を返す。
+ * headersHelper は動かす形だけを止める（script を直す・見る shellcheck・git add・git show などは通す。review-10 の指摘 1）。
+ */
 export function touchesProtected(command: string, mcp: Record<string, McpServer>): string | undefined {
-  const words = Object.values(mcp).filter(s => (s.protect ?? []).length > 0).flatMap(s => [...(s.protect ?? []).map(p => basename(p)), basename(s.headersHelper)]);
-  return words.find(w => command.includes(w));
+  const guarded = Object.values(mcp).filter(s => (s.protect ?? []).length > 0);
+  const file = guarded.flatMap(s => (s.protect ?? []).map(p => basename(p))).find(w => command.includes(w));
+  if (file !== undefined) return file;
+  const commands = splitCommands(command);
+  return guarded.map(s => basename(s.headersHelper)).find(name => commands.some(words => runs(words, name)));
 }
 
 /**

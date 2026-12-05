@@ -124,6 +124,13 @@ describe('optIn と protect', () => {
     expect(touchesProtected('/r/g/bin/om-mcp-write-headers | jq .', { read, write })).toBe('om-mcp-write-headers');
     expect(touchesProtected('cat ~/.config/g/reader-token', { read, write })).toBeUndefined();
     expect(touchesProtected('/r/g/bin/om h', { read, write })).toBeUndefined();
+    // headersHelper は動かす形だけを止める。直す・見る命令は通す（review-10 の指摘 1）
+    expect(touchesProtected('sh /r/g/bin/om-mcp-write-headers', { read, write })).toBe('om-mcp-write-headers');
+    expect(touchesProtected('cd /r/g && bin/om-mcp-write-headers', { read, write })).toBe('om-mcp-write-headers');
+    expect(touchesProtected('env A=1 bash -x bin/om-mcp-write-headers', { read, write })).toBe('om-mcp-write-headers');
+    for (const ok of ['shellcheck bin/om-mcp-write-headers', 'git add bin/om-mcp-write-headers', 'git show HEAD:bin/om-mcp-write-headers', 'rg PAT bin/om-mcp-write-headers']) {
+      expect(touchesProtected(ok, { read, write })).toBeUndefined();
+    }
   });
 
   test('roster mcp check: optIn の server は確かめずに、許した席だけに渡すと出す', () => {

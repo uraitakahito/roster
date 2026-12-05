@@ -182,8 +182,8 @@ export interface AssignOptions {
   noIssueCopy?: string
   /** Tech Lead 担当が起こしてよい repo の席の数の上限（--role tech-lead だけ）。 */
   seats?: number
-  /** 許した席にだけ渡す MCP の server の名（設定の mcp 欄で optIn の物）。 */
-  mcp?: string[]
+  /** 許した席にだけ渡す MCP の server の名（設定の mcp 欄で optIn の物）。false は許しを外す（--no-mcp）。 */
+  mcp?: string[] | false
   /** 起こした担当の roster hello を待つ秒。0 なら待たない。 */
   wait: number
 }
@@ -229,7 +229,7 @@ async function assignSeat(ctx: Context, subjectKey: string, options: AssignOptio
     if (options.role !== 'tech-lead') throw new TpmError('--seats は --role tech-lead だけに付ける（Tech Lead 担当が起こしてよい repo の席の数の上限）');
     if (!Number.isInteger(options.seats) || options.seats < 1) throw new TpmError('--seats は 1 以上の整数にしてください（Product Manager が計画で通した repo の席の数）');
   }
-  if (options.mcp !== undefined) assertMcpOptIn(ctx, options.role, options.mcp);
+  if (options.mcp !== undefined && options.mcp !== false) assertMcpOptIn(ctx, options.role, options.mcp);
   const subject = options.role === STAFF ? staffSubject(ctx, subjectKey) : undefined;
   // 名簿の Key。Staff Engineer 担当の席だけ、課題の Key と違う。
   const key = subject === undefined ? subjectKey : staffKey(subjectKey);
@@ -260,8 +260,13 @@ async function assignSeat(ctx: Context, subjectKey: string, options: AssignOptio
     // 席の数の上限は、続きの依頼書でも替えられる（計画が通って数が決まった時）。名簿には、下の brief が書く。
     if (options.seats !== undefined) existing.seats = options.seats;
     // 許す MCP の server も、続きの依頼書で足せる。動いている席には、起こし直すまで出ない。
-    const mcpNote = options.mcp === undefined ? [] : [`書く MCP: ${options.mcp.join('・')} を許した（名簿に残した。動いている席には、起こし直すまで道具が出ない）`];
-    if (options.mcp !== undefined) existing.mcp = [...new Set([...existing.mcp ?? [], ...options.mcp])];
+    const mcpNote = options.mcp === undefined
+      ? []
+      : options.mcp === false
+        ? ['書く MCP: 許しを外した（名簿から消した。動いている席は、起こし直すまで道具が残る）']
+        : [`書く MCP: ${options.mcp.join('・')} を許した（名簿に残した。動いている席には、起こし直すまで道具が出ない）`];
+    if (options.mcp === false) delete existing.mcp;
+    else if (options.mcp !== undefined) existing.mcp = [...new Set([...existing.mcp ?? [], ...options.mcp])];
     // 送る前の検査を通ってから、頼みを依頼書にする（止まった回に、渡した事にしない）。
     const url = subject === undefined ? options.brief ?? '' : await putStaffBrief(ctx, subject, asks);
     const sent = await brief(ctx, existing, url, options.note, settled === undefined || choice === undefined ? undefined : { text: settled, choice });
@@ -300,7 +305,7 @@ async function assignSeat(ctx: Context, subjectKey: string, options: AssignOptio
   // Tech Lead 担当の起こし直しで --seats が無ければ、前の行の上限を受け継ぐ（Product Manager が計画で通した数を、起こし直しで失わない）。
   const seats = options.seats ?? (options.role === 'tech-lead' && existing?.role === 'tech-lead' ? existing.seats : undefined);
   // 起こし直しで --mcp が無ければ、前の行の許しを受け継ぐ（同じ役割の時だけ）。
-  const mcp = options.mcp ?? (existing?.role === options.role ? existing?.mcp : undefined);
+  const mcp = options.mcp === false ? undefined : options.mcp ?? (existing?.role === options.role ? existing?.mcp : undefined);
   const record: RoleRecord = {
     key,
     role: options.role,

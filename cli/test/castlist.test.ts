@@ -202,6 +202,14 @@ describe('許した席にだけ渡す MCP の server（optIn）と、守る file
     expect(requireRole(w.tpm, 't-x7k2').mcp).toEqual(['om-write']);
   });
 
+  test('--no-mcp は、起こし直しで名簿の許しを外す（受け継がない）', async () => {
+    const w = world(config);
+    await assign(w.tpm, 't-x7k2', { ...SE, mcp: ['om-write'] });
+    await close(w.tpm, 't-x7k2');
+    await assign(w.tpm, 't-x7k2', { ...SE, mcp: ['om-write'] });
+    expect(requireRole(w.tpm, 't-x7k2').mcp).toEqual(['om-write']);
+  });
+
   test('許した席の hello は書く側も確かめて 1 行を出す。許していない席と TPM 担当と roster start は、書く側の headersHelper を動かさない', async () => {
     const w = world(config);
     const readRan = helperIn(w, 'read');
