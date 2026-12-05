@@ -18,8 +18,9 @@ import { messagesUrl, pagesUrl } from './store.ts';
 import type { Context } from '../context.ts';
 import { envOf } from '../env.ts';
 import { sendStarted, startedOf } from '../four-keys.ts';
-import { pinnedImage, sameImage, type PinnedName } from '../images.ts';
+import { pinnedImage, readPinned, sameImage, type PinnedName } from '../images.ts';
 import { TpmError } from '../skill-sets.ts';
+import { compare, tagVersion, upgradeSteps, versionNote as upgradeNote, type Running, type Target } from '../upgrade-steps.ts';
 
 /** 外の物とのつなぎ（試験で替える）。 */
 export interface SetupDeps {
@@ -95,6 +96,8 @@ interface Row {
   blocked?: string
   /** 前の名で動かしている時の、その名。 */
   legacy?: string
+  /** 版が違う時の、上げる物と、注を差し込む位置（番号は上げる順が決まってから付ける）。 */
+  upgrade?: { target: Target, at: number }
 }
 
 /** 唯一の sudo の手（#2）。 */
@@ -111,17 +114,40 @@ const notFound = (stderr: string): boolean => /not found/i.test(stderr);
 type Probe<T> = { kind: 'ok', value: T } | { kind: 'missing' } | { kind: 'unreadable', why: string };
 
 /** container を見る（読むだけ）。 */
-function inspectContainer(ctx: Pick<Context, 'exec'>, name: string): Probe<{ running: boolean, reference: string }> {
+function inspectContainer(ctx: Pick<Context, 'exec'>, name: string): Probe<{ running: boolean, reference: string, env: string[] }> {
   const r = exec(ctx, ['inspect', name]);
   if (r.status !== 0) return notFound(r.stderr) ? { kind: 'missing' } : { kind: 'unreadable', why: `container inspect ${name}: ${(r.stderr || r.stdout).trim()}` };
   try {
-    const [first] = JSON.parse(r.stdout) as Array<{ status?: { state?: string }, configuration?: { image?: { reference?: string } } }>;
+    const [first] = JSON.parse(r.stdout) as Array<{ status?: { state?: string }, configuration?: { image?: { reference?: string }, initProcess?: { environment?: unknown } } }>;
     const state = first?.status?.state;
     if (typeof state !== 'string') return { kind: 'unreadable', why: `container inspect ${name} の出力に status.state が無い` };
-    return { kind: 'ok', value: { running: state === 'running', reference: first?.configuration?.image?.reference ?? '' } };
+    const env = first?.configuration?.initProcess?.environment;
+    return { kind: 'ok', value: { running: state === 'running', reference: first?.configuration?.image?.reference ?? '', env: Array.isArray(env) ? env.filter((e): e is string => typeof e === 'string') : [] } };
   }
   catch {
     return { kind: 'unreadable', why: `container inspect ${name} の出力が JSON でない` };
+  }
+}
+
+/** image の版（label の org.opencontainers.image.version）と既定の環境変数を見る（読むだけ。読めなければ undefined）。 */
+function inspectImage(ctx: Pick<Context, 'exec'>, reference: string): { version?: string, env?: string[] } {
+  if (reference === '') return {};
+  const r = exec(ctx, ['image', 'inspect', reference]);
+  if (r.status !== 0) return {};
+  try {
+    const [first] = JSON.parse(r.stdout) as Array<{ variants?: Array<{ config?: { architecture?: string, config?: { Env?: unknown, Labels?: Record<string, unknown> } } }> }>;
+    // variants は platform ごとに並ぶ。この機械の platform の物を選び、無ければ config の有る最初の物（review-1 の指摘 6）。
+    const variants = (first?.variants ?? []).filter(v => v.config?.config !== undefined);
+    const arch = process.arch === 'x64' ? 'amd64' : process.arch;
+    const config = (variants.find(v => v.config?.architecture === arch) ?? variants[0])?.config?.config;
+    const label = config?.Labels?.['org.opencontainers.image.version'];
+    return {
+      ...(typeof label === 'string' && label !== '' ? { version: label.startsWith('v') ? label : `v${label}` } : {}),
+      ...(Array.isArray(config?.Env) ? { env: config.Env.filter((e): e is string => typeof e === 'string') } : {}),
+    };
+  }
+  catch {
+    return {};
   }
 }
 
@@ -145,19 +171,32 @@ interface Service {
   /** 作る前に見ること（NATS の設定の在り処）。 */
   precheck?: () => string | undefined
   run: () => string[]
+  /** 写しを取る口の頭（/api/backup を持つ物）。 */
+  base?: string
 }
 
 function serviceRow(ctx: Context, s: Service): Row {
   const row: Row = { title: s.title, state: '', actions: [], notes: [] };
-  const versionNote = (reference: string): void => {
-    if (!sameImage(ctx.root, s.pinned, reference)) row.notes.push(`版が違う（今 ${reference || '不明'}・roster は ${pinnedImage(ctx.root, s.pinned)}）。上げるのは運用の手順（この命令は上げない）`);
+  // 版が違えば、上げる物を控える（注の字は、上げる順が決まってから survey が差し込む。t-q6sq）。
+  const versionNote = (name: string, reference: string, env: string[], stopped: boolean): void => {
+    if (sameImage(ctx.root, s.pinned, reference)) return;
+    const image = inspectImage(ctx, reference);
+    const version = tagVersion(reference) ?? image.version;
+    const pinned = readPinned(ctx.root, s.pinned).version;
+    // 版の file より新しい版で動いている時は、下げる手順を出さない（移行の当たった volume を古い版で開くと起きない。review-1 の指摘 2）。
+    if (version !== undefined && compare(version, pinned) > 0) {
+      row.notes.push(`今の版 ${version} が、roster の版の file（${pinned}）より新しい。roster の checkout が古い（roster を pull して、もう 1 度 roster setup --check）。下げる手順は出さない`);
+      return;
+    }
+    const running: Running = { name, reference, env, stopped, ...(version === undefined ? {} : { version }), ...(image.env === undefined ? {} : { imageEnv: image.env }) };
+    row.upgrade = { target: { pinned: s.pinned, name: s.name, running, run: s.run(), ...(s.base === undefined ? {} : { base: s.base }) }, at: row.notes.length };
   };
-  const started = (name: string, running: boolean, reference: string, legacy: boolean): Row => {
+  const started = (name: string, running: boolean, reference: string, env: string[], legacy: boolean): Row => {
     if (legacy) {
       row.legacy = name;
       row.notes.push(`前の名 ${name} で動かしている。次に版を上げる時に、名を ${s.name} にして起こし直す`);
     }
-    versionNote(reference);
+    versionNote(name, reference, env, !running);
     if (running) {
       row.state = '在る（動いている）';
       return row;
@@ -169,11 +208,11 @@ function serviceRow(ctx: Context, s: Service): Row {
   };
   const main = inspectContainer(ctx, s.name);
   if (main.kind === 'unreadable') return { ...row, state: '読めない', blocked: main.why };
-  if (main.kind === 'ok') return started(s.name, main.value.running, main.value.reference, false);
+  if (main.kind === 'ok') return started(s.name, main.value.running, main.value.reference, main.value.env, false);
   if (s.legacy !== undefined) {
     const old = inspectContainer(ctx, s.legacy);
     if (old.kind === 'unreadable') return { ...row, state: '読めない', blocked: old.why };
-    if (old.kind === 'ok') return started(s.legacy, old.value.running, old.value.reference, true);
+    if (old.kind === 'ok') return started(s.legacy, old.value.running, old.value.reference, old.value.env, true);
   }
   row.state = '無い（作る）';
   const why = s.precheck?.();
@@ -228,7 +267,7 @@ export function serviceRuns(ctx: Pick<Context, 'root' | 'now'>, url: string): Re
 }
 
 /** 段の一覧を作る（読むだけ）。container system が止まっていれば、その先は起こしてから見る。 */
-function survey(ctx: Context, url: string): { rows: Row[], deferred: boolean, legacy?: string[] } {
+function survey(ctx: Context, url: string): { rows: Row[], deferred: boolean, legacy?: string[], steps?: string[] } {
   const rows: Row[] = [];
   const version = exec(ctx, ['--version']);
   if (version.status !== 0) {
@@ -260,7 +299,7 @@ function survey(ctx: Context, url: string): { rows: Row[], deferred: boolean, le
     return `この container は ${found} の名でつなぐが、今は前の名 ${legacy.get(found)} で動かしている（前の名は DNS で引けない）ので、作ってもつながらない。先に運用の「版を上げる」で ${legacy.get(found)} を ${found} の名で起こし直してから、もう 1 度 roster setup を打ってください`;
   };
   const services: Service[] = [
-    { title: '3. castlist（アクターの台帳）', name: CASTLIST_CONTAINER, legacy: LEGACY_CASTLIST_CONTAINER, volume: CASTLIST_VOLUME, pinned: 'castlist', run: () => runs.castlist },
+    { title: '3. castlist（アクターの台帳）', name: CASTLIST_CONTAINER, legacy: LEGACY_CASTLIST_CONTAINER, volume: CASTLIST_VOLUME, pinned: 'castlist', run: () => runs.castlist, base: url },
     {
       title: '4. NATS（担当どうしのメッセージ）',
       name: 'roster-nats',
@@ -270,9 +309,9 @@ function survey(ctx: Context, url: string): { rows: Row[], deferred: boolean, le
       precheck: () => isWorktree(ctx.root) ? `roster を worktree（${ctx.root}）から動かしています。NATS は roster の nats/ の設定を mount するので、worktree を消すと設定を失います。roster の本体の checkout の cli/bin/roster で打ち直してください` : undefined,
       run: () => runs.nats,
     },
-    { title: '5. artifact-shelf（ページの置き場）', name: 'artifact-shelf.box', volume: 'artifact-shelf-data-v1', pinned: 'artifact-shelf', env: 'artifact-shelf', precheck: () => reaches(CASTLIST_CONTAINER)() ?? unsplit(ctx), run: () => runs['artifact-shelf'] },
+    { title: '5. artifact-shelf（ページの置き場）', name: 'artifact-shelf.box', volume: 'artifact-shelf-data-v1', pinned: 'artifact-shelf', env: 'artifact-shelf', precheck: () => reaches(CASTLIST_CONTAINER)() ?? unsplit(ctx), run: () => runs['artifact-shelf'], base: pagesUrl(ctx.env) },
     // pagetray は 3.0.0 からメッセージの記録だけを持つ（AI-59）。前の名 pagetray の container は、ページも持っていた 2.x の物なので、この段の「在る」と読まない。
-    { title: '6. pagetray（メッセージの記録）', name: 'pagetray.box', volume: 'pagetray-data-v2', pinned: 'pagetray', env: 'pagetray', precheck: reaches(CASTLIST_CONTAINER), run: () => runs.pagetray },
+    { title: '6. pagetray（メッセージの記録）', name: 'pagetray.box', volume: 'pagetray-data-v2', pinned: 'pagetray', env: 'pagetray', precheck: reaches(CASTLIST_CONTAINER), run: () => runs.pagetray, base: messagesUrl(ctx.env) },
     { title: '7. callboard（画面）', name: 'callboard', pinned: 'callboard', env: 'callboard', precheck: reaches(CASTLIST_CONTAINER), run: () => runs.callboard },
   ];
   for (const s of services) {
@@ -281,10 +320,16 @@ function survey(ctx: Context, url: string): { rows: Row[], deferred: boolean, le
     if (row.legacy !== undefined) legacy.set(s.name, row.legacy);
     if (row.blocked !== undefined) break;
   }
-  return { rows, deferred: false, legacy: [...legacy.values()] };
+  // 版が違う物は、上げる順に番号を付け、注をその行の控えた位置に差し込む（t-q6sq）。
+  const { order, lines } = upgradeSteps(ctx.root, rows.flatMap(r => r.upgrade === undefined ? [] : [r.upgrade.target]));
+  for (const r of rows) {
+    if (r.upgrade === undefined) continue;
+    r.notes.splice(r.upgrade.at, 0, upgradeNote(ctx.root, r.upgrade.target, order.indexOf(r.upgrade.target)));
+  }
+  return { rows, deferred: false, legacy: [...legacy.values()], steps: lines };
 }
 
-function render(rows: Row[], deferred: boolean): string[] {
+function render(rows: Row[], deferred: boolean, steps: string[] = []): string[] {
   const out: string[] = [];
   for (const r of rows) {
     out.push(`${r.title}: ${r.state}`);
@@ -293,6 +338,7 @@ function render(rows: Row[], deferred: boolean): string[] {
     if (r.blocked !== undefined) out.push(`    止まる: ${r.blocked}`);
   }
   if (deferred) out.push('2〜7 は、container system を起こしてから見る（起こした後に、もう 1 度一覧を出して聞く）');
+  out.push(...steps);
   return out;
 }
 
@@ -360,8 +406,8 @@ export async function setup(ctx: Context, options: { check: boolean }, deps: Set
   const url = requireProject(ctx);
   if (!options.check) requirePmTerminal(ctx, deps);
   for (let round = 0; round < 2; round++) {
-    const { rows, deferred, legacy = [] } = survey(ctx, url);
-    ctx.print(render(rows, deferred));
+    const { rows, deferred, legacy = [], steps = [] } = survey(ctx, url);
+    ctx.print(render(rows, deferred, steps));
     const blocked = rows.find(r => r.blocked !== undefined);
     const todo = rows.flatMap(r => r.actions);
     if (todo.length === 0 && blocked === undefined) {
