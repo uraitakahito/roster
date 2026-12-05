@@ -53,7 +53,9 @@ cd </your/workspace> # あなたが作業する場所
 
 `roster start` は、folder と、その直下の folder の `.claude/roles/config.jsonc`（[設定](/configuration/#直下の-folder-の設定)）を読み、`skill-sets` を確かめて、その terminal で `claude` を起こす（claude が終われば、その終了コードで終わる）。castlist・infra を設定していない警告や、MCP につながらない警告を出した時は、claude の画面が警告を押し流さないよう、「Enter で起こす（やめるなら Ctrl-C）」で 1 度待つ。
 
-`--print` を付けた時と、stdin か stdout が端末でない時（`$(roster start)`・担当の Bash の中など）・Claude Code の中（`CLAUDECODE=1`）で打った時は、起こさずに、起こす 1 行を stdout に出す（前の版の `roster start` と同じ 1 行。担当の席や TPM 担当の中で claude が入れ子に起きないため）。端末で起こす時も、動くのはこの 1 行そのもの: node は 1 行を `cli/bin/roster`（sh）に渡して終わり、sh が、打った shell の環境（roster が手を入れる前の `PATH`）のまま `sh -c` で動かす（node の環境〔nodenv の `NODENV_*` など〕は claude に入らず、claude の上に node も残らない。`cli/src/start-launch.ts`）。1 行の中身は次のとおり。
+`--print` を付けた時と、stdin・stdout・stderr のどれかが端末でない時（`$(roster start)`・担当の Bash の中など）・Claude Code の中（`CLAUDECODE=1`）で打った時は、起こさずに、起こす 1 行を stdout に出す（前の版の `roster start` と同じ 1 行。担当の席や TPM 担当の中で claude が入れ子に起きないため）。端末で起こす時も、動くのはこの 1 行そのもの: node は 1 行を `cli/bin/roster`（sh）に渡して終わり、sh が、打った shell の環境（roster が手を入れる前の `PATH`）のまま `sh -c` で動かす（node の環境〔nodenv の `NODENV_*` など〕は claude に入らず、claude の上に node も残らない。`cli/src/start-launch.ts`）。1 行の中身は次のとおり。
+
+起こす 1 行は素の `sh` で動くので、`claude` は打った shell の `PATH` に要る（alias や shell の関数だけで持つ機械では、`roster start` は「PATH に claude がありません」と出して止まる。その時は `roster start --print` の 1 行を写して打つ）。
 
 ```sh
 # skill-sets が無い（既定）

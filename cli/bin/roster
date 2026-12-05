@@ -43,6 +43,11 @@ if [ "$#" -ge 1 ] && [ "$1" = start ]; then
   [ -n "$line" ] || exit 0
   PATH=$caller_path
   export PATH
+  # 1 行は素の sh で動くので、alias や shell の関数だけの claude は見つからない。訳を出して止める。
+  if ! command -v claude >/dev/null 2>&1; then
+    echo "roster: PATH に claude がありません（alias や shell の関数では起こせません）。roster start --print の 1 行を写して打ってください" >&2
+    exit 127
+  fi
   exec sh -c "$line"
 fi
 exec node "$cli/src/cli.ts" "$@"

@@ -19,13 +19,14 @@ const entry = join(cli, 'bin', 'roster');
 
 describe('shouldRun', () => {
   test.each([
-    [false, true, true, {}, true],
-    [true, true, true, {}, false],
-    [false, false, true, {}, false],
-    [false, true, false, {}, false],
-    [false, true, true, { CLAUDECODE: '1' }, false],
-  ])('--print %s・stdin %s・stdout %s・%o → 起こす %s', (print, stdin, stdout, env, run) => {
-    expect(shouldRun({ print, stdin, stdout, env })).toBe(run);
+    [false, true, true, true, {}, true],
+    [true, true, true, true, {}, false],
+    [false, false, true, true, {}, false],
+    [false, true, false, true, {}, false],
+    [false, true, true, false, {}, false],
+    [false, true, true, true, { CLAUDECODE: '1' }, false],
+  ])('--print %s・stdin %s・stdout %s・stderr %s・%o → 起こす %s', (print, stdin, stdout, stderr, env, run) => {
+    expect(shouldRun({ print, stdin, stdout, stderr, env })).toBe(run);
   });
 });
 
@@ -75,7 +76,8 @@ describe.skipIf(inPty(['x']) === undefined)('1 行を打った時と、roster st
     const fake = join(scratch, 'fake-bin');
     mkdirSync(fake);
     // 偽の claude: 受けた argv・cwd・環境変数の全部を $OUT に書き、1 行を読んで $OUT.input に書く。
-    writeFileSync(join(fake, 'claude'), `#!/usr/bin/env node
+    // 偽の claude は本物の node で動かす（下の偽の node を通さない）。
+    writeFileSync(join(fake, 'claude'), `#!${process.execPath}
 const fs = require('node:fs');
 fs.writeFileSync(process.env.OUT + '.tmp', JSON.stringify({ argv: process.argv.slice(2), cwd: process.cwd(), env: process.env }));
 fs.renameSync(process.env.OUT + '.tmp', process.env.OUT);
@@ -85,6 +87,10 @@ if (process.env.READ_LINE === '1') {
 }
 `);
     chmodSync(join(fake, 'claude'), 0o755);
+    // 偽の node: nodenv の shim のように NODENV_VERSION を足して本物の node を動かす。roster の node の環境に NODENV_* が入っても、
+    // claude には入らないことを見る（review-1 の指摘 1 の形を再現する。review-2 の提案 1）。
+    writeFileSync(join(fake, 'node'), `#!/bin/sh\nNODENV_VERSION=from-roster-node\nexport NODENV_VERSION\nexec '${process.execPath}' "$@"\n`);
+    chmodSync(join(fake, 'node'), 0o755);
     // 打つ shell の環境: 試験を流す席の roster の環境変数と、Claude Code の印（CLAUDECODE）を抜き、nodenv の印も無い形にする。
     const caller: NodeJS.ProcessEnv = {
       ...Object.fromEntries(Object.entries(withoutRosterEnv(process.env)).filter(([name]) => name !== 'CLAUDECODE' && !name.startsWith('NODENV_'))),

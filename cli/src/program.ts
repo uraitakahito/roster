@@ -92,9 +92,10 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
       const shown = [...emphasize(prefixed([...alert, ...infra, ...mcp]), { isTTY: process.stderr.isTTY, env: process.env }), ...prefixed(warnings)];
       for (const warning of shown) process.stderr.write(`${warning}\n`);
       const fd = startFd(process.env);
-      if (!shouldRun({ print: options.print === true, stdin: process.stdin.isTTY === true, stdout: process.stdout.isTTY === true, env: process.env }) || fd === undefined) {
-        // 端末で打たれたのに起こさない時（cli/src/cli.ts を直に動かした）は、訳を添える。
-        if (fd === undefined && options.print !== true && process.stdin.isTTY && process.stdout.isTTY) process.stderr.write('roster: cli/bin/roster から打つと、その場で起こします（今は 1 行を出すだけ）\n');
+      const run = shouldRun({ print: options.print === true, stdin: process.stdin.isTTY === true, stdout: process.stdout.isTTY === true, stderr: process.stderr.isTTY === true, env: process.env });
+      if (!run || fd === undefined) {
+        // 起こせる形なのに起こさない時（cli/src/cli.ts を直に動かした）は、訳を添える。
+        if (run) process.stderr.write('roster: cli/bin/roster から打つと、その場で起こします（今は 1 行を出すだけ）\n');
         console.log(line);
         return;
       }
