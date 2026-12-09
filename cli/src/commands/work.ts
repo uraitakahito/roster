@@ -183,7 +183,7 @@ async function editPending(ctx: Pick<Context, 'state' | 'now'>, edit: (items: Pe
 }
 
 /** castlist が断った訳が、by のアクターを引けない（ref-not-found）か。castlist は訳の字だけを返す（日本語と英語の両方を見る）。 */
-const refNotFound = (error: string): boolean => error.includes('鍵の付随する id に無い') || error.includes('is not among the key bindings');
+export const refNotFound = (error: string): boolean => error.includes('鍵の付随する id に無い') || error.includes('is not among the key bindings');
 
 /** 答えを結果にする。 */
 function outcomeOf(reply: Reply): Outcome {
@@ -321,7 +321,7 @@ const isPr = (url: string): boolean => url.startsWith('https://') && parsePullNa
  * by は頼んだ担当の session（頼みの記録の askerSession。無ければ送る時に引く）。key は頼んだ担当の Key、時刻は判定の時刻。
  * PR の target は、揃えた URL（後ろの /files などを落とした形。merged の行と同じ）。
  */
-export function reviewWork(ctx: Context, review: Review, reviews: Review[], sentAt: string): PendingWork {
+export function reviewWork(ctx: Pick<Context, 'state'>, review: Review, reviews: Review[], sentAt: string): PendingWork {
   const before = (o: Review): boolean => o.askedAt < review.askedAt || (o.askedAt === review.askedAt && o.n < review.n);
   const round = reviews.filter(o => o.n !== review.n && sameTarget(o.url, review.url) && before(o)).length + 1;
   const pr = isPr(review.url);
@@ -349,22 +349,34 @@ export function reviewWork(ctx: Context, review: Review, reviews: Review[], sent
  */
 export function messageWork(ctx: Context, sent: { id: string, at: string, key: string }, fields: { kind: 'done' } | { kind: 'merged', target: string }): PendingWork[] {
   const by = ownSession(ctx);
-  if (by === undefined) return [];
-  const target = fields.kind === 'merged' ? parsePullName(fields.target)?.url ?? fields.target : undefined;
-  return [{
-    id: workId(ctx, 'msg', sent.id),
-    sentAt: ctx.now().toISOString(),
-    body: { by, kind: fields.kind, occurredAt: sent.at, key: sent.key, ...(target === undefined ? {} : { target, targetKind: 'pr' as const }) },
-  }];
+  return by === undefined ? [] : [messageItem(ctx, by, sent, fields, ctx.now().toISOString())];
 }
 
+/** メッセージで知らせた出来事の行（by の決まった物。生きた送りと、記録から送り足す work-backfill が使う）。merged の target は PR の URL に揃える。 */
+export function messageItem(ctx: Pick<Context, 'state'>, by: string, sent: { id: string, at: string, key: string }, fields: { kind: 'done' } | { kind: 'merged', target?: string }, sentAt: string): PendingWork {
+  const target = fields.kind === 'merged' && fields.target !== undefined ? parsePullName(fields.target)?.url ?? fields.target : undefined;
+  return {
+    id: workId(ctx, 'msg', sent.id),
+    sentAt,
+    body: { by, kind: fields.kind, occurredAt: sent.at, key: sent.key, ...(target === undefined ? {} : { target, targetKind: 'pr' as const }) },
+  };
+}
+
+/** 台帳の件の、行に要る欄。 */
+export type IncidentFields = { n: number, at: string, key: string, type?: string, tags: string[] };
+
 /** 自分の、roster report incident で書いた台帳の件の行。id は件の番号、時刻は件を書いた時刻。session が分からなければ送らない（空）。 */
-export function incidentWork(ctx: Context, incident: { n: number, at: string, key: string, type?: string, tags: string[] }): PendingWork[] {
+export function incidentWork(ctx: Context, incident: IncidentFields): PendingWork[] {
   const by = ownSession(ctx);
   if (by === undefined || incident.type === undefined) return [];
-  return [{
+  return [incidentItem(ctx, by, { ...incident, type: incident.type }, ctx.now().toISOString())];
+}
+
+/** 台帳の件の行（by と種類の決まった物。生きた送りと work-backfill が使う）。 */
+export function incidentItem(ctx: Pick<Context, 'state'>, by: string, incident: IncidentFields & { type: string }, sentAt: string): PendingWork {
+  return {
     id: workId(ctx, 'incident', incident.n),
-    sentAt: ctx.now().toISOString(),
+    sentAt,
     body: { by, kind: 'incident', occurredAt: incident.at, key: incident.key, incidentType: incident.type, ...(incident.tags.length === 0 ? {} : { tags: incident.tags }) },
-  }];
+  };
 }

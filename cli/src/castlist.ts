@@ -289,16 +289,47 @@ export async function putWork(ctx: Sender, url: string, id: string, body: WorkIn
  * 当たるアクターが無い・鍵の session を持たない時は none。いくつも当たれば（/clear の継ぎ目）、その時刻までに最後に登場したアクター。
  */
 export async function launchSession(ctx: Sender, url: string, launch: string, at: Date, wait: number = REQUEST_TIMEOUT): Promise<{ kind: 'found', sid: string } | { kind: 'none' } | Exclude<Reply, { kind: 'ok' }>> {
-  const listed = await viaNext(ctx, url, (client, api, options) => client.send(new api.ListActorsCommand({ label: [`tpm.launch:${launch}`], activeFrom: at, activeTo: at }), options), out => out.actors ?? [], Math.min(wait, REQUEST_TIMEOUT));
+  const listed = await actorsAt(ctx, url, [`tpm.launch:${launch}`], at, wait);
   if (listed.kind !== 'ok') return listed;
-  const rows = (listed.body as Castlist.ActorRow[]).filter(a => a.id !== undefined && (a.firstEnteredAt === undefined || a.firstEnteredAt.getTime() <= at.getTime()));
-  const actor = rows.reduce<Castlist.ActorRow | undefined>((a, b) => (a === undefined || (b.firstEnteredAt?.getTime() ?? 0) >= (a.firstEnteredAt?.getTime() ?? 0) ? b : a), undefined);
-  if (actor?.id === undefined) return { kind: 'none' };
-  const id = actor.id;
-  const got = await viaNext(ctx, url, (client, api, options) => client.send(new api.GetActorCommand({ actorId: id }), options), out => out.bindings ?? [], Math.min(wait, REQUEST_TIMEOUT));
+  const actor = listed.actors.reduce<Castlist.ActorRow | undefined>((a, b) => (a === undefined || (b.firstEnteredAt?.getTime() ?? 0) >= (a.firstEnteredAt?.getTime() ?? 0) ? b : a), undefined);
+  return actor?.id === undefined ? { kind: 'none' } : await keySession(ctx, url, actor.id, wait);
+}
+
+/** ラベル（`鍵:値`。重ねれば、どれも持つ）を持ち、時刻 at に稼働していたアクター（ListActors。at までに登場した物だけ）。 */
+export async function actorsAt(ctx: Sender, url: string, labels: string[], at: Date, wait: number = REQUEST_TIMEOUT): Promise<{ kind: 'ok', actors: Castlist.ActorRow[] } | Exclude<Reply, { kind: 'ok' }>> {
+  const listed = await viaNext(ctx, url, (client, api, options) => client.send(new api.ListActorsCommand({ label: labels, activeFrom: at, activeTo: at }), options), out => out.actors ?? [], Math.min(wait, REQUEST_TIMEOUT));
+  if (listed.kind !== 'ok') return listed;
+  return { kind: 'ok', actors: (listed.body as Castlist.ActorRow[]).filter(a => a.id !== undefined && (a.firstEnteredAt === undefined || a.firstEnteredAt.getTime() <= at.getTime())) };
+}
+
+/** アクターの鍵の付随する id の session（claude.session の値。GetActor）。鍵が session でなければ none。 */
+export async function keySession(ctx: Sender, url: string, actorId: string, wait: number = REQUEST_TIMEOUT): Promise<{ kind: 'found', sid: string } | { kind: 'none' } | Exclude<Reply, { kind: 'ok' }>> {
+  const got = await viaNext(ctx, url, (client, api, options) => client.send(new api.GetActorCommand({ actorId }), options), out => out.bindings ?? [], Math.min(wait, REQUEST_TIMEOUT));
   if (got.kind !== 'ok') return got;
   const sid = (got.body as Castlist.ActorBinding[]).find(b => b.isKey === true && b.type === 'claude.session')?.value;
   return sid === undefined ? { kind: 'none' } : { kind: 'found', sid };
+}
+
+/**
+ * 仕事の出来事の行の id を読む（ListWork。GET /api/work）。窓は、from 以上・to 未満の occurredAt（31 日まで。長い窓は 31 日ずつに分けて聞く）。
+ * 頁は最後まで読む。
+ */
+export async function listWorkIds(ctx: Sender, url: string, from: Date, to: Date): Promise<{ kind: 'ok', ids: Set<string> } | Exclude<Reply, { kind: 'ok' }>> {
+  const ids = new Set<string>();
+  const step = 31 * 24 * 60 * 60 * 1000;
+  for (let start = from.getTime(); start < to.getTime(); start += step) {
+    const end = new Date(Math.min(start + step, to.getTime()));
+    let nextToken: string | undefined;
+    do {
+      const token = nextToken;
+      const r = await viaNext(ctx, url, (client, api, options) => client.send(new api.ListWorkCommand({ from: new Date(start), to: end, ...(token === undefined ? {} : { nextToken: token }) }), options), out => ({ ids: (out.work ?? []).map(w => w.id), nextToken: out.nextToken }));
+      if (r.kind !== 'ok') return r;
+      const page = r.body as { ids: (string | undefined)[], nextToken?: string };
+      for (const id of page.ids) if (id !== undefined) ids.add(id);
+      nextToken = page.nextToken;
+    } while (nextToken !== undefined);
+  }
+  return { kind: 'ok', ids };
 }
 
 /**

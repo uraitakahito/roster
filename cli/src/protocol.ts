@@ -120,6 +120,7 @@ export const COMMANDS = [
   'castlist session-end',
   'castlist usage',
   'castlist usage-check',
+  'castlist work-backfill',
   'castlist find',
   'castlist show',
   'castlist lineage',
