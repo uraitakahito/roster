@@ -862,8 +862,19 @@ describe('roster setup: 設定が宣言した container（段 8。t-cqm7）', ()
     const r = await setup(c, { check: true }, fakes());
     expect(changes(w)).toEqual([]);
     expect(r.status).toBe(0);
-    expect(w.printed).toContain('8. 設定が宣言した container（authzdesk）: 起こす物が無い（上の注）');
-    expect(w.printed).toContain('    注: authzdesk-pg.box は宣言の match の守りの外なので起こさない。match に起こす項を書く（宣言: authzdesk）');
+    expect(w.printed).toContain('8. 設定が宣言した container（authzdesk）: 起こさない（守りの外の名がある）');
+    expect(w.printed).toContain('    注: authzdesk-pg.box は宣言の match の守りの外。match に起こす項を書く（宣言: authzdesk）');
+    expect(r.lines).toContain('宣言の match の守りの外の名がある環境は、起こしていません（上の注）');
+  });
+
+  test('名の一部だけが守りの外でも、その環境はみな起こさず、確かめもしない（欠けたまま起こさない。review-10 の指摘 1）', async () => {
+    const { w, ctx } = declaredWorld({ ...RUNNING, 'authzdesk-pg.box': 'stopped', 'authzdesk-openfga.box': 'stopped', 'authzdesk.box': 'stopped' });
+    const c = withInfra(ctx, { authzdesk: { guard: 'tpm', match: ['container start authzdesk-pg.box', 'container start authzdesk.box'], start: AUTHZ, healthz: 'http://127.0.0.1:8805/healthz' } });
+    const r = await setup(c, { check: false }, fakes());
+    expect(changes(w)).toEqual([]);
+    expect(w.printed).toContain('    注: authzdesk-openfga.box は宣言の match の守りの外。match に起こす項を書く（宣言: authzdesk）');
+    expect(r.lines.join('\n')).not.toContain('authzdesk（');
+    expect(r.lines).toContain('宣言の match の守りの外の名がある環境は、起こしていません（上の注）');
   });
 
   test('--name の項だけがあれば、起こす項が無くても起こす（guard は名を宣言した container を、どの動詞でも守る。review-7 の指摘 2）', async () => {

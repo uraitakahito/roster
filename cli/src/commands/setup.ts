@@ -107,6 +107,8 @@ interface Row {
   held?: boolean
   /** 段 8 で、宣言した container に無い物がある（setup は作らない。t-cqm7）。 */
   absent?: boolean
+  /** 段 8 の環境に守りの外の名があり、起こさない（終わりの文に注を添える。review-10 の指摘 1）。 */
+  outside?: boolean
   /** 版が違う時の、上げる物と、注を差し込む位置（番号は上げる順が決まってから付ける）。 */
   upgrade?: { target: Target, at: number }
 }
@@ -345,6 +347,8 @@ interface Declared {
   version?: DeclaredVersion
   /** 段 8 で起こさない名の注（ほかの段か前の環境が見る名・守りの外の名）。 */
   skipped: string[]
+  /** 守りの外の名がある（無い物と同じく、その環境は起こさない。review-10 の指摘 1）。 */
+  outside: boolean
   /** 無い container がある（setup は作らず、起こさず、確かめもしない）。 */
   absent: boolean
 }
@@ -363,17 +367,21 @@ function declaredEnvs(ctx: Pick<Context, 'config'>, taken: Map<string, string>):
       const label = envLabel(env, e);
       const names: string[] = [];
       const skipped: string[] = [];
+      let outside = false;
       for (const name of e.start ?? []) {
         const where = seen.get(name);
         // 照らす字は、打つ argv を shellQuote でつないだ物（打つ物と照らす物をずらさない。review-7 の指摘 3）。
         if (where !== undefined) skipped.push(`${name} は ${where} で見るので、ここでは起こさない`);
-        else if (!touched(['container', 'start', name].map(shellQuote).join(' '), { [env]: e }).includes(env)) skipped.push(`${name} は宣言の match の守りの外なので起こさない。match に起こす項を書く（宣言: ${label}）`);
+        else if (!touched(['container', 'start', name].map(shellQuote).join(' '), { [env]: e }).includes(env)) {
+          skipped.push(`${name} は宣言の match の守りの外。match に起こす項を書く（宣言: ${label}）`);
+          outside = true;
+        }
         else {
           names.push(name);
           seen.set(name, `環境 ${env}`);
         }
       }
-      return { env, label, names, skipped, ...(e.healthz === undefined ? {} : { healthz: e.healthz }), ...(e.version === undefined ? {} : { version: e.version }) };
+      return { env, label, names, skipped, outside, ...(e.healthz === undefined ? {} : { healthz: e.healthz }), ...(e.version === undefined ? {} : { version: e.version }) };
     });
 }
 
@@ -417,6 +425,11 @@ function versionNoteOf(ctx: Context, v: DeclaredVersion, reference: string): str
  */
 function declaredRow(ctx: Context, d: Omit<Declared, 'absent'>): { row: Row, declared: Declared } {
   const row: Row = { title: `8. 設定が宣言した container（${d.env}）`, state: '', actions: [], notes: [...d.skipped] };
+  // 守りの外の名が 1 つでもあれば、その環境は起こさない（順に依る物を、欠けたまま起こさない。無い物と同じ扱い。review-10 の指摘 1）。
+  if (d.outside) {
+    row.notes.push('守りの外の名があるので、この環境は起こさない');
+    return { row: { ...row, state: '起こさない（守りの外の名がある）', outside: true }, declared: { ...d, absent: true } };
+  }
   if (d.names.length === 0) return { row: { ...row, state: '起こす物が無い（上の注）' }, declared: { ...d, absent: true } };
   const seen: Array<{ name: string, running: boolean, reference: string }> = [];
   const missing: string[] = [];
@@ -620,7 +633,10 @@ async function verify(ctx: Context, deps: SetupDeps, url: string, legacy: string
 }
 
 /** 段 8 に無い物がある時の、終わりの文に添える 1 行（review-1 の指摘 8）。 */
-const absentNote = (rows: Row[]): string[] => rows.some(r => r.absent === true) ? ['宣言した container で無い物があります（setup は作りません。上の注）'] : [];
+const absentNote = (rows: Row[]): string[] => [
+  ...rows.some(r => r.absent === true) ? ['宣言した container で無い物があります（setup は作りません。上の注）'] : [],
+  ...rows.some(r => r.outside === true) ? ['宣言の match の守りの外の名がある環境は、起こしていません（上の注）'] : [],
+];
 
 /** #0: project の folder か。 */
 function requireProject(ctx: Context): string {
