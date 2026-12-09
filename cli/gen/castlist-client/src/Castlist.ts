@@ -14,6 +14,11 @@ import {
   type GetActorSettingAtCommandOutput,
   GetActorSettingAtCommand,
 } from "./commands/GetActorSettingAtCommand";
+import {
+  type GetCacheGapFrameCommandInput,
+  type GetCacheGapFrameCommandOutput,
+  GetCacheGapFrameCommand,
+} from "./commands/GetCacheGapFrameCommand";
 import { type GetGraphCommandInput, type GetGraphCommandOutput, GetGraphCommand } from "./commands/GetGraphCommand";
 import { type GetHealthCommandInput, type GetHealthCommandOutput, GetHealthCommand } from "./commands/GetHealthCommand";
 import {
@@ -48,6 +53,11 @@ import {
 } from "./commands/ListSettingsCommand";
 import { type ListUsageCommandInput, type ListUsageCommandOutput, ListUsageCommand } from "./commands/ListUsageCommand";
 import { type ListWorkCommandInput, type ListWorkCommandOutput, ListWorkCommand } from "./commands/ListWorkCommand";
+import {
+  type PutCacheGapCommandInput,
+  type PutCacheGapCommandOutput,
+  PutCacheGapCommand,
+} from "./commands/PutCacheGapCommand";
 import { type PutEventCommandInput, type PutEventCommandOutput, PutEventCommand } from "./commands/PutEventCommand";
 import { type PutLinkCommandInput, type PutLinkCommandOutput, PutLinkCommand } from "./commands/PutLinkCommand";
 import {
@@ -76,6 +86,7 @@ import { paginateListWork } from "./pagination/ListWorkPaginator";
 const commands = {
   GetActorCommand,
   GetActorSettingAtCommand,
+  GetCacheGapFrameCommand,
   GetGraphCommand,
   GetHealthCommand,
   GetLineageCommand,
@@ -86,6 +97,7 @@ const commands = {
   ListSettingsCommand,
   ListUsageCommand,
   ListWorkCommand,
+  PutCacheGapCommand,
   PutEventCommand,
   PutLinkCommand,
   PutSettingCommand,
@@ -142,6 +154,23 @@ export interface Castlist {
     args: GetActorSettingAtCommandInput,
     options: CastlistRequestOptions,
     cb: (err: any, data?: GetActorSettingAtCommandOutput) => void
+  ): void;
+
+  /**
+   * @see {@link GetCacheGapFrameCommand}
+   */
+  getCacheGapFrame(
+    args: GetCacheGapFrameCommandInput,
+    options?: CastlistRequestOptions
+  ): Promise<GetCacheGapFrameCommandOutput>;
+  getCacheGapFrame(
+    args: GetCacheGapFrameCommandInput,
+    cb: (err: any, data?: GetCacheGapFrameCommandOutput) => void
+  ): void;
+  getCacheGapFrame(
+    args: GetCacheGapFrameCommandInput,
+    options: CastlistRequestOptions,
+    cb: (err: any, data?: GetCacheGapFrameCommandOutput) => void
   ): void;
 
   /**
@@ -318,6 +347,23 @@ export interface Castlist {
     args: ListWorkCommandInput,
     options: CastlistRequestOptions,
     cb: (err: any, data?: ListWorkCommandOutput) => void
+  ): void;
+
+  /**
+   * @see {@link PutCacheGapCommand}
+   */
+  putCacheGap(
+    args: PutCacheGapCommandInput,
+    options?: CastlistRequestOptions
+  ): Promise<PutCacheGapCommandOutput>;
+  putCacheGap(
+    args: PutCacheGapCommandInput,
+    cb: (err: any, data?: PutCacheGapCommandOutput) => void
+  ): void;
+  putCacheGap(
+    args: PutCacheGapCommandInput,
+    options: CastlistRequestOptions,
+    cb: (err: any, data?: PutCacheGapCommandOutput) => void
   ): void;
 
   /**

@@ -56,7 +56,8 @@ TPM 担当が書く依頼書には、その課題だけのことを書く（ひ�
 | `incidents.retired/<番号>.jsonc` | 退けた前の版の台帳（`roster incident migrate --retire` が `incidents/` の名を替えた物。消していない。`--check` が読み、`--undo` が名を戻す。t-jdcu） |
 | `waits/<宛先>.jsonc` | 居場所が最後に打った `roster wait` の種類と時刻。バナーの hook が「この回に `roster wait pm` を打ったか」を見る |
 | `sessions/<session の id>.jsonc`・`launches/<起こしの id>.jsonc` | castlist に登録した session の本当の id と名・稼働中か・送った出来事の番号・最後に送った見た model と effort・写し（Claude Code の session の記録）の path（[アクターの台帳](#アクターの台帳castlist)）と、起こし 1 回の session の並び。castlist を設定した project にだけある |
-| `usage/<session の id>.jsonc`・`usage/<session の id>.lock`・`usage/checked.jsonc`・`usage-refused.jsonl` | トークンの使用量の取り込み（[下](#トークンの使用量)）の控え: 写しの file ごとの読んだ所・数えた応答の id・送った行の数・送る前に書く「送る行」と、アクターごとの鍵、片付けが判じた時刻・次に聞いてよい時刻・次に回るアクター、castlist が断った行の記録。数だけを持ち、会話の字は持たない |
+| `usage/<session の id>.jsonc`・`usage/<session の id>.lock`・`usage/checked.jsonc`・`usage-refused.jsonl` | トークンの使用量の取り込み（[下](#トークンの使用量)）の控え: 写しの file ごとの読んだ所・数えた応答の id・送った行の数・送る前に書く「送る行」と、アクターごとの鍵、片付けが判じた時刻・次に聞いてよい時刻・次に回るアクター、castlist が断った行の記録。取り置きの間（[下](#取り置きの間cache-gap)）の控え（`gapLast`・`gapFrom`・`gapPending`）も同じ file に持つ。数だけを持ち、会話の字は持たない |
+| `cache-gaps/backfill.jsonc`・`cache-gap-refused.jsonl` | 取り置きの間の送り足し（[下](#取り置きの間cache-gap)）が送った行の送り手の時刻（id ごと）と、castlist が断った取り置きの間の行の記録（生きた送りと送り足し） |
 | `work/pending.jsonc`・`work/pending.lock`・`work/live-since.jsonc`・`work/backfill.jsonc`・`work-refused.jsonl` | 仕事の出来事（[下](#仕事の出来事)）の控え: 送る前に書く「送る行」（id・送り手の時刻・本文）と、その鍵、初めて送れた時刻、送り足した行の送り手の時刻、castlist が断った行の記録 |
 | `banner/last-turn/<宛先>.jsonc`・`banner.jsonl` | バナーの hook が覚える、居場所の前の「答え終わった」の時刻と、決めたことの記録 |
 
@@ -153,6 +154,31 @@ TPM 担当が書く依頼書には、その課題だけのことを書く（ひ�
 - **送り直し**: 送る前に、送る行（id・送り手の時刻・本文）を控えに書く。途中で落ちたら、次の回に、同じ id・同じ本文で送り直す（castlist は、同じ id で同じ本文なら足さない）。行の id は `u-<issuer の hash>-<session>-<番号>`。castlist が断った行（形の誤り・同じ id で違う本文）は、`usage-refused.jsonl` に残して先へ進む。数の口を持たない版の castlist（2.0.0 まで）には、何も残さず、1 時間後に聞き直す。
 - **突き合わせ**: `roster castlist usage-check [--from <時刻>] [--to <時刻>]` が、窓（既定は 31 日前〜1 時間前。端は時の境）の内の回を、写しから直に数えた値と、castlist の行の合計を、アクターごとに並べる（読むだけ）。違うアクター・写しが見つからないアクター・値段の表に無い model・castlist が断った行の数を出す。同じ起こしの session が分け合う回は、取り込みが付けたアクター（そのアクターの控えの id）に数える。
 - **圧縮の出来事**: 要約（`compacted`）の `detail` に、写しの圧縮の印の欄をそのまま載せる（`trigger`（自動か人か）・`preTokens`・`postTokens`。読めなければ空）。
+
+### 取り置きの間（cache gap）
+
+API リクエストごとに、1 つ前のリクエストからの間と、取り置き（prompt の cache）を読めたかを、castlist の取り置きの間の表に 1 行ずつ残す（castlist 3.2.0 から。castlist の側は API の `PutCacheGap`。AI-75）。使用量の取り込みと同じ読みの回で、同じ写しから**数だけ**を読む（コードは、数える `cli/src/cache-gaps.ts` と、読んで送る `cli/src/commands/usage.ts`）。
+
+- **1 行**: アクター 1 つの、API リクエスト 1 つ。行の id は `g-<API の答えの message.id>`（生きた送りでも送り足しでも同じ）。
+  - **間**（`gapMs`）: 同じ写し（本会話の file か、subagent の file 1 つ）の中の、**同じ model** の 1 つ前のリクエストからの間（取り置きは model ごとなので、間に別の model のリクエストが挟まっても、同じ model の前から取る）。同じ model の前が無いリクエストは行にしない。時刻が戻った時は 0。
+  - **文脈の大きさ**（`contextTokens`）: 1 つ前のリクエストの cache の読み + 書き（5 分・1 時間）のトークン。
+  - **当たり・外れ**（`result`）: 文脈の大きさが 5,000 トークンより大きく、このリクエストで読めたのがその半分より少なければ外れ（`miss`）。ほかは当たり（`hit`）。
+  - **圧縮の後**（`afterCompaction`）: 1 つ前のリクエストとの間に、写しの圧縮の印（`compact_boundary`）が在る。
+  - **本会話か subagent か**（`agent`）: subagent の写しなら、その種類（`agentType`）。本会話なら無い。
+  - **書きの額**（`writeCostMicroUsd`）: このリクエストの cache の書きの額（[トークンの使用量](#トークンの使用量)と同じ値段の表で、5 分と 1 時間を分けて数える。100 万分の 1 ドル）。当たりの行にも入れる。
+  - **送る行**: 間が 1 分以上か、外れの行だけ。1 分より短い当たりは送らない。
+- **写されたリクエスト**: 同じ起こしのほかの session の写し（resume・fork で写された行）のリクエストは、使用量と同じく送らないが、次のリクエストの「前のリクエスト」には使う。
+- **控え**（`usage/<session の id>.jsonc` の欄）:
+  - `gapLast`: 写しの file ごと・model ごとの、1 つ前のリクエスト（応答の id・時刻・文脈の大きさ・その後に圧縮が在ったか）。読みが回をまたいでも間が切れないため。使用量の「読んだ所」（`files`）と一緒に進める。控えの無い file（取り置きの間を数える前の版で読み進めていた file）は、初めの 1 度だけ頭から読んだ所まで読んで拾う（送らない）。
+  - `gapFrom`: 生きた数えが、その file を初めて読んだ所（`files` の offset。バイト）。生きた送りは、ここから後のリクエストだけを送る。前は送り足しの分。既に在れば書き替えない。
+  - `gapPending`: 送る行（本文と送り手の時刻）。使用量の「送る行」を書くのと同じ控えの書き込みで（`files` を進める前に）書き、使用量の行を送った後に送る。同じ id の行が既に在れば、前の送り手の時刻のまま。
+- **送り直し**: castlist が答えない・混んでいる時は、`gapPending` に残して次の回に、同じ id・同じ送り手の時刻で送る。取り置きの間の口を持たない版の castlist（3.1.0 まで。404）には、取り置きの間の行だけを `gapPending` に残し、使用量の行の送りは止めない（版が上がった後の回に送る）。castlist が断った行（形の誤り・同じ id で違う本文・アクターを引けない）は、`cache-gap-refused.jsonl` に残して先へ進む。
+- **送り足し**: 生きた数えを始める前のリクエストは、`roster castlist cache-backfill [--dry-run] [--yes]` が、1 度だけ送る（コードは `cli/src/commands/cache-backfill.ts`）。
+  - 読むのは、この project の状態の folder の控え（`sessions/*.jsonc`）に在る担当の写しと、その subagent の写しだけ。各 file の `gapFrom` より前のバイトだけを読む（生きた送りと重ならない）。
+  - `gapFrom` の無い file には、生きた送りと同じアクターごとの鍵（`usage/<session の id>.lock`）を取ってから、自分で `gapFrom`（その時の使用量の `files` の offset。送る途中の控えが在ればその先。無ければ 0）を書き、その前だけを送る。鍵が取れないアクター（生きた数えが読んでいる最中）は飛ばして数を出す（打ち直す）。
+  - 同じ起こしの session が写しを分け合う時は、そのリクエストを使用量に数えた session が送る（突き合わせと同じ引き方）。30 日より前のリクエストは送らない。
+  - 本当に送るのは `--yes` を付けた時だけ。`--dry-run` は数（送る外れ・当たり、送らない 1 分未満の当たり・ほかの session の写し・30 日より前）を出すだけで、`gapFrom` も控えも書かない。どちらも無ければ、同じ数を出して、送らずに終了コード 2 で止める。castlist が答えない・混んでいる・取り置きの間の口を持たない版なら、そこで止めて終了コード 1。
+  - 送った行の送り手の時刻は `cache-gaps/backfill.jsonc` に控え、2 度打っても同じ id・同じ送り手の時刻・同じ本文で送る（castlist は 200 で足さない）。
 
 ### 仕事の出来事
 

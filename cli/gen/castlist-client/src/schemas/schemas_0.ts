@@ -12,12 +12,21 @@ const _ER = "EventRow";
 const _ERv = "EventRows";
 const _Ev = "Events";
 const _F = "Forbidden";
+const _FC = "FrameColumn";
+const _FCr = "FrameColumns";
+const _FF = "FrameField";
+const _FFr = "FrameFields";
+const _FS = "FrameSource";
+const _FT = "FrameText";
 const _GA = "GetActor";
 const _GAI = "GetActorInput";
 const _GAO = "GetActorOutput";
 const _GASA = "GetActorSettingAt";
 const _GASAI = "GetActorSettingAtInput";
 const _GASAO = "GetActorSettingAtOutput";
+const _GCGF = "GetCacheGapFrame";
+const _GCGFI = "GetCacheGapFrameInput";
+const _GCGFO = "GetCacheGapFrameOutput";
 const _GG = "GetGraph";
 const _GGI = "GetGraphInput";
 const _GGO = "GetGraphOutput";
@@ -54,6 +63,9 @@ const _LWI = "ListWorkInput";
 const _LWO = "ListWorkOutput";
 const _Li = "Links";
 const _NF = "NotFound";
+const _PCG = "PutCacheGap";
+const _PCGI = "PutCacheGapInput";
+const _PCGO = "PutCacheGapOutput";
 const _PE = "PutEvent";
 const _PEI = "PutEventInput";
 const _PEO = "PutEventOutput";
@@ -99,7 +111,8 @@ const _W = "Work";
 const _WA = "WorkActor";
 const _WAo = "WorkActors";
 const _WR = "WorkRows";
-const _a = "at";
+const _a = "agg";
+const _aC = "afterCompaction";
 const _aF = "activeFrom";
 const _aI = "actorId";
 const _aN = "actorName";
@@ -110,6 +123,7 @@ const _ac = "active";
 const _act = "actors";
 const _acto = "actor";
 const _ag = "agent";
+const _at = "at";
 const _b = "bindings";
 const _bi = "binding";
 const _bu = "buckets";
@@ -122,13 +136,16 @@ const _cRCMU = "cacheReadCostMicroUsd";
 const _cRT = "cacheReadTokens";
 const _cS = "clockSkew";
 const _cSu = "currentSettings";
+const _cT = "contextTokens";
 const _cWCMU = "cacheWrite5mCostMicroUsd";
 const _cWCMUa = "cacheWrite1hCostMicroUsd";
 const _cWT = "cacheWrite5mTokens";
 const _cWTa = "cacheWrite1hTokens";
 const _cr = "created";
+const _cu = "currency";
 const _d = "detail";
-const _de = "depth";
+const _de = "description";
+const _dep = "depth";
 const _di = "direction";
 const _e = "error";
 const _eA = "enteredAt";
@@ -136,14 +153,19 @@ const _eAx = "exitedAt";
 const _eI = "eventId";
 const _ed = "edges";
 const _ef = "effort";
+const _en = "en";
 const _ev = "events";
 const _f = "from";
 const _fA = "fromAt";
 const _fEA = "firstEnteredAt";
 const _fL = "fieldList";
-const _h = "http";
+const _fi = "fields";
+const _gI = "gapId";
+const _gM = "gapMs";
+const _h = "hints";
 const _hE = "httpError";
 const _hQ = "httpQuery";
+const _ht = "http";
 const _i = "issuer";
 const _iCMU = "inputCostMicroUsd";
 const _iK = "isKey";
@@ -151,6 +173,7 @@ const _iT = "inputTokens";
 const _iTn = "incidentType";
 const _id = "id";
 const _in = "inferred";
+const _j = "ja";
 const _k = "kind";
 const _ke = "key";
 const _l = "labels";
@@ -162,6 +185,7 @@ const _lIi = "linkId";
 const _lO = "linksOut";
 const _la = "label";
 const _li = "light";
+const _lo = "log";
 const _m = "message";
 const _mR = "maxResults";
 const _mi = "mismatch";
@@ -179,11 +203,14 @@ const _p = "present";
 const _pTIT = "peakTotalInputTokens";
 const _pa = "path";
 const _pr = "presence";
-const _r = "reason";
+const _pro = "protocol";
+const _r = "role";
 const _rA = "receivedAt";
-const _re = "ref";
-const _ref = "refs";
-const _res = "results";
+const _re = "reason";
+const _ref = "ref";
+const _refs = "refs";
+const _res = "result";
+const _resu = "results";
 const _ro = "round";
 const _s = "smithy.ts.sdk.synthetic.ai.castlist";
 const _sA = "sentAt";
@@ -193,26 +220,33 @@ const _se = "server";
 const _set = "settings";
 const _sett = "setting";
 const _sk = "skewed";
-const _so = "sort";
-const _sou = "source";
+const _so = "source";
+const _sor = "sort";
 const _sp = "speed";
+const _spa = "sparse";
 const _st = "state";
 const _sta = "status";
 const _t = "type";
 const _tA = "toAt";
+const _tB = "truncatedBy";
 const _tIT = "totalInputTokens";
 const _tK = "targetKind";
 const _ta = "target";
 const _tag = "tags";
-const _ti = "time";
+const _ti = "title";
+const _tim = "time";
 const _to = "to";
+const _tr = "truncated";
 const _u = "url";
 const _uI = "usageId";
+const _un = "unit";
 const _us = "usage";
 const _v = "value";
+const _va = "values";
 const _ve = "version";
 const _ver = "verdict";
 const _w = "work";
+const _wCMU = "writeCostMicroUsd";
 const _wFR = "webFetchRequests";
 const _wI = "workId";
 const _wSR = "webSearchRequests";
@@ -329,6 +363,21 @@ export var EventRow$: StaticStructureSchema = [3, n2, _ER,
   [_id, _aI, _t, _d, _sA, _rA, _cS, _aN],
   [0, 0, 0, 15, 5, 5, 2, 0], 8
 ];
+export var FrameField$: StaticStructureSchema = [3, n2, _FF,
+  0,
+  [_n, _t, _r, _la, _de, _un, _cu, _lo, _a],
+  [0, 0, 0, () => FrameText$, () => FrameText$, 0, 0, 2, 15], 3
+];
+export var FrameSource$: StaticStructureSchema = [3, n2, _FS,
+  0,
+  [_n, _ti],
+  [0, () => FrameText$], 1
+];
+export var FrameText$: StaticStructureSchema = [3, n2, _FT,
+  0,
+  [_j, _en],
+  [0, 0], 2
+];
 export var GetActorInput$: StaticStructureSchema = [3, n2, _GAI,
   0,
   [_aI],
@@ -341,13 +390,23 @@ export var GetActorOutput$: StaticStructureSchema = [3, n2, _GAO,
 ];
 export var GetActorSettingAtInput$: StaticStructureSchema = [3, n2, _GASAI,
   0,
-  [_aI, _ti],
-  [[0, 1], [5, { [_hQ]: _ti }]], 2
+  [_aI, _tim],
+  [[0, 1], [5, { [_hQ]: _tim }]], 2
 ];
 export var GetActorSettingAtOutput$: StaticStructureSchema = [3, n2, _GASAO,
   0,
-  [_aO, _aI, _a, _sett],
+  [_aO, _aI, _at, _sett],
   [5, 0, 5, () => Setting$], 3
+];
+export var GetCacheGapFrameInput$: StaticStructureSchema = [3, n2, _GCGFI,
+  0,
+  [_f, _to],
+  [[5, { [_hQ]: _f }], [5, { [_hQ]: _to }]], 2
+];
+export var GetCacheGapFrameOutput$: StaticStructureSchema = [3, n2, _GCGFO,
+  0,
+  [_pro, _so, _f, _to, _aO, _fi, _va, _tr, _h, _tB],
+  [0, () => FrameSource$, 5, 5, 5, () => FrameFields, [() => FrameColumns, 0], 2, 15, 0], 9
 ];
 export var GetGraphInput$: StaticStructureSchema = [3, n2, _GGI,
   0,
@@ -371,8 +430,8 @@ export var GetHealthOutput$: StaticStructureSchema = [3, n2, _GHO,
 ];
 export var GetLineageInput$: StaticStructureSchema = [3, n2, _GLI,
   0,
-  [_aI, _di, _de, _t],
-  [[0, 1], [0, { [_hQ]: _di }], [1, { [_hQ]: _de }], [0, { [_hQ]: _t }]], 1
+  [_aI, _di, _dep, _t],
+  [[0, 1], [0, { [_hQ]: _di }], [1, { [_hQ]: _dep }], [0, { [_hQ]: _t }]], 1
 ];
 export var GetLineageOutput$: StaticStructureSchema = [3, n2, _GLO,
   0,
@@ -411,8 +470,8 @@ export var ListActorSettingsOutput$: StaticStructureSchema = [3, n2, _LASO,
 ];
 export var ListActorsInput$: StaticStructureSchema = [3, n2, _LAI,
   0,
-  [_la, _bi, _a, _aF, _aT, _k, _mo, _ef, _ac, _lB, _sk, _so, _o, _mR, _nT],
-  [[64 | 0, { [_hQ]: _la }], [0, { [_hQ]: _bi }], [5, { [_hQ]: _a }], [5, { [_hQ]: _aF }], [5, { [_hQ]: _aT }], [0, { [_hQ]: _k }], [0, { [_hQ]: _mo }], [0, { [_hQ]: _ef }], [2, { [_hQ]: _ac }], [0, { [_hQ]: _lB }], [2, { [_hQ]: _sk }], [0, { [_hQ]: _so }], [0, { [_hQ]: _o }], [1, { [_hQ]: _mR }], [0, { [_hQ]: _nT }]]
+  [_la, _bi, _at, _aF, _aT, _k, _mo, _ef, _ac, _lB, _sk, _sor, _o, _mR, _nT],
+  [[64 | 0, { [_hQ]: _la }], [0, { [_hQ]: _bi }], [5, { [_hQ]: _at }], [5, { [_hQ]: _aF }], [5, { [_hQ]: _aT }], [0, { [_hQ]: _k }], [0, { [_hQ]: _mo }], [0, { [_hQ]: _ef }], [2, { [_hQ]: _ac }], [0, { [_hQ]: _lB }], [2, { [_hQ]: _sk }], [0, { [_hQ]: _sor }], [0, { [_hQ]: _o }], [1, { [_hQ]: _mR }], [0, { [_hQ]: _nT }]]
 ];
 export var ListActorsOutput$: StaticStructureSchema = [3, n2, _LAO,
   0,
@@ -421,8 +480,8 @@ export var ListActorsOutput$: StaticStructureSchema = [3, n2, _LAO,
 ];
 export var ListEventsInput$: StaticStructureSchema = [3, n2, _LEI,
   0,
-  [_t, _acto, _f, _to, _r, _sou, _sk, _mR, _nT],
-  [[64 | 0, { [_hQ]: _t }], [0, { [_hQ]: _acto }], [5, { [_hQ]: _f }], [5, { [_hQ]: _to }], [0, { [_hQ]: _r }], [0, { [_hQ]: _sou }], [2, { [_hQ]: _sk }], [1, { [_hQ]: _mR }], [0, { [_hQ]: _nT }]]
+  [_t, _acto, _f, _to, _re, _so, _sk, _mR, _nT],
+  [[64 | 0, { [_hQ]: _t }], [0, { [_hQ]: _acto }], [5, { [_hQ]: _f }], [5, { [_hQ]: _to }], [0, { [_hQ]: _re }], [0, { [_hQ]: _so }], [2, { [_hQ]: _sk }], [1, { [_hQ]: _mR }], [0, { [_hQ]: _nT }]]
 ];
 export var ListEventsOutput$: StaticStructureSchema = [3, n2, _LEO,
   0,
@@ -431,8 +490,8 @@ export var ListEventsOutput$: StaticStructureSchema = [3, n2, _LEO,
 ];
 export var ListSettingsInput$: StaticStructureSchema = [3, n2, _LSI,
   0,
-  [_mo, _ef, _sou, _f, _to, _mi, _sk, _mR, _nT],
-  [[0, { [_hQ]: _mo }], [0, { [_hQ]: _ef }], [0, { [_hQ]: _sou }], [5, { [_hQ]: _f }], [5, { [_hQ]: _to }], [2, { [_hQ]: _mi }], [2, { [_hQ]: _sk }], [1, { [_hQ]: _mR }], [0, { [_hQ]: _nT }]]
+  [_mo, _ef, _so, _f, _to, _mi, _sk, _mR, _nT],
+  [[0, { [_hQ]: _mo }], [0, { [_hQ]: _ef }], [0, { [_hQ]: _so }], [5, { [_hQ]: _f }], [5, { [_hQ]: _to }], [2, { [_hQ]: _mi }], [2, { [_hQ]: _sk }], [1, { [_hQ]: _mR }], [0, { [_hQ]: _nT }]]
 ];
 export var ListSettingsOutput$: StaticStructureSchema = [3, n2, _LSO,
   0,
@@ -459,6 +518,16 @@ export var ListWorkOutput$: StaticStructureSchema = [3, n2, _LWO,
   [_aO, _w, _act, _nT],
   [5, () => WorkRows, () => WorkActors, 0], 3
 ];
+export var PutCacheGapInput$: StaticStructureSchema = [3, n2, _PCGI,
+  0,
+  [_gI, _i, _by, _at, _mo, _gM, _cT, _cRT, _cWT, _cWTa, _res, _aC, _wCMU, _sA, _ag],
+  [[0, 1], 0, 0, 5, 0, 1, 1, 1, 1, 1, 0, 2, 1, 5, 0], 14
+];
+export var PutCacheGapOutput$: StaticStructureSchema = [3, n2, _PCGO,
+  0,
+  [_id, _aI, _i, _at, _mo, _gM, _cT, _cRT, _cWT, _cWTa, _res, _aC, _wCMU, _sA, _rA, _cS, _sta, _ag],
+  [0, 0, 0, 5, 0, 1, 1, 1, 1, 1, 0, 2, 1, 5, 5, 2, [1, 32], 0], 17
+];
 export var PutEventInput$: StaticStructureSchema = [3, n2, _PEI,
   0,
   [_eI, _i, _by, _t, _sA, _d],
@@ -481,12 +550,12 @@ export var PutLinkOutput$: StaticStructureSchema = [3, n2, _PLO,
 ];
 export var PutSettingInput$: StaticStructureSchema = [3, n2, _PSI,
   0,
-  [_sI, _i, _by, _mo, _ef, _sou, _sA],
+  [_sI, _i, _by, _mo, _ef, _so, _sA],
   [[0, 1], 0, 0, 0, 0, 0, 5], 7
 ];
 export var PutSettingOutput$: StaticStructureSchema = [3, n2, _PSO,
   0,
-  [_aI, _mo, _ef, _sou, _sA, _rA, _cS, _sta, _id],
+  [_aI, _mo, _ef, _so, _sA, _rA, _cS, _sta, _id],
   [0, 0, 0, 0, 5, 5, 2, [1, 32], 0], 8
 ];
 export var PutUsageInput$: StaticStructureSchema = [3, n2, _PUI,
@@ -526,32 +595,32 @@ export var RequestedSettings$: StaticStructureSchema = [3, n2, _RS,
 ];
 export var Resolution$: StaticStructureSchema = [3, n2, _R,
   0,
-  [_re, _acto],
+  [_ref, _acto],
   [0, () => ActorSummary$], 1
 ];
 export var ResolveActorsInput$: StaticStructureSchema = [3, n2, _RAIe,
   0,
-  [_i, _ref],
+  [_i, _refs],
   [0, 64 | 0], 2
 ];
 export var ResolveActorsOutput$: StaticStructureSchema = [3, n2, _RAOe,
   0,
-  [_aO, _res],
+  [_aO, _resu],
   [5, () => Resolutions], 2
 ];
 export var Setting$: StaticStructureSchema = [3, n2, _S,
   0,
-  [_aI, _mo, _ef, _sou, _sA, _rA, _cS, _id],
+  [_aI, _mo, _ef, _so, _sA, _rA, _cS, _id],
   [0, 0, 0, 0, 5, 5, 2, 0], 7
 ];
 export var SettingRow$: StaticStructureSchema = [3, n2, _SR,
   0,
-  [_aI, _mo, _ef, _sou, _sA, _rA, _cS, _aN, _id],
+  [_aI, _mo, _ef, _so, _sA, _rA, _cS, _aN, _id],
   [0, 0, 0, 0, 5, 5, 2, 0, 0], 8
 ];
 export var TimelineEvent$: StaticStructureSchema = [3, n2, _TE,
   0,
-  [_aI, _t, _rA, _in, _r],
+  [_aI, _t, _rA, _in, _re],
   [0, 0, 5, 2, 0], 4
 ];
 export var Usage$: StaticStructureSchema = [3, n2, _Us,
@@ -606,6 +675,16 @@ var Events: StaticListSchema = [1, n2, _Ev,
   0, () => Event$
 ];
 var EventTypes = 64 | 0;
+var FrameColumn: StaticListSchema = [1, n2, _FC,
+  { [_spa]: 1 }, 15
+];
+var FrameColumns: StaticListSchema = [1, n2, _FCr,
+  0, [() => FrameColumn,
+    0]
+];
+var FrameFields: StaticListSchema = [1, n2, _FFr,
+  0, () => FrameField$
+];
 var GraphNodes: StaticListSchema = [1, n2, _GNr,
   0, () => GraphNode$
 ];
@@ -646,59 +725,65 @@ var ValidationExceptionFieldList: StaticListSchema = [1, n1, _VEFL,
 ];
 var Labels = 128 | 0;
 export var GetActor$: StaticOperationSchema = [9, n2, _GA,
-  { [_h]: ["GET", "/api/actors/{actorId}", 200] }, () => GetActorInput$, () => GetActorOutput$
+  { [_ht]: ["GET", "/api/actors/{actorId}", 200] }, () => GetActorInput$, () => GetActorOutput$
 ];
 export var GetActorSettingAt$: StaticOperationSchema = [9, n2, _GASA,
-  { [_h]: ["GET", "/api/actors/{actorId}/settings/at", 200] }, () => GetActorSettingAtInput$, () => GetActorSettingAtOutput$
+  { [_ht]: ["GET", "/api/actors/{actorId}/settings/at", 200] }, () => GetActorSettingAtInput$, () => GetActorSettingAtOutput$
+];
+export var GetCacheGapFrame$: StaticOperationSchema = [9, n2, _GCGF,
+  { [_ht]: ["GET", "/api/frames/cache-gaps", 200] }, () => GetCacheGapFrameInput$, () => GetCacheGapFrameOutput$
 ];
 export var GetGraph$: StaticOperationSchema = [9, n2, _GG,
-  { [_h]: ["GET", "/api/graph", 200] }, () => GetGraphInput$, () => GetGraphOutput$
+  { [_ht]: ["GET", "/api/graph", 200] }, () => GetGraphInput$, () => GetGraphOutput$
 ];
 export var GetHealth$: StaticOperationSchema = [9, n2, _GH,
-  { [_h]: ["GET", "/healthz", 200] }, () => GetHealthInput$, () => GetHealthOutput$
+  { [_ht]: ["GET", "/healthz", 200] }, () => GetHealthInput$, () => GetHealthOutput$
 ];
 export var GetLineage$: StaticOperationSchema = [9, n2, _GL,
-  { [_h]: ["GET", "/api/actors/{actorId}/lineage", 200] }, () => GetLineageInput$, () => GetLineageOutput$
+  { [_ht]: ["GET", "/api/actors/{actorId}/lineage", 200] }, () => GetLineageInput$, () => GetLineageOutput$
 ];
 export var GetTimeline$: StaticOperationSchema = [9, n2, _GT,
-  { [_h]: ["GET", "/api/timeline", 200] }, () => GetTimelineInput$, () => GetTimelineOutput$
+  { [_ht]: ["GET", "/api/timeline", 200] }, () => GetTimelineInput$, () => GetTimelineOutput$
 ];
 export var ListActors$: StaticOperationSchema = [9, n2, _LA,
-  { [_h]: ["GET", "/api/actors", 200] }, () => ListActorsInput$, () => ListActorsOutput$
+  { [_ht]: ["GET", "/api/actors", 200] }, () => ListActorsInput$, () => ListActorsOutput$
 ];
 export var ListActorSettings$: StaticOperationSchema = [9, n2, _LAS,
-  { [_h]: ["GET", "/api/actors/{actorId}/settings", 200] }, () => ListActorSettingsInput$, () => ListActorSettingsOutput$
+  { [_ht]: ["GET", "/api/actors/{actorId}/settings", 200] }, () => ListActorSettingsInput$, () => ListActorSettingsOutput$
 ];
 export var ListEvents$: StaticOperationSchema = [9, n2, _LE,
-  { [_h]: ["GET", "/api/events", 200] }, () => ListEventsInput$, () => ListEventsOutput$
+  { [_ht]: ["GET", "/api/events", 200] }, () => ListEventsInput$, () => ListEventsOutput$
 ];
 export var ListSettings$: StaticOperationSchema = [9, n2, _LS,
-  { [_h]: ["GET", "/api/settings", 200] }, () => ListSettingsInput$, () => ListSettingsOutput$
+  { [_ht]: ["GET", "/api/settings", 200] }, () => ListSettingsInput$, () => ListSettingsOutput$
 ];
 export var ListUsage$: StaticOperationSchema = [9, n2, _LU,
-  { [_h]: ["GET", "/api/usage", 200] }, () => ListUsageInput$, () => ListUsageOutput$
+  { [_ht]: ["GET", "/api/usage", 200] }, () => ListUsageInput$, () => ListUsageOutput$
 ];
 export var ListWork$: StaticOperationSchema = [9, n2, _LW,
-  { [_h]: ["GET", "/api/work", 200] }, () => ListWorkInput$, () => ListWorkOutput$
+  { [_ht]: ["GET", "/api/work", 200] }, () => ListWorkInput$, () => ListWorkOutput$
+];
+export var PutCacheGap$: StaticOperationSchema = [9, n2, _PCG,
+  { [_ht]: ["PUT", "/api/cache-gaps/{gapId}", 200] }, () => PutCacheGapInput$, () => PutCacheGapOutput$
 ];
 export var PutEvent$: StaticOperationSchema = [9, n2, _PE,
-  { [_h]: ["PUT", "/api/events/{eventId}", 200] }, () => PutEventInput$, () => PutEventOutput$
+  { [_ht]: ["PUT", "/api/events/{eventId}", 200] }, () => PutEventInput$, () => PutEventOutput$
 ];
 export var PutLink$: StaticOperationSchema = [9, n2, _PL,
-  { [_h]: ["PUT", "/api/links/{linkId}", 200] }, () => PutLinkInput$, () => PutLinkOutput$
+  { [_ht]: ["PUT", "/api/links/{linkId}", 200] }, () => PutLinkInput$, () => PutLinkOutput$
 ];
 export var PutSetting$: StaticOperationSchema = [9, n2, _PS,
-  { [_h]: ["PUT", "/api/settings/{settingId}", 200] }, () => PutSettingInput$, () => PutSettingOutput$
+  { [_ht]: ["PUT", "/api/settings/{settingId}", 200] }, () => PutSettingInput$, () => PutSettingOutput$
 ];
 export var PutUsage$: StaticOperationSchema = [9, n2, _PU,
-  { [_h]: ["PUT", "/api/usage/{usageId}", 200] }, () => PutUsageInput$, () => PutUsageOutput$
+  { [_ht]: ["PUT", "/api/usage/{usageId}", 200] }, () => PutUsageInput$, () => PutUsageOutput$
 ];
 export var PutWork$: StaticOperationSchema = [9, n2, _PW,
-  { [_h]: ["PUT", "/api/work/{workId}", 200] }, () => PutWorkInput$, () => PutWorkOutput$
+  { [_ht]: ["PUT", "/api/work/{workId}", 200] }, () => PutWorkInput$, () => PutWorkOutput$
 ];
 export var RegisterActor$: StaticOperationSchema = [9, n2, _RA,
-  { [_h]: ["POST", "/api/actors", 200] }, () => RegisterActorInput$, () => RegisterActorOutput$
+  { [_ht]: ["POST", "/api/actors", 200] }, () => RegisterActorInput$, () => RegisterActorOutput$
 ];
 export var ResolveActors$: StaticOperationSchema = [9, n2, _RAe,
-  { [_h]: ["POST", "/api/resolve", 200] }, () => ResolveActorsInput$, () => ResolveActorsOutput$
+  { [_ht]: ["POST", "/api/resolve", 200] }, () => ResolveActorsInput$, () => ResolveActorsOutput$
 ];

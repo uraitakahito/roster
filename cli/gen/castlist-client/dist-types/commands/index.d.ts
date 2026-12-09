@@ -1,5 +1,6 @@
 export * from "./GetActorCommand";
 export * from "./GetActorSettingAtCommand";
+export * from "./GetCacheGapFrameCommand";
 export * from "./GetGraphCommand";
 export * from "./GetHealthCommand";
 export * from "./GetLineageCommand";
@@ -10,6 +11,7 @@ export * from "./ListEventsCommand";
 export * from "./ListSettingsCommand";
 export * from "./ListUsageCommand";
 export * from "./ListWorkCommand";
+export * from "./PutCacheGapCommand";
 export * from "./PutEventCommand";
 export * from "./PutLinkCommand";
 export * from "./PutSettingCommand";

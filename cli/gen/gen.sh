@@ -35,8 +35,8 @@ sha_for() {
 # artifact-shelf（ai.artifactshelf。ページと file）と pagetray（ai.pagetray。3.0.0 からメッセージの記録だけ）の定義は ai.common を使うが、
 # それは castlist の common.smithy を使う（どちらの tag の model/castlist/ の写しも同じ digest）。AI-59 で 2 つに分けた。
 DEFS="
-castlist v3.1.0 model/model/common.smithy 6425614b79d58d7149f17396cebc3eb30e0e6c511516957d82004eb329fb66d0
-castlist v3.1.0 model/model/castlist.smithy d2b59182e5e49542969e20633cb0f78d0b641234835429334a5676bed3bbc9ff ai.castlist#Castlist
+castlist b0c5370fdb8e6fb210c2d5a3ddc9f35fc7701ebf model/model/common.smithy 6425614b79d58d7149f17396cebc3eb30e0e6c511516957d82004eb329fb66d0
+castlist b0c5370fdb8e6fb210c2d5a3ddc9f35fc7701ebf model/model/castlist.smithy ae1acb678e765bd7533a7fcb231d0661c9b1cf61ffb6fd2ec689faa518d9eb39 ai.castlist#Castlist
 artifact-shelf v1.0.0 model/model/artifact-shelf.smithy db1b5bcd2c00e6ddeba5a6e072fab4ae8213b756e67d863e0115bc6b1dbe8da9 ai.artifactshelf#ArtifactShelf
 pagetray v3.0.0 model/model/pagetray.smithy 15404d41c1b4b6f5f0430c105c92ac2cd8e5077ceec8b1b3ba26f80676905e7f ai.pagetray#Pagetray
 four-keys v0.1.1 model/model/four-keys.smithy 49699af7f360873c80d2644f79a563b49c156c6832ba958f63b287dd086ebcfe dev.fourkeys#FourKeys

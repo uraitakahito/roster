@@ -17,6 +17,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 // smithy-typescript generated code
 __exportStar(require("./GetActorCommand"), exports);
 __exportStar(require("./GetActorSettingAtCommand"), exports);
+__exportStar(require("./GetCacheGapFrameCommand"), exports);
 __exportStar(require("./GetGraphCommand"), exports);
 __exportStar(require("./GetHealthCommand"), exports);
 __exportStar(require("./GetLineageCommand"), exports);
@@ -27,6 +28,7 @@ __exportStar(require("./ListEventsCommand"), exports);
 __exportStar(require("./ListSettingsCommand"), exports);
 __exportStar(require("./ListUsageCommand"), exports);
 __exportStar(require("./ListWorkCommand"), exports);
+__exportStar(require("./PutCacheGapCommand"), exports);
 __exportStar(require("./PutEventCommand"), exports);
 __exportStar(require("./PutLinkCommand"), exports);
 __exportStar(require("./PutSettingCommand"), exports);

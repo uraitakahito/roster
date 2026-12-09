@@ -6,6 +6,7 @@ const client_1 = require("@smithy/core/client");
 const CastlistClient_1 = require("./CastlistClient");
 const GetActorCommand_1 = require("./commands/GetActorCommand");
 const GetActorSettingAtCommand_1 = require("./commands/GetActorSettingAtCommand");
+const GetCacheGapFrameCommand_1 = require("./commands/GetCacheGapFrameCommand");
 const GetGraphCommand_1 = require("./commands/GetGraphCommand");
 const GetHealthCommand_1 = require("./commands/GetHealthCommand");
 const GetLineageCommand_1 = require("./commands/GetLineageCommand");
@@ -16,6 +17,7 @@ const ListEventsCommand_1 = require("./commands/ListEventsCommand");
 const ListSettingsCommand_1 = require("./commands/ListSettingsCommand");
 const ListUsageCommand_1 = require("./commands/ListUsageCommand");
 const ListWorkCommand_1 = require("./commands/ListWorkCommand");
+const PutCacheGapCommand_1 = require("./commands/PutCacheGapCommand");
 const PutEventCommand_1 = require("./commands/PutEventCommand");
 const PutLinkCommand_1 = require("./commands/PutLinkCommand");
 const PutSettingCommand_1 = require("./commands/PutSettingCommand");
@@ -31,6 +33,7 @@ const ListWorkPaginator_1 = require("./pagination/ListWorkPaginator");
 const commands = {
     GetActorCommand: GetActorCommand_1.GetActorCommand,
     GetActorSettingAtCommand: GetActorSettingAtCommand_1.GetActorSettingAtCommand,
+    GetCacheGapFrameCommand: GetCacheGapFrameCommand_1.GetCacheGapFrameCommand,
     GetGraphCommand: GetGraphCommand_1.GetGraphCommand,
     GetHealthCommand: GetHealthCommand_1.GetHealthCommand,
     GetLineageCommand: GetLineageCommand_1.GetLineageCommand,
@@ -41,6 +44,7 @@ const commands = {
     ListSettingsCommand: ListSettingsCommand_1.ListSettingsCommand,
     ListUsageCommand: ListUsageCommand_1.ListUsageCommand,
     ListWorkCommand: ListWorkCommand_1.ListWorkCommand,
+    PutCacheGapCommand: PutCacheGapCommand_1.PutCacheGapCommand,
     PutEventCommand: PutEventCommand_1.PutEventCommand,
     PutLinkCommand: PutLinkCommand_1.PutLinkCommand,
     PutSettingCommand: PutSettingCommand_1.PutSettingCommand,
