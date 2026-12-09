@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
 import type { Context } from '../src/context.ts';
 import type { ExecResult } from '../src/exec.ts';
-import { ensurePlace, gitDir, placeDir, PRUNE_AFTER_MS, workTree } from '../src/review-place.ts';
+import { ensurePlace, gitDir, mainGitDir, placeDir, PRUNE_AFTER_MS, workTree } from '../src/review-place.ts';
 import { imageFor, imageName, pruneReview, REVIEW_NETWORK, reviewRun, reviewServe, reviewStop, runArgs } from '../src/review-run.ts';
 
 /** roster の repo の一番上（review/images の Containerfile を読む）。 */
@@ -41,9 +41,13 @@ function setup(answer: (args: string[]) => ExecResult = () => ({ status: 0, stdo
 }
 
 describe('レビューの container（t-n4j9 の段 3）', () => {
-  test('mount は作業の木と課題の cache だけで、git の folder を含まない。専用の network・メモリ・名の頭', () => {
+  test('mount は作業の木と課題の cache と、流す repo の git の folder（readonly）だけ。専用の network・メモリ・名の頭', () => {
     const { ctx } = setup();
-    const args = runArgs(ctx, 'AI-8', workTree(ctx, 'AI-8', 'castlist'), 'roster-review-rust:x', { name: 'roster-review-ai-8-run-1', kind: 'run', memory: '4G', detach: false, command: ['cargo', 'test', '--locked'] });
+    // clone をもう 1 つと、--main の clone も置く（どちらの git の folder も付けない）。
+    mkdirSync(workTree(ctx, 'AI-8', 'roster'), { recursive: true });
+    mkdirSync(gitDir(ctx, 'AI-8', 'roster'), { recursive: true });
+    mkdirSync(mainGitDir(ctx, 'AI-8', 'castlist'), { recursive: true });
+    const args = runArgs(ctx, 'AI-8', 'castlist', 'roster-review-rust:x', { name: 'roster-review-ai-8-run-1', kind: 'run', memory: '4G', detach: false, command: ['cargo', 'test', '--locked'] });
     const volumes = args.flatMap((a, i) => a === '--volume' ? [args[i + 1] ?? ''] : []);
     const cache = join(placeDir(ctx, 'AI-8'), 'cache');
     expect(volumes).toEqual([
@@ -53,6 +57,14 @@ describe('レビューの container（t-n4j9 の段 3）', () => {
       `${join(cache, 'cargo', 'index')}:/usr/local/cargo/registry/index`,
     ]);
     expect(volumes.some(v => v.includes('.git-'))).toBe(false);
+    // git の folder は --mount で、作業の木の .git の file が指す host と同じ path に、読むだけで付ける（t-y8ps）。
+    const git = gitDir(ctx, 'AI-8', 'castlist');
+    const mounts = args.flatMap((a, i) => a === '--mount' ? [args[i + 1] ?? ''] : []);
+    expect(mounts).toEqual([`type=bind,source=${git},target=${git},readonly`]);
+    expect(args.join(' ')).not.toContain(gitDir(ctx, 'AI-8', 'roster'));
+    expect(args.join(' ')).not.toContain(mainGitDir(ctx, 'AI-8', 'castlist'));
+    // container の中の root が readonly を remount で外せないよう、CAP_SYS_ADMIN を外す。
+    expect(args[args.indexOf('--cap-drop') + 1]).toBe('CAP_SYS_ADMIN');
     expect(args.slice(0, 2)).toEqual(['run', '--rm']);
     expect(args[args.indexOf('--network') + 1]).toBe(REVIEW_NETWORK);
     expect(args[args.indexOf('--memory') + 1]).toBe('4G');
@@ -64,9 +76,8 @@ describe('レビューの container（t-n4j9 の段 3）', () => {
 
   test('引数が 1 つなら shell の字のまま、いくつもなら引用してつなぐ', () => {
     const { ctx } = setup();
-    const tree = workTree(ctx, 'AI-8', 'castlist');
-    expect(runArgs(ctx, 'AI-8', tree, 'i', { name: 'n', kind: 'run', memory: '4G', detach: false, command: ['pnpm install && pnpm test'] }).at(-1)).toBe('pnpm install && pnpm test');
-    expect(runArgs(ctx, 'AI-8', tree, 'i', { name: 'n', kind: 'run', memory: '4G', detach: false, command: ['echo', 'a b'] }).at(-1)).toBe('echo \'a b\'');
+    expect(runArgs(ctx, 'AI-8', 'castlist', 'i', { name: 'n', kind: 'run', memory: '4G', detach: false, command: ['pnpm install && pnpm test'] }).at(-1)).toBe('pnpm install && pnpm test');
+    expect(runArgs(ctx, 'AI-8', 'castlist', 'i', { name: 'n', kind: 'run', memory: '4G', detach: false, command: ['echo', 'a b'] }).at(-1)).toBe('echo \'a b\'');
   });
 
   test('image の種類は作業の木の file で決め、名は Containerfile の中身の hash で版を持つ', () => {
@@ -101,6 +112,23 @@ describe('レビューの container（t-n4j9 の段 3）', () => {
     expect(readFileSync(log, 'utf8')).toContain('test result: FAILED');
     // lock は終わったら外れる（続けて打てる）。
     expect(reviewRun(ctx, 'AI-8', {}, ['true']).status).toBe(101);
+  });
+
+  test('run と serve は、--repo で選んだ clone の作業の木と git の folder を付け、ほかの clone の物を付けない（t-y8ps）', () => {
+    const { ctx, calls } = setup();
+    mkdirSync(workTree(ctx, 'AI-8', 'roster'), { recursive: true });
+    mkdirSync(gitDir(ctx, 'AI-8', 'roster'), { recursive: true });
+    writeFileSync(join(workTree(ctx, 'AI-8', 'roster'), 'package.json'), '{}\n');
+    const git = gitDir(ctx, 'AI-8', 'roster');
+    reviewRun(ctx, 'AI-8', { repo: 'roster' }, ['pnpm run check']);
+    reviewServe(ctx, 'AI-8', { repo: 'roster' }, ['pnpm start']);
+    const runs = calls.filter(c => c[1] === 'run');
+    expect(runs).toHaveLength(2);
+    for (const run of runs) {
+      expect(run).toEqual(expect.arrayContaining(['--volume', `${workTree(ctx, 'AI-8', 'roster')}:/work`, '--mount', `type=bind,source=${git},target=${git},readonly`, '--cap-drop', 'CAP_SYS_ADMIN']));
+      expect(run.join(' ')).not.toContain(gitDir(ctx, 'AI-8', 'castlist'));
+      expect(run.join(' ')).not.toContain(workTree(ctx, 'AI-8', 'castlist'));
+    }
   });
 
   test('同じ課題の中で 2 つを同時に流さない（cache の lock は VM をまたいで効かない）', () => {

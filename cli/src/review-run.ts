@@ -1,6 +1,8 @@
 // レビューの担当が、試験・build・動かして試す手を、使い捨ての container の中だけで流す（t-n4j9 の段 3。監査 audit-2 の R14）。
-// container に見せるのは、課題の場所の作業の木（/work）と、課題ごとの cache（/cache・cargo の取り込み物）だけ。git の folder・課題の担当の worktree・
-// 本体・home は見えない。network は専用の roster-review（段 0 の 5: default の container（置き場・NATS・builder）と手元の口に届かず、
+// container に見せるのは、課題の場所の作業の木（/work）と、課題ごとの cache（/cache・cargo の取り込み物）と、流す repo の git の folder（読むだけ。t-y8ps）だけ。
+// 課題の担当の worktree・本体・home・--main の clone は見えない。git の folder は、作業の木の .git の file が指す host と同じ path に readonly で
+// 付け、CAP_SYS_ADMIN を外す（container の中の root が remount で書ける形に戻せない）。container から書けないので、手元の git が読む config・hook は
+// 変わらない。代わりに、container の中のコードが clone の歴史を読め、network で外へ送りうる（作業の木の今の中身は、前から送りうる）。network は専用の roster-review（段 0 の 5: default の container（置き場・NATS・builder）と手元の口に届かず、
 // npm・crates.io・GitHub には届く）。cache は課題ごとのレビューの担当どうしで共有しない（段 0 の 7: Apple の container の volume は同時に 2 つに付かず、
 // host の folder の共有は cargo の lock が効かずに落ちた）。
 // container の命令は、名を字で書いて打つ（roster-review- の頭。共有の環境の決まり）。prune・system は使わない。
@@ -10,7 +12,7 @@ import { basename } from 'node:path';
 import { join } from 'node:path';
 import type { Context } from './context.ts';
 import { alive, dropLock, lockHolder, newLockOwner, tryTakeLock } from './owned-lock.ts';
-import { clonedRepos, placeDir, prunePlaces, workTree } from './review-place.ts';
+import { clonedRepos, gitDir, placeDir, prunePlaces, workTree } from './review-place.ts';
 import { shellQuote } from './shell.ts';
 import { TpmError } from './skill-sets.ts';
 
@@ -101,11 +103,14 @@ const script = (command: string[]): string => command.length === 1 ? command[0] 
 const nameOf = (key: string, kind: string, ctx: Context): string => `${REVIEW_PREFIX}${key.toLowerCase().replace(/[^a-z0-9-]/g, '-')}-${kind}-${ctx.now().getTime().toString(36)}`;
 
 /**
- * container run の引数。mount は作業の木（/work）と、課題ごとの cache（/cache と cargo の取り込み物）だけ。
+ * container run の引数。mount は流す repo の作業の木（/work）と、課題ごとの cache（/cache と cargo の取り込み物）と、その repo の git の folder
+ * （作業の木の .git の file が指す host と同じ path に readonly。ほかの repo の物・--main の物は付けない。t-y8ps）だけ。CAP_SYS_ADMIN を外し、
+ * container の中の root が readonly の mount を remount で外せないようにする（既定の組にも無いが、既定が替わっても外れないよう字で書く）。
  * --network は専用の network、-m はその container だけに効く（共有の環境の決まりが止めるのは build の -c・-m）。
  */
-export function runArgs(ctx: Context, key: string, tree: string, image: string, options: { name: string, kind: 'run' | 'serve', memory: string, detach: boolean, command: string[] }): string[] {
+export function runArgs(ctx: Context, key: string, repo: string, image: string, options: { name: string, kind: 'run' | 'serve', memory: string, detach: boolean, command: string[] }): string[] {
   const cache = join(placeDir(ctx, key), 'cache');
+  const git = gitDir(ctx, key, repo);
   return [
     'run',
     '--rm',
@@ -121,8 +126,12 @@ export function runArgs(ctx: Context, key: string, tree: string, image: string, 
     REVIEW_NETWORK,
     '--memory',
     options.memory,
+    '--cap-drop',
+    'CAP_SYS_ADMIN',
     '--volume',
-    `${tree}:/work`,
+    `${workTree(ctx, key, repo)}:/work`,
+    '--mount',
+    `type=bind,source=${git},target=${git},readonly`,
     '--volume',
     `${cache}:/cache`,
     '--volume',
@@ -139,14 +148,14 @@ export function runArgs(ctx: Context, key: string, tree: string, image: string, 
 }
 
 /** 用意（作業の木・image・network・cache の folder）をそろえ、run の材料を返す。 */
-function prepare(ctx: Context, key: string, options: RunOptions): { tree: string, image: string, lines: string[] } {
-  const { tree } = chooseTree(ctx, key, options.repo);
+function prepare(ctx: Context, key: string, options: RunOptions): { repo: string, image: string, lines: string[] } {
+  const { repo, tree } = chooseTree(ctx, key, options.repo);
   const kind = options.image ?? imageFor(tree);
   if (kind === undefined) throw new TpmError(`${tree} の言語が分かりません（Cargo.toml も package.json も無い）。--image node か --image rust で名指してください`);
   const cache = join(placeDir(ctx, key), 'cache');
   for (const dir of [join(cache, 'pnpm'), join(cache, 'cargo', 'cache'), join(cache, 'cargo', 'index'), join(placeDir(ctx, key), 'logs')]) mkdirSync(dir, { recursive: true });
   const lines = [...ensureNetwork(ctx), ...ensureImage(ctx, kind)];
-  return { tree, image: imageName(ctx, kind), lines };
+  return { repo, image: imageName(ctx, kind), lines };
 }
 
 /** lock の印に書く物（取った roster の pid と、流している container の名）。 */
@@ -231,8 +240,8 @@ export function reviewRun(ctx: Context, key: string, options: RunOptions, comman
   if (serving.length > 0) throw new TpmError(`この課題の serve の container が動いています（${serving.join('・')}）。roster review stop で止めてから打ってください`);
   const name = nameOf(key, 'run', ctx);
   const { value, recovered } = withLock(ctx, key, name, () => {
-    const { tree, image, lines } = prepare(ctx, key, options);
-    const r = ctx.exec('container', runArgs(ctx, key, tree, image, { name, kind: 'run', memory: options.memory ?? REVIEW_MEMORY, detach: false, command }));
+    const { repo, image, lines } = prepare(ctx, key, options);
+    const r = ctx.exec('container', runArgs(ctx, key, repo, image, { name, kind: 'run', memory: options.memory ?? REVIEW_MEMORY, detach: false, command }));
     const log = join(placeDir(ctx, key), 'logs', `${name}.log`);
     const all = `${r.stdout}${r.stderr}`;
     writeFileSync(log, all);
@@ -248,9 +257,9 @@ export function reviewServe(ctx: Context, key: string, options: RunOptions, comm
   // serve は課題ごとに 1 つまで。run が流れている間も起こさない（review-10 の指摘 3・5）。
   const running = reviewContainers(ctx, key);
   if (running.length > 0) throw new TpmError(`この課題の container が動いています（${running.join('・')}）。roster review stop で止めてから打ってください（serve は課題ごとに 1 つまで）`);
-  const { tree, image, lines } = prepare(ctx, key, options);
+  const { repo, image, lines } = prepare(ctx, key, options);
   const name = nameOf(key, 'serve', ctx);
-  container(ctx, runArgs(ctx, key, tree, image, { name, kind: 'serve', memory: options.memory ?? REVIEW_MEMORY, detach: true, command }), `${name} を起こすの`);
+  container(ctx, runArgs(ctx, key, repo, image, { name, kind: 'serve', memory: options.memory ?? REVIEW_MEMORY, detach: true, command }), `${name} を起こすの`);
   return [...lines, `起こした: ${name}（IP: ${ipOf(ctx, name) ?? '読めない'}）。止めるのは roster review stop ${name}`];
 }
 

@@ -134,7 +134,7 @@ export function registerReview(program: Command, print: (lines: string[]) => voi
     ...(o.image === undefined ? {} : { image: imageOption(o.image) }),
     ...(o.memory === undefined ? {} : { memory: o.memory }),
   });
-  runOptions(review.command('run <command...>').description('レビューの場所の clone を、使い捨ての container の中で試す（roster review run -- pnpm test）。mount は作業の木と課題の cache だけ'))
+  runOptions(review.command('run <command...>').description('レビューの場所の clone を、使い捨ての container の中で試す（roster review run -- pnpm test）。mount は作業の木と課題の cache と、git の folder（読むだけ）だけ'))
     .action((command: string[], o: { repo?: string, image?: string, memory?: string }) => {
       const ctx = createContext();
       const r = reviewRun(ctx, placeKey(ctx), opts(o), command);

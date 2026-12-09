@@ -83,9 +83,9 @@ export function placeDir(ctx: Context, key: string): string {
   return dir;
 }
 
-/** 場所の中の、repo ごとの作業の木（container に見せるのはここだけ）。 */
+/** 場所の中の、repo ごとの作業の木（container に /work で見せる）。 */
 export const workTree = (ctx: Context, key: string, repo: string): string => join(placeDir(ctx, key), repo);
-/** 場所の中の、repo ごとの git の folder（作業の木の外。container に見せない）。 */
+/** 場所の中の、repo ごとの git の folder（作業の木の外。container には、流す repo の物を読むだけで見せる。t-y8ps）。 */
 export const gitDir = (ctx: Context, key: string, repo: string): string => join(placeDir(ctx, key), `.git-${repo}`);
 
 /** GitHub の repo の URL（試験では $ROSTER_REVIEW_REMOTE で、手元の bare repo の置き場に替える）。 */
