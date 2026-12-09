@@ -26,12 +26,12 @@
     "format:check": "prettier --check astro.config.ts 'src/**/*.ts' scripts && node scripts/check-md-json.mjs"
   },
   "dependencies": {
-    "@astrojs/starlight": "^0.43.1",
-    "astro": "^7.4.12"
+    "@astrojs/starlight": "^0.43.2",
+    "astro": "^7.4.14"
   },
   "devDependencies": {
     "@astrojs/markdown-satteri": "^0.4.10",
-    "prettier": "^3.10.1",
+    "prettier": "^3.10.2",
     "satteri": "^0.11.7",
     "yaml": "^2.9.1"
   }
