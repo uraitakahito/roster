@@ -33,7 +33,7 @@
       "sublabel": "人"
     },
     {
-      "id": "bypm_tpm",
+      "id": "bypm_prog",
       "lane": "bypm",
       "col": 1,
       "type": "external",
@@ -101,7 +101,7 @@
     {
       "id": "e1",
       "from": "human_pm",
-      "to": "bypm_tpm",
+      "to": "bypm_prog",
       "label": "roster start",
       "labelDy": -24
     },
@@ -114,27 +114,27 @@
     },
     {
       "id": "e3",
-      "from": "bypm_tpm",
+      "from": "bypm_prog",
       "to": "bytpm_se",
       "label": "roster assign",
       "labelDx": -12
     },
     {
       "id": "e4",
-      "from": "bypm_tpm",
+      "from": "bypm_prog",
       "to": "bytpm_de",
       "label": "roster assign",
       "labelDy": 12
     },
     {
       "id": "e5",
-      "from": "bypm_tpm",
+      "from": "bypm_prog",
       "to": "bytpm_tl",
       "label": "roster assign"
     },
     {
       "id": "e6",
-      "from": "bypm_tpm",
+      "from": "bypm_prog",
       "to": "bytpm_su",
       "label": "/dependabot-triage"
     },

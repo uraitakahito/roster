@@ -13,7 +13,7 @@
       "label": "Product Manager"
     },
     {
-      "id": "tpm",
+      "id": "prog",
       "type": "backend",
       "label": "TPM 担当"
     },
@@ -53,13 +53,13 @@
   "messages": [
     {
       "from": "pm",
-      "to": "tpm",
+      "to": "prog",
       "y": 180,
       "label": "課題を頼む",
       "variant": "emphasis"
     },
     {
-      "from": "tpm",
+      "from": "prog",
       "to": "se",
       "y": 225,
       "label": "roster assign（起こす）",
@@ -67,25 +67,25 @@
     },
     {
       "from": "se",
-      "to": "tpm",
+      "to": "prog",
       "y": 270,
       "label": "roster hello（名乗る）",
       "variant": "return"
     },
     {
       "from": "se",
-      "to": "tpm",
+      "to": "prog",
       "y": 340,
       "label": "【ask-tpm】【ask-pm】"
     },
     {
-      "from": "tpm",
+      "from": "prog",
       "to": "pm",
       "y": 375,
       "label": "確かめる"
     },
     {
-      "from": "tpm",
+      "from": "prog",
       "to": "se",
       "y": 410,
       "label": "【answer】",
@@ -93,43 +93,43 @@
     },
     {
       "from": "se",
-      "to": "tpm",
+      "to": "prog",
       "y": 500,
       "label": "【merged】（PR ごと）"
     },
     {
       "from": "se",
-      "to": "tpm",
+      "to": "prog",
       "y": 540,
       "label": "【done】（成果のページ）"
     },
     {
-      "from": "tpm",
+      "from": "prog",
       "to": "pm",
       "y": 615,
       "label": "見せる。続けるか、終えるか"
     },
     {
-      "from": "tpm",
+      "from": "prog",
       "to": "se",
       "y": 660,
       "label": "続けるなら【brief】（roster assign を同じ Key に）"
     },
     {
-      "from": "tpm",
+      "from": "prog",
       "to": "se",
       "y": 840,
       "label": "【dismiss】（roster dismiss）"
     },
     {
       "from": "se",
-      "to": "tpm",
+      "to": "prog",
       "y": 880,
       "label": "【end】（課題を閉じる）",
       "variant": "return"
     },
     {
-      "from": "tpm",
+      "from": "prog",
       "to": "pm",
       "y": 920,
       "label": "報告する（聞かずに片付けたなら、そう添える）",

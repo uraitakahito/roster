@@ -18,7 +18,7 @@
       "label": "Staff Engineer 担当"
     },
     {
-      "id": "tpm",
+      "id": "prog",
       "type": "external",
       "label": "TPM 担当"
     }
@@ -54,13 +54,13 @@
     },
     {
       "from": "se",
-      "to": "tpm",
+      "to": "prog",
       "y": 370,
       "label": "【ask-tpm】",
       "note": "roster ask tpm --review <番号>"
     },
     {
-      "from": "tpm",
+      "from": "prog",
       "to": "se",
       "y": 420,
       "label": "決めて返す",
