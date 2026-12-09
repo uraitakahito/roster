@@ -29,8 +29,7 @@ sha_for() {
 # 取る定義を固める所。ここだけに書く。1 行に 1 つの file:
 #   <repo> <release の tag（か commit）> <repo の中の path> <SHA-256> [<この file の service から作る client の shape id>]
 # 2 つ目の欄は、raw.githubusercontent.com の path に入れる ref。ふつうは release の tag。release の前の版を試す間だけ、PR の head の commit を書いてよい
-# （digest で中身を固めるのは同じ）。castlist の行は t-ytmq で、castlist 3.1.0 の PR（uraitakahito/castlist#107）の head の commit にしてある。
-# 3.1.0 を出したら、tag の v3.1.0 に戻す（model の file の中身は同じなので、digest は替わらない）。
+# （digest で中身を固めるのは同じ）。
 # 取った file は cli/gen/model/<repo>/ に置く。5 つ目の欄がある行ごとに、client を cli/gen/<repo>-client/ に作る。
 # 上げる・足す時は行を替えて gen.sh を流し、取った定義と作り直した client を同じ commit に入れる。
 # artifact-shelf（ai.artifactshelf。ページと file）と pagetray（ai.pagetray。3.0.0 からメッセージの記録だけ）の定義は ai.common を使うが、

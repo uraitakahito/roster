@@ -1,8 +1,8 @@
 // 仕事の出来事（レビュー・done・merged・incident）を castlist の仕事の表（PutWork）へ送る（t-ytmq）。偽の castlist（fake-castlist.ts）を使い、本物の castlist には触らない。
 // 送れなかった行の控え（work/pending.jsonc）と、片付けの送り直し（同じ id と送り手の時刻）、断りの分け方、アクターの登録のラベル、roleEnv も見る。
-import { mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'vitest';
 import { sessionStart } from '../src/commands/castlist.ts';
 import { reportDone, reportIncident, reportMerged } from '../src/commands/messages.ts';
@@ -11,7 +11,7 @@ import { hello } from '../src/commands/role-side.ts';
 import { askReview, reportReview } from '../src/commands/staff.ts';
 import { assign } from '../src/commands/tpm-side.ts';
 import { tidyUsage } from '../src/commands/usage.ts';
-import { flushWork, readPendingWork, workId, WORK_LIVE_FILE, WORK_REFUSED_FILE } from '../src/commands/work.ts';
+import { flushWork, MAX_AGE_MS, MAX_ATTEMPTS, readPendingWork, reviewWork, workId, WORK_LIVE_FILE, WORK_LOCK_FILE, WORK_REFUSED_FILE } from '../src/commands/work.ts';
 import { startTpm } from '../src/command.ts';
 import type { Context } from '../src/context.ts';
 import { readReviews, type Review } from '../src/reviews.ts';
@@ -129,11 +129,33 @@ describe('roster report review', () => {
   test('by を引けない頼みは、控えに by の無いまま残し、引けない数に数える', async () => {
     const { w, tpm, staff, page } = await reviewing();
     strip(w.tpm, 1, 'askerSession', 'ask');
+    // 頼みを渡した記録の行も無い（記録から消えた頼みに見立てる）。
+    const log = join(w.tpm.state.dir, 'log.jsonl');
+    writeFileSync(log, w.tpm.state.lines<{ heading: string }>('log.jsonl').filter(l => l.heading !== 'ask-review').map(l => `${JSON.stringify(l)}\n`).join(''));
     const puts = mark();
     await reportReview(staff, { url: await page(), verdict: 'approve', summary: 'よい' });
     expect(puts()).toEqual([]);
-    expect(readPendingWork(w.tpm)).toEqual([expect.objectContaining({ review: 1, body: expect.not.objectContaining({ by: expect.anything() as unknown }) as unknown })]);
+    expect(readPendingWork(w.tpm)).toEqual([expect.objectContaining({ review: 1, attempts: 1, body: expect.not.objectContaining({ by: expect.anything() as unknown }) as unknown })]);
     expect(await flushWork(tpm, fake.url)).toEqual({ sent: 0, kept: 1, refused: 0, unresolved: 1 });
+    expect(readPendingWork(w.tpm)[0]?.attempts).toBe(2);
+  });
+
+  test('頼んだ後に担当を起こし直し、頼みの ask が新しい起こしの行に替わっても、頼んだ回の行の起こしと時刻で by を引く', async () => {
+    const { w, se, staff, page } = await reviewing();
+    strip(w.tpm, 1, 'askerSession');
+    // Staff Engineer 担当を起こし直した時の行に見立てる: 送り手は頼んだ担当の今の（新しい）起こしで、時刻も後。
+    w.tpm.state.append('log.jsonl', { at: '2026-11-21T00:00:00.000Z', key: 't-x7k2', heading: 'ask-review', from: 'x', to: 'file:9', text: `【ask-review】${BRIEF} 頼み: #1 ${PR}`, id: 'relaunched-ask', sender: { key: 't-x7k2', launch: 'launch-new' } });
+    const r = readReviews(w.tpm).find(x => x.n === 1);
+    if (r !== undefined) w.tpm.state.write('reviews/1.jsonc', { ...r, ask: 'relaunched-ask' });
+    const puts = mark();
+    await reportReview(staff, { url: await page(), verdict: 'approve', summary: 'よい' });
+    expect(puts().map(x => [x.path, x.status, x.body?.by])).toEqual([[`/api/work/${workId(se, 'review', 1)}`, 201, `claude.session:${SID}`]]);
+  });
+
+  test('PR の target は、揃えた URL（後ろの /files を落とす）', async () => {
+    const { se } = await launched();
+    const review: Review = { n: 1, key: 't-x7k2', url: `${PR}/files`, by: 'x', askedAt: NOW, verdict: 'approve', reviewedAt: NOW };
+    expect(reviewWork(se, review, [review], NOW).body).toMatchObject({ target: PR, targetKind: 'pr' });
   });
 });
 
@@ -235,6 +257,58 @@ describe('控えと送り直し', () => {
     await reportIncident(se, { text: '落ちた', type: 'reliability', tags: [], severe: false });
     expect(readPendingWork(w.tpm)).toEqual([]);
     expect(w.tpm.state.lines<{ code: number, id: string }>(WORK_REFUSED_FILE).map(l => [l.code, l.id.split('-')[2]])).toEqual([[400, 'msg'], [409, 'incident']]);
+  });
+
+  test('鍵の file が空（書いている途中の鍵）なら、取られているとみなして待ち、外れてから書く（行を失わない）', async () => {
+    const { w, se } = await launched();
+    const lock = join(w.tpm.state.dir, WORK_LOCK_FILE);
+    mkdirSync(dirname(lock), { recursive: true });
+    writeFileSync(lock, '');
+    answering('drop');
+    setTimeout(() => rmSync(lock, { force: true }), 200);
+    await reportIncident(se, { text: '落ちた', type: 'reliability', tags: [], severe: false });
+    expect(readPendingWork(w.tpm).map(i => i.id)).toEqual([expect.stringMatching(/-incident-\d+$/)]);
+    expect(existsSync(lock)).toBe(false);
+  });
+
+  test('残った古い鍵（空でも）は、中身が変わっていないのを確かめて外し、先へ進む', async () => {
+    const { w, se } = await launched();
+    const lock = join(w.tpm.state.dir, WORK_LOCK_FILE);
+    mkdirSync(dirname(lock), { recursive: true });
+    writeFileSync(lock, '');
+    const old = new Date(Date.now() - 60 * 1000);
+    utimesSync(lock, old, old);
+    const puts = mark();
+    await reportIncident(se, { text: '落ちた', type: 'reliability', tags: [], severe: false });
+    expect(puts().map(r => r.status)).toEqual([201]);
+    expect(existsSync(lock)).toBe(false);
+  });
+
+  test(`${MAX_ATTEMPTS} 回試した行・7 日たった行は、諦めて work-refused.jsonl に移す`, async () => {
+    const { w, tpm } = await launched();
+    const body = { kind: 'done' as const, occurredAt: NOW, key: 't-x7k2', by: 'claude.session:ffffffff-0000-4000-8000-000000000001' };
+    w.tpm.state.write('work/pending.jsonc', { items: [
+      { id: 'w-x-msg-a', sentAt: NOW, body, attempts: MAX_ATTEMPTS, queuedAt: NOW },
+      { id: 'w-x-msg-b', sentAt: NOW, body, attempts: 1, queuedAt: new Date(Date.parse(NOW) - MAX_AGE_MS).toISOString() },
+      { id: 'w-x-review-1', sentAt: NOW, review: 99, body: { ...body, by: undefined, kind: 'review' as const, verdict: 'approve' }, attempts: MAX_ATTEMPTS, queuedAt: NOW },
+      { id: 'w-x-msg-c', sentAt: NOW, body, attempts: 3, queuedAt: NOW },
+    ] });
+    expect(await flushWork(tpm, fake.url)).toEqual({ sent: 0, kept: 1, refused: 3, unresolved: 0 });
+    expect(w.tpm.state.lines<{ id: string, reason: string }>(WORK_REFUSED_FILE).map(l => [l.id, l.reason])).toEqual([['w-x-msg-a', 'expired'], ['w-x-msg-b', 'expired'], ['w-x-review-1', 'unresolved']]);
+    // 残った行は、ref-not-found で 1 回試した数が足される。
+    expect(readPendingWork(w.tpm)).toEqual([expect.objectContaining({ id: 'w-x-msg-c', attempts: 4 })]);
+  });
+
+  test('1 回の送り直しでは、by の分かっている行を先に送る', async () => {
+    const { w, tpm, se } = await launched();
+    const by = `claude.session:${SID}`;
+    w.tpm.state.write('work/pending.jsonc', { items: [
+      { id: 'w-x-review-7', sentAt: NOW, review: 99, body: { kind: 'review', occurredAt: NOW, key: 't-x7k2', verdict: 'approve' }, attempts: 0, queuedAt: NOW },
+      { id: workId(se, 'msg', 'first'), sentAt: NOW, body: { by, kind: 'done', occurredAt: NOW, key: 't-x7k2' }, attempts: 0, queuedAt: NOW },
+    ] });
+    const puts = mark();
+    expect(await flushWork(tpm, fake.url)).toEqual({ sent: 1, kept: 1, refused: 0, unresolved: 1 });
+    expect(puts().map(r => r.path)).toEqual([`/api/work/${workId(se, 'msg', 'first')}`]);
   });
 });
 

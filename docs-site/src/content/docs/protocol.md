@@ -165,11 +165,12 @@ TPM 担当が書く依頼書には、その課題だけのことを書く（ひ�
 | `roster report merged` | `merged` | 打った担当の session | `w-<issuer の hash>-msg-<【merged】の id>` | Key・送った時刻・PR の URL（`target`。`targetKind` は `pr`） |
 | `roster report incident` | `incident` | 打った担当の session | `w-<issuer の hash>-incident-<件の番号>` | Key・件を書いた時刻・種類（`incidentType`。`--type`）・tag（`tags`。無ければ付けない）。TPM 担当の `roster incident add` と、`roster report done` の「残り」などで台帳に入る件は送らない |
 
-- **頼んだ担当の session**: `roster ask review` が、頼んだ担当の `claude.session:<$CLAUDE_CODE_SESSION_ID>` を頼みの記録（`reviews/<番号>.jsonc` の `askerSession`）に書く。この版より前の頼み（`askerSession` の無い物）は、頼みを渡したメッセージ（頼みの `ask`）の送った記録（`log.jsonl`）の送り手の起こしの id から、castlist に聞く（ラベル `tpm.launch` で、頼んだ時刻に稼働していたアクターの、鍵の付随する id の session）。引けなければ、`by` の無いまま控えに残し、送り直す時に引き直す。
+- **頼んだ担当の session**: `roster ask review` が、頼んだ担当の `claude.session:<$CLAUDE_CODE_SESSION_ID>` を頼みの記録（`reviews/<番号>.jsonc` の `askerSession`）に書く。この版より前の頼み（`askerSession` の無い物）は、その頼みの番号を名指す【ask-review】の送った記録（`log.jsonl`）の行のうち、いちばん古い物（頼んだ回の行。無ければ頼みの `ask` の行）の送り手の起こしの id と、その行の時刻で、castlist に聞く（ラベル `tpm.launch` で、その時刻に稼働していたアクターの、鍵の付随する id の session）。Staff Engineer 担当を起こし直すと、頼みの `ask` は新しい行に替わり、その行の送り手は頼んだ担当の今の起こしなので、起こしと時刻は同じ行から取る。引けなければ、`by` の無いまま控えに残し、送り直す時に引き直す。
 - **打った担当の session** は `$CLAUDE_CODE_SESSION_ID`。無ければ（roster の起こした session の外で打った）、誰の出来事か言えないので送らない。
-- **控えと送り直し**: 送る前に、送る行（id・送り手の時刻・本文）を `work/pending.jsonc` に書き（同時に書く担当が互いの行を消さないよう、鍵 `work/pending.lock` を取る）、送れたら外す。残った行は、TPM 担当の側の 1 時間に 1 度の片付け（[トークンの使用量](#トークンの使用量)と同じ回。castlist が答えない・混んでいる回は聞かない）と `roster castlist usage` が、同じ id と同じ送り手の時刻で送り直す（castlist は、同じ id で同じ本文なら足さない）。
+- **控えと送り直し**: 送る前に、送る行（id・送り手の時刻・本文・試した回数・初めて控えた時刻）を `work/pending.jsonc` に書き（同時に書く担当が互いの行を消さないよう、鍵 `work/pending.lock` を取る。鍵は隣に書き終えた file を link で置き、空・読めない鍵は取られているとみなして待つ。30 秒より古い鍵は、読み直して中身が同じ時だけ外す）、送れたら外す。残った行は、TPM 担当の側の 1 時間に 1 度の片付け（[トークンの使用量](#トークンの使用量)と同じ回。castlist が答えない・混んでいる回は聞かない）と `roster castlist usage` が、同じ id と同じ送り手の時刻で送り直す（castlist は、同じ id で同じ本文なら足さない）。
   - 残す: castlist が応えない・混んでいる（503）・中の失敗（5xx）・仕事の口を持たない版（404。3.0.0 まで）・`by` のアクターを引けない（400 の ref-not-found。まだ登録の前）と、`by` を引けないレビューの行。
-  - 外して `work-refused.jsonl` に残す: ほかの断り（形の誤りの 400・同じ id で違う本文の 409 など）。送り直しても通らない。
+  - 外して `work-refused.jsonl` に残す: ほかの断り（形の誤りの 400・同じ id で違う本文の 409 など）。送り直しても通らない。残す行も、24 回試した・初めて控えてから 7 日たった物は諦めて移す（訳 `reason` は、`by` を引けないレビューなら `unresolved`、ほかは `expired`）。
+  - 1 回の送り直しでは、`by` の分かっている行を先に送り、頼みの記録と送った記録は 1 度だけ読む。1 つの要求を待つのは、片付けの残りの時間まで。
   - `roster castlist usage` は、送り直した結果（通った・断られた・残りと、そのうち `by` を引けないレビューの数）を 1 行で出す。
 - **初めて送れた時刻**: `work/live-since.jsonc` に 1 度だけ書く（この時刻より前の出来事を、後で記録から送り足す時の境）。
 
