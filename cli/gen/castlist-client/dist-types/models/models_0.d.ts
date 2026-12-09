@@ -540,6 +540,31 @@ export interface FrameField {
      */
     log?: boolean | undefined;
     /**
+     * log の軸の下の端（正の数）。無ければ 1。
+     * @public
+     */
+    floor?: number | undefined;
+    /**
+     * `time` の列だけ。点に束ねる時の枠（ISO 8601 の長さ。例 `PT1H`）。
+     * @public
+     */
+    bucket?: string | undefined;
+    /**
+     * `dimension` の列だけ。真なら、束ねる時の鍵。
+     * @public
+     */
+    key?: boolean | undefined;
+    /**
+     * `dimension` の列の値が何の鍵か（例 `actor`）。hexascope が同じ印の列どうしで表を結ぶ。
+     * @public
+     */
+    entity?: string | undefined;
+    /**
+     * 真なら、束ねと結びの鍵には使うが、画面の欄の選び・絞り・表には出さない。
+     * @public
+     */
+    hidden?: boolean | undefined;
+    /**
      * 束ねる時のまとめ方（`sum` などの字か、`\{"ratio": [分子, 分母]\}`）。
      * @public
      */
@@ -862,6 +887,92 @@ export interface GetTimelineOutput {
      * @public
      */
     settings: Setting[] | undefined;
+}
+/**
+ * @public
+ */
+export interface GetToolUseFrameInput {
+    /**
+     * 出来事の時刻（`at`）の窓の始め（含む）。
+     * @public
+     */
+    from: Date | undefined;
+    /**
+     * 出来事の時刻（`at`）の窓の終わり（含まない）。`from` から 31 日まで。
+     * @public
+     */
+    to: Date | undefined;
+}
+/**
+ * 道具の呼びの frame の、行にしなかった物の数。
+ * @public
+ */
+export interface ToolUseNotes {
+    /**
+     * 窓の出来事のうち、当たるアクターの無い（名乗っていない会話の）出来事の数。
+     * @public
+     */
+    unboundRows: number | undefined;
+}
+/**
+ * @public
+ */
+export interface GetToolUseFrameOutput {
+    /**
+     * 受け渡しの版（`hexascope/1`）。
+     * @public
+     */
+    protocol: string | undefined;
+    /**
+     * frame の出どころ。
+     * @public
+     */
+    source: FrameSource | undefined;
+    /**
+     * 問いの窓の始め。
+     * @public
+     */
+    from: Date | undefined;
+    /**
+     * 問いの窓の終わり。
+     * @public
+     */
+    to: Date | undefined;
+    /**
+     * 読み始める前の castlist の時刻。
+     * @public
+     */
+    asOf: Date | undefined;
+    /**
+     * 列の記述（`values` と同じ並び）。
+     * @public
+     */
+    fields: FrameField[] | undefined;
+    /**
+     * 列ごとの値の並び（どの列も同じ長さ。無い値は null）。
+     * @public
+     */
+    values: (__DocumentType | null)[][] | undefined;
+    /**
+     * 答えの大きさの上限で行を切ったか。
+     * @public
+     */
+    truncated: boolean | undefined;
+    /**
+     * 切った訳（`size`）。切っていなければ無い。
+     * @public
+     */
+    truncatedBy?: string | undefined;
+    /**
+     * 画面の手がかり（主の量・既定の散布図の軸・使用量と仕事の表との結び）。
+     * @public
+     */
+    hints: __DocumentType | undefined;
+    /**
+     * 行にしなかった物の数。
+     * @public
+     */
+    notes: ToolUseNotes | undefined;
 }
 /**
  * @public
@@ -1678,7 +1789,7 @@ export interface PutCacheGapInput {
      */
     gapMs: number | undefined;
     /**
-     * 要求の文脈の token の数。
+     * 文脈の大きさ: 同じ model の 1 つ前の要求が取り置きから読んだ token と書いた token（5 分・1 時間）の和。
      * @public
      */
     contextTokens: number | undefined;

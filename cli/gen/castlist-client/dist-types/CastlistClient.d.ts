@@ -12,6 +12,7 @@ import type { GetGraphCommandInput, GetGraphCommandOutput } from "./commands/Get
 import type { GetHealthCommandInput, GetHealthCommandOutput } from "./commands/GetHealthCommand";
 import type { GetLineageCommandInput, GetLineageCommandOutput } from "./commands/GetLineageCommand";
 import type { GetTimelineCommandInput, GetTimelineCommandOutput } from "./commands/GetTimelineCommand";
+import type { GetToolUseFrameCommandInput, GetToolUseFrameCommandOutput } from "./commands/GetToolUseFrameCommand";
 import type { ListActorsCommandInput, ListActorsCommandOutput } from "./commands/ListActorsCommand";
 import type { ListActorSettingsCommandInput, ListActorSettingsCommandOutput } from "./commands/ListActorSettingsCommand";
 import type { ListEventsCommandInput, ListEventsCommandOutput } from "./commands/ListEventsCommand";
@@ -32,11 +33,11 @@ export { __Client };
 /**
  * @public
  */
-export type ServiceInputTypes = GetActorCommandInput | GetActorSettingAtCommandInput | GetCacheGapFrameCommandInput | GetGraphCommandInput | GetHealthCommandInput | GetLineageCommandInput | GetTimelineCommandInput | ListActorSettingsCommandInput | ListActorsCommandInput | ListEventsCommandInput | ListSettingsCommandInput | ListUsageCommandInput | ListWorkCommandInput | PutCacheGapCommandInput | PutEventCommandInput | PutLinkCommandInput | PutSettingCommandInput | PutUsageCommandInput | PutWorkCommandInput | RegisterActorCommandInput | ResolveActorsCommandInput;
+export type ServiceInputTypes = GetActorCommandInput | GetActorSettingAtCommandInput | GetCacheGapFrameCommandInput | GetGraphCommandInput | GetHealthCommandInput | GetLineageCommandInput | GetTimelineCommandInput | GetToolUseFrameCommandInput | ListActorSettingsCommandInput | ListActorsCommandInput | ListEventsCommandInput | ListSettingsCommandInput | ListUsageCommandInput | ListWorkCommandInput | PutCacheGapCommandInput | PutEventCommandInput | PutLinkCommandInput | PutSettingCommandInput | PutUsageCommandInput | PutWorkCommandInput | RegisterActorCommandInput | ResolveActorsCommandInput;
 /**
  * @public
  */
-export type ServiceOutputTypes = GetActorCommandOutput | GetActorSettingAtCommandOutput | GetCacheGapFrameCommandOutput | GetGraphCommandOutput | GetHealthCommandOutput | GetLineageCommandOutput | GetTimelineCommandOutput | ListActorSettingsCommandOutput | ListActorsCommandOutput | ListEventsCommandOutput | ListSettingsCommandOutput | ListUsageCommandOutput | ListWorkCommandOutput | PutCacheGapCommandOutput | PutEventCommandOutput | PutLinkCommandOutput | PutSettingCommandOutput | PutUsageCommandOutput | PutWorkCommandOutput | RegisterActorCommandOutput | ResolveActorsCommandOutput;
+export type ServiceOutputTypes = GetActorCommandOutput | GetActorSettingAtCommandOutput | GetCacheGapFrameCommandOutput | GetGraphCommandOutput | GetHealthCommandOutput | GetLineageCommandOutput | GetTimelineCommandOutput | GetToolUseFrameCommandOutput | ListActorSettingsCommandOutput | ListActorsCommandOutput | ListEventsCommandOutput | ListSettingsCommandOutput | ListUsageCommandOutput | ListWorkCommandOutput | PutCacheGapCommandOutput | PutEventCommandOutput | PutLinkCommandOutput | PutSettingCommandOutput | PutUsageCommandOutput | PutWorkCommandOutput | RegisterActorCommandOutput | ResolveActorsCommandOutput;
 /**
  * @public
  */

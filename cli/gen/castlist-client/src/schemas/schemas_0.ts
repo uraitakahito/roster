@@ -41,6 +41,9 @@ const _GNr = "GraphNodes";
 const _GT = "GetTimeline";
 const _GTI = "GetTimelineInput";
 const _GTO = "GetTimelineOutput";
+const _GTUF = "GetToolUseFrame";
+const _GTUFI = "GetToolUseFrameInput";
+const _GTUFO = "GetToolUseFrameOutput";
 const _IE = "InternalError";
 const _L = "Link";
 const _LA = "ListActors";
@@ -97,6 +100,7 @@ const _SRe = "SettingRows";
 const _Se = "Settings";
 const _TE = "TimelineEvent";
 const _TEi = "TimelineEvents";
+const _TUN = "ToolUseNotes";
 const _U = "Unavailable";
 const _UA = "UsageActor";
 const _UAs = "UsageActors";
@@ -124,10 +128,10 @@ const _act = "actors";
 const _acto = "actor";
 const _ag = "agent";
 const _at = "at";
-const _b = "bindings";
-const _bi = "binding";
+const _b = "bucket";
+const _bi = "bindings";
+const _bin = "binding";
 const _bu = "buckets";
-const _buc = "bucket";
 const _by = "by";
 const _c = "client";
 const _cB = "currentBindings";
@@ -153,18 +157,21 @@ const _eAx = "exitedAt";
 const _eI = "eventId";
 const _ed = "edges";
 const _ef = "effort";
-const _en = "en";
+const _en = "entity";
+const _en_ = "en";
 const _ev = "events";
-const _f = "from";
+const _f = "floor";
 const _fA = "fromAt";
 const _fEA = "firstEnteredAt";
 const _fL = "fieldList";
 const _fi = "fields";
+const _fr = "from";
 const _gI = "gapId";
 const _gM = "gapMs";
-const _h = "hints";
+const _h = "hidden";
 const _hE = "httpError";
 const _hQ = "httpQuery";
+const _hi = "hints";
 const _ht = "http";
 const _i = "issuer";
 const _iCMU = "inputCostMicroUsd";
@@ -194,6 +201,7 @@ const _n = "name";
 const _nP = "namePrefix";
 const _nT = "nextToken";
 const _no = "nodes";
+const _not = "notes";
 const _now = "now";
 const _o = "order";
 const _oA = "occurredAt";
@@ -239,6 +247,7 @@ const _to = "to";
 const _tr = "truncated";
 const _u = "url";
 const _uI = "usageId";
+const _uR = "unboundRows";
 const _un = "unit";
 const _us = "usage";
 const _v = "value";
@@ -365,8 +374,8 @@ export var EventRow$: StaticStructureSchema = [3, n2, _ER,
 ];
 export var FrameField$: StaticStructureSchema = [3, n2, _FF,
   0,
-  [_n, _t, _r, _la, _de, _un, _cu, _lo, _a],
-  [0, 0, 0, () => FrameText$, () => FrameText$, 0, 0, 2, 15], 3
+  [_n, _t, _r, _la, _de, _un, _cu, _lo, _f, _b, _ke, _en, _h, _a],
+  [0, 0, 0, () => FrameText$, () => FrameText$, 0, 0, 2, 1, 0, 2, 0, 2, 15], 3
 ];
 export var FrameSource$: StaticStructureSchema = [3, n2, _FS,
   0,
@@ -375,7 +384,7 @@ export var FrameSource$: StaticStructureSchema = [3, n2, _FS,
 ];
 export var FrameText$: StaticStructureSchema = [3, n2, _FT,
   0,
-  [_j, _en],
+  [_j, _en_],
   [0, 0], 2
 ];
 export var GetActorInput$: StaticStructureSchema = [3, n2, _GAI,
@@ -385,7 +394,7 @@ export var GetActorInput$: StaticStructureSchema = [3, n2, _GAI,
 ];
 export var GetActorOutput$: StaticStructureSchema = [3, n2, _GAO,
   0,
-  [_id, _n, _k, _i, _sA, _rA, _cS, _l, _b, _cB, _ev, _set, _lI, _lO, _st, _aO, _cSu],
+  [_id, _n, _k, _i, _sA, _rA, _cS, _l, _bi, _cB, _ev, _set, _lI, _lO, _st, _aO, _cSu],
   [0, 0, 0, 0, 5, 5, 2, 128 | 0, () => ActorBindings, () => ActorBindings, () => Events, () => Settings, () => Links, () => Links, () => ActorState$, 5, () => Setting$], 16
 ];
 export var GetActorSettingAtInput$: StaticStructureSchema = [3, n2, _GASAI,
@@ -400,18 +409,18 @@ export var GetActorSettingAtOutput$: StaticStructureSchema = [3, n2, _GASAO,
 ];
 export var GetCacheGapFrameInput$: StaticStructureSchema = [3, n2, _GCGFI,
   0,
-  [_f, _to],
-  [[5, { [_hQ]: _f }], [5, { [_hQ]: _to }]], 2
+  [_fr, _to],
+  [[5, { [_hQ]: _fr }], [5, { [_hQ]: _to }]], 2
 ];
 export var GetCacheGapFrameOutput$: StaticStructureSchema = [3, n2, _GCGFO,
   0,
-  [_pro, _so, _f, _to, _aO, _fi, _va, _tr, _h, _tB],
+  [_pro, _so, _fr, _to, _aO, _fi, _va, _tr, _hi, _tB],
   [0, () => FrameSource$, 5, 5, 5, () => FrameFields, [() => FrameColumns, 0], 2, 15, 0], 9
 ];
 export var GetGraphInput$: StaticStructureSchema = [3, n2, _GGI,
   0,
-  [_la, _f, _to],
-  [[0, { [_hQ]: _la }], [5, { [_hQ]: _f }], [5, { [_hQ]: _to }]]
+  [_la, _fr, _to],
+  [[0, { [_hQ]: _la }], [5, { [_hQ]: _fr }], [5, { [_hQ]: _to }]]
 ];
 export var GetGraphOutput$: StaticStructureSchema = [3, n2, _GGO,
   0,
@@ -440,13 +449,23 @@ export var GetLineageOutput$: StaticStructureSchema = [3, n2, _GLO,
 ];
 export var GetTimelineInput$: StaticStructureSchema = [3, n2, _GTI,
   0,
-  [_la, _f, _to],
-  [[0, { [_hQ]: _la }], [5, { [_hQ]: _f }], [5, { [_hQ]: _to }]]
+  [_la, _fr, _to],
+  [[0, { [_hQ]: _la }], [5, { [_hQ]: _fr }], [5, { [_hQ]: _to }]]
 ];
 export var GetTimelineOutput$: StaticStructureSchema = [3, n2, _GTO,
   0,
   [_aO, _no, _ed, _ev, _set],
   [5, () => GraphNodes, () => Links, () => TimelineEvents, () => Settings], 5
+];
+export var GetToolUseFrameInput$: StaticStructureSchema = [3, n2, _GTUFI,
+  0,
+  [_fr, _to],
+  [[5, { [_hQ]: _fr }], [5, { [_hQ]: _to }]], 2
+];
+export var GetToolUseFrameOutput$: StaticStructureSchema = [3, n2, _GTUFO,
+  0,
+  [_pro, _so, _fr, _to, _aO, _fi, _va, _tr, _hi, _not, _tB],
+  [0, () => FrameSource$, 5, 5, 5, () => FrameFields, [() => FrameColumns, 0], 2, 15, () => ToolUseNotes$, 0], 10
 ];
 export var GraphNode$: StaticStructureSchema = [3, n2, _GN,
   0,
@@ -455,7 +474,7 @@ export var GraphNode$: StaticStructureSchema = [3, n2, _GN,
 ];
 export var Link$: StaticStructureSchema = [3, n2, _L,
   0,
-  [_id, _t, _f, _to, _sA, _rA, _cS],
+  [_id, _t, _fr, _to, _sA, _rA, _cS],
   [0, 0, 0, 0, 5, 5, 2], 7
 ];
 export var ListActorSettingsInput$: StaticStructureSchema = [3, n2, _LASI,
@@ -470,8 +489,8 @@ export var ListActorSettingsOutput$: StaticStructureSchema = [3, n2, _LASO,
 ];
 export var ListActorsInput$: StaticStructureSchema = [3, n2, _LAI,
   0,
-  [_la, _bi, _at, _aF, _aT, _k, _mo, _ef, _ac, _lB, _sk, _sor, _o, _mR, _nT],
-  [[64 | 0, { [_hQ]: _la }], [0, { [_hQ]: _bi }], [5, { [_hQ]: _at }], [5, { [_hQ]: _aF }], [5, { [_hQ]: _aT }], [0, { [_hQ]: _k }], [0, { [_hQ]: _mo }], [0, { [_hQ]: _ef }], [2, { [_hQ]: _ac }], [0, { [_hQ]: _lB }], [2, { [_hQ]: _sk }], [0, { [_hQ]: _sor }], [0, { [_hQ]: _o }], [1, { [_hQ]: _mR }], [0, { [_hQ]: _nT }]]
+  [_la, _bin, _at, _aF, _aT, _k, _mo, _ef, _ac, _lB, _sk, _sor, _o, _mR, _nT],
+  [[64 | 0, { [_hQ]: _la }], [0, { [_hQ]: _bin }], [5, { [_hQ]: _at }], [5, { [_hQ]: _aF }], [5, { [_hQ]: _aT }], [0, { [_hQ]: _k }], [0, { [_hQ]: _mo }], [0, { [_hQ]: _ef }], [2, { [_hQ]: _ac }], [0, { [_hQ]: _lB }], [2, { [_hQ]: _sk }], [0, { [_hQ]: _sor }], [0, { [_hQ]: _o }], [1, { [_hQ]: _mR }], [0, { [_hQ]: _nT }]]
 ];
 export var ListActorsOutput$: StaticStructureSchema = [3, n2, _LAO,
   0,
@@ -480,8 +499,8 @@ export var ListActorsOutput$: StaticStructureSchema = [3, n2, _LAO,
 ];
 export var ListEventsInput$: StaticStructureSchema = [3, n2, _LEI,
   0,
-  [_t, _acto, _f, _to, _re, _so, _sk, _mR, _nT],
-  [[64 | 0, { [_hQ]: _t }], [0, { [_hQ]: _acto }], [5, { [_hQ]: _f }], [5, { [_hQ]: _to }], [0, { [_hQ]: _re }], [0, { [_hQ]: _so }], [2, { [_hQ]: _sk }], [1, { [_hQ]: _mR }], [0, { [_hQ]: _nT }]]
+  [_t, _acto, _fr, _to, _re, _so, _sk, _mR, _nT],
+  [[64 | 0, { [_hQ]: _t }], [0, { [_hQ]: _acto }], [5, { [_hQ]: _fr }], [5, { [_hQ]: _to }], [0, { [_hQ]: _re }], [0, { [_hQ]: _so }], [2, { [_hQ]: _sk }], [1, { [_hQ]: _mR }], [0, { [_hQ]: _nT }]]
 ];
 export var ListEventsOutput$: StaticStructureSchema = [3, n2, _LEO,
   0,
@@ -490,8 +509,8 @@ export var ListEventsOutput$: StaticStructureSchema = [3, n2, _LEO,
 ];
 export var ListSettingsInput$: StaticStructureSchema = [3, n2, _LSI,
   0,
-  [_mo, _ef, _so, _f, _to, _mi, _sk, _mR, _nT],
-  [[0, { [_hQ]: _mo }], [0, { [_hQ]: _ef }], [0, { [_hQ]: _so }], [5, { [_hQ]: _f }], [5, { [_hQ]: _to }], [2, { [_hQ]: _mi }], [2, { [_hQ]: _sk }], [1, { [_hQ]: _mR }], [0, { [_hQ]: _nT }]]
+  [_mo, _ef, _so, _fr, _to, _mi, _sk, _mR, _nT],
+  [[0, { [_hQ]: _mo }], [0, { [_hQ]: _ef }], [0, { [_hQ]: _so }], [5, { [_hQ]: _fr }], [5, { [_hQ]: _to }], [2, { [_hQ]: _mi }], [2, { [_hQ]: _sk }], [1, { [_hQ]: _mR }], [0, { [_hQ]: _nT }]]
 ];
 export var ListSettingsOutput$: StaticStructureSchema = [3, n2, _LSO,
   0,
@@ -500,8 +519,8 @@ export var ListSettingsOutput$: StaticStructureSchema = [3, n2, _LSO,
 ];
 export var ListUsageInput$: StaticStructureSchema = [3, n2, _LUI,
   0,
-  [_f, _to, _la, _aI, _mR, _nT],
-  [[5, { [_hQ]: _f }], [5, { [_hQ]: _to }], [64 | 0, { [_hQ]: _la }], [0, { [_hQ]: _aI }], [1, { [_hQ]: _mR }], [0, { [_hQ]: _nT }]], 2
+  [_fr, _to, _la, _aI, _mR, _nT],
+  [[5, { [_hQ]: _fr }], [5, { [_hQ]: _to }], [64 | 0, { [_hQ]: _la }], [0, { [_hQ]: _aI }], [1, { [_hQ]: _mR }], [0, { [_hQ]: _nT }]], 2
 ];
 export var ListUsageOutput$: StaticStructureSchema = [3, n2, _LUO,
   0,
@@ -510,8 +529,8 @@ export var ListUsageOutput$: StaticStructureSchema = [3, n2, _LUO,
 ];
 export var ListWorkInput$: StaticStructureSchema = [3, n2, _LWI,
   0,
-  [_f, _to, _la, _aI, _k, _mR, _nT],
-  [[5, { [_hQ]: _f }], [5, { [_hQ]: _to }], [64 | 0, { [_hQ]: _la }], [0, { [_hQ]: _aI }], [0, { [_hQ]: _k }], [1, { [_hQ]: _mR }], [0, { [_hQ]: _nT }]], 2
+  [_fr, _to, _la, _aI, _k, _mR, _nT],
+  [[5, { [_hQ]: _fr }], [5, { [_hQ]: _to }], [64 | 0, { [_hQ]: _la }], [0, { [_hQ]: _aI }], [0, { [_hQ]: _k }], [1, { [_hQ]: _mR }], [0, { [_hQ]: _nT }]], 2
 ];
 export var ListWorkOutput$: StaticStructureSchema = [3, n2, _LWO,
   0,
@@ -540,12 +559,12 @@ export var PutEventOutput$: StaticStructureSchema = [3, n2, _PEO,
 ];
 export var PutLinkInput$: StaticStructureSchema = [3, n2, _PLI,
   0,
-  [_lIi, _i, _t, _f, _to, _sA],
+  [_lIi, _i, _t, _fr, _to, _sA],
   [[0, 1], 0, 0, 0, 0, 5], 6
 ];
 export var PutLinkOutput$: StaticStructureSchema = [3, n2, _PLO,
   0,
-  [_id, _t, _f, _to, _sA, _rA, _cS, _sta],
+  [_id, _t, _fr, _to, _sA, _rA, _cS, _sta],
   [0, 0, 0, 0, 5, 5, 2, [1, 32]], 8
 ];
 export var PutSettingInput$: StaticStructureSchema = [3, n2, _PSI,
@@ -580,7 +599,7 @@ export var PutWorkOutput$: StaticStructureSchema = [3, n2, _PWO,
 ];
 export var RegisterActorInput$: StaticStructureSchema = [3, n2, _RAI,
   0,
-  [_i, _k, _nP, _b, _sA, _l, _set],
+  [_i, _k, _nP, _bi, _sA, _l, _set],
   [0, 0, 0, () => Bindings, 5, 128 | 0, () => RequestedSettings$], 5
 ];
 export var RegisterActorOutput$: StaticStructureSchema = [3, n2, _RAO,
@@ -623,6 +642,11 @@ export var TimelineEvent$: StaticStructureSchema = [3, n2, _TE,
   [_aI, _t, _rA, _in, _re],
   [0, 0, 5, 2, 0], 4
 ];
+export var ToolUseNotes$: StaticStructureSchema = [3, n2, _TUN,
+  0,
+  [_uR],
+  [1], 1
+];
 export var Usage$: StaticStructureSchema = [3, n2, _Us,
   0,
   [_id, _aI, _mo, _sp, _sT, _fA, _tA, _aRC, _iT, _oT, _cRT, _cWT, _cWTa, _wSR, _wFR, _cMU, _pTIT, _bu, _sA, _rA, _cS, _ag, _iCMU, _oCMU, _cRCMU, _cWCMU, _cWCMUa, _tIT],
@@ -635,7 +659,7 @@ export var UsageActor$: StaticStructureSchema = [3, n2, _UA,
 ];
 export var UsageBucket$: StaticStructureSchema = [3, n2, _UB,
   0,
-  [_buc, _aRC, _cMU],
+  [_b, _aRC, _cMU],
   [1, 1, 1], 3
 ];
 export var Work$: StaticStructureSchema = [3, n2, _W,
@@ -744,6 +768,9 @@ export var GetLineage$: StaticOperationSchema = [9, n2, _GL,
 ];
 export var GetTimeline$: StaticOperationSchema = [9, n2, _GT,
   { [_ht]: ["GET", "/api/timeline", 200] }, () => GetTimelineInput$, () => GetTimelineOutput$
+];
+export var GetToolUseFrame$: StaticOperationSchema = [9, n2, _GTUF,
+  { [_ht]: ["GET", "/api/frames/tool-use", 200] }, () => GetToolUseFrameInput$, () => GetToolUseFrameOutput$
 ];
 export var ListActors$: StaticOperationSchema = [9, n2, _LA,
   { [_ht]: ["GET", "/api/actors", 200] }, () => ListActorsInput$, () => ListActorsOutput$

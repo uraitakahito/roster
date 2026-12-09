@@ -7,6 +7,7 @@ import { type GetGraphCommandInput, type GetGraphCommandOutput } from "./command
 import { type GetHealthCommandInput, type GetHealthCommandOutput } from "./commands/GetHealthCommand";
 import { type GetLineageCommandInput, type GetLineageCommandOutput } from "./commands/GetLineageCommand";
 import { type GetTimelineCommandInput, type GetTimelineCommandOutput } from "./commands/GetTimelineCommand";
+import { type GetToolUseFrameCommandInput, type GetToolUseFrameCommandOutput } from "./commands/GetToolUseFrameCommand";
 import { type ListActorsCommandInput, type ListActorsCommandOutput } from "./commands/ListActorsCommand";
 import { type ListActorSettingsCommandInput, type ListActorSettingsCommandOutput } from "./commands/ListActorSettingsCommand";
 import { type ListEventsCommandInput, type ListEventsCommandOutput } from "./commands/ListEventsCommand";
@@ -73,6 +74,12 @@ export interface Castlist {
     getTimeline(args: GetTimelineCommandInput, options?: CastlistRequestOptions): Promise<GetTimelineCommandOutput>;
     getTimeline(args: GetTimelineCommandInput, cb: (err: any, data?: GetTimelineCommandOutput) => void): void;
     getTimeline(args: GetTimelineCommandInput, options: CastlistRequestOptions, cb: (err: any, data?: GetTimelineCommandOutput) => void): void;
+    /**
+     * @see {@link GetToolUseFrameCommand}
+     */
+    getToolUseFrame(args: GetToolUseFrameCommandInput, options?: CastlistRequestOptions): Promise<GetToolUseFrameCommandOutput>;
+    getToolUseFrame(args: GetToolUseFrameCommandInput, cb: (err: any, data?: GetToolUseFrameCommandOutput) => void): void;
+    getToolUseFrame(args: GetToolUseFrameCommandInput, options: CastlistRequestOptions, cb: (err: any, data?: GetToolUseFrameCommandOutput) => void): void;
     /**
      * @see {@link ListActorsCommand}
      */

@@ -11,6 +11,7 @@ const GetGraphCommand_1 = require("./commands/GetGraphCommand");
 const GetHealthCommand_1 = require("./commands/GetHealthCommand");
 const GetLineageCommand_1 = require("./commands/GetLineageCommand");
 const GetTimelineCommand_1 = require("./commands/GetTimelineCommand");
+const GetToolUseFrameCommand_1 = require("./commands/GetToolUseFrameCommand");
 const ListActorsCommand_1 = require("./commands/ListActorsCommand");
 const ListActorSettingsCommand_1 = require("./commands/ListActorSettingsCommand");
 const ListEventsCommand_1 = require("./commands/ListEventsCommand");
@@ -38,6 +39,7 @@ const commands = {
     GetHealthCommand: GetHealthCommand_1.GetHealthCommand,
     GetLineageCommand: GetLineageCommand_1.GetLineageCommand,
     GetTimelineCommand: GetTimelineCommand_1.GetTimelineCommand,
+    GetToolUseFrameCommand: GetToolUseFrameCommand_1.GetToolUseFrameCommand,
     ListActorsCommand: ListActorsCommand_1.ListActorsCommand,
     ListActorSettingsCommand: ListActorSettingsCommand_1.ListActorSettingsCommand,
     ListEventsCommand: ListEventsCommand_1.ListEventsCommand,

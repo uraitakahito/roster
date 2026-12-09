@@ -69,6 +69,7 @@ import type { GetGraphCommandInput, GetGraphCommandOutput } from "./commands/Get
 import type { GetHealthCommandInput, GetHealthCommandOutput } from "./commands/GetHealthCommand";
 import type { GetLineageCommandInput, GetLineageCommandOutput } from "./commands/GetLineageCommand";
 import type { GetTimelineCommandInput, GetTimelineCommandOutput } from "./commands/GetTimelineCommand";
+import type { GetToolUseFrameCommandInput, GetToolUseFrameCommandOutput } from "./commands/GetToolUseFrameCommand";
 import type { ListActorsCommandInput, ListActorsCommandOutput } from "./commands/ListActorsCommand";
 import type {
   ListActorSettingsCommandInput,
@@ -108,6 +109,7 @@ export type ServiceInputTypes =
   | GetHealthCommandInput
   | GetLineageCommandInput
   | GetTimelineCommandInput
+  | GetToolUseFrameCommandInput
   | ListActorSettingsCommandInput
   | ListActorsCommandInput
   | ListEventsCommandInput
@@ -134,6 +136,7 @@ export type ServiceOutputTypes =
   | GetHealthCommandOutput
   | GetLineageCommandOutput
   | GetTimelineCommandOutput
+  | GetToolUseFrameCommandOutput
   | ListActorSettingsCommandOutput
   | ListActorsCommandOutput
   | ListEventsCommandOutput

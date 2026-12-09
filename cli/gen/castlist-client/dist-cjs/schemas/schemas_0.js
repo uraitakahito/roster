@@ -1,7 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.PutEventOutput$ = exports.PutEventInput$ = exports.PutCacheGapOutput$ = exports.PutCacheGapInput$ = exports.ListWorkOutput$ = exports.ListWorkInput$ = exports.ListUsageOutput$ = exports.ListUsageInput$ = exports.ListSettingsOutput$ = exports.ListSettingsInput$ = exports.ListEventsOutput$ = exports.ListEventsInput$ = exports.ListActorsOutput$ = exports.ListActorsInput$ = exports.ListActorSettingsOutput$ = exports.ListActorSettingsInput$ = exports.Link$ = exports.GraphNode$ = exports.GetTimelineOutput$ = exports.GetTimelineInput$ = exports.GetLineageOutput$ = exports.GetLineageInput$ = exports.GetHealthOutput$ = exports.GetHealthInput$ = exports.GetGraphOutput$ = exports.GetGraphInput$ = exports.GetCacheGapFrameOutput$ = exports.GetCacheGapFrameInput$ = exports.GetActorSettingAtOutput$ = exports.GetActorSettingAtInput$ = exports.GetActorOutput$ = exports.GetActorInput$ = exports.FrameText$ = exports.FrameSource$ = exports.FrameField$ = exports.EventRow$ = exports.Event$ = exports.Binding$ = exports.ActorState$ = exports.ActorRow$ = exports.ActorBinding$ = exports.errorTypeRegistries = exports.ValidationException$ = exports.Unavailable$ = exports.PayloadTooLarge$ = exports.NotFound$ = exports.InternalError$ = exports.Forbidden$ = exports.Conflict$ = exports.CastlistServiceException$ = void 0;
-exports.ResolveActors$ = exports.RegisterActor$ = exports.PutWork$ = exports.PutUsage$ = exports.PutSetting$ = exports.PutLink$ = exports.PutEvent$ = exports.PutCacheGap$ = exports.ListWork$ = exports.ListUsage$ = exports.ListSettings$ = exports.ListEvents$ = exports.ListActorSettings$ = exports.ListActors$ = exports.GetTimeline$ = exports.GetLineage$ = exports.GetHealth$ = exports.GetGraph$ = exports.GetCacheGapFrame$ = exports.GetActorSettingAt$ = exports.GetActor$ = exports.ValidationExceptionField$ = exports.ActorSummary$ = exports.WorkActor$ = exports.Work$ = exports.UsageBucket$ = exports.UsageActor$ = exports.Usage$ = exports.TimelineEvent$ = exports.SettingRow$ = exports.Setting$ = exports.ResolveActorsOutput$ = exports.ResolveActorsInput$ = exports.Resolution$ = exports.RequestedSettings$ = exports.RegisterActorOutput$ = exports.RegisterActorInput$ = exports.PutWorkOutput$ = exports.PutWorkInput$ = exports.PutUsageOutput$ = exports.PutUsageInput$ = exports.PutSettingOutput$ = exports.PutSettingInput$ = exports.PutLinkOutput$ = exports.PutLinkInput$ = void 0;
+exports.PutCacheGapOutput$ = exports.PutCacheGapInput$ = exports.ListWorkOutput$ = exports.ListWorkInput$ = exports.ListUsageOutput$ = exports.ListUsageInput$ = exports.ListSettingsOutput$ = exports.ListSettingsInput$ = exports.ListEventsOutput$ = exports.ListEventsInput$ = exports.ListActorsOutput$ = exports.ListActorsInput$ = exports.ListActorSettingsOutput$ = exports.ListActorSettingsInput$ = exports.Link$ = exports.GraphNode$ = exports.GetToolUseFrameOutput$ = exports.GetToolUseFrameInput$ = exports.GetTimelineOutput$ = exports.GetTimelineInput$ = exports.GetLineageOutput$ = exports.GetLineageInput$ = exports.GetHealthOutput$ = exports.GetHealthInput$ = exports.GetGraphOutput$ = exports.GetGraphInput$ = exports.GetCacheGapFrameOutput$ = exports.GetCacheGapFrameInput$ = exports.GetActorSettingAtOutput$ = exports.GetActorSettingAtInput$ = exports.GetActorOutput$ = exports.GetActorInput$ = exports.FrameText$ = exports.FrameSource$ = exports.FrameField$ = exports.EventRow$ = exports.Event$ = exports.Binding$ = exports.ActorState$ = exports.ActorRow$ = exports.ActorBinding$ = exports.errorTypeRegistries = exports.ValidationException$ = exports.Unavailable$ = exports.PayloadTooLarge$ = exports.NotFound$ = exports.InternalError$ = exports.Forbidden$ = exports.Conflict$ = exports.CastlistServiceException$ = void 0;
+exports.ResolveActors$ = exports.RegisterActor$ = exports.PutWork$ = exports.PutUsage$ = exports.PutSetting$ = exports.PutLink$ = exports.PutEvent$ = exports.PutCacheGap$ = exports.ListWork$ = exports.ListUsage$ = exports.ListSettings$ = exports.ListEvents$ = exports.ListActorSettings$ = exports.ListActors$ = exports.GetToolUseFrame$ = exports.GetTimeline$ = exports.GetLineage$ = exports.GetHealth$ = exports.GetGraph$ = exports.GetCacheGapFrame$ = exports.GetActorSettingAt$ = exports.GetActor$ = exports.ValidationExceptionField$ = exports.ActorSummary$ = exports.WorkActor$ = exports.Work$ = exports.UsageBucket$ = exports.UsageActor$ = exports.Usage$ = exports.ToolUseNotes$ = exports.TimelineEvent$ = exports.SettingRow$ = exports.Setting$ = exports.ResolveActorsOutput$ = exports.ResolveActorsInput$ = exports.Resolution$ = exports.RequestedSettings$ = exports.RegisterActorOutput$ = exports.RegisterActorInput$ = exports.PutWorkOutput$ = exports.PutWorkInput$ = exports.PutUsageOutput$ = exports.PutUsageInput$ = exports.PutSettingOutput$ = exports.PutSettingInput$ = exports.PutLinkOutput$ = exports.PutLinkInput$ = exports.PutEventOutput$ = exports.PutEventInput$ = void 0;
 const _AB = "ActorBinding";
 const _ABc = "ActorBindings";
 const _AR = "ActorRow";
@@ -45,6 +45,9 @@ const _GNr = "GraphNodes";
 const _GT = "GetTimeline";
 const _GTI = "GetTimelineInput";
 const _GTO = "GetTimelineOutput";
+const _GTUF = "GetToolUseFrame";
+const _GTUFI = "GetToolUseFrameInput";
+const _GTUFO = "GetToolUseFrameOutput";
 const _IE = "InternalError";
 const _L = "Link";
 const _LA = "ListActors";
@@ -101,6 +104,7 @@ const _SRe = "SettingRows";
 const _Se = "Settings";
 const _TE = "TimelineEvent";
 const _TEi = "TimelineEvents";
+const _TUN = "ToolUseNotes";
 const _U = "Unavailable";
 const _UA = "UsageActor";
 const _UAs = "UsageActors";
@@ -128,10 +132,10 @@ const _act = "actors";
 const _acto = "actor";
 const _ag = "agent";
 const _at = "at";
-const _b = "bindings";
-const _bi = "binding";
+const _b = "bucket";
+const _bi = "bindings";
+const _bin = "binding";
 const _bu = "buckets";
-const _buc = "bucket";
 const _by = "by";
 const _c = "client";
 const _cB = "currentBindings";
@@ -157,18 +161,21 @@ const _eAx = "exitedAt";
 const _eI = "eventId";
 const _ed = "edges";
 const _ef = "effort";
-const _en = "en";
+const _en = "entity";
+const _en_ = "en";
 const _ev = "events";
-const _f = "from";
+const _f = "floor";
 const _fA = "fromAt";
 const _fEA = "firstEnteredAt";
 const _fL = "fieldList";
 const _fi = "fields";
+const _fr = "from";
 const _gI = "gapId";
 const _gM = "gapMs";
-const _h = "hints";
+const _h = "hidden";
 const _hE = "httpError";
 const _hQ = "httpQuery";
+const _hi = "hints";
 const _ht = "http";
 const _i = "issuer";
 const _iCMU = "inputCostMicroUsd";
@@ -198,6 +205,7 @@ const _n = "name";
 const _nP = "namePrefix";
 const _nT = "nextToken";
 const _no = "nodes";
+const _not = "notes";
 const _now = "now";
 const _o = "order";
 const _oA = "occurredAt";
@@ -243,6 +251,7 @@ const _to = "to";
 const _tr = "truncated";
 const _u = "url";
 const _uI = "usageId";
+const _uR = "unboundRows";
 const _un = "unit";
 const _us = "usage";
 const _v = "value";
@@ -351,8 +360,8 @@ exports.EventRow$ = [3, n2, _ER,
 ];
 exports.FrameField$ = [3, n2, _FF,
     0,
-    [_n, _t, _r, _la, _de, _un, _cu, _lo, _a],
-    [0, 0, 0, () => exports.FrameText$, () => exports.FrameText$, 0, 0, 2, 15], 3
+    [_n, _t, _r, _la, _de, _un, _cu, _lo, _f, _b, _ke, _en, _h, _a],
+    [0, 0, 0, () => exports.FrameText$, () => exports.FrameText$, 0, 0, 2, 1, 0, 2, 0, 2, 15], 3
 ];
 exports.FrameSource$ = [3, n2, _FS,
     0,
@@ -361,7 +370,7 @@ exports.FrameSource$ = [3, n2, _FS,
 ];
 exports.FrameText$ = [3, n2, _FT,
     0,
-    [_j, _en],
+    [_j, _en_],
     [0, 0], 2
 ];
 exports.GetActorInput$ = [3, n2, _GAI,
@@ -371,7 +380,7 @@ exports.GetActorInput$ = [3, n2, _GAI,
 ];
 exports.GetActorOutput$ = [3, n2, _GAO,
     0,
-    [_id, _n, _k, _i, _sA, _rA, _cS, _l, _b, _cB, _ev, _set, _lI, _lO, _st, _aO, _cSu],
+    [_id, _n, _k, _i, _sA, _rA, _cS, _l, _bi, _cB, _ev, _set, _lI, _lO, _st, _aO, _cSu],
     [0, 0, 0, 0, 5, 5, 2, 128 | 0, () => ActorBindings, () => ActorBindings, () => Events, () => Settings, () => Links, () => Links, () => exports.ActorState$, 5, () => exports.Setting$], 16
 ];
 exports.GetActorSettingAtInput$ = [3, n2, _GASAI,
@@ -386,18 +395,18 @@ exports.GetActorSettingAtOutput$ = [3, n2, _GASAO,
 ];
 exports.GetCacheGapFrameInput$ = [3, n2, _GCGFI,
     0,
-    [_f, _to],
-    [[5, { [_hQ]: _f }], [5, { [_hQ]: _to }]], 2
+    [_fr, _to],
+    [[5, { [_hQ]: _fr }], [5, { [_hQ]: _to }]], 2
 ];
 exports.GetCacheGapFrameOutput$ = [3, n2, _GCGFO,
     0,
-    [_pro, _so, _f, _to, _aO, _fi, _va, _tr, _h, _tB],
+    [_pro, _so, _fr, _to, _aO, _fi, _va, _tr, _hi, _tB],
     [0, () => exports.FrameSource$, 5, 5, 5, () => FrameFields, [() => FrameColumns, 0], 2, 15, 0], 9
 ];
 exports.GetGraphInput$ = [3, n2, _GGI,
     0,
-    [_la, _f, _to],
-    [[0, { [_hQ]: _la }], [5, { [_hQ]: _f }], [5, { [_hQ]: _to }]]
+    [_la, _fr, _to],
+    [[0, { [_hQ]: _la }], [5, { [_hQ]: _fr }], [5, { [_hQ]: _to }]]
 ];
 exports.GetGraphOutput$ = [3, n2, _GGO,
     0,
@@ -426,13 +435,23 @@ exports.GetLineageOutput$ = [3, n2, _GLO,
 ];
 exports.GetTimelineInput$ = [3, n2, _GTI,
     0,
-    [_la, _f, _to],
-    [[0, { [_hQ]: _la }], [5, { [_hQ]: _f }], [5, { [_hQ]: _to }]]
+    [_la, _fr, _to],
+    [[0, { [_hQ]: _la }], [5, { [_hQ]: _fr }], [5, { [_hQ]: _to }]]
 ];
 exports.GetTimelineOutput$ = [3, n2, _GTO,
     0,
     [_aO, _no, _ed, _ev, _set],
     [5, () => GraphNodes, () => Links, () => TimelineEvents, () => Settings], 5
+];
+exports.GetToolUseFrameInput$ = [3, n2, _GTUFI,
+    0,
+    [_fr, _to],
+    [[5, { [_hQ]: _fr }], [5, { [_hQ]: _to }]], 2
+];
+exports.GetToolUseFrameOutput$ = [3, n2, _GTUFO,
+    0,
+    [_pro, _so, _fr, _to, _aO, _fi, _va, _tr, _hi, _not, _tB],
+    [0, () => exports.FrameSource$, 5, 5, 5, () => FrameFields, [() => FrameColumns, 0], 2, 15, () => exports.ToolUseNotes$, 0], 10
 ];
 exports.GraphNode$ = [3, n2, _GN,
     0,
@@ -441,7 +460,7 @@ exports.GraphNode$ = [3, n2, _GN,
 ];
 exports.Link$ = [3, n2, _L,
     0,
-    [_id, _t, _f, _to, _sA, _rA, _cS],
+    [_id, _t, _fr, _to, _sA, _rA, _cS],
     [0, 0, 0, 0, 5, 5, 2], 7
 ];
 exports.ListActorSettingsInput$ = [3, n2, _LASI,
@@ -456,8 +475,8 @@ exports.ListActorSettingsOutput$ = [3, n2, _LASO,
 ];
 exports.ListActorsInput$ = [3, n2, _LAI,
     0,
-    [_la, _bi, _at, _aF, _aT, _k, _mo, _ef, _ac, _lB, _sk, _sor, _o, _mR, _nT],
-    [[64 | 0, { [_hQ]: _la }], [0, { [_hQ]: _bi }], [5, { [_hQ]: _at }], [5, { [_hQ]: _aF }], [5, { [_hQ]: _aT }], [0, { [_hQ]: _k }], [0, { [_hQ]: _mo }], [0, { [_hQ]: _ef }], [2, { [_hQ]: _ac }], [0, { [_hQ]: _lB }], [2, { [_hQ]: _sk }], [0, { [_hQ]: _sor }], [0, { [_hQ]: _o }], [1, { [_hQ]: _mR }], [0, { [_hQ]: _nT }]]
+    [_la, _bin, _at, _aF, _aT, _k, _mo, _ef, _ac, _lB, _sk, _sor, _o, _mR, _nT],
+    [[64 | 0, { [_hQ]: _la }], [0, { [_hQ]: _bin }], [5, { [_hQ]: _at }], [5, { [_hQ]: _aF }], [5, { [_hQ]: _aT }], [0, { [_hQ]: _k }], [0, { [_hQ]: _mo }], [0, { [_hQ]: _ef }], [2, { [_hQ]: _ac }], [0, { [_hQ]: _lB }], [2, { [_hQ]: _sk }], [0, { [_hQ]: _sor }], [0, { [_hQ]: _o }], [1, { [_hQ]: _mR }], [0, { [_hQ]: _nT }]]
 ];
 exports.ListActorsOutput$ = [3, n2, _LAO,
     0,
@@ -466,8 +485,8 @@ exports.ListActorsOutput$ = [3, n2, _LAO,
 ];
 exports.ListEventsInput$ = [3, n2, _LEI,
     0,
-    [_t, _acto, _f, _to, _re, _so, _sk, _mR, _nT],
-    [[64 | 0, { [_hQ]: _t }], [0, { [_hQ]: _acto }], [5, { [_hQ]: _f }], [5, { [_hQ]: _to }], [0, { [_hQ]: _re }], [0, { [_hQ]: _so }], [2, { [_hQ]: _sk }], [1, { [_hQ]: _mR }], [0, { [_hQ]: _nT }]]
+    [_t, _acto, _fr, _to, _re, _so, _sk, _mR, _nT],
+    [[64 | 0, { [_hQ]: _t }], [0, { [_hQ]: _acto }], [5, { [_hQ]: _fr }], [5, { [_hQ]: _to }], [0, { [_hQ]: _re }], [0, { [_hQ]: _so }], [2, { [_hQ]: _sk }], [1, { [_hQ]: _mR }], [0, { [_hQ]: _nT }]]
 ];
 exports.ListEventsOutput$ = [3, n2, _LEO,
     0,
@@ -476,8 +495,8 @@ exports.ListEventsOutput$ = [3, n2, _LEO,
 ];
 exports.ListSettingsInput$ = [3, n2, _LSI,
     0,
-    [_mo, _ef, _so, _f, _to, _mi, _sk, _mR, _nT],
-    [[0, { [_hQ]: _mo }], [0, { [_hQ]: _ef }], [0, { [_hQ]: _so }], [5, { [_hQ]: _f }], [5, { [_hQ]: _to }], [2, { [_hQ]: _mi }], [2, { [_hQ]: _sk }], [1, { [_hQ]: _mR }], [0, { [_hQ]: _nT }]]
+    [_mo, _ef, _so, _fr, _to, _mi, _sk, _mR, _nT],
+    [[0, { [_hQ]: _mo }], [0, { [_hQ]: _ef }], [0, { [_hQ]: _so }], [5, { [_hQ]: _fr }], [5, { [_hQ]: _to }], [2, { [_hQ]: _mi }], [2, { [_hQ]: _sk }], [1, { [_hQ]: _mR }], [0, { [_hQ]: _nT }]]
 ];
 exports.ListSettingsOutput$ = [3, n2, _LSO,
     0,
@@ -486,8 +505,8 @@ exports.ListSettingsOutput$ = [3, n2, _LSO,
 ];
 exports.ListUsageInput$ = [3, n2, _LUI,
     0,
-    [_f, _to, _la, _aI, _mR, _nT],
-    [[5, { [_hQ]: _f }], [5, { [_hQ]: _to }], [64 | 0, { [_hQ]: _la }], [0, { [_hQ]: _aI }], [1, { [_hQ]: _mR }], [0, { [_hQ]: _nT }]], 2
+    [_fr, _to, _la, _aI, _mR, _nT],
+    [[5, { [_hQ]: _fr }], [5, { [_hQ]: _to }], [64 | 0, { [_hQ]: _la }], [0, { [_hQ]: _aI }], [1, { [_hQ]: _mR }], [0, { [_hQ]: _nT }]], 2
 ];
 exports.ListUsageOutput$ = [3, n2, _LUO,
     0,
@@ -496,8 +515,8 @@ exports.ListUsageOutput$ = [3, n2, _LUO,
 ];
 exports.ListWorkInput$ = [3, n2, _LWI,
     0,
-    [_f, _to, _la, _aI, _k, _mR, _nT],
-    [[5, { [_hQ]: _f }], [5, { [_hQ]: _to }], [64 | 0, { [_hQ]: _la }], [0, { [_hQ]: _aI }], [0, { [_hQ]: _k }], [1, { [_hQ]: _mR }], [0, { [_hQ]: _nT }]], 2
+    [_fr, _to, _la, _aI, _k, _mR, _nT],
+    [[5, { [_hQ]: _fr }], [5, { [_hQ]: _to }], [64 | 0, { [_hQ]: _la }], [0, { [_hQ]: _aI }], [0, { [_hQ]: _k }], [1, { [_hQ]: _mR }], [0, { [_hQ]: _nT }]], 2
 ];
 exports.ListWorkOutput$ = [3, n2, _LWO,
     0,
@@ -526,12 +545,12 @@ exports.PutEventOutput$ = [3, n2, _PEO,
 ];
 exports.PutLinkInput$ = [3, n2, _PLI,
     0,
-    [_lIi, _i, _t, _f, _to, _sA],
+    [_lIi, _i, _t, _fr, _to, _sA],
     [[0, 1], 0, 0, 0, 0, 5], 6
 ];
 exports.PutLinkOutput$ = [3, n2, _PLO,
     0,
-    [_id, _t, _f, _to, _sA, _rA, _cS, _sta],
+    [_id, _t, _fr, _to, _sA, _rA, _cS, _sta],
     [0, 0, 0, 0, 5, 5, 2, [1, 32]], 8
 ];
 exports.PutSettingInput$ = [3, n2, _PSI,
@@ -566,7 +585,7 @@ exports.PutWorkOutput$ = [3, n2, _PWO,
 ];
 exports.RegisterActorInput$ = [3, n2, _RAI,
     0,
-    [_i, _k, _nP, _b, _sA, _l, _set],
+    [_i, _k, _nP, _bi, _sA, _l, _set],
     [0, 0, 0, () => Bindings, 5, 128 | 0, () => exports.RequestedSettings$], 5
 ];
 exports.RegisterActorOutput$ = [3, n2, _RAO,
@@ -609,6 +628,11 @@ exports.TimelineEvent$ = [3, n2, _TE,
     [_aI, _t, _rA, _in, _re],
     [0, 0, 5, 2, 0], 4
 ];
+exports.ToolUseNotes$ = [3, n2, _TUN,
+    0,
+    [_uR],
+    [1], 1
+];
 exports.Usage$ = [3, n2, _Us,
     0,
     [_id, _aI, _mo, _sp, _sT, _fA, _tA, _aRC, _iT, _oT, _cRT, _cWT, _cWTa, _wSR, _wFR, _cMU, _pTIT, _bu, _sA, _rA, _cS, _ag, _iCMU, _oCMU, _cRCMU, _cWCMU, _cWCMUa, _tIT],
@@ -621,7 +645,7 @@ exports.UsageActor$ = [3, n2, _UA,
 ];
 exports.UsageBucket$ = [3, n2, _UB,
     0,
-    [_buc, _aRC, _cMU],
+    [_b, _aRC, _cMU],
     [1, 1, 1], 3
 ];
 exports.Work$ = [3, n2, _W,
@@ -730,6 +754,9 @@ exports.GetLineage$ = [9, n2, _GL,
 ];
 exports.GetTimeline$ = [9, n2, _GT,
     { [_ht]: ["GET", "/api/timeline", 200] }, () => exports.GetTimelineInput$, () => exports.GetTimelineOutput$
+];
+exports.GetToolUseFrame$ = [9, n2, _GTUF,
+    { [_ht]: ["GET", "/api/frames/tool-use", 200] }, () => exports.GetToolUseFrameInput$, () => exports.GetToolUseFrameOutput$
 ];
 exports.ListActors$ = [9, n2, _LA,
     { [_ht]: ["GET", "/api/actors", 200] }, () => exports.ListActorsInput$, () => exports.ListActorsOutput$
