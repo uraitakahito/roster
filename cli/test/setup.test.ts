@@ -8,6 +8,7 @@ import { PassThrough } from 'node:stream';
 import { askFrom, DNS_CREATE, serviceRuns, setup, type SetupDeps } from '../src/commands/setup.ts';
 import type { Context } from '../src/context.ts';
 import type { ExecResult } from '../src/exec.ts';
+import { startedOf } from '../src/four-keys.ts';
 import { pinnedImage, type PinnedName } from '../src/images.ts';
 import { world, type World } from './helpers.ts';
 
@@ -304,7 +305,7 @@ describe('roster setup: 新しい機械', () => {
     expect(f.asked).toEqual([]);
   });
 
-  test('container system が止まっていれば、起こしてから 2〜7 を見て、もう 1 度聞く', async () => {
+  test('container system が止まっていれば、起こしてから 2〜8 を見て、もう 1 度聞く', async () => {
     const { w, ctx } = setupWorld({ ...PRESENT, system: 'stopped', domains: [] });
     const f = fakes();
     f.tty = (cmd, args) => {
@@ -700,5 +701,147 @@ describe('roster setup: 断る（何も作らない）', () => {
     await expect(setup(ctx, { check: false }, fakes())).rejects.toThrow(/TPM 担当を起こす project の folder/);
     await expect(setup(ctx, { check: true }, fakes())).rejects.toThrow(/castlist の設定がありません/);
     expect(w.calls).toEqual([]);
+  });
+});
+
+describe('roster setup: 設定が宣言した container（段 8。t-cqm7）', () => {
+  /** hexascope・authzdesk の宣言（infra.<環境>.start・healthz）。 */
+  const DECLARED = {
+    castlist: CASTLIST,
+    infra: {
+      hexascope: { guard: 'tpm', match: ['--name hexascope', 'container start hexascope', 'container stop hexascope'], start: ['hexascope'], healthz: 'http://127.0.0.1:8804/healthz' },
+      authzdesk: {
+        guard: 'tpm',
+        match: ['container start authzdesk.box', 'container start authzdesk-openfga.box', 'container start authzdesk-pg.box'],
+        start: ['authzdesk-pg.box', 'authzdesk-openfga.box', 'authzdesk.box'],
+        healthz: 'http://127.0.0.1:8805/healthz',
+      },
+    },
+  };
+  const AUTHZ = ['authzdesk-pg.box', 'authzdesk-openfga.box', 'authzdesk.box'];
+
+  /**
+   * 宣言した container の様子を足した機械。started に名があれば、container start の後は running と答える
+   * （answers は字ごとに決まった答えなので、起こした後の inspect を running に替える）。stays は起こしても止まったままの名。
+   */
+  function declaredWorld(states: Record<string, 'running' | 'stopped' | undefined>, options: { stays?: string[], m?: Machine } = {}): { w: World, ctx: Context } {
+    const { w, ctx } = setupWorld(options.m ?? PRESENT, { config: DECLARED });
+    const set = (name: string, state: 'running' | 'stopped' | undefined): void => {
+      w.answers.set(`container inspect ${name}`, state === undefined ? noContainer(name) : box(name, state, `ghcr.io/uraitakahito/${name}:v0.1.0`));
+    };
+    for (const name of ['hexascope', ...AUTHZ]) set(name, states[name]);
+    const exec = ctx.exec;
+    return {
+      w,
+      ctx: {
+        ...ctx,
+        exec: (cmd, args, o) => {
+          const r = exec(cmd, args, o);
+          if (cmd === 'container' && args[0] === 'start' && args[1] !== undefined && !(options.stays ?? []).includes(args[1])) set(args[1], 'running');
+          return r;
+        },
+      },
+    };
+  }
+
+  const RUNNING = { 'hexascope': 'running', 'authzdesk-pg.box': 'running', 'authzdesk-openfga.box': 'running', 'authzdesk.box': 'running' } as const;
+
+  test('宣言が無ければ段 8 の行は出ず、確かめの番号だけが 9 になる', async () => {
+    const { w, ctx } = setupWorld(PRESENT);
+    const r = await setup(ctx, { check: true }, fakes());
+    expect(r.status).toBe(0);
+    expect(w.printed.join('\n')).not.toContain('8. 設定が宣言した');
+    expect(r.lines[0]).toBe('9. 確かめ:');
+  });
+
+  test('みな動いていれば何も打たず、確かめで healthz と container の様子を見て 0', async () => {
+    const { w, ctx } = declaredWorld(RUNNING);
+    const r = await setup(ctx, { check: false }, fakes());
+    expect(r.status).toBe(0);
+    expect(changes(w)).toEqual([]);
+    expect(w.printed).toContain('8. 設定が宣言した container（authzdesk）: 在る（動いている）');
+    expect(w.printed).toContain('8. 設定が宣言した container（hexascope）: 在る（動いている）');
+    expect(r.lines).toContain('    通った: hexascope（hexascope・http://127.0.0.1:8804/healthz・状態 200）');
+    expect(r.lines).toContain('    通った: authzdesk（authzdesk-pg.box・authzdesk-openfga.box・authzdesk.box・http://127.0.0.1:8805/healthz・状態 200）');
+    expect(r.lines.at(-1)).toBe('みな在ります。何も打っていません');
+  });
+
+  test('止まっている hexascope は、--check で行と「setup が打つ」を出して 10（ほかが動いていても）', async () => {
+    const { w, ctx } = declaredWorld({ ...RUNNING, hexascope: 'stopped' });
+    const r = await setup(ctx, { check: true }, fakes());
+    expect(r.status).toBe(10);
+    expect(changes(w)).toEqual([]);
+    const at = w.printed.indexOf('8. 設定が宣言した container（hexascope）: 止まっている（起こす）');
+    expect(at).toBeGreaterThan(w.printed.indexOf('7. callboard（画面）: 在る（動いている）'));
+    expect(w.printed[at + 1]).toBe('    setup が打つ: container start hexascope');
+    expect(r.lines[0]).toMatch(/^作る・起こす物があります/);
+  });
+
+  test('y で起こし、via: setup と環境の名で infra.jsonl に残す。container start は four-keys に送らない（デプロイでない）', async () => {
+    const { w, ctx } = declaredWorld({ ...RUNNING, hexascope: 'stopped' });
+    const r = await setup(ctx, { check: false }, fakes());
+    expect(r.status).toBe(0);
+    expect(changes(w)).toEqual(['container start hexascope']);
+    expect(infraLines(ctx)).toEqual([expect.objectContaining({ env: 'hexascope', via: 'setup', command: ['container', 'start', 'hexascope'], status: 0 })]);
+    expect(startedOf({ at: '2026-12-09T00:00:00.000Z', env: 'hexascope', command: ['container', 'start', 'hexascope'], status: 0 })).toBeUndefined();
+    expect(r.lines.at(-1)).toBe('準備ができました。TPM 担当を起こせます（roster start）');
+  });
+
+  test('authzdesk は宣言の順（Postgres → OpenFGA → authzdesk）に、止まっている物だけを起こす', async () => {
+    const all = declaredWorld({ ...RUNNING, 'authzdesk-pg.box': 'stopped', 'authzdesk-openfga.box': 'stopped', 'authzdesk.box': 'stopped' });
+    await setup(all.ctx, { check: false }, fakes());
+    expect(changes(all.w)).toEqual(AUTHZ.map(n => `container start ${n}`));
+    const some = declaredWorld({ ...RUNNING, 'authzdesk-pg.box': 'stopped', 'authzdesk.box': 'stopped' });
+    await setup(some.ctx, { check: false }, fakes());
+    expect(changes(some.w)).toEqual(['container start authzdesk-pg.box', 'container start authzdesk.box']);
+  });
+
+  test('無い container のある環境は、作らず・起こさず、終わりの文に「無い物があります」を添える（--check は、ほかに無ければ 0）', async () => {
+    const { w, ctx } = declaredWorld({ 'hexascope': 'running', 'authzdesk-pg.box': 'stopped', 'authzdesk.box': 'stopped' });
+    const check = await setup(ctx, { check: true }, fakes());
+    expect(check.status).toBe(0);
+    expect(w.printed).toContain('8. 設定が宣言した container（authzdesk）: 無い（setup は作らない）');
+    expect(w.printed).toContain('    注: 無い: authzdesk-openfga.box。宣言した repo の docs の「動かす」で作る（宣言: authzdesk）。この環境は起こさない');
+    expect(check.lines.at(-1)).toBe('宣言した container で無い物があります（setup は作りません。上の注）');
+    expect(check.lines.some(l => l.includes('authzdesk（'))).toBe(false);
+    const r = await setup(ctx, { check: false }, fakes());
+    expect(r.status).toBe(0);
+    expect(changes(w)).toEqual([]);
+  });
+
+  test('止めた手が infra.jsonl の最後の container には、名を添えて注を付ける', async () => {
+    const { w, ctx } = declaredWorld({ ...RUNNING, hexascope: 'stopped' });
+    ctx.state.append('infra.jsonl', { at: '2026-12-06T01:57:36.213Z', env: 'hexascope', role: 'devops-engineer', key: 'devops', command: ['container', 'stop', 'hexascope'], status: 0 });
+    const r = await setup(ctx, { check: true }, fakes());
+    expect(w.printed.some(l => /^ {4}注: hexascope: .+ に DevOps Engineer 担当が止めた（手入れかもしれない/.test(l))).toBe(true);
+    expect(r.lines).toContain('「注: … が止めた」の付いた物も、y で一緒に起こします。先に TPM 担当に聞いてから打ってください');
+  });
+
+  test('healthz が 200 でなければ 1。案内は宣言の docs の「確かめる」で、DNS の案内は出さない', async () => {
+    const { ctx } = declaredWorld({ ...RUNNING, hexascope: 'stopped' });
+    const f = fakes();
+    const get = f.get;
+    f.get = url => url === 'http://127.0.0.1:8804/healthz' ? Promise.resolve({ status: 502, body: '' }) : get(url);
+    const r = await setup(ctx, { check: false }, f);
+    expect(r.status).toBe(1);
+    expect(r.lines).toContain('    通らない: hexascope（hexascope・http://127.0.0.1:8804/healthz・状態 502）');
+    expect(r.lines).toContain('    hexascope の確かめが通らない。宣言した repo の docs の「確かめる」を見る（宣言: hexascope）');
+    expect(r.lines.join('\n')).not.toContain('DNS');
+  });
+
+  test('起こした後に 1 つが動いていなければ（healthz が通っても）1', async () => {
+    const { ctx } = declaredWorld({ ...RUNNING, 'authzdesk-pg.box': 'stopped', 'authzdesk-openfga.box': 'stopped' }, { stays: ['authzdesk-openfga.box'] });
+    const r = await setup(ctx, { check: false }, fakes());
+    expect(r.status).toBe(1);
+    expect(r.lines).toContain('    通らない: authzdesk（authzdesk-pg.box・authzdesk-openfga.box・authzdesk.box・http://127.0.0.1:8805/healthz・状態 200・動いていない: authzdesk-openfga.box）');
+  });
+
+  test('前の段が「止まる」時は段 8 を見ず、打たない', async () => {
+    const { w, ctx } = declaredWorld({ ...RUNNING, hexascope: 'stopped' });
+    w.answers.set('container inspect castlist.box', { status: 1, stdout: '', stderr: 'Error: XPC connection error' });
+    const r = await setup(ctx, { check: false }, fakes());
+    expect(r.status).toBe(1);
+    expect(w.printed.join('\n')).not.toContain('8. 設定が宣言した');
+    expect(changes(w)).toEqual([]);
   });
 });

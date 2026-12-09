@@ -227,20 +227,31 @@ cd </your/workspace>                       # TPM 担当を起こす project の 
 ```
 
 - **前に要る物**（この命令は作らない）: Apple Container を入れる（installer。管理者のパスワードを聞かれる）・Node と pnpm と roster の `pnpm install`（[はじめる](/getting-started/)）・project の folder と、そこに置く repo（roster・castlist・artifact-shelf・pagetray・callboard）を clone する。
-- **段**: 0 Apple Container が在るか → 1 `container system start`（止まっていれば。初めては kernel を入れるか端末で聞かれることがある）→ 2 `sudo container system dns create box`（無ければ）→ 3 castlist → 4 NATS → 5 artifact-shelf（ページの置き場）→ 6 pagetray（メッセージの記録）→ 7 callboard → 8 確かめ（castlist・artifact-shelf・pagetray の `/healthz`、callboard の入口が castlist・artifact-shelf・pagetray の 3 つを「つながっています」と出すか）。後の段は前の段に依るので、ある段が落ちたら、後の段はしない。
+- **段**: 0 Apple Container が在るか → 1 `container system start`（止まっていれば。初めては kernel を入れるか端末で聞かれることがある）→ 2 `sudo container system dns create box`（無ければ）→ 3 castlist → 4 NATS → 5 artifact-shelf（ページの置き場）→ 6 pagetray（メッセージの記録）→ 7 callboard → 8 設定が宣言した container（下の「設定が宣言した container」）→ 9 確かめ（castlist・artifact-shelf・pagetray の `/healthz`、callboard の入口が castlist・artifact-shelf・pagetray の 3 つを「つながっています」と出すか、段 8 の環境の `healthz` と container の様子）。後の段は前の段に依るので、ある段が落ちたら、後の段はしない（段 7 までのどれかが「止まる」時は、段 8 も見ない）。
 - **管理者の権限**: `sudo` で打つのは、段 2 の固定の 1 行だけ（box が無い時だけ）。shell を通さず、端末をそのまま渡して打つので、パスワードは sudo が聞く（roster は読まない・渡さない）。
 - **作るだけ**: 止める・消す・作り直す・版を上げることはしない。在る物は飛ばす。前の名の container（`castlist`）も「在る」と読む。前の名 `pagetray` の container は、ページも持っていた 2.x の物なので、段 6 の「在る」と読まない（AI-59）。止まっている物は「止まっている（起こす）」と分けて出す（NATS・artifact-shelf・pagetray・callboard は、この project の状態の folder の `infra.jsonl` で、その container を名指した最後の起こす・止める手（読むだけの `logs`・`inspect` などは見ない）が止める手（`container stop`・`kill`）なら、止めた時刻と担当を注に添える。DevOps Engineer 担当が手入れで止めたかもしれないため。記録の無い止まり・後で起こした物には注を付けない。読むのはこの project の記録だけなので、ほかの project の席が止めた物には注が付かない。t-5x4n。[y/N] の既定は N）。版が版の file と違う物は、行に「版が違う」と出し、一覧の後に「版を上げる手順」を上げる順に出す（打つ人・公開の docs の頁・写し・pull・作り直す 1 行・名が引けるまでの待ち・確かめ・戻し方。作り直す 1 行の `-e` は今の container から写す。castlist 3.0.0 を越える時は、読む側（callboard・hexascope）を先に上げることと、戻せない移行 0004 も添える。t-q6sq）。この命令は上げない（打つのは、castlist は Product Manager、ほかは DevOps Engineer 担当。手順は、castlist の docs の「[版を上げる](https://uraitakahito.github.io/castlist/run.html)」と、この頁のそれぞれの節）。
 - **image** は、版の file（`.castlist-version` など）の版と digest を並べた参照（`<image>:<tag>@sha256:…`）で起こす。digest が合わなければ、取りに行って落ちる。
 - **打てる所**: Product Manager の terminal だけ。Claude Code の中（`CLAUDECODE`）・担当の席（`ROSTER_KEY`・`ROSTER_ROLE`）・標準入力が端末でない時は、命令が断る。guard も、どの席からも止める（`--check` だけの時は通す。[担当のあいだの決まり](/protocol/#guard)）。project でない folder で打つと、何も作らずに断る（記録の在り処と castlist の port が、打った folder で決まるため）。
-- **手続きの外の道**: NATS・artifact-shelf・pagetray・callboard は「TPM に相談」の環境で、ふだんは DevOps Engineer 担当が `roster infra run` で打つ。新しい機械にはまだ担当が居ないので、この命令が、無い物を作る（止まっている物を起こす）時だけ直に打つ。打った 1 行は、状態の folder の `infra.jsonl` に、`via: "setup"` を付けて残す（DevOps Engineer 担当が後で読める）。castlist は Product Manager の物なので残さない。
+- **手続きの外の道**: NATS・artifact-shelf・pagetray・callboard と、段 8 の環境（hexascope・authzdesk・four-keys など）は「TPM に相談」の環境で、ふだんは DevOps Engineer 担当が `roster infra run` で打つ。新しい機械にはまだ担当が居ないので、この命令が、無い物を作る（止まっている物を起こす。段 8 は起こすだけ）時だけ直に打つ。打った 1 行は、状態の folder の `infra.jsonl` に、`via: "setup"` を付けて残す（DevOps Engineer 担当が後で読める）。castlist は Product Manager の物なので残さない。
 - **途中で落ちた時**: 落ちた 1 行と出力の終わりを出し、後の手を打たずに 1 で終わる。直してから、もう 1 度打つ（済んだ手は在るので飛ばす）。
 - **worktree**: NATS は roster の `nats/` を mount するので、roster の worktree から打つと、NATS を作る段で断る（worktree を消すと設定を失うため）。本体の checkout の `cli/bin/roster` で打つ。
-- **終了コード**: 0 = みな在る（作った時は確かめも通った）・1 = 止まった・断った・打たなかった・確かめが通らない・10 = `--check` で作る物がある。
+- **終了コード**: 0 = みな在る（作った時は確かめも通った）・1 = 止まった・断った・打たなかった・確かめが通らない・10 = `--check` で作る・起こす物がある。
 - 控えからページを取り込む手（[控えから取り込む](#控えから取り込む)）は、この命令に入れていない。
+
+### 設定が宣言した container（段 8）
+
+castlist などの 5 つのほかに、project の設定が集めた `infra` の宣言のうち `start` を書いた環境（今は hexascope・authzdesk・four-keys。宣言は各 repo の `.claude/roles/config.jsonc`。書き方は [設定](/configuration/) の `infra`）も、同じ一覧に「8. 設定が宣言した container（<環境>）」の行で出す（t-cqm7）。
+
+- **起こすだけ**: 止まっている物を、`start` に書いた順に `container start <名>` で起こす（authzdesk は Postgres → OpenFGA → authzdesk）。作らない・消さない・版を見ない。版を上げるのは、今までどおり DevOps Engineer 担当（この頁のそれぞれの節）。
+- **無い物がある環境**: 行に「無い（setup は作らない）」と出し、その環境は起こさない（順に依る物を、欠けたまま起こさないため）。作るのは、宣言した repo の docs の「動かす」。ほかの段は止めず、終了コードにも入れない（終わりの文に「宣言した container で無い物があります」を添える）。
+- **手入れの注**: 5 つと同じく、`infra.jsonl` の最後の起こす・止める手が止める手なら、行に container の名と止めた時刻・担当を添える。
+- **確かめ（段 9）**: `healthz` を書いた環境は、その URL が 200 を返すかを見る。続けて `start` の名をみな見直し、動いていない物があれば「通らない」にする（`container start` は起きた所で返るので、後ろの物が前の物を待たずに落ちうる。authzdesk の `/healthz` は OpenFGA に訊かない）。段 8 の確かめだけが通らない時は、宣言した repo の docs の「確かめる」を見る。
+- **four-keys には送らない**: 起こし直しはデプロイでないので、段 3〜7 の「起こす」と同じく、four-keys に送らない（送るのは `container run -d` で作った時だけ）。
+- 宣言は、project の設定の `folders` が名指す各 repo の本体の作業の木から読む。宣言を変えた PR を merge したら、その repo の本体を `git pull --ff-only` する（しないと、`roster setup` は前の宣言のまま）。
 
 ### 止まった時（PC の再起動の後など）
 
-castlist・NATS・artifact-shelf・pagetray・callboard が止まった時も、同じ `roster setup` を 1 度打てば、止まっている物をまとめて起こす（Apple Container には起き直しの決まりが無く、PC を起こし直すと container は止まったまま）。`--check` の一覧の「setup が打つ: …」の行は、1 つずつ写して打たなくてよい。
+castlist・NATS・artifact-shelf・pagetray・callboard と、設定が宣言した画面（hexascope・authzdesk・four-keys。[段 8](#設定が宣言した-container段-8)）が止まった時も、同じ `roster setup` を 1 度打てば、止まっている物をまとめて起こす（Apple Container には起き直しの決まりが無く、PC を起こし直すと container は止まったまま）。`--check` の一覧の「setup が打つ: …」の行は、1 つずつ写して打たなくてよい。
 
 ```sh
 cd </your/workspace>
@@ -433,7 +444,7 @@ AI の使用量（トークンと額）を、見る人が選んだ欄で見る�
 | image | `ghcr.io/uraitakahito/hexascope:<版>`。版と digest は、この repo の `.hexascope-version`（`v<版>@<digest>`） |
 | container | `hexascope`（`127.0.0.1:8804` → 中の 8080。メモリは Apple Container の下限の 200 MiB、CPU は 1） |
 | URL | `http://127.0.0.1:8804/`（入口）。`/healthz` が生きているかを返す |
-| 聞く先 | castlist は `http://castlist.box:8080`（`HEXASCOPE_CASTLIST_URL`。必ず要る）。container の名でつなぐ（callboard の「聞く先」と同じ訳）。castlist は 2.3.0 から（`ListUsage` と額の内訳。hexascope 0.14.0 から） |
+| 聞く先 | castlist は `http://castlist.box:8080`（`HEXASCOPE_CASTLIST_URL`。必ず要る）。container の名でつなぐ（callboard の「聞く先」と同じ訳）。castlist は 2.5.0 から（`ListUsage` と額の内訳・行の `totalInputTokens`・欄の新しい名 `apiRequestCount`・`peakTotalInputTokens`。hexascope 0.22.0 から。0.14.0〜0.21.0 は 2.3.0 から） |
 | agent type の解説 | `HEXASCOPE_AGENT_DOCS_URL=https://uraitakahito.github.io/roster/agents.json`（hexascope 0.15.0 から。この repo の docs の頁「[agent type](/agents/)」が出す JSON。読むのは画面（ブラウザ）で、container は読まない。書かなければ解説を出さないだけ） |
 | 用語集の link | `HEXASCOPE_CASTLIST_GLOSSARY_URL=http://127.0.0.1:8808`（hexascope 0.19.0 から。用語集の道具（OpenMetadata）の口。castlist の翻訳が列の `term` を `<URL>/glossary/<項>` で書き、画面の欄の ℹ と右の盤に link が出る。開くのは見る人のブラウザなので、container の名でなく host の口で書く。container は読みに行かない。OpenMetadata が起きていない機械では書かない（書くと、開けない link が出る）） |
 | 外のデータソース | `HEXASCOPE_SOURCES`（hexascope 0.19.0 から。任意。受け渡しの frame を返す外のデータソースを `名=http://<host>:<port>/<path>` で `,` で並べる）。8804 では書かない（データソースは castlist だけ）。書くと、画面の左の盤の頭にデータソースの切り替えが出る（castlist を選んでいる時の画面は替わらない） |
@@ -458,8 +469,8 @@ AI の使用量（トークンと額）を、見る人が選んだ欄で見る�
 
   `-p` には必ず `127.0.0.1:` を書く（`-p 8804:8080` と書くと LAN に開く）。
 - **起こす順**: castlist より先に起こしてもよい（聞けない間は、画面に「castlist に届きません」と訳を出す）。
-- **確かめる**: hexascope の docs の「[確かめる](https://uraitakahito.github.io/hexascope/run.html#確かめる)」を、1 から 6 まで流す（`/healthz` の `version` が起こした版（`.hexascope-version` の `@` の前）で `web` が `built` か・`127.0.0.1:8804` だけに開いているか・入口の画面・記録の頭の行）。castlist の版が 2.3.0 より古くないことも見る（hexascope 0.14.0 から）。記録の頭の行は `hexascope <版> listen=… castlist=… agent_docs=… castlist_glossary=http://127.0.0.1:8808 sources=-` で終わる（hexascope 0.19.0 から。`sources=-` は外のデータソースが無い印。0.17.0 から `four_keys=`・`callboard_link=` は無い）。
-- **止まっている時**: 使用量の画面が開けないだけで、担当の仕事と castlist は止まらない（hexascope は castlist を読むだけ）。止めるのは `roster infra run hexascope -- container stop hexascope`（「TPM に相談」の手続き）。roster を動かす機械を起こし直すと止まったままになるので、`roster infra run hexascope -- container start hexascope` で起こし、「確かめる」をする。
+- **確かめる**: hexascope の docs の「[確かめる](https://uraitakahito.github.io/hexascope/run.html#確かめる)」を、1 から 6 まで流す（`/healthz` の `version` が起こした版（`.hexascope-version` の `@` の前）で `web` が `built` か・`127.0.0.1:8804` だけに開いているか・入口の画面・記録の頭の行）。castlist の版が 2.5.0 より古くないことも見る（hexascope 0.22.0 から。0.14.0〜0.21.0 は 2.3.0）。記録の頭の行は `hexascope <版> listen=… castlist=… agent_docs=… castlist_glossary=http://127.0.0.1:8808 sources=-` で終わる（hexascope 0.19.0 から。`sources=-` は外のデータソースが無い印。0.17.0 から `four_keys=`・`callboard_link=` は無い）。
+- **止まっている時**: 使用量の画面が開けないだけで、担当の仕事と castlist は止まらない（hexascope は castlist を読むだけ）。止めるのは `roster infra run hexascope -- container stop hexascope`（「TPM に相談」の手続き）。roster を動かす機械を起こし直すと止まったままになる。Product Manager が `roster setup` を打てば、ほかの container と一緒に y 1 つで起こし、`/healthz` も確かめる（hexascope の repo の宣言の `start`・`healthz`。[段 8](#設定が宣言した-container段-8)）。担当が起こす時は、DevOps Engineer 担当が `roster infra run hexascope -- container start hexascope` で起こし、「確かめる」をする。
 - **版を上げる**: hexascope の新しい版が出て、この repo の `.hexascope-version` が上がった時（上げ方は [開発](/development/#hexascope使用量を見る画面とのつなぎ)の「hexascope を上げる時」）。castlist がその版の要る版より古ければ、先にそちらを上げる（castlist を上げるのは Product Manager）。その後、hexascope の docs の「[版を上げる](https://uraitakahito.github.io/hexascope/run.html#版を上げる)」の手順で、container を消して、新しい版で起こし直す（data が無いので、写しも移行も要らない。手順の 4 の「release の digest」は、`.hexascope-version` の `@` の後ろで照らす。release の値と同じ）。
 - **戻す**: この repo の `.hexascope-version` を前の版に戻す PR を先に入れてから、前の版の image で起こし直す（版の file が新しいままだと、次に起こし直す時に、また新しい版で起こしてしまう）。0.4.0 以前（前の名 usagescope の版）へ戻す時は、前の名で起こす（hexascope の docs の「動かす」の「[戻す](https://uraitakahito.github.io/hexascope/run.html#戻す)」）: image は `ghcr.io/uraitakahito/usagescope:<版>`（package を消した後は手元の image の倉の物）、聞く先は `USAGESCOPE_CASTLIST_URL`、container の名は `usagescope`（container に触る命令の頭は `roster infra run usagescope --`）、版の file は `.usagescope-version`。hexascope の repo の `.claude/roles/config.jsonc` から `infra.usagescope` の宣言をもう消していたら、先にそれを戻す PR を入れ、hexascope の本体（project の folder の設定の `folders` が名指す作業の木）を `git pull --ff-only` してから起こす（宣言は GitHub の main でなく本体の作業の木から読まれるので、pull しないと、merge しても `roster infra run usagescope` は断ったまま）。
 

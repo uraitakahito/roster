@@ -35,7 +35,7 @@ pnpm は Node の version ごとに入る。`.node-version` を上げたら、�
 
    打つのは Product Manager の terminal だけ（Claude Code の中からは打てない）。途中で落ちたら、直してから打ち直す（済んだ物は飛ばす）。詳しくは[運用の「新しい機械の準備」](/operations/#新しい機械の準備roster-setup)。
 
-   PC の再起動の後などに container が止まった時も、同じ `roster setup` を 1 度打てば、止まっている物を `[y/N]` 1 つでまとめて起こす（`--check` の「setup が打つ: …」の行を 1 つずつ写して打たなくてよい。[運用の「止まった時」](/operations/#止まった時pc-の再起動の後など)）。
+   PC の再起動の後などに container が止まった時も、同じ `roster setup` を 1 度打てば、止まっている物を `[y/N]` 1 つでまとめて起こす（`--check` の「setup が打つ: …」の行を 1 つずつ写して打たなくてよい。[運用の「止まった時」](/operations/#止まった時pc-の再起動の後など)）。使用量の画面（hexascope `http://127.0.0.1:8804/`）・authzdesk・four-keys のように、各 repo の設定が「起こし直す container」（`infra` の `start`）を宣言した物も、同じ一覧の段 8 に出て、一緒に起きる（作るのは、それぞれの repo の docs の「動かす」。[運用の段 8](/operations/#設定が宣言した-container段-8)）。画面が開かない（「接続できません」）時は、まずこれを打つ。
 5. 下の「起動のしかた」で TPM 担当を起こす。
 
 ## 起動のしかた
