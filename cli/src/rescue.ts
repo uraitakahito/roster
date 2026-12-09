@@ -96,10 +96,16 @@ export function runIdOf(url: string | undefined): number | undefined {
  * 結びが cancelled・runner の名が空・step が 0 も添えて見る。annotation を読めなければ、当たらないとみなす（流し直さない）。
  */
 function strandedJob(exec: Exec, repo: string, job: ApiJob): boolean {
-  if (job.id === undefined || job.conclusion !== 'cancelled') return false;
-  if ((job.runner_name ?? '') !== '' || (job.steps ?? []).length > 0) return false;
+  return strandedState(exec, repo, job) === 'yes';
+}
+
+/** strandedJob の 3 つの答え: yes（付かない取り消し）・no（そうでない）・unread（取り消しの形だが、annotation を読めない）。 */
+function strandedState(exec: Exec, repo: string, job: ApiJob): 'yes' | 'no' | 'unread' {
+  if (job.id === undefined || job.conclusion !== 'cancelled') return 'no';
+  if ((job.runner_name ?? '') !== '' || (job.steps ?? []).length > 0) return 'no';
   const notes = api<{ message?: string }[]>(exec, `repos/${repo}/check-runs/${job.id}/annotations`);
-  return Array.isArray(notes) && notes.some(n => (n.message ?? '').includes(NOT_ACQUIRED));
+  if (!Array.isArray(notes)) return 'unread';
+  return notes.some(n => (n.message ?? '').includes(NOT_ACQUIRED)) ? 'yes' : 'no';
 }
 
 /** 時刻の字を ms にする。読めなければ undefined。 */
@@ -118,20 +124,25 @@ function apart(before: number | undefined, after: number | undefined): boolean {
  * - 今の試みが EPISODE_GAP_MS より前に終わっていたら（誰も続けて流し直していない）、今の試みを新しい続きの初めとして 1。
  * - 試みと前の試みの間（前の終わりから次の作りまで）が EPISODE_GAP_MS を越えたら、そこで止める。前の試みは、この続きを起こした取り消しなので数えてから止める。
  * - 前の試みのこの job が、付かない取り消しでない（本当の落ち・人の取り消し・通った）か、試みに無ければ、数えずに止める（続きの切れ目。担当の手の流し直しは別に数える。review-1 の指摘 1）。
- * - 前の試みを読めない（GitHub が一時応えない）時は、飛ばしてたどり続ける（流し直しが増える方へ倒さない）。
+ * - 前の試み（その一覧か、その job の annotation）を読めない（GitHub が一時応えない）時は、付かない取り消しとして数えてたどり続ける。時刻も無いとみなし、その次の 1 度は間を測らない（流し直しが増える方へ倒さない。review-2 の指摘 1）。
  * - 止めた所より前の試みは GitHub に聞かない。時刻は job の created_at（流し直しで作られた時）と completed_at（取り消された時）。
  */
 function strandedCount(exec: Exec, repo: string, current: ApiJob, run: number, name: string, last: number, now: Date): number {
   if (apart(timeOf(current.completed_at), now.getTime())) return 1;
   let count = 1;
-  let next = current;
+  // 間を測る後ろの側の試み。読めない試みを越えた直後は undefined（間を測らない）。
+  let next: ApiJob | undefined = current;
   for (let k = last - 1; k >= 1; k--) {
     const jobs = api<{ jobs?: ApiJob[] }>(exec, `repos/${repo}/actions/runs/${run}/attempts/${k}/jobs?per_page=100`)?.jobs;
-    if (jobs === undefined) continue;
-    const prev = jobs.find(j => j.name === name);
-    if (prev === undefined || !strandedJob(exec, repo, prev)) break;
+    const prev = jobs?.find(j => j.name === name);
+    const state = jobs === undefined ? 'unread' : prev === undefined ? 'no' : strandedState(exec, repo, prev);
+    if (state === 'no') break;
     count++;
-    if (apart(timeOf(prev.completed_at), timeOf(next.created_at))) break;
+    if (state === 'unread' || prev === undefined) {
+      next = undefined;
+      continue;
+    }
+    if (next !== undefined && apart(timeOf(prev.completed_at), timeOf(next.created_at))) break;
     next = prev;
   }
   return count;

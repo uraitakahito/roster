@@ -139,7 +139,7 @@ describe('runner の付かない取り消しを見分ける（lookStranded）', 
       expect(look([{}, { created: -20 }, {}]).stranded).toBe(3);
     });
 
-    test('前へたどる途中で、付かない取り消しでない試み・job の無い試みに当たったら、数えずに止める。読めない試みは飛ばす（review-1 の指摘 1）', () => {
+    test('前へたどる途中で、付かない取り消しでない試み・job の無い試みに当たったら、数えずに止める。読めない試みは数えてたどり続ける（review-1・review-2 の指摘 1）', () => {
       // 試み 1 は付かない。試み 2 は試験の揺れで落ち（担当が手で流し直した）。試み 3・4 は付かない。
       const times: Times[] = [{ created: -40, completed: -35 }, { created: -34, completed: -30 }, { created: -29, completed: -15 }, { created: -14, completed: -1 }];
       const failed = { ...timed(times), 'api repos/o/r/actions/runs/42/attempts/2/jobs?per_page=100': [ok({ jobs: [doneJob(1, 'test', 'success'), { ...doneJob(8, 'cli', 'failure'), run_attempt: 2 }] })] };
@@ -151,10 +151,19 @@ describe('runner の付かない取り消しを見分ける（lookStranded）', 
       const missing = scripted({ ...timed(times), 'api repos/o/r/actions/runs/42/attempts/3/jobs?per_page=100': [ok({ jobs: [doneJob(1, 'test', 'success')] })], 'api repos/o/r/actions/jobs/10': [ok(timedJob(4, times[3] as Times))], 'api repos/o/r/actions/runs/42': [runJson(4)] });
       const m = lookStranded(missing.exec, REPO, [{ name: 'cli', url: `${RUN_URL}/job/10`, cancelled: true }], NOW);
       expect(m.state === 'stranded' && m.jobs[0]?.stranded).toBe(1);
-      // 試み 3 が読めない（GitHub が一時応えない）時は、飛ばして試み 2・1 をたどる。
+      // 試み 3 が読めない（GitHub が一時応えない）時は、付かない取り消しとして数え、試み 2・1 をたどる。
       const unread = scripted({ ...timed(times), 'api repos/o/r/actions/runs/42/attempts/3/jobs?per_page=100': [NG], 'api repos/o/r/actions/jobs/10': [ok(timedJob(4, times[3] as Times))], 'api repos/o/r/actions/runs/42': [runJson(4)] });
       const u = lookStranded(unread.exec, REPO, [{ name: 'cli', url: `${RUN_URL}/job/10`, cancelled: true }], NOW);
-      expect(u.state === 'stranded' && u.jobs[0]?.stranded).toBe(3);
+      expect(u.state === 'stranded' && u.jobs[0]?.stranded).toBe(4);
+      // 試み 3・2 が読めず、試み 1 の終わりと試み 4 の作りが 30 分を越えて離れていても、読めない試みを越えた所では間を測らない。
+      const spread: Times[] = [{ created: -61, completed: -46 }, { created: -45, completed: -30 }, { created: -29, completed: -15 }, { created: -14, completed: -1 }];
+      const gaps = scripted({ ...timed(spread), 'api repos/o/r/actions/runs/42/attempts/3/jobs?per_page=100': [NG], 'api repos/o/r/actions/runs/42/attempts/2/jobs?per_page=100': [NG], 'api repos/o/r/actions/jobs/10': [ok(timedJob(4, spread[3] as Times))], 'api repos/o/r/actions/runs/42': [runJson(4)] });
+      const g = lookStranded(gaps.exec, REPO, [{ name: 'cli', url: `${RUN_URL}/job/10`, cancelled: true }], NOW);
+      expect(g.state === 'stranded' && g.jobs[0]?.stranded).toBe(4);
+      // 試み 2 の annotation が読めない時も、数えてたどり続ける。
+      const note = scripted({ ...timed(times), 'api repos/o/r/check-runs/8/annotations': [NG], 'api repos/o/r/actions/jobs/10': [ok(timedJob(4, times[3] as Times))], 'api repos/o/r/actions/runs/42': [runJson(4)] });
+      const n = lookStranded(note.exec, REPO, [{ name: 'cli', url: `${RUN_URL}/job/10`, cancelled: true }], NOW);
+      expect(n.state === 'stranded' && n.jobs[0]?.stranded).toBe(4);
     });
 
     test('main・tag の道（回の URL から job を引く）でも、時刻で続きを切る（review-1 の指摘 5）', () => {
@@ -287,7 +296,7 @@ describe('見張りが流し直す（roster watch pr・main・tag）', () => {
     });
     const r = await watchPr(s.ctx, PR);
     expect(r.code).toBe(WATCH_EXIT.failed);
-    expect(r.lines.at(-1)).toBe(`runner が付かない取り消しが 3 度続いた: ci / cli（${RUN_URL}/attempts/3）。命令の流し直しは 2 度まで。手では流し直さず、外の障害として roster ask tpm で知らせる（protocol.md の「たまに落ちる試験」）`);
+    expect(r.lines.at(-1)).toBe(`runner が付かない取り消しが 3 度続いた: ci / cli（${RUN_URL}/attempts/3）。命令の流し直しは 2 度まで。手では流し直さず、外の障害として roster ask tpm で知らせる。TPM 担当が打ち直すと決めるまで、roster ship も見張りも打ち直さない（protocol.md の「たまに落ちる試験」）`);
     expect(s.asked.some(a => a.startsWith('gh run rerun'))).toBe(false);
     expect(readIncidents(w.tpm)).toEqual([]);
   });
@@ -317,7 +326,7 @@ describe('見張りが流し直す（roster watch pr・main・tag）', () => {
     expect(s.asked.filter(a => a.startsWith('gh run rerun'))).toHaveLength(2);
     expect(r.lines.some(l => l.includes('命令の流し直し 1 度目'))).toBe(true);
     expect(r.lines.some(l => l.includes('命令の流し直し 2 度目'))).toBe(true);
-    expect(r.lines.at(-1)).toBe(`runner が付かない取り消しが 3 度続いた: ci / cli（${RUN_URL}/attempts/5）。命令の流し直しは 2 度まで。手では流し直さず、外の障害として roster ask tpm で知らせる（protocol.md の「たまに落ちる試験」）`);
+    expect(r.lines.at(-1)).toBe(`runner が付かない取り消しが 3 度続いた: ci / cli（${RUN_URL}/attempts/5）。命令の流し直しは 2 度まで。手では流し直さず、外の障害として roster ask tpm で知らせる。TPM 担当が打ち直すと決めるまで、roster ship も見張りも打ち直さない（protocol.md の「たまに落ちる試験」）`);
     // 前の続きの試み 1・2 は、GitHub に聞かない。
     expect(s.asked.some(a => /\/attempts\/[12]\//.test(a))).toBe(false);
   });

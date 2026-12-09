@@ -7,7 +7,7 @@ import { assertOwnPr } from '../own-pr.ts';
 import { TpmError } from '../skill-sets.ts';
 import { badTag, lookChecks, lookGithub, lookHead, lookMain, lookTag, namedList, parsePr, span, type Look, type PrRef } from '../watch.ts';
 import { rerunning } from '../flaky.ts';
-import { lookStranded, RESCUE_LIMIT, rerunStranded, type Stranded } from '../rescue.ts';
+import { EPISODE_GAP_MS, lookStranded, RESCUE_LIMIT, rerunStranded, type Stranded } from '../rescue.ts';
 import { findFlaky, findsFlaky, recordFound } from './flaky.ts';
 
 /**
@@ -227,7 +227,7 @@ async function withFlaky(ctx: Context, result: WatchResult, pr: PrRef, where: 'p
 const strandedName = (s: Stranded): string => `${s.workflow} / ${s.name}（${s.url}）`;
 
 /** 流し直した回を待っている所で、見張りの長さに達した時の行。 */
-const RESCUE_WAITING = '命令が runner の付かない取り消しを流し直し、その回が runner を待っている。見張りを打ち直せば（30 分の内なら）、流し直した数を GitHub の試みから続けて数える（手では流し直さない）';
+const RESCUE_WAITING = `命令が runner の付かない取り消しを流し直し、その回が runner を待っている。見張りを打ち直せば（${EPISODE_GAP_MS / 60_000} 分の内なら）、流し直した数を GitHub の試みから続けて数える（手では流し直さない）`;
 
 /** 流し直しきった時の行の頭（roster ship が、次の手を替えるのに見る）。 */
 export const SPENT_LINE = 'runner が付かない取り消しが ';
@@ -250,7 +250,7 @@ function rescuer(ctx: Context, repo: string, options: WatchOptions): Rescue {
     if (!acts) return { wait: false, lines: [`runner が付かない取り消し（GitHub の容量）: ${found.jobs.map(strandedName).join('・')}。この見張りは流し直さない（読むだけの担当か、1 度だけ見る見張り）`] };
     const spent = found.jobs.find(s => s.stranded > RESCUE_LIMIT);
     if (spent !== undefined) {
-      return { wait: false, lines: [`${SPENT_LINE}${spent.stranded} 度続いた: ${strandedName(spent)}。命令の流し直しは ${RESCUE_LIMIT} 度まで。手では流し直さず、外の障害として roster ask tpm で知らせる（protocol.md の「たまに落ちる試験」）`] };
+      return { wait: false, lines: [`${SPENT_LINE}${spent.stranded} 度続いた: ${strandedName(spent)}。命令の流し直しは ${RESCUE_LIMIT} 度まで。手では流し直さず、外の障害として roster ask tpm で知らせる。TPM 担当が打ち直すと決めるまで、roster ship も見張りも打ち直さない（protocol.md の「たまに落ちる試験」）`] };
     }
     const lines: string[] = [];
     // 回ごとに 1 度だけ流す（同じ回の取り消しは、同じ試みにまとめて流す）。
