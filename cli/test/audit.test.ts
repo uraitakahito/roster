@@ -30,7 +30,7 @@ function fakeRoot(skill: boolean): string {
   return root;
 }
 
-/** Product Manager が Audit の担当を起こし、Auditor が名乗った世界。roster が false なら、TPM 担当は起きていない。 */
+/** Product Manager が Auditor を起こし、Auditor が名乗った世界。roster が false なら、TPM 担当は起きていない。 */
 async function seated(tpm = true): Promise<World & { root: string, pm: Context, auditor: Context, se: Context }> {
   const w = world();
   if (tpm) await hello(w.tpm, TPM);
@@ -91,11 +91,11 @@ describe('roster audit start', () => {
 
   test('担当の居場所からは起こせない。skill /audit が無ければ起こさない', async () => {
     const w = await seated();
-    await expect(auditStart({ ...w.se, root: w.root }, { wait: 0 })).rejects.toThrow(/Audit の担当を起こすのは Product Manager です/);
+    await expect(auditStart({ ...w.se, root: w.root }, { wait: 0 })).rejects.toThrow(/Auditor を起こすのは Product Manager です/);
     await expect(auditStart({ ...world().tpm, root: fakeRoot(false) }, { wait: 0 })).rejects.toThrow(/skill \/audit がまだありません/);
   });
 
-  test('TPM 担当は、Auditor の担当を起こせない・依頼書を送れない・【dismiss】を送れない・閉じられない。答えは返せる', async () => {
+  test('TPM 担当は、Auditor を起こせない・依頼書を送れない・【dismiss】を送れない・閉じられない。答えは返せる', async () => {
     const w = await seated();
     await expect(assign(w.tpm, 'audit', { role: 'auditor', brief: BRIEF, wait: 0 })).rejects.toThrow(/Product Manager が roster audit start で起こします/);
     await expect(dismiss(w.tpm, 'audit', { handover: false })).rejects.toThrow(/Auditor に【dismiss】は送れません/);

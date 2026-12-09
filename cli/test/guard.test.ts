@@ -576,10 +576,10 @@ describe('hook の入力と settings', () => {
   });
 });
 
-describe('Audit の担当を起こす命令', () => {
+describe('Auditor を起こす命令', () => {
   test('TPM 担当と担当が道具として打つ roster audit start は止める（ROSTER_RAW=1 も効かない）。ほかの roster audit は通す', () => {
     for (const role of [undefined, 'software-engineer', 'devops-engineer', 'auditor'] as const) {
-      expect(ask('roster audit start', role), String(role)).toEqual({ allow: false, reason: expect.stringContaining('Audit の担当を起こすのは Product Manager です') as string });
+      expect(ask('roster audit start', role), String(role)).toEqual({ allow: false, reason: expect.stringContaining('Auditor を起こすのは Product Manager です') as string });
     }
     for (const command of ['cd /w && /r/cli/bin/roster audit start --model claude-opus-5-5', 'ROSTER_RAW=1 roster audit start', 'sh -c "roster audit start"']) expect(ask(command).allow, command).toBe(false);
     for (const command of ['roster audit begin', 'roster audit begin 7 9', 'echo "roster audit start"', 'grep -rn "roster audit start" docs-site', 'roster roles']) expect(ask(command).allow, command).toBe(true);
