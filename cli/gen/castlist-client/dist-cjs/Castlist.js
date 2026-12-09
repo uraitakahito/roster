@@ -15,16 +15,19 @@ const ListActorSettingsCommand_1 = require("./commands/ListActorSettingsCommand"
 const ListEventsCommand_1 = require("./commands/ListEventsCommand");
 const ListSettingsCommand_1 = require("./commands/ListSettingsCommand");
 const ListUsageCommand_1 = require("./commands/ListUsageCommand");
+const ListWorkCommand_1 = require("./commands/ListWorkCommand");
 const PutEventCommand_1 = require("./commands/PutEventCommand");
 const PutLinkCommand_1 = require("./commands/PutLinkCommand");
 const PutSettingCommand_1 = require("./commands/PutSettingCommand");
 const PutUsageCommand_1 = require("./commands/PutUsageCommand");
+const PutWorkCommand_1 = require("./commands/PutWorkCommand");
 const RegisterActorCommand_1 = require("./commands/RegisterActorCommand");
 const ResolveActorsCommand_1 = require("./commands/ResolveActorsCommand");
 const ListActorsPaginator_1 = require("./pagination/ListActorsPaginator");
 const ListEventsPaginator_1 = require("./pagination/ListEventsPaginator");
 const ListSettingsPaginator_1 = require("./pagination/ListSettingsPaginator");
 const ListUsagePaginator_1 = require("./pagination/ListUsagePaginator");
+const ListWorkPaginator_1 = require("./pagination/ListWorkPaginator");
 const commands = {
     GetActorCommand: GetActorCommand_1.GetActorCommand,
     GetActorSettingAtCommand: GetActorSettingAtCommand_1.GetActorSettingAtCommand,
@@ -37,10 +40,12 @@ const commands = {
     ListEventsCommand: ListEventsCommand_1.ListEventsCommand,
     ListSettingsCommand: ListSettingsCommand_1.ListSettingsCommand,
     ListUsageCommand: ListUsageCommand_1.ListUsageCommand,
+    ListWorkCommand: ListWorkCommand_1.ListWorkCommand,
     PutEventCommand: PutEventCommand_1.PutEventCommand,
     PutLinkCommand: PutLinkCommand_1.PutLinkCommand,
     PutSettingCommand: PutSettingCommand_1.PutSettingCommand,
     PutUsageCommand: PutUsageCommand_1.PutUsageCommand,
+    PutWorkCommand: PutWorkCommand_1.PutWorkCommand,
     RegisterActorCommand: RegisterActorCommand_1.RegisterActorCommand,
     ResolveActorsCommand: ResolveActorsCommand_1.ResolveActorsCommand,
 };
@@ -49,6 +54,7 @@ const paginators = {
     paginateListEvents: ListEventsPaginator_1.paginateListEvents,
     paginateListSettings: ListSettingsPaginator_1.paginateListSettings,
     paginateListUsage: ListUsagePaginator_1.paginateListUsage,
+    paginateListWork: ListWorkPaginator_1.paginateListWork,
 };
 /**
  * @public

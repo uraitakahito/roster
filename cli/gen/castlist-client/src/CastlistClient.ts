@@ -76,10 +76,12 @@ import type {
 import type { ListEventsCommandInput, ListEventsCommandOutput } from "./commands/ListEventsCommand";
 import type { ListSettingsCommandInput, ListSettingsCommandOutput } from "./commands/ListSettingsCommand";
 import type { ListUsageCommandInput, ListUsageCommandOutput } from "./commands/ListUsageCommand";
+import type { ListWorkCommandInput, ListWorkCommandOutput } from "./commands/ListWorkCommand";
 import type { PutEventCommandInput, PutEventCommandOutput } from "./commands/PutEventCommand";
 import type { PutLinkCommandInput, PutLinkCommandOutput } from "./commands/PutLinkCommand";
 import type { PutSettingCommandInput, PutSettingCommandOutput } from "./commands/PutSettingCommand";
 import type { PutUsageCommandInput, PutUsageCommandOutput } from "./commands/PutUsageCommand";
+import type { PutWorkCommandInput, PutWorkCommandOutput } from "./commands/PutWorkCommand";
 import type { RegisterActorCommandInput, RegisterActorCommandOutput } from "./commands/RegisterActorCommand";
 import type { ResolveActorsCommandInput, ResolveActorsCommandOutput } from "./commands/ResolveActorsCommand";
 import {
@@ -108,10 +110,12 @@ export type ServiceInputTypes =
   | ListEventsCommandInput
   | ListSettingsCommandInput
   | ListUsageCommandInput
+  | ListWorkCommandInput
   | PutEventCommandInput
   | PutLinkCommandInput
   | PutSettingCommandInput
   | PutUsageCommandInput
+  | PutWorkCommandInput
   | RegisterActorCommandInput
   | ResolveActorsCommandInput;
 
@@ -130,10 +134,12 @@ export type ServiceOutputTypes =
   | ListEventsCommandOutput
   | ListSettingsCommandOutput
   | ListUsageCommandOutput
+  | ListWorkCommandOutput
   | PutEventCommandOutput
   | PutLinkCommandOutput
   | PutSettingCommandOutput
   | PutUsageCommandOutput
+  | PutWorkCommandOutput
   | RegisterActorCommandOutput
   | ResolveActorsCommandOutput;
 

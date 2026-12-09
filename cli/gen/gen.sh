@@ -27,14 +27,17 @@ sha_for() {
   esac
 }
 # 取る定義を固める所。ここだけに書く。1 行に 1 つの file:
-#   <repo> <release の tag> <repo の中の path> <SHA-256> [<この file の service から作る client の shape id>]
+#   <repo> <release の tag（か commit）> <repo の中の path> <SHA-256> [<この file の service から作る client の shape id>]
+# 2 つ目の欄は、raw.githubusercontent.com の path に入れる ref。ふつうは release の tag。release の前の版を試す間だけ、PR の head の commit を書いてよい
+# （digest で中身を固めるのは同じ）。castlist の行は t-ytmq で、castlist 3.1.0 の PR（uraitakahito/castlist#107）の head の commit にしてある。
+# 3.1.0 を出したら、tag の v3.1.0 に戻す（model の file の中身は同じなので、digest は替わらない）。
 # 取った file は cli/gen/model/<repo>/ に置く。5 つ目の欄がある行ごとに、client を cli/gen/<repo>-client/ に作る。
 # 上げる・足す時は行を替えて gen.sh を流し、取った定義と作り直した client を同じ commit に入れる。
 # artifact-shelf（ai.artifactshelf。ページと file）と pagetray（ai.pagetray。3.0.0 からメッセージの記録だけ）の定義は ai.common を使うが、
 # それは castlist の common.smithy を使う（どちらの tag の model/castlist/ の写しも同じ digest）。AI-59 で 2 つに分けた。
 DEFS="
-castlist v3.0.0 model/model/common.smithy 6425614b79d58d7149f17396cebc3eb30e0e6c511516957d82004eb329fb66d0
-castlist v3.0.0 model/model/castlist.smithy baeb35528fd9278707fee101c3c8b5c2d379e81e4c83a57b7021603221ce2a69 ai.castlist#Castlist
+castlist 8eb15badda83e3f58b13276293c1e514a4ad61b0 model/model/common.smithy 6425614b79d58d7149f17396cebc3eb30e0e6c511516957d82004eb329fb66d0
+castlist 8eb15badda83e3f58b13276293c1e514a4ad61b0 model/model/castlist.smithy d2b59182e5e49542969e20633cb0f78d0b641234835429334a5676bed3bbc9ff ai.castlist#Castlist
 artifact-shelf v1.0.0 model/model/artifact-shelf.smithy db1b5bcd2c00e6ddeba5a6e072fab4ae8213b756e67d863e0115bc6b1dbe8da9 ai.artifactshelf#ArtifactShelf
 pagetray v3.0.0 model/model/pagetray.smithy 15404d41c1b4b6f5f0430c105c92ac2cd8e5077ceec8b1b3ba26f80676905e7f ai.pagetray#Pagetray
 four-keys v0.1.1 model/model/four-keys.smithy 49699af7f360873c80d2644f79a563b49c156c6832ba958f63b287dd086ebcfe dev.fourkeys#FourKeys

@@ -11,10 +11,12 @@ import { type ListActorSettingsCommandInput, type ListActorSettingsCommandOutput
 import { type ListEventsCommandInput, type ListEventsCommandOutput } from "./commands/ListEventsCommand";
 import { type ListSettingsCommandInput, type ListSettingsCommandOutput } from "./commands/ListSettingsCommand";
 import { type ListUsageCommandInput, type ListUsageCommandOutput } from "./commands/ListUsageCommand";
+import { type ListWorkCommandInput, type ListWorkCommandOutput } from "./commands/ListWorkCommand";
 import { type PutEventCommandInput, type PutEventCommandOutput } from "./commands/PutEventCommand";
 import { type PutLinkCommandInput, type PutLinkCommandOutput } from "./commands/PutLinkCommand";
 import { type PutSettingCommandInput, type PutSettingCommandOutput } from "./commands/PutSettingCommand";
 import { type PutUsageCommandInput, type PutUsageCommandOutput } from "./commands/PutUsageCommand";
+import { type PutWorkCommandInput, type PutWorkCommandOutput } from "./commands/PutWorkCommand";
 import { type RegisterActorCommandInput, type RegisterActorCommandOutput } from "./commands/RegisterActorCommand";
 import { type ResolveActorsCommandInput, type ResolveActorsCommandOutput } from "./commands/ResolveActorsCommand";
 /**
@@ -97,6 +99,12 @@ export interface Castlist {
     listUsage(args: ListUsageCommandInput, cb: (err: any, data?: ListUsageCommandOutput) => void): void;
     listUsage(args: ListUsageCommandInput, options: CastlistRequestOptions, cb: (err: any, data?: ListUsageCommandOutput) => void): void;
     /**
+     * @see {@link ListWorkCommand}
+     */
+    listWork(args: ListWorkCommandInput, options?: CastlistRequestOptions): Promise<ListWorkCommandOutput>;
+    listWork(args: ListWorkCommandInput, cb: (err: any, data?: ListWorkCommandOutput) => void): void;
+    listWork(args: ListWorkCommandInput, options: CastlistRequestOptions, cb: (err: any, data?: ListWorkCommandOutput) => void): void;
+    /**
      * @see {@link PutEventCommand}
      */
     putEvent(args: PutEventCommandInput, options?: CastlistRequestOptions): Promise<PutEventCommandOutput>;
@@ -120,6 +128,12 @@ export interface Castlist {
     putUsage(args: PutUsageCommandInput, options?: CastlistRequestOptions): Promise<PutUsageCommandOutput>;
     putUsage(args: PutUsageCommandInput, cb: (err: any, data?: PutUsageCommandOutput) => void): void;
     putUsage(args: PutUsageCommandInput, options: CastlistRequestOptions, cb: (err: any, data?: PutUsageCommandOutput) => void): void;
+    /**
+     * @see {@link PutWorkCommand}
+     */
+    putWork(args: PutWorkCommandInput, options?: CastlistRequestOptions): Promise<PutWorkCommandOutput>;
+    putWork(args: PutWorkCommandInput, cb: (err: any, data?: PutWorkCommandOutput) => void): void;
+    putWork(args: PutWorkCommandInput, options: CastlistRequestOptions, cb: (err: any, data?: PutWorkCommandOutput) => void): void;
     /**
      * @see {@link RegisterActorCommand}
      */
@@ -160,6 +174,13 @@ export interface Castlist {
      * @returns AsyncIterable of {@link ListUsageCommandOutput}.
      */
     paginateListUsage(args: ListUsageCommandInput, paginationConfig?: Omit<PaginationConfiguration, "client">): Paginator<ListUsageCommandOutput>;
+    /**
+     * @see {@link ListWorkCommand}
+     * @param args - command input.
+     * @param paginationConfig - optional pagination config.
+     * @returns AsyncIterable of {@link ListWorkCommandOutput}.
+     */
+    paginateListWork(args: ListWorkCommandInput, paginationConfig?: Omit<PaginationConfiguration, "client">): Paginator<ListWorkCommandOutput>;
 }
 /**
  * @public
