@@ -172,6 +172,8 @@ export interface AssignOptions {
   model?: string
   effort?: string
   permissionMode?: string
+  /** 自動の圧縮の窓（トークンの数。200000 以上の整数）。 */
+  compactWindow?: string
   /** 【brief】に添える一言。 */
   note?: string
   /** 続きの【brief】で、済んでいない前の依頼書を取り消す。 */

@@ -71,7 +71,7 @@ export interface FileConfig {
   infra: Record<string, InfraEnv>
   /** 担当に渡す MCP の server（名 → server）。書かなければ渡さない。 */
   mcp: Record<string, McpServer>
-  /** 起こす担当ごとの model・effort・permissionMode（書いた欄だけ。無い欄は既定）。 */
+  /** 起こす担当ごとの model・effort・permissionMode・compactWindow（書いた欄だけ。無い欄は既定）。 */
   roles: Partial<Record<RoleName, Partial<RoleSettings>>>
   /** アクターの台帳（castlist）の URL。書かなければ castlist に何も送らない。 */
   castlist?: string
@@ -110,7 +110,7 @@ export interface RolesConfig {
   infra: Record<string, InfraEnv>
   /** 担当に渡す MCP の server（集めた設定を名ごとに合わせた物。mcp.ts の composeMcp）。 */
   mcp: Record<string, McpServer>
-  /** 起こす担当ごとの model・effort・permissionMode（project の folder の設定に書いた欄だけ）。 */
+  /** 起こす担当ごとの model・effort・permissionMode・compactWindow（project の folder の設定に書いた欄だけ）。 */
   roles: Partial<Record<RoleName, Partial<RoleSettings>>>
   /** アクターの台帳（castlist）の URL（project の folder の設定だけ。$ROSTER_CASTLIST_URL が勝つ。castlist.ts の castlistUrl）。 */
   castlist?: string
@@ -136,7 +136,7 @@ export interface SkippedFolder {
 
 /** config.jsonc で既定を替えられる担当。 */
 const CONFIGURABLE_ROLES = ['software-engineer', 'tech-lead', 'devops-engineer', 'staff-engineer', 'auditor'] as const;
-const ROLE_FIELDS = ['model', 'effort', 'permissionMode'] as const;
+const ROLE_FIELDS = ['model', 'effort', 'permissionMode', 'compactWindow'] as const;
 
 const ENV_NAME = /^[a-z0-9-]+$/;
 
@@ -208,12 +208,17 @@ function rolesField(config: Record<string, unknown>, configFile: string): RolesC
   for (const role of CONFIGURABLE_ROLES) {
     const value = config[role];
     if (value === undefined) continue;
-    if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new TpmError(`${configFile} の ${role} は { "model": …, "effort": …, "permissionMode": … } の形にしてください`);
+    if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new TpmError(`${configFile} の ${role} は { "model": …, "effort": …, "permissionMode": …, "compactWindow": … } の形にしてください`);
     const settings: Partial<RoleSettings> = {};
     for (const field of ROLE_FIELDS) {
       const v = (value as Record<string, unknown>)[field];
       if (v === undefined) continue;
-      if (typeof v !== 'string' || v === '') throw new TpmError(`${configFile} の ${role}.${field} は空でない文字列にしてください`);
+      // compactWindow は数（200000）でも書ける。10 進の字にそろえ、値の検査は resolveSettings がする（どこから来た値かを添えるため）。
+      if (field === 'compactWindow' && typeof v === 'number') {
+        settings[field] = String(v);
+        continue;
+      }
+      if (typeof v !== 'string' || v === '') throw new TpmError(`${configFile} の ${role}.${field} は空でない文字列${field === 'compactWindow' ? 'か数' : ''}にしてください`);
       settings[field] = v;
     }
     roles[role] = settings;

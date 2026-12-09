@@ -84,6 +84,16 @@ describe('roster ask review（Staff Engineer 担当が居ない時: 命令が担
     expect(w.wire.status('file:1')?.wait).toBe('回答待ち(レビュー): 計画 plan-1');
   });
 
+  test('Staff Engineer 担当の compactWindow は、設定の staff-engineer の欄に書いた時だけ（software-engineer の欄は効かない。t-ytmq）', async () => {
+    const se = await started({ 'software-engineer': { compactWindow: 200000 } });
+    await askReview(se.se, { url: se.plan, wait: 0 });
+    expect(requireRole(se.tpm, 'AI-8')).toMatchObject({ compactWindow: '200000' });
+    expect(requireRole(se.tpm, 'AI-8.staff')).not.toHaveProperty('compactWindow');
+    const staff = await started({ 'staff-engineer': { compactWindow: '300000' } });
+    await askReview(staff.se, { url: staff.plan, wait: 0 });
+    expect(requireRole(staff.tpm, 'AI-8.staff')).toMatchObject({ compactWindow: '300000' });
+  });
+
   test('Staff Engineer 担当の model などは、設定の staff-engineer の欄 > 役割の既定（旗は無い）', async () => {
     const w = await started({ 'staff-engineer': { model: 'claude-fable-5-2' } });
     await askReview(w.se, { url: w.plan, wait: 0 });

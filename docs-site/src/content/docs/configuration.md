@@ -21,7 +21,7 @@ TPM 担当を起こした folder（project）に置くと、道具の選び方�
 | `push` | `roster push` が push の前に流す確かめの一覧（`checks`）。repo の設定に書き、push する commit の物を読む（下の「[push の前の確かめ](#push-の前の確かめpush)」） | `roster push` は断る（`--no-checks "<訳>"` を付けた時だけ確かめ無しで push） |
 | `castlist` | アクターの台帳（castlist）の URL（`http://127.0.0.1:<port>` か `http://localhost:<port>`）。project の folder の設定だけが効く（下の「[アクターの台帳（castlist）](#アクターの台帳castlist任意)」） | castlist に何も送らない |
 | `four-keys` | 開発の Four Keys（four-keys）の URL（同じ形）。project の folder の設定だけが効く（下の「[開発の Four Keys（four-keys）](#開発の-four-keysfour-keys任意)」） | 起こし直しを送らない |
-| `software-engineer`・`tech-lead`・`devops-engineer`・`staff-engineer`・`auditor` | 起こす担当の `model`・`effort`・`permissionMode` | [環境変数](#model-などの既定の環境変数任意)、それも無ければ既定（Software Engineer 担当と Tech Lead 担当は Opus 5.5・medium、DevOps Engineer 担当は Opus 5.5・low、Staff Engineer 担当は Opus 5.5・high、Auditor は Fable 5.2・high、どれも `bypassPermissions`） |
+| `software-engineer`・`tech-lead`・`devops-engineer`・`staff-engineer`・`auditor` | 起こす担当の `model`・`effort`・`permissionMode`・`compactWindow`（自動の圧縮の窓。200000 以上の整数を、字か数で書く。下の「[model などの既定の環境変数](#model-などの既定の環境変数任意)」） | [環境変数](#model-などの既定の環境変数任意)、それも無ければ既定（Software Engineer 担当と Tech Lead 担当は Opus 5.5・medium、DevOps Engineer 担当は Opus 5.5・low、Staff Engineer 担当は Opus 5.5・high、Auditor は Fable 5.2・high、どれも `bypassPermissions`。`compactWindow` はどの担当も空で、窓を渡さない） |
 
 ```jsonc
 {
@@ -45,6 +45,8 @@ TPM 担当を起こした folder（project）に置くと、道具の選び方�
     "model": "claude-opus-5-5",
     "effort": "high",
     "permissionMode": "bypassPermissions",
+    // 自動の圧縮の窓（書かなければ Claude Code の既定の窓）
+    "compactWindow": "200000",
   },
   "devops-engineer": {
     "model": "claude-opus-5-5",
@@ -248,22 +250,23 @@ TPM 担当と、roster が起こす担当みなに、MCP の server を渡す（
 
 ## model などの既定の環境変数（任意）
 
-shell の profile などで書くと、すべての project・すべての担当（TPM 担当を含む）の model・effort・permissionMode の既定になる。
+shell の profile などで書くと、すべての project・すべての担当（TPM 担当を含む）の model・effort・permissionMode の既定になる。compactWindow（`ROSTER_COMPACT_WINDOW`）だけは、TPM 担当には効かない。
 
 | 環境変数 | 決める物 | 例 |
 |---|---|---|
 | `ROSTER_MODEL` | `--model` | `claude-fable-5-2` |
 | `ROSTER_EFFORT` | `--effort` | `high` |
 | `ROSTER_PERMISSION_MODE` | `--permission-mode` | `bypassPermissions` |
+| `ROSTER_COMPACT_WINDOW` | 自動の圧縮の窓（担当の Claude Code の `CLAUDE_CODE_AUTO_COMPACT_WINDOW`） | `200000` |
 
 欄ごとに、次の順で先に値がある物を使う（空の字は書かなかったものとみなす）。
 
 | 順 | どこ | 効く担当 |
 |---|---|---|
-| 1 | 命令の旗（`roster assign --model` など。Sustaining Engineer 担当は `.claude/dependabot/config.jsonc` に書いた欄を `/dependabot-triage` が旗にする） | その 1 回 |
+| 1 | 命令の旗（`roster assign --model`・`roster assign --compact-window`・`roster audit start --compact-window` など。Sustaining Engineer 担当は `.claude/dependabot/config.jsonc` に書いた欄を `/dependabot-triage` が旗にする） | その 1 回 |
 | 2 | `.claude/roles/config.jsonc` の担当の欄 | Software Engineer・Tech Lead・DevOps Engineer・Staff Engineer・Auditor |
-| 3 | 環境変数 `ROSTER_MODEL`・`ROSTER_EFFORT`・`ROSTER_PERMISSION_MODE` | すべて（TPM 担当を含む） |
-| 4 | コードの既定（TPM 担当・Software Engineer 担当・Tech Lead 担当・Sustaining Engineer 担当は Opus 5.5・medium、DevOps Engineer 担当は Opus 5.5・low、Staff Engineer 担当は Opus 5.5・high、Auditor は Fable 5.2・high、どれも `bypassPermissions`） | すべて |
+| 3 | 環境変数 `ROSTER_MODEL`・`ROSTER_EFFORT`・`ROSTER_PERMISSION_MODE`・`ROSTER_COMPACT_WINDOW` | すべて（TPM 担当を含む。`ROSTER_COMPACT_WINDOW` は TPM 担当を除く） |
+| 4 | コードの既定（TPM 担当・Software Engineer 担当・Tech Lead 担当・Sustaining Engineer 担当は Opus 5.5・medium、DevOps Engineer 担当は Opus 5.5・low、Staff Engineer 担当は Opus 5.5・high、Auditor は Fable 5.2・high、どれも `bypassPermissions`。compactWindow はどれも空） | すべて |
 
 ```sh
 # ~/.zshrc など
@@ -272,6 +275,10 @@ export ROSTER_EFFORT=medium
 ```
 
 - model は、どこに書いても `claude-` で始まる id（`claude-opus-5-5` など）にする。`opus`・`sonnet`・`haiku`・`opus[1m]` などの別名は、`roster start`・`roster assign`・`roster audit start`・`roster hello` が、どこから来た値か（`--model`・`config.jsonc の <役割>.model`・`$ROSTER_MODEL`）を添えて断る（起こした model を castlist に残す時、別名では何の model か決まらないため）。
+- compactWindow は、`roster run-role` が担当の Claude Code の環境変数 `CLAUDE_CODE_AUTO_COMPACT_WINDOW` にして渡す（自動の圧縮が始まる文脈の長さ。トークンの数）。どこにも無ければ渡さず、起こした側（TPM 担当の terminal）から受け継いだ値も消す。castlist のラベル `tpm.compact-window` は、roster が渡した値だけになる。
+- compactWindow は、200000 以上の整数（数字だけ。`config.jsonc` では `200000` の数でも書ける）だけを受ける。Claude Code の下限は 100000 だが、窓を 200k より下げると担当の賢さが落ちうる（t-ytmq の result-1）ので、roster が止める。ほかの字（`200k` など）・小さい数は、`roster assign`・`roster audit start`・`roster seat add`・`roster ask review` が、どこから来た値か（`--compact-window`・`config.jsonc の <役割>.compactWindow`・`$ROSTER_COMPACT_WINDOW`）を添えて断る（Claude Code は使えない値を黙って無視するため）。
+- TPM 担当の窓は替えない。`roster start` は `ROSTER_COMPACT_WINDOW` を読まず、TPM 担当の claude に窓を渡さない（書いてあれば、ほかの `ROSTER_*` と同じく 1 行の頭に写し、TPM 担当が起こす担当に届ける）。
+- repo の担当（`roster seat add`。役割は Software Engineer）は `software-engineer` の欄を、Staff Engineer 担当は `staff-engineer` の欄を読む（Staff Engineer 担当は、`software-engineer` の欄に書いても受けない）。
 - `roster start` は環境変数を読んで、起こす claude（`--print` の 1 行）の `--model`・`--effort`・`--permission-mode` に入れる。TPM 担当が名乗る `roster hello` も同じ値を状態の `model` に出す（effort は、Claude Code が入れる `$CLAUDE_EFFORT` があればそれ）。
 - `roster start` は、書いてある環境変数を、起こす claude の環境変数にも入れる（`--print` の 1 行では頭の `PATH=…` の隣）。`roster assign` は TPM 担当の居場所で動き、TPM 担当の Claude Code の環境変数を読むので、profile で export した値も、`ROSTER_MODEL=… roster start` のように起こすときだけ付けた値も、TPM 担当と担当の両方に効く。
 

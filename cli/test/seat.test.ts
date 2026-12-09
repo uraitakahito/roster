@@ -11,9 +11,9 @@ import { BRIEF, world, type World } from './helpers.ts';
 
 const SEAT = { brief: BRIEF, wait: 0 } as const;
 
-/** Tech Lead 担当（AI-36・file:1）が名乗った所まで。seats は、渡す repo の担当の数の上限（無ければ渡さない）。 */
-async function led(seats?: number): Promise<World & { lead: World['tpm'] }> {
-  const w = world();
+/** Tech Lead 担当（AI-36・file:1）が名乗った所まで。seats は、渡す repo の担当の数の上限（無ければ渡さない）。config は project の設定。 */
+async function led(seats?: number, config: Record<string, unknown> = {}): Promise<World & { lead: World['tpm'] }> {
+  const w = world(config);
   await hello(w.tpm);
   await assign(w.tpm, 'AI-36', { role: 'tech-lead', title: '3 つの repo', brief: BRIEF, wait: 0, ...(seats === undefined ? {} : { seats }) });
   const lead = w.role('AI-36', 'file:1');
@@ -36,6 +36,13 @@ describe('roster seat add（Tech Lead 担当が repo の担当を起こす）', 
     expect(said).toContain('名簿の Key: AI-36.pagetray');
     expect(said).toContain('Tech Lead 担当: Lead AI-36: 3 つの repo（この担当を起こし、依頼書を渡した担当）');
     expect(said).toContain(`依頼書: ${BRIEF}`);
+  });
+
+  test('repo の担当（役割は software-engineer）は、設定の software-engineer.compactWindow を受ける。Tech Lead 担当は受けない（t-ytmq）', async () => {
+    const w = await led(1, { 'software-engineer': { compactWindow: 200000 } });
+    await seatAdd(w.lead, 'pagetray', SEAT);
+    expect(readRole(w.tpm, 'AI-36.pagetray')?.compactWindow).toBe('200000');
+    expect(readRole(w.tpm, 'AI-36')).not.toHaveProperty('compactWindow');
   });
 
   test('課題管理の課題は親と同じ。--cwd で受け持つ repo の folder に起こす', async () => {

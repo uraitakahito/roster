@@ -12,6 +12,7 @@ import { hello } from '../src/commands/role-side.ts';
 import { assign, close, roles } from '../src/commands/tpm-side.ts';
 import type { Context } from '../src/context.ts';
 import type { GateStop } from '../src/evidence.ts';
+import { readRole } from '../src/roster.ts';
 import { BRIEF, world, type World } from './helpers.ts';
 
 const TPM = { model: 'claude-opus-5-5', effort: 'medium' };
@@ -79,6 +80,15 @@ describe('roster audit start', () => {
     const w = world({ auditor: { effort: 'medium' } });
     const pm = { ...w.tpm, root: fakeRoot(true) };
     expect((await auditStart(pm, { wait: 0, model: 'claude-opus-5-5' }))[0]).toBe('起こした: Audit（file:1・Opus 5.5 · medium）');
+  });
+
+  test('compactWindow は 旗 > config.jsonc の auditor の欄。書かなければ欄を持たない（t-ytmq）', async () => {
+    const w = world({ auditor: { compactWindow: 300000 } });
+    await auditStart({ ...w.tpm, root: fakeRoot(true) }, { wait: 0, compactWindow: '400000' });
+    expect(readRole(w.tpm, 'audit')?.compactWindow).toBe('400000');
+    const plain = world();
+    await auditStart({ ...plain.tpm, root: fakeRoot(true) }, { wait: 0 });
+    expect(readRole(plain.tpm, 'audit')).not.toHaveProperty('compactWindow');
   });
 
   test('Auditor は 1 人。もうあれば断り、居場所が消えていれば起こし直す', async () => {

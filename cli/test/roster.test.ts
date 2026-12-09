@@ -445,6 +445,47 @@ describe('roles と close', () => {
   });
 });
 
+describe('自動の圧縮の窓 compactWindow（t-ytmq）', () => {
+  test('何も書かなければ、名簿の行は欄を持たず（前の版の行と同じ形）、担当に窓を渡さない', async () => {
+    const w = world();
+    await assign(w.tpm, 't-x7k2', SE);
+    const record = requireRole(w.tpm, 't-x7k2');
+    expect(record).not.toHaveProperty('compactWindow');
+    expect(roleEnv(record, '/p', '/s', '/r', { PATH: '/usr/bin', CLAUDE_CODE_AUTO_COMPACT_WINDOW: '400000' }).CLAUDE_CODE_AUTO_COMPACT_WINDOW).toBeUndefined();
+    expect(claudeArgs(record, '/r')).not.toContain('200000');
+  });
+
+  test('前の版で書いた行（欄の無い行）も読め、起こし直せる', async () => {
+    const w = world();
+    // 前の版の roster assign が書いた形（compactWindow の欄が無い）。居場所はもう無い。
+    writeRole(w.tpm, { key: 't-x7k2', role: 'software-engineer', title: 'SWE t-x7k2: 計画と実装', cwd: w.project, addDirs: [], model: 'claude-opus-5-5', effort: 'medium', permissionMode: 'bypassPermissions', address: 'file:9' });
+    const old = requireRole(w.tpm, 't-x7k2');
+    expect(old).not.toHaveProperty('compactWindow');
+    expect(roleEnv(old, '/p', '/s', '/r', { PATH: '/usr/bin' }).CLAUDE_CODE_AUTO_COMPACT_WINDOW).toBeUndefined();
+    expect((await assign(w.tpm, 't-x7k2', { ...SE, compactWindow: '200000' }))[0]).toMatch(/^起こし直した: /);
+    expect(requireRole(w.tpm, 't-x7k2').compactWindow).toBe('200000');
+  });
+
+  test('旗 > config.jsonc の担当の欄（数でも書ける） > $ROSTER_COMPACT_WINDOW。名簿の値を担当に渡す', async () => {
+    const w = world({ 'software-engineer': { compactWindow: 300000 } }, { ROSTER_COMPACT_WINDOW: '250000' });
+    await assign(w.tpm, 't-a3b4', SE);
+    await assign(w.tpm, 't-b5c6', { ...SE, compactWindow: '500000' });
+    await assign(w.tpm, 't-c7d8', { role: 'devops-engineer', wait: 0 });
+    expect(requireRole(w.tpm, 't-a3b4').compactWindow).toBe('300000');
+    expect(requireRole(w.tpm, 't-b5c6').compactWindow).toBe('500000');
+    expect(requireRole(w.tpm, 't-c7d8').compactWindow).toBe('250000');
+    expect(roleEnv(requireRole(w.tpm, 't-a3b4'), '/p', '/s', '/r', { PATH: '/usr/bin' }).CLAUDE_CODE_AUTO_COMPACT_WINDOW).toBe('300000');
+  });
+
+  test('200000 より小さい数・字は、どこから来た値かを添えて断り、担当を起こさない', async () => {
+    const w = world({ 'software-engineer': { compactWindow: 100000 } });
+    await expect(assign(w.tpm, 't-x7k2', SE)).rejects.toThrow('config.jsonc の software-engineer.compactWindow の compactWindow「100000」は、200000 以上の整数');
+    await expect(assign(w.tpm, 't-x7k2', { ...SE, compactWindow: '200k' })).rejects.toThrow('--compact-window の compactWindow「200k」は');
+    expect(w.wire.seats()).toEqual([]);
+    expect(readRole(w.tpm, 't-x7k2')).toBeUndefined();
+  });
+});
+
 describe('道具の名を替えた後（t-6ydg）', () => {
   test('起こす命令の --state は symlink を解いた path（古い在り処を通って起きた担当が起こす担当も、新しい path を持つ）', async () => {
     const real = realpathSync(mkdtempSync(join(tmpdir(), 'roster-real-state-')));
