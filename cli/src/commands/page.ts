@@ -151,13 +151,17 @@ export async function pagePath(ctx: Context, url: string): Promise<string[]> {
  */
 export async function pageTitle(ctx: Context, url: string): Promise<string> {
   const [path = ''] = await pagePath(ctx, url);
-  const title = /<title>([^<]*)<\/title>/i.exec(readFileSync(path, 'utf8'))?.[1]?.trim();
-  if (title !== undefined && title !== '') return unescapeHtml(title);
+  const title = unescapeHtml(/<title[^>]*>([^<]*)<\/title>/i.exec(readFileSync(path, 'utf8'))?.[1] ?? '').replace(/\s+/g, ' ').trim();
+  if (title !== '') return title;
   return basename(path, '.html');
 }
 
-/** HTML の字の参照（`&amp;` など、題に出る物だけ）を字に戻す。 */
+/** 字の番号を字にする。字に無い番号なら undefined（参照を字のまま残す）。 */
+const codePoint = (n: number): string | undefined => Number.isInteger(n) && n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : undefined;
+
+/** HTML の字の参照（`&amp;` などの名と、`&#12539;`・`&#x30fb;` の数）を字に戻す。 */
 const unescapeHtml = (text: string): string => text
+  .replace(/&#(\d+);|&#x([0-9a-f]+);/gi, (ref: string, dec?: string, hex?: string) => codePoint(dec === undefined ? Number.parseInt(hex ?? '', 16) : Number.parseInt(dec, 10)) ?? ref)
   .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, '\'').replace(/&amp;/g, '&');
 
 /** 置き場からページを取り、控えの path に書く。途中の file は残さない。 */

@@ -20,7 +20,7 @@ import { tidyUsage } from './usage.ts';
 import { copyMessageRecord } from './message-record.ts';
 import { closeIssue } from './issue.ts';
 import { markEscalated } from './review-marks.ts';
-import { isPageUrl, pageKey } from './store.ts';
+import { pageKey } from './store.ts';
 import { pageTitle } from './page.ts';
 import { lookMain, namedList, parsePr } from '../watch.ts';
 import { returnedIds, seenTimes, type SeenAt } from '../seen.ts';
@@ -1324,25 +1324,28 @@ function requireAuditSummary(ctx: Context, url: string): void {
   throw new TpmError(`--url は、roster page put --kind audit で置いた監査のまとめのページ（…/${AUDIT_KEY}/audit-<番号>.html）の URL にしてください（勧告の詳細のページは --url でなく、項目の字に書く）: ${url}`);
 }
 
-/** 字の中の URL（空白か ASCII でない字の前まで。終わりの句読点は外す）。 */
-const URLS_IN_TEXT = /https?:\/\/[\x21-\x7e]+/g;
+/** 字の中の置き場のページの URL（`.html` まで。後ろに続く字を URL に読まない）。 */
+const PAGE_URLS_IN_TEXT = /https?:\/\/[\x21-\x7e]*?\.html/g;
 
 /**
- * 監査の項目（--item・--do・--accept・--later）の字を読む。字に置き場のページの URL があれば、みな勧告の詳細（roster page put --kind finding で
- * 置いた物）かを見て、無い・違うなら止める（まとめや前の監査の詳細を写し違えないため）。字が URL だけなら、詳細の題を引いて「題 URL」にする。
- * 置き場の外の URL（PR など）と、URL の無い題は、そのまま通す（詳細を作らない勧告もある）。
+ * 監査の項目（--item・--do・--accept・--later）の字を読む。summary は、その報告・決定のまとめの URL（--url）。
+ * 字の中の、この project の Key audit の folder のページの URL を、勧告の詳細と見る: まとめそのもの（--url）と、置き場に無いページは止める
+ * （まとめや、無いページを写し違えないため）。詳細は finding（この手順から）と、前の監査の audit-N（監査 3 は詳細も audit で置いた）の両方を受ける。
+ * Key audit の外の置き場の URL（時系列・ほかの課題のページ・file）と、置き場の外の URL（PR など）は、そのまま通す。
+ * 字が詳細の URL で始まれば、詳細の題を引いて頭に付ける（「題 URL」「題 URL 言葉…」）。
  */
-async function auditItems(ctx: Context, flag: string, values: string[]): Promise<string[]> {
+async function auditItems(ctx: Context, flag: string, values: string[], summary: string): Promise<string[]> {
   const items: string[] = [];
   for (const value of values) {
     const text = value.trim();
-    const urls = (text.match(URLS_IN_TEXT) ?? []).map(u => u.replace(/[.,;:)\]]+$/, '')).filter(u => isPageUrl(ctx.env, u));
-    const titles: string[] = [];
-    for (const url of urls) {
-      if (!auditPage(ctx, url, 'finding')) throw new TpmError(`${flag} の URL は、roster page put --kind finding で置いた勧告の詳細のページ（…/${AUDIT_KEY}/finding-<番号>.html）にしてください: ${url}`);
-      titles.push(await pageTitle(ctx, url));
+    const details = (text.match(PAGE_URLS_IN_TEXT) ?? []).filter(u => auditPage(ctx, u, 'finding') || auditPage(ctx, u, 'audit'));
+    let title: string | undefined;
+    for (const url of details) {
+      if (samePage(ctx, url, summary)) throw new TpmError(`${flag} の URL が、まとめ（--url）と同じです。勧告の詳細のページ（roster page put --kind finding で置いた物）の URL を書いてください: ${url}`);
+      const found = await pageTitle(ctx, url);
+      if (text.startsWith(url)) title = found;
     }
-    items.push(urls.length === 1 && urls[0] === text ? `${titles[0]} ${text}` : text);
+    items.push(title === undefined ? text : `${title} ${text}`);
   }
   return items;
 }
@@ -1355,7 +1358,7 @@ async function auditItems(ctx: Context, flag: string, values: string[]): Promise
 export async function reportAudit(ctx: Context, options: AuditOptions): Promise<string[]> {
   const self = await auditor(ctx, 'roster report audit');
   requireAuditSummary(ctx, options.url);
-  const items = await auditItems(ctx, '--item', options.items);
+  const items = await auditItems(ctx, '--item', options.items, options.url);
   const decisions = items.length === 0 ? 'なし' : items.map((item, i) => `(${i + 1}) ${item}`).join(' ');
   const body = `${options.url} 要点: ${options.summary}／決めてほしいこと: ${decisions}（写し。Product Manager には Audit の席でじかに報告した。伝え直さなくてよい）`;
   const copied = tpmSeat(ctx) !== undefined;
@@ -1383,11 +1386,11 @@ export async function reportDecided(ctx: Context, options: DecidedOptions): Prom
   const self = await auditor(ctx, 'roster report decided');
   if (options.adopted.length + options.accepted.length + options.later.length === 0) throw new TpmError('--do・--accept・--later のどれかで、勧告の題を 1 つ以上書いてください');
   requireAuditSummary(ctx, options.url);
-  const adopted = await auditItems(ctx, '--do', options.adopted);
-  const accepted = await auditItems(ctx, '--accept', options.accepted);
-  const later = await auditItems(ctx, '--later', options.later);
+  const adopted = await auditItems(ctx, '--do', options.adopted, options.url);
+  const accepted = await auditItems(ctx, '--accept', options.accepted, options.url);
+  const later = await auditItems(ctx, '--later', options.later, options.url);
   if (tpmSeat(ctx) === undefined) throw new TpmError('TPM 担当が起きていません。決定は送っていません・記録していません。Product Manager にそう伝え、TPM 担当が起きた後に、同じ命令を打ち直してください');
-  const part = (label: string, titles: string[]): string[] => titles.length === 0 ? [] : [`${label}: ${titles.join('・')}`];
+  const part = (label: string, titles: string[]): string[] => titles.length === 0 ? [] : [`${label}: ${titles.join('、')}`];
   const body = `${options.url} ${[...part('する', adopted), ...part('受け入れる', accepted), ...part('見送る', later)].join('／')}`;
   const sent = await toTpm(ctx, self, 'decided', body);
   appendAudit(ctx, { kind: 'decided', url: options.url, adopted, accepted, later });

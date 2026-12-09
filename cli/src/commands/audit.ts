@@ -76,7 +76,7 @@ function materials(ctx: Context, events: AuditEvent[]): string[] {
     file('監査の規程', coreSkill(ctx, '_shared', 'audit-charter.md')),
     file('監査の手順', coreSkill(ctx, '_shared', 'audit.md')),
     last === undefined ? '前の監査: まだ無い（次が最初の監査）' : `前の監査: ${last.url}（${stamp(last.at)} に報告。${daysSince(last.at, ctx.now())} 日前）`,
-    ...pendingReports(events).map(r => `答えの出ていない報告: ${r.url}（${stamp(r.at)} に報告。決めてほしいこと: ${r.items.join('・') || 'なし'}）。Product Manager に聞き直す`),
+    ...pendingReports(events).map(r => `答えの出ていない報告: ${r.url}（${stamp(r.at)} に報告。決めてほしいこと: ${r.items.join('、') || 'なし'}）。Product Manager に聞き直す`),
   ];
 }
 

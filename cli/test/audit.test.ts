@@ -225,14 +225,18 @@ describe('まとめと勧告の詳細', () => {
     const w = await seated();
     const SUMMARY = summary(w);
     const r17 = await putFinding(w, '監査 3・R17 の詳細');
-    const r18 = await putFinding(w, '監査 3・R18 &amp; R19 の詳細');
+    const r18 = await putFinding(w, '監査 3（12-09）R18 &amp; R19 &#12539; 続き\n の詳細');
     expect(r17).toBe(`${BASE}/${basename(w.tpm.state.dir)}/audit/finding-1.html`);
+    const R18 = '監査 3（12-09）R18 & R19 ・ 続き の詳細';
     await reportAudit(w.auditor, { url: SUMMARY, summary: '要点', items: [r17, `R18 をするか ${r18}`, 'R6 を見送るか'] });
     expect(w.posted('tpm').at(-1)?.text).toBe(`【audit】${SUMMARY} 要点: 要点／決めてほしいこと: (1) 監査 3・R17 の詳細 ${r17} (2) R18 をするか ${r18} (3) R6 を見送るか（写し。Product Manager には Audit の席でじかに報告した。伝え直さなくてよい）`);
     expect(readAudits(w.tpm).at(-1)).toMatchObject({ kind: 'report', items: [`監査 3・R17 の詳細 ${r17}`, `R18 をするか ${r18}`, 'R6 を見送るか'] });
-    await reportDecided(w.auditor, { url: SUMMARY, adopted: [r17], accepted: [], later: [r18] });
-    expect(w.posted('tpm').at(-1)?.text).toBe(`【decided】${SUMMARY} する: 監査 3・R17 の詳細 ${r17}／見送る: 監査 3・R18 & R19 の詳細 ${r18}`);
-    expect(readAudits(w.tpm).at(-1)).toMatchObject({ kind: 'decided', adopted: [`監査 3・R17 の詳細 ${r17}`], later: [`監査 3・R18 & R19 の詳細 ${r18}`] });
+    // 字が詳細の URL で始まれば、言葉を添えても題を頭に付ける。URL の後に続く字（,・"）は URL に読まない。
+    await reportDecided(w.auditor, { url: SUMMARY, adopted: [`${r17} Product Manager の言葉（原文）:「する」`], accepted: [], later: [`<${r18}>,"R19"`] });
+    expect(w.posted('tpm').at(-1)?.text).toBe(`【decided】${SUMMARY} する: 監査 3・R17 の詳細 ${r17} Product Manager の言葉（原文）:「する」／見送る: <${r18}>,"R19"`);
+    expect(readAudits(w.tpm).at(-1)).toMatchObject({ kind: 'decided', adopted: [`監査 3・R17 の詳細 ${r17} Product Manager の言葉（原文）:「する」`] });
+    await reportDecided(w.auditor, { url: SUMMARY, adopted: [], accepted: [r18], later: [] });
+    expect(w.posted('tpm').at(-1)?.text).toBe(`【decided】${SUMMARY} 受け入れる: ${R18} ${r18}`);
   });
 
   test('--url は監査のまとめだけ。項目の中の置き場の URL は、置いてある詳細だけ。どれも、送る前・記録する前に止まる', async () => {
@@ -241,12 +245,29 @@ describe('まとめと勧告の詳細', () => {
     const r17 = await putFinding(w, '監査 3・R17 の詳細');
     await expect(reportAudit(w.auditor, { url: r17, summary: 's', items: [] })).rejects.toThrow(/--url は、roster page put --kind audit で置いた監査のまとめのページ/);
     await expect(reportDecided(w.auditor, { url: `${BASE}/${basename(w.tpm.state.dir)}/t-x7k2/plan-1.html`, adopted: ['R1'], accepted: [], later: [] })).rejects.toThrow(/監査のまとめのページ/);
-    await expect(reportAudit(w.auditor, { url: SUMMARY, summary: 's', items: [`R17 ${SUMMARY}`] })).rejects.toThrow(`--item の URL は、roster page put --kind finding で置いた勧告の詳細のページ（…/audit/finding-<番号>.html）にしてください: ${SUMMARY}`);
+    await expect(reportAudit(w.auditor, { url: SUMMARY, summary: 's', items: [`R17 ${SUMMARY}`] })).rejects.toThrow(`--item の URL が、まとめ（--url）と同じです。勧告の詳細のページ（roster page put --kind finding で置いた物）の URL を書いてください: ${SUMMARY}`);
     await expect(reportDecided(w.auditor, { url: SUMMARY, adopted: [], accepted: [], later: [r17.replace('finding-1', 'finding-9')] })).rejects.toThrow(/置き場にページがありません（404）/);
-    // 置き場の外の URL（PR など）は、そのまま通す。
-    await reportAudit(w.auditor, { url: SUMMARY, summary: 's', items: ['R1 https://github.com/o/r/pull/7'] });
+    await expect(reportDecided(w.auditor, { url: SUMMARY, adopted: [summary(w, 9)], accepted: [], later: [] })).rejects.toThrow(/置き場にページがありません（404）/);
+    // 置き場の外の URL（PR など）と、Key audit の外の置き場の URL（時系列・ほかの課題）は、そのまま通す。
+    const timeline = `${BASE}/${basename(w.tpm.state.dir)}/t-x7k2/timeline-1.html`;
+    await reportAudit(w.auditor, { url: SUMMARY, summary: 's', items: ['R1 https://github.com/o/r/pull/7', `${timeline} の時系列`] });
+    expect(readAudits(w.tpm).at(-1)).toMatchObject({ kind: 'report', items: ['R1 https://github.com/o/r/pull/7', `${timeline} の時系列`] });
     expect(readAudits(w.tpm).map(e => e.kind)).toEqual(['start', 'report']);
     expect(w.posted('tpm').filter(m => m.text.startsWith('【decided】'))).toEqual([]);
+  });
+});
+
+describe('前の監査（詳細も種類 audit で置いた監査 3）', () => {
+  test('まとめと違う audit-N の URL は前の監査の詳細として受け、題を引く', async () => {
+    const w = await seated();
+    const file = join(w.root, 'old.html');
+    writeFileSync(file, '<html><head><title lang="ja">監査 3・R18 の詳細</title></head></html>');
+    await pagePut(w.auditor, file, { kind: 'audit' });
+    const old = summary(w, 1);
+    const SUMMARY = summary(w, 2);
+    await pagePut(w.auditor, file, { kind: 'audit' });
+    await reportDecided(w.auditor, { url: SUMMARY, adopted: [`${old} Product Manager の言葉（原文）:「する」`], accepted: [], later: [] });
+    expect(w.posted('tpm').at(-1)?.text).toBe(`【decided】${SUMMARY} する: 監査 3・R18 の詳細 ${old} Product Manager の言葉（原文）:「する」`);
   });
 });
 

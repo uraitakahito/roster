@@ -427,7 +427,7 @@ Auditor（役割 `auditor`。題は `Audit`、課題の Key は `audit`。skill 
 | `roster hello` | Auditor | 居場所の題を `Audit` にし、色（Olive）を付け直し、状態を出し、監査の規程・手順の path と、前の監査・答えの出ていない報告を返す。TPM 担当が起きていなくても名乗れる |
 | `roster audit begin [番号…]` | Auditor | 監査を始める（番号があれば、その件の臨時の監査）。**前の報告の後に新しい文脈になっていなければ、始めずに止まる**（`gate.jsonl` に `stale-context`）。通れば、監査の材料（規程・手順・前の監査・答えの出ていない報告・この監査が何回目か（前の報告の数＋1。詳細のページの頭書きの「監査 N」）・台帳の件数）を返す |
 | `roster audit fresh` | Auditor の席の hook | 席を起こした時（`startup`）と `/clear` の時（`clear`）に、新しい文脈の印を書く。続きから開いた時（`resume`）と文脈を要約した時（`compact`）は書かない |
-| `roster report audit` | Auditor | 監査のページを Product Manager へじかに報告した、と記録する。`--url` は監査のまとめ（`audit-<番号>.html`）だけを受ける。`--item` は題か勧告の詳細のページ（`finding-<番号>.html`）の URL で、URL だけなら詳細の題を引いて「題 URL」で写しと記録に載せる（字の中の置き場の URL が詳細でなければ・無ければ断る）。TPM 担当に写し（【audit】）を送り、状態を `回答待ち(PM): 監査の報告` にする（その回の終わりに通知のバナーが出る）。TPM 担当が起きていなければ、写しは送らずに記録だけ書く |
+| `roster report audit` | Auditor | 監査のページを Product Manager へじかに報告した、と記録する。`--url` は監査のまとめ（`audit-<番号>.html`）だけを受ける。`--item` は題か勧告の詳細のページ（`finding-<番号>.html`。前の監査の詳細は `audit-<番号>.html`）の URL で、字が詳細の URL で始まれば、詳細の題を頭に付けて写しと記録に載せる（字の中の Key `audit` のページの URL が、まとめと同じ・置き場に無いなら断る。Key `audit` の外の URL はそのまま通す）。TPM 担当に写し（【audit】）を送り、状態を `回答待ち(PM): 監査の報告` にする（その回の終わりに通知のバナーが出る）。TPM 担当が起きていなければ、写しは送らずに記録だけ書く |
 | `roster report decided` | Auditor | Product Manager の決定（する・受け入れる・見送る）を TPM 担当に渡す（【decided】）。`--url` と、`--do`・`--accept`・`--later` の URL は `roster report audit` と同じに見る（TPM 担当は「題 URL」の詳細の URL を、振る依頼書に写す）。TPM 担当が起きていなければ、送らず・記録せずに止まる |
 
 - `roster audit start` は、担当の居場所（`$ROSTER_KEY` がある）からは打てない。TPM 担当と担当が道具として打つのは guard が止める（下の「guard」）。Product Manager は、cmux の中の shell で打つ。
