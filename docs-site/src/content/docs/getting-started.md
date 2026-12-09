@@ -34,6 +34,8 @@ pnpm は Node の version ごとに入る。`.node-version` を上げたら、�
    ```
 
    打つのは Product Manager の terminal だけ（Claude Code の中からは打てない）。途中で落ちたら、直してから打ち直す（済んだ物は飛ばす）。詳しくは[運用の「新しい機械の準備」](/operations/#新しい機械の準備roster-setup)。
+
+   PC の再起動の後などに container が止まった時も、同じ `roster setup` を 1 度打てば、止まっている物を `[y/N]` 1 つでまとめて起こす（`--check` の「setup が打つ: …」の行を 1 つずつ写して打たなくてよい。[運用の「止まった時」](/operations/#止まった時pc-の再起動の後など)）。
 5. 下の「起動のしかた」で TPM 担当を起こす。
 
 ## 起動のしかた

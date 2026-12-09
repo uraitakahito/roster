@@ -154,15 +154,53 @@ describe('roster setup: 今の機械（みな在って動いている）', () =>
     expect(w.printed.join('\n')).not.toContain('版が違う');
   });
 
-  test('止まっている物は「止まっている（起こす）」と分け、DevOps の物には注を添えて聞く（N なら何も打たない）', async () => {
+  test('止まっている物は「止まっている（起こす）」と分けて聞く。止めた記録が無ければ注を付けない（N なら何も打たない）', async () => {
     const { w, ctx } = setupWorld({ ...PRESENT, containers: { ...PRESENT.containers, 'artifact-shelf.box': 'stopped' } });
     const f = fakes('');
     const r = await setup(ctx, { check: false }, f);
     expect(w.printed).toContain('5. artifact-shelf（ページの置き場）: 止まっている（起こす）');
-    expect(w.printed.join('\n')).toContain('DevOps Engineer 担当が手入れで止めているかもしれない');
-    expect(f.asked).toHaveLength(1);
+    expect(w.printed).toContain('    setup が打つ: container start artifact-shelf.box');
+    expect(w.printed.join('\n')).not.toContain('手入れ');
+    expect(f.asked).toEqual(['上の「setup が打つ」を順に打ちますか [y/N] ']);
     expect(r).toEqual({ lines: ['何も打っていません'], status: 1 });
     expect(changes(w)).toEqual([]);
+  });
+
+  test('--check の終わりは、roster setup の 1 行を 1 度打てばよいと、写せる形で出す（t-5x4n）', async () => {
+    const { w, ctx } = setupWorld({ ...PRESENT, containers: { ...PRESENT.containers, 'castlist.box': 'stopped', 'callboard': 'stopped' } });
+    const r = await setup(ctx, { check: true }, fakes());
+    expect(r.status).toBe(10);
+    expect(r.lines).toEqual([
+      `作る・起こす物があります。1 つずつ打たなくてよい: Product Manager がこの folder（${ctx.project}）で次の 1 行を 1 度打てば、上の「setup が打つ」を [y/N] 1 つで順に打ちます`,
+      `    ${join(ctx.root, 'cli', 'bin', 'roster')} setup`,
+    ]);
+    expect(w.printed).toContain('    setup が打つ: container start castlist.box');
+    expect(w.printed.some(l => l.startsWith('    打つ:'))).toBe(false);
+    expect(changes(w)).toEqual([]);
+  });
+
+  test('止めた手が infra.jsonl の最後なら、止めた時刻と担当を注に添える（後で起こした物・落ちた手は見ない）', async () => {
+    const { w, ctx } = setupWorld({ ...PRESENT, containers: { ...PRESENT.containers, 'roster-nats': 'stopped', 'pagetray.box': 'stopped', 'callboard': 'stopped' } });
+    const at = '2026-12-06T01:23:49.030Z';
+    // callboard: DevOps Engineer 担当が止めたのが最後（注を付ける）。前の版の字の command も読む。
+    ctx.state.append('infra.jsonl', { at: '2026-12-05T00:00:00.000Z', env: 'callboard', role: 'devops-engineer', key: 'devops', command: 'container start callboard', status: 0 });
+    ctx.state.append('infra.jsonl', { at, env: 'callboard', role: 'devops-engineer', key: 'devops', command: ['container', 'stop', 'callboard'], status: 0 });
+    // pagetray: 止めた後に起こした（注を付けない）。
+    ctx.state.append('infra.jsonl', { at, env: 'pagetray', role: 'devops-engineer', key: 'devops', command: ['container', 'stop', 'pagetray.box'], status: 0 });
+    ctx.state.append('infra.jsonl', { at: '2026-12-06T02:00:00.000Z', env: 'pagetray', via: 'setup', command: ['container', 'start', 'pagetray.box'], status: 0 });
+    // NATS: 止める手が落ちた（注を付けない）。
+    ctx.state.append('infra.jsonl', { at, env: 'nats', role: 'devops-engineer', key: 'devops', command: ['container', 'stop', 'roster-nats'], status: 1 });
+    await setup(ctx, { check: true }, fakes());
+    const d = new Date(at);
+    const two = (n: number): string => String(n).padStart(2, '0');
+    const when = `${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`;
+    const out = w.printed;
+    const callboard = out.indexOf('7. callboard（画面）: 止まっている（起こす）');
+    expect(out.slice(callboard + 1, callboard + 3)).toEqual([
+      '    setup が打つ: container start callboard',
+      `    注: ${when} に DevOps Engineer 担当が止めた（手入れかもしれない。TPM 担当に聞いてから起こすのがよい）`,
+    ]);
+    expect(out.filter(l => l.includes('手入れ'))).toHaveLength(1);
   });
 
   test('前の名の container だけが在れば「在る」と読み、新しい名で作らない（止まっていれば前の名で起こす）', async () => {
