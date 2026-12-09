@@ -385,7 +385,7 @@ export function figureSvg(ctx: Context, file: string, options: FigureSvgOptions)
   const work = mkdtempSync(join(tmpdir(), 'roster-figure-'));
   try {
     const r = renderFigure(ctx, json, name, work);
-    const svg = r.svg.replace(/(<svg\b[^>]*>)/, `$1<!-- 元: ${sources.names.join(' ')} sha256:${sources.hash} -->`);
+    const svg = r.svg.replace(/<svg\b[^>]*>/, root => `${root}<!-- 元: ${sources.names.join(' ')} sha256:${sources.hash} -->`);
     mkdirSync(dirname(out), { recursive: true });
     writeFileSync(out, `${svg}\n`);
     return [...r.moved.map(m => `ずらした: ${m}`), `書いた: ${out}（${Buffer.byteLength(svg)} byte・縮める割合 ${r.scale.toFixed(2)}・元 ${sources.names.join(' ')}）`];

@@ -206,6 +206,14 @@ describe('sequence の図を整える（tidy）', () => {
     expect(plain).toContain('<tspan x="179" dy="11">allow。要れば Product Manager に聞く</tspan>');
   });
 
+  test('矢印の群に data-edge-id など属性が足されていても、注を折り返し直す。注の $ の字は、置き換えの印と読まずにそのまま残す', () => {
+    const withId = SEQUENCE.replace('data-edge-key="1">', 'data-edge-key="1" data-edge-id="m2" data-change="added">');
+    const t = tidySvg(withId, { prefix: 'fig-s', version: 'v3.3.2', notes: [undefined, 'echo $\' と $$ と $&'] });
+    expect(t).toContain('<g data-detail="note">');
+    expect(t.match(/<tspan [^>]*>([^<]*)<\/tspan>/g)?.join('')).toContain('echo $\' と $$ と $&amp;');
+    expect(t).not.toContain('受けずに進めるなら');
+  });
+
   test('矢印の字の地（群の中の字の群）も、大きくした字が入る幅まで広げる', () => {
     const g = /<g data-detail="context"><rect [^>]*width="([0-9.]+)"[^>]*\/><text [^>]*font-size="([0-9.]+)"[^>]*>roster ask review<\/text><\/g>/.exec(out);
     expect(Number(g?.[1])).toBeGreaterThanOrEqual(textWidth('roster ask review', Number(g?.[2])));
@@ -217,6 +225,13 @@ describe('字の折り返し（wrapText）', () => {
     expect(wrapText('abc def ghi', 10, 30)).toEqual(['abc', 'def', 'ghi']);
     expect(wrapText('あいうえおかき', 10, 30)).toEqual(['あいう', 'えおか', 'き']);
     expect(wrapText('あい」うえ', 10, 25)).toEqual(['あ', 'い」', 'うえ']);
+  });
+
+  test('切った残りに次の字を足して、まだ幅を超えれば、もう 1 度切る。開き括弧の後と、・ー 小さい仮名の前では切らない', () => {
+    for (const l of wrapText('/abcdあいう', 10, 30)) expect(textWidth(l, 10)).toBeLessThanOrEqual(30);
+    expect(wrapText('あ（い', 10, 25)).toEqual(['あ', '（い']);
+    expect(wrapText('あいー', 10, 25)).toEqual(['あ', 'いー']);
+    expect(wrapText('あきょ', 10, 25)).toEqual(['あ', 'きょ']);
   });
 
   test('切れ目の無い長い字は、字の所で切る。収まる字は 1 行のまま', () => {

@@ -98,9 +98,10 @@ function growEdgeMasks(svg: string, scale: number): string {
   });
 }
 
-/** 字の折り返しの切れ目（この字の後で切ってよい）。Archify の注と同じく、/ . - ? & = # _ と、日本語の字（閉じ括弧の前では切らない）。 */
+/** 字の折り返しの切れ目（この字の後で切ってよい）。Archify の注と同じく、/ . - ? & = # _ と、日本語の字（開き括弧の後と、閉じ括弧・句読点・・・ー・小さい仮名の前では切らない）。 */
 function breakAfter(ch: string, next: string | undefined): boolean {
-  if (next !== undefined && /[、。）」】』,.)\]]/.test(next)) return false;
+  if (next !== undefined && /[、。）」】』,.)\]・ーぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮ]/.test(next)) return false;
+  if (/[（「【『([]/.test(ch)) return false;
   return /[/.\-?&=#_、。]/.test(ch) || (ch.codePointAt(0) ?? 0) > 0x2e7f;
 }
 
@@ -109,24 +110,25 @@ export function wrapText(text: string, px: number, limit: number): string[] {
   const lines: string[] = [];
   let line: string[] = [];
   for (const ch of text) {
-    if (line.length === 0 || textWidth([...line, ch].join(''), px) <= limit) {
-      if (line.length > 0 || ch !== ' ') line.push(ch);
-      continue;
-    }
-    let cut = line.length;
-    for (let i = line.length - 1; i >= 0; i--) {
-      if (line[i] === ' ' && i > 0) {
-        cut = i;
-        break;
+    if (line.length === 0 && ch === ' ') continue;
+    line.push(ch);
+    // 幅を超えている間、切れ目を探して前を行にする（切った残りに字を足しても、まだ超えることがある）。
+    while (line.length > 1 && textWidth(line.join(''), px) > limit) {
+      const last = line.length - 1;
+      let cut = last;
+      for (let i = last - 1; i >= 0; i--) {
+        if (line[i] === ' ' && i > 0) {
+          cut = i;
+          break;
+        }
+        if (breakAfter(line[i] ?? '', line[i + 1])) {
+          cut = i + 1;
+          break;
+        }
       }
-      if (breakAfter(line[i] ?? '', line[i + 1] ?? ch)) {
-        cut = i + 1;
-        break;
-      }
+      lines.push(line.slice(0, cut).join('').trimEnd());
+      line = [...line.slice(cut).join('').trimStart()];
     }
-    lines.push(line.slice(0, cut).join('').trimEnd());
-    line = [...line.slice(cut).join('').trimStart()];
-    if (ch !== ' ' || line.length > 0) line.push(ch);
   }
   if (line.length > 0) lines.push(line.join(''));
   return lines;
@@ -144,7 +146,8 @@ function xml(text: string): string {
  */
 function rewrapNotes(svg: string, notes: readonly (string | undefined)[], scale: number): string {
   const lifelines = [...svg.matchAll(/<path d="M ([-0-9.]+) [-0-9.]+ L \1 [-0-9.]+" class="a-default"[^>]*stroke-dasharray[^>]*\/>/g)].map(m => Number(m[1])).sort((a, b) => a - b);
-  const starts = [...svg.matchAll(/<g data-edge-from="[^"]*" data-edge-to="[^"]*" data-edge-label="[^"]*" data-edge-key="([0-9]+)">/g)];
+  // 矢印の群の頭（属性の並びと、Archify が足す data-edge-id・変化の印の属性に依らない）。
+  const starts = [...svg.matchAll(/<g [^>]*\bdata-edge-key="([0-9]+)"[^>]*>/g)].filter(m => /\bdata-edge-from="/.test(m[0]));
   if (lifelines.length < 2 || starts.length === 0) return svg;
   const size = SUB_PX / scale;
   const lineHeight = size * 1.3;
@@ -180,7 +183,8 @@ function rewrapNotes(svg: string, notes: readonly (string | undefined)[], scale:
     const width = Math.max(...lines.map(l => textWidth(l, size)));
     const mask = `<rect data-detail="context" data-graph-role="message-note-background" x="${(x - 2).toFixed(1)}" y="${(y - size).toFixed(1)}" width="${(width + 4).toFixed(1)}" height="${((lines.length - 1) * lineHeight + size * 1.3).toFixed(1)}" rx="2" class="c-mask"/>`;
     part = part.replace(/<rect [^>]*data-graph-role="message-note-background"[^>]*\/>/, '');
-    part = part.replace(text[0], `<g data-detail="note">${mask}<text data-detail="context" x="${x}" y="${y}" class="t-muted" font-size="${text[3]}">${spans}</text></g>`);
+    // 置き換えは関数で渡す（注の字の $' などを、置き換えの印と読ませない）。
+    part = part.replace(text[0], () => `<g data-detail="note">${mask}<text data-detail="context" x="${x}" y="${y}" class="t-muted" font-size="${text[3]}">${spans}</text></g>`);
     out += part;
   });
   return out + svg.slice(at);
