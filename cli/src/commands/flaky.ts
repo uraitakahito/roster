@@ -21,7 +21,7 @@ export function findsFlaky(ctx: Context): boolean {
 const short = (sha: string): string => sha.slice(0, 7);
 
 /** 見つけた揺れ 1 つ: 印と、台帳に書く事実の文。 */
-interface Found {
+export interface Found {
   mark: FlakyMark
   text: string
 }
@@ -83,7 +83,7 @@ async function resendUnsent(ctx: Context): Promise<string[]> {
  * - 同じ揺れの件が在れば書かない。
  * - 送れなければ、件に unsent の印を付ける（担当には送り直させない。次に揺れを探す命令が送る）。
  */
-async function recordFound(ctx: Context, founds: Found[]): Promise<string[]> {
+export async function recordFound(ctx: Context, founds: Found[]): Promise<string[]> {
   const blocked = ledgerBlocked(ctx);
   if (blocked !== undefined) return [`たまに落ちる試験を台帳に書けなかった: ${blocked}`];
   const key = envOf(ctx.env, 'KEY') ?? '';
