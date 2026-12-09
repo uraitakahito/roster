@@ -1,4 +1,4 @@
-// roster audit …: Auditor の担当を起こす（start。Product Manager が打つ）・監査を始める（begin。Auditor が打つ）・新しい文脈になった印を書く（fresh。hook が呼ぶ）。
+// roster audit …: Auditor を起こす（start。Product Manager が打つ）・監査を始める（begin。Auditor が打つ）・新しい文脈になった印を書く（fresh。hook が呼ぶ）。
 // Auditor は TPM 担当の回し方も見るので、TPM 担当の手を通さない: 起こすのも閉じるのも Product Manager で、roster assign・dismiss・close は Auditor を断る。
 // 報告と決定の命令（roster report audit・roster report decided）は messages.ts にある。
 import { existsSync } from 'node:fs';
@@ -34,12 +34,12 @@ export interface StartOptions {
 }
 
 /**
- * Auditor の担当を起こす（Product Manager が自分の手で打つ）。名簿に Auditor の行を書き、居場所を作って、名乗るまで待つ。
+ * Auditor を起こす（Product Manager が自分の手で打つ）。名簿に Auditor の行を書き、居場所を作って、名乗るまで待つ。
  * Auditor は project に 1 人。もうあれば断る（その居場所で /clear → /audit を呼ぶ）。居場所が消えていれば起こし直す。
  * 担当の居場所からは打てない。TPM 担当と担当が道具として打つのは、guard が止める。
  */
 export async function auditStart(ctx: Context, options: StartOptions): Promise<string[]> {
-  if (envOf(ctx.env, 'KEY')) throw new TpmError('Audit の担当を起こすのは Product Manager です。担当の居場所からは起こせません');
+  if (envOf(ctx.env, 'KEY')) throw new TpmError('Auditor を起こすのは Product Manager です。担当の居場所からは起こせません');
   if (!Number.isFinite(options.wait) || options.wait < 0) throw new TpmError('--wait は 0 以上の数にしてください（0 なら待たない）');
   // skill が無いまま起こすと、最初の入力が Unknown command になる。
   const skill = coreSkill(ctx, 'audit', 'SKILL.md');
@@ -149,7 +149,7 @@ export function auditFresh(ctx: Context, stdin: string): void {
 /** `roster audit` の命令を命令の木に足す。readStdin は hook の標準入力を読む。 */
 export function registerAudit(program: Command, print: (lines: string[]) => void, readStdin: () => string): void {
   const audit = program.command('audit').description('Auditor（Product Manager が起こす）と、監査の始まり');
-  audit.command('start').description('Product Manager が Auditor の担当を起こす（居場所を作り、名乗るまで待つ。Auditor は project に 1 人）')
+  audit.command('start').description('Product Manager が Auditor を起こす（居場所を作り、名乗るまで待つ。Auditor は project に 1 人）')
     .option('--model <model>', 'Auditor の model（既定は config.jsonc の auditor の欄・$ROSTER_MODEL・役割の既定の順）')
     .option('--effort <effort>', 'Auditor の effort（同じ順）')
     .option('--permission-mode <mode>', 'Auditor の permission mode（同じ順）')

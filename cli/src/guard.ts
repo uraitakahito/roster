@@ -5,7 +5,7 @@
 //     （消してよいのは TPM 担当だけ。roster page delete・roster file delete も担当からは止まる）。
 // (4) 読むだけの担当（Auditor・Staff Engineer 担当）が repo・設定・記録を変えること: project の folder・状態の folder・ページの控えの下への書き込み（Edit・Write・NotebookEdit）と、
 //     git・gh の変える命令（どちらも見て勧めるだけで、直さない）。
-// (5) Audit の担当を起こす命令（roster audit start。起こすのは Product Manager）と、新しい機械の準備の命令（roster setup。--check のほか。打つのは Product Manager。t-85wv）。
+// (5) Auditor を起こす命令（roster audit start。起こすのは Product Manager）と、新しい機械の準備の命令（roster setup。--check のほか。打つのは Product Manager。t-85wv）。
 // (6) pattern で選んだ process に合図を送る命令（pkill・killall と、pid を名指さない kill。どの担当からも。台帳 #89・#92）。
 // (7) 担当の素の git push（push は roster push で打つ。確かめをみな流し、通った時だけ push する。branch を消すだけの push は通す。t-fcp8・監査 audit-2 の R15）。
 // (8) Chrome・Chromium のバイナリを直に起こす命令と、open で Chrome を開く命令（旗があっても。起こすのは roster chrome。どの担当からも。台帳 #402・#403。guard-chrome.ts）。
@@ -492,7 +492,7 @@ function pushesDefault(command: string): string[] | undefined {
   return undefined;
 }
 
-/** Audit の担当を起こす命令。Product Manager が自分の手で打つ物なので、TPM 担当と担当が道具として打つのは止める。 */
+/** Auditor を起こす命令。Product Manager が自分の手で打つ物なので、TPM 担当と担当が道具として打つのは止める。 */
 const AUDIT_START = /^roster audit start\b/;
 
 /**
@@ -553,7 +553,7 @@ const SENDS = /^roster (?:(?:ask|report|notify|answer|dismiss|assign|seat)\b|pag
 /** 命令の中に、roster の送る命令（ask・report・notify・answer・dismiss・assign・seat・page put）があるか。単純な命令の頭だけを見る。 */
 export const sendsMessage = (command: string): boolean => splitCommands(command).some(words => SENDS.test(words.join(' ')));
 
-/** 命令の頭にこれを書くと、道具の直打ちを通す（roster 自身の開発と試しのため。環境の手続きと、読むだけの担当の守りと、Audit の担当を起こす命令と、pattern で process に合図を送る命令と、担当の素の git push と、Chrome の直起こしと、merge の直打ちと、判定の守りを外す命令には効かない）。 */
+/** 命令の頭にこれを書くと、道具の直打ちを通す（roster 自身の開発と試しのため。環境の手続きと、読むだけの担当の守りと、Auditor を起こす命令と、pattern で process に合図を送る命令と、担当の素の git push と、Chrome の直起こしと、merge の直打ちと、判定の守りを外す命令には効かない）。 */
 export const RAW = 'ROSTER_RAW=1';
 
 /** guard に聞く 1 件。打った命令と、決めるのに要る設定・承認・時刻。 */
@@ -1216,7 +1216,7 @@ export function judge(asked: Asked): Verdict {
   }
   const commands = splitCommands(asked.command);
   if (commands.some(words => AUDIT_START.test(words.join(' ')))) {
-    return { allow: false, reason: 'Audit の担当を起こすのは Product Manager です。roster audit start は、Product Manager が自分の手で打ちます（Auditor は TPM 担当の回し方も見るので、TPM 担当と担当は起こさない）。' };
+    return { allow: false, reason: 'Auditor を起こすのは Product Manager です。roster audit start は、Product Manager が自分の手で打ちます（Auditor は TPM 担当の回し方も見るので、TPM 担当と担当は起こさない）。' };
   }
   if (setupCall(asked.command)) {
     return { allow: false, reason: 'roster setup（新しい機械の準備。sudo の手を含む）は、Product Manager が自分の terminal で打ちます。TPM 担当と担当は打てません（包んで打つのも止めます）。見るだけなら roster setup --check。' };

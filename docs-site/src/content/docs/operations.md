@@ -242,7 +242,11 @@ cd </your/workspace>                       # TPM 担当を起こす project の 
 
 castlist などの 5 つのほかに、project の設定が集めた `infra` の宣言のうち `start` を書いた環境（今は hexascope・authzdesk・four-keys。宣言は各 repo の `.claude/roles/config.jsonc`。書き方は [設定](/configuration/) の `infra`）も、同じ一覧に「8. 設定が宣言した container（<環境>）」の行で出す（t-cqm7）。
 
-- **起こすだけ**: 止まっている物を、`start` に書いた順に `container start <名>` で起こす（authzdesk は Postgres → OpenFGA → authzdesk）。作らない・消さない・版を見ない。版を上げるのは、今までどおり DevOps Engineer 担当（この頁のそれぞれの節）。
+- **起こすだけ**: 止まっている物を、`start` に書いた順に `container start <名>` で起こす（authzdesk は Postgres → OpenFGA → authzdesk）。作らない・消さない・版を上げない。版を上げるのは、今までどおり DevOps Engineer 担当（この頁のそれぞれの節）。
+- **待たない**: 前の物が受け付けるのを待たずに、続けて起こす（受け付けは外から見られない。Postgres と OpenFGA は host に口を出さない）。OpenFGA などが前の物より先に起きて落ちたら、段 9 が「動いていない」で知らせるので、少し待って、もう 1 度 `roster setup` を打てば起きる。
+- **守りの内の名だけ**: `container start <名>` が guard でその環境に当たる名だけを起こす（当て方は [設定](/configuration/) の `infra`）。当たらない名が 1 つでもある環境は、無い物がある環境と同じく、その環境をみな起こさず確かめもしない（欠けたまま起こさない）。行に守りの外の名の注を出し、終わりの文に「守りの外の名がある環境は、起こしていません」を添える。
+- **2 度起こさない**: 段 3〜7 の名（`castlist.box`・`roster-nats`・`callboard` など）と、環境の名の順で前の環境に書かれた名は、段 8 では起こさず、行に注を出す。
+- **版の注**: `version` を書いた環境は、その container の版（image の tag か label）と、宣言した repo の本体の `vX.Y.Z` の tag の最も新しい物を比べる。古ければ「動いている v…、repo の新しい版 v…（release の workflow が通ってから）。版を上げる: <頁>」と出す。動いている版の方が新しければ、repo の checkout が古いと出す。注だけで、打つ手と終了コードは変えない。
 - **無い物がある環境**: 行に「無い（setup は作らない）」と出し、その環境は起こさない（順に依る物を、欠けたまま起こさないため）。作るのは、宣言した repo の docs の「動かす」。ほかの段は止めず、終了コードにも入れない（終わりの文に「宣言した container で無い物があります」を添える）。
 - **手入れの注**: 5 つと同じく、`infra.jsonl` の最後の起こす・止める手が止める手なら、行に container の名と止めた時刻・担当を添える。
 - **確かめ（段 9）**: `healthz` を書いた環境は、その URL が 200 を返すかを見る。続けて `start` の名をみな見直し、動いていない物があれば「通らない」にする（`container start` は起きた所で返るので、後ろの物が前の物を待たずに落ちうる。authzdesk の `/healthz` は OpenFGA に訊かない）。段 8 の確かめだけが通らない時は、宣言した repo の docs の「確かめる」を見る。
