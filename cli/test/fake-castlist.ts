@@ -98,6 +98,7 @@ class Ledger {
       if (path === '/api/settings') return ok(this.searchSettings(q));
       if (path === '/api/events') return ok(this.searchEvents(q));
       if (path === '/api/usage') return ok(this.searchUsage(q));
+      if (path === '/api/work') return ok(this.searchWork(q));
       if (parts[1] === 'api' && parts[2] === 'actors' && parts.length >= 4) {
         const a = this.actors.get(parts[3] ?? '');
         if (a === undefined) throw new Refusal(404, 'NotFound', 'そのアクターは無い');
@@ -269,6 +270,19 @@ class Ledger {
     const page = this.page(q, rows.map(u => without(u, 'seq')), 'usage');
     const ids = [...new Set(page.rows.map(u => String(u.actorId)))];
     return { asOf: this.now, usage: page.rows, actors: ids.map(id => ({ id, name: this.nameOf(id), labels: {} })), ...(page.nextToken === undefined ? {} : { nextToken: page.nextToken }) };
+  }
+
+  /** 仕事の出来事の行を読む（ListWork）: 窓は from <= occurredAt < to（31 日まで）。kind・actorId で絞る。 */
+  private searchWork(q: Query): Record<string, unknown> {
+    const from = q.time('from') ?? bad('from と to が要る');
+    const to = q.time('to') ?? bad('from と to が要る');
+    if (to - from > 31 * 24 * 60 * 60 * 1000) bad('from から to までは 31 日まで');
+    const kind = q.one('kind');
+    const actor = q.one('actorId');
+    const rows = this.work.filter(w => Date.parse(String(w.occurredAt)) >= from && Date.parse(String(w.occurredAt)) < to && (kind === undefined || w.kind === kind) && (actor === undefined || w.actorId === actor));
+    const page = this.page(q, rows.map(w => without(w, 'seq', 'issuer')), 'work');
+    const ids = [...new Set(page.rows.map(w => String(w.actorId)))];
+    return { asOf: this.now, work: page.rows, actors: ids.map(id => ({ id, name: this.nameOf(id), labels: {} })), ...(page.nextToken === undefined ? {} : { nextToken: page.nextToken }) };
   }
 
   private current(id: string): Setting | undefined {

@@ -8,6 +8,7 @@ import { registerAudit } from './commands/audit.ts';
 import { sessionEnd, sessionStart } from './commands/castlist.ts';
 import { sweepUsage, usageCheck } from './commands/usage.ts';
 import { flushWork } from './commands/work.ts';
+import { workBackfill } from './commands/work-backfill.ts';
 import { showReturned } from './commands/returned.ts';
 import { castlistEvents, castlistFind, castlistLineage, castlistSettings, castlistShow, type EventsOptions, type FindOptions, type JsonOption, type LineageOptions, type SettingsOptions } from './commands/castlist-read.ts';
 import { bannerCheck, bannerHook, bannerLog, bannerSetup } from './commands/banner.ts';
@@ -555,6 +556,15 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
         `castlist へ送った行: ${swept.sent}${swept.stopped === undefined ? '' : `（途中でやめた: ${swept.stopped === 'old' ? 'castlist が、数の口を持たない版' : 'castlist が応えない'}）`}`,
         `仕事の出来事: 送り直して通った ${work.sent}・断られた ${work.refused}・残り ${work.kept}（うち、頼んだ担当の session を引けないレビュー ${work.unresolved}）`,
       ]);
+    });
+  castlist.command('work-backfill').description('生きた送りを始める前（work/live-since.jsonc の時刻より前）の仕事の出来事を、記録（reviews/・log.jsonl・台帳）から castlist へ 1 度だけ送る（TPM 担当が、--dry-run の数を見てから --yes で打つ。生きた送りと同じ id なので、2 度打っても 1 行）')
+    .option('--dry-run', 'by を引いて数を出すだけ（castlist は読むだけ。送らず、控えも書かない）')
+    .option('--until <時刻>', '境（ISO 8601）。work/live-since.jsonc がまだ無い時に要る。在れば、早い方を境にする')
+    .option('--yes', '本当に送る（無ければ、--dry-run と同じ数を出して止める。終了コード 2）')
+    .action(async (options: { dryRun?: boolean, until?: string, yes?: boolean }) => {
+      const r = await workBackfill(createContext(), { dryRun: options.dryRun === true, yes: options.yes === true, ...(options.until === undefined ? {} : { until: options.until }) });
+      print(r.lines);
+      process.exitCode = r.status;
     });
   castlist.command('usage-check').description('トークンの使用量の突き合わせ: session の記録から直に数えた値と、castlist の行の合計を、アクターごとに並べる（読むだけ）')
     .option('--from <時刻>', '窓の始め（API リクエストの時刻。既定は --to の 31 日前）')
