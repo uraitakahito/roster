@@ -102,7 +102,7 @@ describe('roster castlist work-backfill', () => {
     logLine(tpm, 'ask1', 'ask-review', at(5), '【ask-review】見て', { key: 't-x7k2', launch });
     tpm.state.write('reviews/1.jsonc', { n: 1, key: 't-x7k2', url: PR, by: '計画と実装', askedAt: at(5), ask: 'ask1', verdict: 'approve', reviewedAt: at(15) });
     const puts = writes();
-    const r = await workBackfill(tpm);
+    const r = await workBackfill(tpm, { yes: true });
     expect(r.counts.review.launch + r.counts.done.launch + r.counts.merged.launch).toBe(3);
     expect(r.sent).toEqual({ created: 3, same: 0, refused: 0, notSent: 0 });
     const byPath = new Map(puts().map(p => [p.path, p.body]));
@@ -122,7 +122,7 @@ describe('roster castlist work-backfill', () => {
     logLine(tpm, 'ask2', 'ask-review', at(30), `【ask-review】https://example.com/brief2 頼み: #1 ${PR}`, { key: 't-x7k2', launch: 'launch-again' });
     tpm.state.write('reviews/1.jsonc', { n: 1, key: 't-x7k2', url: `${PR}/files`, by: '計画と実装', askedAt: at(5), ask: 'ask2', verdict: 'approve', reviewedAt: at(40) });
     const puts = writes();
-    const r = await workBackfill(tpm);
+    const r = await workBackfill(tpm, { yes: true });
     expect(r.counts.review.launch).toBe(1);
     expect(puts().map(p => p.body)).toEqual([expect.objectContaining({ kind: 'review', by: `claude.session:${SID}`, target: PR, targetKind: 'pr' })]);
   });
@@ -137,7 +137,7 @@ describe('roster castlist work-backfill', () => {
     // 同じ Key の 2 人目のアクター（別の session）が居れば、決まらない。
     await sessionStart(seat(w, 'bbbbbbbb-0000-4000-8000-000000000002'), startInput('bbbbbbbb-0000-4000-8000-000000000002'));
     const puts = writes();
-    r = await workBackfill(tpm);
+    r = await workBackfill(tpm, { yes: true });
     expect(r.counts.done).toMatchObject({ 'time': 0, 'not-found': 1, 'ambiguous': 1 });
     expect(r.sent).toEqual({ created: 0, same: 0, refused: 0, notSent: 0 });
     expect(puts()).toEqual([]);
@@ -152,8 +152,8 @@ describe('roster castlist work-backfill', () => {
     logLine(tpm, 'm4', 'done', at(12), '【done】済んだ', { key: 't-x7k2', launch });
     tpm.state.write(WORK_PENDING_FILE, { items: [{ id: workId(tpm, 'msg', 'm4'), sentAt: at(12), body: {} }] });
     const puts = writes();
-    const r = await workBackfill(tpm);
-    expect(r.skipped).toEqual({ pending: 1, live: 0 });
+    const r = await workBackfill(tpm, { yes: true });
+    expect(r.skipped).toEqual({ pending: 1, live: 0, refused: 0 });
     expect(puts().map(p => p.path)).toEqual([`/api/work/${workId(tpm, 'msg', 'm1')}`]);
   });
 
@@ -167,7 +167,7 @@ describe('roster castlist work-backfill', () => {
     incident(tpm, 5, { source: 'watch' });
     incident(tpm, 6, { source: 'pm-hand' });
     const puts = writes();
-    const r = await workBackfill(tpm);
+    const r = await workBackfill(tpm, { yes: true });
     expect(r.counts.incident.time).toBe(1);
     expect(puts().map(p => [p.path, p.body])).toEqual([[`/api/work/${workId(tpm, 'incident', 1)}`, expect.objectContaining({ kind: 'incident', incidentType: 'safety', tags: ['guard'], by: `claude.session:${SID}` })]]);
   });
@@ -178,14 +178,14 @@ describe('roster castlist work-backfill', () => {
     logLine(tpm, 'm1', 'done', at(10), '【done】済んだ', { key: 't-x7k2', launch });
     incident(tpm, 1, {});
     const first = writes();
-    expect((await workBackfill(tpm)).sent).toEqual({ created: 2, same: 0, refused: 0, notSent: 0 });
+    expect((await workBackfill(tpm, { yes: true })).sent).toEqual({ created: 2, same: 0, refused: 0, notSent: 0 });
     const sentAt = first().map(p => p.body?.sentAt);
     w.pass(60 * 60 * 1000);
     // 生きた送りが、境の直後に、控えに溜まっていた境より前の行を送った物（送り足しの控えに無い）。
     await fake.send('PUT', `/api/work/${encodeURIComponent(workId(tpm, 'msg', 'live1'))}`, { issuer: issuerOf(tpm), by: `claude.session:${SID}`, kind: 'done', key: 't-x7k2', occurredAt: at(40), sentAt: LIVE });
     logLine(tpm, 'live1', 'done', at(40), '【done】済んだ', { key: 't-x7k2', launch });
     const second = writes();
-    const r = await workBackfill(tpm);
+    const r = await workBackfill(tpm, { yes: true });
     expect(r.sent).toEqual({ created: 0, same: 2, refused: 0, notSent: 0 });
     expect(r.skipped.live).toBe(1);
     expect(second().map(p => [p.status, p.body?.sentAt])).toEqual(sentAt.map(s => [200, s]));
@@ -207,7 +207,7 @@ describe('roster castlist work-backfill', () => {
     refused(workId(tpm, 'msg', 'gone'), 'expired');
     w.pass(5 * 60 * 60 * 1000);
     const puts = writes();
-    const r = await workBackfill(tpm);
+    const r = await workBackfill(tpm, { yes: true });
     expect(r.retried).toEqual({ matched: 2, unmatched: 1 });
     expect(r.counts.done.recorded).toBe(1);
     expect(r.counts.review.launch).toBe(1);
@@ -218,24 +218,97 @@ describe('roster castlist work-backfill', () => {
     ]);
     // 2 度目は同じ本文で 200。
     const again = writes();
-    expect((await workBackfill(tpm)).sent).toEqual({ created: 0, same: 2, refused: 0, notSent: 0 });
+    expect((await workBackfill(tpm, { yes: true })).sent).toEqual({ created: 0, same: 2, refused: 0, notSent: 0 });
     expect(again().map(p => p.status)).toEqual([200, 200]);
+  });
+
+  test('--yes が無ければ、dry-run と同じ数を出して status 2 で止め、送らず控えも書かない', async () => {
+    const { tpm, launch } = await launched();
+    live(tpm);
+    logLine(tpm, 'm1', 'done', at(10), '【done】済んだ', { key: 't-x7k2', launch });
+    const puts = writes();
+    const r = await workBackfill(tpm);
+    const dry = await workBackfill(tpm, { dryRun: true });
+    expect(r.status).toBe(2);
+    expect(r.counts).toEqual(dry.counts);
+    expect(r.lines.slice(0, -1)).toEqual(dry.lines.slice(0, -1));
+    expect(r.lines.at(-1)).toMatch(/--yes を付けて打つ/);
+    expect(puts()).toEqual([]);
+    expect(tpm.state.read(WORK_BACKFILL_FILE)).toBeUndefined();
+  });
+
+  test('前に castlist が断った行（諦めた行でない物。送り足しが書いた物も）は送らず「前に断られた」に数える。2 度目も断りの行を足さない', async () => {
+    const { tpm, launch } = await launched();
+    live(tpm);
+    logLine(tpm, 'm1', 'done', at(10), '【done】済んだ', { key: 't-x7k2', launch });
+    logLine(tpm, 'm2', 'done', at(11), '【done】済んだ', { key: 't-x7k2', launch });
+    logLine(tpm, 'm3', 'done', at(12), '【done】済んだ', { key: 't-x7k2', launch });
+    // m2 は生きた送りが 409 で断られた。m3 は諦めた後に断られた（断られた方が勝つ）。
+    tpm.state.append(WORK_REFUSED_FILE, { at: at(20), id: workId(tpm, 'msg', 'm2'), code: 409, error: '同じ id で本文が違う', body: {} });
+    tpm.state.append(WORK_REFUSED_FILE, { at: at(20), id: workId(tpm, 'msg', 'm3'), reason: 'expired', error: '諦めた', body: {} });
+    tpm.state.append(WORK_REFUSED_FILE, { at: at(21), id: workId(tpm, 'msg', 'm3'), code: 400, error: '形が違う', body: {} });
+    // m1 は送り足しが送り、castlist が断る（400）。
+    fake.intercept = r => r.method === 'PUT' && r.path.startsWith('/api/work/') ? { status: 400, type: 'ValidationException', body: '形が違う' } : undefined;
+    try {
+      const first = await workBackfill(tpm, { yes: true });
+      expect(first.skipped.refused).toBe(2);
+      expect(first.sent).toEqual({ created: 0, same: 0, refused: 1, notSent: 0 });
+      expect(first.lines.join('\n')).toMatch(/前に断られた（work-refused.jsonl）2/);
+    }
+    finally {
+      fake.intercept = undefined;
+    }
+    const lines = tpm.state.lines(WORK_REFUSED_FILE).length;
+    const puts = writes();
+    const second = await workBackfill(tpm, { yes: true });
+    expect(second.skipped.refused).toBe(3);
+    expect(second.retried.matched).toBe(0);
+    expect(puts()).toEqual([]);
+    expect(tpm.state.lines(WORK_REFUSED_FILE)).toHaveLength(lines);
+  });
+
+  test('2 度目は、前に送った本文（by も）をそのまま送る。引き直すと決まらなくなっても 200', async () => {
+    const { w, tpm } = await launched();
+    live(tpm);
+    logLine(tpm, 'm1', 'done', at(10), '【done】済んだ', { key: 't-x7k2' });
+    const first = writes();
+    expect((await workBackfill(tpm, { yes: true })).counts.done.time).toBe(1);
+    expect(tpm.state.read<{ items: Record<string, { body: { by: string } }> }>(WORK_BACKFILL_FILE)?.items[workId(tpm, 'msg', 'm1')]?.body.by).toBe(`claude.session:${SID}`);
+    // 同じ Key の 2 人目が居ると、時刻で引くと決まらない。
+    await sessionStart(seat(w, 'bbbbbbbb-0000-4000-8000-000000000002'), startInput('bbbbbbbb-0000-4000-8000-000000000002'));
+    expect((await workBackfill(tpm, { dryRun: true })).counts.done).toMatchObject({ stored: 1, ambiguous: 0 });
+    const second = writes();
+    const r = await workBackfill(tpm, { yes: true });
+    expect(r.sent).toEqual({ created: 0, same: 1, refused: 0, notSent: 0 });
+    expect(second().map(p => p.body)).toEqual([first()[0]?.body]);
+  });
+
+  test('merged の初めの語が PR と読めなければ、target を付けない', async () => {
+    const { tpm, launch } = await launched();
+    live(tpm);
+    logLine(tpm, 'm1', 'merged', at(10), '【merged】入れた（PR の URL を書き忘れた）', { key: 't-x7k2', launch });
+    const puts = writes();
+    await workBackfill(tpm, { yes: true });
+    const [sent] = puts();
+    expect(sent?.body).toMatchObject({ kind: 'merged' });
+    expect(sent?.body).not.toHaveProperty('target');
+    expect(sent?.body).not.toHaveProperty('targetKind');
   });
 
   test('live-since が無ければ、--until が無い限り断る。dry-run は今を境にする', async () => {
     const { w, tpm, launch } = await launched();
     logLine(tpm, 'm1', 'done', at(10), '【done】済んだ', { key: 't-x7k2', launch });
     w.pass(60 * 60 * 1000);
-    await expect(workBackfill(tpm)).rejects.toThrow(TpmError);
-    await expect(workBackfill(tpm)).rejects.toThrow(/--until/);
+    await expect(workBackfill(tpm, { yes: true })).rejects.toThrow(TpmError);
+    await expect(workBackfill(tpm, { yes: true })).rejects.toThrow(/--until/);
     const dry = await workBackfill(tpm, { dryRun: true });
     expect(dry.lines[0]).toMatch(/dry-run は今を境にした/);
     expect(dry.counts.done.launch).toBe(1);
     const puts = writes();
-    const r = await workBackfill(tpm, { until: at(11) });
+    const r = await workBackfill(tpm, { until: at(11), yes: true });
     expect(r.sent?.created).toBe(1);
     expect(puts()).toHaveLength(1);
-    await expect(workBackfill(tpm, { until: 'きのう' })).rejects.toThrow(/ISO 8601/);
+    await expect(workBackfill(tpm, { until: 'きのう', yes: true })).rejects.toThrow(/ISO 8601/);
   });
 
   test('castlist が応えなければ、送る前に止めて status 1', async () => {
@@ -244,10 +317,26 @@ describe('roster castlist work-backfill', () => {
     logLine(tpm, 'm1', 'done', at(10), '【done】済んだ', { key: 't-x7k2', launch });
     fake.intercept = () => 'drop';
     try {
-      const r = await workBackfill(tpm);
+      const r = await workBackfill(tpm, { yes: true });
       expect(r.status).toBe(1);
       expect(r.lines.at(-1)).toMatch(/応えない/);
       expect(tpm.state.read(WORK_BACKFILL_FILE)).toBeUndefined();
+    }
+    finally {
+      fake.intercept = undefined;
+    }
+  });
+
+  test('レビューの by を引く時に castlist が混んでいれば（503）、混んでいると言って status 1', async () => {
+    const { tpm, launch } = await launched();
+    live(tpm);
+    logLine(tpm, 'ask1', 'ask-review', at(5), `【ask-review】https://example.com/brief 頼み: #1 ${PR}`, { key: 't-x7k2', launch });
+    tpm.state.write('reviews/1.jsonc', { n: 1, key: 't-x7k2', url: PR, by: '計画と実装', askedAt: at(5), ask: 'ask1', verdict: 'approve', reviewedAt: at(15) });
+    fake.intercept = r => r.method === 'GET' && r.path === '/api/actors' ? { status: 503, type: 'Unavailable', body: '混んでいる' } : undefined;
+    try {
+      const r = await workBackfill(tpm, { yes: true });
+      expect(r.status).toBe(1);
+      expect(r.lines.at(-1)).toMatch(/混んでいる（503）/);
     }
     finally {
       fake.intercept = undefined;

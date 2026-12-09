@@ -557,11 +557,12 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
         `仕事の出来事: 送り直して通った ${work.sent}・断られた ${work.refused}・残り ${work.kept}（うち、頼んだ担当の session を引けないレビュー ${work.unresolved}）`,
       ]);
     });
-  castlist.command('work-backfill').description('生きた送りを始める前（work/live-since.jsonc の時刻より前）の仕事の出来事を、記録（reviews/・log.jsonl・台帳）から castlist へ 1 度だけ送る（TPM 担当が、--dry-run の数を見てから打つ。生きた送りと同じ id なので、2 度打っても 1 行）')
+  castlist.command('work-backfill').description('生きた送りを始める前（work/live-since.jsonc の時刻より前）の仕事の出来事を、記録（reviews/・log.jsonl・台帳）から castlist へ 1 度だけ送る（TPM 担当が、--dry-run の数を見てから --yes で打つ。生きた送りと同じ id なので、2 度打っても 1 行）')
     .option('--dry-run', 'by を引いて数を出すだけ（castlist は読むだけ。送らず、控えも書かない）')
     .option('--until <時刻>', '境（ISO 8601）。work/live-since.jsonc がまだ無い時に要る。在れば、早い方を境にする')
-    .action(async (options: { dryRun?: boolean, until?: string }) => {
-      const r = await workBackfill(createContext(), { dryRun: options.dryRun === true, ...(options.until === undefined ? {} : { until: options.until }) });
+    .option('--yes', '本当に送る（無ければ、--dry-run と同じ数を出して止める。終了コード 2）')
+    .action(async (options: { dryRun?: boolean, until?: string, yes?: boolean }) => {
+      const r = await workBackfill(createContext(), { dryRun: options.dryRun === true, yes: options.yes === true, ...(options.until === undefined ? {} : { until: options.until }) });
       print(r.lines);
       process.exitCode = r.status;
     });

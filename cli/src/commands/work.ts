@@ -209,9 +209,9 @@ const namesReview = (text: string | undefined, n: number): boolean => new RegExp
  * 無ければ（前の版の頼み）、その頼みを名指す【ask-review】の送った記録の行のうち、いちばん古い物（頼んだ回の行）の送り手の起こしの id と、
  * その行の時刻で、castlist に、その起こし（ラベル tpm.launch）でその時刻に稼働していたアクターの session を聞く。
  * 頼みの ask は、Staff Engineer 担当を起こし直すと新しい行に替わり、その行の送り手は頼んだ担当の今の起こしなので、頼んだ時刻とは組まない。
- * 古い行が見つからなければ、ask の行（の時刻）を使う。引けなければ none、castlist が応えなければ down。後で記録から送り足す命令も使う。
+ * 古い行が見つからなければ、ask の行（の時刻）を使う。引けなければ none、castlist が応えなければ down、混んでいれば（503）busy。後で記録から送り足す命令も使う。
  */
-export async function resolveAsker(ctx: Context, url: string, review: Review, reads: WorkReads, deadline: number = Number.POSITIVE_INFINITY): Promise<{ kind: 'found', by: string } | { kind: 'none' } | { kind: 'down' }> {
+export async function resolveAsker(ctx: Context, url: string, review: Review, reads: WorkReads, deadline: number = Number.POSITIVE_INFINITY): Promise<{ kind: 'found', by: string } | { kind: 'none' } | { kind: 'down' } | { kind: 'busy' }> {
   if (review.askerSession !== undefined) return { kind: 'found', by: review.askerSession };
   const line = askLaunchLine(review, reads);
   if (line === undefined) return { kind: 'none' };
@@ -220,7 +220,8 @@ export async function resolveAsker(ctx: Context, url: string, review: Review, re
   if (wait === 0) return { kind: 'down' };
   const found = await launchSession(ctx, url, launch, new Date(line.at), wait);
   if (found.kind === 'found') return { kind: 'found', by: sessionRef(found.sid) };
-  return found.kind === 'down' || found.kind === 'busy' ? { kind: 'down' } : { kind: 'none' };
+  if (found.kind === 'busy') return { kind: 'busy' };
+  return found.kind === 'down' ? { kind: 'down' } : { kind: 'none' };
 }
 
 /** {@link resolveAsker} が聞く【ask-review】の行の、送り手の起こしの id と時刻（その頼みを名指すいちばん古い行、無ければ ask の行）。無ければ undefined。 */
@@ -244,7 +245,7 @@ async function sendOne(ctx: Context, url: string, item: PendingWork, reads: Work
   if (by === undefined) {
     const review = item.review === undefined ? undefined : reads.reviews().find(r => r.n === item.review);
     const asker = review === undefined ? { kind: 'none' as const } : await resolveAsker(ctx, url, review, reads, deadline);
-    if (asker.kind === 'down') return { kind: 'kept', stop: true, tried: true };
+    if (asker.kind === 'down' || asker.kind === 'busy') return { kind: 'kept', stop: true, tried: true };
     if (asker.kind === 'none') return { kind: 'kept', stop: false, tried: true };
     by = asker.by;
     item.body = { ...item.body, by };
@@ -358,9 +359,10 @@ export function messageWork(ctx: Context, sent: { id: string, at: string, key: s
   return by === undefined ? [] : [messageItem(ctx, by, sent, fields, ctx.now().toISOString())];
 }
 
-/** メッセージで知らせた出来事の行（by の決まった物。生きた送りと、記録から送り足す work-backfill が使う）。merged の target は PR の URL に揃える。 */
+/** メッセージで知らせた出来事の行（by の決まった物。生きた送りと、記録から送り足す work-backfill が使う）。merged の target は PR の URL に揃え、PR と読めなければ付けない。 */
 export function messageItem(ctx: Pick<Context, 'state'>, by: string, sent: { id: string, at: string, key: string }, fields: { kind: 'done' } | { kind: 'merged', target?: string }, sentAt: string): PendingWork {
-  const target = fields.kind === 'merged' && fields.target !== undefined ? parsePullName(fields.target)?.url ?? fields.target : undefined;
+  // PR と読める時だけ、揃えた URL を target（pr）にする。読めなければ target を付けない（pr でない物を pr と言わない）。
+  const target = fields.kind === 'merged' && fields.target !== undefined ? parsePullName(fields.target)?.url : undefined;
   return {
     id: workId(ctx, 'msg', sent.id),
     sentAt,
