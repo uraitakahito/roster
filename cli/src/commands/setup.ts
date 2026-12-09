@@ -11,7 +11,7 @@
 // --check は見るだけ（読むだけの命令しか打たない）。担当の席からも打てる。
 import { spawnSync } from 'node:child_process';
 import { existsSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { CASTLIST_CONTAINER, CASTLIST_VOLUME, callboardUrl, castlistRunArgs, castlistUrl, LEGACY_CASTLIST_CONTAINER } from '../castlist.ts';
 import { messagesUrl, pagesUrl } from './store.ts';
@@ -20,6 +20,7 @@ import { envOf } from '../env.ts';
 import { sendStarted, startedOf } from '../four-keys.ts';
 import { pinnedImage, readPinned, sameImage, type PinnedName } from '../images.ts';
 import { ROLES } from '../protocol.ts';
+import { shellQuote } from '../shell.ts';
 import { TpmError } from '../skill-sets.ts';
 import { compare, tagVersion, upgradeSteps, versionNote as upgradeNote, type Running, type Target } from '../upgrade-steps.ts';
 
@@ -97,6 +98,8 @@ interface Row {
   blocked?: string
   /** 前の名で動かしている時の、その名。 */
   legacy?: string
+  /** 止めた記録があり、「注: … が止めた」を付けた（t-5x4n）。 */
+  held?: boolean
   /** 版が違う時の、上げる物と、注を差し込む位置（番号は上げる順が決まってから付ける）。 */
   upgrade?: { target: Target, at: number }
 }
@@ -118,24 +121,47 @@ interface InfraRecord {
   status: number
 }
 
-/** 月-日 時:分（この機械の時刻）。 */
+/** 月-日 時:分（この機械の時刻）。読めない時刻は、記録の字のまま。 */
 function shortTime(at: string): string {
   const d = new Date(at);
+  if (Number.isNaN(d.getTime())) return at;
   const two = (n: number): string => String(n).padStart(2, '0');
   return `${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`;
 }
 
+/** 起こす・止める手（container の動詞）。読むだけの手（logs・inspect・exec など）は、止めた後に打っても、止めた記録を隠さない（review-1 の指摘 3）。 */
+const LIFECYCLE = new Set(['start', 'run', 'restart', 'stop', 'kill', 'delete', 'rm']);
+const STOPS = new Set(['stop', 'kill']);
+
+/** infra.jsonl を読む（崩れた記録で、立て直しの命令を落とさない。読めなければ空。review-1 の指摘 5）。 */
+function infraRecords(ctx: Pick<Context, 'state'>): Array<InfraRecord & { words: string[] }> {
+  let lines: unknown[];
+  try {
+    lines = ctx.state.lines<unknown>('infra.jsonl');
+  }
+  catch {
+    return [];
+  }
+  return lines.flatMap((l) => {
+    if (typeof l !== 'object' || l === null) return [];
+    const r = l as Partial<InfraRecord>;
+    if (typeof r.at !== 'string' || typeof r.status !== 'number' || (typeof r.command !== 'string' && !Array.isArray(r.command))) return [];
+    const words = typeof r.command === 'string' ? r.command.trim().split(/\s+/) : r.command.map(String);
+    return [{ ...(r as InfraRecord), words }];
+  });
+}
+
 /**
- * 止まっている container の注（t-5x4n）: infra.jsonl で、その container を名指した最後の手が止める手（container stop・kill）なら、止めた時刻と担当を添える。
+ * 止まっている container の注（t-5x4n）: この project の infra.jsonl で、その container を名指した最後の起こす・止める手が止める手（container stop・kill）なら、止めた時刻と担当を添える。
  * 記録が無い・最後が起こす手なら、手入れで止めた物ではないので注を出さない（PC の再起動の後などに、みなに注が付いて、まとめて起こすのをためらわせないため）。
+ * 読むのはこの project の状態の folder の記録だけ（ほかの project の席が止めた物には付かない。docs の運用に書いた。review-1 の指摘 4）。
  */
 export function stoppedNote(ctx: Pick<Context, 'state'>, name: string): string | undefined {
-  const last = ctx.state.lines<InfraRecord>('infra.jsonl')
-    .map(l => ({ ...l, words: typeof l.command === 'string' ? l.command.split(/\s+/) : [...l.command] }))
-    .filter(l => l.status === 0 && l.words[0] === 'container' && l.words.slice(2).includes(name))
+  const last = infraRecords(ctx)
+    .filter(l => l.status === 0 && basename(l.words[0] ?? '') === 'container' && LIFECYCLE.has(l.words[1] ?? '') && l.words.slice(2).includes(name))
     .at(-1);
-  if (last === undefined || !['stop', 'kill'].includes(last.words[1] ?? '')) return undefined;
-  const who = last.role !== undefined && last.role in ROLES ? `${ROLES[last.role as keyof typeof ROLES].label} 担当` : '担当';
+  if (last === undefined || !STOPS.has(last.words[1] ?? '')) return undefined;
+  const who = last.role !== undefined && Object.hasOwn(ROLES, last.role) ? `${ROLES[last.role as keyof typeof ROLES].label} 担当` : 'Product Manager か TPM 担当';
   return `${shortTime(last.at)} に ${who}が止めた（手入れかもしれない。TPM 担当に聞いてから起こすのがよい）`;
 }
 
@@ -235,7 +261,10 @@ function serviceRow(ctx: Context, s: Service): Row {
     row.state = '止まっている（起こす）';
     row.actions.push({ argv: ['container', 'start', name], env: s.env });
     const stopped = s.env === undefined ? undefined : stoppedNote(ctx, name);
-    if (stopped !== undefined) row.notes.push(stopped);
+    if (stopped !== undefined) {
+      row.notes.push(stopped);
+      row.held = true;
+    }
     return row;
   };
   const main = inspectContainer(ctx, s.name);
@@ -425,10 +454,14 @@ function requireProject(ctx: Context): string {
 /**
  * --check の終わりの文（t-5x4n）: 上の「setup が打つ」は、roster setup を 1 度打てば [y/N] 1 つで順に打つ。打つ 1 行は、そのまま写せる形で 1 行に置く。
  */
-function setupHint(ctx: Pick<Context, 'root' | 'project'>): string[] {
+function setupHint(ctx: Pick<Context, 'root' | 'project'>, seen: { held: boolean, upgrades: boolean }): string[] {
   return [
-    `作る・起こす物があります。1 つずつ打たなくてよい: Product Manager がこの folder（${ctx.project}）で次の 1 行を 1 度打てば、上の「${ACTION_HEAD}」を [y/N] 1 つで順に打ちます`,
-    `    ${join(ctx.root, 'cli', 'bin', 'roster')} setup`,
+    `作る・起こす物があります。上の「${ACTION_HEAD}」の行は 1 つずつ打たなくてよい: Product Manager がこの folder（${ctx.project}）で次の 1 行を 1 度打てば、[y/N] 1 つで順に打ちます`,
+    `    ${shellQuote(join(ctx.root, 'cli', 'bin', 'roster'))} setup`,
+    // y は注の付いた物も一緒に起こす（選んで残す道は無い。review-1 の指摘 2）。
+    ...(seen.held ? ['「注: … が止めた」の付いた物も、y で一緒に起こします。先に TPM 担当に聞いてから打ってください'] : []),
+    // setup は版を上げない（review-1 の指摘 1）。
+    ...(seen.upgrades ? ['上の「版を上げる手順」は、この 1 行では打ちません（手順の「打つ人」が打つ）'] : []),
   ];
 }
 
@@ -456,9 +489,10 @@ export async function setup(ctx: Context, options: { check: boolean }, deps: Set
       const v = await verify(ctx, deps, url, legacy);
       return { lines: [...v.lines, v.ok ? 'みな在ります。何も打っていません' : '確かめが通りません（何も打っていません）'], status: v.ok ? 0 : 1 };
     }
-    if (options.check) return { lines: blocked !== undefined ? ['止まる所があります（上の「止まる」）'] : setupHint(ctx), status: blocked !== undefined ? 1 : 10 };
+    if (options.check) return { lines: blocked !== undefined ? ['止まる所があります（上の「止まる」）'] : setupHint(ctx, { held: rows.some(r => r.held === true), upgrades: steps.length > 0 }), status: blocked !== undefined ? 1 : 10 };
     if (blocked !== undefined && todo.length === 0) return { lines: ['何も打っていません。上の「止まる」を直してから、もう 1 度 roster setup を打ってください'], status: 1 };
-    const answer = await deps.ask(`上の「${ACTION_HEAD}」を順に打ちますか${blocked !== undefined ? '（「止まる」の行より前まで）' : ''} [y/N] `);
+    const held = rows.some(r => r.held === true) ? '（「注: … が止めた」の付いた物も起こす）' : '';
+    const answer = await deps.ask(`上の「${ACTION_HEAD}」を順に打ちますか${blocked !== undefined ? '（「止まる」の行より前まで）' : ''}${held} [y/N] `);
     if (!/^y(es)?$/i.test(answer.trim())) return { lines: ['何も打っていません'], status: 1 };
     for (const a of todo) {
       ctx.print([`$ ${a.argv.join(' ')}`]);

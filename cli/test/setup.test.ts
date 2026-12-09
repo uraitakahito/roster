@@ -171,7 +171,7 @@ describe('roster setup: 今の機械（みな在って動いている）', () =>
     const r = await setup(ctx, { check: true }, fakes());
     expect(r.status).toBe(10);
     expect(r.lines).toEqual([
-      `作る・起こす物があります。1 つずつ打たなくてよい: Product Manager がこの folder（${ctx.project}）で次の 1 行を 1 度打てば、上の「setup が打つ」を [y/N] 1 つで順に打ちます`,
+      `作る・起こす物があります。上の「setup が打つ」の行は 1 つずつ打たなくてよい: Product Manager がこの folder（${ctx.project}）で次の 1 行を 1 度打てば、[y/N] 1 つで順に打ちます`,
       `    ${join(ctx.root, 'cli', 'bin', 'roster')} setup`,
     ]);
     expect(w.printed).toContain('    setup が打つ: container start castlist.box');
@@ -201,6 +201,47 @@ describe('roster setup: 今の機械（みな在って動いている）', () =>
       `    注: ${when} に DevOps Engineer 担当が止めた（手入れかもしれない。TPM 担当に聞いてから起こすのがよい）`,
     ]);
     expect(out.filter(l => l.includes('手入れ'))).toHaveLength(1);
+  });
+
+  test('注の付いた物がある時は、y で一緒に起こすことを終わりの文と [y/N] の問いに添える（review-1 の指摘 2）', async () => {
+    const at = '2026-12-06T01:23:49.030Z';
+    const check = setupWorld({ ...PRESENT, containers: { ...PRESENT.containers, callboard: 'stopped' } });
+    check.ctx.state.append('infra.jsonl', { at, env: 'callboard', role: 'devops-engineer', key: 'devops', command: ['container', 'stop', 'callboard'], status: 0 });
+    const r = await setup(check.ctx, { check: true }, fakes());
+    expect(r.lines).toContain('「注: … が止めた」の付いた物も、y で一緒に起こします。先に TPM 担当に聞いてから打ってください');
+    const run = setupWorld({ ...PRESENT, containers: { ...PRESENT.containers, callboard: 'stopped' } });
+    run.ctx.state.append('infra.jsonl', { at, env: 'callboard', role: 'devops-engineer', key: 'devops', command: ['container', 'stop', 'callboard'], status: 0 });
+    const f = fakes('');
+    await setup(run.ctx, { check: false }, f);
+    expect(f.asked).toEqual(['上の「setup が打つ」を順に打ちますか（「注: … が止めた」の付いた物も起こす） [y/N] ']);
+  });
+
+  test('止めた後の読むだけの手は注を消さない。path の付いた container も読み、役の無い記録・読めない時刻・崩れた行でも落ちない（review-1 の指摘 3・5・6）', async () => {
+    const { w, ctx } = setupWorld({ ...PRESENT, containers: { ...PRESENT.containers, 'roster-nats': 'stopped', 'callboard': 'stopped' } });
+    ctx.state.append('infra.jsonl', { at: 'いつか', env: 'nats', command: ['/usr/local/bin/container', 'stop', 'roster-nats'], status: 0 });
+    ctx.state.append('infra.jsonl', { at: '2026-12-06T01:23:49.030Z', env: 'callboard', role: 'devops-engineer', command: ['container', 'stop', 'callboard'], status: 0 });
+    ctx.state.append('infra.jsonl', { at: '2026-12-06T01:24:00.000Z', env: 'callboard', role: 'devops-engineer', command: ['container', 'logs', 'callboard'], status: 0 });
+    ctx.state.append('infra.jsonl', { at: '2026-12-06T01:25:00.000Z', env: 'callboard', role: 'constructor', status: 0 });
+    const r = await setup(ctx, { check: true }, fakes());
+    expect(r.status).toBe(10);
+    const text = w.printed.join('\n');
+    expect(text).toContain('    注: いつか に Product Manager か TPM 担当が止めた（手入れかもしれない。TPM 担当に聞いてから起こすのがよい）');
+    expect(text).toMatch(/ {4}注: \d\d-\d\d \d\d:\d\d に DevOps Engineer 担当が止めた/);
+  });
+
+  test('infra.jsonl に JSON でない行があっても、--check は落ちない', async () => {
+    const { ctx } = setupWorld({ ...PRESENT, containers: { ...PRESENT.containers, callboard: 'stopped' } });
+    mkdirSync(ctx.state.dir, { recursive: true });
+    writeFileSync(join(ctx.state.dir, 'infra.jsonl'), '{"at":"2026-12-06T01:23:49.030Z","command":["container","stop"\n');
+    const r = await setup(ctx, { check: true }, fakes());
+    expect(r.status).toBe(10);
+  });
+
+  test('版を上げる手順が出ている時は、終わりの文に「この 1 行では打たない」を添える（review-1 の指摘 1）', async () => {
+    const { ctx, w } = setupWorld({ ...PRESENT, containers: { ...PRESENT.containers, 'castlist.box': 'stopped' } });
+    w.answers.set('container inspect callboard', box('callboard', 'running', 'ghcr.io/uraitakahito/callboard:v1.9.0'));
+    const r = await setup(ctx, { check: true }, fakes());
+    expect(r.lines.at(-1)).toBe('上の「版を上げる手順」は、この 1 行では打ちません（手順の「打つ人」が打つ）');
   });
 
   test('前の名の container だけが在れば「在る」と読み、新しい名で作らない（止まっていれば前の名で起こす）', async () => {
