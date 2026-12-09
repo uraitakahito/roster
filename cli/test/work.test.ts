@@ -324,6 +324,28 @@ describe('アクターの登録のラベルと担当の環境', () => {
     expect(labels).toEqual(['400000', undefined, undefined]);
   });
 
+  test('CLAUDE_CODE_EXPERIMENTAL_CODE_MODE が 1 なら、登録のラベル tpm.code-mode を on に、ほか（0・空・無し）なら off にする（AI-60）', async () => {
+    const { w } = await launched();
+    const since = fake.requests().length;
+    const base = seat(w, 't-x7k2', 'file:1', 'eeeeeeee-0000-4000-8000-000000000011');
+    await sessionStart(withEnv(base, { CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: '1' }), startInput('startup', 'eeeeeeee-0000-4000-8000-000000000011'));
+    await sessionStart(withEnv(base, { CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: '0' }), startInput('startup', 'eeeeeeee-0000-4000-8000-000000000012'));
+    await sessionStart(withEnv(base, { CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: '' }), startInput('startup', 'eeeeeeee-0000-4000-8000-000000000013'));
+    await sessionStart(base, startInput('startup', 'eeeeeeee-0000-4000-8000-000000000014'));
+    const labels = fake.requests().slice(since).filter(r => r.method === 'POST' && r.path === '/api/actors').map(r => (r.body?.labels as Record<string, string>)['tpm.code-mode']);
+    expect(labels).toEqual(['on', 'off', 'off', 'off']);
+  });
+
+  test('--code-mode で振った担当は、roleEnv を通って tpm.code-mode: on で登録される（AI-60）', async () => {
+    const { w, tpm } = await launched();
+    await assign(tpm, 't-c0de', { ...SE, codeMode: true });
+    const since = fake.requests().length;
+    const sid = 'eeeeeeee-0000-4000-8000-000000000021';
+    await sessionStart(seat(w, 't-c0de', 'file:2', sid), startInput('startup', sid));
+    const post = fake.requests().slice(since).find(r => r.method === 'POST' && r.path === '/api/actors');
+    expect((post?.body?.labels as Record<string, string>)['tpm.code-mode']).toBe('on');
+  });
+
   test('roleEnv は、受け継いだ CLAUDE_CODE_AUTO_COMPACT_WINDOW を渡さない', async () => {
     const { w } = await launched({});
     const env = roleEnv(requireRole(w.tpm, 't-x7k2'), w.project, w.tpm.state.dir, w.tpm.root, { PATH: '/bin', CLAUDE_CODE_AUTO_COMPACT_WINDOW: '200000' });

@@ -488,6 +488,96 @@ describe('自動の圧縮の窓 compactWindow（t-ytmq）', () => {
   });
 });
 
+describe('計測の環境変数と Code Mode（AI-60）', () => {
+  const CASTLIST = 'http://127.0.0.1:8802';
+  /** castlist を設定した時に、担当に付ける値（出来事だけを、castlist の /v1/logs へ http/json で送る）。 */
+  const TELEMETRY = {
+    CLAUDE_CODE_ENABLE_TELEMETRY: '1',
+    OTEL_LOGS_EXPORTER: 'otlp',
+    OTEL_METRICS_EXPORTER: 'none',
+    OTEL_TRACES_EXPORTER: 'none',
+    OTEL_EXPORTER_OTLP_LOGS_PROTOCOL: 'http/json',
+    OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: 'http://127.0.0.1:8802/v1/logs',
+  };
+  /** 親の環境にあれば、担当へ受け継がせない物（中身を送る旗・ほかの送り先や属性・頭が OTEL_ でない計測の変数）。 */
+  const INHERITED = {
+    OTEL_LOG_USER_PROMPTS: '1',
+    OTEL_LOG_ASSISTANT_RESPONSES: '1',
+    OTEL_LOG_TOOL_DETAILS: '1',
+    OTEL_LOG_TOOL_CONTENT: '1',
+    OTEL_LOG_RAW_API_BODIES: '1',
+    OTEL_LOG_MANAGED_SETTINGS: '1',
+    OTEL_EXPORTER_OTLP_ENDPOINT: 'http://elsewhere:4318',
+    OTEL_EXPORTER_OTLP_HEADERS: 'Authorization=Bearer x',
+    OTEL_EXPORTER_OTLP_LOGS_HEADERS: 'Authorization=Bearer y',
+    OTEL_RESOURCE_ATTRIBUTES: 'host.name=h',
+    OTEL_LOGS_EXPORT_INTERVAL: '1000',
+    ENABLE_BETA_TRACING_DETAILED: '1',
+    BETA_TRACING_ENDPOINT: 'http://elsewhere:4318',
+    CLAUDE_CODE_ENHANCED_TELEMETRY_BETA: '1',
+    ENABLE_ENHANCED_TELEMETRY_BETA: '1',
+  };
+
+  test('castlist を設定していなければ、計測の値を足さず、--settings に env を書かない（受け継いだ物も今までどおり）', async () => {
+    const w = world();
+    await assign(w.tpm, 't-x7k2', SE);
+    const record = requireRole(w.tpm, 't-x7k2');
+    const env = roleEnv(record, '/p', '/s', '/r', { PATH: '/usr/bin', OTEL_LOG_USER_PROMPTS: '1' });
+    expect(env).not.toHaveProperty('CLAUDE_CODE_ENABLE_TELEMETRY');
+    expect(env.OTEL_LOG_USER_PROMPTS).toBe('1');
+    expect(JSON.parse(claudeArgs(record, '/r')[1] ?? '')).not.toHaveProperty('env');
+  });
+
+  test('castlist を設定していれば、出来事を castlist の /v1/logs へ送る値を付け、親の環境の中身の旗・ほかの送り先・BETA の変数を消す', async () => {
+    const w = world();
+    await assign(w.tpm, 't-x7k2', SE);
+    const env = roleEnv(requireRole(w.tpm, 't-x7k2'), '/p', '/s', '/r', { PATH: '/usr/bin', HOME: '/h', ...INHERITED }, CASTLIST);
+    expect(env).toMatchObject({ ...TELEMETRY, HOME: '/h' });
+    for (const name of Object.keys(INHERITED)) expect(env[name], name).toBeUndefined();
+  });
+
+  test('castlist を設定していれば、--settings の env に同じ値と、中身の旗を 0・BETA の変数を空にした値を書く', async () => {
+    const w = world();
+    await assign(w.tpm, 't-x7k2', SE);
+    const settings = JSON.parse(claudeArgs(requireRole(w.tpm, 't-x7k2'), '/r', { deny: [] }, CASTLIST)[1] ?? '');
+    expect(settings.env).toEqual({
+      ...TELEMETRY,
+      OTEL_LOG_USER_PROMPTS: '0',
+      OTEL_LOG_ASSISTANT_RESPONSES: '0',
+      OTEL_LOG_TOOL_DETAILS: '0',
+      OTEL_LOG_TOOL_CONTENT: '0',
+      OTEL_LOG_RAW_API_BODIES: '0',
+      OTEL_LOG_MANAGED_SETTINGS: '0',
+      ENABLE_BETA_TRACING_DETAILED: '',
+      BETA_TRACING_ENDPOINT: '',
+      CLAUDE_CODE_ENHANCED_TELEMETRY_BETA: '',
+      ENABLE_ENHANCED_TELEMETRY_BETA: '',
+    });
+    expect(settings.hooks.PreToolUse).toBeDefined();
+  });
+
+  test('--code-mode の担当だけが名簿に codeMode を持ち、CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1 を受ける。ほかの担当は受け継いだ値も受けない', async () => {
+    const w = world();
+    await assign(w.tpm, 't-a3b4', { ...SE, codeMode: true });
+    await assign(w.tpm, 't-b5c6', SE);
+    const on = requireRole(w.tpm, 't-a3b4');
+    const off = requireRole(w.tpm, 't-b5c6');
+    expect(on.codeMode).toBe(true);
+    expect(off).not.toHaveProperty('codeMode');
+    const inherited = { PATH: '/usr/bin', CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: '1' };
+    expect(roleEnv(on, '/p', '/s', '/r', { PATH: '/usr/bin' }).CLAUDE_CODE_EXPERIMENTAL_CODE_MODE).toBe('1');
+    expect(roleEnv(off, '/p', '/s', '/r', inherited)).toHaveProperty('CLAUDE_CODE_EXPERIMENTAL_CODE_MODE', undefined);
+  });
+
+  test('起こし直しで --code-mode を付けなければ、codeMode は外れる（圧縮の窓と同じく、起こすたびに決める）', async () => {
+    const w = world();
+    await assign(w.tpm, 't-x7k2', { ...SE, codeMode: true });
+    w.wire.close('file:1');
+    await assign(w.tpm, 't-x7k2', SE);
+    expect(requireRole(w.tpm, 't-x7k2')).not.toHaveProperty('codeMode');
+  });
+});
+
 describe('道具の名を替えた後（t-6ydg）', () => {
   test('起こす命令の --state は symlink を解いた path（古い在り処を通って起きた担当が起こす担当も、新しい path を持つ）', async () => {
     const real = realpathSync(mkdtempSync(join(tmpdir(), 'roster-real-state-')));
