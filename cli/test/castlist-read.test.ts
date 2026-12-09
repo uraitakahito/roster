@@ -94,7 +94,7 @@ async function link(w: World, type: 'launched' | 'continued', from: Seeded, to: 
   await fake.send('PUT', `/api/links/${from.sid}-${to.sid}`, { issuer: castlistIssuer(w.tpm.state.dir), type, from: `claude.session:${from.sid}`, to: `claude.session:${to.sid}`, sentAt: '2026-11-20T11:00:00.000Z' });
 }
 
-/** castlist を設定した世界と、Auditor の席の周り（$ROSTER_ROLE=auditor）。 */
+/** castlist を設定した世界と、Auditor の周り（$ROSTER_ROLE=auditor）。 */
 function auditorWorld(url = fake.url): { w: World, auditor: Context } {
   const w = world({ castlist: url });
   const base = w.role('audit', 'file:9');
@@ -366,7 +366,7 @@ describe('roster incident timeline のアクターの欄', () => {
     return html.split('<tr').find(r => r.includes(`<br>${hms}</td>`)) ?? '';
   }
 
-  test('行ごとに、その時刻にその席に居た castlist のアクターを、プロフィールの画面への link で出す', async () => {
+  test('行ごとに、その時刻にその担当を務めていた castlist のアクターを、プロフィールの画面への link で出す', async () => {
     const w = world({ castlist: fake.url });
     const labels = { 'tpm.project': w.project, 'tpm.key': 't-tl01', 'tpm.role': 'software-engineer' };
     const before = await seed(w, 't-tl01-swe', labels, '2026-11-20T11:59:00.000Z', '2026-11-20T12:01:30.000Z');

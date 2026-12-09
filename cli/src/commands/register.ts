@@ -43,7 +43,7 @@ export function registerMessages(program: Command, print: (lines: string[]) => v
   ask.command('lead <text>').description('【ask-lead】repo の担当が、Tech Lead 担当に問いを送る（答えは【notify】で来る）')
     .requiredOption('--waiting-for <何を>', '状態に出す、待っている物')
     .action(async (text: string, options: { waitingFor: string }) => print(await askLead(createContext(), { text, ...options })));
-  ask.command('review').description('【ask-review】計画・提案のページか PR のレビューを頼む（Staff Engineer 担当へじかに届く。席が無ければ起こす。レビューは助言）')
+  ask.command('review').description('【ask-review】計画・提案のページか PR のレビューを頼む（Staff Engineer 担当へじかに届く。居なければ起こす。レビューは助言）')
     .requiredOption('--url <URL>', '見る物（置き場のページか PR の URL）。PR なら繰り返せる（PR ごとに頼み 1 件。依頼書と【ask-review】は 1 つ）', collect, [] as string[])
     .option('--focus <見てほしい所>', '特に見てほしい所')
     .option('--light', '軽い見方でよい（版上げ・CHANGELOG・文書・lock だけの差分）', false)

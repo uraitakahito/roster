@@ -16,7 +16,7 @@ import { BRIEF, world } from './helpers.ts';
 
 const SE = { role: 'software-engineer', title: '計画と実装', brief: BRIEF, wait: 0 } as const;
 
-/** 席に付く、メッセージを渡す hook（guardSettings）。待つ命令は背景で動く。 */
+/** 担当に付く、メッセージを渡す hook（guardSettings）。待つ命令は背景で動く。 */
 const WAITING = { type: 'command', async: true, asyncRewake: true, timeout: 86400, command: '/r/cli/bin/roster mail wait' };
 const GATE = [{ matcher: 'Bash', hooks: [{ type: 'command', command: '/r/cli/bin/roster mail gate' }] }];
 const MAIL_HOOKS = { PostToolUse: GATE, PostToolUseFailure: GATE, Stop: [{ hooks: [WAITING] }], UserPromptSubmit: [{ hooks: [{ type: 'command', command: '/r/cli/bin/roster mail prompt' }] }] };
@@ -68,7 +68,7 @@ describe('居場所の色', () => {
     for (const blue of ['Blue', 'Navy', 'Indigo', 'Aqua', 'Teal', 'Charcoal']) expect(colors).not.toContain(blue);
   });
 
-  test('roster assign は、起こした席に役割の色を付ける', async () => {
+  test('roster assign は、起こした担当に役割の色を付ける', async () => {
     const w = world();
     await assign(w.tpm, 't-x7k2', SE);
     await assign(w.tpm, 'devops', { role: 'devops-engineer', wait: 0 });
@@ -88,7 +88,7 @@ describe('居場所の色', () => {
     expect(said).toContain(`依頼書: ${BRIEF}`);
   });
 
-  test('担当も、名乗る時に自分の居場所に役割の色を付け直す（起こす時に付けられなかった席・前から居る席）', async () => {
+  test('担当も、名乗る時に自分の居場所に役割の色を付け直す（起こす時に付けられなかった担当・前から居る担当）', async () => {
     const w = world();
     await hello(w.tpm);
     await assign(w.tpm, 't-x7k2', SE);
@@ -111,10 +111,10 @@ describe('居場所の色', () => {
 });
 
 describe('assign', () => {
-  test('Auditor の席は、TPM 担当の roster assign では起こせない（役割でも Key でも）', async () => {
+  test('Auditor は、TPM 担当の roster assign では起こせない（役割でも Key でも）', async () => {
     const w = world();
-    await expect(assign(w.tpm, 't-x7k2', { role: 'auditor', wait: 0 })).rejects.toThrow(/Auditor の席（Key audit）は、Product Manager が roster audit start で起こします/);
-    await expect(assign(w.tpm, 'audit', { ...SE })).rejects.toThrow(/Auditor の席（Key audit）は、Product Manager が roster audit start で起こします/);
+    await expect(assign(w.tpm, 't-x7k2', { role: 'auditor', wait: 0 })).rejects.toThrow(/Auditor（Key audit）は、Product Manager が roster audit start で起こします/);
+    await expect(assign(w.tpm, 'audit', { ...SE })).rejects.toThrow(/Auditor（Key audit）は、Product Manager が roster audit start で起こします/);
     expect(await roles(w.tpm)).toEqual(['名簿: 担当はいない']);
     expect(w.wire.seats()).toEqual([]);
   });
@@ -388,7 +388,7 @@ describe('inbox', () => {
     expect(await inboxNow(w.tpm)).toEqual(['まだ届いていないメッセージは無い']);
     w.hold('tpm');
     await w.send('tpm', 'Technical Program Manager', '【brief】u');
-    // TPM 担当が名乗る前（roster の席でない session）は、出すだけ（見せたとは覚えない）。
+    // TPM 担当が名乗る前（roster の担当でない session）は、出すだけ（見せたとは覚えない）。
     const peeked = ['--- Technical Program Manager（id m1）', '【brief】u', '--- ここまで（出しただけ。届いたとは記録していない。hook が、この後で渡す）'];
     expect(await inboxNow(w.tpm)).toEqual(peeked);
     expect(await inboxNow(w.tpm)).toEqual(peeked);
@@ -398,7 +398,7 @@ describe('inbox', () => {
     expect(await inboxNow(w.tpm)).toEqual(['まだ届いていないメッセージは無い']);
   });
 
-  test('roster の席でない session（TPM 担当が名乗っていない居場所）では、送る前の検査をしない（TPM 担当宛ての物に、見せたの印を付けない）', async () => {
+  test('roster の担当でない session（TPM 担当が名乗っていない居場所）では、送る前の検査をしない（TPM 担当宛ての物に、見せたの印を付けない）', async () => {
     const w = world();
     w.hold('tpm');
     await w.send('tpm', 'SWE t-a3b4: x', '【ask-tpm】読んでほしい事');
@@ -409,7 +409,7 @@ describe('inbox', () => {
     await expect(assertRead(w.tpm, '相手')).rejects.toThrow(/まだ読んでいないメッセージが 1 件あります/);
   });
 
-  test('配りの口が応えない時は、決まりの字で止まり、席の状態に出す', async () => {
+  test('配りの口が応えない時は、決まりの字で止まり、担当の状態に出す', async () => {
     const w = world();
     const down = { ...w.tpm, mailroom: () => Promise.reject(new Error('timeout')) };
     await expect(inboxNow(down)).rejects.toThrow(/^メッセージキューが応えません。見ていません（timeout）/);
@@ -446,7 +446,7 @@ describe('roles と close', () => {
 });
 
 describe('道具の名を替えた後（t-6ydg）', () => {
-  test('起こす命令の --state は symlink を解いた path（古い在り処を通って起きた担当が起こす席も、新しい path を持つ）', async () => {
+  test('起こす命令の --state は symlink を解いた path（古い在り処を通って起きた担当が起こす担当も、新しい path を持つ）', async () => {
     const real = realpathSync(mkdtempSync(join(tmpdir(), 'roster-real-state-')));
     const link = join(realpathSync(mkdtempSync(join(tmpdir(), 'roster-link-'))), 'old-state');
     symlinkSync(real, link);
@@ -500,7 +500,7 @@ describe('run-role', () => {
     expect(JSON.parse(claudeArgs(record, '/r')[1] ?? '')).not.toHaveProperty('permissions');
   });
 
-  test('Auditor の席の hook は、file を書き替える道具も見て、session の始まりに印を書く。最初の入力は名乗るだけ', () => {
+  test('Auditor の hook は、file を書き替える道具も見て、session の始まりに印を書く。最初の入力は名乗るだけ', () => {
     const args = claudeArgs({ key: 'audit', role: 'auditor', title: 'Audit', cwd: '/p', addDirs: ['/r/skill-sets/core'], ...ROLES.auditor.defaults }, '/r');
     expect(JSON.parse(args[1] ?? '')).toEqual({
       hooks: {

@@ -298,7 +298,7 @@ describe('送る前の検査（自分が名乗っている session）', () => {
       await expect(askTpm(w.se, ask)).rejects.toThrow(/直前に、hook がメッセージを渡しました/);
     });
 
-    test('設定に messages を書いていない席でも、同じく止める。名乗りが効いていない session では、この検査を通らない', async () => {
+    test('設定に messages を書いていない担当でも、同じく止める。名乗りが効いていない session では、この検査を通らない', async () => {
       const w = await natsWorld({});
       recordDelivered(w.se, 'm-1', 't-x7k2', 'gate', undefined, 's-200');
       w.pass(1000);

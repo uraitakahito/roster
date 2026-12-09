@@ -177,7 +177,7 @@ describe('MCP の server につながらない時の警告（設定の mcp 欄�
   });
 });
 
-describe('許した席にだけ渡す MCP の server（optIn）と、守る file（protect）', () => {
+describe('許した担当にだけ渡す MCP の server（optIn）と、守る file（protect）', () => {
   /** 動いたら印の file を書く headersHelper を、world の project の bin に置く（動いたかを見るため）。 */
   const helperIn = (w: World, name: string): string => {
     mkdirSync(join(w.project, 'bin'), { recursive: true });
@@ -198,7 +198,7 @@ describe('許した席にだけ渡す MCP の server（optIn）と、守る file
     await expect(assign(w.tpm, 't-x7k2', { ...SE, mcp: ['nope'] })).rejects.toThrow(/optIn の server だけです: nope/);
     await expect(assign(w.tpm, 't-x7k2', { ...SE, role: 'staff-engineer', mcp: ['om-write'] })).rejects.toThrow(/--mcp は、課題の担当/);
     const lines = await assign(w.tpm, 't-x7k2', { ...SE, mcp: ['om-write'] });
-    expect(lines).toContain('書く MCP: om-write（許した。この席にだけ渡す）');
+    expect(lines).toContain('書く MCP: om-write（許した。この担当にだけ渡す）');
     expect(requireRole(w.tpm, 't-x7k2').mcp).toEqual(['om-write']);
   });
 
@@ -210,7 +210,7 @@ describe('許した席にだけ渡す MCP の server（optIn）と、守る file
     expect(requireRole(w.tpm, 't-x7k2').mcp).toEqual(['om-write']);
   });
 
-  test('許した席の hello は書く側も確かめて 1 行を出す。許していない席と TPM 担当と roster start は、書く側の headersHelper を動かさない', async () => {
+  test('許した担当の hello は書く側も確かめて 1 行を出す。許していない担当と TPM 担当と roster start は、書く側の headersHelper を動かさない', async () => {
     const w = world(config);
     const readRan = helperIn(w, 'read');
     const writeRan = helperIn(w, 'write');
@@ -228,7 +228,7 @@ describe('許した席にだけ渡す MCP の server（optIn）と、守る file
     expect(existsSync(writeRan)).toBe(true);
   });
 
-  test('許した名が設定から消えても、席は名乗れて、渡していないと 1 行で知らせる', async () => {
+  test('許した名が設定から消えても、担当は名乗れて、渡していないと 1 行で知らせる', async () => {
     const w = world(config);
     const tpm = tpmSeat(w);
     await hello(tpm);
@@ -277,7 +277,7 @@ describe('castlist を設定していない時の警告', () => {
     const file = join(w.project, '.claude', 'roles', 'config.jsonc');
     rmSync(file);
     const { alert } = await startTpm(withConfig(w.tpm));
-    expect(alert).toContain(`  ${file} が無いので、この project の席は castlist に何も送りません（callboard の相関図に出ません）。`);
+    expect(alert).toContain(`  ${file} が無いので、この project の担当は castlist に何も送りません（callboard の相関図に出ません）。`);
     expect(alert).toContain('  作って書く 1 行: { "castlist": "http://127.0.0.1:8802" }');
   });
 
@@ -507,7 +507,7 @@ describe('課題の担当が roster ask review で起こした Staff Engineer �
     expect(staff.launchedBy).toBe(`claude.session:${SID}`);
   });
 
-  test('頼みは、渡した担当の起こしの id を持つ。席が落ちて起こし直すと、返っていない頼みは新しい回の id になり「席が見ている」（t-9tac。review-1 の指摘 4）', async () => {
+  test('頼みは、渡した担当の起こしの id を持つ。Staff Engineer 担当が落ちて起こし直すと、返っていない頼みは新しい回の id になり「Staff Engineer 担当が見ている」（t-9tac。review-1 の指摘 4）', async () => {
     const { w } = await launched();
     const se = { ...seat(w, 't-x7k2', SID), root: staffRoot() };
     await sessionStart(se, startInput('startup', SID));
@@ -520,7 +520,7 @@ describe('課題の担当が roster ask review で起こした Staff Engineer �
     const second = requireRole(w.tpm, 't-x7k2.staff');
     expect(second.launch).not.toBe(first.launch);
     expect(readReviews(w.tpm).map(r => r.launch)).toEqual([second.launch, second.launch]);
-    expect(reviewList(w.tpm, { key: 't-x7k2' }).slice(0, 2).map(l => l.split('  ')[2])).toEqual(['まだ（席が見ている）', 'まだ（席が見ている）']);
+    expect(reviewList(w.tpm, { key: 't-x7k2' }).slice(0, 2).map(l => l.split('  ')[2])).toEqual(['まだ（Staff Engineer 担当が見ている）', 'まだ（Staff Engineer 担当が見ている）']);
   });
 });
 
@@ -782,7 +782,7 @@ describe('hook の settings', () => {
     expect(hooks(role).Stop?.flatMap(g => g.hooks.map(x => x.command))).toEqual(commands);
   });
 
-  test('Auditor の席は、始まりに roster audit fresh も呼ぶ', () => {
+  test('Auditor は、始まりに roster audit fresh も呼ぶ', () => {
     expect(hooks('auditor').SessionStart?.flatMap(g => g.hooks.map(x => x.command))).toEqual(['/r/cli/bin/roster audit fresh', '/r/cli/bin/roster castlist session-start', '/r/cli/bin/roster mail claim', '/r/cli/bin/roster mail wait']);
   });
 });

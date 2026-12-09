@@ -1,4 +1,4 @@
-// Staff Engineer 担当（課題ごとの、読むだけの席）: 名簿の Key・起こし方・閉じ方・打てない命令・ページの置き先・castlist の名。
+// Staff Engineer 担当（課題ごとの、読むだけの担当）: 名簿の Key・起こし方・閉じ方・打てない命令・ページの置き先・castlist の名。
 import { existsSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { placeDir } from '../src/review-place.ts';
 import { tmpdir } from 'node:os';
@@ -32,7 +32,7 @@ async function started(config: Record<string, unknown> = {}, issue?: string): Pr
   await assign(tpm, 'AI-8', { ...SE, ...(issue === undefined ? {} : { issue }) });
   const se = w.role('AI-8', 'file:1');
   await hello(se);
-  // 返っていないレビューの頼みが 1 つある（席はまだ無い。TPM 担当の roster assign --role staff-engineer は、この形の担当を起こす）。
+  // 返っていないレビューの頼みが 1 つある（Staff Engineer 担当はまだ居ない。TPM 担当の roster assign --role staff-engineer は、この形の担当を起こす）。
   addReview(tpm, { key: 'AI-8', url: PLAN, by: 'SWE AI-8: 計画と実装' });
   return { ...w, tpm, se };
 }
@@ -47,7 +47,7 @@ async function reviewed(config: Record<string, unknown> = {}, issue?: string): P
   return { ...w, staff };
 }
 
-/** 席に付く、メッセージを渡す hook（guardSettings）。待つ命令は背景で動く。 */
+/** 担当に付く、メッセージを渡す hook（guardSettings）。待つ命令は背景で動く。 */
 const WAITING = { type: 'command', async: true, asyncRewake: true, timeout: 86400, command: '/r/cli/bin/roster mail wait' };
 const GATE = [{ matcher: 'Bash', hooks: [{ type: 'command', command: '/r/cli/bin/roster mail gate' }] }];
 const MAIL_HOOKS = { PostToolUse: GATE, PostToolUseFailure: GATE, Stop: [{ hooks: [WAITING] }], UserPromptSubmit: [{ hooks: [{ type: 'command', command: '/r/cli/bin/roster mail prompt' }] }] };
@@ -121,7 +121,7 @@ describe('roster assign --role staff-engineer', () => {
     expect(w.wire.seats().map(s => s.address)).toEqual(['file:1']);
   });
 
-  test('席の hook は、file を書き替える道具も見る。audit fresh は呼ばない。最初の入力は /staff-engineer', () => {
+  test('Staff Engineer 担当の hook は、file を書き替える道具も見る。audit fresh は呼ばない。最初の入力は /staff-engineer', () => {
     const args = claudeArgs({ key: 'AI-8.staff', subject: 'AI-8', role: 'staff-engineer', title: 'Staff AI-8', cwd: '/p', addDirs: ['/r/skill-sets/core'], ...ROLES['staff-engineer'].defaults }, '/r');
     expect(JSON.parse(args[1] ?? '')).toEqual({
       hooks: {
@@ -206,7 +206,7 @@ describe('Staff Engineer 担当のページ', () => {
 });
 
 describe('castlist の名', () => {
-  test('接頭辞は <課題の Key>-staff。ラベルの Key は名簿の Key（席を 1 つに決めるため）', async () => {
+  test('接頭辞は <課題の Key>-staff。ラベルの Key は名簿の Key（担当を 1 人に決めるため）', async () => {
     expect(seatPrefix('AI-8', 'staff-engineer')).toBe('ai-8-staff');
     const w = await reviewed();
     expect(seatOf(w.staff)).toEqual({ prefix: 'ai-8-staff', role: 'staff-engineer', key: 'AI-8.staff', subject: 'AI-8' });
@@ -219,8 +219,8 @@ describe('時系列のページ', () => {
     const w = await reviewed();
     await askTpm(w.se, { text: '案で迷う', waitingFor: '案' });
     await askTpm(w.staff, { text: '見る物が読めない', waitingFor: '見る物' });
-    const whats = (key: string): string[] => collect(w.tpm, key).filter(e => e.kind === 'メッセージ').map(e => `${e.who}: ${e.what.split('（id')[0] ?? ''}（席 ${e.seat ?? ''}）`);
-    expect(whats('AI-8').filter(l => !l.includes('【ask-review】') && !l.includes('【brief】'))).toEqual(['SWE AI-8: 計画と実装: 【ask-tpm】案で迷う（席 AI-8）', 'レビュー AI-8: 計画 plan-1: 【ask-tpm】見る物が読めない（席 AI-8.staff）']);
-    expect(whats('AI-8.staff')).toEqual(['レビュー AI-8: 計画 plan-1: 【ask-tpm】見る物が読めない（席 AI-8.staff）']);
+    const whats = (key: string): string[] => collect(w.tpm, key).filter(e => e.kind === 'メッセージ').map(e => `${e.who}: ${e.what.split('（id')[0] ?? ''}（担当 ${e.seat ?? ''}）`);
+    expect(whats('AI-8').filter(l => !l.includes('【ask-review】') && !l.includes('【brief】'))).toEqual(['SWE AI-8: 計画と実装: 【ask-tpm】案で迷う（担当 AI-8）', 'レビュー AI-8: 計画 plan-1: 【ask-tpm】見る物が読めない（担当 AI-8.staff）']);
+    expect(whats('AI-8.staff')).toEqual(['レビュー AI-8: 計画 plan-1: 【ask-tpm】見る物が読めない（担当 AI-8.staff）']);
   });
 });

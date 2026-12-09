@@ -159,7 +159,7 @@ function infraRecords(ctx: Pick<Context, 'state'>): Array<InfraRecord & { words:
 /**
  * 止まっている container の注（t-5x4n）: この project の infra.jsonl で、その container を名指した最後の起こす・止める手が止める手（container stop・kill）なら、止めた時刻と担当を添える。
  * 記録が無い・最後が起こす手なら、手入れで止めた物ではないので注を出さない（PC の再起動の後などに、みなに注が付いて、まとめて起こすのをためらわせないため）。
- * 読むのはこの project の状態の folder の記録だけ（ほかの project の席が止めた物には付かない。docs の運用に書いた。review-1 の指摘 4）。
+ * 読むのはこの project の状態の folder の記録だけ（ほかの project の担当が止めた物には付かない。docs の運用に書いた。review-1 の指摘 4）。
  */
 export function stoppedNote(ctx: Pick<Context, 'state'>, name: string): string | undefined {
   const last = infraRecords(ctx)

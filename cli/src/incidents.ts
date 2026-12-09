@@ -1,5 +1,5 @@
 // 台帳: 思わぬ出来事（信頼性・安全性・効率性が落ちた時）を 1 件 1 ファイルで覚える。
-// 機械に 1 つ: 状態の folder の親（~/.local/state/roster）の ledger/incidents/<番号>.jsonc。どの project の席も同じ台帳に書き、件は project の欄を持つ（AI-61）。
+// 機械に 1 つ: 状態の folder の親（~/.local/state/roster）の ledger/incidents/<番号>.jsonc。どの project の担当も同じ台帳に書き、件は project の欄を持つ（AI-61）。
 // 前は project ごとの状態の folder の incidents/ にあった。roster incident migrate が 1 度だけ ledger/ に移す（ledger-migrate.ts）。
 // 書くのは事実だけ（何が起きたか）。原因は、後で監査の担当が調べる。中身は roster を動かす機械の外に写さない。
 import { basename, dirname, join } from 'node:path';
@@ -220,7 +220,7 @@ export function oldNumber(ctx: Pick<Context, 'state'>, value: string): number | 
 export const writeIncident = (ctx: Pick<Context, 'state'>, incident: Incident): void => ledger(ctx).write(fileOf(incident.n), incident);
 
 /**
- * 扱いを決める（tag・振る・調べない・済み）のは、件の project の TPM 担当か Auditor だけ。ほかの project の席なら止める。
+ * 扱いを決める（tag・振る・調べない・済み）のは、件の project の TPM 担当か Auditor だけ。ほかの project の担当なら止める。
  * Auditor は 1 つの project でだけ起こす決まりなので、どの project の件も決められる。
  */
 export function requireOwnIncident(ctx: Pick<Context, 'state' | 'env'>, incidents: Incident[], isAuditor: boolean): void {

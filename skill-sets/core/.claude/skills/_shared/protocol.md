@@ -85,7 +85,7 @@ Auditor（監査の担当。Product Manager が起こす `Audit` の席）だけ
   - Tech Lead 担当の答えを待つ（repo の席）: `roster wait lead "<何を>"`（`回答待ち(Lead): <何を>`）
   - 待つ時間に限りがあれば添える: `roster wait tpm "merge（14:30 まで）"`
 - `roster wait` は打った時刻も覚える。Product Manager への通知のバナーは、TPM 担当が**その回に** `roster wait pm` を打って手を止めた時に出る（設定は docs の「設定」の「通知のバナー」）。
-- やりとりの命令は、メッセージを送った後の待ちも出す（`roster ask …` は回答待ち、`roster ask review` は `回答待ち(レビュー): <見る物>`、`roster report done` は `回答待ち(TPM): 次の依頼`、`roster report end` は `回答待ち(TPM): workspace を閉じる`。repo の席では、`回答待ち(Lead): 次の依頼`・`回答待ち(Lead): 席を閉じる`）。答えが来たら `roster wait work "<段>"` に戻す。
+- やりとりの命令は、メッセージを送った後の待ちも出す（`roster ask …` は回答待ち、`roster ask review` は `回答待ち(レビュー): <見る物>`、`roster report done` は `回答待ち(TPM): 次の依頼`、`roster report end` は `回答待ち(TPM): workspace を閉じる`。repo の席では、`回答待ち(Lead): 次の依頼`・`回答待ち(Lead): 担当を閉じる`）。答えが来たら `roster wait work "<段>"` に戻す。
 - **`/model`・`/effort` は打たない**（新しい session の既定まで書き換わる）。model と effort は起動の旗で決まる。
 
 ## 記録

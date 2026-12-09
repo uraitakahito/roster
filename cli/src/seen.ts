@@ -36,7 +36,7 @@ export function readShown(ctx: Context, address: string): Shown[] {
  * - shown: 送る前の検査・roster inbox が命令の結果に本文を出した時刻（渡した記録の output。届いたには数えない）。
  *   古い行では、roster が受け手に本文を見せた時刻（shown/。時刻の無い前の版の項目は、検査用では送った時刻、記録用では使わない）
  * - legacy: 前の版が送った時に「届いた」と書いた行（送った時刻）
- * - assumed: 古い行で、時刻がどこにも無いので、送った時刻に倒した物（受け手の席は、もう残っていない。止めすぎない側）
+ * - assumed: 古い行で、時刻がどこにも無いので、送った時刻に倒した物（受け手の担当は、もう残っていない。止めすぎない側）
  */
 export interface Seen {
   at: string
@@ -79,7 +79,7 @@ const earliest = (candidates: (Seen | undefined)[]): Seen | undefined =>
  * 担当を起こす時の頼みの行（carrier が launch）も、下の古い行の道で読む（live で読む依頼書の数えと送る前の検査は、その行を先に飛ばす）。
  * 古い行（carrier の無い行。前の版で cmux が運んだ物）は、配った時刻（道具の記録の写しの deliveries.jsonl。無ければ前の版の行の delivered:true）と、
  * 見せた時刻（shown/ の受け手の file）の早い方。どれも、もう増えない古い記録（読むだけ。連携の道具には聞かない）。
- * どれも無い時は、live（送る前の検査と依頼書の数え）なら送った時刻に倒す（assumed。古い行の受け手の席は、もう残っていない）。
+ * どれも無い時は、live（送る前の検査と依頼書の数え）なら送った時刻に倒す（assumed。古い行の受け手の担当は、もう残っていない）。
  * live でない（時系列）なら undefined（分からない）。
  * file は口を作る時に 1 度だけ読み、shown/ は宛先ごとに 1 度だけ読む。
  */

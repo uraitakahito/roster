@@ -1,7 +1,7 @@
 // 返事の先（Sent の replyTo）を、返事を送る命令が自分で引いて付ける（t-sf5x 段 1）。
 // 旗（--reply-to）を打った時にだけ付く作りでは、返事の 96% に先が無かった。頼みは送った記録（log.jsonl）と頼みの記録（reviews/）から引く。
 // 担当を起こす時の頼み（最初の依頼書・Staff Engineer 担当を起こす時のレビューの頼み）は、メッセージとしては送らず、印（launch）の行で残す（段 2）。
-// legacy は、行を書く前の版で起こした席の形（行が無い）。読み方（数えを崩さない・id を借りる）は、その形に行を手で足して見る。
+// legacy は、行を書く前の版で起こした担当の形（行が無い）。読み方（数えを崩さない・id を借りる）は、その形に行を手で足して見る。
 import { mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -50,7 +50,7 @@ const rows = (w: World, heading: HeadingId): Sent[] => log(w).filter(l => l.head
 /** 担当を起こす時の頼みの行（古い順）。 */
 const launches = (w: World, heading: HeadingId): Sent[] => log(w).filter(l => l.heading === heading && l.launch === true);
 
-/** 行を書く前の版で起こした席の形: started から、担当を起こす時の頼みの行を除いた世界。 */
+/** 行を書く前の版で起こした担当の形: started から、担当を起こす時の頼みの行を除いた世界。 */
 async function legacy(): Promise<Seats> {
   const w = await started();
   writeFileSync(join(w.tpm.state.dir, 'log.jsonl'), log(w).filter(l => l.launch !== true).map(l => `${JSON.stringify(l)}\n`).join(''));
@@ -110,7 +110,7 @@ describe('【done】の返事の先は、済ませる依頼書', () => {
     await assign(w.tpm, KEY, { role: 'software-engineer', brief: B(3), wait: 0, after: true });
     await reportDone(w.se, { ...DONE, summary: 'みな', briefs: ['brief-1', 'brief-2', 'brief-3'] });
     expect(last(w, 'done')?.replyTo).toBe(idOf(launches(w, 'brief')[0]));
-    // 前の版で起こした席（最初の依頼書に行が無い）は、id の分かるいちばん古い物
+    // 前の版で起こした担当（最初の依頼書に行が無い）は、id の分かるいちばん古い物
     const u = await legacy();
     await assign(u.tpm, KEY, { role: 'software-engineer', brief: B(2), wait: 0, after: true });
     await reportDone(u.se, { ...DONE, summary: '1 と 2', briefs: ['brief-1', 'brief-2'] });
@@ -254,7 +254,7 @@ describe('頼みが前の頼みを閉じる時も、先を付ける', () => {
 });
 
 describe('【review】の返事の先は、頼みを渡した【ask-review】', () => {
-  test('担当を起こした時の頼みは、印の行で残り、最初の判定がそれを先にする。席が居る時の頼みは、送った id を頼みの記録に書き、判定がそれを先にする', async () => {
+  test('担当を起こした時の頼みは、印の行で残り、最初の判定がそれを先にする。担当が居る時の頼みは、送った id を頼みの記録に書き、判定がそれを先にする', async () => {
     const w = await started();
     const plan = await w.put(w.se, 'plan');
     await askReview(w.se, { url: plan, wait: 0 });
@@ -297,7 +297,7 @@ describe('返っていない頼みのまま、Staff Engineer 担当を起こし�
     expect(last(w, 'review')?.replyTo).toBe(idOf(second));
   });
 
-  test('行を書けなくても席は起こし、書けなかった事を結果に 1 行出す', async () => {
+  test('行を書けなくても担当は起こし、書けなかった事を結果に 1 行出す', async () => {
     const w = world();
     await hello(w.tpm, TPM);
     const append = w.tpm.state.append.bind(w.tpm.state);
@@ -309,7 +309,7 @@ describe('返っていない頼みのまま、Staff Engineer 担当を起こし�
     });
     const out = await assign({ ...w.tpm, state }, KEY, { role: 'software-engineer', title: '計画と実装', brief: BRIEF, wait: 0 });
     expect(out[0]).toMatch(/^起こした: /);
-    expect(out).toContain('起こす時に渡した頼みを、送った記録に残せなかった（席は起こした。その返事は、返事の先を持たない）: 書けない');
+    expect(out).toContain('起こす時に渡した頼みを、送った記録に残せなかった（担当は起こした。その返事は、返事の先を持たない）: 書けない');
   });
 });
 

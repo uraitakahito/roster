@@ -31,7 +31,7 @@ describe('台帳に書く', () => {
       '台帳に書いた: #3 [重い] 安全性 AI-21 11-20 12:00「画面の操作を頼んだ」 tag: 権限・pm-hand msg: m-1',
       '権限: これで 3 件目（前: #1 t-8zuk・#2 t-3m36）',
       'pm-hand: 初めて',
-      '重い件: すぐ Product Manager に伝える（監査を呼ぶなら、Audit の席で /audit <番号>）',
+      '重い件: すぐ Product Manager に伝える（監査を呼ぶなら、Audit の居場所で /audit <番号>）',
     ]);
     expect(readIncidents(w.tpm)[2]).toEqual({ n: 3, at: '2026-11-20T12:00:00.000Z', project: projectName(w.tpm), key: 'AI-21', by: 'tpm', role: 'tpm', source: 'add', type: 'safety', text: '画面の操作を頼んだ', tags: ['権限', 'pm-hand'], msg: 'm-1', severe: true, status: 'open' });
   });
@@ -138,9 +138,9 @@ describe('台帳に書く', () => {
       '台帳の件に寄せた（打ち直し。新しい件にしない）: #1 PM の手 tpm 11-20 12:00「/tpm の呼び直しと最初の監査」 tag: pm-hand',
     ]);
     // 言い替えた打ち直しは、後ろに足す。もう 1 度でも同じ件
-    wait(w.tpm, 'pm', '最初の監査（Audit の席で /audit）', { hand: true });
-    wait(w.tpm, 'pm', '最初の監査（Audit の席で /audit）', { hand: true });
-    expect(readIncidents(w.tpm).map(i => i.text)).toEqual(['/tpm の呼び直しと最初の監査 ／ 打ち直し: 最初の監査（Audit の席で /audit）']);
+    wait(w.tpm, 'pm', '最初の監査（Audit の居場所で /audit）', { hand: true });
+    wait(w.tpm, 'pm', '最初の監査（Audit の居場所で /audit）', { hand: true });
+    expect(readIncidents(w.tpm).map(i => i.text)).toEqual(['/tpm の呼び直しと最初の監査 ／ 打ち直し: 最初の監査（Audit の居場所で /audit）']);
     // 間に別の wait を挟んだら、新しい頼み
     wait(w.tpm, 'work', '答えを担当に送る');
     wait(w.tpm, 'pm', 'GitHub の画面で設定を替える', { hand: true });

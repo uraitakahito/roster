@@ -79,7 +79,7 @@ describe('送りの記録に、送り手と届く担当を書く', () => {
   });
 });
 
-describe('届け違いの hook の命令（前の版が起こした席のために残す）と、返った物を読む命令', () => {
+describe('届け違いの hook の命令（前の版が起こした担当のために残す）と、返った物を読む命令', () => {
   test('roster returned check は、何もせず・何も出さずに 0 で終わる（設定が誤っていても・状態の folder も作らない）', () => {
     for (const config of [{ transport: 'file' }, { transport: 'file', messages: 'cmux' }]) {
       const dir = realpathSync(mkdtempSync(join(tmpdir(), 'roster-returned-cli-')));

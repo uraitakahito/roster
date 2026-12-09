@@ -155,7 +155,7 @@ export function claimNamed(ctx: Context, name: Recipient): Claim | undefined {
 
 /**
  * その担当の、効いている名乗り。受け手の名（recipientName）の file を読む。
- * 起こした回の分からない担当（castlist を設定していない project の席）は、Key だけの名。TPM 担当は、起こした回に依らず 1 つの名。
+ * 起こした回の分からない担当（castlist を設定していない project の担当）は、Key だけの名。TPM 担当は、起こした回に依らず 1 つの名。
  */
 export function claimOf(ctx: Context, party: Party): Claim | undefined {
   try {

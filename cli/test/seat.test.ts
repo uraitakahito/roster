@@ -11,7 +11,7 @@ import { BRIEF, world, type World } from './helpers.ts';
 
 const SEAT = { brief: BRIEF, wait: 0 } as const;
 
-/** Tech Lead 担当（AI-36・file:1）が名乗った所まで。seats は、渡す席の数の上限（無ければ渡さない）。 */
+/** Tech Lead 担当（AI-36・file:1）が名乗った所まで。seats は、渡す repo の担当の数の上限（無ければ渡さない）。 */
 async function led(seats?: number): Promise<World & { lead: World['tpm'] }> {
   const w = world();
   await hello(w.tpm);
@@ -22,7 +22,7 @@ async function led(seats?: number): Promise<World & { lead: World['tpm'] }> {
 }
 
 describe('roster seat add（Tech Lead 担当が repo の担当を起こす）', () => {
-  test('名簿に <課題の Key>.<名> の行（Software Engineer 担当・親の課題つき）を書き、担当を起こす。席は名乗りで依頼書を受ける', async () => {
+  test('名簿に <課題の Key>.<名> の行（Software Engineer 担当・親の課題つき）を書き、担当を起こす。起こした担当は名乗りで依頼書を受ける', async () => {
     const w = await led(2);
     const out = await seatAdd(w.lead, 'pagetray', { ...SEAT, title: 'server' });
     expect(out).toEqual(['起こした: SWE AI-36 pagetray: server（file:2・Opus 5.5 · medium）', `folder: ${w.project}`, '名簿の Key: AI-36.pagetray', '名乗り（roster hello）は待っていない']);
@@ -48,7 +48,7 @@ describe('roster seat add（Tech Lead 担当が repo の担当を起こす）', 
     expect(readRole(w.tpm, 'AI-36.roster')).toMatchObject({ issue: 'AI-36', cwd: '/tmp' });
   });
 
-  test('課題の写しは、Tech Lead 担当が受けた物（か、作らなかった訳）をそのまま渡す。席ごとに写し直さない', async () => {
+  test('課題の写しは、Tech Lead 担当が受けた物（か、作らなかった訳）をそのまま渡す。担当ごとに写し直さない', async () => {
     const w = await led(2);
     const page = readRole(w.tpm, 'AI-36')?.issuePage;
     expect(page).toMatch(/\/AI-36\/issue-1\.html$/);
@@ -67,10 +67,10 @@ describe('roster seat add（Tech Lead 担当が repo の担当を起こす）', 
     expect(await hello(skipped.role('AI-36.pagetray', 'file:2'))).toContain('課題の写し: 無し（Jira の認証が切れている）');
   });
 
-  test('上限を超える分は断る。数えるのは今の名簿に居る repo の担当で、落ちた席を同じ名で起こし直すのは数えない', async () => {
+  test('上限を超える分は断る。数えるのは今の名簿に居る repo の担当で、落ちた担当を同じ名で起こし直すのは数えない', async () => {
     const w = await led(1);
     await seatAdd(w.lead, 'pagetray', SEAT);
-    await expect(seatAdd(w.lead, 'castlist', SEAT)).rejects.toThrow(/^repo の担当は 1 つまでです（今: AI-36\.pagetray）。起こしていません/);
+    await expect(seatAdd(w.lead, 'castlist', SEAT)).rejects.toThrow(/^repo の担当は 1 人までです（今: AI-36\.pagetray）。起こしていません/);
     expect(repoSeats(w.tpm, 'AI-36').map(r => r.key)).toEqual(['AI-36.pagetray']);
     w.wire.close('file:2');
     expect((await seatAdd(w.lead, 'pagetray', SEAT))[0]).toMatch(/^起こし直した: SWE AI-36 pagetray: 課題（file:3/);
@@ -92,14 +92,14 @@ describe('roster seat add（Tech Lead 担当が repo の担当を起こす）', 
     expect((await seatAdd(w.lead, 'castlist', SEAT))[0]).toMatch(/^起こした: SWE AI-36 castlist/);
   });
 
-  test('断る: 上限が渡されていない・もう居る席・名の形・名 staff・Tech Lead 担当でない者', async () => {
+  test('断る: 上限が渡されていない・もう居る担当・名の形・名 staff・Tech Lead 担当でない者', async () => {
     const bare = await led();
     await expect(seatAdd(bare.lead, 'pagetray', SEAT)).rejects.toThrow(/上限が、まだ渡されていません。起こしていません。roster ask tpm/);
     const w = await led(3);
     await seatAdd(w.lead, 'pagetray', SEAT);
-    await expect(seatAdd(w.lead, 'pagetray', SEAT)).rejects.toThrow(/^AI-36\.pagetray の席は、もう居ます（file:2）。起こしていません/);
-    await expect(seatAdd(w.lead, 'Page Tray', SEAT)).rejects.toThrow(/席の名は、英小文字・数字・- だけ/);
-    await expect(seatAdd(w.lead, 'staff', SEAT)).rejects.toThrow(/席の名 staff は使えません/);
+    await expect(seatAdd(w.lead, 'pagetray', SEAT)).rejects.toThrow(/^AI-36\.pagetray の担当は、もう居ます（file:2）。起こしていません/);
+    await expect(seatAdd(w.lead, 'Page Tray', SEAT)).rejects.toThrow(/repo の担当の名は、英小文字・数字・- だけ/);
+    await expect(seatAdd(w.lead, 'staff', SEAT)).rejects.toThrow(/repo の担当の名 staff は使えません/);
     await expect(seatAdd(w.role('AI-36.pagetray', 'file:2'), 'x', SEAT)).rejects.toThrow(/^roster seat add は Tech Lead 担当が打ちます.*Software Engineer 担当の session（AI-36\.pagetray）/);
     await expect(seatAdd(w.tpm, 'x', SEAT)).rejects.toThrow(/\$ROSTER_KEY がありません/);
     expect(allRoles(w.tpm).map(r => r.key).sort()).toEqual(['AI-36', 'AI-36.pagetray']);
@@ -128,7 +128,7 @@ describe('repo の担当と、TPM 担当の命令', () => {
     expect((await assign(w.tpm, 'web.app', { role: 'software-engineer', brief: BRIEF, wait: 0 }))[0]).toMatch(/^起こした: SWE web\.app/);
   });
 
-  test('roster assign は、動いている席と違う役割では振れない（依頼書が、役割を替えたつもりで今の席に届くのを止める）', async () => {
+  test('roster assign は、動いている担当と違う役割では振れない（依頼書が、役割を替えたつもりで今の担当に届くのを止める）', async () => {
     const w = await led(1);
     await expect(assign(w.tpm, 'AI-36', { role: 'software-engineer', brief: BRIEF, wait: 0 })).rejects.toThrow(/^AI-36 には、Tech Lead 担当がもう動いています（file:1）。--role software-engineer では起こせません・依頼書も送っていません/);
     expect(w.posted('file:1')).toEqual([]);
@@ -153,7 +153,7 @@ describe('repo の担当と、TPM 担当の命令', () => {
 });
 
 describe('roster seat close（Tech Lead 担当が repo の担当を閉じる）', () => {
-  test('片付けの終わり（【end】）を送っていない、居る席は閉じない。居場所の無い席は閉じる', async () => {
+  test('片付けの終わり（【end】）を送っていない、居る担当は閉じない。居場所の無い担当は閉じる', async () => {
     const w = await led(2);
     await seatAdd(w.lead, 'pagetray', SEAT);
     await expect(seatClose(w.lead, 'pagetray')).rejects.toThrow(/まだ片付けの終わり（【end】）を送っていません。閉じていません/);
@@ -163,7 +163,7 @@ describe('roster seat close（Tech Lead 担当が repo の担当を閉じる）'
     expect(readRole(w.tpm, 'AI-36.pagetray')).toBeUndefined();
   });
 
-  test('起こし直して、まだ名乗っていない席は、前の席の【end】では閉じない', async () => {
+  test('起こし直して、まだ名乗っていない担当は、前の回の【end】では閉じない', async () => {
     const w = await led(2);
     await seatAdd(w.lead, 'pagetray', SEAT);
     const old = w.role('AI-36.pagetray', 'file:2');
@@ -175,7 +175,7 @@ describe('roster seat close（Tech Lead 担当が repo の担当を閉じる）'
     await expect(seatClose(w.lead, 'pagetray')).rejects.toThrow(/まだ片付けの終わり（【end】）を送っていません/);
   });
 
-  test('その席の Staff Engineer 担当が残っていれば、一緒に閉じる', async () => {
+  test('その repo の担当を見る Staff Engineer 担当が残っていれば、一緒に閉じる', async () => {
     const w = await led(2);
     await seatAdd(w.lead, 'pagetray', SEAT);
     const seat = readRole(w.tpm, 'AI-36.pagetray')!;
@@ -185,22 +185,22 @@ describe('roster seat close（Tech Lead 担当が repo の担当を閉じる）'
     expect(allRoles(w.tpm).map(r => r.key)).toEqual(['AI-36']);
   });
 
-  test('【end】を送った席は閉じる', async () => {
+  test('【end】を送った担当は閉じる', async () => {
     const w = await led(2);
     await seatAdd(w.lead, 'pagetray', SEAT);
     const seat = w.role('AI-36.pagetray', 'file:2');
     await hello(seat);
-    // 片付けの指示（【dismiss】）を受けた席にする（指示を送る命令は、後の段で足す）。
+    // 片付けの指示（【dismiss】）を受けた担当にする（指示を送る命令は、後の段で足す）。
     writeRole(w.tpm, { ...readRole(w.tpm, 'AI-36.pagetray')!, dismissed: 'done' });
     await reportEnd(seat, { prs: [], removed: [], left: 'なし' });
     expect(await seatClose(w.lead, 'pagetray')).toEqual(['閉じた: SWE AI-36 pagetray: 課題（file:2）']);
     expect(w.wire.seats().map(s => s.address)).toEqual(['file:1']);
   });
 
-  test('断る: 名簿に無い席・別の課題の席・Tech Lead 担当でない者', async () => {
+  test('断る: 名簿に無い担当・別の課題の担当・Tech Lead 担当でない者', async () => {
     const w = await led(2);
     await seatAdd(w.lead, 'pagetray', SEAT);
-    await expect(seatClose(w.lead, 'castlist')).rejects.toThrow(/^AI-36\.castlist の席が名簿にいません/);
+    await expect(seatClose(w.lead, 'castlist')).rejects.toThrow(/^AI-36\.castlist の担当が名簿にいません/);
     await expect(seatClose(w.role('AI-36.pagetray', 'file:2'), 'pagetray')).rejects.toThrow(/^roster seat close は Tech Lead 担当が打ちます/);
   });
 });
@@ -222,7 +222,7 @@ describe('repo の担当の後始末', () => {
   const bodies = (w: World): string[] => w.calls.filter(c => c.args[1] === 'comment').map(c => c.options?.input ?? '');
   const closes = (w: World): number => w.calls.filter(c => c.args[1] === 'close').length;
 
-  test('repo の担当の【end】は課題を済みにしない。Tech Lead 担当の【end】で済みになる。repo の担当の記録の 1 行目には席の名が入る', async () => {
+  test('repo の担当の【end】は課題を済みにしない。Tech Lead 担当の【end】で済みになる。repo の担当の記録の 1 行目には repo の担当の名が入る', async () => {
     const w = await tracked();
     await reportDone(w.seat, { kind: 'result', summary: 'server を入れた', remaining: 'なし', decisions: 'なし', points: [] });
     const ended = await reportEnd(w.seat, { prs: [], removed: [], left: 'なし' });
@@ -264,7 +264,7 @@ describe('repo の担当の後始末', () => {
     expect(whats.some(t => t.includes('server を入れた'))).toBe(true);
   });
 
-  test('台帳での名は席ごと（<課題の Key>-<名>-swe）。親の課題の Key を subject に持つ', async () => {
+  test('台帳での名は担当ごと（<課題の Key>-<名>-swe）。親の課題の Key を subject に持つ', async () => {
     const w = await tracked();
     expect(seatOf(w.seat)).toEqual({ prefix: 'gh-12-pagetray-swe', role: 'software-engineer', key: 'gh-12.pagetray', subject: 'gh-12' });
     expect(seatOf(w.lead)).toEqual({ prefix: 'gh-12-lead', role: 'tech-lead', key: 'gh-12' });

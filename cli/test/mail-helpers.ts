@@ -24,7 +24,7 @@ export function claim(w: World, ctx: Context, pid: number): void {
 
 /**
  * TPM 担当が名乗り、t-x7k2 の Software Engineer 担当を起こして名乗らせた世界（どちらも、まだ「渡す hook を持つ」とは名乗っていない）。
- * 置かれた物を、席がすぐ受け取った事にはしない（world の handOver: false）。
+ * 置かれた物を、担当がすぐ受け取った事にはしない（world の handOver: false）。
  */
 export async function natsWorld(config: Record<string, unknown> = { messages: 'nats' }): Promise<World & { se: Context }> {
   const w = world(config, {}, {}, { handOver: false });

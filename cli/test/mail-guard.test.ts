@@ -1,4 +1,4 @@
-// 打つ前に止める守り（roster guard）への足しの試験（設定の messages が nats の席だけ）。
+// 打つ前に止める守り（roster guard）への足しの試験（設定の messages が nats の担当だけ）。
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -54,7 +54,7 @@ describe('subagent の中からの送る命令', () => {
     expect(await guard(w.se, bash(SEND))).toEqual({ allow: true });
   });
 
-  test('設定に messages を書いていない席でも、同じく止める', async () => {
+  test('設定に messages を書いていない担当でも、同じく止める', async () => {
     const w = await natsWorld({});
     expect(await guard(w.se, bash(SEND, { agent_id: 'agent-1' }))).toMatchObject({ allow: false });
   });

@@ -1,7 +1,7 @@
 // レビューの担当が、試験・build・動かして試す手を、使い捨ての container の中だけで流す（t-n4j9 の段 3。監査 audit-2 の R14）。
 // container に見せるのは、課題の場所の作業の木（/work）と、課題ごとの cache（/cache・cargo の取り込み物）だけ。git の folder・課題の担当の worktree・
 // 本体・home は見えない。network は専用の roster-review（段 0 の 5: default の container（置き場・NATS・builder）と手元の口に届かず、
-// npm・crates.io・GitHub には届く）。cache は課題の席どうしで共有しない（段 0 の 7: Apple の container の volume は同時に 2 つに付かず、
+// npm・crates.io・GitHub には届く）。cache は課題ごとのレビューの担当どうしで共有しない（段 0 の 7: Apple の container の volume は同時に 2 つに付かず、
 // host の folder の共有は cargo の lock が効かずに落ちた）。
 // container の命令は、名を字で書いて打つ（roster-review- の頭。共有の環境の決まり）。prune・system は使わない。
 import { createHash } from 'node:crypto';

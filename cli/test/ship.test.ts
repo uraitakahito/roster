@@ -42,7 +42,7 @@ function routeOf(args: string[]): keyof Answers | 'actions' | undefined {
   return undefined;
 }
 
-/** 頼み #1 が「よい」で H1 を見て、PR の head も H1 の席。answers で答えを替える。 */
+/** 頼み #1 が「よい」で H1 を見て、PR の head も H1 の担当。answers で答えを替える。 */
 function seat(answers: Answers = {}, review: Partial<Review> = {}, env: Record<string, string> = {}) {
   const w = world();
   const base = w.role('AI-41', 'file:swe');

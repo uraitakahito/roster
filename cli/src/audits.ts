@@ -1,4 +1,4 @@
-// 監査線の記録: Auditor の席と監査で起きたことを、状態の folder の audits.jsonl に 1 行 1 件で足す。
+// 監査線の記録: Auditor と監査で起きたことを、状態の folder の audits.jsonl に 1 行 1 件で足す。
 // 「前の報告の後に、新しい文脈で始めたか」の検査と、「前の監査から何日か」の 1 行と、答えの出ていない報告を、ここから読む。
 // 中身には報告の要点が入るので、ほかの記録と同じく、roster を動かす機械の外には写さない。
 import type { Context } from './context.ts';
@@ -21,7 +21,7 @@ export type AuditReport = Extract<AuditEvent, { kind: 'report' }>;
 /** 記録に足す物（時刻は命令が書く）。 */
 export type NewAuditEvent = AuditEvent extends infer E ? E extends AuditEvent ? Omit<E, 'at'> : never : never;
 
-/** 記録を書いた順に読む。まだ無ければ空（Auditor の席を 1 度も起こしていない project）。 */
+/** 記録を書いた順に読む。まだ無ければ空（Auditor を 1 度も起こしていない project）。 */
 export const readAudits = (ctx: Context): AuditEvent[] => ctx.state.lines<AuditEvent>('audits.jsonl');
 
 /** 記録に 1 行足す。 */
@@ -55,14 +55,14 @@ export const daysSince = (at: string, now: Date): number => Math.max(0, Math.flo
 export const AUDIT_DAYS = 7;
 
 /**
- * TPM 担当の名簿の終わりに出す「前の監査」の 1 行。Auditor の席を 1 度も起こしていない project では出さない。
+ * TPM 担当の名簿の終わりに出す「前の監査」の 1 行。Auditor を 1 度も起こしていない project では出さない。
  * 出すだけで、何も起こさない（監査を始めるのは、いつも Product Manager）。
  */
 export function lastAuditLine(ctx: Context): string[] {
   const events = readAudits(ctx);
   if (events.length === 0) return [];
   const last = lastReport(events);
-  if (last === undefined) return ['前の監査: まだ無い（目安は週 1。Product Manager が Audit の席で /audit を呼ぶ）'];
+  if (last === undefined) return ['前の監査: まだ無い（目安は週 1。Product Manager が Audit の居場所で /audit を呼ぶ）'];
   const days = daysSince(last.at, ctx.now());
   return [`前の監査: ${last.at.slice(0, 10)}（${days} 日前。目安は週 1${days >= AUDIT_DAYS ? '。目安を過ぎているので、Product Manager に一言伝える' : ''}）`];
 }

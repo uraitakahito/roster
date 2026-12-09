@@ -1,8 +1,8 @@
 // roster time <課題の Key>: 課題にかかった時間を、状態の移りの記録（waits.jsonl）から分けて出す。読むだけなので、どの担当も打てる。
-// 「席を増やして縮んだか」「何を待っていたか」を、後から数で言うための物。出すのは 3 つ:
-// - 席ごと: 状態の字の種類（作業中・PM 待ち など）ごとの時間。席の状態は、次に替えるまで続いたとして数える。
-// - 課題（席を束ねて）: 始めから終わりまで・どれかの席が作業中だった時間・長い空き。
-// - 長い空き: どの席の記録（状態の移り・送ったメッセージ・検査や guard が止めた回）も動かなかった間。
+// 「担当を増やして縮んだか」「何を待っていたか」を、後から数で言うための物。出すのは 3 つ:
+// - 担当ごと: 状態の字の種類（作業中・PM 待ち など）ごとの時間。担当の状態は、次に替えるまで続いたとして数える。
+// - 課題（担当を束ねて）: 始めから終わりまで・どれかの担当が作業中だった時間・長い空き。
+// - 長い空き: どの担当の記録（状態の移り・送ったメッセージ・検査や guard が止めた回）も動かなかった間。
 // 状態の字が「作業中」のまま止まっていた間（機械の止まり・利用の上限など）は、状態だけでは見えないので、長い空きで見る。
 // 状態の移りは、roster hello・roster wait・送る命令・メッセージキューの止まりが書く（commands/messages.ts の showWait）。
 import { isFolderSkipped, type FolderSkipped } from '../config-folders.ts';
@@ -15,7 +15,7 @@ import { TpmError } from '../skill-sets.ts';
 /** 長い空きとみなす長さの既定（分）。 */
 export const GAP_MINUTES = 60;
 
-/** 作業中の種類の名（どれかの席が作業中だった時間に数える）。 */
+/** 作業中の種類の名（どれかの担当が作業中だった時間に数える）。 */
 const WORK = '作業中';
 /** Staff Engineer 担当が、次の頼みを待つ間の名（課題の担当が判定を待つ「レビュー待ち」と分ける）。 */
 const NEXT_ASK = '次の頼み待ち';
@@ -43,7 +43,7 @@ interface Span {
 
 const length = (spans: Span[]): number => spans.reduce((sum, s) => sum + (s.to - s.from), 0);
 
-/** 重なる間をまとめる（どれかの席が作業中だった時間を、重ねて数えないため）。 */
+/** 重なる間をまとめる（どれかの担当が作業中だった時間を、重ねて数えないため）。 */
 function union(spans: Span[]): Span[] {
   const out: Span[] = [];
   for (const s of [...spans].sort((a, b) => a.from - b.from)) {
@@ -62,7 +62,7 @@ const hours = (ms: number): string => `${(ms / 3_600_000).toFixed(1)} 時間`;
 /** 時刻（ミリ秒）を、ISO の分までにする（UTC）。 */
 const stamp = (ms: number): string => `${new Date(ms).toISOString().slice(0, 16)}Z`;
 
-/** 席 1 つの、種類の名ごとの間。 */
+/** 担当 1 人の、種類の名ごとの間。 */
 interface SeatTime {
   key: string
   role: string
@@ -84,8 +84,8 @@ interface Mark {
 }
 
 /**
- * 課題の時間の分け。集める席は、課題の Key・その Staff Engineer 担当・Tech Lead 担当が起こした repo の担当（とその Staff Engineer 担当）。
- * 席の最後の状態は、課題の最後の記録の時刻まで続いたとして数える。片付けの終わり（【end】）を送った後の状態は、次に作業中になるまで、
+ * 課題の時間の分け。集める担当は、課題の Key・その Staff Engineer 担当・Tech Lead 担当が起こした repo の担当（とその Staff Engineer 担当）。
+ * 担当の最後の状態は、課題の最後の記録の時刻まで続いたとして数える。片付けの終わり（【end】）を送った後の状態は、次に作業中になるまで、
  * どの種類にも数えない（担当が閉じられるのを待つ間。同じ Key で次の担当が起きれば、その名乗りからまた数える。担当の交代）。
  * gapMinutes は、長い空きとみなす長さ。
  */
@@ -96,13 +96,13 @@ export function time(ctx: Context, key: string, options: { gapMinutes?: number }
   const mine = (by: string | undefined): boolean => by !== undefined && keys.has(by);
   const waits = ctx.state.lines<WaitChange>('waits.jsonl').filter(l => mine(l.by)).sort((a, b) => a.at.localeCompare(b.at));
   if (waits.length === 0) return [`${key} の状態の記録がありません（waits.jsonl。roster hello・roster wait・送る命令が書く）`];
-  // どの席の記録も動かなかった間を見るための、記録の時刻（状態の移り・送ったメッセージ・検査や guard が止めた回）。
+  // どの担当の記録も動かなかった間を見るための、記録の時刻（状態の移り・送ったメッセージ・検査や guard が止めた回）。
   const sent = ctx.state.lines<SentLine>('log.jsonl').filter(l => mine(l.key));
   const marks: Mark[] = [
     ...waits.map(l => ({ at: Date.parse(l.at), what: `状態の移り（${l.by}）` })),
     ...sent.map(l => ({ at: Date.parse(l.at), what: `メッセージ【${l.heading ?? ''}】（${l.key ?? ''}）` })),
     ...ctx.state.lines<GateStop>('gate.jsonl').filter(l => mine(l.by)).map(l => ({ at: Date.parse(l.at), what: `送る前の検査（${l.by}）` })),
-    // kind の付いた行（読み飛ばしの記録。t-3sew）は、席の手でないので数えない。
+    // kind の付いた行（読み飛ばしの記録。t-3sew）は、担当の手でないので数えない。
     ...ctx.state.lines<GuardStop | FolderSkipped>('guard.jsonl').filter(l => mine(l.by) && !isFolderSkipped(l)).map(l => ({ at: Date.parse(l.at), what: `guard（${l.by}）` })),
   ].sort((a, b) => a.at - b.at);
   const times = [...new Set(marks.map(m => m.at))];
@@ -145,7 +145,7 @@ export function time(ctx: Context, key: string, options: { gapMinutes?: number }
   const gapMs = gapMinutes * 60_000;
   const gaps: Span[] = times.slice(1).flatMap((at, i) => at - (times[i] ?? at) >= gapMs ? [{ from: times[i] ?? at, to: at }] : []);
   const working = union([...seats.values()].flatMap(s => s.spans.get(WORK) ?? []));
-  // 空きの間の、席ごとの状態（空きの始まりに出ていた字の種類）。何を待って止まっていたかを見る。片付けを終えた席は出さない。
+  // 空きの間の、担当ごとの状態（空きの始まりに出ていた字の種類）。何を待って止まっていたかを見る。片付けを終えた担当は出さない。
   const stateAt = (ms: number): string => [...seats.values()].flatMap((seat) => {
     const change = waits.findLast(w => w.by === seat.key && Date.parse(w.at) <= ms);
     const name = change === undefined ? undefined : counted(change);
@@ -155,12 +155,12 @@ export function time(ctx: Context, key: string, options: { gapMinutes?: number }
   const named = (seat: SeatTime): string[] => [...ORDER.filter(n => seat.spans.has(n)), ...[...seat.spans.keys()].filter(n => !ORDER.includes(n))];
   const row = (seat: SeatTime): string => `- ${seat.key}（${label(seat.role)}）  ${named(seat).map(name => `${name} ${hours(length(seat.spans.get(name) ?? []))}`).join('・')}`;
   return [
-    `${key} の時間の分け（${stamp(start)} 〜 ${stamp(end)}。席 ${seats.size} つ。最後の記録: ${last?.what ?? '無し'}）`,
+    `${key} の時間の分け（${stamp(start)} 〜 ${stamp(end)}。担当 ${seats.size} 人。最後の記録: ${last?.what ?? '無し'}）`,
     `始めから終わりまで: ${hours(end - start)}`,
-    `どれかの席が作業中: ${hours(length(working))}（うち、長い空きに重なる分 ${hours(overlap(working, gaps))}。状態が作業中のまま、どの席の記録も動かなかった間）`,
-    `長い空き（どの席の記録も ${gapMinutes} 分以上動かなかった間）: ${gaps.length} 回・合わせて ${hours(length(gaps))}`,
+    `どれかの担当が作業中: ${hours(length(working))}（うち、長い空きに重なる分 ${hours(overlap(working, gaps))}。状態が作業中のまま、どの担当の記録も動かなかった間）`,
+    `長い空き（どの担当の記録も ${gapMinutes} 分以上動かなかった間）: ${gaps.length} 回・合わせて ${hours(length(gaps))}`,
     ...gaps.map(g => `  ${stamp(g.from)} → ${stamp(g.to)}  ${hours(g.to - g.from)}（その間の状態: ${stateAt(g.from)}）`),
-    '席ごと（状態は、次に替えるまで続いたとして数える。席を足すと、始めから終わりまでより長くなる）:',
+    '担当ごと（状態は、次に替えるまで続いたとして数える。担当の分を足すと、始めから終わりまでより長くなる）:',
     ...[...seats.values()].map(row),
   ];
 }

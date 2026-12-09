@@ -79,7 +79,7 @@ const RULE = '━'.repeat(40);
 /**
  * castlist を設定していない時に、roster start と roster hello が出す警告の枠（設定していれば空）。
  * 決め方は castlistUrl と同じ（送らない時にだけ出す）。設定の file が無ければ、作って書くよう言い分ける。
- * 足すのは Product Manager が決めることなので、どの席の名乗りにも、誰が足すかを添える。直下の folder の設定にだけ castlist があれば、読まないことを名指す（project の folder の設定だけが効くため）。
+ * 足すのは Product Manager が決めることなので、どの担当の名乗りにも、誰が足すかを添える。直下の folder の設定にだけ castlist があれば、読まないことを名指す（project の folder の設定だけが効くため）。
  */
 export function missingCastlistWarning(ctx: Pick<Context, 'env' | 'config'>): string[] {
   if (castlistUrl(ctx) !== undefined) return [];
@@ -89,8 +89,8 @@ export function missingCastlistWarning(ctx: Pick<Context, 'env' | 'config'>): st
     RULE,
     '⚠ 警告: castlist（アクターの台帳）を設定していません',
     own?.exists === true
-      ? `  ${own.file} に castlist の行が無いので、この project の席は castlist に何も送りません（callboard の相関図に出ません）。`
-      : `  ${own?.file ?? '.claude/roles/config.jsonc'} が無いので、この project の席は castlist に何も送りません（callboard の相関図に出ません）。`,
+      ? `  ${own.file} に castlist の行が無いので、この project の担当は castlist に何も送りません（callboard の相関図に出ません）。`
+      : `  ${own?.file ?? '.claude/roles/config.jsonc'} が無いので、この project の担当は castlist に何も送りません（callboard の相関図に出ません）。`,
     own?.exists === true ? `  足す 1 行: "castlist": "${SUGGESTED_URL}"` : `  作って書く 1 行: { "castlist": "${SUGGESTED_URL}" }`,
     ...(unread.length === 0 ? [] : [`  （直下の folder の設定に castlist がありますが、読みません: ${unread.join('・')}）`]),
     '  （足すかは Product Manager が決める。担当は何もしなくてよい。TPM 担当が伝える）',
@@ -126,7 +126,7 @@ export function seatPrefix(key: string, role: RoleName): string {
   return fit(slug(key) || 'seat', `-${ROLE_ABBREV[role]}`, PREFIX_LIMIT);
 }
 
-/** project に 1 つの席（TPM 担当・Auditor）の名の接頭辞（`<project の folder の名>-tpm` など）。 */
+/** project に 1 人の担当（TPM 担当・Auditor）の名の接頭辞（`<project の folder の名>-tpm` など）。 */
 export function projectPrefix(project: string, seat: 'tpm' | 'audit'): string {
   return fit(slug(basename(project)) || 'project', `-${seat}`, PREFIX_LIMIT);
 }
@@ -355,21 +355,21 @@ export async function registerPm(ctx: Context, url: string): Promise<Reply> {
   return registerActor(ctx, url, { kind: 'human', namePrefix: 'product-manager', labels: { 'tpm.project': ctx.project }, bindings: [{ type, value }] });
 }
 
-/** この session の席: 名の接頭辞・役割・Key。 */
+/** この session の担当: 名の接頭辞・役割・Key。 */
 export interface Seat {
   prefix: string
   /** 役割（TPM 担当は tpm）。 */
   role: string
-  /** 名簿の Key（席を 1 つに決める。Staff Engineer 担当の席は `<課題の Key>.staff`）。 */
+  /** 名簿の Key（担当を 1 人に決める。Staff Engineer 担当は `<課題の Key>.staff`）。 */
   key?: string
-  /** 親の課題の Key（Staff Engineer 担当の席と、Tech Lead 担当が起こした repo の席だけ）。 */
+  /** 親の課題の Key（Staff Engineer 担当と、Tech Lead 担当が起こした repo の担当だけ）。 */
   subject?: string
 }
 
 /**
- * 今の周りの席。$ROSTER_KEY があれば名簿の行（無ければ $ROSTER_ROLE）の役割の担当、Auditor は project に 1 つの席。
- * Staff Engineer 担当の席は、名の接頭辞を課題の Key から作り（`ai-33-staff`）、見ている課題の Key を subject に持つ。
- * Tech Lead 担当が起こした repo の席は、名の接頭辞を名簿の Key から作り（`ai-36-pagetray-swe`）、Tech Lead 担当の課題の Key を subject に持つ。
+ * 今の周りの担当。$ROSTER_KEY があれば名簿の行（無ければ $ROSTER_ROLE）の役割の担当、Auditor は project に 1 人の担当。
+ * Staff Engineer 担当は、名の接頭辞を課題の Key から作り（`ai-33-staff`）、見ている課題の Key を subject に持つ。
+ * Tech Lead 担当が起こした repo の担当は、名の接頭辞を名簿の Key から作り（`ai-36-pagetray-swe`）、Tech Lead 担当の課題の Key を subject に持つ。
  * $ROSTER_KEY が無ければ TPM 担当（castlist の hook と guard は、roster が起こした session にしか付かない）。
  */
 export function seatOf(ctx: Context): Seat {
@@ -381,7 +381,7 @@ export function seatOf(ctx: Context): Seat {
   if (role === 'auditor') return { prefix: projectPrefix(ctx.project, 'audit'), role, ...(key === undefined ? {} : { key }) };
   if (key !== undefined && role !== undefined) {
     const subject = record?.subject;
-    // repo の席は、名簿の Key（<課題の Key>.<名>）から作る（課題の Key から作ると、同じ課題の repo の席がみな同じ名になる）。
+    // repo の担当は、名簿の Key（<課題の Key>.<名>）から作る（課題の Key から作ると、同じ課題の repo の担当がみな同じ名になる）。
     const from = record !== undefined && isRepoSeat(record) ? key : subject ?? key;
     return { prefix: seatPrefix(from, role), role, key, ...(subject === undefined ? {} : { subject }) };
   }

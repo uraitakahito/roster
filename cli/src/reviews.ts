@@ -29,8 +29,8 @@ export interface Review {
   /** Staff Engineer 担当に渡した依頼書の URL（roster ask review が、頼みから作って置く）。 */
   brief?: string
   /**
-   * 依頼書を渡した担当の起こしの id（席の名簿の launch。castlist の無い project と前の版の頼みには無い）。【ask-review】は起こした回の受け箱へ届くので、
-   * 席の今の id と違えば、前の回に渡した頼み（roster review list が見分ける）。
+   * 依頼書を渡した担当の起こしの id（その担当の名簿の行の launch。castlist の無い project と前の版の頼みには無い）。【ask-review】は起こした回の受け箱へ届くので、
+   * その担当の今の id と違えば、前の回に渡した頼み（roster review list が見分ける）。
    */
   launch?: string
   /**
@@ -52,7 +52,7 @@ export interface Review {
   escalatedAt?: string
   /** PR の頼みだけ: 頼んだ時の PR の head（gh pr view の headRefOid。読めなければ無い）。 */
   askedHead?: string
-  /** PR の頼みだけ: 席が見た commit（roster report review が書く。決められなければ無い）。 */
+  /** PR の頼みだけ: レビューの担当が見た commit（roster report review が書く。決められなければ無い）。 */
   head?: string
   /** head の出どころ: checkout（頼みより後に roster review checkout で出した head）か asked（判定の時の head が askedHead と同じ）。 */
   headFrom?: 'checkout' | 'asked'
@@ -106,7 +106,7 @@ export const openReviews = (ctx: Context, key: string): Review[] => readReviews(
 
 /**
  * その Tech Lead 担当が返していない、repo の担当の頼み（依頼書にした物）。頼みの lead の欄で引くので、頼んだ担当を閉じた後も、
- * Tech Lead 担当を起こし直した後も引ける（【ask-review】は起こした回の受け箱へ届くので、起こし直した席は受け取らない）。
+ * Tech Lead 担当を起こし直した後も引ける（【ask-review】は起こした回の受け箱へ届くので、起こし直した担当は受け取らない）。
  */
 export const leadReviews = (ctx: Context, lead: string): Review[] =>
   readReviews(ctx).filter(r => r.verdict === undefined && r.brief !== undefined && r.reviewer === 'tech-lead' && r.lead === lead);
@@ -160,7 +160,7 @@ export function reviewNote(r: Review): string {
   return `#${r.n} ${verdict}${r.head === undefined ? '' : `（見た ${r.head.slice(0, 7)}）`}${r.allowed === undefined ? '' : '・TPM 担当が進めると決めた'}`;
 }
 
-/** 席が出した PR の head（見た commit の元）。by は書いた席の Key。 */
+/** レビューの担当が出した PR の head（見た commit の元）。by は書いた担当の Key。 */
 export interface SeatHead {
   head: string
   at: string
@@ -173,15 +173,15 @@ export interface SeatHead {
  */
 const headFile = (key: string, pull: string): string => `review-heads/${key}/${encodeURIComponent(pull)}.jsonc`;
 
-/** その課題のレビューの場所で、席が出した PR の head（無ければ undefined）。 */
+/** その課題のレビューの場所で、レビューの担当が出した PR の head（無ければ undefined）。 */
 export function readHead(ctx: Context, key: string, url: string): SeatHead | undefined {
   const pull = pullKey(url);
   return pull === undefined ? undefined : ctx.state.read<SeatHead>(headFile(key, pull));
 }
 
 /**
- * 席が出した PR の head と時刻と、書いた席の Key を書く。呼ぶのは、Staff Engineer 担当の roster review checkout と、
- * roster ask review が担当を起こす時の checkout だけ（課題の担当が出した head は、席が見た commit にしない）。
+ * レビューの担当が出した PR の head と時刻と、書いた担当の Key を書く。呼ぶのは、Staff Engineer 担当の roster review checkout と、
+ * roster ask review が担当を起こす時の checkout だけ（課題の担当が出した head は、Staff Engineer 担当が見た commit にしない）。
  */
 export function recordHead(ctx: Context, key: string, url: string, head: string, by: string): void {
   const pull = pullKey(url);

@@ -1,4 +1,4 @@
-// roster pr merge: PR のいちばん新しいレビューの判定と、席が見た commit を確かめてから merge する（t-pq5v の段 1）。
+// roster pr merge: PR のいちばん新しいレビューの判定と、レビューの担当が見た commit を確かめてから merge する（t-pq5v の段 1）。
 // 判じるのは judgeMerge（gh を打たない）。merge は gh pr merge --match-head-commit で打つので、確かめと merge の間の push は GitHub が断る。
 import { mkdirSync } from 'node:fs';
 import type { Command } from 'commander';
@@ -28,7 +28,7 @@ const AGAIN = '見直しを頼んでください（直しや rebase だけなら
 
 /**
  * merge してよいかを判じる（gh を打たない）。PR が開いていて draft でなく、その PR（pullKey で揃える）のいちばん新しい頼みの判定が
- * 「よい」か「気になる所あり」（「直すべき」でも roster review allow の記録があれば）で、席が見た commit が今の head と同じ時だけ通す。
+ * 「よい」か「気になる所あり」（「直すべき」でも roster review allow の記録があれば）で、レビューの担当が見た commit が今の head と同じ時だけ通す。
  */
 export function judgeMerge(reviews: Review[], url: string, pr: PrView): MergeJudge {
   const no = (why: string): MergeJudge => ({ ok: false, why: `${why}。merge していません` });
@@ -83,7 +83,7 @@ export interface MergePlan {
   url: string
   /** 通した頼み。 */
   review: Review
-  /** 席が見た commit（--match-head-commit に渡す）。 */
+  /** レビューの担当が見た commit（--match-head-commit に渡す）。 */
   head: string
   method: MergeMethod
   /** --not-mine を付けた時の 1 行。 */
@@ -140,7 +140,7 @@ export function prMerge(ctx: Context, url: string, options: { method?: MergeMeth
 /** `roster pr` の命令を命令の木に足す。 */
 export function registerPr(program: Command, print: (lines: string[]) => void): void {
   const pr = program.command('pr').description('PR を扱う');
-  pr.command('merge <url>').description('PR のいちばん新しいレビューの判定と、席が見た commit が今の head と同じかを確かめてから merge する（gh pr merge --match-head-commit。--delete-branch は付けない）')
+  pr.command('merge <url>').description('PR のいちばん新しいレビューの判定と、レビューの担当が見た commit が今の head と同じかを確かめてから merge する（gh pr merge --match-head-commit。--delete-branch は付けない）')
     .option('--merge', 'merge の commit を作る')
     .option('--squash', 'squash して merge する')
     .option('--rebase', 'rebase して merge する')

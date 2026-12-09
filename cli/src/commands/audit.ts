@@ -1,5 +1,5 @@
 // roster audit …: Auditor の担当を起こす（start。Product Manager が打つ）・監査を始める（begin。Auditor が打つ）・新しい文脈になった印を書く（fresh。hook が呼ぶ）。
-// Auditor は TPM 担当の回し方も見るので、席は TPM 担当の手を通さない: 起こすのも閉じるのも Product Manager で、roster assign・dismiss・close はこの席を断る。
+// Auditor は TPM 担当の回し方も見るので、TPM 担当の手を通さない: 起こすのも閉じるのも Product Manager で、roster assign・dismiss・close は Auditor を断る。
 // 報告と決定の命令（roster report audit・roster report decided）は messages.ts にある。
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -35,7 +35,7 @@ export interface StartOptions {
 
 /**
  * Auditor の担当を起こす（Product Manager が自分の手で打つ）。名簿に Auditor の行を書き、居場所を作って、名乗るまで待つ。
- * 席は project に 1 つ。もうあれば断る（その席で /clear → /audit を呼ぶ）。居場所が消えていれば起こし直す。
+ * Auditor は project に 1 人。もうあれば断る（その居場所で /clear → /audit を呼ぶ）。居場所が消えていれば起こし直す。
  * 担当の居場所からは打てない。TPM 担当と担当が道具として打つのは、guard が止める。
  */
 export async function auditStart(ctx: Context, options: StartOptions): Promise<string[]> {
@@ -46,7 +46,7 @@ export async function auditStart(ctx: Context, options: StartOptions): Promise<s
   if (!existsSync(skill)) throw new TpmError(`skill /audit がまだありません（${skill}）。roster の repo を新しくしてから打ってください`);
   const existing = readRole(ctx, AUDIT_KEY);
   if (existing?.address !== undefined && ctx.seats.seats().some(s => s.address === existing.address)) {
-    throw new TpmError(`Audit の席はもうあります（${existing.address}）。その席で /clear を打ってから、/audit を呼んでください`);
+    throw new TpmError(`Audit の居場所はもうあります（${existing.address}）。その居場所で /clear を打ってから、/audit を呼んでください`);
   }
   const record: RoleRecord = {
     key: AUDIT_KEY,
@@ -57,15 +57,15 @@ export async function auditStart(ctx: Context, options: StartOptions): Promise<s
     ...resolveSettings('auditor', { flags: options, config: ctx.config.roles.auditor, env: ctx.env }),
   };
   // castlist を設定していれば、起きているかを見る（止まっていれば、担当を起こさずに止まる）。
-  const skew = await requireUp(ctx, 'Audit の席は起こしていません。', ['打ってから、もう 1 度 roster audit start を打ってください。']);
-  const lines = await launch(ctx, record, existing !== undefined, options.wait, ['この席で /audit（定期の監査）か /audit <件の番号…>（臨時の監査）を呼ぶ。2 度目からは、先に /clear を打つ', ...skew], PM_REF);
+  const skew = await requireUp(ctx, 'Auditor は起こしていません。', ['打ってから、もう 1 度 roster audit start を打ってください。']);
+  const lines = await launch(ctx, record, existing !== undefined, options.wait, ['この居場所で /audit（定期の監査）か /audit <件の番号…>（臨時の監査）を呼ぶ。2 度目からは、先に /clear を打つ', ...skew], PM_REF);
   appendAudit(ctx, { kind: 'start', address: record.address ?? '' });
   return lines;
 }
 
-/** この命令を打ってよいのは Auditor（Audit の席）だけ。 */
+/** この命令を打ってよいのは Auditor（Audit の居場所）だけ。 */
 function requireAuditor(ctx: Context, command: string): void {
-  if (roleOf(ctx.env) !== 'auditor') throw new TpmError(`${command} は Auditor（Audit の席）が打ちます`);
+  if (roleOf(ctx.env) !== 'auditor') throw new TpmError(`${command} は Auditor（Audit の居場所）が打ちます`);
 }
 
 /** 監査の材料のうち、いつも同じ所にある物と、前の監査（名乗った時と、監査を始めた時に出す）。 */
@@ -82,7 +82,7 @@ function materials(ctx: Context, events: AuditEvent[]): string[] {
 
 /**
  * Auditor が名乗る（roster hello から呼ばれる）。居場所の題と状態を出し、名簿に宛先と時刻を書き、監査の材料を返す。
- * TPM 担当が起きていなくても名乗れる（Auditor の席は TPM 担当に頼らない）。
+ * TPM 担当が起きていなくても名乗れる（Auditor は TPM 担当に頼らない）。
  */
 export function auditorHello(ctx: Context, record: RoleRecord): string[] {
   record.address = ctx.seats.whoami();
@@ -137,8 +137,8 @@ export function auditBegin(ctx: Context, numbers: string[]): string[] {
 }
 
 /**
- * 新しい文脈になった印を書く（Auditor の席の SessionStart の hook が呼ぶ）。数えるのは、担当を起こした時（startup）と /clear の時（clear）。
- * 続きから開いた時（resume）と文脈を要約した時（compact）は、前の監査が残っているので数えない。Auditor の席でなければ何もしない。
+ * 新しい文脈になった印を書く（Auditor の SessionStart の hook が呼ぶ）。数えるのは、担当を起こした時（startup）と /clear の時（clear）。
+ * 続きから開いた時（resume）と文脈を要約した時（compact）は、前の監査が残っているので数えない。Auditor でなければ何もしない。
  */
 export function auditFresh(ctx: Context, stdin: string): void {
   if (roleOf(ctx.env) !== 'auditor') return;
@@ -148,8 +148,8 @@ export function auditFresh(ctx: Context, stdin: string): void {
 
 /** `roster audit` の命令を命令の木に足す。readStdin は hook の標準入力を読む。 */
 export function registerAudit(program: Command, print: (lines: string[]) => void, readStdin: () => string): void {
-  const audit = program.command('audit').description('Auditor の席（Product Manager が起こす）と、監査の始まり');
-  audit.command('start').description('Product Manager が Auditor の担当を起こす（居場所を作り、名乗るまで待つ。席は project に 1 つ）')
+  const audit = program.command('audit').description('Auditor（Product Manager が起こす）と、監査の始まり');
+  audit.command('start').description('Product Manager が Auditor の担当を起こす（居場所を作り、名乗るまで待つ。Auditor は project に 1 人）')
     .option('--model <model>', 'Auditor の model（既定は config.jsonc の auditor の欄・$ROSTER_MODEL・役割の既定の順）')
     .option('--effort <effort>', 'Auditor の effort（同じ順）')
     .option('--permission-mode <mode>', 'Auditor の permission mode（同じ順）')
@@ -157,7 +157,7 @@ export function registerAudit(program: Command, print: (lines: string[]) => void
     .action(async (options: Omit<StartOptions, 'wait'> & { wait: string }) => print(await auditStart(createContext(), { ...options, wait: Number(options.wait) })));
   audit.command('begin [numbers...]').description('Auditor が監査を始める（番号があれば、その件の臨時の監査）。前の報告の後に /clear していなければ止まる')
     .action((numbers: string[]) => print(auditBegin(createContext(), numbers)));
-  audit.command('fresh').description('（Auditor の席の hook が呼ぶ）担当を起こした・/clear した印を記録する')
+  audit.command('fresh').description('（Auditor の hook が呼ぶ）担当を起こした・/clear した印を記録する')
     .action(() => {
       // hook なので、どんな誤りでも何も出さずに 0 で終わる（標準出力は、Claude Code が文脈に足してしまう）。
       try {

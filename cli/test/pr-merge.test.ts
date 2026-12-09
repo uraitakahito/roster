@@ -1,4 +1,4 @@
-// roster pr merge（t-pq5v の段 1）: いちばん新しいレビューの判定と、席が見た commit を確かめてから merge する。
+// roster pr merge（t-pq5v の段 1）: いちばん新しいレビューの判定と、レビューの担当が見た commit を確かめてから merge する。
 // 判じ方は judgeMerge を表で見る。gh は偽の exec で、merge の命令の形（--match-head-commit・方法の旗・--delete-branch 無し・project の外の folder）を見る。
 import { describe, expect, test } from 'vitest';
 import { judgeMerge, prMerge, type PrView } from '../src/commands/pr.ts';
@@ -125,7 +125,7 @@ describe('prMerge（gh を打つ）', () => {
     expect(() => prMerge(ready().tpm, 'cli/src/pr.ts', {})).toThrow(/PR の URL/);
   });
 
-  test('Staff Engineer 担当と Auditor の席からは打てない（見る者が自分で merge しない）', () => {
+  test('Staff Engineer 担当と Auditor からは打てない（見る者が自分で merge しない）', () => {
     for (const role of ['staff-engineer', 'auditor']) {
       const w = ready();
       const ctx = { ...w.tpm, env: { ...w.tpm.env, ROSTER_ROLE: role } };

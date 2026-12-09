@@ -151,7 +151,7 @@ describe('担当を閉じる時・名簿に無い取り口（N1）', () => {
     claim(w, w.tpm, 100);
     const room = await w.tpm.mailroom();
     for (const name of ['t-x7k2', 'tpm', 't-gone__L0']) await room.counts(name);
-    await room.put({ id: 'ghost-1', from: 'Technical Program Manager', to: 't-gone__L0', text: '【notify】前の席宛て' });
+    await room.put({ id: 'ghost-1', from: 'Technical Program Manager', to: 't-gone__L0', text: '【notify】前の担当宛て' });
     const out = await hello(w.tpm, TPM);
     expect(out.filter(l => /取り口|期限切れ/.test(l))).toEqual([
       '期限切れ（担当を閉じた）: 【notify】Technical Program Manager → t-gone__L0（2026-11-20T12:00:00.000Z に送った。id ghost-1。届かないまま、受け手の取り口を片付けた。要る中身なら、送り直す）',
@@ -228,7 +228,7 @@ describe('roster mail left（NATS に残っている物を見る）', () => {
       't-x7k2: 2 通',
       `- 【notify】Technical Program Manager（2026-11-20T12:00:00.000Z に置いた。id ${ids[0]}）`,
       `- 【notify】Technical Program Manager（2026-11-20T12:01:00.000Z に置いた。id ${ids[1]}）`,
-      '中身は、受け手の席の roster inbox か、送った記録（log.jsonl）の同じ id の行で読む',
+      '中身は、受け手の担当の roster inbox か、送った記録（log.jsonl）の同じ id の行で読む',
     ];
     expect(await mailLeft(w.tpm)).toEqual(expected);
     expect(w.office.work.map(i => i.deliveries)).toEqual([0, 0]);

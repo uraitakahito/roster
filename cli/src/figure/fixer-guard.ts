@@ -6,7 +6,7 @@ import type { Verdict } from '../guard.ts';
 /** agent type の名（skill-sets/core/.claude/agents/figure-fixer.md の name）。 */
 export const FIGURE_FIXER = 'figure-fixer';
 
-/** figure-fixer の席で打ってよい roster figure の命令。 */
+/** figure-fixer の subagent で打ってよい roster figure の命令。 */
 const ALLOWED = ['draft', 'validate', 'embed', 'check', 'nudge', 'shot'] as const;
 
 /** 1 つの命令の中で、命令を続ける・書き出す・中で別の命令を動かす字（引用の外でも中でも止める。nudge の JSON の値は角括弧・引用符・カンマで足りる）。 */
@@ -23,10 +23,10 @@ export function agentTypeOf(stdin: string): string | undefined {
   }
 }
 
-/** figure-fixer の席の shell の命令を見る。roster figure の命令 1 つ（shot は --dir なし）だけを通す。 */
+/** figure-fixer の subagent の shell の命令を見る。roster figure の命令 1 つ（shot は --dir なし）だけを通す。 */
 export function judgeFigureFixer(command: string): Verdict {
   const line = command.trim();
-  const stop = (why: string): Verdict => ({ allow: false, reason: `figure-fixer の席では ${why}。打てるのは roster figure ${ALLOWED.join('・')} の命令 1 つだけ（JSON の位置は roster figure nudge で書く。図の JSON を手で書き替えない）` });
+  const stop = (why: string): Verdict => ({ allow: false, reason: `figure-fixer の subagent では ${why}。打てるのは roster figure ${ALLOWED.join('・')} の命令 1 つだけ（JSON の位置は roster figure nudge で書く。図の JSON を手で書き替えない）` });
   if (SHELL_META.test(line)) return stop('命令をつなぐ・書き出す字（; & | < > ` $ \\ 改行）を使えない');
   const m = /^roster\s+figure\s+(\S+)(?:\s|$)/.exec(line);
   if (m === null) return stop(`「${line.split(/\s+/).slice(0, 3).join(' ')}」は打てない`);

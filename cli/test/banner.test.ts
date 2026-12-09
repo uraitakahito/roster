@@ -129,8 +129,8 @@ describe('bannerHook', () => {
     expect(hook('U-TPM', 'idle-reminder')).toBe(HIDE);
   });
 
-  // Auditor の席は Product Manager が起こすが、名簿の行（宛先と題 Audit）があれば、hook は役割 auditor と見分ける。
-  test('Auditor の席の答え終わったは、その回に Product Manager を待った時（報告した回）だけ出す', async () => {
+  // Auditor は Product Manager が起こすが、名簿の行（宛先と題 Audit）があれば、hook は役割 auditor と見分ける。
+  test('Auditor の答え終わったは、その回に Product Manager を待った時（報告した回）だけ出す', async () => {
     const { w, hook } = await hooked([{ id: 'U-AUDIT', ref: 'file:7', title: 'Audit' }]);
     writeRole(w.tpm, { key: 'audit', role: 'auditor', title: 'Audit', cwd: w.project, addDirs: [], model: 'claude-fable-5-2', effort: 'high', permissionMode: 'bypassPermissions', address: 'file:7' });
     // 名乗っただけの回（roster hello は wait の記録を書かない）と、入力待ちの催促は消す。

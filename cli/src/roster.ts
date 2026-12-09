@@ -70,10 +70,10 @@ export const isStaffKey = (key: string): boolean => key.endsWith(STAFF_SUFFIX);
 /** Staff Engineer 担当の名簿の Key から、見ている課題の Key（staffKey の逆）。 */
 export const subjectOfStaffKey = (key: string): string => key.slice(0, -STAFF_SUFFIX.length);
 
-/** Tech Lead 担当の課題の Key と席の名から、repo の担当の名簿の Key（`AI-36.pagetray`）。 */
+/** Tech Lead 担当の課題の Key と担当の名から、repo の担当の名簿の Key（`AI-36.pagetray`）。 */
 export const repoSeatKey = (lead: string, name: string): string => `${lead}.${name}`;
 
-/** 名簿の行が、Tech Lead 担当の起こした repo の担当か（親の課題を持つ席のうち、Staff Engineer 担当でない物。Key の形では見ない）。 */
+/** 名簿の行が、Tech Lead 担当の起こした repo の担当か（親の課題を持つ担当のうち、Staff Engineer 担当でない物。Key の形では見ない）。 */
 export const isRepoSeat = (record: Pick<RoleRecord, 'subject' | 'role'>): boolean => record.subject !== undefined && record.role !== 'staff-engineer';
 
 /** 名簿の行の、課題の Key（Staff Engineer 担当と repo の担当は親の課題、ほかは名簿の Key）。ページの folder と、名乗りに出す Key に使う。 */
@@ -116,10 +116,10 @@ interface RepoSeatLine {
   key: string
 }
 
-/** repo の担当を起こしたことを控える（閉じた後も、その席の記録を親の課題にまとめて読めるように）。 */
+/** repo の担当を起こしたことを控える（閉じた後も、その担当の記録を親の課題にまとめて読めるように）。 */
 export const noteRepoSeat = (ctx: Context, lead: string, key: string): void => ctx.state.append('repo-seats.jsonl', { at: ctx.now().toISOString(), lead, key } satisfies RepoSeatLine);
 
-/** その課題の Tech Lead 担当が起こした repo の担当の Key（閉じた席も。控えと、今の名簿から）。Key の形では見ない（点を含む別の課題の Key と取り違えない）。 */
+/** その課題の Tech Lead 担当が起こした repo の担当の Key（閉じた担当も。控えと、今の名簿から）。Key の形では見ない（点を含む別の課題の Key と取り違えない）。 */
 export const repoSeatKeys = (ctx: Context, lead: string): string[] =>
   [...new Set([...ctx.state.lines<RepoSeatLine>('repo-seats.jsonl').filter(l => l.lead === lead).map(l => l.key), ...repoSeats(ctx, lead).map(r => r.key)])];
 

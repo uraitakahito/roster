@@ -163,15 +163,15 @@ describe('roster guard: レビューの担当の命令の記録（段 1a は止�
   });
 });
 
-describe('どの席の guard も Monitor の命令を見る（台帳 #416）', () => {
+describe('どの担当の guard も Monitor の命令を見る（台帳 #416）', () => {
   const monitor = (command: string) => JSON.stringify({ tool_name: 'Monitor', tool_input: { command, description: 'x', timeout_ms: 1000 } });
 
-  test.each([undefined, ...ROLE_NAMES])('%s の席の settings は Monitor の前にも roster guard を呼ぶ', (role) => {
+  test.each([undefined, ...ROLE_NAMES])('%s の担当の settings は Monitor の前にも roster guard を呼ぶ', (role) => {
     const settings = JSON.parse(guardSettings('/r/cli/bin/roster', role)) as { hooks: { PreToolUse: { matcher: string }[] } };
     expect(settings.hooks.PreToolUse[0]?.matcher.split('|')).toEqual(expect.arrayContaining(['Bash', 'Monitor']));
   });
 
-  test.each([undefined, ...ROLE_NAMES])('%s の席で、Monitor の pkill を止める', async (role) => {
+  test.each([undefined, ...ROLE_NAMES])('%s の担当で、Monitor の pkill を止める', async (role) => {
     const w = world({});
     const seat = role === undefined ? w.tpm : { ...w.role('t-x7k2', 'file:2'), env: { ROSTER_KEY: 't-x7k2', ROSTER_ROLE: role } };
     expect((await guard(seat, monitor('pkill -f vitest'))).allow).toBe(false);
@@ -179,7 +179,7 @@ describe('どの席の guard も Monitor の命令を見る（台帳 #416）', (
   });
 
   // castlist は Product Manager だけの環境（volume は消えると戻らない）。Monitor で打っても、Bash と同じに止める（t-xdmv）。guard の判じだけを見る（本物の命令は動かさない）。
-  test.each([undefined, ...ROLE_NAMES])('%s の席で、Monitor の castlist の命令を Bash と同じに止める', async (role) => {
+  test.each([undefined, ...ROLE_NAMES])('%s の担当で、Monitor の castlist の命令を Bash と同じに止める', async (role) => {
     const castlist = { guard: 'pm-only', match: ['--name castlist.box', 'container stop castlist.box', 'container volume delete castlist-data*', 'container volume rm castlist-data*', '-v castlist-data*'] };
     const w = world({ infra: { castlist } });
     const seat = role === undefined ? w.tpm : { ...w.role('t-x7k2', 'file:2'), env: { ROSTER_KEY: 't-x7k2', ROSTER_ROLE: role } };
@@ -192,7 +192,7 @@ describe('どの席の guard も Monitor の命令を見る（台帳 #416）', (
     expect((await guard(seat, monitor('container logs -f pagetray.box'))).allow).toBe(true);
   });
 
-  test.each(['auditor', 'staff-engineer'])('%s の席で、Monitor の gh pr checkout を止める（読むだけの席。t-xdmv）', async (role) => {
+  test.each(['auditor', 'staff-engineer'])('%s の担当で、Monitor の gh pr checkout を止める（読むだけの担当。t-xdmv）', async (role) => {
     const w = world({});
     const seat = { ...w.role('t-x7k2', 'file:2'), env: { ROSTER_KEY: 't-x7k2', ROSTER_ROLE: role } };
     expect(await guard(seat, monitor('gh pr checkout 141'))).toEqual({ allow: false, reason: expect.stringContaining('repo を変えません（gh pr checkout）') as string });

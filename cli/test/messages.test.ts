@@ -66,7 +66,7 @@ describe('1 つの課題の 1 周（課題管理なし）', () => {
       `【done】${OUT} 要点: 実装した／残り: なし／決めてほしいこと: なし`,
       `【end】成果: ${OUT}／merge した PR: ${PR}／消した worktree: skills-worktrees/t-x-impl／残っている物: なし`,
     ]);
-    // 閉じた席の宛先は名簿から引けないので、受け手の名で読む。
+    // 閉じた担当の宛先は名簿から引けないので、受け手の名で読む。
     expect(texts(w, 't-x7k2')).toEqual([
       '【notify】A で進める',
       '【brief】https://claude.ai/artifact/b2 計画の実装',

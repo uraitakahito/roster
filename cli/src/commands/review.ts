@@ -17,18 +17,18 @@ const minutes = (from: string, to: string): number => Math.round((Date.parse(to)
 
 /** 頼み 1 件の行。 */
 function line(ctx: Context, r: Review): string {
-  // 見る席: repo の担当の頼みは親の課題の Tech Lead 担当、ほかは、その課題の Staff Engineer 担当。
+  // 見る担当: repo の担当の頼みは親の課題の Tech Lead 担当、ほかは、その課題の Staff Engineer 担当。
   const seat = r.reviewer === 'tech-lead' ? (r.lead === undefined ? undefined : readRole(ctx, r.lead)) : readRole(ctx, staffKey(r.key));
   const lead = r.reviewer === 'tech-lead';
-  // 渡した回と席の今の回が違えば、頼みは前の回の受け箱に届いたまま（Tech Lead 担当は、今の回の roster hello が並べる）。
+  // 渡した回と見る担当の今の回が違えば、頼みは前の回の受け箱に届いたまま（Tech Lead 担当は、今の回の roster hello が並べる）。
   const earlier = seat !== undefined && r.launch !== undefined && seat.launch !== r.launch;
   const waiting = r.brief === undefined
-    ? '席に渡していない'
+    ? 'レビューの担当に渡していない'
     : seat === undefined
-      ? '渡したが、席がもう無い'
+      ? '渡したが、レビューの担当がもう居ない'
       : earlier
-        ? (lead ? '前の回の Tech Lead 担当に渡した。今の回には roster hello が並べる' : '前の回の席に渡した')
-        : lead ? 'Tech Lead 担当が見ている' : '席が見ている';
+        ? (lead ? '前の回の Tech Lead 担当に渡した。今の回には roster hello が並べる' : '前の回の Staff Engineer 担当に渡した')
+        : lead ? 'Tech Lead 担当が見ている' : 'Staff Engineer 担当が見ている';
   const state = `${r.verdict !== undefined ? VERDICTS[r.verdict] : `まだ（${waiting}）`}${r.escalatedAt === undefined ? '' : '・TPM 担当に上げた'}`;
   const when = `${short(r.askedAt)} に頼んだ${r.reviewedAt === undefined ? '' : `・${minutes(r.askedAt, r.reviewedAt)} 分で返った`}`;
   return [`#${r.n}`, r.key, state, r.url, when, ...(r.page === undefined ? [] : [r.page])].join('  ');
@@ -47,7 +47,7 @@ function resultKeys(ctx: Context, since: string): string[] {
  */
 export function reviewList(ctx: Context, options: { key?: string }): string[] {
   const all = readReviews(ctx);
-  // 課題の Key で絞ると、その課題の Tech Lead 担当が起こした repo の担当（閉じた席も）の頼みも出す。
+  // 課題の Key で絞ると、その課題の Tech Lead 担当が起こした repo の担当（閉じた担当も）の頼みも出す。
   const keys = options.key === undefined ? undefined : new Set([options.key, ...repoSeatKeys(ctx, options.key)]);
   const reviews = keys === undefined ? all : all.filter(r => keys.has(r.key));
   if (reviews.length === 0) return [options.key === undefined ? 'レビューの頼みは無い' : `${options.key} のレビューの頼みは無い`];
@@ -88,7 +88,7 @@ export async function reviewAllow(ctx: Context, n: number, options: { note: stri
 
 /**
  * roster review checkout: 課題のレビューの場所に PR の head を出す。Staff Engineer 担当が打った時だけ、出した head を見た commit の表に書く
- * （課題の担当も打てるが、担当が push の後に出した head を、席が見た commit にしない）。
+ * （課題の担当も打てるが、担当が push の後に出した head を、Staff Engineer 担当が見た commit にしない）。
  */
 export function reviewCheckout(ctx: Context, url: string): string[] {
   const key = placeKey(ctx);

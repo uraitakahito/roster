@@ -1,4 +1,4 @@
-// roster mail …: メッセージを NATS JetStream で渡す hook の命令（どの席にも、guard.ts の guardSettings が付ける）。
+// roster mail …: メッセージを NATS JetStream で渡す hook の命令（どの担当にも、guard.ts の guardSettings が付ける）。
 // どれも hook の入力（stdin の JSON）を読み、Claude Code の作業を誤りで止めない（program.ts が、どの誤りでも exit 0 にする）。
 // 担当が中で起こした subagent（入力に agent_id がある）の中では、何もしない。
 import { readFileSync } from 'node:fs';
@@ -339,7 +339,7 @@ async function pulled(ctx: Context, room: Mailroom, pulling: Promise<Taken[]>, l
 }
 
 // ---- 軽い待ち方（NATS の CLI で待つ） ----
-// 待つ命令（mailWait）は、Node.js の process が居続ける（1 席につき memory が 127MB ほど）。機械に NATS の CLI（nats）があれば、
+// 待つ命令（mailWait）は、Node.js の process が居続ける（担当 1 人につき memory が 127MB ほど）。機械に NATS の CLI（nats）があれば、
 // 待つ所だけを CLI に任せる（29MB ほど）: cli/bin/roster-mail-wait（sh）が、下の 2 つの段を Node.js で短く動かし、その間を CLI の
 // 「置かれた事を聞く」（nats sub。取り置かない）で待つ。hook の命令（roster mail wait）は変わらない。
 // 決まり（待つ者は 1 つ・Claude Code が居る間だけ・空で起こさない）は mailWait と同じで、印の pid は sh の process になる。
@@ -659,7 +659,7 @@ export async function peekInbox(ctx: Context, name: Recipient): Promise<string[]
 /**
  * roster mail left（TPM 担当だけ）: メッセージキュー（NATS）に残っている物（まだ渡っていない物）を、
  * 受け手ごとに、数と、1 通ごとの見出し・送り手・置いた時刻で出す。取り置かない（読むだけ）。
- * 渡す hook を持たない席（名乗りが効いていない session）宛ての物は、期限で消えるまで残る（その席の roster inbox と送る前の検査が、本文を出す）。
+ * 渡す hook を持たない担当（名乗りが効いていない session）宛ての物は、期限で消えるまで残る（その担当の roster inbox と送る前の検査が、本文を出す）。
  * 見る受け手は、取り口のある受け手・名簿の担当・名乗りのある受け手・送った記録で NATS に置いた受け手・TPM 担当。応えなければ、そう出す。
  */
 export async function mailLeft(ctx: Context): Promise<string[]> {
@@ -682,7 +682,7 @@ export async function mailLeft(ctx: Context): Promise<string[]> {
         return `- 【${sent.heading}】${m.from}（${m.at} に置いた。id ${m.id}）`;
       }));
     }
-    return out.length === 0 ? ['メッセージキューに、残っている物は無い'] : [...out, '中身は、受け手の席の roster inbox か、送った記録（log.jsonl）の同じ id の行で読む'];
+    return out.length === 0 ? ['メッセージキューに、残っている物は無い'] : [...out, '中身は、受け手の担当の roster inbox か、送った記録（log.jsonl）の同じ id の行で読む'];
   }
   catch (e) {
     return [`メッセージキューが応えません（${e instanceof Error ? e.message : String(e)}）。残りは分かりません`];

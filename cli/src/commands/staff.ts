@@ -1,6 +1,6 @@
 // Staff Engineer 担当と、レビューのやりとり。
 // 課題の担当が roster ask review で頼み、Staff Engineer 担当が roster report review で返す。どちらも TPM 担当を通らず、相手へじかに届く。
-// 席が無ければ、頼みの命令が起こす（依頼書は頼みから作る）。TPM 担当の roster assign <課題の Key> --role staff-engineer（tpm-side.ts）は、担当の起こし直しに残る。
+// Staff Engineer 担当が居なければ、頼みの命令が起こす（依頼書は頼みから作る）。TPM 担当の roster assign <課題の Key> --role staff-engineer（tpm-side.ts）は、担当の起こし直しに残る。
 // 判定を受けない時だけ、課題の担当が roster ask tpm --review <番号> で TPM 担当に上げる（messages.ts の askTpm）。
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -84,14 +84,14 @@ function staffBriefPage(subject: RoleRecord, asks: Review[], previous: Map<numbe
     ].join('');
   };
   const [who, how] = isRepoSeat(subject)
-    ? [`repo の担当 ${e(subject.key)}`, '見る物を読み、この席の依頼書と、自分の計画・repo の境の取り決めに照らして、レビューのページを置き、roster report review で返す。レビューでは直さない（直すのは、頼んだ席）。']
+    ? [`repo の担当 ${e(subject.key)}`, '見る物を読み、この repo の担当の依頼書と、自分の計画・repo の境の取り決めに照らして、レビューのページを置き、roster report review で返す。レビューでは直さない（直すのは、頼んだ担当）。']
     : [`課題 ${e(subject.key)} の担当`, '見る物を読み、課題の担当の依頼書と照らして、レビューのページを置き、roster report review で返す。直さない・決めない（レビューは助言）。'];
   return [
     `<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>${e(subject.key)} レビューの依頼書</title></head><body>`,
     `<h1>${e(subject.key)}: レビューの依頼書</h1>`,
     '<section id="summary"><h2>課題の概要</h2>',
     `<p>${who}（${e(subject.title)}）が、下の物のレビューを頼んだ。${how}</p>`,
-    `<ul><li>${isRepoSeat(subject) ? 'この席の依頼書' : '課題の担当の依頼書'}: ${subject.brief === undefined ? '無し' : link(subject.brief)}</li></ul>`,
+    `<ul><li>${isRepoSeat(subject) ? 'この repo の担当の依頼書' : '課題の担当の依頼書'}: ${subject.brief === undefined ? '無し' : link(subject.brief)}</li></ul>`,
     '</section>',
     '<h2>見る物</h2>',
     '<ul>',
@@ -102,7 +102,7 @@ function staffBriefPage(subject: RoleRecord, asks: Review[], previous: Map<numbe
       ? []
       : [
           '<h2>自分の場所</h2>',
-          `<p>${e(place)}（席が起きる folder。PR の head は、その下の repo の名の folder に roster review checkout &lt;PR の URL&gt; が出す。clone は roster review git で読む）</p>`,
+          `<p>${e(place)}（レビューの担当が起きる folder。PR の head は、その下の repo の名の folder に roster review checkout &lt;PR の URL&gt; が出す。clone は roster review git で読む）</p>`,
         ]),
     '</body></html>',
   ].join('\n');
@@ -183,14 +183,14 @@ export function markBriefed(ctx: Context, asks: Review[], url: string): string[]
 
 /**
  * 頼みに、依頼書を渡した担当の起こしの id を書く（受け箱は起こした回ごとなので、roster review list が、今の回に届いた頼みかを見分ける）。
- * 席が起こしの id を持たない（castlist の無い project。受け箱は Key ごと）なら、前の id を消す。
+ * 担当が起こしの id を持たない（castlist の無い project。受け箱は Key ごと）なら、前の id を消す。
  */
 export function markDelivered(ctx: Context, asks: Review[], seat: Pick<RoleRecord, 'launch'>): void {
   for (const r of asks) patchReview(ctx, r.n, { launch: seat.launch });
 }
 
 /**
- * 起きている Staff Engineer 担当の題と説明を、新しい依頼書の頼みに替え、名簿の題も同じ字にする（通知のバナーは、居場所の題と名簿の題で席を探す）。
+ * 起きている Staff Engineer 担当の題と説明を、新しい依頼書の頼みに替え、名簿の題も同じ字にする（通知のバナーは、居場所の題と名簿の題で担当を探す）。
  * 替えられなければ名簿は替えずに、そのことを 1 行返す（依頼書はもう渡してあるので、止めない）。
  * 送る前の検査（assertRead）と通知のバナーは、相手を題で見分ける。この関数より前に Staff Engineer 担当が前の題で送ったメッセージは、後の検査で拾われない（1 回の assign の中の短い間だけ）。
  */
@@ -228,13 +228,13 @@ export interface LaunchStaffOptions {
 /**
  * Staff Engineer 担当を起こす: 頼みから依頼書を作って置き、名簿の行（Key は `<課題の Key>.staff`）を書き、居場所を作る。
  * 題（`レビュー <課題の Key>: <見る物>`）と説明（見てほしい所）は頼みから作り、色は役割の表から付く。
- * 課題の担当の roster ask review（席が無い時）と、TPM 担当の roster assign --role staff-engineer（起こし直し）が使う。
+ * 課題の担当の roster ask review（Staff Engineer 担当が居ない時）と、TPM 担当の roster assign --role staff-engineer（起こし直し）が使う。
  * 起こした者（castlist の launchedBy）は、命令を打った session（roster ask review なら課題の担当）。
  */
 export async function launchStaff(ctx: Context, subject: RoleRecord, asks: Review[], options: LaunchStaffOptions): Promise<string[]> {
   // Staff Engineer 担当の記録は、見ている課題の課題管理の課題に書く。
   const issue = options.issue ?? subject.issue;
-  // 席は、課題ごとの自分の場所（project の folder の外）で起こす。subagent もそこで起き、PR の head を探しに行かない（t-n4j9 の段 2）。
+  // Staff Engineer 担当は、課題ごとの自分の場所（project の folder の外）で起こす。subagent もそこで起き、PR の head を探しに行かない（t-n4j9 の段 2）。
   // 設定（model など）は、今までどおり project の folder（か、--cwd で名指した folder）から読む。
   const cwd = options.cwd ?? ensurePlace(ctx, subject.key);
   const settings = resolveSettings(STAFF, { flags: options.flags ?? {}, config: roleDefaults(ctx, STAFF, options.cwd ?? ctx.project), env: ctx.env });
@@ -243,7 +243,7 @@ export async function launchStaff(ctx: Context, subject: RoleRecord, asks: Revie
   // 居場所を作る前に読む（読めなければ、担当を起こさずに止まる）。
   const copy = await issueCopy(ctx, issue ?? subject.key, subject.key, options.noIssueCopy);
   const label = reviewLabel(asks);
-  // 起こす席には、依頼書を名簿の行で渡す（起こせなかった回は席が無いので、次の回に渡し直す）。
+  // 起こす担当には、依頼書を名簿の行で渡す（起こせなかった回は担当が居ないので、次の回に渡し直す）。
   const briefUrl = await putStaffBrief(ctx, subject, asks);
   const previous = markBriefed(ctx, asks, briefUrl);
   const seat: RoleRecord = {
@@ -295,7 +295,7 @@ export async function launchStaff(ctx: Context, subject: RoleRecord, asks: Revie
 const isPrUrl = (url: string): boolean => url.startsWith('https://') && parsePullName(url) !== undefined;
 /** 置き場のレビューのページの URL の終わり。 */
 const REVIEW_PAGE = /\/review-[1-9]\d*\.html(?:[?#].*)?$/;
-/** roster ask review が、起こした席の名乗りを待つ秒の既定（roster assign と同じ）。 */
+/** roster ask review が、起こした担当の名乗りを待つ秒の既定（roster assign と同じ）。 */
 export const ASK_REVIEW_WAIT = 90;
 
 /** `roster ask review` の旗。 */
@@ -303,7 +303,7 @@ export interface AskReviewOptions {
   /** 見る物（置き場のページか PR の URL）。PR なら、いくつも書ける（1 つの依頼書・1 通の【ask-review】で渡す）。 */
   url: string | string[]
   focus?: string
-  /** 起こした席の名乗りを待つ秒（0 なら待たない）。 */
+  /** 起こした担当の名乗りを待つ秒（0 なら待たない）。 */
   wait?: number
   /** 軽い見方でよい（版上げ・CHANGELOG・文書・lock だけの差分）。 */
   light?: boolean
@@ -314,10 +314,10 @@ export interface AskReviewOptions {
 /**
  * 課題の担当が、計画・提案のページか PR のレビューを頼む（【ask-review】）。TPM 担当を通らない。
  * 頼みを記録（reviews.ts）に書き、頼みから依頼書を作って置く。Staff Engineer 担当が無ければ（落ちていても）起こして依頼書を名簿の行で渡し、
- * 居れば【ask-review】（頭が依頼書の URL）を席へじかに送って、席の題と説明を替える。前の頼みがまだ返っていなければ、その後ろに積む（席は積まれた順にこなす）。
- * まだ席に渡していない前の頼み（前の流れで TPM 担当に送られたままの物）があれば、同じ依頼書で一緒に渡す。
+ * 居れば【ask-review】（頭が依頼書の URL）を Staff Engineer 担当へじかに送って、その題と説明を替える。前の頼みがまだ返っていなければ、その後ろに積む（Staff Engineer 担当は積まれた順にこなす）。
+ * まだ Staff Engineer 担当に渡していない前の頼み（前の流れで TPM 担当に送られたままの物）があれば、同じ依頼書で一緒に渡す。
  * PR はいくつもまとめて頼める（頼みは PR ごとに 1 件。依頼書と【ask-review】は 1 つ）。PR の頼みには、頼んだ時の head を書く（読めなくても頼む）。
- * 状態を `回答待ち(レビュー)` にする。判定は、席から【review】でじかに届く。レビューは助言で、頼んだ担当を縛らない。
+ * 状態を `回答待ち(レビュー)` にする。判定は、Staff Engineer 担当から【review】でじかに届く。レビューは助言で、頼んだ担当を縛らない。
  */
 export async function askReview(ctx: Context, options: AskReviewOptions): Promise<string[]> {
   const self = await sender(ctx);
@@ -344,7 +344,7 @@ export async function askReview(ctx: Context, options: AskReviewOptions): Promis
   const subject = staffSubject(ctx, self.key);
   const seat = readRole(ctx, staffKey(self.key));
   const alive = seat?.address !== undefined && ctx.seats.seats().some(s => s.address === seat.address);
-  // 前の頼みで、席に渡したがまだ返っていない物（席が居る時は、その後ろに積む）と、まだ席に渡していない物（前の流れで TPM 担当に送られたまま、振られていない頼み。一緒に渡す）。
+  // 前の頼みで、Staff Engineer 担当に渡したがまだ返っていない物（担当が居る時は、その後ろに積む）と、まだ渡していない物（前の流れで TPM 担当に送られたまま、振られていない頼み。一緒に渡す）。
   const open = openReviews(ctx, self.key);
   const before = open.filter(r => r.brief !== undefined);
   const loose = open.filter(r => r.brief === undefined);
@@ -363,7 +363,7 @@ export async function askReview(ctx: Context, options: AskReviewOptions): Promis
       asked = await toPeer(ctx, self, seat, 'ask-review', askBody(url, asks, urls, focus, options.light, before));
     }
     catch (e) {
-      // 送る前に止まった頼みを残すと、打ち直しが「もう頼んであります」で止まる。送った後の失敗では消さない（席にはもう届いている）。
+      // 送る前に止まった頼みを残すと、打ち直しが「もう頼んであります」で止まる。送った後の失敗では消さない（Staff Engineer 担当にはもう届いている）。
       remove();
       throw e;
     }
@@ -373,12 +373,12 @@ export async function askReview(ctx: Context, options: AskReviewOptions): Promis
     markDelivered(ctx, asks, seat);
     seat.brief = url;
     writeRole(ctx, seat);
-    // 席の題は、返っていない頼みをみな数える（新しい頼みと +<残りの数>）。
+    // Staff Engineer 担当の題は、返っていない頼みをみな数える（新しい頼みと +<残りの数>）。
     out = [asked.note, ...relabelStaff(ctx, seat, self.key, [...before, ...asks]), ...await markBrief(ctx, url, asks, previous), ...place];
   }
   else {
     try {
-      // 席が無い・落ちた: 返っていない前の頼み（渡したが返っていない物も、渡せていなかった物も）を、新しい依頼書で渡し直す。
+      // Staff Engineer 担当が居ない・落ちた: 返っていない前の頼み（渡したが返っていない物も、渡せていなかった物も）を、新しい依頼書で渡し直す。
       out = await launchStaff(ctx, subject, [...open, ...reviews], {
         wait: options.wait ?? ASK_REVIEW_WAIT,
         again: seat !== undefined,
@@ -427,9 +427,9 @@ function prHead(ctx: Context, url: string): string | undefined {
 
 /**
  * レビューの担当の場所を用意する（t-n4j9 の段 2）: 名簿に居ない古い課題の場所を片付け、この課題の場所を作る。
- * 担当を起こす時（checkout が true）だけ、見る物が PR 1 つなら head を出す（いくつもの PR は、席が 1 つずつ roster review checkout で出す）。
- * 席が居る時は出し直さない（前の頼みを見ている途中で作業の木を替えない。
- * 席が頼みに取りかかる時に roster review checkout を打つ。review-8 の指摘 5）。head を出せなくても頼みは止めない。出す行を返す。
+ * 担当を起こす時（checkout が true）だけ、見る物が PR 1 つなら head を出す（いくつもの PR は、Staff Engineer 担当が 1 つずつ roster review checkout で出す）。
+ * Staff Engineer 担当が居る時は出し直さない（前の頼みを見ている途中で作業の木を替えない。
+ * Staff Engineer 担当が頼みに取りかかる時に roster review checkout を打つ。review-8 の指摘 5）。head を出せなくても頼みは止めない。出す行を返す。
  */
 function preparePlace(ctx: Context, key: string, urls: string[], checkout: boolean): string[] {
   const lines = pruneReview(ctx, k => readRole(ctx, staffKey(k)) !== undefined);
@@ -438,19 +438,19 @@ function preparePlace(ctx: Context, key: string, urls: string[], checkout: boole
   if (!checkout || urls.length !== 1 || url === undefined || parsePull(url) === undefined) return lines;
   try {
     const { tree, head } = checkoutPull(ctx, key, url);
-    // 起こす席が見る作業の木なので、見た commit の表に、席の Key で書く。
+    // 起こす Staff Engineer 担当が見る作業の木なので、見た commit の表に、その Key で書く。
     recordHead(ctx, key, url, head, staffKey(key));
     return [...lines, `レビューの場所に PR の head を出した: ${tree}（${head.slice(0, 7)}）`];
   }
   catch (e) {
-    return [...lines, `レビューの場所（${dir}）に PR の head を出せませんでした（席が roster review checkout で打ち直せます）: ${e instanceof Error ? e.message : String(e)}`];
+    return [...lines, `レビューの場所（${dir}）に PR の head を出せませんでした（Staff Engineer 担当が roster review checkout で打ち直せます）: ${e instanceof Error ? e.message : String(e)}`];
   }
 }
 
 /**
- * repo の担当のレビューの頼み: 親の課題の Tech Lead 担当へ、じかに【ask-review】を送る。席が無い・応えない時は、送らずに止まる
+ * repo の担当のレビューの頼み: 親の課題の Tech Lead 担当へ、じかに【ask-review】を送る。Tech Lead 担当が居ない・応えない時は、送らずに止まる
  * （Staff Engineer 担当は起こさない。TPM 担当への相談を案内する）。Tech Lead 担当は、TPM 担当の依頼書も受けているので、
- * 席の依頼書（名簿の brief）と題は替えない。頼みは、Tech Lead 担当の依頼書の列には積まれない（messages.ts の openBriefs）。
+ * Tech Lead 担当の依頼書（名簿の brief）と題は替えない。頼みは、Tech Lead 担当の依頼書の列には積まれない（messages.ts の openBriefs）。
  */
 async function askLeadReview(ctx: Context, self: RoleRecord, asking: Omit<Review, 'n' | 'askedAt' | 'key' | 'by'>[], focus: string | undefined): Promise<string[]> {
   const lead = self.subject === undefined ? undefined : readRole(ctx, self.subject);
@@ -494,16 +494,16 @@ export interface ReviewOptions {
 const WAIT_NEXT_REVIEW = WAIT.review('次の頼み');
 
 /**
- * PR の頼みの、席が見た commit を決める: 頼みより後に席が出した head（review-heads の表）があれば、それ（checkout）。
+ * PR の頼みの、レビューの担当が見た commit を決める: 頼みより後にレビューの担当が出した head（review-heads の表）があれば、それ（checkout）。
  * 無ければ、判定の時の PR の head が頼んだ時の head と同じ時だけ、それ（asked。見ている間に push が無かった）。
- * ただし、頼みより前に席が出した head が表にあり、頼んだ時の head と違えば、席の作業の木は古いままなので使わない。
+ * ただし、頼みより前にレビューの担当が出した head が表にあり、頼んだ時の head と違えば、その作業の木は古いままなので使わない。
  * 決められなければ、その訳の字を返す（head は書かない。merge は見直しを求める）。
  */
 function seenHead(ctx: Context, key: string, r: Review): { head: string, headFrom: 'checkout' | 'asked' } | string {
   const out = readHead(ctx, key, r.url);
   if (out !== undefined && out.at >= r.askedAt) return { head: out.head, headFrom: 'checkout' };
   if (r.askedHead === undefined) return '頼んだ時の head を読めず、頼みの後の checkout も無い';
-  if (out !== undefined && out.head !== r.askedHead) return '席の作業の木が前の head のまま。roster review checkout で出し直してから見直す';
+  if (out !== undefined && out.head !== r.askedHead) return 'レビューの担当の作業の木が前の head のまま。roster review checkout で出し直してから見直す';
   const now = prHead(ctx, r.url);
   if (now === undefined) return '判定の時の PR の head を読めなかった';
   return now === r.askedHead ? { head: now, headFrom: 'asked' } : '頼んだ後に push があった';
@@ -513,7 +513,7 @@ function seenHead(ctx: Context, key: string, r: Review): { head: string, headFro
  * Staff Engineer 担当が、レビューのページと判定を返す（【review】）。頼んだ課題の担当へじかに届く（TPM 担当を通らない）。
  * いちばん古い依頼書の頼み（まだ返していない物）に判定を書き、課題があれば記録「レビュー」を書く。--review で名指せば、その頼みだけに書く
  * （名指さなければ、同じ依頼書の、まだ返していない頼みにだけ書く。先に返した判定は上書きしない）。
- * PR の頼みには、席が見た commit（seenHead）も書く。決められなければ（訳を問わず）、【review】の本文と出す行に、merge の前に見直しが要ると書く。
+ * PR の頼みには、レビューの担当が見た commit（seenHead）も書く。決められなければ（訳を問わず）、【review】の本文と出す行に、merge の前に見直しが要ると書く。
  * Staff Engineer 担当の --review は、いちばん古い依頼書の頼みだけを名指せる（後ろの依頼書は、前の依頼書を返してから）。
  * 課題の担当の居場所が無ければ、送らず・記録も書かずに止まる（TPM 担当に知らせる）。
  */
@@ -527,10 +527,10 @@ export async function reportReview(ctx: Context, options: ReviewOptions): Promis
   const subject = subjectOf(self);
   if (pageOwner(ctx, options.url)?.key !== pageKey(subject)) throw new TpmError(`--url は、${subject} のレビューのページにしてください（別の課題のページ）: ${options.url}`);
   // 返すのは、いちばん古い依頼書の頼みだけ（依頼書は積まれた順にこなす。後ろに積まれた依頼書の頼みは、次の【review】で返す）。
-  // Tech Lead 担当は、自分の課題の repo の担当の頼みを束ねて受ける（頼みの lead の欄。頼んだ担当を閉じた後も引ける）。判定は、頼んだ席へ返す。
+  // Tech Lead 担当は、自分の課題の repo の担当の頼みを束ねて受ける（頼みの lead の欄。頼んだ担当を閉じた後も引ける）。判定は、頼んだ担当へ返す。
   const briefed = lead ? leadReviews(ctx, self.key) : readReviews(ctx).filter(r => r.verdict === undefined && r.brief !== undefined && r.reviewer === undefined && r.key === subject);
   if (briefed.length === 0) throw new TpmError(`${subject} に、返していないレビューの頼みがありません（もう返したか、頼みがまだ来ていない）。送っていません`);
-  // Tech Lead 担当は、席いくつかの頼みを、ほかの仕事の合間に見る。どの頼みへの判定かを取り違えないよう、いくつもあれば名指させる。
+  // Tech Lead 担当は、何人もの repo の担当の頼みを、ほかの仕事の合間に見る。どの頼みへの判定かを取り違えないよう、いくつもあれば名指させる。
   const listed = briefed.map(r => `#${r.n} ${r.key} ${r.url}`);
   if (lead && options.review === undefined && briefed.length > 1) {
     throw new TpmError(['返していないレビューの頼みが、いくつもあります。どの頼みへの判定かを --review <番号> で名指してください。送っていません。', ...listed].join('\n'));
@@ -540,7 +540,7 @@ export async function reportReview(ctx: Context, options: ReviewOptions): Promis
   const first = briefed.filter(r => r.brief === briefed[0]?.brief);
   if (!lead && !first.includes(named)) throw new TpmError([`--review の #${named.n} は、いちばん古い依頼書の頼みではありません。依頼書は積まれた順に返します。送っていません。今の依頼書の頼み:`, ...first.map(r => `#${r.n} ${r.url}`)].join('\n'));
   const asks = options.review === undefined ? briefed.filter(r => r.brief === named.brief) : [named];
-  // 見た commit は、席のレビューの場所の表で引く（Staff Engineer 担当は課題の Key、Tech Lead 担当は自分の Key の場所）。
+  // 見た commit は、レビューの担当のレビューの場所の表で引く（Staff Engineer 担当は課題の Key、Tech Lead 担当は自分の Key の場所）。
   const seen = new Map(asks.filter(r => pullKey(r.url) !== undefined).map(r => [r.n, seenHead(ctx, lead ? self.key : subject, r)]));
   const unseen = [...seen].flatMap(([n, h]) => typeof h === 'string' ? [asks.length === 1 ? h : `#${n}: ${h}`] : []);
   const unseenNote = unseen.length === 0 ? undefined : `見た commit を記録できなかった（${unseen.join('・')}）。merge の前に見直しが要る`;

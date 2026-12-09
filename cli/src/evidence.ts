@@ -48,7 +48,7 @@ export interface ReviewGuardHit {
   at: string
   by: string
   role: string
-  /** 打った手: 席なら main、subagent なら hook の入力の agent_type（無ければ agent_id）。 */
+  /** 打った手: 担当の主の会話なら main、subagent なら hook の入力の agent_type（無ければ agent_id）。 */
   agent: string
   /** 道具（Bash・Monitor）。 */
   tool: string

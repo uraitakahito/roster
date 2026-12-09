@@ -47,7 +47,7 @@ export interface PushOptions {
 export interface PushResult {
   code: number
   lines: string[]
-  /** pushes.jsonl に書いた記録（書いた時だけ。読み直さずに、たまに落ちる試験を探す所へ渡す。ほかの席の push の行と取り違えないため）。 */
+  /** pushes.jsonl に書いた記録（書いた時だけ。読み直さずに、たまに落ちる試験を探す所へ渡す。ほかの担当の push の行と取り違えないため）。 */
   record?: PushRecord
 }
 
@@ -139,7 +139,7 @@ const GIT_ERROR_LINES = 20;
 const GIT_ERROR_RECORD_LINES = 200;
 /**
  * git push が、訳の分かる断り（rejected・declined）でなく落ちた時に、打ち直す前に待つ長さ（ミリ秒）。
- * 同じ GitHub の repo へ別の席が 1〜2 秒の内に push した時に 1 度落ちた（台帳 #1014・#1038。AI-74）ので、その push が終わるのを待つ。
+ * 同じ GitHub の repo へ別の担当が 1〜2 秒の内に push した時に 1 度落ちた（台帳 #1014・#1038。AI-74）ので、その push が終わるのを待つ。
  */
 export const PUSH_RETRY_DELAY_MS = 5000;
 

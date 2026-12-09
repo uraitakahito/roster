@@ -1,6 +1,6 @@
 // roster incident timeline <番号|Key>: 件の前後に起きたことを、state の記録から時刻の順に 1 枚のページにして置く。
 // TPM 担当は読まずに、監査の依頼書に URL を貼る（原因を調べるのは担当）。メッセージの本文が入るので、roster を動かす機械の外に写さない。
-// castlist を設定していれば、行ごとに、その時刻にその席に居たアクターを castlist に聞いて欄に出す（聞けなければ、そう書いてページは置く）。
+// castlist を設定していれば、行ごとに、その時刻にその担当を務めていたアクターを castlist に聞いて欄に出す（聞けなければ、そう書いてページは置く）。
 import { isFolderSkipped, type FolderSkipped } from '../config-folders.ts';
 import { callboardUrl, castlistUrl } from '../castlist.ts';
 import type { Context } from '../context.ts';
@@ -64,7 +64,7 @@ export interface TimelineEvent {
   notes: string[]
   /** 件の引き金のメッセージか。 */
   trigger?: boolean
-  /** その行の手の席（担当は課題の Key、TPM 担当は tpm）。castlist のアクターを引く。分からない行は undefined。 */
+  /** その行の手の担当（課題の担当は課題の Key、TPM 担当は tpm）。castlist のアクターを引く。分からない行は undefined。 */
   seat?: string
 }
 
@@ -100,7 +100,7 @@ export function collect(ctx: Context, key: string, window?: { from: string, to: 
   const seenAt = seenTimes(ctx, { live: false });
   const returned = returnedIds(ctx);
   // 課題の Key で集めると、その課題の Staff Engineer 担当（名簿の Key は <課題の Key>.staff）と、Tech Lead 担当が起こした
-  // repo の担当（<課題の Key>.<名>。その席の Staff Engineer 担当も）の行も入る。repo の担当は、起こした時の控えで見分ける（閉じた席は名簿に無い。
+  // repo の担当（<課題の Key>.<名>。その Staff Engineer 担当も）の行も入る。repo の担当は、起こした時の控えで見分ける（閉じた担当は名簿に無い。
   // Key の頭では見ない: 点を含む別の課題の Key（web と web.app）を混ぜない）。
   const keys = new Set([key, ...repoSeatKeys(ctx, key)].flatMap(k => [k, staffKey(k)]));
   const mine = (k: string | undefined): boolean => k !== undefined && keys.has(k);
@@ -163,7 +163,7 @@ export function collect(ctx: Context, key: string, window?: { from: string, to: 
 const esc = (text: string): string => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 
 /**
- * 行ごとのアクターの欄（HTML）。席の分かる行は、その時刻にその席に居た castlist のアクターを、プロフィールの画面への link で出す。
+ * 行ごとのアクターの欄（HTML）。担当の分かる行は、その時刻にその担当を務めていた castlist のアクターを、プロフィールの画面への link で出す。
  * castlist が止まっていれば、その後の行には聞かずに「castlist に聞けない」と書く（ページは置く）。聞けなかった訳は、初めの 1 つを返す。
  */
 async function actorCells(ctx: Context, url: string, events: TimelineEvent[]): Promise<{ cells: string[], failed?: string }> {
@@ -254,7 +254,7 @@ export async function incidentTimeline(ctx: Context, target: string, options: { 
   else {
     incident = requireIncident(ctx, Number(n));
     key = incident.key;
-    // 件の記録は、件の project の状態の folder にある（ほかの project の件なら、その folder を読む。ページは今の席の project に置く）。
+    // 件の記録は、件の project の状態の folder にある（ほかの project の件なら、その folder を読む。ページは今の居場所の project に置く）。
     const home = incident.project === projectName(ctx) ? ctx : { ...ctx, state: projectStateOf(ctx, incident.project) };
     const trigger = incident.msg === undefined ? undefined : home.state.lines<Sent>('log.jsonl').find(l => l.id === incident?.msg);
     const center = Date.parse(trigger?.at ?? incident.at);
@@ -273,11 +273,11 @@ export async function incidentTimeline(ctx: Context, target: string, options: { 
   const actors = castlist === undefined ? undefined : await actorCells(ctx, castlist, events);
   if (castlist !== undefined) {
     const failed = actors?.failed === undefined ? '' : `聞けなかった行がある: ${actors.failed}`;
-    lead.push(`アクターの欄は、castlist（${castlist}）に、その時刻にその席（担当は課題の Key、TPM 担当は tpm）に居たアクターを聞いた答え（名は、画面のサーバー callboard のプロフィールの画面への link）。${failed}`);
+    lead.push(`アクターの欄は、castlist（${castlist}）に、その時刻にその担当（課題の担当は課題の Key、TPM 担当は tpm）を務めていたアクターを聞いた答え（名は、画面のサーバー callboard のプロフィールの画面への link）。${failed}`);
   }
   const { url } = await putPage(ctx, { text: render(title, lead, events, actors?.cells) }, 'timeline', key);
   if (incident !== undefined) writeIncident(ctx, { ...incident, timeline: url });
-  // 番号は機械に 1 つなので、ほかの project の件なら、その project を名指す（古い番号のつもりで打った席が気づくように）。
-  const elsewhere = incident !== undefined && incident.project !== projectName(ctx) && roleOf(ctx.env) !== 'auditor' ? [`件の project: ${incident.project}（この席の project と違う。番号は機械に 1 つ。移す前の番号なら <project>#<番号> で名指す）`] : [];
+  // 番号は機械に 1 つなので、ほかの project の件なら、その project を名指す（古い番号のつもりで打った担当が気づくように）。
+  const elsewhere = incident !== undefined && incident.project !== projectName(ctx) && roleOf(ctx.env) !== 'auditor' ? [`件の project: ${incident.project}（この居場所の project と違う。番号は機械に 1 つ。移す前の番号なら <project>#<番号> で名指す）`] : [];
   return [`時系列を置いた（${events.length} 行）: ${url}`, ...(incident === undefined ? [] : [`件に結んだ: #${incident.n}`]), ...elsewhere];
 }

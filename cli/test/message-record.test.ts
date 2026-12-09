@@ -50,7 +50,7 @@ const notes = (w: World): MessageRecordNote[] => w.tpm.state.lines<MessageRecord
 const seated = (ctx: Context): Context => ({ ...ctx, env: { ...ctx.env, ROSTER_CASTLIST_URL: 'http://127.0.0.1:8802', CLAUDE_CODE_SESSION_ID: 's-1' } });
 
 describe('送った記録を置き場に写す', () => {
-  test('担当を起こす時の頼みの行: 「ほかの道具で運んだ」（carried）で置く。送り手は TPM 担当の名、受け手は起こした席の Key。届いたかは書かない', async () => {
+  test('担当を起こす時の頼みの行: 「ほかの道具で運んだ」（carried）で置く。送り手は TPM 担当の名、受け手は起こした担当の Key。届いたかは書かない', async () => {
     const w = world();
     await hello(w.tpm, TPM);
     await assign(w.tpm, 't-x7k2', { role: 'software-engineer', title: '計画と実装', brief: BRIEF, wait: 0 });

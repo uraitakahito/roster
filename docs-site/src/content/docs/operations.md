@@ -8,13 +8,13 @@ description: この repo を別の folder へ移す手順、Node の version の
 課題に時間がかかった時に、何に使われたか（担当の手が動いていたのか・誰かの答えを待っていたのか・仕組み全体が止まっていたのか）を、記録から数で出す。席を増やして縮んだか（[分けた課題](#分けた課題tech-lead-担当と-repo-の席)）を、後から確かめるのにも使う。読むだけの命令で、どの担当も打てる（TPM 担当に聞けばよい）。
 
 ```sh
-roster time AI-36            # 始めから終わりまで・どれかの席が作業中だった時間・長い空き・席ごとの時間
+roster time AI-36            # 始めから終わりまで・どれかの担当が作業中だった時間・長い空き・担当ごとの時間
 roster time AI-36 --gap 30   # 長い空きとみなす長さ（分。既定は 60）
 ```
 
 - 集めるのは、その課題の担当・Staff Engineer 担当の席・Tech Lead 担当が起こした repo の席（とその Staff の席）の、状態 `wait` の移りの記録（状態の folder の `waits.jsonl`）。TPM 担当の状態は入れない。
 - **席ごと**: 状態の字の種類（作業中・PM 待ち・TPM 待ち・Lead 待ち・レビュー待ち）ごとの時間。Staff Engineer 担当の席が次の頼みを待つ間は「次の頼み待ち」と分けて出す（課題の担当が判定を待つ「レビュー待ち」と混ぜない）。決まった字に当たらない状態（`メッセージキューが応えません`・`メッセージキューの写しが遅れています`）は、その字を名にして数える。状態は、次に替えるまで続いたとして数える。片付けの終わり（【end】）を送った後の状態は、次に作業中になるまで、どの種類にも数えない（席が閉じられるのを待つ間。担当を交代した Key では、次の担当の名乗りから、また数える）。席の最後の状態は、課題の最後の記録の時刻まで続いたとする（1 行目に、最後の記録が何かを出す）。席を足すと、始めから終わりまでより長くなる。
-- **どれかの席が作業中**: 席の作業中の間を、重なりを 1 度だけ数えて足した物。
+- **どれかの担当が作業中**: 担当の作業中の間を、重なりを 1 度だけ数えて足した物。
 - **長い空き**: どの席の記録（状態の移り・送ったメッセージ・送る前の検査や guard が止めた回）も、決めた長さより長く動かなかった間。空きごとに、その間の席の状態を出す（片付けを終えた席は出さない）。**空きは「roster の命令を打たなかった間」**なので、担当が roster を打たずに長く手を動かした間（大きい実装・長い試験）も空きに入る。状態が「作業中」のまま空いた間（機械の止まり・利用の上限など）は、状態だけでは見えないので、「うち、長い空きに重なる分」で見る。Product Manager の答えを待った間も、空きとして出る（状態が PM 待ち・TPM 待ち）。
 - 測れない物: subagent の動き・CI の待ち・Claude Code の session の記録の時刻は読まない（roster の記録だけを読む）。席を閉じた時刻も、状態の記録に無い。状態は、担当が `roster wait` などで替えた字なので、答えが来た後に `roster wait work` を打ち忘れると、動いていた間も待ちに数えられる。session の記録も見た集計より、空きと待ちを多めに見積もる。
 - 状態の移りを書くのは、`roster hello`（担当の名乗り）・`roster wait`・送る命令（【done】の後の待ちなど）・メッセージキューの止まり。担当の名乗りとメッセージキューの止まりは、この命令を入れた版から書くので、それより前の課題は、最初の `roster wait` から数え始まる（担当を交代した後の担当も、同じく最初の `roster wait work` から）。
@@ -173,7 +173,7 @@ roster review list            # 頼みごとの行と、判定ごとの数・TPM
 roster review list --key AI-12
 ```
 
-出る行は「番号・課題の Key・判定（まだなら、席に渡していない・席が見ている（repo の席の頼みは Tech Lead 担当が見ている）・前の回の席に渡した（Tech Lead 担当なら、今の回には roster hello が並べる）・渡したが席がもう無い。TPM 担当に上げた頼みには、その印）・見る物・頼んだ時刻と返るまでの分・レビューのページ」。終わりの行の「レビューを頼んでいない課題」は、初めての頼みより後に結果の【done】を出した課題のうち、1 度も頼まなかった課題。PR はみな頼むので、ここに出るのは、PR を出さず計画・提案も頼まなかった課題か、決まりから外れた課題。
+出る行は「番号・課題の Key・判定（まだなら、レビューの担当に渡していない・Staff Engineer 担当が見ている（repo の担当の頼みは Tech Lead 担当が見ている）・前の回の Staff Engineer 担当に渡した（Tech Lead 担当なら、前の回の Tech Lead 担当に渡した。今の回には roster hello が並べる）・渡したが、レビューの担当がもう居ない。TPM 担当に上げた頼みには、その印）・見る物・頼んだ時刻と返るまでの分・レビューのページ」。終わりの行の「レビューを頼んでいない課題」は、初めての頼みより後に結果の【done】を出した課題のうち、1 度も頼まなかった課題。PR はみな頼むので、ここに出るのは、PR を出さず計画・提案も頼まなかった課題か、決まりから外れた課題。
 
 ## 監査（Auditor の席）
 
@@ -188,7 +188,7 @@ cd <TPM 担当を起こした folder>
 <roster の置き場所>/cli/bin/roster audit start
 ```
 
-- cmux に `Audit` の居場所ができ、Auditor が名乗って待つ。席は project に 1 つで、もうあれば「その席で `/clear` を打ってから、`/audit` を呼んでください」と断る。
+- cmux に `Audit` の居場所ができ、Auditor が名乗って待つ。席は project に 1 つで、もうあれば「その居場所で `/clear` を打ってから、`/audit` を呼んでください」と断る。
 - この命令は Product Manager が自分の手で打つ。TPM 担当とほかの担当が打つと guard が止める。
 - model などを替えるなら `--model`・`--effort` を付けるか、`.claude/roles/config.jsonc` の `auditor` に書く（[設定](/configuration/)）。既定は Fable 5.2・high。
 
@@ -275,7 +275,7 @@ cd </your/workspace>
 - 監査では、Auditor が `roster castlist find`・`roster castlist show`・`roster castlist lineage`・`roster castlist events`・`roster castlist settings` でアクターを引く（読むだけ。[担当のあいだの決まり](/protocol/#監査の検索を読む)）。止まっている間は `castlist に聞けない` の 1 行で止まり、`roster incident timeline` はアクターの欄に「castlist に聞けない」と書いてページを置く。
 - 答えを手で確かめ直す時だけ、castlist を動かす機械の terminal で、同じ GET を `curl` で打つ（例 `curl -s -H 'Accept-Language: ja' 'http://127.0.0.1:8802/api/actors?label=tpm.key%3At-23zs'`。引数の名は castlist の API の名（`activeFrom`・`maxResults` など。`roster castlist` の旗の名とは違う）で、時刻は UTC（`Z`）で書く。引数は castlist の docs の [API](https://uraitakahito.github.io/castlist/api.html) の「監査の検索」）。ふだんは `roster castlist …` を使う（名を id にし、行ごとにプロフィールの画面の URL を添える）。書く要求（POST・PUT）は手で送らない。`-H 'Accept-Language: ja'` は、誤りの文を日本語で受けるため（castlist 2.2.0 から、言語を付けない頼みには英語で返る）。
 - **トークンの使用量**（castlist 2.1.0 から）: roster が、席が閉じる時・席を閉じる命令・TPM 担当の 1 時間に 1 度の片付けで、Claude Code の session の記録から数だけを読んで castlist に送る（[担当のあいだの決まり](/protocol/#トークンの使用量)）。人の手は要らない。見るのは callboard の使用量の画面（`http://127.0.0.1:8803/usage/`）。
-  - 抜けていないかを見る: `roster castlist usage-check`（窓の既定は 31 日前〜1 時間前。読むだけ）。「合わない席」が出たら、`roster castlist usage`（まだ送っていない席をみな送る。上限なし）の後に、もう 1 度。それでも合わなければ `roster report incident` で台帳に挙げる。
+  - 抜けていないかを見る: `roster castlist usage-check`（窓の既定は 31 日前〜1 時間前。読むだけ）。「合わないアクター」が出たら、`roster castlist usage`（まだ送っていないアクターをみな送る。上限なし）の後に、もう 1 度。それでも合わなければ `roster report incident` で台帳に挙げる。
   - castlist が止まっていた間・古い版の間の分は、起きた後の片付けで送られる。ただし session の記録は Claude Code が 30 日で消すので、その前に送られていない分は戻らない。
   - castlist が断った行は、状態の folder の `usage-refused.jsonl` に残る（`usage-check` が数を出す）。
 

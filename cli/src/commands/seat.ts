@@ -19,7 +19,7 @@ import { closeWithChildren } from './tpm-side.ts';
 /** repo の担当の役割。 */
 const SEAT_ROLE: RoleName = 'software-engineer';
 
-/** 席の名に使える形（英小文字・数字・`-`。名簿の Key と台帳の名に入る）。 */
+/** repo の担当の名に使える形（英小文字・数字・`-`。名簿の Key と台帳の名に入る）。 */
 const SEAT_NAME = /^[a-z0-9][a-z0-9-]*$/;
 
 /** Tech Lead 担当だけが打つ命令の、自分の名簿の行。ほかの session からは止める。 */
@@ -29,10 +29,10 @@ function requireLead(ctx: Context, command: string): RoleRecord {
   return self;
 }
 
-/** 席の名を確かめ、名簿の Key を返す。`staff` は、Staff Engineer 担当の Key とぶつかるので断る。 */
+/** repo の担当の名を確かめ、名簿の Key を返す。`staff` は、Staff Engineer 担当の Key とぶつかるので断る。 */
 function seatKey(self: RoleRecord, name: string): string {
-  if (!SEAT_NAME.test(name)) throw new TpmError(`席の名は、英小文字・数字・- だけにしてください（受け持つ repo の名など）: ${name}`);
-  if (name === 'staff') throw new TpmError('席の名 staff は使えません（Staff Engineer 担当の Key とぶつかる）');
+  if (!SEAT_NAME.test(name)) throw new TpmError(`repo の担当の名は、英小文字・数字・- だけにしてください（受け持つ repo の名など）: ${name}`);
+  if (name === 'staff') throw new TpmError('repo の担当の名 staff は使えません（Staff Engineer 担当の Key とぶつかる）');
   return repoSeatKey(self.key, name);
 }
 
@@ -41,14 +41,14 @@ export interface SeatAddOptions {
   brief: string
   cwd?: string
   title?: string
-  /** 起こした席の roster hello を待つ秒。0 なら待たない。 */
+  /** 起こした担当の roster hello を待つ秒。0 なら待たない。 */
   wait: number
 }
 
 /**
  * Tech Lead 担当が、repo の担当を起こす: 名簿に `<課題の Key>.<名>` の行（役割は software-engineer・親の課題つき・課題管理の課題は親と同じ）を書き、
- * 居場所を作って、名乗るまで待つ。依頼書は名簿の行で渡す（席は roster hello で受ける）。
- * 断る物: Tech Lead 担当でない者・名の形・もう居る席・上限（TPM 担当が --seats で渡した数。今の名簿に居る repo の担当で数え、同じ名の起こし直しは数えない）を超える分。
+ * 居場所を作って、名乗るまで待つ。依頼書は名簿の行で渡す（起こした担当は roster hello で受ける）。
+ * 断る物: Tech Lead 担当でない者・名の形・もう居る担当・上限（TPM 担当が --seats で渡した数。今の名簿に居る repo の担当で数え、同じ名の起こし直しは数えない）を超える分。
  */
 export async function seatAdd(ctx: Context, name: string, options: SeatAddOptions): Promise<string[]> {
   const self = requireLead(ctx, 'roster seat add');
@@ -57,19 +57,19 @@ export async function seatAdd(ctx: Context, name: string, options: SeatAddOption
   const existing = readRole(ctx, key);
   if (existing !== undefined && !isRepoSeat(existing)) throw new TpmError(`${key} は、名簿で別の担当の Key です（${existing.title}）。別の名にしてください`);
   const alive = existing?.address !== undefined && ctx.seats.seats().some(s => s.address === existing.address);
-  if (existing !== undefined && alive) throw new TpmError(`${key} の席は、もう居ます（${existing.address}）。起こしていません。次の依頼書は roster seat brief ${name} --brief <URL> で送ってください`);
-  if (self.seats === undefined) throw new TpmError(`repo の担当の数の上限が、まだ渡されていません。起こしていません。roster ask tpm で、計画の席の数を伝えて頼んでください（TPM 担当が roster assign ${self.key} --role tech-lead --seats <数> で渡す）`);
+  if (existing !== undefined && alive) throw new TpmError(`${key} の担当は、もう居ます（${existing.address}）。起こしていません。次の依頼書は roster seat brief ${name} --brief <URL> で送ってください`);
+  if (self.seats === undefined) throw new TpmError(`repo の担当の数の上限が、まだ渡されていません。起こしていません。roster ask tpm で、計画の担当の数を伝えて頼んでください（TPM 担当が roster assign ${self.key} --role tech-lead --seats <数> で渡す）`);
   const others = repoSeats(ctx, self.key).filter(r => r.key !== key);
-  if (others.length >= self.seats) throw new TpmError(`repo の担当は ${self.seats} つまでです（今: ${others.map(r => r.key).join('・')}）。起こしていません。数を増やすなら、roster ask tpm で頼んでください`);
+  if (others.length >= self.seats) throw new TpmError(`repo の担当は ${self.seats} 人までです（今: ${others.map(r => r.key).join('・')}）。起こしていません。数を増やすなら、roster ask tpm で頼んでください`);
   // まだ渡っていない自分宛てがあれば、1 度止まる（担当を起こす前に読む）。
   await assertRead(ctx, '相手');
   await assertSummary(ctx, self.key, options.brief);
   const cwd = options.cwd ?? self.cwd;
   const settings = resolveSettings(SEAT_ROLE, { config: roleDefaults(ctx, SEAT_ROLE, cwd), env: ctx.env });
   // castlist を設定していれば、起きているかを、写しを置く前に見る（止まっていれば、担当を起こさずに止まる）。
-  const skew = await requireUp(ctx, '席は起こしていません。', ['この 1 行は自分で打たない。roster ask tpm で、castlist が止まっていることを TPM 担当に知らせ、起きた後にもう 1 度 roster seat add を打ってください。']);
-  // 課題の写しは、Tech Lead 担当が受けた物（か、作らなかった訳）をそのまま渡す。席ごとに写し直さない
-  // （課題を読めない時にも担当を起こせる。親の folder に、同じ写しが席の数だけ増えない）。
+  const skew = await requireUp(ctx, '担当は起こしていません。', ['この 1 行は自分で打たない。roster ask tpm で、castlist が止まっていることを TPM 担当に知らせ、起きた後にもう 1 度 roster seat add を打ってください。']);
+  // 課題の写しは、Tech Lead 担当が受けた物（か、作らなかった訳）をそのまま渡す。担当ごとに写し直さない
+  // （課題を読めない時にも担当を起こせる。親の folder に、同じ写しが担当の数だけ増えない）。
   const copy: Pick<RoleRecord, 'issuePage' | 'issueCopySkipped'> = {
     ...(self.issuePage === undefined ? {} : { issuePage: self.issuePage }),
     ...(self.issueCopySkipped === undefined ? {} : { issueCopySkipped: self.issueCopySkipped }),
@@ -89,7 +89,7 @@ export async function seatAdd(ctx: Context, name: string, options: SeatAddOption
   };
   const sid = ctx.env.CLAUDE_CODE_SESSION_ID;
   noteRepoSeat(ctx, self.key, key);
-  // 起こす時に渡した依頼書を、送った記録に残す（席の最初の【done】の返事の先になる）。送り手は Tech Lead 担当。
+  // 起こす時に渡した依頼書を、送った記録に残す（起こした担当の最初の【done】の返事の先になる）。送り手は Tech Lead 担当。
   const spawned = (seat: RoleRecord): void => void recordLaunchAsk(ctx, 'brief', seat.key, self.title, seat, [options.brief, issueCopyLine(seat)].filter(v => v !== undefined).join(' '));
   return await launch(ctx, record, existing !== undefined, options.wait, [`名簿の Key: ${key}`, ...skew], sid ? sessionRef(sid) : undefined, undefined, spawned);
 }
@@ -98,7 +98,7 @@ export async function seatAdd(ctx: Context, name: string, options: SeatAddOption
 function ownSeat(ctx: Context, self: RoleRecord, name: string): RoleRecord {
   const key = seatKey(self, name);
   const seat = readRole(ctx, key);
-  if (seat === undefined || !isRepoSeat(seat) || seat.subject !== self.key) throw new TpmError(`${key} の席が名簿にいません（自分の課題の repo の担当だけに送れる・閉じられる。担当を起こすのは roster seat add）`);
+  if (seat === undefined || !isRepoSeat(seat) || seat.subject !== self.key) throw new TpmError(`${key} の担当が名簿にいません（自分の課題の repo の担当だけに送れる・閉じられる。担当を起こすのは roster seat add）`);
   return seat;
 }
 
@@ -106,7 +106,7 @@ function ownSeat(ctx: Context, self: RoleRecord, name: string): RoleRecord {
 function liveSeat(ctx: Context, self: RoleRecord, name: string): RoleRecord {
   const seat = ownSeat(ctx, self, name);
   if (seat.address === undefined || !ctx.seats.seats().some(s => s.address === seat.address)) {
-    throw new TpmError(`${seat.key} の席の居場所がありません（落ちた・名乗らなかった）。送っていません。起こし直すなら roster seat add ${name} --brief <URL>、要らなければ roster seat close ${name} で名簿から消す`);
+    throw new TpmError(`${seat.key} の担当の居場所がありません（落ちた・名乗らなかった）。送っていません。起こし直すなら roster seat add ${name} --brief <URL>、要らなければ roster seat close ${name} で名簿から消す`);
   }
   return seat;
 }
@@ -133,7 +133,7 @@ export async function seatBrief(ctx: Context, name: string, options: SeatBriefOp
   await assertRead(ctx, `${seat.key} の担当`, seat.title);
   const choice = options.supersede === true ? 'supersede' : options.after === true ? 'after' : undefined;
   const settled = assertSettled(ctx, seat, 'assign', choice, 'lead');
-  // 課題の写しは、Tech Lead 担当が今持っている物を渡す（TPM 担当の続きの依頼書で新しくなっていれば、新しい方。席ごとには作り直さない）。
+  // 課題の写しは、Tech Lead 担当が今持っている物を渡す（TPM 担当の続きの依頼書で新しくなっていれば、新しい方。担当ごとには作り直さない）。
   if (self.issuePage === undefined) delete seat.issuePage;
   else seat.issuePage = self.issuePage;
   if (self.issueCopySkipped === undefined) delete seat.issueCopySkipped;
@@ -147,15 +147,15 @@ export async function seatNotify(ctx: Context, name: string, options: NotifyOpti
   return await notifySeat(ctx, self, liveSeat(ctx, self, name), options);
 }
 
-/** Tech Lead 担当が、repo の担当に、片付けの指示を送る（【dismiss】）。席は【end】を Tech Lead 担当へ返す。受けたら roster seat close で閉じる。 */
+/** Tech Lead 担当が、repo の担当に、片付けの指示を送る（【dismiss】）。repo の担当は【end】を Tech Lead 担当へ返す。受けたら roster seat close で閉じる。 */
 export async function seatDismiss(ctx: Context, name: string, options: { supersede?: boolean }): Promise<string[]> {
   const self = requireLead(ctx, 'roster seat dismiss');
   return await dismissSeat(ctx, self, liveSeat(ctx, self, name), options);
 }
 
 /**
- * その席（今の居場所）が、片付けの終わり（【end】）を送ったか。名乗っていない席（起こし直したばかり）は、まだ送っていないとする
- * （同じ Key の前の席の【end】を、今の席の物に数えない）。
+ * その担当（今の居場所）が、片付けの終わり（【end】）を送ったか。名乗っていない担当（起こし直したばかり）は、まだ送っていないとする
+ * （同じ Key の前の回の【end】を、今の回の物に数えない）。
  */
 const hasEnded = (ctx: Context, seat: RoleRecord): boolean => {
   const since = seat.helloAt;
@@ -163,20 +163,20 @@ const hasEnded = (ctx: Context, seat: RoleRecord): boolean => {
 };
 
 /**
- * Tech Lead 担当が、自分の課題の repo の担当を閉じ、名簿から消す。閉じられるのは、居場所の無い席（落ちた・名乗らなかった）か、
- * 片付けの終わり（【end】）を送った席だけ（片付けの前に閉じると、worktree や開いた PR が残る）。
- * その席の Staff Engineer 担当が残っていれば、一緒に閉じる（roster close と同じ）。
+ * Tech Lead 担当が、自分の課題の repo の担当を閉じ、名簿から消す。閉じられるのは、居場所の無い担当（落ちた・名乗らなかった）か、
+ * 片付けの終わり（【end】）を送った担当だけ（片付けの前に閉じると、worktree や開いた PR が残る）。
+ * その repo の担当を見る Staff Engineer 担当が残っていれば、一緒に閉じる（roster close と同じ）。
  */
 export async function seatClose(ctx: Context, name: string): Promise<string[]> {
   const self = requireLead(ctx, 'roster seat close');
   const seat = ownSeat(ctx, self, name);
   const key = seat.key;
   const alive = seat.address !== undefined && ctx.seats.seats().some(s => s.address === seat.address);
-  if (alive && !hasEnded(ctx, seat)) throw new TpmError(`${key} の席は、まだ片付けの終わり（【end】）を送っていません。閉じていません。roster seat dismiss ${name} で片付けの指示を送り、【end】を受けてから閉じてください`);
-  // その席が頼んで、まだ返っていないレビュー。居る席は、返してから閉じる。居場所の無い席の頼みは、返す相手が居ないので取り下げる
+  if (alive && !hasEnded(ctx, seat)) throw new TpmError(`${key} の担当は、まだ片付けの終わり（【end】）を送っていません。閉じていません。roster seat dismiss ${name} で片付けの指示を送り、【end】を受けてから閉じてください`);
+  // その担当が頼んで、まだ返っていないレビュー。居る担当は、返してから閉じる。居場所の無い担当の頼みは、返す相手が居ないので取り下げる
   // （判定「見られなかった」と訳を書く。残すと、誰も返せない頼みが、数と置き場の印に残り続ける）。
   const pending = openReviews(ctx, key);
-  if (alive && pending.length > 0) throw new TpmError(`${key} の席が頼んだレビューが、まだ返っていません（${pending.map(r => `#${r.n}`).join('・')}）。閉じていません。roster report review で返してから閉じてください`);
+  if (alive && pending.length > 0) throw new TpmError(`${key} の担当が頼んだレビューが、まだ返っていません（${pending.map(r => `#${r.n}`).join('・')}）。閉じていません。roster report review で返してから閉じてください`);
   const reviewedAt = ctx.now().toISOString();
   for (const r of pending) patchReview(ctx, r.n, { verdict: 'not-assessed', summary: '頼んだ担当を閉じたので、返していない', reviewedAt });
   const withdrawn = pending.length === 0 ? [] : [`返っていなかったレビューの頼みを取り下げた: ${pending.map(r => `#${r.n}`).join('・')}`, ...await markWithdrawn(ctx, pending)];
