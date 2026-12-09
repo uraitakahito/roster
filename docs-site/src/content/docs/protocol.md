@@ -57,7 +57,7 @@ TPM 担当が書く依頼書には、その課題だけのことを書く（ひ�
 | `waits/<宛先>.jsonc` | 居場所が最後に打った `roster wait` の種類と時刻。バナーの hook が「この回に `roster wait pm` を打ったか」を見る |
 | `sessions/<session の id>.jsonc`・`launches/<起こしの id>.jsonc` | castlist に登録した session の本当の id と名・稼働中か・送った出来事の番号・最後に送った見た model と effort・写し（Claude Code の session の記録）の path（[アクターの台帳](#アクターの台帳castlist)）と、起こし 1 回の session の並び。castlist を設定した project にだけある |
 | `usage/<session の id>.jsonc`・`usage/<session の id>.lock`・`usage/checked.jsonc`・`usage-refused.jsonl` | トークンの使用量の取り込み（[下](#トークンの使用量)）の控え: 写しの file ごとの読んだ所・数えた応答の id・送った行の数・送る前に書く「送る行」と、アクターごとの鍵、片付けが判じた時刻・次に聞いてよい時刻・次に回るアクター、castlist が断った行の記録。数だけを持ち、会話の字は持たない |
-| `work/pending.jsonc`・`work/pending.lock`・`work/live-since.jsonc`・`work-refused.jsonl` | 仕事の出来事（[下](#仕事の出来事)）の控え: 送る前に書く「送る行」（id・送り手の時刻・本文）と、その鍵、初めて送れた時刻、castlist が断った行の記録 |
+| `work/pending.jsonc`・`work/pending.lock`・`work/live-since.jsonc`・`work/backfill.jsonc`・`work-refused.jsonl` | 仕事の出来事（[下](#仕事の出来事)）の控え: 送る前に書く「送る行」（id・送り手の時刻・本文）と、その鍵、初めて送れた時刻、送り足した行の送り手の時刻、castlist が断った行の記録 |
 | `banner/last-turn/<宛先>.jsonc`・`banner.jsonl` | バナーの hook が覚える、居場所の前の「答え終わった」の時刻と、決めたことの記録 |
 
 1 件 1 ファイルの物は、`config.jsonc` と同じく JSONC（コメントと末尾のカンマを許す JSON）として読む。`roster` は読んだ値を書き直すので、手で足したコメントは書き直しで消える。足していく記録は 1 行 1 件の JSON（JSON Lines）のまま。記録（`*.jsonl`）は、後から「何が・いつ・誰の手で起きたか」を言うための証拠で、`roster` は消さない（`banner.jsonl` だけは 7 日）。メッセージや命令の字が入るので、roster を動かす機械の外（課題のコメント・PR の本文）には写さない。古い名の `*.json` が残っていれば、`roster` が最初に動いたときに `*.jsonc` に名前を替えて移す。
@@ -173,6 +173,14 @@ TPM 担当が書く依頼書には、その課題だけのことを書く（ひ�
   - 1 回の送り直しでは、`by` の分かっている行を先に送り、頼みの記録と送った記録は 1 度だけ読む。1 つの要求を待つのは、片付けの残りの時間まで。
   - `roster castlist usage` は、送り直した結果（通った・断られた・残りと、そのうち `by` を引けないレビューの数）を 1 行で出す。
 - **初めて送れた時刻**: `work/live-since.jsonc` に 1 度だけ書く（この時刻より前の出来事を、後で記録から送り足す時の境）。
+- **送り足し**: 生きた送りより前（`work/live-since.jsonc` の時刻より前）に起きた出来事は、`roster castlist work-backfill [--dry-run] [--until <時刻>]` が、この project の状態の folder の記録から 1 度だけ送る（コードは `cli/src/commands/work-backfill.ts`。記録は読むだけ）。
+  - 読む物: 判定の在る頼み（`reviews/<番号>.jsonc`。時刻は判定の時刻）・送った記録（`log.jsonl`）の【done】【merged】の行（merged の `target` は本文の初めの語の PR を、生きた送りと同じく URL に揃える）・台帳のこの project の件のうち担当が書いた物（`source` が `report`。`add`・`remaining`・`pm-hand`・`watch` は送らない）。id と本文は生きた送りと同じ作り（レビューの見る物が PR なら、`<owner>/<repo>#<番号>` の書き方も PR の URL に揃えて `targetKind` を `pr` にする）。
+  - 境: `work/live-since.jsonc` の時刻より前に起きた物だけ（その時刻と後は、生きた送りが送った）。まだ無ければ（生きた送りが 1 度も通っていない）、`--until` で境を渡さない限り断る（`--dry-run` は今を境にして、そう出す）。両方あれば早い方。
+  - `by` の引き方: (1) 起こしの id が分かる物は、ラベル `tpm.launch` でその時刻に稼働していたアクター。レビューは、頼みを渡した【ask-review】の行（頼みの `ask` の行か、本文の「頼み: #<番号>」にその頼みの番号を持つ同じ Key の行）のうち、送り手の起こしの分かるいちばん古い行の起こしと、その行の時刻で引く（レビューの担当を起こし直すと、頼みの `ask` は、頼んだ担当の今の起こしの新しい行に替わるため）。【done】【merged】は行の送り手の起こしと、行の時刻。(2) 起こしの id が無い物（前の版の行と台帳の件）だけ、ラベル `tpm.project` と `tpm.key`（台帳の件は書いた担当の Key と、`tpm.role` の役割も。TPM 担当は `tpm.role:tpm`）で、その時刻に稼働していたアクター。ちょうど 1 人でなければ送らない（2 人以上は「決まらない」、0 人は「見つからない」）。頼みの記録に `askerSession` が在れば、それを使う。
+  - 外す物: 控え（`work/pending.jsonc`）に在る id（生きた送りの行）と、castlist に既に在り、送り足しの控えに無い id（境の直後の初めの送りが、控えに溜まっていた境より前の行を送った物。送り手の時刻が分からず、送れば 409 になる）。
+  - 送り手の時刻は、初めて送る時に `work/backfill.jsonc`（id ごと）に控え、打ち直す時も同じ時刻で送る（同じ本文なので 200）。2 度打っても 1 行。
+  - 送りの結果: 足した（201）・同じ（200）・断られた（`work-refused.jsonl` に残す）・送らなかった（`by` のアクターを castlist がまだ知らない 400 の ref-not-found と 5xx。控えには残さないので、打ち直す）。castlist が応えない・混んでいる・仕事の口を持たない版なら、そこで止めて終了コード 1（打ち直せばよい）。
+  - 出力: 種類ごとの数と `by` の引き方（頼みの記録・起こしで引けた・時刻で引けた・決まらない・見つからない）、外した数、送りの結果。`--dry-run` は、castlist を GET だけで読んで `by` を引くまでで、送らず、`work/backfill.jsonc` も書かない。
 
 ### 監査の検索を読む
 

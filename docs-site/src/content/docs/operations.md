@@ -283,6 +283,7 @@ cd </your/workspace>
   - castlist が止まっていた間・古い版の間の分は、起きた後の片付けで送られる。ただし session の記録は Claude Code が 30 日で消すので、その前に送られていない分は戻らない。
   - castlist が断った行は、状態の folder の `usage-refused.jsonl` に残る（`usage-check` が数を出す）。
 - **仕事の出来事**（castlist 3.1.0 から）: `roster report review`・`done`・`merged`・`incident` が castlist の仕事の表に 1 行送る（[担当のあいだの決まり](/protocol/#仕事の出来事)）。人の手は要らない。送れなかった行は状態の folder の `work/pending.jsonc` に残り、TPM 担当の 1 時間に 1 度の片付けと `roster castlist usage` が送り直す。castlist が断った行は `work-refused.jsonl` に残る。
+  - 生きた送りより前の出来事は、1 度だけ `roster castlist work-backfill` で記録から送り足す（[送り足し](/protocol/#仕事の出来事)）。TPM 担当は、先に `roster castlist work-backfill --dry-run` を打ち、種類ごとの数と `by` の引き方（起こしで引けた・時刻で引けた・決まらない・見つからない）を見てから、`--dry-run` を外して打つ。決まらない・見つからない物は送らない。`work/live-since.jsonc` がまだ無い（生きた送りが 1 度も通っていない）間は、`--until <時刻>` で境を渡さない限り断る。2 度打っても 1 行のまま（同じ id と同じ送り手の時刻）。
 
 ## ページの置き場（artifact-shelf）
 
