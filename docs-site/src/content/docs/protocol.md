@@ -57,6 +57,7 @@ TPM 担当が書く依頼書には、その課題だけのことを書く（ひ�
 | `waits/<宛先>.jsonc` | 居場所が最後に打った `roster wait` の種類と時刻。バナーの hook が「この回に `roster wait pm` を打ったか」を見る |
 | `sessions/<session の id>.jsonc`・`launches/<起こしの id>.jsonc` | castlist に登録した session の本当の id と名・稼働中か・送った出来事の番号・最後に送った見た model と effort・写し（Claude Code の session の記録）の path（[アクターの台帳](#アクターの台帳castlist)）と、起こし 1 回の session の並び。castlist を設定した project にだけある |
 | `usage/<session の id>.jsonc`・`usage/<session の id>.lock`・`usage/checked.jsonc`・`usage-refused.jsonl` | トークンの使用量の取り込み（[下](#トークンの使用量)）の控え: 写しの file ごとの読んだ所・数えた応答の id・送った行の数・送る前に書く「送る行」と、アクターごとの鍵、片付けが判じた時刻・次に聞いてよい時刻・次に回るアクター、castlist が断った行の記録。数だけを持ち、会話の字は持たない |
+| `work/pending.jsonc`・`work/pending.lock`・`work/live-since.jsonc`・`work-refused.jsonl` | 仕事の出来事（[下](#仕事の出来事)）の控え: 送る前に書く「送る行」（id・送り手の時刻・本文）と、その鍵、初めて送れた時刻、castlist が断った行の記録 |
 | `banner/last-turn/<宛先>.jsonc`・`banner.jsonl` | バナーの hook が覚える、居場所の前の「答え終わった」の時刻と、決めたことの記録 |
 
 1 件 1 ファイルの物は、`config.jsonc` と同じく JSONC（コメントと末尾のカンマを許す JSON）として読む。`roster` は読んだ値を書き直すので、手で足したコメントは書き直しで消える。足していく記録は 1 行 1 件の JSON（JSON Lines）のまま。記録（`*.jsonl`）は、後から「何が・いつ・誰の手で起きたか」を言うための証拠で、`roster` は消さない（`banner.jsonl` だけは 7 日）。メッセージや命令の字が入るので、roster を動かす機械の外（課題のコメント・PR の本文）には写さない。古い名の `*.json` が残っていれば、`roster` が最初に動いたときに `*.jsonc` に名前を替えて移す。
@@ -112,7 +113,7 @@ TPM 担当が書く依頼書には、その課題だけのことを書く（ひ�
 | いつ | 送る物 |
 |---|---|
 | `roster start` | `/healthz` を見て、Product Manager を人のアクター（鍵 `tpm.person:product-manager`・名の接頭辞 `product-manager`）として登録する（何度打っても同じアクター）。起こす claude に、起こしの印（下）を付ける |
-| session の始まり（SessionStart の hook の `roster castlist session-start`） | session を登録する（鍵は `claude.session:<session の id>`。cmux の連携なら `cmux.workspace.ref`、`$CMUX_WORKSPACE_ID` があれば `cmux.workspace.uuid` も付ける）。ラベルは `tpm.project`・`tpm.launch`・`tpm.key`（担当だけ。名簿の Key）・`tpm.role`（TPM 担当は `tpm`）・`tpm.subject`（Staff Engineer 担当だけ。見ている課題の Key。`tpm.key` は `<課題の Key>.staff` で、名の接頭辞は `<課題の Key>-staff`）。続けて、source ごとに: 起こした（startup）→ 登場（`entered`）と、起こした者からの線（`launched`）／続きから開いた（resume）→ 再登場（`reentered`）／要約した（compact）→ 要約（`compacted`）／`/clear` → 新しい session の登場（`entered`・`detail.source` が `clear`）と、同じ起こしの前の session からの継ぐ線（`continued`）／fork → 分身（`forked`）と継ぐ線 |
+| session の始まり（SessionStart の hook の `roster castlist session-start`） | session を登録する（鍵は `claude.session:<session の id>`。cmux の連携なら `cmux.workspace.ref`、`$CMUX_WORKSPACE_ID` があれば `cmux.workspace.uuid` も付ける）。ラベルは `tpm.project`・`tpm.launch`・`tpm.key`（担当だけ。名簿の Key）・`tpm.role`（TPM 担当は `tpm`）・`tpm.subject`（Staff Engineer 担当だけ。見ている課題の Key。`tpm.key` は `<課題の Key>.staff` で、名の接頭辞は `<課題の Key>-staff`）・`tpm.compact-window`（session の `$CLAUDE_CODE_AUTO_COMPACT_WINDOW` が空でない時だけ。その値）。続けて、source ごとに: 起こした（startup）→ 登場（`entered`）と、起こした者からの線（`launched`）／続きから開いた（resume）→ 再登場（`reentered`）／要約した（compact）→ 要約（`compacted`）／`/clear` → 新しい session の登場（`entered`・`detail.source` が `clear`）と、同じ起こしの前の session からの継ぐ線（`continued`）／fork → 分身（`forked`）と継ぐ線 |
 | session の終わり（SessionEnd の hook の `roster castlist session-end`） | `/clear` なら交代（`cleared`）、ほかは退場（`exited`）。訳は `detail.reason`。続けて、その session のトークンの使用量を送る（[下](#トークンの使用量)） |
 | Bash・Monitor の前（`roster guard`） | まだ登録していない session を登録する。推しの幕引き（下）で居ないにした session が打てば、生きていたので、今の居場所で登録し直して番号つきの再登場（`reentered`・`detail.source` が `guard`）を送る（退場・交代・`roster close` の後は送らない）。hook の入力の effort と、写し（transcript）の最後の model（`<synthetic>` は飛ばす）が、前に送った物と違えば「見た」model と effort（`source: observed`）を送る。写しから model を読めなければ（写しの形が変わった）、session に 1 度だけ model 不明（`model_unreadable`）を送る（止めない） |
 | `roster hello` | 名乗り（`reported_in`）。出力の頭に `アクター: <名>`（`t-23zs-swe.1` など）。推しの幕引きで居ないにした session なら、名乗りの前に、guard と同じく登録し直して再登場（`detail.source` が `hello`）を送る |
@@ -120,7 +121,7 @@ TPM 担当が書く依頼書には、その課題だけのことを書く（ひ�
 | `roster hello`（Auditor を除く）・`roster roles`・`roster assign` | 落ちた session の突き合わせ（下の「推しの幕引き」） |
 
 - **名**: castlist が `<接頭辞>.<番号>` で出す（番号は issuer と接頭辞ごと）。接頭辞は、担当が `<Key>-<役割の略>`（`swe`・`lead`・`devops`・`sus`・`staff`。Staff Engineer 担当は、名簿の Key でなく、見ている課題の Key から作る: `ai-33-staff`。Tech Lead 担当が起こした repo の担当は、名簿の Key から作る: `ai-36-pagetray-swe`）、TPM 担当が `<project の folder の名>-tpm`、Auditor が `<project の folder の名>-audit`。castlist の接頭辞は英小文字・数字・`-` だけなので、`.` でなく `-` でつなぎ、Key の大文字は小文字に、ほかの字は `-` に替える。issuer は `tpm.` と状態の folder の名（英小文字に替える。64 字を超える名は、頭を残して hash を足す）。
-- **起こしの印**（環境変数）: 起こす側が付け、hook が読む。`ROSTER_LAUNCH`（起こしの id。`roster start` は起こすたび（`--print` の 1 行は打つたび）に `uuidgen` で作り、`roster assign`・`roster audit start` は名簿の `launch` に書く）・`ROSTER_LAUNCHED_BY`（起こした者。`roster assign` は打った TPM 担当の `claude.session:<$CLAUDE_CODE_SESSION_ID>`、`roster start` と `roster audit start` は Product Manager）・`ROSTER_LAUNCH_MODEL`・`ROSTER_LAUNCH_EFFORT`（claude の `--model`・`--effort` と同じ値）・`ROSTER_LAUNCH_FRESH=1`（起こしたばかりの印）。担当には `roster run-role` が名簿から付ける。
+- **起こしの印**（環境変数）: 起こす側が付け、hook が読む。`ROSTER_LAUNCH`（起こしの id。`roster start` は起こすたび（`--print` の 1 行は打つたび）に `uuidgen` で作り、`roster assign`・`roster audit start` は名簿の `launch` に書く）・`ROSTER_LAUNCHED_BY`（起こした者。`roster assign` は打った TPM 担当の `claude.session:<$CLAUDE_CODE_SESSION_ID>`、`roster start` と `roster audit start` は Product Manager）・`ROSTER_LAUNCH_MODEL`・`ROSTER_LAUNCH_EFFORT`（claude の `--model`・`--effort` と同じ値）・`ROSTER_LAUNCH_FRESH=1`（起こしたばかりの印）。担当には `roster run-role` が名簿から付ける。`roster run-role` は、起こした側から受け継いだ `CLAUDE_CODE_AUTO_COMPACT_WINDOW` を担当に渡さない。
 - **頼んだ model と effort**（`requested`）は、起こしたばかりの process の初めの登録（startup か resume）でだけ送る。`/clear` の後の session は同じ環境変数を持つが、その間に `/model` で替えたかもしれないので送らない。どの起こしで送ったかは状態の folder の `launches/<起こしの id>.jsonc` に残す。
 - **id**: 出来事・線・model と effort の id は、issuer・session・種類（と、何度も起きる物は番号）で決める。送り直しても同じ id なので、castlist は 2 度足さない。番号は送れた時だけ進める。登録の答え（本当の id と名）は `sessions/<session の id>.jsonc` に控える。
 - **castlist が止まっている時**: `roster start`・`roster assign`・`roster audit start`・`roster hello` は、起こさず・名乗らずに止まり、Product Manager が自分の terminal で打つ 1 行を出す（container `castlist.box` が在れば `container start castlist.box`、0.1.0 の名 `castlist` の container だけが在ればその名で起こし直す 1 行と名を替える docs、どちらも無ければ `container run …`（`.castlist-version` の版と digest で名指す）と、新しい機械なら `roster setup` を打つ 1 行。castlist を起こすのは Product Manager だけ）。`roster assign` は、TPM 担当が `roster wait pm "castlist を起こす" --hand` で Product Manager に頼むよう添える。hook は何も送らずに終わり（Claude Code を止めない）、登録までは `roster guard` が shell の命令（Bash・Monitor）を同じ 1 行を添えて止める。登録した後も、送る物（見た model と effort など）があるのに止まっていれば止める。`roster close` は止めず、送れなかったと 1 行出す。
@@ -152,6 +153,25 @@ TPM 担当が書く依頼書には、その課題だけのことを書く（ひ�
 - **送り直し**: 送る前に、送る行（id・送り手の時刻・本文）を控えに書く。途中で落ちたら、次の回に、同じ id・同じ本文で送り直す（castlist は、同じ id で同じ本文なら足さない）。行の id は `u-<issuer の hash>-<session>-<番号>`。castlist が断った行（形の誤り・同じ id で違う本文）は、`usage-refused.jsonl` に残して先へ進む。数の口を持たない版の castlist（2.0.0 まで）には、何も残さず、1 時間後に聞き直す。
 - **突き合わせ**: `roster castlist usage-check [--from <時刻>] [--to <時刻>]` が、窓（既定は 31 日前〜1 時間前。端は時の境）の内の回を、写しから直に数えた値と、castlist の行の合計を、アクターごとに並べる（読むだけ）。違うアクター・写しが見つからないアクター・値段の表に無い model・castlist が断った行の数を出す。同じ起こしの session が分け合う回は、取り込みが付けたアクター（そのアクターの控えの id）に数える。
 - **圧縮の出来事**: 要約（`compacted`）の `detail` に、写しの圧縮の印の欄をそのまま載せる（`trigger`（自動か人か）・`preTokens`・`postTokens`。読めなければ空）。
+
+### 仕事の出来事
+
+アクターが課題の上でした事（レビューを返した・依頼書を終えた・merge した・台帳の件を起こした）を、castlist の仕事の表に 1 行ずつ残す（castlist 3.1.0 から。castlist の側は API の `PutWork`・`ListWork`。コードは `cli/src/commands/work.ts`）。送るのは次の 4 つの命令だけで、どれも castlist を設定した時だけ。送れなくても、命令は止まらない。
+
+| 命令 | `kind` | `by`（アクター） | id | 中身 |
+|---|---|---|---|---|
+| `roster report review` | `review` | 頼んだ担当の session（頼みの記録の `askerSession`） | `w-<issuer の hash>-review-<頼みの番号>` | 判定（`verdict`）・何回目のレビューか（`round`。同じ見る物の、前の頼みの数 ＋1。PR は書き方が違っても同じ PR）・軽い見方か（`light`）・見る物の URL（`target`）と種類（`targetKind`。github.com の PR なら `pr`、ほかは `page`）。Key は頼んだ担当の Key、時刻は判定の時刻。頼み 1 つに 1 行 |
+| `roster report done` | `done` | 打った担当の session | `w-<issuer の hash>-msg-<【done】の id>` | Key と、送った時刻 |
+| `roster report merged` | `merged` | 打った担当の session | `w-<issuer の hash>-msg-<【merged】の id>` | Key・送った時刻・PR の URL（`target`。`targetKind` は `pr`） |
+| `roster report incident` | `incident` | 打った担当の session | `w-<issuer の hash>-incident-<件の番号>` | Key・件を書いた時刻・種類（`incidentType`。`--type`）・tag（`tags`。無ければ付けない）。TPM 担当の `roster incident add` と、`roster report done` の「残り」などで台帳に入る件は送らない |
+
+- **頼んだ担当の session**: `roster ask review` が、頼んだ担当の `claude.session:<$CLAUDE_CODE_SESSION_ID>` を頼みの記録（`reviews/<番号>.jsonc` の `askerSession`）に書く。この版より前の頼み（`askerSession` の無い物）は、頼みを渡したメッセージ（頼みの `ask`）の送った記録（`log.jsonl`）の送り手の起こしの id から、castlist に聞く（ラベル `tpm.launch` で、頼んだ時刻に稼働していたアクターの、鍵の付随する id の session）。引けなければ、`by` の無いまま控えに残し、送り直す時に引き直す。
+- **打った担当の session** は `$CLAUDE_CODE_SESSION_ID`。無ければ（roster の起こした session の外で打った）、誰の出来事か言えないので送らない。
+- **控えと送り直し**: 送る前に、送る行（id・送り手の時刻・本文）を `work/pending.jsonc` に書き（同時に書く担当が互いの行を消さないよう、鍵 `work/pending.lock` を取る）、送れたら外す。残った行は、TPM 担当の側の 1 時間に 1 度の片付け（[トークンの使用量](#トークンの使用量)と同じ回。castlist が答えない・混んでいる回は聞かない）と `roster castlist usage` が、同じ id と同じ送り手の時刻で送り直す（castlist は、同じ id で同じ本文なら足さない）。
+  - 残す: castlist が応えない・混んでいる（503）・中の失敗（5xx）・仕事の口を持たない版（404。3.0.0 まで）・`by` のアクターを引けない（400 の ref-not-found。まだ登録の前）と、`by` を引けないレビューの行。
+  - 外して `work-refused.jsonl` に残す: ほかの断り（形の誤りの 400・同じ id で違う本文の 409 など）。送り直しても通らない。
+  - `roster castlist usage` は、送り直した結果（通った・断られた・残りと、そのうち `by` を引けないレビューの数）を 1 行で出す。
+- **初めて送れた時刻**: `work/live-since.jsonc` に 1 度だけ書く（この時刻より前の出来事を、後で記録から送り足す時の境）。
 
 ### 監査の検索を読む
 
