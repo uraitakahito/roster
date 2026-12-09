@@ -90,7 +90,7 @@ describe('時系列を集める', () => {
     expect(collect(w.tpm, 't-x7k2').filter(e => e.at >= '2026-11-20T12:03').map(e => [e.kind, e.what])).toEqual([
       ['入口の検査', '送るのを止めた（not-merged）'],
       ['guard', '止めた: acli jira workitem transition'],
-      ['guard', '設定の無い folder を読み飛ばした: ../glossary'],
+      ['設定', '設定の無い folder を読み飛ばした: ../glossary'],
       ['課題管理', 'AI-8 に「済み」'],
       ['メッセージ', `【incident】#1 信頼性: tag を「待て」の前に打った（id ${w.posted('tpm')[2]?.id ?? ''}）`],
       ['台帳', '#1 信頼性 t-x7k2 11-20 12:03「tag を「待て」の前に打った」'],

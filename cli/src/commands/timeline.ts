@@ -55,7 +55,7 @@ interface InfraRun {
 export interface TimelineEvent {
   at: string
   /** 何の記録か（メッセージ・課題への書き込み・guard・入口の検査・wait・infra・台帳）。 */
-  kind: 'メッセージ' | '課題管理' | 'guard' | '入口の検査' | 'wait' | 'infra' | '台帳'
+  kind: 'メッセージ' | '課題管理' | 'guard' | '設定' | '入口の検査' | 'wait' | 'infra' | '台帳'
   /** 誰が（差出人の題・担当の Key）。 */
   who: string
   /** 何を。 */
@@ -140,7 +140,7 @@ export function collect(ctx: Context, key: string, window?: { from: string, to: 
   for (const g of ctx.state.lines<GuardStop | FolderSkipped>('guard.jsonl').filter(l => mine(l.by))) {
     // kind の付いた行は止めた回でない（folders に書いた folder を、設定が無いので読み飛ばした。t-3sew）。
     events.push(isFolderSkipped(g)
-      ? { at: g.at, kind: 'guard', who: g.by, what: `設定の無い folder を読み飛ばした: ${g.folder}`, notes: [g.file], seat: g.by }
+      ? { at: g.at, kind: '設定', who: g.by, what: `設定の無い folder を読み飛ばした: ${g.folder}`, notes: [g.file], seat: g.by }
       : { at: g.at, kind: 'guard', who: g.by, what: `止めた: ${g.command}`, notes: [g.reason], seat: g.by });
   }
   for (const g of ctx.state.lines<GateStop>('gate.jsonl').filter(l => mine(l.by))) {

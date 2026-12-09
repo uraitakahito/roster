@@ -75,6 +75,35 @@ describe('settleConfigFolders（folders に書いた folder の控え。t-3sew�
     expect(() => settleConfigFolders(composeRolesConfig(project), state(), env)).not.toThrow();
   });
 
+  test('控えが読めない・形が違う時は、無い時と同じに扱って止めない（書き直す）', () => {
+    for (const broken of ['{ "read": ', '{"read": 5, "logged": "x"}', '[1, 2]']) {
+      writeFileSync(join(stateDir(project, env), CONFIG_FOLDERS_FILE), broken);
+      expect(() => settleConfigFolders(composeRolesConfig(project), state(), env), broken).not.toThrow();
+      expect(state().read(CONFIG_FOLDERS_FILE), broken).toEqual({ read: ['web'], logged: ['../glossary'] });
+    }
+    // 本物の guard も、壊れた控えでは止めない。
+    writeFileSync(join(stateDir(project, env), CONFIG_FOLDERS_FILE), '{ "read": ');
+    const r = spawnSync(bin, ['guard'], { cwd: project, env: { ...withoutRosterEnv(process.env), ...env, ROSTER_PROJECT: project }, encoding: 'utf8', input: JSON.stringify({ tool_name: 'Bash', tool_input: { command: 'ls' } }) });
+    expect([r.status, r.stderr]).toEqual([0, '']);
+  });
+
+  test('folders の欄を消すと、控えも消す（後で書き直した時に、前の控えで止めない）', () => {
+    settleConfigFolders(composeRolesConfig(project), state(), env);
+    put('', { transport: 'file' });
+    settleConfigFolders(composeRolesConfig(project), state(), env);
+    expect(state().read(CONFIG_FOLDERS_FILE)).toBeUndefined();
+    put('web', null);
+    put('', { transport: 'file', folders: ['web'] });
+    expect(() => settleConfigFolders(composeRolesConfig(project), state(), env)).not.toThrow();
+  });
+
+  test('控えの名は整えた path で持つ（web を ./web や web/ に書き替えても、前に読めた folder のまま）', () => {
+    settleConfigFolders(composeRolesConfig(project), state(), env);
+    put('', { transport: 'file', folders: ['./web/', '../glossary'] });
+    put('web', null);
+    expect(() => settleConfigFolders(composeRolesConfig(project), state(), env)).toThrow(/前は設定を読めたのに/);
+  });
+
   test('folders の欄が無い時と、状態の folder がまだ無い時は、何もしない（状態の folder を作らない）', () => {
     const fresh = { ...env, XDG_STATE_HOME: join(base, 'other-xdg') };
     settleConfigFolders(composeRolesConfig(project), new State(stateDir(project, fresh)), fresh);
