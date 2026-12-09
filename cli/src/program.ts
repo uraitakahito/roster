@@ -138,6 +138,7 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
     .option('--effort <effort>', '担当の effort（既定は config.jsonc の担当の欄・$ROSTER_EFFORT・担当の既定の順）')
     .option('--permission-mode <mode>', '担当の permission mode（既定は config.jsonc の担当の欄・$ROSTER_PERMISSION_MODE・担当の既定の順）')
     .option('--compact-window <トークン数>', '担当の自動の圧縮の窓（200000 以上の整数。既定は config.jsonc の担当の欄・$ROSTER_COMPACT_WINDOW の順。どれも無ければ渡さない）')
+    .option('--code-mode', '担当を Code Mode（CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1）で起こす（起こす時だけ効く。付けずに起こし直すと外れる）')
     .option('--note <一言>', '【brief】に添える一言（担当が動いているとき）')
     .option('--supersede', '続きの【brief】で、済んでいない前の依頼書を取り消す（本文に「取り消す: …」と載る）')
     .option('--after', '続きの【brief】で、済んでいない前の依頼書を済ませてから、これをさせる（本文に載る）')
@@ -635,7 +636,7 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
     .action((key: string, options: { project: string, state: string }) => {
       const ctx = createContext(withEnv(process.env, { PROJECT: options.project, STATE: options.state }));
       const record = requireRole(ctx, key);
-      process.exit(runRole(record, ctx.project, ctx.state.dir, ctx.root, process.env, seatMcp(ctx.config, ctx.state, record.key, record.mcp)));
+      process.exit(runRole(record, ctx.project, ctx.state.dir, ctx.root, process.env, seatMcp(ctx.config, ctx.state, record.key, record.mcp), castlistUrl(ctx)));
     });
 
   const banner = program.command('banner').description('通知のバナー（cmux の通知）を、居場所の役割 × きっかけで出すか消すか');

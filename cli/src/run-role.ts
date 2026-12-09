@@ -15,11 +15,12 @@ import { ASK_LANGUAGE, type EnvName, LAUNCH_ENV, withEnv } from './env.ts';
  * --settings で guard（roster guard）の hook を付ける。hook の拒否は bypassPermissions でも効く。見る道具は役割で決まる（guardSettings）。
  * --add-dir の先の settings の hook は読まれないので、ここで渡す。
  * mcp は、設定の mcp 欄から組んだ物（seatMcp）: file があれば --mcp-config で渡し、deny を settings の permissions.deny に足す（--add-dir の先の .mcp.json も読まれないため）。
+ * castlist は、設定の castlist の URL（castlistUrl）。在れば、settings の env に計測の値と、中身の旗を切る値を書く（telemetrySettingsEnv。AI-60）。
  */
-export function claudeArgs(record: RoleRecord, root: string, mcp: SeatMcp = { deny: [] }): string[] {
+export function claudeArgs(record: RoleRecord, root: string, mcp: SeatMcp = { deny: [] }, castlist?: string): string[] {
   return [
     '--settings',
-    guardSettings(join(root, 'cli', 'bin', 'roster'), record.role, mcp.deny),
+    guardSettings(join(root, 'cli', 'bin', 'roster'), record.role, mcp.deny, castlist === undefined ? undefined : telemetrySettingsEnv(castlist)),
     '--model',
     record.model,
     '--effort',
@@ -43,8 +44,10 @@ export function claudeArgs(record: RoleRecord, root: string, mcp: SeatMcp = { de
  * 起こしの id・起こした者・頼んだ model と effort（claude の --model・--effort と同じ値）・起こしたばかりの印。受け継いだ印（TPM 担当の ROSTER_*）は渡さない。
  * 自動の圧縮の窓（CLAUDE_CODE_AUTO_COMPACT_WINDOW）は、名簿の compactWindow があればその値を渡す。無ければ、受け継いだ値も渡さない
  * （undefined の名は、spawn が子に渡さない。roster#431）。castlist の印 tpm.compact-window は、roster が渡した値だけになる。
+ * castlist の URL があれば、計測の値（telemetryEnv）を付け、受け継いだ計測の変数（中身の旗・ほかの送り先・BETA の変数）を消す（AI-60）。
+ * Code Mode（CLAUDE_CODE_EXPERIMENTAL_CODE_MODE）は、名簿の codeMode が真の担当にだけ 1 を渡し、ほかは受け継いだ値も渡さない（castlist の印 tpm.code-mode を、名簿と揃える）。
  */
-export function roleEnv(record: RoleRecord, project: string, state: string, root: string, env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+export function roleEnv(record: RoleRecord, project: string, state: string, root: string, env: NodeJS.ProcessEnv, castlist?: string): NodeJS.ProcessEnv {
   const launch: Partial<Record<EnvName, string | undefined>> = record.launch === undefined
     ? Object.fromEntries(LAUNCH_ENV.map(name => [name, undefined]))
     : { LAUNCH: record.launch, LAUNCHED_BY: record.launchedBy, LAUNCH_MODEL: record.model, LAUNCH_EFFORT: record.effort, LAUNCH_FRESH: '1' };
@@ -57,7 +60,47 @@ export function roleEnv(record: RoleRecord, project: string, state: string, root
     PATH: `${join(root, 'cli', 'bin')}:${env.PATH ?? ''}`,
     // 自動の圧縮の窓は、起こした側（TPM 担当の terminal）の物を受け継がず、名簿の値（roster assign などが resolveSettings で決めた物）だけを渡す（t-ytmq）。
     CLAUDE_CODE_AUTO_COMPACT_WINDOW: record.compactWindow,
+    ...(castlist === undefined ? {} : { ...dropTelemetry(env), ...telemetryEnv(castlist) }),
+    CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: record.codeMode === true ? '1' : undefined,
   };
+}
+
+/** 中身を送る旗（どれも既定は送らない）。--settings の env では 0 にして明示で切る。 */
+const CONTENT_FLAGS = ['OTEL_LOG_USER_PROMPTS', 'OTEL_LOG_ASSISTANT_RESPONSES', 'OTEL_LOG_TOOL_DETAILS', 'OTEL_LOG_TOOL_CONTENT', 'OTEL_LOG_RAW_API_BODIES', 'OTEL_LOG_MANAGED_SETTINGS'] as const;
+
+/** 頭が OTEL_ でない計測の変数（BETA_TRACING_ENDPOINT などがあると、出来事が別の送り先へ行き、中身も足される）。--settings の env では空にする。 */
+const BETA_TELEMETRY = ['ENABLE_BETA_TRACING_DETAILED', 'BETA_TRACING_ENDPOINT', 'CLAUDE_CODE_ENHANCED_TELEMETRY_BETA', 'ENABLE_ENHANCED_TELEMETRY_BETA'] as const;
+
+/**
+ * castlist の URL があれば担当に付ける計測の値: 出来事（logs）だけを、castlist の /v1/logs へ http/json で送る（数と span は送らない）。
+ * 送り先は roster を動かす機械の castlist（castlistUrl が 127.0.0.1・localhost だけを受ける）。
+ */
+export function telemetryEnv(castlist: string): Record<string, string> {
+  return {
+    CLAUDE_CODE_ENABLE_TELEMETRY: '1',
+    OTEL_LOGS_EXPORTER: 'otlp',
+    OTEL_METRICS_EXPORTER: 'none',
+    OTEL_TRACES_EXPORTER: 'none',
+    OTEL_EXPORTER_OTLP_LOGS_PROTOCOL: 'http/json',
+    OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: `${castlist}/v1/logs`,
+  };
+}
+
+/**
+ * 担当の --settings の env（利用者の settings より上で効く）: 計測の値と、中身の旗を 0・BETA の変数を空にした値。
+ * Claude Code 2.1.340 で、--settings の env が送り先の変数に効き、0 と空の字が旗を切ることを確かめた（AI-60 の plan-4 の 8 章の 2）。
+ */
+export function telemetrySettingsEnv(castlist: string): Record<string, string> {
+  return {
+    ...telemetryEnv(castlist),
+    ...Object.fromEntries(CONTENT_FLAGS.map(name => [name, '0'])),
+    ...Object.fromEntries(BETA_TELEMETRY.map(name => [name, ''])),
+  };
+}
+
+/** 受け継いだ計測の変数を消す（OTEL_* をみなと BETA の変数。telemetryEnv が付ける物は、後ろで書き直す）。 */
+function dropTelemetry(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  return Object.fromEntries([...Object.keys(env).filter(name => name.startsWith('OTEL_')), ...BETA_TELEMETRY].map(name => [name, undefined]));
 }
 
 /** 担当に渡す MCP（--mcp-config の file と、止める道具と守る file の deny）。missing は、許したが宣言に無い名（渡していない）。 */
@@ -77,9 +120,9 @@ export function seatMcp(config: Pick<RolesConfig, 'mcp'>, state: Pick<State, 'di
   return { ...(file === undefined ? {} : { file }), deny: mcpDenies(servers, config.mcp), ...(missing.length === 0 ? {} : { missing }) };
 }
 
-/** claude を起こし、終わるまで待って終了コードを返す。 */
-export function runRole(record: RoleRecord, project: string, state: string, root: string, env: NodeJS.ProcessEnv = process.env, mcp: SeatMcp = { deny: [] }): number {
-  const r = spawnSync('claude', claudeArgs(record, root, mcp), { cwd: record.cwd, env: roleEnv(record, project, state, root, env), stdio: 'inherit' });
+/** claude を起こし、終わるまで待って終了コードを返す。castlist は設定の castlist の URL（在れば計測の値を付ける）。 */
+export function runRole(record: RoleRecord, project: string, state: string, root: string, env: NodeJS.ProcessEnv = process.env, mcp: SeatMcp = { deny: [] }, castlist?: string): number {
+  const r = spawnSync('claude', claudeArgs(record, root, mcp, castlist), { cwd: record.cwd, env: roleEnv(record, project, state, root, env, castlist), stdio: 'inherit' });
   if (r.error) throw r.error;
   return r.status ?? 1;
 }

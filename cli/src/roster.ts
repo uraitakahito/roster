@@ -33,6 +33,11 @@ export interface RoleRecord extends RoleSettings {
   address?: string
   /** 担当が名乗った時刻。 */
   helloAt?: string
+  /**
+   * Code Mode で起こす担当（roster assign --code-mode）。真なら roster run-role が CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1 を渡す。
+   * 偽の担当には欄を書かない（前の版の行と同じ形）。castlist の印 tpm.code-mode は、この欄で on・off になる（AI-60）。
+   */
+  codeMode?: boolean
   /** 起こしの id（castlist を設定した時に、roster assign・roster audit start が起こすたびに作る UUID。roster run-role が $ROSTER_LAUNCH にする）。 */
   launch?: string
   /** 起こした者の、castlist の鍵の付随する id（roster assign は打った TPM 担当の `claude.session:…`、roster audit start は Product Manager）。 */

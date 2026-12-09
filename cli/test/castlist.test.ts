@@ -549,7 +549,7 @@ describe('session-start', () => {
       issuer: castlistIssuer(w.tpm.state.dir),
       kind: 'ai',
       namePrefix: 't-x7k2-swe',
-      labels: { 'tpm.project': w.project, 'tpm.launch': record.launch, 'tpm.key': 't-x7k2', 'tpm.role': 'software-engineer' },
+      labels: { 'tpm.project': w.project, 'tpm.launch': record.launch, 'tpm.key': 't-x7k2', 'tpm.role': 'software-engineer', 'tpm.code-mode': 'off' },
       bindings: [{ type: 'claude.session', value: SID }, { type: 'cmux.workspace.ref', value: 'workspace:7' }, { type: 'cmux.workspace.uuid', value: 'FF00-UUID' }],
       sentAt: SENT_AT,
       settings: { model: record.model, effort: record.effort },

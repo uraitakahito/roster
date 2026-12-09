@@ -569,6 +569,14 @@ describe('計測の環境変数と Code Mode（AI-60）', () => {
     expect(roleEnv(off, '/p', '/s', '/r', inherited)).toHaveProperty('CLAUDE_CODE_EXPERIMENTAL_CODE_MODE', undefined);
   });
 
+  test('動いている担当に --code-mode で振っても、名簿も環境も替えず、効かないことを出す', async () => {
+    const w = world();
+    await assign(w.tpm, 't-x7k2', SE);
+    const lines = await assign(w.tpm, 't-x7k2', { ...SE, codeMode: true, supersede: true });
+    expect(lines).toContain('Code Mode: 動いている担当には効かない（名簿も替えていない）。Code Mode にするなら、閉じてから --code-mode で起こし直す');
+    expect(requireRole(w.tpm, 't-x7k2')).not.toHaveProperty('codeMode');
+  });
+
   test('起こし直しで --code-mode を付けなければ、codeMode は外れる（圧縮の窓と同じく、起こすたびに決める）', async () => {
     const w = world();
     await assign(w.tpm, 't-x7k2', { ...SE, codeMode: true });

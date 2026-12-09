@@ -174,6 +174,8 @@ export interface AssignOptions {
   permissionMode?: string
   /** 自動の圧縮の窓（トークンの数。200000 以上の整数）。 */
   compactWindow?: string
+  /** Code Mode で起こす（--code-mode）。起こすたびに決める（付けずに起こし直すと外れる）。 */
+  codeMode?: boolean
   /** 【brief】に添える一言。 */
   note?: string
   /** 続きの【brief】で、済んでいない前の依頼書を取り消す。 */
@@ -267,6 +269,8 @@ async function assignSeat(ctx: Context, subjectKey: string, options: AssignOptio
       : options.mcp === false
         ? ['書く MCP: 許しを外した（名簿から消した。動いている担当は、起こし直すまで道具が残る）']
         : [`書く MCP: ${options.mcp.join('・')} を許した（名簿に残した。動いている担当には、起こし直すまで道具が出ない）`];
+    // Code Mode は起こす時だけ決まる（環境変数で渡すため）。動いている担当には効かないことを出す（AI-60）。
+    if (options.codeMode === true && existing.codeMode !== true) mcpNote.push('Code Mode: 動いている担当には効かない（名簿も替えていない）。Code Mode にするなら、閉じてから --code-mode で起こし直す');
     if (options.mcp === false) delete existing.mcp;
     else if (options.mcp !== undefined) existing.mcp = [...new Set([...existing.mcp ?? [], ...options.mcp])];
     // 送る前の検査を通ってから、頼みを依頼書にする（止まった回に、渡した事にしない）。
@@ -315,6 +319,7 @@ async function assignSeat(ctx: Context, subjectKey: string, options: AssignOptio
     cwd,
     addDirs: ['core', ...ctx.skillSets].map(s => skillSetDir(ctx.root, s)),
     ...settings,
+    ...(options.codeMode === true ? { codeMode: true } : {}),
     ...(briefUrl === undefined ? {} : { brief: briefUrl, firstBrief: briefUrl }),
     ...(issue === undefined ? {} : { issue }),
     ...(seats === undefined ? {} : { seats }),
