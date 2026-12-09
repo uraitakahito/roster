@@ -7,7 +7,7 @@ import { assertOwnPr } from '../own-pr.ts';
 import { TpmError } from '../skill-sets.ts';
 import { badTag, lookChecks, lookGithub, lookHead, lookMain, lookTag, namedList, parsePr, span, type Look, type PrRef } from '../watch.ts';
 import { rerunning } from '../flaky.ts';
-import { lookStranded, RESCUE_LIMIT, rerunStranded, type Stranded } from '../rescue.ts';
+import { EPISODE_GAP_MS, lookStranded, RESCUE_LIMIT, rerunStranded, type Stranded } from '../rescue.ts';
 import { findFlaky, findsFlaky, recordFound } from './flaky.ts';
 
 /**
@@ -227,7 +227,7 @@ async function withFlaky(ctx: Context, result: WatchResult, pr: PrRef, where: 'p
 const strandedName = (s: Stranded): string => `${s.workflow} / ${s.name}（${s.url}）`;
 
 /** 流し直した回を待っている所で、見張りの長さに達した時の行。 */
-const RESCUE_WAITING = '命令が runner の付かない取り消しを流し直し、その回が runner を待っている。見張りを打ち直せば、流し直した数を GitHub の試みから続けて数える（手では流し直さない）';
+const RESCUE_WAITING = `命令が runner の付かない取り消しを流し直し、その回が runner を待っている。見張りを打ち直せば（${EPISODE_GAP_MS / 60_000} 分の内なら）、流し直した数を GitHub の試みから続けて数える（手では流し直さない）`;
 
 /** 流し直しきった時の行の頭（roster ship が、次の手を替えるのに見る）。 */
 export const SPENT_LINE = 'runner が付かない取り消しが ';
@@ -235,7 +235,7 @@ export const SPENT_LINE = 'runner が付かない取り消しが ';
 /**
  * runner の付かない取り消し（GitHub の容量不足）を見分けて流し直す手を作る（AI-79。protocol.md の「たまに落ちる試験」）。
  * - 落ちた物が、みな runner の付かない取り消しの時だけ、その job を流し直して見張り続ける。本当の落ちが 1 つでもあれば、今までどおり終える。
- * - 流し直しは、job ごとに RESCUE_LIMIT 度まで。数は命令の中で覚えず、GitHub の回の試みから数える（見張りを打ち直しても、2 つの見張りが同じ PR を見ても合う）。
+ * - 流し直しは、job ごとに、付かない取り消しの 1 続きの中で RESCUE_LIMIT 度まで。数は命令の中で覚えず、GitHub の回の試みの時刻から数える（見張りを打ち直しても、2 つの見張りが同じ PR を見ても合う。時間を空けて打ち直せば数え直す。rescue.ts の EPISODE_GAP_MS）。
  * - 回が動いている（ほかが流し直した）時は、流し直さずに待つ。流し直した直後は、GitHub が新しい試みを見せるまで、同じ試みから 2 度流し直さない。
  * - 流し直したら、回ごとに 1 件だけ台帳に書き、TPM 担当に送る（tag「たまに落ちる試験」。2 度目は同じ件に寄せる）。
  * - 読むだけの担当（レビューの担当・Auditor）・担当でない session・1 度だけ見る見張り（--timeout 0）では、流し直さず台帳にも書かず、見分けた事を 1 行出すだけ。
@@ -245,12 +245,12 @@ function rescuer(ctx: Context, repo: string, options: WatchOptions): Rescue {
   /** この見張りが流し直した、回と試み（`<回>:<試み>`）。 */
   const reran = new Set<string>();
   return async (look) => {
-    const found = lookStranded(ctx.exec, repo, look.failed);
+    const found = lookStranded(ctx.exec, repo, look.failed, ctx.now());
     if (found.state === 'none') return { wait: false, lines: [] };
     if (!acts) return { wait: false, lines: [`runner が付かない取り消し（GitHub の容量）: ${found.jobs.map(strandedName).join('・')}。この見張りは流し直さない（読むだけの担当か、1 度だけ見る見張り）`] };
     const spent = found.jobs.find(s => s.stranded > RESCUE_LIMIT);
     if (spent !== undefined) {
-      return { wait: false, lines: [`${SPENT_LINE}${spent.stranded} 度続いた: ${strandedName(spent)}。命令の流し直しは ${RESCUE_LIMIT} 度まで。手では流し直さず、外の障害として roster ask tpm で知らせる（protocol.md の「たまに落ちる試験」）`] };
+      return { wait: false, lines: [`${SPENT_LINE}${spent.stranded} 度続いた: ${strandedName(spent)}。命令の流し直しは ${RESCUE_LIMIT} 度まで。手では流し直さず、外の障害として roster ask tpm で知らせる。TPM 担当が打ち直すと決めるまで、roster ship も見張りも打ち直さない（protocol.md の「たまに落ちる試験」）`] };
     }
     const lines: string[] = [];
     // 回ごとに 1 度だけ流す（同じ回の取り消しは、同じ試みにまとめて流す）。
