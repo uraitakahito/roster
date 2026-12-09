@@ -487,7 +487,10 @@ if (existsSync(FIGURES))
       ?.split(" ") ?? [])
       sourced.add(n);
 if (existsSync(FIGURES))
-  for (const f of readdirSync(FIGURES).filter((f) => !f.endsWith(".svg")))
+  for (const f of readdirSync(FIGURES).filter(
+    // git が追う物と add 前の新しい物だけ（.DS_Store など .gitignore の物は見ない）
+    (f) => !f.endsWith(".svg") && inRepo(relative(REPO, join(FIGURES, f))),
+  ))
     if (!sourced.has(f))
       errors.push(
         `${relative(REPO, join(FIGURES, f))}: どの SVG の元でもない（使わない元は消す）`,
