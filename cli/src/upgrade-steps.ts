@@ -114,9 +114,6 @@ const MILESTONES: Partial<Record<PinnedName, Milestone[]>> = {
   }, {
     version: '3.1.0',
     irreversible: '3.1.0 は起きる時に移行 0005（仕事の出来事の表 work を足すだけ）を当てる。当てた後は、前の版で同じ volume を開けない（戻すのは写しからだけ）',
-  }, {
-    version: '3.2.0',
-    irreversible: '3.2.0 は起きる時に移行 0006（取り置きの間の表 cache_gaps）と 0007（道具の呼びの表 tool_events）を当てる（表を足すだけ）。当てた後は、前の版で同じ volume を開けない（戻すのは写しからだけ）',
   }],
 };
 
