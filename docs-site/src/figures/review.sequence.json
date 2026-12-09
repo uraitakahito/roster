@@ -41,16 +41,14 @@
       "to": "st",
       "y": 180,
       "label": "roster ask review",
-      "note": "席が無ければ起こす。居れば【ask-review】",
-      "variant": "emphasis"
+      "note": "席が無ければ起こす。居れば【ask-review】"
     },
     {
       "from": "st",
       "to": "se",
       "y": 250,
       "label": "【review】",
-      "note": "roster report review。レビューのページと判定。課題の担当は、受けてから指摘を確かめて扱う",
-      "variant": "return"
+      "note": "roster report review。レビューのページと判定。課題の担当は、受けてから指摘を確かめて扱う"
     },
     {
       "from": "se",
@@ -64,8 +62,7 @@
       "to": "se",
       "y": 420,
       "label": "決めて返す",
-      "note": "受けずに進めるなら roster review allow。要れば Product Manager に聞く",
-      "variant": "return"
+      "note": "受けずに進めるなら roster review allow。要れば Product Manager に聞く"
     }
   ],
   "activations": [],

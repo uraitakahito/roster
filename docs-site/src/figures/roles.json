@@ -28,7 +28,7 @@
       "id": "human_pm",
       "lane": "human",
       "col": 2,
-      "type": "cloud",
+      "type": "external",
       "label": "Product Manager",
       "sublabel": "人"
     },

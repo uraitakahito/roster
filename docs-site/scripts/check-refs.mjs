@@ -388,7 +388,9 @@ else
 
 // 13. docs の図（Archify）
 const FIGURES = join(SITE_DIR, "src", "figures");
-const FIGURE_MARK = /^<figure data-archify="([a-z0-9-]+)"><\/figure>$/gm;
+// 印の形は src/plugins/hast-archify-figure.ts の FIGURE_MARK と同じ（行の前後の空白は許す）。code の塊の中は数えない
+const FIGURE_MARK =
+  /^[ \t]*<figure data-archify="([a-z0-9-]+)"><\/figure>[ \t]*$/gm;
 /** 元の file（{ name, text }）の hash。名の順に「名・改行・中身・改行」をつないだ物の sha256（roster figure svg と同じ）。 */
 const figureSourceHash = (files) => {
   const h = createHash("sha256");
@@ -415,12 +417,13 @@ for (const p of all) {
   const where = relative(REPO, p.file);
   if (/^```mermaid\b/m.test(p.text))
     errors.push(`${where}: Mermaid の図が残っている（Archify で描く）`);
-  const marks = [...p.text.matchAll(FIGURE_MARK)];
+  const body = prose(p.text);
+  const marks = [...body.matchAll(FIGURE_MARK)];
   for (const m of marks) {
     const name = m[1];
     marked.add(name);
-    const after = p.text.slice(m.index + m[0].length).replace(/^\s*\n/, "");
-    if (!after.startsWith("図: "))
+    const after = body.slice(m.index + m[0].length).replace(/^\s*\n/, "");
+    if (!after.trimStart().startsWith("図: "))
       errors.push(`${where}: 図 ${name} の印のすぐ下に「図: 」の段落が無い`);
     const svgPath = join(FIGURES, `${name}.svg`);
     if (!existsSync(svgPath)) {
@@ -476,6 +479,19 @@ for (const p of all) {
       );
   }
 }
+const sourced = new Set();
+if (existsSync(FIGURES))
+  for (const f of readdirSync(FIGURES).filter((f) => f.endsWith(".svg")))
+    for (const n of /<!-- 元: ([^>]*?) sha256:/
+      .exec(readFileSync(join(FIGURES, f), "utf8"))?.[1]
+      ?.split(" ") ?? [])
+      sourced.add(n);
+if (existsSync(FIGURES))
+  for (const f of readdirSync(FIGURES).filter((f) => !f.endsWith(".svg")))
+    if (!sourced.has(f))
+      errors.push(
+        `${relative(REPO, join(FIGURES, f))}: どの SVG の元でもない（使わない元は消す）`,
+      );
 if (existsSync(FIGURES))
   for (const f of readdirSync(FIGURES).filter((f) => f.endsWith(".svg")))
     if (!marked.has(f.replace(/\.svg$/, "")))

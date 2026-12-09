@@ -15,10 +15,10 @@ svg[data-fig="archify"] {
   display: block;
   height: auto;
   margin-inline: auto;
-  /* 本文の欄に合わせて縮むが、狭い画面（電話）で字が読めなくなるほどは縮めない。はみ出す分は横に送る */
-  min-width: 520px;
 }
 
+/* 図は本文の欄に合わせて縮むが、字が 9px を割る幅までは縮めない（最小の幅は図ごとに
+   src/plugins/hast-archify-figure.ts が svg の style に書く）。欄より広い分は横に送る */
 .archify-figure {
   overflow-x: auto;
 }
