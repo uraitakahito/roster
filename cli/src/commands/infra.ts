@@ -1,7 +1,7 @@
 // roster infra …: インフラの環境の宣言と承認を見る・書く。roster guard: hook から呼ばれる guard。
 import { touchesProtected } from '../mcp.ts';
 import { dirname } from 'node:path';
-import { OWN_LABEL } from '../config.ts';
+import { OWN_LABEL, skippedWarnings } from '../config.ts';
 import type { Context } from '../context.ts';
 import { recordGuardStop, recordReviewGuardHit } from '../evidence.ts';
 import { commandOf, judge, judgeEnv, judgeWrite, readApprovals, removeApproval, writeApproval, writeOf, type Verdict } from '../guard.ts';
@@ -38,9 +38,11 @@ const requireApprover = (ctx: Context, command: string): void => requireTpmSide(
 /** 設定にある環境と手続き、「PM の承認」の環境なら今の承認を並べる（`roster infra list`）。 */
 export function infraList(ctx: Context): string[] {
   const names = Object.keys(ctx.config.infra);
-  if (names.length === 0) return ['環境の宣言は無い（設定の infra に書く）'];
+  // folders に書いたのに設定が無いので読み飛ばした folder（その folder の宣言は入っていない。t-3sew）。
+  const skipped = skippedWarnings(ctx.config);
+  if (names.length === 0) return [...skipped, '環境の宣言は無い（設定の infra に書く）'];
   const approvals = readApprovals(ctx.state, ctx.config.infra);
-  return names.map((name) => {
+  return [...skipped, ...names.map((name) => {
     const env = requireEnv(ctx, name);
     const approval = approvals[name];
     const open = approval !== undefined && ctx.now().getTime() < Date.parse(approval.until);
@@ -48,7 +50,7 @@ export function infraList(ctx: Context): string[] {
     // 直下の folder の設定の宣言なら、どの設定かを添える。
     const from = (env.from ?? []).some(f => f !== OWN_LABEL) ? `  宣言: ${(env.from ?? []).join('・')}` : '';
     return `- ${name}  ${GUARD_LABEL[env.guard]}${state}  match: ${env.match.map(m => JSON.stringify(m)).join(' ')}${from}`;
-  });
+  })];
 }
 
 /** 「PM の承認」の環境に、minutes 分だけ効く承認を書く（`roster infra approve`）。TPM 担当だけが打てる。 */

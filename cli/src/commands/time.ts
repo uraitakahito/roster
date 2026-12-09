@@ -5,6 +5,7 @@
 // - 長い空き: どの席の記録（状態の移り・送ったメッセージ・検査や guard が止めた回）も動かなかった間。
 // 状態の字が「作業中」のまま止まっていた間（機械の止まり・利用の上限など）は、状態だけでは見えないので、長い空きで見る。
 // 状態の移りは、roster hello・roster wait・送る命令・メッセージキューの止まりが書く（commands/messages.ts の showWait）。
+import { isFolderSkipped, type FolderSkipped } from '../config-folders.ts';
 import type { Context } from '../context.ts';
 import type { GateStop, GuardStop, WaitChange } from '../evidence.ts';
 import { ROLES, WAIT, type RoleName, type WaitKind } from '../protocol.ts';
@@ -101,7 +102,8 @@ export function time(ctx: Context, key: string, options: { gapMinutes?: number }
     ...waits.map(l => ({ at: Date.parse(l.at), what: `状態の移り（${l.by}）` })),
     ...sent.map(l => ({ at: Date.parse(l.at), what: `メッセージ【${l.heading ?? ''}】（${l.key ?? ''}）` })),
     ...ctx.state.lines<GateStop>('gate.jsonl').filter(l => mine(l.by)).map(l => ({ at: Date.parse(l.at), what: `送る前の検査（${l.by}）` })),
-    ...ctx.state.lines<GuardStop>('guard.jsonl').filter(l => mine(l.by)).map(l => ({ at: Date.parse(l.at), what: `guard（${l.by}）` })),
+    // kind の付いた行（読み飛ばしの記録。t-3sew）は、席の手でないので数えない。
+    ...ctx.state.lines<GuardStop | FolderSkipped>('guard.jsonl').filter(l => mine(l.by) && !isFolderSkipped(l)).map(l => ({ at: Date.parse(l.at), what: `guard（${l.by}）` })),
   ].sort((a, b) => a.at - b.at);
   const times = [...new Set(marks.map(m => m.at))];
   const start = times[0] ?? 0;

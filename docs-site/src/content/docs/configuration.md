@@ -75,7 +75,13 @@ ai/                               ← ここで roster start（設定は任意�
 └── notes/                                （設定が無い folder は集めない）
 ```
 
-集めるのは直下の 1 段だけで、名前の順に読む。`.` で始まる folder と `node_modules` は見ない。project の folder の設定に `folders` を書くと、探さずに書いた folder だけを集める（深い folder も、`../authzdesk` のように project の folder の外の folder も書ける。設定の無い folder を書くと止まる）。直下の folder の設定に書いた `folders` は読まない。直下に設定のある folder が無ければ、project の folder の設定だけが効く。
+集めるのは直下の 1 段だけで、名前の順に読む。`.` で始まる folder と `node_modules` は見ない。project の folder の設定に `folders` を書くと、探さずに書いた folder だけを集める（深い folder も、`../authzdesk` のように project の folder の外の folder も書ける）。直下の folder の設定に書いた `folders` は読まない。直下に設定のある folder が無ければ、project の folder の設定だけが効く。
+
+`folders` に書いた folder に設定（`.claude/roles/config.jsonc`）がまだ無い時は、止めずに「宣言なし」として読み飛ばす（設定を入れる前に書いても、みなの席の guard を止めない。t-3sew・監査 3 の R17）。読み飛ばした folder は、`roster hello`（TPM 担当と担当）・`roster start`・`roster infra list` の頭の警告と、状態の folder の `guard.jsonl` の 1 行（初めて見た時だけ。`kind: "folder-skipped"`）に出る。次の時は、今までどおり止まる（どの命令も、guard も「guard が命令を見られません」で止める）:
+
+- project の folder 自身の設定が壊れている（JSONC の誤り・欄の値の誤り・`folders` が配列でない）。
+- `folders` に書いた folder の設定が、在って壊れている。古い名前の `config.json` だけがある。
+- **前に設定を読めた folder の設定が消えた**（その repo の checkout で別の branch に替えた など）。黙って読み飛ばすと、その folder の宣言した infra の手続きと mcp の protect が、動いている席の guard から外れるため。設定を戻すか、`folders` から外す（外せば、読めた folder の控えからも外れる。`folders` の欄ごと消せば、控えも消える）。読めた folder の控えは、状態の folder の `config-folders.jsonc`（名は project の folder からの整えた path で持つので、`web`・`./web`・`web/` は同じ）。控えが読めない・形が違う・書けない時は止めず、無い時と同じに扱って書き直す（控えの誤りで、みなの席を止めない）。
 
 | 欄 | 合わせ方 |
 |---|---|

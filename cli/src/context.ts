@@ -8,6 +8,7 @@ import type { PagetrayClient } from '../gen/pagetray-client/dist-types/index.js'
 import { castlistClient } from './castlist.ts';
 import { artifactShelfClient, pagetrayClient } from './commands/store.ts';
 import { composeRolesConfig, composeSkillSets, type RolesConfig } from './config.ts';
+import { settleConfigFolders } from './config-folders.ts';
 import { fourKeysClient } from './four-keys.ts';
 import { actor } from './evidence.ts';
 import { exec as realExec, type Exec } from './exec.ts';
@@ -103,6 +104,8 @@ export function createContext(env: NodeJS.ProcessEnv = process.env, cwd: string 
   const config = composeRolesConfig(project);
   const state = new State(stateDir(project, env));
   migrateLegacyJson(state.dir);
+  // folders に書いた folder の控え: 前に読めた設定が消えたら止め、初めての読み飛ばしを guard.jsonl に残す（t-3sew）。
+  settleConfigFolders(config, state, env);
   const transport = config.transport === 'file' ? new FileTransport(state, envOf(env, 'ADDRESS') || 'file:tpm') : new CmuxTransport(exec);
   // 課題管理への書き込みは tracker.jsonl に残す。
   const tracker = new RecordedTracker(new RoutedTracker(config.trackers, exec), state, actor(env));

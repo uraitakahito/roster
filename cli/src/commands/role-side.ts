@@ -6,6 +6,7 @@ import { auditorHello } from './audit.ts';
 import { castlistHello, sweep } from './castlist.ts';
 import { mcpWarning, probeAll, seatServers } from '../mcp.ts';
 import { TpmError } from '../skill-sets.ts';
+import { skippedWarnings } from '../config.ts';
 import { issueTracker } from './issue.ts';
 import { paint } from './launch.ts';
 import { issueCopyLine, queueDown, seated, showUnread, showWait } from './messages.ts';
@@ -30,7 +31,8 @@ export async function hello(ctx: Context, options: { model?: string, effort?: st
   const tpm = record.role === 'auditor' ? undefined : requireTpm(ctx);
   // MCP は、この席に渡す server だけを確かめる（許していない optIn の server の headersHelper は動かさない）。
   const given = seatServers(ctx.config.mcp, record.mcp);
-  const actor = [...await castlistHello(ctx), ...mcpWarning(ctx.config.mcp, await probeAll(given.servers, ctx.env))];
+  // folders に書いたのに設定が無いので読み飛ばした folder も、頭に出す（t-3sew）。
+  const actor = [...await castlistHello(ctx), ...mcpWarning(ctx.config.mcp, await probeAll(given.servers, ctx.env)), ...skippedWarnings(ctx.config)];
   if (tpm === undefined) return [...actor, ...auditorHello(ctx, record)];
   record.address = ctx.seats.whoami();
   record.helloAt = ctx.now().toISOString();

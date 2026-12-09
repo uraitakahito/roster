@@ -3,7 +3,7 @@ import { randomInt } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { assertSummary } from '../brief.ts';
 import { requireUp, sessionRef } from '../castlist.ts';
-import { describeTrackers, OWN_LABEL, sourceLabel, type ConfigSource } from '../config.ts';
+import { describeTrackers, OWN_LABEL, skippedWarnings, sourceLabel, type ConfigSource } from '../config.ts';
 import type { Context } from '../context.ts';
 import { legacyEnvNotice } from '../env.ts';
 import { AUDIT_KEY, modelStatus, ROLES, TPM_COLOR, TPM_TITLE, WAIT, type RoleName } from '../protocol.ts';
@@ -36,7 +36,7 @@ import { launchStaff, markBriefed, markDelivered, putStaffBrief, relabelStaff, S
  */
 export async function tpmHello(ctx: Context, options: { model?: string, effort?: string } = {}): Promise<string[]> {
   const settings = resolveSettings('tpm', { flags: { model: options.model, effort: options.effort ?? ctx.env.CLAUDE_EFFORT }, env: ctx.env });
-  const actor = [...await castlistHello(ctx), ...mcpWarning(ctx.config.mcp, await probeAll(seatServers(ctx.config.mcp).servers, ctx.env))];
+  const actor = [...await castlistHello(ctx), ...mcpWarning(ctx.config.mcp, await probeAll(seatServers(ctx.config.mcp).servers, ctx.env)), ...skippedWarnings(ctx.config)];
   const address = ctx.seats.whoami();
   ctx.seats.setTitle(TPM_TITLE);
   // TPM 担当の居場所は利用者が作るので、色は名乗る時に自分で付ける。

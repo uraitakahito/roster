@@ -108,6 +108,18 @@ export interface RolesConfig {
   messages?: MessageRoute
   /** 集めた設定（project の folder 自身が先頭、次に直下の folder を名前の順）。 */
   sources: ConfigSource[]
+  /** project の folder の設定に書いた folders（書いた順・重ねを除いた物）。欄が無ければ undefined（直下を探した）。 */
+  folders?: string[]
+  /** folders に書いたが、設定の file が無いので読み飛ばした folder（宣言なしとして扱う。t-3sew）。 */
+  skipped: SkippedFolder[]
+}
+
+/** folders に書いたが、設定の file が無いので読み飛ばした folder。 */
+export interface SkippedFolder {
+  /** folders に書いた path（project の folder からの path）。 */
+  name: string
+  /** 探した設定の file。 */
+  file: string
 }
 
 /** config.jsonc で既定を替えられる担当。 */
@@ -282,12 +294,22 @@ function foldersWithConfig(project: string): string[] {
     .sort();
 }
 
+/** 集めた設定と、folders に書いたのに設定が無いので読み飛ばした folder。 */
+interface CollectedSources {
+  sources: ConfigSource[]
+  /** project の folder の設定に書いた folders。欄が無ければ undefined。 */
+  folders?: string[]
+  skipped: SkippedFolder[]
+}
+
 /**
  * 集める設定を読む: project の folder 自身と、その直下の folder のうち設定がある物（1 段だけ）。
- * project の folder の設定に folders があれば、探さずに書いた folder だけを集める（設定の無い folder を書いたら誤り）。
+ * project の folder の設定に folders があれば、探さずに書いた folder だけを集める。
+ * 書いた folder に設定の file が無ければ、投げずに読み飛ばして skipped に入れる（宣言なしとして扱う。設定の 1 行でみなの席を止めないため。t-3sew・監査 3 の R17）。
+ * 設定の file が在って壊れている時と、古い名の config.json だけがある時は、今までどおり投げる（直下の設定も infra・mcp の守りを宣言しうるので、黙って外さない）。
  * 直下の folder の設定に書いた folders は読まない。
  */
-export function readConfigSources(project: string): ConfigSource[] {
+function collectConfigSources(project: string): CollectedSources {
   const source = (name: string): ConfigSource => {
     const dir = resolve(project, name);
     const file = rolesConfigFile(dir);
@@ -297,9 +319,19 @@ export function readConfigSources(project: string): ConfigSource[] {
   const own = source('');
   const named = foldersField(rawConfig(own.file).folders, own.file, project);
   const folders = (named ?? foldersWithConfig(project)).map(source);
-  const missing = folders.find(s => !s.exists);
-  if (missing !== undefined) throw new TpmError(`${own.file} の folders に書いた ${missing.name} に、設定がありません: ${missing.file}`);
-  return [own, ...folders];
+  const skipped = folders.filter(s => !s.exists).map(s => ({ name: s.name, file: s.file }));
+  return { sources: [own, ...folders.filter(s => s.exists)], ...(named === undefined ? {} : { folders: named }), skipped };
+}
+
+/** 集める設定を読む（collectConfigSources の、集めた設定だけ。読み飛ばした folder は入らない）。 */
+export function readConfigSources(project: string): ConfigSource[] {
+  return collectConfigSources(project).sources;
+}
+
+/** 読み飛ばした folder ごとの警告の 1 行（roster hello・roster start・roster infra list の頭に出す）。 */
+export function skippedWarnings(config: Pick<RolesConfig, 'skipped' | 'sources'>): string[] {
+  const own = config.sources[0]?.file ?? '.claude/roles/config.jsonc';
+  return config.skipped.map(s => `⚠ ${own} の folders に書いた ${s.name} に、設定がありません（${s.file}）。宣言なしとして読み飛ばしています。設定を入れるか、folders から外してください`);
 }
 
 /** 手続きの厳しさ（後ろほど厳しい）。同じ名前の環境がいくつもの設定にあれば、厳しい方にする。 */
@@ -312,7 +344,7 @@ const strictest = (a: Guard, b: Guard): Guard => GUARDS.indexOf(a) >= GUARDS.ind
  * 連携・担当の既定・castlist・メッセージを配る道: project の folder の設定だけ（直下の folder の値は読まない）。
  */
 export function composeRolesConfig(project: string): RolesConfig {
-  const sources = readConfigSources(project);
+  const { sources, folders, skipped } = collectConfigSources(project);
   const [own] = sources;
   if (own === undefined) throw new TpmError(`設定を読めません: ${project}`);
   const infra: Record<string, InfraEnv> = {};
@@ -344,6 +376,8 @@ export function composeRolesConfig(project: string): RolesConfig {
     ...(own.config.fourKeys === undefined ? {} : { fourKeys: own.config.fourKeys }),
     ...(own.config.messages === undefined ? {} : { messages: own.config.messages }),
     sources,
+    ...(folders === undefined ? {} : { folders }),
+    skipped,
   };
 }
 

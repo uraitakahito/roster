@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, test } from 'vitest';
-import { composeRolesConfig, composeSkillSets, describeTrackers, envLabel, readConfigSources, readRolesConfig, rolesConfigFile } from '../src/config.ts';
+import { composeRolesConfig, composeSkillSets, describeTrackers, envLabel, readConfigSources, readRolesConfig, rolesConfigFile, skippedWarnings } from '../src/config.ts';
 import { TpmError } from '../src/skill-sets.ts';
 
 let dir: string;
@@ -163,11 +163,31 @@ describe('readConfigSources', () => {
     expect(readConfigSources(tree({ '': { folders: [] }, ...body })).map(s => s.name)).toEqual(['']);
   });
 
-  test('folders に、設定の無い folder を書いたら誤り', () => {
-    const project = tree({ '': { folders: ['docs'] }, 'docs': null });
-    expect(() => readConfigSources(project)).toThrow(TpmError);
-    expect(() => readConfigSources(project)).toThrow(`folders に書いた docs に、設定がありません: ${project}/docs/.claude/roles/config.jsonc`);
+  test('folders に、設定の無い folder を書いたら、読み飛ばして skipped に入れる（止めない。t-3sew）', () => {
+    const project = tree({ '': { folders: ['docs', 'web'] }, 'docs': null, 'web': { tracker: 'github' } });
+    expect(readConfigSources(project).map(s => s.name)).toEqual(['', 'web']);
+    const config = composeRolesConfig(project);
+    expect(config.skipped).toEqual([{ name: 'docs', file: `${project}/docs/.claude/roles/config.jsonc` }]);
+    expect(config.folders).toEqual(['docs', 'web']);
+    expect(skippedWarnings(config)).toEqual([`⚠ ${project}/.claude/roles/config.jsonc の folders に書いた docs に、設定がありません（${project}/docs/.claude/roles/config.jsonc）。宣言なしとして読み飛ばしています。設定を入れるか、folders から外してください`]);
+    // folder そのものが無くても読み飛ばす（../four-keys を、repo を置く前に書いた時）。
+    expect(composeRolesConfig(tree({ '': { folders: ['../nowhere'] } })).skipped.map(s => s.name)).toEqual(['../nowhere']);
+    // folders の無い時（直下を探す）は、skipped も folders も無い。
+    const scanned = composeRolesConfig(tree({ '': null, 'web': { tracker: 'github' } }));
+    expect([scanned.skipped, scanned.folders]).toEqual([[], undefined]);
+  });
+
+  test('主の設定と、集める folder の設定が在って壊れている時は、今までどおり止める', () => {
     expect(() => readConfigSources(tree({ '': { folders: 'web' } }))).toThrow(/folders は、集める folder（この folder からの path）の配列/);
+    expect(() => readConfigSources(tree({ '': { folders: ['web'], tracker: 'nope' } }))).toThrow(TpmError);
+    expect(() => readConfigSources(tree({ '': { folders: ['web'] }, 'web': { tracker: 'nope' } }))).toThrow(/tracker/);
+    const broken = tree({ '': { folders: ['web'] }, 'web': null });
+    writeFileSync(join(broken, 'web', '.claude', 'roles', 'config.jsonc'), '{ "tracker": ');
+    expect(() => readConfigSources(broken)).toThrow(TpmError);
+    // 古い名前の config.json だけがある folder も、folders に書けば止める。
+    const legacy = tree({ '': { folders: ['web'] }, 'web': null });
+    writeFileSync(join(legacy, 'web', '.claude', 'roles', 'config.json'), '{}');
+    expect(() => readConfigSources(legacy)).toThrow(/config.json は読みません/);
   });
 
   test('直下の folder の古い名前の config.json も、読まずに止める', () => {
