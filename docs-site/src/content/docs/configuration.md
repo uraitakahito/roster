@@ -107,7 +107,7 @@ infra: pagetray（roster）（手続きは roster infra list）
 名簿: 担当はいない
 ```
 
-`roster assign` は、担当を起こした folder（`folder:`）と、`--issue` を付けたときの記録の先（`課題の記録: jira（roster の設定）`）を出す。下の repo をいくつも触る課題の担当は、`--cwd` を付けずに project の folder で起こす（設定を集めた repo を、みな同じ居場所から触れる）。`folders` で project の folder の外の repo（`../authzdesk` など）を集めた時は、その repo も、その worktree の置き場（repo の決まりが無ければ `<repo の親>/<repo の名>-worktrees`。`../authzdesk` なら `../authzdesk-worktrees`）も、project の folder の外にある。担当は、外の repo を絶対の path で触る（起こした folder の下に無いので、その repo の `CLAUDE.md` は自動では読み込まれない。担当の skill は、触る repo ごとに自分で読む決まり）。
+`roster assign` は、担当を起こした folder（`folder:`）と、`--issue` を付けたときの記録の先（`課題の記録: jira（roster の設定）`）を出す。下の repo をいくつも触る課題の担当は、`--cwd` を付けずに project の folder で起こす（設定を集めた repo を、みな同じ folder から触れる）。`folders` で project の folder の外の repo（`../authzdesk` など）を集めた時は、その repo も、その worktree の置き場（repo の決まりが無ければ `<repo の親>/<repo の名>-worktrees`。`../authzdesk` なら `../authzdesk-worktrees`）も、project の folder の外にある。担当は、外の repo を絶対の path で触る（起こした folder の下に無いので、その repo の `CLAUDE.md` は自動では読み込まれない。担当の skill は、触る repo ごとに自分で読む決まり）。
 
 設定のどれか 1 つでも読めない（JSONC の誤り・欄の誤り）と、`roster` の命令は誤りのある file を名指して止まる。guard も「命令を見られない」として、その project の担当の shell の命令をすべて止める（守りを素通りさせないため）。集めた repo（直下の folder か、`folders` に書いた folder）の設定を書き替えたら、`roster start -v <folder>` で読めることを確かめる（読んだ設定の file が `config` の行に並ぶ）。
 

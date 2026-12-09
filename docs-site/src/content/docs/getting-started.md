@@ -1,6 +1,6 @@
 ---
 title: はじめる
-description: Node と pnpm の入れ方・install と、TPM 担当を起こす 1 行の出し方。Auditor の担当の起こし方。信頼のダイアログ
+description: Node と pnpm の入れ方・install と、TPM 担当を起こす 1 行の出し方。Auditor の起こし方。信頼のダイアログ
 ---
 
 ## Node と pnpm を入れる

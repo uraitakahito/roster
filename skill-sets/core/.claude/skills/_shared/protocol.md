@@ -147,11 +147,11 @@ Auditor（監査の担当。居場所の題 `Audit` で Product Manager が起�
 
 担当の仕組みが、信頼でき、安全で、むだなく回っているかは、Auditor が調べる。Auditor は TPM 担当の回し方も見るので、監査は TPM 担当の手を通らない。何のために・どこまで・誰に、は監査の規程（この folder の `audit-charter.md`。Product Manager が承認した物）にあり、どの担当もそれに従う。
 
-- **始めるのは、いつも Product Manager。** Product Manager が `roster audit start` で `Audit` の担当を起こし、その居場所で `/audit`（定期の監査。目安は週 1）か `/audit <件の番号…>`（臨時の監査）を呼ぶ。自動では始まらない。
+- **始めるのは、いつも Product Manager。** Product Manager が `roster audit start` で Auditor を起こし、その居場所で `/audit`（定期の監査。目安は週 1）か `/audit <件の番号…>`（臨時の監査）を呼ぶ。自動では始まらない。
 - **報告は Product Manager へじかに。** Auditor は監査のページ（まとめ 1 枚と、勧告ごとの詳細。`audit.md` の「監査のページの書き方」）を置き、`Audit` の居場所で Product Manager に報告する。TPM 担当には写し（【audit】）が行く。Product Manager はその居場所で答え、Auditor が決定を TPM 担当に渡す（【decided】）。
 - **TPM 担当**は、【audit】を伝え直さない。【decided】の「する」の勧告を、いつもの課題として担当に振り、`roster incident assign <番号>… --to <振り先の Key>` で件に結ぶ。Auditor からの【ask-tpm】（事実の確かめ）には、知っていることを答える。
 - **Auditor は、1 つの project（今は ai）でだけ起こす**（台帳は機械に 1 つなので、どの project の件もそこで見る。2 つの project で起こすと、同じ件の扱いを 2 人が決めうる）。
-- **TPM 担当とほかの担当は、監査を止めない・範囲を狭めない。** `Audit` の担当を起こさない・閉じない（`roster audit start` を打つのは Product Manager。`roster assign`・`roster dismiss`・`roster close` は、この担当を断る）。Auditor の置いたページを消さない（消す訳があれば、Product Manager の言葉を `roster page delete … --pm "<言葉>"` に添える。記録に残る）。
+- **TPM 担当とほかの担当は、監査を止めない・範囲を狭めない。** Auditor を起こさない・閉じない（`roster audit start` を打つのは Product Manager。`roster assign`・`roster dismiss`・`roster close` は、この担当を断る）。Auditor の置いたページを消さない（消す訳があれば、Product Manager の言葉を `roster page delete … --pm "<言葉>"` に添える。記録に残る）。
 - **Auditor は直さない・決めない。** repo・設定・環境を変えず、PR を出さず、課題を振らず、課題管理に書かない（書き込みと `git`・`gh` の変える命令は guard が止める）。どの改善をするか・受け入れるかは Product Manager が決める。
 - Auditor に、依頼書・【dismiss】・【end】は無い。Auditor は Product Manager が閉じる。
 
