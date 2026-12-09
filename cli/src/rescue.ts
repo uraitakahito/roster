@@ -12,6 +12,13 @@ export const NOT_ACQUIRED = 'was not acquired by Runner';
 /** 命令が流し直す回数の上限（Product Manager の決定。AI-79 の confirm-1）。初めの試みと合わせて、runner の付かない試みが 3 つになったら流し直さない。 */
 export const RESCUE_LIMIT = 2;
 
+/**
+ * 付かない取り消しの 1 続きを切る間（AI-80）。前の試みが終わってから次の試みが作られるまでが、これを越えたら、別の続きとみなす。
+ * 「2 度まで」は、1 続き（容量不足が続く間に、見張りが続けて流し直す）の中で数える（AI-79 の confirm-1 の「45 分ほど待ってから落ちと出る」）。
+ * 見張りは取り消しを見てから 1 分ほどの内に流し直し、20 で終えた見張りもすぐ打ち直されるので、続きの中の間はこれより短い。時間を空けた打ち直しは数え直す。
+ */
+export const EPISODE_GAP_MS = 30 * 60_000;
+
 /** runner が付かずに取り消された job 1 つ。 */
 export interface Stranded {
   repo: string
@@ -27,7 +34,7 @@ export interface Stranded {
   attempt: number
   /** 試みの番号つきの、回の URL。 */
   url: string
-  /** この job が runner の付かないまま取り消された試みの数（今の試みも入れる）。 */
+  /** この job が runner の付かないまま取り消された試みの数（今の試みも入れる。今の 1 続きの中だけ。EPISODE_GAP_MS）。 */
   stranded: number
 }
 
@@ -50,6 +57,8 @@ interface ApiJob {
   steps?: unknown[]
   head_sha?: string
   workflow_name?: string
+  created_at?: string | null
+  completed_at?: string | null
 }
 
 /** `GET …/actions/runs/{id}` の読む欄。 */
@@ -93,19 +102,40 @@ function strandedJob(exec: Exec, repo: string, job: ApiJob): boolean {
   return Array.isArray(notes) && notes.some(n => (n.message ?? '').includes(NOT_ACQUIRED));
 }
 
-/** この job（名で引く）が、回の試み 1〜last のうち、runner の付かないまま取り消された数。 */
-function strandedCount(exec: Exec, repo: string, run: number, name: string, last: number): number {
-  let count = 0;
-  for (let k = 1; k <= last; k++) {
+/** 時刻の字を ms にする。読めなければ undefined。 */
+function timeOf(s: string | null | undefined): number | undefined {
+  const t = Date.parse(s ?? '');
+  return Number.isNaN(t) ? undefined : t;
+}
+
+/** before から after までが EPISODE_GAP_MS を越えたか。時刻が読めなければ越えていないとみなす（流し直しが増える方へ倒さない）。 */
+function apart(before: number | undefined, after: number | undefined): boolean {
+  return before !== undefined && after !== undefined && after - before > EPISODE_GAP_MS;
+}
+
+/**
+ * runner の付かないまま取り消された今の job（試み last）から、前の試みへたどり、今の 1 続きの中で取り消された数を数える（AI-80）。
+ * - 今の試みが EPISODE_GAP_MS より前に終わっていたら（誰も続けて流し直していない）、今の試みを新しい続きの初めとして 1。
+ * - 試みと前の試みの間（前の終わりから次の作りまで）が EPISODE_GAP_MS を越えたら、そこで止める。前の試みは、この続きを起こした取り消しなので数えてから止める。
+ * - 止めた所より前の試みは GitHub に聞かない。
+ */
+function strandedCount(exec: Exec, repo: string, current: ApiJob, run: number, name: string, last: number, now: Date): number {
+  if (apart(timeOf(current.completed_at), now.getTime())) return 1;
+  let count = 1;
+  let next = current;
+  for (let k = last - 1; k >= 1; k--) {
     const jobs = api<{ jobs?: ApiJob[] }>(exec, `repos/${repo}/actions/runs/${run}/attempts/${k}/jobs?per_page=100`)?.jobs ?? [];
-    const job = jobs.find(j => j.name === name);
-    if (job !== undefined && strandedJob(exec, repo, job)) count++;
+    const prev = jobs.find(j => j.name === name);
+    if (prev === undefined) continue;
+    if (strandedJob(exec, repo, prev)) count++;
+    if (apart(timeOf(prev.completed_at), timeOf(next.created_at))) break;
+    next = prev;
   }
   return count;
 }
 
-/** 見分けた job を、流し直しの数えつきの形にする。回を読めなければ undefined。 */
-function describe(exec: Exec, repo: string, job: ApiJob): Stranded | undefined {
+/** 見分けた job（runner の付かない取り消しと分かった物）を、流し直しの数えつきの形にする。回を読めなければ undefined。 */
+function describe(exec: Exec, repo: string, job: ApiJob, now: Date): Stranded | undefined {
   if (job.id === undefined || job.run_id === undefined) return undefined;
   const run = api<ApiRun>(exec, `repos/${repo}/actions/runs/${job.run_id}`);
   if (run === undefined) return undefined;
@@ -120,7 +150,7 @@ function describe(exec: Exec, repo: string, job: ApiJob): Stranded | undefined {
     sha: job.head_sha ?? run.head_sha ?? '',
     attempt,
     url: `${run.html_url ?? `https://github.com/${repo}/actions/runs/${job.run_id}`}/attempts/${attempt}`,
-    stranded: strandedCount(exec, repo, job.run_id, name, attempt),
+    stranded: strandedCount(exec, repo, job, job.run_id, name, attempt, now),
   };
 }
 
@@ -129,8 +159,9 @@ function describe(exec: Exec, repo: string, job: ApiJob): Stranded | undefined {
  * - PR の check は、link の job の id で job を読む（取り消しの印の無い check は、本当の落ちとみなす）。
  * - main・tag の workflow は、回の URL から、いちばん新しい試みの job を引き、落ちた job がみな runner の付かない取り消しかを見る。
  * 1 つでも説明できない落ちがあれば none（本当の落ちを、流し直しで 15 分遅らせない）。
+ * now は、流し直しの数の 1 続きを切るのに使う（EPISODE_GAP_MS）。
  */
-export function lookStranded(exec: Exec, repo: string, failed: Named[]): StrandLook {
+export function lookStranded(exec: Exec, repo: string, failed: Named[], now: Date): StrandLook {
   if (failed.length === 0) return { state: 'none' };
   // GitHub を読む前に、字だけで分かる本当の落ち（取り消しの印の無い check・回も job も読めない URL）を外す。
   if (failed.some(f => (jobRefOf(f.url) !== undefined && f.cancelled !== true) || (jobRefOf(f.url) === undefined && runIdOf(f.url) === undefined))) return { state: 'none' };
@@ -141,7 +172,7 @@ export function lookStranded(exec: Exec, repo: string, failed: Named[]): StrandL
       if (f.cancelled !== true) return { state: 'none' };
       const job = api<ApiJob>(exec, `repos/${repo}/actions/jobs/${ref.job}`);
       if (job === undefined || !strandedJob(exec, repo, job)) return { state: 'none' };
-      const s = describe(exec, repo, job);
+      const s = describe(exec, repo, job, now);
       if (s === undefined) return { state: 'none' };
       found.push(s);
       continue;
@@ -153,7 +184,7 @@ export function lookStranded(exec: Exec, repo: string, failed: Named[]): StrandL
     if (bad.length === 0) return { state: 'none' };
     for (const job of bad) {
       if (!strandedJob(exec, repo, job)) return { state: 'none' };
-      const s = describe(exec, repo, job);
+      const s = describe(exec, repo, job, now);
       if (s === undefined) return { state: 'none' };
       found.push(s);
     }

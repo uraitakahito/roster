@@ -15,6 +15,10 @@ const text = (s: string): ExecResult => ({ status: 0, stdout: `${s}\n`, stderr: 
 const NG: ExecResult = { status: 1, stdout: '', stderr: 'gh: HTTP 502: Bad Gateway' };
 const LINK = 'https://github.com/o/r/actions/runs/42/job/7';
 const RUN_URL = 'https://github.com/o/r/actions/runs/42';
+/** 単体の試験の今（見張りの試験の時計の始めと同じ）。 */
+const NOW = new Date('2026-12-10T00:00:00Z');
+/** NOW から分だけずらした時刻の字。 */
+const at = (minutes: number): string => new Date(NOW.getTime() + minutes * 60_000).toISOString();
 
 /** runner の付かない取り消しの job（runner の名が空・step 0）。 */
 const strandedJob = (id: number, attempt: number, more: Record<string, unknown> = {}) => ({ id, name: 'cli', run_id: 42, run_attempt: attempt, status: 'completed', conclusion: 'cancelled', runner_name: '', steps: [], head_sha: 'abc1234def', workflow_name: 'ci', ...more });
@@ -37,50 +41,103 @@ function scripted(answers: Record<string, ExecResult[]>, fallback?: Exec): { exe
   return { exec, asked };
 }
 
-/** 試み 1〜n の cli の job（どれも runner の付かない取り消し）と、その annotation の答え。job の id は 7・8・9…。 */
-function attempts(n: number): Record<string, ExecResult[]> {
+/** 試みの作りと終わりの時刻（NOW からの分。無ければ時刻の無い答え）。 */
+interface Times { created?: number, completed?: number }
+
+/** 試み k の cli の job（runner の付かない取り消し・id は 6 + k）。 */
+const timedJob = (k: number, t: Times) =>
+  strandedJob(6 + k, k, { ...(t.created === undefined ? {} : { created_at: at(t.created) }), ...(t.completed === undefined ? {} : { completed_at: at(t.completed) }) });
+
+/** 試み 1〜（times の数）の cli の job（どれも runner の付かない取り消し）と、その annotation の答え。times[k - 1] が試み k の時刻。job の id は 7・8・9…。 */
+function timed(times: Times[]): Record<string, ExecResult[]> {
   const out: Record<string, ExecResult[]> = {};
-  for (let k = 1; k <= n; k++) {
-    out[`api repos/o/r/actions/runs/42/attempts/${k}/jobs?per_page=100`] = [ok({ jobs: [doneJob(1, 'test', 'success'), strandedJob(6 + k, k)] })];
+  times.forEach((t, i) => {
+    const k = i + 1;
+    out[`api repos/o/r/actions/runs/42/attempts/${k}/jobs?per_page=100`] = [ok({ jobs: [doneJob(1, 'test', 'success'), timedJob(k, t)] })];
     out[`api repos/o/r/check-runs/${6 + k}/annotations`] = [NOTE_STRANDED];
-  }
+  });
   return out;
 }
+
+/** 試み 1〜n の cli の job（時刻の無い答え）。 */
+const attempts = (n: number): Record<string, ExecResult[]> => timed(Array.from({ length: n }, () => ({})));
 
 describe('runner の付かない取り消しを見分ける（lookStranded）', () => {
   test('PR の取り消しの check で、job が runner 無し・step 0・annotation あり → 当たる。数は試みから数える', () => {
     const f = scripted({ ...attempts(1), 'api repos/o/r/actions/jobs/7': [ok(strandedJob(7, 1))], 'api repos/o/r/actions/runs/42': [runJson(1)] });
-    expect(lookStranded(f.exec, REPO, [{ name: 'cli', url: LINK, cancelled: true }])).toEqual({ state: 'stranded', jobs: [{ repo: REPO, run: 42, job: 7, name: 'cli', workflow: 'ci', sha: 'abc1234def', attempt: 1, url: `${RUN_URL}/attempts/1`, stranded: 1 }] });
+    expect(lookStranded(f.exec, REPO, [{ name: 'cli', url: LINK, cancelled: true }], NOW)).toEqual({ state: 'stranded', jobs: [{ repo: REPO, run: 42, job: 7, name: 'cli', workflow: 'ci', sha: 'abc1234def', attempt: 1, url: `${RUN_URL}/attempts/1`, stranded: 1 }] });
   });
 
   test('待ちの間に人が止めた job（annotation 無し）は当たらない', () => {
     const f = scripted({ 'api repos/o/r/actions/jobs/7': [ok(strandedJob(7, 1))], 'api repos/o/r/check-runs/7/annotations': [NOTE_NONE] });
-    expect(lookStranded(f.exec, REPO, [{ name: 'cli', url: LINK, cancelled: true }])).toEqual({ state: 'none' });
+    expect(lookStranded(f.exec, REPO, [{ name: 'cli', url: LINK, cancelled: true }], NOW)).toEqual({ state: 'none' });
   });
 
   test('annotation を読めない・step のある取り消し・runner の付いた取り消しは当たらない', () => {
     const unread = scripted({ 'api repos/o/r/actions/jobs/7': [ok(strandedJob(7, 1))], 'api repos/o/r/check-runs/7/annotations': [NG] });
-    expect(lookStranded(unread.exec, REPO, [{ name: 'cli', url: LINK, cancelled: true }]).state).toBe('none');
+    expect(lookStranded(unread.exec, REPO, [{ name: 'cli', url: LINK, cancelled: true }], NOW).state).toBe('none');
     for (const more of [{ steps: [{ name: 'Set up job' }] }, { runner_name: 'GitHub Actions 3' }]) {
       const f = scripted({ 'api repos/o/r/actions/jobs/7': [ok(strandedJob(7, 1, more))] });
-      expect(lookStranded(f.exec, REPO, [{ name: 'cli', url: LINK, cancelled: true }]).state).toBe('none');
+      expect(lookStranded(f.exec, REPO, [{ name: 'cli', url: LINK, cancelled: true }], NOW).state).toBe('none');
     }
   });
 
   test('本当の落ち（取り消しでない check）が 1 つでもあれば、GitHub を読まずに当たらない', () => {
     const f = scripted({});
-    expect(lookStranded(f.exec, REPO, [{ name: 'cli', url: LINK, cancelled: true }, { name: 'test', url: 'https://github.com/o/r/actions/runs/42/job/1' }]).state).toBe('none');
-    expect(lookStranded(f.exec, REPO, [{ name: 'c4', url: 'https://x/4', cancelled: true }]).state).toBe('none');
+    expect(lookStranded(f.exec, REPO, [{ name: 'cli', url: LINK, cancelled: true }, { name: 'test', url: 'https://github.com/o/r/actions/runs/42/job/1' }], NOW).state).toBe('none');
+    expect(lookStranded(f.exec, REPO, [{ name: 'c4', url: 'https://x/4', cancelled: true }], NOW).state).toBe('none');
     expect(f.asked).toEqual([]);
   });
 
   test('main・tag の回（URL だけ）は、回の job を引き、落ちた job がみな runner の付かない取り消しなら当たる', () => {
     const base = { ...attempts(2), 'api repos/o/r/actions/runs/42': [runJson(2)] };
     const hit = scripted({ ...base, 'api repos/o/r/actions/runs/42/jobs?per_page=100': [ok({ jobs: [doneJob(1, 'test', 'success'), strandedJob(8, 2)] })] });
-    const look = lookStranded(hit.exec, REPO, [{ name: 'ci', url: RUN_URL }]);
+    const look = lookStranded(hit.exec, REPO, [{ name: 'ci', url: RUN_URL }], NOW);
     expect(look.state === 'stranded' && look.jobs.map(j => [j.job, j.attempt, j.stranded])).toEqual([[8, 2, 2]]);
     const mixed = scripted({ ...base, 'api repos/o/r/actions/runs/42/jobs?per_page=100': [ok({ jobs: [doneJob(1, 'test', 'failure'), strandedJob(8, 2)] })] });
-    expect(lookStranded(mixed.exec, REPO, [{ name: 'ci', url: RUN_URL }]).state).toBe('none');
+    expect(lookStranded(mixed.exec, REPO, [{ name: 'ci', url: RUN_URL }], NOW).state).toBe('none');
+  });
+
+  describe('流し直しの数は、付かない取り消しの 1 続きの中だけで数える（AI-80）', () => {
+    /** 試み 1〜3 が続けて流し直され、みな付かなかった（artifact-shelf#10 の 12-09 17:22〜18:30 の形）。end は試み 3 の終わり（NOW からの分）。 */
+    const chain = (end: number): Times[] => [{ created: end - 68, completed: end - 53 }, { created: end - 52, completed: end - 37 }, { created: end - 15, completed: end }];
+    /** PR の check の link から、最後の試みの job を見分けて、その数と GitHub に聞いた命令を返す。 */
+    const look = (times: Times[]) => {
+      const last = times.length;
+      const f = scripted({ ...timed(times), [`api repos/o/r/actions/jobs/${6 + last}`]: [ok(timedJob(last, times[last - 1] as Times))], 'api repos/o/r/actions/runs/42': [runJson(last)] });
+      const r = lookStranded(f.exec, REPO, [{ name: 'cli', url: `${RUN_URL}/job/${6 + last}`, cancelled: true }], NOW);
+      return { stranded: r.state === 'stranded' ? r.jobs[0]?.stranded : undefined, asked: f.asked };
+    };
+
+    test('今の試みが 30 分より前に終わっていたら（時間を空けて打ち直した）、前の試みを数えず 1 にし、前の試みを GitHub に聞かない', () => {
+      const r = look(chain(-142));
+      expect(r.stranded).toBe(1);
+      expect(r.asked.some(a => a.includes('/attempts/'))).toBe(false);
+    });
+
+    test('今の試みが今し方終わり、前の試みも続けて流し直されていれば、今までどおりみな数える（20 で終えた見張りの打ち直し）', () => {
+      expect(look(chain(-1)).stranded).toBe(3);
+    });
+
+    test('試みの間が 30 分を越えたら、そこで切る。切れ目の前の試み（この続きを起こした取り消し）までを数え、それより前は聞かない', () => {
+      // 試み 1・2 は 2 時間前の続き。試み 3 は 2 の終わりから 2 時間後に作られ、4 は 3 に続けて作られた。
+      const r = look([{ created: -160, completed: -145 }, { created: -144, completed: -129 }, { created: -9, completed: -6 }, { created: -5, completed: -1 }]);
+      expect(r.stranded).toBe(3);
+      expect(r.asked.some(a => a.includes('/attempts/1/'))).toBe(false);
+    });
+
+    test('30 分ちょうどの間は続きとみなし、越えたら切る（試み 2 の終わりから 3 の作りまで）', () => {
+      const four = (gap: number): Times[] => [{ created: -100, completed: -90 }, { created: -89, completed: -3 - gap }, { created: -3, completed: -2 }, { created: -1, completed: -0.5 }];
+      expect(look(four(30)).stranded).toBe(4);
+      expect(look(four(30.5)).stranded).toBe(3);
+      // 今の試みの終わりも、30 分ちょうどまでは今の続き。
+      expect(look(chain(-30)).stranded).toBe(3);
+      expect(look(chain(-30.5)).stranded).toBe(1);
+    });
+
+    test('時刻の無い答えは、続いているとみなす（今までの数え方。流し直しが増える方へ倒さない）', () => {
+      expect(look([{}, { created: -20 }, {}]).stranded).toBe(3);
+    });
   });
 
   test('回の URL の id を読む', () => {
@@ -207,6 +264,36 @@ describe('見張りが流し直す（roster watch pr・main・tag）', () => {
     expect(readIncidents(w.tpm)).toEqual([]);
   });
 
+  test('watch pr: 時間を空けて打ち直した見張りは、前の続きの試みを数えずに流し直し、その中で 2 度流して 3 度目で止まる（AI-80）', async () => {
+    const w = await started();
+    // 試み 1〜3 は 2 時間前に続けて付かなかった（前の見張りが使い切った）。打ち直した見張りが試み 4・5 を起こし、どちらも付かない。
+    // 見張りの時計は NOW から始まり、聞く間（20 秒・30 秒）だけ進む。
+    const times: Times[] = [{ created: -190, completed: -175 }, { created: -174, completed: -159 }, { created: -158, completed: -142 }, { created: 0, completed: 0.2 }, { created: 0.4, completed: 0.7 }];
+    const check = (k: number) => ok([{ name: 'test', bucket: 'pass', link: 'https://github.com/o/r/actions/runs/42/job/1' }, { name: 'cli', bucket: 'cancel', link: `${RUN_URL}/job/${6 + k}` }]);
+    const s = seat(w.se, {
+      ...PR_BASE,
+      ...timed(times),
+      'pr checks https://github.com/o/r/pull/7 --json name,bucket,link': [check(3), check(4), check(5)],
+      'api repos/o/r/actions/jobs/9 -q .run_attempt': [text('3')],
+      'api repos/o/r/actions/jobs/10 -q .run_attempt': [text('4')],
+      'api repos/o/r/actions/jobs/11 -q .run_attempt': [text('5')],
+      'api repos/o/r/actions/runs/42 -q [.run_attempt, .status] | @tsv': [text('3\tcompleted'), text('4\tcompleted'), text('5\tcompleted')],
+      'api repos/o/r/actions/jobs/9': [ok(timedJob(3, times[2] as Times))],
+      'api repos/o/r/actions/jobs/10': [ok(timedJob(4, times[3] as Times))],
+      'api repos/o/r/actions/jobs/11': [ok(timedJob(5, times[4] as Times))],
+      'api repos/o/r/actions/runs/42': [runJson(3), runJson(3), runJson(4), runJson(4), runJson(5)],
+      'run rerun 42 --failed --repo o/r': [text('')],
+    });
+    const r = await watchPr(s.ctx, PR);
+    expect(r.code).toBe(WATCH_EXIT.failed);
+    expect(s.asked.filter(a => a.startsWith('gh run rerun'))).toHaveLength(2);
+    expect(r.lines.some(l => l.includes('命令の流し直し 1 度目'))).toBe(true);
+    expect(r.lines.some(l => l.includes('命令の流し直し 2 度目'))).toBe(true);
+    expect(r.lines.at(-1)).toBe(`runner が付かない取り消しが 3 度続いた: ci / cli（${RUN_URL}/attempts/5）。命令の流し直しは 2 度まで。手では流し直さず、外の障害として roster ask tpm で知らせる（protocol.md の「たまに落ちる試験」）`);
+    // 前の続きの試み 1・2 は、GitHub に聞かない。
+    expect(s.asked.some(a => /\/attempts\/[12]\//.test(a))).toBe(false);
+  });
+
   test('watch pr: 読むだけの担当（レビューの担当）と --timeout 0 では、流し直さず台帳にも書かず、見分けた事だけを出す', async () => {
     const answers = (): Record<string, ExecResult[]> => ({
       ...PR_BASE,
@@ -293,7 +380,7 @@ describe('見張りが流し直す（roster watch pr・main・tag）', () => {
     const r = await watchPr(s.ctx, PR, { timeout: 2 });
     expect(r.code).toBe(WATCH_EXIT.timeout);
     expect(r.lines[0]).toMatch(/^まだ: check 2 つのうち 1 つが終わっていない/);
-    expect(r.lines.at(-1)).toBe('命令が runner の付かない取り消しを流し直し、その回が runner を待っている。見張りを打ち直せば、流し直した数を GitHub の試みから続けて数える（手では流し直さない）');
+    expect(r.lines.at(-1)).toBe('命令が runner の付かない取り消しを流し直し、その回が runner を待っている。見張りを打ち直せば（30 分の内なら）、流し直した数を GitHub の試みから続けて数える（手では流し直さない）');
     expect(s.asked.filter(a => a.startsWith('gh run rerun'))).toHaveLength(1);
   });
 
