@@ -591,7 +591,7 @@ function requirePmTerminal(ctx: Context, deps: SetupDeps): void {
 
 /**
  * 準備の命令。--check なら見るだけ。終了コード: 0 = みな在る（作ったなら確かめも通った）・1 = 止まった・断った・打たなかった・確かめが通らない・
- * 10 = --check で作る物がある。
+ * 10 = --check で作る・起こす物がある。
  */
 export async function setup(ctx: Context, options: { check: boolean }, deps: SetupDeps = realDeps): Promise<{ lines: string[], status: number }> {
   const url = requireProject(ctx);
@@ -648,7 +648,7 @@ export async function setup(ctx: Context, options: { check: boolean }, deps: Set
       const v = await verify(ctx, deps, url, legacy, declared);
       return { lines: [...v.lines, v.ok ? '準備ができました。TPM 担当を起こせます（roster start）' : '確かめが通りません。上の「通らない」を見てください', ...absentNote(rows)], status: v.ok ? 0 : 1 };
     }
-    // container system を起こした: 2〜7 を見て、もう 1 度聞く。
+    // container system を起こした: 2〜8 を見て、もう 1 度聞く。
   }
   return { lines: ['container system を起こしても、一覧が進みません。container system status を見てください'], status: 1 };
 }
