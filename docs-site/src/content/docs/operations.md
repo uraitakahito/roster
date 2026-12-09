@@ -49,6 +49,13 @@ roster watch pr <PR の URL> --timeout 0  # 今の様子を 1 回見て、待た
 - 聞く間は 20 秒から始め、長く待つほど空ける（長くて 60 秒）。GitHub が応えない間も、`watch pr`・`watch main`・`watch tag` は止まらずに聞き直す。途中の様子は出さない（担当が読む字を増やさないため）。
 - **たまに落ちる試験を拾う**（t-q49q）: `watch pr` と `watch main` が 0（通った）で終わった時、同じ commit の GitHub Actions の回に、前の試みで落ちて流し直しで通った job が無いかを見る（`cli/src/flaky.ts`）。在れば台帳に書き（種類 `reliability`・tag「たまに落ちる試験」・`source: "watch"`）、TPM 担当へ【incident】を送って、行に「台帳に書いた（#N）。手で書かなくてよい」と出す。見つけ方と書き方は [決まりの記録の台帳](/protocol/#台帳)。探せなかった時（GitHub が応えない）は 1 行出すだけで、終了コードは変えない。`--timeout 0` と、読むだけの担当（Staff Engineer 担当・Auditor）の見張りでは探さない。
 - **流し直した直後の「落ちた」**: `watch pr` は、落ちた check（link の `/actions/runs/<回>/job/<job>`）の job の試みより回の試み（`run_attempt`）が新しく、回が終わっていなければ（流し直し中）、「落ちた」でなく「まだ」と見る。同じ試みの中でほかの job がまだ動いているだけなら、今までどおり 10 で終える（`gh run rerun --failed` の直後に起こした見張りが、前の試みの落ちた check を見て 10 で終えないため）。
+- **runner が付かない取り消しを流し直す**（AI-79）: `watch pr`・`watch main`・`watch tag`（と、それを使う `roster ship`）は、落ちた物がみな「runner が付かずに取り消された job」なら、終えずに、その job だけを `gh run rerun <回> --job <job>` で流し直して見張り続ける（`cli/src/rescue.ts`）。GitHub は、hosted の runner（2026-12 は macOS arm64 の容量不足）を取れない job を、15 分ほど待たせて step 0・runner の名が空のまま取り消す。
+  - 見分け: 主の条件は、job の annotation（`check-runs/<job>/annotations`）の「The job was not acquired by Runner」の字。結びが `cancelled`・runner の名が空・step 0 も添えて見る。人が待ちの間に止めた job も runner 無し・step 0 になるが、annotation が無いので当たらない。annotation を読めない時は流し直さない。PR は check の link の job を、main・tag は回の URL から、いちばん新しい試みの job を引いて見る。本当の落ち（取り消しでない check・runner の付いた取り消し）が 1 つでも混ざれば、今までどおり 10 で終える。
+  - 回数: job ごとに 2 度まで（Product Manager の決定）。数は命令の中で覚えず、GitHub の回の試みごとに、その job が runner の付かない取り消しだったかを見て数える（見張りを打ち直しても、2 つの見張りが同じ PR を見ても合う）。3 度続けば、流し直さずに 10 で終え、「手では流し直さず、外の障害として `roster ask tpm` で知らせる」の行を出す。付かない試みは 1 回 15 分なので、流し直しが続くと見張りの長さ（30 分）を越えて 20 で終わる。打ち直した見張りが、試みから続きを数える。
+  - 重なり: 回が終わっていない（ほかの見張りか人が流し直した）時は、流し直さずに待つ。流し直しを GitHub が断った時も、その間にほかが流し直していれば待ち、そうでなければ訳を出して 10 で終える。同じ見張りは、同じ試みから 2 度流し直さない（流し直した直後に GitHub がまだ前の試みを見せる間）。
+  - tag: release の workflow で取り消された job（`check-cli` など）を流し直すと、それを `needs` に持つ job（release の出し・docs の公開）も GitHub が続けて流す。出すのは、確かめを通った同じ tag の commit だけ。
+  - 台帳: 流し直した時に、回ごとに 1 件だけ書き（種類 `reliability`・tag「たまに落ちる試験」・本文に「外の障害」と回の URL）、TPM 担当へ【incident】を送る。同じ回の 2 度目の流し直しは、同じ件に寄せる（書かない）。揺れの探し（上の項）は取り消しを数えないので、流し直して通った回を 2 度書かない。
+  - 読むだけの担当（Staff Engineer 担当・Auditor）・担当でない session・`--timeout 0` の見張りでは、流し直さず台帳にも書かず、見分けた事を 1 行出すだけ。
 - **落ちた所を読む**（t-pb7b）: `roster watch log <PR の URL> [pr|main] [--job <id>] [--lines <N>]` は、落ちた PR の check（`pr`。既定）か merge の後の main の workflow（`main`。`watch main` と同じく、PR の回を外し、workflow ごとにいちばん新しい回）の job ごとに、結び・落ちた step（step が 1 つも動いていなければ「step 無し」。runner が取れない取り消しの形）・log の初めの `##[error]` までの終わりの N 行（既定 60。時刻・色の字は落とし、1 行 300 字・全体 2 万字まで）だけを出す。log は job ごとの API で取る（回のほかの job が走っていても、終わった job なら読め、時間切れの step の log も入る）。終わりの後片付けの step は外す。読むだけ（見張らない・流し直さない）で、`watch.jsonl` にも書かない。Claude Code は長い Bash の出力の頭しか渡さないので、命令の側で切り出す。subagent（agent type ship-reader。skill `ship-read`）が使う。一度に読む job は 5 つまでで、ほかは名と id を並べる。
 - 終わった見張り 1 回につき 1 行が、状態の folder の `watch.jsonl` に残る（始めた時刻とかかった秒を持つ。[決まりの記録](/protocol/)）。課題ごとに、CI を何分待ったかを後から数えられる。途中で止められた見張り（担当が閉じた・担当が止めた）は残らない。
 
@@ -57,7 +64,7 @@ roster watch pr <PR の URL> --timeout 0  # 今の様子を 1 回見て、待た
 `roster ship <PR の URL>` は、レビューの判定の後の「PR の CI を待つ → みな通った時だけ merge → main の workflow を待つ」を 1 つにまとめる（t-pb7b）。担当は判定を読んだ回に裏で起こして手を止め、終わった時に 1 度だけ起こされる（`roster watch pr`・`roster pr merge`・`roster watch main` を順に打つと、そのたびに担当の model が起こされる）。`roster pr merge` は CI を見ないので、CI の確かめはこの命令が持つ。
 
 - **待つ前に確かめる**: `roster pr merge` と同じ確かめ（役・名指した PR の持ち主・開いている・draft でない・いちばん新しい判定・見た commit と今の head）を、CI を待つ前に通す。断る時は待たずに 1。merge の直前にも、もう 1 度通す（待つ間の push・判定の見直しを止める）。
-- **みな通った時だけ merge**: PR の CI は `roster watch pr` と同じ見張りで待つ（全体の長さのうち 30 分まで）。0（通った）の時だけ merge する。落ちた・取り消し（落ちたの行に「取り消し」と書く）・check が付いていない・長さを過ぎた・見張れない時は merge しない。
+- **みな通った時だけ merge**: PR の CI は `roster watch pr` と同じ見張りで待つ（全体の長さのうち 30 分まで。runner が付かない取り消しの流し直しも同じ。merge の後の main も）。0（通った）の時だけ merge する。落ちた・取り消し（落ちたの行に「取り消し」と書く）・check が付いていない・長さを過ぎた・見張れない時は merge しない。
 - **merge したかは PR の state で決める**: merge を打った後、PR の state を読み（読めなければ 5 秒空けて 4 度まで）、MERGED の時だけ merge した道へ進む。merge の命令が落ちても（GitHub の 5xx など）merge 済みなら進み、命令が通っても OPEN のまま（merge queue に積んだだけ）なら、merge していない（1）で終わる。state を読めなければ 13（分からない）。
 - **merge の後は main を待つ**: `roster watch main` と同じ見張りで、全体の残りの長さ待つ。ここからの誤りは、みな merge した終わり方（12）にする。
 - **長さ**: `--timeout` は全体の長さ（既定 50 分）。担当の session のキャッシュが 1 時間で切れる前に起こすため。
@@ -69,7 +76,7 @@ roster watch pr <PR の URL> --timeout 0  # 今の様子を 1 回見て、待た
 | 12 | した | main の workflow を見張れなかった |
 | 21 | した | main の workflow が長さの内に終わらなかった |
 | 31 | した | main で動いた workflow が無い |
-| 10 | していない | PR の CI が落ちた（取り消しも含む） |
+| 10 | していない | PR の CI が落ちた（取り消しも含む。runner が付かない取り消しだけなら、見張りが 2 度まで流し直してから。上の「runner が付かない取り消しを流し直す」） |
 | 20 | していない | PR の CI が長さの内に終わらなかった |
 | 30 | していない | PR に check が付いていない（通ったのではない） |
 | 1 | していない | 始める前・merge の直前の確かめで断った、merge を断られた、merge queue に積んだだけ、PR の CI を見張れない |

@@ -8,7 +8,7 @@ import { envOf } from '../env.ts';
 import { TpmError } from '../skill-sets.ts';
 import { span } from '../watch.ts';
 import { mergedLines, prepareMerge, runMerge, type MergeMethod, type MergePlan } from './pr.ts';
-import { WATCH_EXIT, WATCH_LOG, WATCH_MINUTES, watchMain, watchPr, type WatchOptions, type WatchRecord, type WatchResult } from './watch.ts';
+import { SPENT_LINE, WATCH_EXIT, WATCH_LOG, WATCH_MINUTES, watchMain, watchPr, type WatchOptions, type WatchRecord, type WatchResult } from './watch.ts';
 
 /**
  * roster ship の終了コード。merge した後の終わり方は 0・11・12・21・31 だけ、merge していない終わり方は 1・10・20・30 だけ、
@@ -83,14 +83,14 @@ function afterMerge(code: number): number {
   }
 }
 
-/** 終わった時の次の手（最後の 1 行）。 */
-function nextStep(code: number, url: string): string {
+/** 終わった時の次の手（最後の 1 行）。spent は、見張りが runner の付かない取り消しを流し直しきった時（AI-79。手で流し直させない）。 */
+function nextStep(code: number, url: string, spent = false): string {
   // 落ちた所は、subagent（agent type ship-reader。skill ship-read・Haiku・読むだけ）に読ませ、長い log を担当の会話に入れない。
   const read = (side: string) => `落ちた所は skill ship-read を ${side === 'main' ? `${url} main` : url} で呼んで読み、protocol.md の「たまに落ちる試験」のとおり、揺れなら 1 度だけ流し直す`;
   switch (code) {
     case SHIP_EXIT.passed: return `次: roster report merged --pr ${url} --note "<一言>"`;
     case SHIP_EXIT.mainNone: return `次: roster report merged --pr ${url} --note "<一言>"（main で動く workflow が無いのが正しいかも一言に書く）`;
-    case SHIP_EXIT.failed: return `次: merge していない。${read('pr')}。直したら見直しを頼み、roster ship を打ち直す`;
+    case SHIP_EXIT.failed: return spent ? '次: merge していない。runner が付かない取り消しを、見張りが 2 度流し直しても付かなかった（外の障害）。手では流し直さず、roster ask tpm で知らせる' : `次: merge していない。${read('pr')}。直したら見直しを頼み、roster ship を打ち直す`;
     case SHIP_EXIT.mainFailed: return `次: merge した。${read('main')}。済んだら roster report merged`;
     case SHIP_EXIT.mainError: return `次: merge した。roster watch main ${url} を打ち直し、見張れなければ roster ask tpm`;
     case SHIP_EXIT.unknown: return `次: merge したか分からない。gh pr view ${url} --json state で state を見て、MERGED なら roster watch main ${url}、OPEN なら roster ship ${url} を打ち直す`;
@@ -149,7 +149,8 @@ export async function ship(ctx: Context, url: string, options: ShipOptions = {})
     catch {
       // 記録を書けなくても、終了コード（merge したか）は変えない。
     }
-    return { code, lines: [...lines, `（roster ship: ${span(seconds)}）`, nextStep(code, first.url)] };
+    const spent = lines.some(line => line.startsWith(SPENT_LINE));
+    return { code, lines: [...lines, `（roster ship: ${span(seconds)}）`, nextStep(code, first.url, spent)] };
   };
   const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 

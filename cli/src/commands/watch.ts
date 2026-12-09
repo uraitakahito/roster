@@ -7,7 +7,8 @@ import { assertOwnPr } from '../own-pr.ts';
 import { TpmError } from '../skill-sets.ts';
 import { badTag, lookChecks, lookGithub, lookHead, lookMain, lookTag, namedList, parsePr, span, type Look, type PrRef } from '../watch.ts';
 import { rerunning } from '../flaky.ts';
-import { findFlaky } from './flaky.ts';
+import { lookStranded, RESCUE_LIMIT, rerunStranded, type Stranded } from '../rescue.ts';
+import { findFlaky, findsFlaky, recordFound } from './flaky.ts';
 
 /**
  * 見張りの終了コード。使い方の誤りは commander が 2、決まりの誤り（TpmError）は 1 で終わるので、結果はそれと重ならない数にする。
@@ -87,7 +88,17 @@ interface Loop {
   again: string
   /** 回が作られきるのを待っている間の、待つ訳（main は「merge から 2 分の内」）。 */
   grace?: string
+  /** 落ちたと分かった時に、runner の付かない取り消しを見分けて流し直す手（AI-79。rescuer が作る）。 */
+  rescue?: Rescue
 }
+
+/** 落ちた時の、流し直しの手の答え。wait なら終えずに見張り続ける。lines は結果に足す行。 */
+interface RescueStep {
+  wait: boolean
+  lines: string[]
+}
+
+type Rescue = (look: Extract<Look, { state: 'failed' }>) => Promise<RescueStep>;
 
 function minutes(kind: WatchKind, options: WatchOptions): number {
   const m = options.timeout ?? WATCH_MINUTES[kind];
@@ -124,9 +135,12 @@ async function watch(ctx: Context, loop: Loop, options: WatchOptions): Promise<W
   let polls = 0;
   let streak = 0;
   let gap = FIRST_MS;
+  /** 流し直しの手が出した行（結果の後ろに足す）。 */
+  const notes: string[] = [];
   const finish = (look: Look, timedOut: boolean): WatchResult => {
     const seconds = (ctx.now().getTime() - start) / 1000;
-    const result = report(loop, look, timedOut, seconds);
+    const base = report(loop, look, timedOut, seconds);
+    const result = { ...base, lines: [...base.lines, ...notes] };
     const key = envOf(ctx.env, 'KEY');
     const role = envOf(ctx.env, 'ROLE');
     const record: WatchRecord = {
@@ -150,7 +164,13 @@ async function watch(ctx: Context, loop: Loop, options: WatchOptions): Promise<W
     streak = look.state === 'passed' ? streak + 1 : 0;
     // 落ちた物: PR の check は、1 つ分かった所で終える。main の workflow は、ほかがまだ動いている・merge から 2 分の内なら、みな終わるまで待つ。
     const settled = look.state === 'failed' && !(loop.settle && (look.pending > 0 || look.fresh === true));
-    if (settled || look.state === 'invalid') return finish(look, false);
+    if (look.state === 'invalid') return finish(look, false);
+    if (settled) {
+      // runner の付かない取り消しだけなら、流し直して見張り続ける（AI-79）。
+      const step = loop.rescue === undefined ? { wait: false, lines: [] } : await loop.rescue(look);
+      notes.push(...step.lines);
+      if (!step.wait) return finish(look, false);
+    }
     if (look.state === 'passed' && (streak >= loop.streak || limit === 0)) return finish(look, false);
     if (look.state === 'none' && (limit === 0 || elapsed >= Math.min(NONE_GRACE_MS, limit))) return finish(look, false);
     // 長さに達したら終える。残りが聞く間より短ければ、残りだけ眠って、長さの所で最後に 1 度見る。
@@ -173,7 +193,7 @@ function prOf(url: string): PrRef {
 export function watchPr(ctx: Context, url: string, options: WatchOptions = {}): Promise<WatchResult> {
   const pr = prOf(url);
   const note = ownPr(ctx, pr.url, 'OPEN', 'roster watch pr', options);
-  return watch(ctx, { kind: 'pr', target: pr.url, look: () => lookPr(ctx, pr), streak: STREAK, settle: false, noun: 'check', again: options.again ?? `roster watch pr ${pr.url}` }, options)
+  return watch(ctx, { kind: 'pr', target: pr.url, look: () => lookPr(ctx, pr), streak: STREAK, settle: false, noun: 'check', again: options.again ?? `roster watch pr ${pr.url}`, rescue: rescuer(ctx, pr.repo, options) }, options)
     .then(result => withFlaky(ctx, result, pr, 'pr', options))
     .then(result => withNote(note, result));
 }
@@ -197,11 +217,53 @@ async function withFlaky(ctx: Context, result: WatchResult, pr: PrRef, where: 'p
   return { ...result, lines: [...result.lines, ...await findFlaky(ctx, pr, where)] };
 }
 
+const strandedName = (s: Stranded): string => `${s.workflow} / ${s.name}（${s.url}）`;
+
+/** 流し直しきった時の行の頭（roster ship が、次の手を替えるのに見る）。 */
+export const SPENT_LINE = 'runner が付かない取り消しが ';
+
+/**
+ * runner の付かない取り消し（GitHub の容量不足）を見分けて流し直す手を作る（AI-79。protocol.md の「たまに落ちる試験」）。
+ * - 落ちた物が、みな runner の付かない取り消しの時だけ、その job を流し直して見張り続ける。本当の落ちが 1 つでもあれば、今までどおり終える。
+ * - 流し直しは、job ごとに RESCUE_LIMIT 度まで。数は命令の中で覚えず、GitHub の回の試みから数える（見張りを打ち直しても、2 つの見張りが同じ PR を見ても合う）。
+ * - 回が動いている（ほかが流し直した）時は、流し直さずに待つ。流し直した直後は、GitHub が新しい試みを見せるまで、同じ試みから 2 度流し直さない。
+ * - 流し直したら、回ごとに 1 件だけ台帳に書き、TPM 担当に送る（tag「たまに落ちる試験」。2 度目は同じ件に寄せる）。
+ * - 読むだけの担当（レビューの担当・Auditor）・担当でない session・1 度だけ見る見張り（--timeout 0）では、流し直さず台帳にも書かず、見分けた事を 1 行出すだけ。
+ */
+function rescuer(ctx: Context, repo: string, options: WatchOptions): Rescue {
+  const acts = findsFlaky(ctx) && options.timeout !== 0;
+  /** この見張りが流し直した、回と試み（`<回>:<試み>`）。 */
+  const reran = new Set<string>();
+  return async (look) => {
+    const found = lookStranded(ctx.exec, repo, look.failed);
+    if (found.state === 'none') return { wait: false, lines: [] };
+    if (!acts) return { wait: false, lines: [`runner が付かない取り消し（GitHub の容量）: ${found.jobs.map(strandedName).join('・')}。この見張りは流し直さない（読むだけの担当か、1 度だけ見る見張り）`] };
+    const spent = found.jobs.find(s => s.stranded > RESCUE_LIMIT);
+    if (spent !== undefined) {
+      return { wait: false, lines: [`${SPENT_LINE}${spent.stranded} 度続いた: ${strandedName(spent)}。命令の流し直しは ${RESCUE_LIMIT} 度まで。手では流し直さず、外の障害として roster ask tpm で知らせる（protocol.md の「たまに落ちる試験」）`] };
+    }
+    const lines: string[] = [];
+    for (const s of found.jobs) {
+      if (reran.has(`${s.run}:${s.attempt}`)) continue;
+      const r = rerunStranded(ctx.exec, s);
+      if (r.state === 'refused') return { wait: false, lines: [...lines, `runner が付かない取り消しを流し直せなかった: ${strandedName(s)}（${r.message}）`] };
+      if (r.state === 'busy') continue;
+      reran.add(`${s.run}:${s.attempt}`);
+      lines.push(`runner が付かない取り消し（GitHub の容量）: ${strandedName(s)} を流し直した（命令の流し直し ${s.stranded} 度目・${RESCUE_LIMIT} 度まで）`);
+      lines.push(...await recordFound(ctx, [{
+        mark: { where: 'ci', repo: s.repo, workflow: s.workflow, jobs: [s.name], sha: s.sha, runIds: [s.run] },
+        text: `${s.repo} の ${s.workflow} / ${s.name} が、runner が付かずに取り消された（外の障害: GitHub の macOS などの runner の容量。annotation「The job was not acquired by Runner」）。命令が流し直した（命令が見つけた）。取り消された回 ${s.url}`,
+      }]).catch((e: unknown) => [`runner が付かない取り消しを台帳に書けなかった: ${e instanceof Error ? e.message : String(e)}`]));
+    }
+    return { wait: true, lines };
+  };
+}
+
 /** merge した PR の、merge の commit で main に動いた workflow が、みな終わるまで見張る（落ちた物が分かっても、ほかが終わるまで待つ。長さを過ぎたら、分かっている所で 10）。 */
 export function watchMain(ctx: Context, url: string, options: WatchOptions = {}): Promise<WatchResult> {
   const pr = prOf(url);
   const note = ownPr(ctx, pr.url, 'MERGED', 'roster watch main', options);
-  return watch(ctx, { kind: 'main', target: pr.url, look: () => lookMain(ctx.exec, pr, ctx.now()), streak: STREAK, settle: true, noun: 'main の workflow', again: options.again ?? `roster watch main ${pr.url}` }, options)
+  return watch(ctx, { kind: 'main', target: pr.url, look: () => lookMain(ctx.exec, pr, ctx.now()), streak: STREAK, settle: true, noun: 'main の workflow', again: options.again ?? `roster watch main ${pr.url}`, rescue: rescuer(ctx, pr.repo, options) }, options)
     .then(result => withFlaky(ctx, result, pr, 'main', options))
     .then(result => withNote(note, result));
 }
@@ -231,7 +293,7 @@ export function watchTag(ctx: Context, tag: string, options: WatchOptions & { re
   const bad = badTag(tag);
   if (bad !== undefined) throw new TpmError(bad);
   const since = ctx.now();
-  return watch(ctx, { kind: 'tag', target: `${repo}@${tag}`, look: () => lookTag(ctx.exec, repo, tag, since, ctx.now()), streak: STREAK, settle: true, noun: 'tag の workflow', again: `roster watch tag ${tag} --repo ${repo}`, grace: '回が作られてから 2 分の内' }, options);
+  return watch(ctx, { kind: 'tag', target: `${repo}@${tag}`, look: () => lookTag(ctx.exec, repo, tag, since, ctx.now()), streak: STREAK, settle: true, noun: 'tag の workflow', again: `roster watch tag ${tag} --repo ${repo}`, grace: '回が作られてから 2 分の内', rescue: rescuer(ctx, repo, options) }, options);
 }
 
 /** GitHub が応えるようになるまで見張る（続けて 2 度応えたら「戻った」）。 */
