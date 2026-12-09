@@ -46,4 +46,4 @@ TPM 担当が Software Engineer 担当・Tech Lead 担当・DevOps Engineer 担�
 
 ## 監査は依頼書で振らない
 
-思わぬ出来事の原因の調べと、台帳の出来事の見直しは、Auditor がする（`SKILL.md` の 6）。Auditor の席は Product Manager が起こし、その席で `/audit` を呼ぶので、監査の依頼書は書かない。Auditor の報告で「する」と決まった改善は、上の欄のとおり、いつもの依頼書で担当に振る（頭書きに、【decided】の勧告の詳細のページの URL を書く。詳細の無い勧告は、まとめの URL と勧告の番号）。
+思わぬ出来事の原因の調べと、台帳の出来事の見直しは、Auditor がする（`SKILL.md` の 6）。Auditor は Product Manager が起こし、その居場所で `/audit` を呼ぶので、監査の依頼書は書かない。Auditor の報告で「する」と決まった改善は、上の欄のとおり、いつもの依頼書で担当に振る（頭書きに、【decided】の勧告の詳細のページの URL を書く。詳細の無い勧告は、まとめの URL と勧告の番号）。

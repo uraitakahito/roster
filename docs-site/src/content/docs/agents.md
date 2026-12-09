@@ -1,9 +1,9 @@
 ---
 title: agent type
-description: main（席の本体の会話）と subagent の agent type の名と、その意味
+description: main（担当の主の会話）と subagent の agent type の名と、その意味
 ---
 
-**agent type** は、Claude Code が subagent（Agent tool と `context: fork` の skill が席の中で起こす子の agent）の種類に付ける名（hooks の入力の `agent_type`・写しの隣の `*.meta.json` の `agentType`）。日本語の文でも訳さずに agent type と書き、1 つずつの子は subagent、席の本体の会話は main と書く（2026-12-05 t-6j58。前の名は「手伝いの種類」「手伝い」「本体」）。roster の「担当」（席 1 つ）・「役割」（Software Engineer など）・「席」は agent type ではない。使用量の行では、担当の本体の回は `main`（roster と hexascope が付ける名）、席の中で起こした subagent の回は、その agent type（`Explore`・`figure-fixer` など）で分かれる。
+**agent type** は、Claude Code が subagent（Agent tool と `context: fork` の skill が担当の中で起こす子の agent）の種類に付ける名（hooks の入力の `agent_type`・写しの隣の `*.meta.json` の `agentType`）。日本語の文でも訳さずに agent type と書き、1 つずつの子は subagent、担当の主の会話は main と書く（2026-12-05 t-6j58。前の名は「手伝いの種類」「手伝い」「本体」）。roster の「担当」（英語の名は seat）・「役割」（Software Engineer など）・「アクター」（Claude Code の session 1 つ）は agent type ではない。使用量の行では、担当の主の会話の回は `main`（roster と hexascope が付ける名）、担当の中で起こした subagent の回は、その agent type（`Explore`・`figure-fixer` など）で分かれる。
 
 使用量の行（castlist の `agent`）と、それを出す画面（hexascope の「agent type」）に出る名の意味。名は Claude Code が subagent の写しの隣の `*.meta.json` に書いた `agentType`（無ければ `name`。どちらも無いか読めなければ `agent`）で、roster の使用量の取り込み（[担当のあいだの決まり](/protocol/#トークンの使用量)）がそのまま castlist に送る（subagent でない回は送らず、画面は `main` と出す）。
 
@@ -13,11 +13,11 @@ description: main（席の本体の会話）と subagent の agent type の名�
 - 見出しの直後の平の段落（箇条・表・code・aside でない）が要約。60 字まで（画面の吹き出しの 1 行に収める）。詳しい説明は、その後の段落か箇条に書く。
 - agent type の定義（skill セットの `.claude/agents/`）を足した時と、Claude Code の版上げで組み込みの agent type が増えた時は、ここに節を足す（足し忘れは `check-skills.mjs` が止める）。
 
-新しく足した種類は、動いている席が定義を読み直すまで使えない。その間に、その種類を指す fork の skill を呼ぶと、Claude Code は知らせずに `general-purpose`（親の model）で動かし、この頁の名も `general-purpose` で出る。roster の guard は、その subagent の初めの shell の命令を止めて、担当へ知らせる（台帳 #956。[skill の頁](/skill/)）。
+新しく足した種類は、動いている担当が定義を読み直すまで使えない。その間に、その種類を指す fork の skill を呼ぶと、Claude Code は知らせずに `general-purpose`（親の model）で動かし、この頁の名も `general-purpose` で出る。roster の guard は、その subagent の初めの shell の命令を止めて、担当へ知らせる（台帳 #956。[skill の頁](/skill/)）。
 
 ## main
 
-席の本体の会話（担当や利用者と話している Claude Code の主の session）。subagent でない回。
+担当の主の会話（利用者やほかの担当と話す、Claude Code の主の session）。subagent でない回。
 
 - 使用量の行に `agent` が無い回を、hexascope と roster がこの名で呼ぶ。Claude Code の agent type の名ではない。
 

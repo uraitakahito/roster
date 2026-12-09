@@ -94,25 +94,25 @@ cd <folder> && PATH=<repo>/cli/bin:"$PATH" PAGETRAY_LANG=ja ARTIFACT_SHELF_LANG=
 
 ## Auditor を起こす
 
-監査（担当の仕組みが信頼でき、安全で、むだなく回っているかを見る）は、Auditor の席 `Audit` でする。席は自動では起きない。Product Manager が自分の手で起こし、その席で監査を呼ぶ（目安は週 1）。
+監査（担当の仕組みが信頼でき、安全で、むだなく回っているかを見る）は、Auditor が `Audit` の居場所でする。Auditor は自動では起きない。Product Manager が自分の手で起こし、その居場所で監査を呼ぶ（目安は週 1）。
 
 ```sh
 cd </your/workspace> # TPM 担当を起こした folder
 /foo/bar/roster/cli/bin/roster audit start   # cmux の中の shell で打つ
 ```
 
-- cmux に `Audit` の居場所ができ、Auditor が名乗って待つ。席は project に 1 つ。もうあれば、起こさずに「その居場所で `/clear` を打ってから、`/audit` を呼んでください」と返す。
+- cmux に `Audit` の居場所ができ、Auditor が名乗って待つ。Auditor は project に 1 人。もうあれば、起こさずに「その居場所で `/clear` を打ってから、`/audit` を呼んでください」と返す。
 - TPM 担当とほかの担当の居場所からは打てない（命令と guard が止める）。
 - 既定の model は Fable 5.2・effort は high。替えるなら `--model`・`--effort` を付けるか、`.claude/roles/config.jsonc` の `auditor` に書く。
 
-起きた `Audit` の席で打つ。
+起きた `Audit` の居場所で打つ。
 
 | 打つ字 | すること |
 |---|---|
 | `/audit` | 定期の監査 |
 | `/audit 7 9` | 臨時の監査。台帳の番号で件を名指す |
 
-2 度目からは、先に `/clear` を打つ。報告の読み方と答え方、席の閉じ方は[運用の「監査」](/operations/#監査auditor)。
+2 度目からは、先に `/clear` を打つ。報告の読み方と答え方、Auditor の閉じ方は[運用の「監査」](/operations/#監査auditor)。
 
 ## 信頼のダイアログ
 

@@ -42,7 +42,7 @@
 //
 // skill セットの .claude/agents/*.md は、subagent の定義。--add-dir の先の定義も Claude Code が読み、
 // 同じ名なら組み込みの agent type より勝つ（文書には無い。Claude Code 2.1.332 の中と、手元の試しで確かめた。
-// 2026-11-28 t-cjj4。core の Explore.md で、どの席の Explore も Haiku で動かす）。次も止める:
+// 2026-11-28 t-cjj4。core の Explore.md で、どの担当の Explore も Haiku で動かす）。次も止める:
 //
 // 16. agent type の定義の frontmatter が無い・YAML の mapping として読めない・欄の名が AGENT_FIELDS に無い
 // 17. name が file の名と違う・description が空・model が無い（書かないと親の model を受け継ぎ、定義を置いた訳が消える）
@@ -51,7 +51,7 @@
 // 19. skill の agent の値が、組み込みの agent type の名でも、skill セットの .claude/agents/ にある名でもない
 // 20. 同じ名の agent type の定義が、2 つ以上の skill セットにある（どの skill セットも全部渡るので、どちらが勝つかが読む順しだいになる）
 // 21. WRITE_FREE_AGENTS の定義が tools の欄を持たない・tools に WRITE_TOOLS のどれかがある（書かないと subagent はすべての
-//     道具を受け継ぎ、Edit で図の JSON を書ける。書き手の席の guard は Write・Edit を見ないので、ここで止める。t-p9s6）
+//     道具を受け継ぎ、Edit で図の JSON を書ける。書き手の担当の guard は Write・Edit を見ないので、ここで止める。t-p9s6）
 //
 // 頁「agent type」（src/content/docs/agents.md）は、build の時に dist/agents.json（名・節の URL・要約）を出し、
 // hexascope の画面がそれを読んで解説を出す（src/pages/agents.json.ts。t-fz5e）。次も止める:

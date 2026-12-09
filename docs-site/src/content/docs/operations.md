@@ -1,11 +1,11 @@
 ---
 title: 運用
-description: この repo を別の folder へ移す手順、Node の version の上げ方、依存が増えた PR を merge した後の手、アクターの台帳（castlist）が止まった時、ページの置き場（artifact-shelf）とメッセージの記録（pagetray）の起こし方と保ち方、画面のサーバー（callboard）の起こし方、使用量を見る画面（hexascope）の起こし方、メッセージキュー（NATS）の起こし方と止まった時、手元の builder（buildkit）の守り、レビュー（Staff Engineer 担当）と監査（Auditor の席）の運び、課題の時間の分け（roster time）、CI と GitHub の見張り（roster watch）、push の前の確かめ（roster push）、担当が落ちた後の調べ方
+description: この repo を別の folder へ移す手順、Node の version の上げ方、依存が増えた PR を merge した後の手、アクターの台帳（castlist）が止まった時、ページの置き場（artifact-shelf）とメッセージの記録（pagetray）の起こし方と保ち方、画面のサーバー（callboard）の起こし方、使用量を見る画面（hexascope）の起こし方、メッセージキュー（NATS）の起こし方と止まった時、手元の builder（buildkit）の守り、レビュー（Staff Engineer 担当）と監査（Auditor）の運び、課題の時間の分け（roster time）、CI と GitHub の見張り（roster watch）、push の前の確かめ（roster push）、担当が落ちた後の調べ方
 ---
 
 ## 課題の時間の分け（roster time）
 
-課題に時間がかかった時に、何に使われたか（担当の手が動いていたのか・誰かの答えを待っていたのか・仕組み全体が止まっていたのか）を、記録から数で出す。席を増やして縮んだか（[分けた課題](#分けた課題tech-lead-担当と-repo-の担当)）を、後から確かめるのにも使う。読むだけの命令で、どの担当も打てる（TPM 担当に聞けばよい）。
+課題に時間がかかった時に、何に使われたか（担当の手が動いていたのか・誰かの答えを待っていたのか・仕組み全体が止まっていたのか）を、記録から数で出す。担当を増やして縮んだか（[分けた課題](#分けた課題tech-lead-担当と-repo-の担当)）を、後から確かめるのにも使う。読むだけの命令で、どの担当も打てる（TPM 担当に聞けばよい）。
 
 ```sh
 roster time AI-36            # 始めから終わりまで・どれかの担当が作業中だった時間・長い空き・担当ごとの時間
@@ -13,9 +13,9 @@ roster time AI-36 --gap 30   # 長い空きとみなす長さ（分。既定は 
 ```
 
 - 集めるのは、その課題の担当・Staff Engineer 担当・Tech Lead 担当が起こした repo の担当（とその Staff Engineer 担当）の、状態 `wait` の移りの記録（状態の folder の `waits.jsonl`）。TPM 担当の状態は入れない。
-- **席ごと**: 状態の字の種類（作業中・PM 待ち・TPM 待ち・Lead 待ち・レビュー待ち）ごとの時間。Staff Engineer 担当が次の頼みを待つ間は「次の頼み待ち」と分けて出す（課題の担当が判定を待つ「レビュー待ち」と混ぜない）。決まった字に当たらない状態（`メッセージキューが応えません`・`メッセージキューの写しが遅れています`）は、その字を名にして数える。状態は、次に替えるまで続いたとして数える。片付けの終わり（【end】）を送った後の状態は、次に作業中になるまで、どの種類にも数えない（担当が閉じられるのを待つ間。担当を交代した Key では、次の担当の名乗りから、また数える）。席の最後の状態は、課題の最後の記録の時刻まで続いたとする（1 行目に、最後の記録が何かを出す）。席を足すと、始めから終わりまでより長くなる。
+- **担当ごと**: 状態の字の種類（作業中・PM 待ち・TPM 待ち・Lead 待ち・レビュー待ち）ごとの時間。Staff Engineer 担当が次の頼みを待つ間は「次の頼み待ち」と分けて出す（課題の担当が判定を待つ「レビュー待ち」と混ぜない）。決まった字に当たらない状態（`メッセージキューが応えません`・`メッセージキューの写しが遅れています`）は、その字を名にして数える。状態は、次に替えるまで続いたとして数える。片付けの終わり（【end】）を送った後の状態は、次に作業中になるまで、どの種類にも数えない（担当が閉じられるのを待つ間。担当を交代した Key では、次の担当の名乗りから、また数える）。担当の最後の状態は、課題の最後の記録の時刻まで続いたとする（1 行目に、最後の記録が何かを出す）。担当の分を足すと、始めから終わりまでより長くなる。
 - **どれかの担当が作業中**: 担当の作業中の間を、重なりを 1 度だけ数えて足した物。
-- **長い空き**: どの席の記録（状態の移り・送ったメッセージ・送る前の検査や guard が止めた回）も、決めた長さより長く動かなかった間。空きごとに、その間の席の状態を出す（片付けを終えた席は出さない）。**空きは「roster の命令を打たなかった間」**なので、担当が roster を打たずに長く手を動かした間（大きい実装・長い試験）も空きに入る。状態が「作業中」のまま空いた間（機械の止まり・利用の上限など）は、状態だけでは見えないので、「うち、長い空きに重なる分」で見る。Product Manager の答えを待った間も、空きとして出る（状態が PM 待ち・TPM 待ち）。
+- **長い空き**: どの担当の記録（状態の移り・送ったメッセージ・送る前の検査や guard が止めた回）も、決めた長さより長く動かなかった間。空きごとに、その間の担当の状態を出す（片付けを終えた担当は出さない）。**空きは「roster の命令を打たなかった間」**なので、担当が roster を打たずに長く手を動かした間（大きい実装・長い試験）も空きに入る。状態が「作業中」のまま空いた間（機械の止まり・利用の上限など）は、状態だけでは見えないので、「うち、長い空きに重なる分」で見る。Product Manager の答えを待った間も、空きとして出る（状態が PM 待ち・TPM 待ち）。
 - 測れない物: subagent の動き・CI の待ち・Claude Code の session の記録の時刻は読まない（roster の記録だけを読む）。担当を閉じた時刻も、状態の記録に無い。状態は、担当が `roster wait` などで替えた字なので、答えが来た後に `roster wait work` を打ち忘れると、動いていた間も待ちに数えられる。session の記録も見た集計より、空きと待ちを多めに見積もる。
 - 状態の移りを書くのは、`roster hello`（担当の名乗り）・`roster wait`・送る命令（【done】の後の待ちなど）・メッセージキューの止まり。担当の名乗りとメッセージキューの止まりは、この命令を入れた版から書くので、それより前の課題は、最初の `roster wait` から数え始まる（担当を交代した後の担当も、同じく最初の `roster wait work` から）。
 
@@ -100,7 +100,7 @@ roster push --no-checks "<訳>"    # push する commit に宣言が無い時だ
 - push の先は、いつも手元の branch と同じ名（upstream では決めない。`origin/main` から `-b` で切った branch は `origin/main` を追うため）。push の後、upstream を push した branch に付け直す。Dependabot の PR を直す時は、PR の branch と同じ名の手元の branch を作る（`git worktree add -b <PR の branch の名> <置き場所> --track origin/<PR の branch の名>`）。
 - 確かめの一覧は push する commit の物を読み（[設定](/configuration/#push-の前の確かめpush)）、branch が一覧に加えた変更を、確かめの前に `確かめの一覧の差（main と分かれた所と比べて）: 消した: …／変えた: …（run・env）／足した: …` の 1 行で出す。消した・変えたがあれば、PR の本文に差と訳を書き、レビューを必ず頼む案内も出す。push の欄ごと消した branch は、宣言の無い repo と同じに断る（`--no-checks "<訳>"` なら push する）。main と分かれた後に main に足された・中身を変えられた確かめは、branch に無いか古いままなら、注意に名を出す（取り込めば流れる）。
 - **空の repo の初めの push**: origin が空（ref が 1 つも無い）の時は、`git fetch` の落ちを網の誤りと読まず（名指し無しの `git ls-remote --exit-code origin` が「無い」（2）を返すかで見分ける。中身が在って `main` だけが無い repo は、今どおり終了 2）、初めの push として扱う。既定の branch を作る push なので `main` の上からだけ打てる（ほかの名の branch から打つと断る。先に出した branch を GitHub が既定の branch にするため）。push する commit の一覧で確かめる（差は空の一覧と比べて、みな「足した」）。一覧が無ければ、宣言の無い repo と同じく `--no-checks "<訳>"` で push する。tag は断る（2026-11-29 t-f73c。台帳 #531）。
-- **git push の 1 度の打ち直し**: git push が落ち、出力が remote の先に進んだ・lease が古い（`! [rejected]`）でも、remote の hook や決まりの断り（ref の行の訳の `(… hook declined)`・`(push declined …)` と `remote: error: GH013` などの行）でも、認証・権限の落ち（`Permission denied (publickey)`・`Authentication failed`・`ERROR: Permission to … denied`・`workflow` scope の無い token）でもなければ、5 秒待って 1 度だけ打ち直す（2026-12-05 AI-74。hexascope で、別の席が同じ GitHub の repo へ 1〜2 秒の内に push した時に、確かめの後の git push が `failed to push some refs` で 2 度落ち、同じ commit の打ち直しで通った。台帳 #1014・#1038）。打ち直す前と、打ち直しが落ちた後に、`git ls-remote` で origin のその branch を見て、もう push する sha なら（1 度目が届いていた）、push 済みとする。1 度目の訳と出力は画面に出し、記録の `retry` に残す。打ち直しも落ちたら終了 2。
+- **git push の 1 度の打ち直し**: git push が落ち、出力が remote の先に進んだ・lease が古い（`! [rejected]`）でも、remote の hook や決まりの断り（ref の行の訳の `(… hook declined)`・`(push declined …)` と `remote: error: GH013` などの行）でも、認証・権限の落ち（`Permission denied (publickey)`・`Authentication failed`・`ERROR: Permission to … denied`・`workflow` scope の無い token）でもなければ、5 秒待って 1 度だけ打ち直す（2026-12-05 AI-74。hexascope で、別の担当が同じ GitHub の repo へ 1〜2 秒の内に push した時に、確かめの後の git push が `failed to push some refs` で 2 度落ち、同じ commit の打ち直しで通った。台帳 #1014・#1038）。打ち直す前と、打ち直しが落ちた後に、`git ls-remote` で origin のその branch を見て、もう push する sha なら（1 度目が届いていた）、push 済みとする。1 度目の訳と出力は画面に出し、記録の `retry` に残す。打ち直しも落ちたら終了 2。
 - 1 回につき 1 行が、状態の folder の `pushes.jsonl` に残る（時刻・Key・repo・先・sha・確かめごとの終了コードと秒・結果・`--no-checks` の訳・一覧の差 `configDiff`（`base`（`merge-base` か、分かれた所が取れない・読めない時の `default-branch` か、初めの push の `none`）・`removed`・`changed`・`added`・`sectionRemoved`・`mainAdded`・`mainChanged`・`baseUnreadable`。差が無ければ無い）・git push か fetch が落ちた時の git の誤りの出力 `stderr`（終わりの 200 行。画面は 20 行）・打ち直した時の `retry`（1 度目の出力 `first` と結果 `outcome`: `pushed`・`push-failed`・1 度目が届いていた `already`。打ち直しが落ちたのに届いていた時は 2 度目の出力 `second` も））。確かめが落ちて止めた回（10）は、前なら CI で落ちていた回として数えられる。
 - 落ちた確かめの行は、log の path（`log`）と、たまに落ちる試験を見分ける材料を持つ。roster が止めた時間切れなら `timedOut`、log の試験の落ちの行（vitest の `FAIL`。`×` の行は時間が付くので拾わない）は `failedTests`、依存が無かったなら `missingDeps`。確かめを流した記録は、git に入っていない試験の file の並び（`untrackedTests`）も持つ。push した時に、同じ commit の前の落ちた記録と比べ、落ちた確かめが今は通っていれば、台帳に書いて TPM 担当に送る（[決まりの記録の台帳](/protocol/#台帳)。t-q49q）。
 
@@ -145,10 +145,10 @@ roster push --no-checks "<訳>"    # push する commit に宣言が無い時だ
 
 ## 分けた課題（Tech Lead 担当と repo の担当）
 
-いくつもの repo に渡る大きい課題は、1 つの課題の中に席を増やして、repo ごとに並べて進められる。まとめるのは Tech Lead 担当で、repo を 1 つずつ受け持つのは Software Engineer 担当（repo の担当）。決まりは `skill-sets/core/.claude/skills/_shared/protocol.md` の「分けた課題の中」、命令の作りは [決まりの実装](/protocol/#tech-lead-担当と-repo-の担当)。
+いくつもの repo に渡る大きい課題は、1 つの課題の中に担当を増やして、repo ごとに並べて進められる。まとめるのは Tech Lead 担当で、repo を 1 つずつ受け持つのは Software Engineer 担当（repo の担当）。決まりは `skill-sets/core/.claude/skills/_shared/protocol.md` の「分けた課題の中」、命令の作りは [決まりの実装](/protocol/#tech-lead-担当と-repo-の担当)。
 
-- **頼み方**: TPM 担当に「この課題は Tech Lead 担当にまとめさせて」と言う。言わなくても、TPM 担当が課題を読んで勧めることがある。席を増やすと使うトークンが増えるので、互いに依らない大きな仕事の組が 2 つ以上ある課題に向く（repo の間に順がある課題は、分けてもあまり縮まない）。
-- **運び**: Tech Lead 担当が、まず計画（並べられる仕事の組・分けるかの見立て・席の数・repo の境の取り決め）を出す。**席の数は Product Manager が決める**（確認のページで聞かれる）。通した数が上限になり、超える席は命令が断る。
+- **頼み方**: TPM 担当に「この課題は Tech Lead 担当にまとめさせて」と言う。言わなくても、TPM 担当が課題を読んで勧めることがある。担当を増やすと使うトークンが増えるので、互いに依らない大きな仕事の組が 2 つ以上ある課題に向く（repo の間に順がある課題は、分けてもあまり縮まない）。
+- **運び**: Tech Lead 担当が、まず計画（並べられる仕事の組・分けるかの見立て・担当の数・repo の境の取り決め）を出す。**担当の数は Product Manager が決める**（確認のページで聞かれる）。通した数が上限になり、超える担当は命令が断る。
 - **画面**: cmux に `Lead <課題の Key>: <題>`（赤の帯）と、`SWE <課題の Key> <名>: <題>`（緑の帯。repo の担当）が並ぶ。repo の担当の依頼書・成果・問い・レビューは、Tech Lead 担当との間をじかに届き、TPM 担当を通らない。やりとりは、「メッセージの記録」の画面（callboard の `http://127.0.0.1:8803/messages`）と、課題の folder のページ、課題管理の記録（repo の担当の記録は `Software Engineer（<名>）` と出る）で見られる。
 - **Product Manager への確認**は、Tech Lead 担当がまとめて送る（repo の担当は送れない）。
 - **レビュー**: repo の担当の計画と PR は Tech Lead 担当が見る。Tech Lead 担当の計画と PR は Staff Engineer 担当が見る。
@@ -157,15 +157,15 @@ roster push --no-checks "<訳>"    # push する commit に宣言が無い時だ
 
 ## レビュー（Staff Engineer 担当）
 
-計画・提案・PR を、書いた者から離れた目で見るのは Staff Engineer 担当。席は、課題の担当がレビューを頼んだ時に、頼みの命令（`roster ask review`）がその課題の隣に起こす。頼みと判定は、TPM 担当を通らず、課題の担当と席の間をじかに届く（決まりは `skill-sets/core/.claude/skills/_shared/protocol.md` の「レビュー」）。Product Manager の手は、ふだんは無い。
+計画・提案・PR を、書いた者から離れた目で見るのは Staff Engineer 担当。Staff Engineer 担当は、課題の担当がレビューを頼んだ時に、頼みの命令（`roster ask review`）がその課題の隣に起こす。頼みと判定は、TPM 担当を通らず、課題の担当と Staff Engineer 担当の間をじかに届く（決まりは `skill-sets/core/.claude/skills/_shared/protocol.md` の「レビュー」）。Product Manager の手は、ふだんは無い。
 
 - **PR は、みなレビューを受ける**（Dependabot の PR・文書の食い違いだけを直す PR も）。merge は `roster pr merge`（か `roster ship`）で打ち、判定が届くまでと、判定の後に足した commit の見直しが返るまでは通らない。版上げ・CHANGELOG・文書・lock だけの PR は、軽い見方（`--light`）で頼める。
 - **計画・提案のレビューを必ず受けさせたい課題**は、TPM 担当に頼む時にそう言う（「この課題はレビューを受けさせて」）。TPM 担当が依頼書に「レビューを受ける」と書き、担当は計画・提案も必ず頼む。言わなければ、計画・提案は担当が要ると見た時だけ頼む。
-- 頼まれると、cmux に `レビュー <課題の Key>: <見る物>`（`レビュー t-uepv: PR #180` など）の居場所ができる。題の下に見てほしい所が出て、左の端に紫の帯（帯の色は役割ごと。[居場所の色](/protocol/#居場所の色)）が付くので、その色でサイドバーのほかの担当と分かる。同じ席に次の頼みが届くと、題と説明はその頼みに替わる。Staff Engineer 担当は見る物と依頼書を読み、レビューのページ（callboard のページの一覧で、役割 `staff-engineer`・種類 `review`）を置いて返す。課題管理の課題には「レビュー」の記録が付く。
+- 頼まれると、cmux に `レビュー <課題の Key>: <見る物>`（`レビュー t-uepv: PR #180` など）の居場所ができる。題の下に見てほしい所が出て、左の端に紫の帯（帯の色は役割ごと。[居場所の色](/protocol/#居場所の色)）が付くので、その色でサイドバーのほかの担当と分かる。同じ Staff Engineer 担当に次の頼みが届くと、題と説明はその頼みに替わる。Staff Engineer 担当は見る物と依頼書を読み、レビューのページ（callboard のページの一覧で、役割 `staff-engineer`・種類 `review`）を置いて返す。課題管理の課題には「レビュー」の記録が付く。
 - レビューは助言で、受けるかは課題の担当が決める。担当が「直すべき」を受けない時だけ TPM 担当に上がり（`roster ask tpm --review <番号>`）、範囲・優先・設計の好みに関わる物は、TPM 担当が Product Manager に聞く。受けずに進めると決まったら、TPM 担当か Product Manager が `roster review allow <番号> --note "<決めたこと>"` で記録し、`roster pr merge` が通るようになる。TPM 担当は、上がってこないレビューのメッセージを受け取らない。
-- 席は、課題の担当と一緒に TPM 担当が閉じる。
-- model などを替えるなら、`.claude/roles/config.jsonc` の `staff-engineer` に書く（[設定](/configuration/)）。席は頼みの命令が起こすので、課題ごとに旗で替える手は無い（TPM 担当が担当を起こし直す時だけ、`roster assign --model`・`--effort` が効く）。既定は Opus 5.5・high。
-- 起こした席が名乗らない（信頼のダイアログなど）時は、課題の担当が TPM 担当に知らせ、TPM 担当が Product Manager に頼む。
+- Staff Engineer 担当は、課題の担当と一緒に TPM 担当が閉じる。
+- model などを替えるなら、`.claude/roles/config.jsonc` の `staff-engineer` に書く（[設定](/configuration/)）。Staff Engineer 担当は頼みの命令が起こすので、課題ごとに旗で替える手は無い（TPM 担当が担当を起こし直す時だけ、`roster assign --model`・`--effort` が効く）。既定は Opus 5.5・high。
+- 起こした Staff Engineer 担当が名乗らない（信頼のダイアログなど）時は、課題の担当が TPM 担当に知らせ、TPM 担当が Product Manager に頼む。
 - どれだけ頼まれ、どう判じられたかは、`roster review list` で読める（TPM 担当に聞けばよい）。
 
 ```sh
@@ -177,7 +177,7 @@ roster review list --key AI-12
 
 ## 監査（Auditor）
 
-監査は、Product Manager が呼んだ時にだけ始まる（自動では始まらない。目安は週 1）。Auditor は TPM 担当の回し方も見るので、担当を起こすのも、呼ぶのも、報告を読んで答えるのも、Product Manager が `Audit` の席でじかにする。決まりは監査の規程（`skill-sets/core/.claude/skills/_shared/audit-charter.md`）。
+監査は、Product Manager が呼んだ時にだけ始まる（自動では始まらない。目安は週 1）。Auditor は TPM 担当の回し方も見るので、担当を起こすのも、呼ぶのも、報告を読んで答えるのも、Product Manager が `Audit` の居場所でじかにする。決まりは監査の規程（`skill-sets/core/.claude/skills/_shared/audit-charter.md`）。
 
 ### Auditor を起こす（初めと、roster を動かす機械を起こし直した後）
 
@@ -188,13 +188,13 @@ cd <TPM 担当を起こした folder>
 <roster の置き場所>/cli/bin/roster audit start
 ```
 
-- cmux に `Audit` の居場所ができ、Auditor が名乗って待つ。席は project に 1 つで、もうあれば「その居場所で `/clear` を打ってから、`/audit` を呼んでください」と断る。
+- cmux に `Audit` の居場所ができ、Auditor が名乗って待つ。Auditor は project に 1 人で、もうあれば「その居場所で `/clear` を打ってから、`/audit` を呼んでください」と断る。
 - この命令は Product Manager が自分の手で打つ。TPM 担当とほかの担当が打つと guard が止める。
 - model などを替えるなら `--model`・`--effort` を付けるか、`.claude/roles/config.jsonc` の `auditor` に書く（[設定](/configuration/)）。既定は Fable 5.2・high。
 
 ### 監査を呼ぶ
 
-`Audit` の席で打つ。
+`Audit` の居場所で打つ。
 
 | 打つ字 | すること |
 |---|---|
@@ -203,17 +203,17 @@ cd <TPM 担当を起こした folder>
 
 - **2 度目からは、先に `/clear` を打つ。** 前の監査の文脈が残ったままだと、Auditor が自分の前の勧告を自分で追いかけることになる。`/clear` していなければ、Auditor は監査を始めずに止まり、`/clear` を頼む（`roster audit begin` が、前の報告の後に `/clear` したかを記録で見る）。
 - Auditor は件ごとの証拠集めを、会話の外の助手（`audit-evidence`。`context: fork`）に任せる。助手が返すのは事実と証拠の在り処と字だけで、Auditor は指摘に使う証拠を自分で開いて確かめてから、原因と勧告を書く。監査のページの指摘には「自分で確かめた証拠」が載る。
-- 「[重い]」の件が台帳に入ると、TPM 担当が伝えてくる。調べさせるなら、`Audit` の席で `/audit <番号>` を呼ぶ。
+- 「[重い]」の件が台帳に入ると、TPM 担当が伝えてくる。調べさせるなら、`Audit` の居場所で `/audit <番号>` を呼ぶ。
 
 ### 報告を読んで、答える
 
-1. 監査が済むと、`Audit` の席から通知のバナーが出る。席の画面に、要点と、決めてほしいこと（勧告ごとに、する・受け入れる・見送る）が出ている。詳しくは監査のページ（callboard のページの一覧で、役割 `auditor`）。まとめ（種類 `audit`）で全体を見て、勧告ごとの詳細（種類 `finding`。まとめの表と「決めてほしいこと」から link）で、選べる手の比べ・お勧めの訳・何もしないとどうなるかを読んで決める。
-2. **その席に答えを書く**（「R1 はする、R2 は受け入れる、R3 は見送る」）。TPM 担当を通さない。
+1. 監査が済むと、`Audit` の居場所から通知のバナーが出る。居場所の画面に、要点と、決めてほしいこと（勧告ごとに、する・受け入れる・見送る）が出ている。詳しくは監査のページ（callboard のページの一覧で、役割 `auditor`）。まとめ（種類 `audit`）で全体を見て、勧告ごとの詳細（種類 `finding`。まとめの表と「決めてほしいこと」から link）で、選べる手の比べ・お勧めの訳・何もしないとどうなるかを読んで決める。
+2. **その居場所に答えを書く**（「R1 はする、R2 は受け入れる、R3 は見送る」）。TPM 担当を通さない。
 3. Auditor が、受け入れた件を台帳に書き、決定を TPM 担当に渡す。TPM 担当は、「する」の勧告を課題にして担当に振る。TPM 担当が起きていなければ、Auditor はそう言って待つ（TPM 担当を起こした後に、送り直させる）。
 
 ### Auditor を閉じる・起こし直す
 
-- 席は Product Manager が閉じる（cmux で居場所を閉じる）。TPM 担当は閉じられない。閉じても、監査のページ・台帳・監査線の記録（状態の folder の `audits.jsonl`）は残る。
+- Auditor は Product Manager が閉じる（cmux で居場所を閉じる）。TPM 担当は閉じられない。閉じても、監査のページ・台帳・監査線の記録（状態の folder の `audits.jsonl`）は残る。
 - 閉じた・消えた後は、上の `roster audit start` で起こし直す。
 
 ## 新しい機械の準備（roster setup）
@@ -229,9 +229,9 @@ cd </your/workspace>                       # TPM 担当を起こす project の 
 - **前に要る物**（この命令は作らない）: Apple Container を入れる（installer。管理者のパスワードを聞かれる）・Node と pnpm と roster の `pnpm install`（[はじめる](/getting-started/)）・project の folder と、そこに置く repo（roster・castlist・artifact-shelf・pagetray・callboard）を clone する。
 - **段**: 0 Apple Container が在るか → 1 `container system start`（止まっていれば。初めては kernel を入れるか端末で聞かれることがある）→ 2 `sudo container system dns create box`（無ければ）→ 3 castlist → 4 NATS → 5 artifact-shelf（ページの置き場）→ 6 pagetray（メッセージの記録）→ 7 callboard → 8 設定が宣言した container（下の「設定が宣言した container」）→ 9 確かめ（castlist・artifact-shelf・pagetray の `/healthz`、callboard の入口が castlist・artifact-shelf・pagetray の 3 つを「つながっています」と出すか、段 8 の環境の `healthz` と container の様子）。後の段は前の段に依るので、ある段が落ちたら、後の段はしない（段 7 までのどれかが「止まる」時は、段 8 も見ない）。
 - **管理者の権限**: `sudo` で打つのは、段 2 の固定の 1 行だけ（box が無い時だけ）。shell を通さず、端末をそのまま渡して打つので、パスワードは sudo が聞く（roster は読まない・渡さない）。
-- **作るだけ**: 止める・消す・作り直す・版を上げることはしない。在る物は飛ばす。前の名の container（`castlist`）も「在る」と読む。前の名 `pagetray` の container は、ページも持っていた 2.x の物なので、段 6 の「在る」と読まない（AI-59）。止まっている物は「止まっている（起こす）」と分けて出す（NATS・artifact-shelf・pagetray・callboard は、この project の状態の folder の `infra.jsonl` で、その container を名指した最後の起こす・止める手（読むだけの `logs`・`inspect` などは見ない）が止める手（`container stop`・`kill`）なら、止めた時刻と担当を注に添える。DevOps Engineer 担当が手入れで止めたかもしれないため。記録の無い止まり・後で起こした物には注を付けない。読むのはこの project の記録だけなので、ほかの project の席が止めた物には注が付かない。t-5x4n。[y/N] の既定は N）。版が版の file と違う物は、行に「版が違う」と出し、一覧の後に「版を上げる手順」を上げる順に出す（打つ人・公開の docs の頁・写し・pull・作り直す 1 行・名が引けるまでの待ち・確かめ・戻し方。作り直す 1 行の `-e` は今の container から写す。castlist 3.0.0 を越える時は、読む側（callboard・hexascope）を先に上げることと、戻せない移行 0004 も添える。t-q6sq）。この命令は上げない（打つのは、castlist は Product Manager、ほかは DevOps Engineer 担当。手順は、castlist の docs の「[版を上げる](https://uraitakahito.github.io/castlist/run.html)」と、この頁のそれぞれの節）。
+- **作るだけ**: 止める・消す・作り直す・版を上げることはしない。在る物は飛ばす。前の名の container（`castlist`）も「在る」と読む。前の名 `pagetray` の container は、ページも持っていた 2.x の物なので、段 6 の「在る」と読まない（AI-59）。止まっている物は「止まっている（起こす）」と分けて出す（NATS・artifact-shelf・pagetray・callboard は、この project の状態の folder の `infra.jsonl` で、その container を名指した最後の起こす・止める手（読むだけの `logs`・`inspect` などは見ない）が止める手（`container stop`・`kill`）なら、止めた時刻と担当を注に添える。DevOps Engineer 担当が手入れで止めたかもしれないため。記録の無い止まり・後で起こした物には注を付けない。読むのはこの project の記録だけなので、ほかの project の担当が止めた物には注が付かない。t-5x4n。[y/N] の既定は N）。版が版の file と違う物は、行に「版が違う」と出し、一覧の後に「版を上げる手順」を上げる順に出す（打つ人・公開の docs の頁・写し・pull・作り直す 1 行・名が引けるまでの待ち・確かめ・戻し方。作り直す 1 行の `-e` は今の container から写す。castlist 3.0.0 を越える時は、読む側（callboard・hexascope）を先に上げることと、戻せない移行 0004 も添える。t-q6sq）。この命令は上げない（打つのは、castlist は Product Manager、ほかは DevOps Engineer 担当。手順は、castlist の docs の「[版を上げる](https://uraitakahito.github.io/castlist/run.html)」と、この頁のそれぞれの節）。
 - **image** は、版の file（`.castlist-version` など）の版と digest を並べた参照（`<image>:<tag>@sha256:…`）で起こす。digest が合わなければ、取りに行って落ちる。
-- **打てる所**: Product Manager の terminal だけ。Claude Code の中（`CLAUDECODE`）・担当（`ROSTER_KEY`・`ROSTER_ROLE`）・標準入力が端末でない時は、命令が断る。guard も、どの席からも止める（`--check` だけの時は通す。[担当のあいだの決まり](/protocol/#guard)）。project でない folder で打つと、何も作らずに断る（記録の在り処と castlist の port が、打った folder で決まるため）。
+- **打てる所**: Product Manager の terminal だけ。Claude Code の中（`CLAUDECODE`）・担当（`ROSTER_KEY`・`ROSTER_ROLE`）・標準入力が端末でない時は、命令が断る。guard も、どの担当からも止める（`--check` だけの時は通す。[担当のあいだの決まり](/protocol/#guard)）。project でない folder で打つと、何も作らずに断る（記録の在り処と castlist の port が、打った folder で決まるため）。
 - **手続きの外の道**: NATS・artifact-shelf・pagetray・callboard と、段 8 の環境（hexascope・authzdesk・four-keys など）は「TPM に相談」の環境で、ふだんは DevOps Engineer 担当が `roster infra run` で打つ。新しい機械にはまだ担当が居ないので、この命令が、無い物を作る（止まっている物を起こす。段 8 は起こすだけ）時だけ直に打つ。打った 1 行は、状態の folder の `infra.jsonl` に、`via: "setup"` を付けて残す（DevOps Engineer 担当が後で読める）。castlist は Product Manager の物なので残さない。
 - **途中で落ちた時**: 落ちた 1 行と出力の終わりを出し、後の手を打たずに 1 で終わる。直してから、もう 1 度打つ（済んだ手は在るので飛ばす）。
 - **worktree**: NATS は roster の `nats/` を mount するので、roster の worktree から打つと、NATS を作る段で断る（worktree を消すと設定を失うため）。本体の checkout の `cli/bin/roster` で打つ。
@@ -410,7 +410,7 @@ project の境（どの記録が project ごとに分かれ、どれを越えて
 - ページの project 名（置き場の `/<project 名>/<Key>/…` と、callboard の絞り）は、状態の folder の名で決まる（`$ROSTER_STATE` を替えると、ページの project 名も替わる）。
 - `roster page list`・`roster file list` は、既定で自分の project の物だけを出し、`--all-projects` でみなを出す。`roster page path`・`roster file path` は project を確かめず、ほかの project のページ・file の URL でも控えに取って返す。
 - `roster assign --cwd <folder>` で別の project の folder に担当を起こしても、ページ・台帳・記録・メッセージは、みな起こした TPM 担当の project に入る。`--cwd` の folder の設定から効くのは、担当の既定（model・effort・permissionMode。[設定](/configuration/#直下の-folder-の設定)）だけで、課題管理・castlist・infra は起こした側の設定のまま。その project の記録に残したいなら、その project の folder で TPM 担当を起こし（`roster start <folder>`）、そこから振る。
-- guard は、役割の有る席で `ROSTER_ROLE`・`ROSTER_KEY` を替える打ち方（命令の前の `ROSTER_ROLE=`・`export`・`unset`・`env -u`・`env -i`）だけを止める。`ROSTER_PROJECT`・`ROSTER_STATE` の替えは止めないので、頭に付ければ、ほかの project の名簿や記録も読み書きできてしまう。担当は、ほかの project の物を読む時も `--all-projects` と `page path` を使い、これらの変数を替えない。
+- guard は、役割の有る担当で `ROSTER_ROLE`・`ROSTER_KEY` を替える打ち方（命令の前の `ROSTER_ROLE=`・`export`・`unset`・`env -u`・`env -i`）だけを止める。`ROSTER_PROJECT`・`ROSTER_STATE` の替えは止めないので、頭に付ければ、ほかの project の名簿や記録も読み書きできてしまう。担当は、ほかの project の物を読む時も `--all-projects` と `page path` を使い、これらの変数を替えない。
 
 ## 画面のサーバー（callboard）
 
@@ -420,7 +420,7 @@ castlist（アクターの台帳）と artifact-shelf（ページの置き場）
 |---|---|
 | image | `ghcr.io/uraitakahito/callboard:<版>`。版と digest は、この repo の `.callboard-version`（`v<版>@<digest>`） |
 | container | `callboard`（`127.0.0.1:8803` → 中の 8080。メモリは Apple Container の下限の 200 MiB、CPU は 1） |
-| URL | `http://127.0.0.1:8803/`（入口。castlist・artifact-shelf・pagetray が生きているかと、画面への link）。どの画面の頭の帯にも、callboard の外の画面（hexascope `http://127.0.0.1:8804/`・authzdesk `http://127.0.0.1:8805/`）を新しい tab で開く link がある（1.8.0 から。URL の頭は callboard の設定 `CALLBOARD_HEXASCOPE_LINK_URL`（1.9.0 までは `CALLBOARD_USAGESCOPE_LINK_URL`）・`CALLBOARD_AUTHZDESK_LINK_URL` で、既定のままでよい）。castlist の画面は、みな callboard にある（0.2.0 から。移した 4 つのうちタイムラインは 4.0.0 で消した）: アクターの一覧（`/actors/`）・プロフィール（`/actors/<id>`）・相関図（`/graph/network`。4.0.0 から席ごとの帯も。タイムライン `/graph/timeline` は 4.0.0 で消し、前の道は相関図へ送る）。pagetray（2.x まではページも持っていた。今のページは artifact-shelf、メッセージの記録は pagetray）の画面も callboard にある: メッセージの記録（`/messages`。0.3.0 から。新しい記録は、押さずに入る）・課題の一覧と課題の筋（`/messages/tasks`・`/messages/tasks/<Key>`。1.5.0 から。メッセージの記録を課題ごとにまとめ、頼みから返事までの往復を棒で見る）・ページの一覧（`/pages/`。0.4.0 から。Key の画面で file を上げられる）。使用量（`/usage/`。0.5.0 から。席ごとのトークンの数と額の表と図。1.6.0 から、額の棒の幅（10 分・1 時間・1 日）を選べ、棒の下に、区切りごと × 役割の升が付く。10 分の額が正確に出るのは、roster の PR #302 から後の記録。castlist 2.1.0 が要る。アクターの一覧に額の列、プロフィールに節「使用量」も）。移した画面（今は 5 つ）は、みな callboard にあり、pagetray は 2.0.0 から画面を持たない（前の画面の URL `http://127.0.0.1:8801/`・`/messages` などは 404。artifact-shelf も画面を持たない）。ページの本文と file の中身は、artifact-shelf（8801）が持ち、browser が artifact-shelf から直に読む（置いたページの URL は、前のまま `http://127.0.0.1:8801/…`。browser が開く頭は `CALLBOARD_ARTIFACT_SHELF_LINK_URL` で、既定のまま 8801。callboard 3.0.0 で `CALLBOARD_PAGETRAY_LINK_URL` から名を替え、前の名が在ると起きない。AI-63） |
+| URL | `http://127.0.0.1:8803/`（入口。castlist・artifact-shelf・pagetray が生きているかと、画面への link）。どの画面の頭の帯にも、callboard の外の画面（hexascope `http://127.0.0.1:8804/`・authzdesk `http://127.0.0.1:8805/`）を新しい tab で開く link がある（1.8.0 から。URL の頭は callboard の設定 `CALLBOARD_HEXASCOPE_LINK_URL`（1.9.0 までは `CALLBOARD_USAGESCOPE_LINK_URL`）・`CALLBOARD_AUTHZDESK_LINK_URL` で、既定のままでよい）。castlist の画面は、みな callboard にある（0.2.0 から。移した 4 つのうちタイムラインは 4.0.0 で消した）: アクターの一覧（`/actors/`）・プロフィール（`/actors/<id>`）・相関図（`/graph/network`。4.0.0 からアクターごとの帯も。タイムライン `/graph/timeline` は 4.0.0 で消し、前の道は相関図へ送る）。pagetray（2.x まではページも持っていた。今のページは artifact-shelf、メッセージの記録は pagetray）の画面も callboard にある: メッセージの記録（`/messages`。0.3.0 から。新しい記録は、押さずに入る）・課題の一覧と課題の筋（`/messages/tasks`・`/messages/tasks/<Key>`。1.5.0 から。メッセージの記録を課題ごとにまとめ、頼みから返事までの往復を棒で見る）・ページの一覧（`/pages/`。0.4.0 から。Key の画面で file を上げられる）。使用量（`/usage/`。0.5.0 から。アクターごとのトークンの数と額の表と図。1.6.0 から、額の棒の幅（10 分・1 時間・1 日）を選べ、棒の下に、区切りごと × 役割の升が付く。10 分の額が正確に出るのは、roster の PR #302 から後の記録。castlist 2.1.0 が要る。アクターの一覧に額の列、プロフィールに節「使用量」も）。移した画面（今は 5 つ）は、みな callboard にあり、pagetray は 2.0.0 から画面を持たない（前の画面の URL `http://127.0.0.1:8801/`・`/messages` などは 404。artifact-shelf も画面を持たない）。ページの本文と file の中身は、artifact-shelf（8801）が持ち、browser が artifact-shelf から直に読む（置いたページの URL は、前のまま `http://127.0.0.1:8801/…`。browser が開く頭は `CALLBOARD_ARTIFACT_SHELF_LINK_URL` で、既定のまま 8801。callboard 3.0.0 で `CALLBOARD_PAGETRAY_LINK_URL` から名を替え、前の名が在ると起きない。AI-63） |
 | 聞く先 | castlist は `http://castlist.box:8080`（`CALLBOARD_CASTLIST_URL`）、ページと file は artifact-shelf の `http://artifact-shelf.box:8080`（`CALLBOARD_ARTIFACT_SHELF_URL`。callboard 1.12.0 から。2.0.0 から要る設定。AI-59）、メッセージの記録は pagetray の `http://pagetray.box:8080`（`CALLBOARD_PAGETRAY_URL`）。みな container の名でつなぐ（Apple Container の DNS は、domain `box` の付いた名だけを答える。container の中の `127.0.0.1` は container 自身なので、host の port には届かない）。`CALLBOARD_ARTIFACT_SHELF_URL` が無い・空・`CALLBOARD_PAGETRAY_URL` と同じ値（字の大小を問わない）なら、callboard 2.0.0 は起きない（1.12.0 までは、ページも pagetray に聞いた）。新着の知らせ（SSE。browser が聞く道は callboard の `/api/events`。3.0.0 で `/api/pagetray/events` から替えたので、起こし直した後は開いている画面を読み直す）は、分けた時は両方につなぎ、片方が応えないと両方の知らせが止まる（一覧を読み直せば出る）。four-keys（4 つの数。Four Keys の頁 `/four-keys/`）は `http://four-keys.box:8080`（`CALLBOARD_FOUR_KEYS_URL`。callboard 3.2.0 から。**任意**で、この機械では書く。書かなければ入口の four-keys の節が「設定がありません」になるだけ。t-9gxu） |
 | 返事の先を付け始めた時刻 | `CALLBOARD_EXCHANGES_SINCE=2026-11-28T08:21:46Z`（callboard 1.5.0 から。起こす時に、聞く先と一緒に渡す）。roster が、命令で引ける返事（依頼書・片付け・レビュー・確認への返事と、問いが 1 つの時の【notify】）に返事の先（`replyTo`）を付けるようになった時刻（#295・#297・#298 のうち最後の #298 を、この機械の本体の checkout に入れた時刻。その後も、頼みが記録に無い時・問いが 2 つ以上で名指さなかった時などは、返事の先が付かない）。課題の一覧（`/messages/tasks`）と課題の筋（`/messages/tasks/<Key>`）が、それより前に送った頼みを、返事が無くても返事待ちにしない。渡さなくても起きるが、前の頼みがみな返事待ちに見える。ほかの機械で動かす時は、その機械で roster を #298 より新しくした時刻にする |
 | data | 無い。止めても、消しても、起こし直せば元のまま |
@@ -505,8 +505,8 @@ roster infra run nats -- container run -d --name roster-nats \
 
 ### 止める・roster を動かす機械を起こし直した後
 
-- 止めている間、**どの席も、どこへも送れない**（送る命令はみな「メッセージキューが応えません。送っていません」で止まり、居場所の状態（サイドバー）に「メッセージキューが応えません」と出る。直してと頼む `roster ask devops` も同じ）。課題に記録を書く命令は、記録を書く前に止まる。確認・提案・計画・結果・レビューのページを置く `roster page put` も、置く前の検査で止まる。
-- cmux に落として送る道は無い。`roster report incident` だけは、止まらずに台帳に書き、「メッセージキューが応えないので、TPM 担当には送っていない（台帳には書いた…）」と出して終わる。止まっている事は、台帳と、席の状態で気づく（止まった回は `gate.jsonl` に `queue` と残る）。
+- 止めている間、**どの担当も、どこへも送れない**（送る命令はみな「メッセージキューが応えません。送っていません」で止まり、居場所の状態（サイドバー）に「メッセージキューが応えません」と出る。直してと頼む `roster ask devops` も同じ）。課題に記録を書く命令は、記録を書く前に止まる。確認・提案・計画・結果・レビューのページを置く `roster page put` も、置く前の検査で止まる。
+- cmux に落として送る道は無い。`roster report incident` だけは、止まらずに台帳に書き、「メッセージキューが応えないので、TPM 担当には送っていない（台帳には書いた…）」と出して終わる。止まっている事は、台帳と、居場所の状態で気づく（止まった回は `gate.jsonl` に `queue` と残る）。
 - だから、止める前に、止めると【ask-tpm】で知らせ、答えを待つ。止めるのは `roster infra run nats -- container stop roster-nats`。
 - roster を動かす機械を起こし直すと止まったままになる。`container system start` の後に `roster infra run nats -- container start roster-nats` を打つ。預かった物・取り置き・取り口の位置は volume から戻る（取り置き中だった物は、取った時から 30 秒の所で渡し直される）。
 - volume（`roster-nats-data`）は消さない。
@@ -518,15 +518,15 @@ roster を使う project では、NATS が動いていること（project ごと
 **確かめる**
 
 1. NATS が起きていることを見る（上の「起こす」）。
-2. 前の版で起こした席（メッセージを渡す hook を持たない席）は、TPM 担当を `roster start` で、担当を `roster assign` で起こし直すと、hook を持つ。起こし直すまでも、その席宛ての物は NATS に置かれ、その席の `roster inbox` と送る前の検査が、命令の結果に本文を出す（手を止めている間には届かない）。
-3. 確かめ: 起こした席の状態の folder に `mail/claims/<受け手の名>.jsonc` が出来ていること。その席に送ったメッセージの `log.jsonl` の行に `"carrier":"nats"` が付き、渡った後に `delivered.jsonl` に行が足されること。メッセージの記録の画面（callboard の `http://127.0.0.1:8803/messages`）では、状態が「まだ届いていない」から「届いた」に、押さずに替わる。
+2. 前の版で起こした担当（メッセージを渡す hook を持たない担当）は、TPM 担当を `roster start` で、担当を `roster assign` で起こし直すと、hook を持つ。起こし直すまでも、その担当宛ての物は NATS に置かれ、その担当の `roster inbox` と送る前の検査が、命令の結果に本文を出す（手を止めている間には届かない）。
+3. 確かめ: 起こした担当の状態の folder に `mail/claims/<受け手の名>.jsonc` が出来ていること。その担当に送ったメッセージの `log.jsonl` の行に `"carrier":"nats"` が付き、渡った後に `delivered.jsonl` に行が足されること。メッセージの記録の画面（callboard の `http://127.0.0.1:8803/messages`）では、状態が「まだ届いていない」から「届いた」に、押さずに替わる。
 
 **見張る物**
 
-- 名乗りが出来ない席（Claude Code の process の番号が分からない起こし方）には、hook が渡さない。その席宛ての物は NATS に残り、その席の `roster inbox` と送る前の検査が、命令の結果に本文を出す（残りは 72 時間で消える）。`mail/claims/` に file が無ければ、これ。
-- `delivered.jsonl` に `"when":"output"` の行が増えるのは、渡す hook が働いていない印（名乗っていない席に、`roster inbox`・送る前の検査が本文を命令の結果に出した回か、名乗っている席で、止めた後に渡す hook が働かず、検査が本文を出して通した回）。
+- 名乗りが出来ない担当（Claude Code の process の番号が分からない起こし方）には、hook が渡さない。その担当宛ての物は NATS に残り、その担当の `roster inbox` と送る前の検査が、命令の結果に本文を出す（残りは 72 時間で消える）。`mail/claims/` に file が無ければ、これ。
+- `delivered.jsonl` に `"when":"output"` の行が増えるのは、渡す hook が働いていない印（名乗っていない担当に、`roster inbox`・送る前の検査が本文を命令の結果に出した回か、名乗っている担当で、止めた後に渡す hook が働かず、検査が本文を出して通した回）。
 - TPM 担当の命令の結果に「渡せない」「期限切れ」の行が出たら、その 1 通は届いていない。要る中身なら送り直す。
-- NATS を止めている間は、どの席もどこへも送れない（上の「止める・roster を動かす機械を起こし直した後」）。席の状態に「メッセージキューが応えません」と出ていないか、台帳に「TPM 担当には送っていない」件が無いかを見る。
+- NATS を止めている間は、どの担当もどこへも送れない（上の「止める・roster を動かす機械を起こし直した後」）。居場所の状態に「メッセージキューが応えません」と出ていないか、台帳に「TPM 担当には送っていない」件が無いかを見る。
 - `roster mail left`（TPM 担当だけ。読むだけ）が、NATS に残っている物（まだ渡っていない物）を、受け手ごとに出す。
 
 **戻す**
@@ -535,16 +535,16 @@ cmux で運ぶ道は、設定では戻せない（コードから外してある
 
 1. 戻す前に、TPM 担当が `roster mail left` を打ち、NATS に残っている物を、受け手ごとに見る。
 2. 残っていれば、受け手に渡るのを待つ（手を止めた時・人の入力の時に hook が渡す）か、TPM 担当が、その中身を、戻した後に送り直す。
-3. その PR を戻し、TPM 担当と担当を起こし直す（席の hook は、起こした時の版の物）。
+3. その PR を戻し、TPM 担当と担当を起こし直す（担当の hook は、起こした時の版の物）。
 
 ### NATS の CLI（待つ命令を軽くする。任意）
 
-roster を動かす機械に NATS の CLI（`nats`。[nats-io/natscli](https://github.com/nats-io/natscli) の公式の release）があると、手を止めている席の待つ命令が、Node.js の process を居続けさせずに、CLI で待つ（手を止めた席 1 つにつき、memory が 127MB ほど → 32MB ほど。届き方は[担当のあいだの決まり](/protocol/#メッセージを-nats-で配る道)）。無くても動く（今までどおり Node.js で待つ）。
+roster を動かす機械に NATS の CLI（`nats`。[nats-io/natscli](https://github.com/nats-io/natscli) の公式の release）があると、手を止めている担当の待つ命令が、Node.js の process を居続けさせずに、CLI で待つ（手を止めた担当 1 人につき、memory が 127MB ほど → 32MB ほど。届き方は[担当のあいだの決まり](/protocol/#メッセージを-nats-で配る道)）。無くても動く（今までどおり Node.js で待つ）。
 
 - 入れるのは DevOps Engineer 担当（担当は【ask-devops】で頼む）。公式の release の binary を、checksum（`SHA256SUMS`）を照らして `~/.local/bin/nats` に置く（`PATH` に無い時も、roster は `~/.local/bin/nats`・`/opt/homebrew/bin/nats`・`/usr/local/bin/nats` を探す。ほかの所なら `$ROSTER_NATS_CLI` に path を書く）。2026-11-27 に v0.5.2 を入れた。
 - 入れた後・外した後に、担当を起こし直す要は無い（次に手を止めた時の待つ命令から替わる）。
 - 使わせない時は、担当を起こす環境に `ROSTER_NATS_CLI=none` を書く。
-- 確かめ: 手を止めている席があれば、`pgrep -fl 'nats sub roster\.'` に `nats sub roster.<project>.msg.<受け手の名> --count 1` が、席の数だけ出る（NATS の URL は環境変数で渡すので、ここには出ない）。
+- 確かめ: 手を止めている担当が居れば、`pgrep -fl 'nats sub roster\.'` に `nats sub roster.<project>.msg.<受け手の名> --count 1` が、担当の数だけ出る（NATS の URL は環境変数で渡すので、ここには出ない）。
 - NATS の CLI の context（`nats context`。`~/.config/nats`）は作らない・選ばない。選んであると、CLI がその context の認証や TLS で繋ごうとして、roster の client と違う繋ぎ方になる（繋げない時は、3 度で Node.js の待ち方に替わる）。
 
 ### 版を上げる
@@ -596,7 +596,7 @@ Staff Engineer 担当が、PR を試す使い捨ての container（`roster revie
 
 | 物 | 名 | いつ作られ、いつ消えるか |
 |---|---|---|
-| container | `roster-review-<Key>-<run\|serve>-<時刻>` | `run` は流し終えると消える（`--rm`）。`serve` は `roster review stop` か、席を `roster close` で閉じた時に止まって消える |
+| container | `roster-review-<Key>-<run\|serve>-<時刻>` | `run` は流し終えると消える（`--rm`）。`serve` は `roster review stop` か、担当を `roster close` で閉じた時に止まって消える |
 | network | `roster-review` | 初めての `run`・`serve` が作る。残しておく（default・ほかの network の container と手元の口には届かない） |
 | image | `roster-review-node:<hash>`・`roster-review-rust:<hash>` | 無ければ `run` が作る（`review/images/` の Containerfile の中身が替われば、次の `run` が新しい名で作る）。古い版の image は残る |
 | 作業の木と cache | `${XDG_CACHE_HOME:-~/.cache}/roster/review/<project>/<Key>/` | 担当を閉じる時に消える。課題ごとで共有しない（Apple の container の volume は同時に 2 つに付かず、host の folder の共有は cargo の lock が効かない） |
