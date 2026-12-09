@@ -15,13 +15,17 @@ import { inState, isStorePage, party, REPLY_LABELS, setReply, type Party, type R
 import { compareStored, down, fetchTo, inStore, KEY, localPath, pageKey, pagesDir, pagesRequest, pagesUrl, PROJECT, reason, removeLocal, requireKey, requirePageKey, selfAddress, sender, senderRefused, writeCopy } from './store.ts';
 import { envOf } from '../env.ts';
 
-/** ページの種類。file の名の頭になる（`<種類>-<番号>.html`）。置き場は名の一覧を持たないので、種類を足すのはここだけ。 */
-export const PAGE_KINDS = ['brief', 'confirm', 'proposal', 'plan', 'result', 'review', 'issue', 'timeline', 'audit'] as const;
+/**
+ * ページの種類。file の名の頭になる（`<種類>-<番号>.html`）。置き場は名の一覧を持たないので、種類を足すのはここだけ。
+ * 監査は 2 つ: audit は監査のまとめ、finding は勧告ごとの詳細（どちらも Auditor が Key audit の folder に置く）。
+ */
+export const PAGE_KINDS = ['brief', 'confirm', 'proposal', 'plan', 'result', 'review', 'issue', 'timeline', 'audit', 'finding'] as const;
 /** ページの種類の名前。 */
 export type PageKind = typeof PAGE_KINDS[number];
 /**
  * roster page put が、置く前に未読のメッセージで 1 度止まる種類（担当の成果と確認、Staff Engineer 担当のレビュー）。
- * 相手の答えを読む前に、古い前提のページを置かないため（台帳 #45）。依頼書・課題の写し・時系列・監査のページは止めない。
+ * 相手の答えを読む前に、古い前提のページを置かないため（台帳 #45）。依頼書・課題の写し・時系列・監査のページ（まとめと詳細）は止めない
+ * （監査の詳細は 10 枚ほどを続けて置く）。
  */
 const READ_FIRST: readonly PageKind[] = ['confirm', 'proposal', 'plan', 'result', 'review'];
 
@@ -140,6 +144,25 @@ export async function pagePath(ctx: Context, url: string): Promise<string[]> {
   }
   return page ? [path, ...await copyRefs(ctx, project, key, path)] : [path];
 }
+
+/**
+ * 置き場のページの題（`<title>` の字）。控えに無ければ置き場から取る（無いページ・消したページは誤り）。題が無ければ `<種類>-<番号>`。
+ * roster report audit・decided が、勧告の詳細の URL から題を引いて「題 URL」にするのに使う。
+ */
+export async function pageTitle(ctx: Context, url: string): Promise<string> {
+  const [path = ''] = await pagePath(ctx, url);
+  const title = unescapeHtml(/<title[^>]*>([^<]*)<\/title>/i.exec(readFileSync(path, 'utf8'))?.[1] ?? '').replace(/\s+/g, ' ').trim();
+  if (title !== '') return title;
+  return basename(path, '.html');
+}
+
+/** 字の番号を字にする。字に無い番号なら undefined（参照を字のまま残す）。 */
+const codePoint = (n: number): string | undefined => Number.isInteger(n) && n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : undefined;
+
+/** HTML の字の参照（`&amp;` などの名と、`&#12539;`・`&#x30fb;` の数）を字に戻す。 */
+const unescapeHtml = (text: string): string => text
+  .replace(/&#(\d+);|&#x([0-9a-f]+);/gi, (ref: string, dec?: string, hex?: string) => codePoint(dec === undefined ? Number.parseInt(hex ?? '', 16) : Number.parseInt(dec, 10)) ?? ref)
+  .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, '\'').replace(/&amp;/g, '&');
 
 /** 置き場からページを取り、控えの path に書く。途中の file は残さない。 */
 async function fetchPage(ctx: Context, storePath: string, path: string): Promise<void> {

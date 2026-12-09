@@ -148,7 +148,7 @@ Auditor（監査の担当。Product Manager が起こす `Audit` の席）だけ
 担当の仕組みが、信頼でき、安全で、むだなく回っているかは、Auditor が調べる。Auditor は TPM 担当の回し方も見るので、監査は TPM 担当の手を通らない。何のために・どこまで・誰に、は監査の規程（この folder の `audit-charter.md`。Product Manager が承認した物）にあり、どの担当もそれに従う。
 
 - **始めるのは、いつも Product Manager。** Product Manager が `roster audit start` で `Audit` の席を起こし、その席で `/audit`（定期の監査。目安は週 1）か `/audit <件の番号…>`（臨時の監査）を呼ぶ。自動では始まらない。
-- **報告は Product Manager へじかに。** Auditor は監査のページを置き、`Audit` の席で Product Manager に報告する。TPM 担当には写し（【audit】）が行く。Product Manager はその席で答え、Auditor が決定を TPM 担当に渡す（【decided】）。
+- **報告は Product Manager へじかに。** Auditor は監査のページ（まとめ 1 枚と、勧告ごとの詳細。`audit.md` の「監査のページの書き方」）を置き、`Audit` の席で Product Manager に報告する。TPM 担当には写し（【audit】）が行く。Product Manager はその席で答え、Auditor が決定を TPM 担当に渡す（【decided】）。
 - **TPM 担当**は、【audit】を伝え直さない。【decided】の「する」の勧告を、いつもの課題として担当に振り、`roster incident assign <番号>… --to <振り先の Key>` で件に結ぶ。Auditor からの【ask-tpm】（事実の確かめ）には、知っていることを答える。
 - **Auditor の席は、1 つの project（今は ai）でだけ起こす**（台帳は機械に 1 つなので、どの project の件もそこで見る。2 つの project で起こすと、同じ件の扱いを 2 人が決めうる）。
 - **TPM 担当とほかの担当は、監査を止めない・範囲を狭めない。** `Audit` の席を起こさない・閉じない（`roster audit start` を打つのは Product Manager。`roster assign`・`roster dismiss`・`roster close` は、この席を断る）。Auditor の置いたページを消さない（消す訳があれば、Product Manager の言葉を `roster page delete … --pm "<言葉>"` に添える。記録に残る）。
@@ -224,7 +224,7 @@ Auditor（監査の担当。Product Manager が起こす `Audit` の席）だけ
 
 依頼書・確認・提案・計画・結果・監査は、HTML の file に書いて、roster を動かす機械の置き場（`127.0.0.1` の artifact-shelf。ページを DB に持つサーバーで、起こすのは DevOps Engineer 担当）に置く。置いた物を「ページ」と言う。Artifact tool（publish・read・open）は、依頼書と成果には使わない。
 
-- 置く: `roster page put <file> --kind <brief|confirm|proposal|plan|result|review|audit|issue>`（`review` は Staff Engineer 担当のレビューのページ）。担当の Key は今の課題の Key。TPM 担当は `--key <Key>` を付ける。出た `URL:` を、`roster assign --brief`・`roster ask pm --url`・`roster report done --url` に書く。番号は置き場が決める。同じ種類を置き直すと次の番号になり、前の版は残る。置いた担当の役割と居場所の宛先も、置き場が覚える。
+- 置く: `roster page put <file> --kind <brief|confirm|proposal|plan|result|review|audit|finding|issue>`（`review` は Staff Engineer 担当のレビューのページ。`audit` は監査のまとめ、`finding` は勧告ごとの詳細で、どちらも Auditor が置く）。担当の Key は今の課題の Key。TPM 担当は `--key <Key>` を付ける。出た `URL:` を、`roster assign --brief`・`roster ask pm --url`・`roster report done --url` に書く。番号は置き場が決める。同じ種類を置き直すと次の番号になり、前の版は残る。置いた担当の役割と居場所の宛先も、置き場が覚える。
 - 読む: `roster page path <URL>` で file の path にして Read tool で読む（roster を動かす機械の控えの path。控えに無ければ置き場から取る。前の置き場の `8800` の URL も読める）。
 - 時系列のページ（種類は `timeline`）は、`roster incident timeline` が state の記録から作って置く（下の「思わぬ出来事」）。手では置かない。
 - 探す: `roster page list`（今の project の新しい順）。`--key <Key>`・`--role <役割>`・`--workspace <宛先>`・`--kind <種類>`・`--q <語>`・`--reply <waiting|answered>`（返事の状態）・`--on <pm|review|tpm>`（`--reply` の待ちの相手。既定は Product Manager）で絞り、`--json` で記録を出す。Product Manager は、ページの一覧（callboard の `http://127.0.0.1:8803/pages/`）で同じように絞って見る。
@@ -252,7 +252,8 @@ Auditor（監査の担当。Product Manager が起こす `Audit` の席）だけ
   | 提案 | 案を選ぶ問いの木（確認と同じ形）。案がどこに効くか・何を変えるかの流れの図（流れは Archify で描く。`figures.md` の「6. Archify で描く」） |
   | 計画 | 今と後（前と後）か、段の流れ（どちらも Archify で描く。`figures.md` の「6. Archify で描く」） |
   | 結果 | 変えた所の前と後（Archify で描く。`figures.md` の「6. Archify で描く」）。画面を変えたなら、画面の写しを `roster file put` で上げる |
-  | 監査 | 指摘の数の推移と、勧告ごとの並べ（`figures.md` の「5. 並べ」） |
+  | 監査のまとめ（`audit`） | 指摘の数の推移と、勧告ごとの並べ（`figures.md` の「5. 並べ」） |
+  | 勧告の詳細（`finding`） | その勧告の件の日ごとの数（`figures.md` の「4. 数の棒」） |
   | 依頼書 | 要る所だけ（読むのは担当） |
 
   - 図を入れないページには、入れない訳を頭に 1 行書く（例: 「図: 無し。変えたのは文 1 行だけ」）。
