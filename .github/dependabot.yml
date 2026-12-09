@@ -1,0 +1,29 @@
+# Dependabot の定期の版上げ（t-ge4v）。弱点の警告からの更新（security updates）は、
+# repo の設定で別に動いている（この file に依らない）。
+# 出た PR は、TPM 担当の /dependabot-triage が扱う（公開から 72 時間で merge を検討する）。
+version: 2
+updates:
+  - package-ecosystem: "npm"
+    # cli/gen/ の下の client は生成した物で、cli の install に入らないので対象にしない。
+    directories:
+      - "/cli"
+      - "/docs-site"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "Asia/Tokyo"
+    # 公開から 3 日たっていない版は上げない。/dependabot-triage の 72 時間と揃え、
+    # pnpm-workspace.yaml の minimumReleaseAge（2 日）より長くする（lock を作る時に断られないため）。
+    cooldown:
+      default-days: 3
+    # major は 1 本ずつ出るので、溜まりすぎないよう上限を置く。
+    open-pull-requests-limit: 5
+    groups:
+      # minor と patch は、folder ごとに 1 本の PR にまとめる。
+      minor-and-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
