@@ -9,7 +9,8 @@
 //   #5 image は版の file の版と digest で名指す（images.ts）。
 //   #6 NATS・artifact-shelf・pagetray・callboard を作る手と、設定が宣言した container（infra.<環境>.start。段 8。t-cqm7）を起こす手は、
 //      手続き（roster infra run）の外の道。打った 1 行を infra.jsonl に、via: setup を付けて残す。
-// 段 8 は、project の設定が集めた infra の宣言のうち start を持つ環境（hexascope・authzdesk・four-keys など）を、止まっていれば起こすだけ（作らない・版を見ない）。
+// 段 8 は、project の設定が集めた infra の宣言のうち start を持つ環境（hexascope・authzdesk・four-keys など）を、止まっていれば起こすだけ（作らない・版を上げない）。
+//   起こすのは、guard の守りの内の名だけ（touched で見る）で、段 3〜7 と前の環境の名は除く。version を宣言した環境は、repo の release の tag と比べた注だけを出す。
 // --check は見るだけ（読むだけの命令しか打たない）。担当からも打てる。
 import { spawnSync } from 'node:child_process';
 import { existsSync, statSync } from 'node:fs';
@@ -17,10 +18,11 @@ import { basename, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { CASTLIST_CONTAINER, CASTLIST_VOLUME, callboardUrl, castlistRunArgs, castlistUrl, LEGACY_CASTLIST_CONTAINER } from '../castlist.ts';
 import { messagesUrl, pagesUrl } from './store.ts';
-import { envLabel } from '../config.ts';
+import { envLabel, type DeclaredVersion } from '../config.ts';
 import type { Context } from '../context.ts';
 import { envOf } from '../env.ts';
 import { sendStarted, startedOf } from '../four-keys.ts';
+import { touched } from '../guard.ts';
 import { pinnedImage, readPinned, sameImage, type PinnedName } from '../images.ts';
 import { ROLES } from '../protocol.ts';
 import { shellQuote } from '../shell.ts';
@@ -105,6 +107,8 @@ interface Row {
   held?: boolean
   /** 段 8 で、宣言した container に無い物がある（setup は作らない。t-cqm7）。 */
   absent?: boolean
+  /** 段 8 の環境に守りの外の名があり、起こさない（終わりの文に注を添える。review-10 の指摘 1）。 */
+  outside?: boolean
   /** 版が違う時の、上げる物と、注を差し込む位置（番号は上げる順が決まってから付ける）。 */
   upgrade?: { target: Target, at: number }
 }
@@ -340,32 +344,105 @@ interface Declared {
   /** 起こす順の container の名。 */
   names: string[]
   healthz?: string
+  version?: DeclaredVersion
+  /** 段 8 で起こさない名の注（ほかの段か前の環境が見る名・守りの外の名）。 */
+  skipped: string[]
+  /** 守りの外の名がある（無い物と同じく、その環境は起こさない。review-10 の指摘 1）。 */
+  outside: boolean
   /** 無い container がある（setup は作らず、起こさず、確かめもしない）。 */
   absent: boolean
 }
 
-/** project の設定が集めた infra の宣言のうち、start を持つ環境（環境の名の順）。 */
-function declaredEnvs(ctx: Pick<Context, 'config'>): Array<Omit<Declared, 'absent'>> {
+/**
+ * project の設定が集めた infra の宣言のうち、start を持つ環境（環境の名の順）。
+ * 段 3〜7 と前の環境が見る名は除く（2 度起こさない。review-2 の提案 4）。
+ * 起こす手が guard でその環境に当たらない名（守りの外）も除く。当て方は guard が止める時と同じ touched で見る（review-2 の提案 3・review-6 の指摘 2）。
+ */
+function declaredEnvs(ctx: Pick<Context, 'config'>, taken: Map<string, string>): Array<Omit<Declared, 'absent'>> {
+  const seen = new Map(taken);
   return Object.entries(ctx.config.infra)
-    .filter(([, e]) => (e.start ?? []).length > 0)
+    .filter(([, e]) => e.start !== undefined && e.start.length > 0)
     .sort(([a], [b]) => a.localeCompare(b))
-    .map(([env, e]) => ({ env, label: envLabel(env, e), names: e.start ?? [], ...(e.healthz === undefined ? {} : { healthz: e.healthz }) }));
+    .map(([env, e]) => {
+      const label = envLabel(env, e);
+      const names: string[] = [];
+      const skipped: string[] = [];
+      let outside = false;
+      for (const name of e.start ?? []) {
+        const where = seen.get(name);
+        // 照らす字は、打つ argv を shellQuote でつないだ物（打つ物と照らす物をずらさない。review-7 の指摘 3）。
+        if (where !== undefined) skipped.push(`${name} は ${where} で見るので、ここでは起こさない`);
+        else if (!touched(['container', 'start', name].map(shellQuote).join(' '), { [env]: e }).includes(env)) {
+          skipped.push(`${name} は宣言の match の守りの外。match に起こす項を書く（宣言: ${label}）`);
+          outside = true;
+        }
+        else {
+          names.push(name);
+          seen.set(name, `環境 ${env}`);
+        }
+      }
+      return { env, label, names, skipped, outside, ...(e.healthz === undefined ? {} : { healthz: e.healthz }), ...(e.version === undefined ? {} : { version: e.version }) };
+    });
+}
+
+/** 段 3〜7 の container の名（前の名も）→ 見る段（2 度起こさない。review-2 の提案 4）。 */
+function coreNames(services: Service[]): Map<string, string> {
+  const taken = new Map<string, string>();
+  for (const s of services) {
+    const stage = `段 ${s.title.split('.')[0] ?? ''}`;
+    taken.set(s.name, stage);
+    if (s.legacy !== undefined) taken.set(s.legacy, stage);
+  }
+  // 段 6 は、前の名 pagetray（2.x）も見る（unsplit）。
+  taken.set('pagetray', '段 6');
+  return taken;
+}
+
+/** 新しい版の tag の形（rc などを除く。review-6 の指摘 6）。 */
+const RELEASE_TAG = /^v\d+\.\d+\.\d+$/;
+
+/**
+ * 版の注（t-cqm7）: 動いている版（tag か image の label）と、宣言した repo の本体の checkout の最も新しい release の tag を比べる。
+ * 注だけを出す（打つ手と終了コードは変えない。版は上げない #3）。どちらかが読めなければ何も出さない。
+ */
+function versionNoteOf(ctx: Context, v: DeclaredVersion, reference: string): string | undefined {
+  if (v.repo === undefined) return undefined;
+  const running = tagVersion(reference) ?? inspectImage(ctx, reference).version;
+  const tags = ctx.exec('git', ['-C', v.repo, 'tag', '--list', 'v*']);
+  if (running === undefined || tags.status !== 0) return undefined;
+  const latest = tags.stdout.split('\n').map(t => t.trim()).filter(t => RELEASE_TAG.test(t)).sort(compare).at(-1);
+  if (latest === undefined) return undefined;
+  const order = compare(running, latest);
+  // tag は image より先に在る（release は tag の push で起きる）ので「通ってから」を添える（review-6 の指摘 4）。
+  if (order < 0) return `${v.container}: 動いている ${running}、repo の新しい版 ${latest}（release の workflow が通ってから）。版を上げる: ${v.docs}`;
+  if (order > 0) return `${v.container}: 動いている ${running} が、repo（${v.repo}）の tag の最も新しい版 ${latest} より新しい。repo の checkout が古い（git pull して、もう 1 度 roster setup --check）`;
+  return undefined;
 }
 
 /**
  * 段 8 の 1 行（環境 1 つ）: 止まっている物だけを、宣言の順に起こす。無い物があれば、その環境は起こさない（順に依る物を、欠けたまま起こさない）。
- * 作らない・版を見ない（#3）。
+ * 作らない・版を上げない（#3）。待たずに書いた順に起こす（受け付けは外から見られない。落ちたら段 9 が知らせ、もう 1 度 setup。confirm-3 の項目 3）。
  */
 function declaredRow(ctx: Context, d: Omit<Declared, 'absent'>): { row: Row, declared: Declared } {
-  const row: Row = { title: `8. 設定が宣言した container（${d.env}）`, state: '', actions: [], notes: [] };
-  const seen: Array<{ name: string, running: boolean }> = [];
+  const row: Row = { title: `8. 設定が宣言した container（${d.env}）`, state: '', actions: [], notes: [...d.skipped] };
+  // 守りの外の名が 1 つでもあれば、その環境は起こさない（順に依る物を、欠けたまま起こさない。無い物と同じ扱い。review-10 の指摘 1）。
+  if (d.outside) {
+    row.notes.push('守りの外の名があるので、この環境は起こさない');
+    return { row: { ...row, state: '起こさない（守りの外の名がある）', outside: true }, declared: { ...d, absent: true } };
+  }
+  if (d.names.length === 0) return { row: { ...row, state: '起こす物が無い（上の注）' }, declared: { ...d, absent: true } };
+  const seen: Array<{ name: string, running: boolean, reference: string }> = [];
   const missing: string[] = [];
   for (const name of d.names) {
     const p = inspectContainer(ctx, name);
     if (p.kind === 'unreadable') return { row: { ...row, state: '読めない', blocked: p.why }, declared: { ...d, absent: true } };
     if (p.kind === 'missing') missing.push(name);
-    else seen.push({ name, running: p.value.running });
+    else seen.push({ name, running: p.value.running, reference: p.value.reference });
   }
+  // 版の注（止まっている物も、inspect で image が分かるので比べる）。
+  const versioned = d.version === undefined ? undefined : seen.find(x => x.name === d.version?.container);
+  const note = versioned === undefined || d.version === undefined ? undefined : versionNoteOf(ctx, d.version, versioned.reference);
+  if (note !== undefined) row.notes.push(note);
   if (missing.length > 0) {
     row.state = '無い（setup は作らない）';
     row.notes.push(`無い: ${missing.join('・')}。宣言した repo の docs の「動かす」で作る（宣言: ${d.label}）。この環境は起こさない`);
@@ -380,9 +457,9 @@ function declaredRow(ctx: Context, d: Omit<Declared, 'absent'>): { row: Row, dec
   row.state = '止まっている（起こす）';
   for (const name of stopped) {
     row.actions.push({ argv: ['container', 'start', name], env: d.env });
-    const note = stoppedNote(ctx, name);
-    if (note !== undefined) {
-      row.notes.push(`${name}: ${note}`);
+    const stoppedBy = stoppedNote(ctx, name);
+    if (stoppedBy !== undefined) {
+      row.notes.push(`${name}: ${stoppedBy}`);
       row.held = true;
     }
   }
@@ -438,6 +515,7 @@ function survey(ctx: Context, url: string): { rows: Row[], deferred: boolean, le
     { title: '7. callboard（画面）', name: 'callboard', pinned: 'callboard', env: 'callboard', precheck: reaches(CASTLIST_CONTAINER), run: () => runs.callboard },
   ];
   let blocked = false;
+  const taken = coreNames(services);
   for (const s of services) {
     const row = serviceRow(ctx, s);
     rows.push(row);
@@ -450,7 +528,7 @@ function survey(ctx: Context, url: string): { rows: Row[], deferred: boolean, le
   // 段 8: 前の段が「止まる」時は見ない（castlist が読めないのに、段 8 だけを打たないため。review-1 の指摘 9）。
   const declared: Declared[] = [];
   if (!blocked) {
-    for (const d of declaredEnvs(ctx)) {
+    for (const d of declaredEnvs(ctx, taken)) {
       const { row, declared: one } = declaredRow(ctx, d);
       rows.push(row);
       declared.push(one);
@@ -555,7 +633,10 @@ async function verify(ctx: Context, deps: SetupDeps, url: string, legacy: string
 }
 
 /** 段 8 に無い物がある時の、終わりの文に添える 1 行（review-1 の指摘 8）。 */
-const absentNote = (rows: Row[]): string[] => rows.some(r => r.absent === true) ? ['宣言した container で無い物があります（setup は作りません。上の注）'] : [];
+const absentNote = (rows: Row[]): string[] => [
+  ...rows.some(r => r.absent === true) ? ['宣言した container で無い物があります（setup は作りません。上の注）'] : [],
+  ...rows.some(r => r.outside === true) ? ['宣言の match の守りの外の名がある環境は、起こしていません（上の注）'] : [],
+];
 
 /** #0: project の folder か。 */
 function requireProject(ctx: Context): string {

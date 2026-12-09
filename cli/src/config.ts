@@ -43,13 +43,25 @@ export interface InfraEnv {
   match: string[]
   /**
    * 機械を起こし直した後に roster setup が起こす container の名（書いた順に起こす。t-cqm7）。
-   * 名ごとに `container start <名>` が match に在る（起こす物が guard の守りの外に出ないため）。
+   * 守りの内か（起こす手が guard でこの環境に当たるか）は、roster setup の段 8 が guard の touched で見る（守りの外の名は起こさない）。
    */
   start?: string[]
-  /** start の物を起こした後に、roster setup の確かめが GET する URL（http://127.0.0.1:<port>/… か http://localhost:<port>/…）。 */
+  /** start の物を起こした後に、roster setup の確かめが GET する URL（http://127.0.0.1:<port> か http://localhost:<port> に path を続けた物）。 */
   healthz?: string
+  /** roster setup が版を比べる container と、版を上げる頁（t-cqm7）。repo は合わせた時に、宣言した設定の folder が入る。 */
+  version?: DeclaredVersion
   /** 宣言した設定の呼び名（合わせた設定でだけ付く。sourceLabel の字）。 */
   from?: string[]
+}
+
+/** 版を比べる宣言（infra の環境の version の欄）。 */
+export interface DeclaredVersion {
+  /** 版を読む container（同じ環境の start に在る名）。 */
+  container: string
+  /** 版を上げる頁（https の URL）。 */
+  docs: string
+  /** 新しい版の tag を読む repo の folder（宣言した設定の folder。composeRolesConfig が入れる）。 */
+  repo?: string
 }
 
 /** 設定の file 1 つ（`.claude/roles/` の config）を読んだ物。書かない欄は既定で埋める。 */
@@ -235,34 +247,62 @@ function infraField(value: unknown, configFile: string): Record<string, InfraEnv
     infra[name] = {
       guard: oneOf(e.guard, GUARDS, 'free', `infra.${name}.guard`, configFile),
       match: match as string[],
-      ...startFields(e, name, match as string[], configFile),
+      ...startFields(e, name, configFile),
     };
   }
   return infra;
 }
 
-/** healthz に書ける URL（host の外を見ない）。 */
-const LOCAL_HEALTHZ = /^http:\/\/(?:127\.0\.0\.1|localhost):\d{1,5}\/\S*$/;
+/**
+ * healthz の頭（host の外を見ない）。口の直後は、終わり・/・?・# だけ（`…:8804@example.com/` で host を替えさせない。review-7 の指摘 1）。
+ * 口は字で読む（URL の読みは 80 を口から消し、0 を通すため。review-6 の指摘 3）。
+ */
+const LOCAL_HEALTHZ = /^http:\/\/(?:127\.0\.0\.1|localhost):(\d{1,5})(?:[/?#]\S*)?$/;
 
-/** 環境の宣言の start と healthz を読む（t-cqm7）。書かなければ何も返さない。 */
-function startFields(e: Record<string, unknown>, name: string, match: string[], configFile: string): Pick<InfraEnv, 'start' | 'healthz'> {
-  const { start, healthz } = e;
+/** healthz に書ける URL か（t-cqm7）。 */
+export function localHealthz(url: string): boolean {
+  const port = LOCAL_HEALTHZ.exec(url)?.[1];
+  if (port === undefined || Number(port) < 1 || Number(port) > 65535) return false;
+  try {
+    const u = new URL(url);
+    return (u.hostname === '127.0.0.1' || u.hostname === 'localhost') && u.username === '' && u.password === '';
+  }
+  catch {
+    return false;
+  }
+}
+
+/** 環境の宣言の start・healthz・version を読む（t-cqm7）。書かなければ何も返さない。守りの内かは roster setup が見る（InfraEnv.start の注）。 */
+function startFields(e: Record<string, unknown>, name: string, configFile: string): Pick<InfraEnv, 'start' | 'healthz' | 'version'> {
+  const { start, healthz, version } = e;
   if (start === undefined) {
     if (healthz !== undefined) throw new TpmError(`${configFile} の infra.${name}.healthz は、start と一緒にだけ書けます`);
+    if (version !== undefined) throw new TpmError(`${configFile} の infra.${name}.version は、start と一緒にだけ書けます`);
     return {};
   }
   if (!Array.isArray(start) || start.length === 0 || !start.every(s => typeof s === 'string' && /^\S+$/.test(s))) {
     throw new TpmError(`${configFile} の infra.${name}.start は、空白の無い container の名の、空でない配列にしてください`);
   }
-  const words = new Set(match.map(m => m.trim().split(/\s+/).join(' ')));
-  const unguarded = (start as string[]).find(s => !words.has(`container start ${s}`));
-  if (unguarded !== undefined) {
-    throw new TpmError(`${configFile} の infra.${name}.start の ${unguarded} は、同じ環境の match に「container start ${unguarded}」がありません（起こす物を guard の守りの外に置かないため）`);
+  if (healthz !== undefined && (typeof healthz !== 'string' || !localHealthz(healthz))) {
+    throw new TpmError(`${configFile} の infra.${name}.healthz は http://127.0.0.1:<port> か http://localhost:<port> に path を続けた物にしてください（port は 1〜65535）`);
   }
-  if (healthz !== undefined && (typeof healthz !== 'string' || !LOCAL_HEALTHZ.test(healthz))) {
-    throw new TpmError(`${configFile} の infra.${name}.healthz は http://127.0.0.1:<port>/… か http://localhost:<port>/… にしてください`);
+  return {
+    start: [...new Set(start as string[])],
+    ...(healthz === undefined ? {} : { healthz }),
+    ...(version === undefined ? {} : { version: versionField(version, start as string[], name, configFile) }),
+  };
+}
+
+/** infra の環境の version の欄を読む（t-cqm7）。 */
+function versionField(value: unknown, start: string[], name: string, configFile: string): DeclaredVersion {
+  const v = typeof value === 'object' && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
+  const { container, docs } = v ?? {};
+  if (v === undefined || typeof container !== 'string' || typeof docs !== 'string' || Object.keys(v).some(k => k !== 'container' && k !== 'docs')) {
+    throw new TpmError(`${configFile} の infra.${name}.version は { "container": "<start の名>", "docs": "<版を上げる頁の URL>" } の形にしてください`);
   }
-  return { start: [...new Set(start as string[])], ...(healthz === undefined ? {} : { healthz }) };
+  if (!start.includes(container)) throw new TpmError(`${configFile} の infra.${name}.version.container の ${container} は、同じ環境の start にありません`);
+  if (!/^https:\/\/\S+$/.test(docs)) throw new TpmError(`${configFile} の infra.${name}.version.docs は https:// で始まる URL にしてください`);
+  return { container, docs };
 }
 
 /** project の folder 自身の設定の呼び名。 */
@@ -351,16 +391,18 @@ export function composeRolesConfig(project: string): RolesConfig {
   for (const s of sources) {
     for (const [name, env] of Object.entries(s.config.infra)) {
       const had = infra[name];
-      // start は集めた順に足して重ねを除き、healthz は先に書いた物（t-cqm7）。
+      // start は集めた順に足して重ねを除き、healthz と version は先に書いた物。version には宣言した設定の folder を持たせる（t-cqm7）。
       const start = [...new Set([...had?.start ?? [], ...env.start ?? []])];
       const healthz = had?.healthz ?? env.healthz;
+      const version = had?.version ?? (env.version === undefined ? undefined : { ...env.version, repo: s.dir });
       infra[name] = had === undefined
-        ? { ...env, from: [sourceLabel(s)] }
+        ? { ...env, ...(version === undefined ? {} : { version }), from: [sourceLabel(s)] }
         : {
             guard: strictest(had.guard, env.guard),
             match: [...new Set([...had.match, ...env.match])],
             ...(start.length === 0 ? {} : { start }),
             ...(healthz === undefined ? {} : { healthz }),
+            ...(version === undefined ? {} : { version }),
             from: [...had.from ?? [], sourceLabel(s)],
           };
     }
