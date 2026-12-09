@@ -162,7 +162,7 @@ TPM 担当が書く依頼書には、その課題だけのことを書く（ひ�
 |---|---|---|---|---|
 | `roster report review` | `review` | 頼んだ担当の session（頼みの記録の `askerSession`） | `w-<issuer の hash>-review-<頼みの番号>` | 判定（`verdict`）・何回目のレビューか（`round`。同じ見る物の、前の頼みの数 ＋1。PR は書き方が違っても同じ PR）・軽い見方か（`light`）・見る物の URL（`target`）と種類（`targetKind`。github.com の PR なら `pr`、ほかは `page`）。Key は頼んだ担当の Key、時刻は判定の時刻。頼み 1 つに 1 行 |
 | `roster report done` | `done` | 打った担当の session | `w-<issuer の hash>-msg-<【done】の id>` | Key と、送った時刻 |
-| `roster report merged` | `merged` | 打った担当の session | `w-<issuer の hash>-msg-<【merged】の id>` | Key・送った時刻・PR の URL（`target`。`targetKind` は `pr`） |
+| `roster report merged` | `merged` | 打った担当の session | `w-<issuer の hash>-msg-<【merged】の id>` | Key・送った時刻・PR の URL（`target`。`targetKind` は `pr`。PR と読めなければ、どちらも付けない） |
 | `roster report incident` | `incident` | 打った担当の session | `w-<issuer の hash>-incident-<件の番号>` | Key・件を書いた時刻・種類（`incidentType`。`--type`）・tag（`tags`。無ければ付けない）。TPM 担当の `roster incident add` と、`roster report done` の「残り」などで台帳に入る件は送らない |
 
 - **頼んだ担当の session**: `roster ask review` が、頼んだ担当の `claude.session:<$CLAUDE_CODE_SESSION_ID>` を頼みの記録（`reviews/<番号>.jsonc` の `askerSession`）に書く。この版より前の頼み（`askerSession` の無い物）は、その頼みの番号を名指す【ask-review】の送った記録（`log.jsonl`）の行のうち、いちばん古い物（頼んだ回の行。無ければ頼みの `ask` の行）の送り手の起こしの id と、その行の時刻で、castlist に聞く（ラベル `tpm.launch` で、その時刻に稼働していたアクターの、鍵の付随する id の session）。Staff Engineer 担当を起こし直すと、頼みの `ask` は新しい行に替わり、その行の送り手は頼んだ担当の今の起こしなので、起こしと時刻は同じ行から取る。引けなければ、`by` の無いまま控えに残し、送り直す時に引き直す。
@@ -173,15 +173,15 @@ TPM 担当が書く依頼書には、その課題だけのことを書く（ひ�
   - 1 回の送り直しでは、`by` の分かっている行を先に送り、頼みの記録と送った記録は 1 度だけ読む。1 つの要求を待つのは、片付けの残りの時間まで。
   - `roster castlist usage` は、送り直した結果（通った・断られた・残りと、そのうち `by` を引けないレビューの数）を 1 行で出す。
 - **初めて送れた時刻**: `work/live-since.jsonc` に 1 度だけ書く（この時刻より前の出来事を、後で記録から送り足す時の境）。
-- **送り足し**: 生きた送りより前（`work/live-since.jsonc` の時刻より前）に起きた出来事は、`roster castlist work-backfill [--dry-run] [--until <時刻>]` が、この project の状態の folder の記録から 1 度だけ送る（コードは `cli/src/commands/work-backfill.ts`。記録は読むだけ）。
-  - 読む物: 判定の在る頼み（`reviews/<番号>.jsonc`。時刻は判定の時刻）・送った記録（`log.jsonl`）の【done】【merged】の行（merged の `target` は本文の初めの語の PR を、生きた送りと同じく URL に揃える）・台帳のこの project の件のうち担当が書いた物（`source` が `report`。`add`・`remaining`・`pm-hand`・`watch` は送らない）。id と本文は生きた送りと同じ作り（同じ関数で組む）。
-  - 生きた送りが諦めた行（`work-refused.jsonl` の `reason` が `unresolved` か `expired`）も、同じ id で送り直す（境の後に起きた物も）。記録から組み、控えた `by` が在ればそれで送る。出力に、送り直す数と記録に見当たらない数を別に出す。ほかの断り（409 など）は送り直さない。
+- **送り足し**: 生きた送りより前（`work/live-since.jsonc` の時刻より前）に起きた出来事は、`roster castlist work-backfill [--dry-run] [--until <時刻>] [--yes]` が、この project の状態の folder の記録から 1 度だけ送る（コードは `cli/src/commands/work-backfill.ts`。記録は読むだけ）。本当に送るのは `--yes` を付けた時だけ。`--dry-run` も `--yes` も無ければ、`--dry-run` と同じ数を出して、送らずに終了コード 2 で止める。
+  - 読む物: 判定の在る頼み（`reviews/<番号>.jsonc`。時刻は判定の時刻）・送った記録（`log.jsonl`）の【done】【merged】の行（merged の `target` は本文の初めの語。生きた送りと同じく、PR と読めれば URL に揃え、読めなければ付けない）・台帳のこの project の件のうち担当が書いた物（`source` が `report`。`add`・`remaining`・`pm-hand`・`watch` は送らない）。id と本文は生きた送りと同じ作り（同じ関数で組む）。
+  - 生きた送りが諦めた行（`work-refused.jsonl` の `reason` が `unresolved` か `expired`）も、同じ id で送り直す（境の後に起きた物も）。記録から組み、控えた `by` が在ればそれで送る。出力に、送り直す数と記録に見当たらない数を別に出す。送り直す数は、下の外す物を除いた後の数。
   - 境: `work/live-since.jsonc` の時刻より前に起きた物だけ（その時刻と後は、生きた送りが送った）。まだ無ければ（生きた送りが 1 度も通っていない）、`--until` で境を渡さない限り断る（`--dry-run` は今を境にして、そう出す）。両方あれば早い方。
   - `by` の引き方: (1) 起こしの id が分かる物は、ラベル `tpm.launch` でその時刻に稼働していたアクター。レビューは生きた送りと同じ引き方（頼んだ担当の session の上の箇条）。【done】【merged】は行の送り手の起こしと、行の時刻。(2) 起こしの id が無い物（前の版の行と台帳の件）だけ、ラベル `tpm.project` と `tpm.key`（台帳の件は書いた担当の Key と、`tpm.role` の役割も。TPM 担当は `tpm.role:tpm`）で、その時刻に稼働していたアクター。ちょうど 1 人でなければ送らない（2 人以上は「決まらない」、0 人は「見つからない」）。頼みの記録に `askerSession` が在れば、それを使う（出力では「記録の session」）。
-  - 外す物: 控え（`work/pending.jsonc`）に在る id（生きた送りの行）と、castlist に既に在り、送り足しの控えに無い id（境の直後の初めの送りが、控えに溜まっていた境より前の行を送った物。送り手の時刻が分からず、送れば 409 になる）。
-  - 送り手の時刻は、初めて送る時に `work/backfill.jsonc`（id ごと）に控え、打ち直す時も同じ時刻で送る（同じ本文なので 200）。2 度打っても 1 行。
-  - 送りの結果: 足した（201）・同じ（200）・断られた（`work-refused.jsonl` に残す）・送らなかった（`by` のアクターを castlist がまだ知らない 400 の ref-not-found と 5xx。控えには残さないので、打ち直す）。castlist が応えない・混んでいる・仕事の口を持たない版なら、そこで止めて終了コード 1（打ち直せばよい）。
-  - 出力: 種類ごとの数と `by` の引き方（記録の session・起こしで引けた・時刻で引けた・決まらない・見つからない）、外した数、生きた送りが諦めた行の数、送りの結果。`--dry-run` は、castlist を GET だけで読んで `by` を引くまでで、送らず、`work/backfill.jsonc` も書かない。
+  - 外す物: 前に castlist が断った id（`work-refused.jsonl` の、諦めた行でない行。生きた送りと送り足しのどちらが書いた物も。同じ id に諦めた行と断られた行の両方が在れば、断られた方。出力では「前に断られた」。送り直しても通らず、断りの行が重なるだけなので）と、控え（`work/pending.jsonc`）に在る id（生きた送りの行）と、castlist に既に在り、送り足しの控えに無い id（境の直後の初めの送りが、控えに溜まっていた境より前の行を送った物。送り手の時刻が分からず、送れば 409 になる）。
+  - 送り手の時刻と本文（`by` も）は、初めて送る時に `work/backfill.jsonc`（id ごと）に控え、打ち直す時は `by` を引き直さず、控えた時刻と本文のまま送る（同じ本文なので 200。引き直すと結果が替わる時も 409 にしない。出力では「前に送った本文」）。2 度打っても 1 行。
+  - 送りの結果: 足した（201）・同じ（200）・断られた（`work-refused.jsonl` に残す）・送らなかった（`by` のアクターを castlist がまだ知らない 400 の ref-not-found と 5xx。控えには残さないので、打ち直す）。castlist が応えない・混んでいる（503）・仕事の口を持たない版なら、そこで止めて終了コード 1（どれかを出す。打ち直せばよい）。
+  - 出力: 種類ごとの数と `by` の引き方（前に送った本文・記録の session・起こしで引けた・時刻で引けた・決まらない・見つからない）、外した数、生きた送りが諦めた行の数、送りの結果。`--dry-run` は、castlist を GET だけで読んで `by` を引くまでで、送らず、`work/backfill.jsonc` も書かない。
 
 ### 監査の検索を読む
 
