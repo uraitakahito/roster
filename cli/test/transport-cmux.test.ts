@@ -3,19 +3,37 @@ import type { Exec, ExecResult } from '../src/exec.ts';
 import { TpmError } from '../src/skill-sets.ts';
 import { CmuxTransport } from '../src/transport/cmux.ts';
 
-/** 打たれた命令を覚え、引数の頭が合う答えを返す偽の exec。 */
-function fake(answers: [prefix: string, result: Partial<ExecResult> | (() => Partial<ExecResult>)][]) {
-  const calls: { args: string[], input?: string }[] = [];
-  const exec: Exec = (cmd, args, options) => {
+/**
+ * 打たれた命令を覚え、引数の頭が合う答えを返す偽の exec。時計と待ちも偽物にする（答えの took の分だけ時計が進む）。
+ * retry: false で、打ち直さない形（roster banner）にする。
+ */
+function fake(answers: [prefix: string, result: (Partial<ExecResult> & { took?: number }) | (() => Partial<ExecResult> & { took?: number })][], options: { retry?: boolean } = {}) {
+  const calls: { args: string[], timeout?: number }[] = [];
+  const waits: number[] = [];
+  let clock = 0;
+  const exec: Exec = (cmd, args, execOptions) => {
     expect(cmd).toBe('cmux');
-    calls.push({ args, ...(options?.input === undefined ? {} : { input: options.input }) });
+    calls.push({ args, ...(execOptions?.timeout === undefined ? {} : { timeout: execOptions.timeout }) });
     const line = args.join(' ');
     const hit = answers.find(([prefix]) => line.startsWith(prefix));
-    const result = typeof hit?.[1] === 'function' ? hit[1]() : hit?.[1];
+    const { took = 30, ...result } = (typeof hit?.[1] === 'function' ? hit[1]() : hit?.[1]) ?? {};
+    clock += took;
     return { status: 0, stdout: '', stderr: '', ...result };
   };
-  return { exec, calls, transport: new CmuxTransport(exec) };
+  const sleep = (ms: number): void => {
+    waits.push(ms);
+    clock += ms;
+  };
+  const transport = new CmuxTransport(exec, { ...options, now: () => clock, sleep });
+  return { exec, calls, waits, transport };
 }
+const timedOut = { status: 1, stderr: 'Error: Command timed out' };
+const refused = { status: 1, stderr: 'Failed to connect to socket at ~/.local/state/cmux/cmux.sock (Connection refused, errno 61)' };
+/** 初めの n 回だけ落ちる答え。 */
+const failing = (n: number, failure: Partial<ExecResult> & { took?: number }, success: Partial<ExecResult> = {}) => {
+  let count = 0;
+  return () => (count++ < n ? failure : success);
+};
 const json = (value: unknown): Partial<ExecResult> => ({ stdout: JSON.stringify(value) });
 
 describe('CmuxTransport', () => {
@@ -128,5 +146,81 @@ describe('CmuxTransport', () => {
   test('cmux が失敗したら、命令と出力を添えた TpmError', () => {
     const { transport } = fake([['workspace close', { status: 1, stderr: 'Error: Workspace ref not found: workspace:999\n' }]]);
     expect(() => transport.close('workspace:999')).toThrow(/cmux workspace close workspace:999 --force が失敗しました（1）: Error: Workspace ref not found/);
+  });
+
+  describe('時間切れ・接続の拒否の打ち直し（R20 (b)）', () => {
+    test('時間切れの後に、2 秒を空けて打ち直して通る', () => {
+      const { transport, calls, waits } = fake([['--json workspace list', failing(1, timedOut, json({ workspaces: [] }))]]);
+      expect(transport.seats()).toEqual([]);
+      expect(calls).toHaveLength(2);
+      expect(waits).toEqual([2_000]);
+    });
+
+    test('打ち直す呼びには 10 秒の上限を渡す', () => {
+      const { transport, calls } = fake([]);
+      transport.setStatus('wait', '作業中: 読む');
+      expect(calls[0]?.timeout).toBe(10_000);
+    });
+
+    test('上限で切られた（timedOut の印）時も打ち直す', () => {
+      const { transport, calls } = fake([['set-status', failing(1, { status: 124, stderr: '10000 ミリ秒を過ぎたので切りました（ETIMEDOUT）', timedOut: true, took: 10_000 })]]);
+      transport.setStatus('wait', '作業中: 読む');
+      expect(calls).toHaveLength(2);
+    });
+
+    test('拒否が続くと 3 度で止まり、誤りの文に回数が出る', () => {
+      const { transport, calls, waits } = fake([['--json identify', refused]]);
+      expect(() => transport.whoami()).toThrow(/Connection refused.*（3 度打ちました）/);
+      expect(calls).toHaveLength(3);
+      expect(waits).toEqual([2_000, 5_000]);
+    });
+
+    test('ほかの誤りと、cmux が無い（ENOENT）時は打ち直さない', () => {
+      const missing = fake([['--json identify', { status: 127, stderr: 'spawnSync cmux ENOENT' }]]);
+      expect(() => missing.transport.whoami()).toThrow(TpmError);
+      expect(missing.calls).toHaveLength(1);
+      const unknown = fake([['workspace rename', { status: 1, stderr: 'Error: Workspace ref not found' }]]);
+      expect(() => unknown.transport.relabel('workspace:9', { title: 't' })).toThrow(/が失敗しました（1）: Error: Workspace ref not found$/);
+      expect(unknown.calls.filter(c => c.args[1] === 'rename')).toHaveLength(1);
+    });
+
+    test('create・open・close は、時間切れでは打ち直さず、上限も渡さない', () => {
+      const { transport, calls } = fake([['--json workspace create', timedOut], ['open', timedOut], ['workspace close', timedOut], ['--json identify', json({ caller: { workspace_ref: 'workspace:7' } })]]);
+      expect(() => transport.spawn({ title: 't', cwd: '/w', command: 'c' })).toThrow(TpmError);
+      expect(() => transport.show('https://example.com/a')).toThrow(TpmError);
+      expect(() => transport.close('workspace:12')).toThrow(TpmError);
+      const once = calls.filter(c => c.args[0] !== '--json' || c.args[1] !== 'identify');
+      expect(once.map(c => c.args.slice(0, 3).join(' '))).toEqual(['--json workspace create', 'open https://example.com/a --workspace', 'workspace close workspace:12']);
+      expect(once.every(c => c.timeout === undefined)).toBe(true);
+    });
+
+    test('create・close は、接続の拒否なら打ち直す（cmux に届いていない）', () => {
+      const { transport, calls } = fake([['--json workspace create', failing(1, refused, json({ workspace_ref: 'workspace:12' }))], ['workspace close', failing(2, refused)]]);
+      expect(transport.spawn({ title: 't', cwd: '/w', command: 'c' })).toBe('workspace:12');
+      transport.close('workspace:12');
+      expect(calls).toHaveLength(5);
+    });
+
+    test('時間切れが続くと、見込みが 30 秒を越える 3 度目は打たない', () => {
+      // 10 秒の時間切れ → 2 秒待つ → 10 秒の時間切れ。3 度目は 10＋2＋10＋5＋10＝37 秒になるので打たない。
+      const { transport, calls, waits } = fake([['set-status', { ...timedOut, took: 10_000 }]]);
+      expect(() => transport.setStatus('wait', 'x')).toThrow(/（2 度打ちました）/);
+      expect(calls).toHaveLength(2);
+      expect(waits).toEqual([2_000]);
+    });
+
+    test('期限は 1 process に 1 つ: 2 つ目の呼びは、1 つ目が使った残りしか打ち直さない', () => {
+      const { transport, calls } = fake([['set-status', { ...timedOut, took: 10_000 }]]);
+      expect(() => transport.setStatus('wait', 'x')).toThrow(TpmError);
+      expect(() => transport.setStatus('model', 'y')).toThrow(/が失敗しました（1）: Error: Command timed out$/);
+      expect(calls).toHaveLength(3);
+    });
+
+    test('retry: false（roster banner の hook）は打ち直さず、上限も渡さない', () => {
+      const { transport, calls, waits } = fake([['--json workspace list', timedOut]], { retry: false });
+      expect(() => transport.seatsById()).toThrow(TpmError);
+      expect(calls).toEqual([{ args: ['--json', 'workspace', 'list', '--id-format', 'both'] }]);
+      expect(waits).toEqual([]);
+    });
   });
 });

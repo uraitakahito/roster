@@ -305,6 +305,19 @@ Auditor（監査の担当。Product Manager が起こす `Audit` の席）だけ
 - 設定に書かれていない環境で、並べて動いている担当やほかの人が困りそうな物を変えるときも、先に【ask-tpm】を送る。
 - 手元で image を build する builder（環境 `builder`。container の名は `buildkit`）は、どの担当も使う。`container build` はそのまま打つ（builder が止まっていれば build が起こす）。build に `-c`・`-m`・`--ssh`・`--dns…` を付けない（動いている builder を作り直し、ほかの担当の build が落ちる。guard はこれを止められない）。要るなら【ask-devops】。
 
+### 機械の負荷（重い試し）
+
+roster を動かす機械は 1 つで、どの project の席もその上で動く。重い試しが重なると load が上がり、連携の道具（cmux）が答えなくなって、みなの席の命令（レビューの判定・頼み）が止まる（2026-12-03 の夜。4 つの席が同時に負荷の試しを流し、10 コアの機械の load が 166 まで上がった。台帳 #885〜#892）。重い試しが問題になるかを判じるのは **DevOps Engineer 担当**（Product Manager の決め。監査 3 の R20）。
+
+- **重い物**: 負荷をかける試し（空回しの process を足す など）・同じ試験や e2e を 3 回より多く続けて回す・試験の並べの数を上げて流す・重い build（Rust の release build・clippy の全体・image の build）。ふつうの `roster push` の確かめと、試験一式の 1 回は入れない（頼まずに流してよい）。
+- **流す前に頼む**: `roster ask devops --what "重い試し: <何を・何分ほど>" --why "<なぜ>"` を送り、答えを待つ。依頼書が重い試しを求めていても同じ。
+- **許しの道**: TPM 担当は**判じずに** DevOps Engineer 担当へ回し（席が居なければ起こす）、DevOps Engineer 担当の答えをそのまま【notify】で返す（担当 →【ask-devops】→ TPM 担当 →【brief】→ DevOps Engineer 担当 →【done】→ TPM 担当 →【notify】→ 担当）。答えは「許す（<時刻> まで）」か「待つ（<時刻> の後に頼み直す）」。待たされたら、その時刻の後に自分で頼み直す（TPM 担当は待たせた頼みを積まない）。
+- **許しの記録**: DevOps Engineer 担当は、許した物を機械に 1 つの file `~/.local/state/roster/load-permits.md`（台帳の folder `ledger/` の隣）に 1 行で書く（担当・project・何を・許した時刻・いつまで）。許す前に、この file と load を読む。席が替わっても、次の席が読んで続ける。いつまでが過ぎた行は、許していない物として読む。
+- **同時に 1 人**: いつまでが過ぎていない行が在れば、新しい頼みは待たせる。DevOps Engineer 担当自身の重い build も、行を書いて 1 人に数える。
+- **load の線**（1 分の load average。`sysctl -n vm.loadavg` の初めの数）: 50 以上なら許さない・始めない。流す間は**流す担当が見て**、80 を越えたらすぐ止め、`roster ask devops` で「止めた・その時の load」を知らせる（DevOps Engineer 担当が行を消す）。早く終えた時は知らせない（行は、いつまでが過ぎれば消えた物と読む）。線の値と重い物の一覧は DevOps Engineer 担当が決め、変える時はこの節を直す。
+- 許しの前に流してしまったら、止めて `roster report incident` で書く（自分の誤り）。
+- roster の命令は、cmux の時間切れ・接続の拒否を、間を空けて 2 度まで打ち直す（1 つの命令で合わせて 30 秒まで）。数秒の揺れは通るが、数分続く落ちは通らない。そうならないように、負荷を上げない。
+
 ## 待つ・見張る
 
 GitHub の側が終わるのを待つ仕事（PR の CI・merge の後の main の workflow・release の tag の push で動いた workflow・GitHub の戻り）は、自分（model）で待たず、見張りの命令 `roster watch` に任せる。待つ間、トークンを使わず、メッセージも届く。

@@ -62,6 +62,7 @@ roster hello
 - `git add -A`・`git add .` は使わない。ファイルを名指して add する。
 - 止める process は、`pgrep -fl '<型>'` で pid と command line を見て、当たった数を確かめてから、その数字を `kill <pid>` に書く（`pkill`・`killall` と pid を名指さない `kill` は guard が止める。台帳 #89）。
 - 動くことを示してから「できた」と言う。試験を流し、要るなら実際に起こして見る。
+- 重い試し（負荷をかける試し・同じ試験や e2e を 3 回より多く回す・並べの数を上げた流し・重い build）は、流す前に `roster ask devops` で許しを取る（protocol.md の「機械の負荷」。ふつうの `roster push` と試験一式の 1 回は頼まない）。
 - 環境（container・サーバーなど）を変える前に、protocol.md の「共有の環境」を見る。自分が変えてよくない環境は、自分では変えず `roster ask devops`。
 - 思わぬ出来事（うその知らせ・行き違い・session の権限で断られた命令・計画と違う公開や削除・自分の誤り）に気づいたら、その場で `roster report incident` で台帳に 1 行書いて続ける（protocol.md の「思わぬ出来事」）。原因は調べなくてよい（調べるのは Auditor。protocol.md の「監査」）。CI・試験・`roster push` の確かめがたまに落ちて流し直した時も、必ず書く（protocol.md の「たまに落ちる試験」。tag は `たまに落ちる試験`）。
 - **レビュー**（protocol.md の「レビュー」）: **PR は、みな merge の前に**、`roster ask review --url <PR の URL> --focus "<見てほしい所>"` で Staff Engineer 担当に頼む（同じ時に出した PR は `--url` を並べて 1 度に。版上げ・CHANGELOG・文書・lock だけなら `--light`）。計画・提案は、置く前に、別の目が要ると見たら（設計の判断がある・戻しにくい・広く触る）頼む。**依頼書に「レビューを受ける」とあれば、計画・提案も必ず頼む。**頼みは TPM 担当を通らず、命令が Staff Engineer 担当の席へじかに届ける（席が無ければ、命令が起こす。起こした席が名乗らなければ、`roster ask tpm` で知らせる）。判定は、席から【review】でじかに届く。レビューのページを読み、指摘を自分で確かめてから扱う（レビューは助言）。**「直すべき」を受けない時だけ、自分で決めず、訳と案を付けて `roster ask tpm … --review <頼みの番号>` で TPM 担当に上げる**（決まるまで、その PR は merge しない。TPM 担当が `roster review allow` で通せば、`roster pr merge` が通る）。PR のレビューを頼んだら、判定が届くまで merge しない。**判定の後に commit を足したら（直し・rebase も）、見直しを頼み（`--light` で足りる）、返ってから merge する**（`roster pr merge` は、席が見た commit と今の head が違えば断る）。

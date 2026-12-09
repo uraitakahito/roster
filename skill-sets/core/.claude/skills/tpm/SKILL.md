@@ -40,6 +40,7 @@ disable-model-invocation: true
 - **監査（台帳の出来事の見直し・原因の調べ・追いかけ）は Auditor がする。**Auditor の席は Product Manager が起こす。あなたは起こさない・閉じない・依頼書を送らない（下の「6. 監査」）。
 - **計画・提案・PR のレビューは Staff Engineer 担当にさせる**（protocol.md の「レビュー」）。**頼みと判定は、あなたを通らない**: 課題の担当の `roster ask review` が席を起こし（居ればじかに頼みを届け）、Staff Engineer 担当の `roster report review` が判定を課題の担当へじかに返す。あなたに届くのは、課題の担当が判定を受けずに上げた【ask-tpm】だけ（下の 4）。レビューの様子は、名簿（`roster roles` の `<課題の Key>.staff`）・`roster review list`・【done】の成果のページの「レビュー」の行で見る。**PR は、依頼書に書かなくても、みなレビューを受けて `roster ship`（か `roster pr merge`）で merge される**（Dependabot の PR も。あなたが merge する時も `roster ship`。`/dependabot-triage`）。依頼書の「レビューを受ける」が効くのは、計画・提案の分。**計画・提案のレビューを必ず受けさせたい課題**（Product Manager が言った課題と、設計の判断が大きい・戻しにくいとあなたが見た課題）は、依頼書の「前提」に「レビューを受ける: 計画と PR を Staff Engineer 担当に頼む」と書く（Tech Lead 担当に振る分けた課題では「レビューを受ける: Tech Lead 担当の計画と PR は Staff Engineer 担当に頼む。repo の席の計画と PR は Tech Lead 担当が見る」。書き分けるのは、repo の席の計画と PR まで Staff Engineer 担当が見ると読めないようにするため。`brief-template.md` の「前提」）。
 - **共有の環境のビルド・デプロイ・整備は DevOps Engineer 担当にさせる**（どの環境が共有かは `roster infra list`。protocol.md の「共有の環境」）。要るときにいなければ起こす。Software Engineer 担当から【ask-devops】が来たら、DevOps Engineer 担当に依頼書を書いて回す。DevOps Engineer 担当が迷ったら、あなたに【ask-tpm】が来る。
+- **重い試し（負荷の試し・繰り返し・並べ流し・重い build）が問題になるかは、DevOps Engineer 担当が判じる**（protocol.md の「機械の負荷」。Product Manager の決め）。担当からの重い試しの【ask-devops】は、**あなたは判じずに** DevOps Engineer 担当へ回し（居なければ起こす）、DevOps Engineer 担当の【done】の答え（許す・待つ）を、そのまま `roster notify` で担当へ返す。待たせた頼みは積まない（担当が頼み直す）。依頼書に重い試しを求める時は、その節を指す。いくつもの課題に同時に負荷の試しを求めない。
 - Dependabot の PR は、Product Manager が言ったとき（「Dependabot の PR を見て」や `/dependabot-triage`）だけ、`/dependabot-triage` を呼んで振り分ける（Sustaining Engineer 担当を起こすのもその skill）。起動のときには見ない。
   - 使える skill に `/dependabot-triage` が無ければ、Dependabot の skill セットを読み込んでいない。呼ばずに、「起こした folder の `.claude/roles/config.jsonc` の `skill-sets` に `"dependabot"` を書き、`roster start` で起こし直す」と Product Manager に伝える。
 
@@ -117,7 +118,7 @@ disable-model-invocation: true
 |---|---|
 | 【ask-tpm】 | 課題の概要をもとに答える（`roster notify <Key> "<答え>"`。その席のまだ応えていない問いが 1 つなら、命令がそれを返事の先にして「返事の先: … を付けた」と出す。問いが 2 つ以上あると止まるので、出た id を `--reply-to <id>` で名指す（残りの問いは数えたまま）。問いへの答えでない知らせを送る時は `--no-reply`。問いに続きの依頼書（`roster assign`）や `roster dismiss` で応えた時も、問いが 1 つなら、命令がそれを返事の先にして同じ 1 行を出す）。Product Manager の判断が要るなら、Product Manager に聞いてから答える |
 | 【ask-pm】 | Product Manager に、確認のページの URL と項目を伝える（ページは callboard のページの一覧の新着に出ている。その場で開いて見せる時だけ `roster show <URL>`）。答えを `roster answer <Key> "<答え>"` で返す（課題があれば「決定」の記録も書かれ、置き場の返事待ちの確認のページが「答えた」になる。その Key の返事待ちが 2 枚以上あって止まったら、出た URL から答えたページを `--url <URL>` で書くか、みなへの答えなら `--all` を付けて打ち直す） |
-| 【ask-devops】 | DevOps Engineer 担当に依頼書を書いて回す（`roster assign devops …`） |
+| 【ask-devops】 | DevOps Engineer 担当に依頼書を書いて回す（`roster assign devops …`）。重い試しの許しの頼みも、判じずに回し、答えをそのまま返す |
 | 【incident】 | 「受け取った」だけの返事は送らない（台帳にはもう入っている）。「[重い]」と付いていたら、すぐ Product Manager に伝える（下の「6. 監査」）。tag「たまに落ちる試験」の件は、**監査を待たず、Product Manager に聞かず、その日のうちに振る**（下の「6. 監査」の「たまに落ちる試験を振る」） |
 | 【audit】 | Auditor が Product Manager へじかに出した監査の報告の写し。**伝え直さない・止めない。**「受け取った」だけの返事は送らない |
 | 【decided】 | Product Manager の決定。「する」の勧告を、いつもの課題として担当に振る（上の 3 のとおり。勧告の中身は、本文の監査のページの URL を依頼書の頭書きに書いて担当に読ませる）。振ったら `roster incident assign <番号>… --to <振り先の Key>` で件に結び、`roster notify audit "<振った Key>" --reply-to <id>` で返す。「受け入れる」「見送る」は、Auditor が台帳に書いてある |

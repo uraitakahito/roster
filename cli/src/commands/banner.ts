@@ -99,7 +99,8 @@ export function bannerHook(input: string, deps: { env: NodeJS.ProcessEnv, exec: 
   const trigger = CATEGORY_TRIGGER[category];
   const id = hook.notification?.workspaceId;
   if (trigger === undefined || id === undefined) return unchanged;
-  const seat = new CmuxTransport(deps.exec).seatsById().get(id);
+  // cmux がこの hook の終わりを待つ（5 秒）ので、打ち直さない。
+  const seat = new CmuxTransport(deps.exec, { retry: false }).seatsById().get(id);
   if (seat === undefined) return unchanged;
   const found = findSeat(deps.env, seat.address, seat.title);
   if (found === undefined) return unchanged;

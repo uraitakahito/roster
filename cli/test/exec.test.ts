@@ -15,6 +15,13 @@ describe('exec', () => {
   });
 
   test('無い命令は status 127', () => {
-    expect(exec('/nope/nope', []).status).toBe(127);
+    const r = exec('/nope/nope', []);
+    expect(r.status).toBe(127);
+    expect(r.timedOut).toBeUndefined();
+  });
+
+  test('timeout を過ぎたら切り、status 124 と timedOut を返す（無い命令の 127 と分ける）', () => {
+    const r = exec('/bin/sh', ['-c', 'sleep 5'], { timeout: 100 });
+    expect(r).toMatchObject({ status: 124, timedOut: true });
   });
 });
