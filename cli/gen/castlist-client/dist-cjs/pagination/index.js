@@ -20,3 +20,4 @@ __exportStar(require("./ListActorsPaginator"), exports);
 __exportStar(require("./ListEventsPaginator"), exports);
 __exportStar(require("./ListSettingsPaginator"), exports);
 __exportStar(require("./ListUsagePaginator"), exports);
+__exportStar(require("./ListWorkPaginator"), exports);

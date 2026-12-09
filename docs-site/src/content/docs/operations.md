@@ -282,6 +282,7 @@ cd </your/workspace>
   - 抜けていないかを見る: `roster castlist usage-check`（窓の既定は 31 日前〜1 時間前。読むだけ）。「合わないアクター」が出たら、`roster castlist usage`（まだ送っていないアクターをみな送る。上限なし）の後に、もう 1 度。それでも合わなければ `roster report incident` で台帳に挙げる。
   - castlist が止まっていた間・古い版の間の分は、起きた後の片付けで送られる。ただし session の記録は Claude Code が 30 日で消すので、その前に送られていない分は戻らない。
   - castlist が断った行は、状態の folder の `usage-refused.jsonl` に残る（`usage-check` が数を出す）。
+- **仕事の出来事**（castlist 3.1.0 から）: `roster report review`・`done`・`merged`・`incident` が castlist の仕事の表に 1 行送る（[担当のあいだの決まり](/protocol/#仕事の出来事)）。人の手は要らない。送れなかった行は状態の folder の `work/pending.jsonc` に残り、TPM 担当の 1 時間に 1 度の片付けと `roster castlist usage` が送り直す。castlist が断った行は `work-refused.jsonl` に残る。
 
 ## ページの置き場（artifact-shelf）
 

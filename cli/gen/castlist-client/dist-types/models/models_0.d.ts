@@ -273,7 +273,7 @@ export interface Setting {
  */
 export interface Event {
     /**
-     * 送り手が付ける id（出来事・線・model と effort・トークンの使用量）: 空白の無い ASCII の印字できる字で 128 字まで。
+     * 送り手が付ける id（出来事・線・model と effort・トークンの使用量・仕事の出来事）: 空白の無い ASCII の印字できる字で 128 字まで。
      * @public
      */
     id: string | undefined;
@@ -311,7 +311,7 @@ export interface Event {
  */
 export interface Link {
     /**
-     * 送り手が付ける id（出来事・線・model と effort・トークンの使用量）: 空白の無い ASCII の印字できる字で 128 字まで。
+     * 送り手が付ける id（出来事・線・model と effort・トークンの使用量・仕事の出来事）: 空白の無い ASCII の印字できる字で 128 字まで。
      * @public
      */
     id: string | undefined;
@@ -911,7 +911,7 @@ export interface ListEventsInput {
  */
 export interface EventRow {
     /**
-     * 送り手が付ける id（出来事・線・model と effort・トークンの使用量）: 空白の無い ASCII の印字できる字で 128 字まで。
+     * 送り手が付ける id（出来事・線・model と effort・トークンの使用量・仕事の出来事）: 空白の無い ASCII の印字できる字で 128 字まで。
      * @public
      */
     id: string | undefined;
@@ -1336,6 +1336,174 @@ export interface ListUsageOutput {
 /**
  * @public
  */
+export interface ListWorkInput {
+    /**
+     * 起きた時刻（`occurredAt`）の窓の始め（含む）。
+     * @public
+     */
+    from: Date | undefined;
+    /**
+     * 起きた時刻（`occurredAt`）の窓の終わり（含まない）。`from` から 31 日まで。
+     * @public
+     */
+    to: Date | undefined;
+    /**
+     * ラベル（`鍵:値`）。重ねれば、どれも持つアクターの行。
+     * @public
+     */
+    label?: string[] | undefined;
+    /**
+     * そのアクターの行。
+     * @public
+     */
+    actorId?: string | undefined;
+    /**
+     * その種類の行。
+     * @public
+     */
+    kind?: string | undefined;
+    /**
+     * 1 頁の数（既定 100）。
+     * @public
+     */
+    maxResults?: number | undefined;
+    /**
+     * 前の答えの `nextToken`。
+     * @public
+     */
+    nextToken?: string | undefined;
+}
+/**
+ * 仕事の出来事の行に出てきたアクター（id・名・ラベル）。
+ * @public
+ */
+export interface WorkActor {
+    /**
+     * アクターの id（castlist が出す UUID v7 の字。小文字の 16 進）。
+     * @public
+     */
+    id: string | undefined;
+    /**
+     * `<接頭辞>.<番号>`。
+     * @public
+     */
+    name: string | undefined;
+    /**
+     * ラベル（JSON の鍵の順は決まらない）。
+     * @public
+     */
+    labels: Record<string, string> | undefined;
+}
+/**
+ * 仕事の出来事の 1 行（欄は WorkFields）。
+ * @public
+ */
+export interface Work {
+    /**
+     * 送り手の id。
+     * @public
+     */
+    id: string | undefined;
+    /**
+     * アクターの id（castlist が出す UUID v7 の字。小文字の 16 進）。
+     * @public
+     */
+    actorId: string | undefined;
+    /**
+     * 出し手。
+     * @public
+     */
+    issuer: string | undefined;
+    /**
+     * 仕事の出来事の種類（4 種）: `review`（レビューを返した）・`done`（仕事を終えた）・`merged`（merge した）・`incident`（台帳の件を起こした）。
+     * @public
+     */
+    kind: string | undefined;
+    /**
+     * 出来事の起きた時刻（ミリ秒まで）。
+     * @public
+     */
+    occurredAt: Date | undefined;
+    /**
+     * 課題の Key。
+     * @public
+     */
+    key: string | undefined;
+    /**
+     * レビューの答え（`review` の行だけ）。
+     * @public
+     */
+    verdict?: string | undefined;
+    /**
+     * 何回目のレビューか（`review` の行で、送られた時だけ）。
+     * @public
+     */
+    round?: number | undefined;
+    /**
+     * 軽いレビューか（`review` の行で、送られた時だけ）。
+     * @public
+     */
+    light?: boolean | undefined;
+    /**
+     * 出来事の先の URL（`review`・`merged` の行で、送られた時だけ）。
+     * @public
+     */
+    target?: string | undefined;
+    /**
+     * `target` の種類（送られた時だけ）。
+     * @public
+     */
+    targetKind?: string | undefined;
+    /**
+     * 件の種類（`incident` の行だけ）。
+     * @public
+     */
+    incidentType?: string | undefined;
+    /**
+     * 件の印（`incident` の行で、送られた時だけ。送られた並び）。
+     * @public
+     */
+    tags?: string[] | undefined;
+    /**
+     * 時刻（RFC 3339）。
+     * @public
+     */
+    sentAt: Date | undefined;
+    /**
+     * 時刻（RFC 3339）。
+     * @public
+     */
+    receivedAt: Date | undefined;
+    clockSkew: boolean | undefined;
+}
+/**
+ * @public
+ */
+export interface ListWorkOutput {
+    /**
+     * 読み始める前の castlist の時刻。
+     * @public
+     */
+    asOf: Date | undefined;
+    /**
+     * 受けた順。
+     * @public
+     */
+    work: Work[] | undefined;
+    /**
+     * この頁の行に出てきたアクターを 1 度ずつ（行に初めて出た順）。
+     * @public
+     */
+    actors: WorkActor[] | undefined;
+    /**
+     * 次の頁の印。終わりなら無い。
+     * @public
+     */
+    nextToken?: string | undefined;
+}
+/**
+ * @public
+ */
 export interface PutEventInput {
     /**
      * 送り手の決める id。
@@ -1378,7 +1546,7 @@ export interface PutEventInput {
  */
 export interface PutEventOutput {
     /**
-     * 送り手が付ける id（出来事・線・model と effort・トークンの使用量）: 空白の無い ASCII の印字できる字で 128 字まで。
+     * 送り手が付ける id（出来事・線・model と effort・トークンの使用量・仕事の出来事）: 空白の無い ASCII の印字できる字で 128 字まで。
      * @public
      */
     id: string | undefined;
@@ -1457,7 +1625,7 @@ export interface PutLinkInput {
  */
 export interface PutLinkOutput {
     /**
-     * 送り手が付ける id（出来事・線・model と effort・トークンの使用量）: 空白の無い ASCII の印字できる字で 128 字まで。
+     * 送り手が付ける id（出来事・線・model と effort・トークンの使用量・仕事の出来事）: 空白の無い ASCII の印字できる字で 128 字まで。
      * @public
      */
     id: string | undefined;
@@ -1866,6 +2034,168 @@ export interface PutUsageOutput {
      * @public
      */
     totalInputTokens?: number | undefined;
+}
+/**
+ * @public
+ */
+export interface PutWorkInput {
+    /**
+     * 送り手の決める id。
+     * @public
+     */
+    workId: string | undefined;
+    /**
+     * 出し手。`by` は出し手の中で引く。
+     * @public
+     */
+    issuer: string | undefined;
+    /**
+     * 仕事をしたアクター（鍵の付随する id）。
+     * @public
+     */
+    by: string | undefined;
+    /**
+     * 出来事の種類（`review`・`done`・`merged`・`incident`）。
+     * @public
+     */
+    kind: string | undefined;
+    /**
+     * 出来事の起きた時刻（送り手の時計）。castlist の受けた時刻より 5 分を越えて後にしない。
+     * @public
+     */
+    occurredAt: Date | undefined;
+    /**
+     * 課題の Key（例 `t-ytmq`）。
+     * @public
+     */
+    key: string | undefined;
+    /**
+     * レビューの答え。`kind` が `review` の時に要り、ほかでは付けない。
+     * @public
+     */
+    verdict?: string | undefined;
+    /**
+     * 何回目のレビューか（1 から）。`kind` が `review` の時だけ。
+     * @public
+     */
+    round?: number | undefined;
+    /**
+     * 軽いレビューか。`kind` が `review` の時だけ。
+     * @public
+     */
+    light?: boolean | undefined;
+    /**
+     * 出来事の先の URL（レビューしたページ・PR など）。`kind` が `review`・`merged` の時だけ。
+     * @public
+     */
+    target?: string | undefined;
+    /**
+     * `target` の種類（`page`・`pr`）。`target` と一緒にだけ。
+     * @public
+     */
+    targetKind?: string | undefined;
+    /**
+     * 件の種類。`kind` が `incident` の時に要り、ほかでは付けない。
+     * @public
+     */
+    incidentType?: string | undefined;
+    /**
+     * 件の印。`kind` が `incident` の時だけ。並びは送られたまま残す。
+     * @public
+     */
+    tags?: string[] | undefined;
+    /**
+     * 送り手の時刻。
+     * @public
+     */
+    sentAt: Date | undefined;
+}
+/**
+ * 仕事の出来事の欄（PutWork の答えと、ListWork の行で同じ形）。付けなかった欄は無い。
+ * @public
+ */
+export interface PutWorkOutput {
+    /**
+     * 送り手の id。
+     * @public
+     */
+    id: string | undefined;
+    /**
+     * アクターの id（castlist が出す UUID v7 の字。小文字の 16 進）。
+     * @public
+     */
+    actorId: string | undefined;
+    /**
+     * 出し手。
+     * @public
+     */
+    issuer: string | undefined;
+    /**
+     * 仕事の出来事の種類（4 種）: `review`（レビューを返した）・`done`（仕事を終えた）・`merged`（merge した）・`incident`（台帳の件を起こした）。
+     * @public
+     */
+    kind: string | undefined;
+    /**
+     * 出来事の起きた時刻（ミリ秒まで）。
+     * @public
+     */
+    occurredAt: Date | undefined;
+    /**
+     * 課題の Key。
+     * @public
+     */
+    key: string | undefined;
+    /**
+     * レビューの答え（`review` の行だけ）。
+     * @public
+     */
+    verdict?: string | undefined;
+    /**
+     * 何回目のレビューか（`review` の行で、送られた時だけ）。
+     * @public
+     */
+    round?: number | undefined;
+    /**
+     * 軽いレビューか（`review` の行で、送られた時だけ）。
+     * @public
+     */
+    light?: boolean | undefined;
+    /**
+     * 出来事の先の URL（`review`・`merged` の行で、送られた時だけ）。
+     * @public
+     */
+    target?: string | undefined;
+    /**
+     * `target` の種類（送られた時だけ）。
+     * @public
+     */
+    targetKind?: string | undefined;
+    /**
+     * 件の種類（`incident` の行だけ）。
+     * @public
+     */
+    incidentType?: string | undefined;
+    /**
+     * 件の印（`incident` の行で、送られた時だけ。送られた並び）。
+     * @public
+     */
+    tags?: string[] | undefined;
+    /**
+     * 時刻（RFC 3339）。
+     * @public
+     */
+    sentAt: Date | undefined;
+    /**
+     * 時刻（RFC 3339）。
+     * @public
+     */
+    receivedAt: Date | undefined;
+    clockSkew: boolean | undefined;
+    /**
+     * 新しく足せば 201、同じ id で同じ本文なら 200。
+     * @public
+     */
+    status: number | undefined;
 }
 /**
  * 頼んだ model と effort。

@@ -70,6 +70,7 @@ class Ledger {
   private links: Link[] = [];
   private settings: Setting[] = [];
   private usage: Record<string, unknown>[] = [];
+  private work: Record<string, unknown>[] = [];
 
   constructor(now: string) {
     this.now = now;
@@ -92,7 +93,7 @@ class Ledger {
     const q = new Query(seen.query);
     const ok = (body: unknown, status = 200): NextAnswer => ({ status, body });
     if (method === 'GET') {
-      if (path === '/healthz') return ok({ status: 'ok', version: '3.0.0', now: this.now });
+      if (path === '/healthz') return ok({ status: 'ok', version: '3.1.0', now: this.now });
       if (path === '/api/actors') return ok(this.searchActors(q));
       if (path === '/api/settings') return ok(this.searchSettings(q));
       if (path === '/api/events') return ok(this.searchEvents(q));
@@ -110,6 +111,8 @@ class Ledger {
     if (method === 'POST' && path === '/api/actors') return this.register(body);
     const usage = /^\/api\/usage\/(.+)$/.exec(path);
     if (method === 'PUT' && usage !== null) return this.putUsage(decodeURIComponent(usage[1] ?? ''), body, seen.text);
+    const work = /^\/api\/work\/(.+)$/.exec(path);
+    if (method === 'PUT' && work !== null) return this.putWork(decodeURIComponent(work[1] ?? ''), body, seen.text);
     const put = /^\/api\/(events|links|settings)\/(.+)$/.exec(path);
     if (method === 'PUT' && put !== null) return this.put(put[1] as 'events' | 'links' | 'settings', decodeURIComponent(put[2] ?? ''), body, seen.text);
     return { status: 404, type: 'UnknownOperationException', body: '知らない道' };
@@ -216,6 +219,43 @@ class Ledger {
     const added = { seq: this.seq += 1, id, actorId, ...rest, fromAt, toAt, sentAt: iso(b.sentAt), receivedAt: this.now, clockSkew: false };
     this.usage.push(added);
     this.puts.set(key, text);
+    return { status: 201, body: without(added, 'seq') };
+  }
+
+  /**
+   * 仕事の出来事の 1 行（PutWork。3.1.0 から）。本物と同じ順に見る: 種類ごとの欄の決まり（400）→ 同じ id（同じ本文は 200・違えば 409）→ by を引く（引けなければ ref-not-found の 400）→ 201。
+   */
+  private putWork(id: string, b: Record<string, unknown>, raw: string | undefined): NextAnswer {
+    const kind = String(b.kind);
+    const allowed: Record<string, { need: string[], may: string[] }> = {
+      review: { need: ['verdict'], may: ['round', 'light', 'target', 'targetKind'] },
+      done: { need: [], may: [] },
+      merged: { need: [], may: ['target', 'targetKind'] },
+      incident: { need: ['incidentType'], may: ['tags'] },
+    };
+    const rule = allowed[kind] ?? bad(`kind は review・done・merged・incident のどれか（${kind}）`);
+    const optional = ['verdict', 'round', 'light', 'target', 'targetKind', 'incidentType', 'tags'];
+    for (const name of rule.need) if (b[name] === undefined) bad(`${kind} に ${name} が要る`);
+    for (const name of optional) if (b[name] !== undefined && !rule.need.includes(name) && !rule.may.includes(name)) bad(`${kind} に ${name} は付けない`);
+    if (b.targetKind !== undefined && b.target === undefined) bad('targetKind は target と一緒にだけ');
+    if (b.verdict !== undefined && !['approve', 'concerns', 'reject', 'not-assessed'].includes(textOf(b.verdict))) bad('verdict が決まりの外');
+    if (b.targetKind !== undefined && !['page', 'pr'].includes(textOf(b.targetKind))) bad('targetKind が決まりの外');
+    if (b.incidentType !== undefined && !['reliability', 'safety', 'efficiency'].includes(textOf(b.incidentType))) bad('incidentType が決まりの外');
+    if (b.round !== undefined && Number(b.round) < 1) bad('round は 1 以上');
+    if (b.tags !== undefined && (!Array.isArray(b.tags) || b.tags.length === 0)) bad('tags は 1 個以上');
+    if (textOf(b.key) === '' || b.occurredAt === undefined) bad('key と occurredAt が要る');
+    const key = `work ${id}`;
+    if (this.puts.has(key)) {
+      if (this.puts.get(key) !== raw) throw new Refusal(409, 'Conflict', '同じ id で本文が違う');
+      return { status: 200, body: without(this.work.find(r => r.id === id) ?? {}, 'seq') };
+    }
+    const issuer = textOf(b.issuer);
+    const actorId = this.keys.get(`${issuer} ${String(b.by)}`) ?? bad(`by のアクター（${String(b.by)}）が、出し手 ${issuer} の鍵の付随する id に無い`);
+    const iso = (v: unknown): string => typeof v === 'number' ? new Date(v * 1000).toISOString() : new Date(String(v)).toISOString();
+    const rest = Object.fromEntries(Object.entries(b).filter(([k]) => k !== 'by'));
+    const added = { seq: this.seq += 1, id, actorId, ...rest, occurredAt: iso(b.occurredAt), sentAt: iso(b.sentAt), receivedAt: this.now, clockSkew: false };
+    this.work.push(added);
+    this.puts.set(key, raw);
     return { status: 201, body: without(added, 'seq') };
   }
 

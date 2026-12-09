@@ -47,6 +47,7 @@ import {
   ListSettingsCommand,
 } from "./commands/ListSettingsCommand";
 import { type ListUsageCommandInput, type ListUsageCommandOutput, ListUsageCommand } from "./commands/ListUsageCommand";
+import { type ListWorkCommandInput, type ListWorkCommandOutput, ListWorkCommand } from "./commands/ListWorkCommand";
 import { type PutEventCommandInput, type PutEventCommandOutput, PutEventCommand } from "./commands/PutEventCommand";
 import { type PutLinkCommandInput, type PutLinkCommandOutput, PutLinkCommand } from "./commands/PutLinkCommand";
 import {
@@ -55,6 +56,7 @@ import {
   PutSettingCommand,
 } from "./commands/PutSettingCommand";
 import { type PutUsageCommandInput, type PutUsageCommandOutput, PutUsageCommand } from "./commands/PutUsageCommand";
+import { type PutWorkCommandInput, type PutWorkCommandOutput, PutWorkCommand } from "./commands/PutWorkCommand";
 import {
   type RegisterActorCommandInput,
   type RegisterActorCommandOutput,
@@ -69,6 +71,7 @@ import { paginateListActors } from "./pagination/ListActorsPaginator";
 import { paginateListEvents } from "./pagination/ListEventsPaginator";
 import { paginateListSettings } from "./pagination/ListSettingsPaginator";
 import { paginateListUsage } from "./pagination/ListUsagePaginator";
+import { paginateListWork } from "./pagination/ListWorkPaginator";
 
 const commands = {
   GetActorCommand,
@@ -82,10 +85,12 @@ const commands = {
   ListEventsCommand,
   ListSettingsCommand,
   ListUsageCommand,
+  ListWorkCommand,
   PutEventCommand,
   PutLinkCommand,
   PutSettingCommand,
   PutUsageCommand,
+  PutWorkCommand,
   RegisterActorCommand,
   ResolveActorsCommand,
 };
@@ -94,6 +99,7 @@ const paginators = {
   paginateListEvents,
   paginateListSettings,
   paginateListUsage,
+  paginateListWork,
 };
 
 /**
@@ -298,6 +304,23 @@ export interface Castlist {
   ): void;
 
   /**
+   * @see {@link ListWorkCommand}
+   */
+  listWork(
+    args: ListWorkCommandInput,
+    options?: CastlistRequestOptions
+  ): Promise<ListWorkCommandOutput>;
+  listWork(
+    args: ListWorkCommandInput,
+    cb: (err: any, data?: ListWorkCommandOutput) => void
+  ): void;
+  listWork(
+    args: ListWorkCommandInput,
+    options: CastlistRequestOptions,
+    cb: (err: any, data?: ListWorkCommandOutput) => void
+  ): void;
+
+  /**
    * @see {@link PutEventCommand}
    */
   putEvent(
@@ -363,6 +386,23 @@ export interface Castlist {
     args: PutUsageCommandInput,
     options: CastlistRequestOptions,
     cb: (err: any, data?: PutUsageCommandOutput) => void
+  ): void;
+
+  /**
+   * @see {@link PutWorkCommand}
+   */
+  putWork(
+    args: PutWorkCommandInput,
+    options?: CastlistRequestOptions
+  ): Promise<PutWorkCommandOutput>;
+  putWork(
+    args: PutWorkCommandInput,
+    cb: (err: any, data?: PutWorkCommandOutput) => void
+  ): void;
+  putWork(
+    args: PutWorkCommandInput,
+    options: CastlistRequestOptions,
+    cb: (err: any, data?: PutWorkCommandOutput) => void
   ): void;
 
   /**
@@ -442,6 +482,17 @@ export interface Castlist {
     args: ListUsageCommandInput,
     paginationConfig?: Omit<PaginationConfiguration, "client">
   ): Paginator<ListUsageCommandOutput>;
+
+  /**
+   * @see {@link ListWorkCommand}
+   * @param args - command input.
+   * @param paginationConfig - optional pagination config.
+   * @returns AsyncIterable of {@link ListWorkCommandOutput}.
+   */
+  paginateListWork(
+    args: ListWorkCommandInput,
+    paginationConfig?: Omit<PaginationConfiguration, "client">
+  ): Paginator<ListWorkCommandOutput>;
 }
 
 /**

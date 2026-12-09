@@ -49,6 +49,9 @@ const _LSO = "ListSettingsOutput";
 const _LU = "ListUsage";
 const _LUI = "ListUsageInput";
 const _LUO = "ListUsageOutput";
+const _LW = "ListWork";
+const _LWI = "ListWorkInput";
+const _LWO = "ListWorkOutput";
 const _Li = "Links";
 const _NF = "NotFound";
 const _PE = "PutEvent";
@@ -64,6 +67,9 @@ const _PTL = "PayloadTooLarge";
 const _PU = "PutUsage";
 const _PUI = "PutUsageInput";
 const _PUO = "PutUsageOutput";
+const _PW = "PutWork";
+const _PWI = "PutWorkInput";
+const _PWO = "PutWorkOutput";
 const _R = "Resolution";
 const _RA = "RegisterActor";
 const _RAI = "RegisterActorInput";
@@ -89,6 +95,10 @@ const _Us = "Usage";
 const _VE = "ValidationException";
 const _VEF = "ValidationExceptionField";
 const _VEFL = "ValidationExceptionFieldList";
+const _W = "Work";
+const _WA = "WorkActor";
+const _WAo = "WorkActors";
+const _WR = "WorkRows";
 const _a = "at";
 const _aF = "activeFrom";
 const _aI = "actorId";
@@ -138,9 +148,11 @@ const _i = "issuer";
 const _iCMU = "inputCostMicroUsd";
 const _iK = "isKey";
 const _iT = "inputTokens";
+const _iTn = "incidentType";
 const _id = "id";
 const _in = "inferred";
 const _k = "kind";
+const _ke = "key";
 const _l = "labels";
 const _lB = "launchedBy";
 const _lEA = "lastExitedAt";
@@ -149,6 +161,7 @@ const _lI = "linksIn";
 const _lIi = "linkId";
 const _lO = "linksOut";
 const _la = "label";
+const _li = "light";
 const _m = "message";
 const _mR = "maxResults";
 const _mi = "mismatch";
@@ -159,6 +172,7 @@ const _nT = "nextToken";
 const _no = "nodes";
 const _now = "now";
 const _o = "order";
+const _oA = "occurredAt";
 const _oCMU = "outputCostMicroUsd";
 const _oT = "outputTokens";
 const _p = "present";
@@ -170,6 +184,7 @@ const _rA = "receivedAt";
 const _re = "ref";
 const _ref = "refs";
 const _res = "results";
+const _ro = "round";
 const _s = "smithy.ts.sdk.synthetic.ai.castlist";
 const _sA = "sentAt";
 const _sI = "settingId";
@@ -186,6 +201,9 @@ const _sta = "status";
 const _t = "type";
 const _tA = "toAt";
 const _tIT = "totalInputTokens";
+const _tK = "targetKind";
+const _ta = "target";
+const _tag = "tags";
 const _ti = "time";
 const _to = "to";
 const _u = "url";
@@ -193,7 +211,10 @@ const _uI = "usageId";
 const _us = "usage";
 const _v = "value";
 const _ve = "version";
+const _ver = "verdict";
+const _w = "work";
 const _wFR = "webFetchRequests";
+const _wI = "workId";
 const _wSR = "webSearchRequests";
 const n0 = "ai.common";
 const n1 = "smithy.framework";
@@ -428,6 +449,16 @@ export var ListUsageOutput$: StaticStructureSchema = [3, n2, _LUO,
   [_aO, _us, _act, _nT],
   [5, () => UsageRows, () => UsageActors, 0], 3
 ];
+export var ListWorkInput$: StaticStructureSchema = [3, n2, _LWI,
+  0,
+  [_f, _to, _la, _aI, _k, _mR, _nT],
+  [[5, { [_hQ]: _f }], [5, { [_hQ]: _to }], [64 | 0, { [_hQ]: _la }], [0, { [_hQ]: _aI }], [0, { [_hQ]: _k }], [1, { [_hQ]: _mR }], [0, { [_hQ]: _nT }]], 2
+];
+export var ListWorkOutput$: StaticStructureSchema = [3, n2, _LWO,
+  0,
+  [_aO, _w, _act, _nT],
+  [5, () => WorkRows, () => WorkActors, 0], 3
+];
 export var PutEventInput$: StaticStructureSchema = [3, n2, _PEI,
   0,
   [_eI, _i, _by, _t, _sA, _d],
@@ -467,6 +498,16 @@ export var PutUsageOutput$: StaticStructureSchema = [3, n2, _PUO,
   0,
   [_id, _aI, _mo, _sp, _sT, _fA, _tA, _aRC, _iT, _oT, _cRT, _cWT, _cWTa, _wSR, _wFR, _cMU, _pTIT, _bu, _sA, _rA, _cS, _sta, _ag, _iCMU, _oCMU, _cRCMU, _cWCMU, _cWCMUa, _tIT],
   [0, 0, 0, 0, 0, 5, 5, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, () => UsageBuckets, 5, 5, 2, [1, 32], 0, 1, 1, 1, 1, 1, 1], 22
+];
+export var PutWorkInput$: StaticStructureSchema = [3, n2, _PWI,
+  0,
+  [_wI, _i, _by, _k, _oA, _ke, _sA, _ver, _ro, _li, _ta, _tK, _iTn, _tag],
+  [[0, 1], 0, 0, 0, 5, 0, 5, 0, 1, 2, 0, 0, 0, 64 | 0], 7
+];
+export var PutWorkOutput$: StaticStructureSchema = [3, n2, _PWO,
+  0,
+  [_id, _aI, _i, _k, _oA, _ke, _sA, _rA, _cS, _sta, _ver, _ro, _li, _ta, _tK, _iTn, _tag],
+  [0, 0, 0, 0, 5, 0, 5, 5, 2, [1, 32], 0, 1, 2, 0, 0, 0, 64 | 0], 10
 ];
 export var RegisterActorInput$: StaticStructureSchema = [3, n2, _RAI,
   0,
@@ -528,6 +569,16 @@ export var UsageBucket$: StaticStructureSchema = [3, n2, _UB,
   [_buc, _aRC, _cMU],
   [1, 1, 1], 3
 ];
+export var Work$: StaticStructureSchema = [3, n2, _W,
+  0,
+  [_id, _aI, _i, _k, _oA, _ke, _sA, _rA, _cS, _ver, _ro, _li, _ta, _tK, _iTn, _tag],
+  [0, 0, 0, 0, 5, 0, 5, 5, 2, 0, 1, 2, 0, 0, 0, 64 | 0], 9
+];
+export var WorkActor$: StaticStructureSchema = [3, n2, _WA,
+  0,
+  [_id, _n, _l],
+  [0, 0, 128 | 0], 3
+];
 export var ActorSummary$: StaticStructureSchema = [3, n0, _ASc,
   0,
   [_id, _n, _k],
@@ -583,6 +634,13 @@ var UsageBuckets: StaticListSchema = [1, n2, _UBs,
 var UsageRows: StaticListSchema = [1, n2, _UR,
   0, () => Usage$
 ];
+var WorkActors: StaticListSchema = [1, n2, _WAo,
+  0, () => WorkActor$
+];
+var WorkRows: StaticListSchema = [1, n2, _WR,
+  0, () => Work$
+];
+var WorkTags = 64 | 0;
 var ValidationExceptionFieldList: StaticListSchema = [1, n1, _VEFL,
   0, () => ValidationExceptionField$
 ];
@@ -620,6 +678,9 @@ export var ListSettings$: StaticOperationSchema = [9, n2, _LS,
 export var ListUsage$: StaticOperationSchema = [9, n2, _LU,
   { [_h]: ["GET", "/api/usage", 200] }, () => ListUsageInput$, () => ListUsageOutput$
 ];
+export var ListWork$: StaticOperationSchema = [9, n2, _LW,
+  { [_h]: ["GET", "/api/work", 200] }, () => ListWorkInput$, () => ListWorkOutput$
+];
 export var PutEvent$: StaticOperationSchema = [9, n2, _PE,
   { [_h]: ["PUT", "/api/events/{eventId}", 200] }, () => PutEventInput$, () => PutEventOutput$
 ];
@@ -631,6 +692,9 @@ export var PutSetting$: StaticOperationSchema = [9, n2, _PS,
 ];
 export var PutUsage$: StaticOperationSchema = [9, n2, _PU,
   { [_h]: ["PUT", "/api/usage/{usageId}", 200] }, () => PutUsageInput$, () => PutUsageOutput$
+];
+export var PutWork$: StaticOperationSchema = [9, n2, _PW,
+  { [_h]: ["PUT", "/api/work/{workId}", 200] }, () => PutWorkInput$, () => PutWorkOutput$
 ];
 export var RegisterActor$: StaticOperationSchema = [9, n2, _RA,
   { [_h]: ["POST", "/api/actors", 200] }, () => RegisterActorInput$, () => RegisterActorOutput$

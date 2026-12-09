@@ -256,6 +256,51 @@ export async function putUsage(ctx: Sender, url: string, id: string, body: Usage
   return viaNext(ctx, url, (client, api, options) => client.send(new api.PutUsageCommand({ usageId: id, issuer, ...body, sentAt }), options), rowOf, Math.min(wait, REQUEST_TIMEOUT));
 }
 
+/** 仕事の出来事の種類（castlist の PutWork の kind）。 */
+export type WorkKind = 'review' | 'done' | 'merged' | 'incident';
+
+/** 仕事の出来事の 1 行の本文（欄の名は castlist の PutWork の名。issuer は putWork が足す）。種類ごとに付けてよい欄は castlist の決まり（work.ts が組む）。 */
+export interface WorkInput {
+  by: string
+  kind: WorkKind
+  occurredAt: Date
+  key: string
+  verdict?: string
+  round?: number
+  light?: boolean
+  target?: string
+  targetKind?: 'page' | 'pr'
+  incidentType?: string
+  tags?: string[]
+}
+
+/**
+ * 仕事の出来事を 1 行足す（PutWork。PUT /api/work/<id>。castlist 3.1.0 から）。
+ * 送り手の時刻は、呼ぶ側が渡す（putUsage と同じく、送り直す時は控えた時刻で同じ本文にする）。
+ * 同じ id で本文が違えば 409（refused）。仕事の口を持たない版の castlist は 404（refused）。wait は待つ秒（REQUEST_TIMEOUT まで）。
+ */
+export async function putWork(ctx: Sender, url: string, id: string, body: WorkInput, sentAt: Date, wait: number = REQUEST_TIMEOUT): Promise<Reply> {
+  const issuer = issuerOf(ctx);
+  return viaNext(ctx, url, (client, api, options) => client.send(new api.PutWorkCommand({ workId: id, issuer, ...body, sentAt }), options), rowOf, Math.min(wait, REQUEST_TIMEOUT));
+}
+
+/**
+ * 起こし（ラベル tpm.launch）の、その時刻に稼働していたアクターの session（鍵の付随する id の claude.session の値）を castlist に聞く（ListActors と GetActor）。
+ * 当たるアクターが無い・鍵の session を持たない時は none。いくつも当たれば（/clear の継ぎ目）、その時刻までに最後に登場したアクター。
+ */
+export async function launchSession(ctx: Sender, url: string, launch: string, at: Date, wait: number = REQUEST_TIMEOUT): Promise<{ kind: 'found', sid: string } | { kind: 'none' } | Exclude<Reply, { kind: 'ok' }>> {
+  const listed = await viaNext(ctx, url, (client, api, options) => client.send(new api.ListActorsCommand({ label: [`tpm.launch:${launch}`], activeFrom: at, activeTo: at }), options), out => out.actors ?? [], Math.min(wait, REQUEST_TIMEOUT));
+  if (listed.kind !== 'ok') return listed;
+  const rows = (listed.body as Castlist.ActorRow[]).filter(a => a.id !== undefined && (a.firstEnteredAt === undefined || a.firstEnteredAt.getTime() <= at.getTime()));
+  const actor = rows.reduce<Castlist.ActorRow | undefined>((a, b) => (a === undefined || (b.firstEnteredAt?.getTime() ?? 0) >= (a.firstEnteredAt?.getTime() ?? 0) ? b : a), undefined);
+  if (actor?.id === undefined) return { kind: 'none' };
+  const id = actor.id;
+  const got = await viaNext(ctx, url, (client, api, options) => client.send(new api.GetActorCommand({ actorId: id }), options), out => out.bindings ?? [], Math.min(wait, REQUEST_TIMEOUT));
+  if (got.kind !== 'ok') return got;
+  const sid = (got.body as Castlist.ActorBinding[]).find(b => b.isKey === true && b.type === 'claude.session')?.value;
+  return sid === undefined ? { kind: 'none' } : { kind: 'found', sid };
+}
+
 /**
  * トークンの使用量の行を読む（ListUsage。GET /api/usage）。窓は、from 以上・to 未満の toAt（31 日まで）。
  * ok の本文は usage（行。時刻は ISO の字）と nextToken。

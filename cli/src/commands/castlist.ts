@@ -137,6 +137,8 @@ async function enter(ctx: Context, url: string, sid: string, source: Source, rev
   const seat = seatOf(ctx);
   const ref = workspaceRef(ctx);
   const uuid = text(ctx.env.CMUX_WORKSPACE_ID);
+  // 自動の圧縮の窓（Claude Code の $CLAUDE_CODE_AUTO_COMPACT_WINDOW）。在る時だけ、ラベルに残す（圧縮の出来事を読む時の、窓の大きさ）。
+  const compactWindow = text(ctx.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW);
   const reply = await registerActor(ctx, url, {
     kind: 'ai',
     namePrefix: seat.prefix,
@@ -147,6 +149,7 @@ async function enter(ctx: Context, url: string, sid: string, source: Source, rev
       // Staff Engineer 担当と、Tech Lead 担当が起こした repo の担当は、親の課題の Key でも引けるようにする（tpm.key は担当を 1 人に決める名簿の Key）。
       ...(seat.subject === undefined ? {} : { 'tpm.subject': seat.subject }),
       'tpm.role': seat.role,
+      ...(compactWindow === undefined ? {} : { 'tpm.compact-window': compactWindow }),
     },
     bindings: [
       { type: 'claude.session', value: sid },

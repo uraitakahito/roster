@@ -38,6 +38,11 @@ export interface Review {
    * 前の版の頼みには無い（その判定は、返事の先を持たない）。
    */
   ask?: string
+  /**
+   * 頼んだ担当の session（`claude.session:<session の id>`。roster ask review が $CLAUDE_CODE_SESSION_ID から書く）。castlist に送るレビューの行の by。
+   * 前の版の頼みと、session の分からない頼みには無い（送る時に、ask の送り手の起こしから castlist に聞く。commands/work.ts）。
+   */
+  askerSession?: string
   verdict?: Verdict
   /** レビューのページの URL。 */
   page?: string

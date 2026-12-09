@@ -111,6 +111,9 @@ const MILESTONES: Partial<Record<PinnedName, Milestone[]>> = {
     readers: 'callboard を v4.1.0 以上・hexascope を v0.20.0 以上にしてから（3.0.0 は使用量の前の名を外す）',
     irreversible: '3.0.0 は起きる時に移行 0004 を当てる。当てた後は、前の版で同じ volume を開けない（戻すのは写しからだけ）',
     check: 'hexascope は roster setup が見ない。今の版は curl -s http://127.0.0.1:8804/healthz の version で見る',
+  }, {
+    version: '3.1.0',
+    irreversible: '3.1.0 は起きる時に移行 0005（仕事の出来事の表 work を足すだけ）を当てる。当てた後は、前の版で同じ volume を開けない（戻すのは写しからだけ）',
   }],
 };
 

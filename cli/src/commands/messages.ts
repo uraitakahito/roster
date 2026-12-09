@@ -17,6 +17,7 @@ import { MAX_POINTS, type Note, type NoteKind, type NoteLink } from '../tracker/
 import { isStorePage, pageOwner, pageParts, replyLine, samePage, waitingByParty, waitingUrls, WAITING_PAGES } from './reply.ts';
 import { tidyMail } from './mail.ts';
 import { tidyUsage } from './usage.ts';
+import { incidentWork, messageWork, sendWork } from './work.ts';
 import { copyMessageRecord } from './message-record.ts';
 import { closeIssue } from './issue.ts';
 import { markEscalated } from './review-marks.ts';
@@ -285,8 +286,13 @@ function bossOf(ctx: Context, self: RoleRecord): Boss {
 
 /** 担当から、自分に仕事を振った者（bossOf）へ。replyTo は返事の先（【done】【end】）。 */
 async function toBoss(ctx: Context, self: RoleRecord, id: HeadingId, body: string, extra: Pick<Sent, 'briefs'> = {}, replyTo?: string): Promise<string> {
+  return sentNote(await toBossSent(ctx, self, id, body, extra, replyTo));
+}
+
+/** {@link toBoss} と同じに送り、送った記録の行を返す（送った id と時刻を、castlist の仕事の表へ送る所が使う）。 */
+async function toBossSent(ctx: Context, self: RoleRecord, id: HeadingId, body: string, extra: Pick<Sent, 'briefs'> = {}, replyTo?: string): Promise<Sent> {
   const boss = bossOf(ctx, self);
-  return deliver(ctx, id, self.key, self.title, boss.address, body, boss.party, replyTo, extra);
+  return deliverSent(ctx, id, self.key, self.title, boss.address, body, boss.party, replyTo, extra);
 }
 
 /** 担当が、自分に仕事を振った者へ送る物の 2 度送りを見る（課題に記録を書く前に呼ぶ）。Tech Lead 担当へ送る時は、その箱に置けるかも確かめる。 */
@@ -942,6 +948,8 @@ export async function reportIncident(ctx: Context, options: IncidentOptions): Pr
   const incident = addIncident(ctx, { key: self.key, source: 'report', text: options.text, type, tags: options.tags, severe: options.severe });
   const counts = tagLines(ctx, incident);
   const sent = checked instanceof QueueDownError ? INCIDENT_NOT_SENT : await sentOrNot(() => toTpm(ctx, self, 'incident', incidentBody(incident, counts)));
+  // castlist の仕事の表へ（台帳に書いたので、TPM 担当に送れなかった時も送る。castlist を設定した時だけ。送れなくても止めない）。
+  await sendWork(ctx, incidentWork(ctx, incident));
   return [`台帳に書いた: ${incidentLine(incident)}`, ...counts, sent];
 }
 
@@ -1087,7 +1095,10 @@ export async function reportMerged(ctx: Context, options: { pr: string, note: st
   const own = ownMerged(ctx, options, 'roster report merged');
   const checked = assertMerged(ctx, [options.pr], options.unchecked, UNCHECKED_BOTH);
   const main = mainWorkflows(ctx, options.pr, options.unchecked);
-  return [await toBoss(ctx, self, 'merged', `${options.pr} ${options.note}${main}${reviewSuffix(ctx, options.pr)}${checked}`), ...own];
+  const sent = await toBossSent(ctx, self, 'merged', `${options.pr} ${options.note}${main}${reviewSuffix(ctx, options.pr)}${checked}`);
+  // castlist の仕事の表へ（castlist を設定した時だけ。送れなくても止めない）。
+  await sendWork(ctx, messageWork(ctx, sent, { kind: 'merged', target: options.pr }));
+  return [sentNote(sent), ...own];
 }
 
 /**
@@ -1206,7 +1217,10 @@ export async function reportDone(ctx: Context, options: DoneOptions): Promise<st
   // 返事の先は、この【done】が済ませる依頼書（名指した物、無ければ見ていたいちばん古い 1 つ。openBriefs と同じ決め方）のうち、送った id の分かるいちばん古い物。
   const at = ctx.now().toISOString();
   const settles = named === undefined ? open.filter(b => b.seen !== undefined && b.seen <= at).slice(0, 1) : open.filter(b => named.includes(b.url));
-  const sent = await toBoss(ctx, self, 'done', body, named === undefined ? {} : { briefs: named }, settles.find(b => b.id !== undefined)?.id);
+  const done = await toBossSent(ctx, self, 'done', body, named === undefined ? {} : { briefs: named }, settles.find(b => b.id !== undefined)?.id);
+  const sent = sentNote(done);
+  // castlist の仕事の表へ（castlist を設定した時だけ。送れなくても止めない）。
+  await sendWork(ctx, messageWork(ctx, done, { kind: 'done' }));
   // repo の担当は、次の依頼書を Tech Lead 担当から受ける。
   const next = isRepoSeat(self) ? WAIT_NEXT_BRIEF_LEAD : WAIT_NEXT_BRIEF;
   showWait(ctx, next);

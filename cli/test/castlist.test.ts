@@ -370,7 +370,7 @@ describe('castlist が止まっている時', () => {
     // 版と digest は、repo の一番上の .castlist-version だけから読む（t-85wv。版の在り処を 1 つにした）。
     const pinned = readPinned(join(import.meta.dirname, '..', '..'), 'castlist');
     expect(version).toBe(`${pinned.version}@${pinned.digest}`);
-    expect(pinned.version).toBe('v3.0.0');
+    expect(pinned.version).toBe('v3.1.0');
     expect(lines[at + 1]).toMatch(/^（新しい機械なら、この 1 行の代わりに、TPM 担当を起こす project の folder で roster setup を打つと/);
     expect(CASTLIST_VOLUME).toBe('castlist-data-v1');
     expect(lines[0]).toContain('https://uraitakahito.github.io/castlist/');

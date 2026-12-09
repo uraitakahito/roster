@@ -1,7 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.RequestedSettings$ = exports.RegisterActorOutput$ = exports.RegisterActorInput$ = exports.PutUsageOutput$ = exports.PutUsageInput$ = exports.PutSettingOutput$ = exports.PutSettingInput$ = exports.PutLinkOutput$ = exports.PutLinkInput$ = exports.PutEventOutput$ = exports.PutEventInput$ = exports.ListUsageOutput$ = exports.ListUsageInput$ = exports.ListSettingsOutput$ = exports.ListSettingsInput$ = exports.ListEventsOutput$ = exports.ListEventsInput$ = exports.ListActorsOutput$ = exports.ListActorsInput$ = exports.ListActorSettingsOutput$ = exports.ListActorSettingsInput$ = exports.Link$ = exports.GraphNode$ = exports.GetTimelineOutput$ = exports.GetTimelineInput$ = exports.GetLineageOutput$ = exports.GetLineageInput$ = exports.GetHealthOutput$ = exports.GetHealthInput$ = exports.GetGraphOutput$ = exports.GetGraphInput$ = exports.GetActorSettingAtOutput$ = exports.GetActorSettingAtInput$ = exports.GetActorOutput$ = exports.GetActorInput$ = exports.EventRow$ = exports.Event$ = exports.Binding$ = exports.ActorState$ = exports.ActorRow$ = exports.ActorBinding$ = exports.errorTypeRegistries = exports.ValidationException$ = exports.Unavailable$ = exports.PayloadTooLarge$ = exports.NotFound$ = exports.InternalError$ = exports.Forbidden$ = exports.Conflict$ = exports.CastlistServiceException$ = void 0;
-exports.ResolveActors$ = exports.RegisterActor$ = exports.PutUsage$ = exports.PutSetting$ = exports.PutLink$ = exports.PutEvent$ = exports.ListUsage$ = exports.ListSettings$ = exports.ListEvents$ = exports.ListActorSettings$ = exports.ListActors$ = exports.GetTimeline$ = exports.GetLineage$ = exports.GetHealth$ = exports.GetGraph$ = exports.GetActorSettingAt$ = exports.GetActor$ = exports.ValidationExceptionField$ = exports.ActorSummary$ = exports.UsageBucket$ = exports.UsageActor$ = exports.Usage$ = exports.TimelineEvent$ = exports.SettingRow$ = exports.Setting$ = exports.ResolveActorsOutput$ = exports.ResolveActorsInput$ = exports.Resolution$ = void 0;
+exports.PutWorkInput$ = exports.PutUsageOutput$ = exports.PutUsageInput$ = exports.PutSettingOutput$ = exports.PutSettingInput$ = exports.PutLinkOutput$ = exports.PutLinkInput$ = exports.PutEventOutput$ = exports.PutEventInput$ = exports.ListWorkOutput$ = exports.ListWorkInput$ = exports.ListUsageOutput$ = exports.ListUsageInput$ = exports.ListSettingsOutput$ = exports.ListSettingsInput$ = exports.ListEventsOutput$ = exports.ListEventsInput$ = exports.ListActorsOutput$ = exports.ListActorsInput$ = exports.ListActorSettingsOutput$ = exports.ListActorSettingsInput$ = exports.Link$ = exports.GraphNode$ = exports.GetTimelineOutput$ = exports.GetTimelineInput$ = exports.GetLineageOutput$ = exports.GetLineageInput$ = exports.GetHealthOutput$ = exports.GetHealthInput$ = exports.GetGraphOutput$ = exports.GetGraphInput$ = exports.GetActorSettingAtOutput$ = exports.GetActorSettingAtInput$ = exports.GetActorOutput$ = exports.GetActorInput$ = exports.EventRow$ = exports.Event$ = exports.Binding$ = exports.ActorState$ = exports.ActorRow$ = exports.ActorBinding$ = exports.errorTypeRegistries = exports.ValidationException$ = exports.Unavailable$ = exports.PayloadTooLarge$ = exports.NotFound$ = exports.InternalError$ = exports.Forbidden$ = exports.Conflict$ = exports.CastlistServiceException$ = void 0;
+exports.ResolveActors$ = exports.RegisterActor$ = exports.PutWork$ = exports.PutUsage$ = exports.PutSetting$ = exports.PutLink$ = exports.PutEvent$ = exports.ListWork$ = exports.ListUsage$ = exports.ListSettings$ = exports.ListEvents$ = exports.ListActorSettings$ = exports.ListActors$ = exports.GetTimeline$ = exports.GetLineage$ = exports.GetHealth$ = exports.GetGraph$ = exports.GetActorSettingAt$ = exports.GetActor$ = exports.ValidationExceptionField$ = exports.ActorSummary$ = exports.WorkActor$ = exports.Work$ = exports.UsageBucket$ = exports.UsageActor$ = exports.Usage$ = exports.TimelineEvent$ = exports.SettingRow$ = exports.Setting$ = exports.ResolveActorsOutput$ = exports.ResolveActorsInput$ = exports.Resolution$ = exports.RequestedSettings$ = exports.RegisterActorOutput$ = exports.RegisterActorInput$ = exports.PutWorkOutput$ = void 0;
 const _AB = "ActorBinding";
 const _ABc = "ActorBindings";
 const _AR = "ActorRow";
@@ -53,6 +53,9 @@ const _LSO = "ListSettingsOutput";
 const _LU = "ListUsage";
 const _LUI = "ListUsageInput";
 const _LUO = "ListUsageOutput";
+const _LW = "ListWork";
+const _LWI = "ListWorkInput";
+const _LWO = "ListWorkOutput";
 const _Li = "Links";
 const _NF = "NotFound";
 const _PE = "PutEvent";
@@ -68,6 +71,9 @@ const _PTL = "PayloadTooLarge";
 const _PU = "PutUsage";
 const _PUI = "PutUsageInput";
 const _PUO = "PutUsageOutput";
+const _PW = "PutWork";
+const _PWI = "PutWorkInput";
+const _PWO = "PutWorkOutput";
 const _R = "Resolution";
 const _RA = "RegisterActor";
 const _RAI = "RegisterActorInput";
@@ -93,6 +99,10 @@ const _Us = "Usage";
 const _VE = "ValidationException";
 const _VEF = "ValidationExceptionField";
 const _VEFL = "ValidationExceptionFieldList";
+const _W = "Work";
+const _WA = "WorkActor";
+const _WAo = "WorkActors";
+const _WR = "WorkRows";
 const _a = "at";
 const _aF = "activeFrom";
 const _aI = "actorId";
@@ -142,9 +152,11 @@ const _i = "issuer";
 const _iCMU = "inputCostMicroUsd";
 const _iK = "isKey";
 const _iT = "inputTokens";
+const _iTn = "incidentType";
 const _id = "id";
 const _in = "inferred";
 const _k = "kind";
+const _ke = "key";
 const _l = "labels";
 const _lB = "launchedBy";
 const _lEA = "lastExitedAt";
@@ -153,6 +165,7 @@ const _lI = "linksIn";
 const _lIi = "linkId";
 const _lO = "linksOut";
 const _la = "label";
+const _li = "light";
 const _m = "message";
 const _mR = "maxResults";
 const _mi = "mismatch";
@@ -163,6 +176,7 @@ const _nT = "nextToken";
 const _no = "nodes";
 const _now = "now";
 const _o = "order";
+const _oA = "occurredAt";
 const _oCMU = "outputCostMicroUsd";
 const _oT = "outputTokens";
 const _p = "present";
@@ -174,6 +188,7 @@ const _rA = "receivedAt";
 const _re = "ref";
 const _ref = "refs";
 const _res = "results";
+const _ro = "round";
 const _s = "smithy.ts.sdk.synthetic.ai.castlist";
 const _sA = "sentAt";
 const _sI = "settingId";
@@ -190,6 +205,9 @@ const _sta = "status";
 const _t = "type";
 const _tA = "toAt";
 const _tIT = "totalInputTokens";
+const _tK = "targetKind";
+const _ta = "target";
+const _tag = "tags";
 const _ti = "time";
 const _to = "to";
 const _u = "url";
@@ -197,7 +215,10 @@ const _uI = "usageId";
 const _us = "usage";
 const _v = "value";
 const _ve = "version";
+const _ver = "verdict";
+const _w = "work";
 const _wFR = "webFetchRequests";
+const _wI = "workId";
 const _wSR = "webSearchRequests";
 const n0 = "ai.common";
 const n1 = "smithy.framework";
@@ -414,6 +435,16 @@ exports.ListUsageOutput$ = [3, n2, _LUO,
     [_aO, _us, _act, _nT],
     [5, () => UsageRows, () => UsageActors, 0], 3
 ];
+exports.ListWorkInput$ = [3, n2, _LWI,
+    0,
+    [_f, _to, _la, _aI, _k, _mR, _nT],
+    [[5, { [_hQ]: _f }], [5, { [_hQ]: _to }], [64 | 0, { [_hQ]: _la }], [0, { [_hQ]: _aI }], [0, { [_hQ]: _k }], [1, { [_hQ]: _mR }], [0, { [_hQ]: _nT }]], 2
+];
+exports.ListWorkOutput$ = [3, n2, _LWO,
+    0,
+    [_aO, _w, _act, _nT],
+    [5, () => WorkRows, () => WorkActors, 0], 3
+];
 exports.PutEventInput$ = [3, n2, _PEI,
     0,
     [_eI, _i, _by, _t, _sA, _d],
@@ -453,6 +484,16 @@ exports.PutUsageOutput$ = [3, n2, _PUO,
     0,
     [_id, _aI, _mo, _sp, _sT, _fA, _tA, _aRC, _iT, _oT, _cRT, _cWT, _cWTa, _wSR, _wFR, _cMU, _pTIT, _bu, _sA, _rA, _cS, _sta, _ag, _iCMU, _oCMU, _cRCMU, _cWCMU, _cWCMUa, _tIT],
     [0, 0, 0, 0, 0, 5, 5, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, () => UsageBuckets, 5, 5, 2, [1, 32], 0, 1, 1, 1, 1, 1, 1], 22
+];
+exports.PutWorkInput$ = [3, n2, _PWI,
+    0,
+    [_wI, _i, _by, _k, _oA, _ke, _sA, _ver, _ro, _li, _ta, _tK, _iTn, _tag],
+    [[0, 1], 0, 0, 0, 5, 0, 5, 0, 1, 2, 0, 0, 0, 64 | 0], 7
+];
+exports.PutWorkOutput$ = [3, n2, _PWO,
+    0,
+    [_id, _aI, _i, _k, _oA, _ke, _sA, _rA, _cS, _sta, _ver, _ro, _li, _ta, _tK, _iTn, _tag],
+    [0, 0, 0, 0, 5, 0, 5, 5, 2, [1, 32], 0, 1, 2, 0, 0, 0, 64 | 0], 10
 ];
 exports.RegisterActorInput$ = [3, n2, _RAI,
     0,
@@ -514,6 +555,16 @@ exports.UsageBucket$ = [3, n2, _UB,
     [_buc, _aRC, _cMU],
     [1, 1, 1], 3
 ];
+exports.Work$ = [3, n2, _W,
+    0,
+    [_id, _aI, _i, _k, _oA, _ke, _sA, _rA, _cS, _ver, _ro, _li, _ta, _tK, _iTn, _tag],
+    [0, 0, 0, 0, 5, 0, 5, 5, 2, 0, 1, 2, 0, 0, 0, 64 | 0], 9
+];
+exports.WorkActor$ = [3, n2, _WA,
+    0,
+    [_id, _n, _l],
+    [0, 0, 128 | 0], 3
+];
 exports.ActorSummary$ = [3, n0, _ASc,
     0,
     [_id, _n, _k],
@@ -569,6 +620,13 @@ var UsageBuckets = [1, n2, _UBs,
 var UsageRows = [1, n2, _UR,
     0, () => exports.Usage$
 ];
+var WorkActors = [1, n2, _WAo,
+    0, () => exports.WorkActor$
+];
+var WorkRows = [1, n2, _WR,
+    0, () => exports.Work$
+];
+var WorkTags = 64 | 0;
 var ValidationExceptionFieldList = [1, n1, _VEFL,
     0, () => exports.ValidationExceptionField$
 ];
@@ -606,6 +664,9 @@ exports.ListSettings$ = [9, n2, _LS,
 exports.ListUsage$ = [9, n2, _LU,
     { [_h]: ["GET", "/api/usage", 200] }, () => exports.ListUsageInput$, () => exports.ListUsageOutput$
 ];
+exports.ListWork$ = [9, n2, _LW,
+    { [_h]: ["GET", "/api/work", 200] }, () => exports.ListWorkInput$, () => exports.ListWorkOutput$
+];
 exports.PutEvent$ = [9, n2, _PE,
     { [_h]: ["PUT", "/api/events/{eventId}", 200] }, () => exports.PutEventInput$, () => exports.PutEventOutput$
 ];
@@ -617,6 +678,9 @@ exports.PutSetting$ = [9, n2, _PS,
 ];
 exports.PutUsage$ = [9, n2, _PU,
     { [_h]: ["PUT", "/api/usage/{usageId}", 200] }, () => exports.PutUsageInput$, () => exports.PutUsageOutput$
+];
+exports.PutWork$ = [9, n2, _PW,
+    { [_h]: ["PUT", "/api/work/{workId}", 200] }, () => exports.PutWorkInput$, () => exports.PutWorkOutput$
 ];
 exports.RegisterActor$ = [9, n2, _RA,
     { [_h]: ["POST", "/api/actors", 200] }, () => exports.RegisterActorInput$, () => exports.RegisterActorOutput$
