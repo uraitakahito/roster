@@ -41,6 +41,13 @@ export type Guard = typeof GUARDS[number];
 export interface InfraEnv {
   guard: Guard
   match: string[]
+  /**
+   * 機械を起こし直した後に roster setup が起こす container の名（書いた順に起こす。t-cqm7）。
+   * 名ごとに `container start <名>` が match に在る（起こす物が guard の守りの外に出ないため）。
+   */
+  start?: string[]
+  /** start の物を起こした後に、roster setup の確かめが GET する URL（http://127.0.0.1:<port>/… か http://localhost:<port>/…）。 */
+  healthz?: string
   /** 宣言した設定の呼び名（合わせた設定でだけ付く。sourceLabel の字）。 */
   from?: string[]
 }
@@ -213,9 +220,37 @@ function infraField(value: unknown, configFile: string): Record<string, InfraEnv
     const star = (match as string[]).find(m => m.trim().split(/\s+/).some(w => w.slice(0, -1).includes('*') || w === '*'));
     if (star !== undefined) throw new TpmError(`${configFile} の infra.${name}.match の * は、語の末尾にだけ書けます（前方一致の印。* だけの語も書けません）: ${star}`);
     if (e.guard === undefined) throw new TpmError(`${configFile} の infra.${name}.guard がありません（${GUARDS.join('・')}）`);
-    infra[name] = { guard: oneOf(e.guard, GUARDS, 'free', `infra.${name}.guard`, configFile), match: match as string[] };
+    infra[name] = {
+      guard: oneOf(e.guard, GUARDS, 'free', `infra.${name}.guard`, configFile),
+      match: match as string[],
+      ...startFields(e, name, match as string[], configFile),
+    };
   }
   return infra;
+}
+
+/** healthz に書ける URL（host の外を見ない）。 */
+const LOCAL_HEALTHZ = /^http:\/\/(?:127\.0\.0\.1|localhost):\d{1,5}\/\S*$/;
+
+/** 環境の宣言の start と healthz を読む（t-cqm7）。書かなければ何も返さない。 */
+function startFields(e: Record<string, unknown>, name: string, match: string[], configFile: string): Pick<InfraEnv, 'start' | 'healthz'> {
+  const { start, healthz } = e;
+  if (start === undefined) {
+    if (healthz !== undefined) throw new TpmError(`${configFile} の infra.${name}.healthz は、start と一緒にだけ書けます`);
+    return {};
+  }
+  if (!Array.isArray(start) || start.length === 0 || !start.every(s => typeof s === 'string' && /^\S+$/.test(s))) {
+    throw new TpmError(`${configFile} の infra.${name}.start は、空白の無い container の名の、空でない配列にしてください`);
+  }
+  const words = new Set(match.map(m => m.trim().split(/\s+/).join(' ')));
+  const unguarded = (start as string[]).find(s => !words.has(`container start ${s}`));
+  if (unguarded !== undefined) {
+    throw new TpmError(`${configFile} の infra.${name}.start の ${unguarded} は、同じ環境の match に「container start ${unguarded}」がありません（起こす物を guard の守りの外に置かないため）`);
+  }
+  if (healthz !== undefined && (typeof healthz !== 'string' || !LOCAL_HEALTHZ.test(healthz))) {
+    throw new TpmError(`${configFile} の infra.${name}.healthz は http://127.0.0.1:<port>/… か http://localhost:<port>/… にしてください`);
+  }
+  return { start: [...new Set(start as string[])], ...(healthz === undefined ? {} : { healthz }) };
 }
 
 /** project の folder 自身の設定の呼び名。 */
@@ -284,9 +319,18 @@ export function composeRolesConfig(project: string): RolesConfig {
   for (const s of sources) {
     for (const [name, env] of Object.entries(s.config.infra)) {
       const had = infra[name];
+      // start は集めた順に足して重ねを除き、healthz は先に書いた物（t-cqm7）。
+      const start = [...new Set([...had?.start ?? [], ...env.start ?? []])];
+      const healthz = had?.healthz ?? env.healthz;
       infra[name] = had === undefined
         ? { ...env, from: [sourceLabel(s)] }
-        : { guard: strictest(had.guard, env.guard), match: [...new Set([...had.match, ...env.match])], from: [...had.from ?? [], sourceLabel(s)] };
+        : {
+            guard: strictest(had.guard, env.guard),
+            match: [...new Set([...had.match, ...env.match])],
+            ...(start.length === 0 ? {} : { start }),
+            ...(healthz === undefined ? {} : { healthz }),
+            from: [...had.from ?? [], sourceLabel(s)],
+          };
     }
   }
   const declared = (tool: RecordingTracker): ConfigSource[] => sources.filter(s => s.config.tracker === tool);

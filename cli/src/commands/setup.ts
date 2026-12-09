@@ -7,7 +7,9 @@
 //   #3 作る・起こすだけ。止める・消す・作り直す・版を上げるはしない。前の名の container も「在る」と読む。
 //   #4 先に一覧を見せ、[y/N]（既定は N）で聞く。
 //   #5 image は版の file の版と digest で名指す（images.ts）。
-//   #6 NATS・artifact-shelf・pagetray・callboard を作る手は、手続き（roster infra run）の外の道。打った 1 行を infra.jsonl に、via: setup を付けて残す。
+//   #6 NATS・artifact-shelf・pagetray・callboard を作る手と、設定が宣言した container（infra.<環境>.start。段 8。t-cqm7）を起こす手は、
+//      手続き（roster infra run）の外の道。打った 1 行を infra.jsonl に、via: setup を付けて残す。
+// 段 8 は、project の設定が集めた infra の宣言のうち start を持つ環境（hexascope・authzdesk・four-keys など）を、止まっていれば起こすだけ（作らない・版を見ない）。
 // --check は見るだけ（読むだけの命令しか打たない）。担当の席からも打てる。
 import { spawnSync } from 'node:child_process';
 import { existsSync, statSync } from 'node:fs';
@@ -15,6 +17,7 @@ import { basename, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { CASTLIST_CONTAINER, CASTLIST_VOLUME, callboardUrl, castlistRunArgs, castlistUrl, LEGACY_CASTLIST_CONTAINER } from '../castlist.ts';
 import { messagesUrl, pagesUrl } from './store.ts';
+import { envLabel } from '../config.ts';
 import type { Context } from '../context.ts';
 import { envOf } from '../env.ts';
 import { sendStarted, startedOf } from '../four-keys.ts';
@@ -100,6 +103,8 @@ interface Row {
   legacy?: string
   /** 止めた記録があり、「注: … が止めた」を付けた（t-5x4n）。 */
   held?: boolean
+  /** 段 8 で、宣言した container に無い物がある（setup は作らない。t-cqm7）。 */
+  absent?: boolean
   /** 版が違う時の、上げる物と、注を差し込む位置（番号は上げる順が決まってから付ける）。 */
   upgrade?: { target: Target, at: number }
 }
@@ -327,8 +332,65 @@ export function serviceRuns(ctx: Pick<Context, 'root' | 'now'>, url: string): Re
   };
 }
 
+/** 設定が宣言した、起こし直す container の環境 1 つ（段 8。t-cqm7）。 */
+interface Declared {
+  /** 環境の名と、宣言した設定（envLabel の字）。 */
+  env: string
+  label: string
+  /** 起こす順の container の名。 */
+  names: string[]
+  healthz?: string
+  /** 無い container がある（setup は作らず、起こさず、確かめもしない）。 */
+  absent: boolean
+}
+
+/** project の設定が集めた infra の宣言のうち、start を持つ環境（環境の名の順）。 */
+function declaredEnvs(ctx: Pick<Context, 'config'>): Array<Omit<Declared, 'absent'>> {
+  return Object.entries(ctx.config.infra)
+    .filter(([, e]) => (e.start ?? []).length > 0)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([env, e]) => ({ env, label: envLabel(env, e), names: e.start ?? [], ...(e.healthz === undefined ? {} : { healthz: e.healthz }) }));
+}
+
+/**
+ * 段 8 の 1 行（環境 1 つ）: 止まっている物だけを、宣言の順に起こす。無い物があれば、その環境は起こさない（順に依る物を、欠けたまま起こさない）。
+ * 作らない・版を見ない（#3）。
+ */
+function declaredRow(ctx: Context, d: Omit<Declared, 'absent'>): { row: Row, declared: Declared } {
+  const row: Row = { title: `8. 設定が宣言した container（${d.env}）`, state: '', actions: [], notes: [] };
+  const seen: Array<{ name: string, running: boolean }> = [];
+  const missing: string[] = [];
+  for (const name of d.names) {
+    const p = inspectContainer(ctx, name);
+    if (p.kind === 'unreadable') return { row: { ...row, state: '読めない', blocked: p.why }, declared: { ...d, absent: true } };
+    if (p.kind === 'missing') missing.push(name);
+    else seen.push({ name, running: p.value.running });
+  }
+  if (missing.length > 0) {
+    row.state = '無い（setup は作らない）';
+    row.notes.push(`無い: ${missing.join('・')}。宣言した repo の docs の「動かす」で作る（宣言: ${d.label}）。この環境は起こさない`);
+    row.absent = true;
+    return { row, declared: { ...d, absent: true } };
+  }
+  const stopped = seen.filter(s => !s.running).map(s => s.name);
+  if (stopped.length === 0) {
+    row.state = '在る（動いている）';
+    return { row, declared: { ...d, absent: false } };
+  }
+  row.state = '止まっている（起こす）';
+  for (const name of stopped) {
+    row.actions.push({ argv: ['container', 'start', name], env: d.env });
+    const note = stoppedNote(ctx, name);
+    if (note !== undefined) {
+      row.notes.push(`${name}: ${note}`);
+      row.held = true;
+    }
+  }
+  return { row, declared: { ...d, absent: false } };
+}
+
 /** 段の一覧を作る（読むだけ）。container system が止まっていれば、その先は起こしてから見る。 */
-function survey(ctx: Context, url: string): { rows: Row[], deferred: boolean, legacy?: string[], steps?: string[] } {
+function survey(ctx: Context, url: string): { rows: Row[], deferred: boolean, legacy?: string[], steps?: string[], declared?: Declared[] } {
   const rows: Row[] = [];
   const version = exec(ctx, ['--version']);
   if (version.status !== 0) {
@@ -375,11 +437,25 @@ function survey(ctx: Context, url: string): { rows: Row[], deferred: boolean, le
     { title: '6. pagetray（メッセージの記録）', name: 'pagetray.box', volume: 'pagetray-data-v2', pinned: 'pagetray', env: 'pagetray', precheck: reaches(CASTLIST_CONTAINER), run: () => runs.pagetray, base: messagesUrl(ctx.env) },
     { title: '7. callboard（画面）', name: 'callboard', pinned: 'callboard', env: 'callboard', precheck: reaches(CASTLIST_CONTAINER), run: () => runs.callboard },
   ];
+  let blocked = false;
   for (const s of services) {
     const row = serviceRow(ctx, s);
     rows.push(row);
     if (row.legacy !== undefined) legacy.set(s.name, row.legacy);
-    if (row.blocked !== undefined) break;
+    if (row.blocked !== undefined) {
+      blocked = true;
+      break;
+    }
+  }
+  // 段 8: 前の段が「止まる」時は見ない（castlist が読めないのに、段 8 だけを打たないため。review-1 の指摘 9）。
+  const declared: Declared[] = [];
+  if (!blocked) {
+    for (const d of declaredEnvs(ctx)) {
+      const { row, declared: one } = declaredRow(ctx, d);
+      rows.push(row);
+      declared.push(one);
+      if (row.blocked !== undefined) break;
+    }
   }
   // 版が違う物は、上げる順に番号を付け、注をその行の控えた位置に差し込む（t-q6sq）。
   const { order, lines } = upgradeSteps(ctx.root, rows.flatMap(r => r.upgrade === undefined ? [] : [r.upgrade.target]));
@@ -387,7 +463,7 @@ function survey(ctx: Context, url: string): { rows: Row[], deferred: boolean, le
     if (r.upgrade === undefined) continue;
     r.notes.splice(r.upgrade.at, 0, upgradeNote(ctx.root, r.upgrade.target, order.indexOf(r.upgrade.target)));
   }
-  return { rows, deferred: false, legacy: [...legacy.values()], steps: lines };
+  return { rows, deferred: false, legacy: [...legacy.values()], steps: lines, declared };
 }
 
 function render(rows: Row[], deferred: boolean, steps: string[] = []): string[] {
@@ -398,13 +474,38 @@ function render(rows: Row[], deferred: boolean, steps: string[] = []): string[] 
     for (const n of r.notes) out.push(`    注: ${n}`);
     if (r.blocked !== undefined) out.push(`    止まる: ${r.blocked}`);
   }
-  if (deferred) out.push('2〜7 は、container system を起こしてから見る（起こした後に、もう 1 度一覧を出して聞く）');
+  if (deferred) out.push('2〜8 は、container system を起こしてから見る（起こした後に、もう 1 度一覧を出して聞く）');
   out.push(...steps);
   return out;
 }
 
-/** 名でつながるかの確かめ（段 8。読むだけ）。起こしたばかりの物は、少し待つ。 */
-async function verify(ctx: Context, deps: SetupDeps, url: string, legacy: string[]): Promise<{ lines: string[], ok: boolean }> {
+/**
+ * 段 8 の確かめ（環境ごと。読むだけ。t-cqm7）: healthz を書いた環境は 200 を待ち、その後に start の名をみな inspect し直して running かを見る
+ * （container start は起きた所で返り、後ろの物が前の物を待たずに落ちても、healthz は通りうるため。review-1 の指摘 3）。
+ */
+async function verifyDeclared(ctx: Context, deps: SetupDeps, d: Declared): Promise<{ line: string, ok: boolean }> {
+  let health = '';
+  let ok = true;
+  if (d.healthz !== undefined) {
+    let r = await deps.get(d.healthz);
+    for (let i = 0; i < 10 && r?.status !== 200; i++) {
+      await ctx.sleep(1000);
+      r = await deps.get(d.healthz);
+    }
+    ok = r?.status === 200;
+    health = `・${d.healthz}・${r === undefined ? 'つながらない' : `状態 ${r.status}`}`;
+  }
+  const down = d.names.filter((name) => {
+    const p = inspectContainer(ctx, name);
+    return p.kind !== 'ok' || !p.value.running;
+  });
+  ok &&= down.length === 0;
+  const why = down.length === 0 ? '' : `・動いていない: ${down.join('・')}`;
+  return { line: `    ${ok ? '通った' : '通らない'}: ${d.env}（${d.names.join('・')}${health}${why}）`, ok };
+}
+
+/** 名でつながるかの確かめ（段 9。読むだけ）。起こしたばかりの物は、少し待つ。 */
+async function verify(ctx: Context, deps: SetupDeps, url: string, legacy: string[], declared: Declared[] = []): Promise<{ lines: string[], ok: boolean }> {
   // 見る URL は、roster が使う URL（$ROSTER_PAGES_URL・$ROSTER_MESSAGES_URL・$ROSTER_CALLBOARD_URL で替えた機械でも合う。review-5 の指摘 3）。
   const checks: Array<{ name: string, url: string, test: (r: { status: number, body: string }) => boolean, want: string }> = [
     { name: 'castlist の /healthz', url: new URL('/healthz', url).toString(), test: r => r.status === 200, want: '200' },
@@ -417,7 +518,7 @@ async function verify(ctx: Context, deps: SetupDeps, url: string, legacy: string
       want: '「つながっています」が 3 つ（castlist・artifact-shelf・pagetray）',
     },
   ];
-  const lines: string[] = ['8. 確かめ:'];
+  const lines: string[] = ['9. 確かめ:'];
   let ok = true;
   /** callboard の入口の答え（分けていない callboard かを見分ける）。 */
   let entrance: { status: number, body: string } | undefined;
@@ -435,11 +536,26 @@ async function verify(ctx: Context, deps: SetupDeps, url: string, legacy: string
   }
   // 入口が 2 節（castlist・pagetray）とも「つながっています」で「届きません」が無いのは、CALLBOARD_ARTIFACT_SHELF_URL の無い（分ける前に作った）callboard（AI-59 の review-11）。
   const unsplit = entrance?.status === 200 && (entrance.body.match(/つながっています/g) ?? []).length === 2 && !entrance.body.includes('届きません');
+  // 段 8 の環境（無い物のある環境は、起こしていないので見ない）。roster の 4 つと案内を分ける（review-1 の指摘 2）。
+  const failed: Declared[] = [];
+  for (const d of declared.filter(e => !e.absent)) {
+    const v = await verifyDeclared(ctx, deps, d);
+    lines.push(v.line);
+    if (!v.ok) failed.push(d);
+  }
+  if (ok && failed.length > 0) {
+    lines.push(...failed.map(d => `    ${d.env} の確かめが通らない。宣言した repo の docs の「確かめる」を見る（宣言: ${d.label}）`));
+    return { lines, ok: false };
+  }
   if (!ok && unsplit) lines.push('    callboard の入口が 2 節だけで、どちらもつながっている。callboard に CALLBOARD_ARTIFACT_SHELF_URL が無い（分ける前に作った物）見込みが高い。運用の「画面のサーバー」の「聞く先」のとおりに作り直す');
   else if (!ok && legacy.length > 0) lines.push(`    前の名（${legacy.join('・')}）で動かしている container がある。前の名は DNS で引けないので、callboard からは届かない。運用の「版を上げる」で新しい名にして起こし直す`);
   else if (!ok) lines.push('    callboard の入口だけが通らない時は、container の間で名が引けていない（DNS の domain box）見込みが高い。container system dns list を見る');
-  return { lines, ok };
+  if (failed.length > 0) lines.push(...failed.map(d => `    ${d.env} の確かめも通らない。宣言した repo の docs の「確かめる」を見る（宣言: ${d.label}）`));
+  return { lines, ok: ok && failed.length === 0 };
 }
+
+/** 段 8 に無い物がある時の、終わりの文に添える 1 行（review-1 の指摘 8）。 */
+const absentNote = (rows: Row[]): string[] => rows.some(r => r.absent === true) ? ['宣言した container で無い物があります（setup は作りません。上の注）'] : [];
 
 /** #0: project の folder か。 */
 function requireProject(ctx: Context): string {
@@ -481,15 +597,15 @@ export async function setup(ctx: Context, options: { check: boolean }, deps: Set
   const url = requireProject(ctx);
   if (!options.check) requirePmTerminal(ctx, deps);
   for (let round = 0; round < 2; round++) {
-    const { rows, deferred, legacy = [], steps = [] } = survey(ctx, url);
+    const { rows, deferred, legacy = [], steps = [], declared = [] } = survey(ctx, url);
     ctx.print(render(rows, deferred, steps));
     const blocked = rows.find(r => r.blocked !== undefined);
     const todo = rows.flatMap(r => r.actions);
     if (todo.length === 0 && blocked === undefined) {
-      const v = await verify(ctx, deps, url, legacy);
-      return { lines: [...v.lines, v.ok ? 'みな在ります。何も打っていません' : '確かめが通りません（何も打っていません）'], status: v.ok ? 0 : 1 };
+      const v = await verify(ctx, deps, url, legacy, declared);
+      return { lines: [...v.lines, v.ok ? 'みな在ります。何も打っていません' : '確かめが通りません（何も打っていません）', ...absentNote(rows)], status: v.ok ? 0 : 1 };
     }
-    if (options.check) return { lines: blocked !== undefined ? ['止まる所があります（上の「止まる」）'] : setupHint(ctx, { held: rows.some(r => r.held === true), upgrades: steps.length > 0 }), status: blocked !== undefined ? 1 : 10 };
+    if (options.check) return { lines: blocked !== undefined ? ['止まる所があります（上の「止まる」）'] : [...setupHint(ctx, { held: rows.some(r => r.held === true), upgrades: steps.length > 0 }), ...absentNote(rows)], status: blocked !== undefined ? 1 : 10 };
     if (blocked !== undefined && todo.length === 0) return { lines: ['何も打っていません。上の「止まる」を直してから、もう 1 度 roster setup を打ってください'], status: 1 };
     const held = rows.some(r => r.held === true) ? '（「注: … が止めた」の付いた物も起こす）' : '';
     const answer = await deps.ask(`上の「${ACTION_HEAD}」を順に打ちますか${blocked !== undefined ? '（「止まる」の行より前まで）' : ''}${held} [y/N] `);
@@ -509,6 +625,7 @@ export async function setup(ctx: Context, options: { check: boolean }, deps: Set
         const at = ctx.now().toISOString();
         ctx.state.append('infra.jsonl', { at, env: a.env, role: undefined, key: undefined, via: 'setup', command: a.argv, status });
         // 起こした container の image を four-keys に送る（infra run と同じ。送れなければ溜める。setup は止めない）。
+        // 送るのは container run -d の ghcr の image だけで、止まっていた物の container start（段 3〜8）はデプロイでないので送らない（four-keys.ts の startedImage）。
         const started = startedOf({ at, env: a.env, command: a.argv, status });
         if (started !== undefined) {
           const sent = await sendStarted(ctx, started);
@@ -528,8 +645,8 @@ export async function setup(ctx: Context, options: { check: boolean }, deps: Set
     }
     if (blocked !== undefined) return { lines: ['上の「止まる」の行の前まで打ちました。「止まる」を直してから、もう 1 度 roster setup を打ってください'], status: 1 };
     if (!deferred) {
-      const v = await verify(ctx, deps, url, legacy);
-      return { lines: [...v.lines, v.ok ? '準備ができました。TPM 担当を起こせます（roster start）' : '確かめが通りません。上の「通らない」を見てください'], status: v.ok ? 0 : 1 };
+      const v = await verify(ctx, deps, url, legacy, declared);
+      return { lines: [...v.lines, v.ok ? '準備ができました。TPM 担当を起こせます（roster start）' : '確かめが通りません。上の「通らない」を見てください', ...absentNote(rows)], status: v.ok ? 0 : 1 };
     }
     // container system を起こした: 2〜7 を見て、もう 1 度聞く。
   }

@@ -46,6 +46,18 @@ describe('readRolesConfig', () => {
     });
   });
 
+  test('infra の start（起こす順の container の名）と healthz を読む。match の語の間の空白は問わない（t-cqm7）', () => {
+    const file = config(JSON.stringify({
+      infra: { db: { guard: 'tpm', match: ['container  start db-pg.box', 'container start db.box', '--name db.box'], start: ['db-pg.box', 'db.box'], healthz: 'http://127.0.0.1:8805/healthz' } },
+    }));
+    expect(readRolesConfig(file).infra.db).toEqual({
+      guard: 'tpm',
+      match: ['container  start db-pg.box', 'container start db.box', '--name db.box'],
+      start: ['db-pg.box', 'db.box'],
+      healthz: 'http://127.0.0.1:8805/healthz',
+    });
+  });
+
   test('担当ごとの model などは、書いた欄だけを返す', () => {
     const file = config('{ "software-engineer": { "model": "claude-fable-5-2", "effort": "high" }, "devops-engineer": {}, "auditor": { "effort": "medium" } }');
     expect(readRolesConfig(file).roles).toEqual({ 'software-engineer': { model: 'claude-fable-5-2', effort: 'high' }, 'devops-engineer': {}, 'auditor': { effort: 'medium' } });
@@ -73,6 +85,13 @@ describe('readRolesConfig', () => {
     ['空白だけの match', '{ "infra": { "x": { "guard": "pm", "match": [" "] } } }', /infra\.x\.match は/],
     ['語の中ほどの *', '{ "infra": { "x": { "guard": "pm", "match": ["-v a*b"] } } }', /infra\.x\.match の \* は、語の末尾にだけ書けます.*: -v a\*b$/],
     ['* だけの語', '{ "infra": { "x": { "guard": "pm", "match": ["x *"] } } }', /infra\.x\.match の \* は/],
+    ['空の start', '{ "infra": { "x": { "guard": "tpm", "match": ["container start x"], "start": [] } } }', /infra\.x\.start は/],
+    ['字でない start', '{ "infra": { "x": { "guard": "tpm", "match": ["container start x"], "start": [5] } } }', /infra\.x\.start は/],
+    ['空白のある start の名', '{ "infra": { "x": { "guard": "tpm", "match": ["container start x"], "start": ["x y"] } } }', /infra\.x\.start は/],
+    ['match に container start の無い start の名', '{ "infra": { "x": { "guard": "tpm", "match": ["container stop x", "container start x-db"], "start": ["x"] } } }', /infra\.x\.start の x は、同じ環境の match に「container start x」がありません/],
+    ['127.0.0.1 でない healthz', '{ "infra": { "x": { "guard": "tpm", "match": ["container start x"], "start": ["x"], "healthz": "http://x.box:8080/healthz" } } }', /infra\.x\.healthz は http:\/\/127\.0\.0\.1/],
+    ['https の healthz', '{ "infra": { "x": { "guard": "tpm", "match": ["container start x"], "start": ["x"], "healthz": "https://127.0.0.1:8804/healthz" } } }', /infra\.x\.healthz は/],
+    ['start の無い healthz', '{ "infra": { "x": { "guard": "tpm", "match": ["container start x"], "healthz": "http://127.0.0.1:8804/healthz" } } }', /infra\.x\.healthz は、start と一緒にだけ/],
   ])('%sなら TpmError', (_, text, message) => {
     const file = config(text);
     expect(() => readRolesConfig(file)).toThrow(TpmError);
@@ -189,6 +208,17 @@ describe('composeRolesConfig', () => {
       'b-only': { guard: 'free', match: ['b '], from: ['b'] },
     });
     expect(Object.entries(infra).map(([name, env]) => envLabel(name, env))).toEqual(['store（この folder・a・b の設定）', 'own', 'b-only（b の設定）']);
+  });
+
+  test('start は集めた順に足して重ねを除き、healthz は先に書いた物にする（t-cqm7）', () => {
+    const { infra } = composeRolesConfig(tree({
+      '': { infra: { app: { guard: 'tpm', match: ['container start app-db', 'container start app'], start: ['app-db', 'app'] } } },
+      'a': { infra: { app: { guard: 'tpm', match: ['container start app', 'container start app-cache'], start: ['app', 'app-cache'], healthz: 'http://127.0.0.1:8804/healthz' } } },
+      'b': { infra: { app: { guard: 'tpm', match: ['container start app'], start: ['app'], healthz: 'http://127.0.0.1:9999/healthz' }, plain: { guard: 'free', match: ['p '] } } },
+    }));
+    expect(infra.app?.start).toEqual(['app-db', 'app', 'app-cache']);
+    expect(infra.app?.healthz).toBe('http://127.0.0.1:8804/healthz');
+    expect(infra.plain).toEqual({ guard: 'free', match: ['p '], from: ['b'] });
   });
 
   test('PM だけ（pm-only）は、いちばん厳しい手続きとして合わせる', () => {
