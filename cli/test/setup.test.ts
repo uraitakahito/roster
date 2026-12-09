@@ -844,4 +844,103 @@ describe('roster setup: 設定が宣言した container（段 8。t-cqm7）', ()
     expect(w.printed.join('\n')).not.toContain('8. 設定が宣言した');
     expect(changes(w)).toEqual([]);
   });
+
+  /** infra の宣言を替えた ctx（設定を読み直さずに、合わせた後の形を渡す）。 */
+  const withInfra = (ctx: Context, infra: Context['config']['infra']): Context => ({ ...ctx, config: { ...ctx.config, infra: { ...ctx.config.infra, ...infra } } });
+
+  test('前方一致の起こす項だけで覆った名も起こす（guard と同じ当て方。review-2 の提案 3）', async () => {
+    const { w, ctx } = declaredWorld({ ...RUNNING, 'authzdesk-pg.box': 'stopped' });
+    const c = withInfra(ctx, { authzdesk: { guard: 'tpm', match: ['container start authzdesk*'], start: AUTHZ, healthz: 'http://127.0.0.1:8805/healthz' } });
+    const r = await setup(c, { check: false }, fakes());
+    expect(r.status).toBe(0);
+    expect(changes(w)).toEqual(['container start authzdesk-pg.box']);
+  });
+
+  test('止める項だけで、名を宣言しない環境なら、守りの外として起こさず注を出す（review-6 の指摘 2）', async () => {
+    const { w, ctx } = declaredWorld({ ...RUNNING, 'authzdesk-pg.box': 'stopped' });
+    const c = withInfra(ctx, { authzdesk: { guard: 'tpm', match: ['container stop authzdesk*', 'container authzdesk*'], start: AUTHZ } });
+    const r = await setup(c, { check: true }, fakes());
+    expect(changes(w)).toEqual([]);
+    expect(r.status).toBe(0);
+    expect(w.printed).toContain('8. 設定が宣言した container（authzdesk）: 起こさない（守りの外の名がある）');
+    expect(w.printed).toContain('    注: authzdesk-pg.box は宣言の match の守りの外。match に起こす項を書く（宣言: authzdesk）');
+    expect(r.lines).toContain('宣言の match の守りの外の名がある環境は、起こしていません（上の注）');
+  });
+
+  test('名の一部だけが守りの外でも、その環境はみな起こさず、確かめもしない（欠けたまま起こさない。review-10 の指摘 1）', async () => {
+    const { w, ctx } = declaredWorld({ ...RUNNING, 'authzdesk-pg.box': 'stopped', 'authzdesk-openfga.box': 'stopped', 'authzdesk.box': 'stopped' });
+    const c = withInfra(ctx, { authzdesk: { guard: 'tpm', match: ['container start authzdesk-pg.box', 'container start authzdesk.box'], start: AUTHZ, healthz: 'http://127.0.0.1:8805/healthz' } });
+    const r = await setup(c, { check: false }, fakes());
+    expect(changes(w)).toEqual([]);
+    expect(w.printed).toContain('    注: authzdesk-openfga.box は宣言の match の守りの外。match に起こす項を書く（宣言: authzdesk）');
+    expect(r.lines.join('\n')).not.toContain('authzdesk（');
+    expect(r.lines).toContain('宣言の match の守りの外の名がある環境は、起こしていません（上の注）');
+  });
+
+  test('--name の項だけがあれば、起こす項が無くても起こす（guard は名を宣言した container を、どの動詞でも守る。review-7 の指摘 2）', async () => {
+    const { w, ctx } = declaredWorld({ ...RUNNING, hexascope: 'stopped' });
+    const c = withInfra(ctx, { hexascope: { guard: 'tpm', match: ['--name hexascope'], start: ['hexascope'] } });
+    await setup(c, { check: false }, fakes());
+    expect(changes(w)).toEqual(['container start hexascope']);
+  });
+
+  test('段 3〜7 の名と、前の環境の名は、段 8 で 2 度起こさず注を出す（review-2 の提案 4）', async () => {
+    const { w, ctx } = declaredWorld({ ...RUNNING, hexascope: 'stopped' });
+    const c = withInfra(ctx, {
+      hexascope: { guard: 'tpm', match: ['--name hexascope', '--name callboard'], start: ['callboard', 'hexascope'] },
+      zzz: { guard: 'tpm', match: ['--name hexascope'], start: ['hexascope'] },
+    });
+    const r = await setup(c, { check: true }, fakes());
+    expect(r.status).toBe(10);
+    const text = w.printed.join('\n');
+    expect(text).toContain('    注: callboard は 段 7 で見るので、ここでは起こさない');
+    expect(text).toContain('8. 設定が宣言した container（zzz）: 起こす物が無い（上の注）');
+    expect(text).toContain('    注: hexascope は 環境 hexascope で見るので、ここでは起こさない');
+    expect(text.match(/setup が打つ: container start hexascope/g)).toHaveLength(1);
+    expect(text).not.toContain('setup が打つ: container start callboard');
+  });
+
+  describe('版の注（t-cqm7）', () => {
+    const versioned = (ctx: Context): Context => withInfra(ctx, {
+      hexascope: { guard: 'tpm', match: ['--name hexascope'], start: ['hexascope'], version: { container: 'hexascope', docs: 'https://example.test/run.html', repo: '/repo/hexascope' } },
+    });
+    const tags = (w: World, stdout: string, status = 0): void => {
+      w.answers.set('git -C /repo/hexascope tag --list v*', { status, stdout, stderr: '' });
+    };
+
+    test('動いている版が repo の最新の release より古ければ注を出し、終了コードと打つ手は変えない', async () => {
+      const { w, ctx } = declaredWorld(RUNNING);
+      tags(w, 'v0.0.9\nv0.2.0-rc.1\nv0.1.0\nv0.1.10\nv0.1.2\n');
+      const r = await setup(versioned(ctx), { check: true }, fakes());
+      expect(r.status).toBe(0);
+      expect(changes(w)).toEqual([]);
+      expect(w.printed).toContain('    注: hexascope: 動いている v0.1.0、repo の新しい版 v0.1.10（release の workflow が通ってから）。版を上げる: https://example.test/run.html');
+    });
+
+    test('動いている版の方が新しければ、repo の checkout が古いと出す', async () => {
+      const { w, ctx } = declaredWorld(RUNNING);
+      tags(w, 'v0.0.9\n');
+      await setup(versioned(ctx), { check: true }, fakes());
+      expect(w.printed.join('\n')).toContain('hexascope: 動いている v0.1.0 が、repo（/repo/hexascope）の tag の最も新しい版 v0.0.9 より新しい。repo の checkout が古い');
+    });
+
+    test.each([
+      ['同じ版', 'v0.1.0\n', 0],
+      ['tag が無い', '', 0],
+      ['rc だけ', 'v0.2.0-rc.1\n', 0],
+      ['git が読めない', '', 128],
+    ])('%sなら注を出さない', async (_, stdout, status) => {
+      const { w, ctx } = declaredWorld(RUNNING);
+      tags(w, stdout, status);
+      await setup(versioned(ctx), { check: true }, fakes());
+      expect(w.printed.join('\n')).not.toMatch(/動いている v/);
+    });
+
+    test('止まっている物も比べる', async () => {
+      const { w, ctx } = declaredWorld({ ...RUNNING, hexascope: 'stopped' });
+      tags(w, 'v0.3.0\n');
+      await setup(versioned(ctx), { check: true }, fakes());
+      expect(w.printed.join('\n')).toContain('hexascope: 動いている v0.1.0、repo の新しい版 v0.3.0');
+    });
+  });
 });

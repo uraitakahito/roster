@@ -58,6 +58,26 @@ describe('readRolesConfig', () => {
     });
   });
 
+  test('前方一致の項だけで覆った start の名も、設定を読む時の誤りにしない（守りの内かは roster setup が見る。t-cqm7）', () => {
+    const file = config(JSON.stringify({ infra: { db: { guard: 'tpm', match: ['container start db*', 'container stop db*'], start: ['db-pg.box', 'db.box'] } } }));
+    expect(readRolesConfig(file).infra.db?.start).toEqual(['db-pg.box', 'db.box']);
+  });
+
+  test.each([
+    'http://127.0.0.1:80/healthz',
+    'http://127.0.0.1:8804',
+    'http://localhost:65535?x=1',
+    'http://127.0.0.1:8804#top',
+  ])('healthz の %s を通す（t-cqm7）', (healthz) => {
+    const file = config(JSON.stringify({ infra: { x: { guard: 'tpm', match: ['container start x'], start: ['x'], healthz } } }));
+    expect(readRolesConfig(file).infra.x?.healthz).toBe(healthz);
+  });
+
+  test('infra の version（版を比べる container と頁）を読む（t-cqm7）', () => {
+    const file = config(JSON.stringify({ infra: { x: { guard: 'tpm', match: ['container start x'], start: ['x'], version: { container: 'x', docs: 'https://example.test/run.html' } } } }));
+    expect(readRolesConfig(file).infra.x?.version).toEqual({ container: 'x', docs: 'https://example.test/run.html' });
+  });
+
   test('担当ごとの model などは、書いた欄だけを返す', () => {
     const file = config('{ "software-engineer": { "model": "claude-fable-5-2", "effort": "high" }, "devops-engineer": {}, "auditor": { "effort": "medium" } }');
     expect(readRolesConfig(file).roles).toEqual({ 'software-engineer': { model: 'claude-fable-5-2', effort: 'high' }, 'devops-engineer': {}, 'auditor': { effort: 'medium' } });
@@ -88,7 +108,15 @@ describe('readRolesConfig', () => {
     ['空の start', '{ "infra": { "x": { "guard": "tpm", "match": ["container start x"], "start": [] } } }', /infra\.x\.start は/],
     ['字でない start', '{ "infra": { "x": { "guard": "tpm", "match": ["container start x"], "start": [5] } } }', /infra\.x\.start は/],
     ['空白のある start の名', '{ "infra": { "x": { "guard": "tpm", "match": ["container start x"], "start": ["x y"] } } }', /infra\.x\.start は/],
-    ['match に container start の無い start の名', '{ "infra": { "x": { "guard": "tpm", "match": ["container stop x", "container start x-db"], "start": ["x"] } } }', /infra\.x\.start の x は、同じ環境の match に「container start x」がありません/],
+    ['口が 65535 を超える healthz', '{ "infra": { "x": { "guard": "tpm", "match": ["container start x"], "start": ["x"], "healthz": "http://127.0.0.1:65536/healthz" } } }', /infra\.x\.healthz は/],
+    ['口が 0 の healthz', '{ "infra": { "x": { "guard": "tpm", "match": ["container start x"], "start": ["x"], "healthz": "http://127.0.0.1:0/healthz" } } }', /infra\.x\.healthz は/],
+    ['口の無い healthz', '{ "infra": { "x": { "guard": "tpm", "match": ["container start x"], "start": ["x"], "healthz": "http://127.0.0.1/healthz" } } }', /infra\.x\.healthz は/],
+    ['口の後に @ で host を替える healthz（review-7 の指摘 1）', '{ "infra": { "x": { "guard": "tpm", "match": ["container start x"], "start": ["x"], "healthz": "http://127.0.0.1:8804@example.com/" } } }', /infra\.x\.healthz は/],
+    ['object でない version', '{ "infra": { "x": { "guard": "tpm", "match": ["container start x"], "start": ["x"], "version": "v1" } } }', /infra\.x\.version は \{/],
+    ['知らない欄のある version', '{ "infra": { "x": { "guard": "tpm", "match": ["container start x"], "start": ["x"], "version": { "container": "x", "docs": "https://d/", "repo": "/tmp" } } } }', /infra\.x\.version は \{/],
+    ['start に無い version の container', '{ "infra": { "x": { "guard": "tpm", "match": ["container start x"], "start": ["x"], "version": { "container": "y", "docs": "https://d/" } } } }', /infra\.x\.version\.container の y は、同じ環境の start にありません/],
+    ['https でない version の docs', '{ "infra": { "x": { "guard": "tpm", "match": ["container start x"], "start": ["x"], "version": { "container": "x", "docs": "http://d/" } } } }', /infra\.x\.version\.docs は https:\/\//],
+    ['start の無い version', '{ "infra": { "x": { "guard": "tpm", "match": ["container start x"], "version": { "container": "x", "docs": "https://d/" } } } }', /infra\.x\.version は、start と一緒にだけ/],
     ['127.0.0.1 でない healthz', '{ "infra": { "x": { "guard": "tpm", "match": ["container start x"], "start": ["x"], "healthz": "http://x.box:8080/healthz" } } }', /infra\.x\.healthz は http:\/\/127\.0\.0\.1/],
     ['https の healthz', '{ "infra": { "x": { "guard": "tpm", "match": ["container start x"], "start": ["x"], "healthz": "https://127.0.0.1:8804/healthz" } } }', /infra\.x\.healthz は/],
     ['start の無い healthz', '{ "infra": { "x": { "guard": "tpm", "match": ["container start x"], "healthz": "http://127.0.0.1:8804/healthz" } } }', /infra\.x\.healthz は、start と一緒にだけ/],
@@ -239,6 +267,16 @@ describe('composeRolesConfig', () => {
     expect(infra.app?.start).toEqual(['app-db', 'app', 'app-cache']);
     expect(infra.app?.healthz).toBe('http://127.0.0.1:8804/healthz');
     expect(infra.plain).toEqual({ guard: 'free', match: ['p '], from: ['b'] });
+  });
+
+  test('version は先に書いた物にし、宣言した設定の folder を repo に持たせる（t-cqm7）', () => {
+    const project = tree({
+      '': { infra: { app: { guard: 'tpm', match: ['container start app'], start: ['app'] } } },
+      'a': { infra: { app: { guard: 'tpm', match: ['container start app'], start: ['app'], version: { container: 'app', docs: 'https://a.test/' } } } },
+      'b': { infra: { app: { guard: 'tpm', match: ['container start app'], start: ['app'], version: { container: 'app', docs: 'https://b.test/' } } } },
+    });
+    const { infra } = composeRolesConfig(project);
+    expect(infra.app?.version).toEqual({ container: 'app', docs: 'https://a.test/', repo: join(project, 'a') });
   });
 
   test('PM だけ（pm-only）は、いちばん厳しい手続きとして合わせる', () => {
