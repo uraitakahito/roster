@@ -21,7 +21,9 @@ describe('exec', () => {
   });
 
   test('timeout を過ぎたら切り、status 124 と timedOut を返す（無い命令の 127 と分ける）', () => {
-    const r = exec('/bin/sh', ['-c', 'sleep 5'], { timeout: 100 });
+    const r = exec('/bin/sh', ['-c', 'echo partial >&2; sleep 5'], { timeout: 300 });
     expect(r).toMatchObject({ status: 124, timedOut: true });
+    // 切るまでに書かれた標準エラーは残す（止まった訳の手がかり）。
+    expect(r.stderr).toMatch(/^partial\n300 ミリ秒を過ぎたので切りました/);
   });
 });

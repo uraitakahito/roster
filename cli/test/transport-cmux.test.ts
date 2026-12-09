@@ -179,6 +179,10 @@ describe('CmuxTransport', () => {
       const missing = fake([['--json identify', { status: 127, stderr: 'spawnSync cmux ENOENT' }]]);
       expect(() => missing.transport.whoami()).toThrow(TpmError);
       expect(missing.calls).toHaveLength(1);
+      // 打った字を写し返した「timed out」は、時間切れとして読まない。
+      const echoed = fake([['workspace rename', { status: 1, stderr: 'Error: invalid title: build timed out' }]]);
+      expect(() => echoed.transport.relabel('workspace:9', { title: 'build timed out' })).toThrow(TpmError);
+      expect(echoed.calls.filter(c => c.args[1] === 'rename')).toHaveLength(1);
       const unknown = fake([['workspace rename', { status: 1, stderr: 'Error: Workspace ref not found' }]]);
       expect(() => unknown.transport.relabel('workspace:9', { title: 't' })).toThrow(/が失敗しました（1）: Error: Workspace ref not found$/);
       expect(unknown.calls.filter(c => c.args[1] === 'rename')).toHaveLength(1);

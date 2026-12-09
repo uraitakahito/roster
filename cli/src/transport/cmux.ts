@@ -25,7 +25,8 @@ const RETRY_BUDGET = 30_000;
 function transient(r: ExecResult): 'refused' | 'timeout' | undefined {
   const text = `${r.stderr}\n${r.stdout}`;
   if (/Connection refused|Failed to connect to socket|ECONNREFUSED/.test(text)) return 'refused';
-  if (r.timedOut === true || /timed out/i.test(text)) return 'timeout';
+  // cmux の誤りの行そのものの字だけを見る（打った引数を写し返した字に当てない）。
+  if (r.timedOut === true || /Command timed out/.test(text)) return 'timeout';
   return undefined;
 }
 
