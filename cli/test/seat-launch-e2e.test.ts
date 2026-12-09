@@ -6,19 +6,22 @@
 //
 // 実の形の状態の folder: 古い名の .json の file を置き、命令が起こるたびの名替え（state.ts の migrateLegacyJson）が実際に起きる形にする。
 // 設定に MCP の宣言を 1 つ書き、--mcp-config の file を書かせる。
-// 外の口はみな閉じる: NATS・置き場・送った記録・castlist・four-keys・callboard の URL を、開いて閉じた 127.0.0.1 の port に向け、
+// 外の口はみな閉じる: NATS・置き場・送った記録・four-keys・callboard の URL を、開いて閉じた 127.0.0.1 の port に向け（castlist は書かない。送らない）、
 // 状態と控えの folder を一時の folder にする（手元の roster push の cli-test では本物の共有の環境が動いているので、既定の口に戻すと本物に書きうる）。
 //
 // 当たらない物: 本物の Claude Code の旗の読み方（版が上がって旗が変わる など）と、cmux の居場所の作り（命令の長さの限り など）。
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { beforeAll, describe, expect, test } from 'vitest';
+import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 import { withoutRosterEnv } from '../src/env.ts';
 import { stateDir } from '../src/state.ts';
 import { PROCESS_TIMEOUT } from './limits.ts';
+
+// 本物の cli/bin/roster（名乗り・assign）と、偽の claude（sh と node）と、その hook の roster を起こして終わりを待つ。試験ごとの限りは、下の SEAT_LAUNCH_TIMEOUT。
+vi.setConfig({ testTimeout: PROCESS_TIMEOUT });
 
 /**
  * この試験の限り（ミリ秒）。node の process が 10 ほど続けて起きる（名乗り・assign・run-role・hook 6 つ・guard・hello）。
@@ -26,8 +29,16 @@ import { PROCESS_TIMEOUT } from './limits.ts';
  * 名乗らない時は assign の誤りの字が出るようにする。
  */
 const SEAT_LAUNCH_TIMEOUT = PROCESS_TIMEOUT * 4;
-/** assign が名乗りを待つ秒。 */
-const ASSIGN_WAIT = 90;
+/** assign が名乗りを待つ秒（限りとの間を広げる）。 */
+const ASSIGN_WAIT = 60;
+/** 席（偽の claude）を待つ長さ（ミリ秒）。過ぎたら席を止め、assign の待ちも切って、何が起きたかを字に出す。 */
+const SEAT_WAIT = (ASSIGN_WAIT + 10) * 1000;
+
+/** 試験が起こした子の process（終わりに残っていれば止める）。 */
+const children = new Set<ChildProcess>();
+afterAll(() => {
+  for (const c of children) if (c.exitCode === null && c.signalCode === null) c.kill('SIGKILL');
+});
 
 const bin = join(import.meta.dirname, '..', 'bin', 'roster');
 const fake = join(import.meta.dirname, 'fixtures', 'fake-claude.ts');
@@ -83,19 +94,16 @@ async function rig(): Promise<Rig> {
     ROSTER_NATS_URL: `nats://127.0.0.1:${String(port)}`,
     ROSTER_PAGES_URL: closed,
     ROSTER_MESSAGES_URL: closed,
-    ROSTER_CASTLIST_URL: closed,
     ROSTER_FOUR_KEYS_URL: closed,
     ROSTER_CALLBOARD_URL: closed,
     ROSTER_PROJECT: project,
     FAKE_CLAUDE_REPORT: join(base, 'fake-claude.json'),
     PATH: `${stub}:${process.env.PATH ?? ''}`,
   };
-  // 実の形の状態の folder: 古い名の .json を置き、名替えが実際に起きる形にする。castlist の URL を env で渡すと castlist に送るので、ここだけ外す。
-  delete env.ROSTER_CASTLIST_URL;
+  // 実の形の状態の folder: 古い名の .json を置き、名替えが実際に起きる形にする（名簿の外の file にする）。
   const state = stateDir(project, env);
-  mkdirSync(join(state, 'roles'), { recursive: true });
+  mkdirSync(state, { recursive: true });
   writeFileSync(join(state, 'legacy.json'), '{}\n');
-  writeFileSync(join(state, 'roles', 'legacy-role.json'), '{}\n');
   return { base, project, state, env };
 }
 
@@ -112,6 +120,7 @@ interface Done {
 /** TPM 担当として roster assign を裏で打ち、file の連携が記録した起動の命令を偽の claude で動かして、両方の結果を返す。 */
 async function launchSeat(r: Rig): Promise<{ assign: Done, seat: Done, report: { mcpConfig?: string, steps: { event: string, command: string, status: number | null, skipped?: string, stderr?: string }[], error?: string } }> {
   const child = spawn(bin, ['assign', KEY, '--role', 'software-engineer', '--wait', String(ASSIGN_WAIT)], { cwd: r.project, env: r.env });
+  children.add(child);
   let stdout = '';
   let stderr = '';
   child.stdout.on('data', (b: Buffer) => {
@@ -137,6 +146,12 @@ async function launchSeat(r: Rig): Promise<{ assign: Done, seat: Done, report: {
   // 居場所の中で動く形: 連携の道具が自分の宛先を渡す（cmux は自分の workspace を知る。file の連携は ROSTER_ADDRESS）。
   const seat = await new Promise<Done>((resolve) => {
     const p = spawn('/bin/sh', ['-c', command], { cwd, env: { ...r.env, ROSTER_ADDRESS: 'file:1' } });
+    children.add(p);
+    // 席が詰まったら止める（hook が詰まった時も、限りの内に字を出して落ちる）。
+    const timer = setTimeout(() => {
+      err += `\n（試験: 席が ${String(SEAT_WAIT / 1000)} 秒の内に終わらないので止めた）`;
+      p.kill('SIGKILL');
+    }, SEAT_WAIT);
     let out = '';
     let err = '';
     p.stdout.on('data', (b: Buffer) => {
@@ -145,7 +160,10 @@ async function launchSeat(r: Rig): Promise<{ assign: Done, seat: Done, report: {
     p.stderr.on('data', (b: Buffer) => {
       err += b.toString();
     });
-    p.on('close', status => resolve({ status, stdout: out, stderr: err }));
+    p.on('close', (status) => {
+      clearTimeout(timer);
+      resolve({ status, stdout: out, stderr: err });
+    });
   });
   // 席が落ちたら、名乗りは来ないので、assign の待ちを切る（--wait を待ち切らずに落とす）。
   if (seat.status !== 0) child.kill();
@@ -176,8 +194,10 @@ describe('席を起こす道を通しで流す（t-3sew）', () => {
     expect(existsSync(report.mcpConfig ?? ''), detail).toBe(true);
     // 動かした hook: guard は roster hello を通し（0）、裏で待つ hook（mail wait）は飛ばした。
     const events = report.steps.map(s => s.event);
-    expect(events, detail).toEqual(expect.arrayContaining(['SessionStart', 'PreToolUse', 'Bash', 'PostToolUse', 'SessionEnd']));
+    expect(events, detail).toEqual(expect.arrayContaining(['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'Bash', 'PostToolUse', 'SessionEnd']));
     expect(report.steps.filter(s => s.event === 'PreToolUse').map(s => s.status), detail).toEqual([0]);
+    // 飛ばした物のほかの hook と命令は、みな 0 で終わった（hook の命令の名の崩れ・投げる hook も当てる）。
+    expect(report.steps.filter(s => s.skipped === undefined && s.status !== 0), detail).toEqual([]);
     expect(report.steps.filter(s => s.skipped === 'async').length, detail).toBeGreaterThan(0);
     // 名乗りが名簿に書かれ、古い名の .json は名を替えられた（実の形の状態の folder で流した）。
     const role = JSON.parse(readFileSync(join(r.state, 'roles', `${KEY}.jsonc`), 'utf8')) as { helloAt?: string, address?: string };

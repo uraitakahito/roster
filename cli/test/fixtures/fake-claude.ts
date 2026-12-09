@@ -60,11 +60,20 @@ function checkMcp(after: string): void {
   }
 }
 
-/** 1 つの event の hook を、書いた順に動かす。async の印の付いた hook（裏で待つ物）は飛ばす。matcher は道具の名に当てる。 */
-function runEvent(event: string, input: Record<string, unknown> = {}, tool?: string): Step[] {
+/**
+ * matcher が当たるか（Claude Code と同じ: 無い・空・* はどれにも当たり、ほかは正規表現として全体に当てる）。
+ * 当てる先は、道具の event では道具の名、SessionStart では source。当てる先の無い event は matcher を見ない。
+ */
+function matches(matcher: string | undefined, target: string | undefined): boolean {
+  if (target === undefined || matcher === undefined || matcher === '' || matcher === '*') return true;
+  return new RegExp(`^(?:${matcher})$`).test(target);
+}
+
+/** 1 つの event の hook を、書いた順に動かす。async の印の付いた hook（裏で待つ物）は飛ばす。target は matcher を当てる先（道具の名・SessionStart の source）。 */
+function runEvent(event: string, input: Record<string, unknown> = {}, target?: string): Step[] {
   const ran: Step[] = [];
   for (const group of settings.hooks?.[event] ?? []) {
-    if (tool !== undefined && group.matcher !== undefined && !new RegExp(`^(?:${group.matcher})$`).test(tool)) continue;
+    if (!matches(group.matcher, target)) continue;
     for (const hook of group.hooks) {
       if (hook.type !== 'command') continue;
       if (hook.async === true) {
@@ -90,7 +99,10 @@ function runEvent(event: string, input: Record<string, unknown> = {}, tool?: str
 }
 
 checkMcp('起動');
-runEvent('SessionStart', { source: 'startup' });
+runEvent('SessionStart', { source: 'startup' }, 'startup');
+// 起動の命令の終わりの -- の後の字（役割の最初の入力）を、利用者の入力として渡す。
+const prompt = args.includes('--') ? args.slice(args.indexOf('--') + 1).join(' ') : '';
+runEvent('UserPromptSubmit', { prompt });
 // 担当の最初の手（roster hello）を、Bash の道具として打つ: PreToolUse の guard → 命令 → PostToolUse。
 const command = 'roster hello';
 const toolInput = { tool_name: 'Bash', tool_input: { command } };
