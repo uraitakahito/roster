@@ -15,7 +15,7 @@ TPM 担当を起こした folder（project）に置くと、道具の選び方�
 | `transport` | 連携の道具（担当の居場所を作り、題と状態を見せる。メッセージは運ばない）。`cmux`（`file` は試験用） | `cmux` |
 | `messages` | 担当どうしのメッセージを配る道。書けるのは `nats`（NATS JetStream）だけで、書いても書かなくても同じ（下の「[メッセージを配る道](#メッセージを配る道)」）。前の版の `cmux` は誤りで止まる | `nats`（いつも NATS で配る） |
 | `infra` | インフラの環境の宣言。環境の名前（英小文字・数字・`-`）ごとに `guard`（手続き）と `match`（その環境に触る命令の語の並びの配列。語の末尾の `*` は前方一致）。任意で `start`（機械を起こし直した後に `roster setup` が起こす container の名の配列。書いた順に起こす。名ごとに `container start <名>` が同じ環境の `match` に要る）と `healthz`（`start` の物を起こした後に確かめる URL。`http://127.0.0.1:<port>/…` か `http://localhost:<port>/…`。`start` と一緒にだけ）。[運用の段 8](/operations/#設定が宣言した-container段-8) | 宣言なし（guard は環境を見ない） |
-| `mcp` | 担当の席に渡す MCP の server。名（英小文字・数字・`-`）ごとに `url`・`headersHelper`・`deny`・`doc`（下の「[担当の席に渡す MCP の server](#担当の席に渡す-mcp-の-servermcp)」） | 渡さない |
+| `mcp` | 担当に渡す MCP の server。名（英小文字・数字・`-`）ごとに `url`・`headersHelper`・`deny`・`doc`（下の「[担当に渡す MCP の server](#担当に渡す-mcp-の-servermcp)」） | 渡さない |
 | `skill-sets` | core のほかに加える、追加の skill セットの名前の配列 | core だけ |
 | `folders` | 設定を集める folder（project の folder からの path）の配列。書くと、直下を探さずに書いた folder だけを集める。`[]` なら集めない | 直下の folder のうち、設定がある物を全部集める |
 | `push` | `roster push` が push の前に流す確かめの一覧（`checks`）。repo の設定に書き、push する commit の物を読む（下の「[push の前の確かめ](#push-の前の確かめpush)」） | `roster push` は断る（`--no-checks "<訳>"` を付けた時だけ確かめ無しで push） |
@@ -129,7 +129,7 @@ infra: pagetray（roster）（手続きは roster infra list）
 
 `roster assign --issue` は、起こした担当が名乗った後（名乗らずに止まったら替えない。`--wait 0` なら起こした後）と、動いている担当に続きの【brief】を送った後に、課題を進行中にする。進行中・完了の課題は替えない（済んだ課題を開け直さない）。替えられなかった時（遷移が無い・認証が切れた）は、担当を起こす・依頼書を送るのは止めずに `課題を進行中にできませんでした` の 1 行を出す。打ち直しと揃えは、TPM 担当の `roster issue start <Key>…`（`--active` で、名簿で【dismiss】を受けていない担当の課題をみな。`--dry-run` で、替えずに替わる課題を並べる）。替えた事は `tracker.jsonl` に `op: "start"` で残る。
 
-`roster report end` は、担当の課題を閉じる（担当の交代の【dismiss】と repo の席の【end】のほかは閉じる。【dismiss】を待たずに終える Sustaining Engineer 担当も閉じる）。閉じる前に状態を読み、もう済んだ課題（Jira の状態の種類が done・GitHub の closed）は替えない。閉じられなかった時（認証が切れた・遷移が無い・状態の名が `完了` でない・道具が応えない）も、結果のコメントは書いたまま止まらずに【end】を送り、本文の終わりに `課題を閉じられなかった: <Key>（<訳>）` と打ち直し方を足す（止めると【end】が届かず、担当が打ち直すと結果のコメントが 2 件になるため）。訳は 300 字で切る（全文は `tracker.jsonl` の `error`）。足した【end】も、30 秒の内の 2 度目は同じ物と見て止める。打ち直しは、TPM 担当の `roster issue close <Key>…`（名指した課題を閉じ、1 件ずつ `課題を閉じた`・`課題はもう済んでいた`・`課題を閉じられませんでした` の行を出す。何度打っても同じ結果になる）。閉じた事・閉じられなかった事は `tracker.jsonl` に `op: "close"`（`ok`）で残る。
+`roster report end` は、担当の課題を閉じる（担当の交代の【dismiss】と repo の担当の【end】のほかは閉じる。【dismiss】を待たずに終える Sustaining Engineer 担当も閉じる）。閉じる前に状態を読み、もう済んだ課題（Jira の状態の種類が done・GitHub の closed）は替えない。閉じられなかった時（認証が切れた・遷移が無い・状態の名が `完了` でない・道具が応えない）も、結果のコメントは書いたまま止まらずに【end】を送り、本文の終わりに `課題を閉じられなかった: <Key>（<訳>）` と打ち直し方を足す（止めると【end】が届かず、担当が打ち直すと結果のコメントが 2 件になるため）。訳は 300 字で切る（全文は `tracker.jsonl` の `error`）。足した【end】も、30 秒の内の 2 度目は同じ物と見て止める。打ち直しは、TPM 担当の `roster issue close <Key>…`（名指した課題を閉じ、1 件ずつ `課題を閉じた`・`課題はもう済んでいた`・`課題を閉じられませんでした` の行を出す。何度打っても同じ結果になる）。閉じた事・閉じられなかった事は `tracker.jsonl` に `op: "close"`（`ok`）で残る。
 
 新しい担当を起こすとき（交代を含む）、`roster assign` は `--brief` の依頼書（置き場のページでなければ止まる）を読み、課題の概要の節 `<section id="summary">` が無いか、見出しを除いて 40 字に足りなければ、担当を起こさずに止まる。続きの【brief】と、`--brief` 無しで起こす担当（Dependabot の PR・DevOps Engineer 担当）では見ない。
 
@@ -204,9 +204,9 @@ container の命令の `--name`・`-v` の値に、変数（`$N`・`${N}`）・�
 - 入れるのは、CI の中で手元で速く流せる物（型・lint・fmt・docs と字の検査・速い試験）。e2e・image の build・別の OS の job は CI に任せる。長さは、一時の worktree で、作ったばかりの木と 2 回目で測って決める（2026-11-28 t-fcp8: roster は合わせて 40 秒ほど、Rust の repo は clippy の初めの build を入れて 15〜30 秒ほど）。
 - 欄の形が違えば、`roster push` は流さずに断る（どこが違うかを出す）。
 
-### 担当の席に渡す MCP の server（`mcp`）
+### 担当に渡す MCP の server（`mcp`）
 
-TPM 担当と、roster が起こす担当の席みなに、MCP の server を渡す（t-w78y。用語集の正本 OpenMetadata の組み込みの MCP を、席から読むため）。Claude Code は、`--add-dir` の先の `.mcp.json` と settings を読まないので、roster が席を起こすたびに、合わせた設定から渡す。
+TPM 担当と、roster が起こす担当みなに、MCP の server を渡す（t-w78y。用語集の正本 OpenMetadata の組み込みの MCP を、席から読むため）。Claude Code は、`--add-dir` の先の `.mcp.json` と settings を読まないので、roster が担当を起こすたびに、合わせた設定から渡す。
 
 ```jsonc
 {
@@ -221,7 +221,7 @@ TPM 担当と、roster が起こす担当の席みなに、MCP の server を渡
 }
 ```
 
-- **渡し方**: `roster run-role`（席を起こす命令）と `roster start` が、起こすたびに合わせた設定を読み、状態の folder の `mcp/<Key>.jsonc`（TPM 担当は `mcp/tpm.jsonc`。中身は JSON。`.json` にすると、roster の命令が起こる時に `.jsonc` へ名を替え、席が読む前に消える）に Claude Code の MCP の設定（`type: "http"`・`url`・`headersHelper` の絶対の path）を書いて、`claude` に `--mcp-config <file>` を付ける。名簿には持たせないので、設定を直せば、前に振った席も次に起こす時から効く。**動いている席は、閉じるまで前の設定のまま**（MCP を外したい時も同じ）。宣言が無ければ旗を付けない（今までの席と同じ）。
+- **渡し方**: `roster run-role`（担当を起こす命令）と `roster start` が、起こすたびに合わせた設定を読み、状態の folder の `mcp/<Key>.jsonc`（TPM 担当は `mcp/tpm.jsonc`。中身は JSON。`.json` にすると、roster の命令が起こる時に `.jsonc` へ名を替え、席が読む前に消える）に Claude Code の MCP の設定（`type: "http"`・`url`・`headersHelper` の絶対の path）を書いて、`claude` に `--mcp-config <file>` を付ける。名簿には持たせないので、設定を直せば、前に振った席も次に起こす時から効く。**動いている席は、閉じるまで前の設定のまま**（MCP を外したい時も同じ）。宣言が無ければ旗を付けない（今までの席と同じ）。
 - **token**: `headersHelper` は、Claude Code がつなぐ時（session の始まり・つなぎ直し）に shell で動かす命令で、`{"Authorization": "Bearer …"}` のような字の値の JSON の object を stdout に出す。token は file から読んで stdout にだけ出し、repo・設定・引数・stderr に書かない（つながらない時の警告は stderr の頭の 1 行を写すので、roster は `Bearer` の後・JWT の形・40 字以上の英数字の並びを伏せてから写す）。
 - **止める**: `deny` の道具は、`--settings`（guard の hook）の `permissions.deny` に `mcp__<名>__<道具>` として足す。`bypassPermissions` の席でも、道具の一覧から消える。server の側の権限（つなぐ token の持ち主の役）と合わせて守る。server の版上げで道具の名が変わると、名で止める `deny` は外れるので、版上げの時に見直す。
 - **つながらない時**: `roster start`（Product Manager の terminal で強めて出す）と `roster hello`（TPM 担当・担当の名乗りの頭）が、宣言した server に `headersHelper` の header で MCP の `initialize` を送り（読むだけ。道具は呼ばない。`headersHelper` は 10 秒・server は 5 秒まで待つ）、つながらない物を警告の枠で出す。止めはしない（その席で `mcp__<名>__*` が使えないだけ）。
@@ -233,14 +233,14 @@ TPM 担当と、roster が起こす担当の席みなに、MCP の server を渡
     この担当の Claude Code では mcp__openmetadata__* の道具が使えません（ほかは動く）。
     宣言: /path/to/glossary/.claude/roles/config.jsonc の mcp.openmetadata（url http://127.0.0.1:8808/mcp・headersHelper /path/to/glossary/bin/om-mcp-headers）
     設定の仕方（token の置き場・server の起こし方）: /path/to/glossary/docs/src/mcp.md
-  直したら roster mcp check で確かめ、席を起こし直す（動いている席は Claude Code の /mcp でつなぎ直せる）。
+  直したら roster mcp check で確かめ、担当を起こし直す（動いている席は Claude Code の /mcp でつなぎ直せる）。
   （直すのは、設定の仕方の頁が名指す担当。直せない担当は、TPM 担当に伝える）
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 ```
 
-- **確かめる**: `roster mcp check` が同じ確かめをして、server ごとに「つながる」か訳を出す（0 みなつながる・宣言が無い、1 つながらない物がある）。担当の席からも打てる。訳は、`headersHelper` の file が無い・動かせない・落ちた（stderr の頭の 1 行）・出力が JSON でない、server が 401・403（token が違う・期限切れ）・ほかの status・届かない・5 秒の内に答えない・MCP の答えでない、のどれか。token の値は出さない。
-- **許した席にだけ渡す（`optIn`）**: `"optIn": true` の server は、ふだんの席と TPM 担当には渡さない。`roster assign <Key> … --mcp <名>` で振った席にだけ渡す（名簿の `mcp` に残り、起こし直しでも続く）。書く口（用語集の用語を直す `openmetadata-write` など）に使う。課題の担当の席（Software Engineer・Tech Lead・DevOps Engineer・Sustaining Engineer）にだけ付けられ、`optIn` でない名・宣言に無い名は断る。許した名が後で設定から消えた・`optIn` でなくなった時は、その server を渡さずに起こし、`roster hello` が 1 行で知らせる（誤りで止めない）。許した席の `roster hello` は「書く MCP: <名>（TPM 担当が許した…）」の行を出す。
-- **確かめる所**: `roster hello` は、その席に渡す server だけを確かめる（許していない `optIn` の server の headersHelper は動かさない。書く利用者で login するため）。`roster start` と TPM 担当の `roster hello` は、`optIn` の server を確かめない。`roster mcp check` は、`optIn` の server を「許した担当だけに渡す。確かめていない」と出す。`--with-opt-in` を付けた時だけ headersHelper も動かして確かめる（担当の席からは打てない。DevOps Engineer 担当と Product Manager の terminal は打てる）。
+- **確かめる**: `roster mcp check` が同じ確かめをして、server ごとに「つながる」か訳を出す（0 みなつながる・宣言が無い、1 つながらない物がある）。担当からも打てる。訳は、`headersHelper` の file が無い・動かせない・落ちた（stderr の頭の 1 行）・出力が JSON でない、server が 401・403（token が違う・期限切れ）・ほかの status・届かない・5 秒の内に答えない・MCP の答えでない、のどれか。token の値は出さない。
+- **許した席にだけ渡す（`optIn`）**: `"optIn": true` の server は、ふだんの席と TPM 担当には渡さない。`roster assign <Key> … --mcp <名>` で振った席にだけ渡す（名簿の `mcp` に残り、起こし直しでも続く）。書く口（用語集の用語を直す `openmetadata-write` など）に使う。課題の担当（Software Engineer・Tech Lead・DevOps Engineer・Sustaining Engineer）にだけ付けられ、`optIn` でない名・宣言に無い名は断る。許した名が後で設定から消えた・`optIn` でなくなった時は、その server を渡さずに起こし、`roster hello` が 1 行で知らせる（誤りで止めない）。許した席の `roster hello` は「書く MCP: <名>（TPM 担当が許した…）」の行を出す。
+- **確かめる所**: `roster hello` は、その席に渡す server だけを確かめる（許していない `optIn` の server の headersHelper は動かさない。書く利用者で login するため）。`roster start` と TPM 担当の `roster hello` は、`optIn` の server を確かめない。`roster mcp check` は、`optIn` の server を「許した担当だけに渡す。確かめていない」と出す。`--with-opt-in` を付けた時だけ headersHelper も動かして確かめる（担当からは打てない。DevOps Engineer 担当と Product Manager の terminal は打てる）。
 - **守る file（`protect`）**: `"protect": ["~/.config/glossary/openmetadata-writer-password", …]`（`~/` か `/` で始まる path）。どの席でも次の 2 つで止める。DevOps Engineer 担当の Bash だけは通す（秘密を扱う）。
   - Bash・Monitor: guard が、命令の字にその file の名か、その server の headersHelper の名があれば止める。
   - Read・Edit: `--settings` の `permissions.deny` に `Read(<path>)`・`Edit(<path>)` を足す（絶対の path は `//` を頭に）。

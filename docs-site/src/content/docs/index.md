@@ -7,11 +7,11 @@ roster は、Product Manager（人）を、Claude Code の各担当が助ける�
 
 ## skill で呼び出される担当者
 
-Product Manager が TPM 担当を起こし、TPM 担当が課題ごとにほかの担当を起こします。Staff Engineer 担当の席は、課題の担当がレビューを頼んだ時に、頼みの命令がその課題の隣に起こします（頼みと判定は、TPM 担当を通らず、じかに届きます。PR はみな merge の前にレビューを受け、`roster pr merge` で merge します）。いくつもの repo に渡る大きい課題は、Tech Lead 担当がまとめ、repo ごとの席（Software Engineer 担当）を自分で起こします（依頼書・成果・レビューは、TPM 担当を通らず、じかに届きます。repo の席のレビューは、Tech Lead 担当が見ます）。監査の担当（Auditor）だけは、TPM 担当の回し方も見るので、Product Manager が起こします。
+Product Manager が TPM 担当を起こし、TPM 担当が課題ごとにほかの担当を起こします。Staff Engineer 担当は、課題の担当がレビューを頼んだ時に、頼みの命令がその課題の隣に起こします（頼みと判定は、TPM 担当を通らず、じかに届きます。PR はみな merge の前にレビューを受け、`roster pr merge` で merge します）。いくつもの repo に渡る大きい課題は、Tech Lead 担当がまとめ、repo ごとの席（Software Engineer 担当）を自分で起こします（依頼書・成果・レビューは、TPM 担当を通らず、じかに届きます。repo の担当のレビューは、Tech Lead 担当が見ます）。監査の担当（Auditor）だけは、TPM 担当の回し方も見るので、Product Manager が起こします。
 
 <figure data-archify="roles"></figure>
 
-図: Product Manager（人）が、`roster start` で TPM 担当（Technical Program Manager。`/tpm`）を、`roster audit start` で Auditor（`/audit`）を起こす。TPM 担当は、`roster assign` で Software Engineer（`/software-engineer`）・DevOps Engineer（`/devops-engineer`）・Tech Lead（`/tech-lead`。いくつもの repo に渡る課題）を、`/dependabot-triage` で Sustaining Engineer（`/sustaining-engineer`）を起こす。Tech Lead は `roster seat add` で repo ごとの席（Software Engineer。`/software-engineer`）を起こす。Software Engineer と Tech Lead は、`roster ask review` で Staff Engineer（`/staff-engineer`）の席を起こす（じかに頼み、判定もじかに返る）。
+図: Product Manager（人）が、`roster start` で TPM 担当（Technical Program Manager。`/tpm`）を、`roster audit start` で Auditor（`/audit`）を起こす。TPM 担当は、`roster assign` で Software Engineer（`/software-engineer`）・DevOps Engineer（`/devops-engineer`）・Tech Lead（`/tech-lead`。いくつもの repo に渡る課題）を、`/dependabot-triage` で Sustaining Engineer（`/sustaining-engineer`）を起こす。Tech Lead は `roster seat add` で repo ごとの席（Software Engineer。`/software-engineer`）を起こす。Software Engineer と Tech Lead は、`roster ask review` で Staff Engineer（`/staff-engineer`）の担当を起こす（じかに頼み、判定もじかに返る）。
 
 ## 読む順
 
