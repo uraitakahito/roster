@@ -1,0 +1,23 @@
+題: 担当を起こす道
+帯 human: 人
+帯 bypm: Product Manager が起こす
+帯 bytpm: TPM が起こす
+帯 byrole: 担当が起こす
+箱 human.pm: Product Manager | 人 | 今 | @2
+箱 bypm.prog: Technical Program Manager | /tpm | 今 | @1
+箱 bypm.au: Auditor | /audit | 今 | @3
+箱 bytpm.se: Software Engineer | /software-engineer | 今 | @0
+箱 bytpm.de: DevOps Engineer | /devops-engineer | 今 | @1
+箱 bytpm.tl: Tech Lead | /tech-lead | 今 | @2
+箱 bytpm.su: Sustaining Engineer | /sustaining-engineer | 今 | @3
+箱 byrole.st: Staff Engineer | /staff-engineer | 今 | @1
+箱 byrole.rs: Software Engineer | repo の席・/software-engineer | 今 | @2
+線 human.pm -> bypm.prog: roster start
+線 human.pm -> bypm.au: roster audit start
+線 bypm.prog -> bytpm.se: roster assign
+線 bypm.prog -> bytpm.de: roster assign
+線 bypm.prog -> bytpm.tl: roster assign
+線 bypm.prog -> bytpm.su: /dependabot-triage
+線 bytpm.tl -> byrole.rs: roster seat add
+線 bytpm.tl -> byrole.st: roster ask review
+線 bytpm.se -> byrole.st: roster ask review

@@ -193,6 +193,7 @@ figcaption{color:var(--mute);font-size:13px}
 - 置く用の file・JSON と、skill が撮った png（「後の写し」のほか）は、書き手は開かない（埋めた SVG は図 1 つ 6〜9 KB あり、開くと高い model の文脈に入る）。図の見た目は skill の返り（`visual_review`・残った傷・寸法の検査）で知る。
 - Archify の図の字は、箱の名・帯の名が 13px、補いと線の字が 10px で映る（命令が字の大きさと箱の幅を決める）。この図に限り、10px の字と、760 を超える `viewBox` の幅（`max-width:760px` で縮めて映す）を認める（「描き方の決まり」の外）。
 - 前の形（JSON を書き手が書き、目印が JSON を指す図）は、そのまま `roster figure embed` で埋められる（突き合わせはしない）。直す時は下書きに書き直す。
+- docs のサイト（`docs-site/`）の図は、ページでなく repo に置く。同じ下書きから `roster figure svg` で SVG を描いて commit する（手順は docs の「開発」の「Archify（図を描く道具）とのつなぎ」の「docs の図」）。
 
 ### 下書きの書き方
 

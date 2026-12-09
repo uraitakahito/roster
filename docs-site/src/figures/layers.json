@@ -1,0 +1,115 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "層の分け方",
+    "output": "x.html"
+  },
+  "lanes": [
+    {
+      "id": "rule",
+      "label": "役割と決まり"
+    },
+    {
+      "id": "tool",
+      "label": "道具"
+    },
+    {
+      "id": "guard",
+      "label": "guard が見張る道"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "rule_r",
+      "lane": "rule",
+      "col": 0,
+      "type": "external",
+      "label": "役割",
+      "sublabel": "SKILL.md"
+    },
+    {
+      "id": "rule_p",
+      "lane": "rule",
+      "col": 1,
+      "type": "external",
+      "label": "決まり",
+      "sublabel": "roster の命令"
+    },
+    {
+      "id": "tool_t",
+      "lane": "tool",
+      "col": 0,
+      "type": "external",
+      "label": "連携の道具",
+      "sublabel": "cmux"
+    },
+    {
+      "id": "tool_m",
+      "lane": "tool",
+      "col": 1,
+      "type": "external",
+      "label": "メッセージキュー",
+      "sublabel": "NATS JetStream"
+    },
+    {
+      "id": "tool_k",
+      "lane": "tool",
+      "col": 2,
+      "type": "external",
+      "label": "課題管理の道具",
+      "sublabel": "Jira・GitHub の Issue・なし"
+    },
+    {
+      "id": "guard_g",
+      "lane": "guard",
+      "col": 0,
+      "type": "external",
+      "label": "guard",
+      "sublabel": "roster guard"
+    },
+    {
+      "id": "guard_e",
+      "lane": "guard",
+      "col": 1,
+      "type": "external",
+      "label": "環境",
+      "sublabel": "container・サーバー"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "rule_r",
+      "to": "rule_p",
+      "label": "roster report done …"
+    },
+    {
+      "id": "e2",
+      "from": "rule_p",
+      "to": "tool_t"
+    },
+    {
+      "id": "e3",
+      "from": "rule_p",
+      "to": "tool_m"
+    },
+    {
+      "id": "e4",
+      "from": "rule_p",
+      "to": "tool_k"
+    },
+    {
+      "id": "e5",
+      "from": "rule_r",
+      "to": "guard_g",
+      "label": "shell の命令"
+    },
+    {
+      "id": "e6",
+      "from": "guard_g",
+      "to": "guard_e",
+      "label": "通す／止める"
+    }
+  ]
+}

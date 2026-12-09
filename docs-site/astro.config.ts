@@ -1,7 +1,7 @@
 import { defineConfig, passthroughImageService } from "astro/config";
 import starlight from "@astrojs/starlight";
-import mermaid from "astro-mermaid";
 import { satteri } from "@astrojs/markdown-satteri";
+import hastArchifyFigure from "./src/plugins/hast-archify-figure";
 import hastRebaseLinks from "./src/plugins/hast-rebase-links";
 import hastSplitTableCode from "./src/plugins/hast-split-table-code";
 
@@ -13,13 +13,10 @@ export default defineConfig({
   // 画面の絵は lossless WebP で置く。既定の service は描き直す（非可逆で、元より大きくなりうる）ので、そのまま配る
   image: { service: passthroughImageService() },
   integrations: [
-    // ```mermaid をクライアント側で描く。starlight より前に置く。構文を間違えても build は
-    // 通るので、図を変えたらブラウザで見る
-    mermaid({ theme: "neutral" }),
     starlight({
       title: "roster",
-      // 表の中の code を、code の中では折り返さず、code の間で折り返す
-      customCss: ["./src/styles/tables.css"],
+      // 表の中の code を、code の中では折り返さず、code の間で折り返す。Archify の図の色を Starlight の色に結ぶ
+      customCss: ["./src/styles/tables.css", "./src/styles/figures.css"],
       // 日本語だけ。root の locale を ja にすると、Starlight の画面の字（検索・目次など）も日本語になる
       defaultLocale: "root",
       locales: {
@@ -46,7 +43,10 @@ export default defineConfig({
   ],
   markdown: {
     // 本文の [x](/page/) に base を付ける。Starlight が書き換えるのはナビだけ。
-    // 表の中の code を空白ごとに分ける（src/styles/tables.css と組で、表を本文の幅に収める）
-    processor: satteri({ hastPlugins: [hastRebaseLinks, hastSplitTableCode] }),
+    // 表の中の code を空白ごとに分ける（src/styles/tables.css と組で、表を本文の幅に収める）。
+    // 図の印（<figure data-archify="<名>"></figure>）を src/figures/<名>.svg に差し替える
+    processor: satteri({
+      hastPlugins: [hastRebaseLinks, hastSplitTableCode, hastArchifyFigure],
+    }),
   },
 });
