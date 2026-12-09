@@ -44,6 +44,18 @@ roster infra list
 - **PR は、みな merge の前に**、`/software-engineer` と同じく `roster ask review` で Staff Engineer 担当に頼む（protocol.md の「レビュー」。頼みと判定は TPM 担当を通らず、じかに届く。判定の後に commit を足したら、見直しを頼み（`--light` で足りる）、返ってから merge する）。計画に別の目が要ると見たら、計画も頼める（依頼書に「レビューを受ける」とあれば必ず頼む。「直すべき」を受けない時だけ `roster ask tpm … --review <番号>` で上げる）。
 - 迷ったら `roster ask tpm`。
 
+### 機械の負荷（重い試しの許し）
+
+重い試しが問題になるかを判じるのは、この担当（protocol.md の「機械の負荷」。Product Manager の決め）。線の値（50・80）と重い物の一覧の持ち主もこの担当で、変える時は protocol.md のその節を直す PR を出す。
+
+- 依頼書が重い試しの許しの頼み（担当の【ask-devops】を TPM 担当が回した物）なら、`~/.local/state/roster/load-permits.md` と、1 分の load（`sysctl -n vm.loadavg` の初めの数）を読んで判じる:
+  - いつまでが過ぎていない行が無く、load が 50 未満なら、許す。長さ（頼まれた長さ。長くても 60 分）を決め、file に 1 行書いてから答える。
+  - でなければ、待たせる。今の行のいつまでか、load が下がりそうな時刻を答える（頼み直す時刻）。待たせた頼みは覚えておかない（担当が頼み直す）。
+- 答えは `roster report done` の `--summary` に「許す: <担当> の <何を>、<時刻> まで」か「待つ: <時刻> の後に頼み直す（<訳>）」と書く。TPM 担当がそのまま担当へ伝える。
+- file の 1 行の形: `- <許した時刻（UTC）> 〜 <いつまで（UTC）> | <project> | <担当の Key> | <何を>`。書く時に、いつまでが過ぎた行を消す。file が無ければ作る（Write tool で書く）。
+- 担当から「止めた（load が 80 を越えた）」が来たら、その行を消し、止まったかを `pgrep -fl` と load で確かめて答える。
+- 自分の重い build（image の build など）も、流す前に同じ判じ方をし、行を書いてから流す（1 人に数える）。
+
 ### ページの置き場（artifact-shelf）
 
 - 依頼書・確認・提案・計画・結果のページは、Artifact でなく、roster を動かす機械の置き場（環境 `artifact-shelf`。`127.0.0.1:8801` で待つ、別の repo の artifact-shelf の container `artifact-shelf.box`。前の置き場の `8800` でも待ち受ける）で渡す。image を取る・起こす・止める・直す・保つのはこの担当。AI-59 までは、pagetray 2.x が同じ口で置き場をしていた。
