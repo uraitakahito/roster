@@ -91,7 +91,7 @@ function nextStep(code: number, url: string, spent = false): string {
     case SHIP_EXIT.passed: return `次: roster report merged --pr ${url} --note "<一言>"`;
     case SHIP_EXIT.mainNone: return `次: roster report merged --pr ${url} --note "<一言>"（main で動く workflow が無いのが正しいかも一言に書く）`;
     case SHIP_EXIT.failed: return spent ? '次: merge していない。runner が付かない取り消しを、見張りが 2 度流し直しても付かなかった（外の障害）。手では流し直さず、roster ask tpm で知らせる' : `次: merge していない。${read('pr')}。直したら見直しを頼み、roster ship を打ち直す`;
-    case SHIP_EXIT.mainFailed: return `次: merge した。${read('main')}。済んだら roster report merged`;
+    case SHIP_EXIT.mainFailed: return spent ? '次: merge した。main の runner が付かない取り消しを、見張りが 2 度流し直しても付かなかった（外の障害）。手では流し直さず、roster ask tpm で知らせてから roster report merged' : `次: merge した。${read('main')}。済んだら roster report merged`;
     case SHIP_EXIT.mainError: return `次: merge した。roster watch main ${url} を打ち直し、見張れなければ roster ask tpm`;
     case SHIP_EXIT.unknown: return `次: merge したか分からない。gh pr view ${url} --json state で state を見て、MERGED なら roster watch main ${url}、OPEN なら roster ship ${url} を打ち直す`;
     case SHIP_EXIT.timeout: return `次: merge していない。roster ship ${url} をもう 1 度。2 度続けて過ぎたら roster ask tpm`;

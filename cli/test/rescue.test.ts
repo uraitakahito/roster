@@ -94,10 +94,10 @@ describe('runner の付かない取り消しを見分ける（lookStranded）', 
 describe('流し直す（rerunStranded）', () => {
   const s: Stranded = { repo: REPO, run: 42, job: 7, name: 'cli', workflow: 'ci', sha: 'abc', attempt: 1, url: `${RUN_URL}/attempts/1`, stranded: 1 };
 
-  test('回が終わっていれば、その job だけを流し直す', () => {
-    const f = scripted({ 'api repos/o/r/actions/runs/42': [runJson(1)], 'run rerun 42 --job 7 --repo o/r': [text('')] });
+  test('回が終わっていれば、回の落ちた job を --failed で流し直す', () => {
+    const f = scripted({ 'api repos/o/r/actions/runs/42': [runJson(1)], 'run rerun 42 --failed --repo o/r': [text('')] });
     expect(rerunStranded(f.exec, s)).toEqual({ state: 'rerun' });
-    expect(f.asked).toContain('gh run rerun 42 --job 7 --repo o/r');
+    expect(f.asked).toContain('gh run rerun 42 --failed --repo o/r');
   });
 
   test('回が動いている（ほかが流し直した）なら流し直さない', () => {
@@ -107,11 +107,12 @@ describe('流し直す（rerunStranded）', () => {
   });
 
   test('断られた時、その間にほかが流し直していれば待ち、そうでなければ断られたと返す', () => {
-    const raced = scripted({ 'api repos/o/r/actions/runs/42': [runJson(1), runJson(2, 'queued')], 'run rerun 42 --job 7 --repo o/r': [{ status: 1, stdout: '', stderr: 'run 42 cannot be rerun; its workflow file may be broken' }] });
+    const raced = scripted({ 'api repos/o/r/actions/runs/42': [runJson(1), runJson(2, 'queued')], 'run rerun 42 --failed --repo o/r': [{ status: 1, stdout: '', stderr: 'run 42 cannot be rerun; its workflow file may be broken' }] });
     expect(rerunStranded(raced.exec, s)).toEqual({ state: 'busy' });
-    const refused = scripted({ 'api repos/o/r/actions/runs/42': [runJson(1)], 'run rerun 42 --job 7 --repo o/r': [{ status: 1, stdout: '', stderr: 'HTTP 403: Resource not accessible' }] });
+    const refused = scripted({ 'api repos/o/r/actions/runs/42': [runJson(1)], 'run rerun 42 --failed --repo o/r': [{ status: 1, stdout: '', stderr: 'HTTP 403: Resource not accessible' }] });
     expect(rerunStranded(refused.exec, s)).toEqual({ state: 'refused', message: 'HTTP 403: Resource not accessible' });
-    expect(rerunStranded(scripted({ 'api repos/o/r/actions/runs/42': [NG] }).exec, s).state).toBe('refused');
+    // 回を読めない（GitHub が一時応えない）時は、断られたとせず待ちに回す（review-2 の指摘 4）。
+    expect(rerunStranded(scripted({ 'api repos/o/r/actions/runs/42': [NG] }).exec, s).state).toBe('busy');
   });
 });
 
@@ -154,12 +155,12 @@ describe('見張りが流し直す（roster watch pr・main・tag）', () => {
       'api repos/o/r/actions/runs/42 -q [.run_attempt, .status] | @tsv': [text('1\tcompleted'), text('2\tqueued')],
       'api repos/o/r/actions/jobs/7': [ok(strandedJob(7, 1))],
       'api repos/o/r/actions/runs/42': [runJson(1)],
-      'run rerun 42 --job 7 --repo o/r': [text('')],
+      'run rerun 42 --failed --repo o/r': [text('')],
     });
     const r = await watchPr(s.ctx, PR);
     expect(r.code).toBe(WATCH_EXIT.passed);
     expect(r.lines).toContain(`runner が付かない取り消し（GitHub の容量）: ci / cli（${RUN_URL}/attempts/1） を流し直した（命令の流し直し 1 度目・2 度まで）`);
-    expect(s.asked.filter(a => a.startsWith('gh run rerun'))).toEqual(['gh run rerun 42 --job 7 --repo o/r']);
+    expect(s.asked.filter(a => a.startsWith('gh run rerun'))).toEqual(['gh run rerun 42 --failed --repo o/r']);
     const [i] = readIncidents(w.tpm);
     expect(i).toMatchObject({ source: 'watch', type: 'reliability', tags: [FLAKY_TAG], flaky: { where: 'ci', repo: REPO, workflow: 'ci', jobs: ['cli'], runIds: [42] } });
     expect(i?.text).toContain('runner が付かずに取り消された（外の障害');
@@ -179,12 +180,11 @@ describe('見張りが流し直す（roster watch pr・main・tag）', () => {
       'api repos/o/r/actions/jobs/7': [ok(strandedJob(7, 1))],
       'api repos/o/r/actions/jobs/8': [ok(strandedJob(8, 2))],
       'api repos/o/r/actions/runs/42': [runJson(1), runJson(1), runJson(2), runJson(2)],
-      'run rerun 42 --job 7 --repo o/r': [text('')],
-      'run rerun 42 --job 8 --repo o/r': [text('')],
+      'run rerun 42 --failed --repo o/r': [text('')],
     });
     const r = await watchPr(s.ctx, PR);
     expect(r.code).toBe(WATCH_EXIT.passed);
-    expect(s.asked.filter(a => a.startsWith('gh run rerun'))).toEqual(['gh run rerun 42 --job 7 --repo o/r', 'gh run rerun 42 --job 8 --repo o/r']);
+    expect(s.asked.filter(a => a.startsWith('gh run rerun'))).toEqual(['gh run rerun 42 --failed --repo o/r', 'gh run rerun 42 --failed --repo o/r']);
     expect(r.lines.some(l => l.includes('命令の流し直し 2 度目'))).toBe(true);
     expect(readIncidents(w.tpm)).toHaveLength(1);
   });
@@ -253,7 +253,7 @@ describe('見張りが流し直す（roster watch pr・main・tag）', () => {
       'api repos/o/r/actions/runs/42 -q [.run_attempt, .status] | @tsv': [text('1\tcompleted')],
       'api repos/o/r/actions/jobs/7': [ok(strandedJob(7, 1))],
       'api repos/o/r/actions/runs/42': [runJson(1)],
-      'run rerun 42 --job 7 --repo o/r': [{ status: 1, stdout: '', stderr: 'HTTP 403: Resource not accessible' }],
+      'run rerun 42 --failed --repo o/r': [{ status: 1, stdout: '', stderr: 'HTTP 403: Resource not accessible' }],
     });
     const r = await watchPr(s.ctx, PR);
     expect(r.code).toBe(WATCH_EXIT.failed);
@@ -271,10 +271,53 @@ describe('見張りが流し直す（roster watch pr・main・tag）', () => {
       'api repos/o/r/actions/runs/42 -q [.run_attempt, .status] | @tsv': [text('1\tcompleted')],
       'api repos/o/r/actions/jobs/7': [ok(strandedJob(7, 1))],
       'api repos/o/r/actions/runs/42': [runJson(1)],
-      'run rerun 42 --job 7 --repo o/r': [text('')],
+      'run rerun 42 --failed --repo o/r': [text('')],
     });
     expect((await watchPr(s.ctx, PR)).code).toBe(WATCH_EXIT.passed);
     expect(s.asked.filter(a => a.startsWith('gh run rerun'))).toHaveLength(1);
+  });
+
+  test('watch pr: 流し直した回を待っている所で見張りの長さに達したら、10 でなく 20 で終え、手で流し直さないよう出す（review-2 の指摘 1）', async () => {
+    const w = await started();
+    const s = seat(w.se, {
+      ...PR_BASE,
+      ...attempts(1),
+      'pr checks https://github.com/o/r/pull/7 --json name,bucket,link': [CANCEL],
+      'api repos/o/r/actions/jobs/7 -q .run_attempt': [text('1')],
+      // GitHub が、流し直した後も前の試みを見せ続ける（新しい試みがまだ見えない）。
+      'api repos/o/r/actions/runs/42 -q [.run_attempt, .status] | @tsv': [text('1\tcompleted')],
+      'api repos/o/r/actions/jobs/7': [ok(strandedJob(7, 1))],
+      'api repos/o/r/actions/runs/42': [runJson(1)],
+      'run rerun 42 --failed --repo o/r': [text('')],
+    });
+    const r = await watchPr(s.ctx, PR, { timeout: 2 });
+    expect(r.code).toBe(WATCH_EXIT.timeout);
+    expect(r.lines[0]).toMatch(/^まだ: check 2 つのうち 1 つが終わっていない/);
+    expect(r.lines.at(-1)).toBe('命令が runner の付かない取り消しを流し直し、その回が runner を待っている。見張りを打ち直せば、流し直した数を GitHub の試みから続けて数える（手では流し直さない）');
+    expect(s.asked.filter(a => a.startsWith('gh run rerun'))).toHaveLength(1);
+  });
+
+  test('watch main: 1 つの回に取り消しが 2 つあれば、回を 1 度だけ --failed で流し、台帳も 1 件（review-2 の指摘 2）', async () => {
+    const w = await started();
+    w.prs.set(PR, 'MERGED');
+    const failedRun = [{ workflowName: 'ci', status: 'completed', conclusion: 'failure', event: 'push', createdAt: '2020-01-01T00:00:00Z', url: RUN_URL }];
+    const passed = [{ ...failedRun[0], conclusion: 'success' }];
+    const s = seat(w.se, {
+      'run list --repo o/r --commit merge-sha --limit 100 --json workflowName,status,conclusion,event,createdAt,url': [ok(failedRun), ok([{ ...failedRun[0], status: 'queued', conclusion: '' }]), ok(passed)],
+      'api repos/o/r/actions/runs/42/jobs?per_page=100': [ok({ jobs: [strandedJob(7, 1), strandedJob(5, 1, { name: 'cli-intel' })] })],
+      'api repos/o/r/actions/runs/42/attempts/1/jobs?per_page=100': [ok({ jobs: [strandedJob(7, 1), strandedJob(5, 1, { name: 'cli-intel' })] })],
+      'api repos/o/r/check-runs/7/annotations': [NOTE_STRANDED],
+      'api repos/o/r/check-runs/5/annotations': [NOTE_STRANDED],
+      'api repos/o/r/actions/runs/42': [runJson(1)],
+      'run rerun 42 --failed --repo o/r': [text('')],
+    });
+    const r = await watchMain(s.ctx, PR);
+    expect(r.code).toBe(WATCH_EXIT.passed);
+    expect(s.asked.filter(a => a.startsWith('gh run rerun'))).toEqual(['gh run rerun 42 --failed --repo o/r']);
+    expect(r.lines.some(l => l.includes('ci / cli（') && l.includes('ci / cli-intel（') && l.includes('を流し直した'))).toBe(true);
+    const all = readIncidents(w.tpm);
+    expect(all).toHaveLength(1);
+    expect(all[0]?.flaky?.jobs).toEqual(['cli', 'cli-intel']);
   });
 
   test('watch main: 落ちた回の job を引いて見分け、流し直して、新しい試みで通るまで見張る', async () => {
@@ -288,11 +331,11 @@ describe('見張りが流し直す（roster watch pr・main・tag）', () => {
       'run list --repo o/r --commit merge-sha --limit 100 --json workflowName,status,conclusion,event,createdAt,url': [ok(failedRun), ok(queued), ok(passed)],
       'api repos/o/r/actions/runs/42/jobs?per_page=100': [ok({ jobs: [doneJob(1, 'test', 'success'), strandedJob(7, 1)] })],
       'api repos/o/r/actions/runs/42': [runJson(1)],
-      'run rerun 42 --job 7 --repo o/r': [text('')],
+      'run rerun 42 --failed --repo o/r': [text('')],
     });
     const r = await watchMain(s.ctx, PR);
     expect(r.code).toBe(WATCH_EXIT.passed);
-    expect(s.asked.filter(a => a.startsWith('gh run rerun'))).toEqual(['gh run rerun 42 --job 7 --repo o/r']);
+    expect(s.asked.filter(a => a.startsWith('gh run rerun'))).toEqual(['gh run rerun 42 --failed --repo o/r']);
     expect(readIncidents(w.tpm)).toHaveLength(1);
   });
 
@@ -306,7 +349,7 @@ describe('見張りが流し直す（roster watch pr・main・tag）', () => {
       'api repos/o/r/actions/runs/42/jobs?per_page=100': [ok({ jobs: [doneJob(1, 'check', 'success'), strandedJob(7, 1, { name: 'check-cli' }), { ...doneJob(2, 'push', 'skipped'), status: 'completed' }] })],
       'api repos/o/r/actions/runs/42/attempts/1/jobs?per_page=100': [ok({ jobs: [strandedJob(7, 1, { name: 'check-cli' })] })],
       'api repos/o/r/actions/runs/42': [runJson(1)],
-      'run rerun 42 --job 7 --repo o/r': [text('')],
+      'run rerun 42 --failed --repo o/r': [text('')],
     });
     const r = await watchTag(s.ctx, 'v1.0.0', { repo: REPO });
     expect(r.code).toBe(WATCH_EXIT.passed);

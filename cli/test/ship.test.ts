@@ -111,6 +111,27 @@ describe('roster ship', () => {
     expect(s.records().at(-1)).toMatchObject({ kind: 'ship', result: 'failed', code: 10, merged: false });
   });
 
+  test('merge の後の main で見張りが流し直しきって 11 で終わった時も、手で流し直さず roster ask tpm と出す（AI-79。review-2 の指摘 3）', async () => {
+    const runUrl = 'https://github.com/o/r/actions/runs/42';
+    const s = seat({ runs: [ok([{ workflowName: 'ci', status: 'completed', conclusion: 'failure', event: 'push', createdAt: '2026-11-27T12:00:00Z', url: runUrl }])] });
+    const job = (id: number, attempt: number) => ({ id, name: 'cli', run_id: 42, run_attempt: attempt, status: 'completed', conclusion: 'cancelled', runner_name: '', steps: [], head_sha: H1, workflow_name: 'ci' });
+    const note = ok([{ message: 'The job was not acquired by Runner of type hosted even after multiple attempts' }]);
+    const answers: Record<string, ExecResult> = {
+      'api repos/o/r/actions/runs/42/jobs?per_page=100': ok({ jobs: [job(9, 3)] }),
+      'api repos/o/r/actions/runs/42': ok({ id: 42, name: 'ci', run_attempt: 3, status: 'completed', html_url: runUrl, head_sha: H1 }),
+    };
+    for (const k of [1, 2, 3]) {
+      answers[`api repos/o/r/actions/runs/42/attempts/${k}/jobs?per_page=100`] = ok({ jobs: [job(6 + k, k)] });
+      answers[`api repos/o/r/check-runs/${6 + k}/annotations`] = note;
+    }
+    const inner = s.ctx.exec;
+    s.ctx.exec = (cmd, args, options) => answers[args.join(' ')] ?? inner(cmd, args, options);
+    const r = await go(s);
+    expect(r.code).toBe(SHIP_EXIT.mainFailed);
+    expect(r.lines.some(l => l.startsWith('runner が付かない取り消しが 3 度続いた'))).toBe(true);
+    expect(r.lines.at(-1)).toBe('次: merge した。main の runner が付かない取り消しを、見張りが 2 度流し直しても付かなかった（外の障害）。手では流し直さず、roster ask tpm で知らせてから roster report merged');
+  });
+
   test('runner が付かない取り消しを見張りが流し直しきって 10 で終わった時は、手で流し直さず roster ask tpm と出す（AI-79）', async () => {
     const link = 'https://github.com/o/r/actions/runs/42/job/9';
     const s = seat({ checks: [ok([{ name: 'cli', bucket: 'cancel', link }])] });

@@ -171,9 +171,16 @@ async function watch(ctx: Context, loop: Loop, options: WatchOptions): Promise<W
       notes.push(...step.lines);
       if (!step.wait) return finish(look, false);
     }
+    // 落ちた物を、流し直しの手が「待つ」とした（命令が流し直した・流し直しを待っている）。
+    const rescuing = settled;
     if (look.state === 'passed' && (streak >= loop.streak || limit === 0)) return finish(look, false);
     if (look.state === 'none' && (limit === 0 || elapsed >= Math.min(NONE_GRACE_MS, limit))) return finish(look, false);
     // 長さに達したら終える。残りが聞く間より短ければ、残りだけ眠って、長さの所で最後に 1 度見る。
+    // 流し直した回を待っている所で長さに達したら、落ちた（10）でなく、まだ（20）で終える（担当が、動いている回を手で流し直さないため。review-2 の指摘 1）。
+    if (elapsed >= limit && rescuing && look.state === 'failed') {
+      notes.push(RESCUE_WAITING);
+      return finish({ state: 'pending', done: look.passed, total: look.passed + look.pending + look.failed.length }, true);
+    }
     if (elapsed >= limit) return finish(look, true);
     await ctx.sleep(Math.min(gap, limit - elapsed));
     gap = Math.min(Math.round(gap * GROW), MAX_MS);
@@ -219,6 +226,9 @@ async function withFlaky(ctx: Context, result: WatchResult, pr: PrRef, where: 'p
 
 const strandedName = (s: Stranded): string => `${s.workflow} / ${s.name}（${s.url}）`;
 
+/** 流し直した回を待っている所で、見張りの長さに達した時の行。 */
+const RESCUE_WAITING = '命令が runner の付かない取り消しを流し直し、その回が runner を待っている。見張りを打ち直せば、流し直した数を GitHub の試みから続けて数える（手では流し直さない）';
+
 /** 流し直しきった時の行の頭（roster ship が、次の手を替えるのに見る）。 */
 export const SPENT_LINE = 'runner が付かない取り消しが ';
 
@@ -243,16 +253,22 @@ function rescuer(ctx: Context, repo: string, options: WatchOptions): Rescue {
       return { wait: false, lines: [`${SPENT_LINE}${spent.stranded} 度続いた: ${strandedName(spent)}。命令の流し直しは ${RESCUE_LIMIT} 度まで。手では流し直さず、外の障害として roster ask tpm で知らせる（protocol.md の「たまに落ちる試験」）`] };
     }
     const lines: string[] = [];
-    for (const s of found.jobs) {
-      if (reran.has(`${s.run}:${s.attempt}`)) continue;
-      const r = rerunStranded(ctx.exec, s);
-      if (r.state === 'refused') return { wait: false, lines: [...lines, `runner が付かない取り消しを流し直せなかった: ${strandedName(s)}（${r.message}）`] };
+    // 回ごとに 1 度だけ流す（同じ回の取り消しは、同じ試みにまとめて流す）。
+    const byRun = new Map<number, Stranded[]>();
+    for (const s of found.jobs) byRun.set(s.run, [...(byRun.get(s.run) ?? []), s]);
+    for (const [run, jobs] of byRun) {
+      const head = jobs[0] as Stranded;
+      const attempt = Math.max(...jobs.map(j => j.attempt));
+      if (reran.has(`${run}:${attempt}`)) continue;
+      const r = rerunStranded(ctx.exec, head);
+      const names = jobs.map(strandedName).join('・');
+      if (r.state === 'refused') return { wait: false, lines: [...lines, `runner が付かない取り消しを流し直せなかった: ${names}（${r.message}）`] };
       if (r.state === 'busy') continue;
-      reran.add(`${s.run}:${s.attempt}`);
-      lines.push(`runner が付かない取り消し（GitHub の容量）: ${strandedName(s)} を流し直した（命令の流し直し ${s.stranded} 度目・${RESCUE_LIMIT} 度まで）`);
+      reran.add(`${run}:${attempt}`);
+      lines.push(`runner が付かない取り消し（GitHub の容量）: ${names} を流し直した（命令の流し直し ${Math.max(...jobs.map(j => j.stranded))} 度目・${RESCUE_LIMIT} 度まで）`);
       lines.push(...await recordFound(ctx, [{
-        mark: { where: 'ci', repo: s.repo, workflow: s.workflow, jobs: [s.name], sha: s.sha, runIds: [s.run] },
-        text: `${s.repo} の ${s.workflow} / ${s.name} が、runner が付かずに取り消された（外の障害: GitHub の macOS などの runner の容量。annotation「The job was not acquired by Runner」）。命令が流し直した（命令が見つけた）。取り消された回 ${s.url}`,
+        mark: { where: 'ci', repo: head.repo, workflow: head.workflow, jobs: jobs.map(j => j.name), sha: head.sha, runIds: [run] },
+        text: `${head.repo} の ${head.workflow} / ${jobs.map(j => j.name).join('・')} が、runner が付かずに取り消された（外の障害: GitHub の macOS などの runner の容量。annotation「The job was not acquired by Runner」）。命令が流し直した（命令が見つけた）。取り消された回 ${head.url}`,
       }]).catch((e: unknown) => [`runner が付かない取り消しを台帳に書けなかった: ${e instanceof Error ? e.message : String(e)}`]));
     }
     return { wait: true, lines };

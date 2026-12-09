@@ -164,7 +164,7 @@ export function lookStranded(exec: Exec, repo: string, failed: Named[]): StrandL
 /**
  * 流し直しの結果。
  * - rerun: 流し直した。
- * - busy: 回が終わっていない・もう新しい試みがある（ほかの見張りか人が流し直した）。流し直さずに待つ。
+ * - busy: 回が終わっていない（ほかの見張りか人が流し直した）・回を読めない（GitHub が一時応えない）。流し直さずに待ち、次の回で見直す。
  * - refused: GitHub が流し直しを断った（訳は message）。
  */
 export type RerunResult = { state: 'rerun' } | { state: 'busy' } | { state: 'refused', message: string };
@@ -173,17 +173,20 @@ export type RerunResult = { state: 'rerun' } | { state: 'busy' } | { state: 'ref
  * 回が今動いているか（ほかの見張りか人が流し直した・回がまだ終わりきっていない）。読めなければ undefined。
  * 終わった新しい試みが在るだけ（ほかの job だけを流し直した）なら動いていないとみなす（待ち続けない）。
  */
-function busy(exec: Exec, s: Stranded): boolean | undefined {
+function busy(exec: Exec, s: Pick<Stranded, 'repo' | 'run'>): boolean | undefined {
   const run = api<ApiRun>(exec, `repos/${s.repo}/actions/runs/${s.run}`);
   if (run === undefined) return undefined;
   return run.status !== 'completed';
 }
 
-/** 回が終わっていて、ほかが流し直していなければ、その job だけを流し直す（`gh run rerun <回> --job <job>`。頼る job も GitHub が流す）。 */
-export function rerunStranded(exec: Exec, s: Stranded): RerunResult {
-  const now = busy(exec, s);
-  if (now !== false) return now === true ? { state: 'busy' } : { state: 'refused', message: '回を読めない' };
-  const r = exec('gh', ['run', 'rerun', String(s.run), '--job', String(s.job), '--repo', s.repo]);
+/**
+ * 回が終わっていて、ほかが流し直していなければ、回の落ちた job を流し直す（`gh run rerun <回> --failed`。頼る job も GitHub が流す）。
+ * 落ちた job がみな runner の付かない取り消しと分かった回だけを渡す。1 つの回に取り消しが 2 つあっても、1 度で同じ試みにまとめて流す
+ * （job ごとに --job で流すと、1 つ目で回が動き、2 つ目は次の試みに持ち越されて annotation が写らず、見分けられなくなる。review-2 の指摘 2）。
+ */
+export function rerunStranded(exec: Exec, s: Pick<Stranded, 'repo' | 'run'>): RerunResult {
+  if (busy(exec, s) !== false) return { state: 'busy' };
+  const r = exec('gh', ['run', 'rerun', String(s.run), '--failed', '--repo', s.repo]);
   if (r.status === 0) return { state: 'rerun' };
   // 断られた間に、ほかの見張りが流し直していれば待ちに回す。
   if (busy(exec, s) === true) return { state: 'busy' };

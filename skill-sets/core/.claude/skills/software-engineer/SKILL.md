@@ -46,7 +46,7 @@ roster hello
   - **判定が「よい」（か「気になる所あり」で直さないと決めた）なら、`roster ship <PR の URL> [--merge|--squash|--rebase]` を裏で起こして手を止める**（t-pb7b。CI を待つ・merge・main を待つを 1 つにまとめ、起こされるのを 1 度にする。判定を読んだ回に打つ）。終了コードで次の手を決める（出力の最後の行にも出る）:
     - 0（merge し、main も通った）・31（main で動いた workflow が無い）: `roster report merged` を打つ。
     - 10（PR の CI が落ちた。merge していない）: 出力に「runner が付かない取り消しが 3 度続いた」の行があれば、命令が 2 度流し直した後の外の障害なので、手では流し直さず `roster ask tpm` で知らせる（protocol.md の「たまに落ちる試験」。runner が付かない取り消しだけなら、命令が見分けて流し直し、10 では終わらない）。そのほかは skill `ship-read` を `<PR の URL>` で呼び、落ちた所を読む（長い log を自分の会話に入れない。fork の skill は 1 回に 1 つ呼び、並べない）。揺れなら protocol.md の「たまに落ちる試験」のとおり 1 度だけ流し直し、attempt が増えたのを見てから `roster ship` を打ち直す。本当の落ちなら直し、見直しを頼む。
-    - 11（merge した後に main が落ちた）: skill `ship-read` を `<PR の URL> main` で呼んで読み、流し直すか直してから `roster report merged`。
+    - 11（merge した後に main が落ちた）: 出力に「runner が付かない取り消しが 3 度続いた」の行があれば、手では流し直さず `roster ask tpm` で知らせてから `roster report merged`（10 と同じ訳）。そのほかは skill `ship-read` を `<PR の URL> main` で呼んで読み、流し直すか直してから `roster report merged`。
     - 12（merge したが main を見張れない）・21（main が長さの内に終わらない）: `roster watch main <PR の URL>` を裏で起こして待ち、終わってから `roster report merged` を打つ（落ちていたら 11 と同じ）。
     - 13（merge したか分からない）: `gh pr view <PR の URL> --json state` で見て、`MERGED` なら `roster watch main`、`OPEN` なら `roster ship` を打ち直す。
     - 20（PR の CI が長さの内に終わらない）・30（check が付いていない）・1（断った）: 出た行のとおり（20 は打ち直し、2 度続けば `roster ask tpm`）。
