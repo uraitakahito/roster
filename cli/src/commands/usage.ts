@@ -17,8 +17,10 @@
 //   files を進める時に一緒に進める（pending の gapLast）。控えの無い file（入れた時にもう読み進めていた file）は、初めの 1 度だけ頭から読んで拾う。
 // - gapFrom: 生きた数えが、その file を初めて読んだ所（files の offset。バイト）。生きた送りは、ここから後のリクエストだけを送る。
 //   前は送り足し（roster castlist cache-backfill）の分。どちらが先に書いても書き替えない（境は file ごとに 1 つ）。
+//   ただし、写しが短くなって頭から読み直した時は、読み直した所（0）まで下げる（読み直したリクエストを生きた送りが送るため。前の中身はもう無いので、送り足しと重ならない）。
 // - gapPending: 送る取り置きの間の行（id・送り手の時刻・本文）。使用量の pending を書くのと同じ控えの書き込みで書く（files を進める前に）。
-//   使用量の行を送った後に送り、castlist が取り置きの間の口を持たない版（404）なら、残して次の回に送る（使用量の行の送りは止めない）。
+//   使用量の行を送った後に送り、castlist が取り置きの間の口を持たない版（404）・応えない・混んでいる・中の失敗（500 など）なら、残して次の回に送る
+//   （使用量の行の送りは止めず、送れた使用量の行の数も替えない）。1 回に送るのは GAP_SEND_MAX 行まで（残りは次の回）。
 import { closeSync, existsSync, fstatSync, openSync, readdirSync, readFileSync, readSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { homedir } from 'node:os';
@@ -89,6 +91,8 @@ export const USAGE_BUDGET_MS = 3000;
 const REFUSED_FILE = 'usage-refused.jsonl';
 /** castlist が断った取り置きの間の行の記録（生きた送りと送り足し）。 */
 export const GAP_REFUSED_FILE = 'cache-gap-refused.jsonl';
+/** 1 回の取り込みで送る取り置きの間の行の上限。残りは次の回に送る（溜まった控えを 1 回で送り切ろうとして、片付けの時間の上限を大きく越えないため）。 */
+export const GAP_SEND_MAX = 200;
 
 const safe = (id: string): string => id.replaceAll(/[^A-Za-z0-9._-]/g, '_');
 const stateFile = (sid: string): string => `usage/${safe(sid)}.jsonc`;
@@ -276,14 +280,16 @@ function addGaps(had: readonly PendingGap[] | undefined, rows: readonly GapRow[]
 }
 
 /**
- * 控えた取り置きの間の行（gapPending）を送り、残りを控えに書く。castlist が取り置きの間の口を持たない版（404）なら、残りをみな残して old。
- * 応えない・混んでいるなら、残りを残してその訳。断られた行（形の誤り・同じ id で違う本文・アクターを引けない）は、記録して先へ進む。
+ * 控えた取り置きの間の行（gapPending）を、GAP_SEND_MAX 行まで送り、残りを控えに書く。castlist が取り置きの間の口を持たない版（404）なら、残りをみな残して old。
+ * 応えない・混んでいるなら、残りを残してその訳。中の失敗（500 など。503 は混んでいる）も、送り直せば通りうるので、その行から残して busy
+ * （生きた送りの行は gapFrom より後なので、送り足しは拾わない。捨てると失う）。
+ * 断られた行（形の誤り・同じ id で違う本文・アクターを引けない）は、記録して先へ進む。
  */
 async function sendGaps(ctx: Context, url: string, state: UsageState, wait?: () => number): Promise<{ state: UsageState, result: 'ok' | 'down' | 'busy' | 'old' }> {
   const rows = state.gapPending ?? [];
   let result: 'ok' | 'down' | 'busy' | 'old' = 'ok';
   let done = 0;
-  for (const pending of rows) {
+  for (const pending of rows.slice(0, GAP_SEND_MAX)) {
     const { id, body } = gapBodyOf(state.session, pending.row);
     const reply: Reply = await putCacheGap(ctx, url, id, body, new Date(pending.sentAt), wait?.());
     if (reply.kind === 'down' || reply.kind === 'busy') {
@@ -293,6 +299,10 @@ async function sendGaps(ctx: Context, url: string, state: UsageState, wait?: () 
     if (reply.kind === 'refused') {
       if (reply.code === 404) {
         result = 'old';
+        break;
+      }
+      if (reply.code >= 500) {
+        result = 'busy';
         break;
       }
       ctx.state.append(GAP_REFUSED_FILE, { at: ctx.now().toISOString(), id, session: state.session, code: reply.code, error: reply.error });
@@ -307,11 +317,15 @@ async function sendGaps(ctx: Context, url: string, state: UsageState, wait?: () 
   return { state: next, result };
 }
 
-/** 取り込みの、使用量の分を済ませた後に、取り置きの間の控えを送る。口の無い版（404）は使用量の結果のまま（次の回に送る）。 */
+/**
+ * 取り込みの、使用量の分を済ませた後に、取り置きの間の控えを送る。送れなかった行は控えに残り、次の回に送る。
+ * 使用量の行を送れた（ok）なら、取り置きの間が送れなくても、その結果のまま（送れた行の数を、片付けの数から落とさないため）。
+ * 使用量の行が無い（none）時だけ、応えない・混んでいるをそのまま返す（片付けがそこで止まり、少し待って聞き直す）。口の無い版（404）は使用量の結果のまま。
+ */
 async function thenGaps(ctx: Context, url: string, state: UsageState, pushed: Pushed, wait?: () => number): Promise<Pushed> {
   if (state.gapPending === undefined || state.gapPending.length === 0) return pushed;
   const { result } = await sendGaps(ctx, url, state, wait);
-  return result === 'down' || result === 'busy' ? { kind: result } : pushed;
+  return pushed.kind === 'none' && (result === 'down' || result === 'busy') ? { kind: result } : pushed;
 }
 
 /**
@@ -359,6 +373,8 @@ async function pushLocked(ctx: Context, url: string, seat: SeatRecord, wait?: ()
     const last = lastOf(state, file.path, from, file.agent);
     if (last !== undefined) gapLast[file.path] = last;
     const read = readFrom(file.path, from);
+    // 写しが短くなって頭から読み直した: 境を読み直した所まで下げる（下げないと、読み直したリクエストは数えても、境より前なので送らない）。
+    if (read.start !== from) gapFrom[file.path] = Math.min(gapFrom[file.path] ?? read.start, read.start);
     if (read.to === from) continue;
     const reading = readRequests(read.lines, { skip, ...agent });
     for (const id of reading.ids) skip.add(id);

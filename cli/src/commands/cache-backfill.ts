@@ -12,8 +12,9 @@
 // 本番の送りは --yes が要る（無ければ dry-run と同じ数を出して止める）。dry-run と --yes の無い時は、gapFrom も控えも書かない。
 //
 // 控え（状態の folder）:
-// - cache-gaps/backfill.jsonc: 送った行の送り手の時刻（id ごと）。castlist は本文の写しに送り手の時刻も入れるので、打ち直す時は同じ時刻で送る
-//   （本文は gapFrom より前のバイトから決まるので替わらない。同じ本文なら 200）。
+// - cache-gaps/backfill.jsonc: 送った行の送り手の時刻と行（id ごと）。castlist は本文の写しに送り手の時刻も入れるので、打ち直す時は同じ時刻で、
+//   控えた行を送る（行の額は、その時の値段の表から決まるので、打ち直すまでに表が替わると、作り直した本文は違い 409 になる。同じ本文なら 200）。
+//   行の無い控え（前の版が書いた物）は、作り直した行を送り、控えに足す。
 import type { Context } from '../context.ts';
 import { castlistUrl, putCacheGap, type Reply } from '../castlist.ts';
 import { readGaps, type GapRow } from '../cache-gaps.ts';
@@ -29,7 +30,8 @@ export const CACHE_BACKFILL_DAYS = 30;
 
 /** 控え（cache-gaps/backfill.jsonc）の形。 */
 interface BackfillStore {
-  items?: Record<string, { sentAt: string }>
+  /** row は送った行（前の版の控えには無い）。 */
+  items?: Record<string, { sentAt: string, row?: GapRow }>
 }
 
 /** 数えた物。 */
@@ -181,13 +183,14 @@ export async function cacheBackfill(ctx: Context, options: { dryRun?: boolean, y
     return { lines: [...head, `送っていない（送る物 ${total} 件。gapFrom も ${CACHE_BACKFILL_FILE} も書いていない）。この数でよければ、同じ命令に --yes を付けて打つ`], status: 2, counts };
   }
 
-  // 送る前に、送り手の時刻を控える（途中で止まっても、打ち直しで同じ時刻と本文）。
+  // 送る前に、送り手の時刻と行を控える（途中で止まっても、打ち直しで同じ時刻と本文）。前に控えた行が在れば、作り直した行でなく、それを送る。
   const now = ctx.now().toISOString();
   const sentAt = (id: string): string => stored[id]?.sentAt ?? now;
-  if (items.length > 0) ctx.state.write(CACHE_BACKFILL_FILE, { items: { ...stored, ...Object.fromEntries(items.map(i => [i.row.id, { sentAt: sentAt(i.row.id) }])) } } satisfies BackfillStore);
+  const sending = items.map(i => ({ ...i, row: stored[i.row.id]?.row ?? i.row }));
+  if (sending.length > 0) ctx.state.write(CACHE_BACKFILL_FILE, { items: { ...stored, ...Object.fromEntries(sending.map(i => [i.row.id, { sentAt: sentAt(i.row.id), row: i.row }])) } } satisfies BackfillStore);
   const sent: CacheBackfillSent = { created: 0, same: 0, refused: 0, notSent: 0 };
   const sentLine = (): string => `送り: 足した（201）${sent.created}・同じ（200）${sent.same}・断られた ${sent.refused}（${GAP_REFUSED_FILE}）・送らなかった ${sent.notSent}`;
-  for (const item of items) {
+  for (const item of sending) {
     const { id, body } = gapBodyOf(item.sid, item.row);
     const reply = await putCacheGap(ctx, url, id, body, new Date(sentAt(id)));
     if (reply.kind === 'ok') {
