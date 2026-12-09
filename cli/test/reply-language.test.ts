@@ -1,4 +1,4 @@
-// 返事の言葉を数える（reply-language.ts）と、TPM 担当の席の Stop の hook（roster reply-language check）の試験。t-jen6 の plan-2 の PR 2。
+// 返事の言葉を数える（reply-language.ts）と、TPM 担当の Stop の hook（roster reply-language check）の試験。t-jen6 の plan-2 の PR 2。
 import { describe, expect, test } from 'vitest';
 import { LOG_FILE, MARK_FOLDER, MARK_MINUTES, replyLanguageCheck, rewriteReason, type LogLine } from '../src/commands/reply-language.ts';
 import { countJapanese, isEnglish, stripAllowed } from '../src/reply-language.ts';

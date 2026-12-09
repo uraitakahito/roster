@@ -163,7 +163,7 @@ export const TPM_COLOR = 'Amber';
 /** roster start が起こす TPM 担当の model など。 */
 export const TPM_SETTINGS: RoleSettings = { model: 'claude-opus-5-5', effort: 'medium', permissionMode: 'bypassPermissions' };
 
-/** Auditor の席の課題の Key（席は project に 1 つだけ）。 */
+/** Auditor の課題の Key（Auditor は project に 1 人だけ）。 */
 export const AUDIT_KEY = 'audit';
 
 /** 担当の種類（TPM 担当は別。TPM_TITLE・TPM_SETTINGS）。 */
@@ -180,9 +180,9 @@ export const ROLES = {
   'tech-lead': {
     label: 'Tech Lead',
     prompt: '/tech-lead',
-    /** Software Engineer 担当と同じ（合わせの PR を書き、repo の席の計画と PR を見る）。 */
+    /** Software Engineer 担当と同じ（合わせの PR を書き、repo の担当の計画と PR を見る）。 */
     defaults: { model: 'claude-opus-5-5', effort: 'medium', permissionMode: 'bypassPermissions' },
-    /** 居場所の題（`Lead <Key>: <短い題>`）。分けた課題の全体をまとめる席で、課題に 1 人。 */
+    /** 居場所の題（`Lead <Key>: <短い題>`）。分けた課題の全体をまとめる担当で、課題に 1 人。 */
     title: (key, short) => `Lead ${key}: ${short}`,
     color: 'Red',
     endsWithoutDismiss: false,
@@ -217,10 +217,10 @@ export const ROLES = {
   },
   'auditor': {
     label: 'Auditor',
-    /** 起きたら名乗って待つ。監査は Product Manager がその席で `/audit` を呼んで始める。 */
+    /** 起きたら名乗って待つ。監査は Product Manager がその居場所で `/audit` を呼んで始める。 */
     prompt: '/audit hello',
     defaults: { model: 'claude-fable-5-2', effort: 'high', permissionMode: 'bypassPermissions' },
-    /** 居場所の題（`Audit`）。Auditor の席は 1 つだけなので、Key を付けない。 */
+    /** 居場所の題（`Audit`）。Auditor は 1 人だけなので、Key を付けない。 */
     title: () => 'Audit',
     color: 'Olive',
     endsWithoutDismiss: false,
@@ -234,7 +234,7 @@ export const ROLE_NAMES = Object.keys(ROLES) as RoleName[];
 
 /**
  * 見出し 1 つ。from は送る側、record は課題に書く記録の種類（書かなければ無し）。
- * peer は、担当から TPM 担当へでなく、担当から担当へじかに届く見出し（レビューの頼みと判定。課題の担当と、その課題の Staff Engineer 担当の席の間だけ）。
+ * peer は、担当から TPM 担当へでなく、担当から担当へじかに届く見出し（レビューの頼みと判定。課題の担当と、その課題の Staff Engineer 担当の間だけ）。
  */
 export interface Heading {
   from: 'role' | 'tpm'
@@ -254,9 +254,9 @@ export const HEADINGS = {
   'ask-tpm': { from: 'role', turn: 'request' },
   'ask-pm': { from: 'role', record: '確認', turn: 'request' },
   'ask-devops': { from: 'role', turn: 'request' },
-  // 課題の担当が、計画や PR のレビューを頼む。Staff Engineer 担当の席へじかに届く（席が無ければ、命令が起こして依頼書で渡す）。
+  // 課題の担当が、計画や PR のレビューを頼む。Staff Engineer 担当へじかに届く（居なければ、命令が起こして依頼書で渡す）。
   'ask-review': { from: 'role', peer: true, turn: 'request' },
-  // repo の席（Tech Lead 担当が起こした席）が、Tech Lead 担当に問いを送る。答えは【notify】で返る。
+  // repo の担当（Tech Lead 担当が起こす）が、Tech Lead 担当に問いを送る。答えは【notify】で返る。
   'ask-lead': { from: 'role', turn: 'request' },
   'doc-fix': { from: 'role', record: '文書の修正', turn: 'oneway' },
   'merged': { from: 'role', turn: 'oneway' },
@@ -296,7 +296,7 @@ export const WAIT = {
   tpm: (what: string) => `回答待ち(TPM): ${what}`,
   /** レビューの相手を待つ（課題の担当は判定を、Staff Engineer 担当は次の頼みを）。 */
   review: (what: string) => `回答待ち(レビュー): ${what}`,
-  /** Tech Lead 担当の答えを待つ（repo の席）。 */
+  /** Tech Lead 担当の答えを待つ（repo の担当）。 */
   lead: (what: string) => `回答待ち(Lead): ${what}`,
 } as const;
 /** 待ちの種類（`roster wait` の kind）。 */
@@ -304,10 +304,10 @@ export type WaitKind = keyof typeof WAIT;
 
 /** 【done】の後の待ち。 */
 export const WAIT_NEXT_BRIEF = WAIT.tpm('次の依頼');
-/** repo の席の【done】の後の待ち（次の依頼書は Tech Lead 担当から来る）。 */
+/** repo の担当の【done】の後の待ち（次の依頼書は Tech Lead 担当から来る）。 */
 export const WAIT_NEXT_BRIEF_LEAD = WAIT.lead('次の依頼');
-/** repo の席の【end】の後の待ち（席は Tech Lead 担当が閉じる）。 */
-export const WAIT_SEAT_CLOSE = WAIT.lead('席を閉じる');
+/** repo の担当の【end】の後の待ち（閉じるのは Tech Lead 担当）。 */
+export const WAIT_SEAT_CLOSE = WAIT.lead('担当を閉じる');
 /** 【end】の後の待ち。 */
 export const WAIT_CLOSE = WAIT.tpm('workspace を閉じる');
 

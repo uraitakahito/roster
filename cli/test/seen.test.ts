@@ -37,7 +37,7 @@ describe('見た時刻の口（古い行）', () => {
     expect(seen(sent('sent-only', '11:00:00'))).toEqual({ at: T('11:00:00'), by: 'assumed' });
   });
 
-  test('どの記録にも無い行: 検査用（live）は送った時刻に倒す（受け手の席は、もう残っていない）。記録用は分からない（倒さない）。手元の渡した記録は見ない', () => {
+  test('どの記録にも無い行: 検査用（live）は送った時刻に倒す（受け手の担当は、もう残っていない）。記録用は分からない（倒さない）。手元の渡した記録は見ない', () => {
     const w = world();
     expect(seenTimes(w.tpm, { live: true })(sent('gone', '12:00:00'))).toEqual({ at: T('12:00:00'), by: 'assumed' });
     expect(seenTimes(w.tpm, { live: false })(sent('gone', '12:00:00'))).toBeUndefined();

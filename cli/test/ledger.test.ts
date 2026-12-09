@@ -335,7 +335,7 @@ describe('移した後の見え方と扱い', () => {
     expect(incidentTag(webTpm, '4', ['x'])[0]).toMatch(/^tag を付けた: #4 /);
   });
 
-  test('ほかの project の件の時系列は、その project の記録を読み、ページは今の席の project に置く', async () => {
+  test('ほかの project の件の時系列は、その project の記録を読み、ページは今の居場所の project に置く', async () => {
     const { w, web } = await withLegacy();
     web.append('log.jsonl', { at: '2026-11-20T03:00:00.000Z', key: 'CAPTURE-2', heading: 'incident', from: 'SWE', to: 'TPM', text: 'web の記録', id: 'w-1' });
     migrate(w.tpm);
@@ -344,6 +344,6 @@ describe('移した後の見え方と扱い', () => {
     const page = [...w.store.pages.values()].find(p => p.record.kind === 'timeline');
     expect(page?.body.toString()).toContain('web の記録');
     expect(readIncidents(w.tpm)[3]?.timeline).toMatch(/timeline-1\.html$/);
-    expect(out).toContain('件の project: -Users-me-projects-web-capture（この席の project と違う。番号は機械に 1 つ。移す前の番号なら <project>#<番号> で名指す）');
+    expect(out).toContain('件の project: -Users-me-projects-web-capture（この居場所の project と違う。番号は機械に 1 つ。移す前の番号なら <project>#<番号> で名指す）');
   });
 });

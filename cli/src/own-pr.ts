@@ -32,7 +32,7 @@ export type WantState = 'OPEN' | 'MERGED';
 /**
  * PR が担当の物かを判じる（gh を打たない）。担当の物なら undefined、違えば訳。
  * - Sustaining Engineer 担当（名簿の Key が `<repo>#<番号>`）: repo が同じで、番号が同じか head が `dependabot/` の PR（group の PR は作り直されて番号が替わる）。
- * - ほかの担当: head の branch が `<課題の Key を小文字に>/` で始まるか（repo の席は親の課題の Key でも）、PR の題に課題の Key がある。
+ * - ほかの担当: head の branch が `<課題の Key を小文字に>/` で始まるか（repo の担当は親の課題の Key でも）、PR の題に課題の Key がある。
  */
 export function judgeOwnPr(actor: PrActor, pull: Pick<PullName, 'repo' | 'number'>, pr: OwnPrView): string | undefined {
   if (actor.role === 'sustaining-engineer') {
@@ -46,7 +46,7 @@ export function judgeOwnPr(actor: PrActor, pull: Pick<PullName, 'repo' | 'number
   return ownBranch(actor.key, pr) ? undefined : `head の branch（${pr.headRefName}）が ${branchPrefixes(actor.key).map(p => `${p}/`).join('・')} で始まらず、題にも ${actor.key} がありません（別の課題の PR）`;
 }
 
-/** 担当の branch の頭（課題の Key の小文字。repo の席 `<課題>.<名>` は、親の課題の Key も）。 */
+/** 担当の branch の頭（課題の Key の小文字。repo の担当 `<課題>.<名>` は、親の課題の Key も）。 */
 function branchPrefixes(key: string): string[] {
   const lower = key.toLowerCase();
   const parent = lower.split('.')[0] ?? lower;
@@ -109,7 +109,7 @@ function candidates(ctx: Context, actor: PrActor, pull: PullName): OwnPrView[] {
   }
 }
 
-/** 打った担当（名簿の Key と役）。担当の席でなければ（TPM 担当・Product Manager の手元）undefined。 */
+/** 打った担当（名簿の Key と役）。担当でなければ（TPM 担当・Product Manager の手元）undefined。 */
 export function prActor(ctx: Context): PrActor | undefined {
   const key = envOf(ctx.env, 'KEY');
   if (key === undefined) return undefined;
@@ -129,7 +129,7 @@ export interface OwnPrOptions {
 
 /**
  * 名指した PR が、打った担当の物で、命令に合う状態かを確かめる。違えば、訳と、担当の物らしい開いた PR を出して止める（頼む前・見張る前）。
- * 担当の席でない・確かめない役・--not-mine を付けた・PR を読めない時は通す。通した時に出す行を返す（--not-mine を付けた時だけ 1 行）。
+ * 担当でない・確かめない役・--not-mine を付けた・PR を読めない時は通す。通した時に出す行を返す（--not-mine を付けた時だけ 1 行）。
  */
 export function assertOwnPr(ctx: Context, url: string, options: OwnPrOptions): string[] {
   const notMine = options.notMine?.trim();

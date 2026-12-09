@@ -1,4 +1,4 @@
-// メッセージを NATS で配る道の、手元の物の試験: 設定・受け手の名・Claude Code の pid・名乗り・席に付ける hook。
+// メッセージを NATS で配る道の、手元の物の試験: 設定・受け手の名・Claude Code の pid・名乗り・担当に付ける hook。
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -29,7 +29,7 @@ describe('設定の messages', () => {
     expect(() => readRolesConfig(join(file('{ "messages": "kafka" }'), '.claude', 'roles', 'config.jsonc'))).toThrow(/messages は nats のどれか/);
   });
 
-  test('nats と書いても書かなくても、メッセージは配りの口（NATS）に置かれ、席には渡す hook が付く', async () => {
+  test('nats と書いても書かなくても、メッセージは配りの口（NATS）に置かれ、担当には渡す hook が付く', async () => {
     for (const config of [{}, { messages: 'nats' }]) {
       const w = await natsWorld(config);
       await notify(w.tpm, 't-x7k2', { text: '知らせ' });
@@ -201,13 +201,13 @@ describe('名乗り（roster mail claim・release）', () => {
   });
 });
 
-describe('席に付ける hook（guardSettings）', () => {
+describe('担当に付ける hook（guardSettings）', () => {
   type Hooks = Record<string, { matcher?: string, hooks: Record<string, unknown>[] }[]>;
   const hooks = (settings: string): Hooks => (JSON.parse(settings) as { hooks: Hooks }).hooks;
   const BIN = '/r/cli/bin/roster';
   const record = { key: 't-1', role: 'software-engineer', title: 't', cwd: '/w', addDirs: ['/s'], model: 'm', effort: 'e', permissionMode: 'p' } as RoleRecord;
 
-  test('どの席にも、渡す hook が付く。届け違いを見る hook（returned check）は付かない', () => {
+  test('どの担当にも、渡す hook が付く。届け違いを見る hook（returned check）は付かない', () => {
     const h = hooks(guardSettings(BIN, 'auditor'));
     const waiting = { type: 'command', async: true, asyncRewake: true, timeout: 86400, command: `${BIN} mail wait` };
     expect(Object.keys(h)).toEqual(['PreToolUse', 'SessionStart', 'SessionEnd', 'PostToolUse', 'PostToolUseFailure', 'Stop', 'UserPromptSubmit']);
@@ -219,7 +219,7 @@ describe('席に付ける hook（guardSettings）', () => {
     expect(h.PostToolUse).toEqual(h.PostToolUseFailure);
     expect(h.Stop).toEqual([{ hooks: [waiting] }]);
     expect(h.UserPromptSubmit).toEqual([{ hooks: [{ type: 'command', command: `${BIN} mail prompt` }] }]);
-    // TPM 担当の席（役割なし）・担当の席にも同じ hook が付く。
+    // TPM 担当（役割なし）・担当にも同じ hook が付く。
     expect(hooks(guardSettings(BIN)).SessionStart?.[0]?.hooks.map(c => c.command)).toEqual([`${BIN} castlist session-start`, `${BIN} mail claim`, `${BIN} mail wait`]);
     for (const settings of [guardSettings(BIN), guardSettings(BIN, 'auditor'), guardSettings(BIN, 'software-engineer')]) expect(settings).not.toContain('returned check');
     expect(claudeArgs(record, '/r')[1]).toBe(guardSettings(BIN, 'software-engineer'));

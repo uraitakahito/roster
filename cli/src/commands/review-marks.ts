@@ -62,9 +62,9 @@ function unmarked(fixes: string[]): string[] {
 }
 
 /**
- * 頼みを依頼書にした時（roster ask review・席の起こし直し・roster assign --role staff-engineer）: 依頼書に見る物を書き、「レビュー待ち」にする。
+ * 頼みを依頼書にした時（roster ask review・担当の起こし直し・roster assign --role staff-engineer）: 依頼書に見る物を書き、「レビュー待ち」にする。
  * previous は、頼みが前に持っていた依頼書（起こし直しで置き換えた物）。まだ返っていない頼みがほかに残っていなければ、待ちを外す。
- * 席を起こす道では、居場所ができた後に呼ぶ（起こせなかった回に、依頼書の待ちを残さない）。
+ * 担当を起こす道では、居場所ができた後に呼ぶ（起こせなかった回に、依頼書の待ちを残さない）。
  */
 export async function markBrief(ctx: Context, url: string, asks: Review[], previous: string[]): Promise<string[]> {
   if (asks.length === 0) return [];
@@ -105,10 +105,10 @@ export async function markVerdict(ctx: Context, page: string, verdict: Verdict, 
   });
 }
 
-/** 頼んだ席を閉じて、返さないことになった頼み（roster seat close）: 依頼書の「レビュー待ち」を外す。 */
+/** 頼んだ担当を閉じて、返さないことになった頼み（roster seat close）: 依頼書の「レビュー待ち」を外す。 */
 export async function markWithdrawn(ctx: Context, asks: Review[]): Promise<string[]> {
   const lines: string[] = [];
-  for (const brief of new Set(asks.flatMap(r => r.brief === undefined ? [] : [r.brief]))) lines.push(...await replyMark(ctx, brief, 'answered', 'review', '頼んだ席を閉じたので、レビュー待ちを外した', true));
+  for (const brief of new Set(asks.flatMap(r => r.brief === undefined ? [] : [r.brief]))) lines.push(...await replyMark(ctx, brief, 'answered', 'review', '頼んだ担当を閉じたので、レビュー待ちを外した', true));
   return lines;
 }
 

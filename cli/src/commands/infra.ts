@@ -110,7 +110,7 @@ export async function guard(ctx: Context, stdin: string): Promise<Verdict> {
   }
   const command = commandOf(stdin);
   if (command === undefined) return { allow: true };
-  // fork の skill が、席の知らない agent type を指して general-purpose（親の model）に落ちた時は、命令を止めて担当に返させる（台帳 #956。t-pb7b）。
+  // fork の skill が、担当の知らない agent type を指して general-purpose（親の model）に落ちた時は、命令を止めて担当に返させる（台帳 #956。t-pb7b）。
   const fork = judgeForkAgent(stdin);
   if (!fork.allow) {
     recordGuardStop(ctx, command, fork.reason);
@@ -136,7 +136,7 @@ export async function guard(ctx: Context, stdin: string): Promise<Verdict> {
   // 字を替えれば回れる（間違えて読む・動かすのを止める守り）。Read・Edit は settings の permissions.deny が止める（mcp.ts の mcpDenies）。
   const secret = roleOf(ctx.env) === 'devops-engineer' ? undefined : touchesProtected(command, ctx.config.mcp);
   if (secret !== undefined) {
-    const reason = `書く利用者の秘密か、それを読む命令（${secret}）を、席の命令から使わないでください（設定の mcp 欄の protect）。値が会話に出るためです。書く口は、TPM 担当が roster assign --mcp で許した席の MCP の道具で使います。秘密を扱うのは DevOps Engineer 担当です。`;
+    const reason = `書く利用者の秘密か、それを読む命令（${secret}）を、担当の命令から使わないでください（設定の mcp 欄の protect）。値が会話に出るためです。書く口は、TPM 担当が roster assign --mcp で許した担当の MCP の道具で使います。秘密を扱うのは DevOps Engineer 担当です。`;
     recordGuardStop(ctx, command, reason);
     return { allow: false, reason };
   }
@@ -164,7 +164,7 @@ export async function guard(ctx: Context, stdin: string): Promise<Verdict> {
   return mail;
 }
 
-/** レビューの席の命令を通す側の表に照らし、表に無い形があれば記録する（段 1a。止めない。t-n4j9）。 */
+/** レビューの担当の命令を通す側の表に照らし、表に無い形があれば記録する（段 1a。止めない。t-n4j9）。 */
 function recordReviewCommand(ctx: Context, stdin: string, command: string): void {
   const check = checkReviewCommand(command);
   if (check.outside.length === 0 && check.writes.length === 0) return;

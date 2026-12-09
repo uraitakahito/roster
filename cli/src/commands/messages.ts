@@ -1,6 +1,6 @@
 // 見出しの付いたメッセージを送る命令。送る・課題に記録を書く・状態を替える、を 1 度にする（届いたか・見たかは、送る時には見ない。見た時刻は seen.ts の口が引く）。
 // 担当が打つ物（ask・report・wait）と、TPM 担当が打つ物（answer・notify・dismiss・show）。brief は命令でなく、assign の中で使う。
-// レビューの頼み（roster ask review）と判定（roster report review）は staff.ts にある（課題の担当と Staff Engineer 担当の席の間を、じかに届ける）。
+// レビューの頼み（roster ask review）と判定（roster report review）は staff.ts にある（課題の担当と Staff Engineer 担当の間を、じかに届ける）。
 // Auditor は、成果を roster report audit（Product Manager へじかに出した報告の写し）と roster report decided（Product Manager の決定）で出す。
 import { randomUUID } from 'node:crypto';
 import { basename } from 'node:path';
@@ -67,12 +67,12 @@ export interface Sent {
    */
   recipient?: Party
   /**
-   * 運んだ道。配りの口で送った行は nats。launch は、席を起こす時の依頼書で渡した頼みの行（配りの口には置いていない）。
+   * 運んだ道。配りの口で送った行は nats。launch は、担当を起こす時の依頼書で渡した頼みの行（配りの口には置いていない）。
    * 無い行は、前の版で連携の道具（cmux）が運んだ古い行。
    */
   carrier?: 'nats' | 'launch'
   /**
-   * 席を起こす時に渡した頼みの行（新しい席への最初の依頼書・Staff Engineer 担当の席を起こす時のレビューの頼み）。メッセージとしては送っていない。
+   * 担当を起こす時に渡した頼みの行（新しい担当への最初の依頼書・Staff Engineer 担当を起こす時のレビューの頼み）。メッセージとしては送っていない。
    * 返事（【done】【review】）の先にするために残す。依頼書の数え（openBriefs）は、この行を積まない（最初の依頼書は名簿の firstBrief で 1 つだけ数え、
    * この行からは id だけを借りる）。まだ見ていない物（unsettled）にも数えない。
    */
@@ -107,7 +107,7 @@ async function assertNotRepeat(ctx: Context, id: HeadingId, from: string, to: st
   const since = ctx.now().getTime() - REPEAT_SECONDS * 1000;
   // 返事の先を名指さずに呼んだ時（送る前の検査。返事の先は、送る所で命令が引く）は、返事の先を問わずに比べる:
   // 命令が引いた返事の先は、1 度目が頼みを済ませると 2 度目には違う物になるので、比べると 2 度送りを見逃す。
-  // 席を起こす時の頼みの行（launch）は、送った物ではないので比べない（起こした直後に、同じ依頼書を【brief】で送り直せる）。
+  // 担当を起こす時の頼みの行（launch）は、送った物ではないので比べない（起こした直後に、同じ依頼書を【brief】で送り直せる）。
   const same = ctx.state.lines<Sent>('log.jsonl').findLast(l => l.launch !== true && l.from === from && l.to === to && sameText(l.text) && (replyTo === undefined || l.replyTo === replyTo));
   if (same === undefined || Date.parse(same.at) < since) return;
   recordGateStop(ctx, 'repeat', same.id);
@@ -181,7 +181,7 @@ async function assertReachable(ctx: Context, party: Party): Promise<void> {
  * メッセージを送り、送った記録を log.jsonl に足す。recipient は届く担当、extra は記録の行に足す欄。
  * 足した行は、置き場にも写す（message-record.ts。待たない。写せなくても、送った事と log.jsonl は変わらない）。
  * 運ぶ道は、いつも配りの口（NATS）。受け手の名（mail.ts の recipientName）の箱に置く。受け手の名乗りが効いているかは見ない
- * （名乗る前の席宛ても置く。席の hook が後で渡す）。名が作れない組（長い）は、誤りで止まる（送っていない）。
+ * （名乗る前の担当宛ても置く。担当の hook が後で渡す）。名が作れない組（長い）は、誤りで止まる（送っていない）。
  * 返事の形（replyTo）でも、届く担当は recipient のまま。replyTo は、記録の行と置く物に残す。
  * 置く物には、送った側の記録の欄（Key・見出し・送り手と受け手の Key・送った時刻）を持たせる（commands/mail.ts の sentFrom が読む）。
  * to は、記録の行に残す居場所の宛先（運ぶのには使わない）。
@@ -225,13 +225,13 @@ async function deliverSent(ctx: Context, id: HeadingId, key: string, from: strin
 }
 
 /**
- * 席を起こす時に渡した頼み（新しい席への最初の依頼書・Staff Engineer 担当の席を起こす時のレビューの頼み）を、送った記録に 1 行残し、作った id を返す。
+ * 担当を起こす時に渡した頼み（新しい担当への最初の依頼書・Staff Engineer 担当を起こす時のレビューの頼み）を、送った記録に 1 行残し、作った id を返す。
  * 配りの口には置かない（中身は、起こす時の依頼書で渡してある）。行は印（launch）を持ち、置き場には「ほかの道具で運んだ」（carried）の記録として写る。
  * 返事（最初の【done】・【review】）が、この行を返事の先にする。依頼書の数え・まだ見ていない物には数えない（openBriefs・unsettled）。
- * seat は起こした席の名簿の行（宛先が書いてある物）。key は記録の行の Key（【brief】は受け手の Key、【ask-review】は頼んだ課題の担当の Key。送る時と同じ）。
- * asker は、頼んだ担当（無ければ、命令を打った担当）。TPM 担当が Staff Engineer 担当の席を起こし直す時も、頼みの送り手は課題の担当にする
+ * seat は起こした担当の名簿の行（宛先が書いてある物）。key は記録の行の Key（【brief】は受け手の Key、【ask-review】は頼んだ課題の担当の Key。送る時と同じ）。
+ * asker は、頼んだ担当（無ければ、命令を打った担当）。TPM 担当が Staff Engineer 担当を起こし直す時も、頼みの送り手は課題の担当にする
  * （送り手の名 from と、送り手の担当 sender を食い違わせない）。
- * replyTo は、この行が閉じる前の頼み（返っていない頼みのまま席を起こし直した時の、元の【ask-review】）。
+ * replyTo は、この行が閉じる前の頼み（返っていない頼みのまま担当を起こし直した時の、元の【ask-review】）。
  */
 export function recordLaunchAsk(ctx: Context, id: 'brief' | 'ask-review', key: string, from: string, seat: RoleRecord, body: string, asker?: RoleRecord, replyTo?: string): string {
   const sent: Sent = {
@@ -260,10 +260,10 @@ async function toTpm(ctx: Context, self: RoleRecord, id: HeadingId, body: string
 }
 
 /**
- * 上へ送る先（自分に仕事を振った者）。repo の席（Tech Lead 担当が起こした席）は親の課題の Tech Lead 担当、ほかの担当は TPM 担当。
+ * 上へ送る先（自分に仕事を振った者）。repo の担当（Tech Lead 担当が起こす）は親の課題の Tech Lead 担当、ほかの担当は TPM 担当。
  * 成果（【done】）・merge の知らせ（【merged】【doc-fix】）・片付けの終わり（【end】）・問い（【ask-lead】）は、ここへ送る。
  * 思わぬ出来事・共有の環境の頼み・TPM 担当への相談は、どの担当も TPM 担当へ送る（toTpm）。
- * Tech Lead 担当の席が無ければ止まる（送っていない・記録も書いていない）。
+ * Tech Lead 担当が無ければ止まる（送っていない・記録も書いていない）。
  */
 interface Boss {
   /** 居場所の宛先（記録の行と、2 度送りの検査に使う）。 */
@@ -278,7 +278,7 @@ function bossOf(ctx: Context, self: RoleRecord): Boss {
   const lead = self.subject === undefined ? undefined : readRole(ctx, self.subject);
   const address = lead?.address;
   if (lead === undefined || address === undefined || !ctx.seats.seats().some(s => s.address === address)) {
-    throw new TpmError(`${self.subject ?? ''} の Tech Lead 担当の席がありません。送っていません・記録も書いていません。roster ask tpm で TPM 担当に知らせてください`);
+    throw new TpmError(`${self.subject ?? ''} の Tech Lead 担当がありません。送っていません・記録も書いていません。roster ask tpm で TPM 担当に知らせてください`);
   }
   return { address, party: partyOf(lead), lead };
 }
@@ -306,19 +306,19 @@ function seatOf(ctx: Context, role: RoleRecord): string {
 }
 
 /**
- * 仕事を振る者（TPM 担当。repo の席には、その Tech Lead 担当）から担当へ。居場所が無ければ止まる。
+ * 仕事を振る者（TPM 担当。repo の担当には、その Tech Lead 担当）から担当へ。居場所が無ければ止まる。
  * from は送り手の名（TPM 担当の題か、Tech Lead 担当の名簿の題）。記録の行の Key は、どちらも受け手の Key（依頼書の数えが、受け手の Key の行を読む）。
  */
 async function toRole(ctx: Context, role: RoleRecord, id: HeadingId, body: string, replyTo?: string, extra: Pick<Sent, 'settle' | 'noReply'> = {}, from: string = TPM_TITLE): Promise<string> {
   // 渡せない物・期限切れを記録し、命令の結果に 1 通につき 1 度だけ出す（TPM 担当の session だけ。担当の session では何もしない）。
   const ended = await tidyMail(ctx, { sweep: false });
   if (ended.length > 0) ctx.print(ended);
-  // まだ送っていない席のトークンの数を、castlist へ取り込む（1 時間に 1 度。TPM 担当の session だけ。誤りでも止めない）。
+  // まだ送っていないアクターのトークンの数を、castlist へ取り込む（1 時間に 1 度。TPM 担当の session だけ。誤りでも止めない）。
   await tidyUsage(ctx);
   return deliver(ctx, id, role.key, from, seatOf(ctx, role), body, partyOf(role), replyTo, extra);
 }
 
-/** 担当の相手（課題の担当から見た Staff Engineer 担当の席・その逆）の宛先。居場所が無ければ止まる（送っていない・記録も書いていない）。 */
+/** 担当の相手（課題の担当から見た Staff Engineer 担当・その逆）の宛先。居場所が無ければ止まる（送っていない・記録も書いていない）。 */
 function peerSeat(ctx: Context, peer: RoleRecord): string {
   const address = peer.address;
   if (address === undefined || !ctx.seats.seats().some(s => s.address === address)) {
@@ -343,8 +343,8 @@ export async function notRepeatToPeer(ctx: Context, self: RoleRecord, peer: Role
 }
 
 /**
- * 課題の記録の 1 行目に書く担当の名。repo の席（Tech Lead 担当が起こした席）は、同じ課題に同じ役割の席がいくつも書くので、
- * 席の名を添える（`Software Engineer（pagetray）`）。ほかの担当は、役割の名だけ（今までどおり）。
+ * 課題の記録の 1 行目に書く担当の名。repo の担当（Tech Lead 担当が起こす）は、同じ課題に同じ役割の担当が何人も書くので、
+ * 担当の名を添える（`Software Engineer（pagetray）`）。ほかの担当は、役割の名だけ（今までどおり）。
  */
 export const noteRole = (role: RoleRecord): string => isRepoSeat(role) && role.subject !== undefined
   ? `${ROLES[role.role].label}（${role.key.slice(role.subject.length + 1)}）`
@@ -368,12 +368,12 @@ const READ_STOP = {
 
 /**
  * 送る前の検査。自分宛てで、配りの口（NATS）にまだ残っている物（まだ渡っていない物）があれば、1 度だけ止まる（行き違いを減らす）。
- * from は相手の題（TPM 担当が担当に送るとき。ほかの担当からのメッセージでは止まらない）。担当が受けるのは TPM 担当と、レビューの相手（課題の担当と Staff Engineer 担当の席）からだけなので、付けずにどれでも止まる。
+ * from は相手の題（TPM 担当が担当に送るとき。ほかの担当からのメッセージでは止まらない）。担当が受けるのは TPM 担当と、レビューの相手（課題の担当と Staff Engineer 担当）からだけなので、付けずにどれでも止まる。
  * action は止まった時の字（put は roster page put が置く前に呼ぶとき）。
  * 自分の受け手の名が作れなければ（長い組）、検査を通す。
  * - 自分（この session）の名乗りが効いている時: 本文は出さず、すぐ後の hook に渡させる（assertHandedOver）。
  * - 名乗りが効いていない時（渡す hook を持たない session）: 本文を命令の結果に出して止まる（assertUnclaimed）。
- *   これは、roster の席の session だけ（seated）。席でない session（$ROSTER_KEY が無く、TPM 担当の居場所でもない）では、検査をしない（印を付けない）。
+ *   これは、roster の担当の session だけ（seated）。担当でない session（$ROSTER_KEY が無く、TPM 担当の居場所でもない）では、検査をしない（印を付けない）。
  */
 export async function assertRead(ctx: Context, who: string, from?: string, action: keyof typeof READ_STOP = 'send'): Promise<void> {
   const name = ownName(ctx);
@@ -384,9 +384,9 @@ export async function assertRead(ctx: Context, who: string, from?: string, actio
 }
 
 /**
- * この session が、roster の席か: 担当（$ROSTER_KEY がある。roster が起こした席）か、TPM 担当が名乗った居場所（tpm.jsonc の宛先が自分）。
- * 名乗りが効いていない時に「見せた」の印を付けてよいのは、席の session だけ。$ROSTER_KEY の無い session は、みな TPM 担当の受け手の名になるので、
- * 席でない session（人の terminal など）が印を付けると、TPM 担当が読まないまま、その物が「見せた」になる。
+ * この session が、roster の担当か: roster が起こした担当（$ROSTER_KEY がある）か、TPM 担当が名乗った居場所（tpm.jsonc の宛先が自分）。
+ * 名乗りが効いていない時に「見せた」の印を付けてよいのは、担当の session だけ。$ROSTER_KEY の無い session は、みな TPM 担当の受け手の名になるので、
+ * 担当でない session（人の terminal など）が印を付けると、TPM 担当が読まないまま、その物が「見せた」になる。
  */
 export function seated(ctx: Context): boolean {
   if (envOf(ctx.env, 'KEY')) return true;
@@ -573,7 +573,7 @@ export async function sender(ctx: Context): Promise<RoleRecord> {
  */
 export function notAuditor(self: RoleRecord, command: string): void {
   if (self.role === 'auditor') {
-    throw new TpmError(`Auditor は ${command} を打ちません。監査の報告は roster report audit、Product Manager の決定は roster report decided で出してください（PR は出さず、Product Manager とは Audit の席でじかに話す）`);
+    throw new TpmError(`Auditor は ${command} を打ちません。監査の報告は roster report audit、Product Manager の決定は roster report decided で出してください（PR は出さず、Product Manager とは Audit の居場所でじかに話す）`);
   }
   if (self.role === 'staff-engineer') {
     throw new TpmError(`Staff Engineer 担当は ${command} を打ちません。レビューの結果は roster report review で返してください（PR は出さず、直さない。Product Manager に決めてほしいことは、roster ask tpm で TPM 担当に送る）`);
@@ -583,7 +583,7 @@ export function notAuditor(self: RoleRecord, command: string): void {
 /** Auditor だけが打つ命令の、自分の名簿の行。送る前の検査（assertRead）を通す。 */
 async function auditor(ctx: Context, command: string): Promise<RoleRecord> {
   const self = await sender(ctx);
-  if (self.role !== 'auditor') throw new TpmError(`${command} は Auditor（Audit の席）が打ちます`);
+  if (self.role !== 'auditor') throw new TpmError(`${command} は Auditor が打ちます`);
   return self;
 }
 
@@ -621,7 +621,7 @@ interface OpenBrief {
  * その担当（今の居場所）に渡し、【done】が返っていない依頼書（古い順）。log.jsonl の順に、次のとおり数える。
  * - 起こしたときに渡した依頼書（firstBrief）は、名乗った時刻に見た物とする。
  * - 【brief】は積む（--after で送った物も、旗を付けずに送った物も）。--supersede で送った物は、それより前を取り消してから積む。【dismiss】は全部を取り消す。
- * - Staff Engineer 担当の席には、課題の担当がじかに送った【ask-review】（頭が依頼書の URL）も積む。
+ * - Staff Engineer 担当には、課題の担当がじかに送った【ask-review】（頭が依頼書の URL）も積む。
  * - 【done】は、その時刻までに担当が見ていた依頼書のうち、いちばん古い物を 1 つ済ませる（担当は積まれた順にこなす）。まだ見ていない依頼書の分には数えない（行き違いで出た、前の依頼書の分）。【end】は全部を済ませる。
  * - 担当が --briefs で名指した【done】は、名指した依頼書をみな済ませる（見た時刻は問わない。名指したことが見た証し。1 通で依頼書いくつかを済ませた時。台帳 #110）。
  * 見た時刻は、見た時刻の口（seen.ts の seenTimes）が決める: hook が渡した時刻と、roster inbox・送る前の検査が見せた時刻の早い方。
@@ -635,7 +635,7 @@ function openBriefs(role: RoleRecord, address: string, log: Sent[], seenAt: Seen
   // 前の版で起こした担当（名簿に firstBrief の欄が無い）の最初の依頼書は数えない（止めすぎるより、見逃す側に倒す）。
   const first = role.firstBrief;
   // 起こす時の頼みの行（launch）が在れば、その id を最初の依頼書に借りる（【done】の返事の先になる）。行そのものは、下で積まない（2 つに数えない）。
-  // 宛先も見る（担当の交代で、同じ依頼書の URL のまま起こし直した時に、前の席の行から借りない）。
+  // 宛先も見る（担当の交代で、同じ依頼書の URL のまま起こし直した時に、前の担当の行から借りない）。
   const launched = first === undefined ? undefined : log.findLast(l => l.launch === true && l.heading === 'brief' && l.key === role.key && l.to === address && briefUrl(l) === first)?.id;
   let open: OpenBrief[] = first === undefined ? [] : [{ url: first, ...(launched === undefined ? {} : { id: launched }), ...(role.helloAt === undefined ? {} : { seen: role.helloAt }) }];
   // 送った時刻の順に読む（同じ時刻は、file の順のまま）。後から足した行（置いた直後に落ちた送る命令の行。commands/mail.ts の tidyMail）は
@@ -643,8 +643,8 @@ function openBriefs(role: RoleRecord, address: string, log: Sent[], seenAt: Seen
   for (const l of [...log].sort((a, b) => a.at.localeCompare(b.at))) {
     // 起こす時の頼みの行は積まない（最初の依頼書は、上の firstBrief で数えてある）。
     if (l.launch === true) continue;
-    // 課題の担当がじかに送ったレビューの頼み（【ask-review】。記録の Key は送った課題の担当）も、Staff Engineer 担当の席の依頼書に積む。
-    // Tech Lead 担当に届く repo の席の頼みは、依頼書に積まない（Tech Lead 担当の【done】は、TPM 担当の依頼書だけを済ませる。頼みは reviews.ts の記録で数える）。
+    // 課題の担当がじかに送ったレビューの頼み（【ask-review】。記録の Key は送った課題の担当）も、Staff Engineer 担当の依頼書に積む。
+    // Tech Lead 担当に届く repo の担当の頼みは、依頼書に積まない（Tech Lead 担当の【done】は、TPM 担当の依頼書だけを済ませる。頼みは reviews.ts の記録で数える）。
     if (l.peer === true && l.heading === 'ask-review' && l.to === address && role.role === 'staff-engineer') {
       const at = seen(l);
       open.push({ url: l.text.slice('【ask-review】'.length).split(' ')[0] ?? '', id: l.id, ...(at === undefined ? {} : { seen: at }) });
@@ -680,8 +680,8 @@ function openBriefs(role: RoleRecord, address: string, log: Sent[], seenAt: Seen
 const briefUrl = (l: Pick<Sent, 'text'>): string => l.text.slice('【brief】'.length).split(' ')[0] ?? '';
 
 /**
- * 記録の行が、その担当に仕事を振る者（TPM 担当。repo の席には、その Tech Lead 担当）の送った物か、を見る関数。
- * repo の席は、行の送り手の担当の Key（Sent の sender）が親の課題の Key かで見る（Tech Lead 担当の題は替わりうるので、題の字では見ない）。
+ * 記録の行が、その担当に仕事を振る者（TPM 担当。repo の担当には、その Tech Lead 担当）の送った物か、を見る関数。
+ * repo の担当は、行の送り手の担当の Key（Sent の sender）が親の課題の Key かで見る（Tech Lead 担当の題は替わりうるので、題の字では見ない）。
  * ほかの担当は、今までどおり送り手の題が TPM 担当の題か。
  */
 const fromAssigner = (role: RoleRecord): (l: Sent) => boolean => isRepoSeat(role)
@@ -711,7 +711,7 @@ export function assertSettled(ctx: Context, role: RoleRecord, command: 'dismiss'
   // 届け違いで返した物は、配られて既読になっているので「まだ見ていない」と字を分ける（TPM 担当が【returned】で扱った後なら --supersede で外す）。
   // 届かないまま終わった物は、TPM 担当の片付け（commands/mail.ts の tidyMail）が記録する。Tech Lead 担当が送った物に、その字が出るのは、TPM 担当の片付けの後。
   const returned = returnedIds(ctx);
-  // NATS で運んで、届かないまま終わった物（渡せない・期限切れ・席を閉じた）も、宛先の担当は見ていない。
+  // NATS で運んで、届かないまま終わった物（渡せない・期限切れ・担当を閉じた）も、宛先の担当は見ていない。
   const lost = new Set(endedLines(ctx).map(e => e.id));
   const what = (l: Sent): string => returned.has(l.id) ? '届け違いで返した' : lost.has(l.id) ? '届かないまま終わった' : 'まだ見ていない';
   // 済んでいない依頼書として挙げる【brief】は、まだ見ていない物として 2 度挙げない。
@@ -963,7 +963,7 @@ function incidentBody(incident: Incident, counts: string[]): string {
 export async function sendFoundIncident(ctx: Context, incident: Incident, counts: string[]): Promise<boolean> {
   try {
     const self = requireSelf(ctx);
-    // キューに届くかは、queueDown（席の状態を「待つ」に替え、gate.jsonl に止めた記録を残す）を通らずに見る: 裏の見張りは待っていない。
+    // キューに届くかは、queueDown（担当の状態を「待つ」に替え、gate.jsonl に止めた記録を残す）を通らずに見る: 裏の見張りは待っていない。
     await (await ctx.mailroom()).lag();
     await toTpm(ctx, self, 'incident', incidentBody(incident, counts));
     return true;
@@ -999,12 +999,12 @@ export async function askTpm(ctx: Context, options: { text: string, waitingFor: 
 }
 
 /**
- * repo の席が、Tech Lead 担当に問いを送り（【ask-lead】）、状態を回答待ち(Lead) にする。答えは【notify】で来る。
- * Tech Lead 担当の席が無い時（落ちた・応えない）は、送らずに止まる（TPM 担当への相談は roster ask tpm）。
+ * repo の担当が、Tech Lead 担当に問いを送り（【ask-lead】）、状態を回答待ち(Lead) にする。答えは【notify】で来る。
+ * Tech Lead 担当が無い時（落ちた・応えない）は、送らずに止まる（TPM 担当への相談は roster ask tpm）。
  */
 export async function askLead(ctx: Context, options: { text: string, waitingFor: string }): Promise<string[]> {
   const self = await sender(ctx);
-  if (!isRepoSeat(self)) throw new TpmError('roster ask lead は、Tech Lead 担当が起こした repo の席が打ちます。ほかの担当は roster ask tpm で TPM 担当に送ってください');
+  if (!isRepoSeat(self)) throw new TpmError('roster ask lead は、Tech Lead 担当が起こした repo の担当が打ちます。ほかの担当は roster ask tpm で TPM 担当に送ってください');
   return [await toBoss(ctx, self, 'ask-lead', options.text), ...wait(ctx, 'lead', options.waitingFor)];
 }
 
@@ -1041,8 +1041,8 @@ async function assertSupersede(ctx: Context, self: RoleRecord, url: string, supe
 export async function askPm(ctx: Context, options: { url: string, items: string[], waitingFor: string, supersede?: string[] }): Promise<string[]> {
   const self = await sender(ctx);
   notAuditor(self, 'roster ask pm');
-  // repo の席の確認は、Tech Lead 担当がまとめて送る（Product Manager への確認が、席ごとにばらばらに届かないように）。
-  if (isRepoSeat(self)) throw new TpmError(`repo の席（${self.key}）は roster ask pm を打ちません。Product Manager に決めてほしいことは、roster ask lead で Tech Lead 担当（${self.subject ?? ''}）に送ってください（Tech Lead 担当が、まとめて確認にする）。送っていません`);
+  // repo の担当の確認は、Tech Lead 担当がまとめて送る（Product Manager への確認が、担当ごとにばらばらに届かないように）。
+  if (isRepoSeat(self)) throw new TpmError(`repo の担当（${self.key}）は roster ask pm を打ちません。Product Manager に決めてほしいことは、roster ask lead で Tech Lead 担当（${self.subject ?? ''}）に送ってください（Tech Lead 担当が、まとめて確認にする）。送っていません`);
   if (options.items.length === 0) throw new TpmError('--item で、決めてほしい項目の題を 1 つ以上書いてください');
   const supersede = options.supersede ?? [];
   const body = [
@@ -1207,7 +1207,7 @@ export async function reportDone(ctx: Context, options: DoneOptions): Promise<st
   const at = ctx.now().toISOString();
   const settles = named === undefined ? open.filter(b => b.seen !== undefined && b.seen <= at).slice(0, 1) : open.filter(b => named.includes(b.url));
   const sent = await toBoss(ctx, self, 'done', body, named === undefined ? {} : { briefs: named }, settles.find(b => b.id !== undefined)?.id);
-  // repo の席は、次の依頼書を Tech Lead 担当から受ける。
+  // repo の担当は、次の依頼書を Tech Lead 担当から受ける。
   const next = isRepoSeat(self) ? WAIT_NEXT_BRIEF_LEAD : WAIT_NEXT_BRIEF;
   showWait(ctx, next);
   // 名指さず、見ていて済んでいない依頼書がいくつもあれば、済んだのは古い 1 つだけと知らせる（止めない。1 通で済ませた時の名指し忘れ）。
@@ -1234,9 +1234,9 @@ export async function reportEnd(ctx: Context, options: EndOptions): Promise<stri
   if (self.dismissed === undefined && !ROLES[self.role].endsWithoutDismiss) {
     throw new TpmError('【dismiss】がまだ来ていません。【done】の後は次の【brief】か【dismiss】を待ち、自分から【end】を送らない');
   }
-  // Tech Lead 担当は、起こした repo の席を片付けてから終える（閉じ忘れの席を残さない）。
+  // Tech Lead 担当は、起こした repo の担当を片付けてから終える（閉じ忘れの担当を残さない）。
   const seats = self.role === 'tech-lead' ? repoSeats(ctx, self.key) : [];
-  if (seats.length > 0) throw new TpmError(`repo の席が名簿に残っています（${seats.map(r => r.key).join('・')}）。【end】は送っていません。席ごとに roster seat dismiss <名> で片付けの指示を送り、【end】を受けて roster seat close <名> で閉じてから、打ち直してください（居場所の無い席は、そのまま roster seat close <名> で閉じる）`);
+  if (seats.length > 0) throw new TpmError(`repo の担当が名簿に残っています（${seats.map(r => r.key).join('・')}）。【end】は送っていません。担当ごとに roster seat dismiss <名> で片付けの指示を送り、【end】を受けて roster seat close <名> で閉じてから、打ち直してください（居場所の無い担当は、そのまま roster seat close <名> で閉じる）`);
   const left = required(options.left, '--left（残っている物）');
   if (!noneLeft(left)) requireLedger(ctx);
   const checked = assertMerged(ctx, options.prs, options.prs.length === 0 ? undefined : options.unchecked);
@@ -1254,8 +1254,8 @@ export async function reportEnd(ctx: Context, options: EndOptions): Promise<stri
       out.push(`課題は閉じない: ${self.issue}（担当の交代。次の担当が引き継ぐ）`);
     }
     else if (isRepoSeat(self)) {
-      // 分けた課題は、repo の席が先に片付けを終える。課題を済みにするのは、Tech Lead 担当の片付けの時。
-      out.push(`課題は閉じない: ${self.issue}（repo の席。課題を済みにするのは、Tech Lead 担当の片付けの時）`);
+      // 分けた課題は、repo の担当が先に片付けを終える。課題を済みにするのは、Tech Lead 担当の片付けの時。
+      out.push(`課題は閉じない: ${self.issue}（repo の担当。課題を済みにするのは、Tech Lead 担当の片付けの時）`);
     }
     else {
       const closed = closeIssue(ctx, self.issue);
@@ -1265,7 +1265,7 @@ export async function reportEnd(ctx: Context, options: EndOptions): Promise<stri
   }
   const sentBody = closeFailure === undefined ? body : `${body}${END_TAIL}${closeFailure}`;
   out.push(await toBoss(ctx, self, 'end', sentBody, {}, lastDismiss(ctx, self)), ...keepRemaining(ctx, self, 'end', left));
-  // repo の席を閉じるのは、Tech Lead 担当（roster seat close）。
+  // repo の担当を閉じるのは、Tech Lead 担当（roster seat close）。
   const closing = isRepoSeat(self) ? WAIT_SEAT_CLOSE : WAIT_CLOSE;
   showWait(ctx, closing);
   out.push(`状態: ${closing}（居場所は自分で閉じない）`);
@@ -1274,7 +1274,7 @@ export async function reportEnd(ctx: Context, options: EndOptions): Promise<stri
 
 /** その担当（今の居場所）が受けた、いちばん新しい【dismiss】の id（【end】の返事の先）。無ければ undefined（【dismiss】を待たずに終える役割など）。 */
 function lastDismiss(ctx: Context, self: RoleRecord): string | undefined {
-  // 【dismiss】を受けていない席（【dismiss】を待たずに終える役割・【dismiss】の後に【brief】で戻された席）は、前の【dismiss】を先にしない。
+  // 【dismiss】を受けていない担当（【dismiss】を待たずに終える役割・【dismiss】の後に【brief】で戻された担当）は、前の【dismiss】を先にしない。
   if (self.dismissed === undefined) return undefined;
   const assigned = fromAssigner(self);
   return byTime(ctx.state.lines<Sent>('log.jsonl')).findLast(l => l.heading === 'dismiss' && l.key === self.key && assigned(l) && (self.address === undefined || l.to === self.address))?.id;
@@ -1351,7 +1351,7 @@ async function auditItems(ctx: Context, flag: string, values: string[], summary:
 }
 
 /**
- * Auditor が、監査のページを Product Manager へじかに報告した（報告は Audit の席とページに出ている）。
+ * Auditor が、監査のページを Product Manager へじかに報告した（報告は Audit の居場所とページに出ている）。
  * 記録を残し、TPM 担当に写しを送り（【audit】。TPM 担当は伝え直さない）、状態を回答待ち(PM) にする（その回の終わりに通知のバナーが出る）。
  * TPM 担当が起きていなくても報告はできる（写しは送らず、その事を出す）。
  */
@@ -1360,11 +1360,11 @@ export async function reportAudit(ctx: Context, options: AuditOptions): Promise<
   requireAuditSummary(ctx, options.url);
   const items = await auditItems(ctx, '--item', options.items, options.url);
   const decisions = items.length === 0 ? 'なし' : items.map((item, i) => `(${i + 1}) ${item}`).join(' ');
-  const body = `${options.url} 要点: ${options.summary}／決めてほしいこと: ${decisions}（写し。Product Manager には Audit の席でじかに報告した。伝え直さなくてよい）`;
+  const body = `${options.url} 要点: ${options.summary}／決めてほしいこと: ${decisions}（写し。Product Manager には Audit の居場所でじかに報告した。伝え直さなくてよい）`;
   const copied = tpmSeat(ctx) !== undefined;
-  const sent = copied ? await toTpm(ctx, self, 'audit', body) : 'TPM 担当が起きていないので、写しは送っていない（報告は、この席とページで Product Manager に出す）';
+  const sent = copied ? await toTpm(ctx, self, 'audit', body) : 'TPM 担当が起きていないので、写しは送っていない（報告は、この居場所とページで Product Manager に出す）';
   appendAudit(ctx, { kind: 'report', url: options.url, summary: options.summary, items, copied });
-  return [sent, ...wait(ctx, 'pm', '監査の報告'), 'この席に、要点と決めてほしいことを書いて、Product Manager の答えを待つ'];
+  return [sent, ...wait(ctx, 'pm', '監査の報告'), 'この居場所に、要点と決めてほしいことを書いて、Product Manager の答えを待つ'];
 }
 
 /** `roster report decided` の旗。どれも、監査のページの勧告の題か、勧告の詳細のページの URL。 */
@@ -1394,7 +1394,7 @@ export async function reportDecided(ctx: Context, options: DecidedOptions): Prom
   const body = `${options.url} ${[...part('する', adopted), ...part('受け入れる', accepted), ...part('見送る', later)].join('／')}`;
   const sent = await toTpm(ctx, self, 'decided', body);
   appendAudit(ctx, { kind: 'decided', url: options.url, adopted, accepted, later });
-  // Product Manager は今この席で答えたところなので、バナーは出さない（wait の記録は書かず、状態の字だけ替える）。
+  // Product Manager は今この居場所で答えたところなので、バナーは出さない（wait の記録は書かず、状態の字だけ替える）。
   const text = WAIT.pm('次の /audit');
   showWait(ctx, text);
   return [sent, `状態: ${text}`];
@@ -1408,7 +1408,7 @@ export async function brief(ctx: Context, role: RoleRecord, url: string, note?: 
   const body = [url, issueCopyLine(role), note, settled?.text].filter(v => v !== undefined).join(' ');
   // 前の依頼書を取り消す時は、取り消した依頼書（送った id の分かるいちばん古い物）を返事の先にする（頼みが、前の頼みを閉じる）。
   const superseded = settled?.choice === 'supersede' ? unsettled(ctx, role, seatOf(ctx, role)).briefs.find(b => b.id !== undefined)?.id : undefined;
-  // 取り消す依頼書が無ければ、その席のまだ応えていない問いが 1 つの時、それを返事の先にする（仕事を振る者は、問いに次の依頼書で応えることがある）。
+  // 取り消す依頼書が無ければ、その担当のまだ応えていない問いが 1 つの時、それを返事の先にする（仕事を振る者は、問いに次の依頼書で応えることがある）。
   const asked: AskReply = superseded === undefined ? askReply(ctx, role, from === TPM_TITLE ? 'tpm' : 'lead', false) : { lines: [] };
   const sent = await toRole(ctx, role, 'brief', body, superseded ?? asked.replyTo, { settle: settled?.choice ?? 'none' }, from);
   role.brief = url;
@@ -1484,21 +1484,21 @@ export async function answer(ctx: Context, key: string, options: AnswerOptions):
   return [...recorded, sent, ...marks];
 }
 
-/** 問いに応える者（仕事を振る者）: TPM 担当か、repo の席の Tech Lead 担当。 */
+/** 問いに応える者（仕事を振る者）: TPM 担当か、repo の担当の Tech Lead 担当。 */
 type Answerer = 'tpm' | 'lead';
 
 /** 応える者ごとの、問いの見出し（TPM 担当の【notify】は【ask-tpm】【ask-devops】の、Tech Lead 担当の【notify】は【ask-lead】の返事になる）。 */
 const ASKS: Record<Answerer, HeadingId[]> = { tpm: ['ask-tpm', 'ask-devops'], lead: ['ask-lead'] };
 
 /**
- * その席（今の居場所）が送り、まだ応えていない問い（古い順）: 返事の先に指されておらず、応える者が「広く応えうる送り」をその席へ最後に送った時より後の物。
+ * その担当（今の居場所）が送り、まだ応えていない問い（古い順）: 返事の先に指されておらず、応える者が「広く応えうる送り」をその担当へ最後に送った時より後の物。
  * 広く応えうる送りは、返事の先を持たない【notify】【brief】【dismiss】【answer】（前の版の、旗を打たなかった返事も、ここに入る）。
  * 返事の先を名指した送りは、指した問いだけを閉じる（ほかの問いは残る）。--no-reply の知らせ（行の印 noReply）は、問いへの返事でないので、どの問いも閉じない。
  * 返事の先を付ける前の問いや、先無しで応え済みの問いを、溜めない。
  */
 function openAsks(ctx: Context, role: RoleRecord, by: Answerer): Sent[] {
   const log = byTime(ctx.state.lines<Sent>('log.jsonl'));
-  // Tech Lead 担当の送りは、送り手の担当で見る（fromAssigner）。TPM 担当の送りは、送り手の題で見る（repo の席の【ask-tpm】にも、TPM 担当が答える）。
+  // Tech Lead 担当の送りは、送り手の担当で見る（fromAssigner）。TPM 担当の送りは、送り手の題で見る（repo の担当の【ask-tpm】にも、TPM 担当が答える）。
   const answerer: (l: Sent) => boolean = by === 'lead' ? fromAssigner(role) : l => l.from === TPM_TITLE;
   const last = log.findLast(l => l.launch !== true && l.replyTo === undefined && l.noReply !== true && l.key === role.key && answerer(l) && (role.address === undefined || l.to === role.address))?.at ?? '';
   const replied = new Set(log.flatMap(l => l.replyTo ?? []));
@@ -1506,7 +1506,7 @@ function openAsks(ctx: Context, role: RoleRecord, by: Answerer): Sent[] {
     && l.at > last && (role.helloAt === undefined || l.at >= role.helloAt) && !replied.has(l.id));
 }
 
-/** 仕事を振る者が、その席へ送る物の、返事の先の決め（{@link askReply}）。 */
+/** 仕事を振る者が、その担当へ送る物の、返事の先の決め（{@link askReply}）。 */
 interface AskReply {
   replyTo?: string
   /** 命令が返事の先を付けた時に、結果に出す行。 */
@@ -1514,7 +1514,7 @@ interface AskReply {
 }
 
 /**
- * 仕事を振る者が席へ送る物（【notify】【brief】【dismiss】）の返事の先を、その席のまだ応えていない問いから決める。
+ * 仕事を振る者が担当へ送る物（【notify】【brief】【dismiss】）の返事の先を、その担当のまだ応えていない問いから決める。
  * 問いが 1 つなら、それを返事の先にし、付けたことを結果に出す行を返す。無ければ付けない。2 つ以上の時、【notify】（strict）は、どの問いへの返事かを
  * 取り違えないよう、送らずに止まって問いを並べる（--reply-to か --no-reply で打ち直す）。【brief】【dismiss】は、付けずに送る（止めない）。
  */
@@ -1543,7 +1543,7 @@ export interface NotifyOptions {
 }
 
 /**
- * 【notify】を送る: 返事の先は、旗で名指した物。--no-reply なら付けず、行に印を残す（問いを閉じない）。どちらも無ければ、その席のまだ応えていない問い
+ * 【notify】を送る: 返事の先は、旗で名指した物。--no-reply なら付けず、行に印を残す（問いを閉じない）。どちらも無ければ、その担当のまだ応えていない問い
  * （{@link askReply}）。旗で名指していない時は、返事の先を引く前に、同じ本文の 2 度送りを見る（命令が引いた返事の先は、1 度目と 2 度目で違いうる）。
  */
 async function sendNotify(ctx: Context, role: RoleRecord, options: NotifyOptions, by: Answerer, from: string): Promise<string[]> {
@@ -1556,7 +1556,7 @@ async function sendNotify(ctx: Context, role: RoleRecord, options: NotifyOptions
 }
 
 /**
- * 担当に、返事の要らないメッセージを送る（【notify】）。その席にまだ応えていない問い（【ask-tpm】【ask-devops】）が 1 つあれば、
+ * 担当に、返事の要らないメッセージを送る（【notify】）。その担当にまだ応えていない問い（【ask-tpm】【ask-devops】）が 1 つあれば、
  * それを返事の先にする（命令が付ける。問いへの返事でなければ --no-reply）。
  */
 export async function notify(ctx: Context, key: string, options: NotifyOptions): Promise<string[]> {
@@ -1565,8 +1565,8 @@ export async function notify(ctx: Context, key: string, options: NotifyOptions):
 }
 
 /**
- * Tech Lead 担当が、自分の repo の席に、返事の要らないメッセージ（知らせ・問いへの答え）を送る（【notify】。seat.ts の seatNotify）。
- * その席にまだ応えていない【ask-lead】が 1 つあれば、それを返事の先にする。
+ * Tech Lead 担当が、自分の repo の担当に、返事の要らないメッセージ（知らせ・問いへの答え）を送る（【notify】。seat.ts の seatNotify）。
+ * その担当にまだ応えていない【ask-lead】が 1 つあれば、それを返事の先にする。
  */
 export async function notifySeat(ctx: Context, lead: RoleRecord, seat: RoleRecord, options: NotifyOptions): Promise<string[]> {
   return sendNotify(ctx, await receiver(ctx, seat.key), options, 'lead', lead.title);
@@ -1575,17 +1575,17 @@ export async function notifySeat(ctx: Context, lead: RoleRecord, seat: RoleRecor
 /** この課題に続きは無い、と知らせる。handover は担当の交代（課題は続くので、担当は課題を閉じない）。 */
 export async function dismiss(ctx: Context, key: string, options: { handover: boolean, supersede?: boolean }): Promise<string[]> {
   requireTpmSide(ctx, 'roster dismiss');
-  if (readRole(ctx, key)?.role === 'auditor') throw new TpmError('Auditor の席に【dismiss】は送れません（Auditor の席は、Product Manager が起こし、閉じる）');
+  if (readRole(ctx, key)?.role === 'auditor') throw new TpmError('Auditor に【dismiss】は送れません（Auditor は、Product Manager が起こし、閉じる）');
   // Staff Engineer 担当は worktree も PR も持たないので、片付けのやりとり（【dismiss】と【end】）は要らない。
-  if (readRole(ctx, key)?.role === 'staff-engineer') throw new TpmError(`Staff Engineer 担当の席に【dismiss】は送りません。roster close ${key} で閉じます（課題の席を roster close で閉じる時にも、一緒に閉じる）`);
+  if (readRole(ctx, key)?.role === 'staff-engineer') throw new TpmError(`Staff Engineer 担当に【dismiss】は送りません。roster close ${key} で閉じます（課題の担当を roster close で閉じる時にも、一緒に閉じる）`);
   const seat = readRole(ctx, key);
-  if (seat !== undefined && isRepoSeat(seat)) throw new TpmError(`${key} は、${seat.subject ?? ''} の Tech Lead 担当が起こした repo の席です。片付けの指示は Tech Lead 担当が送ります。残った席は、roster close ${seat.subject ?? ''} が一緒に閉じます`);
+  if (seat !== undefined && isRepoSeat(seat)) throw new TpmError(`${key} は、${seat.subject ?? ''} の Tech Lead 担当が起こした repo の担当です。片付けの指示は Tech Lead 担当が送ります。残った担当は、roster close ${seat.subject ?? ''} が一緒に閉じます`);
   const role = await receiver(ctx, key);
   const settled = assertSettled(ctx, role, 'dismiss', options.supersede === true ? 'supersede' : undefined);
   const body = [options.handover
     ? '担当の交代のため（課題は続くので、課題は閉じない）。worktree を片付けて【end】を返す。'
     : 'この課題に続きは無い。worktree と課題を片付けて【end】を返す。', settled].filter(v => v !== undefined).join('');
-  // その席のまだ応えていない問いが 1 つなら、それを返事の先にする（問いに、片付けの指示で応えた）。
+  // その担当のまだ応えていない問いが 1 つなら、それを返事の先にする（問いに、片付けの指示で応えた）。
   const asked = askReply(ctx, role, 'tpm', false);
   const sent = await toRole(ctx, role, 'dismiss', body, asked.replyTo);
   role.dismissed = options.handover ? 'handover' : 'done';
@@ -1602,15 +1602,15 @@ export async function dismiss(ctx: Context, key: string, options: { handover: bo
 }
 
 /**
- * Tech Lead 担当が、自分の repo の席に、片付けの指示を送る（【dismiss】。seat.ts の seatDismiss）。席は worktree を片付けて【end】を Tech Lead 担当へ返す
- * （repo の席の【end】は、課題を済みにしない）。済んでいない依頼書・まだ見ていない物があれば止まる（--supersede で取り消す）。
- * 置き場の返事待ちのページは出さない（TPM 担当の dismiss は出す）: repo の席のページは親の課題の Key で置かれ、席ごとには引けない。
+ * Tech Lead 担当が、自分の repo の担当に、片付けの指示を送る（【dismiss】。seat.ts の seatDismiss）。受けた担当は worktree を片付けて【end】を Tech Lead 担当へ返す
+ * （repo の担当の【end】は、課題を済みにしない）。済んでいない依頼書・まだ見ていない物があれば止まる（--supersede で取り消す）。
+ * 置き場の返事待ちのページは出さない（TPM 担当の dismiss は出す）: repo の担当のページは親の課題の Key で置かれ、担当ごとには引けない。
  * 親の課題の返事待ちは、TPM 担当が Tech Lead 担当に送る TPM 担当の命令（課題の Key を名指した roster dismiss）が、まとめて出す。
  */
 export async function dismissSeat(ctx: Context, lead: RoleRecord, seat: RoleRecord, options: { supersede?: boolean }): Promise<string[]> {
   const role = await receiver(ctx, seat.key);
   const settled = assertSettled(ctx, role, 'dismiss', options.supersede === true ? 'supersede' : undefined, 'lead');
-  const body = ['この席の仕事に続きは無い。worktree を片付けて【end】を返す（課題は済みにならない。済みにするのは Tech Lead 担当の片付けの時）。', settled].filter(v => v !== undefined).join('');
+  const body = ['この担当の仕事に続きは無い。worktree を片付けて【end】を返す（課題は済みにならない。済みにするのは Tech Lead 担当の片付けの時）。', settled].filter(v => v !== undefined).join('');
   const asked = askReply(ctx, role, 'lead', false);
   const sent = await toRole(ctx, role, 'dismiss', body, asked.replyTo, {}, lead.title);
   role.dismissed = 'done';

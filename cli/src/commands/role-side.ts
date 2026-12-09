@@ -29,14 +29,14 @@ export async function hello(ctx: Context, options: { model?: string, effort?: st
   }
   const record = requireSelf(ctx);
   const tpm = record.role === 'auditor' ? undefined : requireTpm(ctx);
-  // MCP は、この席に渡す server だけを確かめる（許していない optIn の server の headersHelper は動かさない）。
+  // MCP は、この担当に渡す server だけを確かめる（許していない optIn の server の headersHelper は動かさない）。
   const given = seatServers(ctx.config.mcp, record.mcp);
   // folders に書いたのに設定が無いので読み飛ばした folder も、頭に出す（t-3sew）。
   const actor = [...await castlistHello(ctx), ...mcpWarning(ctx.config.mcp, await probeAll(given.servers, ctx.env)), ...skippedWarnings(ctx.config)];
   if (tpm === undefined) return [...actor, ...auditorHello(ctx, record)];
   record.address = ctx.seats.whoami();
   record.helloAt = ctx.now().toISOString();
-  // 起こす時の塗り（launch）が落ちた席・前から居る席も、名乗れば役割の色になる。
+  // 起こす時の塗り（launch）が落ちた担当・前から居る担当も、名乗れば役割の色になる。
   const painted = paint(ctx, record.address, ROLES[record.role].color);
   ctx.seats.setStatus('model', modelStatus(record.model, record.effort));
   // 状態の移りの記録（waits.jsonl）にも残す（roster time が、名乗りから数え始められるように）。
@@ -50,9 +50,9 @@ export async function hello(ctx: Context, options: { model?: string, effort?: st
     `役割: ${ROLES[record.role].label}`,
     `課題の Key: ${subject}`,
     ...painted,
-    // Staff Engineer 担当の席と repo の席は、課題の担当と並ぶ別の名簿の行（この Key で名指される）。
+    // Staff Engineer 担当と repo の担当は、課題の担当と並ぶ別の名簿の行（この Key で名指される）。
     ...(record.subject === undefined ? [] : [`名簿の Key: ${record.key}`]),
-    ...(isRepoSeat(record) ? [`Tech Lead 担当の席: ${readRole(ctx, subject)?.title ?? `${subject}（名簿に居ない）`}（この席を起こし、依頼書を渡した担当）`] : []),
+    ...(isRepoSeat(record) ? [`Tech Lead 担当: ${readRole(ctx, subject)?.title ?? `${subject}（名簿に居ない）`}（この担当を起こし、依頼書を渡した担当）`] : []),
     `依頼書: ${record.brief ?? '無し（【brief】を待つ）'}`,
     ...mcpSeatLines(given, record.mcp),
     `課題管理の課題: ${record.issue === undefined ? '無し（記録しない）' : `${record.issue}（道具: ${recordingTo(ctx, record.issue)}）`}`,
@@ -76,14 +76,14 @@ function mcpSeatLines(given: { missing: string[] }, allowed: string[] | undefine
 }
 
 /**
- * Tech Lead 担当の名乗りに、返していない repo の席の頼みを並べる。【ask-review】は起こした回の受け箱へ届くので、
- * 起こし直した席は前の席に届いた頼みを受け取らない。頼みの記録（reviews/）から引き直して見せる。
+ * Tech Lead 担当の名乗りに、返していない repo の担当の頼みを並べる。【ask-review】は起こした回の受け箱へ届くので、
+ * 起こし直した担当は、前の回に届いた頼みを受け取らない。頼みの記録（reviews/）から引き直して見せる。
  */
 function leadReviewLines(ctx: Context, lead: string): string[] {
   const open = leadReviews(ctx, lead);
   if (open.length === 0) return [];
   return [
-    `返していないレビューの頼み: ${open.length} 件（前の回の席に届いた物も。/tech-lead の 6 のとおり見て、roster report review --review <番号> で返す）`,
+    `返していないレビューの頼み: ${open.length} 件（前の回の担当に届いた物も。/tech-lead の 6 のとおり見て、roster report review --review <番号> で返す）`,
     ...open.map(r => `  #${r.n} ${r.key} 見る物: ${r.url} 依頼書: ${r.brief ?? ''}${r.focus === undefined ? '' : ` 見てほしい所: ${r.focus}`}`),
   ];
 }
@@ -100,7 +100,7 @@ export async function inboxNow(ctx: Context): Promise<string[]> {
   const name = ownName(ctx);
   if (name === undefined) return none;
   try {
-    // 名乗っている session と、roster の席でない session（$ROSTER_KEY が無く、TPM 担当の居場所でもない）は、出すだけ（印を付けない）。
+    // 名乗っている session と、roster の担当でない session（$ROSTER_KEY が無く、TPM 担当の居場所でもない）は、出すだけ（印を付けない）。
     if (claimNamed(ctx, name) !== undefined || !seated(ctx)) {
       const left = await peekInbox(ctx, name);
       return left.length === 0 ? none : left;
@@ -109,7 +109,7 @@ export async function inboxNow(ctx: Context): Promise<string[]> {
     return unread.length === 0 ? none : [...unread, '--- ここまで'];
   }
   catch (e) {
-    // 配りの口が応えない時は、決まりの字で止まる（席の状態と gate.jsonl にも出す）。
+    // 配りの口が応えない時は、決まりの字で止まる（担当の状態と gate.jsonl にも出す）。
     throw queueDown(ctx, '見ていません', e);
   }
 }

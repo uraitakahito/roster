@@ -1,7 +1,7 @@
-// 席（Claude Code の session）の「トークンの使用量」の取り込み: session の記録（写し）から数だけを読み、castlist の数の表（PutUsage）へ送る。
+// アクター（Claude Code の session）の「トークンの使用量」の取り込み: session の記録（写し）から数だけを読み、castlist の数の表（PutUsage）へ送る。
 // 数える中身は usage.ts（純な関数）。ここは、写しの file を読む・どこまで読んだかを控える・castlist へ送る、をする。
 //
-// 掛け所は 3 つ: 席が閉じる時の hook（roster castlist session-end）・席を閉じる命令（roster close）・TPM 担当の側の、1 時間に 1 度の片付け（名乗る時と、送る命令の時）。
+// 掛け所は 3 つ: アクターが終わる時の hook（roster castlist session-end）・担当を閉じる命令（roster close）・TPM 担当の側の、1 時間に 1 度の片付け（名乗る時と、送る命令の時）。
 // どれも、誤りでも呼んだ命令を止めない（castlist の行は消せないので、数え違いを送るより、送らない方へ倒す）。
 //
 // 控え（状態の folder の usage/<session の id>.jsonc）:
@@ -21,7 +21,7 @@ import { envOf } from '../env.ts';
 import type { RoleRecord } from '../roster.ts';
 import { readRequests, sumRows, toRows, unpricedModels, withNewNames, type ApiRequest, type StoredRow, type UsageRow } from '../usage.ts';
 
-/** 席の控え（`sessions/<session の id>.jsonc`）のうち、取り込みが読む欄。 */
+/** アクターの控え（`sessions/<session の id>.jsonc`）のうち、取り込みが読む欄。 */
 export interface SeatRecord {
   session: string
   id: string
@@ -55,7 +55,7 @@ const CHECK_FILE = 'usage/checked.jsonc';
 export const USAGE_CHECK_EVERY_MS = 60 * 60 * 1000;
 /** castlist が答えない・混んでいる時に、片付けが聞き直すまで待つ長さ（ミリ秒）。 */
 export const USAGE_RETRY_MS = 5 * 60 * 1000;
-/** 片付けの控え: 判じた時刻・次に聞いてよい時刻（無ければ at の 1 時間後）・次に回る席。 */
+/** 片付けの控え: 判じた時刻・次に聞いてよい時刻（無ければ at の 1 時間後）・次に回るアクター。 */
 interface UsageCheck {
   at: string
   retryAt?: string
@@ -80,8 +80,8 @@ function configDir(env: NodeJS.ProcessEnv): string {
 }
 
 /**
- * 席の写しの path。席の控えに在ればそれ（その席の hook が書く）、無ければ Claude Code の置き場の `projects/<席を起こした folder>/<session の id>.jsonl` を探す
- * （前の版で起こした席・控えに path の無い席。写しは、席を起こした folder ごとに別の folder に入る）。見つからなければ undefined。
+ * アクターの写しの path。アクターの控えに在ればそれ（そのアクターの hook が書く）、無ければ Claude Code の置き場の `projects/<アクターが始まった folder>/<session の id>.jsonl` を探す
+ * （前の版で始まったアクター・控えに path の無いアクター。写しは、アクターが始まった folder ごとに別の folder に入る）。見つからなければ undefined。
  */
 export function transcriptOf(ctx: Pick<Context, 'env'>, seat: Pick<SeatRecord, 'session' | 'transcript'>): string | undefined {
   if (seat.transcript !== undefined && existsSync(seat.transcript)) return seat.transcript;
@@ -189,13 +189,13 @@ async function sendPending(ctx: Context, url: string, state: UsageState, wait?: 
 }
 
 /**
- * 席 1 つの取り込み。写しの、まだ読んでいない所から API リクエストを読み、行にまとめて castlist へ送る。
+ * アクター 1 つの取り込み。写しの、まだ読んでいない所から API リクエストを読み、行にまとめて castlist へ送る。
  * 送る前に、送る行を控えに書く（pending）。前の回の pending が残っていれば、先にそれを送る。
  */
 export async function pushUsage(ctx: Context, url: string, sid: string, wait?: () => number): Promise<Pushed> {
   const seat = ctx.state.read<SeatRecord>(`sessions/${safe(sid)}.jsonc`);
   if (seat === undefined) return { kind: 'none' };
-  // 席ごとの鍵（席の hook と TPM 担当の片付けが、同じ席を同時に読んで、同じリクエストを 2 度送らないため）。取れなければ、その席は飛ばす。
+  // アクターごとの鍵（アクターの hook と TPM 担当の片付けが、同じアクターを同時に読んで、同じリクエストを 2 度送らないため）。取れなければ、そのアクターは飛ばす。
   if (!takeLock(ctx, sid)) return { kind: 'none' };
   try {
     return await pushLocked(ctx, url, seat, wait);
@@ -210,7 +210,7 @@ const lockFile = (sid: string): string => `usage/${safe(sid)}.lock`;
 /** 鍵を、取った process が落ちて残した物とみなすまでの長さ（ミリ秒）。 */
 const LOCK_STALE_MS = 10 * 60 * 1000;
 
-/** 席の鍵を取る。残った鍵（LOCK_STALE_MS より古い）は、取り直す。 */
+/** アクターの鍵を取る。残った鍵（LOCK_STALE_MS より古い）は、取り直す。 */
 function takeLock(ctx: Pick<Context, 'state' | 'now'>, sid: string): boolean {
   const now = ctx.now();
   if (ctx.state.create(lockFile(sid), { at: now.toISOString(), pid: process.pid })) return true;
@@ -269,7 +269,7 @@ async function pushLocked(ctx: Context, url: string, seat: SeatRecord, wait?: ()
   return { kind: 'ok', sent: sent + rows.length };
 }
 
-/** 誤りを呑んで、取り込みを 1 つ流す（hook と、席を閉じる命令から。呼んだ命令を止めない）。 */
+/** 誤りを呑んで、取り込みを 1 つ流す（hook と、担当を閉じる命令から。呼んだ命令を止めない）。 */
 async function quietPush(ctx: Context, url: string, sid: string, wait?: () => number): Promise<Pushed> {
   try {
     return await pushUsage(ctx, url, sid, wait);
@@ -280,13 +280,13 @@ async function quietPush(ctx: Context, url: string, sid: string, wait?: () => nu
   }
 }
 
-/** 席が閉じる時の hook（roster castlist session-end）の、取り込みの分。castlist を設定していなければ何もしない。 */
+/** アクターが終わる時の hook（roster castlist session-end）の、取り込みの分。castlist を設定していなければ何もしない。 */
 export async function pushOnEnd(ctx: Context, sid: string): Promise<void> {
   const url = castlistUrl(ctx);
   if (url !== undefined) await quietPush(ctx, url, sid);
 }
 
-/** 席を閉じる命令（roster close）の、取り込みの分: その担当の起こしの session を、閉じる前に取り込む。 */
+/** 担当を閉じる命令（roster close）の、取り込みの分: その担当の起こしの session を、閉じる前に取り込む。 */
 export async function pushLaunch(ctx: Context, role: RoleRecord): Promise<void> {
   const url = castlistUrl(ctx);
   if (url === undefined || role.launch === undefined) return;
@@ -298,8 +298,8 @@ export async function pushLaunch(ctx: Context, role: RoleRecord): Promise<void> 
 }
 
 /**
- * 席を回る順: 起こしごとに、起こしの控えの並び（古い順）。同じ起こしの session が写しを分け合う時（fork）、分け合うリクエストは、先に起こした session に付く。
- * from（前の回に、時間の上限で止めた所）が在れば、その席から回る。
+ * アクターを回る順: 起こしごとに、起こしの控えの並び（古い順）。同じ起こしの session が写しを分け合う時（fork）、分け合うリクエストは、先に起こした session に付く。
+ * from（前の回に、時間の上限で止めた所）が在れば、そのアクターから回る。
  */
 export function sweepOrder(ctx: Pick<Context, 'state'>, from?: string): string[] {
   const names = ctx.state.list('sessions');
@@ -326,7 +326,7 @@ export function sweepOrder(ctx: Pick<Context, 'state'>, from?: string): string[]
 }
 
 /**
- * まだ送っていない席を、みな取り込む。budgetMs を過ぎたら、残りは次の回（done は false・next は次に回る席）。castlist が応えない・古い版なら、そこでやめる。
+ * まだ送っていないアクターを、みな取り込む。budgetMs を過ぎたら、残りは次の回（done は false・next は次に回るアクター）。castlist が応えない・古い版なら、そこでやめる。
  * 1 つの送りを待つのも、残りの時間まで（castlist が繋がりを受けたまま答えない時に、上限を越えて待たない）。
  */
 export async function sweepUsage(ctx: Context, url: string, budgetMs: number, from?: string): Promise<{ sent: number, done: boolean, next?: string, stopped?: 'down' | 'busy' | 'old' }> {
@@ -344,10 +344,10 @@ export async function sweepUsage(ctx: Context, url: string, budgetMs: number, fr
 }
 
 /**
- * TPM 担当の側の片付け（TPM 担当が名乗る時と、送る命令を打つ時に呼ぶ）。1 時間に 1 度、まだ送っていない席をみな取り込む。
- * 長く続く TPM 担当の席・席が閉じる時の hook が届かなかった席・前の版で起こした席を、ここで拾う。
+ * TPM 担当の側の片付け（TPM 担当が名乗る時と、送る命令を打つ時に呼ぶ）。1 時間に 1 度、まだ送っていないアクターをみな取り込む。
+ * 長く続く TPM 担当のアクター・終わる時の hook が届かなかったアクター・前の版で始まったアクターを、ここで拾う。
  * メッセージの片付け（tidyMail）とは別に判じる（写しの遅れの条件に依らない）。誤りでも、何も出さずに終わる（呼んだ命令を止めない）。
- * みな取り込めた時は 1 時間後まで聞かない。時間の上限で残った分は、次の命令で、止めた席から続ける。castlist が答えない・混んでいる時は、5 分待つ。
+ * みな取り込めた時は 1 時間後まで聞かない。時間の上限で残った分は、次の命令で、止めたアクターから続ける。castlist が答えない・混んでいる時は、5 分待つ。
  */
 export async function tidyUsage(ctx: Context, options: { force?: boolean } = {}): Promise<void> {
   if (envOf(ctx.env, 'KEY') !== undefined) return;
@@ -365,7 +365,7 @@ export async function tidyUsage(ctx: Context, options: { force?: boolean } = {})
     if (swept.done || swept.stopped === 'old') ctx.state.write(CHECK_FILE, { at } satisfies UsageCheck);
     // castlist が答えない・混んでいる: 続けて聞かず、少し待つ（TPM 担当の命令のたびに、送りの時間切れを待たないため）。
     else if (swept.stopped !== undefined) ctx.state.write(CHECK_FILE, { at: checked?.at ?? at, retryAt: new Date(ctx.now().getTime() + USAGE_RETRY_MS).toISOString(), ...(swept.next === undefined ? {} : { next: swept.next }) } satisfies UsageCheck);
-    // 時間の上限で止めた: 次の命令で、止めた席から続ける。
+    // 時間の上限で止めた: 次の命令で、止めたアクターから続ける。
     else ctx.state.write(CHECK_FILE, { at: checked?.at ?? at, retryAt: at, ...(swept.next === undefined ? {} : { next: swept.next }) } satisfies UsageCheck);
   }
   catch {
@@ -373,7 +373,7 @@ export async function tidyUsage(ctx: Context, options: { force?: boolean } = {})
   }
 }
 
-/** 突き合わせの 1 行（席 1 つ）。 */
+/** 突き合わせの 1 行（アクター 1 つ）。 */
 interface Compared {
   name: string
   direct: { apiRequestCount: number, costMicroUsd: number }
@@ -382,7 +382,7 @@ interface Compared {
 
 const dollars = (micro: number): string => (micro / 1_000_000).toFixed(2);
 
-/** castlist の、その席の行を、窓の内でみな読む。 */
+/** castlist の、そのアクターの行を、窓の内でみな読む。 */
 async function storedRows(ctx: Context, url: string, actorId: string, from: Date, to: Date): Promise<StoredRow[] | Exclude<Reply, { kind: 'ok' }>> {
   const rows: StoredRow[] = [];
   let nextToken: string | undefined;
@@ -404,7 +404,7 @@ const hourOf = (at: Date): Date => new Date(Math.floor(at.getTime() / USAGE_CHEC
 const WINDOW_DAYS = 31;
 
 /**
- * 突き合わせ（roster castlist usage-check）: 窓の内の API リクエストを、session の記録から直に数えた値と、castlist の行の合計を、席ごとに並べる。
+ * 突き合わせ（roster castlist usage-check）: 窓の内の API リクエストを、session の記録から直に数えた値と、castlist の行の合計を、アクターごとに並べる。
  * 数える関数は取り込みと同じなので、違いは、取り込み（どこまで読んだか・送り直し・時の境）の誤りか、まだ送っていない分を表す。
  * 既定の窓は、今から 31 日前〜1 時間前（直近の 1 時間は、まだ送っていない分が在りうる）。窓の端は、時の境（UTC）に切り下げる。違いが在れば、最後の行に数を出す。
  */
@@ -423,8 +423,8 @@ export async function usageCheck(ctx: Context, options: { from?: string, to?: st
   const compared: Compared[] = [];
   const missing: string[] = [];
   const unpriced = new Set<string>();
-  // 同じ起こしの session は、写しを分け合うことが在る（resume・fork）。分け合うリクエストは、取り込みが実際に付けた席（その席の控えの id）に数える。
-  // まだ取り込んでいないリクエストは、取り込みと同じ順（sweepOrder。起こしの古い順）で、先に読んだ席に数える。
+  // 同じ起こしの session は、写しを分け合うことが在る（resume・fork）。分け合うリクエストは、取り込みが実際に付けたアクター（そのアクターの控えの id）に数える。
+  // まだ取り込んでいないリクエストは、取り込みと同じ順（sweepOrder。起こしの古い順）で、先に読んだアクターに数える。
   const owner = new Map<string, string>();
   const seats = sweepOrder(ctx)
     .map(name => ctx.state.read<SeatRecord>(`sessions/${name}.jsonc`))
@@ -468,11 +468,11 @@ export async function usageCheck(ctx: Context, options: { from?: string, to?: st
   const refused = ctx.state.lines<{ id: string }>(REFUSED_FILE).length;
   return [
     `窓: ${from.toISOString()} 〜 ${to.toISOString()}（API リクエストの時刻。端は時の境）`,
-    `席: ${compared.length}（記録から直に数えた: ${total(c => c.direct)}／castlist の行の合計: ${total(c => c.stored)}）`,
+    `アクター: ${compared.length}（記録から直に数えた: ${total(c => c.direct)}／castlist の行の合計: ${total(c => c.stored)}）`,
     ...differ.map(c => `違い: ${c.name} 記録 ${c.direct.apiRequestCount} リクエスト・${dollars(c.direct.costMicroUsd)} ドル／castlist ${c.stored.apiRequestCount} リクエスト・${dollars(c.stored.costMicroUsd)} ドル`),
-    ...(missing.length === 0 ? [] : [`写しが見つからない席（30 日で消えた・ほかの機械で動いた）: ${missing.length}（castlist の行だけを数えた）`]),
+    ...(missing.length === 0 ? [] : [`写しが見つからないアクター（30 日で消えた・ほかの機械で動いた）: ${missing.length}（castlist の行だけを数えた）`]),
     ...(unpriced.size === 0 ? [] : [`値段の表に無い model（額を 0 で数えた）: ${[...unpriced].join('・')}`]),
     ...(refused === 0 ? [] : [`castlist が断った行: ${refused}（状態の folder の ${REFUSED_FILE}）`]),
-    differ.length === 0 ? '合った: どの席も、API リクエストの数と額が一致' : `合わない席: ${differ.length}（まだ送っていない分なら、roster castlist usage の後に、もう 1 度）`,
+    differ.length === 0 ? '合った: どのアクターも、API リクエストの数と額が一致' : `合わないアクター: ${differ.length}（まだ送っていない分なら、roster castlist usage の後に、もう 1 度）`,
   ];
 }

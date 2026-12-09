@@ -1,5 +1,5 @@
 // roster castlist find・show・lineage・events・settings: castlist の監査の検索（castlist の Smithy の定義 cli/gen/model/castlist/castlist.smithy の ListActors などの操作）を読むだけの命令。
-// 送るのは GET だけで、castlist にも状態の folder にも書かない（Auditor の席から打つ物）。旗は castlist の引数の名にそのまま写し、値は確かめない（断るのは castlist）。
+// 送るのは GET だけで、castlist にも状態の folder にも書かない（Auditor が打つ物）。旗は castlist の引数の名にそのまま写し、値は確かめない（断るのは castlist）。
 // castlist-query.ts が新しい API の操作と引数に直して聞き（断る値は、そこで前の API と同じ訳で断る）、答えを前の API の形に直す。
 // 答えは 1 件 1 行の字にし、アクターにはプロフィールの画面の URL（<callboard>/actors/<id>）を添える。--json は、前の API の形に直した castlist の答えを出す。
 // castlist が断った（400・404）ら訳をそのまま、止まっていれば「castlist に聞けない」の 1 行で止まる。
@@ -309,7 +309,7 @@ export async function castlistSettings(ctx: Context, options: SettingsOptions): 
 }
 
 /**
- * 時刻 at に、席 seat（担当は課題の Key、TPM 担当は tpm）に居たアクター（roster incident timeline のアクターの欄）。
+ * 時刻 at に、担当 seat（課題の担当は課題の Key、TPM 担当は tpm）を務めていたアクター（roster incident timeline のアクターの欄）。
  * この project のラベル（tpm.project と、tpm.key か tpm.role=tpm）で、居た間がその時刻に掛かる者を聞く。
  */
 export async function seatActorsAt(ctx: Context, url: string, seat: string, at: string): Promise<Answer<{ actors: ActorItem[] }>> {

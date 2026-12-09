@@ -1,5 +1,5 @@
-// レビューの席の自分の場所（t-n4j9 の段 2。監査 audit-2 の R14）。
-// 課題ごとの folder（project の folder の外）に、PR の head を持つ clone を作る。席はこの folder で起き、/code-review の subagent も
+// レビューの担当の自分の場所（t-n4j9 の段 2。監査 audit-2 の R14）。
+// 課題ごとの folder（project の folder の外）に、PR の head を持つ clone を作る。レビューの担当はこの folder で起き、/code-review の subagent も
 // この folder で起きるので、PR の head を探して課題の担当の worktree へ行く訳が無くなる（段 0 の 1 で確かめた）。
 // clone の git の folder は作業の木の外（<場所>/.git-<repo>/）に分け、手元の git はいつも git の folder を名指して打つ。
 // 作業の木の .git の file や入れ子の .git を、container の中のコード（段 3）が書き替えても、手元の git が自前の config を読まないため（review-4 の指摘 1・段 0 の 6）。
@@ -74,7 +74,7 @@ export function reviewRoot(env: NodeJS.ProcessEnv): string {
 /** project ごとの folder（project の path の字を - でつないだ名）。 */
 export const projectReviewDir = (ctx: Context): string => join(reviewRoot(ctx.env), ctx.project.replace(/[^A-Za-z0-9._]+/g, '-'));
 
-/** 課題ごとの場所（席の起きる folder。repo でない folder）。Key を確かめ、project の場所の 1 つ下であることも確かめる。 */
+/** 課題ごとの場所（レビューの担当の起きる folder。repo でない folder）。Key を確かめ、project の場所の 1 つ下であることも確かめる。 */
 export function placeDir(ctx: Context, key: string): string {
   assertName(key, 'レビューの場所の Key ');
   const base = projectReviewDir(ctx);
@@ -97,7 +97,7 @@ const remoteUrl = (ctx: Context, pull: { owner: string, repo: string }): string 
 /** 名指した git の folder と作業の木で、守りを付けて git を打つ形。 */
 export const safeGitArgs = (git: string, tree: string, args: string[]): string[] => [`--git-dir=${git}`, `--work-tree=${tree}`, ...SAFE_GIT_CONFIG, ...args];
 
-/** 場所を作る（席を起こす前に。空の folder でよい）。 */
+/** 場所を作る（担当を起こす前に。空の folder でよい）。 */
 export function ensurePlace(ctx: Context, key: string): string {
   const dir = placeDir(ctx, key);
   mkdirSync(dir, { recursive: true });
@@ -170,7 +170,7 @@ export function withRepoLock<T>(ctx: Context, key: string, repo: string, body: (
  * PR の head を、課題の場所に出す。clone が無ければ作り（GitHub の URL から。本体があれば物を借りて --dissociate で切る）、
  * refs/pull/番号/head を fetch して detach で出す。push の先は無い先にする。見直しでは、同じ clone へ新しい head を出し直す
  * （build の物は残す）。PR の head は `refs/remotes/pull/<番号>` に取る。出した head の commit と作業の木の path を返す。
- * 見た commit の表（reviews.ts の recordHead）は、ここでは書かない（書くのは席の checkout だけ。呼び手が書く）。
+ * 見た commit の表（reviews.ts の recordHead）は、ここでは書かない（書くのはレビューの担当の checkout だけ。呼び手が書く）。
  */
 export function checkoutPull(ctx: Context, key: string, url: string): { tree: string, head: string } {
   const pull = parsePull(url);
@@ -298,7 +298,7 @@ export function clonedRepos(ctx: Context, key: string): string[] {
   return readdirSync(dir).filter(n => n.startsWith('.git-')).map(n => n.slice('.git-'.length)).sort();
 }
 
-/** 課題の場所を消す（席を閉じる時）。無ければ何もしない。消したら、その path。 */
+/** 課題の場所を消す（担当を閉じる時）。無ければ何もしない。消したら、その path。 */
 export function removePlace(ctx: Context, key: string): string | undefined {
   const dir = placeDir(ctx, key);
   if (!existsSync(dir)) return undefined;

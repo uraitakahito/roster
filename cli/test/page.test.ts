@@ -60,7 +60,7 @@ describe('roster page put', () => {
     await expect(pagePut(s.tpm, s.html, { kind: 'brief' })).rejects.toThrow('--key');
   });
 
-  test('<repo>#<PR> の Key（Sustaining Engineer 担当の席・Dependabot の PR のレビュー）は、# と / を _ に替えた folder に置き、--key でも同じ folder を引く', async () => {
+  test('<repo>#<PR> の Key（Sustaining Engineer 担当・Dependabot の PR のレビュー）は、# と / を _ に替えた folder に置き、--key でも同じ folder を引く', async () => {
     const s = setup();
     const sustaining = { ...s.role, env: { ...s.role.env, ROSTER_KEY: 'roster#330', ROSTER_ROLE: 'sustaining-engineer' } };
     expect((await pagePut(sustaining, s.html, { kind: 'result' }))[1]).toBe(`URL: ${BASE}/${s.project}/roster_330/result-1.html`);

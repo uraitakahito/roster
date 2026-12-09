@@ -41,7 +41,7 @@ export interface SeatPort {
   status(address: string): Record<string, string> | undefined
   /** 自分の居場所の題を替える。 */
   setTitle(title: string): void
-  /** ほかの居場所の題と説明を替える（TPM 担当が、起こした席に新しい依頼書を渡すとき）。 */
+  /** ほかの居場所の題と説明を替える（TPM 担当が、起こした担当に新しい依頼書を渡すとき）。 */
   relabel(address: string, label: SeatLabel): void
   /** 居場所に色を付ける（cmux の色の名か #hex。サイドバーの帯）。 */
   setColor(address: string, color: string): void

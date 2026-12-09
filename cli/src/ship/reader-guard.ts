@@ -23,10 +23,10 @@ const WAITING = /\s--(?:watch|interval)(?:[\s=]|$)/;
 /** log の全体を出す・browser を開く旗（長い log は roster watch log で切り出して読む）。 */
 const WHOLE_LOG = /\s--(?:log|log-failed|web)(?:[\s=]|$)|\s-w(?:\s|$)/;
 
-/** ship-reader の席の shell の命令を見る。読む命令 1 つだけを通す。 */
+/** ship-reader の subagent の shell の命令を見る。読む命令 1 つだけを通す。 */
 export function judgeShipReader(command: string): Verdict {
   const line = command.trim();
-  const stop = (why: string): Verdict => ({ allow: false, reason: `ship-reader の席では ${why}。打てるのは ${ALLOWED.map(a => a.label).join('・')} の命令 1 つだけ（読むだけ。流し直し・merge・送ることは担当がする）` });
+  const stop = (why: string): Verdict => ({ allow: false, reason: `ship-reader の subagent では ${why}。打てるのは ${ALLOWED.map(a => a.label).join('・')} の命令 1 つだけ（読むだけ。流し直し・merge・送ることは担当がする）` });
   if (SHELL_META.test(line)) return stop('命令をつなぐ・書き出す字（; & | < > ` $ \\ 改行）を使えない');
   if (WAITING.test(line)) return stop('待つ形（--watch・--interval）は使えない');
   if (WHOLE_LOG.test(line)) return stop('log の全体（--log・--log-failed）と --web は使えない（落ちた所は roster watch log で読む）');

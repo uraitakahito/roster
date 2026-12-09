@@ -197,7 +197,7 @@ export interface PageListOptions {
 function partyOption(value: string | undefined): Party {
   if (value === undefined) return 'pm';
   const on = party(value);
-  if (on === undefined) throw new TpmError('--on は pm（Product Manager）・review（レビューの席）・tpm（TPM 担当）のどれかにしてください');
+  if (on === undefined) throw new TpmError('--on は pm（Product Manager）・review（レビューの担当）・tpm（TPM 担当）のどれかにしてください');
   return on;
 }
 

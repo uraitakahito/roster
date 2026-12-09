@@ -69,7 +69,7 @@ export interface FileConfig {
   tracker: Tracker
   transport: Transport
   infra: Record<string, InfraEnv>
-  /** 担当の席に渡す MCP の server（名 → server）。書かなければ渡さない。 */
+  /** 担当に渡す MCP の server（名 → server）。書かなければ渡さない。 */
   mcp: Record<string, McpServer>
   /** 起こす担当ごとの model・effort・permissionMode（書いた欄だけ。無い欄は既定）。 */
   roles: Partial<Record<RoleName, Partial<RoleSettings>>>
@@ -108,7 +108,7 @@ export interface RolesConfig {
   /** 道具ごとの、宣言した設定（集めた順）。 */
   trackers: Record<RecordingTracker, ConfigSource[]>
   infra: Record<string, InfraEnv>
-  /** 担当の席に渡す MCP の server（集めた設定を名ごとに合わせた物。mcp.ts の composeMcp）。 */
+  /** 担当に渡す MCP の server（集めた設定を名ごとに合わせた物。mcp.ts の composeMcp）。 */
   mcp: Record<string, McpServer>
   /** 起こす担当ごとの model・effort・permissionMode（project の folder の設定に書いた欄だけ）。 */
   roles: Partial<Record<RoleName, Partial<RoleSettings>>>
@@ -345,7 +345,7 @@ interface CollectedSources {
 /**
  * 集める設定を読む: project の folder 自身と、その直下の folder のうち設定がある物（1 段だけ）。
  * project の folder の設定に folders があれば、探さずに書いた folder だけを集める。
- * 書いた folder に設定の file が無ければ、投げずに読み飛ばして skipped に入れる（宣言なしとして扱う。設定の 1 行でみなの席を止めないため。t-3sew・監査 3 の R17）。
+ * 書いた folder に設定の file が無ければ、投げずに読み飛ばして skipped に入れる（宣言なしとして扱う。設定の 1 行でみなの担当を止めないため。t-3sew・監査 3 の R17）。
  * 設定の file が在って壊れている時と、古い名の config.json だけがある時は、今までどおり投げる（直下の設定も infra・mcp の守りを宣言しうるので、黙って外さない）。
  * 直下の folder の設定に書いた folders は読まない。
  */

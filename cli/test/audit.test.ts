@@ -30,7 +30,7 @@ function fakeRoot(skill: boolean): string {
   return root;
 }
 
-/** Product Manager が Audit の席を起こし、Auditor が名乗った世界。roster が false なら、TPM 担当は起きていない。 */
+/** Product Manager が Auditor を起こし、Auditor が名乗った世界。roster が false なら、TPM 担当は起きていない。 */
 async function seated(tpm = true): Promise<World & { root: string, pm: Context, auditor: Context, se: Context }> {
   const w = world();
   if (tpm) await hello(w.tpm, TPM);
@@ -67,7 +67,7 @@ describe('roster audit start', () => {
     expect(await auditStart(pm, { wait: 0 })).toEqual([
       '起こした: Audit（file:1・Fable 5.2 · high）',
       `folder: ${w.project}`,
-      'この席で /audit（定期の監査）か /audit <件の番号…>（臨時の監査）を呼ぶ。2 度目からは、先に /clear を打つ',
+      'この居場所で /audit（定期の監査）か /audit <件の番号…>（臨時の監査）を呼ぶ。2 度目からは、先に /clear を打つ',
       '名乗り（roster hello）は待っていない',
     ]);
     expect(w.wire.command('file:1')).toBe(`${pm.root}/cli/bin/roster run-role audit --project ${w.project} --state ${w.tpm.state.dir}`);
@@ -81,9 +81,9 @@ describe('roster audit start', () => {
     expect((await auditStart(pm, { wait: 0, model: 'claude-opus-5-5' }))[0]).toBe('起こした: Audit（file:1・Opus 5.5 · medium）');
   });
 
-  test('席は 1 つ。もうあれば断り、居場所が消えていれば起こし直す', async () => {
+  test('Auditor は 1 人。もうあれば断り、居場所が消えていれば起こし直す', async () => {
     const w = await seated();
-    await expect(auditStart(w.pm, { wait: 0 })).rejects.toThrow(/Audit の席はもうあります（file:1）。その席で \/clear を打ってから、\/audit を呼んでください/);
+    await expect(auditStart(w.pm, { wait: 0 })).rejects.toThrow(/Audit の居場所はもうあります（file:1）。その居場所で \/clear を打ってから、\/audit を呼んでください/);
     w.wire.close('file:1');
     expect(await roles(w.tpm)).toContain('- audit  Audit  消えた（居場所が無い。起こし直すのは Product Manager: roster audit start）');
     expect((await auditStart(w.pm, { wait: 0 }))[0]).toBe('起こし直した: Audit（file:2・Fable 5.2 · high）');
@@ -91,15 +91,15 @@ describe('roster audit start', () => {
 
   test('担当の居場所からは起こせない。skill /audit が無ければ起こさない', async () => {
     const w = await seated();
-    await expect(auditStart({ ...w.se, root: w.root }, { wait: 0 })).rejects.toThrow(/Audit の席を起こすのは Product Manager です/);
+    await expect(auditStart({ ...w.se, root: w.root }, { wait: 0 })).rejects.toThrow(/Auditor を起こすのは Product Manager です/);
     await expect(auditStart({ ...world().tpm, root: fakeRoot(false) }, { wait: 0 })).rejects.toThrow(/skill \/audit がまだありません/);
   });
 
-  test('TPM 担当は、Auditor の席を起こせない・依頼書を送れない・【dismiss】を送れない・閉じられない。答えは返せる', async () => {
+  test('TPM 担当は、Auditor を起こせない・依頼書を送れない・【dismiss】を送れない・閉じられない。答えは返せる', async () => {
     const w = await seated();
     await expect(assign(w.tpm, 'audit', { role: 'auditor', brief: BRIEF, wait: 0 })).rejects.toThrow(/Product Manager が roster audit start で起こします/);
-    await expect(dismiss(w.tpm, 'audit', { handover: false })).rejects.toThrow(/Auditor の席に【dismiss】は送れません/);
-    await expect(dismiss(w.tpm, 'audit', { handover: true })).rejects.toThrow(/Auditor の席に【dismiss】は送れません/);
+    await expect(dismiss(w.tpm, 'audit', { handover: false })).rejects.toThrow(/Auditor に【dismiss】は送れません/);
+    await expect(dismiss(w.tpm, 'audit', { handover: true })).rejects.toThrow(/Auditor に【dismiss】は送れません/);
     await expect(close(w.tpm, 'audit')).rejects.toThrow(/roster close では閉じられません/);
     expect(w.wire.seats()).toEqual([{ address: 'file:1', title: 'Audit' }]);
     expect(await notify(w.tpm, 'audit', { text: '受け取った' })).toEqual(['送った: 【notify】→ file:1（相手の手が空いた時に届く。送り直さない）']);
@@ -122,7 +122,7 @@ describe('Auditor の roster hello', () => {
     expect(w.wire.status('file:1')).toEqual({ model: 'Fable 5.2 · high', wait: '回答待ち(PM): /audit' });
   });
 
-  test('Product Manager が手で起こした席でも、名乗る時に題と色を付ける', async () => {
+  test('Product Manager が手で起こした居場所でも、名乗る時に題と色を付ける', async () => {
     const w = await seated();
     w.auditor.seats.setColor('file:1', 'Red');
     await hello(w.auditor);
@@ -153,9 +153,9 @@ describe('監査の 1 周（始める → 報告 → 決定）', () => {
     expect(await reportAudit(w.auditor, { url: SUMMARY, summary: '権限の件は仕組みが止めていない', items: ['R1 をするか', 'R2 を受け入れるか'] })).toEqual([
       '送った: 【audit】→ file:tpm（相手の手が空いた時に届く。送り直さない）',
       '状態: 回答待ち(PM): 監査の報告',
-      'この席に、要点と決めてほしいことを書いて、Product Manager の答えを待つ',
+      'この居場所に、要点と決めてほしいことを書いて、Product Manager の答えを待つ',
     ]);
-    expect(w.posted('tpm').at(-1)).toMatchObject({ from: 'Audit', text: `【audit】${SUMMARY} 要点: 権限の件は仕組みが止めていない／決めてほしいこと: (1) R1 をするか (2) R2 を受け入れるか（写し。Product Manager には Audit の席でじかに報告した。伝え直さなくてよい）` });
+    expect(w.posted('tpm').at(-1)).toMatchObject({ from: 'Audit', text: `【audit】${SUMMARY} 要点: 権限の件は仕組みが止めていない／決めてほしいこと: (1) R1 をするか (2) R2 を受け入れるか（写し。Product Manager には Audit の居場所でじかに報告した。伝え直さなくてよい）` });
     expect(await reportDecided(w.auditor, { url: SUMMARY, adopted: ['R1'], accepted: ['R2'], later: [] })).toEqual(['送った: 【decided】→ file:tpm（相手の手が空いた時に届く。送り直さない）', '状態: 回答待ち(PM): 次の /audit']);
     expect(w.posted('tpm').at(-1)?.text).toBe(`【decided】${SUMMARY} する: R1／受け入れる: R2`);
     expect(readAudits(w.tpm).map(e => e.kind)).toEqual(['start', 'fresh', 'begin', 'report', 'decided']);
@@ -198,7 +198,7 @@ describe('監査の 1 周（始める → 報告 → 決定）', () => {
   test('TPM 担当が起きていなくても報告はできる（写しは送らない）。決定は、起きるまで送らない', async () => {
     const w = await seated(false);
     const SUMMARY = summary(w);
-    expect((await reportAudit(w.auditor, { url: SUMMARY, summary: '要点', items: [] }))[0]).toBe('TPM 担当が起きていないので、写しは送っていない（報告は、この席とページで Product Manager に出す）');
+    expect((await reportAudit(w.auditor, { url: SUMMARY, summary: '要点', items: [] }))[0]).toBe('TPM 担当が起きていないので、写しは送っていない（報告は、この居場所とページで Product Manager に出す）');
     expect(readAudits(w.tpm).at(-1)).toMatchObject({ kind: 'report', copied: false });
     await expect(reportDecided(w.auditor, { url: SUMMARY, adopted: ['R1'], accepted: [], later: [] })).rejects.toThrow(/TPM 担当が起きていません。決定は送っていません・記録していません/);
     expect(readAudits(w.tpm).some(e => e.kind === 'decided')).toBe(false);
@@ -229,7 +229,7 @@ describe('まとめと勧告の詳細', () => {
     expect(r17).toBe(`${BASE}/${basename(w.tpm.state.dir)}/audit/finding-1.html`);
     const R18 = '監査 3（12-09）R18 & R19 ・ 続き の詳細';
     await reportAudit(w.auditor, { url: SUMMARY, summary: '要点', items: [r17, `R18 をするか ${r18}`, 'R6 を見送るか'] });
-    expect(w.posted('tpm').at(-1)?.text).toBe(`【audit】${SUMMARY} 要点: 要点／決めてほしいこと: (1) 監査 3・R17 の詳細 ${r17} (2) R18 をするか ${r18} (3) R6 を見送るか（写し。Product Manager には Audit の席でじかに報告した。伝え直さなくてよい）`);
+    expect(w.posted('tpm').at(-1)?.text).toBe(`【audit】${SUMMARY} 要点: 要点／決めてほしいこと: (1) 監査 3・R17 の詳細 ${r17} (2) R18 をするか ${r18} (3) R6 を見送るか（写し。Product Manager には Audit の居場所でじかに報告した。伝え直さなくてよい）`);
     expect(readAudits(w.tpm).at(-1)).toMatchObject({ kind: 'report', items: [`監査 3・R17 の詳細 ${r17}`, `R18 をするか ${r18}`, 'R6 を見送るか'] });
     // 字が詳細の URL で始まれば、言葉を添えても題を頭に付ける。URL の後に続く字（,・"）は URL に読まない。
     await reportDecided(w.auditor, { url: SUMMARY, adopted: [`${r17} Product Manager の言葉（原文）:「する」`], accepted: [], later: [`<${r18}>,"R19"`] });
@@ -272,13 +272,13 @@ describe('前の監査（詳細も種類 audit で置いた監査 3）', () => {
 });
 
 describe('誰が打てるか', () => {
-  test('監査の命令は Auditor だけ。hook の印も、Auditor の席でだけ書く', async () => {
+  test('監査の命令は Auditor だけ。hook の印も、Auditor でだけ書く', async () => {
     const w = await seated();
     await assign(w.tpm, 't-x7k2', { role: 'software-engineer', title: '題', brief: BRIEF, wait: 0 });
     await hello(w.se);
-    expect(() => auditBegin(w.se, [])).toThrow(/roster audit begin は Auditor（Audit の席）が打ちます/);
-    expect(() => auditBegin(w.tpm, [])).toThrow(/Auditor（Audit の席）が打ちます/);
-    await expect(reportAudit(w.se, { url: PAGE, summary: 's', items: [] })).rejects.toThrow(/roster report audit は Auditor（Audit の席）が打ちます/);
+    expect(() => auditBegin(w.se, [])).toThrow(/roster audit begin は Auditor（Audit の居場所）が打ちます/);
+    expect(() => auditBegin(w.tpm, [])).toThrow(/Auditor（Audit の居場所）が打ちます/);
+    await expect(reportAudit(w.se, { url: PAGE, summary: 's', items: [] })).rejects.toThrow(/roster report audit は Auditor が打ちます/);
     await expect(reportDecided(w.se, { url: PAGE, adopted: ['R1'], accepted: [], later: [] })).rejects.toThrow(/roster report decided は Auditor/);
     auditFresh(w.se, hook('clear'));
     auditFresh(w.tpm, hook('startup'));
@@ -301,13 +301,13 @@ describe('誰が打てるか', () => {
 });
 
 describe('TPM 担当の名簿の「前の監査」の 1 行', () => {
-  test('Auditor の席を 1 度も起こしていなければ出さない。起こした後は、前の報告の日と日数を出す', async () => {
+  test('Auditor を 1 度も起こしていなければ出さない。起こした後は、前の報告の日と日数を出す', async () => {
     const fresh = world();
     await hello(fresh.tpm, TPM);
     expect(await roles(fresh.tpm)).toEqual(['名簿: 担当はいない']);
     const w = await seated();
     const SUMMARY = summary(w);
-    expect((await roles(w.tpm)).at(-1)).toBe('前の監査: まだ無い（目安は週 1。Product Manager が Audit の席で /audit を呼ぶ）');
+    expect((await roles(w.tpm)).at(-1)).toBe('前の監査: まだ無い（目安は週 1。Product Manager が Audit の居場所で /audit を呼ぶ）');
     await reportAudit(w.auditor, { url: SUMMARY, summary: '要点', items: [] });
     at(w, '2026-11-26T11:59:00.000Z');
     expect((await roles(w.tpm)).at(-1)).toBe('前の監査: 2026-11-20（5 日前。目安は週 1）');

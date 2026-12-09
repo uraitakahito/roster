@@ -10,7 +10,7 @@ export interface Party {
   launch?: string
 }
 
-/** TPM 担当の担当の名（Party の key）。 */
+/** TPM 担当の名（Party の key）。 */
 export const TPM_PARTY = 'tpm';
 
 /** 自分の担当（$ROSTER_KEY が無ければ TPM 担当）。 */

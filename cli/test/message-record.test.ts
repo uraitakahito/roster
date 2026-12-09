@@ -30,7 +30,7 @@ async function started(): Promise<World & { se: Context, project: string }> {
   const base = w.role('t-x7k2', 'file:1');
   const se = { ...base, root: staffRoot(), env: { ...base.env, ROSTER_ROLE: 'software-engineer' } };
   await hello(se);
-  // 席を起こす時の頼みの行（launch）と、その写しを、ここで片付ける（下の試験は、送る命令 1 つの写しを見る。行そのものは、下の「席を起こす時の頼みの行」で見る）。
+  // 担当を起こす時の頼みの行（launch）と、その写しを、ここで片付ける（下の試験は、送る命令 1 つの写しを見る。行そのものは、下の「担当を起こす時の頼みの行」で見る）。
   await messageRecordsSettled();
   w.store.messages.clear();
   w.store.messagePuts.length = 0;
@@ -50,7 +50,7 @@ const notes = (w: World): MessageRecordNote[] => w.tpm.state.lines<MessageRecord
 const seated = (ctx: Context): Context => ({ ...ctx, env: { ...ctx.env, ROSTER_CASTLIST_URL: 'http://127.0.0.1:8802', CLAUDE_CODE_SESSION_ID: 's-1' } });
 
 describe('送った記録を置き場に写す', () => {
-  test('席を起こす時の頼みの行: 「ほかの道具で運んだ」（carried）で置く。送り手は TPM 担当の名、受け手は起こした席の Key。届いたかは書かない', async () => {
+  test('担当を起こす時の頼みの行: 「ほかの道具で運んだ」（carried）で置く。送り手は TPM 担当の名、受け手は起こした担当の Key。届いたかは書かない', async () => {
     const w = world();
     await hello(w.tpm, TPM);
     await assign(w.tpm, 't-x7k2', { role: 'software-engineer', title: '計画と実装', brief: BRIEF, wait: 0 });
@@ -92,7 +92,7 @@ describe('送った記録を置き場に写す', () => {
     expect((await records(w.store))[1]).toMatchObject({ key: 't-x7k2', heading: 'ask-tpm', from: 't-x7k2', to: TPM_PARTY, text: '【ask-tpm】案 A にする', state: 'waiting', replyTo: asked });
   });
 
-  test('担当 → 担当（レビューの頼み）: 送り手は課題の担当の Key、受け手は Staff Engineer 担当の席の Key', async () => {
+  test('担当 → 担当（レビューの頼み）: 送り手は課題の担当の Key、受け手は Staff Engineer 担当の Key', async () => {
     const w = await started();
     const html = join(realpathSync(mkdtempSync(join(tmpdir(), 'roster-record-'))), 'p.html');
     writeFileSync(html, '<title>試し</title>');

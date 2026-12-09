@@ -144,7 +144,7 @@ async function enter(ctx: Context, url: string, sid: string, source: Source, rev
       'tpm.project': ctx.project,
       ...(launch === undefined ? {} : { 'tpm.launch': launch }),
       ...(seat.key === undefined ? {} : { 'tpm.key': seat.key }),
-      // Staff Engineer 担当の席と、Tech Lead 担当が起こした repo の席は、親の課題の Key でも引けるようにする（tpm.key は席を 1 つに決める名簿の Key）。
+      // Staff Engineer 担当と、Tech Lead 担当が起こした repo の担当は、親の課題の Key でも引けるようにする（tpm.key は担当を 1 人に決める名簿の Key）。
       ...(seat.subject === undefined ? {} : { 'tpm.subject': seat.subject }),
       'tpm.role': seat.role,
     },
@@ -234,7 +234,7 @@ export async function sessionEnd(ctx: Context, stdin: string): Promise<void> {
     if (record === undefined) return;
     const reason = text(input.reason) ?? 'other';
     await event(ctx, url, record, reason === 'clear' ? 'cleared' : 'exited', { reason }, true);
-    // 席が閉じる時に、トークンの数を取り込む（誤りでも止めない）。写しの path が控えに無ければ、hook の入力から控える。
+    // アクターが終わる時に、トークンの数を取り込む（誤りでも止めない）。写しの path が控えに無ければ、hook の入力から控える。
     const transcript = text(input.transcript_path);
     if (transcript !== undefined && record.transcript === undefined) ctx.state.write(sessionFile(record.session), { ...readSession(ctx, record.session) ?? record, transcript });
     await pushOnEnd(ctx, record.session);
@@ -267,7 +267,7 @@ export async function castlistGuard(ctx: Context, stdin: string): Promise<Verdic
   }
   const record = readSession(ctx, sid);
   if (record === undefined) return { allow: true };
-  // 写しの path を控える（前の版で起こした席は、SessionStart で控えていない。TPM 担当の側の取り込みが読む）。
+  // 写しの path を控える（前の版で始まったアクターは、SessionStart で控えていない。TPM 担当の側の取り込みが読む）。
   const transcript = text(input.transcript_path);
   if (transcript !== undefined && record.transcript !== transcript) {
     record.transcript = transcript;

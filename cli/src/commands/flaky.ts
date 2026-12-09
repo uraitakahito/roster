@@ -8,7 +8,7 @@ import { parsePr, type PrRef } from '../watch.ts';
 import { PUSH_LOG, type PushRecord } from './push.ts';
 import { sendFoundIncident } from './messages.ts';
 
-/** 揺れを探さない役割: 読むだけの担当（レビューの席・Auditor。見張りは読むために打つ。席の名で件を立てない）。 */
+/** 揺れを探さない役割: 読むだけの担当（レビューの担当・Auditor。見張りは読むために打つ。担当の名で件を立てない）。 */
 const NOT_FINDERS = new Set(['staff-engineer', 'auditor']);
 
 /** この session で揺れを探すか: 担当の session（$ROSTER_KEY がある）で、読むだけの担当でない時だけ。 */

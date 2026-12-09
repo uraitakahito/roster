@@ -2,7 +2,7 @@
 // 流し方: 状態の base（~/.local/state/roster）から、移す project の状態の folder を一時の folder に写し（本物は読むだけ）、
 //   LEDGER_MIGRATE_SAMPLE=<写した base> LEDGER_MIGRATE_KEEP=<番号を残す project の状態の folder の名> pnpm test test/ledger-sample.test.ts
 // 写しをさらにこの試験の一時の folder へ写してから動かす（渡した写しも書き替えない）。roster は withoutRosterEnv で起こし、
-// 状態・控え・置き場の folder を一時の folder に、NATS を使っていない port に、連携を file にする（本物の席・NATS・置き場に触れない）。
+// 状態・控え・置き場の folder を一時の folder に、NATS を使っていない port に、連携を file にする（本物の居場所・NATS・置き場に触れない）。
 import { spawnSync } from 'node:child_process';
 import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

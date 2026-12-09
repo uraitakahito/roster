@@ -460,10 +460,10 @@ export interface World {
   pass: (ms: number) => void
   /**
    * その受け手宛てに置かれた物（古い順。もう渡った物も入る）。to は、配りの受け手の名（TPM 担当は tpm、担当は Key）か、
-   * 居場所の宛先（file:tpm・file:1。名簿から、その席の担当の受け手の名を引く）。hold・release の to も同じ。
+   * 居場所の宛先（file:tpm・file:1。名簿から、その居場所の担当の受け手の名を引く）。hold・release の to も同じ。
    */
   posted: (to: string) => Stored[]
-  /** その受け手を「手を動かしている」にする。これより後に置かれた物は、release まで配りの口に残る（席の hook が渡さない）。 */
+  /** その受け手を「手を動かしている」にする。これより後に置かれた物は、release まで配りの口に残る（担当の hook が渡さない）。 */
   hold: (to: string) => void
   /** hold をやめ、残っていた物を、受け手が hook で受け取った事にする。at は渡した時刻（無ければ今）。 */
   release: (to: string, at?: string) => Promise<void>
@@ -471,10 +471,10 @@ export interface World {
   send: (to: string, from: string, text: string) => Promise<{ id: string }>
 }
 
-/** world に渡す、試験用の席の動き。 */
+/** world に渡す、試験用の担当の動き。 */
 export interface WorldOptions {
   /**
-   * 置かれたメッセージを、受け手の席の hook がすぐ渡した事にするか（既定は true）: 渡した記録（delivered.jsonl）に wake と残し、箱から外す。
+   * 置かれたメッセージを、受け手の担当の hook がすぐ渡した事にするか（既定は true）: 渡した記録（delivered.jsonl）に wake と残し、箱から外す。
    * hold した受け手の分は、release まで箱に残る。false なら、どの受け手の分も箱に残る（渡すのは、試験が hook の命令を呼んだ時だけ）。
    */
   handOver?: boolean
@@ -512,7 +512,7 @@ const withStore = (ctx: Context, store: FakeStore): Context => ({ ...ctx, client
 /**
  * config は .claude/roles/config.jsonc に書く中身（transport は file に固定する）。env は TPM 担当の周りの環境変数に足す物。
  * folders は、project の直下の folder の名前 → その folder の設定の中身（上の folder から、下のいくつもの repo を触る形）。
- * options は、試験用の席の動き（WorldOptions）。
+ * options は、試験用の担当の動き（WorldOptions）。
  */
 export function world(config: Record<string, unknown> = {}, env: NodeJS.ProcessEnv = {}, folders: Record<string, Record<string, unknown>> = {}, options: WorldOptions = {}): World {
   const base = realpathSync(mkdtempSync(join(tmpdir(), 'roster-world-')));
@@ -555,7 +555,7 @@ export function world(config: Record<string, unknown> = {}, env: NodeJS.ProcessE
   const office = new MemoryPostOffice(() => new Date(now));
   const procs = new FakeProcs();
   const printed: string[] = [];
-  // 受け手の席の hook に当たる口。置かれた物を取り置き、渡した記録を書いて「渡せた」と返す。
+  // 受け手の担当の hook に当たる口。置かれた物を取り置き、渡した記録を書いて「渡せた」と返す。
   const seat = new MemoryMailroom(office);
   const held = new Set<string>();
   const handOver = async (ctx: Context, box: string, when?: string): Promise<void> => {
@@ -590,7 +590,7 @@ export function world(config: Record<string, unknown> = {}, env: NodeJS.ProcessE
     return ctx;
   };
   const tpm = at(env);
-  // 居場所の宛先（file:…）から、その席の担当の受け手の名を引く。宛先でなければ、受け手の名としてそのまま返す。
+  // 居場所の宛先（file:…）から、その居場所の担当の受け手の名を引く。宛先でなければ、受け手の名としてそのまま返す。
   const boxOf = (to: string): string => {
     if (!to.startsWith('file:')) return to;
     if (to === tpm.seats.whoami()) return 'tpm';

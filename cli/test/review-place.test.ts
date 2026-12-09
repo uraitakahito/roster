@@ -93,7 +93,7 @@ describe('レビューの場所（t-n4j9 の段 2）', () => {
     // 見直しの checkout も、仕込んだ物を動かさない。
     checkoutPull(ctx, 'AI-8', PR);
     expect(existsSync(mark)).toBe(false);
-    // 対照: 名指さずに入れ子の中で素の git を打つと、仕込んだ物が動く（席の素の git を止める訳。段 1b）。
+    // 対照: 名指さずに入れ子の中で素の git を打つと、仕込んだ物が動く（レビューの担当の素の git を止める訳。段 1b）。
     spawnSync('git', ['status', '--short'], { cwd: join(tree, 'sub'), encoding: 'utf8' });
     expect(existsSync(mark)).toBe(true);
   });
@@ -162,7 +162,7 @@ describe('レビューの場所（t-n4j9 の段 2）', () => {
     const first = pushMain(base, 'n1.txt');
     expect(reviewGit(ctx, 'AI-8', { main: 'o/r' }, ['rev-parse', 'HEAD']).stdout.trim()).toBe(first);
     expect(git(join(ctx.project, 'r'), 'rev-parse', 'HEAD')).toBe(old);
-    // 席が居る間に main が進んでも、次の --main で取り直す。
+    // レビューの担当が居る間に main が進んでも、次の --main で取り直す。
     const second = pushMain(base, 'n2.txt');
     expect(reviewGit(ctx, 'AI-8', { main: 'r' }, ['rev-parse', 'HEAD']).stdout.trim()).toBe(second);
     expect(readFileSync(join(mainTree(ctx, 'AI-8', 'r'), 'n2.txt'), 'utf8')).toBe('n2.txt\n');

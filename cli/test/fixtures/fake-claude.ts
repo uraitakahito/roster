@@ -1,4 +1,4 @@
-// 席を起こす試験（seat-launch-e2e.test.ts）の、偽の claude。PATH の頭の claude（sh の包み）から node で動く。
+// 担当を起こす試験（seat-launch-e2e.test.ts）の、偽の claude。PATH の頭の claude（sh の包み）から node で動く。
 // 受けた --settings の hook を、Claude Code と同じ順で動かし、間に roster hello を Bash の命令として 1 度打つ（guard を通して）。
 // hook を 1 つ動かすたびに、--mcp-config の file が在り、JSON として読め、mcpServers を持つことを見る
 // （Claude Code が MCP の設定をいつ読むかは、偽物には分からないので、どの時に読まれても在ることを見る。roster#394・台帳 #1039・#1041）。

@@ -107,7 +107,7 @@ describe('optIn と protect', () => {
     expect(seatServers({ read, write }, ['write', 'read', 'gone']).missing).toEqual(['read', 'gone']);
   });
 
-  test('mcpDenies: 渡す server の道具と、どの席にも守る file の Read・Edit（絶対の path は // を頭に）', () => {
+  test('mcpDenies: 渡す server の道具と、どの担当にも守る file の Read・Edit（絶対の path は // を頭に）', () => {
     const { servers } = seatServers({ read, write });
     expect(mcpDenies(servers, { read, write })).toEqual([
       'mcp__read__create_entity',
@@ -133,10 +133,10 @@ describe('optIn と protect', () => {
     }
   });
 
-  test('roster mcp check: optIn の server は確かめずに、許した席だけに渡すと出す', () => {
+  test('roster mcp check: optIn の server は確かめずに、許した担当だけに渡すと出す', () => {
     const r = mcpCheckLines({ read, write }, [['read', { ok: true }]], ['write']);
     expect(r.code).toBe(0);
-    expect(r.lines[1]).toMatch(/^write: 許した席（roster assign --mcp write）だけに渡す。確かめていない/);
+    expect(r.lines[1]).toMatch(/^write: 許した担当（roster assign --mcp write）だけに渡す。確かめていない/);
   });
 });
 
@@ -198,7 +198,7 @@ describe('Claude Code に渡す物', () => {
   });
 });
 
-describe('seatMcp（席を起こすたびに組む）', () => {
+describe('seatMcp（担当を起こすたびに組む）', () => {
   test('宣言があれば file と deny、無ければ旗を付けない', () => {
     const state = new State(join(dir, `state-${n++}`));
     expect(seatMcp({ mcp: { openmetadata: om() } }, state, 't-x.swe')).toEqual({ file: join(state.dir, 'mcp', 't-x.swe.jsonc'), deny: ['mcp__openmetadata__create_entity', 'mcp__openmetadata__patch_entity'] });
@@ -262,7 +262,7 @@ describe('警告と roster mcp check', () => {
     const lines = mcpWarning({ om: om({ from: ['../glossary'], files: ['/r/g/.claude/roles/config.jsonc'], doc: '/r/g/docs/src/mcp.md' }) }, [['om', { ok: false, reason: 'headersHelper が 1 で終わりました' }]]);
     expect(lines[1]).toBe('⚠ 警告: MCP の server につながりません: om');
     expect(lines).toContain('  om: headersHelper が 1 で終わりました');
-    expect(lines).toContain('    この席の Claude Code では mcp__om__* の道具が使えません（ほかは動く）。');
+    expect(lines).toContain('    この担当の Claude Code では mcp__om__* の道具が使えません（ほかは動く）。');
     expect(lines).toContain('    宣言: /r/g/.claude/roles/config.jsonc の mcp.om（url http://127.0.0.1:8808/mcp・headersHelper /r/g/bin/om h）');
     expect(lines).toContain('    設定の仕方（token の置き場・server の起こし方）: /r/g/docs/src/mcp.md');
     expect(mcpCheckLines({ om: om() }, [['om', { ok: false, reason: 'x' }]]).code).toBe(1);
@@ -270,6 +270,6 @@ describe('警告と roster mcp check', () => {
 
   test('宣言が無ければ、check は 0 で 1 行', async () => {
     expect(await probeAll({}, {})).toEqual([]);
-    expect(mcpCheckLines({}, [])).toEqual({ lines: ['MCP の宣言（config.jsonc の mcp）がありません。席に MCP の server を渡していません'], code: 0 });
+    expect(mcpCheckLines({}, [])).toEqual({ lines: ['MCP の宣言（config.jsonc の mcp）がありません。担当に MCP の server を渡していません'], code: 0 });
   });
 });

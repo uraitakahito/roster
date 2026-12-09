@@ -37,7 +37,7 @@ export function archifyBin(env: NodeJS.ProcessEnv, version: ArchifyVersion): str
 /**
  * 版を固定して Archify を取って置く（roster figure setup）。tag を浅く取り、`archify/` だけを取り出し、
  * 取った HEAD が .archify-version の commit と同じかを git で見てから、一時の folder から rename で置く
- * （いくつもの席が同時に取っても、置いた物は壊れない）。置いてあれば何もしない。
+ * （いくつもの担当が同時に取っても、置いた物は壊れない）。置いてあれば何もしない。
  */
 export function setupArchify(ctx: Context): string[] {
   const version = archifyVersion(ctx.root);
@@ -54,7 +54,7 @@ export function setupArchify(ctx: Context): string[] {
       if (ctx.now().getTime() - statSync(old).mtimeMs > 60 * 60 * 1000) rmSync(old, { recursive: true, force: true });
     }
     catch (e) {
-      // 同じ時にほかの席が消した物は飛ばす。
+      // 同じ時にほかの担当が消した物は飛ばす。
       if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
     }
   }
@@ -74,7 +74,7 @@ export function setupArchify(ctx: Context): string[] {
       renameSync(repo, home);
     }
     catch (e) {
-      // 同じ時にほかの席が置いた時は、その物を使う。
+      // 同じ時にほかの担当が置いた時は、その物を使う。
       if (!existsSync(join(home, 'archify', 'bin', 'archify.mjs'))) throw e;
     }
   }
@@ -107,7 +107,7 @@ export function archifyChrome(ctx: Context, home: string): string | undefined {
   const shim = join(home, 'roster-chrome');
   const body = chromeShim(chrome);
   if (!existsSync(shim) || readFileSync(shim, 'utf8') !== body) {
-    // 一時の名に書いてから rename で置く（書きかけの script を Archify が exec しないように。席どうしが同じ時に書き直しても、どちらかの全体が残る。review-4 の提案）。
+    // 一時の名に書いてから rename で置く（書きかけの script を Archify が exec しないように。担当どうしが同じ時に書き直しても、どちらかの全体が残る。review-4 の提案）。
     const tmp = `${shim}.${String(process.pid)}.tmp`;
     writeFileSync(tmp, body, { mode: 0o755 });
     chmodSync(tmp, 0o755);

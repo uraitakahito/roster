@@ -1,4 +1,4 @@
-// roster mail …: メッセージを NATS JetStream で渡す hook の命令（どの席にも、guard.ts の guardSettings が付ける）。
+// roster mail …: メッセージを NATS JetStream で渡す hook の命令（どの担当にも、guard.ts の guardSettings が付ける）。
 // どれも hook の入力（stdin の JSON）を読み、Claude Code の作業を誤りで止めない（program.ts が、どの誤りでも exit 0 にする）。
 // 担当が中で起こした subagent（入力に agent_id がある）の中では、何もしない。
 import { readFileSync } from 'node:fs';
@@ -339,7 +339,7 @@ async function pulled(ctx: Context, room: Mailroom, pulling: Promise<Taken[]>, l
 }
 
 // ---- 軽い待ち方（NATS の CLI で待つ） ----
-// 待つ命令（mailWait）は、Node.js の process が居続ける（1 席につき memory が 127MB ほど）。機械に NATS の CLI（nats）があれば、
+// 待つ命令（mailWait）は、Node.js の process が居続ける（担当 1 人につき memory が 127MB ほど）。機械に NATS の CLI（nats）があれば、
 // 待つ所だけを CLI に任せる（29MB ほど）: cli/bin/roster-mail-wait（sh）が、下の 2 つの段を Node.js で短く動かし、その間を CLI の
 // 「置かれた事を聞く」（nats sub。取り置かない）で待つ。hook の命令（roster mail wait）は変わらない。
 // 決まり（待つ者は 1 つ・Claude Code が居る間だけ・空で起こさない）は mailWait と同じで、印の pid は sh の process になる。
@@ -431,7 +431,7 @@ export async function mailCheck(ctx: Context, stdin: string, waiter: number): Pr
 
 /**
  * 担当が道具（Bash）を使う時に、残っている待つ命令を止める（roster guard が呼ぶ）。作業を始めた後に、前の待つ命令が担当を起こさないように（T4）。
- * 人の入力の時の hook（mailPrompt）が止めるのと同じ事を、入力を経ずに作業が始まった時（席を起こす時に渡した最初の入力・session の始まりの
+ * 人の入力の時の hook（mailPrompt）が止めるのと同じ事を、入力を経ずに作業が始まった時（担当を起こす時に渡した最初の入力・session の始まりの
  * 待つ命令が、名乗りを待っている間に過ぎた入力）にもする。subagent の道具では止めない（担当は、手を止めて待っていることがある）。
  */
 export function settleWaiter(ctx: Context, stdin: string): void {
@@ -511,7 +511,7 @@ export function mailGuard(ctx: Context, stdin: string, command: string): Verdict
 const ENDED: Record<EndedHow, { label: string, why: string, state: 'undeliverable' | 'expired', via: string }> = {
   undeliverable: { label: '渡せない', why: `渡し直しの上限（${MAILROOM_LIMITS.maxDeliveries} 度）を超えた`, state: 'undeliverable', via: 'max-deliveries' },
   expired: { label: '期限切れ', why: `届かないまま ${MAILROOM_LIMITS.undeliveredTtlMs / 3_600_000} 時間で消えた`, state: 'expired', via: 'ttl' },
-  closed: { label: '期限切れ（席を閉じた）', why: '届かないまま、受け手の取り口を片付けた', state: 'expired', via: 'closed' },
+  closed: { label: '期限切れ（担当を閉じた）', why: '届かないまま、受け手の取り口を片付けた', state: 'expired', via: 'closed' },
 };
 
 /** 期限切れを判じた時刻を覚える file（送る命令のたびには、記録の箱を読み直さない）。 */
@@ -569,7 +569,7 @@ function unlogged(m: Stored): Sent | undefined {
  *   判じるのは、写しの遅れが 0 の時だけ。名乗る時（sweep）はいつも、送る命令の時は EXPIRED_CHECK_EVERY_MS に 1 度。
  * - 同じ時に、置かれたのに送った記録（log.jsonl）に無い物（置いた直後に送る命令が落ちた）を、置いた物が持つ行から足し、置き場にも写す。
  *   置かれてから UNLOGGED_AFTER_MS の内の物は、まだ書いている途中かもしれないので足さない。
- * - sweep（名乗る時）: 名簿に無く、名乗りも効いていない受け手の取り口を掃き、残っていた物を「期限切れ（席を閉じた）」と記録する（N1）。
+ * - sweep（名乗る時）: 名簿に無く、名乗りも効いていない受け手の取り口を掃き、残っていた物を「期限切れ（担当を閉じた）」と記録する（N1）。
  * どの行も、1 通につき 1 度だけ出る。配りの口が誤りの時は、何も出さずに終わる（呼んだ命令を止めない）。
  */
 export async function tidyMail(ctx: Context, options: { sweep: boolean }): Promise<string[]> {
@@ -627,8 +627,8 @@ export async function tidyMail(ctx: Context, options: { sweep: boolean }): Promi
 }
 
 /**
- * 席を閉じる時の片付け（roster close）: その受け手の取り口と残りを消し、残っていた物を
- * 「期限切れ（席を閉じた）」と記録して写す。名乗りと印も消す。命令の結果に出す行を返す。
+ * 担当を閉じる時の片付け（roster close）: その受け手の取り口と残りを消し、残っていた物を
+ * 「期限切れ（担当を閉じた）」と記録して写す。名乗りと印も消す。命令の結果に出す行を返す。
  * 担当の交代（dismiss --handover）の後の close では、消さない（同じ受け手の名を、次の担当が継ぐことがある）。
  */
 export async function clearSeat(ctx: Context, role: RoleRecord): Promise<string[]> {
@@ -659,7 +659,7 @@ export async function peekInbox(ctx: Context, name: Recipient): Promise<string[]
 /**
  * roster mail left（TPM 担当だけ）: メッセージキュー（NATS）に残っている物（まだ渡っていない物）を、
  * 受け手ごとに、数と、1 通ごとの見出し・送り手・置いた時刻で出す。取り置かない（読むだけ）。
- * 渡す hook を持たない席（名乗りが効いていない session）宛ての物は、期限で消えるまで残る（その席の roster inbox と送る前の検査が、本文を出す）。
+ * 渡す hook を持たない担当（名乗りが効いていない session）宛ての物は、期限で消えるまで残る（その担当の roster inbox と送る前の検査が、本文を出す）。
  * 見る受け手は、取り口のある受け手・名簿の担当・名乗りのある受け手・送った記録で NATS に置いた受け手・TPM 担当。応えなければ、そう出す。
  */
 export async function mailLeft(ctx: Context): Promise<string[]> {
@@ -682,7 +682,7 @@ export async function mailLeft(ctx: Context): Promise<string[]> {
         return `- 【${sent.heading}】${m.from}（${m.at} に置いた。id ${m.id}）`;
       }));
     }
-    return out.length === 0 ? ['メッセージキューに、残っている物は無い'] : [...out, '中身は、受け手の席の roster inbox か、送った記録（log.jsonl）の同じ id の行で読む'];
+    return out.length === 0 ? ['メッセージキューに、残っている物は無い'] : [...out, '中身は、受け手の担当の roster inbox か、送った記録（log.jsonl）の同じ id の行で読む'];
   }
   catch (e) {
     return [`メッセージキューが応えません（${e instanceof Error ? e.message : String(e)}）。残りは分かりません`];

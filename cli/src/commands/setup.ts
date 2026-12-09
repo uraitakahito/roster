@@ -2,7 +2,7 @@
 // container system・DNS の domain box・castlist・NATS・artifact-shelf・pagetray・callboard の、無い物だけを順に作り、最後に callboard の入口で名でつながるかを確かめる。
 // 管理者の権限で動く道を狭くする決め（plan-4 の要 #0〜#6）:
 //   #0 打つのは TPM 担当を起こす project の folder（config.jsonc と castlist の設定が無ければ、何も作らずに断る）。
-//   #1 打てるのは Product Manager の端末だけ（Claude Code の中・担当の席・端末でない時は、ここで断る。guard も止める: guard.ts の setupCall）。
+//   #1 打てるのは Product Manager の端末だけ（Claude Code の中・担当・端末でない時は、ここで断る。guard も止める: guard.ts の setupCall）。
 //   #2 sudo は `sudo container system dns create box` の固定の 1 行だけ。box が無い時だけ、shell を通さず端末をそのまま渡して打つ（パスワードは sudo が聞く）。
 //   #3 作る・起こすだけ。止める・消す・作り直す・版を上げるはしない。前の名の container も「在る」と読む。
 //   #4 先に一覧を見せ、[y/N]（既定は N）で聞く。
@@ -11,7 +11,7 @@
 //      手続き（roster infra run）の外の道。打った 1 行を infra.jsonl に、via: setup を付けて残す。
 // 段 8 は、project の設定が集めた infra の宣言のうち start を持つ環境（hexascope・authzdesk・four-keys など）を、止まっていれば起こすだけ（作らない・版を上げない）。
 //   起こすのは、guard の守りの内の名だけ（touched で見る）で、段 3〜7 と前の環境の名は除く。version を宣言した環境は、repo の release の tag と比べた注だけを出す。
-// --check は見るだけ（読むだけの命令しか打たない）。担当の席からも打てる。
+// --check は見るだけ（読むだけの命令しか打たない）。担当からも打てる。
 import { spawnSync } from 'node:child_process';
 import { existsSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
@@ -163,7 +163,7 @@ function infraRecords(ctx: Pick<Context, 'state'>): Array<InfraRecord & { words:
 /**
  * 止まっている container の注（t-5x4n）: この project の infra.jsonl で、その container を名指した最後の起こす・止める手が止める手（container stop・kill）なら、止めた時刻と担当を添える。
  * 記録が無い・最後が起こす手なら、手入れで止めた物ではないので注を出さない（PC の再起動の後などに、みなに注が付いて、まとめて起こすのをためらわせないため）。
- * 読むのはこの project の状態の folder の記録だけ（ほかの project の席が止めた物には付かない。docs の運用に書いた。review-1 の指摘 4）。
+ * 読むのはこの project の状態の folder の記録だけ（ほかの project の担当が止めた物には付かない。docs の運用に書いた。review-1 の指摘 4）。
  */
 export function stoppedNote(ctx: Pick<Context, 'state'>, name: string): string | undefined {
   const last = infraRecords(ctx)
@@ -666,7 +666,7 @@ function setupHint(ctx: Pick<Context, 'root' | 'project'>, seen: { held: boolean
 function requirePmTerminal(ctx: Context, deps: SetupDeps): void {
   const tail = '。roster setup は、Product Manager が自分の terminal で打ちます（見るだけなら roster setup --check）。何も作っていません';
   if (ctx.env.CLAUDECODE !== undefined && ctx.env.CLAUDECODE !== '') throw new TpmError(`Claude Code の中からは打てません（TPM 担当も担当も）${tail}`);
-  if (envOf(ctx.env, 'KEY') !== undefined || envOf(ctx.env, 'ROLE') !== undefined) throw new TpmError(`担当の席からは打てません${tail}`);
+  if (envOf(ctx.env, 'KEY') !== undefined || envOf(ctx.env, 'ROLE') !== undefined) throw new TpmError(`担当からは打てません${tail}`);
   if (!deps.isTty()) throw new TpmError(`標準入力が端末でない時は打てません${tail}`);
 }
 

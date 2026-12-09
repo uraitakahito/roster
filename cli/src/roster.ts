@@ -10,8 +10,8 @@ import { envOf } from './env.ts';
 export interface RoleRecord extends RoleSettings {
   key: string
   /**
-   * 親の課題の Key。Staff Engineer 担当の席（名簿の Key は `<課題の Key>.staff`。見ている課題）と、
-   * Tech Lead 担当が起こした repo の席（名簿の Key は `<課題の Key>.<名>`。Tech Lead 担当の課題）だけが持つ。ほかの担当は、名簿の Key が課題の Key。
+   * 親の課題の Key。Staff Engineer 担当（名簿の Key は `<課題の Key>.staff`。見ている課題）と、
+   * Tech Lead 担当が起こした repo の担当（名簿の Key は `<課題の Key>.<名>`。Tech Lead 担当の課題）だけが持つ。ほかの担当は、名簿の Key が課題の Key。
    */
   subject?: string
   role: RoleName
@@ -41,7 +41,7 @@ export interface RoleRecord extends RoleSettings {
   dismissed?: 'done' | 'handover'
   /** 許した MCP の server の名（設定の mcp 欄で optIn の物。roster assign --mcp）。roster run-role が、これらの server も渡す。 */
   mcp?: string[]
-  /** Tech Lead 担当だけ: 起こしてよい repo の席の数の上限（roster assign --role tech-lead --seats。Product Manager が計画で通した数）。 */
+  /** Tech Lead 担当だけ: 起こしてよい repo の担当の数の上限（roster assign --role tech-lead --seats。Product Manager が計画で通した数）。 */
   seats?: number
 }
 
@@ -58,25 +58,25 @@ const fileOf = (key: string): string => `roles/${key.replaceAll(/[^A-Za-z0-9._-]
 /** 課題管理の課題が無いときの Key の形（`t-` と英小文字・数字 4 文字。roster key が作る）。 */
 export const LOCAL_KEY = /^t-[a-z0-9]{4}$/;
 
-/** Staff Engineer 担当の席の、名簿の Key の終わり。 */
+/** Staff Engineer 担当の、名簿の Key の終わり。 */
 const STAFF_SUFFIX = '.staff';
 
-/** 課題の Key から、その課題の Staff Engineer 担当の席の名簿の Key（名簿は Key 1 つに 1 行なので、課題の担当と並べるために別の Key にする）。 */
+/** 課題の Key から、その課題の Staff Engineer 担当の名簿の Key（名簿は Key 1 つに 1 行なので、課題の担当と並べるために別の Key にする）。 */
 export const staffKey = (subject: string): string => `${subject}${STAFF_SUFFIX}`;
 
-/** 名簿の Key が、Staff Engineer 担当の席の形か。 */
+/** 名簿の Key が、Staff Engineer 担当の形か。 */
 export const isStaffKey = (key: string): boolean => key.endsWith(STAFF_SUFFIX);
 
-/** Staff Engineer 担当の席の名簿の Key から、見ている課題の Key（staffKey の逆）。 */
+/** Staff Engineer 担当の名簿の Key から、見ている課題の Key（staffKey の逆）。 */
 export const subjectOfStaffKey = (key: string): string => key.slice(0, -STAFF_SUFFIX.length);
 
-/** Tech Lead 担当の課題の Key と席の名から、repo の席の名簿の Key（`AI-36.pagetray`）。 */
+/** Tech Lead 担当の課題の Key と担当の名から、repo の担当の名簿の Key（`AI-36.pagetray`）。 */
 export const repoSeatKey = (lead: string, name: string): string => `${lead}.${name}`;
 
-/** 名簿の行が、Tech Lead 担当の起こした repo の席か（親の課題を持つ席のうち、Staff Engineer 担当の席でない物。Key の形では見ない）。 */
+/** 名簿の行が、Tech Lead 担当の起こした repo の担当か（親の課題を持つ担当のうち、Staff Engineer 担当でない物。Key の形では見ない）。 */
 export const isRepoSeat = (record: Pick<RoleRecord, 'subject' | 'role'>): boolean => record.subject !== undefined && record.role !== 'staff-engineer';
 
-/** 名簿の行の、課題の Key（Staff Engineer 担当の席と repo の席は親の課題、ほかは名簿の Key）。ページの folder と、名乗りに出す Key に使う。 */
+/** 名簿の行の、課題の Key（Staff Engineer 担当と repo の担当は親の課題、ほかは名簿の Key）。ページの folder と、名乗りに出す Key に使う。 */
 export const subjectOf = (record: Pick<RoleRecord, 'key' | 'subject'>): string => record.subject ?? record.key;
 
 /** 課題の Key が、使ってよい字（英数字と # . _ / -）だけかを見る。違えば止める。 */
@@ -104,22 +104,22 @@ export function allRoles(ctx: Context): RoleRecord[] {
   return ctx.state.list('roles').map(name => ctx.state.read<RoleRecord>(`roles/${name}.jsonc`)).filter(r => r !== undefined);
 }
 
-/** その課題の Tech Lead 担当が起こした repo の席（名簿に居る物）。 */
+/** その課題の Tech Lead 担当が起こした repo の担当（名簿に居る物）。 */
 export const repoSeats = (ctx: Context, lead: string): RoleRecord[] => allRoles(ctx).filter(r => r.subject === lead && isRepoSeat(r));
 
-/** 起こした repo の席の控えの 1 行（状態の folder の `repo-seats.jsonl`。roster seat add が足し、席を閉じても消さない）。 */
+/** 起こした repo の担当の控えの 1 行（状態の folder の `repo-seats.jsonl`。roster seat add が足し、担当を閉じても消さない）。 */
 interface RepoSeatLine {
   at: string
   /** Tech Lead 担当の課題の Key。 */
   lead: string
-  /** repo の席の名簿の Key。 */
+  /** repo の担当の名簿の Key。 */
   key: string
 }
 
-/** repo の席を起こしたことを控える（閉じた後も、その席の記録を親の課題にまとめて読めるように）。 */
+/** repo の担当を起こしたことを控える（閉じた後も、その担当の記録を親の課題にまとめて読めるように）。 */
 export const noteRepoSeat = (ctx: Context, lead: string, key: string): void => ctx.state.append('repo-seats.jsonl', { at: ctx.now().toISOString(), lead, key } satisfies RepoSeatLine);
 
-/** その課題の Tech Lead 担当が起こした repo の席の Key（閉じた席も。控えと、今の名簿から）。Key の形では見ない（点を含む別の課題の Key と取り違えない）。 */
+/** その課題の Tech Lead 担当が起こした repo の担当の Key（閉じた担当も。控えと、今の名簿から）。Key の形では見ない（点を含む別の課題の Key と取り違えない）。 */
 export const repoSeatKeys = (ctx: Context, lead: string): string[] =>
   [...new Set([...ctx.state.lines<RepoSeatLine>('repo-seats.jsonl').filter(l => l.lead === lead).map(l => l.key), ...repoSeats(ctx, lead).map(r => r.key)])];
 

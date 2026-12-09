@@ -1,5 +1,5 @@
 // roster incident migrate: project ごとの古い台帳（状態の folder の incidents/）を、機械に 1 つの台帳（ledger/）へ 1 度だけ移す（AI-61）。
-// 番号を残す project（--keep。既定は打った席の project）の件は番号のまま、ほかの project の件は元の時刻の順に、その後ろの番号を振り、元の番号を was に残す。
+// 番号を残す project（--keep。既定は打った居場所の project）の件は番号のまま、ほかの project の件は元の時刻の順に、その後ろの番号を振り、元の番号を was に残す。
 // 移す間は、鍵（ledger/migrating.lock）と、済みの印（ledger/migrated.jsonc）が無いことで、台帳に書く命令が断られる（incidents.ts の ledgerBlocked）。
 // 古い folder は消さない（読むだけ。--undo だけが書き戻す）。落ち着いた後に --retire が incidents.retired/ に名を替えて退ける（t-jdcu）。
 import { createHash } from 'node:crypto';
@@ -84,7 +84,7 @@ function legacyOf(incident: Incident, n: number): Legacy {
   return { ...(rest as Legacy), n };
 }
 
-/** 移しを打てるのは、役割の無い session（TPM 担当の席・Product Manager の terminal）と Software Engineer 担当の席。 */
+/** 移しを打てるのは、役割の無い session（TPM 担当・Product Manager の terminal）と Software Engineer 担当。 */
 function requireMigrator(ctx: Context): void {
   const role = roleOf(ctx.env);
   if (role !== undefined && role !== 'software-engineer') {
@@ -386,7 +386,7 @@ export function migrateUndo(ctx: Context): string[] {
 /** `roster incident migrate` を命令の木に足す。 */
 export function registerMigrate(incident: Command, print: (lines: string[]) => void): void {
   incident.command('migrate').description('project ごとの古い台帳を、機械に 1 つの台帳（ledger/）へ 1 度だけ移す（TPM 担当・Product Manager・Software Engineer 担当）')
-    .option('--keep <状態の folder の名>', '番号を残す project（既定は打った席の project）')
+    .option('--keep <状態の folder の名>', '番号を残す project（既定は打った居場所の project）')
     .option('--dry-run', '書かずに、振る番号と件数だけを出す')
     .option('--check', '移した後に、古い folder に増えた件・替わった件が無いかを見る（読むだけ）')
     .option('--reset', '止まった移しを片付ける（印が無い時だけ。移しが書いた file と鍵を消す）')

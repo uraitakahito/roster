@@ -190,7 +190,7 @@ function lookPr(ctx: Context, pr: PrRef): Look {
 
 /**
  * 見張りが「通った」で終わったら、たまに落ちる試験を探し、見つけた行を結果に足す（終了コードは変えない）。
- * 1 度だけ見る見張り（--timeout 0。レビューの席が CI を読む時など）では探さない。
+ * 1 度だけ見る見張り（--timeout 0。レビューの担当が CI を読む時など）では探さない。
  */
 async function withFlaky(ctx: Context, result: WatchResult, pr: PrRef, where: 'pr' | 'main', options: WatchOptions): Promise<WatchResult> {
   if (result.code !== WATCH_EXIT.passed || options.timeout === 0) return result;
