@@ -35,7 +35,7 @@ describe('judgeMerge（判じる表）', () => {
     ['判定待ち', [review(1)], 'レビュー #1 の判定がまだです（判定が【review】で届いてから打ってください）。merge していません'],
     ['直すべき', [review(1, { verdict: 'reject', head: H1 })], 'レビュー #1 の判定は「直すべき」です。直して見直しを頼むか、受けないなら roster ask tpm --review 1 で TPM 担当に上げてください。merge していません'],
     ['見られなかった', [review(1, { verdict: 'not-assessed', head: H1 })], 'レビュー #1 の判定は「見られなかった」です。もう 1 度頼んでください（roster ask review --url https://github.com/o/r/pull/7）。merge していません'],
-    ['見られなかった（席を閉じて自動で入った物。head も無い）', [review(1, { verdict: 'not-assessed', summary: '席を閉じた' })], 'レビュー #1 の判定は「見られなかった」です。もう 1 度頼んでください（roster ask review --url https://github.com/o/r/pull/7）。merge していません'],
+    ['見られなかった（担当を閉じて自動で入った物。head も無い）', [review(1, { verdict: 'not-assessed', summary: '担当を閉じた' })], 'レビュー #1 の判定は「見られなかった」です。もう 1 度頼んでください（roster ask review --url https://github.com/o/r/pull/7）。merge していません'],
     ['よい', [review(1, { verdict: 'approve', head: H1 })], '通す #1'],
     ['気になる所あり', [review(1, { verdict: 'concerns', head: H1 })], '通す #1'],
     ['見直しで よい → 直すべき（いちばん新しい物で判じる）', [review(1, { verdict: 'approve', head: H2 }), review(2, { verdict: 'reject', head: H1 })], expect.stringMatching(/^レビュー #2 の判定は「直すべき」です/) as string],

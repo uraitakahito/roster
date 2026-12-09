@@ -431,7 +431,7 @@ export async function mailCheck(ctx: Context, stdin: string, waiter: number): Pr
 
 /**
  * 担当が道具（Bash）を使う時に、残っている待つ命令を止める（roster guard が呼ぶ）。作業を始めた後に、前の待つ命令が担当を起こさないように（T4）。
- * 人の入力の時の hook（mailPrompt）が止めるのと同じ事を、入力を経ずに作業が始まった時（席を起こす時に渡した最初の入力・session の始まりの
+ * 人の入力の時の hook（mailPrompt）が止めるのと同じ事を、入力を経ずに作業が始まった時（担当を起こす時に渡した最初の入力・session の始まりの
  * 待つ命令が、名乗りを待っている間に過ぎた入力）にもする。subagent の道具では止めない（担当は、手を止めて待っていることがある）。
  */
 export function settleWaiter(ctx: Context, stdin: string): void {
@@ -511,7 +511,7 @@ export function mailGuard(ctx: Context, stdin: string, command: string): Verdict
 const ENDED: Record<EndedHow, { label: string, why: string, state: 'undeliverable' | 'expired', via: string }> = {
   undeliverable: { label: '渡せない', why: `渡し直しの上限（${MAILROOM_LIMITS.maxDeliveries} 度）を超えた`, state: 'undeliverable', via: 'max-deliveries' },
   expired: { label: '期限切れ', why: `届かないまま ${MAILROOM_LIMITS.undeliveredTtlMs / 3_600_000} 時間で消えた`, state: 'expired', via: 'ttl' },
-  closed: { label: '期限切れ（席を閉じた）', why: '届かないまま、受け手の取り口を片付けた', state: 'expired', via: 'closed' },
+  closed: { label: '期限切れ（担当を閉じた）', why: '届かないまま、受け手の取り口を片付けた', state: 'expired', via: 'closed' },
 };
 
 /** 期限切れを判じた時刻を覚える file（送る命令のたびには、記録の箱を読み直さない）。 */
@@ -569,7 +569,7 @@ function unlogged(m: Stored): Sent | undefined {
  *   判じるのは、写しの遅れが 0 の時だけ。名乗る時（sweep）はいつも、送る命令の時は EXPIRED_CHECK_EVERY_MS に 1 度。
  * - 同じ時に、置かれたのに送った記録（log.jsonl）に無い物（置いた直後に送る命令が落ちた）を、置いた物が持つ行から足し、置き場にも写す。
  *   置かれてから UNLOGGED_AFTER_MS の内の物は、まだ書いている途中かもしれないので足さない。
- * - sweep（名乗る時）: 名簿に無く、名乗りも効いていない受け手の取り口を掃き、残っていた物を「期限切れ（席を閉じた）」と記録する（N1）。
+ * - sweep（名乗る時）: 名簿に無く、名乗りも効いていない受け手の取り口を掃き、残っていた物を「期限切れ（担当を閉じた）」と記録する（N1）。
  * どの行も、1 通につき 1 度だけ出る。配りの口が誤りの時は、何も出さずに終わる（呼んだ命令を止めない）。
  */
 export async function tidyMail(ctx: Context, options: { sweep: boolean }): Promise<string[]> {
@@ -627,8 +627,8 @@ export async function tidyMail(ctx: Context, options: { sweep: boolean }): Promi
 }
 
 /**
- * 席を閉じる時の片付け（roster close）: その受け手の取り口と残りを消し、残っていた物を
- * 「期限切れ（席を閉じた）」と記録して写す。名乗りと印も消す。命令の結果に出す行を返す。
+ * 担当を閉じる時の片付け（roster close）: その受け手の取り口と残りを消し、残っていた物を
+ * 「期限切れ（担当を閉じた）」と記録して写す。名乗りと印も消す。命令の結果に出す行を返す。
  * 担当の交代（dismiss --handover）の後の close では、消さない（同じ受け手の名を、次の担当が継ぐことがある）。
  */
 export async function clearSeat(ctx: Context, role: RoleRecord): Promise<string[]> {

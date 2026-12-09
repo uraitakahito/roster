@@ -164,7 +164,7 @@ export async function guard(ctx: Context, stdin: string): Promise<Verdict> {
   return mail;
 }
 
-/** レビューの席の命令を通す側の表に照らし、表に無い形があれば記録する（段 1a。止めない。t-n4j9）。 */
+/** レビューの担当の命令を通す側の表に照らし、表に無い形があれば記録する（段 1a。止めない。t-n4j9）。 */
 function recordReviewCommand(ctx: Context, stdin: string, command: string): void {
   const check = checkReviewCommand(command);
   if (check.outside.length === 0 && check.writes.length === 0) return;

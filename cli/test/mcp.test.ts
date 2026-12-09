@@ -198,7 +198,7 @@ describe('Claude Code に渡す物', () => {
   });
 });
 
-describe('seatMcp（席を起こすたびに組む）', () => {
+describe('seatMcp（担当を起こすたびに組む）', () => {
   test('宣言があれば file と deny、無ければ旗を付けない', () => {
     const state = new State(join(dir, `state-${n++}`));
     expect(seatMcp({ mcp: { openmetadata: om() } }, state, 't-x.swe')).toEqual({ file: join(state.dir, 'mcp', 't-x.swe.jsonc'), deny: ['mcp__openmetadata__create_entity', 'mcp__openmetadata__patch_entity'] });

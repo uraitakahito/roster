@@ -1,4 +1,4 @@
-// レビューの 1 周: 課題の担当が頼む（roster ask review。Staff の席が無ければ起こし、居ればじかに届ける）→ Staff が返す（roster report review。課題の担当へじかに届く）→ 数える（roster review list）。
+// レビューの 1 周: 課題の担当が頼む（roster ask review。Staff Engineer 担当が無ければ起こし、居ればじかに届ける）→ Staff が返す（roster report review。課題の担当へじかに届く）→ 数える（roster review list）。
 // どちらも TPM 担当を通らない。受けない時だけ、課題の担当が roster ask tpm --review で上げる。
 import { mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { placeDir } from '../src/review-place.ts';
@@ -46,7 +46,7 @@ async function started(config: Record<string, unknown> = {}, issue?: string): Pr
   return { ...w, tpm, se, plan: await put(se, 'plan'), staffAt, put };
 }
 
-/** started に、頼み 1 つと、それで起きて名乗った Staff の席（file:2）を足した世界。 */
+/** started に、頼み 1 つと、それで起きて名乗った Staff Engineer 担当（file:2）を足した世界。 */
 async function asked(config: Record<string, unknown> = {}, issue?: string): Promise<Seats & { staff: Context }> {
   const w = await started(config, issue);
   await askReview(w.se, { url: w.plan, focus: '名簿の Key の決め方', wait: 0 });
@@ -57,8 +57,8 @@ async function asked(config: Record<string, unknown> = {}, issue?: string): Prom
 
 const texts = (w: World, address: string): string[] => w.posted(address).map(m => m.text);
 
-describe('roster ask review（席が無い時: 命令が席を起こす）', () => {
-  test('頼みから依頼書を作って置き、それで席を起こす。TPM 担当には何も届かない', async () => {
+describe('roster ask review（席が無い時: 命令が担当を起こす）', () => {
+  test('頼みから依頼書を作って置き、それで担当を起こす。TPM 担当には何も届かない', async () => {
     const w = await started({ tracker: 'jira' }, 'AI-8');
     expect(await askReview(w.se, { url: w.plan, focus: '名簿の Key の決め方', wait: 0 })).toEqual([
       '起こした: レビュー AI-8: 計画 plan-1（file:2・Opus 5.5 · high）',
@@ -76,7 +76,7 @@ describe('roster ask review（席が無い時: 命令が席を起こす）', () 
     const html = readFileSync((await pagePath(w.tpm, brief))[0] ?? '', 'utf8');
     expect(html).toContain('<section id="summary">');
     for (const part of ['頼み #1', w.plan, '名簿の Key の決め方', SE_TITLE, BRIEF]) expect(html, part).toContain(part);
-    // 席を起こす時の頼みは、送った記録に印の行で残り、その id が頼みの記録に入る（判定の返事の先になる）。配りの口には置かない
+    // 担当を起こす時の頼みは、送った記録に印の行で残り、その id が頼みの記録に入る（判定の返事の先になる）。配りの口には置かない
     const launched = w.tpm.state.lines<{ id: string, heading: string, key: string, to: string, text: string, launch?: true, peer?: true, carrier?: string }>('log.jsonl').find(l => l.heading === 'ask-review');
     expect(launched).toMatchObject({ key: 'AI-8', to: 'file:2', text: `【ask-review】${brief} 頼み: #1 ${w.plan}`, launch: true, peer: true, carrier: 'launch' });
     expect(w.posted('file:2')).toEqual([]);
@@ -102,11 +102,11 @@ describe('roster ask review（席が無い時: 命令が席を起こす）', () 
 
   test('起こした席が名乗らなければ、訳を出して止まる。頼みは残る（依頼書は渡してある）', async () => {
     const w = await started();
-    await expect(askReview(w.se, { url: w.plan, wait: 4 })).rejects.toThrow(/レビュー AI-8: 計画 plan-1（file:2）が 4 秒たっても名乗りません。[\s\S]*頼み #1 は残してあります。Staff Engineer 担当の席が名乗らないことを、roster ask tpm で TPM 担当に知らせてください（TPM 担当が、残った居場所を roster close AI-8\.staff で閉じてから起こし直す）。/);
+    await expect(askReview(w.se, { url: w.plan, wait: 4 })).rejects.toThrow(/レビュー AI-8: 計画 plan-1（file:2）が 4 秒たっても名乗りません。[\s\S]*頼み #1 は残してあります。Staff Engineer 担当が名乗らないことを、roster ask tpm で TPM 担当に知らせてください（TPM 担当が、残った居場所を roster close AI-8\.staff で閉じてから起こし直す）。/);
     expect(readReviews(w.tpm)[0]).toMatchObject({ n: 1, brief: expect.stringMatching(/brief-1\.html$/) as string });
   });
 
-  test('席を起こす前に止まった回は、頼みを書かない（打ち直せる）', async () => {
+  test('担当を起こす前に止まった回は、頼みを書かない（打ち直せる）', async () => {
     const w = await started();
     const spawn = w.se.seats.spawn.bind(w.se.seats);
     w.se.seats.spawn = () => {
@@ -264,7 +264,7 @@ describe('roster assign --role staff-engineer（TPM 担当の起こし直し）'
     expect(readReviews(w.tpm)[0]?.brief).toMatch(/brief-2\.html$/);
   });
 
-  test('起こした席が名乗らずに居場所が残った時は、TPM 担当が席を閉じてから起こし直す', async () => {
+  test('起こした席が名乗らずに居場所が残った時は、TPM 担当が担当を閉じてから起こし直す', async () => {
     const w = await started();
     await expect(askReview(w.se, { url: w.plan, wait: 4 })).rejects.toThrow(/名乗りません/);
     // 居場所が残っている間は、頼みはもう依頼書にしてあるので、起こし直しは止まる
@@ -348,7 +348,7 @@ describe('roster report review', () => {
   test('打てるのは Staff だけ。判定は 4 つの語、ページは置き場のレビューのページ、返す頼みが要る', async () => {
     const w = await asked();
     const page = await w.put(w.staff, 'review');
-    await expect(reportReview(w.se, { url: page, verdict: 'approve', summary: 'x' })).rejects.toThrow(/roster report review は、Staff Engineer 担当（Staff の席）か、repo の席の頼みを受けた Tech Lead 担当が打ちます/);
+    await expect(reportReview(w.se, { url: page, verdict: 'approve', summary: 'x' })).rejects.toThrow(/roster report review は、Staff Engineer 担当（Staff Engineer 担当）か、repo の担当の頼みを受けた Tech Lead 担当が打ちます/);
     await expect(reportReview(w.staff, { url: page, verdict: 'ok', summary: 'x' })).rejects.toThrow(/--verdict は approve・concerns・reject・not-assessed のどれかにしてください/);
     await expect(reportReview(w.staff, { url: w.plan, verdict: 'approve', summary: 'x' })).rejects.toThrow(/--url は、roster page put --kind review で置いたレビューのページの URL にしてください/);
     const other = page.replace('/AI-8/', '/AI-9/');
@@ -360,7 +360,7 @@ describe('roster report review', () => {
 });
 
 describe('時系列の行き違いの印（じかの 2 通）', () => {
-  test('課題の担当と Staff の席の間の、逆向きのじかの物だけを相手に数える', async () => {
+  test('課題の担当と Staff Engineer 担当の間の、逆向きのじかの物だけを相手に数える', async () => {
     const w = await asked();
     const at = (ctx: Context, hhmmss: string): void => {
       ctx.now = () => new Date(`2026-11-20T${hhmmss}.000Z`);
@@ -457,7 +457,7 @@ describe('roster review list', () => {
     expect(reviewList(w.tpm, { key: 'AI-9' })).toEqual(['AI-9 のレビューの頼みは無い']);
   });
 
-  test('席の起こしの id が、頼みを渡した回と違えば「前の回の席に渡した」と出す（t-9tac）', async () => {
+  test('担当の起こしの id が、頼みを渡した回と違えば「前の回の席に渡した」と出す（t-9tac）', async () => {
     const w = await asked();
     writeRole(w.tpm, { ...readRole(w.tpm, 'AI-8.staff')!, launch: 'S1' });
     w.se.now = () => new Date('2026-11-20T12:10:00.000Z');
@@ -489,7 +489,7 @@ describe('roster review list', () => {
   });
 });
 
-describe('Staff の席の題と説明（reviewLabel）', () => {
+describe('Staff Engineer 担当の題と説明（reviewLabel）', () => {
   const ask = (n: number, url: string, focus?: string): Review => ({ n, key: 'AI-8', url, by: 'SWE AI-8: 題', askedAt: '2026-11-20T12:00:00.000Z', ...(focus === undefined ? {} : { focus }) });
   const page = (name: string): string => `http://127.0.0.1:8801/p/AI-8/${name}.html`;
 
@@ -599,7 +599,7 @@ describe('置き場の印を付けられない時（review-3 の指摘）', () =
   /** 置き場の中の、AI-8 のページの記録。 */
   const record = (w: World, page: string): PageRecord | undefined => w.store.pages.get(`/${basename(w.tpm.state.dir)}/AI-8/${page}.html`)?.record;
 
-  test('席を起こす前に止まった回は、依頼書をレビュー待ちにしない（頼みも消えるので、待ちが残り続けないように）', async () => {
+  test('担当を起こす前に止まった回は、依頼書をレビュー待ちにしない（頼みも消えるので、待ちが残り続けないように）', async () => {
     const w = await started();
     w.se.seats.spawn = () => {
       throw new Error('居場所を作れない');
@@ -702,7 +702,7 @@ describe('見た commit・まとめた頼み・軽い見方・review allow（t-p
     expect(readReviews(w.tpm)[1]).toMatchObject({ verdict: 'approve', head: H2, headFrom: 'checkout' });
   });
 
-  test('表に書くのは Staff の席の roster review checkout だけ。課題の担当が push の後に打った checkout は、見た commit にならない', async () => {
+  test('表に書くのは Staff Engineer 担当の roster review checkout だけ。課題の担当が push の後に打った checkout は、見た commit にならない', async () => {
     const w = await prAsked();
     w.prFields.set(PR, { headRefOid: H2 });
     at(w.se, '12:20');
@@ -711,7 +711,7 @@ describe('見た commit・まとめた頼み・軽い見方・review allow（t-p
     await verdictOf(w);
     expect(readReviews(w.tpm)[1]?.head).toBeUndefined();
     expect(texts(w, 'file:1').at(-1)).toMatch(/見た commit を記録できなかった（頼んだ後に push があった）。merge の前に見直しが要る$/);
-    // Staff の席の checkout は、書いた席の Key と一緒に書く（偽の git の head は '{}'）
+    // Staff Engineer 担当の checkout は、書いた席の Key と一緒に書く（偽の git の head は '{}'）
     at(w.staff, '12:40');
     reviewCheckout(w.staff, PR);
     expect(readHead(w.tpm, 'AI-8', PR)).toEqual({ head: '{}', at: '2026-11-20T12:40:00.000Z', by: 'AI-8.staff' });
@@ -902,7 +902,7 @@ describe('見た commit・まとめた頼み・軽い見方・review allow（t-p
     const rejected = await w.put(w.staff, 'review');
     await reportReview(w.staff, { url: rejected, verdict: 'reject', summary: '依頼と違う' });
     // 役割の有る席からは打てない
-    await expect(reviewAllow(w.se, 2, { note: '進める' })).rejects.toThrow(/役割の無い session（TPM 担当の席・Product Manager の terminal）だけが打ちます/);
+    await expect(reviewAllow(w.se, 2, { note: '進める' })).rejects.toThrow(/役割の無い session（TPM 担当・Product Manager の terminal）だけが打ちます/);
     // 「直すべき」でない頼み・上げていない頼みは受けない
     await expect(reviewAllow(w.tpm, 1, { note: '進める' })).rejects.toThrow('レビュー #1 の判定は「よい」です。roster review allow が受けるのは「直すべき」だけです');
     await expect(reviewAllow(w.tpm, 2, { note: '進める' })).rejects.toThrow(/レビュー #2 は、TPM 担当に上げられていません/);

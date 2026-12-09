@@ -1,4 +1,4 @@
-// roster reply-language check: TPM 担当の席の Stop の hook（guard.ts の guardSettings が、TPM 担当の席にだけ付ける）。
+// roster reply-language check: TPM 担当の Stop の hook（guard.ts の guardSettings が、TPM 担当にだけ付ける）。
 // 最後の返事の字を数え、英語なら 1 回だけ日本語で書き直させる（監査 audit-2 の R13・t-jen6 の plan-2 の PR 2）。
 // hook なので、どの誤りでも何も返さずに 0 で終わる（program.ts）。返事の字そのものは、どこにも書かない。
 import type { Context } from '../context.ts';

@@ -40,10 +40,10 @@ export function registerMessages(program: Command, print: (lines: string[]) => v
   ask.command('devops').description('【ask-devops】共有の環境で DevOps Engineer 担当の手が要る')
     .requiredOption('--what <何を>').requiredOption('--why <なぜ>').option('--urgent', '急ぎ', false)
     .action(async (options: { what: string, why: string, urgent: boolean }) => print(await askDevops(createContext(), options)));
-  ask.command('lead <text>').description('【ask-lead】repo の席が、Tech Lead 担当に問いを送る（答えは【notify】で来る）')
+  ask.command('lead <text>').description('【ask-lead】repo の担当が、Tech Lead 担当に問いを送る（答えは【notify】で来る）')
     .requiredOption('--waiting-for <何を>', '状態に出す、待っている物')
     .action(async (text: string, options: { waitingFor: string }) => print(await askLead(createContext(), { text, ...options })));
-  ask.command('review').description('【ask-review】計画・提案のページか PR のレビューを頼む（Staff Engineer 担当の席へじかに届く。席が無ければ起こす。レビューは助言）')
+  ask.command('review').description('【ask-review】計画・提案のページか PR のレビューを頼む（Staff Engineer 担当へじかに届く。席が無ければ起こす。レビューは助言）')
     .requiredOption('--url <URL>', '見る物（置き場のページか PR の URL）。PR なら繰り返せる（PR ごとに頼み 1 件。依頼書と【ask-review】は 1 つ）', collect, [] as string[])
     .option('--focus <見てほしい所>', '特に見てほしい所')
     .option('--light', '軽い見方でよい（版上げ・CHANGELOG・文書・lock だけの差分）', false)
@@ -106,7 +106,7 @@ export function registerMessages(program: Command, print: (lines: string[]) => v
     .option('--accept <勧告の題>', '受け入れる（直さない。繰り返せる）', collect, [] as string[])
     .option('--later <勧告の題>', '見送る（今は決めない。繰り返せる）', collect, [] as string[])
     .action(async (options: { url: string, do: string[], accept: string[], later: string[] }) => print(await reportDecided(createContext(), { url: options.url, adopted: options.do, accepted: options.accept, later: options.later })));
-  report.command('review').description('【review】（Staff Engineer 担当。repo の席の頼みは Tech Lead 担当）レビューのページと判定を、頼んだ担当へじかに返す（課題に「レビュー」の記録も書く）')
+  report.command('review').description('【review】（Staff Engineer 担当。repo の担当の頼みは Tech Lead 担当）レビューのページと判定を、頼んだ担当へじかに返す（課題に「レビュー」の記録も書く）')
     .requiredOption('--url <URL>', 'レビューのページ（roster page put --kind review で置いた URL）')
     .requiredOption('--verdict <判定>', Object.entries(VERDICTS).map(([id, label]) => `${id}（${label}）`).join('・'))
     .requiredOption('--summary <一言>')

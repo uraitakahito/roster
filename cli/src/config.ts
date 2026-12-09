@@ -57,7 +57,7 @@ export interface FileConfig {
   tracker: Tracker
   transport: Transport
   infra: Record<string, InfraEnv>
-  /** 担当の席に渡す MCP の server（名 → server）。書かなければ渡さない。 */
+  /** 担当に渡す MCP の server（名 → server）。書かなければ渡さない。 */
   mcp: Record<string, McpServer>
   /** 起こす担当ごとの model・effort・permissionMode（書いた欄だけ。無い欄は既定）。 */
   roles: Partial<Record<RoleName, Partial<RoleSettings>>>
@@ -96,7 +96,7 @@ export interface RolesConfig {
   /** 道具ごとの、宣言した設定（集めた順）。 */
   trackers: Record<RecordingTracker, ConfigSource[]>
   infra: Record<string, InfraEnv>
-  /** 担当の席に渡す MCP の server（集めた設定を名ごとに合わせた物。mcp.ts の composeMcp）。 */
+  /** 担当に渡す MCP の server（集めた設定を名ごとに合わせた物。mcp.ts の composeMcp）。 */
   mcp: Record<string, McpServer>
   /** 起こす担当ごとの model・effort・permissionMode（project の folder の設定に書いた欄だけ）。 */
   roles: Partial<Record<RoleName, Partial<RoleSettings>>>

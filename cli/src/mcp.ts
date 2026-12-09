@@ -1,4 +1,4 @@
-// 担当の席に渡す MCP の server（config.jsonc の mcp 欄）。roster が席を起こすたびに、合わせた設定から Claude Code の MCP の設定の JSON を組み（--mcp-config）、
+// 担当に渡す MCP の server（config.jsonc の mcp 欄）。roster が担当を起こすたびに、合わせた設定から Claude Code の MCP の設定の JSON を組み（--mcp-config）、
 // 書く道具を止める deny を guard の settings（--settings）に足す。宣言した server がつながらない時の警告の枠と、確かめ（roster mcp check）もここ。
 import { spawnSync } from 'node:child_process';
 import { accessSync, constants, existsSync } from 'node:fs';
@@ -290,7 +290,7 @@ export function mcpWarning(mcp: Record<string, McpServer>, probes: [string, McpP
         ...(s?.doc === undefined ? [] : [`    設定の仕方（token の置き場・server の起こし方）: ${s.doc}`]),
       ];
     }),
-    '  直したら roster mcp check で確かめ、席を起こし直す（動いている席は Claude Code の /mcp でつなぎ直せる）。',
+    '  直したら roster mcp check で確かめ、担当を起こし直す（動いている席は Claude Code の /mcp でつなぎ直せる）。',
     '  （直すのは、設定の仕方の頁が名指す担当。直せない担当は、TPM 担当に伝える）',
     RULE,
   ];

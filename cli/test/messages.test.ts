@@ -77,7 +77,7 @@ describe('1 つの課題の 1 周（課題管理なし）', () => {
     // Product Manager の分・レビュー待ち・上げた件の順。
     expect(w.calls).toEqual([]);
     expect(w.store.requests.map(r => [r.method, r.path, r.query.reply, r.query.on])).toEqual([['GET', '/api/pages', 'waiting', undefined], ['GET', '/api/pages', 'waiting', 'review'], ['GET', '/api/pages', 'waiting', 'tpm']]);
-    // 送ったメッセージは log.jsonl に残る（頭の【brief】は、席を起こす時に渡した依頼書の行。メッセージとしては送っていない）
+    // 送ったメッセージは log.jsonl に残る（頭の【brief】は、担当を起こす時に渡した依頼書の行。メッセージとしては送っていない）
     expect(w.tpm.state.lines<{ heading: string, launch?: true }>('log.jsonl').map(l => [l.heading, l.launch])).toEqual([['brief', true], ...['ask-tpm', 'notify', 'merged', 'done', 'brief', 'done', 'dismiss', 'end'].map(h => [h, undefined])]);
   });
 });

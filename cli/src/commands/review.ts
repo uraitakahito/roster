@@ -17,7 +17,7 @@ const minutes = (from: string, to: string): number => Math.round((Date.parse(to)
 
 /** 頼み 1 件の行。 */
 function line(ctx: Context, r: Review): string {
-  // 見る席: repo の席の頼みは親の課題の Tech Lead 担当、ほかは、その課題の Staff Engineer 担当の席。
+  // 見る席: repo の担当の頼みは親の課題の Tech Lead 担当、ほかは、その課題の Staff Engineer 担当。
   const seat = r.reviewer === 'tech-lead' ? (r.lead === undefined ? undefined : readRole(ctx, r.lead)) : readRole(ctx, staffKey(r.key));
   const lead = r.reviewer === 'tech-lead';
   // 渡した回と席の今の回が違えば、頼みは前の回の受け箱に届いたまま（Tech Lead 担当は、今の回の roster hello が並べる）。
@@ -47,7 +47,7 @@ function resultKeys(ctx: Context, since: string): string[] {
  */
 export function reviewList(ctx: Context, options: { key?: string }): string[] {
   const all = readReviews(ctx);
-  // 課題の Key で絞ると、その課題の Tech Lead 担当が起こした repo の席（閉じた席も）の頼みも出す。
+  // 課題の Key で絞ると、その課題の Tech Lead 担当が起こした repo の担当（閉じた席も）の頼みも出す。
   const keys = options.key === undefined ? undefined : new Set([options.key, ...repoSeatKeys(ctx, options.key)]);
   const reviews = keys === undefined ? all : all.filter(r => keys.has(r.key));
   if (reviews.length === 0) return [options.key === undefined ? 'レビューの頼みは無い' : `${options.key} のレビューの頼みは無い`];
@@ -64,10 +64,10 @@ export function reviewList(ctx: Context, options: { key?: string }): string[] {
 /**
  * 担当が roster ask tpm --review で上げた「直すべき」を、TPM 担当が受けずに進めると決めた事を、頼みの記録（allowed）に書き、
  * レビューのページの「上げた」を「決まった」にする（roster page reply --answered --on tpm と同じ）。roster pr merge は、これがあれば
- * 「直すべき」でも通す（見た commit の確かめは残る）。打てるのは役割の無い session（TPM 担当の席・Product Manager の terminal）だけ。
+ * 「直すべき」でも通す（見た commit の確かめは残る）。打てるのは役割の無い session（TPM 担当・Product Manager の terminal）だけ。
  */
 export async function reviewAllow(ctx: Context, n: number, options: { note: string, url?: string }): Promise<string[]> {
-  if (envOf(ctx.env, 'ROLE')) throw new TpmError('roster review allow は、役割の無い session（TPM 担当の席・Product Manager の terminal）だけが打ちます。担当は roster ask tpm --review <番号> で TPM 担当に上げてください');
+  if (envOf(ctx.env, 'ROLE')) throw new TpmError('roster review allow は、役割の無い session（TPM 担当・Product Manager の terminal）だけが打ちます。担当は roster ask tpm --review <番号> で TPM 担当に上げてください');
   const review = readReviews(ctx).find(r => r.n === n);
   if (review === undefined) throw new TpmError(`レビューの頼み #${n} はありません（roster review list で見る）`);
   if (review.verdict !== 'reject') throw new TpmError(`レビュー #${n} の判定は「${review.verdict === undefined ? 'まだ' : VERDICTS[review.verdict]}」です。roster review allow が受けるのは「直すべき」だけです`);
@@ -87,7 +87,7 @@ export async function reviewAllow(ctx: Context, n: number, options: { note: stri
 }
 
 /**
- * roster review checkout: 課題のレビューの場所に PR の head を出す。Staff の席が打った時だけ、出した head を見た commit の表に書く
+ * roster review checkout: 課題のレビューの場所に PR の head を出す。Staff Engineer 担当が打った時だけ、出した head を見た commit の表に書く
  * （課題の担当も打てるが、担当が push の後に出した head を、席が見た commit にしない）。
  */
 export function reviewCheckout(ctx: Context, url: string): string[] {
@@ -111,7 +111,7 @@ export function registerReview(program: Command, print: (lines: string[]) => voi
       if (!/^[1-9]\d*$/.test(n)) throw new TpmError('番号は、レビューの頼みの番号（1 以上の数）にしてください');
       print(await reviewAllow(createContext(), Number(n), options));
     });
-  // レビューの席の自分の場所（t-n4j9 の段 2。review-place.ts）。
+  // レビューの担当の自分の場所（t-n4j9 の段 2。review-place.ts）。
   review.command('checkout <url>').description('課題のレビューの場所に、PR の head を出す（clone が無ければ作る。見直しでは新しい head に替える）')
     .action((url: string) => print(reviewCheckout(createContext(), url)));
   review.command('git <args...>').description('レビューの場所の clone（--main なら GitHub から取り直した main）を、読むだけの git で読む（roster review git -- log --oneline -3）')
@@ -179,9 +179,9 @@ function imageOption(value: string | undefined): ReviewImage | undefined {
   return value as ReviewImage;
 }
 
-/** 打った担当の、レビューの場所の Key（Staff Engineer 担当の席なら、見ている課題の Key）。 */
+/** 打った担当の、レビューの場所の Key（Staff Engineer 担当なら、見ている課題の Key）。 */
 function placeKey(ctx: Context): string {
   const key = envOf(ctx.env, 'KEY');
-  if (key === undefined) throw new TpmError('レビューの場所は、課題の担当と Staff Engineer 担当の席から使います（$ROSTER_KEY がありません）');
+  if (key === undefined) throw new TpmError('レビューの場所は、課題の担当と Staff Engineer 担当から使います（$ROSTER_KEY がありません）');
   return isStaffKey(key) ? subjectOfStaffKey(key) : key;
 }

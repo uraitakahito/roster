@@ -21,7 +21,7 @@ const encode = (part: string): string =>
 /**
  * 担当の組（Key と起こした回）から、配りの受け手の名を作る。違う組は、同じ名にならない
  * （節の中の `_` の後ろは必ず 16 進 2 桁なので、`__` は Key と起こした回の境にしか出ない）。64 字を超える組は誤り。
- * TPM 担当だけは、起こした回を付けず、Key だけから作る: TPM 担当の席は project に 1 つで、起こし直した TPM 担当が、
+ * TPM 担当だけは、起こした回を付けず、Key だけから作る: TPM 担当は project に 1 つで、起こし直した TPM 担当が、
  * 前の TPM 担当宛てで届いていなかった物を受け取る。前の session と今の session は、名乗りの pid と始まった時刻で見分ける。
  */
 export function recipientName(party: Party): Recipient {
@@ -299,7 +299,7 @@ export function lineCount(path: string | undefined): number | undefined {
 /** 届かずに終わった記録の file（TPM 担当の命令が書く。1 通につき 1 行で、命令の結果に出すのも 1 度だけ）。 */
 export const ENDED_FILE = 'mail-ended.jsonl';
 
-/** 届かずに終わった訳: 渡し直しの上限を超えた・期限で消えた・席を閉じた（受け手の取り口を片付けた）。 */
+/** 届かずに終わった訳: 渡し直しの上限を超えた・期限で消えた・担当を閉じた（受け手の取り口を片付けた）。 */
 export type EndedHow = 'undeliverable' | 'expired' | 'closed';
 
 /** 届かずに終わった記録の 1 行。 */

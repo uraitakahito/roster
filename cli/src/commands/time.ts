@@ -17,7 +17,7 @@ export const GAP_MINUTES = 60;
 
 /** 作業中の種類の名（どれかの席が作業中だった時間に数える）。 */
 const WORK = '作業中';
-/** Staff Engineer 担当の席が、次の頼みを待つ間の名（課題の担当が判定を待つ「レビュー待ち」と分ける）。 */
+/** Staff Engineer 担当が、次の頼みを待つ間の名（課題の担当が判定を待つ「レビュー待ち」と分ける）。 */
 const NEXT_ASK = '次の頼み待ち';
 /** 状態の種類（WAIT の字の頭）と、出す名。 */
 const NAMES: Record<WaitKind, string> = { work: WORK, pm: 'PM 待ち', tpm: 'TPM 待ち', lead: 'Lead 待ち', review: 'レビュー待ち' };
@@ -26,7 +26,7 @@ const ORDER = [...Object.values(NAMES), NEXT_ASK];
 const PREFIXES = (Object.keys(WAIT) as WaitKind[]).map(kind => [kind, WAIT[kind]('')] as const);
 
 /**
- * 状態の字から、種類の名を引く。決まった頭（`作業中: ` など）はその名。Staff Engineer 担当の席の `回答待ち(レビュー)` は、次の頼み待ち。
+ * 状態の字から、種類の名を引く。決まった頭（`作業中: ` など）はその名。Staff Engineer 担当の `回答待ち(レビュー)` は、次の頼み待ち。
  * どれにも当たらない字（メッセージキューが応えません・メッセージキューの写しが遅れています）は、`:` の前の字をそのまま名にする。
  */
 function nameOf(text: string, role: string): string {
@@ -84,9 +84,9 @@ interface Mark {
 }
 
 /**
- * 課題の時間の分け。集める席は、課題の Key・その Staff Engineer 担当の席・Tech Lead 担当が起こした repo の席（とその Staff の席）。
+ * 課題の時間の分け。集める席は、課題の Key・その Staff Engineer 担当・Tech Lead 担当が起こした repo の担当（とその Staff Engineer 担当）。
  * 席の最後の状態は、課題の最後の記録の時刻まで続いたとして数える。片付けの終わり（【end】）を送った後の状態は、次に作業中になるまで、
- * どの種類にも数えない（席が閉じられるのを待つ間。同じ Key で次の担当が起きれば、その名乗りからまた数える。担当の交代）。
+ * どの種類にも数えない（担当が閉じられるのを待つ間。同じ Key で次の担当が起きれば、その名乗りからまた数える。担当の交代）。
  * gapMinutes は、長い空きとみなす長さ。
  */
 export function time(ctx: Context, key: string, options: { gapMinutes?: number } = {}): string[] {
@@ -110,7 +110,7 @@ export function time(ctx: Context, key: string, options: { gapMinutes?: number }
   const last = marks.at(-1);
   const end = last?.at ?? start;
 
-  // 片付けの終わり（【end】）を送った後の状態は、次に作業中になるまで数えない（席が閉じられるのを待つ間。その間にメッセージキューの止まりの字に
+  // 片付けの終わり（【end】）を送った後の状態は、次に作業中になるまで数えない（担当が閉じられるのを待つ間。その間にメッセージキューの止まりの字に
   // 替わっても数えない）。同じ Key で次の担当が起きれば（担当の交代）、その名乗り（作業中）からまた数える。数える状態なら、その種類の名を返す。
   const ends = sent.filter(l => l.heading === 'end' && (l.sender === undefined || l.sender.key === l.key));
   const counted = (w: WaitChange): string | undefined => {

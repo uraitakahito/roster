@@ -309,7 +309,7 @@ export function requireKey(ctx: Context, keyOption?: string): string {
   if (!existsSync(rolesConfigFile(ctx.project)) && ctx.state.read('tpm.jsonc') === undefined) {
     throw new TpmError(`roster を使う project の folder ではありません: ${ctx.project}（.claude/roles/config.jsonc も、TPM 担当が起きた印も無い）。project の folder で打つか、$ROSTER_PROJECT に project の path を付けてください`);
   }
-  // Staff Engineer 担当の席（名簿の Key は <課題の Key>.staff）は、見ている課題の Key の folder に置く。
+  // Staff Engineer 担当（名簿の Key は <課題の Key>.staff）は、見ている課題の Key の folder に置く。
   const own = envOf(ctx.env, 'KEY');
   const key = keyOption ?? (own === undefined ? undefined : subjectOf(readRole(ctx, own) ?? { key: own }));
   if (!key) throw new TpmError('課題の Key がわかりません。TPM 担当は --key <Key> を付けてください');

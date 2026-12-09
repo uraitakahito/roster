@@ -102,6 +102,6 @@ export function judgeForkAgent(stdin: string): Verdict {
   const skill = basename(dir);
   return {
     allow: false,
-    reason: `skill ${skill} は agent type ${want} で動くはずが、この席はまだ ${want} を知らないので ${type}（親の model）で動いている（台帳 #956）。命令を打たずに、呼んだ担当へ次の 1 行だけを返して終わる: 「skill ${skill} の agent type ${want} が、この席にまだ読み込まれていない。${type} で動いたので止めた。少し待ってから呼び直すか、席を起こし直す」`,
+    reason: `skill ${skill} は agent type ${want} で動くはずが、この席はまだ ${want} を知らないので ${type}（親の model）で動いている（台帳 #956）。命令を打たずに、呼んだ担当へ次の 1 行だけを返して終わる: 「skill ${skill} の agent type ${want} が、この席にまだ読み込まれていない。${type} で動いたので止めた。少し待ってから呼び直すか、担当を起こし直す」`,
   };
 }

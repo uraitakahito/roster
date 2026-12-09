@@ -1,4 +1,4 @@
-// レビューの席の自分の場所（t-n4j9 の段 2。監査 audit-2 の R14）。
+// レビューの担当の自分の場所（t-n4j9 の段 2。監査 audit-2 の R14）。
 // 課題ごとの folder（project の folder の外）に、PR の head を持つ clone を作る。席はこの folder で起き、/code-review の subagent も
 // この folder で起きるので、PR の head を探して課題の担当の worktree へ行く訳が無くなる（段 0 の 1 で確かめた）。
 // clone の git の folder は作業の木の外（<場所>/.git-<repo>/）に分け、手元の git はいつも git の folder を名指して打つ。
@@ -97,7 +97,7 @@ const remoteUrl = (ctx: Context, pull: { owner: string, repo: string }): string 
 /** 名指した git の folder と作業の木で、守りを付けて git を打つ形。 */
 export const safeGitArgs = (git: string, tree: string, args: string[]): string[] => [`--git-dir=${git}`, `--work-tree=${tree}`, ...SAFE_GIT_CONFIG, ...args];
 
-/** 場所を作る（席を起こす前に。空の folder でよい）。 */
+/** 場所を作る（担当を起こす前に。空の folder でよい）。 */
 export function ensurePlace(ctx: Context, key: string): string {
   const dir = placeDir(ctx, key);
   mkdirSync(dir, { recursive: true });
@@ -298,7 +298,7 @@ export function clonedRepos(ctx: Context, key: string): string[] {
   return readdirSync(dir).filter(n => n.startsWith('.git-')).map(n => n.slice('.git-'.length)).sort();
 }
 
-/** 課題の場所を消す（席を閉じる時）。無ければ何もしない。消したら、その path。 */
+/** 課題の場所を消す（担当を閉じる時）。無ければ何もしない。消したら、その path。 */
 export function removePlace(ctx: Context, key: string): string | undefined {
   const dir = placeDir(ctx, key);
   if (!existsSync(dir)) return undefined;

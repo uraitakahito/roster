@@ -38,7 +38,7 @@ interface Sent {
   sender?: { key: string }
   /** 届く担当。前の版の行には無い。 */
   recipient?: { key: string }
-  /** 席を起こす時の依頼書で渡した頼みの行（メッセージとしては送っていない）。 */
+  /** 担当を起こす時の依頼書で渡した頼みの行（メッセージとしては送っていない）。 */
   launch?: true
 }
 
@@ -74,7 +74,7 @@ const cut = (text: string): string => text.length > TEXT_LIMIT ? `${text.slice(0
 /** 見た時刻の欄。配った時刻は「届いた」、見せた時刻は「見た」と書き分ける。 */
 function seenNote(m: Sent, seen: Seen | undefined, returned: Set<string>): string {
   if (returned.has(m.id)) return '届け違いで返した（宛先の担当は見ていない。roster returned show）';
-  if (m.launch === true) return '席を起こす時の依頼書で渡した頼み（メッセージとしては送っていない）';
+  if (m.launch === true) return '担当を起こす時の依頼書で渡した頼み（メッセージとしては送っていない）';
   // 後ろ半分は、前の版の行が送った時に「まだ届いていない」と書いた時だけ（今の版の行は、送る時に見ない）。
   if (seen === undefined) return `届いた時刻: 分からない${m.delivered === false ? '（送った時は、まだ届いていない）' : ''}`;
   if (seen.by === 'legacy') return '送った時に届いた';
@@ -85,7 +85,7 @@ function seenNote(m: Sent, seen: Seen | undefined, returned: Set<string>): strin
 /** 見出しの向き（担当から・TPM 担当から）。知らない見出しは undefined。 */
 const direction = (heading: string): 'role' | 'tpm' | undefined => Object.hasOwn(HEADINGS, heading) ? HEADINGS[heading as HeadingId].from : undefined;
 
-/** じかのやりとりの相手の Key（課題の担当 ⇄ その課題の Staff Engineer 担当の席）。 */
+/** じかのやりとりの相手の Key（課題の担当 ⇄ その課題の Staff Engineer 担当）。 */
 const counterpart = (key: string): string => isStaffKey(key) ? subjectOfStaffKey(key) : staffKey(key);
 
 /** 課題管理への書き込みの字（コメントは記録の種類を添えるので、ここに無い）。 */
@@ -99,8 +99,8 @@ export function collect(ctx: Context, key: string, window?: { from: string, to: 
   // 見た時刻は口から引く（送る前の検査と同じ決め方。時刻が無ければ、送った時刻に倒さず「分からない」にする）。
   const seenAt = seenTimes(ctx, { live: false });
   const returned = returnedIds(ctx);
-  // 課題の Key で集めると、その課題の Staff Engineer 担当の席（名簿の Key は <課題の Key>.staff）と、Tech Lead 担当が起こした
-  // repo の席（<課題の Key>.<名>。その席の Staff の席も）の行も入る。repo の席は、起こした時の控えで見分ける（閉じた席は名簿に無い。
+  // 課題の Key で集めると、その課題の Staff Engineer 担当（名簿の Key は <課題の Key>.staff）と、Tech Lead 担当が起こした
+  // repo の担当（<課題の Key>.<名>。その席の Staff Engineer 担当も）の行も入る。repo の担当は、起こした時の控えで見分ける（閉じた席は名簿に無い。
   // Key の頭では見ない: 点を含む別の課題の Key（web と web.app）を混ぜない）。
   const keys = new Set([key, ...repoSeatKeys(ctx, key)].flatMap(k => [k, staffKey(k)]));
   const mine = (k: string | undefined): boolean => k !== undefined && keys.has(k);
@@ -114,10 +114,10 @@ export function collect(ctx: Context, key: string, window?: { from: string, to: 
     ];
     // 行き違い: これが届く（見せた時刻の方が早ければ、見る）前に、相手が送ったメッセージ。相手は、送り手と受け手の組で見る。じかの物は、記録の行の印（peer）で見分ける
     // （見出しでは見ない。前の版の【ask-review】【review】は TPM 担当との間の物で、今までどおり「同じ Key で向きが逆」で数える）。
-    // 担当と TPM 担当の間の物は、同じ Key で向きが逆の物。じかの物（レビューの頼みと判定）は、課題の担当と、その Staff Engineer 担当の席の間の、逆向きのじかの物。
+    // 担当と TPM 担当の間の物は、同じ Key で向きが逆の物。じかの物（レビューの頼みと判定）は、課題の担当と、その Staff Engineer 担当の間の、逆向きのじかの物。
     // じかの物を「同じ Key で向きが逆」で数えると、課題の担当が続けて TPM 担当へ送った物や、TPM 担当からの【notify】まで相手の物に数えてしまう。
     if (arrived !== undefined) {
-      // じかの物の相手は、送り手と受け手の担当の組で見る（repo の席 ⇄ Tech Lead 担当のレビューも、課題の担当 ⇄ Staff の席も）。
+      // じかの物の相手は、送り手と受け手の担当の組で見る（repo の担当 ⇄ Tech Lead 担当のレビューも、課題の担当 ⇄ Staff Engineer 担当も）。
       // 組の欄の無い前の版の行は、Key の形（<Key> ⇄ <Key>.staff）で見る。
       const back = (o: Sent): boolean => m.sender !== undefined && m.recipient !== undefined && o.sender !== undefined && o.recipient !== undefined
         ? o.sender.key === m.recipient.key && o.recipient.key === m.sender.key
@@ -128,7 +128,7 @@ export function collect(ctx: Context, key: string, window?: { from: string, to: 
       const crossed = messages.filter(o => reply(o) && o.at > m.at && o.at < arrived);
       if (crossed.length > 0) notes.push(`行き違い: これ${seen?.by === 'shown' ? 'を見る' : 'が届く'}前に、相手が ${crossed.length} 件送った（${crossed.map(o => `【${o.heading}】${hms(o.at)}`).join('・')}）`);
     }
-    // 列は、送った担当で決める（Tech Lead 担当が repo の席へ送った【brief】【dismiss】を、TPM 担当の列に入れない）。
+    // 列は、送った担当で決める（Tech Lead 担当が repo の担当へ送った【brief】【dismiss】を、TPM 担当の列に入れない）。
     // 送り手の欄の無い前の版の行は、見出しの向きで決める（担当からなら行の Key、TPM 担当からなら TPM 担当の列）。
     const from = direction(m.heading);
     const seat = m.sender?.key ?? (from === 'role' ? m.key : from === 'tpm' ? 'tpm' : undefined);

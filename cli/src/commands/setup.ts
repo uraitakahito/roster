@@ -2,7 +2,7 @@
 // container system・DNS の domain box・castlist・NATS・artifact-shelf・pagetray・callboard の、無い物だけを順に作り、最後に callboard の入口で名でつながるかを確かめる。
 // 管理者の権限で動く道を狭くする決め（plan-4 の要 #0〜#6）:
 //   #0 打つのは TPM 担当を起こす project の folder（config.jsonc と castlist の設定が無ければ、何も作らずに断る）。
-//   #1 打てるのは Product Manager の端末だけ（Claude Code の中・担当の席・端末でない時は、ここで断る。guard も止める: guard.ts の setupCall）。
+//   #1 打てるのは Product Manager の端末だけ（Claude Code の中・担当・端末でない時は、ここで断る。guard も止める: guard.ts の setupCall）。
 //   #2 sudo は `sudo container system dns create box` の固定の 1 行だけ。box が無い時だけ、shell を通さず端末をそのまま渡して打つ（パスワードは sudo が聞く）。
 //   #3 作る・起こすだけ。止める・消す・作り直す・版を上げるはしない。前の名の container も「在る」と読む。
 //   #4 先に一覧を見せ、[y/N]（既定は N）で聞く。
@@ -10,7 +10,7 @@
 //   #6 NATS・artifact-shelf・pagetray・callboard を作る手と、設定が宣言した container（infra.<環境>.start。段 8。t-cqm7）を起こす手は、
 //      手続き（roster infra run）の外の道。打った 1 行を infra.jsonl に、via: setup を付けて残す。
 // 段 8 は、project の設定が集めた infra の宣言のうち start を持つ環境（hexascope・authzdesk・four-keys など）を、止まっていれば起こすだけ（作らない・版を見ない）。
-// --check は見るだけ（読むだけの命令しか打たない）。担当の席からも打てる。
+// --check は見るだけ（読むだけの命令しか打たない）。担当からも打てる。
 import { spawnSync } from 'node:child_process';
 import { existsSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
@@ -585,7 +585,7 @@ function setupHint(ctx: Pick<Context, 'root' | 'project'>, seen: { held: boolean
 function requirePmTerminal(ctx: Context, deps: SetupDeps): void {
   const tail = '。roster setup は、Product Manager が自分の terminal で打ちます（見るだけなら roster setup --check）。何も作っていません';
   if (ctx.env.CLAUDECODE !== undefined && ctx.env.CLAUDECODE !== '') throw new TpmError(`Claude Code の中からは打てません（TPM 担当も担当も）${tail}`);
-  if (envOf(ctx.env, 'KEY') !== undefined || envOf(ctx.env, 'ROLE') !== undefined) throw new TpmError(`担当の席からは打てません${tail}`);
+  if (envOf(ctx.env, 'KEY') !== undefined || envOf(ctx.env, 'ROLE') !== undefined) throw new TpmError(`担当からは打てません${tail}`);
   if (!deps.isTty()) throw new TpmError(`標準入力が端末でない時は打てません${tail}`);
 }
 

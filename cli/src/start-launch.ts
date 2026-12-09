@@ -10,7 +10,7 @@ import { envOf } from './env.ts';
  * 起こすか（そうでなければ、今までどおり 1 行を stdout に出す）。--print が無く、stdin・stdout・stderr がみな端末で、
  * Claude Code の中（CLAUDECODE=1）でない時だけ起こす（stderr は、警告と「Enter で起こす」の問いを出す所。逸らされていれば、見えない問いで待たないよう起こさない）。
  * 端末でない時（$(roster start)・試験・担当の Bash の中）と、Claude Code の中から pty を持つ形（script・tmux）で打たれた時は起こさない:
- * 担当の席や TPM 担当の中で claude が入れ子に起きないように。
+ * 担当や TPM 担当の中で claude が入れ子に起きないように。
  */
 export function shouldRun(o: { print: boolean, stdin: boolean, stdout: boolean, stderr: boolean, env: NodeJS.ProcessEnv }): boolean {
   return !o.print && o.stdin && o.stdout && o.stderr && o.env.CLAUDECODE !== '1';

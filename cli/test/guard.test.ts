@@ -532,7 +532,7 @@ describe('hook の入力と settings', () => {
     expect(commandOf(JSON.stringify({ tool_name: 'Read', tool_input: { file_path: '/x' } }))).toBeUndefined();
   });
 
-  test('settings は Bash の前に roster guard を呼ぶ hook と、session の始まりと終わりに roster castlist を呼ぶ hook と、メッセージを渡す hook（roster mail …）と、TPM 担当の席の返事の言葉を数える hook', () => {
+  test('settings は Bash の前に roster guard を呼ぶ hook と、session の始まりと終わりに roster castlist を呼ぶ hook と、メッセージを渡す hook（roster mail …）と、TPM 担当の返事の言葉を数える hook', () => {
     const waiting = { type: 'command', async: true, asyncRewake: true, timeout: 86400, command: '/r/cli/bin/roster mail wait' };
     const gate = [{ matcher: 'Bash', hooks: [{ type: 'command', command: '/r/cli/bin/roster mail gate' }] }];
     expect(JSON.parse(guardSettings('/r/cli/bin/roster'))).toEqual({ hooks: { PreToolUse: [{ matcher: 'Bash|Monitor', hooks: [{ type: 'command', command: '/r/cli/bin/roster guard' }] }], SessionStart: [{ hooks: [{ type: 'command', command: '/r/cli/bin/roster castlist session-start' }, { type: 'command', command: '/r/cli/bin/roster mail claim' }, waiting] }], SessionEnd: [{ hooks: [{ type: 'command', command: '/r/cli/bin/roster castlist session-end' }, { type: 'command', command: '/r/cli/bin/roster mail release' }] }], PostToolUse: gate, PostToolUseFailure: gate, Stop: [{ hooks: [waiting, { type: 'command', command: '/r/cli/bin/roster reply-language check || true' }] }], UserPromptSubmit: [{ hooks: [{ type: 'command', command: '/r/cli/bin/roster mail prompt' }] }] } });
@@ -576,10 +576,10 @@ describe('hook の入力と settings', () => {
   });
 });
 
-describe('Audit の席を起こす命令', () => {
+describe('Audit の担当を起こす命令', () => {
   test('TPM 担当と担当が道具として打つ roster audit start は止める（ROSTER_RAW=1 も効かない）。ほかの roster audit は通す', () => {
     for (const role of [undefined, 'software-engineer', 'devops-engineer', 'auditor'] as const) {
-      expect(ask('roster audit start', role), String(role)).toEqual({ allow: false, reason: expect.stringContaining('Audit の席を起こすのは Product Manager です') as string });
+      expect(ask('roster audit start', role), String(role)).toEqual({ allow: false, reason: expect.stringContaining('Audit の担当を起こすのは Product Manager です') as string });
     }
     for (const command of ['cd /w && /r/cli/bin/roster audit start --model claude-opus-5-5', 'ROSTER_RAW=1 roster audit start', 'sh -c "roster audit start"']) expect(ask(command).allow, command).toBe(false);
     for (const command of ['roster audit begin', 'roster audit begin 7 9', 'echo "roster audit start"', 'grep -rn "roster audit start" docs-site', 'roster roles']) expect(ask(command).allow, command).toBe(true);
@@ -706,7 +706,7 @@ describe('pattern で process に合図を送る命令（台帳 #89・#92）', (
   });
 });
 
-describe('担当の席の素の git push（t-fcp8。監査 audit-2 の R15）', () => {
+describe('担当の素の git push（t-fcp8。監査 audit-2 の R15）', () => {
   const PUSH_HINT = expect.stringContaining('push は roster push で') as string;
   test.each([
     'git push',
@@ -796,7 +796,7 @@ describe('担当の席の素の git push（t-fcp8。監査 audit-2 の R15）', 
     expect(ask(command, 'software-engineer')).toEqual({ allow: true });
   });
 
-  test('役割の無い session（Product Manager の terminal・TPM 担当の席）の push は、既定の branch を的にしなければ止めない', () => {
+  test('役割の無い session（Product Manager の terminal・TPM 担当）の push は、既定の branch を的にしなければ止めない', () => {
     expect(ask('git push origin v1.2.3', undefined)).toEqual({ allow: true });
     expect(ask('pnpm run check; git push origin t-x/impl', undefined)).toEqual({ allow: true });
   });
@@ -982,8 +982,8 @@ describe('merge の直打ち（t-pq5v の段 3）', () => {
     expect(ask('gh alias set m \'pr merge\'', 'auditor')).toEqual({ allow: false, reason: MERGE_HINT });
   });
 
-  test('止めた訳は、TPM 担当の席も同じで、Product Manager の terminal は止めないと言う', () => {
-    expect(ask('gh pr merge 1')).toEqual({ allow: false, reason: expect.stringMatching(/担当の席も TPM 担当の席も同じ.*ROSTER_RAW=1 でも外れません。Product Manager の terminal（hook が無い）は止めません/) as string });
+  test('止めた訳は、TPM 担当も同じで、Product Manager の terminal は止めないと言う', () => {
+    expect(ask('gh pr merge 1')).toEqual({ allow: false, reason: expect.stringMatching(/担当も TPM 担当も同じ.*ROSTER_RAW=1 でも外れません。Product Manager の terminal（hook が無い）は止めません/) as string });
   });
 });
 
@@ -1004,7 +1004,7 @@ describe('役割の有る席の、判定の守りを外す命令（t-pq5v の段
     for (const role of SEATS) expect(ask(command, role), role).toEqual({ allow: false, reason: ALLOW_HINT });
   });
 
-  test('役割の無い session（TPM 担当の席）は roster review allow を打てる', () => {
+  test('役割の無い session（TPM 担当）は roster review allow を打てる', () => {
     expect(ask('roster review allow 3 --note "PM が通した"')).toEqual({ allow: true });
     expect(ask('echo roster review allow 3', 'software-engineer')).toEqual({ allow: true });
   });

@@ -4,7 +4,7 @@
 import type { Context } from './context.ts';
 
 /**
- * 記録の 1 行。start は席を起こした、fresh は新しい文脈になった（席を起こした・/clear した。hook が書く）、begin は監査を始めた、
+ * 記録の 1 行。start は担当を起こした、fresh は新しい文脈になった（担当を起こした・/clear した。hook が書く）、begin は監査を始めた、
  * report は Product Manager へ報告した、decided は Product Manager の決定を TPM 担当に渡した、page-deleted は Auditor の置いたページを消した。
  */
 export type AuditEvent =

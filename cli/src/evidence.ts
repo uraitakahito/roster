@@ -43,7 +43,7 @@ export function recordUnreadableGuardStop(env: NodeJS.ProcessEnv, cwd: string, c
   }
 }
 
-/** レビューの席の、通す側の表に無い命令 1 件（review-guard.jsonl。段 1a は止めずに記録するだけ。t-n4j9）。 */
+/** レビューの担当の、通す側の表に無い命令 1 件（review-guard.jsonl。段 1a は止めずに記録するだけ。t-n4j9）。 */
 export interface ReviewGuardHit {
   at: string
   by: string
@@ -59,7 +59,7 @@ export interface ReviewGuardHit {
   writes: string[]
 }
 
-/** レビューの席の、表に無い命令を review-guard.jsonl に残す（guard.jsonl と分けるのは、止めた件の数に混ぜないため）。 */
+/** レビューの担当の、表に無い命令を review-guard.jsonl に残す（guard.jsonl と分けるのは、止めた件の数に混ぜないため）。 */
 export function recordReviewGuardHit(ctx: Context, hit: Omit<ReviewGuardHit, 'at' | 'by' | 'role'>): void {
   ctx.state.append('review-guard.jsonl', { at: ctx.now().toISOString(), ...actor(ctx.env), ...hit, command: hit.command.slice(0, COMMAND_LIMIT) } satisfies ReviewGuardHit);
 }

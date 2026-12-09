@@ -33,7 +33,7 @@ async function morning(): Promise<World & { texts: string[] }> {
   return { ...w, texts };
 }
 
-/** 送ったメッセージの行（席を起こす時の頼みの行は除く）。 */
+/** 送ったメッセージの行（担当を起こす時の頼みの行は除く）。 */
 const log = (w: World): Sent[] => w.tpm.state.lines<Sent>('log.jsonl').filter(l => l.launch !== true);
 
 describe('送りの記録に、送り手と届く担当を書く', () => {
@@ -59,7 +59,7 @@ describe('送りの記録に、送り手と届く担当を書く', () => {
     await hello(w.tpm, TPM);
     await assign(w.tpm, 't-4q2b', { role: 'software-engineer', title: '直す', brief: BRIEF, wait: 0 });
     await hello(w.role('t-4q2b', 'file:1'));
-    // Staff の席（別の Key・別の居場所）が TPM 担当に聞き、TPM 担当が t-4q2b の担当へ --reply-to を付けて送る
+    // Staff Engineer 担当（別の Key・別の居場所）が TPM 担当に聞き、TPM 担当が t-4q2b の担当へ --reply-to を付けて送る
     writeRole(w.tpm, { ...requireRole(w.tpm, 't-4q2b'), key: 't-4q2b.staff', subject: 't-4q2b', role: 'staff-engineer', title: 'レビュー t-4q2b: 計画', address: 'file:2', launch: 'S1' });
     w.tpm.seats.spawn({ title: 'レビュー t-4q2b: 計画', cwd: w.project, command: 'claude' });
     const staff = as(w.role('t-4q2b.staff', 'file:2'), { ROSTER_LAUNCH: 'S1' });

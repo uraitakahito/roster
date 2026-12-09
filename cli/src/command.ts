@@ -27,7 +27,7 @@ export const REPLY_LANGUAGE = '画面への返事は、誰の・何への返事�
  * --add-dir は後ろの語もまとめて folder として読むので、最初の入力の前に -- を置く。
  * --append-system-prompt で、Claude Code の大本の指示（system prompt）の後ろに、返事の言葉の 1 文（REPLY_LANGUAGE）を足す。--add-dir の前に置く（後ろに置くと folder として読まれる）。
  * launch は、1 行の頭に足す起こしの印（startTpm が castlist を設定した時に渡す。字のまま足す）。
- * mcp は、設定の mcp 欄から組んだ物（担当の席と同じ。run-role.ts の seatMcp）。file があれば --mcp-config を、deny を settings に足す。--add-dir の前に置く。
+ * mcp は、設定の mcp 欄から組んだ物（担当と同じ。run-role.ts の seatMcp）。file があれば --mcp-config を、deny を settings に足す。--add-dir の前に置く。
  */
 export function buildCommand(dir: string, root: string, skillSets: string[], env: NodeJS.ProcessEnv, launch: string[] = [], mcp: SeatMcp = { deny: [] }): string {
   const settings = resolveSettings('tpm', { env });

@@ -1,4 +1,4 @@
-// レビューの頼みと判定の記録（状態の folder の reviews/ に、頼み 1 件 1 file）。課題の担当の roster ask review が頼みと依頼書を（席を起こし直す時は TPM 担当の
+// レビューの頼みと判定の記録（状態の folder の reviews/ に、頼み 1 件 1 file）。課題の担当の roster ask review が頼みと依頼書を（担当を起こし直す時は TPM 担当の
 // roster assign --role staff-engineer も依頼書を）、Staff Engineer 担当の roster report review が判定を足す。どれだけ頼まれ、どう判じられ、どれだけ待ったかを、後から数で言うための物。
 // 台帳と同じく、メッセージの字を持つので、roster を動かす機械の外には写さない。
 import type { Context } from './context.ts';
@@ -29,7 +29,7 @@ export interface Review {
   /** Staff Engineer 担当に渡した依頼書の URL（roster ask review が、頼みから作って置く）。 */
   brief?: string
   /**
-   * 依頼書を渡した席の起こしの id（席の名簿の launch。castlist の無い project と前の版の頼みには無い）。【ask-review】は起こした回の受け箱へ届くので、
+   * 依頼書を渡した担当の起こしの id（席の名簿の launch。castlist の無い project と前の版の頼みには無い）。【ask-review】は起こした回の受け箱へ届くので、
    * 席の今の id と違えば、前の回に渡した頼み（roster review list が見分ける）。
    */
   launch?: string
@@ -44,9 +44,9 @@ export interface Review {
   /** 判定に添えた一言。 */
   summary?: string
   reviewedAt?: string
-  /** 見る者の役割。repo の席の頼みは tech-lead（その課題の Tech Lead 担当が見る）。無ければ Staff Engineer 担当（前の版の頼みも）。 */
+  /** 見る者の役割。repo の担当の頼みは tech-lead（その課題の Tech Lead 担当が見る）。無ければ Staff Engineer 担当（前の版の頼みも）。 */
   reviewer?: 'tech-lead'
-  /** 見る Tech Lead 担当の名簿の Key（reviewer が tech-lead の頼みだけ。頼んだ repo の席を閉じた後も、誰の頼みの列かを引ける）。 */
+  /** 見る Tech Lead 担当の名簿の Key（reviewer が tech-lead の頼みだけ。頼んだ repo の担当を閉じた後も、誰の頼みの列かを引ける）。 */
   lead?: string
   /** 課題の担当が、判定を受けずに TPM 担当に上げた時刻（roster ask tpm --review）。 */
   escalatedAt?: string
@@ -64,7 +64,7 @@ export interface Review {
 
 /** roster review allow の記録。 */
 export interface Allowed {
-  /** 決めた者（役割の無い session の actor の Key。TPM 担当の席では、Key の代わりの字）。 */
+  /** 決めた者（役割の無い session の actor の Key。TPM 担当では、Key の代わりの字）。 */
   by: string
   at: string
   /** 決めたこと。 */
@@ -105,7 +105,7 @@ export function patchReview(ctx: Context, n: number, fields: Partial<Omit<Review
 export const openReviews = (ctx: Context, key: string): Review[] => readReviews(ctx).filter(r => r.key === key && r.verdict === undefined);
 
 /**
- * その Tech Lead 担当が返していない、repo の席の頼み（依頼書にした物）。頼みの lead の欄で引くので、頼んだ席を閉じた後も、
+ * その Tech Lead 担当が返していない、repo の担当の頼み（依頼書にした物）。頼みの lead の欄で引くので、頼んだ担当を閉じた後も、
  * Tech Lead 担当を起こし直した後も引ける（【ask-review】は起こした回の受け箱へ届くので、起こし直した席は受け取らない）。
  */
 export const leadReviews = (ctx: Context, lead: string): Review[] =>
@@ -180,8 +180,8 @@ export function readHead(ctx: Context, key: string, url: string): SeatHead | und
 }
 
 /**
- * 席が出した PR の head と時刻と、書いた席の Key を書く。呼ぶのは、Staff の席の roster review checkout と、
- * roster ask review が席を起こす時の checkout だけ（課題の担当が出した head は、席が見た commit にしない）。
+ * 席が出した PR の head と時刻と、書いた席の Key を書く。呼ぶのは、Staff Engineer 担当の roster review checkout と、
+ * roster ask review が担当を起こす時の checkout だけ（課題の担当が出した head は、席が見た commit にしない）。
  */
 export function recordHead(ctx: Context, key: string, url: string, head: string, by: string): void {
   const pull = pullKey(url);
@@ -207,7 +207,7 @@ function targetName(url: string): string {
 }
 
 /**
- * Staff Engineer 担当の席の題に入れる見る物（target）と、題の下の説明（description）を、依頼書にした頼みから作る。
+ * Staff Engineer 担当の題に入れる見る物（target）と、題の下の説明（description）を、依頼書にした頼みから作る。
  * 頼みが 2 つ以上なら、番号の新しい頼みに `+<残りの数>` を付ける。説明は新しい頼みの見てほしい所（無ければ付けない）。
  */
 export function reviewLabel(asks: Review[]): { target: string, description?: string } {

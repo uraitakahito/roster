@@ -32,7 +32,7 @@ async function started(config: Record<string, unknown> = {}, issue?: string): Pr
   await assign(tpm, 'AI-8', { ...SE, ...(issue === undefined ? {} : { issue }) });
   const se = w.role('AI-8', 'file:1');
   await hello(se);
-  // 返っていないレビューの頼みが 1 つある（席はまだ無い。TPM 担当の roster assign --role staff-engineer は、この形の席を起こす）。
+  // 返っていないレビューの頼みが 1 つある（席はまだ無い。TPM 担当の roster assign --role staff-engineer は、この形の担当を起こす）。
   addReview(tpm, { key: 'AI-8', url: PLAN, by: 'SWE AI-8: 計画と実装' });
   return { ...w, tpm, se };
 }
@@ -53,7 +53,7 @@ const GATE = [{ matcher: 'Bash', hooks: [{ type: 'command', command: '/r/cli/bin
 const MAIL_HOOKS = { PostToolUse: GATE, PostToolUseFailure: GATE, Stop: [{ hooks: [WAITING] }], UserPromptSubmit: [{ hooks: [{ type: 'command', command: '/r/cli/bin/roster mail prompt' }] }] };
 
 describe('名簿の Key', () => {
-  test('Staff の席の Key は <課題の Key>.staff。課題の Key は subject に持つ', () => {
+  test('Staff Engineer 担当の Key は <課題の Key>.staff。課題の Key は subject に持つ', () => {
     expect(staffKey('AI-8')).toBe('AI-8.staff');
     expect(subjectOf({ key: 'AI-8.staff', subject: 'AI-8' })).toBe('AI-8');
     expect(subjectOf({ key: 'AI-8' })).toBe('AI-8');
@@ -61,7 +61,7 @@ describe('名簿の Key', () => {
 });
 
 describe('roster assign --role staff-engineer', () => {
-  test('Staff の席を起こしても、課題の状態は見ない（課題の担当の側で進行中になる）', async () => {
+  test('Staff Engineer 担当を起こしても、課題の状態は見ない（課題の担当の側で進行中になる）', async () => {
     const w = await started({ tracker: 'jira' }, 'AI-8');
     w.calls.length = 0;
     await assign(w.tpm, 'AI-8', STAFF);
@@ -77,7 +77,7 @@ describe('roster assign --role staff-engineer', () => {
     // 課題の担当の行は変わらない
     expect(requireRole(w.tpm, 'AI-8')).toMatchObject({ role: 'software-engineer', address: 'file:1' });
     expect((await roles(w.tpm)).filter(l => l.startsWith('- ')).map(l => l.split('  ').slice(0, 2).join('  '))).toEqual(['- AI-8  SWE AI-8: 計画と実装', '- AI-8.staff  レビュー AI-8: 計画 plan-1']);
-    // Staff の席は紫の帯、課題の担当は緑の帯。見てほしい所の無い頼みは、説明を付けない
+    // Staff Engineer 担当は紫の帯、課題の担当は緑の帯。見てほしい所の無い頼みは、説明を付けない
     expect(w.wire.look('file:2')).toEqual({ title: 'レビュー AI-8: 計画 plan-1', color: 'Purple' });
     expect(w.wire.look('file:1')).toEqual({ title: 'SWE AI-8: 計画と実装', color: 'Green' });
   });
@@ -94,9 +94,9 @@ describe('roster assign --role staff-engineer', () => {
     expect(requireRole(w.tpm, 'AI-8.staff').address).toBe('file:2');
   });
 
-  test('Staff の席の題は命令が作るので、--title は止める（黙って捨てない）', async () => {
+  test('Staff Engineer 担当の題は命令が作るので、--title は止める（黙って捨てない）', async () => {
     const w = await started();
-    await expect(assign(w.tpm, 'AI-8', { ...STAFF, title: 'レビュー' })).rejects.toThrow(/Staff Engineer 担当の席の題は、レビューの頼みから命令が作ります。--title は書かないでください/);
+    await expect(assign(w.tpm, 'AI-8', { ...STAFF, title: 'レビュー' })).rejects.toThrow(/Staff Engineer 担当の題は、レビューの頼みから命令が作ります。--title は書かないでください/);
     expect(w.wire.seats().map(s => s.address)).toEqual(['file:1']);
   });
 
@@ -106,7 +106,7 @@ describe('roster assign --role staff-engineer', () => {
     expect(requireRole(w.tpm, 'AI-8.staff')).toMatchObject({ model: 'claude-fable-5-2', effort: 'max' });
   });
 
-  test('課題の担当が名簿に居なければ止まる。Staff の席の Key を手で書いても止まる', async () => {
+  test('課題の担当が名簿に居なければ止まる。Staff Engineer 担当の Key を手で書いても止まる', async () => {
     const w = await started();
     await expect(assign(w.tpm, 'AI-9', STAFF)).rejects.toThrow(/AI-9 の担当が名簿にいません。Staff Engineer 担当は、課題の担当の隣に起こします/);
     await expect(assign(w.tpm, 'AI-8.staff', STAFF)).rejects.toThrow(/roster assign <課題の Key> --role staff-engineer/);
@@ -136,7 +136,7 @@ describe('roster assign --role staff-engineer', () => {
   });
 });
 
-describe('Staff の席の名乗り', () => {
+describe('Staff Engineer 担当の名乗り', () => {
   test('課題の Key と、名簿の Key を返す', async () => {
     const w = await started();
     await assign(w.tpm, 'AI-8', STAFF);
@@ -151,7 +151,7 @@ describe('Staff の席の名乗り', () => {
 });
 
 describe('roster close', () => {
-  test('課題の席を閉じると、Staff の席も閉じる。Staff の席だけを先に閉じることもできる', async () => {
+  test('課題の担当を閉じると、Staff Engineer 担当も閉じる。Staff Engineer 担当だけを先に閉じることもできる', async () => {
     const w = await reviewed();
     expect(await close(w.tpm, 'AI-8')).toEqual(['閉じた: SWE AI-8: 計画と実装（file:1）', '閉じた: レビュー AI-8: 計画 plan-1（file:2）', `レビューの場所を消した: ${placeDir(w.tpm, 'AI-8')}`]);
     expect(existsSync(placeDir(w.tpm, 'AI-8'))).toBe(false);
@@ -187,14 +187,14 @@ describe('Staff が打たない命令', () => {
     expect(await notify(w.tpm, 'AI-8.staff', { text: 'URL を直した' })).toEqual(['送った: 【notify】→ file:2（相手の手が空いた時に届く。送り直さない）', expect.stringMatching(/^返事の先: 【ask-tpm】見る物が読めない（id [0-9a-f-]+）を付けた$/) as string]);
   });
 
-  test('Staff の席に【dismiss】は送れない（roster close で閉じる）', async () => {
+  test('Staff Engineer 担当に【dismiss】は送れない（roster close で閉じる）', async () => {
     const w = await reviewed();
-    await expect(dismiss(w.tpm, 'AI-8.staff', { handover: false })).rejects.toThrow(/Staff Engineer 担当の席に【dismiss】は送りません。roster close AI-8\.staff で閉じます/);
+    await expect(dismiss(w.tpm, 'AI-8.staff', { handover: false })).rejects.toThrow(/Staff Engineer 担当に【dismiss】は送りません。roster close AI-8\.staff で閉じます/);
     expect(requireRole(w.tpm, 'AI-8.staff').dismissed).toBeUndefined();
   });
 });
 
-describe('Staff の席のページ', () => {
+describe('Staff Engineer 担当のページ', () => {
   test('roster page put は、課題の Key の folder に置く', async () => {
     const w = await reviewed();
     const html = join(realpathSync(mkdtempSync(join(tmpdir(), 'roster-staff-'))), 'r.html');
@@ -215,7 +215,7 @@ describe('castlist の名', () => {
 });
 
 describe('時系列のページ', () => {
-  test('課題の Key で集めると、Staff の席の行も入る。Staff の席の Key でも集められる', async () => {
+  test('課題の Key で集めると、Staff Engineer 担当の行も入る。Staff Engineer 担当の Key でも集められる', async () => {
     const w = await reviewed();
     await askTpm(w.se, { text: '案で迷う', waitingFor: '案' });
     await askTpm(w.staff, { text: '見る物が読めない', waitingFor: '見る物' });

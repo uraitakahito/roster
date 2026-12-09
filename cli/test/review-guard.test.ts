@@ -7,7 +7,7 @@ import { ROLE_NAMES } from '../src/protocol.ts';
 import { checkReviewCommand } from '../src/review-guard.ts';
 import { world } from './helpers.ts';
 
-describe('レビューの席の通す側の表（t-n4j9 の段 1a）', () => {
+describe('レビューの担当の通す側の表（t-n4j9 の段 1a）', () => {
   test.each([
     'roster page path http://127.0.0.1:8801/p/t-x/brief-1.html',
     'roster watch pr https://github.com/o/r/pull/1 --timeout 0',
@@ -114,7 +114,7 @@ describe('レビューの席の通す側の表（t-n4j9 の段 1a）', () => {
   });
 });
 
-describe('roster guard: レビューの席の命令の記録（段 1a は止めない）', () => {
+describe('roster guard: レビューの担当の命令の記録（段 1a は止めない）', () => {
   const staff = (w: ReturnType<typeof world>) => ({ ...w.role('t-x7k2.staff', 'file:9'), env: { ROSTER_KEY: 't-x7k2.staff', ROSTER_ROLE: 'staff-engineer' } });
   const input = (tool: string, command: string, extra: Record<string, unknown> = {}) => JSON.stringify({ tool_name: tool, tool_input: { command }, ...extra });
   const hits = (w: ReturnType<typeof world>): { agent: string, tool: string, command: string, outside: string[] }[] => {

@@ -1,4 +1,4 @@
-// レビューの席（Staff Engineer 担当）の手元の命令を、通す側を並べた表で読む（t-n4j9。監査 audit-2 の R14）。
+// レビューの担当（Staff Engineer 担当）の手元の命令を、通す側を並べた表で読む（t-n4j9。監査 audit-2 の R14）。
 // 席と、その subagent（/code-review の subagent など。guard は subagent の命令にも効く）が、手元で試験・build・script を流さないため。
 // 止める側を並べる表（試験の名の表）だと、表に無い名・script に包んだ試験がすり抜けるので、通す側を並べ、表に無い物はみな当たりにする。
 // 命令は頭を整えない形（scanCommand）で読む: 命令の名の path・頭の代入・前置きの語（env・xargs・time など）を、書いたままの字で見る（review-3 の指摘 3）。
@@ -99,7 +99,7 @@ function outside(words: string[]): string | undefined {
   // for の頭の語の並び（for x in a b）は、命令を動かさない。
   if (name === 'for' || name === 'in' || name === 'case' || name === 'esac') return undefined;
   if (name === 'roster') return args[0] === 'infra' && args[1] === 'run' ? 'roster infra run' : undefined;
-  if (name === 'git') return 'git（レビューの席では素の git を打たない）';
+  if (name === 'git') return 'git（レビューの担当では素の git を打たない）';
   if (name === 'gh') return ghSafe(args) ? undefined : `gh ${args.slice(0, 2).join(' ')}`;
   if (name === 'sed') return sedSafe(args) ? undefined : 'sed（-n の p と s の形のほか）';
   if (name === 'uniq') return args.filter(a => !a.startsWith('-')).length > 1 ? 'uniq の書き出し' : undefined;
@@ -127,7 +127,7 @@ export interface ReviewCheck {
 }
 
 /**
- * レビューの席の命令を、通す側の表に照らす。process の置き換え（`<(…)`・`>(…)`）と、引用しない here-document の中の置き換えは、
+ * レビューの担当の命令を、通す側の表に照らす。process の置き換え（`<(…)`・`>(…)`）と、引用しない here-document の中の置き換えは、
  * 中の命令を拾い切れないので形ごと当たりにする（review-4 の指摘 3）。subshell `( … )` と `$(…)` の中は、分けた命令として表で読む。
  */
 export function checkReviewCommand(command: string): ReviewCheck {

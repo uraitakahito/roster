@@ -219,7 +219,7 @@ describe('席に付ける hook（guardSettings）', () => {
     expect(h.PostToolUse).toEqual(h.PostToolUseFailure);
     expect(h.Stop).toEqual([{ hooks: [waiting] }]);
     expect(h.UserPromptSubmit).toEqual([{ hooks: [{ type: 'command', command: `${BIN} mail prompt` }] }]);
-    // TPM 担当の席（役割なし）・担当の席にも同じ hook が付く。
+    // TPM 担当（役割なし）・担当にも同じ hook が付く。
     expect(hooks(guardSettings(BIN)).SessionStart?.[0]?.hooks.map(c => c.command)).toEqual([`${BIN} castlist session-start`, `${BIN} mail claim`, `${BIN} mail wait`]);
     for (const settings of [guardSettings(BIN), guardSettings(BIN, 'auditor'), guardSettings(BIN, 'software-engineer')]) expect(settings).not.toContain('returned check');
     expect(claudeArgs(record, '/r')[1]).toBe(guardSettings(BIN, 'software-engineer'));

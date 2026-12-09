@@ -1,4 +1,4 @@
-// TPM 担当の側の片付け（渡せない・期限切れ・席を閉じる・名簿に無い取り口）と、roster inbox の NATS の形の試験。
+// TPM 担当の側の片付け（渡せない・期限切れ・担当を閉じる・名簿に無い取り口）と、roster inbox の NATS の形の試験。
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
@@ -109,8 +109,8 @@ describe('届かないまま期限で消えた物（T3）', () => {
   });
 });
 
-describe('席を閉じる時・名簿に無い取り口（N1）', () => {
-  test('roster close は、その受け手の取り口と残りを消し、残っていた物を「期限切れ（席を閉じた）」と記録して写す', async () => {
+describe('担当を閉じる時・名簿に無い取り口（N1）', () => {
+  test('roster close は、その受け手の取り口と残りを消し、残っていた物を「期限切れ（担当を閉じた）」と記録して写す', async () => {
     const w = await natsWorld();
     claim(w, w.se, 200);
     await notify(w.tpm, 't-x7k2', { text: '閉じる前に届かなかった物' });
@@ -118,7 +118,7 @@ describe('席を閉じる時・名簿に無い取り口（N1）', () => {
     await (await w.se.mailroom()).counts('t-x7k2');
     expect(w.office.consumers.has('t-x7k2')).toBe(true);
     const out = await close(w.tpm, 't-x7k2');
-    expect(out.filter(l => l.startsWith('期限切れ'))).toEqual([`期限切れ（席を閉じた）: 【notify】Technical Program Manager → t-x7k2（2026-11-20T12:00:00.000Z に送った。id ${id}。届かないまま、受け手の取り口を片付けた。要る中身なら、送り直す）`]);
+    expect(out.filter(l => l.startsWith('期限切れ'))).toEqual([`期限切れ（担当を閉じた）: 【notify】Technical Program Manager → t-x7k2（2026-11-20T12:00:00.000Z に送った。id ${id}。届かないまま、受け手の取り口を片付けた。要る中身なら、送り直す）`]);
     expect(w.office.work).toEqual([]);
     expect(w.office.consumers.has('t-x7k2')).toBe(false);
     expect(readClaim(w.tpm, 't-x7k2')).toBeUndefined();
@@ -154,7 +154,7 @@ describe('席を閉じる時・名簿に無い取り口（N1）', () => {
     await room.put({ id: 'ghost-1', from: 'Technical Program Manager', to: 't-gone__L0', text: '【notify】前の席宛て' });
     const out = await hello(w.tpm, TPM);
     expect(out.filter(l => /取り口|期限切れ/.test(l))).toEqual([
-      '期限切れ（席を閉じた）: 【notify】Technical Program Manager → t-gone__L0（2026-11-20T12:00:00.000Z に送った。id ghost-1。届かないまま、受け手の取り口を片付けた。要る中身なら、送り直す）',
+      '期限切れ（担当を閉じた）: 【notify】Technical Program Manager → t-gone__L0（2026-11-20T12:00:00.000Z に送った。id ghost-1。届かないまま、受け手の取り口を片付けた。要る中身なら、送り直す）',
       '名簿に無い受け手の取り口を片付けた: t-gone__L0（残っていた物 1 通）',
     ]);
     expect([...w.office.consumers].sort()).toEqual(['t-x7k2', 'tpm']);
@@ -237,7 +237,7 @@ describe('roster mail left（NATS に残っている物を見る）', () => {
     expect(await mailLeft(w.tpm)).toEqual(expected);
   });
 
-  test('NATS が応えなければ、そう出す。担当の席からは打てない', async () => {
+  test('NATS が応えなければ、そう出す。担当からは打てない', async () => {
     const w = await natsWorld();
     expect(await mailLeft(down(w.tpm))).toEqual([expect.stringMatching(/^メッセージキューが応えません（.*）。残りは分かりません$/) as string]);
     await expect(mailLeft(w.se)).rejects.toThrow(/roster mail left は TPM 担当の命令です/);

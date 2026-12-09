@@ -196,7 +196,7 @@ describe('許した席にだけ渡す MCP の server（optIn）と、守る file
     const w = world(config);
     await expect(assign(w.tpm, 't-x7k2', { ...SE, mcp: ['om'] })).rejects.toThrow('--mcp に書けるのは、設定の mcp 欄で optIn の server だけです: om（今の optIn: om-write）');
     await expect(assign(w.tpm, 't-x7k2', { ...SE, mcp: ['nope'] })).rejects.toThrow(/optIn の server だけです: nope/);
-    await expect(assign(w.tpm, 't-x7k2', { ...SE, role: 'staff-engineer', mcp: ['om-write'] })).rejects.toThrow(/--mcp は、課題の担当の席/);
+    await expect(assign(w.tpm, 't-x7k2', { ...SE, role: 'staff-engineer', mcp: ['om-write'] })).rejects.toThrow(/--mcp は、課題の担当/);
     const lines = await assign(w.tpm, 't-x7k2', { ...SE, mcp: ['om-write'] });
     expect(lines).toContain('書く MCP: om-write（許した。この席にだけ渡す）');
     expect(requireRole(w.tpm, 't-x7k2').mcp).toEqual(['om-write']);
@@ -388,7 +388,7 @@ describe('castlist が止まっている時', () => {
     expect(readRole(w.tpm, 't-x7k2')).toBeUndefined();
   });
 
-  test('roster audit start は席を起こさない', async () => {
+  test('roster audit start は担当を起こさない', async () => {
     const w = world({ castlist: dead });
     w.answers.set('container inspect castlist.box', { status: 1, stdout: '', stderr: '' });
     w.answers.set('container inspect castlist', { status: 1, stdout: '', stderr: '' });
@@ -495,7 +495,7 @@ describe('名の決まり', () => {
   });
 });
 
-describe('課題の担当が roster ask review で起こした Staff Engineer 担当の席', () => {
+describe('課題の担当が roster ask review で起こした Staff Engineer 担当', () => {
   test('起こした者（launchedBy）は、課題の担当の session（TPM 担当ではない）', async () => {
     const { w } = await launched();
     const se = { ...seat(w, 't-x7k2', SID), root: staffRoot() };
@@ -507,7 +507,7 @@ describe('課題の担当が roster ask review で起こした Staff Engineer �
     expect(staff.launchedBy).toBe(`claude.session:${SID}`);
   });
 
-  test('頼みは、渡した席の起こしの id を持つ。席が落ちて起こし直すと、返っていない頼みは新しい回の id になり「席が見ている」（t-9tac。review-1 の指摘 4）', async () => {
+  test('頼みは、渡した担当の起こしの id を持つ。席が落ちて起こし直すと、返っていない頼みは新しい回の id になり「席が見ている」（t-9tac。review-1 の指摘 4）', async () => {
     const { w } = await launched();
     const se = { ...seat(w, 't-x7k2', SID), root: staffRoot() };
     await sessionStart(se, startInput('startup', SID));
@@ -778,7 +778,7 @@ describe('hook の settings', () => {
     ['Software Engineer 担当', 'software-engineer', ['/r/cli/bin/roster mail wait']],
     ['Staff Engineer 担当', 'staff-engineer', ['/r/cli/bin/roster mail wait']],
     ['Auditor', 'auditor', ['/r/cli/bin/roster mail wait']],
-  ])('%s: 手を止める時の hook（返事の言葉を数えるのは TPM 担当の席だけ）', (_label, role, commands) => {
+  ])('%s: 手を止める時の hook（返事の言葉を数えるのは TPM 担当だけ）', (_label, role, commands) => {
     expect(hooks(role).Stop?.flatMap(g => g.hooks.map(x => x.command))).toEqual(commands);
   });
 

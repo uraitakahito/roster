@@ -1,5 +1,5 @@
 // 名指した PR が、打った担当の物かを確かめる（t-6ruy）。番号の書き違いで、別の課題の PR にレビューを頼み・見張りを起こした台帳 #759・#808・#848・#849・#868 の形を止め、
-// 正しく別の物を名指す形（repo の席・作り直された Dependabot の PR・TPM 担当・--not-mine）は止めない。
+// 正しく別の物を名指す形（repo の担当・作り直された Dependabot の PR・TPM 担当・--not-mine）は止めない。
 import { describe, expect, test } from 'vitest';
 import { reportDocFix, reportMerged } from '../src/commands/messages.ts';
 import { prMerge } from '../src/commands/pr.ts';
@@ -42,7 +42,7 @@ describe('judgeOwnPr（台帳の取り違え）', () => {
     expect(judgeOwnPr(SE('AI-4'), repo('r', 1), pr(1, 'ai-40/x'))).toMatch(/別の課題/);
   });
 
-  test('repo の席（<課題>.<名>）は、親の課題の Key の branch も自分の物', () => {
+  test('repo の担当（<課題>.<名>）は、親の課題の Key の branch も自分の物', () => {
     const seat: PrActor = { key: 'AI-36.pagetray', role: 'software-engineer' };
     expect(judgeOwnPr(seat, repo('pagetray', 9), pr(9, 'ai-36/send'))).toBeUndefined();
     expect(judgeOwnPr(seat, repo('pagetray', 9), pr(9, 'ai-36.pagetray/send'))).toBeUndefined();
@@ -118,7 +118,7 @@ describe('assertOwnPr（gh で読んで止める）', () => {
     expect(() => assertOwnPr(w.se, URL366, { want: 'OPEN', command: 'x', notMine: ' ' })).toThrow(TpmError);
   });
 
-  test('止めない: TPM 担当（担当の席でない）・Staff Engineer 担当・PR を読めない・branch の名が返らない', () => {
+  test('止めない: TPM 担当（担当でない）・Staff Engineer 担当・PR を読めない・branch の名が返らない', () => {
     const w = seated();
     expect(assertOwnPr(w.tpm, URL366, { want: 'OPEN', command: 'x' })).toEqual([]);
     expect(assertOwnPr(seated('staff-engineer').se, URL366, { want: 'OPEN', command: 'x' })).toEqual([]);

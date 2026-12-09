@@ -1,4 +1,4 @@
-// 席を起こす道を、通しで流す試験（t-3sew・監査 3 の R17 の勧告 (c)。roster#394 の後に新しい席が 20 分起きなかった件: 台帳 #1039・#1041）。
+// 担当を起こす道を、通しで流す試験（t-3sew・監査 3 の R17 の勧告 (c)。roster#394 の後に新しい席が 20 分起きなかった件: 台帳 #1039・#1041）。
 // 本物の cli/bin/roster で TPM 担当が名乗り、roster assign で席を 1 つ起こす。file の連携が記録した起動の命令（roster run-role …）を、
 // PATH の頭に置いた偽の claude（fixtures/fake-claude.ts）で動かす。偽の claude は、渡された hook を Claude Code の順で動かし、
 // hook を 1 つ動かすたびに --mcp-config の file が在ることを見て、roster hello を Bash の命令として guard を通して打つ。
@@ -173,7 +173,7 @@ async function launchSeat(r: Rig): Promise<{ assign: Done, seat: Done, report: {
   return { assign: { status, stdout, stderr }, seat, report };
 }
 
-describe('席を起こす道を通しで流す（t-3sew）', () => {
+describe('担当を起こす道を通しで流す（t-3sew）', () => {
   let r: Rig;
   beforeAll(async () => {
     r = await rig();

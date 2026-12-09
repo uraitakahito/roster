@@ -52,7 +52,7 @@ describe('roster time', () => {
     expect(time(w.tpm, 't-x7k2', { gapMinutes: 20 })[3]).toBe('長い空き（どの席の記録も 20 分以上動かなかった間）: 2 回・合わせて 5.5 時間');
   });
 
-  test('分けた課題は、repo の席を束ねる。重なった作業中は 1 度だけ数える', () => {
+  test('分けた課題は、repo の担当を束ねる。重なった作業中は 1 度だけ数える', () => {
     const w = world();
     noteRepoSeat(w.tpm, 'AI-36', 'AI-36.pagetray');
     noteRepoSeat(w.tpm, 'AI-36', 'AI-36.castlist');
@@ -62,7 +62,7 @@ describe('roster time', () => {
     waited(w.tpm, '11:00', 'AI-36.castlist', '回答待ち(Lead): 欄の名');
     waited(w.tpm, '11:30', 'AI-36.pagetray', '回答待ち(Lead): 次の依頼');
     waited(w.tpm, '11:30', 'AI-36', '回答待ち(TPM): 次の依頼', 'tech-lead');
-    // 点を含む別の課題は入らない（repo の席は、起こした時の控えで見分ける）。
+    // 点を含む別の課題は入らない（repo の担当は、起こした時の控えで見分ける）。
     waited(w.tpm, '10:00', 'AI-36.other', '作業中: 別の課題');
     const out = time(w.tpm, 'AI-36');
     expect(out[0]).toBe('AI-36 の時間の分け（2026-11-20T10:00Z 〜 2026-11-20T11:30Z。席 3 つ。最後の記録: 状態の移り（AI-36））');
@@ -92,7 +92,7 @@ describe('roster time', () => {
     waited(w.tpm, '10:00', 't-x7k2.staff', '回答待ち(レビュー): 次の頼み', 'staff-engineer');
     waited(w.tpm, '11:00', 't-x7k2', '回答待ち(TPM): workspace を閉じる');
     w.tpm.state.append('log.jsonl', { at: at('11:00'), key: 't-x7k2', heading: 'end', from: 'SWE t-x7k2: 題', to: 'file:tpm', text: '【end】x', id: 'm1', sender: { key: 't-x7k2' } });
-    // 3 時間後に、TPM 担当が Staff の席へ 1 通送った（課題の最後の記録）。
+    // 3 時間後に、TPM 担当が Staff Engineer 担当へ 1 通送った（課題の最後の記録）。
     w.tpm.state.append('log.jsonl', { at: at('14:00'), key: 't-x7k2.staff', heading: 'notify', from: 'Technical Program Manager', to: 'file:2', text: '【notify】x', id: 'm2', sender: { key: 'tpm' } });
     const out = time(w.tpm, 't-x7k2');
     expect(out.slice(4, 6)).toEqual([
@@ -123,12 +123,12 @@ describe('roster time', () => {
     expect(out.at(-1)).toBe('- AI-45（Software Engineer）  作業中 2.0 時間・レビュー待ち 1.5 時間');
   });
 
-  test('repo の席が【end】を送った後（席を閉じる待ち）と、その間にメッセージキューの止まりの字に替わった間は、数えない', () => {
+  test('repo の担当が【end】を送った後（担当を閉じる待ち）と、その間にメッセージキューの止まりの字に替わった間は、数えない', () => {
     const w = world();
     noteRepoSeat(w.tpm, 'AI-36', 'AI-36.pagetray');
     waited(w.tpm, '10:00', 'AI-36', '作業中: 計画', 'tech-lead');
     waited(w.tpm, '10:00', 'AI-36.pagetray', '作業中: server');
-    waited(w.tpm, '11:00', 'AI-36.pagetray', '回答待ち(Lead): 席を閉じる');
+    waited(w.tpm, '11:00', 'AI-36.pagetray', '回答待ち(Lead): 担当を閉じる');
     w.tpm.state.append('log.jsonl', { at: at('11:00'), key: 'AI-36.pagetray', heading: 'end', from: 'SWE AI-36 pagetray: 題', to: 'file:1', text: '【end】x', id: 'm1', sender: { key: 'AI-36.pagetray' } });
     waited(w.tpm, '11:30', 'AI-36.pagetray', 'メッセージキューが応えません');
     waited(w.tpm, '13:00', 'AI-36', '回答待ち(TPM): 次の依頼', 'tech-lead');

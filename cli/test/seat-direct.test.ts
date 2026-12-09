@@ -1,5 +1,5 @@
-// Tech Lead 担当と repo の席が、じかに話す道（AI-45 の段 3）。repo の席の成果・merge の知らせ・片付けの終わり・問いは Tech Lead 担当へ、
-// Tech Lead 担当の依頼書・知らせ・片付けの指示は repo の席へ届く。思わぬ出来事・共有の環境の頼み・相談は、TPM 担当へ届く。
+// Tech Lead 担当と repo の担当が、じかに話す道（AI-45 の段 3）。repo の担当の成果・merge の知らせ・片付けの終わり・問いは Tech Lead 担当へ、
+// Tech Lead 担当の依頼書・知らせ・片付けの指示は repo の担当へ届く。思わぬ出来事・共有の環境の頼み・相談は、TPM 担当へ届く。
 import { describe, expect, test } from 'vitest';
 import { askDevops, askLead, askTpm, reportDone, reportEnd, reportIncident, reportMerged, type DoneOptions } from '../src/commands/messages.ts';
 import { hello } from '../src/commands/role-side.ts';
@@ -15,7 +15,7 @@ const PR = 'https://github.com/o/pagetray/pull/7';
 
 type Ctx = World['tpm'];
 
-/** Tech Lead 担当（AI-36・file:1）と、名乗った repo の席 pagetray（file:2）。 */
+/** Tech Lead 担当（AI-36・file:1）と、名乗った repo の担当 pagetray（file:2）。 */
 async function split(): Promise<World & { lead: Ctx, seat: Ctx, texts: (address: string) => string[] }> {
   const w = world();
   await hello(w.tpm);
@@ -28,7 +28,7 @@ async function split(): Promise<World & { lead: Ctx, seat: Ctx, texts: (address:
   return { ...w, lead, seat, texts: address => w.posted(address).map(m => m.text) };
 }
 
-describe('repo の席から上へ（Tech Lead 担当へ届く物）', () => {
+describe('repo の担当から上へ（Tech Lead 担当へ届く物）', () => {
   test('成果（【done】）・merge の知らせ（【merged】）は Tech Lead 担当へ届く。TPM 担当へは届かない。状態は 回答待ち(Lead)', async () => {
     const w = await split();
     const out = await reportDone(w.seat, DONE);
@@ -40,20 +40,20 @@ describe('repo の席から上へ（Tech Lead 担当へ届く物）', () => {
     expect(w.wire.status('file:2')?.wait).toBe('回答待ち(Lead): 次の依頼');
   });
 
-  test('思わぬ出来事・共有の環境の頼み・相談は、repo の席からも TPM 担当へ届く', async () => {
+  test('思わぬ出来事・共有の環境の頼み・相談は、repo の担当からも TPM 担当へ届く', async () => {
     const w = await split();
     await reportIncident(w.seat, { text: '行き違い', type: 'reliability', tags: [], severe: false });
     await askDevops(w.seat, { what: 'builder', why: '落ちた', urgent: false });
-    await askTpm(w.seat, { text: 'Tech Lead 担当の席が応えない', waitingFor: '答え' });
+    await askTpm(w.seat, { text: 'Tech Lead 担当が応えない', waitingFor: '答え' });
     expect(w.texts('file:tpm').map(t => /^【([^】]+)】/.exec(t)?.[1])).toEqual(['incident', 'ask-devops', 'ask-tpm']);
     expect(w.texts('file:1')).toEqual([]);
   });
 
-  test('問い（roster ask lead）は Tech Lead 担当へ届き、状態が 回答待ち(Lead) になる。repo の席でない担当は打てない', async () => {
+  test('問い（roster ask lead）は Tech Lead 担当へ届き、状態が 回答待ち(Lead) になる。repo の担当でない担当は打てない', async () => {
     const w = await split();
     expect(await askLead(w.seat, { text: '境の取り決めの欄の名は？', waitingFor: '欄の名' })).toEqual(['送った: 【ask-lead】→ file:1（相手の手が空いた時に届く。送り直さない）', '状態: 回答待ち(Lead): 欄の名']);
     expect(w.texts('file:1')).toEqual(['【ask-lead】境の取り決めの欄の名は？']);
-    await expect(askLead(w.lead, { text: 'x', waitingFor: 'y' })).rejects.toThrow(/^roster ask lead は、Tech Lead 担当が起こした repo の席が打ちます/);
+    await expect(askLead(w.lead, { text: 'x', waitingFor: 'y' })).rejects.toThrow(/^roster ask lead は、Tech Lead 担当が起こした repo の担当が打ちます/);
   });
 
   test('2 度送りは、Tech Lead 担当の宛先で止まる', async () => {
@@ -63,18 +63,18 @@ describe('repo の席から上へ（Tech Lead 担当へ届く物）', () => {
     expect(w.texts('file:1')).toHaveLength(1);
   });
 
-  test('TPM 担当の宛先が無くても、repo の席の成果は Tech Lead 担当へ送れる', async () => {
+  test('TPM 担当の宛先が無くても、repo の担当の成果は Tech Lead 担当へ送れる', async () => {
     const w = await split();
     w.tpm.state.remove('tpm.jsonc');
     expect((await reportDone(w.seat, DONE))[0]).toMatch(/^送った: 【done】→ file:1/);
   });
 
-  test('Tech Lead 担当の席が無ければ、送らず・記録も書かずに止まる（TPM 担当への相談を案内する）', async () => {
+  test('Tech Lead 担当が無ければ、送らず・記録も書かずに止まる（TPM 担当への相談を案内する）', async () => {
     const w = await split();
     w.wire.close('file:1');
-    await expect(reportDone(w.seat, DONE)).rejects.toThrow(/^AI-36 の Tech Lead 担当の席がありません。送っていません・記録も書いていません。roster ask tpm で TPM 担当に知らせてください/);
-    await expect(askLead(w.seat, { text: 'x', waitingFor: 'y' })).rejects.toThrow(/Tech Lead 担当の席がありません/);
-    expect((await askTpm(w.seat, { text: 'Tech Lead 担当の席が無い', waitingFor: '答え' }))[0]).toMatch(/^送った: 【ask-tpm】→ file:tpm/);
+    await expect(reportDone(w.seat, DONE)).rejects.toThrow(/^AI-36 の Tech Lead 担当がありません。送っていません・記録も書いていません。roster ask tpm で TPM 担当に知らせてください/);
+    await expect(askLead(w.seat, { text: 'x', waitingFor: 'y' })).rejects.toThrow(/Tech Lead 担当がありません/);
+    expect((await askTpm(w.seat, { text: 'Tech Lead 担当が無い', waitingFor: '答え' }))[0]).toMatch(/^送った: 【ask-tpm】→ file:tpm/);
   });
 });
 
@@ -90,7 +90,7 @@ describe('Tech Lead 担当から下へ（roster seat brief・notify・dismiss）
     expect(readRole(w.tpm, 'AI-36.pagetray')?.brief).toBe(BRIEF2);
   });
 
-  test('repo の席の【done】は、Tech Lead 担当の渡した依頼書を、古い順に 1 つずつ済ませる', async () => {
+  test('repo の担当の【done】は、Tech Lead 担当の渡した依頼書を、古い順に 1 つずつ済ませる', async () => {
     const w = await split();
     await seatBrief(w.lead, 'pagetray', { brief: BRIEF2, after: true });
     await reportDone(w.seat, DONE);
@@ -111,20 +111,20 @@ describe('Tech Lead 担当から下へ（roster seat brief・notify・dismiss）
     expect((await seatDismiss(w.lead, 'pagetray', {}))[0]).toMatch(/^送った: 【dismiss】/);
   });
 
-  test('知らせ（【notify】）と、片付け: 【dismiss】→ repo の席の【end】が Tech Lead 担当へ → roster seat close', async () => {
+  test('知らせ（【notify】）と、片付け: 【dismiss】→ repo の担当の【end】が Tech Lead 担当へ → roster seat close', async () => {
     const w = await split();
     await reportDone(w.seat, DONE);
     expect(await seatNotify(w.lead, 'pagetray', { text: '欄の名は actorRef' })).toEqual(['送った: 【notify】→ file:2（相手の手が空いた時に届く。送り直さない）']);
     await seatDismiss(w.lead, 'pagetray', {});
     expect(w.posted('file:2').map(m => m.text)).toEqual(['【notify】欄の名は actorRef', '【dismiss】この席の仕事に続きは無い。worktree を片付けて【end】を返す（課題は済みにならない。済みにするのは Tech Lead 担当の片付けの時）。']);
     const ended = await reportEnd(w.seat, { prs: [], removed: [], left: 'なし' });
-    expect(ended.at(-1)).toBe('状態: 回答待ち(Lead): 席を閉じる（居場所は自分で閉じない）');
+    expect(ended.at(-1)).toBe('状態: 回答待ち(Lead): 担当を閉じる（居場所は自分で閉じない）');
     expect(w.texts('file:1').at(-1)).toBe('【end】成果: なし／merge した PR: なし／消した worktree: なし／残っている物: なし');
     expect(w.texts('file:tpm')).toEqual([]);
     expect(await seatClose(w.lead, 'pagetray')).toEqual(['閉じた: SWE AI-36 pagetray: 課題（file:2）']);
   });
 
-  test('送る前の検査は、Tech Lead 担当でも効く: repo の席からまだ読んでいない物があれば、1 度止まる', async () => {
+  test('送る前の検査は、Tech Lead 担当でも効く: repo の担当からまだ読んでいない物があれば、1 度止まる', async () => {
     const w = await split();
     w.hold('file:1');
     await reportDone(w.seat, DONE);
@@ -164,7 +164,7 @@ describe('Tech Lead 担当から下へ（roster seat brief・notify・dismiss）
     expect(rows().findLast(l => l.heading === 'notify')?.replyTo).toBe(asked);
   });
 
-  test('席を起こす時の依頼書は、印の行で残り（送り手は Tech Lead 担当）、席の最初の【done】がそれを先にする', async () => {
+  test('担当を起こす時の依頼書は、印の行で残り（送り手は Tech Lead 担当）、席の最初の【done】がそれを先にする', async () => {
     const w = await split();
     const rows = (): { id: string, heading: string, key: string, from: string, launch?: true, replyTo?: string, sender?: { key: string } }[] => w.tpm.state.lines('log.jsonl');
     const launched = rows().find(l => l.launch === true && l.key === 'AI-36.pagetray');
@@ -184,7 +184,7 @@ describe('Tech Lead 担当から下へ（roster seat brief・notify・dismiss）
     expect(events.filter(e => e.seat === 'tpm').map(e => e.what.slice(0, 7))).toEqual(['【brief】']);
   });
 
-  test('断る: 自分の課題の repo の席でない相手・Tech Lead 担当でない者', async () => {
+  test('断る: 自分の課題の repo の担当でない相手・Tech Lead 担当でない者', async () => {
     const w = await split();
     await expect(seatBrief(w.lead, 'castlist', { brief: BRIEF2 })).rejects.toThrow(/^AI-36\.castlist の席が名簿にいません/);
     await expect(seatNotify(w.seat, 'pagetray', { text: 'x' })).rejects.toThrow(/^roster seat notify は Tech Lead 担当が打ちます/);

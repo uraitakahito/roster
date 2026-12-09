@@ -1,6 +1,6 @@
 // 返事の先（Sent の replyTo）を、返事を送る命令が自分で引いて付ける（t-sf5x 段 1）。
 // 旗（--reply-to）を打った時にだけ付く作りでは、返事の 96% に先が無かった。頼みは送った記録（log.jsonl）と頼みの記録（reviews/）から引く。
-// 席を起こす時の頼み（最初の依頼書・Staff Engineer 担当の席を起こす時のレビューの頼み）は、メッセージとしては送らず、印（launch）の行で残す（段 2）。
+// 担当を起こす時の頼み（最初の依頼書・Staff Engineer 担当を起こす時のレビューの頼み）は、メッセージとしては送らず、印（launch）の行で残す（段 2）。
 // legacy は、行を書く前の版で起こした席の形（行が無い）。読み方（数えを崩さない・id を借りる）は、その形に行を手で足して見る。
 import { mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -45,12 +45,12 @@ async function started(): Promise<Seats> {
 }
 
 const log = (w: World): Sent[] => w.tpm.state.lines<Sent>('log.jsonl');
-/** 見出しごとの、送った行（古い順。席を起こす時の頼みの行は除く）。 */
+/** 見出しごとの、送った行（古い順。担当を起こす時の頼みの行は除く）。 */
 const rows = (w: World, heading: HeadingId): Sent[] => log(w).filter(l => l.heading === heading && l.launch !== true);
-/** 席を起こす時の頼みの行（古い順）。 */
+/** 担当を起こす時の頼みの行（古い順）。 */
 const launches = (w: World, heading: HeadingId): Sent[] => log(w).filter(l => l.heading === heading && l.launch === true);
 
-/** 行を書く前の版で起こした席の形: started から、席を起こす時の頼みの行を除いた世界。 */
+/** 行を書く前の版で起こした席の形: started から、担当を起こす時の頼みの行を除いた世界。 */
 async function legacy(): Promise<Seats> {
   const w = await started();
   writeFileSync(join(w.tpm.state.dir, 'log.jsonl'), log(w).filter(l => l.launch !== true).map(l => `${JSON.stringify(l)}\n`).join(''));
@@ -63,7 +63,7 @@ function idOf(row: Sent | undefined): string {
   return row.id;
 }
 
-/** 席を起こす時の頼みの行（段 2 が書く形）を、送った記録に足す。 */
+/** 担当を起こす時の頼みの行（段 2 が書く形）を、送った記録に足す。 */
 function launchRow(w: World, id: string, url: string = BRIEF): void {
   w.tpm.state.append('log.jsonl', { at: '2026-11-20T11:59:00.000Z', key: KEY, heading: 'brief', from: TPM_TITLE, to: 'file:1', text: `【brief】${url}`, id, carrier: 'launch', launch: true } satisfies Sent);
 }
@@ -78,7 +78,7 @@ describe('見出しの表の役（turn）', () => {
 });
 
 describe('【done】の返事の先は、済ませる依頼書', () => {
-  test('最初の依頼書の【done】は、席を起こす時の頼みの行を先にする。続きの依頼書の【done】は、その【brief】を先にする', async () => {
+  test('最初の依頼書の【done】は、担当を起こす時の頼みの行を先にする。続きの依頼書の【done】は、その【brief】を先にする', async () => {
     const w = await started();
     const [first] = launches(w, 'brief');
     expect(first).toMatchObject({ key: KEY, to: 'file:1', from: TPM_TITLE, carrier: 'launch', launch: true, recipient: { key: KEY } });
@@ -131,7 +131,7 @@ describe('【done】の返事の先は、済ませる依頼書', () => {
   });
 });
 
-describe('席を起こす時の頼みの行（launch）の読み方（行を書く側が無くても、数えが合う）', () => {
+describe('担当を起こす時の頼みの行（launch）の読み方（行を書く側が無くても、数えが合う）', () => {
   test('最初の依頼書は 1 つだけ数える（行と名簿の firstBrief で 2 つにしない）。行の id が、最初の【done】の先になる', async () => {
     const w = await legacy();
     launchRow(w, 'launch-1');
@@ -168,7 +168,7 @@ describe('席を起こす時の頼みの行（launch）の読み方（行を書�
     expect(await assign(w.tpm, KEY, { role: 'software-engineer', brief: BRIEF, wait: 0 })).toEqual(['送った: 【brief】→ file:1（相手の手が空いた時に届く。送り直さない）']);
   });
 
-  test('Staff Engineer 担当の席を起こす時の頼みの行（【ask-review】）も積まない: 開いている頼みは 1 つで、【review】1 つで済む', async () => {
+  test('Staff Engineer 担当を起こす時の頼みの行（【ask-review】）も積まない: 開いている頼みは 1 つで、【review】1 つで済む', async () => {
     const w = await legacy();
     const plan = await w.put(w.se, 'plan');
     await askReview(w.se, { url: plan, wait: 0 });
@@ -185,13 +185,13 @@ describe('席を起こす時の頼みの行（launch）の読み方（行を書�
   });
 });
 
-describe('席を起こす時の頼みの行（launch）を、記録を読む命令が読む', () => {
+describe('担当を起こす時の頼みの行（launch）を、記録を読む命令が読む', () => {
   test('時系列は、行を「起こす時に渡した頼み」と出す（届いた時刻を「分からない」にしない）。時間の分けは、行が在っても数えられる', async () => {
     const w = await legacy();
     launchRow(w, 'launch-1');
     await reportDone(w.se, { ...DONE, summary: '1 つ目' });
     const row = collect(w.tpm, KEY).find(e => e.what.includes('id launch-1'));
-    expect(row?.notes).toEqual(['席を起こす時の依頼書で渡した頼み（メッセージとしては送っていない）']);
+    expect(row?.notes).toEqual(['担当を起こす時の依頼書で渡した頼み（メッセージとしては送っていない）']);
     expect(collect(w.tpm, KEY).find(e => e.what.startsWith('【done】'))?.notes).toContain('返事の先: launch-1');
     expect(time(w.tpm, KEY).join('\n')).toMatch(/作業中/);
   });
@@ -254,7 +254,7 @@ describe('頼みが前の頼みを閉じる時も、先を付ける', () => {
 });
 
 describe('【review】の返事の先は、頼みを渡した【ask-review】', () => {
-  test('席を起こした時の頼みは、印の行で残り、最初の判定がそれを先にする。席が居る時の頼みは、送った id を頼みの記録に書き、判定がそれを先にする', async () => {
+  test('担当を起こした時の頼みは、印の行で残り、最初の判定がそれを先にする。席が居る時の頼みは、送った id を頼みの記録に書き、判定がそれを先にする', async () => {
     const w = await started();
     const plan = await w.put(w.se, 'plan');
     await askReview(w.se, { url: plan, wait: 0 });
@@ -276,7 +276,7 @@ describe('【review】の返事の先は、頼みを渡した【ask-review】', 
   });
 });
 
-describe('返っていない頼みのまま、Staff Engineer 担当の席を起こし直す', () => {
+describe('返っていない頼みのまま、Staff Engineer 担当を起こし直す', () => {
   test('新しい行が、元の頼みを返事の先に持ち（元の頼みは残らない）、判定は新しい行に返る。TPM 担当が起こし直しても、送り手は課題の担当', async () => {
     const w = await started();
     const plan = await w.put(w.se, 'plan');
@@ -284,7 +284,7 @@ describe('返っていない頼みのまま、Staff Engineer 担当の席を起�
     const staff = w.staffAt('file:2');
     await hello(staff);
     const [first] = launches(w, 'ask-review');
-    // 判定が返る前に、TPM 担当が席を閉じて起こし直す。
+    // 判定が返る前に、TPM 担当が担当を閉じて起こし直す。
     await close(w.tpm, `${KEY}.staff`);
     await assign(w.tpm, KEY, { role: 'staff-engineer', wait: 0 });
     const [, second] = launches(w, 'ask-review');

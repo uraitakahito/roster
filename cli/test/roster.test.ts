@@ -76,7 +76,7 @@ describe('居場所の色', () => {
     expect(['file:1', 'file:2', 'file:3'].map(a => w.wire.look(a)?.color)).toEqual(['Green', 'Orange', 'Magenta']);
   });
 
-  test('roster assign --role tech-lead は、題 Lead <Key>: <短い題> の席を起こし、名乗りは依頼書を返す', async () => {
+  test('roster assign --role tech-lead は、題 Lead <Key>: <短い題> の担当を起こし、名乗りは依頼書を返す', async () => {
     const w = world();
     await hello(w.tpm);
     const out = await assign(w.tpm, 'AI-36', { role: 'tech-lead', title: '3 つの repo', brief: BRIEF, wait: 0 });

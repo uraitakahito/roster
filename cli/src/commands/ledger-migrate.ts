@@ -84,7 +84,7 @@ function legacyOf(incident: Incident, n: number): Legacy {
   return { ...(rest as Legacy), n };
 }
 
-/** 移しを打てるのは、役割の無い session（TPM 担当の席・Product Manager の terminal）と Software Engineer 担当の席。 */
+/** 移しを打てるのは、役割の無い session（TPM 担当・Product Manager の terminal）と Software Engineer 担当。 */
 function requireMigrator(ctx: Context): void {
   const role = roleOf(ctx.env);
   if (role !== undefined && role !== 'software-engineer') {

@@ -138,7 +138,7 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
     .option('--supersede', '続きの【brief】で、済んでいない前の依頼書を取り消す（本文に「取り消す: …」と載る）')
     .option('--after', '続きの【brief】で、済んでいない前の依頼書を済ませてから、これをさせる（本文に載る）')
     .option('--no-issue-copy <訳>', '課題（Jira・GitHub の Issue の Key）の写しのページを作らずに振る。訳は担当に届く')
-    .option('--seats <数>', 'Tech Lead 担当が起こしてよい repo の席の数の上限（--role tech-lead だけ。Product Manager が計画で通した数）')
+    .option('--seats <数>', 'Tech Lead 担当が起こしてよい repo の担当の数の上限（--role tech-lead だけ。Product Manager が計画で通した数）')
     .option('--mcp <名...>', '許した席にだけ渡す MCP の server（設定の mcp 欄で optIn の物）。名簿に残り、起こし直しでも続く')
     .option('--no-mcp', '名簿の MCP の許し（--mcp）を外す（用語の直しが済んだ席を別の課題に移す時）')
     .option('--wait <秒>', '起こした担当の roster hello を待つ秒（0 なら待たない）', '90')
@@ -149,27 +149,27 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
       print(await assign(createContext(), key, { ...options, ...skip, ...(seats === undefined ? {} : { seats: Number(seats) }), role: options.role as RoleName, wait: Number(options.wait) }));
     });
   program.command('close <key>').description('担当の居場所を閉じ、名簿から消す').action(async (key: string) => print(await close(createContext(), key)));
-  const seat = program.command('seat').description('Tech Lead 担当が、自分の課題の repo の席を起こす・依頼書と知らせを送る・片付けさせる・閉じる');
-  seat.command('add <name>').description('repo の席（Software Engineer 担当）を起こし、依頼書を渡す（名簿の Key は <課題の Key>.<名>）')
+  const seat = program.command('seat').description('Tech Lead 担当が、自分の課題の repo の担当を起こす・依頼書と知らせを送る・片付けさせる・閉じる');
+  seat.command('add <name>').description('repo の担当（Software Engineer 担当）を起こし、依頼書を渡す（名簿の Key は <課題の Key>.<名>）')
     .requiredOption('--brief <URL>', '依頼書の URL（課題の概要の節が要る）')
-    .option('--cwd <folder>', '席を起こす folder（受け持つ repo。既定は Tech Lead 担当の folder）')
+    .option('--cwd <folder>', '担当を起こす folder（受け持つ repo。既定は Tech Lead 担当の folder）')
     .option('--title <短い題>', '居場所の題に付ける短い題')
     .option('--wait <秒>', '起こした席の roster hello を待つ秒（0 なら待たない）', '90')
     .action(async (name: string, options: { brief: string, cwd?: string, title?: string, wait: string }) => print(await seatAdd(createContext(), name, { ...options, wait: Number(options.wait) })));
-  seat.command('brief <name>').description('【brief】居る repo の席に、次の依頼書を送る')
+  seat.command('brief <name>').description('【brief】居る repo の担当に、次の依頼書を送る')
     .requiredOption('--brief <URL>', '依頼書の URL')
     .option('--note <一言>', '【brief】に添える一言')
     .option('--supersede', '済んでいない前の依頼書を取り消す（本文に「取り消す: …」と載る）')
     .option('--after', '済んでいない前の依頼書を済ませてから、これをさせる（本文に載る）')
     .action(async (name: string, options: { brief: string, note?: string, supersede?: boolean, after?: boolean }) => print(await seatBrief(createContext(), name, options)));
-  seat.command('notify <name> <text>').description('【notify】repo の席に、知らせ・問いへの答えを送る（返事は要らない）。席に、まだ応えていない【ask-lead】が 1 つあれば、それを返事の先にする')
+  seat.command('notify <name> <text>').description('【notify】repo の担当に、知らせ・問いへの答えを送る（返事は要らない）。席に、まだ応えていない【ask-lead】が 1 つあれば、それを返事の先にする')
     .option('--reply-to <id>', '返事の先のメッセージの id（まだ応えていない問いがいくつもある時に、名指す）')
     .option('--no-reply', '問いへの返事でない（返事の先を付けない）')
     .action(async (name: string, text: string, options: { replyTo?: string, reply: boolean }) => print(await seatNotify(createContext(), name, { text, ...(options.replyTo === undefined ? {} : { replyTo: options.replyTo }), ...(options.reply ? {} : { noReply: true }) })));
-  seat.command('dismiss <name>').description('【dismiss】repo の席に、片付けの指示を送る（席は【end】を返す。受けたら roster seat close）')
+  seat.command('dismiss <name>').description('【dismiss】repo の担当に、片付けの指示を送る（席は【end】を返す。受けたら roster seat close）')
     .option('--supersede', '済んでいない依頼書・まだ見ていないメッセージを取り消す')
     .action(async (name: string, options: { supersede?: boolean }) => print(await seatDismiss(createContext(), name, options)));
-  seat.command('close <name>').description('片付けの終わった（か、居場所の無い）repo の席を閉じ、名簿から消す')
+  seat.command('close <name>').description('片付けの終わった（か、居場所の無い）repo の担当を閉じ、名簿から消す')
     .action(async (name: string) => print(await seatClose(createContext(), name)));
   program.command('hello').description('名乗る（TPM 担当は宛先を状態に書いて名簿を出す。担当は受け持ちを返す）')
     .option('--model <model>', 'TPM 担当の model（既定は roster start が起こす model。$ROSTER_MODEL があればそれ）')
@@ -238,20 +238,20 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
   registerIncident(program, print);
   registerAudit(program, print, readStdin);
   program.command('setup').description('新しい機械で、Product Manager が project の folder で 1 度打つ準備（container system・DNS の domain box・castlist・NATS・artifact-shelf・pagetray・callboard の無い物だけを順に作り、名でつながるかを確かめる。sudo は box が無い時の 1 行だけ。終了コード: 0 みな在る・1 止まった・10 --check で作る物がある）')
-    .option('--check', '見るだけ（読むだけの命令しか打たない。担当の席からも打てる）')
+    .option('--check', '見るだけ（読むだけの命令しか打たない。担当からも打てる）')
     .action(async (o: { check?: boolean }) => {
       const r = await setup(createContext(), { check: o.check === true });
       print(r.lines);
       process.exitCode = r.status;
     });
 
-  const mcp = program.command('mcp').description('担当の席に渡す MCP の server（設定の mcp 欄）');
+  const mcp = program.command('mcp').description('担当に渡す MCP の server（設定の mcp 欄）');
   mcp.command('check').description('宣言した MCP の server に、headersHelper の header で initialize を送り、つながるかを見る（読むだけ。終了コード: 0 みなつながる・宣言が無い、1 つながらない物がある）')
-    .option('--with-opt-in', '許した席にだけ渡す server（optIn）の headersHelper も動かして確かめる（書く利用者で login しうる。担当の席からは打てない）')
+    .option('--with-opt-in', '許した席にだけ渡す server（optIn）の headersHelper も動かして確かめる（書く利用者で login しうる。担当からは打てない）')
     .action(async (o: { withOptIn?: boolean }) => {
       const ctx = createContext();
       const role = roleOf(ctx.env);
-      if (o.withOptIn === true && role !== undefined && role !== 'devops-engineer') throw new TpmError('--with-opt-in は、担当の席からは打てません（書く側の headersHelper が書く利用者で login するため）。確かめるのは Product Manager か DevOps Engineer 担当');
+      if (o.withOptIn === true && role !== undefined && role !== 'devops-engineer') throw new TpmError('--with-opt-in は、担当からは打てません（書く側の headersHelper が書く利用者で login するため）。確かめるのは Product Manager か DevOps Engineer 担当');
       const held = o.withOptIn === true ? [] : Object.keys(ctx.config.mcp).filter(name => ctx.config.mcp[name]?.optIn === true);
       const probed = Object.fromEntries(Object.entries(ctx.config.mcp).filter(([name]) => !held.includes(name)));
       const r = mcpCheckLines(ctx.config.mcp, await probeAll(probed, ctx.env), held);
@@ -307,13 +307,13 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
     .option('--oldest', '古い順に出す')
     .option('--all-projects', 'ほかの project のページも出す')
     .option('--reply <状態>', '返事の状態で絞る（waiting は返事待ち、answered は答えた物）')
-    .option('--on <相手>', '--reply で絞る時の待ちの相手（pm＝既定・review はレビューの席・tpm は TPM 担当）')
+    .option('--on <相手>', '--reply で絞る時の待ちの相手（pm＝既定・review はレビューの担当・tpm は TPM 担当）')
     .option('--json', '記録を JSON で出す')
     .action(async (options: PageListOptions) => print(await pageList(createContext(), options)));
   page.command('reply <urls...>').description('ページの返事の状態を手で直す（TPM 担当だけ。いつもは roster ask pm と roster answer が書く）')
     .option('--waiting', '返事待ちにする（既定は Product Manager の返事待ち）')
     .option('--answered', '答えたにする')
-    .option('--on <相手>', '待ちの相手（pm＝既定・review はレビューの席・tpm は TPM 担当。上げた件が決まったら --answered --on tpm）')
+    .option('--on <相手>', '待ちの相手（pm＝既定・review はレビューの担当・tpm は TPM 担当。上げた件が決まったら --answered --on tpm）')
     .action(async (urls: string[], options: { waiting?: boolean, answered?: boolean, on?: string }) => print(await pageReply(createContext(), urls, options)));
   page.command('delete [urls...]').description('ページを置き場と控えから消す（TPM 担当だけ。戻せない。一覧を見せ、--yes で消す）')
     .option('--key <key>', 'この Key のページをみな消す')
@@ -433,9 +433,9 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
   returned.command('check').description('前の版が起こした席の hook が呼ぶ。何もしない').action(() => undefined);
   returned.command('show').description('返った物（前の版の【returned】の id）の宛先と全文を、送った記録から出す（TPM 担当。読むだけ）').argument('<id>', 'メッセージの id（頭の数字だけでもよい）')
     .action((id: string) => print(showReturned(createContext(), id)));
-  // 返事の言葉を数える hook の命令（TPM 担当の席の Stop にだけ付く。guard.ts の guardSettings）。どの誤りでも何も返さずに 0 で終わる。
+  // 返事の言葉を数える hook の命令（TPM 担当の Stop にだけ付く。guard.ts の guardSettings）。どの誤りでも何も返さずに 0 で終わる。
   const replyLanguage = program.command('reply-language').description('TPM 担当の返事の言葉を数える hook の命令（Claude Code の hook が呼ぶ。人は打たない）');
-  replyLanguage.command('check').description('（TPM 担当の席の Stop の hook が呼ぶ）最後の返事の仮名と漢字の割合を数え、2 割より少なければ 1 回だけ日本語で書き直させる')
+  replyLanguage.command('check').description('（TPM 担当の Stop の hook が呼ぶ）最後の返事の仮名と漢字の割合を数え、2 割より少なければ 1 回だけ日本語で書き直させる')
     .action(() => {
       try {
         const out = replyLanguageCheck(createContext(), readStdin());
@@ -543,7 +543,7 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
         process.stderr.write(`roster castlist session-end: ${(e as Error).message}\n`);
       }
     });
-  castlist.command('usage').description('まだ送っていない席のトークンの使用量を、session の記録から数えて castlist へ送る（ふだんは、席が閉じる時と、TPM 担当の 1 時間に 1 度の片付けが送る。手で流す時に使う）')
+  castlist.command('usage').description('まだ送っていない席のトークンの使用量を、session の記録から数えて castlist へ送る（ふだんは、担当が閉じる時と、TPM 担当の 1 時間に 1 度の片付けが送る。手で流す時に使う）')
     .action(async () => {
       const ctx = createContext();
       const url = castlistUrl(ctx);

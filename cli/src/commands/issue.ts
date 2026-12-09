@@ -216,7 +216,7 @@ export interface IssueStartOptions {
 export function issueStart(ctx: Context, keys: string[], options: IssueStartOptions): string[] {
   requireTpmSide(ctx, 'roster issue start');
   if (keys.length > 0 && options.active === true) throw new TpmError('課題の Key と --active は、どちらか 1 つにしてください');
-  // Staff と repo の席は、課題の担当と同じ課題を持つので、課題ごとに 1 度だけ見る。
+  // Staff と repo の担当は、課題の担当と同じ課題を持つので、課題ごとに 1 度だけ見る。
   const targets = options.active === true
     ? [...new Set(allRoles(ctx).filter(r => r.dismissed === undefined).map(r => r.issue).filter(i => i !== undefined))].sort()
     : keys;

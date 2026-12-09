@@ -50,9 +50,9 @@ export async function hello(ctx: Context, options: { model?: string, effort?: st
     `役割: ${ROLES[record.role].label}`,
     `課題の Key: ${subject}`,
     ...painted,
-    // Staff Engineer 担当の席と repo の席は、課題の担当と並ぶ別の名簿の行（この Key で名指される）。
+    // Staff Engineer 担当と repo の担当は、課題の担当と並ぶ別の名簿の行（この Key で名指される）。
     ...(record.subject === undefined ? [] : [`名簿の Key: ${record.key}`]),
-    ...(isRepoSeat(record) ? [`Tech Lead 担当の席: ${readRole(ctx, subject)?.title ?? `${subject}（名簿に居ない）`}（この席を起こし、依頼書を渡した担当）`] : []),
+    ...(isRepoSeat(record) ? [`Tech Lead 担当: ${readRole(ctx, subject)?.title ?? `${subject}（名簿に居ない）`}（この担当を起こし、依頼書を渡した担当）`] : []),
     `依頼書: ${record.brief ?? '無し（【brief】を待つ）'}`,
     ...mcpSeatLines(given, record.mcp),
     `課題管理の課題: ${record.issue === undefined ? '無し（記録しない）' : `${record.issue}（道具: ${recordingTo(ctx, record.issue)}）`}`,
@@ -76,7 +76,7 @@ function mcpSeatLines(given: { missing: string[] }, allowed: string[] | undefine
 }
 
 /**
- * Tech Lead 担当の名乗りに、返していない repo の席の頼みを並べる。【ask-review】は起こした回の受け箱へ届くので、
+ * Tech Lead 担当の名乗りに、返していない repo の担当の頼みを並べる。【ask-review】は起こした回の受け箱へ届くので、
  * 起こし直した席は前の席に届いた頼みを受け取らない。頼みの記録（reviews/）から引き直して見せる。
  */
 function leadReviewLines(ctx: Context, lead: string): string[] {

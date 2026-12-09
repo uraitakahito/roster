@@ -23,7 +23,7 @@ export interface MessageRecordNote {
 
 /**
  * 送った後の、メッセージの進み（NATS で運んだ物だけ。受け手の側・TPM 担当の片付けが、置き場の記録に書き足す）。
- * delivered は hook が本文を渡した、undeliverable は渡し直しの上限を超えた、expired は届かないまま期限で消えた・席を閉じた。
+ * delivered は hook が本文を渡した、undeliverable は渡し直しの上限を超えた、expired は届かないまま期限で消えた・担当を閉じた。
  */
 export interface MessageProgress {
   state: 'delivered' | 'undeliverable' | 'expired'

@@ -55,7 +55,7 @@ function line(id: string, at: string, usage: Record<string, unknown> = {}, model
 
 const other = (at: string): string => `${JSON.stringify({ type: 'user', timestamp: at, message: { content: '字は読まない' } })}\n`;
 
-/** Claude Code の置き場に見立てた一時の folder（projects/<席を起こした folder>/）。 */
+/** Claude Code の置き場に見立てた一時の folder（projects/<担当を起こした folder>/）。 */
 function home(): { config: string, project: string } {
   const config = mkdtempSync(join(tmpdir(), 'roster-usage-'));
   temps.push(config);
@@ -86,7 +86,7 @@ async function launched(): Promise<{ w: World, tpm: Context, se: Context, config
   return { w, tpm, se, config, project, transcript };
 }
 
-describe('席が閉じる時の hook（roster castlist session-end）', () => {
+describe('担当が閉じる時の hook（roster castlist session-end）', () => {
   test('写しの API リクエストを、時計の 10 分の枠と種類ごとの行にして castlist へ送り、どこまで読んだかを控える', async () => {
     const { se, transcript } = await launched();
     writeFileSync(transcript, line('m1', '2026-11-20T10:05:00.000Z') + other('2026-11-20T10:05:01.000Z') + line('m1', '2026-11-20T10:05:02.000Z')
@@ -321,7 +321,7 @@ describe('席の鍵', () => {
   });
 });
 
-describe('席を閉じる命令（roster close）', () => {
+describe('担当を閉じる命令（roster close）', () => {
   test('閉じる前に、その席の数を取り込む（hook が届かなくても）', async () => {
     const { tpm, se, transcript } = await launched();
     await sessionStart(se, startInput('startup', SID, transcript));

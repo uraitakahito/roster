@@ -149,7 +149,7 @@ describe('レビューの container（t-n4j9 の段 3）', () => {
     // serve が動いている間は、run も 2 つ目の serve も断る（review-10 の指摘 3・5）。
     expect(() => reviewRun(ctx, 'AI-8', {}, ['true'])).toThrow(/serve の container が動いています/);
     expect(() => reviewServe(ctx, 'AI-8', {}, ['x'])).toThrow(/課題ごとに 1 つまで/);
-    // repo の席の Key（AI-8#roster）の container には触らない。
+    // repo の担当の Key（AI-8#roster）の container には触らない。
     expect(reviewStop(ctx, 'AI-8', undefined)).toEqual([mine]);
     expect(calls.filter(c => c[1] === 'stop')).toEqual([['container', 'stop', mine]]);
     expect(() => reviewStop(ctx, 'AI-8', 'roster-review-ai-8-roster-serve-y')).toThrow(/この課題の container ではありません/);
