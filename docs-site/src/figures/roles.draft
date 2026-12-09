@@ -11,7 +11,7 @@
 箱 bytpm.tl: Tech Lead | /tech-lead | 今 | @2
 箱 bytpm.su: Sustaining Engineer | /sustaining-engineer | 今 | @3
 箱 byrole.st: Staff Engineer | /staff-engineer | 今 | @1
-箱 byrole.rs: Software Engineer | repo の席・/software-engineer | 今 | @2
+箱 byrole.rs: Software Engineer | repo の担当・/software-engineer | 今 | @2
 線 human.pm -> bypm.prog: roster start
 線 human.pm -> bypm.au: roster audit start
 線 bypm.prog -> bytpm.se: roster assign

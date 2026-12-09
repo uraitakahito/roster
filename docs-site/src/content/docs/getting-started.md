@@ -1,6 +1,6 @@
 ---
 title: はじめる
-description: Node と pnpm の入れ方・install と、TPM 担当を起こす 1 行の出し方。Auditor の席の起こし方。信頼のダイアログ
+description: Node と pnpm の入れ方・install と、TPM 担当を起こす 1 行の出し方。Auditor の起こし方。信頼のダイアログ
 ---
 
 ## Node と pnpm を入れる
@@ -55,7 +55,7 @@ cd </your/workspace> # あなたが作業する場所
 
 `roster start` は、folder と、その直下の folder の `.claude/roles/config.jsonc`（[設定](/configuration/#直下の-folder-の設定)）を読み、`skill-sets` を確かめて、その terminal で `claude` を起こす（claude が終われば、その終了コードで終わる）。castlist・infra を設定していない警告や、MCP につながらない警告を出した時は、claude の画面が警告を押し流さないよう、「Enter で起こす（やめるなら Ctrl-C）」で 1 度待つ。
 
-`--print` を付けた時と、stdin・stdout・stderr のどれかが端末でない時（`$(roster start)`・担当の Bash の中など）・Claude Code の中（`CLAUDECODE=1`）で打った時は、起こさずに、起こす 1 行を stdout に出す（前の版の `roster start` と同じ 1 行。担当の席や TPM 担当の中で claude が入れ子に起きないため）。端末で起こす時も、動くのはこの 1 行そのもの: node は 1 行を `cli/bin/roster`（sh）に渡して終わり、sh が、打った shell の環境（roster が手を入れる前の `PATH`）のまま `sh -c` で動かす（node の環境〔nodenv の `NODENV_*` など〕は claude に入らず、claude の上に node も残らない。`cli/src/start-launch.ts`）。1 行の中身は次のとおり。
+`--print` を付けた時と、stdin・stdout・stderr のどれかが端末でない時（`$(roster start)`・担当の Bash の中など）・Claude Code の中（`CLAUDECODE=1`）で打った時は、起こさずに、起こす 1 行を stdout に出す（前の版の `roster start` と同じ 1 行。担当や TPM 担当の中で claude が入れ子に起きないため）。端末で起こす時も、動くのはこの 1 行そのもの: node は 1 行を `cli/bin/roster`（sh）に渡して終わり、sh が、打った shell の環境（roster が手を入れる前の `PATH`）のまま `sh -c` で動かす（node の環境〔nodenv の `NODENV_*` など〕は claude に入らず、claude の上に node も残らない。`cli/src/start-launch.ts`）。1 行の中身は次のとおり。
 
 起こす 1 行は素の `sh` で動くので、`claude` は打った shell の `PATH` に要る（alias や shell の関数だけで持つ機械では、`roster start` は「PATH に claude がありません」と出して止まる。その時は `roster start --print` の 1 行を写して打つ）。
 
@@ -92,27 +92,27 @@ cd <folder> && PATH=<repo>/cli/bin:"$PATH" PAGETRAY_LANG=ja ARTIFACT_SHELF_LANG=
 
 欄ごとに、命令の旗（`roster assign --model` など）> `.claude/roles/config.jsonc` の担当の欄 > 環境変数 > コードの既定 の順で、先に値がある物が使われる。project の config に `"devops-engineer": { "effort": "low" }` と書いてあれば、`ROSTER_EFFORT=high` でもその project の DevOps Engineer 担当は low のまま。表は[設定](/configuration/#model-などの既定の環境変数任意)。
 
-## Auditor の席を起こす
+## Auditor を起こす
 
-監査（担当の仕組みが信頼でき、安全で、むだなく回っているかを見る）は、Auditor の席 `Audit` でする。席は自動では起きない。Product Manager が自分の手で起こし、その席で監査を呼ぶ（目安は週 1）。
+監査（担当の仕組みが信頼でき、安全で、むだなく回っているかを見る）は、Auditor が `Audit` の居場所でする。Auditor は自動では起きない。Product Manager が自分の手で起こし、その居場所で監査を呼ぶ（目安は週 1）。
 
 ```sh
 cd </your/workspace> # TPM 担当を起こした folder
 /foo/bar/roster/cli/bin/roster audit start   # cmux の中の shell で打つ
 ```
 
-- cmux に `Audit` の居場所ができ、Auditor が名乗って待つ。席は project に 1 つ。もうあれば、起こさずに「その居場所で `/clear` を打ってから、`/audit` を呼んでください」と返す。
+- cmux に `Audit` の居場所ができ、Auditor が名乗って待つ。Auditor は project に 1 人。もうあれば、起こさずに「その居場所で `/clear` を打ってから、`/audit` を呼んでください」と返す。
 - TPM 担当とほかの担当の居場所からは打てない（命令と guard が止める）。
 - 既定の model は Fable 5.2・effort は high。替えるなら `--model`・`--effort` を付けるか、`.claude/roles/config.jsonc` の `auditor` に書く。
 
-起きた `Audit` の席で打つ。
+起きた `Audit` の居場所で打つ。
 
 | 打つ字 | すること |
 |---|---|
 | `/audit` | 定期の監査 |
 | `/audit 7 9` | 臨時の監査。台帳の番号で件を名指す |
 
-2 度目からは、先に `/clear` を打つ。報告の読み方と答え方、席の閉じ方は[運用の「監査」](/operations/#監査auditor-の席)。
+2 度目からは、先に `/clear` を打つ。報告の読み方と答え方、Auditor の閉じ方は[運用の「監査」](/operations/#監査auditor)。
 
 ## 信頼のダイアログ
 

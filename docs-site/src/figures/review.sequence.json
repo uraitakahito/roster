@@ -41,7 +41,7 @@
       "to": "st",
       "y": 180,
       "label": "roster ask review",
-      "note": "席が無ければ起こす。居れば【ask-review】"
+      "note": "居なければ起こす。居れば【ask-review】"
     },
     {
       "from": "st",

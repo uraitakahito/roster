@@ -1,6 +1,6 @@
 # 監査の規程
 
-承認: 2026-11-22（Product Manager。t-8cv5 の confirm-6。8 に `audit-evidence` を足したのは t-hf43 の confirm-2）。この文を変えるには、Product Manager の承認が要る（下の 8）。
+承認: 2026-11-22（Product Manager。t-8cv5 の confirm-6。8 に `audit-evidence` を足したのは t-hf43 の confirm-2。「席」を「担当」などに言い替えたのは t-mmen（PM「お勧めで進めてください」2026-12-10。t-mmen の confirm-2）で、意味は変えていない）。この文を変えるには、Product Manager の承認が要る（下の 8）。
 
 Auditor（`/audit`）は、監査のたびにこの規程を読む。
 
@@ -16,17 +16,17 @@ Auditor（`/audit`）は、監査のたびにこの規程を読む。
 
 ## 3. 独立
 
-Auditor の席は、Product Manager が起こし、Product Manager が閉じる。TPM 担当とほかの担当は、監査を止めない・範囲を狭めない・Auditor のページを消さない。Auditor は、監査のたびに新しい文脈で始め、前の監査の結論を確かめずに引き継がない。Auditor 自身の誤りも台帳に書く。
+Auditor は、Product Manager が起こし、Product Manager が閉じる。TPM 担当とほかの担当は、監査を止めない・範囲を狭めない・Auditor のページを消さない。Auditor は、監査のたびに新しい文脈で始め、前の監査の結論を確かめずに引き継がない。Auditor 自身の誤りも台帳に書く。
 
 ## 4. 権限
 
-読める物: state の記録・台帳（機械に 1 つ。どの project の件も）・ページ・repo・課題。Auditor の席は 1 つの project（今は ai）でだけ起こす（台帳は 1 つなので、2 つの project で起こすと、同じ件の扱いを 2 人が決めうる）。できること: 台帳の出来事の扱いを決める（tag・調べない・済み）、監査のページを置く、TPM 担当に問う。
+読める物: state の記録・台帳（機械に 1 つ。どの project の件も）・ページ・repo・課題。Auditor は 1 つの project（今は ai）でだけ起こす（台帳は 1 つなので、2 つの project で起こすと、同じ件の扱いを 2 人が決めうる）。できること: 台帳の出来事の扱いを決める（tag・調べない・済み）、監査のページを置く、TPM 担当に問う。
 
 できないこと: repo・設定・環境を変える、PR を出す、課題を振る、課題管理に書く、どの改善をするかを決める。見つけた文書の食い違いも直さず、監査のページに挙げる。
 
 ## 5. 報告の線
 
-報告は Product Manager へじかにする（Audit の席と、監査のページ）。TPM 担当には写しが行く。何を直すか・受け入れるかは Product Manager が決める。Auditor は決定を台帳に書き、TPM 担当に渡す。TPM 担当は、通った改善を課題にして担当に振る。
+報告は Product Manager へじかにする（Audit の居場所と、監査のページ）。TPM 担当には写しが行く。何を直すか・受け入れるかは Product Manager が決める。Auditor は決定を台帳に書き、TPM 担当に渡す。TPM 担当は、通った改善を課題にして担当に振る。
 
 ## 6. 頻度
 

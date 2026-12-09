@@ -5,6 +5,8 @@
 // 1. 語の Mac（macOS・MacOS は当てない）。機械は「roster を動かす機械」、バナーは「通知のバナー」と書く
 // 2. /Users/<名> と、それを folder の名にした -Users-<名>（見本の名 me は当てない）
 // 3. 前の呼び方「費え」。データの名は「トークンの使用量」、callboard の画面の名は「使用量」（Product Manager の答え。t-5dhg）
+// 4. 前の呼び方「席」。担当 1 人ぶんの組は「担当」、字を打つ場所は「居場所」、Claude Code の session 1 つは「アクター」
+//    （Product Manager の答え。t-mmen）。鉤括弧で囲んだ「席」（前の名を書く所）だけは当てない
 //
 // 見るのは git が追跡する物と add 前の新しい物（check-refs.mjs と同じ数え方）。lockfile と、この file は見ない。
 import { execFileSync } from "node:child_process";
@@ -27,6 +29,10 @@ const RULES = [
     re: /費え/,
     hint: "前の呼び方「費え」がある。データの名は「トークンの使用量」、callboard の画面の名は「使用量」と書く",
   },
+  {
+    re: /(?<!「)席|席(?!」)/,
+    hint: "前の呼び方「席」がある。担当 1 人ぶんの組は「担当」、字を打つ場所は「居場所」、Claude Code の session 1 つは「アクター」と書く（前の名を書くなら「席」と鉤括弧で囲む）",
+  },
 ];
 
 /** 1 つの file の字を見て、当たった行を返す。 */
@@ -48,6 +54,9 @@ const MUST_HIT = [
   "/Users/takahito/projects",
   "-Users-takahito-projects-ai",
   "トークンの数と費えを送る",
+  "repo の席を起こす",
+  "Staff Engineer 担当の席",
+  "「その席で /clear を打ってから」",
 ];
 const MUST_PASS = [
   "macOS の通知",
@@ -56,6 +65,8 @@ const MUST_PASS = [
   "-Users-me-my-work-app",
   "uraitakahito.github.io",
   "トークンの使用量を送る",
+  "前の名は「席」（t-mmen まで）",
+  "repo の担当を起こす",
 ];
 for (const s of MUST_HIT)
   if (checkWording("self", s).length === 0)
