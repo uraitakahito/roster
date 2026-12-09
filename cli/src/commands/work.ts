@@ -213,16 +213,22 @@ const namesReview = (text: string | undefined, n: number): boolean => new RegExp
  */
 export async function resolveAsker(ctx: Context, url: string, review: Review, reads: WorkReads, deadline: number = Number.POSITIVE_INFINITY): Promise<{ kind: 'found', by: string } | { kind: 'none' } | { kind: 'down' }> {
   if (review.askerSession !== undefined) return { kind: 'found', by: review.askerSession };
-  const lines = reads.log().filter(l => l.heading === 'ask-review' && l.key === review.key && l.sender?.launch !== undefined && l.at !== undefined);
-  const line = lines.filter(l => namesReview(l.text, review.n)).sort((a, b) => (a.at ?? '').localeCompare(b.at ?? ''))[0]
-    ?? (review.ask === undefined ? undefined : lines.find(l => l.id === review.ask));
-  const launch = line?.sender?.launch;
-  if (line?.at === undefined || launch === undefined) return { kind: 'none' };
+  const line = askLaunchLine(review, reads);
+  if (line === undefined) return { kind: 'none' };
+  const { launch } = line;
   const wait = secondsLeft(deadline);
   if (wait === 0) return { kind: 'down' };
   const found = await launchSession(ctx, url, launch, new Date(line.at), wait);
   if (found.kind === 'found') return { kind: 'found', by: sessionRef(found.sid) };
   return found.kind === 'down' || found.kind === 'busy' ? { kind: 'down' } : { kind: 'none' };
+}
+
+/** {@link resolveAsker} が聞く【ask-review】の行の、送り手の起こしの id と時刻（その頼みを名指すいちばん古い行、無ければ ask の行）。無ければ undefined。 */
+export function askLaunchLine(review: Review, reads: WorkReads): { launch: string, at: string } | undefined {
+  const lines = reads.log().filter(l => l.heading === 'ask-review' && l.key === review.key && l.sender?.launch !== undefined && l.at !== undefined);
+  const line = lines.filter(l => namesReview(l.text, review.n)).sort((a, b) => (a.at ?? '').localeCompare(b.at ?? ''))[0]
+    ?? (review.ask === undefined ? undefined : lines.find(l => l.id === review.ask));
+  return line?.at === undefined || line.sender?.launch === undefined ? undefined : { launch: line.sender.launch, at: line.at };
 }
 
 /** 諦める行か（試した回数か、控えてからの長さが上限に達した）。 */

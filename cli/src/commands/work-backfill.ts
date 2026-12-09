@@ -3,20 +3,21 @@
 // 記録は読むだけ。送るのは、境（work/live-since.jsonc の初めて送れた時刻）より前に起きた物だけ（境から後は、生きた送りが送っている）。
 //
 // by（誰の出来事か）の引き方:
-// 1. 起こしの id が分かる物（レビューは頼みを渡した【ask-review】のいちばん古い行の送り手の起こしと、その行の時刻（askLine）、
-//    done・merged は自分のメッセージの送り手の起こし）は、
-//    castlist に、その起こし（ラベル tpm.launch）でその時刻に稼働していたアクターを聞く（生きた送りの launchSession と同じ）。
+// 1. 起こしの id が分かる物は、castlist に、その起こし（ラベル tpm.launch）でその時刻に稼働していたアクターを聞く。
+//    レビューは生きた送りと同じ resolveAsker（頼みを名指すいちばん古い【ask-review】の行の送り手の起こしと、その行の時刻）、
+//    done・merged は自分のメッセージの送り手の起こしと、その行の時刻。
 // 2. 起こしの id が無い物（前の版の記録と、台帳の件）だけ、課題の Key と役割のラベルで、その時刻に稼働していたアクターを聞く。ちょうど 1 人でなければ送らない。
+//
+// 生きた送りが諦めた行（work-refused.jsonl の reason が unresolved か expired）も、同じ id で送り直す（境の後に起きた物も）。
 //
 // 控え（状態の folder）:
 // - work/backfill.jsonc: 送った行の送り手の時刻（id ごと）。castlist は本文の写しに送り手の時刻も入れるので、打ち直す時は同じ時刻で送る（同じ本文なら 200）。
 import type { Context } from '../context.ts';
 import { actorsAt, castlistUrl, keySession, launchSession, listWorkIds, putWork, sessionRef, type Reply, type WorkKind } from '../castlist.ts';
 import { ownIncidents } from '../incidents.ts';
-import type { Party } from '../party.ts';
-import { parsePullName, readReviews, type Review } from '../reviews.ts';
+import type { Review } from '../reviews.ts';
 import { TpmError } from '../skill-sets.ts';
-import { incidentItem, messageItem, readPendingWork, refNotFound, reviewWork, WORK_LIVE_FILE, WORK_PENDING_FILE, WORK_REFUSED_FILE, type PendingWork } from './work.ts';
+import { askLaunchLine, incidentItem, messageItem, readPendingWork, refNotFound, resolveAsker, reviewWork, workReads, WORK_LIVE_FILE, WORK_PENDING_FILE, WORK_REFUSED_FILE, type PendingWork, type StoredWork, type WorkReads } from './work.ts';
 
 /** 送り足した行の送り手の時刻の控え。 */
 export const WORK_BACKFILL_FILE = 'work/backfill.jsonc';
@@ -38,8 +39,10 @@ export interface BackfillResult {
   status: number
   /** 種類ごとの、by の引き方の数（外した物は入らない）。 */
   counts: Record<WorkKind, Record<ResolvePath, number>>
-  /** 外した物: 控え（work/pending.jsonc）に在る・生きた送りで castlist に在る。 */
+  /** 外した物: 控え（work/pending.jsonc）に在る・生きた送りで castlist に在る（諦めた行も、在れば外す）。 */
   skipped: { pending: number, live: number }
+  /** 生きた送りが諦めた行（work-refused.jsonl の unresolved・expired）: 記録から組めて送り直す物（counts にも入る）と、記録に見当たらない物。 */
+  retried: { matched: number, unmatched: number }
   /** dry-run では無い。 */
   sent?: BackfillSent
 }
@@ -50,88 +53,87 @@ interface Candidate {
   id: string
   /** by を引く時刻（レビューは頼みを渡した行の時刻か頼んだ時刻、ほかは起きた時刻）。 */
   at: string
-  who: { session: string } | { launch: string } | { key: string, role?: string }
+  who: { session: string } | { launch: string } | { review: Review } | { key: string, role?: string }
   item: (by: string, sentAt: string) => PendingWork
+  /** 生きた送りが諦めた行の送り直し。 */
+  retry?: true
 }
 
 const KINDS: WorkKind[] = ['review', 'done', 'merged', 'incident'];
 const PATHS: ResolvePath[] = ['recorded', 'launch', 'time', 'ambiguous', 'not-found'];
 const PATH_LABEL: Record<ResolvePath, string> = {
-  'recorded': '頼みの記録',
+  'recorded': '記録の session',
   'launch': '起こしで引けた（matched-by-launch）',
   'time': '時刻で引けた（matched-by-time）',
   'ambiguous': '決まらない（ambiguous）',
   'not-found': '見つからない（not-found）',
 };
 
-/** 送った記録の行のうち、ここで読む欄。 */
-export interface LogLine {
-  id?: string
-  at?: string
-  key?: string
-  heading?: string
-  text?: string
-  sender?: Party
-}
-
-/**
- * レビューの頼みを渡した【ask-review】の行のうち、送り手の起こしの分かるいちばん古い物の、起こしの id と送った時刻。
- * 頼みの ask（の行）か、本文の「頼み: #番号 …」にその頼みの番号を持つ、同じ Key の行から選ぶ。
- * レビューの担当を起こし直すと、頼みの ask は新しい行（送り手は、頼んだ担当の今の起こし）に替わるので、ask だけを見ると、頼んだ時の起こしを外す。
- * 起こしと時刻は同じ行から取る（今の起こしを、頼んだ時刻で聞くと当たらない）。
- */
-export function askLine(log: LogLine[], review: Pick<Review, 'n' | 'key' | 'ask'>): { launch: string, at: string } | undefined {
-  const mentions = (text: string): boolean => (/頼み: ((?:#\d+ )+)/.exec(text)?.[1] ?? '').split(' ').includes(`#${review.n}`);
-  const lines = log.filter(l => l.heading === 'ask-review' && l.sender?.launch !== undefined && l.at !== undefined
-    && (l.id === review.ask || (l.key === review.key && mentions(l.text ?? ''))));
-  const oldest = lines.reduce<LogLine | undefined>((a, b) => (a === undefined || Date.parse(b.at ?? '') < Date.parse(a.at ?? '') ? b : a), undefined);
-  return oldest?.sender?.launch === undefined || oldest.at === undefined ? undefined : { launch: oldest.sender.launch, at: oldest.at };
-}
-
 /** 境より前に起きたか。 */
 const before = (at: string, cutoff: number): boolean => Date.parse(at) < cutoff;
 
-/** 記録から、境より前に起きた出来事を組む（id の重なりは初めの 1 つ）。 */
-function candidates(ctx: Context, cutoff: number): Candidate[] {
-  const log = ctx.state.lines<LogLine>('log.jsonl');
-  const reviews = readReviews(ctx);
+/** 生きた送りが諦めた行（work-refused.jsonl の reason が unresolved か expired）: id → 控えていた by（無ければ undefined）。 */
+function gaveUp(ctx: Context): Map<string, string | undefined> {
+  const rows = ctx.state.lines<{ id?: string, reason?: string, body?: Partial<StoredWork> }>(WORK_REFUSED_FILE);
+  return new Map(rows.filter(r => r.id !== undefined && (r.reason === 'unresolved' || r.reason === 'expired')).map(r => [r.id ?? '', r.body?.by]));
+}
+
+/**
+ * 記録から、境より前に起きた出来事と、生きた送りが諦めた行（retry の id。境の後でも）を組む（id の重なりは初めの 1 つ）。
+ * 諦めた行のうち by を控えていた物（done・merged・incident は打った担当の session）は、その by で送る。
+ */
+function candidates(ctx: Context, reads: WorkReads, cutoff: number, retry: Map<string, string | undefined>): Candidate[] {
+  const log = reads.log();
+  const reviews = reads.reviews();
   const out: Candidate[] = [];
+  /** 送る物か。諦めた行なら印を付ける。 */
+  const take = (c: Omit<Candidate, 'id' | 'retry'>, occurred: string): void => {
+    const id = c.item('', '').id;
+    if (retry.has(id)) {
+      const by = retry.get(id);
+      out.push({ ...c, id, retry: true, ...(by === undefined ? {} : { who: { session: by } }) });
+    }
+    else if (before(occurred, cutoff)) out.push({ ...c, id });
+  };
   for (const r of reviews) {
-    if (r.verdict === undefined || r.reviewedAt === undefined || !before(r.reviewedAt, cutoff)) continue;
+    if (r.verdict === undefined || r.reviewedAt === undefined) continue;
     const item = (by: string, sentAt: string): PendingWork => {
       const w = reviewWork(ctx, r, reviews, sentAt);
-      // PR は、書き方が違っても（`<owner>/<repo>#<番号>` も）同じ URL に揃え、種類を pr にする（merged と同じ）。
-      const pull = parsePullName(r.url);
-      return { ...w, body: { ...w.body, by, ...(pull === undefined ? {} : { target: pull.url, targetKind: 'pr' as const }) } };
+      return { ...w, body: { ...w.body, by } };
     };
-    const ask = askLine(log, r);
-    const who = r.askerSession !== undefined ? { session: r.askerSession } : ask !== undefined ? { launch: ask.launch } : { key: r.key };
-    out.push({ kind: 'review', id: item('', '').id, at: ask?.at ?? r.askedAt, who, item });
+    // 頼んだ担当の session の記録か、頼みの【ask-review】の行の起こしが在れば resolveAsker で、どちらも無ければ Key と時刻で引く。
+    const who = r.askerSession !== undefined ? { session: r.askerSession } : askLaunchLine(r, reads) !== undefined ? { review: r } : { key: r.key };
+    take({ kind: 'review', at: r.askedAt, who, item }, r.reviewedAt);
   }
   for (const l of log) {
-    if ((l.heading !== 'done' && l.heading !== 'merged') || l.id === undefined || l.at === undefined || l.key === undefined || !before(l.at, cutoff)) continue;
+    if ((l.heading !== 'done' && l.heading !== 'merged') || l.id === undefined || l.at === undefined || l.key === undefined) continue;
     const sent = { id: l.id, at: l.at, key: l.key };
     // merged の本文は「【merged】<PR> <一言>…」（roster report merged）。PR は初めの語。
     const target = l.heading === 'merged' ? (l.text ?? '').replace(/^【merged】/, '').trim().split(/\s+/)[0] || undefined : undefined;
     const fields = l.heading === 'done' ? { kind: 'done' as const } : { kind: 'merged' as const, ...(target === undefined ? {} : { target }) };
     const item = (by: string, sentAt: string): PendingWork => messageItem(ctx, by, sent, fields, sentAt);
     const who = l.sender?.launch !== undefined ? { launch: l.sender.launch } : { key: l.sender?.key ?? l.key };
-    out.push({ kind: l.heading, id: item('', '').id, at: l.at, who, item });
+    take({ kind: l.heading, at: l.at, who, item }, l.at);
   }
   // 台帳は機械に 1 つ。この project の、担当が書いた件（roster report incident）だけ。
   for (const i of ownIncidents(ctx)) {
     const type = i.type;
-    if (i.source !== 'report' || type === undefined || !before(i.at, cutoff)) continue;
+    if (i.source !== 'report' || type === undefined) continue;
     const item = (by: string, sentAt: string): PendingWork => incidentItem(ctx, by, { ...i, type }, sentAt);
-    out.push({ kind: 'incident', id: item('', '').id, at: i.at, who: { key: i.by, role: i.role }, item });
+    take({ kind: 'incident', at: i.at, who: { key: i.by, role: i.role }, item }, i.at);
   }
   const seen = new Set<string>();
   return out.filter(c => !seen.has(c.id) && seen.add(c.id));
 }
 
 /** by を引く。down は、castlist が応えない・混んでいる・断った（続けても通らない）。 */
-async function resolve(ctx: Context, url: string, c: Candidate): Promise<{ path: ResolvePath, by?: string } | { down: Exclude<Reply, { kind: 'ok' }> }> {
+async function resolve(ctx: Context, url: string, reads: WorkReads, c: Candidate): Promise<{ path: ResolvePath, by?: string } | { down: Exclude<Reply, { kind: 'ok' }> }> {
   if ('session' in c.who) return { path: 'recorded', by: c.who.session };
+  if ('review' in c.who) {
+    const found = await resolveAsker(ctx, url, c.who.review, reads);
+    if (found.kind === 'found') return { path: 'launch', by: found.by };
+    return found.kind === 'none' ? { path: 'not-found' } : { down: { kind: 'down' } };
+  }
   const at = new Date(c.at);
   if ('launch' in c.who) {
     const found = await launchSession(ctx, url, c.who.launch, at);
@@ -187,17 +189,21 @@ export async function workBackfill(ctx: Context, options: { dryRun?: boolean, un
   const skipped = { pending: 0, live: 0 };
   const stored = ctx.state.read<{ sentAt?: Record<string, string> }>(WORK_BACKFILL_FILE)?.sentAt ?? {};
   const pending = new Set(readPendingWork(ctx).map(i => i.id));
-  const all = candidates(ctx, cutoff.at);
+  const reads = workReads(ctx);
+  const retry = gaveUp(ctx);
+  const all = candidates(ctx, reads, cutoff.at, retry);
+  const retried = { matched: all.filter(c => c.retry === true).length, unmatched: [...retry.keys()].filter(id => !all.some(c => c.id === id)).length };
   const head = [`境: ${cutoff.note} より前に起きた物`];
   const stop = (r: Exclude<Reply, { kind: 'ok' }>, done: string, shown: string[] = []): BackfillResult =>
-    ({ lines: [...head, ...shown, `${downLine(url, r)}。${done}止めた。castlist を確かめてから打ち直す（送った物は同じ id と送り手の時刻で 1 行のまま）`], status: 1, counts, skipped });
+    ({ lines: [...head, ...shown, `${downLine(url, r)}。${done}止めた。castlist を確かめてから打ち直す（送った物は同じ id と送り手の時刻で 1 行のまま）`], status: 1, counts, skipped, retried });
 
   let list = all.filter(c => !pending.has(c.id));
   skipped.pending = all.length - list.length;
   // 生きた送りで送った行（境の直後の初めの送りが、控えに溜まっていた境より前の行も送る）は、送り手の時刻が分からないので送らない（違う時刻で送ると 409）。
   if (list.length > 0) {
-    const from = new Date(Math.min(...list.map(c => Date.parse(c.item('', '').body.occurredAt))));
-    const there = await listWorkIds(ctx, url, from, new Date(cutoff.at));
+    const times = list.map(c => Date.parse(c.item('', '').body.occurredAt));
+    // 諦めた行は境の後のこともあるので、窓の終わりはいちばん遅い物の後まで延ばす。
+    const there = await listWorkIds(ctx, url, new Date(Math.min(...times)), new Date(Math.max(cutoff.at, Math.max(...times) + 1)));
     if (there.kind !== 'ok') return stop(there, '在る行を読めなかったので、');
     const before = list.length;
     list = list.filter(c => !there.ids.has(c.id) || stored[c.id] !== undefined);
@@ -206,7 +212,7 @@ export async function workBackfill(ctx: Context, options: { dryRun?: boolean, un
 
   const resolved: { c: Candidate, by: string }[] = [];
   for (const c of list) {
-    const r = await resolve(ctx, url, c);
+    const r = await resolve(ctx, url, reads, c);
     if ('down' in r) return stop(r.down, `by を引く途中（${resolved.length} 件を引いた所）で、送る前に`);
     counts[c.kind][r.path] += 1;
     if (r.by !== undefined) resolved.push({ c, by: r.by });
@@ -215,9 +221,10 @@ export async function workBackfill(ctx: Context, options: { dryRun?: boolean, un
     `種類ごとの数と by の引き方（${PATHS.map(p => PATH_LABEL[p]).join('・')}）:`,
     ...KINDS.map(k => `  ${k} ${PATHS.reduce((n, p) => n + counts[k][p], 0)}（${PATHS.map(p => counts[k][p]).join('・')}）`),
     `外した: 控え（${WORK_PENDING_FILE}）に在る ${skipped.pending}・生きた送りで castlist に在る ${skipped.live}`,
+    `生きた送りが諦めた行（${WORK_REFUSED_FILE} の unresolved・expired）: 送り直す ${retried.matched}（上の数に入る）・記録に見当たらない ${retried.unmatched}`,
   ];
   if (options.dryRun === true) {
-    return { lines: [...head, ...kindLines, `dry-run なので送っていない（送る物 ${resolved.length} 件。${WORK_BACKFILL_FILE} も書いていない）`], status: 0, counts, skipped };
+    return { lines: [...head, ...kindLines, `dry-run なので送っていない（送る物 ${resolved.length} 件。${WORK_BACKFILL_FILE} も書いていない）`], status: 0, counts, skipped, retried };
   }
 
   // 送り手の時刻は、前の回に控えた物を使う（同じ本文にして 200 にする）。送る前に控える（途中で止まっても、打ち直しで同じ時刻）。
@@ -244,5 +251,5 @@ export async function workBackfill(ctx: Context, options: { dryRun?: boolean, un
       ctx.state.append(WORK_REFUSED_FILE, { at: ctx.now().toISOString(), id: item.id, code: reply.code, error: reply.error, body: item.body });
     }
   }
-  return { lines: [...head, ...kindLines, sentLine()], status: 0, counts, skipped, sent };
+  return { lines: [...head, ...kindLines, sentLine()], status: 0, counts, skipped, retried, sent };
 }

@@ -120,7 +120,7 @@ describe('roster castlist work-backfill', () => {
     await sessionStart(again, startInput('bbbbbbbb-0000-4000-8000-000000000009'));
     logLine(tpm, 'ask1', 'ask-review', at(5), `【ask-review】https://example.com/brief 頼み: #1 ${PR}`, { key: 't-x7k2', launch });
     logLine(tpm, 'ask2', 'ask-review', at(30), `【ask-review】https://example.com/brief2 頼み: #1 ${PR}`, { key: 't-x7k2', launch: 'launch-again' });
-    tpm.state.write('reviews/1.jsonc', { n: 1, key: 't-x7k2', url: 'o/r#7', by: '計画と実装', askedAt: at(5), ask: 'ask2', verdict: 'approve', reviewedAt: at(40) });
+    tpm.state.write('reviews/1.jsonc', { n: 1, key: 't-x7k2', url: `${PR}/files`, by: '計画と実装', askedAt: at(5), ask: 'ask2', verdict: 'approve', reviewedAt: at(40) });
     const puts = writes();
     const r = await workBackfill(tpm);
     expect(r.counts.review.launch).toBe(1);
@@ -190,6 +190,36 @@ describe('roster castlist work-backfill', () => {
     expect(r.skipped.live).toBe(1);
     expect(second().map(p => [p.status, p.body?.sentAt])).toEqual(sentAt.map(s => [200, s]));
     expect(tpm.state.lines(WORK_REFUSED_FILE)).toEqual([]);
+  });
+
+  test('生きた送りが諦めた行（unresolved・expired）は、境の後でも同じ id で送り直し、別に数える', async () => {
+    const { w, tpm, launch } = await launched();
+    live(tpm);
+    logLine(tpm, 'm1', 'done', at(200), '【done】済んだ', { key: 't-x7k2', launch });
+    logLine(tpm, 'ask1', 'ask-review', at(150), `【ask-review】https://example.com/brief 頼み: #1 ${PR}`, { key: 't-x7k2', launch });
+    tpm.state.write('reviews/1.jsonc', { n: 1, key: 't-x7k2', url: PR, by: '計画と実装', askedAt: at(150), ask: 'ask1', verdict: 'concerns', reviewedAt: at(210) });
+    logLine(tpm, 'm2', 'done', at(220), '【done】済んだ', { key: 't-x7k2', launch });
+    const refused = (id: string, reason: string, by?: string): void => tpm.state.append(WORK_REFUSED_FILE, { at: at(300), id, reason, error: '諦めた', body: { kind: 'done', ...(by === undefined ? {} : { by }) } });
+    refused(workId(tpm, 'msg', 'm1'), 'expired', `claude.session:${SID}`);
+    refused(workId(tpm, 'review', 1), 'unresolved');
+    // ほかの断り（409 など）と、記録に無い id は送り直さない。
+    tpm.state.append(WORK_REFUSED_FILE, { at: at(300), id: workId(tpm, 'msg', 'm2'), code: 409, error: '同じ id で本文が違う', body: {} });
+    refused(workId(tpm, 'msg', 'gone'), 'expired');
+    w.pass(5 * 60 * 60 * 1000);
+    const puts = writes();
+    const r = await workBackfill(tpm);
+    expect(r.retried).toEqual({ matched: 2, unmatched: 1 });
+    expect(r.counts.done.recorded).toBe(1);
+    expect(r.counts.review.launch).toBe(1);
+    expect(r.lines.join('\n')).toMatch(/諦めた行.*送り直す 2.*記録に見当たらない 1/);
+    expect(puts().map(p => [p.path, p.status, p.body?.by])).toEqual([
+      [`/api/work/${workId(tpm, 'review', 1)}`, 201, `claude.session:${SID}`],
+      [`/api/work/${workId(tpm, 'msg', 'm1')}`, 201, `claude.session:${SID}`],
+    ]);
+    // 2 度目は同じ本文で 200。
+    const again = writes();
+    expect((await workBackfill(tpm)).sent).toEqual({ created: 0, same: 2, refused: 0, notSent: 0 });
+    expect(again().map(p => p.status)).toEqual([200, 200]);
   });
 
   test('live-since が無ければ、--until が無い限り断る。dry-run は今を境にする', async () => {
