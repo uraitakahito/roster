@@ -17,7 +17,7 @@ import { issueClose, issueStart, issueView, type IssueStartOptions } from './com
 import { messageRecordsSettled } from './commands/message-record.ts';
 import { fileDelete, fileList, filePath, filePut, type FileListOptions, type FilePutOptions } from './commands/file.ts';
 import { chromeList, chromeRun, chromeStart, chromeStop, RUN_TIMEOUT_SECONDS, type ChromeOptions } from './commands/chrome.ts';
-import { figureCheck, figureDraft, figureEmbed, figureGuide, figureNudge, figureSetup, figureShot, figureValidate, type FigureCheckOptions, type FigureEmbedOptions, type FigureNudgeOptions, type FigureShotOptions } from './commands/figure.ts';
+import { figureCheck, figureDraft, figureEmbed, figureGuide, figureNudge, figureSetup, figureShot, figureSvg, figureValidate, type FigureCheckOptions, type FigureEmbedOptions, type FigureNudgeOptions, type FigureShotOptions, type FigureSvgOptions } from './commands/figure.ts';
 import { PAGE_KINDS, pageDelete, pageImport, pageList, pagePath, pagePut, pageReply, type PageDeleteOptions, type PageListOptions } from './commands/page.ts';
 import { mailArm, mailCheck, mailClaim, mailGate, mailLeft, mailPrompt, mailRelease, mailWait, WAIT_STEP, type StepResult, type WaitResult } from './commands/mail.ts';
 import { registerMessages } from './commands/register.ts';
@@ -346,6 +346,9 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
     .requiredOption('--out <file>', '図を埋めた物を書く file（roster page put で置く用）')
     .option('--figure <json>', '名指した図（JSON の path）。ほかの図が描けなくても、この図が埋まれば通る')
     .action((path: string, options: FigureEmbedOptions) => print(figureEmbed(createContext(), path, options)));
+  figure.command('svg <figure>').description('図 1 つ（下書きか JSON）を embed と同じ形で描いて整え、SVG の file 1 つに書く（docs-site の図。頭の注に元の file の hash を書く）')
+    .requiredOption('--out <svg>', '整えた SVG を書く file（*.svg）')
+    .action((path: string, options: FigureSvgOptions) => print(figureSvg(createContext(), path, options)));
   figure.command('check <figure>').description('図 1 つ（下書きか JSON）を、使い捨ての folder で Archify の finalize と visual-check に通し、測りの結果と、見る写し（1440×900 の明るい・暗い png）の path を出す（落ちれば exit 1）')
     .option('--round <n>', '直しの回（0 から。回ごとに別の folder で流す）', '0')
     .action((path: string, options: FigureCheckOptions) => print(figureCheck(createContext(), path, options)));

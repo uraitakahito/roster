@@ -14,6 +14,7 @@ import { CHROME_TIMEOUT } from './limits.ts';
 
 const CHROME = process.env.ROSTER_CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const FIXTURE = readFileSync(join(import.meta.dirname, 'fixtures', 'archify', 'workflow-light.svg'), 'utf8');
+const SEQUENCE = readFileSync(join(import.meta.dirname, 'fixtures', 'archify', 'sequence-light.svg'), 'utf8');
 const STYLE = '<style>:root{--bg:#fff;--fg:#1f2328;--mute:#59636e;--line:#d1d9e0;--card:#f6f8fa;--a:#1f6feb;--ok:#1a7f37;--mid:#bf8700;--ng:#cf222e}body{font:16px/1.75 system-ui,sans-serif}svg text{fill:var(--fg);font-family:inherit}</style>';
 
 describe.skipIf(process.env.CI !== undefined || !existsSync(CHROME))('寸法の検査（本物の Chrome）', () => {
@@ -50,6 +51,15 @@ describe.skipIf(process.env.CI !== undefined || !existsSync(CHROME))('寸法の�
   test('線の字の地を帯の枠線が通る図は、助言を出して通る。clearLaneRules の後は出ない', () => {
     expect(shot(onRule)).toMatch(/寸法の検査 0 件・助言 1 件\n {2}- 助言: 線の字が帯の枠線に載る: JSON\n/);
     expect(shot(clearLaneRules(onRule).svg)).toMatch(/寸法の検査 0 件\n/);
+  }, CHROME_TIMEOUT);
+
+  // sequence の注の地は、注の群の中の字と組にする（矢印の字と組にしない）。t-caw5。
+  const sequence = tidySvg(SEQUENCE, { prefix: 'fig-s', version: 'v3.3.2', notes: [undefined, '受けずに進めるなら roster review allow。要れば Product Manager に聞く'] });
+
+  test('整えた sequence の図は傷 0 件。注の地を狭めると、注の字が「線の字が地からはみ出す」で止まる', () => {
+    expect(shot(sequence)).toContain('寸法の検査 0 件');
+    const narrow = sequence.replace(/(data-graph-role="message-note-background" [^>]*?)width="[0-9.]+"/, '$1width="20"');
+    expect(shot(narrow)).toMatch(/線の字が地からはみ出す: 受けずに進めるなら/);
   }, CHROME_TIMEOUT);
 
   test('線が帯の枠線と近く平行に走る図は「線が帯の枠線の際を走る」の助言を出す', () => {

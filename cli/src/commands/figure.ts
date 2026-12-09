@@ -215,7 +215,8 @@ function renderFigure(ctx: Context, json: FigureJson, name: string, work: string
     if (type !== 'workflow' && next < 1) throw new TpmError(`${type} の図は、Archify の描く幅が ${viewBoxOf(svg)[2] ?? '?'} で文書の幅（${PAGE_WIDTH}px）を超え、字が箱に収まりません（箱の幅を合わせるのは workflow だけ）。箱を減らすか、workflow で描いてください`);
     if (type !== 'workflow' || next >= scale - 0.005) {
       // 線の d を workflow の形（L と 8 の Q）で書き直すので、workflow の図だけに当てる。
-      const tidied = tidySvg(svg, { prefix: name, version: version.tag });
+      const notes = type === 'sequence' && Array.isArray(json.messages) ? (json.messages as { note?: string }[]).map(m => m.note) : undefined;
+      const tidied = tidySvg(svg, { prefix: name, version: version.tag, notes });
       const cleared = type === 'workflow' ? clearLaneRules(tidied) : { svg: tidied, moved: [] };
       return { svg: cleared.svg, scale: next, rounds: round, fitted: fitFigure(json, scale), moved: cleared.moved };
     }
@@ -351,6 +352,47 @@ export function figureEmbed(ctx: Context, file: string, options: FigureEmbedOpti
   const others = failed.filter(f => figurePair(f.path).id !== target).map(f => `ほかの図: ${f.line}（置く用の file には、この図が欠けている。置く前に直す）`);
   if (mine !== undefined) throw new TpmError([mine.line, ...others, wrote].join('\n'));
   return [...lines.filter(l => !l.includes('を埋められません')), ...others, wrote];
+}
+
+/**
+ * 図の元の file みな（下書きの図は *.draft と *.json、ほかは JSON）の hash（sha256 の 16 進）。file の名の順に並べ、「名・改行・中身・改行」をつないだ物から取る。
+ * docs-site/scripts/check-refs.mjs も同じ作り方で SVG の注と比べる（片方を変えたら、もう片方と試験の見本も揃える）。
+ */
+export function figureSourceHash(paths: readonly string[]): { names: string[], hash: string } {
+  const files = paths.map(p => ({ name: basename(p), text: readFileSync(p, 'utf8') })).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  const h = createHash('sha256');
+  for (const f of files) h.update(`${f.name}\n${f.text}\n`);
+  return { names: files.map(f => f.name), hash: h.digest('hex') };
+}
+
+/** roster figure svg のオプション。 */
+export interface FigureSvgOptions {
+  /** 整えた SVG を書く file（*.svg）。 */
+  out: string
+}
+
+/**
+ * roster figure svg: 図 1 つ（下書きか JSON）を embed と同じ形で描いて整え、SVG の file 1 つに書く（docs-site の図のため。site は build でこの SVG を埋める）。
+ * 下書きの図は、JSON の意味が下書きと違えば描かずに止まる。SVG の頭の注に、元の file の名と hash を書く（check-refs.mjs が描き直し忘れを見る）。
+ */
+export function figureSvg(ctx: Context, file: string, options: FigureSvgOptions): string[] {
+  const out = resolve(options.out);
+  if (!out.endsWith('.svg')) throw new TpmError(`--out は .svg の file にしてください: ${options.out}`);
+  const pair = figurePair(file);
+  const json = pair.draft === undefined ? readFigureJson(pair.json, pair.json) : readCheckedJson(pair.draft).json;
+  const sources = figureSourceHash(pair.draft === undefined ? [pair.json] : [pair.draft, pair.json]);
+  const name = figureName(basename(out).replace(/\.svg$/, '.json'));
+  const work = mkdtempSync(join(tmpdir(), 'roster-figure-'));
+  try {
+    const r = renderFigure(ctx, json, name, work);
+    const svg = r.svg.replace(/(<svg\b[^>]*>)/, `$1<!-- 元: ${sources.names.join(' ')} sha256:${sources.hash} -->`);
+    mkdirSync(dirname(out), { recursive: true });
+    writeFileSync(out, `${svg}\n`);
+    return [...r.moved.map(m => `ずらした: ${m}`), `書いた: ${out}（${Buffer.byteLength(svg)} byte・縮める割合 ${r.scale.toFixed(2)}・元 ${sources.names.join(' ')}）`];
+  }
+  finally {
+    rmSync(work, { recursive: true, force: true });
+  }
 }
 
 /** roster figure shot のオプション。 */

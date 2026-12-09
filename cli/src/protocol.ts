@@ -100,6 +100,7 @@ export const COMMANDS = [
   'figure check',
   'figure nudge',
   'figure shot',
+  'figure svg',
   'chrome run',
   'chrome start',
   'chrome list',

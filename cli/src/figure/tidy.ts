@@ -9,6 +9,8 @@ export interface TidyOptions {
   prefix: string
   /** 作図の注に書く Archify の版（v3.3.2 など）。 */
   version: string
+  /** sequence の図の、矢印ごとの注（JSON の messages[].note。矢印の順）。字を大きくした大きさで折り返し直す。 */
+  notes?: readonly (string | undefined)[]
 }
 
 /** 色の変数を当てる style（図ごとに class で閉じる）。 */
@@ -28,6 +30,11 @@ function styleFor(p: string): string {
     `${s} :is(.c-database,.c-messagebus){fill:var(--bg);stroke:var(--ok)}`,
     `${s} [data-node-id]>rect:not(.c-mask){stroke-width:2px}`,
     `${s} :is(path,line,polyline)[data-edge-from]{fill:none;stroke:var(--mute)}`,
+    // sequence の矢印（線は群の中の path）と寿命の線（群の外の a-default の点線）。
+    `${s} [data-edge-from]>path{fill:none;stroke:var(--mute)}`,
+    `${s} [data-edge-from]>path.a-emphasis{stroke:var(--a)}`,
+    `${s} path.a-default:not([data-edge-from],[data-composition-edge-from]){fill:none;stroke:var(--line)}`,
+    `${s} marker .m-emphasis{fill:var(--a)}`,
     `${s} marker :is(polygon,path){fill:var(--mute)}`,
     `${s} .c-grid{display:none}`,
     `${s} text{font-family:inherit}`,
@@ -61,9 +68,12 @@ function enlarged(original: number, scale: number): number {
   return (original >= 10 ? LABEL_PX : SUB_PX) / scale;
 }
 
-/** 線の字の地（c-mask の rect）を、大きくした字の幅に左右 3px（映る px）の余白を足した幅と、字の 1.4 倍の高さにする（中心はそのまま。元より小さくはしない）。字の大きさを替える前に呼ぶ。 */
+/**
+ * 線の字の地（c-mask の rect）を、大きくした字の幅に左右 3px（映る px）の余白を足した幅と、字の 1.4 倍の高さにする（中心はそのまま。元より小さくはしない）。字の大きさを替える前に呼ぶ。
+ * workflow の線の字は `<g data-edge-label>` の中に、sequence の矢印の字は矢印の群の中の `<g data-detail="context">` の中に、地と字がある。
+ */
 function growEdgeMasks(svg: string, scale: number): string {
-  return svg.replace(/<g [^>]*data-edge-label="[^"]*"[^>]*>(?:(?!<g\b)[\s\S])*?<\/g>/g, (group) => {
+  return svg.replace(/<g (?:[^>]*data-edge-label="[^"]*"[^>]*|data-detail="context")>(?:(?!<g\b)[\s\S])*?<\/g>/g, (group) => {
     const fs = Number(/<text [^>]*?font-size="([0-9.]+)"/.exec(group)?.[1] ?? 0);
     if (!(fs > 0)) return group;
     const size = enlarged(fs, scale);
@@ -88,6 +98,94 @@ function growEdgeMasks(svg: string, scale: number): string {
   });
 }
 
+/** 字の折り返しの切れ目（この字の後で切ってよい）。Archify の注と同じく、/ . - ? & = # _ と、日本語の字（閉じ括弧の前では切らない）。 */
+function breakAfter(ch: string, next: string | undefined): boolean {
+  if (next !== undefined && /[、。）」】』,.)\]]/.test(next)) return false;
+  return /[/.\-?&=#_、。]/.test(ch) || (ch.codePointAt(0) ?? 0) > 0x2e7f;
+}
+
+/** 字を、大きさ px で幅 limit に収まる行に折り返す（空白で切ったら、空白は落とす。切れ目が無ければ字の所で切る）。 */
+export function wrapText(text: string, px: number, limit: number): string[] {
+  const lines: string[] = [];
+  let line: string[] = [];
+  for (const ch of text) {
+    if (line.length === 0 || textWidth([...line, ch].join(''), px) <= limit) {
+      if (line.length > 0 || ch !== ' ') line.push(ch);
+      continue;
+    }
+    let cut = line.length;
+    for (let i = line.length - 1; i >= 0; i--) {
+      if (line[i] === ' ' && i > 0) {
+        cut = i;
+        break;
+      }
+      if (breakAfter(line[i] ?? '', line[i + 1] ?? ch)) {
+        cut = i + 1;
+        break;
+      }
+    }
+    lines.push(line.slice(0, cut).join('').trimEnd());
+    line = [...line.slice(cut).join('').trimStart()];
+    if (ch !== ' ' || line.length > 0) line.push(ch);
+  }
+  if (line.length > 0) lines.push(line.join(''));
+  return lines;
+}
+
+/** XML の字に逃がす。 */
+function xml(text: string): string {
+  return text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+}
+
+/**
+ * sequence の図の注を、字を大きくした後の大きさで折り返し直す（Archify は 7 の字で折り返すので、大きくすると隣の寿命の線を越える）。
+ * 注は矢印の群（data-edge-key が矢印の順）の中にあり、矢印の渡る寿命の線の間のうち、いちばん広い間（同じ広さなら左）に収める。
+ * 字は JSON の注から取る（Archify の行の切れ目で落ちた空白を戻すため）。地（c-mask）は、折り返した字を覆う大きさにし（無ければ足す）、字と一緒に `<g data-detail="note">` で包む（寸法の検査が地と字を組にする）。
+ */
+function rewrapNotes(svg: string, notes: readonly (string | undefined)[], scale: number): string {
+  const lifelines = [...svg.matchAll(/<path d="M ([-0-9.]+) [-0-9.]+ L \1 [-0-9.]+" class="a-default"[^>]*stroke-dasharray[^>]*\/>/g)].map(m => Number(m[1])).sort((a, b) => a - b);
+  const starts = [...svg.matchAll(/<g data-edge-from="[^"]*" data-edge-to="[^"]*" data-edge-label="[^"]*" data-edge-key="([0-9]+)">/g)];
+  if (lifelines.length < 2 || starts.length === 0) return svg;
+  const size = SUB_PX / scale;
+  const lineHeight = size * 1.3;
+  let out = '';
+  let at = 0;
+  starts.forEach((start, i) => {
+    const from = start.index;
+    const to = starts[i + 1]?.index ?? svg.length;
+    out += svg.slice(at, from);
+    at = to;
+    let part = svg.slice(from, to);
+    const note = notes[Number(start[1])];
+    const text = /<text data-detail="context" x="([-0-9.]+)" y="([-0-9.]+)" class="t-muted" font-size="([0-9.]+)">[\s\S]*?<\/text>/.exec(part);
+    const points = /data-composition-points="([-0-9.]+),[-0-9.]+;([-0-9.]+),[-0-9.]+"/.exec(part);
+    if (note === undefined || note === '' || text === null || points === null) {
+      out += part;
+      return;
+    }
+    const [x, y] = [Number(text[1]), Number(text[2])];
+    const [a, b] = [Number(points[1]), Number(points[2])].sort((p, q) => p - q) as [number, number];
+    const inside = lifelines.filter(l => l >= a - 8 && l <= b + 8);
+    let right = inside.at(-1) ?? b;
+    let widest = -1;
+    for (let k = 0; k + 1 < inside.length; k++) {
+      const gap = (inside[k + 1] ?? 0) - (inside[k] ?? 0);
+      if (gap > widest + 0.5) {
+        widest = gap;
+        right = inside[k + 1] ?? right;
+      }
+    }
+    const lines = wrapText(note, size, right - x - 6 / scale);
+    const spans = lines.map((l, k) => `<tspan x="${x}" dy="${k === 0 ? 0 : lineHeight.toFixed(1)}">${xml(l)}</tspan>`).join('');
+    const width = Math.max(...lines.map(l => textWidth(l, size)));
+    const mask = `<rect data-detail="context" data-graph-role="message-note-background" x="${(x - 2).toFixed(1)}" y="${(y - size).toFixed(1)}" width="${(width + 4).toFixed(1)}" height="${((lines.length - 1) * lineHeight + size * 1.3).toFixed(1)}" rx="2" class="c-mask"/>`;
+    part = part.replace(/<rect [^>]*data-graph-role="message-note-background"[^>]*\/>/, '');
+    part = part.replace(text[0], `<g data-detail="note">${mask}<text data-detail="context" x="${x}" y="${y}" class="t-muted" font-size="${text[3]}">${spans}</text></g>`);
+    out += part;
+  });
+  return out + svg.slice(at);
+}
+
 /** SVG から取り出した字（XML の字なので `&`・`<` は逃がしてある）を、属性の値に入れる形にする（`"` だけを逃がす）。 */
 function attr(text: string): string {
   return text.replaceAll('"', '&quot;');
@@ -108,6 +206,7 @@ export function tidySvg(source: string, options: TidyOptions): string {
   s = s.replace(/<pattern[\s\S]*?<\/pattern>/g, '');
   s = s.replace(/<rect [^>]*url\(#grid\)[^>]*\/>/g, '');
   s = s.replace(/<g [^>]*data-semantic-sigil[^>]*>[\s\S]*?<\/g>/g, '');
+  if (options.notes !== undefined) s = rewrapNotes(s, options.notes, scale);
   // 線の字の地を広げてから、字を大きくする（縮めた後に 13px・10px で映るように）。
   s = growEdgeMasks(s, scale);
   s = s.replace(/font-size="([0-9.]+)"/g, (_m, v: string) => `font-size="${enlarged(Number(v), scale).toFixed(1)}"`);

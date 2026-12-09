@@ -44,12 +44,14 @@ function nodeHeight(n: { sublabel?: string }, scale: number): number {
 export interface FigureJson {
   diagram_type?: string
   meta?: Record<string, unknown>
+  messages?: unknown
+  segments?: unknown
   nodes?: { label?: string, sublabel?: string, width?: number, height?: number }[]
   [k: string]: unknown
 }
 
 /**
- * 図の JSON を、文書に載せる形にする（元は変えない）: 検査は standard・凡例を消す・言葉の欄（locale）と描く幅（viewBox）は Archify に任せる。
+ * 図の JSON を、文書に載せる形にする（元は変えない）: 検査は standard・凡例を消す・言葉の欄（locale）と描く幅（viewBox）は Archify に任せる（sequence の描く幅だけは文書の幅に決める）。
  * workflow なら、縮める割合 scale（1 以下）で映る字が入るよう、箱の幅を決める。
  */
 export function fitFigure(json: FigureJson, scale: number): FigureJson {
@@ -57,6 +59,12 @@ export function fitFigure(json: FigureJson, scale: number): FigureJson {
   delete meta.viewBox;
   delete meta.locale;
   const out: FigureJson = { ...json, meta };
+  // sequence は、Archify が 11 の字で測って描く幅を狭く決め、参加者の箱（描く幅に比べて広さが決まる）に 13px の名が入らない。
+  // 描く幅を文書の幅にし（縮めない）、高さは矢印と区間のいちばん下から取る（矢印は高さ − 83 まで。最後の注の 2 行を足す）。
+  if (json.diagram_type === 'sequence') {
+    const ys = [...(Array.isArray(json.messages) ? json.messages as { y?: number }[] : []).map(m => (m.y ?? 0) + 83 + 30), ...(Array.isArray(json.segments) ? json.segments as { to?: number }[] : []).map(g => (g.to ?? 0) + 70)];
+    meta.viewBox = [PAGE_WIDTH, Math.max(480, ...ys)];
+  }
   if (json.diagram_type === 'workflow' && Array.isArray(json.nodes)) {
     out.nodes = json.nodes.map(n => ({ ...n, width: nodeWidth(n, scale), height: nodeHeight(n, scale) }));
   }
