@@ -41,7 +41,8 @@ export function claudeArgs(record: RoleRecord, root: string, mcp: SeatMcp = { de
  * AI-59 で置き場の CLI は artifact-shelf になったので、同じ 2 つを ARTIFACT_SHELF_NO_DELETE・ARTIFACT_SHELF_LANG の名でも渡す。
  * 名簿に起こしの id（castlist を設定した時に roster assign・roster audit start が書く）があれば、起こしの印（LAUNCH_ENV）を渡す:
  * 起こしの id・起こした者・頼んだ model と effort（claude の --model・--effort と同じ値）・起こしたばかりの印。受け継いだ印（TPM 担当の ROSTER_*）は渡さない。
- * 受け継いだ CLAUDE_CODE_AUTO_COMPACT_WINDOW も渡さない（undefined の名は、spawn が子に渡さない）。
+ * 自動の圧縮の窓（CLAUDE_CODE_AUTO_COMPACT_WINDOW）は、名簿の compactWindow があればその値を渡す。無ければ、受け継いだ値も渡さない
+ * （undefined の名は、spawn が子に渡さない。roster#431）。castlist の印 tpm.compact-window は、roster が渡した値だけになる。
  */
 export function roleEnv(record: RoleRecord, project: string, state: string, root: string, env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const launch: Partial<Record<EnvName, string | undefined>> = record.launch === undefined
@@ -54,8 +55,8 @@ export function roleEnv(record: RoleRecord, project: string, state: string, root
     ARTIFACT_SHELF_NO_DELETE: '1',
     ARTIFACT_SHELF_LANG: ASK_LANGUAGE,
     PATH: `${join(root, 'cli', 'bin')}:${env.PATH ?? ''}`,
-    // 自動の圧縮の窓は、起こした側（TPM 担当の terminal）の物を受け継がない（担当の窓は、後で roster が自分で決めて渡す。t-ytmq）。
-    CLAUDE_CODE_AUTO_COMPACT_WINDOW: undefined,
+    // 自動の圧縮の窓は、起こした側（TPM 担当の terminal）の物を受け継がず、名簿の値（roster assign などが resolveSettings で決めた物）だけを渡す（t-ytmq）。
+    CLAUDE_CODE_AUTO_COMPACT_WINDOW: record.compactWindow,
   };
 }
 

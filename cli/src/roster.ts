@@ -6,7 +6,7 @@ import type { RoleName, RoleSettings } from './protocol.ts';
 import { TpmError } from './skill-sets.ts';
 import { envOf } from './env.ts';
 
-/** 名簿の 1 行（`roles/` の 1 ファイル）。担当 1 人の役割・居場所・受けている依頼書。 */
+/** 名簿の 1 行（`roles/` の 1 ファイル）。担当 1 人の役割・居場所・受けている依頼書。compactWindow（RoleSettings）は省ける欄で、前の版で書いた行には無い。 */
 export interface RoleRecord extends RoleSettings {
   key: string
   /**

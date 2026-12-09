@@ -85,6 +85,10 @@ describe('readRolesConfig', () => {
     expect(readRolesConfig(config('{ "tech-lead": { "effort": "high" } }')).roles).toEqual({ 'tech-lead': { effort: 'high' } });
   });
 
+  test('compactWindow は字でも数でも書け、10 進の字にそろえる（値の検査は resolveSettings）', () => {
+    expect(readRolesConfig(config('{ "software-engineer": { "compactWindow": 200000 }, "auditor": { "compactWindow": "300000" } }')).roles).toEqual({ 'software-engineer': { compactWindow: '200000' }, 'auditor': { compactWindow: '300000' } });
+  });
+
   test('前の欄 api（AI-36 の切り替えの間の client の選び）は、どんな値でも読み飛ばす（誤りにしない。設定に残っていても止まらない）', () => {
     for (const text of ['{ "api": { "castlist": "next", "pagetray": "next" } }', '{ "api": "next" }', '{ "api": { "pages": "curl" } }']) {
       expect(readRolesConfig(config(text))).not.toHaveProperty('api');
@@ -102,6 +106,8 @@ describe('readRolesConfig', () => {
     ['空の match', '{ "infra": { "x": { "guard": "pm", "match": [] } } }', /infra\.x\.match は/],
     ['object でない担当の欄', '{ "software-engineer": "opus" }', /software-engineer は/],
     ['文字列でない model', '{ "devops-engineer": { "model": 5 } }', /devops-engineer\.model は/],
+    ['字でも数でもない compactWindow', '{ "software-engineer": { "compactWindow": true } }', /software-engineer\.compactWindow は空でない文字列か数に/],
+    ['空の compactWindow', '{ "software-engineer": { "compactWindow": "" } }', /software-engineer\.compactWindow は/],
     ['空白だけの match', '{ "infra": { "x": { "guard": "pm", "match": [" "] } } }', /infra\.x\.match は/],
     ['語の中ほどの *', '{ "infra": { "x": { "guard": "pm", "match": ["-v a*b"] } } }', /infra\.x\.match の \* は、語の末尾にだけ書けます.*: -v a\*b$/],
     ['* だけの語', '{ "infra": { "x": { "guard": "pm", "match": ["x *"] } } }', /infra\.x\.match の \* は/],

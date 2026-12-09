@@ -17,6 +17,7 @@ export const ENV_NAMES = [
   'MODEL',
   'EFFORT',
   'PERMISSION_MODE',
+  'COMPACT_WINDOW',
   'PAGES_URL',
   'MESSAGES_URL',
   'PAGES_DIR',

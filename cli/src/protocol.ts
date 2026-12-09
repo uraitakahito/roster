@@ -133,11 +133,16 @@ export const COMMANDS = [
   'banner log',
 ] as const;
 
-/** 担当を起こすときの claude の旗（--model・--effort・--permission-mode）。 */
+/** 担当を起こすときの claude の旗（--model・--effort・--permission-mode）と、自動の圧縮の窓。 */
 export interface RoleSettings {
   model: string
   effort: string
   permissionMode: string
+  /**
+   * 自動の圧縮の窓（トークンの数の字。roster run-role が Claude Code の $CLAUDE_CODE_AUTO_COMPACT_WINDOW にして渡す）。
+   * 書かなければ渡さない（Claude Code の既定の窓）。コードの既定は、どの役割も空。TPM 担当には効かせない（resolveSettings）。
+   */
+  compactWindow?: string
 }
 
 /** 担当の種類 1 つの決まり。 */

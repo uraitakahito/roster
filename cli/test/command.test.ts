@@ -31,6 +31,12 @@ describe('buildCommand', () => {
     );
   });
 
+  test('ROSTER_COMPACT_WINDOW は頭に写す（TPM 担当の起こす担当に届ける）が、TPM 担当の claude の旗と窓は替えない（t-ytmq）', () => {
+    const line = buildCommand('/w', '/r', [], { ROSTER_COMPACT_WINDOW: '200000' });
+    expect(line).toBe(`cd /w && ${head('/r').replace(' claude ', ' ROSTER_COMPACT_WINDOW=200000 claude ')} --add-dir /r/skill-sets/core -- /tpm`);
+    expect(line).not.toContain('CLAUDE_CODE_AUTO_COMPACT_WINDOW');
+  });
+
   test('無い物・空の物は写さない', () => {
     expect(buildCommand('/w', '/r', [], { ROSTER_MODEL: '', ROSTER_EFFORT: 'high' })).toMatch(/^cd \/w && PATH=\/r\/cli\/bin:"\$PATH" PAGETRAY_LANG=ja ARTIFACT_SHELF_LANG=ja ROSTER_EFFORT=high claude --model claude-opus-5-5 --effort high /);
   });

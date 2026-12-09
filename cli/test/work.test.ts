@@ -329,4 +329,11 @@ describe('アクターの登録のラベルと担当の環境', () => {
     const env = roleEnv(requireRole(w.tpm, 't-x7k2'), w.project, w.tpm.state.dir, w.tpm.root, { PATH: '/bin', CLAUDE_CODE_AUTO_COMPACT_WINDOW: '200000' });
     expect(env).toHaveProperty('CLAUDE_CODE_AUTO_COMPACT_WINDOW', undefined);
   });
+
+  test('roleEnv は、名簿の compactWindow を CLAUDE_CODE_AUTO_COMPACT_WINDOW にして渡す（受け継いだ値より名簿の値）', async () => {
+    const { w } = await launched({});
+    const record = { ...requireRole(w.tpm, 't-x7k2'), compactWindow: '300000' };
+    const env = roleEnv(record, w.project, w.tpm.state.dir, w.tpm.root, { PATH: '/bin', CLAUDE_CODE_AUTO_COMPACT_WINDOW: '200000' });
+    expect(env).toHaveProperty('CLAUDE_CODE_AUTO_COMPACT_WINDOW', '300000');
+  });
 });

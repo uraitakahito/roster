@@ -29,6 +29,8 @@ export interface StartOptions {
   model?: string
   effort?: string
   permissionMode?: string
+  /** 自動の圧縮の窓（トークンの数。200000 以上の整数）。 */
+  compactWindow?: string
   /** 起こした Auditor の roster hello を待つ秒。0 なら待たない。 */
   wait: number
 }
@@ -153,6 +155,7 @@ export function registerAudit(program: Command, print: (lines: string[]) => void
     .option('--model <model>', 'Auditor の model（既定は config.jsonc の auditor の欄・$ROSTER_MODEL・役割の既定の順）')
     .option('--effort <effort>', 'Auditor の effort（同じ順）')
     .option('--permission-mode <mode>', 'Auditor の permission mode（同じ順）')
+    .option('--compact-window <トークン数>', 'Auditor の自動の圧縮の窓（200000 以上の整数。同じ順で $ROSTER_COMPACT_WINDOW。既定は空で、渡さない）')
     .option('--wait <秒>', '起こした Auditor の roster hello を待つ秒（0 なら待たない）', '90')
     .action(async (options: Omit<StartOptions, 'wait'> & { wait: string }) => print(await auditStart(createContext(), { ...options, wait: Number(options.wait) })));
   audit.command('begin [numbers...]').description('Auditor が監査を始める（番号があれば、その件の臨時の監査）。前の報告の後に /clear していなければ止まる')
