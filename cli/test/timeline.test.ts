@@ -81,6 +81,8 @@ describe('時系列を集める', () => {
     w.se.now = clock('12:03:00');
     await expect(reportMerged(w.se, { pr: PR, note: '2 本目' })).rejects.toThrow(/merge されていません/);
     w.tpm.state.append('guard.jsonl', { at: '2026-11-20T12:03:10.000Z', by: 't-x7k2', role: 'software-engineer', command: 'acli jira workitem transition', reason: '直に打たない' });
+    // 止めた回でない行（設定の無い folder を読み飛ばした。t-3sew）も、別の字で入る。
+    w.tpm.state.append('guard.jsonl', { at: '2026-11-20T12:03:12.000Z', by: 't-x7k2', role: 'software-engineer', kind: 'folder-skipped', folder: '../glossary', file: '/w/glossary/.claude/roles/config.jsonc' });
     w.tpm.state.append('tracker.jsonl', { at: '2026-11-20T12:03:15.000Z', by: 'tpm', role: 'tpm', issue: 'AI-8', op: 'start', ok: true });
     w.tpm.state.append('tracker.jsonl', { at: '2026-11-20T12:03:20.000Z', by: 't-x7k2', role: 'software-engineer', issue: 'AI-8', op: 'close', ok: true });
     w.se.now = clock('12:03:30');
@@ -88,6 +90,7 @@ describe('時系列を集める', () => {
     expect(collect(w.tpm, 't-x7k2').filter(e => e.at >= '2026-11-20T12:03').map(e => [e.kind, e.what])).toEqual([
       ['入口の検査', '送るのを止めた（not-merged）'],
       ['guard', '止めた: acli jira workitem transition'],
+      ['guard', '設定の無い folder を読み飛ばした: ../glossary'],
       ['課題管理', 'AI-8 に「済み」'],
       ['メッセージ', `【incident】#1 信頼性: tag を「待て」の前に打った（id ${w.posted('tpm')[2]?.id ?? ''}）`],
       ['台帳', '#1 信頼性 t-x7k2 11-20 12:03「tag を「待て」の前に打った」'],

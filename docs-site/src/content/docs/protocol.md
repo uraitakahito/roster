@@ -49,7 +49,8 @@ flowchart TB
 | `message-records.jsonl` | 送った記録を置き場に写せなかった回と、送り手を付けずに置いた回（時刻・メッセージの id・訳の短い字。後の回には `placed` の欄が付く。下の「[ページの置き場](#ページの置き場)」の「送った記録の写し」）。写せた時は書かない。1 度も写しそこねていない project には無い |
 | `deliveries.jsonl` | 前の版の記録（もう増えない。読むだけ）。前の版で cmux が運んだメッセージの、送った・届いた・読んだ時刻の写し。見た時刻の口が、古い行（運んだ道の無い行）の届いた時刻に使う。同じ id の行は後ろが新しい。前の版を使っていない project には無い |
 | `tracker.jsonl` | `roster` が課題管理に書いた物（コメント・進行中・済み）。時刻・打った担当・課題・記録の種類・通ったか。課題管理の履歴は人も担当も同じ account なので、`roster` の手かどうかはここで見分ける |
-| `guard.jsonl`・`gate.jsonl` | guard が止めた命令（頭の 300 字と訳）と、入口の検査が送る・置くのを止めた回（読んでいないメッセージ・merge していない PR・読めない PR・main の workflow がまだ動いている PR・main の workflow を読めない PR・同じメッセージの 2 度送り・TPM 担当が送って済んでいない物・前の監査の文脈が残ったまま始めようとした監査） |
+| `guard.jsonl`・`gate.jsonl` | guard が止めた命令（頭の 300 字と訳。設定が読めず「guard が命令を見られません」で止めた回も、状態の folder が在れば入る）と、入口の検査が送る・置くのを止めた回（読んでいないメッセージ・merge していない PR・読めない PR・main の workflow がまだ動いている PR・main の workflow を読めない PR・同じメッセージの 2 度送り・TPM 担当が送って済んでいない物・前の監査の文脈が残ったまま始めようとした監査）。`guard.jsonl` の `kind` の付いた行は止めた回でない: `kind: "folder-skipped"` は、設定の `folders` に書いた folder を、設定が無いので読み飛ばした記録（初めて見た時に 1 行。folder と探した file。[設定](/configuration/)。t-3sew） |
+| `config-folders.jsonc` | 設定の `folders` に書いた folder のうち、設定を読めたことのある物（`read`）と、読み飛ばしを `guard.jsonl` に書いた物（`logged`）。前に読めた folder の設定が消えた時に止めるのと、読み飛ばしを 1 度だけ書くのに使う。`folders` を書いていない project には無い |
 | `review-guard.jsonl` | Staff Engineer 担当の席（と subagent）が打った命令のうち、通す側の表（`cli/src/review-guard.ts`）に無い形と、redirect の書く先（打った手・道具・命令の頭の 300 字・訳）。段 1a は止めずに記録だけ（t-n4j9。下の「[guard](#guard)」） |
 | `audits.jsonl` | 監査線の記録（下の「Auditor の席」）。Auditor の席を起こした・新しい文脈になった（席を起こした時と `/clear` の時）・監査を始めた・報告した・決定を渡した・Auditor の置いたページを消した、を 1 行ずつ。Auditor の席を 1 度も起こしていない project には無い |
 | `waits.jsonl` | 状態 `wait` の移り変わり（`waits/<宛先>.jsonc` は最後の 1 つだけ）。`roster time <Key>` が、課題の時間の分けに読む（[運用](/operations/#課題の時間の分けroster-time)） |

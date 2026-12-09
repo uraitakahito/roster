@@ -1,8 +1,10 @@
 // 証拠: 後から「何が・いつ・誰の手で起きたか」を言えるように、roster が自分のした事を状態の folder に足していく記録。
 // どれも 1 行 1 件の .jsonl（担当が同時に書いてもぶつからない）。書くだけで、命令の動きは変えない。
 // 中身にはメッセージや命令の字が入るので、roster を動かす機械の外（課題のコメント・PR の本文）には写さない。
+import { existsSync, realpathSync } from 'node:fs';
 import type { Context } from './context.ts';
 import { envOf } from './env.ts';
+import { State, stateDir } from './state.ts';
 
 /** 記録に書く「誰が」: 担当は課題の Key と役割、TPM 担当（と roster が起こしていない session）は tpm。 */
 export const actor = (env: NodeJS.ProcessEnv): { by: string, role: string } => ({ by: envOf(env, 'KEY') || 'tpm', role: envOf(env, 'ROLE') || 'tpm' });
@@ -23,6 +25,22 @@ export interface GuardStop {
 /** guard が命令を止めたことを guard.jsonl に残す。 */
 export function recordGuardStop(ctx: Context, command: string, reason: string): void {
   ctx.state.append('guard.jsonl', { at: ctx.now().toISOString(), ...actor(ctx.env), command: command.slice(0, COMMAND_LIMIT), reason } satisfies GuardStop);
+}
+
+/**
+ * 設定が読めず ctx を組めないまま guard が命令を止めた回を、guard.jsonl に残す（t-3sew・監査 3 の R17 の原因 (2)。今までは記録が無く、回数を数えられなかった）。
+ * 状態の folder は project（$ROSTER_PROJECT か今の folder）から引き、既に在る時だけ書く（roster の project でない folder の名の状態の folder を作らない）。
+ * 書けない時は何もしない（止める振る舞いは呼ぶ側のまま）。
+ */
+export function recordUnreadableGuardStop(env: NodeJS.ProcessEnv, cwd: string, command: string, reason: string, now: Date = new Date()): void {
+  try {
+    const dir = stateDir(realpathSync(envOf(env, 'PROJECT') || cwd), env);
+    if (!existsSync(dir)) return;
+    new State(dir).append('guard.jsonl', { at: now.toISOString(), ...actor(env), command: command.slice(0, COMMAND_LIMIT), reason } satisfies GuardStop);
+  }
+  catch {
+    // 状態の folder を引けない・書けない時は、記録せずに止めるだけにする。
+  }
 }
 
 /** レビューの席の、通す側の表に無い命令 1 件（review-guard.jsonl。段 1a は止めずに記録するだけ。t-n4j9）。 */

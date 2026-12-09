@@ -34,10 +34,11 @@ import { assign, close, newKey, roles, type AssignOptions } from './commands/tpm
 import { push, PUSH_EXIT } from './commands/push.ts';
 import { findPushFlaky } from './commands/flaky.ts';
 import { WATCH_MINUTES, watchGithub, watchMain, watchPr, watchTag, type WatchResult } from './commands/watch.ts';
-import { composeSkillSets, readConfigSources } from './config.ts';
+import { composeSkillSets, readConfigSources, skippedWarnings } from './config.ts';
 import { createContext, mailroomsClosed } from './context.ts';
 import { exec } from './exec.ts';
-import type { Verdict } from './guard.ts';
+import { commandOf, writeOf, type Verdict } from './guard.ts';
+import { recordUnreadableGuardStop } from './evidence.ts';
 import { ROLE_NAMES, type RoleName } from './protocol.ts';
 import { requireRole } from './roster.ts';
 import { runRole, seatMcp } from './run-role.ts';
@@ -62,6 +63,17 @@ function resolveFolder(folder: string): string {
     // 無い folder は下の誤りにまとめる。
   }
   throw new TpmError(`folder がありません: ${folder}`);
+}
+
+/** guard が見た命令の字（shell の命令か、書き替える道具と path）。読めなければ undefined。 */
+function guardedCall(stdin: string): string | undefined {
+  try {
+    const write = writeOf(stdin);
+    return write === undefined ? commandOf(stdin) : `${write.tool} ${write.path ?? ''}`;
+  }
+  catch {
+    return undefined;
+  }
 }
 
 /** `roster` の命令の木を組む。readStdin は hook の標準入力を読む（試験で替える）。 */
@@ -89,7 +101,7 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
       const { warnings, alert, infra, mcp, line } = await startTpm(ctx);
       // castlist と infra を設定していない警告と、MCP につながらない警告は、Product Manager の terminal で目立つよう強める（起こすのは止めない）。
       const prefixed = (lines: string[]): string[] => lines.map(l => `roster: ${l}`);
-      const shown = [...emphasize(prefixed([...alert, ...infra, ...mcp]), { isTTY: process.stderr.isTTY, env: process.env }), ...prefixed(warnings)];
+      const shown = [...emphasize(prefixed([...alert, ...infra, ...mcp, ...skippedWarnings(ctx.config)]), { isTTY: process.stderr.isTTY, env: process.env }), ...prefixed(warnings)];
       for (const warning of shown) process.stderr.write(`${warning}\n`);
       const fd = startFd(process.env);
       const run = shouldRun({ print: options.print === true, stdin: process.stdin.isTTY === true, stdout: process.stdout.isTTY === true, stderr: process.stderr.isTTY === true, env: process.env });
@@ -397,13 +409,17 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
 
   program.command('guard').description('（hook が呼ぶ）標準入力の命令を通すか止めるかを決める')
     .action(async () => {
-      // 設定を読めないときも止める（guard を素通りさせない）。
+      // 設定を読めないときも止める（guard を素通りさせない）。止めた回は、状態の folder が在れば guard.jsonl に残す（t-3sew）。
       let verdict: Verdict;
+      let stdin: string | undefined;
       try {
-        verdict = await guard(createContext(), readStdin());
+        stdin = readStdin();
+        verdict = await guard(createContext(), stdin);
       }
       catch (e) {
         verdict = { allow: false, reason: `guard が命令を見られません: ${(e as Error).message}` };
+        const call = stdin === undefined ? undefined : guardedCall(stdin);
+        recordUnreadableGuardStop(process.env, process.cwd(), call ?? '', verdict.reason);
       }
       if (verdict.allow) return;
       process.stderr.write(`roster guard: ${verdict.reason}\n`);

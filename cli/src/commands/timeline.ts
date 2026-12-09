@@ -1,6 +1,7 @@
 // roster incident timeline <番号|Key>: 件の前後に起きたことを、state の記録から時刻の順に 1 枚のページにして置く。
 // TPM 担当は読まずに、監査の依頼書に URL を貼る（原因を調べるのは担当）。メッセージの本文が入るので、roster を動かす機械の外に写さない。
 // castlist を設定していれば、行ごとに、その時刻にその席に居たアクターを castlist に聞いて欄に出す（聞けなければ、そう書いてページは置く）。
+import { isFolderSkipped, type FolderSkipped } from '../config-folders.ts';
 import { callboardUrl, castlistUrl } from '../castlist.ts';
 import type { Context } from '../context.ts';
 import type { GateStop, GuardStop, WaitChange } from '../evidence.ts';
@@ -136,8 +137,11 @@ export function collect(ctx: Context, key: string, window?: { from: string, to: 
   for (const w of ctx.state.lines<TrackerWrite>('tracker.jsonl').filter(l => l.issue === key || mine(l.by))) {
     events.push({ at: w.at, kind: '課題管理', who: w.by, what: `${w.issue} に${TRACKER_OP[w.op] ?? `コメント【${w.kind ?? ''}】`}${w.ok ? '' : `（失敗: ${w.error ?? ''}）`}`, notes: [], seat: w.by });
   }
-  for (const g of ctx.state.lines<GuardStop>('guard.jsonl').filter(l => mine(l.by))) {
-    events.push({ at: g.at, kind: 'guard', who: g.by, what: `止めた: ${g.command}`, notes: [g.reason], seat: g.by });
+  for (const g of ctx.state.lines<GuardStop | FolderSkipped>('guard.jsonl').filter(l => mine(l.by))) {
+    // kind の付いた行は止めた回でない（folders に書いた folder を、設定が無いので読み飛ばした。t-3sew）。
+    events.push(isFolderSkipped(g)
+      ? { at: g.at, kind: 'guard', who: g.by, what: `設定の無い folder を読み飛ばした: ${g.folder}`, notes: [g.file], seat: g.by }
+      : { at: g.at, kind: 'guard', who: g.by, what: `止めた: ${g.command}`, notes: [g.reason], seat: g.by });
   }
   for (const g of ctx.state.lines<GateStop>('gate.jsonl').filter(l => mine(l.by))) {
     events.push({ at: g.at, kind: '入口の検査', who: g.by, what: `送るのを止めた（${g.gate}）`, notes: [g.detail], seat: g.by });
