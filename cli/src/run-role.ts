@@ -68,6 +68,12 @@ export function roleEnv(record: RoleRecord, project: string, state: string, root
 /** 中身を送る旗（どれも既定は送らない）。--settings の env では 0 にして明示で切る。 */
 const CONTENT_FLAGS = ['OTEL_LOG_USER_PROMPTS', 'OTEL_LOG_ASSISTANT_RESPONSES', 'OTEL_LOG_TOOL_DETAILS', 'OTEL_LOG_TOOL_CONTENT', 'OTEL_LOG_RAW_API_BODIES', 'OTEL_LOG_MANAGED_SETTINGS'] as const;
 
+/**
+ * 利用者の settings の env から castlist への送りに混ざりうる OTEL_* の変数（ほかの送り先・header（会社の collector の token など）・属性）。
+ * --settings の env では空にする（Claude Code 2.1.340 で、空の字が header と属性を消すことを確かめた。AI-60 の review-6）。
+ */
+const FOREIGN_OTLP = ['OTEL_EXPORTER_OTLP_ENDPOINT', 'OTEL_EXPORTER_OTLP_HEADERS', 'OTEL_EXPORTER_OTLP_LOGS_HEADERS', 'OTEL_RESOURCE_ATTRIBUTES'] as const;
+
 /** 頭が OTEL_ でない計測の変数（BETA_TRACING_ENDPOINT などがあると、出来事が別の送り先へ行き、中身も足される）。--settings の env では空にする。 */
 const BETA_TELEMETRY = ['ENABLE_BETA_TRACING_DETAILED', 'BETA_TRACING_ENDPOINT', 'CLAUDE_CODE_ENHANCED_TELEMETRY_BETA', 'ENABLE_ENHANCED_TELEMETRY_BETA'] as const;
 
@@ -87,14 +93,14 @@ export function telemetryEnv(castlist: string): Record<string, string> {
 }
 
 /**
- * 担当の --settings の env（利用者の settings より上で効く）: 計測の値と、中身の旗を 0・BETA の変数を空にした値。
+ * 担当の --settings の env（利用者の settings より上で効く）: 計測の値と、中身の旗を 0・ほかの送り先と header と属性・BETA の変数を空にした値。
  * Claude Code 2.1.340 で、--settings の env が送り先の変数に効き、0 と空の字が旗を切ることを確かめた（AI-60 の plan-4 の 8 章の 2）。
  */
 export function telemetrySettingsEnv(castlist: string): Record<string, string> {
   return {
     ...telemetryEnv(castlist),
     ...Object.fromEntries(CONTENT_FLAGS.map(name => [name, '0'])),
-    ...Object.fromEntries(BETA_TELEMETRY.map(name => [name, ''])),
+    ...Object.fromEntries([...FOREIGN_OTLP, ...BETA_TELEMETRY].map(name => [name, ''])),
   };
 }
 

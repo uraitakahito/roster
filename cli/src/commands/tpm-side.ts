@@ -244,6 +244,8 @@ async function assignSeat(ctx: Context, subjectKey: string, options: AssignOptio
   if (subject !== undefined) {
     if (options.brief !== undefined) throw new TpmError('Staff Engineer 担当への依頼書は、レビューの頼み（roster ask review）から命令が作ります。--brief は書かないでください');
     if (options.title !== undefined) throw new TpmError('Staff Engineer 担当の題は、レビューの頼みから命令が作ります。--title は書かないでください');
+    // Code Mode の比べは、課題の担当（Software Engineer 担当など）だけ。Staff Engineer 担当の起こし方（launchStaff）は名簿に残さないので、黙って外れないよう断る（AI-60 の review-6）。
+    if (options.codeMode === true) throw new TpmError('Staff Engineer 担当は Code Mode で起こせません（--code-mode は課題の担当にだけ付けます）。--code-mode を外して打ち直してください');
     if (asks.length === 0) throw new TpmError(`${subjectKey} に、まだ依頼書にしていないレビューの頼みがありません。頼むのは課題の担当（roster ask review）。今の頼みは roster review list --key ${subjectKey}`);
   }
   // 名簿にある担当（前の決まりの長い Key を含む）は、そのまま動き続けられるよう形を問わない。
@@ -328,7 +330,9 @@ async function assignSeat(ctx: Context, subjectKey: string, options: AssignOptio
   };
   // 担当を起こした folder と、記録の先を出す（上の folder から振ると、どちらも 1 つに決まっていないため）。
   const sid = ctx.env.CLAUDE_CODE_SESSION_ID;
-  const more = [...(issue === undefined ? [] : [`課題の記録: ${recordingTo(ctx, issue)}`]), ...(mcp === undefined || mcp.length === 0 ? [] : [`書く MCP: ${mcp.join('・')}（許した。この担当にだけ渡す）`]), ...skew];
+  // 前の担当が Code Mode で、今度は付けずに起こす時は、外れたことを出す（同じ課題の途中で on と off が混ざるのに、打った TPM 担当が気づけるように。AI-60 の review-6）。
+  const codeModeOff = existing?.codeMode === true && options.codeMode !== true ? ['Code Mode: 外して起こした（前の担当は Code Mode だった。続けるなら、閉じてから --code-mode で振り直す）'] : [];
+  const more = [...(issue === undefined ? [] : [`課題の記録: ${recordingTo(ctx, issue)}`]), ...(mcp === undefined || mcp.length === 0 ? [] : [`書く MCP: ${mcp.join('・')}（許した。この担当にだけ渡す）`]), ...codeModeOff, ...skew];
   // 起こす時に渡した依頼書を、送った記録に残す（最初の【done】の返事の先になる）。
   const spawned = briefUrl === undefined ? undefined : (seat: RoleRecord): void => void recordLaunchAsk(ctx, 'brief', seat.key, TPM_TITLE, seat, [briefUrl, issueCopyLine(seat)].filter(v => v !== undefined).join(' '));
   const launched = await launch(ctx, record, existing !== undefined, options.wait, more, sid ? sessionRef(sid) : undefined, undefined, spawned);

@@ -536,7 +536,7 @@ describe('計測の環境変数と Code Mode（AI-60）', () => {
     for (const name of Object.keys(INHERITED)) expect(env[name], name).toBeUndefined();
   });
 
-  test('castlist を設定していれば、--settings の env に同じ値と、中身の旗を 0・BETA の変数を空にした値を書く', async () => {
+  test('castlist を設定していれば、--settings の env に同じ値と、中身の旗を 0・ほかの送り先と header と属性・BETA の変数を空にした値を書く', async () => {
     const w = world();
     await assign(w.tpm, 't-x7k2', SE);
     const settings = JSON.parse(claudeArgs(requireRole(w.tpm, 't-x7k2'), '/r', { deny: [] }, CASTLIST)[1] ?? '') as { env: unknown, hooks: { PreToolUse?: unknown } };
@@ -548,6 +548,10 @@ describe('計測の環境変数と Code Mode（AI-60）', () => {
       OTEL_LOG_TOOL_CONTENT: '0',
       OTEL_LOG_RAW_API_BODIES: '0',
       OTEL_LOG_MANAGED_SETTINGS: '0',
+      OTEL_EXPORTER_OTLP_ENDPOINT: '',
+      OTEL_EXPORTER_OTLP_HEADERS: '',
+      OTEL_EXPORTER_OTLP_LOGS_HEADERS: '',
+      OTEL_RESOURCE_ATTRIBUTES: '',
       ENABLE_BETA_TRACING_DETAILED: '',
       BETA_TRACING_ENDPOINT: '',
       CLAUDE_CODE_ENHANCED_TELEMETRY_BETA: '',
@@ -581,8 +585,18 @@ describe('計測の環境変数と Code Mode（AI-60）', () => {
     const w = world();
     await assign(w.tpm, 't-x7k2', { ...SE, codeMode: true });
     w.wire.close('file:1');
-    await assign(w.tpm, 't-x7k2', SE);
+    const lines = await assign(w.tpm, 't-x7k2', SE);
     expect(requireRole(w.tpm, 't-x7k2')).not.toHaveProperty('codeMode');
+    // 外れたことを、打った TPM 担当に出す（review-6）
+    expect(lines).toContain('Code Mode: 外して起こした（前の担当は Code Mode だった。続けるなら、閉じてから --code-mode で振り直す）');
+  });
+
+  test('前の担当が Code Mode でなければ、外した行は出さない', async () => {
+    const w = world();
+    await assign(w.tpm, 't-x7k2', SE);
+    w.wire.close('file:1');
+    const lines = await assign(w.tpm, 't-x7k2', SE);
+    expect(lines.filter(l => l.startsWith('Code Mode:'))).toEqual([]);
   });
 });
 

@@ -13,7 +13,7 @@ import { assign, close, roles } from '../src/commands/tpm-side.ts';
 import type { Context } from '../src/context.ts';
 import { ROLES } from '../src/protocol.ts';
 import { addReview } from '../src/reviews.ts';
-import { requireRole, staffKey, subjectOf } from '../src/roster.ts';
+import { readRole, requireRole, staffKey, subjectOf } from '../src/roster.ts';
 import { claudeArgs } from '../src/run-role.ts';
 import { BRIEF, staffRoot, world, type World } from './helpers.ts';
 
@@ -63,6 +63,12 @@ describe('名簿の Key', () => {
 });
 
 describe('roster assign --role staff-engineer', () => {
+  test('--code-mode は断り、担当を起こさない（launchStaff は名簿に残さないので、黙って外れないように。AI-60 の review-6）', async () => {
+    const w = await started();
+    await expect(assign(w.tpm, 'AI-8', { ...STAFF, codeMode: true })).rejects.toThrow('Staff Engineer 担当は Code Mode で起こせません');
+    expect(readRole(w.tpm, 'AI-8.staff')).toBeUndefined();
+  });
+
   test('Staff Engineer 担当を起こしても、課題の状態は見ない（課題の担当の側で進行中になる）', async () => {
     const w = await started({ tracker: 'jira' }, 'AI-8');
     w.calls.length = 0;
