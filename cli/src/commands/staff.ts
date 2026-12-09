@@ -20,6 +20,7 @@ import { isPageUrl, pageKey } from './store.ts';
 import { assertOwnPr } from '../own-pr.ts';
 import { checkoutPull, ensurePlace, parsePull, placeDir } from '../review-place.ts';
 import { pruneReview } from '../review-run.ts';
+import { ownSession, reviewWork, sendWork } from './work.ts';
 
 /** Staff Engineer 担当の役割の名。 */
 export const STAFF: RoleName = 'staff-engineer';
@@ -335,9 +336,11 @@ export async function askReview(ctx: Context, options: AskReviewOptions): Promis
   // PR の head は、下の fields がもう 1 度読む（頼んだ時の head。持ち主の確かめと分けておき、読めない時はどちらも止めない）。
   const notMine = urls.filter(isPrUrl).flatMap(url => assertOwnPr(ctx, url, { want: 'OPEN', command: 'roster ask review', ...(options.notMine === undefined ? {} : { notMine: options.notMine }) }));
   const focus = options.focus?.trim() || undefined;
+  // 頼んだ担当の session（判定の時に、castlist の仕事の表へ送るレビューの行の by。commands/work.ts）。
+  const askerSession = ownSession(ctx);
   const fields = (url: string): Omit<Review, 'n' | 'askedAt' | 'key' | 'by'> => {
     const head = isPrUrl(url) ? prHead(ctx, url) : undefined;
-    return { url, ...(focus === undefined ? {} : { focus }), ...(options.light === true ? { light: true } : {}), ...(head === undefined ? {} : { askedHead: head }) };
+    return { url, ...(focus === undefined ? {} : { focus }), ...(options.light === true ? { light: true } : {}), ...(head === undefined ? {} : { askedHead: head }), ...(askerSession === undefined ? {} : { askerSession }) };
   };
   // repo の担当の頼みは、親の課題の Tech Lead 担当が見る（Staff Engineer 担当は起こさない）。
   if (isRepoSeat(self)) return [...await askLeadReview(ctx, self, urls.map(fields), focus), ...notMine];
@@ -559,6 +562,9 @@ export async function reportReview(ctx: Context, options: ReviewOptions): Promis
     const h = seen.get(r.n);
     patchReview(ctx, r.n, { verdict, page: options.url, summary: options.summary, reviewedAt, ...(h === undefined || typeof h === 'string' ? {} : h) });
   }
+  // castlist の仕事の表へ、頼み 1 つに 1 行（castlist を設定した時だけ。送れなくても止めない）。
+  const all = readReviews(ctx);
+  await sendWork(ctx, all.filter(r => asks.some(a => a.n === r.n)).map(r => reviewWork(ctx, r, all, reviewedAt)));
   const marks = await markVerdict(ctx, options.url, verdict, asks);
   const note = unseenNote === undefined ? [] : [unseenNote];
   // Tech Lead 担当は、レビューのほかの仕事（TPM 担当の依頼書）も持つので、状態は替えない。

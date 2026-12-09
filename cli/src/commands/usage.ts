@@ -19,6 +19,7 @@ import type { Context } from '../context.ts';
 import { castlistUrl, issuerOf, listUsage, putUsage, sessionRef, type Reply, type UsageInput } from '../castlist.ts';
 import { envOf } from '../env.ts';
 import type { RoleRecord } from '../roster.ts';
+import { flushWork, WORK_BUDGET_MS } from './work.ts';
 import { readRequests, sumRows, toRows, unpricedModels, withNewNames, type ApiRequest, type StoredRow, type UsageRow } from '../usage.ts';
 
 /** アクターの控え（`sessions/<session の id>.jsonc`）のうち、取り込みが読む欄。 */
@@ -346,6 +347,7 @@ export async function sweepUsage(ctx: Context, url: string, budgetMs: number, fr
 /**
  * TPM 担当の側の片付け（TPM 担当が名乗る時と、送る命令を打つ時に呼ぶ）。1 時間に 1 度、まだ送っていないアクターをみな取り込む。
  * 長く続く TPM 担当のアクター・終わる時の hook が届かなかったアクター・前の版で始まったアクターを、ここで拾う。
+ * 送れずに控えた仕事の出来事（work/pending.jsonc）も、同じ回に送り直す（commands/work.ts の flushWork）。
  * メッセージの片付け（tidyMail）とは別に判じる（写しの遅れの条件に依らない）。誤りでも、何も出さずに終わる（呼んだ命令を止めない）。
  * みな取り込めた時は 1 時間後まで聞かない。時間の上限で残った分は、次の命令で、止めたアクターから続ける。castlist が答えない・混んでいる時は、5 分待つ。
  */
@@ -360,6 +362,9 @@ export async function tidyUsage(ctx: Context, options: { force?: boolean } = {})
       if (checked.retryAt !== undefined ? now < Date.parse(checked.retryAt) : now - Date.parse(checked.at) < USAGE_CHECK_EVERY_MS) return;
     }
     const swept = await sweepUsage(ctx, url, USAGE_BUDGET_MS, checked?.next);
+    // 送れずに控えた仕事の出来事（commands/work.ts）も、ここで送り直す。castlist が答えない・混んでいる時は、聞かない（同じ回に 2 度待たない）。
+    // 送り直しの誤り（控えの鍵が取れない など）は、使用量の片付けの控えを書くのを止めない。
+    if (swept.stopped !== 'down' && swept.stopped !== 'busy') await flushWork(ctx, url, WORK_BUDGET_MS).catch(() => undefined);
     const at = ctx.now().toISOString();
     // みな回った・古い版の castlist（上がるまで何度聞いても同じ）: 1 時間待つ。
     if (swept.done || swept.stopped === 'old') ctx.state.write(CHECK_FILE, { at } satisfies UsageCheck);
