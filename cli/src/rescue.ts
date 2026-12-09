@@ -9,7 +9,7 @@ import type { Named } from './watch.ts';
 /** runner が付かずに取り消された job の annotation の字（GitHub が付ける。人や concurrency が取り消した job には付かない）。 */
 export const NOT_ACQUIRED = 'was not acquired by Runner';
 
-/** 命令が流し直す回数の上限（Product Manager の決定。AI-79 の confirm-1）。初めの試みと合わせて、runner の付かない試みが 3 つになったら流し直さない。 */
+/** 命令が流し直す回数の上限（Product Manager の決定。AI-79 の confirm-1）。初めの試みと合わせて、1 続きの中で runner の付かない試みが 3 つになったら流し直さない（EPISODE_GAP_MS）。 */
 export const RESCUE_LIMIT = 2;
 
 /**
@@ -117,17 +117,20 @@ function apart(before: number | undefined, after: number | undefined): boolean {
  * runner の付かないまま取り消された今の job（試み last）から、前の試みへたどり、今の 1 続きの中で取り消された数を数える（AI-80）。
  * - 今の試みが EPISODE_GAP_MS より前に終わっていたら（誰も続けて流し直していない）、今の試みを新しい続きの初めとして 1。
  * - 試みと前の試みの間（前の終わりから次の作りまで）が EPISODE_GAP_MS を越えたら、そこで止める。前の試みは、この続きを起こした取り消しなので数えてから止める。
- * - 止めた所より前の試みは GitHub に聞かない。
+ * - 前の試みのこの job が、付かない取り消しでない（本当の落ち・人の取り消し・通った）か、試みに無ければ、数えずに止める（続きの切れ目。担当の手の流し直しは別に数える。review-1 の指摘 1）。
+ * - 前の試みを読めない（GitHub が一時応えない）時は、飛ばしてたどり続ける（流し直しが増える方へ倒さない）。
+ * - 止めた所より前の試みは GitHub に聞かない。時刻は job の created_at（流し直しで作られた時）と completed_at（取り消された時）。
  */
 function strandedCount(exec: Exec, repo: string, current: ApiJob, run: number, name: string, last: number, now: Date): number {
   if (apart(timeOf(current.completed_at), now.getTime())) return 1;
   let count = 1;
   let next = current;
   for (let k = last - 1; k >= 1; k--) {
-    const jobs = api<{ jobs?: ApiJob[] }>(exec, `repos/${repo}/actions/runs/${run}/attempts/${k}/jobs?per_page=100`)?.jobs ?? [];
+    const jobs = api<{ jobs?: ApiJob[] }>(exec, `repos/${repo}/actions/runs/${run}/attempts/${k}/jobs?per_page=100`)?.jobs;
+    if (jobs === undefined) continue;
     const prev = jobs.find(j => j.name === name);
-    if (prev === undefined) continue;
-    if (strandedJob(exec, repo, prev)) count++;
+    if (prev === undefined || !strandedJob(exec, repo, prev)) break;
+    count++;
     if (apart(timeOf(prev.completed_at), timeOf(next.created_at))) break;
     next = prev;
   }
