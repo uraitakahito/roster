@@ -1,11 +1,12 @@
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { readAudits } from '../src/audits.ts';
 import { missingCastlistWarning } from '../src/castlist.ts';
 import { auditBegin, auditFresh, auditStart } from '../src/commands/audit.ts';
 import { incidentAdd } from '../src/commands/incident.ts';
+import { pagePut } from '../src/commands/page.ts';
 import { askPm, askTpm, dismiss, notify, reportAudit, reportDecided, reportDocFix, reportDone, reportEnd, reportIncident, reportMerged } from '../src/commands/messages.ts';
 import { hello } from '../src/commands/role-side.ts';
 import { assign, close, roles } from '../src/commands/tpm-side.ts';
@@ -14,7 +15,10 @@ import type { GateStop } from '../src/evidence.ts';
 import { BRIEF, world, type World } from './helpers.ts';
 
 const TPM = { model: 'claude-opus-5-5', effort: 'medium' };
-const PAGE = 'http://127.0.0.1:8801/-p/audit/audit-1.html';
+const BASE = 'http://127.0.0.1:8801';
+const PAGE = `${BASE}/-p/audit/audit-1.html`;
+/** 監査のまとめのページの URL（この project の Key audit の folder。roster report audit・decided の --url）。 */
+const summary = (w: { tpm: Context }, n = 1): string => `${BASE}/${basename(w.tpm.state.dir)}/audit/audit-${n}.html`;
 const hook = (source: string): string => JSON.stringify({ hook_event_name: 'SessionStart', source });
 
 /** skill /audit がある（か、無い）skills の repo に見立てた folder。 */
@@ -134,6 +138,7 @@ describe('Auditor の roster hello', () => {
 describe('監査の 1 周（始める → 報告 → 決定）', () => {
   test('始める・報告する・決定を渡す。報告と決定が記録に残る', async () => {
     const w = await seated();
+    const SUMMARY = summary(w);
     auditFresh(w.auditor, hook('startup'));
     incidentAdd(w.tpm, 't-8zuk', { text: '権限 1', type: 'efficiency', tags: [], severe: false });
     expect(auditBegin(w.auditor, [])).toEqual([
@@ -141,37 +146,40 @@ describe('監査の 1 周（始める → 報告 → 決定）', () => {
       `監査の規程: 無い（${w.root}/skill-sets/core/.claude/skills/_shared/audit-charter.md）`,
       `監査の手順: 無い（${w.root}/skill-sets/core/.claude/skills/_shared/audit.md）`,
       '前の監査: まだ無い（次が最初の監査）',
+      'この監査: 1 回目（勧告の詳細のページの頭書きに「監査 N」と書く）',
       '台帳: 未決 1（出来事 1・残りと PM の手 0）・振った 0',
       '見直す: roster incident review／追いかける: roster incident follow',
     ]);
-    expect(await reportAudit(w.auditor, { url: PAGE, summary: '権限の件は仕組みが止めていない', items: ['R1 をするか', 'R2 を受け入れるか'] })).toEqual([
+    expect(await reportAudit(w.auditor, { url: SUMMARY, summary: '権限の件は仕組みが止めていない', items: ['R1 をするか', 'R2 を受け入れるか'] })).toEqual([
       '送った: 【audit】→ file:tpm（相手の手が空いた時に届く。送り直さない）',
       '状態: 回答待ち(PM): 監査の報告',
       'この席に、要点と決めてほしいことを書いて、Product Manager の答えを待つ',
     ]);
-    expect(w.posted('tpm').at(-1)).toMatchObject({ from: 'Audit', text: `【audit】${PAGE} 要点: 権限の件は仕組みが止めていない／決めてほしいこと: (1) R1 をするか (2) R2 を受け入れるか（写し。Product Manager には Audit の席でじかに報告した。伝え直さなくてよい）` });
-    expect(await reportDecided(w.auditor, { url: PAGE, adopted: ['R1'], accepted: ['R2'], later: [] })).toEqual(['送った: 【decided】→ file:tpm（相手の手が空いた時に届く。送り直さない）', '状態: 回答待ち(PM): 次の /audit']);
-    expect(w.posted('tpm').at(-1)?.text).toBe(`【decided】${PAGE} する: R1／受け入れる: R2`);
+    expect(w.posted('tpm').at(-1)).toMatchObject({ from: 'Audit', text: `【audit】${SUMMARY} 要点: 権限の件は仕組みが止めていない／決めてほしいこと: (1) R1 をするか (2) R2 を受け入れるか（写し。Product Manager には Audit の席でじかに報告した。伝え直さなくてよい）` });
+    expect(await reportDecided(w.auditor, { url: SUMMARY, adopted: ['R1'], accepted: ['R2'], later: [] })).toEqual(['送った: 【decided】→ file:tpm（相手の手が空いた時に届く。送り直さない）', '状態: 回答待ち(PM): 次の /audit']);
+    expect(w.posted('tpm').at(-1)?.text).toBe(`【decided】${SUMMARY} する: R1／受け入れる: R2`);
     expect(readAudits(w.tpm).map(e => e.kind)).toEqual(['start', 'fresh', 'begin', 'report', 'decided']);
-    expect(readAudits(w.tpm).at(-2)).toMatchObject({ kind: 'report', url: PAGE, items: ['R1 をするか', 'R2 を受け入れるか'], copied: true });
+    expect(readAudits(w.tpm).at(-2)).toMatchObject({ kind: 'report', url: SUMMARY, items: ['R1 をするか', 'R2 を受け入れるか'], copied: true });
   });
 
   test('前の報告の後に /clear していなければ、始めずに止まる。/clear の後は通り、前の監査と、答えの出ていない報告を出す', async () => {
     const w = await seated();
+    const SUMMARY = summary(w);
     auditFresh(w.auditor, hook('startup'));
     auditBegin(w.auditor, []);
-    await reportAudit(w.auditor, { url: PAGE, summary: '要点', items: ['R1 をするか'] });
+    await reportAudit(w.auditor, { url: SUMMARY, summary: '要点', items: ['R1 をするか'] });
     at(w, '2026-11-23T12:00:00.000Z');
-    expect(() => auditBegin(w.auditor, [])).toThrow(new RegExp(`前の監査の報告（${PAGE}・11-20 12:00）の後に、/clear していません。監査は始めていません`));
+    expect(() => auditBegin(w.auditor, [])).toThrow(new RegExp(`前の監査の報告（${SUMMARY}・11-20 12:00）の後に、/clear していません。監査は始めていません`));
     // 文脈の要約と、続きから開いた時は、新しい文脈に数えない。
     auditFresh(w.auditor, hook('compact'));
     auditFresh(w.auditor, hook('resume'));
     expect(() => auditBegin(w.auditor, [])).toThrow(/\/clear していません/);
-    expect(w.tpm.state.lines<GateStop>('gate.jsonl').map(g => [g.by, g.role, g.gate, g.detail])).toEqual([['audit', 'auditor', 'stale-context', PAGE], ['audit', 'auditor', 'stale-context', PAGE]]);
+    expect(w.tpm.state.lines<GateStop>('gate.jsonl').map(g => [g.by, g.role, g.gate, g.detail])).toEqual([['audit', 'auditor', 'stale-context', SUMMARY], ['audit', 'auditor', 'stale-context', SUMMARY]]);
     auditFresh(w.auditor, hook('clear'));
     expect(auditBegin(w.auditor, []).slice(3)).toEqual([
-      `前の監査: ${PAGE}（11-20 12:00 に報告。3 日前）`,
-      `答えの出ていない報告: ${PAGE}（11-20 12:00 に報告。決めてほしいこと: R1 をするか）。Product Manager に聞き直す`,
+      `前の監査: ${SUMMARY}（11-20 12:00 に報告。3 日前）`,
+      `答えの出ていない報告: ${SUMMARY}（11-20 12:00 に報告。決めてほしいこと: R1 をするか）。Product Manager に聞き直す`,
+      'この監査: 2 回目（勧告の詳細のページの頭書きに「監査 N」と書く）',
       '台帳: 未決 0（出来事 0・残りと PM の手 0）・振った 0',
       '見直す: roster incident review／追いかける: roster incident follow --since 2026-11-20T12:00:00.000Z',
     ]);
@@ -189,17 +197,56 @@ describe('監査の 1 周（始める → 報告 → 決定）', () => {
 
   test('TPM 担当が起きていなくても報告はできる（写しは送らない）。決定は、起きるまで送らない', async () => {
     const w = await seated(false);
-    expect((await reportAudit(w.auditor, { url: PAGE, summary: '要点', items: [] }))[0]).toBe('TPM 担当が起きていないので、写しは送っていない（報告は、この席とページで Product Manager に出す）');
+    const SUMMARY = summary(w);
+    expect((await reportAudit(w.auditor, { url: SUMMARY, summary: '要点', items: [] }))[0]).toBe('TPM 担当が起きていないので、写しは送っていない（報告は、この席とページで Product Manager に出す）');
     expect(readAudits(w.tpm).at(-1)).toMatchObject({ kind: 'report', copied: false });
-    await expect(reportDecided(w.auditor, { url: PAGE, adopted: ['R1'], accepted: [], later: [] })).rejects.toThrow(/TPM 担当が起きていません。決定は送っていません・記録していません/);
+    await expect(reportDecided(w.auditor, { url: SUMMARY, adopted: ['R1'], accepted: [], later: [] })).rejects.toThrow(/TPM 担当が起きていません。決定は送っていません・記録していません/);
     expect(readAudits(w.tpm).some(e => e.kind === 'decided')).toBe(false);
   });
 
   test('旗の誤り: 置き場の外の URL・決定が 1 つも無い', async () => {
     const w = await seated();
-    await expect(reportAudit(w.auditor, { url: 'https://example.com/a.html', summary: 's', items: [] })).rejects.toThrow(/監査のページの URL/);
-    await expect(reportDecided(w.auditor, { url: PAGE, adopted: [], accepted: [], later: [] })).rejects.toThrow(/--do・--accept・--later のどれか/);
+    const SUMMARY = summary(w);
+    await expect(reportAudit(w.auditor, { url: 'https://example.com/a.html', summary: 's', items: [] })).rejects.toThrow(/監査のまとめのページ/);
+    await expect(reportDecided(w.auditor, { url: SUMMARY, adopted: [], accepted: [], later: [] })).rejects.toThrow(/--do・--accept・--later のどれか/);
     expect(readAudits(w.tpm).map(e => e.kind)).toEqual(['start']);
+  });
+});
+
+describe('まとめと勧告の詳細', () => {
+  /** Auditor が勧告の詳細（--kind finding）を 1 枚置き、その URL を返す。 */
+  async function putFinding(w: { auditor: Context, root: string }, title: string): Promise<string> {
+    const file = join(w.root, `${title.length}.html`);
+    writeFileSync(file, `<!DOCTYPE html><html><head><title>${title}</title></head><body>詳細</body></html>`);
+    return ((await pagePut(w.auditor, file, { kind: 'finding' }))[1] ?? '').replace(/^URL: /, '');
+  }
+
+  test('詳細は finding-N.html に置かれる。--item・--do に URL だけを書くと、題を引いて「題 URL」で写しと記録に載せる', async () => {
+    const w = await seated();
+    const SUMMARY = summary(w);
+    const r17 = await putFinding(w, '監査 3・R17 の詳細');
+    const r18 = await putFinding(w, '監査 3・R18 &amp; R19 の詳細');
+    expect(r17).toBe(`${BASE}/${basename(w.tpm.state.dir)}/audit/finding-1.html`);
+    await reportAudit(w.auditor, { url: SUMMARY, summary: '要点', items: [r17, `R18 をするか ${r18}`, 'R6 を見送るか'] });
+    expect(w.posted('tpm').at(-1)?.text).toBe(`【audit】${SUMMARY} 要点: 要点／決めてほしいこと: (1) 監査 3・R17 の詳細 ${r17} (2) R18 をするか ${r18} (3) R6 を見送るか（写し。Product Manager には Audit の席でじかに報告した。伝え直さなくてよい）`);
+    expect(readAudits(w.tpm).at(-1)).toMatchObject({ kind: 'report', items: [`監査 3・R17 の詳細 ${r17}`, `R18 をするか ${r18}`, 'R6 を見送るか'] });
+    await reportDecided(w.auditor, { url: SUMMARY, adopted: [r17], accepted: [], later: [r18] });
+    expect(w.posted('tpm').at(-1)?.text).toBe(`【decided】${SUMMARY} する: 監査 3・R17 の詳細 ${r17}／見送る: 監査 3・R18 & R19 の詳細 ${r18}`);
+    expect(readAudits(w.tpm).at(-1)).toMatchObject({ kind: 'decided', adopted: [`監査 3・R17 の詳細 ${r17}`], later: [`監査 3・R18 & R19 の詳細 ${r18}`] });
+  });
+
+  test('--url は監査のまとめだけ。項目の中の置き場の URL は、置いてある詳細だけ。どれも、送る前・記録する前に止まる', async () => {
+    const w = await seated();
+    const SUMMARY = summary(w);
+    const r17 = await putFinding(w, '監査 3・R17 の詳細');
+    await expect(reportAudit(w.auditor, { url: r17, summary: 's', items: [] })).rejects.toThrow(/--url は、roster page put --kind audit で置いた監査のまとめのページ/);
+    await expect(reportDecided(w.auditor, { url: `${BASE}/${basename(w.tpm.state.dir)}/t-x7k2/plan-1.html`, adopted: ['R1'], accepted: [], later: [] })).rejects.toThrow(/監査のまとめのページ/);
+    await expect(reportAudit(w.auditor, { url: SUMMARY, summary: 's', items: [`R17 ${SUMMARY}`] })).rejects.toThrow(`--item の URL は、roster page put --kind finding で置いた勧告の詳細のページ（…/audit/finding-<番号>.html）にしてください: ${SUMMARY}`);
+    await expect(reportDecided(w.auditor, { url: SUMMARY, adopted: [], accepted: [], later: [r17.replace('finding-1', 'finding-9')] })).rejects.toThrow(/置き場にページがありません（404）/);
+    // 置き場の外の URL（PR など）は、そのまま通す。
+    await reportAudit(w.auditor, { url: SUMMARY, summary: 's', items: ['R1 https://github.com/o/r/pull/7'] });
+    expect(readAudits(w.tpm).map(e => e.kind)).toEqual(['start', 'report']);
+    expect(w.posted('tpm').filter(m => m.text.startsWith('【decided】'))).toEqual([]);
   });
 });
 
@@ -238,8 +285,9 @@ describe('TPM 担当の名簿の「前の監査」の 1 行', () => {
     await hello(fresh.tpm, TPM);
     expect(await roles(fresh.tpm)).toEqual(['名簿: 担当はいない']);
     const w = await seated();
+    const SUMMARY = summary(w);
     expect((await roles(w.tpm)).at(-1)).toBe('前の監査: まだ無い（目安は週 1。Product Manager が Audit の席で /audit を呼ぶ）');
-    await reportAudit(w.auditor, { url: PAGE, summary: '要点', items: [] });
+    await reportAudit(w.auditor, { url: SUMMARY, summary: '要点', items: [] });
     at(w, '2026-11-26T11:59:00.000Z');
     expect((await roles(w.tpm)).at(-1)).toBe('前の監査: 2026-11-20（5 日前。目安は週 1）');
     at(w, '2026-11-28T12:00:00.000Z');

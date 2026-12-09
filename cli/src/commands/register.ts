@@ -96,13 +96,13 @@ export function registerMessages(program: Command, print: (lines: string[]) => v
     .option('--severe', 'すぐ止めないと害が広がる', false)
     .action(async (text: string, options: { type: string, tag: string[], severe: boolean }) => print(await reportIncident(createContext(), { ...options, text, tags: options.tag })));
   report.command('audit').description('【audit】（Auditor）監査のページを Product Manager へじかに報告した。記録を残し、TPM 担当に写しを送る')
-    .requiredOption('--url <URL>', '監査のページ（roster page put --kind audit で置いた URL）')
+    .requiredOption('--url <URL>', '監査のまとめのページ（roster page put --kind audit で置いた URL）')
     .requiredOption('--summary <要点>')
-    .option('--item <題>', 'Product Manager に決めてほしい項目の題（繰り返せる）', collect, [] as string[])
+    .option('--item <題>', 'Product Manager に決めてほしい項目の題か、勧告の詳細のページ（--kind finding）の URL（繰り返せる。URL だけなら命令が題を引く）', collect, [] as string[])
     .action(async (options: { url: string, summary: string, item: string[] }) => print(await reportAudit(createContext(), { url: options.url, summary: options.summary, items: options.item })));
   report.command('decided').description('【decided】（Auditor）Product Manager の決定を TPM 担当に渡す')
-    .requiredOption('--url <URL>', '監査のページ')
-    .option('--do <勧告の題>', 'する（TPM 担当が課題にして振る。繰り返せる）', collect, [] as string[])
+    .requiredOption('--url <URL>', '監査のまとめのページ（roster report audit の --url と同じ）')
+    .option('--do <勧告の題>', 'する（TPM 担当が課題にして振る。繰り返せる）。題か、勧告の詳細のページの URL（--accept・--later も）', collect, [] as string[])
     .option('--accept <勧告の題>', '受け入れる（直さない。繰り返せる）', collect, [] as string[])
     .option('--later <勧告の題>', '見送る（今は決めない。繰り返せる）', collect, [] as string[])
     .action(async (options: { url: string, do: string[], accept: string[], later: string[] }) => print(await reportDecided(createContext(), { url: options.url, adopted: options.do, accepted: options.accept, later: options.later })));
