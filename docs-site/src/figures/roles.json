@@ -1,0 +1,161 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "担当を起こす道",
+    "output": "x.html"
+  },
+  "lanes": [
+    {
+      "id": "human",
+      "label": "人"
+    },
+    {
+      "id": "bypm",
+      "label": "Product Manager が起こす"
+    },
+    {
+      "id": "bytpm",
+      "label": "TPM が起こす"
+    },
+    {
+      "id": "byrole",
+      "label": "担当が起こす"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "human_pm",
+      "lane": "human",
+      "col": 2,
+      "type": "external",
+      "label": "Product Manager",
+      "sublabel": "人"
+    },
+    {
+      "id": "bypm_prog",
+      "lane": "bypm",
+      "col": 1,
+      "type": "external",
+      "label": "Technical Program Manager",
+      "sublabel": "/tpm"
+    },
+    {
+      "id": "bypm_au",
+      "lane": "bypm",
+      "col": 3,
+      "type": "external",
+      "label": "Auditor",
+      "sublabel": "/audit"
+    },
+    {
+      "id": "bytpm_se",
+      "lane": "bytpm",
+      "col": 0,
+      "type": "external",
+      "label": "Software Engineer",
+      "sublabel": "/software-engineer"
+    },
+    {
+      "id": "bytpm_de",
+      "lane": "bytpm",
+      "col": 1,
+      "type": "external",
+      "label": "DevOps Engineer",
+      "sublabel": "/devops-engineer"
+    },
+    {
+      "id": "bytpm_tl",
+      "lane": "bytpm",
+      "col": 2,
+      "type": "external",
+      "label": "Tech Lead",
+      "sublabel": "/tech-lead"
+    },
+    {
+      "id": "bytpm_su",
+      "lane": "bytpm",
+      "col": 3,
+      "type": "external",
+      "label": "Sustaining Engineer",
+      "sublabel": "/sustaining-engineer"
+    },
+    {
+      "id": "byrole_st",
+      "lane": "byrole",
+      "col": 1,
+      "type": "external",
+      "label": "Staff Engineer",
+      "sublabel": "/staff-engineer"
+    },
+    {
+      "id": "byrole_rs",
+      "lane": "byrole",
+      "col": 2,
+      "type": "external",
+      "label": "Software Engineer",
+      "sublabel": "repo の席・/software-engineer"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "human_pm",
+      "to": "bypm_prog",
+      "label": "roster start",
+      "labelDy": -24
+    },
+    {
+      "id": "e2",
+      "from": "human_pm",
+      "to": "bypm_au",
+      "label": "roster audit start",
+      "labelDx": 10
+    },
+    {
+      "id": "e3",
+      "from": "bypm_prog",
+      "to": "bytpm_se",
+      "label": "roster assign",
+      "labelDx": -12
+    },
+    {
+      "id": "e4",
+      "from": "bypm_prog",
+      "to": "bytpm_de",
+      "label": "roster assign",
+      "labelDy": 12
+    },
+    {
+      "id": "e5",
+      "from": "bypm_prog",
+      "to": "bytpm_tl",
+      "label": "roster assign"
+    },
+    {
+      "id": "e6",
+      "from": "bypm_prog",
+      "to": "bytpm_su",
+      "label": "/dependabot-triage"
+    },
+    {
+      "id": "e7",
+      "from": "bytpm_tl",
+      "to": "byrole_rs",
+      "label": "roster seat add",
+      "labelDy": 12
+    },
+    {
+      "id": "e8",
+      "from": "bytpm_tl",
+      "to": "byrole_st",
+      "label": "roster ask review"
+    },
+    {
+      "id": "e9",
+      "from": "bytpm_se",
+      "to": "byrole_st",
+      "label": "roster ask review"
+    }
+  ]
+}

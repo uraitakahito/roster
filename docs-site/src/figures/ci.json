@@ -1,0 +1,106 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "PR と main で動く workflow",
+    "output": "x.html"
+  },
+  "lanes": [
+    {
+      "id": "pr",
+      "label": "PR"
+    },
+    {
+      "id": "main",
+      "label": "main"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "pr_pr",
+      "lane": "pr",
+      "col": 0,
+      "type": "external",
+      "label": "PR"
+    },
+    {
+      "id": "pr_test",
+      "lane": "pr",
+      "col": 1,
+      "type": "external",
+      "label": "test.yml",
+      "sublabel": "試験"
+    },
+    {
+      "id": "pr_site",
+      "lane": "pr",
+      "col": 2,
+      "type": "external",
+      "label": "site.yml",
+      "sublabel": "check・format:check（公開しない）"
+    },
+    {
+      "id": "main_main",
+      "lane": "main",
+      "col": 0,
+      "type": "external",
+      "label": "main"
+    },
+    {
+      "id": "main_test",
+      "lane": "main",
+      "col": 1,
+      "type": "external",
+      "label": "test.yml"
+    },
+    {
+      "id": "main_docs",
+      "lane": "main",
+      "col": 2,
+      "type": "external",
+      "label": "docs.yml",
+      "sublabel": "check → upload-pages-artifact"
+    },
+    {
+      "id": "main_deploy",
+      "lane": "main",
+      "col": 3,
+      "type": "external",
+      "label": "deploy-pages",
+      "sublabel": "uraitakahito.github.io/roster/"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "pr_pr",
+      "to": "pr_test"
+    },
+    {
+      "id": "e2",
+      "from": "pr_pr",
+      "to": "pr_site"
+    },
+    {
+      "id": "e3",
+      "from": "pr_pr",
+      "to": "main_main",
+      "label": "CI が緑 → merge"
+    },
+    {
+      "id": "e4",
+      "from": "main_main",
+      "to": "main_test"
+    },
+    {
+      "id": "e5",
+      "from": "main_main",
+      "to": "main_docs"
+    },
+    {
+      "id": "e6",
+      "from": "main_docs",
+      "to": "main_deploy"
+    }
+  ]
+}

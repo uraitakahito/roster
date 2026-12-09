@@ -1,0 +1,28 @@
+/* Archify の図（src/figures/*.svg を src/plugins/hast-archify-figure.ts が埋めた物）の色。
+   roster figure svg が整えた SVG は、文書の図の色の変数（--fg・--mute・--line・--bg・--card・--a・--ok・--mid・--ng。
+   skill-sets/core/.claude/skills/_shared/figures.md の「色の変数」）を読む。ここで Starlight の色に結ぶので、
+   図は Starlight の明るい・暗いの切り替えに付いていく。図の中だけで効くように、図の根の svg に閉じる。 */
+svg[data-fig="archify"] {
+  --bg: var(--sl-color-bg);
+  --fg: var(--sl-color-white);
+  --mute: var(--sl-color-gray-3);
+  --line: var(--sl-color-gray-5);
+  --card: var(--sl-color-gray-6);
+  --a: var(--sl-color-text-accent);
+  --ok: var(--sl-color-green);
+  --mid: var(--sl-color-orange);
+  --ng: var(--sl-color-red);
+  display: block;
+  height: auto;
+  margin-inline: auto;
+}
+
+/* 図は本文の欄に合わせて縮むが、字が 9px を割る幅までは縮めない（最小の幅は図ごとに
+   src/plugins/hast-archify-figure.ts が svg の style に書く）。欄より広い分は横に送る */
+.archify-figure {
+  overflow-x: auto;
+}
+
+svg[data-fig="archify"] text {
+  fill: var(--fg);
+}

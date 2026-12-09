@@ -1,0 +1,136 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "課題の一生",
+    "output": "lifecycle.html",
+    "column_fit": "spread"
+  },
+  "participants": [
+    {
+      "id": "pm",
+      "type": "external",
+      "label": "Product Manager"
+    },
+    {
+      "id": "prog",
+      "type": "backend",
+      "label": "TPM 担当"
+    },
+    {
+      "id": "se",
+      "type": "external",
+      "label": "Software Engineer 担当"
+    }
+  ],
+  "segments": [
+    {
+      "from": 310,
+      "to": 435,
+      "label": "迷ったとき・決めてほしいとき"
+    },
+    {
+      "from": 470,
+      "to": 800,
+      "label": "依頼書ごと（提案 → 計画 → 実装）"
+    },
+    {
+      "from": 585,
+      "to": 690,
+      "label": "続けるとき: 残り・決めてほしいことがある、または次の段がある"
+    },
+    {
+      "from": 725,
+      "to": 790,
+      "label": "どれも無いとき"
+    },
+    {
+      "from": 755,
+      "to": 778,
+      "label": "TPM 担当: 聞かずに片付けると決める"
+    }
+  ],
+  "messages": [
+    {
+      "from": "pm",
+      "to": "prog",
+      "y": 180,
+      "label": "課題を頼む"
+    },
+    {
+      "from": "prog",
+      "to": "se",
+      "y": 225,
+      "label": "roster assign（起こす）"
+    },
+    {
+      "from": "se",
+      "to": "prog",
+      "y": 270,
+      "label": "roster hello（名乗る）"
+    },
+    {
+      "from": "se",
+      "to": "prog",
+      "y": 340,
+      "label": "【ask-tpm】【ask-pm】"
+    },
+    {
+      "from": "prog",
+      "to": "pm",
+      "y": 375,
+      "label": "確かめる"
+    },
+    {
+      "from": "prog",
+      "to": "se",
+      "y": 410,
+      "label": "【answer】"
+    },
+    {
+      "from": "se",
+      "to": "prog",
+      "y": 500,
+      "label": "【merged】（PR ごと）"
+    },
+    {
+      "from": "se",
+      "to": "prog",
+      "y": 540,
+      "label": "【done】（成果のページ）"
+    },
+    {
+      "from": "prog",
+      "to": "pm",
+      "y": 615,
+      "label": "見せる。続けるか、終えるか"
+    },
+    {
+      "from": "prog",
+      "to": "se",
+      "y": 660,
+      "label": "続けるなら【brief】（roster assign を同じ Key に）"
+    },
+    {
+      "from": "prog",
+      "to": "se",
+      "y": 840,
+      "label": "【dismiss】（roster dismiss）"
+    },
+    {
+      "from": "se",
+      "to": "prog",
+      "y": 880,
+      "label": "【end】（課題を閉じる）"
+    },
+    {
+      "from": "prog",
+      "to": "pm",
+      "y": 920,
+      "label": "報告する（聞かずに片付けたなら、そう添える）",
+      "note": "その後に、TPM 担当が roster close で担当の居場所を閉じる"
+    }
+  ],
+  "activations": [],
+  "cards": []
+}

@@ -1,0 +1,17 @@
+題: 層の分け方
+帯 rule: 役割と決まり
+帯 tool: 道具
+帯 guard: guard が見張る道
+箱 rule.r: 役割 | SKILL.md | 今 | @0
+箱 rule.p: 決まり | roster の命令 | 今 | @1
+箱 tool.t: 連携の道具 | cmux | 今 | @0
+箱 tool.m: メッセージキュー | NATS JetStream | 今 | @1
+箱 tool.k: 課題管理の道具 | Jira・GitHub の Issue・なし | 今 | @2
+箱 guard.g: guard | roster guard | 今 | @0
+箱 guard.e: 環境 | container・サーバー | 今 | @1
+線 rule.r -> rule.p: roster report done …
+線 rule.p -> tool.t
+線 rule.p -> tool.m
+線 rule.p -> tool.k
+線 rule.r -> guard.g: shell の命令
+線 guard.g -> guard.e: 通す／止める
