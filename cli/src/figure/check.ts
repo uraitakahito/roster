@@ -47,10 +47,11 @@ export const CHECK_SCRIPT = `(() => {
         if (!inside(b, rb, ${INSET} / scale)) out.push({ kind: 'はみ出し', text: t.textContent, node: n.g.getAttribute('data-node-id') });
       }
     }
-    // 線の字の地（c-mask）が箱に重なると、線の矢じりや箱の枠を隠す。
-    for (const m of svg.querySelectorAll('g[data-edge-label] > rect.c-mask')) {
+    // 線の字の地（c-mask）が箱に重なると、線の矢じりや箱の枠を隠す。地は、同じ親の中の字と組にする
+    // （workflow は線の字の群の直の子、sequence は矢印の群の中の字の群・注の群の子）。
+    for (const m of svg.querySelectorAll('g[data-edge-label] rect.c-mask')) {
       const b = m.getBBox();
-      const label = m.parentNode.querySelector('text');
+      const label = m.parentNode.querySelector(':scope > text');
       for (const n of nodes) if (hit(b, n.r.getBBox())) out.push({ kind: '線の字の地が箱に重なる', text: label ? label.textContent : '', node: n.g.getAttribute('data-node-id') });
       // 地が字より狭いと、字の端に線が透ける。
       if (label && !inside(label.getBBox(), b, -tol)) out.push({ kind: '線の字が地からはみ出す', text: label.textContent });

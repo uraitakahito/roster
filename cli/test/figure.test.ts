@@ -4,13 +4,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, test, vi } from 'vitest';
-import { figureEmbed, figureGuide, figureId, figureName, figureShot, figureSetup, figureValidate, isPlacementFix, outOf } from '../src/commands/figure.ts';
+import { figureDraft, figureEmbed, figureGuide, figureId, figureName, figureShot, figureSetup, figureSourceHash, figureSvg, figureValidate, isPlacementFix, outOf } from '../src/commands/figure.ts';
 import type { Context } from '../src/context.ts';
 import type { Exec, ExecResult } from '../src/exec.ts';
 import { archifyBin, archifyHome, archifyVersion, chromeShim } from '../src/figure/archify.ts';
 import { flawLine, readFlaws } from '../src/figure/check.ts';
 import { fitFigure, scaleOf, textWidth, viewBoxOf } from '../src/figure/fit.ts';
-import { tidySvg } from '../src/figure/tidy.ts';
+import { tidySvg, wrapText } from '../src/figure/tidy.ts';
 import { world } from './helpers.ts';
 import { PROCESS_TIMEOUT } from './limits.ts';
 
@@ -169,6 +169,83 @@ describe('SVG を整える（tidy）', () => {
 
   test('図の頭に使えない字は断る', () => {
     expect(() => tidySvg(FIXTURE, { prefix: 'Fig A', version: 'v3.3.2' })).toThrow('図の頭');
+  });
+});
+
+/** Archify v3.3.2 が出した sequence の SVG（明るい用）を縮めた物: 寿命の線 3 本・矢印 2 本（2 本目に 7 の字で折り返した注）・区間 1 つ。字形・CSS・NOTICE の文は外してある。 */
+const SEQUENCE = readFileSync(join(import.meta.dirname, 'fixtures', 'archify', 'sequence-light.svg'), 'utf8');
+
+describe('sequence の図を整える（tidy）', () => {
+  const note = '受けずに進めるなら roster review allow。要れば Product Manager に聞く';
+  const out = tidySvg(SEQUENCE, { prefix: 'fig-s', version: 'v3.3.2', notes: [undefined, note] });
+
+  test('矢印（群の中の path）・強めの矢印・寿命の線・強めの矢じりに、色の変数を当てる', () => {
+    const style = /<style>([\s\S]*?)<\/style>/.exec(out)?.[1] ?? '';
+    expect(style).toContain('.fig-s [data-edge-from]>path{fill:none;stroke:var(--mute)}');
+    expect(style).toContain('.fig-s [data-edge-from]>path.a-emphasis{stroke:var(--a)}');
+    expect(style).toContain('.fig-s path.a-default:not([data-edge-from],[data-composition-edge-from]){fill:none;stroke:var(--line)}');
+    expect(style).toContain('.fig-s marker .m-emphasis{fill:var(--a)}');
+  });
+
+  test('注は JSON の字から、10px の字で、矢印の渡る寿命の線のいちばん広い間に収まるよう折り返し直す（落ちた空白も戻る）', () => {
+    const group = /<g data-detail="note">([\s\S]*?)<\/g>/.exec(out)?.[1] ?? '';
+    const lines = [...group.matchAll(/<tspan [^>]*>([^<]*)<\/tspan>/g)].map(m => m[1] ?? '');
+    expect(lines.join('').replaceAll(' ', '')).toBe(note.replaceAll(' ', ''));
+    expect(lines.length).toBeGreaterThanOrEqual(2);
+    // 注の左（179）から、b と c の寿命の線の間のうち広い方（380〜600 と 160〜380 は同じ広さなので左）の右の線（380）の 6px 手前まで。
+    for (const l of lines) expect(textWidth(l, 10)).toBeLessThanOrEqual(380 - 179 - 6);
+    expect(group).toMatch(/<tspan x="179" dy="13.0">/);
+    // 地は 1 つだけで、字と一緒に包む。
+    expect(out.match(/message-note-background/g)).toHaveLength(1);
+    expect(group).toMatch(/^<rect [^>]*data-graph-role="message-note-background"[^>]*class="c-mask"\/><text /);
+  });
+
+  test('注の無い矢印と、注を渡さない時は、注を替えない', () => {
+    const plain = tidySvg(SEQUENCE, { prefix: 'fig-s', version: 'v3.3.2' });
+    expect(plain).not.toContain('data-detail="note"');
+    expect(plain).toContain('<tspan x="179" dy="11">allow。要れば Product Manager に聞く</tspan>');
+  });
+
+  test('矢印の群に data-edge-id など属性が足されていても、注を折り返し直す。注の $ の字は、置き換えの印と読まずにそのまま残す', () => {
+    const withId = SEQUENCE.replace('data-edge-key="1">', 'data-edge-key="1" data-edge-id="m2" data-change="added">');
+    const t = tidySvg(withId, { prefix: 'fig-s', version: 'v3.3.2', notes: [undefined, 'echo $\' と $$ と $&'] });
+    expect(t).toContain('<g data-detail="note">');
+    expect(t.match(/<tspan [^>]*>([^<]*)<\/tspan>/g)?.join('')).toContain('echo $\' と $$ と $&amp;');
+    expect(t).not.toContain('受けずに進めるなら');
+  });
+
+  test('矢印の字の地（群の中の字の群）も、大きくした字が入る幅まで広げる', () => {
+    const g = /<g data-detail="context"><rect [^>]*width="([0-9.]+)"[^>]*\/><text [^>]*font-size="([0-9.]+)"[^>]*>roster ask review<\/text><\/g>/.exec(out);
+    expect(Number(g?.[1])).toBeGreaterThanOrEqual(textWidth('roster ask review', Number(g?.[2])));
+  });
+});
+
+describe('字の折り返し（wrapText）', () => {
+  test('空白で切ったら空白を落とす。日本語の字の後で切る。閉じ括弧の前では切らない', () => {
+    expect(wrapText('abc def ghi', 10, 30)).toEqual(['abc', 'def', 'ghi']);
+    expect(wrapText('あいうえおかき', 10, 30)).toEqual(['あいう', 'えおか', 'き']);
+    expect(wrapText('あい」うえ', 10, 25)).toEqual(['あ', 'い」', 'うえ']);
+  });
+
+  test('切った残りに次の字を足して、まだ幅を超えれば、もう 1 度切る。開き括弧の後と、・ー 小さい仮名の前では切らない', () => {
+    for (const l of wrapText('/abcdあいう', 10, 30)) expect(textWidth(l, 10)).toBeLessThanOrEqual(30);
+    expect(wrapText('あ（い', 10, 25)).toEqual(['あ', '（い']);
+    expect(wrapText('あいー', 10, 25)).toEqual(['あ', 'いー']);
+    expect(wrapText('あきょ', 10, 25)).toEqual(['あ', 'きょ']);
+  });
+
+  test('切れ目の無い長い字は、字の所で切る。収まる字は 1 行のまま', () => {
+    expect(wrapText('abcdefghij', 10, 22)).toEqual(['abcd', 'efgh', 'ij']);
+    expect(wrapText('短い', 10, 100)).toEqual(['短い']);
+  });
+});
+
+describe('sequence の描く幅（fit）', () => {
+  test('描く幅を文書の幅にし、高さは矢印（＋113）と区間（＋70）のいちばん下から取る（480 より低くしない）', () => {
+    const json = { diagram_type: 'sequence', meta: { title: 'x', viewBox: [900, 900], locale: 'ja' }, messages: [{ y: 180 }, { y: 600 }], segments: [{ to: 690 }] };
+    expect(fitFigure(json, 1).meta).toMatchObject({ viewBox: [760, 760], quality_profile: 'standard', legend: { mode: 'hidden' } });
+    expect(fitFigure({ diagram_type: 'sequence', messages: [{ y: 180 }] }, 1).meta?.viewBox).toEqual([760, 480]);
+    expect(fitFigure({ diagram_type: 'workflow', meta: { viewBox: [900, 900] } }, 1).meta?.viewBox).toBeUndefined();
   });
 });
 
@@ -405,6 +482,44 @@ describe('roster figure embed', () => {
   test('図の名は JSON の file の名から（英小文字・数字・-）', () => {
     expect(figureName('/x/Review Flow.json')).toBe('fig-review-flow');
     expect(figureName('/x/図.json')).toBe('fig-x');
+  });
+});
+
+describe('roster figure svg', () => {
+  test('元の file の hash は、名の順に「名・改行・中身・改行」をつないだ物の sha256（docs-site/scripts/check-refs.mjs と同じ見本）', () => {
+    const dir = temp('hash');
+    writeFileSync(join(dir, 'b.json'), 'B');
+    writeFileSync(join(dir, 'a.draft'), 'A');
+    expect(figureSourceHash([join(dir, 'b.json'), join(dir, 'a.draft')])).toEqual({ names: ['a.draft', 'b.json'], hash: '8f61f519a14d8eb87c5a6c92d469f028a9851f3e0792d6e4a35bde0540fd9551' });
+  });
+
+  test('JSON の図を embed と同じ形で整え、頭の注に元の名と hash を書いた SVG を 1 つ書く', () => {
+    const { ctx } = setup(fakeArchify(() => FIXTURE));
+    const dir = temp('svg');
+    writeFileSync(join(dir, 'flow.json'), JSON.stringify({ diagram_type: 'workflow', meta: { title: '図を作る流れ' }, nodes: [{ label: '検査と直し' }] }));
+    const lines = figureSvg(ctx, join(dir, 'flow.json'), { out: join(dir, 'figs', 'flow.svg') });
+    expect(lines.at(-1)).toMatch(/^書いた: .*flow\.svg（[0-9]+ byte・縮める割合 0\.94・元 flow\.json）$/);
+    const svg = readFileSync(join(dir, 'figs', 'flow.svg'), 'utf8');
+    const { hash } = figureSourceHash([join(dir, 'flow.json')]);
+    expect(svg).toMatch(new RegExp(`^<svg [^>]*class="fig-flow"[^>]*><!-- 元: flow\\.json sha256:${hash} --><!-- 作図: Archify v[0-9.]+（Apache-2\\.0） -->`));
+    expect(svg.endsWith('</svg>\n')).toBe(true);
+  });
+
+  test('下書きの図は、元を .draft と .json の 2 つにし、JSON の意味が下書きと違えば描かずに止まる', () => {
+    const { ctx } = setup(fakeArchify(() => FIXTURE));
+    const dir = temp('svg-draft');
+    const draft = join(dir, 'ci.draft');
+    writeFileSync(draft, '題: 流れ\n帯 a: 帯\n箱 a.x: 箱 | | 今\n');
+    figureDraft(ctx, draft);
+    expect(figureSvg(ctx, draft, { out: join(dir, 'ci.svg') }).at(-1)).toContain('元 ci.draft ci.json）');
+    writeFileSync(draft, '題: 流れ\n帯 a: 帯\n箱 a.x: 違う箱 | | 今\n');
+    expect(() => figureSvg(ctx, draft, { out: join(dir, 'ci2.svg') })).toThrow('JSON の意味が下書きと違います');
+    expect(existsSync(join(dir, 'ci2.svg'))).toBe(false);
+  });
+
+  test('--out が .svg でなければ断る', () => {
+    const { ctx } = setup(fakeArchify(() => FIXTURE));
+    expect(() => figureSvg(ctx, 'x.json', { out: 'x.html' })).toThrow('--out は .svg の file に');
   });
 });
 
