@@ -24,15 +24,9 @@ TPM 担当が書く依頼書には、その課題だけのことを書く（ひ�
 | guard | 共有の環境と、道具の直打ちと、担当が置き場のページを消す要求と、読むだけの担当（Auditor・Staff Engineer 担当）が repo・設定・記録を変えることと、Audit の席を起こす命令と、pattern で process に合図を送る命令を止める | `cli/src/guard.ts`（Claude Code の hook から呼ばれる） |
 | バナー | 通知のバナーを、居場所の役割 × きっかけで出すか消すか（[設定](/configuration/#通知のバナー任意)） | `cli/src/banner.ts`・`cli/src/commands/banner.ts`（cmux の通知の hook から呼ばれる） |
 
-```mermaid
-flowchart TB
-  R["役割（SKILL.md）"] -->|"roster report done …"| P["決まり（roster の命令）"]
-  P --> T["連携の道具<br/>cmux"]
-  P --> M["メッセージキュー<br/>NATS JetStream"]
-  P --> K["課題管理の道具<br/>Jira・GitHub の Issue・なし"]
-  R -.->|"shell の命令"| G["guard（roster guard）"]
-  G -.->|"通す／止める"| E["環境（container・サーバー）"]
-```
+<figure data-archify="layers"></figure>
+
+図: 役割（SKILL.md）は、`roster report done …` などの決まり（roster の命令）を通して、連携の道具（cmux）・メッセージキュー（NATS JetStream）・課題管理の道具（Jira・GitHub の Issue・なし）を使う。それとは別の道で、役割の shell の命令を guard（roster guard）が見張り、環境（container・サーバー）へ通すか止める。
 
 ## 名簿と状態の置き場
 
@@ -208,34 +202,9 @@ Auditor が、件の記録に残っている物（Key・役割・時刻）で ca
 
 担当どうしは、`roster` の命令で見出しの付いたメッセージを送り合う。Software Engineer 担当の 1 つの課題では、おおよそ次の順に流れる（見出しと命令の一覧は `protocol.md`）。
 
-```mermaid
-sequenceDiagram
-  participant PM as Product Manager
-  participant TPM as TPM 担当
-  participant SE as Software Engineer 担当
-  PM->>TPM: 課題を頼む
-  TPM->>SE: roster assign（起こす）
-  SE->>TPM: roster hello（名乗る）
-  opt 迷ったとき・決めてほしいとき
-    SE->>TPM: 【ask-tpm】【ask-pm】
-    TPM->>PM: 確かめる
-    TPM->>SE: 【answer】
-  end
-  loop 依頼書ごと（提案 → 計画 → 実装）
-    SE->>TPM: 【merged】（PR ごと）
-    SE->>TPM: 【done】（成果のページ）
-    alt 残り・決めてほしいことがある、または次の段がある
-      TPM->>PM: 見せる。続けるか、終えるか
-      TPM->>SE: 続けるなら【brief】（roster assign を同じ Key に）
-    else どれも無い
-      TPM->>TPM: 聞かずに片付けると決める
-    end
-  end
-  TPM->>SE: 【dismiss】（roster dismiss）
-  SE->>TPM: 【end】（課題を閉じる）
-  TPM->>PM: 報告する（聞かずに片付けたなら、そう添える）
-  TPM->>TPM: roster close（担当の居場所を閉じる）
-```
+<figure data-archify="lifecycle"></figure>
+
+図: Product Manager が TPM 担当に課題を頼み、TPM 担当が `roster assign` で Software Engineer 担当を起こし、担当が `roster hello` で名乗る。迷ったとき・決めてほしいときは、担当が【ask-tpm】【ask-pm】を送り、TPM 担当が Product Manager に確かめて【answer】を返す。依頼書ごと（提案 → 計画 → 実装）に、担当は PR ごとの【merged】と、成果のページの【done】を送る。残り・決めてほしいことがある、または次の段がある時は、TPM 担当が Product Manager に見せて続けるか終えるかを聞き、続けるなら【brief】（`roster assign` を同じ Key に）を送る。どれも無い時は、TPM 担当が聞かずに片付けると決める。最後に TPM 担当が【dismiss】（`roster dismiss`）を送り、担当が【end】（課題を閉じる）を返し、TPM 担当が Product Manager に報告し（聞かずに片付けたなら、そう添える）、その後に `roster close` で担当の居場所を閉じる。図の枠は名の付いた区間で、自分で決める段は短い区間か注で描いた。
 
 ### 返事の先
 
@@ -344,20 +313,9 @@ Staff Engineer 担当（役割 `staff-engineer`。題は `レビュー <課題�
 
 席の題・説明・色は、席を起こす命令（`roster ask review`。起こし直しは `roster assign`）が頼みから作る（`cli/src/reviews.ts` の `reviewLabel`）。見る物は、PR なら `PR #<番号>`、置き場のページなら種類の名と file の名（`計画 plan-2`・`提案 proposal-1`・`結果 result-3`、ほかの種類は file の名だけ）。依頼書の頼みが 2 つ以上なら、番号の新しい頼みに `+<残りの数>` を付ける。説明は新しい頼みの見てほしい所（24 字で切る。無ければ付けない）。色は Purple（上の「居場所の色」）。居る席に頼み（【ask-review】。TPM 担当の起こし直しでは【brief】）を送る時は、連携の口の `relabel` で題と説明を替え、名簿の題も同じ字にする（通知のバナーの hook は、居場所の題と名簿の題が同じかで席を探す）。替えられなければ名簿は替えず、命令が 1 行で知らせる。Staff の席に `--title` を書くと、`roster assign` は止まる。
 
-```mermaid
-sequenceDiagram
-  participant SE as 課題の担当
-  participant ST as Staff Engineer 担当
-  participant TPM as TPM 担当
-  SE->>ST: roster ask review（席が無ければ起こす。居れば【ask-review】）
-  ST->>SE: 【review】（roster report review。レビューのページと判定）
-  SE->>SE: 指摘を確かめて扱う
-  opt 「直すべき」を受けない時だけ
-    SE->>TPM: 【ask-tpm】（roster ask tpm --review <番号>）
-    TPM->>SE: 決めて返す（受けずに進めるなら roster review allow。要れば Product Manager に聞く）
-  end
-  SE->>SE: roster pr merge（PR の時。見た commit が今の head と同じ時だけ）
-```
+<figure data-archify="review"></figure>
+
+図: 課題の担当が `roster ask review` で Staff Engineer 担当に頼み（席が無ければ起こす。居れば【ask-review】）、Staff Engineer 担当が【review】（`roster report review`。レビューのページと判定）で返す。課題の担当は、受けてから指摘を確かめて扱う。「直すべき」を受けない時だけ、課題の担当が【ask-tpm】（`roster ask tpm --review <番号>`）で TPM 担当に上げ、TPM 担当が決めて返す（受けずに進めるなら `roster review allow`。要れば Product Manager に聞く）。最後に、課題の担当が `roster pr merge` で merge する（PR の時。見た commit が今の head と同じ時だけ）。
 
 PR はみな、merge の前にレビューを受け、`roster pr merge`（か `roster ship`）で merge する（Dependabot の PR・文書の食い違いだけを直す PR も。例外は無い）。判定の後に commit を足したら、見直し（`--light` で足りる）が返るまで merge しない。計画・提案は、担当が要ると見た時と、依頼書に「レビューを受ける」とある時に頼む。
 

@@ -1,0 +1,16 @@
+題: PR と main で動く workflow
+帯 pr: PR
+帯 main: main
+箱 pr.pr: PR | | 今 | @0
+箱 pr.test: test.yml | 試験 | 今 | @1
+箱 pr.site: site.yml | check・format:check（公開しない） | 今 | @2
+箱 main.main: main | | 今 | @0
+箱 main.test: test.yml | | 今 | @1
+箱 main.docs: docs.yml | check → upload-pages-artifact | 今 | @2
+箱 main.deploy: deploy-pages | uraitakahito.github.io/roster/ | 今 | @3
+線 pr.pr -> pr.test
+線 pr.pr -> pr.site
+線 pr.pr -> main.main: CI が緑 → merge
+線 main.main -> main.test
+線 main.main -> main.docs
+線 main.docs -> main.deploy

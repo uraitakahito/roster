@@ -1,0 +1,73 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "レビューの頼みと判定",
+    "output": "review.html",
+    "column_fit": "spread"
+  },
+  "participants": [
+    {
+      "id": "se",
+      "type": "backend",
+      "label": "課題の担当"
+    },
+    {
+      "id": "st",
+      "type": "external",
+      "label": "Staff Engineer 担当"
+    },
+    {
+      "id": "tpm",
+      "type": "external",
+      "label": "TPM 担当"
+    }
+  ],
+  "segments": [
+    {
+      "from": 340,
+      "to": 475,
+      "label": "「直すべき」を受けない時だけ"
+    },
+    {
+      "from": 520,
+      "to": 545,
+      "label": "課題の担当: roster pr merge"
+    }
+  ],
+  "messages": [
+    {
+      "from": "se",
+      "to": "st",
+      "y": 180,
+      "label": "roster ask review",
+      "note": "席が無ければ起こす。居れば【ask-review】",
+      "variant": "emphasis"
+    },
+    {
+      "from": "st",
+      "to": "se",
+      "y": 250,
+      "label": "【review】",
+      "note": "roster report review。レビューのページと判定。課題の担当は、受けてから指摘を確かめて扱う",
+      "variant": "return"
+    },
+    {
+      "from": "se",
+      "to": "tpm",
+      "y": 370,
+      "label": "【ask-tpm】",
+      "note": "roster ask tpm --review <番号>"
+    },
+    {
+      "from": "tpm",
+      "to": "se",
+      "y": 420,
+      "label": "決めて返す",
+      "note": "受けずに進めるなら roster review allow。要れば Product Manager に聞く",
+      "variant": "return"
+    }
+  ],
+  "activations": [],
+  "cards": []
+}

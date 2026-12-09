@@ -3,9 +3,7 @@
     "package.json にコメントを書く方法は cli/package.json の // を参照。",
     "docs の原稿（Astro + Starlight）だけの pnpm の project。依存も lockfile もここに閉じる。",
     "@astrojs/markdown-satteri と satteri: Astro 7.2 からの既定の Markdown 処理系。astro.config.ts が",
-    "src/plugins/hast-rebase-links.ts を差し込むために、直接 import している。",
-    "mermaid は 11 系: astro-mermaid が peer で ^10 || ^11 を要求する。",
-    "外す条件: astro-mermaid が、mermaid 12 を peer で受ける版を出したとき。"
+    "src/plugins/hast-rebase-links.ts を差し込むために、直接 import している。"
   ],
   "name": "roster-docs-site",
   "type": "module",
@@ -29,9 +27,7 @@
   },
   "dependencies": {
     "@astrojs/starlight": "^0.43.1",
-    "astro": "^7.4.12",
-    "astro-mermaid": "^2.2.0",
-    "mermaid": "^11.17.2"
+    "astro": "^7.4.12"
   },
   "devDependencies": {
     "@astrojs/markdown-satteri": "^0.4.10",

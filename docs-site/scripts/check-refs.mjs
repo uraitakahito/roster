@@ -15,6 +15,9 @@
 // 10. skill・原稿・README が書いた roster <命令> が、cli/src/protocol.ts の COMMANDS に在る
 // 11. skill が書いた見出し（【done】など）が cli/src/protocol.ts の HEADINGS に在り、HEADINGS の見出しがどれかの skill に在る
 // 12. 本文の [x](/page/#見出し)・[x](#見出し) の見出しが、build した先のページ（dist/）に在る
+// 13. docs の図（Archify）: 原稿の印 <figure data-archify="<名>"></figure> ごとに src/figures/<名>.svg が在り、
+//     SVG の注の hash が元の file の今の hash と同じで、注の Archify の版が .archify-version と同じで、印のすぐ下に
+//     「図: 」の段落があり、build したページの図の数が印の数と同じ。印の無い SVG と、原稿の Mermaid の塊も止める
 //
 // 7 が要るのは、skill が自分の folder からの相対パスで repo の中の物を読むため。folder を移して
 // ../ の数がずれたときに、skill の読む先が無くなるのを止める。
@@ -30,9 +33,14 @@
 // （2026-11-23 t-nxek の PR #182 で、docs の protocol に無い #思わぬ出来事 を書いて通った）。見出しの id は
 // Starlight が見出しの字から作るので、作り方を真似ずに build の出力の id を読む。だから pnpm run check の build の後に流す。
 //
+// 13 が要るのは、図を CI で描かず、手元で描いた SVG を commit するため（CI は Archify を取りに行かない）。元を直して
+// 描き直し忘れた・Archify を上げて描き直し忘れた図と、plugin が黙って埋めなかった図（astro build は落ちない）を止める。
+// hash の作り方は roster figure svg（cli/src/commands/figure.ts の figureSourceHash）と同じで、同じ見本で確かめる。
+
 // 4 と 5 が要るのは、skill が Pages ではなく原稿の Markdown を読むため。原稿の見出しや表を
 // 直したときに、skill の読む先が無くなるのを止める。
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync, realpathSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -377,6 +385,103 @@ else
   for (const p of all)
     for (const e of anchorErrors(p.slug, p.text, idsOf))
       errors.push(`${relative(REPO, p.file)}: ${e}`);
+
+// 13. docs の図（Archify）
+const FIGURES = join(SITE_DIR, "src", "figures");
+const FIGURE_MARK = /^<figure data-archify="([a-z0-9-]+)"><\/figure>$/gm;
+/** 元の file（{ name, text }）の hash。名の順に「名・改行・中身・改行」をつないだ物の sha256（roster figure svg と同じ）。 */
+const figureSourceHash = (files) => {
+  const h = createHash("sha256");
+  for (const f of [...files].sort((a, b) =>
+    a.name < b.name ? -1 : a.name > b.name ? 1 : 0,
+  ))
+    h.update(`${f.name}\n${f.text}\n`);
+  return h.digest("hex");
+};
+if (
+  figureSourceHash([
+    { name: "b.json", text: "B" },
+    { name: "a.draft", text: "A" },
+  ]) !== "8f61f519a14d8eb87c5a6c92d469f028a9851f3e0792d6e4a35bde0540fd9551"
+)
+  throw new Error(
+    "check-refs の図の hash の作り方が roster figure svg の見本と合わない",
+  );
+const archifyTag = readFileSync(join(REPO, ".archify-version"), "utf8")
+  .trim()
+  .split("@")[0];
+const marked = new Set();
+for (const p of all) {
+  const where = relative(REPO, p.file);
+  if (/^```mermaid\b/m.test(p.text))
+    errors.push(`${where}: Mermaid の図が残っている（Archify で描く）`);
+  const marks = [...p.text.matchAll(FIGURE_MARK)];
+  for (const m of marks) {
+    const name = m[1];
+    marked.add(name);
+    const after = p.text.slice(m.index + m[0].length).replace(/^\s*\n/, "");
+    if (!after.startsWith("図: "))
+      errors.push(`${where}: 図 ${name} の印のすぐ下に「図: 」の段落が無い`);
+    const svgPath = join(FIGURES, `${name}.svg`);
+    if (!existsSync(svgPath)) {
+      errors.push(
+        `${where}: 図 ${name} の SVG が無い: ${relative(REPO, svgPath)}`,
+      );
+      continue;
+    }
+    const svg = readFileSync(svgPath, "utf8");
+    const src = /<!-- 元: ([^>]*?) sha256:([0-9a-f]{64}) -->/.exec(svg);
+    const version = /<!-- 作図: Archify (\S+)（Apache-2\.0） -->/.exec(
+      svg,
+    )?.[1];
+    if (!src) {
+      errors.push(
+        `${relative(REPO, svgPath)}: 注に元の hash が無い（roster figure svg で描く）`,
+      );
+      continue;
+    }
+    const names = src[1].split(" ");
+    const missing = names.filter((n) => !existsSync(join(FIGURES, n)));
+    if (missing.length > 0)
+      errors.push(
+        `${relative(REPO, svgPath)}: 元の file が無い: ${missing.join(" ")}`,
+      );
+    else if (
+      figureSourceHash(
+        names.map((n) => ({
+          name: n,
+          text: readFileSync(join(FIGURES, n), "utf8"),
+        })),
+      ) !== src[2]
+    )
+      errors.push(
+        `${relative(REPO, svgPath)}: 元（${names.join(" ")}）が SVG を描いた後に変わった（roster figure svg で描き直す）`,
+      );
+    if (version !== archifyTag)
+      errors.push(
+        `${relative(REPO, svgPath)}: Archify の版（${version ?? "無し"}）が .archify-version（${archifyTag}）と違う（roster figure svg で描き直す）`,
+      );
+  }
+  if (existsSync(DIST)) {
+    const html = join(DIST, p.slug, "index.html");
+    const drawn = existsSync(html)
+      ? (
+          readFileSync(html, "utf8").match(/<svg [^>]*data-fig="archify"/g) ??
+          []
+        ).length
+      : 0;
+    if (drawn !== marks.length)
+      errors.push(
+        `${where}: build したページの図が ${drawn} 個で、印の ${marks.length} 個と合わない（src/plugins/hast-archify-figure.ts が埋めていない）`,
+      );
+  }
+}
+if (existsSync(FIGURES))
+  for (const f of readdirSync(FIGURES).filter((f) => f.endsWith(".svg")))
+    if (!marked.has(f.replace(/\.svg$/, "")))
+      errors.push(
+        `${relative(REPO, join(FIGURES, f))}: どの原稿の印も指していない`,
+      );
 
 if (errors.length > 0) {
   for (const e of errors) console.error(`✗ ${e}`);
