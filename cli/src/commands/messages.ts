@@ -617,7 +617,7 @@ export type SettleChoice = 'supersede' | 'after';
 const briefName = (url: string): string => url.replace(/[?#].*$/, '').split('/').at(-1)?.replace(/\.html$/, '') || url;
 
 /** 【done】が返っていない依頼書 1 つ。seen は担当がそれを見た時刻（まだ見ていなければ undefined）。id は【brief】で送った物だけ。 */
-interface OpenBrief {
+export interface OpenBrief {
   url: string
   id?: string
   seen?: string
@@ -1163,7 +1163,7 @@ function quietly<T>(f: () => T): T | undefined {
 }
 
 /** 担当（自分）に渡されていて、【done】が返っていない依頼書。見たかは、TPM 担当の検査（unsettled）と同じ見た時刻の口で決める。 */
-function ownOpenBriefs(ctx: Context, self: RoleRecord): OpenBrief[] {
+export function ownOpenBriefs(ctx: Context, self: RoleRecord): OpenBrief[] {
   const address = self.address ?? ctx.seats.whoami();
   return openBriefs(self, address, ctx.state.lines<Sent>('log.jsonl'), seenTimes(ctx, { live: true }));
 }

@@ -21,6 +21,7 @@ export const COMMANDS = [
   'seat dismiss',
   'seat close',
   'hello',
+  'after-compact',
   'inbox',
   'wait',
   'show',

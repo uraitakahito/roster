@@ -47,7 +47,7 @@ export function judgeOwnPr(actor: PrActor, pull: Pick<PullName, 'repo' | 'number
 }
 
 /** 担当の branch の頭（課題の Key の小文字。repo の担当 `<課題>.<名>` は、親の課題の Key も）。 */
-function branchPrefixes(key: string): string[] {
+export function branchPrefixes(key: string): string[] {
   const lower = key.toLowerCase();
   const parent = lower.split('.')[0] ?? lower;
   return parent === lower ? [lower] : [lower, parent];

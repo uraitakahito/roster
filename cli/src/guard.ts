@@ -1356,6 +1356,7 @@ export function judgeWrite(call: WriteCall, role: RoleName | undefined, roots: P
  * 名乗る・外す（SessionStart・SessionEnd）、検査が止めた後に渡す（Bash を使い終えた後。PostToolUse と PostToolUseFailure の両方）、人の入力の時に渡す（UserPromptSubmit）、
  * 手を止めている間に待つ（Stop と SessionStart。背景で動き、exit 2 で session を起こす）。
  * 前の版が付けた、届け違いを見る hook（roster returned check）は付けない（命令は、前の版が起こした担当のために残してある。何もしない）。
+ * どの担当にも（TPM 担当にも）、文脈を圧縮した時だけ（SessionStart の matcher compact）、読み直す物を出す hook（roster after-compact）を、別の項で付ける。
  * TPM 担当（role を渡さない呼び出し。担当は run-role.ts が role を渡す）にだけ、手を止める時に返事の言葉を数える hook（roster reply-language check）を、待つ hook の後ろに付ける（t-jen6）。
  * `|| true` を付けるのは、cli/bin/roster が node を起こせない時に exit 2 で終わり、待たせる Stop の hook では「止める」と読まれて手を止めるたびに続けさせるため（review-6 の指摘 4）。
  * deny は、止める道具（設定の mcp 欄の deny から作った `mcp__<名>__<道具>`。mcp.ts の mcpDenies）。あれば permissions.deny に書く（hook と違い、bypassPermissions でも道具の一覧から消える）。
@@ -1370,7 +1371,11 @@ export function guardSettings(tpmBin: string, role?: RoleName, deny: string[] = 
     hooks: {
       PreToolUse: [{ matcher, hooks: [hook('guard')] }],
       // Auditor は、起こされた時と /clear の時に印を書く（前の監査の文脈が残ったまま、次の監査を始めないため）。
-      SessionStart: [{ hooks: [...(role === AUDIT_ROLE ? [hook('audit fresh')] : []), hook('castlist session-start'), hook('mail claim'), waiting] }],
+      SessionStart: [
+        { hooks: [...(role === AUDIT_ROLE ? [hook('audit fresh')] : []), hook('castlist session-start'), hook('mail claim'), waiting] },
+        // 文脈を圧縮した時（source が compact）だけ、読み直す物と受け持ちを出す（hook の標準出力が圧縮の後の文脈に入る。t-ytmq の plan-6 の PR 2）。どの担当にも、TPM 担当にも付ける。
+        { matcher: 'compact', hooks: [hook('after-compact')] },
+      ],
       SessionEnd: [{ hooks: [hook('castlist session-end'), hook('mail release')] }],
       // Bash を使い終えた後（成功の後・失敗の後の両方）。結果を pipe で切る（… | tail -1）と、検査が止めても命令は「成功」になるため。
       PostToolUse: [{ matcher: 'Bash', hooks: [hook('mail gate')] }],

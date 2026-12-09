@@ -783,7 +783,14 @@ describe('hook の settings', () => {
   });
 
   test('Auditor は、始まりに roster audit fresh も呼ぶ', () => {
-    expect(hooks('auditor').SessionStart?.flatMap(g => g.hooks.map(x => x.command))).toEqual(['/r/cli/bin/roster audit fresh', '/r/cli/bin/roster castlist session-start', '/r/cli/bin/roster mail claim', '/r/cli/bin/roster mail wait']);
+    expect(hooks('auditor').SessionStart?.filter(g => g.matcher === undefined).flatMap(g => g.hooks.map(x => x.command))).toEqual(['/r/cli/bin/roster audit fresh', '/r/cli/bin/roster castlist session-start', '/r/cli/bin/roster mail claim', '/r/cli/bin/roster mail wait']);
+  });
+
+  // 圧縮の後に読み直す物を出す hook は、matcher compact の別の項（matcher の無い項は替えない。t-ytmq の plan-6 の PR 2）。
+  test.each<[string, RoleName | undefined]>([['TPM 担当', undefined], ['Software Engineer 担当', 'software-engineer'], ['Staff Engineer 担当', 'staff-engineer'], ['Auditor', 'auditor']])('%s: 圧縮の時だけ roster after-compact を呼ぶ', (_label, role) => {
+    const start = hooks(role).SessionStart ?? [];
+    expect(start.filter(g => g.matcher === 'compact').map(g => g.hooks.map(x => x.command))).toEqual([['/r/cli/bin/roster after-compact']]);
+    expect(start.filter(g => g.matcher === undefined).flatMap(g => g.hooks.map(x => x.command))).not.toContain('/r/cli/bin/roster after-compact');
   });
 });
 

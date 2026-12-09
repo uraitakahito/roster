@@ -49,6 +49,8 @@ async function reviewed(config: Record<string, unknown> = {}, issue?: string): P
 
 /** 担当に付く、メッセージを渡す hook（guardSettings）。待つ命令は背景で動く。 */
 const WAITING = { type: 'command', async: true, asyncRewake: true, timeout: 86400, command: '/r/cli/bin/roster mail wait' };
+/** 圧縮の時だけ、読み直す物を出す hook（SessionStart の別の項）。 */
+const AFTER_COMPACT = { matcher: 'compact', hooks: [{ type: 'command', command: '/r/cli/bin/roster after-compact' }] };
 const GATE = [{ matcher: 'Bash', hooks: [{ type: 'command', command: '/r/cli/bin/roster mail gate' }] }];
 const MAIL_HOOKS = { PostToolUse: GATE, PostToolUseFailure: GATE, Stop: [{ hooks: [WAITING] }], UserPromptSubmit: [{ hooks: [{ type: 'command', command: '/r/cli/bin/roster mail prompt' }] }] };
 
@@ -126,7 +128,7 @@ describe('roster assign --role staff-engineer', () => {
     expect(JSON.parse(args[1] ?? '')).toEqual({
       hooks: {
         PreToolUse: [{ matcher: 'Bash|Monitor|Edit|Write|NotebookEdit', hooks: [{ type: 'command', command: '/r/cli/bin/roster guard' }] }],
-        SessionStart: [{ hooks: [{ type: 'command', command: '/r/cli/bin/roster castlist session-start' }, { type: 'command', command: '/r/cli/bin/roster mail claim' }, WAITING] }],
+        SessionStart: [{ hooks: [{ type: 'command', command: '/r/cli/bin/roster castlist session-start' }, { type: 'command', command: '/r/cli/bin/roster mail claim' }, WAITING] }, AFTER_COMPACT],
         SessionEnd: [{ hooks: [{ type: 'command', command: '/r/cli/bin/roster castlist session-end' }, { type: 'command', command: '/r/cli/bin/roster mail release' }] }],
         ...MAIL_HOOKS,
       },
