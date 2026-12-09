@@ -76,7 +76,7 @@ function materials(ctx: Context, events: AuditEvent[]): string[] {
     file('監査の規程', coreSkill(ctx, '_shared', 'audit-charter.md')),
     file('監査の手順', coreSkill(ctx, '_shared', 'audit.md')),
     last === undefined ? '前の監査: まだ無い（次が最初の監査）' : `前の監査: ${last.url}（${stamp(last.at)} に報告。${daysSince(last.at, ctx.now())} 日前）`,
-    ...pendingReports(events).map(r => `答えの出ていない報告: ${r.url}（${stamp(r.at)} に報告。決めてほしいこと: ${r.items.join('・') || 'なし'}）。Product Manager に聞き直す`),
+    ...pendingReports(events).map(r => `答えの出ていない報告: ${r.url}（${stamp(r.at)} に報告。決めてほしいこと: ${r.items.join('、') || 'なし'}）。Product Manager に聞き直す`),
   ];
 }
 
@@ -129,6 +129,8 @@ export function auditBegin(ctx: Context, numbers: string[]): string[] {
   return [
     `監査を始めた: ${incidents.length === 0 ? '定期' : `臨時（${incidents.map(n => `#${n}`).join('・')}）`}`,
     ...materials(ctx, events),
+    // 詳細のページの頭書きの「監査 N」に書く番号。roster は回の番号を持たないので、前の報告の数から数える（置き直したまとめを報告し直すと、1 つ多く数える）。
+    `この監査: ${events.filter(e => e.kind === 'report').length + 1} 回目（勧告の詳細のページの頭書きに「監査 N」と書く）`,
     `台帳: 未決 ${open.length}（出来事 ${open.filter(i => i.type !== undefined).length}・残りと PM の手 ${open.filter(i => i.type === undefined).length}）・振った ${all.filter(i => i.status === 'assigned').length}`,
     `見直す: roster incident review／追いかける: roster incident follow${last === undefined ? '' : ` --since ${last.at}`}`,
   ];
