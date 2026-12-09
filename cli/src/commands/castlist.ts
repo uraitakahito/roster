@@ -140,7 +140,7 @@ async function enter(ctx: Context, url: string, sid: string, source: Source, rev
   // 自動の圧縮の窓（Claude Code の $CLAUDE_CODE_AUTO_COMPACT_WINDOW）。在る時だけ、ラベルに残す（圧縮の出来事を読む時の、窓の大きさ）。
   const compactWindow = text(ctx.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW);
   // Code Mode（$CLAUDE_CODE_EXPERIMENTAL_CODE_MODE。roster assign --code-mode の担当にだけ roster run-role が 1 を渡す）。いつも on か off を残す
-  // （hexascope で Code Mode の席とほかの席を比べる時、印の無い（無し）は、この版より前に起こした席だけになる。AI-60）。
+  // （hexascope で Code Mode の担当とほかの担当を比べる時、印の無い（無し）は、この版より前に起こしたアクターだけになる。AI-60）。
   const codeMode = ctx.env.CLAUDE_CODE_EXPERIMENTAL_CODE_MODE === '1' ? 'on' : 'off';
   const reply = await registerActor(ctx, url, {
     kind: 'ai',

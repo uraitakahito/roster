@@ -539,7 +539,7 @@ describe('計測の環境変数と Code Mode（AI-60）', () => {
   test('castlist を設定していれば、--settings の env に同じ値と、中身の旗を 0・BETA の変数を空にした値を書く', async () => {
     const w = world();
     await assign(w.tpm, 't-x7k2', SE);
-    const settings = JSON.parse(claudeArgs(requireRole(w.tpm, 't-x7k2'), '/r', { deny: [] }, CASTLIST)[1] ?? '');
+    const settings = JSON.parse(claudeArgs(requireRole(w.tpm, 't-x7k2'), '/r', { deny: [] }, CASTLIST)[1] ?? '') as { env: unknown, hooks: { PreToolUse?: unknown } };
     expect(settings.env).toEqual({
       ...TELEMETRY,
       OTEL_LOG_USER_PROMPTS: '0',
