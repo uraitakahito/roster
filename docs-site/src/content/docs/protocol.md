@@ -475,6 +475,8 @@ Auditor（役割 `auditor`。題は `Audit`、課題の Key は `audit`。skill 
 
 同じ `--settings` で、session の始まりと終わりに `roster castlist session-start`・`roster castlist session-end` を呼ぶ hook も付ける（[アクターの台帳](#アクターの台帳castlist)。castlist を設定していなければ何もしない）。
 
+同じ `--settings` で、文脈を圧縮した時だけ（SessionStart の matcher `compact`。matcher の無い項とは別の項）`roster after-compact` を呼ぶ hook も、どの担当にも TPM 担当にも付ける。hook の標準出力は圧縮の後の文脈に入るので、命令は「文脈を圧縮した。続ける前に、次を Read で読み直す」と、役割の `SKILL.md` と `_shared/protocol.md` の path を出し、担当なら、名簿から受け持ち（課題の Key・今の依頼書・済んでいない依頼書）・返していないレビューの頼み（`roster review list --key` と同じ行）・開いた PR・引き直しの命令（`git worktree list`・`roster page list --key`）を出す。読むだけで、名乗り・送り・状態の書き込みはしない。開いた PR は、branch の頭（課題の Key の小文字と `/`。repo の担当は親の課題の Key も）で GitHub の検索（`gh search prs --author @me --state open -- "head:<頭>/"`）を、5 秒の上限を付けて引き、越えた・読めない時は、その検索の 1 行だけを出す（hook が圧縮の後の続きを待たせないため）。読めない物があっても 0 で終わる。担当は、この知らせが来たら、読み直してから続ける（`_shared/protocol.md` の「連絡の仕方」）。
+
 同じ `--settings` で、メッセージを渡す hook（`roster mail claim`・`roster mail release`・`roster mail gate`・`roster mail wait`・`roster mail prompt`）も、どの担当にも、その後ろに付ける（[メッセージを NATS で配る道](#メッセージを-nats-で配る道)）。TPM 担当にだけ、手を止める時に返事の言葉を数える hook（`roster reply-language check`）も付ける: 最後の返事の仮名と漢字が 2 割より少なければ、1 回だけ日本語で書き直させる（コードの枠と `` `…` `` の中・URL と path・`>` で写した原文は数えない。`` `…` `` で囲まない file の名と命令の名は数える。中身は[開発](/development/)）。前の版が付けた `roster returned check` の hook は付けない。guard は、次の 2 つも止める（どちらも、`roster ask`・`roster report`・`roster notify`・`roster answer`・`roster dismiss`・`roster assign`・`roster page put` を打つ時）。
 
 - **subagent の中からの送る命令**: 担当が中で起こした subagent が打った送る命令は止める（送る前の検査と、止めた後に本文を渡す hook は、担当の物）。subagent は、送る中身を担当に返す。

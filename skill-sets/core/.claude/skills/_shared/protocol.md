@@ -15,6 +15,7 @@ TPM 担当（`/tpm`）・Software Engineer 担当（`/software-engineer`）・Te
 - **Product Manager に直接聞かない。** Product Manager とのやりとりは、すべて TPM 担当を通す。例外は Auditor だけ: Product Manager が起こした `Audit` の居場所で、Product Manager とじかに話す（下の「監査」）。
 - **メッセージキューが応えない時**: 送る命令は、どれも「メッセージキューが応えません。送っていません」で止まり、担当の状態にもそう出る（`roster ask devops` も同じ。ほかの道具で送らない）。`roster report incident` だけは、台帳に書いて「TPM 担当には送っていない」と出して終わる（打ち直さない。台帳に 2 件になる）。メッセージキュー（NATS）が動いているかを確かめてもらい（担当は送れないので、止まった事を返答に書く。TPM 担当は Product Manager に伝える）、動いてから同じ命令を打ち直す。
 - 命令の使い方は `roster <命令> --help`。命令が誤りで止まったら、出た文に従って直す（道具の命令に替えて先へ進まない）。
+- **文脈を圧縮した後**: 「文脈を圧縮した。続ける前に、次を Read で読み直す」の知らせ（hook の `roster after-compact` が出す）が来たら、挙がった skill と決まりの file を Read で読み直してから続ける（skill の本文は一部しか戻らず、読んだ決まりは要約に消える）。受け持ち・済んでいない依頼書・開いた PR は知らせの行で見て、足りなければ知らせにある命令で引き直す。
 
 ## 見出し
 

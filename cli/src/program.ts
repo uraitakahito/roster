@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { Command, CommanderError, Option } from 'commander';
 import { castlistUrl, emphasize } from './castlist.ts';
 import { startTpm } from './command.ts';
+import { afterCompact } from './commands/after-compact.ts';
 import { registerAudit } from './commands/audit.ts';
 import { sessionEnd, sessionStart } from './commands/castlist.ts';
 import { sweepUsage, usageCheck } from './commands/usage.ts';
@@ -178,6 +179,8 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
     .option('--model <model>', 'TPM 担当の model（既定は roster start が起こす model。$ROSTER_MODEL があればそれ）')
     .option('--effort <effort>', 'TPM 担当の effort（既定は $CLAUDE_EFFORT、無ければ roster start が起こす effort）')
     .action(async (options: { model?: string, effort?: string }) => print(await hello(createContext(), options)));
+  program.command('after-compact').description('文脈を圧縮した後に、読み直す skill と決まりの path・受け持ち・返していないレビューの頼み・開いた PR を出す（SessionStart の hook。読むだけで、送らない）')
+    .action(() => print(afterCompact()));
   program.command('inbox').description('自分宛てで、まだ届いていないメッセージを出す（段の区切りに見る）').action(async () => print(await inboxNow(createContext())));
   registerMessages(program, print);
   registerReview(program, print);

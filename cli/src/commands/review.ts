@@ -61,6 +61,12 @@ export function reviewList(ctx: Context, options: { key?: string }): string[] {
   return [...lines, `結果の【done】を出した課題 ${results.length} 件のうち、レビューを頼んでいない課題: ${without.length} 件${without.length === 0 ? '' : `（${without.join('・')}）`}`];
 }
 
+/** その課題（と、その Tech Lead 担当が起こした repo の担当）の、まだ判定の返っていない頼みの行（reviewList と同じ行の形。roster after-compact が出す）。 */
+export function openReviewLines(ctx: Context, key: string): string[] {
+  const keys = new Set([key, ...repoSeatKeys(ctx, key)]);
+  return readReviews(ctx).filter(r => keys.has(r.key) && r.verdict === undefined).map(r => line(ctx, r));
+}
+
 /**
  * 担当が roster ask tpm --review で上げた「直すべき」を、TPM 担当が受けずに進めると決めた事を、頼みの記録（allowed）に書き、
  * レビューのページの「上げた」を「決まった」にする（roster page reply --answered --on tpm と同じ）。roster pr merge は、これがあれば
