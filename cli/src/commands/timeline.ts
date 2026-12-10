@@ -11,7 +11,7 @@ import { isStaffKey, repoSeatKeys, staffKey, subjectOfStaffKey } from '../roster
 import { TpmError } from '../skill-sets.ts';
 import type { TrackerWrite } from '../tracker/recorded.ts';
 import { returnedIds, seenTimes, type Seen } from '../seen.ts';
-import { profileUrl, seatActorsAt } from './castlist-read.ts';
+import { actorUrl, seatActorsAt } from './castlist-read.ts';
 import { putPage } from './page.ts';
 import { roleOf } from './infra.ts';
 
@@ -163,7 +163,7 @@ export function collect(ctx: Context, key: string, window?: { from: string, to: 
 const esc = (text: string): string => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 
 /**
- * 行ごとのアクターの欄（HTML）。担当の分かる行は、その時刻にその担当を務めていた castlist のアクターを、プロフィールの画面への link で出す。
+ * 行ごとのアクターの欄（HTML）。担当の分かる行は、その時刻にその担当を務めていた castlist のアクターを、相関図の盤への link で出す。
  * castlist が止まっていれば、その後の行には聞かずに「castlist に聞けない」と書く（ページは置く）。聞けなかった訳は、初めの 1 つを返す。
  */
 async function actorCells(ctx: Context, url: string, events: TimelineEvent[]): Promise<{ cells: string[], failed?: string }> {
@@ -194,7 +194,7 @@ async function actorCells(ctx: Context, url: string, events: TimelineEvent[]): P
       cell = esc(answer.down ? 'castlist に聞けない' : `castlist に聞けない（${answer.reason}）`);
     }
     else {
-      cell = answer.body.actors.length === 0 ? 'castlist に無い' : answer.body.actors.map(a => `<a href="${esc(profileUrl(callboardUrl(ctx), a.id))}">${esc(a.name)}</a>`).join('・');
+      cell = answer.body.actors.length === 0 ? 'castlist に無い' : answer.body.actors.map(a => `<a href="${esc(actorUrl(callboardUrl(ctx), a.id))}">${esc(a.name)}</a>`).join('・');
     }
     asked.set(key, cell);
     cells.push(cell);
@@ -273,7 +273,7 @@ export async function incidentTimeline(ctx: Context, target: string, options: { 
   const actors = castlist === undefined ? undefined : await actorCells(ctx, castlist, events);
   if (castlist !== undefined) {
     const failed = actors?.failed === undefined ? '' : `聞けなかった行がある: ${actors.failed}`;
-    lead.push(`アクターの欄は、castlist（${castlist}）に、その時刻にその担当（課題の担当は課題の Key、TPM 担当は tpm）を務めていたアクターを聞いた答え（名は、画面のサーバー callboard のプロフィールの画面への link）。${failed}`);
+    lead.push(`アクターの欄は、castlist（${castlist}）に、その時刻にその担当（課題の担当は課題の Key、TPM 担当は tpm）を務めていたアクターを聞いた答え（名は、画面のサーバー callboard の相関図の盤への link）。${failed}`);
   }
   const { url } = await putPage(ctx, { text: render(title, lead, events, actors?.cells) }, 'timeline', key);
   if (incident !== undefined) writeIncident(ctx, { ...incident, timeline: url });

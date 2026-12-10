@@ -1,7 +1,7 @@
 // roster castlist find・show・lineage・events・settings: castlist の監査の検索（castlist の Smithy の定義 cli/gen/model/castlist/castlist.smithy の ListActors などの操作）を読むだけの命令。
 // 送るのは GET だけで、castlist にも状態の folder にも書かない（Auditor が打つ物）。旗は castlist の引数の名にそのまま写し、値は確かめない（断るのは castlist）。
 // castlist-query.ts が新しい API の操作と引数に直して聞き（断る値は、そこで前の API と同じ訳で断る）、答えを前の API の形に直す。
-// 答えは 1 件 1 行の字にし、アクターにはプロフィールの画面の URL（<callboard>/actors/<id>）を添える。--json は、前の API の形に直した castlist の答えを出す。
+// 答えは 1 件 1 行の字にし、アクターには相関図の盤の URL（<callboard>/graph/network?actor=<id>）を添える。--json は、前の API の形に直した castlist の答えを出す。
 // castlist が断った（400・404）ら訳をそのまま、止まっていれば「castlist に聞けない」の 1 行で止まる。
 // castlist には名で引く道が無いので、名（t-23zs-swe.1 など）は、この project の roster が登録して控えた物（状態の folder の sessions/）から id にする。
 import { callboardUrl, castlistUrl } from '../castlist.ts';
@@ -147,8 +147,11 @@ function must<T>(answer: Answer<T>): { body: T, text: string } {
   return answer;
 }
 
-/** プロフィールの画面の URL。画面は callboard にある（`board` は callboardUrl の値。castlist は 2.0.0 から画面を持たない）。 */
-export const profileUrl = (board: string, id: string): string => `${board}/actors/${encodeURIComponent(id)}`;
+/**
+ * アクターの盤の URL（相関図の `?actor=<id>`）。画面は callboard にある（`board` は callboardUrl の値。castlist は 2.0.0 から画面を持たない）。
+ * 期間は付けない（盤が、そのアクターの登場から退場で窓を決める）。前のプロフィールの URL（`/actors/<id>`）は、callboard 5.0.0 から盤へ 308 で送られる。
+ */
+export const actorUrl = (board: string, id: string): string => `${board}/graph/network?actor=${encodeURIComponent(id)}`;
 
 const flag = (on: boolean | undefined): string | undefined => on === true ? 'true' : undefined;
 const many = (name: string, values: string[] | undefined): Params => (values ?? []).map(v => [name, v]);
@@ -169,11 +172,11 @@ const more = (next: unknown): string[] => typeof next === 'string' && next !== '
 /** 一覧の頭の 1 行。 */
 const head = (what: string, n: number, asOf: unknown): string => n === 0 ? `当たる${what}は無い（castlist の時刻 ${String(asOf)}）` : `${what} ${n}（castlist の時刻 ${String(asOf)}）`;
 
-/** アクター 1 行: 名・種類・状態（稼働中・停止。callboard の画面と同じ字）・登場と退場・最新の model と effort・ラベル・プロフィールの URL。 */
+/** アクター 1 行: 名・種類・状態（稼働中・停止。callboard の画面と同じ字）・登場と退場・最新の model と effort・ラベル・盤の URL。 */
 function actorLine(board: string, a: ActorItem): string {
   const exited = a.last_exited_at === null ? '-' : `${a.last_exited_at}（${or(a.last_exit_type)}）`;
   const labels = Object.entries(a.labels ?? {}).map(([k, v]) => `${k}=${v}`).join('・') || '-';
-  return [a.name, a.kind, a.present ? '稼働中' : '停止', `登場 ${or(a.first_entered_at)}`, `退場 ${exited}`, `${or(a.model)}・${or(a.effort)}`, labels, profileUrl(board, a.id)].join('  ');
+  return [a.name, a.kind, a.present ? '稼働中' : '停止', `登場 ${or(a.first_entered_at)}`, `退場 ${exited}`, `${or(a.model)}・${or(a.effort)}`, labels, actorUrl(board, a.id)].join('  ');
 }
 
 /** 線 1 本の行（名は点から引く）。 */
@@ -181,7 +184,7 @@ function edgeLine(names: Map<string, string>, e: Edge): string {
   return `- ${names.get(e.from) ?? e.from} → ${names.get(e.to) ?? e.to}（${e.type}・受けた ${e.received_at}）`;
 }
 
-const settingLine = (board: string, s: SettingRow): string => [s.received_at, s.actor_name, `${s.model}・${s.effort}（${s.source}）`, profileUrl(board, s.actor_id)].join('  ');
+const settingLine = (board: string, s: SettingRow): string => [s.received_at, s.actor_name, `${s.model}・${s.effort}（${s.source}）`, actorUrl(board, s.actor_id)].join('  ');
 
 /** `roster castlist find`: アクターを探す（ListActors）。 */
 export async function castlistFind(ctx: Context, options: FindOptions): Promise<string[]> {
@@ -225,7 +228,7 @@ export async function castlistShow(ctx: Context, target: string, options: JsonOp
     : `停止（${s.presence ?? 'まだ登場が無い'}・登場 ${or(s.entered_at)}・最後の退場 ${or(s.exited_at)}）`;
   const c = a.current_settings;
   return [
-    `${a.name}（${a.kind}・issuer ${a.issuer}）  ${profileUrl(callboardUrl(ctx), a.id)}`,
+    `${a.name}（${a.kind}・issuer ${a.issuer}）  ${actorUrl(callboardUrl(ctx), a.id)}`,
     `id: ${a.id}`,
     `今: ${now}`,
     `model と effort: ${c === null ? 'まだ無い' : `${c.model}・${c.effort}（${c.source}・受けた ${c.received_at}）`}`,
@@ -250,7 +253,7 @@ export async function castlistLineage(ctx: Context, target: string, options: Lin
   return [
     `${names.get(id) ?? id} の線（castlist の時刻 ${body.as_of}）`,
     '点:',
-    ...body.nodes.map(n => `- ${n.name}（${n.kind}）  ${profileUrl(callboardUrl(ctx), n.id)}`),
+    ...body.nodes.map(n => `- ${n.name}（${n.kind}）  ${actorUrl(callboardUrl(ctx), n.id)}`),
     body.edges.length === 0 ? '線: 無い' : '線:',
     ...body.edges.map(e => edgeLine(names, e)),
   ];
@@ -273,7 +276,7 @@ export async function castlistEvents(ctx: Context, options: EventsOptions): Prom
   if (options.json === true) return [text];
   return [
     head('出来事', body.events.length, body.as_of),
-    ...body.events.map(e => [e.received_at, e.actor_name, e.type, JSON.stringify(e.detail), profileUrl(callboardUrl(ctx), e.actor_id)].join('  ')),
+    ...body.events.map(e => [e.received_at, e.actor_name, e.type, JSON.stringify(e.detail), actorUrl(callboardUrl(ctx), e.actor_id)].join('  ')),
     ...more(body.next),
   ];
 }
