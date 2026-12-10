@@ -301,7 +301,8 @@ describe('中の失敗（5xx。t-smmy）', () => {
     expect(state.pending).toBeUndefined();
     expect(se.state.lines('usage-refused.jsonl')).toEqual([]);
     const puts = mark();
-    await pushUsage(se, fake.url, SID);
+    // retry で送れた行も、送った数に入る。
+    expect(await pushUsage(se, fake.url, SID)).toEqual({ kind: 'ok', sent: 1 });
     const sent = puts();
     expect(sent.map(r => [r.status, numOf(r.path)])).toEqual([[201, 1]]);
     expect(new Date((sent[0]?.body as { sentAt: string }).sentAt).toISOString()).toBe(state.retry?.[0]?.sentAt);
@@ -392,7 +393,7 @@ describe('中の失敗（5xx。t-smmy）', () => {
     fake.intercept = undefined;
     rmSync(transcript);
     const puts = mark();
-    await pushUsage(se, fake.url, SID);
+    expect(await pushUsage(se, fake.url, SID)).toEqual({ kind: 'ok', sent: 1 });
     expect(puts().map(r => [r.status, numOf(r.path)])).toEqual([[201, 1]]);
     expect(readUsageState(se, SID).retry).toBeUndefined();
   });
@@ -416,6 +417,25 @@ describe('中の失敗（5xx。t-smmy）', () => {
     expect(await pushUsage(se, fake.url, SID)).toEqual({ kind: 'ok', sent: 1 });
     expect(puts().map(r => [r.status, numOf(r.path)])).toEqual([[201, 4], [201, 5]]);
     expect(readUsageState(se, SID).retry?.map(r => r.attempts)).toEqual([2, 2, 2]);
+  });
+
+  test('確かめの間の行が口を持たない版（404）なら、pending の残りの行で確かめて続ける', async () => {
+    const { se, transcript } = await launched();
+    await sessionStart(se, startInput('startup', SID, transcript));
+    writeFileSync(transcript, line('s11a', hour(1)) + line('s11b', hour(2)) + line('s11c', hour(3)) + line('s11d', hour(4)));
+    fake.intercept = (seen) => {
+      if (seen.method !== 'PUT') return undefined;
+      if (seen.path.startsWith('/api/cache-gaps/')) return { status: 404, type: 'UnknownOperationException', body: '知らない道' };
+      return usageNo(1, 2, 3)(seen) ? FAIL : undefined;
+    };
+    const puts = mark();
+    expect(await pushUsage(se, fake.url, SID)).toEqual({ kind: 'ok', sent: 1 });
+    expect(puts().map(r => [r.status, numOf(r.path)])).toEqual([[201, 4]]);
+    const state = readUsageState(se, SID);
+    expect(state.pending).toBeUndefined();
+    expect(state.retry?.map(r => [numOf(r.id), r.attempts])).toEqual([[1, 1], [2, 1], [3, 1]]);
+    // 間の行は、口の無い版の間は数えずに残す。
+    expect(state.gapPending?.map(g => g.attempts)).toEqual([undefined, undefined, undefined]);
   });
 
   test('確かめの行も 500 なら、その session をやめ、回数を足さない', async () => {

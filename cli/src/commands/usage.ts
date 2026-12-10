@@ -332,16 +332,18 @@ async function sendOne(round: Round, item: Item): Promise<'ok' | Stop> {
 /**
  * 行を 1 つ送る。回の初めから 5xx が STREAK_MAX 行続いたら、まだ 5xx を受けていない行を 1 つ確かめに送る
  * （間の行が先: 使用量の行の続きなら、別の口・別の表に書く間の行の方が、同じ訳で落ちにくい。無ければ pending の残りの行）。
- * 確かめも 5xx か、確かめの行が無ければ failing。
+ * 間の口を持たない版（404）なら、pending の残りの行で確かめる。確かめも 5xx か、確かめの行が無ければ failing。
  */
 async function sendItem(round: Round, item: Item): Promise<'ok' | Stop> {
   const step = await sendOne(round, item);
   if (step !== 'ok' || round.alive || round.streak < STREAK_MAX) return step;
-  const probe = round.fresh.gaps.find(untried(round)) ?? round.fresh.pending.find(untried(round));
-  if (probe === undefined) return 'failing';
-  const checked = await sendOne(round, probe);
-  if (checked === 'down' || checked === 'busy') return checked;
-  return round.alive ? 'ok' : 'failing';
+  for (const probe of [round.fresh.gaps.find(untried(round)), round.fresh.pending.find(untried(round))]) {
+    if (probe === undefined) continue;
+    const checked = await sendOne(round, probe);
+    if (checked === 'down' || checked === 'busy') return checked;
+    if (checked !== 'old') return round.alive ? 'ok' : 'failing';
+  }
+  return 'failing';
 }
 
 /** 行を順に送る（確かめで先に送った行は飛ばす）。やめたら、その訳。 */
@@ -505,7 +507,10 @@ async function pushRound(ctx: Context, url: string, seat: SeatRecord, round: Rou
   // 使用量の行を送れた（ok）なら、後の送りがやめても、その結果のまま（送れた行の数を、片付けの数から落とさないため）。
   // 使用量の行が無い（none）時だけ、応えない・混んでいるをそのまま返す（片付けがそこで止まり、少し待って聞き直す）。
   const rest = async (): Promise<Pushed> => {
+    const retry = round.state.retry ?? [];
     const step = await sendRest(ctx, url, round, wait);
+    // retry で送れた（断られたも済みに数える。pending と同じ）行も、送った数に足す。
+    sent += retry.filter(row => round.outcome.get(row.id)?.kind === 'gone').length;
     return sent === 0 && (step === 'down' || step === 'busy') ? { kind: step } : done();
   };
   const before = await sendPending(ctx, url, round, wait);
