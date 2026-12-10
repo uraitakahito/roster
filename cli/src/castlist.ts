@@ -284,14 +284,17 @@ export async function putWork(ctx: Sender, url: string, id: string, body: WorkIn
   return viaNext(ctx, url, (client, api, options) => client.send(new api.PutWorkCommand({ workId: id, issuer, ...body, sentAt }), options), rowOf, Math.min(wait, REQUEST_TIMEOUT));
 }
 
-/** 取り置きの間の 1 行の本文（欄の名は castlist の PutCacheGap の名。issuer は putCacheGap が足す）。 */
-export interface CacheGapInput {
+/**
+ * リクエストの間隔と cache の 1 行の本文（欄の名は castlist の PutRequestInterval の名。issuer は putRequestInterval が足す）。
+ * roster の控えの行（cache-gaps.ts の GapRow）は前の名 gapMs のままで、送る時に intervalMs へ写す（commands/usage.ts の gapBodyOf）。
+ */
+export interface RequestIntervalInput {
   by: string
   at: Date
   model: string
-  /** subagent の種類。本会話の要求には付けない。 */
+  /** subagent の種類。本会話のリクエストには付けない。 */
   agent?: string
-  gapMs: number
+  intervalMs: number
   contextTokens: number
   cacheReadTokens: number
   cacheWrite5mTokens: number
@@ -302,13 +305,13 @@ export interface CacheGapInput {
 }
 
 /**
- * 取り置きの間を 1 行足す（PutCacheGap。PUT /api/cache-gaps/<id>。castlist 3.2.0 から）。
+ * リクエストの間隔と cache の行を 1 行足す（PutRequestInterval。PUT /api/request-intervals/<id>。castlist 4.0.0 から。3.2.0〜3.3 は PutCacheGap）。
  * 送り手の時刻は、呼ぶ側が渡す（putUsage と同じく、送り直す時は控えた時刻で同じ本文にする）。
- * 同じ id で本文が違えば 409（refused）。取り置きの間の口を持たない版の castlist は 404（refused）。wait は待つ秒（REQUEST_TIMEOUT まで）。
+ * 同じ id で本文が違えば 409（refused）。この口を持たない版の castlist（3.3 までと 3.2.0 より前）は 404（refused）。wait は待つ秒（REQUEST_TIMEOUT まで）。
  */
-export async function putCacheGap(ctx: Sender, url: string, id: string, body: CacheGapInput, sentAt: Date, wait: number = REQUEST_TIMEOUT): Promise<Reply> {
+export async function putRequestInterval(ctx: Sender, url: string, id: string, body: RequestIntervalInput, sentAt: Date, wait: number = REQUEST_TIMEOUT): Promise<Reply> {
   const issuer = issuerOf(ctx);
-  return viaNext(ctx, url, (client, api, options) => client.send(new api.PutCacheGapCommand({ gapId: id, issuer, ...body, sentAt }), options), rowOf, Math.min(wait, REQUEST_TIMEOUT));
+  return viaNext(ctx, url, (client, api, options) => client.send(new api.PutRequestIntervalCommand({ intervalId: id, issuer, ...body, sentAt }), options), rowOf, Math.min(wait, REQUEST_TIMEOUT));
 }
 
 /**

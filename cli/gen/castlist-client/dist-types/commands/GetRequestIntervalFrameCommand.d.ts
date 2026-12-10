@@ -1,5 +1,5 @@
 import type { MetadataBearer as __MetadataBearer } from "@smithy/types";
-import type { GetCacheGapFrameInput, GetCacheGapFrameOutput } from "../models/models_0";
+import type { GetRequestIntervalFrameInput, GetRequestIntervalFrameOutput } from "../models/models_0";
 /**
  * @public
  */
@@ -7,44 +7,45 @@ export type { __MetadataBearer };
 /**
  * @public
  *
- * The input for {@link GetCacheGapFrameCommand}.
+ * The input for {@link GetRequestIntervalFrameCommand}.
  */
-export interface GetCacheGapFrameCommandInput extends GetCacheGapFrameInput {
+export interface GetRequestIntervalFrameCommandInput extends GetRequestIntervalFrameInput {
 }
 /**
  * @public
  *
- * The output of {@link GetCacheGapFrameCommand}.
+ * The output of {@link GetRequestIntervalFrameCommand}.
  */
-export interface GetCacheGapFrameCommandOutput extends GetCacheGapFrameOutput, __MetadataBearer {
+export interface GetRequestIntervalFrameCommandOutput extends GetRequestIntervalFrameOutput, __MetadataBearer {
 }
-declare const GetCacheGapFrameCommand_base: {
-    new (input: GetCacheGapFrameCommandInput): import("@smithy/core/client").CommandImpl<GetCacheGapFrameCommandInput, GetCacheGapFrameCommandOutput, import("..").CastlistClientResolvedConfig, import("..").ServiceInputTypes, import("..").ServiceOutputTypes>;
-    new (input: GetCacheGapFrameCommandInput): import("@smithy/core/client").CommandImpl<GetCacheGapFrameCommandInput, GetCacheGapFrameCommandOutput, import("..").CastlistClientResolvedConfig, import("..").ServiceInputTypes, import("..").ServiceOutputTypes>;
+declare const GetRequestIntervalFrameCommand_base: {
+    new (input: GetRequestIntervalFrameCommandInput): import("@smithy/core/client").CommandImpl<GetRequestIntervalFrameCommandInput, GetRequestIntervalFrameCommandOutput, import("..").CastlistClientResolvedConfig, import("..").ServiceInputTypes, import("..").ServiceOutputTypes>;
+    new (input: GetRequestIntervalFrameCommandInput): import("@smithy/core/client").CommandImpl<GetRequestIntervalFrameCommandInput, GetRequestIntervalFrameCommandOutput, import("..").CastlistClientResolvedConfig, import("..").ServiceInputTypes, import("..").ServiceOutputTypes>;
     getEndpointParameterInstructions(): import("@smithy/types").EndpointParameterInstructions;
 };
 /**
- * 取り置きの間を、hexascope の受け渡しの形（`hexascope/1` の frame）で読む（3.2.0 から）。hexascope が外のデータソースとして読む。
- * - `from`・`to` は、要求の時刻（`at`）の窓（`from <= at < to`）。どちらも要る。`to - from` は 31 日まで（越えれば 400）。
- * - 1 行は要求 1 つで、要求の時刻の順。列は、時刻・アクターの名・窓に出たアクターのラベルの鍵ごとの列（鍵の順）・model・agent
- *   （本会話は `main`）・結果（`hit`・`miss`・圧縮の直後の `after-compaction`）・間（分）・文脈の token・書いた token・外れの額（USD）・
- *   要求の数・外れの数・外れの割合（`agg` の比。値は null）。
+ * リクエストの間隔と cache を、hexascope の受け渡しの形（`hexascope/1` の frame）で読む（3.2.0 から。4.0.0 で名を `GetCacheGapFrame`・
+ * `/api/frames/cache-gaps`・データソースの名 `castlist-cache` から替えた）。hexascope が外のデータソースとして読む。
+ * - `from`・`to` は、リクエストの時刻（`at`）の窓（`from <= at < to`）。どちらも要る。`to - from` は 31 日まで（越えれば 400）。
+ * - 1 行はリクエスト 1 つで、リクエストの時刻の順。列は、時刻・アクターの名・窓に出たアクターのラベルの鍵ごとの列（鍵の順）・model・agent
+ *   （本会話は `main`）・結果（`hit`・`miss`・圧縮の直後の `after-compaction`）・間隔（分）・文脈の token・書いた token・外れの額（USD）・
+ *   リクエストの数・外れの数・外れの割合（`agg` の比。値は null）。
  * - 頁に分けない。答えが 3.5 MiB を越える所で古い方の行を切り、`truncated` を立てる（`truncatedBy` は `size`）。
  * @example
  * Use a bare-bones client and the command you need to make an API call.
  * ```javascript
- * import { CastlistClient, GetCacheGapFrameCommand } from "castlist-client"; // ES Modules import
- * // const { CastlistClient, GetCacheGapFrameCommand } = require("castlist-client"); // CommonJS import
+ * import { CastlistClient, GetRequestIntervalFrameCommand } from "castlist-client"; // ES Modules import
+ * // const { CastlistClient, GetRequestIntervalFrameCommand } = require("castlist-client"); // CommonJS import
  * // import type { CastlistClientConfig } from "castlist-client";
  * const config = {}; // type is CastlistClientConfig
  * const client = new CastlistClient(config);
- * const input = { // GetCacheGapFrameInput
+ * const input = { // GetRequestIntervalFrameInput
  *   from: new Date("TIMESTAMP"), // required
  *   to: new Date("TIMESTAMP"), // required
  * };
- * const command = new GetCacheGapFrameCommand(input);
+ * const command = new GetRequestIntervalFrameCommand(input);
  * const response = await client.send(command);
- * // { // GetCacheGapFrameOutput
+ * // { // GetRequestIntervalFrameOutput
  * //   protocol: "STRING_VALUE", // required
  * //   source: { // FrameSource
  * //     name: "STRING_VALUE", // required
@@ -92,10 +93,10 @@ declare const GetCacheGapFrameCommand_base: {
  *
  * ```
  *
- * @param GetCacheGapFrameCommandInput - {@link GetCacheGapFrameCommandInput}
- * @returns {@link GetCacheGapFrameCommandOutput}
- * @see {@link GetCacheGapFrameCommandInput} for command's `input` shape.
- * @see {@link GetCacheGapFrameCommandOutput} for command's `response` shape.
+ * @param GetRequestIntervalFrameCommandInput - {@link GetRequestIntervalFrameCommandInput}
+ * @returns {@link GetRequestIntervalFrameCommandOutput}
+ * @see {@link GetRequestIntervalFrameCommandInput} for command's `input` shape.
+ * @see {@link GetRequestIntervalFrameCommandOutput} for command's `response` shape.
  * @see {@link CastlistClientResolvedConfig | config} for CastlistClient's `config` shape.
  *
  * @throws {@link ValidationException} (client fault)
@@ -124,16 +125,16 @@ declare const GetCacheGapFrameCommand_base: {
  *
  * @public
  */
-export declare class GetCacheGapFrameCommand extends GetCacheGapFrameCommand_base {
+export declare class GetRequestIntervalFrameCommand extends GetRequestIntervalFrameCommand_base {
     /** @internal type navigation helper, not in runtime. */
     protected static __types: {
         api: {
-            input: GetCacheGapFrameInput;
-            output: GetCacheGapFrameOutput;
+            input: GetRequestIntervalFrameInput;
+            output: GetRequestIntervalFrameOutput;
         };
         sdk: {
-            input: GetCacheGapFrameCommandInput;
-            output: GetCacheGapFrameCommandOutput;
+            input: GetRequestIntervalFrameCommandInput;
+            output: GetRequestIntervalFrameCommandOutput;
         };
     };
 }

@@ -103,6 +103,8 @@ interface Milestone {
   irreversible?: string
   /** 先に上げる読む側の版の見方（roster setup が見ない物）。 */
   check?: string
+  /** 上げた直後に替える読む側（roster setup が見ない物）。 */
+  after?: string
 }
 
 const MILESTONES: Partial<Record<PinnedName, Milestone[]>> = {
@@ -116,7 +118,11 @@ const MILESTONES: Partial<Record<PinnedName, Milestone[]>> = {
     irreversible: '3.1.0 は起きる時に移行 0005（仕事の出来事の表 work を足すだけ）を当てる。当てた後は、前の版で同じ volume を開けない（戻すのは写しからだけ）',
   }, {
     version: '3.2.0',
-    irreversible: '3.2.0 は起きる時に移行 0006（取り置きの間の表 cache_gaps）と 0007（道具の呼びの表 tool_events）を当てる（どちらも表を足すだけ）。当てた後は、前の版で同じ volume を開けない（戻すのは写しからだけ）',
+    irreversible: '3.2.0 は起きる時に移行 0006（リクエストの間隔と cache の表 cache_gaps）と 0007（道具の呼びの表 tool_events）を当てる（どちらも表を足すだけ）。当てた後は、前の版で同じ volume を開けない（戻すのは写しからだけ）',
+  }, {
+    version: '4.0.0',
+    irreversible: '4.0.0 は起きる時に移行 0008（表 cache_gaps の名を request_intervals に替える）を当てる。当てた後は、前の版で同じ volume を開けない（戻すのは写しからだけ）',
+    after: `hexascope を v0.29.0 と新しい設定（HEXASCOPE_SOURCES・HEXASCOPE_SOURCE_HOSTS の名を request-intervals に替え、HEXASCOPE_SOURCE_ALIASES=castlist-cache=request-intervals を足す）に、castlist の直後に替える（DevOps Engineer 担当に頼む。${DOCS}/roster/operations/ の「使用量を見る画面（hexascope）」。roster setup は hexascope を見ない）`,
   }],
 };
 
@@ -225,6 +231,7 @@ export function upgradeSteps(root: string, targets: Target[]): { order: Target[]
     lines.push('     確かめる:');
     lines.push('       roster setup --check');
     lines.push(`     通らない時: ${recipe.restore(t.running.reference)}`);
+    for (const m of marks) if (m.after !== undefined) lines.push(`     直後に: ${m.after}`);
   });
   return { order, lines };
 }

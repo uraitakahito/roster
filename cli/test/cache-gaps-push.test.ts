@@ -1,4 +1,5 @@
-// 取り置きの間（cache gap）の生きた送り（使用量の取り込みと同じ読みの回）と、送り足し（roster castlist cache-backfill）。AI-75。
+// リクエストの間隔と cache（request interval）の生きた送り（使用量の取り込みと同じ読みの回）と、送り足し（roster castlist interval-backfill）。AI-75・t-wbzy。
+// 控えの行は前の名の欄（gapMs）のままで、castlist 4.0.0 の口（PUT /api/request-intervals/{intervalId}）へは intervalMs に写して送る。
 // 偽の castlist（fake-castlist.ts）と、一時の folder に作った写しを使う。本物の castlist と、本物の Claude Code の置き場には触らない。
 // 偽の castlist は試験の間で 1 つなので、応答の id は試験ごとに違う字にする（同じ id で違う本文は 409）。
 import { appendFileSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -40,14 +41,14 @@ afterEach(() => {
   fake.intercept = undefined;
 });
 
-/** この後に偽の castlist が受けた、取り置きの間の行を書く要求。 */
+/** この後に偽の castlist が受けた、リクエストの間隔と cache の行を書くリクエスト。 */
 function gaps(): () => CastlistSeen[] {
   const since = fake.requests().length;
-  return () => fake.requests().slice(since).filter(r => r.method === 'PUT' && r.path.startsWith('/api/cache-gaps/'));
+  return () => fake.requests().slice(since).filter(r => r.method === 'PUT' && r.path.startsWith('/api/request-intervals/'));
 }
 
-/** 受けた取り置きの間の行の id（`g-…`）。 */
-const ids = (seen: CastlistSeen[]): string[] => seen.map(r => decodeURIComponent(r.path.slice('/api/cache-gaps/'.length)));
+/** 受けたリクエストの間隔と cache の行の id（`g-…`）。 */
+const ids = (seen: CastlistSeen[]): string[] => seen.map(r => decodeURIComponent(r.path.slice('/api/request-intervals/'.length)));
 
 /** 写しの assistant の行（見本）。read は読めたトークン、w1 は 1 時間の書き。 */
 function line(id: string, at: string, read: number, w1 = 0, model = 'claude-opus-5-5'): string {
@@ -87,9 +88,9 @@ async function launched(): Promise<{ tpm: Context, se: Context, project: string,
 /** 中の失敗（DB の誤り）。 */
 const FAIL = { status: 500, type: 'InternalServerError', body: '中の失敗' };
 
-/** 取り置きの間の口を持たない前の版（3.1.0）に見立てる。 */
+/** リクエストの間隔と cache の口を持たない版（4.0.0 より前。前の道 /api/cache-gaps/ だけを持つ 3.3 も、新しい道は 404）に見立てる。 */
 const oldCastlist = (): void => {
-  fake.intercept = seen => seen.path.startsWith('/api/cache-gaps/') ? { status: 404, type: 'UnknownOperationException', body: '知らない道' } : undefined;
+  fake.intercept = seen => seen.path.startsWith('/api/request-intervals/') ? { status: 404, type: 'UnknownOperationException', body: '知らない道' } : undefined;
 };
 
 describe('生きた送り（使用量の取り込みと同じ読みの回）', () => {
@@ -105,18 +106,19 @@ describe('生きた送り（使用量の取り込みと同じ読みの回）', (
     const sent = seen();
     expect(sent.map(r => r.status)).toEqual([201, 201]);
     expect(sent.map(r => [r.path, (r.body as { result: string }).result, (r.body as { afterCompaction: boolean }).afterCompaction])).toEqual([
-      ['/api/cache-gaps/g-l1c', 'hit', false],
-      ['/api/cache-gaps/g-l1d', 'miss', true],
+      ['/api/request-intervals/g-l1c', 'hit', false],
+      ['/api/request-intervals/g-l1d', 'miss', true],
     ]);
-    expect(sent[1]?.body).toMatchObject({ by: `claude.session:${SID}`, model: 'claude-opus-5-5', gapMs: 90_000, contextTokens: 20000, cacheReadTokens: 0, cacheWrite1hTokens: 30000, writeCostMicroUsd: 30000 * 8 });
+    expect(sent[1]?.body).toMatchObject({ by: `claude.session:${SID}`, model: 'claude-opus-5-5', intervalMs: 90_000, contextTokens: 20000, cacheReadTokens: 0, cacheWrite1hTokens: 30000, writeCostMicroUsd: 30000 * 8 });
     expect(sent[1]?.body).not.toHaveProperty('agent');
+    expect(sent[1]?.body).not.toHaveProperty('gapMs');
     const state = readUsageState(se, SID);
     expect(state.gapFrom).toEqual({ [transcript]: 0 });
     expect(state.gapPending).toBeUndefined();
     expect(state.gapLast?.[transcript]?.['claude-opus-5-5']?.id).toBe('l1d');
   });
 
-  test('model が替わっても、間は同じ model の 1 つ前から。subagent の写しは種類を付ける', async () => {
+  test('model が替わっても、間隔は同じ model の 1 つ前から。subagent の写しは種類を付ける', async () => {
     const { se, project, transcript } = await launched();
     writeFileSync(transcript, line('l2a', '2026-11-20T10:00:00.000Z', 9000) + line('l2h', '2026-11-20T10:01:00.000Z', 0, 0, 'claude-haiku-5-5') + line('l2b', '2026-11-20T10:03:00.000Z', 9000));
     const sub = join(project, SID, 'subagents');
@@ -125,13 +127,13 @@ describe('生きた送り（使用量の取り込みと同じ読みの回）', (
     writeFileSync(join(sub, 'agent-a1.meta.json'), JSON.stringify({ agentType: 'Explore' }));
     const seen = gaps();
     await pushUsage(se, fake.url, SID);
-    expect(seen().map(r => [ids([r])[0], (r.body as { gapMs: number }).gapMs, (r.body as { agent?: string }).agent])).toEqual([
+    expect(seen().map(r => [ids([r])[0], (r.body as { intervalMs: number }).intervalMs, (r.body as { agent?: string }).agent])).toEqual([
       ['g-l2b', 180_000, undefined],
       ['g-l2y', 120_000, 'Explore'],
     ]);
   });
 
-  test('読みが 2 回に分かれた間も、控え（gapLast）から続けて数える', async () => {
+  test('読みが 2 回に分かれた間隔も、控え（gapLast）から続けて数える', async () => {
     const { se, transcript } = await launched();
     writeFileSync(transcript, line('l3a', '2026-11-20T10:00:00.000Z', 9000));
     const seen = gaps();
@@ -139,7 +141,7 @@ describe('生きた送り（使用量の取り込みと同じ読みの回）', (
     expect(seen()).toEqual([]);
     appendFileSync(transcript, line('l3b', '2026-11-20T10:30:00.000Z', 0, 9000));
     await pushUsage(se, fake.url, SID);
-    expect(seen().map(r => [ids([r])[0], (r.body as { gapMs: number }).gapMs, (r.body as { result: string }).result])).toEqual([['g-l3b', 1_800_000, 'miss']]);
+    expect(seen().map(r => [ids([r])[0], (r.body as { intervalMs: number }).intervalMs, (r.body as { result: string }).result])).toEqual([['g-l3b', 1_800_000, 'miss']]);
   });
 
   test('resume・fork で写された API リクエストは送らないが、次のリクエストの「前のリクエスト」には使う', async () => {
@@ -152,19 +154,19 @@ describe('生きた送り（使用量の取り込みと同じ読みの回）', (
     writeFileSync(copy, line('l4a', '2026-11-20T10:00:00.000Z', 9000) + line('l4b', '2026-11-20T10:05:00.000Z', 9000) + line('l4c', '2026-11-20T10:20:00.000Z', 9000));
     await sessionStart(forked, startInput('resume', SID2, copy));
     await pushUsage(forked, fake.url, SID2);
-    expect(seen().map(r => [ids([r])[0], (r.body as { by: string }).by, (r.body as { gapMs: number }).gapMs])).toEqual([
+    expect(seen().map(r => [ids([r])[0], (r.body as { by: string }).by, (r.body as { intervalMs: number }).intervalMs])).toEqual([
       ['g-l4b', `claude.session:${SID}`, 300_000],
       ['g-l4c', `claude.session:${SID2}`, 900_000],
     ]);
   });
 
-  test('取り置きの間の口を持たない版（404）: 使用量の行は送り、取り置きの間の行だけを gapPending に残す。版が上がった後の回に送る', async () => {
+  test('リクエストの間隔と cache の口を持たない版（404）: 使用量の行は送り、リクエストの間隔と cache の行だけを gapPending に残す。版が上がった後の回に送る', async () => {
     const { se, transcript } = await launched();
     writeFileSync(transcript, line('l5a', '2026-11-20T10:00:00.000Z', 9000) + line('l5b', '2026-11-20T10:05:00.000Z', 9000));
     oldCastlist();
     const seen = gaps();
     expect(await pushUsage(se, fake.url, SID)).toEqual({ kind: 'ok', sent: 1 });
-    // 偽の castlist は、intercept が答えた要求を記録しない。
+    // 偽の castlist は、intercept が答えたリクエストを記録しない。
     expect(seen()).toEqual([]);
     const kept = readUsageState(se, SID);
     expect(kept.pending).toBeUndefined();
@@ -184,7 +186,7 @@ describe('生きた送り（使用量の取り込みと同じ読みの回）', (
   test('castlist が応えない時は、使用量の行と同じく残し、次の回に同じ送り手の時刻で送る。送れた使用量の行の数は替えない', async () => {
     const { se, transcript } = await launched();
     writeFileSync(transcript, line('l6a', '2026-11-20T10:00:00.000Z', 9000) + line('l6b', '2026-11-20T10:05:00.000Z', 9000));
-    fake.intercept = seen => seen.path.startsWith('/api/cache-gaps/') ? 'drop' : undefined;
+    fake.intercept = seen => seen.path.startsWith('/api/request-intervals/') ? 'drop' : undefined;
     expect(await pushUsage(se, fake.url, SID)).toEqual({ kind: 'ok', sent: 1 });
     // 使用量の行が無い回は、応えないをそのまま返す（片付けがそこで止まる）。
     expect(await pushUsage(se, fake.url, SID)).toEqual({ kind: 'down' });
@@ -198,7 +200,7 @@ describe('生きた送り（使用量の取り込みと同じ読みの回）', (
   test(`中の失敗（500）の行は断った行にせず、その行だけ残して後ろの行を送る。${MAX_ATTEMPTS} 回目で cache-gap-refused.jsonl へ移す（生きた送りの行は送り足しが拾わない）`, async () => {
     const { se, transcript } = await launched();
     writeFileSync(transcript, line('l7a', '2026-11-20T10:00:00.000Z', 9000) + line('l7b', '2026-11-20T10:03:00.000Z', 9000) + line('l7c', '2026-11-20T10:06:00.000Z', 9000));
-    fake.intercept = seen => seen.path === '/api/cache-gaps/g-l7b' ? FAIL : undefined;
+    fake.intercept = seen => seen.path === '/api/request-intervals/g-l7b' ? FAIL : undefined;
     const seen = gaps();
     expect(await pushUsage(se, fake.url, SID)).toEqual({ kind: 'ok', sent: 1 });
     expect(seen().map(r => [r.status, ids([r])[0]])).toEqual([[201, 'g-l7c']]);
@@ -216,16 +218,16 @@ describe('生きた送り（使用量の取り込みと同じ読みの回）', (
     expect(se.state.lines(GAP_REFUSED_FILE)).toEqual([expect.objectContaining({ id: 'g-l7b', session: SID, code: 500, reason: 'expired', attempts: MAX_ATTEMPTS, sentAt: state.gapPending?.[0]?.sentAt, row: expect.objectContaining({ id: 'g-l7b' }) as unknown })]);
   });
 
-  test('取り置きの間の行がみな 500 の回は、3 行で、その session をやめ、回数を足さない', async () => {
+  test('リクエストの間隔と cache の行がみな 500 の回は、3 行で、その session をやめ、回数を足さない', async () => {
     const { se, transcript } = await launched();
     writeFileSync(transcript, ['l7e', 'l7f', 'l7g', 'l7h', 'l7i'].map((id, i) => line(id, new Date(Date.parse('2026-11-20T10:00:00.000Z') + i * 180_000).toISOString(), 9000)).join(''));
     let failed = 0;
     fake.intercept = (seen) => {
-      if (!seen.path.startsWith('/api/cache-gaps/')) return undefined;
+      if (!seen.path.startsWith('/api/request-intervals/')) return undefined;
       failed += 1;
       return FAIL;
     };
-    // 使用量の行が通った回は、DB が生きているので、間の 500 は行のせいとして数える。
+    // 使用量の行が通った回は、DB が生きているので、間隔の行の 500 は行のせいとして数える。
     expect(await pushUsage(se, fake.url, SID)).toEqual({ kind: 'ok', sent: expect.any(Number) as unknown });
     expect(failed).toBe(4);
     expect(readUsageState(se, SID).gapPending?.map(g => g.attempts)).toEqual([1, 1, 1, 1]);
@@ -245,7 +247,7 @@ describe('生きた送り（使用量の取り込みと同じ読みの回）', (
     const next = (id: string): string => line(id, new Date(t += 180_000).toISOString(), 9000);
     writeFileSync(transcript, next('l7j'));
     for (const round of [1, 2, 3]) {
-      poison.add(`/api/cache-gaps/g-l7p${round}`);
+      poison.add(`/api/request-intervals/g-l7p${round}`);
       appendFileSync(transcript, next(`l7p${round}`) + next(`l7q${round}`));
       expect(await pushUsage(se, fake.url, SID)).toEqual({ kind: 'ok', sent: expect.any(Number) as unknown });
       expect(ids(seen()).at(-1)).toBe(`g-l7q${round}`);
@@ -288,7 +290,7 @@ describe('生きた送り（使用量の取り込みと同じ読みの回）', (
   });
 });
 
-describe('送り足し（roster castlist cache-backfill）', () => {
+describe('送り足し（roster castlist interval-backfill）', () => {
   /** 生きた数えを入れる前の版で、写しを size バイトまで読んだ控え（gapFrom・gapLast が無い）。 */
   const beforeUpgrade = (se: Context, transcript: string, counted: string[]): void => {
     se.state.write(`usage/${SID}.jsonc`, { session: SID, files: { [transcript]: statSync(transcript).size }, ids: counted, n: counted.length });
@@ -350,7 +352,7 @@ describe('送り足し（roster castlist cache-backfill）', () => {
     const seen = gaps();
     await pushUsage(se, fake.url, SID);
     // 控えの無い file は 1 度だけ頭から読んで、前のリクエスト（b3b）を拾う。
-    expect(seen().map(r => [ids([r])[0], (r.body as { gapMs: number }).gapMs])).toEqual([['g-b3c', 900_000]]);
+    expect(seen().map(r => [ids([r])[0], (r.body as { intervalMs: number }).intervalMs])).toEqual([['g-b3c', 900_000]]);
     expect(readUsageState(se, SID).gapFrom).toEqual({ [transcript]: size });
     const r = await cacheBackfill(tpm, { yes: true });
     expect(r.counts.files.bordered).toBe(0);
@@ -377,7 +379,7 @@ describe('送り足し（roster castlist cache-backfill）', () => {
     const { tpm, se, transcript } = await launched();
     writeFileSync(transcript, line('b6a', '2026-11-20T10:00:00.000Z', 9000) + line('b6b', '2026-11-20T10:05:00.000Z', 0, 9000));
     beforeUpgrade(se, transcript, ['b6a', 'b6b']);
-    fake.intercept = seen => seen.path.startsWith('/api/cache-gaps/') ? 'drop' : undefined;
+    fake.intercept = seen => seen.path.startsWith('/api/request-intervals/') ? 'drop' : undefined;
     expect((await cacheBackfill(tpm, { yes: true })).status).toBe(1);
     fake.intercept = undefined;
     type Store = { items: Record<string, { sentAt: string, row?: { writeCostMicroUsd: number } }> };
@@ -397,13 +399,43 @@ describe('送り足し（roster castlist cache-backfill）', () => {
     expect(tpm.state.read<Store>(CACHE_BACKFILL_FILE)?.items['g-b6b']?.row?.writeCostMicroUsd).toBe(9000 * 8);
   });
 
-  test('取り置きの間の口を持たない版（404）なら、そこで止めて status 1', async () => {
+  test('リクエストの間隔と cache の口を持たない版（404）なら、そこで止めて status 1。控えの行は積んだまま残り、口のある版で前の時刻のまま送る', async () => {
     const { tpm, se, transcript } = await launched();
     writeFileSync(transcript, line('b5a', '2026-11-20T10:00:00.000Z', 9000) + line('b5b', '2026-11-20T10:05:00.000Z', 9000));
     beforeUpgrade(se, transcript, ['b5a', 'b5b']);
     oldCastlist();
     const r = await cacheBackfill(tpm, { yes: true });
     expect(r.status).toBe(1);
-    expect(r.lines.at(-1)).toContain('取り置きの間の口を持たない版（404');
+    expect(r.lines.at(-1)).toContain('リクエストの間隔と cache の口を持たない版（404');
+    type Store = { items: Record<string, { sentAt: string, row?: { gapMs: number } }> };
+    const kept = tpm.state.read<Store>(CACHE_BACKFILL_FILE)?.items['g-b5b'];
+    expect(kept?.row?.gapMs).toBe(300_000);
+    fake.intercept = undefined;
+    const seen = gaps();
+    expect((await cacheBackfill(tpm, { yes: true })).sent).toEqual({ created: 1, same: 0, refused: 0, notSent: 0 });
+    expect(seen().map(x => [ids([x])[0], (x.body as { intervalMs: number }).intervalMs, Date.parse((x.body as { sentAt: string }).sentAt)])).toEqual([['g-b5b', 300_000, Date.parse(kept?.sentAt ?? '')]]);
+  });
+
+  test('3.3 の時に積んだ控え（前の名の欄 gapMs）を、4.0.0 の口へ intervalMs に写して送る。id と送り手の時刻は替えない', async () => {
+    const { tpm, se, transcript } = await launched();
+    writeFileSync(transcript, line('b7a', '2026-11-20T10:00:00.000Z', 9000) + line('b7b', '2026-11-20T10:05:00.000Z', 9000));
+    // 送り足しの控え（cache-gaps/backfill.jsonc）と生きた送りの控え（gapPending）を、3.3 の時の形（本文の欄 gapMs）で書く。
+    const row = (id: string, at: string, gapMs: number): Record<string, unknown> => ({ id, at, model: 'claude-opus-5-5', result: 'hit', afterCompaction: false, gapMs, contextTokens: 9010, cacheReadTokens: 9000, cacheWrite5mTokens: 0, cacheWrite1hTokens: 0, writeCostMicroUsd: 0 });
+    const backfillAt = '2026-11-20T11:00:00.000Z';
+    const pendingAt = '2026-11-20T11:30:00.000Z';
+    beforeUpgrade(se, transcript, ['b7a', 'b7b']);
+    tpm.state.write(CACHE_BACKFILL_FILE, { items: { 'g-b7b': { sentAt: backfillAt, row: row('g-b7b', '2026-11-20T10:05:00.000Z', 300_000) } } });
+    const state = readUsageState(se, SID);
+    se.state.write(`usage/${SID}.jsonc`, { ...state, gapPending: [{ row: row('g-b7c', '2026-11-20T10:30:00.000Z', 1_500_000), sentAt: pendingAt, attempts: 0 }] });
+    const seen = gaps();
+    expect(await pushUsage(se, fake.url, SID)).toEqual({ kind: 'none' });
+    await cacheBackfill(tpm, { yes: true });
+    const sent = seen();
+    expect(sent.map(x => [x.status, ids([x])[0], (x.body as { intervalMs: number }).intervalMs, Date.parse((x.body as { sentAt: string }).sentAt)])).toEqual([
+      [201, 'g-b7c', 1_500_000, Date.parse(pendingAt)],
+      [201, 'g-b7b', 300_000, Date.parse(backfillAt)],
+    ]);
+    for (const x of sent) expect(x.body).not.toHaveProperty('gapMs');
+    expect(readUsageState(se, SID).gapPending).toBeUndefined();
   });
 });

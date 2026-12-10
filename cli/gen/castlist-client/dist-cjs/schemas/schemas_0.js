@@ -1,7 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.PutCacheGapOutput$ = exports.PutCacheGapInput$ = exports.ListWorkOutput$ = exports.ListWorkInput$ = exports.ListUsageOutput$ = exports.ListUsageInput$ = exports.ListSettingsOutput$ = exports.ListSettingsInput$ = exports.ListEventsOutput$ = exports.ListEventsInput$ = exports.ListActorsOutput$ = exports.ListActorsInput$ = exports.ListActorSettingsOutput$ = exports.ListActorSettingsInput$ = exports.Link$ = exports.GraphNode$ = exports.GetToolUseFrameOutput$ = exports.GetToolUseFrameInput$ = exports.GetTimelineOutput$ = exports.GetTimelineInput$ = exports.GetLineageOutput$ = exports.GetLineageInput$ = exports.GetHealthOutput$ = exports.GetHealthInput$ = exports.GetGraphOutput$ = exports.GetGraphInput$ = exports.GetCacheGapFrameOutput$ = exports.GetCacheGapFrameInput$ = exports.GetActorSettingAtOutput$ = exports.GetActorSettingAtInput$ = exports.GetActorOutput$ = exports.GetActorInput$ = exports.FrameText$ = exports.FrameSource$ = exports.FrameField$ = exports.EventRow$ = exports.Event$ = exports.Binding$ = exports.ActorState$ = exports.ActorRow$ = exports.ActorBinding$ = exports.errorTypeRegistries = exports.ValidationException$ = exports.Unavailable$ = exports.PayloadTooLarge$ = exports.NotFound$ = exports.InternalError$ = exports.Forbidden$ = exports.Conflict$ = exports.CastlistServiceException$ = void 0;
-exports.ResolveActors$ = exports.RegisterActor$ = exports.PutWork$ = exports.PutUsage$ = exports.PutSetting$ = exports.PutLink$ = exports.PutEvent$ = exports.PutCacheGap$ = exports.ListWork$ = exports.ListUsage$ = exports.ListSettings$ = exports.ListEvents$ = exports.ListActorSettings$ = exports.ListActors$ = exports.GetToolUseFrame$ = exports.GetTimeline$ = exports.GetLineage$ = exports.GetHealth$ = exports.GetGraph$ = exports.GetCacheGapFrame$ = exports.GetActorSettingAt$ = exports.GetActor$ = exports.ValidationExceptionField$ = exports.ActorSummary$ = exports.WorkActor$ = exports.Work$ = exports.UsageBucket$ = exports.UsageActor$ = exports.Usage$ = exports.ToolUseNotes$ = exports.TimelineEvent$ = exports.SettingRow$ = exports.Setting$ = exports.ResolveActorsOutput$ = exports.ResolveActorsInput$ = exports.Resolution$ = exports.RequestedSettings$ = exports.RegisterActorOutput$ = exports.RegisterActorInput$ = exports.PutWorkOutput$ = exports.PutWorkInput$ = exports.PutUsageOutput$ = exports.PutUsageInput$ = exports.PutSettingOutput$ = exports.PutSettingInput$ = exports.PutLinkOutput$ = exports.PutLinkInput$ = exports.PutEventOutput$ = exports.PutEventInput$ = void 0;
+exports.PutEventOutput$ = exports.PutEventInput$ = exports.ListWorkOutput$ = exports.ListWorkInput$ = exports.ListUsageOutput$ = exports.ListUsageInput$ = exports.ListSettingsOutput$ = exports.ListSettingsInput$ = exports.ListEventsOutput$ = exports.ListEventsInput$ = exports.ListActorsOutput$ = exports.ListActorsInput$ = exports.ListActorSettingsOutput$ = exports.ListActorSettingsInput$ = exports.Link$ = exports.GraphNode$ = exports.GetToolUseFrameOutput$ = exports.GetToolUseFrameInput$ = exports.GetTimelineOutput$ = exports.GetTimelineInput$ = exports.GetRequestIntervalFrameOutput$ = exports.GetRequestIntervalFrameInput$ = exports.GetLineageOutput$ = exports.GetLineageInput$ = exports.GetHealthOutput$ = exports.GetHealthInput$ = exports.GetGraphOutput$ = exports.GetGraphInput$ = exports.GetActorSettingAtOutput$ = exports.GetActorSettingAtInput$ = exports.GetActorOutput$ = exports.GetActorInput$ = exports.FrameText$ = exports.FrameSource$ = exports.FrameField$ = exports.EventRow$ = exports.Event$ = exports.Binding$ = exports.ActorState$ = exports.ActorRow$ = exports.ActorBinding$ = exports.errorTypeRegistries = exports.ValidationException$ = exports.Unavailable$ = exports.PayloadTooLarge$ = exports.NotFound$ = exports.InternalError$ = exports.Forbidden$ = exports.Conflict$ = exports.CastlistServiceException$ = void 0;
+exports.ResolveActors$ = exports.RegisterActor$ = exports.PutWork$ = exports.PutUsage$ = exports.PutSetting$ = exports.PutRequestInterval$ = exports.PutLink$ = exports.PutEvent$ = exports.ListWork$ = exports.ListUsage$ = exports.ListSettings$ = exports.ListEvents$ = exports.ListActorSettings$ = exports.ListActors$ = exports.GetToolUseFrame$ = exports.GetTimeline$ = exports.GetRequestIntervalFrame$ = exports.GetLineage$ = exports.GetHealth$ = exports.GetGraph$ = exports.GetActorSettingAt$ = exports.GetActor$ = exports.ValidationExceptionField$ = exports.ActorSummary$ = exports.WorkActor$ = exports.Work$ = exports.UsageBucket$ = exports.UsageActor$ = exports.Usage$ = exports.ToolUseNotes$ = exports.TimelineEvent$ = exports.SettingRow$ = exports.Setting$ = exports.ResolveActorsOutput$ = exports.ResolveActorsInput$ = exports.Resolution$ = exports.RequestedSettings$ = exports.RegisterActorOutput$ = exports.RegisterActorInput$ = exports.PutWorkOutput$ = exports.PutWorkInput$ = exports.PutUsageOutput$ = exports.PutUsageInput$ = exports.PutSettingOutput$ = exports.PutSettingInput$ = exports.PutRequestIntervalOutput$ = exports.PutRequestIntervalInput$ = exports.PutLinkOutput$ = exports.PutLinkInput$ = void 0;
 const _AB = "ActorBinding";
 const _ABc = "ActorBindings";
 const _AR = "ActorRow";
@@ -28,9 +28,6 @@ const _GAO = "GetActorOutput";
 const _GASA = "GetActorSettingAt";
 const _GASAI = "GetActorSettingAtInput";
 const _GASAO = "GetActorSettingAtOutput";
-const _GCGF = "GetCacheGapFrame";
-const _GCGFI = "GetCacheGapFrameInput";
-const _GCGFO = "GetCacheGapFrameOutput";
 const _GG = "GetGraph";
 const _GGI = "GetGraphInput";
 const _GGO = "GetGraphOutput";
@@ -42,6 +39,9 @@ const _GLI = "GetLineageInput";
 const _GLO = "GetLineageOutput";
 const _GN = "GraphNode";
 const _GNr = "GraphNodes";
+const _GRIF = "GetRequestIntervalFrame";
+const _GRIFI = "GetRequestIntervalFrameInput";
+const _GRIFO = "GetRequestIntervalFrameOutput";
 const _GT = "GetTimeline";
 const _GTI = "GetTimelineInput";
 const _GTO = "GetTimelineOutput";
@@ -70,15 +70,15 @@ const _LWI = "ListWorkInput";
 const _LWO = "ListWorkOutput";
 const _Li = "Links";
 const _NF = "NotFound";
-const _PCG = "PutCacheGap";
-const _PCGI = "PutCacheGapInput";
-const _PCGO = "PutCacheGapOutput";
 const _PE = "PutEvent";
 const _PEI = "PutEventInput";
 const _PEO = "PutEventOutput";
 const _PL = "PutLink";
 const _PLI = "PutLinkInput";
 const _PLO = "PutLinkOutput";
+const _PRI = "PutRequestInterval";
+const _PRII = "PutRequestIntervalInput";
+const _PRIO = "PutRequestIntervalOutput";
 const _PS = "PutSetting";
 const _PSI = "PutSettingInput";
 const _PSO = "PutSettingOutput";
@@ -170,8 +170,6 @@ const _fEA = "firstEnteredAt";
 const _fL = "fieldList";
 const _fi = "fields";
 const _fr = "from";
-const _gI = "gapId";
-const _gM = "gapMs";
 const _h = "hidden";
 const _hE = "httpError";
 const _hQ = "httpQuery";
@@ -179,7 +177,9 @@ const _hi = "hints";
 const _ht = "http";
 const _i = "issuer";
 const _iCMU = "inputCostMicroUsd";
+const _iI = "intervalId";
 const _iK = "isKey";
+const _iM = "intervalMs";
 const _iT = "inputTokens";
 const _iTn = "incidentType";
 const _id = "id";
@@ -393,16 +393,6 @@ exports.GetActorSettingAtOutput$ = [3, n2, _GASAO,
     [_aO, _aI, _at, _sett],
     [5, 0, 5, () => exports.Setting$], 3
 ];
-exports.GetCacheGapFrameInput$ = [3, n2, _GCGFI,
-    0,
-    [_fr, _to],
-    [[5, { [_hQ]: _fr }], [5, { [_hQ]: _to }]], 2
-];
-exports.GetCacheGapFrameOutput$ = [3, n2, _GCGFO,
-    0,
-    [_pro, _so, _fr, _to, _aO, _fi, _va, _tr, _hi, _tB],
-    [0, () => exports.FrameSource$, 5, 5, 5, () => FrameFields, [() => FrameColumns, 0], 2, 15, 0], 9
-];
 exports.GetGraphInput$ = [3, n2, _GGI,
     0,
     [_la, _fr, _to],
@@ -432,6 +422,16 @@ exports.GetLineageOutput$ = [3, n2, _GLO,
     0,
     [_aO, _aI, _no, _ed],
     [5, 0, () => ActorRows, () => Links], 4
+];
+exports.GetRequestIntervalFrameInput$ = [3, n2, _GRIFI,
+    0,
+    [_fr, _to],
+    [[5, { [_hQ]: _fr }], [5, { [_hQ]: _to }]], 2
+];
+exports.GetRequestIntervalFrameOutput$ = [3, n2, _GRIFO,
+    0,
+    [_pro, _so, _fr, _to, _aO, _fi, _va, _tr, _hi, _tB],
+    [0, () => exports.FrameSource$, 5, 5, 5, () => FrameFields, [() => FrameColumns, 0], 2, 15, 0], 9
 ];
 exports.GetTimelineInput$ = [3, n2, _GTI,
     0,
@@ -523,16 +523,6 @@ exports.ListWorkOutput$ = [3, n2, _LWO,
     [_aO, _w, _act, _nT],
     [5, () => WorkRows, () => WorkActors, 0], 3
 ];
-exports.PutCacheGapInput$ = [3, n2, _PCGI,
-    0,
-    [_gI, _i, _by, _at, _mo, _gM, _cT, _cRT, _cWT, _cWTa, _res, _aC, _wCMU, _sA, _ag],
-    [[0, 1], 0, 0, 5, 0, 1, 1, 1, 1, 1, 0, 2, 1, 5, 0], 14
-];
-exports.PutCacheGapOutput$ = [3, n2, _PCGO,
-    0,
-    [_id, _aI, _i, _at, _mo, _gM, _cT, _cRT, _cWT, _cWTa, _res, _aC, _wCMU, _sA, _rA, _cS, _sta, _ag],
-    [0, 0, 0, 5, 0, 1, 1, 1, 1, 1, 0, 2, 1, 5, 5, 2, [1, 32], 0], 17
-];
 exports.PutEventInput$ = [3, n2, _PEI,
     0,
     [_eI, _i, _by, _t, _sA, _d],
@@ -552,6 +542,16 @@ exports.PutLinkOutput$ = [3, n2, _PLO,
     0,
     [_id, _t, _fr, _to, _sA, _rA, _cS, _sta],
     [0, 0, 0, 0, 5, 5, 2, [1, 32]], 8
+];
+exports.PutRequestIntervalInput$ = [3, n2, _PRII,
+    0,
+    [_iI, _i, _by, _at, _mo, _iM, _cT, _cRT, _cWT, _cWTa, _res, _aC, _wCMU, _sA, _ag],
+    [[0, 1], 0, 0, 5, 0, 1, 1, 1, 1, 1, 0, 2, 1, 5, 0], 14
+];
+exports.PutRequestIntervalOutput$ = [3, n2, _PRIO,
+    0,
+    [_id, _aI, _i, _at, _mo, _iM, _cT, _cRT, _cWT, _cWTa, _res, _aC, _wCMU, _sA, _rA, _cS, _sta, _ag],
+    [0, 0, 0, 5, 0, 1, 1, 1, 1, 1, 0, 2, 1, 5, 5, 2, [1, 32], 0], 17
 ];
 exports.PutSettingInput$ = [3, n2, _PSI,
     0,
@@ -740,9 +740,6 @@ exports.GetActor$ = [9, n2, _GA,
 exports.GetActorSettingAt$ = [9, n2, _GASA,
     { [_ht]: ["GET", "/api/actors/{actorId}/settings/at", 200] }, () => exports.GetActorSettingAtInput$, () => exports.GetActorSettingAtOutput$
 ];
-exports.GetCacheGapFrame$ = [9, n2, _GCGF,
-    { [_ht]: ["GET", "/api/frames/cache-gaps", 200] }, () => exports.GetCacheGapFrameInput$, () => exports.GetCacheGapFrameOutput$
-];
 exports.GetGraph$ = [9, n2, _GG,
     { [_ht]: ["GET", "/api/graph", 200] }, () => exports.GetGraphInput$, () => exports.GetGraphOutput$
 ];
@@ -751,6 +748,9 @@ exports.GetHealth$ = [9, n2, _GH,
 ];
 exports.GetLineage$ = [9, n2, _GL,
     { [_ht]: ["GET", "/api/actors/{actorId}/lineage", 200] }, () => exports.GetLineageInput$, () => exports.GetLineageOutput$
+];
+exports.GetRequestIntervalFrame$ = [9, n2, _GRIF,
+    { [_ht]: ["GET", "/api/frames/request-intervals", 200] }, () => exports.GetRequestIntervalFrameInput$, () => exports.GetRequestIntervalFrameOutput$
 ];
 exports.GetTimeline$ = [9, n2, _GT,
     { [_ht]: ["GET", "/api/timeline", 200] }, () => exports.GetTimelineInput$, () => exports.GetTimelineOutput$
@@ -776,14 +776,14 @@ exports.ListUsage$ = [9, n2, _LU,
 exports.ListWork$ = [9, n2, _LW,
     { [_ht]: ["GET", "/api/work", 200] }, () => exports.ListWorkInput$, () => exports.ListWorkOutput$
 ];
-exports.PutCacheGap$ = [9, n2, _PCG,
-    { [_ht]: ["PUT", "/api/cache-gaps/{gapId}", 200] }, () => exports.PutCacheGapInput$, () => exports.PutCacheGapOutput$
-];
 exports.PutEvent$ = [9, n2, _PE,
     { [_ht]: ["PUT", "/api/events/{eventId}", 200] }, () => exports.PutEventInput$, () => exports.PutEventOutput$
 ];
 exports.PutLink$ = [9, n2, _PL,
     { [_ht]: ["PUT", "/api/links/{linkId}", 200] }, () => exports.PutLinkInput$, () => exports.PutLinkOutput$
+];
+exports.PutRequestInterval$ = [9, n2, _PRI,
+    { [_ht]: ["PUT", "/api/request-intervals/{intervalId}", 200] }, () => exports.PutRequestIntervalInput$, () => exports.PutRequestIntervalOutput$
 ];
 exports.PutSetting$ = [9, n2, _PS,
     { [_ht]: ["PUT", "/api/settings/{settingId}", 200] }, () => exports.PutSettingInput$, () => exports.PutSettingOutput$
