@@ -1,4 +1,4 @@
-# レビューの担当が roster review run で試験と build を流す image（rust の repo 用。e2e の node と pnpm も入れる。t-n4j9 の段 3）。
+# レビューのメンバーが roster review run で試験と build を流す image（rust の repo 用。e2e の node と pnpm も入れる。t-n4j9 の段 3）。
 # 作るのは roster review image build（名は roster-review-rust:<この file の中身の hash>）。版は repo の rust-toolchain.toml に合わせる。
 FROM docker.io/library/node:26-bookworm-slim AS node
 FROM docker.io/library/rust:1.100-slim-bookworm

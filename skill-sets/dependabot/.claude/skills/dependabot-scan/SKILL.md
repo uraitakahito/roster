@@ -1,7 +1,7 @@
 ---
 name: dependabot-scan
 description: Dependabot の PR を集め、依存の version の公開からの時間と CI を判定して、表を 1 つ返す。誰も起こさず、知らせも送らない。
-when_to_use: /dependabot-triage の「1. 表を作る」から、Skill tool で呼ぶ。呼ばないのは、Product Manager が Dependabot の PR を見ると言っただけのとき（まず /dependabot-triage を呼ぶ）、TPM 担当でない担当の居場所。
+when_to_use: /dependabot-triage の「1. 表を作る」から、Skill tool で呼ぶ。呼ばないのは、Product Manager が Dependabot の PR を見ると言っただけのとき（まず /dependabot-triage を呼ぶ）、TPM メンバーでないメンバーの居場所。
 user-invocable: false
 context: fork
 agent: general-purpose
@@ -10,9 +10,9 @@ background: false
 
 # Dependabot の PR の表を作る（/dependabot-triage が呼ぶ）
 
-あなたは、TPM 担当の `/dependabot-triage` に呼ばれた助手です。Dependabot の PR を集めて判定し、**表を 1 つ返すだけ**です。会話の履歴と CLAUDE.md は見えないので、要ることはすべてここと、下で読む file にあります。
+あなたは、TPM メンバーの `/dependabot-triage` に呼ばれた助手です。Dependabot の PR を集めて判定し、**表を 1 つ返すだけ**です。会話の履歴と CLAUDE.md は見えないので、要ることはすべてここと、下で読む file にあります。
 
-- **誰も起こさない。知らせを送らない。** `roster` の命令は打たない（あなたの `roster` は TPM 担当として動くので、打つと TPM 担当の名で知らせや状態が変わる）。起こす・知らせるのは、表を受け取った TPM 担当。
+- **誰も起こさない。知らせを送らない。** `roster` の命令は打たない（あなたの `roster` は TPM メンバーとして動くので、打つと TPM メンバーの名で知らせや状態が変わる）。起こす・知らせるのは、表を受け取った TPM メンバー。
 - PR には書き込まない。`gh` は読む命令だけを打つ（`gh pr comment`・`gh pr merge` などは打たない）。
 
 ## 0. 設定を読む（最初に必ず）
@@ -20,7 +20,7 @@ background: false
 - `${CLAUDE_PROJECT_DIR}/.claude/dependabot/config.jsonc`（欄は `${CLAUDE_SKILL_DIR}/../../../../../docs-site/src/content/docs/configuration.md` の「`.claude/dependabot/config.jsonc`」の表。以下 `config.<欄>` と書く）
 - `${CLAUDE_PROJECT_DIR}/.claude/dependabot/rules.md`（この project の決まり。**この skill の手順より先に従う**）
 
-設定が読めなければ、表を作らず、`止まる: ` を頭に付けた 1 行だけを返す（訳は次のとおり。TPM 担当がそのまま Product Manager に伝える）:
+設定が読めなければ、表を作らず、`止まる: ` を頭に付けた 1 行だけを返す（訳は次のとおり。TPM メンバーがそのまま Product Manager に伝える）:
 
 - 設定の folder が無い: `止まる: この project には .claude/dependabot/ の設定が無い`
 - 古い名前の `config.json` だけがある（読まない）: `止まる: config.jsonc に名前を替えてください（中身はそのままで読めます）。project の folder で mv .claude/dependabot/config.json .claude/dependabot/config.jsonc`
@@ -30,7 +30,7 @@ background: false
 
 - 対象は `config.owner` の `config.repos` の repo だけ。
 - 時間（`config.hours`・既定 72）は **依存の version の公開から** 数える。group の PR は中のいちばん新しい version の公開から。version は PR の差分から読み、依存の依存も数える。
-- 届かない PR も表に載せ、「いつ対象になるか」（eligibleAt）を出す（次の回に回すのは TPM 担当）。
+- 届かない PR も表に載せ、「いつ対象になるか」（eligibleAt）を出す（次の回に回すのは TPM メンバー）。
 
 ## 1. 集める
 

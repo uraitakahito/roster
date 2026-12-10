@@ -22,10 +22,10 @@
 // 7 が要るのは、skill が自分の folder からの相対パスで repo の中の物を読むため。folder を移して
 // ../ の数がずれたときに、skill の読む先が無くなるのを止める。
 //
-// 8 が要るのは、担当どうしの決まり（_shared/）の節を別のファイルへ移したときに、その節を名指す
+// 8 が要るのは、メンバーどうしの決まり（_shared/）の節を別のファイルへ移したときに、その節を名指す
 // skill の読む先が無くなるのを止めるため。
 //
-// 9〜11 が要るのは、担当のあいだの決まりを文（skill）とコード（cli/src）に分けて持つため。skill は roster の命令だけを書き、
+// 9〜11 が要るのは、メンバーのあいだの決まりを文（skill）とコード（cli/src）に分けて持つため。skill は roster の命令だけを書き、
 // 道具の命令はコードの adapter が打つ。文に道具の命令が戻ったり、文とコードで命令や見出しの名がずれたりするのを止める。
 // cli の依存（node_modules）を入れずに動くように、命令の木ではなく protocol.ts（Node の組み込みだけで読める）を読む。
 //
@@ -110,7 +110,7 @@ const known = new Set(
   ),
 );
 const inRepo = (path) => known.has(path.replace(/\/$/, ""));
-// .claude/ は数えない。原稿の `.claude/…` は使う側の project（TPM 担当を起こす folder）の path を指す。
+// .claude/ は数えない。原稿の `.claude/…` は使う側の project（TPM メンバーを起こす folder）の path を指す。
 // この repo の .claude/roles/config.jsonc は、この repo を使う側として置いた物で、原稿が名指す物ではない
 const topDirs = new Set(
   committable
@@ -342,20 +342,20 @@ function anchorErrors(slug, text, idsOf) {
 const FIXTURE = new Map([
   [
     "protocol",
-    htmlIds('<h2 id="台帳">台帳</h2><h2 id="アクターの台帳castlist">'),
+    htmlIds('<h2 id="台帳">台帳</h2><h2 id="セッションの台帳castlist">'),
   ],
-  ["operations", htmlIds('<h2 id="担当が落ちた後の調べ方">')],
+  ["operations", htmlIds('<h2 id="メンバーが落ちた後の調べ方">')],
 ]);
 const ANCHOR_MUST_HIT = [
-  "[担当のあいだの決まり](/protocol/#思わぬ出来事)",
+  "[メンバーのあいだの決まり](/protocol/#思わぬ出来事)",
   "[下](#無い見出し)",
 ];
 const ANCHOR_MUST_PASS = [
-  "[担当のあいだの決まり](/protocol/#台帳)",
-  "[担当のあいだの決まり](/protocol/#%E5%8F%B0%E5%B8%B3)",
-  "[アクターの台帳](/protocol/#アクターの台帳castlist)",
-  "[下](#担当が落ちた後の調べ方)",
-  "[担当のあいだの決まり](/protocol/)",
+  "[メンバーのあいだの決まり](/protocol/#台帳)",
+  "[メンバーのあいだの決まり](/protocol/#%E5%8F%B0%E5%B8%B3)",
+  "[セッションの台帳](/protocol/#セッションの台帳castlist)",
+  "[下](#メンバーが落ちた後の調べ方)",
+  "[メンバーのあいだの決まり](/protocol/)",
   "```md\n[x](/protocol/#無い見出し)\n```",
 ];
 for (const s of ANCHOR_MUST_HIT)

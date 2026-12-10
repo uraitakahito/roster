@@ -2,7 +2,7 @@
   "schema_version": 2,
   "diagram_type": "workflow",
   "meta": {
-    "title": "担当を起こす道",
+    "title": "メンバーを起こす道",
     "output": "x.html"
   },
   "lanes": [
@@ -20,7 +20,7 @@
     },
     {
       "id": "byrole",
-      "label": "担当が起こす"
+      "label": "メンバーが起こす"
     }
   ],
   "nodes": [
@@ -94,7 +94,7 @@
       "col": 2,
       "type": "external",
       "label": "Software Engineer",
-      "sublabel": "repo の担当・/software-engineer"
+      "sublabel": "repo ごと・/software-engineer"
     }
   ],
   "edges": [
