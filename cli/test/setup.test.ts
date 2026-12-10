@@ -633,6 +633,16 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
     expect(out).toContain('dig +short @192.168.64.1 pagetray.box');
   });
 
+  test('4.0.0 からの上げは、4.1.0 の直後の替え（hexascope v0.30.0）だけを言い、4.0.0 の戻せない移行・直後の替えを言わない（t-8m4z）', async () => {
+    const { w, ctx } = pinnedWorld();
+    w.answers.set('container inspect castlist.box', box('castlist.box', 'running', 'ghcr.io/uraitakahito/castlist:v4.0.0'));
+    await setup(ctx, { check: true }, fakes());
+    const out = w.printed.join('\n');
+    expect(out).toContain('  1. castlist  v4.0.0 → v4.1.1');
+    expect(out).toContain('     通ったら直後に: hexascope を v0.30.0 に、castlist の直後に替える');
+    expect(out).not.toMatch(/先に:|戻せない:|v0\.29\.0/);
+  });
+
   test('写して打つ 1 行は、語ごとに引用符を付ける（-e の値に空白・; があっても割れない）', async () => {
     const { w, ctx } = screenWorld();
     w.answers.set('container inspect callboard', running('callboard', 'ghcr.io/uraitakahito/callboard:v3.2.0', [...CALLBOARD_ENV, 'CALLBOARD_X=has space', 'CALLBOARD_Y=x;rm -rf ~']));
