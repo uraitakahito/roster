@@ -8,6 +8,7 @@ import { sessionEnd, sessionStart, readSession } from '../src/commands/castlist.
 import { guard } from '../src/commands/infra.ts';
 import { hello } from '../src/commands/role-side.ts';
 import { assign, close } from '../src/commands/tpm-side.ts';
+import { MAX_ATTEMPTS } from '../src/commands/work.ts';
 import { pushUsage, readUsageState, sweepOrder, sweepUsage, tidyUsage, usageCheck, USAGE_CHECK_EVERY_MS, USAGE_RETRY_MS } from '../src/commands/usage.ts';
 import { startTpm } from '../src/command.ts';
 import type { Context } from '../src/context.ts';
@@ -15,6 +16,7 @@ import { requireRole } from '../src/roster.ts';
 import { roleEnv } from '../src/run-role.ts';
 import { startCastlist, type CastlistSeen, type FakeCastlist } from './fake-castlist.ts';
 import { BRIEF, world, type World } from './helpers.ts';
+import type { NextSeen } from './next-fake.ts';
 
 const SE = { role: 'software-engineer', title: '計画と実装', brief: BRIEF, wait: 0 } as const;
 const tpmSid = 'aaaaaaaa-0000-4000-8000-000000000000';
@@ -256,6 +258,218 @@ describe('送りの途中で落ちた時', () => {
     expect(out.some(l => l.startsWith('違い: ') && l.includes('記録 2 リクエスト') && l.includes('castlist 1 リクエスト'))).toBe(true);
     expect(out).toContain('castlist が断った行: 1（状態の folder の usage-refused.jsonl）');
     expect(out.some(l => l.startsWith('値段の表に無い model（額を 0 で数えた）: claude-Opus[1m]'))).toBe(true);
+  });
+});
+
+describe('中の失敗（5xx。t-smmy）', () => {
+  const FAIL = { status: 500, type: 'InternalServerError', body: '中の失敗' };
+  /** 使用量の行の番号（応答の id の終わりの n）。 */
+  const numOf = (path: string): number => Number(path.split('-').at(-1));
+  const usageNo = (...ns: number[]) => (seen: NextSeen): boolean => seen.path.startsWith('/api/usage/') && ns.includes(numOf(seen.path));
+  /** この担当（SID）の行（使用量と取り置きの間）。 */
+  const bySe = (seen: NextSeen): boolean => (seen.body as { by?: string } | undefined)?.by === `claude.session:${SID}`;
+  /** pick に当たる PUT に 500 を返す。返した path を並べて返す（偽の castlist は、挟んだ要求を requests() に入れない）。 */
+  function failWhen(pick: (seen: NextSeen) => boolean): string[] {
+    const failed: string[] = [];
+    fake.intercept = (seen) => {
+      if (seen.method !== 'PUT' || !pick(seen)) return undefined;
+      failed.push(seen.path);
+      return FAIL;
+    };
+    return failed;
+  }
+  /** h 時の行（1 時間ごとに別の使用量の行になる。同じ model の前の行との間は、取り置きの間の行になる）。 */
+  const hour = (h: number): string => `2026-11-20T${String(h).padStart(2, '0')}:05:00.000Z`;
+  /** 同じ時刻の、model の違う行（使用量の行は別、取り置きの間の行は作らない）。 */
+  const MODELS = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-fable-5-2'];
+  const models = (prefix: string): string => MODELS.map((model, i) => line(`${prefix}${i}`, '2026-11-20T10:05:00.000Z', {}, model)).join('');
+
+  test('1 度だけ 500 の行は、断った行にせず retry に残し、次の回に同じ id・同じ送り手の時刻で送る', async () => {
+    const { se, transcript } = await launched();
+    await sessionStart(se, startInput('startup', SID, transcript));
+    writeFileSync(transcript, line('s1a', hour(1)) + line('s1b', hour(2)));
+    let once = true;
+    fake.intercept = (seen) => {
+      if (!(once && usageNo(1)(seen))) return undefined;
+      once = false;
+      return FAIL;
+    };
+    expect(await pushUsage(se, fake.url, SID)).toEqual({ kind: 'ok', sent: 1 });
+    const state = readUsageState(se, SID);
+    expect(state.retry?.map(r => [numOf(r.id), r.attempts])).toEqual([[1, 1]]);
+    expect(state).toMatchObject({ n: 2, ids: ['s1a', 's1b'] });
+    expect(state.pending).toBeUndefined();
+    expect(se.state.lines('usage-refused.jsonl')).toEqual([]);
+    const puts = mark();
+    await pushUsage(se, fake.url, SID);
+    const sent = puts();
+    expect(sent.map(r => [r.status, numOf(r.path)])).toEqual([[201, 1]]);
+    expect(new Date((sent[0]?.body as { sentAt: string }).sentAt).toISOString()).toBe(state.retry?.[0]?.sentAt);
+    expect(readUsageState(se, SID).retry).toBeUndefined();
+  });
+
+  test(`いつも 500 の行があっても、同じ回の後ろの行と、次の回の新しい行（重ならない id）は送る。${MAX_ATTEMPTS} 回目で usage-refused.jsonl へ移す`, async () => {
+    const { se, tpm, transcript } = await launched();
+    await sessionStart(se, startInput('startup', SID, transcript));
+    writeFileSync(transcript, line('s2a', hour(1)) + line('s2b', hour(2)));
+    failWhen(usageNo(1));
+    const puts = mark();
+    expect(await pushUsage(se, fake.url, SID)).toEqual({ kind: 'ok', sent: 1 });
+    appendFileSync(transcript, line('s2c', hour(3)));
+    expect(await pushUsage(se, fake.url, SID)).toEqual({ kind: 'ok', sent: 1 });
+    expect(puts().map(r => [r.status, numOf(r.path)])).toEqual([[201, 2], [201, 3]]);
+    const state = readUsageState(se, SID);
+    expect(state.retry?.map(r => [numOf(r.id), r.attempts])).toEqual([[1, 2]]);
+    expect(state.n).toBe(3);
+    se.state.write(`usage/${SID}.jsonc`, { ...state, retry: state.retry?.map(r => ({ ...r, attempts: MAX_ATTEMPTS - 1 })) });
+    appendFileSync(transcript, line('s2d', hour(4)));
+    expect(await pushUsage(se, fake.url, SID)).toEqual({ kind: 'ok', sent: 1 });
+    expect(readUsageState(se, SID).retry).toBeUndefined();
+    const refused = se.state.lines<{ id: string, code: number, reason: string, attempts: number, sentAt: string, row: { apiRequestCount: number } }>('usage-refused.jsonl');
+    expect(refused).toEqual([expect.objectContaining({ id: state.retry?.[0]?.id, session: SID, code: 500, reason: 'expired', attempts: MAX_ATTEMPTS, sentAt: state.retry?.[0]?.sentAt })]);
+    expect(refused[0]?.row.apiRequestCount).toBe(1);
+    fake.intercept = undefined;
+    const out = await usageCheck({ ...tpm, now: () => new Date('2026-11-20T13:00:00.000Z') }, {});
+    expect(out).toContain('castlist が断った行: 1（状態の folder の usage-refused.jsonl）');
+  });
+
+  test('どの行も 500 なら、その session だけをやめる（pending・読んだ所・回数は替えない）。片付けは次のアクターと仕事の出来事へ進む', async () => {
+    const { w, tpm, se, project, transcript } = await launched();
+    await sessionStart(se, startInput('startup', SID, transcript));
+    writeFileSync(transcript, line('s3a', hour(1)) + line('s3b', hour(2)) + line('s3c', hour(3)));
+    const failed = failWhen(bySe);
+    expect(await pushUsage(se, fake.url, SID)).toEqual({ kind: 'none' });
+    const state = readUsageState(se, SID);
+    expect(state).toMatchObject({ files: {}, ids: [], n: 0 });
+    expect(state.pending?.rows).toHaveLength(3);
+    expect(state.retry).toBeUndefined();
+    expect(state.gapPending?.map(g => g.attempts)).toEqual([undefined, undefined]);
+    // 3 行続いた後の確かめ（まだ 5xx を受けていない間の行）も 500。
+    expect(failed.map(p => p.split('/')[2])).toEqual(['usage', 'usage', 'usage', 'cache-gaps']);
+    // 片付け: この担当の後のアクター（TPM 担当）を送り、仕事の出来事の送り直しも動く。
+    writeFileSync(join(project, `${tpmSid}.jsonl`), line('s3t', hour(1)));
+    w.tpm.state.write('usage/checked.jsonc', { at: NOW, retryAt: NOW, next: SID });
+    w.tpm.state.write('work/pending.jsonc', { items: [{ id: 'w-smmy-a', sentAt: NOW, body: { kind: 'done', occurredAt: NOW, key: 't-x7k2', by: `claude.session:${tpmSid}` }, attempts: 1, queuedAt: NOW }] });
+    const since = fake.requests().length;
+    await tidyUsage({ ...tpm, now: () => new Date('2026-11-20T13:00:00.000Z') }, { force: true });
+    const seen = fake.requests().slice(since).filter(r => r.method === 'PUT');
+    expect(seen.some(r => r.path.startsWith('/api/usage/') && (r.body as { by: string }).by === `claude.session:${tpmSid}`)).toBe(true);
+    expect(seen.some(r => r.path === '/api/work/w-smmy-a')).toBe(true);
+    expect(readUsageState(se, SID)).toEqual(state);
+  });
+
+  test('5xx が 2 行続いた後に通れば、2 行とも回数を足して先へ進む', async () => {
+    const { se, transcript } = await launched();
+    await sessionStart(se, startInput('startup', SID, transcript));
+    writeFileSync(transcript, line('s4a', hour(1)) + line('s4b', hour(2)) + line('s4c', hour(3)));
+    failWhen(usageNo(1, 2));
+    expect(await pushUsage(se, fake.url, SID)).toEqual({ kind: 'ok', sent: 1 });
+    expect(readUsageState(se, SID).retry?.map(r => [numOf(r.id), r.attempts])).toEqual([[1, 1], [2, 1]]);
+  });
+
+  test('5xx の続きが使用量と取り置きの間をまたいで 3 行になったら、その session をやめる（回数は足さない）', async () => {
+    const { se, transcript } = await launched();
+    await sessionStart(se, startInput('startup', SID, transcript));
+    writeFileSync(transcript, line('s5a', hour(1)) + line('s5b', hour(2)));
+    const failed = failWhen(bySe);
+    expect(await pushUsage(se, fake.url, SID)).toEqual({ kind: 'none' });
+    expect(failed.map(p => p.split('/')[2])).toEqual(['usage', 'usage', 'cache-gaps']);
+    const state = readUsageState(se, SID);
+    // pending は送り終えたので、5xx の行は retry に移り、読んだ所は進む。
+    expect(state.pending).toBeUndefined();
+    expect(state.ids).toEqual(['s5a', 's5b']);
+    expect(state.retry?.map(r => r.attempts)).toEqual([undefined, undefined]);
+    expect(state.gapPending?.map(g => g.attempts)).toEqual([undefined]);
+  });
+
+  test('写しが見つからない session でも、retry を送る', async () => {
+    const { se, transcript } = await launched();
+    await sessionStart(se, startInput('startup', SID, transcript));
+    writeFileSync(transcript, line('s6a', hour(1)) + line('s6b', hour(2)));
+    failWhen(usageNo(1));
+    await pushUsage(se, fake.url, SID);
+    expect(readUsageState(se, SID).retry).toHaveLength(1);
+    fake.intercept = undefined;
+    rmSync(transcript);
+    const puts = mark();
+    await pushUsage(se, fake.url, SID);
+    expect(puts().map(r => [r.status, numOf(r.path)])).toEqual([[201, 1]]);
+    expect(readUsageState(se, SID).retry).toBeUndefined();
+  });
+
+  test('前の pending の頭の 3 行がいつも 500 でも、4 行目を確かめに送って続け、3 行を retry に移して読んだ所を進める', async () => {
+    const { se, transcript } = await launched();
+    await sessionStart(se, startInput('startup', SID, transcript));
+    writeFileSync(transcript, models('s7'));
+    fake.intercept = seen => seen.path.startsWith('/api/usage/') ? 'drop' : undefined;
+    expect(await pushUsage(se, fake.url, SID)).toEqual({ kind: 'down' });
+    expect(readUsageState(se, SID).pending?.rows).toHaveLength(4);
+    failWhen(usageNo(1, 2, 3));
+    const puts = mark();
+    expect(await pushUsage(se, fake.url, SID)).toEqual({ kind: 'ok', sent: 1 });
+    expect(puts().map(r => [r.status, numOf(r.path)])).toEqual([[201, 4]]);
+    const state = readUsageState(se, SID);
+    expect(state.pending).toBeUndefined();
+    expect(state.ids).toEqual(['s70', 's71', 's72', 's73']);
+    expect(state.retry?.map(r => [numOf(r.id), r.attempts])).toEqual([[1, 1], [2, 1], [3, 1]]);
+    appendFileSync(transcript, line('s7x', '2026-11-20T11:05:00.000Z'));
+    expect(await pushUsage(se, fake.url, SID)).toEqual({ kind: 'ok', sent: 1 });
+    expect(puts().map(r => [r.status, numOf(r.path)])).toEqual([[201, 4], [201, 5]]);
+    expect(readUsageState(se, SID).retry?.map(r => r.attempts)).toEqual([2, 2, 2]);
+  });
+
+  test('確かめの行も 500 なら、その session をやめ、回数を足さない', async () => {
+    const { se, transcript } = await launched();
+    await sessionStart(se, startInput('startup', SID, transcript));
+    writeFileSync(transcript, models('s8'));
+    const failed = failWhen(usageNo(1, 2, 3, 4));
+    expect(await pushUsage(se, fake.url, SID)).toEqual({ kind: 'none' });
+    expect(failed.map(numOf)).toEqual([1, 2, 3, 4]);
+    const state = readUsageState(se, SID);
+    expect(state.pending?.rows).toHaveLength(4);
+    expect(state).toMatchObject({ files: {}, n: 0 });
+    expect(state.retry).toBeUndefined();
+  });
+
+  test('pending の行がみな 500 でも、取り置きの間の行が通れば、それを確かめにして続け、pending の行を retry に移す', async () => {
+    const { se, transcript } = await launched();
+    await sessionStart(se, startInput('startup', SID, transcript));
+    writeFileSync(transcript, line('s9a', hour(1)) + line('s9b', hour(2)) + line('s9c', hour(3)));
+    const failed = failWhen(usageNo(1, 2, 3));
+    const since = fake.requests().length;
+    expect(await pushUsage(se, fake.url, SID)).toEqual({ kind: 'none' });
+    // 3 行で 1 度、間の行を確かめに送る。後は、残りの間の行を送る（retry に移した行は、この回にもう試したので送らない）。
+    expect(failed.map(numOf)).toEqual([1, 2, 3]);
+    expect(fake.requests().slice(since).map(r => [r.status, r.path])).toEqual([[201, '/api/cache-gaps/g-s9b'], [201, '/api/cache-gaps/g-s9c']]);
+    const state = readUsageState(se, SID);
+    expect(state.pending).toBeUndefined();
+    expect(state.retry?.map(r => [numOf(r.id), r.attempts])).toEqual([[1, 1], [2, 1], [3, 1]]);
+    expect(state.gapPending).toBeUndefined();
+  });
+
+  test('retry の行が 500 で、その後の間の行が通れば、retry の行の回数を足す。5xx でない応答の無い回は足さない', async () => {
+    const { se, transcript } = await launched();
+    await sessionStart(se, startInput('startup', SID, transcript));
+    writeFileSync(transcript, line('s10a', hour(1)) + line('s10b', hour(2)));
+    let gapOnce = true;
+    fake.intercept = (seen) => {
+      if (usageNo(1)(seen)) return FAIL;
+      if (gapOnce && seen.path === '/api/cache-gaps/g-s10b') {
+        gapOnce = false;
+        return FAIL;
+      }
+      return undefined;
+    };
+    expect(await pushUsage(se, fake.url, SID)).toEqual({ kind: 'ok', sent: 1 });
+    expect(readUsageState(se, SID).retry?.map(r => r.attempts)).toEqual([1]);
+    expect(readUsageState(se, SID).gapPending?.map(g => g.attempts)).toEqual([1]);
+    // 次の回: retry（500）→ 前に 5xx を受けた間の行（201）。
+    expect(await pushUsage(se, fake.url, SID)).toEqual({ kind: 'none' });
+    expect(readUsageState(se, SID).retry?.map(r => r.attempts)).toEqual([2]);
+    expect(readUsageState(se, SID).gapPending).toBeUndefined();
+    // 次の回: 残りは retry の 500 の行だけ。5xx でない応答が無いので、数えない。
+    expect(await pushUsage(se, fake.url, SID)).toEqual({ kind: 'none' });
+    expect(readUsageState(se, SID).retry?.map(r => r.attempts)).toEqual([2]);
   });
 });
 

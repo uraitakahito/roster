@@ -11,6 +11,8 @@
 // - n: 送った行の数（行の id の番号）。
 // - pending: 送る前に書く、送る行（id・送り手の時刻・本文）と、送れた後の files・ids・gapLast。送りの途中で落ちても、次の回に同じ id で同じ本文を送り直せる
 //   （castlist は、同じ id で同じ本文なら 200、違う本文なら 409。本文の写しには送り手の時刻も入るので、時刻も控える）。
+// - retry: 中の失敗（503 を除く 5xx）で送れなかった使用量の行。pending を送り終えたら、5xx の行だけをここへ移して読んだ所を進め（n には pending の行をみな足す）、
+//   後の回に同じ id・同じ送り手の時刻で送り直す。attempts は 5xx を受けて数えた回数（下）。
 //
 // 同じ読みの回で、取り置きの間（cache gap。数える中身は cache-gaps.ts）の行も作って送る（AI-75）。控えは使用量の行と分ける:
 // - gapLast: 写しの file ごと・model ごとの、1 つ前の API リクエスト（時刻・文脈の大きさ・その後の圧縮）。読みが回をまたいでも間が切れないため。
@@ -19,8 +21,15 @@
 //   前は送り足し（roster castlist cache-backfill）の分。どちらが先に書いても書き替えない（境は file ごとに 1 つ）。
 //   ただし、写しが短くなって頭から読み直した時は、読み直した所（0）まで下げる（読み直したリクエストを生きた送りが送るため。前の中身はもう無いので、送り足しと重ならない）。
 // - gapPending: 送る取り置きの間の行（id・送り手の時刻・本文）。使用量の pending を書くのと同じ控えの書き込みで書く（files を進める前に）。
-//   使用量の行を送った後に送り、castlist が取り置きの間の口を持たない版（404）・応えない・混んでいる・中の失敗（500 など）なら、残して次の回に送る
+//   使用量の行を送った後に送り、castlist が取り置きの間の口を持たない版（404）・応えない・混んでいるなら、残して次の回に送る
 //   （使用量の行の送りは止めず、送れた使用量の行の数も替えない）。1 回に送るのは GAP_SEND_MAX 行まで（残りは次の回）。
+//
+// 中の失敗（503 を除く 5xx。castlist は DB の誤りの多くを 500 で返す）を受けた行は、その行だけを残して次の行へ進む（t-smmy）:
+// - 送る順は、前の回の pending → 新しい pending → 間の attempts が 0 の行 → retry → 間の attempts が 1 以上の行（前に 5xx を受けた行を後に回し、控えの頭に固めない）。
+// - 回の終わりに、その回に 5xx を受けた行の attempts に 1 を足す。ただし、その回に 5xx でない応答を 1 つも受けなかった時は数えない（DB が落ちている間に諦めない）。
+//   MAX_ATTEMPTS（仕事の出来事と同じ 24）に達した行は諦めて、断った行の記録（usage-refused.jsonl・cache-gap-refused.jsonl）に reason: expired と本文を付けて移す。
+// - 回の初めから 5xx が 3 行続いたら、まだ 5xx を受けていない行を 1 つ確かめに送り、それも 5xx（か確かめの行が無い）なら、その session の取り込みだけをやめる
+//   （控えは今のまま・回数も数えない。片付けは次のアクターへ進む）。
 import { closeSync, existsSync, fstatSync, openSync, readdirSync, readFileSync, readSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { homedir } from 'node:os';
@@ -29,7 +38,7 @@ import type { Context } from '../context.ts';
 import { castlistUrl, issuerOf, listUsage, putCacheGap, putUsage, sessionRef, type Reply, type UsageInput } from '../castlist.ts';
 import { envOf } from '../env.ts';
 import type { RoleRecord } from '../roster.ts';
-import { flushWork, WORK_BUDGET_MS } from './work.ts';
+import { flushWork, MAX_ATTEMPTS, WORK_BUDGET_MS } from './work.ts';
 import { readRequests, sumRows, toRows, unpricedModels, withNewNames, type ApiRequest, type StoredRow, type UsageRow } from '../usage.ts';
 import { readGaps, type FileLast, type GapRow } from '../cache-gaps.ts';
 
@@ -42,17 +51,19 @@ export interface SeatRecord {
   transcript?: string
 }
 
-/** 送る行 1 つ（id と、送り手の時刻と、本文）。 */
+/** 送る行 1 つ（id と、送り手の時刻と、本文）。attempts は、5xx を受けて数えた回数（無ければ 0）。 */
 export interface PendingRow {
   id: string
   sentAt: string
   row: UsageRow
+  attempts?: number
 }
 
-/** 送る取り置きの間の行 1 つ（id は本文の中。送り手の時刻と本文）。 */
+/** 送る取り置きの間の行 1 つ（id は本文の中。送り手の時刻と本文）。attempts は、5xx を受けて数えた回数（無ければ 0）。 */
 export interface PendingGap {
   sentAt: string
   row: GapRow
+  attempts?: number
 }
 
 /** 取り込みの控え（`usage/<session の id>.jsonc`）。 */
@@ -62,6 +73,8 @@ export interface UsageState {
   ids: string[]
   n: number
   pending?: { rows: PendingRow[], files: Record<string, number>, ids: string[], gapLast?: Record<string, FileLast> }
+  /** 5xx（中の失敗）で送れなかった使用量の行。読んだ所は進めてあり、同じ id・同じ送り手の時刻で送り直す。 */
+  retry?: PendingRow[]
   /** 写しの file ごとの、取り置きの間の 1 つ前のリクエスト（model ごと）。 */
   gapLast?: Record<string, FileLast>
   /** 写しの file ごとの、生きた数えが初めて読んだ所（バイト）。生きた送りはここから後、送り足しはここより前。 */
@@ -212,22 +225,6 @@ function bodyOf(sid: string, row: UsageRow): UsageInput {
   return { by: sessionRef(sid), ...rest, fromAt: new Date(fromAt), toAt: new Date(toAt) };
 }
 
-/** 控えた行を送る。みな送れたら ok。途中で止まったら、その訳（控えは残す）。断られた行は、記録して先へ進む。 */
-async function sendPending(ctx: Context, url: string, state: UsageState, wait?: () => number): Promise<'ok' | 'down' | 'busy' | 'old'> {
-  const rows = state.pending?.rows ?? [];
-  for (const [index, pending] of rows.entries()) {
-    const reply: Reply = await putUsage(ctx, url, pending.id, bodyOf(state.session, pending.row), new Date(pending.sentAt), wait?.());
-    if (reply.kind === 'down' || reply.kind === 'busy') return reply.kind;
-    if (reply.kind === 'refused') {
-      // 数の口を持たない版の castlist（404）: 初めの行なら、何も足されていないので、控えを捨てて次の回に読み直す。
-      if (reply.code === 404 && index === 0) return 'old';
-      // 断られた行（形の誤り・同じ id で違う本文）は、送り直しても通らない。黙って済みにせず、記録に残して先へ進む（突き合わせの命令が違いを出す）。
-      ctx.state.append(REFUSED_FILE, { at: ctx.now().toISOString(), id: pending.id, session: state.session, code: reply.code, error: reply.error });
-    }
-  }
-  return 'ok';
-}
-
 /**
  * アクター 1 つの取り込み。写しの、まだ読んでいない所から API リクエストを読み、行にまとめて castlist へ送る。
  * 送る前に、送る行を控えに書く（pending）。前の回の pending が残っていれば、先にそれを送る。
@@ -279,53 +276,200 @@ function addGaps(had: readonly PendingGap[] | undefined, rows: readonly GapRow[]
   return out;
 }
 
-/**
- * 控えた取り置きの間の行（gapPending）を、GAP_SEND_MAX 行まで送り、残りを控えに書く。castlist が取り置きの間の口を持たない版（404）なら、残りをみな残して old。
- * 応えない・混んでいるなら、残りを残してその訳。中の失敗（500 など。503 は混んでいる）も、送り直せば通りうるので、その行から残して busy
- * （生きた送りの行は gapFrom より後なので、送り足しは拾わない。捨てると失う）。
- * 断られた行（形の誤り・同じ id で違う本文・アクターを引けない）は、記録して先へ進む。
- */
-async function sendGaps(ctx: Context, url: string, state: UsageState, wait?: () => number): Promise<{ state: UsageState, result: 'ok' | 'down' | 'busy' | 'old' }> {
-  const rows = state.gapPending ?? [];
-  let result: 'ok' | 'down' | 'busy' | 'old' = 'ok';
-  let done = 0;
-  for (const pending of rows.slice(0, GAP_SEND_MAX)) {
-    const { id, body } = gapBodyOf(state.session, pending.row);
-    const reply: Reply = await putCacheGap(ctx, url, id, body, new Date(pending.sentAt), wait?.());
-    if (reply.kind === 'down' || reply.kind === 'busy') {
-      result = reply.kind;
-      break;
+/** 5xx（503 を除く。中の失敗）を受けた行の扱い（t-smmy）。1 回の取り込み（pushLocked の 1 回）を通して持つ。 */
+interface Round {
+  /** 今の控え（書いた物）。回の終わりに、5xx を受けた行の回数を足して書く。 */
+  state: UsageState
+  /** 5xx でない応答（200・201・400・409 など）を受けたか（castlist の DB が生きているか）。 */
+  alive: boolean
+  /** alive になる前の、5xx の続き。 */
+  streak: number
+  /** この回に送った行の結果（使用量の行は id、取り置きの間の行は g- の id）。済んだ（送れた・断られて記録した）か、5xx で残したか。 */
+  outcome: Map<string, { kind: 'gone' } | { kind: 'kept', code: number, error: string }>
+  /** 確かめに使える行（まだ 5xx を受けていない行）: 間の attempts が 0 の行と、今送っている pending の行。 */
+  fresh: { gaps: Item[], pending: Item[] }
+}
+
+/** 送る行 1 つ。 */
+interface Item {
+  key: string
+  put: () => Promise<Reply>
+  /** 404 を口の無い版とみなすか（使用量は pending の初めの行だけ、間はどの行も）。 */
+  old: boolean
+  /** 断られた行（形の誤り・同じ id で違う本文）を記録する。 */
+  refuse: (reply: Extract<Reply, { kind: 'refused' }>) => void
+}
+
+/** 送りをやめた訳。failing は、回の初めから 5xx が続いた（行に依らない落ち。その session だけをやめる）。 */
+type Stop = 'down' | 'busy' | 'old' | 'failing';
+
+/** 回の初めから 5xx がこれだけ続いたら、確かめの行を 1 つ送り、それも 5xx なら行に依らない落ちとみなす。 */
+const STREAK_MAX = 3;
+
+const newRound = (state: UsageState): Round => ({ state, alive: false, streak: 0, outcome: new Map(), fresh: { gaps: [], pending: [] } });
+
+const untried = (round: Round) => (item: Item): boolean => !round.outcome.has(item.key);
+
+/** 行を 1 つ送り、結果を回に書く。5xx はその行を残して ok（先へ進む）。 */
+async function sendOne(round: Round, item: Item): Promise<'ok' | Stop> {
+  const reply = await item.put();
+  if (reply.kind === 'down' || reply.kind === 'busy') return reply.kind;
+  if (reply.kind === 'refused') {
+    if (reply.code === 404 && item.old) return 'old';
+    if (reply.code >= 500) {
+      round.outcome.set(item.key, { kind: 'kept', code: reply.code, error: reply.error });
+      if (!round.alive) round.streak += 1;
+      return 'ok';
     }
-    if (reply.kind === 'refused') {
-      if (reply.code === 404) {
-        result = 'old';
-        break;
-      }
-      if (reply.code >= 500) {
-        result = 'busy';
-        break;
-      }
-      ctx.state.append(GAP_REFUSED_FILE, { at: ctx.now().toISOString(), id, session: state.session, code: reply.code, error: reply.error });
-    }
-    done += 1;
+    // 断られた行は、送り直しても通らない。黙って済みにせず、記録に残して先へ進む（突き合わせの命令が違いを出す）。
+    item.refuse(reply);
   }
-  if (done === 0) return { state, result };
-  const left = rows.slice(done);
-  const next: UsageState = { ...state, gapPending: left };
-  if (left.length === 0) delete next.gapPending;
-  writeUsageState(ctx, next);
-  return { state: next, result };
+  round.alive = true;
+  round.outcome.set(item.key, { kind: 'gone' });
+  return 'ok';
 }
 
 /**
- * 取り込みの、使用量の分を済ませた後に、取り置きの間の控えを送る。送れなかった行は控えに残り、次の回に送る。
- * 使用量の行を送れた（ok）なら、取り置きの間が送れなくても、その結果のまま（送れた行の数を、片付けの数から落とさないため）。
- * 使用量の行が無い（none）時だけ、応えない・混んでいるをそのまま返す（片付けがそこで止まり、少し待って聞き直す）。口の無い版（404）は使用量の結果のまま。
+ * 行を 1 つ送る。回の初めから 5xx が STREAK_MAX 行続いたら、まだ 5xx を受けていない行を 1 つ確かめに送る
+ * （間の行が先: 使用量の行の続きなら、別の口・別の表に書く間の行の方が、同じ訳で落ちにくい。無ければ pending の残りの行）。
+ * 確かめも 5xx か、確かめの行が無ければ failing。
  */
-async function thenGaps(ctx: Context, url: string, state: UsageState, pushed: Pushed, wait?: () => number): Promise<Pushed> {
-  if (state.gapPending === undefined || state.gapPending.length === 0) return pushed;
-  const { result } = await sendGaps(ctx, url, state, wait);
-  return pushed.kind === 'none' && (result === 'down' || result === 'busy') ? { kind: result } : pushed;
+async function sendItem(round: Round, item: Item): Promise<'ok' | Stop> {
+  const step = await sendOne(round, item);
+  if (step !== 'ok' || round.alive || round.streak < STREAK_MAX) return step;
+  const probe = round.fresh.gaps.find(untried(round)) ?? round.fresh.pending.find(untried(round));
+  if (probe === undefined) return 'failing';
+  const checked = await sendOne(round, probe);
+  if (checked === 'down' || checked === 'busy') return checked;
+  return round.alive ? 'ok' : 'failing';
+}
+
+/** 行を順に送る（確かめで先に送った行は飛ばす）。やめたら、その訳。 */
+async function sendItems(round: Round, items: readonly Item[]): Promise<'ok' | Stop> {
+  for (const item of items) {
+    if (round.outcome.has(item.key)) continue;
+    const step = await sendItem(round, item);
+    if (step !== 'ok') return step;
+  }
+  return 'ok';
+}
+
+/** 使用量の行を送る物。 */
+function usageItem(ctx: Context, url: string, sid: string, row: PendingRow, old: boolean, wait?: () => number): Item {
+  return {
+    key: row.id,
+    old,
+    put: () => putUsage(ctx, url, row.id, bodyOf(sid, row.row), new Date(row.sentAt), wait?.()),
+    refuse: reply => ctx.state.append(REFUSED_FILE, { at: ctx.now().toISOString(), id: row.id, session: sid, code: reply.code, error: reply.error }),
+  };
+}
+
+/** 取り置きの間の行を送る物。 */
+function gapItem(ctx: Context, url: string, sid: string, gap: PendingGap, wait?: () => number): Item {
+  const { id, body } = gapBodyOf(sid, gap.row);
+  return {
+    key: id,
+    old: true,
+    put: () => putCacheGap(ctx, url, id, body, new Date(gap.sentAt), wait?.()),
+    refuse: reply => ctx.state.append(GAP_REFUSED_FILE, { at: ctx.now().toISOString(), id, session: sid, code: reply.code, error: reply.error }),
+  };
+}
+
+const fresh = (gap: PendingGap): boolean => (gap.attempts ?? 0) === 0;
+
+/**
+ * 控えた pending を送る。送り終えたら、5xx で残した行を retry に移し、読んだ所（files・ids・gapLast）を進める。
+ * n には pending の行をみな足す（retry に移した行の id も使ったので、次の回の新しい行と重ねない）。送れた行の数を返す。
+ * 途中でやめたら、控えは今のまま（口の無い版なら、pending を捨てる。次の回に読み直す）。
+ */
+async function sendPending(ctx: Context, url: string, round: Round, wait?: () => number): Promise<number | Stop> {
+  const { state } = round;
+  const pending = state.pending;
+  if (pending === undefined) return 0;
+  const items = pending.rows.map((row, index) => usageItem(ctx, url, state.session, row, index === 0, wait));
+  round.fresh = { gaps: (state.gapPending ?? []).filter(fresh).map(g => gapItem(ctx, url, state.session, g, wait)), pending: items };
+  const step = await sendItems(round, items);
+  round.fresh.pending = [];
+  if (step === 'old') {
+    round.state = withoutPending(state);
+    writeUsageState(ctx, round.state);
+  }
+  if (step !== 'ok') return step;
+  const kept = pending.rows.filter(row => round.outcome.get(row.id)?.kind === 'kept');
+  const retry = [...state.retry ?? [], ...kept];
+  round.state = {
+    ...withoutPending(state),
+    files: pending.files,
+    ids: [...state.ids, ...pending.ids],
+    n: state.n + pending.rows.length,
+    ...(pending.gapLast === undefined ? {} : { gapLast: pending.gapLast }),
+    ...(retry.length === 0 ? {} : { retry }),
+  };
+  writeUsageState(ctx, round.state);
+  return pending.rows.length - kept.length;
+}
+
+/**
+ * 使用量の行を済ませた後の送り: 間の attempts が 0 の行 → retry（使用量の 5xx の行）→ 間の attempts が 1 以上の行（間は合わせて GAP_SEND_MAX 行まで）。
+ * 前に 5xx を受けた行を後に回すので、まだ送っていない行が先に出る。送れた行を控えから外し、5xx の行は残す。
+ * 間の口の無い版（404）なら、間の残りはみな残す（retry は送る）。応えない・混んでいる・5xx の続きなら、そこでやめる。
+ */
+async function sendRest(ctx: Context, url: string, round: Round, wait?: () => number): Promise<'ok' | Stop> {
+  const { state } = round;
+  const gaps = state.gapPending ?? [];
+  const retry = state.retry ?? [];
+  if (gaps.length === 0 && retry.length === 0) return 'ok';
+  const sid = state.session;
+  const taken = [...gaps.filter(fresh), ...gaps.filter(g => !fresh(g))].slice(0, GAP_SEND_MAX);
+  const first = taken.filter(fresh).map(g => gapItem(ctx, url, sid, g, wait));
+  const later = taken.filter(g => !fresh(g)).map(g => gapItem(ctx, url, sid, g, wait));
+  round.fresh = { gaps: first, pending: [] };
+  let step = await sendItems(round, first);
+  const gapsOld = step === 'old';
+  if (gapsOld) step = 'ok';
+  if (step === 'ok') step = await sendItems(round, retry.map(row => usageItem(ctx, url, sid, row, false, wait)));
+  if (step === 'ok' && !gapsOld) step = await sendItems(round, later);
+  const left = <T>(rows: T[], key: (row: T) => string): T[] => rows.filter(row => round.outcome.get(key(row))?.kind !== 'gone');
+  const next: UsageState = { ...state };
+  delete next.gapPending;
+  delete next.retry;
+  const gapPending = left(gaps, g => g.row.id);
+  const kept = left(retry, row => row.id);
+  round.state = { ...next, ...(gapPending.length === 0 ? {} : { gapPending }), ...(kept.length === 0 ? {} : { retry: kept }) };
+  if (JSON.stringify(round.state) !== JSON.stringify(state)) writeUsageState(ctx, round.state);
+  return step === 'old' ? 'ok' : step;
+}
+
+/**
+ * 回の終わりに、この回に 5xx を受けた行（retry と間の控えの行）の回数に 1 を足す。数えるのは、回のどこかで 5xx でない応答を受けた時だけ
+ * （DB が落ちて 5xx しか返らない回は、行のせいでないので数えない）。回数が MAX_ATTEMPTS に達した行は、諦めて断った行の記録へ移す（reason: expired。本文も書く）。
+ */
+function countAttempts(ctx: Context, round: Round): void {
+  if (!round.alive) return;
+  const { state } = round;
+  const at = ctx.now().toISOString();
+  const count = <T extends { sentAt: string, attempts?: number }>(rows: readonly T[] | undefined, key: (row: T) => string, file: string, record: (row: T) => object): T[] | undefined => {
+    if (rows === undefined) return undefined;
+    const out: T[] = [];
+    for (const row of rows) {
+      const got = round.outcome.get(key(row));
+      if (got?.kind !== 'kept') {
+        out.push(row);
+        continue;
+      }
+      const attempts = (row.attempts ?? 0) + 1;
+      if (attempts < MAX_ATTEMPTS) out.push({ ...row, attempts });
+      else ctx.state.append(file, { at, id: key(row), session: state.session, code: got.code, error: got.error, reason: 'expired', attempts, sentAt: row.sentAt, ...record(row) });
+    }
+    return out;
+  };
+  const retry = count(state.retry, row => row.id, REFUSED_FILE, row => ({ row: row.row }));
+  const gapPending = count(state.gapPending, g => g.row.id, GAP_REFUSED_FILE, g => ({ row: g.row }));
+  const next: UsageState = { ...state };
+  delete next.retry;
+  delete next.gapPending;
+  round.state = { ...next, ...(retry === undefined || retry.length === 0 ? {} : { retry }), ...(gapPending === undefined || gapPending.length === 0 ? {} : { gapPending }) };
+  if (JSON.stringify(round.state) !== JSON.stringify(state)) writeUsageState(ctx, round.state);
 }
 
 /**
@@ -340,24 +484,36 @@ function lastOf(state: UsageState, path: string, from: number, agent?: string): 
 }
 
 async function pushLocked(ctx: Context, url: string, seat: SeatRecord, wait?: () => number): Promise<Pushed> {
-  const sid = seat.session;
-  let state = readUsageState(ctx, sid);
-  let sent = 0;
-  if (state.pending !== undefined) {
-    const result = await sendPending(ctx, url, state, wait);
-    if (result === 'old') {
-      ctx.state.write(stateFile(sid), withoutPending(state));
-      return { kind: 'old' };
-    }
-    if (result !== 'ok') return { kind: result };
-    const { pending } = state;
-    sent += pending.rows.length;
-    state = { ...withoutPending(state), files: pending.files, ids: [...state.ids, ...pending.ids], n: state.n + pending.rows.length, ...(pending.gapLast === undefined ? {} : { gapLast: pending.gapLast }) };
-    ctx.state.write(stateFile(sid), state);
+  const round = newRound(readUsageState(ctx, seat.session));
+  try {
+    return await pushRound(ctx, url, seat, round, wait);
   }
+  finally {
+    countAttempts(ctx, round);
+  }
+}
+
+/**
+ * 取り込みの 1 回: 前の回の pending → 写しを読んだ新しい pending → 間の attempts が 0 の行 → retry → 間の attempts が 1 以上の行、の順に送る。
+ * 回の初めから 5xx が続いた（failing）時は、その session だけをやめて none（片付けは次のアクターへ進む）。
+ */
+async function pushRound(ctx: Context, url: string, seat: SeatRecord, round: Round, wait?: () => number): Promise<Pushed> {
+  const sid = seat.session;
+  let sent = 0;
   const done = (): Pushed => (sent > 0 ? { kind: 'ok', sent } : { kind: 'none' });
+  const stopped = (step: Stop): Pushed => (step === 'failing' ? done() : { kind: step });
+  // 使用量の行を送れた（ok）なら、後の送りがやめても、その結果のまま（送れた行の数を、片付けの数から落とさないため）。
+  // 使用量の行が無い（none）時だけ、応えない・混んでいるをそのまま返す（片付けがそこで止まり、少し待って聞き直す）。
+  const rest = async (): Promise<Pushed> => {
+    const step = await sendRest(ctx, url, round, wait);
+    return sent === 0 && (step === 'down' || step === 'busy') ? { kind: step } : done();
+  };
+  const before = await sendPending(ctx, url, round, wait);
+  if (typeof before !== 'number') return stopped(before);
+  sent += before;
+  const state = round.state;
   const transcript = transcriptOf(ctx, seat);
-  if (transcript === undefined) return thenGaps(ctx, url, state, done(), wait);
+  if (transcript === undefined) return rest();
   const skip = new Set([...state.ids, ...siblingIds(ctx, seat)]);
   const files = { ...state.files };
   const gapFrom = { ...state.gapFrom };
@@ -395,25 +551,20 @@ async function pushLocked(ctx: Context, url: string, seat: SeatRecord, wait?: ()
   if (rows.length === 0) {
     // API リクエストの無い行（人の入力・道具の結果）だけを読んだ時も、読んだ所は進める。
     const next: UsageState = { ...state, files, gapLast, ...gapFields };
-    if (JSON.stringify(next) !== JSON.stringify(state)) ctx.state.write(stateFile(sid), next);
-    return thenGaps(ctx, url, next, done(), wait);
+    if (JSON.stringify(next) !== JSON.stringify(state)) writeUsageState(ctx, next);
+    round.state = next;
+    return rest();
   }
-  state = {
+  round.state = {
     ...state,
     ...gapFields,
     pending: { rows: rows.map((row, i) => ({ id: idOf(ctx, sid, state.n + i + 1), sentAt: at, row })), files, ids, gapLast },
   };
-  ctx.state.write(stateFile(sid), state);
-  const result = await sendPending(ctx, url, state, wait);
-  if (result === 'old') {
-    ctx.state.write(stateFile(sid), withoutPending(state));
-    return { kind: 'old' };
-  }
-  if (result !== 'ok') return { kind: result };
-  state = { ...withoutPending(state), files, ids: [...state.ids, ...ids], n: state.n + rows.length, gapLast };
-  ctx.state.write(stateFile(sid), state);
-  sent += rows.length;
-  return thenGaps(ctx, url, state, done(), wait);
+  writeUsageState(ctx, round.state);
+  const after = await sendPending(ctx, url, round, wait);
+  if (typeof after !== 'number') return stopped(after);
+  sent += after;
+  return rest();
 }
 
 /** 誤りを呑んで、取り込みを 1 つ流す（hook と、担当を閉じる命令から。呼んだ命令を止めない）。 */
