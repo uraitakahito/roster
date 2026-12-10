@@ -5,3 +5,11 @@ minimumReleaseAge: 2880
 # package.json の engines.node（>=26）に合わない Node では install を止める。
 # version は repo の一番上の .node-version で決める（nodenv が読む）。
 engineStrict: true
+
+# css-what の弱点（GHSA-4x64-245j-54h4・GHSA-2xp8-p559-r942・GHSA-9j36-46c5-8qff）が
+# 直ったのは 8.1.0 だけ。css-what は astro → svgo 4（と svgo → css-select 6）から ^7 で入るので、
+# Dependabot は上げられない（security_update_not_possible）。8 の変更は ESM だけになったことで、
+# svgo 4 は ESM。docs-site は svgoOptimizer を使わず、build で svgo は動かない（t-2hb3）。
+# svgo が css-what ^8 に替えたら（svg/svgo#2349）、この欄を消す。
+overrides:
+  css-what: ^8.1.0
