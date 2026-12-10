@@ -187,6 +187,17 @@ Dependabot の PR の判定の道具は `cli/src/release-age.ts`（`node cli/src
 
 `pnpm run check` の `docs-site/scripts/check-skills.mjs` が、欄の名・`name` と folder の揃い・`when_to_use` と `disable-model-invocation` の組・字数・`argument-hint` と本文の引数の組・`allowed-tools` が無いこと・`model` と `effort` が fork の skill にだけあること・fork の skill の組（`agent` と `background` は fork だけ・メンバーの skill を fork にしない・`background: false`・本文の `roster` の命令は、読む物と file だけを書く図の命令（`FORK_COMMANDS`）だけ）と、skill の `agent` の名が組み込みの agent type か skill セットの `.claude/agents/` にあることを見る。agent type の定義（`skill-sets/*/.claude/agents/*.md`。[skill](/skill/#agent-type-の定義claudeagents)）も、欄の名・`name` と file の名の揃い・`description` と `model` があること・読むだけの subagent（`Explore`・`audit-reader`）の `disallowedTools` が書く道具と外へ出す道具の 9 つ（`READ_ONLY_DENIED`）をみな持つこと・file を手で書かせない subagent（`figure-fixer`。`WRITE_FREE_AGENTS`）が `tools` の欄を持ち、`Write`・`Edit`・`NotebookEdit` を含まないこと・同じ名の定義が 2 つ以上の skill セットに無いことを見る（MCP の道具は止めない。組み込みと同じ）。build が出す `dist/agents.json`（頁 [agent type](/agents/) の名・節の URL・要約。`docs-site/src/pages/agents.json.ts` が見出しと直後の段落から作り、hexascope の画面が読む）も、形・要約の字の数（60 字まで）と、skill セットの agent type の定義の名・組み込みの agent type（`BUILTIN_AGENTS`）・`main`・`agent` の節がみな在ることを見る。
 
+## 用語（glossary）
+
+[用語](/glossary/)の頁の語の文の正本は、用語集の道具 OpenMetadata（手元の `127.0.0.1:8808`。用語集 `roster`）。この repo は、[glossary](https://github.com/uraitakahito/glossary) の repo が書き出した断片を、版を決めて引いて使う（glossary の docs の「用語を書き出す・引く」。t-2gjz）。
+
+- 断片は `docs-site/src/glossary/roster.<name>.md`。**手で直さない**（直すのは OpenMetadata で、reviewer の承認の後に glossary の repo が書き出し、版の tag を出す）。頁 `docs-site/src/content/docs/glossary.mdx` は、断片を `import { Content as … } from "../../glossary/roster.<name>.md"` で読んで並べるだけで、見出しを書かない（見出しは断片が持つ）。
+- 断片の見出しは `## メンバー {#member}` の形。`docs-site/src/plugins/hast-heading-id.ts` が終わりの `{#id}` を見出しの id にして字から消す（この repo の markdown は remark でなく Sätteri で読むので、remark-heading-id は使えない）。ほかの repo と OpenMetadata の説明は、`/roster/glossary/#<id>` で引く。
+- 引く語と版は `docs/glossary.json`。版を上げる時は、`version` を替えて glossary の clone の `bin/pull` をこの repo の root で打ち、`.github/workflows/glossary.yml` の `uses:` の commit の SHA も、その版の tag の commit に替える。
+- CI の `glossary`（`.github/workflows/glossary.yml`）が、断片が版の物のままか・一覧の語がみな在るかを見る。新しい版があれば警告を出す（落とさない）。
+- 新しい項を引く時は、`docs/glossary.json` の `terms` に足すだけでなく、`glossary.mdx` にも import して並べる（頁に無い項の `#<id>` を指すと、リンクが黙って届かない）。
+- 頁の URL（`/roster/glossary/`）と見出しの id を替える時は、glossary の repo の `glossaries.txt` と、OpenMetadata の説明・ほかの repo（castlist の docs など）の中の URL も直す。替えても CI は落ちない。
+
 ## この docs
 
 原稿は `docs-site/src/content/docs/` の Markdown（Astro + Starlight）。`docs-site/` は `cli/` と別の pnpm の project で、依存と lockfile を自分で持つ。
