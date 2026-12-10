@@ -29,6 +29,7 @@ case "$*" in
     cat "$dir/arm.out" 2>/dev/null; exit "$(cat "$dir/arm.code")" ;;
   *--check*)
     cat > "$dir/stdin.check"
+    echo check >> "$dir/order"
     n=$(cat "$dir/check.n" 2>/dev/null || echo 0); n=$((n + 1)); echo "$n" > "$dir/check.n"
     code=$(sed -n "\${n}p" "$dir/check.codes"); [ -n "$code" ] || code=$(tail -n 1 "$dir/check.codes")
     if [ "$code" = 2 ]; then echo '渡した本文' >&2; fi
@@ -37,11 +38,17 @@ case "$*" in
 esac
 `;
 
-/** 偽の nats: 自分の pid と引数を書き、signal の file ができるまで待って 0 で終わる（fail の file があれば、すぐ 1 で終わる）。 */
+/**
+ * 偽の nats: 自分の pid と引数を書き、聞き始めた行（本物の nats sub と同じく stderr に「Subscribing on <subject>」）を出し、signal の file ができるまで待って 0 で終わる。
+ * fail の file があれば、聞き始めずにすぐ 1 で終わる。delay の file があれば、その秒だけ眠ってから聞き始める（重くて、つなぐのが遅い形）。
+ */
 const FAKE_NATS = `#!/bin/sh
 dir=$(dirname "$0")
 echo "$$ $NATS_URL $*" >> "$dir/nats.calls"
 if [ -e "$dir/fail" ]; then exit 1; fi
+if [ -e "$dir/delay" ]; then sleep "$(cat "$dir/delay")"; fi
+echo ready >> "$dir/order"
+echo "00:00:00 Subscribing on $2" >&2
 while [ ! -e "$dir/signal" ]; do sleep 0.05; done
 rm -f "$dir/signal"
 exit 0
@@ -160,6 +167,25 @@ describe('軽い待ち方（roster-mail-wait）', () => {
     expect(alive(natsPid(f))).toBe(false);
     expect(existsSync(f.mark)).toBe(false);
     expect(readFileSync(join(f.dir, 'stdin.check'), 'utf8')).toBe('{"session_id":"s-1"}');
+  });
+
+  test('聞き始めた（nats sub が「Subscribing on」を出した）のを待ってから見る（重くて、つなぐのが遅れても、順は替わらない）', async () => {
+    const f = fake({ arm: 10, checks: [2] });
+    writeFileSync(join(f.dir, 'delay'), '1');
+    const { code } = await start(f).done;
+    expect(code).toBe(2);
+    expect(readFileSync(join(f.dir, 'order'), 'utf8').split('\n').filter(l => l !== '')).toEqual(['ready', 'check']);
+  });
+
+  test('聞き始めの行を出さずに居続ける CLI でも、限りの後に見る（待ち続けない）', async () => {
+    const f = fake({ arm: 10, checks: [2] });
+    // 偽の nats を、行を出さずに合図を待つ物に替える。
+    writeFileSync(join(f.dir, 'nats'), '#!/bin/sh\necho "$$ $*" >> "$(dirname "$0")/nats.calls"\nwhile :; do sleep 0.05; done\n');
+    const { code } = await start(f, { ROSTER_MAIL_READY_POLLS: '4' }).done;
+    expect(code).toBe(2);
+    expect(f.natsCalls()).toHaveLength(1);
+    expect(f.calls().filter(c => c.includes('--check'))).toHaveLength(1);
+    expect(alive(natsPid(f))).toBe(false);
   });
 
   test('無ければ合図を待ち、合図が来たら見て渡す（待つ間は node を動かさない）', async () => {

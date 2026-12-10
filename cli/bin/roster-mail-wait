@@ -4,7 +4,7 @@
 # Node.js で待つ（roster mail wait の本体）と、手を止めたメンバー 1 人につき memory が 127MB ほど居続ける。ここは、待つ所だけを
 # NATS の CLI（nats sub。29MB ほど）に任せる。決まりは Node.js の待つ命令と同じ（待つ者は 1 つ・Claude Code が居る間だけ・空で起こさない）。
 #   1. 構える（node … mail wait --arm）: 前の待つ命令を止め、待つ者の印を、この sh の pid で書く。合図の在り処を受け取る。
-#   2. 合図を聞き始めてから（nats sub。取り置かない）、見る（node … mail wait --check）: 自分宛てがあれば渡して exit 2（Claude Code が起きる）。
+#   2. 合図を聞き始めてから（nats sub が「Subscribing on」の行を出すのを待つ。取り置かない）、見る（node … mail wait --check）: 自分宛てがあれば渡して exit 2（Claude Code が起きる）。
 #   3. 無ければ、合図（自分宛てが置かれた）を待つ。待つ間は、見張りが 2 秒ごとに、Claude Code が居るか・印が自分のままかを見る。合図が来たら 2 へ。
 # 合図は「新しく置かれた」だけを伝える。合図の無い物は、見直しで拾う:
 #   - 取りこぼし（聞き始める前に置かれた・NATS と切れていた間に置かれた）は、RECHECK_TICKS ごとの見直し（5 分）。
@@ -40,9 +40,14 @@ BACKOFF_MAX=30
 # 合図の空振り・CLI の失敗を、続けて許す数。超えたら、Node.js の待つ命令に替わる。
 EMPTY_MAX=5
 FAIL_MAX=3
+# 聞き始めの行を待つ長さ（0.05 秒 × この数。10 秒ほどで、1 回ごとの fork の分だけ延びる）。行を出さないまま居続ける CLI でも、見る段へ
+# 進む（取りこぼしは見直しで拾う）。
+READY_POLLS=${ROSTER_MAIL_READY_POLLS:-200}
 
 input=$(cat)
 sub=''
+# 聞く process の stderr の写し（聞き始めの行を読む）。
+said=''
 dog=''
 nap=''
 stopped=0
@@ -68,11 +73,13 @@ mine() {
 leave() {
   hush
   if mine; then rm -f "$mark"; fi
+  if [ -n "$said" ]; then rm -f "$said"; fi
   exit "$1"
 }
 # Node.js の待つ命令に替わる（この sh の process が、そのまま node になる。印は、node が自分の pid＝同じ pid で書き直す）。
 heavy() {
   hush
+  if [ -n "$said" ]; then rm -f "$said"; fi
   exec node "$cli_js" mail wait <<INPUT
 $input
 INPUT
@@ -97,6 +104,7 @@ IFS='	' read -r claude mark url subject <<ARMED
 $armed
 ARMED
 if [ -z "${claude:-}" ] || [ -z "${mark:-}" ] || [ -z "${url:-}" ] || [ -z "${subject:-}" ]; then exit 0; fi
+said=$(mktemp "${TMPDIR:-/tmp}/roster-mail-wait.XXXXXX") || heavy
 
 backoff=1
 # 配りの口が応えない時に、間を空ける（倍々）。
@@ -129,9 +137,18 @@ while :; do
   if [ "$stopped" -ne 0 ] || gone; then leave 0; fi
   # 先に聞き始めてから見る（見た後・聞き始める前に置かれた物を、取りこぼさないように）。
   # URL は引数でなく環境変数で渡す（ps に出さない。URL に認証を書いた時のため）。
-  NATS_URL="$url" "$nats_cli" sub "$subject" --count 1 >/dev/null 2>&1 &
+  : > "$said"
+  NATS_URL="$url" "$nats_cli" sub "$subject" --count 1 >/dev/null 2>"$said" &
   sub=$!
-  doze 0.3
+  # 聞き始めたのを待つ（時の長さで待たない。重い時は、CLI がつなぐ前に見る段が終わり、順が入れ替わる。台帳 #1304）。nats sub は、
+  # つないだ後に「Subscribing on」の行を出し、続けて SUB を送る（natscli v0.5.2。字が変わったら docs の operations.md の NATS の CLI の項）。
+  # 行と SUB が着くまでの隙は残るが、ふつうは見る段の node が起きるより短い。隙に置かれた物を取りこぼしても、見直し（5 分）で拾う。
+  # CLI が先に終わった（つなげない）・止める合図・長さの限りでは、そのまま見る段へ進む（CLI の失敗は、下の wait で数える）。
+  polls=0
+  while [ "$stopped" -eq 0 ] && [ "$polls" -lt "$READY_POLLS" ] && ! grep -q 'Subscribing on' "$said" 2>/dev/null && kill -0 "$sub" 2>/dev/null; do
+    doze 0.05
+    polls=$((polls + 1))
+  done
   printf '%s' "$input" | node "$cli_js" mail wait --check --waiter "$$"
   checked=$?
   recheck=$RECHECK_TICKS

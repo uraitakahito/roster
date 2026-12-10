@@ -563,6 +563,7 @@ roster を動かす機械に NATS の CLI（`nats`。[nats-io/natscli](https://g
 - 入れた後・外した後に、メンバーを起こし直す要は無い（次に手を止めた時の待つ命令から替わる）。
 - 使わせない時は、メンバーを起こす環境に `ROSTER_NATS_CLI=none` を書く。
 - 確かめ: 手を止めているメンバーが居れば、`pgrep -fl 'nats sub roster\.'` に `nats sub roster.<project>.msg.<受け手の名> --count 1` が、メンバーの数だけ出る（NATS の URL は環境変数で渡すので、ここには出ない）。
+- 版を上げたら、`nats sub` が、つないだ後に stderr へ `Subscribing on <subject>` の行を出すかを確かめる。roster の待つ命令（`cli/bin/roster-mail-wait`）は、この行を待ってから自分宛てを見る（聞き始める前に見て、合図を取りこぼさないため）。行が出ないと、毎回 10 秒ほど待ってから見るので、落ちずに遅くなる。
 - NATS の CLI の context（`nats context`。`~/.config/nats`）は作らない・選ばない。選んであると、CLI がその context の認証や TLS で繋ごうとして、roster の client と違う繋ぎ方になる（繋げない時は、3 度で Node.js の待ち方に替わる）。
 
 ### 版を上げる
