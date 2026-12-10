@@ -51,6 +51,13 @@ jobs:
             !~/.cache/roster-smithy/*/smithy-cli-*
             ~/.m2/repository
           key: smithy-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('cli/gen/gen.sh', 'cli/gen/smithy-build.json') }}
+          # key は gen.sh を替える度（DEFS の版上げ）に変わり、PR の cache は main から見えないので、そのままでは版上げの PR と
+          # その merge の後の main が、毎回 cache 無しで github.com から zip を取る。cache の無い回が 429 で断られて落ちた
+          # （t-qnj3。台帳 #1228。log に host は出ないが、step の始めから 0.67 秒なので zip の取りと見る）。
+          # key が無ければ、同じ OS と arch の一番新しい cache を戻す。
+          # 戻した物は使う前に gen.sh が確かめる（zip は digest を見て、違えば取り直す。印は依存の版ごと）ので、古い key の物でよい。
+          restore-keys: |
+            smithy-${{ runner.os }}-${{ runner.arch }}-
       - run: gen/gen.sh --check
       # 見張りが本当に落とすか: 入れた物（生成した TS・build した JS・取った定義）を 1 byte 替えると、--check が、期待した NG の字で落ちる
       # （ほかの訳で落ちた回を「効いた」と数えない）。
