@@ -123,6 +123,9 @@ const MILESTONES: Partial<Record<PinnedName, Milestone[]>> = {
     version: '4.0.0',
     irreversible: '4.0.0 は起きる時に移行 0008（表 cache_gaps の名を request_intervals に替える）を当てる。当てた後は、前の版で同じ volume を開けない（戻すのは写しからだけ）',
     after: `hexascope を v0.29.0 と新しい設定（HEXASCOPE_SOURCES・HEXASCOPE_SOURCE_HOSTS の名を request-intervals に替え、HEXASCOPE_SOURCE_ALIASES=castlist-cache=request-intervals を足す）に、castlist の直後に替える（DevOps Engineer メンバーに頼む。${DOCS}/roster/operations/ の「使用量を見る画面（hexascope）」。roster setup は hexascope を見ない）`,
+  }, {
+    version: '4.1.0',
+    after: `hexascope を v0.30.0 に、castlist の直後に替える（4.1.0 は道具の呼びとリクエストの間隔の frame の列を session に替えたので、それまで hexascope はこの 2 つの表を使用量と結べない。DevOps Engineer メンバーに頼む。${DOCS}/roster/operations/ の「使用量を見る画面（hexascope）」。roster setup は hexascope を見ない）`,
   }],
 };
 
