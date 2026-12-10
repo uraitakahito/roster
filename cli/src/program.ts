@@ -586,7 +586,7 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
     .action(async (options: { from?: string, to?: string }) => print(await usageCheck(createContext(), options)));
   // 監査の検索を読む命令（GET だけ）。旗は castlist の引数にそのまま写す（時刻は RFC 3339。値を確かめて断るのは castlist）。
   const repeat = (value: string, previous: string[] | undefined): string[] => [...previous ?? [], value];
-  castlist.command('find').description('アクターを探す（GET /api/actors。条件は AND。行ごとにプロフィールの画面の URL を出す）')
+  castlist.command('find').description('アクターを探す（GET /api/actors。条件は AND。行ごとに相関図の盤の URL を出す）')
     .option('--label <鍵:値>', 'そのラベルを持つ（何度でも。tpm.key:<Key>・tpm.role:<役割>・tpm.project:<folder> など）', repeat)
     .option('--binding <種類:値>', 'その付随する id を、--at の時（無ければ今）に最後に受けた者（cmux.workspace.ref:workspace:3 など）')
     .option('--at <時刻>', '--binding の時刻')

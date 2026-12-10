@@ -307,7 +307,7 @@ export ROSTER_EFFORT=medium
 | 環境変数 | 決める物 | 無いとき |
 |---|---|---|
 | `ROSTER_CASTLIST_URL` | castlist の URL（`http://127.0.0.1:<port>` か `http://localhost:<port>`） | 設定の `castlist`。それも無ければ、castlist に何も送らない |
-| `ROSTER_CALLBOARD_URL` | 画面のサーバー（callboard）の URL（同じ形）。`roster castlist …` と `roster incident timeline` が出す、アクターのプロフィールの画面の URL の頭になる（roster は callboard に何も送らない） | `http://127.0.0.1:8803` |
+| `ROSTER_CALLBOARD_URL` | 画面のサーバー（callboard）の URL（同じ形）。`roster castlist …` と `roster incident timeline` が出す、アクターの盤（相関図）の URL の頭になる（roster は callboard に何も送らない） | `http://127.0.0.1:8803` |
 
 - `roster` は castlist に、castlist 1.0.0 からの API（`/api/…`）で送る。送るのは、定義から生成した client（[開発](/development/#生成した-clientcastlistpagetray-の定義から)）。
 - `roster report review`・`roster report done`・`roster report merged`・`roster report incident` は、仕事の出来事を castlist の仕事の表（castlist 3.1.0 から）にも送る。送れなかった行は状態の folder の `work/pending.jsonc` に控えて後で送り直し、castlist が断った行は `work-refused.jsonl` に残す（[担当のあいだの決まり](/protocol/#仕事の出来事)）。

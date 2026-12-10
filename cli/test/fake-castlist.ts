@@ -343,7 +343,7 @@ class Ledger {
       inferred: pr.inferred,
       model: cur?.model,
       effort: cur?.effort,
-      url: `/actors/${a.id}`,
+      url: `/graph/network?actor=${a.id}`,
     });
   }
 

@@ -39,10 +39,10 @@ const FULL = {
   inferred: false,
   model: 'claude-opus-5-5',
   effort: 'high',
-  url: `/actors/${A1}`,
+  url: `/graph/network?actor=${A1}`,
 };
 /** 人のアクターの一覧の行（無い値は欄ごと無い）。 */
-const BARE = { id: A2, name: 'pm.1', kind: 'human', issuer: 'tpm.x', sentAt: '2026-11-20T10:00:00Z', receivedAt: '2026-11-20T10:00:00.000Z', clockSkew: false, labels: {}, present: true, inferred: false, url: `/actors/${A2}` };
+const BARE = { id: A2, name: 'pm.1', kind: 'human', issuer: 'tpm.x', sentAt: '2026-11-20T10:00:00Z', receivedAt: '2026-11-20T10:00:00.000Z', clockSkew: false, labels: {}, present: true, inferred: false, url: `/graph/network?actor=${A2}` };
 /** BARE を今の道の形にした物。 */
 const BARE_NOW = {
   id: A2,
@@ -60,7 +60,7 @@ const BARE_NOW = {
   inferred: false,
   model: null,
   effort: null,
-  url: `/actors/${A2}`,
+  url: `/graph/network?actor=${A2}`,
 };
 const SETTING = { actorId: A1, model: 'claude-opus-5-5', effort: 'high', source: 'observed', sentAt: '2026-11-20T11:00:00Z', receivedAt: '2026-11-20T11:00:00.004Z', clockSkew: false };
 const EDGE = { id: 'l-1', type: 'launched', from: A2, to: A1, sentAt: '2026-11-20T11:00:00Z', receivedAt: '2026-11-20T11:00:00.002Z', clockSkew: false };
@@ -113,8 +113,8 @@ async function thrown(run: () => Promise<unknown>): Promise<string> {
   return '';
 }
 
-// プロフィールの画面は、castlist でなく、画面のサーバー（callboard）にある。
-const profile = (id: string): string => `${CALLBOARD_URL}/actors/${id}`;
+// アクターの盤（相関図）は、castlist でなく、画面のサーバー（callboard）にある。
+const profile = (id: string): string => `${CALLBOARD_URL}/graph/network?actor=${id}`;
 const fullLine = (): string => ['t-1-swe.1', 'ai', '停止', '登場 2026-11-20T11:00:00.001Z', '退場 2026-11-20T11:30:00.000Z（exited）', 'claude-opus-5-5・high', 'tpm.key=t-1', profile(A1)].join('  ');
 const bareLine = (): string => ['pm.1', 'human', '稼働中', '登場 -', '退場 -', '-・-', '-', profile(A2)].join('  ');
 
