@@ -220,7 +220,7 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
       if (side !== undefined && side !== 'pr' && side !== 'main') throw new TpmError('side は pr か main にしてください');
       print(watchLog(createContext(), url, { ...(side === undefined ? {} : { side }), ...(options.job === undefined ? {} : { job: Number(options.job) }), ...(options.lines === undefined ? {} : { lines: Number(options.lines) }) }));
     });
-  program.command('ship <url>').description('レビューの後の「PR の CI を待つ → みな通った時だけ merge → main の workflow を待つ」を 1 つにまとめる（裏で起こして手を止める。待つ前と merge の直前に roster pr merge と同じ確かめを通す。終了コード: merge していない 1 断った・10 CI が落ちた・20 長さを過ぎた・30 check が付いていない／merge した 0 main も通った・11 main が落ちた・12 main を見張れない・21 main が長さを過ぎた・31 main の workflow が無い／13 merge したか分からない）')
+  program.command('ship <url>').description('レビューの後の「PR の CI を待つ → みな通った時だけ merge → main の workflow を待つ」を 1 つにまとめる（裏で起こして手を止める。待つ前と merge の直前に roster pr merge と同じ確かめを通す。方法の旗は、repo が方法をいくつも許す時に要る。終了コード: merge していない 1 断った（旗が要るのに無い時も）・10 CI が落ちた・20 長さを過ぎた・30 check が付いていない／merge した 0 main も通った・11 main が落ちた・12 main を見張れない・21 main が長さを過ぎた・31 main の workflow が無い／13 merge したか分からない）')
     .option('--timeout <分>', `全体の長さ（分。既定は ${WATCH_MINUTES.ship}。PR の CI はそのうち ${WATCH_MINUTES.pr} 分まで、main の workflow は残りの全部）`)
     .option('--merge', 'merge の commit を作る')
     .option('--squash', 'squash して merge する')
