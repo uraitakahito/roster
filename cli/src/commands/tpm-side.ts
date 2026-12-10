@@ -174,6 +174,8 @@ export interface AssignOptions {
   permissionMode?: string
   /** 自動の圧縮の窓（トークンの数。200000 以上の整数）。 */
   compactWindow?: string
+  /** Code Mode で起こす（--code-mode）。起こすたびに決める（付けずに起こし直すと外れる）。 */
+  codeMode?: boolean
   /** 【brief】に添える一言。 */
   note?: string
   /** 続きの【brief】で、済んでいない前の依頼書を取り消す。 */
@@ -242,6 +244,8 @@ async function assignSeat(ctx: Context, subjectKey: string, options: AssignOptio
   if (subject !== undefined) {
     if (options.brief !== undefined) throw new TpmError('Staff Engineer 担当への依頼書は、レビューの頼み（roster ask review）から命令が作ります。--brief は書かないでください');
     if (options.title !== undefined) throw new TpmError('Staff Engineer 担当の題は、レビューの頼みから命令が作ります。--title は書かないでください');
+    // Code Mode の比べは、課題の担当（Software Engineer 担当など）だけ。Staff Engineer 担当の起こし方（launchStaff）は名簿に残さないので、黙って外れないよう断る（AI-60 の review-6）。
+    if (options.codeMode === true) throw new TpmError('Staff Engineer 担当は Code Mode で起こせません（--code-mode は課題の担当にだけ付けます）。--code-mode を外して打ち直してください');
     if (asks.length === 0) throw new TpmError(`${subjectKey} に、まだ依頼書にしていないレビューの頼みがありません。頼むのは課題の担当（roster ask review）。今の頼みは roster review list --key ${subjectKey}`);
   }
   // 名簿にある担当（前の決まりの長い Key を含む）は、そのまま動き続けられるよう形を問わない。
@@ -267,6 +271,8 @@ async function assignSeat(ctx: Context, subjectKey: string, options: AssignOptio
       : options.mcp === false
         ? ['書く MCP: 許しを外した（名簿から消した。動いている担当は、起こし直すまで道具が残る）']
         : [`書く MCP: ${options.mcp.join('・')} を許した（名簿に残した。動いている担当には、起こし直すまで道具が出ない）`];
+    // Code Mode は起こす時だけ決まる（環境変数で渡すため）。動いている担当には効かないことを出す（AI-60）。
+    if (options.codeMode === true && existing.codeMode !== true) mcpNote.push('Code Mode: 動いている担当には効かない（名簿も替えていない）。Code Mode にするなら、閉じてから --code-mode で起こし直す');
     if (options.mcp === false) delete existing.mcp;
     else if (options.mcp !== undefined) existing.mcp = [...new Set([...existing.mcp ?? [], ...options.mcp])];
     // 送る前の検査を通ってから、頼みを依頼書にする（止まった回に、渡した事にしない）。
@@ -315,6 +321,7 @@ async function assignSeat(ctx: Context, subjectKey: string, options: AssignOptio
     cwd,
     addDirs: ['core', ...ctx.skillSets].map(s => skillSetDir(ctx.root, s)),
     ...settings,
+    ...(options.codeMode === true ? { codeMode: true } : {}),
     ...(briefUrl === undefined ? {} : { brief: briefUrl, firstBrief: briefUrl }),
     ...(issue === undefined ? {} : { issue }),
     ...(seats === undefined ? {} : { seats }),
@@ -323,7 +330,9 @@ async function assignSeat(ctx: Context, subjectKey: string, options: AssignOptio
   };
   // 担当を起こした folder と、記録の先を出す（上の folder から振ると、どちらも 1 つに決まっていないため）。
   const sid = ctx.env.CLAUDE_CODE_SESSION_ID;
-  const more = [...(issue === undefined ? [] : [`課題の記録: ${recordingTo(ctx, issue)}`]), ...(mcp === undefined || mcp.length === 0 ? [] : [`書く MCP: ${mcp.join('・')}（許した。この担当にだけ渡す）`]), ...skew];
+  // 前の担当が Code Mode で、今度は付けずに起こす時は、外れたことを出す（同じ課題の途中で on と off が混ざるのに、打った TPM 担当が気づけるように。AI-60 の review-6）。
+  const codeModeOff = existing?.codeMode === true && options.codeMode !== true ? ['Code Mode: 外して起こした（前の担当は Code Mode だった。続けるなら、閉じてから --code-mode で振り直す）'] : [];
+  const more = [...(issue === undefined ? [] : [`課題の記録: ${recordingTo(ctx, issue)}`]), ...(mcp === undefined || mcp.length === 0 ? [] : [`書く MCP: ${mcp.join('・')}（許した。この担当にだけ渡す）`]), ...codeModeOff, ...skew];
   // 起こす時に渡した依頼書を、送った記録に残す（最初の【done】の返事の先になる）。
   const spawned = briefUrl === undefined ? undefined : (seat: RoleRecord): void => void recordLaunchAsk(ctx, 'brief', seat.key, TPM_TITLE, seat, [briefUrl, issueCopyLine(seat)].filter(v => v !== undefined).join(' '));
   const launched = await launch(ctx, record, existing !== undefined, options.wait, more, sid ? sessionRef(sid) : undefined, undefined, spawned);

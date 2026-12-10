@@ -370,7 +370,7 @@ describe('castlist が止まっている時', () => {
     // 版と digest は、repo の一番上の .castlist-version だけから読む（t-85wv。版の在り処を 1 つにした）。
     const pinned = readPinned(join(import.meta.dirname, '..', '..'), 'castlist');
     expect(version).toBe(`${pinned.version}@${pinned.digest}`);
-    expect(pinned.version).toBe('v3.1.0');
+    expect(pinned.version).toBe('v3.2.0');
     expect(lines[at + 1]).toMatch(/^（新しい機械なら、この 1 行の代わりに、TPM 担当を起こす project の folder で roster setup を打つと/);
     expect(CASTLIST_VOLUME).toBe('castlist-data-v1');
     expect(lines[0]).toContain('https://uraitakahito.github.io/castlist/');
@@ -549,7 +549,7 @@ describe('session-start', () => {
       issuer: castlistIssuer(w.tpm.state.dir),
       kind: 'ai',
       namePrefix: 't-x7k2-swe',
-      labels: { 'tpm.project': w.project, 'tpm.launch': record.launch, 'tpm.key': 't-x7k2', 'tpm.role': 'software-engineer' },
+      labels: { 'tpm.project': w.project, 'tpm.launch': record.launch, 'tpm.key': 't-x7k2', 'tpm.role': 'software-engineer', 'tpm.code-mode': 'off' },
       bindings: [{ type: 'claude.session', value: SID }, { type: 'cmux.workspace.ref', value: 'workspace:7' }, { type: 'cmux.workspace.uuid', value: 'FF00-UUID' }],
       sentAt: SENT_AT,
       settings: { model: record.model, effort: record.effort },
