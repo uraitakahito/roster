@@ -11,7 +11,7 @@ import { BRIEF, world, type World } from './helpers.ts';
 
 const SEAT = { brief: BRIEF, wait: 0 } as const;
 
-/** Tech Lead メンバー（AI-36・file:1）が名乗った所まで。seats は、渡す repo のメンバーの数の上限（無ければ渡さない）。config は project の設定。 */
+/** Tech Lead メンバー（AI-36・file:1）が名乗った所まで。seats は、TPM メンバーが下げた repo のメンバーの数の上限（無ければ渡さない。上限は 5）。config は project の設定。 */
 async function led(seats?: number, config: Record<string, unknown> = {}): Promise<World & { lead: World['tpm'] }> {
   const w = world(config);
   await hello(w.tpm);
@@ -77,7 +77,7 @@ describe('roster seat add（Tech Lead メンバーが repo のメンバーを起
   test('上限を超える分は断る。数えるのは今の名簿に居る repo のメンバーで、落ちたメンバーを同じ名で起こし直すのは数えない', async () => {
     const w = await led(1);
     await seatAdd(w.lead, 'pagetray', SEAT);
-    await expect(seatAdd(w.lead, 'castlist', SEAT)).rejects.toThrow(/^repo のメンバーは 1 人までです（今: AI-36\.pagetray）。起こしていません/);
+    await expect(seatAdd(w.lead, 'castlist', SEAT)).rejects.toThrow(/^repo のメンバーは 1 人までです（TPM メンバーが決めた上限。今: AI-36\.pagetray）。起こしていません。数を増やすなら、roster ask tpm で頼んでください（5 人まで）/);
     expect(repoSeats(w.tpm, 'AI-36').map(r => r.key)).toEqual(['AI-36.pagetray']);
     w.wire.close('file:2');
     expect((await seatAdd(w.lead, 'pagetray', SEAT))[0]).toMatch(/^起こし直した: SWE AI-36 pagetray: 課題（file:3/);
@@ -99,9 +99,31 @@ describe('roster seat add（Tech Lead メンバーが repo のメンバーを起
     expect((await seatAdd(w.lead, 'castlist', SEAT))[0]).toMatch(/^起こした: SWE AI-36 castlist/);
   });
 
-  test('断る: 上限が渡されていない・もう居るメンバー・名の形・名 staff・Tech Lead メンバーでない者', async () => {
-    const bare = await led();
-    await expect(seatAdd(bare.lead, 'pagetray', SEAT)).rejects.toThrow(/上限が、まだ渡されていません。起こしていません。roster ask tpm/);
+  test('--seats が無ければ 5 人まで起こせる。6 人目は「5 人が上限」で断る（頼む手を勧めない）', async () => {
+    const w = await led();
+    for (const name of ['a1', 'a2', 'a3', 'a4', 'a5']) expect((await seatAdd(w.lead, name, SEAT))[0]).toMatch(new RegExp(`^起こした: SWE AI-36 ${name}`));
+    const sixth = seatAdd(w.lead, 'a6', SEAT);
+    await expect(sixth).rejects.toThrow(/^repo のメンバーは 5 人が上限です（今: AI-36\.a1・AI-36\.a2・AI-36\.a3・AI-36\.a4・AI-36\.a5）。起こしていません。これより増やせません/);
+    await expect(sixth).rejects.not.toThrow(/roster ask tpm/);
+    expect(repoSeats(w.tpm, 'AI-36')).toHaveLength(5);
+  });
+
+  test('--seats 5 を付けた時も、6 人目は「5 人が上限」の字で断る', async () => {
+    const w = await led(5);
+    for (const name of ['a1', 'a2', 'a3', 'a4', 'a5']) await seatAdd(w.lead, name, SEAT);
+    await expect(seatAdd(w.lead, 'a6', SEAT)).rejects.toThrow(/^repo のメンバーは 5 人が上限です.*これより増やせません/);
+  });
+
+  test('名簿に 5 を超える古い値（seats: 6）が残っていても、5 で縛る', async () => {
+    const w = await led();
+    const record = readRole(w.tpm, 'AI-36');
+    if (record === undefined) throw new Error('AI-36 の行が無い');
+    writeRole(w.tpm, { ...record, seats: 6 });
+    for (const name of ['a1', 'a2', 'a3', 'a4', 'a5']) await seatAdd(w.lead, name, SEAT);
+    await expect(seatAdd(w.lead, 'a6', SEAT)).rejects.toThrow(/^repo のメンバーは 5 人が上限です/);
+  });
+
+  test('断る: もう居るメンバー・名の形・名 staff・Tech Lead メンバーでない者', async () => {
     const w = await led(3);
     await seatAdd(w.lead, 'pagetray', SEAT);
     await expect(seatAdd(w.lead, 'pagetray', SEAT)).rejects.toThrow(/^AI-36\.pagetray のメンバーは、もう居ます（file:2）。起こしていません/);
@@ -112,11 +134,15 @@ describe('roster seat add（Tech Lead メンバーが repo のメンバーを起
     expect(allRoles(w.tpm).map(r => r.key).sort()).toEqual(['AI-36', 'AI-36.pagetray']);
   });
 
-  test('--seats は --role tech-lead だけ・1 以上の整数', async () => {
+  test('--seats は --role tech-lead だけ・1〜5 の整数', async () => {
     const w = world();
     await hello(w.tpm);
     await expect(assign(w.tpm, 't-x7k2', { role: 'software-engineer', brief: BRIEF, wait: 0, seats: 2 })).rejects.toThrow(/--seats は --role tech-lead だけ/);
-    await expect(assign(w.tpm, 'AI-36', { role: 'tech-lead', brief: BRIEF, wait: 0, seats: 0 })).rejects.toThrow(/--seats は 1 以上の整数/);
+    await expect(assign(w.tpm, 'AI-36', { role: 'tech-lead', brief: BRIEF, wait: 0, seats: 0 })).rejects.toThrow(/--seats は 1〜5 の整数/);
+    await expect(assign(w.tpm, 'AI-36', { role: 'tech-lead', brief: BRIEF, wait: 0, seats: 6 })).rejects.toThrow(/^--seats は 1〜5 の整数にしてください（repo のメンバーの数の上限を下げる時だけ付ける。無ければ 5。戻すなら --seats 5）/);
+    await expect(assign(w.tpm, 'AI-36', { role: 'tech-lead', brief: BRIEF, wait: 0, seats: 2.5 })).rejects.toThrow(/--seats は 1〜5 の整数/);
+    await assign(w.tpm, 'AI-36', { role: 'tech-lead', brief: BRIEF, wait: 0, seats: 5 });
+    expect(readRole(w.tpm, 'AI-36')?.seats).toBe(5);
   });
 
   test('guard は roster seat を送る命令と見る（subagent に打たせない守りが見分ける）', () => {

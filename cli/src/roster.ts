@@ -46,7 +46,7 @@ export interface RoleRecord extends RoleSettings {
   dismissed?: 'done' | 'handover'
   /** 許した MCP の server の名（設定の mcp 欄で optIn の物。roster assign --mcp）。roster run-role が、これらの server も渡す。 */
   mcp?: string[]
-  /** Tech Lead メンバーだけ: 起こしてよい repo のメンバーの数の上限（roster assign --role tech-lead --seats。Product Manager が計画で通した数）。 */
+  /** Tech Lead メンバーだけ: TPM メンバーが下げた、起こしてよい repo のメンバーの数の上限（roster assign --role tech-lead --seats。1〜MAX_REPO_SEATS）。無ければ MAX_REPO_SEATS。 */
   seats?: number
 }
 
@@ -111,6 +111,9 @@ export function allRoles(ctx: Context): RoleRecord[] {
 
 /** その課題の Tech Lead メンバーが起こした repo のメンバー（名簿に居る物）。 */
 export const repoSeats = (ctx: Context, lead: string): RoleRecord[] => allRoles(ctx).filter(r => r.subject === lead && isRepoSeat(r));
+
+/** Tech Lead メンバーが起こしてよい repo のメンバーの数の上限。数は Tech Lead メンバーが決め、命令がこれで縛る（名簿の seats は、これより下げる時だけ）。 */
+export const MAX_REPO_SEATS = 5;
 
 /** 起こした repo のメンバーの控えの 1 行（状態の folder の `repo-seats.jsonl`。roster seat add が足し、メンバーを閉じても消さない）。 */
 interface RepoSeatLine {
