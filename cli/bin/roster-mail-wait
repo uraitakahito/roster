@@ -40,8 +40,9 @@ BACKOFF_MAX=30
 # 合図の空振り・CLI の失敗を、続けて許す数。超えたら、Node.js の待つ命令に替わる。
 EMPTY_MAX=5
 FAIL_MAX=3
-# 聞き始めの行を待つ長さ（0.05 秒 × この数＝10 秒）。つなげないまま居続ける CLI でも、見る段へ進む（取りこぼしは見直しで拾う）。
-READY_POLLS=200
+# 聞き始めの行を待つ長さ（0.05 秒 × この数。10 秒ほどで、1 回ごとの fork の分だけ延びる）。行を出さないまま居続ける CLI でも、見る段へ
+# 進む（取りこぼしは見直しで拾う）。
+READY_POLLS=${ROSTER_MAIL_READY_POLLS:-200}
 
 input=$(cat)
 sub=''
@@ -140,7 +141,8 @@ while :; do
   NATS_URL="$url" "$nats_cli" sub "$subject" --count 1 >/dev/null 2>"$said" &
   sub=$!
   # 聞き始めたのを待つ（時の長さで待たない。重い時は、CLI がつなぐ前に見る段が終わり、順が入れ替わる。台帳 #1304）。nats sub は、
-  # つないだ後に「Subscribing on」の行を出し、続けて SUB を送る（行と SUB の間は、つないだ線に書くだけ。見る段の node が起きるより短い）。
+  # つないだ後に「Subscribing on」の行を出し、続けて SUB を送る（natscli v0.5.2。字が変わったら docs の operations.md の NATS の CLI の項）。
+  # 行と SUB が着くまでの隙は残るが、ふつうは見る段の node が起きるより短い。隙に置かれた物を取りこぼしても、見直し（5 分）で拾う。
   # CLI が先に終わった（つなげない）・止める合図・長さの限りでは、そのまま見る段へ進む（CLI の失敗は、下の wait で数える）。
   polls=0
   while [ "$stopped" -eq 0 ] && [ "$polls" -lt "$READY_POLLS" ] && ! grep -q 'Subscribing on' "$said" 2>/dev/null && kill -0 "$sub" 2>/dev/null; do

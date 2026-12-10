@@ -177,6 +177,17 @@ describe('軽い待ち方（roster-mail-wait）', () => {
     expect(readFileSync(join(f.dir, 'order'), 'utf8').split('\n').filter(l => l !== '')).toEqual(['ready', 'check']);
   });
 
+  test('聞き始めの行を出さずに居続ける CLI でも、限りの後に見る（待ち続けない）', async () => {
+    const f = fake({ arm: 10, checks: [2] });
+    // 偽の nats を、行を出さずに合図を待つ物に替える。
+    writeFileSync(join(f.dir, 'nats'), '#!/bin/sh\necho "$$ $*" >> "$(dirname "$0")/nats.calls"\nwhile :; do sleep 0.05; done\n');
+    const { code } = await start(f, { ROSTER_MAIL_READY_POLLS: '4' }).done;
+    expect(code).toBe(2);
+    expect(f.natsCalls()).toHaveLength(1);
+    expect(f.calls().filter(c => c.includes('--check'))).toHaveLength(1);
+    expect(alive(natsPid(f))).toBe(false);
+  });
+
   test('無ければ合図を待ち、合図が来たら見て渡す（待つ間は node を動かさない）', async () => {
     const f = fake({ arm: 10, checks: [10, 2] });
     const { done } = start(f);
