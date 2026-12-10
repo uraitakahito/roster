@@ -32,7 +32,7 @@ describe('legacyEnvNotice', () => {
   });
 
   test('起こしの印の古い名は、替えるのでなく起こし直す 1 行', () => {
-    expect(legacyEnvNotice({ TPM_LAUNCH: 'x', TPM_LAUNCH_FRESH: '1' })).toEqual(['この TPM 担当は、道具の名を替える前の roster start の 1 行で起きています（TPM_LAUNCH・TPM_LAUNCH_FRESH）。roster start で起こし直してください']);
+    expect(legacyEnvNotice({ TPM_LAUNCH: 'x', TPM_LAUNCH_FRESH: '1' })).toEqual(['この TPM メンバーは、道具の名を替える前の roster start の 1 行で起きています（TPM_LAUNCH・TPM_LAUNCH_FRESH）。roster start で起こし直してください']);
   });
 
   test('古い名が無い・新しい名も在る・コードの名（TPM_TITLE）なら、何も出さない', () => {
@@ -42,9 +42,9 @@ describe('legacyEnvNotice', () => {
 });
 
 describe('assertNoLegacySeat', () => {
-  test('担当の名を古い名だけで持つ居場所（道具の名を替える前に起きた担当）は止める。roster のどの命令も（createContext）', () => {
+  test('メンバーの名を古い名だけで持つ居場所（道具の名を替える前に起きたメンバー）は止める。roster のどの命令も（createContext）', () => {
     const old = { TPM_KEY: 't-x7k2', TPM_ROLE: 'software-engineer' };
-    expect(() => assertNoLegacySeat(old)).toThrow('道具の名を替える前に起きた居場所です（環境変数 TPM_KEY・TPM_ROLE。roster は古い名を読みません）。この居場所を閉じ、TPM 担当が起こし直してください（命令の頭に手で付けたなら、ROSTER_KEY・ROSTER_ROLE に替える）');
+    expect(() => assertNoLegacySeat(old)).toThrow('道具の名を替える前に起きた居場所です（環境変数 TPM_KEY・TPM_ROLE。roster は古い名を読みません）。この居場所を閉じ、TPM メンバーが起こし直してください（命令の頭に手で付けたなら、ROSTER_KEY・ROSTER_ROLE に替える）');
     expect(() => createContext(old)).toThrow(/道具の名を替える前に起きた居場所です/);
   });
 

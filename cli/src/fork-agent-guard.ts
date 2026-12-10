@@ -1,9 +1,9 @@
-// fork の skill（context: fork・agent: <種類>）が、担当の知らない agent type を指した時に、Claude Code が知らせずに
-// general-purpose（親の model。担当なら Opus）で動かすのを止める（台帳 #956。t-pb7b）。
-// 新しく足した agent type と直した skill の本文は、動いている担当が読み直すまで効かない。その間に呼ぶと、agent type ごとの guard
+// fork の skill（context: fork・agent: <種類>）が、メンバーの知らない agent type を指した時に、Claude Code が知らせずに
+// general-purpose（親の model。メンバーなら Opus）で動かすのを止める（台帳 #956。t-pb7b）。
+// 新しく足した agent type と直した skill の本文は、動いているメンバーが読み直すまで効かない。その間に呼ぶと、agent type ごとの guard
 // （agent_type で見分ける）も効かず、高い model で動く。
 // 見る所: subagent の中の shell の命令（Bash・Monitor の PreToolUse）。subagent の写しの初めの入力の「Base directory for this skill: <folder>」から
-// 呼んだ skill を引き、その SKILL.md の agent と、hook の入力の agent_type を比べる。違えば命令を止め、担当へ返す字を渡す。
+// 呼んだ skill を引き、その SKILL.md の agent と、hook の入力の agent_type を比べる。違えば命令を止め、メンバーへ返す字を渡す。
 // 写し・skill が読めない時は通す（止める訳が分からない物を止めない）。
 import { closeSync, existsSync, openSync, readFileSync, readSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
@@ -102,6 +102,6 @@ export function judgeForkAgent(stdin: string): Verdict {
   const skill = basename(dir);
   return {
     allow: false,
-    reason: `skill ${skill} は agent type ${want} で動くはずが、この担当はまだ ${want} を知らないので ${type}（親の model）で動いている（台帳 #956）。命令を打たずに、呼んだ担当へ次の 1 行だけを返して終わる: 「skill ${skill} の agent type ${want} が、この担当にまだ読み込まれていない。${type} で動いたので止めた。少し待ってから呼び直すか、担当を起こし直す」`,
+    reason: `skill ${skill} は agent type ${want} で動くはずが、このメンバーはまだ ${want} を知らないので ${type}（親の model）で動いている（台帳 #956）。命令を打たずに、呼んだメンバーへ次の 1 行だけを返して終わる: 「skill ${skill} の agent type ${want} が、このメンバーにまだ読み込まれていない。${type} で動いたので止めた。少し待ってから呼び直すか、メンバーを起こし直す」`,
   };
 }

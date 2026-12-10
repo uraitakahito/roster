@@ -1,6 +1,6 @@
 // runner が付かずに取り消された job（GitHub の側の容量不足）を見分けて、その job だけを流し直す（AI-79）。model を使わない。
 // GitHub は、hosted の runner を取れない job を、15 分ほど待たせた後に取り消す（step 0・runner の名が空）。試験の揺れでなく外の障害なので、
-// 見張り（roster watch pr・main・tag と roster ship）が、担当の手を待たずに 2 度まで流し直す。台帳に書くのは commands/watch.ts。
+// 見張り（roster watch pr・main・tag と roster ship）が、メンバーの手を待たずに 2 度まで流し直す。台帳に書くのは commands/watch.ts。
 // ここは GitHub を読んで判じ、流し直しを打つだけ。
 import type { Exec } from './exec.ts';
 import { jobRefOf } from './flaky.ts';
@@ -123,7 +123,7 @@ function apart(before: number | undefined, after: number | undefined): boolean {
  * runner の付かないまま取り消された今の job（試み last）から、前の試みへたどり、今の 1 続きの中で取り消された数を数える（AI-80）。
  * - 今の試みが EPISODE_GAP_MS より前に終わっていたら（誰も続けて流し直していない）、今の試みを新しい続きの初めとして 1。
  * - 試みと前の試みの間（前の終わりから次の作りまで）が EPISODE_GAP_MS を越えたら、そこで止める。前の試みは、この続きを起こした取り消しなので数えてから止める。
- * - 前の試みのこの job が、付かない取り消しでない（本当の落ち・人の取り消し・通った）か、試みに無ければ、数えずに止める（続きの切れ目。担当の手の流し直しは別に数える。review-1 の指摘 1）。
+ * - 前の試みのこの job が、付かない取り消しでない（本当の落ち・人の取り消し・通った）か、試みに無ければ、数えずに止める（続きの切れ目。メンバーの手の流し直しは別に数える。review-1 の指摘 1）。
  * - 前の試み（その一覧か、その job の annotation）を読めない（GitHub が一時応えない）時は、付かない取り消しとして数えてたどり続ける。時刻も無いとみなし、その次の 1 度は間を測らない（流し直しが増える方へ倒さない。review-2 の指摘 1）。
  * - 止めた所より前の試みは GitHub に聞かない。時刻は job の created_at（流し直しで作られた時）と completed_at（取り消された時）。
  */

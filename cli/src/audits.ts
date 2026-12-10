@@ -4,8 +4,8 @@
 import type { Context } from './context.ts';
 
 /**
- * 記録の 1 行。start は担当を起こした、fresh は新しい文脈になった（担当を起こした・/clear した。hook が書く）、begin は監査を始めた、
- * report は Product Manager へ報告した、decided は Product Manager の決定を TPM 担当に渡した、page-deleted は Auditor の置いたページを消した。
+ * 記録の 1 行。start はメンバーを起こした、fresh は新しい文脈になった（メンバーを起こした・/clear した。hook が書く）、begin は監査を始めた、
+ * report は Product Manager へ報告した、decided は Product Manager の決定を TPM メンバーに渡した、page-deleted は Auditor の置いたページを消した。
  */
 export type AuditEvent =
   | { kind: 'start', at: string, address: string }
@@ -55,7 +55,7 @@ export const daysSince = (at: string, now: Date): number => Math.max(0, Math.flo
 export const AUDIT_DAYS = 7;
 
 /**
- * TPM 担当の名簿の終わりに出す「前の監査」の 1 行。Auditor を 1 度も起こしていない project では出さない。
+ * TPM メンバーの名簿の終わりに出す「前の監査」の 1 行。Auditor を 1 度も起こしていない project では出さない。
  * 出すだけで、何も起こさない（監査を始めるのは、いつも Product Manager）。
  */
 export function lastAuditLine(ctx: Context): string[] {

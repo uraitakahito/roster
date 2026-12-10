@@ -64,7 +64,7 @@ const compact = (at: string): string => `${JSON.stringify({ type: 'system', subt
 const startInput = (source: string, sid: string, transcript: string): string =>
   JSON.stringify({ hook_event_name: 'SessionStart', session_id: sid, source, transcript_path: transcript, cwd: '/w' });
 
-/** castlist を設定した世界で、TPM 担当の登場と、担当 1 人の assign と登場までを済ませる。置き場は一時の folder。 */
+/** castlist を設定した世界で、TPM メンバーの登場と、メンバー 1 人の assign と登場までを済ませる。置き場は一時の folder。 */
 async function launched(): Promise<{ tpm: Context, se: Context, project: string, transcript: string }> {
   const config = mkdtempSync(join(tmpdir(), 'roster-gaps-'));
   temps.push(config);
@@ -306,7 +306,7 @@ describe('送り足し（roster castlist interval-backfill）', () => {
     expect(r.status).toBe(0);
     expect(r.counts.send).toEqual({ miss: 1, hit: 1 });
     expect(r.counts.skipped).toEqual({ short: 1, copied: 0, old: 0 });
-    // TPM 担当の写しは在らない（見つからないアクター）。
+    // TPM メンバーの写しは在らない（見つからないセッション）。
     expect(r.counts.actors).toEqual({ read: 1, missing: 1, locked: 0 });
     expect(r.counts.files).toEqual({ read: 1, bordered: 1 });
     expect(r.lines.at(-1)).toContain('dry-run なので送っていない（送る物 2 件');

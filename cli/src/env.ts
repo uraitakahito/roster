@@ -1,6 +1,6 @@
 // roster が読み書きする環境変数。名は `ROSTER_<名>`。
 // 道具の名を替える前の古い名 `TPM_<名>` は読まない（t-6ydg で替え、t-cmf2 で読むのをやめた）。
-// 残っていれば: 担当の居場所の名（SEAT_ENV）は止める（assertNoLegacySeat）。そのほかは TPM 担当の roster hello が知らせる（legacyEnvNotice）。
+// 残っていれば: メンバーの居場所の名（SEAT_ENV）は止める（assertNoLegacySeat）。そのほかは TPM メンバーの roster hello が知らせる（legacyEnvNotice）。
 import { TpmError } from './skill-sets.ts';
 
 /** roster の環境変数の名（頭の `ROSTER_` を除いた所）。 */
@@ -55,7 +55,7 @@ export function withEnv(env: NodeJS.ProcessEnv, values: Partial<Record<EnvName, 
 /** 古い名（`TPM_KEY` など）。 */
 const legacyName = (name: EnvName): string => `TPM_${name}`;
 
-/** roster が担当の居場所に渡す名（どの project の・どの状態の folder の・どの担当か）。 */
+/** roster がメンバーの居場所に渡す名（どの project の・どの状態の folder の・どのメンバーか）。 */
 const SEAT_ENV = ['PROJECT', 'STATE', 'KEY', 'ROLE'] as const satisfies readonly EnvName[];
 
 /** 利用者が書く名（profile・1 回だけの前置き）。 */
@@ -69,33 +69,33 @@ const legacyOnly = (env: NodeJS.ProcessEnv, names: readonly EnvName[]): EnvName[
   names.filter(name => env[legacyName(name)] !== undefined && env[envName(name)] === undefined);
 
 /**
- * 道具の名を替える前に起きた担当の居場所（担当の名を古い名だけで持つ）なら止める。
- * 読まずに進むと、Key の無い者、つまり TPM 担当として動き、担当の守り（guard など）が外れ、TPM 担当の宛先を書き替えるため。
+ * 道具の名を替える前に起きたメンバーの居場所（メンバーの名を古い名だけで持つ）なら止める。
+ * 読まずに進むと、Key の無い者、つまり TPM メンバーとして動き、メンバーの守り（guard など）が外れ、TPM メンバーの宛先を書き替えるため。
  */
 export function assertNoLegacySeat(env: NodeJS.ProcessEnv): void {
   const names = legacyOnly(env, SEAT_ENV);
   if (names.length === 0) return;
-  throw new TpmError(`道具の名を替える前に起きた居場所です（環境変数 ${names.map(legacyName).join('・')}。roster は古い名を読みません）。この居場所を閉じ、TPM 担当が起こし直してください（命令の頭に手で付けたなら、${names.map(envName).join('・')} に替える）`);
+  throw new TpmError(`道具の名を替える前に起きた居場所です（環境変数 ${names.map(legacyName).join('・')}。roster は古い名を読みません）。この居場所を閉じ、TPM メンバーが起こし直してください（命令の頭に手で付けたなら、${names.map(envName).join('・')} に替える）`);
 }
 
 /**
- * 古い名が env に残っていれば、知らせる行（0〜2 行）。TPM 担当の roster hello が出す（t-6ydg の confirm-1 の決定: 読まずに知らせる）。
- * 利用者が書く名は、新しい名に替える。起こしの印は、古い roster start の 1 行で起きた TPM 担当の物なので、起こし直す。
+ * 古い名が env に残っていれば、知らせる行（0〜2 行）。TPM メンバーの roster hello が出す（t-6ydg の confirm-1 の決定: 読まずに知らせる）。
+ * 利用者が書く名は、新しい名に替える。起こしの印は、古い roster start の 1 行で起きた TPM メンバーの物なので、起こし直す。
  */
 export function legacyEnvNotice(env: NodeJS.ProcessEnv): string[] {
   const user = legacyOnly(env, USER_ENV);
   const launch = legacyOnly(env, LAUNCH_ENV);
   return [
     ...(user.length === 0 ? [] : [`環境変数の古い名は読みません。新しい名に替えてください: ${user.map(name => `${legacyName(name)} → ${envName(name)}`).join('・')}`]),
-    ...(launch.length === 0 ? [] : [`この TPM 担当は、道具の名を替える前の roster start の 1 行で起きています（${launch.map(legacyName).join('・')}）。roster start で起こし直してください`]),
+    ...(launch.length === 0 ? [] : [`この TPM メンバーは、道具の名を替える前の roster start の 1 行で起きています（${launch.map(legacyName).join('・')}）。roster start で起こし直してください`]),
   ];
 }
 
-/** env から roster の環境変数をみな抜いた物（試験が起こす roster に、試験を流す担当の居場所の物を渡さないため）。 */
+/** env から roster の環境変数をみな抜いた物（試験が起こす roster に、試験を流すメンバーの居場所の物を渡さないため）。 */
 export const withoutRosterEnv = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv => withEnv(env, Object.fromEntries(ENV_NAMES.map(name => [name, undefined])));
 
 /**
- * roster が、castlist・pagetray とその CLI に頼む言語（AI-48）。roster の出す文と担当が読む誤りの文は日本語なので、いつも日本語。
- * 頼みの頭（clients.ts の askingJapanese の Accept-Language）と、担当に渡す環境変数（PAGETRAY_LANG）に使う。
+ * roster が、castlist・pagetray とその CLI に頼む言語（AI-48）。roster の出す文とメンバーが読む誤りの文は日本語なので、いつも日本語。
+ * 頼みの頭（clients.ts の askingJapanese の Accept-Language）と、メンバーに渡す環境変数（PAGETRAY_LANG）に使う。
  */
 export const ASK_LANGUAGE = 'ja';

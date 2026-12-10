@@ -1,7 +1,7 @@
-// アクターの API リクエストの「リクエストの間隔と cache（request interval）」を、session の記録（写し。JSONL）から数える、純な関数（AI-75）。
+// セッションの API リクエストの「リクエストの間隔と cache（request interval）」を、session の記録（写し。JSONL）から数える、純な関数（AI-75）。
 // file・型・欄の名（cache-gaps.ts・GapRow・gapMs）は、roster の控えの名と揃えて castlist 4.0.0 の改名の前の名のまま残す（t-wbzy の plan-4 の 4.）。
 //
-// castlist のリクエストの間隔と cache の表（PutRequestInterval。castlist 4.0.0 から。3.2.0〜3.3 は PutCacheGap）へ送る行を作る。1 行は、アクター 1 つの、API リクエスト 1 つ:
+// castlist のリクエストの間隔と cache の表（PutRequestInterval。castlist 4.0.0 から。3.2.0〜3.3 は PutCacheGap）へ送る行を作る。1 行は、セッション 1 つの、API リクエスト 1 つ:
 // 同じ写し（本会話の file か、subagent の file 1 つ）の中の、同じ model の 1 つ前のリクエストからの間隔と、prompt cache を読めたか。
 // - 間隔: cache は model ごとなので、すぐ前のリクエストが別の model でも、同じ model のもっと前のリクエストから間隔を取る。
 // - 文脈の大きさ: 1 つ前のリクエストの 読み + 書き（5 分・1 時間）のトークン。
@@ -33,7 +33,7 @@ export interface LastRequest {
 export type FileLast = Record<string, LastRequest>;
 
 /**
- * castlist のリクエストの間隔と cache の表の 1 行（送り手の id は `g-<応答の id>`。アクター・送った時刻は送る側が付ける）。
+ * castlist のリクエストの間隔と cache の表の 1 行（送り手の id は `g-<応答の id>`。セッション・送った時刻は送る側が付ける）。
  * 控えに積むのもこの形（gapMs は API の intervalMs。送る時に写す）。
  */
 export interface GapRow {

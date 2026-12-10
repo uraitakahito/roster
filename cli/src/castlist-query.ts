@@ -1,4 +1,4 @@
-// castlist を読む操作（1 つのアクター・線・監査の検索）を、生成した client で送る（AI-36）。
+// castlist を読む操作（1 つのセッション・線・監査の検索）を、生成した client で送る（AI-36）。
 // 引数は前の API（castlist 0.x）の名で受け、新しい名と型に直す（時刻は Date にして UTC で送る・limit は maxResults・after は nextToken）。
 // 生成した client は形の決まりの一部しか見ないので、前の castlist が断った引数（知らない名・読めない時刻・範囲の外の数）は、送らずに前と同じ訳で断る（400）。
 // 答えは前の API の形（欄の名は snake_case・無い値は null・頁の印は next）にする。呼ぶ側（castlist-read.ts など）は替えない。
@@ -66,7 +66,7 @@ export function isTime(value: string): boolean {
   return hour <= 23 && minute <= 59 && second <= 59 && offsetHour <= 23 && offsetMinute <= 59;
 }
 
-/** castlist のアクターの id の形（ai.common#ActorId。小文字の UUID）。新しい API は、この形でない id を 400 で断る。 */
+/** castlist のセッションの id の形（ai.common#ActorId。小文字の UUID）。新しい API は、この形でない id を 400 で断る。 */
 export const ACTOR_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /** 前の API の引数を、新しい API の入力にする。前の castlist が断る物は、その訳（前の castlist と同じ字）。 */
@@ -110,13 +110,13 @@ const snake = (value: unknown): unknown => toSnake(value, ['labels', 'detail']);
 /** 前の API で null の欄（新しい API は欄ごと無い）を null で埋める。 */
 const withNulls = (row: unknown, names: string[]): Record<string, unknown> => ({ ...Object.fromEntries(names.map(n => [n, null])), ...row as Record<string, unknown> });
 
-/** アクターの一覧の 1 行（ListActors の行と、線の点）。 */
+/** セッションの一覧の 1 行（ListActors の行と、線の点）。 */
 const actorRow = (row: unknown): Record<string, unknown> => withNulls(snake(row), ['first_entered_at', 'last_exited_at', 'last_exit_type', 'model', 'effort']);
 
 /** 設定の 1 行。送り手の id（登録の時に頼んだ物には無い）は、前の API と同じく null で埋める。 */
 const settingRow = (row: unknown): Record<string, unknown> => withNulls(snake(row), ['id']);
 
-/** 1 つのアクター（GetActor）。 */
+/** 1 つのセッション（GetActor）。 */
 function actorOf(out: Castlist.GetActorCommandOutput): Record<string, unknown> {
   const body = withNulls(snake(out), ['current_settings']);
   return { ...body, state: withNulls(body.state, ['presence', 'entered_at', 'exited_at']) };
@@ -132,7 +132,7 @@ const pageOf = (items: string, rows: unknown[], asOf: Date | undefined, next: st
 export async function query(ctx: Sender, url: string, q: Query): Promise<Reply> {
   const params = 'params' in q ? q.params ?? [] : [];
   // 新しい API は ActorId の形でない id を 400 で断る。前の castlist は、無い id として 404（道の id）か空の答え（絞り）を返すので、それに合わせて送らない。
-  if ('id' in q && !ACTOR_ID.test(q.id)) return { kind: 'refused', code: 404, error: 'そのアクターは無い' };
+  if ('id' in q && !ACTOR_ID.test(q.id)) return { kind: 'refused', code: 404, error: 'そのセッションは無い' };
   const filter = q.op === 'ListEvents' ? 'actor' : q.op === 'ListActors' ? 'launched_by' : undefined;
   if (filter !== undefined && params.some(([name, value]) => name === filter && value !== undefined && !ACTOR_ID.test(value))) {
     const items = q.op === 'ListEvents' ? 'events' : 'actors';
@@ -158,8 +158,8 @@ export async function query(ctx: Sender, url: string, q: Query): Promise<Reply> 
 }
 
 /**
- * 1 つのアクターの model と effort（前の API の settings の答えの形）。at が無ければ ListActorSettings で全部、あれば GetActorSettingAt でその時の 1 行。
- * 新しい API の行にはアクターの名が無い（前の API の行には actor_name がある）ので、先に GetActor で名を引いて足す（無いアクターの 404 も、ここで返る）。
+ * 1 つのセッションの model と effort（前の API の settings の答えの形）。at が無ければ ListActorSettings で全部、あれば GetActorSettingAt でその時の 1 行。
+ * 新しい API の行にはセッションの名が無い（前の API の行には actor_name がある）ので、先に GetActor で名を引いて足す（無いセッションの 404 も、ここで返る）。
  */
 async function actorSettings(ctx: Sender, url: string, id: string, at: Date | undefined): Promise<Reply> {
   const actor = await viaNext(ctx, url, (client, api, options) => client.send(new api.GetActorCommand({ actorId: id }), options), out => out.name);

@@ -16,7 +16,7 @@ import { ALL, claim, down, left, natsWorld, patched, FROM_TPM } from './mail-hel
 const ask = { text: '案 A と B で迷う', waitingFor: '案' };
 type W = World & { se: Context };
 
-/** 担当が名乗っている世界。hook は、命令とは別の process（別の口）で動く。 */
+/** メンバーが名乗っている世界。hook は、命令とは別の process（別の口）で動く。 */
 async function seated(): Promise<W & { hook: () => Context }> {
   const w = await natsWorld();
   claim(w, w.se, 200);
@@ -119,7 +119,7 @@ describe('検査が止めた後に渡す（roster mail gate）', () => {
 
   test('subagent の中では、何もしない', async () => {
     const w = await seated();
-    await notify(w.tpm, 't-x7k2', { text: '担当に渡す物' });
+    await notify(w.tpm, 't-x7k2', { text: 'メンバーに渡す物' });
     await expect(askTpm(w.se, ask)).rejects.toThrow(/まだ渡っていない/);
     const input = JSON.stringify({ session_id: 's-200', agent_id: 'agent-1', agent_type: 'general-purpose' });
     expect(await mailGate(w.hook(), input)).toBeUndefined();
@@ -529,7 +529,7 @@ describe('軽い待ち方の段（roster mail wait --arm・--check。cli/bin/ros
   });
 });
 
-describe('担当が Bash を使う時に、残っている待つ命令を止める（roster guard）', () => {
+describe('メンバーが Bash を使う時に、残っている待つ命令を止める（roster guard）', () => {
   const bash = (extra: Record<string, unknown> = {}): string => JSON.stringify({ tool_name: 'Bash', tool_input: { command: 'ls' }, ...extra });
 
   test('待つ命令が残っていれば止めて、印を消す（作業の途中に起こさせない）。命令は通す', async () => {
@@ -541,7 +541,7 @@ describe('担当が Bash を使う時に、残っている待つ命令を止め�
     expect(w.se.state.read(waiterFile('t-x7k2'))).toBeUndefined();
   });
 
-  test('subagent の Bash では止めない（担当は、手を止めて待っていることがある）。印が無ければ何もしない', async () => {
+  test('subagent の Bash では止めない（メンバーは、手を止めて待っていることがある）。印が無ければ何もしない', async () => {
     const w = await seated();
     settleWaiter(w.hook(), bash());
     expect(w.procs.stopped).toEqual([]);

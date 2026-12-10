@@ -257,7 +257,7 @@ export function mailroomContract(name: string, bench: () => Bench | Promise<Benc
     }, slow);
 
     test('上限を超えた物は、引いて片付けるまで、読む方には出る（数には出ない）', async () => {
-      // 送る前の検査は、読めても数が 0 の物では止めない（片付けるのは TPM 担当の命令）。
+      // 送る前の検査は、読めても数が 0 の物では止めない（片付けるのは TPM メンバーの命令）。
       const b = await bench();
       const x = b.open();
       const y = b.open();

@@ -37,7 +37,7 @@ describe('見た時刻の口（古い行）', () => {
     expect(seen(sent('sent-only', '11:00:00'))).toEqual({ at: T('11:00:00'), by: 'assumed' });
   });
 
-  test('どの記録にも無い行: 検査用（live）は送った時刻に倒す（受け手の担当は、もう残っていない）。記録用は分からない（倒さない）。手元の渡した記録は見ない', () => {
+  test('どの記録にも無い行: 検査用（live）は送った時刻に倒す（受け手のメンバーは、もう残っていない）。記録用は分からない（倒さない）。手元の渡した記録は見ない', () => {
     const w = world();
     expect(seenTimes(w.tpm, { live: true })(sent('gone', '12:00:00'))).toEqual({ at: T('12:00:00'), by: 'assumed' });
     expect(seenTimes(w.tpm, { live: false })(sent('gone', '12:00:00'))).toBeUndefined();
@@ -49,7 +49,7 @@ describe('見た時刻の口（古い行）', () => {
     expect(seenTimes(w.tpm, { live: false })(sent('gone', '12:00:00'))).toEqual({ at: T('12:00:30'), by: 'shown' });
   });
 
-  test('届け違いで返した物（returned.jsonl）は、配られていても・見せていても、まだ見ていない（宛先の担当は見ていない。t-4q2b）', () => {
+  test('届け違いで返した物（returned.jsonl）は、配られていても・見せていても、まだ見ていない（宛先のメンバーは見ていない。t-4q2b）', () => {
     const w = world();
     w.tpm.state.append('deliveries.jsonl', { id: 'r', deliveredAt: T('12:00:05'), readAt: T('12:00:06') } satisfies MessageTrace);
     w.tpm.state.write(shownFile('file:1'), [{ id: 'r', at: T('12:00:07') }]);

@@ -13,7 +13,7 @@ const JOB7 = 'https://github.com/o/r/actions/runs/42/job/7';
 const JOB8 = 'https://github.com/o/r/actions/runs/43/job/8';
 const T = (s: string): string => `2026-12-05T03:00:00.1234567Z ${s}`;
 
-/** 命令の字（gh の後ろ）から答えを引く担当。長い鍵から先に当てる。打った命令も控える。 */
+/** 命令の字（gh の後ろ）から答えを引くメンバー。長い鍵から先に当てる。打った命令も控える。 */
 function seat(answers: Record<string, ExecResult>) {
   const asked: string[] = [];
   const keys = Object.keys(answers).sort((a, b) => b.length - a.length);

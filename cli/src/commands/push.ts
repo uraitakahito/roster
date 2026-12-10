@@ -1,6 +1,6 @@
 // roster push: repo に宣言した確かめ（push の前に流す物）をみな流し、みな通った時だけ、確かめた commit を push する（t-fcp8。監査 audit-2 の R15）。
 // 確かめの一覧は、push する commit の .claude/roles/config.jsonc の push の欄から読む（t-f73c。一覧を足す PR・新しい repo の初めの PR も、その一覧で確かめて push できる）。
-// branch が一覧に加えた変更（消した・変えた・足した）は、main と分かれた所（merge-base）の一覧と比べて毎回出し、記録に残す。消す・変えるのを見るのは PR のレビュー（担当は必ず頼む。t-f73c の confirm-1）。
+// branch が一覧に加えた変更（消した・変えた・足した）は、main と分かれた所（merge-base）の一覧と比べて毎回出し、記録に残す。消す・変えるのを見るのは PR のレビュー（メンバーは必ず頼む。t-f73c の confirm-1）。
 // push の先は、いつも手元の branch と同じ名（upstream では決めない。origin/main から切った branch は origin/main を追うため。review-3 の指摘 1）。
 // path では選ばず、宣言した確かめを毎回みな流す（4 repo の主な CI は、どれも pull_request に paths が無い）。
 // 確かめは shell を通さずに語の並びで打つ（; や pipe で終了コードが隠れる形を、設定の中にも作らない）。
@@ -47,7 +47,7 @@ export interface PushOptions {
 export interface PushResult {
   code: number
   lines: string[]
-  /** pushes.jsonl に書いた記録（書いた時だけ。読み直さずに、たまに落ちる試験を探す所へ渡す。ほかの担当の push の行と取り違えないため）。 */
+  /** pushes.jsonl に書いた記録（書いた時だけ。読み直さずに、たまに落ちる試験を探す所へ渡す。ほかのメンバーの push の行と取り違えないため）。 */
   record?: PushRecord
 }
 
@@ -139,7 +139,7 @@ const GIT_ERROR_LINES = 20;
 const GIT_ERROR_RECORD_LINES = 200;
 /**
  * git push が、訳の分かる断り（rejected・declined）でなく落ちた時に、打ち直す前に待つ長さ（ミリ秒）。
- * 同じ GitHub の repo へ別の担当が 1〜2 秒の内に push した時に 1 度落ちた（台帳 #1014・#1038。AI-74）ので、その push が終わるのを待つ。
+ * 同じ GitHub の repo へ別のメンバーが 1〜2 秒の内に push した時に 1 度落ちた（台帳 #1014・#1038。AI-74）ので、その push が終わるのを待つ。
  */
 export const PUSH_RETRY_DELAY_MS = 5000;
 
@@ -552,7 +552,7 @@ export function push(ctx: Context, options: PushOptions): PushResult {
   }
   if (checks === undefined && options.noChecks === undefined) {
     const untracked = existsSync(join(root, CONFIG_PATH)) && git(ctx, root, ['ls-files', '--error-unmatch', CONFIG_PATH]).status !== 0;
-    return refuse(target, `この repo（${repo}）の push する commit（${sha.slice(0, 7)}）の設定に、push の前に流す確かめ（push の欄）が無い。${untracked ? `${CONFIG_PATH} は作業の木に在るが git に入っていない（git add して commit してから打つ）。` : ''}宣言を足すか、--no-checks "<訳>" を付けて打つ（担当は、自分で付けずに roster ask tpm で聞く）`, sha, diff);
+    return refuse(target, `この repo（${repo}）の push する commit（${sha.slice(0, 7)}）の設定に、push の前に流す確かめ（push の欄）が無い。${untracked ? `${CONFIG_PATH} は作業の木に在るが git に入っていない（git add して commit してから打つ）。` : ''}宣言を足すか、--no-checks "<訳>" を付けて打つ（メンバーは、自分で付けずに roster ask tpm で聞く）`, sha, diff);
   }
   if (checks !== undefined && options.noChecks !== undefined) {
     return refuse(target, 'この repo には確かめの宣言があるので、--no-checks は受けない（確かめを外す道にしない）', sha, diff);
@@ -582,7 +582,7 @@ export function push(ctx: Context, options: PushOptions): PushResult {
     }
   }
 
-  // 確かめを裏で流す間に、担当が commit を足しうる。確かめた commit と木のままかを、もう 1 度見る。
+  // 確かめを裏で流す間に、メンバーが commit を足しうる。確かめた commit と木のままかを、もう 1 度見る。
   if (gitLine(ctx, root, ['rev-parse', 'HEAD']) !== sha || trackedChanges(ctx, root) !== '') {
     return finish({ repo, target, sha, checks: results.map(brief), code: PUSH_EXIT.error, result: 'refused', reason: '確かめの間に HEAD か追われた file が動いた', ...configDiff }, [...lines, '断った: 確かめを流す間に HEAD か追われている file が動いた（確かめた物と push する物が食い違う）。もう 1 度 roster push']);
   }

@@ -152,7 +152,7 @@ describe('roster guard（hook の命令。t-3sew）', () => {
 });
 
 describe('読み飛ばした folder の警告（t-3sew）', () => {
-  test('roster hello（TPM 担当と担当）と roster infra list の頭に出す。名乗りは止めない', async () => {
+  test('roster hello（TPM メンバーとメンバー）と roster infra list の頭に出す。名乗りは止めない', async () => {
     const w = world({ folders: ['docs'] });
     const warning = `⚠ ${w.project}/.claude/roles/config.jsonc の folders に書いた docs に、設定がありません（${w.project}/docs/.claude/roles/config.jsonc）。宣言なしとして読み飛ばしています。設定を入れるか、folders から外してください`;
     expect(await hello(w.tpm)).toContain(warning);

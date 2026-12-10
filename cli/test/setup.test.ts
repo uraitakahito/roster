@@ -180,10 +180,10 @@ describe('roster setup: 今の機械（みな在って動いている）', () =>
     expect(changes(w)).toEqual([]);
   });
 
-  test('止めた手が infra.jsonl の最後なら、止めた時刻と担当を注に添える（後で起こした物・落ちた手は見ない）', async () => {
+  test('止めた手が infra.jsonl の最後なら、止めた時刻とメンバーを注に添える（後で起こした物・落ちた手は見ない）', async () => {
     const { w, ctx } = setupWorld({ ...PRESENT, containers: { ...PRESENT.containers, 'roster-nats': 'stopped', 'pagetray.box': 'stopped', 'callboard': 'stopped' } });
     const at = '2026-12-06T01:23:49.030Z';
-    // callboard: DevOps Engineer 担当が止めたのが最後（注を付ける）。前の版の字の command も読む。
+    // callboard: DevOps Engineer メンバーが止めたのが最後（注を付ける）。前の版の字の command も読む。
     ctx.state.append('infra.jsonl', { at: '2026-12-05T00:00:00.000Z', env: 'callboard', role: 'devops-engineer', key: 'devops', command: 'container start callboard', status: 0 });
     ctx.state.append('infra.jsonl', { at, env: 'callboard', role: 'devops-engineer', key: 'devops', command: ['container', 'stop', 'callboard'], status: 0 });
     // pagetray: 止めた後に起こした（注を付けない）。
@@ -199,7 +199,7 @@ describe('roster setup: 今の機械（みな在って動いている）', () =>
     const callboard = out.indexOf('7. callboard（画面）: 止まっている（起こす）');
     expect(out.slice(callboard + 1, callboard + 3)).toEqual([
       '    setup が打つ: container start callboard',
-      `    注: ${when} に DevOps Engineer 担当が止めた（手入れかもしれない。TPM 担当に聞いてから起こすのがよい）`,
+      `    注: ${when} に DevOps Engineer メンバーが止めた（手入れかもしれない。TPM メンバーに聞いてから起こすのがよい）`,
     ]);
     expect(out.filter(l => l.includes('手入れ'))).toHaveLength(1);
   });
@@ -209,7 +209,7 @@ describe('roster setup: 今の機械（みな在って動いている）', () =>
     const check = setupWorld({ ...PRESENT, containers: { ...PRESENT.containers, callboard: 'stopped' } });
     check.ctx.state.append('infra.jsonl', { at, env: 'callboard', role: 'devops-engineer', key: 'devops', command: ['container', 'stop', 'callboard'], status: 0 });
     const r = await setup(check.ctx, { check: true }, fakes());
-    expect(r.lines).toContain('「注: … が止めた」の付いた物も、y で一緒に起こします。先に TPM 担当に聞いてから打ってください');
+    expect(r.lines).toContain('「注: … が止めた」の付いた物も、y で一緒に起こします。先に TPM メンバーに聞いてから打ってください');
     const run = setupWorld({ ...PRESENT, containers: { ...PRESENT.containers, callboard: 'stopped' } });
     run.ctx.state.append('infra.jsonl', { at, env: 'callboard', role: 'devops-engineer', key: 'devops', command: ['container', 'stop', 'callboard'], status: 0 });
     const f = fakes('');
@@ -226,8 +226,8 @@ describe('roster setup: 今の機械（みな在って動いている）', () =>
     const r = await setup(ctx, { check: true }, fakes());
     expect(r.status).toBe(10);
     const text = w.printed.join('\n');
-    expect(text).toContain('    注: いつか に Product Manager か TPM 担当が止めた（手入れかもしれない。TPM 担当に聞いてから起こすのがよい）');
-    expect(text).toMatch(/ {4}注: \d\d-\d\d \d\d:\d\d に DevOps Engineer 担当が止めた/);
+    expect(text).toContain('    注: いつか に Product Manager か TPM メンバーが止めた（手入れかもしれない。TPM メンバーに聞いてから起こすのがよい）');
+    expect(text).toMatch(/ {4}注: \d\d-\d\d \d\d:\d\d に DevOps Engineer メンバーが止めた/);
   });
 
   test('infra.jsonl に JSON でない行があっても、--check は落ちない', async () => {
@@ -292,7 +292,7 @@ describe('roster setup: 新しい機械', () => {
     const records = infraLines(ctx);
     expect(records.map(l => l.env)).toEqual(['nats', 'nats', 'artifact-shelf', 'artifact-shelf', 'pagetray', 'pagetray', 'callboard']);
     expect(records.every(l => l.via === 'setup' && l.status === 0 && l.role === undefined)).toBe(true);
-    expect(r.lines.at(-1)).toBe('準備ができました。TPM 担当を起こせます（roster start）');
+    expect(r.lines.at(-1)).toBe('準備ができました。TPM メンバーを起こせます（roster start）');
   });
 
   test('--check は作る物があれば 10 で、聞かず・打たない', async () => {
@@ -538,7 +538,7 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
     expect(out.slice(from)).toEqual([
       '版を上げる手順（この命令は上げない。上から順に。打つ前に、手順の頁と CHANGELOG を見る）:',
       '  1. callboard  v3.2.0 → v5.0.0',
-      '     打つ人: DevOps Engineer 担当（container の行の頭に roster infra run callboard -- を付けて打つ。TPM 担当に頼む）',
+      '     打つ人: DevOps Engineer メンバー（container の行の頭に roster infra run callboard -- を付けて打つ。TPM メンバーに頼む）',
       '     手順: https://uraitakahito.github.io/roster/operations/ の「画面のサーバー（callboard）」の「版を上げる」',
       '     取る（digest で名指すので、合わなければ落ちる）:',
       '       container image pull <callboard の image>',
@@ -551,7 +551,7 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
       '       roster setup --check',
       '     通らない時: 前の版（ghcr.io/uraitakahito/callboard:v3.2.0）を image にして、同じ 1 行で起こし直す',
       '  2. castlist  v2.3.1 → v4.0.0',
-      '     打つ人: Product Manager（自分の端末で打つ。担当は打てない）',
+      '     打つ人: Product Manager（自分の端末で打つ。メンバーは打てない）',
       '     手順: https://uraitakahito.github.io/castlist/run.html の「版を上げる」',
       '     先に: callboard を v4.1.0 以上・hexascope を v0.20.0 以上にしてから（3.0.0 は使用量の前の名を外す）。callboard は上の 1',
       '       hexascope は roster setup が見ない。今の版は curl -s http://127.0.0.1:8804/healthz の version で見る',
@@ -573,7 +573,7 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
       '       dig +short @192.168.64.1 castlist.box',
       '     確かめる:',
       '       roster setup --check',
-      '     通ったら直後に: hexascope を v0.29.0 と新しい設定（HEXASCOPE_SOURCES・HEXASCOPE_SOURCE_HOSTS の名を request-intervals に替え、HEXASCOPE_SOURCE_ALIASES=castlist-cache=request-intervals を足す）に、castlist の直後に替える（DevOps Engineer 担当に頼む。https://uraitakahito.github.io/roster/operations/ の「使用量を見る画面（hexascope）」。roster setup は hexascope を見ない）',
+      '     通ったら直後に: hexascope を v0.29.0 と新しい設定（HEXASCOPE_SOURCES・HEXASCOPE_SOURCE_HOSTS の名を request-intervals に替え、HEXASCOPE_SOURCE_ALIASES=castlist-cache=request-intervals を足す）に、castlist の直後に替える（DevOps Engineer メンバーに頼む。https://uraitakahito.github.io/roster/operations/ の「使用量を見る画面（hexascope）」。roster setup は hexascope を見ない）',
       `     通らない時: 移行が当たる前なら、前の版（${CASTLIST_REF}）を image にして、同じ 1 行で起こし直す。当たった後は、写し（~/castlist-backup-<日時>.db）から戻す（同じ頁の「バックアップからリストアする」）`,
     ]);
   });
@@ -686,7 +686,7 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
 });
 
 describe('roster setup: 断る（何も作らない）', () => {
-  test('Claude Code の中・担当・端末でない時は断る（--check は通す）', async () => {
+  test('Claude Code の中・メンバー・端末でない時は断る（--check は通す）', async () => {
     for (const env of [{ CLAUDECODE: '1' }, { ROSTER_KEY: 't-x' }, { ROSTER_ROLE: 'software-engineer' }]) {
       const { w, ctx } = setupWorld({ system: 'running', domains: [] }, { env });
       await expect(setup(ctx, { check: false }, fakes()), JSON.stringify(env)).rejects.toThrow(/Product Manager が自分の terminal で打ちます/);
@@ -702,7 +702,7 @@ describe('roster setup: 断る（何も作らない）', () => {
 
   test('castlist の設定が無い folder（project でない folder）では断る', async () => {
     const { w, ctx } = setupWorld(PRESENT, { config: {} });
-    await expect(setup(ctx, { check: false }, fakes())).rejects.toThrow(/TPM 担当を起こす project の folder/);
+    await expect(setup(ctx, { check: false }, fakes())).rejects.toThrow(/TPM メンバーを起こす project の folder/);
     await expect(setup(ctx, { check: true }, fakes())).rejects.toThrow(/castlist の設定がありません/);
     expect(w.calls).toEqual([]);
   });
@@ -788,7 +788,7 @@ describe('roster setup: 設定が宣言した container（段 8。t-cqm7）', ()
     expect(changes(w)).toEqual(['container start hexascope']);
     expect(infraLines(ctx)).toEqual([expect.objectContaining({ env: 'hexascope', via: 'setup', command: ['container', 'start', 'hexascope'], status: 0 })]);
     expect(startedOf({ at: '2026-12-09T00:00:00.000Z', env: 'hexascope', command: ['container', 'start', 'hexascope'], status: 0 })).toBeUndefined();
-    expect(r.lines.at(-1)).toBe('準備ができました。TPM 担当を起こせます（roster start）');
+    expect(r.lines.at(-1)).toBe('準備ができました。TPM メンバーを起こせます（roster start）');
   });
 
   test('authzdesk は宣言の順（Postgres → OpenFGA → authzdesk）に、止まっている物だけを起こす', async () => {
@@ -817,8 +817,8 @@ describe('roster setup: 設定が宣言した container（段 8。t-cqm7）', ()
     const { w, ctx } = declaredWorld({ ...RUNNING, hexascope: 'stopped' });
     ctx.state.append('infra.jsonl', { at: '2026-12-06T01:57:36.213Z', env: 'hexascope', role: 'devops-engineer', key: 'devops', command: ['container', 'stop', 'hexascope'], status: 0 });
     const r = await setup(ctx, { check: true }, fakes());
-    expect(w.printed.some(l => /^ {4}注: hexascope: .+ に DevOps Engineer 担当が止めた（手入れかもしれない/.test(l))).toBe(true);
-    expect(r.lines).toContain('「注: … が止めた」の付いた物も、y で一緒に起こします。先に TPM 担当に聞いてから打ってください');
+    expect(w.printed.some(l => /^ {4}注: hexascope: .+ に DevOps Engineer メンバーが止めた（手入れかもしれない/.test(l))).toBe(true);
+    expect(r.lines).toContain('「注: … が止めた」の付いた物も、y で一緒に起こします。先に TPM メンバーに聞いてから打ってください');
   });
 
   test('healthz が 200 でなければ 1。案内は宣言の docs の「確かめる」で、DNS の案内は出さない', async () => {

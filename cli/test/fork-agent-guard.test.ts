@@ -1,4 +1,4 @@
-// fork の skill が、担当の知らない agent type を指して general-purpose に落ちた時に止める（台帳 #956。t-pb7b）。
+// fork の skill が、メンバーの知らない agent type を指して general-purpose に落ちた時に止める（台帳 #956。t-pb7b）。
 // 写しと skill は一時の folder に作り、hook の入力（agent_id・agent_type・transcript_path）を渡して判じる。
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -33,7 +33,7 @@ function setup(options: { skillAgent?: string, fork?: boolean, agentType: string
 }
 
 describe('fork の skill の agent type（台帳 #956）', () => {
-  test('skill が指す種類と違う種類（general-purpose）で動いていれば止め、担当へ返す字を渡す', () => {
+  test('skill が指す種類と違う種類（general-purpose）で動いていれば止め、メンバーへ返す字を渡す', () => {
     const { stdin } = setup({ agentType: 'general-purpose' });
     const v = judgeForkAgent(stdin);
     expect(v.allow).toBe(false);

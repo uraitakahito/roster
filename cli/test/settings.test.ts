@@ -5,7 +5,7 @@ import { resolveSettings } from '../src/settings.ts';
 const ENV = { ROSTER_MODEL: 'claude-sonnet-5-5', ROSTER_EFFORT: 'high', ROSTER_PERMISSION_MODE: 'acceptEdits' };
 
 describe('resolveSettings', () => {
-  test('何も無ければコードの既定（担当ごと・TPM 担当）', () => {
+  test('何も無ければコードの既定（メンバーごと・TPM メンバー）', () => {
     expect(resolveSettings('devops-engineer', { env: {} })).toEqual(ROLES['devops-engineer'].defaults);
     expect(resolveSettings('tpm', { env: {} })).toEqual(TPM_SETTINGS);
     expect(resolveSettings('auditor', { env: {} })).toEqual({ model: 'claude-fable-5-2', effort: 'high', permissionMode: 'bypassPermissions' });
@@ -17,7 +17,7 @@ describe('resolveSettings', () => {
     expect(resolveSettings('tpm', { env: ENV })).toEqual({ model: 'claude-sonnet-5-5', effort: 'high', permissionMode: 'acceptEdits' });
   });
 
-  test('欄ごとに 旗 > config の担当の欄 > 環境変数 > コードの既定', () => {
+  test('欄ごとに 旗 > config のメンバーの欄 > 環境変数 > コードの既定', () => {
     expect(resolveSettings('software-engineer', {
       flags: { model: 'claude-fable-5-2', effort: undefined },
       config: { model: 'claude-opus-5-5', effort: 'low' },
@@ -38,7 +38,7 @@ describe('resolveSettings の compactWindow（自動の圧縮の窓。t-ytmq）'
     }
   });
 
-  test('旗 > config の担当の欄 > $ROSTER_COMPACT_WINDOW の順', () => {
+  test('旗 > config のメンバーの欄 > $ROSTER_COMPACT_WINDOW の順', () => {
     const env = { ROSTER_COMPACT_WINDOW: '300000' };
     expect(resolveSettings('software-engineer', { flags: { compactWindow: '500000' }, config: { compactWindow: '400000' }, env })).toMatchObject({ compactWindow: '500000' });
     expect(resolveSettings('software-engineer', { flags: { compactWindow: undefined }, config: { compactWindow: '400000' }, env })).toMatchObject({ compactWindow: '400000' });
@@ -61,7 +61,7 @@ describe('resolveSettings の compactWindow（自動の圧縮の窓。t-ytmq）'
     expect(() => resolveSettings('auditor', { env: { ROSTER_COMPACT_WINDOW: value } })).toThrow(`$ROSTER_COMPACT_WINDOW の compactWindow「${value}」は`);
   });
 
-  test('TPM 担当は compactWindow を読まない（旗・環境変数があっても欄を持たず、値も検査しない）', () => {
+  test('TPM メンバーは compactWindow を読まない（旗・環境変数があっても欄を持たず、値も検査しない）', () => {
     expect(resolveSettings('tpm', { env: { ROSTER_COMPACT_WINDOW: '200000' } })).toEqual(TPM_SETTINGS);
     expect(resolveSettings('tpm', { flags: { compactWindow: '200000' }, env: { ROSTER_COMPACT_WINDOW: 'x' } })).toEqual(TPM_SETTINGS);
   });

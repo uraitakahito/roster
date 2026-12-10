@@ -27,10 +27,10 @@ function otherProject(ctx: Context, name: string): State {
   return state;
 }
 
-/** その project の TPM 担当の周り（状態の folder だけ替える）。 */
+/** その project の TPM メンバーの周り（状態の folder だけ替える）。 */
 const tpmOf = (ctx: Context, state: State): Context => ({ ...ctx, state });
 
-/** TPM 担当が名乗った world。 */
+/** TPM メンバーが名乗った world。 */
 async function started(): Promise<World> {
   const w = world();
   await hello(w.tpm, { model: 'claude-opus-5-5', effort: 'medium' });
@@ -145,10 +145,10 @@ describe('roster incident migrate', () => {
     expect(incidentNumber(w.tpm, 'projects-web-capture#1')).toBe(5);
   });
 
-  test('打てるのは TPM 担当・Product Manager・Software Engineer 担当', async () => {
+  test('打てるのは TPM メンバー・Product Manager・Software Engineer メンバー', async () => {
     const { w } = await withLegacy();
     const staff = { ...w.tpm, env: { ...w.tpm.env, ROSTER_KEY: 't-x7k2.staff', ROSTER_ROLE: 'staff-engineer' } };
-    expect(() => migrate(staff)).toThrow(/TPM 担当・Product Manager・Software Engineer 担当です/);
+    expect(() => migrate(staff)).toThrow(/TPM メンバー・Product Manager・Software Engineer メンバーです/);
     const se = { ...w.tpm, env: { ...w.tpm.env, ROSTER_KEY: 't-x7k2', ROSTER_ROLE: 'software-engineer' } };
     expect(migrate(se, { dryRun: true })[0]).toBe(`移す件: 5（${projectName(w.tpm)} 3・-Users-me-projects-web-capture 2）`);
   });
@@ -228,7 +228,7 @@ describe('roster incident migrate --retire（t-jdcu）', () => {
       '古い folder が、移した後に替わっています（古いコードの命令が書いた物。台帳には入っていない）: 増えた 0・替わった 0・無い 1・退けた後に書かれた 1',
       `  無い: ${projectName(w.tpm)}#2（incidents.retired/ にも incidents/ にも無い）`,
       '  退けた後に書かれた: -Users-me-projects-web-capture#1（incidents/ の新しい件。incidents.retired/ の同じ番号の件とは別の物）',
-      '  台帳に入れるかは TPM 担当が決める（roster incident add で書き直すなど）',
+      '  台帳に入れるかは TPM メンバーが決める（roster incident add で書き直すなど）',
     ]);
   });
 
@@ -326,7 +326,7 @@ describe('移した後の見え方と扱い', () => {
     expect(wait(webTpm, 'pm', '画面の操作', { hand: true })[1]).toMatch(/^台帳の件に寄せた（打ち直し。新しい件にしない）: #6 /);
   });
 
-  test('扱いを決めるのは、件の project の TPM 担当か Auditor だけ', async () => {
+  test('扱いを決めるのは、件の project の TPM メンバーか Auditor だけ', async () => {
     const { w, web } = await withLegacy();
     migrate(w.tpm);
     expect(() => incidentDrop(tpmOf(w.tpm, web), ['1'], { why: 'x' })).toThrow(/ほかの project の件です: #1/);

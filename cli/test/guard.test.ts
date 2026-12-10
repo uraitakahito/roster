@@ -270,20 +270,20 @@ describe('touched: 名を書かずに的を選ぶ命令（t-9tac）', () => {
 describe('環境の手続き', () => {
   test.each<[string, string, RoleName | undefined, Approval | undefined, boolean]>([
     ['どの環境にも当たらない', 'git status', 'software-engineer', undefined, true],
-    ['自由は、どの担当も', 'container restart web', 'software-engineer', undefined, true],
-    ['自由は、TPM 担当も', 'container restart web', undefined, undefined, true],
-    ['TPM に相談は、DevOps Engineer 担当だけ', 'wmill sync push', 'devops-engineer', undefined, true],
-    ['TPM に相談を、Software Engineer 担当が打つ', 'wmill sync push', 'software-engineer', undefined, false],
-    ['TPM に相談を、TPM 担当が打つ', 'wmill sync push', undefined, undefined, false],
+    ['自由は、どのメンバーも', 'container restart web', 'software-engineer', undefined, true],
+    ['自由は、TPM メンバーも', 'container restart web', undefined, undefined, true],
+    ['TPM に相談は、DevOps Engineer メンバーだけ', 'wmill sync push', 'devops-engineer', undefined, true],
+    ['TPM に相談を、Software Engineer メンバーが打つ', 'wmill sync push', 'software-engineer', undefined, false],
+    ['TPM に相談を、TPM メンバーが打つ', 'wmill sync push', undefined, undefined, false],
     ['PM の承認が無い', 'aws ecs update-service', 'devops-engineer', undefined, false],
     ['PM の承認の期限の中', 'aws ecs update-service', 'devops-engineer', open, true],
     ['PM の承認が切れた', 'aws ecs update-service', 'devops-engineer', expired, false],
-    ['承認があっても、DevOps Engineer 担当でない', 'aws ecs update-service', 'software-engineer', open, false],
+    ['承認があっても、DevOps Engineer メンバーでない', 'aws ecs update-service', 'software-engineer', open, false],
     ['2 つの環境に触るなら、どちらも満たす', 'container ls && aws s3 ls', 'devops-engineer', undefined, false],
-    ['PM だけを、Software Engineer 担当が打つ', 'container stop castlist', 'software-engineer', undefined, false],
-    ['PM だけを、TPM 担当が打つ', 'container stop castlist', undefined, undefined, false],
-    ['PM だけを、DevOps Engineer 担当が打つ', 'container stop castlist', 'devops-engineer', undefined, false],
-    ['PM だけは、承認があっても DevOps Engineer 担当が打てない', 'container stop castlist', 'devops-engineer', open, false],
+    ['PM だけを、Software Engineer メンバーが打つ', 'container stop castlist', 'software-engineer', undefined, false],
+    ['PM だけを、TPM メンバーが打つ', 'container stop castlist', undefined, undefined, false],
+    ['PM だけを、DevOps Engineer メンバーが打つ', 'container stop castlist', 'devops-engineer', undefined, false],
+    ['PM だけは、承認があっても DevOps Engineer メンバーが打てない', 'container stop castlist', 'devops-engineer', open, false],
     ['PM だけを、Auditor が打つ', 'container stop castlist', 'auditor', undefined, false],
   ])('%s', (_, command, role, approval, allow) => {
     expect(ask(command, role, approval).allow).toBe(allow);
@@ -299,7 +299,7 @@ describe('環境の手続き', () => {
 });
 
 describe('figure-fix の skill が打つ命令（AI-43）', () => {
-  // fork の中の roster は呼んだ担当として動き、guard も効く。書き手になりうる担当で、skill の本文が打つ命令を止めないこと。
+  // fork の中の roster は呼んだメンバーとして動き、guard も効く。書き手になりうるメンバーで、skill の本文が打つ命令を止めないこと。
   test.each<[RoleName | undefined]>([['software-engineer'], ['tech-lead'], ['devops-engineer'], [undefined]])('%s', (role) => {
     for (const command of [
       'roster figure validate /w/figs/flow.json',
@@ -352,7 +352,7 @@ describe('figure-fixer の subagent（t-p9s6）', () => {
     if (!verdict.allow) expect(verdict.reason).toContain('figure-fixer の subagent では');
   });
 
-  test('ほかの subagent・担当の主の会話には効かない', async () => {
+  test('ほかの subagent・メンバーの主の会話には効かない', async () => {
     expect((await guard(seat(world()), hook('cat /w/figs/flow.json'))).allow).toBe(true);
     expect((await guard(seat(world()), hook('cat /w/figs/flow.json', 'general-purpose'))).allow).toBe(true);
     expect(agentTypeOf('not json')).toBeUndefined();
@@ -446,15 +446,15 @@ const hookCommand = (settings: string): string =>
 
 describe('置き場のページを消す curl', () => {
   const url = '\'http://127.0.0.1:8801/api/pages?project=p&key=t-x\'';
-  test('担当が直に送る DELETE は止め、TPM 担当に頼むよう言う', () => {
+  test('メンバーが直に送る DELETE は止め、TPM メンバーに頼むよう言う', () => {
     for (const command of [`curl -sS -X DELETE ${url}`, `curl -XDELETE ${url}`, `curl --request=DELETE ${url}`, `cd /w && curl -s --request DELETE ${url} | jq .`]) {
       const verdict = ask(command, 'software-engineer');
       expect(verdict.allow, command).toBe(false);
-      expect(verdict.allow ? '' : verdict.reason).toContain('TPM 担当だけ');
+      expect(verdict.allow ? '' : verdict.reason).toContain('TPM メンバーだけ');
     }
   });
 
-  test('TPM 担当・置き場の外への DELETE・ほかの要求・ROSTER_RAW=1 は通す', () => {
+  test('TPM メンバー・置き場の外への DELETE・ほかの要求・ROSTER_RAW=1 は通す', () => {
     expect(ask(`curl -X DELETE ${url}`).allow).toBe(true);
     expect(ask('curl -X DELETE https://example.com/x', 'software-engineer').allow).toBe(true);
     expect(ask(`curl -sS ${url}`, 'devops-engineer').allow).toBe(true);
@@ -467,7 +467,7 @@ describe('置き場のページを消す curl', () => {
     for (const command of [`curl -sS -X DELETE ${files}`, `curl --request DELETE ${files}`]) {
       const verdict = ask(command, 'software-engineer');
       expect(verdict.allow, command).toBe(false);
-      expect(verdict.allow ? '' : verdict.reason).toContain('TPM 担当だけ');
+      expect(verdict.allow ? '' : verdict.reason).toContain('TPM メンバーだけ');
     }
     expect(ask(`curl -X DELETE ${files}`).allow).toBe(true);
     expect(ask(`curl -sS ${files}`, 'software-engineer').allow).toBe(true);
@@ -476,7 +476,7 @@ describe('置き場のページを消す curl', () => {
 
 describe('置き場の CLI（pagetray）の消す命令', () => {
   const url = 'http://127.0.0.1:8801/p/t-x/plan-1.html';
-  test('担当の page delete と api の DELETE は止め、TPM 担当に頼むよう言う', () => {
+  test('メンバーの page delete と api の DELETE は止め、TPM メンバーに頼むよう言う', () => {
     for (const command of [
       `pagetray page delete ${url} --yes`,
       `pagetray page delete ${url}`,
@@ -500,11 +500,11 @@ describe('置き場の CLI（pagetray）の消す命令', () => {
     ]) {
       const verdict = ask(command, 'software-engineer');
       expect(verdict.allow, command).toBe(false);
-      expect(verdict.allow ? '' : verdict.reason).toContain('TPM 担当だけ');
+      expect(verdict.allow ? '' : verdict.reason).toContain('TPM メンバーだけ');
     }
   });
 
-  test('TPM 担当・読む命令と置く命令・命令でない字・ROSTER_RAW=1 は通す', () => {
+  test('TPM メンバー・読む命令と置く命令・命令でない字・ROSTER_RAW=1 は通す', () => {
     expect(ask(`pagetray page delete ${url} --yes`).allow).toBe(true);
     expect(ask(`artifact-shelf page delete ${url} --yes`).allow).toBe(true);
     for (const command of [
@@ -532,7 +532,7 @@ describe('hook の入力と settings', () => {
     expect(commandOf(JSON.stringify({ tool_name: 'Read', tool_input: { file_path: '/x' } }))).toBeUndefined();
   });
 
-  test('settings は Bash の前に roster guard を呼ぶ hook と、session の始まりと終わりに roster castlist を呼ぶ hook と、メッセージを渡す hook（roster mail …）と、圧縮の後に読み直す物を出す hook と、TPM 担当の返事の言葉を数える hook', () => {
+  test('settings は Bash の前に roster guard を呼ぶ hook と、session の始まりと終わりに roster castlist を呼ぶ hook と、メッセージを渡す hook（roster mail …）と、圧縮の後に読み直す物を出す hook と、TPM メンバーの返事の言葉を数える hook', () => {
     const waiting = { type: 'command', async: true, asyncRewake: true, timeout: 86400, command: '/r/cli/bin/roster mail wait' };
     const gate = [{ matcher: 'Bash', hooks: [{ type: 'command', command: '/r/cli/bin/roster mail gate' }] }];
     expect(JSON.parse(guardSettings('/r/cli/bin/roster'))).toEqual({ hooks: { PreToolUse: [{ matcher: 'Bash|Monitor', hooks: [{ type: 'command', command: '/r/cli/bin/roster guard' }] }], SessionStart: [{ hooks: [{ type: 'command', command: '/r/cli/bin/roster castlist session-start' }, { type: 'command', command: '/r/cli/bin/roster mail claim' }, waiting] }, { matcher: 'compact', hooks: [{ type: 'command', command: '/r/cli/bin/roster after-compact' }] }], SessionEnd: [{ hooks: [{ type: 'command', command: '/r/cli/bin/roster castlist session-end' }, { type: 'command', command: '/r/cli/bin/roster mail release' }] }], PostToolUse: gate, PostToolUseFailure: gate, Stop: [{ hooks: [waiting, { type: 'command', command: '/r/cli/bin/roster reply-language check || true' }] }], UserPromptSubmit: [{ hooks: [{ type: 'command', command: '/r/cli/bin/roster mail prompt' }] }] } });
@@ -577,7 +577,7 @@ describe('hook の入力と settings', () => {
 });
 
 describe('Auditor を起こす命令', () => {
-  test('TPM 担当と担当が道具として打つ roster audit start は止める（ROSTER_RAW=1 も効かない）。ほかの roster audit は通す', () => {
+  test('TPM メンバーとメンバーが道具として打つ roster audit start は止める（ROSTER_RAW=1 も効かない）。ほかの roster audit は通す', () => {
     for (const role of [undefined, 'software-engineer', 'devops-engineer', 'auditor'] as const) {
       expect(ask('roster audit start', role), String(role)).toEqual({ allow: false, reason: expect.stringContaining('Auditor を起こすのは Product Manager です') as string });
     }
@@ -587,7 +587,7 @@ describe('Auditor を起こす命令', () => {
 });
 
 describe('新しい機械の準備の命令（roster setup。t-85wv）', () => {
-  test('どの担当からも止める。包んだ形（前置きの旗の値・script・timeout・xargs・sh -c）も、語のどの位置でも当てて止める', () => {
+  test('どのメンバーからも止める。包んだ形（前置きの旗の値・script・timeout・xargs・sh -c）も、語のどの位置でも当てて止める', () => {
     for (const role of [undefined, 'software-engineer', 'devops-engineer', 'staff-engineer', 'auditor'] as const) {
       expect(ask('roster setup', role), String(role)).toEqual({ allow: false, reason: expect.stringContaining('Product Manager が自分の terminal で打ちます') as string });
     }
@@ -706,7 +706,7 @@ describe('pattern で process に合図を送る命令（台帳 #89・#92）', (
   });
 });
 
-describe('担当の素の git push（t-fcp8。監査 audit-2 の R15）', () => {
+describe('メンバーの素の git push（t-fcp8。監査 audit-2 の R15）', () => {
   const PUSH_HINT = expect.stringContaining('push は roster push で') as string;
   test.each([
     'git push',
@@ -796,7 +796,7 @@ describe('担当の素の git push（t-fcp8。監査 audit-2 の R15）', () => 
     expect(ask(command, 'software-engineer')).toEqual({ allow: true });
   });
 
-  test('役割の無い session（Product Manager の terminal・TPM 担当）の push は、既定の branch を的にしなければ止めない', () => {
+  test('役割の無い session（Product Manager の terminal・TPM メンバー）の push は、既定の branch を的にしなければ止めない', () => {
     expect(ask('git push origin v1.2.3', undefined)).toEqual({ allow: true });
     expect(ask('pnpm run check; git push origin t-x/impl', undefined)).toEqual({ allow: true });
   });
@@ -858,12 +858,12 @@ describe('担当の素の git push（t-fcp8。監査 audit-2 の R15）', () => 
     expect(ask('git push', 'software-engineer')).toEqual({ allow: false, reason: expect.stringContaining('2 git fetch か git push が落ちた（fetch なら確かめは流していない）') as string });
   });
 
-  test('読むだけの担当には、今までの「repo を変えません」が先に当たる', () => {
+  test('読むだけのメンバーには、今までの「repo を変えません」が先に当たる', () => {
     expect(ask('git push', 'staff-engineer')).toEqual({ allow: false, reason: expect.stringContaining('repo を変えません') as string });
   });
 });
 
-/** 役割の有る担当（読むだけの担当の外）。 */
+/** 役割の有るメンバー（読むだけのメンバーの外）。 */
 const SEATS = ['software-engineer', 'tech-lead', 'devops-engineer', 'sustaining-engineer'] as const;
 
 describe('merge の直打ち（t-pq5v の段 3）', () => {
@@ -937,7 +937,7 @@ describe('merge の直打ち（t-pq5v の段 3）', () => {
     'gh api repos/o/r/merge-upstream -f branch=t-x/impl',
     'ROSTER_RAW=1 gh pr merge 1',
     'ROSTER_RAW=1 gh api -X PUT repos/o/r/pulls/1/merge',
-  ])('止める（役割の有る担当・役割の無い session、ROSTER_RAW=1 でも）: %s', (command) => {
+  ])('止める（役割の有るメンバー・役割の無い session、ROSTER_RAW=1 でも）: %s', (command) => {
     for (const role of [...SEATS, undefined]) {
       expect(ask(command, role), role).toEqual({ allow: false, reason: MERGE_HINT });
       expect(ask(`ROSTER_RAW=1 ${command}`, role), role).toEqual({ allow: false, reason: MERGE_HINT });
@@ -977,19 +977,19 @@ describe('merge の直打ち（t-pq5v の段 3）', () => {
     for (const role of [...SEATS, undefined]) expect(ask(command, role), role).toEqual({ allow: true });
   });
 
-  test('読むだけの担当の gh pr merge には、今までの「repo を変えません」が先に当たる', () => {
+  test('読むだけのメンバーの gh pr merge には、今までの「repo を変えません」が先に当たる', () => {
     expect(ask('gh pr merge 1', 'staff-engineer')).toEqual({ allow: false, reason: expect.stringContaining('repo を変えません') as string });
     expect(ask('gh alias set m \'pr merge\'', 'auditor')).toEqual({ allow: false, reason: MERGE_HINT });
   });
 
-  test('止めた訳は、TPM 担当も同じで、Product Manager の terminal は止めないと言う', () => {
-    expect(ask('gh pr merge 1')).toEqual({ allow: false, reason: expect.stringMatching(/担当も TPM 担当も同じ.*ROSTER_RAW=1 でも外れません。Product Manager の terminal（hook が無い）は止めません/) as string });
+  test('止めた訳は、TPM メンバーも同じで、Product Manager の terminal は止めないと言う', () => {
+    expect(ask('gh pr merge 1')).toEqual({ allow: false, reason: expect.stringMatching(/メンバーも TPM メンバーも同じ.*ROSTER_RAW=1 でも外れません。Product Manager の terminal（hook が無い）は止めません/) as string });
   });
 });
 
-describe('役割の有る担当の、判定の守りを外す命令（t-pq5v の段 3）', () => {
+describe('役割の有るメンバーの、判定の守りを外す命令（t-pq5v の段 3）', () => {
   const ALLOW_HINT = expect.stringContaining('roster review allow は、役割の無い session') as string;
-  const SPOOF_HINT = expect.stringContaining('役割と Key は担当の物を使ってください') as string;
+  const SPOOF_HINT = expect.stringContaining('役割と Key はメンバーの物を使ってください') as string;
   test.each([
     'roster review allow 3 --note x',
     'ROSTER_ROLE= roster review allow 3 --note x',
@@ -1004,7 +1004,7 @@ describe('役割の有る担当の、判定の守りを外す命令（t-pq5v の
     for (const role of SEATS) expect(ask(command, role), role).toEqual({ allow: false, reason: ALLOW_HINT });
   });
 
-  test('役割の無い session（TPM 担当）は roster review allow を打てる', () => {
+  test('役割の無い session（TPM メンバー）は roster review allow を打てる', () => {
     expect(ask('roster review allow 3 --note "PM が通した"')).toEqual({ allow: true });
     expect(ask('echo roster review allow 3', 'software-engineer')).toEqual({ allow: true });
   });
@@ -1102,7 +1102,7 @@ describe('役割の有る担当の、判定の守りを外す命令（t-pq5v の
     'node /w/roster/cli/src/cli.ts hello',
     'xargs -n 1 env -u ROSTER_ROLE git status',
     'timeout 60 env -u ROSTER_KEY pnpm test',
-  ])('役割の有る担当でも通す: %s', (command) => {
+  ])('役割の有るメンバーでも通す: %s', (command) => {
     for (const role of SEATS) expect(ask(command, role), role).toEqual({ allow: true });
   });
 
@@ -1186,7 +1186,7 @@ describe('Auditor は repo を変えない', () => {
     expect(ask(command, 'auditor').allow).toBe(allow);
   });
 
-  test('ほかの担当と TPM 担当の git・gh は止めない。止めた訳に、勧告に書くよう言う', () => {
+  test('ほかのメンバーと TPM メンバーの git・gh は止めない。止めた訳に、勧告に書くよう言う', () => {
     expect(ask('git commit -m x && git push origin --delete t-x/impl', 'software-engineer').allow).toBe(true);
     expect(ask('gh pr view 141').allow).toBe(true);
     expect(ask('gh pr checkout 141', 'software-engineer').allow).toBe(true);
@@ -1212,7 +1212,7 @@ describe('Auditor は repo を変えない', () => {
     expect(write(undefined)).toEqual({ allow: false, reason: expect.stringContaining('書く先を読めない') as string });
   });
 
-  test('symbolic link を通した書き込みも止める。ほかの担当と TPM 担当は通す', () => {
+  test('symbolic link を通した書き込みも止める。ほかのメンバーと TPM メンバーは通す', () => {
     const base = realpathSync(mkdtempSync(join(tmpdir(), 'roster-audit-')));
     mkdirSync(join(base, 'project'), { recursive: true });
     symlinkSync(join(base, 'project'), join(base, 'link'));
@@ -1222,7 +1222,7 @@ describe('Auditor は repo を変えない', () => {
   });
 });
 
-describe('Staff Engineer 担当は repo を変えない', () => {
+describe('Staff Engineer メンバーは repo を変えない', () => {
   test.each<[string, boolean]>([
     ['git fetch origin', true],
     ['git show origin/ai-8/impl:cli/src/guard.ts', true],
@@ -1253,7 +1253,7 @@ describe('Staff Engineer 担当は repo を変えない', () => {
   });
 
   test('止めた訳に、レビューのページの指摘に書くよう言う', () => {
-    expect(ask('gh pr review 141 --approve', 'staff-engineer')).toEqual({ allow: false, reason: expect.stringContaining('Staff Engineer 担当は repo を変えません（gh pr review）。直すことは、レビューのページの指摘に') as string });
+    expect(ask('gh pr review 141 --approve', 'staff-engineer')).toEqual({ allow: false, reason: expect.stringContaining('Staff Engineer メンバーは repo を変えません（gh pr review）。直すことは、レビューのページの指摘に') as string });
   });
 
   test('project の folder の下への書き込みを止め、外への書き込みは通す', () => {
@@ -1261,12 +1261,12 @@ describe('Staff Engineer 担当は repo を変えない', () => {
     mkdirSync(join(base, 'project'), { recursive: true });
     const roots = [{ name: 'project の folder', dir: join(base, 'project') }];
     const write = (path: string | undefined) => judgeWrite({ tool: 'Edit', path }, 'staff-engineer', roots);
-    expect(write(join(base, 'project', 'cli', 'src', 'guard.ts'))).toEqual({ allow: false, reason: expect.stringMatching(/^Staff Engineer 担当は、project の folder の下を書き替えません.*レビューのページの file は一時の folder/) as string });
+    expect(write(join(base, 'project', 'cli', 'src', 'guard.ts'))).toEqual({ allow: false, reason: expect.stringMatching(/^Staff Engineer メンバーは、project の folder の下を書き替えません.*レビューのページの file は一時の folder/) as string });
     expect(write(join(base, 'scratch', 'review.html')).allow).toBe(true);
-    expect(write(undefined)).toEqual({ allow: false, reason: expect.stringContaining('Staff Engineer 担当の Edit の書く先を読めない') as string });
+    expect(write(undefined)).toEqual({ allow: false, reason: expect.stringContaining('Staff Engineer メンバーの Edit の書く先を読めない') as string });
   });
 
-  test('担当の settings は、file を書き替える道具の前にも roster guard を呼ぶ。audit fresh は Auditor だけ', () => {
+  test('メンバーの settings は、file を書き替える道具の前にも roster guard を呼ぶ。audit fresh は Auditor だけ', () => {
     const settings = (role: RoleName) => JSON.parse(guardSettings('/r/cli/bin/roster', role)) as { hooks: { PreToolUse: { matcher: string }[], SessionStart: { hooks: { command: string }[] }[] } };
     expect(settings('staff-engineer').hooks.PreToolUse[0]?.matcher).toBe('Bash|Monitor|Edit|Write|NotebookEdit');
     expect(settings('staff-engineer').hooks.SessionStart[0]?.hooks.map(h => h.command)).toEqual(['/r/cli/bin/roster castlist session-start', '/r/cli/bin/roster mail claim', '/r/cli/bin/roster mail wait']);
@@ -1286,25 +1286,25 @@ describe('roster infra と roster guard', () => {
     expect((await guard(w.role('t-x7k2', 'file:2'), hook('aws s3 ls'))).allow).toBe(false);
     expect(infraList(w.tpm)).toEqual([
       '- apple-container  自由  match: "container "',
-      '- windmill  TPM に相談（DevOps Engineer 担当だけ）  match: "wmill "',
-      '- aws-staging  PM の承認（DevOps Engineer 担当だけ）  承認あり（2026-11-20T12:30:00.000Z まで・deploy）  match: "aws " "ssh staging"',
-      '- castlist  PM だけ（どの担当も打てない）  match: "container stop castlist"',
+      '- windmill  TPM に相談（DevOps Engineer メンバーだけ）  match: "wmill "',
+      '- aws-staging  PM の承認（DevOps Engineer メンバーだけ）  承認あり（2026-11-20T12:30:00.000Z まで・deploy）  match: "aws " "ssh staging"',
+      '- castlist  PM だけ（どのメンバーも打てない）  match: "container stop castlist"',
     ]);
     infraRevoke(w.tpm, 'aws-staging');
     expect((await guard(devops(w), hook('aws s3 ls'))).allow).toBe(false);
     expect(infraList(w.tpm)[2]).toContain('承認なし');
   });
 
-  test('承認を書けるのは TPM 担当だけ。手続きが PM の承認の環境だけ', () => {
+  test('承認を書けるのは TPM メンバーだけ。手続きが PM の承認の環境だけ', () => {
     const w = world({ infra });
-    expect(() => infraApprove(devops(w), 'aws-staging', { minutes: 30 })).toThrow(/承認を書くのは TPM 担当/);
+    expect(() => infraApprove(devops(w), 'aws-staging', { minutes: 30 })).toThrow(/承認を書くのは TPM メンバー/);
     expect(() => infraApprove(w.tpm, 'windmill', { minutes: 30 })).toThrow(/承認は要りません/);
     expect(() => infraApprove(w.tpm, 'nope', { minutes: 30 })).toThrow(/環境がありません: nope/);
     expect(() => infraApprove(w.tpm, 'aws-staging', { minutes: 0 })).toThrow(/--minutes/);
     expect(() => infraApprove(w.tpm, 'castlist', { minutes: 30 })).toThrow(/Product Manager だけ/);
   });
 
-  test('PM だけの環境は、infra run でも打てない（どの担当も）', () => {
+  test('PM だけの環境は、infra run でも打てない（どのメンバーも）', () => {
     const w = world({ infra });
     expect(() => infraRun(devops(w), 'castlist', ['container', 'stop', 'castlist'])).toThrow(/Product Manager が自分の terminal で/);
     expect(() => infraRun(w.tpm, 'castlist', ['container', 'stop', 'castlist'])).toThrow(/Product Manager が自分の terminal で/);
@@ -1339,7 +1339,7 @@ describe('roster infra と roster guard', () => {
     expect((await guard(auditor, write(join(tmpdir(), 'audit-page.html')))).allow).toBe(true);
     expect((await guard(auditor, hook('git pull --ff-only'))).allow).toBe(false);
     expect((await guard(auditor, hook('git log -1'))).allow).toBe(true);
-    // Software Engineer 担当の書き込みは見ない。
+    // Software Engineer メンバーの書き込みは見ない。
     expect((await guard({ ...w.role('t-x7k2', 'file:1'), env: { ROSTER_KEY: 't-x7k2', ROSTER_ROLE: 'software-engineer', XDG_DATA_HOME: data } }, write(join(w.tpm.project, 'README.md')))).allow).toBe(true);
     expect(w.tpm.state.lines<{ by: string, role: string, command: string }>('guard.jsonl').map(l => [l.by, l.role, l.command.split(' ')[0]])).toEqual([
       ['audit', 'auditor', 'Write'],
@@ -1353,11 +1353,11 @@ describe('直下の folder の設定の infra', () => {
   const hook = (command: string): string => JSON.stringify({ tool_name: 'Bash', tool_input: { command } });
   const store = { store: { guard: 'tpm', match: ['container stop store'] } };
 
-  test('上の folder で起きた担当にも、直下の folder の宣言が効く。止めた文と roster infra list に、宣言した設定を出す', async () => {
+  test('上の folder で起きたメンバーにも、直下の folder の宣言が効く。止めた文と roster infra list に、宣言した設定を出す', async () => {
     const w = world({}, {}, { skills: { infra: store }, web: {} });
     const verdict = await guard({ ...w.role('t-x7k2', 'file:1'), env: { ROSTER_KEY: 't-x7k2', ROSTER_ROLE: 'software-engineer' } }, hook('cd web && container stop store'));
-    expect(verdict).toEqual({ allow: false, reason: '環境 store（skills の設定） を変えてよいのは DevOps Engineer 担当だけです。roster ask devops --what … --why … で TPM 担当に頼んでください。' });
-    expect(infraList(w.tpm)).toEqual(['- store  TPM に相談（DevOps Engineer 担当だけ）  match: "container stop store"  宣言: skills']);
+    expect(verdict).toEqual({ allow: false, reason: '環境 store（skills の設定） を変えてよいのは DevOps Engineer メンバーだけです。roster ask devops --what … --why … で TPM メンバーに頼んでください。' });
+    expect(infraList(w.tpm)).toEqual(['- store  TPM に相談（DevOps Engineer メンバーだけ）  match: "container stop store"  宣言: skills']);
   });
 
   test('gh issue の直打ちは、github を宣言した設定が直下に 1 つでもあれば止まる', async () => {
@@ -1385,11 +1385,11 @@ describe('この repo の設定の builder（手元で image を build する bu
     'container run -d --name buildkit x',
   ];
 
-  test('手続きは TPM に相談（DevOps Engineer 担当だけ）', () => {
+  test('手続きは TPM に相談（DevOps Engineer メンバーだけ）', () => {
     expect(own.builder?.guard).toBe('tpm');
   });
 
-  test.each(stops)('%s を、DevOps Engineer 担当のほかは止める', (command) => {
+  test.each(stops)('%s を、DevOps Engineer メンバーのほかは止める', (command) => {
     expect(judgeOwn(command, 'software-engineer')).toBe(false);
     expect(judgeOwn(command, 'sustaining-engineer')).toBe(false);
     expect(judgeOwn(command, undefined)).toBe(false);
@@ -1403,7 +1403,7 @@ describe('この repo の設定の builder（手元で image を build する bu
     'container builder status',
     'container logs buildkit',
     'container ls -a',
-  ])('%s は、どの担当も通す', (command) => {
+  ])('%s は、どのメンバーも通す', (command) => {
     expect(judgeOwn(command, 'software-engineer')).toBe(true);
     expect(judgeOwn(command, undefined)).toBe(true);
   });
@@ -1429,9 +1429,9 @@ describe('この repo の設定の、名を書かない命令と container-syste
     'container n delete --all',
     'container v rm pagetray-data-v1',
     'container v delete roster-nats-data',
-  ])('%s を、DevOps Engineer 担当も止める', (command) => {
+  ])('%s を、DevOps Engineer メンバーも止める', (command) => {
     expect(judgeOwn(command, 'software-engineer')).toBe(false);
-    // 略の v で名を書いた pagetray・nats の volume は、今までどおり TPM に相談（DevOps Engineer 担当は通る）。
+    // 略の v で名を書いた pagetray・nats の volume は、今までどおり TPM に相談（DevOps Engineer メンバーは通る）。
     expect(judgeOwn(command, 'devops-engineer')).toBe(/^container v (?:rm|delete) /.test(command));
   });
 
@@ -1461,7 +1461,7 @@ describe('この repo の設定の、名を書かない命令と container-syste
     // t-9tac で足した、volume の略の v。
     'container v rm pagetray-data-v1',
     'container v delete pagetray-data-v1',
-  ])('%s は、ほかの担当を止め、DevOps Engineer 担当は通す（TPM に相談）', (command) => {
+  ])('%s は、ほかのメンバーを止め、DevOps Engineer メンバーは通す（TPM に相談）', (command) => {
     expect(judgeOwn(command, 'software-engineer')).toBe(false);
     expect(judgeOwn(command, 'devops-engineer')).toBe(true);
   });
@@ -1476,7 +1476,7 @@ describe('この repo の設定の、名を書かない命令と container-syste
     // 語の途中の置き換え（t-ta2b の review-1 の指摘 1。前は跡を残さず、字の名 pagetray に見えて通った）。
     'container stop pagetray$(echo .box)',
     'container stop x`echo y`',
-  ])('%s（名を書かない）は、その動詞を持つ環境に当たり、ほかの担当を止める', (command) => {
+  ])('%s（名を書かない）は、その動詞を持つ環境に当たり、ほかのメンバーを止める', (command) => {
     expect(judgeOwn(command, 'software-engineer')).toBe(false);
   });
 
@@ -1489,7 +1489,7 @@ describe('この repo の設定の、名を書かない命令と container-syste
     'container volume ls',
     'container network ls',
     'container builder status',
-  ])('%s は、どの担当も通す', (command) => {
+  ])('%s は、どのメンバーも通す', (command) => {
     expect(judgeOwn(command, 'software-engineer')).toBe(true);
   });
 
@@ -1513,7 +1513,7 @@ describe('この repo の設定の、名を書かない命令と container-syste
   });
 });
 
-// 隣の repo の本物の宣言。guard は、TPM 担当を起こした folder の直下の folder の宣言も読むので、本体の checkout の file が効く。
+// 隣の repo の本物の宣言。guard は、TPM メンバーを起こした folder の直下の folder の宣言も読むので、本体の checkout の file が効く。
 // worktree からでも本体を指すよう、git の common dir（<本体>/.git。絶対の path で取る）の親の親を、repo を並べた folder とみなす。
 // 隣の repo の本体の checkout が無い時は飛ぶ（CI では飛ぶ。手元で流す試験）。git には GIT_DIR などを渡さない（hook の中で流れても読み違えない）。
 const gitEnv = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_')));
@@ -1533,7 +1533,7 @@ describe('名を = で繋ぐ形と、volume の長い旗（t-vp6r。台帳 #291�
     'container run -d --name=roster-nats docker.io/library/nats:2.12 -js',
     'container run --rm --volume roster-nats-data:/data docker.io/library/alpine:3.22 sh',
     'container run -d --name=buildkit x',
-  ])('この repo の設定: %s は、ほかの担当を止め、DevOps Engineer 担当は通す（TPM に相談）', (command) => {
+  ])('この repo の設定: %s は、ほかのメンバーを止め、DevOps Engineer メンバーは通す（TPM に相談）', (command) => {
     expect(judgeOwn(command, 'software-engineer')).toBe(false);
     expect(judgeOwn(command, 'devops-engineer')).toBe(true);
   });
@@ -1542,7 +1542,7 @@ describe('名を = で繋ぐ形と、volume の長い旗（t-vp6r。台帳 #291�
     'container run --rm --name=mytest --volume mytest-data:/data docker.io/library/alpine:3.22 sh',
     'container volume inspect roster-nats-data',
     'container logs roster-nats',
-  ])('この repo の設定: %s（関わりの無い・読むだけの命令）は、どの担当も通す', (command) => {
+  ])('この repo の設定: %s（関わりの無い・読むだけの命令）は、どのメンバーも通す', (command) => {
     expect(judgeOwn(command, 'software-engineer')).toBe(true);
   });
 
@@ -1560,17 +1560,17 @@ describe('名を = で繋ぐ形と、volume の長い旗（t-vp6r。台帳 #291�
       // 前からの形も、今までどおり止まる。
       'container stop castlist.box',
       'container run -d --name castlist.box -p 127.0.0.1:8802:8080 -v castlist-data-v1:/data ghcr.io/uraitakahito/castlist:v2.0.0',
-    ])('%s は、どの担当も止める（DevOps Engineer 担当・TPM 担当も）', (command) => {
+    ])('%s は、どのメンバーも止める（DevOps Engineer メンバー・TPM メンバーも）', (command) => {
       expect(judgeCastlist(command, 'software-engineer')).toBe(false);
       expect(judgeCastlist(command, 'devops-engineer')).toBe(false);
       expect(judgeCastlist(command, 'auditor')).toBe(false);
-      // TPM 担当（と roster が起こしていない session）は役が無い。
+      // TPM メンバー（と roster が起こしていない session）は役が無い。
       expect(judgeCastlist(command, undefined)).toBe(false);
     });
     test.each([
       'container run --rm --name=mytest --volume mytest-data:/data docker.io/library/alpine:3.22 sh',
       'container logs castlist.box',
-    ])('%s は、どの担当も通す', (command) => {
+    ])('%s は、どのメンバーも通す', (command) => {
       expect(judgeCastlist(command, 'software-engineer')).toBe(true);
     });
   });
@@ -1583,14 +1583,14 @@ describe('名を = で繋ぐ形と、volume の長い旗（t-vp6r。台帳 #291�
       'container run -d --name=pagetray -p 127.0.0.1:8801:8080 ghcr.io/uraitakahito/pagetray:v1.2.0',
       'container run --rm --volume pagetray-data-v1:/data docker.io/library/rust:1.100.0-alpine sh',
       'container rm -f pagetray.box',
-    ])('%s は、ほかの担当を止め、DevOps Engineer 担当は通す', (command) => {
+    ])('%s は、ほかのメンバーを止め、DevOps Engineer メンバーは通す', (command) => {
       expect(judgePagetray(command, 'software-engineer')).toBe(false);
       expect(judgePagetray(command, 'devops-engineer')).toBe(true);
     });
     test.each([
       'container run --rm --name=mytest --volume mytest-data:/data docker.io/library/alpine:3.22 sh',
       'container logs pagetray.box',
-    ])('%s は、どの担当も通す', (command) => {
+    ])('%s は、どのメンバーも通す', (command) => {
       expect(judgePagetray(command, 'software-engineer')).toBe(true);
     });
   });
@@ -1613,7 +1613,7 @@ describe('旗の書き方をそろえて読む（t-ta2b。台帳 #300）', () =>
     'container run --rm -vroster-nats-data:/data docker.io/library/alpine:3.22 sh',
     'container run -d --name "$N" docker.io/library/nats:2.12 -js',
     'container run --rm --volume=pagetray-data-v1:/data docker.io/library/alpine:3.22 sh',
-  ])('この repo の設定: %s は、ほかの担当を止め、DevOps Engineer 担当は通す（TPM に相談）', (command) => {
+  ])('この repo の設定: %s は、ほかのメンバーを止め、DevOps Engineer メンバーは通す（TPM に相談）', (command) => {
     expect(judgeOwn(command, 'software-engineer')).toBe(false);
     expect(judgeOwn(command, 'devops-engineer')).toBe(true);
   });
@@ -1627,7 +1627,7 @@ describe('旗の書き方をそろえて読む（t-ta2b。台帳 #300）', () =>
     if (!named.allow) expect(named.reason).not.toContain('名を字で書いて');
   });
 
-  // 本物の宣言で止める形。castlist は PM だけなので、どの担当も止まる。
+  // 本物の宣言で止める形。castlist は PM だけなので、どのメンバーも止まる。
   const castlistStops = [
     // (1) volume の長い旗を = で繋ぐ。
     'container run --rm --volume=castlist-data-v1:/data docker.io/library/alpine:3.22 sh',
@@ -1765,12 +1765,12 @@ describe('旗の書き方をそろえて読む（t-ta2b。台帳 #300）', () =>
 
   describe.skipIf(!hasSibling('castlist'))('castlist の repo の宣言（PM だけ。隣の repo の本体の checkout が無い時は飛ぶ）', () => {
     const judgeCastlist = allowIn(readRolesConfig(sibling('castlist')).infra);
-    test.each(castlistStops)('%s は、どの担当も止める（DevOps Engineer 担当・TPM 担当も）', (command) => {
+    test.each(castlistStops)('%s は、どのメンバーも止める（DevOps Engineer メンバー・TPM メンバーも）', (command) => {
       expect(judgeCastlist(command, 'software-engineer')).toBe(false);
       expect(judgeCastlist(command, 'devops-engineer')).toBe(false);
       expect(judgeCastlist(command, undefined)).toBe(false);
     });
-    test.each(castlistPasses)('%s は、どの担当も通す', (command) => {
+    test.each(castlistPasses)('%s は、どのメンバーも通す', (command) => {
       expect(judgeCastlist(command, 'software-engineer')).toBe(true);
     });
   });
@@ -1779,11 +1779,11 @@ describe('旗の書き方をそろえて読む（t-ta2b。台帳 #300）', () =>
     const judgePagetray = allowIn(readRolesConfig(sibling('pagetray')).infra);
     const toPagetray = (command: string): string => command.replaceAll('castlist-data-v1', 'pagetray-data-v1').replaceAll('castlist.box', 'pagetray.box').replaceAll('castlist.{', 'pagetray.{').replaceAll('castlist$(', 'pagetray$(')
       .replaceAll('castlist-$S', 'pagetray-$S').replaceAll('cast"$X"', 'page"$X"').replaceAll('ghcr.io/uraitakahito/castlist:v2.0.0', 'ghcr.io/uraitakahito/pagetray:v1.2.0');
-    test.each(castlistStops.map(toPagetray))('%s は、ほかの担当を止め、DevOps Engineer 担当は通す', (command) => {
+    test.each(castlistStops.map(toPagetray))('%s は、ほかのメンバーを止め、DevOps Engineer メンバーは通す', (command) => {
       expect(judgePagetray(command, 'software-engineer')).toBe(false);
       expect(judgePagetray(command, 'devops-engineer')).toBe(true);
     });
-    test.each(castlistPasses.map(c => c.replaceAll('castlist', 'pagetray')))('%s は、どの担当も通す', (command) => {
+    test.each(castlistPasses.map(c => c.replaceAll('castlist', 'pagetray')))('%s は、どのメンバーも通す', (command) => {
       expect(judgePagetray(command, 'software-engineer')).toBe(true);
     });
   });
@@ -1793,7 +1793,7 @@ describe('旗の書き方をそろえて読む（t-ta2b。台帳 #300）', () =>
     test.each([
       'container run -d --name "$N" ghcr.io/uraitakahito/callboard:v1.0.0',
       'container run -d --name="$(cat name)" ghcr.io/uraitakahito/callboard:v1.0.0',
-    ])('%s は、ほかの担当を止め、DevOps Engineer 担当は通す', (command) => {
+    ])('%s は、ほかのメンバーを止め、DevOps Engineer メンバーは通す', (command) => {
       expect(judgeCallboard(command, 'software-engineer')).toBe(false);
       expect(judgeCallboard(command, 'devops-engineer')).toBe(true);
     });
@@ -1801,7 +1801,7 @@ describe('旗の書き方をそろえて読む（t-ta2b。台帳 #300）', () =>
       'container run -d --name "test-$N" ghcr.io/uraitakahito/callboard:v1.0.0',
       'grep -- "--name=callboard" docs',
       'container logs callboard',
-    ])('%s は、どの担当も通す', (command) => {
+    ])('%s は、どのメンバーも通す', (command) => {
       expect(judgeCallboard(command, 'software-engineer')).toBe(true);
     });
   });
@@ -1921,12 +1921,12 @@ describe('宣言に無い動詞で、環境の名を的にする命令（t-d37r�
     'roster ask devops --what "container exec castlist.box sh" --why "x"',
   ];
 
-  test.each(verbStops)('%s は、どの担当も止める（castlist は PM だけ）', (command) => {
+  test.each(verbStops)('%s は、どのメンバーも止める（castlist は PM だけ）', (command) => {
     expect(allowCastlist(command, 'software-engineer')).toBe(false);
     expect(allowCastlist(command, 'devops-engineer')).toBe(false);
     expect(allowCastlist(command, undefined)).toBe(false);
   });
-  test.each(verbPasses)('%s は、どの担当も通す', (command) => {
+  test.each(verbPasses)('%s は、どのメンバーも通す', (command) => {
     expect(allowCastlist(command, 'software-engineer')).toBe(true);
   });
 
@@ -1936,7 +1936,7 @@ describe('宣言に無い動詞で、環境の名を的にする命令（t-d37r�
     if (!verdict.allow) expect(verdict.reason).toContain('logs・inspect・stats・ls');
   });
 
-  test('TPM に相談の環境は、DevOps Engineer 担当だけが打てる', () => {
+  test('TPM に相談の環境は、DevOps Engineer メンバーだけが打てる', () => {
     const judgeOwn = allowIn(readRolesConfig(join(import.meta.dirname, '..', '..', '.claude', 'roles', 'config.jsonc')).infra);
     for (const command of ['container exec pagetray.box sh', 'container cp roster-nats:/data/x .', 'container exec buildkit sh', 'container volume create pagetray-data-v2']) {
       expect(judgeOwn(command, 'software-engineer')).toBe(false);
@@ -1960,7 +1960,7 @@ describe('宣言に無い動詞で、環境の名を的にする命令（t-d37r�
   });
   describe.skipIf(!hasSibling('pagetray'))('pagetray の repo の宣言', () => {
     const allowReal = allowIn(readRolesConfig(sibling('pagetray')).infra);
-    test.each(verbStops.map(toPagetray))('%s は、ほかの担当を止め、DevOps Engineer 担当は通す', (command) => {
+    test.each(verbStops.map(toPagetray))('%s は、ほかのメンバーを止め、DevOps Engineer メンバーは通す', (command) => {
       expect(allowReal(command, 'software-engineer')).toBe(false);
       expect(allowReal(command, 'devops-engineer')).toBe(true);
     });
@@ -1976,7 +1976,7 @@ describe('宣言に無い動詞で、環境の名を的にする命令（t-d37r�
       'container export callboard',
       'ssh host \'container rm -f callboard\'',
       'ssh host \'container delete --force callboard\'',
-    ])('%s は、ほかの担当を止め、DevOps Engineer 担当は通す', (command) => {
+    ])('%s は、ほかのメンバーを止め、DevOps Engineer メンバーは通す', (command) => {
       expect(allowReal(command, 'software-engineer')).toBe(false);
       expect(allowReal(command, 'devops-engineer')).toBe(true);
     });
@@ -2344,7 +2344,7 @@ describe('ship-reader の subagent（t-pb7b）', () => {
     if (!verdict.allow) expect(verdict.reason).toContain('ship-reader の subagent では');
   });
 
-  test('ほかの subagent・担当の主の会話には効かない', async () => {
+  test('ほかの subagent・メンバーの主の会話には効かない', async () => {
     expect((await guard(seat(world()), hook('gh run view 123 --log-failed'))).allow).toBe(true);
     expect((await guard(seat(world()), hook('gh run view 123 --log-failed', 'general-purpose'))).allow).toBe(true);
   });

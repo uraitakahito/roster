@@ -1,4 +1,4 @@
-// castlist を読む物（/healthz・1 つのアクター・監査の検索）を、生成した client で新しい API に送る道（AI-36。設定の api に依らない）。
+// castlist を読む物（/healthz・1 つのセッション・監査の検索）を、生成した client で新しい API に送る道（AI-36。設定の api に依らない）。
 // Context の client を作る関数に、偽の HTTP の handler（next-fake.ts）を持つ client を差し込み、送った道と引数を見て、決まりの形（restJson1）で答える。
 // 出す物（表・--json）は、前の API と同じ形（欄の名は snake_case、無い値は null、頁の印は next）になることを見る。本物の castlist には触らない。
 import { createServer } from 'node:http';
@@ -22,7 +22,7 @@ beforeAll(async () => {
   url = await deadUrl();
 });
 
-/** 担当のアクターの一覧の行（欄が揃った物）。 */
+/** メンバーのセッションの一覧の行（欄が揃った物）。 */
 const FULL = {
   id: A1,
   name: 't-1-swe.1',
@@ -41,7 +41,7 @@ const FULL = {
   effort: 'high',
   url: `/graph/network?actor=${A1}`,
 };
-/** 人のアクターの一覧の行（無い値は欄ごと無い）。 */
+/** 人のセッションの一覧の行（無い値は欄ごと無い）。 */
 const BARE = { id: A2, name: 'pm.1', kind: 'human', issuer: 'tpm.x', sentAt: '2026-11-20T10:00:00Z', receivedAt: '2026-11-20T10:00:00.000Z', clockSkew: false, labels: {}, present: true, inferred: false, url: `/graph/network?actor=${A2}` };
 /** BARE を今の道の形にした物。 */
 const BARE_NOW = {
@@ -113,7 +113,7 @@ async function thrown(run: () => Promise<unknown>): Promise<string> {
   return '';
 }
 
-// アクターの盤（相関図）は、castlist でなく、画面のサーバー（callboard）にある。
+// セッションの盤（相関図）は、castlist でなく、画面のサーバー（callboard）にある。
 const profile = (id: string): string => `${CALLBOARD_URL}/graph/network?actor=${id}`;
 const fullLine = (): string => ['t-1-swe.1', 'ai', '停止', '登場 2026-11-20T11:00:00.001Z', '退場 2026-11-20T11:30:00.000Z（exited）', 'claude-opus-5-5・high', 'tpm.key=t-1', profile(A1)].join('  ');
 const bareLine = (): string => ['pm.1', 'human', '稼働中', '登場 -', '退場 -', '-・-', '-', profile(A2)].join('  ');
@@ -156,7 +156,7 @@ describe('roster castlist find（ListActors）', () => {
       maxResults: '2',
       nextToken: 'tok-1',
     });
-    expect(out).toEqual([`アクター 2（castlist の時刻 ${AS_OF}）`, fullLine(), bareLine(), '続きがある: --after tok-2 を足して打ち直す']);
+    expect(out).toEqual([`セッション 2（castlist の時刻 ${AS_OF}）`, fullLine(), bareLine(), '続きがある: --after tok-2 を足して打ち直す']);
   });
 
   test('--json は今の道の形（欄は snake_case・無い値は null・頁の印は next）', async () => {
@@ -211,10 +211,10 @@ describe('roster castlist show（GetActor と GetLineage）', () => {
     expect(body.current_settings).toMatchObject({ actor_id: A1, model: 'claude-opus-5-5', source: 'observed' });
   });
 
-  test('無いアクター（404 の NotFound）は、訳に find を勧める文を足して止まる', async () => {
-    const { ctx } = nextWorld(s => s.path.startsWith('/api/actors/') ? { status: 404, type: 'NotFound', body: 'そのアクターは無い' } : undefined);
+  test('無いセッション（404 の NotFound）は、訳に find を勧める文を足して止まる', async () => {
+    const { ctx } = nextWorld(s => s.path.startsWith('/api/actors/') ? { status: 404, type: 'NotFound', body: 'そのセッションは無い' } : undefined);
     const missing = await thrown(() => castlistShow(ctx, 'nobody.1', {}));
-    expect(missing).toMatch(/^そのアクターは無い（nobody\.1）/);
+    expect(missing).toMatch(/^そのセッションは無い（nobody\.1）/);
     expect(missing).toContain('roster castlist find');
   });
 });
@@ -264,7 +264,7 @@ describe('roster castlist settings（ListSettings・ListActorSettings・GetActor
     ]);
   });
 
-  test('--actor だけなら ListActorSettings、--at も付ければ GetActorSettingAt（time は UTC）。アクターの名は GetActor から足す', async () => {
+  test('--actor だけなら ListActorSettings、--at も付ければ GetActorSettingAt（time は UTC）。セッションの名は GetActor から足す', async () => {
     const { ctx, seen } = nextWorld();
     const line = ['2026-11-20T11:00:00.004Z', 't-1-swe.1', 'claude-opus-5-5・high（observed）', profile(A1)].join('  ');
     expect(await castlistSettings(ctx, { actor: A1 })).toEqual([`model と effort の行 1（castlist の時刻 ${AS_OF}）`, line]);
@@ -284,7 +284,7 @@ describe('roster castlist settings（ListSettings・ListActorSettings・GetActor
   });
 });
 
-describe('roster incident timeline のアクターの欄（seatActorsAt）', () => {
+describe('roster incident timeline のセッションの欄（seatActorsAt）', () => {
   test('ラベル 2 つと、稼働した期間の窓（その時刻。UTC）で ListActors を聞く', async () => {
     const { ctx, seen } = nextWorld();
     const answer = await seatActorsAt(ctx, url, 't-1', '2026-11-20T12:00:10.000Z');
@@ -311,7 +311,7 @@ describe('起きているか（GetHealth）と版', () => {
     const message = await thrown(() => requireUp(down.ctx, '名乗っていません。'));
     expect(message.split('\n').slice(1)).toEqual([
       `container run -d --name castlist.box -p 127.0.0.1:${new URL(url).port}:8080 -v castlist-data-v1:/data -m 200M -c 1 ${pinnedImage(join(import.meta.dirname, '..', '..'), 'castlist')}`,
-      '（新しい機械なら、この 1 行の代わりに、TPM 担当を起こす project の folder で roster setup を打つと、DNS の domain box から順に、足りない物をみな作ります）',
+      '（新しい機械なら、この 1 行の代わりに、TPM メンバーを起こす project の folder で roster setup を打つと、DNS の domain box から順に、足りない物をみな作ります）',
     ]);
   });
 
@@ -379,7 +379,7 @@ describe('前の castlist と同じに断る・答える（review-35）', () => 
   test('UUID の形でない id は、新しい API の 400 でなく、今と同じく「無い」で止まる（送らない）', async () => {
     const { ctx, seen } = nextWorld();
     const missing = await thrown(() => castlistShow(ctx, 'nobody.1', {}));
-    expect(missing).toMatch(/^そのアクターは無い（nobody\.1）/);
+    expect(missing).toMatch(/^そのセッションは無い（nobody\.1）/);
     expect(seen).toEqual([]);
   });
 
@@ -398,7 +398,7 @@ describe('前の castlist と同じに断る・答える（review-35）', () => 
     expect((JSON.parse(text) as { settings: Record<string, unknown>[] }).settings[0]).toHaveProperty('id', null);
   });
 
-  test('NotFound でない 404（UnknownOperationException・誤りの型の無い 404。この roster の呼ぶ操作を持たない castlist）は、アクターが無いでなく、版が合わないと言う', async () => {
+  test('NotFound でない 404（UnknownOperationException・誤りの型の無い 404。この roster の呼ぶ操作を持たない castlist）は、セッションが無いでなく、版が合わないと言う', async () => {
     for (const answer of [{ status: 404, type: 'UnknownOperationException', body: '知らない道' }, { status: 404, raw: '' }]) {
       const { ctx } = nextWorld(() => answer);
       expect(await thrown(() => castlistFind(ctx, { label: ['a:b'] }))).toMatch(/castlist が、この roster の呼ぶ操作を持たない/);

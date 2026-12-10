@@ -1,12 +1,12 @@
 // 課題管理への書き込みを、状態の folder の tracker.jsonl に残す包み。
-// 課題管理の側の履歴は、人も担当も同じ account で書くので、誰の手かが分からない。roster が書いた物はここに残る（残っていなければ、roster の手ではない）。
+// 課題管理の側の履歴は、人もメンバーも同じ account で書くので、誰の手かが分からない。roster が書いた物はここに残る（残っていなければ、roster の手ではない）。
 import type { State } from '../state.ts';
 import type { CloseResult, Note, NoteKind, StartResult, Tracker, TrackerIssue } from './types.ts';
 
 /** 課題管理への書き込み 1 件（tracker.jsonl）。 */
 export interface TrackerWrite {
   at: string
-  /** 打った担当の課題の Key（TPM 担当は tpm）。 */
+  /** 打ったメンバーの課題の Key（TPM メンバーは tpm）。 */
   by: string
   role: string
   /** 書いた先の課題。 */
@@ -29,7 +29,7 @@ export class RecordedTracker implements Tracker {
   private readonly who: { by: string, role: string };
   private readonly now: () => Date;
 
-  /** who は打った担当（evidence.ts の actor）。 */
+  /** who は打ったメンバー（evidence.ts の actor）。 */
   constructor(inner: Tracker, state: State, who: { by: string, role: string }, now: () => Date = () => new Date()) {
     this.inner = inner;
     this.state = state;

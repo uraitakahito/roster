@@ -1,6 +1,6 @@
 // 置き場（別の repo の artifact-shelf。127.0.0.1 で待つ、ページと file を DB に持つサーバー）と、メッセージの記録（別の repo の pagetray 3.0.0 から。送った記録を持つ）に頼む足場と、roster を動かす機械の控えの folder。
 // roster page と roster file が使う。置き場は roster を動かす機械に 1 つで、project をまたいで同じなので、控えの folder と URL は設定（config.jsonc）でなく環境変数で替える。
-// 置き場を起こす・止めるのは DevOps Engineer 担当（docs-site の運用のページの「ページの置き場（artifact-shelf）」と「メッセージの記録（pagetray）」）。
+// 置き場を起こす・止めるのは DevOps Engineer メンバー（docs-site の運用のページの「ページの置き場（artifact-shelf）」と「メッセージの記録（pagetray）」）。
 // 置き場の API（ページと file を置く・探す・消す・返事の状態・レビューの印）は artifact-shelf の定義から、送った記録の写しは pagetray（3.0.0）の定義から生成した client で送る（pagesRequest。AI-59 の段 7 で 2 つに分けた）。
 // 答えは Reply の形（本文は記録を snake_case にした JSON の字・code は状態の数の字）にそろえ、呼ぶ側（page.ts）は替えない。
 // ページと file の本文は URL の手の道なので、fetchTo・compareStored は curl で取る（curl で打つのは、この 2 つだけ）。
@@ -280,8 +280,8 @@ export function sender(ctx: Context): Record<string, string> {
  * 送り手を付けて置いた要求を、置き場が castlist に聞いた答えで断った時の文（what はページか file）。断っていなければ（送り手を付けていない・503 でも unknownSender でもない）undefined。
  * 503 は、訳が castlist の物（「castlist に聞けない…」）の時だけ置き場が castlist に聞けない、unknownSender（fieldList に /actorRef のある 400）は castlist に登録の無い session。
  * ほかの 503（置き場の守りの時間切れ「時間がかかりすぎた」など）は castlist の訳にせず、呼ぶ側が置き場の訳のまま出す（AI-59 の段 7。大きいページの時間切れを
- * 「castlist に送り手を聞けませんでした」と出し、担当も TPM 担当も原因を取り違えた。台帳 #765・#767）。
- * どれも置き場は何も置いていない。打ち直すのは担当で、roster は送り直さない。
+ * 「castlist に送り手を聞けませんでした」と出し、メンバーも TPM メンバーも原因を取り違えた。台帳 #765・#767）。
+ * どれも置き場は何も置いていない。打ち直すのはメンバーで、roster は送り直さない。
  */
 export function senderRefused(ctx: Context, query: URLSearchParams, reply: Pick<Reply, 'code' | 'unknownSender' | 'body'>, what: string): TpmError | undefined {
   const { code } = reply;
@@ -292,7 +292,7 @@ export function senderRefused(ctx: Context, query: URLSearchParams, reply: Pick<
   return undefined;
 }
 
-/** 自分の居場所の宛先（担当は名簿、TPM 担当は tpm.jsonc）。わからなければ空。 */
+/** 自分の居場所の宛先（メンバーは名簿、TPM メンバーは tpm.jsonc）。わからなければ空。 */
 export function selfAddress(ctx: Context): string {
   const own = envOf(ctx.env, 'KEY');
   const record: RoleRecord | TpmRecord | undefined = own ? readRole(ctx, own) : ctx.state.read<TpmRecord>('tpm.jsonc');
@@ -301,18 +301,18 @@ export function selfAddress(ctx: Context): string {
 }
 
 /**
- * 置く物の project と Key を確かめる。project は $ROSTER_PROJECT、無ければ今いる folder。roster を使う project の印（設定の file・TPM 担当が起きた印）が無い folder なら、
- * scratchpad などから打った置き間違い（その folder の名が別の project になる）なので止める。Key は keyOption、無ければ $ROSTER_KEY（担当）。
+ * 置く物の project と Key を確かめる。project は $ROSTER_PROJECT、無ければ今いる folder。roster を使う project の印（設定の file・TPM メンバーが起きた印）が無い folder なら、
+ * scratchpad などから打った置き間違い（その folder の名が別の project になる）なので止める。Key は keyOption、無ければ $ROSTER_KEY（メンバー）。
  * 返すのは課題の Key（元の字）。置き場に送る時は pageKey で folder の名にする。
  */
 export function requireKey(ctx: Context, keyOption?: string): string {
   if (!existsSync(rolesConfigFile(ctx.project)) && ctx.state.read('tpm.jsonc') === undefined) {
-    throw new TpmError(`roster を使う project の folder ではありません: ${ctx.project}（.claude/roles/config.jsonc も、TPM 担当が起きた印も無い）。project の folder で打つか、$ROSTER_PROJECT に project の path を付けてください`);
+    throw new TpmError(`roster を使う project の folder ではありません: ${ctx.project}（.claude/roles/config.jsonc も、TPM メンバーが起きた印も無い）。project の folder で打つか、$ROSTER_PROJECT に project の path を付けてください`);
   }
-  // Staff Engineer 担当（名簿の Key は <課題の Key>.staff）は、見ている課題の Key の folder に置く。
+  // Staff Engineer メンバー（名簿の Key は <課題の Key>.staff）は、見ている課題の Key の folder に置く。
   const own = envOf(ctx.env, 'KEY');
   const key = keyOption ?? (own === undefined ? undefined : subjectOf(readRole(ctx, own) ?? { key: own }));
-  if (!key) throw new TpmError('課題の Key がわかりません。TPM 担当は --key <Key> を付けてください');
+  if (!key) throw new TpmError('課題の Key がわかりません。TPM メンバーは --key <Key> を付けてください');
   requirePageKey(key);
   return key;
 }

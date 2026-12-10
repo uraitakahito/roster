@@ -17,7 +17,7 @@ const DOWN: ExecResult = { status: 1, stdout: '', stderr: 'Get "https://api.gith
 const HTTP_502: ExecResult = { status: 1, stdout: '', stderr: 'gh: HTTP 502: Bad Gateway' };
 
 /**
- * 偽の gh と偽の時計を持つ担当。answers は、gh の頭の 2 語（`pr checks` など）ごとの答えの並びで、聞かれるたびに 1 つ進む（最後の答えは、くり返す）。
+ * 偽の gh と偽の時計を持つメンバー。answers は、gh の頭の 2 語（`pr checks` など）ごとの答えの並びで、聞かれるたびに 1 つ進む（最後の答えは、くり返す）。
  * sleep は、待たずに時計だけ進める。
  */
 function seat(answers: Record<string, ExecResult[]>) {
@@ -48,7 +48,7 @@ function seat(answers: Record<string, ExecResult[]>) {
 /** PR の head（pr view）と branch の先（gh api …/commits/heads/…）の答え。既定は、どちらも new（追いついている）。 */
 const head = (oid: string, state = 'OPEN', headRefName = 't-x/b'): ExecResult => ok({ state, headRefOid: oid, headRefName, headRepository: { name: 'r' }, headRepositoryOwner: { login: 'o' } });
 const tip = (sha: string): ExecResult => ({ status: 0, stdout: `${sha}\n`, stderr: '' });
-/** watch pr の担当: PR の head は、既定で branch の先に追いついている。 */
+/** watch pr のメンバー: PR の head は、既定で branch の先に追いついている。 */
 const prSeat = (answers: Record<string, ExecResult[]>) => seat({ 'pr view': [head('new')], 'api': [tip('new')], ...answers });
 
 describe('roster watch pr', () => {

@@ -1,5 +1,5 @@
 // 仕事の出来事（レビュー・done・merged・incident）を castlist の仕事の表（PutWork）へ送る（t-ytmq）。偽の castlist（fake-castlist.ts）を使い、本物の castlist には触らない。
-// 送れなかった行の控え（work/pending.jsonc）と、片付けの送り直し（同じ id と送り手の時刻）、断りの分け方、アクターの登録のラベル、roleEnv も見る。
+// 送れなかった行の控え（work/pending.jsonc）と、片付けの送り直し（同じ id と送り手の時刻）、断りの分け方、セッションの登録のラベル、roleEnv も見る。
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -53,14 +53,14 @@ const startInput = (source: string, sid: string): string =>
 
 const withEnv = (ctx: Context, extra: NodeJS.ProcessEnv): Context => ({ ...ctx, env: { ...ctx.env, ...extra } });
 
-/** 担当の周り: roster run-role が付ける環境変数（roleEnv）と、Claude Code の session。 */
+/** メンバーの周り: roster run-role が付ける環境変数（roleEnv）と、Claude Code の session id。 */
 function seat(w: World, key: string, address: string, sid: string): Context {
   const base = w.role(key, address);
   const env = roleEnv(requireRole(w.tpm, key), w.project, w.tpm.state.dir, w.tpm.root, base.env);
   return { ...base, root: staffRoot(), env: { ...env, CLAUDE_CODE_SESSION_ID: sid } };
 }
 
-/** castlist を設定した世界で、TPM 担当と担当 1 人（t-x7k2・session SID）を登録して名乗らせる。 */
+/** castlist を設定した世界で、TPM メンバーとメンバー 1 人（t-x7k2・session SID）を登録して名乗らせる。 */
 async function launched(config: Record<string, unknown> = { castlist: fake.url }): Promise<{ w: World, tpm: Context, se: Context }> {
   const w = world(config);
   await startTpm(w.tpm);
@@ -74,7 +74,7 @@ async function launched(config: Record<string, unknown> = { castlist: fake.url }
   return { w, tpm, se };
 }
 
-/** 担当が PR のレビューを頼み、起きた Staff Engineer 担当（session STAFF_SID）が名乗るまで。staff はその周り。 */
+/** メンバーが PR のレビューを頼み、起きた Staff Engineer メンバー（session STAFF_SID）が名乗るまで。staff はその周り。 */
 async function reviewing(): Promise<{ w: World, tpm: Context, se: Context, staff: Context, page: () => Promise<string> }> {
   const { w, tpm, se } = await launched();
   await askReview(se, { url: PR, wait: 0 });
@@ -95,7 +95,7 @@ function strip(ctx: Context, n: number, ...names: (keyof Review)[]): void {
 }
 
 describe('roster report review', () => {
-  test('頼んだ担当の session を頼みに書き、判定で review の行を送る（by は頼んだ担当・round 1・target は PR）', async () => {
+  test('頼んだメンバーの session を頼みに書き、判定で review の行を送る（by は頼んだメンバー・round 1・target は PR）', async () => {
     const { w, se, staff, page } = await reviewing();
     expect(readReviews(w.tpm)[0]?.askerSession).toBe(`claude.session:${SID}`);
     const puts = mark();
@@ -140,10 +140,10 @@ describe('roster report review', () => {
     expect(readPendingWork(w.tpm)[0]?.attempts).toBe(2);
   });
 
-  test('頼んだ後に担当を起こし直し、頼みの ask が新しい起こしの行に替わっても、頼んだ回の行の起こしと時刻で by を引く', async () => {
+  test('頼んだ後にメンバーを起こし直し、頼みの ask が新しい起こしの行に替わっても、頼んだ回の行の起こしと時刻で by を引く', async () => {
     const { w, se, staff, page } = await reviewing();
     strip(w.tpm, 1, 'askerSession');
-    // Staff Engineer 担当を起こし直した時の行に見立てる: 送り手は頼んだ担当の今の（新しい）起こしで、時刻も後。
+    // Staff Engineer メンバーを起こし直した時の行に見立てる: 送り手は頼んだメンバーの今の（新しい）起こしで、時刻も後。
     w.tpm.state.append('log.jsonl', { at: '2026-11-21T00:00:00.000Z', key: 't-x7k2', heading: 'ask-review', from: 'x', to: 'file:9', text: `【ask-review】${BRIEF} 頼み: #1 ${PR}`, id: 'relaunched-ask', sender: { key: 't-x7k2', launch: 'launch-new' } });
     const r = readReviews(w.tpm).find(x => x.n === 1);
     if (r !== undefined) w.tpm.state.write('reviews/1.jsonc', { ...r, ask: 'relaunched-ask' });
@@ -237,7 +237,7 @@ describe('控えと送り直し', () => {
     expect(w.tpm.state.lines(WORK_REFUSED_FILE)).toEqual([]);
   });
 
-  test('by のアクターを castlist が知らない（ref-not-found の 400）は控えに残し、登録の後の送り直しで通る', async () => {
+  test('by のセッションを castlist が知らない（ref-not-found の 400）は控えに残し、登録の後の送り直しで通る', async () => {
     const { w, tpm, se } = await launched();
     const stranger = withEnv(se, { CLAUDE_CODE_SESSION_ID: 'dddddddd-0000-4000-8000-000000000001' });
     const puts = mark();
@@ -312,7 +312,7 @@ describe('控えと送り直し', () => {
   });
 });
 
-describe('アクターの登録のラベルと担当の環境', () => {
+describe('セッションの登録のラベルとメンバーの環境', () => {
   test('CLAUDE_CODE_AUTO_COMPACT_WINDOW が在れば、登録のラベル tpm.compact-window に入れる。空・無しなら入れない', async () => {
     const { w } = await launched();
     const since = fake.requests().length;
@@ -336,7 +336,7 @@ describe('アクターの登録のラベルと担当の環境', () => {
     expect(labels).toEqual(['on', 'off', 'off', 'off']);
   });
 
-  test('--code-mode で振った担当は、roleEnv を通って tpm.code-mode: on で登録される（AI-60）', async () => {
+  test('--code-mode で振ったメンバーは、roleEnv を通って tpm.code-mode: on で登録される（AI-60）', async () => {
     const { w, tpm } = await launched();
     await assign(tpm, 't-c0de', { ...SE, codeMode: true });
     const since = fake.requests().length;

@@ -21,7 +21,7 @@ import { nextHandler } from './next-fake.ts';
 const TPM = { model: 'claude-opus-5-5', effort: 'medium' };
 const NOW = '2026-11-20T12:00:00.000Z';
 
-/** TPM 担当が名乗り、t-x7k2 の Software Engineer 担当（file:1）を起こして名乗らせた世界。 */
+/** TPM メンバーが名乗り、t-x7k2 の Software Engineer メンバー（file:1）を起こして名乗らせた世界。 */
 async function started(): Promise<World & { se: Context, project: string }> {
   const w = world();
   const tpm = { ...w.tpm, root: staffRoot() };
@@ -30,7 +30,7 @@ async function started(): Promise<World & { se: Context, project: string }> {
   const base = w.role('t-x7k2', 'file:1');
   const se = { ...base, root: staffRoot(), env: { ...base.env, ROSTER_ROLE: 'software-engineer' } };
   await hello(se);
-  // 担当を起こす時の頼みの行（launch）と、その写しを、ここで片付ける（下の試験は、送る命令 1 つの写しを見る。行そのものは、下の「担当を起こす時の頼みの行」で見る）。
+  // メンバーを起こす時の頼みの行（launch）と、その写しを、ここで片付ける（下の試験は、送る命令 1 つの写しを見る。行そのものは、下の「メンバーを起こす時の頼みの行」で見る）。
   await messageRecordsSettled();
   w.store.messages.clear();
   w.store.messagePuts.length = 0;
@@ -50,7 +50,7 @@ const notes = (w: World): MessageRecordNote[] => w.tpm.state.lines<MessageRecord
 const seated = (ctx: Context): Context => ({ ...ctx, env: { ...ctx.env, ROSTER_CASTLIST_URL: 'http://127.0.0.1:8802', CLAUDE_CODE_SESSION_ID: 's-1' } });
 
 describe('送った記録を置き場に写す', () => {
-  test('担当を起こす時の頼みの行: 「ほかの道具で運んだ」（carried）で置く。送り手は TPM 担当の名、受け手は起こした担当の Key。届いたかは書かない', async () => {
+  test('メンバーを起こす時の頼みの行: 「ほかの道具で運んだ」（carried）で置く。送り手は TPM メンバーの名、受け手は起こしたメンバーの Key。届いたかは書かない', async () => {
     const w = world();
     await hello(w.tpm, TPM);
     await assign(w.tpm, 't-x7k2', { role: 'software-engineer', title: '計画と実装', brief: BRIEF, wait: 0 });
@@ -61,7 +61,7 @@ describe('送った記録を置き場に写す', () => {
     expect(w.posted('t-x7k2')).toEqual([]);
   });
 
-  test('TPM 担当 → 担当: 1 件を waiting（届くのを待っている）で置く。送り手は TPM 担当の名（TPM_PARTY）、受け手は担当の Key、id と時刻は送った記録の物', async () => {
+  test('TPM メンバー → メンバー: 1 件を waiting（届くのを待っている）で置く。送り手は TPM メンバーの名（TPM_PARTY）、受け手はメンバーの Key、id と時刻は送った記録の物', async () => {
     const w = await started();
     await notify(w.tpm, 't-x7k2', { text: 'A で進める' });
     const [sent] = log(w);
@@ -84,7 +84,7 @@ describe('送った記録を置き場に写す', () => {
     expect(existsSync(join(w.tpm.state.dir, MESSAGE_RECORDS_FILE))).toBe(false);
   });
 
-  test('担当 → TPM 担当: 送り手は担当の Key（居場所の題でない）、受け手は TPM 担当の名（TPM_PARTY）。返事の先も写す', async () => {
+  test('メンバー → TPM メンバー: 送り手はメンバーの Key（居場所の題でない）、受け手は TPM メンバーの名（TPM_PARTY）。返事の先も写す', async () => {
     const w = await started();
     await notify(w.tpm, 't-x7k2', { text: 'どちらにするか' });
     const asked = log(w)[0]?.id ?? '';
@@ -92,7 +92,7 @@ describe('送った記録を置き場に写す', () => {
     expect((await records(w.store))[1]).toMatchObject({ key: 't-x7k2', heading: 'ask-tpm', from: 't-x7k2', to: TPM_PARTY, text: '【ask-tpm】案 A にする', state: 'waiting', replyTo: asked });
   });
 
-  test('担当 → 担当（レビューの頼み）: 送り手は課題の担当の Key、受け手は Staff Engineer 担当の Key', async () => {
+  test('メンバー → メンバー（レビューの頼み）: 送り手は課題のメンバーの Key、受け手は Staff Engineer メンバーの Key', async () => {
     const w = await started();
     const html = join(realpathSync(mkdtempSync(join(tmpdir(), 'roster-record-'))), 'p.html');
     writeFileSync(html, '<title>試し</title>');
@@ -169,7 +169,7 @@ describe('送った記録を置き場に写す', () => {
 describe('送り手・受け手の名と、返事の先の形', () => {
   const line = (more: Partial<Sent>): Sent => ({ at: NOW, key: 'K-1', heading: 'notify', from: '居場所の題', to: 'file:9', text: '【notify】x', id: 'old-1', ...more });
 
-  test('送り手の組の無い前の版の行は居場所の題、届く担当の分からない行は宛先の字。200 字（符号位置）を超える名は、頭の 200 字に切る', async () => {
+  test('送り手の組の無い前の版の行は居場所の題、届くメンバーの分からない行は宛先の字。200 字（符号位置）を超える名は、頭の 200 字に切る', async () => {
     const w = await started();
     copyMessageRecord(w.tpm, line({}));
     copyMessageRecord(w.tpm, line({ id: 'old-2', from: `${'題'.repeat(150)}${'😀'.repeat(100)}`, to: 'w'.repeat(201) }));

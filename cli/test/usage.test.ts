@@ -96,7 +96,7 @@ describe('readRequests: 写しからAPI リクエストを読む', () => {
     expect(requests).toEqual([]);
   });
 
-  test('同じアクターのほかの写しで数えた応答（resume・fork の写し）は、id を渡せば、行の形に依らずに除ける', () => {
+  test('同じセッションのほかの写しで数えた応答（resume・fork の写し）は、id を渡せば、行の形に依らずに除ける', () => {
     const old = readRequests([line('m1', '2026-11-26T01:00:00.000Z'), line('m2', '2026-11-26T01:10:00.000Z')]);
     // 写された行の session の id が、元のままでも、新しい id に書き替わっていても、同じ。
     const copied = [

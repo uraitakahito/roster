@@ -140,7 +140,7 @@ describe('runner の付かない取り消しを見分ける（lookStranded）', 
     });
 
     test('前へたどる途中で、付かない取り消しでない試み・job の無い試みに当たったら、数えずに止める。読めない試みは数えてたどり続ける（review-1・review-2 の指摘 1）', () => {
-      // 試み 1 は付かない。試み 2 は試験の揺れで落ち（担当が手で流し直した）。試み 3・4 は付かない。
+      // 試み 1 は付かない。試み 2 は試験の揺れで落ち（メンバーが手で流し直した）。試み 3・4 は付かない。
       const times: Times[] = [{ created: -40, completed: -35 }, { created: -34, completed: -30 }, { created: -29, completed: -15 }, { created: -14, completed: -1 }];
       const failed = { ...timed(times), 'api repos/o/r/actions/runs/42/attempts/2/jobs?per_page=100': [ok({ jobs: [doneJob(1, 'test', 'success'), { ...doneJob(8, 'cli', 'failure'), run_attempt: 2 }] })] };
       const f = scripted({ ...failed, 'api repos/o/r/actions/jobs/10': [ok(timedJob(4, times[3] as Times))], 'api repos/o/r/actions/runs/42': [runJson(4)] });
@@ -208,7 +208,7 @@ describe('流し直す（rerunStranded）', () => {
   });
 });
 
-/** 担当が名乗った世界。sleep で時計を進める。 */
+/** メンバーが名乗った世界。sleep で時計を進める。 */
 async function started(): Promise<World & { se: Context }> {
   const w = world();
   await hello(w.tpm, { model: 'claude-opus-5-5', effort: 'medium' });
@@ -220,7 +220,7 @@ async function started(): Promise<World & { se: Context }> {
   return { ...w, se };
 }
 
-/** 担当の context の exec を替え、時計を sleep で進める。 */
+/** メンバーの context の exec を替え、時計を sleep で進める。 */
 function seat(se: Context, answers: Record<string, ExecResult[]>, env: Record<string, string> = {}): { ctx: Context, asked: string[] } {
   let now = Date.parse('2026-12-10T00:00:00Z');
   const f = scripted(answers, se.exec);
@@ -237,7 +237,7 @@ const PASS = ok([{ name: 'test', bucket: 'pass', link: 'https://github.com/o/r/a
 const PR_BASE: Record<string, ExecResult[]> = { 'api repos/o/r/commits/heads/t-x7k2/b -q .sha': [text('abc1234def')] };
 
 describe('見張りが流し直す（roster watch pr・main・tag）', () => {
-  test('watch pr: runner の付かない取り消しを流し直し、新しい試みで通るまで見張って 0 で終わる。台帳に 1 件書き、TPM 担当に送る', async () => {
+  test('watch pr: runner の付かない取り消しを流し直し、新しい試みで通るまで見張って 0 で終わる。台帳に 1 件書き、TPM メンバーに送る', async () => {
     const w = await started();
     const s = seat(w.se, {
       ...PR_BASE,
@@ -296,7 +296,7 @@ describe('見張りが流し直す（roster watch pr・main・tag）', () => {
     });
     const r = await watchPr(s.ctx, PR);
     expect(r.code).toBe(WATCH_EXIT.failed);
-    expect(r.lines.at(-1)).toBe(`runner が付かない取り消しが 3 度続いた: ci / cli（${RUN_URL}/attempts/3）。命令の流し直しは 2 度まで。手では流し直さず、外の障害として roster ask tpm で知らせる。TPM 担当が打ち直すと決めるまで、roster ship も見張りも打ち直さない（protocol.md の「たまに落ちる試験」）`);
+    expect(r.lines.at(-1)).toBe(`runner が付かない取り消しが 3 度続いた: ci / cli（${RUN_URL}/attempts/3）。命令の流し直しは 2 度まで。手では流し直さず、外の障害として roster ask tpm で知らせる。TPM メンバーが打ち直すと決めるまで、roster ship も見張りも打ち直さない（protocol.md の「たまに落ちる試験」）`);
     expect(s.asked.some(a => a.startsWith('gh run rerun'))).toBe(false);
     expect(readIncidents(w.tpm)).toEqual([]);
   });
@@ -326,12 +326,12 @@ describe('見張りが流し直す（roster watch pr・main・tag）', () => {
     expect(s.asked.filter(a => a.startsWith('gh run rerun'))).toHaveLength(2);
     expect(r.lines.some(l => l.includes('命令の流し直し 1 度目'))).toBe(true);
     expect(r.lines.some(l => l.includes('命令の流し直し 2 度目'))).toBe(true);
-    expect(r.lines.at(-1)).toBe(`runner が付かない取り消しが 3 度続いた: ci / cli（${RUN_URL}/attempts/5）。命令の流し直しは 2 度まで。手では流し直さず、外の障害として roster ask tpm で知らせる。TPM 担当が打ち直すと決めるまで、roster ship も見張りも打ち直さない（protocol.md の「たまに落ちる試験」）`);
+    expect(r.lines.at(-1)).toBe(`runner が付かない取り消しが 3 度続いた: ci / cli（${RUN_URL}/attempts/5）。命令の流し直しは 2 度まで。手では流し直さず、外の障害として roster ask tpm で知らせる。TPM メンバーが打ち直すと決めるまで、roster ship も見張りも打ち直さない（protocol.md の「たまに落ちる試験」）`);
     // 前の続きの試み 1・2 は、GitHub に聞かない。
     expect(s.asked.some(a => /\/attempts\/[12]\//.test(a))).toBe(false);
   });
 
-  test('watch pr: 読むだけの担当（レビューの担当）と --timeout 0 では、流し直さず台帳にも書かず、見分けた事だけを出す', async () => {
+  test('watch pr: 読むだけのメンバー（レビューのメンバー）と --timeout 0 では、流し直さず台帳にも書かず、見分けた事だけを出す', async () => {
     const answers = (): Record<string, ExecResult[]> => ({
       ...PR_BASE,
       ...attempts(1),
@@ -346,7 +346,7 @@ describe('見張りが流し直す（roster watch pr・main・tag）', () => {
       const s = seat(w.se, answers(), env);
       const r = await watchPr(s.ctx, PR, options);
       expect(r.code).toBe(WATCH_EXIT.failed);
-      expect(r.lines.at(-1)).toBe(`runner が付かない取り消し（GitHub の容量）: ci / cli（${RUN_URL}/attempts/1）。この見張りは流し直さない（読むだけの担当か、1 度だけ見る見張り）`);
+      expect(r.lines.at(-1)).toBe(`runner が付かない取り消し（GitHub の容量）: ci / cli（${RUN_URL}/attempts/1）。この見張りは流し直さない（読むだけのメンバーか、1 度だけ見る見張り）`);
       expect(s.asked.some(a => a.startsWith('gh run rerun'))).toBe(false);
     }
     expect(readIncidents(w.tpm)).toEqual([]);

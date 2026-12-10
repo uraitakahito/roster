@@ -43,7 +43,7 @@ function routeOf(args: string[]): keyof Answers | 'actions' | undefined {
   return undefined;
 }
 
-/** 頼み #1 が「よい」で H1 を見て、PR の head も H1 の担当。answers で答えを替える。 */
+/** 頼み #1 が「よい」で H1 を見て、PR の head も H1 のメンバー。answers で答えを替える。 */
 function seat(answers: Answers = {}, review: Partial<Review> = {}, env: Record<string, string> = {}) {
   const w = world();
   const base = w.role('AI-41', 'file:swe');
@@ -131,7 +131,7 @@ describe('roster ship', () => {
     const r = await go(s);
     expect(r.code).toBe(SHIP_EXIT.mainFailed);
     expect(r.lines.some(l => l.startsWith('runner が付かない取り消しが 3 度続いた'))).toBe(true);
-    expect(r.lines.at(-1)).toBe('次: merge した。main の runner が付かない取り消しを、見張りが 2 度流し直しても付かなかった（外の障害）。手では流し直さず、roster ask tpm で知らせてから roster report merged。TPM 担当が打ち直すと決めるまで、見張りを打ち直さない');
+    expect(r.lines.at(-1)).toBe('次: merge した。main の runner が付かない取り消しを、見張りが 2 度流し直しても付かなかった（外の障害）。手では流し直さず、roster ask tpm で知らせてから roster report merged。TPM メンバーが打ち直すと決めるまで、見張りを打ち直さない');
   });
 
   test('runner が付かない取り消しを見張りが流し直しきって 10 で終わった時は、手で流し直さず roster ask tpm と出す（AI-79）', async () => {
@@ -155,7 +155,7 @@ describe('roster ship', () => {
     expect(r.code).toBe(SHIP_EXIT.failed);
     expect(s.merges()).toEqual([]);
     expect(r.lines.some(l => l.startsWith('runner が付かない取り消しが 3 度続いた'))).toBe(true);
-    expect(r.lines.at(-1)).toBe('次: merge していない。runner が付かない取り消しを、見張りが 2 度流し直しても付かなかった（外の障害）。手では流し直さず、roster ask tpm で知らせる。TPM 担当が打ち直すと決めるまで、roster ship も見張りも打ち直さない');
+    expect(r.lines.at(-1)).toBe('次: merge していない。runner が付かない取り消しを、見張りが 2 度流し直しても付かなかった（外の障害）。手では流し直さず、roster ask tpm で知らせる。TPM メンバーが打ち直すと決めるまで、roster ship も見張りも打ち直さない');
   });
 
   test('取り消し（cancel）だけでも 10 で merge せず、取り消しと書き分ける（#943 の形）', async () => {
@@ -195,7 +195,7 @@ describe('roster ship', () => {
     expect(only.merges()).toEqual([['pr', 'merge', PR, '--match-head-commit', H1, '--rebase']]);
   });
 
-  test('Staff Engineer 担当と Auditor が打つと断る（merge しない）', async () => {
+  test('Staff Engineer メンバーと Auditor が打つと断る（merge しない）', async () => {
     for (const role of ['staff-engineer', 'auditor']) {
       const s = seat({}, {}, { ROSTER_ROLE: role });
       await expect(go(s)).rejects.toThrow(/は roster ship を打ちません/);

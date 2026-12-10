@@ -24,7 +24,7 @@ describe('送る所（いつも配りの口に置く）', () => {
     expect(sent).toMatchObject({ heading: 'notify', from: FROM_TPM, to: 'file:1', text: '【notify】A で進める', carrier: 'nats', box: 't-x7k2', sender: { key: 'tpm' }, recipient: { key: 't-x7k2' } });
     expect(sent?.id).toMatch(UUID);
     expect(left(w, 't-x7k2')).toEqual([{ id: sent?.id, from: FROM_TPM, to: 't-x7k2', text: '【notify】A で進める', at: '2026-11-20T12:00:00.000Z', labels: { key: 't-x7k2', heading: 'notify', from: 'tpm', to: 't-x7k2', at: '2026-11-20T12:00:00.000Z', sent: expect.any(String) as string } }]);
-    // 置く物は、送った記録の行（本文と id のほか）も持つ（置いた直後に落ちた時に、TPM 担当の側の片付けが足す）。
+    // 置く物は、送った記録の行（本文と id のほか）も持つ（置いた直後に落ちた時に、TPM メンバーの側の片付けが足す）。
     expect({ ...JSON.parse(left(w, 't-x7k2')[0]?.labels?.sent ?? '{}') as object, text: sent?.text, id: sent?.id }).toEqual(sent);
     await new Promise(resolve => setTimeout(resolve, 0));
     expect([...w.store.messages.values()].at(-1)).toMatchObject({ id: sent?.id, state: 'waiting', from: 'tpm', to: 't-x7k2' });
@@ -48,14 +48,14 @@ describe('送る所（いつも配りの口に置く）', () => {
     expect(w.tpm.state.list('file-transport/inbox')).toEqual([]);
   });
 
-  test('担当から TPM 担当へも同じ（受け手の名は、TPM 担当は tpm）', async () => {
+  test('メンバーから TPM メンバーへも同じ（受け手の名は、TPM メンバーは tpm）', async () => {
     const w = await natsWorld();
     await askTpm(w.se, ask);
     expect(left(w, 'tpm').map(s => [s.from, s.text])).toEqual([[FROM_SE, '【ask-tpm】案 A と B で迷う']]);
     expect(log(w).at(-1)).toMatchObject({ carrier: 'nats', box: 'tpm' });
   });
 
-  test('返事（--reply-to）でも、届く担当は名指した担当のまま。その箱に、返事の先を付けて置く', async () => {
+  test('返事（--reply-to）でも、届くメンバーは名指したメンバーのまま。その箱に、返事の先を付けて置く', async () => {
     const w = await natsWorld();
     await askTpm(w.se, ask);
     const asked = log(w).at(-1);
@@ -65,7 +65,7 @@ describe('送る所（いつも配りの口に置く）', () => {
     w.pass(60_000);
     await notify(w.tpm, 't-x7k2', { text: '補足', replyTo: asked?.id ?? '' });
     expect(left(w, 't-x7k2').map(s => [s.text, s.replyTo])).toEqual([['【answer】A', asked?.id], ['【notify】補足', asked?.id]]);
-    // 記録に無い id への返事でも、名指した担当の箱に置く。
+    // 記録に無い id への返事でも、名指したメンバーの箱に置く。
     await notify(w.tpm, 't-x7k2', { text: '人への返事', replyTo: 'not-in-log' });
     expect(left(w, 't-x7k2').at(-1)).toMatchObject({ to: 't-x7k2', replyTo: 'not-in-log' });
   });
@@ -110,7 +110,7 @@ describe('送る所（いつも配りの口に置く）', () => {
 });
 
 describe('送る前の検査（自分が名乗っている session）', () => {
-  /** 担当が名乗り、TPM 担当からの 1 通が配りの口に残っている世界。 */
+  /** メンバーが名乗り、TPM メンバーからの 1 通が配りの口に残っている世界。 */
   const waiting = async () => {
     const w = await natsWorld();
     claim(w, w.se, 200);
@@ -216,20 +216,20 @@ describe('送る前の検査（自分が名乗っている session）', () => {
     await expect(askTpm(w.se, { text: '3 つ目', waitingFor: '案' })).rejects.toThrow(/まだ渡っていないメッセージが 1 件あります（【notify】Technical Program Manager）/);
   });
 
-  test('送り手で絞る: TPM 担当が担当に送る時は、その担当からの物だけで止まる', async () => {
+  test('送り手で絞る: TPM メンバーがメンバーに送る時は、そのメンバーからの物だけで止まる', async () => {
     const w = await natsWorld();
     claim(w, w.tpm, 100);
     await assign(w.tpm, 't-y9z1', { role: 'software-engineer', title: '別の課題', brief: BRIEF, wait: 0 });
     await hello(w.role('t-y9z1', 'file:2'));
     await askTpm(w.se, ask);
-    expect(await notify(w.tpm, 't-y9z1', { text: '別の担当へ' })).toHaveLength(1);
-    await expect(notify(w.tpm, 't-x7k2', { text: '同じ担当へ' })).rejects.toThrow(/^t-x7k2 の担当から、まだ渡っていないメッセージが 1 件あります（【ask-tpm】SWE t-x7k2: 計画と実装）。送っていません。/);
-    // 別の担当への送りは、止めた印を消さない（印の物は、まだ残っている）。
-    await notify(w.tpm, 't-y9z1', { text: '別の担当へ、もう 1 通' });
+    expect(await notify(w.tpm, 't-y9z1', { text: '別のメンバーへ' })).toHaveLength(1);
+    await expect(notify(w.tpm, 't-x7k2', { text: '同じメンバーへ' })).rejects.toThrow(/^t-x7k2 のメンバーから、まだ渡っていないメッセージが 1 件あります（【ask-tpm】SWE t-x7k2: 計画と実装）。送っていません。/);
+    // 別のメンバーへの送りは、止めた印を消さない（印の物は、まだ残っている）。
+    await notify(w.tpm, 't-y9z1', { text: '別のメンバーへ、もう 1 通' });
     expect(w.tpm.state.read(gateFile('tpm'))).toBeDefined();
   });
 
-  test('渡し直しの上限を超えた物しか残っていない時は、止めない（片付けるのは TPM 担当の命令）', async () => {
+  test('渡し直しの上限を超えた物しか残っていない時は、止めない（片付けるのは TPM メンバーの命令）', async () => {
     const w = await waiting();
     const hook = new MemoryMailroom(w.office);
     for (let i = 0; i < MAILROOM_LIMITS.maxDeliveries; i++) {
@@ -263,7 +263,7 @@ describe('送る前の検査（自分が名乗っている session）', () => {
   });
 
   describe('hook が渡した直後の送り（1 度の返答で並べた命令）', () => {
-    /** 担当が名乗り、hook が 1 通を渡した所（配りの口には、もう残っていない）。 */
+    /** メンバーが名乗り、hook が 1 通を渡した所（配りの口には、もう残っていない）。 */
     const handed = async (when: 'gate' | 'prompt' | 'wake' | 'output', session?: string, to = 't-x7k2') => {
       const w = await natsWorld();
       claim(w, w.se, 200);
@@ -298,7 +298,7 @@ describe('送る前の検査（自分が名乗っている session）', () => {
       await expect(askTpm(w.se, ask)).rejects.toThrow(/直前に、hook がメッセージを渡しました/);
     });
 
-    test('設定に messages を書いていない担当でも、同じく止める。名乗りが効いていない session では、この検査を通らない', async () => {
+    test('設定に messages を書いていないメンバーでも、同じく止める。名乗りが効いていない session では、この検査を通らない', async () => {
       const w = await natsWorld({});
       recordDelivered(w.se, 'm-1', 't-x7k2', 'gate', undefined, 's-200');
       w.pass(1000);
@@ -358,7 +358,7 @@ describe('送る前の検査（名乗りが効いていない session。渡す h
     // まだ見せていない: 見た時刻は無く、dismiss は止まる。
     expect(seenTimes(w.tpm, { live: true })(brief)).toBeUndefined();
     await expect(dismiss(w.tpm, 't-x7k2', { handover: false })).rejects.toThrow(/まだ済んでいない物があります[\s\S]*まだ見ていない[\s\S]*【done】が返っていない依頼書: b2/);
-    // 担当の送る前の検査が、依頼書を見せて 1 度止める。
+    // メンバーの送る前の検査が、依頼書を見せて 1 度止める。
     w.pass(60_000);
     await expect(reportDone(w.se, { ...done, summary: '2 つ目' })).rejects.toThrow(/まだ読んでいないメッセージが 1 件あります[\s\S]*【brief】https:\/\/claude\.ai\/artifact\/b2/);
     expect(seenTimes(w.tpm, { live: true })(brief)).toEqual({ at: '2026-11-20T12:01:00.000Z', by: 'shown' });
@@ -381,9 +381,9 @@ describe('送る前の検査（名乗りが効いていない session。渡す h
     const other = w.role('t-b2c3', 'file:2');
     await hello(other);
     await askTpm(other, { text: '別の課題の問い', waitingFor: 'a' });
-    // TPM 担当が t-x7k2 に送る時は、t-b2c3 からの物では止まらない。
+    // TPM メンバーが t-x7k2 に送る時は、t-b2c3 からの物では止まらない。
     expect((await notify(w.tpm, 't-x7k2', { text: '知らせ' }))[0]).toMatch(/^送った: 【notify】/);
-    await expect(notify(w.tpm, 't-b2c3', { text: '答え' })).rejects.toThrow(/^t-b2c3 の担当から、まだ読んでいないメッセージが 1 件あります。/);
+    await expect(notify(w.tpm, 't-b2c3', { text: '答え' })).rejects.toThrow(/^t-b2c3 のメンバーから、まだ読んでいないメッセージが 1 件あります。/);
     await expect(askTpm(down(w.se), ask)).rejects.toThrow(/^メッセージキューが応えません。送っていません/);
     expect(w.wire.status('file:1')?.wait).toBe('メッセージキューが応えません');
     const lagging = await patched(w.se, { lag: () => Promise.resolve(3) });
@@ -395,7 +395,7 @@ describe('メッセージキューが応えない時', () => {
   const devops = { what: 'メッセージキューを起こす', why: '応えない', urgent: true };
   const incident = { text: 'メッセージキューが応えない', type: 'reliability', tags: [], severe: false };
   const gates = (w: { tpm: { state: { lines: <T>(name: string) => T[] } } }): string[] => w.tpm.state.lines<{ gate: string, detail: string }>('gate.jsonl').map(l => `${l.gate} ${l.detail}`);
-  const NOT_SENT = 'メッセージキューが応えないので、TPM 担当には送っていない（台帳には書いた。打ち直さない。TPM 担当にも送れないので、止まった事を返答に書く）';
+  const NOT_SENT = 'メッセージキューが応えないので、TPM メンバーには送っていない（台帳には書いた。打ち直さない。TPM メンバーにも送れないので、止まった事を返答に書く）';
 
   test('roster ask devops は、ほかの送る命令と同じく止まる（送っていない）', async () => {
     for (const claimed of [true, false]) {
@@ -404,7 +404,7 @@ describe('メッセージキューが応えない時', () => {
       const se = down(w.se);
       await expect(askTpm(se, ask)).rejects.toThrow(/メッセージキューが応えません。送っていません/);
       const lines = log(w).length;
-      await expect(askDevops(se, devops)).rejects.toThrow(/^メッセージキューが応えません。送っていません（.*）。TPM 担当にも送れないので、止まった事を返答に書き（メッセージキュー（NATS）が動いているかは、Product Manager が確かめる）、動いてから同じ命令を打ち直してください$/);
+      await expect(askDevops(se, devops)).rejects.toThrow(/^メッセージキューが応えません。送っていません（.*）。TPM メンバーにも送れないので、止まった事を返答に書き（メッセージキュー（NATS）が動いているかは、Product Manager が確かめる）、動いてから同じ命令を打ち直してください$/);
       expect(log(w)).toHaveLength(lines);
       expect(w.office.work).toEqual([]);
       expect(w.wire.status('file:1')?.wait).toBe('メッセージキューが応えません');
@@ -433,12 +433,12 @@ describe('メッセージキューが応えない時', () => {
   test('roster report incident: 台帳に書いた後の送りが、ほかの訳（本文が長すぎる）で止まっても、誤りにせず、送っていない事と訳を出す', async () => {
     const w = await natsWorld();
     const out = await reportIncident(w.se, { ...incident, text: 'あ'.repeat(8100) });
-    expect(out).toEqual([expect.stringMatching(/^台帳に書いた: #1 /) as string, expect.stringMatching(/^TPM 担当には送っていない（台帳には書いた。打ち直さない）: 本文が長すぎます/) as string]);
+    expect(out).toEqual([expect.stringMatching(/^台帳に書いた: #1 /) as string, expect.stringMatching(/^TPM メンバーには送っていない（台帳には書いた。打ち直さない）: 本文が長すぎます/) as string]);
     expect(readIncidents(w.tpm)).toHaveLength(1);
     expect(log(w).some(l => l.heading === 'incident')).toBe(false);
   });
 
-  test('TPM 担当が送る時の字は、Product Manager に確かめる', async () => {
+  test('TPM メンバーが送る時の字は、Product Manager に確かめる', async () => {
     const w = await natsWorld();
     await expect(notify(down(w.tpm), 't-x7k2', { text: 'x' })).rejects.toThrow(/メッセージキュー（NATS）が動いているかを Product Manager に確かめ、動いてから同じ命令を打ち直してください$/);
   });

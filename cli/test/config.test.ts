@@ -78,7 +78,7 @@ describe('readRolesConfig', () => {
     expect(readRolesConfig(file).infra.x?.version).toEqual({ container: 'x', docs: 'https://example.test/run.html' });
   });
 
-  test('担当ごとの model などは、書いた欄だけを返す', () => {
+  test('メンバーごとの model などは、書いた欄だけを返す', () => {
     const file = config('{ "software-engineer": { "model": "claude-fable-5-2", "effort": "high" }, "devops-engineer": {}, "auditor": { "effort": "medium" } }');
     expect(readRolesConfig(file).roles).toEqual({ 'software-engineer': { model: 'claude-fable-5-2', effort: 'high' }, 'devops-engineer': {}, 'auditor': { effort: 'medium' } });
     expect(readRolesConfig(config('{ "staff-engineer": { "model": "claude-fable-5-2" } }')).roles).toEqual({ 'staff-engineer': { model: 'claude-fable-5-2' } });
@@ -104,7 +104,7 @@ describe('readRolesConfig', () => {
     ['手続きが無い', '{ "infra": { "x": { "match": ["x "] } } }', /infra\.x\.guard がありません/],
     ['match が無い', '{ "infra": { "x": { "guard": "pm" } } }', /infra\.x\.match は/],
     ['空の match', '{ "infra": { "x": { "guard": "pm", "match": [] } } }', /infra\.x\.match は/],
-    ['object でない担当の欄', '{ "software-engineer": "opus" }', /software-engineer は/],
+    ['object でないメンバーの欄', '{ "software-engineer": "opus" }', /software-engineer は/],
     ['文字列でない model', '{ "devops-engineer": { "model": 5 } }', /devops-engineer\.model は/],
     ['字でも数でもない compactWindow', '{ "software-engineer": { "compactWindow": true } }', /software-engineer\.compactWindow は空でない文字列か数に/],
     ['空の compactWindow', '{ "software-engineer": { "compactWindow": "" } }', /software-engineer\.compactWindow は/],
@@ -293,7 +293,7 @@ describe('composeRolesConfig', () => {
     expect(infra.castlist?.guard).toBe('pm-only');
   });
 
-  test('連携と担当の既定は、project の folder の設定だけ（直下の folder の値は読まない）', () => {
+  test('連携とメンバーの既定は、project の folder の設定だけ（直下の folder の値は読まない）', () => {
     const config = composeRolesConfig(tree({
       '': { 'transport': 'file', 'software-engineer': { effort: 'high' } },
       'a': { 'transport': 'cmux', 'software-engineer': { model: 'claude-fable-5-2' }, 'folders': ['nope'] },

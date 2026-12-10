@@ -1,5 +1,5 @@
-// 名指した PR が、打った担当の物かを確かめる（t-6ruy）。番号の書き違いで、別の課題の PR にレビューを頼み・見張りを起こした台帳 #759・#808・#848・#849・#868 の形を止め、
-// 正しく別の物を名指す形（repo の担当・作り直された Dependabot の PR・TPM 担当・--not-mine）は止めない。
+// 名指した PR が、打ったメンバーの物かを確かめる（t-6ruy）。番号の書き違いで、別の課題の PR にレビューを頼み・見張りを起こした台帳 #759・#808・#848・#849・#868 の形を止め、
+// 正しく別の物を名指す形（repo のメンバー・作り直された Dependabot の PR・TPM メンバー・--not-mine）は止めない。
 import { describe, expect, test } from 'vitest';
 import { reportDocFix, reportMerged } from '../src/commands/messages.ts';
 import { prMerge } from '../src/commands/pr.ts';
@@ -42,14 +42,14 @@ describe('judgeOwnPr（台帳の取り違え）', () => {
     expect(judgeOwnPr(SE('AI-4'), repo('r', 1), pr(1, 'ai-40/x'))).toMatch(/別の課題/);
   });
 
-  test('repo の担当（<課題>.<名>）は、親の課題の Key の branch も自分の物', () => {
+  test('repo のメンバー（<課題>.<名>）は、親の課題の Key の branch も自分の物', () => {
     const seat: PrActor = { key: 'AI-36.pagetray', role: 'software-engineer' };
     expect(judgeOwnPr(seat, repo('pagetray', 9), pr(9, 'ai-36/send'))).toBeUndefined();
     expect(judgeOwnPr(seat, repo('pagetray', 9), pr(9, 'ai-36.pagetray/send'))).toBeUndefined();
     expect(judgeOwnPr(seat, repo('pagetray', 9), pr(9, 'ai-37/send'))).toMatch(/別の課題/);
   });
 
-  test('Sustaining Engineer 担当: 受け持ちの番号か、同じ repo の Dependabot の PR（作り直された物）だけ', () => {
+  test('Sustaining Engineer メンバー: 受け持ちの番号か、同じ repo の Dependabot の PR（作り直された物）だけ', () => {
     const sus: PrActor = { key: 'callboard#12', role: 'sustaining-engineer' };
     expect(judgeOwnPr(sus, repo('callboard', 12), pr(12, 'dependabot/npm_and_yarn/x-1.2.3'))).toBeUndefined();
     expect(judgeOwnPr(sus, repo('callboard', 15), pr(15, 'dependabot/npm_and_yarn/group-abc'))).toBeUndefined();
@@ -62,7 +62,7 @@ const URL366 = 'https://github.com/o/roster/pull/366';
 const URL370 = 'https://github.com/o/roster/pull/370';
 const URL368 = 'https://github.com/o/roster/pull/368';
 
-/** AI-47 の担当（role の役）が名簿に居て、#366（t-p39f の merge 済み）・#370（AI-47 の開いた PR）・#368（AI-47 の merge 済み）が在る世界。 */
+/** AI-47 のメンバー（role の役）が名簿に居て、#366（t-p39f の merge 済み）・#370（AI-47 の開いた PR）・#368（AI-47 の merge 済み）が在る世界。 */
 function seated(role: RoleName = 'software-engineer'): World & { se: Context } {
   const w = world();
   writeRole(w.tpm, { key: 'AI-47', role, title: 'SWE AI-47', cwd: w.project, addDirs: [], model: 'm', effort: 'e', permissionMode: 'p' });
@@ -114,11 +114,11 @@ describe('assertOwnPr（gh で読んで止める）', () => {
 
   test('--not-mine の訳があれば確かめずに通し、そのことを 1 行出す。空の訳は付けていないのと同じ', () => {
     const w = seated();
-    expect(assertOwnPr(w.se, URL366, { want: 'OPEN', command: 'x', notMine: 'Tech Lead 担当の受け持ち' })).toEqual([`担当の物かを確かめずに名指した（--not-mine: Tech Lead 担当の受け持ち）: ${URL366}`]);
+    expect(assertOwnPr(w.se, URL366, { want: 'OPEN', command: 'x', notMine: 'Tech Lead メンバーの受け持ち' })).toEqual([`メンバーの物かを確かめずに名指した（--not-mine: Tech Lead メンバーの受け持ち）: ${URL366}`]);
     expect(() => assertOwnPr(w.se, URL366, { want: 'OPEN', command: 'x', notMine: ' ' })).toThrow(TpmError);
   });
 
-  test('止めない: TPM 担当（担当でない）・Staff Engineer 担当・PR を読めない・branch の名が返らない', () => {
+  test('止めない: TPM メンバー（メンバーでない）・Staff Engineer メンバー・PR を読めない・branch の名が返らない', () => {
     const w = seated();
     expect(assertOwnPr(w.tpm, URL366, { want: 'OPEN', command: 'x' })).toEqual([]);
     expect(assertOwnPr(seated('staff-engineer').se, URL366, { want: 'OPEN', command: 'x' })).toEqual([]);
@@ -151,8 +151,8 @@ describe('命令ごと', () => {
 
   test('roster watch pr: --not-mine なら見張り、結果の前にその行を出す', async () => {
     const w = seated();
-    const r = await watchPr(w.se, URL366, { timeout: 0, notMine: 'TPM 担当に頼まれた' });
-    expect(r.lines[0]).toBe(`担当の物かを確かめずに名指した（--not-mine: TPM 担当に頼まれた）: ${URL366}`);
+    const r = await watchPr(w.se, URL366, { timeout: 0, notMine: 'TPM メンバーに頼まれた' });
+    expect(r.lines[0]).toBe(`メンバーの物かを確かめずに名指した（--not-mine: TPM メンバーに頼まれた）: ${URL366}`);
   });
 
   test('roster report merged・doc-fix: 別の課題の merge 済みの PR は、送らずに止める。--unchecked（gh で読まない）では見ない', async () => {
@@ -161,7 +161,7 @@ describe('命令ごと', () => {
     await expect(reportDocFix(w.se, { pr: URL366, note: 'n' })).rejects.toThrow(/roster report doc-fix を止めました/);
     await expect(reportMerged(w.se, { pr: URL370, note: 'n' })).rejects.toThrow(/この PR は merge されていません（OPEN）/);
     expect(w.calls.filter(c => c.cmd !== 'gh')).toEqual([]);
-    // この世界には TPM 担当の宛先が無いので送る所で止まるが、持ち主の確かめでは止まらない。
+    // この世界には TPM メンバーの宛先が無いので送る所で止まるが、持ち主の確かめでは止まらない。
     const unchecked = await reportMerged(w.se, { pr: URL366, note: 'n', unchecked: 'x' }).then(() => '', (e: unknown) => (e as Error).message);
     expect(unchecked).not.toContain('止めました');
   });

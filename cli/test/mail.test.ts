@@ -1,4 +1,4 @@
-// メッセージを NATS で配る道の、手元の物の試験: 設定・受け手の名・Claude Code の pid・名乗り・担当に付ける hook。
+// メッセージを NATS で配る道の、手元の物の試験: 設定・受け手の名・Claude Code の pid・名乗り・メンバーに付ける hook。
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -29,7 +29,7 @@ describe('設定の messages', () => {
     expect(() => readRolesConfig(join(file('{ "messages": "kafka" }'), '.claude', 'roles', 'config.jsonc'))).toThrow(/messages は nats のどれか/);
   });
 
-  test('nats と書いても書かなくても、メッセージは配りの口（NATS）に置かれ、担当には渡す hook が付く', async () => {
+  test('nats と書いても書かなくても、メッセージは配りの口（NATS）に置かれ、メンバーには渡す hook が付く', async () => {
     for (const config of [{}, { messages: 'nats' }]) {
       const w = await natsWorld(config);
       await notify(w.tpm, 't-x7k2', { text: '知らせ' });
@@ -58,7 +58,7 @@ describe('受け手の名', () => {
     expect(recipientName({ key: 't-1', launch: '5F0C2B8E-1111-4222-8333-444455556666' })).toBe('t-1__5F0C2B8E-1111-4222-8333-444455556666');
   });
 
-  test('TPM 担当だけは、起こした回を付けない（起こし直した TPM 担当が、前の TPM 担当宛ての物を受け取る）', () => {
+  test('TPM メンバーだけは、起こした回を付けない（起こし直した TPM メンバーが、前の TPM メンバー宛ての物を受け取る）', () => {
     expect(recipientName({ key: 'tpm', launch: '5F0C2B8E-1111-4222-8333-444455556666' })).toBe('tpm');
     expect(recipientName({ key: 'tpm', launch: 'L2' })).toBe(recipientName({ key: 'tpm' }));
   });
@@ -182,13 +182,13 @@ describe('名乗り（roster mail claim・release）', () => {
     expect(se.state.read(waiterFile('t-1__L1'))).toBeUndefined();
   });
 
-  test('TPM 担当も、TPM 担当の組で名乗る', () => {
+  test('TPM メンバーも、TPM メンバーの組で名乗る', () => {
     const w = world({ messages: 'nats' });
     w.procs.add(4242, 200, 'node');
     w.procs.add(200, 1, 'claude');
     mailClaim(w.tpm, JSON.stringify({ session_id: 's-t' }));
     expect(claimOf(w.role('t-1', 'file:t-1'), { key: 'tpm' })?.name).toBe('tpm');
-    // 起こした回があっても、TPM 担当の名は 1 つ。起こし直した session の名乗りが、前の物を書き替える。
+    // 起こした回があっても、TPM メンバーの名は 1 つ。起こし直した session の名乗りが、前の物を書き替える。
     w.procs.add(300, 1, 'claude');
     const again = { ...w.tpm, env: { ...w.tpm.env, ROSTER_LAUNCH: 'L2', CMUX_CLAUDE_PID: '300' } };
     w.procs.add(4242, 300, 'node');
@@ -201,13 +201,13 @@ describe('名乗り（roster mail claim・release）', () => {
   });
 });
 
-describe('担当に付ける hook（guardSettings）', () => {
+describe('メンバーに付ける hook（guardSettings）', () => {
   type Hooks = Record<string, { matcher?: string, hooks: Record<string, unknown>[] }[]>;
   const hooks = (settings: string): Hooks => (JSON.parse(settings) as { hooks: Hooks }).hooks;
   const BIN = '/r/cli/bin/roster';
   const record = { key: 't-1', role: 'software-engineer', title: 't', cwd: '/w', addDirs: ['/s'], model: 'm', effort: 'e', permissionMode: 'p' } as RoleRecord;
 
-  test('どの担当にも、渡す hook が付く。届け違いを見る hook（returned check）は付かない', () => {
+  test('どのメンバーにも、渡す hook が付く。届け違いを見る hook（returned check）は付かない', () => {
     const h = hooks(guardSettings(BIN, 'auditor'));
     const waiting = { type: 'command', async: true, asyncRewake: true, timeout: 86400, command: `${BIN} mail wait` };
     expect(Object.keys(h)).toEqual(['PreToolUse', 'SessionStart', 'SessionEnd', 'PostToolUse', 'PostToolUseFailure', 'Stop', 'UserPromptSubmit']);
@@ -219,7 +219,7 @@ describe('担当に付ける hook（guardSettings）', () => {
     expect(h.PostToolUse).toEqual(h.PostToolUseFailure);
     expect(h.Stop).toEqual([{ hooks: [waiting] }]);
     expect(h.UserPromptSubmit).toEqual([{ hooks: [{ type: 'command', command: `${BIN} mail prompt` }] }]);
-    // TPM 担当（役割なし）・担当にも同じ hook が付く。
+    // TPM メンバー（役割なし）・メンバーにも同じ hook が付く。
     expect(hooks(guardSettings(BIN)).SessionStart?.[0]?.hooks.map(c => c.command)).toEqual([`${BIN} castlist session-start`, `${BIN} mail claim`, `${BIN} mail wait`]);
     for (const settings of [guardSettings(BIN), guardSettings(BIN, 'auditor'), guardSettings(BIN, 'software-engineer')]) expect(settings).not.toContain('returned check');
     expect(claudeArgs(record, '/r')[1]).toBe(guardSettings(BIN, 'software-engineer'));

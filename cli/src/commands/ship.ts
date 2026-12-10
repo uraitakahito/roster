@@ -1,5 +1,5 @@
 // roster ship: レビューの後の「PR の CI を待つ → みな通った時だけ merge → main の workflow を待つ」を 1 つの命令にまとめる（t-pb7b）。
-// 担当は判定を読んだ回に、この命令を裏で起こして手を止める。終わると 1 度だけ起こされ、終了コードで merge したかと結果が分かる。
+// メンバーは判定を読んだ回に、この命令を裏で起こして手を止める。終わると 1 度だけ起こされ、終了コードで merge したかと結果が分かる。
 // 見張りは roster watch pr・roster watch main と同じ物を使い、merge は roster pr merge と同じ確かめ（prepareMerge）を、待つ前と merge の直前の 2 度通す。
 // roster pr merge は CI を見ない（judgeMerge は判定と head だけ）ので、「CI がみな通った」をここで確かめてから merge する。
 // merge したかは、gh pr merge の終了コードでなく、PR の state（MERGED）で決める（5xx で落ちても merge 済みのことがあり、merge queue では 0 でも OPEN のまま）。
@@ -12,7 +12,7 @@ import { SPENT_LINE, WATCH_EXIT, WATCH_LOG, WATCH_MINUTES, watchMain, watchPr, t
 
 /**
  * roster ship の終了コード。merge した後の終わり方は 0・11・12・21・31 だけ、merge していない終わり方は 1・10・20・30 だけ、
- * merge したか分からない時は 13 にする（担当がコードだけで merge したかを読めるように）。
+ * merge したか分からない時は 13 にする（メンバーがコードだけで merge したかを読めるように）。
  */
 export const SHIP_EXIT = {
   /** CI が通り、merge し、main の workflow も通った。 */
@@ -56,7 +56,7 @@ const STATE_GAP_MS = 5_000;
 
 /** roster ship の旗。 */
 export interface ShipOptions {
-  /** 全体の長さ（分。既定 50。担当の session のキャッシュが 1 時間で切れる前に起こすため）。 */
+  /** 全体の長さ（分。既定 50。メンバーの session のキャッシュが 1 時間で切れる前に起こすため）。 */
   timeout?: number
   method?: MergeMethod
   notMine?: string
@@ -85,13 +85,13 @@ function afterMerge(code: number): number {
 
 /** 終わった時の次の手（最後の 1 行）。spent は、見張りが runner の付かない取り消しを流し直しきった時（AI-79。手で流し直させない）。 */
 function nextStep(code: number, url: string, spent = false): string {
-  // 落ちた所は、subagent（agent type ship-reader。skill ship-read・Haiku・読むだけ）に読ませ、長い log を担当の会話に入れない。
+  // 落ちた所は、subagent（agent type ship-reader。skill ship-read・Haiku・読むだけ）に読ませ、長い log をメンバーの会話に入れない。
   const read = (side: string) => `落ちた所は skill ship-read を ${side === 'main' ? `${url} main` : url} で呼んで読み、protocol.md の「たまに落ちる試験」のとおり、揺れなら 1 度だけ流し直す`;
   switch (code) {
     case SHIP_EXIT.passed: return `次: roster report merged --pr ${url} --note "<一言>"`;
     case SHIP_EXIT.mainNone: return `次: roster report merged --pr ${url} --note "<一言>"（main で動く workflow が無いのが正しいかも一言に書く）`;
-    case SHIP_EXIT.failed: return spent ? '次: merge していない。runner が付かない取り消しを、見張りが 2 度流し直しても付かなかった（外の障害）。手では流し直さず、roster ask tpm で知らせる。TPM 担当が打ち直すと決めるまで、roster ship も見張りも打ち直さない' : `次: merge していない。${read('pr')}。直したら見直しを頼み、roster ship を打ち直す`;
-    case SHIP_EXIT.mainFailed: return spent ? '次: merge した。main の runner が付かない取り消しを、見張りが 2 度流し直しても付かなかった（外の障害）。手では流し直さず、roster ask tpm で知らせてから roster report merged。TPM 担当が打ち直すと決めるまで、見張りを打ち直さない' : `次: merge した。${read('main')}。済んだら roster report merged`;
+    case SHIP_EXIT.failed: return spent ? '次: merge していない。runner が付かない取り消しを、見張りが 2 度流し直しても付かなかった（外の障害）。手では流し直さず、roster ask tpm で知らせる。TPM メンバーが打ち直すと決めるまで、roster ship も見張りも打ち直さない' : `次: merge していない。${read('pr')}。直したら見直しを頼み、roster ship を打ち直す`;
+    case SHIP_EXIT.mainFailed: return spent ? '次: merge した。main の runner が付かない取り消しを、見張りが 2 度流し直しても付かなかった（外の障害）。手では流し直さず、roster ask tpm で知らせてから roster report merged。TPM メンバーが打ち直すと決めるまで、見張りを打ち直さない' : `次: merge した。${read('main')}。済んだら roster report merged`;
     case SHIP_EXIT.mainError: return `次: merge した。roster watch main ${url} を打ち直し、見張れなければ roster ask tpm`;
     case SHIP_EXIT.unknown: return `次: merge したか分からない。gh pr view ${url} --json state で state を見て、MERGED なら roster watch main ${url}、OPEN なら roster ship ${url} を打ち直す`;
     case SHIP_EXIT.timeout: return `次: merge していない。roster ship ${url} をもう 1 度。2 度続けて過ぎたら roster ask tpm`;

@@ -23,7 +23,7 @@ export const PAGE_KINDS = ['brief', 'confirm', 'proposal', 'plan', 'result', 're
 /** ページの種類の名前。 */
 export type PageKind = typeof PAGE_KINDS[number];
 /**
- * roster page put が、置く前に未読のメッセージで 1 度止まる種類（担当の成果と確認、Staff Engineer 担当のレビュー）。
+ * roster page put が、置く前に未読のメッセージで 1 度止まる種類（メンバーの成果と確認、Staff Engineer メンバーのレビュー）。
  * 相手の答えを読む前に、古い前提のページを置かないため（台帳 #45）。依頼書・課題の写し・時系列・監査のページ（まとめと詳細）は止めない
  * （監査の詳細は 10 枚ほどを続けて置く）。
  */
@@ -38,9 +38,9 @@ export interface PageRecord {
   kind: string
   n: number
   title: string
-  /** 置いた担当の役割（前の置き場から入れた物は unknown）。 */
+  /** 置いたメンバーの役割（前の置き場から入れた物は unknown）。 */
   role: string
-  /** 置いた担当の居場所の宛先（わからなければ空）。 */
+  /** 置いたメンバーの居場所の宛先（わからなければ空）。 */
   workspace: string
   /** 置いた時刻（UTC の ISO）。 */
   created_at: string
@@ -64,8 +64,8 @@ export const pageFolder = (ctx: Context, key: string): string => join(pagesDir(c
 
 /**
  * ページを置く。置き場が番号を決めて DB に持ち、`<控えの folder>/<状態の folder の名>/<Key>/<種類>-<番号>.html` に控えを写して URL を返す。
- * project の名を状態の folder の名にするのは、起こされた担当も $ROSTER_STATE で同じ folder を受け取り、TPM 担当と名がずれないため。
- * Key は --key、無ければ $ROSTER_KEY（担当）。置き直すと次の番号になり、前の版は残る。置き場が応えなければ置けない。
+ * project の名を状態の folder の名にするのは、起こされたメンバーも $ROSTER_STATE で同じ folder を受け取り、TPM メンバーと名がずれないため。
+ * Key は --key、無ければ $ROSTER_KEY（メンバー）。置き直すと次の番号になり、前の版は残る。置き場が応えなければ置けない。
  */
 export async function pagePut(ctx: Context, file: string, options: { kind: string, key?: string }): Promise<string[]> {
   if (!(PAGE_KINDS as readonly string[]).includes(options.kind)) throw new TpmError(`--kind は ${PAGE_KINDS.join('・')} のどれかにしてください`);
@@ -77,7 +77,7 @@ export async function pagePut(ctx: Context, file: string, options: { kind: strin
 
 /**
  * 置く前の検査。送る命令の検査（assertRead）と同じく、まだ見せていない未読があれば出して 1 度止まり、打ち直せば置く。
- * 担当は、自分宛ての物（TPM 担当と、レビューの相手から）を見る。TPM 担当は、--key の担当から来た物だけを見る（名簿に無い Key なら見ない）。
+ * メンバーは、自分宛ての物（TPM メンバーと、レビューの相手から）を見る。TPM メンバーは、--key のメンバーから来た物だけを見る（名簿に無い Key なら見ない）。
  */
 async function assertReadBeforePut(ctx: Context, keyOption?: string): Promise<void> {
   if (envOf(ctx.env, 'KEY')) {
@@ -85,7 +85,7 @@ async function assertReadBeforePut(ctx: Context, keyOption?: string): Promise<vo
     return;
   }
   const role = keyOption === undefined ? undefined : readRole(ctx, keyOption);
-  if (role !== undefined) await assertRead(ctx, `${role.key} の担当`, role.title, 'put');
+  if (role !== undefined) await assertRead(ctx, `${role.key} のメンバー`, role.title, 'put');
 }
 
 /** file の中身か字をページとして置き、控えの path と URL を返す（pagePut と、roster assign の課題の写し）。 */
@@ -197,7 +197,7 @@ export interface PageListOptions {
 function partyOption(value: string | undefined): Party {
   if (value === undefined) return 'pm';
   const on = party(value);
-  if (on === undefined) throw new TpmError('--on は pm（Product Manager）・review（レビューの担当）・tpm（TPM 担当）のどれかにしてください');
+  if (on === undefined) throw new TpmError('--on は pm（Product Manager）・review（レビューのメンバー）・tpm（TPM メンバー）のどれかにしてください');
   return on;
 }
 
@@ -234,11 +234,11 @@ export async function pageList(ctx: Context, options: PageListOptions): Promise<
 }
 
 /**
- * ページの返事の状態を、手で直す（TPM 担当だけ）。いつもは roster ask pm が返事待ちに、roster answer が答えたにする。
+ * ページの返事の状態を、手で直す（TPM メンバーだけ）。いつもは roster ask pm が返事待ちに、roster answer が答えたにする。
  * 使うのは、roster answer を通らずに済んだ確認（取り下げた・次の依頼書で答えた）と、置き場が応えない間に送った確認。
  */
 export async function pageReply(ctx: Context, urls: string[], options: { waiting?: boolean, answered?: boolean, on?: string }): Promise<string[]> {
-  if (roleOf(ctx.env) !== undefined) throw new TpmError('ページの返事の状態を手で直せるのは TPM 担当だけです。直すページの URL と訳を、roster ask tpm で TPM 担当に送って頼んでください');
+  if (roleOf(ctx.env) !== undefined) throw new TpmError('ページの返事の状態を手で直せるのは TPM メンバーだけです。直すページの URL と訳を、roster ask tpm で TPM メンバーに送って頼んでください');
   if (options.waiting === options.answered) throw new TpmError('--waiting（返事待ちにする）か --answered（答えたにする）の、どちらか 1 つを付けてください');
   if (urls.length === 0) throw new TpmError('ページの URL を 1 つ以上書いてください');
   const state: ReplyState = options.answered ? 'answered' : 'waiting';
@@ -277,7 +277,7 @@ function cached(dir: string): { project: string, key: string, kind: string, n: s
 
 /**
  * 控えの folder にあって置き場に無いページを、同じ番号・file の時刻で置き場に入れる（前の置き場からの切り替えと、DB を失った後に使う）。
- * 何度打っても同じ結果になる。消したページ（置き場が 410 を返す番号）は入れない。置いた担当はわからないので、役割は依頼書と課題の写しだけ tpm、ほかは unknown、居場所は空で入る。
+ * 何度打っても同じ結果になる。消したページ（置き場が 410 を返す番号）は入れない。置いたメンバーはわからないので、役割は依頼書と課題の写しだけ tpm、ほかは unknown、居場所は空で入る。
  * 同じ番号に別の中身があるページは入れず、並べて知らせる。控えの `<Key>/files/` にある file も、同じ決まりで入れる（file.ts の fileImport）。
  */
 export async function pageImport(ctx: Context): Promise<string[]> {
@@ -340,7 +340,7 @@ interface DeleteTarget {
 }
 
 /**
- * ページを消す（戻せない）。消してよいのは TPM 担当だけ（担当の居場所から打つと止まる）。
+ * ページを消す（戻せない）。消してよいのは TPM メンバーだけ（メンバーの居場所から打つと止まる）。
  * URL を名指すか、--key（今の project か --project の、その Key のページみな）か、--project だけ（その project のページみな）。
  * --key・--project の時は、合う file も一緒に消す。
  * Auditor が置いたページは、Product Manager の言葉（--pm）が無ければ消さない（消した事は audits.jsonl に残る）。
@@ -348,7 +348,7 @@ interface DeleteTarget {
  * 消した後に、控えの file（Key・project ごとなら folder）も消す。
  */
 export async function pageDelete(ctx: Context, urls: string[], options: PageDeleteOptions): Promise<string[]> {
-  if (roleOf(ctx.env) !== undefined) throw new TpmError('ページを消せるのは TPM 担当だけです。消すページの URL と訳を、roster ask tpm で TPM 担当に送って頼んでください');
+  if (roleOf(ctx.env) !== undefined) throw new TpmError('ページを消せるのは TPM メンバーだけです。消すページの URL と訳を、roster ask tpm で TPM メンバーに送って頼んでください');
   const targets = deleteTargets(ctx, urls, options);
   const dir = pagesDir(ctx.env);
   const found: { target: DeleteTarget, pages: PageRecord[], files: FileRecord[] }[] = [];
@@ -365,7 +365,7 @@ export async function pageDelete(ctx: Context, urls: string[], options: PageDele
   const pages = found.flatMap(f => f.pages);
   const files = found.flatMap(f => f.files);
   if (pages.length === 0 && files.length === 0) return ['置き場に、消すページは無い'];
-  // Auditor のページは、TPM 担当の回し方も見る監査の報告。TPM 担当の手だけでは消さない。
+  // Auditor のページは、TPM メンバーの回し方も見る監査の報告。TPM メンバーの手だけでは消さない。
   const audits = pages.filter(p => p.role === 'auditor');
   if (audits.length > 0 && (options.pm === undefined || options.pm.trim() === '')) {
     throw new TpmError([

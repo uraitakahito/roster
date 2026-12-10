@@ -1,4 +1,4 @@
-// roster start が、その端末で TPM 担当を起こす（t-59ea）。
+// roster start が、その端末で TPM メンバーを起こす（t-59ea）。
 // 起こすのは node でなく cli/bin/roster（sh）: node は起こす 1 行（--print と同じ字）を、sh が開いた fd（$ROSTER_START_FD）に書いて終わり、
 // sh が、手を入れる前の PATH（打った shell の環境）のまま、その 1 行を exec sh -c で動かす。
 // node の環境（nodenv の NODENV_*・PATH の頭の版の bin など）を claude に渡さず、claude の上に node も残らない（review-1 の指摘 1・3）。
@@ -9,8 +9,8 @@ import { envOf } from './env.ts';
 /**
  * 起こすか（そうでなければ、今までどおり 1 行を stdout に出す）。--print が無く、stdin・stdout・stderr がみな端末で、
  * Claude Code の中（CLAUDECODE=1）でない時だけ起こす（stderr は、警告と「Enter で起こす」の問いを出す所。逸らされていれば、見えない問いで待たないよう起こさない）。
- * 端末でない時（$(roster start)・試験・担当の Bash の中）と、Claude Code の中から pty を持つ形（script・tmux）で打たれた時は起こさない:
- * 担当や TPM 担当の中で claude が入れ子に起きないように。
+ * 端末でない時（$(roster start)・試験・メンバーの Bash の中）と、Claude Code の中から pty を持つ形（script・tmux）で打たれた時は起こさない:
+ * メンバーや TPM メンバーの中で claude が入れ子に起きないように。
  */
 export function shouldRun(o: { print: boolean, stdin: boolean, stdout: boolean, stderr: boolean, env: NodeJS.ProcessEnv }): boolean {
   return !o.print && o.stdin && o.stdout && o.stderr && o.env.CLAUDECODE !== '1';
@@ -47,6 +47,6 @@ export function confirmLaunch(input: NodeJS.ReadableStream = process.stdin, outp
       finish(false);
     });
     rl.on('close', () => finish(false));
-    rl.question('roster: 上の警告を読んだら、Enter で TPM 担当を起こします（やめるなら Ctrl-C）', () => finish(true));
+    rl.question('roster: 上の警告を読んだら、Enter で TPM メンバーを起こします（やめるなら Ctrl-C）', () => finish(true));
   });
 }

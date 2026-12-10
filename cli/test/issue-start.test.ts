@@ -1,5 +1,5 @@
 // 課題を進行中にする（t-urb8）: roster assign が、名乗りを受けた時と続きの【brief】の時に、To Do の課題を進行中にする。
-// 揃えと打ち直しは roster issue start（TPM 担当）。Jira の状態は偽の acli で答え、本物は替えない。
+// 揃えと打ち直しは roster issue start（TPM メンバー）。Jira の状態は偽の acli で答え、本物は替えない。
 import { describe, expect, test } from 'vitest';
 import { issueStart, issueView, startIssue } from '../src/commands/issue.ts';
 import { requireRole, writeRole } from '../src/roster.ts';
@@ -26,7 +26,7 @@ function answerStatus(w: World, key: string, answer: ExecResult): void {
 /** 打たれた acli の命令（view・transition）と Key。 */
 const acli = (w: World): string[][] => w.calls.filter(c => c.cmd === 'acli').map(c => [c.args[2] ?? '', c.args[3] === '--key' ? c.args[4] ?? '' : c.args[3] ?? '']);
 
-/** Jira を宣言した世界で、TPM 担当が名乗った所。 */
+/** Jira を宣言した世界で、TPM メンバーが名乗った所。 */
 async function jiraWorld(): Promise<World> {
   const w = world({ tracker: 'jira' });
   await hello(w.tpm, TPM);
@@ -34,7 +34,7 @@ async function jiraWorld(): Promise<World> {
 }
 
 describe('roster assign が課題を進行中にする', () => {
-  test('新しく起こした担当の課題が To Do なら、進行中にして 1 行を出す', async () => {
+  test('新しく起こしたメンバーの課題が To Do なら、進行中にして 1 行を出す', async () => {
     const w = await jiraWorld();
     answerStatus(w, 'AI-8', status('To Do', 'new'));
     const out = await assign(w.tpm, 'AI-8', { ...SE, issue: 'AI-8' });
@@ -51,7 +51,7 @@ describe('roster assign が課題を進行中にする', () => {
     expect((await assign(w.tpm, 'HEXASCOPE-4', { ...SE, issue: 'HEXASCOPE-4' })).at(-1)).toBe('課題を進行中にした: HEXASCOPE-4（未着手 → 進行中）');
   });
 
-  test('名乗るまで待った担当は、名乗った後に進行中にする', async () => {
+  test('名乗るまで待ったメンバーは、名乗った後に進行中にする', async () => {
     const w = await jiraWorld();
     answerStatus(w, 'AI-8', status('To Do', 'new'));
     let n = 0;
@@ -68,7 +68,7 @@ describe('roster assign が課題を進行中にする', () => {
     expect(out.slice(-2)).toEqual(['名乗った（roster hello が来た）', '課題を進行中にした: AI-8（To Do → 進行中）']);
   });
 
-  test('名乗らずに止まった担当の課題は替えない', async () => {
+  test('名乗らずに止まったメンバーの課題は替えない', async () => {
     const w = await jiraWorld();
     answerStatus(w, 'AI-8', status('To Do', 'new'));
     await expect(assign(w.tpm, 'AI-8', { ...SE, issue: 'AI-8', wait: 4 })).rejects.toThrow(/名乗りません/);
@@ -98,7 +98,7 @@ describe('roster assign が課題を進行中にする', () => {
     expect(acli(w)).toEqual([['view', 'AI-8']]);
   });
 
-  test('acli が落ちても担当は起き、打ち直し方を 1 行で出す', async () => {
+  test('acli が落ちてもメンバーは起き、打ち直し方を 1 行で出す', async () => {
     const w = await jiraWorld();
     answerStatus(w, 'AI-8', { status: 1, stdout: '', stderr: 'unauthorized:\n please log in\n' });
     const out = await assign(w.tpm, 'AI-8', { ...SE, issue: 'AI-8' });
@@ -106,7 +106,7 @@ describe('roster assign が課題を進行中にする', () => {
     expect(out.at(-1)).toBe('課題を進行中にできませんでした: AI-8（acli jira workitem view AI-8 --fields status --json が失敗しました（1）: unauthorized: please log in）。認証は acli jira auth status で確かめ、切れていれば Product Manager に login を頼み、roster issue start AI-8 で打ち直してください');
   });
 
-  test('遷移が無い（transition が落ちる）時も、担当は起きて 1 行を出し、失敗を tracker.jsonl に残す', async () => {
+  test('遷移が無い（transition が落ちる）時も、メンバーは起きて 1 行を出し、失敗を tracker.jsonl に残す', async () => {
     const w = await jiraWorld();
     answerStatus(w, 'AI-8', status('To Do', 'new'));
     w.answers.set('acli jira workitem transition --key AI-8 --status 進行中 --yes', { status: 1, stdout: '', stderr: 'no transition' });
@@ -114,7 +114,7 @@ describe('roster assign が課題を進行中にする', () => {
     expect(w.tpm.state.lines<TrackerWrite>('tracker.jsonl')).toMatchObject([{ issue: 'AI-8', op: 'start', ok: false }]);
   });
 
-  test('課題の無い担当（t- の Key）と GitHub の Issue は、何も打たない', async () => {
+  test('課題の無いメンバー（t- の Key）と GitHub の Issue は、何も打たない', async () => {
     const w = await jiraWorld();
     await assign(w.tpm, 't-x7k2', { ...SE });
     expect(acli(w)).toEqual([]);
@@ -127,7 +127,7 @@ describe('roster assign が課題を進行中にする', () => {
 });
 
 describe('roster issue start', () => {
-  /** AI-8 と AI-9 の担当が動き、AI-7 の担当は【dismiss】を受けた世界。名簿の状態だけを見るので、Jira の答えは後で決める。 */
+  /** AI-8 と AI-9 のメンバーが動き、AI-7 のメンバーは【dismiss】を受けた世界。名簿の状態だけを見るので、Jira の答えは後で決める。 */
   async function seated(): Promise<World> {
     const w = await jiraWorld();
     for (const [key, address] of [['AI-7', 'file:1'], ['AI-8', 'file:2'], ['AI-9', 'file:3']] as const) {
@@ -149,7 +149,7 @@ describe('roster issue start', () => {
     expect(w.tpm.state.lines<TrackerWrite>('tracker.jsonl').filter(l => l.op === 'start')).toEqual([]);
   });
 
-  test('--active は、【dismiss】を受けていない担当の課題をみな見る', async () => {
+  test('--active は、【dismiss】を受けていないメンバーの課題をみな見る', async () => {
     const w = await seated();
     answerStatus(w, 'AI-8', status('To Do', 'new'));
     answerStatus(w, 'AI-9', status('進行中', 'indeterminate'));
@@ -174,12 +174,12 @@ describe('roster issue start', () => {
     expect(out[1]).toBe('課題を進行中にした: AI-9（To Do → 進行中）');
   });
 
-  test('Key と --active を一緒に・どちらも無い・記録の先が無い課題は止まる。担当の居場所からは打てない', async () => {
+  test('Key と --active を一緒に・どちらも無い・記録の先が無い課題は止まる。メンバーの居場所からは打てない', async () => {
     const w = await seated();
     expect(() => issueStart(w.tpm, ['AI-8'], { active: true })).toThrow(/どちらか 1 つ/);
     expect(() => issueStart(w.tpm, [], {})).toThrow(/--active を付けて/);
     expect(() => issueStart(w.tpm, ['gh-12'], {})).toThrow(/記録の先（設定の tracker）が無い課題です: gh-12/);
-    expect(() => issueStart(w.role('AI-8', 'file:2'), ['AI-8'], {})).toThrow(/TPM 担当の命令です/);
+    expect(() => issueStart(w.role('AI-8', 'file:2'), ['AI-8'], {})).toThrow(/TPM メンバーの命令です/);
     expect(acli(w)).toEqual([]);
   });
 });

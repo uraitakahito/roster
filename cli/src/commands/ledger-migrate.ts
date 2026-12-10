@@ -84,11 +84,11 @@ function legacyOf(incident: Incident, n: number): Legacy {
   return { ...(rest as Legacy), n };
 }
 
-/** 移しを打てるのは、役割の無い session（TPM 担当・Product Manager の terminal）と Software Engineer 担当。 */
+/** 移しを打てるのは、役割の無い session（TPM メンバー・Product Manager の terminal）と Software Engineer メンバー。 */
 function requireMigrator(ctx: Context): void {
   const role = roleOf(ctx.env);
   if (role !== undefined && role !== 'software-engineer') {
-    throw new TpmError('台帳を移す（roster incident migrate）のは、TPM 担当・Product Manager・Software Engineer 担当です');
+    throw new TpmError('台帳を移す（roster incident migrate）のは、TPM メンバー・Product Manager・Software Engineer メンバーです');
   }
 }
 
@@ -266,7 +266,7 @@ export function migrateCheck(ctx: Context): string[] {
     ...v.changed.map(k => `  替わった: ${k}`),
     ...v.missing.map(k => `  無い: ${k}（${mark.retired === undefined ? 'incidents/' : `${RETIRED}/ にも incidents/`} にも無い）`),
     ...v.after.map(k => `  退けた後に書かれた: ${k}（incidents/ の新しい件。${RETIRED}/ の同じ番号の件とは別の物）`),
-    '  台帳に入れるかは TPM 担当が決める（roster incident add で書き直すなど）',
+    '  台帳に入れるかは TPM メンバーが決める（roster incident add で書き直すなど）',
   ];
 }
 
@@ -289,7 +289,7 @@ export function migrateRetire(ctx: Context): string[] {
   if (busy.length > 0) throw new TpmError(`退けた folder がもう在ります: ${busy.map(dir => join(dir, RETIRED)).join('・')}。退けていません。中身を確かめ、別の名に移してから打ち直す`);
   const v = survey(ctx, mark.hashes);
   if (!clean(v)) {
-    throw new TpmError(`古い folder が、移した後に替わっています（${surveyCounts(v)}）。退けていません。roster incident migrate --check で件を見て、台帳に入れるかを TPM 担当が決めてから打ち直す`);
+    throw new TpmError(`古い folder が、移した後に替わっています（${surveyCounts(v)}）。退けていません。roster incident migrate --check で件を見て、台帳に入れるかを TPM メンバーが決めてから打ち直す`);
   }
   const projects = [...new Set([...(mark.retired?.projects ?? []), ...targets.map(dir => basename(dir))])];
   ledger(ctx).write(MARK, { ...mark, retired: { at: ctx.now().toISOString(), by: actor(ctx.env), projects } });
@@ -385,7 +385,7 @@ export function migrateUndo(ctx: Context): string[] {
 
 /** `roster incident migrate` を命令の木に足す。 */
 export function registerMigrate(incident: Command, print: (lines: string[]) => void): void {
-  incident.command('migrate').description('project ごとの古い台帳を、機械に 1 つの台帳（ledger/）へ 1 度だけ移す（TPM 担当・Product Manager・Software Engineer 担当）')
+  incident.command('migrate').description('project ごとの古い台帳を、機械に 1 つの台帳（ledger/）へ 1 度だけ移す（TPM メンバー・Product Manager・Software Engineer メンバー）')
     .option('--keep <状態の folder の名>', '番号を残す project（既定は打った居場所の project）')
     .option('--dry-run', '書かずに、振る番号と件数だけを出す')
     .option('--check', '移した後に、古い folder に増えた件・替わった件が無いかを見る（読むだけ）')

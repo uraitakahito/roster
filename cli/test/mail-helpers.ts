@@ -1,4 +1,4 @@
-// メッセージを渡す hook の試験の足場: 名乗った担当の居る世界（置かれた物は、試験が hook の命令を呼ぶまで箱に残る）と、誤りを返す配りの口。
+// メッセージを渡す hook の試験の足場: 名乗ったメンバーの居る世界（置かれた物は、試験が hook の命令を呼ぶまで箱に残る）と、誤りを返す配りの口。
 import type { Context } from '../src/context.ts';
 import { hello } from '../src/commands/role-side.ts';
 import { assign } from '../src/commands/tpm-side.ts';
@@ -11,9 +11,9 @@ import { BRIEF, world, type World } from './helpers.ts';
 export const TPM = { model: 'claude-opus-5-5', effort: 'medium' };
 /** 1 度に取る量（hook と同じ）。 */
 export const ALL = { max: 20, chars: 9000 };
-/** TPM 担当の題。 */
+/** TPM メンバーの題。 */
 export const FROM_TPM = 'Technical Program Manager';
-/** t-x7k2 の担当の題。 */
+/** t-x7k2 のメンバーの題。 */
 export const FROM_SE = 'SWE t-x7k2: 計画と実装';
 
 /** その周りの session が「渡す hook を持つ」と名乗った事にする（pid の process を居る事にして、名乗りを書く）。 */
@@ -23,8 +23,8 @@ export function claim(w: World, ctx: Context, pid: number): void {
 }
 
 /**
- * TPM 担当が名乗り、t-x7k2 の Software Engineer 担当を起こして名乗らせた世界（どちらも、まだ「渡す hook を持つ」とは名乗っていない）。
- * 置かれた物を、担当がすぐ受け取った事にはしない（world の handOver: false）。
+ * TPM メンバーが名乗り、t-x7k2 の Software Engineer メンバーを起こして名乗らせた世界（どちらも、まだ「渡す hook を持つ」とは名乗っていない）。
+ * 置かれた物を、メンバーがすぐ受け取った事にはしない（world の handOver: false）。
  */
 export async function natsWorld(config: Record<string, unknown> = { messages: 'nats' }): Promise<World & { se: Context }> {
   const w = world(config, {}, {}, { handOver: false });

@@ -1,5 +1,5 @@
-// レビューの 1 周: 課題の担当が頼む（roster ask review。Staff Engineer 担当が無ければ起こし、居ればじかに届ける）→ Staff が返す（roster report review。課題の担当へじかに届く）→ 数える（roster review list）。
-// どちらも TPM 担当を通らない。受けない時だけ、課題の担当が roster ask tpm --review で上げる。
+// レビューの 1 周: 課題のメンバーが頼む（roster ask review。Staff Engineer メンバーが無ければ起こし、居ればじかに届ける）→ Staff が返す（roster report review。課題のメンバーへじかに届く）→ 数える（roster review list）。
+// どちらも TPM メンバーを通らない。受けない時だけ、課題のメンバーが roster ask tpm --review で上げる。
 import { mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { placeDir } from '../src/review-place.ts';
 import { tmpdir } from 'node:os';
@@ -28,7 +28,7 @@ const SE_TITLE = 'SWE AI-8: 計画と実装';
 
 interface Seats extends World { se: Context, plan: string, staffAt: (address: string) => Context, put: (ctx: Context, kind: string) => Promise<string> }
 
-/** TPM 担当と AI-8 の Software Engineer 担当（file:1）が名乗った世界。plan は、担当が置いた計画のページ。どちらも、Staff Engineer 担当の skill が在る root。 */
+/** TPM メンバーと AI-8 の Software Engineer メンバー（file:1）が名乗った世界。plan は、メンバーが置いた計画のページ。どちらも、Staff Engineer メンバーの skill が在る root。 */
 async function started(config: Record<string, unknown> = {}, issue?: string): Promise<Seats> {
   const w = world(config);
   const tpm = { ...w.tpm, root: staffRoot() };
@@ -46,7 +46,7 @@ async function started(config: Record<string, unknown> = {}, issue?: string): Pr
   return { ...w, tpm, se, plan: await put(se, 'plan'), staffAt, put };
 }
 
-/** started に、頼み 1 つと、それで起きて名乗った Staff Engineer 担当（file:2）を足した世界。 */
+/** started に、頼み 1 つと、それで起きて名乗った Staff Engineer メンバー（file:2）を足した世界。 */
 async function asked(config: Record<string, unknown> = {}, issue?: string): Promise<Seats & { staff: Context }> {
   const w = await started(config, issue);
   await askReview(w.se, { url: w.plan, focus: '名簿の Key の決め方', wait: 0 });
@@ -57,8 +57,8 @@ async function asked(config: Record<string, unknown> = {}, issue?: string): Prom
 
 const texts = (w: World, address: string): string[] => w.posted(address).map(m => m.text);
 
-describe('roster ask review（Staff Engineer 担当が居ない時: 命令が担当を起こす）', () => {
-  test('頼みから依頼書を作って置き、それで担当を起こす。TPM 担当には何も届かない', async () => {
+describe('roster ask review（Staff Engineer メンバーが居ない時: 命令がメンバーを起こす）', () => {
+  test('頼みから依頼書を作って置き、それでメンバーを起こす。TPM メンバーには何も届かない', async () => {
     const w = await started({ tracker: 'jira' }, 'AI-8');
     expect(await askReview(w.se, { url: w.plan, focus: '名簿の Key の決め方', wait: 0 })).toEqual([
       '起こした: レビュー AI-8: 計画 plan-1（file:2・Opus 5.5 · high）',
@@ -76,7 +76,7 @@ describe('roster ask review（Staff Engineer 担当が居ない時: 命令が担
     const html = readFileSync((await pagePath(w.tpm, brief))[0] ?? '', 'utf8');
     expect(html).toContain('<section id="summary">');
     for (const part of ['頼み #1', w.plan, '名簿の Key の決め方', SE_TITLE, BRIEF]) expect(html, part).toContain(part);
-    // 担当を起こす時の頼みは、送った記録に印の行で残り、その id が頼みの記録に入る（判定の返事の先になる）。配りの口には置かない
+    // メンバーを起こす時の頼みは、送った記録に印の行で残り、その id が頼みの記録に入る（判定の返事の先になる）。配りの口には置かない
     const launched = w.tpm.state.lines<{ id: string, heading: string, key: string, to: string, text: string, launch?: true, peer?: true, carrier?: string }>('log.jsonl').find(l => l.heading === 'ask-review');
     expect(launched).toMatchObject({ key: 'AI-8', to: 'file:2', text: `【ask-review】${brief} 頼み: #1 ${w.plan}`, launch: true, peer: true, carrier: 'launch' });
     expect(w.posted('file:2')).toEqual([]);
@@ -84,7 +84,7 @@ describe('roster ask review（Staff Engineer 担当が居ない時: 命令が担
     expect(w.wire.status('file:1')?.wait).toBe('回答待ち(レビュー): 計画 plan-1');
   });
 
-  test('Staff Engineer 担当の compactWindow は、設定の staff-engineer の欄に書いた時だけ（software-engineer の欄は効かない。t-ytmq）', async () => {
+  test('Staff Engineer メンバーの compactWindow は、設定の staff-engineer の欄に書いた時だけ（software-engineer の欄は効かない。t-ytmq）', async () => {
     const se = await started({ 'software-engineer': { compactWindow: 200000 } });
     await askReview(se.se, { url: se.plan, wait: 0 });
     expect(requireRole(se.tpm, 'AI-8')).toMatchObject({ compactWindow: '200000' });
@@ -94,13 +94,13 @@ describe('roster ask review（Staff Engineer 担当が居ない時: 命令が担
     expect(requireRole(staff.tpm, 'AI-8.staff')).toMatchObject({ compactWindow: '300000' });
   });
 
-  test('Staff Engineer 担当の model などは、設定の staff-engineer の欄 > 役割の既定（旗は無い）', async () => {
+  test('Staff Engineer メンバーの model などは、設定の staff-engineer の欄 > 役割の既定（旗は無い）', async () => {
     const w = await started({ 'staff-engineer': { model: 'claude-fable-5-2' } });
     await askReview(w.se, { url: w.plan, wait: 0 });
     expect(requireRole(w.tpm, 'AI-8.staff')).toMatchObject({ model: 'claude-fable-5-2', effort: 'high' });
   });
 
-  test('Staff Engineer 担当が落ちていたら起こし直し、返っていない前の頼みも新しい依頼書で渡し直す', async () => {
+  test('Staff Engineer メンバーが落ちていたら起こし直し、返っていない前の頼みも新しい依頼書で渡し直す', async () => {
     const w = await asked();
     w.tpm.seats.close('file:2');
     w.se.now = () => new Date('2026-11-20T12:10:00.000Z');
@@ -110,13 +110,13 @@ describe('roster ask review（Staff Engineer 担当が居ない時: 命令が担
     expect(two?.brief).toBe(one?.brief);
   });
 
-  test('起こした担当が名乗らなければ、訳を出して止まる。頼みは残る（依頼書は渡してある）', async () => {
+  test('起こしたメンバーが名乗らなければ、訳を出して止まる。頼みは残る（依頼書は渡してある）', async () => {
     const w = await started();
-    await expect(askReview(w.se, { url: w.plan, wait: 4 })).rejects.toThrow(/レビュー AI-8: 計画 plan-1（file:2）が 4 秒たっても名乗りません。[\s\S]*頼み #1 は残してあります。Staff Engineer 担当が名乗らないことを、roster ask tpm で TPM 担当に知らせてください（TPM 担当が、残った居場所を roster close AI-8\.staff で閉じてから起こし直す）。/);
+    await expect(askReview(w.se, { url: w.plan, wait: 4 })).rejects.toThrow(/レビュー AI-8: 計画 plan-1（file:2）が 4 秒たっても名乗りません。[\s\S]*頼み #1 は残してあります。Staff Engineer メンバーが名乗らないことを、roster ask tpm で TPM メンバーに知らせてください（TPM メンバーが、残った居場所を roster close AI-8\.staff で閉じてから起こし直す）。/);
     expect(readReviews(w.tpm)[0]).toMatchObject({ n: 1, brief: expect.stringMatching(/brief-1\.html$/) as string });
   });
 
-  test('担当を起こす前に止まった回は、頼みを書かない（打ち直せる）', async () => {
+  test('メンバーを起こす前に止まった回は、頼みを書かない（打ち直せる）', async () => {
     const w = await started();
     const spawn = w.se.seats.spawn.bind(w.se.seats);
     w.se.seats.spawn = () => {
@@ -139,8 +139,8 @@ describe('roster ask review（Staff Engineer 担当が居ない時: 命令が担
   test('見る物は、置き場のページか PR の URL。同じ物は 2 度頼めない。Staff と Auditor からは頼めない', async () => {
     const w = await asked();
     await expect(askReview(w.se, { url: 'cli/src/guard.ts' })).rejects.toThrow(/--url は、置き場のページか github\.com の PR の URL にしてください/);
-    await expect(askReview(w.se, { url: w.plan })).rejects.toThrow(/同じ物のレビューを、もう頼んであります（#1。[\s\S]*判定は Staff Engineer 担当から【review】で届きます/);
-    await expect(askReview(w.staff, { url: w.plan })).rejects.toThrow(/Staff Engineer 担当は roster ask review を打ちません/);
+    await expect(askReview(w.se, { url: w.plan })).rejects.toThrow(/同じ物のレビューを、もう頼んであります（#1。[\s\S]*判定は Staff Engineer メンバーから【review】で届きます/);
+    await expect(askReview(w.staff, { url: w.plan })).rejects.toThrow(/Staff Engineer メンバーは roster ask review を打ちません/);
     const auditor = { ...w.se, env: { ...w.se.env, ROSTER_KEY: 'audit', ROSTER_ROLE: 'auditor' } };
     w.tpm.state.write('roles/audit.jsonc', { ...requireRole(w.tpm, 'AI-8'), key: 'audit', role: 'auditor', title: 'Audit' });
     await expect(askReview(auditor, { url: w.plan })).rejects.toThrow(/Auditor は roster ask review を打ちません/);
@@ -148,15 +148,15 @@ describe('roster ask review（Staff Engineer 担当が居ない時: 命令が担
 
   test('頼みの番号は、同じ番号の file を「在れば失敗」で作って決める（同時に頼んでも重ならない）', async () => {
     const w = await started();
-    // 別の担当が、番号を読んだ後・書く前に #1 を取った形
+    // 別のメンバーが、番号を読んだ後・書く前に #1 を取った形
     w.tpm.state.write('reviews/1.jsonc', { n: 1, key: 't-a3b4', url: PR, by: 'SWE t-a3b4', askedAt: '2026-11-20T11:59:00.000Z' });
     await askReview(w.se, { url: w.plan, wait: 0 });
     expect(readReviews(w.tpm).map(r => [r.n, r.key])).toEqual([[1, 't-a3b4'], [2, 'AI-8']]);
   });
 });
 
-describe('roster ask review（Staff Engineer 担当が居る時: じかに届ける）', () => {
-  test('【ask-review】が Staff Engineer 担当へじかに届き、その題と説明が替わる。TPM 担当には何も届かない', async () => {
+describe('roster ask review（Staff Engineer メンバーが居る時: じかに届ける）', () => {
+  test('【ask-review】が Staff Engineer メンバーへじかに届き、その題と説明が替わる。TPM メンバーには何も届かない', async () => {
     const w = await asked();
     w.staff.now = () => new Date('2026-11-20T12:05:00.000Z');
     await reportReview(w.staff, { url: await w.put(w.staff, 'review'), verdict: 'approve', summary: 'このままでよい' });
@@ -170,18 +170,18 @@ describe('roster ask review（Staff Engineer 担当が居る時: じかに届け
     expect(w.wire.look('file:2')).toEqual({ title: 'レビュー AI-8: PR #7', color: 'Purple' });
     expect(requireRole(w.tpm, 'AI-8.staff')).toMatchObject({ title: 'レビュー AI-8: PR #7', brief: expect.stringMatching(/brief-2\.html$/) as string });
     expect(readReviews(w.tpm)[1]).toMatchObject({ n: 2, url: PR, brief: expect.stringMatching(/brief-2\.html$/) as string });
-    // Staff の次のメッセージは、新しい題で課題の担当に届く
+    // Staff の次のメッセージは、新しい題で課題のメンバーに届く
     w.staff.now = () => new Date('2026-11-20T12:30:00.000Z');
     await reportReview(w.staff, { url: await w.put(w.staff, 'review'), verdict: 'approve', summary: 'よい' });
     expect(w.posted('file:1').at(-1)?.from).toBe('レビュー AI-8: PR #7');
   });
 
-  test('前の頼みが返っていなければ、後ろに積む。Staff Engineer 担当は古い依頼書の頼みから返す', async () => {
+  test('前の頼みが返っていなければ、後ろに積む。Staff Engineer メンバーは古い依頼書の頼みから返す', async () => {
     const w = await asked();
     w.se.now = () => new Date('2026-11-20T12:10:00.000Z');
     await askReview(w.se, { url: PR, focus: '試験の抜け' });
     expect(texts(w, 'file:2').at(-1)).toMatch(/brief-2\.html 頼み: #2 https:\/\/github\.com\/o\/r\/pull\/7 見てほしい所: 試験の抜け #1を済ませてから、これをする$/);
-    // Staff Engineer 担当の題は、返っていない頼みをみな数える（新しい頼みと +1）
+    // Staff Engineer メンバーの題は、返っていない頼みをみな数える（新しい頼みと +1）
     expect(w.wire.look('file:2')?.title).toBe('レビュー AI-8: PR #7 +1');
     w.staff.now = () => new Date('2026-11-20T12:20:00.000Z');
     const first = await w.put(w.staff, 'review');
@@ -205,7 +205,7 @@ describe('roster ask review（Staff Engineer 担当が居る時: じかに届け
     expect((await askReview(w.se, { url: PR }))[0]).toBe('送った: 【ask-review】→ file:2（相手の手が空いた時に届く。送り直さない）');
   });
 
-  test('送った後の失敗では、頼みを消さない（Staff Engineer 担当にはもう届いている）', async () => {
+  test('送った後の失敗では、頼みを消さない（Staff Engineer メンバーにはもう届いている）', async () => {
     const w = await asked();
     await reportReview(w.staff, { url: await w.put(w.staff, 'review'), verdict: 'approve', summary: 'よい' });
     w.se.now = () => new Date('2026-11-20T12:10:00.000Z');
@@ -219,7 +219,7 @@ describe('roster ask review（Staff Engineer 担当が居る時: じかに届け
     expect(readReviews(w.tpm).map(r => r.n)).toEqual([1, 2]);
   });
 
-  test('まだ Staff Engineer 担当に渡していない前の頼み（前の流れで TPM 担当に送られたままの物）は、同じ依頼書で一緒に渡す', async () => {
+  test('まだ Staff Engineer メンバーに渡していない前の頼み（前の流れで TPM メンバーに送られたままの物）は、同じ依頼書で一緒に渡す', async () => {
     const w = await asked();
     await reportReview(w.staff, { url: await w.put(w.staff, 'review'), verdict: 'approve', summary: 'よい' });
     w.tpm.state.write('reviews/2.jsonc', { n: 2, key: 'AI-8', url: 'https://github.com/o/r/pull/6', by: SE_TITLE, askedAt: '2026-11-20T12:05:00.000Z' });
@@ -232,7 +232,7 @@ describe('roster ask review（Staff Engineer 担当が居る時: じかに届け
     expect(w.wire.look('file:2')?.title).toBe('レビュー AI-8: PR #7 +1');
   });
 
-  test('Staff Engineer 担当の題を替えられなくても止めない。依頼書は渡したまま、名簿の題は替えずに 1 行で知らせる', async () => {
+  test('Staff Engineer メンバーの題を替えられなくても止めない。依頼書は渡したまま、名簿の題は替えずに 1 行で知らせる', async () => {
     const w = await asked();
     w.staff.now = () => new Date('2026-11-20T12:20:00.000Z');
     await reportReview(w.staff, { url: await w.put(w.staff, 'review'), verdict: 'approve', summary: 'よい' });
@@ -256,25 +256,25 @@ describe('roster ask review（Staff Engineer 担当が居る時: じかに届け
   });
 });
 
-describe('roster assign --role staff-engineer（TPM 担当の起こし直し）', () => {
+describe('roster assign --role staff-engineer（TPM メンバーの起こし直し）', () => {
   test('頼みが無ければ止まる。渡してある頼みを 2 度は依頼書にしない。--brief は書けない', async () => {
     const w = await started();
-    await expect(assign(w.tpm, 'AI-8', STAFF)).rejects.toThrow(/AI-8 に、まだ依頼書にしていないレビューの頼みがありません。頼むのは課題の担当（roster ask review）/);
-    await expect(assign(w.tpm, 'AI-8', { ...STAFF, brief: BRIEF })).rejects.toThrow(/Staff Engineer 担当への依頼書は、レビューの頼み（roster ask review）から命令が作ります。--brief は書かない/);
+    await expect(assign(w.tpm, 'AI-8', STAFF)).rejects.toThrow(/AI-8 に、まだ依頼書にしていないレビューの頼みがありません。頼むのは課題のメンバー（roster ask review）/);
+    await expect(assign(w.tpm, 'AI-8', { ...STAFF, brief: BRIEF })).rejects.toThrow(/Staff Engineer メンバーへの依頼書は、レビューの頼み（roster ask review）から命令が作ります。--brief は書かない/);
     await askReview(w.se, { url: w.plan, wait: 0 });
     await hello(w.staffAt('file:2'));
     await expect(assign(w.tpm, 'AI-8', STAFF)).rejects.toThrow(/まだ依頼書にしていないレビューの頼みがありません/);
     expect(w.wire.seats().map(s => s.address)).toEqual(['file:1', 'file:2']);
   });
 
-  test('返っていない頼みがあるのに Staff Engineer 担当が落ちたら、TPM 担当が起こし直せる（旗で model も変えられる）', async () => {
+  test('返っていない頼みがあるのに Staff Engineer メンバーが落ちたら、TPM メンバーが起こし直せる（旗で model も変えられる）', async () => {
     const w = await asked();
     w.tpm.seats.close('file:2');
     expect((await assign(w.tpm, 'AI-8', { ...STAFF, model: 'claude-fable-5-2' }))[0]).toBe('起こし直した: レビュー AI-8: 計画 plan-1（file:3・Fable 5.2 · high）');
     expect(readReviews(w.tpm)[0]?.brief).toMatch(/brief-2\.html$/);
   });
 
-  test('起こした担当が名乗らずに居場所が残った時は、TPM 担当が担当を閉じてから起こし直す', async () => {
+  test('起こしたメンバーが名乗らずに居場所が残った時は、TPM メンバーがメンバーを閉じてから起こし直す', async () => {
     const w = await started();
     await expect(askReview(w.se, { url: w.plan, wait: 4 })).rejects.toThrow(/名乗りません/);
     // 居場所が残っている間は、頼みはもう依頼書にしてあるので、起こし直しは止まる
@@ -302,7 +302,7 @@ describe('roster assign --role staff-engineer（TPM 担当の起こし直し）'
 });
 
 describe('roster report review', () => {
-  test('課題の担当へじかに【review】を送り、判定を記録に書き、次の頼みを待つ。TPM 担当には何も届かない', async () => {
+  test('課題のメンバーへじかに【review】を送り、判定を記録に書き、次の頼みを待つ。TPM メンバーには何も届かない', async () => {
     const w = await asked();
     const page = await w.put(w.staff, 'review');
     expect(page).toMatch(/\/AI-8\/review-1\.html$/);
@@ -346,11 +346,11 @@ describe('roster report review', () => {
     expect(w.tpm.state.lines<{ issue: string, kind: string, by: string }>('tracker.jsonl').at(-1)).toMatchObject({ issue: 'AI-8', kind: 'レビュー', by: 'AI-8.staff' });
   });
 
-  test('課題の担当の居場所が無ければ、送らず・記録も判定も書かずに止まる', async () => {
+  test('課題のメンバーの居場所が無ければ、送らず・記録も判定も書かずに止まる', async () => {
     const w = await asked({ tracker: 'jira' }, 'AI-8');
     w.tpm.seats.close('file:1');
     const comments = (): number => w.tpm.state.lines<{ kind?: string }>('tracker.jsonl').filter(l => l.kind === 'レビュー').length;
-    await expect(reportReview(w.staff, { url: await w.put(w.staff, 'review'), verdict: 'approve', summary: 'よい' })).rejects.toThrow('AI-8 の居場所がありません。送っていません・記録も書いていません。roster ask tpm で TPM 担当に知らせてください');
+    await expect(reportReview(w.staff, { url: await w.put(w.staff, 'review'), verdict: 'approve', summary: 'よい' })).rejects.toThrow('AI-8 の居場所がありません。送っていません・記録も書いていません。roster ask tpm で TPM メンバーに知らせてください');
     expect(comments()).toBe(0);
     expect(readReviews(w.tpm)[0]?.verdict).toBeUndefined();
   });
@@ -358,7 +358,7 @@ describe('roster report review', () => {
   test('打てるのは Staff だけ。判定は 4 つの語、ページは置き場のレビューのページ、返す頼みが要る', async () => {
     const w = await asked();
     const page = await w.put(w.staff, 'review');
-    await expect(reportReview(w.se, { url: page, verdict: 'approve', summary: 'x' })).rejects.toThrow(/roster report review は、Staff Engineer 担当（Staff Engineer 担当）か、repo の担当の頼みを受けた Tech Lead 担当が打ちます/);
+    await expect(reportReview(w.se, { url: page, verdict: 'approve', summary: 'x' })).rejects.toThrow(/roster report review は、Staff Engineer メンバー（Staff Engineer メンバー）か、repo のメンバーの頼みを受けた Tech Lead メンバーが打ちます/);
     await expect(reportReview(w.staff, { url: page, verdict: 'ok', summary: 'x' })).rejects.toThrow(/--verdict は approve・concerns・reject・not-assessed のどれかにしてください/);
     await expect(reportReview(w.staff, { url: w.plan, verdict: 'approve', summary: 'x' })).rejects.toThrow(/--url は、roster page put --kind review で置いたレビューのページの URL にしてください/);
     const other = page.replace('/AI-8/', '/AI-9/');
@@ -370,7 +370,7 @@ describe('roster report review', () => {
 });
 
 describe('時系列の行き違いの印（じかの 2 通）', () => {
-  test('課題の担当と Staff Engineer 担当の間の、逆向きのじかの物だけを相手に数える', async () => {
+  test('課題のメンバーと Staff Engineer メンバーの間の、逆向きのじかの物だけを相手に数える', async () => {
     const w = await asked();
     const at = (ctx: Context, hhmmss: string): void => {
       ctx.now = () => new Date(`2026-11-20T${hhmmss}.000Z`);
@@ -378,7 +378,7 @@ describe('時系列の行き違いの印（じかの 2 通）', () => {
     const id = (address: string): string => w.posted(address).at(-1)?.id ?? '';
     // hook が渡した時刻（渡した記録）。足場は、置いた時に渡した事にするので、この幕の時刻に書き直す。
     const arrive = (message: string, hhmmss: string): void => w.tpm.state.append(DELIVERED_FILE, { at: `2026-11-20T${hhmmss}.000Z`, id: message, to: w.posted('file:1').some(m => m.id === message) ? 'AI-8' : 'AI-8_2estaff', when: 'wake', nth: 1 } satisfies DeliveredLine);
-    // 12:10 課題の担当が PR のレビューを頼む（Staff Engineer 担当に届くのは 12:15）。その前に、12:11 課題の担当が TPM 担当へ問い、12:12 Staff Engineer 担当が前の頼みの判定を返し、12:13 TPM 担当が答える（届くのは 12:20）。
+    // 12:10 課題のメンバーが PR のレビューを頼む（Staff Engineer メンバーに届くのは 12:15）。その前に、12:11 課題のメンバーが TPM メンバーへ問い、12:12 Staff Engineer メンバーが前の頼みの判定を返し、12:13 TPM メンバーが答える（届くのは 12:20）。
     at(w.se, '12:10:00');
     await askReview(w.se, { url: PR });
     const asking = id('file:2');
@@ -395,16 +395,16 @@ describe('時系列の行き違いの印（じかの 2 通）', () => {
     arrive(judged, '12:12:01');
     arrive(answered, '12:20:00');
     const crossings = Object.fromEntries(collect(w.tpm, 'AI-8').filter(e => e.kind === 'メッセージ').map(e => [e.what.split('（id ').at(-1)?.replace('）', '') ?? '', e.notes.filter(n => n.startsWith('行き違い'))]));
-    // 頼みが届く前に Staff Engineer 担当が送った判定は、行き違い。課題の担当が自分で続けて送った【ask-tpm】と、TPM 担当の【notify】は、相手の物に数えない
+    // 頼みが届く前に Staff Engineer メンバーが送った判定は、行き違い。課題のメンバーが自分で続けて送った【ask-tpm】と、TPM メンバーの【notify】は、相手の物に数えない
     expect(crossings[asking]).toEqual(['行き違い: これが届く前に、相手が 1 件送った（【review】12:12:00）']);
     expect(crossings[judged]).toEqual([]);
-    // TPM 担当の【notify】の相手は課題の担当。届く前のじかの物（頼み・判定）は数えない
+    // TPM メンバーの【notify】の相手は課題のメンバー。届く前のじかの物（頼み・判定）は数えない
     at(w.se, '12:14:00');
     await askReview(w.se, { url: await w.put(w.se, 'plan') });
     expect(collect(w.tpm, 'AI-8').find(e => e.what.includes(`（id ${answered}）`))?.notes.filter(n => n.startsWith('行き違い'))).toEqual([]);
   });
 
-  test('前の版が TPM 担当へ送った【ask-review】（じかの印の無い行）は、今までどおり「同じ Key で向きが逆」で数える', async () => {
+  test('前の版が TPM メンバーへ送った【ask-review】（じかの印の無い行）は、今までどおり「同じ Key で向きが逆」で数える', async () => {
     const w = await started();
     const line = (at: string, heading: string, from: string, to: string, id: string): void => w.tpm.state.append('log.jsonl', { at: `2026-11-20T${at}.000Z`, key: 'AI-8', heading, from, to, text: `【${heading}】x`, id, delivered: false });
     line('13:00:00', 'ask-review', SE_TITLE, 'file:tpm', 'old-ask');
@@ -423,7 +423,7 @@ describe('roster ask tpm --review（判定を受けずに上げる）', () => {
     w.se.now = () => new Date('2026-11-20T12:15:00.000Z');
     expect(await askTpm(w.se, { text: '指摘 1 は依頼書の範囲の外。お勧め: 直さない', waitingFor: 'レビューの食い違い', review: 1 })).toEqual([
       '送った: 【ask-tpm】→ file:tpm（相手の手が空いた時に届く。送り直さない）',
-      `置き場の印: 上げた（TPM 担当の返事待ち）にした ${page}`,
+      `置き場の印: 上げた（TPM メンバーの返事待ち）にした ${page}`,
       '状態: 回答待ち(TPM): レビューの食い違い',
     ]);
     expect(texts(w, 'file:tpm')).toEqual([`【ask-tpm】レビュー #1（判定: 直すべき。${page}）を受けない: 指摘 1 は依頼書の範囲の外。お勧め: 直さない`]);
@@ -433,8 +433,8 @@ describe('roster ask tpm --review（判定を受けずに上げる）', () => {
     await askTpm(w.se, { text: '訳を足す', waitingFor: 'レビューの食い違い', review: 1 });
     expect(readReviews(w.tpm)[0]?.escalatedAt).toBe('2026-11-20T12:15:00.000Z');
     expect(reviewList(w.tpm, { key: 'AI-8' })).toEqual([
-      `#1  AI-8  直すべき・TPM 担当に上げた  ${w.plan}  11-20 12:00 に頼んだ・7 分で返った  ${page}`,
-      '頼み 1 件: よい 0・気になる所あり 0・直すべき 1・見られなかった 0・まだ 0・TPM 担当に上げた 1',
+      `#1  AI-8  直すべき・TPM メンバーに上げた  ${w.plan}  11-20 12:00 に頼んだ・7 分で返った  ${page}`,
+      '頼み 1 件: よい 0・気になる所あり 0・直すべき 1・見られなかった 0・まだ 0・TPM メンバーに上げた 1',
     ]);
   });
 
@@ -460,28 +460,28 @@ describe('roster review list', () => {
     await askReview(w.se, { url: PR });
     expect(reviewList(w.tpm, {})).toEqual([
       `#1  AI-8  気になる所あり  ${w.plan}  11-20 12:00 に頼んだ・7 分で返った  ${page}`,
-      `#2  AI-8  まだ（Staff Engineer 担当が見ている）  ${PR}  11-20 12:10 に頼んだ`,
-      '頼み 2 件: よい 0・気になる所あり 1・直すべき 0・見られなかった 0・まだ 1・TPM 担当に上げた 0',
+      `#2  AI-8  まだ（Staff Engineer メンバーが見ている）  ${PR}  11-20 12:10 に頼んだ`,
+      '頼み 2 件: よい 0・気になる所あり 1・直すべき 0・見られなかった 0・まだ 1・TPM メンバーに上げた 0',
       '結果の【done】を出した課題 0 件のうち、レビューを頼んでいない課題: 0 件',
     ]);
     expect(reviewList(w.tpm, { key: 'AI-9' })).toEqual(['AI-9 のレビューの頼みは無い']);
   });
 
-  test('担当の起こしの id が、頼みを渡した回と違えば「前の回の Staff Engineer 担当に渡した」と出す（t-9tac）', async () => {
+  test('メンバーの起こしの id が、頼みを渡した回と違えば「前の回の Staff Engineer メンバーに渡した」と出す（t-9tac）', async () => {
     const w = await asked();
     writeRole(w.tpm, { ...readRole(w.tpm, 'AI-8.staff')!, launch: 'S1' });
     w.se.now = () => new Date('2026-11-20T12:10:00.000Z');
     await askReview(w.se, { url: PR });
     expect(readReviews(w.tpm).map(r => r.launch)).toEqual([undefined, 'S1']);
     expect(reviewList(w.tpm, { key: 'AI-8' }).slice(0, 2)).toEqual([
-      `#1  AI-8  まだ（Staff Engineer 担当が見ている）  ${w.plan}  11-20 12:00 に頼んだ`,
-      `#2  AI-8  まだ（Staff Engineer 担当が見ている）  ${PR}  11-20 12:10 に頼んだ`,
+      `#1  AI-8  まだ（Staff Engineer メンバーが見ている）  ${w.plan}  11-20 12:00 に頼んだ`,
+      `#2  AI-8  まだ（Staff Engineer メンバーが見ている）  ${PR}  11-20 12:10 に頼んだ`,
     ]);
     writeRole(w.tpm, { ...readRole(w.tpm, 'AI-8.staff')!, launch: 'S2' });
     // 起こしの id を持たない前の頼みは、今までどおり
     expect(reviewList(w.tpm, { key: 'AI-8' }).slice(0, 2)).toEqual([
-      `#1  AI-8  まだ（Staff Engineer 担当が見ている）  ${w.plan}  11-20 12:00 に頼んだ`,
-      `#2  AI-8  まだ（前の回の Staff Engineer 担当に渡した）  ${PR}  11-20 12:10 に頼んだ`,
+      `#1  AI-8  まだ（Staff Engineer メンバーが見ている）  ${w.plan}  11-20 12:00 に頼んだ`,
+      `#2  AI-8  まだ（前の回の Staff Engineer メンバーに渡した）  ${PR}  11-20 12:10 に頼んだ`,
     ]);
   });
 
@@ -499,7 +499,7 @@ describe('roster review list', () => {
   });
 });
 
-describe('Staff Engineer 担当の題と説明（reviewLabel）', () => {
+describe('Staff Engineer メンバーの題と説明（reviewLabel）', () => {
   const ask = (n: number, url: string, focus?: string): Review => ({ n, key: 'AI-8', url, by: 'SWE AI-8: 題', askedAt: '2026-11-20T12:00:00.000Z', ...(focus === undefined ? {} : { focus }) });
   const page = (name: string): string => `http://127.0.0.1:8801/p/AI-8/${name}.html`;
 
@@ -565,7 +565,7 @@ describe('置き場のレビューの印', () => {
     expect(record(w, 'brief-2')?.answered_at).toBeDefined();
   });
 
-  test('TPM 担当の起こし直し（roster assign --role staff-engineer）でも、新しい依頼書を待ちにし、前の依頼書の待ちを外す', async () => {
+  test('TPM メンバーの起こし直し（roster assign --role staff-engineer）でも、新しい依頼書を待ちにし、前の依頼書の待ちを外す', async () => {
     const w = await asked();
     w.tpm.seats.close('file:2');
     const out = await assign(w.tpm, 'AI-8', STAFF);
@@ -574,7 +574,7 @@ describe('置き場のレビューの印', () => {
     expect(record(w, 'brief-1')?.answered_at).toBeDefined();
   });
 
-  test('上げると、レビューのページを TPM 担当の待ち（上げた）にする。TPM 担当が --on tpm で外す', async () => {
+  test('上げると、レビューのページを TPM メンバーの待ち（上げた）にする。TPM メンバーが --on tpm で外す', async () => {
     const w = await asked();
     const page = await w.put(w.staff, 'review');
     await reportReview(w.staff, { url: page, verdict: 'reject', summary: '依頼と違う' });
@@ -601,7 +601,7 @@ describe('置き場のレビューの印', () => {
     await reportReview(w.staff, { url: page, verdict: 'reject', summary: '依頼と違う' });
     w.store.down = true;
     const out = await askTpm(w.se, { text: '受けない', waitingFor: 'レビューの食い違い', review: 1 });
-    expect(out).toContain(`置き場の印: 付けていない（置き場が応えない。メッセージは送った。後で TPM 担当が roster page reply ${page} --waiting --on tpm で直せる）`);
+    expect(out).toContain(`置き場の印: 付けていない（置き場が応えない。メッセージは送った。後で TPM メンバーが roster page reply ${page} --waiting --on tpm で直せる）`);
   });
 });
 
@@ -609,7 +609,7 @@ describe('置き場の印を付けられない時（review-3 の指摘）', () =
   /** 置き場の中の、AI-8 のページの記録。 */
   const record = (w: World, page: string): PageRecord | undefined => w.store.pages.get(`/${basename(w.tpm.state.dir)}/AI-8/${page}.html`)?.record;
 
-  test('担当を起こす前に止まった回は、依頼書をレビュー待ちにしない（頼みも消えるので、待ちが残り続けないように）', async () => {
+  test('メンバーを起こす前に止まった回は、依頼書をレビュー待ちにしない（頼みも消えるので、待ちが残り続けないように）', async () => {
     const w = await started();
     w.se.seats.spawn = () => {
       throw new Error('居場所を作れない');
@@ -618,7 +618,7 @@ describe('置き場の印を付けられない時（review-3 の指摘）', () =
     expect(record(w, 'brief-1')?.asked_at).toBeUndefined();
   });
 
-  test('Staff Engineer 担当が名乗らなかった回は、頼みが残るので依頼書をレビュー待ちにする', async () => {
+  test('Staff Engineer メンバーが名乗らなかった回は、頼みが残るので依頼書をレビュー待ちにする', async () => {
     const w = await started();
     await expect(askReview(w.se, { url: w.plan, wait: 4 })).rejects.toThrow(/名乗りません/);
     expect(record(w, 'brief-1')).toMatchObject({ waits_on: 'review' });
@@ -645,7 +645,7 @@ describe('置き場の印を付けられない時（review-3 の指摘）', () =
     w.store.down = true;
     const out = await reportReview(w.staff, { url: page, verdict: 'approve', summary: 'よい' });
     expect(out).toContain('置き場の印: 付けていない（置き場が応えない。メッセージは送った。判定と見た物は手では書けない。roster review list と、レビューのページ・依頼書で見る）');
-    expect(out).toContain(`  後で TPM 担当が直せる: roster page reply ${brief} --answered --on review`);
+    expect(out).toContain(`  後で TPM メンバーが直せる: roster page reply ${brief} --answered --on review`);
   });
 
   test('置き場が応えない時、依頼書の印は書かずに、直す手を（置き換えた前の依頼書の分も）みな並べる', async () => {
@@ -656,8 +656,8 @@ describe('置き場の印を付けられない時（review-3 の指摘）', () =
     const before = w.store.requests.length;
     expect(await markBrief(w.se, brief, readReviews(w.tpm), [old])).toEqual([
       '置き場の印: 付けていない（置き場が応えない。メッセージは送った。判定と見た物は手では書けない。roster review list と、レビューのページ・依頼書で見る）',
-      `  後で TPM 担当が直せる: roster page reply ${brief} --waiting --on review`,
-      `  後で TPM 担当が直せる: roster page reply ${old} --answered --on review`,
+      `  後で TPM メンバーが直せる: roster page reply ${brief} --waiting --on review`,
+      `  後で TPM メンバーが直せる: roster page reply ${old} --answered --on review`,
     ]);
     // 応えないとわかったら、ほかの印は送らない。
     expect(w.store.requests).toHaveLength(before + 1);
@@ -679,7 +679,7 @@ describe('見た commit・まとめた頼み・軽い見方・review allow（t-p
     ctx.now = () => new Date(`2026-11-20T${hhmm}:00.000Z`);
   };
 
-  /** asked の Staff Engineer 担当が #1（計画）を返し、12:10 に PR #7（head は H1）のレビューを頼んだ世界（Staff Engineer 担当は居るので checkout はしない）。 */
+  /** asked の Staff Engineer メンバーが #1（計画）を返し、12:10 に PR #7（head は H1）のレビューを頼んだ世界（Staff Engineer メンバーは居るので checkout はしない）。 */
   async function prAsked(): Promise<Seats & { staff: Context }> {
     const w = await asked();
     await reportReview(w.staff, { url: await w.put(w.staff, 'review'), verdict: 'approve', summary: 'よい' });
@@ -712,7 +712,7 @@ describe('見た commit・まとめた頼み・軽い見方・review allow（t-p
     expect(readReviews(w.tpm)[1]).toMatchObject({ verdict: 'approve', head: H2, headFrom: 'checkout' });
   });
 
-  test('表に書くのは Staff Engineer 担当の roster review checkout だけ。課題の担当が push の後に打った checkout は、見た commit にならない', async () => {
+  test('表に書くのは Staff Engineer メンバーの roster review checkout だけ。課題のメンバーが push の後に打った checkout は、見た commit にならない', async () => {
     const w = await prAsked();
     w.prFields.set(PR, { headRefOid: H2 });
     at(w.se, '12:20');
@@ -721,7 +721,7 @@ describe('見た commit・まとめた頼み・軽い見方・review allow（t-p
     await verdictOf(w);
     expect(readReviews(w.tpm)[1]?.head).toBeUndefined();
     expect(texts(w, 'file:1').at(-1)).toMatch(/見た commit を記録できなかった（頼んだ後に push があった）。merge の前に見直しが要る$/);
-    // Staff Engineer 担当の checkout は、書いた担当の Key と一緒に書く（偽の git の head は '{}'）
+    // Staff Engineer メンバーの checkout は、書いたメンバーの Key と一緒に書く（偽の git の head は '{}'）
     at(w.staff, '12:40');
     reviewCheckout(w.staff, PR);
     expect(readHead(w.tpm, 'AI-8', PR)).toEqual({ head: '{}', at: '2026-11-20T12:40:00.000Z', by: 'AI-8.staff' });
@@ -761,7 +761,7 @@ describe('見た commit・まとめた頼み・軽い見方・review allow（t-p
     expect(readReviews(w.tpm)[1]?.head).toBeUndefined();
   });
 
-  test('頼みより前に出した古い head は写らない。それが頼んだ時の head と違えば（レビューの担当の作業の木が古い）、asked の道も使わない', async () => {
+  test('頼みより前に出した古い head は写らない。それが頼んだ時の head と違えば（レビューのメンバーの作業の木が古い）、asked の道も使わない', async () => {
     const stale = async (old: string): Promise<Seats & { staff: Context }> => {
       const w = await asked();
       await reportReview(w.staff, { url: await w.put(w.staff, 'review'), verdict: 'approve', summary: 'よい' });
@@ -775,7 +775,7 @@ describe('見た commit・まとめた頼み・軽い見方・review allow（t-p
       return w;
     };
     const w = await stale('f'.repeat(40));
-    expect(await verdictOf(w)).toContain('見た commit を記録できなかった（レビューの担当の作業の木が前の head のまま。roster review checkout で出し直してから見直す）。merge の前に見直しが要る');
+    expect(await verdictOf(w)).toContain('見た commit を記録できなかった（レビューのメンバーの作業の木が前の head のまま。roster review checkout で出し直してから見直す）。merge の前に見直しが要る');
     expect(readReviews(w.tpm)[1]?.head).toBeUndefined();
     // 前に出した head が、頼んだ時の head と同じなら、作業の木は今の head なので asked の道で書く
     const same = await stale(H1);
@@ -911,11 +911,11 @@ describe('見た commit・まとめた頼み・軽い見方・review allow（t-p
     at(w.staff, '12:20');
     const rejected = await w.put(w.staff, 'review');
     await reportReview(w.staff, { url: rejected, verdict: 'reject', summary: '依頼と違う' });
-    // 役割の有る担当からは打てない
-    await expect(reviewAllow(w.se, 2, { note: '進める' })).rejects.toThrow(/役割の無い session（TPM 担当・Product Manager の terminal）だけが打ちます/);
+    // 役割の有るメンバーからは打てない
+    await expect(reviewAllow(w.se, 2, { note: '進める' })).rejects.toThrow(/役割の無い session（TPM メンバー・Product Manager の terminal）だけが打ちます/);
     // 「直すべき」でない頼み・上げていない頼みは受けない
     await expect(reviewAllow(w.tpm, 1, { note: '進める' })).rejects.toThrow('レビュー #1 の判定は「よい」です。roster review allow が受けるのは「直すべき」だけです');
-    await expect(reviewAllow(w.tpm, 2, { note: '進める' })).rejects.toThrow(/レビュー #2 は、TPM 担当に上げられていません/);
+    await expect(reviewAllow(w.tpm, 2, { note: '進める' })).rejects.toThrow(/レビュー #2 は、TPM メンバーに上げられていません/);
     at(w.se, '12:25');
     await askTpm(w.se, { text: '範囲の外', waitingFor: 'レビューの食い違い', review: 2 });
     at(w.tpm, '12:30');

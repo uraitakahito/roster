@@ -1,5 +1,5 @@
-// castlist（アクターの台帳。127.0.0.1 の別のサーバー）への組み込み。試験は偽の castlist（fake-castlist.ts。新しい API の決まりで答え、状態を持つ）と、何も待っていない port を使う。
-// 本物の castlist（8802）と container には触らない。担当は file の連携で、本当には起こさない。
+// castlist（セッションの台帳。127.0.0.1 の別のサーバー）への組み込み。試験は偽の castlist（fake-castlist.ts。新しい API の決まりで答え、状態を持つ）と、何も待っていない port を使う。
+// 本物の castlist（8802）と container には触らない。メンバーは file の連携で、本当には起こさない。
 import { spawnSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -85,7 +85,7 @@ const bashInput = (sid: string, extra: Record<string, unknown> = {}): string =>
 /** 外の命令のうち、castlist に触りうる物（container と、置き場でない URL への curl）。 */
 const castlistCalls = (w: World) => w.calls.filter(c => c.cmd === 'container' || (c.cmd === 'curl' && !/127\.0\.0\.1:880[01]/.test(c.args.at(-1) ?? '')));
 
-/** TPM 担当の周り: roster start の 1 行が付ける環境変数を持つ。 */
+/** TPM メンバーの周り: roster start の 1 行が付ける環境変数を持つ。 */
 const tpmSeat = (w: World): Context => withEnv(w.tpm, {
   CLAUDE_CODE_SESSION_ID: tpmSid,
   ROSTER_LAUNCH: 'launch-tpm',
@@ -95,7 +95,7 @@ const tpmSeat = (w: World): Context => withEnv(w.tpm, {
   ROSTER_LAUNCH_FRESH: '1',
 });
 
-/** 担当の周り: roster run-role が付ける環境変数（roleEnv）と、Claude Code の session。 */
+/** メンバーの周り: roster run-role が付ける環境変数（roleEnv）と、Claude Code の session id。 */
 function seat(w: World, key: string, sid: string, extra: NodeJS.ProcessEnv = {}): Context {
   const base = w.role(key, 'file:1');
   const record = requireRole(w.tpm, key);
@@ -103,7 +103,7 @@ function seat(w: World, key: string, sid: string, extra: NodeJS.ProcessEnv = {})
   return { ...base, env: { ...env, CLAUDE_CODE_SESSION_ID: sid, ...extra } };
 }
 
-/** castlist を設定した世界で、roster start（PM の登録）・TPM 担当の登場・担当 1 人の assign までを済ませる。 */
+/** castlist を設定した世界で、roster start（PM の登録）・TPM メンバーの登場・メンバー 1 人の assign までを済ませる。 */
 async function launched(config: Record<string, unknown> = {}): Promise<{ w: World, tpm: Context, record: RoleRecord }> {
   const w = world({ castlist: fake.url, ...config });
   await startTpm(w.tpm);
@@ -135,7 +135,7 @@ describe('castlist を設定していない時', () => {
     expect(se.env.ROSTER_LAUNCH).toBeUndefined();
     await sessionStart(se, startInput('startup', SID));
     expect(await guard(se, bashInput(SID, { effort: { level: 'high' } }))).toEqual({ allow: true });
-    expect((await hello(se)).some(l => l.startsWith('アクター'))).toBe(false);
+    expect((await hello(se)).some(l => l.startsWith('セッション'))).toBe(false);
     await sessionEnd(se, endInput('other', SID));
     await close(tpm, 't-x7k2');
     expect(castlistCalls(w)).toEqual([]);
@@ -149,7 +149,7 @@ describe('MCP の server につながらない時の警告（設定の mcp 欄�
   const HEAD = '⚠ 警告: MCP の server につながりません: om';
   const declared = { mcp: { om: { url: 'http://127.0.0.1:1/mcp', headersHelper: 'bin/nope', deny: ['patch_entity'], doc: 'docs/mcp.md' } } };
 
-  test('roster start は警告を mcp に返し、1 行に TPM 担当の --mcp-config と deny を付ける', async () => {
+  test('roster start は警告を mcp に返し、1 行に TPM メンバーの --mcp-config と deny を付ける', async () => {
     const w = world(declared);
     const { mcp, line } = await startTpm(w.tpm);
     expect(mcp).toContain(HEAD);
@@ -159,7 +159,7 @@ describe('MCP の server につながらない時の警告（設定の mcp 欄�
     expect(line).toContain('mcp__om__patch_entity');
   });
 
-  test('roster hello は、TPM 担当にも担当にも、頭に同じ枠を出す（名乗りは止めない）', async () => {
+  test('roster hello は、TPM メンバーにもメンバーにも、頭に同じ枠を出す（名乗りは止めない）', async () => {
     const w = world(declared);
     const tpm = tpmSeat(w);
     expect(await hello(tpm)).toContain(HEAD);
@@ -177,7 +177,7 @@ describe('MCP の server につながらない時の警告（設定の mcp 欄�
   });
 });
 
-describe('許した担当にだけ渡す MCP の server（optIn）と、守る file（protect）', () => {
+describe('許したメンバーにだけ渡す MCP の server（optIn）と、守る file（protect）', () => {
   /** 動いたら印の file を書く headersHelper を、world の project の bin に置く（動いたかを見るため）。 */
   const helperIn = (w: World, name: string): string => {
     mkdirSync(join(w.project, 'bin'), { recursive: true });
@@ -196,9 +196,9 @@ describe('許した担当にだけ渡す MCP の server（optIn）と、守る f
     const w = world(config);
     await expect(assign(w.tpm, 't-x7k2', { ...SE, mcp: ['om'] })).rejects.toThrow('--mcp に書けるのは、設定の mcp 欄で optIn の server だけです: om（今の optIn: om-write）');
     await expect(assign(w.tpm, 't-x7k2', { ...SE, mcp: ['nope'] })).rejects.toThrow(/optIn の server だけです: nope/);
-    await expect(assign(w.tpm, 't-x7k2', { ...SE, role: 'staff-engineer', mcp: ['om-write'] })).rejects.toThrow(/--mcp は、課題の担当/);
+    await expect(assign(w.tpm, 't-x7k2', { ...SE, role: 'staff-engineer', mcp: ['om-write'] })).rejects.toThrow(/--mcp は、課題のメンバー/);
     const lines = await assign(w.tpm, 't-x7k2', { ...SE, mcp: ['om-write'] });
-    expect(lines).toContain('書く MCP: om-write（許した。この担当にだけ渡す）');
+    expect(lines).toContain('書く MCP: om-write（許した。このメンバーにだけ渡す）');
     expect(requireRole(w.tpm, 't-x7k2').mcp).toEqual(['om-write']);
   });
 
@@ -210,7 +210,7 @@ describe('許した担当にだけ渡す MCP の server（optIn）と、守る f
     expect(requireRole(w.tpm, 't-x7k2').mcp).toEqual(['om-write']);
   });
 
-  test('許した担当の hello は書く側も確かめて 1 行を出す。許していない担当と TPM 担当と roster start は、書く側の headersHelper を動かさない', async () => {
+  test('許したメンバーの hello は書く側も確かめて 1 行を出す。許していないメンバーと TPM メンバーと roster start は、書く側の headersHelper を動かさない', async () => {
     const w = world(config);
     const readRan = helperIn(w, 'read');
     const writeRan = helperIn(w, 'write');
@@ -224,11 +224,11 @@ describe('許した担当にだけ渡す MCP の server（optIn）と、守る f
     expect(existsSync(writeRan)).toBe(false);
     await assign(tpm, 't-y8m3', { ...SE, mcp: ['om-write'] });
     const allowed = await hello(seat(w, 't-y8m3', SID));
-    expect(allowed).toContain('書く MCP: om-write（TPM 担当が許した。道具は mcp__<名>__*）');
+    expect(allowed).toContain('書く MCP: om-write（TPM メンバーが許した。道具は mcp__<名>__*）');
     expect(existsSync(writeRan)).toBe(true);
   });
 
-  test('許した名が設定から消えても、担当は名乗れて、渡していないと 1 行で知らせる', async () => {
+  test('許した名が設定から消えても、メンバーは名乗れて、渡していないと 1 行で知らせる', async () => {
     const w = world(config);
     const tpm = tpmSeat(w);
     await hello(tpm);
@@ -237,10 +237,10 @@ describe('許した担当にだけ渡す MCP の server（optIn）と、守る f
     record.mcp = ['gone'];
     writeRole(w.tpm, record);
     const lines = await hello(seat(w, 't-x7k2', SID));
-    expect(lines).toContain('書く MCP: gone は許されているが、設定の mcp 欄に optIn の宣言が無いので渡していない（TPM 担当に伝える）');
+    expect(lines).toContain('書く MCP: gone は許されているが、設定の mcp 欄に optIn の宣言が無いので渡していない（TPM メンバーに伝える）');
   });
 
-  test('守る file と、その server の headersHelper を字に含む命令は、DevOps Engineer 担当のほかは止める', async () => {
+  test('守る file と、その server の headersHelper を字に含む命令は、DevOps Engineer メンバーのほかは止める', async () => {
     const w = world(config);
     await assign(w.tpm, 't-x7k2', SE);
     const se = seat(w, 't-x7k2', SID);
@@ -257,7 +257,7 @@ describe('許した担当にだけ渡す MCP の server（optIn）と、守る f
 
 describe('castlist を設定していない時の警告', () => {
   const RULE = /^━+$/;
-  const HEAD = '⚠ 警告: castlist（アクターの台帳）を設定していません';
+  const HEAD = '⚠ 警告: castlist（セッションの台帳）を設定していません';
 
   test('roster start は、起こす 1 行を今までどおり出し、枠で囲んだ警告を alert に返す（warnings には入れない）', async () => {
     const w = world();
@@ -269,7 +269,7 @@ describe('castlist を設定していない時の警告', () => {
     expect(alert).toContain(HEAD);
     expect(alert.join('\n')).toContain(join(w.project, '.claude', 'roles', 'config.jsonc'));
     expect(alert).toContain('  足す 1 行: "castlist": "http://127.0.0.1:8802"');
-    expect(alert).toContain('  （足すかは Product Manager が決める。担当は何もしなくてよい。TPM 担当が伝える）');
+    expect(alert).toContain('  （足すかは Product Manager が決める。メンバーは何もしなくてよい。TPM メンバーが伝える）');
   });
 
   test('設定の file が無い project では、作って書くよう言い分ける', async () => {
@@ -277,11 +277,11 @@ describe('castlist を設定していない時の警告', () => {
     const file = join(w.project, '.claude', 'roles', 'config.jsonc');
     rmSync(file);
     const { alert } = await startTpm(withConfig(w.tpm));
-    expect(alert).toContain(`  ${file} が無いので、この project の担当は castlist に何も送りません（callboard の相関図に出ません）。`);
+    expect(alert).toContain(`  ${file} が無いので、この project のメンバーは castlist に何も送りません（callboard の相関図に出ません）。`);
     expect(alert).toContain('  作って書く 1 行: { "castlist": "http://127.0.0.1:8802" }');
   });
 
-  test('roster hello は、TPM 担当にも担当にも、出力の頭に同じ枠を出す', async () => {
+  test('roster hello は、TPM メンバーにもメンバーにも、出力の頭に同じ枠を出す', async () => {
     const w = world();
     const tpm = tpmSeat(w);
     const lines = await hello(tpm);
@@ -371,7 +371,7 @@ describe('castlist が止まっている時', () => {
     const pinned = readPinned(join(import.meta.dirname, '..', '..'), 'castlist');
     expect(version).toBe(`${pinned.version}@${pinned.digest}`);
     expect(pinned.version).toBe('v4.0.0');
-    expect(lines[at + 1]).toMatch(/^（新しい機械なら、この 1 行の代わりに、TPM 担当を起こす project の folder で roster setup を打つと/);
+    expect(lines[at + 1]).toMatch(/^（新しい機械なら、この 1 行の代わりに、TPM メンバーを起こす project の folder で roster setup を打つと/);
     expect(CASTLIST_VOLUME).toBe('castlist-data-v1');
     expect(lines[0]).toContain('https://uraitakahito.github.io/castlist/');
     // 前の volume（castlist-data）から移す案内は、もう出さない。
@@ -379,7 +379,7 @@ describe('castlist が止まっている時', () => {
     expect(message).not.toMatch(/castlist-data[^-]/);
   });
 
-  test('roster assign は担当を起こさず、1 行と roster wait pm "castlist を起こす" --hand を出す', async () => {
+  test('roster assign はメンバーを起こさず、1 行と roster wait pm "castlist を起こす" --hand を出す', async () => {
     const w = world({ castlist: dead });
     await hello(w.tpm);
     await expect(assign(w.tpm, 't-x7k2', SE)).rejects.toThrow(/roster wait pm "castlist を起こす" --hand/);
@@ -388,7 +388,7 @@ describe('castlist が止まっている時', () => {
     expect(readRole(w.tpm, 't-x7k2')).toBeUndefined();
   });
 
-  test('roster audit start は担当を起こさない', async () => {
+  test('roster audit start はメンバーを起こさない', async () => {
     const w = world({ castlist: dead });
     w.answers.set('container inspect castlist.box', { status: 1, stdout: '', stderr: '' });
     w.answers.set('container inspect castlist', { status: 1, stdout: '', stderr: '' });
@@ -438,7 +438,7 @@ describe('時計', () => {
 });
 
 describe('roster start', () => {
-  test('/healthz を見て、Product Manager を人のアクターとして登録する（2 度目も同じアクター）。1 行に起こした印の環境変数を付ける', async () => {
+  test('/healthz を見て、Product Manager を人のセッションとして登録する（2 度目も同じセッション）。1 行に起こした印の環境変数を付ける', async () => {
     const w = world({ castlist: fake.url });
     const got = mark();
     const { line } = await startTpm(w.tpm);
@@ -486,7 +486,7 @@ describe('名の決まり', () => {
     ['audit', 'auditor', 'audit-audit'],
     ['AI-12', 'staff-engineer', 'ai-12-staff'],
     ['AI-36', 'tech-lead', 'ai-36-lead'],
-  ])('担当の名の接頭辞: %s・%s → %s', (key, role, prefix) => {
+  ])('メンバーの名の接頭辞: %s・%s → %s', (key, role, prefix) => {
     expect(seatPrefix(key, role)).toBe(prefix);
   });
 
@@ -495,8 +495,8 @@ describe('名の決まり', () => {
   });
 });
 
-describe('課題の担当が roster ask review で起こした Staff Engineer 担当', () => {
-  test('起こした者（launchedBy）は、課題の担当の session（TPM 担当ではない）', async () => {
+describe('課題のメンバーが roster ask review で起こした Staff Engineer メンバー', () => {
+  test('起こした者（launchedBy）は、課題のメンバーの session（TPM メンバーではない）', async () => {
     const { w } = await launched();
     const se = { ...seat(w, 't-x7k2', SID), root: staffRoot() };
     await sessionStart(se, startInput('startup', SID));
@@ -507,7 +507,7 @@ describe('課題の担当が roster ask review で起こした Staff Engineer �
     expect(staff.launchedBy).toBe(`claude.session:${SID}`);
   });
 
-  test('頼みは、渡した担当の起こしの id を持つ。Staff Engineer 担当が落ちて起こし直すと、返っていない頼みは新しい回の id になり「Staff Engineer 担当が見ている」（t-9tac。review-1 の指摘 4）', async () => {
+  test('頼みは、渡したメンバーの起こしの id を持つ。Staff Engineer メンバーが落ちて起こし直すと、返っていない頼みは新しい回の id になり「Staff Engineer メンバーが見ている」（t-9tac。review-1 の指摘 4）', async () => {
     const { w } = await launched();
     const se = { ...seat(w, 't-x7k2', SID), root: staffRoot() };
     await sessionStart(se, startInput('startup', SID));
@@ -520,12 +520,12 @@ describe('課題の担当が roster ask review で起こした Staff Engineer �
     const second = requireRole(w.tpm, 't-x7k2.staff');
     expect(second.launch).not.toBe(first.launch);
     expect(readReviews(w.tpm).map(r => r.launch)).toEqual([second.launch, second.launch]);
-    expect(reviewList(w.tpm, { key: 't-x7k2' }).slice(0, 2).map(l => l.split('  ')[2])).toEqual(['まだ（Staff Engineer 担当が見ている）', 'まだ（Staff Engineer 担当が見ている）']);
+    expect(reviewList(w.tpm, { key: 't-x7k2' }).slice(0, 2).map(l => l.split('  ')[2])).toEqual(['まだ（Staff Engineer メンバーが見ている）', 'まだ（Staff Engineer メンバーが見ている）']);
   });
 });
 
 describe('session-start', () => {
-  test('起こされた担当の startup: 鍵の session を先頭に登録し、頼んだ model と effort・登場・起こした線を送り、控えを書く', async () => {
+  test('起こされたメンバーの startup: 鍵の session を先頭に登録し、頼んだ model と effort・登場・起こした線を送り、控えを書く', async () => {
     const got = mark();
     const { w, record } = await launched();
     expect(record.launch).toMatch(/^[0-9a-f-]{36}$/);
@@ -710,25 +710,25 @@ describe('guard と castlist', () => {
 });
 
 describe('hello と castlist', () => {
-  test('担当の hello: アクターの名の行を出し、名乗りを送る（登録が無ければ先に登録する）', async () => {
+  test('メンバーの hello: セッションの名の行を出し、名乗りを送る（登録が無ければ先に登録する）', async () => {
     const { w } = await launched();
     const se = seat(w, 't-x7k2', SID);
     const got = mark();
     const lines = await hello(se);
-    expect(lines).toContain('アクター: t-x7k2-swe.1');
+    expect(lines).toContain('セッション: t-x7k2-swe.1');
     const requests = writes(got());
     expect(requests[0]?.path).toBe('/api/actors');
     expect(requests.find(r => r.body?.type === 'reported_in')?.body).toMatchObject({ by: `claude.session:${SID}` });
   });
 
-  test('TPM 担当の hello もアクターの名を出す', async () => {
+  test('TPM メンバーの hello もセッションの名を出す', async () => {
     const { tpm } = await launched();
-    expect(await hello(tpm)).toContain('アクター: project-tpm.1');
+    expect(await hello(tpm)).toContain('セッション: project-tpm.1');
   });
 });
 
 describe('close と castlist', () => {
-  test('その起こしのアクターのうち、まだ居る物にだけ幕引きを送る', async () => {
+  test('その起こしのセッションのうち、まだ居る物にだけ幕引きを送る', async () => {
     const { w, tpm } = await launched();
     const se = seat(w, 't-x7k2', SID);
     await sessionStart(se, startInput('startup', SID));
@@ -741,7 +741,7 @@ describe('close と castlist', () => {
 });
 
 describe('model の別名を断る', () => {
-  test('config.jsonc の担当の欄', async () => {
+  test('config.jsonc のメンバーの欄', async () => {
     const w = world({ 'software-engineer': { model: 'opus' } });
     await expect(assign(w.tpm, 't-x7k2', SE)).rejects.toThrow(/config\.jsonc.*software-engineer.*opus/);
   });
@@ -766,7 +766,7 @@ describe('model の別名を断る', () => {
 describe('hook の settings', () => {
   const hooks = (role?: RoleName) => (JSON.parse(guardSettings('/r/cli/bin/roster', role)) as { hooks: Record<string, { matcher?: string, hooks: { command: string }[] }[]> }).hooks;
 
-  test.each<[string, RoleName | undefined]>([['TPM 担当', undefined], ['担当', 'software-engineer'], ['Auditor', 'auditor']])('%s: session の始まりと終わりに roster castlist を呼ぶ', (_label, role) => {
+  test.each<[string, RoleName | undefined]>([['TPM メンバー', undefined], ['メンバー', 'software-engineer'], ['Auditor', 'auditor']])('%s: session の始まりと終わりに roster castlist を呼ぶ', (_label, role) => {
     const h = hooks(role);
     expect(h.SessionStart?.flatMap(g => g.hooks.map(x => x.command))).toContain('/r/cli/bin/roster castlist session-start');
     expect(h.SessionEnd?.flatMap(g => g.hooks.map(x => x.command))).toContain('/r/cli/bin/roster castlist session-end');
@@ -774,11 +774,11 @@ describe('hook の settings', () => {
   });
 
   test.each<[string, RoleName | undefined, string[]]>([
-    ['TPM 担当', undefined, ['/r/cli/bin/roster mail wait', '/r/cli/bin/roster reply-language check || true']],
-    ['Software Engineer 担当', 'software-engineer', ['/r/cli/bin/roster mail wait']],
-    ['Staff Engineer 担当', 'staff-engineer', ['/r/cli/bin/roster mail wait']],
+    ['TPM メンバー', undefined, ['/r/cli/bin/roster mail wait', '/r/cli/bin/roster reply-language check || true']],
+    ['Software Engineer メンバー', 'software-engineer', ['/r/cli/bin/roster mail wait']],
+    ['Staff Engineer メンバー', 'staff-engineer', ['/r/cli/bin/roster mail wait']],
     ['Auditor', 'auditor', ['/r/cli/bin/roster mail wait']],
-  ])('%s: 手を止める時の hook（返事の言葉を数えるのは TPM 担当だけ）', (_label, role, commands) => {
+  ])('%s: 手を止める時の hook（返事の言葉を数えるのは TPM メンバーだけ）', (_label, role, commands) => {
     expect(hooks(role).Stop?.flatMap(g => g.hooks.map(x => x.command))).toEqual(commands);
   });
 
@@ -787,7 +787,7 @@ describe('hook の settings', () => {
   });
 
   // 圧縮の後に読み直す物を出す hook は、matcher compact の別の項（matcher の無い項は替えない。t-ytmq の plan-6 の PR 2）。
-  test.each<[string, RoleName | undefined]>([['TPM 担当', undefined], ['Software Engineer 担当', 'software-engineer'], ['Staff Engineer 担当', 'staff-engineer'], ['Auditor', 'auditor']])('%s: 圧縮の時だけ roster after-compact を呼ぶ', (_label, role) => {
+  test.each<[string, RoleName | undefined]>([['TPM メンバー', undefined], ['Software Engineer メンバー', 'software-engineer'], ['Staff Engineer メンバー', 'staff-engineer'], ['Auditor', 'auditor']])('%s: 圧縮の時だけ roster after-compact を呼ぶ', (_label, role) => {
     const start = hooks(role).SessionStart ?? [];
     expect(start.filter(g => g.matcher === 'compact').map(g => g.hooks.map(x => x.command))).toEqual([['/r/cli/bin/roster after-compact']]);
     expect(start.filter(g => g.matcher === undefined).flatMap(g => g.hooks.map(x => x.command))).not.toContain('/r/cli/bin/roster after-compact');
@@ -795,7 +795,7 @@ describe('hook の settings', () => {
 });
 
 describe('roster castlist の命令（hook が bin/roster を動かす）', () => {
-  /** 試験を流す担当の居場所の ROSTER_* と cmux・Claude Code の変数を抜いた環境で、folder の中で roster を動かす。 */
+  /** 試験を流すメンバーの居場所の ROSTER_* と cmux・Claude Code の変数を抜いた環境で、folder の中で roster を動かす。 */
   const run = (dir: string, args: string[], input: string) => {
     const env: NodeJS.ProcessEnv = { PATH: process.env.PATH, HOME: process.env.HOME, XDG_STATE_HOME: join(dir, 'state') };
     return spawnSync(join(import.meta.dirname, '..', 'bin', 'roster'), args, { cwd: dir, env, input, encoding: 'utf8' });
@@ -821,7 +821,7 @@ describe('roster castlist の命令（hook が bin/roster を動かす）', () =
   });
 });
 
-describe('担当を起こす環境変数', () => {
+describe('メンバーを起こす環境変数', () => {
   test('名簿に起こしの印があれば、起こしの id・起こした者・頼んだ model と effort・起こしたばかりの印を渡す', async () => {
     const { record } = await launched();
     const env = roleEnv(record, '/p', '/s', '/r', { PATH: '/usr/bin' });
@@ -834,7 +834,7 @@ describe('担当を起こす環境変数', () => {
     });
   });
 
-  test('印が無ければ、受け継いだ起こしの環境変数（TPM 担当の物）を渡さない', async () => {
+  test('印が無ければ、受け継いだ起こしの環境変数（TPM メンバーの物）を渡さない', async () => {
     const w = world();
     await assign(w.tpm, 't-x7k2', SE);
     const names = ['LAUNCH', 'LAUNCHED_BY', 'LAUNCH_MODEL', 'LAUNCH_EFFORT', 'LAUNCH_FRESH'];
@@ -867,7 +867,7 @@ describe('落ちた session の突き合わせ（推しの幕引き）', () => {
   const SE_AT = { ref: 'workspace:2', uuid: 'U-SE' };
   const inferredCloses = (requests: CastlistSeen[]) => writes(requests).filter(r => r.body?.type === 'closed' && (r.body.detail as { inferred?: unknown } | undefined)?.inferred === true);
 
-  /** 担当 1 人（SID）が SE_AT で登場した世界。seats は TPM 担当が見る cmux の一覧（試験の中で替える）。 */
+  /** メンバー 1 人（SID）が SE_AT で登場した世界。seats は TPM メンバーが見る cmux の一覧（試験の中で替える）。 */
   async function world2(): Promise<{ w: World, se: Context, tpmIn: (seats: Record<string, string>, me?: { ref: string, uuid: string }) => Context }> {
     const { w, tpm } = await launched();
     const se = inCmux(seat(w, 't-x7k2', SID), SE_AT, () => ({ [tpmAt.uuid]: tpmAt.ref, [SE_AT.uuid]: SE_AT.ref }));
@@ -906,7 +906,7 @@ describe('落ちた session の突き合わせ（推しの幕引き）', () => {
     expect(readSession(w.tpm, SID2)?.present).toBe(true);
   });
 
-  test('自分（TPM 担当）が、復元された居場所に後から入ったのでも superseded', async () => {
+  test('自分（TPM メンバー）が、復元された居場所に後から入ったのでも superseded', async () => {
     const { tpmIn } = await world2();
     const got = mark();
     await roles(tpmIn({ [SE_AT.uuid]: 'workspace:11' }, { ref: 'workspace:11', uuid: SE_AT.uuid }));
@@ -963,7 +963,7 @@ describe('落ちた session の突き合わせ（推しの幕引き）', () => {
     expect(readSession(w.tpm, SID)?.workspace).toEqual(SE_AT);
   });
 
-  test('assign と担当の hello も突き合わせる', async () => {
+  test('assign とメンバーの hello も突き合わせる', async () => {
     const { tpmIn } = await world2();
     const got = mark();
     await assign(tpmIn({ [tpmAt.uuid]: tpmAt.ref }), 't-q9zz', SE);

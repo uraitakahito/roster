@@ -1,5 +1,5 @@
 // roster castlist …（hook が呼ぶ）と、ほかの命令（guard・hello・close）が castlist に送る物。送る物の形は castlist の Smithy の定義（cli/gen/model/castlist/castlist.smithy。送るのは castlist.ts の registerActor・putRecord）。
-// session 1 つが castlist のアクター 1 つ。登録の答え（id と名）は状態の folder の sessions/<session の id>.jsonc に控え、
+// session 1 つが castlist のセッション 1 つ。登録の答え（id と名）は状態の folder の sessions/<session の id>.jsonc に控え、
 // 起こし 1 回（$ROSTER_LAUNCH）ごとの session の並びを launches/<起こしの id>.jsonc に控える（/clear と fork の継ぐ線を、前の session から引くため）。
 // 出来事・線・model と effort の id は、issuer・session・種類（と、何度も起きる物は番号）で決める。送り直しても同じ id なので、castlist は 2 度足さない
 // （castlist の id は issuer をまたいで 1 つなので、issuer の hash を頭に付ける）。
@@ -34,7 +34,7 @@ export interface SessionRecord {
   workspace?: { ref?: string, uuid?: string }
   /** 推しの幕引き（roster が、落ちたと推して送った幕引き）で居ないにした。guard が、その session の Bash で再登場を送る印。 */
   endedBy?: 'inferred'
-  /** 写し（Claude Code の session の記録）の path。その session の hook の入力から控える。TPM 担当の側の、トークンの数の取り込みが読む。 */
+  /** 写し（Claude Code の session の記録）の path。その session の hook の入力から控える。TPM メンバーの側の、トークンの数の取り込みが読む。 */
   transcript?: string
 }
 
@@ -123,7 +123,7 @@ function workspaceRef(ctx: Context): string | undefined {
 }
 
 /**
- * session を登録し（鍵は session。何度登録しても同じアクター）、きっかけの出来事と線を送る。控えには、その時の居場所（cmux の ref と uuid）も書く。
+ * session を登録し（鍵は session。何度登録しても同じセッション）、きっかけの出来事と線を送る。控えには、その時の居場所（cmux の ref と uuid）も書く。
  * revive なら、推しの幕引きで居ないにした session を、今の居場所で登録し直して、番号つきの再登場（source は guard）だけを送る（線は送らない）。
  * 頼んだ model と effort（$ROSTER_LAUNCH_MODEL・$ROSTER_LAUNCH_EFFORT）は、roster が起こしたばかりの process（$ROSTER_LAUNCH_FRESH）の初めの登録でだけ送る
  * （/clear の後の session は同じ環境変数を持つが、その後に /model で替えたかもしれないので送らない）。
@@ -139,8 +139,8 @@ async function enter(ctx: Context, url: string, sid: string, source: Source, rev
   const uuid = text(ctx.env.CMUX_WORKSPACE_ID);
   // 自動の圧縮の窓（Claude Code の $CLAUDE_CODE_AUTO_COMPACT_WINDOW）。在る時だけ、ラベルに残す（圧縮の出来事を読む時の、窓の大きさ）。
   const compactWindow = text(ctx.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW);
-  // Code Mode（$CLAUDE_CODE_EXPERIMENTAL_CODE_MODE。roster assign --code-mode の担当にだけ roster run-role が 1 を渡す）。いつも on か off を残す
-  // （hexascope で Code Mode の担当とほかの担当を比べる時、印の無い（無し）は、この版より前に起こしたアクターだけになる。AI-60）。
+  // Code Mode（$CLAUDE_CODE_EXPERIMENTAL_CODE_MODE。roster assign --code-mode のメンバーにだけ roster run-role が 1 を渡す）。いつも on か off を残す
+  // （hexascope で Code Mode のメンバーとほかのメンバーを比べる時、印の無い（無し）は、この版より前に起こしたセッションだけになる。AI-60）。
   const codeMode = ctx.env.CLAUDE_CODE_EXPERIMENTAL_CODE_MODE === '1' ? 'on' : 'off';
   const reply = await registerActor(ctx, url, {
     kind: 'ai',
@@ -149,7 +149,7 @@ async function enter(ctx: Context, url: string, sid: string, source: Source, rev
       'tpm.project': ctx.project,
       ...(launch === undefined ? {} : { 'tpm.launch': launch }),
       ...(seat.key === undefined ? {} : { 'tpm.key': seat.key }),
-      // Staff Engineer 担当と、Tech Lead 担当が起こした repo の担当は、親の課題の Key でも引けるようにする（tpm.key は担当を 1 人に決める名簿の Key）。
+      // Staff Engineer メンバーと、Tech Lead メンバーが起こした repo のメンバーは、親の課題の Key でも引けるようにする（tpm.key はメンバーを 1 人に決める名簿の Key）。
       ...(seat.subject === undefined ? {} : { 'tpm.subject': seat.subject }),
       'tpm.role': seat.role,
       ...(compactWindow === undefined ? {} : { 'tpm.compact-window': compactWindow }),
@@ -241,7 +241,7 @@ export async function sessionEnd(ctx: Context, stdin: string): Promise<void> {
     if (record === undefined) return;
     const reason = text(input.reason) ?? 'other';
     await event(ctx, url, record, reason === 'clear' ? 'cleared' : 'exited', { reason }, true);
-    // アクターが終わる時に、トークンの数を取り込む（誤りでも止めない）。写しの path が控えに無ければ、hook の入力から控える。
+    // セッションが終わる時に、トークンの数を取り込む（誤りでも止めない）。写しの path が控えに無ければ、hook の入力から控える。
     const transcript = text(input.transcript_path);
     if (transcript !== undefined && record.transcript === undefined) ctx.state.write(sessionFile(record.session), { ...readSession(ctx, record.session) ?? record, transcript });
     await pushOnEnd(ctx, record.session);
@@ -274,7 +274,7 @@ export async function castlistGuard(ctx: Context, stdin: string): Promise<Verdic
   }
   const record = readSession(ctx, sid);
   if (record === undefined) return { allow: true };
-  // 写しの path を控える（前の版で始まったアクターは、SessionStart で控えていない。TPM 担当の側の取り込みが読む）。
+  // 写しの path を控える（前の版で始まったセッションは、SessionStart で控えていない。TPM メンバーの側の取り込みが読む）。
   const transcript = text(input.transcript_path);
   if (transcript !== undefined && record.transcript !== transcript) {
     record.transcript = transcript;
@@ -300,7 +300,7 @@ export async function castlistGuard(ctx: Context, stdin: string): Promise<Verdic
 }
 
 /**
- * roster hello の castlist の分: 名乗り（reported_in）を送り、`アクター: <名>` の行を返す。控えが無い session は先に登録する。
+ * roster hello の castlist の分: 名乗り（reported_in）を送り、`セッション: <名>` の行を返す。控えが無い session は先に登録する。
  * castlist が止まっていれば、名乗らずに止まる。
  */
 async function reportIn(ctx: Context, url: string, sid: string): Promise<string[]> {
@@ -313,27 +313,27 @@ async function reportIn(ctx: Context, url: string, sid: string): Promise<string[
     if (sent !== 'ok') throw fail(sent);
   }
   const record = readSession(ctx, sid);
-  if (record === undefined) return ['アクター: わからない（castlist が登録を断った。stderr を見る）'];
+  if (record === undefined) return ['セッション: わからない（castlist が登録を断った。stderr を見る）'];
   const sent = await event(ctx, url, record, 'reported_in', {}, true);
   if (sent !== 'ok') throw fail(sent);
-  return [`アクター: ${record.name}`];
+  return [`セッション: ${record.name}`];
 }
 
 /**
- * roster hello（TPM 担当・担当・Auditor）の castlist の分: 起きているかを見て（時計がずれていれば 1 行足す）、名乗りを送る。
+ * roster hello（TPM メンバー・メンバー・Auditor）の castlist の分: 起きているかを見て（時計がずれていれば 1 行足す）、名乗りを送る。
  * 設定が無ければ、castlist には送らず、警告の枠（missingCastlistWarning）を返す（名乗りの頭に出る）。
- * Claude Code の session の id（$CLAUDE_CODE_SESSION_ID）が無ければ、どのアクターかわからないので、castlist に聞かずに 1 行だけ返す。
+ * Claude Code の session の id（$CLAUDE_CODE_SESSION_ID）が無ければ、どのセッションかわからないので、castlist に聞かずに 1 行だけ返す。
  */
 export async function castlistHello(ctx: Context): Promise<string[]> {
   const url = castlistUrl(ctx);
   if (url === undefined) return missingCastlistWarning(ctx);
   const sid = text(ctx.env.CLAUDE_CODE_SESSION_ID);
-  if (sid === undefined) return ['アクター: わからない（$CLAUDE_CODE_SESSION_ID が無い。castlist には送っていない）'];
+  if (sid === undefined) return ['セッション: わからない（$CLAUDE_CODE_SESSION_ID が無い。castlist には送っていない）'];
   const skew = await requireUp(ctx, '名乗っていません。');
   return [...await reportIn(ctx, url, sid), ...skew];
 }
 
-/** roster close の castlist の分: その担当の起こしのアクターのうち、まだ居る物に幕引き（closed）を送る。送れなければ 1 行を返す（閉じるのは止めない）。 */
+/** roster close の castlist の分: そのメンバーの起こしのセッションのうち、まだ居る物に幕引き（closed）を送る。送れなければ 1 行を返す（閉じるのは止めない）。 */
 export async function closeLaunch(ctx: Context, role: RoleRecord): Promise<string[]> {
   const url = castlistUrl(ctx);
   if (url === undefined || role.launch === undefined) return [];
@@ -354,7 +354,7 @@ type Place = { ref: string, uuid: string };
 const isPlace = (w: SessionRecord['workspace']): w is Place => w?.ref !== undefined && w.uuid !== undefined;
 
 /**
- * 控えの居場所。無ければ castlist のアクターの付随する id（種類ごとに最新）から引き、読み直した控えに居場所だけを足して書く
+ * 控えの居場所。無ければ castlist のセッションの付随する id（種類ごとに最新）から引き、読み直した控えに居場所だけを足して書く
  * （引く間に、その session の hook が控えを書いても消さない）。引けなければ undefined、castlist が止まっている・混んでいれば、その印。
  */
 async function placeOf(ctx: Context, url: string, record: SessionRecord): Promise<Place | undefined | Exclude<Sent, 'ok'>> {

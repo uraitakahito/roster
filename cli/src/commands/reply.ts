@@ -1,6 +1,6 @@
 // 置き場のページの、返事の状態（返事待ち・答えた）を書く・読む。
 // roster ask pm が確認のページを返事待ちにし、roster answer が答えたにする。Product Manager は、ページの一覧（callboard の http://127.0.0.1:8803/pages/）の印と件数で、返事が要るページを見分ける。
-// 待ちの相手: レビューの依頼書はレビューの担当を、上げたレビューは TPM 担当を待つ（review-marks.ts）。Product Manager の数には入らない。
+// 待ちの相手: レビューの依頼書はレビューのメンバーを、上げたレビューは TPM メンバーを待つ（review-marks.ts）。Product Manager の数には入らない。
 // 状態を書けない時（置き場が止まっている）でも、メッセージを送る命令は止めない（印は付かないだけ）。
 import { basename } from 'node:path';
 import type { Context } from '../context.ts';
@@ -109,7 +109,7 @@ export async function waitingByParty(ctx: Context, key: string): Promise<Record<
 export const WAITING_PAGES: Record<Party, string> = {
   pm: '返事待ちのページ',
   review: 'レビュー待ちの依頼書',
-  tpm: '上げた（TPM 担当が決めていない）レビューのページ',
+  tpm: '上げた（TPM メンバーが決めていない）レビューのページ',
 };
 
 /**
@@ -123,13 +123,13 @@ export async function replyLine(ctx: Context, url: string, state: ReplyState, do
 }
 
 /**
- * 置き場の印を付けられなかった訳の 1 行（メッセージを送る命令は止めない）。fix は、置き場が応えない時に TPM 担当が後で直す命令。
+ * 置き場の印を付けられなかった訳の 1 行（メッセージを送る命令は止めない）。fix は、置き場が応えない時に TPM メンバーが後で直す命令。
  * done と foreign は何も出さない。
  */
 export function markFailure(url: string, result: ReplyResult, fix: string): string[] {
   switch (result) {
     case 'done': return [];
-    case 'down': return [`置き場の印: 付けていない（置き場が応えない。メッセージは送った。後で TPM 担当が ${fix} で直せる）`];
+    case 'down': return [`置き場の印: 付けていない（置き場が応えない。メッセージは送った。後で TPM メンバーが ${fix} で直せる）`];
     case 'missing': return [`置き場の印: 付けていない（そのページは置き場に無い: ${url}）`];
     case 'conflict': return [`置き場の印: 付けていない（${url} は、その相手の返事を待っていなかった。置き場は何も替えていない）`];
     case 'foreign': return [];

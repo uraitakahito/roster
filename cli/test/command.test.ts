@@ -31,7 +31,7 @@ describe('buildCommand', () => {
     );
   });
 
-  test('ROSTER_COMPACT_WINDOW は頭に写す（TPM 担当の起こす担当に届ける）が、TPM 担当の claude の旗と窓は替えない（t-ytmq）', () => {
+  test('ROSTER_COMPACT_WINDOW は頭に写す（TPM メンバーの起こすメンバーに届ける）が、TPM メンバーの claude の旗と窓は替えない（t-ytmq）', () => {
     const line = buildCommand('/w', '/r', [], { ROSTER_COMPACT_WINDOW: '200000' });
     expect(line).toBe(`cd /w && ${head('/r').replace(' claude ', ' ROSTER_COMPACT_WINDOW=200000 claude ')} --add-dir /r/skill-sets/core -- /tpm`);
     expect(line).not.toContain('CLAUDE_CODE_AUTO_COMPACT_WINDOW');
@@ -62,7 +62,7 @@ describe('buildCommand', () => {
     expect(at).toBeLessThan(argv.indexOf('--add-dir'));
   });
 
-  test('返事の言葉の 1 文は、TPM 担当の手順書の「返事の言葉」と同じ', () => {
+  test('返事の言葉の 1 文は、TPM メンバーの手順書の「返事の言葉」と同じ', () => {
     const skill = readFileSync(join(import.meta.dirname, '../../skill-sets/core/.claude/skills/tpm/SKILL.md'), 'utf8');
     expect(skill).toContain(`**返事の言葉**: ${REPLY_LANGUAGE}`);
   });

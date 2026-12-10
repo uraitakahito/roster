@@ -46,7 +46,7 @@ describe('castlist の client', async () => {
   const ACTOR = '019ab000-0000-7000-8000-000000000001';
   const { url, seen } = await serve((req, res) => {
     if (req.method === 'GET' && req.url === '/healthz') return json(res, 200, { status: 'ok', version: '1.0.0', now: '2026-11-24T00:00:00Z' });
-    json(res, 404, { message: 'そのアクターは無い' }, { 'x-amzn-errortype': 'NotFound' });
+    json(res, 404, { message: 'そのセッションは無い' }, { 'x-amzn-errortype': 'NotFound' });
   });
   const client = new CastlistClient({ endpoint: url, maxAttempts: 1 });
   afterAll(() => client.destroy());
@@ -62,7 +62,7 @@ describe('castlist の client', async () => {
   test('決まりの誤り（404 の NotFound）は、生成した誤りの型で届く', async () => {
     const error: unknown = await client.send(new GetActorCommand({ actorId: ACTOR })).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(NotFound);
-    expect((error as Castlist.NotFound).message).toBe('そのアクターは無い');
+    expect((error as Castlist.NotFound).message).toBe('そのセッションは無い');
     expect(seen.at(-1)?.line).toBe(`GET /api/actors/${ACTOR}`);
   });
 });

@@ -11,7 +11,7 @@ import { askReview, reportReview } from './staff.ts';
 
 const collect = (value: string, all: string[]): string[] => [...all, value];
 
-/** やりとりの命令（状態を替える `wait`・人に見せる `show`・メッセージを送る `ask`・`report`・TPM 担当の `answer`・`notify`・`dismiss`）を命令の木に足す。print は命令の出す行を書き出す。 */
+/** やりとりの命令（状態を替える `wait`・人に見せる `show`・メッセージを送る `ask`・`report`・TPM メンバーの `answer`・`notify`・`dismiss`）を命令の木に足す。print は命令の出す行を書き出す。 */
 export function registerMessages(program: Command, print: (lines: string[]) => void): void {
   program.command('wait <kind> <what>').description(`状態 wait を替える（kind は ${Object.keys(WAIT).join('・')}）`)
     .option('--hand', '（wait pm）Product Manager に手の操作（画面の操作・! の 1 行）を頼んだ。頼んだ手を台帳に数える', false)
@@ -21,7 +21,7 @@ export function registerMessages(program: Command, print: (lines: string[]) => v
     });
   program.command('show <url>').description('URL を自分の居場所で開いて人に見せる').action((url: string) => print(show(createContext(), url)));
 
-  const ask = program.command('ask').description('担当が TPM 担当に頼む');
+  const ask = program.command('ask').description('メンバーが TPM メンバーに頼む');
   ask.command('tpm <text>').description('【ask-tpm】困っていること・試したこと・案とお勧め')
     .requiredOption('--waiting-for <何を>', '状態に出す、待っている物')
     .option('--reply-to <id>', '返事の先のメッセージの id')
@@ -37,20 +37,20 @@ export function registerMessages(program: Command, print: (lines: string[]) => v
     .requiredOption('--waiting-for <何を>', '状態に出す、待っている物')
     .option('--supersede <URL>', 'この確認で置き換える古い確認（同じ Key の返事待ち。繰り返せる）。送った後、その返事待ちの印を外す', collect, [] as string[])
     .action(async (options: { url: string, item: string[], waitingFor: string, supersede: string[] }) => print(await askPm(createContext(), { url: options.url, items: options.item, waitingFor: options.waitingFor, supersede: options.supersede })));
-  ask.command('devops').description('【ask-devops】共有の環境で DevOps Engineer 担当の手が要る')
+  ask.command('devops').description('【ask-devops】共有の環境で DevOps Engineer メンバーの手が要る')
     .requiredOption('--what <何を>').requiredOption('--why <なぜ>').option('--urgent', '急ぎ', false)
     .action(async (options: { what: string, why: string, urgent: boolean }) => print(await askDevops(createContext(), options)));
-  ask.command('lead <text>').description('【ask-lead】repo の担当が、Tech Lead 担当に問いを送る（答えは【notify】で来る）')
+  ask.command('lead <text>').description('【ask-lead】repo のメンバーが、Tech Lead メンバーに問いを送る（答えは【notify】で来る）')
     .requiredOption('--waiting-for <何を>', '状態に出す、待っている物')
     .action(async (text: string, options: { waitingFor: string }) => print(await askLead(createContext(), { text, ...options })));
-  ask.command('review').description('【ask-review】計画・提案のページか PR のレビューを頼む（Staff Engineer 担当へじかに届く。居なければ起こす。レビューは助言）')
+  ask.command('review').description('【ask-review】計画・提案のページか PR のレビューを頼む（Staff Engineer メンバーへじかに届く。居なければ起こす。レビューは助言）')
     .requiredOption('--url <URL>', '見る物（置き場のページか PR の URL）。PR なら繰り返せる（PR ごとに頼み 1 件。依頼書と【ask-review】は 1 つ）', collect, [] as string[])
     .option('--focus <見てほしい所>', '特に見てほしい所')
     .option('--light', '軽い見方でよい（版上げ・CHANGELOG・文書・lock だけの差分）', false)
     .option('--not-mine <訳>', '自分の課題の物でない PR を、訳を書いて名指す（無ければ、PR の head の branch が <課題の Key>/ で始まらず題にも Key が無い PR と、開いていない PR は止める）')
     .action(async (options: { url: string[], focus?: string, light: boolean, notMine?: string }) => print(await askReview(createContext(), options)));
 
-  const report = program.command('report').description('担当が TPM 担当に知らせる');
+  const report = program.command('report').description('メンバーが TPM メンバーに知らせる');
   report.command('merged').description('【merged】自分の PR を 1 本 merge した（PR が merge 済みでなければ送らない）')
     .requiredOption('--pr <URL>').requiredOption('--note <一言>')
     .option('--unchecked <訳>', 'PR が merge 済みかを gh で確かめずに送る（gh で読めない PR。確かめた方法を書く）')
@@ -90,27 +90,27 @@ export function registerMessages(program: Command, print: (lines: string[]) => v
     .option('--left <残っている物>', '残っている物（無ければ「なし」）')
     .option('--unchecked <訳>', 'PR が merge 済みかを gh で確かめずに送る（gh で読めない PR。確かめた方法を書く）')
     .action(async (options: { url?: string, pr: string[], removed: string[], left?: string, unchecked?: string }) => print(await reportEnd(createContext(), { ...options, prs: options.pr })));
-  report.command('incident <text>').description('【incident】思わぬ出来事（起きた事実）を台帳に書き、TPM 担当に知らせる')
+  report.command('incident <text>').description('【incident】思わぬ出来事（起きた事実）を台帳に書き、TPM メンバーに知らせる')
     .requiredOption('--type <種類>', Object.keys(INCIDENT_TYPES).join('・'))
     .option('--tag <tag>', '同じ種の出来事を数える印（繰り返せる。権限で断られた命令は 権限）', collect, [] as string[])
     .option('--severe', 'すぐ止めないと害が広がる', false)
     .action(async (text: string, options: { type: string, tag: string[], severe: boolean }) => print(await reportIncident(createContext(), { ...options, text, tags: options.tag })));
-  report.command('audit').description('【audit】（Auditor）監査のページを Product Manager へじかに報告した。記録を残し、TPM 担当に写しを送る')
+  report.command('audit').description('【audit】（Auditor）監査のページを Product Manager へじかに報告した。記録を残し、TPM メンバーに写しを送る')
     .requiredOption('--url <URL>', '監査のまとめのページ（roster page put --kind audit で置いた URL）')
     .requiredOption('--summary <要点>')
     .option('--item <題>', 'Product Manager に決めてほしい項目の題か、勧告の詳細のページ（--kind finding）の URL（繰り返せる。字が詳細の URL で始まれば、命令が題を頭に付ける）', collect, [] as string[])
     .action(async (options: { url: string, summary: string, item: string[] }) => print(await reportAudit(createContext(), { url: options.url, summary: options.summary, items: options.item })));
-  report.command('decided').description('【decided】（Auditor）Product Manager の決定を TPM 担当に渡す')
+  report.command('decided').description('【decided】（Auditor）Product Manager の決定を TPM メンバーに渡す')
     .requiredOption('--url <URL>', '監査のまとめのページ（roster report audit の --url と同じ）')
-    .option('--do <勧告の題>', 'する（TPM 担当が課題にして振る。繰り返せる）。題か、勧告の詳細のページの URL で始まる字（題を頭に付ける。--accept・--later も）', collect, [] as string[])
+    .option('--do <勧告の題>', 'する（TPM メンバーが課題にして振る。繰り返せる）。題か、勧告の詳細のページの URL で始まる字（題を頭に付ける。--accept・--later も）', collect, [] as string[])
     .option('--accept <勧告の題>', '受け入れる（直さない。繰り返せる）', collect, [] as string[])
     .option('--later <勧告の題>', '見送る（今は決めない。繰り返せる）', collect, [] as string[])
     .action(async (options: { url: string, do: string[], accept: string[], later: string[] }) => print(await reportDecided(createContext(), { url: options.url, adopted: options.do, accepted: options.accept, later: options.later })));
-  report.command('review').description('【review】（Staff Engineer 担当。repo の担当の頼みは Tech Lead 担当）レビューのページと判定を、頼んだ担当へじかに返す（課題に「レビュー」の記録も書く）')
+  report.command('review').description('【review】（Staff Engineer メンバー。repo のメンバーの頼みは Tech Lead メンバー）レビューのページと判定を、頼んだメンバーへじかに返す（課題に「レビュー」の記録も書く）')
     .requiredOption('--url <URL>', 'レビューのページ（roster page put --kind review で置いた URL）')
     .requiredOption('--verdict <判定>', Object.entries(VERDICTS).map(([id, label]) => `${id}（${label}）`).join('・'))
     .requiredOption('--summary <一言>')
-    .option('--review <番号>', '判定を返す頼みの番号（その頼みだけに書く）。Tech Lead 担当は返していない頼みがいくつもある時、Staff Engineer 担当はまとめた頼みの PR ごとに返す時に名指す（roster review list で見る）')
+    .option('--review <番号>', '判定を返す頼みの番号（その頼みだけに書く）。Tech Lead メンバーは返していない頼みがいくつもある時、Staff Engineer メンバーはまとめた頼みの PR ごとに返す時に名指す（roster review list で見る）')
     .action(async (options: { url: string, verdict: string, summary: string, review?: string }) => {
       const { review, ...rest } = options;
       if (review !== undefined && !/^[1-9]\d*$/.test(review)) throw new TpmError('--review は、レビューの頼みの番号（1 以上の数）にしてください');
@@ -126,17 +126,17 @@ export function registerMessages(program: Command, print: (lines: string[]) => v
       .action(async (text: string, options: { title?: string }) => print(await reportDependabot(createContext(), id, { text, ...options })));
   }
 
-  program.command('answer <key> <text>').description('TPM 担当が【answer】を返す（課題に「決定」の記録も書き、置き場の返事待ちのページを答えたにする）')
+  program.command('answer <key> <text>').description('TPM メンバーが【answer】を返す（課題に「決定」の記録も書き、置き場の返事待ちのページを答えたにする）')
     .option('--reply-to <id>', '返事の先のメッセージの id')
     .option('--url <URL>', '答えた確認のページ（何度でも。その Key の返事待ちが 2 枚以上ある時に、どれへの答えかを書く）', collect, [] as string[])
     .option('--all', 'その Key の返事待ちのページの、みなへの答え')
     .action(async (key: string, text: string, options: { replyTo?: string, url: string[], all?: boolean }) => print(await answer(createContext(), key, { text, urls: options.url, ...(options.replyTo === undefined ? {} : { replyTo: options.replyTo }), ...(options.all ? { all: true } : {}) })));
-  program.command('notify <key> <text>').description('TPM 担当が【notify】を送る（返事は要らない）。相手に、まだ応えていない問いが 1 つあれば、それを返事の先にする')
+  program.command('notify <key> <text>').description('TPM メンバーが【notify】を送る（返事は要らない）。相手に、まだ応えていない問いが 1 つあれば、それを返事の先にする')
     .option('--reply-to <id>', '返事の先のメッセージの id（まだ応えていない問いがいくつもある時に、名指す）')
     .option('--no-reply', '問いへの返事でない（返事の先を付けない）')
     .action(async (key: string, text: string, options: { replyTo?: string, reply: boolean }) => print(await notify(createContext(), key, { text, ...(options.replyTo === undefined ? {} : { replyTo: options.replyTo }), ...(options.reply ? {} : { noReply: true }) })));
-  program.command('dismiss <key>').description('TPM 担当が【dismiss】を送る')
-    .option('--handover', '担当の交代のため（担当は課題を閉じない）', false)
+  program.command('dismiss <key>').description('TPM メンバーが【dismiss】を送る')
+    .option('--handover', 'メンバーの交代のため（メンバーは課題を閉じない）', false)
     .option('--supersede', '済んでいない依頼書・まだ見ていないメッセージを取り消して送る（本文に「取り消す: …」と載る）', false)
     .action(async (key: string, options: { handover: boolean, supersede: boolean }) => print(await dismiss(createContext(), key, options)));
 }

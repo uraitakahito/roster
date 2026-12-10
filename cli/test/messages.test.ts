@@ -10,7 +10,7 @@ const OUT = 'https://claude.ai/artifact/o1';
 const PR = 'https://github.com/o/r/pull/7';
 const TPM = { model: 'claude-opus-5-5', effort: 'medium' };
 
-/** TPM 担当が名乗り、t-x7k2 の Software Engineer 担当を起こして名乗らせた世界。 */
+/** TPM メンバーが名乗り、t-x7k2 の Software Engineer メンバーを起こして名乗らせた世界。 */
 async function started(config: Record<string, unknown> = {}, issue?: string): Promise<World & { se: ReturnType<World['role']> }> {
   const w = world(config);
   await hello(w.tpm, TPM);
@@ -20,7 +20,7 @@ async function started(config: Record<string, unknown> = {}, issue?: string): Pr
   return { ...w, se };
 }
 const texts = (w: World, address: string): string[] => w.posted(address).map(m => m.text);
-/** t-x7k2 の担当宛て（TPM 担当宛て）に置かれた n 番目の物の id。 */
+/** t-x7k2 のメンバー宛て（TPM メンバー宛て）に置かれた n 番目の物の id。 */
 const idTo = (w: World, n = 0): string => w.posted('t-x7k2')[n]?.id ?? '';
 const idToTpm = (w: World, n = 0): string => w.posted('tpm')[n]?.id ?? '';
 const waitOf = (w: World, address: string): string | undefined => w.wire.status(address)?.wait;
@@ -44,7 +44,7 @@ describe('1 つの課題の 1 周（課題管理なし）', () => {
     ]);
     expect(waitOf(w, 'file:1')).toBe('回答待ち(TPM): 次の依頼');
 
-    // 同じ Key に振ると、起こさずに同じ担当へ【brief】が行く
+    // 同じ Key に振ると、起こさずに同じメンバーへ【brief】が行く
     expect(await assign(w.tpm, 't-x7k2', { role: 'software-engineer', brief: 'https://claude.ai/artifact/b2', note: '計画の実装', wait: 0 })).toEqual(['送った: 【brief】→ file:1（相手の手が空いた時に届く。送り直さない）']);
     expect(requireRole(w.tpm, 't-x7k2').brief).toBe('https://claude.ai/artifact/b2');
     expect(w.wire.seats()).toHaveLength(1);
@@ -66,18 +66,18 @@ describe('1 つの課題の 1 周（課題管理なし）', () => {
       `【done】${OUT} 要点: 実装した／残り: なし／決めてほしいこと: なし`,
       `【end】成果: ${OUT}／merge した PR: ${PR}／消した worktree: skills-worktrees/t-x-impl／残っている物: なし`,
     ]);
-    // 閉じた担当の宛先は名簿から引けないので、受け手の名で読む。
+    // 閉じたメンバーの宛先は名簿から引けないので、受け手の名で読む。
     expect(texts(w, 't-x7k2')).toEqual([
       '【notify】A で進める',
       '【brief】https://claude.ai/artifact/b2 計画の実装',
       '【dismiss】この課題に続きは無い。worktree と課題を片付けて【end】を返す。',
     ]);
-    expect(await roles(w.tpm)).toEqual(['名簿: 担当はいない']);
+    expect(await roles(w.tpm)).toEqual(['名簿: メンバーはいない']);
     // 外へ打つ命令は無く（課題管理には何も書かない）、置き場に頼むのは【dismiss】の時に返事待ちのページを、待ちの相手ごとに聞く物だけ。
     // Product Manager の分・レビュー待ち・上げた件の順。
     expect(w.calls).toEqual([]);
     expect(w.store.requests.map(r => [r.method, r.path, r.query.reply, r.query.on])).toEqual([['GET', '/api/pages', 'waiting', undefined], ['GET', '/api/pages', 'waiting', 'review'], ['GET', '/api/pages', 'waiting', 'tpm']]);
-    // 送ったメッセージは log.jsonl に残る（頭の【brief】は、担当を起こす時に渡した依頼書の行。メッセージとしては送っていない）
+    // 送ったメッセージは log.jsonl に残る（頭の【brief】は、メンバーを起こす時に渡した依頼書の行。メッセージとしては送っていない）
     expect(w.tpm.state.lines<{ heading: string, launch?: true }>('log.jsonl').map(l => [l.heading, l.launch])).toEqual([['brief', true], ...['ask-tpm', 'notify', 'merged', 'done', 'brief', 'done', 'dismiss', 'end'].map(h => [h, undefined])]);
   });
 });
@@ -132,16 +132,16 @@ describe('課題への記録（GitHub の Issue）', () => {
     await expect(askPm(w.se, { url: 'u', items: [], waitingFor: 'x' })).rejects.toThrow(/--item/);
   });
 
-  test('担当の交代の【dismiss】では、課題を閉じない', async () => {
+  test('メンバーの交代の【dismiss】では、課題を閉じない', async () => {
     const w = await started({ tracker: 'github' }, 'gh-12');
     await finish(w, 't-x7k2', 'file:1');
     await dismiss(w.tpm, 't-x7k2', { handover: true });
-    expect(texts(w, 'file:1')[0]).toMatch(/^【dismiss】担当の交代のため/);
-    expect(await reportEnd(w.se, { prs: [], removed: [], left: 'なし' })).toContain('課題は閉じない: gh-12（担当の交代。次の担当が引き継ぐ）');
+    expect(texts(w, 'file:1')[0]).toMatch(/^【dismiss】メンバーの交代のため/);
+    expect(await reportEnd(w.se, { prs: [], removed: [], left: 'なし' })).toContain('課題は閉じない: gh-12（メンバーの交代。次のメンバーが引き継ぐ）');
     expect(w.calls.some(c => c.args[1] === 'close')).toBe(false);
   });
 
-  test('新しい【brief】を受けた担当は、dismiss 済みでなくなる', async () => {
+  test('新しい【brief】を受けたメンバーは、dismiss 済みでなくなる', async () => {
     const w = await started();
     await finish(w, 't-x7k2', 'file:1');
     await dismiss(w.tpm, 't-x7k2', { handover: false });
@@ -177,7 +177,7 @@ describe('【done】と【end】に要る欄', () => {
     expect(texts(w, 'file:tpm')).toEqual([]);
   });
 
-  test('成果の URL が無い【done】（DevOps Engineer 担当）は、要点から書く', async () => {
+  test('成果の URL が無い【done】（DevOps Engineer メンバー）は、要点から書く', async () => {
     const w = await started();
     await reportDone(w.se, { kind: 'result', summary: 'container を作り直した', remaining: 'なし', decisions: 'なし', points: [] });
     expect(texts(w, 'file:tpm')).toEqual(['【done】要点: container を作り直した／残り: なし／決めてほしいこと: なし']);
@@ -204,7 +204,7 @@ describe('ほかのメッセージ', () => {
     expect(texts(w, 'file:tpm')).toEqual(['【ask-devops】何を: windmill の worker を作り直す／なぜ: 設定を変えた／急ぎ: いいえ']);
   });
 
-  test('Dependabot の見出し。PR 1 本の担当は【dismiss】を待たずに終われる', async () => {
+  test('Dependabot の見出し。PR 1 本のメンバーは【dismiss】を待たずに終われる', async () => {
     const w = world({ 'skill-sets': ['dependabot'] });
     await hello(w.tpm, TPM);
     await assign(w.tpm, 'app#12', { role: 'sustaining-engineer', wait: 0 });
@@ -225,18 +225,18 @@ describe('ほかのメッセージ', () => {
     expect(w.posted('tpm').at(-1)?.from).toBe('Sustaining app#15');
   });
 
-  test('居場所が消えた担当には送らずに止まる', async () => {
+  test('居場所が消えたメンバーには送らずに止まる', async () => {
     const w = await started();
     w.wire.close('file:1');
-    await expect(notify(w.tpm, 't-x7k2', { text: 'x' })).rejects.toThrow(/t-x7k2 の担当の居場所がありません/);
+    await expect(notify(w.tpm, 't-x7k2', { text: 'x' })).rejects.toThrow(/t-x7k2 のメンバーの居場所がありません/);
     await expect(dismiss(w.tpm, 't-x7k2', { handover: false })).rejects.toThrow(/居場所がありません/);
     expect(requireRole(w.tpm, 't-x7k2').dismissed).toBeUndefined();
   });
 
-  test('TPM 担当が名乗る前は、担当は送れない', async () => {
+  test('TPM メンバーが名乗る前は、メンバーは送れない', async () => {
     const w = world();
     await assign(w.tpm, 't-x7k2', { role: 'software-engineer', wait: 0 });
-    await expect(reportMerged(w.role('t-x7k2', 'file:1'), { pr: PR, note: 'n' })).rejects.toThrow(/TPM 担当の宛先がありません/);
+    await expect(reportMerged(w.role('t-x7k2', 'file:1'), { pr: PR, note: 'n' })).rejects.toThrow(/TPM メンバーの宛先がありません/);
   });
 
   test('show は URL を自分の所で開く', async () => {
@@ -247,7 +247,7 @@ describe('ほかのメッセージ', () => {
 });
 
 describe('課題への記録（設定は直下の folder。上の folder から、下の repo を触る課題）', () => {
-  /** project の folder に課題管理の設定は無く、直下の skills が jira、web が github の世界で、issue の担当を起こして名乗らせる。 */
+  /** project の folder に課題管理の設定は無く、直下の skills が jira、web が github の世界で、issue のメンバーを起こして名乗らせる。 */
   async function crossing(issue: string): Promise<World & { se: ReturnType<World['role']>, greeting: string[] }> {
     const w = world({}, {}, { skills: { tracker: 'jira' }, web: { tracker: 'github' } });
     await hello(w.tpm, TPM);
@@ -433,7 +433,7 @@ describe('merge の後の main の workflow を、命令が見て本文に足す
 });
 
 describe('入口の検査: 送る前に、読んでいないメッセージを見せる', () => {
-  test('担当: TPM 担当からのメッセージが届いていなければ、出して 1 度止まり、打ち直すと送る', async () => {
+  test('メンバー: TPM メンバーからのメッセージが届いていなければ、出して 1 度止まり、打ち直すと送る', async () => {
     const w = await started({ tracker: 'github' }, 'gh-12');
     w.hold('file:1');
     expect((await notify(w.tpm, 't-x7k2', { text: 'tag はまだ打たないで待つこと' }))[0]).toMatch(/相手の手が空いた時に届く/);
@@ -449,7 +449,7 @@ describe('入口の検査: 送る前に、読んでいないメッセージを�
     await askTpm(w.se, { text: 'q', waitingFor: 'a' });
   });
 
-  test('担当: roster inbox で見た後は止まらない', async () => {
+  test('メンバー: roster inbox で見た後は止まらない', async () => {
     const w = await started();
     w.hold('file:1');
     await notify(w.tpm, 't-x7k2', { text: '知らせ' });
@@ -458,7 +458,7 @@ describe('入口の検査: 送る前に、読んでいないメッセージを�
     expect(texts(w, 'file:tpm')).toHaveLength(1);
   });
 
-  test('TPM 担当: 送る相手からのメッセージだけで止まる。answer・notify・dismiss・続きの assign', async () => {
+  test('TPM メンバー: 送る相手からのメッセージだけで止まる。answer・notify・dismiss・続きの assign', async () => {
     const w = await started({ tracker: 'github' }, 'gh-12');
     await finish(w, 't-x7k2', 'file:1');
     await assign(w.tpm, 't-b2c3', { role: 'software-engineer', title: '別の課題', brief: BRIEF, wait: 0 });
@@ -467,7 +467,7 @@ describe('入口の検査: 送る前に、読んでいないメッセージを�
     const comments = (): number => w.calls.filter(c => c.args[1] === 'comment').length;
     w.hold('tpm');
     await askTpm(other, { text: '別の課題の問い', waitingFor: 'a' });
-    // ほかの担当のメッセージでは止まらない
+    // ほかのメンバーのメッセージでは止まらない
     await notify(w.tpm, 't-x7k2', { text: '知らせ' });
     for (const [i, send] of [
       () => answer(w.tpm, 't-x7k2', { text: '案 A' }),
@@ -477,7 +477,7 @@ describe('入口の検査: 送る前に、読んでいないメッセージを�
     ].entries()) {
       const before = { sent: texts(w, 'file:1').length, comments: comments(), dismissed: requireRole(w.tpm, 't-x7k2').dismissed, pages: w.store.pages.size };
       await reportMerged(w.se, { pr: PR, note: `入れた ${i}` });
-      await expect(async () => await send()).rejects.toThrow(/^t-x7k2 の担当から、まだ読んでいないメッセージが 1 件あります。[\s\S]*【merged】/);
+      await expect(async () => await send()).rejects.toThrow(/^t-x7k2 のメンバーから、まだ読んでいないメッセージが 1 件あります。[\s\S]*【merged】/);
       // 止まった回は、メッセージ・課題の記録・課題の写しを書かない
       expect({ sent: texts(w, 'file:1').length, comments: comments(), dismissed: requireRole(w.tpm, 't-x7k2').dismissed, pages: w.store.pages.size }).toEqual(before);
       await send();
@@ -534,10 +534,10 @@ describe('入口の検査: 同じメッセージの 2 度送り', () => {
   });
 });
 
-describe('入口の検査: TPM 担当が送って済んでいない物（dismiss・続きの assign）', () => {
+describe('入口の検査: TPM メンバーが送って済んでいない物（dismiss・続きの assign）', () => {
   const B4 = 'http://127.0.0.1:8801/p/t-x7k2/brief-4.html';
   const B5 = 'http://127.0.0.1:8801/p/t-x7k2/brief-5.html';
-  /** 1 つ目の依頼書を済ませ、brief-4 を送った世界。held なら担当は手を動かしていて、brief-4 は届いていない。 */
+  /** 1 つ目の依頼書を済ませ、brief-4 を送った世界。held ならメンバーは手を動かしていて、brief-4 は届いていない。 */
   async function sentBrief4(held: boolean): Promise<World & { se: ReturnType<World['role']> }> {
     const w = await started();
     await reportDone(w.se, { kind: 'result', summary: '1 つ目', remaining: 'なし', decisions: 'なし', points: [] });
@@ -552,7 +552,7 @@ describe('入口の検査: TPM 担当が送って済んでいない物（dismiss
     const w = await sentBrief4(true);
     const sent = texts(w, 'file:1').length;
     await expect(dismiss(w.tpm, 't-x7k2', { handover: true })).rejects.toThrow([
-      't-x7k2 の担当に、まだ済んでいない物があります。送っていません。',
+      't-x7k2 のメンバーに、まだ済んでいない物があります。送っていません。',
       `--- まだ見ていない（届いておらず、roster も見せていない。2026-11-20T12:00:00.000Z に送った。id ${idTo(w)}）`,
       `【brief】${B4}`,
       `--- 【done】が返っていない依頼書: brief-4（${B4}）`,
@@ -568,26 +568,26 @@ describe('入口の検査: TPM 担当が送って済んでいない物（dismiss
   test('--supersede を付ければ送り、本文に取り消す依頼書が載る', async () => {
     const w = await sentBrief4(true);
     await dismiss(w.tpm, 't-x7k2', { handover: true, supersede: true });
-    expect(texts(w, 'file:1').at(-1)).toBe(`【dismiss】担当の交代のため（課題は続くので、課題は閉じない）。worktree を片付けて【end】を返す。取り消す: brief-4（${B4}）`);
+    expect(texts(w, 'file:1').at(-1)).toBe(`【dismiss】メンバーの交代のため（課題は続くので、課題は閉じない）。worktree を片付けて【end】を返す。取り消す: brief-4（${B4}）`);
     expect(requireRole(w.tpm, 't-x7k2').dismissed).toBe('handover');
   });
 
   test('届いた依頼書でも、【done】が返っていなければ dismiss も続きの assign も止まる', async () => {
     const w = await sentBrief4(false);
-    await expect(dismiss(w.tpm, 't-x7k2', { handover: false })).rejects.toThrow(/^t-x7k2 の担当に、まだ済んでいない物があります。[\s\S]*【done】が返っていない依頼書: brief-4/);
+    await expect(dismiss(w.tpm, 't-x7k2', { handover: false })).rejects.toThrow(/^t-x7k2 のメンバーに、まだ済んでいない物があります。[\s\S]*【done】が返っていない依頼書: brief-4/);
     await expect(assign(w.tpm, 't-x7k2', { role: 'software-engineer', brief: B5, wait: 0 })).rejects.toThrow(/【done】が返っていない依頼書: brief-4[\s\S]*--after、取り消すなら --supersede/);
     // 止まる訳は「済んでいない物がある」の方で、「依頼書が届いていない」の文は出ない（reject はする）。
     await expect(dismiss(w.tpm, 't-x7k2', { handover: false })).rejects.not.toThrow(/届いていない/);
   });
 
-  test('#110 の形: 配られていなくても、担当に見せた物では止まらない（見せていない物では今までどおり止まる）', async () => {
+  test('#110 の形: 配られていなくても、メンバーに見せた物では止まらない（見せていない物では今までどおり止まる）', async () => {
     const w = await started();
     await reportDone(w.se, { kind: 'result', summary: '1 つ目', remaining: 'なし', decisions: 'なし', points: [] });
-    // 担当は手を動かし続けていて、hook は渡さない。TPM 担当の【notify】2 通は、配りの口に残ったまま
+    // メンバーは手を動かし続けていて、hook は渡さない。TPM メンバーの【notify】2 通は、配りの口に残ったまま
     w.hold('file:1');
     await notify(w.tpm, 't-x7k2', { text: '受け取った' });
     await notify(w.tpm, 't-x7k2', { text: 'お勧めのとおりで' });
-    // 担当が roster inbox で 2 通を見た（渡した記録に output と残る）。hook はまだ渡していない
+    // メンバーが roster inbox で 2 通を見た（渡した記録に output と残る）。hook はまだ渡していない
     expect(await inboxNow(w.se)).toHaveLength(5);
     expect(deliveredLines(w.tpm).filter(l => l.to === 't-x7k2').map(l => l.when)).toEqual(['output', 'output']);
     await dismiss(w.tpm, 't-x7k2', { handover: false });
@@ -599,7 +599,7 @@ describe('入口の検査: TPM 担当が送って済んでいない物（dismiss
     await reportDone(w.se, { kind: 'result', summary: '1 つ目', remaining: 'なし', decisions: 'なし', points: [] });
     await assign(w.tpm, 't-x7k2', { role: 'software-engineer', brief: B4, wait: 0 });
     w.tpm.state.append('returned.jsonl', { at: '2026-11-20T12:00:01.000Z', id: idTo(w), incident: 1 });
-    // 担当が【done】を送っても、返した依頼書の分には数えない
+    // メンバーが【done】を送っても、返した依頼書の分には数えない
     await reportDone(w.se, { kind: 'result', summary: '別の物', remaining: 'なし', decisions: 'なし', points: [] });
     await expect(dismiss(w.tpm, 't-x7k2', { handover: false })).rejects.toThrow(`--- 【done】が返っていない依頼書: brief-4（${B4}）`);
   });
@@ -607,14 +607,14 @@ describe('入口の検査: TPM 担当が送って済んでいない物（dismiss
   test('返した【notify】を送り直した後の dismiss は、「届け違いで返した」と字を分けて止まり、--supersede の本文も同じ字にする', async () => {
     const w = await started();
     await reportDone(w.se, { kind: 'result', summary: '1 つ目', remaining: 'なし', decisions: 'なし', points: [] });
-    await notify(w.tpm, 't-x7k2', { text: '前の担当への知らせ' });
+    await notify(w.tpm, 't-x7k2', { text: '前のメンバーへの知らせ' });
     w.tpm.state.append('returned.jsonl', { at: '2026-11-20T12:00:01.000Z', id: idTo(w), incident: 1 });
-    // TPM 担当が【returned】を扱い、今の担当に送り直した
-    await notify(w.tpm, 't-x7k2', { text: '今の担当への知らせ' });
+    // TPM メンバーが【returned】を扱い、今のメンバーに送り直した
+    await notify(w.tpm, 't-x7k2', { text: '今のメンバーへの知らせ' });
     await expect(dismiss(w.tpm, 't-x7k2', { handover: false })).rejects.toThrow([
-      't-x7k2 の担当に、まだ済んでいない物があります。送っていません。',
+      't-x7k2 のメンバーに、まだ済んでいない物があります。送っていません。',
       `--- 届け違いで返した（2026-11-20T12:00:00.000Z に送った。id ${idTo(w)}。roster returned show ${idTo(w)}。送り直したか、要らないと決めたなら --supersede）`,
-      '【notify】前の担当への知らせ',
+      '【notify】前のメンバーへの知らせ',
       '--- ここまで',
     ].join('\n'));
     await dismiss(w.tpm, 't-x7k2', { handover: false, supersede: true });
@@ -627,7 +627,7 @@ describe('入口の検査: TPM 担当が送って済んでいない物（dismiss
     w.hold('file:1');
     await notify(w.tpm, 't-x7k2', { text: '受け取った' });
     await expect(dismiss(w.tpm, 't-x7k2', { handover: false })).rejects.toThrow([
-      't-x7k2 の担当に、まだ済んでいない物があります。送っていません。',
+      't-x7k2 のメンバーに、まだ済んでいない物があります。送っていません。',
       `--- まだ見ていない（届いておらず、roster も見せていない。2026-11-20T12:00:00.000Z に送った。id ${idTo(w)}）`,
       '【notify】受け取った',
       '--- ここまで',
@@ -746,7 +746,7 @@ describe('入口の検査: TPM 担当が送って済んでいない物（dismiss
     expect((await notify(w.tpm, 't-x7k2', { text: '知らせ' }))[0]).toMatch(/^送った: 【notify】/);
   });
 
-  test('#3 の形（担当が手を動かす間に「待て」を送る）は、送る側では止めない（A1 の外）', async () => {
+  test('#3 の形（メンバーが手を動かす間に「待て」を送る）は、送る側では止めない（A1 の外）', async () => {
     const w = await started();
     await reportDone(w.se, { kind: 'result', summary: '済んだ', remaining: 'なし', decisions: 'なし', points: [] });
     w.hold('file:1');
@@ -784,7 +784,7 @@ describe('入口の検査: TPM 担当が送って済んでいない物（dismiss
 
   test('見せていない依頼書は、画面に届く前の【done】で済まない（行き違い）', async () => {
     const w = await sentBrief4(true);
-    // 担当が brief-4 を見る前に【done】が出た（送る命令と依頼書が行き違った）。送る前の検査を通らない形を、log に直に書いて作る
+    // メンバーが brief-4 を見る前に【done】が出た（送る命令と依頼書が行き違った）。送る前の検査を通らない形を、log に直に書いて作る
     w.se.state.append('log.jsonl', { at: '2026-11-20T12:00:03.000Z', key: 't-x7k2', heading: 'done', from: 'SWE t-x7k2: 計画と実装', to: 'file:tpm', text: '【done】前の分', id: 'd-race', delivered: true });
     await w.release('file:1', '2026-11-20T12:00:08.000Z');
     await expect(dismiss(w.tpm, 't-x7k2', { handover: false })).rejects.toThrow(/【done】が返っていない依頼書: brief-4/);
@@ -812,7 +812,7 @@ describe('入口の検査: TPM 担当が送って済んでいない物（dismiss
     const w = await sentBrief4(false);
     await expect(assign(w.tpm, 't-x7k2', { role: 'software-engineer', brief: B5, wait: 0, supersede: true, after: true })).rejects.toThrow('--supersede と --after は、どちらか 1 つにしてください');
     await reportDone(w.se, { kind: 'result', summary: '2 つ目', remaining: 'なし', decisions: 'なし', points: [] });
-    await expect(dismiss(w.tpm, 't-x7k2', { handover: false, supersede: true })).rejects.toThrow('t-x7k2 の担当に、済んでいない物はありません。--supersede を付けずに打ってください');
+    await expect(dismiss(w.tpm, 't-x7k2', { handover: false, supersede: true })).rejects.toThrow('t-x7k2 のメンバーに、済んでいない物はありません。--supersede を付けずに打ってください');
     await expect(assign(w.tpm, 't-x7k2', { role: 'software-engineer', brief: B5, wait: 0, after: true })).rejects.toThrow(/済んでいない物はありません。--after/);
   });
 
@@ -824,8 +824,8 @@ describe('入口の検査: TPM 担当が送って済んでいない物（dismiss
   });
 });
 
-describe('入口の検査: TPM 担当だけの命令は、担当の session から打てない', () => {
-  test('担当が notify・answer・dismiss・assign・close を打つと断り、何も送らず・書かない', async () => {
+describe('入口の検査: TPM メンバーだけの命令は、メンバーの session から打てない', () => {
+  test('メンバーが notify・answer・dismiss・assign・close を打つと断り、何も送らず・書かない', async () => {
     const w = await started({ tracker: 'github' }, 'gh-12');
     await assign(w.tpm, 't-b2c3', { role: 'software-engineer', title: '別の課題', brief: BRIEF, wait: 0 });
     await hello(w.role('t-b2c3', 'file:2'));
@@ -838,13 +838,13 @@ describe('入口の検査: TPM 担当だけの命令は、担当の session か�
     });
     const before = state();
     for (const [command, send] of [
-      ['roster notify', () => notify(w.se, 't-b2c3', { text: 'TPM 担当の名で届く字' })],
+      ['roster notify', () => notify(w.se, 't-b2c3', { text: 'TPM メンバーの名で届く字' })],
       ['roster answer', () => answer(w.se, 't-b2c3', { text: '案 A' })],
       ['roster dismiss', () => dismiss(w.se, 't-b2c3', { handover: false })],
       ['roster assign', () => assign(w.se, 't-b2c3', { role: 'software-engineer', brief: BRIEF, wait: 0 })],
       ['roster close', () => close(w.se, 't-b2c3')],
     ] as const) {
-      await expect(async () => await send()).rejects.toThrow(`${command} は TPM 担当の命令です。担当の session（t-x7k2）からは打てません。TPM 担当に頼むことは、roster ask tpm で送ってください`);
+      await expect(async () => await send()).rejects.toThrow(`${command} は TPM メンバーの命令です。メンバーの session（t-x7k2）からは打てません。TPM メンバーに頼むことは、roster ask tpm で送ってください`);
       expect(state()).toEqual(before);
     }
     // 止めた回は、入口の検査の記録に残る
@@ -854,7 +854,7 @@ describe('入口の検査: TPM 担当だけの命令は、担当の session か�
 
 describe('入口の検査: 自分が送った物は、未読に数えない（台帳 #97・#100）', () => {
   // 自分の箱（配りの口の、自分の受け手の名）には、自分宛ての物しか入らない。
-  test('担当: 自分が送ってまだ届いていない物では止まらない。相手からの未読では、今のとおり止まる', async () => {
+  test('メンバー: 自分が送ってまだ届いていない物では止まらない。相手からの未読では、今のとおり止まる', async () => {
     const w = await started();
     w.hold('tpm');
     await askTpm(w.se, { text: '1 通目', waitingFor: 'a' });

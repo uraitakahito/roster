@@ -20,7 +20,7 @@ roster hello
 
 続けて `${CLAUDE_SKILL_DIR}/../_shared/protocol.md` を読み、従う。メッセージの見出しと命令・状態・記録・文書の食い違い・共有の環境・終わり方はそこにある。
 
-**`roster hello` が `Tech Lead 担当:` の行を返したら、あなたは repo の担当です**（分けた課題の中で、repo を 1 つ受け持つ）。下の「6. repo の担当の時」を先に読む。この skill の「TPM 担当」は、そこに書いた所で「Tech Lead 担当」に読み替える。
+**`roster hello` が `Tech Lead メンバー:` の行を返したら、あなたは repo の担当です**（分けた課題の中で、repo を 1 つ受け持つ）。下の「6. repo の担当の時」を先に読む。この skill の「TPM 担当」は、そこに書いた所で「Tech Lead 担当」に読み替える。
 
 ## 1. 読む
 

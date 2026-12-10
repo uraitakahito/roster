@@ -57,7 +57,7 @@ describe('toBannerConfig', () => {
     expect(c.banner.tpm).toEqual(DEFAULT_BANNER.banner.tpm);
   });
 
-  test('Auditor の既定は TPM 担当と同じ（Product Manager を待つ回だけ出す）。* を書いても替わらない', () => {
+  test('Auditor の既定は TPM メンバーと同じ（Product Manager を待つ回だけ出す）。* を書いても替わらない', () => {
     expect(DEFAULT_BANNER.banner.auditor).toEqual({ turn: 'pm-wait', idle: 'hide', ask: 'show' });
     expect(toBannerConfig({ banner: { '*': { turn: 'show' } } }).banner.auditor).toEqual({ turn: 'pm-wait', idle: 'hide', ask: 'show' });
     expect(toBannerConfig({ banner: { auditor: { turn: 'show' } } }).banner.auditor).toEqual({ turn: 'show', idle: 'hide', ask: 'show' });
@@ -72,7 +72,7 @@ describe('toBannerConfig', () => {
   });
 });
 
-/** TPM 担当と t-x7k2 の担当が名乗った世界と、cmux の workspace list に見立てた居場所（UUID → 宛先・題）。 */
+/** TPM メンバーと t-x7k2 のメンバーが名乗った世界と、cmux の workspace list に見立てた居場所（UUID → 宛先・題）。 */
 async function hooked(seats: { id: string, ref: string, title: string }[] = []) {
   const w = world();
   await hello(w.tpm, { model: 'claude-opus-5-5', effort: 'medium' });
@@ -96,7 +96,7 @@ async function hooked(seats: { id: string, ref: string, title: string }[] = []) 
     clock += 1000;
     return bannerHook(JSON.stringify({ version: 1, notification: { workspaceId: id }, agent: { category }, effects: { desktop: true, sound: true } }), { env, exec, now: new Date(clock) });
   };
-  /** TPM 担当が roster wait を打つ（hook と同じ時計で）。 */
+  /** TPM メンバーが roster wait を打つ（hook と同じ時計で）。 */
   const tpmWait = (kind: 'pm' | 'work', what: string): void => {
     clock += 1000;
     wait({ ...w.tpm, now: () => new Date(clock) }, kind, what);
@@ -107,14 +107,14 @@ async function hooked(seats: { id: string, ref: string, title: string }[] = []) 
 const HIDE = JSON.stringify({ effects: { desktop: false, sound: false } });
 
 describe('bannerHook', () => {
-  test('担当の答え終わった・入力待ちは消し（音も）、許可/質問は出す', async () => {
+  test('メンバーの答え終わった・入力待ちは消し（音も）、許可/質問は出す', async () => {
     const { hook } = await hooked();
     expect(hook('U-SE', 'turn-complete')).toBe(HIDE);
     expect(hook('U-SE', 'idle-reminder')).toBe(HIDE);
     expect(hook('U-SE', 'needs-permission')).toBe('{}');
   });
 
-  test('TPM 担当の答え終わったは、その回に wait pm を打った時だけ出す', async () => {
+  test('TPM メンバーの答え終わったは、その回に wait pm を打った時だけ出す', async () => {
     const { hook, tpmWait } = await hooked();
     // 名乗った直後は wait の記録が無い（roster hello は wait を作業中にするだけ）。
     expect(hook('U-TPM', 'turn-complete')).toBe(HIDE);
@@ -168,12 +168,12 @@ describe('bannerHook', () => {
   test('設定で替えた物に従う（withBanner も）', async () => {
     const { hook, configHome } = await hooked();
     mkdirSync(join(configHome, 'roster'));
-    writeFileSync(join(configHome, 'roster', 'banner.jsonc'), '{\n  // 担当の答え終わったも見る\n  "banner": { "software-engineer": { "turn": "show" } },\n  "withBanner": ["sound", "paneFlash"],\n}');
+    writeFileSync(join(configHome, 'roster', 'banner.jsonc'), '{\n  // メンバーの答え終わったも見る\n  "banner": { "software-engineer": { "turn": "show" } },\n  "withBanner": ["sound", "paneFlash"],\n}');
     expect(hook('U-SE', 'turn-complete')).toBe('{}');
     expect(hook('U-SE', 'idle-reminder')).toBe(JSON.stringify({ effects: { desktop: false, sound: false, paneFlash: false } }));
   });
 
-  // 古い名の頃の在り処 ~/.config/tpm（t-4urw）は読まない。知らせるのは banner check と TPM 担当の roster hello。
+  // 古い名の頃の在り処 ~/.config/tpm（t-4urw）は読まない。知らせるのは banner check と TPM メンバーの roster hello。
   test('古い在り処（~/.config/tpm）の設定は読まず、既定で決める', async () => {
     const { hook, configHome } = await hooked();
     mkdirSync(join(configHome, 'tpm'));
@@ -352,7 +352,7 @@ describe('入口（bin/roster）を cmux の app と同じ既定の PATH で起�
     chmodSync(join(copy, 'bin', 'roster'), 0o755);
     const r = spawnSync(join(copy, 'bin', 'roster'), ['guard'], { input: '{}', encoding: 'utf8', cwd: '/', env: { PATH: APP_PATH, HOME: home } });
     expect(r.status).toBe(2);
-    expect(r.stderr).toContain(`roster: ${copy}/node_modules がありません。Product Manager が自分の terminal で cd ${copy} && pnpm install --frozen-lockfile を打ってください（担当の Bash は、入れるまで guard が止める）`);
+    expect(r.stderr).toContain(`roster: ${copy}/node_modules がありません。Product Manager が自分の terminal で cd ${copy} && pnpm install --frozen-lockfile を打ってください（メンバーの Bash は、入れるまで guard が止める）`);
   });
 
   test('PATH に cmux が無ければ cmux の app の bin を後ろに足し、node があれば shim を足さない', () => {
@@ -437,7 +437,7 @@ test('banner.jsonl は 7 日より古い行を消す', async () => {
   expect(lines[0]).not.toContain('古い');
 });
 
-describe('TPM 担当の roster hello の一言', () => {
+describe('TPM メンバーの roster hello の一言', () => {
   test('cmux の連携で cmux.json に hook が無ければ 1 行出し、あれば出さない。file の連携では見ない', () => {
     const w = world();
     const cmux = { ...w.tpm, config: { ...w.tpm.config, transport: 'cmux' as const } };

@@ -1,4 +1,4 @@
-// roster pr merge（t-pq5v の段 1）: いちばん新しいレビューの判定と、レビューの担当が見た commit を確かめてから merge する。
+// roster pr merge（t-pq5v の段 1）: いちばん新しいレビューの判定と、レビューのメンバーが見た commit を確かめてから merge する。
 // 判じ方は judgeMerge を表で見る。gh は偽の exec で、merge の命令の形（--match-head-commit・方法の旗・--delete-branch 無し・project の外の folder）を見る。
 import { describe, expect, test } from 'vitest';
 import { judgeMerge, prMerge, type PrView } from '../src/commands/pr.ts';
@@ -33,15 +33,15 @@ describe('judgeMerge（判じる表）', () => {
   test.each([
     ['頼みが無い', [], 'この PR のレビューの頼みがありません。レビューを頼んでください（roster ask review --url https://github.com/o/r/pull/7）。merge していません'],
     ['判定待ち', [review(1)], 'レビュー #1 の判定がまだです（判定が【review】で届いてから打ってください）。merge していません'],
-    ['直すべき', [review(1, { verdict: 'reject', head: H1 })], 'レビュー #1 の判定は「直すべき」です。直して見直しを頼むか、受けないなら roster ask tpm --review 1 で TPM 担当に上げてください。merge していません'],
+    ['直すべき', [review(1, { verdict: 'reject', head: H1 })], 'レビュー #1 の判定は「直すべき」です。直して見直しを頼むか、受けないなら roster ask tpm --review 1 で TPM メンバーに上げてください。merge していません'],
     ['見られなかった', [review(1, { verdict: 'not-assessed', head: H1 })], 'レビュー #1 の判定は「見られなかった」です。もう 1 度頼んでください（roster ask review --url https://github.com/o/r/pull/7）。merge していません'],
-    ['見られなかった（担当を閉じて自動で入った物。head も無い）', [review(1, { verdict: 'not-assessed', summary: '担当を閉じた' })], 'レビュー #1 の判定は「見られなかった」です。もう 1 度頼んでください（roster ask review --url https://github.com/o/r/pull/7）。merge していません'],
+    ['見られなかった（メンバーを閉じて自動で入った物。head も無い）', [review(1, { verdict: 'not-assessed', summary: 'メンバーを閉じた' })], 'レビュー #1 の判定は「見られなかった」です。もう 1 度頼んでください（roster ask review --url https://github.com/o/r/pull/7）。merge していません'],
     ['よい', [review(1, { verdict: 'approve', head: H1 })], '通す #1'],
     ['気になる所あり', [review(1, { verdict: 'concerns', head: H1 })], '通す #1'],
     ['見直しで よい → 直すべき（いちばん新しい物で判じる）', [review(1, { verdict: 'approve', head: H2 }), review(2, { verdict: 'reject', head: H1 })], expect.stringMatching(/^レビュー #2 の判定は「直すべき」です/) as string],
     ['見直しで 直すべき → よい', [review(1, { verdict: 'reject', head: H2 }), review(2, { verdict: 'approve', head: H1 })], '通す #2'],
     ['見直しの判定待ち（前の よい があっても）', [review(1, { verdict: 'approve', head: H1 }), review(2)], expect.stringMatching(/^レビュー #2 の判定がまだです/) as string],
-    ['直すべき を TPM 担当が進めると決めた（allowed）', [review(1, { verdict: 'reject', head: H1, escalatedAt: '2026-11-20T12:10:00.000Z', allowed: { by: 'tpm', at: '2026-11-20T12:20:00.000Z', note: '指摘は範囲の外' } })], '通す #1'],
+    ['直すべき を TPM メンバーが進めると決めた（allowed）', [review(1, { verdict: 'reject', head: H1, escalatedAt: '2026-11-20T12:10:00.000Z', allowed: { by: 'tpm', at: '2026-11-20T12:20:00.000Z', note: '指摘は範囲の外' } })], '通す #1'],
     ['allowed でも、見た後に commit が入れば止まる', [review(1, { verdict: 'reject', head: H2, allowed: { by: 'tpm', at: '2026-11-20T12:20:00.000Z', note: 'x' } })], 'レビューの後に commit が入った（見た 5d6e7f8・今 1a2b3c4）。見直しを頼んでください（直しや rebase だけなら --light で足りる）。merge していません'],
     ['見た commit が無い（push があった・前の版の頼み）', [review(1, { verdict: 'approve' })], 'レビュー #1 が見た commit の記録がありません（頼んだ後に push があったか、前の版の頼み）。見直しを頼んでください（直しや rebase だけなら --light で足りる）。merge していません'],
     ['見た commit が今の head と違う', [review(1, { verdict: 'approve', head: H2 })], 'レビューの後に commit が入った（見た 5d6e7f8・今 1a2b3c4）。見直しを頼んでください（直しや rebase だけなら --light で足りる）。merge していません'],
@@ -125,7 +125,7 @@ describe('prMerge（gh を打つ）', () => {
     expect(() => prMerge(ready().tpm, 'cli/src/pr.ts', {})).toThrow(/PR の URL/);
   });
 
-  test('Staff Engineer 担当と Auditor からは打てない（見る者が自分で merge しない）', () => {
+  test('Staff Engineer メンバーと Auditor からは打てない（見る者が自分で merge しない）', () => {
     for (const role of ['staff-engineer', 'auditor']) {
       const w = ready();
       const ctx = { ...w.tpm, env: { ...w.tpm.env, ROSTER_ROLE: role } };

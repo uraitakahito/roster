@@ -36,7 +36,7 @@ export interface BannerConfig {
   withBanner: WithBanner[]
 }
 
-/** 既定: TPM 担当と Auditor が Product Manager を待つ回と、どこでも許可/質問だけ出す。消す時は音も消す。 */
+/** 既定: TPM メンバーと Auditor が Product Manager を待つ回と、どこでも許可/質問だけ出す。消す時は音も消す。 */
 export const DEFAULT_BANNER: BannerConfig = {
   banner: {
     'tpm': { turn: 'pm-wait', idle: 'hide', ask: 'show' },
@@ -54,7 +54,7 @@ export function bannerConfigFile(env: NodeJS.ProcessEnv = process.env): string {
   return join(configHome(env), 'roster', 'banner.jsonc');
 }
 
-/** 古い名の頃の設定の file（~/.config/tpm。t-4urw）。読まず、有れば banner check と TPM 担当の roster hello が知らせる。 */
+/** 古い名の頃の設定の file（~/.config/tpm。t-4urw）。読まず、有れば banner check と TPM メンバーの roster hello が知らせる。 */
 export function oldBannerConfigFile(env: NodeJS.ProcessEnv = process.env): string {
   return join(configHome(env), 'tpm', 'banner.jsonc');
 }

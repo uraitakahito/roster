@@ -1,4 +1,4 @@
-// roster assign が新しい担当を起こす前に、依頼書の課題の概要の節を確かめること。
+// roster assign が新しいメンバーを起こす前に、依頼書の課題の概要の節を確かめること。
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
@@ -58,7 +58,7 @@ describe('roster assign が依頼書の課題の概要の節を確かめる', ()
     await expect(assign(w.tpm, 't-x7k2', { role: 'software-engineer', brief: 'https://claude.ai/artifact/b1', wait: 0 })).rejects.toThrow(/依頼書は置き場のページにしてください（roster page put <file> --kind brief --key t-x7k2/);
   });
 
-  test('続きの【brief】では確かめない（担当はもう背景を知っている）', async () => {
+  test('続きの【brief】では確かめない（メンバーはもう背景を知っている）', async () => {
     const w = world();
     await hello(w.tpm, TPM);
     await assign(w.tpm, 't-x7k2', { role: 'software-engineer', brief: BRIEF, wait: 0 });
@@ -67,7 +67,7 @@ describe('roster assign が依頼書の課題の概要の節を確かめる', ()
     expect(await assign(w.tpm, 't-x7k2', { role: 'software-engineer', brief: next, wait: 0 })).toEqual(['送った: 【brief】→ file:1（相手の手が空いた時に届く。送り直さない）']);
   });
 
-  test('担当が消えて起こし直すとき（交代を含む）は確かめる', async () => {
+  test('メンバーが消えて起こし直すとき（交代を含む）は確かめる', async () => {
     const w = world();
     await hello(w.tpm, TPM);
     await assign(w.tpm, 't-x7k2', { role: 'software-engineer', brief: BRIEF, wait: 0 });
@@ -76,7 +76,7 @@ describe('roster assign が依頼書の課題の概要の節を確かめる', ()
     await expect(assign(w.tpm, 't-x7k2', { role: 'software-engineer', brief: next, wait: 0 })).rejects.toThrow(/課題の概要の節がありません/);
   });
 
-  test('--brief 無しで起こす担当（Dependabot の PR・DevOps）は確かめない', async () => {
+  test('--brief 無しで起こすメンバー（Dependabot の PR・DevOps）は確かめない', async () => {
     const w = world();
     await hello(w.tpm, TPM);
     expect((await assign(w.tpm, 'app#12', { role: 'sustaining-engineer', wait: 0 }))[0]).toMatch(/^起こした/);

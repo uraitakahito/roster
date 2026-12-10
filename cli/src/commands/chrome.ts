@@ -1,4 +1,4 @@
-// roster chrome …: 担当が手元で Chrome を起こす、ただ 1 つの道（run・start・list・stop）。
+// roster chrome …: メンバーが手元で Chrome を起こす、ただ 1 つの道（run・start・list・stop）。
 // いつも keychain を読ませない旗を付け（src/chrome.ts）、profile は roster が作って片付ける。
 // 裏で起こした物は state の chrome.jsonl に、起こした行と止めた行を足していく（台帳 #402・#403・#404）。
 import { spawn, spawnSync, execFileSync } from 'node:child_process';
@@ -190,7 +190,7 @@ export function aliveStarts(all: ChromeRecord[], ops: ChromeOps): StartRecord[] 
 
 /** roster chrome start: 裏で起こし、pid・CDP の URL・profile・log を出す。 */
 export async function chromeStart(ctx: Context, args: string[], options: ChromeOptions, ops: ChromeOps = realChromeOps): Promise<string[]> {
-  // --port が無く、担当が Chrome の引数に口を書いていれば、その口を使う（0 を足さない。review-3 の指摘 4）。
+  // --port が無く、メンバーが Chrome の引数に口を書いていれば、その口を使う（0 を足さない。review-3 の指摘 4）。
   const written = flagValue(normalizeChromeArgs(args), '--remote-debugging-port');
   const { exe, profile, own, full } = prepare(ctx, args, options, ops, options.port ?? (written === undefined ? 0 : undefined));
   const log = `${profile}.log`;

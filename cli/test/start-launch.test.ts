@@ -1,4 +1,4 @@
-// roster start がその端末で TPM 担当を起こす道（t-59ea）。
+// roster start がその端末で TPM メンバーを起こす道（t-59ea）。
 // 起こすのは cli/bin/roster（sh）で、node の渡した 1 行を、打った shell の環境のまま動かす。
 // 起こした claude が、--print の 1 行を打った時と同じ引数・folder・環境変数で起きるかを、実の bin を pty（script）の中で動かして見る。
 import { execFileSync } from 'node:child_process';
@@ -91,7 +91,7 @@ if (process.env.READ_LINE === '1') {
     // claude には入らないことを見る（review-1 の指摘 1 の形を再現する。review-2 の提案 1）。
     writeFileSync(join(fake, 'node'), `#!/bin/sh\nNODENV_VERSION=from-roster-node\nexport NODENV_VERSION\nexec '${process.execPath}' "$@"\n`);
     chmodSync(join(fake, 'node'), 0o755);
-    // 打つ shell の環境: 試験を流す担当の roster の環境変数と、Claude Code の印（CLAUDECODE）を抜き、nodenv の印も無い形にする。
+    // 打つ shell の環境: 試験を流すメンバーの roster の環境変数と、Claude Code の印（CLAUDECODE）を抜き、nodenv の印も無い形にする。
     const caller: NodeJS.ProcessEnv = {
       ...Object.fromEntries(Object.entries(withoutRosterEnv(process.env)).filter(([name]) => name !== 'CLAUDECODE' && !name.startsWith('NODENV_'))),
       XDG_STATE_HOME: join(scratch, 'xdg-state'),
@@ -114,7 +114,7 @@ if (process.env.READ_LINE === '1') {
     const read = (f: string) => JSON.parse(readFileSync(f, 'utf8')) as { argv: string[], cwd: string, env: Record<string, string> };
     const a = read(byLine);
     const b = read(byRun);
-    expect(shown).toContain('TPM 担当を起こします');
+    expect(shown).toContain('TPM メンバーを起こします');
     expect(b.argv).toEqual(a.argv);
     expect(b.argv).toContain('--settings');
     expect(b.argv.at(-1)).toBe('/tpm');

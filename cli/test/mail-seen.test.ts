@@ -53,7 +53,7 @@ describe('届いた時刻（NATS で運んだ行）', () => {
     expect(seenTimes(w.tpm, { live: false })(old)).toBeUndefined();
   });
 
-  test('TPM 担当の「済んでいない物」の検査と依頼書の数えは、渡した記録で、今と同じ意味に動く', async () => {
+  test('TPM メンバーの「済んでいない物」の検査と依頼書の数えは、渡した記録で、今と同じ意味に動く', async () => {
     const w = await natsWorld();
     claim(w, w.se, 200);
     await reportDone(w.se, done);

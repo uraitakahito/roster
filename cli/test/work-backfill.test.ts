@@ -1,5 +1,5 @@
 // 仕事の出来事の送り足し（roster castlist work-backfill。t-ytmq の計画 4 の段 4）。偽の castlist（fake-castlist.ts）を使い、本物の castlist には触らない。
-// 記録（reviews/・log.jsonl・台帳）は試験が直に書き、アクターは hook（sessionStart）で偽の castlist に登録する。
+// 記録（reviews/・log.jsonl・台帳）は試験が直に書き、セッションは hook（sessionStart）で偽の castlist に登録する。
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { issuerOf } from '../src/castlist.ts';
 import { sessionStart } from '../src/commands/castlist.ts';
@@ -45,7 +45,7 @@ function writes(): () => CastlistSeen[] {
 const startInput = (sid: string): string =>
   JSON.stringify({ hook_event_name: 'SessionStart', session_id: sid, source: 'startup', transcript_path: '/nonexistent/transcript.jsonl', cwd: '/w' });
 
-/** castlist を設定した世界で、TPM 担当と担当 t-x7k2（session SID）を登録する。launch は担当の起こしの id。 */
+/** castlist を設定した世界で、TPM メンバーとメンバー t-x7k2（session SID）を登録する。launch はメンバーの起こしの id。 */
 async function launched(): Promise<{ w: World, tpm: Context, launch: string }> {
   const w = world({ castlist: fake.url });
   await startTpm(w.tpm);
@@ -59,7 +59,7 @@ async function launched(): Promise<{ w: World, tpm: Context, launch: string }> {
   return { w, tpm, launch: requireRole(w.tpm, 't-x7k2').launch ?? '' };
 }
 
-/** 担当 t-x7k2 の周り（session sid）。 */
+/** メンバー t-x7k2 の周り（session sid）。 */
 function seat(w: World, sid: string): Context {
   const base = w.role('t-x7k2', 'file:1');
   const env = roleEnv(requireRole(w.tpm, 't-x7k2'), w.project, w.tpm.state.dir, w.tpm.root, base.env);
@@ -112,10 +112,10 @@ describe('roster castlist work-backfill', () => {
     expect(Date.parse(String(byPath.get(`/api/work/${workId(tpm, 'review', 1)}`)?.occurredAt))).toBe(Date.parse(at(15)));
   });
 
-  test('頼んだ担当を、頼んだ後に起こし直しても（頼みの ask が新しい行に替わっても）、頼んだ時の起こしで引く', async () => {
+  test('頼んだメンバーを、頼んだ後に起こし直しても（頼みの ask が新しい行に替わっても）、頼んだ時の起こしで引く', async () => {
     const { w, tpm, launch } = await launched();
     live(tpm);
-    // 起こし直した担当（別の起こし・別の session）。
+    // 起こし直したメンバー（別の起こし・別の session）。
     const again = { ...seat(w, 'bbbbbbbb-0000-4000-8000-000000000009'), env: { ...seat(w, 'bbbbbbbb-0000-4000-8000-000000000009').env, ROSTER_LAUNCH: 'launch-again' } };
     await sessionStart(again, startInput('bbbbbbbb-0000-4000-8000-000000000009'));
     logLine(tpm, 'ask1', 'ask-review', at(5), `【ask-review】https://example.com/brief 頼み: #1 ${PR}`, { key: 't-x7k2', launch });
@@ -134,7 +134,7 @@ describe('roster castlist work-backfill', () => {
     logLine(tpm, 'm2', 'done', at(11), '【done】済んだ', { key: 't-none' });
     let r = await workBackfill(tpm, { dryRun: true });
     expect(r.counts.done).toMatchObject({ 'time': 1, 'not-found': 1, 'ambiguous': 0 });
-    // 同じ Key の 2 人目のアクター（別の session）が居れば、決まらない。
+    // 同じ Key の 2 人目のセッション（別の session）が居れば、決まらない。
     await sessionStart(seat(w, 'bbbbbbbb-0000-4000-8000-000000000002'), startInput('bbbbbbbb-0000-4000-8000-000000000002'));
     const puts = writes();
     r = await workBackfill(tpm, { yes: true });

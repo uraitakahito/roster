@@ -1,4 +1,4 @@
-// cli と本物の castlist（アクターの台帳）のつなぎの試験。$ROSTER_E2E_CASTLIST_URL に動いている castlist の URL がある時だけ流す
+// cli と本物の castlist（セッションの台帳）のつなぎの試験。$ROSTER_E2E_CASTLIST_URL に動いている castlist の URL がある時だけ流す
 // （CI の pagetray-e2e.yml の next の job。手元では docs-site の開発のページの「生成した client」の「つなぎの試験（新しい API）」）。
 // castlist にも pagetray にも、いつも生成した client（新しい API）で送る。
 // $ROSTER_E2E_PAGES_URL もあれば、その置き場（この castlist に送り手を聞く物）に、送り手の付いたページと file を置く。
@@ -29,7 +29,7 @@ const PAGES = process.env.ROSTER_E2E_PAGES_URL ?? '';
 /** PNG の頭の 8 byte と、少しの中身。 */
 const PNG = Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.from('つなぎの試験の図')]);
 
-/** 本物の castlist（と置き場）に向けた TPM 担当の周り。issuer（状態の folder の名）は world ごとに違うので、名の番号はいつも 1 から。時計は本物。 */
+/** 本物の castlist（と置き場）に向けた TPM メンバーの周り。issuer（状態の folder の名）は world ごとに違うので、名の番号はいつも 1 から。時計は本物。 */
 function setup() {
   const w = world({ castlist: CASTLIST });
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'roster-e2e-castlist-')));
@@ -37,7 +37,7 @@ function setup() {
   return { w, dir, real, tpm: real(w.tpm) };
 }
 
-/** roster start の 1 行が付ける起こしの印と、Claude Code の session を持つ TPM 担当の周り。 */
+/** roster start の 1 行が付ける起こしの印と、Claude Code の session id を持つ TPM メンバーの周り。 */
 const launched = (s: ReturnType<typeof setup>, sid: string): Context => s.real(s.w.tpm, {
   CLAUDE_CODE_SESSION_ID: sid,
   ROSTER_LAUNCH: `launch-${sid.slice(0, 8)}`,
@@ -56,7 +56,7 @@ function transcript(dir: string, model: string): string {
   return file;
 }
 
-/** roster start（Product Manager の登録）と、TPM 担当の session の登録。控えた session の記録を返す。 */
+/** roster start（Product Manager の登録）と、TPM メンバーの session の登録。控えた session の記録を返す。 */
 async function enter(s: ReturnType<typeof setup>, sid: string): Promise<{ ctx: Context, id: string, name: string }> {
   await startTpm(s.tpm);
   const ctx = launched(s, sid);
@@ -72,13 +72,13 @@ describe.skipIf(CASTLIST === '')('cli と castlist のつなぎ', () => {
     const sid = randomUUID();
     const { ctx, id, name } = await enter(s, sid);
     expect(name).toBe(`${projectPrefix(s.w.project, 'tpm')}.1`);
-    // 同じ session をもう 1 度登録しても、同じアクター（鍵が同じ）。
+    // 同じ session をもう 1 度登録しても、同じセッション（鍵が同じ）。
     await sessionStart(ctx, startInput(sid));
     expect(readSession(ctx, sid)?.id).toBe(id);
     const bash = JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'ls' }, session_id: sid, transcript_path: transcript(s.dir, 'claude-sonnet-5'), effort: { level: 'high' } });
     expect(await castlistGuard(ctx, bash)).toEqual({ allow: true });
 
-    // find: この project のラベルで、Product Manager と TPM 担当が引ける（今の道の形の --json）。
+    // find: この project のラベルで、Product Manager と TPM メンバーが引ける（今の道の形の --json）。
     const [text = ''] = await castlistFind(s.tpm, { label: [`tpm.project:${s.w.project}`], json: true });
     const found = JSON.parse(text) as { as_of: string, actors: { id: string, name: string, kind: string, present: boolean }[], next: unknown };
     expect(found.actors.map(a => [a.name, a.kind]).sort()).toEqual([[name, 'ai'], ['product-manager.1', 'human']].sort());
@@ -109,12 +109,12 @@ describe.skipIf(CASTLIST === '')('cli と castlist のつなぎ', () => {
     const s = setup();
     await expect(castlistShow(s.tpm, '019abcde-0000-7000-8000-00000000dead', {})).rejects.toThrow('roster castlist find');
     // castlist の訳は日本語で届く（castlist 2.2.0 から、言語を付けない頼みには英語で返る。roster は Accept-Language: ja を付ける。AI-48）。
-    await expect(castlistShow(s.tpm, '019abcde-0000-7000-8000-00000000dead', {})).rejects.toThrow('アクター 019abcde-0000-7000-8000-00000000dead は無い');
+    await expect(castlistShow(s.tpm, '019abcde-0000-7000-8000-00000000dead', {})).rejects.toThrow('セッション 019abcde-0000-7000-8000-00000000dead は無い');
   });
 });
 
 describe.skipIf(CASTLIST === '' || PAGES === '')('cli と castlist と pagetray のつなぎ（送り手）', () => {
-  test('登録した session の送り手を付けてページと file を置くと、置き場が castlist に聞いて、アクターの id と名を残す', async () => {
+  test('登録した session の送り手を付けてページと file を置くと、置き場が castlist に聞いて、セッションの id と名を残す', async () => {
     const s = setup();
     const sid = randomUUID();
     const { ctx, id, name } = await enter(s, sid);

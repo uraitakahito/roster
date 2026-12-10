@@ -37,7 +37,7 @@ export interface Clients {
 
 /** 命令が動くときの周り。命令はみなこれを受け取り、試験では偽物の道具を入れて組む。 */
 export interface Context {
-  /** TPM 担当を起こした folder。設定（ここと直下の folder の .claude/roles/config.jsonc）と状態はここで決まる。 */
+  /** TPM メンバーを起こした folder。設定（ここと直下の folder の .claude/roles/config.jsonc）と状態はここで決まる。 */
   project: string
   /** project の folder とその直下の folder の設定を合わせた物。 */
   config: RolesConfig
@@ -58,7 +58,7 @@ export interface Context {
   /** 生成した client を作る関数（castlist・artifact-shelf・pagetray に送る物は、みなこれで作った client で送る。試験は偽の HTTP を差し込む）。 */
   clients: Clients
   /**
-   * 配りの口（NATS JetStream。担当どうしのメッセージは、いつもこれで運ぶ）。要る時に 1 度だけ作る（使わない命令は、NATS の client を読まない）。
+   * 配りの口（NATS JetStream。メンバーどうしのメッセージは、いつもこれで運ぶ）。要る時に 1 度だけ作る（使わない命令は、NATS の client を読まない）。
    * 試験は、試験用の口（mailroom/memory.ts）を返す物に替える。
    */
   mailroom: () => Promise<Mailroom>
@@ -94,7 +94,7 @@ const sleep = (ms: number): Promise<void> => new Promise((resolve) => {
 });
 
 /**
- * 周りを組む。project は $ROSTER_PROJECT（担当は起こされるときに渡される）、無ければ今いる folder。
+ * 周りを組む。project は $ROSTER_PROJECT（メンバーは起こされるときに渡される）、無ければ今いる folder。
  * file の連携での自分の宛先は $ROSTER_ADDRESS（無ければ file:tpm）。
  */
 export function createContext(env: NodeJS.ProcessEnv = process.env, cwd: string = process.cwd(), exec: Exec = realExec): Context {
