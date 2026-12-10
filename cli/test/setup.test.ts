@@ -573,8 +573,8 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
       '       dig +short @192.168.64.1 castlist.box',
       '     確かめる:',
       '       roster setup --check',
+      '     通ったら直後に: hexascope を v0.29.0 と新しい設定（HEXASCOPE_SOURCES・HEXASCOPE_SOURCE_HOSTS の名を request-intervals に替え、HEXASCOPE_SOURCE_ALIASES=castlist-cache=request-intervals を足す）に、castlist の直後に替える（DevOps Engineer 担当に頼む。https://uraitakahito.github.io/roster/operations/ の「使用量を見る画面（hexascope）」。roster setup は hexascope を見ない）',
       `     通らない時: 移行が当たる前なら、前の版（${CASTLIST_REF}）を image にして、同じ 1 行で起こし直す。当たった後は、写し（~/castlist-backup-<日時>.db）から戻す（同じ頁の「バックアップからリストアする」）`,
-      '     直後に: hexascope を v0.29.0 と新しい設定（HEXASCOPE_SOURCES・HEXASCOPE_SOURCE_HOSTS の名を request-intervals に替え、HEXASCOPE_SOURCE_ALIASES=castlist-cache=request-intervals を足す）に、castlist の直後に替える（DevOps Engineer 担当に頼む。https://uraitakahito.github.io/roster/operations/ の「使用量を見る画面（hexascope）」。roster setup は hexascope を見ない）',
     ]);
   });
 

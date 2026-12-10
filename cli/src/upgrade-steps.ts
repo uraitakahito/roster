@@ -230,8 +230,9 @@ export function upgradeSteps(root: string, targets: Target[]): { order: Target[]
     }
     lines.push('     確かめる:');
     lines.push('       roster setup --check');
+    // 直後の手は、確かめが通った時だけ打つ物なので、「通らない時」より前に出す（review-8 の指摘 2）。
+    for (const m of marks) if (m.after !== undefined) lines.push(`     通ったら直後に: ${m.after}`);
     lines.push(`     通らない時: ${recipe.restore(t.running.reference)}`);
-    for (const m of marks) if (m.after !== undefined) lines.push(`     直後に: ${m.after}`);
   });
   return { order, lines };
 }
