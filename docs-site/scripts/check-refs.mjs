@@ -18,6 +18,8 @@
 // 13. docs の図（Archify）: 原稿の印 <figure data-archify="<名>"></figure> ごとに src/figures/<名>.svg が在り、
 //     SVG の注の hash が元の file の今の hash と同じで、注の Archify の版が .archify-version と同じで、印のすぐ下に
 //     「図: 」の段落があり、build したページの図の数が印の数と同じ。印の無い SVG と、原稿の Mermaid の塊も止める
+// 14. 用語の頁: docs/glossary.json の項ごとに断片（<dir>/<項>.md）が在り、glossary.mdx が import し、断片の見出しの
+//     {#id} が build した /glossary/ に id として在り、頁の字に {# が残っていない。glossary.mdx は見出しを書かない
 //
 // 7 が要るのは、skill が自分の folder からの相対パスで repo の中の物を読むため。folder を移して
 // ../ の数がずれたときに、skill の読む先が無くなるのを止める。
@@ -36,6 +38,9 @@
 // 13 が要るのは、図を CI で描かず、手元で描いた SVG を commit するため（CI は Archify を取りに行かない）。元を直して
 // 描き直し忘れた・Archify を上げて描き直し忘れた図と、plugin が黙って埋めなかった図（astro build は落ちない）を止める。
 // hash の作り方は roster figure svg（cli/src/commands/figure.ts の figureSourceHash）と同じで、同じ見本で確かめる。
+//
+// 14 が要るのは、ほかの repo と OpenMetadata の説明が /roster/glossary/#<id> で引くため。断片を足して頁に並べ忘れた・
+// 見出しの {#id} を plugin（src/plugins/hast-heading-id.ts）が id にしなかった時も、astro build は落ちない。
 
 // 4 と 5 が要るのは、skill が Pages ではなく原稿の Markdown を読むため。原稿の見出しや表を
 // 直したときに、skill の読む先が無くなるのを止める。
@@ -501,6 +506,48 @@ if (existsSync(FIGURES))
       errors.push(
         `${relative(REPO, join(FIGURES, f))}: どの原稿の印も指していない`,
       );
+
+const GLOSSARY_LIST = join(REPO, "docs", "glossary.json");
+if (existsSync(GLOSSARY_LIST)) {
+  const { dir, terms } = JSON.parse(readFileSync(GLOSSARY_LIST, "utf8"));
+  const pageFile = join(DOCS, "glossary.mdx");
+  const page = existsSync(pageFile) ? readFileSync(pageFile, "utf8") : "";
+  if (!page)
+    errors.push("docs-site/src/content/docs/glossary.mdx: 用語の頁が無い");
+  if (/^#{1,6} /m.test(page))
+    errors.push(
+      "docs-site/src/content/docs/glossary.mdx: 見出しを書いている（見出しは断片が持つ）",
+    );
+  const html = join(DIST, "glossary", "index.html");
+  const built = existsSync(html) ? readFileSync(html, "utf8") : "";
+  if (existsSync(DIST) && !built)
+    errors.push("docs-site/dist/glossary: 用語の頁が build されていない");
+  if (/\{#/.test(built.replace(/<!--[\s\S]*?-->/g, "")))
+    errors.push(
+      "docs-site/dist/glossary: 字に {# が残る（src/plugins/hast-heading-id.ts が id にしていない）",
+    );
+  const ids = built ? htmlIds(built) : new Set();
+  for (const term of terms) {
+    const frag = join(REPO, dir, `${term}.md`);
+    const where = relative(REPO, frag);
+    if (!existsSync(frag)) {
+      errors.push(
+        `${where}: docs/glossary.json の項の断片が無い（glossary の bin/pull で引く）`,
+      );
+      continue;
+    }
+    if (!page.includes(`/glossary/${term}.md"`))
+      errors.push(`${where}: glossary.mdx が import していない`);
+    const id = /^#{1,6} .*\{#([A-Za-z][A-Za-z0-9_-]*)\}\s*$/m.exec(
+      readFileSync(frag, "utf8"),
+    )?.[1];
+    if (!id) errors.push(`${where}: 見出しに {#id} が無い`);
+    else if (built && !ids.has(id))
+      errors.push(
+        `${where}: 見出しの id ${id} が build した /glossary/ に無い`,
+      );
+  }
+}
 
 if (errors.length > 0) {
   for (const e of errors) console.error(`✗ ${e}`);

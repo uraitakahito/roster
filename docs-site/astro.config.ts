@@ -2,6 +2,7 @@ import { defineConfig, passthroughImageService } from "astro/config";
 import starlight from "@astrojs/starlight";
 import { satteri } from "@astrojs/markdown-satteri";
 import hastArchifyFigure from "./src/plugins/hast-archify-figure";
+import hastHeadingId from "./src/plugins/hast-heading-id";
 import hastRebaseLinks from "./src/plugins/hast-rebase-links";
 import hastSplitTableCode from "./src/plugins/hast-split-table-code";
 
@@ -38,15 +39,22 @@ export default defineConfig({
         { label: "設定", slug: "configuration" },
         { label: "運用", slug: "operations" },
         { label: "開発", slug: "development" },
+        { label: "用語", slug: "glossary" },
       ],
     }),
   ],
   markdown: {
     // 本文の [x](/page/) に base を付ける。Starlight が書き換えるのはナビだけ。
     // 表の中の code を空白ごとに分ける（src/styles/tables.css と組で、表を本文の幅に収める）。
+    // 見出しの終わりの {#id} を id にする（用語の頁の断片。docs の「開発」の「用語（glossary）」）。
     // 図の印（<figure data-archify="<名>"></figure>）を src/figures/<名>.svg に差し替える
     processor: satteri({
-      hastPlugins: [hastRebaseLinks, hastSplitTableCode, hastArchifyFigure],
+      hastPlugins: [
+        hastHeadingId,
+        hastRebaseLinks,
+        hastSplitTableCode,
+        hastArchifyFigure,
+      ],
     }),
   },
 });
