@@ -1,0 +1,145 @@
+import type { MetadataBearer as __MetadataBearer } from "@smithy/types";
+import type { GetToolUseFrameInput, GetToolUseFrameOutput } from "../models/models_0";
+/**
+ * @public
+ */
+export type { __MetadataBearer };
+/**
+ * @public
+ *
+ * The input for {@link GetToolUseFrameCommand}.
+ */
+export interface GetToolUseFrameCommandInput extends GetToolUseFrameInput {
+}
+/**
+ * @public
+ *
+ * The output of {@link GetToolUseFrameCommand}.
+ */
+export interface GetToolUseFrameCommandOutput extends GetToolUseFrameOutput, __MetadataBearer {
+}
+declare const GetToolUseFrameCommand_base: {
+    new (input: GetToolUseFrameCommandInput): import("@smithy/core/client").CommandImpl<GetToolUseFrameCommandInput, GetToolUseFrameCommandOutput, import("..").CastlistClientResolvedConfig, import("..").ServiceInputTypes, import("..").ServiceOutputTypes>;
+    new (input: GetToolUseFrameCommandInput): import("@smithy/core/client").CommandImpl<GetToolUseFrameCommandInput, GetToolUseFrameCommandOutput, import("..").CastlistClientResolvedConfig, import("..").ServiceInputTypes, import("..").ServiceOutputTypes>;
+    getEndpointParameterInstructions(): import("@smithy/types").EndpointParameterInstructions;
+};
+/**
+ * 道具の呼びを、アクターと 1 時間ごとに束ねて、hexascope の受け渡しの形（`hexascope/1` の frame）で読む（3.2.0 から）。
+ * hexascope が外のデータソース（`tool-use`）として読む。行の元は、Claude Code が OTLP で送った出来事（`POST /v1/logs`）。
+ * - `from`・`to` は、出来事の時刻（`at`）の窓（`from <= at < to`）。どちらも要る。`to - from` は 31 日まで（越えれば 400）。
+ * - 1 行は「アクター × 1 時間」で、時刻の順。会話の id（`claude.session` の結び付き）を、その値を初めに持ったアクターに当てる。
+ *   当たるアクターの無い出来事は捨て、数を `notes.unboundRows` に出す。
+ * - 列は、時刻（1 時間の始め）・アクターの id（隠した列）・アクターの名・窓に出たアクターのラベルの鍵ごとの列（鍵の順）・
+ *   本会話と subagent のリクエスト・ほかのリクエスト・道具の呼び・JavaScript の中の呼び・model がじかに出した呼び・REPL の
+ *   回・出来なかった呼び・結果の大きさ（byte）・リクエストごとの呼び（`agg` の比。値は null）・JavaScript の中の呼びの割合（同じ）。
+ * - 頁に分けない。答えが 3.5 MiB を越える所で古い方の行を切り、`truncated` を立てる（`truncatedBy` は `size`）。
+ * @example
+ * Use a bare-bones client and the command you need to make an API call.
+ * ```javascript
+ * import { CastlistClient, GetToolUseFrameCommand } from "castlist-client"; // ES Modules import
+ * // const { CastlistClient, GetToolUseFrameCommand } = require("castlist-client"); // CommonJS import
+ * // import type { CastlistClientConfig } from "castlist-client";
+ * const config = {}; // type is CastlistClientConfig
+ * const client = new CastlistClient(config);
+ * const input = { // GetToolUseFrameInput
+ *   from: new Date("TIMESTAMP"), // required
+ *   to: new Date("TIMESTAMP"), // required
+ * };
+ * const command = new GetToolUseFrameCommand(input);
+ * const response = await client.send(command);
+ * // { // GetToolUseFrameOutput
+ * //   protocol: "STRING_VALUE", // required
+ * //   source: { // FrameSource
+ * //     name: "STRING_VALUE", // required
+ * //     title: { // FrameText
+ * //       ja: "STRING_VALUE", // required
+ * //       en: "STRING_VALUE", // required
+ * //     },
+ * //   },
+ * //   from: new Date("TIMESTAMP"), // required
+ * //   to: new Date("TIMESTAMP"), // required
+ * //   asOf: new Date("TIMESTAMP"), // required
+ * //   fields: [ // FrameFields // required
+ * //     { // FrameField
+ * //       name: "STRING_VALUE", // required
+ * //       type: "STRING_VALUE", // required
+ * //       role: "STRING_VALUE", // required
+ * //       label: {
+ * //         ja: "STRING_VALUE", // required
+ * //         en: "STRING_VALUE", // required
+ * //       },
+ * //       description: {
+ * //         ja: "STRING_VALUE", // required
+ * //         en: "STRING_VALUE", // required
+ * //       },
+ * //       unit: "STRING_VALUE",
+ * //       currency: "STRING_VALUE",
+ * //       log: true || false,
+ * //       floor: Number("double"),
+ * //       bucket: "STRING_VALUE",
+ * //       key: true || false,
+ * //       entity: "STRING_VALUE",
+ * //       hidden: true || false,
+ * //       agg: "DOCUMENT_VALUE",
+ * //     },
+ * //   ],
+ * //   values: [ // FrameColumns // required
+ * //     [ // FrameColumn
+ * //       "DOCUMENT_VALUE",
+ * //     ],
+ * //   ],
+ * //   truncated: true || false, // required
+ * //   truncatedBy: "STRING_VALUE",
+ * //   hints: "DOCUMENT_VALUE", // required
+ * //   notes: { // ToolUseNotes
+ * //     unboundRows: Number("long"), // required
+ * //   },
+ * // };
+ *
+ * ```
+ *
+ * @param GetToolUseFrameCommandInput - {@link GetToolUseFrameCommandInput}
+ * @returns {@link GetToolUseFrameCommandOutput}
+ * @see {@link GetToolUseFrameCommandInput} for command's `input` shape.
+ * @see {@link GetToolUseFrameCommandOutput} for command's `response` shape.
+ * @see {@link CastlistClientResolvedConfig | config} for CastlistClient's `config` shape.
+ *
+ * @throws {@link ValidationException} (client fault)
+ *  A standard error for input validation failures.
+ * This should be thrown by services when a member of the input structure
+ * falls outside of the modeled or documented constraints.
+ *
+ * @throws {@link Unavailable} (server fault)
+ *  混んでいる・時間がかかりすぎた・呼ぶ先が答えない。少し待って送り直す。
+ * 時間切れは、どの操作の前でも効く（server の守りの層）。
+ *
+ * @throws {@link InternalError} (server fault)
+ *  server の中で失敗した（DB の誤りなど）。送り直しても直らない見込みなので、@retryable は付けない。
+ * 訳は server の記録に書き、答えの `message` は決まった字にする（中の誤りの字を外に出さない）。
+ *
+ * @throws {@link Forbidden} (client fault)
+ *  受けない要求。castlist を動かす機械の外からの名（`Host`）と、browser の中のページからの書く要求（`Origin` の付いた
+ * `GET`・`HEAD` のほか）を断る。どの操作の前でも効く（server の守りの層）。
+ *
+ * @throws {@link PayloadTooLarge} (client fault)
+ *  本文が上限より大きい。どの操作の前でも効く（server の守りの層。上限は server が決める）。
+ *
+ * @throws {@link CastlistServiceException}
+ * <p>Base exception class for all service exceptions from Castlist service.</p>
+ *
+ *
+ * @public
+ */
+export declare class GetToolUseFrameCommand extends GetToolUseFrameCommand_base {
+    /** @internal type navigation helper, not in runtime. */
+    protected static __types: {
+        api: {
+            input: GetToolUseFrameInput;
+            output: GetToolUseFrameOutput;
+        };
+        sdk: {
+            input: GetToolUseFrameCommandInput;
+            output: GetToolUseFrameCommandOutput;
+        };
+    };
+}

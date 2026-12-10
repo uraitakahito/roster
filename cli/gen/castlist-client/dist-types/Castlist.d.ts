@@ -2,16 +2,19 @@ import type { HttpHandlerOptions as __HttpHandlerOptions, MetricsRecorder as __M
 import { CastlistClient } from "./CastlistClient";
 import { type GetActorCommandInput, type GetActorCommandOutput } from "./commands/GetActorCommand";
 import { type GetActorSettingAtCommandInput, type GetActorSettingAtCommandOutput } from "./commands/GetActorSettingAtCommand";
+import { type GetCacheGapFrameCommandInput, type GetCacheGapFrameCommandOutput } from "./commands/GetCacheGapFrameCommand";
 import { type GetGraphCommandInput, type GetGraphCommandOutput } from "./commands/GetGraphCommand";
 import { type GetHealthCommandInput, type GetHealthCommandOutput } from "./commands/GetHealthCommand";
 import { type GetLineageCommandInput, type GetLineageCommandOutput } from "./commands/GetLineageCommand";
 import { type GetTimelineCommandInput, type GetTimelineCommandOutput } from "./commands/GetTimelineCommand";
+import { type GetToolUseFrameCommandInput, type GetToolUseFrameCommandOutput } from "./commands/GetToolUseFrameCommand";
 import { type ListActorsCommandInput, type ListActorsCommandOutput } from "./commands/ListActorsCommand";
 import { type ListActorSettingsCommandInput, type ListActorSettingsCommandOutput } from "./commands/ListActorSettingsCommand";
 import { type ListEventsCommandInput, type ListEventsCommandOutput } from "./commands/ListEventsCommand";
 import { type ListSettingsCommandInput, type ListSettingsCommandOutput } from "./commands/ListSettingsCommand";
 import { type ListUsageCommandInput, type ListUsageCommandOutput } from "./commands/ListUsageCommand";
 import { type ListWorkCommandInput, type ListWorkCommandOutput } from "./commands/ListWorkCommand";
+import { type PutCacheGapCommandInput, type PutCacheGapCommandOutput } from "./commands/PutCacheGapCommand";
 import { type PutEventCommandInput, type PutEventCommandOutput } from "./commands/PutEventCommand";
 import { type PutLinkCommandInput, type PutLinkCommandOutput } from "./commands/PutLinkCommand";
 import { type PutSettingCommandInput, type PutSettingCommandOutput } from "./commands/PutSettingCommand";
@@ -39,6 +42,12 @@ export interface Castlist {
     getActorSettingAt(args: GetActorSettingAtCommandInput, cb: (err: any, data?: GetActorSettingAtCommandOutput) => void): void;
     getActorSettingAt(args: GetActorSettingAtCommandInput, options: CastlistRequestOptions, cb: (err: any, data?: GetActorSettingAtCommandOutput) => void): void;
     /**
+     * @see {@link GetCacheGapFrameCommand}
+     */
+    getCacheGapFrame(args: GetCacheGapFrameCommandInput, options?: CastlistRequestOptions): Promise<GetCacheGapFrameCommandOutput>;
+    getCacheGapFrame(args: GetCacheGapFrameCommandInput, cb: (err: any, data?: GetCacheGapFrameCommandOutput) => void): void;
+    getCacheGapFrame(args: GetCacheGapFrameCommandInput, options: CastlistRequestOptions, cb: (err: any, data?: GetCacheGapFrameCommandOutput) => void): void;
+    /**
      * @see {@link GetGraphCommand}
      */
     getGraph(): Promise<GetGraphCommandOutput>;
@@ -65,6 +74,12 @@ export interface Castlist {
     getTimeline(args: GetTimelineCommandInput, options?: CastlistRequestOptions): Promise<GetTimelineCommandOutput>;
     getTimeline(args: GetTimelineCommandInput, cb: (err: any, data?: GetTimelineCommandOutput) => void): void;
     getTimeline(args: GetTimelineCommandInput, options: CastlistRequestOptions, cb: (err: any, data?: GetTimelineCommandOutput) => void): void;
+    /**
+     * @see {@link GetToolUseFrameCommand}
+     */
+    getToolUseFrame(args: GetToolUseFrameCommandInput, options?: CastlistRequestOptions): Promise<GetToolUseFrameCommandOutput>;
+    getToolUseFrame(args: GetToolUseFrameCommandInput, cb: (err: any, data?: GetToolUseFrameCommandOutput) => void): void;
+    getToolUseFrame(args: GetToolUseFrameCommandInput, options: CastlistRequestOptions, cb: (err: any, data?: GetToolUseFrameCommandOutput) => void): void;
     /**
      * @see {@link ListActorsCommand}
      */
@@ -104,6 +119,12 @@ export interface Castlist {
     listWork(args: ListWorkCommandInput, options?: CastlistRequestOptions): Promise<ListWorkCommandOutput>;
     listWork(args: ListWorkCommandInput, cb: (err: any, data?: ListWorkCommandOutput) => void): void;
     listWork(args: ListWorkCommandInput, options: CastlistRequestOptions, cb: (err: any, data?: ListWorkCommandOutput) => void): void;
+    /**
+     * @see {@link PutCacheGapCommand}
+     */
+    putCacheGap(args: PutCacheGapCommandInput, options?: CastlistRequestOptions): Promise<PutCacheGapCommandOutput>;
+    putCacheGap(args: PutCacheGapCommandInput, cb: (err: any, data?: PutCacheGapCommandOutput) => void): void;
+    putCacheGap(args: PutCacheGapCommandInput, options: CastlistRequestOptions, cb: (err: any, data?: PutCacheGapCommandOutput) => void): void;
     /**
      * @see {@link PutEventCommand}
      */

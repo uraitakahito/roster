@@ -284,6 +284,33 @@ export async function putWork(ctx: Sender, url: string, id: string, body: WorkIn
   return viaNext(ctx, url, (client, api, options) => client.send(new api.PutWorkCommand({ workId: id, issuer, ...body, sentAt }), options), rowOf, Math.min(wait, REQUEST_TIMEOUT));
 }
 
+/** 取り置きの間の 1 行の本文（欄の名は castlist の PutCacheGap の名。issuer は putCacheGap が足す）。 */
+export interface CacheGapInput {
+  by: string
+  at: Date
+  model: string
+  /** subagent の種類。本会話の要求には付けない。 */
+  agent?: string
+  gapMs: number
+  contextTokens: number
+  cacheReadTokens: number
+  cacheWrite5mTokens: number
+  cacheWrite1hTokens: number
+  result: 'hit' | 'miss'
+  afterCompaction: boolean
+  writeCostMicroUsd: number
+}
+
+/**
+ * 取り置きの間を 1 行足す（PutCacheGap。PUT /api/cache-gaps/<id>。castlist 3.2.0 から）。
+ * 送り手の時刻は、呼ぶ側が渡す（putUsage と同じく、送り直す時は控えた時刻で同じ本文にする）。
+ * 同じ id で本文が違えば 409（refused）。取り置きの間の口を持たない版の castlist は 404（refused）。wait は待つ秒（REQUEST_TIMEOUT まで）。
+ */
+export async function putCacheGap(ctx: Sender, url: string, id: string, body: CacheGapInput, sentAt: Date, wait: number = REQUEST_TIMEOUT): Promise<Reply> {
+  const issuer = issuerOf(ctx);
+  return viaNext(ctx, url, (client, api, options) => client.send(new api.PutCacheGapCommand({ gapId: id, issuer, ...body, sentAt }), options), rowOf, Math.min(wait, REQUEST_TIMEOUT));
+}
+
 /**
  * 起こし（ラベル tpm.launch）の、その時刻に稼働していたアクターの session（鍵の付随する id の claude.session の値）を castlist に聞く（ListActors と GetActor）。
  * 当たるアクターが無い・鍵の session を持たない時は none。いくつも当たれば（/clear の継ぎ目）、その時刻までに最後に登場したアクター。

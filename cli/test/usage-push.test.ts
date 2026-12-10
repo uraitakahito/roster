@@ -238,7 +238,8 @@ describe('送りの途中で落ちた時', () => {
     writeFileSync(transcript, line('m1', '2026-11-20T10:05:00.000Z'));
     fake.intercept = seen => seen.path.startsWith('/api/usage/') ? { status: 404, type: 'UnknownOperationException', body: '知らない道' } : undefined;
     expect(await pushUsage(se, fake.url, SID)).toEqual({ kind: 'old' });
-    expect(readUsageState(se, SID)).toEqual({ session: SID, files: {}, ids: [], n: 0 });
+    // 取り置きの間の境（gapFrom）は、初めて読んだ所（0）のまま残る（files は進めない）。
+    expect(readUsageState(se, SID)).toEqual({ session: SID, files: {}, ids: [], n: 0, gapFrom: { [transcript]: 0 } });
     fake.intercept = undefined;
     expect(await pushUsage(se, fake.url, SID)).toEqual({ kind: 'ok', sent: 1 });
   });
