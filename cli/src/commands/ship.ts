@@ -17,7 +17,7 @@ import { SPENT_LINE, WATCH_EXIT, WATCH_LOG, WATCH_MINUTES, watchMain, watchPr, t
 export const SHIP_EXIT = {
   /** CI が通り、merge し、main の workflow も通った。 */
   passed: 0,
-  /** merge していない: 始める前の確かめで断った・merge を断られた・積んだだけ（merge queue）・PR の CI を見張れない。 */
+  /** merge していない: 始める前の確かめで断った（方法の旗が要るのに無い時も）・merge を断られた・積んだだけ（merge queue）・PR の CI を見張れない。 */
   error: 1,
   /** merge していない: PR の CI が落ちた（取り消しも含む）。 */
   failed: 10,

@@ -22,7 +22,7 @@ const run = (workflowName: string, status: string, conclusion: string) => ({ wor
 /** merge の後の PR（merge は 1 時間前。main の回の作られきるのを待たない）。 */
 const MERGED = ok({ state: 'MERGED', mergeCommit: { oid: 'abc123' }, mergedAt: '2026-11-27T11:00:00Z' });
 
-type Answers = Partial<Record<'judge' | 'head' | 'tip' | 'checks' | 'merge' | 'state' | 'main' | 'runs', ExecResult[]>>;
+type Answers = Partial<Record<'judge' | 'head' | 'tip' | 'checks' | 'merge' | 'state' | 'main' | 'runs' | 'methods', ExecResult[]>>;
 
 /** 命令の形から、答えの並びの名を決める。 */
 function routeOf(args: string[]): keyof Answers | 'actions' | undefined {
@@ -39,6 +39,7 @@ function routeOf(args: string[]): keyof Answers | 'actions' | undefined {
   if (a === 'run' && b === 'list') return 'runs';
   if (a === 'api' && (b ?? '').includes('/commits/heads/')) return 'tip';
   if (a === 'api' && (b ?? '').includes('/actions/')) return 'actions';
+  if (a === 'api' && b === 'repos/o/r') return 'methods';
   return undefined;
 }
 
@@ -57,6 +58,7 @@ function seat(answers: Answers = {}, review: Partial<Review> = {}, env: Record<s
     state: [text('MERGED')],
     main: [MERGED],
     runs: [ok([run('test', 'completed', 'success')])],
+    methods: [ok({ merge: true, squash: true, rebase: true })],
     ...answers,
   };
   const ctx: Context = {
@@ -179,6 +181,18 @@ describe('roster ship', () => {
     await expect(go(pushed)).rejects.toThrow(/レビューの後に commit が入った/);
     expect(pushed.watched()).toBe(0);
     expect(pushed.merges()).toEqual([]);
+  });
+
+  test('方法の旗が無く、repo が方法をいくつも許す時は、CI を待たずに断る（TpmError・1。t-mvc6）。1 つだけ許すなら、それで merge する', async () => {
+    const many = seat();
+    await expect(ship(many.ctx, PR)).rejects.toThrow(new TpmError('repo が許す merge の方法がいくつもあります（merge・squash・rebase）。--merge・--squash・--rebase のどれかを付けて打ち直してください。merge していません'));
+    expect(many.watched()).toBe(0);
+    expect(many.merges()).toEqual([]);
+    expect(many.records()).toEqual([]);
+    const only = seat({ methods: [ok({ merge: false, squash: false, rebase: true })] });
+    const r = await ship(only.ctx, PR);
+    expect(r.code).toBe(SHIP_EXIT.passed);
+    expect(only.merges()).toEqual([['pr', 'merge', PR, '--match-head-commit', H1, '--rebase']]);
   });
 
   test('Staff Engineer 担当と Auditor が打つと断る（merge しない）', async () => {

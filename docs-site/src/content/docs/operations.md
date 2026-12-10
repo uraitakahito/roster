@@ -63,7 +63,7 @@ roster watch pr <PR の URL> --timeout 0  # 今の様子を 1 回見て、待た
 
 `roster ship <PR の URL>` は、レビューの判定の後の「PR の CI を待つ → みな通った時だけ merge → main の workflow を待つ」を 1 つにまとめる（t-pb7b）。担当は判定を読んだ回に裏で起こして手を止め、終わった時に 1 度だけ起こされる（`roster watch pr`・`roster pr merge`・`roster watch main` を順に打つと、そのたびに担当の model が起こされる）。`roster pr merge` は CI を見ないので、CI の確かめはこの命令が持つ。
 
-- **待つ前に確かめる**: `roster pr merge` と同じ確かめ（役・名指した PR の持ち主・開いている・draft でない・いちばん新しい判定・見た commit と今の head）を、CI を待つ前に通す。断る時は待たずに 1。merge の直前にも、もう 1 度通す（待つ間の push・判定の見直しを止める）。
+- **待つ前に確かめる**: `roster pr merge` と同じ確かめ（役・名指した PR の持ち主・開いている・draft でない・いちばん新しい判定・見た commit と今の head）を、CI を待つ前に通す。方法も決める: 旗（`--merge`・`--squash`・`--rebase`）が無ければ、repo の許す方法が 1 つならそれ、いくつもあるか読めなければ断る（roster・hexascope は 3 つとも許すので、旗が要る）。断る時は待たずに 1。merge の直前にも、もう 1 度通す（待つ間の push・判定の見直しを止める）。
 - **みな通った時だけ merge**: PR の CI は `roster watch pr` と同じ見張りで待つ（全体の長さのうち 30 分まで。runner が付かない取り消しの流し直しも同じ。merge の後の main も）。0（通った）の時だけ merge する。落ちた・取り消し（落ちたの行に「取り消し」と書く）・check が付いていない・長さを過ぎた・見張れない時は merge しない。
 - **merge したかは PR の state で決める**: merge を打った後、PR の state を読み（読めなければ 5 秒空けて 4 度まで）、MERGED の時だけ merge した道へ進む。merge の命令が落ちても（GitHub の 5xx など）merge 済みなら進み、命令が通っても OPEN のまま（merge queue に積んだだけ）なら、merge していない（1）で終わる。state を読めなければ 13（分からない）。
 - **merge の後は main を待つ**: `roster watch main` と同じ見張りで、全体の残りの長さ待つ。ここからの誤りは、みな merge した終わり方（12）にする。
@@ -79,7 +79,7 @@ roster watch pr <PR の URL> --timeout 0  # 今の様子を 1 回見て、待た
 | 10 | していない | PR の CI が落ちた（取り消しも含む。runner が付かない取り消しだけなら、見張りが 2 度まで流し直してから。上の「runner が付かない取り消しを流し直す」） |
 | 20 | していない | PR の CI が長さの内に終わらなかった |
 | 30 | していない | PR に check が付いていない（通ったのではない） |
-| 1 | していない | 始める前・merge の直前の確かめで断った、merge を断られた、merge queue に積んだだけ、PR の CI を見張れない |
+| 1 | していない | 始める前・merge の直前の確かめで断った（方法の旗が要るのに無い時も）、merge を断られた、merge queue に積んだだけ、PR の CI を見張れない |
 | 13 | 分からない | merge を打った後に、PR の state を読めなかった（`gh pr view <URL> --json state` で見て、MERGED なら `roster watch main`、OPEN なら `roster ship` を打ち直す） |
 
 PR を merge する担当（Software Engineer・Tech Lead・DevOps Engineer の各担当と、Dependabot の PR を merge する TPM 担当）は、PR を出した時の `roster watch pr`（レビューと並べて CI の落ちに早く気づく）はそのままに、判定の後は `roster pr merge`・`roster watch main` の代わりにこの命令を使う（`/software-engineer` の 2。TPM 担当は `/dependabot-triage` の【merge-request】）。落ちた時（10・11）は、skill `ship-read`（agent type ship-reader。Haiku・読むだけ）で、`roster watch log` の出力から落ちた所をまとめさせる（長い log を担当の会話に入れない）。出力の最後の行に、次に打つ命令が出る。中の見張りは `watch.jsonl` に `pr`・`main` の行を書き、足して `ship` の行（終了コードと merge したか）を 1 つ書く。`ship` の行の秒は中の `pr`・`main` の行と重なるので、CI を待った時間を足す時は `ship` の行を外す。
