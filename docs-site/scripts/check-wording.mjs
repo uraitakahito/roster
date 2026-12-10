@@ -20,8 +20,6 @@ import { fileURLToPath } from "node:url";
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const SELF = relative(REPO, fileURLToPath(import.meta.url));
-const AUDIT_CHARTER = "skill-sets/core/.claude/skills/_shared/audit-charter.md";
-
 const RULES = [
   {
     re: /(^|[^A-Za-z])Mac([^A-Za-z]|$)/,
@@ -43,15 +41,12 @@ const RULES = [
     re: /(?<!「)取り置きの間|取り置きの間(?!」)/,
     hint: "前の呼び方「取り置きの間」がある。「リクエストの間隔と cache」と書く（前の名を書くなら「取り置きの間」と鉤括弧で囲む）",
   },
-  // 監査の規程（audit-charter.md）は、Product Manager の承認を待って替える（t-2gjz）。承認の後に替えたら、2 つの skip を消す
   {
     re: /(?<!「)担当|担当(?!」)/,
-    skip: [AUDIT_CHARTER],
     hint: "前の呼び方「担当」がある。「メンバー」と書く（「TPM メンバー」「repo のメンバー」。前の名を書くなら「担当」と鉤括弧で囲む）",
   },
   {
     re: /(?<!「)アクター|アクター(?!」)/,
-    skip: [AUDIT_CHARTER],
     hint: "前の呼び方「アクター」がある。Claude Code の session 1 つは「セッション」と書く（前の名を書くなら「アクター」と鉤括弧で囲む）",
   },
 ];
@@ -60,8 +55,8 @@ const RULES = [
 export function checkWording(file, text) {
   const errors = [];
   text.split("\n").forEach((line, i) => {
-    for (const { re, hint, skip } of RULES)
-      if (!skip?.includes(file) && re.test(line))
+    for (const { re, hint } of RULES)
+      if (re.test(line))
         errors.push(`${file}:${i + 1}: ${hint}: ${line.trim()}`);
   });
   return errors;
