@@ -178,7 +178,7 @@ Auditor（監査の担当。居場所の題 `Audit` で Product Manager が起�
 - **Staff Engineer 担当は、直さない・決めない。** repo・PR・ページを変えず、merge もしない（書き込みと `git`・`gh` の変える命令は guard が止める）。merge するのは、今までどおり課題の担当。**じかに届くのは、頼みと判定だけ。**そのほかのこと（見る物が読めない・依頼書が足りない）を、課題の担当にじかに聞く道は無い: 判定「見られなかった」で返すか、`roster ask tpm` で TPM 担当に送る。
 - **分けた課題では**: repo の担当の計画と PR は、その課題の Tech Lead 担当が見る（repo の担当の `roster ask review` が、Tech Lead 担当へじかに届く。Staff Engineer 担当は起こさない）。Tech Lead 担当は、自分の計画と境の取り決めに照らして見て、Staff Engineer 担当と同じ `roster report review` で返す（返していない頼みがいくつもある時は、`--review <番号>` で名指して返す）。Tech Lead 担当も、レビューでは直さない（直すのは頼んだ担当。merge するのも頼んだ担当）。Tech Lead 担当自身の計画と PR は、Staff Engineer 担当が見る。「直すべき」を受けない時に TPM 担当へ上げるのは、どちらも同じ。
 - **いつ頼むか**: **PR は、みな merge の前に頼む**（文書の食い違いだけを直す PR・Dependabot の PR も。例外は無い）。計画・提案は、置く前に、課題の担当が要ると見たら頼む（設計の判断がある・戻しにくい・広く触る、など）。**依頼書に「レビューを受ける」とあれば、計画・提案も必ず頼む。**
-- **merge は `roster pr merge <PR の URL> [--merge|--squash|--rebase]` か `roster ship <PR の URL>` で打つ**（ほかの道で merge しない。`roster ship` は、PR の CI がみな通った時だけ、同じ確かめをしてから merge し、main の workflow を待つ）。命令は、その PR のいちばん新しい判定が「よい」「気になる所あり」（「直すべき」は TPM 担当が `roster review allow` で通した時だけ）で、レビューの担当が見た commit が今の head と同じ時だけ merge する。判定が届くまで merge しない。**判定の後に commit を足したら（直し・rebase も）、見直しを頼み、返ってから merge する**（直しや rebase だけなら `--light` で足りる。依頼書に、前に見た commit からの差分を見る 1 行が載る）。
+- **merge は `roster pr merge <PR の URL> [--merge|--squash|--rebase]` か `roster ship <PR の URL> [--merge|--squash|--rebase]` で打つ**（ほかの道で merge しない。方法の旗は、repo が方法を 1 つだけ許すなら要らない。いくつも許す repo では要り、無いと merge せずに 1 で終わる。`roster ship` は、PR の CI がみな通った時だけ、同じ確かめをしてから merge し、main の workflow を待つ）。命令は、その PR のいちばん新しい判定が「よい」「気になる所あり」（「直すべき」は TPM 担当が `roster review allow` で通した時だけ）で、レビューの担当が見た commit が今の head と同じ時だけ merge する。判定が届くまで merge しない。**判定の後に commit を足したら（直し・rebase も）、見直しを頼み、返ってから merge する**（直しや rebase だけなら `--light` で足りる。依頼書に、前に見た commit からの差分を見る 1 行が載る）。
 - **まとめて頼む・軽く頼む**: 同じ時に出した PR は、`--url` をいくつも書いて 1 度に頼める（PR だけ。ページと混ぜない。頼みは PR ごとに 1 件で、判定も PR ごとに返ることがある）。版上げ・CHANGELOG・文書・lock だけの差分は、`--light` で軽い見方を頼める。
 - **上げた「直すべき」が決まったら**: TPM 担当（か Product Manager）が `roster review allow <頼みの番号> --note "<決めたこと>"` で記録し（受けずに進めると決めた時）、レビューのページの「上げた」も「決まった」になる。その後に、課題の担当が `roster pr merge` で merge する。
 - **残す**: 課題の担当は、成果のページ（計画・結果）に「レビュー: 誰が・判定・どう扱ったか」を必ず書く（レビューのページの URL を添える）。計画・提案で頼まなかった時は「レビュー: 無し」と書く。【merged】【doc-fix】の本文には、命令がその PR の頼みの番号・判定を載せる。TPM 担当と Product Manager は、メッセージを受けなくても、この行・課題の記録・置き場のレビューのページ・`roster review list` でレビューを見られる。
@@ -333,7 +333,7 @@ GitHub の側が終わるのを待つ仕事（PR の CI・merge の後の main �
 | tag の push で動いた workflow（release・docs など） | `roster watch tag <tag> --repo <owner/repo>` | 30 分 |
 | GitHub が応えるようになるまで | `roster watch github [--repo <owner/repo>]` | 120 分 |
 
-- **裏で起こして、手を止める。**Bash の `run_in_background` で打つ（表で打つと、終わるまで手が塞がり、メッセージが届かない）。命令が終わると起こされ、終了コードが渡る。**通ったかは、終了コードで決める**: 0 = 通った（戻った）・10 = 落ちた・20 = まだ（長さを過ぎた）・30 = check や回が付いていない・1 = 見張れない。0 のほかは、出力の file を読む（落ちた check の名と URL が出ている）。
+- **裏で起こして、手を止める。**Bash の `run_in_background` で打つ（表で打つと、終わるまで手が塞がり、メッセージが届かない）。出力を pipe（`| tail` など）で切らない（終了コードが pipe の最後の命令の物になる。台帳 #1244）。命令が終わると起こされ、終了コードが渡る。**通ったかは、終了コードで決める**: 0 = 通った（戻った）・10 = 落ちた・20 = まだ（長さを過ぎた）・30 = check や回が付いていない・1 = 見張れない。0 のほかは、出力の file を読む（落ちた check の名と URL が出ている）。
 - **30 は「通った」ではない。**check が付いていないだけ。repo に、PR で動く workflow（`watch tag` では、tag で動く workflow）が在るなら、もう 1 度見張る。無い repo なら、そう確かめてから進む。
 - `watch tag` が 10 で終わったら、出力の落ちた回を読み、その repo の release の手順（`docs/src/release.md` など）に従う。tag を打ち直さない（出した tag は打ち直さず、直す時は次の版、が castlist・callboard・pagetray の決まり）。
 - 20（まだ）で終わったら、もう 1 度見張る。2 度続けて過ぎたら、`roster ask tpm` で知らせる。
