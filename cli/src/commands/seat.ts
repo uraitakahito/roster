@@ -7,7 +7,7 @@ import { assertSummary } from '../brief.ts';
 import { requireUp, sessionRef } from '../castlist.ts';
 import type { Context } from '../context.ts';
 import { ROLES, type RoleName } from '../protocol.ts';
-import { isRepoSeat, noteRepoSeat, readRole, repoSeatKey, repoSeats, requireSelf, type RoleRecord } from '../roster.ts';
+import { isRepoSeat, MAX_REPO_SEATS, noteRepoSeat, readRole, repoSeatKey, repoSeats, requireSelf, type RoleRecord } from '../roster.ts';
 import { resolveSettings } from '../settings.ts';
 import { skillSetDir, TpmError } from '../skill-sets.ts';
 import { launch, roleDefaults } from './launch.ts';
@@ -48,7 +48,8 @@ export interface SeatAddOptions {
 /**
  * Tech Lead メンバーが、repo のメンバーを起こす: 名簿に `<課題の Key>.<名>` の行（役割は software-engineer・親の課題つき・課題管理の課題は親と同じ）を書き、
  * 居場所を作って、名乗るまで待つ。依頼書は名簿の行で渡す（起こしたメンバーは roster hello で受ける）。
- * 断る物: Tech Lead メンバーでない者・名の形・もう居るメンバー・上限（TPM メンバーが --seats で渡した数。今の名簿に居る repo のメンバーで数え、同じ名の起こし直しは数えない）を超える分。
+ * 断る物: Tech Lead メンバーでない者・名の形・もう居るメンバー・上限（MAX_REPO_SEATS。TPM メンバーが --seats で下げていればその数。名簿の古い値が MAX_REPO_SEATS を超えていても MAX_REPO_SEATS で縛る。
+ * 今の名簿に居る repo のメンバーで数え、同じ名の起こし直しは数えない）を超える分。
  */
 export async function seatAdd(ctx: Context, name: string, options: SeatAddOptions): Promise<string[]> {
   const self = requireLead(ctx, 'roster seat add');
@@ -58,9 +59,15 @@ export async function seatAdd(ctx: Context, name: string, options: SeatAddOption
   if (existing !== undefined && !isRepoSeat(existing)) throw new TpmError(`${key} は、名簿で別のメンバーの Key です（${existing.title}）。別の名にしてください`);
   const alive = existing?.address !== undefined && ctx.seats.seats().some(s => s.address === existing.address);
   if (existing !== undefined && alive) throw new TpmError(`${key} のメンバーは、もう居ます（${existing.address}）。起こしていません。次の依頼書は roster seat brief ${name} --brief <URL> で送ってください`);
-  if (self.seats === undefined) throw new TpmError(`repo のメンバーの数の上限が、まだ渡されていません。起こしていません。roster ask tpm で、計画のメンバーの数を伝えて頼んでください（TPM メンバーが roster assign ${self.key} --role tech-lead --seats <数> で渡す）`);
+  const limit = Math.min(self.seats ?? MAX_REPO_SEATS, MAX_REPO_SEATS);
   const others = repoSeats(ctx, self.key).filter(r => r.key !== key);
-  if (others.length >= self.seats) throw new TpmError(`repo のメンバーは ${self.seats} 人までです（今: ${others.map(r => r.key).join('・')}）。起こしていません。数を増やすなら、roster ask tpm で頼んでください`);
+  if (others.length >= limit) {
+    const now = `（今: ${others.map(r => r.key).join('・')}）。起こしていません。`;
+    // 案内は縛った後の上限で分ける（--seats 5 や古い値 6 の行で、もう増やせないのに頼む手を勧めない）。
+    throw new TpmError(limit < MAX_REPO_SEATS
+      ? `repo のメンバーは ${limit} 人までです（TPM メンバーが下げた上限）${now}数を増やすなら、roster ask tpm で頼んでください（${MAX_REPO_SEATS} 人まで）`
+      : `repo のメンバーは ${MAX_REPO_SEATS} 人が上限です${now}これより増やせません。今のメンバーの受け持ちを見直してください`);
+  }
   // まだ渡っていない自分宛てがあれば、1 度止まる（メンバーを起こす前に読む）。
   await assertRead(ctx, '相手');
   await assertSummary(ctx, self.key, options.brief);

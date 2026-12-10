@@ -13,7 +13,7 @@ import { openReviews } from '../reviews.ts';
 import { resolveSettings } from '../settings.ts';
 import { removePlace } from '../review-place.ts';
 import { reviewStop } from '../review-run.ts';
-import { allRoles, assertKey, isRepoSeat, isStaffKey, LOCAL_KEY, readRole, removeRole, repoSeats, requireTpmSide, staffKey, subjectOfStaffKey, type RoleRecord, type TpmRecord } from '../roster.ts';
+import { allRoles, assertKey, isRepoSeat, isStaffKey, LOCAL_KEY, MAX_REPO_SEATS, readRole, removeRole, repoSeats, requireTpmSide, staffKey, subjectOfStaffKey, type RoleRecord, type TpmRecord } from '../roster.ts';
 import { readSkillSets, skillSetDir, TpmError } from '../skill-sets.ts';
 import { route } from '../tracker/routed.ts';
 import { findHook, oldBannerConfigNotice, staleHook } from './banner.ts';
@@ -184,7 +184,7 @@ export interface AssignOptions {
   after?: boolean
   /** 課題の写しを作らずに振る訳（--no-issue-copy の訳）。 */
   noIssueCopy?: string
-  /** Tech Lead メンバーが起こしてよい repo のメンバーの数の上限（--role tech-lead だけ）。 */
+  /** Tech Lead メンバーが起こしてよい repo のメンバーの数の上限を下げる（--role tech-lead だけ。1〜MAX_REPO_SEATS）。 */
   seats?: number
   /** 許したメンバーにだけ渡す MCP の server の名（設定の mcp 欄で optIn の物）。false は許しを外す（--no-mcp）。 */
   mcp?: string[] | false
@@ -231,7 +231,7 @@ async function assignSeat(ctx: Context, subjectKey: string, options: AssignOptio
   if (row !== undefined && isRepoSeat(row)) throw new TpmError(`${subjectKey} は、${row.subject ?? ''} の Tech Lead メンバーが起こした repo のメンバーです。メンバーを起こす・依頼書を渡すのは Tech Lead メンバー（roster seat）。Tech Lead メンバーに伝えることは roster notify ${row.subject ?? ''}`);
   if (options.seats !== undefined) {
     if (options.role !== 'tech-lead') throw new TpmError('--seats は --role tech-lead だけに付ける（Tech Lead メンバーが起こしてよい repo のメンバーの数の上限）');
-    if (!Number.isInteger(options.seats) || options.seats < 1) throw new TpmError('--seats は 1 以上の整数にしてください（Product Manager が計画で通した repo のメンバーの数）');
+    if (!Number.isInteger(options.seats) || options.seats < 1 || options.seats > MAX_REPO_SEATS) throw new TpmError(`--seats は 1〜${MAX_REPO_SEATS} の整数にしてください（repo のメンバーの数の上限を下げる時だけ付ける。無ければ ${MAX_REPO_SEATS}。戻すなら --seats ${MAX_REPO_SEATS}）`);
   }
   if (options.mcp !== undefined && options.mcp !== false) assertMcpOptIn(ctx, options.role, options.mcp);
   const subject = options.role === STAFF ? staffSubject(ctx, subjectKey) : undefined;
@@ -310,7 +310,7 @@ async function assignSeat(ctx: Context, subjectKey: string, options: AssignOptio
   // 居場所を作る前に読む（読めなければ、メンバーを起こさずに止まる）。
   const copy = await issueCopy(ctx, issue ?? subjectKey, subjectKey, options.noIssueCopy);
   const briefUrl = options.brief;
-  // Tech Lead メンバーの起こし直しで --seats が無ければ、前の行の上限を受け継ぐ（Product Manager が計画で通した数を、起こし直しで失わない）。
+  // Tech Lead メンバーの起こし直しで --seats が無ければ、前の行の上限を受け継ぐ（TPM メンバーが下げた数を、起こし直しで失わない）。
   const seats = options.seats ?? (options.role === 'tech-lead' && existing?.role === 'tech-lead' ? existing.seats : undefined);
   // 起こし直しで --mcp が無ければ、前の行の許しを受け継ぐ（同じ役割の時だけ）。
   const mcp = options.mcp === false ? undefined : options.mcp ?? (existing?.role === options.role ? existing?.mcp : undefined);

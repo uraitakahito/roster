@@ -37,7 +37,7 @@ TPM メンバーが書く依頼書には、その課題だけのことを書く�
 | ファイル | 中身 |
 |---|---|
 | `tpm.jsonc` | TPM メンバーの宛先。メンバーはメッセージを送るたびに読むので、TPM メンバーを起こし直してもメンバーに知らせ直さなくてよい |
-| `roles/<Key>.jsonc` | 名簿。課題の Key → 役割・居場所の宛先・依頼書・課題管理の課題。Staff Engineer メンバーは、課題のメンバーと並べるために名簿の Key を `<課題の Key>.staff` にし、見ている課題の Key を `subject` に持つ。Tech Lead メンバーが起こした repo のメンバーは、名簿の Key が `<課題の Key>.<名>` で、Tech Lead メンバーの課題の Key を `subject` に持つ（下の「[Tech Lead メンバーと repo のメンバー](#tech-lead-メンバーと-repo-のメンバー)」）。Tech Lead メンバーの行は、起こしてよい repo のメンバーの数の上限 `seats` を持つ |
+| `roles/<Key>.jsonc` | 名簿。課題の Key → 役割・居場所の宛先・依頼書・課題管理の課題。Staff Engineer メンバーは、課題のメンバーと並べるために名簿の Key を `<課題の Key>.staff` にし、見ている課題の Key を `subject` に持つ。Tech Lead メンバーが起こした repo のメンバーは、名簿の Key が `<課題の Key>.<名>` で、Tech Lead メンバーの課題の Key を `subject` に持つ（下の「[Tech Lead メンバーと repo のメンバー](#tech-lead-メンバーと-repo-のメンバー)」）。Tech Lead メンバーの行は、TPM メンバーが下げた repo のメンバーの数の上限 `seats`（1〜5）を持つことがある（無ければ 5） |
 | `repo-seats.jsonl` | Tech Lead メンバーが起こした repo のメンバーの控え（時刻・Tech Lead メンバーの課題の Key・repo のメンバーの名簿の Key）。`roster seat add` が足し、メンバーを閉じても消さない。出来事の時系列が、閉じたメンバーの記録を親の課題にまとめるのに読む |
 | `reviews/<番号>.jsonc` | レビューの頼み 1 件（下の「Staff Engineer メンバー」。repo のメンバーの頼みは、見る者 `reviewer` が `tech-lead`）。課題の Key・見る物・頼んだメンバーと時刻・渡した依頼書・判定・レビューのページ・返った時刻・TPM メンバーに上げた時刻。レビューを 1 度も頼んでいない project には無い |
 | `approvals/<環境>.jsonc` | Product Manager の承認と期限 |
@@ -415,11 +415,11 @@ PR はみな、merge の前にレビューを受け、`roster pr merge`（か `r
 
 ## Tech Lead メンバーと repo のメンバー
 
-Tech Lead メンバー（役割 `tech-lead`。題は `Lead <課題の Key>: <短い題>`。skill は `/tech-lead`）は、いくつもの repo に渡る課題 1 つの全体をまとめるメンバー。TPM メンバーが `roster assign <課題の Key> --role tech-lead --brief <URL>` で起こし（最初の依頼書は計画まで）、Product Manager がメンバーの数を通した後の続きの依頼書で `--seats <数>` を渡す。Tech Lead メンバーは、repo のメンバー（役割は `software-engineer`）を repo ごとに自分で起こす。Tech Lead メンバーと repo のメンバーは、TPM メンバーを通らず、じかに話す。repo のメンバーの計画と PR は、Tech Lead メンバーがレビューする。手順は skill（`/tech-lead` と、`/software-engineer` の「repo のメンバーの時」）、決まりは `_shared/protocol.md` の「分けた課題の中」。
+Tech Lead メンバー（役割 `tech-lead`。題は `Lead <課題の Key>: <短い題>`。skill は `/tech-lead`）は、いくつもの repo に渡る課題 1 つの全体をまとめるメンバー。TPM メンバーが `roster assign <課題の Key> --role tech-lead --brief <URL>` で起こす（最初の依頼書は計画まで）。repo のメンバーの数は Tech Lead メンバーが決め（5 人まで。命令が守る）、Product Manager には計画の報告で知らせる。Product Manager が少なくしたい時だけ、TPM メンバーが続きの依頼書で `--seats <数>` を渡して上限を下げる。Tech Lead メンバーは、repo のメンバー（役割は `software-engineer`）を repo ごとに自分で起こす。Tech Lead メンバーと repo のメンバーは、TPM メンバーを通らず、じかに話す。repo のメンバーの計画と PR は、Tech Lead メンバーがレビューする。手順は skill（`/tech-lead` と、`/software-engineer` の「repo のメンバーの時」）、決まりは `_shared/protocol.md` の「分けた課題の中」。
 
 | 命令 | 打つ者 | すること |
 |---|---|---|
-| `roster assign <課題の Key> --role tech-lead --seats <数>` | TPM メンバー | Tech Lead メンバーを起こす。`--seats` は、起こしてよい repo のメンバーの数の上限（Product Manager が計画で通した数。名簿の行の `seats` に書く）。動いている Tech Lead メンバーへの続きの依頼書に付けると、上限を替える。落ちた Tech Lead メンバーの起こし直しで付けなければ、前の行の上限を受け継ぐ。`--role tech-lead` のほかに付けると断る |
+| `roster assign <課題の Key> --role tech-lead [--seats <数>]` | TPM メンバー | Tech Lead メンバーを起こす。`--seats` は、起こしてよい repo のメンバーの数の上限を下げる時だけ付ける（1〜5。無ければ 5。名簿の行の `seats` に書く。戻すなら `--seats 5`。欄を消す旗は無い）。動いている Tech Lead メンバーへの続きの依頼書に付けると、上限を替える。落ちた Tech Lead メンバーの起こし直しで付けなければ、前の行の上限を受け継ぐ。`--role tech-lead` のほかに付けると断る |
 | `roster seat add <名> --brief <依頼書の URL> [--cwd <repo の folder>] [--title <短い題>]` | Tech Lead メンバー | 名簿に `<課題の Key>.<名>` の行（役割 `software-engineer`・`subject` は課題の Key・課題管理の課題は Tech Lead メンバーと同じ）を書き、メンバーを起こして、名乗りを待つ。依頼書は名簿の行で渡す（課題の概要の節が要る）。課題の写しは、Tech Lead メンバーが受けた物（か、作らなかった訳）をそのまま渡し、メンバーごとに写し直さない。題は `SWE <課題の Key> <名>: <短い題>`。メンバーを起こす所は `roster assign` と同じ関数（`cli/src/commands/launch.ts` の `launch`）を通るので、hook・色・castlist への知らせは同じ |
 | `roster seat brief <名> --brief <依頼書の URL> [--note <一言>] [--supersede\|--after]` | Tech Lead メンバー | 居る repo のメンバーに、次の依頼書を送る（【brief】）。済んでいない前の依頼書があれば止まり、`--supersede`（取り消す）か `--after`（済ませてから）で進む。TPM メンバーの続きの `roster assign` と同じ検査と数え |
 | `roster seat notify <名> <本文> [--reply-to <id>\|--no-reply]` | Tech Lead メンバー | repo のメンバーに、知らせ・問いへの答えを送る（【notify】。返事の先は、上の「[返事の先](#返事の先)」） |
@@ -427,7 +427,7 @@ Tech Lead メンバー（役割 `tech-lead`。題は `Lead <課題の Key>: <短
 | `roster seat close <名>` | Tech Lead メンバー | 自分の課題の repo のメンバーを閉じ、名簿から消す。居場所の無いメンバーか、片付けの終わり（【end】）を送ったメンバーだけ（起こし直して、まだ名乗っていないメンバーは、前の回のメンバーの【end】では閉じない）。その repo のメンバーに付いた Staff Engineer メンバーが残っていれば、一緒に閉じる |
 | `roster ask lead <問い> --waiting-for <何を>` | repo のメンバー | Tech Lead メンバーに問いを送り（【ask-lead】）、状態を `回答待ち(Lead)` にする。repo のメンバーでないメンバーからは断る |
 
-- **断る物**（`roster seat add`）: Tech Lead メンバーでない Claude Code の session・名の形（英小文字・数字・`-`）・名 `staff`（Staff Engineer メンバーの Key とぶつかる）・もう居るメンバー・上限が渡されていない時・上限を超える分。上限は、今の名簿に居る repo のメンバーで数える（落ちたメンバーを同じ名で起こし直すのは数えない）。
+- **断る物**（`roster seat add`）: Tech Lead メンバーでない Claude Code の session・名の形（英小文字・数字・`-`）・名 `staff`（Staff Engineer メンバーの Key とぶつかる）・もう居るメンバー・上限（名簿の `seats`、無ければ 5。古い値が 5 を超えていても 5）を超える分。上限は、今の名簿に居る repo のメンバーで数える（落ちたメンバーを同じ名で起こし直すのは数えない）。
 - **TPM メンバーの命令**: `roster assign` と `roster dismiss` は、repo のメンバーを断る（名簿の行に親の課題があり、Staff Engineer メンバーでない行。Key の形では見ないので、点を含む課題の Key は今までどおり振れる）。`roster close <課題の Key>` は、残った repo のメンバーも一緒に閉じる。`roster roles` は、居場所の無い repo のメンバーに、Tech Lead メンバーの命令（`roster seat add`・`roster seat close`）を案内する（repo のメンバーを親の課題にまとめて出す並べ替えは、していない。名簿は Key の順なので、親の課題の次に並ぶ）。`roster assign` は、動いているメンバーと違う `--role` を受けると止まる（名簿は Key 1 つに 1 行なので、役割を替えたつもりの依頼書が今のメンバーに届く。役割を替えるなら、`roster dismiss <Key> --handover` → 【end】 → `roster close <Key>` の後に振る）。
 - **名乗り**: repo のメンバーの `roster hello` は、課題の Key（親の課題）・名簿の Key・Tech Lead メンバーの題を返す。ページは、親の課題の folder に置かれる。
 - **上へ送る先**: repo のメンバーの【done】【merged】【doc-fix】【end】は、TPM メンバーでなく、親の課題の Tech Lead メンバーへ届く（`cli/src/commands/messages.ts` の `bossOf`。送る関数・2 度送りの検査・箱へ置けるかの検査の 3 か所が、これで宛先を引く）。Tech Lead メンバーが無ければ、送らず・記録も書かずに止まり、`roster ask tpm` を案内する。【incident】【ask-devops】【ask-tpm】は、repo のメンバーからも TPM メンバーへ届く。【done】の後の状態は `回答待ち(Lead): 次の依頼`、【end】の後は `回答待ち(Lead): メンバーを閉じる`。

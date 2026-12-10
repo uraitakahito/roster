@@ -48,13 +48,13 @@ roster hello
    - 互いに依らない組が 2 つ以上ある。
    - その組のどれもが、PR 3 本以上の見込み（小さい組は、メンバーを起こす手間の方が大きい）。
    - repo の境の取り決め（下の 3）が、始める前に固められる。
-3. **メンバーの数と名**: 起こす repo のメンバーの数（上限）と、メンバーごとの名（受け持つ repo の名など。英小文字・数字・`-`）・folder・受け持ち。メンバーを増やすと、使うトークンが増える（メンバーごとに、始めの読みが要る）ことも書く。
+3. **メンバーの数と名**: 起こす repo のメンバーの数（5 人まで）とその訳と、メンバーごとの名（受け持つ repo の名など。英小文字・数字・`-`）・folder・受け持ち。メンバーを増やすと、使うトークンが増える（メンバーごとに、始めの読みが要る）ことも書く。
 4. **順**: 境の取り決め → メンバーを起こす → repo ごとの実装 → repo をまたぐ合わせ。merge の順（呼ばれる側の repo から）。
 5. **段ごとの試験と戻し方**。
 
 - 計画と repo のメンバーへの依頼書に、workflow を手で起こす手（`gh workflow run`）を書く前に、その workflow の `runs-on` と、動いている runner を見る（`${CLAUDE_SKILL_DIR}/../software-engineer/SKILL.md` の 2）。合う runner が無ければ、書かない。
 - 計画を置く前に、Staff Engineer メンバーにレビューを頼む（`roster ask review --url <計画の URL>`。あなた自身の計画と PR は、Staff Engineer メンバーが見る）。
-- **メンバーの数は Product Manager が決める。**計画の【done】の「決めてほしいこと」にメンバーの数を書き、確認のページ（protocol.md の「Product Manager に確かめる」）で送る。通ったら、TPM メンバーが続きの依頼書で上限を渡す（`roster assign <Key> --role tech-lead --brief <実装の依頼書の URL> --seats <数>`）。上限が渡る前の `roster seat add` は、命令が断る。
+- **メンバーの数は、あなたが決める（5 人まで）。**計画に数と訳を書き、計画の【done】の要点に「メンバーの数: N」と書く（TPM メンバーが Product Manager に知らせる）。メンバーの数のための確認は送らない（分けるか・範囲など、ほかに Product Manager に決めてほしいことがあれば、今までどおり確認のページ（protocol.md の「Product Manager に確かめる」）で送る）。上限は命令が守り、6 人目の `roster seat add` を断る。TPM メンバーが `--seats` で上限を下げていれば、その数まで（増やしたければ `roster ask tpm`）。
 
 ### 分けない時
 

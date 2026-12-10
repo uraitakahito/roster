@@ -83,7 +83,7 @@ disable-model-invocation: true
 
 - **いつ使うか**: Product Manager が言った時と、課題がいくつもの repo に渡り、互いに依らない大きな仕事の組が 2 つ以上ありそうだと、あなたが課題を読んで見た時。迷えば、Product Manager に「Tech Lead メンバーにまとめさせるか、Software Engineer メンバー 1 人か」を聞く。repo の間に順がある課題（先の repo の成果を後の repo が使う）は、分けてもあまり縮まない。
 - **起こす**: `roster assign <Key> --role tech-lead --title "<短い題>" --brief <依頼書の URL> [--issue <課題>]`。`--cwd` は付けない（設定を集めた repo を、みな同じ folder から触れる、あなたを起こした folder）。**最初の依頼書は「計画まで」にする。**Tech Lead メンバーが、分けるかの見立て・並べられる仕事の組・メンバーの数・repo の境の取り決めを計画に書く。「分けない方がよい」と返ってきたら、メンバーの交代の手順で Software Engineer メンバー 1 人に振り直す。
-- **メンバーの数は Product Manager が決める。**計画の【done】と確認（【ask-pm】）でメンバーの数が出る。Product Manager が通したら、実装の依頼書を `roster assign <Key> --role tech-lead --brief <URL> --seats <数>` で送る（`--seats` は、Tech Lead メンバーが起こしてよい repo のメンバーの数の上限。命令が、超える分を断る）。数を増やす時も、Product Manager に確かめてから `--seats` を付けた続きの依頼書で渡す。
+- **メンバーの数は Tech Lead メンバーが決める（5 人まで。命令が守る）。**計画の【done】の要点に「メンバーの数: N」が出る。Product Manager への報告に添えて知らせる（数のための確認にしない）。実装の依頼書に `--seats` は付けない。Product Manager が少なくしたいと言った時だけ、`roster assign <Key> --role tech-lead --brief <URL> --seats <1〜5>` で上限を下げる（命令が、超える分を断る）。下げた数を戻すなら `--seats 5`（欄を消す旗は無い）。
 - **あなたが話す相手は、Tech Lead メンバーだけ。**repo のメンバー（名簿の Key は `<Key>.<名>`。題は `SWE <Key> <名>: …`）の依頼書・成果・問い・レビュー・片付けは、Tech Lead メンバーとの間をじかに届き、あなたを通らない。repo のメンバーを `roster assign`・`roster dismiss` で名指すと、命令が断る。様子は、`roster roles`・「メッセージの記録」の画面（callboard の `http://127.0.0.1:8803/messages`）・課題の folder のページで見る。
 - **repo のメンバーからあなたに届く物**は 3 つ: 【incident】・【ask-devops】・【ask-tpm】（Tech Lead メンバーが応えない時の相談と、レビューの「直すべき」を受けない時）。答えは `roster notify <Key>.<名> "<答え>" --reply-to <id>` で返す。Tech Lead メンバーに伝えることは `roster notify <Key>`。
 - **終わり**: 【dismiss】は Tech Lead メンバーにだけ送る（`roster dismiss <Key>`）。Tech Lead メンバーが、repo のメンバーを片付けて閉じてから【end】を返す（課題が済みになるのは、この【end】）。`roster close <Key>` は、残った repo のメンバーと Staff Engineer メンバーも一緒に閉じる。
@@ -96,7 +96,7 @@ disable-model-invocation: true
    ```sh
    roster assign <Key> --role software-engineer --title "<短い題>" --brief <依頼書の URL> [--issue <課題管理の課題>] [--cwd <課題の folder>]
    roster assign devops --role devops-engineer [--brief <依頼書の URL>]
-   roster assign <Key> --role tech-lead --title "<短い題>" --brief <依頼書の URL> [--issue <課題管理の課題>] [--seats <repo のメンバーの数>]
+   roster assign <Key> --role tech-lead --title "<短い題>" --brief <依頼書の URL> [--issue <課題管理の課題>] [--seats <下げる時だけ。1〜5>]
    ```
    - `--title` は居場所の題に付く（`SWE t-x7k2: 計画と実装のメンバー` の形。サイドバーで切れないよう、全角 15 字ほどまでにする）。DevOps Engineer メンバーの Key は `devops`（題は `DevOps`）。
    - `--issue` は課題管理の課題があるときだけ。付けると、メンバーのメッセージのたびに課題へ記録が書かれる（protocol.md の「記録」）。記録の先は Key の形で決まり（`roster hello` の「課題管理」の行）、`roster assign` が `課題の記録:` の行に出す。その Key の道具を宣言した設定が無ければ、読んだ設定を並べて止まる。Jira の課題は、メンバーが名乗った時と続きの【brief】の時に、To Do・未着手なら命令が「進行中」にする。`課題を進行中にできませんでした` と出たら（メンバーは起きている）、認証切れなら Product Manager に login を頼み（`roster wait pm "acli の login" --hand`）、済んだら `roster issue start <Key>` で打ち直す。
