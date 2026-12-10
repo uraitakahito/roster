@@ -1,4 +1,4 @@
-// この repo で TPM 担当を起こしたときの設定（書き方は docs-site の設定のページ）。書いていない欄は既定のまま。
+// この repo で TPM メンバーを起こしたときの設定（書き方は docs-site の設定のページ）。書いていない欄は既定のまま。
 {
   // 課題の記録は Jira（acli が login している site。今は future-gadget-laboratory.atlassian.net の AI）に書く。
   "tracker": "jira",
@@ -68,8 +68,8 @@
         "container v rm pagetray-data*",
       ],
     },
-    // メッセージキュー（NATS JetStream の container と、預かった物を置く volume）。担当どうしのメッセージを預かって配る。
-    // 止めると担当はメッセージを送れず、volume を消すと、届いていないメッセージと記録が消える。
+    // メッセージキュー（NATS JetStream の container と、預かった物を置く volume）。メンバーどうしのメッセージを預かって配る。
+    // 止めるとメンバーはメッセージを送れず、volume を消すと、届いていないメッセージと記録が消える。
     // 起こし方は docs-site の運用のページの「メッセージキュー（NATS）」。volume は roster-nats-data。項目の書き方は pagetray と同じ。
     "nats": {
       "guard": "tpm",
@@ -89,8 +89,8 @@
       ],
     },
     // 手元で image を build する builder（Apple Container の container build が使う container。名は buildkit）。
-    // roster を動かす機械に 1 つで、並べて動く担当がみな使う。止める・消す・作り直すと、ほかの担当の build が途中で落ちる。
-    // container build は builder が止まっていれば自分で起こすので、担当は builder start を打たない（CPU・メモリなどの旗を付けた start は、
+    // roster を動かす機械に 1 つで、並べて動くメンバーがみな使う。止める・消す・作り直すと、ほかのメンバーの build が途中で落ちる。
+    // container build は builder が止まっていれば自分で起こすので、メンバーは builder start を打たない（CPU・メモリなどの旗を付けた start は、
     // 動いている builder を止めて作り直す）。container build と container builder status は止めない（どの match も含まない）。
     // build に -c・-m・--ssh・--dns を付けても作り直すが、字 1 つでは止められないので、docs-site の運用のページに書く。
     "builder": {
@@ -107,7 +107,7 @@
         "container rm buildkit",
       ],
     },
-    // レビューの担当が試験と build を流す、使い捨ての container と、その専用の network（t-n4j9 の段 3。roster review run・serve が名を字で書いて打つ）。
+    // レビューのメンバーが試験と build を流す、使い捨ての container と、その専用の network（t-n4j9 の段 3。roster review run・serve が名を字で書いて打つ）。
     // 名の頭は roster-review（container は roster-review-<Key>-<run|serve>-<時刻>、network は roster-review、image は roster-review-<node|rust>:<hash>）。
     // 自分の課題の使い捨ての物なので、手続きは自由（Product Manager が 2026-11-28 に通した）。消すのは名を書いて 1 つずつ（prune・--all は使わない）。
     "review": {

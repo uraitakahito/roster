@@ -15,12 +15,12 @@
     {
       "id": "prog",
       "type": "backend",
-      "label": "TPM 担当"
+      "label": "TPM メンバー"
     },
     {
       "id": "se",
       "type": "external",
-      "label": "Software Engineer 担当"
+      "label": "Software Engineer"
     }
   ],
   "segments": [
@@ -47,7 +47,7 @@
     {
       "from": 755,
       "to": 778,
-      "label": "TPM 担当: 聞かずに片付けると決める"
+      "label": "TPM メンバー: 聞かずに片付けると決める"
     }
   ],
   "messages": [
@@ -128,7 +128,7 @@
       "to": "pm",
       "y": 920,
       "label": "報告する（聞かずに片付けたなら、そう添える）",
-      "note": "その後に、TPM 担当が roster close で担当の居場所を閉じる"
+      "note": "その後に、TPM メンバーが roster close でメンバーの居場所を閉じる"
     }
   ],
   "activations": [],

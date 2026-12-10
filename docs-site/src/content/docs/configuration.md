@@ -1,27 +1,27 @@
 ---
 title: 設定
-description: 使う側の project に置く .claude/roles/config.jsonc（課題管理・連携・インフラの環境・担当の既定・アクターの台帳。直下の folder の設定も合わせる）、model などの既定を人ごとに決める環境変数、ページの置き場の環境変数、Dependabot の skill の設定
+description: 使う側の project に置く .claude/roles/config.jsonc（課題管理・連携・インフラの環境・メンバーの既定・セッションの台帳。直下の folder の設定も合わせる）、model などの既定を人ごとに決める環境変数、ページの置き場の環境変数、Dependabot の skill の設定
 ---
 
 ## `.claude/roles/config.jsonc`（任意）
 
-TPM 担当を起こした folder（project）に置くと、道具の選び方・追加の skill セット・起こす担当の既定を替えられる。`roster` の命令が読む。project の直下の folder にも設定があれば、集めて 1 つに合わせる（下の「[直下の folder の設定](#直下の-folder-の設定)」）。JSONC（`//`・`/* */` のコメントと、`}`・`]` の前の末尾のカンマを許す JSON）で書く。
+TPM メンバーを起こした folder（project）に置くと、道具の選び方・追加の skill セット・起こすメンバーの既定を替えられる。`roster` の命令が読む。project の直下の folder にも設定があれば、集めて 1 つに合わせる（下の「[直下の folder の設定](#直下の-folder-の設定)」）。JSONC（`//`・`/* */` のコメントと、`}`・`]` の前の末尾のカンマを許す JSON）で書く。
 
 古い名前の `.claude/roles/config.json` があると、`roster` の命令はそれを読まずに止まる。`config.jsonc` が無ければ名前を替える `mv` を出す（中身はそのまま JSONC として読めるので、名前を替えるだけで移せる）。両方あれば、`config.json` を消すよう言う（要る中身は先に `config.jsonc` へ移す）。
 
 | 欄 | 中身 | 無いとき |
 |---|---|---|
 | `tracker` | 課題管理の道具。`jira`（acli）・`github`（その folder の repo の Issue。gh）・`none` | `none`（課題に記録を書かない） |
-| `transport` | 連携の道具（担当の居場所を作り、題と状態を見せる。メッセージは運ばない）。`cmux`（`file` は試験用） | `cmux` |
-| `messages` | 担当どうしのメッセージを配る道。書けるのは `nats`（NATS JetStream）だけで、書いても書かなくても同じ（下の「[メッセージを配る道](#メッセージを配る道)」）。前の版の `cmux` は誤りで止まる | `nats`（いつも NATS で配る） |
+| `transport` | 連携の道具（メンバーの居場所を作り、題と状態を見せる。メッセージは運ばない）。`cmux`（`file` は試験用） | `cmux` |
+| `messages` | メンバーどうしのメッセージを配る道。書けるのは `nats`（NATS JetStream）だけで、書いても書かなくても同じ（下の「[メッセージを配る道](#メッセージを配る道)」）。前の版の `cmux` は誤りで止まる | `nats`（いつも NATS で配る） |
 | `infra` | インフラの環境の宣言。環境の名前（英小文字・数字・`-`）ごとに `guard`（手続き）と `match`（その環境に触る命令の語の並びの配列。語の末尾の `*` は前方一致）。任意で `start`（機械を起こし直した後に `roster setup` が起こす container の名の配列。書いた順に起こす。起こすのは、`container start <名>` が guard でその環境に当たる名だけ。当て方は guard と同じで、`container start <名>` の項・前方一致の項（`container start app*`）のほか、`--name <名>` の項でも当たる（guard は名を宣言した container を、どの動詞でも守る）。当たらない名は、`roster setup` が行に注を出して起こさない）、`healthz`（`start` の物を起こした後に確かめる URL。`http://127.0.0.1:<port>` か `http://localhost:<port>` に、path・`?`・`#` を続けた物。port は 1〜65535。`start` と一緒にだけ）、`version`（`{ "container": "<start の名>", "docs": "<版を上げる頁の https の URL>" }`。`roster setup` が、その container の版と、宣言した repo の本体の `vX.Y.Z` の tag の最も新しい物を比べ、古ければ注を出す。`start` と一緒にだけ）。[運用の段 8](/operations/#設定が宣言した-container段-8) | 宣言なし（guard は環境を見ない） |
-| `mcp` | 担当に渡す MCP の server。名（英小文字・数字・`-`）ごとに `url`・`headersHelper`・`deny`・`doc`（下の「[担当に渡す MCP の server](#担当に渡す-mcp-の-servermcp)」） | 渡さない |
+| `mcp` | メンバーに渡す MCP の server。名（英小文字・数字・`-`）ごとに `url`・`headersHelper`・`deny`・`doc`（下の「[メンバーに渡す MCP の server](#メンバーに渡す-mcp-の-servermcp)」） | 渡さない |
 | `skill-sets` | core のほかに加える、追加の skill セットの名前の配列 | core だけ |
 | `folders` | 設定を集める folder（project の folder からの path）の配列。書くと、直下を探さずに書いた folder だけを集める。`[]` なら集めない | 直下の folder のうち、設定がある物を全部集める |
 | `push` | `roster push` が push の前に流す確かめの一覧（`checks`）。repo の設定に書き、push する commit の物を読む（下の「[push の前の確かめ](#push-の前の確かめpush)」） | `roster push` は断る（`--no-checks "<訳>"` を付けた時だけ確かめ無しで push） |
-| `castlist` | アクターの台帳（castlist）の URL（`http://127.0.0.1:<port>` か `http://localhost:<port>`）。project の folder の設定だけが効く（下の「[アクターの台帳（castlist）](#アクターの台帳castlist任意)」） | castlist に何も送らない |
+| `castlist` | セッションの台帳（castlist）の URL（`http://127.0.0.1:<port>` か `http://localhost:<port>`）。project の folder の設定だけが効く（下の「[セッションの台帳（castlist）](#セッションの台帳castlist任意)」） | castlist に何も送らない |
 | `four-keys` | 開発の Four Keys（four-keys）の URL（同じ形）。project の folder の設定だけが効く（下の「[開発の Four Keys（four-keys）](#開発の-four-keysfour-keys任意)」） | 起こし直しを送らない |
-| `software-engineer`・`tech-lead`・`devops-engineer`・`staff-engineer`・`auditor` | 起こす担当の `model`・`effort`・`permissionMode`・`compactWindow`（自動の圧縮の窓。200000 以上の整数を、字か数で書く。下の「[model などの既定の環境変数](#model-などの既定の環境変数任意)」） | [環境変数](#model-などの既定の環境変数任意)、それも無ければ既定（Software Engineer 担当と Tech Lead 担当は Opus 5.5・medium、DevOps Engineer 担当は Opus 5.5・low、Staff Engineer 担当は Opus 5.5・high、Auditor は Fable 5.2・high、どれも `bypassPermissions`。`compactWindow` はどの担当も空で、窓を渡さない） |
+| `software-engineer`・`tech-lead`・`devops-engineer`・`staff-engineer`・`auditor` | 起こすメンバーの `model`・`effort`・`permissionMode`・`compactWindow`（自動の圧縮の窓。200000 以上の整数を、字か数で書く。下の「[model などの既定の環境変数](#model-などの既定の環境変数任意)」） | [環境変数](#model-などの既定の環境変数任意)、それも無ければ既定（Software Engineer メンバーと Tech Lead メンバーは Opus 5.5・medium、DevOps Engineer メンバーは Opus 5.5・low、Staff Engineer メンバーは Opus 5.5・high、Auditor は Fable 5.2・high、どれも `bypassPermissions`。`compactWindow` はどのメンバーも空で、窓を渡さない） |
 
 ```jsonc
 {
@@ -68,7 +68,7 @@ TPM 担当を起こした folder（project）に置くと、道具の選び方�
 
 ### 直下の folder の設定
 
-いくつもの repo を置いた上の folder で TPM 担当を起こし、1 つの課題で下の repo をまたいで触るときのための決まり。`roster` の命令は、project の folder の設定に加えて、その**直下の folder** の `.claude/roles/config.jsonc` を集め、1 つに合わせて使う。TPM 担当も、起こした担当も、guard も、合わせた設定を使う。repo ごとの設定は、その repo で直に起こしたときと同じ file がそのまま効く。
+いくつもの repo を置いた上の folder で TPM メンバーを起こし、1 つの課題で下の repo をまたいで触るときのための決まり。`roster` の命令は、project の folder の設定に加えて、その**直下の folder** の `.claude/roles/config.jsonc` を集め、1 つに合わせて使う。TPM メンバーも、起こしたメンバーも、guard も、合わせた設定を使う。repo ごとの設定は、その repo で直に起こしたときと同じ file がそのまま効く。
 
 ```text
 ai/                               ← ここで roster start（設定は任意）
@@ -79,26 +79,26 @@ ai/                               ← ここで roster start（設定は任意�
 
 集めるのは直下の 1 段だけで、名前の順に読む。`.` で始まる folder と `node_modules` は見ない。project の folder の設定に `folders` を書くと、探さずに書いた folder だけを集める（深い folder も、`../authzdesk` のように project の folder の外の folder も書ける）。直下の folder の設定に書いた `folders` は読まない。直下に設定のある folder が無ければ、project の folder の設定だけが効く。
 
-`folders` に書いた folder に設定（`.claude/roles/config.jsonc`）がまだ無い時は、止めずに「宣言なし」として読み飛ばす（設定を入れる前に書いても、みなの担当の guard を止めない。t-3sew・監査 3 の R17）。読み飛ばした folder は、`roster hello`（TPM 担当と担当）・`roster start`・`roster infra list` の頭の警告と、状態の folder の `guard.jsonl` の 1 行（初めて見た時だけ。`kind: "folder-skipped"`）に出る。次の時は、今までどおり止まる（どの命令も、guard も「guard が命令を見られません」で止める）:
+`folders` に書いた folder に設定（`.claude/roles/config.jsonc`）がまだ無い時は、止めずに「宣言なし」として読み飛ばす（設定を入れる前に書いても、みなのメンバーの guard を止めない。t-3sew・監査 3 の R17）。読み飛ばした folder は、`roster hello`（TPM メンバーとメンバー）・`roster start`・`roster infra list` の頭の警告と、状態の folder の `guard.jsonl` の 1 行（初めて見た時だけ。`kind: "folder-skipped"`）に出る。次の時は、今までどおり止まる（どの命令も、guard も「guard が命令を見られません」で止める）:
 
 - project の folder 自身の設定が壊れている（JSONC の誤り・欄の値の誤り・`folders` が配列でない）。
 - `folders` に書いた folder の設定が、在って壊れている。古い名前の `config.json` だけがある。
-- **前に設定を読めた folder の設定が消えた**（その repo の checkout で別の branch に替えた など）。黙って読み飛ばすと、その folder の宣言した infra の手続きと mcp の protect が、動いている担当の guard から外れるため。設定を戻すか、`folders` から外す（外せば、読めた folder の控えからも外れる。`folders` の欄ごと消せば、控えも消える）。読めた folder の控えは、状態の folder の `config-folders.jsonc`（名は project の folder からの整えた path で持つので、`web`・`./web`・`web/` は同じ）。控えが読めない・形が違う・書けない時は止めず、無い時と同じに扱って書き直す（控えの誤りで、みなの担当を止めない）。
+- **前に設定を読めた folder の設定が消えた**（その repo の checkout で別の branch に替えた など）。黙って読み飛ばすと、その folder の宣言した infra の手続きと mcp の protect が、動いているメンバーの guard から外れるため。設定を戻すか、`folders` から外す（外せば、読めた folder の控えからも外れる。`folders` の欄ごと消せば、控えも消える）。読めた folder の控えは、状態の folder の `config-folders.jsonc`（名は project の folder からの整えた path で持つので、`web`・`./web`・`web/` は同じ）。控えが読めない・形が違う・書けない時は止めず、無い時と同じに扱って書き直す（控えの誤りで、みなのメンバーを止めない）。
 
 | 欄 | 合わせ方 |
 |---|---|
 | `tracker` | 道具ごとに、宣言した設定を覚える（`none` は足さない）。記録を書く先は、課題の Key の形で選ぶ（下の「[課題の Key](#課題の-key)」）。`gh-12` の記録は、`github` を宣言した folder の repo の Issue に書く（`gh` をその folder で打つ）。`github` を宣言した設定が 2 つ以上あると、`gh-` の Key がどの repo の Issue かが決まらないので止まる（`folders` で 1 つに絞る） |
 | `infra` | 環境の名前ごとに合わせる。同じ名前がいくつもの設定にあれば、`match` は足し、`guard` は厳しい方（厳しい順に pm-only・pm・tpm・free）にする。`start` は集めた順に足して重ねを除き、`healthz` と `version` は先に書いた物を使う（`version` の tag は、それを書いた設定の folder の repo から読む）。どこで打った命令にも効く。`roster infra list` と guard が止めた文に、宣言した設定が出る |
 | `mcp` | 名ごとに合わせる。同じ名は `deny` を足し（止める方へ寄せる）、`url`・`headersHelper` が違えば止まる。`headersHelper` と `doc` は、宣言した設定の repo の root からの path なので、別の repo の同じ path は違う file になる |
-| `skill-sets` | 全部を足す（project の folder が先、次に直下の folder を名前の順。重なりは除く）。TPM 担当（`roster start`）にも、起こす担当にも効く |
-| `software-engineer`・`tech-lead`・`devops-engineer`・`staff-engineer`・`auditor` | 合わせない。**担当を起こす folder**（`roster assign --cwd`）の設定 > project の folder の設定 の順に、欄ごとに先に値がある物を使う。Auditor は project の folder で起きるので、project の folder の設定だけ。`--cwd` の folder が別の project でも、効くのはこの欄だけで、ページ・台帳・記録は起こした TPM 担当の project に入る（[運用の「project の境」](/operations/#ほかの-project-で使う)） |
+| `skill-sets` | 全部を足す（project の folder が先、次に直下の folder を名前の順。重なりは除く）。TPM メンバー（`roster start`）にも、起こすメンバーにも効く |
+| `software-engineer`・`tech-lead`・`devops-engineer`・`staff-engineer`・`auditor` | 合わせない。**メンバーを起こす folder**（`roster assign --cwd`）の設定 > project の folder の設定 の順に、欄ごとに先に値がある物を使う。Auditor は project の folder で起きるので、project の folder の設定だけ。`--cwd` の folder が別の project でも、効くのはこの欄だけで、ページ・台帳・記録は起こした TPM メンバーの project に入る（[運用の「project の境」](/operations/#ほかの-project-で使う)） |
 | `transport` | project の folder の設定だけ（直下の folder の値は読まない） |
 | `messages` | project の folder の設定だけ（直下の folder の値は読まない） |
 
-どの値がどの設定から来たかは、TPM 担当の `roster hello` が出す。上の図の folder で起こすと、次のように出る（直下に設定のある folder が無ければ、`設定: <file>` と `課題管理: …・連携: …` の 2 行。設定の file が無いための値には「（既定）」が付く）。
+どの値がどの設定から来たかは、TPM メンバーの `roster hello` が出す。上の図の folder で起こすと、次のように出る（直下に設定のある folder が無ければ、`設定: <file>` と `課題管理: …・連携: …` の 2 行。設定の file が無いための値には「（既定）」が付く）。
 
 ```text
-TPM 担当の宛先: workspace:1
+TPM メンバーの宛先: workspace:1
 設定（この folder と直下の folder を合わせた物）:
 - この folder  /path/to/ai/.claude/roles/config.jsonc（無い）
 - roster  課題管理: jira・infra: pagetray
@@ -106,14 +106,14 @@ TPM 担当の宛先: workspace:1
 課題管理: Jira の Key（AI-12 の形）→ jira（roster）／gh- の Key → github（web）／t- の Key → 記録しない
 連携: cmux（既定）
 infra: pagetray（roster）（手続きは roster infra list）
-名簿: 担当はいない
+名簿: メンバーはいない
 ```
 
-`roster assign` は、担当を起こした folder（`folder:`）と、`--issue` を付けたときの記録の先（`課題の記録: jira（roster の設定）`）を出す。下の repo をいくつも触る課題の担当は、`--cwd` を付けずに project の folder で起こす（設定を集めた repo を、みな同じ folder から触れる）。`folders` で project の folder の外の repo（`../authzdesk` など）を集めた時は、その repo も、その worktree の置き場（repo の決まりが無ければ `<repo の親>/<repo の名>-worktrees`。`../authzdesk` なら `../authzdesk-worktrees`）も、project の folder の外にある。担当は、外の repo を絶対の path で触る（起こした folder の下に無いので、その repo の `CLAUDE.md` は自動では読み込まれない。担当の skill は、触る repo ごとに自分で読む決まり）。
+`roster assign` は、メンバーを起こした folder（`folder:`）と、`--issue` を付けたときの記録の先（`課題の記録: jira（roster の設定）`）を出す。下の repo をいくつも触る課題のメンバーは、`--cwd` を付けずに project の folder で起こす（設定を集めた repo を、みな同じ folder から触れる）。`folders` で project の folder の外の repo（`../authzdesk` など）を集めた時は、その repo も、その worktree の置き場（repo の決まりが無ければ `<repo の親>/<repo の名>-worktrees`。`../authzdesk` なら `../authzdesk-worktrees`）も、project の folder の外にある。メンバーは、外の repo を絶対の path で触る（起こした folder の下に無いので、その repo の `CLAUDE.md` は自動では読み込まれない。メンバーの skill は、触る repo ごとに自分で読む決まり）。
 
-設定のどれか 1 つでも読めない（JSONC の誤り・欄の誤り）と、`roster` の命令は誤りのある file を名指して止まる。guard も「命令を見られない」として、その project の担当の shell の命令をすべて止める（守りを素通りさせないため）。集めた repo（直下の folder か、`folders` に書いた folder）の設定を書き替えたら、`roster start -v <folder>` で読めることを確かめる（読んだ設定の file が `config` の行に並ぶ）。
+設定のどれか 1 つでも読めない（JSONC の誤り・欄の誤り）と、`roster` の命令は誤りのある file を名指して止まる。guard も「命令を見られない」として、その project のメンバーの shell の命令をすべて止める（守りを素通りさせないため）。集めた repo（直下の folder か、`folders` に書いた folder）の設定を書き替えたら、`roster start -v <folder>` で読めることを確かめる（読んだ設定の file が `config` の行に並ぶ）。
 
-上の folder で起こした担当には、下の repo の `.claude/settings.json`（hook・権限）は効かない（Claude Code は、起こした folder の settings だけを読む）。
+上の folder で起こしたメンバーには、下の repo の `.claude/settings.json`（hook・権限）は効かない（Claude Code は、起こした folder の settings だけを読む）。
 
 ### 課題の Key
 
@@ -125,30 +125,30 @@ infra: pagetray（roster）（手続きは roster infra list）
 
 記録を書く先は Key の形で決まる: `AI-12` の形は、`jira` を宣言した設定が（project の folder か直下の folder に）1 つでもあれば Jira。`gh-12` の形は、`github` を宣言した設定の folder の repo。宣言した設定が無い道具の Key に `roster assign --issue` を付けると、読んだ設定を並べて止まる。
 
-課題の中身（題・状態・本文・コメント）は、どの担当も `roster issue view <Key>` で読む。読むだけで記録を書かないので、`tracker` によらず Key の形で道具を選ぶ（どの設定も宣言していない道具の Key でも、`AI-12` は acli、`gh-12` は gh で読む。`github` を宣言した設定が無ければ、`gh` は project の folder で打つ）。`roster hello` は、担当の Key が読める形なら `課題の中身: roster issue view <Key>` の行を返す。
+課題の中身（題・状態・本文・コメント）は、どのメンバーも `roster issue view <Key>` で読む。読むだけで記録を書かないので、`tracker` によらず Key の形で道具を選ぶ（どの設定も宣言していない道具の Key でも、`AI-12` は acli、`gh-12` は gh で読む。`github` を宣言した設定が無ければ、`gh` は project の folder で打つ）。`roster hello` は、メンバーの Key が読める形なら `課題の中身: roster issue view <Key>` の行を返す。
 
-`roster assign` は、Key（`--issue` があればそれ）が読める形なら、振るたびに課題を読んで写しのページ（`<Key>/issue-<番号>.html`）を置き、URL を名簿に書いて、担当の `roster hello` と【brief】に `課題の写し: <URL>` として渡す。読めなければ担当を起こさずに止まる。`--no-issue-copy "<訳>"` を付けると写しを作らずに振り、訳を担当に渡す。
+`roster assign` は、Key（`--issue` があればそれ）が読める形なら、振るたびに課題を読んで写しのページ（`<Key>/issue-<番号>.html`）を置き、URL を名簿に書いて、メンバーの `roster hello` と【brief】に `課題の写し: <URL>` として渡す。読めなければメンバーを起こさずに止まる。`--no-issue-copy "<訳>"` を付けると写しを作らずに振り、訳をメンバーに渡す。
 
-`roster assign --issue` は、起こした担当が名乗った後（名乗らずに止まったら替えない。`--wait 0` なら起こした後）と、動いている担当に続きの【brief】を送った後に、課題を進行中にする。進行中・完了の課題は替えない（済んだ課題を開け直さない）。替えられなかった時（遷移が無い・認証が切れた）は、担当を起こす・依頼書を送るのは止めずに `課題を進行中にできませんでした` の 1 行を出す。打ち直しと揃えは、TPM 担当の `roster issue start <Key>…`（`--active` で、名簿で【dismiss】を受けていない担当の課題をみな。`--dry-run` で、替えずに替わる課題を並べる）。替えた事は `tracker.jsonl` に `op: "start"` で残る。
+`roster assign --issue` は、起こしたメンバーが名乗った後（名乗らずに止まったら替えない。`--wait 0` なら起こした後）と、動いているメンバーに続きの【brief】を送った後に、課題を進行中にする。進行中・完了の課題は替えない（済んだ課題を開け直さない）。替えられなかった時（遷移が無い・認証が切れた）は、メンバーを起こす・依頼書を送るのは止めずに `課題を進行中にできませんでした` の 1 行を出す。打ち直しと揃えは、TPM メンバーの `roster issue start <Key>…`（`--active` で、名簿で【dismiss】を受けていないメンバーの課題をみな。`--dry-run` で、替えずに替わる課題を並べる）。替えた事は `tracker.jsonl` に `op: "start"` で残る。
 
-`roster report end` は、担当の課題を閉じる（担当の交代の【dismiss】と repo の担当の【end】のほかは閉じる。【dismiss】を待たずに終える Sustaining Engineer 担当も閉じる）。閉じる前に状態を読み、もう済んだ課題（Jira の状態の種類が done・GitHub の closed）は替えない。閉じられなかった時（認証が切れた・遷移が無い・状態の名が `完了` でない・道具が応えない）も、結果のコメントは書いたまま止まらずに【end】を送り、本文の終わりに `課題を閉じられなかった: <Key>（<訳>）` と打ち直し方を足す（止めると【end】が届かず、担当が打ち直すと結果のコメントが 2 件になるため）。訳は 300 字で切る（全文は `tracker.jsonl` の `error`）。足した【end】も、30 秒の内の 2 度目は同じ物と見て止める。打ち直しは、TPM 担当の `roster issue close <Key>…`（名指した課題を閉じ、1 件ずつ `課題を閉じた`・`課題はもう済んでいた`・`課題を閉じられませんでした` の行を出す。何度打っても同じ結果になる）。閉じた事・閉じられなかった事は `tracker.jsonl` に `op: "close"`（`ok`）で残る。
+`roster report end` は、メンバーの課題を閉じる（メンバーの交代の【dismiss】と repo のメンバーの【end】のほかは閉じる。【dismiss】を待たずに終える Sustaining Engineer メンバーも閉じる）。閉じる前に状態を読み、もう済んだ課題（Jira の状態の種類が done・GitHub の closed）は替えない。閉じられなかった時（認証が切れた・遷移が無い・状態の名が `完了` でない・道具が応えない）も、結果のコメントは書いたまま止まらずに【end】を送り、本文の終わりに `課題を閉じられなかった: <Key>（<訳>）` と打ち直し方を足す（止めると【end】が届かず、メンバーが打ち直すと結果のコメントが 2 件になるため）。訳は 300 字で切る（全文は `tracker.jsonl` の `error`）。足した【end】も、30 秒の内の 2 度目は同じ物と見て止める。打ち直しは、TPM メンバーの `roster issue close <Key>…`（名指した課題を閉じ、1 件ずつ `課題を閉じた`・`課題はもう済んでいた`・`課題を閉じられませんでした` の行を出す。何度打っても同じ結果になる）。閉じた事・閉じられなかった事は `tracker.jsonl` に `op: "close"`（`ok`）で残る。
 
-新しい担当を起こすとき（交代を含む）、`roster assign` は `--brief` の依頼書（置き場のページでなければ止まる）を読み、課題の概要の節 `<section id="summary">` が無いか、見出しを除いて 40 字に足りなければ、担当を起こさずに止まる。続きの【brief】と、`--brief` 無しで起こす担当（Dependabot の PR・DevOps Engineer 担当）では見ない。
+新しいメンバーを起こすとき（交代を含む）、`roster assign` は `--brief` の依頼書（置き場のページでなければ止まる）を読み、課題の概要の節 `<section id="summary">` が無いか、見出しを除いて 40 字に足りなければ、メンバーを起こさずに止まる。続きの【brief】と、`--brief` 無しで起こすメンバー（Dependabot の PR・DevOps Engineer メンバー）では見ない。
 
-課題管理の課題が無い仕事には、どの `tracker` でも `roster key` が作る `t-` と 4 文字のランダムな英数字の Key を付ける（記録は書かれない）。字は英小文字と数字で、読み違えやすい `0`・`o`・`1`・`l`・`i` は使わない。名簿の担当と、控えの folder にページがある Key（前に使った Key）とはぶつからない。`roster assign` は、名簿に無い `t-` の Key が `t-` と英小文字・数字 4 文字でなければ止める（名簿にある前の決まりの Key は、そのまま使える）。
+課題管理の課題が無い仕事には、どの `tracker` でも `roster key` が作る `t-` と 4 文字のランダムな英数字の Key を付ける（記録は書かれない）。字は英小文字と数字で、読み違えやすい `0`・`o`・`1`・`l`・`i` は使わない。名簿のメンバーと、控えの folder にページがある Key（前に使った Key）とはぶつからない。`roster assign` は、名簿に無い `t-` の Key が `t-` と英小文字・数字 4 文字でなければ止める（名簿にある前の決まりの Key は、そのまま使える）。
 
 ### 環境の手続き
 
-`guard` には手続き（その環境を変える前に要ること。変えると誰が困るかで決める）を書く。手続きを踏んでいない命令は、guard（`roster guard`）が実行の前に止める（[担当のあいだの決まり](/protocol/#guard)）。
+`guard` には手続き（その環境を変える前に要ること。変えると誰が困るかで決める）を書く。手続きを踏んでいない命令は、guard（`roster guard`）が実行の前に止める（[メンバーのあいだの決まり](/protocol/#guard)）。
 
-project の folder と、集める folder（`folders`。無ければ直下の folder）の設定のどれにも `infra` が無いと、`roster start` が警告の枠を出す（止めはしない）。宣言が無い project では、共有の環境を止める命令を guard が止めないため（ほかの project で TPM 担当を起こした時に起きる。[運用の「ほかの project で使う」](/operations/#ほかの-project-で使う)。AI-61）。
+project の folder と、集める folder（`folders`。無ければ直下の folder）の設定のどれにも `infra` が無いと、`roster start` が警告の枠を出す（止めはしない）。宣言が無い project では、共有の環境を止める命令を guard が止めないため（ほかの project で TPM メンバーを起こした時に起きる。[運用の「ほかの project で使う」](/operations/#ほかの-project-で使う)。AI-61）。
 
-| `guard` | 困る人 | 変えてよい担当 | 先に要ること |
+| `guard` | 困る人 | 変えてよいメンバー | 先に要ること |
 |---|---|---|---|
-| `free` | 自分だけ | どの担当も | 無し |
-| `tpm` | 並べて動いているほかの担当 | DevOps Engineer 担当だけ | TPM 担当に相談 |
-| `pm` | ほかの人・ほかのチーム | DevOps Engineer 担当だけ | Product Manager の承認（TPM 担当が `roster infra approve <環境> --minutes <分>` で承認を書く） |
-| `pm-only` | Product Manager が自分の手に取っておく物（起こす・止める・data を消すなど） | どの担当も打てない（TPM 担当・DevOps Engineer 担当・Auditor も。`roster infra run` も止まり、`roster infra approve` も書けない） | Product Manager が自分の terminal で直に打つ。担当は、打ってほしい 1 行を確認のページに書いて `roster ask pm` で送る |
+| `free` | 自分だけ | どのメンバーも | 無し |
+| `tpm` | 並べて動いているほかのメンバー | DevOps Engineer メンバーだけ | TPM メンバーに相談 |
+| `pm` | ほかの人・ほかのチーム | DevOps Engineer メンバーだけ | Product Manager の承認（TPM メンバーが `roster infra approve <環境> --minutes <分>` で承認を書く） |
+| `pm-only` | Product Manager が自分の手に取っておく物（起こす・止める・data を消すなど） | どのメンバーも打てない（TPM メンバー・DevOps Engineer メンバー・Auditor も。`roster infra run` も止まり、`roster infra approve` も書けない） | Product Manager が自分の terminal で直に打つ。メンバーは、打ってほしい 1 行を確認のページに書いて `roster ask pm` で送る |
 
 `match` は命令の語で当てる（`cli/src/guard.ts` の `touched`）。命令を単純な命令に分け、項目の頭が旗（`--name db`・`-v db-data*`）なら、その語の並びがどこかに続けて現れれば当たる。頭が旗でない（`aws `・`ssh staging`・`container stop db`）なら、語のどこかに頭の語があり、残りの語がその後に順に現れれば当たる（間に旗や値、`sudo -u root`・`timeout 60` のような前置きが挟まってもよい）。ただし、名を宣言しない環境（`--name`・`--name=`・`-v` の項目の無い環境）の項目は、語が続けて並ぶ時だけ当たる（頭の語の前の前置きのほか、間に挟まってよいのは旗とその値だけ。`container exec x make clean` は `container clean` に当たらない。2026-11-27 t-9tac）。`make lint deploy` のように別の語が挟まる形も止めたいなら、その形の項目を足す。語は丸ごと一致で、末尾が `*` の語だけ前方一致（`db-data*` は `db-data-v1:/data` に当たる。`*` は語の末尾にだけ書ける）。
 
@@ -181,7 +181,7 @@ container の命令の `--name`・`-v` の値に、変数（`$N`・`${N}`）・�
 
 ### push の前の確かめ（`push`）
 
-`roster push`（[運用](/operations/#push-の前の確かめroster-push)）が push の前に流す確かめを、repo ごとの `.claude/roles/config.jsonc` に書く。`roster push` は、**push する commit**（HEAD。作業の木でなく、commit した物）の設定を読む（2026-11-29 t-f73c。前は origin の既定の branch の物を読み、一覧を足す PR・新しい repo の初めの PR を断っていた）。一覧を足す・変える PR は、その PR から変えた一覧で確かめる。branch が一覧に加えた変更（消した・変えた・足した確かめ）は、`git fetch` した origin の既定の branch（`origin/HEAD`、無ければ `main`）と分かれた所（`git merge-base`）の一覧と比べて、push のたびに出し、記録（`pushes.jsonl` の `configDiff`）に残す。main の先でなく分かれた所と比べるのは、main に後から足された確かめを「消した」と読まないため（分かれた後に main が足した・中身を変えた確かめは、branch に無いか古いままなら「取り込めば流れる」と別に出す）。分かれた所が取れない・読めない branch は、origin の既定の branch の先と比べ、そう出す。push する commit に宣言が無く、origin の既定の branch に在る branch（宣言が足される前に切った branch）は、`--no-checks` も受けずに断る（取り込めば済むため）。確かめを消す・変えるのを見るのは PR のレビューで、差に消した・変えたが出たら、担当は PR の本文に差と訳を書き、依頼書に無くてもレビューを必ず頼む（`/software-engineer` の 2）。命令が中で読む物（`package.json` の scripts・lint や試験の設定・`ci/*.sh`）も、同じく branch の物を使い、PR の差分とレビューで見る。
+`roster push`（[運用](/operations/#push-の前の確かめroster-push)）が push の前に流す確かめを、repo ごとの `.claude/roles/config.jsonc` に書く。`roster push` は、**push する commit**（HEAD。作業の木でなく、commit した物）の設定を読む（2026-11-29 t-f73c。前は origin の既定の branch の物を読み、一覧を足す PR・新しい repo の初めの PR を断っていた）。一覧を足す・変える PR は、その PR から変えた一覧で確かめる。branch が一覧に加えた変更（消した・変えた・足した確かめ）は、`git fetch` した origin の既定の branch（`origin/HEAD`、無ければ `main`）と分かれた所（`git merge-base`）の一覧と比べて、push のたびに出し、記録（`pushes.jsonl` の `configDiff`）に残す。main の先でなく分かれた所と比べるのは、main に後から足された確かめを「消した」と読まないため（分かれた後に main が足した・中身を変えた確かめは、branch に無いか古いままなら「取り込めば流れる」と別に出す）。分かれた所が取れない・読めない branch は、origin の既定の branch の先と比べ、そう出す。push する commit に宣言が無く、origin の既定の branch に在る branch（宣言が足される前に切った branch）は、`--no-checks` も受けずに断る（取り込めば済むため）。確かめを消す・変えるのを見るのは PR のレビューで、差に消した・変えたが出たら、メンバーは PR の本文に差と訳を書き、依頼書に無くてもレビューを必ず頼む（`/software-engineer` の 2）。命令が中で読む物（`package.json` の scripts・lint や試験の設定・`ci/*.sh`）も、同じく branch の物を使い、PR の差分とレビューで見る。
 
 | `checks` の 1 つの欄 | 中身 |
 |---|---|
@@ -206,9 +206,9 @@ container の命令の `--name`・`-v` の値に、変数（`$N`・`${N}`）・�
 - 入れるのは、CI の中で手元で速く流せる物（型・lint・fmt・docs と字の検査・速い試験）。e2e・image の build・別の OS の job は CI に任せる。長さは、一時の worktree で、作ったばかりの木と 2 回目で測って決める（2026-11-28 t-fcp8: roster は合わせて 40 秒ほど、Rust の repo は clippy の初めの build を入れて 15〜30 秒ほど）。
 - 欄の形が違えば、`roster push` は流さずに断る（どこが違うかを出す）。
 
-### 担当に渡す MCP の server（`mcp`）
+### メンバーに渡す MCP の server（`mcp`）
 
-TPM 担当と、roster が起こす担当みなに、MCP の server を渡す（t-w78y。用語集の正本 OpenMetadata の組み込みの MCP を、担当から読むため）。Claude Code は、`--add-dir` の先の `.mcp.json` と settings を読まないので、roster が担当を起こすたびに、合わせた設定から渡す。
+TPM メンバーと、roster が起こすメンバーみなに、MCP の server を渡す（t-w78y。用語集の正本 OpenMetadata の組み込みの MCP を、メンバーから読むため）。Claude Code は、`--add-dir` の先の `.mcp.json` と settings を読まないので、roster がメンバーを起こすたびに、合わせた設定から渡す。
 
 ```jsonc
 {
@@ -223,50 +223,50 @@ TPM 担当と、roster が起こす担当みなに、MCP の server を渡す（
 }
 ```
 
-- **渡し方**: `roster run-role`（担当を起こす命令）と `roster start` が、起こすたびに合わせた設定を読み、状態の folder の `mcp/<Key>.jsonc`（TPM 担当は `mcp/tpm.jsonc`。中身は JSON。`.json` にすると、roster の命令が起こる時に `.jsonc` へ名を替え、担当が読む前に消える）に Claude Code の MCP の設定（`type: "http"`・`url`・`headersHelper` の絶対の path）を書いて、`claude` に `--mcp-config <file>` を付ける。名簿には持たせないので、設定を直せば、前に振った担当も次に起こす時から効く。**動いている担当は、閉じるまで前の設定のまま**（MCP を外したい時も同じ）。宣言が無ければ旗を付けない（今までの担当と同じ）。
+- **渡し方**: `roster run-role`（メンバーを起こす命令）と `roster start` が、起こすたびに合わせた設定を読み、状態の folder の `mcp/<Key>.jsonc`（TPM メンバーは `mcp/tpm.jsonc`。中身は JSON。`.json` にすると、roster の命令が起こる時に `.jsonc` へ名を替え、メンバーが読む前に消える）に Claude Code の MCP の設定（`type: "http"`・`url`・`headersHelper` の絶対の path）を書いて、`claude` に `--mcp-config <file>` を付ける。名簿には持たせないので、設定を直せば、前に振ったメンバーも次に起こす時から効く。**動いているメンバーは、閉じるまで前の設定のまま**（MCP を外したい時も同じ）。宣言が無ければ旗を付けない（今までのメンバーと同じ）。
 - **token**: `headersHelper` は、Claude Code がつなぐ時（session の始まり・つなぎ直し）に shell で動かす命令で、`{"Authorization": "Bearer …"}` のような字の値の JSON の object を stdout に出す。token は file から読んで stdout にだけ出し、repo・設定・引数・stderr に書かない（つながらない時の警告は stderr の頭の 1 行を写すので、roster は `Bearer` の後・JWT の形・40 字以上の英数字の並びを伏せてから写す）。
-- **止める**: `deny` の道具は、`--settings`（guard の hook）の `permissions.deny` に `mcp__<名>__<道具>` として足す。`bypassPermissions` の担当でも、道具の一覧から消える。server の側の権限（つなぐ token の持ち主の役）と合わせて守る。server の版上げで道具の名が変わると、名で止める `deny` は外れるので、版上げの時に見直す。
-- **つながらない時**: `roster start`（Product Manager の terminal で強めて出す）と `roster hello`（TPM 担当・担当の名乗りの頭）が、宣言した server に `headersHelper` の header で MCP の `initialize` を送り（読むだけ。道具は呼ばない。`headersHelper` は 10 秒・server は 5 秒まで待つ）、つながらない物を警告の枠で出す。止めはしない（その居場所で `mcp__<名>__*` が使えないだけ）。
+- **止める**: `deny` の道具は、`--settings`（guard の hook）の `permissions.deny` に `mcp__<名>__<道具>` として足す。`bypassPermissions` のメンバーでも、道具の一覧から消える。server の側の権限（つなぐ token の持ち主の役）と合わせて守る。server の版上げで道具の名が変わると、名で止める `deny` は外れるので、版上げの時に見直す。
+- **つながらない時**: `roster start`（Product Manager の terminal で強めて出す）と `roster hello`（TPM メンバー・メンバーの名乗りの頭）が、宣言した server に `headersHelper` の header で MCP の `initialize` を送り（読むだけ。道具は呼ばない。`headersHelper` は 10 秒・server は 5 秒まで待つ）、つながらない物を警告の枠で出す。止めはしない（その居場所で `mcp__<名>__*` が使えないだけ）。
 
 ```text
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 ⚠ 警告: MCP の server につながりません: openmetadata
   openmetadata: headersHelper が 1 で終わりました: om-mcp-headers: token の file が読めない: /Users/me/.config/glossary/openmetadata-reader-token
-    この担当の Claude Code では mcp__openmetadata__* の道具が使えません（ほかは動く）。
+    このメンバーの Claude Code では mcp__openmetadata__* の道具が使えません（ほかは動く）。
     宣言: /path/to/glossary/.claude/roles/config.jsonc の mcp.openmetadata（url http://127.0.0.1:8808/mcp・headersHelper /path/to/glossary/bin/om-mcp-headers）
     設定の仕方（token の置き場・server の起こし方）: /path/to/glossary/docs/src/mcp.md
-  直したら roster mcp check で確かめ、担当を起こし直す（動いている担当は Claude Code の /mcp でつなぎ直せる）。
-  （直すのは、設定の仕方の頁が名指す担当。直せない担当は、TPM 担当に伝える）
+  直したら roster mcp check で確かめ、メンバーを起こし直す（動いているメンバーは Claude Code の /mcp でつなぎ直せる）。
+  （直すのは、設定の仕方の頁が名指すメンバー。直せないメンバーは、TPM メンバーに伝える）
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 ```
 
-- **確かめる**: `roster mcp check` が同じ確かめをして、server ごとに「つながる」か訳を出す（0 みなつながる・宣言が無い、1 つながらない物がある）。担当からも打てる。訳は、`headersHelper` の file が無い・動かせない・落ちた（stderr の頭の 1 行）・出力が JSON でない、server が 401・403（token が違う・期限切れ）・ほかの status・届かない・5 秒の内に答えない・MCP の答えでない、のどれか。token の値は出さない。
-- **許した担当にだけ渡す（`optIn`）**: `"optIn": true` の server は、ふだんの担当と TPM 担当には渡さない。`roster assign <Key> … --mcp <名>` で振った担当にだけ渡す（名簿の `mcp` に残り、起こし直しでも続く）。書く口（用語集の用語を直す `openmetadata-write` など）に使う。課題の担当（Software Engineer・Tech Lead・DevOps Engineer・Sustaining Engineer）にだけ付けられ、`optIn` でない名・宣言に無い名は断る。許した名が後で設定から消えた・`optIn` でなくなった時は、その server を渡さずに起こし、`roster hello` が 1 行で知らせる（誤りで止めない）。許した担当の `roster hello` は「書く MCP: <名>（TPM 担当が許した…）」の行を出す。
-- **確かめる所**: `roster hello` は、その担当に渡す server だけを確かめる（許していない `optIn` の server の headersHelper は動かさない。書く利用者で login するため）。`roster start` と TPM 担当の `roster hello` は、`optIn` の server を確かめない。`roster mcp check` は、`optIn` の server を「許した担当だけに渡す。確かめていない」と出す。`--with-opt-in` を付けた時だけ headersHelper も動かして確かめる（担当からは打てない。DevOps Engineer 担当と Product Manager の terminal は打てる）。
-- **守る file（`protect`）**: `"protect": ["~/.config/glossary/openmetadata-writer-password", …]`（`~/` か `/` で始まる path）。どの担当でも次の 2 つで止める。DevOps Engineer 担当の Bash だけは通す（秘密を扱う）。
+- **確かめる**: `roster mcp check` が同じ確かめをして、server ごとに「つながる」か訳を出す（0 みなつながる・宣言が無い、1 つながらない物がある）。メンバーからも打てる。訳は、`headersHelper` の file が無い・動かせない・落ちた（stderr の頭の 1 行）・出力が JSON でない、server が 401・403（token が違う・期限切れ）・ほかの status・届かない・5 秒の内に答えない・MCP の答えでない、のどれか。token の値は出さない。
+- **許したメンバーにだけ渡す（`optIn`）**: `"optIn": true` の server は、ふだんのメンバーと TPM メンバーには渡さない。`roster assign <Key> … --mcp <名>` で振ったメンバーにだけ渡す（名簿の `mcp` に残り、起こし直しでも続く）。書く口（用語集の用語を直す `openmetadata-write` など）に使う。課題のメンバー（Software Engineer・Tech Lead・DevOps Engineer・Sustaining Engineer）にだけ付けられ、`optIn` でない名・宣言に無い名は断る。許した名が後で設定から消えた・`optIn` でなくなった時は、その server を渡さずに起こし、`roster hello` が 1 行で知らせる（誤りで止めない）。許したメンバーの `roster hello` は「書く MCP: <名>（TPM メンバーが許した…）」の行を出す。
+- **確かめる所**: `roster hello` は、そのメンバーに渡す server だけを確かめる（許していない `optIn` の server の headersHelper は動かさない。書く利用者で login するため）。`roster start` と TPM メンバーの `roster hello` は、`optIn` の server を確かめない。`roster mcp check` は、`optIn` の server を「許したメンバーだけに渡す。確かめていない」と出す。`--with-opt-in` を付けた時だけ headersHelper も動かして確かめる（メンバーからは打てない。DevOps Engineer メンバーと Product Manager の terminal は打てる）。
+- **守る file（`protect`）**: `"protect": ["~/.config/glossary/openmetadata-writer-password", …]`（`~/` か `/` で始まる path）。どのメンバーでも次の 2 つで止める。DevOps Engineer メンバーの Bash だけは通す（秘密を扱う）。
   - Bash・Monitor: guard が、命令の字にその file の名か、その server の headersHelper の名があれば止める。
   - Read・Edit: `--settings` の `permissions.deny` に `Read(<path>)`・`Edit(<path>)` を足す（絶対の path は `//` を頭に）。
-  Claude Code が MCP をつなぐ時に動かす headersHelper は Bash を通らないので、許した担当の書く口は止まらない。**止めきれない**: guard は命令の字を見るので、字を替えれば回れる（間違えて読む・動かすのを止める守り）。担当の外の process（Product Manager の terminal など）も止めない。
+  Claude Code が MCP をつなぐ時に動かす headersHelper は Bash を通らないので、許したメンバーの書く口は止まらない。**止めきれない**: guard は命令の字を見るので、字を替えれば回れる（間違えて読む・動かすのを止める守り）。メンバーの外の process（Product Manager の terminal など）も止めない。
 
 ## model などの既定の環境変数（任意）
 
-shell の profile などで書くと、すべての project・すべての担当（TPM 担当を含む）の model・effort・permissionMode の既定になる。compactWindow（`ROSTER_COMPACT_WINDOW`）だけは、TPM 担当には効かない。
+shell の profile などで書くと、すべての project・すべてのメンバー（TPM メンバーを含む）の model・effort・permissionMode の既定になる。compactWindow（`ROSTER_COMPACT_WINDOW`）だけは、TPM メンバーには効かない。
 
 | 環境変数 | 決める物 | 例 |
 |---|---|---|
 | `ROSTER_MODEL` | `--model` | `claude-fable-5-2` |
 | `ROSTER_EFFORT` | `--effort` | `high` |
 | `ROSTER_PERMISSION_MODE` | `--permission-mode` | `bypassPermissions` |
-| `ROSTER_COMPACT_WINDOW` | 自動の圧縮の窓（担当の Claude Code の `CLAUDE_CODE_AUTO_COMPACT_WINDOW`） | `200000` |
+| `ROSTER_COMPACT_WINDOW` | 自動の圧縮の窓（メンバーの Claude Code の `CLAUDE_CODE_AUTO_COMPACT_WINDOW`） | `200000` |
 
 欄ごとに、次の順で先に値がある物を使う（空の字は書かなかったものとみなす）。
 
-| 順 | どこ | 効く担当 |
+| 順 | どこ | 効くメンバー |
 |---|---|---|
-| 1 | 命令の旗（`roster assign --model`・`roster assign --compact-window`・`roster audit start --compact-window` など。Sustaining Engineer 担当は `.claude/dependabot/config.jsonc` に書いた欄を `/dependabot-triage` が旗にする） | その 1 回 |
-| 2 | `.claude/roles/config.jsonc` の担当の欄 | Software Engineer・Tech Lead・DevOps Engineer・Staff Engineer・Auditor |
-| 3 | 環境変数 `ROSTER_MODEL`・`ROSTER_EFFORT`・`ROSTER_PERMISSION_MODE`・`ROSTER_COMPACT_WINDOW` | すべて（TPM 担当を含む。`ROSTER_COMPACT_WINDOW` は TPM 担当を除く） |
-| 4 | コードの既定（TPM 担当・Software Engineer 担当・Tech Lead 担当・Sustaining Engineer 担当は Opus 5.5・medium、DevOps Engineer 担当は Opus 5.5・low、Staff Engineer 担当は Opus 5.5・high、Auditor は Fable 5.2・high、どれも `bypassPermissions`。compactWindow はどれも空） | すべて |
+| 1 | 命令の旗（`roster assign --model`・`roster assign --compact-window`・`roster audit start --compact-window` など。Sustaining Engineer メンバーは `.claude/dependabot/config.jsonc` に書いた欄を `/dependabot-triage` が旗にする） | その 1 回 |
+| 2 | `.claude/roles/config.jsonc` のメンバーの欄 | Software Engineer・Tech Lead・DevOps Engineer・Staff Engineer・Auditor |
+| 3 | 環境変数 `ROSTER_MODEL`・`ROSTER_EFFORT`・`ROSTER_PERMISSION_MODE`・`ROSTER_COMPACT_WINDOW` | すべて（TPM メンバーを含む。`ROSTER_COMPACT_WINDOW` は TPM メンバーを除く） |
+| 4 | コードの既定（TPM メンバー・Software Engineer メンバー・Tech Lead メンバー・Sustaining Engineer メンバーは Opus 5.5・medium、DevOps Engineer メンバーは Opus 5.5・low、Staff Engineer メンバーは Opus 5.5・high、Auditor は Fable 5.2・high、どれも `bypassPermissions`。compactWindow はどれも空） | すべて |
 
 ```sh
 # ~/.zshrc など
@@ -275,16 +275,16 @@ export ROSTER_EFFORT=medium
 ```
 
 - model は、どこに書いても `claude-` で始まる id（`claude-opus-5-5` など）にする。`opus`・`sonnet`・`haiku`・`opus[1m]` などの別名は、`roster start`・`roster assign`・`roster audit start`・`roster hello` が、どこから来た値か（`--model`・`config.jsonc の <役割>.model`・`$ROSTER_MODEL`）を添えて断る（起こした model を castlist に残す時、別名では何の model か決まらないため）。
-- compactWindow は、`roster run-role` が担当の Claude Code の環境変数 `CLAUDE_CODE_AUTO_COMPACT_WINDOW` にして渡す（自動の圧縮が始まる文脈の長さ。トークンの数）。どこにも無ければ渡さず、起こした側（TPM 担当の terminal）から受け継いだ値も消す。castlist のラベル `tpm.compact-window` は、roster が渡した値だけになる。
-- compactWindow は、200000 以上の整数（数字だけ。`config.jsonc` では `200000` の数でも書ける）だけを受ける。Claude Code の下限は 100000 だが、窓を 200k より下げると担当の賢さが落ちうる（t-ytmq の result-1）ので、roster が止める。ほかの字（`200k` など）・小さい数は、`roster assign`・`roster audit start`・`roster seat add`・`roster ask review` が、どこから来た値か（`--compact-window`・`config.jsonc の <役割>.compactWindow`・`$ROSTER_COMPACT_WINDOW`）を添えて断る（Claude Code は使えない値を黙って無視するため）。
-- TPM 担当の窓は替えない。`roster start` は `ROSTER_COMPACT_WINDOW` を読まず、TPM 担当の claude に窓を渡さない（書いてあれば、ほかの `ROSTER_*` と同じく 1 行の頭に写し、TPM 担当が起こす担当に届ける）。
-- repo の担当（`roster seat add`。役割は Software Engineer）は `software-engineer` の欄を、Staff Engineer 担当は `staff-engineer` の欄を読む（Staff Engineer 担当は、`software-engineer` の欄に書いても受けない）。
-- `roster start` は環境変数を読んで、起こす claude（`--print` の 1 行）の `--model`・`--effort`・`--permission-mode` に入れる。TPM 担当が名乗る `roster hello` も同じ値を状態の `model` に出す（effort は、Claude Code が入れる `$CLAUDE_EFFORT` があればそれ）。
-- `roster start` は、書いてある環境変数を、起こす claude の環境変数にも入れる（`--print` の 1 行では頭の `PATH=…` の隣）。`roster assign` は TPM 担当の居場所で動き、TPM 担当の Claude Code の環境変数を読むので、profile で export した値も、`ROSTER_MODEL=… roster start` のように起こすときだけ付けた値も、TPM 担当と担当の両方に効く。
+- compactWindow は、`roster run-role` がメンバーの Claude Code の環境変数 `CLAUDE_CODE_AUTO_COMPACT_WINDOW` にして渡す（自動の圧縮が始まる文脈の長さ。トークンの数）。どこにも無ければ渡さず、起こした側（TPM メンバーの terminal）から受け継いだ値も消す。castlist のラベル `tpm.compact-window` は、roster が渡した値だけになる。
+- compactWindow は、200000 以上の整数（数字だけ。`config.jsonc` では `200000` の数でも書ける）だけを受ける。Claude Code の下限は 100000 だが、窓を 200k より下げるとメンバーの賢さが落ちうる（t-ytmq の result-1）ので、roster が止める。ほかの字（`200k` など）・小さい数は、`roster assign`・`roster audit start`・`roster seat add`・`roster ask review` が、どこから来た値か（`--compact-window`・`config.jsonc の <役割>.compactWindow`・`$ROSTER_COMPACT_WINDOW`）を添えて断る（Claude Code は使えない値を黙って無視するため）。
+- TPM メンバーの窓は替えない。`roster start` は `ROSTER_COMPACT_WINDOW` を読まず、TPM メンバーの claude に窓を渡さない（書いてあれば、ほかの `ROSTER_*` と同じく 1 行の頭に写し、TPM メンバーが起こすメンバーに届ける）。
+- repo のメンバー（`roster seat add`。役割は Software Engineer）は `software-engineer` の欄を、Staff Engineer メンバーは `staff-engineer` の欄を読む（Staff Engineer メンバーは、`software-engineer` の欄に書いても受けない）。
+- `roster start` は環境変数を読んで、起こす claude（`--print` の 1 行）の `--model`・`--effort`・`--permission-mode` に入れる。TPM メンバーが名乗る `roster hello` も同じ値を状態の `model` に出す（effort は、Claude Code が入れる `$CLAUDE_EFFORT` があればそれ）。
+- `roster start` は、書いてある環境変数を、起こす claude の環境変数にも入れる（`--print` の 1 行では頭の `PATH=…` の隣）。`roster assign` は TPM メンバーの居場所で動き、TPM メンバーの Claude Code の環境変数を読むので、profile で export した値も、`ROSTER_MODEL=… roster start` のように起こすときだけ付けた値も、TPM メンバーとメンバーの両方に効く。
 
 ## ページの置き場の環境変数（任意）
 
-`roster page put`・`roster page path`・`roster page list`・`roster page import`・`roster page delete` と `roster file put`・`roster file path`・`roster file list`・`roster file delete` が使う、置き場（[担当のあいだの決まり](/protocol/#ページの置き場)）の URL と、控えの folder。置き場は roster を動かす機械に 1 つで、project をまたいで同じなので、`.claude/roles/config.jsonc` には書かない。替えるのは、置き場の container の port を替えたときだけ。
+`roster page put`・`roster page path`・`roster page list`・`roster page import`・`roster page delete` と `roster file put`・`roster file path`・`roster file list`・`roster file delete` が使う、置き場（[メンバーのあいだの決まり](/protocol/#ページの置き場)）の URL と、控えの folder。置き場は roster を動かす機械に 1 つで、project をまたいで同じなので、`.claude/roles/config.jsonc` には書かない。替えるのは、置き場の container の port を替えたときだけ。
 
 | 環境変数 | 決める物 | 無いとき |
 |---|---|---|
@@ -296,32 +296,32 @@ export ROSTER_EFFORT=medium
 - 置き場が応えなければ、頼む物の答えで「置き場が応えません」と出る。呼ぶ操作を持たない古い版の置き場（`NotFound` でない 404。`UnknownOperationException` か誤りの型の無い 404）なら「置き場が、この roster の呼ぶ操作を持たない」と出る（[運用](/operations/#版を上げる)）。
 - 頼む物はどれも 1 度だけ送り（送り直さない）、10 秒まで待つ。`AWS_MAX_ATTEMPTS` などの `AWS_*` の環境変数と `~/.aws/config` は読まない。
 
-## アクターの台帳（castlist）（任意）
+## セッションの台帳（castlist）（任意）
 
-アクターの台帳（別の repo の [castlist](https://uraitakahito.github.io/castlist/)）は、Claude Code の session 1 つ（TPM 担当・担当・Auditor）と人の Product Manager を、それぞれアクターとして残す、roster を動かす機械の中だけのサーバー。誰が誰を起こしたか・どの model と effort で動いたかを、Auditor が後から引く。`roster` が何をいつ送るかは [担当のあいだの決まり](/protocol/#アクターの台帳castlist)。
+セッションの台帳（別の repo の [castlist](https://uraitakahito.github.io/castlist/)）は、Claude Code の session 1 つ（TPM メンバー・メンバー・Auditor）と人の Product Manager を、それぞれセッションとして残す、roster を動かす機械の中だけのサーバー。誰が誰を起こしたか・どの model と effort で動いたかを、Auditor が後から引く。`roster` が何をいつ送るかは [メンバーのあいだの決まり](/protocol/#セッションの台帳castlist)。
 
 - project の folder の `.claude/roles/config.jsonc` に `"castlist": "http://127.0.0.1:8802"` を書くと、`roster` が castlist に送る。直下の folder の設定に書いた値は読まない（連携と同じ）。
-- 書かなければ、`roster` は castlist に何も送らない。`roster start`（stderr。terminal で `NO_COLOR` が無ければ赤の太字）と `roster hello`（出力の頭）が、枠で囲んだ警告を出す（止めない。直下の folder の設定にだけ書いた時は、読まないことも書く）。警告を消す書き方は無い。hook の命令（`roster castlist session-start`・`roster castlist session-end`）はどの担当にも付くが、何もしない。メッセージの受け手の名に入る起こしの id は、castlist を設定した時だけ名簿に書かれるので、設定していない project では、同じ Key で起こし直した担当が、前の担当宛てで残っていた物を受け取る（Key が違う担当には届かない。[担当のあいだの決まり](/protocol/#届け違い)）。castlist を読む命令（`roster castlist find` など。[担当のあいだの決まり](/protocol/#監査の検索を読む)）は、設定していないと言う 1 行で止まり、`roster incident timeline` はアクターの欄を出さない。
+- 書かなければ、`roster` は castlist に何も送らない。`roster start`（stderr。terminal で `NO_COLOR` が無ければ赤の太字）と `roster hello`（出力の頭）が、枠で囲んだ警告を出す（止めない。直下の folder の設定にだけ書いた時は、読まないことも書く）。警告を消す書き方は無い。hook の命令（`roster castlist session-start`・`roster castlist session-end`）はどのメンバーにも付くが、何もしない。メッセージの受け手の名に入る起こしの id は、castlist を設定した時だけ名簿に書かれるので、設定していない project では、同じ Key で起こし直したメンバーが、前のメンバー宛てで残っていた物を受け取る（Key が違うメンバーには届かない。[メンバーのあいだの決まり](/protocol/#届け違い)）。castlist を読む命令（`roster castlist find` など。[メンバーのあいだの決まり](/protocol/#監査の検索を読む)）は、設定していないと言う 1 行で止まり、`roster incident timeline` はセッションの欄を出さない。
 - 環境変数 `ROSTER_CASTLIST_URL` があれば、設定の値より先に使う（試験と、port を替えた時のため）。
 
 | 環境変数 | 決める物 | 無いとき |
 |---|---|---|
 | `ROSTER_CASTLIST_URL` | castlist の URL（`http://127.0.0.1:<port>` か `http://localhost:<port>`） | 設定の `castlist`。それも無ければ、castlist に何も送らない |
-| `ROSTER_CALLBOARD_URL` | 画面のサーバー（callboard）の URL（同じ形）。`roster castlist …` と `roster incident timeline` が出す、アクターの盤（相関図）の URL の頭になる（roster は callboard に何も送らない） | `http://127.0.0.1:8803` |
+| `ROSTER_CALLBOARD_URL` | 画面のサーバー（callboard）の URL（同じ形）。`roster castlist …` と `roster incident timeline` が出す、セッションの盤（相関図）の URL の頭になる（roster は callboard に何も送らない） | `http://127.0.0.1:8803` |
 
 - `roster` は castlist に、castlist 1.0.0 からの API（`/api/…`）で送る。送るのは、定義から生成した client（[開発](/development/#生成した-clientcastlistpagetray-の定義から)）。
-- `roster report review`・`roster report done`・`roster report merged`・`roster report incident` は、仕事の出来事を castlist の仕事の表（castlist 3.1.0 から）にも送る。送れなかった行は状態の folder の `work/pending.jsonc` に控えて後で送り直し、castlist が断った行は `work-refused.jsonl` に残す（[担当のあいだの決まり](/protocol/#仕事の出来事)）。
+- `roster report review`・`roster report done`・`roster report merged`・`roster report incident` は、仕事の出来事を castlist の仕事の表（castlist 3.1.0 から）にも送る。送れなかった行は状態の folder の `work/pending.jsonc` に控えて後で送り直し、castlist が断った行は `work-refused.jsonl` に残す（[メンバーのあいだの決まり](/protocol/#仕事の出来事)）。
 - session の登録のラベルに、`$CLAUDE_CODE_AUTO_COMPACT_WINDOW` が空でなければ、その値を `tpm.compact-window` として付ける。
 - session の登録のラベルに、`tpm.code-mode` を付ける（`$CLAUDE_CODE_EXPERIMENTAL_CODE_MODE` がちょうど `1` なら `on`、ほかは `off`。roster は `1` しか渡さない。利用者が自分の settings に `true` などで書いた会話は、Claude Code が Code Mode と読んでも `off` に残る）。
-- **道具の呼びの計測**（castlist 3.2.0 から。AI-60）: castlist を設定した時だけ、`roster run-role` が起こす担当の Claude Code に、OTLP の logs を castlist の `POST /v1/logs` へ送らせる。付けるのは `CLAUDE_CODE_ENABLE_TELEMETRY=1`・`OTEL_LOGS_EXPORTER=otlp`・`OTEL_EXPORTER_OTLP_LOGS_PROTOCOL=http/json`・`OTEL_EXPORTER_OTLP_LOGS_ENDPOINT=<castlist>/v1/logs`・`OTEL_METRICS_EXPORTER=none`・`OTEL_TRACES_EXPORTER=none` で、起こす環境と `--settings` の `env` の両方に書く（`--settings` の `env` が環境より先に効くため）。会話の中身・命令・道具の引数を送る旗（`OTEL_LOG_USER_PROMPTS` など 6 つ）は `0`、beta の計測（`ENABLE_BETA_TRACING_DETAILED` など）と、利用者の settings の `env` から混ざりうるほかの送り先・header・属性（`OTEL_EXPORTER_OTLP_ENDPOINT`・`OTEL_EXPORTER_OTLP_HEADERS`・`OTEL_EXPORTER_OTLP_LOGS_HEADERS`・`OTEL_RESOURCE_ATTRIBUTES`）は空にして、利用者の環境や settings に何があっても送らない（Claude Code 2.1.340 で、空の字が header と属性を消すことを確かめた）。起こす環境から、ほかの `OTEL_*` は外す。castlist は受けた出来事のうち道具の名・model の名・数だけを残す（[castlist の API](https://uraitakahito.github.io/castlist/api.html)）。担当の Bash の子の process には、`OTEL_*` は渡らない（Claude Code が外す）。castlist を設定していない project では何も付けない。
-- **Code Mode で起こす**: `roster assign <Key> … --code-mode` で振った担当だけを、`CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1` で起こす（名簿の `codeMode` に残る）。動いている担当には効かない（`roster assign` が 1 行で知らせ、名簿も替えない）。Code Mode にするなら、閉じてから `--code-mode` を付けて振り直す。`--code-mode` を付けずに振り直した担当は、ふだんの形で起きる（前の振りから続かない。前の担当が Code Mode だった時は、`roster assign` が「外して起こした」の 1 行を出す）。Staff Engineer 担当には付けられない（`roster assign --role staff-engineer --code-mode` は断る）。`claude -p` では Code Mode は効かない。
-- 起こす前（`roster start`・`roster assign`・`roster audit start`・`roster hello`）に `/healthz` を見て、castlist が応えなければ起こさずに止まる（[運用](/operations/#アクターの台帳castlist)）。
+- **道具の呼びの計測**（castlist 3.2.0 から。AI-60）: castlist を設定した時だけ、`roster run-role` が起こすメンバーの Claude Code に、OTLP の logs を castlist の `POST /v1/logs` へ送らせる。付けるのは `CLAUDE_CODE_ENABLE_TELEMETRY=1`・`OTEL_LOGS_EXPORTER=otlp`・`OTEL_EXPORTER_OTLP_LOGS_PROTOCOL=http/json`・`OTEL_EXPORTER_OTLP_LOGS_ENDPOINT=<castlist>/v1/logs`・`OTEL_METRICS_EXPORTER=none`・`OTEL_TRACES_EXPORTER=none` で、起こす環境と `--settings` の `env` の両方に書く（`--settings` の `env` が環境より先に効くため）。会話の中身・命令・道具の引数を送る旗（`OTEL_LOG_USER_PROMPTS` など 6 つ）は `0`、beta の計測（`ENABLE_BETA_TRACING_DETAILED` など）と、利用者の settings の `env` から混ざりうるほかの送り先・header・属性（`OTEL_EXPORTER_OTLP_ENDPOINT`・`OTEL_EXPORTER_OTLP_HEADERS`・`OTEL_EXPORTER_OTLP_LOGS_HEADERS`・`OTEL_RESOURCE_ATTRIBUTES`）は空にして、利用者の環境や settings に何があっても送らない（Claude Code 2.1.340 で、空の字が header と属性を消すことを確かめた）。起こす環境から、ほかの `OTEL_*` は外す。castlist は受けた出来事のうち道具の名・model の名・数だけを残す（[castlist の API](https://uraitakahito.github.io/castlist/api.html)）。メンバーの Bash の子の process には、`OTEL_*` は渡らない（Claude Code が外す）。castlist を設定していない project では何も付けない。
+- **Code Mode で起こす**: `roster assign <Key> … --code-mode` で振ったメンバーだけを、`CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1` で起こす（名簿の `codeMode` に残る）。動いているメンバーには効かない（`roster assign` が 1 行で知らせ、名簿も替えない）。Code Mode にするなら、閉じてから `--code-mode` を付けて振り直す。`--code-mode` を付けずに振り直したメンバーは、ふだんの形で起きる（前の振りから続かない。前のメンバーが Code Mode だった時は、`roster assign` が「外して起こした」の 1 行を出す）。Staff Engineer メンバーには付けられない（`roster assign --role staff-engineer --code-mode` は断る）。`claude -p` では Code Mode は効かない。
+- 起こす前（`roster start`・`roster assign`・`roster audit start`・`roster hello`）に `/healthz` を見て、castlist が応えなければ起こさずに止まる（[運用](/operations/#セッションの台帳castlist)）。
 - 送る物はどれも 1 度だけ送り（送り直さない）、書く要求と監査の検索は 6 秒まで、`/healthz` は 1 秒まで待つ。`AWS_MAX_ATTEMPTS` などの `AWS_*` の環境変数と `~/.aws/config` は読まない。
 - 前の版の設定の欄 `api`（生成した client で送るかの選び）は、もう無い。残っていても、どんな値でも読み飛ばす（消してよい）。
 
 ## 開発の Four Keys（four-keys）（任意）
 
-[four-keys](https://uraitakahito.github.io/four-keys/) は、デプロイの頻度・変更のリードタイム・変更障害率・復元時間を数える、roster を動かす機械の中だけのサーバー（別の repo。AI-55）。`roster` は、手元で container を起こした時（`roster infra run <env> -- container run …` と `roster setup`）に、「どの image が・いつ動き始めたか」を four-keys に送る。障害は `roster` でなく、four-keys の CLI（`four-keys incident open|close`）で記す（[担当のあいだの決まり](/protocol/)の「思わぬ出来事」）。
+[four-keys](https://uraitakahito.github.io/four-keys/) は、デプロイの頻度・変更のリードタイム・変更障害率・復元時間を数える、roster を動かす機械の中だけのサーバー（別の repo。AI-55）。`roster` は、手元で container を起こした時（`roster infra run <env> -- container run …` と `roster setup`）に、「どの image が・いつ動き始めたか」を four-keys に送る。障害は `roster` でなく、four-keys の CLI（`four-keys incident open|close`）で記す（[メンバーのあいだの決まり](/protocol/)の「思わぬ出来事」）。
 
 - project の folder の `.claude/roles/config.jsonc` に `"four-keys": "http://127.0.0.1:8807"` を書くと送る。書かなければ何も送らない（警告も出さない）。直下の folder の設定に書いた値は読まない（castlist と同じ）。
 - 送るのは、`container run` で `-d` が在り `--rm` が無く、ghcr の image（`ghcr.io/<owner>/<名>` に tag か digest の付いた物）を起こして、終了コードが 0 だった物だけ（一度きりの run と、ghcr でない image は送らない）。
@@ -336,11 +336,11 @@ export ROSTER_EFFORT=medium
 
 ## メッセージを配る道
 
-担当どうしのメッセージは、いつも NATS JetStream（[運用](/operations/#メッセージキューnats)）で配る。連携の道具（cmux）は、メッセージを運ばない。project ごとに選ぶ所は無い（roster を使う project では、NATS が動いていること）。
+メンバーどうしのメッセージは、いつも NATS JetStream（[運用](/operations/#メッセージキューnats)）で配る。連携の道具（cmux）は、メッセージを運ばない。project ごとに選ぶ所は無い（roster を使う project では、NATS が動いていること）。
 
 - `.claude/roles/config.jsonc` の `messages` に書けるのは `"nats"` だけで、書いても書かなくても同じ。前の版の `"cmux"` が残っていると、設定の誤りで止まり、その行を消すよう言う。
-- `roster start` と `roster assign` は、起こす claude に、メッセージを渡す hook（`roster mail …`）をいつも付ける。前の版で起こした、hook を持たない担当宛ての物も NATS に置かれ、その担当の `roster inbox` と送る前の検査が、命令の結果に本文を出す。
-- 届き方・送る前の検査・状態の folder の file は、[担当のあいだの決まり](/protocol/#メッセージを-nats-で配る道)。確かめ方と戻し方は、[運用](/operations/#届くことを確かめる戻す)。
+- `roster start` と `roster assign` は、起こす claude に、メッセージを渡す hook（`roster mail …`）をいつも付ける。前の版で起こした、hook を持たないメンバー宛ての物も NATS に置かれ、そのメンバーの `roster inbox` と送る前の検査が、命令の結果に本文を出す。
+- 届き方・送る前の検査・状態の folder の file は、[メンバーのあいだの決まり](/protocol/#メッセージを-nats-で配る道)。確かめ方と戻し方は、[運用](/operations/#届くことを確かめる戻す)。
 
 | 環境変数 | 決める物 | 無いとき |
 |---|---|---|
@@ -348,7 +348,7 @@ export ROSTER_EFFORT=medium
 
 ## 通知のバナー（任意）
 
-画面の右上に出る通知のバナーは、cmux が居場所の Claude Code の通知（答え終わった・入力待ちの催促・許可/質問）のたびに出す。担当の居場所のバナーまで出ると、Product Manager が見る物が多すぎるので、`roster banner hook` を cmux の通知の hook に置き、居場所の役割 × きっかけで出すか消すかを選ぶ。消した通知も、cmux の通知の一覧と未読の印には残る。roster の名簿に無い居場所（roster の外の Claude Code）は cmux のまま。
+画面の右上に出る通知のバナーは、cmux が居場所の Claude Code の通知（答え終わった・入力待ちの催促・許可/質問）のたびに出す。メンバーの居場所のバナーまで出ると、Product Manager が見る物が多すぎるので、`roster banner hook` を cmux の通知の hook に置き、居場所の役割 × きっかけで出すか消すかを選ぶ。消した通知も、cmux の通知の一覧と未読の印には残る。roster の名簿に無い居場所（roster の外の Claude Code）は cmux のまま。
 
 ### cmux.json に hook を足す
 
@@ -363,13 +363,13 @@ roster banner check   # 設定と hook を確かめる
 [ -x "$HOME/…/cli/bin/roster" ] || { echo '{}'; exit 0; }; exec "$HOME/…/cli/bin/roster" banner hook
 ```
 
-命令の頭の検査は、入口が無い機械（roster を入れていない機械）で、何も替えずに（`{}` を返して）0 で終わるための物。dotfiles などで同じ cmux.json をいくつもの機械に配っても、roster の無い機械で通知のたびに失敗しない（バナーは cmux のまま出る）。入口が有って動けない時（node が見つからない・roster が落ちる）は、cmux はいつものバナーに加えて「Notification Hook Failed」を出す（黙ってバナーが消えはしない）。古い形の命令（頭に `PATH=…` を書いた物・入口の検査が無い物）が残っていると、`roster banner check` と TPM 担当の `roster hello` が知らせる。
+命令の頭の検査は、入口が無い機械（roster を入れていない機械）で、何も替えずに（`{}` を返して）0 で終わるための物。dotfiles などで同じ cmux.json をいくつもの機械に配っても、roster の無い機械で通知のたびに失敗しない（バナーは cmux のまま出る）。入口が有って動けない時（node が見つからない・roster が落ちる）は、cmux はいつものバナーに加えて「Notification Hook Failed」を出す（黙ってバナーが消えはしない）。古い形の命令（頭に `PATH=…` を書いた物・入口の検査が無い物）が残っていると、`roster banner check` と TPM メンバーの `roster hello` が知らせる。
 
 ### `~/.config/roster/banner.jsonc`（任意）
 
 何を出すかの設定。`$XDG_CONFIG_HOME` があれば `$XDG_CONFIG_HOME/roster/banner.jsonc`。バナーを見るのは project でなく人なので、`.claude/roles/config.jsonc` には書かない。無ければ次の既定と同じ。
 
-古い名の頃の在り処 `~/.config/tpm/banner.jsonc` は読まない。そこに file が有れば、`roster banner check` と TPM 担当の `roster hello` が、移す命令を添えて知らせる（新しい在り処にも有れば、古い方は消してよいと知らせる）。
+古い名の頃の在り処 `~/.config/tpm/banner.jsonc` は読まない。そこに file が有れば、`roster banner check` と TPM メンバーの `roster hello` が、移す命令を添えて知らせる（新しい在り処にも有れば、古い方は消してよいと知らせる）。
 
 ```jsonc
 {
@@ -386,16 +386,16 @@ roster banner check   # 設定と hook を確かめる
 }
 ```
 
-- 役割の欄は、書いたきっかけだけを上書きする（`"devops-engineer": { "turn": "show" }` なら、DevOps Engineer 担当の答え終わったも出す）。
-- 役割の名は `cli/src/protocol.ts` の `ROLES` の名と tpm（TPM 担当）。ここに無い名を書くと、hook は設定を読めないとして止まる（`/dependabot-triage` は TPM 担当が呼ぶ skill で、役割ではない）。
-- `pm-wait` は「前に答え終わった時より後に `roster wait pm` を打った」回だけ出す。TPM 担当は手が空くと `回答待ち(PM): 指示` のまま待つので、状態の字だけでは、担当のメッセージをひとりで片付けた回まで鳴ってしまうため。TPM 担当は Product Manager に返して手を止める前に `roster wait pm` を打つ。
+- 役割の欄は、書いたきっかけだけを上書きする（`"devops-engineer": { "turn": "show" }` なら、DevOps Engineer メンバーの答え終わったも出す）。
+- 役割の名は `cli/src/protocol.ts` の `ROLES` の名と tpm（TPM メンバー）。ここに無い名を書くと、hook は設定を読めないとして止まる（`/dependabot-triage` は TPM メンバーが呼ぶ skill で、役割ではない）。
+- `pm-wait` は「前に答え終わった時より後に `roster wait pm` を打った」回だけ出す。TPM メンバーは手が空くと `回答待ち(PM): 指示` のまま待つので、状態の字だけでは、メンバーのメッセージをひとりで片付けた回まで鳴ってしまうため。TPM メンバーは Product Manager に返して手を止める前に `roster wait pm` を打つ。
 - 設定を読めない間、hook はバナーを消さず、記録に訳を書く。`roster banner check` が誤りを出す。
 - hook が決めたことは、project の状態の folder の `banner.jsonl` に 1 行ずつ書く（7 日で消す）。`roster banner log` が新しい順に出す。
 - すべての居場所でまとめて止めたいだけなら、cmux の設定（`notifications.agentTurnComplete`・`agentIdleReminder`・`agentPermissionPrompt`）でもできる。cmux を前にしている間のバナーをすべて消す `notifications.suppressWhenAppFocused` は、残したバナー（Product Manager を待つ・許可/質問）まで消すので勧めない。
 
 ## Dependabot の設定
 
-Dependabot の skill を使う project では、`.claude/roles/config.jsonc` の `skill-sets` に `"dependabot"` を書き、次の 2 つを置く。`/tpm` の起動では Dependabot の PR を見ない。Product Manager が言ったときに TPM 担当が `/dependabot-triage` を呼ぶ。skill セットを書かなければ `/dependabot-triage` は使えない。skill セットを書いても 2 つが無いと `/dependabot-triage` と `/sustaining-engineer` は止まる。
+Dependabot の skill を使う project では、`.claude/roles/config.jsonc` の `skill-sets` に `"dependabot"` を書き、次の 2 つを置く。`/tpm` の起動では Dependabot の PR を見ない。Product Manager が言ったときに TPM メンバーが `/dependabot-triage` を呼ぶ。skill セットを書かなければ `/dependabot-triage` は使えない。skill セットを書いても 2 つが無いと `/dependabot-triage` と `/sustaining-engineer` は止まる。
 
 ### `.claude/dependabot/config.jsonc`
 
@@ -405,12 +405,12 @@ Dependabot の skill を使う project では、`.claude/roles/config.jsonc` の
 |---|---|---|
 | `owner` | GitHub の owner | `"example-org"` |
 | `repos` | 対象の repo の名前の配列（fork などは入れない） | `["app", "lib"]` |
-| `cwd` | Sustaining Engineer 担当を起こす folder（無ければ使う側の project の folder） | `"/path/to/workspace"` |
-| `maxConcurrent` | 同時に動かす Sustaining Engineer 担当の数 | `3` |
+| `cwd` | Sustaining Engineer メンバーを起こす folder（無ければ使う側の project の folder） | `"/path/to/workspace"` |
+| `maxConcurrent` | 同時に動かす Sustaining Engineer メンバーの数 | `3` |
 | `hours` | 依存の version の公開から何時間たったら merge を検討するか | `72` |
-| `model` | Sustaining Engineer 担当の model（無ければ `ROSTER_MODEL`、それも無ければ既定） | `"claude-opus-5-5"` |
-| `effort` | Sustaining Engineer 担当の effort（無ければ `ROSTER_EFFORT`、それも無ければ既定） | `"medium"` |
-| `permissionMode` | Sustaining Engineer 担当の `--permission-mode`（無ければ `ROSTER_PERMISSION_MODE`、それも無ければ既定） | `"bypassPermissions"` |
+| `model` | Sustaining Engineer メンバーの model（無ければ `ROSTER_MODEL`、それも無ければ既定） | `"claude-opus-5-5"` |
+| `effort` | Sustaining Engineer メンバーの effort（無ければ `ROSTER_EFFORT`、それも無ければ既定） | `"medium"` |
+| `permissionMode` | Sustaining Engineer メンバーの `--permission-mode`（無ければ `ROSTER_PERMISSION_MODE`、それも無ければ既定） | `"bypassPermissions"` |
 | `mergeMethod` | `roster ship`（`roster pr merge`）の方法（`--squash` など） | `"squash"` |
 | `rebaseWaitMinutes` | `@dependabot rebase` の応じた印 👍 を待つ分 | `20` |
 

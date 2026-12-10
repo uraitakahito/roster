@@ -1,4 +1,4 @@
-# レビューの担当が roster review run で試験と build を流す image（node の repo 用。t-n4j9 の段 3）。
+# レビューのメンバーが roster review run で試験と build を流す image（node の repo 用。t-n4j9 の段 3）。
 # 作るのは roster review image build（名は roster-review-node:<この file の中身の hash>）。版は repo の .node-version・packageManager に合わせる。
 FROM docker.io/library/node:26-bookworm-slim
 # procps: 試験が kill・ps を使う（段 0 の 4。roster の mail-wait-sh の試験）。

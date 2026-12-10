@@ -10,17 +10,17 @@
     {
       "id": "se",
       "type": "backend",
-      "label": "課題の担当"
+      "label": "課題のメンバー"
     },
     {
       "id": "st",
       "type": "external",
-      "label": "Staff Engineer 担当"
+      "label": "Staff Engineer メンバー"
     },
     {
       "id": "prog",
       "type": "external",
-      "label": "TPM 担当"
+      "label": "TPM メンバー"
     }
   ],
   "segments": [
@@ -32,7 +32,7 @@
     {
       "from": 520,
       "to": 545,
-      "label": "課題の担当: roster pr merge"
+      "label": "課題のメンバー: roster pr merge"
     }
   ],
   "messages": [
@@ -48,7 +48,7 @@
       "to": "se",
       "y": 250,
       "label": "【review】",
-      "note": "roster report review。レビューのページと判定。課題の担当は、受けてから指摘を確かめて扱う"
+      "note": "roster report review。レビューのページと判定。課題のメンバーは、受けてから指摘を確かめて扱う"
     },
     {
       "from": "se",

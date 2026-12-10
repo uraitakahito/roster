@@ -1,7 +1,7 @@
 // skill-sets/ の SKILL.md の frontmatter が、Claude Code に渡す設定として決まりどおりかを見る（pnpm run check）。
 //
-// 担当の居場所には、どの skill セットも --add-dir で全部渡る（cli/src/run-role.ts）。だから model が
-// 自分で呼べる skill は、どの担当の居場所の一覧にも載り、呼ばれると困る居場所でも呼ばれうる。
+// メンバーの居場所には、どの skill セットも --add-dir で全部渡る（cli/src/run-role.ts）。だから model が
+// 自分で呼べる skill は、どのメンバーの居場所の一覧にも載り、呼ばれると困る居場所でも呼ばれうる。
 // 一覧に載るのは description と when_to_use を続けた字で、disable-model-invocation: true の skill は
 // どちらも載らない（Claude Code の skill の文書）。そこで次を止める（2026-11-22 t-cyyr）:
 //
@@ -21,28 +21,28 @@
 //
 // allowed-tools は、skill を呼んだ turn だけ道具の許可を渡す欄。次も止める（2026-11-22 t-qnfh）:
 //
-// 10. allowed-tools の欄がある（担当は bypassPermissions で起きるので効かず、bypass をやめても
-//     呼んだ turn だけしか効かない。許可を渡すなら担当を起こす旗か settings の allow で）
+// 10. allowed-tools の欄がある（メンバーは bypassPermissions で起きるので効かず、bypass をやめても
+//     呼んだ turn だけしか効かない。許可を渡すならメンバーを起こす旗か settings の allow で）
 //
 // model・effort は、skill を呼んだ turn の残りだけ model と effort を替える欄（fork なら fork の中だけ）。
 // 次も止める（2026-11-22 t-4zk5）:
 //
 // 11. context: fork でない skill が model か effort の欄を持つ（呼んだ turn だけ効き、次の入力で
-//     戻る。担当の model・effort は config.jsonc か roster assign の旗で決める）
+//     戻る。メンバーの model・effort は config.jsonc か roster assign の旗で決める）
 //
 // context: fork は、skill を会話の外の subagent に任せ、結果だけを受け取る欄。subagent には SKILL.md の本文と
-// 引数だけが渡り、担当の環境変数と guard の hook は受け継ぐ。次も止める（2026-11-22 t-hf43）:
+// 引数だけが渡り、メンバーの環境変数と guard の hook は受け継ぐ。次も止める（2026-11-22 t-hf43）:
 //
 // 12. agent か background の欄が context: fork でない skill にある・context の値が fork でない（黙って無視される）
-// 13. context: fork の skill が disable-model-invocation: true（担当の skill を fork にすると、手順が subagent の
+// 13. context: fork の skill が disable-model-invocation: true（メンバーの skill を fork にすると、手順が subagent の
 //     中に消え、【brief】や【answer】が届く 2 turn 目からの会話は手順を知らない）
-// 14. context: fork の skill が background: false を書かない（既定は裏で動き、呼んだ担当が結果を待たずに進む）
-// 15. context: fork の skill の本文が、読む物のほかの roster の命令を書く（subagent の roster は呼んだ担当として
-//     動くので、知らせ・状態・名簿が呼んだ担当の名で変わる。知らせるのは呼んだ担当）
+// 14. context: fork の skill が background: false を書かない（既定は裏で動き、呼んだメンバーが結果を待たずに進む）
+// 15. context: fork の skill の本文が、読む物のほかの roster の命令を書く（subagent の roster は呼んだメンバーとして
+//     動くので、知らせ・状態・名簿が呼んだメンバーの名で変わる。知らせるのは呼んだメンバー）
 //
 // skill セットの .claude/agents/*.md は、subagent の定義。--add-dir の先の定義も Claude Code が読み、
 // 同じ名なら組み込みの agent type より勝つ（文書には無い。Claude Code 2.1.332 の中と、手元の試しで確かめた。
-// 2026-11-28 t-cjj4。core の Explore.md で、どの担当の Explore も Haiku で動かす）。次も止める:
+// 2026-11-28 t-cjj4。core の Explore.md で、どのメンバーの Explore も Haiku で動かす）。次も止める:
 //
 // 16. agent type の定義の frontmatter が無い・YAML の mapping として読めない・欄の名が AGENT_FIELDS に無い
 // 17. name が file の名と違う・description が空・model が無い（書かないと親の model を受け継ぎ、定義を置いた訳が消える）
@@ -51,7 +51,7 @@
 // 19. skill の agent の値が、組み込みの agent type の名でも、skill セットの .claude/agents/ にある名でもない
 // 20. 同じ名の agent type の定義が、2 つ以上の skill セットにある（どの skill セットも全部渡るので、どちらが勝つかが読む順しだいになる）
 // 21. WRITE_FREE_AGENTS の定義が tools の欄を持たない・tools に WRITE_TOOLS のどれかがある（書かないと subagent はすべての
-//     道具を受け継ぎ、Edit で図の JSON を書ける。書き手の担当の guard は Write・Edit を見ないので、ここで止める。t-p9s6）
+//     道具を受け継ぎ、Edit で図の JSON を書ける。書き手のメンバーの guard は Write・Edit を見ないので、ここで止める。t-p9s6）
 //
 // 頁「agent type」（src/content/docs/agents.md）は、build の時に dist/agents.json（名・節の URL・要約）を出し、
 // hexascope の画面がそれを読んで解説を出す（src/pages/agents.json.ts。t-fz5e）。次も止める:
@@ -393,12 +393,12 @@ export function checkSkill(file, text) {
   }
   if (Object.hasOwn(fm, "allowed-tools"))
     errors.push(
-      `${file}: allowed-tools がある（担当は bypassPermissions で起き効かない。効いても呼んだ turn だけ。書かない）`,
+      `${file}: allowed-tools がある（メンバーは bypassPermissions で起き効かない。効いても呼んだ turn だけ。書かない）`,
     );
   const turnOnly = ["model", "effort"].filter((key) => Object.hasOwn(fm, key));
   if (turnOnly.length > 0 && fm.context !== "fork")
     errors.push(
-      `${file}: ${turnOnly.join("・")} は context: fork の skill にだけ書く（呼んだ turn だけ効き、次の入力で戻る。担当の model は config.jsonc か roster assign --model で）`,
+      `${file}: ${turnOnly.join("・")} は context: fork の skill にだけ書く（呼んだ turn だけ効き、次の入力で戻る。メンバーの model は config.jsonc か roster assign --model で）`,
     );
 
   if (Object.hasOwn(fm, "context") && fm.context !== "fork")
@@ -416,18 +416,18 @@ export function checkSkill(file, text) {
   } else {
     if (fm["disable-model-invocation"] === true)
       errors.push(
-        `${file}: 担当の skill（disable-model-invocation: true）を context: fork にしない（手順が subagent の中に消え、2 turn 目からの会話は手順を知らない）`,
+        `${file}: メンバーの skill（disable-model-invocation: true）を context: fork にしない（手順が subagent の中に消え、2 turn 目からの会話は手順を知らない）`,
       );
     if (fm.background !== false)
       errors.push(
-        `${file}: context: fork の skill は background: false を書く（既定は裏で動き、呼んだ担当が結果を待たずに進む）`,
+        `${file}: context: fork の skill は background: false を書く（既定は裏で動き、呼んだメンバーが結果を待たずに進む）`,
       );
     const denied = [
       ...new Set(tpmCommands(body).filter((c) => !FORK_COMMANDS.includes(c))),
     ];
     if (denied.length > 0)
       errors.push(
-        `${file}: context: fork の skill の本文に roster ${denied.join("・roster ")} がある（subagent の roster は呼んだ担当として動く。知らせ・状態・名簿の命令は呼んだ担当が打つ）`,
+        `${file}: context: fork の skill の本文に roster ${denied.join("・roster ")} がある（subagent の roster は呼んだメンバーとして動く。知らせ・状態・名簿の命令は呼んだメンバーが打つ）`,
       );
   }
   return errors;

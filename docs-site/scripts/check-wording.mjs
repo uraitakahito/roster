@@ -5,10 +5,12 @@
 // 1. 語の Mac（macOS・MacOS は当てない）。機械は「roster を動かす機械」、バナーは「通知のバナー」と書く
 // 2. /Users/<名> と、それを folder の名にした -Users-<名>（見本の名 me は当てない）
 // 3. 前の呼び方「費え」。データの名は「トークンの使用量」、callboard の画面の名は「使用量」（Product Manager の答え。t-5dhg）
-// 4. 前の呼び方「席」。担当 1 人ぶんの組は「担当」、字を打つ場所は「居場所」、Claude Code の session 1 つは「アクター」
-//    （Product Manager の答え。t-mmen）。鉤括弧で囲んだ「席」（前の名を書く所）だけは当てない
+// 4. 前の呼び方「席」。メンバー 1 人ぶんの組は「メンバー」、字を打つ場所は「居場所」、Claude Code の session 1 つは
+//    「セッション」（Product Manager の答え。t-mmen・t-2gjz）。鉤括弧で囲んだ「席」（前の名を書く所）だけは当てない
 // 5. 前の呼び方「取り置きの間」。表の名は「リクエストの間隔と cache」（Product Manager の答え。t-wbzy）。mail の「取り置き」は
 //    当てない（語の「取り置き」は止めない）。鉤括弧で囲んだ「取り置きの間」（前の名を書く所）だけは当てない
+// 6. 前の呼び方「担当」「アクター」。「メンバー」「セッション」と書く（Product Manager の答え。t-2gjz）。鉤括弧で囲んだ
+//    「担当」「アクター」（前の名を書く所）だけは当てない。cli/gen/ の取った定義は下のとおり見ない
 //
 // 見るのは git が追跡する物と add 前の新しい物（check-refs.mjs と同じ数え方）。lockfile と、この file は見ない。
 import { execFileSync } from "node:child_process";
@@ -18,6 +20,8 @@ import { fileURLToPath } from "node:url";
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const SELF = relative(REPO, fileURLToPath(import.meta.url));
+const AUDIT_CHARTER = "skill-sets/core/.claude/skills/_shared/audit-charter.md";
+
 const RULES = [
   {
     re: /(^|[^A-Za-z])Mac([^A-Za-z]|$)/,
@@ -33,11 +37,22 @@ const RULES = [
   },
   {
     re: /(?<!「)席|席(?!」)/,
-    hint: "前の呼び方「席」がある。担当 1 人ぶんの組は「担当」、字を打つ場所は「居場所」、Claude Code の session 1 つは「アクター」と書く（前の名を書くなら「席」と鉤括弧で囲む）",
+    hint: "前の呼び方「席」がある。メンバー 1 人ぶんの組は「メンバー」、字を打つ場所は「居場所」、Claude Code の session 1 つは「セッション」と書く（前の名を書くなら「席」と鉤括弧で囲む）",
   },
   {
     re: /(?<!「)取り置きの間|取り置きの間(?!」)/,
     hint: "前の呼び方「取り置きの間」がある。「リクエストの間隔と cache」と書く（前の名を書くなら「取り置きの間」と鉤括弧で囲む）",
+  },
+  // 監査の規程（audit-charter.md）は、Product Manager の承認を待って替える（t-2gjz）。承認の後に替えたら、2 つの skip を消す
+  {
+    re: /(?<!「)担当|担当(?!」)/,
+    skip: [AUDIT_CHARTER],
+    hint: "前の呼び方「担当」がある。「メンバー」と書く（「TPM メンバー」「repo のメンバー」。前の名を書くなら「担当」と鉤括弧で囲む）",
+  },
+  {
+    re: /(?<!「)アクター|アクター(?!」)/,
+    skip: [AUDIT_CHARTER],
+    hint: "前の呼び方「アクター」がある。Claude Code の session 1 つは「セッション」と書く（前の名を書くなら「アクター」と鉤括弧で囲む）",
   },
 ];
 
@@ -45,8 +60,8 @@ const RULES = [
 export function checkWording(file, text) {
   const errors = [];
   text.split("\n").forEach((line, i) => {
-    for (const { re, hint } of RULES)
-      if (re.test(line))
+    for (const { re, hint, skip } of RULES)
+      if (!skip?.includes(file) && re.test(line))
         errors.push(`${file}:${i + 1}: ${hint}: ${line.trim()}`);
   });
   return errors;
@@ -61,7 +76,10 @@ const MUST_HIT = [
   "-Users-takahito-projects-ai",
   "トークンの数と費えを送る",
   "repo の席を起こす",
-  "Staff Engineer 担当の席",
+  "Staff Engineer メンバーの席",
+  "TPM 担当へ送る",
+  "アクターの台帳",
+  "「担当者」を替えた",
   "「その席で /clear を打ってから」",
   "取り置きの間を送る",
 ];
@@ -73,7 +91,8 @@ const MUST_PASS = [
   "uraitakahito.github.io",
   "トークンの使用量を送る",
   "前の名は「席」（t-mmen まで）",
-  "repo の担当を起こす",
+  "repo のメンバーを起こす",
+  "前の名は「担当」と「アクター」",
   "取り置きの期限",
   "「取り置きの間」を替えた",
 ];

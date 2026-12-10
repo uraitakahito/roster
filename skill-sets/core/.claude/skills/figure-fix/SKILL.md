@@ -1,7 +1,7 @@
 ---
 name: figure-fix
 description: 文書に Archify で描く図 1 つを、書き手の下書き（*.draft）から命令で JSON にし、検査を通し、文書の図の写しを見て位置だけを 2 回まで直し（visual-check は測りに使う）、整えて置く用の file に埋め、結果を返す。図の意味（帯・箱・字・色・線の端）は変えない。
-when_to_use: 提案・計画・結果の文書で、「流れ」「前と後」の図の下書きを書いた（変えた）後に、図ごとに 1 つずつ Skill tool で呼ぶ（並べて呼ばない。引数は書き手の file と図の下書きの path で、どちらも空白の無い path。手順は _shared/figures.md の「6. Archify で描く」）。呼ばないのは、下書きを変えずに文書の字だけを直した時（roster figure embed を直に打つ）・確認の選ぶ問いの木と監査の図（手で描く）・Staff Engineer 担当と Auditor の居場所。
+when_to_use: 提案・計画・結果の文書で、「流れ」「前と後」の図の下書きを書いた（変えた）後に、図ごとに 1 つずつ Skill tool で呼ぶ（並べて呼ばない。引数は書き手の file と図の下書きの path で、どちらも空白の無い path。手順は _shared/figures.md の「6. Archify で描く」）。呼ばないのは、下書きを変えずに文書の字だけを直した時（roster figure embed を直に打つ）・確認の選ぶ問いの木と監査の図（手で描く）・Staff Engineer メンバーと Auditor の居場所。
 user-invocable: false
 argument-hint: "<書き手の file> <図の下書き>"
 context: fork
