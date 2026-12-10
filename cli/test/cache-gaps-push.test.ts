@@ -10,6 +10,7 @@ import { CACHE_BACKFILL_FILE, cacheBackfill } from '../src/commands/cache-backfi
 import { hello } from '../src/commands/role-side.ts';
 import { assign } from '../src/commands/tpm-side.ts';
 import { GAP_REFUSED_FILE, GAP_SEND_MAX, pushUsage, readUsageState } from '../src/commands/usage.ts';
+import { MAX_ATTEMPTS } from '../src/commands/work.ts';
 import { startTpm } from '../src/command.ts';
 import type { Context } from '../src/context.ts';
 import { requireRole } from '../src/roster.ts';
@@ -82,6 +83,9 @@ async function launched(): Promise<{ tpm: Context, se: Context, project: string,
   await sessionStart(se, startInput('startup', SID, transcript));
   return { tpm, se, project, transcript };
 }
+
+/** 中の失敗（DB の誤り）。 */
+const FAIL = { status: 500, type: 'InternalServerError', body: '中の失敗' };
 
 /** 取り置きの間の口を持たない前の版（3.1.0）に見立てる。 */
 const oldCastlist = (): void => {
@@ -191,20 +195,69 @@ describe('生きた送り（使用量の取り込みと同じ読みの回）', (
     expect(seen().map(r => [r.status, Date.parse((r.body as { sentAt: string }).sentAt)])).toEqual([[201, Date.parse(sentAt ?? '')]]);
   });
 
-  test('中の失敗（500）は断られた行にせず、その行から残して次の回に送る（生きた送りの行は送り足しが拾わない）', async () => {
+  test(`中の失敗（500）の行は断った行にせず、その行だけ残して後ろの行を送る。${MAX_ATTEMPTS} 回目で cache-gap-refused.jsonl へ移す（生きた送りの行は送り足しが拾わない）`, async () => {
     const { se, transcript } = await launched();
     writeFileSync(transcript, line('l7a', '2026-11-20T10:00:00.000Z', 9000) + line('l7b', '2026-11-20T10:03:00.000Z', 9000) + line('l7c', '2026-11-20T10:06:00.000Z', 9000));
-    fake.intercept = seen => seen.path.startsWith('/api/cache-gaps/') ? { status: 500, type: 'InternalServerError', body: '中の失敗' } : undefined;
-    expect(await pushUsage(se, fake.url, SID)).toEqual({ kind: 'ok', sent: 1 });
-    expect(readUsageState(se, SID).gapPending?.map(g => g.row.id)).toEqual(['g-l7b', 'g-l7c']);
-    expect(se.state.lines(GAP_REFUSED_FILE)).toEqual([]);
-    // 使用量の行が無い回は、混んでいると同じく止める。
-    expect(await pushUsage(se, fake.url, SID)).toEqual({ kind: 'busy' });
-    fake.intercept = undefined;
+    fake.intercept = seen => seen.path === '/api/cache-gaps/g-l7b' ? FAIL : undefined;
     const seen = gaps();
+    expect(await pushUsage(se, fake.url, SID)).toEqual({ kind: 'ok', sent: 1 });
+    expect(seen().map(r => [r.status, ids([r])[0]])).toEqual([[201, 'g-l7c']]);
+    expect(readUsageState(se, SID).gapPending?.map(g => [g.row.id, g.attempts])).toEqual([['g-l7b', 1]]);
+    expect(se.state.lines(GAP_REFUSED_FILE)).toEqual([]);
+    // 使用量の行が無い回は、5xx でない応答が無いので数えない（止まりとも返さない）。
     expect(await pushUsage(se, fake.url, SID)).toEqual({ kind: 'none' });
-    expect(seen().map(r => [r.status, ids([r])[0]])).toEqual([[201, 'g-l7b'], [201, 'g-l7c']]);
+    const state = readUsageState(se, SID);
+    expect(state.gapPending?.map(g => g.attempts)).toEqual([1]);
+    se.state.write(`usage/${SID}.jsonc`, { ...state, gapPending: state.gapPending?.map(g => ({ ...g, attempts: MAX_ATTEMPTS - 1 })) });
+    appendFileSync(transcript, line('l7d', '2026-11-20T10:09:00.000Z', 9000));
+    expect(await pushUsage(se, fake.url, SID)).toEqual({ kind: 'ok', sent: 1 });
+    expect(seen().map(r => [r.status, ids([r])[0]])).toEqual([[201, 'g-l7c'], [201, 'g-l7d']]);
     expect(readUsageState(se, SID).gapPending).toBeUndefined();
+    expect(se.state.lines(GAP_REFUSED_FILE)).toEqual([expect.objectContaining({ id: 'g-l7b', session: SID, code: 500, reason: 'expired', attempts: MAX_ATTEMPTS, sentAt: state.gapPending?.[0]?.sentAt, row: expect.objectContaining({ id: 'g-l7b' }) as unknown })]);
+  });
+
+  test('取り置きの間の行がみな 500 の回は、3 行で、その session をやめ、回数を足さない', async () => {
+    const { se, transcript } = await launched();
+    writeFileSync(transcript, ['l7e', 'l7f', 'l7g', 'l7h', 'l7i'].map((id, i) => line(id, new Date(Date.parse('2026-11-20T10:00:00.000Z') + i * 180_000).toISOString(), 9000)).join(''));
+    let failed = 0;
+    fake.intercept = (seen) => {
+      if (!seen.path.startsWith('/api/cache-gaps/')) return undefined;
+      failed += 1;
+      return FAIL;
+    };
+    // 使用量の行が通った回は、DB が生きているので、間の 500 は行のせいとして数える。
+    expect(await pushUsage(se, fake.url, SID)).toEqual({ kind: 'ok', sent: expect.any(Number) as unknown });
+    expect(failed).toBe(4);
+    expect(readUsageState(se, SID).gapPending?.map(g => g.attempts)).toEqual([1, 1, 1, 1]);
+    // 使用量の行が無い回: 前に 5xx を受けた行ばかりで、確かめの行が無いので、3 行でやめる。
+    failed = 0;
+    expect(await pushUsage(se, fake.url, SID)).toEqual({ kind: 'none' });
+    expect(failed).toBe(3);
+    expect(readUsageState(se, SID).gapPending?.map(g => g.attempts)).toEqual([1, 1, 1, 1]);
+  });
+
+  test(`毒の行が回ごとに 1 つずつ増えて 3 つになっても、新しい行は送られ続け、毒の行はそれぞれ ${MAX_ATTEMPTS} 回目で外れる`, async () => {
+    const { se, transcript } = await launched();
+    const poison = new Set<string>();
+    fake.intercept = seen => poison.has(seen.path) ? FAIL : undefined;
+    const seen = gaps();
+    let t = Date.parse('2026-11-20T10:00:00.000Z');
+    const next = (id: string): string => line(id, new Date(t += 180_000).toISOString(), 9000);
+    writeFileSync(transcript, next('l7j'));
+    for (const round of [1, 2, 3]) {
+      poison.add(`/api/cache-gaps/g-l7p${round}`);
+      appendFileSync(transcript, next(`l7p${round}`) + next(`l7q${round}`));
+      expect(await pushUsage(se, fake.url, SID)).toEqual({ kind: 'ok', sent: expect.any(Number) as unknown });
+      expect(ids(seen()).at(-1)).toBe(`g-l7q${round}`);
+    }
+    const state = readUsageState(se, SID);
+    expect(state.gapPending?.map(g => [g.row.id, g.attempts])).toEqual([['g-l7p1', 3], ['g-l7p2', 2], ['g-l7p3', 1]]);
+    se.state.write(`usage/${SID}.jsonc`, { ...state, gapPending: state.gapPending?.map(g => ({ ...g, attempts: MAX_ATTEMPTS - 1 })) });
+    appendFileSync(transcript, next('l7r'));
+    expect(await pushUsage(se, fake.url, SID)).toEqual({ kind: 'ok', sent: expect.any(Number) as unknown });
+    expect(ids(seen()).at(-1)).toBe('g-l7r');
+    expect(readUsageState(se, SID).gapPending).toBeUndefined();
+    expect(se.state.lines<{ id: string, reason: string }>(GAP_REFUSED_FILE).map(l => [l.id, l.reason])).toEqual([['g-l7p1', 'expired'], ['g-l7p2', 'expired'], ['g-l7p3', 'expired']]);
   });
 
   test(`1 回に送るのは ${GAP_SEND_MAX} 行まで。残りは控えに残し、次の回に送る`, async () => {
