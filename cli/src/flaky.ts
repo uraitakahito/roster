@@ -1,6 +1,6 @@
 // たまに落ちる試験（揺れ）を、GitHub Actions の回から見つける（t-q49q）。model を使わない。
 // 揺れとは、同じ commit のまま、前の試みで落ちた job が、流し直した試みで通った物。commit を足して通った物は数えない（直したのかもしれない）。
-// 見つけた物を台帳に書き、TPM 担当に知らせるのは commands/flaky.ts。ここは GitHub を読んで判じるだけ。
+// 見つけた物を台帳に書き、TPM メンバーに知らせるのは commands/flaky.ts。ここは GitHub を読んで判じるだけ。
 import type { Exec } from './exec.ts';
 import type { PrRef } from './watch.ts';
 

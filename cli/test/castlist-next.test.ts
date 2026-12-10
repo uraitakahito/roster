@@ -32,7 +32,7 @@ const NOW = Date.parse('2026-11-20T12:00:00.000Z');
 /** 偽の HTTP の handler（next-fake.ts）。answer が要求ごとの答えを決める（undefined なら、決まりの形の成功）。 */
 const fakeHandler = (answer: (seen: Seen) => Answer | undefined = () => undefined) => nextHandler(s => answer(s) ?? success(s));
 
-/** 決まりの形の成功（登録は 201 でアクターを返し、足す 3 つは 201 で足した行を返す）。 */
+/** 決まりの形の成功（登録は 201 でセッションを返し、足す 3 つは 201 で足した行を返す）。 */
 function success(seen: Seen): Answer {
   const at = { sentAt: '2026-11-20T12:00:00Z', receivedAt: '2026-11-20T12:00:00.001Z', clockSkew: false };
   if (seen.method === 'POST' && seen.path === '/api/actors') return { status: 201, body: { actor: { id: ACTOR, name: `${String(seen.body?.namePrefix)}.1`, kind: seen.body?.kind }, created: true } };
@@ -51,7 +51,7 @@ beforeAll(async () => {
   dead = await deadUrl();
 });
 
-/** castlist の URL（何も待っていない port）を設定した TPM 担当の周り。client を作る関数は、偽の handler を持つ client を作る。 */
+/** castlist の URL（何も待っていない port）を設定した TPM メンバーの周り。client を作る関数は、偽の handler を持つ client を作る。 */
 function nextSeat(answer?: (seen: Seen) => Answer | undefined, env: NodeJS.ProcessEnv = {}): { ctx: Context, seen: Seen[] } {
   const w = world({ castlist: dead });
   const { handler, seen } = fakeHandler(answer);
@@ -331,9 +331,9 @@ describe('書く道', () => {
       await sessionStart(conflict.ctx, startInput('startup'));
       expect(readSession(conflict.ctx, SID)?.present).toBe(true);
       expect(write).not.toHaveBeenCalled();
-      const invalid = nextSeat(s => s.path.startsWith('/api/events/') ? { status: 400, type: 'ValidationException', body: 'by のアクターを引けない' } : undefined);
+      const invalid = nextSeat(s => s.path.startsWith('/api/events/') ? { status: 400, type: 'ValidationException', body: 'by のセッションを引けない' } : undefined);
       await sessionStart(invalid.ctx, startInput('startup'));
-      expect(write).toHaveBeenCalledWith(expect.stringMatching(/^roster castlist: events\/e-[0-9a-f]{8}-.+-entered を castlist が断りました（400: by のアクターを引けない）\n$/));
+      expect(write).toHaveBeenCalledWith(expect.stringMatching(/^roster castlist: events\/e-[0-9a-f]{8}-.+-entered を castlist が断りました（400: by のセッションを引けない）\n$/));
     }
     finally {
       write.mockRestore();

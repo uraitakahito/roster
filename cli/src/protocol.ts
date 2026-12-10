@@ -1,8 +1,8 @@
-// 担当のあいだの決まりのうち、コードが持つ物: 担当の種類・見出しの表・状態の字の形。
+// メンバーのあいだの決まりのうち、コードが持つ物: メンバーの種類・見出しの表・状態の字の形。
 // 「いつ・なぜ送るか」は skill の文（_shared/protocol.md）に書く。ここを変えたら、その表も合わせる。
 import type { NoteKind } from './tracker/types.ts';
 
-/** TPM 担当の居場所の題（メッセージの差出人にも使う）。 */
+/** TPM メンバーの居場所の題（メッセージの差出人にも使う）。 */
 export const TPM_TITLE = 'Technical Program Manager';
 
 /**
@@ -135,52 +135,52 @@ export const COMMANDS = [
   'banner log',
 ] as const;
 
-/** 担当を起こすときの claude の旗（--model・--effort・--permission-mode）と、自動の圧縮の窓。 */
+/** メンバーを起こすときの claude の旗（--model・--effort・--permission-mode）と、自動の圧縮の窓。 */
 export interface RoleSettings {
   model: string
   effort: string
   permissionMode: string
   /**
    * 自動の圧縮の窓（トークンの数の字。roster run-role が Claude Code の $CLAUDE_CODE_AUTO_COMPACT_WINDOW にして渡す）。
-   * 書かなければ渡さない（Claude Code の既定の窓）。コードの既定は、どの役割も空。TPM 担当には効かせない（resolveSettings）。
+   * 書かなければ渡さない（Claude Code の既定の窓）。コードの既定は、どの役割も空。TPM メンバーには効かせない（resolveSettings）。
    */
   compactWindow?: string
 }
 
-/** 担当の種類 1 つの決まり。 */
+/** メンバーの種類 1 つの決まり。 */
 export interface RoleDef {
   /** 題と記録に書く名前。 */
   label: string
   /** 起こしたときの最初の入力。 */
   prompt: string
   defaults: RoleSettings
-  /** 居場所の題（メッセージの差出人にも使う）。担当の名は略す（記録には label を書く）。TPM 担当は同じ Key の担当をこの題でも見分けられる。 */
+  /** 居場所の題（メッセージの差出人にも使う）。メンバーの名は略す（記録には label を書く）。TPM メンバーは同じ Key のメンバーをこの題でも見分けられる。 */
   title: (key: string, short: string) => string
   /**
    * 居場所の色（cmux の色の名。サイドバーの左の端の帯）。役割ごとに 1 色で、帯の色で役割が分かる。
    * 選んだ居場所の地の青と紛れない色（青・紺・藍・水色・青緑・灰は使わない）で、暗い画面で地から浮く色。
    */
   color: string
-  /** 【dismiss】を待たずに【end】を送ってよいか（PR 1 本を受け持つ担当は、merge のメッセージで終える）。 */
+  /** 【dismiss】を待たずに【end】を送ってよいか（PR 1 本を受け持つメンバーは、merge のメッセージで終える）。 */
   endsWithoutDismiss: boolean
 }
 
-/** TPM 担当の居場所の色（RoleDef の color と同じ決め）。名乗る時に自分に付ける。 */
+/** TPM メンバーの居場所の色（RoleDef の color と同じ決め）。名乗る時に自分に付ける。 */
 export const TPM_COLOR = 'Amber';
 
-/** roster start が起こす TPM 担当の model など。 */
+/** roster start が起こす TPM メンバーの model など。 */
 export const TPM_SETTINGS: RoleSettings = { model: 'claude-opus-5-5', effort: 'medium', permissionMode: 'bypassPermissions' };
 
 /** Auditor の課題の Key（Auditor は project に 1 人だけ）。 */
 export const AUDIT_KEY = 'audit';
 
-/** 担当の種類（TPM 担当は別。TPM_TITLE・TPM_SETTINGS）。 */
+/** メンバーの種類（TPM メンバーは別。TPM_TITLE・TPM_SETTINGS）。 */
 export const ROLES = {
   'software-engineer': {
     label: 'Software Engineer',
     prompt: '/software-engineer',
     defaults: { model: 'claude-opus-5-5', effort: 'medium', permissionMode: 'bypassPermissions' },
-    /** 居場所の題（`SWE <Key>: <短い題>`）。サイドバーで短い題が切れないよう、担当の名を略す。 */
+    /** 居場所の題（`SWE <Key>: <短い題>`）。サイドバーで短い題が切れないよう、メンバーの名を略す。 */
     title: (key, short) => `SWE ${key}: ${short}`,
     color: 'Green',
     endsWithoutDismiss: false,
@@ -188,9 +188,9 @@ export const ROLES = {
   'tech-lead': {
     label: 'Tech Lead',
     prompt: '/tech-lead',
-    /** Software Engineer 担当と同じ（合わせの PR を書き、repo の担当の計画と PR を見る）。 */
+    /** Software Engineer メンバーと同じ（合わせの PR を書き、repo のメンバーの計画と PR を見る）。 */
     defaults: { model: 'claude-opus-5-5', effort: 'medium', permissionMode: 'bypassPermissions' },
-    /** 居場所の題（`Lead <Key>: <短い題>`）。分けた課題の全体をまとめる担当で、課題に 1 人。 */
+    /** 居場所の題（`Lead <Key>: <短い題>`）。分けた課題の全体をまとめるメンバーで、課題に 1 人。 */
     title: (key, short) => `Lead ${key}: ${short}`,
     color: 'Red',
     endsWithoutDismiss: false,
@@ -199,7 +199,7 @@ export const ROLES = {
     label: 'DevOps Engineer',
     prompt: '/devops-engineer',
     defaults: { model: 'claude-opus-5-5', effort: 'low', permissionMode: 'bypassPermissions' },
-    /** 居場所の題（`DevOps`）。DevOps Engineer 担当は 1 人だけなので、Key を付けない。 */
+    /** 居場所の題（`DevOps`）。DevOps Engineer メンバーは 1 人だけなので、Key を付けない。 */
     title: () => 'DevOps',
     color: 'Orange',
     endsWithoutDismiss: false,
@@ -216,9 +216,9 @@ export const ROLES = {
   'staff-engineer': {
     label: 'Staff Engineer',
     prompt: '/staff-engineer',
-    /** Software Engineer 担当と同じ model で、effort を 1 段上げる（書いた者より深く見る）。 */
+    /** Software Engineer メンバーと同じ model で、effort を 1 段上げる（書いた者より深く見る）。 */
     defaults: { model: 'claude-opus-5-5', effort: 'high', permissionMode: 'bypassPermissions' },
-    /** 居場所の題（`レビュー <課題の Key>: <見る物>`）。見る物は頼みから命令が作り（reviews.ts の reviewLabel）、頼みのたびに替える。課題の担当の隣に、課題ごとに立つ。 */
+    /** 居場所の題（`レビュー <課題の Key>: <見る物>`）。見る物は頼みから命令が作り（reviews.ts の reviewLabel）、頼みのたびに替える。課題のメンバーの隣に、課題ごとに立つ。 */
     title: (key, target) => `レビュー ${key}: ${target}`,
     color: 'Purple',
     endsWithoutDismiss: false,
@@ -235,14 +235,14 @@ export const ROLES = {
   },
 } as const satisfies Record<string, RoleDef>;
 
-/** 担当の種類の名前（`--role` に書く字）。 */
+/** メンバーの種類の名前（`--role` に書く字）。 */
 export type RoleName = keyof typeof ROLES;
-/** 担当の種類の名前の一覧。 */
+/** メンバーの種類の名前の一覧。 */
 export const ROLE_NAMES = Object.keys(ROLES) as RoleName[];
 
 /**
  * 見出し 1 つ。from は送る側、record は課題に書く記録の種類（書かなければ無し）。
- * peer は、担当から TPM 担当へでなく、担当から担当へじかに届く見出し（レビューの頼みと判定。課題の担当と、その課題の Staff Engineer 担当の間だけ）。
+ * peer は、メンバーから TPM メンバーへでなく、メンバーからメンバーへじかに届く見出し（レビューの頼みと判定。課題のメンバーと、その課題の Staff Engineer メンバーの間だけ）。
  */
 export interface Heading {
   from: 'role' | 'tpm'
@@ -262,9 +262,9 @@ export const HEADINGS = {
   'ask-tpm': { from: 'role', turn: 'request' },
   'ask-pm': { from: 'role', record: '確認', turn: 'request' },
   'ask-devops': { from: 'role', turn: 'request' },
-  // 課題の担当が、計画や PR のレビューを頼む。Staff Engineer 担当へじかに届く（居なければ、命令が起こして依頼書で渡す）。
+  // 課題のメンバーが、計画や PR のレビューを頼む。Staff Engineer メンバーへじかに届く（居なければ、命令が起こして依頼書で渡す）。
   'ask-review': { from: 'role', peer: true, turn: 'request' },
-  // repo の担当（Tech Lead 担当が起こす）が、Tech Lead 担当に問いを送る。答えは【notify】で返る。
+  // repo のメンバー（Tech Lead メンバーが起こす）が、Tech Lead メンバーに問いを送る。答えは【notify】で返る。
   'ask-lead': { from: 'role', turn: 'request' },
   'doc-fix': { from: 'role', record: '文書の修正', turn: 'oneway' },
   'merged': { from: 'role', turn: 'oneway' },
@@ -275,9 +275,9 @@ export const HEADINGS = {
   // Auditor だけが送る。audit は Product Manager へじかに出した報告の写し、decided は Product Manager の決定。
   'audit': { from: 'role', turn: 'oneway' },
   'decided': { from: 'role', turn: 'oneway' },
-  // Staff Engineer 担当だけが送る。レビューのページと判定。頼んだ課題の担当へじかに届く。
+  // Staff Engineer メンバーだけが送る。レビューのページと判定。頼んだ課題のメンバーへじかに届く。
   'review': { from: 'role', record: 'レビュー', peer: true, turn: { answers: ['ask-review'] } },
-  // 前の版で、session の始まりの hook（roster returned check）が、前の session 宛てに届いたメッセージを TPM 担当へ返した見出し。今は送らない（古い行を読む・見せるために残す）。
+  // 前の版で、session の始まりの hook（roster returned check）が、前の session 宛てに届いたメッセージを TPM メンバーへ返した見出し。今は送らない（古い行を読む・見せるために残す）。
   'returned': { from: 'role', turn: 'oneway' },
   'merge-request': { from: 'role', turn: 'oneway' },
   'not-yet': { from: 'role', turn: 'oneway' },
@@ -300,11 +300,11 @@ export const WAIT = {
   work: (what: string) => `作業中: ${what}`,
   /** Product Manager の答えを待つ。 */
   pm: (what: string) => `回答待ち(PM): ${what}`,
-  /** TPM 担当の答えを待つ。 */
+  /** TPM メンバーの答えを待つ。 */
   tpm: (what: string) => `回答待ち(TPM): ${what}`,
-  /** レビューの相手を待つ（課題の担当は判定を、Staff Engineer 担当は次の頼みを）。 */
+  /** レビューの相手を待つ（課題のメンバーは判定を、Staff Engineer メンバーは次の頼みを）。 */
   review: (what: string) => `回答待ち(レビュー): ${what}`,
-  /** Tech Lead 担当の答えを待つ（repo の担当）。 */
+  /** Tech Lead メンバーの答えを待つ（repo のメンバー）。 */
   lead: (what: string) => `回答待ち(Lead): ${what}`,
 } as const;
 /** 待ちの種類（`roster wait` の kind）。 */
@@ -312,10 +312,10 @@ export type WaitKind = keyof typeof WAIT;
 
 /** 【done】の後の待ち。 */
 export const WAIT_NEXT_BRIEF = WAIT.tpm('次の依頼');
-/** repo の担当の【done】の後の待ち（次の依頼書は Tech Lead 担当から来る）。 */
+/** repo のメンバーの【done】の後の待ち（次の依頼書は Tech Lead メンバーから来る）。 */
 export const WAIT_NEXT_BRIEF_LEAD = WAIT.lead('次の依頼');
-/** repo の担当の【end】の後の待ち（閉じるのは Tech Lead 担当）。 */
-export const WAIT_SEAT_CLOSE = WAIT.lead('担当を閉じる');
+/** repo のメンバーの【end】の後の待ち（閉じるのは Tech Lead メンバー）。 */
+export const WAIT_SEAT_CLOSE = WAIT.lead('メンバーを閉じる');
 /** 【end】の後の待ち。 */
 export const WAIT_CLOSE = WAIT.tpm('workspace を閉じる');
 

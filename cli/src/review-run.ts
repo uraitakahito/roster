@@ -1,9 +1,9 @@
-// レビューの担当が、試験・build・動かして試す手を、使い捨ての container の中だけで流す（t-n4j9 の段 3。監査 audit-2 の R14）。
+// レビューのメンバーが、試験・build・動かして試す手を、使い捨ての container の中だけで流す（t-n4j9 の段 3。監査 audit-2 の R14）。
 // container に見せるのは、課題の場所の作業の木（/work）と、課題ごとの cache（/cache・cargo の取り込み物）と、流す repo の git の folder（読むだけ。t-y8ps）だけ。
-// 課題の担当の worktree・本体・home・--main の clone は見えない。git の folder は、作業の木の .git の file が指す host と同じ path に readonly で
+// 課題のメンバーの worktree・本体・home・--main の clone は見えない。git の folder は、作業の木の .git の file が指す host と同じ path に readonly で
 // 付け、CAP_SYS_ADMIN を外す（container の中の root が remount で書ける形に戻せない）。container から書けないので、手元の git が読む config・hook は
 // 変わらない。代わりに、container の中のコードが clone の歴史を読め、network で外へ送りうる（作業の木の今の中身は、前から送りうる）。network は専用の roster-review（段 0 の 5: default の container（置き場・NATS・builder）と手元の口に届かず、
-// npm・crates.io・GitHub には届く）。cache は課題ごとのレビューの担当どうしで共有しない（段 0 の 7: Apple の container の volume は同時に 2 つに付かず、
+// npm・crates.io・GitHub には届く）。cache は課題ごとのレビューのメンバーどうしで共有しない（段 0 の 7: Apple の container の volume は同時に 2 つに付かず、
 // host の folder の共有は cargo の lock が効かずに落ちた）。
 // container の命令は、名を字で書いて打つ（roster-review- の頭。共有の環境の決まり）。prune・system は使わない。
 import { createHash } from 'node:crypto';
@@ -117,7 +117,7 @@ export function runArgs(ctx: Context, key: string, repo: string, image: string, 
     ...(options.detach ? ['--detach'] : []),
     '--name',
     options.name,
-    // 課題と種類は label で持つ（名の頭で選ぶと、repo の担当の Key（t-x7k2#roster）の container が親の課題の頭に当たる。review-10 の指摘 2）。
+    // 課題と種類は label で持つ（名の頭で選ぶと、repo のメンバーの Key（t-x7k2#roster）の container が親の課題の頭に当たる。review-10 の指摘 2）。
     '--label',
     `${LABEL_KEY}=${key}`,
     '--label',

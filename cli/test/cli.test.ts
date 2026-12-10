@@ -22,7 +22,7 @@ vi.setConfig({ testTimeout: PROCESS_TIMEOUT });
 const cli = realpathSync(join(import.meta.dirname, '..'));
 const root = join(cli, '..');
 const entry = join(cli, 'bin', 'roster');
-/** 担当に付く、メッセージを渡す hook の字（待つ命令と、Bash の後に渡す命令）。 */
+/** メンバーに付く、メッセージを渡す hook の字（待つ命令と、Bash の後に渡す命令）。 */
 const waiting = `{"type":"command","async":true,"asyncRewake":true,"timeout":86400,"command":"${root}/cli/bin/roster mail wait"}`;
 const gate = `[{"matcher":"Bash","hooks":[{"type":"command","command":"${root}/cli/bin/roster mail gate"}]}]`;
 const head = `PATH=${root}/cli/bin:"$PATH" PAGETRAY_LANG=ja ARTIFACT_SHELF_LANG=ja claude --model claude-opus-5-5 --effort medium --permission-mode bypassPermissions --settings '{"hooks":{"PreToolUse":[{"matcher":"Bash|Monitor","hooks":[{"type":"command","command":"${root}/cli/bin/roster guard"}]}],"SessionStart":[{"hooks":[{"type":"command","command":"${root}/cli/bin/roster castlist session-start"},{"type":"command","command":"${root}/cli/bin/roster mail claim"},${waiting}]},{"matcher":"compact","hooks":[{"type":"command","command":"${root}/cli/bin/roster after-compact"}]}],"SessionEnd":[{"hooks":[{"type":"command","command":"${root}/cli/bin/roster castlist session-end"},{"type":"command","command":"${root}/cli/bin/roster mail release"}]}],"PostToolUse":${gate},"PostToolUseFailure":${gate},"Stop":[{"hooks":[${waiting},{"type":"command","command":"${root}/cli/bin/roster reply-language check || true"}]}],"UserPromptSubmit":[{"hooks":[{"type":"command","command":"${root}/cli/bin/roster mail prompt"}]}]}}' --append-system-prompt ${shellQuote(REPLY_LANGUAGE)}`;
@@ -35,7 +35,7 @@ const mkdirp = (dir: string): string => {
 /** 試験を流す人の profile の ROSTER_MODEL など（roster の環境変数を新旧の名とも）を抜いた環境変数に、extra を足す。 */
 const env = (extra: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv => {
   // 状態と控えの folder は一時の folder にする（試験を流す機械の本物の folder を読まない）。
-  // 試験を流す担当の居場所の roster の環境変数（新旧の名とも）は渡さない（$ROSTER_STATE は XDG_STATE_HOME より先に効く）。
+  // 試験を流すメンバーの居場所の roster の環境変数（新旧の名とも）は渡さない（$ROSTER_STATE は XDG_STATE_HOME より先に効く）。
   return { ...withoutRosterEnv(process.env), XDG_STATE_HOME: join(scratch, 'xdg-state'), XDG_DATA_HOME: join(scratch, 'xdg-data'), ...extra };
 };
 const run = (bin: string, args: string[], cwd: string, extra: NodeJS.ProcessEnv = {}): string =>
@@ -82,7 +82,7 @@ describe('roster start が出す 1 行', () => {
       .toMatch(/ claude --model claude-fable-5-2 --effort high --permission-mode acceptEdits --settings /);
   });
 
-  test('1 回だけ付けた ROSTER_MODEL などは、1 行を打つと TPM 担当の claude の環境に入る', () => {
+  test('1 回だけ付けた ROSTER_MODEL などは、1 行を打つと TPM メンバーの claude の環境に入る', () => {
     const d = folder(null);
     const fake = join(scratch, `fake-claude-${n++}`);
     mkdirSync(fake);
@@ -93,7 +93,7 @@ describe('roster start が出す 1 行', () => {
     expect(out).toBe('claude-fable-5-2|high||--model claude-fable-5-2');
   });
 
-  test('config.jsonc の担当の欄は TPM 担当の 1 行に効かない', () => {
+  test('config.jsonc のメンバーの欄は TPM メンバーの 1 行に効かない', () => {
     const d = folder('{ "software-engineer": { "model": "claude-fable-5-2" } }');
     expect(run(entry, ['start', d], scratch)).toBe(`cd ${d} && ${head} --add-dir ${root}/skill-sets/core -- /tpm`);
   });
@@ -188,7 +188,7 @@ describe('--verbose', () => {
     expect(r.stderr).toMatch(/^roster: dependabot +\S+\/skill-sets\/dependabot → .*\/dependabot-triage/m);
   });
 
-  test('担当の居場所で打っても、受け継いだ状態の folder を使わない', () => {
+  test('メンバーの居場所で打っても、受け継いだ状態の folder を使わない', () => {
     // 受け継いだ path が無い folder を指していると、使えば止まる（stateDir の守り）。
     const dir = folder(null);
     const r = spawnSync(entry, ['start', dir], { cwd: scratch, encoding: 'utf8', env: env({ ROSTER_STATE: join(scratch, 'gone') }) });
@@ -200,7 +200,7 @@ describe('--verbose', () => {
     const dir = folder(null);
     const r = spawnSync(entry, ['start', dir], { cwd: scratch, encoding: 'utf8', env: env() });
     expect(r.stderr).toBe(startWarnings(dir));
-    expect(r.stderr).toContain('⚠ 警告: castlist（アクターの台帳）を設定していません');
+    expect(r.stderr).toContain('⚠ 警告: castlist（セッションの台帳）を設定していません');
     expect(r.stderr).not.toContain('\u001b[');
   });
 });
@@ -251,7 +251,7 @@ describe('古い名の状態', () => {
     mkdirSync(join(state, 'roles'), { recursive: true });
     writeFileSync(join(state, 'tpm.json'), '{ "address": "file:tpm" }');
     writeFileSync(join(state, 'roles', 't-x7k2.json'), JSON.stringify({ key: 't-x7k2', role: 'software-engineer', title: '題', cwd: d, addDirs: [] }));
-    // 試験を流す担当の ROSTER_KEY などを受け継がない
+    // 試験を流すメンバーの ROSTER_KEY などを受け継がない
     const out = run(entry, ['roles'], d, { ROSTER_PROJECT: d, ROSTER_STATE: state, ROSTER_KEY: '', ROSTER_ADDRESS: '' });
     expect(out).toMatch(/^名簿:\n- t-x7k2 {2}題 {2}消えた/);
     expect(readdirSync(state).sort()).toEqual(['roles', 'tpm.jsonc']);
@@ -290,7 +290,7 @@ describe('命令の一覧', () => {
     expect(now.status).toBe(r.status);
   });
 
-  test('roster init は無い（TPM 担当も roster hello で名乗る）', () => {
+  test('roster init は無い（TPM メンバーも roster hello で名乗る）', () => {
     const r = spawnSync(entry, ['init'], { cwd: scratch, encoding: 'utf8' });
     expect(r.status).toBe(2);
     expect(r.stderr).toContain('unknown command \'init\'');
@@ -311,7 +311,7 @@ describe('命令の入口（runProgram）は、非同期の誤りも同期の誤
       return undefined as never;
     });
     const saved = process.env;
-    // 試験を流す担当の居場所の roster の環境変数と cmux の変数は渡さない（本物の project と状態の folder を読まない）。
+    // 試験を流すメンバーの居場所の roster の環境変数と cmux の変数は渡さない（本物の project と状態の folder を読まない）。
     process.env = { ...Object.fromEntries(Object.entries(withoutRosterEnv(saved)).filter(([name]) => !name.startsWith('CMUX_'))), ...env };
     try {
       await runProgram(['node', 'roster', ...args], program);

@@ -329,19 +329,19 @@ describe('roster figure setup の片付け', () => {
     expect(calls).toEqual([]);
   });
 
-  test('取っている間にほかの担当が置いたら、その物を使う（自分の取った物は消す）', () => {
+  test('取っている間にほかのメンバーが置いたら、その物を使う（自分の取った物は消す）', () => {
     let commit = '';
     const ref: { ctx?: Context } = {};
     const { ctx } = setup(fakeGit(() => commit, () => {
       const c = ref.ctx as Context;
       const bin = archifyBin(c.env, archifyVersion(c.root));
       mkdirSync(join(bin, '..'), { recursive: true });
-      writeFileSync(bin, 'ほかの担当');
+      writeFileSync(bin, 'ほかのメンバー');
     }), { placed: false });
     ref.ctx = ctx;
     commit = archifyVersion(ctx.root).commit;
     expect(figureSetup(ctx)[0]).toMatch(/^置いた: /);
-    expect(readFileSync(archifyBin(ctx.env, archifyVersion(ctx.root)), 'utf8')).toBe('ほかの担当');
+    expect(readFileSync(archifyBin(ctx.env, archifyVersion(ctx.root)), 'utf8')).toBe('ほかのメンバー');
     expect(readdirSync(join(archifyHome(ctx.env, archifyVersion(ctx.root)), '..')).filter(n => n.startsWith('.tmp-'))).toEqual([]);
   });
 });

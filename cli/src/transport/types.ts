@@ -1,8 +1,8 @@
-// 連携の口。担当を起こし、状態を見せるための道具（cmux など）を、この形で包む。
-// 口は居場所の口（SeatPort）だけ。担当どうしのメッセージは、配りの口（mailroom/。NATS JetStream）が運ぶ。
+// 連携の口。メンバーを起こし、状態を見せるための道具（cmux など）を、この形で包む。
+// 口は居場所の口（SeatPort）だけ。メンバーどうしのメッセージは、配りの口（mailroom/。NATS JetStream）が運ぶ。
 // 決まり（見出し・順番・名簿）はこの上の層が持ち、ここは道具の言葉を知らない。
 
-/** 動いている担当の居場所。address は居場所の宛先で、道具ごとの形の字（cmux なら workspace:12）。 */
+/** 動いているメンバーの居場所。address は居場所の宛先で、道具ごとの形の字（cmux なら workspace:12）。 */
 export interface Seat {
   address: string
   title: string
@@ -27,11 +27,11 @@ export interface SeatLabel {
 /** サイドバーなどに出す状態の鍵。この 2 つだけを使う。 */
 export type StatusKey = 'model' | 'wait';
 
-/** 居場所の口。担当の居場所を作り、題と状態を見せ、閉じる道具を、この形で包む。 */
+/** 居場所の口。メンバーの居場所を作り、題と状態を見せ、閉じる道具を、この形で包む。 */
 export interface SeatPort {
   /** 自分の宛先。 */
   whoami(): string
-  /** 担当の居場所を作って命令を動かし、宛先を返す。 */
+  /** メンバーの居場所を作って命令を動かし、宛先を返す。 */
   spawn(options: SpawnOptions): string
   /** 今ある居場所の一覧。 */
   seats(): Seat[]
@@ -41,7 +41,7 @@ export interface SeatPort {
   status(address: string): Record<string, string> | undefined
   /** 自分の居場所の題を替える。 */
   setTitle(title: string): void
-  /** ほかの居場所の題と説明を替える（TPM 担当が、起こした担当に新しい依頼書を渡すとき）。 */
+  /** ほかの居場所の題と説明を替える（TPM メンバーが、起こしたメンバーに新しい依頼書を渡すとき）。 */
   relabel(address: string, label: SeatLabel): void
   /** 居場所に色を付ける（cmux の色の名か #hex。サイドバーの帯）。 */
   setColor(address: string, color: string): void

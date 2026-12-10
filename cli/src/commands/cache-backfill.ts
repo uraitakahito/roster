@@ -1,14 +1,14 @@
 // リクエストの間隔と cache（request interval）の送り足し（`roster castlist interval-backfill`。AI-75 の計画 plan-3 の 6 章）。生きた数え（commands/usage.ts）を始める前の
-// API リクエストの間隔と cache を、roster の担当の写しから数え、生きた送りと同じ id（`g-<応答の id>`）と同じ本文の作りで castlist の PutRequestInterval へ 1 度だけ送る。
+// API リクエストの間隔と cache を、roster のメンバーの写しから数え、生きた送りと同じ id（`g-<応答の id>`）と同じ本文の作りで castlist の PutRequestInterval へ 1 度だけ送る。
 // 命令の前の名 `roster castlist cache-backfill` は、1 つの版の間、help に出さない別名で通す（program.ts。t-wbzy）。
 // この file と控えの名（cache-gaps/backfill.jsonc）は、castlist 4.0.0 の改名の前の名のまま残す（控えの名と揃える。t-wbzy の plan-4 の 4.）。
 //
 // 境は時刻でなく、写しの file ごとの gapFrom（生きた数えがその file を初めて読んだ所。usage/<session>.jsonc）。送り足しは、各 file の gapFrom より前のバイトだけを読む。
-// gapFrom の無い file（生きた数えの前に閉じた担当の写しと、開いたままでまだ生きた数えが読んでいない担当の写しと、その subagent の写し）には、
-// 送り足しが自分で gapFrom（その時の使用量の files の offset。無ければ 0）を書く。書くのは、生きた送りと同じアクターごとの鍵（usage/<session>.lock）を取ってから。
+// gapFrom の無い file（生きた数えの前に閉じたメンバーの写しと、開いたままでまだ生きた数えが読んでいないメンバーの写しと、その subagent の写し）には、
+// 送り足しが自分で gapFrom（その時の使用量の files の offset。無ければ 0）を書く。書くのは、生きた送りと同じセッションごとの鍵（usage/<session>.lock）を取ってから。
 // こうすると、どちらが先に回っても境は file ごとに 1 つに決まり、同じリクエストを 2 人が送らない（送り手の時刻の違う同じ id が 409 にならない）。
 //
-// 読むのは、roster の控え（sessions/*.jsonc）に在る担当の写しだけ（castlist のアクターに結べる物だけが送れる）。
+// 読むのは、roster の控え（sessions/*.jsonc）に在るメンバーの写しだけ（castlist のセッションに結べる物だけが送れる）。
 // 同じ起こしの session が写しを分け合う時（resume・fork）は、使用量の取り込みと同じく、そのリクエストを数えた session だけが送る（usageCheck と同じ引き方）。
 // 30 日より前のリクエストは送らない（castlist の窓は 31 日。写しも 30 日ほどで消える）。
 // 本番の送りは --yes が要る（無ければ dry-run と同じ数を出して止める）。dry-run と --yes の無い時は、gapFrom も控えも書かない。
@@ -38,7 +38,7 @@ interface BackfillStore {
 
 /** 数えた物。 */
 export interface CacheBackfillCounts {
-  /** 読んだアクター・写しが見つからないアクター・鍵が取れずに飛ばしたアクター（生きた数えが読んでいる最中。打ち直す）。 */
+  /** 読んだセッション・写しが見つからないセッション・鍵が取れずに飛ばしたセッション（生きた数えが読んでいる最中。打ち直す）。 */
   actors: { read: number, missing: number, locked: number }
   /** 読んだ file と、そのうち送り足しが gapFrom を書いた（dry-run では、書く）file。 */
   files: { read: number, bordered: number }
@@ -65,7 +65,7 @@ export interface CacheBackfillResult {
   sent?: CacheBackfillSent
 }
 
-/** 送る行 1 つ（どのアクターの物か）。 */
+/** 送る行 1 つ（どのセッションの物か）。 */
 interface Item {
   sid: string
   row: GapRow
@@ -82,7 +82,7 @@ const downLine = (url: string, r: Exclude<Reply, { kind: 'ok' }>): string =>
         : `castlist（${url}）が断った（${r.code} ${r.error}）`;
 
 /**
- * アクターの写しの file ごとの境（gapFrom）。控えに無い file は、その時の使用量の files の offset（送る途中の控えが在ればその先。無ければ 0）。
+ * セッションの写しの file ごとの境（gapFrom）。控えに無い file は、その時の使用量の files の offset（送る途中の控えが在ればその先。無ければ 0）。
  * write なら、生きた送りと同じ鍵を取ってから、無い境を控えに書く（鍵が取れなければ undefined）。
  */
 function borders(ctx: Context, seat: SeatRecord, paths: string[], write: boolean): { from: Record<string, number>, bordered: number } | undefined {
@@ -109,7 +109,7 @@ function borders(ctx: Context, seat: SeatRecord, paths: string[], write: boolean
 }
 
 /**
- * roster の担当の写しから、各 file の gapFrom より前のリクエストの間隔と cache の行を作り、castlist へ送る。dryRun は数を出すだけ（送らず、gapFrom も控えも書かない）。
+ * roster のメンバーの写しから、各 file の gapFrom より前のリクエストの間隔と cache の行を作り、castlist へ送る。dryRun は数を出すだけ（送らず、gapFrom も控えも書かない）。
  * yes が無ければ（dryRun でもなければ）、dryRun と同じ数を出し、--yes を言って status 2 で止める。
  * castlist が応えない・混んでいる・リクエストの間隔と cache の口を持たない版なら、そこで止めて status 1（送った物は同じ id と送り手の時刻で残るので、打ち直せばよい）。
  */
@@ -173,10 +173,10 @@ export async function cacheBackfill(ctx: Context, options: { dryRun?: boolean, y
   const total = items.length;
   const head = [
     `境: 写しの file ごとの gapFrom（生きた数えが初めて読んだ所）より前のバイト。${CACHE_BACKFILL_DAYS} 日より前（${oldest} より前）のリクエストは送らない`,
-    `読んだアクター ${counts.actors.read}（写しが見つからない ${counts.actors.missing}・生きた数えが鍵を持っていて飛ばした ${counts.actors.locked}）・file ${counts.files.read}（うち gapFrom を${write ? '書いた' : '書く'} ${counts.files.bordered}）`,
+    `読んだセッション ${counts.actors.read}（写しが見つからない ${counts.actors.missing}・生きた数えが鍵を持っていて飛ばした ${counts.actors.locked}）・file ${counts.files.read}（うち gapFrom を${write ? '書いた' : '書く'} ${counts.files.bordered}）`,
     `送る物 ${total}（外れ ${counts.send.miss}・1 分以上空いた当たり ${counts.send.hit}。うち前に送った時刻で送り直す ${again}）`,
     `送らない物: 1 分未満の当たり ${counts.skipped.short}・ほかの session の写し（resume・fork）${counts.skipped.copied}・${CACHE_BACKFILL_DAYS} 日より前 ${counts.skipped.old}`,
-    ...(counts.actors.locked === 0 ? [] : ['鍵で飛ばしたアクターは、生きた数えが済んでから打ち直す（送った行は同じ id と送り手の時刻で 1 行のまま）']),
+    ...(counts.actors.locked === 0 ? [] : ['鍵で飛ばしたセッションは、生きた数えが済んでから打ち直す（送った行は同じ id と送り手の時刻で 1 行のまま）']),
   ];
   if (options.dryRun === true) {
     return { lines: [...head, `dry-run なので送っていない（送る物 ${total} 件。gapFrom も ${CACHE_BACKFILL_FILE} も書いていない）`], status: 0, counts };

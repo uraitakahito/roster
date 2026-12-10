@@ -19,7 +19,7 @@ export const PR_TIMEOUT_MS = 5000;
 /** この file は <repo>/cli/src/commands/after-compact.ts にある。 */
 const ROOT = join(import.meta.dirname, '..', '..', '..');
 
-/** 役割の skill の名（TPM 担当は tpm。Auditor は audit）。 */
+/** 役割の skill の名（TPM メンバーは tpm。Auditor は audit）。 */
 const skillName = (role: RoleName | undefined): string => role === undefined ? 'tpm' : ROLES[role].prompt.slice(1).split(' ')[0] ?? role;
 
 /** 読み直す file（役割の SKILL.md と _shared/protocol.md）。SKILL.md は core と足した skill セットから探し、無ければ core の path を出す。 */
@@ -30,15 +30,15 @@ function rereadPaths(root: string, skillSets: string[], role: RoleName | undefin
   return [skill, join(core, '_shared', 'protocol.md')];
 }
 
-/** 頭の行（どの担当でも、TPM 担当でも出す）。 */
+/** 頭の行（どのメンバーでも、TPM メンバーでも出す）。 */
 const header = (paths: string[]): string[] => ['文脈を圧縮した。続ける前に、次を Read で読み直す:', ...paths.map(p => `- ${p}`)];
 
-/** 開いた PR を探す gh の引数（答えない時は、同じ検索を担当が自分で打つ）。 */
+/** 開いた PR を探す gh の引数（答えない時は、同じ検索をメンバーが自分で打つ）。 */
 const searchArgs = (prefix: string): string[] => ['search', 'prs', '--author', '@me', '--state', 'open', '--json', 'url,title', '--', `head:${prefix}/`];
 
 /**
- * 自分の開いた PR（own-pr.ts と同じ branch の頭: 課題の Key の小文字と `/`。repo の担当は親の課題の Key も）。
- * own-pr.ts は名指した PR の repo で gh pr list を打つが、ここでは repo が分からない（担当の居場所の folder は repo でないことが多い）ので、GitHub の検索の head: で repo をまたいで探す。
+ * 自分の開いた PR（own-pr.ts と同じ branch の頭: 課題の Key の小文字と `/`。repo のメンバーは親の課題の Key も）。
+ * own-pr.ts は名指した PR の repo で gh pr list を打つが、ここでは repo が分からない（メンバーの居場所の folder は repo でないことが多い）ので、GitHub の検索の head: で repo をまたいで探す。
  * gh には PR_TIMEOUT_MS の上限を付け、越えた・読めない時は、引き直しの 1 行だけを出す。
  */
 function openPrLines(ctx: Context, record: RoleRecord, timeout: number): string[] {
@@ -80,7 +80,7 @@ function seatLines(ctx: Context, record: RoleRecord, timeout: number): string[] 
 }
 
 /**
- * 圧縮の後に出す行。$ROSTER_KEY が無い（TPM 担当・担当でない session）なら頭の行だけ。名簿に無い Key は、その 1 行を足す。
+ * 圧縮の後に出す行。$ROSTER_KEY が無い（TPM メンバー・メンバーでない Claude Code の session）なら頭の行だけ。名簿に無い Key は、その 1 行を足す。
  * 周りを組めない（設定の誤りなど）時も、頭の行（core の path）と、読めなかった訳の 1 行を出す。
  */
 export function afterCompact(make: () => Context = () => createContext(), options: { prTimeoutMs?: number } = {}): string[] {

@@ -1,6 +1,6 @@
-// 起こす folder の .claude/roles/config.jsonc から、層 1 の道具の選び方（課題管理・連携・インフラ）と、担当ごとの model などの既定を読む。
+// 起こす folder の .claude/roles/config.jsonc から、層 1 の道具の選び方（課題管理・連携・インフラ）と、メンバーごとの model などの既定を読む。
 // 起こす folder の直下の folder にも設定があれば、集めて 1 つに合わせる（composeRolesConfig。上の folder から、下のいくつもの repo を触る課題のため）。
-// skill-sets の欄は skill-sets.ts が読む。旗・既定と合わせて決めるのは担当を起こす所（commands/tpm-side.ts）。
+// skill-sets の欄は skill-sets.ts が読む。旗・既定と合わせて決めるのはメンバーを起こす所（commands/tpm-side.ts）。
 import { existsSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { composeMcp, mcpField, type McpServer } from './mcp.ts';
@@ -13,13 +13,13 @@ export const TRACKERS = ['jira', 'github', 'none'] as const;
 /** 課題管理の道具の名前。 */
 export type Tracker = typeof TRACKERS[number];
 
-/** 担当どうしの連携の道具。file は試験用（ファイルにメッセージを書くだけ）。 */
+/** メンバーどうしの連携の道具。file は試験用（ファイルにメッセージを書くだけ）。 */
 export const TRANSPORTS = ['cmux', 'file'] as const;
 /** 連携の道具の名前。 */
 export type Transport = typeof TRANSPORTS[number];
 
 /**
- * 担当どうしのメッセージを配る道。nats（NATS JetStream）だけ。書いても書かなくても同じ（いつも NATS で配る）。
+ * メンバーどうしのメッセージを配る道。nats（NATS JetStream）だけ。書いても書かなくても同じ（いつも NATS で配る）。
  * 前の版の cmux（連携の道具がそのまま運ぶ道）は外した。書いてあれば、設定の誤りにする（messagesField）。
  */
 export const MESSAGE_ROUTES = ['nats'] as const;
@@ -28,9 +28,9 @@ export type MessageRoute = typeof MESSAGE_ROUTES[number];
 
 /**
  * 環境の手続き（変える前に要ること）。触ると誰が困るかで決める。
- * free: 自分だけ（どの担当も断りなく）／tpm: 並べて動く担当（DevOps Engineer 担当だけ・TPM に相談）／
- * pm: ほかの人（DevOps Engineer 担当だけ・Product Manager の承認が要る）／
- * pm-only: Product Manager だけ（どの担当も、承認があっても打てない。Product Manager が自分の terminal で直に打つ）。
+ * free: 自分だけ（どのメンバーも断りなく）／tpm: 並べて動くメンバー（DevOps Engineer メンバーだけ・TPM に相談）／
+ * pm: ほかの人（DevOps Engineer メンバーだけ・Product Manager の承認が要る）／
+ * pm-only: Product Manager だけ（どのメンバーも、承認があっても打てない。Product Manager が自分の terminal で直に打つ）。
  * 並びは緩い順で、設定を合わせる時は後ろ（厳しい方）を取る。
  */
 export const GUARDS = ['free', 'tpm', 'pm', 'pm-only'] as const;
@@ -69,11 +69,11 @@ export interface FileConfig {
   tracker: Tracker
   transport: Transport
   infra: Record<string, InfraEnv>
-  /** 担当に渡す MCP の server（名 → server）。書かなければ渡さない。 */
+  /** メンバーに渡す MCP の server（名 → server）。書かなければ渡さない。 */
   mcp: Record<string, McpServer>
-  /** 起こす担当ごとの model・effort・permissionMode・compactWindow（書いた欄だけ。無い欄は既定）。 */
+  /** 起こすメンバーごとの model・effort・permissionMode・compactWindow（書いた欄だけ。無い欄は既定）。 */
   roles: Partial<Record<RoleName, Partial<RoleSettings>>>
-  /** アクターの台帳（castlist）の URL。書かなければ castlist に何も送らない。 */
+  /** セッションの台帳（castlist）の URL。書かなければ castlist に何も送らない。 */
   castlist?: string
   /** four-keys（開発の Four Keys を数えるサーバー）の URL。書かなければ、起こし直しを送らない。設定の欄の名は `four-keys`。 */
   fourKeys?: string
@@ -99,20 +99,20 @@ export interface ConfigSource {
 export type RecordingTracker = Exclude<Tracker, 'none'>;
 
 /**
- * project の folder とその直下の folder の設定を合わせた物。TPM 担当も、起こした担当も、guard もこれを使う。
+ * project の folder とその直下の folder の設定を合わせた物。TPM メンバーも、起こしたメンバーも、guard もこれを使う。
  * 課題管理は道具ごとに宣言した設定を持ち（記録の先は課題の Key の形で選ぶ。tracker/routed.ts）、infra は環境の名前ごとに合わせ、
- * 連携と担当の既定と castlist は project の folder の設定だけを使う。
+ * 連携とメンバーの既定と castlist は project の folder の設定だけを使う。
  */
 export interface RolesConfig {
   transport: Transport
   /** 道具ごとの、宣言した設定（集めた順）。 */
   trackers: Record<RecordingTracker, ConfigSource[]>
   infra: Record<string, InfraEnv>
-  /** 担当に渡す MCP の server（集めた設定を名ごとに合わせた物。mcp.ts の composeMcp）。 */
+  /** メンバーに渡す MCP の server（集めた設定を名ごとに合わせた物。mcp.ts の composeMcp）。 */
   mcp: Record<string, McpServer>
-  /** 起こす担当ごとの model・effort・permissionMode・compactWindow（project の folder の設定に書いた欄だけ）。 */
+  /** 起こすメンバーごとの model・effort・permissionMode・compactWindow（project の folder の設定に書いた欄だけ）。 */
   roles: Partial<Record<RoleName, Partial<RoleSettings>>>
-  /** アクターの台帳（castlist）の URL（project の folder の設定だけ。$ROSTER_CASTLIST_URL が勝つ。castlist.ts の castlistUrl）。 */
+  /** セッションの台帳（castlist）の URL（project の folder の設定だけ。$ROSTER_CASTLIST_URL が勝つ。castlist.ts の castlistUrl）。 */
   castlist?: string
   /** four-keys の URL（project の folder の設定だけ。$ROSTER_FOUR_KEYS_URL が勝つ。four-keys.ts の fourKeysUrl）。 */
   fourKeys?: string
@@ -134,7 +134,7 @@ export interface SkippedFolder {
   file: string
 }
 
-/** config.jsonc で既定を替えられる担当。 */
+/** config.jsonc で既定を替えられるメンバー。 */
 const CONFIGURABLE_ROLES = ['software-engineer', 'tech-lead', 'devops-engineer', 'staff-engineer', 'auditor'] as const;
 const ROLE_FIELDS = ['model', 'effort', 'permissionMode', 'compactWindow'] as const;
 
@@ -350,7 +350,7 @@ interface CollectedSources {
 /**
  * 集める設定を読む: project の folder 自身と、その直下の folder のうち設定がある物（1 段だけ）。
  * project の folder の設定に folders があれば、探さずに書いた folder だけを集める。
- * 書いた folder に設定の file が無ければ、投げずに読み飛ばして skipped に入れる（宣言なしとして扱う。設定の 1 行でみなの担当を止めないため。t-3sew・監査 3 の R17）。
+ * 書いた folder に設定の file が無ければ、投げずに読み飛ばして skipped に入れる（宣言なしとして扱う。設定の 1 行でみなのメンバーを止めないため。t-3sew・監査 3 の R17）。
  * 設定の file が在って壊れている時と、古い名の config.json だけがある時は、今までどおり投げる（直下の設定も infra・mcp の守りを宣言しうるので、黙って外さない）。
  * 直下の folder の設定に書いた folders は読まない。
  */
@@ -386,7 +386,7 @@ const strictest = (a: Guard, b: Guard): Guard => GUARDS.indexOf(a) >= GUARDS.ind
  * project の folder とその直下の folder の設定を合わせる。
  * 課題管理: 道具ごとに、宣言した設定を覚える（none は足さない）。infra: 環境の名前ごとに合わせ、同じ名前は match を足して厳しい方の手続きにする。
  * mcp: 名ごとに合わせ、同じ名は deny を足し合わせる（mcp.ts の composeMcp）。
- * 連携・担当の既定・castlist・メッセージを配る道: project の folder の設定だけ（直下の folder の値は読まない）。
+ * 連携・メンバーの既定・castlist・メッセージを配る道: project の folder の設定だけ（直下の folder の値は読まない）。
  */
 export function composeRolesConfig(project: string): RolesConfig {
   const { sources, folders, skipped } = collectConfigSources(project);

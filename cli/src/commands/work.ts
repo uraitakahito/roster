@@ -4,12 +4,12 @@
 //
 // 控え（状態の folder）:
 // - work/pending.jsonc: 送る前に書く、送る行（id・送り手の時刻・本文・試した回数・初めて控えた時刻）。送れた行は消す。送れなかった行は残し、
-//   TPM 担当の側の 1 時間に 1 度の片付け（usage.ts の tidyUsage）が、同じ id と同じ送り手の時刻で送り直す
+//   TPM メンバーの側の 1 時間に 1 度の片付け（usage.ts の tidyUsage）が、同じ id と同じ送り手の時刻で送り直す
 //   （castlist は、同じ id で同じ本文なら 200、違えば 409。本文の写しに送り手の時刻も入る）。
-//   残すのは、castlist が応えない・混んでいる・中の失敗（5xx）・仕事の口を持たない版（404）・by のアクターを引けない（400 の ref-not-found）時。
-//   レビューの行で、頼んだ担当の session が分からない物（この版より前の頼み）も、by の無いまま残し、送り直す時に引き直す。
+//   残すのは、castlist が応えない・混んでいる・中の失敗（5xx）・仕事の口を持たない版（404）・by のセッションを引けない（400 の ref-not-found）時。
+//   レビューの行で、頼んだメンバーの session が分からない物（この版より前の頼み）も、by の無いまま残し、送り直す時に引き直す。
 //   試した回数が MAX_ATTEMPTS に達した・初めて控えてから MAX_AGE_MS を過ぎた行は、諦めて work-refused.jsonl に移す（控えが際限なく育たないように）。
-// - work/pending.lock: 控えの鍵。同時に書く担当が、互いの行を消さないように。
+// - work/pending.lock: 控えの鍵。同時に書くメンバーが、互いの行を消さないように。
 // - work-refused.jsonl: castlist が、ほかの訳（形の誤り・同じ id で違う本文など）で断った行と、諦めた行。送り直しても通らないので、控えから外してここに残す。
 // - work/live-since.jsonc: 初めて送れた時刻（後で、この時刻より前の出来事を記録から送り足す時の境）。
 import { createHash } from 'node:crypto';
@@ -43,7 +43,7 @@ export const MAX_ATTEMPTS = 24;
 /** 初めて控えてから諦めるまでの長さ（ミリ秒）。 */
 export const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
-/** 控えに書く本文（時刻は字）。by が無いのは、頼んだ担当の session がまだ分からないレビューの行だけ。 */
+/** 控えに書く本文（時刻は字）。by が無いのは、頼んだメンバーの session がまだ分からないレビューの行だけ。 */
 export type StoredWork = Omit<WorkInput, 'by' | 'occurredAt'> & { by?: string, occurredAt: string };
 
 /** 送る行 1 つ。review は、レビューの行の頼みの番号（by を引き直す時に使う）。attempts は試して残した回数、queuedAt は初めて控えた時刻。 */
@@ -169,7 +169,7 @@ function dropLock(ctx: Pick<Context, 'state'>, text: string): void {
   if (lockSeen(file)?.text === text) unlinkSync(file);
 }
 
-/** 控えの鍵を取って、控えを書き替える（同時に送る担当が、互いの行を消さないように）。鍵が取れなければ誤り（呼ぶ側が呑む）。 */
+/** 控えの鍵を取って、控えを書き替える（同時に送るメンバーが、互いの行を消さないように）。鍵が取れなければ誤り（呼ぶ側が呑む）。 */
 async function editPending(ctx: Pick<Context, 'state' | 'now'>, edit: (items: PendingWork[]) => PendingWork[]): Promise<void> {
   const held = await takeLock(ctx);
   try {
@@ -182,7 +182,7 @@ async function editPending(ctx: Pick<Context, 'state' | 'now'>, edit: (items: Pe
   }
 }
 
-/** castlist が断った訳が、by のアクターを引けない（ref-not-found）か。castlist は訳の字だけを返す（日本語と英語の両方を見る）。 */
+/** castlist が断った訳が、by のセッションを引けない（ref-not-found）か。castlist は訳の字だけを返す（日本語と英語の両方を見る）。 */
 export const refNotFound = (error: string): boolean => error.includes('鍵の付随する id に無い') || error.includes('is not among the key bindings');
 
 /** 答えを結果にする。 */
@@ -191,7 +191,7 @@ function outcomeOf(reply: Reply): Outcome {
   if (reply.kind === 'down' || reply.kind === 'busy') return { kind: 'kept', stop: true, tried: true };
   // 仕事の口を持たない版（404）: castlist の版が上がるまで残す。
   if (reply.code === 404) return { kind: 'kept', stop: true, tried: true };
-  // by のアクターを、まだ castlist が知らない（登録の前に送った）: 後で通りうるので残す。
+  // by のセッションを、まだ castlist が知らない（登録の前に送った）: 後で通りうるので残す。
   if (reply.code === 400 && refNotFound(reply.error)) return { kind: 'kept', stop: false, tried: true };
   // 中の失敗（5xx）は、送り直せば通りうる。
   if (reply.code >= 500) return { kind: 'kept', stop: false, tried: true };
@@ -205,10 +205,10 @@ const secondsLeft = (deadline: number): number => Number.isFinite(deadline) ? Ma
 const namesReview = (text: string | undefined, n: number): boolean => new RegExp(`(?:^|[\\s:])#${n}(?!\\d)`).test(text ?? '');
 
 /**
- * レビューの行の by（頼んだ担当の session）を引く。頼みの記録に在ればそれ（この版から roster ask review が書く）。
+ * レビューの行の by（頼んだメンバーの session）を引く。頼みの記録に在ればそれ（この版から roster ask review が書く）。
  * 無ければ（前の版の頼み）、その頼みを名指す【ask-review】の送った記録の行のうち、いちばん古い物（頼んだ回の行）の送り手の起こしの id と、
- * その行の時刻で、castlist に、その起こし（ラベル tpm.launch）でその時刻に稼働していたアクターの session を聞く。
- * 頼みの ask は、Staff Engineer 担当を起こし直すと新しい行に替わり、その行の送り手は頼んだ担当の今の起こしなので、頼んだ時刻とは組まない。
+ * その行の時刻で、castlist に、その起こし（ラベル tpm.launch）でその時刻に稼働していたセッションの Claude Code の session id を聞く。
+ * 頼みの ask は、Staff Engineer メンバーを起こし直すと新しい行に替わり、その行の送り手は頼んだメンバーの今の起こしなので、頼んだ時刻とは組まない。
  * 古い行が見つからなければ、ask の行（の時刻）を使う。引けなければ none、castlist が応えなければ down、混んでいれば（503）busy。後で記録から送り足す命令も使う。
  */
 export async function resolveAsker(ctx: Context, url: string, review: Review, reads: WorkReads, deadline: number = Number.POSITIVE_INFINITY): Promise<{ kind: 'found', by: string } | { kind: 'none' } | { kind: 'down' } | { kind: 'busy' }> {
@@ -304,7 +304,7 @@ export async function sendWork(ctx: Context, items: PendingWork[]): Promise<void
 }
 
 /**
- * 控えに残った行を、同じ id と送り手の時刻で送り直す（TPM 担当の側の片付けと、roster castlist usage から）。
+ * 控えに残った行を、同じ id と送り手の時刻で送り直す（TPM メンバーの側の片付けと、roster castlist usage から）。
  * castlist が応えない・古い版なら、そこでやめる。budgetMs を過ぎたら、残りは次の回（1 つの要求を待つのも、残りの時間まで）。
  */
 export async function flushWork(ctx: Context, url: string, budgetMs: number = WORK_BUDGET_MS): Promise<Flushed> {
@@ -325,7 +325,7 @@ const isPr = (url: string): boolean => url.startsWith('https://') && parsePullNa
 
 /**
  * 判定を書いた頼み 1 つの、レビューの行。round は、同じ見る物（sameTarget）の前の頼み（頼んだ時刻の順）の数 ＋1。
- * by は頼んだ担当の session（頼みの記録の askerSession。無ければ送る時に引く）。key は頼んだ担当の Key、時刻は判定の時刻。
+ * by は頼んだメンバーの session（頼みの記録の askerSession。無ければ送る時に引く）。key は頼んだメンバーの Key、時刻は判定の時刻。
  * PR の target は、揃えた URL（後ろの /files などを落とした形。merged の行と同じ）。
  */
 export function reviewWork(ctx: Pick<Context, 'state'>, review: Review, reviews: Review[], sentAt: string): PendingWork {
@@ -351,7 +351,7 @@ export function reviewWork(ctx: Pick<Context, 'state'>, review: Review, reviews:
 }
 
 /**
- * 自分（命令を打った担当の session）の、メッセージで知らせた出来事の行（【done】【merged】）。id は送ったメッセージの id、時刻は送った時刻。
+ * 自分（命令を打ったメンバーの session）の、メッセージで知らせた出来事の行（【done】【merged】）。id は送ったメッセージの id、時刻は送った時刻。
  * session が分からなければ（$CLAUDE_CODE_SESSION_ID が無い）、誰の出来事か言えないので送らない（空）。
  */
 export function messageWork(ctx: Context, sent: { id: string, at: string, key: string }, fields: { kind: 'done' } | { kind: 'merged', target: string }): PendingWork[] {

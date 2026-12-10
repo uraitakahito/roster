@@ -1,4 +1,4 @@
-// 依頼書の「課題の概要」の節を確かめる（roster assign が新しい担当を起こす前）。
+// 依頼書の「課題の概要」の節を確かめる（roster assign が新しいメンバーを起こす前）。
 // 節は `<section id="summary">`（tpm/brief-template.md）。字の一致で見て、HTML の parser は使わない。中身の良し悪しは見ない。
 import { readFileSync } from 'node:fs';
 import type { Context } from './context.ts';
@@ -38,6 +38,6 @@ export async function assertSummary(ctx: Context, key: string, url: string): Pro
   }
   const length = [...text].length;
   if (length < SUMMARY_MIN) {
-    throw new TpmError(`依頼書の課題の概要の節が短すぎます（${length} 字。見出しを除いて ${SUMMARY_MIN} 字以上）。何が求められているかを TPM 担当の言葉で書いてください: ${url}`);
+    throw new TpmError(`依頼書の課題の概要の節が短すぎます（${length} 字。見出しを除いて ${SUMMARY_MIN} 字以上）。何が求められているかを TPM メンバーの言葉で書いてください: ${url}`);
   }
 }

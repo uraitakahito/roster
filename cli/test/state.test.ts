@@ -101,7 +101,7 @@ describe('State', () => {
   });
 
   test('コメントと末尾のカンマのある JSONC を読める', () => {
-    writeFileSync(join(state.dir, 'tpm.jsonc'), '{\n  // TPM 担当\n  "address": "a", /* 宛先 */\n}\n');
+    writeFileSync(join(state.dir, 'tpm.jsonc'), '{\n  // TPM メンバー\n  "address": "a", /* 宛先 */\n}\n');
     expect(state.read('tpm.jsonc')).toEqual({ address: 'a' });
   });
 

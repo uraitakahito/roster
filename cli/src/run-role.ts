@@ -1,4 +1,4 @@
-// roster run-role <Key> --project <folder> --state <folder>: 連携の道具が担当の居場所で動かす短い命令。名簿を読み、旗と環境変数を付けて claude を起こす。
+// roster run-role <Key> --project <folder> --state <folder>: 連携の道具がメンバーの居場所で動かす短い命令。名簿を読み、旗と環境変数を付けて claude を起こす。
 // 起動の命令に長さの上限がある道具（cmux は 1,024 バイト）でも、model・skill セット・最初の入力を気にせず渡せる。
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
@@ -36,16 +36,16 @@ export function claudeArgs(record: RoleRecord, root: string, mcp: SeatMcp = { de
 }
 
 /**
- * 担当に渡す環境変数。担当の roster は、これで project（設定）・状態の folder・自分の Key を知る。PATH の頭に roster の folder を足す。
- * PAGETRAY_NO_DELETE は、置き場の CLI（pagetray）に「消す命令は何もせずに止まれ」と伝える（消してよいのは TPM 担当だけ。guard と二重に守る）。
- * PAGETRAY_LANG は、置き場の CLI の言語を日本語に決める（pagetray 2.1.0 から、CLI は言語の環境が無いと英語で出す。担当は日本語で読む。AI-48）。
+ * メンバーに渡す環境変数。メンバーの roster は、これで project（設定）・状態の folder・自分の Key を知る。PATH の頭に roster の folder を足す。
+ * PAGETRAY_NO_DELETE は、置き場の CLI（pagetray）に「消す命令は何もせずに止まれ」と伝える（消してよいのは TPM メンバーだけ。guard と二重に守る）。
+ * PAGETRAY_LANG は、置き場の CLI の言語を日本語に決める（pagetray 2.1.0 から、CLI は言語の環境が無いと英語で出す。メンバーは日本語で読む。AI-48）。
  * AI-59 で置き場の CLI は artifact-shelf になったので、同じ 2 つを ARTIFACT_SHELF_NO_DELETE・ARTIFACT_SHELF_LANG の名でも渡す。
  * 名簿に起こしの id（castlist を設定した時に roster assign・roster audit start が書く）があれば、起こしの印（LAUNCH_ENV）を渡す:
- * 起こしの id・起こした者・頼んだ model と effort（claude の --model・--effort と同じ値）・起こしたばかりの印。受け継いだ印（TPM 担当の ROSTER_*）は渡さない。
+ * 起こしの id・起こした者・頼んだ model と effort（claude の --model・--effort と同じ値）・起こしたばかりの印。受け継いだ印（TPM メンバーの ROSTER_*）は渡さない。
  * 自動の圧縮の窓（CLAUDE_CODE_AUTO_COMPACT_WINDOW）は、名簿の compactWindow があればその値を渡す。無ければ、受け継いだ値も渡さない
  * （undefined の名は、spawn が子に渡さない。roster#431）。castlist の印 tpm.compact-window は、roster が渡した値だけになる。
  * castlist の URL があれば、計測の値（telemetryEnv）を付け、受け継いだ計測の変数（中身の旗・ほかの送り先・BETA の変数）を消す（AI-60）。
- * Code Mode（CLAUDE_CODE_EXPERIMENTAL_CODE_MODE）は、名簿の codeMode が真の担当にだけ 1 を渡し、ほかは受け継いだ値も渡さない（castlist の印 tpm.code-mode を、名簿と揃える）。
+ * Code Mode（CLAUDE_CODE_EXPERIMENTAL_CODE_MODE）は、名簿の codeMode が真のメンバーにだけ 1 を渡し、ほかは受け継いだ値も渡さない（castlist の印 tpm.code-mode を、名簿と揃える）。
  */
 export function roleEnv(record: RoleRecord, project: string, state: string, root: string, env: NodeJS.ProcessEnv, castlist?: string): NodeJS.ProcessEnv {
   const launch: Partial<Record<EnvName, string | undefined>> = record.launch === undefined
@@ -58,7 +58,7 @@ export function roleEnv(record: RoleRecord, project: string, state: string, root
     ARTIFACT_SHELF_NO_DELETE: '1',
     ARTIFACT_SHELF_LANG: ASK_LANGUAGE,
     PATH: `${join(root, 'cli', 'bin')}:${env.PATH ?? ''}`,
-    // 自動の圧縮の窓は、起こした側（TPM 担当の terminal）の物を受け継がず、名簿の値（roster assign などが resolveSettings で決めた物）だけを渡す（t-ytmq）。
+    // 自動の圧縮の窓は、起こした側（TPM メンバーの terminal）の物を受け継がず、名簿の値（roster assign などが resolveSettings で決めた物）だけを渡す（t-ytmq）。
     CLAUDE_CODE_AUTO_COMPACT_WINDOW: record.compactWindow,
     ...(castlist === undefined ? {} : { ...dropTelemetry(env), ...telemetryEnv(castlist) }),
     CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: record.codeMode === true ? '1' : undefined,
@@ -78,7 +78,7 @@ const FOREIGN_OTLP = ['OTEL_EXPORTER_OTLP_ENDPOINT', 'OTEL_EXPORTER_OTLP_HEADERS
 const BETA_TELEMETRY = ['ENABLE_BETA_TRACING_DETAILED', 'BETA_TRACING_ENDPOINT', 'CLAUDE_CODE_ENHANCED_TELEMETRY_BETA', 'ENABLE_ENHANCED_TELEMETRY_BETA'] as const;
 
 /**
- * castlist の URL があれば担当に付ける計測の値: 出来事（logs）だけを、castlist の /v1/logs へ http/json で送る（数と span は送らない）。
+ * castlist の URL があればメンバーに付ける計測の値: 出来事（logs）だけを、castlist の /v1/logs へ http/json で送る（数と span は送らない）。
  * 送り先は roster を動かす機械の castlist（castlistUrl が 127.0.0.1・localhost だけを受ける）。
  */
 export function telemetryEnv(castlist: string): Record<string, string> {
@@ -93,7 +93,7 @@ export function telemetryEnv(castlist: string): Record<string, string> {
 }
 
 /**
- * 担当の --settings の env（利用者の settings より上で効く）: 計測の値と、中身の旗を 0・ほかの送り先と header と属性・BETA の変数を空にした値。
+ * メンバーの --settings の env（利用者の settings より上で効く）: 計測の値と、中身の旗を 0・ほかの送り先と header と属性・BETA の変数を空にした値。
  * Claude Code 2.1.340 で、--settings の env が送り先の変数に効き、0 と空の字が旗を切ることを確かめた（AI-60 の plan-4 の 8 章の 2）。
  */
 export function telemetrySettingsEnv(castlist: string): Record<string, string> {
@@ -109,7 +109,7 @@ function dropTelemetry(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   return Object.fromEntries([...Object.keys(env).filter(name => name.startsWith('OTEL_')), ...BETA_TELEMETRY].map(name => [name, undefined]));
 }
 
-/** 担当に渡す MCP（--mcp-config の file と、止める道具と守る file の deny）。missing は、許したが宣言に無い名（渡していない）。 */
+/** メンバーに渡す MCP（--mcp-config の file と、止める道具と守る file の deny）。missing は、許したが宣言に無い名（渡していない）。 */
 export interface SeatMcp {
   file?: string
   deny: string[]
@@ -117,8 +117,8 @@ export interface SeatMcp {
 }
 
 /**
- * 起こすたびに、合わせた設定の mcp 欄から組む（宣言は名簿に持たせない。設定を直せば、前に振った担当も次に起こす時から効く）。
- * optIn の server は、名簿に許した名（roster assign --mcp）がある担当にだけ渡す。宣言があれば、状態の folder に Claude Code の MCP の設定を書く。
+ * 起こすたびに、合わせた設定の mcp 欄から組む（宣言は名簿に持たせない。設定を直せば、前に振ったメンバーも次に起こす時から効く）。
+ * optIn の server は、名簿に許した名（roster assign --mcp）があるメンバーにだけ渡す。宣言があれば、状態の folder に Claude Code の MCP の設定を書く。
  */
 export function seatMcp(config: Pick<RolesConfig, 'mcp'>, state: Pick<State, 'dir' | 'write'>, key: string, allowed: string[] = []): SeatMcp {
   const { servers, missing } = seatServers(config.mcp, allowed);

@@ -1,5 +1,5 @@
-// roster review list: レビューの頼みと判定を、数で読む（reviews.ts の記録）。読むだけなので、どの担当も打てる。
-// roster review allow: 担当が上げた「直すべき」を、TPM 担当が受けずに進めると決めた時に書く（役割の無い session だけ）。
+// roster review list: レビューの頼みと判定を、数で読む（reviews.ts の記録）。読むだけなので、どのメンバーも打てる。
+// roster review allow: メンバーが上げた「直すべき」を、TPM メンバーが受けずに進めると決めた時に書く（役割の無い session だけ）。
 import type { Command } from 'commander';
 import { createContext, type Context } from '../context.ts';
 import { patchReview, readReviews, recordHead, sameTarget, VERDICTS, type Review, type Verdict } from '../reviews.ts';
@@ -17,19 +17,19 @@ const minutes = (from: string, to: string): number => Math.round((Date.parse(to)
 
 /** 頼み 1 件の行。 */
 function line(ctx: Context, r: Review): string {
-  // 見る担当: repo の担当の頼みは親の課題の Tech Lead 担当、ほかは、その課題の Staff Engineer 担当。
+  // 見るメンバー: repo のメンバーの頼みは親の課題の Tech Lead メンバー、ほかは、その課題の Staff Engineer メンバー。
   const seat = r.reviewer === 'tech-lead' ? (r.lead === undefined ? undefined : readRole(ctx, r.lead)) : readRole(ctx, staffKey(r.key));
   const lead = r.reviewer === 'tech-lead';
-  // 渡した回と見る担当の今の回が違えば、頼みは前の回の受け箱に届いたまま（Tech Lead 担当は、今の回の roster hello が並べる）。
+  // 渡した回と見るメンバーの今の回が違えば、頼みは前の回の受け箱に届いたまま（Tech Lead メンバーは、今の回の roster hello が並べる）。
   const earlier = seat !== undefined && r.launch !== undefined && seat.launch !== r.launch;
   const waiting = r.brief === undefined
-    ? 'レビューの担当に渡していない'
+    ? 'レビューのメンバーに渡していない'
     : seat === undefined
-      ? '渡したが、レビューの担当がもう居ない'
+      ? '渡したが、レビューのメンバーがもう居ない'
       : earlier
-        ? (lead ? '前の回の Tech Lead 担当に渡した。今の回には roster hello が並べる' : '前の回の Staff Engineer 担当に渡した')
-        : lead ? 'Tech Lead 担当が見ている' : 'Staff Engineer 担当が見ている';
-  const state = `${r.verdict !== undefined ? VERDICTS[r.verdict] : `まだ（${waiting}）`}${r.escalatedAt === undefined ? '' : '・TPM 担当に上げた'}`;
+        ? (lead ? '前の回の Tech Lead メンバーに渡した。今の回には roster hello が並べる' : '前の回の Staff Engineer メンバーに渡した')
+        : lead ? 'Tech Lead メンバーが見ている' : 'Staff Engineer メンバーが見ている';
+  const state = `${r.verdict !== undefined ? VERDICTS[r.verdict] : `まだ（${waiting}）`}${r.escalatedAt === undefined ? '' : '・TPM メンバーに上げた'}`;
   const when = `${short(r.askedAt)} に頼んだ${r.reviewedAt === undefined ? '' : `・${minutes(r.askedAt, r.reviewedAt)} 分で返った`}`;
   return [`#${r.n}`, r.key, state, r.url, when, ...(r.page === undefined ? [] : [r.page])].join('  ');
 }
@@ -47,13 +47,13 @@ function resultKeys(ctx: Context, since: string): string[] {
  */
 export function reviewList(ctx: Context, options: { key?: string }): string[] {
   const all = readReviews(ctx);
-  // 課題の Key で絞ると、その課題の Tech Lead 担当が起こした repo の担当（閉じた担当も）の頼みも出す。
+  // 課題の Key で絞ると、その課題の Tech Lead メンバーが起こした repo のメンバー（閉じたメンバーも）の頼みも出す。
   const keys = options.key === undefined ? undefined : new Set([options.key, ...repoSeatKeys(ctx, options.key)]);
   const reviews = keys === undefined ? all : all.filter(r => keys.has(r.key));
   if (reviews.length === 0) return [options.key === undefined ? 'レビューの頼みは無い' : `${options.key} のレビューの頼みは無い`];
   const count = (v: Verdict): number => reviews.filter(r => r.verdict === v).length;
   const counts = (Object.keys(VERDICTS) as Verdict[]).map(v => `${VERDICTS[v]} ${count(v)}`).join('・');
-  const lines = [...reviews.map(r => line(ctx, r)), `頼み ${reviews.length} 件: ${counts}・まだ ${reviews.filter(r => r.verdict === undefined).length}・TPM 担当に上げた ${reviews.filter(r => r.escalatedAt !== undefined).length}`];
+  const lines = [...reviews.map(r => line(ctx, r)), `頼み ${reviews.length} 件: ${counts}・まだ ${reviews.filter(r => r.verdict === undefined).length}・TPM メンバーに上げた ${reviews.filter(r => r.escalatedAt !== undefined).length}`];
   if (options.key !== undefined) return lines;
   const asked = new Set(all.map(r => r.key));
   const results = resultKeys(ctx, all[0]?.askedAt ?? '');
@@ -61,23 +61,23 @@ export function reviewList(ctx: Context, options: { key?: string }): string[] {
   return [...lines, `結果の【done】を出した課題 ${results.length} 件のうち、レビューを頼んでいない課題: ${without.length} 件${without.length === 0 ? '' : `（${without.join('・')}）`}`];
 }
 
-/** その課題（と、その Tech Lead 担当が起こした repo の担当）の、まだ判定の返っていない頼みの行（reviewList と同じ行の形。roster after-compact が出す）。 */
+/** その課題（と、その Tech Lead メンバーが起こした repo のメンバー）の、まだ判定の返っていない頼みの行（reviewList と同じ行の形。roster after-compact が出す）。 */
 export function openReviewLines(ctx: Context, key: string): string[] {
   const keys = new Set([key, ...repoSeatKeys(ctx, key)]);
   return readReviews(ctx).filter(r => keys.has(r.key) && r.verdict === undefined).map(r => line(ctx, r));
 }
 
 /**
- * 担当が roster ask tpm --review で上げた「直すべき」を、TPM 担当が受けずに進めると決めた事を、頼みの記録（allowed）に書き、
+ * メンバーが roster ask tpm --review で上げた「直すべき」を、TPM メンバーが受けずに進めると決めた事を、頼みの記録（allowed）に書き、
  * レビューのページの「上げた」を「決まった」にする（roster page reply --answered --on tpm と同じ）。roster pr merge は、これがあれば
- * 「直すべき」でも通す（見た commit の確かめは残る）。打てるのは役割の無い session（TPM 担当・Product Manager の terminal）だけ。
+ * 「直すべき」でも通す（見た commit の確かめは残る）。打てるのは役割の無い session（TPM メンバー・Product Manager の terminal）だけ。
  */
 export async function reviewAllow(ctx: Context, n: number, options: { note: string, url?: string }): Promise<string[]> {
-  if (envOf(ctx.env, 'ROLE')) throw new TpmError('roster review allow は、役割の無い session（TPM 担当・Product Manager の terminal）だけが打ちます。担当は roster ask tpm --review <番号> で TPM 担当に上げてください');
+  if (envOf(ctx.env, 'ROLE')) throw new TpmError('roster review allow は、役割の無い session（TPM メンバー・Product Manager の terminal）だけが打ちます。メンバーは roster ask tpm --review <番号> で TPM メンバーに上げてください');
   const review = readReviews(ctx).find(r => r.n === n);
   if (review === undefined) throw new TpmError(`レビューの頼み #${n} はありません（roster review list で見る）`);
   if (review.verdict !== 'reject') throw new TpmError(`レビュー #${n} の判定は「${review.verdict === undefined ? 'まだ' : VERDICTS[review.verdict]}」です。roster review allow が受けるのは「直すべき」だけです`);
-  if (review.escalatedAt === undefined) throw new TpmError(`レビュー #${n} は、TPM 担当に上げられていません。受けるのは、担当が roster ask tpm --review ${n} で上げた頼みだけです`);
+  if (review.escalatedAt === undefined) throw new TpmError(`レビュー #${n} は、TPM メンバーに上げられていません。受けるのは、メンバーが roster ask tpm --review ${n} で上げた頼みだけです`);
   if (review.allowed !== undefined) throw new TpmError(`レビュー #${n} は、もう進めると決めてあります（${review.allowed.by}・${review.allowed.at}: ${review.allowed.note}）。書き替えていません`);
   // roster pr merge は、いちばん新しい頼みだけで判じる。古い頼みに書いても効かないので断る。
   const latest = readReviews(ctx).filter(r => sameTarget(r.url, review.url)).at(-1);
@@ -93,8 +93,8 @@ export async function reviewAllow(ctx: Context, n: number, options: { note: stri
 }
 
 /**
- * roster review checkout: 課題のレビューの場所に PR の head を出す。Staff Engineer 担当が打った時だけ、出した head を見た commit の表に書く
- * （課題の担当も打てるが、担当が push の後に出した head を、Staff Engineer 担当が見た commit にしない）。
+ * roster review checkout: 課題のレビューの場所に PR の head を出す。Staff Engineer メンバーが打った時だけ、出した head を見た commit の表に書く
+ * （課題のメンバーも打てるが、メンバーが push の後に出した head を、Staff Engineer メンバーが見た commit にしない）。
  */
 export function reviewCheckout(ctx: Context, url: string): string[] {
   const key = placeKey(ctx);
@@ -110,14 +110,14 @@ export function registerReview(program: Command, print: (lines: string[]) => voi
   review.command('list').description('頼みごとの行と、合わせた数（頼んだ回数・判定ごとの数・レビューを頼んでいない課題）')
     .option('--key <Key>', 'その課題の頼みだけ')
     .action((options: { key?: string }) => print(reviewList(createContext(), options)));
-  review.command('allow <番号>').description('（役割の無い session）担当が上げた「直すべき」を、受けずに進めると決めた事を書き、レビューのページを「決まった」にする（roster pr merge が通す）')
+  review.command('allow <番号>').description('（役割の無い session）メンバーが上げた「直すべき」を、受けずに進めると決めた事を書き、レビューのページを「決まった」にする（roster pr merge が通す）')
     .requiredOption('--note <決めたこと>', '決めたこと')
     .option('--url <ページ>', '決めたことを書いたページ')
     .action(async (n: string, options: { note: string, url?: string }) => {
       if (!/^[1-9]\d*$/.test(n)) throw new TpmError('番号は、レビューの頼みの番号（1 以上の数）にしてください');
       print(await reviewAllow(createContext(), Number(n), options));
     });
-  // レビューの担当の自分の場所（t-n4j9 の段 2。review-place.ts）。
+  // レビューのメンバーの自分の場所（t-n4j9 の段 2。review-place.ts）。
   review.command('checkout <url>').description('課題のレビューの場所に、PR の head を出す（clone が無ければ作る。見直しでは新しい head に替える）')
     .action((url: string) => print(reviewCheckout(createContext(), url)));
   review.command('git <args...>').description('レビューの場所の clone（--main なら GitHub から取り直した main）を、読むだけの git で読む（roster review git -- log --oneline -3）')
@@ -185,9 +185,9 @@ function imageOption(value: string | undefined): ReviewImage | undefined {
   return value as ReviewImage;
 }
 
-/** 打った担当の、レビューの場所の Key（Staff Engineer 担当なら、見ている課題の Key）。 */
+/** 打ったメンバーの、レビューの場所の Key（Staff Engineer メンバーなら、見ている課題の Key）。 */
 function placeKey(ctx: Context): string {
   const key = envOf(ctx.env, 'KEY');
-  if (key === undefined) throw new TpmError('レビューの場所は、課題の担当と Staff Engineer 担当から使います（$ROSTER_KEY がありません）');
+  if (key === undefined) throw new TpmError('レビューの場所は、課題のメンバーと Staff Engineer メンバーから使います（$ROSTER_KEY がありません）');
   return isStaffKey(key) ? subjectOfStaffKey(key) : key;
 }

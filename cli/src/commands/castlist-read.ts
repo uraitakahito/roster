@@ -1,7 +1,7 @@
 // roster castlist find・show・lineage・events・settings: castlist の監査の検索（castlist の Smithy の定義 cli/gen/model/castlist/castlist.smithy の ListActors などの操作）を読むだけの命令。
 // 送るのは GET だけで、castlist にも状態の folder にも書かない（Auditor が打つ物）。旗は castlist の引数の名にそのまま写し、値は確かめない（断るのは castlist）。
 // castlist-query.ts が新しい API の操作と引数に直して聞き（断る値は、そこで前の API と同じ訳で断る）、答えを前の API の形に直す。
-// 答えは 1 件 1 行の字にし、アクターには相関図の盤の URL（<callboard>/graph/network?actor=<id>）を添える。--json は、前の API の形に直した castlist の答えを出す。
+// 答えは 1 件 1 行の字にし、セッションには相関図の盤の URL（<callboard>/graph/network?actor=<id>）を添える。--json は、前の API の形に直した castlist の答えを出す。
 // castlist が断った（400・404）ら訳をそのまま、止まっていれば「castlist に聞けない」の 1 行で止まる。
 // castlist には名で引く道が無いので、名（t-23zs-swe.1 など）は、この project の roster が登録して控えた物（状態の folder の sessions/）から id にする。
 import { callboardUrl, castlistUrl } from '../castlist.ts';
@@ -69,7 +69,7 @@ export interface SettingsOptions extends JsonOption {
   after?: string
 }
 
-/** アクターの一覧の 1 行（ListActors の actors[] と、線の nodes[]。読む欄だけ）。 */
+/** セッションの一覧の 1 行（ListActors の actors[] と、線の nodes[]。読む欄だけ）。 */
 export interface ActorItem {
   id: string
   name: string
@@ -83,7 +83,7 @@ export interface ActorItem {
   effort: string | null
 }
 
-/** 線 1 本。from と to はアクターの id。 */
+/** 線 1 本。from と to はセッションの id。 */
 interface Edge {
   type: string
   from: string
@@ -110,7 +110,7 @@ interface SettingRow {
   received_at: string
 }
 
-/** 1 つのアクター（GetActor。読む欄だけ）。 */
+/** 1 つのセッション（GetActor。読む欄だけ）。 */
 interface ActorDetail {
   id: string
   name: string
@@ -148,8 +148,8 @@ function must<T>(answer: Answer<T>): { body: T, text: string } {
 }
 
 /**
- * アクターの盤の URL（相関図の `?actor=<id>`）。画面は callboard にある（`board` は callboardUrl の値。castlist は 2.0.0 から画面を持たない）。
- * 期間は付けない（盤が、そのアクターの登場から退場で窓を決める）。前のプロフィールの URL（`/actors/<id>`）は、callboard 5.0.0 から盤へ 308 で送られる。
+ * セッションの盤の URL（相関図の `?actor=<id>`）。画面は callboard にある（`board` は callboardUrl の値。castlist は 2.0.0 から画面を持たない）。
+ * 期間は付けない（盤が、そのセッションの登場から退場で窓を決める）。前のプロフィールの URL（`/actors/<id>`）は、callboard 5.0.0 から盤へ 308 で送られる。
  */
 export const actorUrl = (board: string, id: string): string => `${board}/graph/network?actor=${encodeURIComponent(id)}`;
 
@@ -172,7 +172,7 @@ const more = (next: unknown): string[] => typeof next === 'string' && next !== '
 /** 一覧の頭の 1 行。 */
 const head = (what: string, n: number, asOf: unknown): string => n === 0 ? `当たる${what}は無い（castlist の時刻 ${String(asOf)}）` : `${what} ${n}（castlist の時刻 ${String(asOf)}）`;
 
-/** アクター 1 行: 名・種類・状態（稼働中・停止。callboard の画面と同じ字）・登場と退場・最新の model と effort・ラベル・盤の URL。 */
+/** セッション 1 行: 名・種類・状態（稼働中・停止。callboard の画面と同じ字）・登場と退場・最新の model と effort・ラベル・盤の URL。 */
 function actorLine(board: string, a: ActorItem): string {
   const exited = a.last_exited_at === null ? '-' : `${a.last_exited_at}（${or(a.last_exit_type)}）`;
   const labels = Object.entries(a.labels ?? {}).map(([k, v]) => `${k}=${v}`).join('・') || '-';
@@ -186,7 +186,7 @@ function edgeLine(names: Map<string, string>, e: Edge): string {
 
 const settingLine = (board: string, s: SettingRow): string => [s.received_at, s.actor_name, `${s.model}・${s.effort}（${s.source}）`, actorUrl(board, s.actor_id)].join('  ');
 
-/** `roster castlist find`: アクターを探す（ListActors）。 */
+/** `roster castlist find`: セッションを探す（ListActors）。 */
 export async function castlistFind(ctx: Context, options: FindOptions): Promise<string[]> {
   const url = requireUrl(ctx);
   const { body, text } = must(await ask<{ as_of: string, actors: ActorItem[], next: unknown }>(ctx, url, { op: 'ListActors', params: [
@@ -207,16 +207,16 @@ export async function castlistFind(ctx: Context, options: FindOptions): Promise<
     ['after', options.after],
   ] }));
   if (options.json === true) return [text];
-  return [head('アクター', body.actors.length, body.as_of), ...body.actors.map(a => actorLine(callboardUrl(ctx), a)), ...more(body.next)];
+  return [head('セッション', body.actors.length, body.as_of), ...body.actors.map(a => actorLine(callboardUrl(ctx), a)), ...more(body.next)];
 }
 
-/** `roster castlist show`: 1 つのアクター（GetActor）と、線の要約（GetLineage。上は人まで・下は 1 段）。 */
+/** `roster castlist show`: 1 つのセッション（GetActor）と、線の要約（GetLineage。上は人まで・下は 1 段）。 */
 export async function castlistShow(ctx: Context, target: string, options: JsonOption): Promise<string[]> {
   const url = requireUrl(ctx);
   const id = actorId(ctx, target);
   const answer = await ask<ActorDetail>(ctx, url, { op: 'GetActor', id });
   if (answer.kind === 'failed' && !answer.down) {
-    throw new TpmError(`${answer.reason}（${target}）。名で引けるのは、この project の roster が登録して控えたアクター（状態の folder の sessions/）だけ（castlist には名で引く道が無い）。id は roster castlist find で探す`);
+    throw new TpmError(`${answer.reason}（${target}）。名で引けるのは、この project の roster が登録して控えたセッション（状態の folder の sessions/）だけ（castlist には名で引く道が無い）。id は roster castlist find で探す`);
   }
   const { body: a, text } = must(answer);
   if (options.json === true) return [text];
@@ -259,7 +259,7 @@ export async function castlistLineage(ctx: Context, target: string, options: Lin
   ];
 }
 
-/** `roster castlist events`: 出来事を、アクターをまたいで（ListEvents）。 */
+/** `roster castlist events`: 出来事を、セッションをまたいで（ListEvents）。 */
 export async function castlistEvents(ctx: Context, options: EventsOptions): Promise<string[]> {
   const url = requireUrl(ctx);
   const { body, text } = must(await ask<{ as_of: string, events: EventRow[], next: unknown }>(ctx, url, { op: 'ListEvents', params: [
@@ -282,8 +282,8 @@ export async function castlistEvents(ctx: Context, options: EventsOptions): Prom
 }
 
 /**
- * `roster castlist settings`: model と effort の行。--actor があれば、そのアクターの行（ListActorSettings。--at なら GetActorSettingAt で、その時に効いていた 1 行）、
- * 無ければアクターをまたいで（ListSettings）。どちらにも、ほかの旗をそのまま送る（受けない引数は castlist が断る）。
+ * `roster castlist settings`: model と effort の行。--actor があれば、そのセッションの行（ListActorSettings。--at なら GetActorSettingAt で、その時に効いていた 1 行）、
+ * 無ければセッションをまたいで（ListSettings）。どちらにも、ほかの旗をそのまま送る（受けない引数は castlist が断る）。
  */
 export async function castlistSettings(ctx: Context, options: SettingsOptions): Promise<string[]> {
   const url = requireUrl(ctx);
@@ -312,7 +312,7 @@ export async function castlistSettings(ctx: Context, options: SettingsOptions): 
 }
 
 /**
- * 時刻 at に、担当 seat（課題の担当は課題の Key、TPM 担当は tpm）を務めていたアクター（roster incident timeline のアクターの欄）。
+ * 時刻 at に、メンバー seat（課題のメンバーは課題の Key、TPM メンバーは tpm）を務めていたセッション（roster incident timeline のセッションの欄）。
  * この project のラベル（tpm.project と、tpm.key か tpm.role=tpm）で、居た間がその時刻に掛かる者を聞く。
  */
 export async function seatActorsAt(ctx: Context, url: string, seat: string, at: string): Promise<Answer<{ actors: ActorItem[] }>> {

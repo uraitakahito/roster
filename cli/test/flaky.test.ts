@@ -198,12 +198,12 @@ function flakyRuns(w: World, sha = SHA, id = 11): void {
   w.answers.set(`gh api ${jobsPath(id, 1)}`, jobs(['cli', 'failure']));
 }
 
-describe('見つけた揺れを台帳に書き、TPM 担当に送る', () => {
+describe('見つけた揺れを台帳に書き、TPM メンバーに送る', () => {
   test('1 件書き、【incident】に「この job で N 件目」を載せる。同じ揺れを 2 度見ても 1 件のまま', async () => {
     const w = await started();
     flakyRuns(w);
     const lines = await findFlaky(w.se, PR, 'pr');
-    expect(lines).toEqual(['たまに落ちる試験: 台帳に書いた（#1・この job で初めて）。手で書かなくてよい。TPM 担当に送った']);
+    expect(lines).toEqual(['たまに落ちる試験: 台帳に書いた（#1・この job で初めて）。手で書かなくてよい。TPM メンバーに送った']);
     const [i] = readIncidents(w.tpm);
     expect(i).toMatchObject({ n: 1, key: 't-x7k2', source: 'watch', type: 'reliability', tags: [FLAKY_TAG], flaky: { where: 'ci', repo: REPO, workflow: 'test', jobs: ['cli'], sha: SHA, runIds: [11] } });
     expect(i?.unsent).toBeUndefined();
@@ -222,10 +222,10 @@ describe('見つけた揺れを台帳に書き、TPM 担当に送る', () => {
     if (first !== undefined) writeIncident(w.tpm, { ...first, status: 'assigned', to: 'AI-70' });
     // 別の commit の回は、別の run id（回の id 1 は、id 11 の URL の字に含まれる。字の頭だけで当てない）。
     flakyRuns(w, 'fff0000aaa', 1);
-    expect(await findFlaky(w.se, PR, 'pr')).toEqual(['たまに落ちる試験: 台帳に書いた（#2・この job で 2 件目（前: #1 振った AI-70））。手で書かなくてよい。TPM 担当に送った']);
+    expect(await findFlaky(w.se, PR, 'pr')).toEqual(['たまに落ちる試験: 台帳に書いた（#2・この job で 2 件目（前: #1 振った AI-70））。手で書かなくてよい。TPM メンバーに送った']);
   });
 
-  test('担当が回の URL を書いて手で書いた件があれば、書かない', async () => {
+  test('メンバーが回の URL を書いて手で書いた件があれば、書かない', async () => {
     const w = await started();
     flakyRuns(w);
     await reportIncident(w.se, { text: 'o/r の cli が落ちた。https://github.com/o/r/actions/runs/11。流し直して通った', type: 'reliability', tags: [FLAKY_TAG], severe: false });
@@ -237,10 +237,10 @@ describe('見つけた揺れを台帳に書き、TPM 担当に送る', () => {
     const w = await started();
     flakyRuns(w);
     const se = { ...w.se, mailroom: () => Promise.reject(new Error('nats down')) };
-    expect(await findFlaky(se, PR, 'pr')).toEqual(['たまに落ちる試験: 台帳に書いた（#1・この job で初めて）。手で書かなくてよい。TPM 担当にはまだ送れていない（次に揺れを探す時に送り直す）']);
+    expect(await findFlaky(se, PR, 'pr')).toEqual(['たまに落ちる試験: 台帳に書いた（#1・この job で初めて）。手で書かなくてよい。TPM メンバーにはまだ送れていない（次に揺れを探す時に送り直す）']);
     expect(readIncidents(w.tpm)[0]?.unsent).toBe(true);
     const posted = w.posted('tpm').length;
-    expect(await findFlaky(w.se, PR, 'pr')).toEqual(['たまに落ちる試験: 台帳の #1 を、TPM 担当に送り直した']);
+    expect(await findFlaky(w.se, PR, 'pr')).toEqual(['たまに落ちる試験: 台帳の #1 を、TPM メンバーに送り直した']);
     expect(readIncidents(w.tpm)).toHaveLength(1);
     expect(readIncidents(w.tpm)[0]?.unsent).toBeUndefined();
     expect(w.posted('tpm')).toHaveLength(posted + 1);
@@ -251,7 +251,7 @@ describe('見つけた揺れを台帳に書き、TPM 担当に送る', () => {
     flakyRuns(w);
     await findFlaky({ ...w.se, mailroom: () => Promise.reject(new Error('nats down')) }, PR, 'pr');
     expect(readIncidents(w.tpm)[0]?.unsent).toBe(true);
-    expect(await findFlakyMerged(w.se, PR.url, undefined)).toEqual(['たまに落ちる試験: 台帳の #1 を、TPM 担当に送り直した']);
+    expect(await findFlakyMerged(w.se, PR.url, undefined)).toEqual(['たまに落ちる試験: 台帳の #1 を、TPM メンバーに送り直した']);
     expect(readIncidents(w.tpm)[0]?.unsent).toBeUndefined();
   });
 
@@ -271,7 +271,7 @@ describe('見つけた揺れを台帳に書き、TPM 担当に送る', () => {
     await reportIncident(w.se, { text: 'other の e2e-cli-test が落ちた', type: 'reliability', tags: [FLAKY_TAG], severe: false });
     await reportIncident(w.se, { text: 'r の cli が落ちた。流し直して通った', type: 'reliability', tags: [FLAKY_TAG], severe: false });
     flakyRuns(w);
-    expect(await findFlaky(w.se, PR, 'pr')).toEqual(['たまに落ちる試験: 台帳に書いた（#3・この job で 2 件目（前: #2 未決））。手で書かなくてよい。TPM 担当に送った']);
+    expect(await findFlaky(w.se, PR, 'pr')).toEqual(['たまに落ちる試験: 台帳に書いた（#3・この job で 2 件目（前: #2 未決））。手で書かなくてよい。TPM メンバーに送った']);
   });
 
   test('まだ渡っていないメッセージがあっても、止まらずに送る（送る前の未読の検査を通さない）', async () => {
@@ -279,10 +279,10 @@ describe('見つけた揺れを台帳に書き、TPM 担当に送る', () => {
     flakyRuns(w);
     w.hold('file:1');
     await notify(w.tpm, 't-x7k2', { text: '知らせ', noReply: true });
-    expect(await findFlaky(w.se, PR, 'pr')).toEqual(['たまに落ちる試験: 台帳に書いた（#1・この job で初めて）。手で書かなくてよい。TPM 担当に送った']);
+    expect(await findFlaky(w.se, PR, 'pr')).toEqual(['たまに落ちる試験: 台帳に書いた（#1・この job で初めて）。手で書かなくてよい。TPM メンバーに送った']);
   });
 
-  test('読むだけの担当（Staff Engineer・Auditor）と、担当でない session では探さない', async () => {
+  test('読むだけのメンバー（Staff Engineer・Auditor）と、メンバーでない Claude Code の session では探さない', async () => {
     const w = await started();
     flakyRuns(w);
     expect(findsFlaky(w.se)).toBe(true);
@@ -300,7 +300,7 @@ describe('見つけた揺れを台帳に書き、TPM 担当に送る', () => {
     w.answers.set(`gh api ${jobsPath(21)}`, jobs(['deploy', 'failure']));
     expect(await findFlakyMerged(w.se, PR.url, '手で見た')).toEqual([]);
     expect(await findFlakyMerged(w.se, '7', undefined)).toEqual([]);
-    expect(await findFlakyMerged(w.se, PR.url, undefined)).toEqual(['たまに落ちる試験: 台帳に書いた（#1・この job で初めて）。手で書かなくてよい。TPM 担当に送った']);
+    expect(await findFlakyMerged(w.se, PR.url, undefined)).toEqual(['たまに落ちる試験: 台帳に書いた（#1・この job で初めて）。手で書かなくてよい。TPM メンバーに送った']);
     expect(readIncidents(w.tpm)[0]?.flaky).toMatchObject({ workflow: 'docs', jobs: ['deploy'], sha: 'merge-sha', runIds: [21] });
   });
 
@@ -324,7 +324,7 @@ describe('roster push の揺れ（findPushFlaky）', () => {
 
   test('同じ commit で試験の落ちの後に通った → 1 件。落ちた試験の名と log を書き、打ち直しても 1 件のまま', async () => {
     const w = await started();
-    expect(await run(w, failed(1, {}), pushed(2))).toEqual(['たまに落ちる試験: 台帳に書いた（#1・この job で初めて）。手で書かなくてよい。TPM 担当に送った']);
+    expect(await run(w, failed(1, {}), pushed(2))).toEqual(['たまに落ちる試験: 台帳に書いた（#1・この job で初めて）。手で書かなくてよい。TPM メンバーに送った']);
     expect(readIncidents(w.tpm)[0]).toMatchObject({ source: 'watch', tags: [FLAKY_TAG], text: 'o/r の roster push の確かめ cli-test（test/chrome.test.ts > 一時の profile）が、同じ commit（abc1234）で落ちた後に打ち直して通った（命令が見つけた）。落ちた回の log /s/push/x/cli-test.log', flaky: { where: 'push', repo: REPO, workflow: 'cli-test', jobs: ['test/chrome.test.ts > 一時の profile'], sha: SHA } });
     expect(await run(w, pushed(3))).toEqual([]);
     expect(readIncidents(w.tpm)).toHaveLength(1);
@@ -378,10 +378,10 @@ describe('roster push の揺れ（findPushFlaky）', () => {
     const w = await started();
     flakyRuns(w);
     await findFlaky({ ...w.se, mailroom: () => Promise.reject(new Error('nats down')) }, PR, 'pr');
-    expect(await findPushFlaky(w.se, pushed(1))).toEqual(['たまに落ちる試験: 台帳の #1 を、TPM 担当に送り直した']);
+    expect(await findPushFlaky(w.se, pushed(1))).toEqual(['たまに落ちる試験: 台帳の #1 を、TPM メンバーに送り直した']);
   });
 
-  test('読むだけの担当・git に入っていない試験の file を記録していない前の版の記録では探さない', async () => {
+  test('読むだけのメンバー・git に入っていない試験の file を記録していない前の版の記録では探さない', async () => {
     const w = await started();
     const staff = { ...w.se, env: { ...w.se.env, ROSTER_ROLE: 'staff-engineer' } };
     w.se.state.append(PUSH_LOG, failed(1, {}));

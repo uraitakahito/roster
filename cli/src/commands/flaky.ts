@@ -1,4 +1,4 @@
-// たまに落ちる試験を、命令が見つけて台帳に書き、TPM 担当に知らせる（t-q49q。protocol.md の「たまに落ちる試験」）。
+// たまに落ちる試験を、命令が見つけて台帳に書き、TPM メンバーに知らせる（t-q49q。protocol.md の「たまに落ちる試験」）。
 // 探すのは、見張り（roster watch pr・main）と roster report merged が「通った」と判じた時だけ。探す手が落ちても、見張りの結果は変えない。
 import type { Context } from '../context.ts';
 import { envOf } from '../env.ts';
@@ -8,10 +8,10 @@ import { parsePr, type PrRef } from '../watch.ts';
 import { PUSH_LOG, type PushRecord } from './push.ts';
 import { sendFoundIncident } from './messages.ts';
 
-/** 揺れを探さない役割: 読むだけの担当（レビューの担当・Auditor。見張りは読むために打つ。担当の名で件を立てない）。 */
+/** 揺れを探さない役割: 読むだけのメンバー（レビューのメンバー・Auditor。見張りは読むために打つ。メンバーの名で件を立てない）。 */
 const NOT_FINDERS = new Set(['staff-engineer', 'auditor']);
 
-/** この session で揺れを探すか: 担当の session（$ROSTER_KEY がある）で、読むだけの担当でない時だけ。 */
+/** この session で揺れを探すか: メンバーの session（$ROSTER_KEY がある）で、読むだけのメンバーでない時だけ。 */
 export function findsFlaky(ctx: Context): boolean {
   const key = envOf(ctx.env, 'KEY');
   const role = envOf(ctx.env, 'ROLE');
@@ -26,7 +26,7 @@ export interface Found {
   text: string
 }
 
-/** 同じ揺れの件: 同じ印（where・repo・workflow・sha で、job が重なる）か、落ちた回の id を文に含む件（担当が手で書いた件。回の URL を書く決まり）。 */
+/** 同じ揺れの件: 同じ印（where・repo・workflow・sha で、job が重なる）か、落ちた回の id を文に含む件（メンバーが手で書いた件。回の URL を書く決まり）。 */
 function sameFlaky(i: Incident, mark: FlakyMark): boolean {
   const m = i.flaky;
   if (m !== undefined && m.where === mark.where && m.repo === mark.repo && m.workflow === mark.workflow && m.sha === mark.sha && m.jobs.some(j => mark.jobs.includes(j))) return true;
@@ -72,16 +72,16 @@ async function resendUnsent(ctx: Context): Promise<string[]> {
   for (const i of ownIncidents(ctx).filter(i => i.source === 'watch' && i.unsent === true && i.flaky !== undefined)) {
     if (!await sendFoundIncident(ctx, i, [countLine(earlierSame(all, i, i.flaky as FlakyMark))])) break;
     markSent(ctx, i);
-    lines.push(`たまに落ちる試験: 台帳の #${i.n} を、TPM 担当に送り直した`);
+    lines.push(`たまに落ちる試験: 台帳の #${i.n} を、TPM メンバーに送り直した`);
   }
   return lines;
 }
 
 /**
- * 見つけた揺れを台帳に書き、TPM 担当に送る。出す行を返す（担当の画面へ）。
+ * 見つけた揺れを台帳に書き、TPM メンバーに送る。出す行を返す（メンバーの画面へ）。
  * - 先に、まだ送れていない命令の件を送り直す。
  * - 同じ揺れの件が在れば書かない。
- * - 送れなければ、件に unsent の印を付ける（担当には送り直させない。次に揺れを探す命令が送る）。
+ * - 送れなければ、件に unsent の印を付ける（メンバーには送り直させない。次に揺れを探す命令が送る）。
  */
 export async function recordFound(ctx: Context, founds: Found[]): Promise<string[]> {
   const blocked = ledgerBlocked(ctx);
@@ -94,7 +94,7 @@ export async function recordFound(ctx: Context, founds: Found[]): Promise<string
     const count = countLine(earlierSame(readIncidents(ctx), incident, mark));
     const sent = await sendFoundIncident(ctx, incident, [count]);
     if (!sent) writeIncident(ctx, { ...incident, unsent: true });
-    lines.push(`たまに落ちる試験: 台帳に書いた（#${incident.n}・${count}）。手で書かなくてよい。${sent ? 'TPM 担当に送った' : 'TPM 担当にはまだ送れていない（次に揺れを探す時に送り直す）'}`);
+    lines.push(`たまに落ちる試験: 台帳に書いた（#${incident.n}・${count}）。手で書かなくてよい。${sent ? 'TPM メンバーに送った' : 'TPM メンバーにはまだ送れていない（次に揺れを探す時に送り直す）'}`);
   }
   return lines;
 }
@@ -165,7 +165,7 @@ export function findFlakyMerged(ctx: Context, url: string, unchecked: string | u
 
 /**
  * PR の head（where: pr）か merge の commit（where: main）の揺れを探し、見つけたら書いて送る。出す行を返す（何も無ければ空）。
- * 読むだけの担当・担当でない session では探さない。探す手が落ちたら（GitHub を読めない・台帳に書けない など）1 行だけ出す（見張りの結果は変えない）。
+ * 読むだけのメンバー・メンバーでない Claude Code の session では探さない。探す手が落ちたら（GitHub を読めない・台帳に書けない など）1 行だけ出す（見張りの結果は変えない）。
  */
 export function findFlaky(ctx: Context, pr: PrRef, where: FlakyWhere): Promise<string[]> {
   if (!findsFlaky(ctx)) return Promise.resolve([]);

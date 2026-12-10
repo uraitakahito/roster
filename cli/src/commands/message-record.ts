@@ -22,8 +22,8 @@ export interface MessageRecordNote {
 }
 
 /**
- * 送った後の、メッセージの進み（NATS で運んだ物だけ。受け手の側・TPM 担当の片付けが、置き場の記録に書き足す）。
- * delivered は hook が本文を渡した、undeliverable は渡し直しの上限を超えた、expired は届かないまま期限で消えた・担当を閉じた。
+ * 送った後の、メッセージの進み（NATS で運んだ物だけ。受け手の側・TPM メンバーの片付けが、置き場の記録に書き足す）。
+ * delivered は hook が本文を渡した、undeliverable は渡し直しの上限を超えた、expired は届かないまま期限で消えた・メンバーを閉じた。
  */
 export interface MessageProgress {
   state: 'delivered' | 'undeliverable' | 'expired'
@@ -66,8 +66,8 @@ function refusal(r: Reply): string {
 /**
  * 送った記録 1 行を置き場に置く。残す物が無ければ（置けた）undefined、あれば写しの記録に残す欄を返す（投げない）。
  * 状態は、cmux が運んだ行は carried（「ほかの道具で運んだ」。届いたかは置き場に書かない）、NATS で運んだ行（carrier が nats）は waiting（届くのを待っている）。
- * 送り手・受け手の名は、担当の Key（TPM 担当は tpm）。置き場の記録の名は初めの値から替わらないので、替わる居場所の題でなく Key で書く。
- * 送り手の組の無い前の版の行は居場所の題、届く担当の分からない行は宛先の字に落とす。どちらも PARTY_MAX 字までに切り、空なら写さない。
+ * 送り手・受け手の名は、メンバーの Key（TPM メンバーは tpm）。置き場の記録の名は初めの値から替わらないので、替わる居場所の題でなく Key で書く。
+ * 送り手の組の無い前の版の行は居場所の題、届くメンバーの分からない行は宛先の字に落とす。どちらも PARTY_MAX 字までに切り、空なら写さない。
  * id の形が置き場の決まりに合わない時は、字を替えずに、写さない。Key・返事の先は、形が合う時だけ付ける。
  * 送り手の付随する id は、ページを置く時と同じ（store.ts の sender）。それを置き場が castlist に聞けない（503）・castlist に登録が無いと断った（400 の /actorRef）時は、
  * 付随する id を外して 1 度だけ置き直す（送り手が空の記録になる）。

@@ -198,7 +198,7 @@ export function bannerSetup(root: string, env: NodeJS.ProcessEnv): string[] {
     '    ]',
     '  }',
     '',
-    `何を出すかは ${bannerConfigFile(env)} で選ぶ（無ければ既定: TPM 担当と Auditor が Product Manager を待つ回と、どこでも許可/質問だけ出す。消す時は音も消す）。`,
+    `何を出すかは ${bannerConfigFile(env)} で選ぶ（無ければ既定: TPM メンバーと Auditor が Product Manager を待つ回と、どこでも許可/質問だけ出す。消す時は音も消す）。`,
     '足した後に cmux の設定を読み直し（Cmd+Shift+, か cmux reload-config）、roster banner check で確かめる。node と cmux は入口（cli/bin/roster）が自分で見つけるので、Node を上げても命令は替えなくてよい。roster を入れていない機械では、命令は何もしない（同じ cmux.json を配ってよい）。repo を移したら、これを打ち直して命令を替える。',
   ];
 }

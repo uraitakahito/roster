@@ -82,7 +82,7 @@ async function sendOne(ctx: Pick<Context, 'clients'>, url: string, s: Started): 
  */
 export async function sendStarted(ctx: Pick<Context, 'env' | 'config' | 'state' | 'clients' | 'now'>, s?: Started): Promise<{ outcome: Outcome, note?: string }> {
   // 送りの道のどんな誤り（client を作れない・state の file の誤り）も投げない。投げると、container はもう起きているのに
-  // 命令が誤りで終わり、担当が起こしが落ちたと読むため（review-17 の指摘 1）。
+  // 命令が誤りで終わり、メンバーが起こしが落ちたと読むため（review-17 の指摘 1）。
   try {
     return await deliver(ctx, s);
   }

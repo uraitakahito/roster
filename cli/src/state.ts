@@ -1,5 +1,5 @@
-// roster が持つ状態（TPM 担当の宛先・担当の名簿・承認・送ったメッセージ）の置き場。
-// project（TPM 担当を起こした folder）ごとに folder を分け、1 件 1 ファイルで書く（担当が同時に書いてもぶつからない）。
+// roster が持つ状態（TPM メンバーの宛先・メンバーの名簿・承認・送ったメッセージ）の置き場。
+// project（TPM メンバーを起こした folder）ごとに folder を分け、1 件 1 ファイルで書く（メンバーが同時に書いてもぶつからない）。
 // 1 件 1 ファイルは .jsonc（config.jsonc と同じ parseJsonc で読む）、足していく記録は 1 行 1 件の .jsonl。
 import { appendFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -11,13 +11,13 @@ import { shellQuote } from './shell.ts';
 
 /**
  * project の状態の folder。$XDG_STATE_HOME（無ければ ~/.local/state）の `roster/<project の path の / を - に替えた名>`。
- * $ROSTER_STATE があればそれ（起こされた担当は、起こした側と同じ folder をこれで受け取る。shell の環境変数が違っても取り違えない）。
+ * $ROSTER_STATE があればそれ（起こされたメンバーは、起こした側と同じ folder をこれで受け取る。shell の環境変数が違っても取り違えない）。
  * 渡された folder が無ければ、作らずに止める（古い居場所が、消えた在り処の path のまま復元された時。空の状態を作らない）。
  */
 export function stateDir(project: string, env: NodeJS.ProcessEnv = process.env): string {
   const given = envOf(env, 'STATE');
   if (given) {
-    if (!existsSync(given)) throw new TpmError(`$${envName('STATE')} で渡された状態の folder ${given} がありません（空の状態は作りません）。試すときは、先に作った folder を渡してください。よくある訳は、居場所が古い在り処の path のまま復元されたこと: その居場所を閉じ、TPM 担当が起こし直してください`);
+    if (!existsSync(given)) throw new TpmError(`$${envName('STATE')} で渡された状態の folder ${given} がありません（空の状態は作りません）。試すときは、先に作った folder を渡してください。よくある訳は、居場所が古い在り処の path のまま復元されたこと: その居場所を閉じ、TPM メンバーが起こし直してください`);
     return given;
   }
   return join(stateBase(env), project.replaceAll(/[^A-Za-z0-9._-]/g, '-'));
@@ -117,7 +117,7 @@ export class State {
     renameSync(tmp, file);
   }
 
-  /** 無い file を作って JSON を書く。もう在れば書かずに false（同時に書く担当のうち、1 人だけが作れる）。 */
+  /** 無い file を作って JSON を書く。もう在れば書かずに false（同時に書くメンバーのうち、1 人だけが作れる）。 */
   create(name: string, value: unknown): boolean {
     const file = join(this.dir, name);
     mkdirSync(dirname(file), { recursive: true });
@@ -161,7 +161,7 @@ export class State {
 /**
  * 古い名の状態（*.json）を *.jsonc に移す。folder の下まで見る。.jsonl と書きかけ（*.tmp）には触らない。
  * 両方あれば（古いコードの命令が移した後に書いた）新しい方を .jsonc に残す。
- * 担当が同時に移して先を越された物（ENOENT）は無視する。命令はみな createContext でこれを通る。
+ * メンバーが同時に移して先を越された物（ENOENT）は無視する。命令はみな createContext でこれを通る。
  * 古い .json を書く版はもう無いので、使う project のどれでも 1 度 roster を打った後は消してよい。
  */
 export function migrateLegacyJson(dir: string): void {

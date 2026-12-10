@@ -1,6 +1,6 @@
-// アクター（Claude Code の session）の「トークンの使用量」を、session の記録（写し。JSONL）から数える、純な関数。
+// セッション（Claude Code の session 1 つ）の「トークンの使用量」を、session の記録（写し。JSONL）から数える、純な関数。
 //
-// castlist の数の表（PutUsage）へ送る行を作る。1 行は、アクター 1 つの、時計の 10 分の枠（UTC。{@link SLOT_CHARS}）の内の、同じ種類の API リクエストのまとめ。
+// castlist の数の表（PutUsage）へ送る行を作る。1 行は、セッション 1 つの、時計の 10 分の枠（UTC。{@link SLOT_CHARS}）の内の、同じ種類の API リクエストのまとめ。
 // 枠は UTC の時の内に収まる（castlist が受けるのは、区間が同じ UTC の時の内の行）。読む側（callboard）は、この枠で 10 分ごとの額を出す。
 // 「同じ種類」は、model・main か subagent か（subagent ならその種類）・速さの種類（speed）・service tier が同じ物。
 //
@@ -62,7 +62,7 @@ export interface Bucket {
   costMicroUsd: number
 }
 
-/** castlist の数の表の 1 行（送り手の id・アクター・送った時刻は、取り込みの側が付ける）。 */
+/** castlist の数の表の 1 行（送り手の id・セッション・送った時刻は、取り込みの側が付ける）。 */
 export interface UsageRow {
   fromAt: string
   toAt: string
@@ -283,7 +283,7 @@ export function parseLine(line: string, agent?: string): Parsed | undefined {
  * - API リクエストは `type` が `assistant` で、`message.model` が `claude-` で始まり、`message.id` と `message.usage` の在る行（Claude Code が自分で足す `<synthetic>` の行は数えない）。
  * - 同じ応答（同じ `message.id`）は、間に別の行を挟んで何行にも分かれる。どの行の usage も同じ値なので、初めの 1 行だけを数える。
  * - skip は、前に数えた応答の id。読みを 2 回に分けた時に、切れ目をまたいだ応答を 2 度数えないためと、
- *   同じアクターの、ほかの写し（resume・fork で写された行を持つ file）で数えた応答を 2 度数えないため。応答の id は応答ごとに 1 つなので、写しの形に依らずに除ける。
+ *   同じセッションの、ほかの写し（resume・fork で写された行を持つ file）で数えた応答を 2 度数えないため。応答の id は応答ごとに 1 つなので、写しの形に依らずに除ける。
  * - 時刻は UTC の字に揃える。読めない時刻の行は飛ばす。
  * - JSON でない行・形の違う行は飛ばす（写しの形は Claude Code の版で変わる）。
  */
@@ -375,7 +375,7 @@ export function toRows(requests: readonly ApiRequest[], prices: readonly Price[]
 }
 
 /**
- * 同じアクターの行を足し合わせる時の決まり（castlist の数の表を読む側の決まり）: 数は足し、いちばん長い値は大きい方を取り、段は番号ごとに足す。
+ * 同じセッションの行を足し合わせる時の決まり（castlist の数の表を読む側の決まり）: 数は足し、いちばん長い値は大きい方を取り、段は番号ごとに足す。
  * 区間は、いちばん早い始めと、いちばん遅い終わり。種類（model など）は見ない（呼ぶ側が、足したい行だけを渡す）。行が無ければ undefined。
  * 額の内訳は、みな内訳を持つ時だけ足す（castlist 2.3.0 より前に送った行は持たない。1 つでも無ければ、和にも内訳は無い）。
  */

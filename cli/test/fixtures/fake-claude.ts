@@ -1,4 +1,4 @@
-// 担当を起こす試験（seat-launch-e2e.test.ts）の、偽の claude。PATH の頭の claude（sh の包み）から node で動く。
+// メンバーを起こす試験（seat-launch-e2e.test.ts）の、偽の claude。PATH の頭の claude（sh の包み）から node で動く。
 // 受けた --settings の hook を、Claude Code と同じ順で動かし、間に roster hello を Bash の命令として 1 度打つ（guard を通して）。
 // hook を 1 つ動かすたびに、--mcp-config の file が在り、JSON として読め、mcpServers を持つことを見る
 // （Claude Code が MCP の設定をいつ読むかは、偽物には分からないので、どの時に読まれても在ることを見る。roster#394・台帳 #1039・#1041）。
@@ -103,7 +103,7 @@ runEvent('SessionStart', { source: 'startup' }, 'startup');
 // 起動の命令の終わりの -- の後の字（役割の最初の入力）を、利用者の入力として渡す。
 const prompt = args.includes('--') ? args.slice(args.indexOf('--') + 1).join(' ') : '';
 runEvent('UserPromptSubmit', { prompt });
-// 担当の最初の手（roster hello）を、Bash の道具として打つ: PreToolUse の guard → 命令 → PostToolUse。
+// メンバーの最初の手（roster hello）を、Bash の道具として打つ: PreToolUse の guard → 命令 → PostToolUse。
 const command = 'roster hello';
 const toolInput = { tool_name: 'Bash', tool_input: { command } };
 const denied = runEvent('PreToolUse', toolInput, 'Bash').find(s => s.status === 2);

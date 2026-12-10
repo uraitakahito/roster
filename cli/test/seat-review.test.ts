@@ -1,4 +1,4 @@
-// repo の担当のレビューは、親の課題の Tech Lead 担当が見る（AI-45 の段 4）。Tech Lead 担当自身と、分けない課題の頼みは、今までどおり Staff Engineer 担当へ。
+// repo のメンバーのレビューは、親の課題の Tech Lead メンバーが見る（AI-45 の段 4）。Tech Lead メンバー自身と、分けない課題の頼みは、今までどおり Staff Engineer メンバーへ。
 import { mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -22,7 +22,7 @@ const PR2 = 'https://github.com/o/castlist/pull/3';
 
 interface Split extends World { lead: Context, pagetray: Context, castlist: Context, put: (ctx: Context, kind: string) => Promise<string>, texts: (address: string) => string[] }
 
-/** Tech Lead 担当（AI-36・file:1）と、名乗った repo の担当 2 つ（pagetray は file:2、castlist は file:3）。 */
+/** Tech Lead メンバー（AI-36・file:1）と、名乗った repo のメンバー 2 つ（pagetray は file:2、castlist は file:3）。 */
 async function split(): Promise<Split> {
   const w = world();
   const root = staffRoot();
@@ -43,8 +43,8 @@ async function split(): Promise<Split> {
   return { ...w, tpm, lead, pagetray, castlist, put, texts: address => w.posted(address).map(m => m.text) };
 }
 
-describe('repo の担当の roster ask review', () => {
-  test('親の課題の Tech Lead 担当へ、じかに届く。Staff Engineer 担当は起こさない。依頼書は親の課題の folder に置く', async () => {
+describe('repo のメンバーの roster ask review', () => {
+  test('親の課題の Tech Lead メンバーへ、じかに届く。Staff Engineer メンバーは起こさない。依頼書は親の課題の folder に置く', async () => {
     const w = await split();
     const out = await askReview(w.pagetray, { url: PR1, focus: '境の取り決めどおりか' });
     expect(out[0]).toBe('送った: 【ask-review】→ file:1（相手の手が空いた時に届く。送り直さない）');
@@ -56,21 +56,21 @@ describe('repo の担当の roster ask review', () => {
     expect(w.wire.seats()).toHaveLength(3);
   });
 
-  test('頼みの後も、Tech Lead 担当の題と依頼書（名簿の行）は変わらない', async () => {
+  test('頼みの後も、Tech Lead メンバーの題と依頼書（名簿の行）は変わらない', async () => {
     const w = await split();
     await askReview(w.pagetray, { url: PR1 });
     expect(readRole(w.tpm, 'AI-36')).toMatchObject({ title: 'Lead AI-36: 3 つの repo', brief: BRIEF });
     expect(w.wire.look('file:1')?.title).toBe('Lead AI-36: 3 つの repo');
   });
 
-  test('Tech Lead 担当が無ければ、頼まずに止まる（頼みの記録も残さない）', async () => {
+  test('Tech Lead メンバーが無ければ、頼まずに止まる（頼みの記録も残さない）', async () => {
     const w = await split();
     w.wire.close('file:1');
-    await expect(askReview(w.pagetray, { url: PR1 })).rejects.toThrow(/^AI-36 の Tech Lead 担当がありません。レビューは頼んでいません。roster ask tpm で TPM 担当に知らせてください/);
+    await expect(askReview(w.pagetray, { url: PR1 })).rejects.toThrow(/^AI-36 の Tech Lead メンバーがありません。レビューは頼んでいません。roster ask tpm で TPM メンバーに知らせてください/);
     expect(readReviews(w.tpm)).toEqual([]);
   });
 
-  test('Tech Lead 担当自身の頼みは、今までどおり Staff Engineer 担当へ（担当を起こす）', async () => {
+  test('Tech Lead メンバー自身の頼みは、今までどおり Staff Engineer メンバーへ（メンバーを起こす）', async () => {
     const w = await split();
     const plan = await w.put(w.lead, 'plan');
     const out = await askReview(w.lead, { url: plan, wait: 0 });
@@ -80,8 +80,8 @@ describe('repo の担当の roster ask review', () => {
   });
 });
 
-describe('Tech Lead 担当の roster report review', () => {
-  test('返していない頼みがいくつもあれば、--review で名指させる。名指した頼みの担当へ届き、ほかの頼みは残る。状態は替えない', async () => {
+describe('Tech Lead メンバーの roster report review', () => {
+  test('返していない頼みがいくつもあれば、--review で名指させる。名指した頼みのメンバーへ届き、ほかの頼みは残る。状態は替えない', async () => {
     const w = await split();
     await askReview(w.castlist, { url: PR2 });
     await askReview(w.pagetray, { url: PR1 });
@@ -105,7 +105,7 @@ describe('Tech Lead 担当の roster report review', () => {
     ['起こしの id が無い（受け箱は Key だけ）', false],
     // castlist を設定した実の形。受け箱は起こした回ごとに分かれ、前の回に届いた【ask-review】は新しい回の受け箱に無い。
     ['起こしの id がある（受け箱が起こした回ごと）', true],
-  ])('起こし直した Tech Lead 担当は、前の回に届いた頼みを hello で受け取り、新しい回から返せる（t-7j37。%s）', async (_, launched) => {
+  ])('起こし直した Tech Lead メンバーは、前の回に届いた頼みを hello で受け取り、新しい回から返せる（t-7j37。%s）', async (_, launched) => {
     const w = await split();
     const launch = (ctx: Context, id: string): Context => {
       if (!launched) return ctx;
@@ -117,9 +117,9 @@ describe('Tech Lead 担当の roster report review', () => {
     await askReview(w.castlist, { url: PR2 });
     // 今の回の名乗りにも並ぶ。
     expect((await hello(first)).some(l => l.startsWith('返していないレビューの頼み'))).toBe(true);
-    // 頼みは、渡した担当の起こしの id を持つ（t-9tac）。今の回に渡した頼みは「見ている」。
+    // 頼みは、渡したメンバーの起こしの id を持つ（t-9tac）。今の回に渡した頼みは「見ている」。
     expect(readReviews(w.tpm).map(r => r.launch)).toEqual(launched ? ['L1', 'L1'] : [undefined, undefined]);
-    expect(reviewList(w.tpm, { key: 'AI-36' })[0]).toContain('まだ（Tech Lead 担当が見ている）');
+    expect(reviewList(w.tpm, { key: 'AI-36' })[0]).toContain('まだ（Tech Lead メンバーが見ている）');
     w.wire.close('file:1');
     await assign(w.tpm, 'AI-36', { role: 'tech-lead', brief: BRIEF, wait: 0 });
     const address = readRole(w.tpm, 'AI-36')?.address ?? '';
@@ -130,57 +130,57 @@ describe('Tech Lead 担当の roster report review', () => {
     // 起こしの id があれば、前の回の頼みは新しい回の受け箱に無い（直したい不具合の形）。
     if (launched) expect(w.texts(address).filter(t => t.startsWith('【ask-review】'))).toEqual([]);
     // review list は、前の回に渡した頼みを「見ている」と出さない（起こしの id が無い形は、受け箱が Key ごとで今の回に届くので、今までどおり）。
-    expect(reviewList(w.tpm, { key: 'AI-36' })[0]).toContain(launched ? 'まだ（前の回の Tech Lead 担当に渡した。今の回には roster hello が並べる）' : 'まだ（Tech Lead 担当が見ている）');
+    expect(reviewList(w.tpm, { key: 'AI-36' })[0]).toContain(launched ? 'まだ（前の回の Tech Lead メンバーに渡した。今の回には roster hello が並べる）' : 'まだ（Tech Lead メンバーが見ている）');
     const out = await hello(relaunched);
     const at = out.findIndex(l => l.startsWith('返していないレビューの頼み'));
-    expect(out[at]).toBe('返していないレビューの頼み: 2 件（前の回の担当に届いた物も。/tech-lead の 6 のとおり見て、roster report review --review <番号> で返す）');
+    expect(out[at]).toBe('返していないレビューの頼み: 2 件（前の回のメンバーに届いた物も。/tech-lead の 6 のとおり見て、roster report review --review <番号> で返す）');
     expect(out[at + 1]).toMatch(/^ {2}#1 AI-36\.pagetray 見る物: https:\/\/github\.com\/o\/pagetray\/pull\/7 依頼書: \S+\/AI-36\/brief-\d+\.html 見てほしい所: 境の取り決めどおりか$/);
     expect(out[at + 2]).toMatch(/^ {2}#2 AI-36\.castlist 見る物: https:\/\/github\.com\/o\/castlist\/pull\/3 依頼書: \S+\/AI-36\/brief-\d+\.html$/);
     const sent = await reportReview(relaunched, { url: await w.put(relaunched, 'review'), verdict: 'approve', summary: 'よい', review: 1 });
     expect(sent).toContain('送った: 【review】→ file:2（相手の手が空いた時に届く。送り直さない）');
     // 返した頼みは並ばなくなる。
     const again = await hello(relaunched);
-    expect(again.find(l => l.startsWith('返していないレビューの頼み'))).toBe('返していないレビューの頼み: 1 件（前の回の担当に届いた物も。/tech-lead の 6 のとおり見て、roster report review --review <番号> で返す）');
+    expect(again.find(l => l.startsWith('返していないレビューの頼み'))).toBe('返していないレビューの頼み: 1 件（前の回のメンバーに届いた物も。/tech-lead の 6 のとおり見て、roster report review --review <番号> で返す）');
     expect(again.some(l => l.startsWith('  #1 '))).toBe(false);
   });
 
-  test('hello が頼みを並べるのは Tech Lead 担当だけ。頼みが無ければ並べない', async () => {
+  test('hello が頼みを並べるのは Tech Lead メンバーだけ。頼みが無ければ並べない', async () => {
     const w = await split();
     expect((await hello(w.lead)).some(l => l.startsWith('返していないレビューの頼み'))).toBe(false);
-    // Tech Lead 担当自身の頼み（Staff Engineer 担当が見る）は並べない。
+    // Tech Lead メンバー自身の頼み（Staff Engineer メンバーが見る）は並べない。
     await askReview(w.lead, { url: await w.put(w.lead, 'plan'), wait: 0 });
     expect((await hello(w.lead)).some(l => l.startsWith('返していないレビューの頼み'))).toBe(false);
-    // 頼んだ repo の担当の名乗りにも出ない。
+    // 頼んだ repo のメンバーの名乗りにも出ない。
     await askReview(w.pagetray, { url: PR1 });
     expect((await hello(w.pagetray)).some(l => l.startsWith('返していないレビューの頼み'))).toBe(false);
   });
 
-  test('--review は、返していない頼みの番号だけ。Staff Engineer 担当も、自分の頼みの番号なら付けられる（t-pq5v）', async () => {
+  test('--review は、返していない頼みの番号だけ。Staff Engineer メンバーも、自分の頼みの番号なら付けられる（t-pq5v）', async () => {
     const w = await split();
     await askReview(w.pagetray, { url: PR1 });
     await expect(reportReview(w.lead, { url: await w.put(w.lead, 'review'), verdict: 'approve', summary: 'x', review: 9 })).rejects.toThrow(/^--review の #9 は、返していない頼みにありません。送っていません。\n#1 AI-36\.pagetray/);
     await askReview(w.lead, { url: await w.put(w.lead, 'plan'), wait: 0 });
     const staff = { ...w.role('AI-36.staff', 'file:4'), root: w.lead.root };
     await hello(staff);
-    // repo の担当の頼み（#1）は、Staff の頼みに無い。
+    // repo のメンバーの頼み（#1）は、Staff の頼みに無い。
     await expect(reportReview(staff, { url: await w.put(staff, 'review'), verdict: 'approve', summary: 'x', review: 1 })).rejects.toThrow(/^--review の #1 は、返していない頼みにありません。送っていません。/);
     expect((await reportReview(staff, { url: await w.put(staff, 'review'), verdict: 'approve', summary: 'x', review: 2 })).at(-1)).toBe('状態: 回答待ち(レビュー): 次の頼み');
   });
 
-  test('頼んだ担当を閉じる: 居る担当は、返っていない頼みがあれば閉じない。居場所の無い担当の頼みは取り下げる', async () => {
+  test('頼んだメンバーを閉じる: 居るメンバーは、返っていない頼みがあれば閉じない。居場所の無いメンバーの頼みは取り下げる', async () => {
     const w = await split();
     await askReview(w.pagetray, { url: PR1 });
     writeRole(w.tpm, { ...readRole(w.tpm, 'AI-36.pagetray')!, dismissed: 'done' });
     await reportEnd(w.pagetray, { prs: [], removed: [], left: 'なし' });
-    await expect(seatClose(w.lead, 'pagetray')).rejects.toThrow(/^AI-36\.pagetray の担当が頼んだレビューが、まだ返っていません（#1）。閉じていません/);
+    await expect(seatClose(w.lead, 'pagetray')).rejects.toThrow(/^AI-36\.pagetray のメンバーが頼んだレビューが、まだ返っていません（#1）。閉じていません/);
     w.wire.close('file:2');
     const out = await seatClose(w.lead, 'pagetray');
     expect(out).toContain('返っていなかったレビューの頼みを取り下げた: #1');
-    expect(readReviews(w.tpm)[0]).toMatchObject({ verdict: 'not-assessed', summary: '頼んだ担当を閉じたので、返していない' });
+    expect(readReviews(w.tpm)[0]).toMatchObject({ verdict: 'not-assessed', summary: '頼んだメンバーを閉じたので、返していない' });
     await expect(reportReview(w.lead, { url: await w.put(w.lead, 'review'), verdict: 'approve', summary: 'x' })).rejects.toThrow(/返していないレビューの頼みがありません/);
   });
 
-  test('時系列の行き違いは、送り手と受け手の組で見る（repo の担当の頼みと、Tech Lead 担当の判定）', async () => {
+  test('時系列の行き違いは、送り手と受け手の組で見る（repo のメンバーの頼みと、Tech Lead メンバーの判定）', async () => {
     const w = await split();
     const at = (hms: string) => (): Date => new Date(`2026-11-20T${hms}.000Z`);
     w.pagetray.now = at('12:00:00');
@@ -190,7 +190,7 @@ describe('Tech Lead 担当の roster report review', () => {
     const verdict = w.posted('file:2').find(m => m.text.startsWith('【review】'))?.id ?? '';
     w.pagetray.now = at('12:02:00');
     await askReview(w.pagetray, { url: PR1.replace('/7', '/8') });
-    // 渡した記録を書き直す: 判定は、repo の担当が次の頼みを送った後の 12:05:00 に渡った（行き違い）。
+    // 渡した記録を書き直す: 判定は、repo のメンバーが次の頼みを送った後の 12:05:00 に渡った（行き違い）。
     const lines = w.tpm.state.lines<DeliveredLine>(DELIVERED_FILE);
     w.tpm.state.remove(DELIVERED_FILE);
     for (const l of lines) w.tpm.state.append(DELIVERED_FILE, l.id === verdict ? { ...l, at: '2026-11-20T12:05:00.000Z' } : l);
@@ -198,13 +198,13 @@ describe('Tech Lead 担当の roster report review', () => {
     expect(review?.notes.at(-1)).toBe('行き違い: これが届く前に、相手が 1 件送った（【ask-review】12:02:00）');
   });
 
-  test('Tech Lead 担当の【done】は TPM 担当の依頼書だけを、【review】はレビューの頼みだけを済ませる', async () => {
+  test('Tech Lead メンバーの【done】は TPM メンバーの依頼書だけを、【review】はレビューの頼みだけを済ませる', async () => {
     const w = await split();
     await askReview(w.pagetray, { url: PR1 });
-    // 【review】を返しても、TPM 担当の依頼書（brief-1）は済まない。
+    // 【review】を返しても、TPM メンバーの依頼書（brief-1）は済まない。
     await reportReview(w.lead, { url: await w.put(w.lead, 'review'), verdict: 'approve', summary: 'よい' });
     await expect(dismiss(w.tpm, 'AI-36', { handover: false })).rejects.toThrow(/【done】が返っていない依頼書: brief-1/);
-    // 頼みが返っていない間の【done】は、TPM 担当の依頼書を済ませ、頼みは残る。
+    // 頼みが返っていない間の【done】は、TPM メンバーの依頼書を済ませ、頼みは残る。
     await askReview(w.castlist, { url: PR2 });
     await reportDone(w.lead, { kind: 'plan', summary: '計画', remaining: 'なし', decisions: 'なし', points: [] });
     expect(readReviews(w.tpm).filter(r => r.verdict === undefined).map(r => r.key)).toEqual(['AI-36.castlist']);
@@ -214,14 +214,14 @@ describe('Tech Lead 担当の roster report review', () => {
   test('roster review list は、見る者を出す', async () => {
     const w = await split();
     await askReview(w.pagetray, { url: PR1 });
-    expect(reviewList(w.tpm, { key: 'AI-36.pagetray' })[0]).toContain('まだ（Tech Lead 担当が見ている）');
-    // 課題の Key で引くと、その repo の担当の頼みも出る。担当を閉じた後も、見る者（Tech Lead 担当）の有無は変わらない。
-    expect(reviewList(w.tpm, { key: 'AI-36' })[0]).toMatch(/^#1 {2}AI-36\.pagetray {2}まだ（Tech Lead 担当が見ている）/);
+    expect(reviewList(w.tpm, { key: 'AI-36.pagetray' })[0]).toContain('まだ（Tech Lead メンバーが見ている）');
+    // 課題の Key で引くと、その repo のメンバーの頼みも出る。メンバーを閉じた後も、見る者（Tech Lead メンバー）の有無は変わらない。
+    expect(reviewList(w.tpm, { key: 'AI-36' })[0]).toMatch(/^#1 {2}AI-36\.pagetray {2}まだ（Tech Lead メンバーが見ている）/);
   });
 
-  test('repo の担当は roster report review を打てない', async () => {
+  test('repo のメンバーは roster report review を打てない', async () => {
     const w = await split();
     await askReview(w.pagetray, { url: PR1 });
-    await expect(reportReview(w.castlist, { url: await w.put(w.lead, 'review'), verdict: 'approve', summary: 'x' })).rejects.toThrow(/^roster report review は、Staff Engineer 担当（Staff Engineer 担当）か、repo の担当の頼みを受けた Tech Lead 担当が打ちます/);
+    await expect(reportReview(w.castlist, { url: await w.put(w.lead, 'review'), verdict: 'approve', summary: 'x' })).rejects.toThrow(/^roster report review は、Staff Engineer メンバー（Staff Engineer メンバー）か、repo のメンバーの頼みを受けた Tech Lead メンバーが打ちます/);
   });
 });

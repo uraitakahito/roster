@@ -13,12 +13,12 @@ export interface NoteLink {
 }
 
 /**
- * 記録 1 件。1 行目は`【<種類>】<担当>: <一言>`。続けてリンク（label: URL）、要点（1 点 1 段落・3 つまで）。
+ * 記録 1 件。1 行目は`【<種類>】<メンバー>: <一言>`。続けてリンク（label: URL）、要点（1 点 1 段落・3 つまで）。
  * 中身はページに書き、記録には写さない。
  */
 export interface Note {
   kind: NoteKind
-  /** 書いた担当（Software Engineer・TPM・DevOps Engineer）。書き手のアカウントはいつも Product Manager なので、字で書く。 */
+  /** 書いたメンバー（Software Engineer・TPM・DevOps Engineer）。書き手のアカウントはいつも Product Manager なので、字で書く。 */
   role: string
   summary: string
   links: NoteLink[]

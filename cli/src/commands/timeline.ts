@@ -1,6 +1,6 @@
 // roster incident timeline <番号|Key>: 件の前後に起きたことを、state の記録から時刻の順に 1 枚のページにして置く。
-// TPM 担当は読まずに、監査の依頼書に URL を貼る（原因を調べるのは担当）。メッセージの本文が入るので、roster を動かす機械の外に写さない。
-// castlist を設定していれば、行ごとに、その時刻にその担当を務めていたアクターを castlist に聞いて欄に出す（聞けなければ、そう書いてページは置く）。
+// TPM メンバーは読まずに、監査の依頼書に URL を貼る（原因を調べるのはメンバー）。メッセージの本文が入るので、roster を動かす機械の外に写さない。
+// castlist を設定していれば、行ごとに、その時刻にそのメンバーを務めていたセッションを castlist に聞いて欄に出す（聞けなければ、そう書いてページは置く）。
 import { isFolderSkipped, type FolderSkipped } from '../config-folders.ts';
 import { callboardUrl, castlistUrl } from '../castlist.ts';
 import type { Context } from '../context.ts';
@@ -32,13 +32,13 @@ interface Sent {
   /** 前の版の行だけ（送った後 2 秒の内に届いたのを見たか）。 */
   delivered?: boolean
   replyTo?: string
-  /** 担当から担当へじかに送った行（レビューの頼みと判定）。 */
+  /** メンバーからメンバーへじかに送った行（レビューの頼みと判定）。 */
   peer?: true
-  /** 送った担当（TPM 担当は tpm）。前の版の行には無い。 */
+  /** 送ったメンバー（TPM メンバーは tpm）。前の版の行には無い。 */
   sender?: { key: string }
-  /** 届く担当。前の版の行には無い。 */
+  /** 届くメンバー。前の版の行には無い。 */
   recipient?: { key: string }
-  /** 担当を起こす時の依頼書で渡した頼みの行（メッセージとしては送っていない）。 */
+  /** メンバーを起こす時の依頼書で渡した頼みの行（メッセージとしては送っていない）。 */
   launch?: true
 }
 
@@ -56,7 +56,7 @@ export interface TimelineEvent {
   at: string
   /** 何の記録か（メッセージ・課題への書き込み・guard・入口の検査・wait・infra・台帳）。 */
   kind: 'メッセージ' | '課題管理' | 'guard' | '設定' | '入口の検査' | 'wait' | 'infra' | '台帳'
-  /** 誰が（差出人の題・担当の Key）。 */
+  /** 誰が（差出人の題・メンバーの Key）。 */
   who: string
   /** 何を。 */
   what: string
@@ -64,7 +64,7 @@ export interface TimelineEvent {
   notes: string[]
   /** 件の引き金のメッセージか。 */
   trigger?: boolean
-  /** その行の手の担当（課題の担当は課題の Key、TPM 担当は tpm）。castlist のアクターを引く。分からない行は undefined。 */
+  /** その行の手のメンバー（課題のメンバーは課題の Key、TPM メンバーは tpm）。castlist のセッションを引く。分からない行は undefined。 */
   seat?: string
 }
 
@@ -73,8 +73,8 @@ const seconds = (from: string, to: string): number => Math.round((Date.parse(to)
 const cut = (text: string): string => text.length > TEXT_LIMIT ? `${text.slice(0, TEXT_LIMIT)}…（続きは log.jsonl）` : text;
 /** 見た時刻の欄。配った時刻は「届いた」、見せた時刻は「見た」と書き分ける。 */
 function seenNote(m: Sent, seen: Seen | undefined, returned: Set<string>): string {
-  if (returned.has(m.id)) return '届け違いで返した（宛先の担当は見ていない。roster returned show）';
-  if (m.launch === true) return '担当を起こす時の依頼書で渡した頼み（メッセージとしては送っていない）';
+  if (returned.has(m.id)) return '届け違いで返した（宛先のメンバーは見ていない。roster returned show）';
+  if (m.launch === true) return 'メンバーを起こす時の依頼書で渡した頼み（メッセージとしては送っていない）';
   // 後ろ半分は、前の版の行が送った時に「まだ届いていない」と書いた時だけ（今の版の行は、送る時に見ない）。
   if (seen === undefined) return `届いた時刻: 分からない${m.delivered === false ? '（送った時は、まだ届いていない）' : ''}`;
   if (seen.by === 'legacy') return '送った時に届いた';
@@ -82,10 +82,10 @@ function seenNote(m: Sent, seen: Seen | undefined, returned: Set<string>): strin
   return `届いた: ${hms(seen.at)}（${seconds(m.at, seen.at)} 秒後）`;
 }
 
-/** 見出しの向き（担当から・TPM 担当から）。知らない見出しは undefined。 */
+/** 見出しの向き（メンバーから・TPM メンバーから）。知らない見出しは undefined。 */
 const direction = (heading: string): 'role' | 'tpm' | undefined => Object.hasOwn(HEADINGS, heading) ? HEADINGS[heading as HeadingId].from : undefined;
 
-/** じかのやりとりの相手の Key（課題の担当 ⇄ その課題の Staff Engineer 担当）。 */
+/** じかのやりとりの相手の Key（課題のメンバー ⇄ その課題の Staff Engineer メンバー）。 */
 const counterpart = (key: string): string => isStaffKey(key) ? subjectOfStaffKey(key) : staffKey(key);
 
 /** 課題管理への書き込みの字（コメントは記録の種類を添えるので、ここに無い）。 */
@@ -99,8 +99,8 @@ export function collect(ctx: Context, key: string, window?: { from: string, to: 
   // 見た時刻は口から引く（送る前の検査と同じ決め方。時刻が無ければ、送った時刻に倒さず「分からない」にする）。
   const seenAt = seenTimes(ctx, { live: false });
   const returned = returnedIds(ctx);
-  // 課題の Key で集めると、その課題の Staff Engineer 担当（名簿の Key は <課題の Key>.staff）と、Tech Lead 担当が起こした
-  // repo の担当（<課題の Key>.<名>。その Staff Engineer 担当も）の行も入る。repo の担当は、起こした時の控えで見分ける（閉じた担当は名簿に無い。
+  // 課題の Key で集めると、その課題の Staff Engineer メンバー（名簿の Key は <課題の Key>.staff）と、Tech Lead メンバーが起こした
+  // repo のメンバー（<課題の Key>.<名>。その Staff Engineer メンバーも）の行も入る。repo のメンバーは、起こした時の控えで見分ける（閉じたメンバーは名簿に無い。
   // Key の頭では見ない: 点を含む別の課題の Key（web と web.app）を混ぜない）。
   const keys = new Set([key, ...repoSeatKeys(ctx, key)].flatMap(k => [k, staffKey(k)]));
   const mine = (k: string | undefined): boolean => k !== undefined && keys.has(k);
@@ -113,11 +113,11 @@ export function collect(ctx: Context, key: string, window?: { from: string, to: 
       ...(m.replyTo === undefined ? [] : [`返事の先: ${m.replyTo}`]),
     ];
     // 行き違い: これが届く（見せた時刻の方が早ければ、見る）前に、相手が送ったメッセージ。相手は、送り手と受け手の組で見る。じかの物は、記録の行の印（peer）で見分ける
-    // （見出しでは見ない。前の版の【ask-review】【review】は TPM 担当との間の物で、今までどおり「同じ Key で向きが逆」で数える）。
-    // 担当と TPM 担当の間の物は、同じ Key で向きが逆の物。じかの物（レビューの頼みと判定）は、課題の担当と、その Staff Engineer 担当の間の、逆向きのじかの物。
-    // じかの物を「同じ Key で向きが逆」で数えると、課題の担当が続けて TPM 担当へ送った物や、TPM 担当からの【notify】まで相手の物に数えてしまう。
+    // （見出しでは見ない。前の版の【ask-review】【review】は TPM メンバーとの間の物で、今までどおり「同じ Key で向きが逆」で数える）。
+    // メンバーと TPM メンバーの間の物は、同じ Key で向きが逆の物。じかの物（レビューの頼みと判定）は、課題のメンバーと、その Staff Engineer メンバーの間の、逆向きのじかの物。
+    // じかの物を「同じ Key で向きが逆」で数えると、課題のメンバーが続けて TPM メンバーへ送った物や、TPM メンバーからの【notify】まで相手の物に数えてしまう。
     if (arrived !== undefined) {
-      // じかの物の相手は、送り手と受け手の担当の組で見る（repo の担当 ⇄ Tech Lead 担当のレビューも、課題の担当 ⇄ Staff Engineer 担当も）。
+      // じかの物の相手は、送り手と受け手のメンバーの組で見る（repo のメンバー ⇄ Tech Lead メンバーのレビューも、課題のメンバー ⇄ Staff Engineer メンバーも）。
       // 組の欄の無い前の版の行は、Key の形（<Key> ⇄ <Key>.staff）で見る。
       const back = (o: Sent): boolean => m.sender !== undefined && m.recipient !== undefined && o.sender !== undefined && o.recipient !== undefined
         ? o.sender.key === m.recipient.key && o.recipient.key === m.sender.key
@@ -128,8 +128,8 @@ export function collect(ctx: Context, key: string, window?: { from: string, to: 
       const crossed = messages.filter(o => reply(o) && o.at > m.at && o.at < arrived);
       if (crossed.length > 0) notes.push(`行き違い: これ${seen?.by === 'shown' ? 'を見る' : 'が届く'}前に、相手が ${crossed.length} 件送った（${crossed.map(o => `【${o.heading}】${hms(o.at)}`).join('・')}）`);
     }
-    // 列は、送った担当で決める（Tech Lead 担当が repo の担当へ送った【brief】【dismiss】を、TPM 担当の列に入れない）。
-    // 送り手の欄の無い前の版の行は、見出しの向きで決める（担当からなら行の Key、TPM 担当からなら TPM 担当の列）。
+    // 列は、送ったメンバーで決める（Tech Lead メンバーが repo のメンバーへ送った【brief】【dismiss】を、TPM メンバーの列に入れない）。
+    // 送り手の欄の無い前の版の行は、見出しの向きで決める（メンバーからなら行の Key、TPM メンバーからなら TPM メンバーの列）。
     const from = direction(m.heading);
     const seat = m.sender?.key ?? (from === 'role' ? m.key : from === 'tpm' ? 'tpm' : undefined);
     return { at: m.at, kind: 'メッセージ', who: m.from, what: `${cut(m.text)}（id ${m.id}）`, notes, ...(m.id === triggerId ? { trigger: true } : {}), ...(seat === undefined ? {} : { seat }) };
@@ -163,7 +163,7 @@ export function collect(ctx: Context, key: string, window?: { from: string, to: 
 const esc = (text: string): string => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 
 /**
- * 行ごとのアクターの欄（HTML）。担当の分かる行は、その時刻にその担当を務めていた castlist のアクターを、相関図の盤への link で出す。
+ * 行ごとのセッションの欄（HTML）。メンバーの分かる行は、その時刻にそのメンバーを務めていた castlist のセッションを、相関図の盤への link で出す。
  * castlist が止まっていれば、その後の行には聞かずに「castlist に聞けない」と書く（ページは置く）。聞けなかった訳は、初めの 1 つを返す。
  */
 async function actorCells(ctx: Context, url: string, events: TimelineEvent[]): Promise<{ cells: string[], failed?: string }> {
@@ -202,7 +202,7 @@ async function actorCells(ctx: Context, url: string, events: TimelineEvent[]): P
   return failed === undefined ? { cells } : { cells, failed };
 }
 
-/** 時系列のページの HTML。actors は行ごとのアクターの欄（HTML。castlist を設定していなければ無く、欄も出さない）。 */
+/** 時系列のページの HTML。actors は行ごとのセッションの欄（HTML。castlist を設定していなければ無く、欄も出さない）。 */
 export function render(title: string, lead: string[], events: TimelineEvent[], actors?: string[]): string {
   const rows = events.map((e, i) => `<tr${e.trigger === true ? ' class="trigger"' : ''}><td class="t">${esc(e.at.slice(0, 10))}<br>${esc(hms(e.at))}</td><td>${esc(e.kind)}</td><td>${esc(e.who)}</td>${actors === undefined ? '' : `<td>${actors[i] ?? '-'}</td>`}<td>${esc(e.what)}${e.notes.map(n => `<br><span class="${n.startsWith('行き違い') ? 'cross' : 'note'}">${esc(n)}</span>`).join('')}</td></tr>`);
   return `<!doctype html>
@@ -219,7 +219,7 @@ td.t{white-space:nowrap;font-variant-numeric:tabular-nums}.note{color:var(--mute
 ${lead.map(l => `<p>${esc(l)}</p>`).join('\n')}
 <p class="note">時刻は UTC（日本の時刻は +9 時間）。roster が state に残した記録から作った。メッセージの本文が入るので、roster を動かす機械の外に写さない。色の付いた行は、件の引き金のメッセージ。</p>
 <div class="scroll"><table>
-<tr><th>時刻</th><th>記録</th><th>誰が</th>${actors === undefined ? '' : '<th>アクター</th>'}<th>何を</th></tr>
+<tr><th>時刻</th><th>記録</th><th>誰が</th>${actors === undefined ? '' : '<th>セッション</th>'}<th>何を</th></tr>
 ${rows.join('\n')}
 </table></div>
 </body></html>
@@ -273,11 +273,11 @@ export async function incidentTimeline(ctx: Context, target: string, options: { 
   const actors = castlist === undefined ? undefined : await actorCells(ctx, castlist, events);
   if (castlist !== undefined) {
     const failed = actors?.failed === undefined ? '' : `聞けなかった行がある: ${actors.failed}`;
-    lead.push(`アクターの欄は、castlist（${castlist}）に、その時刻にその担当（課題の担当は課題の Key、TPM 担当は tpm）を務めていたアクターを聞いた答え（名は、画面のサーバー callboard の相関図の盤への link）。${failed}`);
+    lead.push(`セッションの欄は、castlist（${castlist}）に、その時刻にそのメンバー（課題のメンバーは課題の Key、TPM メンバーは tpm）を務めていたセッションを聞いた答え（名は、画面のサーバー callboard の相関図の盤への link）。${failed}`);
   }
   const { url } = await putPage(ctx, { text: render(title, lead, events, actors?.cells) }, 'timeline', key);
   if (incident !== undefined) writeIncident(ctx, { ...incident, timeline: url });
-  // 番号は機械に 1 つなので、ほかの project の件なら、その project を名指す（古い番号のつもりで打った担当が気づくように）。
+  // 番号は機械に 1 つなので、ほかの project の件なら、その project を名指す（古い番号のつもりで打ったメンバーが気づくように）。
   const elsewhere = incident !== undefined && incident.project !== projectName(ctx) && roleOf(ctx.env) !== 'auditor' ? [`件の project: ${incident.project}（この居場所の project と違う。番号は機械に 1 つ。移す前の番号なら <project>#<番号> で名指す）`] : [];
   return [`時系列を置いた（${events.length} 行）: ${url}`, ...(incident === undefined ? [] : [`件に結んだ: #${incident.n}`]), ...elsewhere];
 }

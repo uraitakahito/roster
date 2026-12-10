@@ -29,7 +29,7 @@ function page(project: string, key: string, kind: string, n: string, extra: Reco
 }
 
 /**
- * 置き場を偽の handler にした世界: 控えを一時の folder にし、t-x7k2 の Software Engineer 担当（居場所 file:1）と TPM 担当の周り。
+ * 置き場を偽の handler にした世界: 控えを一時の folder にし、t-x7k2 の Software Engineer メンバー（居場所 file:1）と TPM メンバーの周り。
  * 生成した client を作る関数は、偽の handler を持つ client を作る。made は作った数。
  */
 function setup(answer: (seen: NextSeen) => NextAnswer | undefined = () => undefined, config: Record<string, unknown> = {}) {
@@ -257,9 +257,9 @@ describe('roster page delete（ListPages と DeletePages）', () => {
     expect(s.seen.map(r => [r.method, r.query])).toEqual([['GET', { maxResults: '1000', project: s.project, key: 't-x7k2' }], ['DELETE', { project: s.project, key: 't-x7k2', kind: 'plan', n: '1' }]]);
   });
 
-  test('担当の居場所からは、置き場に聞かずに断る（今と同じ）', async () => {
+  test('メンバーの居場所からは、置き場に聞かずに断る（今と同じ）', async () => {
     const s = setup();
-    expect(await thrown(() => pageDelete(s.role, [], { key: 't-x7k2' }))).toMatch(/^ページを消せるのは TPM 担当だけです/);
+    expect(await thrown(() => pageDelete(s.role, [], { key: 't-x7k2' }))).toMatch(/^ページを消せるのは TPM メンバーだけです/);
     expect(s.seen).toEqual([]);
   });
 });

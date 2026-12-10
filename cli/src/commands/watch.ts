@@ -1,5 +1,5 @@
 // roster watch: PR の CI・merge の後の main の workflow・tag の push で動いた workflow・GitHub の戻りを、model を使わずに見張る。
-// 担当は、この命令を裏で起こして手を止める（Claude Code の Bash の「裏で動かす」。命令が終わると、Claude Code が担当を起こし、終了コードを渡す）。
+// メンバーは、この命令を裏で起こして手を止める（Claude Code の Bash の「裏で動かす」。命令が終わると、Claude Code がメンバーを起こし、終了コードを渡す）。
 // 出す字は短くする（結果の 1〜数行だけ。途中の様子は出さない）。通ったかは、終了コードで分かる。
 import type { Context } from '../context.ts';
 import { envOf } from '../env.ts';
@@ -29,7 +29,7 @@ export interface WatchResult {
 export interface WatchOptions {
   /** 見張る長さ（分）。0 なら、今の様子を 1 回見て、待たずに終わる。 */
   timeout?: number
-  /** 自分の課題の物でない PR を見張る訳（pr・main だけ。付ければ、PR が担当の物かを確かめない。own-pr.ts）。 */
+  /** 自分の課題の物でない PR を見張る訳（pr・main だけ。付ければ、PR がメンバーの物かを確かめない。own-pr.ts）。 */
   notMine?: string
   /** 長さを過ぎた・付いていない時の行に書く、もう 1 度打つ命令（pr・main だけ。無ければ roster watch pr|main <URL>。roster ship が自分の命令を書く）。 */
   again?: string
@@ -176,7 +176,7 @@ async function watch(ctx: Context, loop: Loop, options: WatchOptions): Promise<W
     if (look.state === 'passed' && (streak >= loop.streak || limit === 0)) return finish(look, false);
     if (look.state === 'none' && (limit === 0 || elapsed >= Math.min(NONE_GRACE_MS, limit))) return finish(look, false);
     // 長さに達したら終える。残りが聞く間より短ければ、残りだけ眠って、長さの所で最後に 1 度見る。
-    // 流し直した回を待っている所で長さに達したら、落ちた（10）でなく、まだ（20）で終える（担当が、動いている回を手で流し直さないため。review-2 の指摘 1）。
+    // 流し直した回を待っている所で長さに達したら、落ちた（10）でなく、まだ（20）で終える（メンバーが、動いている回を手で流し直さないため。review-2 の指摘 1）。
     if (elapsed >= limit && rescuing && look.state === 'failed') {
       notes.push(RESCUE_WAITING);
       return finish({ state: 'pending', done: look.passed, total: look.passed + look.pending + look.failed.length }, true);
@@ -207,7 +207,7 @@ export function watchPr(ctx: Context, url: string, options: WatchOptions = {}): 
 
 /**
  * PR を 1 回見る。落ちた check の回に新しい試みが動いていれば（流し直した直後）、「落ちた」でなく「まだ」と見る
- * （前の試みの落ちた check を見て 10 で終え、担当が「また落ちた」と読み違えないため。t-q49q の review-1 の指摘 4）。
+ * （前の試みの落ちた check を見て 10 で終え、メンバーが「また落ちた」と読み違えないため。t-q49q の review-1 の指摘 4）。
  */
 function lookPr(ctx: Context, pr: PrRef): Look {
   const look = lookHead(ctx.exec, pr) ?? lookChecks(ctx.exec, pr);
@@ -217,7 +217,7 @@ function lookPr(ctx: Context, pr: PrRef): Look {
 
 /**
  * 見張りが「通った」で終わったら、たまに落ちる試験を探し、見つけた行を結果に足す（終了コードは変えない）。
- * 1 度だけ見る見張り（--timeout 0。レビューの担当が CI を読む時など）では探さない。
+ * 1 度だけ見る見張り（--timeout 0。レビューのメンバーが CI を読む時など）では探さない。
  */
 async function withFlaky(ctx: Context, result: WatchResult, pr: PrRef, where: 'pr' | 'main', options: WatchOptions): Promise<WatchResult> {
   if (result.code !== WATCH_EXIT.passed || options.timeout === 0) return result;
@@ -237,8 +237,8 @@ export const SPENT_LINE = 'runner が付かない取り消しが ';
  * - 落ちた物が、みな runner の付かない取り消しの時だけ、その job を流し直して見張り続ける。本当の落ちが 1 つでもあれば、今までどおり終える。
  * - 流し直しは、job ごとに、付かない取り消しの 1 続きの中で RESCUE_LIMIT 度まで。数は命令の中で覚えず、GitHub の回の試みの時刻から数える（見張りを打ち直しても、2 つの見張りが同じ PR を見ても合う。時間を空けて打ち直せば数え直す。rescue.ts の EPISODE_GAP_MS）。
  * - 回が動いている（ほかが流し直した）時は、流し直さずに待つ。流し直した直後は、GitHub が新しい試みを見せるまで、同じ試みから 2 度流し直さない。
- * - 流し直したら、回ごとに 1 件だけ台帳に書き、TPM 担当に送る（tag「たまに落ちる試験」。2 度目は同じ件に寄せる）。
- * - 読むだけの担当（レビューの担当・Auditor）・担当でない session・1 度だけ見る見張り（--timeout 0）では、流し直さず台帳にも書かず、見分けた事を 1 行出すだけ。
+ * - 流し直したら、回ごとに 1 件だけ台帳に書き、TPM メンバーに送る（tag「たまに落ちる試験」。2 度目は同じ件に寄せる）。
+ * - 読むだけのメンバー（レビューのメンバー・Auditor）・メンバーでない Claude Code の session・1 度だけ見る見張り（--timeout 0）では、流し直さず台帳にも書かず、見分けた事を 1 行出すだけ。
  */
 function rescuer(ctx: Context, repo: string, options: WatchOptions): Rescue {
   const acts = findsFlaky(ctx) && options.timeout !== 0;
@@ -247,10 +247,10 @@ function rescuer(ctx: Context, repo: string, options: WatchOptions): Rescue {
   return async (look) => {
     const found = lookStranded(ctx.exec, repo, look.failed, ctx.now());
     if (found.state === 'none') return { wait: false, lines: [] };
-    if (!acts) return { wait: false, lines: [`runner が付かない取り消し（GitHub の容量）: ${found.jobs.map(strandedName).join('・')}。この見張りは流し直さない（読むだけの担当か、1 度だけ見る見張り）`] };
+    if (!acts) return { wait: false, lines: [`runner が付かない取り消し（GitHub の容量）: ${found.jobs.map(strandedName).join('・')}。この見張りは流し直さない（読むだけのメンバーか、1 度だけ見る見張り）`] };
     const spent = found.jobs.find(s => s.stranded > RESCUE_LIMIT);
     if (spent !== undefined) {
-      return { wait: false, lines: [`${SPENT_LINE}${spent.stranded} 度続いた: ${strandedName(spent)}。命令の流し直しは ${RESCUE_LIMIT} 度まで。手では流し直さず、外の障害として roster ask tpm で知らせる。TPM 担当が打ち直すと決めるまで、roster ship も見張りも打ち直さない（protocol.md の「たまに落ちる試験」）`] };
+      return { wait: false, lines: [`${SPENT_LINE}${spent.stranded} 度続いた: ${strandedName(spent)}。命令の流し直しは ${RESCUE_LIMIT} 度まで。手では流し直さず、外の障害として roster ask tpm で知らせる。TPM メンバーが打ち直すと決めるまで、roster ship も見張りも打ち直さない（protocol.md の「たまに落ちる試験」）`] };
     }
     const lines: string[] = [];
     // 回ごとに 1 度だけ流す（同じ回の取り消しは、同じ試みにまとめて流す）。

@@ -102,7 +102,7 @@ class Ledger {
       if (path === '/api/work') return ok(this.searchWork(q));
       if (parts[1] === 'api' && parts[2] === 'actors' && parts.length >= 4) {
         const a = this.actors.get(parts[3] ?? '');
-        if (a === undefined) throw new Refusal(404, 'NotFound', 'そのアクターは無い');
+        if (a === undefined) throw new Refusal(404, 'NotFound', 'そのセッションは無い');
         if (parts.length === 4) return ok(this.detail(a));
         if (parts[4] === 'lineage' && parts.length === 5) return ok(this.lineage(a.id, q));
         if (parts[4] === 'settings' && parts.length === 5) return ok({ asOf: this.now, actorId: a.id, settings: this.settings.filter(s => s.actorId === a.id).map(s => without(s, 'seq')) });
@@ -168,7 +168,7 @@ class Ledger {
   }
 
   private put(kind: 'events' | 'links' | 'settings', id: string, b: Record<string, unknown>, text: string | undefined): NextAnswer {
-    // 同じ id かは、指すアクターを引くより先に見る（同じ本文は前の行を 200・違えば 409）。
+    // 同じ id かは、指すセッションを引くより先に見る（同じ本文は前の行を 200・違えば 409）。
     const key = `${kind} ${id}`;
     if (this.puts.has(key)) {
       if (this.puts.get(key) !== text) throw new Refusal(409, 'Conflict', '同じ id で本文が違う');
@@ -176,7 +176,7 @@ class Ledger {
       return { status: 200, body: without(rows.find(r => r.id === id) ?? {}, 'seq') };
     }
     const issuer = textOf(b.issuer);
-    const actorOf = (ref: unknown): string => this.keys.get(`${issuer} ${String(ref)}`) ?? bad('指すアクターを知らない');
+    const actorOf = (ref: unknown): string => this.keys.get(`${issuer} ${String(ref)}`) ?? bad('指すセッションを知らない');
     const row = { seq: this.seq += 1, id, sentAt: String(b.sentAt), receivedAt: this.now, clockSkew: false };
     let added: Row;
     if (kind === 'events') {
@@ -212,7 +212,7 @@ class Ledger {
       if (this.puts.get(key) !== text) throw new Refusal(409, 'Conflict', '同じ id で本文が違う');
       return { status: 200, body: without(this.usage.find(r => r.id === id) ?? {}, 'seq') };
     }
-    const actorId = this.keys.get(`${textOf(b.issuer)} ${String(b.by)}`) ?? bad('指すアクターを知らない');
+    const actorId = this.keys.get(`${textOf(b.issuer)} ${String(b.by)}`) ?? bad('指すセッションを知らない');
     const iso = (v: unknown): string => typeof v === 'number' ? new Date(v * 1000).toISOString() : new Date(String(v)).toISOString();
     const fromAt = iso(b.fromAt);
     const toAt = iso(b.toAt);
@@ -255,7 +255,7 @@ class Ledger {
       return { status: 200, body: without(this.work.find(r => r.id === id) ?? {}, 'seq') };
     }
     const issuer = textOf(b.issuer);
-    const actorId = this.keys.get(`${issuer} ${String(b.by)}`) ?? bad(`by のアクター（${String(b.by)}）が、出し手 ${issuer} の鍵の付随する id に無い`);
+    const actorId = this.keys.get(`${issuer} ${String(b.by)}`) ?? bad(`by のセッション（${String(b.by)}）が、出し手 ${issuer} の鍵の付随する id に無い`);
     const iso = (v: unknown): string => typeof v === 'number' ? new Date(v * 1000).toISOString() : new Date(String(v)).toISOString();
     const rest = Object.fromEntries(Object.entries(b).filter(([k]) => k !== 'by'));
     const added = { seq: this.seq += 1, id, actorId, ...rest, occurredAt: iso(b.occurredAt), sentAt: iso(b.sentAt), receivedAt: this.now, clockSkew: false };
@@ -278,7 +278,7 @@ class Ledger {
       return { status: 200, body: without(this.requestIntervals.find(r => r.id === id) ?? {}, 'seq') };
     }
     const issuer = textOf(b.issuer);
-    const actorId = this.keys.get(`${issuer} ${String(b.by)}`) ?? bad(`by のアクター（${String(b.by)}）が、出し手 ${issuer} の鍵の付随する id に無い`);
+    const actorId = this.keys.get(`${issuer} ${String(b.by)}`) ?? bad(`by のセッション（${String(b.by)}）が、出し手 ${issuer} の鍵の付随する id に無い`);
     const iso = (v: unknown): string => typeof v === 'number' ? new Date(v * 1000).toISOString() : new Date(String(v)).toISOString();
     const at = iso(b.at);
     if (Date.parse(at) > Date.parse(this.now) + 5 * 60_000) bad('at が受けた時刻より 5 分を越えて後');
@@ -331,7 +331,7 @@ class Ledger {
 
   private nameOf = (id: string): string => this.actors.get(id)?.name ?? '';
 
-  /** アクターの一覧の 1 行（ActorRow。無い値は欄ごと無い）。 */
+  /** セッションの一覧の 1 行（ActorRow。無い値は欄ごと無い）。 */
   private item(a: Actor): Record<string, unknown> {
     const pr = this.presence(a.id);
     const cur = this.current(a.id);
@@ -348,7 +348,7 @@ class Ledger {
     });
   }
 
-  /** 1 つのアクターの全部（GetActor）。 */
+  /** 1 つのセッションの全部（GetActor）。 */
   private detail(a: Actor): Record<string, unknown> {
     const pr = this.presence(a.id);
     const bs = this.bindings.filter(b => b.actorId === a.id);

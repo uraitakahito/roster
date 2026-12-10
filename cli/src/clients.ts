@@ -87,7 +87,7 @@ export interface CanAddMiddleware {
 
 /**
  * 作った client が、どの頼みにも `Accept-Language: ja` を付けるようにする（AI-48）。
- * castlist・pagetray は、言語を付けない頼みに英語の誤りの文を返す（castlist 2.2.0・pagetray 2.1.0 から）。roster は誤りの文を担当にそのまま出し、
+ * castlist・pagetray は、言語を付けない頼みに英語の誤りの文を返す（castlist 2.2.0・pagetray 2.1.0 から）。roster は誤りの文をメンバーにそのまま出し、
  * 1 か所（commands/store.ts の UNREGISTERED）は日本語の字で見分けるので、いつも日本語を頼む。client を作る所は、みなこれを通す（試験の偽の HTTP が、頭の無い頼みを断る）。
  */
 export function askingJapanese<T extends CanAddMiddleware>(client: T): T {

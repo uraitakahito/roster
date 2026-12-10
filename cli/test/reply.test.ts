@@ -12,7 +12,7 @@ import { BRIEF, world, type World } from './helpers.ts';
 const BASE = 'http://127.0.0.1:8801';
 const TPM = { model: 'claude-opus-5-5', effort: 'medium' };
 
-/** TPM 担当が名乗り、t-x7k2 の Software Engineer 担当を起こして名乗らせた世界。担当は確認のページを置ける。 */
+/** TPM メンバーが名乗り、t-x7k2 の Software Engineer メンバーを起こして名乗らせた世界。メンバーは確認のページを置ける。 */
 async function started() {
   const w: World = world();
   await hello(w.tpm, TPM);
@@ -137,7 +137,7 @@ describe('置き場が止まっていても、メッセージは送る', () => {
 });
 
 describe('roster page reply と roster dismiss', () => {
-  test('TPM 担当が手で直せる。担当からは止まる。旗は 1 つだけ', async () => {
+  test('TPM メンバーが手で直せる。メンバーからは止まる。旗は 1 つだけ', async () => {
     const s = await started();
     const url = await s.confirm('案を選ぶ');
     expect(await pageReply(s.tpm, [url], { waiting: true })).toEqual([`返事待ちにした: ${url}`]);
@@ -145,7 +145,7 @@ describe('roster page reply と roster dismiss', () => {
     expect(await pageReply(s.tpm, [url], { answered: true })).toEqual([`答えたにした: ${url}`]);
     expect(s.state(1)).toBe('answered');
 
-    await expect(pageReply({ ...s.se, env: { ...s.se.env, ROSTER_ROLE: 'software-engineer' } }, [url], { waiting: true })).rejects.toThrow(/TPM 担当だけ/);
+    await expect(pageReply({ ...s.se, env: { ...s.se.env, ROSTER_ROLE: 'software-engineer' } }, [url], { waiting: true })).rejects.toThrow(/TPM メンバーだけ/);
     await expect(pageReply(s.tpm, [url], {})).rejects.toThrow(/どちらか 1 つ/);
     await expect(pageReply(s.tpm, [url], { waiting: true, answered: true })).rejects.toThrow(/どちらか 1 つ/);
     await expect(pageReply(s.tpm, [], { waiting: true })).rejects.toThrow(/URL を 1 つ以上/);

@@ -1,4 +1,4 @@
-// 担当が手元で起こす Chrome の旗の組み（roster chrome と roster figure shot が使う。台帳 #402・#403・#404）。
+// メンバーが手元で起こす Chrome の旗の組み（roster chrome と roster figure shot が使う。台帳 #402・#403・#404）。
 // 旗が無いと、Chrome が macOS の keychain の「Chrome Safe Storage」などを読もうとし、Product Manager の画面に
 // keychain のパスワードを求めるダイアログが出る。旗の組みと、使わせない旗の検査は、ここ 1 か所に置く。
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
@@ -121,7 +121,7 @@ const LOOPBACK = new Set(['127.0.0.1', 'localhost', '::1', '[::1]']);
 
 /** Chrome を起こす形の求め。 */
 export interface ChromeLaunch {
-  /** 担当が書いた Chrome の引数（`--` の後ろ）。 */
+  /** メンバーが書いた Chrome の引数（`--` の後ろ）。 */
   args: readonly string[]
   /** 渡す profile（user-data-dir）。 */
   profile: string
@@ -132,11 +132,11 @@ export interface ChromeLaunch {
 }
 
 /**
- * 担当の引数を見て、使わせない旗を断る。断る訳は TpmError。
+ * メンバーの引数を見て、使わせない旗を断る。断る訳は TpmError。
  * - `--password-store=` の basic 以外の値（keychain を読む）。
  * - `--user-data-dir`・`--profile-directory`（profile は roster chrome の --profile で渡す。Product Manager のふだんの profile を指させないため）。
  * - `--remote-debugging-address` が loopback の外（CDP を機械の外に開く）。
- * - `--headed` と担当の `--headless` が両方ある。
+ * - `--headed` とメンバーの `--headless` が両方ある。
  * - `--remote-debugging-port` を、--port と別の値で書いた。
  */
 export function checkChromeArgs(launch: ChromeLaunch, home = homedir()): void {
@@ -157,8 +157,8 @@ export function checkChromeArgs(launch: ChromeLaunch, home = homedir()): void {
 }
 
 /**
- * Chrome に渡す引数を組む。いつもの旗（ALWAYS_FLAGS）・headless（担当が書かず、--headed でもなければ --headless=new）・
- * user-data-dir・CDP の口（port を渡した時。担当が --remote-debugging-port を書いていれば足さない）を、担当の引数の前に置く。
+ * Chrome に渡す引数を組む。いつもの旗（ALWAYS_FLAGS）・headless（メンバーが書かず、--headed でもなければ --headless=new）・
+ * user-data-dir・CDP の口（port を渡した時。メンバーが --remote-debugging-port を書いていれば足さない）を、メンバーの引数の前に置く。
  * 使わせない旗は checkChromeArgs が断る。
  */
 export function chromeArgs(launch: ChromeLaunch, home = homedir()): string[] {

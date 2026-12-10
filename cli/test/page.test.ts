@@ -17,7 +17,7 @@ const HTML = '<title>試し</title><p>日本語</p>';
 /** PNG の頭の 8 byte と、少しの中身。 */
 const PNG = Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.from('png')]);
 
-/** 控えを一時の folder にし、偽の置き場に向けた、t-x7k2 の Software Engineer 担当（居場所 file:1）と TPM 担当の周り。 */
+/** 控えを一時の folder にし、偽の置き場に向けた、t-x7k2 の Software Engineer メンバー（居場所 file:1）と TPM メンバーの周り。 */
 function setup() {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'roster-pages-')));
   const w = world();
@@ -37,7 +37,7 @@ function setup() {
 }
 
 describe('roster page put', () => {
-  test('担当が置くと、置き場が番号を決め、役割と居場所が記録に入り、控えに写る。2 度目は -2', async () => {
+  test('メンバーが置くと、置き場が番号を決め、役割と居場所が記録に入り、控えに写る。2 度目は -2', async () => {
     const s = setup();
     const path = join(s.dir, s.project, 't-x7k2', 'proposal-1.html');
     const url = `${BASE}/${s.project}/t-x7k2/proposal-1.html`;
@@ -48,19 +48,19 @@ describe('roster page put', () => {
     expect((await pagePut(s.role, s.html, { kind: 'proposal' }))[1]).toBe(`URL: ${BASE}/${s.project}/t-x7k2/proposal-2.html`);
   });
 
-  test('TPM 担当は --key で置き、役割は tpm、居場所は自分の宛先。担当と project の名が揃う', async () => {
+  test('TPM メンバーは --key で置き、役割は tpm、居場所は自分の宛先。メンバーと project の名が揃う', async () => {
     const s = setup();
     expect((await pagePut(s.tpm, s.html, { kind: 'brief', key: 't-x7k2' }))[1]).toBe(`URL: ${BASE}/${s.project}/t-x7k2/brief-1.html`);
     expect(s.stored(`/${s.project}/t-x7k2/brief-1.html`)).toMatchObject({ role: 'tpm', workspace: 'file:tpm' });
     expect((await pagePut(s.role, s.html, { kind: 'brief' }))[1]).toBe(`URL: ${BASE}/${s.project}/t-x7k2/brief-2.html`);
   });
 
-  test('TPM 担当が --key なしで置くと誤り', async () => {
+  test('TPM メンバーが --key なしで置くと誤り', async () => {
     const s = setup();
     await expect(pagePut(s.tpm, s.html, { kind: 'brief' })).rejects.toThrow('--key');
   });
 
-  test('<repo>#<PR> の Key（Sustaining Engineer 担当・Dependabot の PR のレビュー）は、# と / を _ に替えた folder に置き、--key でも同じ folder を引く', async () => {
+  test('<repo>#<PR> の Key（Sustaining Engineer メンバー・Dependabot の PR のレビュー）は、# と / を _ に替えた folder に置き、--key でも同じ folder を引く', async () => {
     const s = setup();
     const sustaining = { ...s.role, env: { ...s.role.env, ROSTER_KEY: 'roster#330', ROSTER_ROLE: 'sustaining-engineer' } };
     expect((await pagePut(sustaining, s.html, { kind: 'result' }))[1]).toBe(`URL: ${BASE}/${s.project}/roster_330/result-1.html`);
@@ -112,7 +112,7 @@ describe('roster page put', () => {
     expect(s.curls()).toEqual([]);
   });
 
-  test('#45 の形: 担当は、TPM 担当からの未読があれば、確認・提案・計画・結果のページを置く前に 1 度止まり、打ち直すと置く', async () => {
+  test('#45 の形: メンバーは、TPM メンバーからの未読があれば、確認・提案・計画・結果のページを置く前に 1 度止まり、打ち直すと置く', async () => {
     const s = setup();
     s.w.hold('file:1');
     for (const [i, kind] of ['confirm', 'proposal', 'plan', 'result'].entries()) {
@@ -141,13 +141,13 @@ describe('roster page put', () => {
     await expect(pagePut(s.role, s.html, { kind: 'confirm' })).rejects.toThrow(/1 件あります。ページを置いていません。/);
   });
 
-  test('TPM 担当は、--key の担当から来た未読だけで止まる', async () => {
+  test('TPM メンバーは、--key のメンバーから来た未読だけで止まる', async () => {
     const s = setup();
     s.w.hold('tpm');
     await s.w.send('file:tpm', 'SWE t-b2c3', '【done】別の課題');
     expect((await pagePut(s.tpm, s.html, { kind: 'confirm', key: 't-x7k2' }))[1]).toContain('/t-x7k2/confirm-1.html');
     await s.w.send('file:tpm', 'SWE t-x7k2', '【ask-tpm】前提が変わった');
-    await expect(pagePut(s.tpm, s.html, { kind: 'confirm', key: 't-x7k2' })).rejects.toThrow(/^t-x7k2 の担当から、まだ読んでいないメッセージが 1 件あります。ページを置いていません。[\s\S]*前提が変わった/);
+    await expect(pagePut(s.tpm, s.html, { kind: 'confirm', key: 't-x7k2' })).rejects.toThrow(/^t-x7k2 のメンバーから、まだ読んでいないメッセージが 1 件あります。ページを置いていません。[\s\S]*前提が変わった/);
     expect((await pagePut(s.tpm, s.html, { kind: 'confirm', key: 't-x7k2' }))[1]).toContain('/t-x7k2/confirm-2.html');
     // 名簿に無い Key では見ない
     await s.w.send('file:tpm', 'SWE t-x7k2', '【ask-tpm】もう 1 つ');
@@ -160,7 +160,7 @@ describe('roster page put', () => {
     const stray = { ...s.tpm, project: scratch, state: new State(join(s.tpm.state.dir, '..', basename(scratch))) };
     await expect(pagePut(stray, s.html, { kind: 'brief', key: 't-x7k2' })).rejects.toThrow('$ROSTER_PROJECT');
     expect(s.curls()).toEqual([]);
-    // TPM 担当が起きた印があれば、設定の file が無くても置ける（設定を書く前の project）。
+    // TPM メンバーが起きた印があれば、設定の file が無くても置ける（設定を書く前の project）。
     stray.state.write('tpm.jsonc', { address: 'file:tpm' });
     expect((await pagePut(stray, s.html, { kind: 'brief', key: 't-x7k2' }))[1]).toContain('/brief-1.html');
   });
@@ -189,7 +189,7 @@ describe('roster page put の送り手（actorIssuer・actorRef）', () => {
     expect(s.stored(`/${s.project}/t-x7k2/plan-1.html`)).toMatchObject({ role: 'software-engineer', workspace: 'file:1' });
   });
 
-  test('設定の castlist（config.jsonc）でも付ける。TPM 担当が置く時も付ける。字はそのまま届く', async () => {
+  test('設定の castlist（config.jsonc）でも付ける。TPM メンバーが置く時も付ける。字はそのまま届く', async () => {
     const s = setup();
     const tpm: Context = { ...s.tpm, config: { ...s.tpm.config, castlist: CASTLIST }, env: { ...s.tpm.env, CLAUDE_CODE_SESSION_ID: 'a&b=c d' } };
     await pagePut(tpm, s.html, { kind: 'brief', key: 't-x7k2' });
@@ -244,7 +244,7 @@ describe('roster page put の送り手（actorIssuer・actorRef）', () => {
     await expect(pagePut(s.role, s.html, { kind: 'result' })).rejects.toThrow('置き場がページを受け取りませんでした（503）: 混んでいる');
   });
 
-  test('取り込み（roster page import）は、送り手を付けない（置いた担当はわからない）', async () => {
+  test('取り込み（roster page import）は、送り手を付けない（置いたメンバーはわからない）', async () => {
     const s = setup();
     const folder = join(s.dir, s.project, 't-x7k2');
     mkdirSync(folder, { recursive: true });
@@ -520,7 +520,7 @@ describe('roster page delete', () => {
     return { ...s, url, cachedFile };
   }
 
-  test('担当の居場所からは消せない。TPM 担当に頼むよう言い、置き場に頼まない', async () => {
+  test('メンバーの居場所からは消せない。TPM メンバーに頼むよう言い、置き場に頼まない', async () => {
     const s = await placed();
     const before = s.curls().length;
     await expect(pageDelete(s.role, [s.url('t-x7k2', 'plan-1.html')], { yes: true })).rejects.toThrow('roster ask tpm');

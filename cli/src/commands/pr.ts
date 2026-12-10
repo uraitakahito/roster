@@ -1,4 +1,4 @@
-// roster pr merge: PR のいちばん新しいレビューの判定と、レビューの担当が見た commit を確かめてから merge する（t-pq5v の段 1）。
+// roster pr merge: PR のいちばん新しいレビューの判定と、レビューのメンバーが見た commit を確かめてから merge する（t-pq5v の段 1）。
 // 判じるのは judgeMerge（gh を打たない）。merge は gh pr merge --match-head-commit で打つので、確かめと merge の間の push は GitHub が断る。
 import { mkdirSync } from 'node:fs';
 import type { Command } from 'commander';
@@ -28,7 +28,7 @@ const AGAIN = '見直しを頼んでください（直しや rebase だけなら
 
 /**
  * merge してよいかを判じる（gh を打たない）。PR が開いていて draft でなく、その PR（pullKey で揃える）のいちばん新しい頼みの判定が
- * 「よい」か「気になる所あり」（「直すべき」でも roster review allow の記録があれば）で、レビューの担当が見た commit が今の head と同じ時だけ通す。
+ * 「よい」か「気になる所あり」（「直すべき」でも roster review allow の記録があれば）で、レビューのメンバーが見た commit が今の head と同じ時だけ通す。
  */
 export function judgeMerge(reviews: Review[], url: string, pr: PrView): MergeJudge {
   const no = (why: string): MergeJudge => ({ ok: false, why: `${why}。merge していません` });
@@ -43,7 +43,7 @@ export function judgeMerge(reviews: Review[], url: string, pr: PrView): MergeJud
     case 'not-assessed':
       return no(`レビュー #${latest.n} の判定は「${VERDICTS['not-assessed']}」です。もう 1 度頼んでください（roster ask review --url ${url}）`);
     case 'reject':
-      if (latest.allowed === undefined) return no(`レビュー #${latest.n} の判定は「${VERDICTS.reject}」です。直して見直しを頼むか、受けないなら roster ask tpm --review ${latest.n} で TPM 担当に上げてください`);
+      if (latest.allowed === undefined) return no(`レビュー #${latest.n} の判定は「${VERDICTS.reject}」です。直して見直しを頼むか、受けないなら roster ask tpm --review ${latest.n} で TPM メンバーに上げてください`);
       break;
     case 'approve':
     case 'concerns':
@@ -83,7 +83,7 @@ export interface MergePlan {
   url: string
   /** 通した頼み。 */
   review: Review
-  /** レビューの担当が見た commit（--match-head-commit に渡す）。 */
+  /** レビューのメンバーが見た commit（--match-head-commit に渡す）。 */
   head: string
   method: MergeMethod
   /** --not-mine を付けた時の 1 行。 */
@@ -95,9 +95,9 @@ export interface MergePlan {
  * gh pr view で読んだ PR を judgeMerge で判じる・merge の方法。通らなければ TpmError。roster pr merge と roster ship が使う。
  */
 export function prepareMerge(ctx: Context, url: string, options: { method?: MergeMethod, notMine?: string }, command = 'roster pr merge'): MergePlan {
-  // 見る者（Staff Engineer 担当）と Auditor は merge しない（自分で「よい」を返して merge できないように）。
+  // 見る者（Staff Engineer メンバー）と Auditor は merge しない（自分で「よい」を返して merge できないように）。
   const role = envOf(ctx.env, 'ROLE');
-  if (role === 'staff-engineer' || role === 'auditor') throw new TpmError(`${role === 'auditor' ? 'Auditor' : 'Staff Engineer 担当'}は ${command} を打ちません（merge は PR を出した担当がする）`);
+  if (role === 'staff-engineer' || role === 'auditor') throw new TpmError(`${role === 'auditor' ? 'Auditor' : 'Staff Engineer メンバー'}は ${command} を打ちません（merge は PR を出したメンバーがする）`);
   const pull = parsePullName(url);
   if (pull === undefined) throw new TpmError(`github.com の PR の URL（https://github.com/<owner>/<repo>/pull/<番号>）か <owner>/<repo>#<番号> にしてください: ${url}`);
   // 名指した PR が、自分の課題の物かを確かめる（番号の書き違いで、別の課題の PR を merge しない。own-pr.ts）。
@@ -112,7 +112,7 @@ export function prepareMerge(ctx: Context, url: string, options: { method?: Merg
 /**
  * 確かめを通った PR に `gh pr merge <URL> --match-head-commit <見た commit> --<方法>` を打つ。落ちたら TpmError。
  * gh は project の外の folder（状態の folder）で打つ（worktree の中で打つと、手元の branch を動かそうとして落ちることがある）。
- * --delete-branch は付けない（branch の片付けは今どおり担当がする）。
+ * --delete-branch は付けない（branch の片付けは今どおりメンバーがする）。
  */
 export function runMerge(ctx: Context, plan: MergePlan): void {
   mkdirSync(ctx.state.dir, { recursive: true });
@@ -140,7 +140,7 @@ export function prMerge(ctx: Context, url: string, options: { method?: MergeMeth
 /** `roster pr` の命令を命令の木に足す。 */
 export function registerPr(program: Command, print: (lines: string[]) => void): void {
   const pr = program.command('pr').description('PR を扱う');
-  pr.command('merge <url>').description('PR のいちばん新しいレビューの判定と、レビューの担当が見た commit が今の head と同じかを確かめてから merge する（gh pr merge --match-head-commit。--delete-branch は付けない）')
+  pr.command('merge <url>').description('PR のいちばん新しいレビューの判定と、レビューのメンバーが見た commit が今の head と同じかを確かめてから merge する（gh pr merge --match-head-commit。--delete-branch は付けない）')
     .option('--merge', 'merge の commit を作る')
     .option('--squash', 'squash して merge する')
     .option('--rebase', 'rebase して merge する')

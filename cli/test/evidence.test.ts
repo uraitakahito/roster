@@ -20,7 +20,7 @@ async function started(config: Record<string, unknown> = {}, issue?: string): Pr
 }
 
 describe('課題管理への書き込み（tracker.jsonl）', () => {
-  test('コメントと「済み」を、打った担当と一緒に残す。読むだけの命令は残さない', async () => {
+  test('コメントと「済み」を、打ったメンバーと一緒に残す。読むだけの命令は残さない', async () => {
     const w = await started({ tracker: 'github' }, 'gh-12');
     await reportDone(w.se, { kind: 'plan', summary: '計画', remaining: 'なし', decisions: 'なし', points: [] });
     await answer(w.tpm, 't-x7k2', { text: '案 A' });
@@ -76,7 +76,7 @@ describe('入口の検査が止めた回（gate.jsonl）と、返事の先（log
     const asked = w.posted('tpm')[0]?.id ?? '';
     await notify(w.tpm, 't-x7k2', { text: 'a', replyTo: asked });
     expect(w.tpm.state.lines<{ heading: string, replyTo?: string }>('log.jsonl').map(l => [l.heading, l.replyTo])).toEqual([['brief', undefined], ['ask-tpm', undefined], ['notify', asked]]);
-    // 返事の先は、置く物にも残る。届く担当は、呼ぶ側が名指した担当のまま。
+    // 返事の先は、置く物にも残る。届くメンバーは、呼ぶ側が名指したメンバーのまま。
     expect(w.posted('t-x7k2').at(-1)).toMatchObject({ text: '【notify】a', replyTo: asked });
   });
 });
@@ -88,7 +88,7 @@ describe('wait の移り（waits.jsonl）', () => {
     await reportDone(w.se, { kind: 'result', summary: 's', remaining: 'なし', decisions: 'なし', points: [] });
     wait(w.tpm, 'pm', '指示');
     expect(w.tpm.state.lines<WaitChange>('waits.jsonl').map(l => [l.by, l.address, l.text])).toEqual([
-      // 担当の名乗り（roster hello）の状態も残す（roster time が、名乗りから数え始める）。
+      // メンバーの名乗り（roster hello）の状態も残す（roster time が、名乗りから数え始める）。
       ['t-x7k2', 'file:1', '作業中: 依頼書を読む'],
       ['t-x7k2', 'file:1', '作業中: 実装'],
       ['t-x7k2', 'file:1', '回答待ち(TPM): 次の依頼'],

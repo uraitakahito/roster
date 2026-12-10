@@ -1,7 +1,7 @@
 // ページから参照する画像・PDF・字の file を、置き場に上げる・読む・探す・消す。
 // 番号は置き場が決める（`<語>-<番号>.<拡張子>`。同じ名で上げ直すと次の番号になり、前の物は残る）。
 // 上げた・読んだ file は、控えの folder の `<project>/<Key>/files/` にも写す。ページからの相対の参照（`files/…`・`../<Key>/files/…`）が、置き場でも控えでも同じ形で開くように。
-// 上げた file は model にも人にも見えるので、画像と PDF は人（担当）が中身を見た印（--reviewed）を、字の file は秘密の形の走査を、上げる前に求める。
+// 上げた file は model にも人にも見えるので、画像と PDF は人（メンバー）が中身を見た印（--reviewed）を、字の file は秘密の形の走査を、上げる前に求める。
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import type { Context } from '../context.ts';
@@ -25,9 +25,9 @@ export interface FileRecord {
   size: number
   /** 中身の SHA-256（16 進の小文字）。 */
   sha256: string
-  /** 上げた担当の役割（取り込んだ物は unknown）。 */
+  /** 上げたメンバーの役割（取り込んだ物は unknown）。 */
   role: string
-  /** 上げた担当の居場所の宛先（わからなければ空）。 */
+  /** 上げたメンバーの居場所の宛先（わからなければ空）。 */
   workspace: string
   /** 上げた時刻（UTC の ISO）。 */
   created_at: string
@@ -129,7 +129,7 @@ export interface FilePutOptions {
 
 /**
  * file を置き場に上げる。置き場が番号を決めて DB に持ち、控えの `<project>/<Key>/files/<語>-<番号>.<拡張子>` に写して、URL とページからの参照の書き方を返す。
- * Key は --key、無ければ $ROSTER_KEY（担当）。画像と PDF は --reviewed が無ければ、字の file は秘密の形に当たれば（--allow-secret が無ければ）、置き場に頼む前に止まる。
+ * Key は --key、無ければ $ROSTER_KEY（メンバー）。画像と PDF は --reviewed が無ければ、字の file は秘密の形に当たれば（--allow-secret が無ければ）、置き場に頼む前に止まる。
  */
 export async function filePut(ctx: Context, file: string, options: FilePutOptions): Promise<string[]> {
   if (!existsSync(file) || !statSync(file).isFile()) throw new TpmError(`file がありません: ${file}`);
@@ -294,11 +294,11 @@ async function referrers(ctx: Context, files: FileRecord[]): Promise<string[]> {
 }
 
 /**
- * file を消す（戻せない）。消してよいのは TPM 担当だけ（担当の居場所から打つと止まる）。
+ * file を消す（戻せない）。消してよいのは TPM メンバーだけ（メンバーの居場所から打つと止まる）。
  * まず消す物と、それを参照しているページ（消すと図やリンクが切れる）を出し、--yes を付けたときだけ置き場に頼む。置き場は番号を残すので、消した URL は 410 になる。控えの file も消す。
  */
 export async function fileDelete(ctx: Context, urls: string[], options: { yes?: boolean }): Promise<string[]> {
-  if (roleOf(ctx.env) !== undefined) throw new TpmError('file を消せるのは TPM 担当だけです。消す file の URL と訳を、roster ask tpm で TPM 担当に送って頼んでください');
+  if (roleOf(ctx.env) !== undefined) throw new TpmError('file を消せるのは TPM メンバーだけです。消す file の URL と訳を、roster ask tpm で TPM メンバーに送って頼んでください');
   if (urls.length === 0) throw new TpmError('消す file の URL を書いてください');
   const targets = [...new Map(urls.map(url => parseFileUrl(ctx, url)).map(t => [t.storePath, t])).values()];
   const listed: FileRecord[] = [];
@@ -328,7 +328,7 @@ export async function fileDelete(ctx: Context, urls: string[], options: { yes?: 
 
 /**
  * 控えの folder の `<project>/<Key>/files/` にあって置き場に無い file を、同じ番号・file の時刻で置き場に入れる（`roster page import`）。
- * 消した file（置き場が 410 を返す番号）は入れない。上げた担当はわからないので、役割は unknown、居場所は空で入る。控えに file が無ければ置き場に聞かない。
+ * 消した file（置き場が 410 を返す番号）は入れない。上げたメンバーはわからないので、役割は unknown、居場所は空で入る。控えに file が無ければ置き場に聞かない。
  */
 export async function fileImport(ctx: Context): Promise<string[]> {
   const dir = pagesDir(ctx.env);

@@ -1,7 +1,7 @@
 #!/bin/sh
 # roster-mail-wait <cli.ts の path>: 手を止めている間に待つ hook（roster mail wait）の、軽い待ち方。cli/bin/roster が呼ぶ（人は打たない）。
 #
-# Node.js で待つ（roster mail wait の本体）と、手を止めた担当 1 人につき memory が 127MB ほど居続ける。ここは、待つ所だけを
+# Node.js で待つ（roster mail wait の本体）と、手を止めたメンバー 1 人につき memory が 127MB ほど居続ける。ここは、待つ所だけを
 # NATS の CLI（nats sub。29MB ほど）に任せる。決まりは Node.js の待つ命令と同じ（待つ者は 1 つ・Claude Code が居る間だけ・空で起こさない）。
 #   1. 構える（node … mail wait --arm）: 前の待つ命令を止め、待つ者の印を、この sh の pid で書く。合図の在り処を受け取る。
 #   2. 合図を聞き始めてから（nats sub。取り置かない）、見る（node … mail wait --check）: 自分宛てがあれば渡して exit 2（Claude Code が起きる）。

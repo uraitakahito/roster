@@ -1,4 +1,4 @@
-// 返事の言葉を数える（副作用なし）。TPM 担当の Stop の hook（roster reply-language check）が使う。
+// 返事の言葉を数える（副作用なし）。TPM メンバーの Stop の hook（roster reply-language check）が使う。
 // 監査 audit-2 の R13・t-jen6 の plan-2。閾値と除く物の訳は plan-2 の「数え方と閾値の訳」。
 
 /** 仮名と漢字が、数えた字のこの割合より少なければ、英語の返事とみなす。 */

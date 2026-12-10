@@ -15,7 +15,7 @@ const PNG = Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.from('
 /** 試験の中で秘密の形を組み立てる（この file そのものが秘密の形に見えないように）。 */
 const TOKEN = ['gh', 'p_', 'a'.repeat(36)].join('');
 
-/** 控えを一時の folder にし、偽の置き場に向けた、t-x7k2 の Software Engineer 担当（居場所 file:1）と TPM 担当の周り。 */
+/** 控えを一時の folder にし、偽の置き場に向けた、t-x7k2 の Software Engineer メンバー（居場所 file:1）と TPM メンバーの周り。 */
 function setup() {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'roster-files-')));
   const src = realpathSync(mkdtempSync(join(tmpdir(), 'roster-files-src-')));
@@ -123,7 +123,7 @@ describe('roster file put', () => {
     expect(await filePut(s.role, s.source('plain.jpeg', jpeg(app0)), { reviewed: true })).toHaveLength(3);
   });
 
-  test('TPM 担当は --key で上げ、役割は tpm。--key が無ければ止まる', async () => {
+  test('TPM メンバーは --key で上げ、役割は tpm。--key が無ければ止まる', async () => {
     const s = setup();
     await expect(filePut(s.tpm, s.source('a.png', PNG), { reviewed: true })).rejects.toThrow('--key');
     expect((await filePut(s.tpm, s.source('a.png', PNG), { reviewed: true, key: 'AI-24' }))[1]).toBe(`URL: ${BASE}/${s.project}/AI-24/files/a-1.png`);
@@ -237,10 +237,10 @@ describe('roster file delete', () => {
     return { ...s, shot, other };
   }
 
-  test('担当の居場所からは消せない。TPM 担当に頼むよう言い、置き場に頼まない', async () => {
+  test('メンバーの居場所からは消せない。TPM メンバーに頼むよう言い、置き場に頼まない', async () => {
     const s = await placed();
     const before = s.curls().length;
-    await expect(fileDelete(s.role, [s.shot], { yes: true })).rejects.toThrow('file を消せるのは TPM 担当だけです。消す file の URL と訳を、roster ask tpm で TPM 担当に送って頼んでください');
+    await expect(fileDelete(s.role, [s.shot], { yes: true })).rejects.toThrow('file を消せるのは TPM メンバーだけです。消す file の URL と訳を、roster ask tpm で TPM メンバーに送って頼んでください');
     expect(s.curls()).toHaveLength(before);
   });
 

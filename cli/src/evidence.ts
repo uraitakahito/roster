@@ -1,12 +1,12 @@
 // 証拠: 後から「何が・いつ・誰の手で起きたか」を言えるように、roster が自分のした事を状態の folder に足していく記録。
-// どれも 1 行 1 件の .jsonl（担当が同時に書いてもぶつからない）。書くだけで、命令の動きは変えない。
+// どれも 1 行 1 件の .jsonl（メンバーが同時に書いてもぶつからない）。書くだけで、命令の動きは変えない。
 // 中身にはメッセージや命令の字が入るので、roster を動かす機械の外（課題のコメント・PR の本文）には写さない。
 import { existsSync, realpathSync } from 'node:fs';
 import type { Context } from './context.ts';
 import { envOf } from './env.ts';
 import { State, stateDir } from './state.ts';
 
-/** 記録に書く「誰が」: 担当は課題の Key と役割、TPM 担当（と roster が起こしていない session）は tpm。 */
+/** 記録に書く「誰が」: メンバーは課題の Key と役割、TPM メンバー（と roster が起こしていない session）は tpm。 */
 export const actor = (env: NodeJS.ProcessEnv): { by: string, role: string } => ({ by: envOf(env, 'KEY') || 'tpm', role: envOf(env, 'ROLE') || 'tpm' });
 
 /** guard が止めた命令に残す字の長さ（here-document などの長い命令を丸ごと残さない）。 */
@@ -43,12 +43,12 @@ export function recordUnreadableGuardStop(env: NodeJS.ProcessEnv, cwd: string, c
   }
 }
 
-/** レビューの担当の、通す側の表に無い命令 1 件（review-guard.jsonl。段 1a は止めずに記録するだけ。t-n4j9）。 */
+/** レビューのメンバーの、通す側の表に無い命令 1 件（review-guard.jsonl。段 1a は止めずに記録するだけ。t-n4j9）。 */
 export interface ReviewGuardHit {
   at: string
   by: string
   role: string
-  /** 打った手: 担当の主の会話なら main、subagent なら hook の入力の agent_type（無ければ agent_id）。 */
+  /** 打った手: メンバーの主の会話なら main、subagent なら hook の入力の agent_type（無ければ agent_id）。 */
   agent: string
   /** 道具（Bash・Monitor）。 */
   tool: string
@@ -59,14 +59,14 @@ export interface ReviewGuardHit {
   writes: string[]
 }
 
-/** レビューの担当の、表に無い命令を review-guard.jsonl に残す（guard.jsonl と分けるのは、止めた件の数に混ぜないため）。 */
+/** レビューのメンバーの、表に無い命令を review-guard.jsonl に残す（guard.jsonl と分けるのは、止めた件の数に混ぜないため）。 */
 export function recordReviewGuardHit(ctx: Context, hit: Omit<ReviewGuardHit, 'at' | 'by' | 'role'>): void {
   ctx.state.append('review-guard.jsonl', { at: ctx.now().toISOString(), ...actor(ctx.env), ...hit, command: hit.command.slice(0, COMMAND_LIMIT) } satisfies ReviewGuardHit);
 }
 
 /**
- * 入口の検査の種類: 読んでいないメッセージ・merge していない PR・状態を読めない PR・同じメッセージの 2 度送り・TPM 担当が送って済んでいない物・
- * 前の監査の文脈が残ったまま始めようとした監査・担当の session から打った TPM 担当だけの命令・
+ * 入口の検査の種類: 読んでいないメッセージ・merge していない PR・状態を読めない PR・同じメッセージの 2 度送り・TPM メンバーが送って済んでいない物・
+ * 前の監査の文脈が残ったまま始めようとした監査・メンバーの session から打った TPM メンバーだけの命令・
  * メッセージキュー（NATS）が応えない・写しが遅れている（queue）・hook がメッセージを渡した直後の送り（fresh）・
  * merge の後の main の workflow がまだ動いている（main-running）・main の workflow を読めない（main-unreadable）・
  * 【notify】の相手に、まだ応えていない問いがいくつもあり、どれへの返事かが決まらない（asks）。

@@ -38,7 +38,7 @@ function snapshot(dir: string): Record<string, string> {
 }
 
 describe('roster after-compact', () => {
-  test('担当: 読み直す path・受け持ち・済んでいない依頼書・返していないレビューの頼み・開いた PR・引き直しを出し、送らず・状態を書かない', () => {
+  test('メンバー: 読み直す path・受け持ち・済んでいない依頼書・返していないレビューの頼み・開いた PR・引き直しを出し、送らず・状態を書かない', () => {
     const w = world();
     seat(w);
     addReview(w.tpm, { key: 'AI-47', url: 'https://github.com/o/r/pull/9', by: 'SWE AI-47' });
@@ -65,7 +65,7 @@ describe('roster after-compact', () => {
     expect(w.office.log).toHaveLength(posted);
   });
 
-  test('repo の担当は、親の課題の branch の頭でも探す。開いた PR が無ければ「無し」', () => {
+  test('repo のメンバーは、親の課題の branch の頭でも探す。開いた PR が無ければ「無し」', () => {
     const w = world();
     seat(w, { key: 'AI-47.pagetray', subject: 'AI-47', title: 'SWE AI-47.pagetray' });
     for (const head of ['ai-47.pagetray/', 'ai-47/']) w.answers.set(searchLine.replace('ai-47/', head), { status: 0, stdout: '[]', stderr: '' });
@@ -104,13 +104,13 @@ describe('roster after-compact', () => {
     expect(w.calls).toEqual([]);
   });
 
-  test('担当でない session（$ROSTER_KEY が無い。TPM 担当）は、TPM 担当の skill と決まりの path だけ', () => {
+  test('メンバーでない Claude Code の session（$ROSTER_KEY が無い。TPM メンバー）は、TPM メンバーの skill と決まりの path だけ', () => {
     const w = world();
     expect(afterCompact(() => w.tpm)).toEqual(['文脈を圧縮した。続ける前に、次を Read で読み直す:', `- ${join(skills, 'tpm', 'SKILL.md')}`, `- ${protocol}`]);
     expect(w.calls).toEqual([]);
   });
 
-  test('本物の bin/roster: 担当でない session で打つと、頭の行を出して 0 で終わる', () => {
+  test('本物の bin/roster: メンバーでない Claude Code の session で打つと、頭の行を出して 0 で終わる', () => {
     const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'roster-after-compact-')));
     const r = spawnSync(join(cli, 'bin', 'roster'), ['after-compact'], { cwd: scratch, encoding: 'utf8', env: { ...withoutRosterEnv(process.env), XDG_STATE_HOME: join(scratch, 'state') } });
     expect(r.status).toBe(0);

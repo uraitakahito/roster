@@ -1,4 +1,4 @@
-// 担当（TPM 担当に起こされた Claude Code）が打つ命令。hello と inbox は TPM 担当も打つ。
+// メンバー（TPM メンバーに起こされた Claude Code）が打つ命令。hello と inbox は TPM メンバーも打つ。
 import type { Context } from '../context.ts';
 import { modelStatus, ROLES, WAIT } from '../protocol.ts';
 import { isRepoSeat, readRole, requireSelf, requireTpm, subjectOf, writeRole } from '../roster.ts';
@@ -17,26 +17,26 @@ import { peekInbox } from './mail.ts';
 import { leadReviews } from '../reviews.ts';
 
 /**
- * 名乗る。$ROSTER_KEY が無ければ TPM 担当の名乗り（tpmHello）。
- * 担当なら、状態を出し、名簿に自分の宛先と時刻を書き、受け持ちを返す。担当の model と effort は roster assign が決めたので、旗は受けない。
- * castlist を設定していれば、名乗りを castlist に送り、`アクター: <名>` の行を頭に出す（castlist が止まっていれば、名乗らずに止まる）。設定していなければ、警告の枠を頭に出す。
+ * 名乗る。$ROSTER_KEY が無ければ TPM メンバーの名乗り（tpmHello）。
+ * メンバーなら、状態を出し、名簿に自分の宛先と時刻を書き、受け持ちを返す。メンバーの model と effort は roster assign が決めたので、旗は受けない。
+ * castlist を設定していれば、名乗りを castlist に送り、`セッション: <名>` の行を頭に出す（castlist が止まっていれば、名乗らずに止まる）。設定していなければ、警告の枠を頭に出す。
  * 設定の mcp 欄で宣言した MCP の server につながらなければ、その警告の枠も頭に出す（mcp.ts の mcpWarning。名乗りは止めない）。
  */
 export async function hello(ctx: Context, options: { model?: string, effort?: string } = {}): Promise<string[]> {
   if (!envOf(ctx.env, 'KEY')) return await tpmHello(ctx, options);
   if (options.model !== undefined || options.effort !== undefined) {
-    throw new TpmError('--model・--effort は TPM 担当が名乗るときだけ使う（担当の model と effort は roster assign が決める）');
+    throw new TpmError('--model・--effort は TPM メンバーが名乗るときだけ使う（メンバーの model と effort は roster assign が決める）');
   }
   const record = requireSelf(ctx);
   const tpm = record.role === 'auditor' ? undefined : requireTpm(ctx);
-  // MCP は、この担当に渡す server だけを確かめる（許していない optIn の server の headersHelper は動かさない）。
+  // MCP は、このメンバーに渡す server だけを確かめる（許していない optIn の server の headersHelper は動かさない）。
   const given = seatServers(ctx.config.mcp, record.mcp);
   // folders に書いたのに設定が無いので読み飛ばした folder も、頭に出す（t-3sew）。
   const actor = [...await castlistHello(ctx), ...mcpWarning(ctx.config.mcp, await probeAll(given.servers, ctx.env)), ...skippedWarnings(ctx.config)];
   if (tpm === undefined) return [...actor, ...auditorHello(ctx, record)];
   record.address = ctx.seats.whoami();
   record.helloAt = ctx.now().toISOString();
-  // 起こす時の塗り（launch）が落ちた担当・前から居る担当も、名乗れば役割の色になる。
+  // 起こす時の塗り（launch）が落ちたメンバー・前から居るメンバーも、名乗れば役割の色になる。
   const painted = paint(ctx, record.address, ROLES[record.role].color);
   ctx.seats.setStatus('model', modelStatus(record.model, record.effort));
   // 状態の移りの記録（waits.jsonl）にも残す（roster time が、名乗りから数え始められるように）。
@@ -50,16 +50,16 @@ export async function hello(ctx: Context, options: { model?: string, effort?: st
     `役割: ${ROLES[record.role].label}`,
     `課題の Key: ${subject}`,
     ...painted,
-    // Staff Engineer 担当と repo の担当は、課題の担当と並ぶ別の名簿の行（この Key で名指される）。
+    // Staff Engineer メンバーと repo のメンバーは、課題のメンバーと並ぶ別の名簿の行（この Key で名指される）。
     ...(record.subject === undefined ? [] : [`名簿の Key: ${record.key}`]),
-    ...(isRepoSeat(record) ? [`Tech Lead 担当: ${readRole(ctx, subject)?.title ?? `${subject}（名簿に居ない）`}（この担当を起こし、依頼書を渡した担当）`] : []),
+    ...(isRepoSeat(record) ? [`Tech Lead メンバー: ${readRole(ctx, subject)?.title ?? `${subject}（名簿に居ない）`}（このメンバーを起こし、依頼書を渡したメンバー）`] : []),
     `依頼書: ${record.brief ?? '無し（【brief】を待つ）'}`,
     ...mcpSeatLines(given, record.mcp),
     `課題管理の課題: ${record.issue === undefined ? '無し（記録しない）' : `${record.issue}（道具: ${recordingTo(ctx, record.issue)}）`}`,
     ...[issueCopyLine(record)].filter(v => v !== undefined),
     ...(issueTracker(ctx, issueKey) === undefined ? [] : [`課題の中身: roster issue view ${issueKey}`]),
     ...(record.role === 'tech-lead' ? leadReviewLines(ctx, record.key) : []),
-    `TPM 担当の宛先: ${tpm.address}`,
+    `TPM メンバーの宛先: ${tpm.address}`,
     `自分の宛先: ${record.address}`,
     // 落ちた session の推しの幕引き（castlist と cmux があれば。Auditor は打たない）。
     ...await sweep(ctx),
@@ -70,20 +70,20 @@ export async function hello(ctx: Context, options: { model?: string, effort?: st
 function mcpSeatLines(given: { missing: string[] }, allowed: string[] | undefined): string[] {
   const ok = (allowed ?? []).filter(name => !given.missing.includes(name));
   return [
-    ...(ok.length === 0 ? [] : [`書く MCP: ${ok.join('・')}（TPM 担当が許した。道具は mcp__<名>__*）`]),
-    ...(given.missing.length === 0 ? [] : [`書く MCP: ${given.missing.join('・')} は許されているが、設定の mcp 欄に optIn の宣言が無いので渡していない（TPM 担当に伝える）`]),
+    ...(ok.length === 0 ? [] : [`書く MCP: ${ok.join('・')}（TPM メンバーが許した。道具は mcp__<名>__*）`]),
+    ...(given.missing.length === 0 ? [] : [`書く MCP: ${given.missing.join('・')} は許されているが、設定の mcp 欄に optIn の宣言が無いので渡していない（TPM メンバーに伝える）`]),
   ];
 }
 
 /**
- * Tech Lead 担当の名乗りに、返していない repo の担当の頼みを並べる。【ask-review】は起こした回の受け箱へ届くので、
- * 起こし直した担当は、前の回に届いた頼みを受け取らない。頼みの記録（reviews/）から引き直して見せる。
+ * Tech Lead メンバーの名乗りに、返していない repo のメンバーの頼みを並べる。【ask-review】は起こした回の受け箱へ届くので、
+ * 起こし直したメンバーは、前の回に届いた頼みを受け取らない。頼みの記録（reviews/）から引き直して見せる。
  */
 function leadReviewLines(ctx: Context, lead: string): string[] {
   const open = leadReviews(ctx, lead);
   if (open.length === 0) return [];
   return [
-    `返していないレビューの頼み: ${open.length} 件（前の回の担当に届いた物も。/tech-lead の 6 のとおり見て、roster report review --review <番号> で返す）`,
+    `返していないレビューの頼み: ${open.length} 件（前の回のメンバーに届いた物も。/tech-lead の 6 のとおり見て、roster report review --review <番号> で返す）`,
     ...open.map(r => `  #${r.n} ${r.key} 見る物: ${r.url} 依頼書: ${r.brief ?? ''}${r.focus === undefined ? '' : ` 見てほしい所: ${r.focus}`}`),
   ];
 }
@@ -100,7 +100,7 @@ export async function inboxNow(ctx: Context): Promise<string[]> {
   const name = ownName(ctx);
   if (name === undefined) return none;
   try {
-    // 名乗っている session と、roster の担当でない session（$ROSTER_KEY が無く、TPM 担当の居場所でもない）は、出すだけ（印を付けない）。
+    // 名乗っている session と、roster のメンバーでない Claude Code の session（$ROSTER_KEY が無く、TPM メンバーの居場所でもない）は、出すだけ（印を付けない）。
     if (claimNamed(ctx, name) !== undefined || !seated(ctx)) {
       const left = await peekInbox(ctx, name);
       return left.length === 0 ? none : left;
@@ -109,7 +109,7 @@ export async function inboxNow(ctx: Context): Promise<string[]> {
     return unread.length === 0 ? none : [...unread, '--- ここまで'];
   }
   catch (e) {
-    // 配りの口が応えない時は、決まりの字で止まる（担当の状態と gate.jsonl にも出す）。
+    // 配りの口が応えない時は、決まりの字で止まる（メンバーの状態と gate.jsonl にも出す）。
     throw queueDown(ctx, '見ていません', e);
   }
 }

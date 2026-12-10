@@ -1,12 +1,12 @@
-// 返事の言葉を数える（reply-language.ts）と、TPM 担当の Stop の hook（roster reply-language check）の試験。t-jen6 の plan-2 の PR 2。
+// 返事の言葉を数える（reply-language.ts）と、TPM メンバーの Stop の hook（roster reply-language check）の試験。t-jen6 の plan-2 の PR 2。
 import { describe, expect, test } from 'vitest';
 import { LOG_FILE, MARK_FOLDER, MARK_MINUTES, replyLanguageCheck, rewriteReason, type LogLine } from '../src/commands/reply-language.ts';
 import { countJapanese, isEnglish, stripAllowed } from '../src/reply-language.ts';
 import { world } from './helpers.ts';
 
-// 11-27 の TPM 担当の英語の返事（plan-2 の「調べたこと」）に似せた字。
+// 11-27 の TPM メンバーの英語の返事（plan-2 の「調べたこと」）に似せた字。
 const ENGLISH = 'I\'ve sent AI-32 to stage 3 with the brief. Renaming the pagetray package happens in stage 4, as you asked, and I\'ll tell you when the worker reports back.';
-const JAPANESE = 'AI-32 を段 3 に進めました。pagetray の名の付け直しは、お話のとおり段 4 で一緒にします。担当から報告が来たら、お知らせします。';
+const JAPANESE = 'AI-32 を段 3 に進めました。pagetray の名の付け直しは、お話のとおり段 4 で一緒にします。メンバーから報告が来たら、お知らせします。';
 
 describe('数える', () => {
   test('英語の返事は 2 割より少ない', () => {
@@ -54,7 +54,7 @@ function stop(text: string | undefined, more: Record<string, unknown> = {}): str
   return JSON.stringify({ session_id: 's-1', hook_event_name: 'Stop', ...(text === undefined ? {} : { last_assistant_message: text }), ...more });
 }
 
-/** 時計を進められる TPM 担当の周り。 */
+/** 時計を進められる TPM メンバーの周り。 */
 function clocked() {
   const w = world();
   let now = new Date('2026-11-28T00:00:00Z');

@@ -1,20 +1,20 @@
-// guard: 担当が使う道具を、実行の前に見て、通すか止めるかを決める（Claude Code の PreToolUse hook から呼ばれる）。
+// guard: メンバーが使う道具を、実行の前に見て、通すか止めるかを決める（Claude Code の PreToolUse hook から呼ばれる）。
 // 止めるのは 10 種。(1) project の設定（infra。直下の folder の設定の宣言も合わせる）に書いた環境に触る命令で、手続きを踏んでいない物。
 // (2) 連携と課題管理の道具の直打ち（roster を通さないと、記録と状態が抜ける）。
-// (3) 担当が置き場のページと file を消す命令: 消す要求を直に送る curl と、置き場の CLI（pagetray）の消す命令
-//     （消してよいのは TPM 担当だけ。roster page delete・roster file delete も担当からは止まる）。
-// (4) 読むだけの担当（Auditor・Staff Engineer 担当）が repo・設定・記録を変えること: project の folder・状態の folder・ページの控えの下への書き込み（Edit・Write・NotebookEdit）と、
+// (3) メンバーが置き場のページと file を消す命令: 消す要求を直に送る curl と、置き場の CLI（pagetray）の消す命令
+//     （消してよいのは TPM メンバーだけ。roster page delete・roster file delete もメンバーからは止まる）。
+// (4) 読むだけのメンバー（Auditor・Staff Engineer メンバー）が repo・設定・記録を変えること: project の folder・状態の folder・ページの控えの下への書き込み（Edit・Write・NotebookEdit）と、
 //     git・gh の変える命令（どちらも見て勧めるだけで、直さない）。
 // (5) Auditor を起こす命令（roster audit start。起こすのは Product Manager）と、新しい機械の準備の命令（roster setup。--check のほか。打つのは Product Manager。t-85wv）。
-// (6) pattern で選んだ process に合図を送る命令（pkill・killall と、pid を名指さない kill。どの担当からも。台帳 #89・#92）。
-// (7) 担当の素の git push（push は roster push で打つ。確かめをみな流し、通った時だけ push する。branch を消すだけの push は通す。t-fcp8・監査 audit-2 の R15）。
-// (8) Chrome・Chromium のバイナリを直に起こす命令と、open で Chrome を開く命令（旗があっても。起こすのは roster chrome。どの担当からも。台帳 #402・#403。guard-chrome.ts）。
+// (6) pattern で選んだ process に合図を送る命令（pkill・killall と、pid を名指さない kill。どのメンバーからも。台帳 #89・#92）。
+// (7) メンバーの素の git push（push は roster push で打つ。確かめをみな流し、通った時だけ push する。branch を消すだけの push は通す。t-fcp8・監査 audit-2 の R15）。
+// (8) Chrome・Chromium のバイナリを直に起こす命令と、open で Chrome を開く命令（旗があっても。起こすのは roster chrome。どのメンバーからも。台帳 #402・#403。guard-chrome.ts）。
 // (9) merge の直打ち: gh pr merge・gh api の merge の endpoint（pulls/<n>/merge・merges・merge-upstream）と既定の branch（main・master）の ref への書き込み・
 //     既定の branch への Contents API の書き込み・GraphQL の merge の mutation・merge を含む gh alias set と gh alias import
-//     （merge は roster pr merge で打つ。判定と見た commit を確かめる。役割の有る担当も、役割の無い session（TPM 担当）も。作業の branch の ref を消す DELETE は通す。t-pq5v の段 3）。
+//     （merge は roster pr merge で打つ。判定と見た commit を確かめる。役割の有るメンバーも、役割の無い session（TPM メンバー）も。作業の branch の ref を消す DELETE は通す。t-pq5v の段 3）。
 //     役割の無い session の、既定の branch を的にする素の git push（HEAD:main・--all など）と、送る branch を字で書かない git push（refspec 無し・HEAD）も止める
-//     （役割の有る担当の push は (7) が止める。review-9 の提案 4・t-vqhy）。
-// (10) 役割の有る担当の、判定の守りを外す命令: roster review allow（役割の無い session だけが打つ）と、roster を動かす命令（node・sh・npx・pnpm exec で roster の script を動かす形も）での
+//     （役割の有るメンバーの push は (7) が止める。review-9 の提案 4・t-vqhy）。
+// (10) 役割の有るメンバーの、判定の守りを外す命令: roster review allow（役割の無い session だけが打つ）と、roster を動かす命令（node・sh・npx・pnpm exec で roster の script を動かす形も）での
 //      ROSTER_ROLE・ROSTER_KEY の替え（命令の前の代入・env -u・env -i・export・unset。xargs などの前置きの後ろの env も。t-vqhy）。
 //     役割は hook の process の物で見るので、命令の前の ROSTER_ROLE= では外れない（t-pq5v の段 3。review-2 の指摘 2・review-5 の提案 1）。
 // (1) は、命令を単純な命令に分けて match の語で当て、語で当たらなくても命令の字全体に match の字が含まれれば止める（共有の環境は、疑わしければ止める）。
@@ -22,7 +22,7 @@
 //     命令を起こす呼び出しの字の無い python・node の時だけ（textStays。t-y67q の案 B）。
 // (2)〜(6)・(8) の shell の命令は、単純な命令に分け、その頭（実際に打つ道具の命令）だけを見る（(7) は語の並びの中の git も、(9)・(10) は gh・roster も見る。pushesBare・mergesDirect）。
 // (6)〜(10) は ROSTER_RAW=1 でも外れない。commit の文・grep の型・here-document に道具の名が入っても止めない。
-// どれも字で見るので、防げるのは「うっかり」まで。script に包んだ命令や、shell の redirect での書き込みはすり抜ける。確実な守りは、担当に渡す権限の方で行う。
+// どれも字で見るので、防げるのは「うっかり」まで。script に包んだ命令や、shell の redirect での書き込みはすり抜ける。確実な守りは、メンバーに渡す権限の方で行う。
 import { existsSync, realpathSync } from 'node:fs';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import { envLabel, type InfraEnv, type RolesConfig } from './config.ts';
@@ -31,27 +31,27 @@ import type { RoleName } from './protocol.ts';
 import { rawCommands, scanCommand, SHELLS, shellQuote, splitCommands, splitCommandsMarked, SUBSTITUTED } from './shell.ts';
 import type { State } from './state.ts';
 
-/** 環境を変えてよい担当。 */
+/** 環境を変えてよいメンバー。 */
 const INFRA_ROLE: RoleName = 'devops-engineer';
 
-/** Auditor（session の始まりに roster audit fresh を呼ぶ担当）。 */
+/** Auditor（session の始まりに roster audit fresh を呼ぶメンバー）。 */
 const AUDIT_ROLE: RoleName = 'auditor';
 
-/** 見て勧めるだけで、repo・設定・記録を変えない担当と、止めた訳に書く字（name は文の頭に置く名。英字で終わる名は、後ろに空白を空ける）。 */
+/** 見て勧めるだけで、repo・設定・記録を変えないメンバーと、止めた訳に書く字（name は文の頭に置く名。英字で終わる名は、後ろに空白を空ける）。 */
 const READ_ONLY: Partial<Record<RoleName, { name: string, instead: string, how: string }>> = {
   'auditor': {
     name: 'Auditor ',
-    instead: '直すことは、監査のページの勧告に書いてください（直すのは、Product Manager が通した後に振られた担当）。',
+    instead: '直すことは、監査のページの勧告に書いてください（直すのは、Product Manager が通した後に振られたメンバー）。',
     how: '監査のページの file は一時の folder（$TMPDIR など）に書いて roster page put で置き、見つけた食い違いは監査のページに挙げてください。',
   },
   'staff-engineer': {
-    name: 'Staff Engineer 担当',
-    instead: '直すことは、レビューのページの指摘に書いてください（直すのは、その課題の担当）。',
+    name: 'Staff Engineer メンバー',
+    instead: '直すことは、レビューのページの指摘に書いてください（直すのは、その課題のメンバー）。',
     how: 'レビューのページの file は一時の folder（$TMPDIR など）に書いて roster page put で置き、直すことはレビューのページの指摘に書いてください。',
   },
 };
 
-/** 役割が、読むだけの担当なら、その字。 */
+/** 役割が、読むだけのメンバーなら、その字。 */
 const readOnly = (role: RoleName | undefined) => role === undefined ? undefined : READ_ONLY[role];
 
 /** file を書き替える道具（hook が、shell の命令のほかに見る物）。 */
@@ -68,10 +68,10 @@ export type Verdict = { allow: true } | { allow: false, reason: string };
 
 /** 直に打たせない道具の命令（単純な命令の語を空白でつないだ字の頭に当てる）と、代わりに使う roster の命令。 */
 const DIRECT: [pattern: RegExp, instead: string][] = [
-  [/^cmux agent message\b/, 'roster ask …・roster report …（担当）、roster notify・roster answer・roster dismiss（TPM 担当）'],
+  [/^cmux agent message\b/, 'roster ask …・roster report …（メンバー）、roster notify・roster answer・roster dismiss（TPM メンバー）'],
   [/^cmux set-status\b/, 'roster wait <work|pm|tpm> "<何を>"'],
-  [/^cmux (workspace create|new-workspace)\b/, 'roster assign <Key> --role …（TPM 担当。担当は roster ask tpm で頼む）'],
-  [/^cmux (workspace close|close-workspace)\b/, 'roster close <Key>（TPM 担当。担当は roster ask tpm で頼む）'],
+  [/^cmux (workspace create|new-workspace)\b/, 'roster assign <Key> --role …（TPM メンバー。メンバーは roster ask tpm で頼む）'],
+  [/^cmux (workspace close|close-workspace)\b/, 'roster close <Key>（TPM メンバー。メンバーは roster ask tpm で頼む）'],
   [/^acli jira workitem (comment create|transition)\b/, 'roster report …・roster ask pm・roster answer（記録は命令が書く）'],
   [/^gh issue (comment|close)\b/, 'roster report …・roster ask pm・roster answer（記録は命令が書く）'],
 ];
@@ -90,7 +90,7 @@ const PAGETRAY_REMOVE = [
   /^(?:\S*\/)?(?:pagetray|artifact-shelf)\b.*\bapi\b.*(?:-X ?|--method[ =])delete\b/i,
 ];
 
-/** 単純な命令の頭が、担当の打ってはいけない「置き場のページか file を消す命令」か。 */
+/** 単純な命令の頭が、メンバーの打ってはいけない「置き場のページか file を消す命令」か。 */
 const removesPages = (head: string): boolean =>
   (REMOVE_PAGES.test(head) && REMOVE_ENDPOINTS.some(endpoint => head.includes(endpoint))) || PAGETRAY_REMOVE.some(pattern => pattern.test(head));
 
@@ -226,7 +226,7 @@ function mergesDirect(words: string[], command: string): string[] | undefined {
 const allowsReview = (words: string[]): boolean =>
   !TEXT_TOOLS.has(words[0] ?? '') && words.some((w, i) => rosterScript(w) && words[i + 1] === 'review' && words[i + 2] === 'allow');
 
-/** roster の命令が役割と課題を見分ける環境変数（命令の前で替えると、担当の物でない役割と Key で動く）。 */
+/** roster の命令が役割と課題を見分ける環境変数（命令の前で替えると、メンバーの物でない役割と Key で動く）。 */
 const SEAT_ENV = /^ROSTER_(?:ROLE|KEY)$/;
 /** 変数を書く・消す shell の命令（`export ROSTER_ROLE=`・`unset ROSTER_KEY`）。 */
 const ENV_SETTERS = new Set(['export', 'unset', 'declare', 'typeset', 'readonly', 'local']);
@@ -425,7 +425,7 @@ const aliasesPush = (words: string[]): boolean =>
   words.some((w, i) => (words[i - 1] === '-c' && /^alias\./.test(w) && /push/.test(w)) || (/^-calias\./.test(w) && /push/.test(w)));
 
 /**
- * 素の git push か（t-fcp8。監査 audit-2 の R15）。担当の push は roster push で打つ（確かめをみな流し、通った時だけ push する）。
+ * 素の git push か（t-fcp8。監査 audit-2 の R15）。メンバーの push は roster push で打つ（確かめをみな流し、通った時だけ push する）。
  * 頭だけを見ない: 前置きの語の旗の値（`env -u X`・`nice -n 5`）や、前置きと知らない命令（`timeout 60`・`find … -exec`）の後ろの git も見るため、
  * 単純な命令の語の並びの中の `git`（path を外した名）から読む（review-2 の指摘 2）。sh -c・eval の中は splitCommandsMarked が、
  * 名が置き換えだけの命令（`"$(which git)" push`）は scanCommand の頭を整えない形が拾う（review-2 の指摘 1）。
@@ -468,7 +468,7 @@ const CURRENT_BRANCH = /^(?:HEAD|@)$/;
  * refspec の先（`:` の後ろ、無ければ refspec そのもの）が main・master の物（`main`・`+main`・`HEAD:main`・`x:refs/heads/main`）と、
  * branch をみな送る `--all`・`--mirror`。branch を消すだけの形（deletesOnly）は、ほかの守りと同じく通す（消す名が main なら deletesOnly が外す）。
  * 今の branch を送る形（refspec を書かない `git push`・`git push origin` と、先が `HEAD`・`@` の refspec）と、先が置き換えか変数の refspec は、どの branch か字で読めないので止める
- * （TPM 担当は repo を変えないので、送る先を字で書けば足りる。tag だけを送る `git push --tags` は通す。t-vqhy）。
+ * （TPM メンバーは repo を変えないので、送る先を字で書けば足りる。tag だけを送る `git push --tags` は通す。t-vqhy）。
  */
 function pushesDefault(command: string): string[] | undefined {
   for (const words of splitCommands(command)) {
@@ -492,11 +492,11 @@ function pushesDefault(command: string): string[] | undefined {
   return undefined;
 }
 
-/** Auditor を起こす命令。Product Manager が自分の手で打つ物なので、TPM 担当と担当が道具として打つのは止める。 */
+/** Auditor を起こす命令。Product Manager が自分の手で打つ物なので、TPM メンバーとメンバーが道具として打つのは止める。 */
 const AUDIT_START = /^roster audit start\b/;
 
 /**
- * 新しい機械の準備の命令（roster setup）か。Product Manager が自分の terminal で打つ物（sudo の手を含む）なので、どの担当からも止める（--check だけの時は通す）。
+ * 新しい機械の準備の命令（roster setup）か。Product Manager が自分の terminal で打つ物（sudo の手を含む）なので、どのメンバーからも止める（--check だけの時は通す）。
  * 頭の語だけでなく、単純な命令の語のどの位置でも「名が roster の語の直後の setup」を当てる（`env -u CLAUDECODE roster setup` は頭を CLAUDECODE と読み、
  * `script -q /dev/null roster setup`・`timeout 60 roster setup` は前置きの語の表に無いため。splitCommands は sh -c・eval の中も開く。t-85wv の review-1・review-2）。
  * roster の名は rosterScript で見る（`node …/src/cli.ts setup` も）。名が変数か置き換えの跡の語（`$R setup`・`"$(command -v roster)" setup`）の直後の setup も、
@@ -553,13 +553,13 @@ const SENDS = /^roster (?:(?:ask|report|notify|answer|dismiss|assign|seat)\b|pag
 /** 命令の中に、roster の送る命令（ask・report・notify・answer・dismiss・assign・seat・page put）があるか。単純な命令の頭だけを見る。 */
 export const sendsMessage = (command: string): boolean => splitCommands(command).some(words => SENDS.test(words.join(' ')));
 
-/** 命令の頭にこれを書くと、道具の直打ちを通す（roster 自身の開発と試しのため。環境の手続きと、読むだけの担当の守りと、Auditor を起こす命令と、pattern で process に合図を送る命令と、担当の素の git push と、Chrome の直起こしと、merge の直打ちと、判定の守りを外す命令には効かない）。 */
+/** 命令の頭にこれを書くと、道具の直打ちを通す（roster 自身の開発と試しのため。環境の手続きと、読むだけのメンバーの守りと、Auditor を起こす命令と、pattern で process に合図を送る命令と、メンバーの素の git push と、Chrome の直起こしと、merge の直打ちと、判定の守りを外す命令には効かない）。 */
 export const RAW = 'ROSTER_RAW=1';
 
 /** guard に聞く 1 件。打った命令と、決めるのに要る設定・承認・時刻。 */
 export interface Asked {
   command: string
-  /** 打った担当。TPM 担当と、roster が起こしていない session は undefined。 */
+  /** 打ったメンバー。TPM メンバーと、roster が起こしていない session は undefined。 */
   role: RoleName | undefined
   config: Pick<RolesConfig, 'infra' | 'trackers'>
   /** 環境の名前 → 承認。 */
@@ -998,7 +998,7 @@ function unknownValueHits(pattern: string, word: string): boolean {
   return new RegExp(`^${literals.map(l => l.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`, 's').test(pattern);
 }
 
-/** container の、読むだけの動詞（環境を変えない。担当が状態を見る手）。 */
+/** container の、読むだけの動詞（環境を変えない。メンバーが状態を見る手）。 */
 const READ_VERBS = new Set(['logs', 'inspect', 'stats', 'list', 'ls']);
 /** volume の群の、読むだけの動詞。 */
 const VOLUME_READ_VERBS = new Set(['inspect', 'list', 'ls']);
@@ -1176,21 +1176,21 @@ function touchOf(command: string, env: InfraEnv): Touch | undefined {
   return items.some(variable) ? 'variable' : undefined;
 }
 
-/** 環境 1 つについて、この担当が今、変えてよいか。 */
+/** 環境 1 つについて、このメンバーが今、変えてよいか。 */
 export function judgeEnv(name: string, env: InfraEnv, role: RoleName | undefined, approval: Approval | undefined, now: Date): Verdict {
   if (env.guard === 'free') return { allow: true };
   if (env.guard === 'pm-only') {
-    return { allow: false, reason: `環境 ${envLabel(name, env)} の手は Product Manager だけのものです（どの担当も、承認があっても打てない）。Product Manager が自分の terminal で直に打ちます。打ってほしい 1 行と訳を確認のページに書き（roster page put）、roster ask pm で送ってください。` };
+    return { allow: false, reason: `環境 ${envLabel(name, env)} の手は Product Manager だけのものです（どのメンバーも、承認があっても打てない）。Product Manager が自分の terminal で直に打ちます。打ってほしい 1 行と訳を確認のページに書き（roster page put）、roster ask pm で送ってください。` };
   }
   if (role !== INFRA_ROLE) {
-    return { allow: false, reason: `環境 ${envLabel(name, env)} を変えてよいのは DevOps Engineer 担当だけです。roster ask devops --what … --why … で TPM 担当に頼んでください。` };
+    return { allow: false, reason: `環境 ${envLabel(name, env)} を変えてよいのは DevOps Engineer メンバーだけです。roster ask devops --what … --why … で TPM メンバーに頼んでください。` };
   }
   if (env.guard === 'tpm') return { allow: true };
   if (approval !== undefined && now.getTime() < Date.parse(approval.until)) return { allow: true };
   const expired = approval === undefined ? '' : `（承認は ${approval.until} で切れた）`;
   return {
     allow: false,
-    reason: `環境 ${envLabel(name, env)} は、ほかの人と共有です。変えるには Product Manager の承認が要ります${expired}。何を・なぜ・何が止まるかを確認のページに書き（roster page put）、roster ask pm で送ってください。承認されたら TPM 担当が roster infra approve ${name} で承認を書きます。`,
+    reason: `環境 ${envLabel(name, env)} は、ほかの人と共有です。変えるには Product Manager の承認が要ります${expired}。何を・なぜ・何が止まるかを確認のページに書き（roster page put）、roster ask pm で送ってください。承認されたら TPM メンバーが roster infra approve ${name} で承認を書きます。`,
   };
 }
 
@@ -1216,15 +1216,15 @@ export function judge(asked: Asked): Verdict {
   }
   const commands = splitCommands(asked.command);
   if (commands.some(words => AUDIT_START.test(words.join(' ')))) {
-    return { allow: false, reason: 'Auditor を起こすのは Product Manager です。roster audit start は、Product Manager が自分の手で打ちます（Auditor は TPM 担当の回し方も見るので、TPM 担当と担当は起こさない）。' };
+    return { allow: false, reason: 'Auditor を起こすのは Product Manager です。roster audit start は、Product Manager が自分の手で打ちます（Auditor は TPM メンバーの回し方も見るので、TPM メンバーとメンバーは起こさない）。' };
   }
   if (setupCall(asked.command)) {
-    return { allow: false, reason: 'roster setup（新しい機械の準備。sudo の手を含む）は、Product Manager が自分の terminal で打ちます。TPM 担当と担当は打てません（包んで打つのも止めます）。見るだけなら roster setup --check。' };
+    return { allow: false, reason: 'roster setup（新しい機械の準備。sudo の手を含む）は、Product Manager が自分の terminal で打ちます。TPM メンバーとメンバーは打てません（包んで打つのも止めます）。見るだけなら roster setup --check。' };
   }
   // kill の的は、印の残った語で読む（`kill 1$(pgrep -f x)` の的を pid 1 と読まない。review-4 の指摘 4）。訳に出す字は、印を除く。
   const killer = splitCommandsMarked(asked.command).find(killsByPattern)?.map(word => word.replaceAll(SUBSTITUTED, ''));
   if (killer !== undefined) {
-    return { allow: false, reason: `pattern で選んで process に合図を送る命令は止めます（${killer.filter(w => w !== '').slice(0, 3).join(' ')}）。思わぬ process に届くため（macOS の pkill は後ろの旗も pattern に読み、2026-11-23 の朝（JST）に担当の session ごと 29 個を止めた）。pgrep -fl '<型>' で pid と command line を見て、当たった数を確かめてから、その数字を kill <pid> に書いてください（pgrep の出力を変数や $(…) で kill に渡すと、見る手が抜けます）。` };
+    return { allow: false, reason: `pattern で選んで process に合図を送る命令は止めます（${killer.filter(w => w !== '').slice(0, 3).join(' ')}）。思わぬ process に届くため（macOS の pkill は後ろの旗も pattern に読み、2026-11-23 の朝（JST）にメンバーの session ごと 29 個を止めた）。pgrep -fl '<型>' で pid と command line を見て、当たった数を確かめてから、その数字を kill <pid> に書いてください（pgrep の出力を変数や $(…) で kill に渡すと、見る手が抜けます）。` };
   }
   // (8) Chrome の直起こし（guard-chrome.ts。ROSTER_RAW=1 でも外れない）。
   const chrome = chromeLaunch(asked.command);
@@ -1236,24 +1236,24 @@ export function judge(asked: Asked): Verdict {
       return { allow: false, reason: `${reader.name}は repo を変えません（${change.slice(0, 3).join(' ')}）。${reader.instead}` };
     }
   }
-  // (9) merge の直打ち（t-pq5v の段 3）。役割の有る担当も無い session（hook が付くのは TPM 担当だけ）も止め、ROSTER_RAW=1 でも外さない。
+  // (9) merge の直打ち（t-pq5v の段 3）。役割の有るメンバーも無い session（hook が付くのは TPM メンバーだけ）も止め、ROSTER_RAW=1 でも外さない。
   const merge = commands.map(words => mergesDirect(words, asked.command)).find(words => words !== undefined);
   if (merge !== undefined) {
-    return { allow: false, reason: `merge は roster pr merge で打ってください（レビューのいちばん新しい判定と、レビューの担当が見た commit を確かめてから merge します。CI を待ってから merge するなら roster ship）。止めたのは ${merge.slice(0, 3).join(' ')} です（gh pr merge・gh api の merge と既定の branch の ref への書き込み・GraphQL の merge・merge の別名を作る gh alias）。担当も TPM 担当も同じで、${RAW} でも外れません。Product Manager の terminal（hook が無い）は止めません。` };
+    return { allow: false, reason: `merge は roster pr merge で打ってください（レビューのいちばん新しい判定と、レビューのメンバーが見た commit を確かめてから merge します。CI を待ってから merge するなら roster ship）。止めたのは ${merge.slice(0, 3).join(' ')} です（gh pr merge・gh api の merge と既定の branch の ref への書き込み・GraphQL の merge・merge の別名を作る gh alias）。メンバーも TPM メンバーも同じで、${RAW} でも外れません。Product Manager の terminal（hook が無い）は止めません。` };
   }
-  // 役割の無い session（TPM 担当）の、既定の branch を的にする素の git push も (9) に並べて止める（役割の有る担当は (7) が止める。review-9 の提案 4）。
+  // 役割の無い session（TPM メンバー）の、既定の branch を的にする素の git push も (9) に並べて止める（役割の有るメンバーは (7) が止める。review-9 の提案 4）。
   const toDefault = asked.role === undefined ? pushesDefault(asked.command) : undefined;
   if (toDefault !== undefined) {
-    return { allow: false, reason: `main へは PR と roster pr merge で入れてください（${toDefault.slice(0, 3).join(' ')}）。既定の branch（main・master）を的にする push（HEAD:main・+main・refs/heads/main・--all・--mirror も）と、送る branch を字で書かない push（git push・git push origin・HEAD・@。今の branch が main かを読めない）は、TPM 担当でも止めます（${RAW} でも外れません）。ほかの branch へ字で名指す push（git push origin <branch>）と、branch を消す push は通します。Product Manager の terminal（hook が無い）は止めません。` };
+    return { allow: false, reason: `main へは PR と roster pr merge で入れてください（${toDefault.slice(0, 3).join(' ')}）。既定の branch（main・master）を的にする push（HEAD:main・+main・refs/heads/main・--all・--mirror も）と、送る branch を字で書かない push（git push・git push origin・HEAD・@。今の branch が main かを読めない）は、TPM メンバーでも止めます（${RAW} でも外れません）。ほかの branch へ字で名指す push（git push origin <branch>）と、branch を消す push は通します。Product Manager の terminal（hook が無い）は止めません。` };
   }
-  // (10) 判定の守りを外す命令（役割の有る担当だけ。役割は hook の process の物で見るので、命令の前の ROSTER_ROLE= では外れない）。
+  // (10) 判定の守りを外す命令（役割の有るメンバーだけ。役割は hook の process の物で見るので、命令の前の ROSTER_ROLE= では外れない）。
   if (asked.role !== undefined && commands.some(allowsReview)) {
-    return { allow: false, reason: 'roster review allow は、役割の無い session（TPM 担当・Product Manager の terminal）だけが打ちます。上げた「直すべき」は、roster ask tpm --review <番号> で TPM 担当に上げてください。' };
+    return { allow: false, reason: 'roster review allow は、役割の無い session（TPM メンバー・Product Manager の terminal）だけが打ちます。上げた「直すべき」は、roster ask tpm --review <番号> で TPM メンバーに上げてください。' };
   }
   if (asked.role !== undefined && spoofsSeat(asked.command)) {
-    return { allow: false, reason: '役割と Key は担当の物を使ってください。roster の命令は役割と Key を環境変数（ROSTER_ROLE・ROSTER_KEY）で見分けるので、命令の前の ROSTER_ROLE=・ROSTER_KEY=・env -u・env -i と、export・unset で替えると、担当の物でない役割と Key で動きます。' };
+    return { allow: false, reason: '役割と Key はメンバーの物を使ってください。roster の命令は役割と Key を環境変数（ROSTER_ROLE・ROSTER_KEY）で見分けるので、命令の前の ROSTER_ROLE=・ROSTER_KEY=・env -u・env -i と、export・unset で替えると、メンバーの物でない役割と Key で動きます。' };
   }
-  // 担当の push は roster push で（t-fcp8）。ROSTER_RAW=1 でも外さない（確かめを外す道にしない）。役割の無い session（Product Manager の terminal・TPM 担当。TPM 担当は repo を触らない）には効かない。
+  // メンバーの push は roster push で（t-fcp8）。ROSTER_RAW=1 でも外さない（確かめを外す道にしない）。役割の無い session（Product Manager の terminal・TPM メンバー。TPM メンバーは repo を触らない）には効かない。
   const bare = asked.role === undefined ? undefined : pushesBare(asked.command);
   if (bare !== undefined) {
     return { allow: false, reason: `push は roster push で打ってください（${bare.slice(0, 3).join(' ')}）。roster push は repo に宣言した確かめをみな流し、みな通った時だけ、確かめた commit を push します（Bash の run_in_background で起こして手を止め、終了コードで結果を見る: 0 push した・10 確かめが落ちた・1 断った・2 git fetch か git push が落ちた（fetch なら確かめは流していない））。release の tag は roster push --tag <tag>。branch を消す push（git push origin --delete <branch>）はそのまま打てます。` };
@@ -1261,7 +1261,7 @@ export function judge(asked: Asked): Verdict {
   if (!asked.command.includes(RAW)) {
     const heads = commands.map(words => words.join(' '));
     if (asked.role !== undefined && heads.some(removesPages)) {
-      return { allow: false, reason: `ページと file を消せるのは TPM 担当だけです。消すページや file の URL と訳を、roster ask tpm で TPM 担当に送って頼んでください。roster 自身の開発や試しで直に打つなら、命令の頭に ${RAW} を付けてください。` };
+      return { allow: false, reason: `ページと file を消せるのは TPM メンバーだけです。消すページや file の URL と訳を、roster ask tpm で TPM メンバーに送って頼んでください。roster 自身の開発や試しで直に打つなら、命令の頭に ${RAW} を付けてください。` };
     }
     for (const [pattern, instead] of DIRECT) {
       // どの設定も課題管理に GitHub の Issue を使わない project では、gh issue は課題管理の道具ではない。
@@ -1326,15 +1326,15 @@ function realPath(path: string): string {
   return join(realpathSync(dir), ...rest);
 }
 
-/** 読むだけの担当が書き替えない folder（名は、止めた訳に出す字）。 */
+/** 読むだけのメンバーが書き替えない folder（名は、止めた訳に出す字）。 */
 export interface Protected {
   name: string
   dir: string
 }
 
 /**
- * file を書き替える道具を通すか。読むだけの担当（Auditor・Staff Engineer 担当）は、守る folder（project・状態・ページの控え）の下を書き替えない。
- * 書く先を読めない呼び出しも止める（疑わしければ止める）。ほかの担当と TPM 担当は通す。
+ * file を書き替える道具を通すか。読むだけのメンバー（Auditor・Staff Engineer メンバー）は、守る folder（project・状態・ページの控え）の下を書き替えない。
+ * 書く先を読めない呼び出しも止める（疑わしければ止める）。ほかのメンバーと TPM メンバーは通す。
  */
 export function judgeWrite(call: WriteCall, role: RoleName | undefined, roots: Protected[]): Verdict {
   const reader = readOnly(role);
@@ -1348,25 +1348,25 @@ export function judgeWrite(call: WriteCall, role: RoleName | undefined, roots: P
 }
 
 /**
- * 担当の claude に渡す settings（--settings）。道具の前に roster guard を呼ぶ hook。hook の命令は shell が読むので、path を引用する。
- * 見る道具は、shell の命令を動かす道具（SHELL_TOOLS: Bash・Monitor）。読むだけの担当だけ、file を書き替える道具（WRITE_TOOLS）も見る（ほかの担当では、書くたびに hook を動かさない）。
- * どの担当にも、session の始まりと終わりに castlist に送る hook（roster castlist session-start・session-end）を付ける。castlist を設定していなければ、その命令は何もしない。
+ * メンバーの claude に渡す settings（--settings）。道具の前に roster guard を呼ぶ hook。hook の命令は shell が読むので、path を引用する。
+ * 見る道具は、shell の命令を動かす道具（SHELL_TOOLS: Bash・Monitor）。読むだけのメンバーだけ、file を書き替える道具（WRITE_TOOLS）も見る（ほかのメンバーでは、書くたびに hook を動かさない）。
+ * どのメンバーにも、session の始まりと終わりに castlist に送る hook（roster castlist session-start・session-end）を付ける。castlist を設定していなければ、その命令は何もしない。
  * Auditor には、session の始まりに roster audit fresh を呼ぶ hook も付ける。
- * どの担当にも、メッセージを NATS で渡す hook（roster mail …）を、その後ろに付ける:
+ * どのメンバーにも、メッセージを NATS で渡す hook（roster mail …）を、その後ろに付ける:
  * 名乗る・外す（SessionStart・SessionEnd）、検査が止めた後に渡す（Bash を使い終えた後。PostToolUse と PostToolUseFailure の両方）、人の入力の時に渡す（UserPromptSubmit）、
  * 手を止めている間に待つ（Stop と SessionStart。背景で動き、exit 2 で session を起こす）。
- * 前の版が付けた、届け違いを見る hook（roster returned check）は付けない（命令は、前の版が起こした担当のために残してある。何もしない）。
- * どの担当にも（TPM 担当にも）、文脈を圧縮した時だけ（SessionStart の matcher compact）、読み直す物を出す hook（roster after-compact）を、別の項で付ける。
- * TPM 担当（role を渡さない呼び出し。担当は run-role.ts が role を渡す）にだけ、手を止める時に返事の言葉を数える hook（roster reply-language check）を、待つ hook の後ろに付ける（t-jen6）。
+ * 前の版が付けた、届け違いを見る hook（roster returned check）は付けない（命令は、前の版が起こしたメンバーのために残してある。何もしない）。
+ * どのメンバーにも（TPM メンバーにも）、文脈を圧縮した時だけ（SessionStart の matcher compact）、読み直す物を出す hook（roster after-compact）を、別の項で付ける。
+ * TPM メンバー（role を渡さない呼び出し。メンバーは run-role.ts が role を渡す）にだけ、手を止める時に返事の言葉を数える hook（roster reply-language check）を、待つ hook の後ろに付ける（t-jen6）。
  * `|| true` を付けるのは、cli/bin/roster が node を起こせない時に exit 2 で終わり、待たせる Stop の hook では「止める」と読まれて手を止めるたびに続けさせるため（review-6 の指摘 4）。
  * deny は、止める道具（設定の mcp 欄の deny から作った `mcp__<名>__<道具>`。mcp.ts の mcpDenies）。あれば permissions.deny に書く（hook と違い、bypassPermissions でも道具の一覧から消える）。
- * env は、担当の計測の値（run-role.ts の telemetrySettingsEnv。castlist を設定した担当だけ）。あれば env に書く（利用者の settings の env より上で効く。AI-60）。
+ * env は、メンバーの計測の値（run-role.ts の telemetrySettingsEnv。castlist を設定したメンバーだけ）。あれば env に書く（利用者の settings の env より上で効く。AI-60）。
  */
 export function guardSettings(tpmBin: string, role?: RoleName, deny: string[] = [], env?: Record<string, string>): string {
   const hook = (command: string) => ({ type: 'command', command: `${shellQuote(tpmBin)} ${command}` });
   // 待つ命令: 背景で動かし（async）、exit 2 で終わった時に stderr の字で session を起こさせる（asyncRewake）。待つのは長くて 1 日。
   const waiting = { type: 'command', async: true, asyncRewake: true, timeout: 86400, command: `${shellQuote(tpmBin)} mail wait` };
-  // どの担当も、shell の命令を動かす道具（Bash・Monitor）を見る（Monitor で打った命令が guard を通らなかった。台帳 #416）。
+  // どのメンバーも、shell の命令を動かす道具（Bash・Monitor）を見る（Monitor で打った命令が guard を通らなかった。台帳 #416）。
   const matcher = (readOnly(role) === undefined ? [...SHELL_TOOLS] : [...SHELL_TOOLS, ...WRITE_TOOLS]).join('|');
   return JSON.stringify({
     hooks: {
@@ -1374,7 +1374,7 @@ export function guardSettings(tpmBin: string, role?: RoleName, deny: string[] = 
       // Auditor は、起こされた時と /clear の時に印を書く（前の監査の文脈が残ったまま、次の監査を始めないため）。
       SessionStart: [
         { hooks: [...(role === AUDIT_ROLE ? [hook('audit fresh')] : []), hook('castlist session-start'), hook('mail claim'), waiting] },
-        // 文脈を圧縮した時（source が compact）だけ、読み直す物と受け持ちを出す（hook の標準出力が圧縮の後の文脈に入る。t-ytmq の plan-6 の PR 2）。どの担当にも、TPM 担当にも付ける。
+        // 文脈を圧縮した時（source が compact）だけ、読み直す物と受け持ちを出す（hook の標準出力が圧縮の後の文脈に入る。t-ytmq の plan-6 の PR 2）。どのメンバーにも、TPM メンバーにも付ける。
         { matcher: 'compact', hooks: [hook('after-compact')] },
       ],
       SessionEnd: [{ hooks: [hook('castlist session-end'), hook('mail release')] }],

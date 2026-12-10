@@ -1,4 +1,4 @@
-// 名簿: 課題の Key → 担当（どの役割で・どこで動き・どの依頼書を受けているか）。状態の folder の roles/ に 1 人 1 ファイル。
+// 名簿: 課題の Key → メンバー（どの役割で・どこで動き・どの依頼書を受けているか）。状態の folder の roles/ に 1 人 1 ファイル。
 // 名簿は「Key → 宛先」を覚えるだけで、動いているかは毎回、連携の道具に聞く（名簿だけを信じない）。
 import type { Context } from './context.ts';
 import { recordGateStop } from './evidence.ts';
@@ -6,12 +6,12 @@ import type { RoleName, RoleSettings } from './protocol.ts';
 import { TpmError } from './skill-sets.ts';
 import { envOf } from './env.ts';
 
-/** 名簿の 1 行（`roles/` の 1 ファイル）。担当 1 人の役割・居場所・受けている依頼書。compactWindow（RoleSettings）は省ける欄で、前の版で書いた行には無い。 */
+/** 名簿の 1 行（`roles/` の 1 ファイル）。メンバー 1 人の役割・居場所・受けている依頼書。compactWindow（RoleSettings）は省ける欄で、前の版で書いた行には無い。 */
 export interface RoleRecord extends RoleSettings {
   key: string
   /**
-   * 親の課題の Key。Staff Engineer 担当（名簿の Key は `<課題の Key>.staff`。見ている課題）と、
-   * Tech Lead 担当が起こした repo の担当（名簿の Key は `<課題の Key>.<名>`。Tech Lead 担当の課題）だけが持つ。ほかの担当は、名簿の Key が課題の Key。
+   * 親の課題の Key。Staff Engineer メンバー（名簿の Key は `<課題の Key>.staff`。見ている課題）と、
+   * Tech Lead メンバーが起こした repo のメンバー（名簿の Key は `<課題の Key>.<名>`。Tech Lead メンバーの課題）だけが持つ。ほかのメンバーは、名簿の Key が課題の Key。
    */
   subject?: string
   role: RoleName
@@ -21,7 +21,7 @@ export interface RoleRecord extends RoleSettings {
   addDirs: string[]
   /** いちばん新しい依頼書の URL。 */
   brief?: string
-  /** 起こしたときに渡した依頼書の URL（担当は roster hello で受ける）。前の版で起こした担当には、この欄が無い（その担当の最初の依頼書は、済んでいない物に数えない）。 */
+  /** 起こしたときに渡した依頼書の URL（メンバーは roster hello で受ける）。前の版で起こしたメンバーには、この欄が無い（そのメンバーの最初の依頼書は、済んでいない物に数えない）。 */
   firstBrief?: string
   /** 課題管理の課題の Key（あれば）。 */
   issue?: string
@@ -31,26 +31,26 @@ export interface RoleRecord extends RoleSettings {
   issueCopySkipped?: string
   /** 居場所の宛先。起こしたときに書く。 */
   address?: string
-  /** 担当が名乗った時刻。 */
+  /** メンバーが名乗った時刻。 */
   helloAt?: string
   /**
-   * Code Mode で起こす担当（roster assign --code-mode）。真なら roster run-role が CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1 を渡す。
-   * 偽の担当には欄を書かない（前の版の行と同じ形）。castlist の印 tpm.code-mode は、この欄で on・off になる（AI-60）。
+   * Code Mode で起こすメンバー（roster assign --code-mode）。真なら roster run-role が CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1 を渡す。
+   * 偽のメンバーには欄を書かない（前の版の行と同じ形）。castlist の印 tpm.code-mode は、この欄で on・off になる（AI-60）。
    */
   codeMode?: boolean
   /** 起こしの id（castlist を設定した時に、roster assign・roster audit start が起こすたびに作る UUID。roster run-role が $ROSTER_LAUNCH にする）。 */
   launch?: string
-  /** 起こした者の、castlist の鍵の付随する id（roster assign は打った TPM 担当の `claude.session:…`、roster audit start は Product Manager）。 */
+  /** 起こした者の、castlist の鍵の付随する id（roster assign は打った TPM メンバーの `claude.session:…`、roster audit start は Product Manager）。 */
   launchedBy?: string
-  /** 【dismiss】を送ったか。handover は担当の交代（課題は閉じない）。 */
+  /** 【dismiss】を送ったか。handover はメンバーの交代（課題は閉じない）。 */
   dismissed?: 'done' | 'handover'
   /** 許した MCP の server の名（設定の mcp 欄で optIn の物。roster assign --mcp）。roster run-role が、これらの server も渡す。 */
   mcp?: string[]
-  /** Tech Lead 担当だけ: 起こしてよい repo の担当の数の上限（roster assign --role tech-lead --seats。Product Manager が計画で通した数）。 */
+  /** Tech Lead メンバーだけ: 起こしてよい repo のメンバーの数の上限（roster assign --role tech-lead --seats。Product Manager が計画で通した数）。 */
   seats?: number
 }
 
-/** TPM 担当の宛先（tpm.jsonc）。担当はメッセージを送るたびにここを読むので、TPM 担当を起こし直しても知らせ直さなくてよい。 */
+/** TPM メンバーの宛先（tpm.jsonc）。メンバーはメッセージを送るたびにここを読むので、TPM メンバーを起こし直しても知らせ直さなくてよい。 */
 export interface TpmRecord {
   address: string
 }
@@ -63,25 +63,25 @@ const fileOf = (key: string): string => `roles/${key.replaceAll(/[^A-Za-z0-9._-]
 /** 課題管理の課題が無いときの Key の形（`t-` と英小文字・数字 4 文字。roster key が作る）。 */
 export const LOCAL_KEY = /^t-[a-z0-9]{4}$/;
 
-/** Staff Engineer 担当の、名簿の Key の終わり。 */
+/** Staff Engineer メンバーの、名簿の Key の終わり。 */
 const STAFF_SUFFIX = '.staff';
 
-/** 課題の Key から、その課題の Staff Engineer 担当の名簿の Key（名簿は Key 1 つに 1 行なので、課題の担当と並べるために別の Key にする）。 */
+/** 課題の Key から、その課題の Staff Engineer メンバーの名簿の Key（名簿は Key 1 つに 1 行なので、課題のメンバーと並べるために別の Key にする）。 */
 export const staffKey = (subject: string): string => `${subject}${STAFF_SUFFIX}`;
 
-/** 名簿の Key が、Staff Engineer 担当の形か。 */
+/** 名簿の Key が、Staff Engineer メンバーの形か。 */
 export const isStaffKey = (key: string): boolean => key.endsWith(STAFF_SUFFIX);
 
-/** Staff Engineer 担当の名簿の Key から、見ている課題の Key（staffKey の逆）。 */
+/** Staff Engineer メンバーの名簿の Key から、見ている課題の Key（staffKey の逆）。 */
 export const subjectOfStaffKey = (key: string): string => key.slice(0, -STAFF_SUFFIX.length);
 
-/** Tech Lead 担当の課題の Key と担当の名から、repo の担当の名簿の Key（`AI-36.pagetray`）。 */
+/** Tech Lead メンバーの課題の Key とメンバーの名から、repo のメンバーの名簿の Key（`AI-36.pagetray`）。 */
 export const repoSeatKey = (lead: string, name: string): string => `${lead}.${name}`;
 
-/** 名簿の行が、Tech Lead 担当の起こした repo の担当か（親の課題を持つ担当のうち、Staff Engineer 担当でない物。Key の形では見ない）。 */
+/** 名簿の行が、Tech Lead メンバーの起こした repo のメンバーか（親の課題を持つメンバーのうち、Staff Engineer メンバーでない物。Key の形では見ない）。 */
 export const isRepoSeat = (record: Pick<RoleRecord, 'subject' | 'role'>): boolean => record.subject !== undefined && record.role !== 'staff-engineer';
 
-/** 名簿の行の、課題の Key（Staff Engineer 担当と repo の担当は親の課題、ほかは名簿の Key）。ページの folder と、名乗りに出す Key に使う。 */
+/** 名簿の行の、課題の Key（Staff Engineer メンバーと repo のメンバーは親の課題、ほかは名簿の Key）。ページの folder と、名乗りに出す Key に使う。 */
 export const subjectOf = (record: Pick<RoleRecord, 'key' | 'subject'>): string => record.subject ?? record.key;
 
 /** 課題の Key が、使ってよい字（英数字と # . _ / -）だけかを見る。違えば止める。 */
@@ -89,13 +89,13 @@ export function assertKey(key: string): void {
   if (!KEY.test(key)) throw new TpmError(`課題の Key は英数字と # . _ / - だけにしてください: ${key}`);
 }
 
-/** Key の担当を名簿から読む。いなければ undefined。 */
+/** Key のメンバーを名簿から読む。いなければ undefined。 */
 export const readRole = (ctx: Context, key: string): RoleRecord | undefined => ctx.state.read<RoleRecord>(fileOf(key));
 
-/** Key の担当を名簿から読む。いなければ止める。 */
+/** Key のメンバーを名簿から読む。いなければ止める。 */
 export function requireRole(ctx: Context, key: string): RoleRecord {
   const record = readRole(ctx, key);
-  if (record === undefined) throw new TpmError(`名簿に担当がいません: ${key}（roster roles で名簿を見る）`);
+  if (record === undefined) throw new TpmError(`名簿にメンバーがいません: ${key}（roster roles で名簿を見る）`);
   return record;
 }
 
@@ -109,47 +109,47 @@ export function allRoles(ctx: Context): RoleRecord[] {
   return ctx.state.list('roles').map(name => ctx.state.read<RoleRecord>(`roles/${name}.jsonc`)).filter(r => r !== undefined);
 }
 
-/** その課題の Tech Lead 担当が起こした repo の担当（名簿に居る物）。 */
+/** その課題の Tech Lead メンバーが起こした repo のメンバー（名簿に居る物）。 */
 export const repoSeats = (ctx: Context, lead: string): RoleRecord[] => allRoles(ctx).filter(r => r.subject === lead && isRepoSeat(r));
 
-/** 起こした repo の担当の控えの 1 行（状態の folder の `repo-seats.jsonl`。roster seat add が足し、担当を閉じても消さない）。 */
+/** 起こした repo のメンバーの控えの 1 行（状態の folder の `repo-seats.jsonl`。roster seat add が足し、メンバーを閉じても消さない）。 */
 interface RepoSeatLine {
   at: string
-  /** Tech Lead 担当の課題の Key。 */
+  /** Tech Lead メンバーの課題の Key。 */
   lead: string
-  /** repo の担当の名簿の Key。 */
+  /** repo のメンバーの名簿の Key。 */
   key: string
 }
 
-/** repo の担当を起こしたことを控える（閉じた後も、その担当の記録を親の課題にまとめて読めるように）。 */
+/** repo のメンバーを起こしたことを控える（閉じた後も、そのメンバーの記録を親の課題にまとめて読めるように）。 */
 export const noteRepoSeat = (ctx: Context, lead: string, key: string): void => ctx.state.append('repo-seats.jsonl', { at: ctx.now().toISOString(), lead, key } satisfies RepoSeatLine);
 
-/** その課題の Tech Lead 担当が起こした repo の担当の Key（閉じた担当も。控えと、今の名簿から）。Key の形では見ない（点を含む別の課題の Key と取り違えない）。 */
+/** その課題の Tech Lead メンバーが起こした repo のメンバーの Key（閉じたメンバーも。控えと、今の名簿から）。Key の形では見ない（点を含む別の課題の Key と取り違えない）。 */
 export const repoSeatKeys = (ctx: Context, lead: string): string[] =>
   [...new Set([...ctx.state.lines<RepoSeatLine>('repo-seats.jsonl').filter(l => l.lead === lead).map(l => l.key), ...repoSeats(ctx, lead).map(r => r.key)])];
 
-/** TPM 担当の宛先を読む。`roster hello` の前なら止める。 */
+/** TPM メンバーの宛先を読む。`roster hello` の前なら止める。 */
 export function requireTpm(ctx: Context): TpmRecord {
   const tpm = ctx.state.read<TpmRecord>('tpm.jsonc');
-  if (tpm === undefined) throw new TpmError('TPM 担当の宛先がありません（TPM 担当が roster hello を打つ）');
+  if (tpm === undefined) throw new TpmError('TPM メンバーの宛先がありません（TPM メンバーが roster hello を打つ）');
   return tpm;
 }
 
 /**
- * TPM 担当だけが打つ命令（担当に送る・担当を起こす・閉じる）を、担当の session（$ROSTER_KEY がある）から打ったら止める。
- * 送り手の名は命令が付けるので、担当が打つと TPM 担当の名で相手に届いてしまう（台帳 #117）。止めた回は入口の検査の記録に残す。
+ * TPM メンバーだけが打つ命令（メンバーに送る・メンバーを起こす・閉じる）を、メンバーの session（$ROSTER_KEY がある）から打ったら止める。
+ * 送り手の名は命令が付けるので、メンバーが打つと TPM メンバーの名で相手に届いてしまう（台帳 #117）。止めた回は入口の検査の記録に残す。
  * message は、命令ごとの断りの字（無ければ、roster ask tpm で頼むよう言う字）。
  */
 export function requireTpmSide(ctx: Context, command: string, message?: string): void {
   const key = envOf(ctx.env, 'KEY');
   if (!key) return;
   recordGateStop(ctx, 'tpm-only', command);
-  throw new TpmError(message ?? `${command} は TPM 担当の命令です。担当の session（${key}）からは打てません。TPM 担当に頼むことは、roster ask tpm で送ってください`);
+  throw new TpmError(message ?? `${command} は TPM メンバーの命令です。メンバーの session（${key}）からは打てません。TPM メンバーに頼むことは、roster ask tpm で送ってください`);
 }
 
-/** 自分の名簿の行。担当は起こされるときに $ROSTER_KEY を渡される。 */
+/** 自分の名簿の行。メンバーは起こされるときに $ROSTER_KEY を渡される。 */
 export function requireSelf(ctx: Context): RoleRecord {
   const key = envOf(ctx.env, 'KEY');
-  if (!key) throw new TpmError('$ROSTER_KEY がありません（この命令は、roster assign で起こされた担当が打つ）');
+  if (!key) throw new TpmError('$ROSTER_KEY がありません（この命令は、roster assign で起こされたメンバーが打つ）');
   return requireRole(ctx, key);
 }

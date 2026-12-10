@@ -4,9 +4,9 @@
 // 替えなかった内の名は当てない（当てる前に字から外す）:
 // - 状態と控えの folder の古い在り処（~/.local/state/tpm・~/.local/share/tpm。移す 1 行と古い名の symlink の知らせ。t-6ydg）と、設定の古い在り処 ~/.config/tpm（読まずに知らせる。t-4urw）
 // - 名の頭の tpm.（tpm.jsonc・castlist の鍵 tpm.person・ラベル tpm.key と tpm.role・issuer の tpm.<project>）
-// - TPM 担当の skill /tpm（skills/tpm も）・cmux.json の hook の前の id tpm-banner（t-6ydg で roster-banner に替え、残っていれば知らせる）・file の名 tpm-side
-// - TPM 担当を指す値: roster ask tpm・roster wait tpm・--on tpm の 2 語目、引用符で囲んだ 'tpm'（役割の鍵・設定の "guard": "tpm"）
-// TPM 担当は大文字なので、もとから当たらない。環境変数の古い名（TPM_KEY など。t-6ydg で ROSTER_* に替えた）は OLD_ENV で別に当てる。
+// - TPM メンバーの skill /tpm（skills/tpm も）・cmux.json の hook の前の id tpm-banner（t-6ydg で roster-banner に替え、残っていれば知らせる）・file の名 tpm-side
+// - TPM メンバーを指す値: roster ask tpm・roster wait tpm・--on tpm の 2 語目、引用符で囲んだ 'tpm'（役割の鍵・設定の "guard": "tpm"）
+// TPM メンバーは大文字なので、もとから当たらない。環境変数の古い名（TPM_KEY など。t-6ydg で ROSTER_* に替えた）は OLD_ENV で別に当てる。
 //
 // 見るのは git が追跡する物と add 前の新しい物（check-wording.mjs と同じ数え方）。lockfile と、この file は見ない。
 // cli/gen/ の取った定義（model/）と生成した client（<repo>-client/）も見ない（castlist・pagetray の release の tag の字で、roster では替えられない。AI-36）。
@@ -69,9 +69,9 @@ const INNER = [
   // 見出しの名・記録の値（ask-tpm・tpm-only・tag の tpm-self）、名の接頭辞の -tpm
   /(?<![\w-])(?:ask-tpm|tpm-only|tpm-self)(?![\w-])/g,
   /(?<=[\w>])-tpm(?![\w-])/g,
-  // TPM 担当を指す Key・役割・待ちの相手の値
-  /TPM 担当(?:の手の操作など)?は `?tpm`?(?=[）)。、'"]|$)/g,
-  /(?<![\w-])tpm(?=（TPM 担当）| ?は ?TPM 担当)/g,
+  // TPM メンバーを指す Key・役割・待ちの相手の値
+  /TPM (?:メンバー|担当)(?:の手の操作など)?は `?tpm`?(?=[）)。、'"]|$)/g,
+  /(?<![\w-])tpm(?=（TPM (?:メンバー|担当)）| ?は ?TPM (?:メンバー|担当))/g,
   // 並べた値の 1 つ（隣に、並べる相手の値が在る時だけ）
   new RegExp(
     `(?<=(?:${PEERS})[ \\t]*[|・][ \\t]*)tpm(?![\\w-])|(?<![\\w-])tpm(?=[ \\t]*[|・][ \\t]*(?:${PEERS})(?![\\w-]))`,
@@ -92,7 +92,7 @@ const INNER = [
   /(?<=[／/] ?)tpm(?=: 並べて)/g,
   // 手続きの表（configuration.md の「環境の手続き」）の 1 列目の値 `tpm`
   /(?<=^\| `)tpm(?=` \| 並べて)/g,
-  // skill の folder と frontmatter の名（TPM 担当の skill）、状態・控え・設定の folder
+  // skill の folder と frontmatter の名（TPM メンバーの skill）、状態・控え・設定の folder
   /(?<![\w.-])tpm\/(?=brief-template|SKILL|pages|banner|<)/g,
   /(?<=^name: )tpm$/g,
   /(?<=_HOME\/)tpm(?=\/)/g,
@@ -108,7 +108,7 @@ const CODE_INNER = [
   /(?<!(?:\bbin'?|exec\w*\(|spawn\w*\(|which\(|\.name\()\s*,?\s*)(['"])tpm\1(?!\s*,\s*\[)/g,
 ];
 const CODE = /\.(?:ts|mjs|js)$/;
-/** 環境変数の古い名（TPM_KEY など）。TPM 担当を指すコードの名（TPM_TITLE・TPM_COLOR・TPM_SETTINGS・TPM_PARTY）は当てない。 */
+/** 環境変数の古い名（TPM_KEY など）。TPM メンバーを指すコードの名（TPM_TITLE・TPM_COLOR・TPM_SETTINGS・TPM_PARTY）は当てない。 */
 const OLD_ENV =
   /(?<![A-Za-z0-9_])TPM_(?!(?:TITLE|COLOR|SETTINGS|PARTY)(?![A-Z0-9_]))[A-Z][A-Z0-9_]*/;
 /** 環境変数の古い名を、わざと書く file（古い名が残っていると知らせる所・その試験・移り方の docs）。 */
@@ -165,7 +165,7 @@ const MUST_HIT = [
   ["a.md", "alias tpm=roster"],
   ["a.md", "role=tpm hello"],
   ["a.md", "roster ask tpm hello"],
-  ["a.md", "TPM 担当は tpm を打つ"],
+  ["a.md", "TPM メンバーは tpm を打つ"],
   ["a.md", "export TPM_MODEL=claude-fable-5-2"],
   ["a.ts", "envOf(env, 'KEY') || env.TPM_KEY"],
   ["a.md", "`TPM_RAW=1` を付ける"],
@@ -188,18 +188,18 @@ const MUST_PASS = [
   ["a.md", "id tpm-banner・commands/tpm-side.ts"],
   ["a.jsonc", '"guard": "tpm"'],
   ["a.ts", "role === 'tpm'"],
-  ["a.md", "TPM 担当・ROSTER_KEY・TPM_TITLE・TPM_SETTINGS"],
+  ["a.md", "TPM メンバー・ROSTER_KEY・TPM_TITLE・TPM_SETTINGS"],
   ["cli/src/env.ts", "env[`TPM_${name}`] と TPM_KEY"],
   ["a.ts", "hello(w.tpm, TPM)・file:tpm・const tpm = createContext()"],
   ["a.ts", "function painting(tpm: Context)・{ tpm: { turn: 'pm-wait' } }"],
   ["a.md", "待ちの相手（pm・review・tpm。既定は pm）"],
   ["a.md", "--on <pm|review|tpm>"],
-  ["a.md", "（担当は課題の Key、TPM 担当は tpm）"],
-  ["a.md", "（担当は課題の Key、TPM 担当は `tpm`）"],
+  ["a.md", "（メンバーは課題の Key、TPM メンバーは tpm）"],
+  ["a.md", "（メンバーは課題の Key、TPM メンバーは `tpm`）"],
   ["a.md", "tpm.role=tpm・role:tpm"],
   [
     "a.md",
-    "| `tpm` | 並べて動いているほかの担当 | DevOps Engineer 担当だけ | TPM 担当に相談 |",
+    "| `tpm` | 並べて動いているほかのメンバー | DevOps Engineer メンバーだけ | TPM メンバーに相談 |",
   ],
 ];
 for (const [file, s] of MUST_HIT)

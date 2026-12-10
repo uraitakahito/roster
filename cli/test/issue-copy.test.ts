@@ -1,4 +1,4 @@
-// roster assign が課題の写しのページ（issue-<番号>.html）を作って担当に渡すこと。
+// roster assign が課題の写しのページ（issue-<番号>.html）を作ってメンバーに渡すこと。
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
@@ -24,7 +24,7 @@ const JIRA = JSON.stringify({
   },
 });
 
-/** acli の答えを替え、ほかは world のまま（curl は 200）の TPM 担当の周り。 */
+/** acli の答えを替え、ほかは world のまま（curl は 200）の TPM メンバーの周り。 */
 function withAcli(ctx: Context, acli: { status: number, stdout: string, stderr: string }): Context {
   const exec: Exec = (cmd, args, options) => (cmd === 'acli' ? acli : ctx.exec(cmd, args, options));
   return { ...ctx, exec };
@@ -50,7 +50,7 @@ describe('課題の写しのページ', () => {
 });
 
 describe('roster assign が課題の写しを作る', () => {
-  test('課題管理が none でも、Jira の Key なら写しを置き、名簿・担当の hello・roster roles に URL を出す', async () => {
+  test('課題管理が none でも、Jira の Key なら写しを置き、名簿・メンバーの hello・roster roles に URL を出す', async () => {
     const w = world();
     const tpm = withAcli(w.tpm, { status: 0, stdout: JIRA, stderr: '' });
     await hello(tpm, TPM);
@@ -94,7 +94,7 @@ describe('roster assign が課題の写しを作る', () => {
     expect(existsSync(pageFolder(tpm, 'AI-14'))).toBe(false);
   });
 
-  test('--no-issue-copy の訳を付ければ、写しなしで振り、訳が担当に届く', async () => {
+  test('--no-issue-copy の訳を付ければ、写しなしで振り、訳がメンバーに届く', async () => {
     const w = world();
     const tpm = withAcli(w.tpm, { status: 1, stdout: '', stderr: 'unauthorized' });
     await hello(tpm, TPM);

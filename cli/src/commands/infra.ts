@@ -18,9 +18,9 @@ import { agentTypeOf, FIGURE_FIXER, judgeFigureFixer } from '../figure/fixer-gua
 import { judgeShipReader, SHIP_READER } from '../ship/reader-guard.ts';
 import { judgeForkAgent } from '../fork-agent-guard.ts';
 
-const GUARD_LABEL = { 'free': '自由', 'tpm': 'TPM に相談（DevOps Engineer 担当だけ）', 'pm': 'PM の承認（DevOps Engineer 担当だけ）', 'pm-only': 'PM だけ（どの担当も打てない）' } as const;
+const GUARD_LABEL = { 'free': '自由', 'tpm': 'TPM に相談（DevOps Engineer メンバーだけ）', 'pm': 'PM の承認（DevOps Engineer メンバーだけ）', 'pm-only': 'PM だけ（どのメンバーも打てない）' } as const;
 
-/** 打った担当。$ROSTER_ROLE が無ければ、TPM 担当か、roster が起こしていない session。 */
+/** 打ったメンバー。$ROSTER_ROLE が無ければ、TPM メンバーか、roster が起こしていない session。 */
 export function roleOf(env: NodeJS.ProcessEnv): RoleName | undefined {
   const role = envOf(env, 'ROLE');
   return (ROLE_NAMES as string[]).includes(role ?? '') ? role as RoleName : undefined;
@@ -32,8 +32,8 @@ function requireEnv(ctx: Context, name: string) {
   return env;
 }
 
-/** 承認を書いてよいのは TPM 担当だけ（Product Manager が決めた後に書く）。 */
-const requireApprover = (ctx: Context, command: string): void => requireTpmSide(ctx, command, '承認を書くのは TPM 担当です（Product Manager が決めた後）。担当は roster ask pm で頼んでください');
+/** 承認を書いてよいのは TPM メンバーだけ（Product Manager が決めた後に書く）。 */
+const requireApprover = (ctx: Context, command: string): void => requireTpmSide(ctx, command, '承認を書くのは TPM メンバーです（Product Manager が決めた後）。メンバーは roster ask pm で頼んでください');
 
 /** 設定にある環境と手続き、「PM の承認」の環境なら今の承認を並べる（`roster infra list`）。 */
 export function infraList(ctx: Context): string[] {
@@ -53,11 +53,11 @@ export function infraList(ctx: Context): string[] {
   })];
 }
 
-/** 「PM の承認」の環境に、minutes 分だけ効く承認を書く（`roster infra approve`）。TPM 担当だけが打てる。 */
+/** 「PM の承認」の環境に、minutes 分だけ効く承認を書く（`roster infra approve`）。TPM メンバーだけが打てる。 */
 export function infraApprove(ctx: Context, name: string, options: { minutes: number, note?: string }): string[] {
   requireApprover(ctx, 'roster infra approve');
   const guardOf = requireEnv(ctx, name).guard;
-  if (guardOf === 'pm-only') throw new TpmError(`環境 ${name} の手は Product Manager だけのものなので、承認を書いても担当は打てません（Product Manager が自分の terminal で直に打つ）`);
+  if (guardOf === 'pm-only') throw new TpmError(`環境 ${name} の手は Product Manager だけのものなので、承認を書いてもメンバーは打てません（Product Manager が自分の terminal で直に打つ）`);
   if (guardOf !== 'pm') throw new TpmError(`環境 ${name} の手続きは「PM の承認」ではないので、承認は要りません`);
   if (!Number.isFinite(options.minutes) || options.minutes <= 0) throw new TpmError('--minutes は 1 以上の数にしてください');
   const until = new Date(ctx.now().getTime() + options.minutes * 60_000).toISOString();
@@ -65,7 +65,7 @@ export function infraApprove(ctx: Context, name: string, options: { minutes: num
   return [`承認を書いた: ${name}（${until} まで）`];
 }
 
-/** 環境の承認を、切れる前に消す（`roster infra revoke`）。TPM 担当だけが打てる。 */
+/** 環境の承認を、切れる前に消す（`roster infra revoke`）。TPM メンバーだけが打てる。 */
 export function infraRevoke(ctx: Context, name: string): string[] {
   requireApprover(ctx, 'roster infra revoke');
   requireEnv(ctx, name);
@@ -110,7 +110,7 @@ export async function guard(ctx: Context, stdin: string): Promise<Verdict> {
   }
   const command = commandOf(stdin);
   if (command === undefined) return { allow: true };
-  // fork の skill が、担当の知らない agent type を指して general-purpose（親の model）に落ちた時は、命令を止めて担当に返させる（台帳 #956。t-pb7b）。
+  // fork の skill が、メンバーの知らない agent type を指して general-purpose（親の model）に落ちた時は、命令を止めてメンバーに返させる（台帳 #956。t-pb7b）。
   const fork = judgeForkAgent(stdin);
   if (!fork.allow) {
     recordGuardStop(ctx, command, fork.reason);
@@ -132,15 +132,15 @@ export async function guard(ctx: Context, stdin: string): Promise<Verdict> {
       return reader;
     }
   }
-  // 設定の mcp 欄で守る file（書く利用者の秘密など）と、その server の headersHelper を、命令の字に含む命令は止める（DevOps Engineer 担当は秘密を扱うので通す）。
+  // 設定の mcp 欄で守る file（書く利用者の秘密など）と、その server の headersHelper を、命令の字に含む命令は止める（DevOps Engineer メンバーは秘密を扱うので通す）。
   // 字を替えれば回れる（間違えて読む・動かすのを止める守り）。Read・Edit は settings の permissions.deny が止める（mcp.ts の mcpDenies）。
   const secret = roleOf(ctx.env) === 'devops-engineer' ? undefined : touchesProtected(command, ctx.config.mcp);
   if (secret !== undefined) {
-    const reason = `書く利用者の秘密か、それを読む命令（${secret}）を、担当の命令から使わないでください（設定の mcp 欄の protect）。値が会話に出るためです。書く口は、TPM 担当が roster assign --mcp で許した担当の MCP の道具で使います。秘密を扱うのは DevOps Engineer 担当です。`;
+    const reason = `書く利用者の秘密か、それを読む命令（${secret}）を、メンバーの命令から使わないでください（設定の mcp 欄の protect）。値が会話に出るためです。書く口は、TPM メンバーが roster assign --mcp で許したメンバーの MCP の道具で使います。秘密を扱うのは DevOps Engineer メンバーです。`;
     recordGuardStop(ctx, command, reason);
     return { allow: false, reason };
   }
-  // 担当が Bash を使う＝作業中。残っている待つ命令を止める（作業の途中に、担当を起こさせない）。止められなくても、命令の見方は変えない。
+  // メンバーが Bash を使う＝作業中。残っている待つ命令を止める（作業の途中に、メンバーを起こさせない）。止められなくても、命令の見方は変えない。
   try {
     settleWaiter(ctx, stdin);
   }
@@ -164,7 +164,7 @@ export async function guard(ctx: Context, stdin: string): Promise<Verdict> {
   return mail;
 }
 
-/** レビューの担当の命令を通す側の表に照らし、表に無い形があれば記録する（段 1a。止めない。t-n4j9）。 */
+/** レビューのメンバーの命令を通す側の表に照らし、表に無い形があれば記録する（段 1a。止めない。t-n4j9）。 */
 function recordReviewCommand(ctx: Context, stdin: string, command: string): void {
   const check = checkReviewCommand(command);
   if (check.outside.length === 0 && check.writes.length === 0) return;

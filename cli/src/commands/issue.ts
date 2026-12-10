@@ -1,6 +1,6 @@
-// 課題管理の課題の中身を読む（roster issue view）。どの担当も打つ。
+// 課題管理の課題の中身を読む（roster issue view）。どのメンバーも打つ。
 // 読むだけで記録を書かないので、設定の tracker が none の project でも、Key の形で道具を選んで読む。
-// 課題を進行中にする（roster issue start・roster assign）のは TPM 担当だけ。記録の先（設定の tracker）がある課題だけを替える。
+// 課題を進行中にする（roster issue start・roster assign）のは TPM メンバーだけ。記録の先（設定の tracker）がある課題だけを替える。
 import type { Context } from '../context.ts';
 import { allRoles, requireTpmSide } from '../roster.ts';
 import { TpmError } from '../skill-sets.ts';
@@ -87,7 +87,7 @@ export function issuePage(issue: TrackerIssue, at: Date): string {
 
 /**
  * 課題の写しのページを置き、URL を返す（roster assign）。issueKey が読める形でなければ（t- の Key・Dependabot の PR）何もせず undefined。
- * 読めなければ、--no-issue-copy で抜けられることを添えて止まる。ページは担当の Key（roleKey）の folder に置く。
+ * 読めなければ、--no-issue-copy で抜けられることを添えて止まる。ページはメンバーの Key（roleKey）の folder に置く。
  */
 export async function copyIssue(ctx: Context, issueKey: string, roleKey: string): Promise<string | undefined> {
   if (issueTracker(ctx, issueKey) === undefined) return undefined;
@@ -97,7 +97,7 @@ export async function copyIssue(ctx: Context, issueKey: string, roleKey: string)
   }
   catch (e) {
     if (!(e instanceof TpmError)) throw e;
-    throw new TpmError(`${issueKey} の課題の写しを作れませんでした: ${e.message}\n読めないまま振るなら、訳を添えて --no-issue-copy "<訳>" を付けてください（訳は担当に届きます）`);
+    throw new TpmError(`${issueKey} の課題の写しを作れませんでした: ${e.message}\n読めないまま振るなら、訳を添えて --no-issue-copy "<訳>" を付けてください（訳はメンバーに届きます）`);
   }
   return (await putPage(ctx, { text: issuePage(issue, ctx.now()) }, 'issue', roleKey)).url;
 }
@@ -124,7 +124,7 @@ function startLine(key: string, r: StartResult, mode: 'assign' | 'run' | 'dry'):
 
 /**
  * 課題を進行中にし、結果の行を返す（roster assign・roster issue start）。記録の先が無い課題（t- の Key など）は何もしない。
- * 失敗（遷移が無い・認証が切れた・道具が応えない）は投げずに 1 行にする。担当を起こす・依頼書を送るのは止めない。
+ * 失敗（遷移が無い・認証が切れた・道具が応えない）は投げずに 1 行にする。メンバーを起こす・依頼書を送るのは止めない。
  */
 export function startIssue(ctx: Context, key: string | undefined, mode: 'assign' | 'run' | 'dry' = 'assign'): string[] {
   if (key === undefined) return [];
@@ -158,7 +158,7 @@ export interface CloseOutcome {
   ok: boolean
   /** 出す 1 行。 */
   line: string
-  /** 閉じられなかった時、【end】の本文に足す字（TPM 担当が打ち直せるように、訳と手順を書く）。 */
+  /** 閉じられなかった時、【end】の本文に足す字（TPM メンバーが打ち直せるように、訳と手順を書く）。 */
   failure?: string
 }
 
@@ -192,7 +192,7 @@ export function closeIssue(ctx: Context, key: string): CloseOutcome {
   }
 }
 
-/** 課題を済みにする（TPM 担当）。【end】で閉じられなかった課題の打ち直しに使う。名指した課題はみな 1 行を出す。 */
+/** 課題を済みにする（TPM メンバー）。【end】で閉じられなかった課題の打ち直しに使う。名指した課題はみな 1 行を出す。 */
 export function issueClose(ctx: Context, keys: string[]): string[] {
   requireTpmSide(ctx, 'roster issue close');
   if (keys.length === 0) throw new TpmError('課題の Key を 1 つ以上書いてください');
@@ -206,21 +206,21 @@ export function issueClose(ctx: Context, keys: string[]): string[] {
 
 /** roster issue start の旗。 */
 export interface IssueStartOptions {
-  /** 名簿で動いている担当（【dismiss】を受けていない）の課題をみな見る。 */
+  /** 名簿で動いているメンバー（【dismiss】を受けていない）の課題をみな見る。 */
   active?: boolean
   /** 状態を読むだけで替えない。 */
   dryRun?: boolean
 }
 
-/** 課題を進行中にする（TPM 担当）。失敗の打ち直しと、入れる前から To Do のまま進んでいる課題を揃えるのに使う。 */
+/** 課題を進行中にする（TPM メンバー）。失敗の打ち直しと、入れる前から To Do のまま進んでいる課題を揃えるのに使う。 */
 export function issueStart(ctx: Context, keys: string[], options: IssueStartOptions): string[] {
   requireTpmSide(ctx, 'roster issue start');
   if (keys.length > 0 && options.active === true) throw new TpmError('課題の Key と --active は、どちらか 1 つにしてください');
-  // Staff と repo の担当は、課題の担当と同じ課題を持つので、課題ごとに 1 度だけ見る。
+  // Staff と repo のメンバーは、課題のメンバーと同じ課題を持つので、課題ごとに 1 度だけ見る。
   const targets = options.active === true
     ? [...new Set(allRoles(ctx).filter(r => r.dismissed === undefined).map(r => r.issue).filter(i => i !== undefined))].sort()
     : keys;
-  if (targets.length === 0) throw new TpmError(options.active === true ? '名簿で動いている担当に、課題管理の課題を持つ物がありません' : '課題の Key を 1 つ以上書くか、--active を付けてください');
+  if (targets.length === 0) throw new TpmError(options.active === true ? '名簿で動いているメンバーに、課題管理の課題を持つ物がありません' : '課題の Key を 1 つ以上書くか、--active を付けてください');
   if (options.active !== true) {
     // 名指した Key は、ここで投げる誤り（設定の誤り）をそのまま見せる。
     const outside = targets.filter(k => !ctx.tracker.owns(k));

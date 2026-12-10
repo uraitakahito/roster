@@ -51,13 +51,13 @@ interface Recipe {
   trial?: string
 }
 
-const devops = (env: string): string => `DevOps Engineer 担当（container の行の頭に roster infra run ${env} -- を付けて打つ。TPM 担当に頼む）`;
+const devops = (env: string): string => `DevOps Engineer メンバー（container の行の頭に roster infra run ${env} -- を付けて打つ。TPM メンバーに頼む）`;
 const rerun = (current: string): string => `前の版（${current}）を image にして、同じ 1 行で起こし直す`;
 
 const RECIPES: Record<PinnedName, Recipe> = {
   'castlist': {
     docs: `${DOCS}/castlist/run.html の「版を上げる」`,
-    who: 'Product Manager（自分の端末で打つ。担当は打てない）',
+    who: 'Product Manager（自分の端末で打つ。メンバーは打てない）',
     // curl が落ちたら sqlite3 を動かさない（無い file を、sqlite3 は空の DB として開く。review-1 の指摘 3）。
     backup: base => [`B=~/castlist-backup-$(date +%Y%m%d-%H%M).db`, `curl -fsS -o "$B" ${base ?? 'http://127.0.0.1:8802'}/api/backup && sqlite3 "$B" 'select count(*) from actors'`],
     dns: true,
@@ -122,7 +122,7 @@ const MILESTONES: Partial<Record<PinnedName, Milestone[]>> = {
   }, {
     version: '4.0.0',
     irreversible: '4.0.0 は起きる時に移行 0008（表 cache_gaps の名を request_intervals に替える）を当てる。当てた後は、前の版で同じ volume を開けない（戻すのは写しからだけ）',
-    after: `hexascope を v0.29.0 と新しい設定（HEXASCOPE_SOURCES・HEXASCOPE_SOURCE_HOSTS の名を request-intervals に替え、HEXASCOPE_SOURCE_ALIASES=castlist-cache=request-intervals を足す）に、castlist の直後に替える（DevOps Engineer 担当に頼む。${DOCS}/roster/operations/ の「使用量を見る画面（hexascope）」。roster setup は hexascope を見ない）`,
+    after: `hexascope を v0.29.0 と新しい設定（HEXASCOPE_SOURCES・HEXASCOPE_SOURCE_HOSTS の名を request-intervals に替え、HEXASCOPE_SOURCE_ALIASES=castlist-cache=request-intervals を足す）に、castlist の直後に替える（DevOps Engineer メンバーに頼む。${DOCS}/roster/operations/ の「使用量を見る画面（hexascope）」。roster setup は hexascope を見ない）`,
   }],
 };
 

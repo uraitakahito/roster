@@ -1,4 +1,4 @@
-// 担当に渡す MCP の server（config.jsonc の mcp 欄）。roster が担当を起こすたびに、合わせた設定から Claude Code の MCP の設定の JSON を組み（--mcp-config）、
+// メンバーに渡す MCP の server（config.jsonc の mcp 欄）。roster がメンバーを起こすたびに、合わせた設定から Claude Code の MCP の設定の JSON を組み（--mcp-config）、
 // 書く道具を止める deny を guard の settings（--settings）に足す。宣言した server がつながらない時の警告の枠と、確かめ（roster mcp check）もここ。
 import { spawnSync } from 'node:child_process';
 import { accessSync, constants, existsSync } from 'node:fs';
@@ -17,9 +17,9 @@ export interface McpServer {
   deny: string[]
   /** 設定の仕方を書いた docs の file（警告に出す）。 */
   doc?: string
-  /** 許した担当にだけ渡す（`roster assign --mcp <名>`）。ふだんの担当・TPM 担当には渡さない。 */
+  /** 許したメンバーにだけ渡す（`roster assign --mcp <名>`）。ふだんのメンバー・TPM メンバーには渡さない。 */
   optIn?: boolean
-  /** 担当から守る file（~/ か / で始まる path）。どの担当でも、Bash・Monitor の命令の字と Read・Edit で止める（止めきれない。間違えて読むのを止める守り）。 */
+  /** メンバーから守る file（~/ か / で始まる path）。どのメンバーでも、Bash・Monitor の命令の字と Read・Edit で止める（止めきれない。間違えて読むのを止める守り）。 */
   protect?: string[]
   /** 宣言した設定の呼び名（合わせた設定でだけ付く）。 */
   from?: string[]
@@ -105,8 +105,8 @@ export function mcpConfigJson(mcp: Record<string, McpServer>): { mcpServers: Rec
 }
 
 /**
- * 担当に渡す server（ふだんの server と、許した optIn の server）と、許したが宣言に無い（消えた・optIn でなくなった）名。
- * 名簿の名が消えていても、誤りで止めない（担当が起きなくなるのを避ける。#1041）。
+ * メンバーに渡す server（ふだんの server と、許した optIn の server）と、許したが宣言に無い（消えた・optIn でなくなった）名。
+ * 名簿の名が消えていても、誤りで止めない（メンバーが起きなくなるのを避ける。#1041）。
  */
 export function seatServers(mcp: Record<string, McpServer>, allowed: string[] = []): { servers: Record<string, McpServer>, missing: string[] } {
   const servers = Object.fromEntries(Object.entries(mcp).filter(([name, s]) => s.optIn !== true || allowed.includes(name)));
@@ -117,7 +117,7 @@ export function seatServers(mcp: Record<string, McpServer>, allowed: string[] = 
 const rulePath = (path: string): string => path.startsWith('~/') ? path : `/${path}`;
 
 /**
- * guard の settings に足す permissions.deny の並び: 渡す server の `mcp__<名>__<道具>` と、どの担当にも、宣言した守る file の Read・Edit。
+ * guard の settings に足す permissions.deny の並び: 渡す server の `mcp__<名>__<道具>` と、どのメンバーにも、宣言した守る file の Read・Edit。
  * all は宣言みな（守る file は、渡さない server の物も止める）。
  */
 export function mcpDenies(servers: Record<string, McpServer>, all: Record<string, McpServer> = servers): string[] {
@@ -160,9 +160,9 @@ export function touchesProtected(command: string, mcp: Record<string, McpServer>
 }
 
 /**
- * 状態の folder の中の、MCP の設定の file の名（担当ごと。TPM 担当は tpm）。名簿の file と同じく、Key の / や # は _ に替える（roster.ts の fileOf）。
+ * 状態の folder の中の、MCP の設定の file の名（メンバーごと。TPM メンバーは tpm）。名簿の file と同じく、Key の / や # は _ に替える（roster.ts の fileOf）。
  * 拡張子は .jsonc（中身は JSON）。.json にすると、ほかの roster の命令が起こる時の migrateLegacyJson（state.ts）が .jsonc に名を替え、
- * 担当の Claude Code が読む前に file が消える（roster#394 の後、新しい担当が「MCP config file not found」で起きなかった）。Claude Code は名を見ずに中身を読む。
+ * メンバーの Claude Code が読む前に file が消える（roster#394 の後、新しいメンバーが「MCP config file not found」で起きなかった）。Claude Code は名を見ずに中身を読む。
  */
 export const mcpConfigName = (key: string): string => join('mcp', `${key.replaceAll(/[^A-Za-z0-9._-]/g, '_')}.jsonc`);
 
@@ -185,7 +185,7 @@ const SERVER_TIMEOUT_MS = 5_000;
 /**
  * headersHelper の stderr の行を警告に写す前に、token らしい字を伏せる（Bearer の後・JWT の形の 3 つの組・40 字以上の英数字と _ - の並び）。
  * file の名（openmetadata-reader-token など）は伏せない（つながらない時に、どの file を置くかが分かるように）。
- * headersHelper の決まりは「stderr に値を出さない」だが、set -x などで出てしまった時に、Product Manager の terminal と担当の会話に写さないため。
+ * headersHelper の決まりは「stderr に値を出さない」だが、set -x などで出てしまった時に、Product Manager の terminal とメンバーの会話に写さないため。
  */
 export const redact = (line: string): string => line
   .replaceAll(/(Bearer\s+)\S+/gi, '$1***')
@@ -285,21 +285,21 @@ export function mcpWarning(mcp: Record<string, McpServer>, probes: [string, McpP
       const s = mcp[name];
       return [
         `  ${name}: ${p.reason}`,
-        `    この担当の Claude Code では mcp__${name}__* の道具が使えません（ほかは動く）。`,
+        `    このメンバーの Claude Code では mcp__${name}__* の道具が使えません（ほかは動く）。`,
         `    宣言: ${s?.files?.join('・') ?? '?'} の mcp.${name}（url ${s?.url ?? '?'}・headersHelper ${s?.headersHelper ?? '?'}）`,
         ...(s?.doc === undefined ? [] : [`    設定の仕方（token の置き場・server の起こし方）: ${s.doc}`]),
       ];
     }),
-    '  直したら roster mcp check で確かめ、担当を起こし直す（動いている担当は Claude Code の /mcp でつなぎ直せる）。',
-    '  （直すのは、設定の仕方の頁が名指す担当。直せない担当は、TPM 担当に伝える）',
+    '  直したら roster mcp check で確かめ、メンバーを起こし直す（動いているメンバーは Claude Code の /mcp でつなぎ直せる）。',
+    '  （直すのは、設定の仕方の頁が名指すメンバー。直せないメンバーは、TPM メンバーに伝える）',
     RULE,
   ];
 }
 
 /** roster mcp check の出力（行と終了コード。0 みなつながる・宣言が無い、1 つながらない物がある）。 */
 export function mcpCheckLines(mcp: Record<string, McpServer>, probes: [string, McpProbe][], skipped: string[] = []): { lines: string[], code: number } {
-  if (probes.length === 0 && skipped.length === 0) return { lines: ['MCP の宣言（config.jsonc の mcp）がありません。担当に MCP の server を渡していません'], code: 0 };
-  const held = skipped.map(name => `${name}: 許した担当（roster assign --mcp ${name}）だけに渡す。確かめていない（headersHelper を動かすと、書く利用者で login するため。確かめるのは Product Manager か DevOps Engineer 担当の roster mcp check --with-opt-in）`);
+  if (probes.length === 0 && skipped.length === 0) return { lines: ['MCP の宣言（config.jsonc の mcp）がありません。メンバーに MCP の server を渡していません'], code: 0 };
+  const held = skipped.map(name => `${name}: 許したメンバー（roster assign --mcp ${name}）だけに渡す。確かめていない（headersHelper を動かすと、書く利用者で login するため。確かめるのは Product Manager か DevOps Engineer メンバーの roster mcp check --with-opt-in）`);
   const lines = probes.map(([name, p]) => `${name}: ${p.ok ? 'つながる' : `つながらない — ${p.reason}`}（${mcp[name]?.url ?? '?'}・止める道具 ${mcp[name]?.deny.length ?? 0}）`);
   const warning = mcpWarning(mcp, probes);
   return { lines: [...lines, ...held, ...warning], code: warning.length === 0 ? 0 : 1 };

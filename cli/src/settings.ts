@@ -1,9 +1,9 @@
-// 担当を起こす model・effort・permissionMode・compactWindow を決める。TPM 担当の起こす 1 行・TPM 担当の状態の表示・担当を起こす所が、どれもここを通る。
+// メンバーを起こす model・effort・permissionMode・compactWindow を決める。TPM メンバーの起こす 1 行・TPM メンバーの状態の表示・メンバーを起こす所が、どれもここを通る。
 import { ROLES, TPM_SETTINGS, type RoleName, type RoleSettings } from './protocol.ts';
 import { TpmError } from './skill-sets.ts';
 import { type EnvName, envName, envOf } from './env.ts';
 
-/** 人ごとの既定を書く環境変数（すべての担当に効く。COMPACT_WINDOW は TPM 担当には効かない）。 */
+/** 人ごとの既定を書く環境変数（すべてのメンバーに効く。COMPACT_WINDOW は TPM メンバーには効かない）。 */
 export const SETTINGS_ENV = { model: 'MODEL', effort: 'EFFORT', permissionMode: 'PERMISSION_MODE', compactWindow: 'COMPACT_WINDOW' } as const satisfies Record<keyof RoleSettings, EnvName>;
 
 /** 1 つの層で決めた値（書かなかった欄は undefined）。 */
@@ -12,7 +12,7 @@ export type SettingsLayer = { [K in keyof RoleSettings]?: string | undefined };
 /** 欄ごとの旗の名（どこから来た値かを誤りの字に添えるため）。 */
 const FLAGS = { model: '--model', effort: '--effort', permissionMode: '--permission-mode', compactWindow: '--compact-window' } as const satisfies Record<keyof RoleSettings, string>;
 
-/** env に書いてある（空でない）SETTINGS_ENV の名前と値。roster start が起こす claude の環境変数（--print の 1 行では頭）に写し、TPM 担当とその担当に届ける。 */
+/** env に書いてある（空でない）SETTINGS_ENV の名前と値。roster start が起こす claude の環境変数（--print の 1 行では頭）に写し、TPM メンバーとそのメンバーに届ける。 */
 export function presentSettingsEnv(env: NodeJS.ProcessEnv): [string, string][] {
   return Object.values(SETTINGS_ENV).flatMap((name) => {
     const value = envOf(env, name);
@@ -21,11 +21,11 @@ export function presentSettingsEnv(env: NodeJS.ProcessEnv): [string, string][] {
 }
 
 /**
- * 欄ごとに、旗・config の担当の欄・環境変数（SETTINGS_ENV）・コードの既定 の順に、先に値がある物を使う。
- * role の 'tpm' は TPM 担当（コードの既定は TPM_SETTINGS）。環境変数の空の字は書かなかったものとみなす。
+ * 欄ごとに、旗・config のメンバーの欄・環境変数（SETTINGS_ENV）・コードの既定 の順に、先に値がある物を使う。
+ * role の 'tpm' は TPM メンバー（コードの既定は TPM_SETTINGS）。環境変数の空の字は書かなかったものとみなす。
  * model は claude- で始まる id だけを受け、別名なら、どこから来た値かを添えて止める。
  * compactWindow は、どこにも無ければ欄を持たない（コードの既定は空）。在れば 200000 以上の整数だけを受け、ほかは、どこから来た値かを添えて止める。
- * TPM 担当は compactWindow を読まない（この段では TPM 担当の窓を替えない。t-ytmq の plan-6）。
+ * TPM メンバーは compactWindow を読まない（この段では TPM メンバーの窓を替えない。t-ytmq の plan-6）。
  */
 export function resolveSettings(role: RoleName | 'tpm', layers: { flags?: SettingsLayer, config?: SettingsLayer | undefined, env: NodeJS.ProcessEnv }): RoleSettings {
   const defaults: RoleSettings = role === 'tpm' ? TPM_SETTINGS : ROLES[role].defaults;

@@ -1,8 +1,8 @@
-// castlist（別の repo。127.0.0.1 で待つ、アクターの台帳のサーバー）への組み込み。API は castlist の Smithy の定義（cli/gen/model/castlist/castlist.smithy）。
-// アクターは Claude Code の session 1 つ（担当・TPM 担当・Auditor）と、人の Product Manager。roster は、登録・出来事・線・model と effort を送る。
+// castlist（別の repo。127.0.0.1 で待つ、セッションの台帳のサーバー）への組み込み。API は castlist の Smithy の定義（cli/gen/model/castlist/castlist.smithy）。
+// セッションは Claude Code の session 1 つ（メンバー・TPM メンバー・Auditor）と、人の Product Manager。roster は、登録・出来事・線・model と effort を送る。
 // 設定（config.jsonc の castlist か $ROSTER_CASTLIST_URL）が無ければ、どれも何もしない。
 // 送るのは生成した client（cli/gen/castlist-client/。castlist 1.0.0 の新しい API）。castlist を起こすのは Product Manager だけで、止まっていれば打つ 1 行を出す。
-// 書く物（登録・出来事・線・model と effort）は registerActor・putRecord、読む物（/healthz・アクター・線・監査の検索）は requireUp と castlist-query.ts の query が送る。
+// 書く物（登録・出来事・線・model と effort）は registerActor・putRecord、読む物（/healthz・セッション・線・監査の検索）は requireUp と castlist-query.ts の query が送る。
 // 答えは Reply の形にする（本文は前の API の形。呼ぶ側は替えない）。
 import type { HttpHandler } from '@smithy/core/protocols';
 import type { DocumentType } from '@smithy/types';
@@ -23,7 +23,7 @@ export const CASTLIST_VOLUME = 'castlist-data-v1';
 /** castlist の docs（動かし方）。 */
 export const CASTLIST_DOCS = 'https://uraitakahito.github.io/castlist/';
 
-/** Product Manager のアクターの鍵の付随する id。 */
+/** Product Manager のセッションの鍵の付随する id。 */
 export const PM_REF = 'tpm.person:product-manager';
 
 /** 送り手の時計と castlist の時計の差の上限（ミリ秒）。超えたら、台帳に挙げるよう 1 行出す。 */
@@ -62,7 +62,7 @@ export function castlistUrl(ctx: Pick<Context, 'env' | 'config'>): string | unde
 export const CALLBOARD_URL = 'http://127.0.0.1:8803';
 
 /**
- * 画面のサーバー（callboard）の URL（末尾の / は落とす）。アクターの盤（相関図）などの画面は、castlist でなく callboard にある
+ * 画面のサーバー（callboard）の URL（末尾の / は落とす）。セッションの盤（相関図）などの画面は、castlist でなく callboard にある
  * （castlist は 2.0.0 から画面を持たない）。$ROSTER_CALLBOARD_URL、無ければ既定。roster は callboard に何も送らない（人に見せる URL を組むだけ）。
  */
 export function callboardUrl(ctx: Pick<Context, 'env'>): string {
@@ -79,7 +79,7 @@ const RULE = '━'.repeat(40);
 /**
  * castlist を設定していない時に、roster start と roster hello が出す警告の枠（設定していれば空）。
  * 決め方は castlistUrl と同じ（送らない時にだけ出す）。設定の file が無ければ、作って書くよう言い分ける。
- * 足すのは Product Manager が決めることなので、どの担当の名乗りにも、誰が足すかを添える。直下の folder の設定にだけ castlist があれば、読まないことを名指す（project の folder の設定だけが効くため）。
+ * 足すのは Product Manager が決めることなので、どのメンバーの名乗りにも、誰が足すかを添える。直下の folder の設定にだけ castlist があれば、読まないことを名指す（project の folder の設定だけが効くため）。
  */
 export function missingCastlistWarning(ctx: Pick<Context, 'env' | 'config'>): string[] {
   if (castlistUrl(ctx) !== undefined) return [];
@@ -87,13 +87,13 @@ export function missingCastlistWarning(ctx: Pick<Context, 'env' | 'config'>): st
   const unread = folders.filter(s => s.config.castlist !== undefined).map(s => s.name);
   return [
     RULE,
-    '⚠ 警告: castlist（アクターの台帳）を設定していません',
+    '⚠ 警告: castlist（セッションの台帳）を設定していません',
     own?.exists === true
-      ? `  ${own.file} に castlist の行が無いので、この project の担当は castlist に何も送りません（callboard の相関図に出ません）。`
-      : `  ${own?.file ?? '.claude/roles/config.jsonc'} が無いので、この project の担当は castlist に何も送りません（callboard の相関図に出ません）。`,
+      ? `  ${own.file} に castlist の行が無いので、この project のメンバーは castlist に何も送りません（callboard の相関図に出ません）。`
+      : `  ${own?.file ?? '.claude/roles/config.jsonc'} が無いので、この project のメンバーは castlist に何も送りません（callboard の相関図に出ません）。`,
     own?.exists === true ? `  足す 1 行: "castlist": "${SUGGESTED_URL}"` : `  作って書く 1 行: { "castlist": "${SUGGESTED_URL}" }`,
     ...(unread.length === 0 ? [] : [`  （直下の folder の設定に castlist がありますが、読みません: ${unread.join('・')}）`]),
-    '  （足すかは Product Manager が決める。担当は何もしなくてよい。TPM 担当が伝える）',
+    '  （足すかは Product Manager が決める。メンバーは何もしなくてよい。TPM メンバーが伝える）',
     RULE,
   ];
 }
@@ -111,7 +111,7 @@ const slug = (text: string): string => text.toLowerCase().replaceAll(/[^a-z0-9-]
 const fit = (head: string, suffix: string, limit: number): string => `${head.slice(0, limit - suffix.length).replace(/-$/, '')}${suffix}`;
 
 /**
- * issuer（アクターの名の番号を数える単位）。`tpm.` と状態の folder の名（project の path から作る。英小文字にし、castlist の受ける字に替える）。
+ * issuer（セッションの名の番号を数える単位）。`tpm.` と状態の folder の名（project の path から作る。英小文字にし、castlist の受ける字に替える）。
  * castlist の上限（64 字）を超える名は、頭を残して元の名の hash を足す（別の project と重ならないように）。
  */
 export function castlistIssuer(stateDir: string): string {
@@ -121,12 +121,12 @@ export function castlistIssuer(stateDir: string): string {
   return fit(issuer, `-${createHash('sha256').update(key).digest('hex').slice(0, 8)}`, ISSUER_LIMIT);
 }
 
-/** Key を持つ担当の名の接頭辞（`<Key>-<役割の略>`。castlist の接頭辞は `.` を受けないので `-` でつなぐ）。 */
+/** Key を持つメンバーの名の接頭辞（`<Key>-<役割の略>`。castlist の接頭辞は `.` を受けないので `-` でつなぐ）。 */
 export function seatPrefix(key: string, role: RoleName): string {
   return fit(slug(key) || 'seat', `-${ROLE_ABBREV[role]}`, PREFIX_LIMIT);
 }
 
-/** project に 1 人の担当（TPM 担当・Auditor）の名の接頭辞（`<project の folder の名>-tpm` など）。 */
+/** project に 1 人のメンバー（TPM メンバー・Auditor）の名の接頭辞（`<project の folder の名>-tpm` など）。 */
 export function projectPrefix(project: string, seat: 'tpm' | 'audit'): string {
   return fit(slug(basename(project)) || 'project', `-${seat}`, PREFIX_LIMIT);
 }
@@ -163,7 +163,7 @@ export async function viaNext<O extends { $metadata: { httpStatusCode?: number }
   return { kind: 'ok', code: typeof status === 'number' ? status : sent.out.$metadata.httpStatusCode ?? 200, body, text: JSON.stringify(body) };
 }
 
-/** 登録するアクター（欄の名は新しい API の名。issuer と送り手の時刻は registerActor が足す）。 */
+/** 登録するセッション（欄の名は新しい API の名。issuer と送り手の時刻は registerActor が足す）。 */
 export interface ActorInput {
   kind: 'ai' | 'human'
   namePrefix: string
@@ -175,7 +175,7 @@ export interface ActorInput {
 }
 
 /**
- * アクターを登録する（RegisterActor。POST /api/actors）。
+ * セッションを登録する（RegisterActor。POST /api/actors）。
  * ok の本文は id・name・kind・created。
  */
 export async function registerActor(ctx: Sender, url: string, actor: ActorInput): Promise<Reply> {
@@ -315,8 +315,8 @@ export async function putRequestInterval(ctx: Sender, url: string, id: string, b
 }
 
 /**
- * 起こし（ラベル tpm.launch）の、その時刻に稼働していたアクターの session（鍵の付随する id の claude.session の値）を castlist に聞く（ListActors と GetActor）。
- * 当たるアクターが無い・鍵の session を持たない時は none。いくつも当たれば（/clear の継ぎ目）、その時刻までに最後に登場したアクター。
+ * 起こし（ラベル tpm.launch）の、その時刻に稼働していたセッションの Claude Code の session id（鍵の付随する id の claude.session の値）を castlist に聞く（ListActors と GetActor）。
+ * 当たるセッションが無い・鍵の session を持たない時は none。いくつも当たれば（/clear の継ぎ目）、その時刻までに最後に登場したセッション。
  */
 export async function launchSession(ctx: Sender, url: string, launch: string, at: Date, wait: number = REQUEST_TIMEOUT): Promise<{ kind: 'found', sid: string } | { kind: 'none' } | Exclude<Reply, { kind: 'ok' }>> {
   const listed = await actorsAt(ctx, url, [`tpm.launch:${launch}`], at, wait);
@@ -325,14 +325,14 @@ export async function launchSession(ctx: Sender, url: string, launch: string, at
   return actor?.id === undefined ? { kind: 'none' } : await keySession(ctx, url, actor.id, wait);
 }
 
-/** ラベル（`鍵:値`。重ねれば、どれも持つ）を持ち、時刻 at に稼働していたアクター（ListActors。at までに登場した物だけ）。 */
+/** ラベル（`鍵:値`。重ねれば、どれも持つ）を持ち、時刻 at に稼働していたセッション（ListActors。at までに登場した物だけ）。 */
 export async function actorsAt(ctx: Sender, url: string, labels: string[], at: Date, wait: number = REQUEST_TIMEOUT): Promise<{ kind: 'ok', actors: Castlist.ActorRow[] } | Exclude<Reply, { kind: 'ok' }>> {
   const listed = await viaNext(ctx, url, (client, api, options) => client.send(new api.ListActorsCommand({ label: labels, activeFrom: at, activeTo: at }), options), out => out.actors ?? [], Math.min(wait, REQUEST_TIMEOUT));
   if (listed.kind !== 'ok') return listed;
   return { kind: 'ok', actors: (listed.body as Castlist.ActorRow[]).filter(a => a.id !== undefined && (a.firstEnteredAt === undefined || a.firstEnteredAt.getTime() <= at.getTime())) };
 }
 
-/** アクターの鍵の付随する id の session（claude.session の値。GetActor）。鍵が session でなければ none。 */
+/** セッションの鍵の付随する id の session（claude.session の値。GetActor）。鍵が session でなければ none。 */
 export async function keySession(ctx: Sender, url: string, actorId: string, wait: number = REQUEST_TIMEOUT): Promise<{ kind: 'found', sid: string } | { kind: 'none' } | Exclude<Reply, { kind: 'ok' }>> {
   const got = await viaNext(ctx, url, (client, api, options) => client.send(new api.GetActorCommand({ actorId }), options), out => out.bindings ?? [], Math.min(wait, REQUEST_TIMEOUT));
   if (got.kind !== 'ok') return got;
@@ -415,7 +415,7 @@ export function pmStartLines(ctx: Pick<Context, 'exec' | 'root'>, url: string): 
   }
   return [
     run,
-    `（新しい機械なら、この 1 行の代わりに、TPM 担当を起こす project の folder で roster setup を打つと、DNS の domain box から順に、足りない物をみな作ります）`,
+    `（新しい機械なら、この 1 行の代わりに、TPM メンバーを起こす project の folder で roster setup を打つと、DNS の domain box から順に、足りない物をみな作ります）`,
   ];
 }
 
@@ -452,31 +452,31 @@ export async function requireUp(ctx: Pick<Context, 'env' | 'config' | 'exec' | '
 /** この project の issuer。 */
 export const issuerOf = (ctx: Pick<Context, 'state'>): string => castlistIssuer(ctx.state.dir);
 
-/** Claude Code の session を指す鍵の付随する id（`claude.session:<session の id>`。session の登録の鍵）。 */
+/** Claude Code の session id を指す鍵の付随する id（`claude.session:<session の id>`。session の登録の鍵）。 */
 export const sessionRef = (sid: string): string => `claude.session:${sid}`;
 
-/** 人の Product Manager を登録する（roster start。鍵が同じなので何度打っても同じアクター）。 */
+/** 人の Product Manager を登録する（roster start。鍵が同じなので何度打っても同じセッション）。 */
 export async function registerPm(ctx: Context, url: string): Promise<Reply> {
   const [type = '', value = ''] = PM_REF.split(':');
   return registerActor(ctx, url, { kind: 'human', namePrefix: 'product-manager', labels: { 'tpm.project': ctx.project }, bindings: [{ type, value }] });
 }
 
-/** この session の担当: 名の接頭辞・役割・Key。 */
+/** この session のメンバー: 名の接頭辞・役割・Key。 */
 export interface Seat {
   prefix: string
-  /** 役割（TPM 担当は tpm）。 */
+  /** 役割（TPM メンバーは tpm）。 */
   role: string
-  /** 名簿の Key（担当を 1 人に決める。Staff Engineer 担当は `<課題の Key>.staff`）。 */
+  /** 名簿の Key（メンバーを 1 人に決める。Staff Engineer メンバーは `<課題の Key>.staff`）。 */
   key?: string
-  /** 親の課題の Key（Staff Engineer 担当と、Tech Lead 担当が起こした repo の担当だけ）。 */
+  /** 親の課題の Key（Staff Engineer メンバーと、Tech Lead メンバーが起こした repo のメンバーだけ）。 */
   subject?: string
 }
 
 /**
- * 今の周りの担当。$ROSTER_KEY があれば名簿の行（無ければ $ROSTER_ROLE）の役割の担当、Auditor は project に 1 人の担当。
- * Staff Engineer 担当は、名の接頭辞を課題の Key から作り（`ai-33-staff`）、見ている課題の Key を subject に持つ。
- * Tech Lead 担当が起こした repo の担当は、名の接頭辞を名簿の Key から作り（`ai-36-pagetray-swe`）、Tech Lead 担当の課題の Key を subject に持つ。
- * $ROSTER_KEY が無ければ TPM 担当（castlist の hook と guard は、roster が起こした session にしか付かない）。
+ * 今の周りのメンバー。$ROSTER_KEY があれば名簿の行（無ければ $ROSTER_ROLE）の役割のメンバー、Auditor は project に 1 人のメンバー。
+ * Staff Engineer メンバーは、名の接頭辞を課題の Key から作り（`ai-33-staff`）、見ている課題の Key を subject に持つ。
+ * Tech Lead メンバーが起こした repo のメンバーは、名の接頭辞を名簿の Key から作り（`ai-36-pagetray-swe`）、Tech Lead メンバーの課題の Key を subject に持つ。
+ * $ROSTER_KEY が無ければ TPM メンバー（castlist の hook と guard は、roster が起こした session にしか付かない）。
  */
 export function seatOf(ctx: Context): Seat {
   const key = envOf(ctx.env, 'KEY');
@@ -487,7 +487,7 @@ export function seatOf(ctx: Context): Seat {
   if (role === 'auditor') return { prefix: projectPrefix(ctx.project, 'audit'), role, ...(key === undefined ? {} : { key }) };
   if (key !== undefined && role !== undefined) {
     const subject = record?.subject;
-    // repo の担当は、名簿の Key（<課題の Key>.<名>）から作る（課題の Key から作ると、同じ課題の repo の担当がみな同じ名になる）。
+    // repo のメンバーは、名簿の Key（<課題の Key>.<名>）から作る（課題の Key から作ると、同じ課題の repo のメンバーがみな同じ名になる）。
     const from = record !== undefined && isRepoSeat(record) ? key : subject ?? key;
     return { prefix: seatPrefix(from, role), role, key, ...(subject === undefined ? {} : { subject }) };
   }

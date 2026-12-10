@@ -1,5 +1,5 @@
-// 担当を起こす道を、通しで流す試験（t-3sew・監査 3 の R17 の勧告 (c)。roster#394 の後に新しい担当が 20 分起きなかった件: 台帳 #1039・#1041）。
-// 本物の cli/bin/roster で TPM 担当が名乗り、roster assign で担当を 1 人起こす。file の連携が記録した起動の命令（roster run-role …）を、
+// メンバーを起こす道を、通しで流す試験（t-3sew・監査 3 の R17 の勧告 (c)。roster#394 の後に新しいメンバーが 20 分起きなかった件: 台帳 #1039・#1041）。
+// 本物の cli/bin/roster で TPM メンバーが名乗り、roster assign でメンバーを 1 人起こす。file の連携が記録した起動の命令（roster run-role …）を、
 // PATH の頭に置いた偽の claude（fixtures/fake-claude.ts）で動かす。偽の claude は、渡された hook を Claude Code の順で動かし、
 // hook を 1 つ動かすたびに --mcp-config の file が在ることを見て、roster hello を Bash の命令として guard を通して打つ。
 // assign が名乗りを見て 0 で終わるまでを見る。
@@ -31,7 +31,7 @@ vi.setConfig({ testTimeout: PROCESS_TIMEOUT });
 const SEAT_LAUNCH_TIMEOUT = PROCESS_TIMEOUT * 4;
 /** assign が名乗りを待つ秒（限りとの間を広げる）。 */
 const ASSIGN_WAIT = 60;
-/** 担当（偽の claude）を待つ長さ（ミリ秒）。過ぎたら担当を止め、assign の待ちも切って、何が起きたかを字に出す。 */
+/** メンバー（偽の claude）を待つ長さ（ミリ秒）。過ぎたらメンバーを止め、assign の待ちも切って、何が起きたかを字に出す。 */
 const SEAT_WAIT = (ASSIGN_WAIT + 10) * 1000;
 
 /** 試験が起こした子の process（終わりに残っていれば止める）。 */
@@ -85,7 +85,7 @@ async function rig(): Promise<Rig> {
   writeFileSync(join(stub, 'claude'), `#!/bin/sh\nexec node ${JSON.stringify(fake)} "$@"\n`);
   chmodSync(join(stub, 'claude'), 0o755);
   const env: NodeJS.ProcessEnv = {
-    // 試験を流す担当の居場所の roster の環境変数（新旧の名とも）は渡さない（$ROSTER_STATE は XDG_STATE_HOME より先に効く。教訓）。
+    // 試験を流すメンバーの居場所の roster の環境変数（新旧の名とも）は渡さない（$ROSTER_STATE は XDG_STATE_HOME より先に効く。教訓）。
     ...withoutRosterEnv(process.env),
     XDG_STATE_HOME: join(base, 'xdg-state'),
     XDG_DATA_HOME: join(base, 'xdg-data'),
@@ -117,7 +117,7 @@ interface Done {
   stderr: string
 }
 
-/** TPM 担当として roster assign を裏で打ち、file の連携が記録した起動の命令を偽の claude で動かして、両方の結果を返す。 */
+/** TPM メンバーとして roster assign を裏で打ち、file の連携が記録した起動の命令を偽の claude で動かして、両方の結果を返す。 */
 async function launchSeat(r: Rig): Promise<{ assign: Done, seat: Done, report: { mcpConfig?: string, steps: { event: string, command: string, status: number | null, skipped?: string, stderr?: string }[], error?: string } }> {
   const child = spawn(bin, ['assign', KEY, '--role', 'software-engineer', '--wait', String(ASSIGN_WAIT)], { cwd: r.project, env: r.env });
   children.add(child);
@@ -147,9 +147,9 @@ async function launchSeat(r: Rig): Promise<{ assign: Done, seat: Done, report: {
   const seat = await new Promise<Done>((resolve) => {
     const p = spawn('/bin/sh', ['-c', command], { cwd, env: { ...r.env, ROSTER_ADDRESS: 'file:1' } });
     children.add(p);
-    // 担当が詰まったら止める（hook が詰まった時も、限りの内に字を出して落ちる）。
+    // メンバーが詰まったら止める（hook が詰まった時も、限りの内に字を出して落ちる）。
     const timer = setTimeout(() => {
-      err += `\n（試験: 担当が ${String(SEAT_WAIT / 1000)} 秒の内に終わらないので止めた）`;
+      err += `\n（試験: メンバーが ${String(SEAT_WAIT / 1000)} 秒の内に終わらないので止めた）`;
       p.kill('SIGKILL');
     }, SEAT_WAIT);
     let out = '';
@@ -165,7 +165,7 @@ async function launchSeat(r: Rig): Promise<{ assign: Done, seat: Done, report: {
       resolve({ status, stdout: out, stderr: err });
     });
   });
-  // 担当が落ちたら、名乗りは来ないので、assign の待ちを切る（--wait を待ち切らずに落とす）。
+  // メンバーが落ちたら、名乗りは来ないので、assign の待ちを切る（--wait を待ち切らずに落とす）。
   if (seat.status !== 0) child.kill();
   const status = await exited;
   const reportFile = r.env.FAKE_CLAUDE_REPORT ?? '';
@@ -173,13 +173,13 @@ async function launchSeat(r: Rig): Promise<{ assign: Done, seat: Done, report: {
   return { assign: { status, stdout, stderr }, seat, report };
 }
 
-describe('担当を起こす道を通しで流す（t-3sew）', () => {
+describe('メンバーを起こす道を通しで流す（t-3sew）', () => {
   let r: Rig;
   beforeAll(async () => {
     r = await rig();
   });
 
-  test('TPM 担当が名乗り、roster assign で起こした担当が、hook を通って名乗るまで', { timeout: SEAT_LAUNCH_TIMEOUT }, async () => {
+  test('TPM メンバーが名乗り、roster assign で起こしたメンバーが、hook を通って名乗るまで', { timeout: SEAT_LAUNCH_TIMEOUT }, async () => {
     const tpm = roster(r, ['hello']);
     expect(tpm.status, tpm.stderr).toBe(0);
     const { assign, seat, report } = await launchSeat(r);

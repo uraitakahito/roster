@@ -68,7 +68,7 @@ describe.skipIf(URL === '')('cli と pagetray のつなぎ', () => {
     for (const kind of PAGE_KINDS) expect(await s.list(s.tpm, { kind })).toHaveLength(ROLE_NAMES.length);
   });
 
-  test('TPM 担当が置くと役割は tpm。居場所・Key・語で絞れ、時刻の順に並ぶ', async () => {
+  test('TPM メンバーが置くと役割は tpm。居場所・Key・語で絞れ、時刻の順に並ぶ', async () => {
     const s = setup();
     s.tpm.state.write('tpm.jsonc', { address: 'workspace:7' });
     const brief = await s.put(s.tpm, 'brief', '<title>依頼書</title><p>絞り込みを作る</p>', 'K-2');
@@ -103,13 +103,13 @@ describe.skipIf(URL === '')('cli と pagetray のつなぎ', () => {
     expect(lines[1]).toContain(join(folder, 'result-3.html'));
   });
 
-  test('TPM 担当が消すと、置き場と控えから消え、URL は 410。番号は使い回さず、import でも生き返らない', async () => {
+  test('TPM メンバーが消すと、置き場と控えから消え、URL は 410。番号は使い回さず、import でも生き返らない', async () => {
     const s = setup();
     const ctx = s.real(s.w.role('K-5', 'file:1'), { ROSTER_ROLE: 'software-engineer' });
     const first = await s.put(ctx, 'plan', '<title>一つ目</title><p>残る計画</p>');
     const second = await s.put(ctx, 'plan', '<title>二つ目</title><p>消す計画</p>');
     const [cached = ''] = await pagePath(ctx, second);
-    await expect(pageDelete(ctx, [second], { yes: true })).rejects.toThrow('TPM 担当だけ');
+    await expect(pageDelete(ctx, [second], { yes: true })).rejects.toThrow('TPM メンバーだけ');
     expect((await pageDelete(s.tpm, [second], {}))[0]).toBe('消すページ（1 枚。戻せない）:');
     expect(await pageDelete(s.tpm, [second], { yes: true })).toEqual(['消した: 1 枚（控えも消した）', `- ${second}`]);
     await expect(pagePath(ctx, second)).rejects.toThrow('（410）');
@@ -176,12 +176,12 @@ describe.skipIf(URL === '')('cli と pagetray のつなぎ（file）', () => {
     await expect(filePath(ctx, `${URL}/${s.project}/K-7/files/none-1.png`)).rejects.toThrow('置き場に file がありません（404）');
   });
 
-  test('TPM 担当が消す前に、参照しているページを出す。消すと 410 で、番号は使い回さない', async () => {
+  test('TPM メンバーが消す前に、参照しているページを出す。消すと 410 で、番号は使い回さない', async () => {
     const s = setup();
     const ctx = s.real(s.w.role('K-8', 'file:1'), { ROSTER_ROLE: 'software-engineer' });
     const url = await upload(s, ctx, 'shot.png');
     const page = await s.put(ctx, 'plan', '<title>図のある計画</title><img src="files/shot-1.png">');
-    await expect(fileDelete(ctx, [url], { yes: true })).rejects.toThrow('TPM 担当だけ');
+    await expect(fileDelete(ctx, [url], { yes: true })).rejects.toThrow('TPM メンバーだけ');
     expect(await fileDelete(s.tpm, [url], {})).toContain(`  ${page}  図のある計画（shot-1.png を参照）`);
     expect(await fileDelete(s.tpm, [url], { yes: true })).toEqual(['消した: 1 個（控えも消した）', `- ${url}`]);
     await expect(filePath(ctx, url)).rejects.toThrow('（410）');
@@ -257,7 +257,7 @@ describe.skipIf(URL === '')('cli と pagetray のつなぎ（レビューの印�
     expect((await s.list(s.tpm, { key: 'K-30', kind: 'review' }))[0]).toMatchObject({ verdict: 'reject', targets: [target, PR] });
     expect(await s.list(s.tpm, { key: 'K-30', reply: 'answered' })).toEqual([]);
 
-    expect(await markEscalated(se, review)).toEqual([`置き場の印: 上げた（TPM 担当の返事待ち）にした ${review}`]);
+    expect(await markEscalated(se, review)).toEqual([`置き場の印: 上げた（TPM メンバーの返事待ち）にした ${review}`]);
     expect((await s.list(s.tpm, { key: 'K-30', reply: 'waiting', on: 'tpm' })).map(p => p.url)).toEqual([review]);
     // 相手を違えると、置き場は何も替えない
     expect(await setReply(s.tpm, review, 'answered')).toBe('conflict');
@@ -278,7 +278,7 @@ describe.skipIf(URL === '')('cli と pagetray のつなぎ（送った記録）'
     await messageRecordsSettled();
     await askTpm(s.real(s.w.role('K-40', 'file:1')), { text: 'B でよいか', waitingFor: '答え' });
     await messageRecordsSettled();
-    // 担当を起こす時の頼みの行（launch）は、偽の置き場に写してある（起こしは偽の置き場で済ませた）。ここでは、送った 2 件を見る。
+    // メンバーを起こす時の頼みの行（launch）は、偽の置き場に写してある（起こしは偽の置き場で済ませた）。ここでは、送った 2 件を見る。
     const log = s.tpm.state.lines<Sent>('log.jsonl').filter(l => l.launch !== true);
     // 前の版の行（連携の道具が運んだ。carrier が無い）。今の送る命令は、8000 字を超える本文を置かないので、長い本文はこの形で見る。
     const old: Sent = { at: log[0]?.at ?? '', key: 'K-40', heading: 'done', from: 'SWE K-40: 計画と実装', to: 'file:tpm', text: `【done】${'長'.repeat(9000)}`, id: 'old-1', sender: { key: 'K-40' }, recipient: { key: TPM_PARTY } };

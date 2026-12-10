@@ -11,7 +11,7 @@ import { BRIEF, world, type World, MAIN_PASSED, REVIEW_NONE } from './helpers.ts
 const PR = 'https://github.com/o/r/pull/7';
 const clock = (hhmmss: string) => (): Date => new Date(`2026-11-20T${hhmmss}.000Z`);
 
-/** 行き違いのある 1 幕: 担当が 12:00:10 に問い、TPM 担当の「待て」（12:01:00 に送り、12:05:00 に届く）の前に、担当が 12:02:00 に【merged】を送った。 */
+/** 行き違いのある 1 幕: メンバーが 12:00:10 に問い、TPM メンバーの「待て」（12:01:00 に送り、12:05:00 に届く）の前に、メンバーが 12:02:00 に【merged】を送った。 */
 async function crossed(): Promise<World & { se: ReturnType<World['role']>, ask: string, note: string, merged: string }> {
   const w = world();
   await hello(w.tpm, { model: 'claude-opus-5-5', effort: 'medium' });
@@ -52,7 +52,7 @@ describe('時系列を集める', () => {
 
   test('配られる前に roster が見せていれば「見た」と出し、見た後に相手が送った物は行き違いにしない（台帳 #110）', async () => {
     const w = await crossed();
-    // 担当は 12:01:30 に、送る前の検査で【notify】を見た（hook が渡したのは 12:05:00）
+    // メンバーは 12:01:30 に、送る前の検査で【notify】を見た（hook が渡したのは 12:05:00）
     const shown = (at: string): void => w.tpm.state.append(DELIVERED_FILE, { at, id: w.note, to: 't-x7k2', when: 'output', nth: 0 } satisfies DeliveredLine);
     const notes = (): string[] | undefined => collect(w.tpm, 't-x7k2').find(e => e.what.includes(`（id ${w.note}）`))?.notes;
     shown('2026-11-20T12:01:30.000Z');
@@ -72,7 +72,7 @@ describe('時系列を集める', () => {
     const notes = (id: string): string[] | undefined => collect(w.tpm, 't-x7k2').find(e => e.what.includes(`（id ${id}）`))?.notes;
     expect(notes('old-yes')).toEqual(['送った時に届いた']);
     expect(notes('old-no')).toEqual(['届いた時刻: 分からない（送った時は、まだ届いていない）']);
-    expect(notes(w.note)?.[0]).toBe('届け違いで返した（宛先の担当は見ていない。roster returned show）');
+    expect(notes(w.note)?.[0]).toBe('届け違いで返した（宛先のメンバーは見ていない。roster returned show）');
   });
 
   test('guard・入口の検査・課題管理・台帳の行も入る', async () => {
@@ -95,7 +95,7 @@ describe('時系列を集める', () => {
       ['メッセージ', `【incident】#1 信頼性: tag を「待て」の前に打った（id ${w.posted('tpm')[2]?.id ?? ''}）`],
       ['台帳', '#1 信頼性 t-x7k2 11-20 12:03「tag を「待て」の前に打った」'],
     ]);
-    // TPM 担当が進行中にした行は、課題の Key の時系列に「進行中」で入る（空のコメントにしない）
+    // TPM メンバーが進行中にした行は、課題の Key の時系列に「進行中」で入る（空のコメントにしない）
     expect(collect(w.tpm, 'AI-8').filter(e => e.kind === '課題管理').map(e => e.what)).toEqual(['AI-8 に「進行中」', 'AI-8 に「済み」']);
   });
 });

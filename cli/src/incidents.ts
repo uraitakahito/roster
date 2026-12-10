@@ -1,7 +1,7 @@
 // 台帳: 思わぬ出来事（信頼性・安全性・効率性が落ちた時）を 1 件 1 ファイルで覚える。
-// 機械に 1 つ: 状態の folder の親（~/.local/state/roster）の ledger/incidents/<番号>.jsonc。どの project の担当も同じ台帳に書き、件は project の欄を持つ（AI-61）。
+// 機械に 1 つ: 状態の folder の親（~/.local/state/roster）の ledger/incidents/<番号>.jsonc。どの project のメンバーも同じ台帳に書き、件は project の欄を持つ（AI-61）。
 // 前は project ごとの状態の folder の incidents/ にあった。roster incident migrate が 1 度だけ ledger/ に移す（ledger-migrate.ts）。
-// 書くのは事実だけ（何が起きたか）。原因は、後で監査の担当が調べる。中身は roster を動かす機械の外に写さない。
+// 書くのは事実だけ（何が起きたか）。原因は、後で監査のメンバーが調べる。中身は roster を動かす機械の外に写さない。
 import { basename, dirname, join } from 'node:path';
 import type { Context } from './context.ts';
 import { actor } from './evidence.ts';
@@ -22,13 +22,13 @@ export function incidentType(value: string): IncidentType {
 }
 
 /**
- * 件がどこから入ったか。add は TPM 担当が書いた、report は担当が書いた（【incident】）、
+ * 件がどこから入ったか。add は TPM メンバーが書いた、report はメンバーが書いた（【incident】）、
  * remaining は【done】の「残り」・【end】の「残っている物」、pm-hand は Product Manager に頼んだ手の操作（`roster wait pm --hand`）、
  * watch は命令が見つけたたまに落ちる試験（roster watch・roster report merged。t-q49q）。
  */
 export type IncidentSource = 'add' | 'report' | 'remaining' | 'pm-hand' | 'watch';
 
-/** たまに落ちる試験の tag（担当が手で書く時も、命令が書く時も、この字。protocol.md の「たまに落ちる試験」）。 */
+/** たまに落ちる試験の tag（メンバーが手で書く時も、命令が書く時も、この字。protocol.md の「たまに落ちる試験」）。 */
 export const FLAKY_TAG = 'たまに落ちる試験';
 
 /** 命令が見つけた揺れの印（同じ揺れを 2 度書かないため）。where は ci（GitHub Actions）か push（roster push の確かめ）。 */
@@ -58,9 +58,9 @@ export interface Incident {
   project: string
   /** 移した時に番号が替わった件の、元の project と番号（roster incident migrate が書く）。 */
   was?: { project: string, n: number }
-  /** 出来事のあった課題の Key（TPM 担当の手の操作などは tpm）。 */
+  /** 出来事のあった課題の Key（TPM メンバーの手の操作などは tpm）。 */
   key: string
-  /** 書いた担当の課題の Key（TPM 担当は tpm）と役割。 */
+  /** 書いたメンバーの課題の Key（TPM メンバーは tpm）と役割。 */
   by: string
   role: string
   source: IncidentSource
@@ -71,7 +71,7 @@ export interface Incident {
   tags: string[]
   /** 引き金になったメッセージの id（時系列の真ん中にする）。 */
   msg?: string
-  /** すぐ止めないと害が広がる物。TPM 担当は見直しを待たずに振る。 */
+  /** すぐ止めないと害が広がる物。TPM メンバーは見直しを待たずに振る。 */
   severe: boolean
   status: IncidentStatus
   /** 調べを振った先の課題の Key（assigned）。 */
@@ -86,11 +86,11 @@ export interface Incident {
   timeline?: string
   /** 扱いを替えた時刻。 */
   decidedAt?: string
-  /** 扱いを替えた担当（課題の Key と役割。TPM 担当は tpm）。この欄ができる前に決めた件には無い。 */
+  /** 扱いを替えたメンバー（課題の Key と役割。TPM メンバーは tpm）。この欄ができる前に決めた件には無い。 */
   decidedBy?: { by: string, role: string }
   /** 命令が見つけた揺れの印（source が watch の件）。 */
   flaky?: FlakyMark
-  /** 命令が書いた件を、TPM 担当にまだ送れていない（次に同じ揺れを見つけた時に送り直す）。送れた件には無い。 */
+  /** 命令が書いた件を、TPM メンバーにまだ送れていない（次に同じ揺れを見つけた時に送り直す）。送れた件には無い。 */
   unsent?: true
 }
 
@@ -143,9 +143,9 @@ export function legacyLedgers(ctx: Pick<Context, 'state'>, folder = 'incidents')
 /** 移しの最中の文（鍵が在り、済みの印がまだ無い）。 */
 export const MIGRATING = '台帳を 1 つの folder（ledger/）に移しています（済みの印がまだ無い）。数分待って、同じ命令を打ち直してください';
 /** 移しがまだの文（印も鍵も無い。roster の版を上げたが、まだ誰も移していない）。 */
-export const NOT_MIGRATED = '台帳の移し（roster incident migrate）がまだです。何も書いていません。roster ask tpm で TPM 担当に知らせ、移した後に同じ命令を打ち直してください';
+export const NOT_MIGRATED = '台帳の移し（roster incident migrate）がまだです。何も書いていません。roster ask tpm で TPM メンバーに知らせ、移した後に同じ命令を打ち直してください';
 /** 戻している最中の文（印が undoing）。 */
-export const UNDOING = '台帳を戻しています（roster incident migrate --undo の後）。TPM 担当の知らせを待ってから、同じ命令を打ち直してください';
+export const UNDOING = '台帳を戻しています（roster incident migrate --undo の後）。TPM メンバーの知らせを待ってから、同じ命令を打ち直してください';
 
 /**
  * 台帳が使えない訳。使えれば undefined。
@@ -220,13 +220,13 @@ export function oldNumber(ctx: Pick<Context, 'state'>, value: string): number | 
 export const writeIncident = (ctx: Pick<Context, 'state'>, incident: Incident): void => ledger(ctx).write(fileOf(incident.n), incident);
 
 /**
- * 扱いを決める（tag・振る・調べない・済み）のは、件の project の TPM 担当か Auditor だけ。ほかの project の担当なら止める。
+ * 扱いを決める（tag・振る・調べない・済み）のは、件の project の TPM メンバーか Auditor だけ。ほかの project のメンバーなら止める。
  * Auditor は 1 つの project でだけ起こす決まりなので、どの project の件も決められる。
  */
 export function requireOwnIncident(ctx: Pick<Context, 'state' | 'env'>, incidents: Incident[], isAuditor: boolean): void {
   if (isAuditor) return;
   const others = incidents.filter(i => i.project !== projectName(ctx));
-  if (others.length > 0) throw new TpmError(`ほかの project の件です: ${others.map(i => `#${i.n}（${i.project}）`).join('・')}。どれも書き替えていません。扱いを決めるのは、件の project の TPM 担当か Auditor です`);
+  if (others.length > 0) throw new TpmError(`ほかの project の件です: ${others.map(i => `#${i.n}（${i.project}）`).join('・')}。どれも書き替えていません。扱いを決めるのは、件の project の TPM メンバーか Auditor です`);
 }
 
 /** tag の字。空白と , を含まない短い字にする（一覧で 1 語に見えるように）。 */
@@ -237,12 +237,12 @@ export function assertTags(tags: string[]): string[] {
   return [...new Set(tags)];
 }
 
-/** 台帳に書く物（番号・時刻・書いた担当・扱いは命令が決める）。 */
+/** 台帳に書く物（番号・時刻・書いたメンバー・扱いは命令が決める）。 */
 export type NewIncident = Pick<Incident, 'key' | 'source' | 'text'> & Partial<Pick<Incident, 'type' | 'tags' | 'msg' | 'severe' | 'flaky'>>;
 
 /**
  * 台帳に 1 件足す。番号は、今の最大＋1 から、無い番号の file を「在れば失敗」で作って決める
- * （担当が同時に書いても同じ番号にならない）。
+ * （メンバーが同時に書いても同じ番号にならない）。
  */
 export function addIncident(ctx: Context, fields: NewIncident): Incident {
   if (fields.text.trim() === '') throw new TpmError('起きた事実を 1 行で書いてください');
@@ -306,7 +306,7 @@ export function tagLines(ctx: Context, incident: Incident): string[] {
   });
 }
 
-/** 未決の件数の 1 行（TPM 担当の名簿の終わりに出す。自分の project の件だけ）。未決が無ければ空。台帳が使えない間は、その訳の 1 行。 */
+/** 未決の件数の 1 行（TPM メンバーの名簿の終わりに出す。自分の project の件だけ）。未決が無ければ空。台帳が使えない間は、その訳の 1 行。 */
 export function openLine(ctx: Context): string[] {
   const blocked = ledgerBlocked(ctx);
   if (blocked !== undefined) return [`台帳: ${blocked}`];

@@ -1,8 +1,8 @@
 // レビューの印を置き場に書く: レビューの依頼書の「レビュー待ち」と見てほしい物、レビューのページの判定と見た物、上げた件の「上げた」。
-// Product Manager と TPM 担当が、TPM 担当を通らないレビューのやりとりを、callboard のページの一覧で追うための物。
+// Product Manager と TPM メンバーが、TPM メンバーを通らないレビューのやりとりを、callboard のページの一覧で追うための物。
 // 書くのは判定の語・見た物の URL・時刻だけ（見てほしい所・判定の一言・メッセージの字は写さない。中身はレビューのページにある）。
 // 印を付けられなくても（置き場が応えない・誤りを返す）、命令は止めない（印が付かないだけ。メッセージを送った後に呼ばれるため）。
-// 応えない時は、待ちの印を TPM 担当が後で直す手（roster page reply … --on review）を、直す依頼書ごとに出す。判定と見た物は手では書けない。
+// 応えない時は、待ちの印を TPM メンバーが後で直す手（roster page reply … --on review）を、直す依頼書ごとに出す。判定と見た物は手では書けない。
 import type { Context } from '../context.ts';
 import { openReviews, readReviews, type Review, type Verdict } from '../reviews.ts';
 import { TpmError } from '../skill-sets.ts';
@@ -57,14 +57,14 @@ async function replyMark(ctx: Context, url: string, state: 'waiting' | 'answered
 function unmarked(fixes: string[]): string[] {
   return [
     `置き場の印: 付けていない（置き場が応えない。メッセージは送った。${BY_HAND}）`,
-    ...fixes.map(fix => `  後で TPM 担当が直せる: ${fix}`),
+    ...fixes.map(fix => `  後で TPM メンバーが直せる: ${fix}`),
   ];
 }
 
 /**
- * 頼みを依頼書にした時（roster ask review・担当の起こし直し・roster assign --role staff-engineer）: 依頼書に見る物を書き、「レビュー待ち」にする。
+ * 頼みを依頼書にした時（roster ask review・メンバーの起こし直し・roster assign --role staff-engineer）: 依頼書に見る物を書き、「レビュー待ち」にする。
  * previous は、頼みが前に持っていた依頼書（起こし直しで置き換えた物）。まだ返っていない頼みがほかに残っていなければ、待ちを外す。
- * 担当を起こす道では、居場所ができた後に呼ぶ（起こせなかった回に、依頼書の待ちを残さない）。
+ * メンバーを起こす道では、居場所ができた後に呼ぶ（起こせなかった回に、依頼書の待ちを残さない）。
  */
 export async function markBrief(ctx: Context, url: string, asks: Review[], previous: string[]): Promise<string[]> {
   if (asks.length === 0) return [];
@@ -105,19 +105,19 @@ export async function markVerdict(ctx: Context, page: string, verdict: Verdict, 
   });
 }
 
-/** 頼んだ担当を閉じて、返さないことになった頼み（roster seat close）: 依頼書の「レビュー待ち」を外す。 */
+/** 頼んだメンバーを閉じて、返さないことになった頼み（roster seat close）: 依頼書の「レビュー待ち」を外す。 */
 export async function markWithdrawn(ctx: Context, asks: Review[]): Promise<string[]> {
   const lines: string[] = [];
-  for (const brief of new Set(asks.flatMap(r => r.brief === undefined ? [] : [r.brief]))) lines.push(...await replyMark(ctx, brief, 'answered', 'review', '頼んだ担当を閉じたので、レビュー待ちを外した', true));
+  for (const brief of new Set(asks.flatMap(r => r.brief === undefined ? [] : [r.brief]))) lines.push(...await replyMark(ctx, brief, 'answered', 'review', '頼んだメンバーを閉じたので、レビュー待ちを外した', true));
   return lines;
 }
 
-/** 判定を受けずに TPM 担当に上げた時（roster ask tpm --review）: レビューのページを「上げた」（TPM 担当の返事待ち）にする。TPM 担当が決めたら roster page reply --answered --on tpm で外す。 */
+/** 判定を受けずに TPM メンバーに上げた時（roster ask tpm --review）: レビューのページを「上げた」（TPM メンバーの返事待ち）にする。TPM メンバーが決めたら roster page reply --answered --on tpm で外す。 */
 export async function markEscalated(ctx: Context, page: string): Promise<string[]> {
-  return await replyMark(ctx, page, 'waiting', 'tpm', '上げた（TPM 担当の返事待ち）にした');
+  return await replyMark(ctx, page, 'waiting', 'tpm', '上げた（TPM メンバーの返事待ち）にした');
 }
 
-/** TPM 担当が「直すべき」を受けずに進めると決めた時（roster review allow）: レビューのページの「上げた」を「決まった」にする（roster page reply --answered --on tpm と同じ）。 */
+/** TPM メンバーが「直すべき」を受けずに進めると決めた時（roster review allow）: レビューのページの「上げた」を「決まった」にする（roster page reply --answered --on tpm と同じ）。 */
 export async function markAllowed(ctx: Context, page: string): Promise<string[]> {
   return await replyMark(ctx, page, 'answered', 'tpm', '決まったにした');
 }

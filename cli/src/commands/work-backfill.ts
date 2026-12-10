@@ -3,10 +3,10 @@
 // 記録は読むだけ。送るのは、境（work/live-since.jsonc の初めて送れた時刻）より前に起きた物だけ（境から後は、生きた送りが送っている）。
 //
 // by（誰の出来事か）の引き方:
-// 1. 起こしの id が分かる物は、castlist に、その起こし（ラベル tpm.launch）でその時刻に稼働していたアクターを聞く。
+// 1. 起こしの id が分かる物は、castlist に、その起こし（ラベル tpm.launch）でその時刻に稼働していたセッションを聞く。
 //    レビューは生きた送りと同じ resolveAsker（頼みを名指すいちばん古い【ask-review】の行の送り手の起こしと、その行の時刻）、
 //    done・merged は自分のメッセージの送り手の起こしと、その行の時刻。
-// 2. 起こしの id が無い物（前の版の記録と、台帳の件）だけ、課題の Key と役割のラベルで、その時刻に稼働していたアクターを聞く。ちょうど 1 人でなければ送らない。
+// 2. 起こしの id が無い物（前の版の記録と、台帳の件）だけ、課題の Key と役割のラベルで、その時刻に稼働していたセッションを聞く。ちょうど 1 人でなければ送らない。
 //
 // 生きた送りが諦めた行（work-refused.jsonl の reason が unresolved か expired）も、同じ id で送り直す（境の後に起きた物も）。
 // castlist が断った行（work-refused.jsonl の、ほかの行。送り足しが書いた物も）は送らない（送り直しても通らず、断りの行が重なるだけ）。
@@ -94,7 +94,7 @@ function refusedRows(ctx: Context): { retry: Map<string, string | undefined>, re
 
 /**
  * 記録から、境より前に起きた出来事と、生きた送りが諦めた行（retry の id。境の後でも）を組む（id の重なりは初めの 1 つ）。
- * 諦めた行のうち by を控えていた物（done・merged・incident は打った担当の session）は、その by で送る。
+ * 諦めた行のうち by を控えていた物（done・merged・incident は打ったメンバーの session）は、その by で送る。
  */
 function candidates(ctx: Context, reads: WorkReads, cutoff: number, retry: Map<string, string | undefined>): Candidate[] {
   const log = reads.log();
@@ -115,7 +115,7 @@ function candidates(ctx: Context, reads: WorkReads, cutoff: number, retry: Map<s
       const w = reviewWork(ctx, r, reviews, sentAt);
       return { ...w, body: { ...w.body, by } };
     };
-    // 頼んだ担当の session の記録か、頼みの【ask-review】の行の起こしが在れば resolveAsker で、どちらも無ければ Key と時刻で引く。
+    // 頼んだメンバーの session の記録か、頼みの【ask-review】の行の起こしが在れば resolveAsker で、どちらも無ければ Key と時刻で引く。
     const who = r.askerSession !== undefined ? { session: r.askerSession } : askLaunchLine(r, reads) !== undefined ? { review: r } : { key: r.key };
     take({ kind: 'review', at: r.askedAt, who, item }, r.reviewedAt);
   }
@@ -129,7 +129,7 @@ function candidates(ctx: Context, reads: WorkReads, cutoff: number, retry: Map<s
     const who = l.sender?.launch !== undefined ? { launch: l.sender.launch } : { key: l.sender?.key ?? l.key };
     take({ kind: l.heading, at: l.at, who, item }, l.at);
   }
-  // 台帳は機械に 1 つ。この project の、担当が書いた件（roster report incident）だけ。
+  // 台帳は機械に 1 つ。この project の、メンバーが書いた件（roster report incident）だけ。
   for (const i of ownIncidents(ctx)) {
     const type = i.type;
     if (i.source !== 'report' || type === undefined) continue;
@@ -154,7 +154,7 @@ async function resolve(ctx: Context, url: string, reads: WorkReads, c: Candidate
     if (found.kind === 'found') return { path: 'launch', by: sessionRef(found.sid) };
     return found.kind === 'none' ? { path: 'not-found' } : { down: found };
   }
-  // TPM 担当はラベル tpm.key を持たない（役割のラベルで引く）。
+  // TPM メンバーはラベル tpm.key を持たない（役割のラベルで引く）。
   const labels = [`tpm.project:${ctx.project}`, ...(c.who.key === 'tpm' ? ['tpm.role:tpm'] : [`tpm.key:${c.who.key}`, ...(c.who.role === undefined ? [] : [`tpm.role:${c.who.role}`])])];
   const listed = await actorsAt(ctx, url, labels, at);
   if (listed.kind !== 'ok') return { down: listed };
@@ -274,7 +274,7 @@ export async function workBackfill(ctx: Context, options: { dryRun?: boolean, un
     else if (reply.kind !== 'refused' || reply.code === 404) {
       return { ...stop(reply, `${items.length} 件のうち ${sent.created + sent.same} 件を送った所で`, [...kindLines, sentLine()]), sent };
     }
-    // by のアクターをまだ castlist が知らない・中の失敗: 今は通らないが、打ち直せば通りうる（控えには残さない。送り足しを打ち直す）。
+    // by のセッションをまだ castlist が知らない・中の失敗: 今は通らないが、打ち直せば通りうる（控えには残さない。送り足しを打ち直す）。
     else if ((reply.code === 400 && refNotFound(reply.error)) || reply.code >= 500) sent.notSent += 1;
     else {
       sent.refused += 1;

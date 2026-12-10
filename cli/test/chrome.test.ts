@@ -13,7 +13,7 @@ describe('旗の組み（src/chrome.ts）', () => {
   const home = temp('home');
   const profile = join(temp('p'), 'profile');
 
-  test('いつもの旗を前に置き、headless・profile の後ろに担当の引数を置く', () => {
+  test('いつもの旗を前に置き、headless・profile の後ろにメンバーの引数を置く', () => {
     expect(chromeArgs({ args: ['--screenshot=/x.png', 'https://example.com'], profile }, home)).toEqual([
       '--use-mock-keychain',
       '--password-store=basic',
@@ -27,13 +27,13 @@ describe('旗の組み（src/chrome.ts）', () => {
     expect(ALWAYS_FLAGS.slice(0, 2)).toEqual(['--use-mock-keychain', '--password-store=basic']);
   });
 
-  test('担当が --headless を書けば足さない。--headed なら付けない。両方は断る', () => {
+  test('メンバーが --headless を書けば足さない。--headed なら付けない。両方は断る', () => {
     expect(chromeArgs({ args: ['--headless=old'], profile }, home).filter(a => a.startsWith('--headless'))).toEqual(['--headless=old']);
     expect(chromeArgs({ args: [], profile, headed: true }, home).some(a => a.startsWith('--headless'))).toBe(false);
     expect(() => chromeArgs({ args: ['--headless'], profile, headed: true }, home)).toThrow('--headed と、Chrome の引数の --headless が両方あります');
   });
 
-  test('CDP の口: --port を渡せば足す。担当が同じ値を書いていれば重ねない。違えば断る', () => {
+  test('CDP の口: --port を渡せば足す。メンバーが同じ値を書いていれば重ねない。違えば断る', () => {
     expect(chromeArgs({ args: [], profile, port: 0 }, home)).toContain('--remote-debugging-port=0');
     expect(chromeArgs({ args: ['--remote-debugging-port=19555'], profile, port: 19555 }, home).filter(a => a.startsWith('--remote-debugging-port'))).toEqual(['--remote-debugging-port=19555']);
     expect(() => chromeArgs({ args: ['--remote-debugging-port=19555'], profile, port: 0 }, home)).toThrow('--port 0 と、Chrome の引数の --remote-debugging-port=19555 が違います');
@@ -159,7 +159,7 @@ function fakeOps(options: { port?: number, stubborn?: boolean, helperStays?: boo
 }
 
 describe('roster chrome start・list・stop', () => {
-  /** 担当の周り（Key は t-x）。 */
+  /** メンバーの周り（Key は t-x）。 */
   const seat = (): Context => world().role('t-x', 'file:x');
   const recordsOf = (ctx: Context): ChromeRecord[] => ctx.state.lines<ChromeRecord>(CHROME_RECORD);
 

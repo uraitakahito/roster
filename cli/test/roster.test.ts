@@ -16,17 +16,17 @@ import { BRIEF, world } from './helpers.ts';
 
 const SE = { role: 'software-engineer', title: '計画と実装', brief: BRIEF, wait: 0 } as const;
 
-/** 担当に付く、メッセージを渡す hook（guardSettings）。待つ命令は背景で動く。 */
+/** メンバーに付く、メッセージを渡す hook（guardSettings）。待つ命令は背景で動く。 */
 const WAITING = { type: 'command', async: true, asyncRewake: true, timeout: 86400, command: '/r/cli/bin/roster mail wait' };
 /** 圧縮の時だけ、読み直す物を出す hook（SessionStart の別の項）。 */
 const AFTER_COMPACT = { matcher: 'compact', hooks: [{ type: 'command', command: '/r/cli/bin/roster after-compact' }] };
 const GATE = [{ matcher: 'Bash', hooks: [{ type: 'command', command: '/r/cli/bin/roster mail gate' }] }];
 const MAIL_HOOKS = { PostToolUse: GATE, PostToolUseFailure: GATE, Stop: [{ hooks: [WAITING] }], UserPromptSubmit: [{ hooks: [{ type: 'command', command: '/r/cli/bin/roster mail prompt' }] }] };
 
-describe('hello（TPM 担当）', () => {
-  test('$ROSTER_KEY が無ければ TPM 担当として名乗る: 宛先を状態に書き、状態を出し、名簿を出す', async () => {
+describe('hello（TPM メンバー）', () => {
+  test('$ROSTER_KEY が無ければ TPM メンバーとして名乗る: 宛先を状態に書き、状態を出し、名簿を出す', async () => {
     const w = world();
-    expect(await hello(w.tpm)).toEqual([...missingCastlistWarning(w.tpm), 'TPM 担当の宛先: file:tpm', `設定: ${w.project}/.claude/roles/config.jsonc`, '課題管理: none（既定）・連携: file', '名簿: 担当はいない']);
+    expect(await hello(w.tpm)).toEqual([...missingCastlistWarning(w.tpm), 'TPM メンバーの宛先: file:tpm', `設定: ${w.project}/.claude/roles/config.jsonc`, '課題管理: none（既定）・連携: file', '名簿: メンバーはいない']);
     expect(w.tpm.state.read('tpm.jsonc')).toEqual({ address: 'file:tpm' });
     expect(w.wire.status('file:tpm')).toEqual({ model: 'Opus 5.5 · medium', wait: '作業中: 起動' });
   });
@@ -52,25 +52,25 @@ describe('hello（TPM 担当）', () => {
     const w = world({}, { TPM_MODEL: 'claude-fable-5-2', TPM_PAGES_URL: 'http://old', TPM_LAUNCH: 'x' });
     const lines = await hello(w.tpm);
     expect(lines).toContain('環境変数の古い名は読みません。新しい名に替えてください: TPM_MODEL → ROSTER_MODEL・TPM_PAGES_URL → ROSTER_PAGES_URL（Product Manager に伝える）');
-    expect(lines).toContain('この TPM 担当は、道具の名を替える前の roster start の 1 行で起きています（TPM_LAUNCH）。roster start で起こし直してください（Product Manager に伝える）');
+    expect(lines).toContain('この TPM メンバーは、道具の名を替える前の roster start の 1 行で起きています（TPM_LAUNCH）。roster start で起こし直してください（Product Manager に伝える）');
     expect(w.wire.status('file:tpm')?.model).toBe('Opus 5.5 · medium');
   });
 });
 
-/** setColor を差し替えた TPM 担当（自分の居場所は一覧に載らないので、file の連携では色を読めない）。 */
+/** setColor を差し替えた TPM メンバー（自分の居場所は一覧に載らないので、file の連携では色を読めない）。 */
 function painting(tpm: Context, setColor: (address: string, color: string) => void): Context {
   return { ...tpm, seats: Object.assign(Object.create(tpm.seats) as Context['seats'], { setColor }) };
 }
 
 describe('居場所の色', () => {
-  test('どの役割も色を持ち、TPM 担当とも互いとも違う。選んだ居場所の地の青と紛れる色は使わない', () => {
+  test('どの役割も色を持ち、TPM メンバーとも互いとも違う。選んだ居場所の地の青と紛れる色は使わない', () => {
     const colors = [TPM_COLOR, ...Object.values(ROLES).map(r => r.color)];
     expect(colors).toEqual(['Amber', 'Green', 'Red', 'Orange', 'Magenta', 'Purple', 'Olive']);
     expect(new Set(colors).size).toBe(colors.length);
     for (const blue of ['Blue', 'Navy', 'Indigo', 'Aqua', 'Teal', 'Charcoal']) expect(colors).not.toContain(blue);
   });
 
-  test('roster assign は、起こした担当に役割の色を付ける', async () => {
+  test('roster assign は、起こしたメンバーに役割の色を付ける', async () => {
     const w = world();
     await assign(w.tpm, 't-x7k2', SE);
     await assign(w.tpm, 'devops', { role: 'devops-engineer', wait: 0 });
@@ -78,7 +78,7 @@ describe('居場所の色', () => {
     expect(['file:1', 'file:2', 'file:3'].map(a => w.wire.look(a)?.color)).toEqual(['Green', 'Orange', 'Magenta']);
   });
 
-  test('roster assign --role tech-lead は、題 Lead <Key>: <短い題> の担当を起こし、名乗りは依頼書を返す', async () => {
+  test('roster assign --role tech-lead は、題 Lead <Key>: <短い題> のメンバーを起こし、名乗りは依頼書を返す', async () => {
     const w = world();
     await hello(w.tpm);
     const out = await assign(w.tpm, 'AI-36', { role: 'tech-lead', title: '3 つの repo', brief: BRIEF, wait: 0 });
@@ -90,7 +90,7 @@ describe('居場所の色', () => {
     expect(said).toContain(`依頼書: ${BRIEF}`);
   });
 
-  test('担当も、名乗る時に自分の居場所に役割の色を付け直す（起こす時に付けられなかった担当・前から居る担当）', async () => {
+  test('メンバーも、名乗る時に自分の居場所に役割の色を付け直す（起こす時に付けられなかったメンバー・前から居るメンバー）', async () => {
     const w = world();
     await hello(w.tpm);
     await assign(w.tpm, 't-x7k2', SE);
@@ -99,7 +99,7 @@ describe('居場所の色', () => {
     expect(w.wire.look('file:1')?.color).toBe('Green');
   });
 
-  test('TPM 担当は、名乗る時に自分の居場所に色を付ける。付けられなくても名乗りは止めず、1 行で知らせる', async () => {
+  test('TPM メンバーは、名乗る時に自分の居場所に色を付ける。付けられなくても名乗りは止めず、1 行で知らせる', async () => {
     const w = world();
     const painted: string[][] = [];
     await hello(painting(w.tpm, (address, color) => painted.push([address, color])));
@@ -113,11 +113,11 @@ describe('居場所の色', () => {
 });
 
 describe('assign', () => {
-  test('Auditor は、TPM 担当の roster assign では起こせない（役割でも Key でも）', async () => {
+  test('Auditor は、TPM メンバーの roster assign では起こせない（役割でも Key でも）', async () => {
     const w = world();
     await expect(assign(w.tpm, 't-x7k2', { role: 'auditor', wait: 0 })).rejects.toThrow(/Auditor（Key audit）は、Product Manager が roster audit start で起こします/);
     await expect(assign(w.tpm, 'audit', { ...SE })).rejects.toThrow(/Auditor（Key audit）は、Product Manager が roster audit start で起こします/);
-    expect(await roles(w.tpm)).toEqual(['名簿: 担当はいない']);
+    expect(await roles(w.tpm)).toEqual(['名簿: メンバーはいない']);
     expect(w.wire.seats()).toEqual([]);
   });
 
@@ -155,7 +155,7 @@ describe('assign', () => {
     });
   });
 
-  test('担当の既定は、担当を起こす folder（--cwd）の設定 > project の folder の設定。直下の folder どうしは合わせない', async () => {
+  test('メンバーの既定は、メンバーを起こす folder（--cwd）の設定 > project の folder の設定。直下の folder どうしは合わせない', async () => {
     const w = world({ 'software-engineer': { model: 'claude-fable-5-2', effort: 'low' } }, {}, {
       skills: { 'software-engineer': { effort: 'high' }, 'skill-sets': ['dependabot'] },
       web: { 'software-engineer': { effort: 'max', permissionMode: 'acceptEdits' } },
@@ -167,7 +167,7 @@ describe('assign', () => {
     expect(requireRole(w.tpm, 't-y8m3')).toMatchObject({ model: 'claude-fable-5-2', effort: 'low', permissionMode: 'bypassPermissions', cwd: w.project });
   });
 
-  test('環境変数は config.jsonc の担当の欄に負け、役割の既定に勝つ', async () => {
+  test('環境変数は config.jsonc のメンバーの欄に負け、役割の既定に勝つ', async () => {
     const env = { ROSTER_MODEL: 'claude-sonnet-5-5', ROSTER_EFFORT: 'high', ROSTER_PERMISSION_MODE: 'acceptEdits' };
     const w = world({ 'devops-engineer': { model: 'claude-fable-5-2' } }, env);
     await assign(w.tpm, 'devops', { role: 'devops-engineer', wait: 0 });
@@ -176,7 +176,7 @@ describe('assign', () => {
     expect(requireRole(w.tpm, 'gh#1')).toMatchObject({ model: 'claude-sonnet-5-5', effort: 'low', permissionMode: 'acceptEdits' });
   });
 
-  test('担当が名乗るまで待つ', async () => {
+  test('メンバーが名乗るまで待つ', async () => {
     const w = world();
     await hello(w.tpm, { model: 'claude-opus-5-5', effort: 'medium' });
     let n = 0;
@@ -217,10 +217,10 @@ describe('assign', () => {
     expect(readRole(w.tpm, 't-x7k2')).toBeUndefined();
   });
 
-  test('動いている担当の Key では起こさない。居場所が消えていれば起こし直す', async () => {
+  test('動いているメンバーの Key では起こさない。居場所が消えていれば起こし直す', async () => {
     const w = world();
     await assign(w.tpm, 't-x7k2', SE);
-    await expect(assign(w.tpm, 't-x7k2', { role: 'software-engineer', wait: 0 })).rejects.toThrow(/t-x7k2 の担当はもう動いています（file:1）。新しい依頼書を --brief で/);
+    await expect(assign(w.tpm, 't-x7k2', { role: 'software-engineer', wait: 0 })).rejects.toThrow(/t-x7k2 のメンバーはもう動いています（file:1）。新しい依頼書を --brief で/);
     expect(w.wire.seats()).toHaveLength(1);
     w.wire.close('file:1');
     expect((await assign(w.tpm, 't-x7k2', SE))[0]).toMatch(/^起こし直した: .*file:2/);
@@ -252,13 +252,13 @@ describe('assign', () => {
     const w = world();
     writeRole(w.tpm, { key: 't-jsonc-check', role: 'software-engineer', title: 'Software Engineer t-jsonc-check: JSONC', cwd: w.project, addDirs: [], model: 'claude-opus-5-5', effort: 'medium', permissionMode: 'bypassPermissions' });
     expect((await assign(w.tpm, 't-jsonc-check', SE))[0]).toMatch(/^起こし直した: SWE t-jsonc-check: 計画と実装/);
-    // 起こし直した担当はまだ名乗っていない（最初の依頼書が済んでいない）ので、済ませてからと添えて送る
+    // 起こし直したメンバーはまだ名乗っていない（最初の依頼書が済んでいない）ので、済ませてからと添えて送る
     expect((await assign(w.tpm, 't-jsonc-check', { role: 'software-engineer', brief: 'https://claude.ai/artifact/b2', wait: 0, after: true }))[0]).toMatch(/^送った: 【brief】/);
   });
 });
 
 describe('newKey', () => {
-  /** TPM 担当の周りと、置き場の folder（world が一時の folder にしている）。 */
+  /** TPM メンバーの周りと、置き場の folder（world が一時の folder にしている）。 */
   function setup() {
     const w = world();
     return { w, tpm: w.tpm, pages: w.tpm.env.ROSTER_PAGES_DIR ?? '' };
@@ -275,7 +275,7 @@ describe('newKey', () => {
     expect(newKey(tpm, sequence(0, 7, 8, 30))).toBe('t-29az');
   });
 
-  test('名簿の担当の Key と、置き場にページの folder がある Key は避ける', async () => {
+  test('名簿のメンバーの Key と、置き場にページの folder がある Key は避ける', async () => {
     const { tpm, pages } = setup();
     await assign(tpm, 't-2222', SE);
     mkdirSync(join(pages, basename(tpm.state.dir), 't-3333'), { recursive: true });
@@ -313,7 +313,7 @@ describe('設定の出どころ（roster hello・roster assign）', () => {
       '設定（この folder と直下の folder を合わせた物）:',
       '- この folder  道具の欄は無い',
       '- skills  課題管理: jira・infra: store',
-      '- web  課題管理: github・skill-sets: dependabot・担当の既定: software-engineer・連携: cmux（読まない。連携はこの folder の設定で決まる）',
+      '- web  課題管理: github・skill-sets: dependabot・メンバーの既定: software-engineer・連携: cmux（読まない。連携はこの folder の設定で決まる）',
       '- x  道具の欄は無い',
       '課題管理: Jira の Key（AI-12 の形）→ jira（skills）／gh- の Key → github（web）／t- の Key → 記録しない',
       '連携: file',
@@ -326,7 +326,7 @@ describe('設定の出どころ（roster hello・roster assign）', () => {
     expect(lines[4]).toBe('課題管理: Jira の Key（AI-12 の形）→ 宣言した設定が無い（記録しない）／gh- の Key → 決まらない（github の設定が 2 つ以上: api・web。この folder の設定の folders で 1 つに絞る。Product Manager に伝える）／t- の Key → 記録しない');
   });
 
-  test('roster assign は、担当を起こした folder と課題の記録の先を出す', async () => {
+  test('roster assign は、メンバーを起こした folder と課題の記録の先を出す', async () => {
     const w = world({}, {}, { skills: { tracker: 'jira' } });
     w.answers.set('acli jira workitem view AI-20 --fields status --json', { status: 0, stdout: JSON.stringify({ fields: { status: { name: 'To Do', statusCategory: { key: 'new' } } } }), stderr: '' });
     expect(await assign(w.tpm, 'AI-20', { ...SE, issue: 'AI-20', noIssueCopy: '試験' })).toEqual([
@@ -354,7 +354,7 @@ describe('hello', () => {
       '課題の Key: t-x7k2',
       `依頼書: ${BRIEF}`,
       '課題管理の課題: 無し（記録しない）',
-      'TPM 担当の宛先: file:tpm',
+      'TPM メンバーの宛先: file:tpm',
       '自分の宛先: file:1',
     ]);
     expect(requireRole(w.tpm, 't-x7k2').helloAt).toBe('2026-11-20T12:00:00.000Z');
@@ -369,15 +369,15 @@ describe('hello', () => {
   });
 
   test('名簿にいない Key なら止まる', async () => {
-    await expect(hello(world().role('t-nope', 'file:9'))).rejects.toThrow(/名簿に担当がいません: t-nope/);
+    await expect(hello(world().role('t-nope', 'file:9'))).rejects.toThrow(/名簿にメンバーがいません: t-nope/);
   });
 
-  test('担当が --model・--effort を付けたら止まり、名簿も状態も書かない', async () => {
+  test('メンバーが --model・--effort を付けたら止まり、名簿も状態も書かない', async () => {
     const w = world();
     await hello(w.tpm);
     await assign(w.tpm, 't-x7k2', SE);
     const se = w.role('t-x7k2', 'file:1');
-    await expect(hello(se, { model: 'claude-fable-5-2' })).rejects.toThrow(/--model・--effort は TPM 担当が名乗るときだけ使う/);
+    await expect(hello(se, { model: 'claude-fable-5-2' })).rejects.toThrow(/--model・--effort は TPM メンバーが名乗るときだけ使う/);
     await expect(hello(se, { effort: 'high' })).rejects.toThrow(TpmError);
     expect(requireRole(w.tpm, 't-x7k2').helloAt).toBeUndefined();
     expect(w.wire.status('file:1')).toBeUndefined();
@@ -390,28 +390,28 @@ describe('inbox', () => {
     expect(await inboxNow(w.tpm)).toEqual(['まだ届いていないメッセージは無い']);
     w.hold('tpm');
     await w.send('tpm', 'Technical Program Manager', '【brief】u');
-    // TPM 担当が名乗る前（roster の担当でない session）は、出すだけ（見せたとは覚えない）。
+    // TPM メンバーが名乗る前（roster のメンバーでない Claude Code の session）は、出すだけ（見せたとは覚えない）。
     const peeked = ['--- Technical Program Manager（id m1）', '【brief】u', '--- ここまで（出しただけ。届いたとは記録していない。hook が、この後で渡す）'];
     expect(await inboxNow(w.tpm)).toEqual(peeked);
     expect(await inboxNow(w.tpm)).toEqual(peeked);
-    // 名乗った TPM 担当の居場所（渡す hook は持たない）では、出して、見せたと覚える。
+    // 名乗った TPM メンバーの居場所（渡す hook は持たない）では、出して、見せたと覚える。
     await hello(w.tpm, { model: 'claude-opus-5-5', effort: 'medium' });
     expect(await inboxNow(w.tpm)).toEqual(['--- Technical Program Manager（id m1）', '【brief】u', '--- ここまで']);
     expect(await inboxNow(w.tpm)).toEqual(['まだ届いていないメッセージは無い']);
   });
 
-  test('roster の担当でない session（TPM 担当が名乗っていない居場所）では、送る前の検査をしない（TPM 担当宛ての物に、見せたの印を付けない）', async () => {
+  test('roster のメンバーでない Claude Code の session（TPM メンバーが名乗っていない居場所）では、送る前の検査をしない（TPM メンバー宛ての物に、見せたの印を付けない）', async () => {
     const w = world();
     w.hold('tpm');
     await w.send('tpm', 'SWE t-a3b4: x', '【ask-tpm】読んでほしい事');
     await assertRead(w.tpm, '相手');
     expect(w.tpm.state.lines('delivered.jsonl')).toEqual([]);
-    // 名乗った TPM 担当の居場所では、本文を出して 1 度止まる。
+    // 名乗った TPM メンバーの居場所では、本文を出して 1 度止まる。
     await hello(w.tpm, { model: 'claude-opus-5-5', effort: 'medium' });
     await expect(assertRead(w.tpm, '相手')).rejects.toThrow(/まだ読んでいないメッセージが 1 件あります/);
   });
 
-  test('配りの口が応えない時は、決まりの字で止まり、担当の状態に出す', async () => {
+  test('配りの口が応えない時は、決まりの字で止まり、メンバーの状態に出す', async () => {
     const w = world();
     const down = { ...w.tpm, mailroom: () => Promise.reject(new Error('timeout')) };
     await expect(inboxNow(down)).rejects.toThrow(/^メッセージキューが応えません。見ていません（timeout）/);
@@ -420,7 +420,7 @@ describe('inbox', () => {
 });
 
 describe('roles と close', () => {
-  test('動いている担当は状態を、消えた担当は消えたと出す', async () => {
+  test('動いているメンバーは状態を、消えたメンバーは消えたと出す', async () => {
     const w = world();
     await hello(w.tpm, { model: 'claude-opus-5-5', effort: 'medium' });
     await assign(w.tpm, 't-a3b4', SE);
@@ -442,13 +442,13 @@ describe('roles と close', () => {
     expect(await close(w.tpm, 't-a3b4')).toEqual(['閉じた: SWE t-a3b4: 計画と実装（file:1）']);
     expect(await close(w.tpm, 't-b5c6')).toEqual(['閉じた: SWE t-b5c6: 計画と実装（居場所はもう無かった）']);
     expect(w.wire.seats()).toEqual([]);
-    expect(await roles(w.tpm)).toEqual(['名簿: 担当はいない']);
-    await expect(close(w.tpm, 't-a3b4')).rejects.toThrow(/名簿に担当がいません/);
+    expect(await roles(w.tpm)).toEqual(['名簿: メンバーはいない']);
+    await expect(close(w.tpm, 't-a3b4')).rejects.toThrow(/名簿にメンバーがいません/);
   });
 });
 
 describe('自動の圧縮の窓 compactWindow（t-ytmq）', () => {
-  test('何も書かなければ、名簿の行は欄を持たず（前の版の行と同じ形）、担当に窓を渡さない', async () => {
+  test('何も書かなければ、名簿の行は欄を持たず（前の版の行と同じ形）、メンバーに窓を渡さない', async () => {
     const w = world();
     await assign(w.tpm, 't-x7k2', SE);
     const record = requireRole(w.tpm, 't-x7k2');
@@ -468,7 +468,7 @@ describe('自動の圧縮の窓 compactWindow（t-ytmq）', () => {
     expect(requireRole(w.tpm, 't-x7k2').compactWindow).toBe('200000');
   });
 
-  test('旗 > config.jsonc の担当の欄（数でも書ける） > $ROSTER_COMPACT_WINDOW。名簿の値を担当に渡す', async () => {
+  test('旗 > config.jsonc のメンバーの欄（数でも書ける） > $ROSTER_COMPACT_WINDOW。名簿の値をメンバーに渡す', async () => {
     const w = world({ 'software-engineer': { compactWindow: 300000 } }, { ROSTER_COMPACT_WINDOW: '250000' });
     await assign(w.tpm, 't-a3b4', SE);
     await assign(w.tpm, 't-b5c6', { ...SE, compactWindow: '500000' });
@@ -479,7 +479,7 @@ describe('自動の圧縮の窓 compactWindow（t-ytmq）', () => {
     expect(roleEnv(requireRole(w.tpm, 't-a3b4'), '/p', '/s', '/r', { PATH: '/usr/bin' }).CLAUDE_CODE_AUTO_COMPACT_WINDOW).toBe('300000');
   });
 
-  test('200000 より小さい数・字は、どこから来た値かを添えて断り、担当を起こさない', async () => {
+  test('200000 より小さい数・字は、どこから来た値かを添えて断り、メンバーを起こさない', async () => {
     const w = world({ 'software-engineer': { compactWindow: 100000 } });
     await expect(assign(w.tpm, 't-x7k2', SE)).rejects.toThrow('config.jsonc の software-engineer.compactWindow の compactWindow「100000」は、200000 以上の整数');
     await expect(assign(w.tpm, 't-x7k2', { ...SE, compactWindow: '200k' })).rejects.toThrow('--compact-window の compactWindow「200k」は');
@@ -490,7 +490,7 @@ describe('自動の圧縮の窓 compactWindow（t-ytmq）', () => {
 
 describe('計測の環境変数と Code Mode（AI-60）', () => {
   const CASTLIST = 'http://127.0.0.1:8802';
-  /** castlist を設定した時に、担当に付ける値（出来事だけを、castlist の /v1/logs へ http/json で送る）。 */
+  /** castlist を設定した時に、メンバーに付ける値（出来事だけを、castlist の /v1/logs へ http/json で送る）。 */
   const TELEMETRY = {
     CLAUDE_CODE_ENABLE_TELEMETRY: '1',
     OTEL_LOGS_EXPORTER: 'otlp',
@@ -499,7 +499,7 @@ describe('計測の環境変数と Code Mode（AI-60）', () => {
     OTEL_EXPORTER_OTLP_LOGS_PROTOCOL: 'http/json',
     OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: 'http://127.0.0.1:8802/v1/logs',
   };
-  /** 親の環境にあれば、担当へ受け継がせない物（中身を送る旗・ほかの送り先や属性・頭が OTEL_ でない計測の変数）。 */
+  /** 親の環境にあれば、メンバーへ受け継がせない物（中身を送る旗・ほかの送り先や属性・頭が OTEL_ でない計測の変数）。 */
   const INHERITED = {
     OTEL_LOG_USER_PROMPTS: '1',
     OTEL_LOG_ASSISTANT_RESPONSES: '1',
@@ -560,7 +560,7 @@ describe('計測の環境変数と Code Mode（AI-60）', () => {
     expect(settings.hooks.PreToolUse).toBeDefined();
   });
 
-  test('--code-mode の担当だけが名簿に codeMode を持ち、CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1 を受ける。ほかの担当は受け継いだ値も受けない', async () => {
+  test('--code-mode のメンバーだけが名簿に codeMode を持ち、CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1 を受ける。ほかのメンバーは受け継いだ値も受けない', async () => {
     const w = world();
     await assign(w.tpm, 't-a3b4', { ...SE, codeMode: true });
     await assign(w.tpm, 't-b5c6', SE);
@@ -573,11 +573,11 @@ describe('計測の環境変数と Code Mode（AI-60）', () => {
     expect(roleEnv(off, '/p', '/s', '/r', inherited)).toHaveProperty('CLAUDE_CODE_EXPERIMENTAL_CODE_MODE', undefined);
   });
 
-  test('動いている担当に --code-mode で振っても、名簿も環境も替えず、効かないことを出す', async () => {
+  test('動いているメンバーに --code-mode で振っても、名簿も環境も替えず、効かないことを出す', async () => {
     const w = world();
     await assign(w.tpm, 't-x7k2', SE);
     const lines = await assign(w.tpm, 't-x7k2', { ...SE, codeMode: true, supersede: true });
-    expect(lines).toContain('Code Mode: 動いている担当には効かない（名簿も替えていない）。Code Mode にするなら、閉じてから --code-mode で起こし直す');
+    expect(lines).toContain('Code Mode: 動いているメンバーには効かない（名簿も替えていない）。Code Mode にするなら、閉じてから --code-mode で起こし直す');
     expect(requireRole(w.tpm, 't-x7k2')).not.toHaveProperty('codeMode');
   });
 
@@ -587,11 +587,11 @@ describe('計測の環境変数と Code Mode（AI-60）', () => {
     w.wire.close('file:1');
     const lines = await assign(w.tpm, 't-x7k2', SE);
     expect(requireRole(w.tpm, 't-x7k2')).not.toHaveProperty('codeMode');
-    // 外れたことを、打った TPM 担当に出す（review-6）
-    expect(lines).toContain('Code Mode: 外して起こした（前の担当は Code Mode だった。続けるなら、閉じてから --code-mode で振り直す）');
+    // 外れたことを、打った TPM メンバーに出す（review-6）
+    expect(lines).toContain('Code Mode: 外して起こした（前のメンバーは Code Mode だった。続けるなら、閉じてから --code-mode で振り直す）');
   });
 
-  test('前の担当が Code Mode でなければ、外した行は出さない', async () => {
+  test('前のメンバーが Code Mode でなければ、外した行は出さない', async () => {
     const w = world();
     await assign(w.tpm, 't-x7k2', SE);
     w.wire.close('file:1');
@@ -601,7 +601,7 @@ describe('計測の環境変数と Code Mode（AI-60）', () => {
 });
 
 describe('道具の名を替えた後（t-6ydg）', () => {
-  test('起こす命令の --state は symlink を解いた path（古い在り処を通って起きた担当が起こす担当も、新しい path を持つ）', async () => {
+  test('起こす命令の --state は symlink を解いた path（古い在り処を通って起きたメンバーが起こすメンバーも、新しい path を持つ）', async () => {
     const real = realpathSync(mkdtempSync(join(tmpdir(), 'roster-real-state-')));
     const link = join(realpathSync(mkdtempSync(join(tmpdir(), 'roster-link-'))), 'old-state');
     symlinkSync(real, link);
@@ -610,7 +610,7 @@ describe('道具の名を替えた後（t-6ydg）', () => {
     expect(w.wire.command('file:1')).toBe(`${w.tpm.root}/cli/bin/roster run-role t-x7k2 --project ${w.project} --state ${real}`);
   });
 
-  test('担当に渡す project・状態の folder・Key・役割は、受け継いだ物を書き替える', async () => {
+  test('メンバーに渡す project・状態の folder・Key・役割は、受け継いだ物を書き替える', async () => {
     const w = world();
     await assign(w.tpm, 't-x7k2', SE);
     const env = roleEnv(requireRole(w.tpm, 't-x7k2'), '/p', '/s', '/r', { PATH: '/usr/bin', ROSTER_PROJECT: '/old', ROSTER_STATE: '/old-state', ROSTER_KEY: 't-old', ROSTER_ROLE: 'devops-engineer', ROSTER_MODEL: 'claude-x' });
@@ -669,7 +669,7 @@ describe('run-role', () => {
     expect(args.slice(-2)).toEqual(['--', '/audit hello']);
   });
 
-  test('担当に project・状態の folder・Key・役割と、roster の在り処を渡し、置き場の CLI に消させない', async () => {
+  test('メンバーに project・状態の folder・Key・役割と、roster の在り処を渡し、置き場の CLI に消させない', async () => {
     const w = world();
     await assign(w.tpm, 't-x7k2', SE);
     expect(roleEnv(requireRole(w.tpm, 't-x7k2'), '/p', '/s', '/r', { PATH: '/usr/bin', HOME: '/h' })).toEqual({

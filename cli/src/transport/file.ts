@@ -61,7 +61,7 @@ export class FileTransport implements Transport {
   setTitle(title: string): void {
     const file = `${DIR}/seats/${fileName(this.self)}.jsonc`;
     const seat = this.state.read<FileSeat>(file);
-    // 起こされていない居場所（TPM 担当）は一覧に載らないので、題を覚える先が無い。
+    // 起こされていない居場所（TPM メンバー）は一覧に載らないので、題を覚える先が無い。
     if (seat !== undefined) this.state.write(file, { ...seat, title });
   }
 

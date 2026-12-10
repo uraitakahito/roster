@@ -1,5 +1,5 @@
-// レビューの頼みと判定の記録（状態の folder の reviews/ に、頼み 1 件 1 file）。課題の担当の roster ask review が頼みと依頼書を（担当を起こし直す時は TPM 担当の
-// roster assign --role staff-engineer も依頼書を）、Staff Engineer 担当の roster report review が判定を足す。どれだけ頼まれ、どう判じられ、どれだけ待ったかを、後から数で言うための物。
+// レビューの頼みと判定の記録（状態の folder の reviews/ に、頼み 1 件 1 file）。課題のメンバーの roster ask review が頼みと依頼書を（メンバーを起こし直す時は TPM メンバーの
+// roster assign --role staff-engineer も依頼書を）、Staff Engineer メンバーの roster report review が判定を足す。どれだけ頼まれ、どう判じられ、どれだけ待ったかを、後から数で言うための物。
 // 台帳と同じく、メッセージの字を持つので、roster を動かす機械の外には写さない。
 import type { Context } from './context.ts';
 
@@ -17,20 +17,20 @@ export type Verdict = keyof typeof VERDICTS;
 export interface Review {
   /** 頼みの番号（project の中の通し）。 */
   n: number
-  /** 課題の Key（頼んだ担当の名簿の Key）。 */
+  /** 課題の Key（頼んだメンバーの名簿の Key）。 */
   key: string
   /** 見る物（置き場のページか PR の URL）。 */
   url: string
   /** 見てほしい所。 */
   focus?: string
-  /** 頼んだ担当の居場所の題。 */
+  /** 頼んだメンバーの居場所の題。 */
   by: string
   askedAt: string
-  /** Staff Engineer 担当に渡した依頼書の URL（roster ask review が、頼みから作って置く）。 */
+  /** Staff Engineer メンバーに渡した依頼書の URL（roster ask review が、頼みから作って置く）。 */
   brief?: string
   /**
-   * 依頼書を渡した担当の起こしの id（その担当の名簿の行の launch。castlist の無い project と前の版の頼みには無い）。【ask-review】は起こした回の受け箱へ届くので、
-   * その担当の今の id と違えば、前の回に渡した頼み（roster review list が見分ける）。
+   * 依頼書を渡したメンバーの起こしの id（そのメンバーの名簿の行の launch。castlist の無い project と前の版の頼みには無い）。【ask-review】は起こした回の受け箱へ届くので、
+   * そのメンバーの今の id と違えば、前の回に渡した頼み（roster review list が見分ける）。
    */
   launch?: string
   /**
@@ -39,7 +39,7 @@ export interface Review {
    */
   ask?: string
   /**
-   * 頼んだ担当の session（`claude.session:<session の id>`。roster ask review が $CLAUDE_CODE_SESSION_ID から書く）。castlist に送るレビューの行の by。
+   * 頼んだメンバーの session（`claude.session:<session の id>`。roster ask review が $CLAUDE_CODE_SESSION_ID から書く）。castlist に送るレビューの行の by。
    * 前の版の頼みと、session の分からない頼みには無い（送る時に、ask の送り手の起こしから castlist に聞く。commands/work.ts）。
    */
   askerSession?: string
@@ -49,27 +49,27 @@ export interface Review {
   /** 判定に添えた一言。 */
   summary?: string
   reviewedAt?: string
-  /** 見る者の役割。repo の担当の頼みは tech-lead（その課題の Tech Lead 担当が見る）。無ければ Staff Engineer 担当（前の版の頼みも）。 */
+  /** 見る者の役割。repo のメンバーの頼みは tech-lead（その課題の Tech Lead メンバーが見る）。無ければ Staff Engineer メンバー（前の版の頼みも）。 */
   reviewer?: 'tech-lead'
-  /** 見る Tech Lead 担当の名簿の Key（reviewer が tech-lead の頼みだけ。頼んだ repo の担当を閉じた後も、誰の頼みの列かを引ける）。 */
+  /** 見る Tech Lead メンバーの名簿の Key（reviewer が tech-lead の頼みだけ。頼んだ repo のメンバーを閉じた後も、誰の頼みの列かを引ける）。 */
   lead?: string
-  /** 課題の担当が、判定を受けずに TPM 担当に上げた時刻（roster ask tpm --review）。 */
+  /** 課題のメンバーが、判定を受けずに TPM メンバーに上げた時刻（roster ask tpm --review）。 */
   escalatedAt?: string
   /** PR の頼みだけ: 頼んだ時の PR の head（gh pr view の headRefOid。読めなければ無い）。 */
   askedHead?: string
-  /** PR の頼みだけ: レビューの担当が見た commit（roster report review が書く。決められなければ無い）。 */
+  /** PR の頼みだけ: レビューのメンバーが見た commit（roster report review が書く。決められなければ無い）。 */
   head?: string
   /** head の出どころ: checkout（頼みより後に roster review checkout で出した head）か asked（判定の時の head が askedHead と同じ）。 */
   headFrom?: 'checkout' | 'asked'
   /** 軽い見方でよい頼み（roster ask review --light。版上げ・CHANGELOG・文書・lock だけの差分）。 */
   light?: boolean
-  /** 「直すべき」を受けずに進めると TPM 担当が決めた時の記録（roster review allow）。 */
+  /** 「直すべき」を受けずに進めると TPM メンバーが決めた時の記録（roster review allow）。 */
   allowed?: Allowed
 }
 
 /** roster review allow の記録。 */
 export interface Allowed {
-  /** 決めた者（役割の無い session の actor の Key。TPM 担当では、Key の代わりの字）。 */
+  /** 決めた者（役割の無い session の actor の Key。TPM メンバーでは、Key の代わりの字）。 */
   by: string
   at: string
   /** 決めたこと。 */
@@ -87,7 +87,7 @@ export function readReviews(ctx: Context): Review[] {
 }
 
 /**
- * 頼みを足す。番号は、今の最大＋1 から、無い番号の file を「在れば失敗」で作って決める（担当が同時に頼んでも同じ番号にならない。台帳と同じ決め方）。
+ * 頼みを足す。番号は、今の最大＋1 から、無い番号の file を「在れば失敗」で作って決める（メンバーが同時に頼んでも同じ番号にならない。台帳と同じ決め方）。
  */
 export function addReview(ctx: Context, ask: Omit<Review, 'n' | 'askedAt'>): Review {
   const askedAt = ctx.now().toISOString();
@@ -110,8 +110,8 @@ export function patchReview(ctx: Context, n: number, fields: Partial<Omit<Review
 export const openReviews = (ctx: Context, key: string): Review[] => readReviews(ctx).filter(r => r.key === key && r.verdict === undefined);
 
 /**
- * その Tech Lead 担当が返していない、repo の担当の頼み（依頼書にした物）。頼みの lead の欄で引くので、頼んだ担当を閉じた後も、
- * Tech Lead 担当を起こし直した後も引ける（【ask-review】は起こした回の受け箱へ届くので、起こし直した担当は受け取らない）。
+ * その Tech Lead メンバーが返していない、repo のメンバーの頼み（依頼書にした物）。頼みの lead の欄で引くので、頼んだメンバーを閉じた後も、
+ * Tech Lead メンバーを起こし直した後も引ける（【ask-review】は起こした回の受け箱へ届くので、起こし直したメンバーは受け取らない）。
  */
 export const leadReviews = (ctx: Context, lead: string): Review[] =>
   readReviews(ctx).filter(r => r.verdict === undefined && r.brief !== undefined && r.reviewer === 'tech-lead' && r.lead === lead);
@@ -162,10 +162,10 @@ export function latestReview(reviews: Review[], key: string): Review | undefined
 /** 判定の短い字（`#12 よい（見た 1a2b3c4）`）。判定がまだなら「判定待ち」。 */
 export function reviewNote(r: Review): string {
   const verdict = r.verdict === undefined ? '判定待ち' : VERDICTS[r.verdict];
-  return `#${r.n} ${verdict}${r.head === undefined ? '' : `（見た ${r.head.slice(0, 7)}）`}${r.allowed === undefined ? '' : '・TPM 担当が進めると決めた'}`;
+  return `#${r.n} ${verdict}${r.head === undefined ? '' : `（見た ${r.head.slice(0, 7)}）`}${r.allowed === undefined ? '' : '・TPM メンバーが進めると決めた'}`;
 }
 
-/** レビューの担当が出した PR の head（見た commit の元）。by は書いた担当の Key。 */
+/** レビューのメンバーが出した PR の head（見た commit の元）。by は書いたメンバーの Key。 */
 export interface SeatHead {
   head: string
   at: string
@@ -178,15 +178,15 @@ export interface SeatHead {
  */
 const headFile = (key: string, pull: string): string => `review-heads/${key}/${encodeURIComponent(pull)}.jsonc`;
 
-/** その課題のレビューの場所で、レビューの担当が出した PR の head（無ければ undefined）。 */
+/** その課題のレビューの場所で、レビューのメンバーが出した PR の head（無ければ undefined）。 */
 export function readHead(ctx: Context, key: string, url: string): SeatHead | undefined {
   const pull = pullKey(url);
   return pull === undefined ? undefined : ctx.state.read<SeatHead>(headFile(key, pull));
 }
 
 /**
- * レビューの担当が出した PR の head と時刻と、書いた担当の Key を書く。呼ぶのは、Staff Engineer 担当の roster review checkout と、
- * roster ask review が担当を起こす時の checkout だけ（課題の担当が出した head は、Staff Engineer 担当が見た commit にしない）。
+ * レビューのメンバーが出した PR の head と時刻と、書いたメンバーの Key を書く。呼ぶのは、Staff Engineer メンバーの roster review checkout と、
+ * roster ask review がメンバーを起こす時の checkout だけ（課題のメンバーが出した head は、Staff Engineer メンバーが見た commit にしない）。
  */
 export function recordHead(ctx: Context, key: string, url: string, head: string, by: string): void {
   const pull = pullKey(url);
@@ -212,7 +212,7 @@ function targetName(url: string): string {
 }
 
 /**
- * Staff Engineer 担当の題に入れる見る物（target）と、題の下の説明（description）を、依頼書にした頼みから作る。
+ * Staff Engineer メンバーの題に入れる見る物（target）と、題の下の説明（description）を、依頼書にした頼みから作る。
  * 頼みが 2 つ以上なら、番号の新しい頼みに `+<残りの数>` を付ける。説明は新しい頼みの見てほしい所（無ければ付けない）。
  */
 export function reviewLabel(asks: Review[]): { target: string, description?: string } {

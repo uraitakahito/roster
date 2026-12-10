@@ -67,7 +67,7 @@ function quietly(what: string, write: () => void): void {
  * - 初めて読み飛ばした folder は、guard.jsonl に 1 行残す。
  * - 控えの名は project の folder からの整えた path（web・./web・web/ は同じ）。folders の欄を消すと、控えも消す（後で書き直した時に、前の控えで止めない）。
  * - 控えは変わった時だけ書く。状態の folder がまだ無い時は何もしない（状態の folder を作らない）。
- * 並べて動く担当が同時に書けば、行が 2 つになる・控えの read から 1 つが抜けることがある。抜けた間にその folder の設定が消えると、
+ * 並べて動くメンバーが同時に書けば、行が 2 つになる・控えの read から 1 つが抜けることがある。抜けた間にその folder の設定が消えると、
  * 止めずに読み飛ばす（守りが開く側の揺れ）が、次の命令で合うので、間は短い。
  */
 export function settleConfigFolders(config: Pick<RolesConfig, 'folders' | 'skipped' | 'sources'>, state: State, env: NodeJS.ProcessEnv, now: Date = new Date()): void {

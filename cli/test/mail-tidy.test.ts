@@ -1,4 +1,4 @@
-// TPM 担当の側の片付け（渡せない・期限切れ・担当を閉じる・名簿に無い取り口）と、roster inbox の NATS の形の試験。
+// TPM メンバーの側の片付け（渡せない・期限切れ・メンバーを閉じる・名簿に無い取り口）と、roster inbox の NATS の形の試験。
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
@@ -20,7 +20,7 @@ const stateOf = (w: { store: { messages: Map<string, { id: string, state: string
 };
 
 describe('渡し直しの上限を超えた物（T2）', () => {
-  test('TPM 担当の送る命令が、引いて「渡せない」と記録し、置き場に写し、結果に 1 通につき 1 度だけ出す', async () => {
+  test('TPM メンバーの送る命令が、引いて「渡せない」と記録し、置き場に写し、結果に 1 通につき 1 度だけ出す', async () => {
     const w = await natsWorld();
     claim(w, w.se, 200);
     await notify(w.tpm, 't-x7k2', { text: '渡せなくなる物' });
@@ -46,17 +46,17 @@ describe('渡し直しの上限を超えた物（T2）', () => {
     await expect(dismiss(w.tpm, 't-x7k2', { handover: false })).rejects.toThrow(/--- 届かないまま終わった（渡せない・期限切れ。/);
   });
 
-  test('担当の命令は片付けない。配りの口が応えなくても、片付けは呼んだ命令を止めない（送る命令は、置けないので止まる）', async () => {
+  test('メンバーの命令は片付けない。配りの口が応えなくても、片付けは呼んだ命令を止めない（送る命令は、置けないので止まる）', async () => {
     const w = await natsWorld();
     expect(await tidyMail(w.se, { sweep: true })).toEqual([]);
     expect(await tidyMail(down(w.tpm), { sweep: true })).toEqual([]);
     await expect(notify(down(w.tpm), 't-x7k2', { text: '置けない物' })).rejects.toThrow(/^メッセージキューが応えません。送っていません/);
-    expect((await hello(down(w.tpm), TPM)).some(l => l.startsWith('TPM 担当の宛先'))).toBe(true);
+    expect((await hello(down(w.tpm), TPM)).some(l => l.startsWith('TPM メンバーの宛先'))).toBe(true);
   });
 });
 
 describe('届かないまま期限で消えた物（T3）', () => {
-  test('TPM 担当が名乗る時に「期限切れ」と記録し、置き場に写し、1 度だけ出す。届いた物・まだ残っている物は数えない', async () => {
+  test('TPM メンバーが名乗る時に「期限切れ」と記録し、置き場に写し、1 度だけ出す。届いた物・まだ残っている物は数えない', async () => {
     const w = await natsWorld();
     claim(w, w.se, 200);
     await notify(w.tpm, 't-x7k2', { text: '届く物' });
@@ -109,8 +109,8 @@ describe('届かないまま期限で消えた物（T3）', () => {
   });
 });
 
-describe('担当を閉じる時・名簿に無い取り口（N1）', () => {
-  test('roster close は、その受け手の取り口と残りを消し、残っていた物を「期限切れ（担当を閉じた）」と記録して写す', async () => {
+describe('メンバーを閉じる時・名簿に無い取り口（N1）', () => {
+  test('roster close は、その受け手の取り口と残りを消し、残っていた物を「期限切れ（メンバーを閉じた）」と記録して写す', async () => {
     const w = await natsWorld();
     claim(w, w.se, 200);
     await notify(w.tpm, 't-x7k2', { text: '閉じる前に届かなかった物' });
@@ -118,7 +118,7 @@ describe('担当を閉じる時・名簿に無い取り口（N1）', () => {
     await (await w.se.mailroom()).counts('t-x7k2');
     expect(w.office.consumers.has('t-x7k2')).toBe(true);
     const out = await close(w.tpm, 't-x7k2');
-    expect(out.filter(l => l.startsWith('期限切れ'))).toEqual([`期限切れ（担当を閉じた）: 【notify】Technical Program Manager → t-x7k2（2026-11-20T12:00:00.000Z に送った。id ${id}。届かないまま、受け手の取り口を片付けた。要る中身なら、送り直す）`]);
+    expect(out.filter(l => l.startsWith('期限切れ'))).toEqual([`期限切れ（メンバーを閉じた）: 【notify】Technical Program Manager → t-x7k2（2026-11-20T12:00:00.000Z に送った。id ${id}。届かないまま、受け手の取り口を片付けた。要る中身なら、送り直す）`]);
     expect(w.office.work).toEqual([]);
     expect(w.office.consumers.has('t-x7k2')).toBe(false);
     expect(readClaim(w.tpm, 't-x7k2')).toBeUndefined();
@@ -127,16 +127,16 @@ describe('担当を閉じる時・名簿に無い取り口（N1）', () => {
     expect(stateOf(w, id)).toEqual(['expired', 'closed']);
   });
 
-  test('担当の交代（dismiss --handover）の後の close では、残りを消さない。配りの口が応えなくても、close は済む', async () => {
+  test('メンバーの交代（dismiss --handover）の後の close では、残りを消さない。配りの口が応えなくても、close は済む', async () => {
     const w = await natsWorld();
     await reportDone(w.se, { kind: 'result', summary: '済んだ', remaining: 'なし', decisions: 'なし', points: [] });
-    // TPM 担当は渡す hook を持たない（名乗っていない）ので、送る前の検査が【done】を見せて 1 度止まる。打ち直しで送る。
+    // TPM メンバーは渡す hook を持たない（名乗っていない）ので、送る前の検査が【done】を見せて 1 度止まる。打ち直しで送る。
     await expect(dismiss(w.tpm, 't-x7k2', { handover: true })).rejects.toThrow(/まだ読んでいないメッセージが 1 件/);
     await dismiss(w.tpm, 't-x7k2', { handover: true });
     claim(w, w.se, 200);
-    await notify(w.tpm, 't-x7k2', { text: '次の担当が継ぐ物' });
+    await notify(w.tpm, 't-x7k2', { text: '次のメンバーが継ぐ物' });
     expect((await close(w.tpm, 't-x7k2')).some(l => l.startsWith('期限切れ'))).toBe(false);
-    // 【dismiss】と、その後の【notify】（どちらも、次の担当が継ぐ）。
+    // 【dismiss】と、その後の【notify】（どちらも、次のメンバーが継ぐ）。
     expect(left(w, 't-x7k2')).toHaveLength(2);
 
     const v = await natsWorld();
@@ -145,31 +145,31 @@ describe('担当を閉じる時・名簿に無い取り口（N1）', () => {
     expect(out.some(l => l.startsWith('メッセージキューが応えないので、t-x7k2 の取り口を片付けられなかった'))).toBe(true);
   });
 
-  test('TPM 担当が名乗る時に、名簿に無い受け手の取り口を掃く（名簿の受け手・名乗りが効いている受け手・自分は残す）', async () => {
+  test('TPM メンバーが名乗る時に、名簿に無い受け手の取り口を掃く（名簿の受け手・名乗りが効いている受け手・自分は残す）', async () => {
     const w = await natsWorld();
     claim(w, w.se, 200);
     claim(w, w.tpm, 100);
     const room = await w.tpm.mailroom();
     for (const name of ['t-x7k2', 'tpm', 't-gone__L0']) await room.counts(name);
-    await room.put({ id: 'ghost-1', from: 'Technical Program Manager', to: 't-gone__L0', text: '【notify】前の担当宛て' });
+    await room.put({ id: 'ghost-1', from: 'Technical Program Manager', to: 't-gone__L0', text: '【notify】前のメンバー宛て' });
     const out = await hello(w.tpm, TPM);
     expect(out.filter(l => /取り口|期限切れ/.test(l))).toEqual([
-      '期限切れ（担当を閉じた）: 【notify】Technical Program Manager → t-gone__L0（2026-11-20T12:00:00.000Z に送った。id ghost-1。届かないまま、受け手の取り口を片付けた。要る中身なら、送り直す）',
+      '期限切れ（メンバーを閉じた）: 【notify】Technical Program Manager → t-gone__L0（2026-11-20T12:00:00.000Z に送った。id ghost-1。届かないまま、受け手の取り口を片付けた。要る中身なら、送り直す）',
       '名簿に無い受け手の取り口を片付けた: t-gone__L0（残っていた物 1 通）',
     ]);
     expect([...w.office.consumers].sort()).toEqual(['t-x7k2', 'tpm']);
   });
 });
 
-describe('起こし直した TPM 担当', () => {
-  test('前の TPM 担当宛てで届いていなかった物を受け取る。名乗る時に、自分の取り口は掃かない', async () => {
+describe('起こし直した TPM メンバー', () => {
+  test('前の TPM メンバー宛てで届いていなかった物を受け取る。名乗る時に、自分の取り口は掃かない', async () => {
     const w = await natsWorld();
     const first = { ...w.tpm, env: { ...w.tpm.env, ROSTER_LAUNCH: 'L1' } };
     claim(w, first, 100);
-    await askTpm(w.se, { text: '前の TPM 担当に送った相談', waitingFor: '案' });
+    await askTpm(w.se, { text: '前の TPM メンバーに送った相談', waitingFor: '案' });
     expect(left(w, 'tpm')).toHaveLength(1);
     await (await first.mailroom()).counts('tpm');
-    // 前の session が落ち、起こした回の違う TPM 担当が起きた。
+    // 前の session が落ち、起こした回の違う TPM メンバーが起きた。
     w.procs.alive.delete(100);
     const second = { ...w.role('t-x7k2', 'file:tpm'), env: { ...w.tpm.env, ROSTER_LAUNCH: 'L2' } };
     const out = await hello(second, TPM);
@@ -177,9 +177,9 @@ describe('起こし直した TPM 担当', () => {
     expect(w.office.consumers.has('tpm')).toBe(true);
     expect(left(w, 'tpm')).toHaveLength(1);
     claim(w, second, 300);
-    expect(await mailPrompt(second, '{}')).toContain('【ask-tpm】前の TPM 担当に送った相談');
+    expect(await mailPrompt(second, '{}')).toContain('【ask-tpm】前の TPM メンバーに送った相談');
     expect(left(w, 'tpm')).toEqual([]);
-    // 前の TPM 担当に宛てた物への返事も、今の TPM 担当の名乗りで道が決まる（担当 → TPM 担当は NATS）。
+    // 前の TPM メンバーに宛てた物への返事も、今の TPM メンバーの名乗りで道が決まる（メンバー → TPM メンバーは NATS）。
     await askTpm(w.se, { text: '次の相談', waitingFor: '案' });
     expect(left(w, 'tpm').map(s => s.text)).toEqual(['【ask-tpm】次の相談']);
   });
@@ -228,7 +228,7 @@ describe('roster mail left（NATS に残っている物を見る）', () => {
       't-x7k2: 2 通',
       `- 【notify】Technical Program Manager（2026-11-20T12:00:00.000Z に置いた。id ${ids[0]}）`,
       `- 【notify】Technical Program Manager（2026-11-20T12:01:00.000Z に置いた。id ${ids[1]}）`,
-      '中身は、受け手の担当の roster inbox か、送った記録（log.jsonl）の同じ id の行で読む',
+      '中身は、受け手のメンバーの roster inbox か、送った記録（log.jsonl）の同じ id の行で読む',
     ];
     expect(await mailLeft(w.tpm)).toEqual(expected);
     expect(w.office.work.map(i => i.deliveries)).toEqual([0, 0]);
@@ -237,10 +237,10 @@ describe('roster mail left（NATS に残っている物を見る）', () => {
     expect(await mailLeft(w.tpm)).toEqual(expected);
   });
 
-  test('NATS が応えなければ、そう出す。担当からは打てない', async () => {
+  test('NATS が応えなければ、そう出す。メンバーからは打てない', async () => {
     const w = await natsWorld();
     expect(await mailLeft(down(w.tpm))).toEqual([expect.stringMatching(/^メッセージキューが応えません（.*）。残りは分かりません$/) as string]);
-    await expect(mailLeft(w.se)).rejects.toThrow(/roster mail left は TPM 担当の命令です/);
+    await expect(mailLeft(w.se)).rejects.toThrow(/roster mail left は TPM メンバーの命令です/);
   });
 });
 
@@ -266,7 +266,7 @@ describe('送った記録の抜け（置いた直後に、送る命令が落ち�
     return JSON.parse(gone) as Sent;
   };
 
-  test('TPM 担当が名乗る時に、置いた物が持つ行から足し、結果に 1 度だけ出す（足した行は、元の行と同じ。recovered の印が付く）', async () => {
+  test('TPM メンバーが名乗る時に、置いた物が持つ行から足し、結果に 1 度だけ出す（足した行は、元の行と同じ。recovered の印が付く）', async () => {
     const w = await natsWorld();
     claim(w, w.se, 200);
     await askTpm(w.se, { text: '置いた直後に落ちた送り', waitingFor: '答え' });
@@ -290,7 +290,7 @@ describe('送った記録の抜け（置いた直後に、送る命令が落ち�
     await reportDone(w.se, { kind: 'result', summary: '済んだ', remaining: 'なし', decisions: 'なし', points: [] });
     await handed(w.tpm);
     w.pass(1000);
-    // 続きの【brief】を送り、その行が送った記録から抜けた事にする（置いた直後に落ちた）。担当は受け取り、【done】を返す。
+    // 続きの【brief】を送り、その行が送った記録から抜けた事にする（置いた直後に落ちた）。メンバーは受け取り、【done】を返す。
     await assign(w.tpm, 't-x7k2', { role: 'software-engineer', title: '計画と実装', brief: BRIEF, wait: 0 });
     const id = left(w, 't-x7k2')[0]?.id ?? '';
     const gone = drop(w, id);

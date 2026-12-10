@@ -1,4 +1,4 @@
-// roster reply-language check: TPM 担当の Stop の hook（guard.ts の guardSettings が、TPM 担当にだけ付ける）。
+// roster reply-language check: TPM メンバーの Stop の hook（guard.ts の guardSettings が、TPM メンバーにだけ付ける）。
 // 最後の返事の字を数え、英語なら 1 回だけ日本語で書き直させる（監査 audit-2 の R13・t-jen6 の plan-2 の PR 2）。
 // hook なので、どの誤りでも何も返さずに 0 で終わる（program.ts）。返事の字そのものは、どこにも書かない。
 import type { Context } from '../context.ts';
@@ -53,7 +53,7 @@ function markFile(id: string): string {
 
 /** 書き直しを頼む文。 */
 export function rewriteReason(share: number): string {
-  return `直前の返事は英語でした（仮名と漢字が字の ${Math.floor(share * 100)}%）。TPM 担当の画面への返事は日本語で書く決まりです。同じ中身を日本語で書き直してください（新しい手は打たない）。命令・file の名・原文の写しは元のまま。`;
+  return `直前の返事は英語でした（仮名と漢字が字の ${Math.floor(share * 100)}%）。TPM メンバーの画面への返事は日本語で書く決まりです。同じ中身を日本語で書き直してください（新しい手は打たない）。命令・file の名・原文の写しは元のまま。`;
 }
 
 /**

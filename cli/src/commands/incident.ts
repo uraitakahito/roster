@@ -1,7 +1,7 @@
 // roster incident …: 台帳（思わぬ出来事の記録）を書く・見直す・扱いを決める・追いかける。
-// 書く（add）のは TPM 担当（担当と Auditor は roster report incident。messages.ts）。見直す・追いかけるのは TPM 担当と Auditor。
-// 種類のある件（出来事）を「調べない」「済み」にできるのは Auditor だけ（TPM 担当の誤りの件を、TPM 担当が自分で決めないため）。
-// 種類の無い件（「残り」と「PM の手」）は、TPM 担当も決められる。
+// 書く（add）のは TPM メンバー（メンバーと Auditor は roster report incident。messages.ts）。見直す・追いかけるのは TPM メンバーと Auditor。
+// 種類のある件（出来事）を「調べない」「済み」にできるのは Auditor だけ（TPM メンバーの誤りの件を、TPM メンバーが自分で決めないため）。
+// 種類の無い件（「残り」と「PM の手」）は、TPM メンバーも決められる。
 import type { Command } from 'commander';
 import { createContext, type Context } from '../context.ts';
 import { actor } from '../evidence.ts';
@@ -14,13 +14,13 @@ import { roleOf } from './infra.ts';
 import { DEFAULT_MINUTES, incidentTimeline } from './timeline.ts';
 import { envOf } from '../env.ts';
 
-/** 台帳に roster incident add で書くのは TPM 担当だけ（担当と Auditor は【incident】で書く）。 */
-const requireAdder = (ctx: Context): void => requireTpmSide(ctx, 'roster incident add', 'roster incident add で書くのは TPM 担当です。担当は roster report incident "<起きた事実>" --type <種類> で書いてください');
+/** 台帳に roster incident add で書くのは TPM メンバーだけ（メンバーと Auditor は【incident】で書く）。 */
+const requireAdder = (ctx: Context): void => requireTpmSide(ctx, 'roster incident add', 'roster incident add で書くのは TPM メンバーです。メンバーは roster report incident "<起きた事実>" --type <種類> で書いてください');
 
-/** 台帳を見直す・扱いを決める・追いかけるのは、TPM 担当と Auditor（ほかの担当は書くだけ）。 */
+/** 台帳を見直す・扱いを決める・追いかけるのは、TPM メンバーと Auditor（ほかのメンバーは書くだけ）。 */
 function requireLedgerSide(ctx: Context): void {
   if (envOf(ctx.env, 'KEY') && roleOf(ctx.env) !== 'auditor') {
-    throw new TpmError('台帳を見直す・扱いを決めるのは TPM 担当と Auditor です。担当は roster report incident "<起きた事実>" --type <種類> で書いてください');
+    throw new TpmError('台帳を見直す・扱いを決めるのは TPM メンバーと Auditor です。メンバーは roster report incident "<起きた事実>" --type <種類> で書いてください');
   }
 }
 
@@ -39,7 +39,7 @@ export interface AddOptions {
   severe: boolean
 }
 
-/** TPM 担当が、気づいた出来事を台帳に書く。tag があれば、同じ tag の前の件数を返す。 */
+/** TPM メンバーが、気づいた出来事を台帳に書く。tag があれば、同じ tag の前の件数を返す。 */
 export function incidentAdd(ctx: Context, key: string, options: AddOptions): string[] {
   requireAdder(ctx);
   assertKey(key);
@@ -144,7 +144,7 @@ export function incidentClose(ctx: Context, numbers: string[], options: { pr?: s
 export interface FollowOptions {
   /** ほかの project の件も見る（Auditor は、付けなくてもみなを見る）。 */
   allProjects?: boolean
-  /** 「TPM 担当の決め」に出す件を、この時より後に決めた物に絞る（前の監査の日。Date が読める字）。 */
+  /** 「TPM メンバーの決め」に出す件を、この時より後に決めた物に絞る（前の監査の日。Date が読める字）。 */
   since?: string
   json?: boolean
 }
@@ -165,7 +165,7 @@ export interface Follow {
   recurred: { tag: string, closed: number[], after: number[] }[]
   /** 古い残り: 未決の「残り」と「PM の手」（古い順）。 */
   remaining: Incident[]
-  /** TPM 担当の決め: TPM 担当が調べない・済みにした件。 */
+  /** TPM メンバーの決め: TPM メンバーが調べない・済みにした件。 */
   decided: Incident[]
 }
 
@@ -203,13 +203,13 @@ export function follow(ctx: Context, since?: string, allProjects = false): Follo
     assigned: all.filter(i => i.status === 'assigned').map(incident => ({ incident, to: incident.to ?? '' })),
     recurred,
     remaining: all.filter(i => i.status === 'open' && i.type === undefined),
-    // 誰が決めたかの欄が無い件は、Auditor ができる前に TPM 担当が決めた物。
+    // 誰が決めたかの欄が無い件は、Auditor ができる前に TPM メンバーが決めた物。
     decided: all.filter(i => (i.status === 'dropped' || i.status === 'closed') && (i.decidedBy?.role ?? 'tpm') === 'tpm' && (after === undefined || Date.parse(i.decidedAt ?? '') > after)),
   };
 }
 
 /**
- * 追いかけの一覧を出す（読むだけ）: 振ったまま止まった件・済みの後に同じ tag が起きた件・古い「残り」・TPM 担当が調べない・済みにした件。
+ * 追いかけの一覧を出す（読むだけ）: 振ったまま止まった件・済みの後に同じ tag が起きた件・古い「残り」・TPM メンバーが調べない・済みにした件。
  * 定期の監査の「追いかける」段で Auditor が読む。
  */
 export function incidentFollow(ctx: Context, options: FollowOptions = {}): string[] {
@@ -227,7 +227,7 @@ export function incidentFollow(ctx: Context, options: FollowOptions = {}): strin
     ...section('振ったまま', f.assigned.map(a => `${incidentLine(a.incident, projectName(ctx))}（${age(a.incident.decidedAt ?? a.incident.at, now)}前に振った。振り先: ${whereabouts(at(a.incident.project), a.to, logOf(a.incident.project))}）`)),
     ...section('済みの後の再発（tag）', f.recurred.map(r => `${r.tag}: 済み ${r.closed.length} 件（${r.closed.map(n => `#${n}`).join('・')}）の後に ${r.after.length} 件（${r.after.map(n => `#${n}`).join('・')}）`)),
     ...section('古い残り（未決の「残り」と「PM の手」。古い順）', f.remaining.map(i => `${incidentLine(i, projectName(ctx))}（${age(i.at, now)}）`)),
-    ...section(`TPM 担当の決め（調べない・済み${options.since === undefined ? '' : `。${options.since} より後`}）`, f.decided.map(i => `${incidentLine(i, projectName(ctx))}（決めた: ${stamp(i.decidedAt ?? i.at)}）`)),
+    ...section(`TPM メンバーの決め（調べない・済み${options.since === undefined ? '' : `。${options.since} より後`}）`, f.decided.map(i => `${incidentLine(i, projectName(ctx))}（決めた: ${stamp(i.decidedAt ?? i.at)}）`)),
   ];
 }
 
@@ -236,8 +236,8 @@ const collect = (value: string, all: string[]): string[] => [...all, value];
 /** `roster incident` の命令を命令の木に足す。 */
 export function registerIncident(program: Command, print: (lines: string[]) => void): void {
   const types = Object.keys(INCIDENT_TYPES).join('・');
-  const incident = program.command('incident').description('台帳（思わぬ出来事の記録）を書く・見直す・扱いを決める・追いかける（TPM 担当と Auditor。ほかの担当は roster report incident で書く）');
-  incident.command('add <key> <text>').description('TPM 担当が、気づいた出来事（起きた事実）を台帳に書く')
+  const incident = program.command('incident').description('台帳（思わぬ出来事の記録）を書く・見直す・扱いを決める・追いかける（TPM メンバーと Auditor。ほかのメンバーは roster report incident で書く）');
+  incident.command('add <key> <text>').description('TPM メンバーが、気づいた出来事（起きた事実）を台帳に書く')
     .requiredOption('--type <種類>', types)
     .option('--tag <tag>', '同じ種の出来事を数える印（繰り返せる。後から roster incident tag で付けられる）', collect, [] as string[])
     .option('--msg <id>', '引き金になったメッセージの id')
@@ -254,7 +254,7 @@ export function registerIncident(program: Command, print: (lines: string[]) => v
   incident.command('assign <n...>').description('調べを振った（振り先の課題の Key を結ぶ）')
     .option('--to <Key>', '振り先の課題の Key')
     .action((n: string[], options: { to?: string }) => print(incidentAssign(createContext(), n, options)));
-  incident.command('drop <n...>').description('調べないと決めた（出来事は Auditor だけ。「残り」と「PM の手」は TPM 担当も）')
+  incident.command('drop <n...>').description('調べないと決めた（出来事は Auditor だけ。「残り」と「PM の手」は TPM メンバーも）')
     .option('--why <訳>', '調べない訳')
     .action((n: string[], options: { why?: string }) => print(incidentDrop(createContext(), n, options)));
   incident.command('close <n...>').description('改善が済んだ（直した PR・教訓・訳のどれかを結ぶ。出来事は Auditor だけ）')
@@ -262,8 +262,8 @@ export function registerIncident(program: Command, print: (lines: string[]) => v
     .option('--lesson <教訓>', '改善を入れた教訓（file と一言）')
     .option('--why <訳>', 'PR も教訓も無く済んだ訳')
     .action((n: string[], options: { pr?: string, lesson?: string, why?: string }) => print(incidentClose(createContext(), n, options)));
-  incident.command('follow').description('追いかけの一覧を出す: 振ったまま止まった件・済みの後に同じ tag が起きた件・古い「残り」・TPM 担当が調べない・済みにした件')
-    .option('--since <日付>', '「TPM 担当の決め」を、この時より後に決めた件に絞る（前の監査の日）')
+  incident.command('follow').description('追いかけの一覧を出す: 振ったまま止まった件・済みの後に同じ tag が起きた件・古い「残り」・TPM メンバーが調べない・済みにした件')
+    .option('--since <日付>', '「TPM メンバーの決め」を、この時より後に決めた件に絞る（前の監査の日）')
     .option('--all-projects', 'ほかの project の件も見る（Auditor は、付けなくてもみな）')
     .option('--json', '一覧を JSON で出す')
     .action((options: FollowOptions) => print(incidentFollow(createContext(), options)));

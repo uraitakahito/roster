@@ -1,4 +1,4 @@
-// 打つ前に止める守り（roster guard）への足しの試験（設定の messages が nats の担当だけ）。
+// 打つ前に止める守り（roster guard）への足しの試験（設定の messages が nats のメンバーだけ）。
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -47,21 +47,21 @@ describe('subagent の中からの送る命令', () => {
   test('subagent（agent_id がある）の中からの送る命令を止める。ほかの命令は通す', async () => {
     const w = await natsWorld();
     const stopped = await guard(w.se, bash(SEND, { agent_id: 'agent-1', agent_type: 'general-purpose' }));
-    expect(stopped).toEqual({ allow: false, reason: expect.stringMatching(/^送る命令（.*）は、subagent でなく担当が打ちます/) as string });
+    expect(stopped).toEqual({ allow: false, reason: expect.stringMatching(/^送る命令（.*）は、subagent でなくメンバーが打ちます/) as string });
     expect(w.se.state.lines<{ command: string }>('guard.jsonl').at(-1)?.command).toBe(SEND);
     expect(await guard(w.se, bash('roster page put /tmp/a.html --kind result', { agent_id: 'agent-1' }))).toMatchObject({ allow: false });
     expect(await guard(w.se, bash('roster page path http://127.0.0.1:8801/x', { agent_id: 'agent-1' }))).toEqual({ allow: true });
     expect(await guard(w.se, bash(SEND))).toEqual({ allow: true });
   });
 
-  test('設定に messages を書いていない担当でも、同じく止める', async () => {
+  test('設定に messages を書いていないメンバーでも、同じく止める', async () => {
     const w = await natsWorld({});
     expect(await guard(w.se, bash(SEND, { agent_id: 'agent-1' }))).toMatchObject({ allow: false });
   });
 });
 
 describe('同じ返答の中で渡した物がある時', () => {
-  /** 担当が名乗り、会話の記録が lines 行の時に、hook が 1 通渡した世界。 */
+  /** メンバーが名乗り、会話の記録が lines 行の時に、hook が 1 通渡した世界。 */
   const delivered = async (file: string) => {
     const w = await natsWorld();
     claim(w, w.se, 200);

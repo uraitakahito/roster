@@ -1,8 +1,8 @@
 // roster setup: 新しい機械で、Product Manager が 1 度打つ準備の命令（t-85wv の plan-4）。
 // container system・DNS の domain box・castlist・NATS・artifact-shelf・pagetray・callboard の、無い物だけを順に作り、最後に callboard の入口で名でつながるかを確かめる。
 // 管理者の権限で動く道を狭くする決め（plan-4 の要 #0〜#6）:
-//   #0 打つのは TPM 担当を起こす project の folder（config.jsonc と castlist の設定が無ければ、何も作らずに断る）。
-//   #1 打てるのは Product Manager の端末だけ（Claude Code の中・担当・端末でない時は、ここで断る。guard も止める: guard.ts の setupCall）。
+//   #0 打つのは TPM メンバーを起こす project の folder（config.jsonc と castlist の設定が無ければ、何も作らずに断る）。
+//   #1 打てるのは Product Manager の端末だけ（Claude Code の中・メンバー・端末でない時は、ここで断る。guard も止める: guard.ts の setupCall）。
 //   #2 sudo は `sudo container system dns create box` の固定の 1 行だけ。box が無い時だけ、shell を通さず端末をそのまま渡して打つ（パスワードは sudo が聞く）。
 //   #3 作る・起こすだけ。止める・消す・作り直す・版を上げるはしない。前の名の container も「在る」と読む。
 //   #4 先に一覧を見せ、[y/N]（既定は N）で聞く。
@@ -11,7 +11,7 @@
 //      手続き（roster infra run）の外の道。打った 1 行を infra.jsonl に、via: setup を付けて残す。
 // 段 8 は、project の設定が集めた infra の宣言のうち start を持つ環境（hexascope・authzdesk・four-keys など）を、止まっていれば起こすだけ（作らない・版を上げない）。
 //   起こすのは、guard の守りの内の名だけ（touched で見る）で、段 3〜7 と前の環境の名は除く。version を宣言した環境は、repo の release の tag と比べた注だけを出す。
-// --check は見るだけ（読むだけの命令しか打たない）。担当からも打てる。
+// --check は見るだけ（読むだけの命令しか打たない）。メンバーからも打てる。
 import { spawnSync } from 'node:child_process';
 import { existsSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
@@ -161,17 +161,17 @@ function infraRecords(ctx: Pick<Context, 'state'>): Array<InfraRecord & { words:
 }
 
 /**
- * 止まっている container の注（t-5x4n）: この project の infra.jsonl で、その container を名指した最後の起こす・止める手が止める手（container stop・kill）なら、止めた時刻と担当を添える。
+ * 止まっている container の注（t-5x4n）: この project の infra.jsonl で、その container を名指した最後の起こす・止める手が止める手（container stop・kill）なら、止めた時刻とメンバーを添える。
  * 記録が無い・最後が起こす手なら、手入れで止めた物ではないので注を出さない（PC の再起動の後などに、みなに注が付いて、まとめて起こすのをためらわせないため）。
- * 読むのはこの project の状態の folder の記録だけ（ほかの project の担当が止めた物には付かない。docs の運用に書いた。review-1 の指摘 4）。
+ * 読むのはこの project の状態の folder の記録だけ（ほかの project のメンバーが止めた物には付かない。docs の運用に書いた。review-1 の指摘 4）。
  */
 export function stoppedNote(ctx: Pick<Context, 'state'>, name: string): string | undefined {
   const last = infraRecords(ctx)
     .filter(l => l.status === 0 && basename(l.words[0] ?? '') === 'container' && LIFECYCLE.has(l.words[1] ?? '') && l.words.slice(2).includes(name))
     .at(-1);
   if (last === undefined || !STOPS.has(last.words[1] ?? '')) return undefined;
-  const who = last.role !== undefined && Object.hasOwn(ROLES, last.role) ? `${ROLES[last.role as keyof typeof ROLES].label} 担当` : 'Product Manager か TPM 担当';
-  return `${shortTime(last.at)} に ${who}が止めた（手入れかもしれない。TPM 担当に聞いてから起こすのがよい）`;
+  const who = last.role !== undefined && Object.hasOwn(ROLES, last.role) ? `${ROLES[last.role as keyof typeof ROLES].label} メンバー` : 'Product Manager か TPM メンバー';
+  return `${shortTime(last.at)} に ${who}が止めた（手入れかもしれない。TPM メンバーに聞いてから起こすのがよい）`;
 }
 
 const exec = (ctx: Pick<Context, 'exec'>, args: string[]) => ctx.exec('container', args);
@@ -308,7 +308,7 @@ function unsplit(ctx: Pick<Context, 'exec'>): string | undefined {
   if (old.kind !== 'ok') return undefined;
   const major = /:v(\d+)\./.exec(old.value.reference)?.[1];
   if (major === undefined || Number(major) >= 3) return undefined;
-  return `${name} が ${old.value.reference}（ページと file も持つ 2.x。8801・8800 を使う）で在るので、artifact-shelf.box を作っても口が重なって起きない。この機械は、まだ置き場を分けていない。先に artifact-shelf の docs の「pagetray の DB から移る」と pagetray の docs の「3.0.0 に上げる」のとおりに分けてから（DevOps Engineer 担当）、もう 1 度 roster setup を打ってください`;
+  return `${name} が ${old.value.reference}（ページと file も持つ 2.x。8801・8800 を使う）で在るので、artifact-shelf.box を作っても口が重なって起きない。この機械は、まだ置き場を分けていない。先に artifact-shelf の docs の「pagetray の DB から移る」と pagetray の docs の「3.0.0 に上げる」のとおりに分けてから（DevOps Engineer メンバー）、もう 1 度 roster setup を打ってください`;
 }
 
 /** roster の repo が git の worktree か（.git が file）。 */
@@ -499,9 +499,9 @@ function survey(ctx: Context, url: string): { rows: Row[], deferred: boolean, le
     return `この container は ${found} の名でつなぐが、今は前の名 ${legacy.get(found)} で動かしている（前の名は DNS で引けない）ので、作ってもつながらない。先に運用の「版を上げる」で ${legacy.get(found)} を ${found} の名で起こし直してから、もう 1 度 roster setup を打ってください`;
   };
   const services: Service[] = [
-    { title: '3. castlist（アクターの台帳）', name: CASTLIST_CONTAINER, legacy: LEGACY_CASTLIST_CONTAINER, volume: CASTLIST_VOLUME, pinned: 'castlist', run: () => runs.castlist, base: url },
+    { title: '3. castlist（セッションの台帳）', name: CASTLIST_CONTAINER, legacy: LEGACY_CASTLIST_CONTAINER, volume: CASTLIST_VOLUME, pinned: 'castlist', run: () => runs.castlist, base: url },
     {
-      title: '4. NATS（担当どうしのメッセージ）',
+      title: '4. NATS（メンバーどうしのメッセージ）',
       name: 'roster-nats',
       volume: 'roster-nats-data',
       pinned: 'nats',
@@ -643,7 +643,7 @@ function requireProject(ctx: Context): string {
   const config = join(ctx.project, '.claude', 'roles', 'config.jsonc');
   const url = castlistUrl(ctx);
   if (!existsSync(config) || url === undefined) {
-    throw new TpmError(`roster setup は、TPM 担当を起こす project の folder（.claude/roles/config.jsonc に castlist の設定がある folder）で打ちます。今の folder（${ctx.project}）は、${existsSync(config) ? 'castlist の設定がありません' : '.claude/roles/config.jsonc がありません'}。何も作っていません`);
+    throw new TpmError(`roster setup は、TPM メンバーを起こす project の folder（.claude/roles/config.jsonc に castlist の設定がある folder）で打ちます。今の folder（${ctx.project}）は、${existsSync(config) ? 'castlist の設定がありません' : '.claude/roles/config.jsonc がありません'}。何も作っていません`);
   }
   return url;
 }
@@ -656,7 +656,7 @@ function setupHint(ctx: Pick<Context, 'root' | 'project'>, seen: { held: boolean
     `作る・起こす物があります。上の「${ACTION_HEAD}」の行は 1 つずつ打たなくてよい: Product Manager がこの folder（${ctx.project}）で次の 1 行を 1 度打てば、[y/N] 1 つで順に打ちます`,
     `    ${shellQuote(join(ctx.root, 'cli', 'bin', 'roster'))} setup`,
     // y は注の付いた物も一緒に起こす（選んで残す道は無い。review-1 の指摘 2）。
-    ...(seen.held ? ['「注: … が止めた」の付いた物も、y で一緒に起こします。先に TPM 担当に聞いてから打ってください'] : []),
+    ...(seen.held ? ['「注: … が止めた」の付いた物も、y で一緒に起こします。先に TPM メンバーに聞いてから打ってください'] : []),
     // setup は版を上げない（review-1 の指摘 1）。
     ...(seen.upgrades ? ['上の「版を上げる手順」は、この 1 行では打ちません（手順の「打つ人」が打つ）'] : []),
   ];
@@ -665,8 +665,8 @@ function setupHint(ctx: Pick<Context, 'root' | 'project'>, seen: { held: boolean
 /** #1: Product Manager の端末か。 */
 function requirePmTerminal(ctx: Context, deps: SetupDeps): void {
   const tail = '。roster setup は、Product Manager が自分の terminal で打ちます（見るだけなら roster setup --check）。何も作っていません';
-  if (ctx.env.CLAUDECODE !== undefined && ctx.env.CLAUDECODE !== '') throw new TpmError(`Claude Code の中からは打てません（TPM 担当も担当も）${tail}`);
-  if (envOf(ctx.env, 'KEY') !== undefined || envOf(ctx.env, 'ROLE') !== undefined) throw new TpmError(`担当からは打てません${tail}`);
+  if (ctx.env.CLAUDECODE !== undefined && ctx.env.CLAUDECODE !== '') throw new TpmError(`Claude Code の中からは打てません（TPM メンバーもメンバーも）${tail}`);
+  if (envOf(ctx.env, 'KEY') !== undefined || envOf(ctx.env, 'ROLE') !== undefined) throw new TpmError(`メンバーからは打てません${tail}`);
   if (!deps.isTty()) throw new TpmError(`標準入力が端末でない時は打てません${tail}`);
 }
 
@@ -727,7 +727,7 @@ export async function setup(ctx: Context, options: { check: boolean }, deps: Set
     if (blocked !== undefined) return { lines: ['上の「止まる」の行の前まで打ちました。「止まる」を直してから、もう 1 度 roster setup を打ってください'], status: 1 };
     if (!deferred) {
       const v = await verify(ctx, deps, url, legacy, declared);
-      return { lines: [...v.lines, v.ok ? '準備ができました。TPM 担当を起こせます（roster start）' : '確かめが通りません。上の「通らない」を見てください', ...absentNote(rows)], status: v.ok ? 0 : 1 };
+      return { lines: [...v.lines, v.ok ? '準備ができました。TPM メンバーを起こせます（roster start）' : '確かめが通りません。上の「通らない」を見てください', ...absentNote(rows)], status: v.ok ? 0 : 1 };
     }
     // container system を起こした: 2〜8 を見て、もう 1 度聞く。
   }

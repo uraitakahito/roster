@@ -23,7 +23,7 @@ const add = (w: World, key: string, text: string, more: Partial<Parameters<typeo
   incidentAdd(w.tpm, key, { text, type: 'efficiency', tags: [], severe: false, ...more });
 
 describe('台帳に書く', () => {
-  test('TPM 担当: roster incident add。tag があれば、同じ tag の前の件を返す', async () => {
+  test('TPM メンバー: roster incident add。tag があれば、同じ tag の前の件を返す', async () => {
     const w = await started();
     expect(add(w, 't-8zuk', 'gh api の書き込みが断られた', { tags: ['権限'] })).toEqual(['台帳に書いた: #1 効率性 t-8zuk 11-20 12:00「gh api の書き込みが断られた」 tag: 権限', '権限: 初めて']);
     add(w, 't-3m36', 'acli でコンポーネントを付けられない', { tags: ['権限'] });
@@ -47,7 +47,7 @@ describe('台帳に書く', () => {
     expect(readIncidents(w.tpm)).toEqual([]);
   });
 
-  test('担当: roster report incident は台帳に書き、【incident】を送る。課題管理には書かない', async () => {
+  test('メンバー: roster report incident は台帳に書き、【incident】を送る。課題管理には書かない', async () => {
     const w = await started({ tracker: 'github' }, 'gh-12');
     const comments = w.calls.filter(c => c.args[1] === 'comment').length;
     expect(await reportIncident(w.se, { text: 'merge が断られたのに【merged】を送った', type: 'reliability', tags: [], severe: false })).toEqual([
@@ -70,9 +70,9 @@ describe('台帳に書く', () => {
     await done('なし');
     await done('なし（提案まで。repo は変えていない）');
     expect(readIncidents(w.tpm)).toEqual([]);
-    expect(await done('本体の checkout が main より古い')).toContain('台帳に入れた（TPM 担当が、振るか捨てるかを決める）: #1');
+    expect(await done('本体の checkout が main より古い')).toContain('台帳に入れた（TPM メンバーが、振るか捨てるかを決める）: #1');
     await dismiss(w.tpm, 't-x7k2', { handover: false });
-    expect(await reportEnd(w.se, { prs: [], removed: [], left: '古い image が 1 つ残っている' })).toContain('台帳の #1（【done】の残り）に寄せた（TPM 担当が、振るか捨てるかを決める）');
+    expect(await reportEnd(w.se, { prs: [], removed: [], left: '古い image が 1 つ残っている' })).toContain('台帳の #1（【done】の残り）に寄せた（TPM メンバーが、振るか捨てるかを決める）');
     expect(readIncidents(w.tpm).map(i => [i.source, i.type, i.text])).toEqual([
       ['remaining', undefined, '【done】の残り: 本体の checkout が main より古い ／ 【end】の残り: 古い image が 1 つ残っている'],
     ]);
@@ -80,7 +80,7 @@ describe('台帳に書く', () => {
     const v = await started();
     await reportDone(v.se, { kind: 'result', summary: 's', remaining: 'なし', decisions: 'なし', points: [] });
     await dismiss(v.tpm, 't-x7k2', { handover: false });
-    expect(await reportEnd(v.se, { prs: [], removed: [], left: '古い image が 1 つ残っている' })).toContain('台帳に入れた（TPM 担当が、振るか捨てるかを決める）: #1');
+    expect(await reportEnd(v.se, { prs: [], removed: [], left: '古い image が 1 つ残っている' })).toContain('台帳に入れた（TPM メンバーが、振るか捨てるかを決める）: #1');
     expect(readIncidents(v.tpm).map(i => i.text)).toEqual(['【end】の残り: 古い image が 1 つ残っている']);
   });
 
@@ -92,7 +92,7 @@ describe('台帳に書く', () => {
     await done('proposal-3 は古い版');
     await dismiss(w.tpm, 't-x7k2', { handover: false });
     // 中身が【done】の「残り」と同じなら、足さない
-    expect(await reportEnd(w.se, { prs: [], removed: [], left: 'proposal-3 は古い版' })).toContain('台帳の #3（【done】の残り）に寄せた（TPM 担当が、振るか捨てるかを決める）');
+    expect(await reportEnd(w.se, { prs: [], removed: [], left: 'proposal-3 は古い版' })).toContain('台帳の #3（【done】の残り）に寄せた（TPM メンバーが、振るか捨てるかを決める）');
     expect(readIncidents(w.tpm).map(i => i.text)).toEqual([
       'merge の前に main が動いた',
       '【done】の残り: 古い image が 1 つ残っている',
@@ -108,7 +108,7 @@ describe('台帳に書く', () => {
     await done('proposal-3 は古い版');
     addIncident(w.tpm, { key: 't-other', source: 'remaining', text: '【done】の残り: ほかの課題の残り' });
     await dismiss(w.tpm, 't-x7k2', { handover: false });
-    expect(await reportEnd(w.se, { prs: [], removed: [], left: 'proposal-3 は古い版。置いたままのページ: brief-2' })).toContain('台帳の #2（【done】の残り）に寄せた（TPM 担当が、振るか捨てるかを決める）');
+    expect(await reportEnd(w.se, { prs: [], removed: [], left: 'proposal-3 は古い版。置いたままのページ: brief-2' })).toContain('台帳の #2（【done】の残り）に寄せた（TPM メンバーが、振るか捨てるかを決める）');
     expect(readIncidents(w.tpm).map(i => [i.n, i.status, i.text])).toEqual([
       [1, 'dropped', '【done】の残り: 古い image が 1 つ残っている'],
       [2, 'open', '【done】の残り: proposal-3 は古い版 ／ 【end】の残り: proposal-3 は古い版。置いたままのページ: brief-2'],
@@ -142,7 +142,7 @@ describe('台帳に書く', () => {
     wait(w.tpm, 'pm', '最初の監査（Audit の居場所で /audit）', { hand: true });
     expect(readIncidents(w.tpm).map(i => i.text)).toEqual(['/tpm の呼び直しと最初の監査 ／ 打ち直し: 最初の監査（Audit の居場所で /audit）']);
     // 間に別の wait を挟んだら、新しい頼み
-    wait(w.tpm, 'work', '答えを担当に送る');
+    wait(w.tpm, 'work', '答えをメンバーに送る');
     wait(w.tpm, 'pm', 'GitHub の画面で設定を替える', { hand: true });
     // 前の件を決めた後の --hand も、新しい頼み
     incidentDrop(w.tpm, ['2'], { why: '済んだ' });
@@ -152,7 +152,7 @@ describe('台帳に書く', () => {
 
   test('同時に書いても、同じ番号にならない（在る番号は飛ばす）', async () => {
     const w = await started();
-    // 別の担当が、番号を数えた後・書く前に #1 を作った、という順を作る。
+    // 別のメンバーが、番号を数えた後・書く前に #1 を作った、という順を作る。
     ledger(w.tpm).write('incidents/1.jsonc', { n: 1, project: projectName(w.tpm), tags: [], status: 'open' });
     const dir = ledgerDir(w.tpm);
     const read = (state: State, folder: string): string[] => existsSync(join(state.dir, folder)) ? readdirSync(join(state.dir, folder)).filter(f => f.endsWith('.jsonc')).map(f => f.slice(0, -'.jsonc'.length)).sort() : [];
@@ -208,7 +208,7 @@ describe('台帳を見直す・扱いを決める', () => {
     ]);
   });
 
-  test('出来事（種類のある件）を「調べない」「済み」にできるのは Auditor だけ。「残り」と「PM の手」は TPM 担当も決められる', async () => {
+  test('出来事（種類のある件）を「調べない」「済み」にできるのは Auditor だけ。「残り」と「PM の手」は TPM メンバーも決められる', async () => {
     const w = await ledger();
     await reportDone(w.se, { kind: 'result', summary: 's', remaining: '古い image が残っている', decisions: 'なし', points: [] });
     expect(() => incidentDrop(w.tpm, ['1'], { why: '1 度きり' })).toThrow('出来事（種類のある件）を「調べない」にできるのは Auditor だけです: #1。どれも書き替えていません');
@@ -216,7 +216,7 @@ describe('台帳を見直す・扱いを決める', () => {
     // 出来事が 1 つでも混じっていれば、「残り」も書き替えない。
     expect(() => incidentDrop(w.tpm, ['4', '1', '5'], { why: 'x' })).toThrow(/Auditor だけです: #1。/);
     expect(readIncidents(w.tpm).every(i => i.status === 'open')).toBe(true);
-    // tag と振り先は、TPM 担当も付けられる（通った改善を課題にして振った時）。
+    // tag と振り先は、TPM メンバーも付けられる（通った改善を課題にして振った時）。
     incidentTag(w.tpm, '1', ['権限']);
     incidentAssign(w.tpm, ['1'], { to: 't-k4wd' });
     incidentDrop(w.tpm, ['4'], { why: 'Product Manager が見送った' });
@@ -243,7 +243,7 @@ describe('台帳を見直す・扱いを決める', () => {
     expect(readIncidents(w.tpm).every(i => i.status === 'open')).toBe(true);
   });
 
-  test('担当は、見直す・扱いを決める命令を打てない（書くのは roster report incident）', async () => {
+  test('メンバーは、見直す・扱いを決める命令を打てない（書くのは roster report incident）', async () => {
     const w = await ledger();
     for (const run of [
       () => incidentReview(w.se),
@@ -252,8 +252,8 @@ describe('台帳を見直す・扱いを決める', () => {
       () => incidentDrop(w.se, ['1'], { why: 'x' }),
       () => incidentClose(w.se, ['1'], { why: 'x' }),
       () => incidentFollow(w.se),
-    ]) expect(run).toThrow(/TPM 担当と Auditor です。担当は roster report incident/);
-    expect(() => incidentAdd(w.se, 't-x7k2', { text: 'x', type: 'safety', tags: [], severe: false })).toThrow(/roster incident add で書くのは TPM 担当です。担当は roster report incident/);
+    ]) expect(run).toThrow(/TPM メンバーと Auditor です。メンバーは roster report incident/);
+    expect(() => incidentAdd(w.se, 't-x7k2', { text: 'x', type: 'safety', tags: [], severe: false })).toThrow(/roster incident add で書くのは TPM メンバーです。メンバーは roster report incident/);
     expect(readIncidents(w.tpm).every(i => i.status === 'open')).toBe(true);
   });
 
@@ -272,8 +272,8 @@ describe('台帳を見直す・扱いを決める', () => {
       ['assigned', { by: 'audit', role: 'auditor' }],
       ['dropped', { by: 'tpm', role: 'tpm' }],
     ]);
-    // 書くのは、ほかの担当と同じく roster report incident。
-    expect(() => incidentAdd(auditor, 'audit', { text: 'x', type: 'safety', tags: [], severe: false })).toThrow(/roster incident add で書くのは TPM 担当です/);
+    // 書くのは、ほかのメンバーと同じく roster report incident。
+    expect(() => incidentAdd(auditor, 'audit', { text: 'x', type: 'safety', tags: [], severe: false })).toThrow(/roster incident add で書くのは TPM メンバーです/);
   });
 
   test('未決の件があれば、名簿の終わりに 1 行出す', async () => {
@@ -289,7 +289,7 @@ describe('追いかけの一覧（roster incident follow）', () => {
     w.tpm.now = () => new Date(iso);
   };
 
-  test('振ったまま・済みの後の再発・古い残り・TPM 担当の決め、を出す', async () => {
+  test('振ったまま・済みの後の再発・古い残り・TPM メンバーの決め、を出す', async () => {
     const w = await started();
     at(w, '2026-11-20T12:00:00.000Z');
     add(w, 't-8zuk', '権限 1', { tags: ['権限'] });
@@ -299,11 +299,11 @@ describe('追いかけの一覧（roster incident follow）', () => {
     w.se.now = w.tpm.now;
     await reportDone(w.se, { kind: 'result', summary: 's', remaining: '本体の checkout が main より古い', decisions: 'なし', points: [] });
     at(w, '2026-11-21T00:00:00.000Z');
-    // 振り先の 1 つは名簿に居ない担当、もう 1 つは動いていて【done】を返した担当。
+    // 振り先の 1 つは名簿に居ないメンバー、もう 1 つは動いていて【done】を返したメンバー。
     incidentAssign(w.tpm, ['1'], { to: 't-k4wd' });
     add(w, 't-x7k2', '振る件', { type: 'safety' });
     incidentAssign(w.tpm, ['6'], { to: 't-x7k2' });
-    // #2 は、誰が決めたかの欄ができる前に TPM 担当が済みにした件（欄が無い）。#3 は Auditor が済みにした件。
+    // #2 は、誰が決めたかの欄ができる前に TPM メンバーが済みにした件（欄が無い）。#3 は Auditor が済みにした件。
     ledger(w.tpm).write('incidents/2.jsonc', { ...readIncidents(w.tpm)[1], status: 'closed', pr: 'https://github.com/o/r/pull/9', decidedAt: '2026-11-21T00:00:00.000Z' });
     incidentClose({ ...auditorOf(w), now: w.tpm.now }, ['3'], { pr: 'https://github.com/o/r/pull/9' });
     incidentDrop(w.tpm, ['4'], { why: '1 度きり' });
@@ -318,13 +318,13 @@ describe('追いかけの一覧（roster incident follow）', () => {
       '- 行き違い: 済み 2 件（#2・#3）の後に 1 件（#7）',
       '古い残り（未決の「残り」と「PM の手」。古い順）: 1 件',
       '- #5 残り t-x7k2 11-20 12:00「【done】の残り: 本体の checkout が main より古い」（3 日）',
-      'TPM 担当の決め（調べない・済み）: 2 件',
+      'TPM メンバーの決め（調べない・済み）: 2 件',
       '- #2 信頼性 AI-22 11-20 12:00「行き違い 1」 tag: 行き違い 済み: https://github.com/o/r/pull/9（決めた: 11-21 00:00）',
       '- #4 PM の手 tpm 11-20 12:00「Jira の画面」 tag: pm-hand 調べない: 1 度きり（決めた: 11-21 00:00）',
     ]);
-    // --since より後に決めた件だけ。Auditor が決めた件は「TPM 担当の決め」に出ない。
+    // --since より後に決めた件だけ。Auditor が決めた件は「TPM メンバーの決め」に出ない。
     incidentDrop(auditorOf(w), ['7'], { why: '訂正済み' });
-    expect(incidentFollow(w.tpm, { since: '2026-11-21' }).at(-1)).toBe('TPM 担当の決め（調べない・済み。2026-11-21 より後）: 無い');
+    expect(incidentFollow(w.tpm, { since: '2026-11-21' }).at(-1)).toBe('TPM メンバーの決め（調べない・済み。2026-11-21 より後）: 無い');
     expect(incidentFollow(w.tpm, { since: '2026-11-20' }).filter(l => l.startsWith('- #')).slice(-2).map(l => l.slice(2, 4))).toEqual(['#2', '#4']);
     expect(() => incidentFollow(w.tpm, { since: 'きのう' })).toThrow(/--since は日付/);
     const json = JSON.parse(incidentFollow(w.tpm, { json: true })[0] ?? '') as { assigned: unknown[], recurred: { tag: string }[], remaining: unknown[], decided: unknown[] };
@@ -335,7 +335,7 @@ describe('追いかけの一覧（roster incident follow）', () => {
   test('何も無ければ、段ごとに「無い」と出す。扱いは変えない', async () => {
     const w = await started();
     add(w, 't-8zuk', '権限 1', { tags: ['権限'] });
-    expect(incidentFollow(w.tpm)).toEqual(['振ったまま: 無い', '済みの後の再発（tag）: 無い', '古い残り（未決の「残り」と「PM の手」。古い順）: 無い', 'TPM 担当の決め（調べない・済み）: 無い']);
+    expect(incidentFollow(w.tpm)).toEqual(['振ったまま: 無い', '済みの後の再発（tag）: 無い', '古い残り（未決の「残り」と「PM の手」。古い順）: 無い', 'TPM メンバーの決め（調べない・済み）: 無い']);
     expect(readIncidents(w.tpm).map(i => i.status)).toEqual(['open']);
   });
 });

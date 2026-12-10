@@ -85,12 +85,12 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
   const print = (lines: string[]): void => console.log(lines.join('\n'));
   const program = new Command()
     .name('roster')
-    .description('担当（Claude Code）のあいだの決まりを受け持つ: 担当を起こす・メッセージを送る・課題に記録する・共有の環境を守る')
+    .description('メンバー（Claude Code）のあいだの決まりを受け持つ: メンバーを起こす・メッセージを送る・課題に記録する・共有の環境を守る')
     .exitOverride((err: CommanderError) => {
       process.exit(err.exitCode === 0 ? 0 : EXIT_USAGE);
     });
 
-  program.command('start [folder]').description('その端末で TPM 担当の Claude Code を起こす（--print か、端末でない時は、起こす 1 行を出すだけ。castlist を設定していれば、起きているかを先に見る）')
+  program.command('start [folder]').description('その端末で TPM メンバーの Claude Code を起こす（--print か、端末でない時は、起こす 1 行を出すだけ。castlist を設定していれば、起きているかを先に見る）')
     .option('-v, --verbose', '読んだ config・追加の skill セット・skill セットごとの skill を stderr に出す')
     .option('--print', '起こさずに、起こす 1 行を stdout に出す（別の terminal で打つ・中身を見る時）')
     .action(async (folder: string | undefined, options: { verbose?: boolean, print?: boolean }) => {
@@ -100,7 +100,7 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
       if (options.verbose) {
         for (const line of explain({ given: folder, dir, root, configFiles: sources.map(s => s.file), skillSets })) process.stderr.write(`roster: ${line}\n`);
       }
-      // 担当の居場所の中で打っても、その担当の project と状態の folder を受け継がない（設定と状態は、渡した folder の物）。
+      // メンバーの居場所の中で打っても、そのメンバーの project と状態の folder を受け継がない（設定と状態は、渡した folder の物）。
       const ctx = createContext(withEnv(process.env, { PROJECT: dir, STATE: undefined }), dir);
       const { warnings, alert, infra, mcp, line } = await startTpm(ctx);
       // castlist と infra を設定していない警告と、MCP につながらない警告は、Product Manager の terminal で目立つよう強める（起こすのは止めない）。
@@ -117,11 +117,11 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
       }
       // 警告があれば、claude の画面が押し流す前に読めるよう 1 度待つ。
       if (shown.length > 0 && !await confirmLaunch()) {
-        process.stderr.write('roster: TPM 担当は起こしていません\n');
+        process.stderr.write('roster: TPM メンバーは起こしていません\n');
         process.exit(130);
       }
       const settings = resolveSettings('tpm', { env: ctx.env });
-      process.stderr.write(`roster: TPM 担当を起こします（${dir}・model ${settings.model}・effort ${settings.effort}）。起こさずに 1 行だけを出すなら roster start --print\n`);
+      process.stderr.write(`roster: TPM メンバーを起こします（${dir}・model ${settings.model}・effort ${settings.effort}）。起こさずに 1 行だけを出すなら roster start --print\n`);
       // 起こすのは cli/bin/roster（sh）: 打った shell の環境のまま、この 1 行を動かす（start-launch.ts）。
       handOver(fd, line);
     });
@@ -129,57 +129,57 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
   program.command('roles').description('名簿を、動いている居場所と突き合わせて出す').action(async () => print(await roles(createContext())));
   program.command('key').description('課題管理の課題が無い課題の Key（t- と 4 文字）を、使われていない物から作って出す')
     .action(() => console.log(newKey(createContext())));
-  program.command('assign <key>').description('課題を担当に振る（動いていれば【brief】を送る。いなければ起こし、名乗るまで待つ）')
+  program.command('assign <key>').description('課題をメンバーに振る（動いていれば【brief】を送る。いなければ起こし、名乗るまで待つ）')
     .requiredOption('--role <role>', ROLE_NAMES.join('・'))
     .option('--title <短い題>', '居場所の題に付ける短い題')
     .option('--brief <URL>', '依頼書の URL')
     .option('--issue <課題>', '課題管理の課題の Key')
-    .option('--cwd <folder>', '担当を起こす folder（既定は project）')
-    .option('--model <model>', '担当の model（既定は config.jsonc の担当の欄・$ROSTER_MODEL・担当の既定の順）')
-    .option('--effort <effort>', '担当の effort（既定は config.jsonc の担当の欄・$ROSTER_EFFORT・担当の既定の順）')
-    .option('--permission-mode <mode>', '担当の permission mode（既定は config.jsonc の担当の欄・$ROSTER_PERMISSION_MODE・担当の既定の順）')
-    .option('--compact-window <トークン数>', '担当の自動の圧縮の窓（200000 以上の整数。既定は config.jsonc の担当の欄・$ROSTER_COMPACT_WINDOW の順。どれも無ければ渡さない）')
-    .option('--code-mode', '担当を Code Mode（CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1）で起こす（起こす時だけ効く。付けずに起こし直すと外れる）')
-    .option('--note <一言>', '【brief】に添える一言（担当が動いているとき）')
+    .option('--cwd <folder>', 'メンバーを起こす folder（既定は project）')
+    .option('--model <model>', 'メンバーの model（既定は config.jsonc のメンバーの欄・$ROSTER_MODEL・メンバーの既定の順）')
+    .option('--effort <effort>', 'メンバーの effort（既定は config.jsonc のメンバーの欄・$ROSTER_EFFORT・メンバーの既定の順）')
+    .option('--permission-mode <mode>', 'メンバーの permission mode（既定は config.jsonc のメンバーの欄・$ROSTER_PERMISSION_MODE・メンバーの既定の順）')
+    .option('--compact-window <トークン数>', 'メンバーの自動の圧縮の窓（200000 以上の整数。既定は config.jsonc のメンバーの欄・$ROSTER_COMPACT_WINDOW の順。どれも無ければ渡さない）')
+    .option('--code-mode', 'メンバーを Code Mode（CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1）で起こす（起こす時だけ効く。付けずに起こし直すと外れる）')
+    .option('--note <一言>', '【brief】に添える一言（メンバーが動いているとき）')
     .option('--supersede', '続きの【brief】で、済んでいない前の依頼書を取り消す（本文に「取り消す: …」と載る）')
     .option('--after', '続きの【brief】で、済んでいない前の依頼書を済ませてから、これをさせる（本文に載る）')
-    .option('--no-issue-copy <訳>', '課題（Jira・GitHub の Issue の Key）の写しのページを作らずに振る。訳は担当に届く')
-    .option('--seats <数>', 'Tech Lead 担当が起こしてよい repo の担当の数の上限（--role tech-lead だけ。Product Manager が計画で通した数）')
-    .option('--mcp <名...>', '許した担当にだけ渡す MCP の server（設定の mcp 欄で optIn の物）。名簿に残り、起こし直しでも続く')
-    .option('--no-mcp', '名簿の MCP の許し（--mcp）を外す（用語の直しが済んだ担当を別の課題に移す時）')
-    .option('--wait <秒>', '起こした担当の roster hello を待つ秒（0 なら待たない）', '90')
+    .option('--no-issue-copy <訳>', '課題（Jira・GitHub の Issue の Key）の写しのページを作らずに振る。訳はメンバーに届く')
+    .option('--seats <数>', 'Tech Lead メンバーが起こしてよい repo のメンバーの数の上限（--role tech-lead だけ。Product Manager が計画で通した数）')
+    .option('--mcp <名...>', '許したメンバーにだけ渡す MCP の server（設定の mcp 欄で optIn の物）。名簿に残り、起こし直しでも続く')
+    .option('--no-mcp', '名簿の MCP の許し（--mcp）を外す（用語の直しが済んだメンバーを別の課題に移す時）')
+    .option('--wait <秒>', '起こしたメンバーの roster hello を待つ秒（0 なら待たない）', '90')
     .action(async (key: string, { issueCopy, seats, ...options }: Omit<AssignOptions, 'wait' | 'role' | 'noIssueCopy' | 'seats'> & { wait: string, role: string, issueCopy: true | string, seats?: string }) => {
       if (!(ROLE_NAMES as string[]).includes(options.role)) throw new TpmError(`--role は ${ROLE_NAMES.join('・')} のどれかにしてください`);
       // commander は --no-issue-copy <訳> を issueCopy（既定 true・付けたら訳の字）にする。
       const skip = issueCopy === true ? {} : { noIssueCopy: issueCopy };
       print(await assign(createContext(), key, { ...options, ...skip, ...(seats === undefined ? {} : { seats: Number(seats) }), role: options.role as RoleName, wait: Number(options.wait) }));
     });
-  program.command('close <key>').description('担当の居場所を閉じ、名簿から消す').action(async (key: string) => print(await close(createContext(), key)));
-  const seat = program.command('seat').description('Tech Lead 担当が、自分の課題の repo の担当を起こす・依頼書と知らせを送る・片付けさせる・閉じる');
-  seat.command('add <name>').description('repo の担当（Software Engineer 担当）を起こし、依頼書を渡す（名簿の Key は <課題の Key>.<名>）')
+  program.command('close <key>').description('メンバーの居場所を閉じ、名簿から消す').action(async (key: string) => print(await close(createContext(), key)));
+  const seat = program.command('seat').description('Tech Lead メンバーが、自分の課題の repo のメンバーを起こす・依頼書と知らせを送る・片付けさせる・閉じる');
+  seat.command('add <name>').description('repo のメンバー（Software Engineer メンバー）を起こし、依頼書を渡す（名簿の Key は <課題の Key>.<名>）')
     .requiredOption('--brief <URL>', '依頼書の URL（課題の概要の節が要る）')
-    .option('--cwd <folder>', '担当を起こす folder（受け持つ repo。既定は Tech Lead 担当の folder）')
+    .option('--cwd <folder>', 'メンバーを起こす folder（受け持つ repo。既定は Tech Lead メンバーの folder）')
     .option('--title <短い題>', '居場所の題に付ける短い題')
-    .option('--wait <秒>', '起こした担当の roster hello を待つ秒（0 なら待たない）', '90')
+    .option('--wait <秒>', '起こしたメンバーの roster hello を待つ秒（0 なら待たない）', '90')
     .action(async (name: string, options: { brief: string, cwd?: string, title?: string, wait: string }) => print(await seatAdd(createContext(), name, { ...options, wait: Number(options.wait) })));
-  seat.command('brief <name>').description('【brief】居る repo の担当に、次の依頼書を送る')
+  seat.command('brief <name>').description('【brief】居る repo のメンバーに、次の依頼書を送る')
     .requiredOption('--brief <URL>', '依頼書の URL')
     .option('--note <一言>', '【brief】に添える一言')
     .option('--supersede', '済んでいない前の依頼書を取り消す（本文に「取り消す: …」と載る）')
     .option('--after', '済んでいない前の依頼書を済ませてから、これをさせる（本文に載る）')
     .action(async (name: string, options: { brief: string, note?: string, supersede?: boolean, after?: boolean }) => print(await seatBrief(createContext(), name, options)));
-  seat.command('notify <name> <text>').description('【notify】repo の担当に、知らせ・問いへの答えを送る（返事は要らない）。その担当に、まだ応えていない【ask-lead】が 1 つあれば、それを返事の先にする')
+  seat.command('notify <name> <text>').description('【notify】repo のメンバーに、知らせ・問いへの答えを送る（返事は要らない）。そのメンバーに、まだ応えていない【ask-lead】が 1 つあれば、それを返事の先にする')
     .option('--reply-to <id>', '返事の先のメッセージの id（まだ応えていない問いがいくつもある時に、名指す）')
     .option('--no-reply', '問いへの返事でない（返事の先を付けない）')
     .action(async (name: string, text: string, options: { replyTo?: string, reply: boolean }) => print(await seatNotify(createContext(), name, { text, ...(options.replyTo === undefined ? {} : { replyTo: options.replyTo }), ...(options.reply ? {} : { noReply: true }) })));
-  seat.command('dismiss <name>').description('【dismiss】repo の担当に、片付けの指示を送る（受けた担当は【end】を返す。受けたら roster seat close）')
+  seat.command('dismiss <name>').description('【dismiss】repo のメンバーに、片付けの指示を送る（受けたメンバーは【end】を返す。受けたら roster seat close）')
     .option('--supersede', '済んでいない依頼書・まだ見ていないメッセージを取り消す')
     .action(async (name: string, options: { supersede?: boolean }) => print(await seatDismiss(createContext(), name, options)));
-  seat.command('close <name>').description('片付けの終わった（か、居場所の無い）repo の担当を閉じ、名簿から消す')
+  seat.command('close <name>').description('片付けの終わった（か、居場所の無い）repo のメンバーを閉じ、名簿から消す')
     .action(async (name: string) => print(await seatClose(createContext(), name)));
-  program.command('hello').description('名乗る（TPM 担当は宛先を状態に書いて名簿を出す。担当は受け持ちを返す）')
-    .option('--model <model>', 'TPM 担当の model（既定は roster start が起こす model。$ROSTER_MODEL があればそれ）')
-    .option('--effort <effort>', 'TPM 担当の effort（既定は $CLAUDE_EFFORT、無ければ roster start が起こす effort）')
+  program.command('hello').description('名乗る（TPM メンバーは宛先を状態に書いて名簿を出す。メンバーは受け持ちを返す）')
+    .option('--model <model>', 'TPM メンバーの model（既定は roster start が起こす model。$ROSTER_MODEL があればそれ）')
+    .option('--effort <effort>', 'TPM メンバーの effort（既定は $CLAUDE_EFFORT、無ければ roster start が起こす effort）')
     .action(async (options: { model?: string, effort?: string }) => print(await hello(createContext(), options)));
   program.command('after-compact').description('文脈を圧縮した後に、読み直す skill と決まりの path・受け持ち・返していないレビューの頼み・開いた PR を出す（SessionStart の hook。読むだけで、送らない）')
     .action(() => print(afterCompact()));
@@ -187,7 +187,7 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
   registerMessages(program, print);
   registerReview(program, print);
   registerPr(program, print);
-  program.command('time <key>').description('課題にかかった時間を、状態の移りの記録から分けて出す（担当ごとの作業中・待ちの時間と、どの担当の記録も動かなかった長い空き）')
+  program.command('time <key>').description('課題にかかった時間を、状態の移りの記録から分けて出す（メンバーごとの作業中・待ちの時間と、どのメンバーの記録も動かなかった長い空き）')
     .option('--gap <分>', `長い空きとみなす長さ（分。既定は ${GAP_MINUTES}）`)
     .action((key: string, options: { gap?: string }) => print(time(createContext(), key, options.gap === undefined ? {} : { gapMinutes: Number(options.gap) })));
   const watching = program.command('watch').description('PR の CI・merge の後の main の workflow・tag の push で動いた workflow・GitHub の戻りを、model を使わずに見張る（裏で起こして手を止める。終わると起こされ、終了コードで結果が分かる: 0 通った・10 落ちた・20 まだ（長さを過ぎた）・30 付いていない・1 見張れない）');
@@ -233,7 +233,7 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
   program.command('push').description('repo に宣言した確かめ（push する commit の .claude/roles/config.jsonc の push の欄。branch が一覧を変えていれば、main と分かれた所からの差を出す）をみな流し、みな通った時だけ、確かめた commit を origin の同じ名の branch へ push する（裏で起こして手を止める。終了コード: 0 push した・10 確かめが落ちた・1 断った・2 git fetch か git push が落ちた（fetch なら確かめは流していない））')
     .option('--tag <tag>', 'release の tag を push する（確かめは流さない。tag の commit が origin の既定の branch に在る時だけ）')
     .option('--force-with-lease', 'rebase した branch を、remote が動いていない時だけ上書きする（--force は受けない）')
-    .option('--no-checks <訳>', 'push する commit に確かめの宣言が無い時に、確かめを流さずに push する訳（push する commit に宣言があれば断る。宣言が足される前に切った branch も断る。担当は自分で付けず、roster ask tpm で聞く）')
+    .option('--no-checks <訳>', 'push する commit に確かめの宣言が無い時に、確かめを流さずに push する訳（push する commit に宣言があれば断る。宣言が足される前に切った branch も断る。メンバーは自分で付けず、roster ask tpm で聞く）')
     .action(async (options: { tag?: string, forceWithLease?: boolean, checks?: string | boolean }) => {
       const noChecks = typeof options.checks === 'string' ? options.checks : undefined;
       const ctx = createContext();
@@ -246,20 +246,20 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
   registerIncident(program, print);
   registerAudit(program, print, readStdin);
   program.command('setup').description('新しい機械で、Product Manager が project の folder で 1 度打つ準備（container system・DNS の domain box・castlist・NATS・artifact-shelf・pagetray・callboard の無い物だけを順に作り、名でつながるかを確かめる。sudo は box が無い時の 1 行だけ。終了コード: 0 みな在る・1 止まった・10 --check で作る物がある）')
-    .option('--check', '見るだけ（読むだけの命令しか打たない。担当からも打てる）')
+    .option('--check', '見るだけ（読むだけの命令しか打たない。メンバーからも打てる）')
     .action(async (o: { check?: boolean }) => {
       const r = await setup(createContext(), { check: o.check === true });
       print(r.lines);
       process.exitCode = r.status;
     });
 
-  const mcp = program.command('mcp').description('担当に渡す MCP の server（設定の mcp 欄）');
+  const mcp = program.command('mcp').description('メンバーに渡す MCP の server（設定の mcp 欄）');
   mcp.command('check').description('宣言した MCP の server に、headersHelper の header で initialize を送り、つながるかを見る（読むだけ。終了コード: 0 みなつながる・宣言が無い、1 つながらない物がある）')
-    .option('--with-opt-in', '許した担当にだけ渡す server（optIn）の headersHelper も動かして確かめる（書く利用者で login しうる。担当からは打てない）')
+    .option('--with-opt-in', '許したメンバーにだけ渡す server（optIn）の headersHelper も動かして確かめる（書く利用者で login しうる。メンバーからは打てない）')
     .action(async (o: { withOptIn?: boolean }) => {
       const ctx = createContext();
       const role = roleOf(ctx.env);
-      if (o.withOptIn === true && role !== undefined && role !== 'devops-engineer') throw new TpmError('--with-opt-in は、担当からは打てません（書く側の headersHelper が書く利用者で login するため）。確かめるのは Product Manager か DevOps Engineer 担当');
+      if (o.withOptIn === true && role !== undefined && role !== 'devops-engineer') throw new TpmError('--with-opt-in は、メンバーからは打てません（書く側の headersHelper が書く利用者で login するため）。確かめるのは Product Manager か DevOps Engineer メンバー');
       const held = o.withOptIn === true ? [] : Object.keys(ctx.config.mcp).filter(name => ctx.config.mcp[name]?.optIn === true);
       const probed = Object.fromEntries(Object.entries(ctx.config.mcp).filter(([name]) => !held.includes(name)));
       const r = mcpCheckLines(ctx.config.mcp, await probeAll(probed, ctx.env), held);
@@ -269,11 +269,11 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
 
   const infra = program.command('infra').description('インフラの環境の宣言と承認');
   infra.command('list').description('環境・手続き・承認を出す').action(() => print(infraList(createContext())));
-  infra.command('approve <env>').description('TPM 担当が、Product Manager の承認を時間付きで書く')
+  infra.command('approve <env>').description('TPM メンバーが、Product Manager の承認を時間付きで書く')
     .requiredOption('--minutes <分>', '承認が効く分')
     .option('--note <一言>', '何の承認か')
     .action((name: string, options: { minutes: string, note?: string }) => print(infraApprove(createContext(), name, { ...options, minutes: Number(options.minutes) })));
-  infra.command('revoke <env>').description('TPM 担当が承認を消す').action((name: string) => print(infraRevoke(createContext(), name)));
+  infra.command('revoke <env>').description('TPM メンバーが承認を消す').action((name: string) => print(infraRevoke(createContext(), name)));
   infra.command('run <env> <command...>').description('環境を名指して命令を打ち、記録を残す（roster infra run <env> -- <命令>）')
     .action(async (name: string, command: string[]) => {
       const ctx = createContext();
@@ -291,39 +291,39 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
   const issue = program.command('issue').description('課題管理の課題（Jira・GitHub の Issue）を読む・進行中にする・閉じる');
   issue.command('view <key>').description('課題の題・状態・本文・コメントを出す（課題管理が none の project でも、Key の形で道具を選んで読む）')
     .action((key: string) => print(issueView(createContext(), key)));
-  issue.command('start [keys...]').description('TPM 担当が課題を進行中にする（To Do・未着手の課題だけ。roster assign も、名乗りを受けた時と続きの【brief】の時にする。失敗の打ち直しと揃えに使う）')
-    .option('--active', '名簿で動いている担当（【dismiss】を受けていない）の課題をみな見る')
+  issue.command('start [keys...]').description('TPM メンバーが課題を進行中にする（To Do・未着手の課題だけ。roster assign も、名乗りを受けた時と続きの【brief】の時にする。失敗の打ち直しと揃えに使う）')
+    .option('--active', '名簿で動いているメンバー（【dismiss】を受けていない）の課題をみな見る')
     .option('--dry-run', '状態を読むだけで替えない（替える課題を並べる）')
     .action((keys: string[], options: IssueStartOptions) => print(issueStart(createContext(), keys, options)));
-  issue.command('close <keys...>').description('TPM 担当が課題を済みにする（roster report end も【end】の時にする。【end】に「課題を閉じられなかった」と載った時の打ち直しに使う）')
+  issue.command('close <keys...>').description('TPM メンバーが課題を済みにする（roster report end も【end】の時にする。【end】に「課題を閉じられなかった」と載った時の打ち直しに使う）')
     .action((keys: string[]) => print(issueClose(createContext(), keys)));
 
   const page = program.command('page').description('依頼書と成果のページを、置き場（127.0.0.1 の artifact-shelf）に置く・読む・探す・消す');
   page.command('put <file>').description('ページを置き場に置き、控えを写して URL を出す（置き場が応えなければ置けない）')
     .requiredOption('--kind <種類>', PAGE_KINDS.join('・'))
-    .option('--key <Key>', '課題の Key（担当は $ROSTER_KEY。TPM 担当は要る）')
+    .option('--key <Key>', '課題の Key（メンバーは $ROSTER_KEY。TPM メンバーは要る）')
     .action(async (file: string, options: { kind: string, key?: string }) => print(await pagePut(createContext(), file, options)));
   page.command('path <url>').description('置き場の URL を控えの file の path にする（Read tool で読むため。控えに無ければ置き場から取る）')
     .action(async (url: string) => print(await pagePath(createContext(), url)));
   page.command('list').description('置き場のページを絞って探す（今の project の新しい順）')
     .option('--key <Key>', '課題の Key')
-    .option('--role <役割>', '置いた担当の役割（tpm・software-engineer など。前の置き場から入れた物は unknown）')
-    .option('--workspace <宛先>', '置いた担当の居場所の宛先（workspace:12 など）')
+    .option('--role <役割>', '置いたメンバーの役割（tpm・software-engineer など。前の置き場から入れた物は unknown）')
+    .option('--workspace <宛先>', '置いたメンバーの居場所の宛先（workspace:12 など）')
     .option('--kind <種類>', PAGE_KINDS.join('・'))
     .option('--q <語>', '題と本文を探す')
     .option('--limit <件数>', '出す件数（1000 まで）', '50')
     .option('--oldest', '古い順に出す')
     .option('--all-projects', 'ほかの project のページも出す')
     .option('--reply <状態>', '返事の状態で絞る（waiting は返事待ち、answered は答えた物）')
-    .option('--on <相手>', '--reply で絞る時の待ちの相手（pm＝既定・review はレビューの担当・tpm は TPM 担当）')
+    .option('--on <相手>', '--reply で絞る時の待ちの相手（pm＝既定・review はレビューのメンバー・tpm は TPM メンバー）')
     .option('--json', '記録を JSON で出す')
     .action(async (options: PageListOptions) => print(await pageList(createContext(), options)));
-  page.command('reply <urls...>').description('ページの返事の状態を手で直す（TPM 担当だけ。いつもは roster ask pm と roster answer が書く）')
+  page.command('reply <urls...>').description('ページの返事の状態を手で直す（TPM メンバーだけ。いつもは roster ask pm と roster answer が書く）')
     .option('--waiting', '返事待ちにする（既定は Product Manager の返事待ち）')
     .option('--answered', '答えたにする')
-    .option('--on <相手>', '待ちの相手（pm＝既定・review はレビューの担当・tpm は TPM 担当。上げた件が決まったら --answered --on tpm）')
+    .option('--on <相手>', '待ちの相手（pm＝既定・review はレビューのメンバー・tpm は TPM メンバー。上げた件が決まったら --answered --on tpm）')
     .action(async (urls: string[], options: { waiting?: boolean, answered?: boolean, on?: string }) => print(await pageReply(createContext(), urls, options)));
-  page.command('delete [urls...]').description('ページを置き場と控えから消す（TPM 担当だけ。戻せない。一覧を見せ、--yes で消す）')
+  page.command('delete [urls...]').description('ページを置き場と控えから消す（TPM メンバーだけ。戻せない。一覧を見せ、--yes で消す）')
     .option('--key <key>', 'この Key のページをみな消す')
     .option('--project <name>', 'この project（状態の folder の名）のページを消す。--key が無ければ project のページをみな消す（既定は今の project）')
     .option('--yes', '一覧を見せるだけでなく、本当に消す')
@@ -337,19 +337,19 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
     .option('--name <語.拡張子>', '置き場での名（無ければ元の file の名から作る）')
     .option('--reviewed', '画像・PDF の中身を Read tool で見て、秘密が写っていないと確かめた')
     .option('--allow-secret', '秘密の形に当たる字の file を、わかった上で上げる（記録に残る）')
-    .option('--key <Key>', '課題の Key（担当は $ROSTER_KEY。TPM 担当は要る）')
+    .option('--key <Key>', '課題の Key（メンバーは $ROSTER_KEY。TPM メンバーは要る）')
     .action(async (path: string, options: FilePutOptions) => print(await filePut(createContext(), path, options)));
   file.command('path <url>').description('置き場の file の URL を控えの file の path にする（Read tool で読むため。控えに無ければ置き場から取る）')
     .action(async (url: string) => print(await filePath(createContext(), url)));
   file.command('list').description('置き場の file を絞って探す（今の project の新しい順）')
     .option('--key <Key>', '課題の Key')
-    .option('--role <役割>', '上げた担当の役割')
+    .option('--role <役割>', '上げたメンバーの役割')
     .option('--q <語>', '名（<語>.<拡張子>）を探す')
     .option('--limit <件数>', '出す件数（1000 まで）', '50')
     .option('--all-projects', 'ほかの project の file も出す')
     .option('--json', '記録を JSON で出す')
     .action(async (options: FileListOptions) => print(await fileList(createContext(), options)));
-  file.command('delete <urls...>').description('file を置き場と控えから消す（TPM 担当だけ。戻せない。消す物と参照しているページを見せ、--yes で消す）')
+  file.command('delete <urls...>').description('file を置き場と控えから消す（TPM メンバーだけ。戻せない。消す物と参照しているページを見せ、--yes で消す）')
     .option('--yes', '一覧を見せるだけでなく、本当に消す')
     .action(async (urls: string[], options: { yes?: boolean }) => print(await fileDelete(createContext(), urls, options)));
 
@@ -411,7 +411,7 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
     });
   chrome.command('start [args...]').description('裏で起こし、pid・CDP の URL・profile・log を出す（roster chrome start -- <Chrome の引数>）。止めるのは roster chrome stop <pid>')
     .option(...bin).option(...headed).option(...profile)
-    .option('--port <n>', 'CDP の口（既定は 0 で Chrome が選ぶ。TPM 担当が口の帯を分けた時は、帯の中を書く）')
+    .option('--port <n>', 'CDP の口（既定は 0 で Chrome が選ぶ。TPM メンバーが口の帯を分けた時は、帯の中を書く）')
     .action(async (args: string[], o: { bin?: string, headed?: boolean, profile?: string, port?: string }) => print(await chromeStart(createContext(), args, chromeOptions(o))));
   chrome.command('list').description('自分の Key が roster chrome start で起こし、まだ動いている Chrome')
     .action(() => print(chromeList(createContext())));
@@ -436,14 +436,14 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
       process.stderr.write(`roster guard: ${verdict.reason}\n`);
       process.exit(2);
     });
-  const returned = program.command('returned').description('届け違い（前の版の記録）: 返った物の全文を読む（show）。check は、前の版が起こした担当の hook が呼ぶ（何もしない）');
-  // 前の版が起こした担当の settings に、この hook が書いてある。命令を消すと、その担当の session の始まりで hook が誤りを出すので、残す（何もせず・何も出さず、0 で終わる）。
-  returned.command('check').description('前の版が起こした担当の hook が呼ぶ。何もしない').action(() => undefined);
-  returned.command('show').description('返った物（前の版の【returned】の id）の宛先と全文を、送った記録から出す（TPM 担当。読むだけ）').argument('<id>', 'メッセージの id（頭の数字だけでもよい）')
+  const returned = program.command('returned').description('届け違い（前の版の記録）: 返った物の全文を読む（show）。check は、前の版が起こしたメンバーの hook が呼ぶ（何もしない）');
+  // 前の版が起こしたメンバーの settings に、この hook が書いてある。命令を消すと、そのメンバーの session の始まりで hook が誤りを出すので、残す（何もせず・何も出さず、0 で終わる）。
+  returned.command('check').description('前の版が起こしたメンバーの hook が呼ぶ。何もしない').action(() => undefined);
+  returned.command('show').description('返った物（前の版の【returned】の id）の宛先と全文を、送った記録から出す（TPM メンバー。読むだけ）').argument('<id>', 'メッセージの id（頭の数字だけでもよい）')
     .action((id: string) => print(showReturned(createContext(), id)));
-  // 返事の言葉を数える hook の命令（TPM 担当の Stop にだけ付く。guard.ts の guardSettings）。どの誤りでも何も返さずに 0 で終わる。
-  const replyLanguage = program.command('reply-language').description('TPM 担当の返事の言葉を数える hook の命令（Claude Code の hook が呼ぶ。人は打たない）');
-  replyLanguage.command('check').description('（TPM 担当の Stop の hook が呼ぶ）最後の返事の仮名と漢字の割合を数え、2 割より少なければ 1 回だけ日本語で書き直させる')
+  // 返事の言葉を数える hook の命令（TPM メンバーの Stop にだけ付く。guard.ts の guardSettings）。どの誤りでも何も返さずに 0 で終わる。
+  const replyLanguage = program.command('reply-language').description('TPM メンバーの返事の言葉を数える hook の命令（Claude Code の hook が呼ぶ。人は打たない）');
+  replyLanguage.command('check').description('（TPM メンバーの Stop の hook が呼ぶ）最後の返事の仮名と漢字の割合を数え、2 割より少なければ 1 回だけ日本語で書き直させる')
     .action(() => {
       try {
         const out = replyLanguageCheck(createContext(), readStdin());
@@ -453,7 +453,7 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
         process.stderr.write(`roster reply-language check: ${(e as Error).message}\n`);
       }
     });
-  // メッセージを NATS で渡す hook の命令（どの担当にも付く。guard.ts の guardSettings）。
+  // メッセージを NATS で渡す hook の命令（どのメンバーにも付く。guard.ts の guardSettings）。
   // hook なので、どんな誤りでも何も出さずに 0 で終わる（Claude Code の作業を止めない）。
   const quiet = (name: string, run: () => void | Promise<void>) => async (): Promise<void> => {
     try {
@@ -520,7 +520,7 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
       if (text !== undefined) await new Promise<void>(resolve => void process.stderr.write(`${text}\n`, () => resolve()));
       process.exit(text === undefined ? 0 : 2);
     });
-  mail.command('left').description('（TPM 担当が打つ）メッセージキュー（NATS）に残っている物を、受け手ごとに出す（読むだけ）')
+  mail.command('left').description('（TPM メンバーが打つ）メッセージキュー（NATS）に残っている物を、受け手ごとに出す（読むだけ）')
     .action(async () => print(await mailLeft(createContext())));
   const fourKeys = program.command('four-keys').description('開発の Four Keys（four-keys）: 起こし直しを送る（infra run と setup が送る。four-keys を設定していなければ何もしない）');
   fourKeys.command('backfill').description('infra.jsonl の過去の起こし直しを four-keys に送る（生きた送りと同じ id なので、2 度打っても 1 件）')
@@ -531,7 +531,7 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
       process.exit(r.status);
     });
 
-  const castlist = program.command('castlist').description('アクターの台帳（castlist）: session の始まりと終わりを送る（hook が呼ぶ。castlist を設定していなければ何もしない）・監査の検索を読む（find・show・lineage・events・settings。読むだけ）');
+  const castlist = program.command('castlist').description('セッションの台帳（castlist）: session の始まりと終わりを送る（hook が呼ぶ。castlist を設定していなければ何もしない）・監査の検索を読む（find・show・lineage・events・settings。読むだけ）');
   castlist.command('session-start').description('（SessionStart の hook が呼ぶ）session を登録し、登場・再登場・要約・分身と、起こした・継いだ線を送る')
     .action(async () => {
       // hook なので、どんな誤りでも何も出さずに 0 で終わる（標準出力は、Claude Code が文脈に足してしまう）。
@@ -551,7 +551,7 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
         process.stderr.write(`roster castlist session-end: ${(e as Error).message}\n`);
       }
     });
-  castlist.command('usage').description('まだ送っていないアクターのトークンの使用量を、session の記録から数えて castlist へ送り、送れずに控えた仕事の出来事を送り直す（ふだんは、担当が閉じる時と、TPM 担当の 1 時間に 1 度の片付けが送る。手で流す時に使う）')
+  castlist.command('usage').description('まだ送っていないセッションのトークンの使用量を、session の記録から数えて castlist へ送り、送れずに控えた仕事の出来事を送り直す（ふだんは、メンバーが閉じる時と、TPM メンバーの 1 時間に 1 度の片付けが送る。手で流す時に使う）')
     .action(async () => {
       const ctx = createContext();
       const url = castlistUrl(ctx);
@@ -560,10 +560,10 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
       const work = await flushWork(ctx, url, Number.POSITIVE_INFINITY);
       print([
         `castlist へ送った行: ${swept.sent}${swept.stopped === undefined ? '' : `（途中でやめた: ${swept.stopped === 'old' ? 'castlist が、数の口を持たない版' : 'castlist が応えない'}）`}`,
-        `仕事の出来事: 送り直して通った ${work.sent}・断られた ${work.refused}・残り ${work.kept}（うち、頼んだ担当の session を引けないレビュー ${work.unresolved}）`,
+        `仕事の出来事: 送り直して通った ${work.sent}・断られた ${work.refused}・残り ${work.kept}（うち、頼んだメンバーの session を引けないレビュー ${work.unresolved}）`,
       ]);
     });
-  castlist.command('work-backfill').description('生きた送りを始める前（work/live-since.jsonc の時刻より前）の仕事の出来事を、記録（reviews/・log.jsonl・台帳）から castlist へ 1 度だけ送る（TPM 担当が、--dry-run の数を見てから --yes で打つ。生きた送りと同じ id なので、2 度打っても 1 行）')
+  castlist.command('work-backfill').description('生きた送りを始める前（work/live-since.jsonc の時刻より前）の仕事の出来事を、記録（reviews/・log.jsonl・台帳）から castlist へ 1 度だけ送る（TPM メンバーが、--dry-run の数を見てから --yes で打つ。生きた送りと同じ id なので、2 度打っても 1 行）')
     .option('--dry-run', 'by を引いて数を出すだけ（castlist は読むだけ。送らず、控えも書かない）')
     .option('--until <時刻>', '境（ISO 8601）。work/live-since.jsonc がまだ無い時に要る。在れば、早い方を境にする')
     .option('--yes', '本当に送る（無ければ、--dry-run と同じ数を出して止める。終了コード 2）')
@@ -573,7 +573,7 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
       process.exitCode = r.status;
     });
   const intervalBackfill = (name: string, hidden: boolean): Command => castlist.command(name, { hidden })
-    .description('生きた数えを始める前（写しの file ごとの gapFrom より前）の、API リクエストごとの間隔と cache の行（request interval）を、roster の担当の写しから castlist へ 1 度だけ送る（--dry-run の数を見てから --yes で打つ。生きた送りと同じ id で、2 度打っても同じ行と送り手の時刻）')
+    .description('生きた数えを始める前（写しの file ごとの gapFrom より前）の、API リクエストごとの間隔と cache の行（request interval）を、roster のメンバーの写しから castlist へ 1 度だけ送る（--dry-run の数を見てから --yes で打つ。生きた送りと同じ id で、2 度打っても同じ行と送り手の時刻）')
     .option('--dry-run', '数を出すだけ（送らず、gapFrom も控えも書かない）')
     .option('--yes', '本当に送る（gapFrom の無い file には、鍵を取ってから gapFrom を書く。無ければ、--dry-run と同じ数を出して止める。終了コード 2）')
     .action(async (options: { dryRun?: boolean, yes?: boolean }) => {
@@ -585,31 +585,31 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
   intervalBackfill('interval-backfill', false);
   // 前の名（castlist 4.0.0 の改名の前）。1 つの版の間だけ、help に出さない別名で通し、新しい名を 1 行出す（t-wbzy）。次の版で外す。
   intervalBackfill('cache-backfill', true);
-  castlist.command('usage-check').description('トークンの使用量の突き合わせ: session の記録から直に数えた値と、castlist の行の合計を、アクターごとに並べる（読むだけ）')
+  castlist.command('usage-check').description('トークンの使用量の突き合わせ: session の記録から直に数えた値と、castlist の行の合計を、セッションごとに並べる（読むだけ）')
     .option('--from <時刻>', '窓の始め（API リクエストの時刻。既定は --to の 31 日前）')
     .option('--to <時刻>', '窓の終わり（既定は 1 時間前）')
     .action(async (options: { from?: string, to?: string }) => print(await usageCheck(createContext(), options)));
   // 監査の検索を読む命令（GET だけ）。旗は castlist の引数にそのまま写す（時刻は RFC 3339。値を確かめて断るのは castlist）。
   const repeat = (value: string, previous: string[] | undefined): string[] => [...previous ?? [], value];
-  castlist.command('find').description('アクターを探す（GET /api/actors。条件は AND。行ごとに相関図の盤の URL を出す）')
+  castlist.command('find').description('セッションを探す（GET /api/actors。条件は AND。行ごとに相関図の盤の URL を出す）')
     .option('--label <鍵:値>', 'そのラベルを持つ（何度でも。tpm.key:<Key>・tpm.role:<役割>・tpm.project:<folder> など）', repeat)
     .option('--binding <種類:値>', 'その付随する id を、--at の時（無ければ今）に最後に受けた者（cmux.workspace.ref:workspace:3 など）')
     .option('--at <時刻>', '--binding の時刻')
     .option('--active-from <時刻>', '居た間が、この時刻から後に掛かる')
     .option('--active-to <時刻>', '居た間が、この時刻までに掛かる')
-    .option('--active <true|false>', 'true で今稼働中のアクター、false で停止したアクター')
+    .option('--active <true|false>', 'true で今稼働中のセッション、false で停止したセッション')
     .option('--model <model>', 'その model で動いたことがある')
     .option('--effort <effort>', 'その effort で動いたことがある')
     .option('--launched-by <名か id>', 'その者が起こした')
     .option('--skewed', '送り手の時計がずれた行を持つ')
-    .option('--kind <ai|human>', 'アクターの種類')
+    .option('--kind <ai|human>', 'セッションの種類')
     .option('--sort <entered|exited>', '初めの登場（既定）か最後の退場で並べる')
     .option('--order <asc|desc>', '並べる向き（既定は asc）')
     .option('--limit <件数>', '1 頁の数（castlist の既定は 100・1000 まで）')
     .option('--after <next>', '前の答えの next（続きの頁）')
     .option('--json', 'castlist の答えを、前の API の形（欄の名は snake_case）で出す')
     .action(async (options: FindOptions) => print(await castlistFind(createContext(), options)));
-  castlist.command('show <名か-id>').description('1 つのアクター: ラベル・付随する id・今の状態・最新の model と effort・線の要約（名は、この project の roster が登録して控えた物だけ引ける）')
+  castlist.command('show <名か-id>').description('1 つのセッション: ラベル・付随する id・今の状態・最新の model と effort・線の要約（名は、この project の roster が登録して控えた物だけ引ける）')
     .option('--json', 'castlist の答え（GET /api/actors/{id}）を、前の API の形（欄の名は snake_case）で出す')
     .action(async (target: string, options: JsonOption) => print(await castlistShow(createContext(), target, options)));
   castlist.command('lineage <名か-id>').description('誰が起こしたか・誰を起こしたか（GET /api/actors/{id}/lineage。上は人まで、下は既定で 1 段）')
@@ -618,9 +618,9 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
     .option('--type <launched|continued>', 'その線だけを辿る')
     .option('--json', 'castlist の答えを、前の API の形（欄の名は snake_case）で出す')
     .action(async (target: string, options: LineageOptions) => print(await castlistLineage(createContext(), target, options)));
-  castlist.command('events').description('出来事を、アクターをまたいで探す（GET /api/events。受けた順）')
+  castlist.command('events').description('出来事を、セッションをまたいで探す（GET /api/events。受けた順）')
     .option('--type <種類>', '出来事の種類（何度でも。どれか）', repeat)
-    .option('--actor <名か id>', 'そのアクターの物')
+    .option('--actor <名か id>', 'そのセッションの物')
     .option('--from <時刻>', 'castlist が受けた時刻の窓の始め')
     .option('--to <時刻>', 'castlist が受けた時刻の窓の終わり')
     .option('--reason <訳>', 'detail.reason が、その値')
@@ -631,7 +631,7 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
     .option('--json', 'castlist の答えを、前の API の形（欄の名は snake_case）で出す')
     .action(async (options: EventsOptions) => print(await castlistEvents(createContext(), options)));
   castlist.command('settings').description('model と effort の行（--actor が無ければ GET /api/settings、あれば GET /api/actors/{id}/settings。--at も付ければ GET /api/actors/{id}/settings/at）')
-    .option('--actor <名か id>', 'そのアクターの行（--at でその時に効いていた 1 行）')
+    .option('--actor <名か id>', 'そのセッションの行（--at でその時に効いていた 1 行）')
     .option('--at <時刻>', '--actor の時刻')
     .option('--model <model>', 'その model の行')
     .option('--effort <effort>', 'その effort の行')
@@ -644,8 +644,8 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
     .option('--after <next>', '前の答えの next（続きの頁）')
     .option('--json', 'castlist の答えを、前の API の形（欄の名は snake_case）で出す')
     .action(async (options: SettingsOptions) => print(await castlistSettings(createContext(), options)));
-  program.command('run-role <key>').description('（連携の道具が動かす）名簿を読んで担当の claude を起こす')
-    .requiredOption('--project <folder>', 'TPM 担当を起こした folder')
+  program.command('run-role <key>').description('（連携の道具が動かす）名簿を読んでメンバーの claude を起こす')
+    .requiredOption('--project <folder>', 'TPM メンバーを起こした folder')
     .requiredOption('--state <folder>', '状態の folder')
     .action((key: string, options: { project: string, state: string }) => {
       const ctx = createContext(withEnv(process.env, { PROJECT: options.project, STATE: options.state }));
