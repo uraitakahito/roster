@@ -46,10 +46,10 @@ Auditor（`/audit`）が、監査のたびに読む手順。何のために・�
 | state の記録（メッセージ・届いた時刻・課題管理への書き込み・guard と入口の検査が止めた回・状態の移り・監査線の記録） | 状態の folder の `*.jsonl`。file ごとの中身の表は `docs-site/src/content/docs/protocol.md` にある（名簿と状態の置き場の節）。`guard.jsonl` の `kind` の付いた行（`folder-skipped` など）は止めた回でないので、止めた回を数える時は外す |
 | 台帳 | `roster incident review --all`・`roster incident follow`（Auditor の居場所では、どの project の件もみな出る）。1 件ずつは、状態の folder の親の `ledger/incidents/`（機械に 1 つ。件の `project` の欄が、その件の記録のある状態の folder の名） |
 | 依頼書・成果のページ | `roster page list`（`--key`・`--kind`・`--role` で絞る）と `roster page path <URL>` |
-| アクターごとの total input tokens と使用量（トークンの数と額。効率性の件の重さ・件の時刻の total input tokens・圧縮の前後） | 画面のサーバー callboard の使用量の画面（`<callboard>/usage/`。期間・ラベル（`tpm.key:<Key>`・`tpm.role:<役割>`）で絞る。役割ごと・課題ごとの表と、日ごとの図）と、アクターのプロフィールの節「使用量」（1 時間ごとの total input tokens の線と、要約（圧縮）の印）。数が抜けていないかは `roster castlist usage-check [--from <時刻>] [--to <時刻>]`（写しから直に数えた値と、castlist の行の合計を、アクターごとに並べる。読むだけ）。額は API の値段に直した目安で、払う額ではない。数は roster が溜めた物（castlist 2.1.0 から。2026-11-22 より前のアクターの分は無い） |
+| アクターごとの total input tokens と使用量（トークンの数と額。効率性の件の重さ・件の時刻の total input tokens・圧縮の前後） | 画面のサーバー callboard の使用量の画面（`<callboard>/usage/`。期間・ラベル（`tpm.key:<Key>`・`tpm.role:<役割>`）で絞る。役割ごと・課題ごとの表と、日ごとの図）と、アクターの盤（相関図の `?actor=<id>`）の節「使用量」（1 時間ごとの total input tokens の線と、要約（圧縮）の印）。数が抜けていないかは `roster castlist usage-check [--from <時刻>] [--to <時刻>]`（写しから直に数えた値と、castlist の行の合計を、アクターごとに並べる。読むだけ）。額は API の値段に直した目安で、払う額ではない。数は roster が溜めた物（castlist 2.1.0 から。2026-11-22 より前のアクターの分は無い） |
 | コードと skill の文 | repo（読むだけ）。変わった所は git の記録（`git log`・`git diff`） |
 | 課題 | `roster issue view <Key>` |
-| アクター（誰が・誰に起こされ・どの model と effort で） | castlist（アクターの台帳）のアクターの、プロフィールの画面の URL（`<callboard>/actors/<id>`。画面は、画面のサーバー callboard にある。既定は `http://127.0.0.1:8803`）。`roster castlist find --label tpm.key:<Key>`・`roster castlist show <名か id>`・`roster castlist lineage <名か id>`・`roster castlist settings --actor <名か id> --at <時刻>`・`roster castlist events`（どれも読むだけ。castlist を設定した project だけ） |
+| アクター（誰が・誰に起こされ・どの model と effort で） | castlist（アクターの台帳）のアクターの盤の URL（`<callboard>/graph/network?actor=<id>`。前の `<callboard>/actors/<id>` も、callboard 5.0.0 から 308 で同じ盤へ送られるので、前の監査の在り処はそのまま開く。画面は、画面のサーバー callboard にある。既定は `http://127.0.0.1:8803`）。`roster castlist find --label tpm.key:<Key>`・`roster castlist show <名か id>`・`roster castlist lineage <名か id>`・`roster castlist settings --actor <名か id> --at <時刻>`・`roster castlist events`（どれも読むだけ。castlist を設定した project だけ） |
 
 ### 3. 追いかける
 
