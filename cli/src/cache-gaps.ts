@@ -1,8 +1,9 @@
-// アクターの API リクエストの「取り置きの間（cache gap）」を、session の記録（写し。JSONL）から数える、純な関数（AI-75）。
+// アクターの API リクエストの「リクエストの間隔と cache（request interval）」を、session の記録（写し。JSONL）から数える、純な関数（AI-75）。
+// file・型・欄の名（cache-gaps.ts・GapRow・gapMs）は、roster の控えの名と揃えて castlist 4.0.0 の改名の前の名のまま残す（t-wbzy の plan-4 の 4.）。
 //
-// castlist の取り置きの間の表（PutCacheGap。castlist 3.2.0 から）へ送る行を作る。1 行は、アクター 1 つの、API リクエスト 1 つ:
-// 同じ写し（本会話の file か、subagent の file 1 つ）の中の、同じ model の 1 つ前のリクエストからの間と、取り置き（prompt の cache）を読めたか。
-// - 間: 取り置きは model ごとなので、すぐ前のリクエストが別の model でも、同じ model のもっと前のリクエストから間を取る。
+// castlist のリクエストの間隔と cache の表（PutRequestInterval。castlist 4.0.0 から。3.2.0〜3.3 は PutCacheGap）へ送る行を作る。1 行は、アクター 1 つの、API リクエスト 1 つ:
+// 同じ写し（本会話の file か、subagent の file 1 つ）の中の、同じ model の 1 つ前のリクエストからの間隔と、prompt cache を読めたか。
+// - 間隔: cache は model ごとなので、すぐ前のリクエストが別の model でも、同じ model のもっと前のリクエストから間隔を取る。
 // - 文脈の大きさ: 1 つ前のリクエストの 読み + 書き（5 分・1 時間）のトークン。
 // - 外れ: 文脈の大きさが {@link MISS_CONTEXT_TOKENS} より大きく、このリクエストで読めたのがその半分より少ない。ほかは当たり。
 // - 圧縮の後: 1 つ前のリクエストとの間に、写しの圧縮の印（compact_boundary）が在る。
@@ -31,7 +32,10 @@ export interface LastRequest {
 /** file 1 つの控え: model ごとの 1 つ前の API リクエスト。 */
 export type FileLast = Record<string, LastRequest>;
 
-/** castlist の取り置きの間の表の 1 行（送り手の id は `g-<応答の id>`。アクター・送った時刻は送る側が付ける）。 */
+/**
+ * castlist のリクエストの間隔と cache の表の 1 行（送り手の id は `g-<応答の id>`。アクター・送った時刻は送る側が付ける）。
+ * 控えに積むのもこの形（gapMs は API の intervalMs。送る時に写す）。
+ */
 export interface GapRow {
   id: string
   /** API リクエストの時刻（UTC の ISO の字）。 */
@@ -66,7 +70,7 @@ export const gapId = (messageId: string): string => `g-${messageId}`;
 const contextOf = (r: ApiRequest): number => r.cacheReadTokens + r.cacheWrite5mTokens + r.cacheWrite1hTokens;
 
 /**
- * 写しの行（JSONL の 1 行ずつ。行の終わりの改行は除いた物）から、取り置きの間の行を作る。
+ * 写しの行（JSONL の 1 行ずつ。行の終わりの改行は除いた物）から、リクエストの間隔と cache の行を作る。
  * - start は初めの行の、file の頭からのバイト。send に、行の頭のバイトを渡す（境 gapFrom と比べるため）。
  * - last は、前の回に読み終えた所の控え（無ければ、file の頭から読む）。返す last は、渡した物を替えない写し。
  * - 同じ応答（同じ `message.id`）の 2 行目からは読まない（読みの切れ目をまたいだ物は、last の id で除く）。

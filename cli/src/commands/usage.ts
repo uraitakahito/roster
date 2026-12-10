@@ -14,14 +14,16 @@
 // - retry: 中の失敗（503 を除く 5xx）で送れなかった使用量の行。pending を送り終えたら、5xx の行だけをここへ移して読んだ所を進め（n には pending の行をみな足す）、
 //   後の回に同じ id・同じ送り手の時刻で送り直す。attempts は 5xx を受けて数えた回数（下）。
 //
-// 同じ読みの回で、取り置きの間（cache gap。数える中身は cache-gaps.ts）の行も作って送る（AI-75）。控えは使用量の行と分ける:
-// - gapLast: 写しの file ごと・model ごとの、1 つ前の API リクエスト（時刻・文脈の大きさ・その後の圧縮）。読みが回をまたいでも間が切れないため。
+// 同じ読みの回で、リクエストの間隔と cache（request interval。数える中身は cache-gaps.ts）の行も作って送る（AI-75）。控えは使用量の行と分ける。
+// 控えの file と欄の名（gapLast・gapFrom・gapPending・行の本文の gapMs・cache-gap-refused.jsonl）は castlist 4.0.0 の改名の前の名のまま残し、
+// 送る時に本文の gapMs を API の intervalMs に写す（gapBodyOf。t-wbzy の plan-4 の 4.。前の roster も同じ控えを読めるように）:
+// - gapLast: 写しの file ごと・model ごとの、1 つ前の API リクエスト（時刻・文脈の大きさ・その後の圧縮）。読みが回をまたいでも間隔が切れないため。
 //   files を進める時に一緒に進める（pending の gapLast）。控えの無い file（入れた時にもう読み進めていた file）は、初めの 1 度だけ頭から読んで拾う。
 // - gapFrom: 生きた数えが、その file を初めて読んだ所（files の offset。バイト）。生きた送りは、ここから後のリクエストだけを送る。
-//   前は送り足し（roster castlist cache-backfill）の分。どちらが先に書いても書き替えない（境は file ごとに 1 つ）。
+//   前は送り足し（roster castlist interval-backfill）の分。どちらが先に書いても書き替えない（境は file ごとに 1 つ）。
 //   ただし、写しが短くなって頭から読み直した時は、読み直した所（0）まで下げる（読み直したリクエストを生きた送りが送るため。前の中身はもう無いので、送り足しと重ならない）。
-// - gapPending: 送る取り置きの間の行（id・送り手の時刻・本文）。使用量の pending を書くのと同じ控えの書き込みで書く（files を進める前に）。
-//   使用量の行を送った後に送り、castlist が取り置きの間の口を持たない版（404）・応えない・混んでいるなら、残して次の回に送る
+// - gapPending: 送るリクエストの間隔と cache の行（id・送り手の時刻・本文）。使用量の pending を書くのと同じ控えの書き込みで書く（files を進める前に）。
+//   使用量の行を送った後に送り、castlist がこの口を持たない版（404。4.0.0 より前）・応えない・混んでいるなら、残して次の回に送る
 //   （使用量の行の送りは止めず、送れた使用量の行の数も替えない）。1 回に送るのは GAP_SEND_MAX 行まで（残りは次の回）。
 //
 // 中の失敗（503 を除く 5xx。castlist は DB の誤りの多くを 500 で返す）を受けた行は、その行だけを残して次の行へ進む（t-smmy）:
@@ -35,7 +37,7 @@ import { createHash } from 'node:crypto';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import type { Context } from '../context.ts';
-import { castlistUrl, issuerOf, listUsage, putCacheGap, putUsage, sessionRef, type Reply, type UsageInput } from '../castlist.ts';
+import { castlistUrl, issuerOf, listUsage, putRequestInterval, putUsage, sessionRef, type Reply, type RequestIntervalInput, type UsageInput } from '../castlist.ts';
 import { envOf } from '../env.ts';
 import type { RoleRecord } from '../roster.ts';
 import { flushWork, MAX_ATTEMPTS, WORK_BUDGET_MS } from './work.ts';
@@ -59,7 +61,7 @@ export interface PendingRow {
   attempts?: number
 }
 
-/** 送る取り置きの間の行 1 つ（id は本文の中。送り手の時刻と本文）。attempts は、5xx を受けて数えた回数（無ければ 0）。 */
+/** 送るリクエストの間隔と cache の行 1 つ（id は本文の中。送り手の時刻と本文）。attempts は、5xx を受けて数えた回数（無ければ 0）。 */
 export interface PendingGap {
   sentAt: string
   row: GapRow
@@ -75,11 +77,11 @@ export interface UsageState {
   pending?: { rows: PendingRow[], files: Record<string, number>, ids: string[], gapLast?: Record<string, FileLast> }
   /** 5xx（中の失敗）で送れなかった使用量の行。読んだ所は進めてあり、同じ id・同じ送り手の時刻で送り直す。 */
   retry?: PendingRow[]
-  /** 写しの file ごとの、取り置きの間の 1 つ前のリクエスト（model ごと）。 */
+  /** 写しの file ごとの、リクエストの間隔と cache の 1 つ前のリクエスト（model ごと）。 */
   gapLast?: Record<string, FileLast>
   /** 写しの file ごとの、生きた数えが初めて読んだ所（バイト）。生きた送りはここから後、送り足しはここより前。 */
   gapFrom?: Record<string, number>
-  /** 送る取り置きの間の行。 */
+  /** 送るリクエストの間隔と cache の行。 */
   gapPending?: PendingGap[]
 }
 
@@ -102,9 +104,9 @@ interface UsageCheck {
 export const USAGE_BUDGET_MS = 3000;
 /** castlist が断った行の記録。 */
 const REFUSED_FILE = 'usage-refused.jsonl';
-/** castlist が断った取り置きの間の行の記録（生きた送りと送り足し）。 */
+/** castlist が断ったリクエストの間隔と cache の行の記録（生きた送りと送り足し。名は castlist 4.0.0 の前のまま）。 */
 export const GAP_REFUSED_FILE = 'cache-gap-refused.jsonl';
-/** 1 回の取り込みで送る取り置きの間の行の上限。残りは次の回に送る（溜まった控えを 1 回で送り切ろうとして、片付けの時間の上限を大きく越えないため）。 */
+/** 1 回の取り込みで送るリクエストの間隔と cache の行の上限。残りは次の回に送る（溜まった控えを 1 回で送り切ろうとして、片付けの時間の上限を大きく越えないため）。 */
 export const GAP_SEND_MAX = 200;
 
 const safe = (id: string): string => id.replaceAll(/[^A-Za-z0-9._-]/g, '_');
@@ -209,7 +211,7 @@ function siblingIds(ctx: Pick<Context, 'state'>, seat: SeatRecord): string[] {
   return launchSessions(ctx, seat).filter(s => s !== seat.session).flatMap(s => countedIds(readUsageState(ctx, s)));
 }
 
-/** 送る行の控えを外した控え（取り置きの間の欄は残す）。 */
+/** 送る行の控えを外した控え（リクエストの間隔と cache の欄は残す）。 */
 const withoutPending = (state: UsageState): UsageState => {
   const next = { ...state };
   delete next.pending;
@@ -257,12 +259,14 @@ export function takeLock(ctx: Pick<Context, 'state' | 'now'>, sid: string): bool
   return ctx.state.create(lockFile(sid), { at: now.toISOString(), pid: process.pid });
 }
 
-/** 取り置きの間の行を castlist の本文にする。 */
-export function gapBodyOf(sid: string, row: GapRow): { id: string, body: CacheGapBody } {
-  const { id, at, ...rest } = row;
-  return { id, body: { by: sessionRef(sid), ...rest, at: new Date(at) } };
+/**
+ * リクエストの間隔と cache の控えの行を castlist の本文にする。控えの行の gapMs（castlist 4.0.0 の前の名）を、API の intervalMs に写す。
+ * id と送り手の時刻は替えないので、castlist 3.3 の間に積んだ行も、4.0.0 へ同じ中身で送る（castlist は本文の写しを前の名の鍵で組む）。
+ */
+export function gapBodyOf(sid: string, row: GapRow): { id: string, body: RequestIntervalInput } {
+  const { id, at, gapMs, ...rest } = row;
+  return { id, body: { by: sessionRef(sid), ...rest, intervalMs: gapMs, at: new Date(at) } };
 }
-type CacheGapBody = Parameters<typeof putCacheGap>[3];
 
 /** 控えた行に、新しい行を足す（同じ id は前の物を残す。送り手の時刻を替えないため）。 */
 function addGaps(had: readonly PendingGap[] | undefined, rows: readonly GapRow[], sentAt: string): PendingGap[] {
@@ -284,7 +288,7 @@ interface Round {
   alive: boolean
   /** alive になる前の、5xx の続き。 */
   streak: number
-  /** この回に送った行の結果（使用量の行は id、取り置きの間の行は g- の id）。済んだ（送れた・断られて記録した）か、5xx で残したか。 */
+  /** この回に送った行の結果（使用量の行は id、リクエストの間隔と cache の行は g- の id）。済んだ（送れた・断られて記録した）か、5xx で残したか。 */
   outcome: Map<string, { kind: 'gone' } | { kind: 'kept', code: number, error: string }>
   /** 確かめに使える行（まだ 5xx を受けていない行）: 間の attempts が 0 の行と、今送っている pending の行。 */
   fresh: { gaps: Item[], pending: Item[] }
@@ -366,13 +370,13 @@ function usageItem(ctx: Context, url: string, sid: string, row: PendingRow, old:
   };
 }
 
-/** 取り置きの間の行を送る物。 */
+/** リクエストの間隔と cache の行を送る物。 */
 function gapItem(ctx: Context, url: string, sid: string, gap: PendingGap, wait?: () => number): Item {
   const { id, body } = gapBodyOf(sid, gap.row);
   return {
     key: id,
     old: true,
-    put: () => putCacheGap(ctx, url, id, body, new Date(gap.sentAt), wait?.()),
+    put: () => putRequestInterval(ctx, url, id, body, new Date(gap.sentAt), wait?.()),
     refuse: reply => ctx.state.append(GAP_REFUSED_FILE, { at: ctx.now().toISOString(), id, session: sid, code: reply.code, error: reply.error }),
   };
 }
@@ -475,7 +479,7 @@ function countAttempts(ctx: Context, round: Round): void {
 }
 
 /**
- * file の取り置きの間の控え（gapLast）。在ればそれ。無く、もう読み進めていれば（入れた時にもう読み進めていた file）、
+ * file のリクエストの間隔と cache の控え（gapLast）。在ればそれ。無く、もう読み進めていれば（入れた時にもう読み進めていた file）、
  * 読んだ所（from）までを 1 度だけ頭から読んで拾う（送らない）。
  */
 function lastOf(state: UsageState, path: string, from: number, agent?: string): FileLast | undefined {
@@ -542,7 +546,7 @@ async function pushRound(ctx: Context, url: string, seat: SeatRecord, round: Rou
     requests.push(...reading.requests);
     ids.push(...reading.ids);
     files[file.path] = read.to;
-    // 取り置きの間: 送るのは、この回に使用量として数えたリクエスト（ほかの session の写しは除く）で、境から後の物だけ。
+    // リクエストの間隔と cache: 送るのは、この回に使用量として数えたリクエスト（ほかの session の写しは除く）で、境から後の物だけ。
     const counted = new Set(reading.ids);
     const border = gapFrom[file.path] ?? from;
     const g = readGaps(read.lines, { start: read.start, ...(read.start === from ? { last } : {}), ...agent, send: (id, offset) => counted.has(id) && offset >= border });

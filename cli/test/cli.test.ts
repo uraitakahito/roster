@@ -277,6 +277,19 @@ describe('命令の一覧', () => {
     expect(r.stderr).toMatch(/^roster: \$ROSTER_KEY がありません/);
   });
 
+  test('前の名 castlist cache-backfill は、help に出さずに通し、新しい名 interval-backfill を stderr に 1 行出す（castlist 4.0.0。t-wbzy）', () => {
+    const help = spawnSync(entry, ['castlist', '--help'], { cwd: scratch, encoding: 'utf8', env: env() });
+    expect(help.stdout).toContain('interval-backfill');
+    expect(help.stdout).not.toContain('cache-backfill');
+    // 空の folder で打つので、送り足しそのものは設定の無さで止まる。前の名が通って新しい名を出すことだけを見る。
+    const r = spawnSync(entry, ['castlist', 'cache-backfill', '--dry-run'], { cwd: folder(null), encoding: 'utf8', env: { ...withoutRosterEnv(process.env), XDG_STATE_HOME: join(scratch, 'xdg-state'), ROSTER_STATE: mkdirp(join(scratch, 'state')) } });
+    expect(r.stderr).not.toContain('unknown command');
+    expect(r.stderr.split('\n')[0]).toBe('roster: castlist cache-backfill は castlist interval-backfill に名を替えた（castlist 4.0.0 に合わせて）。次からは roster castlist interval-backfill を打つ');
+    const now = spawnSync(entry, ['castlist', 'interval-backfill', '--dry-run'], { cwd: folder(null), encoding: 'utf8', env: { ...withoutRosterEnv(process.env), XDG_STATE_HOME: join(scratch, 'xdg-state'), ROSTER_STATE: mkdirp(join(scratch, 'state')) } });
+    expect(now.stderr).not.toContain('名を替えた');
+    expect(now.status).toBe(r.status);
+  });
+
   test('roster init は無い（TPM 担当も roster hello で名乗る）', () => {
     const r = spawnSync(entry, ['init'], { cwd: scratch, encoding: 'utf8' });
     expect(r.status).toBe(2);

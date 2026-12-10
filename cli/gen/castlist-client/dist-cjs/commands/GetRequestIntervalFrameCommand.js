@@ -1,30 +1,31 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.GetCacheGapFrameCommand = void 0;
+exports.GetRequestIntervalFrameCommand = void 0;
 const commandBuilder_1 = require("../commandBuilder");
 const schemas_0_1 = require("../schemas/schemas_0");
 /**
- * 取り置きの間を、hexascope の受け渡しの形（`hexascope/1` の frame）で読む（3.2.0 から）。hexascope が外のデータソースとして読む。
- * - `from`・`to` は、要求の時刻（`at`）の窓（`from <= at < to`）。どちらも要る。`to - from` は 31 日まで（越えれば 400）。
- * - 1 行は要求 1 つで、要求の時刻の順。列は、時刻・アクターの名・窓に出たアクターのラベルの鍵ごとの列（鍵の順）・model・agent
- *   （本会話は `main`）・結果（`hit`・`miss`・圧縮の直後の `after-compaction`）・間（分）・文脈の token・書いた token・外れの額（USD）・
- *   要求の数・外れの数・外れの割合（`agg` の比。値は null）。
+ * リクエストの間隔と cache を、hexascope の受け渡しの形（`hexascope/1` の frame）で読む（3.2.0 から。4.0.0 で名を `GetCacheGapFrame`・
+ * `/api/frames/cache-gaps`・データソースの名 `castlist-cache` から替えた）。hexascope が外のデータソースとして読む。
+ * - `from`・`to` は、リクエストの時刻（`at`）の窓（`from <= at < to`）。どちらも要る。`to - from` は 31 日まで（越えれば 400）。
+ * - 1 行はリクエスト 1 つで、リクエストの時刻の順。列は、時刻・アクターの名・窓に出たアクターのラベルの鍵ごとの列（鍵の順）・model・agent
+ *   （本会話は `main`）・結果（`hit`・`miss`・圧縮の直後の `after-compaction`）・間隔（分）・文脈の token・書いた token・外れの額（USD）・
+ *   リクエストの数・外れの数・外れの割合（`agg` の比。値は null）。
  * - 頁に分けない。答えが 3.5 MiB を越える所で古い方の行を切り、`truncated` を立てる（`truncatedBy` は `size`）。
  * @example
  * Use a bare-bones client and the command you need to make an API call.
  * ```javascript
- * import { CastlistClient, GetCacheGapFrameCommand } from "castlist-client"; // ES Modules import
- * // const { CastlistClient, GetCacheGapFrameCommand } = require("castlist-client"); // CommonJS import
+ * import { CastlistClient, GetRequestIntervalFrameCommand } from "castlist-client"; // ES Modules import
+ * // const { CastlistClient, GetRequestIntervalFrameCommand } = require("castlist-client"); // CommonJS import
  * // import type { CastlistClientConfig } from "castlist-client";
  * const config = {}; // type is CastlistClientConfig
  * const client = new CastlistClient(config);
- * const input = { // GetCacheGapFrameInput
+ * const input = { // GetRequestIntervalFrameInput
  *   from: new Date("TIMESTAMP"), // required
  *   to: new Date("TIMESTAMP"), // required
  * };
- * const command = new GetCacheGapFrameCommand(input);
+ * const command = new GetRequestIntervalFrameCommand(input);
  * const response = await client.send(command);
- * // { // GetCacheGapFrameOutput
+ * // { // GetRequestIntervalFrameOutput
  * //   protocol: "STRING_VALUE", // required
  * //   source: { // FrameSource
  * //     name: "STRING_VALUE", // required
@@ -72,10 +73,10 @@ const schemas_0_1 = require("../schemas/schemas_0");
  *
  * ```
  *
- * @param GetCacheGapFrameCommandInput - {@link GetCacheGapFrameCommandInput}
- * @returns {@link GetCacheGapFrameCommandOutput}
- * @see {@link GetCacheGapFrameCommandInput} for command's `input` shape.
- * @see {@link GetCacheGapFrameCommandOutput} for command's `response` shape.
+ * @param GetRequestIntervalFrameCommandInput - {@link GetRequestIntervalFrameCommandInput}
+ * @returns {@link GetRequestIntervalFrameCommandOutput}
+ * @see {@link GetRequestIntervalFrameCommandInput} for command's `input` shape.
+ * @see {@link GetRequestIntervalFrameCommandOutput} for command's `response` shape.
  * @see {@link CastlistClientResolvedConfig | config} for CastlistClient's `config` shape.
  *
  * @throws {@link ValidationException} (client fault)
@@ -104,6 +105,6 @@ const schemas_0_1 = require("../schemas/schemas_0");
  *
  * @public
  */
-class GetCacheGapFrameCommand extends (0, commandBuilder_1.command)(commandBuilder_1._ep0, commandBuilder_1._mw0, "GetCacheGapFrame", schemas_0_1.GetCacheGapFrame$) {
+class GetRequestIntervalFrameCommand extends (0, commandBuilder_1.command)(commandBuilder_1._ep0, commandBuilder_1._mw0, "GetRequestIntervalFrame", schemas_0_1.GetRequestIntervalFrame$) {
 }
-exports.GetCacheGapFrameCommand = GetCacheGapFrameCommand;
+exports.GetRequestIntervalFrameCommand = GetRequestIntervalFrameCommand;

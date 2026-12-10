@@ -71,7 +71,7 @@ class Ledger {
   private settings: Setting[] = [];
   private usage: Record<string, unknown>[] = [];
   private work: Record<string, unknown>[] = [];
-  private cacheGaps: Record<string, unknown>[] = [];
+  private requestIntervals: Record<string, unknown>[] = [];
 
   constructor(now: string) {
     this.now = now;
@@ -94,7 +94,7 @@ class Ledger {
     const q = new Query(seen.query);
     const ok = (body: unknown, status = 200): NextAnswer => ({ status, body });
     if (method === 'GET') {
-      if (path === '/healthz') return ok({ status: 'ok', version: '3.3.0', now: this.now });
+      if (path === '/healthz') return ok({ status: 'ok', version: '4.0.0', now: this.now });
       if (path === '/api/actors') return ok(this.searchActors(q));
       if (path === '/api/settings') return ok(this.searchSettings(q));
       if (path === '/api/events') return ok(this.searchEvents(q));
@@ -115,8 +115,9 @@ class Ledger {
     if (method === 'PUT' && usage !== null) return this.putUsage(decodeURIComponent(usage[1] ?? ''), body, seen.text);
     const work = /^\/api\/work\/(.+)$/.exec(path);
     if (method === 'PUT' && work !== null) return this.putWork(decodeURIComponent(work[1] ?? ''), body, seen.text);
-    const gap = /^\/api\/cache-gaps\/(.+)$/.exec(path);
-    if (method === 'PUT' && gap !== null) return this.putCacheGap(decodeURIComponent(gap[1] ?? ''), body, seen.text);
+    // 4.0.0 の名（前の /api/cache-gaps/ は、本物と同じく知らない道で 404）。
+    const interval = /^\/api\/request-intervals\/(.+)$/.exec(path);
+    if (method === 'PUT' && interval !== null) return this.putRequestInterval(decodeURIComponent(interval[1] ?? ''), body, seen.text);
     const put = /^\/api\/(events|links|settings)\/(.+)$/.exec(path);
     if (method === 'PUT' && put !== null) return this.put(put[1] as 'events' | 'links' | 'settings', decodeURIComponent(put[2] ?? ''), body, seen.text);
     return { status: 404, type: 'UnknownOperationException', body: '知らない道' };
@@ -264,17 +265,17 @@ class Ledger {
   }
 
   /**
-   * 取り置きの間の 1 行（PutCacheGap。3.2.0 から）。本物と同じ順に見る: 欄の形（400）→ 同じ id（同じ本文は 200・違えば 409）→ by を引く（400）
-   * → at が受けた時刻より 5 分を越えて後なら 400 → 201。
+   * リクエストの間隔と cache の 1 行（PutRequestInterval。4.0.0 から。3.2.0〜3.3 は PutCacheGap）。本物と同じ順に見る: 欄の形（400）
+   * → 同じ id（同じ本文は 200・違えば 409）→ by を引く（400）→ at が受けた時刻より 5 分を越えて後なら 400 → 201。前の欄の名 gapMs は形の誤り（400）。
    */
-  private putCacheGap(id: string, b: Record<string, unknown>, raw: string | undefined): NextAnswer {
-    const counts = ['gapMs', 'contextTokens', 'cacheReadTokens', 'cacheWrite5mTokens', 'cacheWrite1hTokens', 'writeCostMicroUsd'];
+  private putRequestInterval(id: string, b: Record<string, unknown>, raw: string | undefined): NextAnswer {
+    const counts = ['intervalMs', 'contextTokens', 'cacheReadTokens', 'cacheWrite5mTokens', 'cacheWrite1hTokens', 'writeCostMicroUsd'];
     if (!/^[a-z0-9.-]{1,64}$/.test(String(b.model)) || !['hit', 'miss'].includes(textOf(b.result)) || typeof b.afterCompaction !== 'boolean'
-      || counts.some(n => typeof b[n] !== 'number' || b[n] < 0) || b.at === undefined || b.agent === '') bad('形が違う');
-    const key = `cache-gap ${id}`;
+      || counts.some(n => typeof b[n] !== 'number' || b[n] < 0) || b.at === undefined || b.agent === '' || 'gapMs' in b) bad('形が違う');
+    const key = `request-interval ${id}`;
     if (this.puts.has(key)) {
       if (this.puts.get(key) !== raw) throw new Refusal(409, 'Conflict', '同じ id で本文が違う');
-      return { status: 200, body: without(this.cacheGaps.find(r => r.id === id) ?? {}, 'seq') };
+      return { status: 200, body: without(this.requestIntervals.find(r => r.id === id) ?? {}, 'seq') };
     }
     const issuer = textOf(b.issuer);
     const actorId = this.keys.get(`${issuer} ${String(b.by)}`) ?? bad(`by のアクター（${String(b.by)}）が、出し手 ${issuer} の鍵の付随する id に無い`);
@@ -283,7 +284,7 @@ class Ledger {
     if (Date.parse(at) > Date.parse(this.now) + 5 * 60_000) bad('at が受けた時刻より 5 分を越えて後');
     const rest = Object.fromEntries(Object.entries(b).filter(([k]) => k !== 'by'));
     const added = { seq: this.seq += 1, id, actorId, ...rest, at, sentAt: iso(b.sentAt), receivedAt: this.now, clockSkew: false };
-    this.cacheGaps.push(added);
+    this.requestIntervals.push(added);
     this.puts.set(key, raw);
     return { status: 201, body: without(added, 'seq') };
   }

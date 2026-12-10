@@ -572,14 +572,19 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
       print(r.lines);
       process.exitCode = r.status;
     });
-  castlist.command('cache-backfill').description('生きた数えを始める前（写しの file ごとの gapFrom より前）の、API リクエストの取り置きの間（cache gap）を、roster の担当の写しから castlist へ 1 度だけ送る（--dry-run の数を見てから --yes で打つ。生きた送りと同じ id で、2 度打っても同じ行と送り手の時刻）')
+  const intervalBackfill = (name: string, hidden: boolean): Command => castlist.command(name, { hidden })
+    .description('生きた数えを始める前（写しの file ごとの gapFrom より前）の、API リクエストごとの間隔と cache の行（request interval）を、roster の担当の写しから castlist へ 1 度だけ送る（--dry-run の数を見てから --yes で打つ。生きた送りと同じ id で、2 度打っても同じ行と送り手の時刻）')
     .option('--dry-run', '数を出すだけ（送らず、gapFrom も控えも書かない）')
     .option('--yes', '本当に送る（gapFrom の無い file には、鍵を取ってから gapFrom を書く。無ければ、--dry-run と同じ数を出して止める。終了コード 2）')
     .action(async (options: { dryRun?: boolean, yes?: boolean }) => {
+      if (hidden) process.stderr.write('roster: castlist cache-backfill は castlist interval-backfill に名を替えた（castlist 4.0.0 に合わせて）。次からは roster castlist interval-backfill を打つ\n');
       const r = await cacheBackfill(createContext(), { dryRun: options.dryRun === true, yes: options.yes === true });
       print(r.lines);
       process.exitCode = r.status;
     });
+  intervalBackfill('interval-backfill', false);
+  // 前の名（castlist 4.0.0 の改名の前）。1 つの版の間だけ、help に出さない別名で通し、新しい名を 1 行出す（t-wbzy）。次の版で外す。
+  intervalBackfill('cache-backfill', true);
   castlist.command('usage-check').description('トークンの使用量の突き合わせ: session の記録から直に数えた値と、castlist の行の合計を、アクターごとに並べる（読むだけ）')
     .option('--from <時刻>', '窓の始め（API リクエストの時刻。既定は --to の 31 日前）')
     .option('--to <時刻>', '窓の終わり（既定は 1 時間前）')
@@ -701,7 +706,9 @@ export async function runProgram(argv: string[], program: Command = buildProgram
 
 /** 命令の木を「ask pm」のような名前の並びにする（下に命令を持つ物は、下の命令だけを数える）。 */
 export function commandPaths(command: Command, prefix: string[] = []): string[] {
-  return command.commands.flatMap((c) => {
+  // help に出さない命令（前の名の別名）は数えない（COMMANDS は今の名だけ。docs が前の名を書けば check-refs が止める）。
+  const shown = new Set(command.createHelp().visibleCommands(command));
+  return command.commands.filter(c => shown.has(c)).flatMap((c) => {
     const path = [...prefix, c.name()];
     return c.commands.length > 0 ? commandPaths(c, path) : [path.join(' ')];
   });

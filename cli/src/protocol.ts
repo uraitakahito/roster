@@ -122,7 +122,7 @@ export const COMMANDS = [
   'castlist usage',
   'castlist usage-check',
   'castlist work-backfill',
-  'castlist cache-backfill',
+  'castlist interval-backfill',
   'castlist find',
   'castlist show',
   'castlist lineage',

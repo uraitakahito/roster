@@ -1,4 +1,4 @@
-// 取り置きの間（cache gap）の数え（cache-gaps.ts の純な関数。AI-75）。写しの行は試験が字で作る（file も castlist も触らない）。
+// リクエストの間隔と cache（request interval）の数え（cache-gaps.ts の純な関数。AI-75）。写しの行は試験が字で作る（file も castlist も触らない）。
 import { describe, expect, test } from 'vitest';
 import { GAP_SEND_MS, gapId, MISS_CONTEXT_TOKENS, readGaps } from '../src/cache-gaps.ts';
 
@@ -14,7 +14,7 @@ function line(id: string, at: string, read: number, w5 = 0, w1 = 0, model = 'cla
 const compact = (at: string): string => JSON.stringify({ type: 'system', subtype: 'compact_boundary', timestamp: at, compactMetadata: { trigger: 'auto', preTokens: 1, postTokens: 1 } });
 const user = (at: string): string => JSON.stringify({ type: 'user', timestamp: at, message: { content: '字' } });
 
-describe('取り置きの間の行', () => {
+describe('リクエストの間隔と cache の行', () => {
   test('当たり: 前のリクエストの読み+書きの半分以上を読めた。1 分以上空いたので送る。id は g-<応答の id>、書きの額も入れる', () => {
     const r = readGaps([line('m1', '2026-11-20T10:00:00.000Z', 8000, 2000, 0), user('2026-11-20T10:01:00.000Z'), line('m2', '2026-11-20T10:03:00.000Z', 10000, 100, 50)]);
     expect(r.rows).toEqual([{

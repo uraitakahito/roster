@@ -1,32 +1,33 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.PutCacheGapCommand = void 0;
+exports.PutRequestIntervalCommand = void 0;
 const commandBuilder_1 = require("../commandBuilder");
 const schemas_0_1 = require("../schemas/schemas_0");
 /**
- * 取り置きの間を 1 行足す（3.2.0 から）。同じ id で同じ本文なら 200（足さない）、同じ id で本文が違えば 409（前の行はそのまま）。
- * 同じ id かは、`by` を引くより先に見る。
- * - 1 行は、アクター 1 人の、要求 1 つ。前の要求からの間（`gapMs`）と、取り置き（prompt の cache）を読めたか（`result`）。
- *   送り手は、前の要求から 1 分以上空いた要求と、外れた要求だけを送る。
- * - `agent` は subagent の種類の名。本会話の要求には付けない。
- * - `at` は要求の時刻（送り手の時計。ミリ秒まで残し、それより下は切る）。castlist の受けた時刻より 5 分を越えて後なら 400
+ * リクエストの間隔と cache の行を 1 行足す（3.2.0 から。4.0.0 で名を `PutCacheGap`・`/api/cache-gaps/\{gapId\}` から替えた）。
+ * 同じ id で同じ本文なら 200（足さない）、同じ id で本文が違えば 409（前の行はそのまま）。同じ id かは、`by` を引くより先に見る。
+ * - 1 行は、アクター 1 人の、API リクエスト 1 つ。前のリクエストからの間隔（`intervalMs`）と、prompt cache を読めたか（`result`）。
+ *   送り手は、前のリクエストから 1 分以上空いたリクエストと、外れたリクエストだけを送る。
+ * - `agent` は subagent の種類の名。本会話のリクエストには付けない。
+ * - `at` はリクエストの時刻（送り手の時計。ミリ秒まで残し、それより下は切る）。castlist の受けた時刻より 5 分を越えて後なら 400
  *   （同じ id かを見た後に見る）。
+ * - 本文の写し（同じ本文かを見る物）は、前の名の鍵（`gapMs`）で組む（3.3 までに受けた行の送り直しも、同じ写しになる）。
  * @example
  * Use a bare-bones client and the command you need to make an API call.
  * ```javascript
- * import { CastlistClient, PutCacheGapCommand } from "castlist-client"; // ES Modules import
- * // const { CastlistClient, PutCacheGapCommand } = require("castlist-client"); // CommonJS import
+ * import { CastlistClient, PutRequestIntervalCommand } from "castlist-client"; // ES Modules import
+ * // const { CastlistClient, PutRequestIntervalCommand } = require("castlist-client"); // CommonJS import
  * // import type { CastlistClientConfig } from "castlist-client";
  * const config = {}; // type is CastlistClientConfig
  * const client = new CastlistClient(config);
- * const input = { // PutCacheGapInput
- *   gapId: "STRING_VALUE", // required
+ * const input = { // PutRequestIntervalInput
+ *   intervalId: "STRING_VALUE", // required
  *   issuer: "STRING_VALUE", // required
  *   by: "STRING_VALUE", // required
  *   at: new Date("TIMESTAMP"), // required
  *   model: "STRING_VALUE", // required
  *   agent: "STRING_VALUE",
- *   gapMs: Number("long"), // required
+ *   intervalMs: Number("long"), // required
  *   contextTokens: Number("long"), // required
  *   cacheReadTokens: Number("long"), // required
  *   cacheWrite5mTokens: Number("long"), // required
@@ -36,16 +37,16 @@ const schemas_0_1 = require("../schemas/schemas_0");
  *   writeCostMicroUsd: Number("long"), // required
  *   sentAt: new Date("TIMESTAMP"), // required
  * };
- * const command = new PutCacheGapCommand(input);
+ * const command = new PutRequestIntervalCommand(input);
  * const response = await client.send(command);
- * // { // PutCacheGapOutput
+ * // { // PutRequestIntervalOutput
  * //   id: "STRING_VALUE", // required
  * //   actorId: "STRING_VALUE", // required
  * //   issuer: "STRING_VALUE", // required
  * //   at: new Date("TIMESTAMP"), // required
  * //   model: "STRING_VALUE", // required
  * //   agent: "STRING_VALUE",
- * //   gapMs: Number("long"), // required
+ * //   intervalMs: Number("long"), // required
  * //   contextTokens: Number("long"), // required
  * //   cacheReadTokens: Number("long"), // required
  * //   cacheWrite5mTokens: Number("long"), // required
@@ -61,10 +62,10 @@ const schemas_0_1 = require("../schemas/schemas_0");
  *
  * ```
  *
- * @param PutCacheGapCommandInput - {@link PutCacheGapCommandInput}
- * @returns {@link PutCacheGapCommandOutput}
- * @see {@link PutCacheGapCommandInput} for command's `input` shape.
- * @see {@link PutCacheGapCommandOutput} for command's `response` shape.
+ * @param PutRequestIntervalCommandInput - {@link PutRequestIntervalCommandInput}
+ * @returns {@link PutRequestIntervalCommandOutput}
+ * @see {@link PutRequestIntervalCommandInput} for command's `input` shape.
+ * @see {@link PutRequestIntervalCommandOutput} for command's `response` shape.
  * @see {@link CastlistClientResolvedConfig | config} for CastlistClient's `config` shape.
  *
  * @throws {@link ValidationException} (client fault)
@@ -96,6 +97,6 @@ const schemas_0_1 = require("../schemas/schemas_0");
  *
  * @public
  */
-class PutCacheGapCommand extends (0, commandBuilder_1.command)(commandBuilder_1._ep0, commandBuilder_1._mw0, "PutCacheGap", schemas_0_1.PutCacheGap$) {
+class PutRequestIntervalCommand extends (0, commandBuilder_1.command)(commandBuilder_1._ep0, commandBuilder_1._mw0, "PutRequestInterval", schemas_0_1.PutRequestInterval$) {
 }
-exports.PutCacheGapCommand = PutCacheGapCommand;
+exports.PutRequestIntervalCommand = PutRequestIntervalCommand;
