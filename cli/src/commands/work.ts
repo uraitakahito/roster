@@ -207,7 +207,7 @@ const namesReview = (text: string | undefined, n: number): boolean => new RegExp
 /**
  * レビューの行の by（頼んだメンバーの session）を引く。頼みの記録に在ればそれ（この版から roster ask review が書く）。
  * 無ければ（前の版の頼み）、その頼みを名指す【ask-review】の送った記録の行のうち、いちばん古い物（頼んだ回の行）の送り手の起こしの id と、
- * その行の時刻で、castlist に、その起こし（ラベル tpm.launch）でその時刻に稼働していたセッションの session を聞く。
+ * その行の時刻で、castlist に、その起こし（ラベル tpm.launch）でその時刻に稼働していたセッションの Claude Code の session id を聞く。
  * 頼みの ask は、Staff Engineer メンバーを起こし直すと新しい行に替わり、その行の送り手は頼んだメンバーの今の起こしなので、頼んだ時刻とは組まない。
  * 古い行が見つからなければ、ask の行（の時刻）を使う。引けなければ none、castlist が応えなければ down、混んでいれば（503）busy。後で記録から送り足す命令も使う。
  */

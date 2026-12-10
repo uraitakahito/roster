@@ -379,7 +379,7 @@ const READ_STOP = {
  * 自分の受け手の名が作れなければ（長い組）、検査を通す。
  * - 自分（この session）の名乗りが効いている時: 本文は出さず、すぐ後の hook に渡させる（assertHandedOver）。
  * - 名乗りが効いていない時（渡す hook を持たない session）: 本文を命令の結果に出して止まる（assertUnclaimed）。
- *   これは、roster のメンバーの session だけ（seated）。メンバーでない session（$ROSTER_KEY が無く、TPM メンバーの居場所でもない）では、検査をしない（印を付けない）。
+ *   これは、roster のメンバーの session だけ（seated）。メンバーでない Claude Code の session（$ROSTER_KEY が無く、TPM メンバーの居場所でもない）では、検査をしない（印を付けない）。
  */
 export async function assertRead(ctx: Context, who: string, from?: string, action: keyof typeof READ_STOP = 'send'): Promise<void> {
   const name = ownName(ctx);
@@ -392,7 +392,7 @@ export async function assertRead(ctx: Context, who: string, from?: string, actio
 /**
  * この session が、roster のメンバーか: roster が起こしたメンバー（$ROSTER_KEY がある）か、TPM メンバーが名乗った居場所（tpm.jsonc の宛先が自分）。
  * 名乗りが効いていない時に「見せた」の印を付けてよいのは、メンバーの session だけ。$ROSTER_KEY の無い session は、みな TPM メンバーの受け手の名になるので、
- * メンバーでない session（人の terminal など）が印を付けると、TPM メンバーが読まないまま、その物が「見せた」になる。
+ * メンバーでない Claude Code の session（人の terminal など）が印を付けると、TPM メンバーが読まないまま、その物が「見せた」になる。
  */
 export function seated(ctx: Context): boolean {
   if (envOf(ctx.env, 'KEY')) return true;

@@ -1,5 +1,5 @@
 // castlist（別の repo。127.0.0.1 で待つ、セッションの台帳のサーバー）への組み込み。API は castlist の Smithy の定義（cli/gen/model/castlist/castlist.smithy）。
-// セッションは Claude Code の session id 1 つ（メンバー・TPM メンバー・Auditor）と、人の Product Manager。roster は、登録・出来事・線・model と effort を送る。
+// セッションは Claude Code の session 1 つ（メンバー・TPM メンバー・Auditor）と、人の Product Manager。roster は、登録・出来事・線・model と effort を送る。
 // 設定（config.jsonc の castlist か $ROSTER_CASTLIST_URL）が無ければ、どれも何もしない。
 // 送るのは生成した client（cli/gen/castlist-client/。castlist 1.0.0 の新しい API）。castlist を起こすのは Product Manager だけで、止まっていれば打つ 1 行を出す。
 // 書く物（登録・出来事・線・model と effort）は registerActor・putRecord、読む物（/healthz・セッション・線・監査の検索）は requireUp と castlist-query.ts の query が送る。
@@ -315,7 +315,7 @@ export async function putRequestInterval(ctx: Sender, url: string, id: string, b
 }
 
 /**
- * 起こし（ラベル tpm.launch）の、その時刻に稼働していたセッションの session（鍵の付随する id の claude.session の値）を castlist に聞く（ListActors と GetActor）。
+ * 起こし（ラベル tpm.launch）の、その時刻に稼働していたセッションの Claude Code の session id（鍵の付随する id の claude.session の値）を castlist に聞く（ListActors と GetActor）。
  * 当たるセッションが無い・鍵の session を持たない時は none。いくつも当たれば（/clear の継ぎ目）、その時刻までに最後に登場したセッション。
  */
 export async function launchSession(ctx: Sender, url: string, launch: string, at: Date, wait: number = REQUEST_TIMEOUT): Promise<{ kind: 'found', sid: string } | { kind: 'none' } | Exclude<Reply, { kind: 'ok' }>> {

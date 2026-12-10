@@ -238,7 +238,7 @@ export const SPENT_LINE = 'runner が付かない取り消しが ';
  * - 流し直しは、job ごとに、付かない取り消しの 1 続きの中で RESCUE_LIMIT 度まで。数は命令の中で覚えず、GitHub の回の試みの時刻から数える（見張りを打ち直しても、2 つの見張りが同じ PR を見ても合う。時間を空けて打ち直せば数え直す。rescue.ts の EPISODE_GAP_MS）。
  * - 回が動いている（ほかが流し直した）時は、流し直さずに待つ。流し直した直後は、GitHub が新しい試みを見せるまで、同じ試みから 2 度流し直さない。
  * - 流し直したら、回ごとに 1 件だけ台帳に書き、TPM メンバーに送る（tag「たまに落ちる試験」。2 度目は同じ件に寄せる）。
- * - 読むだけのメンバー（レビューのメンバー・Auditor）・メンバーでない session・1 度だけ見る見張り（--timeout 0）では、流し直さず台帳にも書かず、見分けた事を 1 行出すだけ。
+ * - 読むだけのメンバー（レビューのメンバー・Auditor）・メンバーでない Claude Code の session・1 度だけ見る見張り（--timeout 0）では、流し直さず台帳にも書かず、見分けた事を 1 行出すだけ。
  */
 function rescuer(ctx: Context, repo: string, options: WatchOptions): Rescue {
   const acts = findsFlaky(ctx) && options.timeout !== 0;

@@ -104,13 +104,13 @@ describe('roster after-compact', () => {
     expect(w.calls).toEqual([]);
   });
 
-  test('メンバーでない session（$ROSTER_KEY が無い。TPM メンバー）は、TPM メンバーの skill と決まりの path だけ', () => {
+  test('メンバーでない Claude Code の session（$ROSTER_KEY が無い。TPM メンバー）は、TPM メンバーの skill と決まりの path だけ', () => {
     const w = world();
     expect(afterCompact(() => w.tpm)).toEqual(['文脈を圧縮した。続ける前に、次を Read で読み直す:', `- ${join(skills, 'tpm', 'SKILL.md')}`, `- ${protocol}`]);
     expect(w.calls).toEqual([]);
   });
 
-  test('本物の bin/roster: メンバーでない session で打つと、頭の行を出して 0 で終わる', () => {
+  test('本物の bin/roster: メンバーでない Claude Code の session で打つと、頭の行を出して 0 で終わる', () => {
     const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'roster-after-compact-')));
     const r = spawnSync(join(cli, 'bin', 'roster'), ['after-compact'], { cwd: scratch, encoding: 'utf8', env: { ...withoutRosterEnv(process.env), XDG_STATE_HOME: join(scratch, 'state') } });
     expect(r.status).toBe(0);

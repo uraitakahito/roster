@@ -1,4 +1,4 @@
-// セッション（Claude Code の session id 1 つ）の「トークンの使用量」を、session の記録（写し。JSONL）から数える、純な関数。
+// セッション（Claude Code の session 1 つ）の「トークンの使用量」を、session の記録（写し。JSONL）から数える、純な関数。
 //
 // castlist の数の表（PutUsage）へ送る行を作る。1 行は、セッション 1 つの、時計の 10 分の枠（UTC。{@link SLOT_CHARS}）の内の、同じ種類の API リクエストのまとめ。
 // 枠は UTC の時の内に収まる（castlist が受けるのは、区間が同じ UTC の時の内の行）。読む側（callboard）は、この枠で 10 分ごとの額を出す。

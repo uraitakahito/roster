@@ -165,7 +165,7 @@ export function findFlakyMerged(ctx: Context, url: string, unchecked: string | u
 
 /**
  * PR の head（where: pr）か merge の commit（where: main）の揺れを探し、見つけたら書いて送る。出す行を返す（何も無ければ空）。
- * 読むだけのメンバー・メンバーでない session では探さない。探す手が落ちたら（GitHub を読めない・台帳に書けない など）1 行だけ出す（見張りの結果は変えない）。
+ * 読むだけのメンバー・メンバーでない Claude Code の session では探さない。探す手が落ちたら（GitHub を読めない・台帳に書けない など）1 行だけ出す（見張りの結果は変えない）。
  */
 export function findFlaky(ctx: Context, pr: PrRef, where: FlakyWhere): Promise<string[]> {
   if (!findsFlaky(ctx)) return Promise.resolve([]);

@@ -282,7 +282,7 @@ describe('見つけた揺れを台帳に書き、TPM メンバーに送る', () 
     expect(await findFlaky(w.se, PR, 'pr')).toEqual(['たまに落ちる試験: 台帳に書いた（#1・この job で初めて）。手で書かなくてよい。TPM メンバーに送った']);
   });
 
-  test('読むだけのメンバー（Staff Engineer・Auditor）と、メンバーでない session では探さない', async () => {
+  test('読むだけのメンバー（Staff Engineer・Auditor）と、メンバーでない Claude Code の session では探さない', async () => {
     const w = await started();
     flakyRuns(w);
     expect(findsFlaky(w.se)).toBe(true);

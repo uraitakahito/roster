@@ -100,7 +100,7 @@ export async function inboxNow(ctx: Context): Promise<string[]> {
   const name = ownName(ctx);
   if (name === undefined) return none;
   try {
-    // 名乗っている session と、roster のメンバーでない session（$ROSTER_KEY が無く、TPM メンバーの居場所でもない）は、出すだけ（印を付けない）。
+    // 名乗っている session と、roster のメンバーでない Claude Code の session（$ROSTER_KEY が無く、TPM メンバーの居場所でもない）は、出すだけ（印を付けない）。
     if (claimNamed(ctx, name) !== undefined || !seated(ctx)) {
       const left = await peekInbox(ctx, name);
       return left.length === 0 ? none : left;

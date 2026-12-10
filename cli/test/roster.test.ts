@@ -390,7 +390,7 @@ describe('inbox', () => {
     expect(await inboxNow(w.tpm)).toEqual(['まだ届いていないメッセージは無い']);
     w.hold('tpm');
     await w.send('tpm', 'Technical Program Manager', '【brief】u');
-    // TPM メンバーが名乗る前（roster のメンバーでない session）は、出すだけ（見せたとは覚えない）。
+    // TPM メンバーが名乗る前（roster のメンバーでない Claude Code の session）は、出すだけ（見せたとは覚えない）。
     const peeked = ['--- Technical Program Manager（id m1）', '【brief】u', '--- ここまで（出しただけ。届いたとは記録していない。hook が、この後で渡す）'];
     expect(await inboxNow(w.tpm)).toEqual(peeked);
     expect(await inboxNow(w.tpm)).toEqual(peeked);
@@ -400,7 +400,7 @@ describe('inbox', () => {
     expect(await inboxNow(w.tpm)).toEqual(['まだ届いていないメッセージは無い']);
   });
 
-  test('roster のメンバーでない session（TPM メンバーが名乗っていない居場所）では、送る前の検査をしない（TPM メンバー宛ての物に、見せたの印を付けない）', async () => {
+  test('roster のメンバーでない Claude Code の session（TPM メンバーが名乗っていない居場所）では、送る前の検査をしない（TPM メンバー宛ての物に、見せたの印を付けない）', async () => {
     const w = world();
     w.hold('tpm');
     await w.send('tpm', 'SWE t-a3b4: x', '【ask-tpm】読んでほしい事');

@@ -80,7 +80,7 @@ function seatLines(ctx: Context, record: RoleRecord, timeout: number): string[] 
 }
 
 /**
- * 圧縮の後に出す行。$ROSTER_KEY が無い（TPM メンバー・メンバーでない session）なら頭の行だけ。名簿に無い Key は、その 1 行を足す。
+ * 圧縮の後に出す行。$ROSTER_KEY が無い（TPM メンバー・メンバーでない Claude Code の session）なら頭の行だけ。名簿に無い Key は、その 1 行を足す。
  * 周りを組めない（設定の誤りなど）時も、頭の行（core の path）と、読めなかった訳の 1 行を出す。
  */
 export function afterCompact(make: () => Context = () => createContext(), options: { prTimeoutMs?: number } = {}): string[] {
