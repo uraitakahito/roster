@@ -263,7 +263,7 @@ async function assignSeat(ctx: Context, subjectKey: string, options: AssignOptio
     const settled = assertSettled(ctx, existing, 'assign', choice);
     // 続きのときも写しを作り直す（コメントが増えているため）。
     Object.assign(existing, await issueCopy(ctx, existing.issue ?? subjectKey, subjectKey, options.noIssueCopy));
-    // メンバーの数の上限は、続きの依頼書でも替えられる（計画が通って数が決まった時）。名簿には、下の brief が書く。
+    // メンバーの数の上限は、続きの依頼書でも替えられる（Product Manager が少なくしたい時に下げる。戻すなら 5）。名簿には、下の brief が書く。
     if (options.seats !== undefined) existing.seats = options.seats;
     // 許す MCP の server も、続きの依頼書で足せる。動いているメンバーには、起こし直すまで出ない。
     const mcpNote = options.mcp === undefined

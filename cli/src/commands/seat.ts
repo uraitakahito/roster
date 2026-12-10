@@ -62,11 +62,11 @@ export async function seatAdd(ctx: Context, name: string, options: SeatAddOption
   const limit = Math.min(self.seats ?? MAX_REPO_SEATS, MAX_REPO_SEATS);
   const others = repoSeats(ctx, self.key).filter(r => r.key !== key);
   if (others.length >= limit) {
-    const now = `（今: ${others.map(r => r.key).join('・')}）。起こしていません。`;
+    const now = `今: ${others.map(r => r.key).join('・')}`;
     // 案内は縛った後の上限で分ける（--seats 5 や古い値 6 の行で、もう増やせないのに頼む手を勧めない）。
     throw new TpmError(limit < MAX_REPO_SEATS
-      ? `repo のメンバーは ${limit} 人までです（TPM メンバーが下げた上限）${now}数を増やすなら、roster ask tpm で頼んでください（${MAX_REPO_SEATS} 人まで）`
-      : `repo のメンバーは ${MAX_REPO_SEATS} 人が上限です${now}これより増やせません。今のメンバーの受け持ちを見直してください`);
+      ? `repo のメンバーは ${limit} 人までです（TPM メンバーが決めた上限。${now}）。起こしていません。数を増やすなら、roster ask tpm で頼んでください（${MAX_REPO_SEATS} 人まで）`
+      : `repo のメンバーは ${MAX_REPO_SEATS} 人が上限です（${now}）。起こしていません。これより増やせません。今のメンバーの受け持ちを見直してください`);
   }
   // まだ渡っていない自分宛てがあれば、1 度止まる（メンバーを起こす前に読む）。
   await assertRead(ctx, '相手');

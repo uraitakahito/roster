@@ -77,7 +77,7 @@ describe('roster seat add（Tech Lead メンバーが repo のメンバーを起
   test('上限を超える分は断る。数えるのは今の名簿に居る repo のメンバーで、落ちたメンバーを同じ名で起こし直すのは数えない', async () => {
     const w = await led(1);
     await seatAdd(w.lead, 'pagetray', SEAT);
-    await expect(seatAdd(w.lead, 'castlist', SEAT)).rejects.toThrow(/^repo のメンバーは 1 人までです（TPM メンバーが下げた上限）（今: AI-36\.pagetray）。起こしていません。数を増やすなら、roster ask tpm で頼んでください（5 人まで）/);
+    await expect(seatAdd(w.lead, 'castlist', SEAT)).rejects.toThrow(/^repo のメンバーは 1 人までです（TPM メンバーが決めた上限。今: AI-36\.pagetray）。起こしていません。数を増やすなら、roster ask tpm で頼んでください（5 人まで）/);
     expect(repoSeats(w.tpm, 'AI-36').map(r => r.key)).toEqual(['AI-36.pagetray']);
     w.wire.close('file:2');
     expect((await seatAdd(w.lead, 'pagetray', SEAT))[0]).toMatch(/^起こし直した: SWE AI-36 pagetray: 課題（file:3/);
