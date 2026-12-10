@@ -1,0 +1,356 @@
+// 取り置きの間（cache gap）の生きた送り（使用量の取り込みと同じ読みの回）と、送り足し（roster castlist cache-backfill）。AI-75。
+// 偽の castlist（fake-castlist.ts）と、一時の folder に作った写しを使う。本物の castlist と、本物の Claude Code の置き場には触らない。
+// 偽の castlist は試験の間で 1 つなので、応答の id は試験ごとに違う字にする（同じ id で違う本文は 409）。
+import { appendFileSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, afterEach, beforeAll, describe, expect, test } from 'vitest';
+import { sessionStart } from '../src/commands/castlist.ts';
+import { CACHE_BACKFILL_FILE, cacheBackfill } from '../src/commands/cache-backfill.ts';
+import { hello } from '../src/commands/role-side.ts';
+import { assign } from '../src/commands/tpm-side.ts';
+import { GAP_REFUSED_FILE, GAP_SEND_MAX, pushUsage, readUsageState } from '../src/commands/usage.ts';
+import { startTpm } from '../src/command.ts';
+import type { Context } from '../src/context.ts';
+import { requireRole } from '../src/roster.ts';
+import { roleEnv } from '../src/run-role.ts';
+import { startCastlist, type CastlistSeen, type FakeCastlist } from './fake-castlist.ts';
+import { BRIEF, world } from './helpers.ts';
+
+const SE = { role: 'software-engineer', title: '計画と実装', brief: BRIEF, wait: 0 } as const;
+const tpmSid = 'aaaaaaaa-0000-4000-8000-000000000000';
+const SID = 'bbbbbbbb-0000-4000-8000-000000000001';
+const SID2 = 'bbbbbbbb-0000-4000-8000-000000000002';
+const NOW = '2026-11-20T12:00:00.000Z';
+
+let fake: FakeCastlist;
+const temps: string[] = [];
+
+beforeAll(async () => {
+  fake = await startCastlist(NOW);
+});
+
+afterAll(async () => {
+  await fake.stop();
+  for (const dir of temps) rmSync(dir, { recursive: true, force: true });
+});
+
+afterEach(() => {
+  fake.intercept = undefined;
+});
+
+/** この後に偽の castlist が受けた、取り置きの間の行を書く要求。 */
+function gaps(): () => CastlistSeen[] {
+  const since = fake.requests().length;
+  return () => fake.requests().slice(since).filter(r => r.method === 'PUT' && r.path.startsWith('/api/cache-gaps/'));
+}
+
+/** 受けた取り置きの間の行の id（`g-…`）。 */
+const ids = (seen: CastlistSeen[]): string[] => seen.map(r => decodeURIComponent(r.path.slice('/api/cache-gaps/'.length)));
+
+/** 写しの assistant の行（見本）。read は読めたトークン、w1 は 1 時間の書き。 */
+function line(id: string, at: string, read: number, w1 = 0, model = 'claude-opus-5-5'): string {
+  return `${JSON.stringify({
+    type: 'assistant',
+    timestamp: at,
+    message: { id, model, usage: { input_tokens: 10, output_tokens: 10, cache_read_input_tokens: read, cache_creation_input_tokens: w1, cache_creation: { ephemeral_1h_input_tokens: w1 } } },
+  })}\n`;
+}
+
+const compact = (at: string): string => `${JSON.stringify({ type: 'system', subtype: 'compact_boundary', timestamp: at, compactMetadata: { trigger: 'auto', preTokens: 1, postTokens: 1 } })}\n`;
+
+const startInput = (source: string, sid: string, transcript: string): string =>
+  JSON.stringify({ hook_event_name: 'SessionStart', session_id: sid, source, transcript_path: transcript, cwd: '/w' });
+
+/** castlist を設定した世界で、TPM 担当の登場と、担当 1 人の assign と登場までを済ませる。置き場は一時の folder。 */
+async function launched(): Promise<{ tpm: Context, se: Context, project: string, transcript: string }> {
+  const config = mkdtempSync(join(tmpdir(), 'roster-gaps-'));
+  temps.push(config);
+  const project = join(config, 'projects', '-w');
+  mkdirSync(project, { recursive: true });
+  const w = world({ castlist: fake.url });
+  await startTpm(w.tpm);
+  const tpm: Context = { ...w.tpm, env: { ...w.tpm.env, CLAUDE_CODE_SESSION_ID: tpmSid, ROSTER_LAUNCH: 'launch-tpm', ROSTER_LAUNCHED_BY: 'tpm.person:product-manager', CLAUDE_CONFIG_DIR: config } };
+  await sessionStart(tpm, startInput('startup', tpmSid, join(project, `${tpmSid}.jsonl`)));
+  await hello(tpm);
+  await assign(tpm, 't-x7k2', SE);
+  const base = w.role('t-x7k2', 'file:1');
+  const env = roleEnv(requireRole(w.tpm, 't-x7k2'), w.project, w.tpm.state.dir, w.tpm.root, base.env);
+  const se: Context = { ...base, env: { ...env, CLAUDE_CODE_SESSION_ID: SID, CLAUDE_CONFIG_DIR: config } };
+  const transcript = join(project, `${SID}.jsonl`);
+  writeFileSync(transcript, '');
+  await sessionStart(se, startInput('startup', SID, transcript));
+  return { tpm, se, project, transcript };
+}
+
+/** 取り置きの間の口を持たない前の版（3.1.0）に見立てる。 */
+const oldCastlist = (): void => {
+  fake.intercept = seen => seen.path.startsWith('/api/cache-gaps/') ? { status: 404, type: 'UnknownOperationException', body: '知らない道' } : undefined;
+};
+
+describe('生きた送り（使用量の取り込みと同じ読みの回）', () => {
+  test('当たり・外れ・圧縮の後を、使用量の行の後に送る。1 分より短い当たりは送らない。初めて読んだ所を gapFrom に控える', async () => {
+    const { se, transcript } = await launched();
+    writeFileSync(transcript, line('l1a', '2026-11-20T10:00:00.000Z', 20000)
+    + line('l1b', '2026-11-20T10:00:20.000Z', 20000)
+    + line('l1c', '2026-11-20T10:10:00.000Z', 20000)
+    + compact('2026-11-20T10:11:00.000Z')
+    + line('l1d', '2026-11-20T10:11:30.000Z', 0, 30000));
+    const seen = gaps();
+    expect(await pushUsage(se, fake.url, SID)).toEqual({ kind: 'ok', sent: expect.any(Number) as unknown });
+    const sent = seen();
+    expect(sent.map(r => r.status)).toEqual([201, 201]);
+    expect(sent.map(r => [r.path, (r.body as { result: string }).result, (r.body as { afterCompaction: boolean }).afterCompaction])).toEqual([
+      ['/api/cache-gaps/g-l1c', 'hit', false],
+      ['/api/cache-gaps/g-l1d', 'miss', true],
+    ]);
+    expect(sent[1]?.body).toMatchObject({ by: `claude.session:${SID}`, model: 'claude-opus-5-5', gapMs: 90_000, contextTokens: 20000, cacheReadTokens: 0, cacheWrite1hTokens: 30000, writeCostMicroUsd: 30000 * 8 });
+    expect(sent[1]?.body).not.toHaveProperty('agent');
+    const state = readUsageState(se, SID);
+    expect(state.gapFrom).toEqual({ [transcript]: 0 });
+    expect(state.gapPending).toBeUndefined();
+    expect(state.gapLast?.[transcript]?.['claude-opus-5-5']?.id).toBe('l1d');
+  });
+
+  test('model が替わっても、間は同じ model の 1 つ前から。subagent の写しは種類を付ける', async () => {
+    const { se, project, transcript } = await launched();
+    writeFileSync(transcript, line('l2a', '2026-11-20T10:00:00.000Z', 9000) + line('l2h', '2026-11-20T10:01:00.000Z', 0, 0, 'claude-haiku-5-5') + line('l2b', '2026-11-20T10:03:00.000Z', 9000));
+    const sub = join(project, SID, 'subagents');
+    mkdirSync(sub, { recursive: true });
+    writeFileSync(join(sub, 'agent-a1.jsonl'), line('l2x', '2026-11-20T10:00:00.000Z', 9000) + line('l2y', '2026-11-20T10:02:00.000Z', 9000));
+    writeFileSync(join(sub, 'agent-a1.meta.json'), JSON.stringify({ agentType: 'Explore' }));
+    const seen = gaps();
+    await pushUsage(se, fake.url, SID);
+    expect(seen().map(r => [ids([r])[0], (r.body as { gapMs: number }).gapMs, (r.body as { agent?: string }).agent])).toEqual([
+      ['g-l2b', 180_000, undefined],
+      ['g-l2y', 120_000, 'Explore'],
+    ]);
+  });
+
+  test('読みが 2 回に分かれた間も、控え（gapLast）から続けて数える', async () => {
+    const { se, transcript } = await launched();
+    writeFileSync(transcript, line('l3a', '2026-11-20T10:00:00.000Z', 9000));
+    const seen = gaps();
+    await pushUsage(se, fake.url, SID);
+    expect(seen()).toEqual([]);
+    appendFileSync(transcript, line('l3b', '2026-11-20T10:30:00.000Z', 0, 9000));
+    await pushUsage(se, fake.url, SID);
+    expect(seen().map(r => [ids([r])[0], (r.body as { gapMs: number }).gapMs, (r.body as { result: string }).result])).toEqual([['g-l3b', 1_800_000, 'miss']]);
+  });
+
+  test('resume・fork で写された API リクエストは送らないが、次のリクエストの「前のリクエスト」には使う', async () => {
+    const { se, project, transcript } = await launched();
+    writeFileSync(transcript, line('l4a', '2026-11-20T10:00:00.000Z', 9000) + line('l4b', '2026-11-20T10:05:00.000Z', 9000));
+    const seen = gaps();
+    await pushUsage(se, fake.url, SID);
+    const forked: Context = { ...se, env: { ...se.env, CLAUDE_CODE_SESSION_ID: SID2 } };
+    const copy = join(project, `${SID2}.jsonl`);
+    writeFileSync(copy, line('l4a', '2026-11-20T10:00:00.000Z', 9000) + line('l4b', '2026-11-20T10:05:00.000Z', 9000) + line('l4c', '2026-11-20T10:20:00.000Z', 9000));
+    await sessionStart(forked, startInput('resume', SID2, copy));
+    await pushUsage(forked, fake.url, SID2);
+    expect(seen().map(r => [ids([r])[0], (r.body as { by: string }).by, (r.body as { gapMs: number }).gapMs])).toEqual([
+      ['g-l4b', `claude.session:${SID}`, 300_000],
+      ['g-l4c', `claude.session:${SID2}`, 900_000],
+    ]);
+  });
+
+  test('取り置きの間の口を持たない版（404）: 使用量の行は送り、取り置きの間の行だけを gapPending に残す。版が上がった後の回に送る', async () => {
+    const { se, transcript } = await launched();
+    writeFileSync(transcript, line('l5a', '2026-11-20T10:00:00.000Z', 9000) + line('l5b', '2026-11-20T10:05:00.000Z', 9000));
+    oldCastlist();
+    const seen = gaps();
+    expect(await pushUsage(se, fake.url, SID)).toEqual({ kind: 'ok', sent: 1 });
+    // 偽の castlist は、intercept が答えた要求を記録しない。
+    expect(seen()).toEqual([]);
+    const kept = readUsageState(se, SID);
+    expect(kept.pending).toBeUndefined();
+    expect(kept.n).toBe(1);
+    expect(kept.gapPending?.map(g => g.row.id)).toEqual(['g-l5b']);
+    // 写しが伸びても、残した行は同じ送り手の時刻のまま。新しい行は後ろに足す。
+    appendFileSync(transcript, line('l5c', '2026-11-20T10:10:00.000Z', 9000));
+    expect(await pushUsage(se, fake.url, SID)).toEqual({ kind: 'ok', sent: 1 });
+    expect(readUsageState(se, SID).gapPending?.map(g => [g.row.id, g.sentAt])).toEqual([['g-l5b', kept.gapPending?.[0]?.sentAt], ['g-l5c', expect.any(String) as unknown]]);
+    fake.intercept = undefined;
+    // 写しに新しい行が無くても、残した行は送る。
+    expect(await pushUsage(se, fake.url, SID)).toEqual({ kind: 'none' });
+    expect(seen().filter(r => r.status === 201).map(r => ids([r])[0])).toEqual(['g-l5b', 'g-l5c']);
+    expect(readUsageState(se, SID).gapPending).toBeUndefined();
+  });
+
+  test('castlist が応えない時は、使用量の行と同じく残し、次の回に同じ送り手の時刻で送る。送れた使用量の行の数は替えない', async () => {
+    const { se, transcript } = await launched();
+    writeFileSync(transcript, line('l6a', '2026-11-20T10:00:00.000Z', 9000) + line('l6b', '2026-11-20T10:05:00.000Z', 9000));
+    fake.intercept = seen => seen.path.startsWith('/api/cache-gaps/') ? 'drop' : undefined;
+    expect(await pushUsage(se, fake.url, SID)).toEqual({ kind: 'ok', sent: 1 });
+    // 使用量の行が無い回は、応えないをそのまま返す（片付けがそこで止まる）。
+    expect(await pushUsage(se, fake.url, SID)).toEqual({ kind: 'down' });
+    const sentAt = readUsageState(se, SID).gapPending?.[0]?.sentAt;
+    fake.intercept = undefined;
+    const seen = gaps();
+    expect(await pushUsage(se, fake.url, SID)).toEqual({ kind: 'none' });
+    expect(seen().map(r => [r.status, Date.parse((r.body as { sentAt: string }).sentAt)])).toEqual([[201, Date.parse(sentAt ?? '')]]);
+  });
+
+  test('中の失敗（500）は断られた行にせず、その行から残して次の回に送る（生きた送りの行は送り足しが拾わない）', async () => {
+    const { se, transcript } = await launched();
+    writeFileSync(transcript, line('l7a', '2026-11-20T10:00:00.000Z', 9000) + line('l7b', '2026-11-20T10:03:00.000Z', 9000) + line('l7c', '2026-11-20T10:06:00.000Z', 9000));
+    fake.intercept = seen => seen.path.startsWith('/api/cache-gaps/') ? { status: 500, type: 'InternalServerError', body: '中の失敗' } : undefined;
+    expect(await pushUsage(se, fake.url, SID)).toEqual({ kind: 'ok', sent: 1 });
+    expect(readUsageState(se, SID).gapPending?.map(g => g.row.id)).toEqual(['g-l7b', 'g-l7c']);
+    expect(se.state.lines(GAP_REFUSED_FILE)).toEqual([]);
+    // 使用量の行が無い回は、混んでいると同じく止める。
+    expect(await pushUsage(se, fake.url, SID)).toEqual({ kind: 'busy' });
+    fake.intercept = undefined;
+    const seen = gaps();
+    expect(await pushUsage(se, fake.url, SID)).toEqual({ kind: 'none' });
+    expect(seen().map(r => [r.status, ids([r])[0]])).toEqual([[201, 'g-l7b'], [201, 'g-l7c']]);
+    expect(readUsageState(se, SID).gapPending).toBeUndefined();
+  });
+
+  test(`1 回に送るのは ${GAP_SEND_MAX} 行まで。残りは控えに残し、次の回に送る`, async () => {
+    const { se, transcript } = await launched();
+    const start = Date.parse('2026-11-20T00:00:00.000Z');
+    writeFileSync(transcript, Array.from({ length: GAP_SEND_MAX + 2 }, (_, i) => line(`l8-${i}`, new Date(start + i * 120_000).toISOString(), 9000)).join(''));
+    const seen = gaps();
+    expect(await pushUsage(se, fake.url, SID)).toEqual({ kind: 'ok', sent: expect.any(Number) as unknown });
+    expect(seen()).toHaveLength(GAP_SEND_MAX);
+    expect(readUsageState(se, SID).gapPending?.map(g => g.row.id)).toEqual([`g-l8-${GAP_SEND_MAX + 1}`]);
+    expect(await pushUsage(se, fake.url, SID)).toEqual({ kind: 'none' });
+    expect(ids(seen().slice(GAP_SEND_MAX))).toEqual([`g-l8-${GAP_SEND_MAX + 1}`]);
+    expect(readUsageState(se, SID).gapPending).toBeUndefined();
+  });
+
+  test('写しが短くなって頭から読み直した時は、gapFrom を 0 に下げ、読み直したリクエストも送る', async () => {
+    const { se, transcript } = await launched();
+    writeFileSync(transcript, line('l9a', '2026-11-20T10:00:00.000Z', 9000) + line('l9b', '2026-11-20T10:05:00.000Z', 9000) + line('l9c', '2026-11-20T10:10:00.000Z', 9000));
+    // 生きた数えを入れる前の版で読み終えた控え（境は今の大きさになる）。
+    se.state.write(`usage/${SID}.jsonc`, { session: SID, files: { [transcript]: statSync(transcript).size }, ids: ['l9a', 'l9b', 'l9c'], n: 3 });
+    await pushUsage(se, fake.url, SID);
+    expect(readUsageState(se, SID).gapFrom).toEqual({ [transcript]: statSync(transcript).size });
+    writeFileSync(transcript, line('l9d', '2026-11-20T11:00:00.000Z', 9000) + line('l9e', '2026-11-20T11:05:00.000Z', 9000));
+    const seen = gaps();
+    expect(await pushUsage(se, fake.url, SID)).toEqual({ kind: 'ok', sent: 1 });
+    expect(ids(seen())).toEqual(['g-l9e']);
+    expect(readUsageState(se, SID).gapFrom).toEqual({ [transcript]: 0 });
+  });
+});
+
+describe('送り足し（roster castlist cache-backfill）', () => {
+  /** 生きた数えを入れる前の版で、写しを size バイトまで読んだ控え（gapFrom・gapLast が無い）。 */
+  const beforeUpgrade = (se: Context, transcript: string, counted: string[]): void => {
+    se.state.write(`usage/${SID}.jsonc`, { session: SID, files: { [transcript]: statSync(transcript).size }, ids: counted, n: counted.length });
+  };
+
+  test('--dry-run は数を出すだけ（送らず、gapFrom も控えも書かない）。--yes が無ければ status 2', async () => {
+    const { tpm, se, transcript } = await launched();
+    writeFileSync(transcript, line('b1a', '2026-11-20T10:00:00.000Z', 9000) + line('b1b', '2026-11-20T10:00:10.000Z', 9000)
+    + line('b1c', '2026-11-20T10:05:00.000Z', 9000) + line('b1d', '2026-11-20T10:05:10.000Z', 0, 9000));
+    beforeUpgrade(se, transcript, ['b1a', 'b1b', 'b1c', 'b1d']);
+    const seen = gaps();
+    const r = await cacheBackfill(tpm, { dryRun: true });
+    expect(r.status).toBe(0);
+    expect(r.counts.send).toEqual({ miss: 1, hit: 1 });
+    expect(r.counts.skipped).toEqual({ short: 1, copied: 0, old: 0 });
+    // TPM 担当の写しは在らない（見つからないアクター）。
+    expect(r.counts.actors).toEqual({ read: 1, missing: 1, locked: 0 });
+    expect(r.counts.files).toEqual({ read: 1, bordered: 1 });
+    expect(r.lines.at(-1)).toContain('dry-run なので送っていない（送る物 2 件');
+    expect(seen()).toEqual([]);
+    expect(readUsageState(se, SID).gapFrom).toBeUndefined();
+    expect(tpm.state.read(CACHE_BACKFILL_FILE)).toBeUndefined();
+    const no = await cacheBackfill(tpm, {});
+    expect(no.status).toBe(2);
+    expect(no.lines.at(-1)).toContain('--yes を付けて打つ');
+    expect(seen()).toEqual([]);
+  });
+
+  test('送り足しを先に打った file: gapFrom を書いてその前だけを送り、後の生きた送りは gapFrom から後だけを送る（重ならない）。2 度打っても同じ行と時刻', async () => {
+    const { tpm, se, transcript } = await launched();
+    writeFileSync(transcript, line('b2a', '2026-11-20T10:00:00.000Z', 9000) + line('b2b', '2026-11-20T10:05:00.000Z', 9000));
+    beforeUpgrade(se, transcript, ['b2a', 'b2b']);
+    const size = statSync(transcript).size;
+    const seen = gaps();
+    const r = await cacheBackfill(tpm, { yes: true });
+    expect(r.status).toBe(0);
+    expect(r.sent).toEqual({ created: 1, same: 0, refused: 0, notSent: 0 });
+    expect(readUsageState(se, SID).gapFrom).toEqual({ [transcript]: size });
+    const first = seen();
+    expect(ids(first)).toEqual(['g-b2b']);
+    // 2 度目: 同じ id・同じ送り手の時刻で、200（409 にしない）。
+    const again = await cacheBackfill({ ...tpm, now: () => new Date('2026-11-20T12:30:00.000Z') }, { yes: true });
+    expect(again.sent).toEqual({ created: 0, same: 1, refused: 0, notSent: 0 });
+    const second = seen().slice(first.length);
+    expect(second.map(x => [x.status, (x.body as { sentAt: string }).sentAt])).toEqual([[200, (first[0]?.body as { sentAt: string }).sentAt]]);
+    // 生きた送りは、送り足しの書いた境を替えず、後のリクエストだけを送る（前の b2b を「前のリクエスト」に使う）。
+    appendFileSync(transcript, line('b2c', '2026-11-20T10:20:00.000Z', 9000));
+    await pushUsage(se, fake.url, SID);
+    expect(ids(seen().slice(first.length + second.length))).toEqual(['g-b2c']);
+    expect(readUsageState(se, SID).gapFrom).toEqual({ [transcript]: size });
+  });
+
+  test('生きた送りを先に回した file: 生きた送りは gapFrom から後だけ、送り足しはその前だけを送る（重ならない）', async () => {
+    const { tpm, se, transcript } = await launched();
+    writeFileSync(transcript, line('b3a', '2026-11-20T10:00:00.000Z', 9000) + line('b3b', '2026-11-20T10:05:00.000Z', 9000));
+    beforeUpgrade(se, transcript, ['b3a', 'b3b']);
+    const size = statSync(transcript).size;
+    appendFileSync(transcript, line('b3c', '2026-11-20T10:20:00.000Z', 0, 9000));
+    const seen = gaps();
+    await pushUsage(se, fake.url, SID);
+    // 控えの無い file は 1 度だけ頭から読んで、前のリクエスト（b3b）を拾う。
+    expect(seen().map(r => [ids([r])[0], (r.body as { gapMs: number }).gapMs])).toEqual([['g-b3c', 900_000]]);
+    expect(readUsageState(se, SID).gapFrom).toEqual({ [transcript]: size });
+    const r = await cacheBackfill(tpm, { yes: true });
+    expect(r.counts.files.bordered).toBe(0);
+    expect(ids(seen())).toEqual(['g-b3c', 'g-b3b']);
+  });
+
+  test('生きた数えがまだ読んでいない file は、gapFrom を 0 にして何も送らない（みな生きた送りが送る）。鍵が取られていれば飛ばす', async () => {
+    const { tpm, se, transcript } = await launched();
+    writeFileSync(transcript, line('b4a', '2026-11-20T10:00:00.000Z', 9000) + line('b4b', '2026-11-20T10:05:00.000Z', 9000));
+    se.state.write(`usage/${SID}.lock`, { at: NOW, pid: 1 });
+    const locked = await cacheBackfill(tpm, { yes: true });
+    expect(locked.counts.actors.locked).toBe(1);
+    expect(readUsageState(se, SID).gapFrom).toBeUndefined();
+    se.state.remove(`usage/${SID}.lock`);
+    const seen = gaps();
+    const r = await cacheBackfill(tpm, { yes: true });
+    expect(r.counts.send).toEqual({ miss: 0, hit: 0 });
+    expect(readUsageState(se, SID).gapFrom).toEqual({ [transcript]: 0 });
+    await pushUsage(se, fake.url, SID);
+    expect(ids(seen())).toEqual(['g-b4b']);
+  });
+
+  test('控えた行を送る（打ち直すまでに値段の表が替わっても、前と同じ本文）。行の無い前の版の控えは、作り直した行を送る', async () => {
+    const { tpm, se, transcript } = await launched();
+    writeFileSync(transcript, line('b6a', '2026-11-20T10:00:00.000Z', 9000) + line('b6b', '2026-11-20T10:05:00.000Z', 0, 9000));
+    beforeUpgrade(se, transcript, ['b6a', 'b6b']);
+    fake.intercept = seen => seen.path.startsWith('/api/cache-gaps/') ? 'drop' : undefined;
+    expect((await cacheBackfill(tpm, { yes: true })).status).toBe(1);
+    fake.intercept = undefined;
+    type Store = { items: Record<string, { sentAt: string, row?: { writeCostMicroUsd: number } }> };
+    const store = tpm.state.read<Store>(CACHE_BACKFILL_FILE);
+    expect(store?.items['g-b6b']?.row?.writeCostMicroUsd).toBe(9000 * 8);
+    // 前の回の値段の表で組んだ行に見立てる。
+    const kept = { items: { 'g-b6b': { ...store?.items['g-b6b'], row: { ...store?.items['g-b6b']?.row, writeCostMicroUsd: 12345 } } } };
+    tpm.state.write(CACHE_BACKFILL_FILE, kept);
+    const seen = gaps();
+    const r = await cacheBackfill({ ...tpm, now: () => new Date('2026-11-20T12:30:00.000Z') }, { yes: true });
+    expect(r.sent).toEqual({ created: 1, same: 0, refused: 0, notSent: 0 });
+    expect(seen().map(x => [(x.body as { writeCostMicroUsd: number }).writeCostMicroUsd, Date.parse((x.body as { sentAt: string }).sentAt)])).toEqual([[12345, Date.parse(store?.items['g-b6b']?.sentAt ?? '')]]);
+    // 行の無い控え（前の版）: 作り直した行を送り、控えに行を足す（castlist に在るのは 12345 の本文なので、ここでは 409）。
+    tpm.state.write(CACHE_BACKFILL_FILE, { items: { 'g-b6b': { sentAt: store?.items['g-b6b']?.sentAt } } });
+    const old = await cacheBackfill(tpm, { yes: true });
+    expect(old.sent).toEqual({ created: 0, same: 0, refused: 1, notSent: 0 });
+    expect(tpm.state.read<Store>(CACHE_BACKFILL_FILE)?.items['g-b6b']?.row?.writeCostMicroUsd).toBe(9000 * 8);
+  });
+
+  test('取り置きの間の口を持たない版（404）なら、そこで止めて status 1', async () => {
+    const { tpm, se, transcript } = await launched();
+    writeFileSync(transcript, line('b5a', '2026-11-20T10:00:00.000Z', 9000) + line('b5b', '2026-11-20T10:05:00.000Z', 9000));
+    beforeUpgrade(se, transcript, ['b5a', 'b5b']);
+    oldCastlist();
+    const r = await cacheBackfill(tpm, { yes: true });
+    expect(r.status).toBe(1);
+    expect(r.lines.at(-1)).toContain('取り置きの間の口を持たない版（404');
+  });
+});

@@ -10,6 +10,7 @@ import { sessionEnd, sessionStart } from './commands/castlist.ts';
 import { sweepUsage, usageCheck } from './commands/usage.ts';
 import { flushWork } from './commands/work.ts';
 import { workBackfill } from './commands/work-backfill.ts';
+import { cacheBackfill } from './commands/cache-backfill.ts';
 import { showReturned } from './commands/returned.ts';
 import { castlistEvents, castlistFind, castlistLineage, castlistSettings, castlistShow, type EventsOptions, type FindOptions, type JsonOption, type LineageOptions, type SettingsOptions } from './commands/castlist-read.ts';
 import { bannerCheck, bannerHook, bannerLog, bannerSetup } from './commands/banner.ts';
@@ -568,6 +569,14 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
     .option('--yes', '本当に送る（無ければ、--dry-run と同じ数を出して止める。終了コード 2）')
     .action(async (options: { dryRun?: boolean, until?: string, yes?: boolean }) => {
       const r = await workBackfill(createContext(), { dryRun: options.dryRun === true, yes: options.yes === true, ...(options.until === undefined ? {} : { until: options.until }) });
+      print(r.lines);
+      process.exitCode = r.status;
+    });
+  castlist.command('cache-backfill').description('生きた数えを始める前（写しの file ごとの gapFrom より前）の、API リクエストの取り置きの間（cache gap）を、roster の担当の写しから castlist へ 1 度だけ送る（--dry-run の数を見てから --yes で打つ。生きた送りと同じ id で、2 度打っても同じ行と送り手の時刻）')
+    .option('--dry-run', '数を出すだけ（送らず、gapFrom も控えも書かない）')
+    .option('--yes', '本当に送る（gapFrom の無い file には、鍵を取ってから gapFrom を書く。無ければ、--dry-run と同じ数を出して止める。終了コード 2）')
+    .action(async (options: { dryRun?: boolean, yes?: boolean }) => {
+      const r = await cacheBackfill(createContext(), { dryRun: options.dryRun === true, yes: options.yes === true });
       print(r.lines);
       process.exitCode = r.status;
     });

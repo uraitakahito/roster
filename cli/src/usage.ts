@@ -217,6 +217,67 @@ function word(value: unknown, fallback: string): string {
   return typeof value === 'string' && value !== '' ? value : fallback;
 }
 
+/** 写しの 1 行を読んだ物: API リクエストか、圧縮の印。どちらでもない行は undefined（{@link parseLine}）。 */
+export type Parsed = { kind: 'request', request: ApiRequest } | { kind: 'compaction', compaction: Compaction };
+
+/**
+ * 写しの 1 行（JSONL の 1 行）を読む。決まりは {@link readRequests} と同じ（同じ応答の 2 行目を除くのは呼ぶ側）。
+ * API リクエストでも圧縮の印でもない行・JSON でない行・形の違う行・時刻の読めない行は undefined。
+ */
+export function parseLine(line: string, agent?: string): Parsed | undefined {
+  if (line.trim() === '') return undefined;
+  let entry: Record<string, unknown>;
+  try {
+    entry = JSON.parse(line) as Record<string, unknown>;
+  }
+  catch {
+    return undefined;
+  }
+  if (entry === null || typeof entry !== 'object') return undefined;
+  const at = utc(entry.timestamp);
+  if (at === undefined) return undefined;
+  if (entry.type === 'system' && entry.subtype === 'compact_boundary') {
+    const meta = (entry.compactMetadata ?? {}) as Record<string, unknown>;
+    return {
+      kind: 'compaction',
+      compaction: {
+        at,
+        ...(typeof meta.trigger === 'string' ? { trigger: meta.trigger } : {}),
+        ...(typeof meta.preTokens === 'number' ? { preTokens: meta.preTokens } : {}),
+        ...(typeof meta.postTokens === 'number' ? { postTokens: meta.postTokens } : {}),
+      },
+    };
+  }
+  if (entry.type !== 'assistant') return undefined;
+  const message = (entry.message ?? {}) as Record<string, unknown>;
+  const { id, model, usage } = message;
+  if (typeof id !== 'string' || typeof model !== 'string' || !model.startsWith('claude-') || usage === null || typeof usage !== 'object') return undefined;
+  const u = usage as Record<string, unknown>;
+  const split = (u.cache_creation ?? {}) as Record<string, unknown>;
+  const tools = (u.server_tool_use ?? {}) as Record<string, unknown>;
+  const written = count(u.cache_creation_input_tokens);
+  // 書きの分けが無い（古い形の）行は、みな 5 分の書きとして数える。分けの和が合わない時も、1 時間の分を信じて残りを 5 分に。
+  const hour = Math.min(written, count(split.ephemeral_1h_input_tokens));
+  return {
+    kind: 'request',
+    request: {
+      id,
+      at,
+      model,
+      ...(agent === undefined ? {} : { agent }),
+      speed: word(u.speed, 'standard'),
+      serviceTier: word(u.service_tier, 'standard'),
+      inputTokens: count(u.input_tokens),
+      outputTokens: count(u.output_tokens),
+      cacheReadTokens: count(u.cache_read_input_tokens),
+      cacheWrite5mTokens: written - hour,
+      cacheWrite1hTokens: hour,
+      webSearchRequests: count(tools.web_search_requests),
+      webFetchRequests: count(tools.web_fetch_requests),
+    },
+  };
+}
+
 /**
  * 写しの行（JSONL の 1 行ずつ）から、API リクエストと圧縮を読む。
  * - API リクエストは `type` が `assistant` で、`message.model` が `claude-` で始まり、`message.id` と `message.usage` の在る行（Claude Code が自分で足す `<synthetic>` の行は数えない）。
@@ -230,55 +291,17 @@ export function readRequests(lines: Iterable<string>, options: { agent?: string,
   const seen = new Set<string>(options.skip ?? []);
   const reading: Reading = { requests: [], compactions: [], ids: [] };
   for (const line of lines) {
-    if (line.trim() === '') continue;
-    let entry: Record<string, unknown>;
-    try {
-      entry = JSON.parse(line) as Record<string, unknown>;
-    }
-    catch {
+    const parsed = parseLine(line, options.agent);
+    if (parsed === undefined) continue;
+    if (parsed.kind === 'compaction') {
+      reading.compactions.push(parsed.compaction);
       continue;
     }
-    if (entry === null || typeof entry !== 'object') continue;
-    const at = utc(entry.timestamp);
-    if (at === undefined) continue;
-    if (entry.type === 'system' && entry.subtype === 'compact_boundary') {
-      const meta = (entry.compactMetadata ?? {}) as Record<string, unknown>;
-      reading.compactions.push({
-        at,
-        ...(typeof meta.trigger === 'string' ? { trigger: meta.trigger } : {}),
-        ...(typeof meta.preTokens === 'number' ? { preTokens: meta.preTokens } : {}),
-        ...(typeof meta.postTokens === 'number' ? { postTokens: meta.postTokens } : {}),
-      });
-      continue;
-    }
-    if (entry.type !== 'assistant') continue;
-    const message = (entry.message ?? {}) as Record<string, unknown>;
-    const { id, model, usage } = message;
-    if (typeof id !== 'string' || typeof model !== 'string' || !model.startsWith('claude-') || usage === null || typeof usage !== 'object') continue;
-    if (seen.has(id)) continue;
-    seen.add(id);
-    reading.ids.push(id);
-    const u = usage as Record<string, unknown>;
-    const split = (u.cache_creation ?? {}) as Record<string, unknown>;
-    const tools = (u.server_tool_use ?? {}) as Record<string, unknown>;
-    const written = count(u.cache_creation_input_tokens);
-    // 書きの分けが無い（古い形の）行は、みな 5 分の書きとして数える。分けの和が合わない時も、1 時間の分を信じて残りを 5 分に。
-    const hour = Math.min(written, count(split.ephemeral_1h_input_tokens));
-    reading.requests.push({
-      id,
-      at,
-      model,
-      ...(options.agent === undefined ? {} : { agent: options.agent }),
-      speed: word(u.speed, 'standard'),
-      serviceTier: word(u.service_tier, 'standard'),
-      inputTokens: count(u.input_tokens),
-      outputTokens: count(u.output_tokens),
-      cacheReadTokens: count(u.cache_read_input_tokens),
-      cacheWrite5mTokens: written - hour,
-      cacheWrite1hTokens: hour,
-      webSearchRequests: count(tools.web_search_requests),
-      webFetchRequests: count(tools.web_fetch_requests),
-    });
+    const { request } = parsed;
+    if (seen.has(request.id)) continue;
+    seen.add(request.id);
+    reading.ids.push(request.id);
+    reading.requests.push(request);
   }
   return reading;
 }

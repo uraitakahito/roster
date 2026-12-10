@@ -318,7 +318,7 @@ export interface Setting {
  */
 export interface Event {
   /**
-   * 送り手が付ける id（出来事・線・model と effort・トークンの使用量・仕事の出来事）: 空白の無い ASCII の印字できる字で 128 字まで。
+   * 送り手が付ける id（出来事・線・model と effort・トークンの使用量・仕事の出来事・取り置きの間）: 空白の無い ASCII の印字できる字で 128 字まで。
    * @public
    */
   id: string | undefined;
@@ -363,7 +363,7 @@ export interface Event {
  */
 export interface Link {
   /**
-   * 送り手が付ける id（出来事・線・model と effort・トークンの使用量・仕事の出来事）: 空白の無い ASCII の印字できる字で 128 字まで。
+   * 送り手が付ける id（出来事・線・model と effort・トークンの使用量・仕事の出来事・取り置きの間）: 空白の無い ASCII の印字できる字で 128 字まで。
    * @public
    */
   id: string | undefined;
@@ -555,6 +555,195 @@ export interface GetActorSettingAtOutput {
    * @public
    */
   setting?: Setting | undefined;
+}
+
+/**
+ * @public
+ */
+export interface GetCacheGapFrameInput {
+  /**
+   * 要求の時刻（`at`）の窓の始め（含む）。
+   * @public
+   */
+  from: Date | undefined;
+
+  /**
+   * 要求の時刻（`at`）の窓の終わり（含まない）。`from` から 31 日まで。
+   * @public
+   */
+  to: Date | undefined;
+}
+
+/**
+ * 言語ごとの字。
+ * @public
+ */
+export interface FrameText {
+  ja: string | undefined;
+  en: string | undefined;
+}
+
+/**
+ * frame の列の記述（hexascope の受け渡しの `fields` の 1 つ）。
+ * @public
+ */
+export interface FrameField {
+  name: string | undefined;
+  /**
+   * `datetime`・`string`・`integer`・`number`。
+   * @public
+   */
+  type: string | undefined;
+
+  /**
+   * `time`・`dimension`・`measure`。
+   * @public
+   */
+  role: string | undefined;
+
+  /**
+   * 言語ごとの字。
+   * @public
+   */
+  label?: FrameText | undefined;
+
+  /**
+   * 言語ごとの字。
+   * @public
+   */
+  description?: FrameText | undefined;
+
+  /**
+   * UCUM の単位。
+   * @public
+   */
+  unit?: string | undefined;
+
+  /**
+   * ISO 4217 の通貨。
+   * @public
+   */
+  currency?: string | undefined;
+
+  /**
+   * 既定で log の軸にするか。
+   * @public
+   */
+  log?: boolean | undefined;
+
+  /**
+   * log の軸の下の端（正の数）。無ければ 1。
+   * @public
+   */
+  floor?: number | undefined;
+
+  /**
+   * `time` の列だけ。点に束ねる時の枠（ISO 8601 の長さ。例 `PT1H`）。
+   * @public
+   */
+  bucket?: string | undefined;
+
+  /**
+   * `dimension` の列だけ。真なら、束ねる時の鍵。
+   * @public
+   */
+  key?: boolean | undefined;
+
+  /**
+   * `dimension` の列の値が何の鍵か（例 `actor`）。hexascope が同じ印の列どうしで表を結ぶ。
+   * @public
+   */
+  entity?: string | undefined;
+
+  /**
+   * 真なら、束ねと結びの鍵には使うが、画面の欄の選び・絞り・表には出さない。
+   * @public
+   */
+  hidden?: boolean | undefined;
+
+  /**
+   * 束ねる時のまとめ方（`sum` などの字か、`\{"ratio": [分子, 分母]\}`）。
+   * @public
+   */
+  agg?: __DocumentType | undefined;
+}
+
+/**
+ * frame の出どころ。
+ * @public
+ */
+export interface FrameSource {
+  name: string | undefined;
+  /**
+   * 言語ごとの字。
+   * @public
+   */
+  title?: FrameText | undefined;
+}
+
+/**
+ * @public
+ */
+export interface GetCacheGapFrameOutput {
+  /**
+   * 受け渡しの版（`hexascope/1`）。
+   * @public
+   */
+  protocol: string | undefined;
+
+  /**
+   * frame の出どころ。
+   * @public
+   */
+  source: FrameSource | undefined;
+
+  /**
+   * 問いの窓の始め。
+   * @public
+   */
+  from: Date | undefined;
+
+  /**
+   * 問いの窓の終わり。
+   * @public
+   */
+  to: Date | undefined;
+
+  /**
+   * 読み始める前の castlist の時刻。
+   * @public
+   */
+  asOf: Date | undefined;
+
+  /**
+   * 列の記述（`values` と同じ並び）。
+   * @public
+   */
+  fields: FrameField[] | undefined;
+
+  /**
+   * 列ごとの値の並び（どの列も同じ長さ。無い値は null）。
+   * @public
+   */
+  values: (__DocumentType | null)[][] | undefined;
+
+  /**
+   * 答えの大きさの上限で行を切ったか。
+   * @public
+   */
+  truncated: boolean | undefined;
+
+  /**
+   * 切った訳（`size`）。切っていなければ無い。
+   * @public
+   */
+  truncatedBy?: string | undefined;
+
+  /**
+   * 画面の手がかり（既定の散布図の軸）。
+   * @public
+   */
+  hints: __DocumentType | undefined;
 }
 
 /**
@@ -850,6 +1039,106 @@ export interface GetTimelineOutput {
 /**
  * @public
  */
+export interface GetToolUseFrameInput {
+  /**
+   * 出来事の時刻（`at`）の窓の始め（含む）。
+   * @public
+   */
+  from: Date | undefined;
+
+  /**
+   * 出来事の時刻（`at`）の窓の終わり（含まない）。`from` から 31 日まで。
+   * @public
+   */
+  to: Date | undefined;
+}
+
+/**
+ * 道具の呼びの frame の、行にしなかった物の数。
+ * @public
+ */
+export interface ToolUseNotes {
+  /**
+   * 窓の出来事のうち、当たるアクターの無い（名乗っていない会話の）出来事の数。
+   * @public
+   */
+  unboundRows: number | undefined;
+}
+
+/**
+ * @public
+ */
+export interface GetToolUseFrameOutput {
+  /**
+   * 受け渡しの版（`hexascope/1`）。
+   * @public
+   */
+  protocol: string | undefined;
+
+  /**
+   * frame の出どころ。
+   * @public
+   */
+  source: FrameSource | undefined;
+
+  /**
+   * 問いの窓の始め。
+   * @public
+   */
+  from: Date | undefined;
+
+  /**
+   * 問いの窓の終わり。
+   * @public
+   */
+  to: Date | undefined;
+
+  /**
+   * 読み始める前の castlist の時刻。
+   * @public
+   */
+  asOf: Date | undefined;
+
+  /**
+   * 列の記述（`values` と同じ並び）。
+   * @public
+   */
+  fields: FrameField[] | undefined;
+
+  /**
+   * 列ごとの値の並び（どの列も同じ長さ。無い値は null）。
+   * @public
+   */
+  values: (__DocumentType | null)[][] | undefined;
+
+  /**
+   * 答えの大きさの上限で行を切ったか。
+   * @public
+   */
+  truncated: boolean | undefined;
+
+  /**
+   * 切った訳（`size`）。切っていなければ無い。
+   * @public
+   */
+  truncatedBy?: string | undefined;
+
+  /**
+   * 画面の手がかり（主の量・既定の散布図の軸・使用量と仕事の表との結び）。
+   * @public
+   */
+  hints: __DocumentType | undefined;
+
+  /**
+   * 行にしなかった物の数。
+   * @public
+   */
+  notes: ToolUseNotes | undefined;
+}
+
+/**
+ * @public
+ */
 export interface ListActorsInput {
   /**
    * ラベル（`鍵:値`）。重ねれば、どれも持つアクター。
@@ -1062,7 +1351,7 @@ export interface ListEventsInput {
  */
 export interface EventRow {
   /**
-   * 送り手が付ける id（出来事・線・model と effort・トークンの使用量・仕事の出来事）: 空白の無い ASCII の印字できる字で 128 字まで。
+   * 送り手が付ける id（出来事・線・model と effort・トークンの使用量・仕事の出来事・取り置きの間）: 空白の無い ASCII の印字できる字で 128 字まで。
    * @public
    */
   id: string | undefined;
@@ -1758,6 +2047,205 @@ export interface ListWorkOutput {
 /**
  * @public
  */
+export interface PutCacheGapInput {
+  /**
+   * 送り手の決める id。
+   * @public
+   */
+  gapId: string | undefined;
+
+  /**
+   * 出し手。`by` は出し手の中で引く。
+   * @public
+   */
+  issuer: string | undefined;
+
+  /**
+   * 要求を送ったアクター（鍵の付随する id）。
+   * @public
+   */
+  by: string | undefined;
+
+  /**
+   * 要求の時刻（送り手の時計）。castlist の受けた時刻より 5 分を越えて後にしない。
+   * @public
+   */
+  at: Date | undefined;
+
+  /**
+   * 要求の model の名（models の表は引かない）。
+   * @public
+   */
+  model: string | undefined;
+
+  /**
+   * subagent の種類の名（例 `Explore`）。本会話の要求には付けない。
+   * @public
+   */
+  agent?: string | undefined;
+
+  /**
+   * 前の要求からの間（ミリ秒）。
+   * @public
+   */
+  gapMs: number | undefined;
+
+  /**
+   * 文脈の大きさ: 同じ model の 1 つ前の要求が取り置きから読んだ token と書いた token（5 分・1 時間）の和。
+   * @public
+   */
+  contextTokens: number | undefined;
+
+  /**
+   * 取り置きから読んだ token の数。
+   * @public
+   */
+  cacheReadTokens: number | undefined;
+
+  /**
+   * 5 分の取り置きに書いた token の数。
+   * @public
+   */
+  cacheWrite5mTokens: number | undefined;
+
+  /**
+   * 1 時間の取り置きに書いた token の数。
+   * @public
+   */
+  cacheWrite1hTokens: number | undefined;
+
+  /**
+   * 取り置きを読めた（`hit`）か、書き直した（`miss`）か。
+   * @public
+   */
+  result: string | undefined;
+
+  /**
+   * 圧縮（compaction）の直後の要求か。
+   * @public
+   */
+  afterCompaction: boolean | undefined;
+
+  /**
+   * 取り置きを書いた額（100 万分の 1 USD）。
+   * @public
+   */
+  writeCostMicroUsd: number | undefined;
+
+  /**
+   * 送り手の時刻。
+   * @public
+   */
+  sentAt: Date | undefined;
+}
+
+/**
+ * 取り置きの間の欄（PutCacheGap の答え）。付けなかった欄は無い。
+ * @public
+ */
+export interface PutCacheGapOutput {
+  /**
+   * 送り手の id。
+   * @public
+   */
+  id: string | undefined;
+
+  /**
+   * アクターの id（castlist が出す UUID v7 の字。小文字の 16 進）。
+   * @public
+   */
+  actorId: string | undefined;
+
+  /**
+   * 出し手。
+   * @public
+   */
+  issuer: string | undefined;
+
+  /**
+   * 要求の時刻（ミリ秒まで）。
+   * @public
+   */
+  at: Date | undefined;
+
+  /**
+   * 出し手・付随する id の種類・ラベルの鍵・model・effort の名: 英小文字・数字・`-`・`.` で 64 字まで。
+   * @public
+   */
+  model: string | undefined;
+
+  /**
+   * subagent の種類の名（送られた時だけ）。
+   * @public
+   */
+  agent?: string | undefined;
+
+  /**
+   * 0 以上の数（トークンの数・web の検索と取得の回数・額・total input tokens）。
+   * @public
+   */
+  gapMs: number | undefined;
+
+  /**
+   * 0 以上の数（トークンの数・web の検索と取得の回数・額・total input tokens）。
+   * @public
+   */
+  contextTokens: number | undefined;
+
+  /**
+   * 0 以上の数（トークンの数・web の検索と取得の回数・額・total input tokens）。
+   * @public
+   */
+  cacheReadTokens: number | undefined;
+
+  /**
+   * 0 以上の数（トークンの数・web の検索と取得の回数・額・total input tokens）。
+   * @public
+   */
+  cacheWrite5mTokens: number | undefined;
+
+  /**
+   * 0 以上の数（トークンの数・web の検索と取得の回数・額・total input tokens）。
+   * @public
+   */
+  cacheWrite1hTokens: number | undefined;
+
+  /**
+   * 取り置きの間の結果（2 種）: `hit`（取り置きを読めた）・`miss`（書き直した）。
+   * @public
+   */
+  result: string | undefined;
+
+  afterCompaction: boolean | undefined;
+  /**
+   * 0 以上の数（トークンの数・web の検索と取得の回数・額・total input tokens）。
+   * @public
+   */
+  writeCostMicroUsd: number | undefined;
+
+  /**
+   * 時刻（RFC 3339）。
+   * @public
+   */
+  sentAt: Date | undefined;
+
+  /**
+   * 時刻（RFC 3339）。
+   * @public
+   */
+  receivedAt: Date | undefined;
+
+  clockSkew: boolean | undefined;
+  /**
+   * 新しく足せば 201、同じ id で同じ本文なら 200。
+   * @public
+   */
+  status: number | undefined;
+}
+
+/**
+ * @public
+ */
 export interface PutEventInput {
   /**
    * 送り手の決める id。
@@ -1806,7 +2294,7 @@ export interface PutEventInput {
  */
 export interface PutEventOutput {
   /**
-   * 送り手が付ける id（出来事・線・model と effort・トークンの使用量・仕事の出来事）: 空白の無い ASCII の印字できる字で 128 字まで。
+   * 送り手が付ける id（出来事・線・model と effort・トークンの使用量・仕事の出来事・取り置きの間）: 空白の無い ASCII の印字できる字で 128 字まで。
    * @public
    */
   id: string | undefined;
@@ -1898,7 +2386,7 @@ export interface PutLinkInput {
  */
 export interface PutLinkOutput {
   /**
-   * 送り手が付ける id（出来事・線・model と effort・トークンの使用量・仕事の出来事）: 空白の無い ASCII の印字できる字で 128 字まで。
+   * 送り手が付ける id（出来事・線・model と effort・トークンの使用量・仕事の出来事・取り置きの間）: 空白の無い ASCII の印字できる字で 128 字まで。
    * @public
    */
   id: string | undefined;
