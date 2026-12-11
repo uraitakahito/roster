@@ -46,8 +46,10 @@ MIN_AGE_SECONDS=$((2 * 24 * 60 * 60))
 # つなぎの一時の失敗（github.com や Maven Central への時間切れ）は、少し待って送り直す（pagetray の ci/gen.sh と同じ）。
 # 送り直すのは時間切れ・429・5xx・つなぐ前の断り。404 などの書き違いは早く落とす（--retry-all-errors は使わない）。
 # 429（混んだ時の断り）は、送り直しの 25 秒ほどでは収まらないことがある。github.com の zip は、CI では認証を付けて取り
-# （下の 2 の fetch_smithy_cli）、Maven Central（token で上限は上がらない）は CI の cache に頼る。
+# （下の 2 の fetch_smithy_cli）、Maven の物の pom の見出しは、429 を返さない Google のミラーに先に聞く（下の 3 の fetch_first）。
 CURL_RETRY="--retry 5 --retry-connrefused --retry-delay 5 --connect-timeout 20"
+# pom の見出しを取る時の、1 回の要求の上限の秒（繋がった後に答えない置き場で止まり続けないため。t-24ys）。
+POM_MAX_TIME=30
 
 gen=$(cd "$(dirname "$0")" && pwd)
 cli=$(dirname "$gen")
@@ -164,6 +166,42 @@ unzip -q -o "$zip" -d "$cache"
 now=$(date -u +%s)
 deps=$(jq -r '.maven.dependencies // [] | .[]' "$gen/smithy-build.json") || ng "cli/gen/smithy-build.json を JSON として読めない"
 [ -n "$deps" ] || ng "cli/gen/smithy-build.json に Maven の依存が無い"
+# Maven の物の取り先の並び（cli/gen/smithy-build.json の .maven.repositories の url）。並びの順に聞き、取れなければ次へ進む（t-24ys）。
+# 1 番目は Google の Maven Central のミラー（429 を返さないが、写しが数時間遅れる）、2 番目は Maven Central（予備）。
+# 並びが無ければ止める（黙って Maven Central だけに戻さない）。jar は smithy build（Smithy の CLI）が同じ並びで取る。
+repos=$(jq -r '.maven.repositories // [] | .[] | .url // ""' "$gen/smithy-build.json") ||
+  ng "cli/gen/smithy-build.json を JSON として読めない"
+[ -n "$repos" ] || ng "cli/gen/smithy-build.json に Maven の取り先（.maven.repositories）が無い"
+for base in $repos; do
+  echo "$base" | grep -Eqx 'https://[A-Za-z0-9.-]+(/[A-Za-z0-9._-]+)*' || ng "Maven の取り先の形が違う: $base"
+done
+# fetch_first <出す file> <置き場の中の path> <上限の秒> [curl の旗…]: 取り先の並びを順に試す（hexascope の ci/gen.sh と同じ）。
+# 取れたら、取れた host を fetched_host に置いて 0 を返す。404・送り直しの後も 429・5xx・時間切れなら、host と code の行を出して
+# 次の取り先へ進む。みな落ちたら、最後に答えた host と code を fetch_where に置いて 1 を返す。
+# 1 回の要求は上限の秒で切り、送り直しも上限の秒の内で止める（--retry-max-time）。答えない置き場で長く止まらないため。
+# 404（ミラーにまだ写っていない）のほかで落ちた取り先は、この run の間はもう聞かない。
+skipped_repos=" "
+fetch_first() {
+  local out=$1 path=$2 max=$3 base where
+  shift 3
+  fetch_where=
+  for base in $repos; do
+    case "$skipped_repos" in *" $base "*) continue ;; esac
+    # shellcheck disable=SC2086 # CURL_RETRY は旗の並びで、分けて渡す
+    if where=$(curl -fsSL $CURL_RETRY --max-time "$max" --retry-max-time "$max" "$@" -o "$out" -w '%{urle.host} %{http_code}' "$base/$path"); then
+      fetched_host=${where% *}
+      return 0
+    fi
+    fetch_where=$where
+    if [ "${where##* }" = 404 ]; then
+      echo "${where% *} で 404。次の取り先へ: $path" >&2
+    else
+      skipped_repos="$skipped_repos$base "
+      echo "${where% *} で ${where##* }。次の取り先へ（この run では、もう ${where% *} に聞かない）: $path" >&2
+    fi
+  done
+  return 1
+}
 aged="$cache/maven-aged"
 mkdir -p "$aged"
 for dep in $deps; do
@@ -173,13 +211,13 @@ for dep in $deps; do
   rest=${dep#*:}
   artifact=${rest%%:*}
   version=${rest#*:}
-  pom="https://repo1.maven.org/maven2/$(echo "$group" | tr . /)/$artifact/$version/$artifact-$version.pom"
+  pom="$(echo "$group" | tr . /)/$artifact/$version/$artifact-$version.pom"
   # 取り損ねた時は、最後に答えた host と code を出す（無いと pipe の終わりで黙って curl の 22 で落ち、何が断ったか分からない。
   # hexascope の main で Maven Central が 429 を返した時がそうだった。t-24ys・台帳 #1327）。
-  where=$(curl -fsSI $CURL_RETRY -o "$work/pom-head" -w '%{urle.host} %{http_code}' "$pom") ||
-    ng "$dep の pom の見出しを取れない（最後に答えた host と code: ${where:-無し}）"
+  fetch_first "$work/pom-head" "$pom" "$POM_MAX_TIME" -I ||
+    ng "$dep の pom の見出しを取れない（最後に答えた host と code: ${fetch_where:-無し}）"
   modified=$(tr -d '\r' <"$work/pom-head" | sed -n 's/^[Ll]ast-[Mm]odified: //p')
-  [ -n "$modified" ] || ng "$dep の公開の時刻を読めない（${pom}）"
+  [ -n "$modified" ] || ng "$dep の公開の時刻を読めない（${fetched_host} の ${pom}）"
   if date -u -d "$modified" +%s >/dev/null 2>&1; then
     published=$(date -u -d "$modified" +%s)
   else
