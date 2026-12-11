@@ -108,7 +108,7 @@ export function mcpConfigJson(mcp: Record<string, McpServer>): { mcpServers: Rec
  * メンバーに渡す server（ふだんの server と、許した optIn の server）と、許したが宣言に無い（消えた・optIn でなくなった）名。
  * 名簿の名が消えていても、誤りで止めない（メンバーが起きなくなるのを避ける。#1041）。
  */
-export function seatServers(mcp: Record<string, McpServer>, allowed: string[] = []): { servers: Record<string, McpServer>, missing: string[] } {
+export function memberServers(mcp: Record<string, McpServer>, allowed: string[] = []): { servers: Record<string, McpServer>, missing: string[] } {
   const servers = Object.fromEntries(Object.entries(mcp).filter(([name, s]) => s.optIn !== true || allowed.includes(name)));
   return { servers, missing: allowed.filter(name => mcp[name]?.optIn !== true) };
 }

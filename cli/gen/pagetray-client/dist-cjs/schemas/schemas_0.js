@@ -46,6 +46,7 @@ const _is = "issuer";
 const _k = "kind";
 const _ke = "key";
 const _key = "keys";
+const _lSQ = "legacySenderQueries";
 const _m = "message";
 const _mR = "maxResults";
 const _me = "messages";
@@ -61,8 +62,11 @@ const _rA = "resolvedAt";
 const _rT = "replyTo";
 const _s = "smithy.ts.sdk.synthetic.ai.pagetray";
 const _sA = "sentAt";
+const _sI = "sessionIssuer";
+const _sR = "sessionRef";
 const _se = "server";
 const _sen = "sender";
+const _ses = "session";
 const _so = "sort";
 const _st = "status";
 const _sta = "states";
@@ -143,8 +147,8 @@ exports.GetHealthInput$ = [3, n2, _GHI,
 ];
 exports.GetHealthOutput$ = [3, n2, _GHO,
     0,
-    [_st, _ve],
-    [0, 0], 2
+    [_st, _ve, _lSQ],
+    [0, 0, 1], 3
 ];
 exports.GetMessageFacetsInput$ = [3, n2, _GMFI,
     0,
@@ -173,8 +177,8 @@ exports.Message$ = [3, n2, _M,
 ];
 exports.PutMessageInput$ = [3, n2, _PMI,
     0,
-    [_pr, _i, _h, _f, _t, _te, _sA, _stat, _aI, _aR, _ke, _dA, _vi, _d, _rT],
-    [[0, 1], [0, 1], 0, 0, 0, 0, 5, 0, [0, { [_hQ]: _aI }], [0, { [_hQ]: _aR }], 0, 5, 0, 1, 0], 8
+    [_pr, _i, _h, _f, _t, _te, _sA, _stat, _aI, _aR, _ke, _dA, _vi, _d, _rT, _sI, _sR],
+    [[0, 1], [0, 1], 0, 0, 0, 0, 5, 0, [0, { [_hQ]: _aI }], [0, { [_hQ]: _aR }], 0, 5, 0, 1, 0, [0, { [_hQ]: _sI }], [0, { [_hQ]: _sR }]], 8
 ];
 exports.PutMessageOutput$ = [3, n2, _PMO,
     0,
@@ -183,8 +187,8 @@ exports.PutMessageOutput$ = [3, n2, _PMO,
 ];
 exports.Sender$ = [3, n2, _S,
     0,
-    [_is, _r, _a, _rA],
-    [0, 0, () => exports.ActorSummary$, 5], 2
+    [_is, _r, _a, _rA, _ses],
+    [0, 0, () => exports.ActorSummary$, 5, () => exports.ActorSummary$], 2
 ];
 exports.ValidationExceptionField$ = [3, n1, _VEF,
     0,

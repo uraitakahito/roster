@@ -128,7 +128,7 @@ describe('roster assign が課題を進行中にする', () => {
 
 describe('roster issue start', () => {
   /** AI-8 と AI-9 のメンバーが動き、AI-7 のメンバーは【dismiss】を受けた世界。名簿の状態だけを見るので、Jira の答えは後で決める。 */
-  async function seated(): Promise<World> {
+  async function withMembers(): Promise<World> {
     const w = await jiraWorld();
     for (const [key, address] of [['AI-7', 'file:1'], ['AI-8', 'file:2'], ['AI-9', 'file:3']] as const) {
       answerStatus(w, key, status('進行中', 'indeterminate'));
@@ -141,7 +141,7 @@ describe('roster issue start', () => {
   }
 
   test('--dry-run は状態を読むだけで替えない', async () => {
-    const w = await seated();
+    const w = await withMembers();
     answerStatus(w, 'AI-8', status('To Do', 'new'));
     answerStatus(w, 'AI-9', status('完了', 'done'));
     expect(issueStart(w.tpm, ['AI-8', 'AI-9'], { dryRun: true })).toEqual(['替える: AI-8（To Do）', '替えない: AI-9（完了・済み）', '（--dry-run: 状態は替えていない）']);
@@ -150,7 +150,7 @@ describe('roster issue start', () => {
   });
 
   test('--active は、【dismiss】を受けていないメンバーの課題をみな見る', async () => {
-    const w = await seated();
+    const w = await withMembers();
     answerStatus(w, 'AI-8', status('To Do', 'new'));
     answerStatus(w, 'AI-9', status('進行中', 'indeterminate'));
     expect(issueStart(w.tpm, [], { active: true })).toEqual(['課題を進行中にした: AI-8（To Do → 進行中）', '替えない: AI-9（進行中・もう進行中）']);
@@ -158,7 +158,7 @@ describe('roster issue start', () => {
   });
 
   test('--active で記録の先の外の課題は、見なかったと 1 行で出す', async () => {
-    const w = await seated();
+    const w = await withMembers();
     writeRole(w.tpm, { ...requireRole(w.tpm, 'AI-9'), key: 't-ab12', issue: 'gh-12' });
     answerStatus(w, 'AI-8', status('進行中', 'indeterminate'));
     answerStatus(w, 'AI-9', status('進行中', 'indeterminate'));
@@ -166,7 +166,7 @@ describe('roster issue start', () => {
   });
 
   test('名指した課題の失敗は 1 行にし、ほかの課題は続ける', async () => {
-    const w = await seated();
+    const w = await withMembers();
     answerStatus(w, 'AI-8', { status: 1, stdout: '', stderr: 'boom' });
     answerStatus(w, 'AI-9', status('To Do', 'new'));
     const out = issueStart(w.tpm, ['AI-8', 'AI-9'], {});
@@ -175,7 +175,7 @@ describe('roster issue start', () => {
   });
 
   test('Key と --active を一緒に・どちらも無い・記録の先が無い課題は止まる。メンバーの居場所からは打てない', async () => {
-    const w = await seated();
+    const w = await withMembers();
     expect(() => issueStart(w.tpm, ['AI-8'], { active: true })).toThrow(/どちらか 1 つ/);
     expect(() => issueStart(w.tpm, [], {})).toThrow(/--active を付けて/);
     expect(() => issueStart(w.tpm, ['gh-12'], {})).toThrow(/記録の先（設定の tracker）が無い課題です: gh-12/);

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { assertNoLegacySeat, envOf, legacyEnvNotice, withEnv, withoutRosterEnv } from '../src/env.ts';
+import { assertNoLegacyWorkspace, envOf, legacyEnvNotice, withEnv, withoutRosterEnv } from '../src/env.ts';
 import { createContext } from '../src/context.ts';
 
 describe('envOf', () => {
@@ -41,15 +41,15 @@ describe('legacyEnvNotice', () => {
   });
 });
 
-describe('assertNoLegacySeat', () => {
+describe('assertNoLegacyWorkspace', () => {
   test('メンバーの名を古い名だけで持つ居場所（道具の名を替える前に起きたメンバー）は止める。roster のどの命令も（createContext）', () => {
     const old = { TPM_KEY: 't-x7k2', TPM_ROLE: 'software-engineer' };
-    expect(() => assertNoLegacySeat(old)).toThrow('道具の名を替える前に起きた居場所です（環境変数 TPM_KEY・TPM_ROLE。roster は古い名を読みません）。この居場所を閉じ、TPM メンバーが起こし直してください（命令の頭に手で付けたなら、ROSTER_KEY・ROSTER_ROLE に替える）');
+    expect(() => assertNoLegacyWorkspace(old)).toThrow('道具の名を替える前に起きた居場所です（環境変数 TPM_KEY・TPM_ROLE。roster は古い名を読みません）。この居場所を閉じ、TPM メンバーが起こし直してください（命令の頭に手で付けたなら、ROSTER_KEY・ROSTER_ROLE に替える）');
     expect(() => createContext(old)).toThrow(/道具の名を替える前に起きた居場所です/);
   });
 
   test('新しい名も在る・利用者の書く名だけなら止めない', () => {
-    expect(() => assertNoLegacySeat({ ROSTER_KEY: 'k', TPM_KEY: 'k' })).not.toThrow();
-    expect(() => assertNoLegacySeat({ TPM_MODEL: 'claude-x' })).not.toThrow();
+    expect(() => assertNoLegacyWorkspace({ ROSTER_KEY: 'k', TPM_KEY: 'k' })).not.toThrow();
+    expect(() => assertNoLegacyWorkspace({ TPM_MODEL: 'claude-x' })).not.toThrow();
   });
 });

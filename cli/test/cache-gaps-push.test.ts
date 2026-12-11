@@ -307,7 +307,7 @@ describe('送り足し（roster castlist interval-backfill）', () => {
     expect(r.counts.send).toEqual({ miss: 1, hit: 1 });
     expect(r.counts.skipped).toEqual({ short: 1, copied: 0, old: 0 });
     // TPM メンバーの写しは在らない（見つからないセッション）。
-    expect(r.counts.actors).toEqual({ read: 1, missing: 1, locked: 0 });
+    expect(r.counts.sessions).toEqual({ read: 1, missing: 1, locked: 0 });
     expect(r.counts.files).toEqual({ read: 1, bordered: 1 });
     expect(r.lines.at(-1)).toContain('dry-run なので送っていない（送る物 2 件');
     expect(seen()).toEqual([]);
@@ -364,7 +364,7 @@ describe('送り足し（roster castlist interval-backfill）', () => {
     writeFileSync(transcript, line('b4a', '2026-11-20T10:00:00.000Z', 9000) + line('b4b', '2026-11-20T10:05:00.000Z', 9000));
     se.state.write(`usage/${SID}.lock`, { at: NOW, pid: 1 });
     const locked = await cacheBackfill(tpm, { yes: true });
-    expect(locked.counts.actors.locked).toBe(1);
+    expect(locked.counts.sessions.locked).toBe(1);
     expect(readUsageState(se, SID).gapFrom).toBeUndefined();
     se.state.remove(`usage/${SID}.lock`);
     const seen = gaps();

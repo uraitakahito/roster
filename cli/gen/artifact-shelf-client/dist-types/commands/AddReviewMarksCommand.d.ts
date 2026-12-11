@@ -70,6 +70,11 @@ declare const AddReviewMarksCommand_base: {
  * //       kind: "STRING_VALUE", // required
  * //     },
  * //     resolvedAt: new Date("TIMESTAMP"),
+ * //     session: {
+ * //       id: "STRING_VALUE", // required
+ * //       name: "STRING_VALUE", // required
+ * //       kind: "STRING_VALUE", // required
+ * //     },
  * //   },
  * //   askedAt: new Date("TIMESTAMP"),
  * //   answeredAt: new Date("TIMESTAMP"),

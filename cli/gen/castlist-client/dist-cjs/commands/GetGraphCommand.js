@@ -5,8 +5,8 @@ const commandBuilder_1 = require("../commandBuilder");
 const schemas_0_1 = require("../schemas/schemas_0");
 /**
  * 図（タイムライン・相関図）の点と線。`label`（`鍵:値`）と、登録を受けた時刻（`receivedAt`）の窓（`from`・`to`。両端を含む）で
- * アクターの組を絞り、組に触れる線（`from` か `to` が組の中）の全部と、その線の向こうの端のアクター（一歩だけ）も含める（人の根が切れないように）。
- * どれも無ければ全部のアクター。点も線も受けた順（seq）。重い読みの接続（2 本）だけを使い、引き当てなどの軽い読みを待たせない。
+ * セッションの組を絞り、組に触れる線（`from` か `to` が組の中）の全部と、その線の向こうの端のセッション（一歩だけ）も含める（人の根が切れないように）。
+ * どれも無ければ全部のセッション。点も線も受けた順（seq）。重い読みの接続（2 本）だけを使い、引き当てなどの軽い読みを待たせない。
  * 引数はどれも 1 つだけ（restJson1 は、2 度付ければ初めの物を使う）。
  * @example
  * Use a bare-bones client and the command you need to make an API call.
@@ -50,6 +50,7 @@ const schemas_0_1 = require("../schemas/schemas_0");
  * //         sentAt: new Date("TIMESTAMP"), // required
  * //         receivedAt: new Date("TIMESTAMP"), // required
  * //         clockSkew: true || false, // required
+ * //         sessionId: "STRING_VALUE", // required
  * //       },
  * //     },
  * //   ],

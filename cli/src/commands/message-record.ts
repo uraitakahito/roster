@@ -69,7 +69,7 @@ function refusal(r: Reply): string {
  * 送り手・受け手の名は、メンバーの Key（TPM メンバーは tpm）。置き場の記録の名は初めの値から替わらないので、替わる居場所の題でなく Key で書く。
  * 送り手の組の無い前の版の行は居場所の題、届くメンバーの分からない行は宛先の字に落とす。どちらも PARTY_MAX 字までに切り、空なら写さない。
  * id の形が置き場の決まりに合わない時は、字を替えずに、写さない。Key・返事の先は、形が合う時だけ付ける。
- * 送り手の付随する id は、ページを置く時と同じ（store.ts の sender）。それを置き場が castlist に聞けない（503）・castlist に登録が無いと断った（400 の /actorRef）時は、
+ * 送り手の付随する id は、ページを置く時と同じ（store.ts の sender）。それを置き場が castlist に聞けない（503）・castlist に登録が無いと断った（400 の /sessionRef）時は、
  * 付随する id を外して 1 度だけ置き直す（送り手が空の記録になる）。
  * progress があれば、送った後の進みの書き足し（状態と、届いた時刻・道・回数を足す）。送った側の書き込みではないので、送り手の付随する id は付けない。
  */
@@ -79,7 +79,7 @@ async function put(ctx: Context, sent: Sent, progress?: MessageProgress): Promis
   const to = cut(sent.recipient?.key ?? sent.to, PARTY_MAX);
   if (from === '' || to === '') return { reason: '送り手か受け手の名が空（写していない）' };
   try {
-    const actor = progress === undefined ? sender(ctx) : {};
+    const senderIds = progress === undefined ? sender(ctx) : {};
     const send = (ids: Record<string, string>): Promise<Reply> => pagesRequest(ctx, {
       op: 'PutMessage',
       query: new URLSearchParams({ project: basename(ctx.state.dir), id: sent.id, ...ids }),
@@ -98,9 +98,9 @@ async function put(ctx: Context, sent: Sent, progress?: MessageProgress): Promis
       },
     });
     const placed = (r: Reply): boolean => r.code === '201' || r.code === '200';
-    const first = await send(actor);
+    const first = await send(senderIds);
     if (placed(first)) return undefined;
-    if (actor.actor_ref === undefined || (first.code !== '503' && first.unknownSender !== true)) return { reason: refusal(first) };
+    if (senderIds.session_ref === undefined || (first.code !== '503' && first.unknownSender !== true)) return { reason: refusal(first) };
     const second = await send({});
     return placed(second)
       ? { reason: `送り手を付けずに置いた（${refusal(first)}）`, placed: 'without-sender' }

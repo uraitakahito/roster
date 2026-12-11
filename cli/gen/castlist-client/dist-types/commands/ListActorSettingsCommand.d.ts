@@ -24,7 +24,9 @@ declare const ListActorSettingsCommand_base: {
     getEndpointParameterInstructions(): import("@smithy/types").EndpointParameterInstructions;
 };
 /**
- * あるアクターの model と effort の行の全部（受けた順）。頁は分けない（1 つのアクターの行は少ない）。
+ * あるセッションの model と effort の行の全部（受けた順）。頁は分けない（1 つのセッションの行は少ない）。
+ *
+ * @deprecated (since 4.1.0) ListSessionSettings を使う。5.0.0 で消す
  * @example
  * Use a bare-bones client and the command you need to make an API call.
  * ```javascript
@@ -51,6 +53,7 @@ declare const ListActorSettingsCommand_base: {
  * //       sentAt: new Date("TIMESTAMP"), // required
  * //       receivedAt: new Date("TIMESTAMP"), // required
  * //       clockSkew: true || false, // required
+ * //       sessionId: "STRING_VALUE", // required
  * //     },
  * //   ],
  * // };

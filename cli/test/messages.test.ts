@@ -47,7 +47,7 @@ describe('1 つの課題の 1 周（課題管理なし）', () => {
     // 同じ Key に振ると、起こさずに同じメンバーへ【brief】が行く
     expect(await assign(w.tpm, 't-x7k2', { role: 'software-engineer', brief: 'https://claude.ai/artifact/b2', note: '計画の実装', wait: 0 })).toEqual(['送った: 【brief】→ file:1（相手の手が空いた時に届く。送り直さない）']);
     expect(requireRole(w.tpm, 't-x7k2').brief).toBe('https://claude.ai/artifact/b2');
-    expect(w.wire.seats()).toHaveLength(1);
+    expect(w.wire.workspaces()).toHaveLength(1);
     await reportDone(w.se, { url: OUT, kind: 'result', summary: '実装した', remaining: 'なし', decisions: 'なし', points: [] });
 
     await expect(reportEnd(w.se, { prs: [PR], removed: [], left: 'なし' })).rejects.toThrow(/【dismiss】がまだ来ていません/);
@@ -215,7 +215,7 @@ describe('ほかのメッセージ', () => {
     await reportDependabot(su, 'merge-request', { text: `${PR}／CI: 緑` });
     expect(waitOf(w, 'file:1')).toBe('回答待ち(TPM): merge');
     await reportEnd(su, { prs: [PR], removed: [], left: 'なし' });
-    expect(w.wire.seats()).toEqual([{ address: 'file:1', title: 'Sustaining app#15' }]);
+    expect(w.wire.workspaces()).toEqual([{ address: 'file:1', title: 'Sustaining app#15' }]);
     expect(texts(w, 'file:tpm')).toEqual([
       '【recreated】旧 #12 → 新 #15',
       '【not-yet】eligibleAt 2026-11-21T03:00:00Z',
@@ -832,7 +832,7 @@ describe('入口の検査: TPM メンバーだけの命令は、メンバーの 
     const state = (): unknown => ({
       sent: texts(w, 'file:2'),
       comments: w.calls.filter(c => c.args[1] === 'comment').length,
-      seats: w.wire.seats().length,
+      workspaces: w.wire.workspaces().length,
       role: requireRole(w.tpm, 't-b2c3'),
       pages: w.store.pages.size,
     });

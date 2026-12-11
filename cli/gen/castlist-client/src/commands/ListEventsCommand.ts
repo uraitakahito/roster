@@ -23,8 +23,8 @@ export interface ListEventsCommandInput extends ListEventsInput {}
 export interface ListEventsCommandOutput extends ListEventsOutput, __MetadataBearer {}
 
 /**
- * 出来事を、アクターをまたいで探す（監査の検索）。条件はどれも AND で、無くてもよい。並びは受けた順。
- * - `type` は重ねれば、どれかの種類（OR）。`actor` はそのアクターの出来事。`from`・`to` は受けた時刻（`receivedAt`）の窓（両端を含む）。
+ * 出来事を、セッションをまたいで探す（監査の検索）。条件はどれも AND で、無くてもよい。並びは受けた順。
+ * - `type` は重ねれば、どれかの種類（OR）。`actor` はそのセッションの出来事。`from`・`to` は受けた時刻（`receivedAt`）の窓（両端を含む）。
  * - `reason`・`source` は `detail` の同じ名の欄が、その字と等しい出来事。
  * - `skewed` は時刻ずれの行。true だけを受ける（false は 400）。
  * - 頁は受けた順で後ろから続ける（辿る間に行が足されても、元の組に穴も重なりも出ない）。`nextToken` はこの検索の答えの物を渡す（違えば 400）。
@@ -48,6 +48,7 @@ export interface ListEventsCommandOutput extends ListEventsOutput, __MetadataBea
  *   skewed: true || false,
  *   maxResults: Number("int"),
  *   nextToken: "STRING_VALUE",
+ *   session: "STRING_VALUE",
  * };
  * const command = new ListEventsCommand(input);
  * const response = await client.send(command);
@@ -63,6 +64,8 @@ export interface ListEventsCommandOutput extends ListEventsOutput, __MetadataBea
  * //       receivedAt: new Date("TIMESTAMP"), // required
  * //       clockSkew: true || false, // required
  * //       actorName: "STRING_VALUE", // required
+ * //       sessionId: "STRING_VALUE", // required
+ * //       sessionName: "STRING_VALUE", // required
  * //     },
  * //   ],
  * //   nextToken: "STRING_VALUE",

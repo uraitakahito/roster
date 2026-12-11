@@ -9,7 +9,7 @@ import { isFolderSkipped, type FolderSkipped } from '../config-folders.ts';
 import type { Context } from '../context.ts';
 import type { GateStop, GuardStop, WaitChange } from '../evidence.ts';
 import { ROLES, WAIT, type RoleName, type WaitKind } from '../protocol.ts';
-import { repoSeatKeys, staffKey } from '../roster.ts';
+import { repoMemberKeys, staffKey } from '../roster.ts';
 import { TpmError } from '../skill-sets.ts';
 
 /** 長い空きとみなす長さの既定（分）。 */
@@ -63,7 +63,7 @@ const hours = (ms: number): string => `${(ms / 3_600_000).toFixed(1)} 時間`;
 const stamp = (ms: number): string => `${new Date(ms).toISOString().slice(0, 16)}Z`;
 
 /** メンバー 1 人の、種類の名ごとの間。 */
-interface SeatTime {
+interface MemberTime {
   key: string
   role: string
   spans: Map<string, Span[]>
@@ -92,7 +92,7 @@ interface Mark {
 export function time(ctx: Context, key: string, options: { gapMinutes?: number } = {}): string[] {
   const gapMinutes = options.gapMinutes ?? GAP_MINUTES;
   if (!Number.isFinite(gapMinutes) || gapMinutes <= 0) throw new TpmError('--gap は 0 より大きい数（分）にしてください');
-  const keys = new Set([key, ...repoSeatKeys(ctx, key)].flatMap(k => [k, staffKey(k)]));
+  const keys = new Set([key, ...repoMemberKeys(ctx, key)].flatMap(k => [k, staffKey(k)]));
   const mine = (by: string | undefined): boolean => by !== undefined && keys.has(by);
   const waits = ctx.state.lines<WaitChange>('waits.jsonl').filter(l => mine(l.by)).sort((a, b) => a.at.localeCompare(b.at));
   if (waits.length === 0) return [`${key} の状態の記録がありません（waits.jsonl。roster hello・roster wait・送る命令が書く）`];
@@ -121,46 +121,46 @@ export function time(ctx: Context, key: string, options: { gapMinutes?: number }
     return waits.some(o => o.by === w.by && o.at > end.at && o.at < w.at && nameOf(o.text, o.role) === WORK) ? name : undefined;
   };
 
-  const seats = new Map<string, SeatTime>();
+  const members = new Map<string, MemberTime>();
   const lastOf = new Map<string, WaitChange>();
-  const close = (seat: SeatTime, change: WaitChange, to: number): void => {
+  const close = (member: MemberTime, change: WaitChange, to: number): void => {
     const from = Date.parse(change.at);
     if (to <= from) return;
     const name = counted(change);
-    if (name !== undefined) seat.spans.set(name, [...seat.spans.get(name) ?? [], { from, to }]);
+    if (name !== undefined) member.spans.set(name, [...member.spans.get(name) ?? [], { from, to }]);
   };
   for (const w of waits) {
-    const seat = seats.get(w.by) ?? { key: w.by, role: w.role, spans: new Map<string, Span[]>() };
-    seats.set(w.by, seat);
+    const member = members.get(w.by) ?? { key: w.by, role: w.role, spans: new Map<string, Span[]>() };
+    members.set(w.by, member);
     const before = lastOf.get(w.by);
-    if (before !== undefined) close(seat, before, Date.parse(w.at));
+    if (before !== undefined) close(member, before, Date.parse(w.at));
     lastOf.set(w.by, w);
   }
   for (const [by, change] of lastOf) {
-    const seat = seats.get(by);
-    if (seat === undefined) continue;
-    close(seat, change, end);
+    const member = members.get(by);
+    if (member === undefined) continue;
+    close(member, change, end);
   }
 
   const gapMs = gapMinutes * 60_000;
   const gaps: Span[] = times.slice(1).flatMap((at, i) => at - (times[i] ?? at) >= gapMs ? [{ from: times[i] ?? at, to: at }] : []);
-  const working = union([...seats.values()].flatMap(s => s.spans.get(WORK) ?? []));
+  const working = union([...members.values()].flatMap(s => s.spans.get(WORK) ?? []));
   // 空きの間の、メンバーごとの状態（空きの始まりに出ていた字の種類）。何を待って止まっていたかを見る。片付けを終えたメンバーは出さない。
-  const stateAt = (ms: number): string => [...seats.values()].flatMap((seat) => {
-    const change = waits.findLast(w => w.by === seat.key && Date.parse(w.at) <= ms);
+  const stateAt = (ms: number): string => [...members.values()].flatMap((member) => {
+    const change = waits.findLast(w => w.by === member.key && Date.parse(w.at) <= ms);
     const name = change === undefined ? undefined : counted(change);
-    return name === undefined ? [] : [`${seat.key} ${name}`];
+    return name === undefined ? [] : [`${member.key} ${name}`];
   }).join('・') || '無し';
   const label = (role: string): string => Object.hasOwn(ROLES, role) ? ROLES[role as RoleName].label : role;
-  const named = (seat: SeatTime): string[] => [...ORDER.filter(n => seat.spans.has(n)), ...[...seat.spans.keys()].filter(n => !ORDER.includes(n))];
-  const row = (seat: SeatTime): string => `- ${seat.key}（${label(seat.role)}）  ${named(seat).map(name => `${name} ${hours(length(seat.spans.get(name) ?? []))}`).join('・')}`;
+  const named = (member: MemberTime): string[] => [...ORDER.filter(n => member.spans.has(n)), ...[...member.spans.keys()].filter(n => !ORDER.includes(n))];
+  const row = (member: MemberTime): string => `- ${member.key}（${label(member.role)}）  ${named(member).map(name => `${name} ${hours(length(member.spans.get(name) ?? []))}`).join('・')}`;
   return [
-    `${key} の時間の分け（${stamp(start)} 〜 ${stamp(end)}。メンバー ${seats.size} 人。最後の記録: ${last?.what ?? '無し'}）`,
+    `${key} の時間の分け（${stamp(start)} 〜 ${stamp(end)}。メンバー ${members.size} 人。最後の記録: ${last?.what ?? '無し'}）`,
     `始めから終わりまで: ${hours(end - start)}`,
     `どれかのメンバーが作業中: ${hours(length(working))}（うち、長い空きに重なる分 ${hours(overlap(working, gaps))}。状態が作業中のまま、どのメンバーの記録も動かなかった間）`,
     `長い空き（どのメンバーの記録も ${gapMinutes} 分以上動かなかった間）: ${gaps.length} 回・合わせて ${hours(length(gaps))}`,
     ...gaps.map(g => `  ${stamp(g.from)} → ${stamp(g.to)}  ${hours(g.to - g.from)}（その間の状態: ${stateAt(g.from)}）`),
     'メンバーごと（状態は、次に替えるまで続いたとして数える。メンバーの分を足すと、始めから終わりまでより長くなる）:',
-    ...[...seats.values()].map(row),
+    ...[...members.values()].map(row),
   ];
 }

@@ -31,6 +31,9 @@ export default defineConfig(
   {
     rules: {
       '@stylistic/semi': ['error', 'always'],
+      // 生成した client（cli/gen/）は、castlist・置き場・メッセージの記録の前の名（「アクター」）の操作と欄に @deprecated を付ける。
+      // 前の名は、それぞれの次の版（castlist 5.0.0・artifact-shelf 2.0.0・pagetray 4.0.0）で消えるので、呼ばない（t-2gjz）。
+      '@typescript-eslint/no-deprecated': 'error',
     },
   },
 

@@ -47,7 +47,7 @@ async function records(store: FakeStore): Promise<MessageRecord[]> {
 const log = (w: World): Sent[] => w.tpm.state.lines<Sent>('log.jsonl');
 const notes = (w: World): MessageRecordNote[] => w.tpm.state.lines<MessageRecordNote>(MESSAGE_RECORDS_FILE);
 /** castlist の設定と session の id を足した周り（送り手の付随する id が付く）。 */
-const seated = (ctx: Context): Context => ({ ...ctx, env: { ...ctx.env, ROSTER_CASTLIST_URL: 'http://127.0.0.1:8802', CLAUDE_CODE_SESSION_ID: 's-1' } });
+const withSession = (ctx: Context): Context => ({ ...ctx, env: { ...ctx.env, ROSTER_CASTLIST_URL: 'http://127.0.0.1:8802', CLAUDE_CODE_SESSION_ID: 's-1' } });
 
 describe('送った記録を置き場に写す', () => {
   test('メンバーを起こす時の頼みの行: 「ほかの道具で運んだ」（carried）で置く。送り手は TPM メンバーの名、受け手は起こしたメンバーの Key。届いたかは書かない', async () => {
@@ -79,7 +79,7 @@ describe('送った記録を置き場に写す', () => {
       updatedAt: expect.any(String) as string,
     }]);
     expect(sent).toMatchObject({ heading: 'notify', at: NOW, recipient: { key: 't-x7k2' } });
-    expect(w.store.messagePuts.map(r => [r.method, r.path, r.query.actorIssuer, r.query.actorRef])).toEqual([['PUT', `/api/projects/${w.project}/messages/${sent?.id ?? ''}`, undefined, undefined]]);
+    expect(w.store.messagePuts.map(r => [r.method, r.path, r.query.sessionIssuer, r.query.sessionRef])).toEqual([['PUT', `/api/projects/${w.project}/messages/${sent?.id ?? ''}`, undefined, undefined]]);
     // 写せた時は、写せなかった記録を残さない。
     expect(existsSync(join(w.tpm.state.dir, MESSAGE_RECORDS_FILE))).toBe(false);
   });
@@ -143,7 +143,7 @@ describe('送った記録を置き場に写す', () => {
 
   test('castlist の設定と session の id があれば、ページを置く時と同じ送り手の付随する id を付ける', async () => {
     const w = await started();
-    await notify(seated(w.tpm), 't-x7k2', { text: '送り手を付ける' });
+    await notify(withSession(w.tpm), 't-x7k2', { text: '送り手を付ける' });
     expect((await records(w.store))[0]?.sender).toEqual({ issuer: castlistIssuer(w.tpm.state.dir), ref: 'claude.session:s-1' });
   });
 
@@ -199,24 +199,26 @@ describe('送り手・受け手の名と、返事の先の形', () => {
 describe('置き場が送り手を確かめられない時は、送り手を外して 1 度だけ置き直す', () => {
   test.each([
     ['castlist に聞けない（503）', 'unreachable', /^送り手を付けずに置いた（503 castlist に送り手を聞けない）$/],
-    ['castlist に登録が無い（400 の /actorRef）', 'unregistered', /^送り手を付けずに置いた（400 castlist に登録の無い送り手）$/],
+    ['castlist に登録が無い（400 の /sessionRef）', 'unregistered', /^送り手を付けずに置いた（400 castlist に登録の無い送り手）$/],
   ] as const)('%s: 送り手が空の記録が置かれ、その事が 1 行残る', async (_name, how, reason) => {
     const w = await started();
     w.store.sender = how;
-    await notify(seated(w.tpm), 't-x7k2', { text: 'A で進める' });
+    await notify(withSession(w.tpm), 't-x7k2', { text: 'A で進める' });
     const [sent] = log(w);
     const [record, ...rest] = await records(w.store);
     expect(rest).toEqual([]);
     expect(record).toMatchObject({ id: sent?.id, from: TPM_PARTY, to: 't-x7k2', text: '【notify】A で進める', sentAt: NOW, state: 'waiting' });
     expect(record?.sender).toBeUndefined();
-    expect(w.store.messagePuts.map(r => r.query.actorRef)).toEqual(['claude.session:s-1', undefined]);
+    expect(w.store.messagePuts.map(r => r.query.sessionRef)).toEqual(['claude.session:s-1', undefined]);
+    // 送り手は新しい名（sessionIssuer・sessionRef）だけで送り、前の名（actorIssuer・actorRef）は送らない。
+    expect(w.store.messagePuts.map(r => ['actorIssuer', 'actorRef'].filter(k => k in r.query))).toEqual([[], []]);
     expect(notes(w)).toEqual([{ at: NOW, id: sent?.id, reason: expect.stringMatching(reason) as string, placed: 'without-sender' }]);
   });
 
   test('外しても落ちれば、写せなかった行（置き直しは 1 度だけ）', async () => {
     const w = await started();
     w.store.messageError = 503;
-    await notify(seated(w.tpm), 't-x7k2', { text: 'A で進める' });
+    await notify(withSession(w.tpm), 't-x7k2', { text: 'A で進める' });
     expect(await records(w.store)).toEqual([]);
     expect(w.store.messagePuts).toHaveLength(2);
     expect(notes(w)).toEqual([{ at: NOW, id: log(w)[0]?.id, reason: '503 castlist に送り手を聞けない。送り手を外しても置けない（503 castlist に送り手を聞けない）' }]);
@@ -228,7 +230,7 @@ describe('置き場が送り手を確かめられない時は、送り手を外�
     await notify(w.tpm, 't-x7k2', { text: '付けていない' });
     await messageRecordsSettled();
     w.store.messageError = 400;
-    await notify(seated(w.tpm), 't-x7k2', { text: '形の誤り' });
+    await notify(withSession(w.tpm), 't-x7k2', { text: '形の誤り' });
     await messageRecordsSettled();
     expect(w.store.messagePuts).toHaveLength(2);
     expect(notes(w).map(n => n.placed)).toEqual([undefined, undefined]);

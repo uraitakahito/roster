@@ -18,6 +18,6 @@
 線 bypm.prog -> bytpm.de: roster assign
 線 bypm.prog -> bytpm.tl: roster assign
 線 bypm.prog -> bytpm.su: /dependabot-triage
-線 bytpm.tl -> byrole.rs: roster seat add
+線 bytpm.tl -> byrole.rs: roster member add
 線 bytpm.tl -> byrole.st: roster ask review
 線 bytpm.se -> byrole.st: roster ask review

@@ -22,7 +22,7 @@ import { castlistUrl, putRequestInterval, type Reply } from '../castlist.ts';
 import { readGaps, type GapRow } from '../cache-gaps.ts';
 import { TpmError } from '../skill-sets.ts';
 import { readRequests } from '../usage.ts';
-import { agentFiles, countedIds, GAP_REFUSED_FILE, gapBodyOf, lockFile, readFrom, readUsageState, sweepOrder, takeLock, transcriptOf, writeUsageState, type SeatRecord } from './usage.ts';
+import { agentFiles, countedIds, GAP_REFUSED_FILE, gapBodyOf, lockFile, readFrom, readUsageState, sweepOrder, takeLock, transcriptOf, writeUsageState, type UsageSessionRecord } from './usage.ts';
 
 /** 送り足した行の送り手の時刻の控え。 */
 export const CACHE_BACKFILL_FILE = 'cache-gaps/backfill.jsonc';
@@ -39,7 +39,7 @@ interface BackfillStore {
 /** 数えた物。 */
 export interface CacheBackfillCounts {
   /** 読んだセッション・写しが見つからないセッション・鍵が取れずに飛ばしたセッション（生きた数えが読んでいる最中。打ち直す）。 */
-  actors: { read: number, missing: number, locked: number }
+  sessions: { read: number, missing: number, locked: number }
   /** 読んだ file と、そのうち送り足しが gapFrom を書いた（dry-run では、書く）file。 */
   files: { read: number, bordered: number }
   /** 送る行（外れ・1 分以上空いた当たり）。 */
@@ -85,9 +85,9 @@ const downLine = (url: string, r: Exclude<Reply, { kind: 'ok' }>): string =>
  * セッションの写しの file ごとの境（gapFrom）。控えに無い file は、その時の使用量の files の offset（送る途中の控えが在ればその先。無ければ 0）。
  * write なら、生きた送りと同じ鍵を取ってから、無い境を控えに書く（鍵が取れなければ undefined）。
  */
-function borders(ctx: Context, seat: SeatRecord, paths: string[], write: boolean): { from: Record<string, number>, bordered: number } | undefined {
+function borders(ctx: Context, record: UsageSessionRecord, paths: string[], write: boolean): { from: Record<string, number>, bordered: number } | undefined {
   const fill = (): { from: Record<string, number>, bordered: number } => {
-    const state = readUsageState(ctx, seat.session);
+    const state = readUsageState(ctx, record.session);
     const from: Record<string, number> = { ...state.gapFrom };
     let bordered = 0;
     for (const path of paths) {
@@ -99,12 +99,12 @@ function borders(ctx: Context, seat: SeatRecord, paths: string[], write: boolean
     return { from, bordered };
   };
   if (!write) return fill();
-  if (!takeLock(ctx, seat.session)) return undefined;
+  if (!takeLock(ctx, record.session)) return undefined;
   try {
     return fill();
   }
   finally {
-    ctx.state.remove(lockFile(seat.session));
+    ctx.state.remove(lockFile(record.session));
   }
 }
 
@@ -117,42 +117,42 @@ export async function cacheBackfill(ctx: Context, options: { dryRun?: boolean, y
   const url = castlistUrl(ctx);
   if (url === undefined) throw new TpmError('castlist を設定していません（project の folder の設定の castlist か $ROSTER_CASTLIST_URL）');
   const write = options.dryRun !== true && options.yes === true;
-  const counts: CacheBackfillCounts = { actors: { read: 0, missing: 0, locked: 0 }, files: { read: 0, bordered: 0 }, send: { miss: 0, hit: 0 }, skipped: { short: 0, copied: 0, old: 0 } };
+  const counts: CacheBackfillCounts = { sessions: { read: 0, missing: 0, locked: 0 }, files: { read: 0, bordered: 0 }, send: { miss: 0, hit: 0 }, skipped: { short: 0, copied: 0, old: 0 } };
   const oldest = new Date(ctx.now().getTime() - CACHE_BACKFILL_DAYS * 24 * 60 * 60 * 1000).toISOString();
-  const seats = sweepOrder(ctx)
-    .map(name => ctx.state.read<SeatRecord>(`sessions/${name}.jsonc`))
-    .filter((s): s is SeatRecord => s !== undefined);
+  const records = sweepOrder(ctx)
+    .map(name => ctx.state.read<UsageSessionRecord>(`sessions/${name}.jsonc`))
+    .filter((s): s is UsageSessionRecord => s !== undefined);
   // 同じ起こしの session が写しを分け合う時は、取り込みがそのリクエストを付けた session（控えの id）が送る。
   // まだ取り込んでいないリクエストは、取り込みと同じ順（起こしの古い順）で、先に読んだ session が送る。
   const owner = new Map<string, string>();
-  for (const seat of seats) {
-    for (const id of countedIds(readUsageState(ctx, seat.session))) if (!owner.has(id)) owner.set(id, seat.session);
+  for (const record of records) {
+    for (const id of countedIds(readUsageState(ctx, record.session))) if (!owner.has(id)) owner.set(id, record.session);
   }
   const seenByLaunch = new Map<string, Set<string>>();
   const items: Item[] = [];
-  for (const seat of seats) {
-    const transcript = transcriptOf(ctx, seat);
+  for (const record of records) {
+    const transcript = transcriptOf(ctx, record);
     if (transcript === undefined) {
-      counts.actors.missing += 1;
+      counts.sessions.missing += 1;
       continue;
     }
-    const files = [{ path: transcript, agent: undefined as string | undefined }, ...agentFiles(transcript, seat.session)];
-    const border = borders(ctx, seat, files.map(f => f.path), write);
+    const files = [{ path: transcript, agent: undefined as string | undefined }, ...agentFiles(transcript, record.session)];
+    const border = borders(ctx, record, files.map(f => f.path), write);
     if (border === undefined) {
-      counts.actors.locked += 1;
+      counts.sessions.locked += 1;
       continue;
     }
-    counts.actors.read += 1;
+    counts.sessions.read += 1;
     counts.files.bordered += border.bordered;
-    const seen = seenByLaunch.get(seat.launch ?? seat.session) ?? new Set<string>();
-    seenByLaunch.set(seat.launch ?? seat.session, seen);
+    const seen = seenByLaunch.get(record.launch ?? record.session) ?? new Set<string>();
+    seenByLaunch.set(record.launch ?? record.session, seen);
     for (const file of files) {
       counts.files.read += 1;
       const until = border.from[file.path] ?? 0;
       if (until === 0) continue;
       const { lines } = readFrom(file.path, 0, until);
       const agent = file.agent === undefined ? {} : { agent: file.agent };
-      const mine = new Set(readRequests(lines, agent).ids.filter(id => (owner.get(id) ?? (seen.has(id) ? undefined : seat.session)) === seat.session));
+      const mine = new Set(readRequests(lines, agent).ids.filter(id => (owner.get(id) ?? (seen.has(id) ? undefined : record.session)) === record.session));
       const reading = readGaps(lines, { ...agent, send: id => mine.has(id) });
       for (const id of readRequests(lines).ids) seen.add(id);
       counts.skipped.short += reading.short;
@@ -163,7 +163,7 @@ export async function cacheBackfill(ctx: Context, options: { dryRun?: boolean, y
           continue;
         }
         counts.send[row.result] += 1;
-        items.push({ sid: seat.session, row });
+        items.push({ sid: record.session, row });
       }
     }
   }
@@ -173,10 +173,10 @@ export async function cacheBackfill(ctx: Context, options: { dryRun?: boolean, y
   const total = items.length;
   const head = [
     `境: 写しの file ごとの gapFrom（生きた数えが初めて読んだ所）より前のバイト。${CACHE_BACKFILL_DAYS} 日より前（${oldest} より前）のリクエストは送らない`,
-    `読んだセッション ${counts.actors.read}（写しが見つからない ${counts.actors.missing}・生きた数えが鍵を持っていて飛ばした ${counts.actors.locked}）・file ${counts.files.read}（うち gapFrom を${write ? '書いた' : '書く'} ${counts.files.bordered}）`,
+    `読んだセッション ${counts.sessions.read}（写しが見つからない ${counts.sessions.missing}・生きた数えが鍵を持っていて飛ばした ${counts.sessions.locked}）・file ${counts.files.read}（うち gapFrom を${write ? '書いた' : '書く'} ${counts.files.bordered}）`,
     `送る物 ${total}（外れ ${counts.send.miss}・1 分以上空いた当たり ${counts.send.hit}。うち前に送った時刻で送り直す ${again}）`,
     `送らない物: 1 分未満の当たり ${counts.skipped.short}・ほかの session の写し（resume・fork）${counts.skipped.copied}・${CACHE_BACKFILL_DAYS} 日より前 ${counts.skipped.old}`,
-    ...(counts.actors.locked === 0 ? [] : ['鍵で飛ばしたセッションは、生きた数えが済んでから打ち直す（送った行は同じ id と送り手の時刻で 1 行のまま）']),
+    ...(counts.sessions.locked === 0 ? [] : ['鍵で飛ばしたセッションは、生きた数えが済んでから打ち直す（送った行は同じ id と送り手の時刻で 1 行のまま）']),
   ];
   if (options.dryRun === true) {
     return { lines: [...head, `dry-run なので送っていない（送る物 ${total} 件。gapFrom も ${CACHE_BACKFILL_FILE} も書いていない）`], status: 0, counts };

@@ -37,7 +37,7 @@ import { createHash } from 'node:crypto';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import type { Context } from '../context.ts';
-import { castlistUrl, issuerOf, listUsage, putRequestInterval, putUsage, sessionRef, type Reply, type RequestIntervalInput, type UsageInput } from '../castlist.ts';
+import { castlistUrl, issuerOf, listUsage, putRequestInterval, putUsage, claudeSessionRef, type Reply, type RequestIntervalInput, type UsageInput } from '../castlist.ts';
 import { envOf } from '../env.ts';
 import type { RoleRecord } from '../roster.ts';
 import { flushWork, MAX_ATTEMPTS, WORK_BUDGET_MS } from './work.ts';
@@ -45,7 +45,7 @@ import { readRequests, sumRows, toRows, unpricedModels, withNewNames, type ApiRe
 import { readGaps, type FileLast, type GapRow } from '../cache-gaps.ts';
 
 /** セッションの控え（`sessions/<session の id>.jsonc`）のうち、取り込みが読む欄。 */
-export interface SeatRecord {
+export interface UsageSessionRecord {
   session: string
   id: string
   name: string
@@ -131,8 +131,8 @@ function configDir(env: NodeJS.ProcessEnv): string {
  * セッションの写しの path。セッションの控えに在ればそれ（そのセッションの hook が書く）、無ければ Claude Code の置き場の `projects/<セッションが始まった folder>/<session の id>.jsonl` を探す
  * （前の版で始まったセッション・控えに path の無いセッション。写しは、セッションが始まった folder ごとに別の folder に入る）。見つからなければ undefined。
  */
-export function transcriptOf(ctx: Pick<Context, 'env'>, seat: Pick<SeatRecord, 'session' | 'transcript'>): string | undefined {
-  if (seat.transcript !== undefined && existsSync(seat.transcript)) return seat.transcript;
+export function transcriptOf(ctx: Pick<Context, 'env'>, record: Pick<UsageSessionRecord, 'session' | 'transcript'>): string | undefined {
+  if (record.transcript !== undefined && existsSync(record.transcript)) return record.transcript;
   const projects = join(configDir(ctx.env), 'projects');
   let folders: string[];
   try {
@@ -141,7 +141,7 @@ export function transcriptOf(ctx: Pick<Context, 'env'>, seat: Pick<SeatRecord, '
   catch {
     return undefined;
   }
-  return folders.map(f => join(projects, f, `${seat.session}.jsonl`)).find(p => existsSync(p));
+  return folders.map(f => join(projects, f, `${record.session}.jsonl`)).find(p => existsSync(p));
 }
 
 /** subagent の写しと、その種類。写しの隣の `<session の id>/subagents/*.jsonl`。種類は `*.meta.json` の agentType（無ければ agent）。 */
@@ -198,17 +198,17 @@ function idOf(ctx: Pick<Context, 'state'>, sid: string, n: number): string {
 export const countedIds = (state: UsageState): string[] => [...state.ids, ...state.pending?.ids ?? []];
 
 /** 同じ起こしの session（起こしの控えの並び。古い順）。起こしが無ければ、その session だけ。 */
-export function launchSessions(ctx: Pick<Context, 'state'>, seat: Pick<SeatRecord, 'session' | 'launch'>): string[] {
-  if (seat.launch === undefined) return [seat.session];
-  return ctx.state.read<{ sessions?: string[] }>(`launches/${safe(seat.launch)}.jsonc`)?.sessions ?? [seat.session];
+export function launchSessions(ctx: Pick<Context, 'state'>, record: Pick<UsageSessionRecord, 'session' | 'launch'>): string[] {
+  if (record.launch === undefined) return [record.session];
+  return ctx.state.read<{ sessions?: string[] }>(`launches/${safe(record.launch)}.jsonc`)?.sessions ?? [record.session];
 }
 
 /**
  * 同じ起こしの、ほかの session が数えた応答の id（resume・fork で写された行を、2 度数えないため）。
  * 送る途中の控え（pending）の id も入れる（castlist が止まっている間に控えたリクエストを、ほかの session が先に送らないため）。
  */
-function siblingIds(ctx: Pick<Context, 'state'>, seat: SeatRecord): string[] {
-  return launchSessions(ctx, seat).filter(s => s !== seat.session).flatMap(s => countedIds(readUsageState(ctx, s)));
+function siblingIds(ctx: Pick<Context, 'state'>, record: UsageSessionRecord): string[] {
+  return launchSessions(ctx, record).filter(s => s !== record.session).flatMap(s => countedIds(readUsageState(ctx, s)));
 }
 
 /** 送る行の控えを外した控え（リクエストの間隔と cache の欄は残す）。 */
@@ -224,7 +224,7 @@ const withoutPending = (state: UsageState): UsageState => {
  */
 function bodyOf(sid: string, row: UsageRow): UsageInput {
   const { fromAt, toAt, ...rest } = withNewNames(row);
-  return { by: sessionRef(sid), ...rest, fromAt: new Date(fromAt), toAt: new Date(toAt) };
+  return { by: claudeSessionRef(sid), ...rest, fromAt: new Date(fromAt), toAt: new Date(toAt) };
 }
 
 /**
@@ -232,12 +232,12 @@ function bodyOf(sid: string, row: UsageRow): UsageInput {
  * 送る前に、送る行を控えに書く（pending）。前の回の pending が残っていれば、先にそれを送る。
  */
 export async function pushUsage(ctx: Context, url: string, sid: string, wait?: () => number): Promise<Pushed> {
-  const seat = ctx.state.read<SeatRecord>(`sessions/${safe(sid)}.jsonc`);
-  if (seat === undefined) return { kind: 'none' };
+  const record = ctx.state.read<UsageSessionRecord>(`sessions/${safe(sid)}.jsonc`);
+  if (record === undefined) return { kind: 'none' };
   // セッションごとの鍵（セッションの hook と TPM メンバーの片付けが、同じセッションを同時に読んで、同じリクエストを 2 度送らないため）。取れなければ、そのセッションは飛ばす。
   if (!takeLock(ctx, sid)) return { kind: 'none' };
   try {
-    return await pushLocked(ctx, url, seat, wait);
+    return await pushLocked(ctx, url, record, wait);
   }
   finally {
     ctx.state.remove(lockFile(sid));
@@ -265,7 +265,7 @@ export function takeLock(ctx: Pick<Context, 'state' | 'now'>, sid: string): bool
  */
 export function gapBodyOf(sid: string, row: GapRow): { id: string, body: RequestIntervalInput } {
   const { id, at, gapMs, ...rest } = row;
-  return { id, body: { by: sessionRef(sid), ...rest, intervalMs: gapMs, at: new Date(at) } };
+  return { id, body: { by: claudeSessionRef(sid), ...rest, intervalMs: gapMs, at: new Date(at) } };
 }
 
 /** 控えた行に、新しい行を足す（同じ id は前の物を残す。送り手の時刻を替えないため）。 */
@@ -489,10 +489,10 @@ function lastOf(state: UsageState, path: string, from: number, agent?: string): 
   return readGaps(read.lines, { ...(agent === undefined ? {} : { agent }), send: () => false }).last;
 }
 
-async function pushLocked(ctx: Context, url: string, seat: SeatRecord, wait?: () => number): Promise<Pushed> {
-  const round = newRound(readUsageState(ctx, seat.session));
+async function pushLocked(ctx: Context, url: string, record: UsageSessionRecord, wait?: () => number): Promise<Pushed> {
+  const round = newRound(readUsageState(ctx, record.session));
   try {
-    return await pushRound(ctx, url, seat, round, wait);
+    return await pushRound(ctx, url, record, round, wait);
   }
   finally {
     countAttempts(ctx, round);
@@ -503,8 +503,8 @@ async function pushLocked(ctx: Context, url: string, seat: SeatRecord, wait?: ()
  * 取り込みの 1 回: 前の回の pending → 写しを読んだ新しい pending → 間の attempts が 0 の行 → retry → 間の attempts が 1 以上の行、の順に送る。
  * 回の初めから 5xx が続いた（failing）時は、その session だけをやめて none（片付けは次のセッションへ進む）。
  */
-async function pushRound(ctx: Context, url: string, seat: SeatRecord, round: Round, wait?: () => number): Promise<Pushed> {
-  const sid = seat.session;
+async function pushRound(ctx: Context, url: string, record: UsageSessionRecord, round: Round, wait?: () => number): Promise<Pushed> {
+  const sid = record.session;
   let sent = 0;
   const done = (): Pushed => (sent > 0 ? { kind: 'ok', sent } : { kind: 'none' });
   const stopped = (step: Stop): Pushed => (step === 'failing' ? done() : { kind: step });
@@ -521,9 +521,9 @@ async function pushRound(ctx: Context, url: string, seat: SeatRecord, round: Rou
   if (typeof before !== 'number') return stopped(before);
   sent += before;
   const state = round.state;
-  const transcript = transcriptOf(ctx, seat);
+  const transcript = transcriptOf(ctx, record);
   if (transcript === undefined) return rest();
-  const skip = new Set([...state.ids, ...siblingIds(ctx, seat)]);
+  const skip = new Set([...state.ids, ...siblingIds(ctx, record)]);
   const files = { ...state.files };
   const gapFrom = { ...state.gapFrom };
   const gapLast = { ...state.gapLast };
@@ -615,8 +615,8 @@ export function sweepOrder(ctx: Pick<Context, 'state'>, from?: string): string[]
   const placed = new Set<string>();
   for (const name of names) {
     if (placed.has(name)) continue;
-    const seat = ctx.state.read<SeatRecord>(`sessions/${name}.jsonc`);
-    for (const sid of seat === undefined ? [name] : launchSessions(ctx, seat)) {
+    const record = ctx.state.read<UsageSessionRecord>(`sessions/${name}.jsonc`);
+    for (const sid of record === undefined ? [name] : launchSessions(ctx, record)) {
       const s = safe(sid);
       if (known.has(s) && !placed.has(s)) {
         placed.add(s);
@@ -694,11 +694,11 @@ interface Compared {
 const dollars = (micro: number): string => (micro / 1_000_000).toFixed(2);
 
 /** castlist の、そのセッションの行を、窓の内でみな読む。 */
-async function storedRows(ctx: Context, url: string, actorId: string, from: Date, to: Date): Promise<StoredRow[] | Exclude<Reply, { kind: 'ok' }>> {
+async function storedRows(ctx: Context, url: string, sessionId: string, from: Date, to: Date): Promise<StoredRow[] | Exclude<Reply, { kind: 'ok' }>> {
   const rows: StoredRow[] = [];
   let nextToken: string | undefined;
   do {
-    const reply = await listUsage(ctx, url, { from, to, actorId, ...(nextToken === undefined ? {} : { nextToken }) });
+    const reply = await listUsage(ctx, url, { from, to, sessionId, ...(nextToken === undefined ? {} : { nextToken }) });
     if (reply.kind !== 'ok') return reply;
     const body = reply.body as { usage: StoredRow[], nextToken?: string };
     // 2.5.0 の行は前の名と新しい名を持ち、3.0.0 の行は新しい名だけを持つ。どちらも新しい名で読む。
@@ -737,22 +737,22 @@ export async function usageCheck(ctx: Context, options: { from?: string, to?: st
   // 同じ起こしの session は、写しを分け合うことが在る（resume・fork）。分け合うリクエストは、取り込みが実際に付けたセッション（そのセッションの控えの id）に数える。
   // まだ取り込んでいないリクエストは、取り込みと同じ順（sweepOrder。起こしの古い順）で、先に読んだセッションに数える。
   const owner = new Map<string, string>();
-  const seats = sweepOrder(ctx)
-    .map(name => ctx.state.read<SeatRecord>(`sessions/${name}.jsonc`))
-    .filter((s): s is SeatRecord => s !== undefined);
-  for (const seat of seats) {
-    for (const id of countedIds(readUsageState(ctx, seat.session))) if (!owner.has(id)) owner.set(id, seat.session);
+  const records = sweepOrder(ctx)
+    .map(name => ctx.state.read<UsageSessionRecord>(`sessions/${name}.jsonc`))
+    .filter((s): s is UsageSessionRecord => s !== undefined);
+  for (const record of records) {
+    for (const id of countedIds(readUsageState(ctx, record.session))) if (!owner.has(id)) owner.set(id, record.session);
   }
   const seenByLaunch = new Map<string, Set<string>>();
-  for (const seat of seats) {
-    const transcript = transcriptOf(ctx, seat);
+  for (const record of records) {
+    const transcript = transcriptOf(ctx, record);
     let requests: ApiRequest[] = [];
-    if (transcript === undefined) missing.push(seat.name);
+    if (transcript === undefined) missing.push(record.name);
     else {
-      const seen = seenByLaunch.get(seat.launch ?? seat.session) ?? new Set<string>();
-      seenByLaunch.set(seat.launch ?? seat.session, seen);
-      const mine = (id: string): boolean => (owner.get(id) ?? (seen.has(id) ? undefined : seat.session)) === seat.session;
-      for (const file of [{ path: transcript, agent: undefined }, ...agentFiles(transcript, seat.session)]) {
+      const seen = seenByLaunch.get(record.launch ?? record.session) ?? new Set<string>();
+      seenByLaunch.set(record.launch ?? record.session, seen);
+      const mine = (id: string): boolean => (owner.get(id) ?? (seen.has(id) ? undefined : record.session)) === record.session;
+      for (const file of [{ path: transcript, agent: undefined }, ...agentFiles(transcript, record.session)]) {
         const reading = readRequests(readFrom(file.path, 0).lines, file.agent === undefined ? {} : { agent: file.agent });
         requests.push(...reading.requests.filter(r => mine(r.id)));
         for (const id of reading.ids) seen.add(id);
@@ -760,7 +760,7 @@ export async function usageCheck(ctx: Context, options: { from?: string, to?: st
       requests = requests.filter(r => inWindow(r.at));
     }
     for (const model of unpricedModels(requests)) unpriced.add(model);
-    const stored = await storedRows(ctx, url, seat.id, from, to);
+    const stored = await storedRows(ctx, url, record.id, from, to);
     if (!Array.isArray(stored)) {
       if (stored.kind === 'refused') return [`castlist（${url}）が断りました（${stored.code}: ${stored.error}）`];
       return [`castlist（${url}）が応えないので、突き合わせをやめました`];
@@ -769,7 +769,7 @@ export async function usageCheck(ctx: Context, options: { from?: string, to?: st
     const sum = sumRows(stored);
     if (direct === undefined && sum === undefined) continue;
     compared.push({
-      name: seat.name,
+      name: record.name,
       direct: { apiRequestCount: direct?.apiRequestCount ?? 0, costMicroUsd: direct?.costMicroUsd ?? 0 },
       stored: { apiRequestCount: sum?.apiRequestCount ?? 0, costMicroUsd: sum?.costMicroUsd ?? 0 },
     });

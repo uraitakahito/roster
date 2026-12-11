@@ -116,7 +116,7 @@ describe('Claude Code の pid', () => {
 });
 
 describe('名乗り（roster mail claim・release）', () => {
-  const seat = (config: Record<string, unknown> = { messages: 'nats' }) => {
+  const member = (config: Record<string, unknown> = { messages: 'nats' }) => {
     const w = world(config);
     w.procs.add(4242, 200, 'node');
     w.procs.add(200, 1, 'claude');
@@ -125,7 +125,7 @@ describe('名乗り（roster mail claim・release）', () => {
   };
 
   test('session の始めに名乗りを書き、効いている間だけ引ける。終わりに消す', () => {
-    const { w, se } = seat();
+    const { w, se } = member();
     mailClaim(se, JSON.stringify({ session_id: 's-1' }));
     expect(readClaim(se, 't-1__L1')).toEqual({ name: 't-1__L1', party: { key: 't-1', launch: 'L1' }, session: 's-1', pid: 200, started: 'started-200', from: 'CMUX_CLAUDE_PID', at: '2026-11-20T12:00:00.000Z' });
     expect(ownClaim(se)?.pid).toBe(200);
@@ -140,7 +140,7 @@ describe('名乗り（roster mail claim・release）', () => {
   });
 
   test('pid の process が居ない・始まった時刻が違う名乗りは、効かない', () => {
-    const { w, se } = seat();
+    const { w, se } = member();
     mailClaim(se, '{}');
     w.procs.alive.delete(200);
     expect(ownClaim(se)).toBeUndefined();
@@ -151,7 +151,7 @@ describe('名乗り（roster mail claim・release）', () => {
   });
 
   test('Claude Code の pid が分からなければ名乗らず、前の名乗りも消す', () => {
-    const { w, se } = seat();
+    const { w, se } = member();
     mailClaim(se, '{}');
     expect(readClaim(se, 't-1__L1')).toBeDefined();
     w.procs.alive.delete(200);
@@ -160,7 +160,7 @@ describe('名乗り（roster mail claim・release）', () => {
   });
 
   test('subagent の中では、名乗らない', () => {
-    const { se } = seat();
+    const { se } = member();
     mailClaim(se, JSON.stringify({ session_id: 's-1', agent_id: 'a-1' }));
     expect(readClaim(se, 't-1__L1')).toBeUndefined();
     mailClaim(se, 'JSON でない');
@@ -170,7 +170,7 @@ describe('名乗り（roster mail claim・release）', () => {
   });
 
   test('終わる session が書いた名乗りだけを消す（/clear の後の、次の session の名乗りは残す）。待つ命令も止める', () => {
-    const { w, se } = seat();
+    const { w, se } = member();
     mailClaim(se, JSON.stringify({ session_id: 's-2' }));
     mailRelease(se, JSON.stringify({ session_id: 's-1' }));
     expect(readClaim(se, 't-1__L1')?.session).toBe('s-2');

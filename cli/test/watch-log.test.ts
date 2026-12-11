@@ -14,7 +14,7 @@ const JOB8 = 'https://github.com/o/r/actions/runs/43/job/8';
 const T = (s: string): string => `2026-12-05T03:00:00.1234567Z ${s}`;
 
 /** 命令の字（gh の後ろ）から答えを引くメンバー。長い鍵から先に当てる。打った命令も控える。 */
-function seat(answers: Record<string, ExecResult>) {
+function member(answers: Record<string, ExecResult>) {
   const asked: string[] = [];
   const keys = Object.keys(answers).sort((a, b) => b.length - a.length);
   const ctx: Context = {
@@ -41,7 +41,7 @@ const LOG = [
 
 describe('roster watch log', () => {
   test('PR の落ちた check ごとに、結び・落ちた step・初めの ##[error] までの終わりの N 行を出す（後片付けの行は出さない。job の API で読む）', () => {
-    const s = seat({
+    const s = member({
       'pr checks': ok([{ name: 'test', bucket: 'fail', link: JOB7 }, { name: 'lint', bucket: 'pass', link: 'https://x/2' }]),
       'api repos/o/r/actions/jobs/7/logs': text(LOG),
       'api repos/o/r/actions/jobs/7': ok({ conclusion: 'failure', steps: [{ name: 'Set up job', conclusion: 'success' }, { name: 'Run tests', conclusion: 'failure' }] }),
@@ -60,7 +60,7 @@ describe('roster watch log', () => {
   });
 
   test('時間切れで止まった step（timed_out）も、その log を出す', () => {
-    const s = seat({
+    const s = member({
       'pr checks': ok([{ name: 'e2e', bucket: 'fail', link: JOB7 }]),
       'api repos/o/r/actions/jobs/7/logs': text([T('waiting for server'), T('##[error]The action has timed out.')].join('\n')),
       'api repos/o/r/actions/jobs/7': ok({ conclusion: 'failure', steps: [{ name: 'e2e', conclusion: 'timed_out' }] }),
@@ -69,7 +69,7 @@ describe('roster watch log', () => {
   });
 
   test('step が 1 つも動いていない取り消し（runner が取れない。#943 の形）は「step 無し」と書き、log を引かない', () => {
-    const s = seat({
+    const s = member({
       'pr checks': ok([{ name: 'cli (macos-15)', bucket: 'cancel', link: JOB7 }]),
       'api repos/o/r/actions/jobs/7': ok({ conclusion: 'cancelled', steps: [] }),
     });
@@ -82,15 +82,15 @@ describe('roster watch log', () => {
   });
 
   test('Actions でない check は、log を読めないと書く。落ちた物が無ければ 1 行', () => {
-    const other = seat({ 'pr checks': ok([{ name: 'codecov', bucket: 'fail', link: 'https://codecov.io/x' }]) });
+    const other = member({ 'pr checks': ok([{ name: 'codecov', bucket: 'fail', link: 'https://codecov.io/x' }]) });
     expect(watchLog(other.ctx, PR)[2]).toBe('GitHub Actions の job でないので、log は読めない（check の URL を開く）');
-    const green = seat({ 'pr checks': ok([{ name: 'test', bucket: 'pass', link: JOB7 }]) });
+    const green = member({ 'pr checks': ok([{ name: 'test', bucket: 'pass', link: JOB7 }]) });
     expect(watchLog(green.ctx, PR)).toEqual(['落ちた job は無い（pr）']);
   });
 
   test('main: roster watch main と同じく、PR の回を外し、workflow ごとにいちばん新しい回だけを見る（流し直して通った前の落ちた回・取り消しは読まない）', () => {
     const run = (databaseId: number, workflowName: string, conclusion: string, createdAt: string, event = 'push') => ({ databaseId, workflowName, conclusion, createdAt, event, status: 'completed' });
-    const s = seat({
+    const s = member({
       'pr view': ok({ state: 'MERGED', mergeCommit: { oid: 'abc123' } }),
       'run list': ok([
         run(41, 'docs', 'failure', '2026-12-05T01:00:00Z'),
@@ -118,13 +118,13 @@ describe('roster watch log', () => {
     const checks = Array.from({ length: 7 }, (_, i) => ({ name: `j${i + 1}`, bucket: 'cancel', link: `https://github.com/o/r/actions/runs/42/job/${i + 1}` }));
     const answers: Record<string, ExecResult> = { 'pr checks': ok(checks) };
     for (let i = 1; i <= 7; i++) answers[`api repos/o/r/actions/jobs/${i}`] = ok({ conclusion: 'cancelled', steps: [] });
-    const out = watchLog(seat(answers).ctx, PR);
+    const out = watchLog(member(answers).ctx, PR);
     expect(out[0]).toBe('落ちた job 7 つ（pr。誤りの所までの終わりの 60 行ずつ。初めの 5 つだけ）');
     expect(out.slice(1, 3)).toEqual(['読まなかった job: j6（job 6。--job 6 で読む）', '読まなかった job: j7（job 7。--job 7 で読む）']);
   });
 
   test('--job で 1 つだけ読む。merge していない PR の main・--lines・--job の誤り・PR の URL でない字は断る', () => {
-    const s = seat({
+    const s = member({
       'pr checks': ok([{ name: 'a', bucket: 'fail', link: JOB7 }, { name: 'b', bucket: 'fail', link: JOB8 }]),
       'api repos/o/r/actions/jobs/8/logs': text(T('x')),
       'api repos/o/r/actions/jobs/8': ok({ conclusion: 'failure', steps: [{ name: 's', conclusion: 'failure' }] }),

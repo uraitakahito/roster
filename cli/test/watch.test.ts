@@ -20,7 +20,7 @@ const HTTP_502: ExecResult = { status: 1, stdout: '', stderr: 'gh: HTTP 502: Bad
  * 偽の gh と偽の時計を持つメンバー。answers は、gh の頭の 2 語（`pr checks` など）ごとの答えの並びで、聞かれるたびに 1 つ進む（最後の答えは、くり返す）。
  * sleep は、待たずに時計だけ進める。
  */
-function seat(answers: Record<string, ExecResult[]>) {
+function member(answers: Record<string, ExecResult[]>) {
   const w = world();
   const asked: string[] = [];
   let now = T0;
@@ -49,11 +49,11 @@ function seat(answers: Record<string, ExecResult[]>) {
 const head = (oid: string, state = 'OPEN', headRefName = 't-x/b'): ExecResult => ok({ state, headRefOid: oid, headRefName, headRepository: { name: 'r' }, headRepositoryOwner: { login: 'o' } });
 const tip = (sha: string): ExecResult => ({ status: 0, stdout: `${sha}\n`, stderr: '' });
 /** watch pr のメンバー: PR の head は、既定で branch の先に追いついている。 */
-const prSeat = (answers: Record<string, ExecResult[]>) => seat({ 'pr view': [head('new')], 'api': [tip('new')], ...answers });
+const prMember = (answers: Record<string, ExecResult[]>) => member({ 'pr view': [head('new')], 'api': [tip('new')], ...answers });
 
 describe('roster watch pr', () => {
   test('まだの check が、みな通るまで聞き続け、0 で終わる', async () => {
-    const s = prSeat({ 'pr checks': [checks(8, 'pass', 'pending'), checks(8, 'pass', 'pending'), checks(0, 'pass', 'pass', 'skipping')] });
+    const s = prMember({ 'pr checks': [checks(8, 'pass', 'pending'), checks(8, 'pass', 'pending'), checks(0, 'pass', 'pass', 'skipping')] });
     const r = await watchPr(s.ctx, PR);
     expect(r).toEqual({ code: WATCH_EXIT.passed, lines: ['通った: check 3 つ（1 分 35 秒）'] });
     // 聞く間は、初めは短く、だんだん空ける。みな終わったのを見た後、間を空けてもう 1 度見てから終える。
@@ -67,7 +67,7 @@ describe('roster watch pr', () => {
   });
 
   test('落ちた check が 1 つ分かれば、ほかがまだでも、そこで 10 で終わり、名と URL を出す', async () => {
-    const s = prSeat({ 'pr checks': [checks(8, 'pending', 'pending'), checks(1, 'pass', 'fail', 'pending', 'cancel')] });
+    const s = prMember({ 'pr checks': [checks(8, 'pending', 'pending'), checks(1, 'pass', 'fail', 'pending', 'cancel')] });
     const r = await watchPr(s.ctx, PR);
     expect(r.code).toBe(WATCH_EXIT.failed);
     // 取り消し（cancel）は落ちたに数え、名の横に「取り消し」と書き分ける（runner が取れない回を、試験の落ちと読み違えない。t-pb7b）。
@@ -79,16 +79,16 @@ describe('roster watch pr', () => {
     const link = 'https://github.com/o/r/actions/runs/42/job/7';
     const failed: ExecResult = ok([{ name: 'test', bucket: 'fail', link }, { name: 'lint', bucket: 'pass', link: 'https://x/2' }]);
     const tsv = (attempt: number, status: string): ExecResult => ({ status: 0, stdout: `${attempt}\t${status}\n`, stderr: '' });
-    const rerun = prSeat({ 'pr checks': [failed, checks(0, 'pass', 'pass')], 'api repos/o/r/actions/jobs/7': [tip('1')], 'api repos/o/r/actions/runs/42': [tsv(2, 'in_progress')] });
+    const rerun = prMember({ 'pr checks': [failed, checks(0, 'pass', 'pass')], 'api repos/o/r/actions/jobs/7': [tip('1')], 'api repos/o/r/actions/runs/42': [tsv(2, 'in_progress')] });
     expect((await watchPr(rerun.ctx, PR)).code).toBe(WATCH_EXIT.passed);
-    const same = prSeat({ 'pr checks': [failed], 'api repos/o/r/actions/jobs/7': [tip('1')], 'api repos/o/r/actions/runs/42': [tsv(1, 'in_progress')] });
+    const same = prMember({ 'pr checks': [failed], 'api repos/o/r/actions/jobs/7': [tip('1')], 'api repos/o/r/actions/runs/42': [tsv(1, 'in_progress')] });
     const r = await watchPr(same.ctx, PR);
     expect(r.code).toBe(WATCH_EXIT.failed);
     expect(r.lines[0]).toBe(`落ちた: test（${link}）`);
   });
 
   test('check が付かない時は、5 分待ってから 30 で終わる（通ったの 0 にしない）', async () => {
-    const s = prSeat({ 'pr checks': [NO_CHECKS] });
+    const s = prMember({ 'pr checks': [NO_CHECKS] });
     const r = await watchPr(s.ctx, PR);
     expect(r.code).toBe(WATCH_EXIT.none);
     expect(r.code).not.toBe(WATCH_EXIT.passed);
@@ -100,7 +100,7 @@ describe('roster watch pr', () => {
 
   test('check が遅れて付いた時（3 分後）は、付いた check で判じる', async () => {
     const none = Array.from({ length: 5 }, () => NO_CHECKS);
-    const s = prSeat({ 'pr checks': [...none, { status: 0, stdout: '[]', stderr: '' }, checks(8, 'pending'), checks(0, 'pass')] });
+    const s = prMember({ 'pr checks': [...none, { status: 0, stdout: '[]', stderr: '' }, checks(8, 'pending'), checks(0, 'pass')] });
     const r = await watchPr(s.ctx, PR);
     expect(r.code).toBe(WATCH_EXIT.passed);
     expect(r.lines[0]).toMatch(/^通った: check 1 つ/);
@@ -108,12 +108,12 @@ describe('roster watch pr', () => {
 
   test('push し直して head の commit が替わると、新しい commit の check（まだ）を見て待ち続ける', async () => {
     // gh pr checks は、いつも今の head の commit の check を返す。前の commit で通っていても、替わった後の「まだ」で待つ。
-    const s = prSeat({ 'pr checks': [checks(8, 'pass', 'pending'), checks(8, 'pending', 'pending', 'pending'), checks(0, 'pass', 'pass', 'pass')] });
+    const s = prMember({ 'pr checks': [checks(8, 'pass', 'pending'), checks(8, 'pending', 'pending', 'pending'), checks(0, 'pass', 'pass', 'pass')] });
     expect((await watchPr(s.ctx, PR)).lines).toEqual(['通った: check 3 つ（1 分 35 秒）']);
   });
 
   test('GitHub が応えない回（繋がらない・502）を挟んでも、止まらずに聞き直す', async () => {
-    const s = prSeat({ 'pr checks': [checks(8, 'pending'), DOWN, HTTP_502, checks(0, 'pass')] });
+    const s = prMember({ 'pr checks': [checks(8, 'pending'), DOWN, HTTP_502, checks(0, 'pass')] });
     const r = await watchPr(s.ctx, PR);
     expect(r.code).toBe(WATCH_EXIT.passed);
     expect(s.records()[0]?.polls).toBe(5);
@@ -122,28 +122,28 @@ describe('roster watch pr', () => {
   test('上限（rate limit）の 403 は「応えない」に数えて聞き直す。権限の無い 403 は、聞き直さずに 1', async () => {
     const limited: ExecResult = { status: 1, stdout: '', stderr: 'gh: API rate limit exceeded for user ID 1. (HTTP 403)' };
     const secondary: ExecResult = { status: 1, stdout: '', stderr: 'gh: You have exceeded a secondary rate limit. (HTTP 403)' };
-    const s = prSeat({ 'pr checks': [limited, secondary, checks(0, 'pass')] });
+    const s = prMember({ 'pr checks': [limited, secondary, checks(0, 'pass')] });
     expect((await watchPr(s.ctx, PR)).code).toBe(WATCH_EXIT.passed);
-    const denied = prSeat({ 'pr checks': [{ status: 1, stdout: '', stderr: 'gh: Resource not accessible by integration (HTTP 403)' }] });
+    const denied = prMember({ 'pr checks': [{ status: 1, stdout: '', stderr: 'gh: Resource not accessible by integration (HTTP 403)' }] });
     expect((await watchPr(denied.ctx, PR)).code).toBe(WATCH_EXIT.error);
     expect(denied.slept).toEqual([]);
   });
 
   test('1 度「みな終わった」を見ても、次に check が増えていれば（遅れて付く check）、待ち続ける', async () => {
-    const s = prSeat({ 'pr checks': [checks(0, 'pass'), checks(8, 'pass', 'pending'), checks(0, 'pass', 'pass')] });
+    const s = prMember({ 'pr checks': [checks(0, 'pass'), checks(8, 'pass', 'pending'), checks(0, 'pass', 'pass')] });
     const r = await watchPr(s.ctx, PR);
     expect(r.lines[0]).toMatch(/^通った: check 2 つ/);
     expect(s.records()[0]?.polls).toBe(4);
   });
 
   test('gh が 0 で終わったのに JSON を読めない時は、「check が無い」と言い切らずに聞き直す', async () => {
-    const s = prSeat({ 'pr checks': [{ status: 0, stdout: 'x', stderr: '' }, checks(0, 'pass')] });
+    const s = prMember({ 'pr checks': [{ status: 0, stdout: 'x', stderr: '' }, checks(0, 'pass')] });
     expect((await watchPr(s.ctx, PR)).code).toBe(WATCH_EXIT.passed);
     expect(s.records()[0]?.polls).toBe(3);
   });
 
   test('長さを過ぎたら 20 で終わる（まだの数を出す）', async () => {
-    const s = prSeat({ 'pr checks': [checks(8, 'pass', 'pending', 'pending')] });
+    const s = prMember({ 'pr checks': [checks(8, 'pass', 'pending', 'pending')] });
     const r = await watchPr(s.ctx, PR, { timeout: 3 });
     expect(r.code).toBe(WATCH_EXIT.timeout);
     expect(r.lines[0]).toMatch(/^まだ: check 3 つのうち 2 つが終わっていない/);
@@ -154,7 +154,7 @@ describe('roster watch pr', () => {
   });
 
   test('みな終わったのを 1 度見た所で長さを過ぎたら、20 で終わる（字は PR の check の物）', async () => {
-    const s = prSeat({ 'pr checks': [checks(8, 'pending'), checks(8, 'pending'), checks(0, 'pass')] });
+    const s = prMember({ 'pr checks': [checks(8, 'pending'), checks(8, 'pending'), checks(0, 'pass')] });
     const r = await watchPr(s.ctx, PR, { timeout: 0.75 });
     expect(r.code).toBe(WATCH_EXIT.timeout);
     expect(r.lines[0]).toMatch(/^まだ: check 1 つは終わっていたが、続けてもう 1 度は見ていない/);
@@ -162,7 +162,7 @@ describe('roster watch pr', () => {
   });
 
   test('GitHub が応えないまま長さを過ぎたら、20 で「応えない」と出す', async () => {
-    const s = prSeat({ 'pr checks': [DOWN] });
+    const s = prMember({ 'pr checks': [DOWN] });
     const r = await watchPr(s.ctx, PR, { timeout: 2 });
     expect(r.code).toBe(WATCH_EXIT.timeout);
     expect(r.lines[0]).toContain('GitHub が応えない');
@@ -170,29 +170,29 @@ describe('roster watch pr', () => {
   });
 
   test('--timeout 0 は、今の様子を 1 回見て、待たずに終わる', async () => {
-    const pending = prSeat({ 'pr checks': [checks(8, 'pass', 'pending')] });
+    const pending = prMember({ 'pr checks': [checks(8, 'pass', 'pending')] });
     expect((await watchPr(pending.ctx, PR, { timeout: 0 })).code).toBe(WATCH_EXIT.timeout);
     expect(pending.slept).toEqual([]);
-    const passed = prSeat({ 'pr checks': [checks(0, 'pass')] });
+    const passed = prMember({ 'pr checks': [checks(0, 'pass')] });
     expect((await watchPr(passed.ctx, PR, { timeout: 0 })).code).toBe(WATCH_EXIT.passed);
-    const none = prSeat({ 'pr checks': [NO_CHECKS] });
+    const none = prMember({ 'pr checks': [NO_CHECKS] });
     expect((await watchPr(none.ctx, PR, { timeout: 0 })).code).toBe(WATCH_EXIT.none);
     expect(none.slept).toEqual([]);
   });
 
   test('PR が無い・認証が無い時は、聞き直さずに 1 で終わる', async () => {
-    const s = prSeat({ 'pr checks': [{ status: 1, stdout: '', stderr: 'GraphQL: Could not resolve to a PullRequest with the number of 7.' }] });
+    const s = prMember({ 'pr checks': [{ status: 1, stdout: '', stderr: 'GraphQL: Could not resolve to a PullRequest with the number of 7.' }] });
     const r = await watchPr(s.ctx, PR);
     expect(r.code).toBe(WATCH_EXIT.error);
     expect(r.lines[0]).toMatch(/^見張れない: /);
     expect(s.slept).toEqual([]);
-    const auth = prSeat({ 'pr checks': [{ status: 4, stdout: '', stderr: 'To get started with GitHub CLI, please run:  gh auth login' }] });
+    const auth = prMember({ 'pr checks': [{ status: 4, stdout: '', stderr: 'To get started with GitHub CLI, please run:  gh auth login' }] });
     expect((await watchPr(auth.ctx, PR)).code).toBe(WATCH_EXIT.error);
   });
 
   test('push の直後で PR の head が branch の先に追いついていない間は、前の commit の落ちた check を見ずに待つ（台帳 #340）', async () => {
     // 1 回目: PR の head は前の commit（old）、branch の先は新しい commit（new）。gh pr checks は前の commit の落ちた check を返すはず。
-    const s = seat({ 'pr view': [head('old'), head('new')], 'api': [tip('new')], 'pr checks': [checks(0, 'pass', 'pass')] });
+    const s = member({ 'pr view': [head('old'), head('new')], 'api': [tip('new')], 'pr checks': [checks(0, 'pass', 'pass')] });
     const r = await watchPr(s.ctx, PR);
     expect(r).toEqual({ code: WATCH_EXIT.passed, lines: ['通った: check 2 つ（50 秒）'] });
     // 追いついていない回は、gh pr checks を聞かない。
@@ -200,7 +200,7 @@ describe('roster watch pr', () => {
   });
 
   test('追いつかないまま長さを過ぎたら、20 で「追いついていない」と出す', async () => {
-    const s = seat({ 'pr view': [head('old')], 'api': [tip('new')], 'pr checks': [checks(1, 'fail')] });
+    const s = member({ 'pr view': [head('old')], 'api': [tip('new')], 'pr checks': [checks(1, 'fail')] });
     const r = await watchPr(s.ctx, PR, { timeout: 0 });
     expect(r.code).toBe(WATCH_EXIT.timeout);
     expect(r.lines[0]).toMatch(/^まだ: PR の head が、branch の先（push した commit）に追いついていない/);
@@ -209,18 +209,18 @@ describe('roster watch pr', () => {
 
   test('branch が無い（merge して消した: 422・404）・head の repo が無い時は、比べずに check で判じる', async () => {
     const gone: ExecResult = { status: 1, stdout: '', stderr: 'gh: No commit found for SHA: heads/t-x/b (HTTP 422)' };
-    const s = seat({ 'pr view': [head('old')], 'api': [gone], 'pr checks': [checks(0, 'pass')] });
+    const s = member({ 'pr view': [head('old')], 'api': [gone], 'pr checks': [checks(0, 'pass')] });
     expect((await watchPr(s.ctx, PR, { timeout: 0 })).code).toBe(WATCH_EXIT.passed);
-    const missing = seat({ 'pr view': [head('old')], 'api': [{ status: 1, stdout: '', stderr: 'gh: Not Found (HTTP 404)' }], 'pr checks': [checks(1, 'fail')] });
+    const missing = member({ 'pr view': [head('old')], 'api': [{ status: 1, stdout: '', stderr: 'gh: Not Found (HTTP 404)' }], 'pr checks': [checks(1, 'fail')] });
     expect((await watchPr(missing.ctx, PR, { timeout: 0 })).code).toBe(WATCH_EXIT.failed);
-    const fork = seat({ 'pr view': [ok({ state: 'OPEN', headRefOid: 'old', headRefName: 'b', headRepository: null, headRepositoryOwner: { login: 'f' } })], 'pr checks': [checks(0, 'pass')] });
+    const fork = member({ 'pr view': [ok({ state: 'OPEN', headRefOid: 'old', headRefName: 'b', headRepository: null, headRepositoryOwner: { login: 'f' } })], 'pr checks': [checks(0, 'pass')] });
     expect((await watchPr(fork.ctx, PR, { timeout: 0 })).code).toBe(WATCH_EXIT.passed);
     expect(fork.asked.some(a => a.startsWith('gh api'))).toBe(false);
   });
 
   test('merge・close した PR は、branch の先が進んでいても比べずに check で判じる（GitHub は head を止める）', async () => {
     for (const state of ['MERGED', 'CLOSED']) {
-      const s = seat({ 'pr view': [head('old', state)], 'pr checks': [checks(0, 'pass')] });
+      const s = member({ 'pr view': [head('old', state)], 'pr checks': [checks(0, 'pass')] });
       expect((await watchPr(s.ctx, PR, { timeout: 0 })).code).toBe(WATCH_EXIT.passed);
       expect(s.asked.some(a => a.startsWith('gh api'))).toBe(false);
     }
@@ -228,46 +228,46 @@ describe('roster watch pr', () => {
 
   test('head の repo を読めない（上限でない 403）時は、見張れないにせず、比べずに check で判じる', async () => {
     const denied: ExecResult = { status: 1, stdout: '', stderr: 'gh: Resource protected by organization SAML enforcement. (HTTP 403)' };
-    const s = seat({ 'pr view': [head('old')], 'api': [denied], 'pr checks': [checks(0, 'pass')] });
+    const s = member({ 'pr view': [head('old')], 'api': [denied], 'pr checks': [checks(0, 'pass')] });
     expect((await watchPr(s.ctx, PR, { timeout: 0 })).code).toBe(WATCH_EXIT.passed);
   });
 
   test('branch の名の # ・ ? ・ % は、片ごとに encode して path に入れる（/ は残す）', async () => {
-    const s = seat({ 'pr view': [head('new', 'OPEN', 'fix/a#12?b%c')], 'api': [tip('new')], 'pr checks': [checks(0, 'pass')] });
+    const s = member({ 'pr view': [head('new', 'OPEN', 'fix/a#12?b%c')], 'api': [tip('new')], 'pr checks': [checks(0, 'pass')] });
     await watchPr(s.ctx, PR, { timeout: 0 });
     expect(s.asked).toContain('gh api repos/o/r/commits/heads/fix/a%2312%3Fb%25c -q .sha');
   });
 
   test('比べの答え（pr view・branch の先）が 5xx・繋がらない・上限の時は、比べずに進まず、聞き直す', async () => {
     const limited: ExecResult = { status: 1, stdout: '', stderr: 'gh: API rate limit exceeded for user ID 1. (HTTP 403)' };
-    const s = seat({ 'pr view': [HTTP_502, head('new')], 'api': [DOWN, limited, tip('new')], 'pr checks': [checks(0, 'pass')] });
+    const s = member({ 'pr view': [HTTP_502, head('new')], 'api': [DOWN, limited, tip('new')], 'pr checks': [checks(0, 'pass')] });
     const r = await watchPr(s.ctx, PR);
     expect(r.code).toBe(WATCH_EXIT.passed);
     expect(s.records()[0]?.polls).toBe(5);
     // 前の commit の落ちた check が返る時でも、5xx の間に 10 にしない。
-    const shaky = seat({ 'pr view': [head('old')], 'api': [HTTP_502], 'pr checks': [checks(1, 'fail')] });
+    const shaky = member({ 'pr view': [head('old')], 'api': [HTTP_502], 'pr checks': [checks(1, 'fail')] });
     const t = await watchPr(shaky.ctx, PR, { timeout: 0 });
     expect(t.code).toBe(WATCH_EXIT.timeout);
     expect(t.lines[0]).toContain('GitHub が応えない');
   });
 
   test('pr view の答えを読めない時は、聞き直す', async () => {
-    const s = seat({ 'pr view': [ok({}), head('new')], 'api': [tip('new')], 'pr checks': [checks(0, 'pass')] });
+    const s = member({ 'pr view': [ok({}), head('new')], 'api': [tip('new')], 'pr checks': [checks(0, 'pass')] });
     expect((await watchPr(s.ctx, PR)).code).toBe(WATCH_EXIT.passed);
     // state だけ無い答えも、「開いていない」と見て比べを飛ばさずに聞き直す。
-    const noState = seat({ 'pr view': [ok({ headRefOid: 'old', headRefName: 'b', headRepository: { name: 'r' }, headRepositoryOwner: { login: 'o' } })], 'pr checks': [checks(1, 'fail')] });
+    const noState = member({ 'pr view': [ok({ headRefOid: 'old', headRefName: 'b', headRepository: { name: 'r' }, headRepositoryOwner: { login: 'o' } })], 'pr checks': [checks(1, 'fail')] });
     expect((await watchPr(noState.ctx, PR, { timeout: 0 })).code).toBe(WATCH_EXIT.timeout);
   });
 
   test('PR の URL でない字は断る', () => {
-    const s = seat({});
+    const s = member({});
     expect(() => watchPr(s.ctx, '243')).toThrow(TpmError);
     expect(() => watchPr(s.ctx, 'https://github.com/o/r/issues/7')).toThrow(TpmError);
     expect(s.asked).toEqual([]);
   });
 
   test('負の長さ・数でない長さは断る', async () => {
-    const s = prSeat({ 'pr checks': [checks(0, 'pass')] });
+    const s = prMember({ 'pr checks': [checks(0, 'pass')] });
     await expect(watchPr(s.ctx, PR, { timeout: -1 })).rejects.toThrow(TpmError);
     await expect(watchPr(s.ctx, PR, { timeout: Number('x') })).rejects.toThrow(TpmError);
   });
@@ -279,42 +279,42 @@ const run = (workflowName: string, status: string, conclusion: string, createdAt
 
 describe('roster watch main', () => {
   test('merge の commit の workflow が、みな終わるまで見張る', async () => {
-    const s = seat({ 'pr view': [merged()], 'run list': [ok([run('test', 'in_progress', ''), run('docs', 'completed', 'success')]), ok([run('test', 'completed', 'success'), run('docs', 'completed', 'success')])] });
+    const s = member({ 'pr view': [merged()], 'run list': [ok([run('test', 'in_progress', ''), run('docs', 'completed', 'success')]), ok([run('test', 'completed', 'success'), run('docs', 'completed', 'success')])] });
     const r = await watchMain(s.ctx, PR);
     expect(r).toEqual({ code: WATCH_EXIT.passed, lines: ['通った: main の workflow 2 つ（50 秒）'] });
     expect(s.asked).toContain('gh run list --repo o/r --commit abc123 --limit 100 --json workflowName,status,conclusion,event,createdAt,url');
   });
 
   test('merge の直後で回がまだ無い時は「まだ」と見て待ち、作られたら判じる', async () => {
-    const s = seat({ 'pr view': [merged('2026-11-27T11:59:50Z')], 'run list': [ok([]), ok([]), ok([run('test', 'completed', 'success')])] });
+    const s = member({ 'pr view': [merged('2026-11-27T11:59:50Z')], 'run list': [ok([]), ok([]), ok([run('test', 'completed', 'success')])] });
     expect((await watchMain(s.ctx, PR)).code).toBe(WATCH_EXIT.passed);
     // merge から 2 分の間は、在る回がみな終わっていても「まだ」（回が、まだ作られきっていないことがある）。
     expect(s.slept.reduce((a, b) => a + b, 0)).toBeGreaterThanOrEqual(RUN_GRACE_MS - 10_000);
   });
 
   test('取り消された回（後の回に寄った docs）は「落ちた」にせず、通ったの行に数を出す', async () => {
-    const s = seat({ 'pr view': [merged()], 'run list': [ok([run('test', 'completed', 'success'), run('docs', 'completed', 'cancelled')])] });
+    const s = member({ 'pr view': [merged()], 'run list': [ok([run('test', 'completed', 'success'), run('docs', 'completed', 'cancelled')])] });
     const r = await watchMain(s.ctx, PR);
     expect(r.code).toBe(WATCH_EXIT.passed);
     expect(r.lines[0]).toMatch(/^通った: main の workflow 1 つ・取り消し 1 つ（後の回が済ませたかは見ていない）（/);
   });
 
   test('merge から 2 分を過ぎても回が無ければ、30（付いていない）で終わる', async () => {
-    const s = seat({ 'pr view': [merged('2026-11-27T11:00:00Z')], 'run list': [ok([])] });
+    const s = member({ 'pr view': [merged('2026-11-27T11:00:00Z')], 'run list': [ok([])] });
     const r = await watchMain(s.ctx, PR, { timeout: 0 });
     expect(r.code).toBe(WATCH_EXIT.none);
     expect(r.lines[0]).toContain('main の workflow が付いていない');
   });
 
   test('merge から 2 分の内に 1 回だけ見ると（--timeout 0）、終わっていても「まだ」で、字は「0 つが終わっていない」にしない', async () => {
-    const s = seat({ 'pr view': [merged('2026-11-27T11:59:50Z')], 'run list': [ok([run('test', 'completed', 'success')])] });
+    const s = member({ 'pr view': [merged('2026-11-27T11:59:50Z')], 'run list': [ok([run('test', 'completed', 'success')])] });
     const r = await watchMain(s.ctx, PR, { timeout: 0 });
     expect(r.code).toBe(WATCH_EXIT.timeout);
     expect(r.lines[0]).toMatch(/^まだ: main の workflow 1 つは終わっているが、merge から 2 分の内/);
   });
 
   test('落ちた workflow が分かっても、ほかがまだ動いている間は待ち、みな終わってから 10 で終わる', async () => {
-    const s = seat({ 'pr view': [merged()], 'run list': [ok([run('test', 'in_progress', ''), run('docs', 'completed', 'failure')]), ok([run('test', 'in_progress', ''), run('docs', 'completed', 'failure')]), ok([run('test', 'completed', 'success'), run('docs', 'completed', 'failure')])] });
+    const s = member({ 'pr view': [merged()], 'run list': [ok([run('test', 'in_progress', ''), run('docs', 'completed', 'failure')]), ok([run('test', 'in_progress', ''), run('docs', 'completed', 'failure')]), ok([run('test', 'completed', 'success'), run('docs', 'completed', 'failure')])] });
     const r = await watchMain(s.ctx, PR);
     expect(r.code).toBe(WATCH_EXIT.failed);
     expect(r.lines[1]).toMatch(/^ほかの main の workflow: 通った 1・まだ 0/);
@@ -322,24 +322,24 @@ describe('roster watch main', () => {
   });
 
   test('落ちた workflow が分かっても、merge から 2 分の内は待つ。長さを過ぎたら、分かっている所で 10', async () => {
-    const fresh = seat({ 'pr view': [merged('2026-11-27T11:59:50Z')], 'run list': [ok([run('docs', 'completed', 'failure')])] });
+    const fresh = member({ 'pr view': [merged('2026-11-27T11:59:50Z')], 'run list': [ok([run('docs', 'completed', 'failure')])] });
     expect((await watchMain(fresh.ctx, PR)).code).toBe(WATCH_EXIT.failed);
     expect(fresh.slept.reduce((a, b) => a + b, 0)).toBeGreaterThanOrEqual(RUN_GRACE_MS - 10_000);
-    const long = seat({ 'pr view': [merged()], 'run list': [ok([run('test', 'in_progress', ''), run('docs', 'completed', 'failure')])] });
+    const long = member({ 'pr view': [merged()], 'run list': [ok([run('test', 'in_progress', ''), run('docs', 'completed', 'failure')])] });
     const r = await watchMain(long.ctx, PR, { timeout: 2 });
     expect(r.code).toBe(WATCH_EXIT.failed);
     expect(r.lines[1]).toMatch(/まだ 1/);
   });
 
   test('落ちた workflow があれば 10 で終わる', async () => {
-    const s = seat({ 'pr view': [merged()], 'run list': [ok([run('test', 'completed', 'success'), run('docs', 'completed', 'failure')])] });
+    const s = member({ 'pr view': [merged()], 'run list': [ok([run('test', 'completed', 'success'), run('docs', 'completed', 'failure')])] });
     const r = await watchMain(s.ctx, PR);
     expect(r.code).toBe(WATCH_EXIT.failed);
     expect(r.lines[0]).toBe('落ちた: docs（https://x/runs/docs-2026-11-27T12:00:00Z）');
   });
 
   test('merge していない PR は、聞き直さずに 1 で終わる', async () => {
-    const s = seat({ 'pr view': [ok({ state: 'OPEN', mergeCommit: null, mergedAt: null })] });
+    const s = member({ 'pr view': [ok({ state: 'OPEN', mergeCommit: null, mergedAt: null })] });
     const r = await watchMain(s.ctx, PR);
     expect(r.code).toBe(WATCH_EXIT.error);
     expect(r.lines[0]).toContain('まだ merge されていません');
@@ -405,7 +405,7 @@ describe('lookChecks', () => {
 describe('roster watch github', () => {
   test('1 度応えただけでは「戻った」としない。続けて 2 度応えたら 0', async () => {
     const up: ExecResult = { status: 0, stdout: '5000\n', stderr: '' };
-    const s = seat({ api: [DOWN, up, HTTP_502, up, up] });
+    const s = member({ api: [DOWN, up, HTTP_502, up, up] });
     const r = await watchGithub(s.ctx);
     expect(r.code).toBe(WATCH_EXIT.passed);
     expect(r.lines[0]).toMatch(/^戻った: GitHub が応えた/);
@@ -414,27 +414,27 @@ describe('roster watch github', () => {
   });
 
   test('--repo があれば、その repo を読めるかで見る', async () => {
-    const s = seat({ api: [{ status: 0, stdout: 'o/r\n', stderr: '' }] });
+    const s = member({ api: [{ status: 0, stdout: 'o/r\n', stderr: '' }] });
     expect((await watchGithub(s.ctx, { repo: 'o/r' })).code).toBe(WATCH_EXIT.passed);
     expect(s.asked[0]).toBe('gh api repos/o/r -q .full_name');
     expect(() => watchGithub(s.ctx, { repo: 'r' })).toThrow(TpmError);
   });
 
   test('上限（rate limit）に当たっても、止まらずに聞き直す', async () => {
-    const s = seat({ api: [{ status: 1, stdout: '', stderr: 'gh: API rate limit exceeded (HTTP 403)' }, { status: 0, stdout: '1', stderr: '' }] });
+    const s = member({ api: [{ status: 1, stdout: '', stderr: 'gh: API rate limit exceeded (HTTP 403)' }, { status: 0, stdout: '1', stderr: '' }] });
     expect((await watchGithub(s.ctx)).code).toBe(WATCH_EXIT.passed);
   });
 
   test('応えないまま長さを過ぎたら 20', async () => {
-    const s = seat({ api: [DOWN] });
+    const s = member({ api: [DOWN] });
     const r = await watchGithub(s.ctx, { timeout: 5 });
     expect(r.code).toBe(WATCH_EXIT.timeout);
     expect(r.lines[0]).toContain('roster watch github');
   });
 
   test('--timeout 0 は、1 回見て、応えれば 0・応えなければ 20', async () => {
-    expect((await watchGithub(seat({ api: [{ status: 0, stdout: '1', stderr: '' }] }).ctx, { timeout: 0 })).code).toBe(WATCH_EXIT.passed);
-    expect((await watchGithub(seat({ api: [DOWN] }).ctx, { timeout: 0 })).code).toBe(WATCH_EXIT.timeout);
+    expect((await watchGithub(member({ api: [{ status: 0, stdout: '1', stderr: '' }] }).ctx, { timeout: 0 })).code).toBe(WATCH_EXIT.passed);
+    expect((await watchGithub(member({ api: [DOWN] }).ctx, { timeout: 0 })).code).toBe(WATCH_EXIT.timeout);
   });
 });
 
@@ -517,7 +517,7 @@ describe('lookTag', () => {
 
 describe('roster watch tag', () => {
   test('落ちた回が分かっても、ほかが動いている間は待ち、みな終わってから 10 で終わる', async () => {
-    const s = seat({ 'api': [tagSha()], 'run list': [ok([tagRun('release', 'completed', 'failure'), tagRun('docs', 'in_progress', '')]), ok([tagRun('release', 'completed', 'failure'), tagRun('docs', 'completed', 'success')])] });
+    const s = member({ 'api': [tagSha()], 'run list': [ok([tagRun('release', 'completed', 'failure'), tagRun('docs', 'in_progress', '')]), ok([tagRun('release', 'completed', 'failure'), tagRun('docs', 'completed', 'success')])] });
     const r = await watchTag(s.ctx, 'v2.1.1', { repo: REPO });
     expect(r.code).toBe(WATCH_EXIT.failed);
     expect(r.lines).toEqual(['落ちた: release（https://x/runs/release-tagsha）', 'ほかの tag の workflow: 通った 1・まだ 0（20 秒）']);
@@ -525,22 +525,22 @@ describe('roster watch tag', () => {
   });
 
   test('みな通ったのを、間を空けて 2 度見てから 0 で終わる', async () => {
-    const s = seat({ 'api': [tagSha()], 'run list': [ok([tagRun('release', 'in_progress', ''), tagRun('docs', 'completed', 'success')]), ok([tagRun('release', 'completed', 'success'), tagRun('docs', 'completed', 'success')])] });
+    const s = member({ 'api': [tagSha()], 'run list': [ok([tagRun('release', 'in_progress', ''), tagRun('docs', 'completed', 'success')]), ok([tagRun('release', 'completed', 'success'), tagRun('docs', 'completed', 'success')])] });
     const r = await watchTag(s.ctx, 'v2.1.1', { repo: REPO });
     expect(r).toEqual({ code: WATCH_EXIT.passed, lines: ['通った: tag の workflow 2 つ（50 秒）'] });
   });
 
   test('--timeout 0 で古い tag を見ると、1 回で 0（20 にならない）', async () => {
-    const s = seat({ 'api': [tagSha()], 'run list': [ok([tagRun('release', 'completed', 'success'), tagRun('docs', 'completed', 'success')])] });
+    const s = member({ 'api': [tagSha()], 'run list': [ok([tagRun('release', 'completed', 'success'), tagRun('docs', 'completed', 'success')])] });
     expect((await watchTag(s.ctx, 'v2.1.1', { repo: REPO, timeout: 0 })).code).toBe(WATCH_EXIT.passed);
   });
 
   test('回の無い tag: --timeout 0 は 20（回がまだ作られていない）、既定は 5 分待って 30', async () => {
-    const now = seat({ 'api': [tagSha()], 'run list': [ok([])] });
+    const now = member({ 'api': [tagSha()], 'run list': [ok([])] });
     const r = await watchTag(now.ctx, 'v1', { repo: REPO, timeout: 0 });
     expect(r.code).toBe(WATCH_EXIT.timeout);
     expect(r.lines[0]).toMatch(/^まだ: tag の workflow の回がまだ作られていない/);
-    const later = seat({ 'api': [tagSha()], 'run list': [ok([])] });
+    const later = member({ 'api': [tagSha()], 'run list': [ok([])] });
     const n = await watchTag(later.ctx, 'v1', { repo: REPO });
     expect(n.code).toBe(WATCH_EXIT.none);
     expect(n.lines[0]).toContain('通ったのではない');
@@ -548,7 +548,7 @@ describe('roster watch tag', () => {
   });
 
   test('回が作られて 2 分の内に長さを過ぎたら、20 の行は「回が作られてから 2 分の内」（merge の字でない）', async () => {
-    const s = seat({ 'api': [tagSha()], 'run list': [ok([tagRun('release', 'completed', 'success', 'tagsha', '2026-11-27T12:00:00Z')])] });
+    const s = member({ 'api': [tagSha()], 'run list': [ok([tagRun('release', 'completed', 'success', 'tagsha', '2026-11-27T12:00:00Z')])] });
     const r = await watchTag(s.ctx, 'v1', { repo: REPO, timeout: 0 });
     expect(r.code).toBe(WATCH_EXIT.timeout);
     expect(r.lines[0]).toContain('回が作られてから 2 分の内');
@@ -557,7 +557,7 @@ describe('roster watch tag', () => {
   });
 
   test('tag が無い時は、聞き直さずに 1 で終わる', async () => {
-    const s = seat({ api: [NO_TAG] });
+    const s = member({ api: [NO_TAG] });
     const r = await watchTag(s.ctx, 'v9.9.9', { repo: REPO });
     expect(r.code).toBe(WATCH_EXIT.error);
     expect(r.lines[0]).toMatch(/^見張れない: tag v9.9.9 が o\/r に無い/);
@@ -565,7 +565,7 @@ describe('roster watch tag', () => {
   });
 
   test('--repo の形の誤り・tag の名の誤りは断る', () => {
-    const s = seat({});
+    const s = member({});
     expect(() => watchTag(s.ctx, 'v1', { repo: 'r' })).toThrow(TpmError);
     expect(() => watchTag(s.ctx, 'v1', { repo: 'https://github.com/o/r' })).toThrow(TpmError);
     expect(() => watchTag(s.ctx, '', { repo: REPO })).toThrow(TpmError);

@@ -58,6 +58,8 @@ declare const CreateFileCommand_base: {
  *   actorRef: "STRING_VALUE",
  *   contentType: "STRING_VALUE", // required
  *   body: new Uint8Array(), // e.g. Buffer.from("") or new TextEncoder().encode("")   // required
+ *   sessionIssuer: "STRING_VALUE",
+ *   sessionRef: "STRING_VALUE",
  * };
  * const command = new CreateFileCommand(input);
  * const response = await client.send(command);
@@ -83,6 +85,11 @@ declare const CreateFileCommand_base: {
  * //       kind: "STRING_VALUE", // required
  * //     },
  * //     resolvedAt: new Date("TIMESTAMP"),
+ * //     session: {
+ * //       id: "STRING_VALUE", // required
+ * //       name: "STRING_VALUE", // required
+ * //       kind: "STRING_VALUE", // required
+ * //     },
  * //   },
  * //   url: "STRING_VALUE", // required
  * //   location: "STRING_VALUE", // required

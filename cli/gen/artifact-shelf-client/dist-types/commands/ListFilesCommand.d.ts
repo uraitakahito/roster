@@ -26,7 +26,7 @@ declare const ListFilesCommand_base: {
 /**
  * file を探す（新しい順が既定）。どの条件も、書いた物だけで絞る（重ねれば、どれにも合う物）。
  * - `q` は前後の空白を落とし、空なら絞らない。名（`<語>.<拡張子>`）に、小文字にした `q` を含む物。
- * - `actor` は送り手の castlist のアクターの id（castlist の答えの無い送り手の file には当たらない）。
+ * - `session` は送り手の castlist のセッションの id（castlist の答えの無い送り手の file には当たらない）。古い名 `actor` も 2.0.0 まで受ける。
  * - 頁は `createdAt` と行の順で続ける（ListPages と同じ）。`nextToken` は同じ `sort` の答えの物を渡す。
  * @example
  * Use a bare-bones client and the command you need to make an API call.
@@ -46,6 +46,7 @@ declare const ListFilesCommand_base: {
  *   sort: "STRING_VALUE",
  *   maxResults: Number("int"),
  *   nextToken: "STRING_VALUE",
+ *   session: "STRING_VALUE",
  * };
  * const command = new ListFilesCommand(input);
  * const response = await client.send(command);
@@ -73,6 +74,11 @@ declare const ListFilesCommand_base: {
  * //           kind: "STRING_VALUE", // required
  * //         },
  * //         resolvedAt: new Date("TIMESTAMP"),
+ * //         session: {
+ * //           id: "STRING_VALUE", // required
+ * //           name: "STRING_VALUE", // required
+ * //           kind: "STRING_VALUE", // required
+ * //         },
  * //       },
  * //     },
  * //   ],

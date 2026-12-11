@@ -33,7 +33,7 @@ export interface PutMessageCommandOutput extends PutMessageOutput, __MetadataBea
  * - `key`・`heading`・`from`・`to`・`text`・`sentAt`・`replyTo` は、初めに置いた値を保つ（違う値が来ても変えず、
  *   誤りにもしない）。形は、書き足す時も見る。
  * - 送り手として残すのは、「送った側」の書き込み（`state` が `waiting` か `carried`）の物だけ。その書き込みに付随する id
- *   （`actorIssuer`・`actorRef`）があれば、castlist に聞き（書く前に。1 秒・送り直さない）、登録の無い送り手は 400、聞けなければ 503
+ *   （`sessionIssuer`・`sessionRef`。古い名 `actorIssuer`・`actorRef` も 4.0.0 まで受ける）があれば、castlist に聞き（書く前に。1 秒・送り直さない）、登録の無い送り手は 400、聞けなければ 503
  *   （どちらも何も替えない）。記録の送り手がまだ空なら入れ、もう入っていれば替えない。ほかの `state` の書き込みは、
  *   付随する id が付いていても castlist に聞かず、送り手として残さない（組と形は見る。片方だけは 400）。
  * - 時刻（`sentAt`・`deliveredAt`）は UTC・ミリ秒まで（細かい時刻は 400）。
@@ -61,6 +61,8 @@ export interface PutMessageCommandOutput extends PutMessageOutput, __MetadataBea
  *   via: "STRING_VALUE",
  *   deliveries: Number("int"),
  *   replyTo: "STRING_VALUE",
+ *   sessionIssuer: "STRING_VALUE",
+ *   sessionRef: "STRING_VALUE",
  * };
  * const command = new PutMessageCommand(input);
  * const response = await client.send(command);
@@ -89,6 +91,11 @@ export interface PutMessageCommandOutput extends PutMessageOutput, __MetadataBea
  * //       kind: "STRING_VALUE", // required
  * //     },
  * //     resolvedAt: new Date("TIMESTAMP"),
+ * //     session: {
+ * //       id: "STRING_VALUE", // required
+ * //       name: "STRING_VALUE", // required
+ * //       kind: "STRING_VALUE", // required
+ * //     },
  * //   },
  * //   status: Number("int"), // required
  * // };

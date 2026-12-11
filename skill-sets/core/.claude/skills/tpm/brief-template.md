@@ -1,6 +1,6 @@
 # 依頼書のひな形
 
-TPM メンバーが Software Engineer メンバー・Tech Lead メンバー・DevOps Engineer メンバーに渡す依頼書（Tech Lead メンバーが repo のメンバーに渡す依頼書も、このひな形で書く。その時は `--key` を付けずに置き、`roster seat add <名> --brief <URL>`・`roster seat brief <名> --brief <URL>` で渡す。Staff Engineer メンバーへの依頼書は、`roster assign --role staff-engineer` がレビューの頼みから作るので、書かない）。HTML の file に書いて `roster page put <file> --kind brief --key <Key>` で置き（protocol.md の「ページ」）、出た URL を `roster assign <Key> … --brief <URL>` で渡す（メンバーが動いていれば【brief】で届き、いなければ起こされたメンバーが `roster hello` で受け取る）。
+TPM メンバーが Software Engineer メンバー・Tech Lead メンバー・DevOps Engineer メンバーに渡す依頼書（Tech Lead メンバーが repo のメンバーに渡す依頼書も、このひな形で書く。その時は `--key` を付けずに置き、`roster member add <名> --brief <URL>`・`roster member brief <名> --brief <URL>` で渡す。Staff Engineer メンバーへの依頼書は、`roster assign --role staff-engineer` がレビューの頼みから作るので、書かない）。HTML の file に書いて `roster page put <file> --kind brief --key <Key>` で置き（protocol.md の「ページ」）、出た URL を `roster assign <Key> … --brief <URL>` で渡す（メンバーが動いていれば【brief】で届き、いなければ起こされたメンバーが `roster hello` で受け取る）。
 
 **書かない物**: 連絡の仕方・見出しの表・状態・終わり方・文書の食い違いの扱い・共有の環境の扱い・TPM メンバーの宛先。これらは `/software-engineer`・`/tech-lead`・`/devops-engineer` と `_shared/protocol.md`、`roster` の命令にある。依頼書には、その課題だけのことを書く。
 

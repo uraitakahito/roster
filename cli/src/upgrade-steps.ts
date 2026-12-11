@@ -59,6 +59,7 @@ const RECIPES: Record<PinnedName, Recipe> = {
     docs: `${DOCS}/castlist/run.html の「版を上げる」`,
     who: 'Product Manager（自分の端末で打つ。メンバーは打てない）',
     // curl が落ちたら sqlite3 を動かさない（無い file を、sqlite3 は空の DB として開く。review-1 の指摘 3）。
+    // actors は castlist の DB の表の名（API でなく、DB の表は 4.1.x でも actors のまま。DB の名を替える 5.0.0 で sessions になる）。
     backup: base => [`B=~/castlist-backup-$(date +%Y%m%d-%H%M).db`, `curl -fsS -o "$B" ${base ?? 'http://127.0.0.1:8802'}/api/backup && sqlite3 "$B" 'select count(*) from actors'`],
     dns: true,
     restore: current => `移行が当たる前なら、${rerun(current)}。当たった後は、写し（~/castlist-backup-<日時>.db）から戻す（同じ頁の「バックアップからリストアする」）`,

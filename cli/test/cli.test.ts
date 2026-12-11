@@ -290,6 +290,26 @@ describe('命令の一覧', () => {
     expect(now.status).toBe(r.status);
   });
 
+  test('前の名 roster seat と --seats は、help に出さずに roster member・--members と同じに効く（縛りも同じ。t-2gjz）', () => {
+    const help = spawnSync(entry, ['--help'], { cwd: scratch, encoding: 'utf8', env: env() });
+    expect(help.stdout).toMatch(/^ {2}member /m);
+    expect(help.stdout).not.toMatch(/^ {2}seat /m);
+    const assignHelp = spawnSync(entry, ['assign', '--help'], { cwd: scratch, encoding: 'utf8', env: env() });
+    expect(assignHelp.stdout).toContain('--members');
+    expect(assignHelp.stdout).not.toContain('--seats');
+    // 空の folder・空の状態で打つ（試験を流すメンバーの $ROSTER_KEY は受け継がない）。
+    const at = (args: string[]) => spawnSync(entry, args, { cwd: folder(null), encoding: 'utf8', env: { ...withoutRosterEnv(process.env), XDG_STATE_HOME: join(scratch, 'xdg-state'), ROSTER_STATE: mkdirp(join(scratch, `state${n++}`)) } });
+    const old = at(['seat', 'close', 'pagetray']);
+    const now = at(['member', 'close', 'pagetray']);
+    expect(old.stderr).not.toContain('unknown command');
+    expect({ status: old.status, stderr: old.stderr }).toEqual({ status: now.status, stderr: now.stderr });
+    expect(now.status).toBe(1);
+    const brief = ['--brief', 'http://127.0.0.1:1/b.html', '--wait', '0'];
+    expect(at(['assign', 't-x7k2', '--role', 'software-engineer', ...brief, '--seats', '2']).stderr).toMatch(/^roster: --members は --role tech-lead だけに付ける/);
+    expect(at(['assign', 'AI-36', '--role', 'tech-lead', ...brief, '--seats', '6']).stderr).toMatch(/^roster: --members は 1〜5 の整数にしてください/);
+    expect(at(['assign', 'AI-36', '--role', 'tech-lead', ...brief, '--members', '6']).stderr).toMatch(/^roster: --members は 1〜5 の整数にしてください/);
+  });
+
   test('roster init は無い（TPM メンバーも roster hello で名乗る）', () => {
     const r = spawnSync(entry, ['init'], { cwd: scratch, encoding: 'utf8' });
     expect(r.status).toBe(2);

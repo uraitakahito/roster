@@ -90,7 +90,7 @@ describe('roster assign が課題の写しを作る', () => {
     const tpm = withAcli(w.tpm, { status: 1, stdout: '', stderr: 'unauthorized' });
     await hello(tpm, TPM);
     await expect(assign(tpm, 'AI-14', SE)).rejects.toThrow(/AI-14 の課題の写しを作れませんでした: [\s\S]*unauthorized[\s\S]*acli jira auth status[\s\S]*--no-issue-copy "<訳>"/);
-    expect(w.wire.seats()).toHaveLength(0);
+    expect(w.wire.workspaces()).toHaveLength(0);
     expect(existsSync(pageFolder(tpm, 'AI-14'))).toBe(false);
   });
 

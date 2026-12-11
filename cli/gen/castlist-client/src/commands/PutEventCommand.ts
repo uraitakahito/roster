@@ -53,6 +53,7 @@ export interface PutEventCommandOutput extends PutEventOutput, __MetadataBearer 
  * //   receivedAt: new Date("TIMESTAMP"), // required
  * //   clockSkew: true || false, // required
  * //   status: Number("int"), // required
+ * //   sessionId: "STRING_VALUE", // required
  * // };
  *
  * ```

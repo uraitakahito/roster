@@ -160,11 +160,11 @@ function fakeOps(options: { port?: number, stubborn?: boolean, helperStays?: boo
 
 describe('roster chrome start・list・stop', () => {
   /** メンバーの周り（Key は t-x）。 */
-  const seat = (): Context => world().role('t-x', 'file:x');
+  const member = (): Context => world().role('t-x', 'file:x');
   const recordsOf = (ctx: Context): ChromeRecord[] => ctx.state.lines<ChromeRecord>(CHROME_RECORD);
 
   test('start: 旗を付けて裏で起こし、CDP の URL を出して記録する。前に残った DevToolsActivePort は消してから起こす', async () => {
-    const ctx = seat();
+    const ctx = member();
     const ops = fakeOps({ port: 41234 });
     const profile = temp('given');
     writeFileSync(join(profile, 'DevToolsActivePort'), '1111\n');
@@ -176,7 +176,7 @@ describe('roster chrome start・list・stop', () => {
   });
 
   test('start: 口を書かなければ、止めて片付け、誤りにする（記録しない）', async () => {
-    const ctx = seat();
+    const ctx = member();
     const ops = fakeOps({ writesPort: false });
     await expect(chromeStart(ctx, [], { bin: '/x/chromium' }, ops)).rejects.toThrow('CDP の口を開きませんでした');
     expect(ops.procs.size).toBe(0);
@@ -184,7 +184,7 @@ describe('roster chrome start・list・stop', () => {
   });
 
   test('list・stop: 動いている物を出し、止めると親・残りの helper を止め、作った profile を消して list から外す', async () => {
-    const ctx = seat();
+    const ctx = member();
     const ops = fakeOps({ helperStays: true });
     await chromeStart(ctx, [], { bin: '/x/chromium' }, ops);
     const [started] = recordsOf(ctx);
@@ -201,7 +201,7 @@ describe('roster chrome start・list・stop', () => {
   });
 
   test('stop: SIGTERM で居なくならなければ SIGKILL。渡した profile は消さない', async () => {
-    const ctx = seat();
+    const ctx = member();
     const ops = fakeOps({ stubborn: true });
     const profile = temp('keep');
     await chromeStart(ctx, [], { bin: '/x/chromium', profile }, ops);
@@ -211,7 +211,7 @@ describe('roster chrome start・list・stop', () => {
   });
 
   test('stop: 記録に無い pid と、pid が使い回されて command line に profile が無い物は断る', async () => {
-    const ctx = seat();
+    const ctx = member();
     const ops = fakeOps();
     await chromeStart(ctx, [], { bin: '/x/chromium' }, ops);
     await expect(chromeStop(ctx, [4242], ops)).rejects.toThrow('pid 4242 は');
@@ -253,7 +253,7 @@ describe('口を決めて起こした時の口の読み（Chrome は DevToolsAct
 });
 
 describe('roster chrome の片付けの当て方と支度（review-3）', () => {
-  const seat = (key = 't-x'): Context => world().role(key, `file:${key}`);
+  const member = (key = 't-x'): Context => world().role(key, `file:${key}`);
 
   test('profile の path の後ろが /・空白・終わりの時だけ当てる', () => {
     expect(usesProfile('chrome --user-data-dir=/tmp/p --headless', '/tmp/p')).toBe(true);
@@ -264,7 +264,7 @@ describe('roster chrome の片付けの当て方と支度（review-3）', () => 
   });
 
   test('stop は、名の似たほかの profile の Chrome に合図を送らない', async () => {
-    const ctx = seat();
+    const ctx = member();
     const ops = fakeOps();
     const base = temp('near');
     const profile = join(base, 'p');
@@ -277,7 +277,7 @@ describe('roster chrome の片付けの当て方と支度（review-3）', () => 
   });
 
   test('動いている process が使っている profile では起こさない（前の Chrome を片付けで止めないため）', async () => {
-    const ctx = seat();
+    const ctx = member();
     const ops = fakeOps();
     const profile = temp('busy');
     ops.procs.set(4000, `/x/chromium --user-data-dir=${profile}`);
@@ -287,7 +287,7 @@ describe('roster chrome の片付けの当て方と支度（review-3）', () => 
   });
 
   test('start: --port が無く、Chrome の引数に口があれば、その口を使う（--port 0 で断らない）', async () => {
-    const ctx = seat();
+    const ctx = member();
     const ops = fakeOps({ port: 19555 });
     const lines = await chromeStart(ctx, ['--remote-debugging-port=19555'], { bin: '/x/chromium' }, ops);
     expect(lines).toContain('CDP: http://127.0.0.1:19555');
@@ -298,7 +298,7 @@ describe('roster chrome の片付けの当て方と支度（review-3）', () => 
   test('使わせない旗で断った時と、Chrome が無い時は、一時の profile を残さない', async () => {
     // 一時の profile を作る先（tmpdir()）を、この試験だけの空の folder にして、そこに何も残らないことを見る。
     // 共有の $TMPDIR を読むと、中の数（2026-12-04 に 88 万）に比べて遅くなり、負荷の高い時に 5 秒を過ぎた（AI-68）。
-    const ctx = seat('t-left');
+    const ctx = member('t-left');
     vi.stubEnv('TMPDIR', temp('left'));
     onTestFinished(() => {
       vi.unstubAllEnvs();

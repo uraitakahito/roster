@@ -320,7 +320,7 @@ describe('移した後の見え方と扱い', () => {
     const { w, web } = await withLegacy();
     web.write('incidents/3.jsonc', legacy(3, '2026-11-20T07:00:00.000Z', 'tpm', { source: 'pm-hand', type: undefined, tags: ['pm-hand'], text: '画面の操作' }));
     const webTpm = tpmOf(w.tpm, web);
-    const address = webTpm.seats.whoami();
+    const address = webTpm.workspaces.whoami();
     web.write(`waits/${address.replaceAll(/[^A-Za-z0-9._-]/g, '-')}.jsonc`, { kind: 'pm', text: '回答待ち(PM): 画面の操作', at: 'x', hand: 3 });
     migrate(w.tpm);
     expect(wait(webTpm, 'pm', '画面の操作', { hand: true })[1]).toMatch(/^台帳の件に寄せた（打ち直し。新しい件にしない）: #6 /);

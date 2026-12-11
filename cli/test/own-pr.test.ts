@@ -43,10 +43,10 @@ describe('judgeOwnPr（台帳の取り違え）', () => {
   });
 
   test('repo のメンバー（<課題>.<名>）は、親の課題の Key の branch も自分の物', () => {
-    const seat: PrActor = { key: 'AI-36.pagetray', role: 'software-engineer' };
-    expect(judgeOwnPr(seat, repo('pagetray', 9), pr(9, 'ai-36/send'))).toBeUndefined();
-    expect(judgeOwnPr(seat, repo('pagetray', 9), pr(9, 'ai-36.pagetray/send'))).toBeUndefined();
-    expect(judgeOwnPr(seat, repo('pagetray', 9), pr(9, 'ai-37/send'))).toMatch(/別の課題/);
+    const member: PrActor = { key: 'AI-36.pagetray', role: 'software-engineer' };
+    expect(judgeOwnPr(member, repo('pagetray', 9), pr(9, 'ai-36/send'))).toBeUndefined();
+    expect(judgeOwnPr(member, repo('pagetray', 9), pr(9, 'ai-36.pagetray/send'))).toBeUndefined();
+    expect(judgeOwnPr(member, repo('pagetray', 9), pr(9, 'ai-37/send'))).toMatch(/別の課題/);
   });
 
   test('Sustaining Engineer メンバー: 受け持ちの番号か、同じ repo の Dependabot の PR（作り直された物）だけ', () => {
@@ -63,7 +63,7 @@ const URL370 = 'https://github.com/o/roster/pull/370';
 const URL368 = 'https://github.com/o/roster/pull/368';
 
 /** AI-47 のメンバー（role の役）が名簿に居て、#366（t-p39f の merge 済み）・#370（AI-47 の開いた PR）・#368（AI-47 の merge 済み）が在る世界。 */
-function seated(role: RoleName = 'software-engineer'): World & { se: Context } {
+function withMembers(role: RoleName = 'software-engineer'): World & { se: Context } {
   const w = world();
   writeRole(w.tpm, { key: 'AI-47', role, title: 'SWE AI-47', cwd: w.project, addDirs: [], model: 'm', effort: 'e', permissionMode: 'p' });
   w.prs.set(URL366, 'MERGED');
@@ -96,7 +96,7 @@ const stopped = (f: () => unknown): string => {
 
 describe('assertOwnPr（gh で読んで止める）', () => {
   test('#868 の形: 別の課題の PR を名指すと、訳と、自分の物らしい開いた PR を出して止める', () => {
-    const w = seated();
+    const w = withMembers();
     const message = stopped(() => assertOwnPr(w.se, URL366, { want: 'OPEN', command: 'roster ask review' }));
     expect(message).toContain('roster ask review を止めました');
     expect(message).toContain('head の branch（t-p39f/hexascope-0.14.0）が ai-47/ で始まらず');
@@ -106,22 +106,22 @@ describe('assertOwnPr（gh で読んで止める）', () => {
   });
 
   test('自分の課題の開いた PR は通す（出す行は無い）。merge 済みの自分の PR は、開いた PR を見る命令では止める', () => {
-    const w = seated();
+    const w = withMembers();
     expect(assertOwnPr(w.se, URL370, { want: 'OPEN', command: 'roster watch pr' })).toEqual([]);
     expect(stopped(() => assertOwnPr(w.se, URL368, { want: 'OPEN', command: 'roster watch pr' }))).toContain('この PR は開いていません（MERGED）');
     expect(assertOwnPr(w.se, URL368, { want: 'MERGED', command: 'roster watch main' })).toEqual([]);
   });
 
   test('--not-mine の訳があれば確かめずに通し、そのことを 1 行出す。空の訳は付けていないのと同じ', () => {
-    const w = seated();
+    const w = withMembers();
     expect(assertOwnPr(w.se, URL366, { want: 'OPEN', command: 'x', notMine: 'Tech Lead メンバーの受け持ち' })).toEqual([`メンバーの物かを確かめずに名指した（--not-mine: Tech Lead メンバーの受け持ち）: ${URL366}`]);
     expect(() => assertOwnPr(w.se, URL366, { want: 'OPEN', command: 'x', notMine: ' ' })).toThrow(TpmError);
   });
 
   test('止めない: TPM メンバー（メンバーでない）・Staff Engineer メンバー・PR を読めない・branch の名が返らない', () => {
-    const w = seated();
+    const w = withMembers();
     expect(assertOwnPr(w.tpm, URL366, { want: 'OPEN', command: 'x' })).toEqual([]);
-    expect(assertOwnPr(seated('staff-engineer').se, URL366, { want: 'OPEN', command: 'x' })).toEqual([]);
+    expect(assertOwnPr(withMembers('staff-engineer').se, URL366, { want: 'OPEN', command: 'x' })).toEqual([]);
     w.prs.set(URL366, undefined);
     expect(assertOwnPr(w.se, URL366, { want: 'OPEN', command: 'x' })).toEqual([]);
     w.prs.set('https://github.com/o/roster/pull/1', 'OPEN');
@@ -129,7 +129,7 @@ describe('assertOwnPr（gh で読んで止める）', () => {
   });
 
   test('自分の物らしい開いた PR が無ければ、そう書く（gh pr list が読めない時も）', () => {
-    const w = seated();
+    const w = withMembers();
     w.answers.set('gh pr list --repo o/roster --state open --limit 100 --json number,headRefName,title,state,url', { status: 1, stdout: '', stderr: 'x' });
     expect(stopped(() => assertOwnPr(w.se, URL366, { want: 'OPEN', command: 'x' }))).toContain('AI-47 の物らしい開いた PR は、この repo に見当たりません');
   });
@@ -137,26 +137,26 @@ describe('assertOwnPr（gh で読んで止める）', () => {
 
 describe('命令ごと', () => {
   test('roster ask review: 別の課題の PR は、頼みを書く前に止める', async () => {
-    const w = seated();
+    const w = withMembers();
     await expect(askReview(w.se, { url: [URL370, URL366] })).rejects.toThrow(/roster ask review を止めました/);
     expect(readReviews(w.tpm)).toEqual([]);
   });
 
   test('roster watch pr・roster watch main: 見張らずに止める（gh pr checks・gh run list を打たない）', () => {
-    const w = seated();
+    const w = withMembers();
     expect(() => watchPr(w.se, URL366, { timeout: 0 })).toThrow(/roster watch pr を止めました/);
     expect(() => watchMain(w.se, URL370, { timeout: 0 })).toThrow(/この PR は merge されていません（OPEN）/);
     expect(w.calls.filter(c => c.cmd === 'gh' && c.args[0] !== 'pr')).toEqual([]);
   });
 
   test('roster watch pr: --not-mine なら見張り、結果の前にその行を出す', async () => {
-    const w = seated();
+    const w = withMembers();
     const r = await watchPr(w.se, URL366, { timeout: 0, notMine: 'TPM メンバーに頼まれた' });
     expect(r.lines[0]).toBe(`メンバーの物かを確かめずに名指した（--not-mine: TPM メンバーに頼まれた）: ${URL366}`);
   });
 
   test('roster report merged・doc-fix: 別の課題の merge 済みの PR は、送らずに止める。--unchecked（gh で読まない）では見ない', async () => {
-    const w = seated();
+    const w = withMembers();
     await expect(reportMerged(w.se, { pr: URL366, note: 'n' })).rejects.toThrow(/roster report merged を止めました/);
     await expect(reportDocFix(w.se, { pr: URL366, note: 'n' })).rejects.toThrow(/roster report doc-fix を止めました/);
     await expect(reportMerged(w.se, { pr: URL370, note: 'n' })).rejects.toThrow(/この PR は merge されていません（OPEN）/);
@@ -167,7 +167,7 @@ describe('命令ごと', () => {
   });
 
   test('roster pr merge: 別の課題の PR は、merge を打たずに止める', () => {
-    const w = seated();
+    const w = withMembers();
     w.prs.set(URL366, 'OPEN');
     expect(() => prMerge(w.se, URL366, { method: 'merge' })).toThrow(/roster pr merge を止めました/);
     expect(w.calls.some(c => c.cmd === 'gh' && c.args[1] === 'merge')).toBe(false);

@@ -34,7 +34,7 @@ export interface CreatePageCommandOutput extends CreatePageOutput, __MetadataBea
  * 番号（`n`）を書かなければ、同じ project・key・kind の置いた番号と消した番号の最大 + 1（初めは 1）。
  * 書けば（取り込み）その番号で置き、置いた・消した番号なら 409（何も替えない）。
  * 題は本文の初めの `<title>`（無ければ空）。
- * 付随する id（`actorIssuer`・`actorRef`）を書けば、送り手を castlist に聞き（書く前に。1 秒・送り直さない）、答えと一緒に残す。
+ * 付随する id（`sessionIssuer`・`sessionRef`。古い名 `actorIssuer`・`actorRef` も 2.0.0 まで受ける）を書けば、送り手を castlist に聞き（書く前に。1 秒・送り直さない）、答えと一緒に残す。
  * castlist に登録の無い送り手は 400、castlist に聞けなければ 503（どちらも何も残さない）。castlist の無い artifact-shelf は、聞かずに付随する id だけを残す。
  * @example
  * Use a bare-bones client and the command you need to make an API call.
@@ -55,6 +55,8 @@ export interface CreatePageCommandOutput extends CreatePageOutput, __MetadataBea
  *   actorIssuer: "STRING_VALUE",
  *   actorRef: "STRING_VALUE",
  *   body: new Uint8Array(), // e.g. Buffer.from("") or new TextEncoder().encode("")   // required
+ *   sessionIssuer: "STRING_VALUE",
+ *   sessionRef: "STRING_VALUE",
  * };
  * const command = new CreatePageCommand(input);
  * const response = await client.send(command);
@@ -78,6 +80,11 @@ export interface CreatePageCommandOutput extends CreatePageOutput, __MetadataBea
  * //       kind: "STRING_VALUE", // required
  * //     },
  * //     resolvedAt: new Date("TIMESTAMP"),
+ * //     session: {
+ * //       id: "STRING_VALUE", // required
+ * //       name: "STRING_VALUE", // required
+ * //       kind: "STRING_VALUE", // required
+ * //     },
  * //   },
  * //   url: "STRING_VALUE", // required
  * //   location: "STRING_VALUE", // required

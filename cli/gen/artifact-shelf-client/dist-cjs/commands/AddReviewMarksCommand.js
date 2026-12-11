@@ -50,6 +50,11 @@ const schemas_0_1 = require("../schemas/schemas_0");
  * //       kind: "STRING_VALUE", // required
  * //     },
  * //     resolvedAt: new Date("TIMESTAMP"),
+ * //     session: {
+ * //       id: "STRING_VALUE", // required
+ * //       name: "STRING_VALUE", // required
+ * //       kind: "STRING_VALUE", // required
+ * //     },
  * //   },
  * //   askedAt: new Date("TIMESTAMP"),
  * //   answeredAt: new Date("TIMESTAMP"),

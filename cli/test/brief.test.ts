@@ -38,7 +38,7 @@ describe('roster assign が依頼書の課題の概要の節を確かめる', ()
     await hello(w.tpm, TPM);
     const url = put(w, 'brief-2.html', '<h1>依頼書</h1><p>やること</p>');
     await expect(assign(w.tpm, 't-x7k2', { role: 'software-engineer', brief: url, wait: 0 })).rejects.toThrow(/課題の概要の節がありません。\n振る前に課題を読み[\s\S]*<section id="summary">/);
-    expect(w.wire.seats()).toHaveLength(0);
+    expect(w.wire.workspaces()).toHaveLength(0);
   });
 
   test(`見出しだけ・${SUMMARY_MIN} 字に足りなければ止まり、${SUMMARY_MIN} 字なら通す`, async () => {

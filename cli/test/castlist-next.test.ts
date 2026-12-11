@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
 import type * as Castlist from '../gen/castlist-client/dist-types/index.js';
-import { castlistClient, castlistIssuer, projectPrefix, registerPm } from '../src/castlist.ts';
+import { castlistClient, castlistIssuer, launchSession, memberPrefix, projectPrefix, registerPm } from '../src/castlist.ts';
 import { TpmError } from '../src/skill-sets.ts';
 import { askingJapanese, withoutAwsMiddleware } from '../src/clients.ts';
 import { castlistGuard, readSession, sessionStart } from '../src/commands/castlist.ts';
@@ -25,7 +25,7 @@ import { PROCESS_TIMEOUT } from './limits.ts';
 vi.setConfig({ testTimeout: PROCESS_TIMEOUT });
 
 const SID = 'bbbbbbbb-0000-4000-8000-000000000001';
-const ACTOR = '019abcde-0000-7000-8000-000000000001';
+const SESSION = '019abcde-0000-7000-8000-000000000001';
 /** world の時計の時刻。 */
 const NOW = Date.parse('2026-11-20T12:00:00.000Z');
 
@@ -35,11 +35,11 @@ const fakeHandler = (answer: (seen: Seen) => Answer | undefined = () => undefine
 /** 決まりの形の成功（登録は 201 でセッションを返し、足す 3 つは 201 で足した行を返す）。 */
 function success(seen: Seen): Answer {
   const at = { sentAt: '2026-11-20T12:00:00Z', receivedAt: '2026-11-20T12:00:00.001Z', clockSkew: false };
-  if (seen.method === 'POST' && seen.path === '/api/actors') return { status: 201, body: { actor: { id: ACTOR, name: `${String(seen.body?.namePrefix)}.1`, kind: seen.body?.kind }, created: true } };
+  if (seen.method === 'POST' && seen.path === '/api/sessions') return { status: 201, body: { session: { id: SESSION, name: `${String(seen.body?.namePrefix)}.1`, kind: seen.body?.kind }, created: true } };
   const id = decodeURIComponent(seen.path.split('/').at(-1) ?? '');
-  if (seen.path.startsWith('/api/events/')) return { status: 201, body: { id, actorId: ACTOR, type: seen.body?.type, detail: seen.body?.detail ?? {}, ...at } };
-  if (seen.path.startsWith('/api/links/')) return { status: 201, body: { id, type: seen.body?.type, from: ACTOR, to: ACTOR, ...at } };
-  if (seen.path.startsWith('/api/settings/')) return { status: 201, body: { id, actorId: ACTOR, model: seen.body?.model, effort: seen.body?.effort, source: seen.body?.source, ...at } };
+  if (seen.path.startsWith('/api/events/')) return { status: 201, body: { id, sessionId: SESSION, type: seen.body?.type, detail: seen.body?.detail ?? {}, ...at } };
+  if (seen.path.startsWith('/api/links/')) return { status: 201, body: { id, type: seen.body?.type, from: SESSION, to: SESSION, ...at } };
+  if (seen.path.startsWith('/api/settings/')) return { status: 201, body: { id, sessionId: SESSION, model: seen.body?.model, effort: seen.body?.effort, source: seen.body?.source, ...at } };
   return { status: 404, type: 'UnknownOperationException', body: '知らない道' };
 }
 
@@ -52,7 +52,7 @@ beforeAll(async () => {
 });
 
 /** castlist の URL（何も待っていない port）を設定した TPM メンバーの周り。client を作る関数は、偽の handler を持つ client を作る。 */
-function nextSeat(answer?: (seen: Seen) => Answer | undefined, env: NodeJS.ProcessEnv = {}): { ctx: Context, seen: Seen[] } {
+function nextMember(answer?: (seen: Seen) => Answer | undefined, env: NodeJS.ProcessEnv = {}): { ctx: Context, seen: Seen[] } {
   const w = world({ castlist: dead });
   const { handler, seen } = fakeHandler(answer);
   const ctx: Context = { ...w.tpm, env: { ...w.tpm.env, CLAUDE_CODE_SESSION_ID: SID, ...env }, clients: { ...w.tpm.clients, castlist: (url: string) => castlistClient(url, handler) } };
@@ -156,7 +156,7 @@ describe('castlist の client の守り（review-33）', () => {
       req.resume();
       req.on('end', () => {
         res.writeHead(201, { 'content-type': 'application/json' });
-        res.write('{"actor":');
+        res.write('{"session":');
       });
     });
     await new Promise<void>(resolve => stall.listen(0, '127.0.0.1', resolve));
@@ -174,35 +174,44 @@ describe('castlist の client の守り（review-33）', () => {
   });
 
   test('2xx の答えの本文を読めなければ、断られた（refused）でなく、読めない答えとして down', async () => {
-    const { ctx } = nextSeat(() => ({ status: 201, raw: 'not json' }));
+    const { ctx } = nextMember(() => ({ status: 201, raw: 'not json' }));
+    expect(await registerPm(ctx, dead)).toEqual({ kind: 'down' });
+  });
+
+  test.each([
+    ['session が無い', {}],
+    ['session.id が空', { session: { id: '', name: 'product-manager.1', kind: 'human' } }],
+    ['session.name が空', { session: { id: SESSION, name: '', kind: 'human' } }],
+  ])('登録の答えに %s（生成した client は空や undefined で埋める）は、既定の値で進めず、読めない答えとして down', async (_name, body) => {
+    const { ctx } = nextMember(seen => seen.path === '/api/sessions' ? { status: 201, body: { ...body, created: true } } : undefined);
     expect(await registerPm(ctx, dead)).toEqual({ kind: 'down' });
   });
 
   test('生成した client を読めなければ、pnpm install --frozen-lockfile を打つよう言う誤りで止まる（guard はこれを 2 で止める）', async () => {
-    const { ctx } = nextSeat();
+    const { ctx } = nextMember();
     const unreadable = (): never => {
       throw new Error('Cannot find module \'@smithy/core\'');
     };
-    const seat: Context = { ...ctx, clients: { ...ctx.clients, castlist: unreadable } };
-    await expect(registerPm(seat, dead)).rejects.toThrow(/生成した castlist の client を読めません.*pnpm install --frozen-lockfile/s);
+    const member: Context = { ...ctx, clients: { ...ctx.clients, castlist: unreadable } };
+    await expect(registerPm(member, dead)).rejects.toThrow(/生成した castlist の client を読めません.*pnpm install --frozen-lockfile/s);
   });
 
   test('送る物のある guard は、生成した client を読めなければ、素通りさせずに止める（install を言う訳で）', async () => {
-    const { ctx } = nextSeat();
+    const { ctx } = nextMember();
     const unreadable = (): never => {
       throw new Error('Cannot find module \'@smithy/core\'');
     };
-    const seat: Context = { ...ctx, clients: { ...ctx.clients, castlist: unreadable } };
-    const verdict = await castlistGuard(seat, bashInput({ transcript_path: transcript('claude-opus-5-5'), effort: { level: 'high' } })).catch((e: unknown) => ({ allow: false, reason: (e as Error).message }));
+    const member: Context = { ...ctx, clients: { ...ctx.clients, castlist: unreadable } };
+    const verdict = await castlistGuard(member, bashInput({ transcript_path: transcript('claude-opus-5-5'), effort: { level: 'high' } })).catch((e: unknown) => ({ allow: false, reason: (e as Error).message }));
     expect(verdict.allow).toBe(false);
     expect('reason' in verdict ? verdict.reason : '').toMatch(/pnpm install --frozen-lockfile/);
   });
 
   test('middleware を外せない時は、install を言わずに、その訳で止まる（install し直しても直らない。review-34）', async () => {
-    const { ctx } = nextSeat();
+    const { ctx } = nextMember();
     const renamed = () => withoutAwsMiddleware({ middlewareStack: { remove: () => false } }) as never;
-    const seat: Context = { ...ctx, clients: { ...ctx.clients, castlist: renamed } };
-    const message = await registerPm(seat, dead).then(() => '', (e: unknown) => (e as Error).message);
+    const member: Context = { ...ctx, clients: { ...ctx.clients, castlist: renamed } };
+    const message = await registerPm(member, dead).then(() => '', (e: unknown) => (e as Error).message);
     expect(message).toMatch(/^生成した client から recursionDetectionMiddleware を外せない（@aws-sdk\/core の名が替わった。/);
     expect(message).not.toMatch(/pnpm install/);
   });
@@ -230,19 +239,42 @@ describe('castlist の client の守り（review-33）', () => {
     expect(() => withoutAwsMiddleware({ middlewareStack: { remove: () => false } })).toThrow(/recursionDetectionMiddleware/);
     vi.stubEnv('AWS_LAMBDA_FUNCTION_NAME', 'f');
     vi.stubEnv('_X_AMZN_TRACE_ID', 'Root=1-00000000-000000000000000000000000');
-    const { ctx, seen } = nextSeat();
+    const { ctx, seen } = nextMember();
     expect((await registerPm(ctx, dead)).kind).toBe('ok');
     expect(seen.length).toBe(1);
     expect(Object.keys(seen[0]?.headers ?? {}).map(k => k.toLowerCase())).not.toContain('x-amzn-trace-id');
   });
 });
 
+describe('起こしのセッションを聞く（launchSession）', () => {
+  const AT = new Date('2026-11-20T12:00:00Z');
+  const rows = (sessions: unknown[]) => (seen: Seen): Answer | undefined => seen.method === 'GET' && seen.path === '/api/sessions' ? { status: 200, body: { asOf: '2026-11-20T12:00:00Z', sessions } } : undefined;
+  const row = (id: string) => ({ id, name: 'p-tpm.1', kind: 'ai', status: 'active', firstEnteredAt: '2026-11-20T11:00:00Z' });
+
+  test('行の id が空なら、稼働していたセッションが無い（none）でなく、読めない答え（down）。GetSession は呼ばない', async () => {
+    const { ctx, seen } = nextMember(rows([row('')]));
+    expect(await launchSession(ctx, dead, 'launch-tpm', AT)).toEqual({ kind: 'down' });
+    expect(seen.map(s => s.path)).toEqual(['/api/sessions']);
+  });
+
+  test('行が 0 の時だけ none', async () => {
+    const { ctx } = nextMember(rows([]));
+    expect(await launchSession(ctx, dead, 'launch-tpm', AT)).toEqual({ kind: 'none' });
+  });
+});
+
+describe('メンバーの名の頭（memberPrefix）', () => {
+  test('Key の slug が空なら、頭の既定の値は member', () => {
+    expect(memberPrefix('', 'software-engineer')).toMatch(/^member-/);
+  });
+});
+
 describe('書く道', () => {
-  test('SessionStart は RegisterActor（POST /api/actors）で登録し、PutEvent と PutLink で送る。欄は camelCase、時刻は UTC', async () => {
-    const { ctx, seen } = nextSeat(undefined, LAUNCH);
+  test('SessionStart は RegisterSession（POST /api/sessions）で登録し、PutEvent と PutLink で送る。欄は camelCase、時刻は UTC', async () => {
+    const { ctx, seen } = nextMember(undefined, LAUNCH);
     await sessionStart(ctx, startInput('startup'));
     expect(seen.map(s => `${s.method} ${s.path}`)).toEqual([
-      'POST /api/actors',
+      'POST /api/sessions',
       expect.stringMatching(new RegExp(`^PUT /api/events/e-[0-9a-f]{8}-${SID}-entered$`)),
       expect.stringMatching(new RegExp(`^PUT /api/links/l-[0-9a-f]{8}-${SID}-launched$`)),
     ]);
@@ -267,11 +299,11 @@ describe('書く道', () => {
       expect(s.headers).not.toHaveProperty('origin');
     }
     // 控えには、登録の答えの id と名を書く。
-    expect(readSession(ctx, SID)).toMatchObject({ session: SID, id: ACTOR, name: `${projectPrefix(ctx.project, 'tpm')}.1`, present: true });
+    expect(readSession(ctx, SID)).toMatchObject({ session: SID, id: SESSION, name: `${projectPrefix(ctx.project, 'tpm')}.1`, present: true });
   });
 
   test('guard は、見た model と effort を PutSetting（PUT /api/settings/…）で送る', async () => {
-    const { ctx, seen } = nextSeat();
+    const { ctx, seen } = nextMember();
     expect(await castlistGuard(ctx, bashInput({ transcript_path: transcript('claude-opus-5-5'), effort: { level: 'high' } }))).toEqual({ allow: true });
     const put = seen.find(s => s.path.startsWith('/api/settings/'));
     expect(put?.method).toBe('PUT');
@@ -281,19 +313,19 @@ describe('書く道', () => {
     expect(readSession(ctx, SID)?.observed).toEqual({ model: 'claude-opus-5-5', effort: 'high' });
   });
 
-  test('Product Manager の登録（roster start）も RegisterActor で送り、答えは id・名・種類・created', async () => {
-    const { ctx, seen } = nextSeat();
+  test('Product Manager の登録（roster start）も RegisterSession で送り、答えは id・名・種類・created', async () => {
+    const { ctx, seen } = nextMember();
     expect(await registerPm(ctx, dead)).toEqual({
       kind: 'ok',
       code: 201,
-      body: { id: ACTOR, name: 'product-manager.1', kind: 'human', created: true },
-      text: JSON.stringify({ id: ACTOR, name: 'product-manager.1', kind: 'human', created: true }),
+      body: { id: SESSION, name: 'product-manager.1', kind: 'human', created: true },
+      text: JSON.stringify({ id: SESSION, name: 'product-manager.1', kind: 'human', created: true }),
     });
     expect(seen[0]?.body).toMatchObject({ kind: 'human', namePrefix: 'product-manager', labels: { 'tpm.project': ctx.project }, bindings: [{ type: 'tpm.person', value: 'product-manager' }] });
   });
 
   test('503（Unavailable）は busy: guard は混んでいると言って止める（送り直さない）', async () => {
-    const { ctx, seen } = nextSeat(() => ({ status: 503, type: 'Unavailable', body: '混んでいる' }));
+    const { ctx, seen } = nextMember(() => ({ status: 503, type: 'Unavailable', body: '混んでいる' }));
     const verdict = await castlistGuard(ctx, bashInput());
     expect(verdict.allow).toBe(false);
     expect(verdict.allow === false && verdict.reason).toMatch(/混んでいます（503）/);
@@ -301,14 +333,14 @@ describe('書く道', () => {
   });
 
   test('つながらない（handler の誤り）は down: guard は Product Manager が打つ 1 行を添えて止める', async () => {
-    const { ctx } = nextSeat(() => ({ throws: Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' }) }));
+    const { ctx } = nextMember(() => ({ throws: Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' }) }));
     const verdict = await castlistGuard(ctx, bashInput());
     expect(verdict.allow).toBe(false);
     expect(verdict.allow === false && verdict.reason).toMatch(/が応えません。castlist に送れないので、Bash を止めました。/);
   });
 
   test('Monitor の命令も Bash と同じに見る: つながらなければ止め、ほかの道具は castlist に聞かずに通す（t-xdmv）', async () => {
-    const { ctx, seen } = nextSeat(() => ({ throws: Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' }) }));
+    const { ctx, seen } = nextMember(() => ({ throws: Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' }) }));
     const verdict = await castlistGuard(ctx, bashInput({ tool_name: 'Monitor', tool_input: { command: 'tail -f x.log', description: 'x', timeout_ms: 1000 } }));
     expect(verdict.allow).toBe(false);
     expect(verdict.allow === false && verdict.reason).toMatch(/が応えません。castlist に送れないので、Monitor を止めました。/);
@@ -318,7 +350,7 @@ describe('書く道', () => {
   });
 
   test('Monitor の命令でも、控えの無い session を登録する（t-xdmv）', async () => {
-    const { ctx } = nextSeat();
+    const { ctx } = nextMember();
     expect(readSession(ctx, SID)).toBeUndefined();
     expect(await castlistGuard(ctx, bashInput({ tool_name: 'Monitor', tool_input: { command: 'tail -f x.log' } }))).toEqual({ allow: true });
     expect(readSession(ctx, SID)?.present).toBe(true);
@@ -327,11 +359,11 @@ describe('書く道', () => {
   test('409（Conflict）は、もう在るので済んだとみなす（stderr に書かない）。400（ValidationException）は断られた訳を stderr に書いて進む', async () => {
     const write = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
     try {
-      const conflict = nextSeat(s => s.path.startsWith('/api/events/') ? { status: 409, type: 'Conflict', body: '本文が違う' } : undefined);
+      const conflict = nextMember(s => s.path.startsWith('/api/events/') ? { status: 409, type: 'Conflict', body: '本文が違う' } : undefined);
       await sessionStart(conflict.ctx, startInput('startup'));
       expect(readSession(conflict.ctx, SID)?.present).toBe(true);
       expect(write).not.toHaveBeenCalled();
-      const invalid = nextSeat(s => s.path.startsWith('/api/events/') ? { status: 400, type: 'ValidationException', body: 'by のセッションを引けない' } : undefined);
+      const invalid = nextMember(s => s.path.startsWith('/api/events/') ? { status: 400, type: 'ValidationException', body: 'by のセッションを引けない' } : undefined);
       await sessionStart(invalid.ctx, startInput('startup'));
       expect(write).toHaveBeenCalledWith(expect.stringMatching(/^roster castlist: events\/e-[0-9a-f]{8}-.+-entered を castlist が断りました（400: by のセッションを引けない）\n$/));
     }

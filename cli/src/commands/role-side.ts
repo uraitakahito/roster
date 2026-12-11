@@ -1,15 +1,15 @@
 // メンバー（TPM メンバーに起こされた Claude Code）が打つ命令。hello と inbox は TPM メンバーも打つ。
 import type { Context } from '../context.ts';
 import { modelStatus, ROLES, WAIT } from '../protocol.ts';
-import { isRepoSeat, readRole, requireSelf, requireTpm, subjectOf, writeRole } from '../roster.ts';
+import { isRepoMember, readRole, requireSelf, requireTpm, subjectOf, writeRole } from '../roster.ts';
 import { auditorHello } from './audit.ts';
 import { castlistHello, sweep } from './castlist.ts';
-import { mcpWarning, probeAll, seatServers } from '../mcp.ts';
+import { mcpWarning, probeAll, memberServers } from '../mcp.ts';
 import { TpmError } from '../skill-sets.ts';
 import { skippedWarnings } from '../config.ts';
 import { issueTracker } from './issue.ts';
 import { paint } from './launch.ts';
-import { issueCopyLine, queueDown, seated, showUnread, showWait } from './messages.ts';
+import { issueCopyLine, queueDown, isMember, showUnread, showWait } from './messages.ts';
 import { recordingTo, tpmHello } from './tpm-side.ts';
 import { envOf } from '../env.ts';
 import { claimNamed, ownName } from '../mail.ts';
@@ -30,15 +30,15 @@ export async function hello(ctx: Context, options: { model?: string, effort?: st
   const record = requireSelf(ctx);
   const tpm = record.role === 'auditor' ? undefined : requireTpm(ctx);
   // MCP は、このメンバーに渡す server だけを確かめる（許していない optIn の server の headersHelper は動かさない）。
-  const given = seatServers(ctx.config.mcp, record.mcp);
+  const given = memberServers(ctx.config.mcp, record.mcp);
   // folders に書いたのに設定が無いので読み飛ばした folder も、頭に出す（t-3sew）。
-  const actor = [...await castlistHello(ctx), ...mcpWarning(ctx.config.mcp, await probeAll(given.servers, ctx.env)), ...skippedWarnings(ctx.config)];
-  if (tpm === undefined) return [...actor, ...auditorHello(ctx, record)];
-  record.address = ctx.seats.whoami();
+  const greeting = [...await castlistHello(ctx), ...mcpWarning(ctx.config.mcp, await probeAll(given.servers, ctx.env)), ...skippedWarnings(ctx.config)];
+  if (tpm === undefined) return [...greeting, ...auditorHello(ctx, record)];
+  record.address = ctx.workspaces.whoami();
   record.helloAt = ctx.now().toISOString();
   // 起こす時の塗り（launch）が落ちたメンバー・前から居るメンバーも、名乗れば役割の色になる。
   const painted = paint(ctx, record.address, ROLES[record.role].color);
-  ctx.seats.setStatus('model', modelStatus(record.model, record.effort));
+  ctx.workspaces.setStatus('model', modelStatus(record.model, record.effort));
   // 状態の移りの記録（waits.jsonl）にも残す（roster time が、名乗りから数え始められるように）。
   showWait(ctx, WAIT.work('依頼書を読む'));
   writeRole(ctx, record);
@@ -46,15 +46,15 @@ export async function hello(ctx: Context, options: { model?: string, effort?: st
   const subject = subjectOf(record);
   const issueKey = record.issue ?? subject;
   return [
-    ...actor,
+    ...greeting,
     `役割: ${ROLES[record.role].label}`,
     `課題の Key: ${subject}`,
     ...painted,
     // Staff Engineer メンバーと repo のメンバーは、課題のメンバーと並ぶ別の名簿の行（この Key で名指される）。
     ...(record.subject === undefined ? [] : [`名簿の Key: ${record.key}`]),
-    ...(isRepoSeat(record) ? [`Tech Lead メンバー: ${readRole(ctx, subject)?.title ?? `${subject}（名簿に居ない）`}（このメンバーを起こし、依頼書を渡したメンバー）`] : []),
+    ...(isRepoMember(record) ? [`Tech Lead メンバー: ${readRole(ctx, subject)?.title ?? `${subject}（名簿に居ない）`}（このメンバーを起こし、依頼書を渡したメンバー）`] : []),
     `依頼書: ${record.brief ?? '無し（【brief】を待つ）'}`,
-    ...mcpSeatLines(given, record.mcp),
+    ...mcpMemberLines(given, record.mcp),
     `課題管理の課題: ${record.issue === undefined ? '無し（記録しない）' : `${record.issue}（道具: ${recordingTo(ctx, record.issue)}）`}`,
     ...[issueCopyLine(record)].filter(v => v !== undefined),
     ...(issueTracker(ctx, issueKey) === undefined ? [] : [`課題の中身: roster issue view ${issueKey}`]),
@@ -67,7 +67,7 @@ export async function hello(ctx: Context, options: { model?: string, effort?: st
 }
 
 /** 名乗りに出す、許した MCP の server の行（許していなければ無し）。宣言から消えた名は、渡していないと知らせる。 */
-function mcpSeatLines(given: { missing: string[] }, allowed: string[] | undefined): string[] {
+function mcpMemberLines(given: { missing: string[] }, allowed: string[] | undefined): string[] {
   const ok = (allowed ?? []).filter(name => !given.missing.includes(name));
   return [
     ...(ok.length === 0 ? [] : [`書く MCP: ${ok.join('・')}（TPM メンバーが許した。道具は mcp__<名>__*）`]),
@@ -101,7 +101,7 @@ export async function inboxNow(ctx: Context): Promise<string[]> {
   if (name === undefined) return none;
   try {
     // 名乗っている session と、roster のメンバーでない Claude Code の session（$ROSTER_KEY が無く、TPM メンバーの居場所でもない）は、出すだけ（印を付けない）。
-    if (claimNamed(ctx, name) !== undefined || !seated(ctx)) {
+    if (claimNamed(ctx, name) !== undefined || !isMember(ctx)) {
       const left = await peekInbox(ctx, name);
       return left.length === 0 ? none : left;
     }

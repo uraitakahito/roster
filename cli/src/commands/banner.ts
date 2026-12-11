@@ -49,7 +49,7 @@ interface LastTurn {
 const lastTurnFile = (address: string): string => `banner/last-turn/${address.replaceAll(/[^A-Za-z0-9._-]/g, '-')}.jsonc`;
 
 /** 宛先と題が名簿と合う居場所を、すべての project の状態から探す。題も見るのは、名簿に残った古い宛先を取り違えないため。 */
-function findSeat(env: NodeJS.ProcessEnv, address: string, title: string): { state: State, role: string } | undefined {
+function findWorkspace(env: NodeJS.ProcessEnv, address: string, title: string): { state: State, role: string } | undefined {
   for (const dir of projectStateDirs(env)) {
     const state = new State(dir);
     if (state.read<TpmRecord>('tpm.jsonc')?.address === address && title === TPM_TITLE) return { state, role: 'tpm' };
@@ -100,9 +100,9 @@ export function bannerHook(input: string, deps: { env: NodeJS.ProcessEnv, exec: 
   const id = hook.notification?.workspaceId;
   if (trigger === undefined || id === undefined) return unchanged;
   // cmux がこの hook の終わりを待つ（5 秒）ので、打ち直さない。
-  const seat = new CmuxTransport(deps.exec, { retry: false }).seatsById().get(id);
-  if (seat === undefined) return unchanged;
-  const found = findSeat(deps.env, seat.address, seat.title);
+  const workspace = new CmuxTransport(deps.exec, { retry: false }).workspacesById().get(id);
+  if (workspace === undefined) return unchanged;
+  const found = findWorkspace(deps.env, workspace.address, workspace.title);
   if (found === undefined) return unchanged;
   const { state, role } = found;
   const at = deps.now.toISOString();
@@ -111,14 +111,14 @@ export function bannerHook(input: string, deps: { env: NodeJS.ProcessEnv, exec: 
     config = readBannerConfig(deps.env);
   }
   catch (e) {
-    appendLog(state, { at, workspace: seat.address, role, category, show: true, reason: `設定を読めないので出す: ${(e as Error).message}` }, deps.now);
+    appendLog(state, { at, workspace: workspace.address, role, category, show: true, reason: `設定を読めないので出す: ${(e as Error).message}` }, deps.now);
     return unchanged;
   }
-  const lastWait = state.read<WaitRecord>(waitFile(seat.address));
-  const lastTurn = state.read<LastTurn>(lastTurnFile(seat.address))?.at;
+  const lastWait = state.read<WaitRecord>(waitFile(workspace.address));
+  const lastTurn = state.read<LastTurn>(lastTurnFile(workspace.address))?.at;
   const decision = decide(config, { role, trigger, ...(lastWait === undefined ? {} : { lastWait }), ...(lastTurn === undefined ? {} : { lastTurn }) });
-  if (trigger === 'turn') state.write(lastTurnFile(seat.address), { at } satisfies LastTurn);
-  appendLog(state, { at, workspace: seat.address, role, category, show: decision.show, reason: decision.reason }, deps.now);
+  if (trigger === 'turn') state.write(lastTurnFile(workspace.address), { at } satisfies LastTurn);
+  appendLog(state, { at, workspace: workspace.address, role, category, show: decision.show, reason: decision.reason }, deps.now);
   if (decision.show) return unchanged;
   const effects: Record<string, boolean> = { desktop: false };
   for (const w of config.withBanner) effects[w] = false;

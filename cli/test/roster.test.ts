@@ -59,7 +59,7 @@ describe('hello（TPM メンバー）', () => {
 
 /** setColor を差し替えた TPM メンバー（自分の居場所は一覧に載らないので、file の連携では色を読めない）。 */
 function painting(tpm: Context, setColor: (address: string, color: string) => void): Context {
-  return { ...tpm, seats: Object.assign(Object.create(tpm.seats) as Context['seats'], { setColor }) };
+  return { ...tpm, workspaces: Object.assign(Object.create(tpm.workspaces) as Context['workspaces'], { setColor }) };
 }
 
 describe('居場所の色', () => {
@@ -118,7 +118,7 @@ describe('assign', () => {
     await expect(assign(w.tpm, 't-x7k2', { role: 'auditor', wait: 0 })).rejects.toThrow(/Auditor（Key audit）は、Product Manager が roster audit start で起こします/);
     await expect(assign(w.tpm, 'audit', { ...SE })).rejects.toThrow(/Auditor（Key audit）は、Product Manager が roster audit start で起こします/);
     expect(await roles(w.tpm)).toEqual(['名簿: メンバーはいない']);
-    expect(w.wire.seats()).toEqual([]);
+    expect(w.wire.workspaces()).toEqual([]);
   });
 
   test('名簿に書き、短い命令で居場所を作る', async () => {
@@ -139,7 +139,7 @@ describe('assign', () => {
       address: 'file:1',
     });
     expect(w.wire.command('file:1')).toBe(`${w.tpm.root}/cli/bin/roster run-role t-x7k2 --project ${w.project} --state ${w.tpm.state.dir}`);
-    expect(w.wire.seats()).toEqual([{ address: 'file:1', title: 'SWE t-x7k2: 計画と実装' }]);
+    expect(w.wire.workspaces()).toEqual([{ address: 'file:1', title: 'SWE t-x7k2: 計画と実装' }]);
     expect(out).toEqual(['起こした: SWE t-x7k2: 計画と実装（file:1・Opus 5.5 · medium）', `folder: ${w.project}`, '名乗り（roster hello）は待っていない']);
   });
 
@@ -193,10 +193,10 @@ describe('assign', () => {
 
   test('名乗らなければ、画面の終わりを添えて止まり、居場所は残す', async () => {
     const w = world();
-    const tpm = { ...w.tpm, seats: Object.assign(w.wire, { screen: () => 'line 1\nError: something\n' }) };
+    const tpm = { ...w.tpm, workspaces: Object.assign(w.wire, { screen: () => 'line 1\nError: something\n' }) };
     await expect(assign(tpm, 't-x7k2', { ...SE, wait: 4 })).rejects.toThrow(/4 秒たっても名乗りません。居場所は残してあります。画面の終わり:\nline 1\nError: something/);
     expect(w.slept()).toBe(2);
-    expect(w.wire.seats()).toHaveLength(1);
+    expect(w.wire.workspaces()).toHaveLength(1);
   });
 
   test.each([
@@ -204,16 +204,16 @@ describe('assign', () => {
     ['命令の誤り', 'Unknown command: /software-engineer', /Unknown command でした/],
   ])('%sなら居場所を閉じてから止まる', async (_, screen, message) => {
     const w = world();
-    const tpm = { ...w.tpm, seats: Object.assign(w.wire, { screen: () => screen }) };
+    const tpm = { ...w.tpm, workspaces: Object.assign(w.wire, { screen: () => screen }) };
     await expect(assign(tpm, 't-x7k2', { ...SE, wait: 2 })).rejects.toThrow(message);
-    expect(w.wire.seats()).toEqual([]);
+    expect(w.wire.workspaces()).toEqual([]);
     expect(readRole(w.tpm, 't-x7k2')?.address).toBeUndefined();
   });
 
   test.each([Number.NaN, -1, Number.POSITIVE_INFINITY])('--wait が %s なら、起こす前に止まる', async (wait) => {
     const w = world();
     await expect(assign(w.tpm, 't-x7k2', { ...SE, wait })).rejects.toThrow(/--wait は 0 以上の数にしてください/);
-    expect(w.wire.seats()).toEqual([]);
+    expect(w.wire.workspaces()).toEqual([]);
     expect(readRole(w.tpm, 't-x7k2')).toBeUndefined();
   });
 
@@ -221,7 +221,7 @@ describe('assign', () => {
     const w = world();
     await assign(w.tpm, 't-x7k2', SE);
     await expect(assign(w.tpm, 't-x7k2', { role: 'software-engineer', wait: 0 })).rejects.toThrow(/t-x7k2 のメンバーはもう動いています（file:1）。新しい依頼書を --brief で/);
-    expect(w.wire.seats()).toHaveLength(1);
+    expect(w.wire.workspaces()).toHaveLength(1);
     w.wire.close('file:1');
     expect((await assign(w.tpm, 't-x7k2', SE))[0]).toMatch(/^起こし直した: .*file:2/);
   });
@@ -441,7 +441,7 @@ describe('roles と close', () => {
     w.wire.close('file:2');
     expect(await close(w.tpm, 't-a3b4')).toEqual(['閉じた: SWE t-a3b4: 計画と実装（file:1）']);
     expect(await close(w.tpm, 't-b5c6')).toEqual(['閉じた: SWE t-b5c6: 計画と実装（居場所はもう無かった）']);
-    expect(w.wire.seats()).toEqual([]);
+    expect(w.wire.workspaces()).toEqual([]);
     expect(await roles(w.tpm)).toEqual(['名簿: メンバーはいない']);
     await expect(close(w.tpm, 't-a3b4')).rejects.toThrow(/名簿にメンバーがいません/);
   });
@@ -483,7 +483,7 @@ describe('自動の圧縮の窓 compactWindow（t-ytmq）', () => {
     const w = world({ 'software-engineer': { compactWindow: 100000 } });
     await expect(assign(w.tpm, 't-x7k2', SE)).rejects.toThrow('config.jsonc の software-engineer.compactWindow の compactWindow「100000」は、200000 以上の整数');
     await expect(assign(w.tpm, 't-x7k2', { ...SE, compactWindow: '200k' })).rejects.toThrow('--compact-window の compactWindow「200k」は');
-    expect(w.wire.seats()).toEqual([]);
+    expect(w.wire.workspaces()).toEqual([]);
     expect(readRole(w.tpm, 't-x7k2')).toBeUndefined();
   });
 });

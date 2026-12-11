@@ -3,8 +3,8 @@ import { join } from 'node:path';
 import { busyMessage, castlistUrl, downMessage, missingCastlistWarning, PM_REF, registerPm, requireUp } from './castlist.ts';
 import type { Context } from './context.ts';
 import { guardSettings } from './guard.ts';
-import { mcpWarning, probeAll, seatServers } from './mcp.ts';
-import { seatMcp, type SeatMcp } from './run-role.ts';
+import { mcpWarning, probeAll, memberServers } from './mcp.ts';
+import { memberMcp, type MemberMcp } from './run-role.ts';
 import { presentSettingsEnv, resolveSettings } from './settings.ts';
 import { shellQuote } from './shell.ts';
 import { ASK_LANGUAGE, envName } from './env.ts';
@@ -27,9 +27,9 @@ export const REPLY_LANGUAGE = '画面への返事は、誰の・何への返事�
  * --add-dir は後ろの語もまとめて folder として読むので、最初の入力の前に -- を置く。
  * --append-system-prompt で、Claude Code の大本の指示（system prompt）の後ろに、返事の言葉の 1 文（REPLY_LANGUAGE）を足す。--add-dir の前に置く（後ろに置くと folder として読まれる）。
  * launch は、1 行の頭に足す起こしの印（startTpm が castlist を設定した時に渡す。字のまま足す）。
- * mcp は、設定の mcp 欄から組んだ物（メンバーと同じ。run-role.ts の seatMcp）。file があれば --mcp-config を、deny を settings に足す。--add-dir の前に置く。
+ * mcp は、設定の mcp 欄から組んだ物（メンバーと同じ。run-role.ts の memberMcp）。file があれば --mcp-config を、deny を settings に足す。--add-dir の前に置く。
  */
-export function buildCommand(dir: string, root: string, skillSets: string[], env: NodeJS.ProcessEnv, launch: string[] = [], mcp: SeatMcp = { deny: [] }): string {
+export function buildCommand(dir: string, root: string, skillSets: string[], env: NodeJS.ProcessEnv, launch: string[] = [], mcp: MemberMcp = { deny: [] }): string {
   const settings = resolveSettings('tpm', { env });
   const addDirs = ['core', ...skillSets].map(s => skillSetDir(root, s));
   const bin = join(root, 'cli', 'bin');
@@ -51,7 +51,7 @@ export async function startTpm(ctx: Context): Promise<{ warnings: string[], aler
   const settings = resolveSettings('tpm', { env: ctx.env });
   const url = castlistUrl(ctx);
   // MCP の確かめと TPM メンバーの MCP の設定は、1 行を組む直前に（castlist が止まっていて 1 行を出さない時は、待たず・書かない）。
-  const withMcp = async (): Promise<{ mcp: string[], tpmMcp: SeatMcp }> => ({ mcp: mcpWarning(ctx.config.mcp, await probeAll(seatServers(ctx.config.mcp).servers, ctx.env)), tpmMcp: seatMcp(ctx.config, ctx.state, 'tpm') });
+  const withMcp = async (): Promise<{ mcp: string[], tpmMcp: MemberMcp }> => ({ mcp: mcpWarning(ctx.config.mcp, await probeAll(memberServers(ctx.config.mcp).servers, ctx.env)), tpmMcp: memberMcp(ctx.config, ctx.state, 'tpm') });
   if (url === undefined) {
     const { mcp, tpmMcp } = await withMcp();
     return { warnings: [], alert: missingCastlistWarning(ctx), infra: missingInfraWarning(ctx), mcp, line: buildCommand(ctx.project, ctx.root, ctx.skillSets, ctx.env, [], tpmMcp) };

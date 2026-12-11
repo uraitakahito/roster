@@ -16,7 +16,7 @@ import { createHash } from 'node:crypto';
 import { linkSync, mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { Context } from '../context.ts';
-import { castlistUrl, issuerOf, launchSession, putWork, sessionRef, type Reply, type WorkInput } from '../castlist.ts';
+import { castlistUrl, issuerOf, launchSession, putWork, claudeSessionRef, type Reply, type WorkInput } from '../castlist.ts';
 import { parsePullName, readReviews, sameTarget, type Review } from '../reviews.ts';
 import type { Party } from '../party.ts';
 
@@ -93,7 +93,7 @@ export function workId(ctx: Pick<Context, 'state'>, what: 'review' | 'msg' | 'in
 /** 自分の session の鍵の付随する id（$CLAUDE_CODE_SESSION_ID。無ければ undefined）。 */
 export function ownSession(ctx: Pick<Context, 'env'>): string | undefined {
   const sid = ctx.env.CLAUDE_CODE_SESSION_ID;
-  return sid === undefined || sid === '' ? undefined : sessionRef(sid);
+  return sid === undefined || sid === '' ? undefined : claudeSessionRef(sid);
 }
 
 /** 控えの行の一覧。 */
@@ -219,7 +219,7 @@ export async function resolveAsker(ctx: Context, url: string, review: Review, re
   const wait = secondsLeft(deadline);
   if (wait === 0) return { kind: 'down' };
   const found = await launchSession(ctx, url, launch, new Date(line.at), wait);
-  if (found.kind === 'found') return { kind: 'found', by: sessionRef(found.sid) };
+  if (found.kind === 'found') return { kind: 'found', by: claudeSessionRef(found.sid) };
   if (found.kind === 'busy') return { kind: 'busy' };
   return found.kind === 'down' ? { kind: 'down' } : { kind: 'none' };
 }

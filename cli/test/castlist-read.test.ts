@@ -71,7 +71,7 @@ async function seed(w: World, prefix: string, labels: Record<string, string>, en
   const issuer = castlistIssuer(w.tpm.state.dir);
   const sid = `seed-${String(sids += 1).padStart(4, '0')}`;
   fake.setNow(entered ?? '2026-11-20T11:00:00.000Z');
-  const a = await fake.send('POST', '/api/actors', {
+  const a = await fake.send('POST', '/api/sessions', {
     issuer,
     kind: options.kind ?? 'ai',
     namePrefix: prefix,
@@ -79,14 +79,14 @@ async function seed(w: World, prefix: string, labels: Record<string, string>, en
     bindings: [{ type: 'claude.session', value: sid }, ...(options.workspace === undefined ? [] : [{ type: 'cmux.workspace.ref', value: options.workspace }])],
     sentAt: entered ?? '2026-11-20T11:00:00.000Z',
     settings: { model: options.model ?? 'claude-opus-5-5', effort: options.effort ?? 'high' },
-  }) as { actor: { id: string, name: string } };
+  }) as { session: { id: string, name: string } };
   if (entered !== undefined) await fake.send('PUT', `/api/events/${sid}-in`, { issuer, by: `claude.session:${sid}`, type: 'entered', detail: {}, sentAt: entered });
   if (exited !== undefined) {
     fake.setNow(exited);
     await fake.send('PUT', `/api/events/${sid}-out`, { issuer, by: `claude.session:${sid}`, type: 'exited', detail: { reason: 'other' }, sentAt: exited });
   }
   fake.setNow('2026-11-20T12:00:00.000Z');
-  return { id: a.actor.id, name: a.actor.name, sid };
+  return { id: a.session.id, name: a.session.name, sid };
 }
 
 /** a が b を起こした線（launched）か、継いだ線（continued）を送る。 */
@@ -103,8 +103,8 @@ function auditorWorld(url = fake.url): { w: World, auditor: Context } {
 
 // セッションの盤（相関図）は、castlist でなく、画面のサーバー（callboard）にある（castlist は 2.0.0 から画面を持たない）。
 const page = (url: string): string => `${CALLBOARD_URL}${url}`;
-/** セッションの盤（相関図の `?actor=<id>`）の URL。 */
-const actorPage = (id: string): string => page(`/graph/network?actor=${id}`);
+/** セッションの盤（相関図の `?session=<id>`）の URL。 */
+const sessionPage = (id: string): string => page(`/graph/network?session=${id}`);
 
 describe('命令の一覧', () => {
   test('roster castlist find・show・lineage・events・settings が命令の木と COMMANDS に在る', () => {
@@ -117,7 +117,7 @@ describe('命令の一覧', () => {
 });
 
 describe('roster castlist find', () => {
-  test('ListActors で聞き、行ごとに相関図の盤の URL を出す（状態・退き方・model と effort も 1 行に）', async () => {
+  test('ListSessions で聞き、行ごとに相関図の盤の URL を出す（状態・退き方・model と effort も 1 行に）', async () => {
     const { w, auditor } = auditorWorld();
     const p = w.project;
     const a = await seed(w, 't-f1nd-swe', { 'tpm.project': p, 'tpm.key': 't-f1nd', 'tpm.role': 'software-engineer' }, '2026-11-20T11:10:00.000Z', '2026-11-20T11:40:00.000Z');
@@ -126,13 +126,13 @@ describe('roster castlist find', () => {
     const since = mark();
     const out = await castlistFind(auditor, { label: ['tpm.key:t-f1nd', 'tpm.role:software-engineer'] });
     const sent = since();
-    expect(sent.map(r => [r.method, r.path])).toEqual([['GET', '/api/actors']]);
+    expect(sent.map(r => [r.method, r.path])).toEqual([['GET', '/api/sessions']]);
     expect(sent[0]?.query).toEqual({ label: ['tpm.key:t-f1nd', 'tpm.role:software-engineer'] });
-    const rows = out.filter(l => l.includes('/graph/network?actor='));
+    const rows = out.filter(l => l.includes('/graph/network?session='));
     expect(rows).toHaveLength(2);
     expect(rows[0]).toMatch(new RegExp(`^${a.name.replaceAll('.', '\\.')}\\b`));
-    expect(rows[0]?.endsWith(actorPage(a.id))).toBe(true);
-    expect(rows[1]?.endsWith(actorPage(b.id))).toBe(true);
+    expect(rows[0]?.endsWith(sessionPage(a.id))).toBe(true);
+    expect(rows[1]?.endsWith(sessionPage(b.id))).toBe(true);
     // 状態（稼働中・停止。castlist の画面と同じ字）・退き方・model と effort も 1 行に出る
     expect(rows[0]).toContain('停止');
     expect(rows[0]).toContain('exited');
@@ -147,14 +147,14 @@ describe('roster castlist find', () => {
     const a = await seed(w, 't-pg01-swe', labels, '2026-11-20T11:00:00.000Z');
     const b = await seed(w, 't-pg01-swe', labels, '2026-11-20T11:05:00.000Z');
     const first = await castlistFind(auditor, { label: ['tpm.key:t-pg01'], limit: '1' });
-    expect(first.some(l => l.endsWith(actorPage(a.id)))).toBe(true);
+    expect(first.some(l => l.endsWith(sessionPage(a.id)))).toBe(true);
     const next = /--after (\S+)/.exec(first.join('\n'))?.[1] ?? '';
     expect(next).not.toBe('');
     const second = await castlistFind(auditor, { label: ['tpm.key:t-pg01'], limit: '1', after: next });
-    expect(second.some(l => l.endsWith(actorPage(b.id)))).toBe(true);
+    expect(second.some(l => l.endsWith(sessionPage(b.id)))).toBe(true);
     expect(second.join('\n')).not.toContain('--after');
     const none = await castlistFind(auditor, { label: ['tpm.key:t-none'] });
-    expect(none.some(l => l.includes('/graph/network?actor='))).toBe(false);
+    expect(none.some(l => l.includes('/graph/network?session='))).toBe(false);
     expect(none.join('\n')).toContain('当たるセッションは無い');
   });
 
@@ -193,7 +193,7 @@ describe('roster castlist show', () => {
     const text = out.join('\n');
     expect(since().every(r => r.method === 'GET')).toBe(true);
     expect(out[0] ?? '').toContain(se.name);
-    expect(text).toContain(actorPage(se.id));
+    expect(text).toContain(sessionPage(se.id));
     expect(text).toContain('tpm.key=t-sh01');
     expect(text).toContain('tpm.role=software-engineer');
     expect(text).toContain(`claude.session:${se.sid}`);
@@ -217,9 +217,9 @@ describe('roster castlist show', () => {
     expect(record?.name).toBe('project-tpm.1');
     const since = mark();
     const out = await castlistShow(w.tpm, 'project-tpm.1', {});
-    expect(since()[0]?.path).toBe(`/api/actors/${record?.id ?? ''}`);
+    expect(since()[0]?.path).toBe(`/api/sessions/${record?.id ?? ''}`);
     const text = out.join('\n');
-    expect(text).toContain(actorPage(record?.id ?? ''));
+    expect(text).toContain(sessionPage(record?.id ?? ''));
     expect(text).toContain('product-manager.1 → project-tpm.1（launched');
     expect(text).toContain('claude-opus-5-5');
     const missing = await thrown(() => castlistShow(w.tpm, 'nobody.1', {}));
@@ -229,7 +229,7 @@ describe('roster castlist show', () => {
 });
 
 describe('roster castlist lineage', () => {
-  test('GetLineage で聞き、点（名と URL）と線を出す。範囲の外の --depth は送らずに断る', async () => {
+  test('GetSessionLineage で聞き、点（名と URL）と線を出す。範囲の外の --depth は送らずに断る', async () => {
     const { w, auditor } = auditorWorld();
     const pm = await seed(w, 'product-manager', { 'tpm.project': w.project }, undefined, undefined, { kind: 'human' });
     const tpm = await seed(w, 'project-tpm', { 'tpm.project': w.project }, '2026-11-20T11:00:00.000Z');
@@ -238,9 +238,9 @@ describe('roster castlist lineage', () => {
     await link(w, 'launched', tpm, se);
     const since = mark();
     const out = await castlistLineage(auditor, se.id, { direction: 'up', depth: '5', type: 'launched' });
-    expect(since().map(r => [r.method, r.path])).toEqual([['GET', `/api/actors/${se.id}/lineage`]]);
+    expect(since().map(r => [r.method, r.path])).toEqual([['GET', `/api/sessions/${se.id}/lineage`]]);
     const text = out.join('\n');
-    for (const a of [pm, tpm, se]) expect(text).toContain(actorPage(a.id));
+    for (const a of [pm, tpm, se]) expect(text).toContain(sessionPage(a.id));
     expect(text).toContain(`${pm.name} → ${tpm.name}（launched`);
     expect(text).toContain(`${tpm.name} → ${se.name}（launched`);
     const refused = mark();
@@ -254,20 +254,20 @@ describe('roster castlist events', () => {
     const { w, auditor } = auditorWorld();
     const a = await seed(w, 't-ev01-swe', { 'tpm.project': w.project }, '2026-11-20T11:00:00.000Z', '2026-11-20T11:30:00.000Z');
     const since = mark();
-    const out = await castlistEvents(auditor, { type: ['exited', 'cleared'], actor: a.id, from: '2026-11-20T11:00:00Z', to: '2026-11-20T12:00:00Z', limit: '10' });
+    const out = await castlistEvents(auditor, { type: ['exited', 'cleared'], session: a.id, from: '2026-11-20T11:00:00Z', to: '2026-11-20T12:00:00Z', limit: '10' });
     expect(since().map(r => [r.method, r.path])).toEqual([['GET', '/api/events']]);
-    const rows = out.filter(l => l.includes('/graph/network?actor='));
+    const rows = out.filter(l => l.includes('/graph/network?session='));
     expect(rows).toHaveLength(1);
     expect(rows[0]).toContain('2026-11-20T11:30:00.000Z');
     expect(rows[0]).toContain(a.name);
     expect(rows[0]).toContain('exited');
-    expect(rows[0]?.endsWith(actorPage(a.id))).toBe(true);
+    expect(rows[0]?.endsWith(sessionPage(a.id))).toBe(true);
     expect(await thrown(() => castlistEvents(auditor, { type: ['left'] }))).toMatch(/^type は entered・/);
   });
 });
 
 describe('roster castlist settings', () => {
-  test('--mismatch などは ListSettings に、--actor は ListActorSettings（--at なら GetActorSettingAt）にし、その時に効いていた行を出す', async () => {
+  test('--mismatch などは ListSettings に、--session は ListSessionSettings（--at なら GetSessionSettingAt）にし、その時に効いていた行を出す', async () => {
     const { w, auditor } = auditorWorld();
     const a = await seed(w, 't-st01-swe', { 'tpm.project': w.project }, '2026-11-20T11:00:00.000Z', undefined, { model: 'claude-opus-5-5', effort: 'high' });
     fake.setNow('2026-11-20T11:20:00.000Z');
@@ -279,14 +279,14 @@ describe('roster castlist settings', () => {
     const row = out.find(l => l.includes(a.name)) ?? '';
     expect(row).toContain('claude-sonnet-5');
     expect(row).toContain('observed');
-    expect(row.endsWith(actorPage(a.id))).toBe(true);
+    expect(row.endsWith(sessionPage(a.id))).toBe(true);
 
     const at = mark();
-    const then = await castlistSettings(auditor, { actor: a.id, at: '2026-11-20T11:10:00Z' });
-    expect(at().map(r => [r.method, r.path])).toEqual([['GET', `/api/actors/${a.id}`], ['GET', `/api/actors/${a.id}/settings/at`]]);
+    const then = await castlistSettings(auditor, { session: a.id, at: '2026-11-20T11:10:00Z' });
+    expect(at().map(r => [r.method, r.path])).toEqual([['GET', `/api/sessions/${a.id}`], ['GET', `/api/sessions/${a.id}/settings/at`]]);
     expect(then.join('\n')).toContain('claude-opus-5-5');
     expect(then.join('\n')).not.toContain('claude-sonnet-5');
-    expect((await castlistSettings(auditor, { actor: a.id, at: '2026-11-20T10:00:00Z' })).join('\n')).toContain('まだ無い');
+    expect((await castlistSettings(auditor, { session: a.id, at: '2026-11-20T10:00:00Z' })).join('\n')).toContain('まだ無い');
   });
 });
 
@@ -315,9 +315,9 @@ describe('読むだけ', () => {
     await castlistFind(auditor, { label: ['tpm.key:t-ro01'] });
     await castlistShow(auditor, a.id, {});
     await castlistLineage(auditor, a.id, {});
-    await castlistEvents(auditor, { actor: a.id });
+    await castlistEvents(auditor, { session: a.id });
     await castlistSettings(auditor, { skewed: true });
-    await castlistSettings(auditor, { actor: a.id });
+    await castlistSettings(auditor, { session: a.id });
     const sent = since();
     expect(sent.length).toBeGreaterThanOrEqual(6);
     expect(sent.filter(r => r.method !== 'GET')).toEqual([]);
@@ -326,7 +326,7 @@ describe('読むだけ', () => {
 
   test('roster の命令として打つ: 止まっていれば exit 1 で 1 行、断られれば castlist の訳、--json は答え', async () => {
     const w = world({ castlist: fake.url });
-    await seed(w, 't-cl01-swe', { 'tpm.project': w.project, 'tpm.key': 't-cl01' }, '2026-11-20T11:00:00.000Z');
+    const seeded = await seed(w, 't-cl01-swe', { 'tpm.project': w.project, 'tpm.key': 't-cl01' }, '2026-11-20T11:00:00.000Z');
     const env = (url: string): NodeJS.ProcessEnv => ({
       ...Object.fromEntries(Object.entries(withoutRosterEnv(process.env)).filter(([k]) => !k.startsWith('CMUX_'))),
       ROSTER_PROJECT: w.project,
@@ -344,10 +344,20 @@ describe('読むだけ', () => {
     expect(refused.stderr).toBe('roster: 絞る条件を 1 つ以上付ける（label・binding・activeFrom・activeTo・active=true・model・effort・launchedBy・skewed のどれか）\n');
     const json = await run(['find', '--label', 'tpm.key:t-cl01', '--label', `tpm.project:${w.project}`, '--json']);
     expect(json.status).toBe(0);
-    expect((JSON.parse(json.stdout) as { actors: unknown[] }).actors).toHaveLength(1);
+    expect((JSON.parse(json.stdout) as { sessions: unknown[] }).sessions).toHaveLength(1);
     const events = await run(['events', '--type', 'entered', '--type', 'exited', '--limit', '1']);
     expect(events.status).toBe(0);
-    expect(events.stdout).toContain('/graph/network?actor=');
+    expect(events.stdout).toContain('/graph/network?session=');
+    // --session の前の名 --actor は、help に出さない別名で、打てば --session と同じに効く。
+    for (const command of ['events', 'settings']) {
+      const bySession = await run([command, '--session', seeded.id, '--json']);
+      const byActor = await run([command, '--actor', seeded.id, '--json']);
+      expect(bySession.status).toBe(0);
+      expect(byActor).toEqual(bySession);
+      const help = await run([command, '--help']);
+      expect(help.stdout).toContain('--session');
+      expect(help.stdout).not.toContain('--actor');
+    }
   });
 });
 
@@ -381,7 +391,7 @@ describe('roster incident timeline のセッションの欄', () => {
     const html = [...w.store.pages.values()].find(p => p.record.kind === 'timeline')?.body.toString() ?? '';
     expect(html).toContain('<th>セッション</th>');
     expect(html).toContain(`castlist（${fake.url}）`);
-    const linked = (a: Seeded) => `<a href="${actorPage(a.id)}">${a.name}</a>`;
+    const linked = (a: Seeded) => `<a href="${sessionPage(a.id)}">${a.name}</a>`;
     expect(row(w, '12:00:10')).toContain(linked(before));
     expect(row(w, '12:00:20')).toContain(linked(before));
     expect(row(w, '12:01:00')).toContain(linked(tpm));

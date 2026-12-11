@@ -77,6 +77,11 @@ declare const ListMessagesCommand_base: {
  * //           kind: "STRING_VALUE", // required
  * //         },
  * //         resolvedAt: new Date("TIMESTAMP"),
+ * //         session: {
+ * //           id: "STRING_VALUE", // required
+ * //           name: "STRING_VALUE", // required
+ * //           kind: "STRING_VALUE", // required
+ * //         },
  * //       },
  * //     },
  * //   ],

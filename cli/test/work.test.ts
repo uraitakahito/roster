@@ -54,7 +54,7 @@ const startInput = (source: string, sid: string): string =>
 const withEnv = (ctx: Context, extra: NodeJS.ProcessEnv): Context => ({ ...ctx, env: { ...ctx.env, ...extra } });
 
 /** メンバーの周り: roster run-role が付ける環境変数（roleEnv）と、Claude Code の session id。 */
-function seat(w: World, key: string, address: string, sid: string): Context {
+function member(w: World, key: string, address: string, sid: string): Context {
   const base = w.role(key, address);
   const env = roleEnv(requireRole(w.tpm, key), w.project, w.tpm.state.dir, w.tpm.root, base.env);
   return { ...base, root: staffRoot(), env: { ...env, CLAUDE_CODE_SESSION_ID: sid } };
@@ -68,7 +68,7 @@ async function launched(config: Record<string, unknown> = { castlist: fake.url }
   await sessionStart(tpm, startInput('startup', tpmSid));
   await hello(tpm);
   await assign(tpm, 't-x7k2', SE);
-  const se = seat(w, 't-x7k2', 'file:1', SID);
+  const se = member(w, 't-x7k2', 'file:1', SID);
   await sessionStart(se, startInput('startup', SID));
   await hello(se);
   return { w, tpm, se };
@@ -79,7 +79,7 @@ async function reviewing(): Promise<{ w: World, tpm: Context, se: Context, staff
   const { w, tpm, se } = await launched();
   await askReview(se, { url: PR, wait: 0 });
   const record = requireRole(w.tpm, 't-x7k2.staff');
-  const staff = seat(w, 't-x7k2.staff', record.address ?? '', STAFF_SID);
+  const staff = member(w, 't-x7k2.staff', record.address ?? '', STAFF_SID);
   await sessionStart(staff, startInput('startup', STAFF_SID));
   await hello(staff);
   const html = join(realpathSync(mkdtempSync(join(tmpdir(), 'roster-work-'))), 'p.html');
@@ -316,23 +316,23 @@ describe('セッションの登録のラベルとメンバーの環境', () => {
   test('CLAUDE_CODE_AUTO_COMPACT_WINDOW が在れば、登録のラベル tpm.compact-window に入れる。空・無しなら入れない', async () => {
     const { w } = await launched();
     const since = fake.requests().length;
-    const base = seat(w, 't-x7k2', 'file:1', 'eeeeeeee-0000-4000-8000-000000000001');
+    const base = member(w, 't-x7k2', 'file:1', 'eeeeeeee-0000-4000-8000-000000000001');
     await sessionStart(withEnv(base, { CLAUDE_CODE_AUTO_COMPACT_WINDOW: '400000' }), startInput('startup', 'eeeeeeee-0000-4000-8000-000000000001'));
     await sessionStart(withEnv(base, { CLAUDE_CODE_AUTO_COMPACT_WINDOW: '' }), startInput('startup', 'eeeeeeee-0000-4000-8000-000000000002'));
     await sessionStart(base, startInput('startup', 'eeeeeeee-0000-4000-8000-000000000003'));
-    const labels = fake.requests().slice(since).filter(r => r.method === 'POST' && r.path === '/api/actors').map(r => (r.body?.labels as Record<string, string>)['tpm.compact-window']);
+    const labels = fake.requests().slice(since).filter(r => r.method === 'POST' && r.path === '/api/sessions').map(r => (r.body?.labels as Record<string, string>)['tpm.compact-window']);
     expect(labels).toEqual(['400000', undefined, undefined]);
   });
 
   test('CLAUDE_CODE_EXPERIMENTAL_CODE_MODE が 1 なら、登録のラベル tpm.code-mode を on に、ほか（0・空・無し）なら off にする（AI-60）', async () => {
     const { w } = await launched();
     const since = fake.requests().length;
-    const base = seat(w, 't-x7k2', 'file:1', 'eeeeeeee-0000-4000-8000-000000000011');
+    const base = member(w, 't-x7k2', 'file:1', 'eeeeeeee-0000-4000-8000-000000000011');
     await sessionStart(withEnv(base, { CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: '1' }), startInput('startup', 'eeeeeeee-0000-4000-8000-000000000011'));
     await sessionStart(withEnv(base, { CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: '0' }), startInput('startup', 'eeeeeeee-0000-4000-8000-000000000012'));
     await sessionStart(withEnv(base, { CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: '' }), startInput('startup', 'eeeeeeee-0000-4000-8000-000000000013'));
     await sessionStart(base, startInput('startup', 'eeeeeeee-0000-4000-8000-000000000014'));
-    const labels = fake.requests().slice(since).filter(r => r.method === 'POST' && r.path === '/api/actors').map(r => (r.body?.labels as Record<string, string>)['tpm.code-mode']);
+    const labels = fake.requests().slice(since).filter(r => r.method === 'POST' && r.path === '/api/sessions').map(r => (r.body?.labels as Record<string, string>)['tpm.code-mode']);
     expect(labels).toEqual(['on', 'off', 'off', 'off']);
   });
 
@@ -341,8 +341,8 @@ describe('セッションの登録のラベルとメンバーの環境', () => {
     await assign(tpm, 't-c0de', { ...SE, codeMode: true });
     const since = fake.requests().length;
     const sid = 'eeeeeeee-0000-4000-8000-000000000021';
-    await sessionStart(seat(w, 't-c0de', 'file:2', sid), startInput('startup', sid));
-    const post = fake.requests().slice(since).find(r => r.method === 'POST' && r.path === '/api/actors');
+    await sessionStart(member(w, 't-c0de', 'file:2', sid), startInput('startup', sid));
+    const post = fake.requests().slice(since).find(r => r.method === 'POST' && r.path === '/api/sessions');
     expect((post?.body?.labels as Record<string, string>)['tpm.code-mode']).toBe('on');
   });
 

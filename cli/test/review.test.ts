@@ -26,10 +26,10 @@ const STAFF = { role: 'staff-engineer', wait: 0 } as const;
 const PR = 'https://github.com/o/r/pull/7';
 const SE_TITLE = 'SWE AI-8: 計画と実装';
 
-interface Seats extends World { se: Context, plan: string, staffAt: (address: string) => Context, put: (ctx: Context, kind: string) => Promise<string> }
+interface Started extends World { se: Context, plan: string, staffAt: (address: string) => Context, put: (ctx: Context, kind: string) => Promise<string> }
 
 /** TPM メンバーと AI-8 の Software Engineer メンバー（file:1）が名乗った世界。plan は、メンバーが置いた計画のページ。どちらも、Staff Engineer メンバーの skill が在る root。 */
-async function started(config: Record<string, unknown> = {}, issue?: string): Promise<Seats> {
+async function started(config: Record<string, unknown> = {}, issue?: string): Promise<Started> {
   const w = world(config);
   const tpm = { ...w.tpm, root: staffRoot() };
   await hello(tpm, TPM);
@@ -47,7 +47,7 @@ async function started(config: Record<string, unknown> = {}, issue?: string): Pr
 }
 
 /** started に、頼み 1 つと、それで起きて名乗った Staff Engineer メンバー（file:2）を足した世界。 */
-async function asked(config: Record<string, unknown> = {}, issue?: string): Promise<Seats & { staff: Context }> {
+async function asked(config: Record<string, unknown> = {}, issue?: string): Promise<Started & { staff: Context }> {
   const w = await started(config, issue);
   await askReview(w.se, { url: w.plan, focus: '名簿の Key の決め方', wait: 0 });
   const staff = w.staffAt('file:2');
@@ -102,7 +102,7 @@ describe('roster ask review（Staff Engineer メンバーが居ない時: 命令
 
   test('Staff Engineer メンバーが落ちていたら起こし直し、返っていない前の頼みも新しい依頼書で渡し直す', async () => {
     const w = await asked();
-    w.tpm.seats.close('file:2');
+    w.tpm.workspaces.close('file:2');
     w.se.now = () => new Date('2026-11-20T12:10:00.000Z');
     expect((await askReview(w.se, { url: PR, wait: 0 }))[0]).toBe('起こし直した: レビュー AI-8: PR #7 +1（file:3・Opus 5.5 · high）');
     const [one, two] = readReviews(w.tpm);
@@ -118,13 +118,13 @@ describe('roster ask review（Staff Engineer メンバーが居ない時: 命令
 
   test('メンバーを起こす前に止まった回は、頼みを書かない（打ち直せる）', async () => {
     const w = await started();
-    const spawn = w.se.seats.spawn.bind(w.se.seats);
-    w.se.seats.spawn = () => {
+    const spawn = w.se.workspaces.spawn.bind(w.se.workspaces);
+    w.se.workspaces.spawn = () => {
       throw new Error('居場所を作れない');
     };
     await expect(askReview(w.se, { url: w.plan, wait: 0 })).rejects.toThrow('居場所を作れない');
     expect(readReviews(w.tpm)).toEqual([]);
-    w.se.seats.spawn = spawn;
+    w.se.workspaces.spawn = spawn;
     expect((await askReview(w.se, { url: w.plan, wait: 0 }))[0]).toMatch(/^起こし(直し)?た: レビュー AI-8: 計画 plan-1/);
     expect(readReviews(w.tpm).map(r => r.n)).toEqual([1]);
   });
@@ -240,7 +240,7 @@ describe('roster ask review（Staff Engineer メンバーが居る時: じかに
     const relabel = (): never => {
       throw new Error('Workspace ref not found');
     };
-    const se = { ...w.se, seats: Object.assign(Object.create(w.se.seats) as Context['seats'], { relabel }) };
+    const se = { ...w.se, workspaces: Object.assign(Object.create(w.se.workspaces) as Context['workspaces'], { relabel }) };
     expect(await askReview(se, { url: PR })).toEqual(['送った: 【ask-review】→ file:2（相手の手が空いた時に届く。送り直さない）', '居場所の題を替えられなかった（名簿の題は レビュー AI-8: 計画 plan-1 のまま）: Workspace ref not found', expect.stringMatching(/^置き場の印: レビュー待ちにした http:\/\/127\.0\.0\.1:8801\/.+\/AI-8\/brief-2\.html$/) as string, '状態: 回答待ち(レビュー): PR #7']);
     expect(requireRole(w.tpm, 'AI-8.staff').title).toBe('レビュー AI-8: 計画 plan-1');
     expect(readReviews(w.tpm)[1]?.brief).toMatch(/brief-2\.html$/);
@@ -249,9 +249,9 @@ describe('roster ask review（Staff Engineer メンバーが居る時: じかに
   test('同じメッセージを 30 秒の内に 2 度は送らない（相手の宛先で数える）', async () => {
     const w = await asked();
     const self = requireRole(w.tpm, 'AI-8');
-    const seat = requireRole(w.tpm, 'AI-8.staff');
-    await toPeer(w.se, self, seat, 'ask-review', '同じ本文');
-    await expect(toPeer(w.se, self, seat, 'ask-review', '同じ本文')).rejects.toThrow(/同じ【ask-review】を、.+ にもう送っています/);
+    const member = requireRole(w.tpm, 'AI-8.staff');
+    await toPeer(w.se, self, member, 'ask-review', '同じ本文');
+    await expect(toPeer(w.se, self, member, 'ask-review', '同じ本文')).rejects.toThrow(/同じ【ask-review】を、.+ にもう送っています/);
     expect(texts(w, 'file:2').filter(t => t === '【ask-review】同じ本文')).toHaveLength(1);
   });
 });
@@ -264,12 +264,12 @@ describe('roster assign --role staff-engineer（TPM メンバーの起こし直�
     await askReview(w.se, { url: w.plan, wait: 0 });
     await hello(w.staffAt('file:2'));
     await expect(assign(w.tpm, 'AI-8', STAFF)).rejects.toThrow(/まだ依頼書にしていないレビューの頼みがありません/);
-    expect(w.wire.seats().map(s => s.address)).toEqual(['file:1', 'file:2']);
+    expect(w.wire.workspaces().map(s => s.address)).toEqual(['file:1', 'file:2']);
   });
 
   test('返っていない頼みがあるのに Staff Engineer メンバーが落ちたら、TPM メンバーが起こし直せる（旗で model も変えられる）', async () => {
     const w = await asked();
-    w.tpm.seats.close('file:2');
+    w.tpm.workspaces.close('file:2');
     expect((await assign(w.tpm, 'AI-8', { ...STAFF, model: 'claude-fable-5-2' }))[0]).toBe('起こし直した: レビュー AI-8: 計画 plan-1（file:3・Fable 5.2 · high）');
     expect(readReviews(w.tpm)[0]?.brief).toMatch(/brief-2\.html$/);
   });
@@ -348,7 +348,7 @@ describe('roster report review', () => {
 
   test('課題のメンバーの居場所が無ければ、送らず・記録も判定も書かずに止まる', async () => {
     const w = await asked({ tracker: 'jira' }, 'AI-8');
-    w.tpm.seats.close('file:1');
+    w.tpm.workspaces.close('file:1');
     const comments = (): number => w.tpm.state.lines<{ kind?: string }>('tracker.jsonl').filter(l => l.kind === 'レビュー').length;
     await expect(reportReview(w.staff, { url: await w.put(w.staff, 'review'), verdict: 'approve', summary: 'よい' })).rejects.toThrow('AI-8 の居場所がありません。送っていません・記録も書いていません。roster ask tpm で TPM メンバーに知らせてください');
     expect(comments()).toBe(0);
@@ -552,7 +552,7 @@ describe('置き場のレビューの印', () => {
 
   test('頼みが 2 つの依頼書は、見た物を 2 つ書く。起こし直しでは、新しい依頼書を待ちにし、前の依頼書の待ちを外す', async () => {
     const w = await asked();
-    w.tpm.seats.close('file:2');
+    w.tpm.workspaces.close('file:2');
     w.se.now = () => new Date('2026-11-20T12:10:00.000Z');
     const out = await askReview(w.se, { url: PR, wait: 0 });
     expect(out).toContainEqual(expect.stringMatching(/^置き場の印: 置き換えたので、前の依頼書のレビュー待ちを外した .+\/brief-1\.html$/));
@@ -567,7 +567,7 @@ describe('置き場のレビューの印', () => {
 
   test('TPM メンバーの起こし直し（roster assign --role staff-engineer）でも、新しい依頼書を待ちにし、前の依頼書の待ちを外す', async () => {
     const w = await asked();
-    w.tpm.seats.close('file:2');
+    w.tpm.workspaces.close('file:2');
     const out = await assign(w.tpm, 'AI-8', STAFF);
     expect(out).toContainEqual(expect.stringMatching(/^置き場の印: レビュー待ちにした .+\/brief-2\.html$/));
     expect(record(w, 'brief-2')).toMatchObject({ waits_on: 'review', targets: [path(w, w.plan)] });
@@ -611,7 +611,7 @@ describe('置き場の印を付けられない時（review-3 の指摘）', () =
 
   test('メンバーを起こす前に止まった回は、依頼書をレビュー待ちにしない（頼みも消えるので、待ちが残り続けないように）', async () => {
     const w = await started();
-    w.se.seats.spawn = () => {
+    w.se.workspaces.spawn = () => {
       throw new Error('居場所を作れない');
     };
     await expect(askReview(w.se, { url: w.plan, wait: 0 })).rejects.toThrow('居場所を作れない');
@@ -680,7 +680,7 @@ describe('見た commit・まとめた頼み・軽い見方・review allow（t-p
   };
 
   /** asked の Staff Engineer メンバーが #1（計画）を返し、12:10 に PR #7（head は H1）のレビューを頼んだ世界（Staff Engineer メンバーは居るので checkout はしない）。 */
-  async function prAsked(): Promise<Seats & { staff: Context }> {
+  async function prAsked(): Promise<Started & { staff: Context }> {
     const w = await asked();
     await reportReview(w.staff, { url: await w.put(w.staff, 'review'), verdict: 'approve', summary: 'よい' });
     w.prs.set(PR, 'OPEN');
@@ -690,7 +690,7 @@ describe('見た commit・まとめた頼み・軽い見方・review allow（t-p
     at(w.staff, '12:30');
     return w;
   }
-  const verdictOf = async (w: Seats & { staff: Context }, verdict = 'approve', review?: number): Promise<string[]> =>
+  const verdictOf = async (w: Started & { staff: Context }, verdict = 'approve', review?: number): Promise<string[]> =>
     await reportReview(w.staff, { url: await w.put(w.staff, 'review'), verdict, summary: '見た', ...(review === undefined ? {} : { review }) });
 
   test('ask review は、PR の頼みに頼んだ時の head を書く。gh で読めなくても頼む（askedHead を書かない）', async () => {
@@ -762,7 +762,7 @@ describe('見た commit・まとめた頼み・軽い見方・review allow（t-p
   });
 
   test('頼みより前に出した古い head は写らない。それが頼んだ時の head と違えば（レビューのメンバーの作業の木が古い）、asked の道も使わない', async () => {
-    const stale = async (old: string): Promise<Seats & { staff: Context }> => {
+    const stale = async (old: string): Promise<Started & { staff: Context }> => {
       const w = await asked();
       await reportReview(w.staff, { url: await w.put(w.staff, 'review'), verdict: 'approve', summary: 'よい' });
       at(w.staff, '12:05');
@@ -855,7 +855,7 @@ describe('見た commit・まとめた頼み・軽い見方・review allow（t-p
   });
 
   /** 見直しの頼みを、compare の答え（無ければ gh が落ちる）で置き、依頼書の字を返す。 */
-  async function againBrief(answer: Record<string, unknown> | undefined): Promise<{ html: string, w: Seats & { staff: Context } }> {
+  async function againBrief(answer: Record<string, unknown> | undefined): Promise<{ html: string, w: Started & { staff: Context } }> {
     const w = await prAsked();
     await verdictOf(w, 'concerns');
     w.prFields.set(PR, { headRefOid: H2 });

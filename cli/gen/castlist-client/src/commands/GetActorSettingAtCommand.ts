@@ -25,6 +25,8 @@ export interface GetActorSettingAtCommandOutput extends GetActorSettingAtOutput,
 /**
  * ある時刻に効いていた model と effort: 受けた時刻（`receivedAt`）がその時刻まで（含む）の行のうち、最新（受けた順で）の 1 つ。
  * 無ければ `setting` が無い。`time` は DB に残す字（UTC・ミリ秒まで。ミリ秒より下は切る）に直して比べ、直した物を `at` で返す。
+ *
+ * @deprecated (since 4.1.0) GetSessionSettingAt を使う。5.0.0 で消す
  * @example
  * Use a bare-bones client and the command you need to make an API call.
  * ```javascript
@@ -52,6 +54,7 @@ export interface GetActorSettingAtCommandOutput extends GetActorSettingAtOutput,
  * //     sentAt: new Date("TIMESTAMP"), // required
  * //     receivedAt: new Date("TIMESTAMP"), // required
  * //     clockSkew: true || false, // required
+ * //     sessionId: "STRING_VALUE", // required
  * //   },
  * // };
  *

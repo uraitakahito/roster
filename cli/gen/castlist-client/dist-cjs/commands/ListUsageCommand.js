@@ -4,12 +4,12 @@ exports.ListUsageCommand = void 0;
 const commandBuilder_1 = require("../commandBuilder");
 const schemas_0_1 = require("../schemas/schemas_0");
 /**
- * トークンの使用量の行を、アクターをまたいで読む（2.1.0 から）。条件はどれも AND。並びは受けた順。集計はしない（まとめるのは呼ぶ側）。
+ * トークンの使用量の行を、セッションをまたいで読む（2.1.0 から）。条件はどれも AND。並びは受けた順。集計はしない（まとめるのは呼ぶ側）。
  * - `from`・`to` は、区間の終わりの時刻（`toAt`）の窓（`from <= toAt < to`。始めは含み、終わりは含まない）。どちらも要る。
  *   `to - from` は 31 日まで（越えれば 400）。受けた時刻（`receivedAt`）とは比べない。
- * - `label` は `鍵:値`（ListActors の `label` と同じ）。重ねれば、どれも持つアクターの行。`actorId` は、そのアクターの行。
- * - `actors` は、この頁の行に出てきたアクターを 1 度ずつ（行に初めて出た順）。
- * - 同じアクター・同じ時・同じ種類の行は、2 つ以上在りうる。読む側は、数（`apiRequestCount`・トークンの数・web の検索と取得の回数・`costMicroUsd`・
+ * - `label` は `鍵:値`（ListActors の `label` と同じ）。重ねれば、どれも持つセッションの行。`actorId` は、そのセッションの行。
+ * - `actors` は、この頁の行に出てきたセッションを 1 度ずつ（行に初めて出た順）。
+ * - 同じセッション・同じ時・同じ種類の行は、2 つ以上在りうる。読む側は、数（`apiRequestCount`・トークンの数・web の検索と取得の回数・`costMicroUsd`・
  *   `buckets` の段ごとの数）を足し、`peakTotalInputTokens` は大きい方を取る。
  * - 頁は受けた順で後ろから続ける（辿る間に行が足されても、元の組に穴も重なりも出ない）。`nextToken` はこの検索の答えの物を渡す（違えば 400）。
  * @example
@@ -29,6 +29,7 @@ const schemas_0_1 = require("../schemas/schemas_0");
  *   actorId: "STRING_VALUE",
  *   maxResults: Number("int"),
  *   nextToken: "STRING_VALUE",
+ *   sessionId: "STRING_VALUE",
  * };
  * const command = new ListUsageCommand(input);
  * const response = await client.send(command);
@@ -70,6 +71,7 @@ const schemas_0_1 = require("../schemas/schemas_0");
  * //       receivedAt: new Date("TIMESTAMP"), // required
  * //       clockSkew: true || false, // required
  * //       totalInputTokens: Number("long"),
+ * //       sessionId: "STRING_VALUE", // required
  * //     },
  * //   ],
  * //   actors: [ // UsageActors // required
@@ -82,6 +84,15 @@ const schemas_0_1 = require("../schemas/schemas_0");
  * //     },
  * //   ],
  * //   nextToken: "STRING_VALUE",
+ * //   sessions: [ // UsageSessions // required
+ * //     { // UsageSession
+ * //       id: "STRING_VALUE", // required
+ * //       name: "STRING_VALUE", // required
+ * //       labels: { // required
+ * //         "<keys>": "STRING_VALUE",
+ * //       },
+ * //     },
+ * //   ],
  * // };
  *
  * ```

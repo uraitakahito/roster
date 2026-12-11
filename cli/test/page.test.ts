@@ -177,15 +177,15 @@ describe('roster page put', () => {
 const CASTLIST = 'http://127.0.0.1:8802';
 const SID = '5f0c2a8e-0000-4000-8000-000000000001';
 /** castlist の設定（$ROSTER_CASTLIST_URL）と session の id を足した周り。 */
-const seated = (ctx: Context, env: NodeJS.ProcessEnv = {}): Context => ({ ...ctx, env: { ...ctx.env, ROSTER_CASTLIST_URL: CASTLIST, CLAUDE_CODE_SESSION_ID: SID, ...env } });
+const withSession = (ctx: Context, env: NodeJS.ProcessEnv = {}): Context => ({ ...ctx, env: { ...ctx.env, ROSTER_CASTLIST_URL: CASTLIST, CLAUDE_CODE_SESSION_ID: SID, ...env } });
 
-describe('roster page put の送り手（actorIssuer・actorRef）', () => {
+describe('roster page put の送り手（sessionIssuer・sessionRef）', () => {
   test('castlist の設定と session の id があれば、issuer と claude.session:<id> を、URL の引数に付ける', async () => {
     const s = setup();
-    await pagePut(seated(s.role), s.html, { kind: 'plan' });
+    await pagePut(withSession(s.role), s.html, { kind: 'plan' });
     const issuer = castlistIssuer(s.w.tpm.state.dir);
     expect(issuer).toMatch(/^tpm\./);
-    expect(s.store.posts.map(q => [q.get('actorIssuer'), q.get('actorRef')])).toEqual([[issuer, `claude.session:${SID}`]]);
+    expect(s.store.posts.map(q => [q.get('sessionIssuer'), q.get('sessionRef')])).toEqual([[issuer, `claude.session:${SID}`]]);
     expect(s.stored(`/${s.project}/t-x7k2/plan-1.html`)).toMatchObject({ role: 'software-engineer', workspace: 'file:1' });
   });
 
@@ -193,15 +193,15 @@ describe('roster page put の送り手（actorIssuer・actorRef）', () => {
     const s = setup();
     const tpm: Context = { ...s.tpm, config: { ...s.tpm.config, castlist: CASTLIST }, env: { ...s.tpm.env, CLAUDE_CODE_SESSION_ID: 'a&b=c d' } };
     await pagePut(tpm, s.html, { kind: 'brief', key: 't-x7k2' });
-    expect(s.store.posts[0]?.get('actorRef')).toBe('claude.session:a&b=c d');
+    expect(s.store.posts[0]?.get('sessionRef')).toBe('claude.session:a&b=c d');
   });
 
   test('castlist の設定が無い・session の id が無い（空も）時は、今までどおり付けない', async () => {
     const s = setup();
     await pagePut({ ...s.role, env: { ...s.role.env, CLAUDE_CODE_SESSION_ID: SID } }, s.html, { kind: 'plan' });
-    await pagePut(seated(s.role, { CLAUDE_CODE_SESSION_ID: undefined }), s.html, { kind: 'plan' });
-    await pagePut(seated(s.role, { CLAUDE_CODE_SESSION_ID: '' }), s.html, { kind: 'plan' });
-    expect(s.store.posts.map(q => [q.has('actorIssuer'), q.has('actorRef')])).toEqual([[false, false], [false, false], [false, false]]);
+    await pagePut(withSession(s.role, { CLAUDE_CODE_SESSION_ID: undefined }), s.html, { kind: 'plan' });
+    await pagePut(withSession(s.role, { CLAUDE_CODE_SESSION_ID: '' }), s.html, { kind: 'plan' });
+    expect(s.store.posts.map(q => [q.has('sessionIssuer'), q.has('sessionRef')])).toEqual([[false, false], [false, false], [false, false]]);
     expect(s.store.pages.size).toBe(3);
   });
 
@@ -210,7 +210,7 @@ describe('roster page put の送り手（actorIssuer・actorRef）', () => {
     s.store.sender = 'unreachable';
     let message = '';
     try {
-      await pagePut(seated(s.role), s.html, { kind: 'result' });
+      await pagePut(withSession(s.role), s.html, { kind: 'result' });
     }
     catch (e) {
       message = (e as Error).message;
@@ -222,12 +222,12 @@ describe('roster page put の送り手（actorIssuer・actorRef）', () => {
     expect(s.store.posts).toHaveLength(1);
   });
 
-  test('置き場が、この session は castlist に登録が無いと答える（400 の fieldList に /actorRef）と、ページを置かずに 1 行で止まる。打ち直し、続けば台帳に挙げるよう言う', async () => {
+  test('置き場が、この session は castlist に登録が無いと答える（400 の fieldList に /sessionRef）と、ページを置かずに 1 行で止まる。打ち直し、続けば台帳に挙げるよう言う', async () => {
     const s = setup();
     s.store.sender = 'unregistered';
     let message = '';
     try {
-      await pagePut(seated(s.role), s.html, { kind: 'result' });
+      await pagePut(withSession(s.role), s.html, { kind: 'result' });
     }
     catch (e) {
       message = (e as Error).message;
@@ -249,8 +249,8 @@ describe('roster page put の送り手（actorIssuer・actorRef）', () => {
     const folder = join(s.dir, s.project, 't-x7k2');
     mkdirSync(folder, { recursive: true });
     writeFileSync(join(folder, 'result-1.html'), HTML);
-    await pageImport(seated(s.tpm));
-    expect(s.store.posts.map(q => q.has('actorRef'))).toEqual([false]);
+    await pageImport(withSession(s.tpm));
+    expect(s.store.posts.map(q => q.has('sessionRef'))).toEqual([false]);
   });
 });
 

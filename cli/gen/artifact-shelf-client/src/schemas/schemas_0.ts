@@ -86,6 +86,7 @@ const _ke = "keys";
 const _ki = "kind";
 const _kin = "kinds";
 const _l = "location";
+const _lSQ = "legacySenderQueries";
 const _m = "message";
 const _mB = "maxBytes";
 const _mR = "maxResults";
@@ -109,9 +110,12 @@ const _rep = "reply";
 const _rev = "reviews";
 const _ro = "roles";
 const _s = "smithy.ts.sdk.synthetic.ai.artifactshelf";
+const _sI = "sessionIssuer";
+const _sR = "sessionRef";
 const _se = "server";
 const _sen = "sender";
 const _send = "senders";
+const _ses = "session";
 const _sh = "sha256";
 const _si = "size";
 const _so = "sort";
@@ -237,8 +241,8 @@ export var AddReviewMarksOutput$: StaticStructureSchema = [3, n0, _ARMO,
 ];
 export var CreateFileInput$: StaticStructureSchema = [3, n0, _CFI,
   0,
-  [_p, _k, _na, _cT, _b, _r, _w, _n, _cA, _aI, _aR],
-  [[0, 1], [0, 1], [0, { [_hQ]: _na }], [0, { [_hH]: _CT }], [21, 16], [0, { [_hQ]: _r }], [0, { [_hQ]: _w }], [0, { [_hQ]: _n }], [5, { [_hQ]: _cA }], [0, { [_hQ]: _aI }], [0, { [_hQ]: _aR }]], 5
+  [_p, _k, _na, _cT, _b, _r, _w, _n, _cA, _aI, _aR, _sI, _sR],
+  [[0, 1], [0, 1], [0, { [_hQ]: _na }], [0, { [_hH]: _CT }], [21, 16], [0, { [_hQ]: _r }], [0, { [_hQ]: _w }], [0, { [_hQ]: _n }], [5, { [_hQ]: _cA }], [0, { [_hQ]: _aI }], [0, { [_hQ]: _aR }], [0, { [_hQ]: _sI }], [0, { [_hQ]: _sR }]], 5
 ];
 export var CreateFileOutput$: StaticStructureSchema = [3, n0, _CFO,
   0,
@@ -247,8 +251,8 @@ export var CreateFileOutput$: StaticStructureSchema = [3, n0, _CFO,
 ];
 export var CreatePageInput$: StaticStructureSchema = [3, n0, _CPI,
   0,
-  [_p, _k, _ki, _r, _b, _w, _n, _cA, _aI, _aR],
-  [[0, 1], [0, 1], [0, 1], [0, { [_hQ]: _r }], [() => Html, 16], [0, { [_hQ]: _w }], [0, { [_hQ]: _n }], [5, { [_hQ]: _cA }], [0, { [_hQ]: _aI }], [0, { [_hQ]: _aR }]], 5
+  [_p, _k, _ki, _r, _b, _w, _n, _cA, _aI, _aR, _sI, _sR],
+  [[0, 1], [0, 1], [0, 1], [0, { [_hQ]: _r }], [() => Html, 16], [0, { [_hQ]: _w }], [0, { [_hQ]: _n }], [5, { [_hQ]: _cA }], [0, { [_hQ]: _aI }], [0, { [_hQ]: _aR }], [0, { [_hQ]: _sI }], [0, { [_hQ]: _sR }]], 5
 ];
 export var CreatePageOutput$: StaticStructureSchema = [3, n0, _CPO,
   0,
@@ -307,8 +311,8 @@ export var GetHealthInput$: StaticStructureSchema = [3, n0, _GHI,
 ];
 export var GetHealthOutput$: StaticStructureSchema = [3, n0, _GHO,
   0,
-  [_st, _ve],
-  [0, 0], 2
+  [_st, _ve, _lSQ],
+  [0, 0, 1], 3
 ];
 export var GetPageFacetsInput$: StaticStructureSchema = [3, n0, _GPFI,
   0,
@@ -322,8 +326,8 @@ export var GetPageFacetsOutput$: StaticStructureSchema = [3, n0, _GPFO,
 ];
 export var ListFilesInput$: StaticStructureSchema = [3, n0, _LFI,
   0,
-  [_p, _k, _r, _w, _q, _ac, _so, _mR, _nT],
-  [[0, { [_hQ]: _p }], [0, { [_hQ]: _k }], [0, { [_hQ]: _r }], [0, { [_hQ]: _w }], [0, { [_hQ]: _q }], [0, { [_hQ]: _ac }], [0, { [_hQ]: _so }], [1, { [_hQ]: _mR }], [0, { [_hQ]: _nT }]]
+  [_p, _k, _r, _w, _q, _ac, _so, _mR, _nT, _ses],
+  [[0, { [_hQ]: _p }], [0, { [_hQ]: _k }], [0, { [_hQ]: _r }], [0, { [_hQ]: _w }], [0, { [_hQ]: _q }], [0, { [_hQ]: _ac }], [0, { [_hQ]: _so }], [1, { [_hQ]: _mR }], [0, { [_hQ]: _nT }], [0, { [_hQ]: _ses }]]
 ];
 export var ListFilesOutput$: StaticStructureSchema = [3, n0, _LFO,
   0,
@@ -332,8 +336,8 @@ export var ListFilesOutput$: StaticStructureSchema = [3, n0, _LFO,
 ];
 export var ListPagesInput$: StaticStructureSchema = [3, n0, _LPI,
   0,
-  [_p, _k, _ki, _r, _w, _q, _rep, _o, _v, _ac, _so, _mR, _nT],
-  [[0, { [_hQ]: _p }], [0, { [_hQ]: _k }], [0, { [_hQ]: _ki }], [0, { [_hQ]: _r }], [0, { [_hQ]: _w }], [0, { [_hQ]: _q }], [0, { [_hQ]: _rep }], [0, { [_hQ]: _o }], [0, { [_hQ]: _v }], [0, { [_hQ]: _ac }], [0, { [_hQ]: _so }], [1, { [_hQ]: _mR }], [0, { [_hQ]: _nT }]]
+  [_p, _k, _ki, _r, _w, _q, _rep, _o, _v, _ac, _so, _mR, _nT, _ses],
+  [[0, { [_hQ]: _p }], [0, { [_hQ]: _k }], [0, { [_hQ]: _ki }], [0, { [_hQ]: _r }], [0, { [_hQ]: _w }], [0, { [_hQ]: _q }], [0, { [_hQ]: _rep }], [0, { [_hQ]: _o }], [0, { [_hQ]: _v }], [0, { [_hQ]: _ac }], [0, { [_hQ]: _so }], [1, { [_hQ]: _mR }], [0, { [_hQ]: _nT }], [0, { [_hQ]: _ses }]]
 ];
 export var ListPagesOutput$: StaticStructureSchema = [3, n0, _LPO,
   0,
@@ -362,8 +366,8 @@ export var ReviewOf$: StaticStructureSchema = [3, n0, _RO,
 ];
 export var Sender$: StaticStructureSchema = [3, n0, _S,
   0,
-  [_i, _ref, _ac, _rA],
-  [0, 0, () => ActorSummary$, 5], 2
+  [_i, _ref, _ac, _rA, _ses],
+  [0, 0, () => ActorSummary$, 5, () => ActorSummary$], 2
 ];
 export var SetReplyStateInput$: StaticStructureSchema = [3, n0, _SRSI,
   0,

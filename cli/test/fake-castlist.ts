@@ -1,5 +1,6 @@
 // 偽の castlist: 127.0.0.1 の空いた port で待つ node の http サーバー（この試験の process の中）。roster が生成した client で送る要求を記録し、
 // 本物（castlist 1.0.0 の新しい API。cli/gen/model/castlist/castlist.smithy）の決まりの要る所だけで、restJson1 の形で答える（欄の名は camelCase・誤りは x-amzn-errortype）。
+// 新しい名（セッション。4.1.0 から）の道と欄だけで答える（前の名の /api/actors… は知らない道で 404、答えに前の名の欄を載せない）。roster が前の名に頼っていれば落ちる。
 // 状態を持つ（登録した鍵・名の番号・足した出来事・線・model と effort）ので、hook の流れ（登録し直し・同じ id の送り直し・推しの幕引き）と監査の検索を通しで見られる。
 // 生成した client は Promise で待つので、同じ thread のサーバーが答えられる（命令を spawnSync で動かす試験は、待つ間に答えられないので spawn で待つ）。
 // 答えを替える試験は intercept に関数を置く（要求ごとに先に呼ぶ。答えを返せばそれで答え、drop なら socket を切る（つながらない）。undefined なら決まりどおり答える）。
@@ -27,11 +28,11 @@ export interface FakeCastlist {
 }
 
 type Row = Record<string, unknown> & { seq: number };
-type Actor = Row & { id: string, name: string, kind: string, issuer: string, labels: Record<string, string> };
-type Binding = Row & { actorId: string, type: string, value: string };
-type Event = Row & { id: string, actorId: string, type: string, detail: Record<string, unknown>, receivedAt: string };
+type Entry = Row & { id: string, name: string, kind: string, issuer: string, labels: Record<string, string> };
+type Binding = Row & { sessionId: string, type: string, value: string };
+type Event = Row & { id: string, sessionId: string, type: string, detail: Record<string, unknown>, receivedAt: string };
 type Link = Row & { id: string, type: string, from: string, to: string };
-type Setting = Row & { actorId: string, model: string, effort: string, source: string, receivedAt: string };
+type Setting = Row & { sessionId: string, model: string, effort: string, source: string, receivedAt: string };
 
 const ENTER = ['entered', 'reentered', 'forked'];
 const EXIT = ['cleared', 'exited', 'closed'];
@@ -61,7 +62,7 @@ const without = (row: Record<string, unknown>, ...names: string[]): Record<strin
 class Ledger {
   now: string;
   private seq = 0;
-  private actors = new Map<string, Actor>();
+  private entries = new Map<string, Entry>();
   private keys = new Map<string, string>();
   private counts = new Map<string, number>();
   private puts = new Map<string, string | undefined>();
@@ -94,23 +95,23 @@ class Ledger {
     const q = new Query(seen.query);
     const ok = (body: unknown, status = 200): NextAnswer => ({ status, body });
     if (method === 'GET') {
-      if (path === '/healthz') return ok({ status: 'ok', version: '4.0.0', now: this.now });
-      if (path === '/api/actors') return ok(this.searchActors(q));
+      if (path === '/healthz') return ok({ status: 'ok', version: '4.1.1', now: this.now });
+      if (path === '/api/sessions') return ok(this.searchSessions(q));
       if (path === '/api/settings') return ok(this.searchSettings(q));
       if (path === '/api/events') return ok(this.searchEvents(q));
       if (path === '/api/usage') return ok(this.searchUsage(q));
       if (path === '/api/work') return ok(this.searchWork(q));
-      if (parts[1] === 'api' && parts[2] === 'actors' && parts.length >= 4) {
-        const a = this.actors.get(parts[3] ?? '');
+      if (parts[1] === 'api' && parts[2] === 'sessions' && parts.length >= 4) {
+        const a = this.entries.get(parts[3] ?? '');
         if (a === undefined) throw new Refusal(404, 'NotFound', 'そのセッションは無い');
         if (parts.length === 4) return ok(this.detail(a));
         if (parts[4] === 'lineage' && parts.length === 5) return ok(this.lineage(a.id, q));
-        if (parts[4] === 'settings' && parts.length === 5) return ok({ asOf: this.now, actorId: a.id, settings: this.settings.filter(s => s.actorId === a.id).map(s => without(s, 'seq')) });
+        if (parts[4] === 'settings' && parts.length === 5) return ok({ asOf: this.now, sessionId: a.id, settings: this.settings.filter(s => s.sessionId === a.id).map(s => without(s, 'seq')) });
         if (parts[4] === 'settings' && parts[5] === 'at') return ok(this.settingAt(a.id, q));
       }
     }
     const body = seen.body ?? {};
-    if (method === 'POST' && path === '/api/actors') return this.register(body);
+    if (method === 'POST' && path === '/api/sessions') return this.register(body);
     const usage = /^\/api\/usage\/(.+)$/.exec(path);
     if (method === 'PUT' && usage !== null) return this.putUsage(decodeURIComponent(usage[1] ?? ''), body, seen.text);
     const work = /^\/api\/work\/(.+)$/.exec(path);
@@ -135,27 +136,27 @@ class Ledger {
     if (had !== undefined) {
       this.bind(had, issuer, bindings ?? [], sentAt, false);
       this.ask(had, wanted, sentAt);
-      const a = this.actors.get(had) as Actor;
-      return { status: 200, body: { actor: { id: a.id, name: a.name, kind: a.kind }, created: false } };
+      const a = this.entries.get(had) as Entry;
+      return { status: 200, body: { session: { id: a.id, name: a.name, kind: a.kind }, created: false } };
     }
     const n = (this.counts.get(`${issuer} ${prefix}`) ?? 0) + 1;
     this.counts.set(`${issuer} ${prefix}`, n);
-    const id = `019abcde-0000-7000-8000-${String(this.actors.size + 1).padStart(12, '0')}`;
-    const actor: Actor = { seq: this.seq += 1, id, name: `${prefix}.${n}`, kind: String(b.kind), issuer, sentAt, receivedAt: this.now, clockSkew: false, labels: (b.labels ?? {}) as Record<string, string> };
-    this.actors.set(id, actor);
+    const id = `019abcde-0000-7000-8000-${String(this.entries.size + 1).padStart(12, '0')}`;
+    const entry: Entry = { seq: this.seq += 1, id, name: `${prefix}.${n}`, kind: String(b.kind), issuer, sentAt, receivedAt: this.now, clockSkew: false, labels: (b.labels ?? {}) as Record<string, string> };
+    this.entries.set(id, entry);
     this.keys.set(`${issuer} ${key.type}:${key.value}`, id);
     this.bind(id, issuer, bindings ?? [], sentAt, true);
     this.ask(id, wanted, sentAt);
-    return { status: 201, body: { actor: { id, name: actor.name, kind: actor.kind }, created: true } };
+    return { status: 201, body: { session: { id, name: entry.name, kind: entry.kind }, created: true } };
   }
 
   /** 付随する id を足す（鍵でない物は、同じ種類の最新と違う時だけ）。 */
   private bind(id: string, issuer: string, list: { type: string, value: string }[], sentAt: string, fresh: boolean): void {
     list.forEach((b, i) => {
       if (!fresh && i === 0) return;
-      const latest = this.bindings.filter(x => x.actorId === id && x.type === b.type).at(-1);
+      const latest = this.bindings.filter(x => x.sessionId === id && x.type === b.type).at(-1);
       if (!fresh && latest !== undefined && latest.value === b.value) return;
-      this.bindings.push({ seq: this.seq += 1, actorId: id, issuer, type: b.type, value: b.value, isKey: fresh && i === 0, sentAt, receivedAt: this.now });
+      this.bindings.push({ seq: this.seq += 1, sessionId: id, issuer, type: b.type, value: b.value, isKey: fresh && i === 0, sentAt, receivedAt: this.now });
     });
   }
 
@@ -164,7 +165,7 @@ class Ledger {
     if (wanted === undefined) return;
     const cur = this.current(id);
     if (cur !== undefined && cur.model === wanted.model && cur.effort === wanted.effort) return;
-    this.settings.push({ seq: this.seq += 1, actorId: id, model: wanted.model, effort: wanted.effort, source: 'requested', sentAt, receivedAt: this.now, clockSkew: false });
+    this.settings.push({ seq: this.seq += 1, sessionId: id, model: wanted.model, effort: wanted.effort, source: 'requested', sentAt, receivedAt: this.now, clockSkew: false });
   }
 
   private put(kind: 'events' | 'links' | 'settings', id: string, b: Record<string, unknown>, text: string | undefined): NextAnswer {
@@ -176,25 +177,25 @@ class Ledger {
       return { status: 200, body: without(rows.find(r => r.id === id) ?? {}, 'seq') };
     }
     const issuer = textOf(b.issuer);
-    const actorOf = (ref: unknown): string => this.keys.get(`${issuer} ${String(ref)}`) ?? bad('指すセッションを知らない');
+    const sessionOf = (ref: unknown): string => this.keys.get(`${issuer} ${String(ref)}`) ?? bad('指すセッションを知らない');
     const row = { seq: this.seq += 1, id, sentAt: String(b.sentAt), receivedAt: this.now, clockSkew: false };
     let added: Row;
     if (kind === 'events') {
-      const actorId = actorOf(b.by);
+      const sessionId = sessionOf(b.by);
       if (!EVENT_TYPES.includes(String(b.type))) bad('種類が決まりの外');
-      added = { ...row, actorId, type: String(b.type), detail: (b.detail ?? {}) };
+      added = { ...row, sessionId, type: String(b.type), detail: (b.detail ?? {}) };
       this.events.push(added as Event);
     }
     else if (kind === 'links') {
-      added = { ...row, type: String(b.type), from: actorOf(b.from), to: actorOf(b.to) };
+      added = { ...row, type: String(b.type), from: sessionOf(b.from), to: sessionOf(b.to) };
       this.links.push(added as Link);
     }
     else {
-      const actorId = actorOf(b.by);
-      const cur = this.current(actorId);
+      const sessionId = sessionOf(b.by);
+      const cur = this.current(sessionId);
       // 最新と同じ model と effort なら、足さずに最新の行を 200 で返す（id は残らない）。
       if (cur !== undefined && cur.model === b.model && cur.effort === b.effort) return { status: 200, body: without(cur, 'seq') };
-      added = { ...row, actorId, model: String(b.model), effort: String(b.effort), source: String(b.source) };
+      added = { ...row, sessionId, model: String(b.model), effort: String(b.effort), source: String(b.source) };
       this.settings.push(added as Setting);
     }
     this.puts.set(key, text);
@@ -212,7 +213,7 @@ class Ledger {
       if (this.puts.get(key) !== text) throw new Refusal(409, 'Conflict', '同じ id で本文が違う');
       return { status: 200, body: without(this.usage.find(r => r.id === id) ?? {}, 'seq') };
     }
-    const actorId = this.keys.get(`${textOf(b.issuer)} ${String(b.by)}`) ?? bad('指すセッションを知らない');
+    const sessionId = this.keys.get(`${textOf(b.issuer)} ${String(b.by)}`) ?? bad('指すセッションを知らない');
     const iso = (v: unknown): string => typeof v === 'number' ? new Date(v * 1000).toISOString() : new Date(String(v)).toISOString();
     const fromAt = iso(b.fromAt);
     const toAt = iso(b.toAt);
@@ -221,7 +222,7 @@ class Ledger {
     if (!/^[a-z0-9.-]{1,64}$/.test(String(b.model)) || Number(b.apiRequestCount) < 1 || new Set(buckets.map(x => x.bucket)).size !== buckets.length
       || buckets.reduce((n, x) => n + x.apiRequestCount, 0) !== b.apiRequestCount || buckets.reduce((n, x) => n + x.costMicroUsd, 0) !== b.costMicroUsd) bad('形が違う');
     const rest = Object.fromEntries(Object.entries(b).filter(([k]) => k !== 'issuer' && k !== 'by'));
-    const added = { seq: this.seq += 1, id, actorId, ...rest, fromAt, toAt, sentAt: iso(b.sentAt), receivedAt: this.now, clockSkew: false };
+    const added = { seq: this.seq += 1, id, sessionId, ...rest, fromAt, toAt, sentAt: iso(b.sentAt), receivedAt: this.now, clockSkew: false };
     this.usage.push(added);
     this.puts.set(key, text);
     return { status: 201, body: without(added, 'seq') };
@@ -255,10 +256,10 @@ class Ledger {
       return { status: 200, body: without(this.work.find(r => r.id === id) ?? {}, 'seq') };
     }
     const issuer = textOf(b.issuer);
-    const actorId = this.keys.get(`${issuer} ${String(b.by)}`) ?? bad(`by のセッション（${String(b.by)}）が、出し手 ${issuer} の鍵の付随する id に無い`);
+    const sessionId = this.keys.get(`${issuer} ${String(b.by)}`) ?? bad(`by のセッション（${String(b.by)}）が、出し手 ${issuer} の鍵の付随する id に無い`);
     const iso = (v: unknown): string => typeof v === 'number' ? new Date(v * 1000).toISOString() : new Date(String(v)).toISOString();
     const rest = Object.fromEntries(Object.entries(b).filter(([k]) => k !== 'by'));
-    const added = { seq: this.seq += 1, id, actorId, ...rest, occurredAt: iso(b.occurredAt), sentAt: iso(b.sentAt), receivedAt: this.now, clockSkew: false };
+    const added = { seq: this.seq += 1, id, sessionId, ...rest, occurredAt: iso(b.occurredAt), sentAt: iso(b.sentAt), receivedAt: this.now, clockSkew: false };
     this.work.push(added);
     this.puts.set(key, raw);
     return { status: 201, body: without(added, 'seq') };
@@ -278,49 +279,49 @@ class Ledger {
       return { status: 200, body: without(this.requestIntervals.find(r => r.id === id) ?? {}, 'seq') };
     }
     const issuer = textOf(b.issuer);
-    const actorId = this.keys.get(`${issuer} ${String(b.by)}`) ?? bad(`by のセッション（${String(b.by)}）が、出し手 ${issuer} の鍵の付随する id に無い`);
+    const sessionId = this.keys.get(`${issuer} ${String(b.by)}`) ?? bad(`by のセッション（${String(b.by)}）が、出し手 ${issuer} の鍵の付随する id に無い`);
     const iso = (v: unknown): string => typeof v === 'number' ? new Date(v * 1000).toISOString() : new Date(String(v)).toISOString();
     const at = iso(b.at);
     if (Date.parse(at) > Date.parse(this.now) + 5 * 60_000) bad('at が受けた時刻より 5 分を越えて後');
     const rest = Object.fromEntries(Object.entries(b).filter(([k]) => k !== 'by'));
-    const added = { seq: this.seq += 1, id, actorId, ...rest, at, sentAt: iso(b.sentAt), receivedAt: this.now, clockSkew: false };
+    const added = { seq: this.seq += 1, id, sessionId, ...rest, at, sentAt: iso(b.sentAt), receivedAt: this.now, clockSkew: false };
     this.requestIntervals.push(added);
     this.puts.set(key, raw);
     return { status: 201, body: without(added, 'seq') };
   }
 
-  /** トークンの使用量の行を読む（ListUsage）: 窓は from <= toAt < to。actorId で絞る。 */
+  /** トークンの使用量の行を読む（ListUsage）: 窓は from <= toAt < to。sessionId で絞る。 */
   private searchUsage(q: Query): Record<string, unknown> {
     const from = q.time('from') ?? bad('from と to が要る');
     const to = q.time('to') ?? bad('from と to が要る');
     if (to - from > 31 * 24 * 60 * 60 * 1000) bad('from から to までは 31 日まで');
-    const actor = q.one('actorId');
-    const rows = this.usage.filter(u => Date.parse(String(u.toAt)) >= from && Date.parse(String(u.toAt)) < to && (actor === undefined || u.actorId === actor));
+    const session = q.one('sessionId');
+    const rows = this.usage.filter(u => Date.parse(String(u.toAt)) >= from && Date.parse(String(u.toAt)) < to && (session === undefined || u.sessionId === session));
     const page = this.page(q, rows.map(u => without(u, 'seq')), 'usage');
-    const ids = [...new Set(page.rows.map(u => String(u.actorId)))];
-    return { asOf: this.now, usage: page.rows, actors: ids.map(id => ({ id, name: this.nameOf(id), labels: {} })), ...(page.nextToken === undefined ? {} : { nextToken: page.nextToken }) };
+    const ids = [...new Set(page.rows.map(u => String(u.sessionId)))];
+    return { asOf: this.now, usage: page.rows, sessions: ids.map(id => ({ id, name: this.nameOf(id), labels: {} })), ...(page.nextToken === undefined ? {} : { nextToken: page.nextToken }) };
   }
 
-  /** 仕事の出来事の行を読む（ListWork）: 窓は from <= occurredAt < to（31 日まで）。kind・actorId で絞る。 */
+  /** 仕事の出来事の行を読む（ListWork）: 窓は from <= occurredAt < to（31 日まで）。kind・sessionId で絞る。 */
   private searchWork(q: Query): Record<string, unknown> {
     const from = q.time('from') ?? bad('from と to が要る');
     const to = q.time('to') ?? bad('from と to が要る');
     if (to - from > 31 * 24 * 60 * 60 * 1000) bad('from から to までは 31 日まで');
     const kind = q.one('kind');
-    const actor = q.one('actorId');
-    const rows = this.work.filter(w => Date.parse(String(w.occurredAt)) >= from && Date.parse(String(w.occurredAt)) < to && (kind === undefined || w.kind === kind) && (actor === undefined || w.actorId === actor));
+    const session = q.one('sessionId');
+    const rows = this.work.filter(w => Date.parse(String(w.occurredAt)) >= from && Date.parse(String(w.occurredAt)) < to && (kind === undefined || w.kind === kind) && (session === undefined || w.sessionId === session));
     const page = this.page(q, rows.map(w => without(w, 'seq', 'issuer')), 'work');
-    const ids = [...new Set(page.rows.map(w => String(w.actorId)))];
-    return { asOf: this.now, work: page.rows, actors: ids.map(id => ({ id, name: this.nameOf(id), labels: {} })), ...(page.nextToken === undefined ? {} : { nextToken: page.nextToken }) };
+    const ids = [...new Set(page.rows.map(w => String(w.sessionId)))];
+    return { asOf: this.now, work: page.rows, sessions: ids.map(id => ({ id, name: this.nameOf(id), labels: {} })), ...(page.nextToken === undefined ? {} : { nextToken: page.nextToken }) };
   }
 
   private current(id: string): Setting | undefined {
-    return this.settings.filter(s => s.actorId === id).at(-1);
+    return this.settings.filter(s => s.sessionId === id).at(-1);
   }
 
   /** 居る・居ないの出来事から、初めの登場・最後の退場・今居るか。 */
   private presence(id: string) {
-    const evs = this.events.filter(e => e.actorId === id && (ENTER.includes(e.type) || EXIT.includes(e.type)));
+    const evs = this.events.filter(e => e.sessionId === id && (ENTER.includes(e.type) || EXIT.includes(e.type)));
     const first = evs.find(e => ENTER.includes(e.type));
     const exit = evs.filter(e => EXIT.includes(e.type)).at(-1);
     const latest = evs.at(-1);
@@ -329,10 +330,10 @@ class Ledger {
     return { first, exit, latest, present: latest !== undefined && ENTER.includes(latest.type), inferred };
   }
 
-  private nameOf = (id: string): string => this.actors.get(id)?.name ?? '';
+  private nameOf = (id: string): string => this.entries.get(id)?.name ?? '';
 
-  /** セッションの一覧の 1 行（ActorRow。無い値は欄ごと無い）。 */
-  private item(a: Actor): Record<string, unknown> {
+  /** セッションの一覧の 1 行（SessionRow。無い値は欄ごと無い）。 */
+  private item(a: Entry): Record<string, unknown> {
     const pr = this.presence(a.id);
     const cur = this.current(a.id);
     return without({
@@ -344,22 +345,22 @@ class Ledger {
       inferred: pr.inferred,
       model: cur?.model,
       effort: cur?.effort,
-      url: `/graph/network?actor=${a.id}`,
+      url: `/graph/network?session=${a.id}`,
     });
   }
 
-  /** 1 つのセッションの全部（GetActor）。 */
-  private detail(a: Actor): Record<string, unknown> {
+  /** 1 つのセッションの全部（GetSession）。 */
+  private detail(a: Entry): Record<string, unknown> {
     const pr = this.presence(a.id);
-    const bs = this.bindings.filter(b => b.actorId === a.id);
+    const bs = this.bindings.filter(b => b.sessionId === a.id);
     const types = [...new Set(bs.map(b => b.type))].sort();
     const cur = this.current(a.id);
     return without({
       ...without(a, 'seq'),
-      bindings: bs.map(b => without(b, 'seq', 'actorId')),
-      currentBindings: types.map(t => without(bs.filter(b => b.type === t).at(-1) ?? {}, 'seq', 'actorId')),
-      events: this.events.filter(e => e.actorId === a.id).map(e => without(e, 'seq')),
-      settings: this.settings.filter(s => s.actorId === a.id).map(s => without(s, 'seq')),
+      bindings: bs.map(b => without(b, 'seq', 'sessionId')),
+      currentBindings: types.map(t => without(bs.filter(b => b.type === t).at(-1) ?? {}, 'seq', 'sessionId')),
+      events: this.events.filter(e => e.sessionId === a.id).map(e => without(e, 'seq')),
+      settings: this.settings.filter(s => s.sessionId === a.id).map(s => without(s, 'seq')),
       currentSettings: cur === undefined ? undefined : without(cur, 'seq'),
       linksIn: this.links.filter(l => l.to === a.id).map(l => without(l, 'seq')),
       linksOut: this.links.filter(l => l.from === a.id).map(l => without(l, 'seq')),
@@ -378,7 +379,7 @@ class Ledger {
     return { rows: rows.slice(start, start + limit), ...(start + limit < rows.length ? { nextToken: `${what}.${start + limit}` } : {}) };
   }
 
-  private searchActors(q: Query): Record<string, unknown> {
+  private searchSessions(q: Query): Record<string, unknown> {
     const labels = q.all('label').map(v => pair('label', v, '鍵:値'));
     const bindingText = q.one('binding');
     const binding = bindingText === undefined ? undefined : pair('binding', bindingText, '種類:値');
@@ -397,11 +398,11 @@ class Ledger {
     if (!(labels.length > 0 || binding !== undefined || from !== undefined || to !== undefined || active === 'true' || model !== undefined || effort !== undefined || launchedBy !== undefined || skewed)) {
       bad('絞る条件を 1 つ以上付ける（label・binding・activeFrom・activeTo・active=true・model・effort・launchedBy・skewed のどれか）');
     }
-    let rows = [...this.actors.values()];
+    let rows = [...this.entries.values()];
     if (binding !== undefined) {
       const t = at ?? Date.parse(this.now);
       const hit = this.bindings.filter(b => b.type === binding[0] && b.value === binding[1] && Date.parse(String(b.receivedAt)) <= t).at(-1);
-      rows = rows.filter(a => a.id === hit?.actorId);
+      rows = rows.filter(a => a.id === hit?.sessionId);
     }
     rows = rows.filter(a => labels.every(([k, v]) => a.labels[k] === v));
     if (from !== undefined || to !== undefined) {
@@ -415,8 +416,8 @@ class Ledger {
     }
     if (kind !== undefined) rows = rows.filter(a => a.kind === kind);
     if (active !== undefined) rows = rows.filter(a => this.presence(a.id).present === (active === 'true'));
-    if (model !== undefined) rows = rows.filter(a => this.settings.some(s => s.actorId === a.id && s.model === model));
-    if (effort !== undefined) rows = rows.filter(a => this.settings.some(s => s.actorId === a.id && s.effort === effort));
+    if (model !== undefined) rows = rows.filter(a => this.settings.some(s => s.sessionId === a.id && s.model === model));
+    if (effort !== undefined) rows = rows.filter(a => this.settings.some(s => s.sessionId === a.id && s.effort === effort));
     if (launchedBy !== undefined) rows = rows.filter(a => this.links.some(l => l.type === 'launched' && l.from === launchedBy && l.to === a.id));
     if (skewed) rows = [];
     const items = rows.map(a => this.item(a));
@@ -424,8 +425,8 @@ class Ledger {
     const sign = order === 'asc' ? 1 : -1;
     const value = (r: Record<string, unknown>): string | undefined => r[field] as string | undefined;
     items.sort((a, b) => (value(a) === value(b) ? 0 : value(a) === undefined ? -1 : value(b) === undefined ? 1 : String(value(a)) < String(value(b)) ? -1 : 1) * sign);
-    const page = this.page(q, items, 'actors');
-    return { asOf: this.now, actors: page.rows, ...(page.nextToken === undefined ? {} : { nextToken: page.nextToken }) };
+    const page = this.page(q, items, 'sessions');
+    return { asOf: this.now, sessions: page.rows, ...(page.nextToken === undefined ? {} : { nextToken: page.nextToken }) };
   }
 
   private lineage(id: string, q: Query): Record<string, unknown> {
@@ -443,7 +444,7 @@ class Ledger {
       for (let i = 0; i < steps && frontier.length > 0; i += 1) {
         const next: string[] = [];
         for (const node of frontier) {
-          if (upward && this.actors.get(node)?.kind === 'human') continue;
+          if (upward && this.entries.get(node)?.kind === 'human') continue;
           for (const l of this.links.filter(l => (upward ? l.to : l.from) === node && (type === undefined || l.type === type))) {
             const end = upward ? l.from : l.to;
             if (!seen.has(end)) {
@@ -457,13 +458,13 @@ class Ledger {
         frontier = next;
       }
     }
-    return { asOf: this.now, actorId: id, nodes: order.map(n => this.item(this.actors.get(n) as Actor)), edges: [...edges.values()].sort((a, b) => a.seq - b.seq).map(l => without(l, 'seq')) };
+    return { asOf: this.now, sessionId: id, nodes: order.map(n => this.item(this.entries.get(n) as Entry)), edges: [...edges.values()].sort((a, b) => a.seq - b.seq).map(l => without(l, 'seq')) };
   }
 
   private settingAt(id: string, q: Query): Record<string, unknown> {
     const at = q.time('time') ?? bad('time を付ける');
-    const hit = this.settings.filter(s => s.actorId === id && Date.parse(s.receivedAt) <= at).at(-1);
-    return without({ asOf: this.now, actorId: id, at: new Date(at).toISOString(), setting: hit === undefined ? undefined : without(hit, 'seq') });
+    const hit = this.settings.filter(s => s.sessionId === id && Date.parse(s.receivedAt) <= at).at(-1);
+    return without({ asOf: this.now, sessionId: id, at: new Date(at).toISOString(), setting: hit === undefined ? undefined : without(hit, 'seq') });
   }
 
   private searchSettings(q: Query): Record<string, unknown> {
@@ -483,28 +484,28 @@ class Ledger {
       if (skewed) return false;
       if (mismatch) {
         if (s.source !== 'observed') return false;
-        const asked = this.settings.filter(r => r.actorId === s.actorId && r.source === 'requested' && r.seq < s.seq).at(-1);
+        const asked = this.settings.filter(r => r.sessionId === s.sessionId && r.source === 'requested' && r.seq < s.seq).at(-1);
         return asked !== undefined && (asked.model !== s.model || asked.effort !== s.effort);
       }
       return true;
     });
-    const page = this.page(q, rows.map(s => ({ ...without(s, 'seq'), actorName: this.nameOf(s.actorId) })), 'settings');
+    const page = this.page(q, rows.map(s => ({ ...without(s, 'seq'), sessionName: this.nameOf(s.sessionId) })), 'settings');
     return { asOf: this.now, settings: page.rows, ...(page.nextToken === undefined ? {} : { nextToken: page.nextToken }) };
   }
 
   private searchEvents(q: Query): Record<string, unknown> {
     const types = q.all('type');
     for (const t of types) if (!EVENT_TYPES.includes(t)) bad(`type は ${EVENT_TYPES.join('・')} のどれか（${t}）`);
-    const actor = q.one('actor');
+    const session = q.one('session');
     const from = q.time('from');
     const to = q.time('to');
     const reason = q.one('reason');
     const source = q.one('source');
     const skewed = q.onlyTrue('skewed');
-    const rows = this.events.filter(e => (types.length === 0 || types.includes(e.type)) && (actor === undefined || e.actorId === actor)
+    const rows = this.events.filter(e => (types.length === 0 || types.includes(e.type)) && (session === undefined || e.sessionId === session)
       && (from === undefined || Date.parse(e.receivedAt) >= from) && (to === undefined || Date.parse(e.receivedAt) <= to)
       && (reason === undefined || e.detail.reason === reason) && (source === undefined || e.detail.source === source) && !skewed);
-    const page = this.page(q, rows.map(e => ({ ...without(e, 'seq'), actorName: this.nameOf(e.actorId) })), 'events');
+    const page = this.page(q, rows.map(e => ({ ...without(e, 'seq'), sessionName: this.nameOf(e.sessionId) })), 'events');
     return { asOf: this.now, events: page.rows, ...(page.nextToken === undefined ? {} : { nextToken: page.nextToken }) };
   }
 }

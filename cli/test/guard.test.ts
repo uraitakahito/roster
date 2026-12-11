@@ -315,7 +315,7 @@ describe('figure-fix の skill が打つ命令（AI-43）', () => {
 
 describe('figure-fixer の subagent（t-p9s6）', () => {
   const hook = (command: string, agent?: string): string => JSON.stringify({ tool_name: 'Bash', tool_input: { command }, ...(agent === undefined ? {} : { agent_type: agent }) });
-  const seat = (w: ReturnType<typeof world>) => ({ ...w.role('t-x7k2', 'file:1'), env: { ROSTER_KEY: 't-x7k2', ROSTER_ROLE: 'software-engineer' } });
+  const member = (w: ReturnType<typeof world>) => ({ ...w.role('t-x7k2', 'file:1'), env: { ROSTER_KEY: 't-x7k2', ROSTER_ROLE: 'software-engineer' } });
 
   test.each([
     'roster figure draft /w/figs/flow.draft',
@@ -328,7 +328,7 @@ describe('figure-fixer の subagent（t-p9s6）', () => {
     'roster figure shot /w/plan.out.html --figure /w/figs/flow.draft',
   ])('通す: %s', async (command) => {
     expect(judgeFigureFixer(command)).toEqual({ allow: true });
-    expect(await guard(seat(world()), hook(command, 'figure-fixer'))).toEqual({ allow: true });
+    expect(await guard(member(world()), hook(command, 'figure-fixer'))).toEqual({ allow: true });
   });
 
   test.each([
@@ -347,14 +347,14 @@ describe('figure-fixer の subagent（t-p9s6）', () => {
     'roster report done --url x',
   ])('止める: %s', async (command) => {
     expect(judgeFigureFixer(command).allow).toBe(false);
-    const verdict = await guard(seat(world()), hook(command, 'figure-fixer'));
+    const verdict = await guard(member(world()), hook(command, 'figure-fixer'));
     expect(verdict.allow).toBe(false);
     if (!verdict.allow) expect(verdict.reason).toContain('figure-fixer の subagent では');
   });
 
   test('ほかの subagent・メンバーの主の会話には効かない', async () => {
-    expect((await guard(seat(world()), hook('cat /w/figs/flow.json'))).allow).toBe(true);
-    expect((await guard(seat(world()), hook('cat /w/figs/flow.json', 'general-purpose'))).allow).toBe(true);
+    expect((await guard(member(world()), hook('cat /w/figs/flow.json'))).allow).toBe(true);
+    expect((await guard(member(world()), hook('cat /w/figs/flow.json', 'general-purpose'))).allow).toBe(true);
     expect(agentTypeOf('not json')).toBeUndefined();
   });
 });
@@ -864,7 +864,7 @@ describe('メンバーの素の git push（t-fcp8。監査 audit-2 の R15）', 
 });
 
 /** 役割の有るメンバー（読むだけのメンバーの外）。 */
-const SEATS = ['software-engineer', 'tech-lead', 'devops-engineer', 'sustaining-engineer'] as const;
+const MEMBER_ROLES = ['software-engineer', 'tech-lead', 'devops-engineer', 'sustaining-engineer'] as const;
 
 describe('merge の直打ち（t-pq5v の段 3）', () => {
   const MERGE_HINT = expect.stringContaining('merge は roster pr merge で打ってください') as string;
@@ -938,7 +938,7 @@ describe('merge の直打ち（t-pq5v の段 3）', () => {
     'ROSTER_RAW=1 gh pr merge 1',
     'ROSTER_RAW=1 gh api -X PUT repos/o/r/pulls/1/merge',
   ])('止める（役割の有るメンバー・役割の無い session、ROSTER_RAW=1 でも）: %s', (command) => {
-    for (const role of [...SEATS, undefined]) {
+    for (const role of [...MEMBER_ROLES, undefined]) {
       expect(ask(command, role), role).toEqual({ allow: false, reason: MERGE_HINT });
       expect(ask(`ROSTER_RAW=1 ${command}`, role), role).toEqual({ allow: false, reason: MERGE_HINT });
     }
@@ -974,7 +974,7 @@ describe('merge の直打ち（t-pq5v の段 3）', () => {
     'grep -rn "gh pr merge" docs',
     'roster ask tpm --what "gh pr merge 1 を打ちたい" --why x',
   ])('通す: %s', (command) => {
-    for (const role of [...SEATS, undefined]) expect(ask(command, role), role).toEqual({ allow: true });
+    for (const role of [...MEMBER_ROLES, undefined]) expect(ask(command, role), role).toEqual({ allow: true });
   });
 
   test('読むだけのメンバーの gh pr merge には、今までの「repo を変えません」が先に当たる', () => {
@@ -1001,7 +1001,7 @@ describe('役割の有るメンバーの、判定の守りを外す命令（t-pq
     'node /r/cli/src/cli.ts review allow 3 --note x',
     'sh /r/cli/bin/roster review allow 3 --note x',
   ])('roster review allow を止める: %s', (command) => {
-    for (const role of SEATS) expect(ask(command, role), role).toEqual({ allow: false, reason: ALLOW_HINT });
+    for (const role of MEMBER_ROLES) expect(ask(command, role), role).toEqual({ allow: false, reason: ALLOW_HINT });
   });
 
   test('役割の無い session（TPM メンバー）は roster review allow を打てる', () => {
@@ -1072,7 +1072,7 @@ describe('役割の有るメンバーの、判定の守りを外す命令（t-pq
     'ROSTER_ROLE= sudo -u bun env roster pr merge x',
     'ROSTER_ROLE= nice -n 5 node /w/roster/cli/src/cli.ts pr merge x',
   ])('役割と Key の替えを止める: %s', (command) => {
-    for (const role of SEATS) expect(ask(command, role), role).toEqual({ allow: false, reason: SPOOF_HINT });
+    for (const role of MEMBER_ROLES) expect(ask(command, role), role).toEqual({ allow: false, reason: SPOOF_HINT });
   });
 
   test.each([
@@ -1103,7 +1103,7 @@ describe('役割の有るメンバーの、判定の守りを外す命令（t-pq
     'xargs -n 1 env -u ROSTER_ROLE git status',
     'timeout 60 env -u ROSTER_KEY pnpm test',
   ])('役割の有るメンバーでも通す: %s', (command) => {
-    for (const role of SEATS) expect(ask(command, role), role).toEqual({ allow: true });
+    for (const role of MEMBER_ROLES) expect(ask(command, role), role).toEqual({ allow: true });
   });
 
   test('役割の無い session の替えは止めない', () => {
@@ -1114,8 +1114,8 @@ describe('役割の有るメンバーの、判定の守りを外す命令（t-pq
   test('hook は、命令の前の ROSTER_ROLE= でなく、hook の process の役割で見る', async () => {
     const w = world();
     const hook = (command: string): string => JSON.stringify({ tool_name: 'Bash', tool_input: { command } });
-    const seat = { ...w.role('t-x7k2', 'file:1'), env: { ROSTER_KEY: 't-x7k2', ROSTER_ROLE: 'software-engineer' } };
-    expect(await guard(seat, hook('ROSTER_ROLE= roster review allow 3 --note x'))).toEqual({ allow: false, reason: ALLOW_HINT });
+    const member = { ...w.role('t-x7k2', 'file:1'), env: { ROSTER_KEY: 't-x7k2', ROSTER_ROLE: 'software-engineer' } };
+    expect(await guard(member, hook('ROSTER_ROLE= roster review allow 3 --note x'))).toEqual({ allow: false, reason: ALLOW_HINT });
     expect((await guard(w.tpm, hook('roster review allow 3 --note x'))).allow).toBe(true);
     expect((await guard(w.tpm, hook('gh pr merge 1'))).allow).toBe(false);
   });
@@ -2302,7 +2302,7 @@ describe('字の含みを効かせる形（t-y67q）', () => {
 
 describe('ship-reader の subagent（t-pb7b）', () => {
   const hook = (command: string, agent?: string): string => JSON.stringify({ tool_name: 'Bash', tool_input: { command }, ...(agent === undefined ? {} : { agent_type: agent }) });
-  const seat = (w: ReturnType<typeof world>) => ({ ...w.role('t-pb7b', 'file:1'), env: { ROSTER_KEY: 't-pb7b', ROSTER_ROLE: 'software-engineer' } });
+  const member = (w: ReturnType<typeof world>) => ({ ...w.role('t-pb7b', 'file:1'), env: { ROSTER_KEY: 't-pb7b', ROSTER_ROLE: 'software-engineer' } });
   const PR = 'https://github.com/o/r/pull/7';
 
   test.each([
@@ -2315,7 +2315,7 @@ describe('ship-reader の subagent（t-pb7b）', () => {
     'gh run view 123 --repo o/r --json jobs',
   ])('通す: %s', async (command) => {
     expect(judgeShipReader(command)).toEqual({ allow: true });
-    expect(await guard(seat(world()), hook(command, 'ship-reader'))).toEqual({ allow: true });
+    expect(await guard(member(world()), hook(command, 'ship-reader'))).toEqual({ allow: true });
   });
 
   test.each([
@@ -2339,13 +2339,13 @@ describe('ship-reader の subagent（t-pb7b）', () => {
     'cat /w/x.log',
   ])('止める: %s', async (command) => {
     expect(judgeShipReader(command).allow).toBe(false);
-    const verdict = await guard(seat(world()), hook(command, 'ship-reader'));
+    const verdict = await guard(member(world()), hook(command, 'ship-reader'));
     expect(verdict.allow).toBe(false);
     if (!verdict.allow) expect(verdict.reason).toContain('ship-reader の subagent では');
   });
 
   test('ほかの subagent・メンバーの主の会話には効かない', async () => {
-    expect((await guard(seat(world()), hook('gh run view 123 --log-failed'))).allow).toBe(true);
-    expect((await guard(seat(world()), hook('gh run view 123 --log-failed', 'general-purpose'))).allow).toBe(true);
+    expect((await guard(member(world()), hook('gh run view 123 --log-failed'))).allow).toBe(true);
+    expect((await guard(member(world()), hook('gh run view 123 --log-failed', 'general-purpose'))).allow).toBe(true);
   });
 });

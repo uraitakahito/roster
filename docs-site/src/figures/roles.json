@@ -142,7 +142,7 @@
       "id": "e7",
       "from": "bytpm_tl",
       "to": "byrole_rs",
-      "label": "roster seat add",
+      "label": "roster member add",
       "labelDy": 12
     },
     {

@@ -73,7 +73,7 @@ describe('toBannerConfig', () => {
 });
 
 /** TPM メンバーと t-x7k2 のメンバーが名乗った世界と、cmux の workspace list に見立てた居場所（UUID → 宛先・題）。 */
-async function hooked(seats: { id: string, ref: string, title: string }[] = []) {
+async function hooked(workspaces: { id: string, ref: string, title: string }[] = []) {
   const w = world();
   await hello(w.tpm, { model: 'claude-opus-5-5', effort: 'medium' });
   await assign(w.tpm, 't-x7k2', { role: 'software-engineer', title: '計画と実装', brief: BRIEF, wait: 0 });
@@ -84,7 +84,7 @@ async function hooked(seats: { id: string, ref: string, title: string }[] = []) 
   const all = [
     { id: 'U-TPM', ref: 'file:tpm', title: TPM_TITLE },
     { id: 'U-SE', ref: 'file:1', title: 'SWE t-x7k2: 計画と実装' },
-    ...seats,
+    ...workspaces,
   ];
   const exec: Exec = (cmd, args) => {
     if (cmd === 'cmux' && args.join(' ') === '--json workspace list --id-format both') return { status: 0, stdout: JSON.stringify({ workspaces: all }), stderr: '' };

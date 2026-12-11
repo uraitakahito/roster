@@ -11,11 +11,16 @@ import type { GetGraphCommandInput, GetGraphCommandOutput } from "./commands/Get
 import type { GetHealthCommandInput, GetHealthCommandOutput } from "./commands/GetHealthCommand";
 import type { GetLineageCommandInput, GetLineageCommandOutput } from "./commands/GetLineageCommand";
 import type { GetRequestIntervalFrameCommandInput, GetRequestIntervalFrameCommandOutput } from "./commands/GetRequestIntervalFrameCommand";
+import type { GetSessionCommandInput, GetSessionCommandOutput } from "./commands/GetSessionCommand";
+import type { GetSessionLineageCommandInput, GetSessionLineageCommandOutput } from "./commands/GetSessionLineageCommand";
+import type { GetSessionSettingAtCommandInput, GetSessionSettingAtCommandOutput } from "./commands/GetSessionSettingAtCommand";
 import type { GetTimelineCommandInput, GetTimelineCommandOutput } from "./commands/GetTimelineCommand";
 import type { GetToolUseFrameCommandInput, GetToolUseFrameCommandOutput } from "./commands/GetToolUseFrameCommand";
 import type { ListActorsCommandInput, ListActorsCommandOutput } from "./commands/ListActorsCommand";
 import type { ListActorSettingsCommandInput, ListActorSettingsCommandOutput } from "./commands/ListActorSettingsCommand";
 import type { ListEventsCommandInput, ListEventsCommandOutput } from "./commands/ListEventsCommand";
+import type { ListSessionsCommandInput, ListSessionsCommandOutput } from "./commands/ListSessionsCommand";
+import type { ListSessionSettingsCommandInput, ListSessionSettingsCommandOutput } from "./commands/ListSessionSettingsCommand";
 import type { ListSettingsCommandInput, ListSettingsCommandOutput } from "./commands/ListSettingsCommand";
 import type { ListUsageCommandInput, ListUsageCommandOutput } from "./commands/ListUsageCommand";
 import type { ListWorkCommandInput, ListWorkCommandOutput } from "./commands/ListWorkCommand";
@@ -26,18 +31,20 @@ import type { PutSettingCommandInput, PutSettingCommandOutput } from "./commands
 import type { PutUsageCommandInput, PutUsageCommandOutput } from "./commands/PutUsageCommand";
 import type { PutWorkCommandInput, PutWorkCommandOutput } from "./commands/PutWorkCommand";
 import type { RegisterActorCommandInput, RegisterActorCommandOutput } from "./commands/RegisterActorCommand";
+import type { RegisterSessionCommandInput, RegisterSessionCommandOutput } from "./commands/RegisterSessionCommand";
 import type { ResolveActorsCommandInput, ResolveActorsCommandOutput } from "./commands/ResolveActorsCommand";
+import type { ResolveSessionsCommandInput, ResolveSessionsCommandOutput } from "./commands/ResolveSessionsCommand";
 import { type ClientInputEndpointParameters, type ClientResolvedEndpointParameters, type EndpointParameters } from "./endpoint/EndpointParameters";
 import { type RuntimeExtension, type RuntimeExtensionsConfig } from "./runtimeExtensions";
 export { __Client };
 /**
  * @public
  */
-export type ServiceInputTypes = GetActorCommandInput | GetActorSettingAtCommandInput | GetGraphCommandInput | GetHealthCommandInput | GetLineageCommandInput | GetRequestIntervalFrameCommandInput | GetTimelineCommandInput | GetToolUseFrameCommandInput | ListActorSettingsCommandInput | ListActorsCommandInput | ListEventsCommandInput | ListSettingsCommandInput | ListUsageCommandInput | ListWorkCommandInput | PutEventCommandInput | PutLinkCommandInput | PutRequestIntervalCommandInput | PutSettingCommandInput | PutUsageCommandInput | PutWorkCommandInput | RegisterActorCommandInput | ResolveActorsCommandInput;
+export type ServiceInputTypes = GetActorCommandInput | GetActorSettingAtCommandInput | GetGraphCommandInput | GetHealthCommandInput | GetLineageCommandInput | GetRequestIntervalFrameCommandInput | GetSessionCommandInput | GetSessionLineageCommandInput | GetSessionSettingAtCommandInput | GetTimelineCommandInput | GetToolUseFrameCommandInput | ListActorSettingsCommandInput | ListActorsCommandInput | ListEventsCommandInput | ListSessionSettingsCommandInput | ListSessionsCommandInput | ListSettingsCommandInput | ListUsageCommandInput | ListWorkCommandInput | PutEventCommandInput | PutLinkCommandInput | PutRequestIntervalCommandInput | PutSettingCommandInput | PutUsageCommandInput | PutWorkCommandInput | RegisterActorCommandInput | RegisterSessionCommandInput | ResolveActorsCommandInput | ResolveSessionsCommandInput;
 /**
  * @public
  */
-export type ServiceOutputTypes = GetActorCommandOutput | GetActorSettingAtCommandOutput | GetGraphCommandOutput | GetHealthCommandOutput | GetLineageCommandOutput | GetRequestIntervalFrameCommandOutput | GetTimelineCommandOutput | GetToolUseFrameCommandOutput | ListActorSettingsCommandOutput | ListActorsCommandOutput | ListEventsCommandOutput | ListSettingsCommandOutput | ListUsageCommandOutput | ListWorkCommandOutput | PutEventCommandOutput | PutLinkCommandOutput | PutRequestIntervalCommandOutput | PutSettingCommandOutput | PutUsageCommandOutput | PutWorkCommandOutput | RegisterActorCommandOutput | ResolveActorsCommandOutput;
+export type ServiceOutputTypes = GetActorCommandOutput | GetActorSettingAtCommandOutput | GetGraphCommandOutput | GetHealthCommandOutput | GetLineageCommandOutput | GetRequestIntervalFrameCommandOutput | GetSessionCommandOutput | GetSessionLineageCommandOutput | GetSessionSettingAtCommandOutput | GetTimelineCommandOutput | GetToolUseFrameCommandOutput | ListActorSettingsCommandOutput | ListActorsCommandOutput | ListEventsCommandOutput | ListSessionSettingsCommandOutput | ListSessionsCommandOutput | ListSettingsCommandOutput | ListUsageCommandOutput | ListWorkCommandOutput | PutEventCommandOutput | PutLinkCommandOutput | PutRequestIntervalCommandOutput | PutSettingCommandOutput | PutUsageCommandOutput | PutWorkCommandOutput | RegisterActorCommandOutput | RegisterSessionCommandOutput | ResolveActorsCommandOutput | ResolveSessionsCommandOutput;
 /**
  * @public
  */

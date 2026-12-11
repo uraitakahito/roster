@@ -42,10 +42,12 @@ function json(res: ServerResponse, status: number, body: unknown, headers: Recor
 }
 
 describe('castlist の client', async () => {
-  const { CastlistClient, GetActorCommand, GetHealthCommand, NotFound } = load('../gen/castlist-client/dist-cjs/index.js') as typeof Castlist;
-  const ACTOR = '019ab000-0000-7000-8000-000000000001';
+  const { CastlistClient, GetHealthCommand, GetSessionCommand, GetSessionLineageCommand, NotFound } = load('../gen/castlist-client/dist-cjs/index.js') as typeof Castlist;
+  const SESSION = '019ab000-0000-7000-8000-000000000001';
   const { url, seen } = await serve((req, res) => {
     if (req.method === 'GET' && req.url === '/healthz') return json(res, 200, { status: 'ok', version: '1.0.0', now: '2026-11-24T00:00:00Z' });
+    // 要る欄（sessionId）の無い答え。
+    if (req.method === 'GET' && req.url === `/api/sessions/${SESSION}/lineage`) return json(res, 200, { asOf: '2026-11-24T00:00:00Z', nodes: [], edges: [] });
     json(res, 404, { message: 'そのセッションは無い' }, { 'x-amzn-errortype': 'NotFound' });
   });
   const client = new CastlistClient({ endpoint: url, maxAttempts: 1 });
@@ -60,10 +62,16 @@ describe('castlist の client', async () => {
   });
 
   test('決まりの誤り（404 の NotFound）は、生成した誤りの型で届く', async () => {
-    const error: unknown = await client.send(new GetActorCommand({ actorId: ACTOR })).catch((e: unknown) => e);
+    const error: unknown = await client.send(new GetSessionCommand({ sessionId: SESSION })).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(NotFound);
     expect((error as Castlist.NotFound).message).toBe('そのセッションは無い');
-    expect(seen.at(-1)?.line).toBe(`GET /api/actors/${ACTOR}`);
+    expect(seen.at(-1)?.line).toBe(`GET /api/sessions/${SESSION}`);
+  });
+
+  test('答えに要る欄が無くても、生成した client は誤りにせず undefined で渡す（roster が無い・空を読めない答えとして見る。castlist.ts の need）', async () => {
+    const out = await client.send(new GetSessionLineageCommand({ sessionId: SESSION }));
+    expect(seen.at(-1)?.line).toBe(`GET /api/sessions/${SESSION}/lineage`);
+    expect(out.sessionId).toBeUndefined();
   });
 });
 

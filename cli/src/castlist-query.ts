@@ -3,17 +3,17 @@
 // 生成した client は形の決まりの一部しか見ないので、前の castlist が断った引数（知らない名・読めない時刻・範囲の外の数）は、送らずに前と同じ訳で断る（400）。
 // 答えは前の API の形（欄の名は snake_case・無い値は null・頁の印は next）にする。呼ぶ側（castlist-read.ts など）は替えない。
 import type * as Castlist from '../gen/castlist-client/dist-types/index.js';
-import { viaNext, type Reply, type Sender } from './castlist.ts';
+import { need, viaNext, type Reply, type Sender } from './castlist.ts';
 import { toSnake } from './clients.ts';
 
 /** 引数（前の API の名と値。同じ名を何度でも並べてよい。値が undefined の物は送らない）。 */
 export type Params = [string, string | undefined][];
 
-/** 読む操作（op は新しい API の操作の名）。ListActorSettings は、引数に at があれば GetActorSettingAt にする。 */
+/** 読む操作（op は新しい API の操作の名）。ListSessionSettings は、引数に at があれば GetSessionSettingAt にする。 */
 export type Query =
-  | { op: 'GetActor', id: string }
-  | { op: 'GetLineage' | 'ListActorSettings', id: string, params?: Params }
-  | { op: 'ListActors' | 'ListEvents' | 'ListSettings', params?: Params };
+  | { op: 'GetSession', id: string }
+  | { op: 'GetSessionLineage' | 'ListSessionSettings', id: string, params?: Params }
+  | { op: 'ListSessions' | 'ListEvents' | 'ListSettings', params?: Params };
 
 /** 引数 1 つの直し方: 新しい名と型。 */
 type Field = { to: string, kind: 'text' | 'list' | 'time' | 'bool' } | { to: string, kind: 'int', min: number, max: number };
@@ -25,8 +25,8 @@ const bool = (to: string): Field => ({ to, kind: 'bool' });
 const PAGE = { limit: { to: 'maxResults', kind: 'int', min: 1, max: 1000 }, after: text('nextToken') } satisfies Record<string, Field>;
 
 /** 操作ごとの、受ける引数（前の API の名 → 直し方）。並びは、知らない引数の訳に出す順。 */
-const FIELDS: Record<Exclude<Query['op'], 'GetActor'>, Record<string, Field>> = {
-  ListActors: {
+const FIELDS: Record<Exclude<Query['op'], 'GetSession'>, Record<string, Field>> = {
+  ListSessions: {
     label: { to: 'label', kind: 'list' },
     binding: text('binding'),
     at: time('at'),
@@ -42,9 +42,9 @@ const FIELDS: Record<Exclude<Query['op'], 'GetActor'>, Record<string, Field>> = 
     order: text('order'),
     ...PAGE,
   },
-  GetLineage: { direction: text('direction'), depth: { to: 'depth', kind: 'int', min: 1, max: 20 }, type: text('type') },
-  ListActorSettings: { at: time('time') },
-  ListEvents: { type: { to: 'type', kind: 'list' }, actor: text('actor'), from: time('from'), to: time('to'), reason: text('reason'), source: text('source'), skewed: bool('skewed'), ...PAGE },
+  GetSessionLineage: { direction: text('direction'), depth: { to: 'depth', kind: 'int', min: 1, max: 20 }, type: text('type') },
+  ListSessionSettings: { at: time('time') },
+  ListEvents: { type: { to: 'type', kind: 'list' }, session: text('session'), from: time('from'), to: time('to'), reason: text('reason'), source: text('source'), skewed: bool('skewed'), ...PAGE },
   ListSettings: { model: text('model'), effort: text('effort'), source: text('source'), from: time('from'), to: time('to'), mismatch: bool('mismatch'), skewed: bool('skewed'), ...PAGE },
 };
 
@@ -66,8 +66,8 @@ export function isTime(value: string): boolean {
   return hour <= 23 && minute <= 59 && second <= 59 && offsetHour <= 23 && offsetMinute <= 59;
 }
 
-/** castlist のセッションの id の形（ai.common#ActorId。小文字の UUID）。新しい API は、この形でない id を 400 で断る。 */
-export const ACTOR_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+/** castlist のセッションの id の形（ai.common#SessionId。小文字の UUID）。新しい API は、この形でない id を 400 で断る。 */
+export const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /** 前の API の引数を、新しい API の入力にする。前の castlist が断る物は、その訳（前の castlist と同じ字）。 */
 function inputOf(fields: Record<string, Field>, params: Params): { input: Record<string, unknown> } | { error: string } {
@@ -110,14 +110,26 @@ const snake = (value: unknown): unknown => toSnake(value, ['labels', 'detail']);
 /** 前の API で null の欄（新しい API は欄ごと無い）を null で埋める。 */
 const withNulls = (row: unknown, names: string[]): Record<string, unknown> => ({ ...Object.fromEntries(names.map(n => [n, null])), ...row as Record<string, unknown> });
 
-/** セッションの一覧の 1 行（ListActors の行と、線の点）。 */
-const actorRow = (row: unknown): Record<string, unknown> => withNulls(snake(row), ['first_entered_at', 'last_exited_at', 'last_exit_type', 'model', 'effort']);
+/** セッションの一覧の 1 行（ListSessions の行と、線の点）。 */
+const sessionRow = (row: unknown): Record<string, unknown> => withNulls(snake(row), ['first_entered_at', 'last_exited_at', 'last_exit_type', 'model', 'effort']);
 
-/** 設定の 1 行。送り手の id（登録の時に頼んだ物には無い）は、前の API と同じく null で埋める。 */
-const settingRow = (row: unknown): Record<string, unknown> => withNulls(snake(row), ['id']);
+/** castlist 4.1 の答えの行が、新しい欄と並べて載せる前の名の欄（5.0.0 で消える）。 */
+const OLD_FIELDS = new Set(['actorId', 'actorName']);
 
-/** 1 つのセッション（GetActor）。 */
-function actorOf(out: Castlist.GetActorCommandOutput): Record<string, unknown> {
+/**
+ * 行のセッションの欄（sessionId と、在れば sessionName）を確かめ、前の名の欄（OLD_FIELDS）を落とす。
+ * 新しい欄が無い・空なら、読めない答え（castlist.ts の need）。
+ */
+function sessionFields(row: { sessionId?: string, sessionName?: string }, named: boolean): Record<string, unknown> {
+  const rest = Object.fromEntries(Object.entries(row).filter(([k]) => !OLD_FIELDS.has(k)));
+  return { ...rest, sessionId: need(row.sessionId, 'sessionId'), ...(named ? { sessionName: need(row.sessionName, 'sessionName') } : {}) };
+}
+
+/** 設定の 1 行。送り手の id（登録の時に頼んだ物には無い）は、前の API と同じく null で埋める。named は、行がセッションの名を持つか（ListSettings）。 */
+const settingRow = (row: Castlist.SettingRow | Castlist.Setting, named: boolean): Record<string, unknown> => withNulls(snake(sessionFields(row, named)), ['id']);
+
+/** 1 つのセッション（GetSession）。 */
+function sessionOf(out: Castlist.GetSessionCommandOutput): Record<string, unknown> {
   const body = withNulls(snake(out), ['current_settings']);
   return { ...body, state: withNulls(body.state, ['presence', 'entered_at', 'exited_at']) };
 }
@@ -131,42 +143,42 @@ const pageOf = (items: string, rows: unknown[], asOf: Date | undefined, next: st
  */
 export async function query(ctx: Sender, url: string, q: Query): Promise<Reply> {
   const params = 'params' in q ? q.params ?? [] : [];
-  // 新しい API は ActorId の形でない id を 400 で断る。前の castlist は、無い id として 404（道の id）か空の答え（絞り）を返すので、それに合わせて送らない。
-  if ('id' in q && !ACTOR_ID.test(q.id)) return { kind: 'refused', code: 404, error: 'そのセッションは無い' };
-  const filter = q.op === 'ListEvents' ? 'actor' : q.op === 'ListActors' ? 'launched_by' : undefined;
-  if (filter !== undefined && params.some(([name, value]) => name === filter && value !== undefined && !ACTOR_ID.test(value))) {
-    const items = q.op === 'ListEvents' ? 'events' : 'actors';
+  // 新しい API は SessionId の形でない id を 400 で断る。前の castlist は、無い id として 404（道の id）か空の答え（絞り）を返すので、それに合わせて送らない。
+  if ('id' in q && !SESSION_ID.test(q.id)) return { kind: 'refused', code: 404, error: 'そのセッションは無い' };
+  const filter = q.op === 'ListEvents' ? 'session' : q.op === 'ListSessions' ? 'launched_by' : undefined;
+  if (filter !== undefined && params.some(([name, value]) => name === filter && value !== undefined && !SESSION_ID.test(value))) {
+    const items = q.op === 'ListEvents' ? 'events' : 'sessions';
     const body = pageOf(items, [], new Date(), undefined);
     return { kind: 'ok', code: 200, body, text: JSON.stringify(body) };
   }
-  if (q.op === 'GetActor') return viaNext(ctx, url, (client, api, options) => client.send(new api.GetActorCommand({ actorId: q.id }), options), actorOf);
+  if (q.op === 'GetSession') return viaNext(ctx, url, (client, api, options) => client.send(new api.GetSessionCommand({ sessionId: q.id }), options), sessionOf);
   const made = inputOf(FIELDS[q.op], params);
   if ('error' in made) return { kind: 'refused', code: 400, error: made.error };
   const { input } = made;
   switch (q.op) {
-    case 'GetLineage':
-      return viaNext(ctx, url, (client, api, options) => client.send(new api.GetLineageCommand({ ...input, actorId: q.id }), options), out => ({ as_of: snake(out.asOf), actor_id: out.actorId, nodes: (out.nodes ?? []).map(actorRow), edges: snake(out.edges ?? []) }));
-    case 'ListActors':
-      return viaNext(ctx, url, (client, api, options) => client.send(new api.ListActorsCommand(input), options), out => pageOf('actors', (out.actors ?? []).map(actorRow), out.asOf, out.nextToken));
+    case 'GetSessionLineage':
+      return viaNext(ctx, url, (client, api, options) => client.send(new api.GetSessionLineageCommand({ ...input, sessionId: q.id }), options), out => ({ as_of: snake(out.asOf), session_id: need(out.sessionId, 'sessionId'), nodes: (out.nodes ?? []).map(sessionRow), edges: snake(out.edges ?? []) }));
+    case 'ListSessions':
+      return viaNext(ctx, url, (client, api, options) => client.send(new api.ListSessionsCommand(input), options), out => pageOf('sessions', (out.sessions ?? []).map(sessionRow), out.asOf, out.nextToken));
     case 'ListEvents':
-      return viaNext(ctx, url, (client, api, options) => client.send(new api.ListEventsCommand(input), options), out => pageOf('events', snake(out.events ?? []) as unknown[], out.asOf, out.nextToken));
+      return viaNext(ctx, url, (client, api, options) => client.send(new api.ListEventsCommand(input), options), out => pageOf('events', (out.events ?? []).map(e => snake(sessionFields(e, true))), out.asOf, out.nextToken));
     case 'ListSettings':
-      return viaNext(ctx, url, (client, api, options) => client.send(new api.ListSettingsCommand(input), options), out => pageOf('settings', (out.settings ?? []).map(settingRow), out.asOf, out.nextToken));
-    case 'ListActorSettings':
-      return actorSettings(ctx, url, q.id, input.time as Date | undefined);
+      return viaNext(ctx, url, (client, api, options) => client.send(new api.ListSettingsCommand(input), options), out => pageOf('settings', (out.settings ?? []).map(s => settingRow(s, true)), out.asOf, out.nextToken));
+    case 'ListSessionSettings':
+      return sessionSettings(ctx, url, q.id, input.time as Date | undefined);
   }
 }
 
 /**
- * 1 つのセッションの model と effort（前の API の settings の答えの形）。at が無ければ ListActorSettings で全部、あれば GetActorSettingAt でその時の 1 行。
- * 新しい API の行にはセッションの名が無い（前の API の行には actor_name がある）ので、先に GetActor で名を引いて足す（無いセッションの 404 も、ここで返る）。
+ * 1 つのセッションの model と effort（settings の答えの形）。at が無ければ ListSessionSettings で全部、あれば GetSessionSettingAt でその時の 1 行。
+ * この 2 つの答えの行にはセッションの名が無いので、先に GetSession で名を引いて足す（無いセッションの 404 も、ここで返る）。
  */
-async function actorSettings(ctx: Sender, url: string, id: string, at: Date | undefined): Promise<Reply> {
-  const actor = await viaNext(ctx, url, (client, api, options) => client.send(new api.GetActorCommand({ actorId: id }), options), out => out.name);
-  if (actor.kind !== 'ok') return actor;
-  const named = (row: unknown): Record<string, unknown> => ({ ...settingRow(row), actor_name: actor.body });
+async function sessionSettings(ctx: Sender, url: string, id: string, at: Date | undefined): Promise<Reply> {
+  const session = await viaNext(ctx, url, (client, api, options) => client.send(new api.GetSessionCommand({ sessionId: id }), options), out => need(out.name, 'name'));
+  if (session.kind !== 'ok') return session;
+  const named = (row: Castlist.Setting): Record<string, unknown> => ({ ...settingRow(row, false), session_name: session.body });
   if (at === undefined) {
-    return viaNext(ctx, url, (client, api, options) => client.send(new api.ListActorSettingsCommand({ actorId: id }), options), out => ({ as_of: snake(out.asOf), actor_id: out.actorId, settings: (out.settings ?? []).map(named) }));
+    return viaNext(ctx, url, (client, api, options) => client.send(new api.ListSessionSettingsCommand({ sessionId: id }), options), out => ({ as_of: snake(out.asOf), session_id: need(out.sessionId, 'sessionId'), settings: (out.settings ?? []).map(named) }));
   }
-  return viaNext(ctx, url, (client, api, options) => client.send(new api.GetActorSettingAtCommand({ actorId: id, time: at }), options), out => ({ as_of: snake(out.asOf), actor_id: out.actorId, at: snake(out.at), setting: out.setting === undefined ? null : named(out.setting) }));
+  return viaNext(ctx, url, (client, api, options) => client.send(new api.GetSessionSettingAtCommand({ sessionId: id, time: at }), options), out => ({ as_of: snake(out.asOf), session_id: need(out.sessionId, 'sessionId'), at: snake(out.at), setting: out.setting === undefined ? null : named(out.setting) }));
 }

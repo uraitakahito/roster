@@ -221,7 +221,7 @@ async function started(): Promise<World & { se: Context }> {
 }
 
 /** メンバーの context の exec を替え、時計を sleep で進める。 */
-function seat(se: Context, answers: Record<string, ExecResult[]>, env: Record<string, string> = {}): { ctx: Context, asked: string[] } {
+function member(se: Context, answers: Record<string, ExecResult[]>, env: Record<string, string> = {}): { ctx: Context, asked: string[] } {
   let now = Date.parse('2026-12-10T00:00:00Z');
   const f = scripted(answers, se.exec);
   const ctx: Context = { ...se, env: { ...se.env, ...env }, exec: f.exec, now: () => new Date(now), sleep: (ms) => {
@@ -239,7 +239,7 @@ const PR_BASE: Record<string, ExecResult[]> = { 'api repos/o/r/commits/heads/t-x
 describe('見張りが流し直す（roster watch pr・main・tag）', () => {
   test('watch pr: runner の付かない取り消しを流し直し、新しい試みで通るまで見張って 0 で終わる。台帳に 1 件書き、TPM メンバーに送る', async () => {
     const w = await started();
-    const s = seat(w.se, {
+    const s = member(w.se, {
       ...PR_BASE,
       ...attempts(1),
       'pr checks https://github.com/o/r/pull/7 --json name,bucket,link': [CANCEL, CANCEL, PASS],
@@ -262,7 +262,7 @@ describe('見張りが流し直す（roster watch pr・main・tag）', () => {
 
   test('watch pr: 同じ回の 2 度目の流し直しは、台帳の同じ件に寄せる（2 件にしない）', async () => {
     const w = await started();
-    const s = seat(w.se, {
+    const s = member(w.se, {
       ...PR_BASE,
       ...attempts(2),
       'pr checks https://github.com/o/r/pull/7 --json name,bucket,link': [CANCEL, ok([{ name: 'cli', bucket: 'cancel', link: 'https://github.com/o/r/actions/runs/42/job/8' }]), PASS],
@@ -285,7 +285,7 @@ describe('見張りが流し直す（roster watch pr・main・tag）', () => {
     const w = await started();
     // 試み 3 は見張りの時計の今し方に終わった（見張りが今の時刻を ctx.now() から取っていなければ、壁の時計では古い試みになり、数え直して流してしまう）。
     const times: Times[] = [{ created: -40, completed: -32 }, { created: -31, completed: -16 }, { created: -15, completed: -0.5 }];
-    const s = seat(w.se, {
+    const s = member(w.se, {
       ...PR_BASE,
       ...timed(times),
       'pr checks https://github.com/o/r/pull/7 --json name,bucket,link': [ok([{ name: 'cli', bucket: 'cancel', link: 'https://github.com/o/r/actions/runs/42/job/9' }])],
@@ -307,7 +307,7 @@ describe('見張りが流し直す（roster watch pr・main・tag）', () => {
     // 見張りの時計は NOW から始まり、聞く間（20 秒・30 秒）だけ進む。
     const times: Times[] = [{ created: -190, completed: -175 }, { created: -174, completed: -159 }, { created: -158, completed: -142 }, { created: 0, completed: 0.2 }, { created: 0.4, completed: 0.7 }];
     const check = (k: number) => ok([{ name: 'test', bucket: 'pass', link: 'https://github.com/o/r/actions/runs/42/job/1' }, { name: 'cli', bucket: 'cancel', link: `${RUN_URL}/job/${6 + k}` }]);
-    const s = seat(w.se, {
+    const s = member(w.se, {
       ...PR_BASE,
       ...timed(times),
       'pr checks https://github.com/o/r/pull/7 --json name,bucket,link': [check(3), check(4), check(5)],
@@ -343,7 +343,7 @@ describe('見張りが流し直す（roster watch pr・main・tag）', () => {
     });
     const w = await started();
     for (const [env, options] of [[{ ROSTER_ROLE: 'staff-engineer' }, {}], [{}, { timeout: 0 }]] as const) {
-      const s = seat(w.se, answers(), env);
+      const s = member(w.se, answers(), env);
       const r = await watchPr(s.ctx, PR, options);
       expect(r.code).toBe(WATCH_EXIT.failed);
       expect(r.lines.at(-1)).toBe(`runner が付かない取り消し（GitHub の容量）: ci / cli（${RUN_URL}/attempts/1）。この見張りは流し直さない（読むだけのメンバーか、1 度だけ見る見張り）`);
@@ -354,7 +354,7 @@ describe('見張りが流し直す（roster watch pr・main・tag）', () => {
 
   test('watch pr: 本当の落ちが混ざっていれば、流し直さずに 10 で終わる（今までどおり）', async () => {
     const w = await started();
-    const s = seat(w.se, {
+    const s = member(w.se, {
       ...PR_BASE,
       'pr checks https://github.com/o/r/pull/7 --json name,bucket,link': [ok([{ name: 'test', bucket: 'fail', link: 'https://github.com/o/r/actions/runs/42/job/1' }, { name: 'cli', bucket: 'cancel', link: LINK }])],
       'api repos/o/r/actions/jobs/1 -q .run_attempt': [text('1')],
@@ -369,7 +369,7 @@ describe('見張りが流し直す（roster watch pr・main・tag）', () => {
 
   test('watch pr: GitHub が流し直しを断ったら、10 で終わって訳を出す', async () => {
     const w = await started();
-    const s = seat(w.se, {
+    const s = member(w.se, {
       ...PR_BASE,
       ...attempts(1),
       'pr checks https://github.com/o/r/pull/7 --json name,bucket,link': [CANCEL],
@@ -387,7 +387,7 @@ describe('見張りが流し直す（roster watch pr・main・tag）', () => {
 
   test('watch pr: 流し直した直後に GitHub がまだ前の試みを見せていても、同じ回を 2 度流し直さない', async () => {
     const w = await started();
-    const s = seat(w.se, {
+    const s = member(w.se, {
       ...PR_BASE,
       ...attempts(1),
       'pr checks https://github.com/o/r/pull/7 --json name,bucket,link': [CANCEL, CANCEL, PASS],
@@ -403,7 +403,7 @@ describe('見張りが流し直す（roster watch pr・main・tag）', () => {
 
   test('watch pr: 流し直した回を待っている所で見張りの長さに達したら、10 でなく 20 で終え、手で流し直さないよう出す（review-2 の指摘 1）', async () => {
     const w = await started();
-    const s = seat(w.se, {
+    const s = member(w.se, {
       ...PR_BASE,
       ...attempts(1),
       'pr checks https://github.com/o/r/pull/7 --json name,bucket,link': [CANCEL],
@@ -426,7 +426,7 @@ describe('見張りが流し直す（roster watch pr・main・tag）', () => {
     w.prs.set(PR, 'MERGED');
     const failedRun = [{ workflowName: 'ci', status: 'completed', conclusion: 'failure', event: 'push', createdAt: '2020-01-01T00:00:00Z', url: RUN_URL }];
     const passed = [{ ...failedRun[0], conclusion: 'success' }];
-    const s = seat(w.se, {
+    const s = member(w.se, {
       'run list --repo o/r --commit merge-sha --limit 100 --json workflowName,status,conclusion,event,createdAt,url': [ok(failedRun), ok([{ ...failedRun[0], status: 'queued', conclusion: '' }]), ok(passed)],
       'api repos/o/r/actions/runs/42/jobs?per_page=100': [ok({ jobs: [strandedJob(7, 1), strandedJob(5, 1, { name: 'cli-intel' })] })],
       'api repos/o/r/actions/runs/42/attempts/1/jobs?per_page=100': [ok({ jobs: [strandedJob(7, 1), strandedJob(5, 1, { name: 'cli-intel' })] })],
@@ -450,7 +450,7 @@ describe('見張りが流し直す（roster watch pr・main・tag）', () => {
     const failedRun = [{ workflowName: 'ci', status: 'completed', conclusion: 'failure', event: 'push', createdAt: '2020-01-01T00:00:00Z', url: RUN_URL }];
     const queued = [{ ...failedRun[0], status: 'queued', conclusion: '' }];
     const passed = [{ ...failedRun[0], conclusion: 'success' }];
-    const s = seat(w.se, {
+    const s = member(w.se, {
       ...attempts(1),
       'run list --repo o/r --commit merge-sha --limit 100 --json workflowName,status,conclusion,event,createdAt,url': [ok(failedRun), ok(queued), ok(passed)],
       'api repos/o/r/actions/runs/42/jobs?per_page=100': [ok({ jobs: [doneJob(1, 'test', 'success'), strandedJob(7, 1)] })],
@@ -466,7 +466,7 @@ describe('見張りが流し直す（roster watch pr・main・tag）', () => {
   test('watch tag: release の check-cli も流し直す（頼る job は GitHub が続けて流す）', async () => {
     const w = await started();
     const tagRun = (status: string, conclusion: string) => ok([{ workflowName: 'release', status, conclusion, event: 'push', createdAt: '2020-01-01T00:00:00Z', url: RUN_URL, headSha: 'tagsha' }]);
-    const s = seat(w.se, {
+    const s = member(w.se, {
       ...attempts(1),
       'api repos/o/r/commits/refs/tags/v1.0.0 -q .sha': [text('tagsha')],
       'run list --repo o/r --branch v1.0.0 --event push --limit 100 --json workflowName,status,conclusion,event,createdAt,url,headSha': [tagRun('completed', 'failure'), tagRun('in_progress', ''), tagRun('completed', 'success')],
