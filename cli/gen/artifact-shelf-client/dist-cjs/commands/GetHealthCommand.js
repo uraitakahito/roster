@@ -19,6 +19,7 @@ const schemas_0_1 = require("../schemas/schemas_0");
  * // { // GetHealthOutput
  * //   status: "STRING_VALUE", // required
  * //   version: "STRING_VALUE", // required
+ * //   legacySenderQueries: Number("long"), // required
  * // };
  *
  * ```

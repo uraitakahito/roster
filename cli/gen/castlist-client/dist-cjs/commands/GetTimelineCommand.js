@@ -4,7 +4,7 @@ exports.GetTimelineCommand = void 0;
 const commandBuilder_1 = require("../commandBuilder");
 const schemas_0_1 = require("../schemas/schemas_0");
 /**
- * タイムラインを描く元の値。点と線は GetGraph と同じ組（同じ引数・同じ絞り・同じ順）で、その点のアクターの出来事
+ * タイムラインを描く元の値。点と線は GetGraph と同じ組（同じ引数・同じ絞り・同じ順）で、その点のセッションの出来事
  * （帯と印に要る欄だけ。受けた順）と、model と effort の行の全部（受けた順）を足す。1 つの読む transaction の中で読むので、
  * 4 つの並びは揃った写し。並べる計算（帯・切れ・矢印・目盛り）は、呼ぶ側がする。頁は分けない（並べる計算は、組の全部を 1 度に要る）。
  * 重い読みの接続（2 本）だけを使う。1.1.0 で足した操作。
@@ -50,6 +50,7 @@ const schemas_0_1 = require("../schemas/schemas_0");
  * //         sentAt: new Date("TIMESTAMP"), // required
  * //         receivedAt: new Date("TIMESTAMP"), // required
  * //         clockSkew: true || false, // required
+ * //         sessionId: "STRING_VALUE", // required
  * //       },
  * //     },
  * //   ],
@@ -71,6 +72,7 @@ const schemas_0_1 = require("../schemas/schemas_0");
  * //       receivedAt: new Date("TIMESTAMP"), // required
  * //       inferred: true || false, // required
  * //       reason: "STRING_VALUE",
+ * //       sessionId: "STRING_VALUE", // required
  * //     },
  * //   ],
  * //   settings: [ // Settings // required
@@ -83,6 +85,7 @@ const schemas_0_1 = require("../schemas/schemas_0");
  * //       sentAt: new Date("TIMESTAMP"), // required
  * //       receivedAt: new Date("TIMESTAMP"), // required
  * //       clockSkew: true || false, // required
+ * //       sessionId: "STRING_VALUE", // required
  * //     },
  * //   ],
  * // };

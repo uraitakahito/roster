@@ -27,7 +27,7 @@ declare const GetRequestIntervalFrameCommand_base: {
  * リクエストの間隔と cache を、hexascope の受け渡しの形（`hexascope/1` の frame）で読む（3.2.0 から。4.0.0 で名を `GetCacheGapFrame`・
  * `/api/frames/cache-gaps`・データソースの名 `castlist-cache` から替えた）。hexascope が外のデータソースとして読む。
  * - `from`・`to` は、リクエストの時刻（`at`）の窓（`from <= at < to`）。どちらも要る。`to - from` は 31 日まで（越えれば 400）。
- * - 1 行はリクエスト 1 つで、リクエストの時刻の順。列は、時刻・アクターの名・窓に出たアクターのラベルの鍵ごとの列（鍵の順）・model・agent
+ * - 1 行はリクエスト 1 つで、リクエストの時刻の順。列は、時刻・セッションの名・窓に出たセッションのラベルの鍵ごとの列（鍵の順）・model・agent
  *   （本会話は `main`）・結果（`hit`・`miss`・圧縮の直後の `after-compaction`）・間隔（分）・文脈の token・書いた token・外れの額（USD）・
  *   リクエストの数・外れの数・外れの割合（`agg` の比。値は null）。
  * - 頁に分けない。答えが 3.5 MiB を越える所で古い方の行を切り、`truncated` を立てる（`truncatedBy` は `size`）。

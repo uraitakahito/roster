@@ -39,6 +39,7 @@ declare const GetHealthCommand_base: {
  * // { // GetHealthOutput
  * //   status: "STRING_VALUE", // required
  * //   version: "STRING_VALUE", // required
+ * //   legacySenderQueries: Number("long"), // required
  * // };
  *
  * ```

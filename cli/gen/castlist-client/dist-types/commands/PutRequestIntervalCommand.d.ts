@@ -26,7 +26,7 @@ declare const PutRequestIntervalCommand_base: {
 /**
  * リクエストの間隔と cache の行を 1 行足す（3.2.0 から。4.0.0 で名を `PutCacheGap`・`/api/cache-gaps/\{gapId\}` から替えた）。
  * 同じ id で同じ本文なら 200（足さない）、同じ id で本文が違えば 409（前の行はそのまま）。同じ id かは、`by` を引くより先に見る。
- * - 1 行は、アクター 1 人の、API リクエスト 1 つ。前のリクエストからの間隔（`intervalMs`）と、prompt cache を読めたか（`result`）。
+ * - 1 行は、セッション 1 つの、API リクエスト 1 つ。前のリクエストからの間隔（`intervalMs`）と、prompt cache を読めたか（`result`）。
  *   送り手は、前のリクエストから 1 分以上空いたリクエストと、外れたリクエストだけを送る。
  * - `agent` は subagent の種類の名。本会話のリクエストには付けない。
  * - `at` はリクエストの時刻（送り手の時計。ミリ秒まで残し、それより下は切る）。castlist の受けた時刻より 5 分を越えて後なら 400
@@ -78,6 +78,7 @@ declare const PutRequestIntervalCommand_base: {
  * //   receivedAt: new Date("TIMESTAMP"), // required
  * //   clockSkew: true || false, // required
  * //   status: Number("int"), // required
+ * //   sessionId: "STRING_VALUE", // required
  * // };
  *
  * ```

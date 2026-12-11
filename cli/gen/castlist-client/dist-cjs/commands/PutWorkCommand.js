@@ -6,7 +6,7 @@ const schemas_0_1 = require("../schemas/schemas_0");
 /**
  * 仕事の出来事を 1 行足す（3.1.0 から）。同じ id で同じ本文なら 200（足さない）、同じ id で本文が違えば 409（前の行はそのまま）。
  * 同じ id かは、`by` を引くより先に見る。
- * - 1 行は、アクター 1 人の、課題（`key`）の上の仕事の出来事 1 つ。種類（`kind`）は `review`（レビューを返した）・`done`（仕事を終えた）・
+ * - 1 行は、セッション 1 つの、課題（`key`）の上の仕事の出来事 1 つ。種類（`kind`）は `review`（レビューを返した）・`done`（仕事を終えた）・
  *   `merged`（merge した）・`incident`（台帳の件を起こした）の 4 つ。
  * - 種類ごとに付ける欄が決まっている。`verdict` は `review` に要り、ほかには付けない。`round`・`light` は `review` だけ、
  *   `target` は `review`・`merged` だけ、`targetKind` は `target` と一緒にだけ。`incidentType` は `incident` に要り、ほかには付けない。
@@ -61,6 +61,7 @@ const schemas_0_1 = require("../schemas/schemas_0");
  * //   receivedAt: new Date("TIMESTAMP"), // required
  * //   clockSkew: true || false, // required
  * //   status: Number("int"), // required
+ * //   sessionId: "STRING_VALUE", // required
  * // };
  *
  * ```

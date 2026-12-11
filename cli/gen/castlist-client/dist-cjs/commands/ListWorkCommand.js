@@ -4,12 +4,12 @@ exports.ListWorkCommand = void 0;
 const commandBuilder_1 = require("../commandBuilder");
 const schemas_0_1 = require("../schemas/schemas_0");
 /**
- * 仕事の出来事の行を、アクターをまたいで読む（3.1.0 から）。条件はどれも AND。並びは受けた順。集計はしない（まとめるのは呼ぶ側）。
+ * 仕事の出来事の行を、セッションをまたいで読む（3.1.0 から）。条件はどれも AND。並びは受けた順。集計はしない（まとめるのは呼ぶ側）。
  * - `from`・`to` は、起きた時刻（`occurredAt`）の窓（`from <= occurredAt < to`。始めは含み、終わりは含まない）。どちらも要る。
  *   `to - from` は 31 日まで（越えれば 400）。受けた時刻（`receivedAt`）とは比べない。
- * - `label` は `鍵:値`（ListActors の `label` と同じ）。重ねれば、どれも持つアクターの行。`actorId` は、そのアクターの行。
+ * - `label` は `鍵:値`（ListActors の `label` と同じ）。重ねれば、どれも持つセッションの行。`actorId` は、そのセッションの行。
  *   `kind` は、その種類の行。
- * - `actors` は、この頁の行に出てきたアクターを 1 度ずつ（行に初めて出た順）。
+ * - `actors` は、この頁の行に出てきたセッションを 1 度ずつ（行に初めて出た順）。
  * - 頁は受けた順で後ろから続ける（辿る間に行が足されても、元の組に穴も重なりも出ない）。`nextToken` はこの検索の答えの物を渡す（違えば 400）。
  * @example
  * Use a bare-bones client and the command you need to make an API call.
@@ -29,6 +29,7 @@ const schemas_0_1 = require("../schemas/schemas_0");
  *   kind: "STRING_VALUE",
  *   maxResults: Number("int"),
  *   nextToken: "STRING_VALUE",
+ *   sessionId: "STRING_VALUE",
  * };
  * const command = new ListWorkCommand(input);
  * const response = await client.send(command);
@@ -54,6 +55,7 @@ const schemas_0_1 = require("../schemas/schemas_0");
  * //       sentAt: new Date("TIMESTAMP"), // required
  * //       receivedAt: new Date("TIMESTAMP"), // required
  * //       clockSkew: true || false, // required
+ * //       sessionId: "STRING_VALUE", // required
  * //     },
  * //   ],
  * //   actors: [ // WorkActors // required
@@ -66,6 +68,15 @@ const schemas_0_1 = require("../schemas/schemas_0");
  * //     },
  * //   ],
  * //   nextToken: "STRING_VALUE",
+ * //   sessions: [ // WorkSessions // required
+ * //     { // WorkSession
+ * //       id: "STRING_VALUE", // required
+ * //       name: "STRING_VALUE", // required
+ * //       labels: { // required
+ * //         "<keys>": "STRING_VALUE",
+ * //       },
+ * //     },
+ * //   ],
  * // };
  *
  * ```

@@ -24,8 +24,10 @@ declare const ResolveActorsCommand_base: {
     getEndpointParameterInstructions(): import("@smithy/types").EndpointParameterInstructions;
 };
 /**
- * 鍵の付随する id（`種類:値`）から、出し手の中のアクターを引く。答えは問いと同じ順で、引けない物（知らない・鍵でない・出し手が違う）は `actor` が無い。
+ * 鍵の付随する id（`種類:値`）から、出し手の中のセッションを引く。答えは問いと同じ順で、引けない物（知らない・鍵でない・出し手が違う）は `actor` が無い。
  * 1 つでも形の違う参照があれば、全体を 400 で断る。
+ *
+ * @deprecated (since 4.1.0) ResolveSessions を使う。5.0.0 で消す
  * @example
  * Use a bare-bones client and the command you need to make an API call.
  * ```javascript

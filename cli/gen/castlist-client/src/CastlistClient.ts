@@ -71,6 +71,15 @@ import type {
   GetRequestIntervalFrameCommandInput,
   GetRequestIntervalFrameCommandOutput,
 } from "./commands/GetRequestIntervalFrameCommand";
+import type { GetSessionCommandInput, GetSessionCommandOutput } from "./commands/GetSessionCommand";
+import type {
+  GetSessionLineageCommandInput,
+  GetSessionLineageCommandOutput,
+} from "./commands/GetSessionLineageCommand";
+import type {
+  GetSessionSettingAtCommandInput,
+  GetSessionSettingAtCommandOutput,
+} from "./commands/GetSessionSettingAtCommand";
 import type { GetTimelineCommandInput, GetTimelineCommandOutput } from "./commands/GetTimelineCommand";
 import type { GetToolUseFrameCommandInput, GetToolUseFrameCommandOutput } from "./commands/GetToolUseFrameCommand";
 import type { ListActorsCommandInput, ListActorsCommandOutput } from "./commands/ListActorsCommand";
@@ -79,6 +88,11 @@ import type {
   ListActorSettingsCommandOutput,
 } from "./commands/ListActorSettingsCommand";
 import type { ListEventsCommandInput, ListEventsCommandOutput } from "./commands/ListEventsCommand";
+import type { ListSessionsCommandInput, ListSessionsCommandOutput } from "./commands/ListSessionsCommand";
+import type {
+  ListSessionSettingsCommandInput,
+  ListSessionSettingsCommandOutput,
+} from "./commands/ListSessionSettingsCommand";
 import type { ListSettingsCommandInput, ListSettingsCommandOutput } from "./commands/ListSettingsCommand";
 import type { ListUsageCommandInput, ListUsageCommandOutput } from "./commands/ListUsageCommand";
 import type { ListWorkCommandInput, ListWorkCommandOutput } from "./commands/ListWorkCommand";
@@ -92,7 +106,9 @@ import type { PutSettingCommandInput, PutSettingCommandOutput } from "./commands
 import type { PutUsageCommandInput, PutUsageCommandOutput } from "./commands/PutUsageCommand";
 import type { PutWorkCommandInput, PutWorkCommandOutput } from "./commands/PutWorkCommand";
 import type { RegisterActorCommandInput, RegisterActorCommandOutput } from "./commands/RegisterActorCommand";
+import type { RegisterSessionCommandInput, RegisterSessionCommandOutput } from "./commands/RegisterSessionCommand";
 import type { ResolveActorsCommandInput, ResolveActorsCommandOutput } from "./commands/ResolveActorsCommand";
+import type { ResolveSessionsCommandInput, ResolveSessionsCommandOutput } from "./commands/ResolveSessionsCommand";
 import {
   type ClientInputEndpointParameters,
   type ClientResolvedEndpointParameters,
@@ -114,11 +130,16 @@ export type ServiceInputTypes =
   | GetHealthCommandInput
   | GetLineageCommandInput
   | GetRequestIntervalFrameCommandInput
+  | GetSessionCommandInput
+  | GetSessionLineageCommandInput
+  | GetSessionSettingAtCommandInput
   | GetTimelineCommandInput
   | GetToolUseFrameCommandInput
   | ListActorSettingsCommandInput
   | ListActorsCommandInput
   | ListEventsCommandInput
+  | ListSessionSettingsCommandInput
+  | ListSessionsCommandInput
   | ListSettingsCommandInput
   | ListUsageCommandInput
   | ListWorkCommandInput
@@ -129,7 +150,9 @@ export type ServiceInputTypes =
   | PutUsageCommandInput
   | PutWorkCommandInput
   | RegisterActorCommandInput
-  | ResolveActorsCommandInput;
+  | RegisterSessionCommandInput
+  | ResolveActorsCommandInput
+  | ResolveSessionsCommandInput;
 
 /**
  * @public
@@ -141,11 +164,16 @@ export type ServiceOutputTypes =
   | GetHealthCommandOutput
   | GetLineageCommandOutput
   | GetRequestIntervalFrameCommandOutput
+  | GetSessionCommandOutput
+  | GetSessionLineageCommandOutput
+  | GetSessionSettingAtCommandOutput
   | GetTimelineCommandOutput
   | GetToolUseFrameCommandOutput
   | ListActorSettingsCommandOutput
   | ListActorsCommandOutput
   | ListEventsCommandOutput
+  | ListSessionSettingsCommandOutput
+  | ListSessionsCommandOutput
   | ListSettingsCommandOutput
   | ListUsageCommandOutput
   | ListWorkCommandOutput
@@ -156,7 +184,9 @@ export type ServiceOutputTypes =
   | PutUsageCommandOutput
   | PutWorkCommandOutput
   | RegisterActorCommandOutput
-  | ResolveActorsCommandOutput;
+  | RegisterSessionCommandOutput
+  | ResolveActorsCommandOutput
+  | ResolveSessionsCommandOutput;
 
 /**
  * @public

@@ -18,6 +18,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 __exportStar(require("./Interfaces"), exports);
 __exportStar(require("./ListActorsPaginator"), exports);
 __exportStar(require("./ListEventsPaginator"), exports);
+__exportStar(require("./ListSessionsPaginator"), exports);
 __exportStar(require("./ListSettingsPaginator"), exports);
 __exportStar(require("./ListUsagePaginator"), exports);
 __exportStar(require("./ListWorkPaginator"), exports);

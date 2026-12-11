@@ -24,10 +24,10 @@ declare const PutUsageCommand_base: {
     getEndpointParameterInstructions(): import("@smithy/types").EndpointParameterInstructions;
 };
 /**
- * アクターのトークンの使用量を 1 行足す（2.1.0 から）。同じ id で同じ本文なら 200（足さない）、同じ id で本文が違えば 409（前の行はそのまま）。
+ * セッションのトークンの使用量を 1 行足す（2.1.0 から）。同じ id で同じ本文なら 200（足さない）、同じ id で本文が違えば 409（前の行はそのまま）。
  * 同じ id かは、`by` を引くより先に見る。
- * - 1 行は、アクター 1 人の、時計の 1 時間（UTC の時）の内の、同じ種類（`model`・`agent`・`speed`・`serviceTier`）の API リクエストのまとめ。
- *   同じアクター・同じ時・同じ種類の行は、2 つ以上在りうる（送り手が、増えた分を新しい id の行で送る）。
+ * - 1 行は、セッション 1 つの、時計の 1 時間（UTC の時）の内の、同じ種類（`model`・`agent`・`speed`・`serviceTier`）の API リクエストのまとめ。
+ *   同じセッション・同じ時・同じ種類の行は、2 つ以上在りうる（送り手が、増えた分を新しい id の行で送る）。
  *   PutSetting の「最新と同じなら足さない」は無い（同じかは、id と本文だけで決める）。
  * - 読む側は、数（`apiRequestCount`・トークンの数・web の検索と取得の回数・`costMicroUsd`・`buckets` の段ごとの数）を足し、
  *   `peakTotalInputTokens` は大きい方を取る。
@@ -122,6 +122,7 @@ declare const PutUsageCommand_base: {
  * //   clockSkew: true || false, // required
  * //   status: Number("int"), // required
  * //   totalInputTokens: Number("long"),
+ * //   sessionId: "STRING_VALUE", // required
  * // };
  *
  * ```

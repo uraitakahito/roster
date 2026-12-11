@@ -34,12 +34,12 @@ export interface AddReviewMarksInput {
     targets?: string[] | undefined;
 }
 /**
- * アクターを指す時の短い形。
+ * セッションを指す時の短い形。
  * @public
  */
 export interface ActorSummary {
     /**
-     * アクターの id（castlist が出す UUID v7 の字。小文字の 16 進）。
+     * セッションの id（castlist が出す UUID v7 の字。小文字の 16 進）。
      * @public
      */
     id: string | undefined;
@@ -49,7 +49,7 @@ export interface ActorSummary {
      */
     name: string | undefined;
     /**
-     * アクターの種類: `ai` か `human`。
+     * セッションの種類: `ai` か `human`。
      * enum にしないのは、smithy-rs（codegen-server 0.1.40）が、答えに要る enum のある操作の要求の例（`@httpRequestTests`）から、
      * 空の字の enum を作って落ちる試験を作るため。wire の形は enum と同じ字。ただし smithy diff は、string から enum への型の替えを
      * 壊す変わり（ERROR。ChangedShapeType）とする（2026-11-24 に確かめた）ので、enum に替えるなら v1.0.0 を出す前にする。
@@ -73,15 +73,22 @@ export interface Sender {
      */
     ref: string | undefined;
     /**
-     * castlist が答えたアクター。castlist の無い artifact-shelf が置いた物には無い。
+     * 古い名（`session` と同じ中身。2.0.0 で消す）。
+     *
+     * @deprecated (since 1.1.0) session を使う
      * @public
      */
     actor?: ActorSummary | undefined;
     /**
-     * castlist が答えた時刻（答えの `asOf`）。`actor` と一緒にだけある。
+     * castlist が答えた時刻（答えの `asOf`）。`session` と一緒にだけある。
      * @public
      */
     resolvedAt?: Date | undefined;
+    /**
+     * castlist が答えたセッション。castlist の無い artifact-shelf が置いた物には無い。
+     * @public
+     */
+    session?: ActorSummary | undefined;
 }
 /**
  * ページの記録の欄（本文は入らない）。
@@ -225,12 +232,16 @@ export interface CreateFileInput {
      */
     createdAt?: Date | undefined;
     /**
-     * 付随する id を出した物（`actorRef` と組。片方だけは 400）。
+     * 古い名（`sessionIssuer` と同じ。2.0.0 で断る）。新しい名と両方あって値が違えば 400。
+     *
+     * @deprecated (since 1.1.0) sessionIssuer を使う
      * @public
      */
     actorIssuer?: string | undefined;
     /**
-     * 付随する id（`種類:値`。`actorIssuer` と組。片方だけは 400）。
+     * 古い名（`sessionRef` と同じ。2.0.0 で断る）。新しい名と両方あって値が違えば 400。
+     *
+     * @deprecated (since 1.1.0) sessionRef を使う
      * @public
      */
     actorRef?: string | undefined;
@@ -244,6 +255,16 @@ export interface CreateFileInput {
      * @public
      */
     body: Uint8Array | undefined;
+    /**
+     * 付随する id を出した物（`sessionRef` と組。片方だけは 400）。
+     * @public
+     */
+    sessionIssuer?: string | undefined;
+    /**
+     * 付随する id（`種類:値`。`sessionIssuer` と組。片方だけは 400）。
+     * @public
+     */
+    sessionRef?: string | undefined;
 }
 /**
  * file の記録の欄（中身は入らない）。
@@ -366,12 +387,16 @@ export interface CreatePageInput {
      */
     createdAt?: Date | undefined;
     /**
-     * 付随する id を出した物（`actorRef` と組。片方だけは 400）。
+     * 古い名（`sessionIssuer` と同じ。2.0.0 で断る）。新しい名と両方あって値が違えば 400。
+     *
+     * @deprecated (since 1.1.0) sessionIssuer を使う
      * @public
      */
     actorIssuer?: string | undefined;
     /**
-     * 付随する id（`種類:値`。`actorIssuer` と組。片方だけは 400）。
+     * 古い名（`sessionRef` と同じ。2.0.0 で断る）。新しい名と両方あって値が違えば 400。
+     *
+     * @deprecated (since 1.1.0) sessionRef を使う
      * @public
      */
     actorRef?: string | undefined;
@@ -380,6 +405,16 @@ export interface CreatePageInput {
      * @public
      */
     body: Uint8Array | undefined;
+    /**
+     * 付随する id を出した物（`sessionRef` と組。片方だけは 400）。
+     * @public
+     */
+    sessionIssuer?: string | undefined;
+    /**
+     * 付随する id（`種類:値`。`sessionIssuer` と組。片方だけは 400）。
+     * @public
+     */
+    sessionRef?: string | undefined;
 }
 /**
  * ページの記録の欄（本文は入らない）。
@@ -577,6 +612,11 @@ export interface GetHealthOutput {
      * @public
      */
     version: string | undefined;
+    /**
+     * 起きてから、送り手の古い名（`actorIssuer`・`actorRef`・絞りの `actor`）で来た要求の数。
+     * @public
+     */
+    legacySenderQueries: number | undefined;
 }
 /**
  * @public
@@ -621,7 +661,7 @@ export interface GetPageFacetsOutput {
      */
     escalated: number | undefined;
     /**
-     * 送り手（castlist のアクター）ごとの数。
+     * 送り手（castlist のセッション）ごとの数。
      * @public
      */
     senders: FacetCount[] | undefined;
@@ -686,7 +726,9 @@ export interface ListFilesInput {
      */
     q?: string | undefined;
     /**
-     * 送り手の castlist のアクターの id。
+     * 古い名（`session` と同じ。2.0.0 で消す）。`session` と両方あって値が違えば 400。
+     *
+     * @deprecated (since 1.1.0) session を使う
      * @public
      */
     actor?: string | undefined;
@@ -705,6 +747,11 @@ export interface ListFilesInput {
      * @public
      */
     nextToken?: string | undefined;
+    /**
+     * 送り手の castlist のセッションの id。
+     * @public
+     */
+    session?: string | undefined;
 }
 /**
  * 一覧の file の記録（中身と url は入らない）。
@@ -838,7 +885,9 @@ export interface ListPagesInput {
      */
     verdict?: string | undefined;
     /**
-     * 送り手の castlist のアクターの id。
+     * 古い名（`session` と同じ。2.0.0 で消す）。`session` と両方あって値が違えば 400。
+     *
+     * @deprecated (since 1.1.0) session を使う
      * @public
      */
     actor?: string | undefined;
@@ -857,6 +906,11 @@ export interface ListPagesInput {
      * @public
      */
     nextToken?: string | undefined;
+    /**
+     * 送り手の castlist のセッションの id。
+     * @public
+     */
+    session?: string | undefined;
 }
 /**
  * 一覧のページの記録（本文と url は入らない）。

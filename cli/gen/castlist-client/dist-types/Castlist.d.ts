@@ -6,11 +6,16 @@ import { type GetGraphCommandInput, type GetGraphCommandOutput } from "./command
 import { type GetHealthCommandInput, type GetHealthCommandOutput } from "./commands/GetHealthCommand";
 import { type GetLineageCommandInput, type GetLineageCommandOutput } from "./commands/GetLineageCommand";
 import { type GetRequestIntervalFrameCommandInput, type GetRequestIntervalFrameCommandOutput } from "./commands/GetRequestIntervalFrameCommand";
+import { type GetSessionCommandInput, type GetSessionCommandOutput } from "./commands/GetSessionCommand";
+import { type GetSessionLineageCommandInput, type GetSessionLineageCommandOutput } from "./commands/GetSessionLineageCommand";
+import { type GetSessionSettingAtCommandInput, type GetSessionSettingAtCommandOutput } from "./commands/GetSessionSettingAtCommand";
 import { type GetTimelineCommandInput, type GetTimelineCommandOutput } from "./commands/GetTimelineCommand";
 import { type GetToolUseFrameCommandInput, type GetToolUseFrameCommandOutput } from "./commands/GetToolUseFrameCommand";
 import { type ListActorsCommandInput, type ListActorsCommandOutput } from "./commands/ListActorsCommand";
 import { type ListActorSettingsCommandInput, type ListActorSettingsCommandOutput } from "./commands/ListActorSettingsCommand";
 import { type ListEventsCommandInput, type ListEventsCommandOutput } from "./commands/ListEventsCommand";
+import { type ListSessionsCommandInput, type ListSessionsCommandOutput } from "./commands/ListSessionsCommand";
+import { type ListSessionSettingsCommandInput, type ListSessionSettingsCommandOutput } from "./commands/ListSessionSettingsCommand";
 import { type ListSettingsCommandInput, type ListSettingsCommandOutput } from "./commands/ListSettingsCommand";
 import { type ListUsageCommandInput, type ListUsageCommandOutput } from "./commands/ListUsageCommand";
 import { type ListWorkCommandInput, type ListWorkCommandOutput } from "./commands/ListWorkCommand";
@@ -21,7 +26,9 @@ import { type PutSettingCommandInput, type PutSettingCommandOutput } from "./com
 import { type PutUsageCommandInput, type PutUsageCommandOutput } from "./commands/PutUsageCommand";
 import { type PutWorkCommandInput, type PutWorkCommandOutput } from "./commands/PutWorkCommand";
 import { type RegisterActorCommandInput, type RegisterActorCommandOutput } from "./commands/RegisterActorCommand";
+import { type RegisterSessionCommandInput, type RegisterSessionCommandOutput } from "./commands/RegisterSessionCommand";
 import { type ResolveActorsCommandInput, type ResolveActorsCommandOutput } from "./commands/ResolveActorsCommand";
+import { type ResolveSessionsCommandInput, type ResolveSessionsCommandOutput } from "./commands/ResolveSessionsCommand";
 /**
  * @public
  */
@@ -68,6 +75,24 @@ export interface Castlist {
     getRequestIntervalFrame(args: GetRequestIntervalFrameCommandInput, cb: (err: any, data?: GetRequestIntervalFrameCommandOutput) => void): void;
     getRequestIntervalFrame(args: GetRequestIntervalFrameCommandInput, options: CastlistRequestOptions, cb: (err: any, data?: GetRequestIntervalFrameCommandOutput) => void): void;
     /**
+     * @see {@link GetSessionCommand}
+     */
+    getSession(args: GetSessionCommandInput, options?: CastlistRequestOptions): Promise<GetSessionCommandOutput>;
+    getSession(args: GetSessionCommandInput, cb: (err: any, data?: GetSessionCommandOutput) => void): void;
+    getSession(args: GetSessionCommandInput, options: CastlistRequestOptions, cb: (err: any, data?: GetSessionCommandOutput) => void): void;
+    /**
+     * @see {@link GetSessionLineageCommand}
+     */
+    getSessionLineage(args: GetSessionLineageCommandInput, options?: CastlistRequestOptions): Promise<GetSessionLineageCommandOutput>;
+    getSessionLineage(args: GetSessionLineageCommandInput, cb: (err: any, data?: GetSessionLineageCommandOutput) => void): void;
+    getSessionLineage(args: GetSessionLineageCommandInput, options: CastlistRequestOptions, cb: (err: any, data?: GetSessionLineageCommandOutput) => void): void;
+    /**
+     * @see {@link GetSessionSettingAtCommand}
+     */
+    getSessionSettingAt(args: GetSessionSettingAtCommandInput, options?: CastlistRequestOptions): Promise<GetSessionSettingAtCommandOutput>;
+    getSessionSettingAt(args: GetSessionSettingAtCommandInput, cb: (err: any, data?: GetSessionSettingAtCommandOutput) => void): void;
+    getSessionSettingAt(args: GetSessionSettingAtCommandInput, options: CastlistRequestOptions, cb: (err: any, data?: GetSessionSettingAtCommandOutput) => void): void;
+    /**
      * @see {@link GetTimelineCommand}
      */
     getTimeline(): Promise<GetTimelineCommandOutput>;
@@ -100,6 +125,19 @@ export interface Castlist {
     listEvents(args: ListEventsCommandInput, options?: CastlistRequestOptions): Promise<ListEventsCommandOutput>;
     listEvents(args: ListEventsCommandInput, cb: (err: any, data?: ListEventsCommandOutput) => void): void;
     listEvents(args: ListEventsCommandInput, options: CastlistRequestOptions, cb: (err: any, data?: ListEventsCommandOutput) => void): void;
+    /**
+     * @see {@link ListSessionsCommand}
+     */
+    listSessions(): Promise<ListSessionsCommandOutput>;
+    listSessions(args: ListSessionsCommandInput, options?: CastlistRequestOptions): Promise<ListSessionsCommandOutput>;
+    listSessions(args: ListSessionsCommandInput, cb: (err: any, data?: ListSessionsCommandOutput) => void): void;
+    listSessions(args: ListSessionsCommandInput, options: CastlistRequestOptions, cb: (err: any, data?: ListSessionsCommandOutput) => void): void;
+    /**
+     * @see {@link ListSessionSettingsCommand}
+     */
+    listSessionSettings(args: ListSessionSettingsCommandInput, options?: CastlistRequestOptions): Promise<ListSessionSettingsCommandOutput>;
+    listSessionSettings(args: ListSessionSettingsCommandInput, cb: (err: any, data?: ListSessionSettingsCommandOutput) => void): void;
+    listSessionSettings(args: ListSessionSettingsCommandInput, options: CastlistRequestOptions, cb: (err: any, data?: ListSessionSettingsCommandOutput) => void): void;
     /**
      * @see {@link ListSettingsCommand}
      */
@@ -162,11 +200,23 @@ export interface Castlist {
     registerActor(args: RegisterActorCommandInput, cb: (err: any, data?: RegisterActorCommandOutput) => void): void;
     registerActor(args: RegisterActorCommandInput, options: CastlistRequestOptions, cb: (err: any, data?: RegisterActorCommandOutput) => void): void;
     /**
+     * @see {@link RegisterSessionCommand}
+     */
+    registerSession(args: RegisterSessionCommandInput, options?: CastlistRequestOptions): Promise<RegisterSessionCommandOutput>;
+    registerSession(args: RegisterSessionCommandInput, cb: (err: any, data?: RegisterSessionCommandOutput) => void): void;
+    registerSession(args: RegisterSessionCommandInput, options: CastlistRequestOptions, cb: (err: any, data?: RegisterSessionCommandOutput) => void): void;
+    /**
      * @see {@link ResolveActorsCommand}
      */
     resolveActors(args: ResolveActorsCommandInput, options?: CastlistRequestOptions): Promise<ResolveActorsCommandOutput>;
     resolveActors(args: ResolveActorsCommandInput, cb: (err: any, data?: ResolveActorsCommandOutput) => void): void;
     resolveActors(args: ResolveActorsCommandInput, options: CastlistRequestOptions, cb: (err: any, data?: ResolveActorsCommandOutput) => void): void;
+    /**
+     * @see {@link ResolveSessionsCommand}
+     */
+    resolveSessions(args: ResolveSessionsCommandInput, options?: CastlistRequestOptions): Promise<ResolveSessionsCommandOutput>;
+    resolveSessions(args: ResolveSessionsCommandInput, cb: (err: any, data?: ResolveSessionsCommandOutput) => void): void;
+    resolveSessions(args: ResolveSessionsCommandInput, options: CastlistRequestOptions, cb: (err: any, data?: ResolveSessionsCommandOutput) => void): void;
     /**
      * @see {@link ListActorsCommand}
      * @param args - command input.
@@ -181,6 +231,13 @@ export interface Castlist {
      * @returns AsyncIterable of {@link ListEventsCommandOutput}.
      */
     paginateListEvents(args?: ListEventsCommandInput, paginationConfig?: Omit<PaginationConfiguration, "client">): Paginator<ListEventsCommandOutput>;
+    /**
+     * @see {@link ListSessionsCommand}
+     * @param args - command input.
+     * @param paginationConfig - optional pagination config.
+     * @returns AsyncIterable of {@link ListSessionsCommandOutput}.
+     */
+    paginateListSessions(args?: ListSessionsCommandInput, paginationConfig?: Omit<PaginationConfiguration, "client">): Paginator<ListSessionsCommandOutput>;
     /**
      * @see {@link ListSettingsCommand}
      * @param args - command input.

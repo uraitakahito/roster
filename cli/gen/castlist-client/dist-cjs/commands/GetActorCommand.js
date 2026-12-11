@@ -4,8 +4,10 @@ exports.GetActorCommand = void 0;
 const commandBuilder_1 = require("../commandBuilder");
 const schemas_0_1 = require("../schemas/schemas_0");
 /**
- * 1 つのアクターの全部（ラベル・付随する id・出来事・model と effort・線・今の状態）。1 つの読む transaction の中で、揃った写しを読む。
+ * 1 つのセッションの全部（ラベル・付随する id・出来事・model と effort・線・今の状態）。1 つの読む transaction の中で、揃った写しを読む。
  * ラベルは map（JSON の鍵の順は決まらない。並べる時は client の側で）、ほかの並びは受けた順（seq）。`currentBindings` は種類ごとの最新を種類の順に、`currentSettings` は最新の 1 つ（無ければ無い）。
+ *
+ * @deprecated (since 4.1.0) GetSession を使う。5.0.0 で消す
  * @example
  * Use a bare-bones client and the command you need to make an API call.
  * ```javascript
@@ -59,6 +61,7 @@ const schemas_0_1 = require("../schemas/schemas_0");
  * //       sentAt: new Date("TIMESTAMP"), // required
  * //       receivedAt: new Date("TIMESTAMP"), // required
  * //       clockSkew: true || false, // required
+ * //       sessionId: "STRING_VALUE", // required
  * //     },
  * //   ],
  * //   settings: [ // Settings // required
@@ -71,6 +74,7 @@ const schemas_0_1 = require("../schemas/schemas_0");
  * //       sentAt: new Date("TIMESTAMP"), // required
  * //       receivedAt: new Date("TIMESTAMP"), // required
  * //       clockSkew: true || false, // required
+ * //       sessionId: "STRING_VALUE", // required
  * //     },
  * //   ],
  * //   currentSettings: {
@@ -82,6 +86,7 @@ const schemas_0_1 = require("../schemas/schemas_0");
  * //     sentAt: new Date("TIMESTAMP"), // required
  * //     receivedAt: new Date("TIMESTAMP"), // required
  * //     clockSkew: true || false, // required
+ * //     sessionId: "STRING_VALUE", // required
  * //   },
  * //   linksIn: [ // Links // required
  * //     { // Link

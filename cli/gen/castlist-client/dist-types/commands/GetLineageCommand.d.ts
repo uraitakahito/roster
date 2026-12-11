@@ -27,6 +27,8 @@ declare const GetLineageCommand_base: {
  * 起こした・継いだ線を上り下りする。上りは人で止める（人は含む。起点が人なら上らない）。
  * 既定の深さは上 20 段・下 1 段で、`depth` を付ければ両方にそれを使う。`type` は上りと下りの両方の線を絞る。
  * `nodes` は一覧の形を初めの登場の順（同じなら受けた順）に、`edges` は線を受けた順に、重ならずに返す。
+ *
+ * @deprecated (since 4.1.0) GetSessionLineage を使う。5.0.0 で消す
  * @example
  * Use a bare-bones client and the command you need to make an API call.
  * ```javascript

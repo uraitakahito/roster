@@ -24,8 +24,8 @@ export interface PutLinkCommandOutput extends PutLinkOutput, __MetadataBearer {}
 
 /**
  * 線を足す。id は送り手が決める。同じ id の扱いは PutEvent と同じ（同じ本文は 200・違えば 409・`from` と `to` を引くより先に見る）。
- * `from` と `to` は出し手の中の鍵の付随する id で引き、引けなければ 400。同じアクターを指せば 400。
- * 起こされる（`launched` の `to` になる）のは、1 つのアクターに 1 度だけ（2 度目は別の id でも 409）。
+ * `from` と `to` は出し手の中の鍵の付随する id で引き、引けなければ 400。同じセッションを指せば 400。
+ * 起こされる（`launched` の `to` になる）のは、1 つのセッションに 1 度だけ（2 度目は別の id でも 409）。
  * @example
  * Use a bare-bones client and the command you need to make an API call.
  * ```javascript
