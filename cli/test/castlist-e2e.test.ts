@@ -80,9 +80,9 @@ describe.skipIf(CASTLIST === '')('cli と castlist のつなぎ', () => {
 
     // find: この project のラベルで、Product Manager と TPM メンバーが引ける（今の道の形の --json）。
     const [text = ''] = await castlistFind(s.tpm, { label: [`tpm.project:${s.w.project}`], json: true });
-    const found = JSON.parse(text) as { as_of: string, actors: { id: string, name: string, kind: string, present: boolean }[], next: unknown };
-    expect(found.actors.map(a => [a.name, a.kind]).sort()).toEqual([[name, 'ai'], ['product-manager.1', 'human']].sort());
-    expect(found.actors.find(a => a.id === id)?.present).toBe(true);
+    const found = JSON.parse(text) as { as_of: string, sessions: { id: string, name: string, kind: string, present: boolean }[], next: unknown };
+    expect(found.sessions.map(a => [a.name, a.kind]).sort()).toEqual([[name, 'ai'], ['product-manager.1', 'human']].sort());
+    expect(found.sessions.find(a => a.id === id)?.present).toBe(true);
 
     // show: 名でも引け、今の状態・最新の model と effort・鍵・Product Manager からの線を出す。
     const shown = (await castlistShow(s.tpm, name, {})).join('\n');
@@ -93,12 +93,12 @@ describe.skipIf(CASTLIST === '')('cli と castlist のつなぎ', () => {
     expect(shown).toContain(`product-manager.1 → ${name}（launched`);
 
     // events と settings: 登場の出来事、頼んだ物と見た物の 2 行、頼んだ物と違う見た物（mismatch）。
-    const [events = ''] = await castlistEvents(s.tpm, { actor: id, json: true });
+    const [events = ''] = await castlistEvents(s.tpm, { session: id, json: true });
     expect((JSON.parse(events) as { events: { type: string }[] }).events.map(e => e.type)).toEqual(['entered']);
-    const settings = await castlistSettings(s.tpm, { actor: name });
+    const settings = await castlistSettings(s.tpm, { session: name });
     expect(settings.slice(1).map(l => l.split('  ')[2])).toEqual(['claude-opus-5-5・medium（requested）', 'claude-sonnet-5・high（observed）']);
     const [mismatch = ''] = await castlistSettings(s.tpm, { mismatch: true, json: true });
-    expect((JSON.parse(mismatch) as { settings: { actor_id: string, model: string }[] }).settings.filter(r => r.actor_id === id).map(r => r.model)).toEqual(['claude-sonnet-5']);
+    expect((JSON.parse(mismatch) as { settings: { session_id: string, model: string }[] }).settings.filter(r => r.session_id === id).map(r => r.model)).toEqual(['claude-sonnet-5']);
 
     // session の終わりで、停止（exited）になる。
     await sessionEnd(ctx, JSON.stringify({ hook_event_name: 'SessionEnd', session_id: sid, reason: 'other', transcript_path: '/nonexistent/transcript.jsonl' }));
@@ -118,7 +118,7 @@ describe.skipIf(CASTLIST === '' || PAGES === '')('cli と castlist と pagetray 
     const s = setup();
     const sid = randomUUID();
     const { ctx, id, name } = await enter(s, sid);
-    const sender = { issuer: castlistIssuer(s.w.tpm.state.dir), ref: `claude.session:${sid}`, actor: { id, name, kind: 'ai' } };
+    const sender = { issuer: castlistIssuer(s.w.tpm.state.dir), ref: `claude.session:${sid}`, session: { id, name, kind: 'ai' } };
     const html = join(s.dir, 'src.html');
     writeFileSync(html, '<title>送り手のある結果</title><p>つなぎの試験</p>');
     const url = (await pagePut(ctx, html, { kind: 'result', key: 'K-E2E' }))[1]?.replace('URL: ', '') ?? '';

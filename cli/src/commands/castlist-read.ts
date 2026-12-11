@@ -1,7 +1,7 @@
-// roster castlist find・show・lineage・events・settings: castlist の監査の検索（castlist の Smithy の定義 cli/gen/model/castlist/castlist.smithy の ListActors などの操作）を読むだけの命令。
+// roster castlist find・show・lineage・events・settings: castlist の監査の検索（castlist の Smithy の定義 cli/gen/model/castlist/castlist.smithy の ListSessions などの操作）を読むだけの命令。
 // 送るのは GET だけで、castlist にも状態の folder にも書かない（Auditor が打つ物）。旗は castlist の引数の名にそのまま写し、値は確かめない（断るのは castlist）。
 // castlist-query.ts が新しい API の操作と引数に直して聞き（断る値は、そこで前の API と同じ訳で断る）、答えを前の API の形に直す。
-// 答えは 1 件 1 行の字にし、セッションには相関図の盤の URL（<callboard>/graph/network?actor=<id>）を添える。--json は、前の API の形に直した castlist の答えを出す。
+// 答えは 1 件 1 行の字にし、セッションには相関図の盤の URL（<callboard>/graph/network?session=<id>）を添える。--json は、前の API の形に直した castlist の答えを出す。
 // castlist が断った（400・404）ら訳をそのまま、止まっていれば「castlist に聞けない」の 1 行で止まる。
 // castlist には名で引く道が無いので、名（t-23zs-swe.1 など）は、この project の roster が登録して控えた物（状態の folder の sessions/）から id にする。
 import { callboardUrl, castlistUrl } from '../castlist.ts';
@@ -15,7 +15,7 @@ export interface JsonOption {
   json?: boolean
 }
 
-/** `roster castlist find` の旗（ListActors の引数）。 */
+/** `roster castlist find` の旗（ListSessions の引数）。 */
 export interface FindOptions extends JsonOption {
   label?: string[]
   binding?: string
@@ -44,7 +44,7 @@ export interface LineageOptions extends JsonOption {
 /** `roster castlist events` の旗（ListEvents の引数）。 */
 export interface EventsOptions extends JsonOption {
   type?: string[]
-  actor?: string
+  session?: string
   from?: string
   to?: string
   reason?: string
@@ -54,9 +54,9 @@ export interface EventsOptions extends JsonOption {
   after?: string
 }
 
-/** `roster castlist settings` の旗。actor があれば ListActorSettings（at があれば GetActorSettingAt）、無ければ ListSettings の引数。 */
+/** `roster castlist settings` の旗。session があれば ListSessionSettings（at があれば GetSessionSettingAt）、無ければ ListSettings の引数。 */
 export interface SettingsOptions extends JsonOption {
-  actor?: string
+  session?: string
   at?: string
   model?: string
   effort?: string
@@ -69,8 +69,8 @@ export interface SettingsOptions extends JsonOption {
   after?: string
 }
 
-/** セッションの一覧の 1 行（ListActors の actors[] と、線の nodes[]。読む欄だけ）。 */
-export interface ActorItem {
+/** セッションの一覧の 1 行（ListSessions の sessions[] と、線の nodes[]。読む欄だけ）。 */
+export interface SessionItem {
   id: string
   name: string
   kind: string
@@ -93,25 +93,25 @@ interface Edge {
 
 /** 出来事の行（ListEvents）。 */
 interface EventRow {
-  actor_id: string
-  actor_name: string
+  session_id: string
+  session_name: string
   type: string
   detail: unknown
   received_at: string
 }
 
-/** model と effort の行（ListSettings と ListActorSettings）。 */
+/** model と effort の行（ListSettings と ListSessionSettings）。 */
 interface SettingRow {
-  actor_id: string
-  actor_name: string
+  session_id: string
+  session_name: string
   model: string
   effort: string
   source: string
   received_at: string
 }
 
-/** 1 つのセッション（GetActor。読む欄だけ）。 */
-interface ActorDetail {
+/** 1 つのセッション（GetSession。読む欄だけ）。 */
+interface SessionDetail {
   id: string
   name: string
   kind: string
@@ -148,17 +148,17 @@ function must<T>(answer: Answer<T>): { body: T, text: string } {
 }
 
 /**
- * セッションの盤の URL（相関図の `?actor=<id>`）。画面は callboard にある（`board` は callboardUrl の値。castlist は 2.0.0 から画面を持たない）。
- * 期間は付けない（盤が、そのセッションの登場から退場で窓を決める）。前のプロフィールの URL（`/actors/<id>`）は、callboard 5.0.0 から盤へ 308 で送られる。
+ * セッションの盤の URL（相関図の `?session=<id>`）。画面は callboard にある（`board` は callboardUrl の値。castlist は 2.0.0 から画面を持たない）。
+ * 期間は付けない（盤が、そのセッションの登場から退場で窓を決める）。callboard 5.1.0 から引数は session（前の引数 actor は 308 で送られる）。
  */
-export const actorUrl = (board: string, id: string): string => `${board}/graph/network?actor=${encodeURIComponent(id)}`;
+export const sessionUrl = (board: string, id: string): string => `${board}/graph/network?session=${encodeURIComponent(id)}`;
 
 const flag = (on: boolean | undefined): string | undefined => on === true ? 'true' : undefined;
 const many = (name: string, values: string[] | undefined): Params => (values ?? []).map(v => [name, v]);
 const or = (value: string | null | undefined): string => value ?? '-';
 
 /** 名（この project の roster が控えた物）なら id にし、ほかはそのまま id とみなす。 */
-function actorId(ctx: Context, nameOrId: string): string {
+function sessionId(ctx: Context, nameOrId: string): string {
   for (const file of ctx.state.list('sessions')) {
     const record = ctx.state.read<SessionRecord>(`sessions/${file}.jsonc`);
     if (record?.name === nameOrId) return record.id;
@@ -173,10 +173,10 @@ const more = (next: unknown): string[] => typeof next === 'string' && next !== '
 const head = (what: string, n: number, asOf: unknown): string => n === 0 ? `当たる${what}は無い（castlist の時刻 ${String(asOf)}）` : `${what} ${n}（castlist の時刻 ${String(asOf)}）`;
 
 /** セッション 1 行: 名・種類・状態（稼働中・停止。callboard の画面と同じ字）・登場と退場・最新の model と effort・ラベル・盤の URL。 */
-function actorLine(board: string, a: ActorItem): string {
+function sessionLine(board: string, a: SessionItem): string {
   const exited = a.last_exited_at === null ? '-' : `${a.last_exited_at}（${or(a.last_exit_type)}）`;
   const labels = Object.entries(a.labels ?? {}).map(([k, v]) => `${k}=${v}`).join('・') || '-';
-  return [a.name, a.kind, a.present ? '稼働中' : '停止', `登場 ${or(a.first_entered_at)}`, `退場 ${exited}`, `${or(a.model)}・${or(a.effort)}`, labels, actorUrl(board, a.id)].join('  ');
+  return [a.name, a.kind, a.present ? '稼働中' : '停止', `登場 ${or(a.first_entered_at)}`, `退場 ${exited}`, `${or(a.model)}・${or(a.effort)}`, labels, sessionUrl(board, a.id)].join('  ');
 }
 
 /** 線 1 本の行（名は点から引く）。 */
@@ -184,12 +184,12 @@ function edgeLine(names: Map<string, string>, e: Edge): string {
   return `- ${names.get(e.from) ?? e.from} → ${names.get(e.to) ?? e.to}（${e.type}・受けた ${e.received_at}）`;
 }
 
-const settingLine = (board: string, s: SettingRow): string => [s.received_at, s.actor_name, `${s.model}・${s.effort}（${s.source}）`, actorUrl(board, s.actor_id)].join('  ');
+const settingLine = (board: string, s: SettingRow): string => [s.received_at, s.session_name, `${s.model}・${s.effort}（${s.source}）`, sessionUrl(board, s.session_id)].join('  ');
 
-/** `roster castlist find`: セッションを探す（ListActors）。 */
+/** `roster castlist find`: セッションを探す（ListSessions）。 */
 export async function castlistFind(ctx: Context, options: FindOptions): Promise<string[]> {
   const url = requireUrl(ctx);
-  const { body, text } = must(await ask<{ as_of: string, actors: ActorItem[], next: unknown }>(ctx, url, { op: 'ListActors', params: [
+  const { body, text } = must(await ask<{ as_of: string, sessions: SessionItem[], next: unknown }>(ctx, url, { op: 'ListSessions', params: [
     ...many('label', options.label),
     ['binding', options.binding],
     ['at', options.at],
@@ -198,7 +198,7 @@ export async function castlistFind(ctx: Context, options: FindOptions): Promise<
     ['active', options.active],
     ['model', options.model],
     ['effort', options.effort],
-    ['launched_by', options.launchedBy === undefined ? undefined : actorId(ctx, options.launchedBy)],
+    ['launched_by', options.launchedBy === undefined ? undefined : sessionId(ctx, options.launchedBy)],
     ['skewed', flag(options.skewed)],
     ['kind', options.kind],
     ['sort', options.sort],
@@ -207,20 +207,20 @@ export async function castlistFind(ctx: Context, options: FindOptions): Promise<
     ['after', options.after],
   ] }));
   if (options.json === true) return [text];
-  return [head('セッション', body.actors.length, body.as_of), ...body.actors.map(a => actorLine(callboardUrl(ctx), a)), ...more(body.next)];
+  return [head('セッション', body.sessions.length, body.as_of), ...body.sessions.map(a => sessionLine(callboardUrl(ctx), a)), ...more(body.next)];
 }
 
-/** `roster castlist show`: 1 つのセッション（GetActor）と、線の要約（GetLineage。上は人まで・下は 1 段）。 */
+/** `roster castlist show`: 1 つのセッション（GetSession）と、線の要約（GetSessionLineage。上は人まで・下は 1 段）。 */
 export async function castlistShow(ctx: Context, target: string, options: JsonOption): Promise<string[]> {
   const url = requireUrl(ctx);
-  const id = actorId(ctx, target);
-  const answer = await ask<ActorDetail>(ctx, url, { op: 'GetActor', id });
+  const id = sessionId(ctx, target);
+  const answer = await ask<SessionDetail>(ctx, url, { op: 'GetSession', id });
   if (answer.kind === 'failed' && !answer.down) {
     throw new TpmError(`${answer.reason}（${target}）。名で引けるのは、この project の roster が登録して控えたセッション（状態の folder の sessions/）だけ（castlist には名で引く道が無い）。id は roster castlist find で探す`);
   }
   const { body: a, text } = must(answer);
   if (options.json === true) return [text];
-  const { body: lineage } = must(await ask<{ nodes: ActorItem[], edges: Edge[] }>(ctx, url, { op: 'GetLineage', id }));
+  const { body: lineage } = must(await ask<{ nodes: SessionItem[], edges: Edge[] }>(ctx, url, { op: 'GetSessionLineage', id }));
   const names = new Map(lineage.nodes.map(n => [n.id, n.name]));
   const s = a.state;
   const now = s.present
@@ -228,7 +228,7 @@ export async function castlistShow(ctx: Context, target: string, options: JsonOp
     : `停止（${s.presence ?? 'まだ登場が無い'}・登場 ${or(s.entered_at)}・最後の退場 ${or(s.exited_at)}）`;
   const c = a.current_settings;
   return [
-    `${a.name}（${a.kind}・issuer ${a.issuer}）  ${actorUrl(callboardUrl(ctx), a.id)}`,
+    `${a.name}（${a.kind}・issuer ${a.issuer}）  ${sessionUrl(callboardUrl(ctx), a.id)}`,
     `id: ${a.id}`,
     `今: ${now}`,
     `model と effort: ${c === null ? 'まだ無い' : `${c.model}・${c.effort}（${c.source}・受けた ${c.received_at}）`}`,
@@ -239,11 +239,11 @@ export async function castlistShow(ctx: Context, target: string, options: JsonOp
   ];
 }
 
-/** `roster castlist lineage`: 誰が起こしたか・誰を起こしたか（GetLineage）。 */
+/** `roster castlist lineage`: 誰が起こしたか・誰を起こしたか（GetSessionLineage）。 */
 export async function castlistLineage(ctx: Context, target: string, options: LineageOptions): Promise<string[]> {
   const url = requireUrl(ctx);
-  const id = actorId(ctx, target);
-  const { body, text } = must(await ask<{ as_of: string, nodes: ActorItem[], edges: Edge[] }>(ctx, url, { op: 'GetLineage', id, params: [
+  const id = sessionId(ctx, target);
+  const { body, text } = must(await ask<{ as_of: string, nodes: SessionItem[], edges: Edge[] }>(ctx, url, { op: 'GetSessionLineage', id, params: [
     ['direction', options.direction],
     ['depth', options.depth],
     ['type', options.type],
@@ -253,7 +253,7 @@ export async function castlistLineage(ctx: Context, target: string, options: Lin
   return [
     `${names.get(id) ?? id} の線（castlist の時刻 ${body.as_of}）`,
     '点:',
-    ...body.nodes.map(n => `- ${n.name}（${n.kind}）  ${actorUrl(callboardUrl(ctx), n.id)}`),
+    ...body.nodes.map(n => `- ${n.name}（${n.kind}）  ${sessionUrl(callboardUrl(ctx), n.id)}`),
     body.edges.length === 0 ? '線: 無い' : '線:',
     ...body.edges.map(e => edgeLine(names, e)),
   ];
@@ -264,7 +264,7 @@ export async function castlistEvents(ctx: Context, options: EventsOptions): Prom
   const url = requireUrl(ctx);
   const { body, text } = must(await ask<{ as_of: string, events: EventRow[], next: unknown }>(ctx, url, { op: 'ListEvents', params: [
     ...many('type', options.type),
-    ['actor', options.actor === undefined ? undefined : actorId(ctx, options.actor)],
+    ['session', options.session === undefined ? undefined : sessionId(ctx, options.session)],
     ['from', options.from],
     ['to', options.to],
     ['reason', options.reason],
@@ -276,13 +276,13 @@ export async function castlistEvents(ctx: Context, options: EventsOptions): Prom
   if (options.json === true) return [text];
   return [
     head('出来事', body.events.length, body.as_of),
-    ...body.events.map(e => [e.received_at, e.actor_name, e.type, JSON.stringify(e.detail), actorUrl(callboardUrl(ctx), e.actor_id)].join('  ')),
+    ...body.events.map(e => [e.received_at, e.session_name, e.type, JSON.stringify(e.detail), sessionUrl(callboardUrl(ctx), e.session_id)].join('  ')),
     ...more(body.next),
   ];
 }
 
 /**
- * `roster castlist settings`: model と effort の行。--actor があれば、そのセッションの行（ListActorSettings。--at なら GetActorSettingAt で、その時に効いていた 1 行）、
+ * `roster castlist settings`: model と effort の行。--session があれば、そのセッションの行（ListSessionSettings。--at なら GetSessionSettingAt で、その時に効いていた 1 行）、
  * 無ければセッションをまたいで（ListSettings）。どちらにも、ほかの旗をそのまま送る（受けない引数は castlist が断る）。
  */
 export async function castlistSettings(ctx: Context, options: SettingsOptions): Promise<string[]> {
@@ -299,9 +299,9 @@ export async function castlistSettings(ctx: Context, options: SettingsOptions): 
     ['limit', options.limit],
     ['after', options.after],
   ];
-  if (options.actor !== undefined) {
-    const id = actorId(ctx, options.actor);
-    const { body, text } = must(await ask<{ as_of: string, setting?: SettingRow | null, settings?: SettingRow[] }>(ctx, url, { op: 'ListActorSettings', id, params }));
+  if (options.session !== undefined) {
+    const id = sessionId(ctx, options.session);
+    const { body, text } = must(await ask<{ as_of: string, setting?: SettingRow | null, settings?: SettingRow[] }>(ctx, url, { op: 'ListSessionSettings', id, params }));
     if (options.json === true) return [text];
     if (body.settings !== undefined) return [head('model と effort の行', body.settings.length, body.as_of), ...body.settings.map(s => settingLine(callboardUrl(ctx), s))];
     return body.setting === null || body.setting === undefined ? [`その時（${options.at ?? ''}）の model と effort は、まだ無い（castlist の時刻 ${body.as_of}）`] : [settingLine(callboardUrl(ctx), body.setting)];
@@ -315,8 +315,8 @@ export async function castlistSettings(ctx: Context, options: SettingsOptions): 
  * 時刻 at に、メンバー seat（課題のメンバーは課題の Key、TPM メンバーは tpm）を務めていたセッション（roster incident timeline のセッションの欄）。
  * この project のラベル（tpm.project と、tpm.key か tpm.role=tpm）で、居た間がその時刻に掛かる者を聞く。
  */
-export async function seatActorsAt(ctx: Context, url: string, seat: string, at: string): Promise<Answer<{ actors: ActorItem[] }>> {
-  return await ask(ctx, url, { op: 'ListActors', params: [
+export async function seatSessionsAt(ctx: Context, url: string, seat: string, at: string): Promise<Answer<{ sessions: SessionItem[] }>> {
+  return await ask(ctx, url, { op: 'ListSessions', params: [
     ['label', `tpm.project:${ctx.project}`],
     ['label', seat === 'tpm' ? 'tpm.role:tpm' : `tpm.key:${seat}`],
     ['active_from', at],

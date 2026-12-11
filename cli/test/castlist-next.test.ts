@@ -25,7 +25,7 @@ import { PROCESS_TIMEOUT } from './limits.ts';
 vi.setConfig({ testTimeout: PROCESS_TIMEOUT });
 
 const SID = 'bbbbbbbb-0000-4000-8000-000000000001';
-const ACTOR = '019abcde-0000-7000-8000-000000000001';
+const SESSION = '019abcde-0000-7000-8000-000000000001';
 /** world の時計の時刻。 */
 const NOW = Date.parse('2026-11-20T12:00:00.000Z');
 
@@ -35,11 +35,11 @@ const fakeHandler = (answer: (seen: Seen) => Answer | undefined = () => undefine
 /** 決まりの形の成功（登録は 201 でセッションを返し、足す 3 つは 201 で足した行を返す）。 */
 function success(seen: Seen): Answer {
   const at = { sentAt: '2026-11-20T12:00:00Z', receivedAt: '2026-11-20T12:00:00.001Z', clockSkew: false };
-  if (seen.method === 'POST' && seen.path === '/api/actors') return { status: 201, body: { actor: { id: ACTOR, name: `${String(seen.body?.namePrefix)}.1`, kind: seen.body?.kind }, created: true } };
+  if (seen.method === 'POST' && seen.path === '/api/sessions') return { status: 201, body: { session: { id: SESSION, name: `${String(seen.body?.namePrefix)}.1`, kind: seen.body?.kind }, created: true } };
   const id = decodeURIComponent(seen.path.split('/').at(-1) ?? '');
-  if (seen.path.startsWith('/api/events/')) return { status: 201, body: { id, actorId: ACTOR, type: seen.body?.type, detail: seen.body?.detail ?? {}, ...at } };
-  if (seen.path.startsWith('/api/links/')) return { status: 201, body: { id, type: seen.body?.type, from: ACTOR, to: ACTOR, ...at } };
-  if (seen.path.startsWith('/api/settings/')) return { status: 201, body: { id, actorId: ACTOR, model: seen.body?.model, effort: seen.body?.effort, source: seen.body?.source, ...at } };
+  if (seen.path.startsWith('/api/events/')) return { status: 201, body: { id, sessionId: SESSION, type: seen.body?.type, detail: seen.body?.detail ?? {}, ...at } };
+  if (seen.path.startsWith('/api/links/')) return { status: 201, body: { id, type: seen.body?.type, from: SESSION, to: SESSION, ...at } };
+  if (seen.path.startsWith('/api/settings/')) return { status: 201, body: { id, sessionId: SESSION, model: seen.body?.model, effort: seen.body?.effort, source: seen.body?.source, ...at } };
   return { status: 404, type: 'UnknownOperationException', body: '知らない道' };
 }
 
@@ -156,7 +156,7 @@ describe('castlist の client の守り（review-33）', () => {
       req.resume();
       req.on('end', () => {
         res.writeHead(201, { 'content-type': 'application/json' });
-        res.write('{"actor":');
+        res.write('{"session":');
       });
     });
     await new Promise<void>(resolve => stall.listen(0, '127.0.0.1', resolve));
@@ -175,6 +175,15 @@ describe('castlist の client の守り（review-33）', () => {
 
   test('2xx の答えの本文を読めなければ、断られた（refused）でなく、読めない答えとして down', async () => {
     const { ctx } = nextSeat(() => ({ status: 201, raw: 'not json' }));
+    expect(await registerPm(ctx, dead)).toEqual({ kind: 'down' });
+  });
+
+  test.each([
+    ['session が無い', {}],
+    ['session.id が空', { session: { id: '', name: 'product-manager.1', kind: 'human' } }],
+    ['session.name が空', { session: { id: SESSION, name: '', kind: 'human' } }],
+  ])('登録の答えに %s（生成した client は空や undefined で埋める）は、既定の値で進めず、読めない答えとして down', async (_name, body) => {
+    const { ctx } = nextSeat(seen => seen.path === '/api/sessions' ? { status: 201, body: { ...body, created: true } } : undefined);
     expect(await registerPm(ctx, dead)).toEqual({ kind: 'down' });
   });
 
@@ -238,11 +247,11 @@ describe('castlist の client の守り（review-33）', () => {
 });
 
 describe('書く道', () => {
-  test('SessionStart は RegisterActor（POST /api/actors）で登録し、PutEvent と PutLink で送る。欄は camelCase、時刻は UTC', async () => {
+  test('SessionStart は RegisterSession（POST /api/sessions）で登録し、PutEvent と PutLink で送る。欄は camelCase、時刻は UTC', async () => {
     const { ctx, seen } = nextSeat(undefined, LAUNCH);
     await sessionStart(ctx, startInput('startup'));
     expect(seen.map(s => `${s.method} ${s.path}`)).toEqual([
-      'POST /api/actors',
+      'POST /api/sessions',
       expect.stringMatching(new RegExp(`^PUT /api/events/e-[0-9a-f]{8}-${SID}-entered$`)),
       expect.stringMatching(new RegExp(`^PUT /api/links/l-[0-9a-f]{8}-${SID}-launched$`)),
     ]);
@@ -267,7 +276,7 @@ describe('書く道', () => {
       expect(s.headers).not.toHaveProperty('origin');
     }
     // 控えには、登録の答えの id と名を書く。
-    expect(readSession(ctx, SID)).toMatchObject({ session: SID, id: ACTOR, name: `${projectPrefix(ctx.project, 'tpm')}.1`, present: true });
+    expect(readSession(ctx, SID)).toMatchObject({ session: SID, id: SESSION, name: `${projectPrefix(ctx.project, 'tpm')}.1`, present: true });
   });
 
   test('guard は、見た model と effort を PutSetting（PUT /api/settings/…）で送る', async () => {
@@ -281,13 +290,13 @@ describe('書く道', () => {
     expect(readSession(ctx, SID)?.observed).toEqual({ model: 'claude-opus-5-5', effort: 'high' });
   });
 
-  test('Product Manager の登録（roster start）も RegisterActor で送り、答えは id・名・種類・created', async () => {
+  test('Product Manager の登録（roster start）も RegisterSession で送り、答えは id・名・種類・created', async () => {
     const { ctx, seen } = nextSeat();
     expect(await registerPm(ctx, dead)).toEqual({
       kind: 'ok',
       code: 201,
-      body: { id: ACTOR, name: 'product-manager.1', kind: 'human', created: true },
-      text: JSON.stringify({ id: ACTOR, name: 'product-manager.1', kind: 'human', created: true }),
+      body: { id: SESSION, name: 'product-manager.1', kind: 'human', created: true },
+      text: JSON.stringify({ id: SESSION, name: 'product-manager.1', kind: 'human', created: true }),
     });
     expect(seen[0]?.body).toMatchObject({ kind: 'human', namePrefix: 'product-manager', labels: { 'tpm.project': ctx.project }, bindings: [{ type: 'tpm.person', value: 'product-manager' }] });
   });

@@ -332,7 +332,7 @@ describe('roster castlist work-backfill', () => {
     live(tpm);
     logLine(tpm, 'ask1', 'ask-review', at(5), `【ask-review】https://example.com/brief 頼み: #1 ${PR}`, { key: 't-x7k2', launch });
     tpm.state.write('reviews/1.jsonc', { n: 1, key: 't-x7k2', url: PR, by: '計画と実装', askedAt: at(5), ask: 'ask1', verdict: 'approve', reviewedAt: at(15) });
-    fake.intercept = r => r.method === 'GET' && r.path === '/api/actors' ? { status: 503, type: 'Unavailable', body: '混んでいる' } : undefined;
+    fake.intercept = r => r.method === 'GET' && r.path === '/api/sessions' ? { status: 503, type: 'Unavailable', body: '混んでいる' } : undefined;
     try {
       const r = await workBackfill(tpm, { yes: true });
       expect(r.status).toBe(1);

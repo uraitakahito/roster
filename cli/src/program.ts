@@ -591,7 +591,10 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
     .action(async (options: { from?: string, to?: string }) => print(await usageCheck(createContext(), options)));
   // 監査の検索を読む命令（GET だけ）。旗は castlist の引数にそのまま写す（時刻は RFC 3339。値を確かめて断るのは castlist）。
   const repeat = (value: string, previous: string[] | undefined): string[] => [...previous ?? [], value];
-  castlist.command('find').description('セッションを探す（GET /api/actors。条件は AND。行ごとに相関図の盤の URL を出す）')
+  // --session の前の名 --actor（castlist の「アクター」が「セッション」になる前。t-2gjz）。help に出さない別名で通し、同じに効かせる。
+  const actorAlias = (): Option => new Option('--actor <名か id>').hideHelp();
+  const withSession = <T extends { session?: string }>({ actor, ...rest }: T & { actor?: string }): T => ({ ...rest, session: rest.session ?? actor }) as T;
+  castlist.command('find').description('セッションを探す（GET /api/sessions。条件は AND。行ごとに相関図の盤の URL を出す）')
     .option('--label <鍵:値>', 'そのラベルを持つ（何度でも。tpm.key:<Key>・tpm.role:<役割>・tpm.project:<folder> など）', repeat)
     .option('--binding <種類:値>', 'その付随する id を、--at の時（無ければ今）に最後に受けた者（cmux.workspace.ref:workspace:3 など）')
     .option('--at <時刻>', '--binding の時刻')
@@ -610,9 +613,9 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
     .option('--json', 'castlist の答えを、前の API の形（欄の名は snake_case）で出す')
     .action(async (options: FindOptions) => print(await castlistFind(createContext(), options)));
   castlist.command('show <名か-id>').description('1 つのセッション: ラベル・付随する id・今の状態・最新の model と effort・線の要約（名は、この project の roster が登録して控えた物だけ引ける）')
-    .option('--json', 'castlist の答え（GET /api/actors/{id}）を、前の API の形（欄の名は snake_case）で出す')
+    .option('--json', 'castlist の答え（GET /api/sessions/{id}）を、前の API の形（欄の名は snake_case）で出す')
     .action(async (target: string, options: JsonOption) => print(await castlistShow(createContext(), target, options)));
-  castlist.command('lineage <名か-id>').description('誰が起こしたか・誰を起こしたか（GET /api/actors/{id}/lineage。上は人まで、下は既定で 1 段）')
+  castlist.command('lineage <名か-id>').description('誰が起こしたか・誰を起こしたか（GET /api/sessions/{id}/lineage。上は人まで、下は既定で 1 段）')
     .option('--direction <up|down|both>', '辿る向き（既定は both）')
     .option('--depth <段>', '辿る段（1〜20）')
     .option('--type <launched|continued>', 'その線だけを辿る')
@@ -620,7 +623,8 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
     .action(async (target: string, options: LineageOptions) => print(await castlistLineage(createContext(), target, options)));
   castlist.command('events').description('出来事を、セッションをまたいで探す（GET /api/events。受けた順）')
     .option('--type <種類>', '出来事の種類（何度でも。どれか）', repeat)
-    .option('--actor <名か id>', 'そのセッションの物')
+    .option('--session <名か id>', 'そのセッションの物')
+    .addOption(actorAlias())
     .option('--from <時刻>', 'castlist が受けた時刻の窓の始め')
     .option('--to <時刻>', 'castlist が受けた時刻の窓の終わり')
     .option('--reason <訳>', 'detail.reason が、その値')
@@ -629,10 +633,11 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
     .option('--limit <件数>', '1 頁の数（1000 まで）')
     .option('--after <next>', '前の答えの next（続きの頁）')
     .option('--json', 'castlist の答えを、前の API の形（欄の名は snake_case）で出す')
-    .action(async (options: EventsOptions) => print(await castlistEvents(createContext(), options)));
-  castlist.command('settings').description('model と effort の行（--actor が無ければ GET /api/settings、あれば GET /api/actors/{id}/settings。--at も付ければ GET /api/actors/{id}/settings/at）')
-    .option('--actor <名か id>', 'そのセッションの行（--at でその時に効いていた 1 行）')
-    .option('--at <時刻>', '--actor の時刻')
+    .action(async (options: EventsOptions) => print(await castlistEvents(createContext(), withSession(options))));
+  castlist.command('settings').description('model と effort の行（--session が無ければ GET /api/settings、あれば GET /api/sessions/{id}/settings。--at も付ければ GET /api/sessions/{id}/settings/at）')
+    .option('--session <名か id>', 'そのセッションの行（--at でその時に効いていた 1 行）')
+    .addOption(actorAlias())
+    .option('--at <時刻>', '--session の時刻')
     .option('--model <model>', 'その model の行')
     .option('--effort <effort>', 'その effort の行')
     .option('--source <requested|observed>', '頼んだ行か、見た行')
@@ -643,7 +648,7 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
     .option('--limit <件数>', '1 頁の数（1000 まで）')
     .option('--after <next>', '前の答えの next（続きの頁）')
     .option('--json', 'castlist の答えを、前の API の形（欄の名は snake_case）で出す')
-    .action(async (options: SettingsOptions) => print(await castlistSettings(createContext(), options)));
+    .action(async (options: SettingsOptions) => print(await castlistSettings(createContext(), withSession(options))));
   program.command('run-role <key>').description('（連携の道具が動かす）名簿を読んでメンバーの claude を起こす')
     .requiredOption('--project <folder>', 'TPM メンバーを起こした folder')
     .requiredOption('--state <folder>', '状態の folder')

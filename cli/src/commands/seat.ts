@@ -4,7 +4,7 @@
 // repo のメンバーは、名簿の Key が `<課題の Key>.<名>` で、親の課題（Tech Lead メンバーの課題の Key）を持つ。メンバーを起こす・閉じる所は、
 // TPM メンバーの roster assign・roster close と同じ関数（launch.ts の launch・tpm-side.ts の closeSeat）を通す（hook と箱の片付けを受け継ぐ）。
 import { assertSummary } from '../brief.ts';
-import { requireUp, sessionRef } from '../castlist.ts';
+import { requireUp, claudeSessionRef } from '../castlist.ts';
 import type { Context } from '../context.ts';
 import { ROLES, type RoleName } from '../protocol.ts';
 import { isRepoSeat, MAX_REPO_SEATS, noteRepoSeat, readRole, repoSeatKey, repoSeats, requireSelf, type RoleRecord } from '../roster.ts';
@@ -98,7 +98,7 @@ export async function seatAdd(ctx: Context, name: string, options: SeatAddOption
   noteRepoSeat(ctx, self.key, key);
   // 起こす時に渡した依頼書を、送った記録に残す（起こしたメンバーの最初の【done】の返事の先になる）。送り手は Tech Lead メンバー。
   const spawned = (seat: RoleRecord): void => void recordLaunchAsk(ctx, 'brief', seat.key, self.title, seat, [options.brief, issueCopyLine(seat)].filter(v => v !== undefined).join(' '));
-  return await launch(ctx, record, existing !== undefined, options.wait, [`名簿の Key: ${key}`, ...skew], sid ? sessionRef(sid) : undefined, undefined, spawned);
+  return await launch(ctx, record, existing !== undefined, options.wait, [`名簿の Key: ${key}`, ...skew], sid ? claudeSessionRef(sid) : undefined, undefined, spawned);
 }
 
 /** 自分の課題の repo のメンバーの、名簿の行。無ければ止まる。 */

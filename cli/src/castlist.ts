@@ -2,7 +2,7 @@
 // セッションは Claude Code の session 1 つ（メンバー・TPM メンバー・Auditor）と、人の Product Manager。roster は、登録・出来事・線・model と effort を送る。
 // 設定（config.jsonc の castlist か $ROSTER_CASTLIST_URL）が無ければ、どれも何もしない。
 // 送るのは生成した client（cli/gen/castlist-client/。castlist 1.0.0 の新しい API）。castlist を起こすのは Product Manager だけで、止まっていれば打つ 1 行を出す。
-// 書く物（登録・出来事・線・model と effort）は registerActor・putRecord、読む物（/healthz・セッション・線・監査の検索）は requireUp と castlist-query.ts の query が送る。
+// 書く物（登録・出来事・線・model と effort）は registerSession・putRecord、読む物（/healthz・セッション・線・監査の検索）は requireUp と castlist-query.ts の query が送る。
 // 答えは Reply の形にする（本文は前の API の形。呼ぶ側は替えない）。
 import type { HttpHandler } from '@smithy/core/protocols';
 import type { DocumentType } from '@smithy/types';
@@ -153,18 +153,38 @@ export type Sender = Pick<Context, 'state' | 'now' | 'clients'>;
  * 生成した client で 1 つ送り（clients.ts の sendOnce）、答えを Reply の形にする。本文は shape で前の API の本文の形に合わせ、text はその JSON。
  * code は、答えの status（書く物）か、HTTP の状態の数（読む物）。wait は送る 1 回の全部の上限の秒（/healthz は HEALTH_TIMEOUT）。
  * 答えの無い物と読めない 2xx は down、503（Unavailable）は busy、ほかの誤りは refused（訳は本文の message。型の無い 404 は版が合わないと言う）。
+ * shape が unreadable を投げた 2xx（要る欄が無い・空）も、読めない 2xx として down にする。
  */
 export async function viaNext<O extends { $metadata: { httpStatusCode?: number } }>(ctx: Pick<Context, 'clients'>, url: string, send: (client: Castlist.CastlistClient, api: typeof Castlist, options: { abortSignal: AbortSignal }) => Promise<O>, shape: (out: O) => unknown, wait: number = REQUEST_TIMEOUT): Promise<Reply> {
   const sent = await sendOnce(() => ctx.clients.castlist(url), (client, options) => send(client, castlistApi(), options), { server: 'castlist', wait: wait * 1000, outdated: OUTDATED });
   if (sent.kind === 'down') return { kind: 'down' };
   if (sent.kind === 'failed') return sent.code === 503 ? { kind: 'busy' } : { kind: 'refused', code: sent.code, error: sent.message };
-  const body = shape(sent.out);
+  let body: unknown;
+  try {
+    body = shape(sent.out);
+  }
+  catch (e) {
+    if (e instanceof Unreadable) return { kind: 'down' };
+    throw e;
+  }
   const status = (sent.out as { status?: unknown }).status;
   return { kind: 'ok', code: typeof status === 'number' ? status : sent.out.$metadata.httpStatusCode ?? 200, body, text: JSON.stringify(body) };
 }
 
-/** 登録するセッション（欄の名は新しい API の名。issuer と送り手の時刻は registerActor が足す）。 */
-export interface ActorInput {
+/** shape が投げる、読めない答えの印（viaNext が down にする）。 */
+class Unreadable extends Error {}
+
+/**
+ * 答えの要る欄の字。無い・空なら、読めない答えとして viaNext の外へ投げる（down）。
+ * 生成した client は、答えに無い欄も空の字で埋めることがあるので、空も無いとみなす（既定の値で黙って進めない）。
+ */
+export function need(value: string | undefined, name: string): string {
+  if (value === undefined || value === '') throw new Unreadable(`castlist の答えに ${name} が無い`);
+  return value;
+}
+
+/** 登録するセッション（欄の名は新しい API の名。issuer と送り手の時刻は registerSession が足す）。 */
+export interface SessionInput {
   kind: 'ai' | 'human'
   namePrefix: string
   labels: Record<string, string>
@@ -175,13 +195,16 @@ export interface ActorInput {
 }
 
 /**
- * セッションを登録する（RegisterActor。POST /api/actors）。
- * ok の本文は id・name・kind・created。
+ * セッションを登録する（RegisterSession。POST /api/sessions）。
+ * ok の本文は id・name・kind・created。答えに session の id か名が無い・空なら、読めない答え（down）。
  */
-export async function registerActor(ctx: Sender, url: string, actor: ActorInput): Promise<Reply> {
+export async function registerSession(ctx: Sender, url: string, session: SessionInput): Promise<Reply> {
   const issuer = issuerOf(ctx);
   const sentAt = ctx.now();
-  return viaNext(ctx, url, (client, api, options) => client.send(new api.RegisterActorCommand({ issuer, ...actor, sentAt }), options), out => ({ ...out.actor, created: out.created }));
+  return viaNext(ctx, url, (client, api, options) => client.send(new api.RegisterSessionCommand({ issuer, ...session, sentAt }), options), (out) => {
+    const { id, name, ...rest } = out.session ?? {};
+    return { id: need(id, 'session.id'), name: need(name, 'session.name'), ...rest, created: out.created };
+  });
 }
 
 /** 送り手が id を決めて足す物の本文（issuer と送り手の時刻は putRecord が足す）。 */
@@ -315,28 +338,28 @@ export async function putRequestInterval(ctx: Sender, url: string, id: string, b
 }
 
 /**
- * 起こし（ラベル tpm.launch）の、その時刻に稼働していたセッションの Claude Code の session id（鍵の付随する id の claude.session の値）を castlist に聞く（ListActors と GetActor）。
+ * 起こし（ラベル tpm.launch）の、その時刻に稼働していたセッションの Claude Code の session id（鍵の付随する id の claude.session の値）を castlist に聞く（ListSessions と GetSession）。
  * 当たるセッションが無い・鍵の session を持たない時は none。いくつも当たれば（/clear の継ぎ目）、その時刻までに最後に登場したセッション。
  */
 export async function launchSession(ctx: Sender, url: string, launch: string, at: Date, wait: number = REQUEST_TIMEOUT): Promise<{ kind: 'found', sid: string } | { kind: 'none' } | Exclude<Reply, { kind: 'ok' }>> {
-  const listed = await actorsAt(ctx, url, [`tpm.launch:${launch}`], at, wait);
+  const listed = await sessionsAt(ctx, url, [`tpm.launch:${launch}`], at, wait);
   if (listed.kind !== 'ok') return listed;
-  const actor = listed.actors.reduce<Castlist.ActorRow | undefined>((a, b) => (a === undefined || (b.firstEnteredAt?.getTime() ?? 0) >= (a.firstEnteredAt?.getTime() ?? 0) ? b : a), undefined);
-  return actor?.id === undefined ? { kind: 'none' } : await keySession(ctx, url, actor.id, wait);
+  const session = listed.sessions.reduce<Castlist.SessionRow | undefined>((a, b) => (a === undefined || (b.firstEnteredAt?.getTime() ?? 0) >= (a.firstEnteredAt?.getTime() ?? 0) ? b : a), undefined);
+  return session?.id === undefined ? { kind: 'none' } : await keyClaudeSession(ctx, url, session.id, wait);
 }
 
-/** ラベル（`鍵:値`。重ねれば、どれも持つ）を持ち、時刻 at に稼働していたセッション（ListActors。at までに登場した物だけ）。 */
-export async function actorsAt(ctx: Sender, url: string, labels: string[], at: Date, wait: number = REQUEST_TIMEOUT): Promise<{ kind: 'ok', actors: Castlist.ActorRow[] } | Exclude<Reply, { kind: 'ok' }>> {
-  const listed = await viaNext(ctx, url, (client, api, options) => client.send(new api.ListActorsCommand({ label: labels, activeFrom: at, activeTo: at }), options), out => out.actors ?? [], Math.min(wait, REQUEST_TIMEOUT));
+/** ラベル（`鍵:値`。重ねれば、どれも持つ）を持ち、時刻 at に稼働していたセッション（ListSessions。at までに登場した物だけ）。 */
+export async function sessionsAt(ctx: Sender, url: string, labels: string[], at: Date, wait: number = REQUEST_TIMEOUT): Promise<{ kind: 'ok', sessions: Castlist.SessionRow[] } | Exclude<Reply, { kind: 'ok' }>> {
+  const listed = await viaNext(ctx, url, (client, api, options) => client.send(new api.ListSessionsCommand({ label: labels, activeFrom: at, activeTo: at }), options), out => out.sessions ?? [], Math.min(wait, REQUEST_TIMEOUT));
   if (listed.kind !== 'ok') return listed;
-  return { kind: 'ok', actors: (listed.body as Castlist.ActorRow[]).filter(a => a.id !== undefined && (a.firstEnteredAt === undefined || a.firstEnteredAt.getTime() <= at.getTime())) };
+  return { kind: 'ok', sessions: (listed.body as Castlist.SessionRow[]).filter(a => a.id !== undefined && (a.firstEnteredAt === undefined || a.firstEnteredAt.getTime() <= at.getTime())) };
 }
 
-/** セッションの鍵の付随する id の session（claude.session の値。GetActor）。鍵が session でなければ none。 */
-export async function keySession(ctx: Sender, url: string, actorId: string, wait: number = REQUEST_TIMEOUT): Promise<{ kind: 'found', sid: string } | { kind: 'none' } | Exclude<Reply, { kind: 'ok' }>> {
-  const got = await viaNext(ctx, url, (client, api, options) => client.send(new api.GetActorCommand({ actorId }), options), out => out.bindings ?? [], Math.min(wait, REQUEST_TIMEOUT));
+/** セッションの鍵の付随する id の Claude Code の session id（claude.session の値。GetSession）。鍵が claude.session でなければ none。 */
+export async function keyClaudeSession(ctx: Sender, url: string, sessionId: string, wait: number = REQUEST_TIMEOUT): Promise<{ kind: 'found', sid: string } | { kind: 'none' } | Exclude<Reply, { kind: 'ok' }>> {
+  const got = await viaNext(ctx, url, (client, api, options) => client.send(new api.GetSessionCommand({ sessionId }), options), out => out.bindings ?? [], Math.min(wait, REQUEST_TIMEOUT));
   if (got.kind !== 'ok') return got;
-  const sid = (got.body as Castlist.ActorBinding[]).find(b => b.isKey === true && b.type === 'claude.session')?.value;
+  const sid = (got.body as Castlist.SessionBinding[]).find(b => b.isKey === true && b.type === 'claude.session')?.value;
   return sid === undefined ? { kind: 'none' } : { kind: 'found', sid };
 }
 
@@ -366,7 +389,7 @@ export async function listWorkIds(ctx: Sender, url: string, from: Date, to: Date
  * トークンの使用量の行を読む（ListUsage。GET /api/usage）。窓は、from 以上・to 未満の toAt（31 日まで）。
  * ok の本文は usage（行。時刻は ISO の字）と nextToken。
  */
-export async function listUsage(ctx: Sender, url: string, input: { from: Date, to: Date, actorId?: string, nextToken?: string }): Promise<Reply> {
+export async function listUsage(ctx: Sender, url: string, input: { from: Date, to: Date, sessionId?: string, nextToken?: string }): Promise<Reply> {
   return viaNext(ctx, url, (client, api, options) => client.send(new api.ListUsageCommand(input), options), out => ({
     usage: (out.usage ?? []).map(u => ({ ...u, fromAt: u.fromAt?.toISOString(), toAt: u.toAt?.toISOString(), sentAt: u.sentAt?.toISOString(), receivedAt: u.receivedAt?.toISOString() })),
     ...(out.nextToken === undefined ? {} : { nextToken: out.nextToken }),
@@ -453,12 +476,12 @@ export async function requireUp(ctx: Pick<Context, 'env' | 'config' | 'exec' | '
 export const issuerOf = (ctx: Pick<Context, 'state'>): string => castlistIssuer(ctx.state.dir);
 
 /** Claude Code の session id を指す鍵の付随する id（`claude.session:<session の id>`。session の登録の鍵）。 */
-export const sessionRef = (sid: string): string => `claude.session:${sid}`;
+export const claudeSessionRef = (sid: string): string => `claude.session:${sid}`;
 
 /** 人の Product Manager を登録する（roster start。鍵が同じなので何度打っても同じセッション）。 */
 export async function registerPm(ctx: Context, url: string): Promise<Reply> {
   const [type = '', value = ''] = PM_REF.split(':');
-  return registerActor(ctx, url, { kind: 'human', namePrefix: 'product-manager', labels: { 'tpm.project': ctx.project }, bindings: [{ type, value }] });
+  return registerSession(ctx, url, { kind: 'human', namePrefix: 'product-manager', labels: { 'tpm.project': ctx.project }, bindings: [{ type, value }] });
 }
 
 /** この session のメンバー: 名の接頭辞・役割・Key。 */

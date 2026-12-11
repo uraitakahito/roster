@@ -320,7 +320,7 @@ describe('セッションの登録のラベルとメンバーの環境', () => {
     await sessionStart(withEnv(base, { CLAUDE_CODE_AUTO_COMPACT_WINDOW: '400000' }), startInput('startup', 'eeeeeeee-0000-4000-8000-000000000001'));
     await sessionStart(withEnv(base, { CLAUDE_CODE_AUTO_COMPACT_WINDOW: '' }), startInput('startup', 'eeeeeeee-0000-4000-8000-000000000002'));
     await sessionStart(base, startInput('startup', 'eeeeeeee-0000-4000-8000-000000000003'));
-    const labels = fake.requests().slice(since).filter(r => r.method === 'POST' && r.path === '/api/actors').map(r => (r.body?.labels as Record<string, string>)['tpm.compact-window']);
+    const labels = fake.requests().slice(since).filter(r => r.method === 'POST' && r.path === '/api/sessions').map(r => (r.body?.labels as Record<string, string>)['tpm.compact-window']);
     expect(labels).toEqual(['400000', undefined, undefined]);
   });
 
@@ -332,7 +332,7 @@ describe('セッションの登録のラベルとメンバーの環境', () => {
     await sessionStart(withEnv(base, { CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: '0' }), startInput('startup', 'eeeeeeee-0000-4000-8000-000000000012'));
     await sessionStart(withEnv(base, { CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: '' }), startInput('startup', 'eeeeeeee-0000-4000-8000-000000000013'));
     await sessionStart(base, startInput('startup', 'eeeeeeee-0000-4000-8000-000000000014'));
-    const labels = fake.requests().slice(since).filter(r => r.method === 'POST' && r.path === '/api/actors').map(r => (r.body?.labels as Record<string, string>)['tpm.code-mode']);
+    const labels = fake.requests().slice(since).filter(r => r.method === 'POST' && r.path === '/api/sessions').map(r => (r.body?.labels as Record<string, string>)['tpm.code-mode']);
     expect(labels).toEqual(['on', 'off', 'off', 'off']);
   });
 
@@ -342,7 +342,7 @@ describe('セッションの登録のラベルとメンバーの環境', () => {
     const since = fake.requests().length;
     const sid = 'eeeeeeee-0000-4000-8000-000000000021';
     await sessionStart(seat(w, 't-c0de', 'file:2', sid), startInput('startup', sid));
-    const post = fake.requests().slice(since).find(r => r.method === 'POST' && r.path === '/api/actors');
+    const post = fake.requests().slice(since).find(r => r.method === 'POST' && r.path === '/api/sessions');
     expect((post?.body?.labels as Record<string, string>)['tpm.code-mode']).toBe('on');
   });
 

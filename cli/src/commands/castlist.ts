@@ -1,4 +1,4 @@
-// roster castlist …（hook が呼ぶ）と、ほかの命令（guard・hello・close）が castlist に送る物。送る物の形は castlist の Smithy の定義（cli/gen/model/castlist/castlist.smithy。送るのは castlist.ts の registerActor・putRecord）。
+// roster castlist …（hook が呼ぶ）と、ほかの命令（guard・hello・close）が castlist に送る物。送る物の形は castlist の Smithy の定義（cli/gen/model/castlist/castlist.smithy。送るのは castlist.ts の registerSession・putRecord）。
 // session 1 つが castlist のセッション 1 つ。登録の答え（id と名）は状態の folder の sessions/<session の id>.jsonc に控え、
 // 起こし 1 回（$ROSTER_LAUNCH）ごとの session の並びを launches/<起こしの id>.jsonc に控える（/clear と fork の継ぐ線を、前の session から引くため）。
 // 出来事・線・model と effort の id は、issuer・session・種類（と、何度も起きる物は番号）で決める。送り直しても同じ id なので、castlist は 2 度足さない
@@ -7,7 +7,7 @@
 // 落ちて終わりを送れなかった session は、hello・roles・assign が cmux の居場所の一覧と突き合わせ、推しの幕引き（detail.inferred）を送る（sweep）。
 import { createHash } from 'node:crypto';
 import type { Context } from '../context.ts';
-import { busyMessage, castlistUrl, downMessage, issuerOf, lastCompaction, missingCastlistWarning, modelOf, putRecord, registerActor, requireUp, seatOf, sessionRef, type RecordInput, type Reply } from '../castlist.ts';
+import { busyMessage, castlistUrl, downMessage, issuerOf, lastCompaction, missingCastlistWarning, modelOf, putRecord, registerSession, requireUp, seatOf, claudeSessionRef, type RecordInput, type Reply } from '../castlist.ts';
 import { query } from '../castlist-query.ts';
 import { SHELL_TOOLS, type Verdict } from '../guard.ts';
 import type { RoleRecord } from '../roster.ts';
@@ -94,7 +94,7 @@ async function put<K extends keyof RecordInput>(ctx: Context, url: string, kind:
 /** 出来事を送る。seq なら、送れた数の次の番号を id に付け、送れたら数を進める。 */
 async function event(ctx: Context, url: string, record: SessionRecord, type: string, detail: Record<string, unknown>, seq = false): Promise<Sent> {
   const n = (record.seq[type] ?? 0) + 1;
-  const sent = await put(ctx, url, 'events', idOf(ctx, 'e', record.session, `${type}${seq ? `-${n}` : ''}`), { by: sessionRef(record.session), type, detail });
+  const sent = await put(ctx, url, 'events', idOf(ctx, 'e', record.session, `${type}${seq ? `-${n}` : ''}`), { by: claudeSessionRef(record.session), type, detail });
   if (sent !== 'ok') return sent;
   if (seq) record.seq[type] = n;
   if (['entered', 'reentered', 'forked'].includes(type)) {
@@ -142,7 +142,7 @@ async function enter(ctx: Context, url: string, sid: string, source: Source, rev
   // Code Mode（$CLAUDE_CODE_EXPERIMENTAL_CODE_MODE。roster assign --code-mode のメンバーにだけ roster run-role が 1 を渡す）。いつも on か off を残す
   // （hexascope で Code Mode のメンバーとほかのメンバーを比べる時、印の無い（無し）は、この版より前に起こしたセッションだけになる。AI-60）。
   const codeMode = ctx.env.CLAUDE_CODE_EXPERIMENTAL_CODE_MODE === '1' ? 'on' : 'off';
-  const reply = await registerActor(ctx, url, {
+  const reply = await registerSession(ctx, url, {
     kind: 'ai',
     namePrefix: seat.prefix,
     labels: {
@@ -167,10 +167,10 @@ async function enter(ctx: Context, url: string, sid: string, source: Source, rev
     settle(reply, `session ${sid} の登録`);
     return 'ok';
   }
-  const actor = reply.body as { id?: unknown, name?: unknown };
+  const session = reply.body as { id?: unknown, name?: unknown };
   const had = readSession(ctx, sid);
   const workspace = ref === undefined && uuid === undefined ? had?.workspace : { ...(ref === undefined ? {} : { ref }), ...(uuid === undefined ? {} : { uuid }) };
-  const record: SessionRecord = { ...had, session: sid, id: String(actor.id), name: String(actor.name), ...(launch === undefined ? {} : { launch }), present: had?.present ?? false, seq: had?.seq ?? {}, ...(workspace === undefined ? {} : { workspace }), ...(transcript === undefined ? {} : { transcript }) };
+  const record: SessionRecord = { ...had, session: sid, id: String(session.id), name: String(session.name), ...(launch === undefined ? {} : { launch }), present: had?.present ?? false, seq: had?.seq ?? {}, ...(workspace === undefined ? {} : { workspace }), ...(transcript === undefined ? {} : { transcript }) };
   ctx.state.write(sessionFile(sid), record);
   if (revive) return await event(ctx, url, record, 'reentered', { source }, true);
   const previous = launched.sessions.filter(s => s !== sid).at(-1);
@@ -184,10 +184,10 @@ async function enter(ctx: Context, url: string, sid: string, source: Source, rev
   if (sent !== 'ok') return sent;
   const by = text(envOf(ctx.env, 'LAUNCHED_BY'));
   if (['startup', 'resume', 'guard', 'hello'].includes(source) && previous === undefined && by !== undefined) {
-    return await put(ctx, url, 'links', idOf(ctx, 'l', sid, 'launched'), { type: 'launched', from: by, to: sessionRef(sid) });
+    return await put(ctx, url, 'links', idOf(ctx, 'l', sid, 'launched'), { type: 'launched', from: by, to: claudeSessionRef(sid) });
   }
   if ((source === 'clear' || source === 'fork') && previous !== undefined) {
-    return await put(ctx, url, 'links', idOf(ctx, 'l', sid, 'continued'), { type: 'continued', from: sessionRef(previous), to: sessionRef(sid) });
+    return await put(ctx, url, 'links', idOf(ctx, 'l', sid, 'continued'), { type: 'continued', from: claudeSessionRef(previous), to: claudeSessionRef(sid) });
   }
   return 'ok';
 }
@@ -291,7 +291,7 @@ export async function castlistGuard(ctx: Context, stdin: string): Promise<Verdic
   if (seen.kind !== 'found' || effort === undefined) return { allow: true };
   if (record.observed?.model === seen.model && record.observed.effort === effort) return { allow: true };
   const n = (record.seq.observed ?? 0) + 1;
-  const sent = await put(ctx, url, 'settings', idOf(ctx, 't', sid, `observed-${n}`), { by: sessionRef(sid), model: seen.model, effort, source: 'observed' });
+  const sent = await put(ctx, url, 'settings', idOf(ctx, 't', sid, `observed-${n}`), { by: claudeSessionRef(sid), model: seen.model, effort, source: 'observed' });
   if (sent !== 'ok') return stop(ctx, url, sent, tool);
   record.seq.observed = n;
   record.observed = { model: seen.model, effort };
@@ -359,7 +359,7 @@ const isPlace = (w: SessionRecord['workspace']): w is Place => w?.ref !== undefi
  */
 async function placeOf(ctx: Context, url: string, record: SessionRecord): Promise<Place | undefined | Exclude<Sent, 'ok'>> {
   if (isPlace(record.workspace)) return record.workspace;
-  const reply = await query(ctx, url, { op: 'GetActor', id: record.id });
+  const reply = await query(ctx, url, { op: 'GetSession', id: record.id });
   if (reply.kind === 'down' || reply.kind === 'busy') return reply.kind;
   if (reply.kind !== 'ok') return undefined;
   const bindings = (reply.body as { current_bindings?: { type?: unknown, value?: unknown }[] }).current_bindings ?? [];

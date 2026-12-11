@@ -86,7 +86,7 @@ describe('置き場の記録への書き足し', () => {
     await messageRecordsSettled();
     expect(w.store.messages.get(name)).toMatchObject({ id, heading: 'notify', from: 'tpm', to: 't-x7k2', text: '【notify】画面に出る物', state: 'delivered', deliveredAt: '2026-11-20T12:01:30.000Z', via: 'prompt', deliveries: 1 });
     // 受け手の側の書き込みには、送り手の付随する id を付けない。
-    expect(w.store.messagePuts.at(-1)?.query).not.toHaveProperty('actorRef');
+    expect(w.store.messagePuts.at(-1)?.query).not.toHaveProperty('sessionRef');
   });
 
   test('受け手の書き足しが先・送り手の写しが後に着いても、置き場の記録の Key・見出し・送り手・受け手は同じ値になる', async () => {

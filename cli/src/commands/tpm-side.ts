@@ -2,7 +2,7 @@
 import { randomInt } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { assertSummary } from '../brief.ts';
-import { requireUp, sessionRef } from '../castlist.ts';
+import { requireUp, claudeSessionRef } from '../castlist.ts';
 import { describeTrackers, OWN_LABEL, skippedWarnings, sourceLabel, type ConfigSource } from '../config.ts';
 import type { Context } from '../context.ts';
 import { legacyEnvNotice } from '../env.ts';
@@ -36,7 +36,7 @@ import { launchStaff, markBriefed, markDelivered, putStaffBrief, relabelStaff, S
  */
 export async function tpmHello(ctx: Context, options: { model?: string, effort?: string } = {}): Promise<string[]> {
   const settings = resolveSettings('tpm', { flags: { model: options.model, effort: options.effort ?? ctx.env.CLAUDE_EFFORT }, env: ctx.env });
-  const actor = [...await castlistHello(ctx), ...mcpWarning(ctx.config.mcp, await probeAll(seatServers(ctx.config.mcp).servers, ctx.env)), ...skippedWarnings(ctx.config)];
+  const greeting = [...await castlistHello(ctx), ...mcpWarning(ctx.config.mcp, await probeAll(seatServers(ctx.config.mcp).servers, ctx.env)), ...skippedWarnings(ctx.config)];
   const address = ctx.seats.whoami();
   ctx.seats.setTitle(TPM_TITLE);
   // TPM メンバーの居場所は利用者が作るので、色は名乗る時に自分で付ける。
@@ -49,7 +49,7 @@ export async function tpmHello(ctx: Context, options: { model?: string, effort?:
   const mail = await tidyMail(ctx, { sweep: true });
   // まだ送っていないセッションのトークンの数を、castlist へ取り込む（1 時間に 1 度。誤りでも止めない）。
   await tidyUsage(ctx);
-  return [...actor, `TPM メンバーの宛先: ${address}`, ...painted, ...configLines(ctx), ...bannerHint(ctx), ...legacy, ...mail, ...await roles(ctx)];
+  return [...greeting, `TPM メンバーの宛先: ${address}`, ...painted, ...configLines(ctx), ...bannerHint(ctx), ...legacy, ...mail, ...await roles(ctx)];
 }
 
 /** 既定で埋めた値には「（既定）」を付ける（設定に書いた値と見分けるため）。 */
@@ -335,7 +335,7 @@ async function assignSeat(ctx: Context, subjectKey: string, options: AssignOptio
   const more = [...(issue === undefined ? [] : [`課題の記録: ${recordingTo(ctx, issue)}`]), ...(mcp === undefined || mcp.length === 0 ? [] : [`書く MCP: ${mcp.join('・')}（許した。このメンバーにだけ渡す）`]), ...codeModeOff, ...skew];
   // 起こす時に渡した依頼書を、送った記録に残す（最初の【done】の返事の先になる）。
   const spawned = briefUrl === undefined ? undefined : (seat: RoleRecord): void => void recordLaunchAsk(ctx, 'brief', seat.key, TPM_TITLE, seat, [briefUrl, issueCopyLine(seat)].filter(v => v !== undefined).join(' '));
-  const launched = await launch(ctx, record, existing !== undefined, options.wait, more, sid ? sessionRef(sid) : undefined, undefined, spawned);
+  const launched = await launch(ctx, record, existing !== undefined, options.wait, more, sid ? claudeSessionRef(sid) : undefined, undefined, spawned);
   // 名乗ったメンバーの課題を進行中にする（名乗らずに止まれば launch が投げるので、替えない。--wait 0 なら起こした後に替える）。
   return [...launched, ...startIssue(ctx, issue)];
 }

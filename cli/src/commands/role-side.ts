@@ -32,8 +32,8 @@ export async function hello(ctx: Context, options: { model?: string, effort?: st
   // MCP は、このメンバーに渡す server だけを確かめる（許していない optIn の server の headersHelper は動かさない）。
   const given = seatServers(ctx.config.mcp, record.mcp);
   // folders に書いたのに設定が無いので読み飛ばした folder も、頭に出す（t-3sew）。
-  const actor = [...await castlistHello(ctx), ...mcpWarning(ctx.config.mcp, await probeAll(given.servers, ctx.env)), ...skippedWarnings(ctx.config)];
-  if (tpm === undefined) return [...actor, ...auditorHello(ctx, record)];
+  const greeting = [...await castlistHello(ctx), ...mcpWarning(ctx.config.mcp, await probeAll(given.servers, ctx.env)), ...skippedWarnings(ctx.config)];
+  if (tpm === undefined) return [...greeting, ...auditorHello(ctx, record)];
   record.address = ctx.seats.whoami();
   record.helloAt = ctx.now().toISOString();
   // 起こす時の塗り（launch）が落ちたメンバー・前から居るメンバーも、名乗れば役割の色になる。
@@ -46,7 +46,7 @@ export async function hello(ctx: Context, options: { model?: string, effort?: st
   const subject = subjectOf(record);
   const issueKey = record.issue ?? subject;
   return [
-    ...actor,
+    ...greeting,
     `役割: ${ROLES[record.role].label}`,
     `課題の Key: ${subject}`,
     ...painted,

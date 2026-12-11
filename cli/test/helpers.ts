@@ -110,8 +110,8 @@ export class FakeStore {
   /** true の間、メッセージの記録の操作を持たない（pagetray 1.0.2 までの置き場。知らない道の 404 を返す）。 */
   noMessages = false;
   /**
-   * 送り手（actorIssuer・actorRef）を書いた置く要求に、castlist が何と答えたことにするか（pagetray の「送り手」）。
-   * known は登録のあるセッション（置く）、unregistered は登録が無い（400 の fieldList に /actorRef）、unreachable は castlist に聞けない（503）。どちらも何も置かない。
+   * 送り手（sessionIssuer・sessionRef）を書いた置く要求に、castlist が何と答えたことにするか（pagetray の「送り手」）。
+   * known は登録のあるセッション（置く）、unregistered は登録が無い（400 の fieldList に /sessionRef）、unreachable は castlist に聞けない（503）。どちらも何も置かない。
    */
   sender: 'known' | 'unregistered' | 'unreachable' = 'known';
 
@@ -187,10 +187,10 @@ export class FakeStore {
     if (replyTo !== undefined && !isMessageId(replyTo)) return bad('/replyTo');
     // 送り手は「送った側」の書き込みだけ castlist に聞く。ほかは、組（片方だけは 400）だけを見る。
     const sending = STATE_RANK[state] === 0;
-    if (q.has('actorIssuer') !== q.has('actorRef')) return failed(400, 'actorIssuer と actorRef は両方書くか、両方書かない', [{ path: '/actorIssuer', message: '両方書くか、両方書かない' }]);
+    if (q.has('sessionIssuer') !== q.has('sessionRef')) return failed(400, 'sessionIssuer と sessionRef は両方書くか、両方書かない', [{ path: '/sessionIssuer', message: '両方書くか、両方書かない' }]);
     const refusal = sending ? this.senderRefusal(q) : undefined;
     if (refusal !== undefined) return refusal;
-    const sender = sending && q.has('actorRef') ? { issuer: q.get('actorIssuer') ?? '', ref: q.get('actorRef') ?? '' } : undefined;
+    const sender = sending && q.has('sessionRef') ? { issuer: q.get('sessionIssuer') ?? '', ref: q.get('sessionRef') ?? '' } : undefined;
     const deliveredAt = time('deliveredAt');
     const now = new Date(Date.parse('2026-11-20T14:00:00.000Z') + (this.messageWrites += 1) * 1000).toISOString();
     const name = `${project}/${id}`;
@@ -241,10 +241,10 @@ export class FakeStore {
 
   /** 置く要求の送り手を見る。置いてよければ undefined、断るなら誤りの答え。片方だけ書いた時は 400（castlist には聞かない）。 */
   private senderRefusal(q: URLSearchParams): NextAnswer | undefined {
-    if (q.has('actorIssuer') !== q.has('actorRef')) return failed(400, 'actorIssuer と actorRef は両方書くか、両方書かない', [{ path: '/actorIssuer', message: '両方書くか、両方書かない' }]);
-    if (!q.has('actorRef') || this.sender === 'known') return undefined;
+    if (q.has('sessionIssuer') !== q.has('sessionRef')) return failed(400, 'sessionIssuer と sessionRef は両方書くか、両方書かない', [{ path: '/sessionIssuer', message: '両方書くか、両方書かない' }]);
+    if (!q.has('sessionRef') || this.sender === 'known') return undefined;
     return this.sender === 'unregistered'
-      ? failed(400, 'castlist に登録の無い送り手', [{ path: '/actorRef', message: 'castlist に登録の無い送り手' }])
+      ? failed(400, 'castlist に登録の無い送り手', [{ path: '/sessionRef', message: 'castlist に登録の無い送り手' }])
       : failed(503, 'castlist に送り手を聞けない');
   }
 

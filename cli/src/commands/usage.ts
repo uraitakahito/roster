@@ -37,7 +37,7 @@ import { createHash } from 'node:crypto';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import type { Context } from '../context.ts';
-import { castlistUrl, issuerOf, listUsage, putRequestInterval, putUsage, sessionRef, type Reply, type RequestIntervalInput, type UsageInput } from '../castlist.ts';
+import { castlistUrl, issuerOf, listUsage, putRequestInterval, putUsage, claudeSessionRef, type Reply, type RequestIntervalInput, type UsageInput } from '../castlist.ts';
 import { envOf } from '../env.ts';
 import type { RoleRecord } from '../roster.ts';
 import { flushWork, MAX_ATTEMPTS, WORK_BUDGET_MS } from './work.ts';
@@ -45,7 +45,7 @@ import { readRequests, sumRows, toRows, unpricedModels, withNewNames, type ApiRe
 import { readGaps, type FileLast, type GapRow } from '../cache-gaps.ts';
 
 /** セッションの控え（`sessions/<session の id>.jsonc`）のうち、取り込みが読む欄。 */
-export interface SeatRecord {
+export interface UsageSessionRecord {
   session: string
   id: string
   name: string
@@ -131,7 +131,7 @@ function configDir(env: NodeJS.ProcessEnv): string {
  * セッションの写しの path。セッションの控えに在ればそれ（そのセッションの hook が書く）、無ければ Claude Code の置き場の `projects/<セッションが始まった folder>/<session の id>.jsonl` を探す
  * （前の版で始まったセッション・控えに path の無いセッション。写しは、セッションが始まった folder ごとに別の folder に入る）。見つからなければ undefined。
  */
-export function transcriptOf(ctx: Pick<Context, 'env'>, seat: Pick<SeatRecord, 'session' | 'transcript'>): string | undefined {
+export function transcriptOf(ctx: Pick<Context, 'env'>, seat: Pick<UsageSessionRecord, 'session' | 'transcript'>): string | undefined {
   if (seat.transcript !== undefined && existsSync(seat.transcript)) return seat.transcript;
   const projects = join(configDir(ctx.env), 'projects');
   let folders: string[];
@@ -198,7 +198,7 @@ function idOf(ctx: Pick<Context, 'state'>, sid: string, n: number): string {
 export const countedIds = (state: UsageState): string[] => [...state.ids, ...state.pending?.ids ?? []];
 
 /** 同じ起こしの session（起こしの控えの並び。古い順）。起こしが無ければ、その session だけ。 */
-export function launchSessions(ctx: Pick<Context, 'state'>, seat: Pick<SeatRecord, 'session' | 'launch'>): string[] {
+export function launchSessions(ctx: Pick<Context, 'state'>, seat: Pick<UsageSessionRecord, 'session' | 'launch'>): string[] {
   if (seat.launch === undefined) return [seat.session];
   return ctx.state.read<{ sessions?: string[] }>(`launches/${safe(seat.launch)}.jsonc`)?.sessions ?? [seat.session];
 }
@@ -207,7 +207,7 @@ export function launchSessions(ctx: Pick<Context, 'state'>, seat: Pick<SeatRecor
  * 同じ起こしの、ほかの session が数えた応答の id（resume・fork で写された行を、2 度数えないため）。
  * 送る途中の控え（pending）の id も入れる（castlist が止まっている間に控えたリクエストを、ほかの session が先に送らないため）。
  */
-function siblingIds(ctx: Pick<Context, 'state'>, seat: SeatRecord): string[] {
+function siblingIds(ctx: Pick<Context, 'state'>, seat: UsageSessionRecord): string[] {
   return launchSessions(ctx, seat).filter(s => s !== seat.session).flatMap(s => countedIds(readUsageState(ctx, s)));
 }
 
@@ -224,7 +224,7 @@ const withoutPending = (state: UsageState): UsageState => {
  */
 function bodyOf(sid: string, row: UsageRow): UsageInput {
   const { fromAt, toAt, ...rest } = withNewNames(row);
-  return { by: sessionRef(sid), ...rest, fromAt: new Date(fromAt), toAt: new Date(toAt) };
+  return { by: claudeSessionRef(sid), ...rest, fromAt: new Date(fromAt), toAt: new Date(toAt) };
 }
 
 /**
@@ -232,7 +232,7 @@ function bodyOf(sid: string, row: UsageRow): UsageInput {
  * 送る前に、送る行を控えに書く（pending）。前の回の pending が残っていれば、先にそれを送る。
  */
 export async function pushUsage(ctx: Context, url: string, sid: string, wait?: () => number): Promise<Pushed> {
-  const seat = ctx.state.read<SeatRecord>(`sessions/${safe(sid)}.jsonc`);
+  const seat = ctx.state.read<UsageSessionRecord>(`sessions/${safe(sid)}.jsonc`);
   if (seat === undefined) return { kind: 'none' };
   // セッションごとの鍵（セッションの hook と TPM メンバーの片付けが、同じセッションを同時に読んで、同じリクエストを 2 度送らないため）。取れなければ、そのセッションは飛ばす。
   if (!takeLock(ctx, sid)) return { kind: 'none' };
@@ -265,7 +265,7 @@ export function takeLock(ctx: Pick<Context, 'state' | 'now'>, sid: string): bool
  */
 export function gapBodyOf(sid: string, row: GapRow): { id: string, body: RequestIntervalInput } {
   const { id, at, gapMs, ...rest } = row;
-  return { id, body: { by: sessionRef(sid), ...rest, intervalMs: gapMs, at: new Date(at) } };
+  return { id, body: { by: claudeSessionRef(sid), ...rest, intervalMs: gapMs, at: new Date(at) } };
 }
 
 /** 控えた行に、新しい行を足す（同じ id は前の物を残す。送り手の時刻を替えないため）。 */
@@ -489,7 +489,7 @@ function lastOf(state: UsageState, path: string, from: number, agent?: string): 
   return readGaps(read.lines, { ...(agent === undefined ? {} : { agent }), send: () => false }).last;
 }
 
-async function pushLocked(ctx: Context, url: string, seat: SeatRecord, wait?: () => number): Promise<Pushed> {
+async function pushLocked(ctx: Context, url: string, seat: UsageSessionRecord, wait?: () => number): Promise<Pushed> {
   const round = newRound(readUsageState(ctx, seat.session));
   try {
     return await pushRound(ctx, url, seat, round, wait);
@@ -503,7 +503,7 @@ async function pushLocked(ctx: Context, url: string, seat: SeatRecord, wait?: ()
  * 取り込みの 1 回: 前の回の pending → 写しを読んだ新しい pending → 間の attempts が 0 の行 → retry → 間の attempts が 1 以上の行、の順に送る。
  * 回の初めから 5xx が続いた（failing）時は、その session だけをやめて none（片付けは次のセッションへ進む）。
  */
-async function pushRound(ctx: Context, url: string, seat: SeatRecord, round: Round, wait?: () => number): Promise<Pushed> {
+async function pushRound(ctx: Context, url: string, seat: UsageSessionRecord, round: Round, wait?: () => number): Promise<Pushed> {
   const sid = seat.session;
   let sent = 0;
   const done = (): Pushed => (sent > 0 ? { kind: 'ok', sent } : { kind: 'none' });
@@ -615,7 +615,7 @@ export function sweepOrder(ctx: Pick<Context, 'state'>, from?: string): string[]
   const placed = new Set<string>();
   for (const name of names) {
     if (placed.has(name)) continue;
-    const seat = ctx.state.read<SeatRecord>(`sessions/${name}.jsonc`);
+    const seat = ctx.state.read<UsageSessionRecord>(`sessions/${name}.jsonc`);
     for (const sid of seat === undefined ? [name] : launchSessions(ctx, seat)) {
       const s = safe(sid);
       if (known.has(s) && !placed.has(s)) {
@@ -694,11 +694,11 @@ interface Compared {
 const dollars = (micro: number): string => (micro / 1_000_000).toFixed(2);
 
 /** castlist の、そのセッションの行を、窓の内でみな読む。 */
-async function storedRows(ctx: Context, url: string, actorId: string, from: Date, to: Date): Promise<StoredRow[] | Exclude<Reply, { kind: 'ok' }>> {
+async function storedRows(ctx: Context, url: string, sessionId: string, from: Date, to: Date): Promise<StoredRow[] | Exclude<Reply, { kind: 'ok' }>> {
   const rows: StoredRow[] = [];
   let nextToken: string | undefined;
   do {
-    const reply = await listUsage(ctx, url, { from, to, actorId, ...(nextToken === undefined ? {} : { nextToken }) });
+    const reply = await listUsage(ctx, url, { from, to, sessionId, ...(nextToken === undefined ? {} : { nextToken }) });
     if (reply.kind !== 'ok') return reply;
     const body = reply.body as { usage: StoredRow[], nextToken?: string };
     // 2.5.0 の行は前の名と新しい名を持ち、3.0.0 の行は新しい名だけを持つ。どちらも新しい名で読む。
@@ -738,8 +738,8 @@ export async function usageCheck(ctx: Context, options: { from?: string, to?: st
   // まだ取り込んでいないリクエストは、取り込みと同じ順（sweepOrder。起こしの古い順）で、先に読んだセッションに数える。
   const owner = new Map<string, string>();
   const seats = sweepOrder(ctx)
-    .map(name => ctx.state.read<SeatRecord>(`sessions/${name}.jsonc`))
-    .filter((s): s is SeatRecord => s !== undefined);
+    .map(name => ctx.state.read<UsageSessionRecord>(`sessions/${name}.jsonc`))
+    .filter((s): s is UsageSessionRecord => s !== undefined);
   for (const seat of seats) {
     for (const id of countedIds(readUsageState(ctx, seat.session))) if (!owner.has(id)) owner.set(id, seat.session);
   }

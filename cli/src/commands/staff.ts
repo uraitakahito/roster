@@ -4,7 +4,7 @@
 // 判定を受けない時だけ、課題のメンバーが roster ask tpm --review <番号> で TPM メンバーに上げる（messages.ts の askTpm）。
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { requireUp, sessionRef } from '../castlist.ts';
+import { requireUp, claudeSessionRef } from '../castlist.ts';
 import type { Context } from '../context.ts';
 import { ROLES, WAIT, type RoleName } from '../protocol.ts';
 import { addReview, leadReviews, openReviews, parsePullName, patchReview, pullKey, readHead, readReviews, recordHead, removeReview, reviewLabel, sameTarget, VERDICTS, type Review, type Verdict } from '../reviews.ts';
@@ -274,7 +274,7 @@ export async function launchStaff(ctx: Context, subject: RoleRecord, asks: Revie
       const id = recordLaunchAsk(ctx, 'ask-review', subject.key, subject.title, made, `${briefUrl} 頼み: ${asks.map(r => `#${r.n}`).join(' ')} ${last.url}`, subject, before);
       for (const r of asks) patchReview(ctx, r.n, { ask: id });
     };
-    out = await launch(ctx, seat, options.again, options.wait, [...(options.more?.(issue) ?? []), ...skew], sid ? sessionRef(sid) : undefined, label.description, spawned);
+    out = await launch(ctx, seat, options.again, options.wait, [...(options.more?.(issue) ?? []), ...skew], sid ? claudeSessionRef(sid) : undefined, label.description, spawned);
     markDelivered(ctx, asks, seat);
   }
   catch (e) {

@@ -114,9 +114,9 @@ describe('Tech Lead メンバーから下へ（roster seat brief・notify・dism
   test('知らせ（【notify】）と、片付け: 【dismiss】→ repo のメンバーの【end】が Tech Lead メンバーへ → roster seat close', async () => {
     const w = await split();
     await reportDone(w.seat, DONE);
-    expect(await seatNotify(w.lead, 'pagetray', { text: '欄の名は actorRef' })).toEqual(['送った: 【notify】→ file:2（相手の手が空いた時に届く。送り直さない）']);
+    expect(await seatNotify(w.lead, 'pagetray', { text: '欄の名は sessionRef' })).toEqual(['送った: 【notify】→ file:2（相手の手が空いた時に届く。送り直さない）']);
     await seatDismiss(w.lead, 'pagetray', {});
-    expect(w.posted('file:2').map(m => m.text)).toEqual(['【notify】欄の名は actorRef', '【dismiss】このメンバーの仕事に続きは無い。worktree を片付けて【end】を返す（課題は済みにならない。済みにするのは Tech Lead メンバーの片付けの時）。']);
+    expect(w.posted('file:2').map(m => m.text)).toEqual(['【notify】欄の名は sessionRef', '【dismiss】このメンバーの仕事に続きは無い。worktree を片付けて【end】を返す（課題は済みにならない。済みにするのは Tech Lead メンバーの片付けの時）。']);
     const ended = await reportEnd(w.seat, { prs: [], removed: [], left: 'なし' });
     expect(ended.at(-1)).toBe('状態: 回答待ち(Lead): メンバーを閉じる（居場所は自分で閉じない）');
     expect(w.texts('file:1').at(-1)).toBe('【end】成果: なし／merge した PR: なし／消した worktree: なし／残っている物: なし');
@@ -160,7 +160,7 @@ describe('Tech Lead メンバーから下へ（roster seat brief・notify・dism
     expect(rows().findLast(l => l.heading === 'notify')?.replyTo).toBeUndefined();
     // repo のメンバーは問い直さなくてよい: 次の【notify】が、前の問いを返事の先にする。
     w.pass(60_000);
-    expect(await seatNotify(w.lead, 'pagetray', { text: '欄の名は actorRef' })).toEqual(['送った: 【notify】→ file:2（相手の手が空いた時に届く。送り直さない）', `返事の先: 【ask-lead】境の取り決めの欄の名は？（id ${asked}）を付けた`]);
+    expect(await seatNotify(w.lead, 'pagetray', { text: '欄の名は sessionRef' })).toEqual(['送った: 【notify】→ file:2（相手の手が空いた時に届く。送り直さない）', `返事の先: 【ask-lead】境の取り決めの欄の名は？（id ${asked}）を付けた`]);
     expect(rows().findLast(l => l.heading === 'notify')?.replyTo).toBe(asked);
   });
 

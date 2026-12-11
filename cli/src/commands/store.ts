@@ -13,7 +13,7 @@ import type * as Pagetray from '../../gen/pagetray-client/dist-types/index.js';
 import { artifactShelfApi, askingJapanese, clientConfig, pagetrayApi, sendOnce, toSnake, withoutAwsMiddleware, type Sent } from '../clients.ts';
 import type { Context } from '../context.ts';
 import type { RoleRecord, TpmRecord } from '../roster.ts';
-import { castlistUrl, issuerOf, sessionRef } from '../castlist.ts';
+import { castlistUrl, issuerOf, claudeSessionRef } from '../castlist.ts';
 import { rolesConfigFile } from '../config.ts';
 import { readRole, subjectOf } from '../roster.ts';
 import { TpmError } from '../skill-sets.ts';
@@ -79,7 +79,7 @@ export interface Reply {
   body: string
   /** HTTP の code（つながらなければ 000）。 */
   code: string
-  /** 置き場が、送り手（actorRef）を castlist に登録の無い物として断った（400 の fieldList に /actorRef）。 */
+  /** 置き場が、送り手（sessionRef）を castlist に登録の無い物として断った（400 の fieldList に /sessionRef）。 */
   unknownSender?: boolean
   /** 置き場が 2xx を返したのに、本文を読めなかった時の状態の数（code は 000。応えない時と分けたい呼ぶ側が見る）。 */
   unreadable?: number
@@ -116,10 +116,10 @@ export function pagetrayClient(url: string, requestHandler?: HttpHandler): Paget
 const UNREGISTERED = 'castlist に登録の無い送り手';
 
 /**
- * 送り手を castlist に登録の無い物として断った答えか（senderRefused の「登録されてから打ち直す」の訳にする物）。fieldList に /actorRef があり、訳が UNREGISTERED で始まる時だけ。
- * actorRef の形の誤りも /actorRef の 400 だが、打ち直しても通らないので、「登録されてから打ち直す」の訳にしない。
+ * 送り手を castlist に登録の無い物として断った答えか（senderRefused の「登録されてから打ち直す」の訳にする物）。fieldList に /sessionRef があり、訳が UNREGISTERED で始まる時だけ。
+ * sessionRef の形の誤りも /sessionRef の 400 だが、打ち直しても通らないので、「登録されてから打ち直す」の訳にしない。
  */
-const unknownSender = (sent: { message: string, fields: string[] }): boolean => sent.fields.includes('/actorRef') && sent.message.startsWith(UNREGISTERED);
+const unknownSender = (sent: { message: string, fields: string[] }): boolean => sent.fields.includes('/sessionRef') && sent.message.startsWith(UNREGISTERED);
 
 /** NotFound でない 404（UnknownOperationException・誤りの型の無い 404）の訳: この roster の呼ぶ操作を持たない置き場（定義より古い版）が答えた物。 */
 const OUTDATED = '置き場が、この roster の呼ぶ操作を持たない（置き場（artifact-shelf）の版が、この roster の .artifact-shelf-version より古い。置き場の版を上げるよう roster ask devops で頼む）';
@@ -128,7 +128,7 @@ const OUTDATED_MESSAGES = 'メッセージの記録の先が、この roster の
 
 /**
  * clients.ts の sendOnce の答えを Reply の形にする（本文は shape で JSON の形にした字、code は状態の数）。答えの無い物と、2xx なのに本文を読めない答えは 000（つながらない時と同じ）。
- * 誤りの答えの本文は `{"error": <message>}`（reason が読む形）にする。送り手を断った 400（fieldList に /actorRef）には unknownSender を付ける。
+ * 誤りの答えの本文は `{"error": <message>}`（reason が読む形）にする。送り手を断った 400（fieldList に /sessionRef）には unknownSender を付ける。
  */
 function replyOf<O extends { $metadata: { httpStatusCode?: number } }>(sent: Sent<O>, shape: (out: O) => unknown): Reply {
   if (sent.kind === 'down') return { body: '', code: '000', ...(sent.status === undefined ? {} : { unreadable: sent.status }) };
@@ -147,13 +147,14 @@ async function viaPagetray<O extends { $metadata: { httpStatusCode?: number } }>
 }
 
 /**
- * 新しい API の記録（ページか file）を、roster の記録の形にする（page.ts の PageRecord・file.ts の FileRecord。欄は snake_case）。番号 n は数に、送り手の actor は無ければ null（未確認）。
- * 置く答えの url・location は、記録に無いので落とす。
+ * 新しい API の記録（ページか file）を、roster の記録の形にする（page.ts の PageRecord・file.ts の FileRecord。欄は snake_case）。番号 n は数に、送り手の session は無ければ null（未確認）。
+ * 置く答えの url・location は、記録に無いので落とす。送り手の前の名の欄 actor（artifact-shelf 1.1.0・pagetray 3.1.0 が session と並べて載せる。次の版で消える）も読まずに落とす。
  */
 function recordOf(record: object): Record<string, unknown> {
   const rest = Object.fromEntries(Object.entries(toSnake(record) as Record<string, unknown>).filter(([k]) => k !== 'url' && k !== 'location'));
   const sender = rest.sender as Record<string, unknown> | undefined;
-  return { ...rest, n: Number(rest.n), ...(sender === undefined ? {} : { sender: { actor: null, ...sender } }) };
+  const current = sender === undefined ? undefined : Object.fromEntries(Object.entries(sender).filter(([k]) => k !== 'actor'));
+  return { ...rest, n: Number(rest.n), ...(current === undefined ? {} : { sender: { session: null, ...current } }) };
 }
 
 /**
@@ -166,10 +167,10 @@ export type PagesRequest =
   | { op: 'ListPages' | 'DeletePages' | 'ListFiles' | 'DeleteFiles' | 'SetReplyState', query: URLSearchParams }
   | { op: 'CreateFile', query: URLSearchParams, file: string, contentType: string }
   | { op: 'AddReviewMarks', query: URLSearchParams, marks: { verdict?: string, targets: string[] } }
-  | { op: 'PutMessage', query: URLSearchParams, message: Omit<Pagetray.PutMessageCommandInput, 'project' | 'id' | 'actorIssuer' | 'actorRef'> };
+  | { op: 'PutMessage', query: URLSearchParams, message: Omit<Pagetray.PutMessageCommandInput, 'project' | 'id' | 'sessionIssuer' | 'sessionRef'> };
 
 /** 要求の引数の名 → 新しい API の名（ここに無い名は、どちらも同じ）。 */
-const RENAMED: Record<string, string> = { created_at: 'createdAt', actor_issuer: 'actorIssuer', actor_ref: 'actorRef' };
+const RENAMED: Record<string, string> = { created_at: 'createdAt', session_issuer: 'sessionIssuer', session_ref: 'sessionRef' };
 
 /** 要求の引数を、新しい API の入力にする（時刻は Date）。 */
 function inputOf(query: URLSearchParams, skip: string[] = []): Record<string, unknown> {
@@ -267,25 +268,25 @@ export const down = (ctx: Context, what: string): TpmError =>
   new TpmError(`置き場（${pagesUrl(ctx.env)}）が応えません。${what}置き場を起こすよう roster ask devops で頼んでください`);
 
 /**
- * 置く人を指す付随する id（要求の引数の `actor_issuer`・`actor_ref`。新しい API の actorIssuer・actorRef）。置き場は受けたその時に castlist に送り手を聞いて残す。
+ * 置く人を指す付随する id（要求の引数の `session_issuer`・`session_ref`。新しい API の sessionIssuer・sessionRef）。置き場は受けたその時に castlist に送り手を聞いて残す。
  * castlist の設定があり、$CLAUDE_CODE_SESSION_ID がある時だけ付ける（issuer と鍵は、session を登録する時と同じ）。どちらかが無ければ空（今までどおり付けない）。
  */
 export function sender(ctx: Context): Record<string, string> {
   const sid = ctx.env.CLAUDE_CODE_SESSION_ID;
   if (castlistUrl(ctx) === undefined || !sid) return {};
-  return { actor_issuer: issuerOf(ctx), actor_ref: sessionRef(sid) };
+  return { session_issuer: issuerOf(ctx), session_ref: claudeSessionRef(sid) };
 }
 
 /**
  * 送り手を付けて置いた要求を、置き場が castlist に聞いた答えで断った時の文（what はページか file）。断っていなければ（送り手を付けていない・503 でも unknownSender でもない）undefined。
- * 503 は、訳が castlist の物（「castlist に聞けない…」）の時だけ置き場が castlist に聞けない、unknownSender（fieldList に /actorRef のある 400）は castlist に登録の無い session。
+ * 503 は、訳が castlist の物（「castlist に聞けない…」）の時だけ置き場が castlist に聞けない、unknownSender（fieldList に /sessionRef のある 400）は castlist に登録の無い session。
  * ほかの 503（置き場の守りの時間切れ「時間がかかりすぎた」など）は castlist の訳にせず、呼ぶ側が置き場の訳のまま出す（AI-59 の段 7。大きいページの時間切れを
  * 「castlist に送り手を聞けませんでした」と出し、メンバーも TPM メンバーも原因を取り違えた。台帳 #765・#767）。
  * どれも置き場は何も置いていない。打ち直すのはメンバーで、roster は送り直さない。
  */
 export function senderRefused(ctx: Context, query: URLSearchParams, reply: Pick<Reply, 'code' | 'unknownSender' | 'body'>, what: string): TpmError | undefined {
   const { code } = reply;
-  const ref = query.get('actor_ref');
+  const ref = query.get('session_ref');
   if (ref === null) return undefined;
   if (code === '503' && reason(reply.body).includes('castlist')) return new TpmError(`置き場（${pagesUrl(ctx.env)}）が castlist に送り手を聞けませんでした（503）。${what}。castlist が起きてから打ち直してください。続く時は roster report incident で台帳に挙げてください`);
   if (reply.unknownSender === true) return new TpmError(`この session（${ref}）は castlist に登録が無いと、置き場が答えました（${code}）。${what}。session は guard が Bash・Monitor の前に登録するので、打ち直してください。続く時は roster report incident で台帳に挙げてください`);

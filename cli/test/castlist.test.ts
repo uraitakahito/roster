@@ -447,7 +447,7 @@ describe('roster start', () => {
     expect(requests[0]).toMatchObject({ method: 'GET', path: '/healthz' });
     expect(requests[0]?.headers.host).toBe(new URL(fake.url).host);
     expect(requests[0]?.headers).not.toHaveProperty('origin');
-    const posts = requests.filter(r => r.path === '/api/actors');
+    const posts = requests.filter(r => r.path === '/api/sessions');
     expect(posts).toHaveLength(2);
     expect(posts[0]?.body).toMatchObject({ kind: 'human', namePrefix: 'product-manager', bindings: [{ type: 'tpm.person', value: 'product-manager' }], sentAt: SENT_AT });
     expect(posts[0]?.body?.issuer).toBe(castlistIssuer(w.tpm.state.dir));
@@ -460,7 +460,7 @@ describe('roster start', () => {
     const w = world({ castlist: dead }, { ROSTER_CASTLIST_URL: fake.url });
     const got = mark();
     await expect(startTpm(w.tpm)).resolves.toBeDefined();
-    expect(got().some(r => r.path === '/api/actors')).toBe(true);
+    expect(got().some(r => r.path === '/api/sessions')).toBe(true);
   });
 
   test('castlist の欄は 127.0.0.1 か localhost の http の URL', () => {
@@ -530,7 +530,7 @@ describe('session-start', () => {
     const { w, record } = await launched();
     expect(record.launch).toMatch(/^[0-9a-f-]{36}$/);
     expect(record.launchedBy).toBe(`claude.session:${tpmSid}`);
-    const tpmPost = got().find(r => r.path === '/api/actors' && r.body?.kind === 'ai');
+    const tpmPost = got().find(r => r.path === '/api/sessions' && r.body?.kind === 'ai');
     expect(tpmPost?.body).toMatchObject({ namePrefix: 'project-tpm', labels: { 'tpm.project': w.project, 'tpm.launch': 'launch-tpm', 'tpm.role': 'tpm' }, bindings: [{ type: 'claude.session', value: tpmSid }], settings: { model: 'claude-opus-5-5', effort: 'medium' } });
     expect(got().find(r => r.path.startsWith('/api/links/'))?.body).toMatchObject({ type: 'launched', from: 'tpm.person:product-manager', to: `claude.session:${tpmSid}` });
 
@@ -541,7 +541,7 @@ describe('session-start', () => {
     await sessionStart(cmux, startInput('startup', SID));
     const requests = writes(after());
     expect(requests.map(r => [r.method, kindOf(r), r.status])).toEqual([
-      ['POST', '/api/actors', 201],
+      ['POST', '/api/sessions', 201],
       ['PUT', '/api/events', 201],
       ['PUT', '/api/links', 201],
     ]);
@@ -598,7 +598,7 @@ describe('session-start', () => {
     await sessionStart(se2, startInput('clear', SID2));
     const requests = writes(got());
     expect(requests[0]?.body).toMatchObject({ by: `claude.session:${SID}`, type: 'cleared' });
-    const post = requests.find(r => r.path === '/api/actors');
+    const post = requests.find(r => r.path === '/api/sessions');
     expect(post?.body).not.toHaveProperty('settings');
     expect(post?.body?.bindings).toEqual([{ type: 'claude.session', value: SID2 }]);
     expect(requests.find(r => r.path.startsWith('/api/events/') && r.body?.by === `claude.session:${SID2}`)?.body).toMatchObject({ type: 'entered', detail: { source: 'clear' } });
@@ -627,7 +627,7 @@ describe('session-start', () => {
     const events = writes(got()).filter(r => r.path.startsWith('/api/events/'));
     expect(events.map(r => r.body?.type)).toEqual(['compacted', 'compacted']);
     expect(new Set(events.map(r => r.path)).size).toBe(2);
-    expect(writes(got()).filter(r => r.path === '/api/actors').every(r => !('settings' in (r.body ?? {})))).toBe(true);
+    expect(writes(got()).filter(r => r.path === '/api/sessions').every(r => !('settings' in (r.body ?? {})))).toBe(true);
   });
 });
 
@@ -690,7 +690,7 @@ describe('guard と castlist', () => {
     const se = seat(w, 't-x7k2', SID);
     const got = mark();
     expect(await guard(se, bashInput(SID))).toEqual({ allow: true });
-    expect(writes(got()).find(r => r.path === '/api/actors')?.body?.bindings).toEqual([{ type: 'claude.session', value: SID }]);
+    expect(writes(got()).find(r => r.path === '/api/sessions')?.body?.bindings).toEqual([{ type: 'claude.session', value: SID }]);
     expect(w.tpm.state.read(`sessions/${SID}.jsonc`)).toMatchObject({ name: 't-x7k2-swe.1' });
   });
 
@@ -717,7 +717,7 @@ describe('hello と castlist', () => {
     const lines = await hello(se);
     expect(lines).toContain('セッション: t-x7k2-swe.1');
     const requests = writes(got());
-    expect(requests[0]?.path).toBe('/api/actors');
+    expect(requests[0]?.path).toBe('/api/sessions');
     expect(requests.find(r => r.body?.type === 'reported_in')?.body).toMatchObject({ by: `claude.session:${SID}` });
   });
 
@@ -958,7 +958,7 @@ describe('落ちた session の突き合わせ（推しの幕引き）', () => {
     w.tpm.state.write(`sessions/${SID}.jsonc`, record);
     const got = mark();
     await roles(tpmIn({ [tpmAt.uuid]: tpmAt.ref }));
-    expect(got().some(r => r.method === 'GET' && r.path === `/api/actors/${record.id}`)).toBe(true);
+    expect(got().some(r => r.method === 'GET' && r.path === `/api/sessions/${record.id}`)).toBe(true);
     expect(inferredCloses(got()).map(r => r.body)).toEqual([expect.objectContaining({ by: `claude.session:${SID}`, detail: { inferred: true, reason: 'workspace_gone' } })]);
     expect(readSession(w.tpm, SID)?.workspace).toEqual(SE_AT);
   });
@@ -983,7 +983,7 @@ describe('落ちた session の突き合わせ（推しの幕引き）', () => {
     const got = mark();
     expect((await guard(back, bashInput(SID))).allow).toBe(true);
     const sent = writes(got());
-    expect(sent.find(r => r.path === '/api/actors')?.body?.bindings).toContainEqual({ type: 'cmux.workspace.ref', value: moved.ref });
+    expect(sent.find(r => r.path === '/api/sessions')?.body?.bindings).toContainEqual({ type: 'cmux.workspace.ref', value: moved.ref });
     const re = sent.find(r => r.body?.type === 'reentered');
     expect(re?.body).toMatchObject({ by: `claude.session:${SID}`, detail: { source: 'guard' } });
     expect(re?.path).toMatch(new RegExp(`-${SID}-reentered-1$`));
@@ -1000,9 +1000,9 @@ describe('落ちた session の突き合わせ（推しの幕引き）', () => {
     if (record === undefined) throw new Error('控えが無い');
     delete record.workspace;
     w.tpm.state.write(`sessions/${SID}.jsonc`, record);
-    // 引く間（GetActor を castlist が受けた時）に、その session の SessionEnd が退場を送った（控えは居ないになり、番号が進む）。
+    // 引く間（GetSession を castlist が受けた時）に、その session の SessionEnd が退場を送った（控えは居ないになり、番号が進む）。
     fake.intercept = (seen) => {
-      if (seen.method === 'GET' && seen.path.startsWith('/api/actors/')) {
+      if (seen.method === 'GET' && seen.path.startsWith('/api/sessions/')) {
         const now = readSession(w.tpm, SID);
         if (now !== undefined) w.tpm.state.write(`sessions/${SID}.jsonc`, { ...now, present: false, seq: { ...now.seq, exited: 1 } });
       }
@@ -1028,7 +1028,7 @@ describe('落ちた session の突き合わせ（推しの幕引き）', () => {
     if (record === undefined) throw new Error('控えが無い');
     delete record.workspace;
     w.tpm.state.write(`sessions/${SID}.jsonc`, record);
-    fake.intercept = seen => seen.path.startsWith('/api/actors/') ? 'drop' : undefined;
+    fake.intercept = seen => seen.path.startsWith('/api/sessions/') ? 'drop' : undefined;
     const lines = await roles(tpmIn({ [tpmAt.uuid]: tpmAt.ref }));
     expect(lines.join('\n')).toContain('落ちた session の突き合わせをやめました');
     expect(lines.join('\n')).toContain('名簿');
@@ -1056,7 +1056,7 @@ describe('落ちた session の突き合わせ（推しの幕引き）', () => {
     await sessionEnd(se, endInput('other', SID));
     const got = mark();
     await guard(se, bashInput(SID));
-    expect(writes(got()).filter(r => r.body?.type === 'reentered' || r.path === '/api/actors')).toEqual([]);
+    expect(writes(got()).filter(r => r.body?.type === 'reentered' || r.path === '/api/sessions')).toEqual([]);
     expect(readSession(w.tpm, SID)?.present).toBe(false);
   });
 

@@ -79,7 +79,7 @@ describe('送った記録を置き場に写す', () => {
       updatedAt: expect.any(String) as string,
     }]);
     expect(sent).toMatchObject({ heading: 'notify', at: NOW, recipient: { key: 't-x7k2' } });
-    expect(w.store.messagePuts.map(r => [r.method, r.path, r.query.actorIssuer, r.query.actorRef])).toEqual([['PUT', `/api/projects/${w.project}/messages/${sent?.id ?? ''}`, undefined, undefined]]);
+    expect(w.store.messagePuts.map(r => [r.method, r.path, r.query.sessionIssuer, r.query.sessionRef])).toEqual([['PUT', `/api/projects/${w.project}/messages/${sent?.id ?? ''}`, undefined, undefined]]);
     // 写せた時は、写せなかった記録を残さない。
     expect(existsSync(join(w.tpm.state.dir, MESSAGE_RECORDS_FILE))).toBe(false);
   });
@@ -199,7 +199,7 @@ describe('送り手・受け手の名と、返事の先の形', () => {
 describe('置き場が送り手を確かめられない時は、送り手を外して 1 度だけ置き直す', () => {
   test.each([
     ['castlist に聞けない（503）', 'unreachable', /^送り手を付けずに置いた（503 castlist に送り手を聞けない）$/],
-    ['castlist に登録が無い（400 の /actorRef）', 'unregistered', /^送り手を付けずに置いた（400 castlist に登録の無い送り手）$/],
+    ['castlist に登録が無い（400 の /sessionRef）', 'unregistered', /^送り手を付けずに置いた（400 castlist に登録の無い送り手）$/],
   ] as const)('%s: 送り手が空の記録が置かれ、その事が 1 行残る', async (_name, how, reason) => {
     const w = await started();
     w.store.sender = how;
@@ -209,7 +209,9 @@ describe('置き場が送り手を確かめられない時は、送り手を外�
     expect(rest).toEqual([]);
     expect(record).toMatchObject({ id: sent?.id, from: TPM_PARTY, to: 't-x7k2', text: '【notify】A で進める', sentAt: NOW, state: 'waiting' });
     expect(record?.sender).toBeUndefined();
-    expect(w.store.messagePuts.map(r => r.query.actorRef)).toEqual(['claude.session:s-1', undefined]);
+    expect(w.store.messagePuts.map(r => r.query.sessionRef)).toEqual(['claude.session:s-1', undefined]);
+    // 送り手は新しい名（sessionIssuer・sessionRef）だけで送り、前の名（actorIssuer・actorRef）は送らない。
+    expect(w.store.messagePuts.map(r => ['actorIssuer', 'actorRef'].filter(k => k in r.query))).toEqual([[], []]);
     expect(notes(w)).toEqual([{ at: NOW, id: sent?.id, reason: expect.stringMatching(reason) as string, placed: 'without-sender' }]);
   });
 

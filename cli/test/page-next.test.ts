@@ -162,15 +162,15 @@ describe('roster page put（CreatePage）', () => {
     expect(s.curls()).toEqual([]);
   });
 
-  test('castlist を設定し session があれば、送り手を actorIssuer・actorRef で付ける', async () => {
+  test('castlist を設定し session があれば、送り手を sessionIssuer・sessionRef で付ける', async () => {
     const s = setup(created, { castlist: 'http://127.0.0.1:1' });
     const ctx = { ...s.role, env: { ...s.role.env, CLAUDE_CODE_SESSION_ID: SID } };
     await pagePut(ctx, s.html, { kind: 'plan' });
-    expect(s.seen[0]?.query).toEqual({ role: 'software-engineer', workspace: 'file:1', actorIssuer: castlistIssuer(s.w.tpm.state.dir), actorRef: `claude.session:${SID}` });
+    expect(s.seen[0]?.query).toEqual({ role: 'software-engineer', workspace: 'file:1', sessionIssuer: castlistIssuer(s.w.tpm.state.dir), sessionRef: `claude.session:${SID}` });
   });
 
-  test('送り手が castlist に無い（400 の fieldList に /actorRef）・置き場が castlist に聞けない（503）は、送り手の訳で止まる', async () => {
-    const unknown = setup(() => ({ status: 400, type: 'ValidationException', body: 'castlist に登録の無い送り手', fieldList: [{ path: '/actorRef', message: 'castlist に登録の無い送り手' }] }), { castlist: 'http://127.0.0.1:1' });
+  test('送り手が castlist に無い（400 の fieldList に /sessionRef）・置き場が castlist に聞けない（503）は、送り手の訳で止まる', async () => {
+    const unknown = setup(() => ({ status: 400, type: 'ValidationException', body: 'castlist に登録の無い送り手', fieldList: [{ path: '/sessionRef', message: 'castlist に登録の無い送り手' }] }), { castlist: 'http://127.0.0.1:1' });
     const at = (s: typeof unknown): Context => ({ ...s.role, env: { ...s.role.env, CLAUDE_CODE_SESSION_ID: SID } });
     expect(await thrown(() => pagePut(at(unknown), unknown.html, { kind: 'plan' }))).toBe(`この session（claude.session:${SID}）は castlist に登録が無いと、置き場が答えました（400）。ページは置けていません。session は guard が Bash・Monitor の前に登録するので、打ち直してください。続く時は roster report incident で台帳に挙げてください`);
     const busy = setup(() => ({ status: 503, type: 'Unavailable', body: 'castlist に聞けない' }), { castlist: 'http://127.0.0.1:1' });
@@ -181,9 +181,9 @@ describe('roster page put（CreatePage）', () => {
     // ほかの欄の 400 は、送り手の訳にしない。
     const other = setup(() => ({ status: 400, type: 'ValidationException', body: 'role の形が違う', fieldList: [{ path: '/role', message: '形が違う' }] }), { castlist: 'http://127.0.0.1:1' });
     expect(await thrown(() => pagePut(at(other), other.html, { kind: 'plan' }))).toBe('置き場がページを受け取りませんでした（400）: role の形が違う');
-    // actorRef の形の誤り（/actorRef の 400 でも、訳が「castlist に登録の無い送り手」でない）は、打ち直しても通らないので、登録を待つ訳にしない。
-    const shape = setup(() => ({ status: 400, type: 'ValidationException', body: 'actorRef の形が違う', fieldList: [{ path: '/actorRef', message: '形が違う' }] }), { castlist: 'http://127.0.0.1:1' });
-    expect(await thrown(() => pagePut(at(shape), shape.html, { kind: 'plan' }))).toBe('置き場がページを受け取りませんでした（400）: actorRef の形が違う');
+    // sessionRef の形の誤り（/sessionRef の 400 でも、訳が「castlist に登録の無い送り手」でない）は、打ち直しても通らないので、登録を待つ訳にしない。
+    const shape = setup(() => ({ status: 400, type: 'ValidationException', body: 'sessionRef の形が違う', fieldList: [{ path: '/sessionRef', message: '形が違う' }] }), { castlist: 'http://127.0.0.1:1' });
+    expect(await thrown(() => pagePut(at(shape), shape.html, { kind: 'plan' }))).toBe('置き場がページを受け取りませんでした（400）: sessionRef の形が違う');
   });
 
   test('止まっている・答えが読めない（2xx の JSON でない本文）は「置き場が応えません」、client を読めなければ install を言う', async () => {
@@ -202,7 +202,7 @@ describe('roster page put（CreatePage）', () => {
 
 describe('roster page list（ListPages）', () => {
   const pages = (project: string): Record<string, unknown>[] => [
-    page(project, 't-x7k2', 'plan', '2', { askedAt: '2026-11-20T12:10:00.000Z', waitsOn: 'review', sender: { issuer: 'tpm.x', ref: `claude.session:${SID}`, actor: { id: '019abcde-0000-7000-8000-000000000001', name: 't-x7k2-swe.1', kind: 'ai' }, resolvedAt: '2026-11-20T12:00:02.000Z' } }),
+    page(project, 't-x7k2', 'plan', '2', { askedAt: '2026-11-20T12:10:00.000Z', waitsOn: 'review', sender: { issuer: 'tpm.x', ref: `claude.session:${SID}`, actor: { id: '019abcde-0000-7000-8000-000000000009', name: 'old-name.1', kind: 'ai' }, session: { id: '019abcde-0000-7000-8000-000000000001', name: 't-x7k2-swe.1', kind: 'ai' }, resolvedAt: '2026-11-20T12:00:02.000Z' } }),
     page(project, 't-x7k2', 'plan', '1', { workspace: '' }),
   ];
 
@@ -213,14 +213,21 @@ describe('roster page list（ListPages）', () => {
     expect(out).toEqual([['2026-11-20T12:00:02.000Z', 't-x7k2', 'plan-2', 'software-engineer', 'file:1', `${BASE}/${s.project}/t-x7k2/plan-2.html`, 'plan の題'].join('  ')]);
   });
 
-  test('--json は今の記録の形（n は数・欄は snake_case・url を足す）', async () => {
+  test('--json は今の記録の形（n は数・欄は snake_case・url を足す）。送り手は sender.session を読み、前の名の sender.actor は落とす', async () => {
     const s = setup(r => r.path === '/api/pages' ? { status: 200, body: { pages: pages(s.project) } } : undefined);
     const [text = ''] = await pageList(s.tpm, { json: true });
     expect(JSON.parse(text)).toEqual([
-      { project: s.project, key: 't-x7k2', kind: 'plan', n: 2, title: 'plan の題', role: 'software-engineer', workspace: 'file:1', created_at: '2026-11-20T12:00:02.000Z', size: 10, path: `/${s.project}/t-x7k2/plan-2.html`, asked_at: '2026-11-20T12:10:00.000Z', waits_on: 'review', sender: { issuer: 'tpm.x', ref: `claude.session:${SID}`, actor: { id: '019abcde-0000-7000-8000-000000000001', name: 't-x7k2-swe.1', kind: 'ai' }, resolved_at: '2026-11-20T12:00:02.000Z' }, url: `${BASE}/${s.project}/t-x7k2/plan-2.html` },
+      { project: s.project, key: 't-x7k2', kind: 'plan', n: 2, title: 'plan の題', role: 'software-engineer', workspace: 'file:1', created_at: '2026-11-20T12:00:02.000Z', size: 10, path: `/${s.project}/t-x7k2/plan-2.html`, asked_at: '2026-11-20T12:10:00.000Z', waits_on: 'review', sender: { issuer: 'tpm.x', ref: `claude.session:${SID}`, session: { id: '019abcde-0000-7000-8000-000000000001', name: 't-x7k2-swe.1', kind: 'ai' }, resolved_at: '2026-11-20T12:00:02.000Z' }, url: `${BASE}/${s.project}/t-x7k2/plan-2.html` },
       { project: s.project, key: 't-x7k2', kind: 'plan', n: 1, title: 'plan の題', role: 'software-engineer', workspace: '', created_at: '2026-11-20T12:00:01.000Z', size: 10, path: `/${s.project}/t-x7k2/plan-1.html`, url: `${BASE}/${s.project}/t-x7k2/plan-1.html` },
     ]);
     expect(s.seen[0]?.query).toEqual({ maxResults: '50', project: s.project });
+  });
+
+  test('送り手の session が無い（castlist が引けなかった）記録は、sender.session を null にする。sender.actor しか無くても読まない', async () => {
+    const lone = (project: string): Record<string, unknown> => page(project, 't-x7k2', 'plan', '3', { sender: { issuer: 'tpm.x', ref: `claude.session:${SID}`, actor: { id: '019abcde-0000-7000-8000-000000000009', name: 'old-name.1', kind: 'ai' } } });
+    const s = setup(r => r.path === '/api/pages' ? { status: 200, body: { pages: [lone(s.project)] } } : undefined);
+    const [text = ''] = await pageList(s.tpm, { json: true });
+    expect((JSON.parse(text) as { sender?: unknown }[]).map(r => r.sender)).toEqual([{ issuer: 'tpm.x', ref: `claude.session:${SID}`, session: null }]);
   });
 
   test('--limit の数まで nextToken で辿る（1 頁は 1000 まで）', async () => {
@@ -374,8 +381,8 @@ describe('file（CreateFile・ListFiles・DeleteFiles）', () => {
     expect(apiCurls(s)).toEqual([]);
   });
 
-  test('送り手が castlist に無い（400 の fieldList に /actorRef）は、登録が無いの訳', async () => {
-    const s = setup(() => ({ status: 400, type: 'ValidationException', body: 'castlist に登録の無い送り手', fieldList: [{ path: '/actorRef', message: '登録の無い送り手' }] }), { castlist: 'http://127.0.0.1:1' });
+  test('送り手が castlist に無い（400 の fieldList に /sessionRef）は、登録が無いの訳', async () => {
+    const s = setup(() => ({ status: 400, type: 'ValidationException', body: 'castlist に登録の無い送り手', fieldList: [{ path: '/sessionRef', message: '登録の無い送り手' }] }), { castlist: 'http://127.0.0.1:1' });
     const ctx: Context = { ...s.role, env: { ...s.role.env, CLAUDE_CODE_SESSION_ID: SID } };
     expect(await thrown(() => filePut(ctx, shot(s), { reviewed: true }))).toMatch(/castlist に登録が無いと、置き場が答えました（400）。file は上げていません/);
   });

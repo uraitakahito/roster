@@ -11,7 +11,7 @@ import { isStaffKey, repoSeatKeys, staffKey, subjectOfStaffKey } from '../roster
 import { TpmError } from '../skill-sets.ts';
 import type { TrackerWrite } from '../tracker/recorded.ts';
 import { returnedIds, seenTimes, type Seen } from '../seen.ts';
-import { actorUrl, seatActorsAt } from './castlist-read.ts';
+import { seatSessionsAt, sessionUrl } from './castlist-read.ts';
 import { putPage } from './page.ts';
 import { roleOf } from './infra.ts';
 
@@ -166,7 +166,7 @@ const esc = (text: string): string => text.replaceAll('&', '&amp;').replaceAll('
  * 行ごとのセッションの欄（HTML）。メンバーの分かる行は、その時刻にそのメンバーを務めていた castlist のセッションを、相関図の盤への link で出す。
  * castlist が止まっていれば、その後の行には聞かずに「castlist に聞けない」と書く（ページは置く）。聞けなかった訳は、初めの 1 つを返す。
  */
-async function actorCells(ctx: Context, url: string, events: TimelineEvent[]): Promise<{ cells: string[], failed?: string }> {
+async function sessionCells(ctx: Context, url: string, events: TimelineEvent[]): Promise<{ cells: string[], failed?: string }> {
   const asked = new Map<string, string>();
   let down = false;
   let failed: string | undefined;
@@ -186,7 +186,7 @@ async function actorCells(ctx: Context, url: string, events: TimelineEvent[]): P
       cells.push(had);
       continue;
     }
-    const answer = await seatActorsAt(ctx, url, e.seat, e.at);
+    const answer = await seatSessionsAt(ctx, url, e.seat, e.at);
     let cell: string;
     if (answer.kind === 'failed') {
       failed ??= answer.reason;
@@ -194,7 +194,7 @@ async function actorCells(ctx: Context, url: string, events: TimelineEvent[]): P
       cell = esc(answer.down ? 'castlist に聞けない' : `castlist に聞けない（${answer.reason}）`);
     }
     else {
-      cell = answer.body.actors.length === 0 ? 'castlist に無い' : answer.body.actors.map(a => `<a href="${esc(actorUrl(callboardUrl(ctx), a.id))}">${esc(a.name)}</a>`).join('・');
+      cell = answer.body.sessions.length === 0 ? 'castlist に無い' : answer.body.sessions.map(a => `<a href="${esc(sessionUrl(callboardUrl(ctx), a.id))}">${esc(a.name)}</a>`).join('・');
     }
     asked.set(key, cell);
     cells.push(cell);
@@ -202,9 +202,9 @@ async function actorCells(ctx: Context, url: string, events: TimelineEvent[]): P
   return failed === undefined ? { cells } : { cells, failed };
 }
 
-/** 時系列のページの HTML。actors は行ごとのセッションの欄（HTML。castlist を設定していなければ無く、欄も出さない）。 */
-export function render(title: string, lead: string[], events: TimelineEvent[], actors?: string[]): string {
-  const rows = events.map((e, i) => `<tr${e.trigger === true ? ' class="trigger"' : ''}><td class="t">${esc(e.at.slice(0, 10))}<br>${esc(hms(e.at))}</td><td>${esc(e.kind)}</td><td>${esc(e.who)}</td>${actors === undefined ? '' : `<td>${actors[i] ?? '-'}</td>`}<td>${esc(e.what)}${e.notes.map(n => `<br><span class="${n.startsWith('行き違い') ? 'cross' : 'note'}">${esc(n)}</span>`).join('')}</td></tr>`);
+/** 時系列のページの HTML。sessions は行ごとのセッションの欄（HTML。castlist を設定していなければ無く、欄も出さない）。 */
+export function render(title: string, lead: string[], events: TimelineEvent[], sessions?: string[]): string {
+  const rows = events.map((e, i) => `<tr${e.trigger === true ? ' class="trigger"' : ''}><td class="t">${esc(e.at.slice(0, 10))}<br>${esc(hms(e.at))}</td><td>${esc(e.kind)}</td><td>${esc(e.who)}</td>${sessions === undefined ? '' : `<td>${sessions[i] ?? '-'}</td>`}<td>${esc(e.what)}${e.notes.map(n => `<br><span class="${n.startsWith('行き違い') ? 'cross' : 'note'}">${esc(n)}</span>`).join('')}</td></tr>`);
   return `<!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title>
 <style>
@@ -219,7 +219,7 @@ td.t{white-space:nowrap;font-variant-numeric:tabular-nums}.note{color:var(--mute
 ${lead.map(l => `<p>${esc(l)}</p>`).join('\n')}
 <p class="note">時刻は UTC（日本の時刻は +9 時間）。roster が state に残した記録から作った。メッセージの本文が入るので、roster を動かす機械の外に写さない。色の付いた行は、件の引き金のメッセージ。</p>
 <div class="scroll"><table>
-<tr><th>時刻</th><th>記録</th><th>誰が</th>${actors === undefined ? '' : '<th>セッション</th>'}<th>何を</th></tr>
+<tr><th>時刻</th><th>記録</th><th>誰が</th>${sessions === undefined ? '' : '<th>セッション</th>'}<th>何を</th></tr>
 ${rows.join('\n')}
 </table></div>
 </body></html>
@@ -270,12 +270,12 @@ export async function incidentTimeline(ctx: Context, target: string, options: { 
   }
   if (events.length === 0) throw new TpmError(`${key} の記録がありません（Key を確かめる。記録は state の log.jsonl など）`);
   const castlist = castlistUrl(ctx);
-  const actors = castlist === undefined ? undefined : await actorCells(ctx, castlist, events);
+  const sessions = castlist === undefined ? undefined : await sessionCells(ctx, castlist, events);
   if (castlist !== undefined) {
-    const failed = actors?.failed === undefined ? '' : `聞けなかった行がある: ${actors.failed}`;
+    const failed = sessions?.failed === undefined ? '' : `聞けなかった行がある: ${sessions.failed}`;
     lead.push(`セッションの欄は、castlist（${castlist}）に、その時刻にそのメンバー（課題のメンバーは課題の Key、TPM メンバーは tpm）を務めていたセッションを聞いた答え（名は、画面のサーバー callboard の相関図の盤への link）。${failed}`);
   }
-  const { url } = await putPage(ctx, { text: render(title, lead, events, actors?.cells) }, 'timeline', key);
+  const { url } = await putPage(ctx, { text: render(title, lead, events, sessions?.cells) }, 'timeline', key);
   if (incident !== undefined) writeIncident(ctx, { ...incident, timeline: url });
   // 番号は機械に 1 つなので、ほかの project の件なら、その project を名指す（古い番号のつもりで打ったメンバーが気づくように）。
   const elsewhere = incident !== undefined && incident.project !== projectName(ctx) && roleOf(ctx.env) !== 'auditor' ? [`件の project: ${incident.project}（この居場所の project と違う。番号は機械に 1 つ。移す前の番号なら <project>#<番号> で名指す）`] : [];

@@ -7,7 +7,7 @@ import { beforeAll, describe, expect, test } from 'vitest';
 import { join } from 'node:path';
 import { CALLBOARD_URL, callboardUrl, castlistClient, requireUp } from '../src/castlist.ts';
 import { pinnedImage } from '../src/images.ts';
-import { castlistEvents, castlistFind, castlistLineage, castlistSettings, castlistShow, seatActorsAt } from '../src/commands/castlist-read.ts';
+import { castlistEvents, castlistFind, castlistLineage, castlistSettings, castlistShow, seatSessionsAt } from '../src/commands/castlist-read.ts';
 import { castlistHello } from '../src/commands/castlist.ts';
 import type { Context } from '../src/context.ts';
 import { deadUrl, nextHandler, type NextAnswer, type NextSeen } from './next-fake.ts';
@@ -39,10 +39,10 @@ const FULL = {
   inferred: false,
   model: 'claude-opus-5-5',
   effort: 'high',
-  url: `/graph/network?actor=${A1}`,
+  url: `/graph/network?session=${A1}`,
 };
 /** 人のセッションの一覧の行（無い値は欄ごと無い）。 */
-const BARE = { id: A2, name: 'pm.1', kind: 'human', issuer: 'tpm.x', sentAt: '2026-11-20T10:00:00Z', receivedAt: '2026-11-20T10:00:00.000Z', clockSkew: false, labels: {}, present: true, inferred: false, url: `/graph/network?actor=${A2}` };
+const BARE = { id: A2, name: 'pm.1', kind: 'human', issuer: 'tpm.x', sentAt: '2026-11-20T10:00:00Z', receivedAt: '2026-11-20T10:00:00.000Z', clockSkew: false, labels: {}, present: true, inferred: false, url: `/graph/network?session=${A2}` };
 /** BARE を今の道の形にした物。 */
 const BARE_NOW = {
   id: A2,
@@ -60,13 +60,13 @@ const BARE_NOW = {
   inferred: false,
   model: null,
   effort: null,
-  url: `/graph/network?actor=${A2}`,
+  url: `/graph/network?session=${A2}`,
 };
-const SETTING = { actorId: A1, model: 'claude-opus-5-5', effort: 'high', source: 'observed', sentAt: '2026-11-20T11:00:00Z', receivedAt: '2026-11-20T11:00:00.004Z', clockSkew: false };
+const SETTING = { sessionId: A1, model: 'claude-opus-5-5', effort: 'high', source: 'observed', sentAt: '2026-11-20T11:00:00Z', receivedAt: '2026-11-20T11:00:00.004Z', clockSkew: false };
 const EDGE = { id: 'l-1', type: 'launched', from: A2, to: A1, sentAt: '2026-11-20T11:00:00Z', receivedAt: '2026-11-20T11:00:00.002Z', clockSkew: false };
 const BINDING = { issuer: 'tpm.x', sentAt: '2026-11-20T11:00:00Z', receivedAt: '2026-11-20T11:00:00.001Z' };
-/** GetActor の答え。 */
-const ACTOR = {
+/** GetSession の答え。 */
+const DETAIL = {
   ...FULL,
   bindings: [],
   currentBindings: [{ ...BINDING, type: 'claude.session', value: 's-1', isKey: true }, { ...BINDING, type: 'cmux.workspace.ref', value: 'workspace:3', isKey: false }],
@@ -79,18 +79,22 @@ const ACTOR = {
   asOf: AS_OF,
 };
 
+/** castlist 4.1 の行が新しい欄と並べて載せる、前の名の欄（roster は読まずに落とす。値は新しい欄と違えて、読んでいないことを見る）。 */
+const OLD_NAMES = { actorId: A2, actorName: 'old-name.1' };
+
 /** 道ごとの、決まりの形の答え（試験が替えない時）。 */
 function answer(seen: NextSeen): NextAnswer | undefined {
   const ok = (body: unknown): NextAnswer => ({ status: 200, body });
+  if (seen.method === 'POST' && seen.path === '/api/sessions') return { status: 200, body: { session: { id: A1, name: FULL.name, kind: FULL.kind }, created: false } };
   switch (seen.path) {
-    case '/healthz': return ok({ status: 'ok', version: '1.0.0-rc.1', now: AS_OF });
-    case '/api/actors': return ok({ asOf: AS_OF, actors: [FULL, BARE], nextToken: 'tok-2' });
-    case `/api/actors/${A1}`: return ok(ACTOR);
-    case `/api/actors/${A1}/lineage`: return ok({ asOf: AS_OF, actorId: A1, nodes: [BARE, FULL], edges: [EDGE] });
-    case `/api/actors/${A1}/settings`: return ok({ asOf: AS_OF, actorId: A1, settings: [SETTING] });
-    case `/api/actors/${A1}/settings/at`: return ok({ asOf: AS_OF, actorId: A1, at: '2026-11-20T11:10:00.000Z', ...(seen.query.time === '2026-11-20T10:00:00Z' ? {} : { setting: SETTING }) });
-    case '/api/events': return ok({ asOf: AS_OF, events: [{ id: 'e-1', actorId: A1, actorName: 't-1-swe.1', type: 'closed', detail: { inferred: true, reason: 'workspace_gone', byHand: false }, sentAt: '2026-11-20T11:00:00Z', receivedAt: '2026-11-20T11:00:00.003Z', clockSkew: false }] });
-    case '/api/settings': return ok({ asOf: AS_OF, settings: [{ ...SETTING, id: 't-1', actorName: 't-1-swe.1' }], nextToken: 'tok-s' });
+    case '/healthz': return ok({ status: 'ok', version: '4.1.1', now: AS_OF });
+    case '/api/sessions': return ok({ asOf: AS_OF, sessions: [FULL, BARE], nextToken: 'tok-2' });
+    case `/api/sessions/${A1}`: return ok(DETAIL);
+    case `/api/sessions/${A1}/lineage`: return ok({ asOf: AS_OF, sessionId: A1, nodes: [BARE, FULL], edges: [EDGE] });
+    case `/api/sessions/${A1}/settings`: return ok({ asOf: AS_OF, sessionId: A1, settings: [SETTING] });
+    case `/api/sessions/${A1}/settings/at`: return ok({ asOf: AS_OF, sessionId: A1, at: '2026-11-20T11:10:00.000Z', ...(seen.query.time === '2026-11-20T10:00:00Z' ? {} : { setting: SETTING }) });
+    case '/api/events': return ok({ asOf: AS_OF, events: [{ id: 'e-1', ...OLD_NAMES, sessionId: A1, sessionName: 't-1-swe.1', type: 'closed', detail: { inferred: true, reason: 'workspace_gone', byHand: false }, sentAt: '2026-11-20T11:00:00Z', receivedAt: '2026-11-20T11:00:00.003Z', clockSkew: false }] });
+    case '/api/settings': return ok({ asOf: AS_OF, settings: [{ ...SETTING, ...OLD_NAMES, id: 't-1', sessionName: 't-1-swe.1' }], nextToken: 'tok-s' });
     default: return undefined;
   }
 }
@@ -114,11 +118,11 @@ async function thrown(run: () => Promise<unknown>): Promise<string> {
 }
 
 // セッションの盤（相関図）は、castlist でなく、画面のサーバー（callboard）にある。
-const profile = (id: string): string => `${CALLBOARD_URL}/graph/network?actor=${id}`;
+const profile = (id: string): string => `${CALLBOARD_URL}/graph/network?session=${id}`;
 const fullLine = (): string => ['t-1-swe.1', 'ai', '停止', '登場 2026-11-20T11:00:00.001Z', '退場 2026-11-20T11:30:00.000Z（exited）', 'claude-opus-5-5・high', 'tpm.key=t-1', profile(A1)].join('  ');
 const bareLine = (): string => ['pm.1', 'human', '稼働中', '登場 -', '退場 -', '-・-', '-', profile(A2)].join('  ');
 
-describe('roster castlist find（ListActors）', () => {
+describe('roster castlist find（ListSessions）', () => {
   test('旗を新しい引数の名に写す（時刻は UTC・--limit は maxResults・--after は nextToken）。表は今と同じ形で、続きは nextToken を --after に渡す 1 行', async () => {
     const { ctx, seen } = nextWorld();
     const out = await castlistFind(ctx, {
@@ -138,7 +142,7 @@ describe('roster castlist find（ListActors）', () => {
       limit: '2',
       after: 'tok-1',
     });
-    expect(seen.map(s => `${s.method} ${s.path}`)).toEqual(['GET /api/actors']);
+    expect(seen.map(s => `${s.method} ${s.path}`)).toEqual(['GET /api/sessions']);
     expect(seen[0]?.query).toEqual({
       label: ['tpm.key:t-1', 'tpm.role:software-engineer'],
       binding: 'cmux.workspace.ref:workspace:3',
@@ -160,9 +164,9 @@ describe('roster castlist find（ListActors）', () => {
   });
 
   test('--json は今の道の形（欄は snake_case・無い値は null・頁の印は next）', async () => {
-    const { ctx } = nextWorld(s => s.path === '/api/actors' ? { status: 200, body: { asOf: AS_OF, actors: [BARE] } } : undefined);
+    const { ctx } = nextWorld(s => s.path === '/api/sessions' ? { status: 200, body: { asOf: AS_OF, sessions: [BARE] } } : undefined);
     const [text = ''] = await castlistFind(ctx, { label: ['tpm.key:t-1'], json: true });
-    expect(JSON.parse(text)).toEqual({ as_of: AS_OF, actors: [BARE_NOW], next: null });
+    expect(JSON.parse(text)).toEqual({ as_of: AS_OF, sessions: [BARE_NOW], next: null });
   });
 
   test('読めない時刻・true か false でない --active・数でない --limit は、送らずに今の道と同じ訳で止める', async () => {
@@ -183,7 +187,7 @@ describe('roster castlist find（ListActors）', () => {
   });
 });
 
-describe('roster castlist show（GetActor と GetLineage）', () => {
+describe('roster castlist show（GetSession と GetSessionLineage）', () => {
   test('今と同じ行を出す（付随する id の鍵・今の状態・最新の model と effort・線）', async () => {
     const { ctx, seen } = nextWorld();
     expect(await castlistShow(ctx, A1, {})).toEqual([
@@ -196,7 +200,7 @@ describe('roster castlist show（GetActor と GetLineage）', () => {
       '線（起こした・継いだ。上は人まで、下は 1 段）:',
       '- pm.1 → t-1-swe.1（launched・受けた 2026-11-20T11:00:00.002Z）',
     ]);
-    expect(seen.map(s => `${s.method} ${s.path}`)).toEqual([`GET /api/actors/${A1}`, `GET /api/actors/${A1}/lineage`]);
+    expect(seen.map(s => `${s.method} ${s.path}`)).toEqual([`GET /api/sessions/${A1}`, `GET /api/sessions/${A1}/lineage`]);
   });
 
   test('--json は今の道の形（current_bindings の is_key・state の無い時刻は null・current_settings）', async () => {
@@ -208,18 +212,18 @@ describe('roster castlist show（GetActor と GetLineage）', () => {
       { issuer: 'tpm.x', type: 'cmux.workspace.ref', value: 'workspace:3', is_key: false, sent_at: '2026-11-20T11:00:00.000Z', received_at: '2026-11-20T11:00:00.001Z' },
     ]);
     expect(body.state).toEqual({ presence: 'entered', present: true, inferred: false, entered_at: '2026-11-20T11:00:00.001Z', exited_at: null });
-    expect(body.current_settings).toMatchObject({ actor_id: A1, model: 'claude-opus-5-5', source: 'observed' });
+    expect(body.current_settings).toMatchObject({ session_id: A1, model: 'claude-opus-5-5', source: 'observed' });
   });
 
   test('無いセッション（404 の NotFound）は、訳に find を勧める文を足して止まる', async () => {
-    const { ctx } = nextWorld(s => s.path.startsWith('/api/actors/') ? { status: 404, type: 'NotFound', body: 'そのセッションは無い' } : undefined);
+    const { ctx } = nextWorld(s => s.path.startsWith('/api/sessions/') ? { status: 404, type: 'NotFound', body: 'そのセッションは無い' } : undefined);
     const missing = await thrown(() => castlistShow(ctx, 'nobody.1', {}));
     expect(missing).toMatch(/^そのセッションは無い（nobody\.1）/);
     expect(missing).toContain('roster castlist find');
   });
 });
 
-describe('roster castlist lineage（GetLineage）', () => {
+describe('roster castlist lineage（GetSessionLineage）', () => {
   test('--direction・--depth・--type を写し、点と線を今と同じ形で出す', async () => {
     const { ctx, seen } = nextWorld();
     expect(await castlistLineage(ctx, A1, { direction: 'up', depth: '5', type: 'launched' })).toEqual([
@@ -232,27 +236,27 @@ describe('roster castlist lineage（GetLineage）', () => {
     ]);
     expect(seen[0]?.query).toEqual({ direction: 'up', depth: '5', type: 'launched' });
     const [text = ''] = await castlistLineage(ctx, A1, { json: true });
-    expect(JSON.parse(text)).toMatchObject({ as_of: AS_OF, actor_id: A1, nodes: [BARE_NOW, { id: A1, first_entered_at: '2026-11-20T11:00:00.001Z' }], edges: [{ type: 'launched', from: A2, to: A1 }] });
+    expect(JSON.parse(text)).toMatchObject({ as_of: AS_OF, session_id: A1, nodes: [BARE_NOW, { id: A1, first_entered_at: '2026-11-20T11:00:00.001Z' }], edges: [{ type: 'launched', from: A2, to: A1 }] });
   });
 });
 
 describe('roster castlist events（ListEvents）', () => {
   test('--type は重ね、時刻は UTC に、--limit・--after は maxResults・nextToken。detail の中の欄の名は替えない', async () => {
     const { ctx, seen } = nextWorld();
-    const out = await castlistEvents(ctx, { type: ['exited', 'closed'], actor: A1, from: '2026-11-20T20:00:00+09:00', to: '2026-11-20T12:00:00Z', reason: 'workspace_gone', source: 'clear', skewed: true, limit: '10', after: 'tok-e' });
+    const out = await castlistEvents(ctx, { type: ['exited', 'closed'], session: A1, from: '2026-11-20T20:00:00+09:00', to: '2026-11-20T12:00:00Z', reason: 'workspace_gone', source: 'clear', skewed: true, limit: '10', after: 'tok-e' });
     expect(seen[0]?.path).toBe('/api/events');
-    expect(seen[0]?.query).toEqual({ type: ['exited', 'closed'], actor: A1, from: '2026-11-20T11:00:00Z', to: '2026-11-20T12:00:00Z', reason: 'workspace_gone', source: 'clear', skewed: 'true', maxResults: '10', nextToken: 'tok-e' });
+    expect(seen[0]?.query).toEqual({ type: ['exited', 'closed'], session: A1, from: '2026-11-20T11:00:00Z', to: '2026-11-20T12:00:00Z', reason: 'workspace_gone', source: 'clear', skewed: 'true', maxResults: '10', nextToken: 'tok-e' });
     expect(out).toEqual([
       `出来事 1（castlist の時刻 ${AS_OF}）`,
       ['2026-11-20T11:00:00.003Z', 't-1-swe.1', 'closed', '{"inferred":true,"reason":"workspace_gone","byHand":false}', profile(A1)].join('  '),
     ]);
     const [text = ''] = await castlistEvents(ctx, { json: true });
-    expect(JSON.parse(text)).toEqual({ as_of: AS_OF, events: [{ id: 'e-1', actor_id: A1, actor_name: 't-1-swe.1', type: 'closed', detail: { inferred: true, reason: 'workspace_gone', byHand: false }, sent_at: '2026-11-20T11:00:00.000Z', received_at: '2026-11-20T11:00:00.003Z', clock_skew: false }], next: null });
+    expect(JSON.parse(text)).toEqual({ as_of: AS_OF, events: [{ id: 'e-1', session_id: A1, session_name: 't-1-swe.1', type: 'closed', detail: { inferred: true, reason: 'workspace_gone', byHand: false }, sent_at: '2026-11-20T11:00:00.000Z', received_at: '2026-11-20T11:00:00.003Z', clock_skew: false }], next: null });
   });
 });
 
-describe('roster castlist settings（ListSettings・ListActorSettings・GetActorSettingAt）', () => {
-  test('--actor が無ければ ListSettings（--mismatch・--skewed は true だけ）', async () => {
+describe('roster castlist settings（ListSettings・ListSessionSettings・GetSessionSettingAt）', () => {
+  test('--session が無ければ ListSettings（--mismatch・--skewed は true だけ）', async () => {
     const { ctx, seen } = nextWorld();
     const out = await castlistSettings(ctx, { mismatch: true, source: 'observed', model: 'claude-opus-5-5', effort: 'high', from: '2026-11-20T11:00:00Z', to: '2026-11-20T21:00:00+09:00', skewed: true, limit: '5', after: 'tok-0' });
     expect(seen[0]?.path).toBe('/api/settings');
@@ -264,32 +268,56 @@ describe('roster castlist settings（ListSettings・ListActorSettings・GetActor
     ]);
   });
 
-  test('--actor だけなら ListActorSettings、--at も付ければ GetActorSettingAt（time は UTC）。セッションの名は GetActor から足す', async () => {
+  test('--session だけなら ListSessionSettings、--at も付ければ GetSessionSettingAt（time は UTC）。セッションの名は GetSession から足す', async () => {
     const { ctx, seen } = nextWorld();
     const line = ['2026-11-20T11:00:00.004Z', 't-1-swe.1', 'claude-opus-5-5・high（observed）', profile(A1)].join('  ');
-    expect(await castlistSettings(ctx, { actor: A1 })).toEqual([`model と effort の行 1（castlist の時刻 ${AS_OF}）`, line]);
-    expect(seen.map(s => s.path)).toEqual([`/api/actors/${A1}`, `/api/actors/${A1}/settings`]);
+    expect(await castlistSettings(ctx, { session: A1 })).toEqual([`model と effort の行 1（castlist の時刻 ${AS_OF}）`, line]);
+    expect(seen.map(s => s.path)).toEqual([`/api/sessions/${A1}`, `/api/sessions/${A1}/settings`]);
     seen.length = 0;
-    expect(await castlistSettings(ctx, { actor: A1, at: '2026-11-20T20:10:00+09:00' })).toEqual([line]);
-    expect(seen.map(s => [s.path, s.query])).toEqual([[`/api/actors/${A1}`, {}], [`/api/actors/${A1}/settings/at`, { time: '2026-11-20T11:10:00Z' }]]);
-    expect(await castlistSettings(ctx, { actor: A1, at: '2026-11-20T10:00:00Z' })).toEqual([`その時（2026-11-20T10:00:00Z）の model と effort は、まだ無い（castlist の時刻 ${AS_OF}）`]);
-    const [text = ''] = await castlistSettings(ctx, { actor: A1, at: '2026-11-20T10:00:00Z', json: true });
-    expect(JSON.parse(text)).toEqual({ as_of: AS_OF, actor_id: A1, at: '2026-11-20T11:10:00.000Z', setting: null });
+    expect(await castlistSettings(ctx, { session: A1, at: '2026-11-20T20:10:00+09:00' })).toEqual([line]);
+    expect(seen.map(s => [s.path, s.query])).toEqual([[`/api/sessions/${A1}`, {}], [`/api/sessions/${A1}/settings/at`, { time: '2026-11-20T11:10:00Z' }]]);
+    expect(await castlistSettings(ctx, { session: A1, at: '2026-11-20T10:00:00Z' })).toEqual([`その時（2026-11-20T10:00:00Z）の model と effort は、まだ無い（castlist の時刻 ${AS_OF}）`]);
+    const [text = ''] = await castlistSettings(ctx, { session: A1, at: '2026-11-20T10:00:00Z', json: true });
+    expect(JSON.parse(text)).toEqual({ as_of: AS_OF, session_id: A1, at: '2026-11-20T11:10:00.000Z', setting: null });
   });
 
-  test('--actor と一緒に、at のほかの旗は送らずに止める（今の道の castlist が断るのと同じ）', async () => {
+  test('--session と一緒に、at のほかの旗は送らずに止める（今の道の castlist が断るのと同じ）', async () => {
     const { ctx, seen } = nextWorld();
-    expect(await thrown(() => castlistSettings(ctx, { actor: A1, model: 'claude-opus-5-5' }))).toBe('知らない引数: model（使えるのは at）');
+    expect(await thrown(() => castlistSettings(ctx, { session: A1, model: 'claude-opus-5-5' }))).toBe('知らない引数: model（使えるのは at）');
     expect(seen).toEqual([]);
   });
 });
 
-describe('roster incident timeline のセッションの欄（seatActorsAt）', () => {
-  test('ラベル 2 つと、稼働した期間の窓（その時刻。UTC）で ListActors を聞く', async () => {
+describe('roster incident timeline のセッションの欄（seatSessionsAt）', () => {
+  test('ラベル 2 つと、稼働した期間の窓（その時刻。UTC）で ListSessions を聞く', async () => {
     const { ctx, seen } = nextWorld();
-    const answer = await seatActorsAt(ctx, url, 't-1', '2026-11-20T12:00:10.000Z');
-    expect(answer.kind === 'ok' && answer.body.actors.map(a => a.name)).toEqual(['t-1-swe.1', 'pm.1']);
+    const answer = await seatSessionsAt(ctx, url, 't-1', '2026-11-20T12:00:10.000Z');
+    expect(answer.kind === 'ok' && answer.body.sessions.map(a => a.name)).toEqual(['t-1-swe.1', 'pm.1']);
     expect(seen[0]?.query).toEqual({ label: [`tpm.project:${ctx.project}`, 'tpm.key:t-1'], activeFrom: '2026-11-20T12:00:10Z', activeTo: '2026-11-20T12:00:10Z' });
+  });
+});
+
+describe('答えに要る新しい欄が無い・空', () => {
+  // 生成した client は、答えに無い欄を undefined で渡す（gen-clients.test.ts）。既定の値で進めず、読めない答え（down）として止める。
+  const downText = (): string => `castlist に聞けない（${url} が応えない）`;
+  const event = { id: 'e-1', type: 'closed', detail: {}, sentAt: '2026-11-20T11:00:00Z', receivedAt: '2026-11-20T11:00:00.003Z', clockSkew: false };
+
+  test.each([
+    ['sessionId が無い（前の名の actorId だけ）', { ...event, ...OLD_NAMES, sessionName: 't-1-swe.1' }],
+    ['sessionId が空', { ...event, sessionId: '', sessionName: 't-1-swe.1' }],
+    ['sessionName が空', { ...event, sessionId: A1, sessionName: '' }],
+  ])('出来事の行に %s', async (_name, row) => {
+    const { ctx } = nextWorld(s => s.path === '/api/events' ? { status: 200, body: { asOf: AS_OF, events: [row] } } : undefined);
+    expect(await thrown(() => castlistEvents(ctx, {}))).toBe(downText());
+  });
+
+  test('線の答えに sessionId が無い・設定の答えに sessionId が無い・セッションの名が空', async () => {
+    const lineage = nextWorld(s => s.path === `/api/sessions/${A1}/lineage` ? { status: 200, body: { asOf: AS_OF, nodes: [], edges: [] } } : undefined);
+    expect(await thrown(() => castlistLineage(lineage.ctx, A1, {}))).toBe(downText());
+    const settings = nextWorld(s => s.path === `/api/sessions/${A1}/settings` ? { status: 200, body: { asOf: AS_OF, settings: [SETTING] } } : undefined);
+    expect(await thrown(() => castlistSettings(settings.ctx, { session: A1 }))).toBe(downText());
+    const nameless = nextWorld(s => s.path === `/api/sessions/${A1}` ? { status: 200, body: { ...DETAIL, name: '' } } : undefined);
+    expect(await thrown(() => castlistSettings(nameless.ctx, { session: A1 }))).toBe(downText());
   });
 });
 
@@ -298,7 +326,7 @@ describe('起きているか（GetHealth）と版', () => {
     const { ctx, seen } = nextWorld();
     expect(await requireUp(ctx, '何もしていません。')).toEqual([]);
     expect(seen.map(s => [s.method, s.path])).toEqual([['GET', '/healthz']]);
-    const skewed = nextWorld(s => s.path === '/healthz' ? { status: 200, body: { status: 'ok', version: '1.0.0-rc.1', now: '2026-11-20T12:00:05.000Z' } } : undefined);
+    const skewed = nextWorld(s => s.path === '/healthz' ? { status: 200, body: { status: 'ok', version: '4.1.1', now: '2026-11-20T12:00:05.000Z' } } : undefined);
     expect((await requireUp(skewed.ctx, '何もしていません。'))[0]).toMatch(/^castlist の時計と、roster を動かす機械の時計が 5 秒ずれています/);
   });
 
@@ -383,18 +411,18 @@ describe('前の castlist と同じに断る・答える（review-35）', () => 
     expect(seen).toEqual([]);
   });
 
-  test('UUID の形でない --actor・--launched-by の絞りは、送らずに空の答え（今の castlist と同じ）', async () => {
+  test('UUID の形でない --session・--launched-by の絞りは、送らずに空の答え（今の castlist と同じ）', async () => {
     const { ctx, seen } = nextWorld();
-    const [events = ''] = await castlistEvents(ctx, { actor: 'nobody.1', json: true });
+    const [events = ''] = await castlistEvents(ctx, { session: 'nobody.1', json: true });
     expect(JSON.parse(events)).toMatchObject({ events: [], next: null });
-    const [actors = ''] = await castlistFind(ctx, { launchedBy: 'some-name', json: true });
-    expect(JSON.parse(actors)).toMatchObject({ actors: [], next: null });
+    const [found = ''] = await castlistFind(ctx, { launchedBy: 'some-name', json: true });
+    expect(JSON.parse(found)).toMatchObject({ sessions: [], next: null });
     expect(seen).toEqual([]);
   });
 
   test('設定の行の送り手の id が無ければ、--json でも今と同じく "id": null', async () => {
     const { ctx } = nextWorld();
-    const [text = ''] = await castlistSettings(ctx, { actor: A1, json: true });
+    const [text = ''] = await castlistSettings(ctx, { session: A1, json: true });
     expect((JSON.parse(text) as { settings: Record<string, unknown>[] }).settings[0]).toHaveProperty('id', null);
   });
 
@@ -414,6 +442,6 @@ describe('画面のサーバー（callboard）の URL', () => {
     expect(callboardUrl(ctx(''))).toBe('http://127.0.0.1:8803');
     expect(callboardUrl(ctx('http://localhost:18813/'))).toBe('http://localhost:18813');
     expect(() => callboardUrl(ctx('https://example.com'))).toThrow('$ROSTER_CALLBOARD_URL');
-    expect(() => callboardUrl(ctx('http://127.0.0.1:8803/actors'))).toThrow('$ROSTER_CALLBOARD_URL');
+    expect(() => callboardUrl(ctx('http://127.0.0.1:8803/sessions'))).toThrow('$ROSTER_CALLBOARD_URL');
   });
 });
