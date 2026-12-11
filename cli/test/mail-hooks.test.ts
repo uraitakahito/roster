@@ -17,7 +17,7 @@ const ask = { text: '案 A と B で迷う', waitingFor: '案' };
 type W = World & { se: Context };
 
 /** メンバーが名乗っている世界。hook は、命令とは別の process（別の口）で動く。 */
-async function seated(): Promise<W & { hook: () => Context }> {
+async function withMembers(): Promise<W & { hook: () => Context }> {
   const w = await natsWorld();
   claim(w, w.se, 200);
   return { ...w, hook: () => w.role('t-x7k2', 'file:1') };
@@ -52,7 +52,7 @@ function stopping(ctx: Context, n: number): { ctx: Context, signal: AbortSignal,
 
 describe('検査が止めた後に渡す（roster mail gate）', () => {
   test('R2: 検査が止める → 本文は出ない → hook が渡して記録 → 打ち直しが通る', async () => {
-    const w = await seated();
+    const w = await withMembers();
     await notify(w.tpm, 't-x7k2', { text: '先に読んでほしい事' });
     const id = left(w, 't-x7k2')[0]?.id ?? '';
     const stopped = await askTpm(w.se, ask).catch((e: unknown) => (e as Error).message);
@@ -81,7 +81,7 @@ describe('検査が止めた後に渡す（roster mail gate）', () => {
   });
 
   test('結果を pipe で切った命令（成功の後の hook。PostToolUse）でも渡し、JSON の event の名を入力に合わせる', async () => {
-    const w = await seated();
+    const w = await withMembers();
     await notify(w.tpm, 't-x7k2', { text: 'pipe で切っても渡る物' });
     await expect(askTpm(w.se, ask)).rejects.toThrow(/まだ渡っていない/);
     const out = JSON.parse(await mailGate(w.hook(), JSON.stringify({ session_id: 's-200', hook_event_name: 'PostToolUse', tool_name: 'Bash' })) ?? '{}') as { hookSpecificOutput: { hookEventName: string, additionalContext: string } };
@@ -97,7 +97,7 @@ describe('検査が止めた後に渡す（roster mail gate）', () => {
   });
 
   test('止めた印が無ければ、配りの口に聞かずに終わる（1 字も出さない）', async () => {
-    const w = await seated();
+    const w = await withMembers();
     await notify(w.tpm, 't-x7k2', { text: '検査が止めていない時は、渡さない' });
     expect(await mailGate(down(w.hook()), '{}')).toBeUndefined();
     expect(await mailGate(w.hook(), '{}')).toBeUndefined();
@@ -106,7 +106,7 @@ describe('検査が止めた後に渡す（roster mail gate）', () => {
   });
 
   test('印があっても、自分宛てが無ければ 1 字も出さない。取り置けない間は、印を残す', async () => {
-    const w = await seated();
+    const w = await withMembers();
     await notify(w.tpm, 't-x7k2', { text: '取り置き中の物' });
     await expect(askTpm(w.se, ask)).rejects.toThrow(/まだ渡っていない/);
     const other = new MemoryMailroom(w.office);
@@ -118,7 +118,7 @@ describe('検査が止めた後に渡す（roster mail gate）', () => {
   });
 
   test('subagent の中では、何もしない', async () => {
-    const w = await seated();
+    const w = await withMembers();
     await notify(w.tpm, 't-x7k2', { text: 'メンバーに渡す物' });
     await expect(askTpm(w.se, ask)).rejects.toThrow(/まだ渡っていない/);
     const input = JSON.stringify({ session_id: 's-200', agent_id: 'agent-1', agent_type: 'general-purpose' });
@@ -131,7 +131,7 @@ describe('検査が止めた後に渡す（roster mail gate）', () => {
   });
 
   test('束の頭が渡し直しの物なら、その 1 通だけを渡す（後ろの物は取り置かず、渡した回数も増やさない）', async () => {
-    const w = await seated();
+    const w = await withMembers();
     for (const text of ['1 通目', '2 通目', '3 通目']) {
       w.pass(1000);
       await notify(w.tpm, 't-x7k2', { text });
@@ -154,7 +154,7 @@ describe('検査が止めた後に渡す（roster mail gate）', () => {
   });
 
   test('「渡し直し n 度目」は、手元の渡した記録の回数から出す（道具の数える回数ではない）', async () => {
-    const w = await seated();
+    const w = await withMembers();
     await notify(w.tpm, 't-x7k2', { text: '2 度渡る物' });
     const id = left(w, 't-x7k2')[0]?.id ?? '';
     // 取り置いて返しただけの回（道具は 1 度に数える）は、渡した回に数えない。
@@ -175,7 +175,7 @@ describe('検査が止めた後に渡す（roster mail gate）', () => {
   });
 
   test('渡す字は、1 万字を超えない（超える分は返して、次の回に渡す）', async () => {
-    const w = await seated();
+    const w = await withMembers();
     for (let i = 0; i < 20; i++) await notify(w.tpm, 't-x7k2', { text: `${i} `.padEnd(430, 'あ') });
     w.se.state.write(gateFile('t-x7k2'), { at: 'x', ids: left(w, 't-x7k2').map(s => s.id), reason: '止めた訳' } satisfies GateMark);
     const text = context(await mailGate(w.hook(), '{}'));
@@ -190,7 +190,7 @@ describe('検査が止めた後に渡す（roster mail gate）', () => {
   });
 
   test('配りの口が応えない時は、誤りを投げる（命令の入口が、何も出さずに exit 0 にする）。印は残る', async () => {
-    const w = await seated();
+    const w = await withMembers();
     await notify(w.tpm, 't-x7k2', { text: '後で渡る' });
     await expect(askTpm(w.se, ask)).rejects.toThrow(/まだ渡っていない/);
     await expect(mailGate(down(w.hook()), '{}')).rejects.toThrow(/応えません/);
@@ -200,7 +200,7 @@ describe('検査が止めた後に渡す（roster mail gate）', () => {
 
 describe('人が入力した時に渡す（roster mail prompt）', () => {
   test('自分宛てがあれば、UserPromptSubmit の JSON で渡し、記録を書いて「渡せた」を返す', async () => {
-    const w = await seated();
+    const w = await withMembers();
     await notify(w.tpm, 't-x7k2', { text: '入力の前に届いた物' });
     const id = left(w, 't-x7k2')[0]?.id ?? '';
     const out = JSON.parse(await mailPrompt(w.hook(), JSON.stringify({ session_id: 's-200', transcript_path: transcript(3) })) ?? '{}') as { hookSpecificOutput: { hookEventName: string, additionalContext: string } };
@@ -211,7 +211,7 @@ describe('人が入力した時に渡す（roster mail prompt）', () => {
   });
 
   test('自分宛てが無い時は 1 字も出さない。名乗りが効いていなければ、取り置かない', async () => {
-    const w = await seated();
+    const w = await withMembers();
     expect(await mailPrompt(w.hook(), '{}')).toBeUndefined();
     await notify(w.tpm, 't-x7k2', { text: '名乗りが切れた後' });
     w.procs.alive.delete(200);
@@ -220,7 +220,7 @@ describe('人が入力した時に渡す（roster mail prompt）', () => {
   });
 
   test('人の入力の後は、待つ命令が止まっている（配りの口が応えなくても）', async () => {
-    const w = await seated();
+    const w = await withMembers();
     w.procs.add(700);
     w.se.state.write(waiterFile('t-x7k2'), { pid: 700, started: 'started-700' });
     await expect(mailPrompt(down(w.hook()), '{}')).rejects.toThrow(/応えません/);
@@ -231,7 +231,7 @@ describe('人が入力した時に渡す（roster mail prompt）', () => {
 
 describe('手を止めている間に待つ（roster mail wait）', () => {
   test('自分宛てが来たら、本文を stderr に出す字にして code 2 で返る。記録を書き、「渡せた」を返す', async () => {
-    const w = await seated();
+    const w = await withMembers();
     await notify(w.tpm, 't-x7k2', { text: '手が空いたら読む物' });
     const id = left(w, 't-x7k2')[0]?.id ?? '';
     const r = await mailWait(w.hook(), JSON.stringify({ session_id: 's-200', transcript_path: transcript(5) }), new AbortController().signal);
@@ -242,7 +242,7 @@ describe('手を止めている間に待つ（roster mail wait）', () => {
   });
 
   test('来なければ終わらない（止められるまで待ち続け、止められたら code 0）。待つ間は、自分を印に書く', async () => {
-    const w = await seated();
+    const w = await withMembers();
     const s = stopping(w.hook(), 40);
     let marked: unknown;
     const watching = await patched(s.ctx, {
@@ -259,7 +259,7 @@ describe('手を止めている間に待つ（roster mail wait）', () => {
   });
 
   test('止められたら、取り置いていた物を返して code 0 で終わる（渡した記録は書かない）', async () => {
-    const w = await seated();
+    const w = await withMembers();
     await notify(w.tpm, 't-x7k2', { text: '取った瞬間に止められた物' });
     const stop = new AbortController();
     const room = new MemoryMailroom(w.office);
@@ -277,7 +277,7 @@ describe('手を止めている間に待つ（roster mail wait）', () => {
   });
 
   test('Claude Code が居なくなったら終わる（T7）。名乗っていなければ、待たずに終わる', async () => {
-    const w = await seated();
+    const w = await withMembers();
     let ticks = 0;
     const ctx: Context = {
       ...w.hook(),
@@ -298,7 +298,7 @@ describe('手を止めている間に待つ（roster mail wait）', () => {
   });
 
   test('待つ者は 1 つ（T4）: 動き出す時に前の待つ命令を止め、自分の印がほかの物に替わったら終わる', async () => {
-    const w = await seated();
+    const w = await withMembers();
     w.procs.add(700);
     w.se.state.write(waiterFile('t-x7k2'), { pid: 700, started: 'started-700' });
     let ticks = 0;
@@ -317,7 +317,7 @@ describe('手を止めている間に待つ（roster mail wait）', () => {
   });
 
   test('始まった時刻が違う pid（番号の使い回し）は、前の待つ命令として止めない', async () => {
-    const w = await seated();
+    const w = await withMembers();
     w.procs.add(700);
     w.se.state.write(waiterFile('t-x7k2'), { pid: 700, started: '別の時刻' });
     const s = stopping(w.hook(), 3);
@@ -352,7 +352,7 @@ describe('待つ間の合図の聞き手', () => {
 
 describe('トークンの試験（空で起こさない）', () => {
   test('(a) 自分宛てが無いまま、ほかの受け手宛てが置かれ、配りの口が誤りを返して戻っても、待つ命令は code 2 で終わらない', async () => {
-    const w = await seated();
+    const w = await withMembers();
     claim(w, w.tpm, 100);
     await askTpm(w.se, ask);
     expect(left(w, 'tpm')).toHaveLength(1);
@@ -381,7 +381,7 @@ describe('トークンの試験（空で起こさない）', () => {
   });
 
   test('(b) n 通置いた時、待つ命令が code 2 で終わる回数は、本文を取り置いて渡した回数と同じ', async () => {
-    const w = await seated();
+    const w = await withMembers();
     for (const text of ['い', 'ろ', 'は']) await notify(w.tpm, 't-x7k2', { text });
     // 頭の 1 通は渡し直しの物（1 通だけで渡る）。残りの 2 通は、次の回にまとめて渡る。
     await new MemoryMailroom(w.office).take('t-x7k2', { max: 1, chars: 9000 });
@@ -399,7 +399,7 @@ describe('トークンの試験（空で起こさない）', () => {
   });
 
   test('(c) 検査が止めた後の hook と、人の入力の時の hook は、自分宛てが無い時に 1 字も出さない', async () => {
-    const w = await seated();
+    const w = await withMembers();
     claim(w, w.tpm, 100);
     await askTpm(w.se, ask);
     w.se.state.write(gateFile('t-x7k2'), { at: 'x', ids: ['gone'], reason: '止めた訳' } satisfies GateMark);
@@ -409,7 +409,7 @@ describe('トークンの試験（空で起こさない）', () => {
   });
 
   test('(d) 人の入力の後は、待つ命令が止まっている', async () => {
-    const w = await seated();
+    const w = await withMembers();
     w.procs.add(700);
     w.se.state.write(waiterFile('t-x7k2'), { pid: 700, started: 'started-700' });
     expect(await mailPrompt(w.hook(), '{}')).toBeUndefined();
@@ -418,7 +418,7 @@ describe('トークンの試験（空で起こさない）', () => {
   });
 
   test('待つ・人の入力をくり返しても、後から来た物の渡した回数（道具の数え）は増えない', async () => {
-    const w = await seated();
+    const w = await withMembers();
     for (let i = 0; i < 5; i++) {
       const s = stopping(w.hook(), 3);
       expect(await mailWait(s.ctx, '{}', s.signal)).toEqual({ code: 0 });
@@ -434,7 +434,7 @@ describe('軽い待ち方の段（roster mail wait --arm・--check。cli/bin/ros
   const beaconed = (ctx: Context): Promise<Context> => patched(ctx, { beacon: to => ({ url: 'nats://127.0.0.1:4222', subject: `roster.test.msg.${to}` }) });
 
   test('構える: 待つ者の印を sh の pid で書き、Claude Code の pid・印の path・NATS の URL・合図の宛名を 1 行で返す', async () => {
-    const w = await seated();
+    const w = await withMembers();
     w.procs.add(900, 1, 'sh');
     const r = await mailArm(await beaconed(w.hook()), '{"session_id":"s-200"}', 900);
     expect(r).toEqual({ code: WAIT_STEP.armed, stdout: ['200', join(w.se.state.dir, waiterFile('t-x7k2')), 'nats://127.0.0.1:4222', 'roster.test.msg.t-x7k2'].join('\t') });
@@ -442,7 +442,7 @@ describe('軽い待ち方の段（roster mail wait --arm・--check。cli/bin/ros
   });
 
   test('構える: 前の待つ命令を止めてから、印を書き替える（待つ者は 1 つ）', async () => {
-    const w = await seated();
+    const w = await withMembers();
     w.procs.add(800, 1, 'node');
     w.se.state.write(waiterFile('t-x7k2'), { pid: 800, started: 'started-800' });
     w.procs.add(900, 1, 'sh');
@@ -452,7 +452,7 @@ describe('軽い待ち方の段（roster mail wait --arm・--check。cli/bin/ros
   });
 
   test('構える: subagent の中・名乗っていない・sh が居ない時は、何も書かずに終わる。合図の在り処を持たない口では、Node.js で待つ', async () => {
-    const w = await seated();
+    const w = await withMembers();
     w.procs.add(900, 1, 'sh');
     expect(await mailArm(await beaconed(w.hook()), '{"agent_id":"a-1"}', 900)).toEqual({ code: WAIT_STEP.quit });
     expect(await mailArm(await beaconed(w.hook()), '{}', 901)).toEqual({ code: WAIT_STEP.quit });
@@ -469,7 +469,7 @@ describe('軽い待ち方の段（roster mail wait --arm・--check。cli/bin/ros
   });
 
   test('見る: 自分宛てがあれば渡して woke（本文・記録は、待つ命令と同じ）。無ければ armed', async () => {
-    const w = await seated();
+    const w = await withMembers();
     w.se.state.write(waiterFile('t-x7k2'), { pid: 900, started: 'started-900' });
     expect(await mailCheck(w.hook(), '{}', 900)).toEqual({ code: WAIT_STEP.armed });
     await notify(w.tpm, 't-x7k2', { text: '手が空いたら読む物' });
@@ -481,7 +481,7 @@ describe('軽い待ち方の段（roster mail wait --arm・--check。cli/bin/ros
   });
 
   test('見る: 印が自分でない（止められた・替わった）・名乗りが効かない・subagent の中では、取らずに quit', async () => {
-    const w = await seated();
+    const w = await withMembers();
     await notify(w.tpm, 't-x7k2', { text: '残る物' });
     expect(await mailCheck(w.hook(), '{}', 900)).toEqual({ code: WAIT_STEP.quit });
     w.se.state.write(waiterFile('t-x7k2'), { pid: 901, started: 'started-901' });
@@ -495,7 +495,7 @@ describe('軽い待ち方の段（roster mail wait --arm・--check。cli/bin/ros
   });
 
   test('見る: 取った所で止められていたら、返して quit（渡した記録は書かない）', async () => {
-    const w = await seated();
+    const w = await withMembers();
     await notify(w.tpm, 't-x7k2', { text: '取った瞬間に止められた物' });
     w.se.state.write(waiterFile('t-x7k2'), { pid: 900, started: 'started-900' });
     const room = new MemoryMailroom(w.office);
@@ -513,7 +513,7 @@ describe('軽い待ち方の段（roster mail wait --arm・--check。cli/bin/ros
   });
 
   test('見る: 取れないのに箱に残っている（ほかの口が取り置いている）なら soon（合図は来ないので、sh が取り置きの長さの後に見直す）', async () => {
-    const w = await seated();
+    const w = await withMembers();
     await notify(w.tpm, 't-x7k2', { text: 'ほかの hook が取り置いている物' });
     w.se.state.write(waiterFile('t-x7k2'), { pid: 900, started: 'started-900' });
     // 人の入力の時の hook などが、先に取り置いた所。
@@ -523,7 +523,7 @@ describe('軽い待ち方の段（roster mail wait --arm・--check。cli/bin/ros
   });
 
   test('見る: 配りの口が応えなければ retry（起こさない）', async () => {
-    const w = await seated();
+    const w = await withMembers();
     w.se.state.write(waiterFile('t-x7k2'), { pid: 900, started: 'started-900' });
     expect(await mailCheck(down(w.hook()), '{}', 900)).toEqual({ code: WAIT_STEP.retry });
   });
@@ -533,7 +533,7 @@ describe('メンバーが Bash を使う時に、残っている待つ命令を�
   const bash = (extra: Record<string, unknown> = {}): string => JSON.stringify({ tool_name: 'Bash', tool_input: { command: 'ls' }, ...extra });
 
   test('待つ命令が残っていれば止めて、印を消す（作業の途中に起こさせない）。命令は通す', async () => {
-    const w = await seated();
+    const w = await withMembers();
     w.procs.add(800, 1, 'sh');
     w.se.state.write(waiterFile('t-x7k2'), { pid: 800, started: 'started-800' });
     expect(await guard(w.hook(), bash())).toEqual({ allow: true });
@@ -542,7 +542,7 @@ describe('メンバーが Bash を使う時に、残っている待つ命令を�
   });
 
   test('subagent の Bash では止めない（メンバーは、手を止めて待っていることがある）。印が無ければ何もしない', async () => {
-    const w = await seated();
+    const w = await withMembers();
     settleWaiter(w.hook(), bash());
     expect(w.procs.stopped).toEqual([]);
     w.procs.add(800, 1, 'sh');

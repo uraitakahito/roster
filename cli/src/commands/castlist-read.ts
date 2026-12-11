@@ -312,13 +312,13 @@ export async function castlistSettings(ctx: Context, options: SettingsOptions): 
 }
 
 /**
- * 時刻 at に、メンバー seat（課題のメンバーは課題の Key、TPM メンバーは tpm）を務めていたセッション（roster incident timeline のセッションの欄）。
+ * 時刻 at に、メンバー member（課題のメンバーは課題の Key、TPM メンバーは tpm）を務めていたセッション（roster incident timeline のセッションの欄）。
  * この project のラベル（tpm.project と、tpm.key か tpm.role=tpm）で、居た間がその時刻に掛かる者を聞く。
  */
-export async function seatSessionsAt(ctx: Context, url: string, seat: string, at: string): Promise<Answer<{ sessions: SessionItem[] }>> {
+export async function memberSessionsAt(ctx: Context, url: string, member: string, at: string): Promise<Answer<{ sessions: SessionItem[] }>> {
   return await ask(ctx, url, { op: 'ListSessions', params: [
     ['label', `tpm.project:${ctx.project}`],
-    ['label', seat === 'tpm' ? 'tpm.role:tpm' : `tpm.key:${seat}`],
+    ['label', member === 'tpm' ? 'tpm.role:tpm' : `tpm.key:${member}`],
     ['active_from', at],
     ['active_to', at],
   ] });

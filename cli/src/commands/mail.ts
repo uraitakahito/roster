@@ -487,7 +487,7 @@ export function mailGuard(ctx: Context, stdin: string, command: string): Verdict
   if (!sendsMessage(command)) return { allow: true };
   const input = hookInput(stdin);
   if (input.agent_id !== undefined) {
-    return { allow: false, reason: '送る命令（roster ask・report・notify・answer・dismiss・assign・seat・page put）は、subagent でなくメンバーが打ちます。subagent は、送る中身をメンバーに返してください（メンバーが、届いたメッセージを読んだうえで打つ）。' };
+    return { allow: false, reason: '送る命令（roster ask・report・notify・answer・dismiss・assign・member・page put）は、subagent でなくメンバーが打ちます。subagent は、送る中身をメンバーに返してください（メンバーが、届いたメッセージを読んだうえで打つ）。' };
   }
   const name = ownName(ctx);
   if (name === undefined || input.tool_use_id === undefined) return { allow: true };
@@ -631,7 +631,7 @@ export async function tidyMail(ctx: Context, options: { sweep: boolean }): Promi
  * 「期限切れ（メンバーを閉じた）」と記録して写す。名乗りと印も消す。命令の結果に出す行を返す。
  * メンバーの交代（dismiss --handover）の後の close では、消さない（同じ受け手の名を、次のメンバーが継ぐことがある）。
  */
-export async function clearSeat(ctx: Context, role: RoleRecord): Promise<string[]> {
+export async function clearMember(ctx: Context, role: RoleRecord): Promise<string[]> {
   if (role.dismissed === 'handover') return [];
   const name = nameOfRole(role);
   if (name === undefined) return [];

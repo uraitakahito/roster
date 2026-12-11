@@ -87,9 +87,9 @@ describe('CmuxTransport', () => {
     expect(calls).toHaveLength(0);
   });
 
-  test('seats は workspace の ref と題', () => {
+  test('workspaces は workspace の ref と題', () => {
     const { transport } = fake([['--json workspace list', json({ workspaces: [{ ref: 'workspace:1', title: 'Technical Program Manager', index: 0 }] })]]);
-    expect(transport.seats()).toEqual([{ address: 'workspace:1', title: 'Technical Program Manager' }]);
+    expect(transport.workspaces()).toEqual([{ address: 'workspace:1', title: 'Technical Program Manager' }]);
   });
 
   test('status は状態の行だけを読み、字の中の空白と = を保つ', () => {
@@ -151,7 +151,7 @@ describe('CmuxTransport', () => {
   describe('時間切れ・接続の拒否の打ち直し（R20 (b)）', () => {
     test('時間切れの後に、2 秒を空けて打ち直して通る', () => {
       const { transport, calls, waits } = fake([['--json workspace list', failing(1, timedOut, json({ workspaces: [] }))]]);
-      expect(transport.seats()).toEqual([]);
+      expect(transport.workspaces()).toEqual([]);
       expect(calls).toHaveLength(2);
       expect(waits).toEqual([2_000]);
     });
@@ -222,7 +222,7 @@ describe('CmuxTransport', () => {
 
     test('retry: false（roster banner の hook）は打ち直さず、上限も渡さない', () => {
       const { transport, calls, waits } = fake([['--json workspace list', timedOut]], { retry: false });
-      expect(() => transport.seatsById()).toThrow(TpmError);
+      expect(() => transport.workspacesById()).toThrow(TpmError);
       expect(calls).toEqual([{ args: ['--json', 'workspace', 'list', '--id-format', 'both'] }]);
       expect(waits).toEqual([]);
     });

@@ -32,14 +32,14 @@ function fakeRoot(skill: boolean): string {
 }
 
 /** Product Manager が Auditor を起こし、Auditor が名乗った世界。roster が false なら、TPM メンバーは起きていない。 */
-async function seated(tpm = true): Promise<World & { root: string, pm: Context, auditor: Context, se: Context }> {
+async function withMembers(tpm = true): Promise<World & { root: string, pm: Context, auditor: Context, se: Context }> {
   const w = world();
   if (tpm) await hello(w.tpm, TPM);
   const root = fakeRoot(true);
   // Product Manager の手: メンバーの環境変数（$ROSTER_KEY）を持たない。
   const pm = { ...w.tpm, root };
   await auditStart(pm, { wait: 0 });
-  const address = w.wire.seats().find(s => s.title === 'Audit')?.address ?? '';
+  const address = w.wire.workspaces().find(s => s.title === 'Audit')?.address ?? '';
   const base = w.role('audit', address);
   const auditor = { ...base, root, env: { ...base.env, ROSTER_ROLE: 'auditor' } };
   await hello(auditor);
@@ -72,7 +72,7 @@ describe('roster audit start', () => {
       '名乗り（roster hello）は待っていない',
     ]);
     expect(w.wire.command('file:1')).toBe(`${pm.root}/cli/bin/roster run-role audit --project ${w.project} --state ${w.tpm.state.dir}`);
-    expect(w.wire.seats()).toEqual([{ address: 'file:1', title: 'Audit' }]);
+    expect(w.wire.workspaces()).toEqual([{ address: 'file:1', title: 'Audit' }]);
     expect(readAudits(w.tpm)).toEqual([{ at: '2026-11-20T12:00:00.000Z', kind: 'start', address: 'file:1' }]);
   });
 
@@ -92,7 +92,7 @@ describe('roster audit start', () => {
   });
 
   test('Auditor は 1 人。もうあれば断り、居場所が消えていれば起こし直す', async () => {
-    const w = await seated();
+    const w = await withMembers();
     await expect(auditStart(w.pm, { wait: 0 })).rejects.toThrow(/Audit の居場所はもうあります（file:1）。その居場所で \/clear を打ってから、\/audit を呼んでください/);
     w.wire.close('file:1');
     expect(await roles(w.tpm)).toContain('- audit  Audit  消えた（居場所が無い。起こし直すのは Product Manager: roster audit start）');
@@ -100,25 +100,25 @@ describe('roster audit start', () => {
   });
 
   test('メンバーの居場所からは起こせない。skill /audit が無ければ起こさない', async () => {
-    const w = await seated();
+    const w = await withMembers();
     await expect(auditStart({ ...w.se, root: w.root }, { wait: 0 })).rejects.toThrow(/Auditor を起こすのは Product Manager です/);
     await expect(auditStart({ ...world().tpm, root: fakeRoot(false) }, { wait: 0 })).rejects.toThrow(/skill \/audit がまだありません/);
   });
 
   test('TPM メンバーは、Auditor を起こせない・依頼書を送れない・【dismiss】を送れない・閉じられない。答えは返せる', async () => {
-    const w = await seated();
+    const w = await withMembers();
     await expect(assign(w.tpm, 'audit', { role: 'auditor', brief: BRIEF, wait: 0 })).rejects.toThrow(/Product Manager が roster audit start で起こします/);
     await expect(dismiss(w.tpm, 'audit', { handover: false })).rejects.toThrow(/Auditor に【dismiss】は送れません/);
     await expect(dismiss(w.tpm, 'audit', { handover: true })).rejects.toThrow(/Auditor に【dismiss】は送れません/);
     await expect(close(w.tpm, 'audit')).rejects.toThrow(/roster close では閉じられません/);
-    expect(w.wire.seats()).toEqual([{ address: 'file:1', title: 'Audit' }]);
+    expect(w.wire.workspaces()).toEqual([{ address: 'file:1', title: 'Audit' }]);
     expect(await notify(w.tpm, 'audit', { text: '受け取った' })).toEqual(['送った: 【notify】→ file:1（相手の手が空いた時に届く。送り直さない）']);
   });
 });
 
 describe('Auditor の roster hello', () => {
   test('題と状態を出し、監査の材料を返す', async () => {
-    const w = await seated();
+    const w = await withMembers();
     expect(await hello(w.auditor)).toEqual([
       ...missingCastlistWarning(w.tpm),
       '役割: Auditor',
@@ -133,21 +133,21 @@ describe('Auditor の roster hello', () => {
   });
 
   test('Product Manager が手で起こした居場所でも、名乗る時に題と色を付ける', async () => {
-    const w = await seated();
-    w.auditor.seats.setColor('file:1', 'Red');
+    const w = await withMembers();
+    w.auditor.workspaces.setColor('file:1', 'Red');
     await hello(w.auditor);
     expect(w.wire.look('file:1')).toEqual({ title: 'Audit', color: 'Olive' });
   });
 
   test('TPM メンバーが起きていなくても名乗れる', async () => {
-    const w = await seated(false);
+    const w = await withMembers(false);
     expect(await hello(w.auditor)).toContain('TPM メンバーの宛先: 無い（TPM メンバーが起きていない）');
   });
 });
 
 describe('監査の 1 周（始める → 報告 → 決定）', () => {
   test('始める・報告する・決定を渡す。報告と決定が記録に残る', async () => {
-    const w = await seated();
+    const w = await withMembers();
     const SUMMARY = summary(w);
     auditFresh(w.auditor, hook('startup'));
     incidentAdd(w.tpm, 't-8zuk', { text: '権限 1', type: 'efficiency', tags: [], severe: false });
@@ -173,7 +173,7 @@ describe('監査の 1 周（始める → 報告 → 決定）', () => {
   });
 
   test('前の報告の後に /clear していなければ、始めずに止まる。/clear の後は通り、前の監査と、答えの出ていない報告を出す', async () => {
-    const w = await seated();
+    const w = await withMembers();
     const SUMMARY = summary(w);
     auditFresh(w.auditor, hook('startup'));
     auditBegin(w.auditor, []);
@@ -197,7 +197,7 @@ describe('監査の 1 周（始める → 報告 → 決定）', () => {
   });
 
   test('臨時の監査は、名指した件を記録する。無い番号なら始めない', async () => {
-    const w = await seated();
+    const w = await withMembers();
     incidentAdd(w.tpm, 't-8zuk', { text: '権限 1', type: 'efficiency', tags: [], severe: false });
     incidentAdd(w.tpm, 'AI-21', { text: '権限 2', type: 'efficiency', tags: [], severe: false });
     expect(() => auditBegin(w.auditor, ['1', '9'])).toThrow('台帳に #9 はありません');
@@ -206,7 +206,7 @@ describe('監査の 1 周（始める → 報告 → 決定）', () => {
   });
 
   test('TPM メンバーが起きていなくても報告はできる（写しは送らない）。決定は、起きるまで送らない', async () => {
-    const w = await seated(false);
+    const w = await withMembers(false);
     const SUMMARY = summary(w);
     expect((await reportAudit(w.auditor, { url: SUMMARY, summary: '要点', items: [] }))[0]).toBe('TPM メンバーが起きていないので、写しは送っていない（報告は、この居場所とページで Product Manager に出す）');
     expect(readAudits(w.tpm).at(-1)).toMatchObject({ kind: 'report', copied: false });
@@ -215,7 +215,7 @@ describe('監査の 1 周（始める → 報告 → 決定）', () => {
   });
 
   test('旗の誤り: 置き場の外の URL・決定が 1 つも無い', async () => {
-    const w = await seated();
+    const w = await withMembers();
     const SUMMARY = summary(w);
     await expect(reportAudit(w.auditor, { url: 'https://example.com/a.html', summary: 's', items: [] })).rejects.toThrow(/監査のまとめのページ/);
     await expect(reportDecided(w.auditor, { url: SUMMARY, adopted: [], accepted: [], later: [] })).rejects.toThrow(/--do・--accept・--later のどれか/);
@@ -232,7 +232,7 @@ describe('まとめと勧告の詳細', () => {
   }
 
   test('詳細は finding-N.html に置かれる。--item・--do に URL だけを書くと、題を引いて「題 URL」で写しと記録に載せる', async () => {
-    const w = await seated();
+    const w = await withMembers();
     const SUMMARY = summary(w);
     const r17 = await putFinding(w, '監査 3・R17 の詳細');
     const r18 = await putFinding(w, '監査 3（12-09）R18 &amp; R19 &#12539; 続き\n の詳細');
@@ -250,7 +250,7 @@ describe('まとめと勧告の詳細', () => {
   });
 
   test('--url は監査のまとめだけ。項目の中の置き場の URL は、置いてある詳細だけ。どれも、送る前・記録する前に止まる', async () => {
-    const w = await seated();
+    const w = await withMembers();
     const SUMMARY = summary(w);
     const r17 = await putFinding(w, '監査 3・R17 の詳細');
     await expect(reportAudit(w.auditor, { url: r17, summary: 's', items: [] })).rejects.toThrow(/--url は、roster page put --kind audit で置いた監査のまとめのページ/);
@@ -269,7 +269,7 @@ describe('まとめと勧告の詳細', () => {
 
 describe('前の監査（詳細も種類 audit で置いた監査 3）', () => {
   test('まとめと違う audit-N の URL は前の監査の詳細として受け、題を引く', async () => {
-    const w = await seated();
+    const w = await withMembers();
     const file = join(w.root, 'old.html');
     writeFileSync(file, '<html><head><title lang="ja">監査 3・R18 の詳細</title></head></html>');
     await pagePut(w.auditor, file, { kind: 'audit' });
@@ -283,7 +283,7 @@ describe('前の監査（詳細も種類 audit で置いた監査 3）', () => {
 
 describe('誰が打てるか', () => {
   test('監査の命令は Auditor だけ。hook の印も、Auditor でだけ書く', async () => {
-    const w = await seated();
+    const w = await withMembers();
     await assign(w.tpm, 't-x7k2', { role: 'software-engineer', title: '題', brief: BRIEF, wait: 0 });
     await hello(w.se);
     expect(() => auditBegin(w.se, [])).toThrow(/roster audit begin は Auditor（Audit の居場所）が打ちます/);
@@ -296,7 +296,7 @@ describe('誰が打てるか', () => {
   });
 
   test('Auditor は、PR や【done】の命令を打たない。問いと【incident】は打てる', async () => {
-    const w = await seated();
+    const w = await withMembers();
     for (const [command, run] of [
       ['roster report done', () => reportDone(w.auditor, { kind: 'audit', summary: 's', remaining: 'なし', decisions: 'なし', points: [] })],
       ['roster report end', () => reportEnd(w.auditor, { prs: [], removed: [], left: 'なし' })],
@@ -315,7 +315,7 @@ describe('TPM メンバーの名簿の「前の監査」の 1 行', () => {
     const fresh = world();
     await hello(fresh.tpm, TPM);
     expect(await roles(fresh.tpm)).toEqual(['名簿: メンバーはいない']);
-    const w = await seated();
+    const w = await withMembers();
     const SUMMARY = summary(w);
     expect((await roles(w.tpm)).at(-1)).toBe('前の監査: まだ無い（目安は週 1。Product Manager が Audit の居場所で /audit を呼ぶ）');
     await reportAudit(w.auditor, { url: SUMMARY, summary: '要点', items: [] });

@@ -61,7 +61,7 @@ describe('送りの記録に、送り手と届くメンバーを書く', () => {
     await hello(w.role('t-4q2b', 'file:1'));
     // Staff Engineer メンバー（別の Key・別の居場所）が TPM メンバーに聞き、TPM メンバーが t-4q2b のメンバーへ --reply-to を付けて送る
     writeRole(w.tpm, { ...requireRole(w.tpm, 't-4q2b'), key: 't-4q2b.staff', subject: 't-4q2b', role: 'staff-engineer', title: 'レビュー t-4q2b: 計画', address: 'file:2', launch: 'S1' });
-    w.tpm.seats.spawn({ title: 'レビュー t-4q2b: 計画', cwd: w.project, command: 'claude' });
+    w.tpm.workspaces.spawn({ title: 'レビュー t-4q2b: 計画', cwd: w.project, command: 'claude' });
     const staff = as(w.role('t-4q2b.staff', 'file:2'), { ROSTER_LAUNCH: 'S1' });
     await hello(staff);
     await askTpm(staff, { text: '読めない', waitingFor: '答え' });

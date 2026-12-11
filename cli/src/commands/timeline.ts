@@ -7,11 +7,11 @@ import type { Context } from '../context.ts';
 import type { GateStop, GuardStop, WaitChange } from '../evidence.ts';
 import { incidentLine, incidentNumber, oldNumber, projectName, projectStateOf, readIncidents, requireIncident, requireLedger, writeIncident, type Incident } from '../incidents.ts';
 import { HEADINGS, type HeadingId } from '../protocol.ts';
-import { isStaffKey, repoSeatKeys, staffKey, subjectOfStaffKey } from '../roster.ts';
+import { isStaffKey, repoMemberKeys, staffKey, subjectOfStaffKey } from '../roster.ts';
 import { TpmError } from '../skill-sets.ts';
 import type { TrackerWrite } from '../tracker/recorded.ts';
 import { returnedIds, seenTimes, type Seen } from '../seen.ts';
-import { seatSessionsAt, sessionUrl } from './castlist-read.ts';
+import { memberSessionsAt, sessionUrl } from './castlist-read.ts';
 import { putPage } from './page.ts';
 import { roleOf } from './infra.ts';
 
@@ -65,7 +65,7 @@ export interface TimelineEvent {
   /** 件の引き金のメッセージか。 */
   trigger?: boolean
   /** その行の手のメンバー（課題のメンバーは課題の Key、TPM メンバーは tpm）。castlist のセッションを引く。分からない行は undefined。 */
-  seat?: string
+  member?: string
 }
 
 const hms = (iso: string): string => iso.slice(11, 19);
@@ -102,7 +102,7 @@ export function collect(ctx: Context, key: string, window?: { from: string, to: 
   // 課題の Key で集めると、その課題の Staff Engineer メンバー（名簿の Key は <課題の Key>.staff）と、Tech Lead メンバーが起こした
   // repo のメンバー（<課題の Key>.<名>。その Staff Engineer メンバーも）の行も入る。repo のメンバーは、起こした時の控えで見分ける（閉じたメンバーは名簿に無い。
   // Key の頭では見ない: 点を含む別の課題の Key（web と web.app）を混ぜない）。
-  const keys = new Set([key, ...repoSeatKeys(ctx, key)].flatMap(k => [k, staffKey(k)]));
+  const keys = new Set([key, ...repoMemberKeys(ctx, key)].flatMap(k => [k, staffKey(k)]));
   const mine = (k: string | undefined): boolean => k !== undefined && keys.has(k);
   const messages = ctx.state.lines<Sent>('log.jsonl').filter(l => mine(l.key));
   const events: TimelineEvent[] = messages.map((m) => {
@@ -131,29 +131,29 @@ export function collect(ctx: Context, key: string, window?: { from: string, to: 
     // 列は、送ったメンバーで決める（Tech Lead メンバーが repo のメンバーへ送った【brief】【dismiss】を、TPM メンバーの列に入れない）。
     // 送り手の欄の無い前の版の行は、見出しの向きで決める（メンバーからなら行の Key、TPM メンバーからなら TPM メンバーの列）。
     const from = direction(m.heading);
-    const seat = m.sender?.key ?? (from === 'role' ? m.key : from === 'tpm' ? 'tpm' : undefined);
-    return { at: m.at, kind: 'メッセージ', who: m.from, what: `${cut(m.text)}（id ${m.id}）`, notes, ...(m.id === triggerId ? { trigger: true } : {}), ...(seat === undefined ? {} : { seat }) };
+    const member = m.sender?.key ?? (from === 'role' ? m.key : from === 'tpm' ? 'tpm' : undefined);
+    return { at: m.at, kind: 'メッセージ', who: m.from, what: `${cut(m.text)}（id ${m.id}）`, notes, ...(m.id === triggerId ? { trigger: true } : {}), ...(member === undefined ? {} : { member }) };
   });
   for (const w of ctx.state.lines<TrackerWrite>('tracker.jsonl').filter(l => l.issue === key || mine(l.by))) {
-    events.push({ at: w.at, kind: '課題管理', who: w.by, what: `${w.issue} に${TRACKER_OP[w.op] ?? `コメント【${w.kind ?? ''}】`}${w.ok ? '' : `（失敗: ${w.error ?? ''}）`}`, notes: [], seat: w.by });
+    events.push({ at: w.at, kind: '課題管理', who: w.by, what: `${w.issue} に${TRACKER_OP[w.op] ?? `コメント【${w.kind ?? ''}】`}${w.ok ? '' : `（失敗: ${w.error ?? ''}）`}`, notes: [], member: w.by });
   }
   for (const g of ctx.state.lines<GuardStop | FolderSkipped>('guard.jsonl').filter(l => mine(l.by))) {
     // kind の付いた行は止めた回でない（folders に書いた folder を、設定が無いので読み飛ばした。t-3sew）。
     events.push(isFolderSkipped(g)
-      ? { at: g.at, kind: '設定', who: g.by, what: `設定の無い folder を読み飛ばした: ${g.folder}`, notes: [g.file], seat: g.by }
-      : { at: g.at, kind: 'guard', who: g.by, what: `止めた: ${g.command}`, notes: [g.reason], seat: g.by });
+      ? { at: g.at, kind: '設定', who: g.by, what: `設定の無い folder を読み飛ばした: ${g.folder}`, notes: [g.file], member: g.by }
+      : { at: g.at, kind: 'guard', who: g.by, what: `止めた: ${g.command}`, notes: [g.reason], member: g.by });
   }
   for (const g of ctx.state.lines<GateStop>('gate.jsonl').filter(l => mine(l.by))) {
-    events.push({ at: g.at, kind: '入口の検査', who: g.by, what: `送るのを止めた（${g.gate}）`, notes: [g.detail], seat: g.by });
+    events.push({ at: g.at, kind: '入口の検査', who: g.by, what: `送るのを止めた（${g.gate}）`, notes: [g.detail], member: g.by });
   }
   for (const w of ctx.state.lines<WaitChange>('waits.jsonl').filter(l => mine(l.by))) {
-    events.push({ at: w.at, kind: 'wait', who: w.by, what: w.text, notes: [], seat: w.by });
+    events.push({ at: w.at, kind: 'wait', who: w.by, what: w.text, notes: [], member: w.by });
   }
   for (const r of ctx.state.lines<InfraRun>('infra.jsonl').filter(l => l.key === key)) {
-    events.push({ at: r.at, kind: 'infra', who: key, what: `${r.env}: ${r.command.join(' ')}`, notes: [`exit ${r.status}`], seat: key });
+    events.push({ at: r.at, kind: 'infra', who: key, what: `${r.env}: ${r.command.join(' ')}`, notes: [`exit ${r.status}`], member: key });
   }
   for (const i of readIncidents(ctx).filter(i => i.project === projectName(ctx) && mine(i.key))) {
-    events.push({ at: i.at, kind: '台帳', who: i.by, what: incidentLine(i), notes: [], seat: i.by });
+    events.push({ at: i.at, kind: '台帳', who: i.by, what: incidentLine(i), notes: [], member: i.by });
   }
   return events
     .filter(e => window === undefined || (e.at >= window.from && e.at <= window.to))
@@ -172,7 +172,7 @@ async function sessionCells(ctx: Context, url: string, events: TimelineEvent[]):
   let failed: string | undefined;
   const cells: string[] = [];
   for (const e of events) {
-    if (e.seat === undefined) {
+    if (e.member === undefined) {
       cells.push('-');
       continue;
     }
@@ -180,13 +180,13 @@ async function sessionCells(ctx: Context, url: string, events: TimelineEvent[]):
       cells.push('castlist に聞けない');
       continue;
     }
-    const key = `${e.seat} ${e.at}`;
+    const key = `${e.member} ${e.at}`;
     const had = asked.get(key);
     if (had !== undefined) {
       cells.push(had);
       continue;
     }
-    const answer = await seatSessionsAt(ctx, url, e.seat, e.at);
+    const answer = await memberSessionsAt(ctx, url, e.member, e.at);
     let cell: string;
     if (answer.kind === 'failed') {
       failed ??= answer.reason;

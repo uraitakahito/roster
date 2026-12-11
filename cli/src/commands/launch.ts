@@ -21,7 +21,7 @@ const HELLO_INTERVAL_MS = 2000;
  */
 export function paint(ctx: Context, address: string, color: string): string[] {
   try {
-    ctx.seats.setColor(address, color);
+    ctx.workspaces.setColor(address, color);
   }
   catch (e) {
     return [`居場所の色（${color}）を付けられなかった: ${e instanceof Error ? e.message : String(e)}`];
@@ -48,7 +48,7 @@ export async function launch(ctx: Context, record: RoleRecord, again: boolean, w
   }
   writeRole(ctx, record);
   const command = [join(ctx.root, 'cli', 'bin', 'roster'), 'run-role', record.key, '--project', ctx.project, '--state', realpathSync(ctx.state.dir)].map(shellQuote).join(' ');
-  record.address = ctx.seats.spawn({ title: record.title, cwd: record.cwd, command, ...(description === undefined ? {} : { description }) });
+  record.address = ctx.workspaces.spawn({ title: record.title, cwd: record.cwd, command, ...(description === undefined ? {} : { description }) });
   writeRole(ctx, record);
   // 記録を書けなくても、メンバーは起こしてある（止めない）。書けなかった事は、結果に 1 行出す（黙って捨てない）。
   const unrecorded: string[] = [];
@@ -94,19 +94,19 @@ export async function issueCopy(ctx: Context, issueKey: string, roleKey: string,
 /** 名乗らなかった訳を画面から読む。信頼のダイアログと命令の誤りは、居場所を閉じてから知らせる。 */
 function notStarted(ctx: Context, record: RoleRecord, waited: number): string {
   const address = record.address ?? '';
-  const screen = ctx.seats.screen(address);
+  const screen = ctx.workspaces.screen(address);
   const head = `${record.title}（${address}）が ${waited} 秒たっても名乗りません。`;
-  const closeSeat = (): void => {
-    ctx.seats.close(address);
+  const closeWorkspace = (): void => {
+    ctx.workspaces.close(address);
     delete record.address;
     writeRole(ctx, record);
   };
   if (/Adding a new directory|trust/i.test(screen)) {
-    closeSeat();
+    closeWorkspace();
     return `${head}信頼のダイアログで止まっていたので、Yes は押さずに閉じました。${record.cwd} と ${ctx.root} で 1 度 Claude Code を対話で起こして信頼するよう、Product Manager に頼んでください。`;
   }
   if (/Unknown command/i.test(screen)) {
-    closeSeat();
+    closeWorkspace();
     return `${head}最初の入力 ${ROLES[record.role].prompt} が Unknown command でした（skill セットの folder の誤り）。閉じました。`;
   }
   return `${head}居場所は残してあります。画面の終わり:\n${screen.trimEnd().split('\n').slice(-12).join('\n')}`;

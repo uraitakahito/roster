@@ -143,11 +143,11 @@ describe('roster file put', () => {
 
 describe('roster file put の送り手（sessionIssuer・sessionRef）', () => {
   const SID = '5f0c2a8e-0000-4000-8000-000000000002';
-  const seated = (ctx: Context, env: NodeJS.ProcessEnv = {}): Context => ({ ...ctx, env: { ...ctx.env, ROSTER_CASTLIST_URL: 'http://127.0.0.1:8802', CLAUDE_CODE_SESSION_ID: SID, ...env } });
+  const withSession = (ctx: Context, env: NodeJS.ProcessEnv = {}): Context => ({ ...ctx, env: { ...ctx.env, ROSTER_CASTLIST_URL: 'http://127.0.0.1:8802', CLAUDE_CODE_SESSION_ID: SID, ...env } });
 
   test('castlist の設定と session の id があれば、ページと同じ issuer と claude.session:<id> を付ける', async () => {
     const s = setup();
-    await s.put(seated(s.role), 'screen.png');
+    await s.put(withSession(s.role), 'screen.png');
     expect(s.store.posts.map(q => [q.get('sessionIssuer'), q.get('sessionRef')])).toEqual([[castlistIssuer(s.w.tpm.state.dir), `claude.session:${SID}`]]);
     expect(s.store.posts.map(q => q.has('actorIssuer') || q.has('actorRef'))).toEqual([false]);
     expect(s.store.files.get(`/${s.project}/t-x7k2/files/screen-1.png`)?.record).toMatchObject({ role: 'software-engineer' });
@@ -156,16 +156,16 @@ describe('roster file put の送り手（sessionIssuer・sessionRef）', () => {
   test('castlist の設定が無い・session の id が無い時は付けない', async () => {
     const s = setup();
     await s.put({ ...s.role, env: { ...s.role.env, CLAUDE_CODE_SESSION_ID: SID } }, 'a.png');
-    await s.put(seated(s.role, { CLAUDE_CODE_SESSION_ID: undefined }), 'b.png');
+    await s.put(withSession(s.role, { CLAUDE_CODE_SESSION_ID: undefined }), 'b.png');
     expect(s.store.posts.map(q => q.has('sessionIssuer') || q.has('sessionRef'))).toEqual([false, false]);
   });
 
   test('503 は castlist に聞けない、400（fieldList に /sessionRef）は登録が無い。どちらも file を上げずに 1 行で止まり、控えも書かない', async () => {
     const s = setup();
     s.store.sender = 'unreachable';
-    await expect(s.put(seated(s.role), 'a.png')).rejects.toThrow(/^置き場（http:\/\/127\.0\.0\.1:8801）が castlist に送り手を聞けませんでした（503）。file は上げていません。.*castlist が起きてから.*打ち直して.*roster report incident[^\n]*$/);
+    await expect(s.put(withSession(s.role), 'a.png')).rejects.toThrow(/^置き場（http:\/\/127\.0\.0\.1:8801）が castlist に送り手を聞けませんでした（503）。file は上げていません。.*castlist が起きてから.*打ち直して.*roster report incident[^\n]*$/);
     s.store.sender = 'unregistered';
-    await expect(s.put(seated(s.role), 'a.png')).rejects.toThrow(new RegExp(`^この session（claude\\.session:${SID}）は castlist に登録が無いと、置き場が答えました（400）。file は上げていません。.*guard.*Bash.*打ち直して.*roster report incident[^\\n]*$`));
+    await expect(s.put(withSession(s.role), 'a.png')).rejects.toThrow(new RegExp(`^この session（claude\\.session:${SID}）は castlist に登録が無いと、置き場が答えました（400）。file は上げていません。.*guard.*Bash.*打ち直して.*roster report incident[^\\n]*$`));
     expect(s.store.files.size).toBe(0);
     expect(existsSync(join(s.dir, s.project))).toBe(false);
   });

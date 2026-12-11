@@ -20,8 +20,8 @@ import { RoutedTracker } from './tracker/routed.ts';
 import type { Tracker } from './tracker/types.ts';
 import { CmuxTransport } from './transport/cmux.ts';
 import { FileTransport } from './transport/file.ts';
-import type { SeatPort } from './transport/types.ts';
-import { assertNoLegacySeat, envOf } from './env.ts';
+import type { WorkspacePort } from './transport/types.ts';
+import { assertNoLegacyWorkspace, envOf } from './env.ts';
 
 /** 生成した client を作る関数（server ごと。試験は偽の HTTP の handler を持つ client を作る物に替える）。 */
 export interface Clients {
@@ -43,7 +43,7 @@ export interface Context {
   config: RolesConfig
   state: State
   /** 居場所の口（居場所を作る・題と状態・閉じる）。 */
-  seats: SeatPort
+  workspaces: WorkspacePort
   tracker: Tracker
   env: NodeJS.ProcessEnv
   exec: Exec
@@ -98,7 +98,7 @@ const sleep = (ms: number): Promise<void> => new Promise((resolve) => {
  * file の連携での自分の宛先は $ROSTER_ADDRESS（無ければ file:tpm）。
  */
 export function createContext(env: NodeJS.ProcessEnv = process.env, cwd: string = process.cwd(), exec: Exec = realExec): Context {
-  assertNoLegacySeat(env);
+  assertNoLegacyWorkspace(env);
   const project = realpathSync(envOf(env, 'PROJECT') || cwd);
   const root = join(import.meta.dirname, '..', '..');
   const config = composeRolesConfig(project);
@@ -114,7 +114,7 @@ export function createContext(env: NodeJS.ProcessEnv = process.env, cwd: string 
     project,
     config,
     state,
-    seats: transport,
+    workspaces: transport,
     tracker,
     env,
     exec,

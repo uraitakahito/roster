@@ -13,7 +13,7 @@ import type * as Castlist from '../gen/castlist-client/dist-types/index.js';
 import { askingJapanese, castlistApi, clientConfig, sendOnce, withoutAwsMiddleware } from './clients.ts';
 import type { Context } from './context.ts';
 import { ROLE_NAMES, type RoleName } from './protocol.ts';
-import { isRepoSeat, readRole } from './roster.ts';
+import { isRepoMember, readRole } from './roster.ts';
 import { TpmError } from './skill-sets.ts';
 import { envOf } from './env.ts';
 import { pinnedImage } from './images.ts';
@@ -122,13 +122,13 @@ export function castlistIssuer(stateDir: string): string {
 }
 
 /** Key を持つメンバーの名の接頭辞（`<Key>-<役割の略>`。castlist の接頭辞は `.` を受けないので `-` でつなぐ）。 */
-export function seatPrefix(key: string, role: RoleName): string {
+export function memberPrefix(key: string, role: RoleName): string {
   return fit(slug(key) || 'seat', `-${ROLE_ABBREV[role]}`, PREFIX_LIMIT);
 }
 
 /** project に 1 人のメンバー（TPM メンバー・Auditor）の名の接頭辞（`<project の folder の名>-tpm` など）。 */
-export function projectPrefix(project: string, seat: 'tpm' | 'audit'): string {
-  return fit(slug(basename(project)) || 'project', `-${seat}`, PREFIX_LIMIT);
+export function projectPrefix(project: string, member: 'tpm' | 'audit'): string {
+  return fit(slug(basename(project)) || 'project', `-${member}`, PREFIX_LIMIT);
 }
 
 /** castlist の答え。ok の text は答えの本文の字のまま（--json で出す）。down は、つながらない・時間内に答えない。busy は 503（混んでいる）。 */
@@ -485,7 +485,7 @@ export async function registerPm(ctx: Context, url: string): Promise<Reply> {
 }
 
 /** この session のメンバー: 名の接頭辞・役割・Key。 */
-export interface Seat {
+export interface Member {
   prefix: string
   /** 役割（TPM メンバーは tpm）。 */
   role: string
@@ -501,7 +501,7 @@ export interface Seat {
  * Tech Lead メンバーが起こした repo のメンバーは、名の接頭辞を名簿の Key から作り（`ai-36-pagetray-swe`）、Tech Lead メンバーの課題の Key を subject に持つ。
  * $ROSTER_KEY が無ければ TPM メンバー（castlist の hook と guard は、roster が起こした session にしか付かない）。
  */
-export function seatOf(ctx: Context): Seat {
+export function memberOf(ctx: Context): Member {
   const key = envOf(ctx.env, 'KEY');
   const envRole = envOf(ctx.env, 'ROLE');
   const fromEnv = (ROLE_NAMES as string[]).includes(envRole ?? '') ? envRole as RoleName : undefined;
@@ -511,8 +511,8 @@ export function seatOf(ctx: Context): Seat {
   if (key !== undefined && role !== undefined) {
     const subject = record?.subject;
     // repo のメンバーは、名簿の Key（<課題の Key>.<名>）から作る（課題の Key から作ると、同じ課題の repo のメンバーがみな同じ名になる）。
-    const from = record !== undefined && isRepoSeat(record) ? key : subject ?? key;
-    return { prefix: seatPrefix(from, role), role, key, ...(subject === undefined ? {} : { subject }) };
+    const from = record !== undefined && isRepoMember(record) ? key : subject ?? key;
+    return { prefix: memberPrefix(from, role), role, key, ...(subject === undefined ? {} : { subject }) };
   }
   return { prefix: projectPrefix(ctx.project, 'tpm'), role: 'tpm' };
 }

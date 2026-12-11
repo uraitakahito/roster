@@ -7,7 +7,7 @@ import { dismiss, reportDone, reportEnd } from '../src/commands/messages.ts';
 import { pagePut } from '../src/commands/page.ts';
 import { reviewList } from '../src/commands/review.ts';
 import { hello } from '../src/commands/role-side.ts';
-import { seatAdd, seatClose } from '../src/commands/seat.ts';
+import { memberAdd, memberClose } from '../src/commands/member.ts';
 import { askReview, reportReview } from '../src/commands/staff.ts';
 import { collect } from '../src/commands/timeline.ts';
 import { assign } from '../src/commands/tpm-side.ts';
@@ -28,16 +28,16 @@ async function split(): Promise<Split> {
   const root = staffRoot();
   const tpm = { ...w.tpm, root };
   await hello(tpm);
-  await assign(tpm, 'AI-36', { role: 'tech-lead', title: '3 つの repo', brief: BRIEF, wait: 0, seats: 2 });
+  await assign(tpm, 'AI-36', { role: 'tech-lead', title: '3 つの repo', brief: BRIEF, wait: 0, members: 2 });
   const lead = { ...w.role('AI-36', 'file:1'), root };
   await hello(lead);
-  await seatAdd(lead, 'pagetray', { brief: BRIEF, wait: 0 });
-  await seatAdd(lead, 'castlist', { brief: BRIEF, wait: 0 });
+  await memberAdd(lead, 'pagetray', { brief: BRIEF, wait: 0 });
+  await memberAdd(lead, 'castlist', { brief: BRIEF, wait: 0 });
   const pagetray = { ...w.role('AI-36.pagetray', 'file:2'), root };
   const castlist = { ...w.role('AI-36.castlist', 'file:3'), root };
   await hello(pagetray);
   await hello(castlist);
-  const html = join(realpathSync(mkdtempSync(join(tmpdir(), 'roster-seat-review-'))), 'p.html');
+  const html = join(realpathSync(mkdtempSync(join(tmpdir(), 'roster-member-review-'))), 'p.html');
   writeFileSync(html, '<title>試し</title>');
   const put = async (ctx: Context, kind: string): Promise<string> => (await pagePut(ctx, html, { kind })).find(l => l.startsWith('URL: '))?.slice(5) ?? '';
   return { ...w, tpm, lead, pagetray, castlist, put, texts: address => w.posted(address).map(m => m.text) };
@@ -53,7 +53,7 @@ describe('repo のメンバーの roster ask review', () => {
     expect(sent).toMatch(/^【ask-review】\S+\/AI-36\/brief-\d+\.html 頼み: #1 https:\/\/github\.com\/o\/pagetray\/pull\/7 見てほしい所: 境の取り決めどおりか$/);
     expect(readReviews(w.tpm)).toMatchObject([{ n: 1, key: 'AI-36.pagetray', url: PR1, reviewer: 'tech-lead' }]);
     expect(allRoles(w.tpm).map(r => r.key).sort()).toEqual(['AI-36', 'AI-36.castlist', 'AI-36.pagetray']);
-    expect(w.wire.seats()).toHaveLength(3);
+    expect(w.wire.workspaces()).toHaveLength(3);
   });
 
   test('頼みの後も、Tech Lead メンバーの題と依頼書（名簿の行）は変わらない', async () => {
@@ -172,9 +172,9 @@ describe('Tech Lead メンバーの roster report review', () => {
     await askReview(w.pagetray, { url: PR1 });
     writeRole(w.tpm, { ...readRole(w.tpm, 'AI-36.pagetray')!, dismissed: 'done' });
     await reportEnd(w.pagetray, { prs: [], removed: [], left: 'なし' });
-    await expect(seatClose(w.lead, 'pagetray')).rejects.toThrow(/^AI-36\.pagetray のメンバーが頼んだレビューが、まだ返っていません（#1）。閉じていません/);
+    await expect(memberClose(w.lead, 'pagetray')).rejects.toThrow(/^AI-36\.pagetray のメンバーが頼んだレビューが、まだ返っていません（#1）。閉じていません/);
     w.wire.close('file:2');
-    const out = await seatClose(w.lead, 'pagetray');
+    const out = await memberClose(w.lead, 'pagetray');
     expect(out).toContain('返っていなかったレビューの頼みを取り下げた: #1');
     expect(readReviews(w.tpm)[0]).toMatchObject({ verdict: 'not-assessed', summary: '頼んだメンバーを閉じたので、返していない' });
     await expect(reportReview(w.lead, { url: await w.put(w.lead, 'review'), verdict: 'approve', summary: 'x' })).rejects.toThrow(/返していないレビューの頼みがありません/);

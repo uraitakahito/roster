@@ -7,7 +7,7 @@
 // 落ちて終わりを送れなかった session は、hello・roles・assign が cmux の居場所の一覧と突き合わせ、推しの幕引き（detail.inferred）を送る（sweep）。
 import { createHash } from 'node:crypto';
 import type { Context } from '../context.ts';
-import { busyMessage, castlistUrl, downMessage, issuerOf, lastCompaction, missingCastlistWarning, modelOf, putRecord, registerSession, requireUp, seatOf, claudeSessionRef, type RecordInput, type Reply } from '../castlist.ts';
+import { busyMessage, castlistUrl, downMessage, issuerOf, lastCompaction, missingCastlistWarning, modelOf, putRecord, registerSession, requireUp, memberOf, claudeSessionRef, type RecordInput, type Reply } from '../castlist.ts';
 import { query } from '../castlist-query.ts';
 import { SHELL_TOOLS, type Verdict } from '../guard.ts';
 import type { RoleRecord } from '../roster.ts';
@@ -134,7 +134,7 @@ async function enter(ctx: Context, url: string, sid: string, source: Source, rev
   const model = text(envOf(ctx.env, 'LAUNCH_MODEL'));
   const effort = text(envOf(ctx.env, 'LAUNCH_EFFORT'));
   const fresh = ['startup', 'resume', 'guard', 'hello'].includes(source) && envOf(ctx.env, 'LAUNCH_FRESH') === '1' && launched.requested !== true && model !== undefined && effort !== undefined;
-  const seat = seatOf(ctx);
+  const member = memberOf(ctx);
   const ref = workspaceRef(ctx);
   const uuid = text(ctx.env.CMUX_WORKSPACE_ID);
   // 自動の圧縮の窓（Claude Code の $CLAUDE_CODE_AUTO_COMPACT_WINDOW）。在る時だけ、ラベルに残す（圧縮の出来事を読む時の、窓の大きさ）。
@@ -144,14 +144,14 @@ async function enter(ctx: Context, url: string, sid: string, source: Source, rev
   const codeMode = ctx.env.CLAUDE_CODE_EXPERIMENTAL_CODE_MODE === '1' ? 'on' : 'off';
   const reply = await registerSession(ctx, url, {
     kind: 'ai',
-    namePrefix: seat.prefix,
+    namePrefix: member.prefix,
     labels: {
       'tpm.project': ctx.project,
       ...(launch === undefined ? {} : { 'tpm.launch': launch }),
-      ...(seat.key === undefined ? {} : { 'tpm.key': seat.key }),
+      ...(member.key === undefined ? {} : { 'tpm.key': member.key }),
       // Staff Engineer メンバーと、Tech Lead メンバーが起こした repo のメンバーは、親の課題の Key でも引けるようにする（tpm.key はメンバーを 1 人に決める名簿の Key）。
-      ...(seat.subject === undefined ? {} : { 'tpm.subject': seat.subject }),
-      'tpm.role': seat.role,
+      ...(member.subject === undefined ? {} : { 'tpm.subject': member.subject }),
+      'tpm.role': member.role,
       ...(compactWindow === undefined ? {} : { 'tpm.compact-window': compactWindow }),
       'tpm.code-mode': codeMode,
     },
@@ -382,11 +382,11 @@ async function placeOf(ctx: Context, url: string, record: SessionRecord): Promis
  */
 export async function sweep(ctx: Context): Promise<string[]> {
   const url = castlistUrl(ctx);
-  if (url === undefined || ctx.config.transport !== 'cmux' || ctx.seats.seatsById === undefined || swept.has(ctx)) return [];
+  if (url === undefined || ctx.config.transport !== 'cmux' || ctx.workspaces.workspacesById === undefined || swept.has(ctx)) return [];
   swept.add(ctx);
-  let seats: Map<string, { address: string }>;
+  let workspaces: Map<string, { address: string }>;
   try {
-    seats = ctx.seats.seatsById();
+    workspaces = ctx.workspaces.workspacesById();
   }
   catch {
     return [];
@@ -394,7 +394,7 @@ export async function sweep(ctx: Context): Promise<string[]> {
   const mine = text(ctx.env.CLAUDE_CODE_SESSION_ID);
   const ref = workspaceRef(ctx);
   const uuid = text(ctx.env.CMUX_WORKSPACE_ID);
-  if (mine === undefined || ref === undefined || uuid === undefined || seats.get(uuid)?.address !== ref) return [];
+  if (mine === undefined || ref === undefined || uuid === undefined || workspaces.get(uuid)?.address !== ref) return [];
   const records = ctx.state.list('sessions')
     .map(name => ctx.state.read<SessionRecord>(`sessions/${name}.jsonc`))
     .filter((r): r is SessionRecord => r !== undefined && r.session !== mine);
@@ -407,20 +407,20 @@ export async function sweep(ctx: Context): Promise<string[]> {
   }
   // 組ごとの、登録した session（自分も）。
   const at = (p: Place): string => `${p.uuid} ${p.ref}`;
-  const seated = new Map<string, string[]>([[at({ ref, uuid }), [mine]]]);
+  const byWorkspace = new Map<string, string[]>([[at({ ref, uuid }), [mine]]]);
   for (const r of records) {
     const p = places.get(r.session) ?? r.workspace;
-    if (isPlace(p)) seated.set(at(p), [...seated.get(at(p)) ?? [], r.session]);
+    if (isPlace(p)) byWorkspace.set(at(p), [...byWorkspace.get(at(p)) ?? [], r.session]);
   }
   const closed: string[] = [];
   const failed: string[] = [];
   for (const r of records.filter(r => r.present)) {
     const p = places.get(r.session);
     if (p === undefined) continue;
-    const now = seats.get(p.uuid)?.address;
+    const now = workspaces.get(p.uuid)?.address;
     const reason = now === undefined
       ? 'workspace_gone'
-      : now !== p.ref && (seated.get(at({ uuid: p.uuid, ref: now })) ?? []).some(s => s !== r.session) ? 'superseded' : undefined;
+      : now !== p.ref && (byWorkspace.get(at({ uuid: p.uuid, ref: now })) ?? []).some(s => s !== r.session) ? 'superseded' : undefined;
     if (reason === undefined) continue;
     // 送る直前に読み直す（その session の guard と書き合わないため）。
     const fresh = readSession(ctx, r.session);

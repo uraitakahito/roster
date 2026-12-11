@@ -1,5 +1,7 @@
 // 名簿: 課題の Key → メンバー（どの役割で・どこで動き・どの依頼書を受けているか）。状態の folder の roles/ に 1 人 1 ファイル。
 // 名簿は「Key → 宛先」を覚えるだけで、動いているかは毎回、連携の道具に聞く（名簿だけを信じない）。
+import { existsSync, renameSync } from 'node:fs';
+import { join } from 'node:path';
 import type { Context } from './context.ts';
 import { recordGateStop } from './evidence.ts';
 import type { RoleName, RoleSettings } from './protocol.ts';
@@ -46,8 +48,21 @@ export interface RoleRecord extends RoleSettings {
   dismissed?: 'done' | 'handover'
   /** 許した MCP の server の名（設定の mcp 欄で optIn の物。roster assign --mcp）。roster run-role が、これらの server も渡す。 */
   mcp?: string[]
-  /** Tech Lead メンバーだけ: TPM メンバーが下げた、起こしてよい repo のメンバーの数の上限（roster assign --role tech-lead --seats。1〜MAX_REPO_SEATS）。無ければ MAX_REPO_SEATS。 */
-  seats?: number
+  /**
+   * Tech Lead メンバーだけ: TPM メンバーが下げた、起こしてよい repo のメンバーの数の上限（roster assign --role tech-lead --members。1〜MAX_REPO_MEMBERS）。無ければ MAX_REPO_MEMBERS。
+   * 前の名 seats で書いた行は、読む時に members として読む（{@link readRole}）。
+   */
+  members?: number
+}
+
+/** 名簿の file に書いてある形。欄 members の前の名 seats（t-2gjz で替えた）が残っていることがある。 */
+type StoredRole = RoleRecord & { seats?: number };
+
+/** 名簿の file から読んだ行を今の形にする: members が無く前の名 seats があれば members として読み、seats は落とす（書く時は members だけになる）。 */
+function fromStored(stored: StoredRole | undefined): RoleRecord | undefined {
+  if (stored === undefined) return undefined;
+  const { seats, ...record } = stored;
+  return record.members === undefined && seats !== undefined ? { ...record, members: seats } : record;
 }
 
 /** TPM メンバーの宛先（tpm.jsonc）。メンバーはメッセージを送るたびにここを読むので、TPM メンバーを起こし直しても知らせ直さなくてよい。 */
@@ -76,10 +91,10 @@ export const isStaffKey = (key: string): boolean => key.endsWith(STAFF_SUFFIX);
 export const subjectOfStaffKey = (key: string): string => key.slice(0, -STAFF_SUFFIX.length);
 
 /** Tech Lead メンバーの課題の Key とメンバーの名から、repo のメンバーの名簿の Key（`AI-36.pagetray`）。 */
-export const repoSeatKey = (lead: string, name: string): string => `${lead}.${name}`;
+export const repoMemberKey = (lead: string, name: string): string => `${lead}.${name}`;
 
 /** 名簿の行が、Tech Lead メンバーの起こした repo のメンバーか（親の課題を持つメンバーのうち、Staff Engineer メンバーでない物。Key の形では見ない）。 */
-export const isRepoSeat = (record: Pick<RoleRecord, 'subject' | 'role'>): boolean => record.subject !== undefined && record.role !== 'staff-engineer';
+export const isRepoMember = (record: Pick<RoleRecord, 'subject' | 'role'>): boolean => record.subject !== undefined && record.role !== 'staff-engineer';
 
 /** 名簿の行の、課題の Key（Staff Engineer メンバーと repo のメンバーは親の課題、ほかは名簿の Key）。ページの folder と、名乗りに出す Key に使う。 */
 export const subjectOf = (record: Pick<RoleRecord, 'key' | 'subject'>): string => record.subject ?? record.key;
@@ -90,7 +105,7 @@ export function assertKey(key: string): void {
 }
 
 /** Key のメンバーを名簿から読む。いなければ undefined。 */
-export const readRole = (ctx: Context, key: string): RoleRecord | undefined => ctx.state.read<RoleRecord>(fileOf(key));
+export const readRole = (ctx: Context, key: string): RoleRecord | undefined => fromStored(ctx.state.read<StoredRole>(fileOf(key)));
 
 /** Key のメンバーを名簿から読む。いなければ止める。 */
 export function requireRole(ctx: Context, key: string): RoleRecord {
@@ -106,17 +121,22 @@ export const removeRole = (ctx: Context, key: string): void => ctx.state.remove(
 
 /** 名簿の全員。 */
 export function allRoles(ctx: Context): RoleRecord[] {
-  return ctx.state.list('roles').map(name => ctx.state.read<RoleRecord>(`roles/${name}.jsonc`)).filter(r => r !== undefined);
+  return ctx.state.list('roles').map(name => fromStored(ctx.state.read<StoredRole>(`roles/${name}.jsonc`))).filter(r => r !== undefined);
 }
 
 /** その課題の Tech Lead メンバーが起こした repo のメンバー（名簿に居る物）。 */
-export const repoSeats = (ctx: Context, lead: string): RoleRecord[] => allRoles(ctx).filter(r => r.subject === lead && isRepoSeat(r));
+export const repoMembers = (ctx: Context, lead: string): RoleRecord[] => allRoles(ctx).filter(r => r.subject === lead && isRepoMember(r));
 
-/** Tech Lead メンバーが起こしてよい repo のメンバーの数の上限。数は Tech Lead メンバーが決め、命令がこれで縛る（名簿の seats は、これより下げる時だけ）。 */
-export const MAX_REPO_SEATS = 5;
+/** Tech Lead メンバーが起こしてよい repo のメンバーの数の上限。数は Tech Lead メンバーが決め、命令がこれで縛る（名簿の members は、これより下げる時だけ）。 */
+export const MAX_REPO_MEMBERS = 5;
 
-/** 起こした repo のメンバーの控えの 1 行（状態の folder の `repo-seats.jsonl`。roster seat add が足し、メンバーを閉じても消さない）。 */
-interface RepoSeatLine {
+/** 起こした repo のメンバーの控え（状態の folder の file。roster member add が 1 行ずつ足し、メンバーを閉じても消さない）。 */
+const REPO_MEMBERS = 'repo-members.jsonl';
+/** 控えの file の前の名（t-2gjz で替えた）。新しい file が無く、これが在れば、初めて控えに触る時に新しい名へ移す。 */
+const LEGACY_REPO_MEMBERS = 'repo-seats.jsonl';
+
+/** 控えの 1 行。 */
+interface RepoMemberLine {
   at: string
   /** Tech Lead メンバーの課題の Key。 */
   lead: string
@@ -124,12 +144,35 @@ interface RepoSeatLine {
   key: string
 }
 
+/**
+ * 控えの file が前の名だけで在れば、新しい名へ移して 1 行出す（中身の行の形は同じ）。新しい名の file が在れば、前の名の file には触らない（新しい方を読む）。
+ * ほかのメンバーが先に移した（ENOENT）時は、何もしない。
+ */
+function moveLegacyRepoMembers(ctx: Context): void {
+  const file = join(ctx.state.dir, REPO_MEMBERS);
+  const legacy = join(ctx.state.dir, LEGACY_REPO_MEMBERS);
+  if (existsSync(file) || !existsSync(legacy)) return;
+  try {
+    renameSync(legacy, file);
+  }
+  catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return;
+    throw e;
+  }
+  process.stderr.write(`roster: 状態の file ${LEGACY_REPO_MEMBERS} を、新しい名 ${REPO_MEMBERS} に移した（${ctx.state.dir}）\n`);
+}
+
 /** repo のメンバーを起こしたことを控える（閉じた後も、そのメンバーの記録を親の課題にまとめて読めるように）。 */
-export const noteRepoSeat = (ctx: Context, lead: string, key: string): void => ctx.state.append('repo-seats.jsonl', { at: ctx.now().toISOString(), lead, key } satisfies RepoSeatLine);
+export function noteRepoMember(ctx: Context, lead: string, key: string): void {
+  moveLegacyRepoMembers(ctx);
+  ctx.state.append(REPO_MEMBERS, { at: ctx.now().toISOString(), lead, key } satisfies RepoMemberLine);
+}
 
 /** その課題の Tech Lead メンバーが起こした repo のメンバーの Key（閉じたメンバーも。控えと、今の名簿から）。Key の形では見ない（点を含む別の課題の Key と取り違えない）。 */
-export const repoSeatKeys = (ctx: Context, lead: string): string[] =>
-  [...new Set([...ctx.state.lines<RepoSeatLine>('repo-seats.jsonl').filter(l => l.lead === lead).map(l => l.key), ...repoSeats(ctx, lead).map(r => r.key)])];
+export function repoMemberKeys(ctx: Context, lead: string): string[] {
+  moveLegacyRepoMembers(ctx);
+  return [...new Set([...ctx.state.lines<RepoMemberLine>(REPO_MEMBERS).filter(l => l.lead === lead).map(l => l.key), ...repoMembers(ctx, lead).map(r => r.key)])];
+}
 
 /** TPM メンバーの宛先を読む。`roster hello` の前なら止める。 */
 export function requireTpm(ctx: Context): TpmRecord {

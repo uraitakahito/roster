@@ -4,7 +4,7 @@ import { placeDir } from '../src/review-place.ts';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { seatOf, seatPrefix } from '../src/castlist.ts';
+import { memberOf, memberPrefix } from '../src/castlist.ts';
 import { askPm, askTpm, dismiss, notify, reportDocFix, reportDone, reportEnd, reportIncident, reportMerged } from '../src/commands/messages.ts';
 import { pagePut } from '../src/commands/page.ts';
 import { hello } from '../src/commands/role-side.ts';
@@ -95,7 +95,7 @@ describe('roster assign --role staff-engineer', () => {
     const setColor = (): never => {
       throw new Error('unknown color');
     };
-    const tpm = { ...w.tpm, seats: Object.assign(Object.create(w.tpm.seats) as Context['seats'], { setColor }) };
+    const tpm = { ...w.tpm, workspaces: Object.assign(Object.create(w.tpm.workspaces) as Context['workspaces'], { setColor }) };
     const out = await assign(tpm, 'AI-8', STAFF);
     expect(out[0]).toBe('起こした: レビュー AI-8: 計画 plan-1（file:2・Opus 5.5 · high）');
     expect(out).toContain('居場所の色（Purple）を付けられなかった: unknown color');
@@ -105,7 +105,7 @@ describe('roster assign --role staff-engineer', () => {
   test('Staff Engineer メンバーの題は命令が作るので、--title は止める（黙って捨てない）', async () => {
     const w = await started();
     await expect(assign(w.tpm, 'AI-8', { ...STAFF, title: 'レビュー' })).rejects.toThrow(/Staff Engineer メンバーの題は、レビューの頼みから命令が作ります。--title は書かないでください/);
-    expect(w.wire.seats().map(s => s.address)).toEqual(['file:1']);
+    expect(w.wire.workspaces().map(s => s.address)).toEqual(['file:1']);
   });
 
   test('model などは 旗 > config.jsonc の staff-engineer の欄 > 役割の既定', async () => {
@@ -119,14 +119,14 @@ describe('roster assign --role staff-engineer', () => {
     await expect(assign(w.tpm, 'AI-9', STAFF)).rejects.toThrow(/AI-9 のメンバーが名簿にいません。Staff Engineer メンバーは、課題のメンバーの隣に起こします/);
     await expect(assign(w.tpm, 'AI-8.staff', STAFF)).rejects.toThrow(/roster assign <課題の Key> --role staff-engineer/);
     await expect(assign(w.tpm, 'AI-8.staff', SE)).rejects.toThrow(/roster assign <課題の Key> --role staff-engineer/);
-    expect(w.wire.seats().map(s => s.address)).toEqual(['file:1']);
+    expect(w.wire.workspaces().map(s => s.address)).toEqual(['file:1']);
   });
 
   test('skill がまだ無ければ、起こす前に止まる', async () => {
     const w = await started();
     const bare = { ...w.tpm, root: realpathSync(mkdtempSync(join(tmpdir(), 'roster-root-'))) };
     await expect(assign(bare, 'AI-8', STAFF)).rejects.toThrow(/skill \/staff-engineer がまだありません/);
-    expect(w.wire.seats().map(s => s.address)).toEqual(['file:1']);
+    expect(w.wire.workspaces().map(s => s.address)).toEqual(['file:1']);
   });
 
   test('Staff Engineer メンバーの hook は、file を書き替える道具も見る。audit fresh は呼ばない。最初の入力は /staff-engineer', () => {
@@ -164,7 +164,7 @@ describe('roster close', () => {
     expect(await close(w.tpm, 'AI-8')).toEqual(['閉じた: SWE AI-8: 計画と実装（file:1）', '閉じた: レビュー AI-8: 計画 plan-1（file:2）', `レビューの場所を消した: ${placeDir(w.tpm, 'AI-8')}`]);
     expect(existsSync(placeDir(w.tpm, 'AI-8'))).toBe(false);
     expect((await roles(w.tpm))[0]).toBe('名簿: メンバーはいない');
-    expect(w.wire.seats()).toEqual([]);
+    expect(w.wire.workspaces()).toEqual([]);
 
     const again = await reviewed();
     expect(await close(again.tpm, 'AI-8.staff')).toEqual(['閉じた: レビュー AI-8: 計画 plan-1（file:2）', `レビューの場所を消した: ${placeDir(again.tpm, 'AI-8')}`]);
@@ -215,10 +215,10 @@ describe('Staff Engineer メンバーのページ', () => {
 
 describe('castlist の名', () => {
   test('接頭辞は <課題の Key>-staff。ラベルの Key は名簿の Key（メンバーを 1 人に決めるため）', async () => {
-    expect(seatPrefix('AI-8', 'staff-engineer')).toBe('ai-8-staff');
+    expect(memberPrefix('AI-8', 'staff-engineer')).toBe('ai-8-staff');
     const w = await reviewed();
-    expect(seatOf(w.staff)).toEqual({ prefix: 'ai-8-staff', role: 'staff-engineer', key: 'AI-8.staff', subject: 'AI-8' });
-    expect(seatOf({ ...w.se, env: { ...w.se.env, ROSTER_ROLE: 'software-engineer' } })).toEqual({ prefix: 'ai-8-swe', role: 'software-engineer', key: 'AI-8' });
+    expect(memberOf(w.staff)).toEqual({ prefix: 'ai-8-staff', role: 'staff-engineer', key: 'AI-8.staff', subject: 'AI-8' });
+    expect(memberOf({ ...w.se, env: { ...w.se.env, ROSTER_ROLE: 'software-engineer' } })).toEqual({ prefix: 'ai-8-swe', role: 'software-engineer', key: 'AI-8' });
   });
 });
 
@@ -227,7 +227,7 @@ describe('時系列のページ', () => {
     const w = await reviewed();
     await askTpm(w.se, { text: '案で迷う', waitingFor: '案' });
     await askTpm(w.staff, { text: '見る物が読めない', waitingFor: '見る物' });
-    const whats = (key: string): string[] => collect(w.tpm, key).filter(e => e.kind === 'メッセージ').map(e => `${e.who}: ${e.what.split('（id')[0] ?? ''}（メンバー ${e.seat ?? ''}）`);
+    const whats = (key: string): string[] => collect(w.tpm, key).filter(e => e.kind === 'メッセージ').map(e => `${e.who}: ${e.what.split('（id')[0] ?? ''}（メンバー ${e.member ?? ''}）`);
     expect(whats('AI-8').filter(l => !l.includes('【ask-review】') && !l.includes('【brief】'))).toEqual(['SWE AI-8: 計画と実装: 【ask-tpm】案で迷う（メンバー AI-8）', 'レビュー AI-8: 計画 plan-1: 【ask-tpm】見る物が読めない（メンバー AI-8.staff）']);
     expect(whats('AI-8.staff')).toEqual(['レビュー AI-8: 計画 plan-1: 【ask-tpm】見る物が読めない（メンバー AI-8.staff）']);
   });

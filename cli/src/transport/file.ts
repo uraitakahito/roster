@@ -1,9 +1,9 @@
 // 試験用の adapter。居場所・状態を、状態の folder の下のファイルに書くだけ（命令は動かさない）。
 // cmux 無しで決まりの 1 周を試すためと、連携の口が cmux の形に寄りすぎていないかを確かめるためにある。
 import type { State } from '../state.ts';
-import type { Seat, SeatLabel, SpawnOptions, StatusKey, Transport } from './types.ts';
+import type { Workspace, WorkspaceLabel, SpawnOptions, StatusKey, Transport } from './types.ts';
 
-interface FileSeat extends Seat {
+interface FileWorkspace extends Workspace {
   cwd: string
   command: string
   description?: string
@@ -11,11 +11,13 @@ interface FileSeat extends Seat {
 }
 
 /** 居場所の見た目（題・説明・色）。試験が読む。 */
-export interface SeatLook extends SeatLabel {
+export interface WorkspaceLook extends WorkspaceLabel {
   color?: string
 }
 
 const DIR = 'file-transport';
+/** 居場所の記録の folder（1 つ 1 file）。folder の名は前の名 seats のまま替えない（状態の folder の名なので）。 */
+const WORKSPACES = `${DIR}/seats`;
 /** 宛先（file:3 など）をファイルの名に使える字にする。 */
 const fileName = (address: string): string => address.replaceAll(/[^A-Za-z0-9._-]/g, '-');
 
@@ -37,19 +39,19 @@ export class FileTransport implements Transport {
   spawn(options: SpawnOptions): string {
     const n = (this.state.read<number>(`${DIR}/next.jsonc`) ?? 1);
     this.state.write(`${DIR}/next.jsonc`, n + 1);
-    const seat: FileSeat = { address: `file:${n}`, ...options };
-    this.state.write(`${DIR}/seats/${fileName(seat.address)}.jsonc`, seat);
-    return seat.address;
+    const workspace: FileWorkspace = { address: `file:${n}`, ...options };
+    this.state.write(`${WORKSPACES}/${fileName(workspace.address)}.jsonc`, workspace);
+    return workspace.address;
   }
 
   /** 居場所で動かすはずだった命令（試験が読む）。 */
   command(address: string): string | undefined {
-    return this.state.read<FileSeat>(`${DIR}/seats/${fileName(address)}.jsonc`)?.command;
+    return this.state.read<FileWorkspace>(`${WORKSPACES}/${fileName(address)}.jsonc`)?.command;
   }
 
-  seats(): Seat[] {
-    return this.state.list(`${DIR}/seats`)
-      .map(name => this.state.read<FileSeat>(`${DIR}/seats/${name}.jsonc`))
+  workspaces(): Workspace[] {
+    return this.state.list(WORKSPACES)
+      .map(name => this.state.read<FileWorkspace>(`${WORKSPACES}/${name}.jsonc`))
       .filter(s => s !== undefined)
       .map(s => ({ address: s.address, title: s.title }));
   }
@@ -59,32 +61,32 @@ export class FileTransport implements Transport {
   }
 
   setTitle(title: string): void {
-    const file = `${DIR}/seats/${fileName(this.self)}.jsonc`;
-    const seat = this.state.read<FileSeat>(file);
+    const file = `${WORKSPACES}/${fileName(this.self)}.jsonc`;
+    const workspace = this.state.read<FileWorkspace>(file);
     // 起こされていない居場所（TPM メンバー）は一覧に載らないので、題を覚える先が無い。
-    if (seat !== undefined) this.state.write(file, { ...seat, title });
+    if (workspace !== undefined) this.state.write(file, { ...workspace, title });
   }
 
-  relabel(address: string, label: SeatLabel): void {
-    const file = `${DIR}/seats/${fileName(address)}.jsonc`;
-    const seat = this.state.read<FileSeat>(file);
-    if (seat === undefined) return;
+  relabel(address: string, label: WorkspaceLabel): void {
+    const file = `${WORKSPACES}/${fileName(address)}.jsonc`;
+    const workspace = this.state.read<FileWorkspace>(file);
+    if (workspace === undefined) return;
     // 説明の無い label は、前の説明を消す。
-    delete seat.description;
-    this.state.write(file, { ...seat, ...label });
+    delete workspace.description;
+    this.state.write(file, { ...workspace, ...label });
   }
 
   setColor(address: string, color: string): void {
-    const file = `${DIR}/seats/${fileName(address)}.jsonc`;
-    const seat = this.state.read<FileSeat>(file);
-    if (seat !== undefined) this.state.write(file, { ...seat, color });
+    const file = `${WORKSPACES}/${fileName(address)}.jsonc`;
+    const workspace = this.state.read<FileWorkspace>(file);
+    if (workspace !== undefined) this.state.write(file, { ...workspace, color });
   }
 
   /** 居場所の見た目（試験が読む）。居場所が無ければ undefined。 */
-  look(address: string): SeatLook | undefined {
-    const seat = this.state.read<FileSeat>(`${DIR}/seats/${fileName(address)}.jsonc`);
-    if (seat === undefined) return undefined;
-    const { title, description, color } = seat;
+  look(address: string): WorkspaceLook | undefined {
+    const workspace = this.state.read<FileWorkspace>(`${WORKSPACES}/${fileName(address)}.jsonc`);
+    if (workspace === undefined) return undefined;
+    const { title, description, color } = workspace;
     return { title, ...(description === undefined ? {} : { description }), ...(color === undefined ? {} : { color }) };
   }
 
@@ -101,7 +103,7 @@ export class FileTransport implements Transport {
   }
 
   close(address: string): void {
-    this.state.remove(`${DIR}/seats/${fileName(address)}.jsonc`);
+    this.state.remove(`${WORKSPACES}/${fileName(address)}.jsonc`);
     this.state.remove(`${DIR}/status/${fileName(address)}.jsonc`);
   }
 }

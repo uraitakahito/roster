@@ -64,10 +64,10 @@ describe('fork の skill の agent type（台帳 #956）', () => {
 
   test('guard の入口でも止め、止めた事を残す', async () => {
     const w = world();
-    const seat = { ...w.role('t-pb7b', 'file:1'), env: { ROSTER_KEY: 't-pb7b', ROSTER_ROLE: 'software-engineer' } };
-    const v = await guard(seat, setup({ agentType: 'general-purpose' }).stdin);
+    const member = { ...w.role('t-pb7b', 'file:1'), env: { ROSTER_KEY: 't-pb7b', ROSTER_ROLE: 'software-engineer' } };
+    const v = await guard(member, setup({ agentType: 'general-purpose' }).stdin);
     expect(v.allow).toBe(false);
-    expect(await guard(seat, setup({ agentType: 'ship-reader' }).stdin)).toEqual({ allow: true });
+    expect(await guard(member, setup({ agentType: 'ship-reader' }).stdin)).toEqual({ allow: true });
   });
 
   test('subagentTranscript・forkAgentOf', () => {

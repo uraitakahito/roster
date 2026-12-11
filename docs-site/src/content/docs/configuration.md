@@ -276,9 +276,9 @@ export ROSTER_EFFORT=medium
 
 - model は、どこに書いても `claude-` で始まる id（`claude-opus-5-5` など）にする。`opus`・`sonnet`・`haiku`・`opus[1m]` などの別名は、`roster start`・`roster assign`・`roster audit start`・`roster hello` が、どこから来た値か（`--model`・`config.jsonc の <役割>.model`・`$ROSTER_MODEL`）を添えて断る（起こした model を castlist に残す時、別名では何の model か決まらないため）。
 - compactWindow は、`roster run-role` がメンバーの Claude Code の環境変数 `CLAUDE_CODE_AUTO_COMPACT_WINDOW` にして渡す（自動の圧縮が始まる文脈の長さ。トークンの数）。どこにも無ければ渡さず、起こした側（TPM メンバーの terminal）から受け継いだ値も消す。castlist のラベル `tpm.compact-window` は、roster が渡した値だけになる。
-- compactWindow は、200000 以上の整数（数字だけ。`config.jsonc` では `200000` の数でも書ける）だけを受ける。Claude Code の下限は 100000 だが、窓を 200k より下げるとメンバーの賢さが落ちうる（t-ytmq の result-1）ので、roster が止める。ほかの字（`200k` など）・小さい数は、`roster assign`・`roster audit start`・`roster seat add`・`roster ask review` が、どこから来た値か（`--compact-window`・`config.jsonc の <役割>.compactWindow`・`$ROSTER_COMPACT_WINDOW`）を添えて断る（Claude Code は使えない値を黙って無視するため）。
+- compactWindow は、200000 以上の整数（数字だけ。`config.jsonc` では `200000` の数でも書ける）だけを受ける。Claude Code の下限は 100000 だが、窓を 200k より下げるとメンバーの賢さが落ちうる（t-ytmq の result-1）ので、roster が止める。ほかの字（`200k` など）・小さい数は、`roster assign`・`roster audit start`・`roster member add`・`roster ask review` が、どこから来た値か（`--compact-window`・`config.jsonc の <役割>.compactWindow`・`$ROSTER_COMPACT_WINDOW`）を添えて断る（Claude Code は使えない値を黙って無視するため）。
 - TPM メンバーの窓は替えない。`roster start` は `ROSTER_COMPACT_WINDOW` を読まず、TPM メンバーの claude に窓を渡さない（書いてあれば、ほかの `ROSTER_*` と同じく 1 行の頭に写し、TPM メンバーが起こすメンバーに届ける）。
-- repo のメンバー（`roster seat add`。役割は Software Engineer）は `software-engineer` の欄を、Staff Engineer メンバーは `staff-engineer` の欄を読む（Staff Engineer メンバーは、`software-engineer` の欄に書いても受けない）。
+- repo のメンバー（`roster member add`。役割は Software Engineer）は `software-engineer` の欄を、Staff Engineer メンバーは `staff-engineer` の欄を読む（Staff Engineer メンバーは、`software-engineer` の欄に書いても受けない）。
 - `roster start` は環境変数を読んで、起こす claude（`--print` の 1 行）の `--model`・`--effort`・`--permission-mode` に入れる。TPM メンバーが名乗る `roster hello` も同じ値を状態の `model` に出す（effort は、Claude Code が入れる `$CLAUDE_EFFORT` があればそれ）。
 - `roster start` は、書いてある環境変数を、起こす claude の環境変数にも入れる（`--print` の 1 行では頭の `PATH=…` の隣）。`roster assign` は TPM メンバーの居場所で動き、TPM メンバーの Claude Code の環境変数を読むので、profile で export した値も、`ROSTER_MODEL=… roster start` のように起こすときだけ付けた値も、TPM メンバーとメンバーの両方に効く。
 

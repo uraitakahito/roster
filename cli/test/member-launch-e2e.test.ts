@@ -20,7 +20,7 @@ import { withoutRosterEnv } from '../src/env.ts';
 import { stateDir } from '../src/state.ts';
 import { PROCESS_TIMEOUT } from './limits.ts';
 
-// 本物の cli/bin/roster（名乗り・assign）と、偽の claude（sh と node）と、その hook の roster を起こして終わりを待つ。試験ごとの限りは、下の SEAT_LAUNCH_TIMEOUT。
+// 本物の cli/bin/roster（名乗り・assign）と、偽の claude（sh と node）と、その hook の roster を起こして終わりを待つ。試験ごとの限りは、下の MEMBER_LAUNCH_TIMEOUT。
 vi.setConfig({ testTimeout: PROCESS_TIMEOUT });
 
 /**
@@ -28,11 +28,11 @@ vi.setConfig({ testTimeout: PROCESS_TIMEOUT });
  * 重い時は process 1 つで 2.5〜6.6 秒かかる（limits.ts）ので、PROCESS_TIMEOUT の 4 倍にする。assign の --wait（ASSIGN_WAIT 秒）はこれより短くし、
  * 名乗らない時は assign の誤りの字が出るようにする。
  */
-const SEAT_LAUNCH_TIMEOUT = PROCESS_TIMEOUT * 4;
+const MEMBER_LAUNCH_TIMEOUT = PROCESS_TIMEOUT * 4;
 /** assign が名乗りを待つ秒（限りとの間を広げる）。 */
 const ASSIGN_WAIT = 60;
 /** メンバー（偽の claude）を待つ長さ（ミリ秒）。過ぎたらメンバーを止め、assign の待ちも切って、何が起きたかを字に出す。 */
-const SEAT_WAIT = (ASSIGN_WAIT + 10) * 1000;
+const MEMBER_WAIT = (ASSIGN_WAIT + 10) * 1000;
 
 /** 試験が起こした子の process（終わりに残っていれば止める）。 */
 const children = new Set<ChildProcess>();
@@ -67,7 +67,7 @@ interface Rig {
 }
 
 async function rig(): Promise<Rig> {
-  const base = realpathSync(mkdtempSync(join(tmpdir(), 'roster-seat-launch-')));
+  const base = realpathSync(mkdtempSync(join(tmpdir(), 'roster-member-launch-')));
   const project = join(base, 'project');
   const port = await closedPort();
   const closed = `http://127.0.0.1:${String(port)}`;
@@ -108,7 +108,7 @@ async function rig(): Promise<Rig> {
 }
 
 /** 本物の roster を、一時の project の中で打つ（終わりを待つ）。 */
-const roster = (r: Rig, args: string[], extra: NodeJS.ProcessEnv = {}) => spawnSync(bin, args, { cwd: r.project, env: { ...r.env, ...extra }, encoding: 'utf8', timeout: SEAT_LAUNCH_TIMEOUT });
+const roster = (r: Rig, args: string[], extra: NodeJS.ProcessEnv = {}) => spawnSync(bin, args, { cwd: r.project, env: { ...r.env, ...extra }, encoding: 'utf8', timeout: MEMBER_LAUNCH_TIMEOUT });
 
 /** 終わるまで待つ子の process の結果。 */
 interface Done {
@@ -118,7 +118,7 @@ interface Done {
 }
 
 /** TPM メンバーとして roster assign を裏で打ち、file の連携が記録した起動の命令を偽の claude で動かして、両方の結果を返す。 */
-async function launchSeat(r: Rig): Promise<{ assign: Done, seat: Done, report: { mcpConfig?: string, steps: { event: string, command: string, status: number | null, skipped?: string, stderr?: string }[], error?: string } }> {
+async function launchMember(r: Rig): Promise<{ assign: Done, member: Done, report: { mcpConfig?: string, steps: { event: string, command: string, status: number | null, skipped?: string, stderr?: string }[], error?: string } }> {
   const child = spawn(bin, ['assign', KEY, '--role', 'software-engineer', '--wait', String(ASSIGN_WAIT)], { cwd: r.project, env: r.env });
   children.add(child);
   let stdout = '';
@@ -133,25 +133,25 @@ async function launchSeat(r: Rig): Promise<{ assign: Done, seat: Done, report: {
     child.on('close', resolve);
   });
   // assign が居場所を作る（file の連携は、動かす命令を file に書くだけ）のを待つ。
-  const seatFile = join(r.state, 'file-transport', 'seats', 'file-1.jsonc');
-  for (let i = 0; i < 300 && !existsSync(seatFile) && child.exitCode === null; i++) {
+  const workspaceFile = join(r.state, 'file-transport', 'seats', 'file-1.jsonc');
+  for (let i = 0; i < 300 && !existsSync(workspaceFile) && child.exitCode === null; i++) {
     await new Promise(resolve => setTimeout(resolve, 100));
   }
-  if (!existsSync(seatFile)) {
+  if (!existsSync(workspaceFile)) {
     child.kill();
     const status = await exited;
-    return { assign: { status, stdout, stderr }, seat: { status: null, stdout: '', stderr: '' }, report: { steps: [], error: 'assign が居場所を作らなかった' } };
+    return { assign: { status, stdout, stderr }, member: { status: null, stdout: '', stderr: '' }, report: { steps: [], error: 'assign が居場所を作らなかった' } };
   }
-  const { command, cwd } = JSON.parse(readFileSync(seatFile, 'utf8')) as { command: string, cwd: string };
+  const { command, cwd } = JSON.parse(readFileSync(workspaceFile, 'utf8')) as { command: string, cwd: string };
   // 居場所の中で動く形: 連携の道具が自分の宛先を渡す（cmux は自分の workspace を知る。file の連携は ROSTER_ADDRESS）。
-  const seat = await new Promise<Done>((resolve) => {
+  const member = await new Promise<Done>((resolve) => {
     const p = spawn('/bin/sh', ['-c', command], { cwd, env: { ...r.env, ROSTER_ADDRESS: 'file:1' } });
     children.add(p);
     // メンバーが詰まったら止める（hook が詰まった時も、限りの内に字を出して落ちる）。
     const timer = setTimeout(() => {
-      err += `\n（試験: メンバーが ${String(SEAT_WAIT / 1000)} 秒の内に終わらないので止めた）`;
+      err += `\n（試験: メンバーが ${String(MEMBER_WAIT / 1000)} 秒の内に終わらないので止めた）`;
       p.kill('SIGKILL');
-    }, SEAT_WAIT);
+    }, MEMBER_WAIT);
     let out = '';
     let err = '';
     p.stdout.on('data', (b: Buffer) => {
@@ -166,11 +166,11 @@ async function launchSeat(r: Rig): Promise<{ assign: Done, seat: Done, report: {
     });
   });
   // メンバーが落ちたら、名乗りは来ないので、assign の待ちを切る（--wait を待ち切らずに落とす）。
-  if (seat.status !== 0) child.kill();
+  if (member.status !== 0) child.kill();
   const status = await exited;
   const reportFile = r.env.FAKE_CLAUDE_REPORT ?? '';
-  const report = existsSync(reportFile) ? JSON.parse(readFileSync(reportFile, 'utf8')) as Awaited<ReturnType<typeof launchSeat>>['report'] : { steps: [], error: '偽の claude が起きなかった（報告が無い）' };
-  return { assign: { status, stdout, stderr }, seat, report };
+  const report = existsSync(reportFile) ? JSON.parse(readFileSync(reportFile, 'utf8')) as Awaited<ReturnType<typeof launchMember>>['report'] : { steps: [], error: '偽の claude が起きなかった（報告が無い）' };
+  return { assign: { status, stdout, stderr }, member, report };
 }
 
 describe('メンバーを起こす道を通しで流す（t-3sew）', () => {
@@ -179,14 +179,14 @@ describe('メンバーを起こす道を通しで流す（t-3sew）', () => {
     r = await rig();
   });
 
-  test('TPM メンバーが名乗り、roster assign で起こしたメンバーが、hook を通って名乗るまで', { timeout: SEAT_LAUNCH_TIMEOUT }, async () => {
+  test('TPM メンバーが名乗り、roster assign で起こしたメンバーが、hook を通って名乗るまで', { timeout: MEMBER_LAUNCH_TIMEOUT }, async () => {
     const tpm = roster(r, ['hello']);
     expect(tpm.status, tpm.stderr).toBe(0);
-    const { assign, seat, report } = await launchSeat(r);
+    const { assign, member, report } = await launchMember(r);
     // 落ちた時に、どこで落ちたかが字に出るように、偽の claude の報告を添えて見る。
-    const detail = JSON.stringify({ assign, seat, report }, null, 2);
+    const detail = JSON.stringify({ assign, member, report }, null, 2);
     expect(report.error, detail).toBeUndefined();
-    expect(seat.status, detail).toBe(0);
+    expect(member.status, detail).toBe(0);
     expect(assign.status, detail).toBe(0);
     expect(assign.stdout, detail).toContain('名乗った（roster hello が来た）');
     // MCP の宣言があるので --mcp-config を渡し、その file は終わりまで在った。

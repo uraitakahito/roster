@@ -24,10 +24,10 @@ const PR = 'https://github.com/o/r/pull/7';
 const B = (n: number): string => BRIEF.replace('brief-1', `brief-${n}`);
 const DONE: Omit<DoneOptions, 'summary'> = { kind: 'result', remaining: 'なし', decisions: 'なし', points: [] };
 
-interface Seats extends World { se: Context, put: (ctx: Context, kind: string) => Promise<string>, staffAt: (address: string) => Context }
+interface Started extends World { se: Context, put: (ctx: Context, kind: string) => Promise<string>, staffAt: (address: string) => Context }
 
 /** TPM メンバーと AI-8 の Software Engineer メンバー（file:1）が名乗った世界（Staff Engineer メンバーの skill が在る root）。 */
-async function started(): Promise<Seats> {
+async function started(): Promise<Started> {
   const w = world();
   const tpm = { ...w.tpm, root: staffRoot() };
   await hello(tpm, TPM);
@@ -51,7 +51,7 @@ const rows = (w: World, heading: HeadingId): Sent[] => log(w).filter(l => l.head
 const launches = (w: World, heading: HeadingId): Sent[] => log(w).filter(l => l.heading === heading && l.launch === true);
 
 /** 行を書く前の版で起こしたメンバーの形: started から、メンバーを起こす時の頼みの行を除いた世界。 */
-async function legacy(): Promise<Seats> {
+async function legacy(): Promise<Started> {
   const w = await started();
   writeFileSync(join(w.tpm.state.dir, 'log.jsonl'), log(w).filter(l => l.launch !== true).map(l => `${JSON.stringify(l)}\n`).join(''));
   return w;
@@ -317,19 +317,19 @@ describe('TPM メンバーの返事の先は、相手のまだ応えていない
   const SENT = '送った: 【notify】→ file:1（相手の手が空いた時に届く。送り直さない）';
   /** 試験の時計は止まっているので、送るたびに 1 分進める（問いと応えの前後を、時刻で見るため）。 */
   let minute = 0;
-  const tick = (w: Seats): void => {
+  const tick = (w: Started): void => {
     minute += 1;
     const now = new Date(Date.parse('2026-11-20T12:00:00.000Z') + minute * 60_000);
     w.se.now = () => now;
     w.tpm.now = () => now;
   };
-  const ask = async (w: Seats, text: string): Promise<string> => {
+  const ask = async (w: Started, text: string): Promise<string> => {
     tick(w);
     await askTpm(w.se, { text, waitingFor: '答え' });
     return idOf(last(w, 'ask-tpm'));
   };
   /** 時計を進めてから、TPM メンバーが送る。 */
-  const tell = async (w: Seats, options: Parameters<typeof notify>[2]): Promise<string[]> => {
+  const tell = async (w: Started, options: Parameters<typeof notify>[2]): Promise<string[]> => {
     tick(w);
     return notify(w.tpm, KEY, options);
   };

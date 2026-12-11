@@ -155,7 +155,7 @@ roster push --no-checks "<訳>"    # push する commit に宣言が無い時だ
 いくつもの repo に渡る大きい課題は、1 つの課題の中にメンバーを増やして、repo ごとに並べて進められる。まとめるのは Tech Lead メンバーで、repo を 1 つずつ受け持つのは Software Engineer メンバー（repo のメンバー）。決まりは `skill-sets/core/.claude/skills/_shared/protocol.md` の「分けた課題の中」、命令の作りは [決まりの実装](/protocol/#tech-lead-メンバーと-repo-のメンバー)。
 
 - **頼み方**: TPM メンバーに「この課題は Tech Lead メンバーにまとめさせて」と言う。言わなくても、TPM メンバーが課題を読んで勧めることがある。メンバーを増やすと使うトークンが増えるので、互いに依らない大きな仕事の組が 2 つ以上ある課題に向く（repo の間に順がある課題は、分けてもあまり縮まない）。
-- **運び**: Tech Lead メンバーが、まず計画（並べられる仕事の組・分けるかの見立て・メンバーの数・repo の境の取り決め）を出す。**メンバーの数は Tech Lead メンバーが決める**（5 人まで。Product Manager には計画の報告で知らされ、確認では聞かれない）。6 人目は命令が断る。Product Manager が少なくしたい時は、TPM メンバーが `--seats` で上限を下げる。
+- **運び**: Tech Lead メンバーが、まず計画（並べられる仕事の組・分けるかの見立て・メンバーの数・repo の境の取り決め）を出す。**メンバーの数は Tech Lead メンバーが決める**（5 人まで。Product Manager には計画の報告で知らされ、確認では聞かれない）。6 人目は命令が断る。Product Manager が少なくしたい時は、TPM メンバーが `--members` で上限を下げる。
 - **画面**: cmux に `Lead <課題の Key>: <題>`（赤の帯）と、`SWE <課題の Key> <名>: <題>`（緑の帯。repo のメンバー）が並ぶ。repo のメンバーの依頼書・成果・問い・レビューは、Tech Lead メンバーとの間をじかに届き、TPM メンバーを通らない。やりとりは、「メッセージの記録」の画面（callboard の `http://127.0.0.1:8803/messages`）と、課題の folder のページ、課題管理の記録（repo のメンバーの記録は `Software Engineer（<名>）` と出る）で見られる。
 - **Product Manager への確認**は、Tech Lead メンバーがまとめて送る（repo のメンバーは送れない）。
 - **レビュー**: repo のメンバーの計画と PR は Tech Lead メンバーが見る。Tech Lead メンバーの計画と PR は Staff Engineer メンバーが見る。

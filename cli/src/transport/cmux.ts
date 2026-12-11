@@ -1,7 +1,7 @@
 // cmux の adapter。連携の口を cmux の命令に写す。cmux の言葉（workspace・surface・サイドバー）はこのファイルの外に出さない。
 import type { Exec, ExecResult } from '../exec.ts';
 import { TpmError } from '../skill-sets.ts';
-import type { Seat, SeatLabel, SpawnOptions, StatusKey, Transport } from './types.ts';
+import type { Workspace, WorkspaceLabel, SpawnOptions, StatusKey, Transport } from './types.ts';
 
 /** 状態の鍵ごとの見た目（protocol の「サイドバー」）。 */
 const STATUS_STYLE: Record<StatusKey, string[]> = {
@@ -81,13 +81,13 @@ export class CmuxTransport implements Transport {
     return created.workspace_ref;
   }
 
-  seats(): Seat[] {
+  workspaces(): Workspace[] {
     const list = this.json(['workspace', 'list']) as { workspaces?: { ref: string, title: string }[] };
     return (list.workspaces ?? []).map(w => ({ address: w.ref, title: w.title }));
   }
 
   /** 居場所の UUID（cmux の通知の workspaceId）→ 宛先と題。通知の hook が、名簿の宛先と突き合わせるのに使う。 */
-  seatsById(): Map<string, Seat> {
+  workspacesById(): Map<string, Workspace> {
     const list = this.json(['workspace', 'list', '--id-format', 'both']) as { workspaces?: { id: string, ref: string, title: string }[] };
     return new Map((list.workspaces ?? []).map(w => [w.id, { address: w.ref, title: w.title }]));
   }
@@ -110,7 +110,7 @@ export class CmuxTransport implements Transport {
     this.run(['workspace', 'rename', this.whoami(), '--title', title]);
   }
 
-  relabel(address: string, label: SeatLabel): void {
+  relabel(address: string, label: WorkspaceLabel): void {
     // 題は最後に替える（説明の命令が落ちたら題は前のまま。名簿の題と揃ったままにする）。
     this.workspaceAction(address, label.description === undefined ? ['clear-description'] : ['set-description', '--description', label.description]);
     this.run(['workspace', 'rename', address, '--title', label.title]);

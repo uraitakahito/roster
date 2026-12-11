@@ -11,7 +11,7 @@ Product Manager が TPM メンバーを起こし、TPM メンバーが課題ご�
 
 <figure data-archify="roles"></figure>
 
-図: Product Manager（人）が、`roster start` で TPM メンバー（Technical Program Manager。`/tpm`）を、`roster audit start` で Auditor（`/audit`）を起こす。TPM メンバーは、`roster assign` で Software Engineer（`/software-engineer`）・DevOps Engineer（`/devops-engineer`）・Tech Lead（`/tech-lead`。いくつもの repo に渡る課題）を、`/dependabot-triage` で Sustaining Engineer（`/sustaining-engineer`）を起こす。Tech Lead は `roster seat add` で repo ごとのメンバー（Software Engineer。`/software-engineer`）を起こす。Software Engineer と Tech Lead は、`roster ask review` で Staff Engineer（`/staff-engineer`）のメンバーを起こす（じかに頼み、判定もじかに返る）。
+図: Product Manager（人）が、`roster start` で TPM メンバー（Technical Program Manager。`/tpm`）を、`roster audit start` で Auditor（`/audit`）を起こす。TPM メンバーは、`roster assign` で Software Engineer（`/software-engineer`）・DevOps Engineer（`/devops-engineer`）・Tech Lead（`/tech-lead`。いくつもの repo に渡る課題）を、`/dependabot-triage` で Sustaining Engineer（`/sustaining-engineer`）を起こす。Tech Lead は `roster member add` で repo ごとのメンバー（Software Engineer。`/software-engineer`）を起こす。Software Engineer と Tech Lead は、`roster ask review` で Staff Engineer（`/staff-engineer`）のメンバーを起こす（じかに頼み、判定もじかに返る）。
 
 ## 読む順
 

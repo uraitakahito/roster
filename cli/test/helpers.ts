@@ -556,14 +556,14 @@ export function world(config: Record<string, unknown> = {}, env: NodeJS.ProcessE
   const procs = new FakeProcs();
   const printed: string[] = [];
   // 受け手のメンバーの hook に当たる口。置かれた物を取り置き、渡した記録を書いて「渡せた」と返す。
-  const seat = new MemoryMailroom(office);
+  const mailroom = new MemoryMailroom(office);
   const held = new Set<string>();
   const handOver = async (ctx: Context, box: string, when?: string): Promise<void> => {
     for (;;) {
-      const taken = await seat.take(box, { max: 20, chars: Number.MAX_SAFE_INTEGER });
+      const taken = await mailroom.take(box, { max: 20, chars: Number.MAX_SAFE_INTEGER });
       if (taken.length === 0) return;
       for (const m of taken) recordDelivered(when === undefined ? ctx : { ...ctx, now: () => new Date(when) }, m.id, box, 'wake');
-      await seat.done(taken);
+      await mailroom.done(taken);
     }
   };
   const at = (env: NodeJS.ProcessEnv): Context => {
@@ -593,9 +593,9 @@ export function world(config: Record<string, unknown> = {}, env: NodeJS.ProcessE
   // 居場所の宛先（file:…）から、その居場所のメンバーの受け手の名を引く。宛先でなければ、受け手の名としてそのまま返す。
   const boxOf = (to: string): string => {
     if (!to.startsWith('file:')) return to;
-    if (to === tpm.seats.whoami()) return 'tpm';
-    const seated = allRoles(tpm).find(r => r.address === to);
-    return seated === undefined ? to : recipientName({ key: seated.key, ...(seated.launch === undefined ? {} : { launch: seated.launch }) });
+    if (to === tpm.workspaces.whoami()) return 'tpm';
+    const member = allRoles(tpm).find(r => r.address === to);
+    return member === undefined ? to : recipientName({ key: member.key, ...(member.launch === undefined ? {} : { launch: member.launch }) });
   };
   return {
     project,

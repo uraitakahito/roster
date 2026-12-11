@@ -3,7 +3,7 @@
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { guardSettings } from './guard.ts';
-import { mcpDenies, seatServers, writeMcpConfig } from './mcp.ts';
+import { mcpDenies, memberServers, writeMcpConfig } from './mcp.ts';
 import { ROLES } from './protocol.ts';
 import type { RoleRecord } from './roster.ts';
 import type { RolesConfig } from './config.ts';
@@ -14,10 +14,10 @@ import { ASK_LANGUAGE, type EnvName, LAUNCH_ENV, withEnv } from './env.ts';
  * claude の引数。--add-dir は後ろの語もまとめて folder として読むので、最初の入力の前に -- を置く。
  * --settings で guard（roster guard）の hook を付ける。hook の拒否は bypassPermissions でも効く。見る道具は役割で決まる（guardSettings）。
  * --add-dir の先の settings の hook は読まれないので、ここで渡す。
- * mcp は、設定の mcp 欄から組んだ物（seatMcp）: file があれば --mcp-config で渡し、deny を settings の permissions.deny に足す（--add-dir の先の .mcp.json も読まれないため）。
+ * mcp は、設定の mcp 欄から組んだ物（memberMcp）: file があれば --mcp-config で渡し、deny を settings の permissions.deny に足す（--add-dir の先の .mcp.json も読まれないため）。
  * castlist は、設定の castlist の URL（castlistUrl）。在れば、settings の env に計測の値と、中身の旗を切る値を書く（telemetrySettingsEnv。AI-60）。
  */
-export function claudeArgs(record: RoleRecord, root: string, mcp: SeatMcp = { deny: [] }, castlist?: string): string[] {
+export function claudeArgs(record: RoleRecord, root: string, mcp: MemberMcp = { deny: [] }, castlist?: string): string[] {
   return [
     '--settings',
     guardSettings(join(root, 'cli', 'bin', 'roster'), record.role, mcp.deny, castlist === undefined ? undefined : telemetrySettingsEnv(castlist)),
@@ -110,7 +110,7 @@ function dropTelemetry(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
 }
 
 /** メンバーに渡す MCP（--mcp-config の file と、止める道具と守る file の deny）。missing は、許したが宣言に無い名（渡していない）。 */
-export interface SeatMcp {
+export interface MemberMcp {
   file?: string
   deny: string[]
   missing?: string[]
@@ -120,14 +120,14 @@ export interface SeatMcp {
  * 起こすたびに、合わせた設定の mcp 欄から組む（宣言は名簿に持たせない。設定を直せば、前に振ったメンバーも次に起こす時から効く）。
  * optIn の server は、名簿に許した名（roster assign --mcp）があるメンバーにだけ渡す。宣言があれば、状態の folder に Claude Code の MCP の設定を書く。
  */
-export function seatMcp(config: Pick<RolesConfig, 'mcp'>, state: Pick<State, 'dir' | 'write'>, key: string, allowed: string[] = []): SeatMcp {
-  const { servers, missing } = seatServers(config.mcp, allowed);
+export function memberMcp(config: Pick<RolesConfig, 'mcp'>, state: Pick<State, 'dir' | 'write'>, key: string, allowed: string[] = []): MemberMcp {
+  const { servers, missing } = memberServers(config.mcp, allowed);
   const file = writeMcpConfig(state, key, servers);
   return { ...(file === undefined ? {} : { file }), deny: mcpDenies(servers, config.mcp), ...(missing.length === 0 ? {} : { missing }) };
 }
 
 /** claude を起こし、終わるまで待って終了コードを返す。castlist は設定の castlist の URL（在れば計測の値を付ける）。 */
-export function runRole(record: RoleRecord, project: string, state: string, root: string, env: NodeJS.ProcessEnv = process.env, mcp: SeatMcp = { deny: [] }, castlist?: string): number {
+export function runRole(record: RoleRecord, project: string, state: string, root: string, env: NodeJS.ProcessEnv = process.env, mcp: MemberMcp = { deny: [] }, castlist?: string): number {
   const r = spawnSync('claude', claudeArgs(record, root, mcp, castlist), { cwd: record.cwd, env: roleEnv(record, project, state, root, env, castlist), stdio: 'inherit' });
   if (r.error) throw r.error;
   return r.status ?? 1;

@@ -47,7 +47,7 @@ export async function auditStart(ctx: Context, options: StartOptions): Promise<s
   const skill = coreSkill(ctx, 'audit', 'SKILL.md');
   if (!existsSync(skill)) throw new TpmError(`skill /audit がまだありません（${skill}）。roster の repo を新しくしてから打ってください`);
   const existing = readRole(ctx, AUDIT_KEY);
-  if (existing?.address !== undefined && ctx.seats.seats().some(s => s.address === existing.address)) {
+  if (existing?.address !== undefined && ctx.workspaces.workspaces().some(s => s.address === existing.address)) {
     throw new TpmError(`Audit の居場所はもうあります（${existing.address}）。その居場所で /clear を打ってから、/audit を呼んでください`);
   }
   const record: RoleRecord = {
@@ -87,13 +87,13 @@ function materials(ctx: Context, events: AuditEvent[]): string[] {
  * TPM メンバーが起きていなくても名乗れる（Auditor は TPM メンバーに頼らない）。
  */
 export function auditorHello(ctx: Context, record: RoleRecord): string[] {
-  record.address = ctx.seats.whoami();
+  record.address = ctx.workspaces.whoami();
   record.helloAt = ctx.now().toISOString();
   // Product Manager が手で起こした居場所でも、バナーの hook が名簿と突き合わせられるように、題をここで付ける（色も同じく付け直す）。
-  ctx.seats.setTitle(record.title);
+  ctx.workspaces.setTitle(record.title);
   const painted = paint(ctx, record.address, ROLES[record.role].color);
-  ctx.seats.setStatus('model', modelStatus(record.model, record.effort));
-  ctx.seats.setStatus('wait', WAIT.pm('/audit'));
+  ctx.workspaces.setStatus('model', modelStatus(record.model, record.effort));
+  ctx.workspaces.setStatus('wait', WAIT.pm('/audit'));
   writeRole(ctx, record);
   return [
     `役割: ${ROLES[record.role].label}`,

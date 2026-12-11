@@ -18,7 +18,7 @@ describe('FileTransport', () => {
     const a = tpm.spawn({ title: 'SWE t-a3b4: 題', cwd: '/w', command: 'roster run-role t-a3b4' });
     const b = tpm.spawn({ title: 'DevOps', cwd: '/w', command: 'roster run-role devops' });
     expect(a).not.toBe(b);
-    expect(tpm.seats()).toEqual([{ address: a, title: 'SWE t-a3b4: 題' }, { address: b, title: 'DevOps' }]);
+    expect(tpm.workspaces()).toEqual([{ address: a, title: 'SWE t-a3b4: 題' }, { address: b, title: 'DevOps' }]);
     expect(tpm.command(a)).toBe('roster run-role t-a3b4');
   });
 
@@ -37,7 +37,7 @@ describe('FileTransport', () => {
     const a = tpm.spawn({ title: 'Sustaining app#12', cwd: '/w', command: 'c' });
     at(a).setTitle('Sustaining app#15');
     tpm.setTitle('Technical Program Manager');
-    expect(tpm.seats()).toEqual([{ address: a, title: 'Sustaining app#15' }]);
+    expect(tpm.workspaces()).toEqual([{ address: a, title: 'Sustaining app#15' }]);
   });
 
   test('spawn は説明を、setColor は色を覚える。relabel はほかの居場所の題と説明を替え、説明が無ければ消す', () => {
@@ -59,7 +59,7 @@ describe('FileTransport', () => {
     const a = tpm.spawn({ title: 't', cwd: '/w', command: 'c' });
     at(a).setStatus('wait', '作業中: 読む');
     tpm.close(a);
-    expect(tpm.seats()).toEqual([]);
+    expect(tpm.workspaces()).toEqual([]);
     expect(tpm.status(a)).toBeUndefined();
   });
 });

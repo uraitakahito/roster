@@ -105,7 +105,7 @@ export async function markVerdict(ctx: Context, page: string, verdict: Verdict, 
   });
 }
 
-/** 頼んだメンバーを閉じて、返さないことになった頼み（roster seat close）: 依頼書の「レビュー待ち」を外す。 */
+/** 頼んだメンバーを閉じて、返さないことになった頼み（roster member close）: 依頼書の「レビュー待ち」を外す。 */
 export async function markWithdrawn(ctx: Context, asks: Review[]): Promise<string[]> {
   const lines: string[] = [];
   for (const brief of new Set(asks.flatMap(r => r.brief === undefined ? [] : [r.brief]))) lines.push(...await replyMark(ctx, brief, 'answered', 'review', '頼んだメンバーを閉じたので、レビュー待ちを外した', true));

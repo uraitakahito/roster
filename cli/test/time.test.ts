@@ -3,7 +3,7 @@ import { hello } from '../src/commands/role-side.ts';
 import { time } from '../src/commands/time.ts';
 import { assign } from '../src/commands/tpm-side.ts';
 import type { Context } from '../src/context.ts';
-import { noteRepoSeat } from '../src/roster.ts';
+import { noteRepoMember } from '../src/roster.ts';
 import { BRIEF, world } from './helpers.ts';
 
 /** 11-20 の時刻（UTC）の ISO。 */
@@ -54,8 +54,8 @@ describe('roster time', () => {
 
   test('分けた課題は、repo のメンバーを束ねる。重なった作業中は 1 度だけ数える', () => {
     const w = world();
-    noteRepoSeat(w.tpm, 'AI-36', 'AI-36.pagetray');
-    noteRepoSeat(w.tpm, 'AI-36', 'AI-36.castlist');
+    noteRepoMember(w.tpm, 'AI-36', 'AI-36.pagetray');
+    noteRepoMember(w.tpm, 'AI-36', 'AI-36.castlist');
     waited(w.tpm, '10:00', 'AI-36', '作業中: 計画', 'tech-lead');
     waited(w.tpm, '10:30', 'AI-36.pagetray', '作業中: server');
     waited(w.tpm, '10:30', 'AI-36.castlist', '作業中: server');
@@ -125,7 +125,7 @@ describe('roster time', () => {
 
   test('repo のメンバーが【end】を送った後（メンバーを閉じる待ち）と、その間にメッセージキューの止まりの字に替わった間は、数えない', () => {
     const w = world();
-    noteRepoSeat(w.tpm, 'AI-36', 'AI-36.pagetray');
+    noteRepoMember(w.tpm, 'AI-36', 'AI-36.pagetray');
     waited(w.tpm, '10:00', 'AI-36', '作業中: 計画', 'tech-lead');
     waited(w.tpm, '10:00', 'AI-36.pagetray', '作業中: server');
     waited(w.tpm, '11:00', 'AI-36.pagetray', '回答待ち(Lead): メンバーを閉じる');

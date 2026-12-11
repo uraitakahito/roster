@@ -166,7 +166,7 @@ export function reviewNote(r: Review): string {
 }
 
 /** レビューのメンバーが出した PR の head（見た commit の元）。by は書いたメンバーの Key。 */
-export interface SeatHead {
+export interface MemberHead {
   head: string
   at: string
   by: string
@@ -179,9 +179,9 @@ export interface SeatHead {
 const headFile = (key: string, pull: string): string => `review-heads/${key}/${encodeURIComponent(pull)}.jsonc`;
 
 /** その課題のレビューの場所で、レビューのメンバーが出した PR の head（無ければ undefined）。 */
-export function readHead(ctx: Context, key: string, url: string): SeatHead | undefined {
+export function readHead(ctx: Context, key: string, url: string): MemberHead | undefined {
   const pull = pullKey(url);
-  return pull === undefined ? undefined : ctx.state.read<SeatHead>(headFile(key, pull));
+  return pull === undefined ? undefined : ctx.state.read<MemberHead>(headFile(key, pull));
 }
 
 /**
@@ -191,7 +191,7 @@ export function readHead(ctx: Context, key: string, url: string): SeatHead | und
 export function recordHead(ctx: Context, key: string, url: string, head: string, by: string): void {
   const pull = pullKey(url);
   if (pull === undefined) return;
-  ctx.state.write(headFile(key, pull), { head, at: ctx.now().toISOString(), by } satisfies SeatHead);
+  ctx.state.write(headFile(key, pull), { head, at: ctx.now().toISOString(), by } satisfies MemberHead);
 }
 
 /** 置き場のページの種類（file の名の頭）を、題に書く名にする。無い種類は file の名だけ。 */

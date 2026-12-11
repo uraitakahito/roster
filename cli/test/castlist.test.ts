@@ -5,7 +5,7 @@ import { appendFileSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSyn
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
-import { castlistIssuer, CASTLIST_VOLUME, emphasize, seatPrefix } from '../src/castlist.ts';
+import { castlistIssuer, CASTLIST_VOLUME, emphasize, memberPrefix } from '../src/castlist.ts';
 import { readPinned } from '../src/images.ts';
 import { auditStart } from '../src/commands/audit.ts';
 import { reviewList } from '../src/commands/review.ts';
@@ -86,7 +86,7 @@ const bashInput = (sid: string, extra: Record<string, unknown> = {}): string =>
 const castlistCalls = (w: World) => w.calls.filter(c => c.cmd === 'container' || (c.cmd === 'curl' && !/127\.0\.0\.1:880[01]/.test(c.args.at(-1) ?? '')));
 
 /** TPM メンバーの周り: roster start の 1 行が付ける環境変数を持つ。 */
-const tpmSeat = (w: World): Context => withEnv(w.tpm, {
+const tpmWorkspace = (w: World): Context => withEnv(w.tpm, {
   CLAUDE_CODE_SESSION_ID: tpmSid,
   ROSTER_LAUNCH: 'launch-tpm',
   ROSTER_LAUNCHED_BY: 'tpm.person:product-manager',
@@ -96,7 +96,7 @@ const tpmSeat = (w: World): Context => withEnv(w.tpm, {
 });
 
 /** メンバーの周り: roster run-role が付ける環境変数（roleEnv）と、Claude Code の session id。 */
-function seat(w: World, key: string, sid: string, extra: NodeJS.ProcessEnv = {}): Context {
+function member(w: World, key: string, sid: string, extra: NodeJS.ProcessEnv = {}): Context {
   const base = w.role(key, 'file:1');
   const record = requireRole(w.tpm, key);
   const env = roleEnv(record, w.project, w.tpm.state.dir, w.tpm.root, base.env);
@@ -107,7 +107,7 @@ function seat(w: World, key: string, sid: string, extra: NodeJS.ProcessEnv = {})
 async function launched(config: Record<string, unknown> = {}): Promise<{ w: World, tpm: Context, record: RoleRecord }> {
   const w = world({ castlist: fake.url, ...config });
   await startTpm(w.tpm);
-  const tpm = tpmSeat(w);
+  const tpm = tpmWorkspace(w);
   await sessionStart(tpm, startInput('startup', tpmSid));
   await hello(tpm);
   await assign(tpm, 't-x7k2', SE);
@@ -123,7 +123,7 @@ describe('castlist を設定していない時', () => {
       made += 1;
       return ctx.clients.castlist(url);
     } } });
-    const tpm = count(tpmSeat(w));
+    const tpm = count(tpmWorkspace(w));
     const { line } = await startTpm(count(w.tpm));
     expect(line).not.toContain('ROSTER_LAUNCH');
     await hello(tpm);
@@ -131,7 +131,7 @@ describe('castlist を設定していない時', () => {
     await assign(tpm, 't-x7k2', SE);
     expect(readRole(w.tpm, 't-x7k2')).not.toHaveProperty('launch');
     expect(readRole(w.tpm, 't-x7k2')).not.toHaveProperty('launchedBy');
-    const se = count(seat(w, 't-x7k2', SID));
+    const se = count(member(w, 't-x7k2', SID));
     expect(se.env.ROSTER_LAUNCH).toBeUndefined();
     await sessionStart(se, startInput('startup', SID));
     expect(await guard(se, bashInput(SID, { effort: { level: 'high' } }))).toEqual({ allow: true });
@@ -161,10 +161,10 @@ describe('MCP の server につながらない時の警告（設定の mcp 欄�
 
   test('roster hello は、TPM メンバーにもメンバーにも、頭に同じ枠を出す（名乗りは止めない）', async () => {
     const w = world(declared);
-    const tpm = tpmSeat(w);
+    const tpm = tpmWorkspace(w);
     expect(await hello(tpm)).toContain(HEAD);
     await assign(tpm, 't-x7k2', SE);
-    const se = await hello(seat(w, 't-x7k2', SID));
+    const se = await hello(member(w, 't-x7k2', SID));
     expect(se).toContain(HEAD);
     expect(se).toContain('課題の Key: t-x7k2');
   });
@@ -214,43 +214,43 @@ describe('許したメンバーにだけ渡す MCP の server（optIn）と、�
     const w = world(config);
     const readRan = helperIn(w, 'read');
     const writeRan = helperIn(w, 'write');
-    const tpm = tpmSeat(w);
+    const tpm = tpmWorkspace(w);
     await hello(tpm);
     await startTpm(w.tpm);
     await assign(tpm, 't-x7k2', SE);
-    const plain = await hello(seat(w, 't-x7k2', SID));
+    const plain = await hello(member(w, 't-x7k2', SID));
     expect(plain.some(l => l.startsWith('書く MCP'))).toBe(false);
     expect(existsSync(readRan)).toBe(true);
     expect(existsSync(writeRan)).toBe(false);
     await assign(tpm, 't-y8m3', { ...SE, mcp: ['om-write'] });
-    const allowed = await hello(seat(w, 't-y8m3', SID));
+    const allowed = await hello(member(w, 't-y8m3', SID));
     expect(allowed).toContain('書く MCP: om-write（TPM メンバーが許した。道具は mcp__<名>__*）');
     expect(existsSync(writeRan)).toBe(true);
   });
 
   test('許した名が設定から消えても、メンバーは名乗れて、渡していないと 1 行で知らせる', async () => {
     const w = world(config);
-    const tpm = tpmSeat(w);
+    const tpm = tpmWorkspace(w);
     await hello(tpm);
     await assign(tpm, 't-x7k2', { ...SE, mcp: ['om-write'] });
     const record = requireRole(w.tpm, 't-x7k2');
     record.mcp = ['gone'];
     writeRole(w.tpm, record);
-    const lines = await hello(seat(w, 't-x7k2', SID));
+    const lines = await hello(member(w, 't-x7k2', SID));
     expect(lines).toContain('書く MCP: gone は許されているが、設定の mcp 欄に optIn の宣言が無いので渡していない（TPM メンバーに伝える）');
   });
 
   test('守る file と、その server の headersHelper を字に含む命令は、DevOps Engineer メンバーのほかは止める', async () => {
     const w = world(config);
     await assign(w.tpm, 't-x7k2', SE);
-    const se = seat(w, 't-x7k2', SID);
+    const se = member(w, 't-x7k2', SID);
     const bash = (command: string): string => JSON.stringify({ tool_name: 'Bash', tool_input: { command } });
     const cat = await guard(se, bash('cat ~/.config/x/writer-password'));
     expect(cat.allow).toBe(false);
     expect(cat.allow ? '' : cat.reason).toContain('（writer-password）');
     expect((await guard(se, bash(`${join(w.project, 'bin', 'write')}`))).allow).toBe(false);
     expect((await guard(se, bash('cat ~/.config/x/reader-token'))).allow).toBe(true);
-    expect((await guard(tpmSeat(w), bash('cat ~/.config/x/writer-password'))).allow).toBe(false);
+    expect((await guard(tpmWorkspace(w), bash('cat ~/.config/x/writer-password'))).allow).toBe(false);
     expect((await guard(withEnv(se, { ROSTER_ROLE: 'devops-engineer' }), bash('cat ~/.config/x/writer-password'))).allow).toBe(true);
   });
 });
@@ -283,12 +283,12 @@ describe('castlist を設定していない時の警告', () => {
 
   test('roster hello は、TPM メンバーにもメンバーにも、出力の頭に同じ枠を出す', async () => {
     const w = world();
-    const tpm = tpmSeat(w);
+    const tpm = tpmWorkspace(w);
     const lines = await hello(tpm);
     expect(lines[0]).toMatch(RULE);
     expect(lines[1]).toBe(HEAD);
     await assign(tpm, 't-x7k2', SE);
-    const se = await hello(seat(w, 't-x7k2', SID));
+    const se = await hello(member(w, 't-x7k2', SID));
     expect(se[0]).toMatch(RULE);
     expect(se[1]).toBe(HEAD);
   });
@@ -384,7 +384,7 @@ describe('castlist が止まっている時', () => {
     await hello(w.tpm);
     await expect(assign(w.tpm, 't-x7k2', SE)).rejects.toThrow(/roster wait pm "castlist を起こす" --hand/);
     await expect(assign(w.tpm, 't-x7k2', SE)).rejects.toThrow(/^container start castlist\.box$/m);
-    expect(w.wire.seats()).toEqual([]);
+    expect(w.wire.workspaces()).toEqual([]);
     expect(readRole(w.tpm, 't-x7k2')).toBeUndefined();
   });
 
@@ -393,28 +393,28 @@ describe('castlist が止まっている時', () => {
     w.answers.set('container inspect castlist.box', { status: 1, stdout: '', stderr: '' });
     w.answers.set('container inspect castlist', { status: 1, stdout: '', stderr: '' });
     await expect(auditStart(w.tpm, { wait: 0 })).rejects.toThrow(/^container run -d --name castlist\.box /m);
-    expect(w.wire.seats()).toEqual([]);
+    expect(w.wire.workspaces()).toEqual([]);
     expect(readRole(w.tpm, 'audit')).toBeUndefined();
   });
 
   test('roster hello は名乗らずに止まる', async () => {
     const w = world({ castlist: dead });
-    await expect(hello(tpmSeat(w))).rejects.toThrow(/^container start castlist\.box$/m);
+    await expect(hello(tpmWorkspace(w))).rejects.toThrow(/^container start castlist\.box$/m);
     expect(w.tpm.state.read('tpm.jsonc')).toBeUndefined();
   });
 
   test('guard は、まだ登録していない session の Bash を、1 行を添えて止める（Bash でない道具は通す）', async () => {
     const w = world({ castlist: dead });
-    const verdict = await guard(tpmSeat(w), bashInput(tpmSid));
+    const verdict = await guard(tpmWorkspace(w), bashInput(tpmSid));
     expect(verdict.allow).toBe(false);
     expect(verdict.allow ? '' : verdict.reason).toContain('container start castlist');
-    expect(await guard(tpmSeat(w), JSON.stringify({ tool_name: 'Read', tool_input: { file_path: '/x' }, session_id: tpmSid }))).toEqual({ allow: true });
+    expect(await guard(tpmWorkspace(w), JSON.stringify({ tool_name: 'Read', tool_input: { file_path: '/x' }, session_id: tpmSid }))).toEqual({ allow: true });
   });
 
   test('session-start は誤りにせず、何も書かずに終わる', async () => {
     const w = world({ castlist: dead });
-    await expect(sessionStart(tpmSeat(w), startInput('startup', tpmSid))).resolves.toBeUndefined();
-    await expect(sessionEnd(tpmSeat(w), endInput('other', tpmSid))).resolves.toBeUndefined();
+    await expect(sessionStart(tpmWorkspace(w), startInput('startup', tpmSid))).resolves.toBeUndefined();
+    await expect(sessionEnd(tpmWorkspace(w), endInput('other', tpmSid))).resolves.toBeUndefined();
     expect(w.tpm.state.list('sessions')).toEqual([]);
   });
 });
@@ -487,18 +487,18 @@ describe('名の決まり', () => {
     ['AI-12', 'staff-engineer', 'ai-12-staff'],
     ['AI-36', 'tech-lead', 'ai-36-lead'],
   ])('メンバーの名の接頭辞: %s・%s → %s', (key, role, prefix) => {
-    expect(seatPrefix(key, role)).toBe(prefix);
+    expect(memberPrefix(key, role)).toBe(prefix);
   });
 
   test('接頭辞は 32 字まで', () => {
-    expect(seatPrefix('a-very-long-key-name-for-the-issue-1', 'software-engineer').length).toBeLessThanOrEqual(32);
+    expect(memberPrefix('a-very-long-key-name-for-the-issue-1', 'software-engineer').length).toBeLessThanOrEqual(32);
   });
 });
 
 describe('課題のメンバーが roster ask review で起こした Staff Engineer メンバー', () => {
   test('起こした者（launchedBy）は、課題のメンバーの session（TPM メンバーではない）', async () => {
     const { w } = await launched();
-    const se = { ...seat(w, 't-x7k2', SID), root: staffRoot() };
+    const se = { ...member(w, 't-x7k2', SID), root: staffRoot() };
     await sessionStart(se, startInput('startup', SID));
     await hello(se);
     await askReview(se, { url: 'https://github.com/o/r/pull/7', wait: 0 });
@@ -509,7 +509,7 @@ describe('課題のメンバーが roster ask review で起こした Staff Engin
 
   test('頼みは、渡したメンバーの起こしの id を持つ。Staff Engineer メンバーが落ちて起こし直すと、返っていない頼みは新しい回の id になり「Staff Engineer メンバーが見ている」（t-9tac。review-1 の指摘 4）', async () => {
     const { w } = await launched();
-    const se = { ...seat(w, 't-x7k2', SID), root: staffRoot() };
+    const se = { ...member(w, 't-x7k2', SID), root: staffRoot() };
     await sessionStart(se, startInput('startup', SID));
     await hello(se);
     await askReview(se, { url: 'https://github.com/o/r/pull/7', wait: 0 });
@@ -534,7 +534,7 @@ describe('session-start', () => {
     expect(tpmPost?.body).toMatchObject({ namePrefix: 'project-tpm', labels: { 'tpm.project': w.project, 'tpm.launch': 'launch-tpm', 'tpm.role': 'tpm' }, bindings: [{ type: 'claude.session', value: tpmSid }], settings: { model: 'claude-opus-5-5', effort: 'medium' } });
     expect(got().find(r => r.path.startsWith('/api/links/'))?.body).toMatchObject({ type: 'launched', from: 'tpm.person:product-manager', to: `claude.session:${tpmSid}` });
 
-    const se = seat(w, 't-x7k2', SID, { CMUX_WORKSPACE_ID: 'FF00-UUID' });
+    const se = member(w, 't-x7k2', SID, { CMUX_WORKSPACE_ID: 'FF00-UUID' });
     const cmux = { ...se, config: { ...se.config, transport: 'cmux' as const } };
     w.answers.set('cmux --json identify', { status: 0, stdout: JSON.stringify({ caller: { workspace_ref: 'workspace:7' } }), stderr: '' });
     const after = mark();
@@ -561,7 +561,7 @@ describe('session-start', () => {
 
   test('同じ hook が 2 度来ても、同じ id で送る（castlist は足さない）', async () => {
     const { w } = await launched();
-    const se = seat(w, 't-x7k2', SID);
+    const se = member(w, 't-x7k2', SID);
     const first = mark();
     await sessionStart(se, startInput('startup', SID));
     const a = writes(first());
@@ -574,7 +574,7 @@ describe('session-start', () => {
 
   test('起こされたばかりの resume は頼んだ物を送り、再登場。2 度目の resume は頼んだ物を送らない', async () => {
     const { w } = await launched();
-    const se = seat(w, 't-x7k2', SID);
+    const se = member(w, 't-x7k2', SID);
     const first = mark();
     await sessionStart(se, startInput('resume', SID));
     const a = writes(first());
@@ -590,11 +590,11 @@ describe('session-start', () => {
 
   test('/clear: 前の session は交代、新しい session は頼んだ物なしで登録し、登場（source clear）と、同じ起こしの前の session からの継ぐ線', async () => {
     const { w } = await launched();
-    const se = seat(w, 't-x7k2', SID);
+    const se = member(w, 't-x7k2', SID);
     await sessionStart(se, startInput('startup', SID));
     const got = mark();
     await sessionEnd(se, endInput('clear', SID));
-    const se2 = seat(w, 't-x7k2', SID2);
+    const se2 = member(w, 't-x7k2', SID2);
     await sessionStart(se2, startInput('clear', SID2));
     const requests = writes(got());
     expect(requests[0]?.body).toMatchObject({ by: `claude.session:${SID}`, type: 'cleared' });
@@ -609,9 +609,9 @@ describe('session-start', () => {
 
   test('fork: 分身と、同じ起こしの前の session からの継ぐ線', async () => {
     const { w } = await launched();
-    await sessionStart(seat(w, 't-x7k2', SID), startInput('startup', SID));
+    await sessionStart(member(w, 't-x7k2', SID), startInput('startup', SID));
     const got = mark();
-    await sessionStart(seat(w, 't-x7k2', SID3), startInput('fork', SID3));
+    await sessionStart(member(w, 't-x7k2', SID3), startInput('fork', SID3));
     const requests = writes(got());
     expect(requests.find(r => r.path.startsWith('/api/events/'))?.body).toMatchObject({ by: `claude.session:${SID3}`, type: 'forked' });
     expect(requests.find(r => r.path.startsWith('/api/links/'))?.body).toMatchObject({ type: 'continued', from: `claude.session:${SID}`, to: `claude.session:${SID3}` });
@@ -619,7 +619,7 @@ describe('session-start', () => {
 
   test('compact: 要約。2 度の compact は別の id', async () => {
     const { w } = await launched();
-    const se = seat(w, 't-x7k2', SID);
+    const se = member(w, 't-x7k2', SID);
     await sessionStart(se, startInput('startup', SID));
     const got = mark();
     await sessionStart(se, startInput('compact', SID));
@@ -634,7 +634,7 @@ describe('session-start', () => {
 describe('session-end', () => {
   test.each([['clear', 'cleared', {}], ['logout', 'exited', { reason: 'logout' }], ['prompt_input_exit', 'exited', { reason: 'prompt_input_exit' }]])('%s → %s', async (reason, type, detail) => {
     const { w } = await launched();
-    const se = seat(w, 't-x7k2', SID);
+    const se = member(w, 't-x7k2', SID);
     await sessionStart(se, startInput('startup', SID));
     const got = mark();
     await sessionEnd(se, endInput(reason, SID));
@@ -654,7 +654,7 @@ const user = { type: 'user', message: { role: 'user', content: 'x' } };
 describe('guard と castlist', () => {
   test('登録した session: effort と、写しの最後の model（<synthetic> は飛ばす）を見た物として送る。変わらなければ送らない', async () => {
     const { w } = await launched();
-    const se = seat(w, 't-x7k2', SID);
+    const se = member(w, 't-x7k2', SID);
     await sessionStart(se, startInput('startup', SID));
     const path = transcript([user, assistant('claude-opus-5-5'), user, assistant('<synthetic>')]);
     const got = mark();
@@ -675,7 +675,7 @@ describe('guard と castlist', () => {
 
   test('写しから model を読めなければ、session に 1 度だけ model 不明を送り、Bash は通す', async () => {
     const { w } = await launched();
-    const se = seat(w, 't-x7k2', SID);
+    const se = member(w, 't-x7k2', SID);
     await sessionStart(se, startInput('startup', SID));
     const path = transcript([user, { type: 'assistant', message: { role: 'assistant', content: [] } }, { type: 'assistant', msg: { model: 'claude-opus-5-5' } }]);
     const got = mark();
@@ -687,7 +687,7 @@ describe('guard と castlist', () => {
 
   test('まだ登録していない session は、guard が登録してから通す', async () => {
     const { w } = await launched();
-    const se = seat(w, 't-x7k2', SID);
+    const se = member(w, 't-x7k2', SID);
     const got = mark();
     expect(await guard(se, bashInput(SID))).toEqual({ allow: true });
     expect(writes(got()).find(r => r.path === '/api/sessions')?.body?.bindings).toEqual([{ type: 'claude.session', value: SID }]);
@@ -696,7 +696,7 @@ describe('guard と castlist', () => {
 
   test('送る物がある時に castlist が止まっていれば、1 行を添えて止める', async () => {
     const { w } = await launched();
-    const se = seat(w, 't-x7k2', SID);
+    const se = member(w, 't-x7k2', SID);
     await sessionStart(se, startInput('startup', SID));
     const path = transcript([user, assistant('claude-opus-5-5')]);
     expect(await guard(se, bashInput(SID, { transcript_path: path, effort: { level: 'high' } }))).toEqual({ allow: true });
@@ -712,7 +712,7 @@ describe('guard と castlist', () => {
 describe('hello と castlist', () => {
   test('メンバーの hello: セッションの名の行を出し、名乗りを送る（登録が無ければ先に登録する）', async () => {
     const { w } = await launched();
-    const se = seat(w, 't-x7k2', SID);
+    const se = member(w, 't-x7k2', SID);
     const got = mark();
     const lines = await hello(se);
     expect(lines).toContain('セッション: t-x7k2-swe.1');
@@ -730,10 +730,10 @@ describe('hello と castlist', () => {
 describe('close と castlist', () => {
   test('その起こしのセッションのうち、まだ居る物にだけ幕引きを送る', async () => {
     const { w, tpm } = await launched();
-    const se = seat(w, 't-x7k2', SID);
+    const se = member(w, 't-x7k2', SID);
     await sessionStart(se, startInput('startup', SID));
     await sessionEnd(se, endInput('clear', SID));
-    await sessionStart(seat(w, 't-x7k2', SID2), startInput('clear', SID2));
+    await sessionStart(member(w, 't-x7k2', SID2), startInput('clear', SID2));
     const got = mark();
     await close(tpm, 't-x7k2');
     expect(writes(got()).map(r => r.body)).toEqual([expect.objectContaining({ type: 'closed', by: `claude.session:${SID2}` })]);
@@ -852,27 +852,27 @@ describe('メンバーを起こす環境変数', () => {
 });
 
 describe('落ちた session の突き合わせ（推しの幕引き）', () => {
-  /** cmux の中の周り: 自分の居場所（ref と uuid）と、cmux の居場所の一覧（uuid → ref）。一覧が誤りなら seats は throw する。 */
-  function inCmux(ctx: Context, me: { ref: string, uuid: string }, seats: () => Record<string, string>): Context {
-    const seatPort = Object.create(ctx.seats) as Context['seats'];
-    seatPort.seatsById = () => new Map(Object.entries(seats()).map(([uuid, ref]) => [uuid, { address: ref, title: '' }]));
+  /** cmux の中の周り: 自分の居場所（ref と uuid）と、cmux の居場所の一覧（uuid → ref）。一覧が誤りなら workspaces は throw する。 */
+  function inCmux(ctx: Context, me: { ref: string, uuid: string }, workspaces: () => Record<string, string>): Context {
+    const workspacePort = Object.create(ctx.workspaces) as Context['workspaces'];
+    workspacePort.workspacesById = () => new Map(Object.entries(workspaces()).map(([uuid, ref]) => [uuid, { address: ref, title: '' }]));
     const exec: Context['exec'] = (cmd, args, options) =>
       cmd === 'cmux' && args.join(' ') === '--json identify'
         ? { status: 0, stdout: JSON.stringify({ caller: { workspace_ref: me.ref } }), stderr: '' }
         : ctx.exec(cmd, args, options);
-    return { ...ctx, exec, seats: seatPort, config: { ...ctx.config, transport: 'cmux' }, env: { ...ctx.env, CMUX_WORKSPACE_ID: me.uuid } };
+    return { ...ctx, exec, workspaces: workspacePort, config: { ...ctx.config, transport: 'cmux' }, env: { ...ctx.env, CMUX_WORKSPACE_ID: me.uuid } };
   }
 
   const tpmAt = { ref: 'workspace:1', uuid: 'U-TPM' };
   const SE_AT = { ref: 'workspace:2', uuid: 'U-SE' };
   const inferredCloses = (requests: CastlistSeen[]) => writes(requests).filter(r => r.body?.type === 'closed' && (r.body.detail as { inferred?: unknown } | undefined)?.inferred === true);
 
-  /** メンバー 1 人（SID）が SE_AT で登場した世界。seats は TPM メンバーが見る cmux の一覧（試験の中で替える）。 */
-  async function world2(): Promise<{ w: World, se: Context, tpmIn: (seats: Record<string, string>, me?: { ref: string, uuid: string }) => Context }> {
+  /** メンバー 1 人（SID）が SE_AT で登場した世界。workspaces は TPM メンバーが見る cmux の一覧（試験の中で替える）。 */
+  async function world2(): Promise<{ w: World, se: Context, tpmIn: (workspaces: Record<string, string>, me?: { ref: string, uuid: string }) => Context }> {
     const { w, tpm } = await launched();
-    const se = inCmux(seat(w, 't-x7k2', SID), SE_AT, () => ({ [tpmAt.uuid]: tpmAt.ref, [SE_AT.uuid]: SE_AT.ref }));
+    const se = inCmux(member(w, 't-x7k2', SID), SE_AT, () => ({ [tpmAt.uuid]: tpmAt.ref, [SE_AT.uuid]: SE_AT.ref }));
     await sessionStart(se, startInput('startup', SID));
-    const tpmIn = (seats: Record<string, string>, me = tpmAt): Context => inCmux(tpm, me, () => seats);
+    const tpmIn = (workspaces: Record<string, string>, me = tpmAt): Context => inCmux(tpm, me, () => workspaces);
     return { w, se, tpmIn };
   }
 
@@ -899,7 +899,7 @@ describe('落ちた session の突き合わせ（推しの幕引き）', () => {
   test('uuid が残り ref が替わり、今の組に後から別の session が登録していれば、古い方に推しの幕引き（superseded）', async () => {
     const { w, tpmIn } = await world2();
     const restored = { ref: 'workspace:12', uuid: SE_AT.uuid };
-    await sessionStart(inCmux(seat(w, 't-x7k2', SID2), restored, () => ({})), startInput('startup', SID2));
+    await sessionStart(inCmux(member(w, 't-x7k2', SID2), restored, () => ({})), startInput('startup', SID2));
     const got = mark();
     await roles(tpmIn({ 'U-TPM2': 'workspace:11', [SE_AT.uuid]: restored.ref }, { ref: 'workspace:11', uuid: 'U-TPM2' }));
     expect(inferredCloses(got()).map(r => r.body)).toEqual([expect.objectContaining({ by: `claude.session:${SID}`, detail: { inferred: true, reason: 'superseded' } })]);
@@ -923,7 +923,7 @@ describe('落ちた session の突き合わせ（推しの幕引き）', () => {
 
   test('同じ組（ref も同じ）に別の session が居ても、後先を決められないので送らない', async () => {
     const { w, tpmIn } = await world2();
-    await sessionStart(inCmux(seat(w, 't-x7k2', SID2), SE_AT, () => ({})), startInput('startup', SID2));
+    await sessionStart(inCmux(member(w, 't-x7k2', SID2), SE_AT, () => ({})), startInput('startup', SID2));
     const got = mark();
     await roles(tpmIn({ [tpmAt.uuid]: tpmAt.ref, [SE_AT.uuid]: SE_AT.ref }));
     expect(inferredCloses(got())).toEqual([]);
@@ -969,7 +969,7 @@ describe('落ちた session の突き合わせ（推しの幕引き）', () => {
     await assign(tpmIn({ [tpmAt.uuid]: tpmAt.ref }), 't-q9zz', SE);
     expect(inferredCloses(got())).toHaveLength(1);
     const { w } = await world2();
-    const other = inCmux(seat(w, 't-x7k2', SID3), { ref: 'workspace:3', uuid: 'U-3' }, () => ({ 'U-3': 'workspace:3' }));
+    const other = inCmux(member(w, 't-x7k2', SID3), { ref: 'workspace:3', uuid: 'U-3' }, () => ({ 'U-3': 'workspace:3' }));
     const got2 = mark();
     await hello(other);
     expect(inferredCloses(got2())).toHaveLength(1);

@@ -63,7 +63,7 @@ function openPrLines(ctx: Context, record: RoleRecord, timeout: number): string[
 }
 
 /** 受け持ちの行（名簿から引く。名乗りは送らない）。 */
-function seatLines(ctx: Context, record: RoleRecord, timeout: number): string[] {
+function memberLines(ctx: Context, record: RoleRecord, timeout: number): string[] {
   const reviewKey = isStaffKey(record.key) ? subjectOfStaffKey(record.key) : record.key;
   // 依頼書の数えは、自分の宛先が名簿にある時だけ（無い時に cmux へ宛先を聞きに行かない）。
   const open = record.address === undefined ? undefined : ownOpenBriefs(ctx, record).map(b => b.url);
@@ -99,7 +99,7 @@ export function afterCompact(make: () => Context = () => createContext(), option
     // 役割は名簿の行で決める（無ければ $ROSTER_ROLE）。
     const record = readRole(ctx, key);
     if (record === undefined) return [...paths(roleOf(ctx.env)), `受け持ち: ${key}（名簿に居ない）`];
-    return [...paths(record.role), ...seatLines(ctx, record, options.prTimeoutMs ?? PR_TIMEOUT_MS)];
+    return [...paths(record.role), ...memberLines(ctx, record, options.prTimeoutMs ?? PR_TIMEOUT_MS)];
   }
   catch (e) {
     return [...paths(roleOf(ctx.env)), `受け持ちを読めなかった: ${(e as Error).message}`];

@@ -8,7 +8,7 @@ import { actor } from '../evidence.ts';
 import { markAllowed } from './review-marks.ts';
 import { checkoutPull, removePlace, reviewGit } from '../review-place.ts';
 import { ensureImage, pruneReview, REVIEW_IMAGES, reviewRun, reviewServe, reviewStop, type ReviewImage, type RunOptions } from '../review-run.ts';
-import { isStaffKey, readRole, repoSeatKeys, staffKey, subjectOfStaffKey } from '../roster.ts';
+import { isStaffKey, readRole, repoMemberKeys, staffKey, subjectOfStaffKey } from '../roster.ts';
 import { TpmError } from '../skill-sets.ts';
 
 /** 時刻の字（ISO）を、月日と時分にする。 */
@@ -18,13 +18,13 @@ const minutes = (from: string, to: string): number => Math.round((Date.parse(to)
 /** 頼み 1 件の行。 */
 function line(ctx: Context, r: Review): string {
   // 見るメンバー: repo のメンバーの頼みは親の課題の Tech Lead メンバー、ほかは、その課題の Staff Engineer メンバー。
-  const seat = r.reviewer === 'tech-lead' ? (r.lead === undefined ? undefined : readRole(ctx, r.lead)) : readRole(ctx, staffKey(r.key));
+  const member = r.reviewer === 'tech-lead' ? (r.lead === undefined ? undefined : readRole(ctx, r.lead)) : readRole(ctx, staffKey(r.key));
   const lead = r.reviewer === 'tech-lead';
   // 渡した回と見るメンバーの今の回が違えば、頼みは前の回の受け箱に届いたまま（Tech Lead メンバーは、今の回の roster hello が並べる）。
-  const earlier = seat !== undefined && r.launch !== undefined && seat.launch !== r.launch;
+  const earlier = member !== undefined && r.launch !== undefined && member.launch !== r.launch;
   const waiting = r.brief === undefined
     ? 'レビューのメンバーに渡していない'
-    : seat === undefined
+    : member === undefined
       ? '渡したが、レビューのメンバーがもう居ない'
       : earlier
         ? (lead ? '前の回の Tech Lead メンバーに渡した。今の回には roster hello が並べる' : '前の回の Staff Engineer メンバーに渡した')
@@ -48,7 +48,7 @@ function resultKeys(ctx: Context, since: string): string[] {
 export function reviewList(ctx: Context, options: { key?: string }): string[] {
   const all = readReviews(ctx);
   // 課題の Key で絞ると、その課題の Tech Lead メンバーが起こした repo のメンバー（閉じたメンバーも）の頼みも出す。
-  const keys = options.key === undefined ? undefined : new Set([options.key, ...repoSeatKeys(ctx, options.key)]);
+  const keys = options.key === undefined ? undefined : new Set([options.key, ...repoMemberKeys(ctx, options.key)]);
   const reviews = keys === undefined ? all : all.filter(r => keys.has(r.key));
   if (reviews.length === 0) return [options.key === undefined ? 'レビューの頼みは無い' : `${options.key} のレビューの頼みは無い`];
   const count = (v: Verdict): number => reviews.filter(r => r.verdict === v).length;
@@ -63,7 +63,7 @@ export function reviewList(ctx: Context, options: { key?: string }): string[] {
 
 /** その課題（と、その Tech Lead メンバーが起こした repo のメンバー）の、まだ判定の返っていない頼みの行（reviewList と同じ行の形。roster after-compact が出す）。 */
 export function openReviewLines(ctx: Context, key: string): string[] {
-  const keys = new Set([key, ...repoSeatKeys(ctx, key)]);
+  const keys = new Set([key, ...repoMemberKeys(ctx, key)]);
   return readReviews(ctx).filter(r => keys.has(r.key) && r.verdict === undefined).map(r => line(ctx, r));
 }
 

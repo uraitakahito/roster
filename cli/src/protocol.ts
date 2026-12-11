@@ -15,11 +15,11 @@ export const COMMANDS = [
   'key',
   'assign',
   'close',
-  'seat add',
-  'seat brief',
-  'seat notify',
-  'seat dismiss',
-  'seat close',
+  'member add',
+  'member brief',
+  'member notify',
+  'member dismiss',
+  'member close',
   'hello',
   'after-compact',
   'inbox',
@@ -315,7 +315,7 @@ export const WAIT_NEXT_BRIEF = WAIT.tpm('次の依頼');
 /** repo のメンバーの【done】の後の待ち（次の依頼書は Tech Lead メンバーから来る）。 */
 export const WAIT_NEXT_BRIEF_LEAD = WAIT.lead('次の依頼');
 /** repo のメンバーの【end】の後の待ち（閉じるのは Tech Lead メンバー）。 */
-export const WAIT_SEAT_CLOSE = WAIT.lead('メンバーを閉じる');
+export const WAIT_MEMBER_CLOSE = WAIT.lead('メンバーを閉じる');
 /** 【end】の後の待ち。 */
 export const WAIT_CLOSE = WAIT.tpm('workspace を閉じる');
 

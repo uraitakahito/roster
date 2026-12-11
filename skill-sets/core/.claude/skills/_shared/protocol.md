@@ -58,11 +58,11 @@ Staff Engineer メンバーは、【done】【end】【merged】【doc-fix】【
 | 見出し | 誰から誰へ | いつ | 命令 |
 |---|---|---|---|
 | 【ask-lead】 | repo のメンバー → Tech Lead メンバー | Tech Lead メンバーに聞きたいこと・決めてほしいことがある（Product Manager に決めてほしいことも、これで送る。repo のメンバーは【ask-pm】を送れない） | `roster ask lead "<問い・試したこと・案>" --waiting-for "<何を>"` |
-| 【brief】【notify】【dismiss】 | Tech Lead メンバー → repo のメンバー | 次の依頼書・知らせと問いへの答え・片付けの指示（中身は、下の「TPM メンバーから」と同じ） | `roster seat brief <名> --brief <URL> [--supersede\|--after]`・`roster seat notify <名> "<本文>" [--reply-to <id>\|--no-reply]`・`roster seat dismiss <名> [--supersede]` |
+| 【brief】【notify】【dismiss】 | Tech Lead メンバー → repo のメンバー | 次の依頼書・知らせと問いへの答え・片付けの指示（中身は、下の「TPM メンバーから」と同じ） | `roster member brief <名> --brief <URL> [--supersede\|--after]`・`roster member notify <名> "<本文>" [--reply-to <id>\|--no-reply]`・`roster member dismiss <名> [--supersede]` |
 
 - repo のメンバーの【done】【merged】【doc-fix】【end】は、命令が Tech Lead メンバーへ届ける（命令は同じ。宛先を書かない）。【incident】【ask-devops】【ask-tpm】は、repo のメンバーからも TPM メンバーへ届く（Tech Lead メンバーが応えない時の相談は【ask-tpm】）。
 - repo のメンバーの【ask-review】は、Staff Engineer メンバーでなく、Tech Lead メンバーへ届く（命令は同じ `roster ask review`）。Tech Lead メンバーは、Staff Engineer メンバーと同じ `roster report review` で返す（返していない頼みがいくつもある時は、`--review <番号>` で名指す）。Tech Lead メンバー自身の計画と PR は、Staff Engineer メンバーが見る。
-- repo のメンバーを起こすのは `roster seat add <名> --brief <URL>`、片付けの終わったメンバーを閉じるのは `roster seat close <名>`（どちらも Tech Lead メンバー）。
+- repo のメンバーを起こすのは `roster member add <名> --brief <URL>`、片付けの終わったメンバーを閉じるのは `roster member close <名>`（どちらも Tech Lead メンバー）。
 
 Auditor（監査のメンバー。居場所の題 `Audit` で Product Manager が起こす）だけが使う見出しは 2 つ。【audit】は、Product Manager へじかに出した監査の報告の写し（`roster report audit`）。【decided】は、Product Manager の決定（`roster report decided`）。Auditor は、【done】【end】【merged】【doc-fix】【ask-pm】【ask-review】を送らない（下の「監査」）。
 
@@ -361,7 +361,7 @@ project の設定に castlist（セッションの台帳）の URL があれば�
 
 - Software Engineer メンバー・Tech Lead メンバー・DevOps Engineer メンバーは、依頼書 1 つが済むごとに【done】を送り、次の【brief】を待つ。同じ課題の続きは同じメンバーが受ける。【dismiss】が来るまで自分から終えない（`roster report end` は【dismiss】の前には送れない）。
 - 自分の居場所（workspace）は自分で閉じない。【end】を送った後、TPM メンバーが報告を受けてから閉じる。
-- 分けた課題: repo のメンバーの【dismiss】は Tech Lead メンバーが送り、repo のメンバーの【end】は Tech Lead メンバーへ届く（課題管理の課題は済みにならない）。repo のメンバーは Tech Lead メンバーが `roster seat close` で閉じる。Tech Lead メンバーは、repo のメンバーをみな閉じてから【end】を送る（残っていれば、命令が断る）。課題が済みになるのは、Tech Lead メンバーの【end】。
+- 分けた課題: repo のメンバーの【dismiss】は Tech Lead メンバーが送り、repo のメンバーの【end】は Tech Lead メンバーへ届く（課題管理の課題は済みにならない）。repo のメンバーは Tech Lead メンバーが `roster member close` で閉じる。Tech Lead メンバーは、repo のメンバーをみな閉じてから【end】を送る（残っていれば、命令が断る）。課題が済みになるのは、Tech Lead メンバーの【end】。
 - 自分で作った worktree と branch は、merge の後に消す（`git worktree list` に本体だけが残ること）。
 - Staff Engineer メンバーは、レビューを【review】で課題のメンバーへ返し、次の頼み（【ask-review】）を待つ。【done】も【end】も送らない。Staff Engineer メンバーは、TPM メンバーが課題のメンバーと一緒に閉じる（上の「レビュー」）。
 - Auditor は、Product Manager が起こし、閉じる。【done】も【end】も送らず、報告と決定の後は次の `/audit` を待つ。

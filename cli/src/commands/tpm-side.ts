@@ -13,15 +13,15 @@ import { openReviews } from '../reviews.ts';
 import { resolveSettings } from '../settings.ts';
 import { removePlace } from '../review-place.ts';
 import { reviewStop } from '../review-run.ts';
-import { allRoles, assertKey, isRepoSeat, isStaffKey, LOCAL_KEY, MAX_REPO_SEATS, readRole, removeRole, repoSeats, requireTpmSide, staffKey, subjectOfStaffKey, type RoleRecord, type TpmRecord } from '../roster.ts';
+import { allRoles, assertKey, isRepoMember, isStaffKey, LOCAL_KEY, MAX_REPO_MEMBERS, readRole, removeRole, repoMembers, requireTpmSide, staffKey, subjectOfStaffKey, type RoleRecord, type TpmRecord } from '../roster.ts';
 import { readSkillSets, skillSetDir, TpmError } from '../skill-sets.ts';
 import { route } from '../tracker/routed.ts';
 import { findHook, oldBannerConfigNotice, staleHook } from './banner.ts';
 import { castlistHello, closeLaunch, sweep } from './castlist.ts';
-import { mcpWarning, probeAll, seatServers } from '../mcp.ts';
+import { mcpWarning, probeAll, memberServers } from '../mcp.ts';
 import { startIssue } from './issue.ts';
 import { issueCopy, launch, paint, roleDefaults } from './launch.ts';
-import { clearSeat, tidyMail } from './mail.ts';
+import { clearMember, tidyMail } from './mail.ts';
 import { pushLaunch, tidyUsage } from './usage.ts';
 import { assertRead, assertSettled, brief, issueCopyLine, recordLaunchAsk } from './messages.ts';
 import { pageFolder } from './page.ts';
@@ -36,13 +36,13 @@ import { launchStaff, markBriefed, markDelivered, putStaffBrief, relabelStaff, S
  */
 export async function tpmHello(ctx: Context, options: { model?: string, effort?: string } = {}): Promise<string[]> {
   const settings = resolveSettings('tpm', { flags: { model: options.model, effort: options.effort ?? ctx.env.CLAUDE_EFFORT }, env: ctx.env });
-  const greeting = [...await castlistHello(ctx), ...mcpWarning(ctx.config.mcp, await probeAll(seatServers(ctx.config.mcp).servers, ctx.env)), ...skippedWarnings(ctx.config)];
-  const address = ctx.seats.whoami();
-  ctx.seats.setTitle(TPM_TITLE);
+  const greeting = [...await castlistHello(ctx), ...mcpWarning(ctx.config.mcp, await probeAll(memberServers(ctx.config.mcp).servers, ctx.env)), ...skippedWarnings(ctx.config)];
+  const address = ctx.workspaces.whoami();
+  ctx.workspaces.setTitle(TPM_TITLE);
   // TPM メンバーの居場所は利用者が作るので、色は名乗る時に自分で付ける。
   const painted = paint(ctx, address, TPM_COLOR);
-  ctx.seats.setStatus('model', modelStatus(settings.model, settings.effort));
-  ctx.seats.setStatus('wait', WAIT.work('起動'));
+  ctx.workspaces.setStatus('model', modelStatus(settings.model, settings.effort));
+  ctx.workspaces.setStatus('wait', WAIT.work('起動'));
   ctx.state.write('tpm.jsonc', { address } satisfies TpmRecord);
   const legacy = legacyEnvNotice(ctx.env).map(line => `${line}（Product Manager に伝える）`);
   // 渡せない物・期限切れを記録して出し、名簿に無い受け手の取り口を掃く。
@@ -127,17 +127,17 @@ function hookHint(ctx: Context, cmuxFile?: string): string[] {
 export async function roles(ctx: Context): Promise<string[]> {
   // 落ちた session の推しの幕引き（castlist と cmux があれば）。
   const swept = await sweep(ctx);
-  const seats = ctx.seats.seats();
+  const workspaces = ctx.workspaces.workspaces();
   const records = allRoles(ctx);
   // 台帳に未決の件があれば、名簿の終わりに 1 行出す（見直しを忘れないため）。
   if (records.length === 0) return ['名簿: メンバーはいない', ...swept, ...lastAuditLine(ctx), ...openLine(ctx)];
   return ['名簿:', ...records.map((r) => {
-    const alive = r.address !== undefined && seats.some(s => s.address === r.address);
-    const wait = alive && r.address !== undefined ? ctx.seats.status(r.address)?.wait : undefined;
+    const alive = r.address !== undefined && workspaces.some(s => s.address === r.address);
+    const wait = alive && r.address !== undefined ? ctx.workspaces.status(r.address)?.wait : undefined;
     const gone = r.role === 'auditor'
       ? '消えた（居場所が無い。起こし直すのは Product Manager: roster audit start）'
-      : isRepoSeat(r)
-        ? `消えた（居場所が無い。${r.subject ?? ''} の Tech Lead メンバーが roster seat add で起こし直すか、roster seat close で名簿から消す）`
+      : isRepoMember(r)
+        ? `消えた（居場所が無い。${r.subject ?? ''} の Tech Lead メンバーが roster member add で起こし直すか、roster member close で名簿から消す）`
         : '消えた（居場所が無い。roster assign で起こし直すか、roster close で名簿から消す）';
     const where = alive ? `${r.address}（${wait ?? '状態なし'}）` : gone;
     return `- ${r.key}  ${r.title}  ${where}${r.dismissed ? `  dismiss 済み（${r.dismissed === 'handover' ? '交代' : '終わり'}）` : ''}${r.brief ? `  依頼書: ${r.brief}` : ''}${r.issuePage ? `  課題の写し: ${r.issuePage}` : ''}`;
@@ -184,8 +184,8 @@ export interface AssignOptions {
   after?: boolean
   /** 課題の写しを作らずに振る訳（--no-issue-copy の訳）。 */
   noIssueCopy?: string
-  /** Tech Lead メンバーが起こしてよい repo のメンバーの数の上限を下げる（--role tech-lead だけ。1〜MAX_REPO_SEATS）。 */
-  seats?: number
+  /** Tech Lead メンバーが起こしてよい repo のメンバーの数の上限を下げる（--role tech-lead だけ。1〜MAX_REPO_MEMBERS）。 */
+  members?: number
   /** 許したメンバーにだけ渡す MCP の server の名（設定の mcp 欄で optIn の物）。false は許しを外す（--no-mcp）。 */
   mcp?: string[] | false
   /** 起こしたメンバーの roster hello を待つ秒。0 なら待たない。 */
@@ -200,7 +200,7 @@ export interface AssignOptions {
  * TPM メンバーがこの形で打つのは、返っていない頼みがあるのにメンバーが落ちた時の起こし直し。
  */
 export async function assign(ctx: Context, subjectKey: string, options: AssignOptions): Promise<string[]> {
-  const lines = await assignSeat(ctx, subjectKey, options);
+  const lines = await assignMember(ctx, subjectKey, options);
   // 落ちた session の推しの幕引き（castlist と cmux があれば）。
   return [...lines, ...await sweep(ctx)];
 }
@@ -219,7 +219,7 @@ function assertMcpOptIn(ctx: Context, role: RoleName, names: string[]): void {
 }
 
 /** roster assign の本体（上の assign が、終わりに落ちた session の突き合わせを足す）。 */
-async function assignSeat(ctx: Context, subjectKey: string, options: AssignOptions): Promise<string[]> {
+async function assignMember(ctx: Context, subjectKey: string, options: AssignOptions): Promise<string[]> {
   requireTpmSide(ctx, 'roster assign');
   assertKey(subjectKey);
   if (!Number.isFinite(options.wait) || options.wait < 0) throw new TpmError('--wait は 0 以上の数にしてください（0 なら待たない）');
@@ -228,17 +228,17 @@ async function assignSeat(ctx: Context, subjectKey: string, options: AssignOptio
   if (isStaffKey(subjectKey)) throw new TpmError(`${subjectKey} は Staff Engineer メンバーの Key です。メンバーを起こす・依頼書を送るのは roster assign <課題の Key> --role staff-engineer`);
   // repo のメンバー（Tech Lead メンバーが起こす）は、名簿の行で見分ける（Key の形では見ない。点を含む課題の Key を断らないため）。
   const row = readRole(ctx, subjectKey);
-  if (row !== undefined && isRepoSeat(row)) throw new TpmError(`${subjectKey} は、${row.subject ?? ''} の Tech Lead メンバーが起こした repo のメンバーです。メンバーを起こす・依頼書を渡すのは Tech Lead メンバー（roster seat）。Tech Lead メンバーに伝えることは roster notify ${row.subject ?? ''}`);
-  if (options.seats !== undefined) {
-    if (options.role !== 'tech-lead') throw new TpmError('--seats は --role tech-lead だけに付ける（Tech Lead メンバーが起こしてよい repo のメンバーの数の上限）');
-    if (!Number.isInteger(options.seats) || options.seats < 1 || options.seats > MAX_REPO_SEATS) throw new TpmError(`--seats は 1〜${MAX_REPO_SEATS} の整数にしてください（repo のメンバーの数の上限を下げる時だけ付ける。無ければ ${MAX_REPO_SEATS}。戻すなら --seats ${MAX_REPO_SEATS}）`);
+  if (row !== undefined && isRepoMember(row)) throw new TpmError(`${subjectKey} は、${row.subject ?? ''} の Tech Lead メンバーが起こした repo のメンバーです。メンバーを起こす・依頼書を渡すのは Tech Lead メンバー（roster member）。Tech Lead メンバーに伝えることは roster notify ${row.subject ?? ''}`);
+  if (options.members !== undefined) {
+    if (options.role !== 'tech-lead') throw new TpmError('--members は --role tech-lead だけに付ける（Tech Lead メンバーが起こしてよい repo のメンバーの数の上限）');
+    if (!Number.isInteger(options.members) || options.members < 1 || options.members > MAX_REPO_MEMBERS) throw new TpmError(`--members は 1〜${MAX_REPO_MEMBERS} の整数にしてください（repo のメンバーの数の上限を下げる時だけ付ける。無ければ ${MAX_REPO_MEMBERS}。戻すなら --members ${MAX_REPO_MEMBERS}）`);
   }
   if (options.mcp !== undefined && options.mcp !== false) assertMcpOptIn(ctx, options.role, options.mcp);
   const subject = options.role === STAFF ? staffSubject(ctx, subjectKey) : undefined;
   // 名簿の Key。Staff Engineer メンバーだけ、課題の Key と違う。
   const key = subject === undefined ? subjectKey : staffKey(subjectKey);
   const existing = readRole(ctx, key);
-  const alive = existing?.address !== undefined && ctx.seats.seats().some(s => s.address === existing.address);
+  const alive = existing?.address !== undefined && ctx.workspaces.workspaces().some(s => s.address === existing.address);
   // Staff に渡す頼み: まだ依頼書にしていない物。メンバーが居ない時（消えたら、起こし直して渡し直す）と、前の依頼書を取り消す時（--supersede）は、依頼書にしたが返っていない物も。
   const asks = subject === undefined ? [] : openReviews(ctx, subjectKey).filter(r => r.brief === undefined || !alive || options.supersede === true);
   if (subject !== undefined) {
@@ -264,7 +264,7 @@ async function assignSeat(ctx: Context, subjectKey: string, options: AssignOptio
     // 続きのときも写しを作り直す（コメントが増えているため）。
     Object.assign(existing, await issueCopy(ctx, existing.issue ?? subjectKey, subjectKey, options.noIssueCopy));
     // メンバーの数の上限は、続きの依頼書でも替えられる（Product Manager が少なくしたい時に下げる。戻すなら 5）。名簿には、下の brief が書く。
-    if (options.seats !== undefined) existing.seats = options.seats;
+    if (options.members !== undefined) existing.members = options.members;
     // 許す MCP の server も、続きの依頼書で足せる。動いているメンバーには、起こし直すまで出ない。
     const mcpNote = options.mcp === undefined
       ? []
@@ -310,8 +310,8 @@ async function assignSeat(ctx: Context, subjectKey: string, options: AssignOptio
   // 居場所を作る前に読む（読めなければ、メンバーを起こさずに止まる）。
   const copy = await issueCopy(ctx, issue ?? subjectKey, subjectKey, options.noIssueCopy);
   const briefUrl = options.brief;
-  // Tech Lead メンバーの起こし直しで --seats が無ければ、前の行の上限を受け継ぐ（TPM メンバーが下げた数を、起こし直しで失わない）。
-  const seats = options.seats ?? (options.role === 'tech-lead' && existing?.role === 'tech-lead' ? existing.seats : undefined);
+  // Tech Lead メンバーの起こし直しで --members が無ければ、前の行の上限を受け継ぐ（TPM メンバーが下げた数を、起こし直しで失わない）。
+  const members = options.members ?? (options.role === 'tech-lead' && existing?.role === 'tech-lead' ? existing.members : undefined);
   // 起こし直しで --mcp が無ければ、前の行の許しを受け継ぐ（同じ役割の時だけ）。
   const mcp = options.mcp === false ? undefined : options.mcp ?? (existing?.role === options.role ? existing?.mcp : undefined);
   const record: RoleRecord = {
@@ -324,7 +324,7 @@ async function assignSeat(ctx: Context, subjectKey: string, options: AssignOptio
     ...(options.codeMode === true ? { codeMode: true } : {}),
     ...(briefUrl === undefined ? {} : { brief: briefUrl, firstBrief: briefUrl }),
     ...(issue === undefined ? {} : { issue }),
-    ...(seats === undefined ? {} : { seats }),
+    ...(members === undefined ? {} : { members }),
     ...(mcp === undefined || mcp.length === 0 ? {} : { mcp }),
     ...copy,
   };
@@ -334,7 +334,7 @@ async function assignSeat(ctx: Context, subjectKey: string, options: AssignOptio
   const codeModeOff = existing?.codeMode === true && options.codeMode !== true ? ['Code Mode: 外して起こした（前のメンバーは Code Mode だった。続けるなら、閉じてから --code-mode で振り直す）'] : [];
   const more = [...(issue === undefined ? [] : [`課題の記録: ${recordingTo(ctx, issue)}`]), ...(mcp === undefined || mcp.length === 0 ? [] : [`書く MCP: ${mcp.join('・')}（許した。このメンバーにだけ渡す）`]), ...codeModeOff, ...skew];
   // 起こす時に渡した依頼書を、送った記録に残す（最初の【done】の返事の先になる）。
-  const spawned = briefUrl === undefined ? undefined : (seat: RoleRecord): void => void recordLaunchAsk(ctx, 'brief', seat.key, TPM_TITLE, seat, [briefUrl, issueCopyLine(seat)].filter(v => v !== undefined).join(' '));
+  const spawned = briefUrl === undefined ? undefined : (member: RoleRecord): void => void recordLaunchAsk(ctx, 'brief', member.key, TPM_TITLE, member, [briefUrl, issueCopyLine(member)].filter(v => v !== undefined).join(' '));
   const launched = await launch(ctx, record, existing !== undefined, options.wait, more, sid ? claudeSessionRef(sid) : undefined, undefined, spawned);
   // 名乗ったメンバーの課題を進行中にする（名乗らずに止まれば launch が投げるので、替えない。--wait 0 なら起こした後に替える）。
   return [...launched, ...startIssue(ctx, issue)];
@@ -344,15 +344,15 @@ async function assignSeat(ctx: Context, subjectKey: string, options: AssignOptio
  * 名簿の行のメンバーを 1 人閉じる: castlist に幕引きを送り、居場所を閉じ、その受け手の取り口と残りを消して、名簿から消す。
  * 子のメンバーも閉じる closeWithChildren が使う。
  */
-export async function closeSeat(ctx: Context, record: RoleRecord): Promise<string[]> {
-  const alive = record.address !== undefined && ctx.seats.seats().some(s => s.address === record.address);
+export async function closeMember(ctx: Context, record: RoleRecord): Promise<string[]> {
+  const alive = record.address !== undefined && ctx.workspaces.workspaces().some(s => s.address === record.address);
   // 居場所を閉じる前に、castlist に幕引きを送る（閉じた後の SessionEnd の hook が届くかは、閉じ方による）。
   // 閉じる前に、そのメンバーのトークンの数を取り込む（閉じた後の hook が届くかは、閉じ方による）。
   await pushLaunch(ctx, record);
   const castlist = await closeLaunch(ctx, record);
-  if (alive && record.address !== undefined) ctx.seats.close(record.address);
+  if (alive && record.address !== undefined) ctx.workspaces.close(record.address);
   // この受け手の取り口と残りを消し、残っていた物を記録する。
-  const mail = await clearSeat(ctx, record);
+  const mail = await clearMember(ctx, record);
   removeRole(ctx, record.key);
   // レビューのメンバーの場所（clone）も消す（t-n4j9 の段 2）。
   const review = record.role === 'staff-engineer' && isStaffKey(record.key) ? closeReviewPlace(ctx, subjectOfStaffKey(record.key)) : [];
@@ -386,11 +386,11 @@ export async function close(ctx: Context, key: string): Promise<string[]> {
 
 /**
  * メンバーを閉じ、その子のメンバー（そのメンバーの Staff Engineer メンバー・Tech Lead メンバーが起こした repo のメンバー。repo のメンバーの Staff Engineer メンバーも）が
- * 名簿に残っていれば、一緒に閉じる。roster close と roster seat close が使う。
+ * 名簿に残っていれば、一緒に閉じる。roster close と roster member close が使う。
  */
 export async function closeWithChildren(ctx: Context, record: RoleRecord): Promise<string[]> {
-  const out = await closeSeat(ctx, record);
+  const out = await closeMember(ctx, record);
   const staff = isStaffKey(record.key) ? undefined : readRole(ctx, staffKey(record.key));
-  for (const child of [...(staff === undefined ? [] : [staff]), ...repoSeats(ctx, record.key)]) out.push(...await closeWithChildren(ctx, child));
+  for (const child of [...(staff === undefined ? [] : [staff]), ...repoMembers(ctx, record.key)]) out.push(...await closeWithChildren(ctx, child));
   return out;
 }

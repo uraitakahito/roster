@@ -8,7 +8,7 @@ import { requireUp, claudeSessionRef } from '../castlist.ts';
 import type { Context } from '../context.ts';
 import { ROLES, WAIT, type RoleName } from '../protocol.ts';
 import { addReview, leadReviews, openReviews, parsePullName, patchReview, pullKey, readHead, readReviews, recordHead, removeReview, reviewLabel, sameTarget, VERDICTS, type Review, type Verdict } from '../reviews.ts';
-import { isRepoSeat, readRole, staffKey, subjectOf, writeRole, type RoleRecord } from '../roster.ts';
+import { isRepoMember, readRole, staffKey, subjectOf, writeRole, type RoleRecord } from '../roster.ts';
 import { resolveSettings, type SettingsLayer } from '../settings.ts';
 import { skillSetDir, TpmError } from '../skill-sets.ts';
 import { issueCopy, launch, NotStartedError, roleDefaults } from './launch.ts';
@@ -84,7 +84,7 @@ function staffBriefPage(subject: RoleRecord, asks: Review[], previous: Map<numbe
       '</ul>',
     ].join('');
   };
-  const [who, how] = isRepoSeat(subject)
+  const [who, how] = isRepoMember(subject)
     ? [`repo のメンバー ${e(subject.key)}`, '見る物を読み、この repo のメンバーの依頼書と、自分の計画・repo の境の取り決めに照らして、レビューのページを置き、roster report review で返す。レビューでは直さない（直すのは、頼んだメンバー）。']
     : [`課題 ${e(subject.key)} のメンバー`, '見る物を読み、課題のメンバーの依頼書と照らして、レビューのページを置き、roster report review で返す。直さない・決めない（レビューは助言）。'];
   return [
@@ -92,7 +92,7 @@ function staffBriefPage(subject: RoleRecord, asks: Review[], previous: Map<numbe
     `<h1>${e(subject.key)}: レビューの依頼書</h1>`,
     '<section id="summary"><h2>課題の概要</h2>',
     `<p>${who}（${e(subject.title)}）が、下の物のレビューを頼んだ。${how}</p>`,
-    `<ul><li>${isRepoSeat(subject) ? 'この repo のメンバーの依頼書' : '課題のメンバーの依頼書'}: ${subject.brief === undefined ? '無し' : link(subject.brief)}</li></ul>`,
+    `<ul><li>${isRepoMember(subject) ? 'この repo のメンバーの依頼書' : '課題のメンバーの依頼書'}: ${subject.brief === undefined ? '無し' : link(subject.brief)}</li></ul>`,
     '</section>',
     '<h2>見る物</h2>',
     '<ul>',
@@ -119,7 +119,7 @@ export async function putStaffBrief(ctx: Context, subject: RoleRecord, asks: Rev
     const diff = from === undefined || ask.askedHead === undefined || pull === undefined ? undefined : changesSince(ctx, pull, from, ask.askedHead);
     if (diff !== undefined) changes.set(ask.n, diff);
   }
-  return (await putPage(ctx, { text: staffBriefPage(subject, asks, previous, changes, isRepoSeat(subject) ? undefined : placeDir(ctx, subject.key)) }, 'brief', subjectOf(subject))).url;
+  return (await putPage(ctx, { text: staffBriefPage(subject, asks, previous, changes, isRepoMember(subject) ? undefined : placeDir(ctx, subject.key)) }, 'brief', subjectOf(subject))).url;
 }
 
 /** 見直しの依頼書に並べる commit と file の数（超えた分は「ほか N」）。 */
@@ -186,8 +186,8 @@ export function markBriefed(ctx: Context, asks: Review[], url: string): string[]
  * 頼みに、依頼書を渡したメンバーの起こしの id を書く（受け箱は起こした回ごとなので、roster review list が、今の回に届いた頼みかを見分ける）。
  * メンバーが起こしの id を持たない（castlist の無い project。受け箱は Key ごと）なら、前の id を消す。
  */
-export function markDelivered(ctx: Context, asks: Review[], seat: Pick<RoleRecord, 'launch'>): void {
-  for (const r of asks) patchReview(ctx, r.n, { launch: seat.launch });
+export function markDelivered(ctx: Context, asks: Review[], member: Pick<RoleRecord, 'launch'>): void {
+  for (const r of asks) patchReview(ctx, r.n, { launch: member.launch });
 }
 
 /**
@@ -195,17 +195,17 @@ export function markDelivered(ctx: Context, asks: Review[], seat: Pick<RoleRecor
  * 替えられなければ名簿は替えずに、そのことを 1 行返す（依頼書はもう渡してあるので、止めない）。
  * 送る前の検査（assertRead）と通知のバナーは、相手を題で見分ける。この関数より前に Staff Engineer メンバーが前の題で送ったメッセージは、後の検査で拾われない（1 回の assign の中の短い間だけ）。
  */
-export function relabelStaff(ctx: Context, seat: RoleRecord, subjectKey: string, asks: Review[]): string[] {
+export function relabelStaff(ctx: Context, member: RoleRecord, subjectKey: string, asks: Review[]): string[] {
   const { target, description } = reviewLabel(asks);
   const title = ROLES[STAFF].title(subjectKey, target);
   try {
-    ctx.seats.relabel(seat.address ?? '', { title, ...(description === undefined ? {} : { description }) });
+    ctx.workspaces.relabel(member.address ?? '', { title, ...(description === undefined ? {} : { description }) });
   }
   catch (e) {
-    return [`居場所の題を替えられなかった（名簿の題は ${seat.title} のまま）: ${e instanceof Error ? e.message : String(e)}`];
+    return [`居場所の題を替えられなかった（名簿の題は ${member.title} のまま）: ${e instanceof Error ? e.message : String(e)}`];
   }
-  seat.title = title;
-  writeRole(ctx, seat);
+  member.title = title;
+  writeRole(ctx, member);
   return [];
 }
 
@@ -247,7 +247,7 @@ export async function launchStaff(ctx: Context, subject: RoleRecord, asks: Revie
   // 起こすメンバーには、依頼書を名簿の行で渡す（起こせなかった回はメンバーが居ないので、次の回に渡し直す）。
   const briefUrl = await putStaffBrief(ctx, subject, asks);
   const previous = markBriefed(ctx, asks, briefUrl);
-  const seat: RoleRecord = {
+  const member: RoleRecord = {
     key: staffKey(subject.key),
     subject: subject.key,
     role: STAFF,
@@ -261,7 +261,7 @@ export async function launchStaff(ctx: Context, subject: RoleRecord, asks: Revie
     ...copy,
   };
   const sid = ctx.env.CLAUDE_CODE_SESSION_ID;
-  const before = readRole(ctx, seat.key)?.address;
+  const before = readRole(ctx, member.key)?.address;
   let out: string[];
   try {
     // 起こす時に渡した頼みを、送った記録に残す（依頼書 1 つに 1 行。判定は依頼書ごとに 1 通で返るので、その返事の先になる）。
@@ -274,14 +274,14 @@ export async function launchStaff(ctx: Context, subject: RoleRecord, asks: Revie
       const id = recordLaunchAsk(ctx, 'ask-review', subject.key, subject.title, made, `${briefUrl} 頼み: ${asks.map(r => `#${r.n}`).join(' ')} ${last.url}`, subject, before);
       for (const r of asks) patchReview(ctx, r.n, { ask: id });
     };
-    out = await launch(ctx, seat, options.again, options.wait, [...(options.more?.(issue) ?? []), ...skew], sid ? claudeSessionRef(sid) : undefined, label.description, spawned);
-    markDelivered(ctx, asks, seat);
+    out = await launch(ctx, member, options.again, options.wait, [...(options.more?.(issue) ?? []), ...skew], sid ? claudeSessionRef(sid) : undefined, label.description, spawned);
+    markDelivered(ctx, asks, member);
   }
   catch (e) {
     // 居場所ができた後の失敗（名乗らない など）は、頼みが残るので印も付ける。居場所を作る前に止まった回は付けない（依頼書の待ちを残さない）。
-    const after = readRole(ctx, seat.key)?.address;
+    const after = readRole(ctx, member.key)?.address;
     if (e instanceof NotStartedError || (after !== undefined && after !== before)) {
-      markDelivered(ctx, asks, seat);
+      markDelivered(ctx, asks, member);
       await markBrief(ctx, briefUrl, asks, previous);
     }
     throw e;
@@ -331,7 +331,7 @@ export async function askReview(ctx: Context, options: AskReviewOptions): Promis
   if (twice !== undefined) throw new TpmError(`--url に同じ PR を 2 度書いています: ${twice}。頼んでいません`);
   // 同じ物（PR は書き方が違っても同じ PR）の、判定待ちの頼みがあれば断る。判定の後の頼み（見直し）は通す。
   const same = openReviews(ctx, self.key).find(r => urls.some(url => sameTarget(r.url, url)));
-  if (same !== undefined) throw new TpmError(`同じ物のレビューを、もう頼んであります（#${same.n}。${same.askedAt} に頼んだ）。2 度目は送っていません。判定は ${isRepoSeat(self) ? 'Tech Lead メンバー' : 'Staff Engineer メンバー'}から【review】で届きます`);
+  if (same !== undefined) throw new TpmError(`同じ物のレビューを、もう頼んであります（#${same.n}。${same.askedAt} に頼んだ）。2 度目は送っていません。判定は ${isRepoMember(self) ? 'Tech Lead メンバー' : 'Staff Engineer メンバー'}から【review】で届きます`);
   // 名指した PR が、自分の課題の開いた PR かを確かめる（番号の書き違いで、別の課題の PR を頼まない。台帳 #759・#808・#848・#849・#868）。
   // PR の head は、下の fields がもう 1 度読む（頼んだ時の head。持ち主の確かめと分けておき、読めない時はどちらも止めない）。
   const notMine = urls.filter(isPrUrl).flatMap(url => assertOwnPr(ctx, url, { want: 'OPEN', command: 'roster ask review', ...(options.notMine === undefined ? {} : { notMine: options.notMine }) }));
@@ -343,10 +343,10 @@ export async function askReview(ctx: Context, options: AskReviewOptions): Promis
     return { url, ...(focus === undefined ? {} : { focus }), ...(options.light === true ? { light: true } : {}), ...(head === undefined ? {} : { askedHead: head }), ...(askerSession === undefined ? {} : { askerSession }) };
   };
   // repo のメンバーの頼みは、親の課題の Tech Lead メンバーが見る（Staff Engineer メンバーは起こさない）。
-  if (isRepoSeat(self)) return [...await askLeadReview(ctx, self, urls.map(fields), focus), ...notMine];
+  if (isRepoMember(self)) return [...await askLeadReview(ctx, self, urls.map(fields), focus), ...notMine];
   const subject = staffSubject(ctx, self.key);
-  const seat = readRole(ctx, staffKey(self.key));
-  const alive = seat?.address !== undefined && ctx.seats.seats().some(s => s.address === seat.address);
+  const member = readRole(ctx, staffKey(self.key));
+  const alive = member?.address !== undefined && ctx.workspaces.workspaces().some(s => s.address === member.address);
   // 前の頼みで、Staff Engineer メンバーに渡したがまだ返っていない物（メンバーが居る時は、その後ろに積む）と、まだ渡していない物（前の流れで TPM メンバーに送られたまま、振られていない頼み。一緒に渡す）。
   const open = openReviews(ctx, self.key);
   const before = open.filter(r => r.brief !== undefined);
@@ -356,14 +356,14 @@ export async function askReview(ctx: Context, options: AskReviewOptions): Promis
     for (const r of reviews) removeReview(ctx, r.n);
   };
   const asks = [...loose, ...reviews];
-  const place = preparePlace(ctx, self.key, urls, !(seat !== undefined && alive));
+  const place = preparePlace(ctx, self.key, urls, !(member !== undefined && alive));
   let out: string[];
-  if (seat !== undefined && alive) {
+  if (member !== undefined && alive) {
     let url: string;
     let asked: { note: string, id: string };
     try {
       url = await putStaffBrief(ctx, subject, asks);
-      asked = await toPeer(ctx, self, seat, 'ask-review', askBody(url, asks, urls, focus, options.light, before));
+      asked = await toPeer(ctx, self, member, 'ask-review', askBody(url, asks, urls, focus, options.light, before));
     }
     catch (e) {
       // 送る前に止まった頼みを残すと、打ち直しが「もう頼んであります」で止まる。送った後の失敗では消さない（Staff Engineer メンバーにはもう届いている）。
@@ -373,18 +373,18 @@ export async function askReview(ctx: Context, options: AskReviewOptions): Promis
     // 判定（【review】）が、この頼みを返事の先にできるように、送った id を頼みに書く。
     for (const r of asks) patchReview(ctx, r.n, { ask: asked.id });
     const previous = markBriefed(ctx, asks, url);
-    markDelivered(ctx, asks, seat);
-    seat.brief = url;
-    writeRole(ctx, seat);
+    markDelivered(ctx, asks, member);
+    member.brief = url;
+    writeRole(ctx, member);
     // Staff Engineer メンバーの題は、返っていない頼みをみな数える（新しい頼みと +<残りの数>）。
-    out = [asked.note, ...relabelStaff(ctx, seat, self.key, [...before, ...asks]), ...await markBrief(ctx, url, asks, previous), ...place];
+    out = [asked.note, ...relabelStaff(ctx, member, self.key, [...before, ...asks]), ...await markBrief(ctx, url, asks, previous), ...place];
   }
   else {
     try {
       // Staff Engineer メンバーが居ない・落ちた: 返っていない前の頼み（渡したが返っていない物も、渡せていなかった物も）を、新しい依頼書で渡し直す。
       out = await launchStaff(ctx, subject, [...open, ...reviews], {
         wait: options.wait ?? ASK_REVIEW_WAIT,
-        again: seat !== undefined,
+        again: member !== undefined,
         castlistHint: ['この 1 行は自分で打たない。roster ask tpm で、castlist が止まっていることを TPM メンバーに知らせ、起きた後にもう 1 度 roster ask review を打ってください。'],
       });
       out.push(...place);
@@ -392,7 +392,7 @@ export async function askReview(ctx: Context, options: AskReviewOptions): Promis
     catch (e) {
       // 居場所を作った後の失敗（名乗らなかった など）は、頼みを残す（依頼書は名簿の行で渡してある）。その前に止まった回は、頼みを取り消す（打ち直せる）。
       const made = readRole(ctx, staffKey(self.key))?.address;
-      const spawned = made !== undefined && made !== seat?.address;
+      const spawned = made !== undefined && made !== member?.address;
       if (!(e instanceof NotStartedError) && !spawned) {
         remove();
         throw e;
@@ -457,7 +457,7 @@ function preparePlace(ctx: Context, key: string, urls: string[], checkout: boole
  */
 async function askLeadReview(ctx: Context, self: RoleRecord, asking: Omit<Review, 'n' | 'askedAt' | 'key' | 'by'>[], focus: string | undefined): Promise<string[]> {
   const lead = self.subject === undefined ? undefined : readRole(ctx, self.subject);
-  if (lead === undefined || lead.address === undefined || !ctx.seats.seats().some(s => s.address === lead.address)) {
+  if (lead === undefined || lead.address === undefined || !ctx.workspaces.workspaces().some(s => s.address === lead.address)) {
     throw new TpmError(`${self.subject ?? ''} の Tech Lead メンバーがありません。レビューは頼んでいません。roster ask tpm で TPM メンバーに知らせてください`);
   }
   const before = openReviews(ctx, self.key).filter(r => r.brief !== undefined);

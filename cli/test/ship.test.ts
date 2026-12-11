@@ -44,7 +44,7 @@ function routeOf(args: string[]): keyof Answers | 'actions' | undefined {
 }
 
 /** 頼み #1 が「よい」で H1 を見て、PR の head も H1 のメンバー。answers で答えを替える。 */
-function seat(answers: Answers = {}, review: Partial<Review> = {}, env: Record<string, string> = {}) {
+function member(answers: Answers = {}, review: Partial<Review> = {}, env: Record<string, string> = {}) {
   const w = world();
   const base = w.role('AI-41', 'file:swe');
   const asked: string[][] = [];
@@ -87,11 +87,11 @@ function seat(answers: Answers = {}, review: Partial<Review> = {}, env: Record<s
   };
 }
 
-const go = (s: ReturnType<typeof seat>, timeout?: number) => ship(s.ctx, PR, { method: 'squash', ...(timeout === undefined ? {} : { timeout }) });
+const go = (s: ReturnType<typeof member>, timeout?: number) => ship(s.ctx, PR, { method: 'squash', ...(timeout === undefined ? {} : { timeout }) });
 
 describe('roster ship', () => {
   test('CI がみな通れば merge し、main の workflow も通って 0。merge は --match-head-commit で 1 度だけ打つ', async () => {
-    const s = seat({ checks: [checks(8, 'pass', 'pending'), checks(0, 'pass', 'pass')] });
+    const s = member({ checks: [checks(8, 'pass', 'pending'), checks(0, 'pass', 'pass')] });
     const r = await go(s);
     expect(r.code).toBe(SHIP_EXIT.passed);
     expect(s.merges()).toEqual([['pr', 'merge', PR, '--match-head-commit', H1, '--squash']]);
@@ -104,7 +104,7 @@ describe('roster ship', () => {
   });
 
   test('CI が落ちたら 10 で、merge しない', async () => {
-    const s = seat({ checks: [checks(1, 'pass', 'fail')] });
+    const s = member({ checks: [checks(1, 'pass', 'fail')] });
     const r = await go(s);
     expect(r.code).toBe(SHIP_EXIT.failed);
     expect(s.merges()).toEqual([]);
@@ -115,7 +115,7 @@ describe('roster ship', () => {
 
   test('merge の後の main で見張りが流し直しきって 11 で終わった時も、手で流し直さず roster ask tpm と出す（AI-79。review-2 の指摘 3）', async () => {
     const runUrl = 'https://github.com/o/r/actions/runs/42';
-    const s = seat({ runs: [ok([{ workflowName: 'ci', status: 'completed', conclusion: 'failure', event: 'push', createdAt: '2026-11-27T12:00:00Z', url: runUrl }])] });
+    const s = member({ runs: [ok([{ workflowName: 'ci', status: 'completed', conclusion: 'failure', event: 'push', createdAt: '2026-11-27T12:00:00Z', url: runUrl }])] });
     const job = (id: number, attempt: number) => ({ id, name: 'cli', run_id: 42, run_attempt: attempt, status: 'completed', conclusion: 'cancelled', runner_name: '', steps: [], head_sha: H1, workflow_name: 'ci' });
     const note = ok([{ message: 'The job was not acquired by Runner of type hosted even after multiple attempts' }]);
     const answers: Record<string, ExecResult> = {
@@ -136,7 +136,7 @@ describe('roster ship', () => {
 
   test('runner が付かない取り消しを見張りが流し直しきって 10 で終わった時は、手で流し直さず roster ask tpm と出す（AI-79）', async () => {
     const link = 'https://github.com/o/r/actions/runs/42/job/9';
-    const s = seat({ checks: [ok([{ name: 'cli', bucket: 'cancel', link }])] });
+    const s = member({ checks: [ok([{ name: 'cli', bucket: 'cancel', link }])] });
     const job = (id: number, attempt: number) => ({ id, name: 'cli', run_id: 42, run_attempt: attempt, status: 'completed', conclusion: 'cancelled', runner_name: '', steps: [], head_sha: H1, workflow_name: 'ci' });
     const note = ok([{ message: 'The job was not acquired by Runner of type hosted even after multiple attempts' }]);
     const answers: Record<string, ExecResult> = {
@@ -159,7 +159,7 @@ describe('roster ship', () => {
   });
 
   test('取り消し（cancel）だけでも 10 で merge せず、取り消しと書き分ける（#943 の形）', async () => {
-    const s = seat({ checks: [checks(1, 'pass', 'cancel')] });
+    const s = member({ checks: [checks(1, 'pass', 'cancel')] });
     const r = await go(s);
     expect(r.code).toBe(SHIP_EXIT.failed);
     expect(s.merges()).toEqual([]);
@@ -167,29 +167,29 @@ describe('roster ship', () => {
   });
 
   test('check が付かない時は 30 で、merge しない（通ったにしない）', async () => {
-    const s = seat({ checks: [NO_CHECKS] });
+    const s = member({ checks: [NO_CHECKS] });
     const r = await go(s);
     expect(r.code).toBe(SHIP_EXIT.none);
     expect(s.merges()).toEqual([]);
   });
 
   test('判定が無い・判定待ち・head が違う時は、CI を待たずに断る（TpmError・1）', async () => {
-    const pending = seat({}, { verdict: undefined });
+    const pending = member({}, { verdict: undefined });
     await expect(go(pending)).rejects.toThrow(/^レビュー #1 の判定がまだです/);
     expect(pending.watched()).toBe(0);
-    const pushed = seat({ judge: [ok({ state: 'OPEN', headRefOid: H2, isDraft: false })] });
+    const pushed = member({ judge: [ok({ state: 'OPEN', headRefOid: H2, isDraft: false })] });
     await expect(go(pushed)).rejects.toThrow(/レビューの後に commit が入った/);
     expect(pushed.watched()).toBe(0);
     expect(pushed.merges()).toEqual([]);
   });
 
   test('方法の旗が無く、repo が方法をいくつも許す時は、CI を待たずに断る（TpmError・1。t-mvc6）。1 つだけ許すなら、それで merge する', async () => {
-    const many = seat();
+    const many = member();
     await expect(ship(many.ctx, PR)).rejects.toThrow(new TpmError('repo が許す merge の方法がいくつもあります（merge・squash・rebase）。--merge・--squash・--rebase のどれかを付けて打ち直してください。merge していません'));
     expect(many.watched()).toBe(0);
     expect(many.merges()).toEqual([]);
     expect(many.records()).toEqual([]);
-    const only = seat({ methods: [ok({ merge: false, squash: false, rebase: true })] });
+    const only = member({ methods: [ok({ merge: false, squash: false, rebase: true })] });
     const r = await ship(only.ctx, PR);
     expect(r.code).toBe(SHIP_EXIT.passed);
     expect(only.merges()).toEqual([['pr', 'merge', PR, '--match-head-commit', H1, '--rebase']]);
@@ -197,14 +197,14 @@ describe('roster ship', () => {
 
   test('Staff Engineer メンバーと Auditor が打つと断る（merge しない）', async () => {
     for (const role of ['staff-engineer', 'auditor']) {
-      const s = seat({}, {}, { ROSTER_ROLE: role });
+      const s = member({}, {}, { ROSTER_ROLE: role });
       await expect(go(s)).rejects.toThrow(/は roster ship を打ちません/);
       expect(s.merges()).toEqual([]);
     }
   });
 
   test('CI を待つ間に push があり head が替わったら、merge の直前の確かめで 1（merge しない）', async () => {
-    const s = seat({ judge: [ok({ state: 'OPEN', headRefOid: H1, isDraft: false }), ok({ state: 'OPEN', headRefOid: H2, isDraft: false })] });
+    const s = member({ judge: [ok({ state: 'OPEN', headRefOid: H1, isDraft: false }), ok({ state: 'OPEN', headRefOid: H2, isDraft: false })] });
     const r = await go(s);
     expect(r.code).toBe(SHIP_EXIT.error);
     expect(s.merges()).toEqual([]);
@@ -214,11 +214,11 @@ describe('roster ship', () => {
 
   test('merge の命令が落ちても PR が merge 済みなら、main を待つ道へ進む。merge されていなければ 1', async () => {
     const down: ExecResult = { status: 1, stdout: '', stderr: 'gh: HTTP 502: Bad Gateway' };
-    const done = seat({ merge: [down], state: [text('MERGED')] });
+    const done = member({ merge: [down], state: [text('MERGED')] });
     const r = await go(done);
     expect(r.code).toBe(SHIP_EXIT.passed);
     expect(r.lines.some(l => l.startsWith('gh pr merge は落ちたが、PR は merge 済みだった'))).toBe(true);
-    const notDone = seat({ merge: [down], state: [text('OPEN')] });
+    const notDone = member({ merge: [down], state: [text('OPEN')] });
     const r2 = await go(notDone);
     expect(r2.code).toBe(SHIP_EXIT.error);
     expect(r2.lines.some(l => l.startsWith('gh pr merge が通りませんでした'))).toBe(true);
@@ -227,13 +227,13 @@ describe('roster ship', () => {
 
   test('merge の後の state の読みが 5xx でも、間を空けて読み直し、MERGED が見えたら merge した道へ（review-4 の #1）', async () => {
     const down: ExecResult = { status: 1, stdout: '', stderr: 'gh: HTTP 502: Bad Gateway' };
-    const s = seat({ merge: [down], state: [down, down, text('MERGED')] });
+    const s = member({ merge: [down], state: [down, down, text('MERGED')] });
     expect((await go(s)).code).toBe(SHIP_EXIT.passed);
   });
 
   test('state を一度も読めなければ 13（merge したか分からない）で、merge したかを記録しない', async () => {
     const down: ExecResult = { status: 1, stdout: '', stderr: 'gh: HTTP 502: Bad Gateway' };
-    const s = seat({ merge: [down], state: [down] });
+    const s = member({ merge: [down], state: [down] });
     const r = await go(s);
     expect(r.code).toBe(SHIP_EXIT.unknown);
     expect(r.lines.some(l => l.includes(`PR の state を ${STATE_TRIES} 度読めなかった`))).toBe(true);
@@ -244,7 +244,7 @@ describe('roster ship', () => {
   });
 
   test('merge の命令が 0 でも PR が OPEN のまま（merge queue に積んだだけ）なら、merge していない 1 で main を見張らない（review-4 の #2）', async () => {
-    const s = seat({ state: [text('OPEN')] });
+    const s = member({ state: [text('OPEN')] });
     const r = await go(s);
     expect(r.code).toBe(SHIP_EXIT.error);
     expect(r.lines.some(l => l.includes('merge queue に積んだだけ'))).toBe(true);
@@ -253,14 +253,14 @@ describe('roster ship', () => {
   });
 
   test('長さを過ぎた・付いていない時の行は roster ship を打ち直すよう書く（roster watch pr と食い違えない。review-4 の #4）', async () => {
-    const s = seat({ checks: [NO_CHECKS] });
+    const s = member({ checks: [NO_CHECKS] });
     const r = await go(s);
     expect(r.lines.join('\n')).not.toContain('roster watch pr');
     expect(r.lines[0]).toContain(`roster ship ${PR}`);
   });
 
   test('CI を待つ間に PR が閉じられ、見張りが断ったら（TpmError）、ship の行を書いて 1', async () => {
-    const s = seat({ head: [ok({ state: 'CLOSED', headRefOid: H1, headRefName: 'ai-41/b', headRepository: { name: 'r' }, headRepositoryOwner: { login: 'o' } })], checks: [{ status: 1, stdout: '', stderr: 'gh: Could not resolve to a PullRequest (HTTP 404)' }] });
+    const s = member({ head: [ok({ state: 'CLOSED', headRefOid: H1, headRefName: 'ai-41/b', headRepository: { name: 'r' }, headRepositoryOwner: { login: 'o' } })], checks: [{ status: 1, stdout: '', stderr: 'gh: Could not resolve to a PullRequest (HTTP 404)' }] });
     const r = await go(s);
     expect(r.code).toBe(SHIP_EXIT.error);
     expect(s.merges()).toEqual([]);
@@ -270,30 +270,30 @@ describe('roster ship', () => {
   test('merge の直前の確かめは、1 度の読み誤り（5xx）ならやり直して通す。方法は始めに決めた物を使う', async () => {
     const down: ExecResult = { status: 1, stdout: '', stderr: 'gh: HTTP 502: Bad Gateway' };
     const open = ok({ state: 'OPEN', headRefOid: H1, isDraft: false });
-    const s = seat({ judge: [open, down, open] });
+    const s = member({ judge: [open, down, open] });
     expect((await go(s)).code).toBe(SHIP_EXIT.passed);
     expect(s.merges()).toHaveLength(1);
   });
 
   test('merge した後に main が落ちたら 11、見張れなければ 12、workflow が無ければ 31', async () => {
-    const failed = seat({ runs: [ok([run('test', 'completed', 'failure')])] });
+    const failed = member({ runs: [ok([run('test', 'completed', 'failure')])] });
     expect((await go(failed)).code).toBe(SHIP_EXIT.mainFailed);
-    const invalid = seat({ main: [{ status: 1, stdout: '', stderr: 'gh: Could not resolve to a PullRequest (HTTP 404)' }] });
+    const invalid = member({ main: [{ status: 1, stdout: '', stderr: 'gh: Could not resolve to a PullRequest (HTTP 404)' }] });
     const r = await go(invalid);
     expect(r.code).toBe(SHIP_EXIT.mainError);
     expect(r.lines.at(-1)).toMatch(/^次: merge した。roster watch main/);
-    const none = seat({ runs: [ok([])] });
+    const none = member({ runs: [ok([])] });
     expect((await go(none)).code).toBe(SHIP_EXIT.mainNone);
     for (const s of [failed, invalid, none]) expect(s.records().at(-1)?.merged).toBe(true);
   });
 
   test('長さ: PR の CI は全体のうち 30 分まで（過ぎたら 20・merge しない）、main は残りの全部（過ぎたら 21）', async () => {
-    const slow = seat({ checks: [checks(8, 'pending')] });
+    const slow = member({ checks: [checks(8, 'pending')] });
     const r = await go(slow);
     expect(r.code).toBe(SHIP_EXIT.timeout);
     expect(slow.merges()).toEqual([]);
     expect(slow.records().find(x => x.kind === 'pr')?.seconds).toBe(30 * 60);
-    const mainSlow = seat({ runs: [ok([run('test', 'in_progress', '')])] });
+    const mainSlow = member({ runs: [ok([run('test', 'in_progress', '')])] });
     const r2 = await go(mainSlow, 10);
     expect(r2.code).toBe(SHIP_EXIT.mainTimeout);
     // merge の後の行は roster watch main を打ち直すよう書く（roster ship を打ち直すと、merge 済みで断られる。review-5）
@@ -305,7 +305,7 @@ describe('roster ship', () => {
   });
 
   test('--timeout が 0 以下なら断る', async () => {
-    const s = seat();
+    const s = member();
     await expect(ship(s.ctx, PR, { timeout: 0 })).rejects.toBeInstanceOf(TpmError);
   });
 });

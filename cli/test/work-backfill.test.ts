@@ -53,14 +53,14 @@ async function launched(): Promise<{ w: World, tpm: Context, launch: string }> {
   await sessionStart(tpm, startInput(tpmSid));
   await hello(tpm);
   await assign(tpm, 't-x7k2', SE);
-  const se = seat(w, SID);
+  const se = member(w, SID);
   await sessionStart(se, startInput(SID));
   await hello(se);
   return { w, tpm, launch: requireRole(w.tpm, 't-x7k2').launch ?? '' };
 }
 
 /** メンバー t-x7k2 の周り（session sid）。 */
-function seat(w: World, sid: string): Context {
+function member(w: World, sid: string): Context {
   const base = w.role('t-x7k2', 'file:1');
   const env = roleEnv(requireRole(w.tpm, 't-x7k2'), w.project, w.tpm.state.dir, w.tpm.root, base.env);
   return { ...base, root: staffRoot(), env: { ...env, CLAUDE_CODE_SESSION_ID: sid } };
@@ -116,7 +116,7 @@ describe('roster castlist work-backfill', () => {
     const { w, tpm, launch } = await launched();
     live(tpm);
     // 起こし直したメンバー（別の起こし・別の session）。
-    const again = { ...seat(w, 'bbbbbbbb-0000-4000-8000-000000000009'), env: { ...seat(w, 'bbbbbbbb-0000-4000-8000-000000000009').env, ROSTER_LAUNCH: 'launch-again' } };
+    const again = { ...member(w, 'bbbbbbbb-0000-4000-8000-000000000009'), env: { ...member(w, 'bbbbbbbb-0000-4000-8000-000000000009').env, ROSTER_LAUNCH: 'launch-again' } };
     await sessionStart(again, startInput('bbbbbbbb-0000-4000-8000-000000000009'));
     logLine(tpm, 'ask1', 'ask-review', at(5), `【ask-review】https://example.com/brief 頼み: #1 ${PR}`, { key: 't-x7k2', launch });
     logLine(tpm, 'ask2', 'ask-review', at(30), `【ask-review】https://example.com/brief2 頼み: #1 ${PR}`, { key: 't-x7k2', launch: 'launch-again' });
@@ -135,7 +135,7 @@ describe('roster castlist work-backfill', () => {
     let r = await workBackfill(tpm, { dryRun: true });
     expect(r.counts.done).toMatchObject({ 'time': 1, 'not-found': 1, 'ambiguous': 0 });
     // 同じ Key の 2 人目のセッション（別の session）が居れば、決まらない。
-    await sessionStart(seat(w, 'bbbbbbbb-0000-4000-8000-000000000002'), startInput('bbbbbbbb-0000-4000-8000-000000000002'));
+    await sessionStart(member(w, 'bbbbbbbb-0000-4000-8000-000000000002'), startInput('bbbbbbbb-0000-4000-8000-000000000002'));
     const puts = writes();
     r = await workBackfill(tpm, { yes: true });
     expect(r.counts.done).toMatchObject({ 'time': 0, 'not-found': 1, 'ambiguous': 1 });
@@ -275,7 +275,7 @@ describe('roster castlist work-backfill', () => {
     expect((await workBackfill(tpm, { yes: true })).counts.done.time).toBe(1);
     expect(tpm.state.read<{ items: Record<string, { body: { by: string } }> }>(WORK_BACKFILL_FILE)?.items[workId(tpm, 'msg', 'm1')]?.body.by).toBe(`claude.session:${SID}`);
     // 同じ Key の 2 人目が居ると、時刻で引くと決まらない。
-    await sessionStart(seat(w, 'bbbbbbbb-0000-4000-8000-000000000002'), startInput('bbbbbbbb-0000-4000-8000-000000000002'));
+    await sessionStart(member(w, 'bbbbbbbb-0000-4000-8000-000000000002'), startInput('bbbbbbbb-0000-4000-8000-000000000002'));
     expect((await workBackfill(tpm, { dryRun: true })).counts.done).toMatchObject({ stored: 1, ambiguous: 0 });
     const second = writes();
     const r = await workBackfill(tpm, { yes: true });

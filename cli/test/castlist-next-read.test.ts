@@ -7,7 +7,7 @@ import { beforeAll, describe, expect, test } from 'vitest';
 import { join } from 'node:path';
 import { CALLBOARD_URL, callboardUrl, castlistClient, requireUp } from '../src/castlist.ts';
 import { pinnedImage } from '../src/images.ts';
-import { castlistEvents, castlistFind, castlistLineage, castlistSettings, castlistShow, seatSessionsAt } from '../src/commands/castlist-read.ts';
+import { castlistEvents, castlistFind, castlistLineage, castlistSettings, castlistShow, memberSessionsAt } from '../src/commands/castlist-read.ts';
 import { castlistHello } from '../src/commands/castlist.ts';
 import type { Context } from '../src/context.ts';
 import { deadUrl, nextHandler, type NextAnswer, type NextSeen } from './next-fake.ts';
@@ -288,10 +288,10 @@ describe('roster castlist settings（ListSettings・ListSessionSettings・GetSes
   });
 });
 
-describe('roster incident timeline のセッションの欄（seatSessionsAt）', () => {
+describe('roster incident timeline のセッションの欄（memberSessionsAt）', () => {
   test('ラベル 2 つと、稼働した期間の窓（その時刻。UTC）で ListSessions を聞く', async () => {
     const { ctx, seen } = nextWorld();
-    const answer = await seatSessionsAt(ctx, url, 't-1', '2026-11-20T12:00:10.000Z');
+    const answer = await memberSessionsAt(ctx, url, 't-1', '2026-11-20T12:00:10.000Z');
     expect(answer.kind === 'ok' && answer.body.sessions.map(a => a.name)).toEqual(['t-1-swe.1', 'pm.1']);
     expect(seen[0]?.query).toEqual({ label: [`tpm.project:${ctx.project}`, 'tpm.key:t-1'], activeFrom: '2026-11-20T12:00:10Z', activeTo: '2026-11-20T12:00:10Z' });
   });
@@ -363,9 +363,9 @@ describe('読む道の client の守り（書く道と同じ。review-33）', ()
     const unreadable = (): never => {
       throw new Error('Cannot find module \'@smithy/core\'');
     };
-    const seat: Context = { ...ctx, clients: { ...ctx.clients, castlist: unreadable } };
-    await expect(castlistFind(seat, { label: ['tpm.key:t-1'] })).rejects.toThrow(/生成した castlist の client を読めません.*pnpm install --frozen-lockfile/s);
-    await expect(requireUp(seat, '名乗っていません。')).rejects.toThrow(/生成した castlist の client を読めません/);
+    const member: Context = { ...ctx, clients: { ...ctx.clients, castlist: unreadable } };
+    await expect(castlistFind(member, { label: ['tpm.key:t-1'] })).rejects.toThrow(/生成した castlist の client を読めません.*pnpm install --frozen-lockfile/s);
+    await expect(requireUp(member, '名乗っていません。')).rejects.toThrow(/生成した castlist の client を読めません/);
   });
 
   test('castlist が答えの頭を返して本文を送らなければ、/healthz は今の curl と同じ 1 秒で切って止まっているとみなす', async () => {

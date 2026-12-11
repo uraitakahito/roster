@@ -131,8 +131,8 @@ function configDir(env: NodeJS.ProcessEnv): string {
  * セッションの写しの path。セッションの控えに在ればそれ（そのセッションの hook が書く）、無ければ Claude Code の置き場の `projects/<セッションが始まった folder>/<session の id>.jsonl` を探す
  * （前の版で始まったセッション・控えに path の無いセッション。写しは、セッションが始まった folder ごとに別の folder に入る）。見つからなければ undefined。
  */
-export function transcriptOf(ctx: Pick<Context, 'env'>, seat: Pick<UsageSessionRecord, 'session' | 'transcript'>): string | undefined {
-  if (seat.transcript !== undefined && existsSync(seat.transcript)) return seat.transcript;
+export function transcriptOf(ctx: Pick<Context, 'env'>, record: Pick<UsageSessionRecord, 'session' | 'transcript'>): string | undefined {
+  if (record.transcript !== undefined && existsSync(record.transcript)) return record.transcript;
   const projects = join(configDir(ctx.env), 'projects');
   let folders: string[];
   try {
@@ -141,7 +141,7 @@ export function transcriptOf(ctx: Pick<Context, 'env'>, seat: Pick<UsageSessionR
   catch {
     return undefined;
   }
-  return folders.map(f => join(projects, f, `${seat.session}.jsonl`)).find(p => existsSync(p));
+  return folders.map(f => join(projects, f, `${record.session}.jsonl`)).find(p => existsSync(p));
 }
 
 /** subagent の写しと、その種類。写しの隣の `<session の id>/subagents/*.jsonl`。種類は `*.meta.json` の agentType（無ければ agent）。 */
@@ -198,17 +198,17 @@ function idOf(ctx: Pick<Context, 'state'>, sid: string, n: number): string {
 export const countedIds = (state: UsageState): string[] => [...state.ids, ...state.pending?.ids ?? []];
 
 /** 同じ起こしの session（起こしの控えの並び。古い順）。起こしが無ければ、その session だけ。 */
-export function launchSessions(ctx: Pick<Context, 'state'>, seat: Pick<UsageSessionRecord, 'session' | 'launch'>): string[] {
-  if (seat.launch === undefined) return [seat.session];
-  return ctx.state.read<{ sessions?: string[] }>(`launches/${safe(seat.launch)}.jsonc`)?.sessions ?? [seat.session];
+export function launchSessions(ctx: Pick<Context, 'state'>, record: Pick<UsageSessionRecord, 'session' | 'launch'>): string[] {
+  if (record.launch === undefined) return [record.session];
+  return ctx.state.read<{ sessions?: string[] }>(`launches/${safe(record.launch)}.jsonc`)?.sessions ?? [record.session];
 }
 
 /**
  * 同じ起こしの、ほかの session が数えた応答の id（resume・fork で写された行を、2 度数えないため）。
  * 送る途中の控え（pending）の id も入れる（castlist が止まっている間に控えたリクエストを、ほかの session が先に送らないため）。
  */
-function siblingIds(ctx: Pick<Context, 'state'>, seat: UsageSessionRecord): string[] {
-  return launchSessions(ctx, seat).filter(s => s !== seat.session).flatMap(s => countedIds(readUsageState(ctx, s)));
+function siblingIds(ctx: Pick<Context, 'state'>, record: UsageSessionRecord): string[] {
+  return launchSessions(ctx, record).filter(s => s !== record.session).flatMap(s => countedIds(readUsageState(ctx, s)));
 }
 
 /** 送る行の控えを外した控え（リクエストの間隔と cache の欄は残す）。 */
@@ -232,12 +232,12 @@ function bodyOf(sid: string, row: UsageRow): UsageInput {
  * 送る前に、送る行を控えに書く（pending）。前の回の pending が残っていれば、先にそれを送る。
  */
 export async function pushUsage(ctx: Context, url: string, sid: string, wait?: () => number): Promise<Pushed> {
-  const seat = ctx.state.read<UsageSessionRecord>(`sessions/${safe(sid)}.jsonc`);
-  if (seat === undefined) return { kind: 'none' };
+  const record = ctx.state.read<UsageSessionRecord>(`sessions/${safe(sid)}.jsonc`);
+  if (record === undefined) return { kind: 'none' };
   // セッションごとの鍵（セッションの hook と TPM メンバーの片付けが、同じセッションを同時に読んで、同じリクエストを 2 度送らないため）。取れなければ、そのセッションは飛ばす。
   if (!takeLock(ctx, sid)) return { kind: 'none' };
   try {
-    return await pushLocked(ctx, url, seat, wait);
+    return await pushLocked(ctx, url, record, wait);
   }
   finally {
     ctx.state.remove(lockFile(sid));
@@ -489,10 +489,10 @@ function lastOf(state: UsageState, path: string, from: number, agent?: string): 
   return readGaps(read.lines, { ...(agent === undefined ? {} : { agent }), send: () => false }).last;
 }
 
-async function pushLocked(ctx: Context, url: string, seat: UsageSessionRecord, wait?: () => number): Promise<Pushed> {
-  const round = newRound(readUsageState(ctx, seat.session));
+async function pushLocked(ctx: Context, url: string, record: UsageSessionRecord, wait?: () => number): Promise<Pushed> {
+  const round = newRound(readUsageState(ctx, record.session));
   try {
-    return await pushRound(ctx, url, seat, round, wait);
+    return await pushRound(ctx, url, record, round, wait);
   }
   finally {
     countAttempts(ctx, round);
@@ -503,8 +503,8 @@ async function pushLocked(ctx: Context, url: string, seat: UsageSessionRecord, w
  * 取り込みの 1 回: 前の回の pending → 写しを読んだ新しい pending → 間の attempts が 0 の行 → retry → 間の attempts が 1 以上の行、の順に送る。
  * 回の初めから 5xx が続いた（failing）時は、その session だけをやめて none（片付けは次のセッションへ進む）。
  */
-async function pushRound(ctx: Context, url: string, seat: UsageSessionRecord, round: Round, wait?: () => number): Promise<Pushed> {
-  const sid = seat.session;
+async function pushRound(ctx: Context, url: string, record: UsageSessionRecord, round: Round, wait?: () => number): Promise<Pushed> {
+  const sid = record.session;
   let sent = 0;
   const done = (): Pushed => (sent > 0 ? { kind: 'ok', sent } : { kind: 'none' });
   const stopped = (step: Stop): Pushed => (step === 'failing' ? done() : { kind: step });
@@ -521,9 +521,9 @@ async function pushRound(ctx: Context, url: string, seat: UsageSessionRecord, ro
   if (typeof before !== 'number') return stopped(before);
   sent += before;
   const state = round.state;
-  const transcript = transcriptOf(ctx, seat);
+  const transcript = transcriptOf(ctx, record);
   if (transcript === undefined) return rest();
-  const skip = new Set([...state.ids, ...siblingIds(ctx, seat)]);
+  const skip = new Set([...state.ids, ...siblingIds(ctx, record)]);
   const files = { ...state.files };
   const gapFrom = { ...state.gapFrom };
   const gapLast = { ...state.gapLast };
@@ -615,8 +615,8 @@ export function sweepOrder(ctx: Pick<Context, 'state'>, from?: string): string[]
   const placed = new Set<string>();
   for (const name of names) {
     if (placed.has(name)) continue;
-    const seat = ctx.state.read<UsageSessionRecord>(`sessions/${name}.jsonc`);
-    for (const sid of seat === undefined ? [name] : launchSessions(ctx, seat)) {
+    const record = ctx.state.read<UsageSessionRecord>(`sessions/${name}.jsonc`);
+    for (const sid of record === undefined ? [name] : launchSessions(ctx, record)) {
       const s = safe(sid);
       if (known.has(s) && !placed.has(s)) {
         placed.add(s);
@@ -737,22 +737,22 @@ export async function usageCheck(ctx: Context, options: { from?: string, to?: st
   // 同じ起こしの session は、写しを分け合うことが在る（resume・fork）。分け合うリクエストは、取り込みが実際に付けたセッション（そのセッションの控えの id）に数える。
   // まだ取り込んでいないリクエストは、取り込みと同じ順（sweepOrder。起こしの古い順）で、先に読んだセッションに数える。
   const owner = new Map<string, string>();
-  const seats = sweepOrder(ctx)
+  const records = sweepOrder(ctx)
     .map(name => ctx.state.read<UsageSessionRecord>(`sessions/${name}.jsonc`))
     .filter((s): s is UsageSessionRecord => s !== undefined);
-  for (const seat of seats) {
-    for (const id of countedIds(readUsageState(ctx, seat.session))) if (!owner.has(id)) owner.set(id, seat.session);
+  for (const record of records) {
+    for (const id of countedIds(readUsageState(ctx, record.session))) if (!owner.has(id)) owner.set(id, record.session);
   }
   const seenByLaunch = new Map<string, Set<string>>();
-  for (const seat of seats) {
-    const transcript = transcriptOf(ctx, seat);
+  for (const record of records) {
+    const transcript = transcriptOf(ctx, record);
     let requests: ApiRequest[] = [];
-    if (transcript === undefined) missing.push(seat.name);
+    if (transcript === undefined) missing.push(record.name);
     else {
-      const seen = seenByLaunch.get(seat.launch ?? seat.session) ?? new Set<string>();
-      seenByLaunch.set(seat.launch ?? seat.session, seen);
-      const mine = (id: string): boolean => (owner.get(id) ?? (seen.has(id) ? undefined : seat.session)) === seat.session;
-      for (const file of [{ path: transcript, agent: undefined }, ...agentFiles(transcript, seat.session)]) {
+      const seen = seenByLaunch.get(record.launch ?? record.session) ?? new Set<string>();
+      seenByLaunch.set(record.launch ?? record.session, seen);
+      const mine = (id: string): boolean => (owner.get(id) ?? (seen.has(id) ? undefined : record.session)) === record.session;
+      for (const file of [{ path: transcript, agent: undefined }, ...agentFiles(transcript, record.session)]) {
         const reading = readRequests(readFrom(file.path, 0).lines, file.agent === undefined ? {} : { agent: file.agent });
         requests.push(...reading.requests.filter(r => mine(r.id)));
         for (const id of reading.ids) seen.add(id);
@@ -760,7 +760,7 @@ export async function usageCheck(ctx: Context, options: { from?: string, to?: st
       requests = requests.filter(r => inWindow(r.at));
     }
     for (const model of unpricedModels(requests)) unpriced.add(model);
-    const stored = await storedRows(ctx, url, seat.id, from, to);
+    const stored = await storedRows(ctx, url, record.id, from, to);
     if (!Array.isArray(stored)) {
       if (stored.kind === 'refused') return [`castlist（${url}）が断りました（${stored.code}: ${stored.error}）`];
       return [`castlist（${url}）が応えないので、突き合わせをやめました`];
@@ -769,7 +769,7 @@ export async function usageCheck(ctx: Context, options: { from?: string, to?: st
     const sum = sumRows(stored);
     if (direct === undefined && sum === undefined) continue;
     compared.push({
-      name: seat.name,
+      name: record.name,
       direct: { apiRequestCount: direct?.apiRequestCount ?? 0, costMicroUsd: direct?.costMicroUsd ?? 0 },
       stored: { apiRequestCount: sum?.apiRequestCount ?? 0, costMicroUsd: sum?.costMicroUsd ?? 0 },
     });

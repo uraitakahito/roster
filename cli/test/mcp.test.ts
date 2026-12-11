@@ -5,8 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { composeRolesConfig } from '../src/config.ts';
-import { mcpCheckLines, mcpConfigJson, mcpConfigName, mcpDenies, mcpField, mcpWarning, probeAll, probeMcp, redact, runHeadersHelper, seatServers, touchesProtected, writeMcpConfig, type McpServer } from '../src/mcp.ts';
-import { seatMcp } from '../src/run-role.ts';
+import { mcpCheckLines, mcpConfigJson, mcpConfigName, mcpDenies, mcpField, mcpWarning, probeAll, probeMcp, redact, runHeadersHelper, memberServers, touchesProtected, writeMcpConfig, type McpServer } from '../src/mcp.ts';
+import { memberMcp } from '../src/run-role.ts';
 import { migrateLegacyJson, State } from '../src/state.ts';
 
 let dir: string;
@@ -101,14 +101,14 @@ describe('optIn と protect', () => {
   const read = om();
   const write = om({ headersHelper: '/r/g/bin/om-mcp-write-headers', deny: ['create_lineage'], optIn: true, protect: ['~/.config/g/writer-password', '/abs/pat'] });
 
-  test('seatServers: optIn は許した名の時だけ渡す。許したが宣言に無い名は missing', () => {
-    expect(Object.keys(seatServers({ read, write }).servers)).toEqual(['read']);
-    expect(Object.keys(seatServers({ read, write }, ['write']).servers)).toEqual(['read', 'write']);
-    expect(seatServers({ read, write }, ['write', 'read', 'gone']).missing).toEqual(['read', 'gone']);
+  test('memberServers: optIn は許した名の時だけ渡す。許したが宣言に無い名は missing', () => {
+    expect(Object.keys(memberServers({ read, write }).servers)).toEqual(['read']);
+    expect(Object.keys(memberServers({ read, write }, ['write']).servers)).toEqual(['read', 'write']);
+    expect(memberServers({ read, write }, ['write', 'read', 'gone']).missing).toEqual(['read', 'gone']);
   });
 
   test('mcpDenies: 渡す server の道具と、どのメンバーにも守る file の Read・Edit（絶対の path は // を頭に）', () => {
-    const { servers } = seatServers({ read, write });
+    const { servers } = memberServers({ read, write });
     expect(mcpDenies(servers, { read, write })).toEqual([
       'mcp__read__create_entity',
       'mcp__read__patch_entity',
@@ -198,11 +198,11 @@ describe('Claude Code に渡す物', () => {
   });
 });
 
-describe('seatMcp（メンバーを起こすたびに組む）', () => {
+describe('memberMcp（メンバーを起こすたびに組む）', () => {
   test('宣言があれば file と deny、無ければ旗を付けない', () => {
     const state = new State(join(dir, `state-${n++}`));
-    expect(seatMcp({ mcp: { openmetadata: om() } }, state, 't-x.swe')).toEqual({ file: join(state.dir, 'mcp', 't-x.swe.jsonc'), deny: ['mcp__openmetadata__create_entity', 'mcp__openmetadata__patch_entity'] });
-    expect(seatMcp({ mcp: {} }, state, 't-y.swe')).toEqual({ deny: [] });
+    expect(memberMcp({ mcp: { openmetadata: om() } }, state, 't-x.swe')).toEqual({ file: join(state.dir, 'mcp', 't-x.swe.jsonc'), deny: ['mcp__openmetadata__create_entity', 'mcp__openmetadata__patch_entity'] });
+    expect(memberMcp({ mcp: {} }, state, 't-y.swe')).toEqual({ deny: [] });
   });
 });
 

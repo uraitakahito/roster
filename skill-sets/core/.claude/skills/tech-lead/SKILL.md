@@ -35,7 +35,7 @@ roster hello
 
 - 依頼書を `roster page path <URL>` で file の path にして読む。`roster hello` が `課題の写し:` を返したら、そのページも読む。`課題の中身:` を返したら、`roster issue view <Key>` で今の中身を読む。
 - 触る repo の `CLAUDE.md`・`.claude/rules/`・教訓（`tasks/lessons.md` など）を、**repo ごとに自分で Read する**。
-- 依頼書が新しく届いたら（【brief】）、同じように読んで続ける。「取り消す: brief-N」とあれば、brief-N の作業をやめる（repo のメンバーに渡した依頼書も、要れば `roster seat brief <名> … --supersede` で取り消す）。
+- 依頼書が新しく届いたら（【brief】）、同じように読んで続ける。「取り消す: brief-N」とあれば、brief-N の作業をやめる（repo のメンバーに渡した依頼書も、要れば `roster member brief <名> … --supersede` で取り消す）。
 
 ## 2. 計画を立てる（分けるかを決める）
 
@@ -54,7 +54,7 @@ roster hello
 
 - 計画と repo のメンバーへの依頼書に、workflow を手で起こす手（`gh workflow run`）を書く前に、その workflow の `runs-on` と、動いている runner を見る（`${CLAUDE_SKILL_DIR}/../software-engineer/SKILL.md` の 2）。合う runner が無ければ、書かない。
 - 計画を置く前に、Staff Engineer メンバーにレビューを頼む（`roster ask review --url <計画の URL>`。あなた自身の計画と PR は、Staff Engineer メンバーが見る）。
-- **メンバーの数は、あなたが決める（5 人まで）。**計画に数と訳を書き、計画の【done】の要点に「メンバーの数: N」と書く（TPM メンバーが Product Manager に知らせる）。メンバーの数のための確認は送らない（分けるか・範囲など、ほかに Product Manager に決めてほしいことがあれば、今までどおり確認のページ（protocol.md の「Product Manager に確かめる」）で送る）。上限は命令が守り、6 人目の `roster seat add` を断る。TPM メンバーが `--seats` で上限を下げていれば、その数まで（増やしたければ `roster ask tpm`）。
+- **メンバーの数は、あなたが決める（5 人まで）。**計画に数と訳を書き、計画の【done】の要点に「メンバーの数: N」と書く（TPM メンバーが Product Manager に知らせる）。メンバーの数のための確認は送らない（分けるか・範囲など、ほかに Product Manager に決めてほしいことがあれば、今までどおり確認のページ（protocol.md の「Product Manager に確かめる」）で送る）。上限は命令が守り、6 人目の `roster member add` を断る。TPM メンバーが `--members` で上限を下げていれば、その数まで（増やしたければ `roster ask tpm`）。
 
 ### 分けない時
 
@@ -67,14 +67,14 @@ roster hello
 - repo ごとに: 何を出すか（API・命令・file の形・版）・何を受けるか・いつまでに固めるか。
 - 名（欄の名・path・環境変数）は、字のとおりに書く。「後で決める」を残さない（残すと、メンバーが待つか、食い違う）。
 - 共有の物（共有の環境・ほかの repo の設定・版の tag）を、誰が・いつ変えるか。
-- 取り決めを変える時は、ページを置き直し、関わるメンバーに `roster seat notify <名> "<変えた所と URL>"` で知らせる。
+- 取り決めを変える時は、ページを置き直し、関わるメンバーに `roster member notify <名> "<変えた所と URL>"` で知らせる。
 
 ## 4. repo のメンバーを起こす・依頼書を渡す
 
 メンバーごとに依頼書を書いて置き（`roster page put <file> --kind brief`。ひな形は `${CLAUDE_SKILL_DIR}/../tpm/brief-template.md`。**「課題の概要」の節が要る**: 課題全体の概要と、そのメンバーの受け持ち）、メンバーを起こす。
 
 ```sh
-roster seat add <名> --brief <依頼書の URL> [--cwd <受け持つ repo の folder>] [--title "<短い題>"]
+roster member add <名> --brief <依頼書の URL> [--cwd <受け持つ repo の folder>] [--title "<短い題>"]
 ```
 
 - 名簿の Key は `<課題の Key>.<名>`、題は `SWE <課題の Key> <名>: <短い題>`。命令は、メンバーが名乗るまで 90 秒待つ。名乗らなければ、出た文に従う（信頼のダイアログなら、`roster ask tpm` で Product Manager に頼む）。
@@ -85,13 +85,13 @@ roster seat add <名> --brief <依頼書の URL> [--cwd <受け持つ repo の f
 
 | すること | 命令 |
 |---|---|
-| 次の依頼書を送る | `roster seat brief <名> --brief <URL> [--note "<一言>"]`。済んでいない前の依頼書があれば止まる。済ませてからさせるなら `--after`、取り消すなら `--supersede` |
-| 知らせる・問い（【ask-lead】）に答える | `roster seat notify <名> "<本文>" [--reply-to <id>\|--no-reply]`（そのメンバーのまだ応えていない【ask-lead】が 1 つなら、命令がそれを返事の先にする。問いへの答えでない知らせは `--no-reply`。問いが 2 つ以上あると止まるので `--reply-to <id>` で名指す） |
-| 片付けさせる | `roster seat dismiss <名>`（下の 8） |
+| 次の依頼書を送る | `roster member brief <名> --brief <URL> [--note "<一言>"]`。済んでいない前の依頼書があれば止まる。済ませてからさせるなら `--after`、取り消すなら `--supersede` |
+| 知らせる・問い（【ask-lead】）に答える | `roster member notify <名> "<本文>" [--reply-to <id>\|--no-reply]`（そのメンバーのまだ応えていない【ask-lead】が 1 つなら、命令がそれを返事の先にする。問いへの答えでない知らせは `--no-reply`。問いが 2 つ以上あると止まるので `--reply-to <id>` で名指す） |
+| 片付けさせる | `roster member dismiss <名>`（下の 8） |
 
 - 「受け取った」だけの返事は送らない。返すのは、中身（答え・決定・次の手）がある時だけ。
 - 送る命令が「まだ渡っていないメッセージが … 件あります」と止まったら、hook が渡した本文を読んでから、同じ命令を打ち直す（protocol.md の「連絡の仕方」）。
-- 落ちたメンバー（`roster roles` に「消えた」と出る。送る命令も「居場所がありません」と止まる）は、同じ名の `roster seat add` で起こし直す（上限には数えない）。要らなければ `roster seat close <名>`（そのメンバーの返っていないレビューの頼みは、取り下げになる）。
+- 落ちたメンバー（`roster roles` に「消えた」と出る。送る命令も「居場所がありません」と止まる）は、同じ名の `roster member add` で起こし直す（上限には数えない）。要らなければ `roster member close <名>`（そのメンバーの返っていないレビューの頼みは、取り下げになる）。
 
 ## 5. repo のメンバーからのメッセージを受ける
 
@@ -99,11 +99,11 @@ repo のメンバーの成果・merge・問い・レビューの頼みは、TPM 
 
 | 見出し | すること |
 |---|---|
-| 【ask-lead】 | 計画と境の取り決めをもとに答える（`roster seat notify <名> "<答え>"`。返事の先は命令が付ける）。Product Manager の判断が要る物は、あなたが確認のページにまとめて `roster ask pm` で送り、答え（【answer】）を repo のメンバーに伝える |
+| 【ask-lead】 | 計画と境の取り決めをもとに答える（`roster member notify <名> "<答え>"`。返事の先は命令が付ける）。Product Manager の判断が要る物は、あなたが確認のページにまとめて `roster ask pm` で送り、答え（【answer】）を repo のメンバーに伝える |
 | 【ask-review】 | 下の 6 |
 | 【merged】【doc-fix】 | merge の順と、合わせの始め時を見る。返事は要らない |
-| 【done】 | 成果のページを読む。続きがあれば `roster seat brief`、無ければ `roster seat dismiss` |
-| 【end】 | `roster seat close <名>` でメンバーを閉じる（そのメンバーが頼んだレビューが返っていなければ、命令が止める。先に返す） |
+| 【done】 | 成果のページを読む。続きがあれば `roster member brief`、無ければ `roster member dismiss` |
+| 【end】 | `roster member close <名>` でメンバーを閉じる（そのメンバーが頼んだレビューが返っていなければ、命令が止める。先に返す） |
 
 - repo のメンバーの【incident】【ask-devops】【ask-tpm】は、TPM メンバーへ届く（あなたには来ない）。
 - repo のメンバーどうしは、じかに話さない。メンバーの間で決めることは、あなたが境の取り決めに書いて、両方に知らせる。
@@ -145,7 +145,7 @@ repo ごとの実装が済んだら、またぐ合わせ（切り替え・版を
 - Product Manager に決めてほしいことは、repo のメンバーの分もまとめて、確認のページと `roster ask pm` で送る。
 - 置いたら `roster report done --url <URL> --kind <plan|result> --summary "<要点>" --remaining "<残り>" --decisions "<決めてほしいこと>"`。次の【brief】か【dismiss】を待つ。**自分から【end】を送らない。**
 - 【dismiss】が来たら:
-  1. 残っている repo のメンバーを片付ける: メンバーごとに `roster seat dismiss <名>` → そのメンバーの【end】を受ける → `roster seat close <名>`。**repo のメンバーが名簿に残っている間は、あなたの【end】を命令が断る。**
+  1. 残っている repo のメンバーを片付ける: メンバーごとに `roster member dismiss <名>` → そのメンバーの【end】を受ける → `roster member close <名>`。**repo のメンバーが名簿に残っている間は、あなたの【end】を命令が断る。**
   2. 自分の worktree と branch を消す（`git worktree list` に本体だけが残ること）。
   3. `roster report end --url <成果の URL> --pr <merge した PR の URL> … --removed <消した worktree> … --left "<残っている物>"`。課題があれば結果が書かれて済みになる（repo のメンバーの【end】では、済みにならない）。
 - 居場所は自分で閉じない。TPM メンバーが閉じる。

@@ -3,7 +3,7 @@ title: agent type
 description: main（メンバーの主の会話）と subagent の agent type の名と、その意味
 ---
 
-**agent type** は、Claude Code が subagent（Agent tool と `context: fork` の skill がメンバーの中で起こす子の agent）の種類に付ける名（hooks の入力の `agent_type`・写しの隣の `*.meta.json` の `agentType`）。日本語の文でも訳さずに agent type と書き、1 つずつの子は subagent、メンバーの主の会話は main と書く（2026-12-05 t-6j58。前の名は「手伝いの種類」「手伝い」「本体」）。roster の「メンバー」（英語の名は seat）・「役割」（Software Engineer など）・「セッション」（Claude Code の session 1 つ）は agent type ではない。使用量の行では、メンバーの主の会話の回は `main`（roster と hexascope が付ける名）、メンバーの中で起こした subagent の回は、その agent type（`Explore`・`figure-fixer` など）で分かれる。
+**agent type** は、Claude Code が subagent（Agent tool と `context: fork` の skill がメンバーの中で起こす子の agent）の種類に付ける名（hooks の入力の `agent_type`・写しの隣の `*.meta.json` の `agentType`）。日本語の文でも訳さずに agent type と書き、1 つずつの子は subagent、メンバーの主の会話は main と書く（2026-12-05 t-6j58。前の名は「手伝いの種類」「手伝い」「本体」）。roster の「メンバー」（英語の名は member）・「役割」（Software Engineer など）・「セッション」（Claude Code の session 1 つ）は agent type ではない。使用量の行では、メンバーの主の会話の回は `main`（roster と hexascope が付ける名）、メンバーの中で起こした subagent の回は、その agent type（`Explore`・`figure-fixer` など）で分かれる。
 
 使用量の行（castlist の `agent`）と、それを出す画面（hexascope の「agent type」）に出る名の意味。名は Claude Code が subagent の写しの隣の `*.meta.json` に書いた `agentType`（無ければ `name`。どちらも無いか読めなければ `agent`）で、roster の使用量の取り込み（[メンバーのあいだの決まり](/protocol/#トークンの使用量)）がそのまま castlist に送る（subagent でない回は送らず、画面は `main` と出す）。
 
