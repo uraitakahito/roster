@@ -342,6 +342,35 @@ describe('軽い待ち方（roster-mail-wait）', () => {
       expect((await done).code).toBe(0);
     });
 
+    test('待ち直す段が 11（配りの口が応えない）なら、見る段へ進まず、間を空けて（倍々）待ち直す段を打ち直す（review-3 の指摘 3）', async () => {
+      const f = fake({ arm: 10, checks: [10], limit: 1 });
+      writeFileSync(join(f.dir, 'rewait.code'), '11');
+      const { child, done } = start(f);
+      await until(() => f.calls().some(c => c.includes('--rewait')));
+      // 間は 1 秒・2 秒…なので、1.5 秒の内の打ち直しは 1 度だけ（詰まって繰り返さない）。
+      await new Promise(resolve => setTimeout(resolve, 1500));
+      // 限りの前の 1 度目の見る段の後だけを見る。
+      const after = f.calls().slice(f.calls().findIndex(c => c.includes('--rewait')));
+      expect(after.filter(c => c.includes('--rewait'))).toHaveLength(2);
+      expect(after.some(c => c.includes('--check'))).toBe(false);
+      child.kill('SIGTERM');
+      expect((await done).code).toBe(0);
+    });
+
+    test('待ち直す段が 13（箱に取れない物）なら、見る段へ進み、見張りは待ち直しの時で切り上げない（review-3 の指摘 3）', async () => {
+      const f = fake({ arm: 10, checks: [10], limit: 1 });
+      writeFileSync(join(f.dir, 'rewait.code'), '13');
+      const { child, done } = start(f);
+      await until(() => f.calls().some(c => c.includes('--rewait')));
+      // 見直し（既定 150 tick＝7.5 秒）までは、待ち直す段も見る段もくり返さない（限りの前の 1 度目の見る段の後だけを見る）。
+      await new Promise(resolve => setTimeout(resolve, 1500));
+      const after = f.calls().slice(f.calls().findIndex(c => c.includes('--rewait')));
+      expect(after.filter(c => c.includes('--rewait'))).toHaveLength(1);
+      expect(after.filter(c => c.includes('--check'))).toHaveLength(1);
+      child.kill('SIGTERM');
+      expect((await done).code).toBe(0);
+    });
+
     test('限りの前に来た物は、今までどおり見る段で渡す（待ち直さない）', async () => {
       const f = fake({ arm: 10, checks: [2] });
       expect((await start(f).done).code).toBe(2);

@@ -453,6 +453,8 @@ export async function mailCheck(ctx: Context, stdin: string, waiter: number): Pr
 export const REWAIT_SECONDS = 82_800;
 /** 人の入力もメッセージも無いまま、続けて待ち直す数の限り。 */
 export const REWAIT_MAX = 3;
+/** 限りの上（秒）。env・file の値もこれで抑える（hook の timeout 86400 秒より後では、待ち直しが効かない）。 */
+export const REWAIT_SECONDS_MAX = 85_000;
 /** 限りを替える file の秒の下限と、読む古さの限り（消し忘れた file で、数分ごとに文脈を読み直す出費にならないため）。 */
 const REWAIT_FILE_MIN_SECONDS = 60;
 const REWAIT_FILE_MAX_AGE_MS = 86_400_000;
@@ -492,16 +494,19 @@ export function rewaitLimit(ctx: Context, name: Recipient): RewaitLimit {
     const file = join(ctx.state.dir, rewaitSecondsFile(name));
     if (ctx.now().getTime() - statSync(file).mtimeMs <= REWAIT_FILE_MAX_AGE_MS) {
       const seconds = Number(readFileSync(file, 'utf8').trim());
-      if (Number.isFinite(seconds) && seconds > 0) return { seconds: Math.max(Math.round(seconds), REWAIT_FILE_MIN_SECONDS), from: 'file' };
+      if (Number.isFinite(seconds) && seconds > 0) return { seconds: boundSeconds(seconds, REWAIT_FILE_MIN_SECONDS), from: 'file' };
     }
   }
   catch {
     // file が無い・読めない: 次を見る。
   }
   const seconds = Number(envOf(ctx.env, 'MAIL_REWAIT_SECONDS'));
-  if (Number.isFinite(seconds) && seconds > 0) return { seconds, from: 'env' };
+  if (Number.isFinite(seconds) && seconds > 0) return { seconds: boundSeconds(seconds, 1), from: 'env' };
   return { seconds: REWAIT_SECONDS, from: 'default' };
 }
+
+/** 限りの秒を、整数にして min〜REWAIT_SECONDS_MAX に収める（sh は 0〜9 の字だけを受けるので、小数を渡さない）。 */
+const boundSeconds = (seconds: number, min: number): number => Math.min(Math.max(Math.round(seconds), min), REWAIT_SECONDS_MAX);
 
 /**
  * 待ち始めた時刻（ミリ秒）。sh から Node.js の待つ命令に替わった時は、sh が始めた時刻（$ROSTER_MAIL_WAIT_SINCE。秒）から数える（替わった所から
@@ -769,6 +774,8 @@ export async function clearMember(ctx: Context, role: RoleRecord): Promise<strin
   if (role.dismissed === 'handover') return [];
   const name = nameOfRole(role);
   if (name === undefined) return [];
+  // 待ち直しの数えも消す（同じ名で起こし直したメンバーが、使い切った数えを継がないように。t-569v review-3 の指摘 1）。
+  ctx.state.remove(rewaitCountFile(name));
   try {
     const left = await (await ctx.mailroom()).clear(name);
     const known = new Set(endedLines(ctx).map(l => l.id));

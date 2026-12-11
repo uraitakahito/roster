@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import type { Context } from '../src/context.ts';
 import { guard } from '../src/commands/infra.ts';
-import { mailArm, mailCheck, mailGate, mailPrompt, mailRewait, mailWait, pause, REWAIT_FILE, REWAIT_MAX, REWAIT_SECONDS, rewaitCountFile, rewaitLimit, rewaitSecondsFile, settleWaiter, WAIT_STEP, waitSince, type RewaitLine } from '../src/commands/mail.ts';
+import { mailArm, mailCheck, mailGate, mailPrompt, mailRewait, mailWait, pause, REWAIT_FILE, REWAIT_MAX, REWAIT_SECONDS, REWAIT_SECONDS_MAX, rewaitCountFile, rewaitLimit, rewaitSecondsFile, settleWaiter, WAIT_STEP, waitSince, type RewaitLine } from '../src/commands/mail.ts';
 import { askTpm, notify } from '../src/commands/messages.ts';
 import { deliveredLines, gateFile, waiterFile, type GateMark } from '../src/mail.ts';
 import { MemoryMailroom } from '../src/mailroom/memory.ts';
@@ -606,6 +606,10 @@ describe('待ち直す（hook の timeout の前に。t-569v）', () => {
     const ctx = w.hook();
     expect(rewaitLimit(ctx, 't-x7k2')).toEqual({ seconds: REWAIT_SECONDS, from: 'default' });
     expect(rewaitLimit({ ...ctx, env: { ...ctx.env, ROSTER_MAIL_REWAIT_SECONDS: '5' } }, 't-x7k2')).toEqual({ seconds: 5, from: 'env' });
+    // 整数にし、上を REWAIT_SECONDS_MAX で抑える（sh は小数を受けない。hook の timeout より後では効かない。review-3 の指摘 2）。
+    expect(rewaitLimit({ ...ctx, env: { ...ctx.env, ROSTER_MAIL_REWAIT_SECONDS: '1.5' } }, 't-x7k2')).toEqual({ seconds: 2, from: 'env' });
+    expect(rewaitLimit({ ...ctx, env: { ...ctx.env, ROSTER_MAIL_REWAIT_SECONDS: '0.2' } }, 't-x7k2')).toEqual({ seconds: 1, from: 'env' });
+    expect(rewaitLimit({ ...ctx, env: { ...ctx.env, ROSTER_MAIL_REWAIT_SECONDS: '90000' } }, 't-x7k2')).toEqual({ seconds: REWAIT_SECONDS_MAX, from: 'env' });
     const file = join(ctx.state.dir, rewaitSecondsFile('t-x7k2'));
     mkdirSync(join(file, '..'), { recursive: true });
     writeFileSync(file, '120\n');
@@ -614,6 +618,9 @@ describe('待ち直す（hook の timeout の前に。t-569v）', () => {
     writeFileSync(file, '1\n');
     utimesSync(file, NOW / 1000, NOW / 1000);
     expect(rewaitLimit(ctx, 't-x7k2')).toEqual({ seconds: 60, from: 'file' });
+    writeFileSync(file, '200000\n');
+    utimesSync(file, NOW / 1000, NOW / 1000);
+    expect(rewaitLimit(ctx, 't-x7k2')).toEqual({ seconds: REWAIT_SECONDS_MAX, from: 'file' });
     utimesSync(file, NOW / 1000 - 86_401, NOW / 1000 - 86_401);
     expect(rewaitLimit(ctx, 't-x7k2')).toEqual({ seconds: REWAIT_SECONDS, from: 'default' });
     expect(rewaitLimit(ctx, 't-other')).toEqual({ seconds: REWAIT_SECONDS, from: 'default' });
