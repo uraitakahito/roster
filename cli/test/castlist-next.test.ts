@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
 import type * as Castlist from '../gen/castlist-client/dist-types/index.js';
-import { castlistClient, castlistIssuer, projectPrefix, registerPm } from '../src/castlist.ts';
+import { castlistClient, castlistIssuer, launchSession, memberPrefix, projectPrefix, registerPm } from '../src/castlist.ts';
 import { TpmError } from '../src/skill-sets.ts';
 import { askingJapanese, withoutAwsMiddleware } from '../src/clients.ts';
 import { castlistGuard, readSession, sessionStart } from '../src/commands/castlist.ts';
@@ -243,6 +243,29 @@ describe('castlist の client の守り（review-33）', () => {
     expect((await registerPm(ctx, dead)).kind).toBe('ok');
     expect(seen.length).toBe(1);
     expect(Object.keys(seen[0]?.headers ?? {}).map(k => k.toLowerCase())).not.toContain('x-amzn-trace-id');
+  });
+});
+
+describe('起こしのセッションを聞く（launchSession）', () => {
+  const AT = new Date('2026-11-20T12:00:00Z');
+  const rows = (sessions: unknown[]) => (seen: Seen): Answer | undefined => seen.method === 'GET' && seen.path === '/api/sessions' ? { status: 200, body: { asOf: '2026-11-20T12:00:00Z', sessions } } : undefined;
+  const row = (id: string) => ({ id, name: 'p-tpm.1', kind: 'ai', status: 'active', firstEnteredAt: '2026-11-20T11:00:00Z' });
+
+  test('行の id が空なら、稼働していたセッションが無い（none）でなく、読めない答え（down）。GetSession は呼ばない', async () => {
+    const { ctx, seen } = nextMember(rows([row('')]));
+    expect(await launchSession(ctx, dead, 'launch-tpm', AT)).toEqual({ kind: 'down' });
+    expect(seen.map(s => s.path)).toEqual(['/api/sessions']);
+  });
+
+  test('行が 0 の時だけ none', async () => {
+    const { ctx } = nextMember(rows([]));
+    expect(await launchSession(ctx, dead, 'launch-tpm', AT)).toEqual({ kind: 'none' });
+  });
+});
+
+describe('メンバーの名の頭（memberPrefix）', () => {
+  test('Key の slug が空なら、頭の既定の値は member', () => {
+    expect(memberPrefix('', 'software-engineer')).toMatch(/^member-/);
   });
 });
 

@@ -123,7 +123,7 @@ export function castlistIssuer(stateDir: string): string {
 
 /** Key を持つメンバーの名の接頭辞（`<Key>-<役割の略>`。castlist の接頭辞は `.` を受けないので `-` でつなぐ）。 */
 export function memberPrefix(key: string, role: RoleName): string {
-  return fit(slug(key) || 'seat', `-${ROLE_ABBREV[role]}`, PREFIX_LIMIT);
+  return fit(slug(key) || 'member', `-${ROLE_ABBREV[role]}`, PREFIX_LIMIT);
 }
 
 /** project に 1 人のメンバー（TPM メンバー・Auditor）の名の接頭辞（`<project の folder の名>-tpm` など）。 */
@@ -344,15 +344,15 @@ export async function putRequestInterval(ctx: Sender, url: string, id: string, b
 export async function launchSession(ctx: Sender, url: string, launch: string, at: Date, wait: number = REQUEST_TIMEOUT): Promise<{ kind: 'found', sid: string } | { kind: 'none' } | Exclude<Reply, { kind: 'ok' }>> {
   const listed = await sessionsAt(ctx, url, [`tpm.launch:${launch}`], at, wait);
   if (listed.kind !== 'ok') return listed;
-  const session = listed.sessions.reduce<Castlist.SessionRow | undefined>((a, b) => (a === undefined || (b.firstEnteredAt?.getTime() ?? 0) >= (a.firstEnteredAt?.getTime() ?? 0) ? b : a), undefined);
-  return session?.id === undefined ? { kind: 'none' } : await keyClaudeSession(ctx, url, session.id, wait);
+  const session = listed.sessions.reduce<(Castlist.SessionRow & { id: string }) | undefined>((a, b) => (a === undefined || (b.firstEnteredAt?.getTime() ?? 0) >= (a.firstEnteredAt?.getTime() ?? 0) ? b : a), undefined);
+  return session === undefined ? { kind: 'none' } : await keyClaudeSession(ctx, url, session.id, wait);
 }
 
-/** ラベル（`鍵:値`。重ねれば、どれも持つ）を持ち、時刻 at に稼働していたセッション（ListSessions。at までに登場した物だけ）。 */
+/** ラベル（`鍵:値`。重ねれば、どれも持つ）を持ち、時刻 at に稼働していたセッション（ListSessions。at までに登場した物だけ）。行の id が無い・空なら、読めない答え（down）。 */
 export async function sessionsAt(ctx: Sender, url: string, labels: string[], at: Date, wait: number = REQUEST_TIMEOUT): Promise<{ kind: 'ok', sessions: Castlist.SessionRow[] } | Exclude<Reply, { kind: 'ok' }>> {
-  const listed = await viaNext(ctx, url, (client, api, options) => client.send(new api.ListSessionsCommand({ label: labels, activeFrom: at, activeTo: at }), options), out => out.sessions ?? [], Math.min(wait, REQUEST_TIMEOUT));
+  const listed = await viaNext(ctx, url, (client, api, options) => client.send(new api.ListSessionsCommand({ label: labels, activeFrom: at, activeTo: at }), options), out => (out.sessions ?? []).map(row => ({ ...row, id: need(row.id, 'sessions[].id') })), Math.min(wait, REQUEST_TIMEOUT));
   if (listed.kind !== 'ok') return listed;
-  return { kind: 'ok', sessions: (listed.body as Castlist.SessionRow[]).filter(a => a.id !== undefined && (a.firstEnteredAt === undefined || a.firstEnteredAt.getTime() <= at.getTime())) };
+  return { kind: 'ok', sessions: (listed.body as Array<Castlist.SessionRow & { id: string }>).filter(a => a.firstEnteredAt === undefined || a.firstEnteredAt.getTime() <= at.getTime()) };
 }
 
 /** セッションの鍵の付随する id の Claude Code の session id（claude.session の値。GetSession）。鍵が claude.session でなければ none。 */
