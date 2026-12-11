@@ -23,7 +23,7 @@ import { fileDelete, fileList, filePath, filePut, type FileListOptions, type Fil
 import { chromeList, chromeRun, chromeStart, chromeStop, RUN_TIMEOUT_SECONDS, type ChromeOptions } from './commands/chrome.ts';
 import { figureCheck, figureDraft, figureEmbed, figureGuide, figureNudge, figureSetup, figureShot, figureSvg, figureValidate, type FigureCheckOptions, type FigureEmbedOptions, type FigureNudgeOptions, type FigureShotOptions, type FigureSvgOptions } from './commands/figure.ts';
 import { PAGE_KINDS, pageDelete, pageImport, pageList, pagePath, pagePut, pageReply, type PageDeleteOptions, type PageListOptions } from './commands/page.ts';
-import { mailArm, mailCheck, mailClaim, mailGate, mailLeft, mailPrompt, mailRelease, mailWait, WAIT_STEP, type StepResult, type WaitResult } from './commands/mail.ts';
+import { mailArm, mailCheck, mailClaim, mailGate, mailLeft, mailPrompt, mailRelease, mailRewait, mailWait, WAIT_STEP, type StepResult, type WaitResult } from './commands/mail.ts';
 import { registerMessages } from './commands/register.ts';
 import { replyLanguageCheck } from './commands/reply-language.ts';
 import { methodOf, registerPr, type MergeMethod } from './commands/pr.ts';
@@ -489,14 +489,18 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
     // 軽い待ち方（機械に NATS の CLI がある時。cli/bin/roster-mail-wait が、この 2 つの段を呼ぶ）。人は打たない。
     .addOption(new Option('--arm', '（roster-mail-wait が呼ぶ）構える: 待つ者の印を書き、合図の在り処を出す').hideHelp())
     .addOption(new Option('--check', '（roster-mail-wait が呼ぶ）見る: 自分宛てがあれば渡して exit 2').hideHelp())
+    .addOption(new Option('--rewait <since>', '（roster-mail-wait が呼ぶ）待ち直す: 自分宛てが無ければ、待ち直しの字で exit 2（since は sh が待ち始めた時刻。秒）').hideHelp())
     .addOption(new Option('--waiter <pid>', '（roster-mail-wait が渡す）待つ者（sh）の pid').hideHelp())
-    .action(async (options: { arm?: boolean, check?: boolean, waiter?: string }) => {
-      if (options.arm === true || options.check === true) {
+    .action(async (options: { arm?: boolean, check?: boolean, rewait?: string, waiter?: string }) => {
+      if (options.arm === true || options.check === true || options.rewait !== undefined) {
         // 段は、どの誤りでも「何もせずに終わる」（hook を誤りにしない）。
         let step: StepResult = { code: WAIT_STEP.quit };
         try {
           const waiter = Number(options.waiter);
-          if (Number.isInteger(waiter) && waiter > 1) step = await (options.arm === true ? mailArm : mailCheck)(createContext(), readStdin(), waiter);
+          if (Number.isInteger(waiter) && waiter > 1) {
+            if (options.rewait !== undefined) step = await mailRewait(createContext(), readStdin(), waiter, Number(options.rewait));
+            else step = await (options.arm === true ? mailArm : mailCheck)(createContext(), readStdin(), waiter);
+          }
         }
         catch (e) {
           process.stderr.write(`roster mail wait: ${(e as Error).message}\n`);

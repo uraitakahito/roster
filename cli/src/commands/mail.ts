@@ -1,7 +1,7 @@
 // roster mail …: メッセージを NATS JetStream で渡す hook の命令（どのメンバーにも、guard.ts の guardSettings が付ける）。
 // どれも hook の入力（stdin の JSON）を読み、Claude Code の作業を誤りで止めない（program.ts が、どの誤りでも exit 0 にする）。
 // メンバーが中で起こした subagent（入力に agent_id がある）の中では、何もしない。
-import { readFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Context } from '../context.ts';
 import { sendsMessage, type Verdict } from '../guard.ts';
@@ -160,6 +160,8 @@ async function handOver(ctx: Context, room: Mailroom, name: Recipient, when: Del
     copyMessageRecord(ctx, sentFrom(m), { state: 'delivered', deliveredAt: line.at, via: when, deliveries: line.nth });
   }
   await room.done(batch).catch(() => undefined);
+  // メッセージを渡した: 続けて空いた待ち直しの数えを消す（待ち直しの節）。
+  ctx.state.remove(rewaitCountFile(name));
   return text;
 }
 
@@ -201,6 +203,8 @@ export async function mailPrompt(ctx: Context, stdin: string): Promise<string | 
   if (name === undefined) return undefined;
   stopWaiter(ctx, name);
   ctx.state.remove(waiterFile(name));
+  // 人が入力した: 続けて空いた待ち直しの数えを消す。
+  ctx.state.remove(rewaitCountFile(name));
   if (claimNamed(ctx, name) === undefined) return undefined;
   const room = await ctx.mailroom();
   const head = ['roster: 人の入力の前に届いていたメッセージです（メッセージキューから渡した）。人の入力と合わせて扱ってください。'];
@@ -277,6 +281,10 @@ export async function mailWait(ctx: Context, stdin: string, signal: AbortSignal)
   ctx.state.write(waiterFile(name), self);
   const mine = (): boolean => ctx.state.read<WaiterMark>(waiterFile(name))?.pid === self.pid;
   const leaving = (): boolean => signal.aborted || !effective(ctx, own) || !mine();
+  // 待ち直す時刻（hook の timeout の前）。sh から替わった時は、sh の始めから数える。限りで止めたら、もう待ち直さない。
+  const limit = rewaitLimit(ctx, name);
+  const since = waitSince(ctx);
+  let rewaitAt: number | undefined = since + limit.seconds * 1000;
   let backoff = BACKOFF_MIN_MS;
   try {
     for (;;) {
@@ -297,6 +305,12 @@ export async function mailWait(ctx: Context, stdin: string, signal: AbortSignal)
       backoff = BACKOFF_MIN_MS;
       if (taken === undefined) return QUIET;
       if (taken.length === 0) {
+        // 何も来ないまま限りを過ぎた: 待ち直す（先に箱を見た後なので、来ていた物は先に渡っている）。
+        if (rewaitAt !== undefined && ctx.now().getTime() >= rewaitAt && !leaving()) {
+          const text = rewaitDue(ctx, name, self, input, since, limit);
+          if (text !== undefined) return { code: 2, stderr: text };
+          rewaitAt = undefined;
+        }
         await pause(ctx, IDLE_MS, signal);
         continue;
       }
@@ -390,7 +404,7 @@ export async function mailArm(ctx: Context, stdin: string, waiter: number): Prom
   if (beacon === undefined) return { code: WAIT_STEP.heavy };
   stopWaiter(ctx, name);
   ctx.state.write(waiterFile(name), { pid: waiter, started } satisfies WaiterMark);
-  return { code: WAIT_STEP.armed, stdout: [claim.pid, join(ctx.state.dir, waiterFile(name)), beacon.url, beacon.subject].join('\t') };
+  return { code: WAIT_STEP.armed, stdout: [claim.pid, join(ctx.state.dir, waiterFile(name)), beacon.url, beacon.subject, rewaitLimit(ctx, name).seconds].join('\t') };
 }
 
 /**
@@ -427,6 +441,131 @@ export async function mailCheck(ctx: Context, stdin: string, waiter: number): Pr
   }
   const batch = await batchOf(ctx, room, name, WAKE_HEAD, taken);
   return { code: WAIT_STEP.woke, stderr: await handOver(ctx, room, name, 'wake', WAKE_HEAD, batch, input) };
+}
+
+// ---- 待ち直す（Claude Code の hook の timeout の前に） ----
+// Claude Code は、asyncRewake の hook にも timeout（guard.ts の 86400 秒）を効かせ、着いた hook を打ち切る（打ち切りではメンバーは起きない）。
+// 待つ者は、その前（REWAIT_SECONDS）に、何も来ていなければメンバーを 1 度起こし、決まった字を見せる。メンバーが 1 行返して手を止めると、Stop の hook が
+// 新しい待つ者を立てる（起こされた後と同じ道）。人の入力もメッセージも無いまま REWAIT_MAX 回続いたメンバーでは、待ち直しをやめる（閉じ忘れたメンバーが、
+// 1 日ごとに文脈をまるごと読み直し続けないように。PM の決め、t-569v confirm-2）。
+
+/** 待ち直すまでの長さ（秒。23 時間）。hook の timeout（86400 秒）より短くする。$ROSTER_MAIL_REWAIT_SECONDS で替えられる。 */
+export const REWAIT_SECONDS = 82_800;
+/** 人の入力もメッセージも無いまま、続けて待ち直す数の限り。 */
+export const REWAIT_MAX = 3;
+/** 限りの上（秒）。env・file の値もこれで抑える（hook の timeout 86400 秒より後では、待ち直しが効かない）。 */
+export const REWAIT_SECONDS_MAX = 85_000;
+/** 限りを替える file の秒の下限と、読む古さの限り（消し忘れた file で、数分ごとに文脈を読み直す出費にならないため）。 */
+const REWAIT_FILE_MIN_SECONDS = 60;
+const REWAIT_FILE_MAX_AGE_MS = 86_400_000;
+/** 待ち直しの記録の file（届いた記録とは分ける。メッセージではないため）。 */
+export const REWAIT_FILE = 'mail-rewait.jsonl';
+/** 名ごとに限りを替える file（試し用。秒の数を 1 つ書く）。 */
+export const rewaitSecondsFile = (name: Recipient): string => `mail/rewait/${name}.seconds`;
+/** 続けて空いた待ち直しの数え。 */
+export const rewaitCountFile = (name: Recipient): string => `mail/rewait/${name}.count.jsonc`;
+
+/** 待ち直しの限り（秒）と、どこから決めたか。 */
+export interface RewaitLimit {
+  seconds: number
+  from: 'default' | 'env' | 'file'
+}
+
+/** 待ち直しの記録の 1 行。how は、rewait が待ち直した・stop が限りの数で待ち直しをやめた。 */
+export interface RewaitLine {
+  at: string
+  to: Recipient
+  how: 'rewait' | 'stop'
+  /** 続けて空いた待ち直しの何回目か（stop では、やめる前に待ち直した数）。 */
+  n: number
+  session?: string
+  /** 待ち直した待つ者（印）。 */
+  pid: number
+  started: string
+  /** 待った秒。 */
+  waited: number
+  limit: number
+  from: RewaitLimit['from']
+}
+
+/** 待ち直しの限り。名ごとの file（新しい物だけ）・$ROSTER_MAIL_REWAIT_SECONDS・REWAIT_SECONDS の順に見る。 */
+export function rewaitLimit(ctx: Context, name: Recipient): RewaitLimit {
+  try {
+    const file = join(ctx.state.dir, rewaitSecondsFile(name));
+    if (ctx.now().getTime() - statSync(file).mtimeMs <= REWAIT_FILE_MAX_AGE_MS) {
+      const seconds = Number(readFileSync(file, 'utf8').trim());
+      if (Number.isFinite(seconds) && seconds > 0) return { seconds: boundSeconds(seconds, REWAIT_FILE_MIN_SECONDS), from: 'file' };
+    }
+  }
+  catch {
+    // file が無い・読めない: 次を見る。
+  }
+  const seconds = Number(envOf(ctx.env, 'MAIL_REWAIT_SECONDS'));
+  if (Number.isFinite(seconds) && seconds > 0) return { seconds: boundSeconds(seconds, 1), from: 'env' };
+  return { seconds: REWAIT_SECONDS, from: 'default' };
+}
+
+/** 限りの秒を、整数にして min〜REWAIT_SECONDS_MAX に収める（sh は 0〜9 の字だけを受けるので、小数を渡さない）。 */
+const boundSeconds = (seconds: number, min: number): number => Math.min(Math.max(Math.round(seconds), min), REWAIT_SECONDS_MAX);
+
+/**
+ * 待ち始めた時刻（ミリ秒）。sh から Node.js の待つ命令に替わった時は、sh が始めた時刻（$ROSTER_MAIL_WAIT_SINCE。秒）から数える（替わった所から
+ * 数え直すと、hook の timeout を越える）。今より先の時刻・hook の timeout より前の時刻は読まずに、今から数える。
+ */
+export function waitSince(ctx: Context): number {
+  const now = ctx.now().getTime();
+  const since = Number(envOf(ctx.env, 'MAIL_WAIT_SINCE')) * 1000;
+  return Number.isFinite(since) && since <= now && now - since < 86_400_000 ? since : now;
+}
+
+/** 長さ（秒）を、メンバーに見せる字に。 */
+const spanOf = (seconds: number): string => seconds >= 3600 ? `${Math.round(seconds / 3600)} 時間` : seconds >= 60 ? `${Math.round(seconds / 60)} 分` : `${seconds} 秒`;
+
+/**
+ * 待ち直しの時が来た（自分宛ては無い）: 続けて空いた数が REWAIT_MAX に着いていなければ、数えを足し、記録を 1 行書き、メンバーに見せる字を返す。
+ * 着いていれば、「やめた」の行を書いて undefined（待つ者は待ち続け、hook の timeout で終わる）。
+ */
+function rewaitDue(ctx: Context, name: Recipient, mark: WaiterMark, input: HookInput, since: number, limit: RewaitLimit): string | undefined {
+  const done = ctx.state.read<number>(rewaitCountFile(name)) ?? 0;
+  const line = (how: RewaitLine['how'], n: number): RewaitLine => ({
+    at: ctx.now().toISOString(),
+    to: name,
+    how,
+    n,
+    ...(input.session_id === undefined ? {} : { session: input.session_id }),
+    pid: mark.pid,
+    started: mark.started,
+    waited: Math.round((ctx.now().getTime() - since) / 1000),
+    limit: limit.seconds,
+    from: limit.from,
+  });
+  if (done >= REWAIT_MAX) {
+    ctx.state.append(REWAIT_FILE, line('stop', done));
+    return undefined;
+  }
+  ctx.state.write(rewaitCountFile(name), done + 1);
+  ctx.state.append(REWAIT_FILE, line('rewait', done + 1));
+  return [
+    `roster: 待つ命令が ${spanOf(limit.seconds)}続いたので、待ち直します（メッセージではありません。届いた物はありません）。`,
+    '道具を使わず、命令も打たず、「待ち直します」とだけ返して手を止めてください。',
+  ].join('\n');
+}
+
+/**
+ * 軽い待ち方の 3 段目（待ち直す。sh が、始めから限りの秒を過ぎた時に呼ぶ）: 先に見る段（mailCheck）と同じに見て、自分宛てがあれば、
+ * その本文で起こす（woke）。無ければ、待ち直しの字で起こす（woke）。限りの数で待ち直しをやめた時は armed（sh は、もう待ち直さない）。
+ * 箱に取れない物が残っている（soon）・配りの口が応えない（retry）・終わるべき（quit）時は、見る段と同じに返す（sh は、次の見直しで呼び直す）。
+ */
+export async function mailRewait(ctx: Context, stdin: string, waiter: number, since: number): Promise<StepResult> {
+  const checked = await mailCheck(ctx, stdin, waiter);
+  if (checked.code !== WAIT_STEP.armed) return checked;
+  const name = ownName(ctx);
+  const mark = name === undefined ? undefined : ctx.state.read<WaiterMark>(waiterFile(name));
+  if (name === undefined || mark?.pid !== waiter) return { code: WAIT_STEP.quit };
+  const now = ctx.now().getTime();
+  const from = Number.isFinite(since) && since > 0 && since * 1000 <= now ? since * 1000 : now;
+  const text = rewaitDue(ctx, name, mark, hookInput(stdin), from, rewaitLimit(ctx, name));
+  return text === undefined ? { code: WAIT_STEP.armed } : { code: WAIT_STEP.woke, stderr: text };
 }
 
 /**
@@ -635,6 +774,8 @@ export async function clearMember(ctx: Context, role: RoleRecord): Promise<strin
   if (role.dismissed === 'handover') return [];
   const name = nameOfRole(role);
   if (name === undefined) return [];
+  // 待ち直しの数えも消す（同じ名で起こし直したメンバーが、使い切った数えを継がないように。t-569v review-3 の指摘 1）。
+  ctx.state.remove(rewaitCountFile(name));
   try {
     const left = await (await ctx.mailroom()).clear(name);
     const known = new Set(endedLines(ctx).map(l => l.id));
