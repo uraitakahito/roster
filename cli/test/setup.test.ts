@@ -559,7 +559,7 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
       '       container image pull <castlist の image>',
       '     写しを取る（落ちたら、先へ進まない）:',
       '       B=~/castlist-backup-$(date +%Y%m%d-%H%M).db',
-      `       curl -fsS -o "$B" http://127.0.0.1:8802/api/backup && sqlite3 "$B" 'select count(*) from actors'`,
+      `       curl -fsS -o "$B" http://127.0.0.1:8802/api/backup && sqlite3 "$B" 'select count(*) from sessions'`,
       '     先に試す: 写しを別の folder に置き、新しい版をその写しで別の口に起こして、移行が流れて数が前と同じかを見る（手順の頁の 3。試しの物は消す）',
       '     作り直す（-e は今の container から写した）:',
       '       container stop castlist.box',

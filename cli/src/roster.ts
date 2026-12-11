@@ -50,19 +50,8 @@ export interface RoleRecord extends RoleSettings {
   mcp?: string[]
   /**
    * Tech Lead メンバーだけ: TPM メンバーが下げた、起こしてよい repo のメンバーの数の上限（roster assign --role tech-lead --members。1〜MAX_REPO_MEMBERS）。無ければ MAX_REPO_MEMBERS。
-   * 前の名 seats で書いた行は、読む時に members として読む（{@link readRole}）。
    */
   members?: number
-}
-
-/** 名簿の file に書いてある形。欄 members の前の名 seats（t-2gjz で替えた）が残っていることがある。 */
-type StoredRole = RoleRecord & { seats?: number };
-
-/** 名簿の file から読んだ行を今の形にする: members が無く前の名 seats があれば members として読み、seats は落とす（書く時は members だけになる）。 */
-function fromStored(stored: StoredRole | undefined): RoleRecord | undefined {
-  if (stored === undefined) return undefined;
-  const { seats, ...record } = stored;
-  return record.members === undefined && seats !== undefined ? { ...record, members: seats } : record;
 }
 
 /** TPM メンバーの宛先（tpm.jsonc）。メンバーはメッセージを送るたびにここを読むので、TPM メンバーを起こし直しても知らせ直さなくてよい。 */
@@ -105,7 +94,7 @@ export function assertKey(key: string): void {
 }
 
 /** Key のメンバーを名簿から読む。いなければ undefined。 */
-export const readRole = (ctx: Context, key: string): RoleRecord | undefined => fromStored(ctx.state.read<StoredRole>(fileOf(key)));
+export const readRole = (ctx: Context, key: string): RoleRecord | undefined => ctx.state.read<RoleRecord>(fileOf(key));
 
 /** Key のメンバーを名簿から読む。いなければ止める。 */
 export function requireRole(ctx: Context, key: string): RoleRecord {
@@ -121,7 +110,7 @@ export const removeRole = (ctx: Context, key: string): void => ctx.state.remove(
 
 /** 名簿の全員。 */
 export function allRoles(ctx: Context): RoleRecord[] {
-  return ctx.state.list('roles').map(name => fromStored(ctx.state.read<StoredRole>(`roles/${name}.jsonc`))).filter(r => r !== undefined);
+  return ctx.state.list('roles').map(name => ctx.state.read<RoleRecord>(`roles/${name}.jsonc`)).filter(r => r !== undefined);
 }
 
 /** その課題の Tech Lead メンバーが起こした repo のメンバー（名簿に居る物）。 */

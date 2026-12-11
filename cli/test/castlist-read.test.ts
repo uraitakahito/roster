@@ -348,15 +348,12 @@ describe('読むだけ', () => {
     const events = await run(['events', '--type', 'entered', '--type', 'exited', '--limit', '1']);
     expect(events.status).toBe(0);
     expect(events.stdout).toContain('/graph/network?session=');
-    // --session の前の名 --actor は、help に出さない別名で、打てば --session と同じに効く。
+    // 旗は --session だけ（前の名 --actor は受けない）。
     for (const command of ['events', 'settings']) {
-      const bySession = await run([command, '--session', seeded.id, '--json']);
-      const byActor = await run([command, '--actor', seeded.id, '--json']);
-      expect(bySession.status).toBe(0);
-      expect(byActor).toEqual(bySession);
-      const help = await run([command, '--help']);
-      expect(help.stdout).toContain('--session');
-      expect(help.stdout).not.toContain('--actor');
+      expect((await run([command, '--session', seeded.id, '--json'])).status).toBe(0);
+      const old = await run([command, '--actor', seeded.id, '--json']);
+      expect(old.status).not.toBe(0);
+      expect(old.stderr).toContain('unknown option \'--actor\'');
     }
   });
 });

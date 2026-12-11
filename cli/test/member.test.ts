@@ -147,10 +147,9 @@ describe('roster member add（Tech Lead メンバーが repo のメンバーを�
     expect(readRole(w.tpm, 'AI-36')?.members).toBe(5);
   });
 
-  test('guard は roster member を送る命令と見る（subagent に打たせない守りが見分ける）。前の名 roster seat も', () => {
+  test('guard は roster member を送る命令と見る（subagent に打たせない守りが見分ける）', () => {
     expect(sendsMessage('roster member add pagetray --brief http://x')).toBe(true);
     expect(sendsMessage('roster member close pagetray')).toBe(true);
-    expect(sendsMessage('roster seat add pagetray --brief http://x')).toBe(true);
     expect(sendsMessage('roster membership')).toBe(false);
   });
 });
@@ -171,28 +170,6 @@ describe('前の名の状態（t-2gjz）', () => {
     }
     return out;
   };
-
-  test('名簿の欄 seats（前の名）は members として読み、書く時は members だけを書く。上限もそれで縛る', async () => {
-    const w = await led();
-    const record = readRole(w.tpm, 'AI-36');
-    if (record === undefined) throw new Error('AI-36 の行が無い');
-    w.tpm.state.write('roles/AI-36.jsonc', { ...record, members: undefined, seats: 1 });
-    expect(readRole(w.tpm, 'AI-36')?.members).toBe(1);
-    expect(readRole(w.tpm, 'AI-36')).not.toHaveProperty('seats');
-    expect(allRoles(w.tpm).find(r => r.key === 'AI-36')?.members).toBe(1);
-    await memberAdd(w.lead, 'pagetray', ADD);
-    await expect(memberAdd(w.lead, 'castlist', ADD)).rejects.toThrow(/^repo のメンバーは 1 人までです/);
-    writeRole(w.tpm, readRole(w.tpm, 'AI-36')!);
-    const stored = w.tpm.state.read<Record<string, unknown>>('roles/AI-36.jsonc');
-    expect(stored?.members).toBe(1);
-    expect(stored).not.toHaveProperty('seats');
-  });
-
-  test('members と seats が両方あれば members を読む', async () => {
-    const w = await led(3);
-    w.tpm.state.write('roles/AI-36.jsonc', { ...readRole(w.tpm, 'AI-36'), seats: 1 });
-    expect(readRole(w.tpm, 'AI-36')?.members).toBe(3);
-  });
 
   test('控えの file が前の名 repo-seats.jsonl だけなら、初めて読む時に repo-members.jsonl へ移して 1 行出す', () => {
     const w = world();

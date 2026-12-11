@@ -145,21 +145,18 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
     .option('--after', '続きの【brief】で、済んでいない前の依頼書を済ませてから、これをさせる（本文に載る）')
     .option('--no-issue-copy <訳>', '課題（Jira・GitHub の Issue の Key）の写しのページを作らずに振る。訳はメンバーに届く')
     .option('--members <数>', 'Tech Lead メンバーが起こしてよい repo のメンバーの数の上限を下げる（--role tech-lead だけ。1〜5。無ければ 5。戻すなら 5）')
-    // --members の前の名（t-2gjz）。help に出さない別名で通し、同じに効かせる（縛りも同じ）。
-    .addOption(new Option('--seats <数>').hideHelp())
     .option('--mcp <名...>', '許したメンバーにだけ渡す MCP の server（設定の mcp 欄で optIn の物）。名簿に残り、起こし直しでも続く')
     .option('--no-mcp', '名簿の MCP の許し（--mcp）を外す（用語の直しが済んだメンバーを別の課題に移す時）')
     .option('--wait <秒>', '起こしたメンバーの roster hello を待つ秒（0 なら待たない）', '90')
-    .action(async (key: string, { issueCopy, members: given, seats, ...options }: Omit<AssignOptions, 'wait' | 'role' | 'noIssueCopy' | 'members'> & { wait: string, role: string, issueCopy: true | string, members?: string, seats?: string }) => {
+    .action(async (key: string, { issueCopy, members, ...options }: Omit<AssignOptions, 'wait' | 'role' | 'noIssueCopy' | 'members'> & { wait: string, role: string, issueCopy: true | string, members?: string }) => {
       if (!(ROLE_NAMES as string[]).includes(options.role)) throw new TpmError(`--role は ${ROLE_NAMES.join('・')} のどれかにしてください`);
       // commander は --no-issue-copy <訳> を issueCopy（既定 true・付けたら訳の字）にする。
       const skip = issueCopy === true ? {} : { noIssueCopy: issueCopy };
-      const members = given ?? seats;
       print(await assign(createContext(), key, { ...options, ...skip, ...(members === undefined ? {} : { members: Number(members) }), role: options.role as RoleName, wait: Number(options.wait) }));
     });
   program.command('close <key>').description('メンバーの居場所を閉じ、名簿から消す').action(async (key: string) => print(await close(createContext(), key)));
-  // roster member の下の命令。前の名 roster seat（t-2gjz）にも、help に出さない別名として同じ物を付ける。
-  const memberCommands = (member: Command): void => {
+  const member = program.command('member').description('Tech Lead メンバーが、自分の課題の repo のメンバーを起こす・依頼書と知らせを送る・片付けさせる・閉じる');
+  {
     member.command('add <name>').description('repo のメンバー（Software Engineer メンバー）を起こし、依頼書を渡す（名簿の Key は <課題の Key>.<名>）')
       .requiredOption('--brief <URL>', '依頼書の URL（課題の概要の節が要る）')
       .option('--cwd <folder>', 'メンバーを起こす folder（受け持つ repo。既定は Tech Lead メンバーの folder）')
@@ -181,9 +178,7 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
       .action(async (name: string, options: { supersede?: boolean }) => print(await memberDismiss(createContext(), name, options)));
     member.command('close <name>').description('片付けの終わった（か、居場所の無い）repo のメンバーを閉じ、名簿から消す')
       .action(async (name: string) => print(await memberClose(createContext(), name)));
-  };
-  memberCommands(program.command('member').description('Tech Lead メンバーが、自分の課題の repo のメンバーを起こす・依頼書と知らせを送る・片付けさせる・閉じる'));
-  memberCommands(program.command('seat', { hidden: true }).description('roster member の前の名'));
+  }
   program.command('hello').description('名乗る（TPM メンバーは宛先を状態に書いて名簿を出す。メンバーは受け持ちを返す）')
     .option('--model <model>', 'TPM メンバーの model（既定は roster start が起こす model。$ROSTER_MODEL があればそれ）')
     .option('--effort <effort>', 'TPM メンバーの effort（既定は $CLAUDE_EFFORT、無ければ roster start が起こす effort）')
@@ -598,9 +593,6 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
     .action(async (options: { from?: string, to?: string }) => print(await usageCheck(createContext(), options)));
   // 監査の検索を読む命令（GET だけ）。旗は castlist の引数にそのまま写す（時刻は RFC 3339。値を確かめて断るのは castlist）。
   const repeat = (value: string, previous: string[] | undefined): string[] => [...previous ?? [], value];
-  // --session の前の名 --actor（castlist の「アクター」が「セッション」になる前。t-2gjz）。help に出さない別名で通し、同じに効かせる。
-  const actorAlias = (): Option => new Option('--actor <名か id>').hideHelp();
-  const withSession = <T extends { session?: string }>({ actor, ...rest }: T & { actor?: string }): T => ({ ...rest, session: rest.session ?? actor }) as T;
   castlist.command('find').description('セッションを探す（GET /api/sessions。条件は AND。行ごとに相関図の盤の URL を出す）')
     .option('--label <鍵:値>', 'そのラベルを持つ（何度でも。tpm.key:<Key>・tpm.role:<役割>・tpm.project:<folder> など）', repeat)
     .option('--binding <種類:値>', 'その付随する id を、--at の時（無ければ今）に最後に受けた者（cmux.workspace.ref:workspace:3 など）')
@@ -631,7 +623,6 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
   castlist.command('events').description('出来事を、セッションをまたいで探す（GET /api/events。受けた順）')
     .option('--type <種類>', '出来事の種類（何度でも。どれか）', repeat)
     .option('--session <名か id>', 'そのセッションの物')
-    .addOption(actorAlias())
     .option('--from <時刻>', 'castlist が受けた時刻の窓の始め')
     .option('--to <時刻>', 'castlist が受けた時刻の窓の終わり')
     .option('--reason <訳>', 'detail.reason が、その値')
@@ -640,10 +631,9 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
     .option('--limit <件数>', '1 頁の数（1000 まで）')
     .option('--after <next>', '前の答えの next（続きの頁）')
     .option('--json', 'castlist の答えを、前の API の形（欄の名は snake_case）で出す')
-    .action(async (options: EventsOptions) => print(await castlistEvents(createContext(), withSession(options))));
+    .action(async (options: EventsOptions) => print(await castlistEvents(createContext(), options)));
   castlist.command('settings').description('model と effort の行（--session が無ければ GET /api/settings、あれば GET /api/sessions/{id}/settings。--at も付ければ GET /api/sessions/{id}/settings/at）')
     .option('--session <名か id>', 'そのセッションの行（--at でその時に効いていた 1 行）')
-    .addOption(actorAlias())
     .option('--at <時刻>', '--session の時刻')
     .option('--model <model>', 'その model の行')
     .option('--effort <effort>', 'その effort の行')
@@ -655,7 +645,7 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
     .option('--limit <件数>', '1 頁の数（1000 まで）')
     .option('--after <next>', '前の答えの next（続きの頁）')
     .option('--json', 'castlist の答えを、前の API の形（欄の名は snake_case）で出す')
-    .action(async (options: SettingsOptions) => print(await castlistSettings(createContext(), withSession(options))));
+    .action(async (options: SettingsOptions) => print(await castlistSettings(createContext(), options)));
   program.command('run-role <key>').description('（連携の道具が動かす）名簿を読んでメンバーの claude を起こす')
     .requiredOption('--project <folder>', 'TPM メンバーを起こした folder')
     .requiredOption('--state <folder>', '状態の folder')
