@@ -346,12 +346,13 @@ describe('軽い待ち方（roster-mail-wait）', () => {
       const f = fake({ arm: 10, checks: [10], limit: 1 });
       writeFileSync(join(f.dir, 'rewait.code'), '11');
       const { child, done } = start(f);
-      await until(() => f.calls().some(c => c.includes('--rewait')));
-      // 間は 1 秒・2 秒…なので、1.5 秒の内の打ち直しは 1 度だけ（詰まって繰り返さない）。
-      await new Promise(resolve => setTimeout(resolve, 1500));
+      const rewaits = (): number => f.calls().filter(c => c.includes('--rewait')).length;
+      await until(() => rewaits() >= 2);
+      // 2 度目の後の間は 2 秒（倍々）なので、その後の短い間に 3 度目は来ない（詰まって繰り返さない）。時の幅に頼らず、2 度目を待ってから見る。
+      await new Promise(resolve => setTimeout(resolve, 300));
+      expect(rewaits()).toBe(2);
       // 限りの前の 1 度目の見る段の後だけを見る。
       const after = f.calls().slice(f.calls().findIndex(c => c.includes('--rewait')));
-      expect(after.filter(c => c.includes('--rewait'))).toHaveLength(2);
       expect(after.some(c => c.includes('--check'))).toBe(false);
       child.kill('SIGTERM');
       expect((await done).code).toBe(0);
@@ -361,12 +362,18 @@ describe('軽い待ち方（roster-mail-wait）', () => {
       const f = fake({ arm: 10, checks: [10], limit: 1 });
       writeFileSync(join(f.dir, 'rewait.code'), '13');
       const { child, done } = start(f);
-      await until(() => f.calls().some(c => c.includes('--rewait')));
-      // 見直し（既定 150 tick＝7.5 秒）までは、待ち直す段も見る段もくり返さない（限りの前の 1 度目の見る段の後だけを見る）。
-      await new Promise(resolve => setTimeout(resolve, 1500));
-      const after = f.calls().slice(f.calls().findIndex(c => c.includes('--rewait')));
-      expect(after.filter(c => c.includes('--rewait'))).toHaveLength(1);
-      expect(after.filter(c => c.includes('--check'))).toHaveLength(1);
+      // 限りの前の 1 度目の見る段の後だけを見る。
+      const after = (): string[] => {
+        const calls = f.calls();
+        const at = calls.findIndex(c => c.includes('--rewait'));
+        return at < 0 ? [] : calls.slice(at);
+      };
+      // 待ち直す段の後に、見る段へ進む。時の幅に頼らず、それを待ってから見る。
+      await until(() => after().some(c => c.includes('--check')));
+      // 見直し（既定 150 tick＝7.5 秒）までは、待ち直す段も見る段もくり返さない。
+      await new Promise(resolve => setTimeout(resolve, 1000));
+      expect(after().filter(c => c.includes('--rewait'))).toHaveLength(1);
+      expect(after().filter(c => c.includes('--check'))).toHaveLength(1);
       child.kill('SIGTERM');
       expect((await done).code).toBe(0);
     });

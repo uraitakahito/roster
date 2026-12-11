@@ -117,7 +117,7 @@ describe('メンバーを閉じる時・名簿に無い取り口（N1）', () =>
     const id = left(w, 't-x7k2')[0]?.id ?? '';
     await (await w.se.mailroom()).counts('t-x7k2');
     expect(w.office.consumers.has('t-x7k2')).toBe(true);
-    w.tpm.state.write(rewaitCountFile('t-x7k2'), { n: 3 });
+    w.tpm.state.write(rewaitCountFile('t-x7k2'), 3);
     const out = await close(w.tpm, 't-x7k2');
     expect(out.filter(l => l.startsWith('期限切れ'))).toEqual([`期限切れ（メンバーを閉じた）: 【notify】Technical Program Manager → t-x7k2（2026-11-20T12:00:00.000Z に送った。id ${id}。届かないまま、受け手の取り口を片付けた。要る中身なら、送り直す）`]);
     expect(w.office.work).toEqual([]);
