@@ -53,7 +53,8 @@ jobs:
           key: smithy-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('cli/gen/gen.sh', 'cli/gen/smithy-build.json') }}
           # key は gen.sh を替える度（DEFS の版上げ）に変わり、PR の cache は main から見えないので、そのままでは版上げの PR と
           # その merge の後の main が、毎回 cache 無しで github.com から zip を取る。cache の無い回が 429 で断られて落ちた
-          # （t-qnj3。台帳 #1228。log に host は出ないが、step の始めから 0.67 秒なので zip の取りと見る）。
+          # （t-qnj3。台帳 #1228。log に host は出ないが、step の始めから 0.67 秒なので zip の取りと見る）。zip は今は CI の token を付けて
+          # 取る（下の gen/gen.sh --check の段。t-24ys）が、Maven Central（~/.m2・pom）は token で上限が上がらないので、cache は要る。
           # key が無ければ、同じ OS と arch の一番新しい cache を戻す。
           # 戻した物は使う前に gen.sh が確かめる（zip は digest を見て、違えば取り直す。印は依存の版ごと）ので、古い key の物でよい。
           restore-keys: |
