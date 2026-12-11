@@ -349,7 +349,7 @@ export async function launchSession(ctx: Sender, url: string, launch: string, at
 }
 
 /** ラベル（`鍵:値`。重ねれば、どれも持つ）を持ち、時刻 at に稼働していたセッション（ListSessions。at までに登場した物だけ）。行の id が無い・空なら、読めない答え（down）。 */
-export async function sessionsAt(ctx: Sender, url: string, labels: string[], at: Date, wait: number = REQUEST_TIMEOUT): Promise<{ kind: 'ok', sessions: Castlist.SessionRow[] } | Exclude<Reply, { kind: 'ok' }>> {
+export async function sessionsAt(ctx: Sender, url: string, labels: string[], at: Date, wait: number = REQUEST_TIMEOUT): Promise<{ kind: 'ok', sessions: Array<Castlist.SessionRow & { id: string }> } | Exclude<Reply, { kind: 'ok' }>> {
   const listed = await viaNext(ctx, url, (client, api, options) => client.send(new api.ListSessionsCommand({ label: labels, activeFrom: at, activeTo: at }), options), out => (out.sessions ?? []).map(row => ({ ...row, id: need(row.id, 'sessions[].id') })), Math.min(wait, REQUEST_TIMEOUT));
   if (listed.kind !== 'ok') return listed;
   return { kind: 'ok', sessions: (listed.body as Array<Castlist.SessionRow & { id: string }>).filter(a => a.firstEnteredAt === undefined || a.firstEnteredAt.getTime() <= at.getTime()) };
