@@ -6,7 +6,7 @@
 #   cli/gen/gen.sh           定義を下の DEFS の tag から取り直し、client を作り直して置き換える
 #   cli/gen/gen.sh --check   取った定義（cli/gen/model/）が下の digest と合うか、作り直した client と入れてある物が同じかを見る（CI が流す）。
 #                            違えば exit 1。定義は取りに行かない（入れてある物を digest で見る）
-# 要る物: curl・unzip・jq・shasum か sha256sum・node と cli/node_modules（pnpm install。tsc と、client が引く @smithy/* など）。
+# 要る物: curl（8.1 から。取り損ねの host を出すため）・unzip・jq・shasum か sha256sum・node と cli/node_modules（pnpm install。tsc と、client が引く @smithy/* など）。
 # Smithy の CLI は JRE を同梱しているので、Java は要らない。
 # 生成器の版は cli/gen/smithy-build.json に書く。そこに名指した Maven の物は、公開から 2 日たっていなければ使わない
 # （pnpm の minimumReleaseAge に合わせた物。名指した物だけを見て、それが引く物は見ない）。
@@ -43,7 +43,9 @@ four-keys v0.1.1 model/model/four-keys.smithy 49699af7f360873c80d2644f79a563b49c
 "
 MIN_AGE_SECONDS=$((2 * 24 * 60 * 60))
 # つなぎの一時の失敗（github.com や Maven Central への時間切れ）は、少し待って送り直す（pagetray の ci/gen.sh と同じ）。
-# 送り直すのは時間切れ・5xx・つなぐ前の断り。404 などの書き違いは早く落とす（--retry-all-errors は使わない）。
+# 送り直すのは時間切れ・429・5xx・つなぐ前の断り。404 などの書き違いは早く落とす（--retry-all-errors は使わない）。
+# 429（混んだ時の断り）は、送り直しの 25 秒ほどでは収まらないことがある。github.com の zip は、CI では認証を付けて取り
+# （下の 2 の fetch_smithy_cli）、Maven Central（token で上限は上がらない）は CI の cache に頼る。
 CURL_RETRY="--retry 5 --retry-connrefused --retry-delay 5 --connect-timeout 20"
 
 gen=$(cd "$(dirname "$0")" && pwd)
@@ -100,13 +102,52 @@ platform="$os-$arch"
 want=$(sha_for "$platform") || ng "Smithy の CLI の無い機械: $platform"
 cache="${XDG_CACHE_HOME:-$HOME/.cache}/roster-smithy/$SMITHY_VERSION-$platform"
 smithy="$cache/smithy-cli-$platform/bin/smithy"
+# zip を取る。CI で GITHUB_TOKEN が在れば、認証を付けて releases API から取る（t-24ys。台帳 #1306）。
+# 認証の無い github.com への要求は出どころの IP で数えられ、runner は IP を分け合うので、混むと 429 で断られる（#1228 と見る。
+# 断った host は確かめていない。次に落ちたら、curl_zip が出す host で見分ける。転送先の置き場が断っていたなら、token では直らない）。
+# token は CI（GITHUB_ACTIONS が true）でだけ GITHUB_TOKEN から読む（手元の shell にほかの用の token があっても、api.github.com へ
+# 送らない）。命令の行に書かず、$work（終わりに消す）の中の file から -H @ で渡す（ps にも log にも出さない）。API が返す
+# asset の転送先（置き場の host）へは、host が替わるので curl が Authorization を送らない（--location-trusted は使わない）。
+# token が無い時（手元）は、認証なしで取る。API が断った時は、認証なしへ戻さずに落とす（黙って戻すと、CI の token の
+# 道が壊れても気づかない）。取った後の digest の確かめは、どちらの道でも同じ。
+# zip を取り損ねた時は、最後に答えた host と状態の code を出す（429 を返したのが github.com・api.github.com か、転送先の
+# 置き場か、を次に見分けるため。転送先の URL は署名の query を持つので、全体は出さない）。
+curl_zip() {
+  local where
+  where=$(curl -fsSL $CURL_RETRY -w '%{urle.host} %{http_code}' "$@") ||
+    ng "Smithy の CLI の zip を取れない（最後に答えた host と code: ${where:-無し}）"
+}
+fetch_smithy_cli() {
+  local out=$1 token="" auth release code hint="" asset
+  [ "${GITHUB_ACTIONS:-}" != true ] || token=${GITHUB_TOKEN:-}
+  if [ -z "$token" ]; then
+    curl_zip -o "$out" "https://github.com/smithy-lang/smithy/releases/download/$SMITHY_VERSION/smithy-cli-$platform.zip"
+    return
+  fi
+  auth="$work/github-auth"
+  release="$work/github-release.json"
+  (umask 077 && printf 'Authorization: Bearer %s\n' "$token" >"$auth")
+  if ! code=$(curl -fsSL $CURL_RETRY -H "@$auth" -H 'Accept: application/vnd.github+json' -w '%{http_code}' -o "$release" \
+    "https://api.github.com/repos/smithy-lang/smithy/releases/tags/$SMITHY_VERSION"); then
+    [ "$code" != 401 ] || hint="。token が断られた。step の GITHUB_TOKEN を見る"
+    ng "Smithy の $SMITHY_VERSION の release を GitHub の API で読めない（api.github.com が答えた code: ${code:-無し}${hint}）"
+  fi
+  asset=$(jq -r --arg name "smithy-cli-$platform.zip" '[.assets[] | select(.name == $name) | .url] | if length == 1 then .[0] else "" end' "$release")
+  # token を渡すのは GitHub の API の asset だけ（API の答えが思わぬ URL を返しても、そこへは送らない）。
+  case "$asset" in
+    https://api.github.com/repos/smithy-lang/smithy/releases/assets/*) ;;
+    *) ng "Smithy の $SMITHY_VERSION の release に smithy-cli-$platform.zip の asset が無い" ;;
+  esac
+  curl_zip -H "@$auth" -H 'Accept: application/octet-stream' -o "$out" "$asset"
+  rm -f "$auth"
+}
 # cache（手元の folder と、CI の actions/cache）には、取った zip を残す。毎回 zip の digest を見てから、zip から開き直す
 # （開いた物を cache から戻してそのまま使うと、digest を見ないまま走らせることになるため）。
 zip="$cache/cli.zip"
 if [ ! -f "$zip" ] || [ "$(sha256 "$zip")" != "$want" ]; then
   rm -rf "$cache"
   mkdir -p "$cache"
-  curl -fsSL $CURL_RETRY -o "$zip" "https://github.com/smithy-lang/smithy/releases/download/$SMITHY_VERSION/smithy-cli-$platform.zip"
+  fetch_smithy_cli "$zip"
   got=$(sha256 "$zip")
   [ "$got" = "$want" ] || ng "Smithy の CLI の digest が違う（${got}。$want のはず）"
 fi
