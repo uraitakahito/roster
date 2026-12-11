@@ -30,6 +30,8 @@ disable-model-invocation: true
 
 名簿は `roster roles` でいつでも見られる（動いているか・`wait` の字・依頼書）。
 
+**日に 1 度、macOS の CLI の確かめを見る**（t-4qkb）: artifact-shelf と pagetray は、macOS でしか見られない CLI の確かめを PR でなく毎日（00:17 UTC）の job `cli-macos` で流し、落ちると label `ci-macos` の issue を開く。2 つの repo で `gh issue list --repo uraitakahito/<repo> --label ci-macos` と `gh run list --repo uraitakahito/<repo> --workflow ci.yml --event schedule --limit 1` を打ち、issue が開いているか前の日の回が無ければ、直す課題にして振る（落ちたままだと release の `check-cli` も落ちる）。
+
 ## 2. メンバーを分ける
 
 - **Product Manager に頼まれた仕事は、課題管理の課題があるか、大きいか小さいかによらず、すべて課題として扱う。** 課題ごとの調査・提案・計画立案・実装・テストは、課題ごとの Software Engineer メンバーにさせる。課題ごとに分けるのは、トークンを節約し、その課題に精通させるため。**あなたは repo や資料を調べて案を出すことも、実装もしない。** ただし課題そのものは読み、概要をつかんでから振る（下の「振る前に課題をつかむ」）。
