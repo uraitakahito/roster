@@ -61,7 +61,11 @@ jobs:
             smithy-${{ runner.os }}-${{ runner.arch }}-
       # Smithy の CLI の zip を、認証を付けて releases API から取らせる（gen.sh の fetch_smithy_cli。認証の無い取りは混むと 429 で断られる。
       # t-24ys・台帳 #1306）。token はこの段にだけ渡す（job 全体には付けない。下の段は、この段が置いた zip を使い、取りに行かない）。
+      # smithy build（Smithy の CLI）は jar を cli/gen/smithy-build.json の取り先の並び（Google の Maven Central のミラー、次に
+      # Maven Central）で取る。ミラーが繋がったまま答えないと、使う版の Smithy は次へ進まずに長く待つ（t-24ys の試しで 20 分
+      # 進まなかった）。job には上限が無い（既定の 6 時間）ので、この段を 15 分で切り、落ちたら流し直す（Maven Central の 429 と同じ扱い）。
       - run: gen/gen.sh --check
+        timeout-minutes: 15
         env:
           GITHUB_TOKEN: ${{ github.token }}
       # 見張りが本当に落とすか: 入れた物（生成した TS・build した JS・取った定義）を 1 byte 替えると、--check が、期待した NG の字で落ちる
