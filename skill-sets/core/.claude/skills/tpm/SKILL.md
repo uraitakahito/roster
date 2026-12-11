@@ -30,7 +30,7 @@ disable-model-invocation: true
 
 名簿は `roster roles` でいつでも見られる（動いているか・`wait` の字・依頼書）。
 
-**日に 1 度、macOS の CLI の確かめを見る**（t-4qkb）: 起きた時（上の 1〜3 の間）と、UTC の日付が替わってから最初に Product Manager の指示かメンバーのメッセージを受けた回に打つ。artifact-shelf と pagetray は、macOS でしか見られない CLI の確かめを PR でなく毎日（00:17 UTC）の job `cli-macos` で流し、落ちると label `ci-macos` の issue を開く。2 つの repo で `gh issue list --repo uraitakahito/<repo> --label ci-macos` と `gh run list --repo uraitakahito/<repo> --workflow ci.yml --event schedule --limit 1 --json conclusion,createdAt,url` を打ち、issue が開いているか、回が無い（いちばん新しい回が前の日より古い）か、結びが `success` でなければ、直す課題にして振る（落ちたまま（取り消しでなく）だと、release の `check-cli` も同じ所で落ちる見込み）。
+**日に 1 度、macOS の CLI の確かめを見る**（t-4qkb）: 起きた時（上の 1〜3 の間）と、UTC の日付が替わってから最初に Product Manager の指示かメンバーのメッセージを受けた回に打つ。artifact-shelf と pagetray は、macOS でしか見られない CLI の確かめを PR でなく毎日（00:17 UTC）の job `cli-macos` で流し、落ちると label `ci-macos` の issue を開く。2 つの repo で `gh issue list --repo uraitakahito/<repo> --label ci-macos` と `gh run list --repo uraitakahito/<repo> --workflow ci.yml --event schedule --limit 1 --json conclusion,createdAt,url` を打ち、issue が開いているか、回が無い（いちばん新しい回が前の日より古い）か、結びが `success` でなければ（結びが空なら、回はまだ動いているので次の回に見る）、直す課題にして振る（落ちたまま（取り消しでなく）だと、release の `check-cli` も同じ所で落ちる見込み）。
 
 ## 2. メンバーを分ける
 
