@@ -58,7 +58,11 @@ jobs:
           # 戻した物は使う前に gen.sh が確かめる（zip は digest を見て、違えば取り直す。印は依存の版ごと）ので、古い key の物でよい。
           restore-keys: |
             smithy-${{ runner.os }}-${{ runner.arch }}-
+      # Smithy の CLI の zip を、認証を付けて releases API から取らせる（gen.sh の fetch_smithy_cli。認証の無い取りは混むと 429 で断られる。
+      # t-24ys・台帳 #1306）。token はこの段にだけ渡す（job 全体には付けない。下の段は、この段が置いた zip を使い、取りに行かない）。
       - run: gen/gen.sh --check
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
       # 見張りが本当に落とすか: 入れた物（生成した TS・build した JS・取った定義）を 1 byte 替えると、--check が、期待した NG の字で落ちる
       # （ほかの訳で落ちた回を「効いた」と数えない）。
       - name: 入れた物を 1 byte 替えると --check が落ちる
