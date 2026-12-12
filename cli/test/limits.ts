@@ -7,7 +7,7 @@
 // 試験の中でわざと待つ（間を空けて試し直す・切れるのを待つ）試験は、待つ長さに合わせた限りを試験ごとに書く。
 // file に PROCESS_TIMEOUT を打った file では、試験ごとの限りをそれより短くしない。
 // file の書き込みの待ちは、限りを延ばさずに除く: CI（.github/workflows/test.yml）は一時の物を tmpfs（TMPDIR=/dev/shm）に置く。
-// disk に置いた回に、runner の disk が詰まり、書き込みの多い試験（1 試験で 100〜240 回）が 5 秒を越えて落ちた（t-8xns）。
+// disk に置いた回に、file を多く書く試験（1 試験で 113〜242 回）が 5 秒を越えて落ちた。disk の詰まりと見立てた（t-8xns）。
 
 /** 実の git・roster の process を起こして待つ試験の限り（ミリ秒）。重い時の測りで、空いている時の数倍（2.5〜6.6 秒）になった。 */
 export const PROCESS_TIMEOUT = 30_000;

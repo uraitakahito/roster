@@ -25,9 +25,10 @@ jobs:
       - run: pnpm run typecheck
       - run: pnpm run lint
       - run: pnpm run doccheck
-      # 試験の一時の物（world() の state・ページ・git の場所）は RAM の上（tmpfs の /dev/shm）に置く。disk に置くと、runner の
-      # disk の書き込みが詰まった回に、書き込みの多い試験だけが 1 回 40〜75ms 待たされ、5 秒の限りを越えて落ちた（t-8xns。台帳 #1358。
-      # 落ちた 3 つは 1 試験で 93〜242 回書く。書き込みの少ない file は同じ回でも 1.2〜1.6 倍で済んだ）。
+      # 試験の一時の物（world() の state・ページ・git の場所）は RAM の上（tmpfs の /dev/shm）に置く（t-8xns。台帳 #1358）。
+      # disk に置いた回（run 48902803660）に、子の process を起こさない試験 3 つが数秒の間だけ止まり、5 秒の限りを越えて落ちた。
+      # 3 つは 1 試験で 113〜242 回 file を書き、時間の多くが fs の呼び出しなので、disk の書き込みの詰まりと見立てた（見立てで、
+      # 言い切れない。VM 全体が止まったのなら tmpfs は効かない）。tmpfs は安く、外れても害が小さいので入れる。
       - run: |
           df -h "$TMPDIR"
           pnpm test
