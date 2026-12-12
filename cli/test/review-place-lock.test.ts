@@ -4,7 +4,6 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import type { Context } from '../src/context.ts';
-import { ensurePlace, withRepoLock } from '../src/review-place.ts';
 
 /**
  * 待つ側が lock の持ち主の印を読む直前に、持ち主が lock を手放す（印を消し、folder を消す）時を作る。
@@ -25,6 +24,13 @@ vi.mock('node:fs', async (importOriginal) => {
   }) as typeof real.readFileSync;
   return { ...real, readFileSync, default: { ...real, readFileSync } };
 });
+
+/**
+ * 試験の setup（test/setup.ts）の読む module が owned-lock.ts を先に読むと、owned-lock は本物の fs のまま cache に残り、
+ * 上の包みが効かない（castlist.ts が owned-lock の alive を使うようになって、そうなった。t-gbh2）。module の cache を空けてから読む。
+ */
+vi.resetModules();
+const { ensurePlace, withRepoLock } = await import('../src/review-place.ts');
 
 afterEach(() => {
   releaseBeforeRead.lock = undefined;

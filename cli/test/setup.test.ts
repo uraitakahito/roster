@@ -551,31 +551,18 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
       '       roster setup --check',
       '     通らない時: 前の版（ghcr.io/uraitakahito/callboard:v3.2.0）を image にして、同じ 1 行で起こし直す',
       '  2. castlist  v2.3.1 → v4.1.1',
-      '     打つ人: Product Manager（自分の端末で打つ。メンバーは打てない）',
-      '     手順: https://uraitakahito.github.io/castlist/run.html の「版を上げる」',
+      '     打つ人: DevOps Engineer メンバー（roster castlist upgrade。TPM メンバーに頼む）',
+      '     手順: https://uraitakahito.github.io/roster/operations/ の「セッションの台帳（castlist）」の「castlist の版を上げる」',
       '     先に: callboard を v4.1.0 以上・hexascope を v0.20.0 以上にしてから（3.0.0 は使用量の前の名を外す）。callboard は上の 1',
       '       hexascope は roster setup が見ない。今の版は curl -s http://127.0.0.1:8804/healthz の version で見る',
-      '     取る（digest で名指すので、合わなければ落ちる）:',
-      '       container image pull <castlist の image>',
-      '     写しを取る（落ちたら、先へ進まない）:',
-      '       B=~/castlist-backup-$(date +%Y%m%d-%H%M).db',
-      `       curl -fsS -o "$B" http://127.0.0.1:8802/api/backup && sqlite3 "$B" 'select count(*) from actors'`,
-      '     先に試す: 写しを別の folder に置き、新しい版をその写しで別の口に起こして、移行が流れて数が前と同じかを見る（手順の頁の 3。試しの物は消す）',
-      '     作り直す（-e は今の container から写した）:',
-      '       container stop castlist.box',
-      '       container rm castlist.box',
-      '       container run -d --name castlist.box -p 127.0.0.1:8802:8080 -v castlist-data-v1:/data -m 200M -c 1 <castlist の image>',
+      '     打つ（写し・写しでの試し・作り直し・名を待つ・確かめは命令がする。先に --dry-run で下見し、20（移行がある）なら Product Manager の承認（環境 castlist-migrate）の後に --migrate を付けて打つ）:',
+      '       roster castlist upgrade',
       '       ↑ 戻せない: 3.0.0 は起きる時に移行 0004 を当てる。当てた後は、前の版で同じ volume を開けない（戻すのは写しからだけ）',
       '       ↑ 戻せない: 3.1.0 は起きる時に移行 0005（仕事の出来事の表 work を足すだけ）を当てる。当てた後は、前の版で同じ volume を開けない（戻すのは写しからだけ）',
       '       ↑ 戻せない: 3.2.0 は起きる時に移行 0006（リクエストの間隔と cache の表 cache_gaps）と 0007（道具の呼びの表 tool_events）を当てる（どちらも表を足すだけ）。当てた後は、前の版で同じ volume を開けない（戻すのは写しからだけ）',
       '       ↑ 戻せない: 4.0.0 は起きる時に移行 0008（表 cache_gaps の名を request_intervals に替える）を当てる。当てた後は、前の版で同じ volume を開けない（戻すのは写しからだけ）',
-      '     待つ（ほかの container から名で引けるまで。1 分ほど。container list の castlist.box の IP が出るまで打ち直す）:',
-      '       dig +short @192.168.64.1 castlist.box',
-      '     確かめる:',
-      '       roster setup --check',
       '     通ったら直後に: hexascope を v0.29.0 と新しい設定（HEXASCOPE_SOURCES・HEXASCOPE_SOURCE_HOSTS の名を request-intervals に替え、HEXASCOPE_SOURCE_ALIASES=castlist-cache=request-intervals を足す）に、castlist の直後に替える（DevOps Engineer メンバーに頼む。https://uraitakahito.github.io/roster/operations/ の「使用量を見る画面（hexascope）」。roster setup は hexascope を見ない）',
       '     通ったら直後に: hexascope を v0.30.0 に、castlist の直後に替える（4.1.0 は道具の呼びとリクエストの間隔の frame の列を session に替えたので、それまで hexascope はこの 2 つの表を使用量と結べない。DevOps Engineer メンバーに頼む。https://uraitakahito.github.io/roster/operations/ の「使用量を見る画面（hexascope）」。roster setup は hexascope を見ない）',
-      `     通らない時: 移行が当たる前なら、前の版（${CASTLIST_REF}）を image にして、同じ 1 行で起こし直す。当たった後は、写し（~/castlist-backup-<日時>.db）から戻す（同じ頁の「バックアップからリストアする」）`,
     ]);
   });
 
@@ -604,16 +591,33 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
     expect(w.printed.join('\n')).not.toMatch(/版が違う|版を上げる手順/);
   });
 
-  test('今の版が読めない（label も tag も無い）castlist は、越える版を越えると読み、image の既定と分けられない -e は写さない', async () => {
+  test('今の版が読めない（label も tag も無い）castlist は、越える版を越えると読み、命令の 1 行を出す（-e は命令が見る。t-gbh2）', async () => {
     const { w, ctx } = pinnedWorld();
     w.answers.set('container inspect castlist.box', running('castlist.box', CASTLIST_REF, []));
-    w.answers.set(`container image inspect ${CASTLIST_REF}`, { status: 1, stdout: '', stderr: 'Error: image not found' });
+    w.answers.set(`container image inspect ${CASTLIST_REF}`, image(undefined, []));
     await setup(ctx, { check: true }, fakes());
     const out = w.printed;
     expect(out).toContain(`    注: 版が違う（今 ${CASTLIST_REF}・roster は v4.1.1）。下の「版を上げる手順」の 1`);
     expect(out).toContain('     今の版が読めない（image の label が無い）。途中の版の CHANGELOG も見る');
-    expect(out).toContain('     作り直す（今の container の -e のうち、image の既定と分けられなかった物は写していない。足した -e があれば足す）:');
+    expect(out).toContain('       roster castlist upgrade');
+    expect(out.some(l => l.startsWith('     作り直す'))).toBe(false);
     expect(out.some(l => l.startsWith('       ↑ 戻せない: 3.0.0 は'))).toBe(true);
+  });
+
+  test.each([
+    ['止まっている', { state: 'stopped' }, '止まっている'],
+    ['image の既定でない -e がある', { env: ['CASTLIST_LOG=debug'] }, 'image の既定でない環境変数（CASTLIST_LOG）がある'],
+    ['image の既定の環境変数が読めない', { imageUnread: true }, 'image の既定の環境変数が読めない'],
+  ] as const)('命令が断る castlist（%s）は、命令の 1 行でなく Product Manager の手の手順を出す（review-5 の指摘 2）', async (_, scene, why) => {
+    const { w, ctx } = pinnedWorld();
+    const env: string[] = 'env' in scene ? [...scene.env] : [];
+    w.answers.set('container inspect castlist.box', 'state' in scene ? box('castlist.box', 'stopped', CASTLIST_REF) : running('castlist.box', CASTLIST_REF, env));
+    w.answers.set(`container image inspect ${CASTLIST_REF}`, 'imageUnread' in scene ? { status: 1, stdout: '', stderr: 'Error: image not found' } : image('4.1.0', []));
+    await setup(ctx, { check: true }, fakes());
+    const out = w.printed;
+    expect(out).toContain(`     打つ人: Product Manager（自分の端末で打つ。メンバーは打てない）。${why}ので、roster castlist upgrade は断る`);
+    expect(out).not.toContain('       roster castlist upgrade');
+    expect(out.some(l => l.startsWith('     作り直す'))).toBe(true);
   });
 
   test('4.1.0 を越えない版上げは、読む側の先の上げ・戻せない移行・直後の替えを言わず、setup の段の順に並べる', async () => {
@@ -662,10 +666,10 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
 
   test('止まっていて版が違う物は、写しの前に今の版のまま起こす 1 行を出す', async () => {
     const { w, ctx } = pinnedWorld();
-    w.answers.set('container inspect castlist.box', box('castlist.box', 'stopped', 'ghcr.io/uraitakahito/castlist:v2.5.0'));
+    w.answers.set('container inspect pagetray.box', box('pagetray.box', 'stopped', 'ghcr.io/uraitakahito/pagetray:v2.9.0'));
     await setup(ctx, { check: true }, fakes());
     const out = w.printed;
-    const start = out.indexOf('       container start castlist.box');
+    const start = out.indexOf('       container start pagetray.box');
     expect(out[start - 1]).toBe('     今は止まっているので、写しを取るために、先に今の版のまま起こす:');
     expect(out[start + 1]).toBe('     写しを取る（落ちたら、先へ進まない）:');
   });
@@ -684,12 +688,14 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
     expect(w.printed).toContain('  1. castlist  v2.5.0 → v4.1.1');
   });
 
-  test('前の名で動かしている castlist は、前の名を止めて消し、新しい名で作る', async () => {
+  test('前の名で動かしている castlist は、前の名を止めて消し、新しい名で作る（命令は前の名を断るので、Product Manager の手の手順）', async () => {
     const { w, ctx } = pinnedWorld();
     w.answers.set('container inspect castlist.box', noContainer('castlist.box'));
     w.answers.set('container inspect castlist', running('castlist', 'ghcr.io/uraitakahito/castlist:v2.5.0', []));
     await setup(ctx, { check: true }, fakes());
     const out = masked(ctx, w.printed);
+    expect(out).toContain('     打つ人: Product Manager（自分の端末で打つ。メンバーは打てない）。前の名 castlist で動いているので、roster castlist upgrade は断る');
+    expect(out).not.toContain('       roster castlist upgrade');
     expect(out).toContain('       container stop castlist');
     expect(out).toContain('       container rm castlist');
     expect(out).toContain('       container run -d --name castlist.box -p 127.0.0.1:8802:8080 -v castlist-data-v1:/data -m 200M -c 1 <castlist の image>');

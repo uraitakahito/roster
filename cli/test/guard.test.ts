@@ -296,6 +296,30 @@ describe('環境の手続き', () => {
     expect(ask('container stop castlist', 'devops-engineer')).toEqual({ allow: false, reason: expect.stringContaining('Product Manager が自分の terminal で') as string });
     expect(ask('container stop castlist', 'devops-engineer')).toEqual({ allow: false, reason: expect.stringContaining('roster ask pm') as string });
   });
+
+  // castlist の repo の設定に足す 2 つ（t-gbh2 plan-3）。--migrate は 2 つの環境に当たるので、TPM に相談と PM の承認の両方を満たす。
+  test('roster castlist upgrade は DevOps Engineer メンバーだけ、--migrate は加えて PM の承認の期限の中だけ（t-gbh2）', () => {
+    const upgrade: Record<string, InfraEnv> = {
+      'castlist-upgrade': { guard: 'tpm', match: ['roster castlist upgrade'] },
+      'castlist-migrate': { guard: 'pm', match: ['roster castlist upgrade --migrate'] },
+    };
+    const judgeUpgrade = (command: string, role: RoleName | undefined, approval?: Approval) =>
+      judge({ command, role, config: { infra: upgrade, trackers: { jira: [], github: [] } }, approvals: { 'castlist-migrate': approval }, now }).allow;
+    expect(judgeUpgrade('roster castlist upgrade --dry-run', 'devops-engineer')).toBe(true);
+    expect(judgeUpgrade('roster castlist upgrade', 'devops-engineer')).toBe(true);
+    expect(judgeUpgrade('roster castlist upgrade --clear', 'devops-engineer')).toBe(true);
+    expect(judgeUpgrade('roster castlist upgrade', 'software-engineer')).toBe(false);
+    expect(judgeUpgrade('roster castlist upgrade', undefined)).toBe(false);
+    expect(judgeUpgrade('roster castlist upgrade --migrate', 'devops-engineer')).toBe(false);
+    expect(judgeUpgrade('roster castlist upgrade --migrate', 'devops-engineer', expired)).toBe(false);
+    expect(judgeUpgrade('roster castlist upgrade --migrate', 'devops-engineer', open)).toBe(true);
+    expect(judgeUpgrade('roster castlist upgrade --migrate', 'software-engineer', open)).toBe(false);
+    // 旗の順が違っても castlist-migrate に当たる。
+    expect(judgeUpgrade('roster castlist upgrade --dry-run --migrate', 'devops-engineer')).toBe(false);
+    expect(judgeUpgrade('roster castlist upgrade --migrate --dry-run', 'devops-engineer')).toBe(false);
+    // 読むだけの roster castlist（status など）には当たらない。
+    expect(judgeUpgrade('roster castlist status', 'software-engineer')).toBe(true);
+  });
 });
 
 describe('figure-fix の skill が打つ命令（AI-43）', () => {

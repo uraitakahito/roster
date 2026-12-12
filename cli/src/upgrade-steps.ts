@@ -33,13 +33,14 @@ export interface Target {
 }
 
 const DOCS = 'https://uraitakahito.github.io';
-const DIG = '192.168.64.1';
+/** container の名を引く DNS（Apple Container の既定の network の gateway）。 */
+export const DIG = '192.168.64.1';
 
-/** 物ごとの決まり。 */
-interface Recipe {
+/** 物ごとの決まり（手で打つ物）。 */
+interface HandRecipe {
   /** 読む頁と、その中の見出し。 */
   docs: string
-  /** 打つ人（castlist は Product Manager だけ。ほかは「TPM に相談」の手続き）。 */
+  /** 打つ人（「TPM に相談」の手続き）。 */
   who: string
   /** 版を上げる前の写し（無ければ、data の在り処の一言）。 */
   backup: (base: string | undefined) => string[] | string
@@ -51,19 +52,39 @@ interface Recipe {
   trial?: string
 }
 
+/** 命令が上げる物（castlist。写し・写しでの試し・作り直し・名を待つ・確かめを roster castlist upgrade がする）。 */
+interface CommandRecipe {
+  docs: string
+  who: string
+  /** 打つ 1 行。 */
+  command: string
+  /** 打ち方の一言（下見と移行の承認）。 */
+  how: string
+  /** 命令が断る時（前の名・止まっている・image の既定でない -e）の手の手順。打つのは Product Manager（refusedWhy）。 */
+  hand: HandRecipe
+}
+
+type Recipe = HandRecipe | CommandRecipe;
+
 const devops = (env: string): string => `DevOps Engineer メンバー（container の行の頭に roster infra run ${env} -- を付けて打つ。TPM メンバーに頼む）`;
 const rerun = (current: string): string => `前の版（${current}）を image にして、同じ 1 行で起こし直す`;
 
 const RECIPES: Record<PinnedName, Recipe> = {
   'castlist': {
-    docs: `${DOCS}/castlist/run.html の「版を上げる」`,
-    who: 'Product Manager（自分の端末で打つ。メンバーは打てない）',
-    // curl が落ちたら sqlite3 を動かさない（無い file を、sqlite3 は空の DB として開く。review-1 の指摘 3）。
-    // actors は castlist の DB の表の名（API でなく、DB の表は 4.1.x でも actors のまま。DB の名を替える 5.0.0 で sessions になる）。
-    backup: base => [`B=~/castlist-backup-$(date +%Y%m%d-%H%M).db`, `curl -fsS -o "$B" ${base ?? 'http://127.0.0.1:8802'}/api/backup && sqlite3 "$B" 'select count(*) from actors'`],
-    dns: true,
-    restore: current => `移行が当たる前なら、${rerun(current)}。当たった後は、写し（~/castlist-backup-<日時>.db）から戻す（同じ頁の「バックアップからリストアする」）`,
-    trial: '写しを別の folder に置き、新しい版をその写しで別の口に起こして、移行が流れて数が前と同じかを見る（手順の頁の 3。試しの物は消す）',
+    docs: `${DOCS}/roster/operations/ の「セッションの台帳（castlist）」の「castlist の版を上げる」`,
+    who: 'DevOps Engineer メンバー（roster castlist upgrade。TPM メンバーに頼む）',
+    command: 'roster castlist upgrade',
+    how: '写し・写しでの試し・作り直し・名を待つ・確かめは命令がする。先に --dry-run で下見し、20（移行がある）なら Product Manager の承認（環境 castlist-migrate）の後に --migrate を付けて打つ',
+    hand: {
+      docs: `${DOCS}/castlist/run.html の「版を上げる」`,
+      who: 'Product Manager（自分の端末で打つ。メンバーは打てない）',
+      // curl が落ちたら sqlite3 を動かさない（無い file を、sqlite3 は空の DB として開く。review-1 の指摘 3）。
+      // actors は castlist の DB の表の名（API でなく、DB の表は 4.1.x でも actors のまま。DB の名を替える 5.0.0 で sessions になる）。
+      backup: base => [`B=~/castlist-backup-$(date +%Y%m%d-%H%M).db`, `curl -fsS -o "$B" ${base ?? 'http://127.0.0.1:8802'}/api/backup && sqlite3 "$B" 'select count(*) from actors'`],
+      dns: true,
+      restore: current => `移行が当たる前なら、${rerun(current)}。当たった後は、写し（~/castlist-backup-<日時>.db）から戻す（同じ頁の「バックアップからリストアする」）`,
+      trial: '写しを別の folder に置き、新しい版をその写しで別の口に起こして、移行が流れて数が前と同じかを見る（手順の頁の 3。試しの物は消す）',
+    },
   },
   'nats': {
     docs: `${DOCS}/roster/operations/ の「メッセージキュー（NATS）」の「版を上げる」`,
@@ -186,6 +207,19 @@ export function versionNote(root: string, t: Target, index: number): string {
   return `版が違う（今 ${shownFrom(root, t)}・roster は ${readPinned(root, t.pinned).version}）。下の「版を上げる手順」の ${index + 1}`;
 }
 
+/** image の既定に無い環境変数（`K=V`）。作り直すと消えるので、roster castlist upgrade は断る。 */
+export const extraEnv = (env: string[], imageEnv: string[]): string[] => env.filter(e => !imageEnv.includes(e));
+
+/** roster castlist upgrade が断る訳（命令の段 0 と同じ見方）。断らなければ undefined。 */
+function refusedWhy(t: Target): string | undefined {
+  const r = t.running;
+  if (r.name !== t.name) return `前の名 ${r.name} で動いている`;
+  if (r.stopped === true) return '止まっている';
+  if (r.imageEnv === undefined) return 'image の既定の環境変数が読めない';
+  const extra = extraEnv(r.env, r.imageEnv);
+  return extra.length > 0 ? `image の既定でない環境変数（${extra.map(e => e.split('=')[0]).join('・')}）がある` : undefined;
+}
+
 /** 版が違う物を、上げる順に並べ、手順の行を組む。番号は返す順の物を一覧の注に使う。 */
 export function upgradeSteps(root: string, targets: Target[]): { order: Target[], lines: string[] } {
   if (targets.length === 0) return { order: [], lines: [] };
@@ -196,10 +230,12 @@ export function upgradeSteps(root: string, targets: Target[]): { order: Target[]
     const pinned = readPinned(root, t.pinned);
     const image = pinnedImage(root, t.pinned);
     const marks = crossed(t.pinned, t.running.version, pinned.version);
-    const { argv, unread } = carryEnv(t.run, image, t.running);
+    // 命令が断る castlist（前の名・止まっている・既定でない -e）は、手の手順を出す（review-5 の指摘 2）。
+    const why = 'command' in recipe ? refusedWhy(t) : undefined;
+    const hand = 'command' in recipe && why !== undefined ? recipe.hand : recipe;
     lines.push(`  ${i + 1}. ${t.pinned}  ${shownFrom(root, t)} → ${pinned.version}`);
-    lines.push(`     打つ人: ${recipe.who}`);
-    lines.push(`     手順: ${recipe.docs}`);
+    lines.push(`     打つ人: ${hand.who}${why === undefined ? '' : `。${why}ので、roster castlist upgrade は断る`}`);
+    lines.push(`     手順: ${hand.docs}`);
     for (const m of marks) {
       if (m.readers === undefined) continue;
       const before = order.slice(0, i).filter(o => m.readers?.includes(o.pinned)).map(o => `${o.pinned} は上の ${order.indexOf(o) + 1}`);
@@ -207,36 +243,49 @@ export function upgradeSteps(root: string, targets: Target[]): { order: Target[]
       if (m.check !== undefined) lines.push(`       ${m.check}`);
     }
     if (t.running.version === undefined) lines.push('     今の版が読めない（image の label が無い）。途中の版の CHANGELOG も見る');
-    // 順は castlist の docs の「版を上げる」と同じ: 取る（digest の確かめ）→ 写し（と試し）→ 作り直す → 待つ → 確かめる。
-    lines.push('     取る（digest で名指すので、合わなければ落ちる）:');
-    lines.push(`       container image pull ${image}`);
-    const backup = recipe.backup(t.base);
-    if (typeof backup === 'string') lines.push(`     ${backup}`);
-    else {
-      // 止まっている server からは写しが取れない（review-1 の指摘 3）。今の版のまま起こしてから取る。
-      if (t.running.stopped === true) {
-        lines.push('     今は止まっているので、写しを取るために、先に今の版のまま起こす:');
-        lines.push(`       container start ${shellQuote(t.running.name)}`);
-      }
-      lines.push('     写しを取る（落ちたら、先へ進まない）:');
-      for (const l of backup) lines.push(`       ${l}`);
+    if ('command' in hand) {
+      lines.push(`     打つ（${hand.how}）:`);
+      lines.push(`       ${hand.command}`);
+      for (const m of marks) if (m.irreversible !== undefined) lines.push(`       ↑ 戻せない: ${m.irreversible}`);
+      for (const m of marks) if (m.after !== undefined) lines.push(`     通ったら直後に: ${m.after}`);
+      return;
     }
-    if (recipe.trial !== undefined && marks.some(m => m.irreversible !== undefined)) lines.push(`     先に試す: ${recipe.trial}`);
-    lines.push(`     作り直す${unread ? '（今の container の -e のうち、image の既定と分けられなかった物は写していない。足した -e があれば足す）' : '（-e は今の container から写した）'}:`);
-    // 写して shell で打つ 1 行なので、語ごとに引用符を付ける（値に空白・; があっても割れない。review-1 の指摘 1）。
-    lines.push(`       container stop ${shellQuote(t.running.name)}`);
-    lines.push(`       container rm ${shellQuote(t.running.name)}`);
-    lines.push(`       ${argv.map(shellQuote).join(' ')}`);
-    for (const m of marks) if (m.irreversible !== undefined) lines.push(`       ↑ 戻せない: ${m.irreversible}`);
-    if (recipe.dns) {
-      lines.push(`     待つ（ほかの container から名で引けるまで。1 分ほど。container list の ${t.name} の IP が出るまで打ち直す）:`);
-      lines.push(`       dig +short @${DIG} ${t.name}`);
-    }
-    lines.push('     確かめる:');
-    lines.push('       roster setup --check');
-    // 直後の手は、確かめが通った時だけ打つ物なので、「通らない時」より前に出す（review-8 の指摘 2）。
-    for (const m of marks) if (m.after !== undefined) lines.push(`     通ったら直後に: ${m.after}`);
-    lines.push(`     通らない時: ${recipe.restore(t.running.reference)}`);
+    handSteps(lines, hand, t, image, marks);
   });
   return { order, lines };
+}
+
+/** 手で打つ物の手順（取る → 写し → 作り直す → 待つ → 確かめる）。 */
+function handSteps(lines: string[], recipe: HandRecipe, t: Target, image: string, marks: Milestone[]): void {
+  const { argv, unread } = carryEnv(t.run, image, t.running);
+  // 順は各物の docs の「版を上げる」と同じ: 取る（digest の確かめ）→ 写し → 作り直す → 待つ → 確かめる。
+  lines.push('     取る（digest で名指すので、合わなければ落ちる）:');
+  lines.push(`       container image pull ${image}`);
+  const backup = recipe.backup(t.base);
+  if (typeof backup === 'string') lines.push(`     ${backup}`);
+  else {
+    // 止まっている server からは写しが取れない（review-1 の指摘 3）。今の版のまま起こしてから取る。
+    if (t.running.stopped === true) {
+      lines.push('     今は止まっているので、写しを取るために、先に今の版のまま起こす:');
+      lines.push(`       container start ${shellQuote(t.running.name)}`);
+    }
+    lines.push('     写しを取る（落ちたら、先へ進まない）:');
+    for (const l of backup) lines.push(`       ${l}`);
+  }
+  if (recipe.trial !== undefined && marks.some(m => m.irreversible !== undefined)) lines.push(`     先に試す: ${recipe.trial}`);
+  lines.push(`     作り直す${unread ? '（今の container の -e のうち、image の既定と分けられなかった物は写していない。足した -e があれば足す）' : '（-e は今の container から写した）'}:`);
+  // 写して shell で打つ 1 行なので、語ごとに引用符を付ける（値に空白・; があっても割れない。review-1 の指摘 1）。
+  lines.push(`       container stop ${shellQuote(t.running.name)}`);
+  lines.push(`       container rm ${shellQuote(t.running.name)}`);
+  lines.push(`       ${argv.map(shellQuote).join(' ')}`);
+  for (const m of marks) if (m.irreversible !== undefined) lines.push(`       ↑ 戻せない: ${m.irreversible}`);
+  if (recipe.dns) {
+    lines.push(`     待つ（ほかの container から名で引けるまで。1 分ほど。container list の ${t.name} の IP が出るまで打ち直す）:`);
+    lines.push(`       dig +short @${DIG} ${t.name}`);
+  }
+  lines.push('     確かめる:');
+  lines.push('       roster setup --check');
+  // 直後の手は、確かめが通った時だけ打つ物なので、「通らない時」より前に出す（review-8 の指摘 2）。
+  for (const m of marks) if (m.after !== undefined) lines.push(`     通ったら直後に: ${m.after}`);
+  lines.push(`     通らない時: ${recipe.restore(t.running.reference)}`);
 }

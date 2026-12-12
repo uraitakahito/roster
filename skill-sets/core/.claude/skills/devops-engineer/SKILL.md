@@ -79,7 +79,7 @@ roster infra list
 - image は callboard の release の物を使い、自分では作らない。版は roster の repo の `.callboard-version`。
 - 手順（設定・起こす・確かめる・版を上げる・戻す）は、docs-site の運用のページ（`docs-site/src/content/docs/operations.md` の「画面のサーバー」）と、そこが指す callboard の docs（https://uraitakahito.github.io/callboard/run.html の「動かす」）。命令は `roster infra run callboard -- <命令>` で打つ。止める・作り直すは「TPM に相談」の手続き。
 - 起こした後・版を上げた後は、callboard の docs の「確かめる」を 1 から 6 まで流す（`/healthz` の版が起こした版か・`lsof` で `127.0.0.1:8803` だけに開いているか、も）。入口（`curl -s http://127.0.0.1:8803/`）が、castlist・artifact-shelf・pagetray・four-keys の 4 つを「つながっています」と出すかを見る（four-keys の聞く先 `CALLBOARD_FOUR_KEYS_URL` は callboard 3.2.0 からの任意の設定。書かずに起こすと four-keys の節は「設定がありません」）。メッセージの記録（`/messages`）とページの一覧（`/pages/`）と使用量（`/usage/`）と Four Keys の頁（`/four-keys/`）が 200 で開くかも見る。聞く先は、みな container の名（`castlist.box`・`artifact-shelf.box`（`CALLBOARD_ARTIFACT_SHELF_URL`）・`pagetray.box`・`four-keys.box`（`CALLBOARD_FOUR_KEYS_URL`）。運用のページの「聞く先」）。「届きません」の時は、`container logs callboard` の `呼ぶ先に聞けない` の行を読み、聞く先の設定を直す。artifact-shelf・pagetray の container に届かない時は、**自分の判断で作り直さない**（止めるのは「TPM に相談」の手続き。依頼書にあるか、【ask-tpm】で答えを得てから、運用のページの「起こす」のとおりに作り直す）。castlist の版が、callboard の `CHANGELOG.md` の「呼ぶ先の要る版」より古くないことも見る。出力を結果のページに載せる。
-- castlist の container には触らない（castlist を起こす・止めるのは Product Manager だけ）。callboard の聞く先に castlist の名を書くだけ。
+- castlist の container の手は打たない（castlist を起こす・止めるのは Product Manager だけ。版を上げるのは下の「セッションの台帳（castlist）の版上げ」の命令だけ）。callboard の聞く先に castlist の名を書くだけ。
 
 ### 使用量を見る画面（hexascope）
 
@@ -87,7 +87,14 @@ roster infra list
 - image は hexascope の release の物を使い、自分では作らない。版は roster の repo の `.hexascope-version`。
 - 手順（起こす・確かめる・止める・版を上げる・戻す）は、docs-site の運用のページ（`docs-site/src/content/docs/operations.md` の「使用量を見る画面」）と、そこが指す hexascope の docs（https://uraitakahito.github.io/hexascope/run.html の「動かす」）。命令は `roster infra run hexascope -- <命令>` で打つ。止める・作り直すは「TPM に相談」の手続き。
 - 起こした後・版を上げた後は、hexascope の docs の「確かめる」を 1 から 6 まで流す（`/healthz` の `version` が起こした版で `web` が `built` か・`lsof` で `127.0.0.1:8804` だけに開いているか・入口・`container logs hexascope` の頭の行）。聞く先は castlist の container の名（`HEXASCOPE_CASTLIST_URL=http://castlist.box:8080`。必ず要る）。用語集の link の先は host の口（`HEXASCOPE_CASTLIST_GLOSSARY_URL=http://127.0.0.1:8808`。hexascope 0.19.0 から。開くのは見る人のブラウザ）。値からの link の型は `HEXASCOPE_CASTLIST_LINKS`（hexascope 0.26.0 から。値は JSON で、運用の docs の起こす行のとおり `'…'` で囲んで写す。課題の値から callboard の課題の筋への link。行き先は host の口）。外のデータソースは、8804 では、castlist を 4.0.0 に替えた直後から（それまでは 3.3 の `castlist-cache=…/api/frames/cache-gaps` のまま。替える順は運用の docs の「使用量を見る画面（hexascope）」）request-intervals・tool-use を書く（`HEXASCOPE_SOURCES`・`HEXASCOPE_SOURCE_HOSTS`・`HEXASCOPE_SOURCE_ALIASES=castlist-cache=request-intervals`。値は運用の docs の「使用量を見る画面（hexascope）」の表のとおり写す。`HEXASCOPE_SOURCE_ALIASES` は hexascope 0.29.0 から。castlist 4.0.0 の道に合わせた名）。頭の行は `hexascope <版> listen=… castlist=… agent_docs=… castlist_glossary=http://127.0.0.1:8808 castlist_links=key sources=request-intervals(host=127.0.0.1),tool-use(host=127.0.0.1)` で終わる（hexascope 0.27.0 から。0.26.0 は `sources=-`。0.19.0〜0.25.0 は `castlist_links=` が無い。0.17.0 から four-keys を読まない。`HEXASCOPE_FOUR_KEYS_URL`・`HEXASCOPE_CALLBOARD_LINK_URL` は書かない）。castlist の版が 2.5.0 より古くないことも見る（hexascope 0.22.0 から。0.14.0〜0.21.0 は、額の内訳の有る castlist 2.3.0 から）。出力を結果のページに載せる。
-- castlist の container には触らない（castlist を起こす・止めるのは Product Manager だけ）。hexascope の聞く先に castlist の名を書くだけ。
+- castlist の container の手は打たない（castlist を起こす・止めるのは Product Manager だけ。版を上げるのは下の「セッションの台帳（castlist）の版上げ」の命令だけ）。hexascope の聞く先に castlist の名を書くだけ。
+
+### セッションの台帳（castlist）の版上げ
+
+- castlist の版を上げるのは、このメンバーが `roster castlist upgrade` で打つ時だけ（環境 `castlist-upgrade`。手続きは「TPM に相談」で、依頼書か【ask-tpm】の答えを得てから）。container の命令を手で打たない（起こす・止める・volume は「PM だけ」で、guard が止める）。手順は docs-site の運用のページ（`docs-site/src/content/docs/operations.md` の「セッションの台帳」の節の「castlist の版を上げる」）。
+- 必ず `roster castlist upgrade --dry-run` から打つ（写しを取り、写しで新しい版を試すまで。本物には触らない）。どの打ち方も Bash の `run_in_background` で起こして手を止め、終了コードで結果を見る（数分かかる。前で打つと道具の時間切れの 2 分で殺され、入れ替えの途中で止まりうる）。出力は pipe で切らない。0 なら `roster castlist upgrade`。20（移行がある）なら、出た番号と承認の 1 行を【done】か【ask-tpm】で TPM メンバーに返して待つ。TPM メンバーが Product Manager の承認を `castlist-migrate` に書いたら、`roster castlist upgrade --migrate`。
+- 終了コードごとの次の手: 0 = 済み（出力の「上げた」「名」の行を結果に載せる）・1 = 出た訳を TPM メンバーに返す（何も触っていない）・10 = 戻した。訳を返す・11 = 戻せない。出た写しの path を添えて、Product Manager のリストアを TPM メンバーに頼み、起きたと知らされたら `roster castlist upgrade --clear`・12 = 名が引けない。新しい版は動いている。運用のページを見て TPM メンバーに返す・20 = 上の承認の道。
+- 写し（`$HOME/castlist-backup-<時刻>.db`）は消さない（11 の時のリストアと、後の調べに使う）。
 
 ## 2. 終わり
 
