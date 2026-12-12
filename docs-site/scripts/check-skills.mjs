@@ -60,6 +60,11 @@
 //     （astro.config.ts の site ＋ base ＋ /agents/）でない・要約が
 //     AGENT_SUMMARY_MAX 字を超える・skill セットの agent type の定義の名、BUILTIN_AGENTS、AGENT_DOCS_EXTRA のどれかが
 //     JSON に無い（agent type の定義を足した時と、Claude Code の版上げで組み込みが増えた時の書き足し忘れ。画面は「docs に解説なし」になる）
+//
+// skill の fork の決まり（12〜15 の続き）:
+//
+// 23. context: fork の skill が agent を書かない・agent が general-purpose（どちらも subagent が親の model（メンバーなら Opus）と
+//     すべての道具で動き、読むだけの手順に重い model を使い、guard でも絞れない。AI-76）
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
@@ -155,7 +160,11 @@ const AGENT_FIELDS = new Set([
 // 「All tools except …」から写した。版が上がると組み込みの並べが増えうるので、版上げの時に見直す
 const READ_ONLY_AGENTS = new Set(["Explore", "audit-reader"]);
 // 21. file を手で書かせない subagent（tools の欄で道具を絞る）と、渡さない道具
-const WRITE_FREE_AGENTS = new Set(["figure-fixer", "ship-reader"]);
+const WRITE_FREE_AGENTS = new Set([
+  "figure-fixer",
+  "ship-reader",
+  "dependabot-scanner",
+]);
 const WRITE_TOOLS = ["Write", "Edit", "NotebookEdit"];
 export const READ_ONLY_DENIED = [
   "Agent",
@@ -421,6 +430,10 @@ export function checkSkill(file, text) {
     if (fm.background !== false)
       errors.push(
         `${file}: context: fork の skill は background: false を書く（既定は裏で動き、呼んだメンバーが結果を待たずに進む）`,
+      );
+    if (fm.agent === undefined || fm.agent === "general-purpose")
+      errors.push(
+        `${file}: context: fork の skill は agent に general-purpose でない agent type を書く（書かないか general-purpose だと、subagent が親の model とすべての道具で動く。model と道具を絞った定義を .claude/agents/ に置く）`,
       );
     const denied = [
       ...new Set(tpmCommands(body).filter((c) => !FORK_COMMANDS.includes(c))),

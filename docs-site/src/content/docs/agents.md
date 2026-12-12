@@ -80,6 +80,13 @@ roster の文書の図を、写しを見て位置だけ直す subagent。
 - skill `ship-read` だけが使う（Haiku。`skill-sets/core/.claude/agents/ship-reader.md`）。`roster ship` が 10・11 で終わった時に、メンバーが呼ぶ。
 - 読むだけ。流し直し・merge・知らせはメンバーがする（guard が、読む命令 1 つだけに絞る）。
 
+## dependabot-scanner
+
+Dependabot の PR を読んで、判定の表を返す subagent。
+
+- skill `dependabot-scan` だけが使う（Haiku。`skill-sets/dependabot/.claude/agents/dependabot-scanner.md`）。TPM メンバーの `/dependabot-triage` が呼ぶ。
+- 読むだけ。PR に書き込まず、誰も起こさない（guard が、`gh search prs`・`gh pr checks`・`release-age.ts` の 1 つだけに絞る）。
+
 ## audit-reader
 
 監査の証拠を読むだけの subagent。skill `audit-evidence` だけが使う。
