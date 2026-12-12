@@ -7,11 +7,7 @@ description: main（メンバーの主の会話）と subagent の agent type �
 
 使用量の行（castlist の `agent`）と、それを出す画面（hexascope の「agent type」）に出る名の意味。名は Claude Code が subagent の写しの隣の `*.meta.json` に書いた `agentType`（無ければ `name`。どちらも無いか読めなければ `agent`）で、roster の使用量の取り込み（[メンバーのあいだの決まり](/protocol/#トークンの使用量)）がそのまま castlist に送る（subagent でない回は送らず、画面は `main` と出す）。
 
-この頁は、画面が読む物でもある。build の時に、この頁の隣に `agents.json`（`https://uraitakahito.github.io/roster/agents.json`。名・この頁の節の URL・要約）を出し、hexascope はそれを読んで、点の吹き出しと右の盤に要約と、この頁への link を出す。書き方の決まり:
-
-- 種類ごとに、名だけの見出し（深さ 2）を立てる。見出しの字は名と同じにし、ほかの字を足さない（足すと節の URL が変わり、画面の link が外れる）。
-- 見出しの直後の平の段落（箇条・表・code・aside でない）が要約。60 字まで（画面の吹き出しの 1 行に収める）。詳しい説明は、その後の段落か箇条に書く。
-- agent type の定義（skill セットの `.claude/agents/`）を足した時と、Claude Code の版上げで組み込みの agent type が増えた時は、ここに節を足す（足し忘れは `check-skills.mjs` が止める）。
+この頁は、画面が読む物でもある。build の時に、この頁の隣に `agents.json`（`https://uraitakahito.github.io/roster/agents.json`。名・この頁の節の URL・要約）を出し、hexascope はそれを読んで、点の吹き出しと右の盤に要約と、この頁への link を出す。
 
 新しく足した種類は、動いているメンバーが定義を読み直すまで使えない。その間に、その種類を指す fork の skill を呼ぶと、Claude Code は知らせずに `general-purpose`（親の model）で動かし、この頁の名も `general-purpose` で出る。roster の guard は、その subagent の初めの shell の命令を止めて、メンバーへ知らせる（台帳 #956。[skill の頁](/skill/)）。
 
