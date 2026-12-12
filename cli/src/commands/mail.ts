@@ -5,7 +5,7 @@ import { readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Context } from '../context.ts';
 import { sendsMessage, type Verdict } from '../guard.ts';
-import { allClaims, claimNamed, claudePid, deliveredKey, deliveredLines, effective, ENDED_FILE, endedLines, recipientName, removeClaim as dropClaim, type EndedHow, type EndedLine, guardedKeys, markGuarded, gateFile, lineCount, ownName, readClaim, recordDelivered, removeClaim, stopWaiter, waiterFile, writeClaim, type DeliveredWhen, type GateMark, type WaiterMark } from '../mail.ts';
+import { allClaims, claimNamed, claudePid, deliveredKey, deliveredLines, effective, ENDED_FILE, endedLines, recipientName, removeClaim as dropClaim, type EndedHow, type EndedLine, guardedKeys, markGuarded, gateFile, lineCount, markEnded, noticedFile, ownName, readClaim, recordDelivered, removeClaim, stopWaiter, waiterFile, writeClaim, type DeliveredWhen, type GateMark, type WaiterMark } from '../mail.ts';
 import { MAILROOM_LIMITS, type Beacon, type Mailroom, type Recipient, type Stored, type TakeLimit, type Taken } from '../mailroom/types.ts';
 import { allRoles, requireTpmSide, type RoleRecord } from '../roster.ts';
 import { envOf } from '../env.ts';
@@ -71,7 +71,8 @@ export function mailRelease(ctx: Context, stdin: string): void {
   const claim = readClaim(ctx, name);
   if (claim !== undefined && input.session_id !== undefined && claim.session !== undefined && claim.session !== input.session_id) return;
   removeClaim(ctx, name);
-  if (stopWaiter(ctx, name)) ctx.state.remove(waiterFile(name));
+  stopWaiter(ctx, name);
+  ctx.state.remove(waiterFile(name));
 }
 
 // ---- 渡す ----
@@ -280,54 +281,54 @@ export async function mailWait(ctx: Context, stdin: string, signal: AbortSignal)
   if (claim === undefined || signal.aborted) return QUIET;
   const own = claim;
   stopWaiter(ctx, name);
-  const self: WaiterMark = { pid: ctx.procs.self, started: ctx.procs.startedAt(ctx.procs.self) ?? '' };
+  const self: WaiterMark = { pid: ctx.procs.self, started: ctx.procs.startedAt(ctx.procs.self) ?? '', transcript: input.transcript_path };
   ctx.state.write(waiterFile(name), self);
-  const mine = (): boolean => ctx.state.read<WaiterMark>(waiterFile(name))?.pid === self.pid;
-  const leaving = (): boolean => signal.aborted || !effective(ctx, own) || !mine();
+  const leaving = (): boolean => signal.aborted || !effective(ctx, own) || ctx.state.read<WaiterMark>(waiterFile(name))?.pid !== self.pid;
   // 待ち直す時刻（hook の timeout の前）。sh から替わった時は、sh の始めから数える。限りで止めたら、もう待ち直さない。
   const limit = rewaitLimit(ctx, name);
   const since = waitSince(ctx);
   let rewaitAt: number | undefined = since + limit.seconds * 1000;
   let backoff = BACKOFF_MIN_MS;
-  try {
-    for (;;) {
-      if (leaving()) return QUIET;
-      let room: Mailroom;
-      let taken: Taken[] | undefined;
-      try {
-        room = await ctx.mailroom();
-        taken = await pulled(ctx, room, room.wait(name, TOP, WAIT_MS), leaving, signal);
-      }
-      catch {
-        // 配りの口が応えない: 繋ぎを閉じて（次の問いで繋ぎ直す）、間を空けて試し直す。
-        await ctx.mailroom().then(r => r.close()).catch(() => undefined);
-        await pause(ctx, backoff, signal);
-        backoff = Math.min(backoff * 2, BACKOFF_MAX_MS);
-        continue;
-      }
-      backoff = BACKOFF_MIN_MS;
-      if (taken === undefined) return QUIET;
-      if (taken.length === 0) {
-        // 何も来ないまま限りを過ぎた: 待ち直す（先に箱を見た後なので、来ていた物は先に渡っている）。
-        if (rewaitAt !== undefined && ctx.now().getTime() >= rewaitAt && !leaving()) {
-          const text = rewaitDue(ctx, name, self, input, since, limit);
-          if (text !== undefined) return { code: 2, stderr: text };
-          rewaitAt = undefined;
-        }
-        await pause(ctx, IDLE_MS, signal);
-        continue;
-      }
-      // 取った所で止められていたら、渡さずに返す（T4。次の hook が取り直す）。
-      if (leaving()) {
-        await room.giveBack(taken).catch(() => undefined);
-        return QUIET;
-      }
-      const batch = await batchOf(ctx, room, name, WAKE_HEAD, taken);
-      return { code: 2, stderr: await handOver(ctx, room, name, 'wake', WAKE_HEAD, batch, input) };
+  // 印は、どう終わっても消さない（止められても。残った印は切れた待つ者で、送る命令が見分ける。消すのは mailPrompt・settleWaiter・mailRelease・clearMember）。
+  for (;;) {
+    if (leaving()) return QUIET;
+    let room: Mailroom;
+    let taken: Taken[] | undefined;
+    try {
+      room = await ctx.mailroom();
+      taken = await pulled(ctx, room, room.wait(name, TOP, WAIT_MS), leaving, signal);
     }
-  }
-  finally {
-    if (mine()) ctx.state.remove(waiterFile(name));
+    catch {
+      // 配りの口が応えない: 繋ぎを閉じて（次の問いで繋ぎ直す）、間を空けて試し直す。
+      await ctx.mailroom().then(r => r.close()).catch(() => undefined);
+      await pause(ctx, backoff, signal);
+      backoff = Math.min(backoff * 2, BACKOFF_MAX_MS);
+      continue;
+    }
+    backoff = BACKOFF_MIN_MS;
+    if (taken === undefined) return QUIET;
+    if (taken.length === 0) {
+      // 何も来ないまま限りを過ぎた: 待ち直す（先に箱を見た後なので、来ていた物は先に渡っている）。
+      if (rewaitAt !== undefined && ctx.now().getTime() >= rewaitAt && !leaving()) {
+        const text = rewaitDue(ctx, name, self, input, since, limit);
+        if (text !== undefined) {
+          markEnded(ctx, name, self.pid);
+          return { code: 2, stderr: text };
+        }
+        rewaitAt = undefined;
+      }
+      await pause(ctx, IDLE_MS, signal);
+      continue;
+    }
+    // 取った所で止められていたら、渡さずに返す（T4。次の hook が取り直す）。
+    if (leaving()) {
+      await room.giveBack(taken).catch(() => undefined);
+      return QUIET;
+    }
+    const batch = await batchOf(ctx, room, name, WAKE_HEAD, taken);
+    const text = await handOver(ctx, room, name, 'wake', WAKE_HEAD, batch, input);
+    markEnded(ctx, name, self.pid);
+    return { code: 2, stderr: text };
   }
 }
 
@@ -406,7 +407,7 @@ export async function mailArm(ctx: Context, stdin: string, waiter: number): Prom
   }
   if (beacon === undefined) return { code: WAIT_STEP.heavy };
   stopWaiter(ctx, name);
-  ctx.state.write(waiterFile(name), { pid: waiter, started } satisfies WaiterMark);
+  ctx.state.write(waiterFile(name), { pid: waiter, started, transcript: input.transcript_path } satisfies WaiterMark);
   return { code: WAIT_STEP.armed, stdout: [claim.pid, join(ctx.state.dir, waiterFile(name)), beacon.url, beacon.subject, rewaitLimit(ctx, name).seconds].join('\t') };
 }
 
@@ -443,7 +444,9 @@ export async function mailCheck(ctx: Context, stdin: string, waiter: number): Pr
     return { code: WAIT_STEP.quit };
   }
   const batch = await batchOf(ctx, room, name, WAKE_HEAD, taken);
-  return { code: WAIT_STEP.woke, stderr: await handOver(ctx, room, name, 'wake', WAKE_HEAD, batch, input) };
+  const text = await handOver(ctx, room, name, 'wake', WAKE_HEAD, batch, input);
+  markEnded(ctx, name, waiter);
+  return { code: WAIT_STEP.woke, stderr: text };
 }
 
 // ---- 待ち直す（Claude Code の hook の timeout の前に） ----
@@ -573,7 +576,9 @@ export async function mailRewait(ctx: Context, stdin: string, waiter: number, si
   const now = ctx.now().getTime();
   const from = Number.isFinite(since) && since > 0 && since * 1000 <= now ? since * 1000 : now;
   const text = rewaitDue(ctx, name, mark, hookInput(stdin), from, rewaitLimit(ctx, name));
-  return text === undefined ? { code: WAIT_STEP.armed } : { code: WAIT_STEP.woke, stderr: text };
+  if (text === undefined) return { code: WAIT_STEP.armed };
+  markEnded(ctx, name, waiter);
+  return { code: WAIT_STEP.woke, stderr: text };
 }
 
 /**
@@ -790,7 +795,9 @@ export async function clearMember(ctx: Context, role: RoleRecord): Promise<strin
     const lines = left.map(m => ended(ctx, known, 'closed', m)).filter(l => l !== undefined);
     dropClaim(ctx, name);
     ctx.state.remove(gateFile(name));
-    if (stopWaiter(ctx, name)) ctx.state.remove(waiterFile(name));
+    stopWaiter(ctx, name);
+    ctx.state.remove(waiterFile(name));
+    ctx.state.remove(noticedFile(name));
     return lines;
   }
   catch (e) {

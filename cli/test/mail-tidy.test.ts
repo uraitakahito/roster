@@ -7,7 +7,7 @@ import { messageRecordsSettled } from '../src/commands/message-record.ts';
 import { askTpm, dismiss, notify, reportDone, TPM_PARTY, type Sent } from '../src/commands/messages.ts';
 import { hello, inboxNow } from '../src/commands/role-side.ts';
 import { assign, close } from '../src/commands/tpm-side.ts';
-import { deliveredLines, endedLines, readClaim } from '../src/mail.ts';
+import { deliveredLines, endedLines, noticedFile, readClaim, waiterFile } from '../src/mail.ts';
 import { MemoryMailroom } from '../src/mailroom/memory.ts';
 import { MAILROOM_LIMITS } from '../src/mailroom/types.ts';
 import { BRIEF } from './helpers.ts';
@@ -118,6 +118,9 @@ describe('メンバーを閉じる時・名簿に無い取り口（N1）', () =>
     await (await w.se.mailroom()).counts('t-x7k2');
     expect(w.office.consumers.has('t-x7k2')).toBe(true);
     w.tpm.state.write(rewaitCountFile('t-x7k2'), 3);
+    // 切れた待つ者が残した印（pid が居ない）と、知らせた印。
+    w.tpm.state.write(waiterFile('t-x7k2'), { pid: 900, started: 'started-900', transcript: '/t.jsonl' });
+    w.tpm.state.write(noticedFile('t-x7k2'), { pid: 900, started: 'started-900', at: '2026-11-20T11:00:00.000Z', n: 1 });
     const out = await close(w.tpm, 't-x7k2');
     expect(out.filter(l => l.startsWith('期限切れ'))).toEqual([`期限切れ（メンバーを閉じた）: 【notify】Technical Program Manager → t-x7k2（2026-11-20T12:00:00.000Z に送った。id ${id}。届かないまま、受け手の取り口を片付けた。要る中身なら、送り直す）`]);
     expect(w.office.work).toEqual([]);
@@ -126,6 +129,8 @@ describe('メンバーを閉じる時・名簿に無い取り口（N1）', () =>
     expect(endedLines(w.tpm).map(l => [l.id, l.how])).toEqual([[id, 'closed']]);
     // 待ち直しの数えも消える（t-569v review-3 の指摘 1）。
     expect(w.tpm.state.read(rewaitCountFile('t-x7k2'))).toBeUndefined();
+    expect(w.tpm.state.read(waiterFile('t-x7k2'))).toBeUndefined();
+    expect(w.tpm.state.read(noticedFile('t-x7k2'))).toBeUndefined();
     await messageRecordsSettled();
     expect(stateOf(w, id)).toEqual(['expired', 'closed']);
   });

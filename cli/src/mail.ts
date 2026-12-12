@@ -2,8 +2,8 @@
 // 受け手の名・「渡す hook を持つ」の名乗り・process の見方・送る前の検査の印・渡した記録・届かずに終わった記録。
 // どれも状態の folder の file で、配りの口（mailroom/）には聞かない（聞く物は commands/mail.ts と commands/messages.ts）。
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
-import { basename } from 'node:path';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { basename, join } from 'node:path';
 import type { Context } from './context.ts';
 import type { Recipient } from './mailroom/types.ts';
 import { selfParty, TPM_PARTY, type Party } from './party.ts';
@@ -213,14 +213,28 @@ export function markPassed(ctx: Context, name: Recipient, ids: string[]): void {
 
 // ---- 待つ命令の印 ----
 
-/** 待つ命令の印（`mail/waiters/<受け手の名>.jsonc`）。待つ者を、session につき 1 つに保つ。 */
+/**
+ * 待つ命令の印（`mail/waiters/<受け手の名>.jsonc`）。待つ者を、session につき 1 つに保つ。
+ * 待つ者は、どう終わっても自分の印を消さない（消すのは、人の入力の hook・道具を使う時の settleWaiter・名乗りを外す hook・メンバーを閉じる時）。
+ * だから、pid が居ない印が残っていて、会話の記録も動いていなければ、手を止めたのに起こす者が居ない（切れた。{@link goneWaiter}）。
+ */
 export interface WaiterMark {
   pid: number
   started: string
+  /** 構えた時の hook の入力の transcript_path（会話の記録）。前の版の印には無い（無い印は、切れたかを見分けない）。 */
+  transcript?: string
+  /** 待つ者が自分から終わった時刻（渡した・待ち直した。exit 2 の道）。止める合図で終わった時は書かない。 */
+  ended?: string
 }
 
 /** 待つ命令の印の file。 */
 export const waiterFile = (name: Recipient): string => `mail/waiters/${name}.jsonc`;
+
+/** 待つ者が自分から終わる時（exit 2 の道）に、印がまだ waiter の物なら、終わった時刻を書く（起こした直後の数秒を、切れたと見ないため）。 */
+export function markEnded(ctx: Context, name: Recipient, waiter: number): void {
+  const mark = ctx.state.read<WaiterMark>(waiterFile(name));
+  if (mark?.pid === waiter) ctx.state.write(waiterFile(name), { ...mark, ended: ctx.now().toISOString() });
+}
 
 /** 動いている待つ命令（印の pid が居て、始まった時刻が合い、自分でない）を止める。止めたか。印は消さない（呼ぶ側が書き替えるか消す）。 */
 export function stopWaiter(ctx: Context, name: Recipient): boolean {
@@ -229,6 +243,82 @@ export function stopWaiter(ctx: Context, name: Recipient): boolean {
   ctx.procs.stop(mark.pid);
   return true;
 }
+
+// ---- 切れた待つ者 ----
+
+/** 会話の記録が、この長さより長く書かれていなければ、手を止めているとみなす（ミリ秒。10 分）。 */
+export const WAITER_IDLE_MS = 600_000;
+/** 切れたと見た後に、印を読み直すまで待つ長さ（ミリ秒。Stop の hook が新しい待つ者を立てる途中の空きで知らせないため）。 */
+export const WAITER_RECHECK_MS = 2000;
+
+/** 切れた待つ者: 残った印と、メンバーが最後に動いた時刻（会話の記録の新しさと ended の新しい方）。 */
+export interface GoneWaiter {
+  mark: WaiterMark
+  since: Date
+}
+
+/**
+ * 会話の記録がいちばん新しく書かれた時刻（ミリ秒）。親の file と、同じ名の folder の subagents/*.jsonl（前で動く subagent の記録）の mtime で見る。
+ * 親の file が読めなければ undefined。
+ */
+function newestWrite(transcript: string): number | undefined {
+  let newest: number;
+  try {
+    newest = statSync(transcript).mtimeMs;
+  }
+  catch {
+    return undefined;
+  }
+  const dir = join(transcript.replace(/\.jsonl$/u, ''), 'subagents');
+  try {
+    for (const f of readdirSync(dir)) {
+      if (!f.endsWith('.jsonl')) continue;
+      try {
+        newest = Math.max(newest, statSync(join(dir, f)).mtimeMs);
+      }
+      catch {
+        // 消えた file は飛ばす。
+      }
+    }
+  }
+  catch {
+    // subagent の folder が無い。
+  }
+  return newest;
+}
+
+/**
+ * 受け手の待つ者が切れていれば、その印と最後に動いた時刻を返す。切れたとみなすのは、みな当たる時だけ:
+ * 名乗りが効いている（Claude Code が居る）・印が在って transcript を持つ・印の pid が居ない・会話の記録と ended の新しい方が WAITER_IDLE_MS より前・
+ * WAITER_RECHECK_MS 待って読み直しても同じ印（pid と始まり）で pid が居ない。名乗りが無い・前の形の印・記録が読めない時は、見分けずに undefined。
+ */
+export async function goneWaiter(ctx: Context, name: Recipient): Promise<GoneWaiter | undefined> {
+  if (claimNamed(ctx, name) === undefined) return undefined;
+  const mark = ctx.state.read<WaiterMark>(waiterFile(name));
+  const alive = (m: WaiterMark): boolean => ctx.procs.startedAt(m.pid) === m.started;
+  if (mark?.transcript === undefined || alive(mark)) return undefined;
+  const written = newestWrite(mark.transcript);
+  if (written === undefined) return undefined;
+  const ended = mark.ended === undefined ? Number.NaN : Date.parse(mark.ended);
+  const last = Number.isNaN(ended) ? written : Math.max(written, ended);
+  if (ctx.now().getTime() - last <= WAITER_IDLE_MS) return undefined;
+  await ctx.sleep(WAITER_RECHECK_MS);
+  const again = ctx.state.read<WaiterMark>(waiterFile(name));
+  if (again?.pid !== mark.pid || again.started !== mark.started || alive(again)) return undefined;
+  return { mark, since: new Date(last) };
+}
+
+/** 切れた待つ者を知らせた印（`mail/waiters/<受け手の名>.noticed.jsonc`）。同じ印の切れは、台帳と【incident】を 1 度だけにする。 */
+export interface NoticedMark {
+  pid: number
+  started: string
+  at: string
+  /** 書いた台帳の番号。 */
+  n: number
+}
+
+/** 知らせた印の file（受け手の名に `.` は出ない（recipientName が `_2e` にする）ので、待つ者の印の file と重ならない）。 */
+export const noticedFile = (name: Recipient): string => `mail/waiters/${name}.noticed.jsonc`;
 
 // ---- 渡した記録 ----
 

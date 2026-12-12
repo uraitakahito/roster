@@ -74,10 +74,10 @@ hush() {
 mine() {
   [ -n "$mark" ] && grep -Eq "\"pid\": *$$([^0-9]|\$)" "$mark" 2>/dev/null
 }
-# 終わる: 聞く process を止め、印が自分のままなら消す（次の待つ命令が書き替えた印には触らない）。
+# 終わる: 聞く process を止める。印は、どう終わっても消さない（止める合図でも。残った印は切れた待つ者で、送る命令が見分ける。
+# 消すのは、人の入力の時の hook・roster guard・session の終わり・メンバーを閉じる命令）。
 leave() {
   hush
-  if mine; then rm -f "$mark"; fi
   if [ -n "$said" ]; then rm -f "$said"; fi
   exit "$1"
 }
