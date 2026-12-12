@@ -325,10 +325,20 @@ export ROSTER_EFFORT=medium
 castlist 5.1.0 から、castlist は使用量・出来事・仕事の表を、列の説明の付いた frame（`GET /api/frames/usage`）で返す。frame に書く link の先は、castlist の環境変数で決まる（castlist の docs の「[動かす](https://uraitakahito.github.io/castlist/run.html)」）。roster は、その値を project の設定に持ち、castlist を作る 1 行に `-e` で渡す（HEXASCOPE-9）。
 
 ```jsonc
-"castlist-frame": {
-  "glossary-url": "http://127.0.0.1:8808",
-  "links": { "key": [{ "url": "http://127.0.0.1:8803/messages/tasks/{key}", "label": { "ja": "メッセージの記録", "en": "Messages" } }] },
-  "agent-docs-url": "https://uraitakahito.github.io/roster/agents.json"
+{
+  "castlist": "http://127.0.0.1:8802",
+  "castlist-frame": {
+    "glossary-url": "http://127.0.0.1:8808",
+    "links": {
+      "key": [
+        {
+          "url": "http://127.0.0.1:8803/messages/tasks/{key}",
+          "label": { "ja": "メッセージの記録", "en": "Messages" },
+        },
+      ],
+    },
+    "agent-docs-url": "https://uraitakahito.github.io/roster/agents.json",
+  },
 }
 ```
 
