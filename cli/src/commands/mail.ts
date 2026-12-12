@@ -24,6 +24,8 @@ export interface HookInput {
   hook_event_name?: string
   /** 道具の hook にだけ在る: 道具の呼び出しの id（`toolu_…`）。 */
   tool_use_id?: string
+  /** 人の入力の hook（UserPromptSubmit）にだけ在る: 入力の字。待つ者が起こした字（asyncRewake）でも、この hook が動く。 */
+  prompt?: string
 }
 
 /** hook の入力を読む。JSON として読めなければ、欄の無い入力として扱う（hook は止めない）。 */
@@ -203,8 +205,9 @@ export async function mailPrompt(ctx: Context, stdin: string): Promise<string | 
   if (name === undefined) return undefined;
   stopWaiter(ctx, name);
   ctx.state.remove(waiterFile(name));
-  // 人が入力した: 続けて空いた待ち直しの数えを消す。
-  ctx.state.remove(rewaitCountFile(name));
+  // 人が入力した: 続けて空いた待ち直しの数えを消す。待ち直しの字で起こした時も、Claude Code はこの hook を動かすので、その時は消さない
+  // （消すと数えが毎回 1 に戻り、REWAIT_MAX で止まらない。t-569v の merge の後の確かめで見つけた）。
+  if (!(input.prompt ?? '').includes(REWAIT_SIGN)) ctx.state.remove(rewaitCountFile(name));
   if (claimNamed(ctx, name) === undefined) return undefined;
   const room = await ctx.mailroom();
   const head = ['roster: 人の入力の前に届いていたメッセージです（メッセージキューから渡した）。人の入力と合わせて扱ってください。'];
@@ -458,6 +461,11 @@ export const REWAIT_SECONDS_MAX = 85_000;
 /** 限りを替える file の秒の下限と、読む古さの限り（消し忘れた file で、数分ごとに文脈を読み直す出費にならないため）。 */
 const REWAIT_FILE_MIN_SECONDS = 60;
 const REWAIT_FILE_MAX_AGE_MS = 86_400_000;
+/**
+ * 待ち直しの字の印（人の入力の hook が、待ち直しで起きたのを見分ける。字を変える時は試験も合わせる）。
+ * 不等号・アンパサンド・引用符（`<`・`>`・`&`・`"`・`'`）を入れない（Claude Code が hook に渡す時に包み、これらの字を替えるので、本物では合わなくなる。試験では気づけない）。
+ */
+export const REWAIT_SIGN = '待ち直します（メッセージではありません。届いた物はありません）';
 /** 待ち直しの記録の file（届いた記録とは分ける。メッセージではないため）。 */
 export const REWAIT_FILE = 'mail-rewait.jsonl';
 /** 名ごとに限りを替える file（試し用。秒の数を 1 つ書く）。 */
@@ -546,7 +554,7 @@ function rewaitDue(ctx: Context, name: Recipient, mark: WaiterMark, input: HookI
   ctx.state.write(rewaitCountFile(name), done + 1);
   ctx.state.append(REWAIT_FILE, line('rewait', done + 1));
   return [
-    `roster: 待つ命令が ${spanOf(limit.seconds)}続いたので、待ち直します（メッセージではありません。届いた物はありません）。`,
+    `roster: 待つ命令が ${spanOf(limit.seconds)}続いたので、${REWAIT_SIGN}。`,
     '道具を使わず、命令も打たず、「待ち直します」とだけ返して手を止めてください。',
   ].join('\n');
 }
