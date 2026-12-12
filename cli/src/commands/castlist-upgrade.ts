@@ -28,8 +28,9 @@ import { inspectContainer, inspectImage } from './setup.ts';
 /** 終了コード。 */
 export const UPGRADE_EXIT = { done: 0, refused: 1, rolledBack: 10, stuck: 11, dns: 12, needsApproval: 20 } as const;
 
-/** 版上げを打つ環境（TPM に相談）と、移行を通す環境（PM の承認）。 */
+/** 版上げを打つ環境（TPM に相談）。 */
 export const UPGRADE_ENV = 'castlist-upgrade';
+/** 移行を通す環境（PM の承認。note に版と増えた移行の番号がみな要る）。 */
 export const MIGRATE_ENV = 'castlist-migrate';
 
 /** 写しで試す container の名。 */
@@ -44,10 +45,13 @@ const DNS_TRIES = 90;
 
 /** 外への HTTP と空いた口（試験では偽物を入れる）。 */
 export interface UpgradeDeps {
+  /** GET して状態と本文（`/api/backup` の sqlite の file も）を返す。届かなければ状態 0。 */
   get: (url: string, timeoutMs: number) => Promise<{ status: number, body: Buffer }>
+  /** 試しの container に渡す、host の空いた口。 */
   freePort: () => Promise<number>
 }
 
+/** 本物の HTTP（fetch）と、口 0 で開いて閉じた口。 */
 export const realDeps: UpgradeDeps = {
   get: async (url, timeoutMs) => {
     try {
@@ -69,6 +73,7 @@ export const realDeps: UpgradeDeps = {
   }),
 };
 
+/** 命令の結果: 出す行と終了コード（`UPGRADE_EXIT`）。 */
 export interface UpgradeResult {
   lines: string[]
   status: number

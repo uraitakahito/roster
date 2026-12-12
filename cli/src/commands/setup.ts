@@ -177,6 +177,7 @@ export function stoppedNote(ctx: Pick<Context, 'state'>, name: string): string |
 const exec = (ctx: Pick<Context, 'exec'>, args: string[]) => ctx.exec('container', args);
 const notFound = (stderr: string): boolean => /not found/i.test(stderr);
 
+/** container・volume・名を読んだ結果: 在った（値）・無い・読めない（訳）。 */
 export type Probe<T> = { kind: 'ok', value: T } | { kind: 'missing' } | { kind: 'unreadable', why: string };
 
 /** container を見る（読むだけ）。 */
