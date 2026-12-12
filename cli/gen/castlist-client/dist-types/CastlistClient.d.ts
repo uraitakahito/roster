@@ -13,6 +13,7 @@ import type { GetSessionLineageCommandInput, GetSessionLineageCommandOutput } fr
 import type { GetSessionSettingAtCommandInput, GetSessionSettingAtCommandOutput } from "./commands/GetSessionSettingAtCommand";
 import type { GetTimelineCommandInput, GetTimelineCommandOutput } from "./commands/GetTimelineCommand";
 import type { GetToolUseFrameCommandInput, GetToolUseFrameCommandOutput } from "./commands/GetToolUseFrameCommand";
+import type { GetUsageFrameCommandInput, GetUsageFrameCommandOutput } from "./commands/GetUsageFrameCommand";
 import type { ListEventsCommandInput, ListEventsCommandOutput } from "./commands/ListEventsCommand";
 import type { ListSessionsCommandInput, ListSessionsCommandOutput } from "./commands/ListSessionsCommand";
 import type { ListSessionSettingsCommandInput, ListSessionSettingsCommandOutput } from "./commands/ListSessionSettingsCommand";
@@ -33,11 +34,11 @@ export { __Client };
 /**
  * @public
  */
-export type ServiceInputTypes = GetGraphCommandInput | GetHealthCommandInput | GetRequestIntervalFrameCommandInput | GetSessionCommandInput | GetSessionLineageCommandInput | GetSessionSettingAtCommandInput | GetTimelineCommandInput | GetToolUseFrameCommandInput | ListEventsCommandInput | ListSessionSettingsCommandInput | ListSessionsCommandInput | ListSettingsCommandInput | ListUsageCommandInput | ListWorkCommandInput | PutEventCommandInput | PutLinkCommandInput | PutRequestIntervalCommandInput | PutSettingCommandInput | PutUsageCommandInput | PutWorkCommandInput | RegisterSessionCommandInput | ResolveSessionsCommandInput;
+export type ServiceInputTypes = GetGraphCommandInput | GetHealthCommandInput | GetRequestIntervalFrameCommandInput | GetSessionCommandInput | GetSessionLineageCommandInput | GetSessionSettingAtCommandInput | GetTimelineCommandInput | GetToolUseFrameCommandInput | GetUsageFrameCommandInput | ListEventsCommandInput | ListSessionSettingsCommandInput | ListSessionsCommandInput | ListSettingsCommandInput | ListUsageCommandInput | ListWorkCommandInput | PutEventCommandInput | PutLinkCommandInput | PutRequestIntervalCommandInput | PutSettingCommandInput | PutUsageCommandInput | PutWorkCommandInput | RegisterSessionCommandInput | ResolveSessionsCommandInput;
 /**
  * @public
  */
-export type ServiceOutputTypes = GetGraphCommandOutput | GetHealthCommandOutput | GetRequestIntervalFrameCommandOutput | GetSessionCommandOutput | GetSessionLineageCommandOutput | GetSessionSettingAtCommandOutput | GetTimelineCommandOutput | GetToolUseFrameCommandOutput | ListEventsCommandOutput | ListSessionSettingsCommandOutput | ListSessionsCommandOutput | ListSettingsCommandOutput | ListUsageCommandOutput | ListWorkCommandOutput | PutEventCommandOutput | PutLinkCommandOutput | PutRequestIntervalCommandOutput | PutSettingCommandOutput | PutUsageCommandOutput | PutWorkCommandOutput | RegisterSessionCommandOutput | ResolveSessionsCommandOutput;
+export type ServiceOutputTypes = GetGraphCommandOutput | GetHealthCommandOutput | GetRequestIntervalFrameCommandOutput | GetSessionCommandOutput | GetSessionLineageCommandOutput | GetSessionSettingAtCommandOutput | GetTimelineCommandOutput | GetToolUseFrameCommandOutput | GetUsageFrameCommandOutput | ListEventsCommandOutput | ListSessionSettingsCommandOutput | ListSessionsCommandOutput | ListSettingsCommandOutput | ListUsageCommandOutput | ListWorkCommandOutput | PutEventCommandOutput | PutLinkCommandOutput | PutRequestIntervalCommandOutput | PutSettingCommandOutput | PutUsageCommandOutput | PutWorkCommandOutput | RegisterSessionCommandOutput | ResolveSessionsCommandOutput;
 /**
  * @public
  */

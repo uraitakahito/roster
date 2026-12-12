@@ -8,6 +8,7 @@ import { type GetSessionLineageCommandInput, type GetSessionLineageCommandOutput
 import { type GetSessionSettingAtCommandInput, type GetSessionSettingAtCommandOutput } from "./commands/GetSessionSettingAtCommand";
 import { type GetTimelineCommandInput, type GetTimelineCommandOutput } from "./commands/GetTimelineCommand";
 import { type GetToolUseFrameCommandInput, type GetToolUseFrameCommandOutput } from "./commands/GetToolUseFrameCommand";
+import { type GetUsageFrameCommandInput, type GetUsageFrameCommandOutput } from "./commands/GetUsageFrameCommand";
 import { type ListEventsCommandInput, type ListEventsCommandOutput } from "./commands/ListEventsCommand";
 import { type ListSessionsCommandInput, type ListSessionsCommandOutput } from "./commands/ListSessionsCommand";
 import { type ListSessionSettingsCommandInput, type ListSessionSettingsCommandOutput } from "./commands/ListSessionSettingsCommand";
@@ -80,6 +81,12 @@ export interface Castlist {
     getToolUseFrame(args: GetToolUseFrameCommandInput, options?: CastlistRequestOptions): Promise<GetToolUseFrameCommandOutput>;
     getToolUseFrame(args: GetToolUseFrameCommandInput, cb: (err: any, data?: GetToolUseFrameCommandOutput) => void): void;
     getToolUseFrame(args: GetToolUseFrameCommandInput, options: CastlistRequestOptions, cb: (err: any, data?: GetToolUseFrameCommandOutput) => void): void;
+    /**
+     * @see {@link GetUsageFrameCommand}
+     */
+    getUsageFrame(args: GetUsageFrameCommandInput, options?: CastlistRequestOptions): Promise<GetUsageFrameCommandOutput>;
+    getUsageFrame(args: GetUsageFrameCommandInput, cb: (err: any, data?: GetUsageFrameCommandOutput) => void): void;
+    getUsageFrame(args: GetUsageFrameCommandInput, options: CastlistRequestOptions, cb: (err: any, data?: GetUsageFrameCommandOutput) => void): void;
     /**
      * @see {@link ListEventsCommand}
      */

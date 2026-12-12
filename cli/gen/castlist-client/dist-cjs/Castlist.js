@@ -12,6 +12,7 @@ const GetSessionLineageCommand_1 = require("./commands/GetSessionLineageCommand"
 const GetSessionSettingAtCommand_1 = require("./commands/GetSessionSettingAtCommand");
 const GetTimelineCommand_1 = require("./commands/GetTimelineCommand");
 const GetToolUseFrameCommand_1 = require("./commands/GetToolUseFrameCommand");
+const GetUsageFrameCommand_1 = require("./commands/GetUsageFrameCommand");
 const ListEventsCommand_1 = require("./commands/ListEventsCommand");
 const ListSessionsCommand_1 = require("./commands/ListSessionsCommand");
 const ListSessionSettingsCommand_1 = require("./commands/ListSessionSettingsCommand");
@@ -40,6 +41,7 @@ const commands = {
     GetSessionSettingAtCommand: GetSessionSettingAtCommand_1.GetSessionSettingAtCommand,
     GetTimelineCommand: GetTimelineCommand_1.GetTimelineCommand,
     GetToolUseFrameCommand: GetToolUseFrameCommand_1.GetToolUseFrameCommand,
+    GetUsageFrameCommand: GetUsageFrameCommand_1.GetUsageFrameCommand,
     ListEventsCommand: ListEventsCommand_1.ListEventsCommand,
     ListSessionsCommand: ListSessionsCommand_1.ListSessionsCommand,
     ListSessionSettingsCommand: ListSessionSettingsCommand_1.ListSessionSettingsCommand,

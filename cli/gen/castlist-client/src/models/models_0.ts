@@ -357,6 +357,39 @@ export interface FrameText {
 }
 
 /**
+ * link の名（言語ごとの字。どちらも任意）。
+ * @public
+ */
+export interface FrameLinkLabel {
+  ja?: string | undefined;
+  en?: string | undefined;
+}
+
+/**
+ * 値からの link 1 つ。
+ * @public
+ */
+export interface FrameLink {
+  /**
+   * link の型（http(s) の絶対 URL。置き字 `\{列の名\}` に、その行の値が入る）。
+   * @public
+   */
+  url: string | undefined;
+
+  /**
+   * link の名（言語ごとの字。どちらも任意）。
+   * @public
+   */
+  label?: FrameLinkLabel | undefined;
+
+  /**
+   * link を出さない値の字（16 まで）。
+   * @public
+   */
+  except?: string[] | undefined;
+}
+
+/**
  * frame の列の記述（hexascope の受け渡しの `fields` の 1 つ）。
  * @public
  */
@@ -439,6 +472,24 @@ export interface FrameField {
    * @public
    */
   agg?: __DocumentType | undefined;
+
+  /**
+   * 数を見せる時の小数の桁（数 n なら n 桁に固定、`\{"min": n, "max": m\}` なら n 桁から m 桁）。
+   * @public
+   */
+  decimals?: __DocumentType | undefined;
+
+  /**
+   * 列を説明する用語集の項の URL（http(s) の絶対 URL）。設定 `CASTLIST_FRAME_GLOSSARY_URL` が在る時だけ。
+   * @public
+   */
+  term?: string | undefined;
+
+  /**
+   * 値からの link（4 つまで）。設定 `CASTLIST_FRAME_LINKS` に、この列を書いた時だけ。
+   * @public
+   */
+  links?: FrameLink[] | undefined;
 }
 
 /**
@@ -1132,6 +1183,106 @@ export interface GetToolUseFrameOutput {
    * @public
    */
   notes: ToolUseNotes | undefined;
+}
+
+/**
+ * @public
+ */
+export interface GetUsageFrameInput {
+  /**
+   * 時刻の窓の始め（含む）。
+   * @public
+   */
+  from: Date | undefined;
+
+  /**
+   * 時刻の窓の終わり（含まない）。`from` から 366 日まで。
+   * @public
+   */
+  to: Date | undefined;
+
+  /**
+   * 表の名（`usage`・`events`・`work`）。無ければ `usage`。
+   * @public
+   */
+  table?: string | undefined;
+
+  /**
+   * 続きの印（前の頁の答えの `next` を、そのまま渡す）。
+   * @public
+   */
+  next?: string | undefined;
+}
+
+/**
+ * @public
+ */
+export interface GetUsageFrameOutput {
+  /**
+   * 受け渡しの版（`hexascope/1`）。
+   * @public
+   */
+  protocol: string | undefined;
+
+  /**
+   * frame の出どころ。
+   * @public
+   */
+  source: FrameSource | undefined;
+
+  /**
+   * 答えた表の名。
+   * @public
+   */
+  table: string | undefined;
+
+  /**
+   * 問いの窓の始め。
+   * @public
+   */
+  from: Date | undefined;
+
+  /**
+   * 問いの窓の終わり。
+   * @public
+   */
+  to: Date | undefined;
+
+  /**
+   * 読み始める前の castlist の時刻。
+   * @public
+   */
+  asOf: Date | undefined;
+
+  /**
+   * 列の記述（`values` と同じ並び）。
+   * @public
+   */
+  fields: FrameField[] | undefined;
+
+  /**
+   * 列ごとの値の並び（どの列も同じ長さ。無い値は null）。
+   * @public
+   */
+  values: (__DocumentType | null)[][] | undefined;
+
+  /**
+   * 続きの印。窓の行がこの頁で終わりなら無い。
+   * @public
+   */
+  next?: string | undefined;
+
+  /**
+   * 行を切ったか（頁に分けるので、いつも false）。
+   * @public
+   */
+  truncated: boolean | undefined;
+
+  /**
+   * 画面の手がかり（既定の軸と色・主の量・見せる画面・表どうしの結び・表の一覧）。
+   * @public
+   */
+  hints: __DocumentType | undefined;
 }
 
 /**

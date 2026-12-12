@@ -95,7 +95,7 @@ class Ledger {
     const q = new Query(seen.query);
     const ok = (body: unknown, status = 200): NextAnswer => ({ status, body });
     if (method === 'GET') {
-      if (path === '/healthz') return ok({ status: 'ok', version: '4.1.1', now: this.now });
+      if (path === '/healthz') return ok({ status: 'ok', version: '5.1.0', now: this.now });
       if (path === '/api/sessions') return ok(this.searchSessions(q));
       if (path === '/api/settings') return ok(this.searchSettings(q));
       if (path === '/api/events') return ok(this.searchEvents(q));
