@@ -16,7 +16,7 @@ skill セット `<名前>` の skill は `skill-sets/<名前>/.claude/skills/` �
 
 ## agent type の定義（`.claude/agents/`）
 
-skill セットの `.claude/agents/<名>.md` は、subagent（Agent tool と `context: fork` の skill が起こす）の定義。種類ごとの意味（組み込みの種類も）は [agent type](/agents/) の頁にあり、agent type を足したらそこにも節を足す。core の物は、どのメンバーにも `--add-dir` で渡る。Claude Code は `--add-dir` の先の定義も読み、同じ名なら組み込みの agent type より勝つ（Claude Code の文書には書かれていない。2.1.332 の中と手元の試しで確かめた。2026-11-28 t-cjj4）。
+skill セットの `.claude/agents/<名>.md` は、subagent（Agent tool と `context: fork` の skill が起こす）の定義。種類ごとの意味（組み込みの種類も）は [agent type](/agents/) の頁にある。core の物は、どのメンバーにも `--add-dir` で渡る。Claude Code は `--add-dir` の先の定義も読み、同じ名なら組み込みの agent type より勝つ（Claude Code の文書には書かれていない。2.1.332 の中と手元の試しで確かめた。2026-11-28 t-cjj4）。
 
 | 定義 | model | 何のため |
 |---|---|---|
