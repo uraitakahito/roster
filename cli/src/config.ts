@@ -64,6 +64,19 @@ export interface DeclaredVersion {
   repo?: string
 }
 
+/**
+ * castlist の frame（使用量・出来事・仕事の表）に足す設定。roster が、castlist を作って起こす 1 行に -e で渡す（castlist.ts の castlistFrameEnv）。
+ * ここで見るのは大まかな形だけで、細かい形は castlist が起きる時に確かめる（形の違う値では castlist が起きない。castlist の docs の「frame に足す設定」）。
+ */
+export interface CastlistFrame {
+  /** 用語集の URL（`glossary-url`）。 */
+  glossaryUrl?: string
+  /** 列の値から張る link（`links`。設定には object で書き、ここでは castlist に渡す JSON の字）。 */
+  links?: string
+  /** エージェントの解説の URL（`agent-docs-url`）。 */
+  agentDocsUrl?: string
+}
+
 /** 設定の file 1 つ（`.claude/roles/` の config）を読んだ物。書かない欄は既定で埋める。 */
 export interface FileConfig {
   tracker: Tracker
@@ -75,6 +88,8 @@ export interface FileConfig {
   roles: Partial<Record<RoleName, Partial<RoleSettings>>>
   /** セッションの台帳（castlist）の URL。書かなければ castlist に何も送らない。 */
   castlist?: string
+  /** castlist の frame に足す設定（書いた欄だけ）。設定の欄の名は `castlist-frame`。 */
+  castlistFrame?: CastlistFrame
   /** four-keys（開発の Four Keys を数えるサーバー）の URL。書かなければ、起こし直しを送らない。設定の欄の名は `four-keys`。 */
   fourKeys?: string
   /** メッセージを配る道（書いた時だけ。書いても書かなくても、いつも NATS で配る）。 */
@@ -114,6 +129,8 @@ export interface RolesConfig {
   roles: Partial<Record<RoleName, Partial<RoleSettings>>>
   /** セッションの台帳（castlist）の URL（project の folder の設定だけ。$ROSTER_CASTLIST_URL が勝つ。castlist.ts の castlistUrl）。 */
   castlist?: string
+  /** castlist の frame に足す設定（project の folder の設定だけ。書いた欄だけ）。 */
+  castlistFrame?: CastlistFrame
   /** four-keys の URL（project の folder の設定だけ。$ROSTER_FOUR_KEYS_URL が勝つ。four-keys.ts の fourKeysUrl）。 */
   fourKeys?: string
   /** メッセージを配る道（project の folder の設定に書いた時だけ。書いても書かなくても、いつも NATS で配る）。 */
@@ -175,6 +192,7 @@ function fileConfig(config: Record<string, unknown>, configFile: string): FileCo
     mcp: mcpField(config.mcp, configFile),
     roles: rolesField(config, configFile),
     ...castlistField(config.castlist, configFile),
+    ...castlistFrameField(config['castlist-frame'], configFile),
     ...fourKeysField(config['four-keys'], configFile),
     ...messagesField(config.messages, configFile),
   };
@@ -201,6 +219,37 @@ function castlistField(value: unknown, configFile: string): Pick<FileConfig, 'ca
   if (value === undefined) return {};
   if (typeof value !== 'string' || !CASTLIST_URL.test(value)) throw new TpmError(`${configFile} の castlist は http://127.0.0.1:<port> か http://localhost:<port> の形にしてください`);
   return { castlist: value.replace(/\/+$/, '') };
+}
+
+const FRAME_FIELDS = ['glossary-url', 'links', 'agent-docs-url'];
+/** 空白の無い http(s) の URL（細かい形は castlist が確かめる）。 */
+const FRAME_URL = /^https?:\/\/\S+$/;
+
+/** castlist-frame の欄。書いた欄だけを返す。links は object で受け、castlist に渡す JSON の字にする。 */
+function castlistFrameField(value: unknown, configFile: string): Pick<FileConfig, 'castlistFrame'> {
+  if (value === undefined) return {};
+  const shape = `${configFile} の castlist-frame は { "glossary-url": "<URL>", "links": { … }, "agent-docs-url": "<URL>" } の形にしてください（書く欄だけ）`;
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new TpmError(shape);
+  const fields = value as Record<string, unknown>;
+  const unknown = Object.keys(fields).filter(k => !FRAME_FIELDS.includes(k));
+  if (unknown.length > 0) throw new TpmError(`${shape}。知らない欄: ${unknown.join('・')}`);
+  const url = (name: string): string | undefined => {
+    const v = fields[name];
+    if (v === undefined) return undefined;
+    if (typeof v !== 'string' || !FRAME_URL.test(v)) throw new TpmError(`${configFile} の castlist-frame の ${name} は http:// か https:// で始まる、空白の無い URL にしてください`);
+    return v;
+  };
+  const glossaryUrl = url('glossary-url');
+  const agentDocsUrl = url('agent-docs-url');
+  const links = fields.links;
+  if (links !== undefined && (typeof links !== 'object' || links === null || Array.isArray(links))) throw new TpmError(`${configFile} の castlist-frame の links は object（{ "<列の名>": [ { "url": …, "label": … } ] }）で書いてください（字にしない）`);
+  return {
+    castlistFrame: {
+      ...(glossaryUrl === undefined ? {} : { glossaryUrl }),
+      ...(links === undefined ? {} : { links: JSON.stringify(links) }),
+      ...(agentDocsUrl === undefined ? {} : { agentDocsUrl }),
+    },
+  };
 }
 
 function rolesField(config: Record<string, unknown>, configFile: string): RolesConfig['roles'] {
@@ -420,6 +469,7 @@ export function composeRolesConfig(project: string): RolesConfig {
     mcp: composeMcp(sources, sourceLabel),
     roles: own.config.roles,
     ...(own.config.castlist === undefined ? {} : { castlist: own.config.castlist }),
+    ...(own.config.castlistFrame === undefined ? {} : { castlistFrame: own.config.castlistFrame }),
     ...(own.config.fourKeys === undefined ? {} : { fourKeys: own.config.fourKeys }),
     ...(own.config.messages === undefined ? {} : { messages: own.config.messages }),
     sources,

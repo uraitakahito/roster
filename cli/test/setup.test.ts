@@ -296,6 +296,21 @@ describe('roster setup: 新しい機械', () => {
     expect(r.lines.at(-1)).toBe('準備ができました。TPM メンバーを起こせます（roster start）');
   });
 
+  test('設定の castlist-frame を書いた時: 「打つ:」と打った後の行は、写して shell で打てるよう語ごとに引用する（HEXASCOPE-9 の review-10）', async () => {
+    const links = { key: [{ url: 'http://127.0.0.1:8803/messages/tasks/{key}', label: { ja: 'メッセージ の記録' } }] };
+    const config = { 'castlist': CASTLIST, 'castlist-frame': { links } };
+    const quoted = `-e 'CASTLIST_FRAME_LINKS=${JSON.stringify(links)}'`;
+    const checked = setupWorld({ system: 'running', domains: [] }, { config });
+    await setup(checked.ctx, { check: true }, fakes());
+    const shown = checked.w.printed.find(l => l.includes('--name castlist.box'));
+    expect(shown).toContain(quoted);
+    // 打つ物は argv のまま（引用符は付かない）。出す行だけを引用する。
+    const made = setupWorld({ system: 'running', domains: [] }, { config });
+    await setup(made.ctx, { check: false }, fakes());
+    expect(changes(made.w).find(c => c.includes('--name castlist.box'))).toContain(`-e CASTLIST_FRAME_LINKS=${JSON.stringify(links)}`);
+    expect(made.w.printed.find(l => l.startsWith('$ ') && l.includes('--name castlist.box'))).toContain(quoted);
+  });
+
   test('--check は作る物があれば 10 で、聞かず・打たない', async () => {
     const { w, ctx } = setupWorld({ system: 'running', domains: [] });
     const f = fakes();

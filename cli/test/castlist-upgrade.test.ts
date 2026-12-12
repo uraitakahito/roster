@@ -13,6 +13,7 @@ import { backfill } from '../src/four-keys.ts';
 import { exec as realExec, type ExecResult } from '../src/exec.ts';
 import { writeApproval } from '../src/guard.ts';
 import { pinnedImage } from '../src/images.ts';
+import { carryEnv, extraEnv } from '../src/upgrade-steps.ts';
 import { world, type World } from './helpers.ts';
 
 const CASTLIST = 'http://127.0.0.1:8802';
@@ -503,6 +504,75 @@ describe('noteCovers', () => {
     expect(noteCovers('v4.2.0 10', 'v4.2.0', [10])).toBe(false);
     expect(noteCovers('v5.0.0 0010', 'v4.2.0', [10])).toBe(false);
     expect(noteCovers(undefined, 'v4.2.0', [])).toBe(false);
+  });
+});
+
+describe.skipIf(noSqlite)('roster castlist upgrade: 設定の castlist-frame（HEXASCOPE-9）', () => {
+  const GLOSSARY = 'CASTLIST_FRAME_GLOSSARY_URL=http://127.0.0.1:8808';
+  const DOCS = 'CASTLIST_FRAME_AGENT_DOCS_URL=https://example.com/agents.json';
+  const config = { 'castlist': CASTLIST, 'infra': INFRA, 'castlist-frame': { 'glossary-url': 'http://127.0.0.1:8808', 'agent-docs-url': 'https://example.com/agents.json' } };
+  const RUN = 'run -d --name castlist.box -p 127.0.0.1:8802:8080 -v castlist-data-v1:/data -m 200M -c 1';
+  const GIVEN = '渡す設定（-e。設定の castlist-frame）: CASTLIST_FRAME_GLOSSARY_URL・CASTLIST_FRAME_AGENT_DOCS_URL';
+
+  test('初めて渡す時（今の container に -e が無い）: 試しと新しい版に -e で渡し、下見に名を出す', async () => {
+    const { ctx, deps, acts } = rig({}, { config });
+    const dry = await castlistUpgrade(ctx, { dryRun: true }, deps);
+    expect(dry.status).toBe(UPGRADE_EXIT.done);
+    expect(dry.lines).toContain(GIVEN);
+    expect(acts().find(a => a.startsWith(`run -d --name ${TRY_CONTAINER} `))).toContain(` -e ${GLOSSARY} -e ${DOCS} `);
+    const r = await castlistUpgrade(ctx, {}, deps);
+    expect(r.status).toBe(UPGRADE_EXIT.done);
+    expect(touches(acts()).at(-1)).toBe(`${RUN} -e ${GLOSSARY} -e ${DOCS} ${pinnedImage(ctx.root, 'castlist')}`);
+  });
+
+  test('設定に書かなければ、渡す設定の行を出さない', async () => {
+    const { ctx, deps } = rig();
+    const dry = await castlistUpgrade(ctx, { dryRun: true }, deps);
+    expect(dry.lines.some(l => l.startsWith('渡す設定'))).toBe(false);
+  });
+
+  test('今の container が持つ -e も、設定が渡す名なら断らない（設定の値で作り直し、値が違う名を出す）', async () => {
+    const { w, ctx, deps, acts } = rig({}, { config });
+    w.answers.set('container inspect castlist.box', running('castlist.box', OLD_REF, [PATH, 'CASTLIST_FRAME_GLOSSARY_URL=http://127.0.0.1:1', DOCS]));
+    const r = await castlistUpgrade(ctx, {}, deps);
+    expect(r.status).toBe(UPGRADE_EXIT.done);
+    expect(r.lines).toContain(`${GIVEN}（今の container と値が違う: CASTLIST_FRAME_GLOSSARY_URL）`);
+    expect(touches(acts()).at(-1)).toBe(`${RUN} -e ${GLOSSARY} -e ${DOCS} ${pinnedImage(ctx.root, 'castlist')}`);
+  });
+
+  test('設定に無い -e が今の container に在れば、今までどおり断る。frame の名なら、設定に書くよう添える', async () => {
+    const { w, ctx, deps, acts } = rig({}, { config });
+    w.answers.set('container inspect castlist.box', running('castlist.box', OLD_REF, [PATH, GLOSSARY, 'CASTLIST_FRAME_LINKS={}']));
+    const r = await castlistUpgrade(ctx, {}, deps);
+    expect(r.status).toBe(UPGRADE_EXIT.refused);
+    expect(r.lines.at(-1)).toContain('image の既定でない環境変数があります（CASTLIST_FRAME_LINKS）');
+    expect(r.lines.at(-1)).toContain('設定の castlist-frame に書けば、roster が渡します');
+    expect(acts()).toEqual([]);
+  });
+
+  test('戻しは、設定の値でなく、前の container の値で作り直す（設定の値が悪くて起きない時に、戻しも起きなくなるのを避ける）', async () => {
+    const { w, ctx, deps, acts } = rig({ afterHealth: 'down' }, { config });
+    w.answers.set('container inspect castlist.box', running('castlist.box', OLD_REF, [PATH, 'CASTLIST_FRAME_GLOSSARY_URL=http://127.0.0.1:1']));
+    const r = await castlistUpgrade(ctx, {}, deps);
+    expect(r.status).toBe(UPGRADE_EXIT.rolledBack);
+    expect(touches(acts()).at(-1)).toBe(`${RUN} -e CASTLIST_FRAME_GLOSSARY_URL=http://127.0.0.1:1 ${OLD_REF}`);
+    const none = rig({ afterHealth: 'down' }, { config });
+    expect((await castlistUpgrade(none.ctx, {}, none.deps)).status).toBe(UPGRADE_EXIT.rolledBack);
+    expect(touches(none.acts()).at(-1)).toBe(`${RUN} ${OLD_REF}`);
+  });
+});
+
+describe('upgrade-steps: 設定が渡す -e（HEXASCOPE-9）', () => {
+  test('extraEnv は、image の既定と、設定が渡す名を数えない', () => {
+    expect(extraEnv([PATH, 'A=1', 'B=2'], [PATH])).toEqual(['A=1', 'B=2']);
+    expect(extraEnv([PATH, 'A=1', 'B=2'], [PATH], ['A'])).toEqual(['B=2']);
+  });
+
+  test('carryEnv は、設定が渡す名の -e を今の container の値に替えない（ほかの -e は今までどおり替える）', () => {
+    const run = ['container', 'run', '-e', 'A=new', '-e', 'B=new', 'img'];
+    const r = { name: 'x', reference: 'old', env: [PATH, 'A=old', 'B=old', 'C=old'], imageEnv: [PATH] };
+    expect(carryEnv(run, 'img', r).argv).toEqual(['container', 'run', '-e', 'A=old', '-e', 'B=old', '-e', 'C=old', 'img']);
+    expect(carryEnv(run, 'img', r, ['A']).argv).toEqual(['container', 'run', '-e', 'A=new', '-e', 'B=old', '-e', 'C=old', 'img']);
   });
 });
 

@@ -16,7 +16,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { createInterface } from 'node:readline';
-import { CASTLIST_CONTAINER, CASTLIST_VOLUME, callboardUrl, castlistRunArgs, castlistUrl, LEGACY_CASTLIST_CONTAINER } from '../castlist.ts';
+import { CASTLIST_CONTAINER, CASTLIST_VOLUME, callboardUrl, castlistFrameEnv, castlistRunArgs, castlistUrl, envName, LEGACY_CASTLIST_CONTAINER } from '../castlist.ts';
 import { messagesUrl, pagesUrl } from './store.ts';
 import { envLabel, type DeclaredVersion } from '../config.ts';
 import type { Context } from '../context.ts';
@@ -238,6 +238,8 @@ interface Service {
   /** 作る前に見ること（NATS の設定の在り処）。 */
   precheck?: () => string | undefined
   run: () => string[]
+  /** roster が設定から値を決めて渡す -e の名（castlist の castlist-frame）。版を上げる手順は、この -e を今の container の値に替えない。 */
+  given?: string[]
   /** 写しを取る口の頭（/api/backup を持つ物）。 */
   base?: string
 }
@@ -256,7 +258,7 @@ function serviceRow(ctx: Context, s: Service): Row {
       return;
     }
     const running: Running = { name, reference, env, stopped, ...(version === undefined ? {} : { version }), ...(image.env === undefined ? {} : { imageEnv: image.env }) };
-    row.upgrade = { target: { pinned: s.pinned, name: s.name, running, run: s.run(), ...(s.base === undefined ? {} : { base: s.base }) }, at: row.notes.length };
+    row.upgrade = { target: { pinned: s.pinned, name: s.name, running, run: s.run(), ...(s.given === undefined ? {} : { given: s.given }), ...(s.base === undefined ? {} : { base: s.base }) }, at: row.notes.length };
   };
   const started = (name: string, running: boolean, reference: string, env: string[], legacy: boolean): Row => {
     if (legacy) {
@@ -326,9 +328,9 @@ const isWorktree = (root: string): boolean => {
  * 段 3〜6 の container を作って起こす命令の語。運用の docs の「起こす」と同じ形（docs の 1 行と同じかは、試験 setup.test.ts が docs の字を読んで当てる）。
  * castlist は castlist.ts の castlistRunArgs（止まっている時の 1 行と同じ在り処）。
  */
-export function serviceRuns(ctx: Pick<Context, 'root' | 'now'>, url: string): Record<'castlist' | 'nats' | 'artifact-shelf' | 'pagetray' | 'callboard', string[]> {
+export function serviceRuns(ctx: Pick<Context, 'root' | 'now' | 'config'>, url: string): Record<'castlist' | 'nats' | 'artifact-shelf' | 'pagetray' | 'callboard', string[]> {
   return {
-    'castlist': castlistRunArgs(ctx.root, url),
+    'castlist': castlistRunArgs(ctx, url),
     'nats': ['container', 'run', '-d', '--name', 'roster-nats', '-p', '127.0.0.1:4222:4222', '-v', 'roster-nats-data:/data', '-v', `${join(ctx.root, 'nats')}:/etc/nats:ro`, pinnedImage(ctx.root, 'nats'), '-c', '/etc/nats/nats-server.conf'],
     'artifact-shelf': ['container', 'run', '-d', '--name', 'artifact-shelf.box', ...SHELF_PORTS.flatMap(p => ['-p', `127.0.0.1:${p}:8080`]), '-v', 'artifact-shelf-data-v1:/data', '-m', '200M', '-c', '1', '-e', `ARTIFACT_SHELF_CASTLIST_URL=http://${CASTLIST_CONTAINER}:8080`, pinnedImage(ctx.root, 'artifact-shelf')],
     'pagetray': ['container', 'run', '-d', '--name', 'pagetray.box', '-p', `127.0.0.1:${PAGETRAY_PORT}:8080`, '-v', 'pagetray-data-v2:/data', '-m', '200M', '-c', '1', '-e', `PAGETRAY_CASTLIST_URL=http://${CASTLIST_CONTAINER}:8080`, pinnedImage(ctx.root, 'pagetray')],
@@ -500,7 +502,7 @@ function survey(ctx: Context, url: string): { rows: Row[], deferred: boolean, le
     return `この container は ${found} の名でつなぐが、今は前の名 ${legacy.get(found)} で動かしている（前の名は DNS で引けない）ので、作ってもつながらない。先に運用の「版を上げる」で ${legacy.get(found)} を ${found} の名で起こし直してから、もう 1 度 roster setup を打ってください`;
   };
   const services: Service[] = [
-    { title: '3. castlist（セッションの台帳）', name: CASTLIST_CONTAINER, legacy: LEGACY_CASTLIST_CONTAINER, volume: CASTLIST_VOLUME, pinned: 'castlist', run: () => runs.castlist, base: url },
+    { title: '3. castlist（セッションの台帳）', name: CASTLIST_CONTAINER, legacy: LEGACY_CASTLIST_CONTAINER, volume: CASTLIST_VOLUME, pinned: 'castlist', run: () => runs.castlist, given: castlistFrameEnv(ctx.config).map(envName), base: url },
     {
       title: '4. NATS（メンバーどうしのメッセージ）',
       name: 'roster-nats',
@@ -549,7 +551,7 @@ function render(rows: Row[], deferred: boolean, steps: string[] = []): string[] 
   const out: string[] = [];
   for (const r of rows) {
     out.push(`${r.title}: ${r.state}`);
-    for (const a of r.actions) out.push(`    ${ACTION_HEAD}: ${a.argv.join(' ')}`);
+    for (const a of r.actions) out.push(`    ${ACTION_HEAD}: ${a.argv.map(shellQuote).join(' ')}`);
     for (const n of r.notes) out.push(`    注: ${n}`);
     if (r.blocked !== undefined) out.push(`    止まる: ${r.blocked}`);
   }
@@ -693,7 +695,7 @@ export async function setup(ctx: Context, options: { check: boolean }, deps: Set
     const answer = await deps.ask(`上の「${ACTION_HEAD}」を順に打ちますか${blocked !== undefined ? '（「止まる」の行より前まで）' : ''}${held} [y/N] `);
     if (!/^y(es)?$/i.test(answer.trim())) return { lines: ['何も打っていません'], status: 1 };
     for (const a of todo) {
-      ctx.print([`$ ${a.argv.join(' ')}`]);
+      ctx.print([`$ ${a.argv.map(shellQuote).join(' ')}`]);
       const [cmd = '', ...args] = a.argv;
       let status: number;
       let output = '';
@@ -717,7 +719,7 @@ export async function setup(ctx: Context, options: { check: boolean }, deps: Set
       if (status !== 0) {
         return {
           lines: [
-            `落ちた（終了コード ${status}）: ${a.argv.join(' ')}`,
+            `落ちた（終了コード ${status}）: ${a.argv.map(shellQuote).join(' ')}`,
             ...(output === '' ? [] : output.split('\n').slice(-20).map(l => `    ${l}`)),
             '後の手は打っていません。直してから、もう 1 度 roster setup を打ってください（済んだ手は在るので飛ばします）',
           ],

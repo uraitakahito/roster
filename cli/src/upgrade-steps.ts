@@ -26,8 +26,10 @@ export interface Target {
   /** 作り直す container の名（新しい名）。 */
   name: string
   running: Running
-  /** 新しい名で作る 1 行（setup.ts の serviceRuns。-e は今の container の値に替える）。 */
+  /** 新しい名で作る 1 行（setup.ts の serviceRuns。-e は今の container の値に替える。given の名の -e は替えない）。 */
   run: string[]
+  /** roster が設定から値を決めて渡す -e の名（castlist の castlist-frame）。今の container が持っていても、命令は断らず、手順は設定の値を出す。 */
+  given?: string[]
   /** 頁の URL の頭（castlist・artifact-shelf・pagetray の /api/backup を呼ぶ所）。 */
   base?: string
 }
@@ -186,13 +188,16 @@ export const shownVersion = (r: Running): string => r.version ?? (r.reference ||
 /** 一覧と見出しに出す今の版（版が同じで digest だけが違う時は、そう書く。review-1 の指摘 5）。 */
 const shownFrom = (root: string, t: Target): string => t.running.version === readPinned(root, t.pinned).version ? `${shownVersion(t.running)}（digest が違う: ${t.running.reference || '不明'}）` : shownVersion(t.running);
 
-/** 新しい名で作る 1 行の -e を、今の container の値にする（今の container が足した -e も写す）。 */
-export function carryEnv(run: string[], image: string, r: Running): { argv: string[], unread: boolean } {
+/**
+ * 新しい名で作る 1 行の -e を、今の container の値にする（今の container が足した -e も写す）。
+ * fixed は、設定が値を決める -e の名（castlist の castlist-frame）。その -e は、今の container の値に替えない（設定が勝つ）。
+ */
+export function carryEnv(run: string[], image: string, r: Running, fixed: string[] = []): { argv: string[], unread: boolean } {
   const current = new Map(r.env.filter(e => e.indexOf('=') > 0).map(e => [e.slice(0, e.indexOf('=')), e] as const));
   const argv = run.map((w, i) => {
     if (run[i - 1] !== '-e') return w;
     const key = w.slice(0, w.indexOf('='));
-    return current.get(key) ?? w;
+    return fixed.includes(key) ? w : current.get(key) ?? w;
   });
   const given = new Set(run.filter((_, i) => run[i - 1] === '-e').map(w => w.slice(0, w.indexOf('='))));
   if (r.imageEnv === undefined) return { argv, unread: true };
@@ -213,8 +218,11 @@ export function versionNote(root: string, t: Target, index: number): string {
   return `版が違う（今 ${shownFrom(root, t)}・roster は ${readPinned(root, t.pinned).version}）。下の「版を上げる手順」の ${index + 1}`;
 }
 
-/** image の既定に無い環境変数（`K=V`）。作り直すと消えるので、roster castlist upgrade は断る。 */
-export const extraEnv = (env: string[], imageEnv: string[]): string[] => env.filter(e => !imageEnv.includes(e));
+/**
+ * image の既定に無い環境変数（`K=V`）。作り直すと消えるので、roster castlist upgrade は断る。
+ * given は、roster が設定から -e で渡す名（castlist の castlist-frame）。作り直しても roster が渡すので、数えない。
+ */
+export const extraEnv = (env: string[], imageEnv: string[], given: string[] = []): string[] => env.filter(e => !imageEnv.includes(e) && !given.includes(e.split('=')[0] ?? ''));
 
 /** roster castlist upgrade が断る訳（命令の段 0 と同じ見方）。断らなければ undefined。 */
 function refusedWhy(t: Target): string | undefined {
@@ -222,7 +230,7 @@ function refusedWhy(t: Target): string | undefined {
   if (r.name !== t.name) return `前の名 ${r.name} で動いている`;
   if (r.stopped === true) return '止まっている';
   if (r.imageEnv === undefined) return 'image の既定の環境変数が読めない';
-  const extra = extraEnv(r.env, r.imageEnv);
+  const extra = extraEnv(r.env, r.imageEnv, t.given);
   return extra.length > 0 ? `image の既定でない環境変数（${extra.map(e => e.split('=')[0]).join('・')}）がある` : undefined;
 }
 
@@ -268,7 +276,7 @@ export function upgradeSteps(root: string, targets: Target[]): { order: Target[]
 
 /** 手で打つ物の手順（取る → 写し → 作り直す → 待つ → 確かめる）。 */
 function handSteps(lines: string[], recipe: HandRecipe, t: Target, image: string, marks: Milestone[]): void {
-  const { argv, unread } = carryEnv(t.run, image, t.running);
+  const { argv, unread } = carryEnv(t.run, image, t.running, t.given);
   // 順は各物の docs の「版を上げる」と同じ: 取る（digest の確かめ）→ 写し → 作り直す → 待つ → 確かめる。
   lines.push('     取る（digest で名指すので、合わなければ落ちる）:');
   lines.push(`       container image pull ${image}`);

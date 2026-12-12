@@ -10,7 +10,9 @@ import {
   LEGACY_CASTLIST_CONTAINER,
   RESTORE_DOCS,
   UPGRADE_MARK,
+  castlistFrameEnv,
   castlistRunArgs,
+  envName,
   castlistUrl,
   readUpgradeMark,
   type UpgradeMark,
@@ -241,12 +243,24 @@ async function upgradeLocked(ctx: Context, options: { dryRun?: boolean, migrate?
   const from = fromVersion ?? reference;
   const imageEnv = image.env;
   if (imageEnv === undefined) return refuse(`今の image（${reference}）の既定の環境変数が読めません（-e を引き継げるか分からない）`);
-  const extra = extraEnv(box.value.env, imageEnv);
-  if (extra.length > 0) return refuse(`今の container に image の既定でない環境変数があります（${extra.map(e => e.split('=')[0]).join('・')}）。作り直すと消えるので、手で上げてください`);
+  // 設定の castlist-frame の -e は、作り直す時に roster が渡すので、今の container が持っていても断らない（HEXASCOPE-9）。
+  const given = castlistFrameEnv(ctx.config);
+  const extra = extraEnv(box.value.env, imageEnv, given.map(envName)).map(envName);
+  if (extra.length > 0) {
+    const hint = extra.some(k => k.startsWith('CASTLIST_FRAME_')) ? '（CASTLIST_FRAME_ の名は、設定の castlist-frame に書けば、roster が渡します）' : '';
+    return refuse(`今の container に image の既定でない環境変数があります（${extra.join('・')}）。作り直すと消えるので、手で上げてください${hint}`);
+  }
+  // 戻しは、前の container の -e（image の既定でない行。上の断りを通ったので、設定が渡す名だけ）で作り直す。
+  const env = extraEnv(box.value.env, imageEnv);
   const target = pinnedImage(ctx.root, 'castlist');
   const pull = ctx.exec('container', ['image', 'pull', target], { timeout: 600_000 });
   if (pull.status !== 0) return refuse(`container image pull が落ちました: ${(pull.stderr || pull.stdout).trim()}`);
   lines.push(`上げる: ${from} → ${to}`);
+  if (given.length > 0) {
+    // 値は出さない（名だけ）。今の container に同じ名が在って値が違えば、設定の値に替わる事を出す。
+    const changed = given.filter(e => box.value.env.some(c => envName(c) === envName(e) && c !== e)).map(envName);
+    lines.push(`渡す設定（-e。設定の castlist-frame）: ${given.map(envName).join('・')}${changed.length > 0 ? `（今の container と値が違う: ${changed.join('・')}）` : ''}`);
+  }
 
   // 1. 写し
   const backup = join(ctx.env.HOME ?? homedir(), `castlist-backup-${stamp(ctx.now())}.db`);
@@ -282,7 +296,7 @@ async function upgradeLocked(ctx: Context, options: { dryRun?: boolean, migrate?
   if (options.dryRun === true) return { lines: [...lines, '下見: 移行は無いので、roster castlist upgrade で上げられます'], status: UPGRADE_EXIT.done };
 
   // 4〜7. 作り直し・確かめ・名を待つ・記録
-  return await replace(ctx, deps, s, { reference, target, from, fromVersion, to, backup, before, trial, added });
+  return await replace(ctx, deps, s, { reference, target, from, fromVersion, to, backup, before, trial, added, env });
 }
 
 /** 写しの DB を別の folder に置き、別の名と口で新しい版を起こして /healthz を待ち、止めてから読み直す。 */
@@ -295,7 +309,7 @@ async function tryOnCopy(ctx: Context, deps: UpgradeDeps, backup: string, url: s
     copyFileSync(backup, join(dir, 'castlist.db'));
     const port = await deps.freePort();
     try {
-      const run = ctx.exec('container', castlistRunArgs(ctx.root, url, { name: TRY_CONTAINER, volume: dir, port }).slice(1), { timeout: 120_000 });
+      const run = ctx.exec('container', castlistRunArgs(ctx, url, { name: TRY_CONTAINER, volume: dir, port }).slice(1), { timeout: 120_000 });
       if (run.status !== 0) return `container run が落ちました: ${(run.stderr || run.stdout).trim()}`;
       if (!await waitHealth(ctx, deps, `http://127.0.0.1:${port}`, to)) return `/healthz が ${HEALTH_SECONDS} 秒の内に ${to} で 200 を返しません`;
     }
@@ -344,6 +358,8 @@ interface Plan {
   before: DbStats
   trial: DbStats
   added: number[]
+  /** 前の container の -e（image の既定でない行）。戻しは、設定の今の値でなく、これで作り直す（設定の値が悪くて新しい版が起きない時に、戻しまで起きなくなるのを避ける）。 */
+  env: string[]
 }
 
 async function replace(ctx: Context, deps: UpgradeDeps, s: Shared, p: Plan): Promise<UpgradeResult> {
@@ -368,8 +384,8 @@ async function replace(ctx: Context, deps: UpgradeDeps, s: Shared, p: Plan): Pro
     if (r.status !== 0) lines.push(`${command.join(' ')} が落ちました: ${(r.stderr || r.stdout).trim()}`);
     return r.status === 0;
   };
-  const oldRun = castlistRunArgs(ctx.root, url, { name, volume: s.volume, image: p.reference }).slice(1);
-  const newRun = castlistRunArgs(ctx.root, url, { name, volume: s.volume }).slice(1);
+  const oldRun = castlistRunArgs(ctx, url, { name, volume: s.volume, image: p.reference, env: p.env }).slice(1);
+  const newRun = castlistRunArgs(ctx, url, { name, volume: s.volume }).slice(1);
   const rolledBack = (): UpgradeResult => ({ lines: [...lines, `戻した: ${name} は ${p.from} のまま（写し: ${p.backup}）`], status: UPGRADE_EXIT.rolledBack });
   const stuck = (): UpgradeResult => {
     keepMark = true;

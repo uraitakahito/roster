@@ -20,6 +20,7 @@ TPM メンバーを起こした folder（project）に置くと、道具の選�
 | `folders` | 設定を集める folder（project の folder からの path）の配列。書くと、直下を探さずに書いた folder だけを集める。`[]` なら集めない | 直下の folder のうち、設定がある物を全部集める |
 | `push` | `roster push` が push の前に流す確かめの一覧（`checks`）。repo の設定に書き、push する commit の物を読む（下の「[push の前の確かめ](#push-の前の確かめpush)」） | `roster push` は断る（`--no-checks "<訳>"` を付けた時だけ確かめ無しで push） |
 | `castlist` | セッションの台帳（castlist）の URL（`http://127.0.0.1:<port>` か `http://localhost:<port>`）。project の folder の設定だけが効く（下の「[セッションの台帳（castlist）](#セッションの台帳castlist任意)」） | castlist に何も送らない |
+| `castlist-frame` | castlist が frame（`GET /api/frames/usage`。castlist 5.1.0 から）に足す設定。`glossary-url`・`links`・`agent-docs-url`。roster が castlist を作る 1 行に `-e` で渡す。project の folder の設定だけが効く（下の「[castlist の frame に足す設定](#castlist-の-frame-に足す設定castlist-frame任意)」） | `-e` を付けない（castlist は、用語集の link・値からの link・agent type の解説を frame に書かない） |
 | `four-keys` | 開発の Four Keys（four-keys）の URL（同じ形）。project の folder の設定だけが効く（下の「[開発の Four Keys（four-keys）](#開発の-four-keysfour-keys任意)」） | 起こし直しを送らない |
 | `software-engineer`・`tech-lead`・`devops-engineer`・`staff-engineer`・`auditor` | 起こすメンバーの `model`・`effort`・`permissionMode`・`compactWindow`（自動の圧縮の窓。200000 以上の整数を、字か数で書く。下の「[model などの既定の環境変数](#model-などの既定の環境変数任意)」） | [環境変数](#model-などの既定の環境変数任意)、それも無ければ既定（Software Engineer メンバーと Tech Lead メンバーは Opus 5.5・medium、DevOps Engineer メンバーは Opus 5.5・low、Staff Engineer メンバーは Opus 5.5・high、Auditor は Fable 5.2・high、どれも `bypassPermissions`。`compactWindow` はどのメンバーも空で、窓を渡さない） |
 
@@ -318,6 +319,39 @@ export ROSTER_EFFORT=medium
 - 起こす前（`roster start`・`roster assign`・`roster audit start`・`roster hello`）に `/healthz` を見て、castlist が応えなければ起こさずに止まる（[運用](/operations/#セッションの台帳castlist)）。
 - 送る物はどれも 1 度だけ送り（送り直さない）、書く要求と監査の検索は 6 秒まで、`/healthz` は 1 秒まで待つ。`AWS_MAX_ATTEMPTS` などの `AWS_*` の環境変数と `~/.aws/config` は読まない。
 - 前の版の設定の欄 `api`（生成した client で送るかの選び）は、もう無い。残っていても、どんな値でも読み飛ばす（消してよい）。
+
+### castlist の frame に足す設定（castlist-frame）（任意）
+
+castlist 5.1.0 から、castlist は使用量・出来事・仕事の表を、列の説明の付いた frame（`GET /api/frames/usage`）で返す。frame に書く link の先は、castlist の環境変数で決まる（castlist の docs の「[動かす](https://uraitakahito.github.io/castlist/run.html)」）。roster は、その値を project の設定に持ち、castlist を作る 1 行に `-e` で渡す（HEXASCOPE-9）。
+
+```jsonc
+{
+  "castlist": "http://127.0.0.1:8802",
+  "castlist-frame": {
+    "glossary-url": "http://127.0.0.1:8808",
+    "links": {
+      "key": [
+        {
+          "url": "http://127.0.0.1:8803/messages/tasks/{key}",
+          "label": { "ja": "メッセージの記録", "en": "Messages" },
+        },
+      ],
+    },
+    "agent-docs-url": "https://uraitakahito.github.io/roster/agents.json",
+  },
+}
+```
+
+| 欄 | castlist の環境変数 | 値 |
+|---|---|---|
+| `glossary-url` | `CASTLIST_FRAME_GLOSSARY_URL` | 用語集の道具の口（`http://` か `https://` で始まる、空白の無い字）。開くのは見る人のブラウザなので、host の口で書く |
+| `links` | `CASTLIST_FRAME_LINKS` | 列の名ごとの link の型（JSON の object。roster が 1 行の JSON にして渡す） |
+| `agent-docs-url` | `CASTLIST_FRAME_AGENT_DOCS_URL` | agent type の解説の JSON の URL（同じ形） |
+
+- 欄はどれも任意で、書いた欄だけを渡す。知らない欄・形の違う値（URL でない字・object でない `links`）は、設定を読む時に誤りで止まる。値の細かい形（path の有無・`https` だけか）は castlist が起きる時に見て、合わなければ castlist が起きない（`roster castlist upgrade` は、写しで試す段で落ちて、本物に触らずに断る）。
+- 渡す所は 3 つ: castlist が止まっていて container も無い時に Product Manager へ出す 1 行・`roster setup` が作る castlist・`roster castlist upgrade` が作り直す castlist（[運用](/operations/#castlist-の版を上げる)）。`-e` は image の参照の前に並ぶ。
+- 直下の folder の設定に書いた値は読まない（`castlist` と同じ）。
+- **値を替えた時**: 動いている castlist には効かない（環境変数は container を作る時に決まる）。次に `roster castlist upgrade` が作り直す時に、設定の値になる（今の container と値が違えば、命令が名を出す）。版を上げずに値だけを替える命令は無いので、すぐ替えるなら、Product Manager が castlist を止めて消し、`roster setup --check` の出す 1 行で作り直す（data は volume に残る）。
 
 ## 開発の Four Keys（four-keys）（任意）
 

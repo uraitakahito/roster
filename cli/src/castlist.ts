@@ -11,6 +11,7 @@ import { closeSync, existsSync, fstatSync, openSync, readSync } from 'node:fs';
 import { basename } from 'node:path';
 import type * as Castlist from '../gen/castlist-client/dist-types/index.js';
 import { askingJapanese, castlistApi, clientConfig, sendOnce, withoutAwsMiddleware } from './clients.ts';
+import type { RolesConfig } from './config.ts';
 import type { Context } from './context.ts';
 import { ROLE_NAMES, type RoleName } from './protocol.ts';
 import { isRepoMember, readRole } from './roster.ts';
@@ -18,6 +19,7 @@ import { TpmError } from './skill-sets.ts';
 import { envOf } from './env.ts';
 import { pinnedImage } from './images.ts';
 import { alive } from './owned-lock.ts';
+import { shellQuote } from './shell.ts';
 
 /** castlist の volume（1.0.0 から）。 */
 export const CASTLIST_VOLUME = 'castlist-data-v1';
@@ -418,16 +420,34 @@ export interface RunOverrides {
   volume?: string
   /** host の口（既定は設定の castlist の URL の port）。 */
   port?: number | string
+  /** -e で渡す環境変数（`K=V`）。在れば、設定の castlist-frame の -e をこれに替える（版上げの戻しが、前の container の値で作り直す。`[]` なら -e 無し）。 */
+  env?: string[]
 }
+
+/** 設定の castlist-frame から、castlist に -e で渡す環境変数（`K=V`。書いた欄だけ）。名は castlist の docs の「frame に足す設定」。 */
+export function castlistFrameEnv(config: Pick<RolesConfig, 'castlistFrame'>): string[] {
+  const f = config.castlistFrame;
+  if (f === undefined) return [];
+  return [
+    ...(f.glossaryUrl === undefined ? [] : [`CASTLIST_FRAME_GLOSSARY_URL=${f.glossaryUrl}`]),
+    ...(f.links === undefined ? [] : [`CASTLIST_FRAME_LINKS=${f.links}`]),
+    ...(f.agentDocsUrl === undefined ? [] : [`CASTLIST_FRAME_AGENT_DOCS_URL=${f.agentDocsUrl}`]),
+  ];
+}
+
+/** `K=V` の名（K）。 */
+export const envName = (e: string): string => e.split('=')[0] ?? e;
 
 /**
  * castlist の container を作って起こす命令の語（起こし方の在り処はここ 1 つ。止まっている時の 1 行・roster setup・roster castlist upgrade が使う）。
  * image は `.castlist-version` の版と digest で名指す（images.ts）。port は設定の castlist の URL の port。
- * over は版上げの戻し（前の image）と試し（別の名・folder・口）だけが使う。-e は付けない。
+ * -e は、設定の castlist-frame に書いた欄だけを、image の前に付ける（書かなければ付けない）。
+ * over は版上げの戻し（前の image と、前の container の -e）と試し（別の名・folder・口）だけが使う。
  */
-export function castlistRunArgs(root: string, url: string, over: RunOverrides = {}): string[] {
+export function castlistRunArgs(ctx: Pick<Context, 'root' | 'config'>, url: string, over: RunOverrides = {}): string[] {
   const port = over.port === undefined ? portOf(url) : String(over.port);
-  return ['container', 'run', '-d', '--name', over.name ?? CASTLIST_CONTAINER, '-p', `127.0.0.1:${port}:8080`, '-v', `${over.volume ?? CASTLIST_VOLUME}:/data`, '-m', '200M', '-c', '1', over.image ?? pinnedImage(root, 'castlist')];
+  const env = (over.env ?? castlistFrameEnv(ctx.config)).flatMap(e => ['-e', e]);
+  return ['container', 'run', '-d', '--name', over.name ?? CASTLIST_CONTAINER, '-p', `127.0.0.1:${port}:8080`, '-v', `${over.volume ?? CASTLIST_VOLUME}:/data`, '-m', '200M', '-c', '1', ...env, over.image ?? pinnedImage(ctx.root, 'castlist')];
 }
 
 /**
@@ -435,7 +455,7 @@ export function castlistRunArgs(root: string, url: string, over: RunOverrides = 
  * 新しい名の container が在れば起こし直し、0.1.0 の名の container だけが在ればその名で起こし直して名を替える docs を添え、どちらも無ければ作って起こす
  * （どちらも無い機械は新しい機械かもしれないので、roster setup を添える）。
  */
-export function pmStartLines(ctx: Pick<Context, 'exec' | 'root'>, url: string): string[] {
+export function pmStartLines(ctx: Pick<Context, 'exec' | 'root' | 'config'>, url: string): string[] {
   if (exists(ctx, CASTLIST_CONTAINER)) return [`container start ${CASTLIST_CONTAINER}`];
   if (exists(ctx, LEGACY_CASTLIST_CONTAINER)) {
     return [
@@ -445,7 +465,8 @@ export function pmStartLines(ctx: Pick<Context, 'exec' | 'root'>, url: string): 
   }
   let run: string;
   try {
-    run = castlistRunArgs(ctx.root, url).join(' ');
+    // 写して shell で打つ 1 行なので、語ごとに引用する（設定の links の JSON は、{・"・空白を持つ）。
+    run = castlistRunArgs(ctx, url).map(shellQuote).join(' ');
   }
   catch (e) {
     // 版の file が読めなくても、止まっている案内そのものは出す（review-5 の指摘 4）。image の所だけ、読めない訳を書く。
@@ -511,7 +532,7 @@ export function upgradeNotice(ctx: Pick<Context, 'state' | 'now'>): string | und
  * castlist が止まっている時の文。done はしなかった事、after は 1 行の後に続ける行。打つ 1 行は、それだけで 1 行に置く。
  * 版上げの印がある間は、Product Manager の 1 行の代わりに印の文を出す（入れ替えの最中に、要らない手を打たせない）。
  */
-export function downMessage(ctx: Pick<Context, 'exec' | 'root' | 'state' | 'now'>, url: string, done: string, after: string[] = []): string {
+export function downMessage(ctx: Pick<Context, 'exec' | 'root' | 'config' | 'state' | 'now'>, url: string, done: string, after: string[] = []): string {
   const notice = upgradeNotice(ctx);
   if (notice !== undefined && readUpgradeMark(ctx)?.stuck !== undefined) {
     // 戻せない印は --clear でしか消えない。消し忘れの後に別の訳で止まった時のため、今までの 1 行も添える（review-5 の提案 9）。
