@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { readUpgradeMark } from '../src/castlist.ts';
-import { castlistUpgrade, realDeps, UPGRADE_EXIT } from '../src/commands/castlist-upgrade.ts';
+import { BACKUP_DIR, castlistUpgrade, realDeps, UPGRADE_EXIT } from '../src/commands/castlist-upgrade.ts';
 import type { Context } from '../src/context.ts';
 import { exec } from '../src/exec.ts';
 import { writeApproval } from '../src/guard.ts';
@@ -88,8 +88,8 @@ describe.skipIf(!ON)('roster castlist upgrade の通しの試し（ROSTER_E2E_CA
       expect(up.status, out.join('\n')).toBe(UPGRADE_EXIT.done);
       expect(await healthVersion(url)).toBe(to.replace(/^v/, ''));
       expect(readUpgradeMark(ctx)).toBeUndefined();
-      expect(readdirSync(home).filter(f => f.startsWith('castlist-backup-')).length).toBeGreaterThanOrEqual(1);
-      expect(readdirSync(home).filter(f => f.endsWith('-after.db'))).toEqual([]);
+      expect(readdirSync(join(home, BACKUP_DIR)).filter(f => f.startsWith('castlist-backup-')).length).toBeGreaterThanOrEqual(1);
+      expect(readdirSync(join(home, BACKUP_DIR)).filter(f => f.endsWith('-after.db'))).toEqual([]);
       const infra = ctx.state.lines<{ command: string[], status: number }>('infra.jsonl');
       expect(infra.map(l => `${l.command.slice(0, 2).join(' ')} ${l.status}`)).toEqual(['container stop 0', 'container rm 0', 'container run 0']);
       // 試しの container は残らない。

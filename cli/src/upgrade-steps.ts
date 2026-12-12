@@ -83,9 +83,15 @@ const RECIPES: Record<PinnedName, Recipe> = {
       // curl が落ちたら sqlite3 を動かさない（無い file を、sqlite3 は空の DB として開く。review-1 の指摘 3）。
       // 数えるのは表 events（castlist の初めの移行 0001 から、どの版でも同じ名。castlist の手順の頁と同じ数え方）。
       // 名の替わる表（4.x までの actors が 5.0.0 から sessions）を名指すと、写しを取る今の版によっては落ちる（t-4qug）。
-      backup: base => [`B=~/castlist-backup-$(date +%Y%m%d-%H%M).db`, `curl -fsS -o "$B" ${base ?? 'http://127.0.0.1:8802'}/api/backup && sqlite3 "$B" 'select count(*) from events'`],
+      // 写しの中身はメンバーの作業の記録なので、置き場の folder（無ければ 700）に、本人だけが読める形（umask 077 で 600）で作る。
+      // 命令（roster castlist upgrade の writeBackup）と同じ置き場（t-9z75）。
+      backup: base => [
+        'mkdir -p -m 700 ~/castlist-backups',
+        `B=~/castlist-backups/castlist-backup-$(date +%Y%m%d-%H%M).db`,
+        `(umask 077 && curl -fsS -o "$B" ${base ?? 'http://127.0.0.1:8802'}/api/backup) && sqlite3 "$B" 'select count(*) from events'`,
+      ],
       dns: true,
-      restore: current => `移行が当たる前なら、${rerun(current)}。当たった後は、写し（~/castlist-backup-<日時>.db）から戻す（同じ頁の「バックアップからリストアする」）`,
+      restore: current => `移行が当たる前なら、${rerun(current)}。当たった後は、写し（~/castlist-backups/castlist-backup-<日時>.db）から戻す（同じ頁の「バックアップからリストアする」）`,
       trial: '写しを別の folder に置き、新しい版をその写しで別の口に起こして、移行が流れて数が前と同じかを見る（手順の頁の 3。試しの物は消す）',
     },
   },

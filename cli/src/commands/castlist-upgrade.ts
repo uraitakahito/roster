@@ -160,6 +160,23 @@ export function noteCovers(note: string | undefined, to: string, added: number[]
 /** 時刻を file の名に使える字に。 */
 const stamp = (d: Date): string => d.toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
 
+/** 写しの置き場（home の下）。Product Manager が手で写しを取る時と同じ folder（t-9z75）。 */
+export const BACKUP_DIR = 'castlist-backups';
+
+/**
+ * 写し（中身はメンバーの作業の記録）を、本人だけが読める形で置き場に作り、path を返す。
+ * folder は無ければ 700 で作る（在る folder の mode は変えない）。file は作る時から 600 で作る（t-9z75）。
+ * 同じ名の file（同じ秒に打ち直した時）は消してから作る。mode は作る時にしか効かないので、在る file の mode を受け継がないため。
+ */
+export function writeBackup(home: string, name: string, body: Uint8Array): string {
+  const dir = join(home, BACKUP_DIR);
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const path = join(dir, name);
+  rmSync(path, { force: true });
+  writeFileSync(path, body, { mode: 0o600, flag: 'wx' });
+  return path;
+}
+
 /** 上げる container。本番は castlist.box・castlist-data-v1・設定の URL で、別の物は通しの試し（test/castlist-upgrade-e2e.test.ts）だけが渡す（CLI の旗では受けない）。 */
 export interface UpgradeTarget {
   /** container の名。 */
@@ -263,10 +280,9 @@ async function upgradeLocked(ctx: Context, options: { dryRun?: boolean, migrate?
   }
 
   // 1. 写し
-  const backup = join(ctx.env.HOME ?? homedir(), `castlist-backup-${stamp(ctx.now())}.db`);
   const got = await deps.get(`${url}/api/backup`, 120_000);
   if (got.status !== 200) return refuse(`写し（GET /api/backup）が取れません（${got.status === 0 ? '応えない' : got.status}）`);
-  writeFileSync(backup, got.body);
+  const backup = writeBackup(ctx.env.HOME ?? homedir(), `castlist-backup-${stamp(ctx.now())}.db`, got.body);
   const before = readDb(ctx, backup);
   if (typeof before === 'string') return refuse(`写し ${backup}: ${before}`);
   lines.push(`写し: ${backup}（行 ${before.rows}・移行 ${pad(maxOf(before))} まで）`);
@@ -471,8 +487,7 @@ async function verify(ctx: Context, deps: UpgradeDeps, s: Shared, p: Plan, rollb
   if (!await waitHealth(ctx, deps, url, p.to)) return await fail(`/healthz が ${HEALTH_SECONDS} 秒の内に ${p.to} で 200 を返しません`);
   const got = await deps.get(`${url}/api/backup`, 120_000);
   if (got.status !== 200) return await failUp(`写し（GET /api/backup）が取れません（${got.status === 0 ? '応えない' : got.status}）`);
-  const after = join(ctx.env.HOME ?? homedir(), `castlist-backup-${stamp(ctx.now())}-after.db`);
-  writeFileSync(after, got.body);
+  const after = writeBackup(ctx.env.HOME ?? homedir(), `castlist-backup-${stamp(ctx.now())}-after.db`, got.body);
   const stats = readDb(ctx, after);
   rmSync(after, { force: true });
   if (typeof stats === 'string') return await failUp(stats);
