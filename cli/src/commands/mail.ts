@@ -461,7 +461,10 @@ export const REWAIT_SECONDS_MAX = 85_000;
 /** 限りを替える file の秒の下限と、読む古さの限り（消し忘れた file で、数分ごとに文脈を読み直す出費にならないため）。 */
 const REWAIT_FILE_MIN_SECONDS = 60;
 const REWAIT_FILE_MAX_AGE_MS = 86_400_000;
-/** 待ち直しの字の印（人の入力の hook が、待ち直しで起きたのを見分ける。字を変える時は試験も合わせる）。 */
+/**
+ * 待ち直しの字の印（人の入力の hook が、待ち直しで起きたのを見分ける。字を変える時は試験も合わせる）。
+ * 不等号・アンパサンド・引用符（`<`・`>`・`&`・`"`・`'`）を入れない（Claude Code が hook に渡す時に包み、これらの字を替えるので、本物では合わなくなる。試験では気づけない）。
+ */
 export const REWAIT_SIGN = '待ち直します（メッセージではありません。届いた物はありません）';
 /** 待ち直しの記録の file（届いた記録とは分ける。メッセージではないため）。 */
 export const REWAIT_FILE = 'mail-rewait.jsonl';
