@@ -312,3 +312,35 @@ describe('composeSkillSets', () => {
     expect(composeSkillSets(readConfigSources(project), root)).toEqual(['extra', 'dependabot']);
   });
 });
+
+describe('castlist-frame（castlist の frame に足す設定。HEXASCOPE-9）', () => {
+  const links = { key: [{ url: 'http://127.0.0.1:8803/messages/tasks/{key}', label: { ja: 'メッセージの記録', en: 'Messages' } }] };
+
+  test('書いた欄だけを読む。links は object で書き、castlist に渡す JSON の字にする', () => {
+    const file = config(JSON.stringify({ 'castlist-frame': { 'glossary-url': 'http://127.0.0.1:8808', links, 'agent-docs-url': 'https://example.com/agents.json' } }));
+    expect(readRolesConfig(file).castlistFrame).toEqual({ glossaryUrl: 'http://127.0.0.1:8808', links: JSON.stringify(links), agentDocsUrl: 'https://example.com/agents.json' });
+    expect(readRolesConfig(config('{ "castlist-frame": { "glossary-url": "http://127.0.0.1:8808" } }')).castlistFrame).toEqual({ glossaryUrl: 'http://127.0.0.1:8808' });
+  });
+
+  test('書かなければ欄を持たない', () => {
+    expect(readRolesConfig(config('{}'))).not.toHaveProperty('castlistFrame');
+  });
+
+  test.each([
+    ['object でない', '"http://127.0.0.1:8808"'],
+    ['知らない欄', '{ "glossary": "http://127.0.0.1:8808" }'],
+    ['URL でない glossary-url', '{ "glossary-url": "127.0.0.1:8808" }'],
+    ['空白のある agent-docs-url', '{ "agent-docs-url": "https://example.com/a b" }'],
+    ['字で書いた links', '{ "links": "{}" }'],
+    ['配列の links', '{ "links": [] }'],
+  ])('形が違えば誤り（%s）', (_, value) => {
+    const read = (): unknown => readRolesConfig(config(`{ "castlist-frame": ${value} }`));
+    expect(read).toThrow(TpmError);
+    expect(read).toThrow(/castlist-frame/);
+  });
+
+  test('project の folder の設定だけを使う（直下の folder の値は読まない）', () => {
+    expect(composeRolesConfig(tree({ '': { 'castlist-frame': { 'glossary-url': 'http://127.0.0.1:8808' } }, 'a': { 'castlist-frame': { 'glossary-url': 'http://127.0.0.1:9999' } } })).castlistFrame).toEqual({ glossaryUrl: 'http://127.0.0.1:8808' });
+    expect(composeRolesConfig(tree({ '': {}, 'a': { 'castlist-frame': { 'glossary-url': 'http://127.0.0.1:9999' } } }))).not.toHaveProperty('castlistFrame');
+  });
+});

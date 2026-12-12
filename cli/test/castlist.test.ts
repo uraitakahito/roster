@@ -5,8 +5,8 @@ import { appendFileSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSyn
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
-import { castlistIssuer, CASTLIST_VOLUME, downMessage, emphasize, memberPrefix, RESTORE_DOCS, upgradeNotice } from '../src/castlist.ts';
-import { readPinned } from '../src/images.ts';
+import { castlistFrameEnv, castlistIssuer, castlistRunArgs, CASTLIST_VOLUME, downMessage, emphasize, memberPrefix, pmStartLines, RESTORE_DOCS, upgradeNotice } from '../src/castlist.ts';
+import { pinnedImage, readPinned } from '../src/images.ts';
 import { auditStart } from '../src/commands/audit.ts';
 import { reviewList } from '../src/commands/review.ts';
 import { readSession, sessionEnd, sessionStart } from '../src/commands/castlist.ts';
@@ -1112,5 +1112,44 @@ describe('castlist の版上げの印（t-gbh2）', () => {
     const gone = spawnSync('true').pid;
     w.tpm.state.write('castlist-upgrade.json', { ...mark, until: '2026-11-20T23:00:00.000Z', pid: gone });
     expect(upgradeNotice(w.tpm)).toBeUndefined();
+  });
+});
+
+describe('castlist を起こす 1 行に、設定の castlist-frame を -e で渡す（HEXASCOPE-9）', () => {
+  const url = 'http://127.0.0.1:8802';
+  const links = { key: [{ url: 'http://127.0.0.1:8803/messages/tasks/{key}', label: { ja: 'メッセージの記録', en: 'Messages' } }] };
+  const FRAME = { 'glossary-url': 'http://127.0.0.1:8808', links, 'agent-docs-url': 'https://example.com/agents.json' };
+  const ENV = ['CASTLIST_FRAME_GLOSSARY_URL=http://127.0.0.1:8808', `CASTLIST_FRAME_LINKS=${JSON.stringify(links)}`, 'CASTLIST_FRAME_AGENT_DOCS_URL=https://example.com/agents.json'] as const;
+  const head = ['container', 'run', '-d', '--name', 'castlist.box', '-p', '127.0.0.1:8802:8080', '-v', 'castlist-data-v1:/data', '-m', '200M', '-c', '1'];
+
+  test('設定に書かなければ、今までと同じ 1 行（-e は無い）', () => {
+    const w = world({ castlist: url });
+    expect(castlistFrameEnv(w.tpm.config)).toEqual([]);
+    expect(castlistRunArgs(w.tpm, url)).toEqual([...head, pinnedImage(w.tpm.root, 'castlist')]);
+  });
+
+  test('書いた欄を、image の前に -e で足す（書いた欄だけ）', () => {
+    const w = world({ 'castlist': url, 'castlist-frame': FRAME });
+    expect(castlistFrameEnv(w.tpm.config)).toEqual(ENV);
+    expect(castlistRunArgs(w.tpm, url)).toEqual([...head, ...ENV.flatMap(e => ['-e', e]), pinnedImage(w.tpm.root, 'castlist')]);
+    const one = world({ 'castlist': url, 'castlist-frame': { 'agent-docs-url': 'https://example.com/agents.json' } });
+    expect(castlistRunArgs(one.tpm, url)).toEqual([...head, '-e', ENV[2], pinnedImage(one.tpm.root, 'castlist')]);
+  });
+
+  test('over.env は、設定の -e を差し替える（版上げの戻しが、前の container の値で作り直す）', () => {
+    const w = world({ 'castlist': url, 'castlist-frame': FRAME });
+    expect(castlistRunArgs(w.tpm, url, { image: 'x', env: ['CASTLIST_FRAME_GLOSSARY_URL=http://127.0.0.1:1'] })).toEqual([...head, '-e', 'CASTLIST_FRAME_GLOSSARY_URL=http://127.0.0.1:1', 'x']);
+    expect(castlistRunArgs(w.tpm, url, { image: 'x', env: [] })).toEqual([...head, 'x']);
+  });
+
+  test('Product Manager に出す 1 行は、写して shell で打てるよう語ごとに引用する（links の JSON）', () => {
+    const w = world({ 'castlist': url, 'castlist-frame': FRAME });
+    w.answers.set('container inspect castlist.box', { status: 1, stdout: '', stderr: 'not found' });
+    w.answers.set('container inspect castlist', { status: 1, stdout: '', stderr: 'not found' });
+    const [line = ''] = pmStartLines(w.tpm, url);
+    expect(line).toContain(`-e CASTLIST_FRAME_GLOSSARY_URL=http://127.0.0.1:8808 -e 'CASTLIST_FRAME_LINKS=${JSON.stringify(links)}' -e CASTLIST_FRAME_AGENT_DOCS_URL=https://example.com/agents.json ghcr.io/`);
+    // sh が語に割り直すと、castlistRunArgs の語に戻る（打たずに、語を 1 行ずつ出すだけ）。
+    const back = spawnSync('sh', ['-c', `printf '%s\\n' ${line}`], { encoding: 'utf8' }).stdout.trimEnd().split('\n');
+    expect(back).toEqual(castlistRunArgs(w.tpm, url));
   });
 });
