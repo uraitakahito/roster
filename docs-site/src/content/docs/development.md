@@ -93,7 +93,7 @@ castlist と pagetray の画面をまとめるサーバー（Rust）は、別の
 
 ## hexascope（使用量を見る画面）とのつなぎ
 
-AI の使用量（トークンと額）を、見る人が選んだ項目で見る画面（egui の WebAssembly）は、別の repo [hexascope](https://github.com/uraitakahito/hexascope) にある（[hexascope の docs](https://uraitakahito.github.io/hexascope/)）。castlist の `ListUsage`（`GET /api/usage`）を読むだけで、この repo の cli は hexascope を呼ばない。この repo が持つのは、起こす版と、[運用](/operations/#使用量を見る画面hexascope)の手引きだけ。
+AI の使用量（トークンと額）を、見る人が選んだ項目で見る画面（egui の WebAssembly）は、別の repo [hexascope](https://github.com/uraitakahito/hexascope) にある（[hexascope の docs](https://uraitakahito.github.io/hexascope/)）。設定に書いたデータソース（8804 では、castlist の frame の口 `GET /api/frames/…`）の frame を読むだけで（hexascope 0.32.0 から。castlist の `ListUsage` は呼ばない）、この repo の cli は hexascope を呼ばない。この repo が持つのは、起こす版と、[運用](/operations/#使用量を見る画面hexascope)の手引きだけ。
 
 - **合わせる版**: `.hexascope-version` に、起こす hexascope の版を `v<版>@<image の digest>` の形で書く（digest は hexascope の release にある。今の版は、この file の中身を見る。0.4.0 までは前の名 usagescope で、版の file も `.usagescope-version` だった）。DevOps Engineer メンバーは、この版で起こす。この file を読む試験は無い（hexascope を相手にしたつなぎの試験は、この repo に無い）。
 - **hexascope を上げる時**: hexascope で release を出す（hexascope の docs の「[release を出す](https://uraitakahito.github.io/hexascope/release.html)」。メンバーは、そこの tag の `git push origin v<版>` を `roster push --tag v<版>` で打つ。tag の commit が origin の main に在る時だけ push する）→ この repo で `.hexascope-version` を新しい版と digest にする PR を出す → [運用](/operations/#使用量を見る画面hexascope)の「版を上げる」で container を作り直す。castlist の版も上がる時は、`.castlist-version` の PR と起こし直しを先に済ませる。
