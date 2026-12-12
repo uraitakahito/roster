@@ -100,7 +100,7 @@ AI の使用量（トークンと額）を、見る人が選んだ項目で見�
 - **頁 [agent type](/agents/) の書き方**: hexascope は、build が出す `agents.json`（`docs-site/src/pages/agents.json.ts` が頁から作る。名・節の URL・要約）を読んで、点の吹き出しと右の盤に要約と節への link を出す。だから頁は次の形に書く。
   - 種類ごとに、名だけの見出し（深さ 2）を立てる。見出しの字は名と同じにし、ほかの字を足さない（足すと節の URL が変わり、画面の link が外れる）。
   - 見出しの直後の平の段落（箇条・表・code・aside でない）が要約。60 字まで（画面の吹き出しの 1 行に収める）。詳しい説明は、その後の段落か箇条に書く。
-  - agent type の定義（skill セットの `.claude/agents/`）を足した時と、Claude Code の版上げで組み込みの agent type が増えた時は、頁に節を足す（足し忘れと要約の長さは `check-skills.mjs` が止める。下の「skill の frontmatter」）。
+  - agent type の定義（skill セットの `.claude/agents/`）を足した時と、Claude Code の版上げで組み込みの agent type が増えた時は、頁に節を足す（足し忘れと要約の長さは `check-skills.mjs` が止める。[skill の frontmatter](#skill-の-frontmatter)）。
 
 ## Archify（図を描く道具）とのつなぎ
 
