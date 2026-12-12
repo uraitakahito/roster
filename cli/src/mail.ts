@@ -248,6 +248,11 @@ export function stopWaiter(ctx: Context, name: Recipient): boolean {
 
 /** 会話の記録が、この長さより長く書かれていなければ、手を止めているとみなす（ミリ秒。10 分）。 */
 export const WAITER_IDLE_MS = 600_000;
+/**
+ * 起こして終わった印（ended が在る）で、手を止めているとみなす長さ（ミリ秒。30 分）。起こされたメンバーは、Bash を使わなければ印が残ったまま
+ * 作業を続けるので、長い道具の呼び出し・生成の間を切れたと見ないよう、長く取る（t-569v review-8 の指摘 1）。
+ */
+export const WAITER_WOKE_IDLE_MS = 1_800_000;
 /** 切れたと見た後に、印を読み直すまで待つ長さ（ミリ秒。Stop の hook が新しい待つ者を立てる途中の空きで知らせないため）。 */
 export const WAITER_RECHECK_MS = 2000;
 
@@ -289,19 +294,20 @@ function newestWrite(transcript: string): number | undefined {
 
 /**
  * 受け手の待つ者が切れていれば、その印と最後に動いた時刻を返す。切れたとみなすのは、みな当たる時だけ:
- * 名乗りが効いている（Claude Code が居る）・印が在って transcript を持つ・印の pid が居ない・会話の記録と ended の新しい方が WAITER_IDLE_MS より前・
- * WAITER_RECHECK_MS 待って読み直しても同じ印（pid と始まり）で pid が居ない。名乗りが無い・前の形の印・記録が読めない時は、見分けずに undefined。
+ * 名乗りが効いている（Claude Code が居る）・印が在って transcript と始まりの時刻を持つ・印の pid が居ない・会話の記録と ended の新しい方が
+ * WAITER_IDLE_MS（ended の在る印は WAITER_WOKE_IDLE_MS）より前・WAITER_RECHECK_MS 待って読み直しても同じ印（pid と始まり）で pid が居ない。
+ * 名乗りが無い・前の形の印・始まりの時刻が空の印（ps が答えなかった。生きているかを見分けられない）・記録が読めない時は、見分けずに undefined。
  */
 export async function goneWaiter(ctx: Context, name: Recipient): Promise<GoneWaiter | undefined> {
   if (claimNamed(ctx, name) === undefined) return undefined;
   const mark = ctx.state.read<WaiterMark>(waiterFile(name));
   const alive = (m: WaiterMark): boolean => ctx.procs.startedAt(m.pid) === m.started;
-  if (mark?.transcript === undefined || alive(mark)) return undefined;
+  if (mark?.transcript === undefined || mark.started === '' || alive(mark)) return undefined;
   const written = newestWrite(mark.transcript);
   if (written === undefined) return undefined;
   const ended = mark.ended === undefined ? Number.NaN : Date.parse(mark.ended);
   const last = Number.isNaN(ended) ? written : Math.max(written, ended);
-  if (ctx.now().getTime() - last <= WAITER_IDLE_MS) return undefined;
+  if (ctx.now().getTime() - last <= (Number.isNaN(ended) ? WAITER_IDLE_MS : WAITER_WOKE_IDLE_MS)) return undefined;
   await ctx.sleep(WAITER_RECHECK_MS);
   const again = ctx.state.read<WaiterMark>(waiterFile(name));
   if (again?.pid !== mark.pid || again.started !== mark.started || alive(again)) return undefined;

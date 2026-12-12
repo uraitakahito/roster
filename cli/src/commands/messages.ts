@@ -289,6 +289,8 @@ async function noticeGone(ctx: Context, box: Recipient, recipient: Party, gone: 
   const text = `${whoOf(recipient)}の待つ者が切れていた（${shortTime(gone.since)} から。印の pid ${mark.pid}）。【${heading}】を送った時に命令が見つけた。人が入力するまで、メッセージは渡らない`;
   const incident = addIncident(ctx, { key: recipient.key, source: 'report', type: 'reliability', tags: [GONE_WAITER_TAG], text });
   ctx.state.write(noticedFile(box), { pid: mark.pid, started: mark.started, at: ctx.now().toISOString(), n: incident.n } satisfies NoticedMark);
+  // castlist の仕事の表へは、台帳に書いたら必ず送る（reportIncident と同じ。中で呑む。t-569v review-8 の指摘 3）。
+  await sendWork(ctx, incidentWork(ctx, incident));
   if (fromTpm) return `台帳に書きました（#${incident.n}）。`;
   if (toTpmSelf) return `台帳に書きました（#${incident.n}。TPM メンバーは起きないので、知らせは送っていない）。`;
   const self = requireSelf(ctx);
@@ -299,7 +301,6 @@ async function noticeGone(ctx: Context, box: Recipient, recipient: Party, gone: 
   catch (e) {
     return `台帳に書いたが（#${incident.n}）、TPM メンバーへの知らせに落ちた（${reasonOf(e)}）。`;
   }
-  await sendWork(ctx, incidentWork(ctx, incident));
   return `TPM メンバーに知らせました（台帳 #${incident.n}）。`;
 }
 

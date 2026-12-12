@@ -112,6 +112,27 @@ describe('送った後に、受け手の待つ者が切れていないかを見�
     // 記録は古いが、待つ者が 5 分前に渡して終わった（起こした直後の Claude Code が、まだ記録を書いていない）。
     deadMark(w.tpm, 't-x7k2', 30 * MIN, { ended: new Date(NOW - 5 * MIN).toISOString() });
     expect(await notify(w.tpm, 't-x7k2', { text: '起こした直後' })).toEqual([plain]);
+    // 起こした後（ended が在る）は 30 分まで見ない: Bash を使わずに長い道具の呼び出し・生成を続けている（review-8 の指摘 1）。
+    deadMark(w.tpm, 't-x7k2', 29 * MIN, { ended: new Date(NOW - 29 * MIN).toISOString() });
+    expect(await notify(w.tpm, 't-x7k2', { text: '起こした後の長い道具' })).toEqual([plain]);
+    expect(gone(w.tpm)).toBe(0);
+  });
+
+  test('起こした後（ended が在る）の印は、記録と ended が 30 分より前なら切れたと見る', async () => {
+    const w = await natsWorld();
+    claim(w, w.se, 200);
+    deadMark(w.tpm, 't-x7k2', 40 * MIN, { ended: new Date(NOW - 31 * MIN).toISOString() });
+    const [line] = await notify(w.tpm, 't-x7k2', { text: '起こした後に戻らない' });
+    expect((line ?? '').split('\n')[1]).toContain('⚠ t-x7k2 は手を止めていますが、起こす待つ者が 11-20 11:29Z から居ません。');
+    expect(gone(w.tpm)).toBe(1);
+  });
+
+  test('始まりの時刻が空の印（ps が答えなかった）は、生きているかを見分けられないので、切れたと見ない（review-8 の指摘 2）', async () => {
+    const w = await natsWorld();
+    claim(w, w.se, 200);
+    w.procs.add(900);
+    deadMark(w.tpm, 't-x7k2', 60 * MIN, { started: '' });
+    expect(await notify(w.tpm, 't-x7k2', { text: '始まりが空' })).toEqual(['送った: 【notify】→ file:1（相手の手が空いた時に届く。送り直さない）']);
     expect(gone(w.tpm)).toBe(0);
   });
 
