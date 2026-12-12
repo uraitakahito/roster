@@ -16,7 +16,7 @@ npm install -g corepack && corepack enable && nodenv rehash   # pnpm を出す�
 
 ## 新しい環境での準備
 
-まっさらな機械を、初めて roster を動かす機械にする時は、TPM メンバーを起こす前に、次の順で準備する（2 度目からは要らない）。
+新しい環境で初めて roster を動かす時は、TPM メンバーを起こす前に、次の順で準備する（2 度目からは要らない）。
 
 1. Apple Container を入れる（[release](https://github.com/apple/container/releases) の installer。管理者のパスワードを聞かれる）。
 2. Node と pnpm を入れ（上の節）、roster の `cli/` で `pnpm install --frozen-lockfile` を打つ。
