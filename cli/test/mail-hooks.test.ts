@@ -234,11 +234,13 @@ describe('手を止めている間に待つ（roster mail wait）', () => {
     const w = await withMembers();
     await notify(w.tpm, 't-x7k2', { text: '手が空いたら読む物' });
     const id = left(w, 't-x7k2')[0]?.id ?? '';
-    const r = await mailWait(w.hook(), JSON.stringify({ session_id: 's-200', transcript_path: transcript(5) }), new AbortController().signal);
+    const log = transcript(5);
+    const r = await mailWait(w.hook(), JSON.stringify({ session_id: 's-200', transcript_path: log }), new AbortController().signal);
     expect(r).toEqual({ code: 2, stderr: ['roster: 手を止めている間に届いたメッセージです（メッセージキューから渡した）。', `--- ${FROM_TPM}（id ${id}）`, '【notify】手が空いたら読む物', '--- ここまで'].join('\n') });
     expect(deliveredLines(w.se)).toEqual([{ at: '2026-11-20T12:00:00.000Z', id, to: 't-x7k2', when: 'wake', nth: 1, lines: 5, session: 's-200' }]);
     expect(w.office.work).toEqual([]);
-    expect(w.se.state.read(waiterFile('t-x7k2'))).toBeUndefined();
+    // 印は消さず、構えた時の会話の記録と、渡して終わった時刻（ended）を持つ（送る命令が、起こした直後を切れたと見ないため。t-569v）。
+    expect(w.se.state.read(waiterFile('t-x7k2'))).toMatchObject({ pid: 4242, transcript: log, ended: '2026-11-20T12:00:00.000Z' });
   });
 
   test('来なければ終わらない（止められるまで待ち続け、止められたら code 0）。待つ間は、自分を印に書く', async () => {
@@ -255,7 +257,8 @@ describe('手を止めている間に待つ（roster mail wait）', () => {
     expect(await mailWait(watching, '{}', s.signal)).toEqual({ code: 0 });
     expect(s.slept.length).toBe(40);
     expect(marked).toEqual({ pid: 4242, started: 'started-4242' });
-    expect(w.se.state.read(waiterFile('t-x7k2'))).toBeUndefined();
+    // 止められても印は消さない（ended も書かない。残った印は切れた待つ者で、消すのは人の入力の hook など。t-569v）。
+    expect(w.se.state.read(waiterFile('t-x7k2'))).toEqual({ pid: 4242, started: 'started-4242' });
   });
 
   test('止められたら、取り置いていた物を返して code 0 で終わる（渡した記録は書かない）', async () => {
@@ -294,7 +297,8 @@ describe('手を止めている間に待つ（roster mail wait）', () => {
     const s = stopping(w.hook(), 1000);
     expect(await mailWait(s.ctx, '{}', s.signal)).toEqual({ code: 0 });
     expect(s.slept).toEqual(Array(10).fill(500));
-    expect(w.se.state.read(waiterFile('t-x7k2'))).toBeUndefined();
+    // Claude Code が居なくなって終わった時も、印は残す（名乗りが効かないので、送る命令は切れたと見ない）。
+    expect(w.se.state.read(waiterFile('t-x7k2'))).toEqual({ pid: 4242, started: '' });
   });
 
   test('待つ者は 1 つ（T4）: 動き出す時に前の待つ命令を止め、自分の印がほかの物に替わったら終わる', async () => {
@@ -415,6 +419,10 @@ describe('トークンの試験（空で起こさない）', () => {
     expect(await mailPrompt(w.hook(), '{}')).toBeUndefined();
     expect(w.procs.stopped).toEqual([700]);
     expect(w.se.state.read(waiterFile('t-x7k2'))).toBeUndefined();
+    // 居ない pid の印（切れた待つ者が残した物）も消す。
+    w.se.state.write(waiterFile('t-x7k2'), { pid: 701, started: 'started-701', transcript: '/t.jsonl' });
+    expect(await mailPrompt(w.hook(), '{}')).toBeUndefined();
+    expect(w.se.state.read(waiterFile('t-x7k2'))).toBeUndefined();
   });
 
   test('待つ・人の入力をくり返しても、後から来た物の渡した回数（道具の数え）は増えない', async () => {
@@ -478,6 +486,8 @@ describe('軽い待ち方の段（roster mail wait --arm・--check。cli/bin/ros
     expect(r).toEqual({ code: WAIT_STEP.woke, stderr: ['roster: 手を止めている間に届いたメッセージです（メッセージキューから渡した）。', `--- ${FROM_TPM}（id ${id}）`, '【notify】手が空いたら読む物', '--- ここまで'].join('\n') });
     expect(deliveredLines(w.se)).toEqual([{ at: '2026-11-20T12:00:00.000Z', id, to: 't-x7k2', when: 'wake', nth: 1, lines: 5, session: 's-200' }]);
     expect(w.office.work).toEqual([]);
+    // 渡して終わる時は、印を消さずに、終わった時刻を書く（t-569v）。
+    expect(w.se.state.read(waiterFile('t-x7k2'))).toEqual({ pid: 900, started: 'started-900', ended: '2026-11-20T12:00:00.000Z' });
   });
 
   test('見る: 印が自分でない（止められた・替わった）・名乗りが効かない・subagent の中では、取らずに quit', async () => {
@@ -539,6 +549,10 @@ describe('メンバーが Bash を使う時に、残っている待つ命令を�
     expect(await guard(w.hook(), bash())).toEqual({ allow: true });
     expect(w.procs.stopped).toEqual([800]);
     expect(w.se.state.read(waiterFile('t-x7k2'))).toBeUndefined();
+    // 居ない pid の印（切れた待つ者が残した物）も消す。
+    w.se.state.write(waiterFile('t-x7k2'), { pid: 801, started: 'started-801', transcript: '/t.jsonl' });
+    expect(await guard(w.hook(), bash())).toEqual({ allow: true });
+    expect(w.se.state.read(waiterFile('t-x7k2'))).toBeUndefined();
   });
 
   test('subagent の Bash では止めない（メンバーは、手を止めて待っていることがある）。印が無ければ何もしない', async () => {
@@ -571,6 +585,8 @@ describe('待ち直す（hook の timeout の前に。t-569v）', () => {
     expect(rewaits(w)).toEqual([{ at: '2026-11-20T12:00:00.000Z', to: 't-x7k2', how: 'rewait', n: 1, session: 's-200', pid: 900, started: 'started-900', waited: REWAIT_SECONDS, limit: REWAIT_SECONDS, from: 'default' }]);
     expect(w.se.state.read(rewaitCountFile('t-x7k2'))).toBe(1);
     expect(deliveredLines(w.se)).toEqual([]);
+    // 待ち直しで終わる時も、印に終わった時刻を書く（t-569v）。
+    expect(w.se.state.read(waiterFile('t-x7k2'))).toEqual({ pid: 900, started: 'started-900', ended: '2026-11-20T12:00:00.000Z' });
   });
 
   test('段: 自分宛てがあれば、待ち直しでなく、その本文で起こす（数えは消す）', async () => {

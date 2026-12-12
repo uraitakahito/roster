@@ -163,7 +163,7 @@ describe('軽い待ち方（roster-mail-wait）', () => {
     expect(f.natsCalls()).toEqual([]);
   });
 
-  test('もう自分宛てがあれば、聞き始めた後の 1 度目の見るで渡して 2 で終わる（聞く process は残さない・印は消す）', async () => {
+  test('もう自分宛てがあれば、聞き始めた後の 1 度目の見るで渡して 2 で終わる（聞く process は残さない・印は消さない）', async () => {
     const f = fake({ arm: 10, checks: [2] });
     const { code, stderr } = await start(f).done;
     expect(code).toBe(2);
@@ -172,7 +172,8 @@ describe('軽い待ち方（roster-mail-wait）', () => {
     // URL は環境変数で渡す（引数に書かない。ps に出さない）。
     expect(f.natsCalls()[0]).toMatch(/^\d+ nats:\/\/127\.0\.0\.1:1 sub roster\.test\.msg\.t-x7k2 --count 1$/);
     expect(alive(natsPid(f))).toBe(false);
-    expect(existsSync(f.mark)).toBe(false);
+    // 印は残す（消すのは、人の入力の時の hook・roster guard など。残った印を、送る命令が切れた待つ者と見分ける。t-569v）。
+    expect(existsSync(f.mark)).toBe(true);
     expect(readFileSync(join(f.dir, 'stdin.check'), 'utf8')).toBe('{"session_id":"s-1"}');
   });
 
@@ -210,18 +211,19 @@ describe('軽い待ち方（roster-mail-wait）', () => {
     expect(f.natsCalls()).toHaveLength(2);
   });
 
-  test('止める合図（SIGTERM）で、聞く process を止めて 0 で終わる（印が自分のままなら消す。書き替えられた印は、印が自分でなくなった時の試験）', async () => {
+  test.each(['SIGTERM', 'SIGINT', 'SIGHUP'] as const)('止める合図（%s）で、聞く process を止めて 0 で終わる（印は消さない。t-569v）', async (sig) => {
     const f = fake({ arm: 10 });
     const { child, done } = start(f);
     await until(() => f.calls().length === 2 && f.natsCalls().length === 1);
     const pid = natsPid(f);
     expect(alive(pid)).toBe(true);
-    child.kill('SIGTERM');
+    const before = readFileSync(f.mark, 'utf8');
+    child.kill(sig);
     const { code, stderr } = await done;
     expect(code).toBe(0);
     expect(stderr).toBe('');
     await until(() => !alive(pid));
-    expect(existsSync(f.mark)).toBe(false);
+    expect(readFileSync(f.mark, 'utf8')).toBe(before);
   });
 
   test('印が自分でなくなったら（次の待つ命令に替わった）、0 で終わる', async () => {
@@ -235,7 +237,7 @@ describe('軽い待ち方（roster-mail-wait）', () => {
     expect(readFileSync(f.mark, 'utf8')).toBe('{"pid":999999}');
   });
 
-  test('Claude Code が居なくなったら、0 で終わる（印は消す）', async () => {
+  test('Claude Code が居なくなったら、0 で終わる（印は消さない）', async () => {
     const sleeper = spawn('sleep', ['30']);
     running.push(sleeper);
     const f = fake({ arm: 10, claude: sleeper.pid ?? 0 });
@@ -245,7 +247,7 @@ describe('軽い待ち方（roster-mail-wait）', () => {
     sleeper.kill('SIGKILL');
     expect((await done).code).toBe(0);
     await until(() => !alive(pid));
-    expect(existsSync(f.mark)).toBe(false);
+    expect(existsSync(f.mark)).toBe(true);
   });
 
   test('配りの口が応えない間（11）は、間を空けて試し直し、起こさない', async () => {

@@ -26,7 +26,7 @@ import { pageTitle } from './page.ts';
 import { lookMain, namedList, parsePr } from '../watch.ts';
 import { returnedIds, seenTimes, type SeenAt } from '../seen.ts';
 import { envOf } from '../env.ts';
-import { claimNamed, deliveredLines, endedLines, gateFile, markPassed, ownName, passedIds, recipientName, recordDelivered, type Claim, type GateMark } from '../mail.ts';
+import { claimNamed, deliveredLines, endedLines, gateFile, goneWaiter, markPassed, noticedFile, ownName, passedIds, recipientName, recordDelivered, type Claim, type GateMark, type GoneWaiter, type NoticedMark } from '../mail.ts';
 import { MAILROOM_LIMITS, type Counts, type Recipient, type Stored } from '../mailroom/types.ts';
 import { selfParty, TPM_PARTY, type Party } from '../party.ts';
 
@@ -86,6 +86,10 @@ export interface Sent {
   noReply?: true
   /** 【done】の行だけ: メンバーが --briefs で名指して済ませた依頼書の URL（渡された時の字のまま）。無ければ、見ていた依頼書のいちばん古い 1 つを済ませる。 */
   briefs?: string[]
+  /**
+   * 受け手の待つ者が切れていた時の、送り手に出す 1 行（`waiterNotice` が作る）。送る命令の結果にだけ載せ、記録（log.jsonl・置き場）には書かない。
+   */
+  notice?: string
 }
 
 /** 置く物に持たせる、送った記録の行（本文と id のほか。JSON の字）の欄の名。 */
@@ -191,12 +195,16 @@ async function deliver(ctx: Context, id: HeadingId, key: string, from: string, t
   return sentNote(await deliverSent(ctx, id, key, from, to, body, recipient, replyTo, extra));
 }
 
-/** 送った命令の結果に出す 1 行。 */
-const sentNote = (sent: Sent): string => `送った: 【${sent.heading}】→ ${sent.to}（${SENT_NOTE}）`;
+/** 送った命令の結果に出す行。受け手の待つ者が切れていれば、その 1 行（notice）を 2 行目に足す。 */
+const sentNote = (sent: Sent): string => `送った: 【${sent.heading}】→ ${sent.to}（${SENT_NOTE}）${sent.notice === undefined ? '' : `\n${sent.notice}`}`;
 
-/** {@link deliver} と同じに送り、送った記録の行を返す（送った id を、頼みの記録に書く所が使う）。 */
-async function deliverSent(ctx: Context, id: HeadingId, key: string, from: string, to: string, body: string, recipient: Party, replyTo?: string, extra: Pick<Sent, 'settle' | 'peer' | 'briefs' | 'noReply'> = {}): Promise<Sent> {
-  await assertNotRepeat(ctx, id, from, to, body, replyTo);
+/**
+ * {@link deliver} と同じに送り、送った記録の行を返す（送った id を、頼みの記録に書く所が使う）。
+ * 置いた後に、受け手の待つ者が切れていないかを見て（{@link waiterNotice}）、切れていれば返す行の notice に載せる。
+ * plain は、送る命令の中から送る知らせ（待つ者が切れた【incident】）の印: 2 度送りの検査と、待つ者を見る所を通さない（入れ子に止まらないため）。
+ */
+async function deliverSent(ctx: Context, id: HeadingId, key: string, from: string, to: string, body: string, recipient: Party, replyTo?: string, extra: Pick<Sent, 'settle' | 'peer' | 'briefs' | 'noReply'> = {}, plain = false): Promise<Sent> {
+  if (!plain) await assertNotRepeat(ctx, id, from, to, body, replyTo);
   const text = message(id, body);
   const box = recipientName(recipient);
   // 置く物に、置き場の記録に要る欄を持たせる（受け手の側が、この session の log.jsonl を読まずに、同じ値の記録を書き足せるように。
@@ -222,7 +230,78 @@ async function deliverSent(ctx: Context, id: HeadingId, key: string, from: strin
   const sent: Sent = { ...line, text, id: sentId };
   ctx.state.append('log.jsonl', sent);
   copyMessageRecord(ctx, sent);
-  return sent;
+  if (plain) return sent;
+  const notice = await waiterNotice(ctx, box, recipient, id);
+  return notice === undefined ? sent : { ...sent, notice };
+}
+
+/** 切れた待つ者の台帳の件に付ける tag（tpm/SKILL.md が、この字で見分ける）。 */
+export const GONE_WAITER_TAG = '待つ者が切れた';
+
+/**
+ * 誤りの訳の、初めの 1 文（送る命令の誤りは「打ち直してください」まで続くが、メッセージはもう置いてあるので、打ち直しを促す字を送り手に見せない）。
+ */
+const reasonOf = (e: unknown): string => (e instanceof Error ? e.message : String(e)).split('。')[0] ?? '';
+
+/** 時刻を `12-11 19:56Z` の形に。 */
+const shortTime = (at: Date): string => `${at.toISOString().slice(5, 16).replace('T', ' ')}Z`;
+
+/**
+ * 置いた後に、受け手の待つ者が切れていないかを見る（mail.ts の goneWaiter。t-569v）。切れていれば、送り手に出す 1 行を返す。
+ * 同じ印の切れは、台帳と TPM メンバーへの知らせを 1 度だけにする（知らせた印の file。noticedFile）:
+ * 送り手が TPM メンバーでなければ台帳に 1 件書いて【incident】を送り、TPM メンバーなら台帳だけ（出た行で知る）。受け手が TPM メンバーの時も台帳だけ
+ * （TPM メンバーは起きないので、【incident】は届かない）。
+ * メッセージはもう置いてあるので、ここで落ちた物（見る・台帳・知らせ）は、どれも命令を止めず、落ちた事を行に書くだけにする。
+ */
+async function waiterNotice(ctx: Context, box: Recipient, recipient: Party, heading: HeadingId): Promise<string | undefined> {
+  let gone: GoneWaiter | undefined;
+  try {
+    gone = await goneWaiter(ctx, box);
+  }
+  catch (e) {
+    return `⚠ 待つ者を見られなかった（${reasonOf(e)}）`;
+  }
+  if (gone === undefined) return undefined;
+  const head = `⚠ ${whoOf(recipient)}は手を止めていますが、起こす待つ者が ${shortTime(gone.since)} から居ません。人が入力するまで届きません（送り直さない）。`;
+  const hint = '問いや権限の画面で止まっていることもあります（Product Manager に、画面を見て、問いなら答える・空いていれば 1 行送る、と頼む）';
+  let told: string;
+  try {
+    told = await noticeGone(ctx, box, recipient, gone, heading);
+  }
+  catch (e) {
+    told = `台帳と TPM メンバーへの知らせに落ちた（${reasonOf(e)}）。`;
+  }
+  return `${head}${told}${hint}`;
+}
+
+/** 行に出す受け手の呼び名（TPM メンバーは、組の Key でなく「TPM メンバー」）。続く字との間の空白も付ける（Key の後だけ）。 */
+function whoOf(recipient: Party): string {
+  return recipient.key === TPM_PARTY ? 'TPM メンバー' : `${recipient.key} `;
+}
+
+/** 切れた待つ者を、台帳に書き、要れば TPM メンバーに知らせる（同じ印は 1 度だけ）。送り手に出す行の中ほどの字を返す。 */
+async function noticeGone(ctx: Context, box: Recipient, recipient: Party, gone: GoneWaiter, heading: HeadingId): Promise<string> {
+  const { mark } = gone;
+  const noticed = ctx.state.read<NoticedMark>(noticedFile(box));
+  if (noticed?.pid === mark.pid && noticed.started === mark.started) return `知らせ済み（台帳 #${noticed.n}）。`;
+  const fromTpm = selfParty(ctx.env).key === TPM_PARTY;
+  const toTpmSelf = recipient.key === TPM_PARTY;
+  const text = `${whoOf(recipient)}の待つ者が切れていた（${shortTime(gone.since)} から。印の pid ${mark.pid}）。【${heading}】を送った時に命令が見つけた。人が入力するまで、メッセージは渡らない`;
+  const incident = addIncident(ctx, { key: recipient.key, source: 'report', type: 'reliability', tags: [GONE_WAITER_TAG], text });
+  ctx.state.write(noticedFile(box), { pid: mark.pid, started: mark.started, at: ctx.now().toISOString(), n: incident.n } satisfies NoticedMark);
+  // castlist の仕事の表へは、台帳に書いたら必ず送る（reportIncident と同じ。中で呑む。t-569v review-8 の指摘 3）。
+  await sendWork(ctx, incidentWork(ctx, incident));
+  if (fromTpm) return `台帳に書きました（#${incident.n}）。`;
+  if (toTpmSelf) return `台帳に書きました（#${incident.n}。TPM メンバーは起きないので、知らせは送っていない）。`;
+  const self = requireSelf(ctx);
+  const counts = tagLines(ctx, incident);
+  try {
+    await deliverSent(ctx, 'incident', self.key, self.title, requireTpm(ctx).address, incidentBody(incident, counts), { key: TPM_PARTY }, undefined, {}, true);
+  }
+  catch (e) {
+    return `台帳に書いたが（#${incident.n}）、TPM メンバーへの知らせに落ちた（${reasonOf(e)}）。`;
+  }
+  return `TPM メンバーに知らせました（台帳 #${incident.n}）。`;
 }
 
 /**

@@ -180,6 +180,10 @@ describe('名乗り（roster mail claim・release）', () => {
     expect(readClaim(se, 't-1__L1')).toBeUndefined();
     expect(w.procs.stopped).toEqual([700]);
     expect(se.state.read(waiterFile('t-1__L1'))).toBeUndefined();
+    // 居ない pid の印（切れた待つ者が残した物）も消す。
+    se.state.write(waiterFile('t-1__L1'), { pid: 701, started: 'started-701', transcript: '/t.jsonl' });
+    mailRelease(se, JSON.stringify({ session_id: 's-2' }));
+    expect(se.state.read(waiterFile('t-1__L1'))).toBeUndefined();
   });
 
   test('TPM メンバーも、TPM メンバーの組で名乗る', () => {
