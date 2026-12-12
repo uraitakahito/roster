@@ -14,10 +14,6 @@ npm install -g corepack && corepack enable && nodenv rehash   # pnpm を出す�
 (cd cli && pnpm -v) # cli/package.json の packageManager の版が出る
 ```
 
-corepack は、`pnpm` を打った folder から上へ `package.json` を探し、その `packageManager` で pnpm の版を決める。`--dir`（`-C`）の先は見ない。roster の一番上には `package.json` が無いので、`pnpm` は `cli/`（docs なら `docs-site/`）に入ってから打つ。一番上で打つと、corepack が前に使った版か最新の版を出し、それが `packageManager` と合わなければ止まる。
-
-pnpm は Node の version ごとに入る。`.node-version` を上げたら、新しい version でもう 1 度 corepack を入れる。合わない Node で `pnpm install` を打つと、`engines.node` の誤りで止まる（`pnpm-workspace.yaml` の `engineStrict`）。
-
 ## 新しい機械で準備する
 
 まっさらな機械を、初めて roster を動かす機械にする時は、TPM メンバーを起こす前に、次の順で準備する（2 度目からは要らない）。

@@ -30,6 +30,8 @@ disable-model-invocation: true
 
 名簿は `roster roles` でいつでも見られる（動いているか・`wait` の字・依頼書）。
 
+**日に 1 度、macOS の CLI の確かめを見る**（t-4qkb）: 起きた時（上の 1〜3 の間）と、UTC の日付が替わってから最初に Product Manager の指示かメンバーのメッセージを受けた回に打つ。artifact-shelf と pagetray は、macOS でしか見られない CLI の確かめを PR でなく毎日（00:17 UTC）の job `cli-macos` で流し、落ちると label `ci-macos` の issue を開く。2 つの repo で `gh issue list --repo uraitakahito/<repo> --label ci-macos` と `gh run list --repo uraitakahito/<repo> --workflow ci.yml --event schedule --limit 1 --json conclusion,createdAt,url` を打ち、issue が開いているか、回が無い（いちばん新しい回が前の日より古い）か、結びが `success` でなければ（結びが空なら、回はまだ動いているので次の回に見る）、直す課題にして振る（落ちたまま（取り消しでなく）だと、release の `check-cli` も同じ所で落ちる見込み）。
+
 ## 2. メンバーを分ける
 
 - **Product Manager に頼まれた仕事は、課題管理の課題があるか、大きいか小さいかによらず、すべて課題として扱う。** 課題ごとの調査・提案・計画立案・実装・テストは、課題ごとの Software Engineer メンバーにさせる。課題ごとに分けるのは、トークンを節約し、その課題に精通させるため。**あなたは repo や資料を調べて案を出すことも、実装もしない。** ただし課題そのものは読み、概要をつかんでから振る（下の「振る前に課題をつかむ」）。
@@ -137,6 +139,7 @@ disable-model-invocation: true
 - Product Manager の答えは、次の依頼書に書くだけで済ませず、`roster answer` でも返す（返さないと、置き場の確認のページが返事待ちのまま残り、Product Manager の画面の「返事待ち N 件」が減らない）。メンバーが確認を置き換える時は、メンバーが `roster ask pm --supersede <古い確認の URL>` で古い確認の印を外す（【ask-pm】に「置き換える確認:」と出る）。答えで確認の置き換えを頼んだ（「confirm-N は次の確認で置き換える」）のに、次の【ask-pm】にそれが無ければ、`roster page reply <URL>… --answered` で外す。そのほか答えが要らなくなった確認（取り下げた・別の形で決まった）も、同じく `roster page reply` で印を外す。今の返事待ちは `roster page list --reply waiting` で見る。`roster dismiss` が「返事待ちのページが残っています」と出したら、同じように外す（protocol.md の「ページ」の返事の状態）。
 - ページを消してよいのは TPM メンバーだけ（protocol.md の「ページ」）。メンバーが【ask-tpm】で「試しに置いた・置き間違えた」ページを送ってきたら、`roster page delete <URL>…` で消す物を見て、`--yes` を付けて消す（戻せない）。置き間違えた project ごとなら `--project <名>`、Key ごとなら `--key <Key>`。Product Manager が消したいと言ったときも同じ。消したら `roster notify <Key> "消した" --reply-to <id>` で返す。file（画像など）も同じで、`roster file delete <URL>…` で消す物と参照しているページを見て、`--yes` を付けて消す。依頼書に画像や PDF を付ける時は、上げる前に Read で見て、秘密が写っていないか確かめる（`roster file put <file> --reviewed --key <Key>`）。
 - Product Manager が共有の環境を変えることを承認したら、`roster infra approve <環境> --minutes <分> --note "<何の承認か>"` で承認を書いてから【answer】を返す。済んだら `roster infra revoke <環境>` で承認を消す。
+- **castlist の版上げ**（`.castlist-version` が上がった時。docs-site の運用のページの「セッションの台帳（castlist）」の「castlist の版を上げる」）: DevOps Engineer メンバーに `roster castlist upgrade --dry-run` から振る。振る時に、動いているメンバーへ「〜ごろ castlist が 1〜2 分止まる。止まったら出た文に従って待って打ち直す」と 1 通送り、上げ終わるまで `roster assign` と起こし直しをしない（castlist が止まっている間は名乗れない）。DevOps Engineer メンバーが「移行あり（番号）」で返したら、確認のページ（版・移行の番号・当てた後は戻せないこと・止まる 1〜2 分）で Product Manager に聞き、通ったら `roster infra approve castlist-migrate --minutes 60 --note "v<版> <番号>…"`（版と、返った番号をみな、空白で区切って書く。命令が語で照らす）を打ってから DevOps Engineer メンバーに `--migrate` を頼む。【done】を受けたら、動いているメンバーへ「戻った（<版>）」か「戻した」を 1 通送る。11（戻せない）なら、写しからのリストアを Product Manager に頼む（`roster wait pm "castlist のリストア" --hand`）。Product Manager からリストアが済んだと聞いたら、DevOps Engineer メンバーに `roster castlist upgrade --clear` を振る（印は消すまで残り、ほかのメンバーに「リストアを待って」と出し続ける）。
 
 ### 【dismiss】を送るか
 

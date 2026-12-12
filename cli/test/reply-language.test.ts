@@ -47,6 +47,11 @@ describe('数える', () => {
     expect(countJapanese('OK, done.')).toEqual({ share: undefined, letters: 6 });
     expect(isEnglish(countJapanese('OK, done.'))).toBe(false);
   });
+
+  test('待ち直しの返事（「待ち直します」。t-569v）は、止めない', () => {
+    expect(isEnglish(countJapanese('待ち直します'))).toBe(false);
+    expect(isEnglish(countJapanese('待ち直します。'))).toBe(false);
+  });
 });
 
 /** Stop の hook の入力。 */

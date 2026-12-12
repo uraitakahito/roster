@@ -177,10 +177,11 @@ export function stoppedNote(ctx: Pick<Context, 'state'>, name: string): string |
 const exec = (ctx: Pick<Context, 'exec'>, args: string[]) => ctx.exec('container', args);
 const notFound = (stderr: string): boolean => /not found/i.test(stderr);
 
-type Probe<T> = { kind: 'ok', value: T } | { kind: 'missing' } | { kind: 'unreadable', why: string };
+/** container・volume・名を読んだ結果: 在った（値）・無い・読めない（訳）。 */
+export type Probe<T> = { kind: 'ok', value: T } | { kind: 'missing' } | { kind: 'unreadable', why: string };
 
 /** container を見る（読むだけ）。 */
-function inspectContainer(ctx: Pick<Context, 'exec'>, name: string): Probe<{ running: boolean, reference: string, env: string[] }> {
+export function inspectContainer(ctx: Pick<Context, 'exec'>, name: string): Probe<{ running: boolean, reference: string, env: string[] }> {
   const r = exec(ctx, ['inspect', name]);
   if (r.status !== 0) return notFound(r.stderr) ? { kind: 'missing' } : { kind: 'unreadable', why: `container inspect ${name}: ${(r.stderr || r.stdout).trim()}` };
   try {
@@ -196,7 +197,7 @@ function inspectContainer(ctx: Pick<Context, 'exec'>, name: string): Probe<{ run
 }
 
 /** image の版（label の org.opencontainers.image.version）と既定の環境変数を見る（読むだけ。読めなければ undefined）。 */
-function inspectImage(ctx: Pick<Context, 'exec'>, reference: string): { version?: string, env?: string[] } {
+export function inspectImage(ctx: Pick<Context, 'exec'>, reference: string): { version?: string, env?: string[] } {
   if (reference === '') return {};
   const r = exec(ctx, ['image', 'inspect', reference]);
   if (r.status !== 0) return {};

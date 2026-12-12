@@ -12,10 +12,15 @@
 #     （13）と返すので、取り置きの長さ（30 秒）の後に見直す。
 # NATS の CLI が無い機械・合図の在り処を持たない配りの口では、今までどおり Node.js で待つ（exec node … mail wait）。CLI があるのに
 # うまく待てない時（合図の空振り・CLI の失敗が続く）も、Node.js の待つ命令に替わる（待つ者を居なくしない）。
+# Claude Code は、この hook にも timeout（guard.ts の 86400 秒）を効かせて打ち切る。その前に、始めから限りの秒（構える段が返す。ふだん 23 時間）を
+# 過ぎたら、待ち直す段（node … mail wait --rewait）を打つ: 何も来ていなければ、待ち直しの字でメンバーを起こし（exit 2）、メンバーが手を止めると Stop の hook が
+# 新しい待つ者を立てる。
 # 段の exit code は cli/src/commands/mail.ts の WAIT_STEP: 0 何もせず終わる・2 起こす・10 待ってよい・11 配りの口が応えない・
 # 12 Node.js で待つ・13 待ってよいが、箱に取れない物が残っている。
 set -u
 cli_js=${1:?roster-mail-wait: cli.ts の path が要る}
+# 待ち始めた時刻（秒）。Node.js の待つ命令に替わる時は、exec の行でだけ渡す（ほかの子の process に漏らさない）。
+since=$(date +%s)
 
 # NATS の CLI を探す。$ROSTER_NATS_CLI があれば、その path（none なら使わない）。hook は PATH が短いことがあるので、よくある置き場も見る。
 nats_cli=${ROSTER_NATS_CLI-}
@@ -28,7 +33,7 @@ if [ -z "$nats_cli" ]; then
   done
 fi
 if [ -z "$nats_cli" ] || [ "$nats_cli" = none ] || [ ! -x "$nats_cli" ]; then
-  exec node "$cli_js" mail wait
+  exec env ROSTER_MAIL_WAIT_SINCE="$since" node "$cli_js" mail wait
 fi
 
 # 見直しの間（TICK 秒 × この数）: 合図を取りこぼした時（長くて 5 分）と、箱に取れない物が残っている時（取り置きの長さの 30 秒と少し）。
@@ -76,11 +81,12 @@ leave() {
   if [ -n "$said" ]; then rm -f "$said"; fi
   exit "$1"
 }
-# Node.js の待つ命令に替わる（この sh の process が、そのまま node になる。印は、node が自分の pid＝同じ pid で書き直す）。
+# Node.js の待つ命令に替わる（この sh の process が、そのまま node になる。印は、node が自分の pid＝同じ pid で書き直す）。待ち直しは、
+# この sh の始めから数える。
 heavy() {
   hush
   if [ -n "$said" ]; then rm -f "$said"; fi
-  exec node "$cli_js" mail wait <<INPUT
+  exec env ROSTER_MAIL_WAIT_SINCE="$since" node "$cli_js" mail wait <<INPUT
 $input
 INPUT
 }
@@ -100,10 +106,14 @@ case $? in
   12) heavy ;;
   *) exit 0 ;;
 esac
-IFS='	' read -r claude mark url subject <<ARMED
+IFS='	' read -r claude mark url subject limit <<ARMED
 $armed
 ARMED
 if [ -z "${claude:-}" ] || [ -z "${mark:-}" ] || [ -z "${url:-}" ] || [ -z "${subject:-}" ]; then exit 0; fi
+# 待ち直す限り（秒）。0 は、もう待ち直さない（限りの数で、待ち直す段がやめた）。
+case ${limit:-} in
+  ''|*[!0-9]*) limit=82800 ;;
+esac
 said=$(mktemp "${TMPDIR:-/tmp}/roster-mail-wait.XXXXXX") || heavy
 
 backoff=1
@@ -113,28 +123,47 @@ rest() {
   backoff=$((backoff * 2))
   if [ "$backoff" -gt "$BACKOFF_MAX" ]; then backoff=$BACKOFF_MAX; fi
 }
+# 待ち直す時か（始めから限りの秒を過ぎた）。
+due() {
+  [ "$limit" -gt 0 ] && [ $(($(date +%s) - since)) -ge "$limit" ]
+}
 # 終わるべきか: Claude Code が居ない・印が自分でない（止められた・次の待つ命令に替わった）。
 gone() {
   if ! kill -0 "$claude" 2>/dev/null; then return 0; fi
   ! mine
 }
-# 見張り（背景で動かす）: 終わるべき時と、見直しの時（$1 回見た後）に、聞く process を止める（待っている本体が先へ進む）。
+# 見張り（背景で動かす）: 終わるべき時と、見直しの時（$1 回見た後）と、待ち直す時に、聞く process を止める（待っている本体が先へ進む）。
 watch() {
   ticks=0
   while kill -0 "$sub" 2>/dev/null; do
     sleep "$TICK" >/dev/null 2>&1
     ticks=$((ticks + 1))
-    if gone || [ "$ticks" -ge "$1" ]; then
+    if gone || [ "$ticks" -ge "$1" ] || { [ "$early" -ne 0 ] && due; }; then
       kill "$sub" 2>/dev/null
       return 0
     fi
   done
 }
 signaled=0
+early=1
 empties=0
 fails=0
 while :; do
   if [ "$stopped" -ne 0 ] || gone; then leave 0; fi
+  # 待ち直す時なら、待ち直す段を打つ（先に箱を見て、自分宛てがあれば、その本文で起こす）。限りの数でやめた（10）なら、もう待ち直さない。
+  # 箱に取れない物が残っている（13）時は、下の見る段へ進む（取り置きの長さの後に、また来る）。
+  # 13 の時は、見張りが待ち直しの時で切り上げない（取り置きの長さを待たずに、段をくり返さない）。
+  early=1
+  if due; then
+    printf '%s' "$input" | node "$cli_js" mail wait --rewait "$since" --waiter "$$"
+    case $? in
+      2) leave 2 ;;
+      10) limit=0 ;;
+      11) hush; rest; continue ;;
+      13) early=0 ;;
+      *) leave 0 ;;
+    esac
+  fi
   # 先に聞き始めてから見る（見た後・聞き始める前に置かれた物を、取りこぼさないように）。
   # URL は引数でなく環境変数で渡す（ps に出さない。URL に認証を書いた時のため）。
   : > "$said"

@@ -7,6 +7,7 @@ import { startTpm } from './command.ts';
 import { afterCompact } from './commands/after-compact.ts';
 import { registerAudit } from './commands/audit.ts';
 import { sessionEnd, sessionStart } from './commands/castlist.ts';
+import { castlistUpgrade, castlistUpgradeClear } from './commands/castlist-upgrade.ts';
 import { sweepUsage, usageCheck } from './commands/usage.ts';
 import { flushWork } from './commands/work.ts';
 import { workBackfill } from './commands/work-backfill.ts';
@@ -23,7 +24,7 @@ import { fileDelete, fileList, filePath, filePut, type FileListOptions, type Fil
 import { chromeList, chromeRun, chromeStart, chromeStop, RUN_TIMEOUT_SECONDS, type ChromeOptions } from './commands/chrome.ts';
 import { figureCheck, figureDraft, figureEmbed, figureGuide, figureNudge, figureSetup, figureShot, figureSvg, figureValidate, type FigureCheckOptions, type FigureEmbedOptions, type FigureNudgeOptions, type FigureShotOptions, type FigureSvgOptions } from './commands/figure.ts';
 import { PAGE_KINDS, pageDelete, pageImport, pageList, pagePath, pagePut, pageReply, type PageDeleteOptions, type PageListOptions } from './commands/page.ts';
-import { mailArm, mailCheck, mailClaim, mailGate, mailLeft, mailPrompt, mailRelease, mailWait, WAIT_STEP, type StepResult, type WaitResult } from './commands/mail.ts';
+import { mailArm, mailCheck, mailClaim, mailGate, mailLeft, mailPrompt, mailRelease, mailRewait, mailWait, WAIT_STEP, type StepResult, type WaitResult } from './commands/mail.ts';
 import { registerMessages } from './commands/register.ts';
 import { replyLanguageCheck } from './commands/reply-language.ts';
 import { methodOf, registerPr, type MergeMethod } from './commands/pr.ts';
@@ -484,14 +485,18 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
     // 軽い待ち方（機械に NATS の CLI がある時。cli/bin/roster-mail-wait が、この 2 つの段を呼ぶ）。人は打たない。
     .addOption(new Option('--arm', '（roster-mail-wait が呼ぶ）構える: 待つ者の印を書き、合図の在り処を出す').hideHelp())
     .addOption(new Option('--check', '（roster-mail-wait が呼ぶ）見る: 自分宛てがあれば渡して exit 2').hideHelp())
+    .addOption(new Option('--rewait <since>', '（roster-mail-wait が呼ぶ）待ち直す: 自分宛てが無ければ、待ち直しの字で exit 2（since は sh が待ち始めた時刻。秒）').hideHelp())
     .addOption(new Option('--waiter <pid>', '（roster-mail-wait が渡す）待つ者（sh）の pid').hideHelp())
-    .action(async (options: { arm?: boolean, check?: boolean, waiter?: string }) => {
-      if (options.arm === true || options.check === true) {
+    .action(async (options: { arm?: boolean, check?: boolean, rewait?: string, waiter?: string }) => {
+      if (options.arm === true || options.check === true || options.rewait !== undefined) {
         // 段は、どの誤りでも「何もせずに終わる」（hook を誤りにしない）。
         let step: StepResult = { code: WAIT_STEP.quit };
         try {
           const waiter = Number(options.waiter);
-          if (Number.isInteger(waiter) && waiter > 1) step = await (options.arm === true ? mailArm : mailCheck)(createContext(), readStdin(), waiter);
+          if (Number.isInteger(waiter) && waiter > 1) {
+            if (options.rewait !== undefined) step = await mailRewait(createContext(), readStdin(), waiter, Number(options.rewait));
+            else step = await (options.arm === true ? mailArm : mailCheck)(createContext(), readStdin(), waiter);
+          }
         }
         catch (e) {
           process.stderr.write(`roster mail wait: ${(e as Error).message}\n`);
@@ -543,6 +548,18 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
       catch (e) {
         process.stderr.write(`roster castlist session-start: ${(e as Error).message}\n`);
       }
+    });
+  castlist.command('upgrade').description('castlist の版を .castlist-version の版に上げる（DevOps Engineer メンバー。写しを取り、写しで試してから作り直す。終了コード 0 = 上げた・上げる版が無い／1 = 断った／10 = 戻した／11 = 戻せない／12 = 名が引けない／20 = 移行があるのに承認が無い）')
+    .option('--dry-run', '写しで試すまでで止める（移行が無ければ 0、あれば 20）')
+    .option('--migrate', '移行のある版上げを、環境 castlist-migrate の承認で通す')
+    .option('--clear', '戻せずに止まった版上げの印を、リストアの後に消す（/healthz が 200 の時だけ）')
+    .action(async (options: { dryRun?: boolean, migrate?: boolean, clear?: boolean }) => {
+      if (options.clear === true && (options.dryRun === true || options.migrate === true)) throw new TpmError('--clear は --dry-run・--migrate と一緒に打てません');
+      const ctx = createContext();
+      const r = options.clear === true ? await castlistUpgradeClear(ctx) : await castlistUpgrade(ctx, options);
+      print(r.lines);
+      // process.exit で終えると、pipe への書き出しが書き切る前に切れうる（11 の写しの path が切れる。review-5 の指摘 3）。
+      process.exitCode = r.status;
     });
   castlist.command('session-end').description('（SessionEnd の hook が呼ぶ）/clear なら交代、ほかは退場を送る')
     .action(async () => {

@@ -1,11 +1,11 @@
 // メッセージを NATS で渡す hook の命令（roster mail gate・wait・prompt）の試験。試験用の配りの口（memory.ts）で流す。
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import type { Context } from '../src/context.ts';
 import { guard } from '../src/commands/infra.ts';
-import { mailArm, mailCheck, mailGate, mailPrompt, mailWait, pause, settleWaiter, WAIT_STEP } from '../src/commands/mail.ts';
+import { mailArm, mailCheck, mailGate, mailPrompt, mailRewait, mailWait, pause, REWAIT_FILE, REWAIT_MAX, REWAIT_SECONDS, REWAIT_SECONDS_MAX, rewaitCountFile, rewaitLimit, rewaitSecondsFile, settleWaiter, WAIT_STEP, waitSince, type RewaitLine } from '../src/commands/mail.ts';
 import { askTpm, notify } from '../src/commands/messages.ts';
 import { deliveredLines, gateFile, waiterFile, type GateMark } from '../src/mail.ts';
 import { MemoryMailroom } from '../src/mailroom/memory.ts';
@@ -437,7 +437,7 @@ describe('軽い待ち方の段（roster mail wait --arm・--check。cli/bin/ros
     const w = await withMembers();
     w.procs.add(900, 1, 'sh');
     const r = await mailArm(await beaconed(w.hook()), '{"session_id":"s-200"}', 900);
-    expect(r).toEqual({ code: WAIT_STEP.armed, stdout: ['200', join(w.se.state.dir, waiterFile('t-x7k2')), 'nats://127.0.0.1:4222', 'roster.test.msg.t-x7k2'].join('\t') });
+    expect(r).toEqual({ code: WAIT_STEP.armed, stdout: ['200', join(w.se.state.dir, waiterFile('t-x7k2')), 'nats://127.0.0.1:4222', 'roster.test.msg.t-x7k2', String(REWAIT_SECONDS)].join('\t') });
     expect(w.se.state.read(waiterFile('t-x7k2'))).toEqual({ pid: 900, started: 'started-900' });
   });
 
@@ -550,5 +550,133 @@ describe('メンバーが Bash を使う時に、残っている待つ命令を�
     expect(await guard(w.hook(), bash({ agent_id: 'a-1' }))).toEqual({ allow: true });
     expect(w.procs.stopped).toEqual([]);
     expect(w.se.state.read(waiterFile('t-x7k2'))).toEqual({ pid: 800, started: 'started-800' });
+  });
+});
+
+describe('待ち直す（hook の timeout の前に。t-569v）', () => {
+  const NOW = Date.parse('2026-11-20T12:00:00.000Z');
+  const REWAIT_TEXT = ['roster: 待つ命令が 23 時間続いたので、待ち直します（メッセージではありません。届いた物はありません）。', '道具を使わず、命令も打たず、「待ち直します」とだけ返して手を止めてください。'].join('\n');
+  const rewaits = (w: W): RewaitLine[] => w.se.state.lines<RewaitLine>(REWAIT_FILE);
+  /** 待つ者の印を sh（900）で書いた世界。 */
+  async function armed(): Promise<Awaited<ReturnType<typeof withMembers>>> {
+    const w = await withMembers();
+    w.se.state.write(waiterFile('t-x7k2'), { pid: 900, started: 'started-900' });
+    return w;
+  }
+  const since = (NOW - REWAIT_SECONDS * 1000) / 1000;
+
+  test('段: 自分宛てが無ければ、待ち直しの字で woke。記録を 1 行書き、数えを足す（届いた記録には書かない）', async () => {
+    const w = await armed();
+    expect(await mailRewait(w.hook(), '{"session_id":"s-200"}', 900, since)).toEqual({ code: WAIT_STEP.woke, stderr: REWAIT_TEXT });
+    expect(rewaits(w)).toEqual([{ at: '2026-11-20T12:00:00.000Z', to: 't-x7k2', how: 'rewait', n: 1, session: 's-200', pid: 900, started: 'started-900', waited: REWAIT_SECONDS, limit: REWAIT_SECONDS, from: 'default' }]);
+    expect(w.se.state.read(rewaitCountFile('t-x7k2'))).toBe(1);
+    expect(deliveredLines(w.se)).toEqual([]);
+  });
+
+  test('段: 自分宛てがあれば、待ち直しでなく、その本文で起こす（数えは消す）', async () => {
+    const w = await armed();
+    w.se.state.write(rewaitCountFile('t-x7k2'), 2);
+    await notify(w.tpm, 't-x7k2', { text: '待ち直しの時に来ていた物' });
+    const r = await mailRewait(w.hook(), '{}', 900, since);
+    expect(r.code).toBe(WAIT_STEP.woke);
+    expect(r.stderr).toContain('【notify】待ち直しの時に来ていた物');
+    expect(rewaits(w)).toEqual([]);
+    expect(w.se.state.read(rewaitCountFile('t-x7k2'))).toBeUndefined();
+  });
+
+  test(`段: 人の入力もメッセージも無いまま ${REWAIT_MAX} 回待ち直したメンバーでは、待ち直さずに armed（「やめた」の行を書く）`, async () => {
+    const w = await armed();
+    for (let i = 0; i < REWAIT_MAX; i++) expect((await mailRewait(w.hook(), '{}', 900, since)).code).toBe(WAIT_STEP.woke);
+    expect(await mailRewait(w.hook(), '{}', 900, since)).toEqual({ code: WAIT_STEP.armed });
+    expect(rewaits(w).map(l => `${l.how} ${l.n}`)).toEqual(['rewait 1', 'rewait 2', 'rewait 3', 'stop 3']);
+    // 人が入力したら、数え直す。
+    await mailPrompt(w.hook(), '{}');
+    expect(w.se.state.read(rewaitCountFile('t-x7k2'))).toBeUndefined();
+  });
+
+  test('待ち直しの字で起きた時の人の入力の hook は、数えを消さない（Claude Code は、待つ者が起こした字でもこの hook を動かす）', async () => {
+    const w = await armed();
+    // Claude Code が hook に渡す字（待つ者の stderr を包んだ物。t-569v の merge の後に、手元で見た形）。
+    const woken = JSON.stringify({ prompt: `<task-notification>\n<summary>Stop hook feedback</summary>\n</task-notification>\n<system-reminder>\nStop hook blocking error from command "Stop": ${REWAIT_TEXT}\n</system-reminder>` });
+    for (let i = 0; i < REWAIT_MAX; i++) {
+      expect((await mailRewait(w.hook(), '{}', 900, since)).code).toBe(WAIT_STEP.woke);
+      await mailPrompt(w.hook(), woken);
+      // 次の待つ者（sh が印を書き直す）。
+      w.se.state.write(waiterFile('t-x7k2'), { pid: 900, started: 'started-900' });
+    }
+    expect(await mailRewait(w.hook(), '{}', 900, since)).toEqual({ code: WAIT_STEP.armed });
+    expect(rewaits(w).map(l => `${l.how} ${l.n}`)).toEqual(['rewait 1', 'rewait 2', 'rewait 3', 'stop 3']);
+    // 人の入力（待ち直しの字でない）なら、数え直す。
+    await mailPrompt(w.hook(), JSON.stringify({ prompt: '続けて' }));
+    expect(w.se.state.read(rewaitCountFile('t-x7k2'))).toBeUndefined();
+  });
+
+  test('段: 印が自分でない・配りの口が応えない時は、見る段と同じに返す（待ち直さない）', async () => {
+    const w = await armed();
+    expect(await mailRewait(w.hook(), '{}', 901, since)).toEqual({ code: WAIT_STEP.quit });
+    expect(await mailRewait(down(w.hook()), '{}', 900, since)).toEqual({ code: WAIT_STEP.retry });
+    expect(rewaits(w)).toEqual([]);
+  });
+
+  test('限り: 名ごとの file（60 秒より短ければ 60 秒・1 日より古ければ読まない）・環境変数・23 時間の順', async () => {
+    const w = await withMembers();
+    const ctx = w.hook();
+    expect(rewaitLimit(ctx, 't-x7k2')).toEqual({ seconds: REWAIT_SECONDS, from: 'default' });
+    expect(rewaitLimit({ ...ctx, env: { ...ctx.env, ROSTER_MAIL_REWAIT_SECONDS: '5' } }, 't-x7k2')).toEqual({ seconds: 5, from: 'env' });
+    // 整数にし、上を REWAIT_SECONDS_MAX で抑える（sh は小数を受けない。hook の timeout より後では効かない。review-3 の指摘 2）。
+    expect(rewaitLimit({ ...ctx, env: { ...ctx.env, ROSTER_MAIL_REWAIT_SECONDS: '1.5' } }, 't-x7k2')).toEqual({ seconds: 2, from: 'env' });
+    expect(rewaitLimit({ ...ctx, env: { ...ctx.env, ROSTER_MAIL_REWAIT_SECONDS: '0.2' } }, 't-x7k2')).toEqual({ seconds: 1, from: 'env' });
+    expect(rewaitLimit({ ...ctx, env: { ...ctx.env, ROSTER_MAIL_REWAIT_SECONDS: '90000' } }, 't-x7k2')).toEqual({ seconds: REWAIT_SECONDS_MAX, from: 'env' });
+    const file = join(ctx.state.dir, rewaitSecondsFile('t-x7k2'));
+    mkdirSync(join(file, '..'), { recursive: true });
+    writeFileSync(file, '120\n');
+    utimesSync(file, NOW / 1000, NOW / 1000);
+    expect(rewaitLimit({ ...ctx, env: { ...ctx.env, ROSTER_MAIL_REWAIT_SECONDS: '5' } }, 't-x7k2')).toEqual({ seconds: 120, from: 'file' });
+    writeFileSync(file, '1\n');
+    utimesSync(file, NOW / 1000, NOW / 1000);
+    expect(rewaitLimit(ctx, 't-x7k2')).toEqual({ seconds: 60, from: 'file' });
+    writeFileSync(file, '200000\n');
+    utimesSync(file, NOW / 1000, NOW / 1000);
+    expect(rewaitLimit(ctx, 't-x7k2')).toEqual({ seconds: REWAIT_SECONDS_MAX, from: 'file' });
+    utimesSync(file, NOW / 1000 - 86_401, NOW / 1000 - 86_401);
+    expect(rewaitLimit(ctx, 't-x7k2')).toEqual({ seconds: REWAIT_SECONDS, from: 'default' });
+    expect(rewaitLimit(ctx, 't-other')).toEqual({ seconds: REWAIT_SECONDS, from: 'default' });
+  });
+
+  test('始めの時刻: sh が渡した時刻から数える。今より先・24 時間より前の時刻は捨てて、今から数える', async () => {
+    const w = await withMembers();
+    const at = (value: string | undefined): number => waitSince({ ...w.hook(), env: { ...w.hook().env, ROSTER_MAIL_WAIT_SINCE: value } });
+    expect(at(undefined)).toBe(NOW);
+    expect(at(String(NOW / 1000 - 600))).toBe(NOW - 600_000);
+    expect(at(String(NOW / 1000 + 60))).toBe(NOW);
+    expect(at(String(NOW / 1000 - 86_400))).toBe(NOW);
+    expect(at('x')).toBe(NOW);
+  });
+
+  test('Node.js の待つ命令: 何も来ないまま限りを過ぎたら、待ち直しの字で code 2（sh の始めから数える）', async () => {
+    const w = await withMembers();
+    let clock = NOW;
+    const ctx: Context = {
+      ...w.hook(),
+      env: { ...w.hook().env, ROSTER_MAIL_REWAIT_SECONDS: '120', ROSTER_MAIL_WAIT_SINCE: String(NOW / 1000 - 60) },
+      now: () => new Date(clock),
+      sleep: (ms) => {
+        clock += ms;
+        return Promise.resolve();
+      },
+    };
+    const quiet = await patched(ctx, {
+      wait: () => {
+        clock += 30_000;
+        return Promise.resolve([]);
+      },
+    });
+    w.procs.add(4242);
+    const r = await mailWait(quiet, '{"session_id":"s-200"}', new AbortController().signal);
+    expect(r).toEqual({ code: 2, stderr: REWAIT_TEXT.replace('23 時間', '2 分') });
+    expect(rewaits(w)).toMatchObject([{ how: 'rewait', n: 1, pid: 4242, limit: 120, from: 'env' }]);
+    // 始めから 2 分（sh の 1 分＋ここの 1 分と少し）で待ち直した。
+    expect(clock - NOW).toBeLessThan(120_000);
+    expect(clock - NOW).toBeGreaterThanOrEqual(60_000);
   });
 });

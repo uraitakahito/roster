@@ -18,8 +18,15 @@ const entry = join(cli, 'bin', 'roster');
 const FAKE_NODE = `#!/bin/sh
 dir=$(dirname "$0")
 echo "$*" >> "$dir/calls"
+echo "\${ROSTER_MAIL_WAIT_SINCE-}" >> "$dir/since"
 for last in "$@"; do :; done
 case "$*" in
+  *--rewait*)
+    cat > "$dir/stdin.rewait"
+    echo rewait >> "$dir/order"
+    code=$(cat "$dir/rewait.code" 2>/dev/null || echo 2)
+    if [ "$code" = 2 ]; then echo '待ち直しの字' >&2; fi
+    exit "$code" ;;
   *--arm*)
     cat > "$dir/stdin.arm"
     # 本物の構える段と同じく、待つ者の印を、渡された pid で書く（arm.mark があれば、その字: 次の待つ命令が先に書き替えた形）。
@@ -69,7 +76,7 @@ afterEach(() => {
 });
 
 /** 偽の node と nats を置いた folder。arm は --arm の exit code、checks は --check の exit code の並び（終わりの値をくり返す）。claude は、居る事にする pid。 */
-function fake(options: { arm: number, checks?: number[], claude?: number, nats?: boolean }): Fake {
+function fake(options: { arm: number, checks?: number[], claude?: number, nats?: boolean, limit?: number }): Fake {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'roster-wait-sh-')));
   const put = (name: string, body: string): void => {
     writeFileSync(join(dir, name), body);
@@ -80,7 +87,7 @@ function fake(options: { arm: number, checks?: number[], claude?: number, nats?:
   mkdirSync(join(dir, 'state'));
   const mark = join(dir, 'state', 'waiter.jsonc');
   writeFileSync(join(dir, 'arm.code'), String(options.arm));
-  writeFileSync(join(dir, 'arm.out'), `${options.claude ?? process.pid}\t${mark}\tnats://127.0.0.1:1\troster.test.msg.t-x7k2\n`);
+  writeFileSync(join(dir, 'arm.out'), `${options.claude ?? process.pid}\t${mark}\tnats://127.0.0.1:1\troster.test.msg.t-x7k2${options.limit === undefined ? '' : `\t${options.limit}`}\n`);
   writeFileSync(join(dir, 'check.codes'), `${(options.checks ?? [10]).join('\n')}\n`);
   const lines = (name: string): string[] => existsSync(join(dir, name)) ? readFileSync(join(dir, name), 'utf8').split('\n').filter(l => l !== '') : [];
   return {
@@ -305,5 +312,91 @@ describe('軽い待ち方（roster-mail-wait）', () => {
     const { code } = await start(f).done;
     expect(code).toBe(0);
     expect(f.calls()).toHaveLength(2);
+  });
+
+  describe('待ち直す（hook の timeout の前に。t-569v）', () => {
+    test('始めから限りの秒（構える段が返す）を過ぎたら、待ち直す段を打ち、2 なら 2 で終わる（起こす）', async () => {
+      const f = fake({ arm: 10, checks: [10], limit: 1 });
+      const before = Math.floor(Date.now() / 1000);
+      const { code, stderr } = await start(f).done;
+      expect(code).toBe(2);
+      expect(stderr).toContain('待ち直しの字');
+      const call = f.calls().find(c => c.includes('--rewait')) ?? '';
+      const [, at, pid] = /--rewait (\d+) --waiter (\d+)$/.exec(call) ?? [];
+      expect(Number(at)).toBeGreaterThanOrEqual(before - 1);
+      expect(Number(at)).toBeLessThanOrEqual(before + 2);
+      expect(pid).toBe(f.calls()[0]?.split(' ').at(-1));
+      expect(readFileSync(join(f.dir, 'stdin.rewait'), 'utf8')).toBe('{"session_id":"s-1"}');
+      // 聞く process は残さない。
+      expect(alive(natsPid(f))).toBe(false);
+    });
+
+    test('待ち直す段が 10（限りの数でやめた）なら、もう待ち直さずに待ち続ける', async () => {
+      const f = fake({ arm: 10, checks: [10], limit: 1 });
+      writeFileSync(join(f.dir, 'rewait.code'), '10');
+      const { child, done } = start(f);
+      await until(() => f.calls().some(c => c.includes('--rewait')));
+      await new Promise(resolve => setTimeout(resolve, 1500));
+      expect(f.calls().filter(c => c.includes('--rewait'))).toHaveLength(1);
+      child.kill('SIGTERM');
+      expect((await done).code).toBe(0);
+    });
+
+    test('待ち直す段が 11（配りの口が応えない）なら、見る段へ進まず、間を空けて（倍々）待ち直す段を打ち直す（review-3 の指摘 3）', async () => {
+      const f = fake({ arm: 10, checks: [10], limit: 1 });
+      writeFileSync(join(f.dir, 'rewait.code'), '11');
+      const { child, done } = start(f);
+      const rewaits = (): number => f.calls().filter(c => c.includes('--rewait')).length;
+      await until(() => rewaits() >= 2);
+      // 2 度目の後の間は 2 秒（倍々）なので、その後の短い間に 3 度目は来ない（詰まって繰り返さない）。時の幅に頼らず、2 度目を待ってから見る。
+      await new Promise(resolve => setTimeout(resolve, 300));
+      expect(rewaits()).toBe(2);
+      // 限りの前の 1 度目の見る段の後だけを見る。
+      const after = f.calls().slice(f.calls().findIndex(c => c.includes('--rewait')));
+      expect(after.some(c => c.includes('--check'))).toBe(false);
+      child.kill('SIGTERM');
+      expect((await done).code).toBe(0);
+    });
+
+    test('待ち直す段が 13（箱に取れない物）なら、見る段へ進み、見張りは待ち直しの時で切り上げない（review-3 の指摘 3）', async () => {
+      const f = fake({ arm: 10, checks: [10], limit: 1 });
+      writeFileSync(join(f.dir, 'rewait.code'), '13');
+      const { child, done } = start(f);
+      // 限りの前の 1 度目の見る段の後だけを見る。
+      const after = (): string[] => {
+        const calls = f.calls();
+        const at = calls.findIndex(c => c.includes('--rewait'));
+        return at < 0 ? [] : calls.slice(at);
+      };
+      // 待ち直す段の後に、見る段へ進む。時の幅に頼らず、それを待ってから見る。
+      await until(() => after().some(c => c.includes('--check')));
+      // 見直し（既定 150 tick＝7.5 秒）までは、待ち直す段も見る段もくり返さない。
+      await new Promise(resolve => setTimeout(resolve, 1000));
+      expect(after().filter(c => c.includes('--rewait'))).toHaveLength(1);
+      expect(after().filter(c => c.includes('--check'))).toHaveLength(1);
+      child.kill('SIGTERM');
+      expect((await done).code).toBe(0);
+    });
+
+    test('限りの前に来た物は、今までどおり見る段で渡す（待ち直さない）', async () => {
+      const f = fake({ arm: 10, checks: [2] });
+      expect((await start(f).done).code).toBe(2);
+      expect(f.calls().some(c => c.includes('--rewait'))).toBe(false);
+    });
+
+    test('Node.js の待つ命令に替わる時だけ、始めの時刻を渡す（構える・見る段には渡さない）', async () => {
+      const f = fake({ arm: 12 });
+      const before = Math.floor(Date.now() / 1000);
+      await start(f).done;
+      const since = readFileSync(join(f.dir, 'since'), 'utf8').split('\n');
+      expect(f.calls()[0]).toContain('--arm');
+      expect(since[0]).toBe('');
+      expect(f.calls()[1]).toBe('/repo/cli/src/cli.ts mail wait');
+      expect(Number(since[1])).toBeGreaterThanOrEqual(before - 1);
+      expect(Number(since[1])).toBeLessThanOrEqual(before + 2);
+      const g = fake({ arm: 10, nats: false });
+      await start(g).done;
+      expect(Number(readFileSync(join(g.dir, 'since'), 'utf8').trim())).toBeGreaterThanOrEqual(before - 1);
+    });
   });
 });

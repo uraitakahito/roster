@@ -2,7 +2,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { mailLeft, mailPrompt, tidyMail } from '../src/commands/mail.ts';
+import { mailLeft, mailPrompt, rewaitCountFile, tidyMail } from '../src/commands/mail.ts';
 import { messageRecordsSettled } from '../src/commands/message-record.ts';
 import { askTpm, dismiss, notify, reportDone, TPM_PARTY, type Sent } from '../src/commands/messages.ts';
 import { hello, inboxNow } from '../src/commands/role-side.ts';
@@ -117,12 +117,15 @@ describe('メンバーを閉じる時・名簿に無い取り口（N1）', () =>
     const id = left(w, 't-x7k2')[0]?.id ?? '';
     await (await w.se.mailroom()).counts('t-x7k2');
     expect(w.office.consumers.has('t-x7k2')).toBe(true);
+    w.tpm.state.write(rewaitCountFile('t-x7k2'), 3);
     const out = await close(w.tpm, 't-x7k2');
     expect(out.filter(l => l.startsWith('期限切れ'))).toEqual([`期限切れ（メンバーを閉じた）: 【notify】Technical Program Manager → t-x7k2（2026-11-20T12:00:00.000Z に送った。id ${id}。届かないまま、受け手の取り口を片付けた。要る中身なら、送り直す）`]);
     expect(w.office.work).toEqual([]);
     expect(w.office.consumers.has('t-x7k2')).toBe(false);
     expect(readClaim(w.tpm, 't-x7k2')).toBeUndefined();
     expect(endedLines(w.tpm).map(l => [l.id, l.how])).toEqual([[id, 'closed']]);
+    // 待ち直しの数えも消える（t-569v review-3 の指摘 1）。
+    expect(w.tpm.state.read(rewaitCountFile('t-x7k2'))).toBeUndefined();
     await messageRecordsSettled();
     expect(stateOf(w, id)).toEqual(['expired', 'closed']);
   });

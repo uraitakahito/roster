@@ -13,7 +13,7 @@ import type * as Pagetray from '../../gen/pagetray-client/dist-types/index.js';
 import { artifactShelfApi, askingJapanese, clientConfig, pagetrayApi, sendOnce, toSnake, withoutAwsMiddleware, type Sent } from '../clients.ts';
 import type { Context } from '../context.ts';
 import type { RoleRecord, TpmRecord } from '../roster.ts';
-import { castlistUrl, issuerOf, claudeSessionRef } from '../castlist.ts';
+import { castlistUrl, issuerOf, claudeSessionRef, upgradeNotice } from '../castlist.ts';
 import { rolesConfigFile } from '../config.ts';
 import { readRole, subjectOf } from '../roster.ts';
 import { TpmError } from '../skill-sets.ts';
@@ -287,7 +287,7 @@ export function senderRefused(ctx: Context, query: URLSearchParams, reply: Pick<
   const { code } = reply;
   const ref = query.get('session_ref');
   if (ref === null) return undefined;
-  if (code === '503' && reason(reply.body).includes('castlist')) return new TpmError(`置き場（${pagesUrl(ctx.env)}）が castlist に送り手を聞けませんでした（503）。${what}。castlist が起きてから打ち直してください。続く時は roster report incident で台帳に挙げてください`);
+  if (code === '503' && reason(reply.body).includes('castlist')) return new TpmError(`置き場（${pagesUrl(ctx.env)}）が castlist に送り手を聞けませんでした（503）。${what}。${upgradeNotice(ctx) ?? 'castlist が起きてから打ち直してください。続く時は roster report incident で台帳に挙げてください'}`);
   if (reply.unknownSender === true) return new TpmError(`この session（${ref}）は castlist に登録が無いと、置き場が答えました（${code}）。${what}。session は guard が Bash・Monitor の前に登録するので、打ち直してください。続く時は roster report incident で台帳に挙げてください`);
   return undefined;
 }
