@@ -651,7 +651,10 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
     expect(out).toContain(`  1. castlist  v5.1.0（digest が違う: ${ref}） → v5.1.0`);
     expect(out).toContain('  2. pagetray  v2.9.0 → v4.0.1');
     expect(out).not.toMatch(/先に:|戻せない:|直後に:/);
-    expect(out).toContain('curl -fsS -o ~/pagetray-$(date +%Y%m%d-%H%M).db http://127.0.0.1:8806/api/backup');
+    // 写しは置き場の folder（700）に 600 で作る（t-9z75）。
+    expect(out).toContain('mkdir -p -m 700 ~/pagetray-backups');
+    expect(out).toContain('B=~/pagetray-backups/pagetray-$(date +%Y%m%d-%H%M).db');
+    expect(out).toContain('(umask 077 && curl -fsS -o "$B" http://127.0.0.1:8806/api/backup)');
     expect(out).toContain('dig +short @192.168.64.1 pagetray.box');
   });
 
