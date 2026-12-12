@@ -1,7 +1,8 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, symlinkSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, test, vi } from 'vitest';
 import { guard, infraApprove, infraList, infraRevoke, infraRun } from '../src/commands/infra.ts';
 import { readRolesConfig, type ConfigSource, type InfraEnv } from '../src/config.ts';
@@ -12,6 +13,7 @@ import { world } from './helpers.ts';
 import { withoutRosterEnv } from '../src/env.ts';
 import { agentTypeOf, judgeFigureFixer } from '../src/figure/fixer-guard.ts';
 import { judgeShipReader } from '../src/ship/reader-guard.ts';
+import { judgeDependabotScanner } from '../src/dependabot/scanner-guard.ts';
 import { PROCESS_TIMEOUT } from './limits.ts';
 
 // hook の命令として bin/roster を実の process で起こす試験があるので、重い時は CPU の順番待ちで 5 秒を越える。限りは limits.ts（AI-68）。
@@ -2371,5 +2373,87 @@ describe('ship-reader の subagent（t-pb7b）', () => {
   test('ほかの subagent・メンバーの主の会話には効かない', async () => {
     expect((await guard(member(world()), hook('gh run view 123 --log-failed'))).allow).toBe(true);
     expect((await guard(member(world()), hook('gh run view 123 --log-failed', 'general-purpose'))).allow).toBe(true);
+  });
+});
+
+describe('dependabot-scanner の subagent（AI-76）', () => {
+  const hook = (command: string, agent?: string): string => JSON.stringify({ tool_name: 'Bash', tool_input: { command }, ...(agent === undefined ? {} : { agent_type: agent }) });
+  const member = (w: ReturnType<typeof world>) => ({ ...w.role('AI-76', 'file:1'), env: { ROSTER_KEY: 'AI-76', ROSTER_ROLE: 'tpm' } });
+  // skill の本文の ${CLAUDE_SKILL_DIR}/../../../../../cli/src/release-age.ts が、読み込みの時に替わった形
+  const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+  const viaSkill = `${root}/skill-sets/dependabot/.claude/skills/dependabot-scan/../../../../../cli/src/release-age.ts`;
+  const direct = join(root, 'cli', 'src', 'release-age.ts');
+
+  test.each([
+    'gh search prs --author app/dependabot --state open --repo o/a --repo o/b --limit 100 --json repository,number,title,createdAt,url',
+    'gh pr checks 12 --repo o/a --json name,bucket',
+    `node "${viaSkill}" o/a 12 --hours 72`,
+    `node ${direct} o/a 12 --hours 72`,
+  ])('通す: %s', async (command) => {
+    expect(judgeDependabotScanner(command)).toEqual({ allow: true });
+    expect(await guard(member(world()), hook(command, 'dependabot-scanner'))).toEqual({ allow: true });
+  });
+
+  test.each([
+    'gh pr merge 12 --repo o/a --squash',
+    'gh pr comment 12 --repo o/a --body x',
+    'gh pr close 12 --repo o/a',
+    'gh api repos/o/a/pulls/12',
+    'gh search prs --author app/dependabot --repo o/a',
+    'gh pr checks 12 --repo o/a',
+    'gh pr checks 12 --repo o/a --json name --watch',
+    'gh search prs --repo o/a --json url --web',
+    'roster notify AI-76 x',
+    'roster page list',
+    'node -e "require(1)"',
+    `node --import x ${direct} o/a 12`,
+    'node /tmp/release-age.ts o/a 12',
+    'node',
+    'args=(); for r in a b; do args+=(--repo "o/$r"); done',
+    'gh search prs --repo "${R}" --json url',
+    'gh pr checks 12 --repo o/a --json name | tail -1',
+    'gh pr checks 12 --repo o/a --json name > /tmp/x',
+    'cat /w/.claude/dependabot/config.jsonc',
+  ])('止める: %s', async (command) => {
+    expect(judgeDependabotScanner(command).allow).toBe(false);
+    const verdict = await guard(member(world()), hook(command, 'dependabot-scanner'));
+    expect(verdict.allow).toBe(false);
+    if (!verdict.allow) expect(verdict.reason).toContain('dependabot-scanner の subagent では');
+  });
+
+  test('同じ名の別の file（release-age.ts を写した物）は通さない', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'scanner-'));
+    const copy = join(dir, 'release-age.ts');
+    writeFileSync(copy, '');
+    expect(judgeDependabotScanner(`node ${copy} o/a 12`).allow).toBe(false);
+    expect(judgeDependabotScanner(`node ${copy} o/a 12`, copy)).toEqual({ allow: true });
+  });
+
+  test('symlink を通した path も、本物の release-age.ts なら通す', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'scanner-'));
+    const link = join(dir, 'roster');
+    symlinkSync(root, link);
+    expect(judgeDependabotScanner(`node ${link}/cli/src/release-age.ts o/a 12`)).toEqual({ allow: true });
+  });
+
+  test('空白のある folder の path も、引用符で囲めば通す（囲まなければ止める）', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'scanner '));
+    const link = join(dir, 'My Projects');
+    symlinkSync(root, link);
+    expect(judgeDependabotScanner(`node "${link}/cli/src/release-age.ts" o/a 12 --hours 72`)).toEqual({ allow: true });
+    expect(judgeDependabotScanner(`node '${link}/cli/src/release-age.ts' o/a 12`)).toEqual({ allow: true });
+    expect(judgeDependabotScanner(`node ${link}/cli/src/release-age.ts o/a 12`).allow).toBe(false);
+    expect(judgeDependabotScanner(`node "${link}/cli/src/release-age.ts' o/a 12`).allow).toBe(false);
+  });
+
+  test('相対の path は、本物の release-age.ts を指していても止める', () => {
+    const rel = relative(process.cwd(), direct);
+    expect(rel.startsWith('/')).toBe(false);
+    expect(judgeDependabotScanner(`node ${rel} o/a 12`).allow).toBe(false);
+  });
+
+  test('ほかの subagent・メンバーの主の会話には効かない', async () => {
+    expect((await guard(member(world()), hook('gh pr view 12 --repo o/a'))).allow).toBe(true);
+    expect((await guard(member(world()), hook('gh pr view 12 --repo o/a', 'general-purpose'))).allow).toBe(true);
   });
 });

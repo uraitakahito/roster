@@ -4,7 +4,7 @@ description: Dependabot の PR を集め、依存の version の公開からの�
 when_to_use: /dependabot-triage の「1. 表を作る」から、Skill tool で呼ぶ。呼ばないのは、Product Manager が Dependabot の PR を見ると言っただけのとき（まず /dependabot-triage を呼ぶ）、TPM メンバーでないメンバーの居場所。
 user-invocable: false
 context: fork
-agent: general-purpose
+agent: dependabot-scanner
 background: false
 ---
 
@@ -14,8 +14,11 @@ background: false
 
 - **誰も起こさない。知らせを送らない。** `roster` の命令は打たない（あなたの `roster` は TPM メンバーとして動くので、打つと TPM メンバーの名で知らせや状態が変わる）。起こす・知らせるのは、表を受け取った TPM メンバー。
 - PR には書き込まない。`gh` は読む命令だけを打つ（`gh pr comment`・`gh pr merge` などは打たない）。
+- 打てる shell の命令は、下の 1・2 の 3 つの形だけで、Bash の 1 回に 1 つ（agent type dependabot-scanner の subagent では、guard がほかの命令と、命令をつなぐ字・`$`・redirect を止める）。file は Read tool で読む。
 
 ## 0. 設定を読む（最初に必ず）
+
+Read tool で読む:
 
 - `${CLAUDE_PROJECT_DIR}/.claude/dependabot/config.jsonc`（欄は `${CLAUDE_SKILL_DIR}/../../../../../docs-site/src/content/docs/configuration.md` の「`.claude/dependabot/config.jsonc`」の表。以下 `config.<欄>` と書く）
 - `${CLAUDE_PROJECT_DIR}/.claude/dependabot/rules.md`（この project の決まり。**この skill の手順より先に従う**）
@@ -35,13 +38,10 @@ background: false
 ## 1. 集める
 
 ```sh
-args=()
-for r in <config.repos>; do args+=(--repo "<config.owner>/$r"); done
-gh search prs --author app/dependabot --state open "${args[@]}" --limit 100 \
-  --json repository,number,title,createdAt,url
+gh search prs --author app/dependabot --state open --repo <config.owner>/<repo 1> --repo <config.owner>/<repo 2> --limit 100 --json repository,number,title,createdAt,url
 ```
 
-- 配列で組む（文字列にまとめると zsh が 1 語で渡し、`unknown flag` になる）。
+- `--repo` を `config.repos` の repo ごとに 1 つずつ、字で書いて並べる（変数・`for`・配列で組まない。guard が `$` と `;` を止める）。命令は 1 行に書く（`\` で行を分けない）。
 - 100 本返ったら、表の下に「上限の 100 本に届いた。残りは次の回」と書く。
 
 ## 2. 判定する
@@ -58,10 +58,10 @@ node "${CLAUDE_SKILL_DIR}/../../../../../cli/src/release-age.ts" <config.owner>/
 
 | 列 | 中身 |
 |---|---|
-| repo#PR | |
+| repo#PR | `<repo>#<番号>`。owner は付けない（例 `roster#456`） |
 | 種類 | npm・github-actions・docker など |
 | 公開から | いちばん新しい version の公開から今までの時間（eligibleAt − `config.hours` から計算） |
-| eligibleAt | |
+| eligibleAt | `release-age.ts` の出力の `eligibleAt` の字をそのまま写す（丸めない） |
 | CI | pass・fail・skipping の数 |
 | 赤の check | fail の check の名前（audit だけの赤か、試験や build の赤かを見分ける） |
 | 判定 | 対象・まだ・判定できない（null の依存の名前を添える）。`depsSource` が `commit-message` なら書き添える |

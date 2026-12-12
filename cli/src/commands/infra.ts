@@ -14,6 +14,7 @@ import { pagesDir } from './store.ts';
 import { ledgerDir } from '../incidents.ts';
 import { checkReviewCommand } from '../review-guard.ts';
 import { envOf } from '../env.ts';
+import { DEPENDABOT_SCANNER, judgeDependabotScanner } from '../dependabot/scanner-guard.ts';
 import { agentTypeOf, FIGURE_FIXER, judgeFigureFixer } from '../figure/fixer-guard.ts';
 import { judgeShipReader, SHIP_READER } from '../ship/reader-guard.ts';
 import { judgeForkAgent } from '../fork-agent-guard.ts';
@@ -130,6 +131,14 @@ export async function guard(ctx: Context, stdin: string): Promise<Verdict> {
     if (!reader.allow) {
       recordGuardStop(ctx, command, reader.reason);
       return reader;
+    }
+  }
+  // agent type dependabot-scanner の subagent は、Dependabot の PR を読む命令 1 つだけ（PR に書き込ませない・roster を打たせない。AI-76）。
+  if (agentTypeOf(stdin) === DEPENDABOT_SCANNER) {
+    const scanner = judgeDependabotScanner(command);
+    if (!scanner.allow) {
+      recordGuardStop(ctx, command, scanner.reason);
+      return scanner;
     }
   }
   // 設定の mcp 欄で守る file（書く利用者の秘密など）と、その server の headersHelper を、命令の字に含む命令は止める（DevOps Engineer メンバーは秘密を扱うので通す）。
