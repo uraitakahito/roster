@@ -563,7 +563,8 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
       const ctx = createContext();
       const r = options.clear === true ? await castlistUpgradeClear(ctx) : await castlistUpgrade(ctx, options);
       print(r.lines);
-      process.exit(r.status);
+      // process.exit で終えると、pipe への書き出しが書き切る前に切れうる（11 の写しの path が切れる。review-5 の指摘 3）。
+      process.exitCode = r.status;
     });
   castlist.command('session-end').description('（SessionEnd の hook が呼ぶ）/clear なら交代、ほかは退場を送る')
     .action(async () => {

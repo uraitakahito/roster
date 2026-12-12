@@ -234,7 +234,7 @@ describe('roster page put の送り手（sessionIssuer・sessionRef）', () => {
     catch (e) {
       message = (e as Error).message;
     }
-    expect(message).toContain('（503）。ページは置けていません。DevOps Engineer メンバーが castlist の版を上げています（v4.1.0 → v4.1.1。2026-11-20T12:05:00.000Z まで）。待って打ち直してください');
+    expect(message).toContain('（503）。ページは置けていません。DevOps Engineer メンバーが castlist の版を上げています（v4.1.0 → v4.1.1。見込み 2026-11-20T12:05:00.000Z）。待って打ち直してください');
     expect(message).not.toContain('roster report incident');
   });
 

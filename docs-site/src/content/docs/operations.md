@@ -296,18 +296,22 @@ cd </your/workspace>
 
 ### castlist の版を上げる
 
-この repo の `.castlist-version` が上がった時（上げ方は [開発](/development/#castlistセッションの台帳とのつなぎ)の「castlist を上げる時」）、DevOps Engineer メンバーが `roster castlist upgrade` で上げる（環境 `castlist-upgrade`。手続きは「TPM に相談」。t-gbh2）。読む側の要る版（castlist の `CHANGELOG.md`。3.0.0 は callboard 4.1.0・hexascope 0.20.0 から）より古い物を先に上げる。`roster setup --check` の「版を上げる手順」も、この命令の 1 行を出す。
+この repo の `.castlist-version` が上がった時（上げ方は [開発](/development/#castlistセッションの台帳とのつなぎ)の「castlist を上げる時」）、DevOps Engineer メンバーが `roster castlist upgrade` で上げる（環境 `castlist-upgrade`。手続きは「TPM に相談」。t-gbh2）。読む側の要る版（castlist の `CHANGELOG.md`。3.0.0 は callboard 4.1.0・hexascope 0.20.0 から）より古い物を先に上げる。`roster setup --check` の「版を上げる手順」も、この命令の 1 行を出す（命令が断る時、つまり前の名 `castlist` で動いている・止まっている・image の既定でない `-e` がある・image の既定の環境変数が読めない時は、代わりに Product Manager の手の手順を出す）。
+
+命令は数分かかる（pull は 10 分まで）。**Bash の道具の `run_in_background` で起こし、終わった知らせの終了コードで結果を見る**（前で打つと、道具の時間切れの 2 分で殺されうる）。殺された時は、入れ替えの前なら何も変えずに 1、入れ替えの後なら移行が無ければ前の版で作り直して 10、移行があれば戻せない印を書いて 11 で終える（同期で待つ container の命令が返った後に受ける。`SIGKILL` は受けられない）。
+
+印と lock は、打った project の状態の folder に置く。castlist は機械に 1 つなので、castlist を使う project が機械に 2 つ以上になったら、印と lock を project の外へ移す（今は roster の 1 つだけ）。
 
 1. `roster castlist upgrade --dry-run`: 今の container（`castlist.box`）を読み、image を pull し、`/api/backup` の写し（`$HOME/castlist-backup-<時刻>.db`）を取り、写しで新しい版を試す（container `upgrade-try.box`・空いた口。終われば消す）。本物には触らない。移行が無ければ 0、あれば 20 で、増えた移行の番号（`0010` など）と承認の 1 行を出す。
 2. 移行がある時: 当てた後は前の版へ戻せない（戻すのは写しから）。DevOps Engineer メンバーが TPM メンバーに返し、TPM メンバーが確認のページで Product Manager に聞く。通ったら TPM メンバーが `roster infra approve castlist-migrate --minutes 60 --note "v<版> <番号>…"` を打つ（版と、増えた番号をみな、空白で区切って書く。命令が note を語に割って照らし、違えば 20 で止まる）。
-3. `roster castlist upgrade`（移行がある時は `--migrate`）: 写しと試しをもう 1 度してから、本物を止めて消して作り直す（`castlistRunArgs` の形。名・volume・口・image を旗で渡す道は無い）。止まるのは 1〜2 分で、その間はほかのメンバーの止まった命令が「版を上げています（<時刻> まで）。待って打ち直してください」と出す（状態の folder の `castlist-upgrade.json` の印。済めば消す）。`/healthz` の版・行の数・移行の最大を写しと比べ、`castlist.box` の名が DNS に新しい IP を返すまで待つ（3 分まで）。打った container の命令は `infra.jsonl` に残り、four-keys に起こし直しとして送る。
+3. `roster castlist upgrade`（移行がある時は `--migrate`）: 写しと試しをもう 1 度してから、本物を止めて消して作り直す（`castlistRunArgs` の形。名・volume・口・image を旗で渡す道は無い）。止まるのは 1〜2 分で、その間はほかのメンバーの止まった命令が「版を上げています（見込み <時刻>）。待って打ち直してください」と出す（状態の folder の `castlist-upgrade.json` の印。命令の pid が生きている間だけ読み、済めば消す）。`/healthz` の版・行の数・移行の最大を写しと比べ、`castlist.box` の名が DNS に新しい IP を返すまで待つ（3 分まで）。打った container の命令は `infra.jsonl` に残り、four-keys に起こし直しとして送る。
 
 | 終了コード | 意味 | 次の手 |
 |---|---|---|
 | 0 | 上げた・上げる版が無い | 済み。TPM メンバーが動いているメンバーに知らせる |
-| 1 | 断った（何も触っていない） | 出た訳を読む。前の名 `castlist` で動いている・`-e` を足して起こしてある時は、Product Manager の手（`roster setup --check` の手順） |
-| 10 | 戻した（前の版で動いている） | 出た訳を TPM メンバーに返す。直してから打ち直す |
-| 11 | 戻せない（移行を当てた後に落ちた） | Product Manager が写しからリストアする（castlist の docs の「バックアップからリストアする」）。起きたら DevOps Engineer メンバーが `roster castlist upgrade --clear` で印を消す（`/healthz` が 200 の時だけ消す） |
+| 1 | 断った（何も触っていない） | 出た訳を読む。前の名 `castlist` で動いている・止まっている・`-e` を足して起こしてある時は、Product Manager の手（`roster setup --check` がその手順を出す） |
+| 10 | 戻した（前の版で作り直し、`/healthz` が前の版で 200） | 出た訳を TPM メンバーに返す。直してから打ち直す |
+| 11 | 戻せない（移行を当てた後に落ちた・前の版で作り直しても起きない） | Product Manager が写しからリストアする（castlist の docs の「バックアップからリストアする」）。起きたら DevOps Engineer メンバーが `roster castlist upgrade --clear` で印を消す（`/healthz` が 200 の時だけ消す） |
 | 12 | 名（DNS）が新しい IP を返さない | 新しい版は動いている。出た IP と DNS の答えを TPM メンバーに返す（castlist の docs の「初めて起こす」の DNS の domain `box` を見る） |
 | 20 | 移行があるのに承認が無い・承認の note が合わない | 上の 2 |
 

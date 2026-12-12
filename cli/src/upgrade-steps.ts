@@ -60,8 +60,8 @@ interface CommandRecipe {
   command: string
   /** 打ち方の一言（下見と移行の承認）。 */
   how: string
-  /** 前の名で動いている時の手の手順（命令は前の名を断る。名を移すのは Product Manager）。 */
-  legacy: HandRecipe
+  /** 命令が断る時（前の名・止まっている・image の既定でない -e）の手の手順。打つのは Product Manager（refusedWhy）。 */
+  hand: HandRecipe
 }
 
 type Recipe = HandRecipe | CommandRecipe;
@@ -75,9 +75,9 @@ const RECIPES: Record<PinnedName, Recipe> = {
     who: 'DevOps Engineer メンバー（roster castlist upgrade。TPM メンバーに頼む）',
     command: 'roster castlist upgrade',
     how: '写し・写しでの試し・作り直し・名を待つ・確かめは命令がする。先に --dry-run で下見し、20（移行がある）なら Product Manager の承認（環境 castlist-migrate）の後に --migrate を付けて打つ',
-    legacy: {
+    hand: {
       docs: `${DOCS}/castlist/run.html の「版を上げる」`,
-      who: 'Product Manager（前の名で動いているので、roster castlist upgrade は断る。自分の端末で打つ。メンバーは打てない）',
+      who: 'Product Manager（自分の端末で打つ。メンバーは打てない）',
       // curl が落ちたら sqlite3 を動かさない（無い file を、sqlite3 は空の DB として開く。review-1 の指摘 3）。
       // actors は castlist の DB の表の名（API でなく、DB の表は 4.1.x でも actors のまま。DB の名を替える 5.0.0 で sessions になる）。
       backup: base => [`B=~/castlist-backup-$(date +%Y%m%d-%H%M).db`, `curl -fsS -o "$B" ${base ?? 'http://127.0.0.1:8802'}/api/backup && sqlite3 "$B" 'select count(*) from actors'`],
@@ -207,6 +207,19 @@ export function versionNote(root: string, t: Target, index: number): string {
   return `版が違う（今 ${shownFrom(root, t)}・roster は ${readPinned(root, t.pinned).version}）。下の「版を上げる手順」の ${index + 1}`;
 }
 
+/** image の既定に無い環境変数（`K=V`）。作り直すと消えるので、roster castlist upgrade は断る。 */
+export const extraEnv = (env: string[], imageEnv: string[]): string[] => env.filter(e => !imageEnv.includes(e));
+
+/** roster castlist upgrade が断る訳（命令の段 0 と同じ見方）。断らなければ undefined。 */
+function refusedWhy(t: Target): string | undefined {
+  const r = t.running;
+  if (r.name !== t.name) return `前の名 ${r.name} で動いている`;
+  if (r.stopped === true) return '止まっている';
+  if (r.imageEnv === undefined) return 'image の既定の環境変数が読めない';
+  const extra = extraEnv(r.env, r.imageEnv);
+  return extra.length > 0 ? `image の既定でない環境変数（${extra.map(e => e.split('=')[0]).join('・')}）がある` : undefined;
+}
+
 /** 版が違う物を、上げる順に並べ、手順の行を組む。番号は返す順の物を一覧の注に使う。 */
 export function upgradeSteps(root: string, targets: Target[]): { order: Target[], lines: string[] } {
   if (targets.length === 0) return { order: [], lines: [] };
@@ -217,10 +230,11 @@ export function upgradeSteps(root: string, targets: Target[]): { order: Target[]
     const pinned = readPinned(root, t.pinned);
     const image = pinnedImage(root, t.pinned);
     const marks = crossed(t.pinned, t.running.version, pinned.version);
-    // 前の名で動いている castlist は、命令が断るので、名を移す手の手順を出す。
-    const hand = 'command' in recipe && t.running.name !== t.name ? recipe.legacy : recipe;
+    // 命令が断る castlist（前の名・止まっている・既定でない -e）は、手の手順を出す（review-5 の指摘 2）。
+    const why = 'command' in recipe ? refusedWhy(t) : undefined;
+    const hand = 'command' in recipe && why !== undefined ? recipe.hand : recipe;
     lines.push(`  ${i + 1}. ${t.pinned}  ${shownFrom(root, t)} → ${pinned.version}`);
-    lines.push(`     打つ人: ${hand.who}`);
+    lines.push(`     打つ人: ${hand.who}${why === undefined ? '' : `。${why}ので、roster castlist upgrade は断る`}`);
     lines.push(`     手順: ${hand.docs}`);
     for (const m of marks) {
       if (m.readers === undefined) continue;

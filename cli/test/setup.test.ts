@@ -594,7 +594,7 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
   test('今の版が読めない（label も tag も無い）castlist は、越える版を越えると読み、命令の 1 行を出す（-e は命令が見る。t-gbh2）', async () => {
     const { w, ctx } = pinnedWorld();
     w.answers.set('container inspect castlist.box', running('castlist.box', CASTLIST_REF, []));
-    w.answers.set(`container image inspect ${CASTLIST_REF}`, { status: 1, stdout: '', stderr: 'Error: image not found' });
+    w.answers.set(`container image inspect ${CASTLIST_REF}`, image(undefined, []));
     await setup(ctx, { check: true }, fakes());
     const out = w.printed;
     expect(out).toContain(`    注: 版が違う（今 ${CASTLIST_REF}・roster は v4.1.1）。下の「版を上げる手順」の 1`);
@@ -602,6 +602,22 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
     expect(out).toContain('       roster castlist upgrade');
     expect(out.some(l => l.startsWith('     作り直す'))).toBe(false);
     expect(out.some(l => l.startsWith('       ↑ 戻せない: 3.0.0 は'))).toBe(true);
+  });
+
+  test.each([
+    ['止まっている', { state: 'stopped' }, '止まっている'],
+    ['image の既定でない -e がある', { env: ['CASTLIST_LOG=debug'] }, 'image の既定でない環境変数（CASTLIST_LOG）がある'],
+    ['image の既定の環境変数が読めない', { imageUnread: true }, 'image の既定の環境変数が読めない'],
+  ] as const)('命令が断る castlist（%s）は、命令の 1 行でなく Product Manager の手の手順を出す（review-5 の指摘 2）', async (_, scene, why) => {
+    const { w, ctx } = pinnedWorld();
+    const env: string[] = 'env' in scene ? [...scene.env] : [];
+    w.answers.set('container inspect castlist.box', 'state' in scene ? box('castlist.box', 'stopped', CASTLIST_REF) : running('castlist.box', CASTLIST_REF, env));
+    w.answers.set(`container image inspect ${CASTLIST_REF}`, 'imageUnread' in scene ? { status: 1, stdout: '', stderr: 'Error: image not found' } : image('4.1.0', []));
+    await setup(ctx, { check: true }, fakes());
+    const out = w.printed;
+    expect(out).toContain(`     打つ人: Product Manager（自分の端末で打つ。メンバーは打てない）。${why}ので、roster castlist upgrade は断る`);
+    expect(out).not.toContain('       roster castlist upgrade');
+    expect(out.some(l => l.startsWith('     作り直す'))).toBe(true);
   });
 
   test('4.1.0 を越えない版上げは、読む側の先の上げ・戻せない移行・直後の替えを言わず、setup の段の順に並べる', async () => {
@@ -678,7 +694,7 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
     w.answers.set('container inspect castlist', running('castlist', 'ghcr.io/uraitakahito/castlist:v2.5.0', []));
     await setup(ctx, { check: true }, fakes());
     const out = masked(ctx, w.printed);
-    expect(out).toContain('     打つ人: Product Manager（前の名で動いているので、roster castlist upgrade は断る。自分の端末で打つ。メンバーは打てない）');
+    expect(out).toContain('     打つ人: Product Manager（自分の端末で打つ。メンバーは打てない）。前の名 castlist で動いているので、roster castlist upgrade は断る');
     expect(out).not.toContain('       roster castlist upgrade');
     expect(out).toContain('       container stop castlist');
     expect(out).toContain('       container rm castlist');

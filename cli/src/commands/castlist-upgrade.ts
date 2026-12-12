@@ -1,7 +1,7 @@
 // roster castlist upgrade: castlist の版を `.castlist-version` の版に上げる（t-gbh2 plan-3 の案 B）。打つのは DevOps Engineer メンバー（環境 castlist-upgrade。TPM に相談）。
 // 写しを取り、写しで新しい版を試してから、本物を作り直す。移行（_sqlx_migrations の増え）がある時は、Product Manager の承認（環境 castlist-migrate）が要る。
 // 終了コード: 0 = 上げた・上げる版が無い／1 = 断った（何も触っていない）／10 = 戻した／11 = 戻せない／12 = 名（DNS）が引けない／20 = 移行があるのに承認が無い。
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync, writeSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -21,7 +21,7 @@ import { sendStarted, startedOf, type Started } from '../four-keys.ts';
 import { judgeEnv, readApprovals } from '../guard.ts';
 import { pinnedImage, readPinned, sameImage } from '../images.ts';
 import { alive, dropLock, lockHolder, newLockOwner, tryTakeLock } from '../owned-lock.ts';
-import { DIG, tagVersion } from '../upgrade-steps.ts';
+import { DIG, extraEnv, tagVersion } from '../upgrade-steps.ts';
 import { roleOf } from './infra.ts';
 import { inspectContainer, inspectImage } from './setup.ts';
 
@@ -36,10 +36,10 @@ export const MIGRATE_ENV = 'castlist-migrate';
 /** 写しで試す container の名。 */
 export const TRY_CONTAINER = 'upgrade-try.box';
 
-/** 入れ替えにかかる見込み（印の until）。 */
-const MARK_MINUTES = 5;
-/** /healthz を待つ回（1 秒ごと。60 秒）。 */
-const HEALTH_TRIES = 60;
+/** 入れ替えにかかる見込み（印の until。出すだけで、命令が生きている間は印を切らない。castlist.ts の upgradeNotice）。 */
+const MARK_MINUTES = 10;
+/** /healthz を待つ長さ（秒。1 秒ごとに見る。1 回の時間切れが 5 秒なので、回でなく時刻で数える。review-5 の指摘 4）。 */
+const HEALTH_SECONDS = 60;
 /** 名（DNS）が新しい IP を返すのを待つ回（2 秒ごと。3 分）。 */
 const DNS_TRIES = 90;
 
@@ -49,7 +49,14 @@ export interface UpgradeDeps {
   get: (url: string, timeoutMs: number) => Promise<{ status: number, body: Buffer }>
   /** 試しの container に渡す、host の空いた口。 */
   freePort: () => Promise<number>
+  /**
+   * 入れ替えの間に SIGTERM・SIGINT・SIGHUP を受けたら abort を呼び、その結果を出して終える受け手を付ける。外す関数を返す。
+   * 受け手が動くのは、同期で待つ container の命令が返った後（Bash の道具の時間切れで殺されないよう、DevOps の SKILL は裏で打たせる）。
+   */
+  trap: (abort: () => UpgradeResult) => () => void
 }
+
+const SIGNALS: NodeJS.Signals[] = ['SIGTERM', 'SIGINT', 'SIGHUP'];
 
 /** 本物の HTTP（fetch）と、口 0 で開いて閉じた口。 */
 export const realDeps: UpgradeDeps = {
@@ -71,6 +78,18 @@ export const realDeps: UpgradeDeps = {
       server.close(() => resolve(port));
     });
   }),
+  trap: (abort) => {
+    const on = (): void => {
+      const r = abort();
+      // process.exit の前に書き切る（console.log は pipe で切れうる）。
+      writeSync(1, `${r.lines.join('\n')}\n`);
+      process.exit(r.status);
+    };
+    for (const signal of SIGNALS) process.once(signal, on);
+    return () => {
+      for (const signal of SIGNALS) process.off(signal, on);
+    };
+  },
 };
 
 /** 命令の結果: 出す行と終了コード（`UPGRADE_EXIT`）。 */
@@ -90,9 +109,26 @@ const maxOf = (s: DbStats): number => s.versions.at(-1) ?? 0;
 const bare = (v: string): string => v.replace(/^v/, '');
 const pad = (n: number): string => String(n).padStart(4, '0');
 
-/** sqlite3 で写しを読む（integrity_check・全表の行の数の合計（_sqlx_migrations を除く）・済んだ移行の版）。読めなければ訳。 */
+/**
+ * sqlite3 で写しを読む（integrity_check・全表の行の数の合計（_sqlx_migrations を除く）・済んだ移行の版）。読めなければ訳。
+ * castlist の DB は WAL の形で、止まった後は -shm が無く -readonly では開けない（sqlite3 の 14）。ふつうに開くと macOS の
+ * sqlite3 は閉じた後も -wal・-shm を残すので、一時の folder に写して（-wal があればそれも）開き、folder ごと消す。
+ */
 function readDb(ctx: Pick<Context, 'exec'>, file: string): DbStats | string {
-  const sql = (q: string) => ctx.exec('sqlite3', ['-readonly', file, q], { timeout: 60_000 });
+  const dir = mkdtempSync(join(tmpdir(), 'castlist-read-'));
+  try {
+    const copy = join(dir, 'castlist.db');
+    copyFileSync(file, copy);
+    if (existsSync(`${file}-wal`)) copyFileSync(`${file}-wal`, `${copy}-wal`);
+    return readDbAt(ctx, copy);
+  }
+  finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+function readDbAt(ctx: Pick<Context, 'exec'>, file: string): DbStats | string {
+  const sql = (q: string) => ctx.exec('sqlite3', [file, q], { timeout: 60_000 });
   const check = sql('PRAGMA integrity_check;');
   if (check.status !== 0) return `sqlite3 が読めません: ${(check.stderr || check.stdout).trim()}`;
   if (check.stdout.trim() !== 'ok') return `integrity_check が ok でない: ${check.stdout.trim().split('\n')[0] ?? ''}`;
@@ -198,11 +234,14 @@ async function upgradeLocked(ctx: Context, options: { dryRun?: boolean, migrate?
   if (!box.value.running) return refuse(`container ${name} が動いていません（起こすのは Product Manager）`);
   const reference = box.value.reference;
   const to = readPinned(ctx.root, 'castlist').version;
-  const from = tagVersion(reference) ?? reference;
   if (sameImage(ctx.root, 'castlist', reference)) return { lines: [...lines, `上げる版はありません（${name} はもう ${to}）`], status: UPGRADE_EXIT.done };
-  const imageEnv = inspectImage(ctx, reference).env;
+  const image = inspectImage(ctx, reference);
+  // 動いている container の参照は digest だけのことがあるので、版は image の label から読む（review-5 の提案 8）。
+  const fromVersion = image.version ?? tagVersion(reference);
+  const from = fromVersion ?? reference;
+  const imageEnv = image.env;
   if (imageEnv === undefined) return refuse(`今の image（${reference}）の既定の環境変数が読めません（-e を引き継げるか分からない）`);
-  const extra = box.value.env.filter(e => !imageEnv.includes(e));
+  const extra = extraEnv(box.value.env, imageEnv);
   if (extra.length > 0) return refuse(`今の container に image の既定でない環境変数があります（${extra.map(e => e.split('=')[0]).join('・')}）。作り直すと消えるので、手で上げてください`);
   const target = pinnedImage(ctx.root, 'castlist');
   const pull = ctx.exec('container', ['image', 'pull', target], { timeout: 600_000 });
@@ -243,7 +282,7 @@ async function upgradeLocked(ctx: Context, options: { dryRun?: boolean, migrate?
   if (options.dryRun === true) return { lines: [...lines, '下見: 移行は無いので、roster castlist upgrade で上げられます'], status: UPGRADE_EXIT.done };
 
   // 4〜7. 作り直し・確かめ・名を待つ・記録
-  return await replace(ctx, deps, s, { reference, target, from, to, backup, before, trial, added });
+  return await replace(ctx, deps, s, { reference, target, from, fromVersion, to, backup, before, trial, added });
 }
 
 /** 写しの DB を別の folder に置き、別の名と口で新しい版を起こして /healthz を待ち、止めてから読み直す。 */
@@ -258,7 +297,7 @@ async function tryOnCopy(ctx: Context, deps: UpgradeDeps, backup: string, url: s
     try {
       const run = ctx.exec('container', castlistRunArgs(ctx.root, url, { name: TRY_CONTAINER, volume: dir, port }).slice(1), { timeout: 120_000 });
       if (run.status !== 0) return `container run が落ちました: ${(run.stderr || run.stdout).trim()}`;
-      if (!await waitHealth(ctx, deps, `http://127.0.0.1:${port}`, to)) return `/healthz が ${HEALTH_TRIES} 秒の内に ${to} で 200 を返しません`;
+      if (!await waitHealth(ctx, deps, `http://127.0.0.1:${port}`, to)) return `/healthz が ${HEALTH_SECONDS} 秒の内に ${to} で 200 を返しません`;
     }
     finally {
       ctx.exec('container', ['stop', TRY_CONTAINER], { timeout: 60_000 });
@@ -271,9 +310,10 @@ async function tryOnCopy(ctx: Context, deps: UpgradeDeps, backup: string, url: s
   }
 }
 
-/** /healthz が 200 で、版が to（to が無ければ版を見ない）になるまで待つ。 */
-async function waitHealth(ctx: Pick<Context, 'sleep'>, deps: UpgradeDeps, base: string, to: string | undefined, tries = HEALTH_TRIES): Promise<boolean> {
-  for (let i = 0; i < tries; i++) {
+/** /healthz が 200 で、版が to（to が無ければ版を見ない）になるまで、HEALTH_SECONDS 秒（と 1 秒ごとの回の数）の内で待つ。 */
+async function waitHealth(ctx: Pick<Context, 'sleep' | 'now'>, deps: UpgradeDeps, base: string, to: string | undefined): Promise<boolean> {
+  const end = ctx.now().getTime() + HEALTH_SECONDS * 1000;
+  for (let i = 0; i < HEALTH_SECONDS && (i === 0 || ctx.now().getTime() < end); i++) {
     if (await healthy(deps, base, to)) return true;
     await ctx.sleep(1000);
   }
@@ -297,6 +337,8 @@ interface Plan {
   reference: string
   target: string
   from: string
+  /** 前の版（label か tag から。読めなければ undefined で、戻した後の /healthz は版を見ない）。 */
+  fromVersion: string | undefined
   to: string
   backup: string
   before: DbStats
@@ -307,9 +349,11 @@ interface Plan {
 async function replace(ctx: Context, deps: UpgradeDeps, s: Shared, p: Plan): Promise<UpgradeResult> {
   const { url, name, lines } = s;
   const startedAt = ctx.now();
-  const mark: UpgradeMark = { startedAt: startedAt.toISOString(), until: new Date(startedAt.getTime() + MARK_MINUTES * 60_000).toISOString(), from: p.from, to: p.to };
+  // pid は、命令が生きている間は見込みを過ぎても印を読ませるため（落ちて残った印は、pid が居ないので切れる。review-5 の指摘 4）。
+  const mark: UpgradeMark = { startedAt: startedAt.toISOString(), until: new Date(startedAt.getTime() + MARK_MINUTES * 60_000).toISOString(), from: p.from, to: p.to, pid: process.pid };
   const started: Started[] = [];
   let keepMark = false;
+  let touched = false;
   // container の手を打ち、infra.jsonl に 1 行書く（戻しの run・start も）。動き始めた run は four-keys に送る。
   const act = (args: string[]): boolean => {
     const r = ctx.exec('container', args, { timeout: 120_000 });
@@ -323,64 +367,85 @@ async function replace(ctx: Context, deps: UpgradeDeps, s: Shared, p: Plan): Pro
   };
   const oldRun = castlistRunArgs(ctx.root, url, { name, volume: s.volume, image: p.reference }).slice(1);
   const newRun = castlistRunArgs(ctx.root, url, { name, volume: s.volume }).slice(1);
-  // 前の image で作り直す（run が落ちた時と、確かめが落ちた時の戻し）。
-  const rollback = (): UpgradeResult => {
-    act(['stop', name]);
-    act(['rm', name]);
-    return act(oldRun) ? rolledBack() : stuck();
-  };
   const rolledBack = (): UpgradeResult => ({ lines: [...lines, `戻した: ${name} は ${p.from} のまま（写し: ${p.backup}）`], status: UPGRADE_EXIT.rolledBack });
   const stuck = (): UpgradeResult => {
     keepMark = true;
     ctx.state.write(UPGRADE_MARK, { ...mark, stuck: { backup: p.backup } } satisfies UpgradeMark);
     return { lines: [...lines, `戻せません。Product Manager に写し（${p.backup}）からのリストアを頼んでください（${RESTORE_DOCS}）。リストアの後に roster castlist upgrade --clear で印を消します`], status: UPGRADE_EXIT.stuck };
   };
+  // 戻した container が前の版で起きたかを見る（起きなければ戻せない。review-5 の提案 7）。
+  const settle = async (ok: boolean): Promise<UpgradeResult> => {
+    if (!ok) return stuck();
+    if (await waitHealth(ctx, deps, url, p.fromVersion)) return rolledBack();
+    lines.push(`戻した ${name} の /healthz が ${HEALTH_SECONDS} 秒の内に ${p.fromVersion ?? '前の版'} で 200 を返しません`);
+    return stuck();
+  };
+  // 前の image で作り直す（run が落ちた時と、確かめが落ちた時の戻し）。
+  const rollback = (): boolean => {
+    act(['stop', name]);
+    act(['rm', name]);
+    return act(oldRun);
+  };
+  // 途中で殺された時（deps.trap）。触る前なら何も変えていない。触った後は、移行が無ければ前の版で作り直し、あれば戻せない印を書く。
+  const abort = (): UpgradeResult => {
+    lines.push('途中で止められました（signal）');
+    if (!touched) {
+      ctx.state.remove(UPGRADE_MARK);
+      return { lines: [...lines, `断った: ${name} には触っていません`], status: UPGRADE_EXIT.refused };
+    }
+    if (p.added.length > 0 || !rollback()) return stuck();
+    ctx.state.remove(UPGRADE_MARK);
+    return { lines: [...lines, `戻した: ${name} を ${p.from} で作り直した（止められたので /healthz は見ていない。curl ${url}/healthz で確かめる。写し: ${p.backup}）`], status: UPGRADE_EXIT.rolledBack };
+  };
 
   ctx.state.write(UPGRADE_MARK, mark);
+  const untrap = deps.trap(abort);
   try {
     let result: UpgradeResult;
     // 4. 作り直し
+    touched = true;
     if (!act(['stop', name])) {
       if (await healthy(deps, url, undefined)) {
         result = { lines: [...lines, `断った: ${name} を止められませんでした（動いたまま。何も変えていない）`], status: UPGRADE_EXIT.refused };
       }
-      else result = act(['start', name]) ? rolledBack() : stuck();
+      else result = await settle(act(['start', name]));
     }
     else if (!act(['rm', name])) {
-      result = act(['start', name]) ? rolledBack() : stuck();
+      result = await settle(act(['start', name]));
     }
     else if (!act(newRun)) {
       act(['rm', name]);
-      result = act(oldRun) ? rolledBack() : stuck();
+      result = await settle(act(oldRun));
     }
-    else result = await verify(ctx, deps, s, p, rollback, stuck);
+    else result = await verify(ctx, deps, s, p, async () => await settle(rollback()), stuck);
     return { ...result, lines: [...result.lines, ...await sendAll(ctx, started)] };
   }
   finally {
+    untrap();
     if (!keepMark) ctx.state.remove(UPGRADE_MARK);
   }
 }
 
 /** 5. 確かめと 6. 名を待つ。 */
-async function verify(ctx: Context, deps: UpgradeDeps, s: Shared, p: Plan, rollback: () => UpgradeResult, stuck: () => UpgradeResult): Promise<UpgradeResult> {
+async function verify(ctx: Context, deps: UpgradeDeps, s: Shared, p: Plan, rollback: () => Promise<UpgradeResult>, stuck: () => UpgradeResult): Promise<UpgradeResult> {
   const { url, name, lines } = s;
-  const fail = (why: string): UpgradeResult => {
+  const fail = async (why: string): Promise<UpgradeResult> => {
     lines.push(`上げた後の確かめが落ちました: ${why}`);
-    if (p.added.length === 0) return rollback();
+    if (p.added.length === 0) return await rollback();
     // 移行が済んだかもしれない DB は前の版で読めないので戻さない。応えない container は止めて残す（PM がリストアする）。
     ctx.exec('container', ['stop', name], { timeout: 120_000 });
     return stuck();
   };
-  if (!await waitHealth(ctx, deps, url, p.to)) return fail(`/healthz が ${HEALTH_TRIES} 秒の内に ${p.to} で 200 を返しません`);
+  if (!await waitHealth(ctx, deps, url, p.to)) return await fail(`/healthz が ${HEALTH_SECONDS} 秒の内に ${p.to} で 200 を返しません`);
   const got = await deps.get(`${url}/api/backup`, 120_000);
-  if (got.status !== 200) return failUp(`写し（GET /api/backup）が取れません（${got.status === 0 ? '応えない' : got.status}）`);
+  if (got.status !== 200) return await failUp(`写し（GET /api/backup）が取れません（${got.status === 0 ? '応えない' : got.status}）`);
   const after = join(ctx.env.HOME ?? homedir(), `castlist-backup-${stamp(ctx.now())}-after.db`);
   writeFileSync(after, got.body);
   const stats = readDb(ctx, after);
   rmSync(after, { force: true });
-  if (typeof stats === 'string') return failUp(stats);
-  if (stats.rows < p.before.rows) return failUp(`行が減りました（${p.before.rows} → ${stats.rows}）`);
-  if (maxOf(stats) !== maxOf(p.trial)) return failUp(`移行の版が写しの試しと違います（試し ${pad(maxOf(p.trial))}・本物 ${pad(maxOf(stats))}）`);
+  if (typeof stats === 'string') return await failUp(stats);
+  if (stats.rows < p.before.rows) return await failUp(`行が減りました（${p.before.rows} → ${stats.rows}）`);
+  if (maxOf(stats) !== maxOf(p.trial)) return await failUp(`移行の版が写しの試しと違います（試し ${pad(maxOf(p.trial))}・本物 ${pad(maxOf(stats))}）`);
   lines.push(`上げた: ${name} は ${p.to}（行 ${stats.rows}・移行 ${pad(maxOf(stats))} まで）`);
 
   // 6. 名（DNS）を待つ
@@ -394,9 +459,9 @@ async function verify(ctx: Context, deps: UpgradeDeps, s: Shared, p: Plan, rollb
   return { lines: [...lines, `名 ${name} が 3 分の内に新しい IP（${ip}）を返しません。上げた版は動いています。名を引く側（container の中から castlist.box を呼ぶ物）が繋がらなければ、roster ask tpm で知らせてください`], status: UPGRADE_EXIT.dns };
 
   // healthz は通った後の落ち（container は動いている。移行があれば止めずに残す）。
-  function failUp(why: string): UpgradeResult {
+  async function failUp(why: string): Promise<UpgradeResult> {
     lines.push(`上げた後の確かめが落ちました: ${why}`);
-    return p.added.length === 0 ? rollback() : stuck();
+    return p.added.length === 0 ? await rollback() : stuck();
   }
 }
 

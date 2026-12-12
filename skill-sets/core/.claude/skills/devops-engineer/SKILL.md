@@ -92,7 +92,7 @@ roster infra list
 ### セッションの台帳（castlist）の版上げ
 
 - castlist の版を上げるのは、このメンバーが `roster castlist upgrade` で打つ時だけ（環境 `castlist-upgrade`。手続きは「TPM に相談」で、依頼書か【ask-tpm】の答えを得てから）。container の命令を手で打たない（起こす・止める・volume は「PM だけ」で、guard が止める）。手順は docs-site の運用のページ（`docs-site/src/content/docs/operations.md` の「セッションの台帳」の節の「castlist の版を上げる」）。
-- 必ず `roster castlist upgrade --dry-run` から打つ（写しを取り、写しで新しい版を試すまで。本物には触らない）。0 なら `roster castlist upgrade`。20（移行がある）なら、出た番号と承認の 1 行を【done】か【ask-tpm】で TPM メンバーに返して待つ。TPM メンバーが Product Manager の承認を `castlist-migrate` に書いたら、`roster castlist upgrade --migrate`。
+- 必ず `roster castlist upgrade --dry-run` から打つ（写しを取り、写しで新しい版を試すまで。本物には触らない）。どの打ち方も Bash の `run_in_background` で起こして手を止め、終了コードで結果を見る（数分かかる。前で打つと道具の時間切れの 2 分で殺され、入れ替えの途中で止まりうる）。出力は pipe で切らない。0 なら `roster castlist upgrade`。20（移行がある）なら、出た番号と承認の 1 行を【done】か【ask-tpm】で TPM メンバーに返して待つ。TPM メンバーが Product Manager の承認を `castlist-migrate` に書いたら、`roster castlist upgrade --migrate`。
 - 終了コードごとの次の手: 0 = 済み（出力の「上げた」「名」の行を結果に載せる）・1 = 出た訳を TPM メンバーに返す（何も触っていない）・10 = 戻した。訳を返す・11 = 戻せない。出た写しの path を添えて、Product Manager のリストアを TPM メンバーに頼み、起きたと知らされたら `roster castlist upgrade --clear`・12 = 名が引けない。新しい版は動いている。運用のページを見て TPM メンバーに返す・20 = 上の承認の道。
 - 写し（`$HOME/castlist-backup-<時刻>.db`）は消さない（11 の時のリストアと、後の調べに使う）。
 

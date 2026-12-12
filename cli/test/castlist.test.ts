@@ -1086,7 +1086,7 @@ describe('castlist の版上げの印（t-gbh2）', () => {
     const w = world();
     w.tpm.state.write('castlist-upgrade.json', mark);
     const text = downMessage(w.tpm, url, '名乗っていません。', ['この 1 行を Product Manager に渡し、起きたら打ち直してください。']);
-    expect(text).toBe(`castlist（${url}）が応えません。名乗っていません。DevOps Engineer メンバーが castlist の版を上げています（v4.1.0 → v4.1.1。2026-11-20T12:05:00.000Z まで）。待って打ち直してください`);
+    expect(text).toBe(`castlist（${url}）が応えません。名乗っていません。DevOps Engineer メンバーが castlist の版を上げています（v4.1.0 → v4.1.1。見込み 2026-11-20T12:05:00.000Z）。待って打ち直してください`);
     w.tpm.state.write('castlist-upgrade.json', { ...mark, until: '2026-11-20T11:59:59.000Z' });
     expect(upgradeNotice(w.tpm)).toBeUndefined();
     expect(downMessage(w.tpm, url, '')).toContain('castlist を起こすのは Product Manager です');
@@ -1099,6 +1099,18 @@ describe('castlist の版上げの印（t-gbh2）', () => {
     expect(text).toContain('戻せずに止まっています。Product Manager が写し（/h/castlist-backup-x.db）からリストアします');
     expect(text).toContain(RESTORE_DOCS);
     expect(text).toContain('roster castlist upgrade --clear');
-    expect(downMessage(w.tpm, url, '')).not.toContain('container start');
+    // 印の消し忘れの後に別の訳で止まった時のため、今までの 1 行も添える（review-5 の提案 9）。
+    const down = downMessage(w.tpm, url, '');
+    expect(down).toContain('リストアが済んだのに止まっているなら（印の消し忘れ）、Product Manager が自分の terminal で次の 1 行を打ちます:');
+    expect(down.split('\n').length).toBeGreaterThan(2);
+  });
+
+  test('命令の pid がある印は、生きている間は見込みを過ぎても読み、居なければ見込みの内でも読まない（review-5 の指摘 4）', () => {
+    const w = world();
+    w.tpm.state.write('castlist-upgrade.json', { ...mark, until: '2026-11-20T11:00:00.000Z', pid: process.pid });
+    expect(upgradeNotice(w.tpm)).toContain('castlist の版を上げています');
+    const gone = spawnSync('true').pid;
+    w.tpm.state.write('castlist-upgrade.json', { ...mark, until: '2026-11-20T23:00:00.000Z', pid: gone });
+    expect(upgradeNotice(w.tpm)).toBeUndefined();
   });
 });

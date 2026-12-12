@@ -17,6 +17,7 @@ import { isRepoMember, readRole } from './roster.ts';
 import { TpmError } from './skill-sets.ts';
 import { envOf } from './env.ts';
 import { pinnedImage } from './images.ts';
+import { alive } from './owned-lock.ts';
 
 /** castlist の volume（1.0.0 から）。 */
 export const CASTLIST_VOLUME = 'castlist-data-v1';
@@ -463,10 +464,12 @@ export const UPGRADE_MARK = 'castlist-upgrade.json';
 export interface UpgradeMark {
   /** 入れ替えを始めた時刻。 */
   startedAt: string
-  /** 終わる見込み（始め + 5 分）。過ぎた印は読まない（戻せない印のほか）。 */
+  /** 終わる見込み（始め + 10 分）。pid の無い印は、過ぎたら読まない（戻せない印のほか）。 */
   until: string
   from: string
   to: string
+  /** 命令の process。在れば、生きている間だけ読む（見込みは出すだけ）。落ちて残った印は、pid が居ないので読まない。 */
+  pid?: number
   /** 戻せない（終了コード 11）。Product Manager が写しからリストアするまで、見込みで切らずに読む。 */
   stuck?: { backup: string }
 }
@@ -494,9 +497,14 @@ export function upgradeNotice(ctx: Pick<Context, 'state' | 'now'>): string | und
   if (mark.stuck !== undefined) {
     return `castlist の版上げ（${mark.from} → ${mark.to}）が戻せずに止まっています。Product Manager が写し（${mark.stuck.backup}）からリストアします（${RESTORE_DOCS}）。リストアの後に DevOps Engineer メンバーが roster castlist upgrade --clear で印を消します。それまで待ってください`;
   }
-  const until = Date.parse(mark.until);
-  if (Number.isNaN(until) || ctx.now().getTime() >= until) return undefined;
-  return `DevOps Engineer メンバーが castlist の版を上げています（${mark.from} → ${mark.to}。${mark.until} まで）。待って打ち直してください`;
+  if (mark.pid !== undefined) {
+    if (!alive(mark.pid)) return undefined;
+  }
+  else {
+    const until = Date.parse(mark.until);
+    if (Number.isNaN(until) || ctx.now().getTime() >= until) return undefined;
+  }
+  return `DevOps Engineer メンバーが castlist の版を上げています（${mark.from} → ${mark.to}。見込み ${mark.until}）。待って打ち直してください`;
 }
 
 /**
@@ -505,6 +513,15 @@ export function upgradeNotice(ctx: Pick<Context, 'state' | 'now'>): string | und
  */
 export function downMessage(ctx: Pick<Context, 'exec' | 'root' | 'state' | 'now'>, url: string, done: string, after: string[] = []): string {
   const notice = upgradeNotice(ctx);
+  if (notice !== undefined && readUpgradeMark(ctx)?.stuck !== undefined) {
+    // 戻せない印は --clear でしか消えない。消し忘れの後に別の訳で止まった時のため、今までの 1 行も添える（review-5 の提案 9）。
+    return [
+      `castlist（${url}）が応えません。${done}${notice}`,
+      'リストアが済んだのに止まっているなら（印の消し忘れ）、Product Manager が自分の terminal で次の 1 行を打ちます:',
+      ...pmStartLines(ctx, url),
+      ...after,
+    ].join('\n');
+  }
   if (notice !== undefined) return `castlist（${url}）が応えません。${done}${notice}`;
   return [
     `castlist（${url}）が応えません。${done}castlist を起こすのは Product Manager です。Product Manager が自分の terminal で次の 1 行を打ちます（docs: ${CASTLIST_DOCS}）:`,
