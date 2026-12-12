@@ -61,7 +61,7 @@ export function registerMessages(program: Command, print: (lines: string[]) => v
       print(await reportMerged(ctx, options));
       print(await findFlakyMerged(ctx, options.pr, options.unchecked));
     });
-  report.command('doc-fix').description('【doc-fix】文書の食い違いを直した PR を merge した')
+  report.command('doc-fix').description('【doc-fix】文書の食い違いを直した PR を merge した（挙げるだけの repo では断り、台帳に書く）')
     .requiredOption('--pr <URL>').requiredOption('--note <一言>')
     .option('--unchecked <訳>', 'PR が merge 済みかを gh で確かめずに送る（gh で読めない PR。確かめた方法を書く）')
     .option('--not-mine <訳>', '自分の課題の物でない PR を、訳を書いて名指す（無ければ、PR の head の branch が <課題の Key>/ で始まらず題にも Key が無い PR は止める）')

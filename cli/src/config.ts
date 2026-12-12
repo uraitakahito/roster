@@ -37,6 +37,14 @@ export const GUARDS = ['free', 'tpm', 'pm', 'pm-only'] as const;
 /** 環境の手続きの名前。 */
 export type Guard = typeof GUARDS[number];
 
+/**
+ * 文書やコメントの食い違いを見つけた時の扱い（設定の欄 on-doc-mismatch。t-z82k）。fix: 直す（worktree で直し PR・【doc-fix】）／report: 直さず、成果のページに挙げるだけ。
+ * repo ごとの決め方は doc-mismatch.ts（repo の設定 → project の folder の設定 → 既定 report）。
+ */
+export const DOC_MISMATCH = ['fix', 'report'] as const;
+/** 文書の食い違いの扱いの名前。 */
+export type DocMismatch = typeof DOC_MISMATCH[number];
+
 /** インフラの環境 1 つ。match のどれかを含む命令が、この環境に触る命令。 */
 export interface InfraEnv {
   guard: Guard
@@ -94,6 +102,8 @@ export interface FileConfig {
   fourKeys?: string
   /** メッセージを配る道（書いた時だけ。書いても書かなくても、いつも NATS で配る）。 */
   messages?: MessageRoute
+  /** 文書の食い違いの扱い（書いた時だけ）。設定の欄の名は `on-doc-mismatch`。 */
+  onDocMismatch?: DocMismatch
 }
 
 /** 集めた設定の file 1 つ。 */
@@ -195,6 +205,7 @@ function fileConfig(config: Record<string, unknown>, configFile: string): FileCo
     ...castlistFrameField(config['castlist-frame'], configFile),
     ...fourKeysField(config['four-keys'], configFile),
     ...messagesField(config.messages, configFile),
+    ...(config['on-doc-mismatch'] === undefined ? {} : { onDocMismatch: oneOf(config['on-doc-mismatch'], DOC_MISMATCH, 'report', 'on-doc-mismatch', configFile) }),
   };
 }
 

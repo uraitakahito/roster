@@ -6,6 +6,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { requireUp, claudeSessionRef } from '../castlist.ts';
 import type { Context } from '../context.ts';
+import { docMismatchFor, ruleText } from '../doc-mismatch.ts';
 import { ROLES, WAIT, type RoleName } from '../protocol.ts';
 import { addReview, leadReviews, openReviews, parsePullName, patchReview, pullKey, readHead, readReviews, recordHead, removeReview, reviewLabel, sameTarget, VERDICTS, type Review, type Verdict } from '../reviews.ts';
 import { isRepoMember, readRole, staffKey, subjectOf, writeRole, type RoleRecord } from '../roster.ts';
@@ -44,7 +45,7 @@ const escapeHtml = (text: string): string => text.replace(/[&<>"']/g, c => ({ '&
  * レビューの依頼書（レビューの頼みから作る）。課題の概要の節を持つ。文は、見る者の役割で分ける:
  * Staff Engineer メンバーには今までの文、Tech Lead メンバー（repo のメンバーの頼み）には、自分の計画と境の取り決めに照らす文。
  */
-function staffBriefPage(subject: RoleRecord, asks: Review[], previous: Map<number, Review>, changes: Map<number, ChangesSince>, place?: string): string {
+function staffBriefPage(subject: RoleRecord, asks: Review[], previous: Map<number, Review>, changes: Map<number, ChangesSince>, place?: string, mismatch: Map<number, string> = new Map()): string {
   const e = escapeHtml;
   const link = (url: string): string => `<a href="${e(url)}">${e(url)}</a>`;
   const light = asks.filter(r => r.light === true);
@@ -96,7 +97,7 @@ function staffBriefPage(subject: RoleRecord, asks: Review[], previous: Map<numbe
     '</section>',
     '<h2>見る物</h2>',
     '<ul>',
-    ...asks.map(r => `<li>頼み #${r.n}: ${link(r.url)}${r.focus === undefined ? '' : `（見てほしい所: ${e(r.focus)}）`}${again(r, previous.get(r.n))}</li>`),
+    ...asks.map(r => `<li>頼み #${r.n}: ${link(r.url)}${r.focus === undefined ? '' : `（見てほしい所: ${e(r.focus)}）`}${again(r, previous.get(r.n))}${mismatch.has(r.n) ? `<br>文書の食い違い: ${e(mismatch.get(r.n) ?? '')}` : ''}</li>`),
     '</ul>',
     ...(light.length === 0 ? [] : [`<p>${light.map(r => `頼み #${r.n}`).join('・')}は、軽い見方でよい（版上げ・CHANGELOG・文書・lock だけの差分。超えていれば普段の見方）。</p>`]),
     ...(place === undefined
@@ -113,13 +114,19 @@ function staffBriefPage(subject: RoleRecord, asks: Review[], previous: Map<numbe
 export async function putStaffBrief(ctx: Context, subject: RoleRecord, asks: Review[]): Promise<string> {
   const previous = previousReviews(ctx, asks);
   const changes = new Map<number, ChangesSince>();
+  // PR の repo ごとの、文書の食い違いの扱い（挙げるだけの repo の PR に混ざった依頼の外の文書の直しを、レビューが「直すべき」で止めるため。t-z82k）。
+  const mismatch = new Map<number, string>();
+  for (const ask of asks) {
+    const pull = parsePullName(ask.url);
+    if (pull !== undefined) mismatch.set(ask.n, `${pull.owner}/${pull.repo} は${ruleText(docMismatchFor(ctx, `${pull.owner}/${pull.repo}`))}`);
+  }
   for (const ask of asks) {
     const from = previous.get(ask.n)?.head;
     const pull = parsePullName(ask.url);
     const diff = from === undefined || ask.askedHead === undefined || pull === undefined ? undefined : changesSince(ctx, pull, from, ask.askedHead);
     if (diff !== undefined) changes.set(ask.n, diff);
   }
-  return (await putPage(ctx, { text: staffBriefPage(subject, asks, previous, changes, isRepoMember(subject) ? undefined : placeDir(ctx, subject.key)) }, 'brief', subjectOf(subject))).url;
+  return (await putPage(ctx, { text: staffBriefPage(subject, asks, previous, changes, isRepoMember(subject) ? undefined : placeDir(ctx, subject.key), mismatch) }, 'brief', subjectOf(subject))).url;
 }
 
 /** 見直しの依頼書に並べる commit と file の数（超えた分は「ほか N」）。 */

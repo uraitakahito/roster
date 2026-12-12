@@ -450,6 +450,8 @@ export interface World {
   mainRuns: { list: unknown[] | undefined, mergedAt?: string, error?: string }
   /** 外の命令の答えを替える（`<命令> <引数…>` の字 → 答え）。無い命令は今までどおり exit 0・`{}`。 */
   answers: Map<string, ExecResult>
+  /** folder の path → `git remote get-url origin` が返す URL（文書の食い違いの扱いを決める時に読む。無い folder は origin が無い。t-z82k）。 */
+  origins: Map<string, string>
   /** 試験用の配りの口の、預かる側（NATS の server に当たる）。どの周りの口も、これ 1 つを見る（周りごとに別の口＝別の process）。 */
   office: MemoryPostOffice
   /** 偽の process（pid → 始まった時刻の字と、親・命令）。居る process だけを入れる。 */
@@ -531,7 +533,13 @@ export function world(config: Record<string, unknown> = {}, env: NodeJS.ProcessE
   const prFields = new Map<string, Record<string, unknown>>();
   const mainRuns: { list: unknown[] | undefined, mergedAt?: string, error?: string } = { list: MAIN_RUNS_PASSED };
   const answers = new Map<string, ExecResult>();
+  const origins = new Map<string, string>();
   const exec: Exec = (cmd, args, options) => {
+    // git remote get-url origin は、文書の食い違いの扱いを決める時に folder の repo を読む命令（calls には数えない。t-z82k）。
+    if (cmd === 'git' && args.join(' ') === 'remote get-url origin') {
+      const url = origins.get(options?.cwd ?? '');
+      return url === undefined ? { status: 2, stdout: '', stderr: 'error: No such remote \'origin\'' } : { status: 0, stdout: `${url}\n`, stderr: '' };
+    }
     // gh pr view は、送る前に PR が merge 済みかを見る命令（calls には数えない。記録の gh と分けるため）。
     if (cmd === 'gh' && args[0] === 'pr' && args[1] === 'view') {
       const pr = args[2] ?? '';
@@ -610,6 +618,7 @@ export function world(config: Record<string, unknown> = {}, env: NodeJS.ProcessE
     prFields,
     mainRuns,
     answers,
+    origins,
     office,
     procs,
     printed,

@@ -7,6 +7,7 @@ import { castlistHello, sweep } from './castlist.ts';
 import { mcpWarning, probeAll, memberServers } from '../mcp.ts';
 import { TpmError } from '../skill-sets.ts';
 import { skippedWarnings } from '../config.ts';
+import { docMismatchLines } from '../doc-mismatch.ts';
 import { issueTracker } from './issue.ts';
 import { paint } from './launch.ts';
 import { issueCopyLine, queueDown, isMember, showUnread, showWait } from './messages.ts';
@@ -59,6 +60,8 @@ export async function hello(ctx: Context, options: { model?: string, effort?: st
     ...[issueCopyLine(record)].filter(v => v !== undefined),
     ...(issueTracker(ctx, issueKey) === undefined ? [] : [`課題の中身: roster issue view ${issueKey}`]),
     ...(record.role === 'tech-lead' ? leadReviewLines(ctx, record.key) : []),
+    // 文書の食い違いを、repo ごとに直すか挙げるだけか（t-z82k。protocol.md の「文書の食い違い」はこの行に従う）。
+    ...docMismatchLines(ctx.config),
     `TPM メンバーの宛先: ${tpm.address}`,
     `自分の宛先: ${record.address}`,
     // 落ちた session の推しの幕引き（castlist と cmux があれば。Auditor は打たない）。

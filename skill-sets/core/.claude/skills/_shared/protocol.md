@@ -30,7 +30,7 @@ TPM メンバー（`/tpm`）・Software Engineer メンバー（`/software-engin
 | 【ask-tpm】 | TPM メンバーに決めてほしいことがある（レビューの判定を受けずに上げる時は、`--review <頼みの番号>` を付ける。下の「レビュー」） | `roster ask tpm "<困っていること・試したこと・案とお勧め>" --waiting-for "<何を>" [--review <番号>]` |
 | 【ask-pm】 | Product Manager に決めてほしいこと・頼むことを確認のページに書いて置いた（下の「Product Manager に確かめる」） | `roster ask pm --url <URL> --item "<項目の題>" … --waiting-for "<何を>" [--supersede <置き換える古い確認の URL>…]` |
 | 【ask-devops】 | 共有の環境で DevOps Engineer メンバーの手が要る（下の「共有の環境」） | `roster ask devops --what "<何を>" --why "<なぜ>" [--urgent]` |
-| 【doc-fix】 | 文書やコメントの食い違いを直した PR を merge した | `roster report doc-fix --pr <URL> --note "<一言>" [--unchecked "<訳>"]` |
+| 【doc-fix】 | 文書やコメントの食い違いを直した PR を merge した（直すの repo だけ。挙げるだけの repo では命令が断り、台帳に書く） | `roster report doc-fix --pr <URL> --note "<一言>" [--unchecked "<訳>"]` |
 | 【incident】 | 思わぬ出来事（信頼性・安全性・効率性が落ちた）に気づいた（下の「思わぬ出来事」） | `roster report incident "<起きた事実>" --type <reliability\|safety\|efficiency> [--tag <tag>] [--severe]` |
 | 【merged】 | 自分の PR を 1 本 merge した | `roster report merged --pr <URL> --note "<一言>" [--unchecked "<訳>"]` |
 | 【done】 | 依頼書の成果（提案・計画・結果・監査のページ）を置いた（1 通で依頼書いくつかを済ませたら、`--briefs` でみな名指す） | `roster report done --url <URL> --kind <proposal\|plan\|result\|audit> --summary "<要点>" --remaining "<残り>" --decisions "<決めてほしいこと>" [--briefs <brief-2,brief-3>]` |
@@ -282,14 +282,19 @@ Auditor（監査のメンバー。居場所の題 `Audit` で Product Manager �
 
 ## 文書の食い違い
 
-文書やコメントの食い違いを見つけた時にすることは、メンバーで違う。
+文書やコメントの食い違いを見つけた時にすることは、メンバーと repo で違う。**repo ごとに、`roster hello` の「文書の食い違い」の行に従う**（直す・挙げるだけ。設定の欄 `on-doc-mismatch` で決まり、書いていなければ挙げるだけ）。
 
 | メンバー | すること |
 |---|---|
-| TPM メンバー | 自分で直さず、課題として Software Engineer メンバーに回す（`/tpm` の 2） |
-| Staff Engineer メンバー | **直さない。**レビューのページの指摘に挙げる。直すのは、課題のメンバー |
-| Software Engineer メンバー・Tech Lead メンバー・DevOps Engineer メンバー・Sustaining Engineer メンバー | お勧めの直し方で直し、PR をレビュー（`roster ask review`。`--light` で足りる）と merge（`roster pr merge`）まで自分で進める（Product Manager の確認は要らない）。worktree で作業し、PR の題か本文に課題の Key を入れる。merge したら【doc-fix】で知らせ、成果のページにも一覧で載せる |
+| TPM メンバー | 自分で直さない。直すの repo の物は、課題として Software Engineer メンバーに回す（`/tpm` の 2）。挙げるだけの repo の物は、【done】に挙がった物を Product Manager への知らせに添えるだけ（Product Manager が直せと言った時だけ回す） |
+| Staff Engineer メンバー | **直さない。**レビューのページの指摘に挙げる。直すのは、課題のメンバー。挙げるだけの repo の PR（依頼書の「文書の食い違い」の行で分かる）に、依頼に無い文書やコメントの直しが混ざっていたら「直すべき」で挙げる（下の「作業の一部」に当たる物は除く） |
+| Software Engineer メンバー・Tech Lead メンバー・DevOps Engineer メンバー・Sustaining Engineer メンバー | **直すの repo**: お勧めの直し方で直し、PR をレビュー（`roster ask review`。`--light` で足りる）と merge（`roster pr merge`）まで自分で進める（Product Manager の確認は要らない）。worktree で作業し、PR の題か本文に課題の Key を入れる。merge したら【doc-fix】で知らせ、成果のページにも一覧で載せる。**挙げるだけの repo**: 直さず、成果のページの「見つけた食い違い」の節に、file・今の文・コードの実際・お勧めの直し方を挙げ、【done】の要点に件数を書く |
 | Auditor | **直さない。**監査のページの「見つけた食い違い」に、file・今の文・コードの実際・お勧めの直し方を挙げる。Product Manager が通せば、TPM メンバーが課題にして振る |
+
+作業の一部との境は、変更の前か後かで決まる。
+
+- その変更で正しくなくなる文（変更の前は合っていた文）を合わせるのは、どこにあっても作業の一部（例: 関数の既定を 10 から 20 に替える依頼で、README の「既定は 10」を 20 にする）。
+- 変更の前から食い違っていた文は、同じ file・同じ行の近くでも、挙げるだけの repo では挙げるだけ（例: 触った関数の上の、前から古かった別の引数の説明）。
 
 文書とコードが食い違うときは、コードの方に合わせる。
 

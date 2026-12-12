@@ -18,6 +18,7 @@ TPM メンバーを起こした folder（project）に置くと、道具の選�
 | `mcp` | メンバーに渡す MCP の server。名（英小文字・数字・`-`）ごとに `url`・`headersHelper`・`deny`・`doc`（下の「[メンバーに渡す MCP の server](#メンバーに渡す-mcp-の-servermcp)」） | 渡さない |
 | `skill-sets` | core のほかに加える、追加の skill セットの名前の配列 | core だけ |
 | `folders` | 設定を集める folder（project の folder からの path）の配列。書くと、直下を探さずに書いた folder だけを集める。`[]` なら集めない | 直下の folder のうち、設定がある物を全部集める |
+| `on-doc-mismatch` | 文書やコメントの食い違いを見つけた時に、メンバーが直すか。`fix`（直して PR を出し、merge して【doc-fix】で知らせる）・`report`（直さず、成果のページの「見つけた食い違い」に挙げる。`roster report doc-fix` は断り、台帳に書く）。repo ごとに決まる（下の「[直下の folder の設定](#直下の-folder-の設定)」の合わせ方）。メンバーの `roster hello` の「文書の食い違い」の行と、レビューの依頼書に出る | `report` |
 | `push` | `roster push` が push の前に流す確かめの一覧（`checks`）。repo の設定に書き、push する commit の物を読む（下の「[push の前の確かめ](#push-の前の確かめpush)」） | `roster push` は断る（`--no-checks "<訳>"` を付けた時だけ確かめ無しで push） |
 | `castlist` | セッションの台帳（castlist）の URL（`http://127.0.0.1:<port>` か `http://localhost:<port>`）。project の folder の設定だけが効く（下の「[セッションの台帳（castlist）](#セッションの台帳castlist任意)」） | castlist に何も送らない |
 | `castlist-frame` | castlist が frame（`GET /api/frames/usage`。castlist 5.1.0 から）に足す設定。`glossary-url`・`links`・`agent-docs-url`。roster が castlist を作る 1 行に `-e` で渡す。project の folder の設定だけが効く（下の「[castlist の frame に足す設定](#castlist-の-frame-に足す設定castlist-frame任意)」） | `-e` を付けない（castlist は、用語集の link・値からの link・agent type の解説を frame に書かない） |
@@ -42,6 +43,8 @@ TPM メンバーを起こした folder（project）に置くと、道具の選�
     },
   },
   "skill-sets": ["dependabot"],
+  // 文書の食い違いは、見つけたメンバーが直す（書かなければ挙げるだけ）
+  "on-doc-mismatch": "fix",
   "software-engineer": {
     "model": "claude-opus-5-5",
     "effort": "high",
@@ -93,10 +96,11 @@ ai/                               ← ここで roster start（設定は任意�
 | `mcp` | 名ごとに合わせる。同じ名は `deny` を足し（止める方へ寄せる）、`url`・`headersHelper` が違えば止まる。`headersHelper` と `doc` は、宣言した設定の repo の root からの path なので、別の repo の同じ path は違う file になる |
 | `skill-sets` | 全部を足す（project の folder が先、次に直下の folder を名前の順。重なりは除く）。TPM メンバー（`roster start`）にも、起こすメンバーにも効く |
 | `software-engineer`・`tech-lead`・`devops-engineer`・`staff-engineer`・`auditor` | 合わせない。**メンバーを起こす folder**（`roster assign --cwd`）の設定 > project の folder の設定 の順に、欄ごとに先に値がある物を使う。Auditor は project の folder で起きるので、project の folder の設定だけ。`--cwd` の folder が別の project でも、効くのはこの欄だけで、ページ・台帳・記録は起こした TPM メンバーの project に入る（[運用の「project の境」](/operations/#ほかの-project-で使う)） |
+| `on-doc-mismatch` | 合わせない。PR の repo（`origin` が同じ folder）の設定 > project の folder の設定 > 既定 `report` の順に、先に値がある物を使う（厳しい方ではない）。どの folder の `origin` にも当たらない repo（集めていない repo・fork の PR）と、設定の無いために読み飛ばした folder の repo は、project の folder の値。repo の `fix` が、project の folder に書いた `report` を覆う時は、`roster hello` に ⚠ の行が出る |
 | `transport` | project の folder の設定だけ（直下の folder の値は読まない） |
 | `messages` | project の folder の設定だけ（直下の folder の値は読まない） |
 
-どの値がどの設定から来たかは、TPM メンバーの `roster hello` が出す。上の図の folder で起こすと、次のように出る（直下に設定のある folder が無ければ、`設定: <file>` と `課題管理: …・連携: …` の 2 行。設定の file が無いための値には「（既定）」が付く）。
+どの値がどの設定から来たかは、TPM メンバーの `roster hello` が出す。上の図の folder で起こすと、次のように出る（直下に設定のある folder が無ければ、`設定: <file>` と `課題管理: …・連携: …` の 2 行と「文書の食い違い」の行。設定の file が無いための値には「（既定）」が付く）。
 
 ```text
 TPM メンバーの宛先: workspace:1
@@ -107,6 +111,7 @@ TPM メンバーの宛先: workspace:1
 課題管理: Jira の Key（AI-12 の形）→ jira（roster）／gh- の Key → github（web）／t- の Key → 記録しない
 連携: cmux（既定）
 infra: pagetray（roster）（手続きは roster infra list）
+文書の食い違い: みな挙げるだけ（既定）
 名簿: メンバーはいない
 ```
 

@@ -693,6 +693,14 @@ describe('見た commit・まとめた頼み・軽い見方・review allow（t-p
   const verdictOf = async (w: Started & { staff: Context }, verdict = 'approve', review?: number): Promise<string[]> =>
     await reportReview(w.staff, { url: await w.put(w.staff, 'review'), verdict, summary: '見た', ...(review === undefined ? {} : { review }) });
 
+  test('PR の頼みの依頼書には、PR の repo の文書の食い違いの扱いを載せる。ページの頼みの依頼書には載せない（t-z82k）', async () => {
+    const w = await prAsked();
+    const [page, pr] = readReviews(w.tpm);
+    const html = async (r: Review | undefined): Promise<string> => readFileSync((await pagePath(w.tpm, r?.brief ?? ''))[0] ?? '', 'utf8');
+    expect(await html(pr)).toContain('<br>文書の食い違い: o/r は挙げるだけ（既定）</li>');
+    expect(await html(page)).not.toContain('文書の食い違い');
+  });
+
   test('ask review は、PR の頼みに頼んだ時の head を書く。gh で読めなくても頼む（askedHead を書かない）', async () => {
     const w = await prAsked();
     expect(readReviews(w.tpm)[1]).toMatchObject({ n: 2, url: PR, askedHead: H1 });

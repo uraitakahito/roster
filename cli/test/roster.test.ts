@@ -26,7 +26,7 @@ const MAIL_HOOKS = { PostToolUse: GATE, PostToolUseFailure: GATE, Stop: [{ hooks
 describe('hello（TPM メンバー）', () => {
   test('$ROSTER_KEY が無ければ TPM メンバーとして名乗る: 宛先を状態に書き、状態を出し、名簿を出す', async () => {
     const w = world();
-    expect(await hello(w.tpm)).toEqual([...missingCastlistWarning(w.tpm), 'TPM メンバーの宛先: file:tpm', `設定: ${w.project}/.claude/roles/config.jsonc`, '課題管理: none（既定）・連携: file', '名簿: メンバーはいない']);
+    expect(await hello(w.tpm)).toEqual([...missingCastlistWarning(w.tpm), 'TPM メンバーの宛先: file:tpm', `設定: ${w.project}/.claude/roles/config.jsonc`, '課題管理: none（既定）・連携: file', '文書の食い違い: みな挙げるだけ（既定）', '名簿: メンバーはいない']);
     expect(w.tpm.state.read('tpm.jsonc')).toEqual({ address: 'file:tpm' });
     expect(w.wire.status('file:tpm')).toEqual({ model: 'Opus 5.5 · medium', wait: '作業中: 起動' });
   });
@@ -295,29 +295,30 @@ describe('設定の出どころ（roster hello・roster assign）', () => {
   test('設定の file がどこにも無ければ、無いので既定と出す', () => {
     const dir = realpathSync(mkdtempSync(join(tmpdir(), 'roster-bare-')));
     const ctx = createContext({ XDG_STATE_HOME: join(dir, 'state') }, dir);
-    expect(configLines(ctx)).toEqual([`設定: ${dir}/.claude/roles/config.jsonc（無いので既定）`, '課題管理: none（既定）・連携: cmux（既定）']);
+    expect(configLines(ctx)).toEqual([`設定: ${dir}/.claude/roles/config.jsonc（無いので既定）`, '課題管理: none（既定）・連携: cmux（既定）', '文書の食い違い: みな挙げるだけ（既定）']);
   });
 
   test('直下の folder の設定を合わせていなければ、設定の file と値。書いた値に「既定」は付けない', () => {
     const w = world({ tracker: 'jira' });
-    expect(config(w)).toEqual([`設定: ${w.project}/.claude/roles/config.jsonc`, '課題管理: jira・連携: file']);
+    expect(config(w)).toEqual([`設定: ${w.project}/.claude/roles/config.jsonc`, '課題管理: jira・連携: file', '文書の食い違い: みな挙げるだけ（既定）']);
   });
 
   test('合わせていれば、設定ごとの中身と、Key の形ごとの記録の先を出す', () => {
     const w = world({}, {}, {
       skills: { tracker: 'jira', infra: { store: { guard: 'tpm', match: ['container stop store'] } } },
       web: { 'tracker': 'github', 'skill-sets': ['dependabot'], 'software-engineer': { effort: 'high' }, 'transport': 'cmux' },
-      x: {},
+      x: { 'on-doc-mismatch': 'fix' },
     });
     expect(config(w)).toEqual([
       '設定（この folder と直下の folder を合わせた物）:',
       '- この folder  道具の欄は無い',
       '- skills  課題管理: jira・infra: store',
       '- web  課題管理: github・skill-sets: dependabot・メンバーの既定: software-engineer・連携: cmux（読まない。連携はこの folder の設定で決まる）',
-      '- x  道具の欄は無い',
+      '- x  食い違い: 直す',
       '課題管理: Jira の Key（AI-12 の形）→ jira（skills）／gh- の Key → github（web）／t- の Key → 記録しない',
       '連携: file',
       'infra: store（skills）（手続きは roster infra list）',
+      '文書の食い違い: 直す＝x（x の設定）。ほかの repo（この folder を含む）は挙げるだけ（既定）',
     ]);
   });
 
@@ -354,6 +355,7 @@ describe('hello', () => {
       '課題の Key: t-x7k2',
       `依頼書: ${BRIEF}`,
       '課題管理の課題: 無し（記録しない）',
+      '文書の食い違い: みな挙げるだけ（既定）',
       'TPM メンバーの宛先: file:tpm',
       '自分の宛先: file:1',
     ]);
