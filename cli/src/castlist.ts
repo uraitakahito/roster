@@ -407,12 +407,26 @@ export const LEGACY_CASTLIST_CONTAINER = 'castlist';
 /** container が在るか（`container inspect <名>` が通る。読むだけの命令）。 */
 const exists = (ctx: Pick<Context, 'exec'>, name: string): boolean => ctx.exec('container', ['inspect', name]).status === 0;
 
+/** castlistRunArgs で替えられる所（版上げの戻し・試しと、手元の通しの試しだけが使う。CLI の旗からは渡さない）。 */
+export interface RunOverrides {
+  /** image の参照（既定は `.castlist-version` の版と digest）。 */
+  image?: string
+  /** container の名（既定は castlist.box）。 */
+  name?: string
+  /** `/data` に付ける volume か folder（既定は castlist-data-v1）。 */
+  volume?: string
+  /** host の口（既定は設定の castlist の URL の port）。 */
+  port?: number | string
+}
+
 /**
- * castlist の container を作って起こす命令の語（起こし方の在り処はここ 1 つ。止まっている時の 1 行と roster setup が使う）。
+ * castlist の container を作って起こす命令の語（起こし方の在り処はここ 1 つ。止まっている時の 1 行・roster setup・roster castlist upgrade が使う）。
  * image は `.castlist-version` の版と digest で名指す（images.ts）。port は設定の castlist の URL の port。
+ * over は版上げの戻し（前の image）と試し（別の名・folder・口）だけが使う。-e は付けない。
  */
-export function castlistRunArgs(root: string, url: string): string[] {
-  return ['container', 'run', '-d', '--name', CASTLIST_CONTAINER, '-p', `127.0.0.1:${portOf(url)}:8080`, '-v', `${CASTLIST_VOLUME}:/data`, '-m', '200M', '-c', '1', pinnedImage(root, 'castlist')];
+export function castlistRunArgs(root: string, url: string, over: RunOverrides = {}): string[] {
+  const port = over.port === undefined ? portOf(url) : String(over.port);
+  return ['container', 'run', '-d', '--name', over.name ?? CASTLIST_CONTAINER, '-p', `127.0.0.1:${port}:8080`, '-v', `${over.volume ?? CASTLIST_VOLUME}:/data`, '-m', '200M', '-c', '1', over.image ?? pinnedImage(root, 'castlist')];
 }
 
 /**
@@ -442,8 +456,56 @@ export function pmStartLines(ctx: Pick<Context, 'exec' | 'root'>, url: string): 
   ];
 }
 
-/** castlist が止まっている時の文。done はしなかった事、after は 1 行の後に続ける行。打つ 1 行は、それだけで 1 行に置く。 */
-export function downMessage(ctx: Pick<Context, 'exec' | 'root'>, url: string, done: string, after: string[] = []): string {
+/** 版上げの印の file（roster castlist upgrade が state に書く。commands/castlist-upgrade.ts）。 */
+export const UPGRADE_MARK = 'castlist-upgrade.json';
+
+/** 版上げの印の中身。 */
+export interface UpgradeMark {
+  /** 入れ替えを始めた時刻。 */
+  startedAt: string
+  /** 終わる見込み（始め + 5 分）。過ぎた印は読まない（戻せない印のほか）。 */
+  until: string
+  from: string
+  to: string
+  /** 戻せない（終了コード 11）。Product Manager が写しからリストアするまで、見込みで切らずに読む。 */
+  stuck?: { backup: string }
+}
+
+/** リストアの手順（castlist の docs）。 */
+export const RESTORE_DOCS = `${CASTLIST_DOCS}run.html の「バックアップからリストアする」`;
+
+/** 版上げの印を読む（無い・読めなければ undefined）。 */
+export function readUpgradeMark(ctx: Pick<Context, 'state'>): UpgradeMark | undefined {
+  try {
+    return ctx.state.read<UpgradeMark>(UPGRADE_MARK);
+  }
+  catch {
+    return undefined;
+  }
+}
+
+/**
+ * 版上げの印から、castlist が止まっている時に出す文（印が無い・見込みを過ぎた印なら undefined）。
+ * 入れ替えの間は「待って打ち直す」、戻せない時は Product Manager がリストアする文（container start の 1 行は出さない）。
+ */
+export function upgradeNotice(ctx: Pick<Context, 'state' | 'now'>): string | undefined {
+  const mark = readUpgradeMark(ctx);
+  if (mark === undefined) return undefined;
+  if (mark.stuck !== undefined) {
+    return `castlist の版上げ（${mark.from} → ${mark.to}）が戻せずに止まっています。Product Manager が写し（${mark.stuck.backup}）からリストアします（${RESTORE_DOCS}）。リストアの後に DevOps Engineer メンバーが roster castlist upgrade --clear で印を消します。それまで待ってください`;
+  }
+  const until = Date.parse(mark.until);
+  if (Number.isNaN(until) || ctx.now().getTime() >= until) return undefined;
+  return `DevOps Engineer メンバーが castlist の版を上げています（${mark.from} → ${mark.to}。${mark.until} まで）。待って打ち直してください`;
+}
+
+/**
+ * castlist が止まっている時の文。done はしなかった事、after は 1 行の後に続ける行。打つ 1 行は、それだけで 1 行に置く。
+ * 版上げの印がある間は、Product Manager の 1 行の代わりに印の文を出す（入れ替えの最中に、要らない手を打たせない）。
+ */
+export function downMessage(ctx: Pick<Context, 'exec' | 'root' | 'state' | 'now'>, url: string, done: string, after: string[] = []): string {
+  const notice = upgradeNotice(ctx);
+  if (notice !== undefined) return `castlist（${url}）が応えません。${done}${notice}`;
   return [
     `castlist（${url}）が応えません。${done}castlist を起こすのは Product Manager です。Product Manager が自分の terminal で次の 1 行を打ちます（docs: ${CASTLIST_DOCS}）:`,
     ...pmStartLines(ctx, url),
@@ -458,7 +520,7 @@ export const busyMessage = (url: string, done: string): string => `castlist（${
  * 起こす前（roster start・roster assign・roster audit start・roster hello）に、castlist が起きているかを GetHealth（/healthz）で見る。設定が無ければ何もしない。
  * 止まっていれば、done（しなかった事）と Product Manager が打つ 1 行を添えて止める。起きていれば、時計の差が 2 秒を超える時だけ 1 行を返す（止めない）。
  */
-export async function requireUp(ctx: Pick<Context, 'env' | 'config' | 'exec' | 'root' | 'now' | 'clients'>, done: string, after: string[] = []): Promise<string[]> {
+export async function requireUp(ctx: Pick<Context, 'env' | 'config' | 'exec' | 'root' | 'now' | 'clients' | 'state'>, done: string, after: string[] = []): Promise<string[]> {
   const url = castlistUrl(ctx);
   if (url === undefined) return [];
   const r = await viaNext(ctx, url, (client, api, options) => client.send(new api.GetHealthCommand({}), options), out => ({ status: out.status, version: out.version, now: out.now?.toISOString() }), HEALTH_TIMEOUT);

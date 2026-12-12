@@ -222,6 +222,22 @@ describe('roster page put の送り手（sessionIssuer・sessionRef）', () => {
     expect(s.store.posts).toHaveLength(1);
   });
 
+  test('castlist の版上げの印がある間の 503 は、打ち直しの代わりに版上げを待つよう言う（t-gbh2）', async () => {
+    const s = setup();
+    s.store.sender = 'unreachable';
+    const ctx = withSession(s.role);
+    ctx.state.write('castlist-upgrade.json', { startedAt: '2026-11-20T12:00:00.000Z', until: '2026-11-20T12:05:00.000Z', from: 'v4.1.0', to: 'v4.1.1' });
+    let message = '';
+    try {
+      await pagePut(ctx, s.html, { kind: 'result' });
+    }
+    catch (e) {
+      message = (e as Error).message;
+    }
+    expect(message).toContain('（503）。ページは置けていません。DevOps Engineer メンバーが castlist の版を上げています（v4.1.0 → v4.1.1。2026-11-20T12:05:00.000Z まで）。待って打ち直してください');
+    expect(message).not.toContain('roster report incident');
+  });
+
   test('置き場が、この session は castlist に登録が無いと答える（400 の fieldList に /sessionRef）と、ページを置かずに 1 行で止まる。打ち直し、続けば台帳に挙げるよう言う', async () => {
     const s = setup();
     s.store.sender = 'unregistered';

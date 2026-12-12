@@ -1,0 +1,451 @@
+// roster castlist upgrade（t-gbh2 plan-3 の案 B）。container と HTTP と DNS は偽物で、本物の castlist には触らない。
+// sqlite3 は本物を使う（写しの読み・移行の数え）。偽の container の run が、写しの DB に移行の行を書く（新しい版が起きる時に移行を当てるのに当たる）。
+// HTTP は UpgradeDeps に偽物を入れる（test/fake-castlist.ts は Smithy の偽物で、/api/backup の raw の binary を返せないため）。
+import { execFileSync } from 'node:child_process';
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, test } from 'vitest';
+import { RESTORE_DOCS, readUpgradeMark, upgradeNotice, type UpgradeMark } from '../src/castlist.ts';
+import { castlistUpgrade, castlistUpgradeClear, noteCovers, TRY_CONTAINER, UPGRADE_EXIT, type UpgradeDeps } from '../src/commands/castlist-upgrade.ts';
+import type { Context } from '../src/context.ts';
+import { backfill } from '../src/four-keys.ts';
+import { exec as realExec, type ExecResult } from '../src/exec.ts';
+import { writeApproval } from '../src/guard.ts';
+import { pinnedImage } from '../src/images.ts';
+import { world, type World } from './helpers.ts';
+
+const CASTLIST = 'http://127.0.0.1:8802';
+const repo = join(import.meta.dirname, '..', '..');
+const OLD_REF = 'ghcr.io/uraitakahito/castlist:v4.1.0';
+const PATH = 'PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin';
+const IP = '192.168.64.237';
+const TRY_PORT = 18999;
+const INFRA = {
+  'castlist-upgrade': { guard: 'tpm', match: ['roster castlist upgrade'] },
+  'castlist-migrate': { guard: 'pm', match: ['roster castlist upgrade --migrate'] },
+};
+
+const ok = (stdout: string): ExecResult => ({ status: 0, stdout, stderr: '' });
+const fail = (stderr = 'Error: 落ちた'): ExecResult => ({ status: 1, stdout: '', stderr });
+/** container inspect の形（この機械の Apple Container 1.7.1 で取った本物の形を縮めた物）。 */
+const running = (name: string, reference: string, env: string[], state = 'running'): ExecResult => ok(JSON.stringify([{
+  configuration: { id: name, image: { reference }, initProcess: { environment: env } },
+  id: name,
+  status: { state, networks: [{ ipv4Address: `${IP}/24`, hostname: `${name}.`, ipv4Gateway: '192.168.64.1' }] },
+}]));
+const image = (version: string, env: string[]): ExecResult => ok(JSON.stringify([{ id: 'x', variants: [{ config: { config: { Env: env, Labels: { 'org.opencontainers.image.version': version } } } }] }]));
+
+function sqlite(file: string, sql: string): void {
+  execFileSync('sqlite3', [file, sql]);
+}
+
+/** castlist の形の DB（actors の行と、済んだ移行 1〜9）。 */
+function makeDb(file: string, rows: number): void {
+  sqlite(file, [
+    'CREATE TABLE actors (id INTEGER PRIMARY KEY);',
+    ...Array.from({ length: rows }, (_, i) => `INSERT INTO actors VALUES (${i + 1});`),
+    'CREATE TABLE _sqlx_migrations (version INTEGER PRIMARY KEY, success INTEGER NOT NULL);',
+    ...Array.from({ length: 9 }, (_, i) => `INSERT INTO _sqlx_migrations VALUES (${i + 1}, 1);`),
+  ].join(''));
+}
+
+/** 新しい版が起きる時に当てる移行 0010。 */
+const migrate = (file: string): void => sqlite(file, 'CREATE TABLE IF NOT EXISTS extra (id INTEGER); INSERT OR IGNORE INTO _sqlx_migrations VALUES (10, 1);');
+
+/** 機械の様子。 */
+interface Scene {
+  /** 新しい版は移行 0010 を持つ。 */
+  migration?: boolean
+  /** 落ちる container の命令（`container` の後の字）。 */
+  fails?: string[]
+  /** 本物を作り直した後の /healthz（既定は新しい版で 200）。 */
+  afterHealth?: 'new' | 'down'
+  /** 写しの試しの /healthz（既定は新しい版で 200）。 */
+  trialHealth?: 'new' | 'down'
+  /** 名（DNS）が新しい IP を返す（既定は返す）。 */
+  dns?: boolean
+  /** 本物の DB を、作り直した後に空にする（行が減る）。 */
+  lose?: boolean
+}
+
+interface Rig {
+  w: World
+  ctx: Context
+  deps: UpgradeDeps
+  home: string
+  /** container の命令（`container` の後の字。見るだけの inspect を除く）。 */
+  acts: () => string[]
+  /** 本物の作り直しの run の時の印と知らせ。 */
+  seen: { mark?: UpgradeMark, notice?: string }
+}
+
+/** 試験用の roster の repo（版の file だけ）。 */
+function fakeRoot(): string {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'roster-upgrade-root-')));
+  for (const name of ['castlist', 'artifact-shelf', 'pagetray', 'callboard', 'nats']) copyFileSync(join(repo, `.${name}-version`), join(root, `.${name}-version`));
+  mkdirSync(join(root, '.git'));
+  return root;
+}
+
+function rig(scene: Scene = {}, options: { role?: string, config?: Record<string, unknown> } = {}): Rig {
+  const home = realpathSync(mkdtempSync(join(tmpdir(), 'roster-upgrade-home-')));
+  const live = join(home, '..', `${home.split('/').at(-1)}-live.db`);
+  makeDb(live, 5);
+  const w = world(options.config ?? { castlist: CASTLIST, infra: INFRA }, { ROSTER_ROLE: options.role ?? 'devops-engineer', HOME: home });
+  w.answers.set('container inspect castlist.box', running('castlist.box', OLD_REF, [PATH]));
+  w.answers.set(`container image inspect ${OLD_REF}`, image('4.1.0', [PATH]));
+  w.answers.set('dig +short @192.168.64.1 castlist.box', ok(scene.dns === false ? '192.168.64.200\n' : `${IP}\n`));
+  for (const f of scene.fails ?? []) w.answers.set(`container ${f}`, fail());
+  const root = fakeRoot();
+  const target = pinnedImage(root, 'castlist');
+  let liveVersion: string | undefined = '4.1.0';
+  let tryUp = false;
+  const seen: Rig['seen'] = {};
+  const base = w.tpm.exec;
+  const ctx: Context = {
+    ...w.tpm,
+    root,
+    exec: (cmd, args, opts) => {
+      if (cmd === 'sqlite3') return realExec(cmd, args, opts);
+      const r = base(cmd, args, opts);
+      if (cmd !== 'container' || r.status !== 0) return r;
+      const name = args[args.indexOf('--name') + 1];
+      if (args[0] === 'run' && name === TRY_CONTAINER) {
+        const volume = args[args.indexOf('-v') + 1]?.replace(/:\/data$/, '') ?? '';
+        if (scene.migration === true) migrate(join(volume, 'castlist.db'));
+        tryUp = scene.trialHealth !== 'down';
+      }
+      if (args[0] === 'run' && name === 'castlist.box') {
+        if (args.at(-1) === target) {
+          seen.mark = readUpgradeMark(ctx);
+          seen.notice = upgradeNotice(ctx);
+          if (scene.migration === true) migrate(live);
+          if (scene.lose === true) sqlite(live, 'DELETE FROM actors;');
+          liveVersion = scene.afterHealth === 'down' ? undefined : '4.1.1';
+        }
+        else liveVersion = '4.1.0';
+      }
+      if (args[0] === 'stop' && args[1] === 'castlist.box') liveVersion = undefined;
+      if (args[0] === 'start' && args[1] === 'castlist.box') liveVersion = '4.1.0';
+      if (args[0] === 'stop' && args[1] === TRY_CONTAINER) tryUp = false;
+      return r;
+    },
+  };
+  const health = (version: string | undefined) => version === undefined
+    ? { status: 0, body: Buffer.alloc(0) }
+    : { status: 200, body: Buffer.from(JSON.stringify({ status: 'ok', version, now: '2026-11-20T12:00:00Z' })) };
+  const deps: UpgradeDeps = {
+    get: (url) => {
+      if (url === `${CASTLIST}/healthz`) return Promise.resolve(health(liveVersion));
+      if (url === `${CASTLIST}/api/backup`) return Promise.resolve(liveVersion === undefined ? health(undefined) : { status: 200, body: readFileSync(live) });
+      if (url === `http://127.0.0.1:${TRY_PORT}/healthz`) return Promise.resolve(health(tryUp ? '4.1.1' : undefined));
+      return Promise.resolve(health(undefined));
+    },
+    freePort: () => Promise.resolve(TRY_PORT),
+  };
+  const acts = () => w.calls.filter(c => c.cmd === 'container' && !['inspect'].includes(c.args[0] ?? '') && !(c.args[0] === 'image' && c.args[1] === 'inspect')).map(c => c.args.join(' '));
+  return { w, ctx, deps, home, acts, seen };
+}
+
+/** castlist.box を変える命令（試しの container と pull のほか）。 */
+const touches = (acts: string[]): string[] => acts.filter(a => !a.includes(TRY_CONTAINER) && !a.startsWith('image pull'));
+
+const infraLines = (ctx: Context): Array<Record<string, unknown>> => ctx.state.lines<Record<string, unknown>>('infra.jsonl');
+
+describe('roster castlist upgrade: 移行の無い版上げ', () => {
+  test('--dry-run は写しで試すまでで止め、castlist.box に触らずに 0', async () => {
+    const { ctx, deps, acts, home } = rig();
+    const r = await castlistUpgrade(ctx, { dryRun: true }, deps);
+    expect(r.status).toBe(UPGRADE_EXIT.done);
+    expect(r.lines).toContain('写しで試した: 起きた（移行 無し）');
+    expect(r.lines.at(-1)).toBe('下見: 移行は無いので、roster castlist upgrade で上げられます');
+    expect(touches(acts())).toEqual([]);
+    expect(acts()).toContain(`stop ${TRY_CONTAINER}`);
+    expect(acts().at(-1)).toBe(`rm ${TRY_CONTAINER}`);
+    expect(readdirSync(home).filter(f => f.startsWith('castlist-backup-'))).toHaveLength(1);
+    expect(readUpgradeMark(ctx)).toBeUndefined();
+  });
+
+  test('写し → 試し → 止めて消して作る → 確かめ → 名、の順で上げ、infra.jsonl に書き、印を消して 0', async () => {
+    const { ctx, deps, acts, home, seen } = rig();
+    const r = await castlistUpgrade(ctx, {}, deps);
+    expect(r.status).toBe(UPGRADE_EXIT.done);
+    const target = pinnedImage(ctx.root, 'castlist');
+    expect(acts()).toEqual([
+      `image pull ${target}`,
+      `stop ${TRY_CONTAINER}`,
+      `rm ${TRY_CONTAINER}`,
+      expect.stringMatching(new RegExp(`^run -d --name ${TRY_CONTAINER.replace('.', '\\.')} -p 127\\.0\\.0\\.1:${TRY_PORT}:8080 -v /.+:/data -m 200M -c 1 ${target.replace(/[.@:]/g, '\\$&')}$`)),
+      `stop ${TRY_CONTAINER}`,
+      `rm ${TRY_CONTAINER}`,
+      'stop castlist.box',
+      'rm castlist.box',
+      `run -d --name castlist.box -p 127.0.0.1:8802:8080 -v castlist-data-v1:/data -m 200M -c 1 ${target}`,
+    ]);
+    expect(r.lines).toContain('上げる: v4.1.0 → v4.1.1');
+    expect(r.lines).toContain('上げた: castlist.box は v4.1.1（行 5・移行 0009 まで）');
+    expect(r.lines).toContain(`名: castlist.box → ${IP}`);
+    expect(infraLines(ctx).map(l => [l.env, l.role, (l.command as string[]).slice(1, 3).join(' '), l.status, l.from, l.to])).toEqual([
+      ['castlist-upgrade', 'devops-engineer', 'stop castlist.box', 0, 'v4.1.0', 'v4.1.1'],
+      ['castlist-upgrade', 'devops-engineer', 'rm castlist.box', 0, 'v4.1.0', 'v4.1.1'],
+      ['castlist-upgrade', 'devops-engineer', 'run -d', 0, 'v4.1.0', 'v4.1.1'],
+    ]);
+    // 入れ替えの間は印があり、ほかのメンバーの 503 の文が「版を上げています」になる。
+    expect(seen.mark).toMatchObject({ startedAt: '2026-11-20T12:00:00.000Z', until: '2026-11-20T12:05:00.000Z', from: 'v4.1.0', to: 'v4.1.1' });
+    expect(seen.notice).toContain('DevOps Engineer メンバーが castlist の版を上げています（v4.1.0 → v4.1.1。2026-11-20T12:05:00.000Z まで）');
+    expect(readUpgradeMark(ctx)).toBeUndefined();
+    // 確かめの写し（-after.db）は消し、前の写しだけが残る。
+    expect(readdirSync(home).filter(f => f.startsWith('castlist-backup-'))).toEqual([expect.stringMatching(/^castlist-backup-20261120T120000Z\.db$/)]);
+  });
+
+  test('infra.jsonl に書いた行を、four-keys の backfill が新しい版の起こし直し 1 件として読む', async () => {
+    const { ctx, deps } = rig();
+    expect((await castlistUpgrade(ctx, {}, deps)).status).toBe(UPGRADE_EXIT.done);
+    const r = await backfill({ ...ctx, env: { ...ctx.env, ROSTER_FOUR_KEYS_URL: 'http://127.0.0.1:1' } }, { dryRun: true });
+    expect(r.lines).toEqual([expect.stringContaining(pinnedImage(ctx.root, 'castlist')), '送る物 1 件（送っていない）']);
+  });
+
+  test('今の image が .castlist-version と同じなら、pull も写しもせずに 0', async () => {
+    const { w, ctx, deps, acts } = rig();
+    w.answers.set('container inspect castlist.box', running('castlist.box', pinnedImage(ctx.root, 'castlist'), [PATH]));
+    const r = await castlistUpgrade(ctx, {}, deps);
+    expect(r.status).toBe(UPGRADE_EXIT.done);
+    expect(r.lines).toEqual(['上げる版はありません（castlist.box はもう v4.1.1）']);
+    expect(acts()).toEqual([]);
+  });
+
+  test('名が 3 分の内に新しい IP を返さなければ 12（上げた版は動いたまま）', async () => {
+    const { w, ctx, deps } = rig({ dns: false });
+    const r = await castlistUpgrade(ctx, {}, deps);
+    expect(r.status).toBe(UPGRADE_EXIT.dns);
+    expect(r.lines.at(-1)).toMatch(/^名 castlist\.box が 3 分の内に新しい IP（192\.168\.64\.237）を返しません/);
+    expect(w.calls.filter(c => c.cmd === 'dig')).toHaveLength(90);
+  });
+});
+
+describe('roster castlist upgrade: 移行のある版上げ', () => {
+  test('--dry-run は 20 で、承認の 1 行（版と移行の番号）を出す。castlist.box に触らない', async () => {
+    const { ctx, deps, acts } = rig({ migration: true });
+    const r = await castlistUpgrade(ctx, { dryRun: true }, deps);
+    expect(r.status).toBe(UPGRADE_EXIT.needsApproval);
+    expect(r.lines).toContain('写しで試した: 起きた（移行 0010）');
+    expect(r.lines.at(-1)).toContain('roster infra approve castlist-migrate --minutes 60 --note "v4.1.1 0010"');
+    expect(touches(acts())).toEqual([]);
+  });
+
+  test('--migrate が無ければ 20 で断る（何も変えていない）', async () => {
+    const { ctx, deps, acts } = rig({ migration: true });
+    const r = await castlistUpgrade(ctx, {}, deps);
+    expect(r.status).toBe(UPGRADE_EXIT.needsApproval);
+    expect(r.lines.at(-1)).toMatch(/^断った（何も変えていない）: 移行があります/);
+    expect(touches(acts())).toEqual([]);
+  });
+
+  test('--migrate でも承認が無ければ 20', async () => {
+    const { ctx, deps, acts } = rig({ migration: true });
+    const r = await castlistUpgrade(ctx, { migrate: true }, deps);
+    expect(r.status).toBe(UPGRADE_EXIT.needsApproval);
+    expect(r.lines.at(-1)).toContain('Product Manager の承認が要ります');
+    expect(touches(acts())).toEqual([]);
+  });
+
+  test('承認の note に移行の番号が無ければ 20（別の版上げの承認を使い回さない）', async () => {
+    const { ctx, deps, acts } = rig({ migration: true });
+    writeApproval(ctx.state, 'castlist-migrate', { until: '2026-11-20T13:00:00Z', note: 'v4.1.1 の版上げ' });
+    const r = await castlistUpgrade(ctx, { migrate: true }, deps);
+    expect(r.status).toBe(UPGRADE_EXIT.needsApproval);
+    expect(r.lines.at(-1)).toContain('承認の note（v4.1.1 の版上げ）に、版と移行の番号（v4.1.1 0010）がみな語として入っていません');
+    expect(touches(acts())).toEqual([]);
+  });
+
+  test('--migrate と、版と番号を持つ承認があれば上げて 0。infra.jsonl に移行の番号を残す', async () => {
+    const { ctx, deps } = rig({ migration: true });
+    writeApproval(ctx.state, 'castlist-migrate', { until: '2026-11-20T13:00:00Z', note: 'PM 承認 v4.1.1 0010' });
+    const r = await castlistUpgrade(ctx, { migrate: true }, deps);
+    expect(r.status).toBe(UPGRADE_EXIT.done);
+    expect(r.lines).toContain('上げた: castlist.box は v4.1.1（行 5・移行 0010 まで）');
+    expect(infraLines(ctx).every(l => JSON.stringify(l.migrations) === '["0010"]')).toBe(true);
+  });
+
+  test('上げた後に /healthz が応えなければ、戻さずに止めて 11。印は残り、次の版上げを断り、503 の文がリストアを頼む', async () => {
+    const { ctx, deps, acts } = rig({ migration: true, afterHealth: 'down' });
+    writeApproval(ctx.state, 'castlist-migrate', { until: '2026-11-20T13:00:00Z', note: 'v4.1.1 0010' });
+    const r = await castlistUpgrade(ctx, { migrate: true }, deps);
+    expect(r.status).toBe(UPGRADE_EXIT.stuck);
+    expect(r.lines.at(-1)).toMatch(/^戻せません。Product Manager に写し（.+castlist-backup-20261120T120000Z\.db）からのリストアを頼んでください/);
+    expect(touches(acts()).slice(-2)).toEqual([expect.stringMatching(/^run -d --name castlist\.box /), 'stop castlist.box']);
+    expect(readUpgradeMark(ctx)?.stuck?.backup).toMatch(/castlist-backup-20261120T120000Z\.db$/);
+    expect(upgradeNotice(ctx)).toContain('Product Manager');
+    expect(upgradeNotice(ctx)).toContain(RESTORE_DOCS);
+    const again = await castlistUpgrade(ctx, {}, deps);
+    expect(again.status).toBe(UPGRADE_EXIT.refused);
+    expect(again.lines.at(-1)).toMatch(/前の版上げ（v4\.1\.0 → v4\.1\.1）が戻せずに止まっています/);
+  });
+
+  test('上げた後に行が減ったら、移行があれば戻さずに 11（container は動いたまま）', async () => {
+    const { ctx, deps, acts } = rig({ migration: true, lose: true });
+    writeApproval(ctx.state, 'castlist-migrate', { until: '2026-11-20T13:00:00Z', note: 'v4.1.1 0010' });
+    const r = await castlistUpgrade(ctx, { migrate: true }, deps);
+    expect(r.status).toBe(UPGRADE_EXIT.stuck);
+    expect(r.lines).toContain('上げた後の確かめが落ちました: 行が減りました（5 → 0）');
+    expect(touches(acts()).at(-1)).toMatch(/^run -d --name castlist\.box /);
+  });
+});
+
+describe('roster castlist upgrade: 戻す', () => {
+  test('新しい版の run が落ちたら、前の image で作り直して 10。印は消す', async () => {
+    const { ctx, deps, acts } = rig({ fails: [`run -d --name castlist.box -p 127.0.0.1:8802:8080 -v castlist-data-v1:/data -m 200M -c 1 ${pinnedImage(fakeRoot(), 'castlist')}`] });
+    const r = await castlistUpgrade(ctx, {}, deps);
+    expect(r.status).toBe(UPGRADE_EXIT.rolledBack);
+    expect(touches(acts()).slice(-2)).toEqual(['rm castlist.box', `run -d --name castlist.box -p 127.0.0.1:8802:8080 -v castlist-data-v1:/data -m 200M -c 1 ${OLD_REF}`]);
+    expect(r.lines.at(-1)).toMatch(/^戻した: castlist\.box は v4\.1\.0 のまま/);
+    expect(readUpgradeMark(ctx)).toBeUndefined();
+  });
+
+  test('移行が無く、上げた後に /healthz が応えなければ、前の image で作り直して 10', async () => {
+    const { ctx, deps, acts, w } = rig({ afterHealth: 'down' });
+    const r = await castlistUpgrade(ctx, {}, deps);
+    expect(r.status).toBe(UPGRADE_EXIT.rolledBack);
+    expect(touches(acts()).slice(-3)).toEqual(['stop castlist.box', 'rm castlist.box', `run -d --name castlist.box -p 127.0.0.1:8802:8080 -v castlist-data-v1:/data -m 200M -c 1 ${OLD_REF}`]);
+    // 待ちは時刻でなく回で数える（試験の sleep はすぐ返る）。
+    expect(w.slept()).toBeGreaterThanOrEqual(60);
+  });
+
+  test('rm が落ちたら、同じ container を start で戻して 10', async () => {
+    const { ctx, deps, acts } = rig({ fails: ['rm castlist.box'] });
+    const r = await castlistUpgrade(ctx, {}, deps);
+    expect(r.status).toBe(UPGRADE_EXIT.rolledBack);
+    expect(touches(acts()).slice(-1)).toEqual(['start castlist.box']);
+  });
+
+  test('stop が落ちても castlist が応えていれば、何も変えずに 1', async () => {
+    const { ctx, deps, acts } = rig({ fails: ['stop castlist.box'] });
+    // stop が落ちた（偽の exec は落ちた命令の後の様子を変えない）ので、castlist は動いたまま。
+    const r = await castlistUpgrade(ctx, {}, deps);
+    expect(r.status).toBe(UPGRADE_EXIT.refused);
+    expect(touches(acts())).toEqual(['stop castlist.box']);
+    expect(readUpgradeMark(ctx)).toBeUndefined();
+  });
+
+  test('前の image の run も落ちたら 11（戻せない）', async () => {
+    const root = fakeRoot();
+    const { ctx, deps } = rig({ fails: [
+      `run -d --name castlist.box -p 127.0.0.1:8802:8080 -v castlist-data-v1:/data -m 200M -c 1 ${pinnedImage(root, 'castlist')}`,
+      `run -d --name castlist.box -p 127.0.0.1:8802:8080 -v castlist-data-v1:/data -m 200M -c 1 ${OLD_REF}`,
+    ] });
+    const r = await castlistUpgrade(ctx, {}, deps);
+    expect(r.status).toBe(UPGRADE_EXIT.stuck);
+    expect(readUpgradeMark(ctx)?.stuck).toBeDefined();
+  });
+});
+
+describe('roster castlist upgrade: 断る（castlist.box に触らない）', () => {
+  test('DevOps Engineer メンバーでなければ断る', async () => {
+    const { ctx, deps, w } = rig({}, { role: 'software-engineer' });
+    const r = await castlistUpgrade(ctx, {}, deps);
+    expect(r.status).toBe(UPGRADE_EXIT.refused);
+    expect(r.lines.at(-1)).toContain('DevOps Engineer メンバーだけです');
+    expect(w.calls).toEqual([]);
+  });
+
+  test('設定に環境 castlist-upgrade が無ければ断る。--migrate は castlist-migrate も要る', async () => {
+    const none = rig({}, { config: { castlist: CASTLIST } });
+    expect((await castlistUpgrade(none.ctx, {}, none.deps)).lines.at(-1)).toContain('環境 castlist-upgrade がありません');
+    const half = rig({}, { config: { castlist: CASTLIST, infra: { 'castlist-upgrade': INFRA['castlist-upgrade'] } } });
+    const r = await castlistUpgrade(half.ctx, { migrate: true }, half.deps);
+    expect(r.status).toBe(UPGRADE_EXIT.refused);
+    expect(r.lines.at(-1)).toContain('環境 castlist-migrate がありません');
+    expect(half.w.calls).toEqual([]);
+  });
+
+  test('前の名 castlist で動いていれば断る（名の移しは roster setup の段）', async () => {
+    const { w, ctx, deps, acts } = rig();
+    w.answers.set('container inspect castlist.box', fail('Error: container not found: castlist.box'));
+    w.answers.set('container inspect castlist', running('castlist', OLD_REF, [PATH]));
+    const r = await castlistUpgrade(ctx, {}, deps);
+    expect(r.status).toBe(UPGRADE_EXIT.refused);
+    expect(r.lines.at(-1)).toContain('castlist が前の名 castlist で動いています');
+    expect(acts()).toEqual([]);
+  });
+
+  test('今の container に image の既定でない -e があれば断る（作り直すと消えるため）', async () => {
+    const { w, ctx, deps, acts } = rig();
+    w.answers.set('container inspect castlist.box', running('castlist.box', OLD_REF, [PATH, 'CASTLIST_X=1']));
+    const r = await castlistUpgrade(ctx, {}, deps);
+    expect(r.status).toBe(UPGRADE_EXIT.refused);
+    expect(r.lines.at(-1)).toContain('image の既定でない環境変数があります（CASTLIST_X）');
+    expect(acts()).toEqual([]);
+  });
+
+  test('止まっている castlist.box は断る（起こすのは Product Manager）', async () => {
+    const { w, ctx, deps, acts } = rig();
+    w.answers.set('container inspect castlist.box', running('castlist.box', OLD_REF, [PATH], 'stopped'));
+    const r = await castlistUpgrade(ctx, {}, deps);
+    expect(r.status).toBe(UPGRADE_EXIT.refused);
+    expect(acts()).toEqual([]);
+  });
+
+  test('写しで新しい版が起きなければ断り、試しの container を消す', async () => {
+    const { ctx, deps, acts } = rig({ trialHealth: 'down' });
+    const r = await castlistUpgrade(ctx, {}, deps);
+    expect(r.status).toBe(UPGRADE_EXIT.refused);
+    expect(r.lines.at(-1)).toMatch(/写しで v4\.1\.1 が起きません: \/healthz が 60 秒の内に/);
+    expect(touches(acts())).toEqual([]);
+    expect(acts().slice(-2)).toEqual([`stop ${TRY_CONTAINER}`, `rm ${TRY_CONTAINER}`]);
+  });
+
+  test('pull が落ちたら断る', async () => {
+    const root = fakeRoot();
+    const { ctx, deps, acts } = rig({ fails: [`image pull ${pinnedImage(root, 'castlist')}`] });
+    const r = await castlistUpgrade(ctx, {}, deps);
+    expect(r.status).toBe(UPGRADE_EXIT.refused);
+    expect(acts()).toEqual([`image pull ${pinnedImage(root, 'castlist')}`]);
+  });
+});
+
+describe('roster castlist upgrade --clear', () => {
+  const stuckMark: UpgradeMark = { startedAt: '2026-11-20T11:00:00.000Z', until: '2026-11-20T11:05:00.000Z', from: 'v4.1.0', to: 'v4.1.1', stuck: { backup: '/x/castlist-backup.db' } };
+
+  test('印が無ければ 0', async () => {
+    const { ctx, deps } = rig();
+    expect(await castlistUpgradeClear(ctx, deps)).toEqual({ lines: ['版上げの印はありません'], status: 0 });
+  });
+
+  test('/healthz が 200 を返すまでは消さない。返せば消す', async () => {
+    const { ctx, deps } = rig();
+    ctx.state.write('castlist-upgrade.json', stuckMark);
+    const down: UpgradeDeps = { ...deps, get: () => Promise.resolve({ status: 0, body: Buffer.alloc(0) }) };
+    expect((await castlistUpgradeClear(ctx, down)).status).toBe(UPGRADE_EXIT.refused);
+    expect(readUpgradeMark(ctx)).toBeDefined();
+    expect(await castlistUpgradeClear(ctx, deps)).toEqual({ lines: ['版上げの印を消した'], status: 0 });
+    expect(readUpgradeMark(ctx)).toBeUndefined();
+  });
+
+  test('DevOps Engineer メンバーでなければ断る', async () => {
+    const { ctx, deps } = rig({}, { role: 'tpm' });
+    ctx.state.write('castlist-upgrade.json', stuckMark);
+    expect((await castlistUpgradeClear(ctx, deps)).status).toBe(UPGRADE_EXIT.refused);
+    expect(readUpgradeMark(ctx)).toBeDefined();
+  });
+});
+
+describe('noteCovers', () => {
+  test('版と増えた移行の番号（4 桁）が、みな空白で割った語として入っていること', () => {
+    expect(noteCovers('v4.2.0 0010 0011', 'v4.2.0', [10, 11])).toBe(true);
+    expect(noteCovers('PM 承認 v4.2.0 0010', 'v4.2.0', [10])).toBe(true);
+    expect(noteCovers('v4.2.0 0010', 'v4.2.0', [10, 11])).toBe(false);
+    expect(noteCovers('v4.2.0-0010', 'v4.2.0', [10])).toBe(false);
+    expect(noteCovers('v4.2.0 10', 'v4.2.0', [10])).toBe(false);
+    expect(noteCovers('v4.1.1 0010', 'v4.2.0', [10])).toBe(false);
+    expect(noteCovers(undefined, 'v4.2.0', [])).toBe(false);
+  });
+});
+
+describe('roster castlist upgrade の旗', () => {
+  test('名・volume・口・image を CLI の旗で受けない（試しと戻しだけが中で使う）', async () => {
+    const { buildProgram } = await import('../src/program.ts');
+    const upgrade = buildProgram().commands.find(c => c.name() === 'castlist')?.commands.find(c => c.name() === 'upgrade');
+    expect(upgrade?.options.map(o => o.long).sort()).toEqual(['--clear', '--dry-run', '--migrate']);
+  });
+});

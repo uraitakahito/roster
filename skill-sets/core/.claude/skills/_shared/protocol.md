@@ -355,7 +355,8 @@ project の設定に castlist（セッションの台帳）の URL があれば�
 
 - `roster report review`・`roster report done`・`roster report merged`・`roster report incident` は、castlist に仕事の出来事も 1 行送る（メンバーは何も足さない。castlist が止まっていても命令は止まらず、送れなかった物は TPM メンバーの側の片付けが後で送る）。
 - `roster hello` の出力の頭に `セッション: <名>`（`t-23zs-swe.1` など）が出る。結果のページや報告で自分を名指す時は、この名を使ってよい。
-- castlist が止まっていると、`roster hello` は名乗らずに止まり、guard は shell の命令（Bash・Monitor）を止める。どちらも、Product Manager が自分の terminal で打つ 1 行（`container start castlist.box` か `container run …`。0.1.0 の名 `castlist` で動いている間は、その名の `container start`）を出す。その 1 行は自分で打たない（castlist を起こすのは Product Manager だけ。guard も止める）。Bash・Monitor が止まると `roster` の命令も打てないので、TPM メンバーはその 1 行を返答に書いて Product Manager に頼み（打てれば `roster wait pm "castlist を起こす" --hand`）、メンバーはその 1 行を返答に書いて止まる（TPM メンバーの Bash も同じく止まるので、Product Manager が起こした後に、TPM メンバーが `roster notify` で打ち直すよう伝える）。起きたら、止まった命令を打ち直す。
+- castlist が止まっていると、`roster hello` は名乗らずに止まり、guard は castlist に送る物（初めての登録・model と effort の変わり）がある時に shell の命令（Bash・Monitor）を止める（登録済みの session は止まらない）。どちらも、Product Manager が自分の terminal で打つ 1 行（`container start castlist.box` か `container run …`。0.1.0 の名 `castlist` で動いている間は、その名の `container start`）を出す。その 1 行は自分で打たない（castlist を起こすのは Product Manager だけ。guard も止める）。Bash・Monitor が止まると `roster` の命令も打てないので、TPM メンバーはその 1 行を返答に書いて Product Manager に頼み（打てれば `roster wait pm "castlist を起こす" --hand`）、メンバーはその 1 行を返答に書いて止まる（TPM メンバーの Bash も同じく止まるので、Product Manager が起こした後に、TPM メンバーが `roster notify` で打ち直すよう伝える）。起きたら、止まった命令を打ち直す。
+- **版上げの間**: DevOps Engineer メンバーが `roster castlist upgrade` で castlist の版を上げている間（1〜2 分）は、止まった命令が 1 行の代わりに「DevOps Engineer メンバーが castlist の版を上げています（<前> → <後>。<時刻> まで）。待って打ち直してください」と出す（置き場の `roster page put`・`roster file put` の 503 も）。その時は Product Manager に頼まず、待って打ち直す。「版上げ（…）が戻せずに止まっています」と出たら、Product Manager が写しからリストアするまで待つ（TPM メンバーが伝える）。
 - castlist の時計がずれていると 1 行出る（止まらない）。出たら `roster report incident` で台帳に挙げる。
 
 ## 終わり方

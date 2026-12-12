@@ -117,6 +117,7 @@ export const COMMANDS = [
   'mail prompt',
   'mail left',
   'four-keys backfill',
+  'castlist upgrade',
   'castlist session-start',
   'castlist session-end',
   'castlist usage',

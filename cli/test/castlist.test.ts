@@ -5,7 +5,7 @@ import { appendFileSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSyn
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
-import { castlistIssuer, CASTLIST_VOLUME, emphasize, memberPrefix } from '../src/castlist.ts';
+import { castlistIssuer, CASTLIST_VOLUME, downMessage, emphasize, memberPrefix, RESTORE_DOCS, upgradeNotice } from '../src/castlist.ts';
 import { readPinned } from '../src/images.ts';
 import { auditStart } from '../src/commands/audit.ts';
 import { reviewList } from '../src/commands/review.ts';
@@ -1069,5 +1069,36 @@ describe('落ちた session の突き合わせ（推しの幕引き）', () => {
     const closes = writes(got()).filter(r => r.body?.type === 'closed');
     expect(closes.map(r => r.body?.detail)).toEqual([{}]);
     expect(closes[0]?.path).toMatch(new RegExp(`-${SID}-closed$`));
+  });
+});
+
+describe('castlist の版上げの印（t-gbh2）', () => {
+  const url = 'http://127.0.0.1:8802';
+  const mark = { startedAt: '2026-11-20T12:00:00.000Z', until: '2026-11-20T12:05:00.000Z', from: 'v4.1.0', to: 'v4.1.1' };
+
+  test('印が無ければ、今までどおり Product Manager の 1 行を出す', () => {
+    const w = world();
+    expect(upgradeNotice(w.tpm)).toBeUndefined();
+    expect(downMessage(w.tpm, url, '名乗っていません。')).toContain('castlist を起こすのは Product Manager です');
+  });
+
+  test('入れ替えの間は、1 行の代わりに版上げを待つよう言う。見込みを過ぎた印は読まない', () => {
+    const w = world();
+    w.tpm.state.write('castlist-upgrade.json', mark);
+    const text = downMessage(w.tpm, url, '名乗っていません。', ['この 1 行を Product Manager に渡し、起きたら打ち直してください。']);
+    expect(text).toBe(`castlist（${url}）が応えません。名乗っていません。DevOps Engineer メンバーが castlist の版を上げています（v4.1.0 → v4.1.1。2026-11-20T12:05:00.000Z まで）。待って打ち直してください`);
+    w.tpm.state.write('castlist-upgrade.json', { ...mark, until: '2026-11-20T11:59:59.000Z' });
+    expect(upgradeNotice(w.tpm)).toBeUndefined();
+    expect(downMessage(w.tpm, url, '')).toContain('castlist を起こすのは Product Manager です');
+  });
+
+  test('戻せない印は、見込みを過ぎても読み、Product Manager のリストアと --clear を言う', () => {
+    const w = world();
+    w.tpm.state.write('castlist-upgrade.json', { ...mark, until: '2026-11-20T11:00:00.000Z', stuck: { backup: '/h/castlist-backup-x.db' } });
+    const text = upgradeNotice(w.tpm) ?? '';
+    expect(text).toContain('戻せずに止まっています。Product Manager が写し（/h/castlist-backup-x.db）からリストアします');
+    expect(text).toContain(RESTORE_DOCS);
+    expect(text).toContain('roster castlist upgrade --clear');
+    expect(downMessage(w.tpm, url, '')).not.toContain('container start');
   });
 });
