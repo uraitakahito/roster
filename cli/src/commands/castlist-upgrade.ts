@@ -122,13 +122,23 @@ export function noteCovers(note: string | undefined, to: string, added: number[]
 /** 時刻を file の名に使える字に。 */
 const stamp = (d: Date): string => d.toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
 
+/** 上げる container。本番は castlist.box・castlist-data-v1・設定の URL で、別の物は通しの試し（test/castlist-upgrade-e2e.test.ts）だけが渡す（CLI の旗では受けない）。 */
+export interface UpgradeTarget {
+  /** container の名。 */
+  name: string
+  /** data の volume（無ければ castlist-data-v1）。 */
+  volume?: string
+  /** host から呼ぶ URL（口もここから取る）。 */
+  url: string
+}
+
 /** `roster castlist upgrade [--dry-run] [--migrate]`。 */
-export async function castlistUpgrade(ctx: Context, options: { dryRun?: boolean, migrate?: boolean } = {}, deps: UpgradeDeps = realDeps): Promise<UpgradeResult> {
+export async function castlistUpgrade(ctx: Context, options: { dryRun?: boolean, migrate?: boolean } = {}, deps: UpgradeDeps = realDeps, at?: UpgradeTarget): Promise<UpgradeResult> {
   const lines: string[] = [];
   const refuse = (why: string): UpgradeResult => ({ lines: [...lines, `断った（何も変えていない）: ${why}`], status: UPGRADE_EXIT.refused });
 
   // 0. 確かめ
-  const url = castlistUrl(ctx);
+  const url = at?.url ?? castlistUrl(ctx);
   if (url === undefined) return refuse('castlist の設定（castlist の URL）がありません');
   const upgradeEnv = ctx.config.infra[UPGRADE_ENV];
   if (upgradeEnv === undefined) return refuse(`設定の infra に環境 ${UPGRADE_ENV} がありません（roster infra list で見る）`);
@@ -146,7 +156,7 @@ export async function castlistUpgrade(ctx: Context, options: { dryRun?: boolean,
   const owner = newLockOwner();
   if (!takeLock(lock, owner)) return refuse('ほかの roster castlist upgrade が動いています');
   try {
-    return await upgradeLocked(ctx, options, deps, { url, role, lines, refuse, approvals });
+    return await upgradeLocked(ctx, options, deps, { url, name: at?.name ?? CASTLIST_CONTAINER, volume: at?.volume, role, lines, refuse, approvals });
   }
   finally {
     dropLock(lock, owner);
@@ -166,6 +176,8 @@ function takeLock(lock: string, owner: string): boolean {
 
 interface Shared {
   url: string
+  name: string
+  volume: string | undefined
   role: ReturnType<typeof roleOf>
   lines: string[]
   refuse: (why: string) => UpgradeResult
@@ -173,20 +185,21 @@ interface Shared {
 }
 
 async function upgradeLocked(ctx: Context, options: { dryRun?: boolean, migrate?: boolean }, deps: UpgradeDeps, s: Shared): Promise<UpgradeResult> {
-  const { url, lines, refuse } = s;
-  const box = inspectContainer(ctx, CASTLIST_CONTAINER);
+  const { url, name, lines, refuse } = s;
+  const box = inspectContainer(ctx, name);
   if (box.kind === 'missing') {
+    if (name !== CASTLIST_CONTAINER) return refuse(`container ${name} がありません`);
     const legacy = inspectContainer(ctx, LEGACY_CASTLIST_CONTAINER);
     return refuse(legacy.kind === 'ok'
-      ? `castlist が前の名 ${LEGACY_CASTLIST_CONTAINER} で動いています。この命令は ${CASTLIST_CONTAINER} だけを上げます（名の移しは roster setup の段で）`
-      : `container ${CASTLIST_CONTAINER} がありません`);
+      ? `castlist が前の名 ${LEGACY_CASTLIST_CONTAINER} で動いています。この命令は ${name} だけを上げます（名の移しは roster setup の段で）`
+      : `container ${name} がありません`);
   }
   if (box.kind === 'unreadable') return refuse(box.why);
-  if (!box.value.running) return refuse(`container ${CASTLIST_CONTAINER} が動いていません（起こすのは Product Manager）`);
+  if (!box.value.running) return refuse(`container ${name} が動いていません（起こすのは Product Manager）`);
   const reference = box.value.reference;
   const to = readPinned(ctx.root, 'castlist').version;
   const from = tagVersion(reference) ?? reference;
-  if (sameImage(ctx.root, 'castlist', reference)) return { lines: [...lines, `上げる版はありません（${CASTLIST_CONTAINER} はもう ${to}）`], status: UPGRADE_EXIT.done };
+  if (sameImage(ctx.root, 'castlist', reference)) return { lines: [...lines, `上げる版はありません（${name} はもう ${to}）`], status: UPGRADE_EXIT.done };
   const imageEnv = inspectImage(ctx, reference).env;
   if (imageEnv === undefined) return refuse(`今の image（${reference}）の既定の環境変数が読めません（-e を引き継げるか分からない）`);
   const extra = box.value.env.filter(e => !imageEnv.includes(e));
@@ -292,7 +305,7 @@ interface Plan {
 }
 
 async function replace(ctx: Context, deps: UpgradeDeps, s: Shared, p: Plan): Promise<UpgradeResult> {
-  const { url, lines } = s;
+  const { url, name, lines } = s;
   const startedAt = ctx.now();
   const mark: UpgradeMark = { startedAt: startedAt.toISOString(), until: new Date(startedAt.getTime() + MARK_MINUTES * 60_000).toISOString(), from: p.from, to: p.to };
   const started: Started[] = [];
@@ -308,15 +321,15 @@ async function replace(ctx: Context, deps: UpgradeDeps, s: Shared, p: Plan): Pro
     if (r.status !== 0) lines.push(`${command.join(' ')} が落ちました: ${(r.stderr || r.stdout).trim()}`);
     return r.status === 0;
   };
-  const oldRun = castlistRunArgs(ctx.root, url, { image: p.reference }).slice(1);
-  const newRun = castlistRunArgs(ctx.root, url).slice(1);
+  const oldRun = castlistRunArgs(ctx.root, url, { name, volume: s.volume, image: p.reference }).slice(1);
+  const newRun = castlistRunArgs(ctx.root, url, { name, volume: s.volume }).slice(1);
   // 前の image で作り直す（run が落ちた時と、確かめが落ちた時の戻し）。
   const rollback = (): UpgradeResult => {
-    act(['stop', CASTLIST_CONTAINER]);
-    act(['rm', CASTLIST_CONTAINER]);
+    act(['stop', name]);
+    act(['rm', name]);
     return act(oldRun) ? rolledBack() : stuck();
   };
-  const rolledBack = (): UpgradeResult => ({ lines: [...lines, `戻した: ${CASTLIST_CONTAINER} は ${p.from} のまま（写し: ${p.backup}）`], status: UPGRADE_EXIT.rolledBack });
+  const rolledBack = (): UpgradeResult => ({ lines: [...lines, `戻した: ${name} は ${p.from} のまま（写し: ${p.backup}）`], status: UPGRADE_EXIT.rolledBack });
   const stuck = (): UpgradeResult => {
     keepMark = true;
     ctx.state.write(UPGRADE_MARK, { ...mark, stuck: { backup: p.backup } } satisfies UpgradeMark);
@@ -327,17 +340,17 @@ async function replace(ctx: Context, deps: UpgradeDeps, s: Shared, p: Plan): Pro
   try {
     let result: UpgradeResult;
     // 4. 作り直し
-    if (!act(['stop', CASTLIST_CONTAINER])) {
+    if (!act(['stop', name])) {
       if (await healthy(deps, url, undefined)) {
-        result = { lines: [...lines, `断った: ${CASTLIST_CONTAINER} を止められませんでした（動いたまま。何も変えていない）`], status: UPGRADE_EXIT.refused };
+        result = { lines: [...lines, `断った: ${name} を止められませんでした（動いたまま。何も変えていない）`], status: UPGRADE_EXIT.refused };
       }
-      else result = act(['start', CASTLIST_CONTAINER]) ? rolledBack() : stuck();
+      else result = act(['start', name]) ? rolledBack() : stuck();
     }
-    else if (!act(['rm', CASTLIST_CONTAINER])) {
-      result = act(['start', CASTLIST_CONTAINER]) ? rolledBack() : stuck();
+    else if (!act(['rm', name])) {
+      result = act(['start', name]) ? rolledBack() : stuck();
     }
     else if (!act(newRun)) {
-      act(['rm', CASTLIST_CONTAINER]);
+      act(['rm', name]);
       result = act(oldRun) ? rolledBack() : stuck();
     }
     else result = await verify(ctx, deps, s, p, rollback, stuck);
@@ -350,12 +363,12 @@ async function replace(ctx: Context, deps: UpgradeDeps, s: Shared, p: Plan): Pro
 
 /** 5. 確かめと 6. 名を待つ。 */
 async function verify(ctx: Context, deps: UpgradeDeps, s: Shared, p: Plan, rollback: () => UpgradeResult, stuck: () => UpgradeResult): Promise<UpgradeResult> {
-  const { url, lines } = s;
+  const { url, name, lines } = s;
   const fail = (why: string): UpgradeResult => {
     lines.push(`上げた後の確かめが落ちました: ${why}`);
     if (p.added.length === 0) return rollback();
     // 移行が済んだかもしれない DB は前の版で読めないので戻さない。応えない container は止めて残す（PM がリストアする）。
-    ctx.exec('container', ['stop', CASTLIST_CONTAINER], { timeout: 120_000 });
+    ctx.exec('container', ['stop', name], { timeout: 120_000 });
     return stuck();
   };
   if (!await waitHealth(ctx, deps, url, p.to)) return fail(`/healthz が ${HEALTH_TRIES} 秒の内に ${p.to} で 200 を返しません`);
@@ -368,17 +381,17 @@ async function verify(ctx: Context, deps: UpgradeDeps, s: Shared, p: Plan, rollb
   if (typeof stats === 'string') return failUp(stats);
   if (stats.rows < p.before.rows) return failUp(`行が減りました（${p.before.rows} → ${stats.rows}）`);
   if (maxOf(stats) !== maxOf(p.trial)) return failUp(`移行の版が写しの試しと違います（試し ${pad(maxOf(p.trial))}・本物 ${pad(maxOf(stats))}）`);
-  lines.push(`上げた: ${CASTLIST_CONTAINER} は ${p.to}（行 ${stats.rows}・移行 ${pad(maxOf(stats))} まで）`);
+  lines.push(`上げた: ${name} は ${p.to}（行 ${stats.rows}・移行 ${pad(maxOf(stats))} まで）`);
 
   // 6. 名（DNS）を待つ
-  const ip = ipOf(ctx);
-  if (ip === undefined) return { lines: [...lines, `${CASTLIST_CONTAINER} の IP が読めません（container inspect）。dig +short @${DIG} ${CASTLIST_CONTAINER} で確かめてください`], status: UPGRADE_EXIT.dns };
+  const ip = ipOf(ctx, name);
+  if (ip === undefined) return { lines: [...lines, `${name} の IP が読めません（container inspect）。dig +short @${DIG} ${name} で確かめてください`], status: UPGRADE_EXIT.dns };
   for (let i = 0; i < DNS_TRIES; i++) {
-    const r = ctx.exec('dig', ['+short', `@${DIG}`, CASTLIST_CONTAINER], { timeout: 10_000 });
-    if (r.status === 0 && r.stdout.split('\n').map(l => l.trim()).includes(ip)) return { lines: [...lines, `名: ${CASTLIST_CONTAINER} → ${ip}`], status: UPGRADE_EXIT.done };
+    const r = ctx.exec('dig', ['+short', `@${DIG}`, name], { timeout: 10_000 });
+    if (r.status === 0 && r.stdout.split('\n').map(l => l.trim()).includes(ip)) return { lines: [...lines, `名: ${name} → ${ip}`], status: UPGRADE_EXIT.done };
     await ctx.sleep(2000);
   }
-  return { lines: [...lines, `名 ${CASTLIST_CONTAINER} が 3 分の内に新しい IP（${ip}）を返しません。上げた版は動いています。名を引く側（container の中から castlist.box を呼ぶ物）が繋がらなければ、roster ask tpm で知らせてください`], status: UPGRADE_EXIT.dns };
+  return { lines: [...lines, `名 ${name} が 3 分の内に新しい IP（${ip}）を返しません。上げた版は動いています。名を引く側（container の中から castlist.box を呼ぶ物）が繋がらなければ、roster ask tpm で知らせてください`], status: UPGRADE_EXIT.dns };
 
   // healthz は通った後の落ち（container は動いている。移行があれば止めずに残す）。
   function failUp(why: string): UpgradeResult {
@@ -387,9 +400,9 @@ async function verify(ctx: Context, deps: UpgradeDeps, s: Shared, p: Plan, rollb
   }
 }
 
-/** castlist.box の IPv4（container inspect の status.networks[0].ipv4Address の / の前）。 */
-function ipOf(ctx: Pick<Context, 'exec'>): string | undefined {
-  const r = ctx.exec('container', ['inspect', CASTLIST_CONTAINER]);
+/** container の IPv4（container inspect の status.networks[0].ipv4Address の / の前）。 */
+function ipOf(ctx: Pick<Context, 'exec'>, name: string): string | undefined {
+  const r = ctx.exec('container', ['inspect', name]);
   if (r.status !== 0) return undefined;
   try {
     const [first] = JSON.parse(r.stdout) as Array<{ status?: { networks?: Array<{ ipv4Address?: unknown }> } }>;
