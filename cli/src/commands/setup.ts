@@ -551,7 +551,7 @@ function render(rows: Row[], deferred: boolean, steps: string[] = []): string[] 
   const out: string[] = [];
   for (const r of rows) {
     out.push(`${r.title}: ${r.state}`);
-    for (const a of r.actions) out.push(`    ${ACTION_HEAD}: ${a.argv.join(' ')}`);
+    for (const a of r.actions) out.push(`    ${ACTION_HEAD}: ${a.argv.map(shellQuote).join(' ')}`);
     for (const n of r.notes) out.push(`    注: ${n}`);
     if (r.blocked !== undefined) out.push(`    止まる: ${r.blocked}`);
   }
@@ -695,7 +695,7 @@ export async function setup(ctx: Context, options: { check: boolean }, deps: Set
     const answer = await deps.ask(`上の「${ACTION_HEAD}」を順に打ちますか${blocked !== undefined ? '（「止まる」の行より前まで）' : ''}${held} [y/N] `);
     if (!/^y(es)?$/i.test(answer.trim())) return { lines: ['何も打っていません'], status: 1 };
     for (const a of todo) {
-      ctx.print([`$ ${a.argv.join(' ')}`]);
+      ctx.print([`$ ${a.argv.map(shellQuote).join(' ')}`]);
       const [cmd = '', ...args] = a.argv;
       let status: number;
       let output = '';
@@ -719,7 +719,7 @@ export async function setup(ctx: Context, options: { check: boolean }, deps: Set
       if (status !== 0) {
         return {
           lines: [
-            `落ちた（終了コード ${status}）: ${a.argv.join(' ')}`,
+            `落ちた（終了コード ${status}）: ${a.argv.map(shellQuote).join(' ')}`,
             ...(output === '' ? [] : output.split('\n').slice(-20).map(l => `    ${l}`)),
             '後の手は打っていません。直してから、もう 1 度 roster setup を打ってください（済んだ手は在るので飛ばします）',
           ],
