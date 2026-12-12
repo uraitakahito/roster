@@ -353,7 +353,10 @@ async function replace(ctx: Context, deps: UpgradeDeps, s: Shared, p: Plan): Pro
   const mark: UpgradeMark = { startedAt: startedAt.toISOString(), until: new Date(startedAt.getTime() + MARK_MINUTES * 60_000).toISOString(), from: p.from, to: p.to, pid: process.pid };
   const started: Started[] = [];
   let keepMark = false;
-  let touched = false;
+  // どこまで進んだか（signal の時の扱いを分ける。review-6 の指摘 1・2）。
+  // untouched: 触る前・down: 前の版を止めた（新しい版はまだ起こしていない。移行は当たっていない）・
+  // up: 新しい版の run を打った（移行が当たりうる）・verified: 新しい版の確かめが通った（後は名を待つだけ）。
+  let stage: 'untouched' | 'down' | 'up' | 'verified' = 'untouched';
   // container の手を打ち、infra.jsonl に 1 行書く（戻しの run・start も）。動き始めた run は four-keys に送る。
   const act = (args: string[]): boolean => {
     const r = ctx.exec('container', args, { timeout: 120_000 });
@@ -386,14 +389,19 @@ async function replace(ctx: Context, deps: UpgradeDeps, s: Shared, p: Plan): Pro
     act(['rm', name]);
     return act(oldRun);
   };
-  // 途中で殺された時（deps.trap）。触る前なら何も変えていない。触った後は、移行が無ければ前の版で作り直し、あれば戻せない印を書く。
+  // 途中で殺された時（deps.trap）。触る前なら何も変えていない。確かめが通った後は、上げた版を残す（戻すと、写しの後の記録を失う
+  // リストアを頼ませうる）。新しい版を起こす前なら、移行があっても前の版で作り直せる。起こした後は、移行が無ければ作り直し、あれば戻せない。
   const abort = (): UpgradeResult => {
     lines.push('途中で止められました（signal）');
-    if (!touched) {
+    if (stage === 'untouched') {
       ctx.state.remove(UPGRADE_MARK);
       return { lines: [...lines, `断った: ${name} には触っていません`], status: UPGRADE_EXIT.refused };
     }
-    if (p.added.length > 0 || !rollback()) return stuck();
+    if (stage === 'verified') {
+      ctx.state.remove(UPGRADE_MARK);
+      return { lines: [...lines, `上げた版は動いています（名の確かめは止められた。dig +short @${DIG} ${name} で確かめる）`], status: UPGRADE_EXIT.dns };
+    }
+    if ((stage === 'up' && p.added.length > 0) || !rollback()) return stuck();
     ctx.state.remove(UPGRADE_MARK);
     return { lines: [...lines, `戻した: ${name} を ${p.from} で作り直した（止められたので /healthz は見ていない。curl ${url}/healthz で確かめる。写し: ${p.backup}）`], status: UPGRADE_EXIT.rolledBack };
   };
@@ -403,7 +411,7 @@ async function replace(ctx: Context, deps: UpgradeDeps, s: Shared, p: Plan): Pro
   try {
     let result: UpgradeResult;
     // 4. 作り直し
-    touched = true;
+    stage = 'down';
     if (!act(['stop', name])) {
       if (await healthy(deps, url, undefined)) {
         result = { lines: [...lines, `断った: ${name} を止められませんでした（動いたまま。何も変えていない）`], status: UPGRADE_EXIT.refused };
@@ -413,11 +421,19 @@ async function replace(ctx: Context, deps: UpgradeDeps, s: Shared, p: Plan): Pro
     else if (!act(['rm', name])) {
       result = await settle(act(['start', name]));
     }
-    else if (!act(newRun)) {
-      act(['rm', name]);
-      result = await settle(act(oldRun));
+    else {
+      // run を打つ前に段を進める（run の中で移行が当たりうるので、打った後の signal は戻せない側に倒す）。
+      stage = 'up';
+      if (!act(newRun)) {
+        act(['rm', name]);
+        result = await settle(act(oldRun));
+      }
+      else {
+        result = await verify(ctx, deps, s, p, async () => await settle(rollback()), stuck, () => {
+          stage = 'verified';
+        });
+      }
     }
-    else result = await verify(ctx, deps, s, p, async () => await settle(rollback()), stuck);
     return { ...result, lines: [...result.lines, ...await sendAll(ctx, started)] };
   }
   finally {
@@ -427,7 +443,7 @@ async function replace(ctx: Context, deps: UpgradeDeps, s: Shared, p: Plan): Pro
 }
 
 /** 5. 確かめと 6. 名を待つ。 */
-async function verify(ctx: Context, deps: UpgradeDeps, s: Shared, p: Plan, rollback: () => Promise<UpgradeResult>, stuck: () => UpgradeResult): Promise<UpgradeResult> {
+async function verify(ctx: Context, deps: UpgradeDeps, s: Shared, p: Plan, rollback: () => Promise<UpgradeResult>, stuck: () => UpgradeResult, verified: () => void): Promise<UpgradeResult> {
   const { url, name, lines } = s;
   const fail = async (why: string): Promise<UpgradeResult> => {
     lines.push(`上げた後の確かめが落ちました: ${why}`);
@@ -447,6 +463,7 @@ async function verify(ctx: Context, deps: UpgradeDeps, s: Shared, p: Plan, rollb
   if (stats.rows < p.before.rows) return await failUp(`行が減りました（${p.before.rows} → ${stats.rows}）`);
   if (maxOf(stats) !== maxOf(p.trial)) return await failUp(`移行の版が写しの試しと違います（試し ${pad(maxOf(p.trial))}・本物 ${pad(maxOf(stats))}）`);
   lines.push(`上げた: ${name} は ${p.to}（行 ${stats.rows}・移行 ${pad(maxOf(stats))} まで）`);
+  verified();
 
   // 6. 名（DNS）を待つ
   const ip = ipOf(ctx, name);

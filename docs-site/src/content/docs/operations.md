@@ -298,7 +298,7 @@ cd </your/workspace>
 
 この repo の `.castlist-version` が上がった時（上げ方は [開発](/development/#castlistセッションの台帳とのつなぎ)の「castlist を上げる時」）、DevOps Engineer メンバーが `roster castlist upgrade` で上げる（環境 `castlist-upgrade`。手続きは「TPM に相談」。t-gbh2）。読む側の要る版（castlist の `CHANGELOG.md`。3.0.0 は callboard 4.1.0・hexascope 0.20.0 から）より古い物を先に上げる。`roster setup --check` の「版を上げる手順」も、この命令の 1 行を出す（命令が断る時、つまり前の名 `castlist` で動いている・止まっている・image の既定でない `-e` がある・image の既定の環境変数が読めない時は、代わりに Product Manager の手の手順を出す）。
 
-命令は数分かかる（pull は 10 分まで）。**Bash の道具の `run_in_background` で起こし、終わった知らせの終了コードで結果を見る**（前で打つと、道具の時間切れの 2 分で殺されうる）。殺された時は、入れ替えの前なら何も変えずに 1、入れ替えの後なら移行が無ければ前の版で作り直して 10、移行があれば戻せない印を書いて 11 で終える（同期で待つ container の命令が返った後に受ける。`SIGKILL` は受けられない）。
+命令は数分かかる（pull は 10 分まで）。**Bash の道具の `run_in_background` で起こし、終わった知らせの終了コードで結果を見る**（前で打つと、道具の時間切れの 2 分で殺されうる）。殺された時は、入れ替えの前なら何も変えずに 1、新しい版を起こす前なら前の版で作り直して 10、起こした後なら移行が無ければ前の版で作り直して 10・移行があれば戻せない印を書いて 11、確かめが通った後（名を待つ間）なら上げた版を残して 12 で終える。受けるのは、同期で待つ container の命令（pull は 10 分まで、ほかは 2 分まで）が返った後で、`SIGKILL` は受けられない。
 
 印と lock は、打った project の状態の folder に置く。castlist は機械に 1 つなので、castlist を使う project が機械に 2 つ以上になったら、印と lock を project の外へ移す（今は roster の 1 つだけ）。
 
@@ -310,9 +310,9 @@ cd </your/workspace>
 |---|---|---|
 | 0 | 上げた・上げる版が無い | 済み。TPM メンバーが動いているメンバーに知らせる |
 | 1 | 断った（何も触っていない） | 出た訳を読む。前の名 `castlist` で動いている・止まっている・`-e` を足して起こしてある時は、Product Manager の手（`roster setup --check` がその手順を出す） |
-| 10 | 戻した（前の版で作り直し、`/healthz` が前の版で 200） | 出た訳を TPM メンバーに返す。直してから打ち直す |
+| 10 | 戻した（前の版で作り直し、`/healthz` が前の版で 200。signal で止められた時は `/healthz` を見ていないので、出た文の `curl` で確かめる） | 出た訳を TPM メンバーに返す。直してから打ち直す |
 | 11 | 戻せない（移行を当てた後に落ちた・前の版で作り直しても起きない） | Product Manager が写しからリストアする（castlist の docs の「バックアップからリストアする」）。起きたら DevOps Engineer メンバーが `roster castlist upgrade --clear` で印を消す（`/healthz` が 200 の時だけ消す） |
-| 12 | 名（DNS）が新しい IP を返さない | 新しい版は動いている。出た IP と DNS の答えを TPM メンバーに返す（castlist の docs の「初めて起こす」の DNS の domain `box` を見る） |
+| 12 | 名（DNS）が新しい IP を返さない・名を待つ間に止められた | 新しい版は動いている。出た IP と DNS の答えを TPM メンバーに返す（castlist の docs の「初めて起こす」の DNS の domain `box` を見る） |
 | 20 | 移行があるのに承認が無い・承認の note が合わない | 上の 2 |
 
 - 前の名 `castlist` の container で動いている間は、命令は断る（名を移すのは Product Manager の手。`roster setup --check` がその手順を出す）。

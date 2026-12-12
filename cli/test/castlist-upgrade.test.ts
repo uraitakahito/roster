@@ -364,12 +364,32 @@ describe.skipIf(noSqlite)('roster castlist upgrade: 戻す', () => {
     expect(touches(seen.aborted?.acts ?? []).slice(-3)).toEqual(['stop castlist.box', 'rm castlist.box', `run -d --name castlist.box -p 127.0.0.1:8802:8080 -v castlist-data-v1:/data -m 200M -c 1 ${OLD_REF}`]);
   });
 
-  test('移行のある入れ替えの途中で signal を受けたら、戻さずに戻せない印を書いて 11', async () => {
+  test('移行のある版でも、新しい版の run の前に signal を受けたら、前の image で作り直して 10（review-6 の指摘 2）', async () => {
     const { ctx, deps, seen } = rig({ migration: true, abortAfter: 'rm castlist.box' });
     writeApproval(ctx.state, 'castlist-migrate', { until: '2026-11-20T15:00:00.000Z', note: 'v4.1.1 0010' });
     await castlistUpgrade(ctx, { migrate: true }, deps);
+    expect(seen.aborted?.result.status).toBe(UPGRADE_EXIT.rolledBack);
+    expect(touches(seen.aborted?.acts ?? []).at(-1)).toBe(`run -d --name castlist.box -p 127.0.0.1:8802:8080 -v castlist-data-v1:/data -m 200M -c 1 ${OLD_REF}`);
+  });
+
+  test('移行のある版で、新しい版の run の後に signal を受けたら、戻さずに戻せない印を書いて 11', async () => {
+    const root = fakeRoot();
+    const newRun = `run -d --name castlist.box -p 127.0.0.1:8802:8080 -v castlist-data-v1:/data -m 200M -c 1 ${pinnedImage(root, 'castlist')}`;
+    const { ctx, deps, seen } = rig({ migration: true, abortAfter: newRun });
+    writeApproval(ctx.state, 'castlist-migrate', { until: '2026-11-20T15:00:00.000Z', note: 'v4.1.1 0010' });
+    await castlistUpgrade(ctx, { migrate: true }, deps);
     expect(seen.aborted?.result.status).toBe(UPGRADE_EXIT.stuck);
-    expect(touches(seen.aborted?.acts ?? []).slice(-2)).toEqual(['stop castlist.box', 'rm castlist.box']);
+    expect(touches(seen.aborted?.acts ?? []).at(-1)).toBe(newRun);
+  });
+
+  test.each([false, true])('確かめが通った後（名を待つ間）に signal を受けたら、上げた版を残して 12。戻せない印も書かない（移行 %s。review-6 の指摘 1）', async (migration) => {
+    const { ctx, deps, seen } = rig({ migration, abortAfter: 'inspect castlist.box' });
+    if (migration) writeApproval(ctx.state, 'castlist-migrate', { until: '2026-11-20T15:00:00.000Z', note: 'v4.1.1 0010' });
+    await castlistUpgrade(ctx, { migrate: migration }, deps);
+    expect(seen.aborted?.result.status).toBe(UPGRADE_EXIT.dns);
+    expect(seen.aborted?.result.lines.some(l => l.startsWith('上げた: castlist.box は v4.1.1'))).toBe(true);
+    expect(touches(seen.aborted?.acts ?? []).filter(a => a.includes(OLD_REF))).toEqual([]);
+    expect(readUpgradeMark(ctx)).toBeUndefined();
   });
 
   test('前の image の run も落ちたら 11（戻せない）', async () => {
