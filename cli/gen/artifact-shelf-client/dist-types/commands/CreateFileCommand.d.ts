@@ -79,13 +79,8 @@ declare const CreateFileCommand_base: {
  * //   sender: { // Sender
  * //     issuer: "STRING_VALUE", // required
  * //     ref: "STRING_VALUE", // required
- * //     actor: { // ActorSummary
- * //       id: "STRING_VALUE", // required
- * //       name: "STRING_VALUE", // required
- * //       kind: "STRING_VALUE", // required
- * //     },
  * //     resolvedAt: new Date("TIMESTAMP"),
- * //     session: {
+ * //     session: { // SessionSummary
  * //       id: "STRING_VALUE", // required
  * //       name: "STRING_VALUE", // required
  * //       kind: "STRING_VALUE", // required

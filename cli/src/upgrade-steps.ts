@@ -79,8 +79,8 @@ const RECIPES: Record<PinnedName, Recipe> = {
       docs: `${DOCS}/castlist/run.html の「版を上げる」`,
       who: 'Product Manager（自分の端末で打つ。メンバーは打てない）',
       // curl が落ちたら sqlite3 を動かさない（無い file を、sqlite3 は空の DB として開く。review-1 の指摘 3）。
-      // actors は castlist の DB の表の名（API でなく、DB の表は 4.1.x でも actors のまま。DB の名を替える 5.0.0 で sessions になる）。
-      backup: base => [`B=~/castlist-backup-$(date +%Y%m%d-%H%M).db`, `curl -fsS -o "$B" ${base ?? 'http://127.0.0.1:8802'}/api/backup && sqlite3 "$B" 'select count(*) from actors'`],
+      // sessions は castlist の DB の表の名（写しを取るのは、上げる前の今の版の DB。5.0.0 から sessions）。
+      backup: base => [`B=~/castlist-backup-$(date +%Y%m%d-%H%M).db`, `curl -fsS -o "$B" ${base ?? 'http://127.0.0.1:8802'}/api/backup && sqlite3 "$B" 'select count(*) from sessions'`],
       dns: true,
       restore: current => `移行が当たる前なら、${rerun(current)}。当たった後は、写し（~/castlist-backup-<日時>.db）から戻す（同じ頁の「バックアップからリストアする」）`,
       trial: '写しを別の folder に置き、新しい版をその写しで別の口に起こして、移行が流れて数が前と同じかを見る（手順の頁の 3。試しの物は消す）',
@@ -148,6 +148,11 @@ const MILESTONES: Partial<Record<PinnedName, Milestone[]>> = {
   }, {
     version: '4.1.0',
     after: `hexascope を v0.30.0 に、castlist の直後に替える（4.1.0 は道具の呼びとリクエストの間隔の frame の列を session に替えたので、それまで hexascope はこの 2 つの表を使用量と結べない。DevOps Engineer メンバーに頼む。${DOCS}/roster/operations/ の「使用量を見る画面（hexascope）」。roster setup は hexascope を見ない）`,
+  }, {
+    version: '5.0.0',
+    readers: 'callboard を v5.1.0 以上・artifact-shelf を v1.1.0 以上・pagetray を v3.1.0 以上・hexascope を v0.30.0 以上にしてから（5.0.0 は 4.1.0 で非推奨にした前の名の操作と欄を消す）',
+    irreversible: '5.0.0 は起きる時に移行 0009（表と列の名をセッションの名に替える）を当てる。当てた後は、前の版で同じ volume を開けない（戻すのは写しからだけ）',
+    check: 'hexascope は roster setup が見ない。今の版は curl -s http://127.0.0.1:8804/healthz の version で見る',
   }],
 };
 
@@ -236,11 +241,16 @@ export function upgradeSteps(root: string, targets: Target[]): { order: Target[]
     lines.push(`  ${i + 1}. ${t.pinned}  ${shownFrom(root, t)} → ${pinned.version}`);
     lines.push(`     打つ人: ${hand.who}${why === undefined ? '' : `。${why}ので、roster castlist upgrade は断る`}`);
     lines.push(`     手順: ${hand.docs}`);
+    const checks = new Set<string>();
     for (const m of marks) {
       if (m.readers === undefined) continue;
       const before = order.slice(0, i).filter(o => m.readers?.includes(o.pinned)).map(o => `${o.pinned} は上の ${order.indexOf(o) + 1}`);
       lines.push(`     先に: ${m.readers}${before.length > 0 ? `。${before.join('・')}` : ''}`);
-      if (m.check !== undefined) lines.push(`       ${m.check}`);
+      // 版をいくつも越える時、同じ見方は 1 度だけ出す。
+      if (m.check !== undefined && !checks.has(m.check)) {
+        checks.add(m.check);
+        lines.push(`       ${m.check}`);
+      }
     }
     if (t.running.version === undefined) lines.push('     今の版が読めない（image の label が無い）。途中の版の CHANGELOG も見る');
     if ('command' in hand) {

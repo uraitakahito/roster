@@ -113,16 +113,12 @@ const withNulls = (row: unknown, names: string[]): Record<string, unknown> => ({
 /** セッションの一覧の 1 行（ListSessions の行と、線の点）。 */
 const sessionRow = (row: unknown): Record<string, unknown> => withNulls(snake(row), ['first_entered_at', 'last_exited_at', 'last_exit_type', 'model', 'effort']);
 
-/** castlist 4.1 の答えの行が、新しい欄と並べて載せる前の名の欄（5.0.0 で消える）。 */
-const OLD_FIELDS = new Set(['actorId', 'actorName']);
-
 /**
- * 行のセッションの欄（sessionId と、在れば sessionName）を確かめ、前の名の欄（OLD_FIELDS）を落とす。
+ * 行のセッションの欄（sessionId と、在れば sessionName）を確かめる。
  * 新しい欄が無い・空なら、読めない答え（castlist.ts の need）。
  */
 function sessionFields(row: { sessionId?: string, sessionName?: string }, named: boolean): Record<string, unknown> {
-  const rest = Object.fromEntries(Object.entries(row).filter(([k]) => !OLD_FIELDS.has(k)));
-  return { ...rest, sessionId: need(row.sessionId, 'sessionId'), ...(named ? { sessionName: need(row.sessionName, 'sessionName') } : {}) };
+  return { ...row, sessionId: need(row.sessionId, 'sessionId'), ...(named ? { sessionName: need(row.sessionName, 'sessionName') } : {}) };
 }
 
 /** 設定の 1 行。送り手の id（登録の時に頼んだ物には無い）は、前の API と同じく null で埋める。named は、行がセッションの名を持つか（ListSettings）。 */

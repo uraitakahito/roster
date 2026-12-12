@@ -34,7 +34,7 @@ const schemas_0_1 = require("../schemas/schemas_0");
  * //       sentAt: new Date("TIMESTAMP"), // required
  * //       receivedAt: new Date("TIMESTAMP"), // required
  * //       clockSkew: true || false, // required
- * //       state: { // ActorState
+ * //       state: { // SessionState
  * //         presence: "STRING_VALUE",
  * //         present: true || false, // required
  * //         inferred: true || false, // required
@@ -43,7 +43,6 @@ const schemas_0_1 = require("../schemas/schemas_0");
  * //       },
  * //       currentSettings: { // Setting
  * //         id: "STRING_VALUE",
- * //         actorId: "STRING_VALUE", // required
  * //         model: "STRING_VALUE", // required
  * //         effort: "STRING_VALUE", // required
  * //         source: "STRING_VALUE", // required
@@ -67,7 +66,6 @@ const schemas_0_1 = require("../schemas/schemas_0");
  * //   ],
  * //   events: [ // TimelineEvents // required
  * //     { // TimelineEvent
- * //       actorId: "STRING_VALUE", // required
  * //       type: "STRING_VALUE", // required
  * //       receivedAt: new Date("TIMESTAMP"), // required
  * //       inferred: true || false, // required
@@ -78,7 +76,6 @@ const schemas_0_1 = require("../schemas/schemas_0");
  * //   settings: [ // Settings // required
  * //     {
  * //       id: "STRING_VALUE",
- * //       actorId: "STRING_VALUE", // required
  * //       model: "STRING_VALUE", // required
  * //       effort: "STRING_VALUE", // required
  * //       source: "STRING_VALUE", // required

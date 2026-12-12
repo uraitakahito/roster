@@ -1,7 +1,6 @@
 const _ARM = "AddReviewMarks";
 const _ARMI = "AddReviewMarksInput";
 const _ARMO = "AddReviewMarksOutput";
-const _AS = "ActorSummary";
 const _C = "Conflict";
 const _CF = "CreateFile";
 const _CFI = "CreateFileInput";
@@ -54,6 +53,7 @@ const _S = "Sender";
 const _SRS = "SetReplyState";
 const _SRSI = "SetReplyStateInput";
 const _SRSO = "SetReplyStateOutput";
+const _SS = "SessionSummary";
 const _U = "Unavailable";
 const _UMT = "UnsupportedMediaType";
 const _VE = "ValidationException";
@@ -326,8 +326,8 @@ export var GetPageFacetsOutput$: StaticStructureSchema = [3, n0, _GPFO,
 ];
 export var ListFilesInput$: StaticStructureSchema = [3, n0, _LFI,
   0,
-  [_p, _k, _r, _w, _q, _ac, _so, _mR, _nT, _ses],
-  [[0, { [_hQ]: _p }], [0, { [_hQ]: _k }], [0, { [_hQ]: _r }], [0, { [_hQ]: _w }], [0, { [_hQ]: _q }], [0, { [_hQ]: _ac }], [0, { [_hQ]: _so }], [1, { [_hQ]: _mR }], [0, { [_hQ]: _nT }], [0, { [_hQ]: _ses }]]
+  [_p, _k, _r, _w, _q, _so, _mR, _nT, _ses, _ac],
+  [[0, { [_hQ]: _p }], [0, { [_hQ]: _k }], [0, { [_hQ]: _r }], [0, { [_hQ]: _w }], [0, { [_hQ]: _q }], [0, { [_hQ]: _so }], [1, { [_hQ]: _mR }], [0, { [_hQ]: _nT }], [0, { [_hQ]: _ses }], [0, { [_hQ]: _ac }]]
 ];
 export var ListFilesOutput$: StaticStructureSchema = [3, n0, _LFO,
   0,
@@ -336,8 +336,8 @@ export var ListFilesOutput$: StaticStructureSchema = [3, n0, _LFO,
 ];
 export var ListPagesInput$: StaticStructureSchema = [3, n0, _LPI,
   0,
-  [_p, _k, _ki, _r, _w, _q, _rep, _o, _v, _ac, _so, _mR, _nT, _ses],
-  [[0, { [_hQ]: _p }], [0, { [_hQ]: _k }], [0, { [_hQ]: _ki }], [0, { [_hQ]: _r }], [0, { [_hQ]: _w }], [0, { [_hQ]: _q }], [0, { [_hQ]: _rep }], [0, { [_hQ]: _o }], [0, { [_hQ]: _v }], [0, { [_hQ]: _ac }], [0, { [_hQ]: _so }], [1, { [_hQ]: _mR }], [0, { [_hQ]: _nT }], [0, { [_hQ]: _ses }]]
+  [_p, _k, _ki, _r, _w, _q, _rep, _o, _v, _so, _mR, _nT, _ses, _ac],
+  [[0, { [_hQ]: _p }], [0, { [_hQ]: _k }], [0, { [_hQ]: _ki }], [0, { [_hQ]: _r }], [0, { [_hQ]: _w }], [0, { [_hQ]: _q }], [0, { [_hQ]: _rep }], [0, { [_hQ]: _o }], [0, { [_hQ]: _v }], [0, { [_hQ]: _so }], [1, { [_hQ]: _mR }], [0, { [_hQ]: _nT }], [0, { [_hQ]: _ses }], [0, { [_hQ]: _ac }]]
 ];
 export var ListPagesOutput$: StaticStructureSchema = [3, n0, _LPO,
   0,
@@ -366,8 +366,8 @@ export var ReviewOf$: StaticStructureSchema = [3, n0, _RO,
 ];
 export var Sender$: StaticStructureSchema = [3, n0, _S,
   0,
-  [_i, _ref, _ac, _rA, _ses],
-  [0, 0, () => ActorSummary$, 5, () => ActorSummary$], 2
+  [_i, _ref, _rA, _ses],
+  [0, 0, 5, () => SessionSummary$], 2
 ];
 export var SetReplyStateInput$: StaticStructureSchema = [3, n0, _SRSI,
   0,
@@ -379,7 +379,7 @@ export var SetReplyStateOutput$: StaticStructureSchema = [3, n0, _SRSO,
   [_p, _k, _ki, _n, _ti, _r, _w, _cA, _si, _pa, _sen, _aA, _aAn, _wO, _v, _ta],
   [0, 0, 0, 0, 0, 0, 0, 5, 1, 0, () => Sender$, 5, 5, 0, 0, 64 | 0], 10
 ];
-export var ActorSummary$: StaticStructureSchema = [3, n1, _AS,
+export var SessionSummary$: StaticStructureSchema = [3, n1, _SS,
   0,
   [_id, _na, _ki],
   [0, 0, 0], 3

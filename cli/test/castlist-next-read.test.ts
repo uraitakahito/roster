@@ -79,7 +79,7 @@ const DETAIL = {
   asOf: AS_OF,
 };
 
-/** castlist 4.1 の行が新しい欄と並べて載せる、前の名の欄（roster は読まずに落とす。値は新しい欄と違えて、読んでいないことを見る）。 */
+/** 前の版の castlist（4.1）が新しい欄と並べて載せた、前の名の欄（model に無い欄で、roster は読まない。値は新しい欄と違えて、読んでいないことを見る）。 */
 const OLD_NAMES = { actorId: A2, actorName: 'old-name.1' };
 
 /** 道ごとの、決まりの形の答え（試験が替えない時）。 */
@@ -87,7 +87,7 @@ function answer(seen: NextSeen): NextAnswer | undefined {
   const ok = (body: unknown): NextAnswer => ({ status: 200, body });
   if (seen.method === 'POST' && seen.path === '/api/sessions') return { status: 200, body: { session: { id: A1, name: FULL.name, kind: FULL.kind }, created: false } };
   switch (seen.path) {
-    case '/healthz': return ok({ status: 'ok', version: '4.1.1', now: AS_OF });
+    case '/healthz': return ok({ status: 'ok', version: '5.0.0', now: AS_OF });
     case '/api/sessions': return ok({ asOf: AS_OF, sessions: [FULL, BARE], nextToken: 'tok-2' });
     case `/api/sessions/${A1}`: return ok(DETAIL);
     case `/api/sessions/${A1}/lineage`: return ok({ asOf: AS_OF, sessionId: A1, nodes: [BARE, FULL], edges: [EDGE] });
@@ -326,7 +326,7 @@ describe('起きているか（GetHealth）と版', () => {
     const { ctx, seen } = nextWorld();
     expect(await requireUp(ctx, '何もしていません。')).toEqual([]);
     expect(seen.map(s => [s.method, s.path])).toEqual([['GET', '/healthz']]);
-    const skewed = nextWorld(s => s.path === '/healthz' ? { status: 200, body: { status: 'ok', version: '4.1.1', now: '2026-11-20T12:00:05.000Z' } } : undefined);
+    const skewed = nextWorld(s => s.path === '/healthz' ? { status: 200, body: { status: 'ok', version: '5.0.0', now: '2026-11-20T12:00:05.000Z' } } : undefined);
     expect((await requireUp(skewed.ctx, '何もしていません。'))[0]).toMatch(/^castlist の時計と、roster を動かす機械の時計が 5 秒ずれています/);
   });
 

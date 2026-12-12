@@ -548,9 +548,9 @@ function killsByPattern(words: string[]): boolean {
 }
 
 /** roster の、メッセージを送る命令と、ページを置く命令（送る前の検査を通る物）。 */
-const SENDS = /^roster (?:(?:ask|report|notify|answer|dismiss|assign|member|seat)\b|page put\b)/;
+const SENDS = /^roster (?:(?:ask|report|notify|answer|dismiss|assign|member)\b|page put\b)/;
 
-/** 命令の中に、roster の送る命令（ask・report・notify・answer・dismiss・assign・member・page put。前の名 seat も）があるか。単純な命令の頭だけを見る。 */
+/** 命令の中に、roster の送る命令（ask・report・notify・answer・dismiss・assign・member・page put）があるか。単純な命令の頭だけを見る。 */
 export const sendsMessage = (command: string): boolean => splitCommands(command).some(words => SENDS.test(words.join(' ')));
 
 /** 命令の頭にこれを書くと、道具の直打ちを通す（roster 自身の開発と試しのため。環境の手続きと、読むだけのメンバーの守りと、Auditor を起こす命令と、pattern で process に合図を送る命令と、メンバーの素の git push と、Chrome の直起こしと、merge の直打ちと、判定の守りを外す命令には効かない）。 */

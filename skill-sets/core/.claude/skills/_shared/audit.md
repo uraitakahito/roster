@@ -49,7 +49,7 @@ Auditor（`/audit`）が、監査のたびに読む手順。何のために・�
 | セッションごとの total input tokens と使用量（トークンの数と額。効率性の件の重さ・件の時刻の total input tokens・圧縮の前後） | 画面のサーバー callboard の使用量の画面（`<callboard>/usage/`。期間・ラベル（`tpm.key:<Key>`・`tpm.role:<役割>`）で絞る。役割ごと・課題ごとの表と、日ごとの図）と、セッションの盤（相関図の `?session=<id>`）の節「使用量」（1 時間ごとの total input tokens の線と、要約（圧縮）の印）。数が抜けていないかは `roster castlist usage-check [--from <時刻>] [--to <時刻>]`（写しから直に数えた値と、castlist の行の合計を、セッションごとに並べる。読むだけ）。額は API の値段に直した目安で、払う額ではない。数は roster が溜めた物（castlist 2.1.0 から。2026-11-22 より前のセッションの分は無い） |
 | コードと skill の文 | repo（読むだけ）。変わった所は git の記録（`git log`・`git diff`） |
 | 課題 | `roster issue view <Key>` |
-| セッション（誰が・誰に起こされ・どの model と effort で） | castlist（セッションの台帳）のセッションの盤の URL（`<callboard>/graph/network?session=<id>`。前の `?actor=<id>` は callboard 5.1.0 から、前の `<callboard>/actors/<id>` は callboard 5.0.0 から、308 で同じ盤へ送られるので、前の監査の在り処はそのまま開く。画面は、画面のサーバー callboard にある。既定は `http://127.0.0.1:8803`）。`roster castlist find --label tpm.key:<Key>`・`roster castlist show <名か id>`・`roster castlist lineage <名か id>`・`roster castlist settings --actor <名か id> --at <時刻>`・`roster castlist events`（どれも読むだけ。castlist を設定した project だけ） |
+| セッション（誰が・誰に起こされ・どの model と effort で） | castlist（セッションの台帳）のセッションの盤の URL（`<callboard>/graph/network?session=<id>`。前の `?actor=<id>` は callboard 5.1.0 から、前の `<callboard>/actors/<id>` は callboard 5.0.0 から、308 で同じ盤へ送られるので、前の監査の在り処はそのまま開く。画面は、画面のサーバー callboard にある。既定は `http://127.0.0.1:8803`）。`roster castlist find --label tpm.key:<Key>`・`roster castlist show <名か id>`・`roster castlist lineage <名か id>`・`roster castlist settings --session <名か id> --at <時刻>`・`roster castlist events`（どれも読むだけ。castlist を設定した project だけ） |
 
 ### 3. 追いかける
 

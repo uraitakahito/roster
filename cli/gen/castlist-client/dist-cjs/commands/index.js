@@ -15,19 +15,14 @@ var __exportStar = (this && this.__exportStar) || function(m, exports) {
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 // smithy-typescript generated code
-__exportStar(require("./GetActorCommand"), exports);
-__exportStar(require("./GetActorSettingAtCommand"), exports);
 __exportStar(require("./GetGraphCommand"), exports);
 __exportStar(require("./GetHealthCommand"), exports);
-__exportStar(require("./GetLineageCommand"), exports);
 __exportStar(require("./GetRequestIntervalFrameCommand"), exports);
 __exportStar(require("./GetSessionCommand"), exports);
 __exportStar(require("./GetSessionLineageCommand"), exports);
 __exportStar(require("./GetSessionSettingAtCommand"), exports);
 __exportStar(require("./GetTimelineCommand"), exports);
 __exportStar(require("./GetToolUseFrameCommand"), exports);
-__exportStar(require("./ListActorSettingsCommand"), exports);
-__exportStar(require("./ListActorsCommand"), exports);
 __exportStar(require("./ListEventsCommand"), exports);
 __exportStar(require("./ListSessionSettingsCommand"), exports);
 __exportStar(require("./ListSessionsCommand"), exports);
@@ -40,7 +35,5 @@ __exportStar(require("./PutRequestIntervalCommand"), exports);
 __exportStar(require("./PutSettingCommand"), exports);
 __exportStar(require("./PutUsageCommand"), exports);
 __exportStar(require("./PutWorkCommand"), exports);
-__exportStar(require("./RegisterActorCommand"), exports);
 __exportStar(require("./RegisterSessionCommand"), exports);
-__exportStar(require("./ResolveActorsCommand"), exports);
 __exportStar(require("./ResolveSessionsCommand"), exports);

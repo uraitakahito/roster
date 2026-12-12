@@ -55,14 +55,12 @@ export interface ListSettingsCommandOutput extends ListSettingsOutput, __Metadat
  * //   settings: [ // SettingRows // required
  * //     { // SettingRow
  * //       id: "STRING_VALUE",
- * //       actorId: "STRING_VALUE", // required
  * //       model: "STRING_VALUE", // required
  * //       effort: "STRING_VALUE", // required
  * //       source: "STRING_VALUE", // required
  * //       sentAt: new Date("TIMESTAMP"), // required
  * //       receivedAt: new Date("TIMESTAMP"), // required
  * //       clockSkew: true || false, // required
- * //       actorName: "STRING_VALUE", // required
  * //       sessionId: "STRING_VALUE", // required
  * //       sessionName: "STRING_VALUE", // required
  * //     },

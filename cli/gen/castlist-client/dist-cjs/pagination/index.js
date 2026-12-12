@@ -16,7 +16,6 @@ var __exportStar = (this && this.__exportStar) || function(m, exports) {
 Object.defineProperty(exports, "__esModule", { value: true });
 // smithy-typescript generated code
 __exportStar(require("./Interfaces"), exports);
-__exportStar(require("./ListActorsPaginator"), exports);
 __exportStar(require("./ListEventsPaginator"), exports);
 __exportStar(require("./ListSessionsPaginator"), exports);
 __exportStar(require("./ListSettingsPaginator"), exports);

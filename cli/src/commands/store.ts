@@ -148,13 +148,12 @@ async function viaPagetray<O extends { $metadata: { httpStatusCode?: number } }>
 
 /**
  * 新しい API の記録（ページか file）を、roster の記録の形にする（page.ts の PageRecord・file.ts の FileRecord。欄は snake_case）。番号 n は数に、送り手の session は無ければ null（未確認）。
- * 置く答えの url・location は、記録に無いので落とす。送り手の前の名の欄 actor（artifact-shelf 1.1.0・pagetray 3.1.0 が session と並べて載せる。次の版で消える）も読まずに落とす。
+ * 置く答えの url・location は、記録に無いので落とす。
  */
 function recordOf(record: object): Record<string, unknown> {
   const rest = Object.fromEntries(Object.entries(toSnake(record) as Record<string, unknown>).filter(([k]) => k !== 'url' && k !== 'location'));
   const sender = rest.sender as Record<string, unknown> | undefined;
-  const current = sender === undefined ? undefined : Object.fromEntries(Object.entries(sender).filter(([k]) => k !== 'actor'));
-  return { ...rest, n: Number(rest.n), ...(current === undefined ? {} : { sender: { session: null, ...current } }) };
+  return { ...rest, n: Number(rest.n), ...(sender === undefined ? {} : { sender: { session: null, ...sender } }) };
 }
 
 /**

@@ -45,7 +45,7 @@ export declare var ReviewOf$: StaticStructureSchema;
 export declare var Sender$: StaticStructureSchema;
 export declare var SetReplyStateInput$: StaticStructureSchema;
 export declare var SetReplyStateOutput$: StaticStructureSchema;
-export declare var ActorSummary$: StaticStructureSchema;
+export declare var SessionSummary$: StaticStructureSchema;
 export declare var ValidationExceptionField$: StaticStructureSchema;
 export declare var AddReviewMarks$: StaticOperationSchema;
 export declare var CreateFile$: StaticOperationSchema;

@@ -12,7 +12,7 @@ export declare var ValidationException$: StaticErrorSchema;
  *
  */
 export declare const errorTypeRegistries: TypeRegistry[];
-export declare var ActorSummary$: StaticStructureSchema;
+export declare var SessionSummary$: StaticStructureSchema;
 export declare var FacetCount$: StaticStructureSchema;
 export declare var GetHealthInput$: StaticStructureSchema;
 export declare var GetHealthOutput$: StaticStructureSchema;

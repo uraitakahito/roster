@@ -47,7 +47,6 @@ declare const PutEventCommand_base: {
  * const response = await client.send(command);
  * // { // PutEventOutput
  * //   id: "STRING_VALUE", // required
- * //   actorId: "STRING_VALUE", // required
  * //   type: "STRING_VALUE", // required
  * //   detail: "DOCUMENT_VALUE", // required
  * //   sentAt: new Date("TIMESTAMP"), // required

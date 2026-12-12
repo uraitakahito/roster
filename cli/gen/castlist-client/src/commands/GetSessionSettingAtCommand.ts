@@ -45,7 +45,6 @@ export interface GetSessionSettingAtCommandOutput extends GetSessionSettingAtOut
  * //   at: new Date("TIMESTAMP"), // required
  * //   setting: { // Setting
  * //     id: "STRING_VALUE",
- * //     actorId: "STRING_VALUE", // required
  * //     model: "STRING_VALUE", // required
  * //     effort: "STRING_VALUE", // required
  * //     source: "STRING_VALUE", // required

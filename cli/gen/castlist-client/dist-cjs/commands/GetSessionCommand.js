@@ -53,7 +53,6 @@ const schemas_0_1 = require("../schemas/schemas_0");
  * //   events: [ // Events // required
  * //     { // Event
  * //       id: "STRING_VALUE", // required
- * //       actorId: "STRING_VALUE", // required
  * //       type: "STRING_VALUE", // required
  * //       detail: "DOCUMENT_VALUE", // required
  * //       sentAt: new Date("TIMESTAMP"), // required
@@ -65,7 +64,6 @@ const schemas_0_1 = require("../schemas/schemas_0");
  * //   settings: [ // Settings // required
  * //     { // Setting
  * //       id: "STRING_VALUE",
- * //       actorId: "STRING_VALUE", // required
  * //       model: "STRING_VALUE", // required
  * //       effort: "STRING_VALUE", // required
  * //       source: "STRING_VALUE", // required
@@ -77,7 +75,6 @@ const schemas_0_1 = require("../schemas/schemas_0");
  * //   ],
  * //   currentSettings: {
  * //     id: "STRING_VALUE",
- * //     actorId: "STRING_VALUE", // required
  * //     model: "STRING_VALUE", // required
  * //     effort: "STRING_VALUE", // required
  * //     source: "STRING_VALUE", // required

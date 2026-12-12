@@ -27,7 +27,6 @@ const schemas_0_1 = require("../schemas/schemas_0");
  * const response = await client.send(command);
  * // { // PutEventOutput
  * //   id: "STRING_VALUE", // required
- * //   actorId: "STRING_VALUE", // required
  * //   type: "STRING_VALUE", // required
  * //   detail: "DOCUMENT_VALUE", // required
  * //   sentAt: new Date("TIMESTAMP"), // required

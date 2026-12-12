@@ -44,7 +44,6 @@ declare const ListSessionSettingsCommand_base: {
  * //   settings: [ // Settings // required
  * //     { // Setting
  * //       id: "STRING_VALUE",
- * //       actorId: "STRING_VALUE", // required
  * //       model: "STRING_VALUE", // required
  * //       effort: "STRING_VALUE", // required
  * //       source: "STRING_VALUE", // required

@@ -32,11 +32,11 @@ const noVolume = (name: string): ExecResult => ({ status: 1, stdout: '', stderr:
 const CONTAINERS = ['castlist.box', 'castlist', 'roster-nats', 'artifact-shelf.box', 'pagetray.box', 'pagetray', 'callboard'];
 const VOLUMES = ['castlist-data-v1', 'roster-nats-data', 'artifact-shelf-data-v1', 'pagetray-data-v2'];
 const REFS: Record<string, string> = {
-  'castlist.box': 'ghcr.io/uraitakahito/castlist:v4.1.1',
+  'castlist.box': 'ghcr.io/uraitakahito/castlist:v5.0.0',
   'roster-nats': 'nats:2.15.3',
-  'artifact-shelf.box': 'ghcr.io/uraitakahito/artifact-shelf:v1.1.0',
-  'pagetray.box': 'ghcr.io/uraitakahito/pagetray:v3.1.0',
-  'callboard': 'ghcr.io/uraitakahito/callboard:v5.1.0',
+  'artifact-shelf.box': 'ghcr.io/uraitakahito/artifact-shelf:v2.0.1',
+  'pagetray.box': 'ghcr.io/uraitakahito/pagetray:v4.0.1',
+  'callboard': 'ghcr.io/uraitakahito/callboard:v5.1.1',
 };
 
 /** 機械の様子。containers は名 → 状態（無い名は、無い）。 */
@@ -143,8 +143,8 @@ describe('roster setup: 今の機械（みな在って動いている）', () =>
     const r = await setup(ctx, { check: false }, fakes());
     expect(r.status).toBe(0);
     expect(changes(w)).toEqual([]);
-    expect(w.printed).toContain('    注: 版が違う（今 v1.9.0・roster は v5.1.0）。下の「版を上げる手順」の 1');
-    expect(w.printed).toContain('  1. callboard  v1.9.0 → v5.1.0');
+    expect(w.printed).toContain('    注: 版が違う（今 v1.9.0・roster は v5.1.1）。下の「版を上げる手順」の 1');
+    expect(w.printed).toContain('  1. callboard  v1.9.0 → v5.1.1');
   });
 
   test('digest で名指して動いている物（tag の無い参照）も、同じ版と読む', async () => {
@@ -532,12 +532,12 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
     expect(r.status).toBe(0);
     expect(changes(w)).toEqual([]);
     const out = masked(ctx, w.printed);
-    expect(out).toContain('    注: 版が違う（今 v2.3.1・roster は v4.1.1）。下の「版を上げる手順」の 2');
-    expect(out).toContain('    注: 版が違う（今 v3.2.0・roster は v5.1.0）。下の「版を上げる手順」の 1');
+    expect(out).toContain('    注: 版が違う（今 v2.3.1・roster は v5.0.0）。下の「版を上げる手順」の 2');
+    expect(out).toContain('    注: 版が違う（今 v3.2.0・roster は v5.1.1）。下の「版を上げる手順」の 1');
     const from = out.indexOf('版を上げる手順（この命令は上げない。上から順に。打つ前に、手順の頁と CHANGELOG を見る）:');
     expect(out.slice(from)).toEqual([
       '版を上げる手順（この命令は上げない。上から順に。打つ前に、手順の頁と CHANGELOG を見る）:',
-      '  1. callboard  v3.2.0 → v5.1.0',
+      '  1. callboard  v3.2.0 → v5.1.1',
       '     打つ人: DevOps Engineer メンバー（container の行の頭に roster infra run callboard -- を付けて打つ。TPM メンバーに頼む）',
       '     手順: https://uraitakahito.github.io/roster/operations/ の「画面のサーバー（callboard）」の「版を上げる」',
       '     取る（digest で名指すので、合わなければ落ちる）:',
@@ -550,17 +550,19 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
       '     確かめる:',
       '       roster setup --check',
       '     通らない時: 前の版（ghcr.io/uraitakahito/callboard:v3.2.0）を image にして、同じ 1 行で起こし直す',
-      '  2. castlist  v2.3.1 → v4.1.1',
+      '  2. castlist  v2.3.1 → v5.0.0',
       '     打つ人: DevOps Engineer メンバー（roster castlist upgrade。TPM メンバーに頼む）',
       '     手順: https://uraitakahito.github.io/roster/operations/ の「セッションの台帳（castlist）」の「castlist の版を上げる」',
       '     先に: callboard を v4.1.0 以上・hexascope を v0.20.0 以上にしてから（3.0.0 は使用量の前の名を外す）。callboard は上の 1',
       '       hexascope は roster setup が見ない。今の版は curl -s http://127.0.0.1:8804/healthz の version で見る',
+      '     先に: callboard を v5.1.0 以上・artifact-shelf を v1.1.0 以上・pagetray を v3.1.0 以上・hexascope を v0.30.0 以上にしてから（5.0.0 は 4.1.0 で非推奨にした前の名の操作と欄を消す）。callboard は上の 1',
       '     打つ（写し・写しでの試し・作り直し・名を待つ・確かめは命令がする。先に --dry-run で下見し、20（移行がある）なら Product Manager の承認（環境 castlist-migrate）の後に --migrate を付けて打つ）:',
       '       roster castlist upgrade',
       '       ↑ 戻せない: 3.0.0 は起きる時に移行 0004 を当てる。当てた後は、前の版で同じ volume を開けない（戻すのは写しからだけ）',
       '       ↑ 戻せない: 3.1.0 は起きる時に移行 0005（仕事の出来事の表 work を足すだけ）を当てる。当てた後は、前の版で同じ volume を開けない（戻すのは写しからだけ）',
       '       ↑ 戻せない: 3.2.0 は起きる時に移行 0006（リクエストの間隔と cache の表 cache_gaps）と 0007（道具の呼びの表 tool_events）を当てる（どちらも表を足すだけ）。当てた後は、前の版で同じ volume を開けない（戻すのは写しからだけ）',
       '       ↑ 戻せない: 4.0.0 は起きる時に移行 0008（表 cache_gaps の名を request_intervals に替える）を当てる。当てた後は、前の版で同じ volume を開けない（戻すのは写しからだけ）',
+      '       ↑ 戻せない: 5.0.0 は起きる時に移行 0009（表と列の名をセッションの名に替える）を当てる。当てた後は、前の版で同じ volume を開けない（戻すのは写しからだけ）',
       '     通ったら直後に: hexascope を v0.29.0 と新しい設定（HEXASCOPE_SOURCES・HEXASCOPE_SOURCE_HOSTS の名を request-intervals に替え、HEXASCOPE_SOURCE_ALIASES=castlist-cache=request-intervals を足す）に、castlist の直後に替える（DevOps Engineer メンバーに頼む。https://uraitakahito.github.io/roster/operations/ の「使用量を見る画面（hexascope）」。roster setup は hexascope を見ない）',
       '     通ったら直後に: hexascope を v0.30.0 に、castlist の直後に替える（4.1.0 は道具の呼びとリクエストの間隔の frame の列を session に替えたので、それまで hexascope はこの 2 つの表を使用量と結べない。DevOps Engineer メンバーに頼む。https://uraitakahito.github.io/roster/operations/ の「使用量を見る画面（hexascope）」。roster setup は hexascope を見ない）',
     ]);
@@ -582,7 +584,7 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
     expect(r.status).toBe(0);
     expect(changes(w)).toEqual([]);
     expect(f.asked).toEqual([]);
-    expect(w.printed).toContain('  2. castlist  v2.3.1 → v4.1.1');
+    expect(w.printed).toContain('  2. castlist  v2.3.1 → v5.0.0');
   });
 
   test('版が合っていれば、手順を出さない', async () => {
@@ -597,7 +599,7 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
     w.answers.set(`container image inspect ${CASTLIST_REF}`, image(undefined, []));
     await setup(ctx, { check: true }, fakes());
     const out = w.printed;
-    expect(out).toContain(`    注: 版が違う（今 ${CASTLIST_REF}・roster は v4.1.1）。下の「版を上げる手順」の 1`);
+    expect(out).toContain(`    注: 版が違う（今 ${CASTLIST_REF}・roster は v5.0.0）。下の「版を上げる手順」の 1`);
     expect(out).toContain('     今の版が読めない（image の label が無い）。途中の版の CHANGELOG も見る');
     expect(out).toContain('       roster castlist upgrade');
     expect(out.some(l => l.startsWith('     作り直す'))).toBe(false);
@@ -620,31 +622,54 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
     expect(out.some(l => l.startsWith('     作り直す'))).toBe(true);
   });
 
-  test('4.1.0 を越えない版上げは、読む側の先の上げ・戻せない移行・直後の替えを言わず、setup の段の順に並べる', async () => {
+  test('5.0.0 を越えない版上げは、読む側の先の上げ・戻せない移行・直後の替えを言わず、setup の段の順に並べる', async () => {
     const { w, ctx } = pinnedWorld();
-    // 今も 4.1.1（label）だが digest が違う castlist と、古い pagetray。
+    // 今も 5.0.0（label）だが digest が違う castlist と、古い pagetray。
     const ref = 'ghcr.io/uraitakahito/castlist@sha256:0000000000000000000000000000000000000000000000000000000000000000';
     w.answers.set('container inspect castlist.box', running('castlist.box', ref, []));
-    w.answers.set(`container image inspect ${ref}`, image('4.1.1', []));
+    w.answers.set(`container image inspect ${ref}`, image('5.0.0', []));
     w.answers.set('container inspect pagetray.box', box('pagetray.box', 'running', 'ghcr.io/uraitakahito/pagetray:v2.9.0'));
     await setup(ctx, { check: true }, fakes());
     const out = w.printed.join('\n');
-    expect(out).toContain(`    注: 版が違う（今 v4.1.1（digest が違う: ${ref}）・roster は v4.1.1）。下の「版を上げる手順」の 1`);
-    expect(out).toContain(`  1. castlist  v4.1.1（digest が違う: ${ref}） → v4.1.1`);
-    expect(out).toContain('  2. pagetray  v2.9.0 → v3.1.0');
+    expect(out).toContain(`    注: 版が違う（今 v5.0.0（digest が違う: ${ref}）・roster は v5.0.0）。下の「版を上げる手順」の 1`);
+    expect(out).toContain(`  1. castlist  v5.0.0（digest が違う: ${ref}） → v5.0.0`);
+    expect(out).toContain('  2. pagetray  v2.9.0 → v4.0.1');
     expect(out).not.toMatch(/先に:|戻せない:|直後に:/);
     expect(out).toContain('curl -fsS -o ~/pagetray-$(date +%Y%m%d-%H%M).db http://127.0.0.1:8806/api/backup');
     expect(out).toContain('dig +short @192.168.64.1 pagetray.box');
   });
 
-  test('4.0.0 からの上げは、4.1.0 の直後の替え（hexascope v0.30.0）だけを言い、4.0.0 の戻せない移行・直後の替えを言わない（t-8m4z）', async () => {
+  test('4.1.1 からの上げは、5.0.0 の読む側の先の上げと戻せない移行 0009 を言い、写しで先に試す。4.1.0 の直後の替えは言わない（t-2gjz）', async () => {
+    const { w, ctx } = pinnedWorld();
+    w.answers.set('container inspect castlist.box', box('castlist.box', 'running', 'ghcr.io/uraitakahito/castlist:v4.1.1'));
+    await setup(ctx, { check: true }, fakes());
+    const out = w.printed.join('\n');
+    expect(out).toContain('  1. castlist  v4.1.1 → v5.0.0');
+    expect(out).toContain('     先に: callboard を v5.1.0 以上・artifact-shelf を v1.1.0 以上・pagetray を v3.1.0 以上・hexascope を v0.30.0 以上にしてから（5.0.0 は 4.1.0 で非推奨にした前の名の操作と欄を消す）\n');
+    expect(out).toContain('       hexascope は roster setup が見ない。今の版は curl -s http://127.0.0.1:8804/healthz の version で見る');
+    expect(out).toContain('     先に試す: ');
+    expect(out).toContain('       ↑ 戻せない: 5.0.0 は起きる時に移行 0009（表と列の名をセッションの名に替える）を当てる。');
+    expect(out).not.toMatch(/直後に:|0008|3\.0\.0 は/);
+  });
+
+  test('4.0.0 からの上げは、4.1.0 の直後の替え（hexascope v0.30.0）と 5.0.0 の先の上げ・戻せない移行を言い、4.0.0 の戻せない移行・直後の替えを言わない（t-8m4z・t-2gjz）', async () => {
     const { w, ctx } = pinnedWorld();
     w.answers.set('container inspect castlist.box', box('castlist.box', 'running', 'ghcr.io/uraitakahito/castlist:v4.0.0'));
     await setup(ctx, { check: true }, fakes());
     const out = w.printed.join('\n');
-    expect(out).toContain('  1. castlist  v4.0.0 → v4.1.1');
+    expect(out).toContain('  1. castlist  v4.0.0 → v5.0.0');
     expect(out).toContain('     通ったら直後に: hexascope を v0.30.0 に、castlist の直後に替える');
-    expect(out).not.toMatch(/先に:|戻せない:|v0\.29\.0/);
+    expect(out).toContain('     先に: callboard を v5.1.0 以上');
+    expect(out).toContain('       ↑ 戻せない: 5.0.0 は');
+    expect(out).not.toMatch(/0008|v0\.29\.0/);
+  });
+
+  test('版をいくつも越えても、読む側の版の見方は 1 度だけ出す', async () => {
+    const { w, ctx } = pinnedWorld();
+    w.answers.set('container inspect castlist.box', box('castlist.box', 'running', 'ghcr.io/uraitakahito/castlist:v2.5.0'));
+    await setup(ctx, { check: true }, fakes());
+    expect(w.printed.filter(l => l.includes('hexascope は roster setup が見ない。今の版は'))).toHaveLength(1);
+    expect(w.printed.filter(l => l.startsWith('     先に: '))).toHaveLength(2);
   });
 
   test('写して打つ 1 行は、語ごとに引用符を付ける（-e の値に空白・; があっても割れない）', async () => {
@@ -657,10 +682,10 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
 
   test('版の file より新しい版で動いている物には、下げる手順を出さず、roster の checkout が古いと出す', async () => {
     const { w, ctx } = pinnedWorld();
-    w.answers.set('container inspect castlist.box', box('castlist.box', 'running', 'ghcr.io/uraitakahito/castlist:v4.2.0'));
+    w.answers.set('container inspect castlist.box', box('castlist.box', 'running', 'ghcr.io/uraitakahito/castlist:v5.2.0'));
     const r = await setup(ctx, { check: true }, fakes());
     expect(r.status).toBe(0);
-    expect(w.printed).toContain('    注: 今の版 v4.2.0 が、roster の版の file（v4.1.1）より新しい。roster の checkout が古い（roster を pull して、もう 1 度 roster setup --check）。下げる手順は出さない');
+    expect(w.printed).toContain('    注: 今の版 v5.2.0 が、roster の版の file（v5.0.0）より新しい。roster の checkout が古い（roster を pull して、もう 1 度 roster setup --check）。下げる手順は出さない');
     expect(w.printed.join('\n')).not.toContain('版を上げる手順');
   });
 
@@ -685,7 +710,7 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
       { config: { architecture: arch, config: { Env: [], Labels: { 'org.opencontainers.image.version': '2.5.0' } } } },
     ] }])));
     await setup(ctx, { check: true }, fakes());
-    expect(w.printed).toContain('  1. castlist  v2.5.0 → v4.1.1');
+    expect(w.printed).toContain('  1. castlist  v2.5.0 → v5.0.0');
   });
 
   test('前の名で動かしている castlist は、前の名を止めて消し、新しい名で作る（命令は前の名を断るので、Product Manager の手の手順）', async () => {

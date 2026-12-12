@@ -37,7 +37,7 @@ TPM メンバーが書く依頼書には、その課題だけのことを書く�
 | ファイル | 中身 |
 |---|---|
 | `tpm.jsonc` | TPM メンバーの宛先。メンバーはメッセージを送るたびに読むので、TPM メンバーを起こし直してもメンバーに知らせ直さなくてよい |
-| `roles/<Key>.jsonc` | 名簿。課題の Key → 役割・居場所の宛先・依頼書・課題管理の課題。Staff Engineer メンバーは、課題のメンバーと並べるために名簿の Key を `<課題の Key>.staff` にし、見ている課題の Key を `subject` に持つ。Tech Lead メンバーが起こした repo のメンバーは、名簿の Key が `<課題の Key>.<名>` で、Tech Lead メンバーの課題の Key を `subject` に持つ（下の「[Tech Lead メンバーと repo のメンバー](#tech-lead-メンバーと-repo-のメンバー)」）。Tech Lead メンバーの行は、TPM メンバーが下げた repo のメンバーの数の上限 `members`（1〜5）を持つことがある（無ければ 5。前の名 `seats` の欄も、そう読む） |
+| `roles/<Key>.jsonc` | 名簿。課題の Key → 役割・居場所の宛先・依頼書・課題管理の課題。Staff Engineer メンバーは、課題のメンバーと並べるために名簿の Key を `<課題の Key>.staff` にし、見ている課題の Key を `subject` に持つ。Tech Lead メンバーが起こした repo のメンバーは、名簿の Key が `<課題の Key>.<名>` で、Tech Lead メンバーの課題の Key を `subject` に持つ（下の「[Tech Lead メンバーと repo のメンバー](#tech-lead-メンバーと-repo-のメンバー)」）。Tech Lead メンバーの行は、TPM メンバーが下げた repo のメンバーの数の上限 `members`（1〜5）を持つことがある（無ければ 5） |
 | `repo-members.jsonl` | Tech Lead メンバーが起こした repo のメンバーの控え（時刻・Tech Lead メンバーの課題の Key・repo のメンバーの名簿の Key）。`roster member add` が足し、メンバーを閉じても消さない。出来事の時系列が、閉じたメンバーの記録を親の課題にまとめるのに読む。前の名 `repo-seats.jsonl` だけがあれば、初めて読む時に roster がこの名へ移し、stderr に 1 行出す |
 | `reviews/<番号>.jsonc` | レビューの頼み 1 件（下の「Staff Engineer メンバー」。repo のメンバーの頼みは、見る者 `reviewer` が `tech-lead`）。課題の Key・見る物・頼んだメンバーと時刻・渡した依頼書・判定・レビューのページ・返った時刻・TPM メンバーに上げた時刻。レビューを 1 度も頼んでいない project には無い |
 | `approvals/<環境>.jsonc` | Product Manager の承認と期限 |
@@ -233,7 +233,7 @@ Auditor が、件の記録に残っている物（Key・役割・時刻）で ca
 - **時刻**: 時刻の条件は RFC 3339（`2026-11-22T11:00:00+09:00` など）。`roster` が UTC に直して送る。castlist が受けた時刻（`received_at`）と比べる。
 - **頁**: 1 度に読むのは 1 頁（`--limit`。castlist の既定は 100）。続きがあれば「続きがある: --after …」の 1 行に、`--after` に渡す字（castlist の `nextToken`）を出す。
 - **断る値**: castlist は知らない引数を読み飛ばすので、読めない時刻・`true` か `false` でない `--active`・範囲の外の `--limit`（1〜1000）と `--depth`（1〜20）・`--session` と一緒の `--at` のほかの旗は、`roster` が送らずに断る。ほかの値（決まりの外の `--sort` など）は castlist が断り、訳は castlist の物（引数の名も castlist の名）。
-- `--json` は castlist の答えを、欄の名を `snake_case` にした形で出す（無い値は `null`・頁の印は `next`・時刻は UTC のミリ秒まで。`show --json` は `GetSession` の答え。セッションの id と名の欄は `session_id`・`session_name`、一覧は `sessions`。castlist 4.1 が並べて載せる前の名の欄 `actorId`・`actorName` は出さない）。`events`・`settings` の `--actor` は、`--session` の前の名として、help に出さずに受ける。
+- `--json` は castlist の答えを、欄の名を `snake_case` にした形で出す（無い値は `null`・頁の印は `next`・時刻は UTC のミリ秒まで。`show --json` は `GetSession` の答え。セッションの id と名の欄は `session_id`・`session_name`、一覧は `sessions`）。
 - castlist が断ったら（400・404）訳をそのまま出し、止まっていれば `castlist に聞けない（<URL> が応えない）` の 1 行、設定が無ければ設定していないと言う 1 行で、どれも exit 1 で止まる。
 
 ## 状態
@@ -419,8 +419,6 @@ PR はみな、merge の前にレビューを受け、`roster pr merge`（か `r
 ## Tech Lead メンバーと repo のメンバー
 
 Tech Lead メンバー（役割 `tech-lead`。題は `Lead <課題の Key>: <短い題>`。skill は `/tech-lead`）は、いくつもの repo に渡る課題 1 つの全体をまとめるメンバー。TPM メンバーが `roster assign <課題の Key> --role tech-lead --brief <URL>` で起こす（最初の依頼書は計画まで）。repo のメンバーの数は Tech Lead メンバーが決め（5 人まで。命令が守る）、Product Manager には計画の報告で知らせる。Product Manager が少なくしたい時だけ、TPM メンバーが続きの依頼書で `--members <数>` を渡して上限を下げる。Tech Lead メンバーは、repo のメンバー（役割は `software-engineer`）を repo ごとに自分で起こす。Tech Lead メンバーと repo のメンバーは、TPM メンバーを通らず、じかに話す。repo のメンバーの計画と PR は、Tech Lead メンバーがレビューする。手順は skill（`/tech-lead` と、`/software-engineer` の「repo のメンバーの時」）、決まりは `_shared/protocol.md` の「分けた課題の中」。
-
-`roster member` の前の名 `seat` と、`--members` の前の名 `--seats` も、みなのメンバーを起こし直すまで効く。
 
 | 命令 | 打つ者 | すること |
 |---|---|---|
