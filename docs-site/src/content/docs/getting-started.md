@@ -14,7 +14,7 @@ npm install -g corepack && corepack enable && nodenv rehash   # pnpm を出す�
 (cd cli && pnpm -v) # cli/package.json の packageManager の版が出る
 ```
 
-## 新しい機械で準備する
+## 新しい環境での準備
 
 まっさらな機械を、初めて roster を動かす機械にする時は、TPM メンバーを起こす前に、次の順で準備する（2 度目からは要らない）。
 
