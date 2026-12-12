@@ -50,7 +50,7 @@ describe('送った後に、受け手の待つ者が切れていないかを見�
     const [head, notice] = (line ?? '').split('\n');
     expect(head).toBe('送った: 【notify】→ file:1（相手の手が空いた時に届く。送り直さない）');
     const incident = readIncidents(w.tpm).at(-1);
-    expect(notice).toBe(`⚠ t-x7k2 は手を止めていますが、起こす待つ者が 11-20 11:49Z から居ません。人が入力するまで届きません（送り直さない）。台帳に書きました（#${incident?.n}）。問いや権限の画面で止まっていることもあります（Product Manager に、画面を見て、問いなら答える・空いていれば 1 行送る、と頼む）`);
+    expect(notice).toBe(`⚠ t-x7k2 は 11-20 11:49Z から手を止めていますが、起こす待つ者が居ません。人が入力するまで届きません（送り直さない）。台帳に書きました（#${incident?.n}）。問いや権限の画面で止まっていることもあります（Product Manager に、画面を見て、問いなら答える・空いていれば 1 行送る、と頼む）`);
     expect(incident).toMatchObject({ key: 't-x7k2', type: 'reliability', tags: ['待つ者が切れた'], source: 'report' });
     expect(incident?.text).toContain('【notify】を送った時に命令が見つけた');
     // TPM メンバーには【incident】を送らない（送り手が TPM メンバー）。
@@ -123,7 +123,7 @@ describe('送った後に、受け手の待つ者が切れていないかを見�
     claim(w, w.se, 200);
     deadMark(w.tpm, 't-x7k2', 40 * MIN, { ended: new Date(NOW - 31 * MIN).toISOString() });
     const [line] = await notify(w.tpm, 't-x7k2', { text: '起こした後に戻らない' });
-    expect((line ?? '').split('\n')[1]).toContain('⚠ t-x7k2 は手を止めていますが、起こす待つ者が 11-20 11:29Z から居ません。');
+    expect((line ?? '').split('\n')[1]).toContain('⚠ t-x7k2 は 11-20 11:29Z から手を止めていますが、起こす待つ者が居ません。');
     expect(gone(w.tpm)).toBe(1);
   });
 
@@ -161,7 +161,7 @@ describe('送った後に、受け手の待つ者が切れていないかを見�
     deadMark(w.tpm, 'tpm', 11 * MIN);
     const [line] = await askTpm(w.se, { text: '案 A と B で迷う', waitingFor: '案' });
     const n = readIncidents(w.tpm).at(-1)?.n;
-    expect(line).toContain('⚠ TPM メンバーは手を止めていますが、');
+    expect(line).toContain('⚠ TPM メンバーは 11-20 11:49Z から手を止めていますが、起こす待つ者が居ません。');
     expect(readIncidents(w.tpm).at(-1)?.text).toMatch(/^TPM メンバーの待つ者が切れていた/);
     expect(line).toContain(`台帳に書きました（#${n}。TPM メンバーは起きないので、知らせは送っていない）。`);
     expect(w.posted('tpm').filter(m => m.text.startsWith('【incident】'))).toEqual([]);

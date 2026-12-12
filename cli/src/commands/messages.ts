@@ -262,7 +262,7 @@ async function waiterNotice(ctx: Context, box: Recipient, recipient: Party, head
     return `⚠ 待つ者を見られなかった（${reasonOf(e)}）`;
   }
   if (gone === undefined) return undefined;
-  const head = `⚠ ${whoOf(recipient)}は手を止めていますが、起こす待つ者が ${shortTime(gone.since)} から居ません。人が入力するまで届きません（送り直さない）。`;
+  const head = `⚠ ${whoOf(recipient)}は ${shortTime(gone.since)} から手を止めていますが、起こす待つ者が居ません。人が入力するまで届きません（送り直さない）。`;
   const hint = '問いや権限の画面で止まっていることもあります（Product Manager に、画面を見て、問いなら答える・空いていれば 1 行送る、と頼む）';
   let told: string;
   try {
@@ -286,7 +286,7 @@ async function noticeGone(ctx: Context, box: Recipient, recipient: Party, gone: 
   if (noticed?.pid === mark.pid && noticed.started === mark.started) return `知らせ済み（台帳 #${noticed.n}）。`;
   const fromTpm = selfParty(ctx.env).key === TPM_PARTY;
   const toTpmSelf = recipient.key === TPM_PARTY;
-  const text = `${whoOf(recipient)}の待つ者が切れていた（${shortTime(gone.since)} から。印の pid ${mark.pid}）。【${heading}】を送った時に命令が見つけた。人が入力するまで、メッセージは渡らない`;
+  const text = `${whoOf(recipient)}の待つ者が切れていた（${shortTime(gone.since)} から手を止めている。印の pid ${mark.pid}）。【${heading}】を送った時に命令が見つけた。人が入力するまで、メッセージは渡らない`;
   const incident = addIncident(ctx, { key: recipient.key, source: 'report', type: 'reliability', tags: [GONE_WAITER_TAG], text });
   ctx.state.write(noticedFile(box), { pid: mark.pid, started: mark.started, at: ctx.now().toISOString(), n: incident.n } satisfies NoticedMark);
   // castlist の仕事の表へは、台帳に書いたら必ず送る（reportIncident と同じ。中で呑む。t-569v review-8 の指摘 3）。
