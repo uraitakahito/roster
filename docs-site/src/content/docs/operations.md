@@ -304,7 +304,7 @@ cd </your/workspace>
 
 印と lock は、打った project の状態の folder に置く。castlist は機械に 1 つなので、castlist を使う project が機械に 2 つ以上になったら、印と lock を project の外へ移す（今は roster の 1 つだけ）。
 
-1. `roster castlist upgrade --dry-run`: 今の container（`castlist.box`）を読み、image を pull し、`/api/backup` の写し（`$HOME/castlist-backup-<時刻>.db`）を取り、写しで新しい版を試す（container `upgrade-try.box`・空いた口。終われば消す）。本物には触らない。移行が無ければ 0、あれば 20 で、増えた移行の番号（`0010` など）と承認の 1 行を出す。
+1. `roster castlist upgrade --dry-run`: 今の container（`castlist.box`）を読み、image を pull し、`/api/backup` の写し（`$HOME/castlist-backups/castlist-backup-<時刻>.db`。Product Manager が手で写しを取る時と同じ置き場で、folder が無ければ 700 で作る。中身はメンバーの作業の記録なので、file は作る時から本人だけが読める 600）を取り、写しで新しい版を試す（container `upgrade-try.box`・空いた口。終われば消す）。本物には触らない。移行が無ければ 0、あれば 20 で、増えた移行の番号（`0010` など）と承認の 1 行を出す。
 2. 移行がある時: 当てた後は前の版へ戻せない（戻すのは写しから）。DevOps Engineer メンバーが TPM メンバーに返し、TPM メンバーが確認のページで Product Manager に聞く。通ったら TPM メンバーが `roster infra approve castlist-migrate --minutes 60 --note "v<版> <番号>…"` を打つ（版と、増えた番号をみな、空白で区切って書く。命令が note を語に割って照らし、違えば 20 で止まる）。
 3. `roster castlist upgrade`（移行がある時は `--migrate`）: 写しと試しをもう 1 度してから、本物を止めて消して作り直す（`castlistRunArgs` の形。名・volume・口・image を旗で渡す道は無い）。止まるのは 1〜2 分で、その間はほかのメンバーの止まった命令が「版を上げています（見込み <時刻>）。待って打ち直してください」と出す（状態の folder の `castlist-upgrade.json` の印。命令の pid が生きている間だけ読み、済めば消す）。`/healthz` の版・行の数・移行の最大を写しと比べ、`castlist.box` の名が DNS に新しい IP を返すまで待つ（3 分まで）。打った container の命令は `infra.jsonl` に残り、four-keys に起こし直しとして送る。
 

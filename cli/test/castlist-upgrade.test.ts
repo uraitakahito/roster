@@ -2,12 +2,12 @@
 // sqlite3 は本物を使う（写しの読み・移行の数え）。偽の container の run が、写しの DB に移行の行を書く（新しい版が起きる時に移行を当てるのに当たる）。
 // HTTP は UpgradeDeps に偽物を入れる（test/fake-castlist.ts は Smithy の偽物で、/api/backup の raw の binary を返せないため）。
 import { execFileSync, spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { RESTORE_DOCS, readUpgradeMark, upgradeNotice, type UpgradeMark } from '../src/castlist.ts';
-import { castlistUpgrade, castlistUpgradeClear, noteCovers, TRY_CONTAINER, UPGRADE_EXIT, type UpgradeDeps, type UpgradeResult } from '../src/commands/castlist-upgrade.ts';
+import { BACKUP_DIR, castlistUpgrade, castlistUpgradeClear, noteCovers, TRY_CONTAINER, UPGRADE_EXIT, writeBackup, type UpgradeDeps, type UpgradeResult } from '../src/commands/castlist-upgrade.ts';
 import type { Context } from '../src/context.ts';
 import { backfill } from '../src/four-keys.ts';
 import { exec as realExec, type ExecResult } from '../src/exec.ts';
@@ -173,6 +173,41 @@ const touches = (acts: string[]): string[] => acts.filter(a => !a.includes(TRY_C
 
 const infraLines = (ctx: Context): Array<Record<string, unknown>> => ctx.state.lines<Record<string, unknown>>('infra.jsonl');
 
+const modeOf = (path: string): number => statSync(path).mode & 0o777;
+
+describe('writeBackup: 写しを本人だけが読める形で作る（t-9z75）', () => {
+  const home = () => realpathSync(mkdtempSync(join(tmpdir(), 'roster-backup-home-')));
+
+  test('folder が無ければ 700 で作り、file は 600 で作る', () => {
+    const h = home();
+    const path = writeBackup(h, 'castlist-backup-x.db', Buffer.from('db'));
+    expect(path).toBe(join(h, BACKUP_DIR, 'castlist-backup-x.db'));
+    expect(readFileSync(path, 'utf8')).toBe('db');
+    expect(modeOf(join(h, BACKUP_DIR))).toBe(0o700);
+    expect(modeOf(path)).toBe(0o600);
+  });
+
+  test('在る folder の mode は変えず、その中に 600 で作る', () => {
+    const h = home();
+    mkdirSync(join(h, BACKUP_DIR));
+    chmodSync(join(h, BACKUP_DIR), 0o755);
+    const path = writeBackup(h, 'castlist-backup-y.db', Buffer.from('db'));
+    expect(modeOf(join(h, BACKUP_DIR))).toBe(0o755);
+    expect(modeOf(path)).toBe(0o600);
+  });
+
+  test('同じ名の file が在れば作り直し、前の file の mode（644）を受け継がない', () => {
+    const h = home();
+    mkdirSync(join(h, BACKUP_DIR));
+    const path = join(h, BACKUP_DIR, 'castlist-backup-z.db');
+    writeFileSync(path, 'old', { mode: 0o644 });
+    expect(modeOf(path)).toBe(0o644);
+    expect(writeBackup(h, 'castlist-backup-z.db', Buffer.from('new'))).toBe(path);
+    expect(readFileSync(path, 'utf8')).toBe('new');
+    expect(modeOf(path)).toBe(0o600);
+  });
+});
+
 describe.skipIf(noSqlite)('roster castlist upgrade: 移行の無い版上げ', () => {
   test('--dry-run は写しで試すまでで止め、castlist.box に触らずに 0', async () => {
     const { ctx, deps, acts, home } = rig();
@@ -183,7 +218,11 @@ describe.skipIf(noSqlite)('roster castlist upgrade: 移行の無い版上げ', (
     expect(touches(acts())).toEqual([]);
     expect(acts()).toContain(`stop ${TRY_CONTAINER}`);
     expect(acts().at(-1)).toBe(`rm ${TRY_CONTAINER}`);
-    expect(readdirSync(home).filter(f => f.startsWith('castlist-backup-'))).toHaveLength(1);
+    expect(readdirSync(join(home, BACKUP_DIR)).filter(f => f.startsWith('castlist-backup-'))).toHaveLength(1);
+    // 写しは置き場の folder（700）に、本人だけが読める 600 で作る（t-9z75）。home の直下には作らない。
+    expect(modeOf(join(home, BACKUP_DIR))).toBe(0o700);
+    expect(modeOf(join(home, BACKUP_DIR, 'castlist-backup-20261120T120000Z.db'))).toBe(0o600);
+    expect(readdirSync(home).filter(f => f.startsWith('castlist-backup-'))).toEqual([]);
     expect(readUpgradeMark(ctx)).toBeUndefined();
   });
 
@@ -216,7 +255,7 @@ describe.skipIf(noSqlite)('roster castlist upgrade: 移行の無い版上げ', (
     expect(seen.notice).toContain('DevOps Engineer メンバーが castlist の版を上げています（v4.1.0 → v5.1.0。見込み 2026-11-20T12:10:00.000Z）');
     expect(readUpgradeMark(ctx)).toBeUndefined();
     // 確かめの写し（-after.db）は消し、前の写しだけが残る。
-    expect(readdirSync(home).filter(f => f.startsWith('castlist-backup-'))).toEqual([expect.stringMatching(/^castlist-backup-20261120T120000Z\.db$/)]);
+    expect(readdirSync(join(home, BACKUP_DIR)).filter(f => f.startsWith('castlist-backup-'))).toEqual([expect.stringMatching(/^castlist-backup-20261120T120000Z\.db$/)]);
   });
 
   test('infra.jsonl に書いた行を、four-keys の backfill が新しい版の起こし直し 1 件として読む', async () => {
