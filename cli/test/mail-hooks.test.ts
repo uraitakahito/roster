@@ -594,6 +594,23 @@ describe('待ち直す（hook の timeout の前に。t-569v）', () => {
     expect(w.se.state.read(rewaitCountFile('t-x7k2'))).toBeUndefined();
   });
 
+  test('待ち直しの字で起きた時の人の入力の hook は、数えを消さない（Claude Code は、待つ者が起こした字でもこの hook を動かす）', async () => {
+    const w = await armed();
+    // Claude Code が hook に渡す字（待つ者の stderr を包んだ物。t-569v の merge の後に、手元で見た形）。
+    const woken = JSON.stringify({ prompt: `<task-notification>\n<summary>Stop hook feedback</summary>\n</task-notification>\n<system-reminder>\nStop hook blocking error from command "Stop": ${REWAIT_TEXT}\n</system-reminder>` });
+    for (let i = 0; i < REWAIT_MAX; i++) {
+      expect((await mailRewait(w.hook(), '{}', 900, since)).code).toBe(WAIT_STEP.woke);
+      await mailPrompt(w.hook(), woken);
+      // 次の待つ者（sh が印を書き直す）。
+      w.se.state.write(waiterFile('t-x7k2'), { pid: 900, started: 'started-900' });
+    }
+    expect(await mailRewait(w.hook(), '{}', 900, since)).toEqual({ code: WAIT_STEP.armed });
+    expect(rewaits(w).map(l => `${l.how} ${l.n}`)).toEqual(['rewait 1', 'rewait 2', 'rewait 3', 'stop 3']);
+    // 人の入力（待ち直しの字でない）なら、数え直す。
+    await mailPrompt(w.hook(), JSON.stringify({ prompt: '続けて' }));
+    expect(w.se.state.read(rewaitCountFile('t-x7k2'))).toBeUndefined();
+  });
+
   test('段: 印が自分でない・配りの口が応えない時は、見る段と同じに返す（待ち直さない）', async () => {
     const w = await armed();
     expect(await mailRewait(w.hook(), '{}', 901, since)).toEqual({ code: WAIT_STEP.quit });
