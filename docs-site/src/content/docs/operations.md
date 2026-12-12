@@ -234,7 +234,8 @@ cd </your/workspace>                       # TPM メンバーを起こす projec
 ```
 
 - **前に要る物**（この命令は作らない）: Apple Container を入れる（installer。管理者のパスワードを聞かれる）・Node と pnpm と roster の `pnpm install`（[はじめる](/getting-started/)）・project の folder と、そこに置く repo（roster・castlist・artifact-shelf・pagetray・callboard）を clone する。
-- **段**: 0 Apple Container が在るか → 1 `container system start`（止まっていれば。初めては kernel を入れるか端末で聞かれることがある）→ 2 `sudo container system dns create box`（無ければ）→ 3 castlist → 4 NATS → 5 artifact-shelf（ページの置き場）→ 6 pagetray（メッセージの記録）→ 7 callboard → 8 設定が宣言した container（下の「設定が宣言した container」）→ 9 確かめ（castlist・artifact-shelf・pagetray の `/healthz`、callboard の入口が castlist・artifact-shelf・pagetray の 3 つを「つながっています」と出すか、段 8 の環境の `healthz` と container の様子）。後の段は前の段に依るので、ある段が落ちたら、後の段はしない（段 7 までのどれかが「止まる」時は、段 8 も見ない）。
+- **--check の出し方**: 作る・起こす物があれば、先頭に写して打つ 1 行（`roster setup`）を出し、段は名と状態だけを並べる（個々の命令は出さない。`--check` の無い `roster setup` が、`[y/N]` の前に「y で打つ: …」の行で見せる。t-8xwt）。
+- **段**: 0 Apple Container が在るか → 1 `container system start`（止まっていれば。初めては kernel を入れるか端末で聞かれることがある）→ 2 `sudo container system dns create box`（無ければ）→ 3 castlist → 4 NATS → 5 artifact-shelf（ページの置き場）→ 6 pagetray（メッセージの記録）→ 7 callboard → 8 設定が宣言した container（下の「設定が宣言した container」）→ 9 確かめ（castlist・artifact-shelf・pagetray の `/healthz`、callboard の入口が castlist・artifact-shelf・pagetray の 3 つを「つながっています」と出すか、段 8 の環境の `healthz` と container の様子）。後の段は前の段に依るので、ある段が落ちたら、後の段はしない（段 7 までのどれかが「止まる」時は、段 8 も見ない）。container system が止まっている間は 2〜8 を見られないので、1 度目の y で container system を起こしてから 2〜8 を見て、起こすだけ（`container start`）なら聞き直さずに続けて起こす。作る物・管理者のパスワードの要る物・「止めた」の注の物・「止まる」が見つかった時だけ、もう 1 度聞く（t-8xwt）。
 - **管理者の権限**: `sudo` で打つのは、段 2 の固定の 1 行だけ（box が無い時だけ）。shell を通さず、端末をそのまま渡して打つので、パスワードは sudo が聞く（roster は読まない・渡さない）。
 - **作るだけ**: 止める・消す・作り直す・版を上げることはしない。在る物は飛ばす。前の名の container（`castlist`）も「在る」と読む。前の名 `pagetray` の container は、ページも持っていた 2.x の物なので、段 6 の「在る」と読まない（AI-59）。止まっている物は「止まっている（起こす）」と分けて出す（NATS・artifact-shelf・pagetray・callboard は、この project の状態の folder の `infra.jsonl` で、その container を名指した最後の起こす・止める手（読むだけの `logs`・`inspect` などは見ない）が止める手（`container stop`・`kill`）なら、止めた時刻とメンバーを注に添える。DevOps Engineer メンバーが手入れで止めたかもしれないため。記録の無い止まり・後で起こした物には注を付けない。読むのはこの project の記録だけなので、ほかの project のメンバーが止めた物には注が付かない。t-5x4n。[y/N] の既定は N）。版が版の file と違う物は、行に「版が違う」と出し、一覧の後に「版を上げる手順」を上げる順に出す（打つ人・公開の docs の頁・写し・pull・作り直す 1 行・名が引けるまでの待ち・確かめ・戻し方。作り直す 1 行の `-e` は今の container から写す。castlist 3.0.0 を越える時は、読む側（callboard・hexascope）を先に上げることと、戻せない移行 0004 も添える。t-q6sq）。この命令は上げない（上げるのは DevOps Engineer メンバー。castlist は `roster castlist upgrade` で、その命令が断る時だけ Product Manager の手。手順は、castlist の docs の「[版を上げる](https://uraitakahito.github.io/castlist/run.html)」と、この頁のそれぞれの節）。
 - **image** は、版の file（`.castlist-version` など）の版と digest を並べた参照（`<image>:<tag>@sha256:…`）で起こす。digest が合わなければ、取りに行って落ちる。
@@ -262,15 +263,16 @@ castlist などの 5 つのほかに、project の設定が集めた `infra` の
 
 ### 止まった時（PC の再起動の後など）
 
-castlist・NATS・artifact-shelf・pagetray・callboard と、設定が宣言した画面（hexascope・authzdesk・four-keys。[段 8](#設定が宣言した-container段-8)）が止まった時も、同じ `roster setup` を 1 度打てば、止まっている物をまとめて起こす（Apple Container には起き直しの決まりが無く、PC を起こし直すと container は止まったまま）。`--check` の一覧の「setup が打つ: …」の行は、1 つずつ写して打たなくてよい。
+castlist・NATS・artifact-shelf・pagetray・callboard と、設定が宣言した画面（hexascope・authzdesk・four-keys。[段 8](#設定が宣言した-container段-8)）が止まった時も、同じ `roster setup` を 1 度打てば、止まっている物をまとめて起こす（Apple Container には起き直しの決まりが無く、PC を起こし直すと container は止まったまま）。止まっている物を 1 つずつ写して打たなくてよい。
 
 ```sh
 cd </your/workspace>
-</foo/bar/roster>/cli/bin/roster setup --check   # 止まっている物を見る（終わりに、打つ 1 行が出る）
-</foo/bar/roster>/cli/bin/roster setup           # 一覧を見せ、[y/N] の y 1 つで、止まっている物を順に起こす
+</foo/bar/roster>/cli/bin/roster setup --check   # 止まっている物を見る（先頭に、写して打つ 1 行が出る）
+</foo/bar/roster>/cli/bin/roster setup           # 一覧を見せ、[y/N] の y 1 つで、止まっている物を順に起こす（container system も止まっていれば、起こしてから続けて起こす）
 ```
 
 - 行に「注: <月-日 時:分> に DevOps Engineer メンバーが止めた」が付いた物は、手入れの途中かもしれない。y は、注の付いた物も含めて止まっている物をみな起こす（選んで残す道は無い）。注があれば、TPM メンバーに聞いてから打つ。
+- 起こすだけの時は、y 1 つで済む。container system を起こした後に、作る物・管理者のパスワードの要る物・「止めた」の注の物・「止まる」が見つかった時だけ、もう 1 度 `[y/N]` を聞く。
 - 一覧の後に「版を上げる手順」が出ていても、`roster setup` は版を上げない（手順の「打つ人」が打つ）。
 - castlist が止まっていると、メンバーは名乗れず、guard が castlist に送る物（初めての登録・model と effort の変わり）のある shell の命令を止める（登録済みの session は止まらない）。先に起こす。
 

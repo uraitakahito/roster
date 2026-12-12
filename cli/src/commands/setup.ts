@@ -5,13 +5,13 @@
 //   #1 打てるのは Product Manager の端末だけ（Claude Code の中・メンバー・端末でない時は、ここで断る。guard も止める: guard.ts の setupCall）。
 //   #2 sudo は `sudo container system dns create box` の固定の 1 行だけ。box が無い時だけ、shell を通さず端末をそのまま渡して打つ（パスワードは sudo が聞く）。
 //   #3 作る・起こすだけ。止める・消す・作り直す・版を上げるはしない。前の名の container も「在る」と読む。
-//   #4 先に一覧を見せ、[y/N]（既定は N）で聞く。
+//   #4 先に一覧を見せ、[y/N]（既定は N）で聞く。container system を起こした後は、起こすだけ（container start）なら聞き直さない（t-8xwt）。
 //   #5 image は版の file の版と digest で名指す（images.ts）。
 //   #6 NATS・artifact-shelf・pagetray・callboard を作る手と、設定が宣言した container（infra.<環境>.start。段 8。t-cqm7）を起こす手は、
 //      手続き（roster infra run）の外の道。打った 1 行を infra.jsonl に、via: setup を付けて残す。
 // 段 8 は、project の設定が集めた infra の宣言のうち start を持つ環境（hexascope・authzdesk・four-keys など）を、止まっていれば起こすだけ（作らない・版を上げない）。
 //   起こすのは、guard の守りの内の名だけ（touched で見る）で、段 3〜7 と前の環境の名は除く。version を宣言した環境は、repo の release の tag と比べた注だけを出す。
-// --check は見るだけ（読むだけの命令しか打たない）。メンバーからも打てる。
+// --check は見るだけ（読むだけの命令しか打たない）。メンバーからも打てる。打つ 1 行（roster setup）を先頭に出し、段は名と状態だけを並べる（個々の命令は、roster setup が y の前に見せる。t-8xwt）。
 import { spawnSync } from 'node:child_process';
 import { existsSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
@@ -119,8 +119,11 @@ export const DNS_CREATE: readonly string[] = ['sudo', 'container', 'system', 'dn
 const SHELF_PORTS = ['8801', '8800'];
 const PAGETRAY_PORT = '8806';
 const CALLBOARD_PORT = '8803';
-/** 一覧の「打つ」の頭。打つのは、この命令（--check の後に打つ roster setup）で、Product Manager が 1 つずつ写して打つ物ではない（t-5x4n）。 */
-const ACTION_HEAD = 'setup が打つ';
+/** --check の無い一覧の「打つ」の頭。y で、この命令が打つ物で、Product Manager が 1 つずつ写して打つ物ではない（t-5x4n・t-8xwt）。 */
+const ACTION_HEAD = 'y で打つ';
+
+/** 起こすだけの手か（container start・container system start）。作る手・sudo の手でない（container system を起こした後に聞き直すかを決める。t-8xwt）。 */
+const startsOnly = (a: Action): boolean => a.argv[0] === 'container' && (a.argv[1] === 'start' || (a.argv[1] === 'system' && a.argv[2] === 'start'));
 
 /** infra.jsonl の 1 行のうち、止めた手を見分けるのに読む所（infra run と setup が書く。command は前の版で字のこともある）。 */
 interface InfraRecord {
@@ -457,7 +460,8 @@ function declaredRow(ctx: Context, d: Omit<Declared, 'absent'>): { row: Row, dec
     row.state = '在る（動いている）';
     return { row, declared: { ...d, absent: false } };
   }
-  row.state = '止まっている（起こす）';
+  // 名がいくつもある環境は、起こす名を状態に添える（--check は打つ行を出さないので、何が止まっているかをここで見せる。t-8xwt）。
+  row.state = d.names.length > 1 ? `止まっている（起こす: ${stopped.join('・')}）` : '止まっている（起こす）';
   for (const name of stopped) {
     row.actions.push({ argv: ['container', 'start', name], env: d.env });
     const stoppedBy = stoppedNote(ctx, name);
@@ -547,15 +551,19 @@ function survey(ctx: Context, url: string): { rows: Row[], deferred: boolean, le
   return { rows, deferred: false, legacy: [...legacy.values()], steps: lines, declared };
 }
 
-function render(rows: Row[], deferred: boolean, steps: string[] = []): string[] {
+/** container system を起こした後に見つかると、もう 1 度聞く物（作る手・sudo の手・止めた注の物・「止まる」。起こすだけなら聞き直さない。t-8xwt）。 */
+const ASK_AGAIN = '作る物・管理者のパスワードの要る物・「止めた」の注の物・「止まる」';
+
+/** 一覧。--check（check）は打つ行を出さない（打つのは先頭の roster setup の 1 行。t-8xwt）。 */
+function render(rows: Row[], deferred: boolean, steps: string[], check: boolean): string[] {
   const out: string[] = [];
   for (const r of rows) {
     out.push(`${r.title}: ${r.state}`);
-    for (const a of r.actions) out.push(`    ${ACTION_HEAD}: ${a.argv.map(shellQuote).join(' ')}`);
+    if (!check) for (const a of r.actions) out.push(`    ${ACTION_HEAD}: ${a.argv.map(shellQuote).join(' ')}`);
     for (const n of r.notes) out.push(`    注: ${n}`);
     if (r.blocked !== undefined) out.push(`    止まる: ${r.blocked}`);
   }
-  if (deferred) out.push('2〜8 は、container system を起こしてから見る（起こした後に、もう 1 度一覧を出して聞く）');
+  if (deferred) out.push(`2〜8: container system が止まっている間は見られない。${check ? '上の 1 行が' : 'y なら'}、container system を起こしてから見て、止まっている物を続けて起こす（${ASK_AGAIN}が見つかった時だけ、もう 1 度聞く）`);
   out.push(...steps);
   return out;
 }
@@ -652,16 +660,18 @@ function requireProject(ctx: Context): string {
 }
 
 /**
- * --check の終わりの文（t-5x4n）: 上の「setup が打つ」は、roster setup を 1 度打てば [y/N] 1 つで順に打つ。打つ 1 行は、そのまま写せる形で 1 行に置く。
+ * --check の先頭の文（t-5x4n・t-8xwt）: 打つのは roster setup の 1 行だけ。そのまま写せる形で 1 行に置き、一覧（名と状態）より前に出す。
+ * [y/N] を 1 度で済むと言えるのは、container system が動いている時だけ（止まっていれば、起こした後に ASK_AGAIN の物が見つかると、もう 1 度聞く）。
  */
-function setupHint(ctx: Pick<Context, 'root' | 'project'>, seen: { held: boolean, upgrades: boolean }): string[] {
+function setupHint(ctx: Pick<Context, 'root' | 'project'>, seen: { creates: boolean, deferred: boolean, held: boolean, upgrades: boolean }): string[] {
   return [
-    `作る・起こす物があります。上の「${ACTION_HEAD}」の行は 1 つずつ打たなくてよい: Product Manager がこの folder（${ctx.project}）で次の 1 行を 1 度打てば、[y/N] 1 つで順に打ちます`,
+    `${seen.creates ? '作る・起こす' : '起こす'}物があります。この folder（${ctx.project}）で次の 1 行を写して打ってください。一覧を見せて [y/N] を${seen.deferred ? '' : ' 1 度'}聞き、y で順に${seen.creates ? '作り・起こします' : '起こします'}（下の物を 1 つずつ打たなくてよい）:`,
     `    ${shellQuote(join(ctx.root, 'cli', 'bin', 'roster'))} setup`,
     // y は注の付いた物も一緒に起こす（選んで残す道は無い。review-1 の指摘 2）。
     ...(seen.held ? ['「注: … が止めた」の付いた物も、y で一緒に起こします。先に TPM メンバーに聞いてから打ってください'] : []),
     // setup は版を上げない（review-1 の指摘 1）。
-    ...(seen.upgrades ? ['上の「版を上げる手順」は、この 1 行では打ちません（手順の「打つ人」が打つ）'] : []),
+    ...(seen.upgrades ? ['下の「版を上げる手順」は、この 1 行では打ちません（手順の「打つ人」が打つ）'] : []),
+    '',
   ];
 }
 
@@ -680,20 +690,34 @@ function requirePmTerminal(ctx: Context, deps: SetupDeps): void {
 export async function setup(ctx: Context, options: { check: boolean }, deps: SetupDeps = realDeps): Promise<{ lines: string[], status: number }> {
   const url = requireProject(ctx);
   if (!options.check) requirePmTerminal(ctx, deps);
+  /** container system を起こす時の y で、続けて起こすだけの手も許された（t-8xwt）。 */
+  let startsAllowed = false;
   for (let round = 0; round < 2; round++) {
     const { rows, deferred, legacy = [], steps = [], declared = [] } = survey(ctx, url);
-    ctx.print(render(rows, deferred, steps));
     const blocked = rows.find(r => r.blocked !== undefined);
     const todo = rows.flatMap(r => r.actions);
+    const held = rows.some(r => r.held === true);
+    if (options.check && blocked === undefined && todo.length > 0) {
+      ctx.print([...setupHint(ctx, { creates: !todo.every(startsOnly), deferred, held, upgrades: steps.length > 0 }), ...render(rows, deferred, steps, true)]);
+      return { lines: absentNote(rows), status: 10 };
+    }
+    ctx.print(render(rows, deferred, steps, options.check));
     if (todo.length === 0 && blocked === undefined) {
       const v = await verify(ctx, deps, url, legacy, declared);
       return { lines: [...v.lines, v.ok ? 'みな在ります。何も打っていません' : '確かめが通りません（何も打っていません）', ...absentNote(rows)], status: v.ok ? 0 : 1 };
     }
-    if (options.check) return { lines: blocked !== undefined ? ['止まる所があります（上の「止まる」）'] : [...setupHint(ctx, { held: rows.some(r => r.held === true), upgrades: steps.length > 0 }), ...absentNote(rows)], status: blocked !== undefined ? 1 : 10 };
+    if (options.check) return { lines: ['止まる所があります（上の「止まる」）'], status: 1 };
     if (blocked !== undefined && todo.length === 0) return { lines: ['何も打っていません。上の「止まる」を直してから、もう 1 度 roster setup を打ってください'], status: 1 };
-    const held = rows.some(r => r.held === true) ? '（「注: … が止めた」の付いた物も起こす）' : '';
-    const answer = await deps.ask(`上の「${ACTION_HEAD}」を順に打ちますか${blocked !== undefined ? '（「止まる」の行より前まで）' : ''}${held} [y/N] `);
-    if (!/^y(es)?$/i.test(answer.trim())) return { lines: ['何も打っていません'], status: 1 };
+    if (startsAllowed && blocked === undefined && !held && todo.every(startsOnly)) ctx.print(['起こすだけなので、聞き直さずに続けます']);
+    else {
+      if (startsAllowed) ctx.print([`${ASK_AGAIN}のどれかが見つかったので、もう 1 度聞きます`]);
+      const question = deferred
+        ? `上の「${ACTION_HEAD}」を打ち、続けて 2〜8 の止まっている物も起こしますか（${ASK_AGAIN}が見つかった時だけ、もう 1 度聞きます） [y/N] `
+        : `上の「${ACTION_HEAD}」を順に打ちますか${blocked !== undefined ? '（「止まる」の行より前まで）' : ''}${held ? '（「注: … が止めた」の付いた物も起こす）' : ''} [y/N] `;
+      const answer = await deps.ask(question);
+      if (!/^y(es)?$/i.test(answer.trim())) return { lines: ['何も打っていません'], status: 1 };
+    }
+    startsAllowed = deferred;
     for (const a of todo) {
       ctx.print([`$ ${a.argv.map(shellQuote).join(' ')}`]);
       const [cmd = '', ...args] = a.argv;
@@ -732,7 +756,7 @@ export async function setup(ctx: Context, options: { check: boolean }, deps: Set
       const v = await verify(ctx, deps, url, legacy, declared);
       return { lines: [...v.lines, v.ok ? '準備ができました。TPM メンバーを起こせます（roster start）' : '確かめが通りません。上の「通らない」を見てください', ...absentNote(rows)], status: v.ok ? 0 : 1 };
     }
-    // container system を起こした: 2〜8 を見て、もう 1 度聞く。
+    // container system を起こした: 2〜8 を見て、起こすだけなら続けて打つ（ほかは、もう 1 度聞く）。
   }
   return { lines: ['container system を起こしても、一覧が進みません。container system status を見てください'], status: 1 };
 }
