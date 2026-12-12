@@ -37,7 +37,7 @@ export interface AddReviewMarksInput {
  * セッションを指す時の短い形。
  * @public
  */
-export interface ActorSummary {
+export interface SessionSummary {
     /**
      * セッションの id（castlist が出す UUID v7 の字。小文字の 16 進）。
      * @public
@@ -73,13 +73,6 @@ export interface Sender {
      */
     ref: string | undefined;
     /**
-     * 古い名（`session` と同じ中身。2.0.0 で消す）。
-     *
-     * @deprecated (since 1.1.0) session を使う
-     * @public
-     */
-    actor?: ActorSummary | undefined;
-    /**
      * castlist が答えた時刻（答えの `asOf`）。`session` と一緒にだけある。
      * @public
      */
@@ -88,7 +81,7 @@ export interface Sender {
      * castlist が答えたセッション。castlist の無い artifact-shelf が置いた物には無い。
      * @public
      */
-    session?: ActorSummary | undefined;
+    session?: SessionSummary | undefined;
 }
 /**
  * ページの記録の欄（本文は入らない）。
@@ -232,14 +225,14 @@ export interface CreateFileInput {
      */
     createdAt?: Date | undefined;
     /**
-     * 古い名（`sessionIssuer` と同じ。2.0.0 で断る）。新しい名と両方あって値が違えば 400。
+     * 古い名（今の `sessionIssuer`）。2.0.0 から、あれば 400 で断る（断るために形だけ残す）。
      *
      * @deprecated (since 1.1.0) sessionIssuer を使う
      * @public
      */
     actorIssuer?: string | undefined;
     /**
-     * 古い名（`sessionRef` と同じ。2.0.0 で断る）。新しい名と両方あって値が違えば 400。
+     * 古い名（今の `sessionRef`）。2.0.0 から、あれば 400 で断る（断るために形だけ残す）。
      *
      * @deprecated (since 1.1.0) sessionRef を使う
      * @public
@@ -387,14 +380,14 @@ export interface CreatePageInput {
      */
     createdAt?: Date | undefined;
     /**
-     * 古い名（`sessionIssuer` と同じ。2.0.0 で断る）。新しい名と両方あって値が違えば 400。
+     * 古い名（今の `sessionIssuer`）。2.0.0 から、あれば 400 で断る（断るために形だけ残す）。
      *
      * @deprecated (since 1.1.0) sessionIssuer を使う
      * @public
      */
     actorIssuer?: string | undefined;
     /**
-     * 古い名（`sessionRef` と同じ。2.0.0 で断る）。新しい名と両方あって値が違えば 400。
+     * 古い名（今の `sessionRef`）。2.0.0 から、あれば 400 で断る（断るために形だけ残す）。
      *
      * @deprecated (since 1.1.0) sessionRef を使う
      * @public
@@ -613,7 +606,7 @@ export interface GetHealthOutput {
      */
     version: string | undefined;
     /**
-     * 起きてから、送り手の古い名（`actorIssuer`・`actorRef`・絞りの `actor`）で来た要求の数。
+     * 起きてから、送り手の古い名（`actorIssuer`・`actorRef`）で来て、断った要求の数（2.0.0 から断る。1.x では、絞りの `actor` も含めて受けた数）。
      * @public
      */
     legacySenderQueries: number | undefined;
@@ -726,13 +719,6 @@ export interface ListFilesInput {
      */
     q?: string | undefined;
     /**
-     * 古い名（`session` と同じ。2.0.0 で消す）。`session` と両方あって値が違えば 400。
-     *
-     * @deprecated (since 1.1.0) session を使う
-     * @public
-     */
-    actor?: string | undefined;
-    /**
      * `-createdAt`（新しい順。既定）か `createdAt`（古い順）。同じ時刻は置いた順。
      * @public
      */
@@ -752,6 +738,13 @@ export interface ListFilesInput {
      * @public
      */
     session?: string | undefined;
+    /**
+     * 古い名（今の `session`）。2.0.0 から、あれば 400 で断る（断るために形だけ残す）。
+     *
+     * @deprecated (since 1.1.0) session を使う
+     * @public
+     */
+    actor?: string | undefined;
 }
 /**
  * 一覧の file の記録（中身と url は入らない）。
@@ -885,13 +878,6 @@ export interface ListPagesInput {
      */
     verdict?: string | undefined;
     /**
-     * 古い名（`session` と同じ。2.0.0 で消す）。`session` と両方あって値が違えば 400。
-     *
-     * @deprecated (since 1.1.0) session を使う
-     * @public
-     */
-    actor?: string | undefined;
-    /**
      * `-createdAt`（新しい順。既定）か `createdAt`（古い順）。同じ時刻は置いた順（新しい順なら後に置いた物が先）。
      * @public
      */
@@ -911,6 +897,13 @@ export interface ListPagesInput {
      * @public
      */
     session?: string | undefined;
+    /**
+     * 古い名（今の `session`）。2.0.0 から、あれば 400 で断る（断るために形だけ残す）。
+     *
+     * @deprecated (since 1.1.0) session を使う
+     * @public
+     */
+    actor?: string | undefined;
 }
 /**
  * 一覧のページの記録（本文と url は入らない）。

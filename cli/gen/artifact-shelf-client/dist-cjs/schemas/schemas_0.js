@@ -1,11 +1,10 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.GetPageFacets$ = exports.GetHealth$ = exports.GetFileRules$ = exports.DeletePages$ = exports.DeleteFiles$ = exports.CreatePage$ = exports.CreateFile$ = exports.AddReviewMarks$ = exports.ValidationExceptionField$ = exports.ActorSummary$ = exports.SetReplyStateOutput$ = exports.SetReplyStateInput$ = exports.Sender$ = exports.ReviewOf$ = exports.Page$ = exports.ListReviewsOutput$ = exports.ListReviewsInput$ = exports.ListPagesOutput$ = exports.ListPagesInput$ = exports.ListFilesOutput$ = exports.ListFilesInput$ = exports.GetPageFacetsOutput$ = exports.GetPageFacetsInput$ = exports.GetHealthOutput$ = exports.GetHealthInput$ = exports.GetFileRulesOutput$ = exports.GetFileRulesInput$ = exports.FileType$ = exports.File$ = exports.FacetCount$ = exports.DeletePagesOutput$ = exports.DeletePagesInput$ = exports.DeleteFilesOutput$ = exports.DeleteFilesInput$ = exports.CreatePageOutput$ = exports.CreatePageInput$ = exports.CreateFileOutput$ = exports.CreateFileInput$ = exports.AddReviewMarksOutput$ = exports.AddReviewMarksInput$ = exports.errorTypeRegistries = exports.ValidationException$ = exports.Unavailable$ = exports.PayloadTooLarge$ = exports.NotFound$ = exports.InternalError$ = exports.Forbidden$ = exports.Conflict$ = exports.UnsupportedMediaType$ = exports.ArtifactShelfServiceException$ = void 0;
+exports.GetPageFacets$ = exports.GetHealth$ = exports.GetFileRules$ = exports.DeletePages$ = exports.DeleteFiles$ = exports.CreatePage$ = exports.CreateFile$ = exports.AddReviewMarks$ = exports.ValidationExceptionField$ = exports.SessionSummary$ = exports.SetReplyStateOutput$ = exports.SetReplyStateInput$ = exports.Sender$ = exports.ReviewOf$ = exports.Page$ = exports.ListReviewsOutput$ = exports.ListReviewsInput$ = exports.ListPagesOutput$ = exports.ListPagesInput$ = exports.ListFilesOutput$ = exports.ListFilesInput$ = exports.GetPageFacetsOutput$ = exports.GetPageFacetsInput$ = exports.GetHealthOutput$ = exports.GetHealthInput$ = exports.GetFileRulesOutput$ = exports.GetFileRulesInput$ = exports.FileType$ = exports.File$ = exports.FacetCount$ = exports.DeletePagesOutput$ = exports.DeletePagesInput$ = exports.DeleteFilesOutput$ = exports.DeleteFilesInput$ = exports.CreatePageOutput$ = exports.CreatePageInput$ = exports.CreateFileOutput$ = exports.CreateFileInput$ = exports.AddReviewMarksOutput$ = exports.AddReviewMarksInput$ = exports.errorTypeRegistries = exports.ValidationException$ = exports.Unavailable$ = exports.PayloadTooLarge$ = exports.NotFound$ = exports.InternalError$ = exports.Forbidden$ = exports.Conflict$ = exports.UnsupportedMediaType$ = exports.ArtifactShelfServiceException$ = void 0;
 exports.SetReplyState$ = exports.ListReviews$ = exports.ListPages$ = exports.ListFiles$ = void 0;
 const _ARM = "AddReviewMarks";
 const _ARMI = "AddReviewMarksInput";
 const _ARMO = "AddReviewMarksOutput";
-const _AS = "ActorSummary";
 const _C = "Conflict";
 const _CF = "CreateFile";
 const _CFI = "CreateFileInput";
@@ -58,6 +57,7 @@ const _S = "Sender";
 const _SRS = "SetReplyState";
 const _SRSI = "SetReplyStateInput";
 const _SRSO = "SetReplyStateOutput";
+const _SS = "SessionSummary";
 const _U = "Unavailable";
 const _UMT = "UnsupportedMediaType";
 const _VE = "ValidationException";
@@ -311,8 +311,8 @@ exports.GetPageFacetsOutput$ = [3, n0, _GPFO,
 ];
 exports.ListFilesInput$ = [3, n0, _LFI,
     0,
-    [_p, _k, _r, _w, _q, _ac, _so, _mR, _nT, _ses],
-    [[0, { [_hQ]: _p }], [0, { [_hQ]: _k }], [0, { [_hQ]: _r }], [0, { [_hQ]: _w }], [0, { [_hQ]: _q }], [0, { [_hQ]: _ac }], [0, { [_hQ]: _so }], [1, { [_hQ]: _mR }], [0, { [_hQ]: _nT }], [0, { [_hQ]: _ses }]]
+    [_p, _k, _r, _w, _q, _so, _mR, _nT, _ses, _ac],
+    [[0, { [_hQ]: _p }], [0, { [_hQ]: _k }], [0, { [_hQ]: _r }], [0, { [_hQ]: _w }], [0, { [_hQ]: _q }], [0, { [_hQ]: _so }], [1, { [_hQ]: _mR }], [0, { [_hQ]: _nT }], [0, { [_hQ]: _ses }], [0, { [_hQ]: _ac }]]
 ];
 exports.ListFilesOutput$ = [3, n0, _LFO,
     0,
@@ -321,8 +321,8 @@ exports.ListFilesOutput$ = [3, n0, _LFO,
 ];
 exports.ListPagesInput$ = [3, n0, _LPI,
     0,
-    [_p, _k, _ki, _r, _w, _q, _rep, _o, _v, _ac, _so, _mR, _nT, _ses],
-    [[0, { [_hQ]: _p }], [0, { [_hQ]: _k }], [0, { [_hQ]: _ki }], [0, { [_hQ]: _r }], [0, { [_hQ]: _w }], [0, { [_hQ]: _q }], [0, { [_hQ]: _rep }], [0, { [_hQ]: _o }], [0, { [_hQ]: _v }], [0, { [_hQ]: _ac }], [0, { [_hQ]: _so }], [1, { [_hQ]: _mR }], [0, { [_hQ]: _nT }], [0, { [_hQ]: _ses }]]
+    [_p, _k, _ki, _r, _w, _q, _rep, _o, _v, _so, _mR, _nT, _ses, _ac],
+    [[0, { [_hQ]: _p }], [0, { [_hQ]: _k }], [0, { [_hQ]: _ki }], [0, { [_hQ]: _r }], [0, { [_hQ]: _w }], [0, { [_hQ]: _q }], [0, { [_hQ]: _rep }], [0, { [_hQ]: _o }], [0, { [_hQ]: _v }], [0, { [_hQ]: _so }], [1, { [_hQ]: _mR }], [0, { [_hQ]: _nT }], [0, { [_hQ]: _ses }], [0, { [_hQ]: _ac }]]
 ];
 exports.ListPagesOutput$ = [3, n0, _LPO,
     0,
@@ -351,8 +351,8 @@ exports.ReviewOf$ = [3, n0, _RO,
 ];
 exports.Sender$ = [3, n0, _S,
     0,
-    [_i, _ref, _ac, _rA, _ses],
-    [0, 0, () => exports.ActorSummary$, 5, () => exports.ActorSummary$], 2
+    [_i, _ref, _rA, _ses],
+    [0, 0, 5, () => exports.SessionSummary$], 2
 ];
 exports.SetReplyStateInput$ = [3, n0, _SRSI,
     0,
@@ -364,7 +364,7 @@ exports.SetReplyStateOutput$ = [3, n0, _SRSO,
     [_p, _k, _ki, _n, _ti, _r, _w, _cA, _si, _pa, _sen, _aA, _aAn, _wO, _v, _ta],
     [0, 0, 0, 0, 0, 0, 0, 5, 1, 0, () => exports.Sender$, 5, 5, 0, 0, 64 | 0], 10
 ];
-exports.ActorSummary$ = [3, n1, _AS,
+exports.SessionSummary$ = [3, n1, _SS,
     0,
     [_id, _na, _ki],
     [0, 0, 0], 3

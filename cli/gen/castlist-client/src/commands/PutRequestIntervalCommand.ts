@@ -60,7 +60,6 @@ export interface PutRequestIntervalCommandOutput extends PutRequestIntervalOutpu
  * const response = await client.send(command);
  * // { // PutRequestIntervalOutput
  * //   id: "STRING_VALUE", // required
- * //   actorId: "STRING_VALUE", // required
  * //   issuer: "STRING_VALUE", // required
  * //   at: new Date("TIMESTAMP"), // required
  * //   model: "STRING_VALUE", // required

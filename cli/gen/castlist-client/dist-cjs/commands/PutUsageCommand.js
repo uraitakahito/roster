@@ -68,7 +68,6 @@ const schemas_0_1 = require("../schemas/schemas_0");
  * const response = await client.send(command);
  * // { // PutUsageOutput
  * //   id: "STRING_VALUE", // required
- * //   actorId: "STRING_VALUE", // required
  * //   model: "STRING_VALUE", // required
  * //   agent: "STRING_VALUE",
  * //   speed: "STRING_VALUE", // required

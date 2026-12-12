@@ -49,7 +49,6 @@ declare const PutSettingCommand_base: {
  * const response = await client.send(command);
  * // { // PutSettingOutput
  * //   id: "STRING_VALUE",
- * //   actorId: "STRING_VALUE", // required
  * //   model: "STRING_VALUE", // required
  * //   effort: "STRING_VALUE", // required
  * //   source: "STRING_VALUE", // required

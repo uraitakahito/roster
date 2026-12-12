@@ -73,7 +73,6 @@ declare const GetSessionCommand_base: {
  * //   events: [ // Events // required
  * //     { // Event
  * //       id: "STRING_VALUE", // required
- * //       actorId: "STRING_VALUE", // required
  * //       type: "STRING_VALUE", // required
  * //       detail: "DOCUMENT_VALUE", // required
  * //       sentAt: new Date("TIMESTAMP"), // required
@@ -85,7 +84,6 @@ declare const GetSessionCommand_base: {
  * //   settings: [ // Settings // required
  * //     { // Setting
  * //       id: "STRING_VALUE",
- * //       actorId: "STRING_VALUE", // required
  * //       model: "STRING_VALUE", // required
  * //       effort: "STRING_VALUE", // required
  * //       source: "STRING_VALUE", // required
@@ -97,7 +95,6 @@ declare const GetSessionCommand_base: {
  * //   ],
  * //   currentSettings: {
  * //     id: "STRING_VALUE",
- * //     actorId: "STRING_VALUE", // required
  * //     model: "STRING_VALUE", // required
  * //     effort: "STRING_VALUE", // required
  * //     source: "STRING_VALUE", // required

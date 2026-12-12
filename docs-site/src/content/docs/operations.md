@@ -326,7 +326,7 @@ roster infra run artifact-shelf -- container run -d --name artifact-shelf.box \
   ghcr.io/uraitakahito/artifact-shelf:<版>
 ```
 
-- `<版>` は `.artifact-shelf-version` の `@` の前（`v1.1.0` など）。pull した image の digest が `@` の後ろと同じかを見る（見方は artifact-shelf の docs の「[起こす](https://uraitakahito.github.io/artifact-shelf/run.html#起こす)」）。
+- `<版>` は `.artifact-shelf-version` の `@` の前（`v2.0.1` など）。pull した image の digest が `@` の後ろと同じかを見る（見方は artifact-shelf の docs の「[起こす](https://uraitakahito.github.io/artifact-shelf/run.html#起こす)」）。
 - 新しい機械では、[新しい機械の準備](#新しい機械の準備roster-setup)（`roster setup`）が同じ形で作る。上の `container run` の 1 行を替える時は、`cli/src/commands/setup.ts` の `serviceRuns` も替える（試験 `cli/test/setup.test.ts` が、この 1 行と同じかを当てる）。
 - `-p` には必ず `127.0.0.1:` を書く。`-p 8801:8080` と書くと LAN に開く。
 - container の名は `artifact-shelf.box`。Apple Container の DNS は、domain `box` の付いた名だけを答えるので、画面のサーバー（callboard）は、この名で置き場に届く。
@@ -408,7 +408,7 @@ roster infra run pagetray -- container run -d --name pagetray.box \
   ghcr.io/uraitakahito/pagetray:<版>
 ```
 
-- `<版>` は `.pagetray-version` の `@` の前（`v3.1.0` など）。pull した image の digest が `@` の後ろと同じかを見る。
+- `<版>` は `.pagetray-version` の `@` の前（`v4.0.1` など）。pull した image の digest が `@` の後ろと同じかを見る。
 - 新しい機械では、`roster setup` が同じ形で作る。上の 1 行を替える時は、`cli/src/commands/setup.ts` の `serviceRuns` も替える（試験 `cli/test/setup.test.ts` が当てる）。
 - `PAGETRAY_CASTLIST_URL` は、送り手を castlist に聞く先（ページの置き場の `ARTIFACT_SHELF_CASTLIST_URL` と同じ形）。
 - 起こしたら、pagetray の docs の「[確かめる](https://uraitakahito.github.io/pagetray/run.html#確かめる)」をし、callboard のメッセージの記録（`http://127.0.0.1:8803/messages`）が 200 で開くことを見る。

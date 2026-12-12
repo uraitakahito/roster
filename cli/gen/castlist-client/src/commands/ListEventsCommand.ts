@@ -24,7 +24,7 @@ export interface ListEventsCommandOutput extends ListEventsOutput, __MetadataBea
 
 /**
  * 出来事を、セッションをまたいで探す（監査の検索）。条件はどれも AND で、無くてもよい。並びは受けた順。
- * - `type` は重ねれば、どれかの種類（OR）。`actor` はそのセッションの出来事。`from`・`to` は受けた時刻（`receivedAt`）の窓（両端を含む）。
+ * - `type` は重ねれば、どれかの種類（OR）。`session` はそのセッションの出来事。`from`・`to` は受けた時刻（`receivedAt`）の窓（両端を含む）。
  * - `reason`・`source` は `detail` の同じ名の欄が、その字と等しい出来事。
  * - `skewed` は時刻ずれの行。true だけを受ける（false は 400）。
  * - 頁は受けた順で後ろから続ける（辿る間に行が足されても、元の組に穴も重なりも出ない）。`nextToken` はこの検索の答えの物を渡す（違えば 400）。
@@ -40,7 +40,6 @@ export interface ListEventsCommandOutput extends ListEventsOutput, __MetadataBea
  *   type: [ // EventTypes
  *     "STRING_VALUE",
  *   ],
- *   actor: "STRING_VALUE",
  *   from: new Date("TIMESTAMP"),
  *   to: new Date("TIMESTAMP"),
  *   reason: "STRING_VALUE",
@@ -57,13 +56,11 @@ export interface ListEventsCommandOutput extends ListEventsOutput, __MetadataBea
  * //   events: [ // EventRows // required
  * //     { // EventRow
  * //       id: "STRING_VALUE", // required
- * //       actorId: "STRING_VALUE", // required
  * //       type: "STRING_VALUE", // required
  * //       detail: "DOCUMENT_VALUE", // required
  * //       sentAt: new Date("TIMESTAMP"), // required
  * //       receivedAt: new Date("TIMESTAMP"), // required
  * //       clockSkew: true || false, // required
- * //       actorName: "STRING_VALUE", // required
  * //       sessionId: "STRING_VALUE", // required
  * //       sessionName: "STRING_VALUE", // required
  * //     },

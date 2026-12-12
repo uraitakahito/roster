@@ -54,7 +54,7 @@ declare const GetGraphCommand_base: {
  * //       sentAt: new Date("TIMESTAMP"), // required
  * //       receivedAt: new Date("TIMESTAMP"), // required
  * //       clockSkew: true || false, // required
- * //       state: { // ActorState
+ * //       state: { // SessionState
  * //         presence: "STRING_VALUE",
  * //         present: true || false, // required
  * //         inferred: true || false, // required
@@ -63,7 +63,6 @@ declare const GetGraphCommand_base: {
  * //       },
  * //       currentSettings: { // Setting
  * //         id: "STRING_VALUE",
- * //         actorId: "STRING_VALUE", // required
  * //         model: "STRING_VALUE", // required
  * //         effort: "STRING_VALUE", // required
  * //         source: "STRING_VALUE", // required

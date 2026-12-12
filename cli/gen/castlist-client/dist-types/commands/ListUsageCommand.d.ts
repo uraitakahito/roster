@@ -27,8 +27,8 @@ declare const ListUsageCommand_base: {
  * トークンの使用量の行を、セッションをまたいで読む（2.1.0 から）。条件はどれも AND。並びは受けた順。集計はしない（まとめるのは呼ぶ側）。
  * - `from`・`to` は、区間の終わりの時刻（`toAt`）の窓（`from <= toAt < to`。始めは含み、終わりは含まない）。どちらも要る。
  *   `to - from` は 31 日まで（越えれば 400）。受けた時刻（`receivedAt`）とは比べない。
- * - `label` は `鍵:値`（ListActors の `label` と同じ）。重ねれば、どれも持つセッションの行。`actorId` は、そのセッションの行。
- * - `actors` は、この頁の行に出てきたセッションを 1 度ずつ（行に初めて出た順）。
+ * - `label` は `鍵:値`（ListSessions の `label` と同じ）。重ねれば、どれも持つセッションの行。`sessionId` は、そのセッションの行。
+ * - `sessions` は、この頁の行に出てきたセッションを 1 度ずつ（行に初めて出た順）。
  * - 同じセッション・同じ時・同じ種類の行は、2 つ以上在りうる。読む側は、数（`apiRequestCount`・トークンの数・web の検索と取得の回数・`costMicroUsd`・
  *   `buckets` の段ごとの数）を足し、`peakTotalInputTokens` は大きい方を取る。
  * - 頁は受けた順で後ろから続ける（辿る間に行が足されても、元の組に穴も重なりも出ない）。`nextToken` はこの検索の答えの物を渡す（違えば 400）。
@@ -46,7 +46,6 @@ declare const ListUsageCommand_base: {
  *   label: [ // LabelFilters
  *     "STRING_VALUE",
  *   ],
- *   actorId: "STRING_VALUE",
  *   maxResults: Number("int"),
  *   nextToken: "STRING_VALUE",
  *   sessionId: "STRING_VALUE",
@@ -58,7 +57,6 @@ declare const ListUsageCommand_base: {
  * //   usage: [ // UsageRows // required
  * //     { // Usage
  * //       id: "STRING_VALUE", // required
- * //       actorId: "STRING_VALUE", // required
  * //       model: "STRING_VALUE", // required
  * //       agent: "STRING_VALUE",
  * //       speed: "STRING_VALUE", // required
@@ -94,21 +92,12 @@ declare const ListUsageCommand_base: {
  * //       sessionId: "STRING_VALUE", // required
  * //     },
  * //   ],
- * //   actors: [ // UsageActors // required
- * //     { // UsageActor
- * //       id: "STRING_VALUE", // required
- * //       name: "STRING_VALUE", // required
- * //       labels: { // Labels // required
- * //         "<keys>": "STRING_VALUE",
- * //       },
- * //     },
- * //   ],
  * //   nextToken: "STRING_VALUE",
  * //   sessions: [ // UsageSessions // required
  * //     { // UsageSession
  * //       id: "STRING_VALUE", // required
  * //       name: "STRING_VALUE", // required
- * //       labels: { // required
+ * //       labels: { // Labels // required
  * //         "<keys>": "STRING_VALUE",
  * //       },
  * //     },

@@ -88,7 +88,6 @@ declare const PutUsageCommand_base: {
  * const response = await client.send(command);
  * // { // PutUsageOutput
  * //   id: "STRING_VALUE", // required
- * //   actorId: "STRING_VALUE", // required
  * //   model: "STRING_VALUE", // required
  * //   agent: "STRING_VALUE",
  * //   speed: "STRING_VALUE", // required

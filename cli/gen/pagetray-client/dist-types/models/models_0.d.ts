@@ -2,7 +2,7 @@
  * セッションを指す時の短い形。
  * @public
  */
-export interface ActorSummary {
+export interface SessionSummary {
     /**
      * セッションの id（castlist が出す UUID v7 の字。小文字の 16 進）。
      * @public
@@ -71,7 +71,7 @@ export interface GetHealthOutput {
      */
     version: string | undefined;
     /**
-     * 起きてから、送り手の古い名（`actorIssuer`・`actorRef`）で来た要求の数。
+     * 起きてから、送り手の古い名（`actorIssuer`・`actorRef`）で来て、断った要求の数（4.0.0 から断る。3.x では受けた数）。
      * @public
      */
     legacySenderQueries: number | undefined;
@@ -198,13 +198,6 @@ export interface Sender {
      */
     ref: string | undefined;
     /**
-     * 古い名（`session` と同じ物。4.0.0 で落とす）。
-     *
-     * @deprecated (since 3.1.0) session を使う
-     * @public
-     */
-    actor?: ActorSummary | undefined;
-    /**
      * castlist が答えた時刻（答えの `asOf`）。`session` と一緒にだけある。
      * @public
      */
@@ -213,7 +206,7 @@ export interface Sender {
      * castlist が答えたセッション。castlist の無い pagetray が置いた物には無い。
      * @public
      */
-    session?: ActorSummary | undefined;
+    session?: SessionSummary | undefined;
 }
 /**
  * 一覧のメッセージの記録。
@@ -328,14 +321,14 @@ export interface PutMessageInput {
      */
     id: string | undefined;
     /**
-     * 古い名（`sessionIssuer` と同じ。4.0.0 で断る）。新しい名と両方あって値が違えば 400。
+     * 古い名（今の `sessionIssuer`）。4.0.0 から、あれば 400 で断る（断るために形だけ残す）。
      *
      * @deprecated (since 3.1.0) sessionIssuer を使う
      * @public
      */
     actorIssuer?: string | undefined;
     /**
-     * 古い名（`sessionRef` と同じ。4.0.0 で断る）。新しい名と両方あって値が違えば 400。
+     * 古い名（今の `sessionRef`）。4.0.0 から、あれば 400 で断る（断るために形だけ残す）。
      *
      * @deprecated (since 3.1.0) sessionRef を使う
      * @public

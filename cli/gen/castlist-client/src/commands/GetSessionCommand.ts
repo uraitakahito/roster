@@ -72,7 +72,6 @@ export interface GetSessionCommandOutput extends GetSessionOutput, __MetadataBea
  * //   events: [ // Events // required
  * //     { // Event
  * //       id: "STRING_VALUE", // required
- * //       actorId: "STRING_VALUE", // required
  * //       type: "STRING_VALUE", // required
  * //       detail: "DOCUMENT_VALUE", // required
  * //       sentAt: new Date("TIMESTAMP"), // required
@@ -84,7 +83,6 @@ export interface GetSessionCommandOutput extends GetSessionOutput, __MetadataBea
  * //   settings: [ // Settings // required
  * //     { // Setting
  * //       id: "STRING_VALUE",
- * //       actorId: "STRING_VALUE", // required
  * //       model: "STRING_VALUE", // required
  * //       effort: "STRING_VALUE", // required
  * //       source: "STRING_VALUE", // required
@@ -96,7 +94,6 @@ export interface GetSessionCommandOutput extends GetSessionOutput, __MetadataBea
  * //   ],
  * //   currentSettings: {
  * //     id: "STRING_VALUE",
- * //     actorId: "STRING_VALUE", // required
  * //     model: "STRING_VALUE", // required
  * //     effort: "STRING_VALUE", // required
  * //     source: "STRING_VALUE", // required

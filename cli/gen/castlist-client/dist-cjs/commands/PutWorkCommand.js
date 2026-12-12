@@ -43,7 +43,6 @@ const schemas_0_1 = require("../schemas/schemas_0");
  * const response = await client.send(command);
  * // { // PutWorkOutput
  * //   id: "STRING_VALUE", // required
- * //   actorId: "STRING_VALUE", // required
  * //   issuer: "STRING_VALUE", // required
  * //   kind: "STRING_VALUE", // required
  * //   occurredAt: new Date("TIMESTAMP"), // required

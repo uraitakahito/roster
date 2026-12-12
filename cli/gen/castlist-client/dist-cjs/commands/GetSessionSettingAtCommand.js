@@ -26,7 +26,6 @@ const schemas_0_1 = require("../schemas/schemas_0");
  * //   at: new Date("TIMESTAMP"), // required
  * //   setting: { // Setting
  * //     id: "STRING_VALUE",
- * //     actorId: "STRING_VALUE", // required
  * //     model: "STRING_VALUE", // required
  * //     effort: "STRING_VALUE", // required
  * //     source: "STRING_VALUE", // required

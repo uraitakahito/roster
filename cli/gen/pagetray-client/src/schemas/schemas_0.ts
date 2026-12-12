@@ -1,4 +1,3 @@
-const _AS = "ActorSummary";
 const _F = "Forbidden";
 const _FC = "FacetCount";
 const _FCa = "FacetCounts";
@@ -19,11 +18,11 @@ const _PMI = "PutMessageInput";
 const _PMO = "PutMessageOutput";
 const _PTL = "PayloadTooLarge";
 const _S = "Sender";
+const _SS = "SessionSummary";
 const _U = "Unavailable";
 const _VE = "ValidationException";
 const _VEF = "ValidationExceptionField";
 const _VEFL = "ValidationExceptionFieldList";
-const _a = "actor";
 const _aI = "actorIssuer";
 const _aR = "actorRef";
 const _c = "client";
@@ -131,7 +130,7 @@ export const errorTypeRegistries = [
   n0_registry,
   n1_registry,
 ]
-export var ActorSummary$: StaticStructureSchema = [3, n0, _AS,
+export var SessionSummary$: StaticStructureSchema = [3, n0, _SS,
   0,
   [_i, _n, _k],
   [0, 0, 0], 3
@@ -188,8 +187,8 @@ export var PutMessageOutput$: StaticStructureSchema = [3, n2, _PMO,
 ];
 export var Sender$: StaticStructureSchema = [3, n2, _S,
   0,
-  [_is, _r, _a, _rA, _ses],
-  [0, 0, () => ActorSummary$, 5, () => ActorSummary$], 2
+  [_is, _r, _rA, _ses],
+  [0, 0, 5, () => SessionSummary$], 2
 ];
 export var ValidationExceptionField$: StaticStructureSchema = [3, n1, _VEF,
   0,

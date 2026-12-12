@@ -1,7 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.PutMessage$ = exports.ListMessages$ = exports.GetMessageFacets$ = exports.GetHealth$ = exports.ValidationExceptionField$ = exports.Sender$ = exports.PutMessageOutput$ = exports.PutMessageInput$ = exports.Message$ = exports.ListMessagesOutput$ = exports.ListMessagesInput$ = exports.GetMessageFacetsOutput$ = exports.GetMessageFacetsInput$ = exports.GetHealthOutput$ = exports.GetHealthInput$ = exports.FacetCount$ = exports.ActorSummary$ = exports.errorTypeRegistries = exports.ValidationException$ = exports.Unavailable$ = exports.PayloadTooLarge$ = exports.InternalError$ = exports.Forbidden$ = exports.PagetrayServiceException$ = void 0;
-const _AS = "ActorSummary";
+exports.PutMessage$ = exports.ListMessages$ = exports.GetMessageFacets$ = exports.GetHealth$ = exports.ValidationExceptionField$ = exports.Sender$ = exports.PutMessageOutput$ = exports.PutMessageInput$ = exports.Message$ = exports.ListMessagesOutput$ = exports.ListMessagesInput$ = exports.GetMessageFacetsOutput$ = exports.GetMessageFacetsInput$ = exports.GetHealthOutput$ = exports.GetHealthInput$ = exports.FacetCount$ = exports.SessionSummary$ = exports.errorTypeRegistries = exports.ValidationException$ = exports.Unavailable$ = exports.PayloadTooLarge$ = exports.InternalError$ = exports.Forbidden$ = exports.PagetrayServiceException$ = void 0;
 const _F = "Forbidden";
 const _FC = "FacetCount";
 const _FCa = "FacetCounts";
@@ -22,11 +21,11 @@ const _PMI = "PutMessageInput";
 const _PMO = "PutMessageOutput";
 const _PTL = "PayloadTooLarge";
 const _S = "Sender";
+const _SS = "SessionSummary";
 const _U = "Unavailable";
 const _VE = "ValidationException";
 const _VEF = "ValidationExceptionField";
 const _VEFL = "ValidationExceptionFieldList";
-const _a = "actor";
 const _aI = "actorIssuer";
 const _aR = "actorRef";
 const _c = "client";
@@ -130,7 +129,7 @@ exports.errorTypeRegistries = [
     n0_registry,
     n1_registry,
 ];
-exports.ActorSummary$ = [3, n0, _AS,
+exports.SessionSummary$ = [3, n0, _SS,
     0,
     [_i, _n, _k],
     [0, 0, 0], 3
@@ -187,8 +186,8 @@ exports.PutMessageOutput$ = [3, n2, _PMO,
 ];
 exports.Sender$ = [3, n2, _S,
     0,
-    [_is, _r, _a, _rA, _ses],
-    [0, 0, () => exports.ActorSummary$, 5, () => exports.ActorSummary$], 2
+    [_is, _r, _rA, _ses],
+    [0, 0, 5, () => exports.SessionSummary$], 2
 ];
 exports.ValidationExceptionField$ = [3, n1, _VEF,
     0,

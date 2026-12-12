@@ -1,18 +1,13 @@
 import type { HttpHandlerOptions as __HttpHandlerOptions, MetricsRecorder as __MetricsRecorder, PaginationConfiguration, Paginator } from "@smithy/types";
 import { CastlistClient } from "./CastlistClient";
-import { type GetActorCommandInput, type GetActorCommandOutput } from "./commands/GetActorCommand";
-import { type GetActorSettingAtCommandInput, type GetActorSettingAtCommandOutput } from "./commands/GetActorSettingAtCommand";
 import { type GetGraphCommandInput, type GetGraphCommandOutput } from "./commands/GetGraphCommand";
 import { type GetHealthCommandInput, type GetHealthCommandOutput } from "./commands/GetHealthCommand";
-import { type GetLineageCommandInput, type GetLineageCommandOutput } from "./commands/GetLineageCommand";
 import { type GetRequestIntervalFrameCommandInput, type GetRequestIntervalFrameCommandOutput } from "./commands/GetRequestIntervalFrameCommand";
 import { type GetSessionCommandInput, type GetSessionCommandOutput } from "./commands/GetSessionCommand";
 import { type GetSessionLineageCommandInput, type GetSessionLineageCommandOutput } from "./commands/GetSessionLineageCommand";
 import { type GetSessionSettingAtCommandInput, type GetSessionSettingAtCommandOutput } from "./commands/GetSessionSettingAtCommand";
 import { type GetTimelineCommandInput, type GetTimelineCommandOutput } from "./commands/GetTimelineCommand";
 import { type GetToolUseFrameCommandInput, type GetToolUseFrameCommandOutput } from "./commands/GetToolUseFrameCommand";
-import { type ListActorsCommandInput, type ListActorsCommandOutput } from "./commands/ListActorsCommand";
-import { type ListActorSettingsCommandInput, type ListActorSettingsCommandOutput } from "./commands/ListActorSettingsCommand";
 import { type ListEventsCommandInput, type ListEventsCommandOutput } from "./commands/ListEventsCommand";
 import { type ListSessionsCommandInput, type ListSessionsCommandOutput } from "./commands/ListSessionsCommand";
 import { type ListSessionSettingsCommandInput, type ListSessionSettingsCommandOutput } from "./commands/ListSessionSettingsCommand";
@@ -25,9 +20,7 @@ import { type PutRequestIntervalCommandInput, type PutRequestIntervalCommandOutp
 import { type PutSettingCommandInput, type PutSettingCommandOutput } from "./commands/PutSettingCommand";
 import { type PutUsageCommandInput, type PutUsageCommandOutput } from "./commands/PutUsageCommand";
 import { type PutWorkCommandInput, type PutWorkCommandOutput } from "./commands/PutWorkCommand";
-import { type RegisterActorCommandInput, type RegisterActorCommandOutput } from "./commands/RegisterActorCommand";
 import { type RegisterSessionCommandInput, type RegisterSessionCommandOutput } from "./commands/RegisterSessionCommand";
-import { type ResolveActorsCommandInput, type ResolveActorsCommandOutput } from "./commands/ResolveActorsCommand";
 import { type ResolveSessionsCommandInput, type ResolveSessionsCommandOutput } from "./commands/ResolveSessionsCommand";
 /**
  * @public
@@ -36,18 +29,6 @@ export interface CastlistRequestOptions extends __HttpHandlerOptions {
     metricsRecorder?: __MetricsRecorder<unknown>;
 }
 export interface Castlist {
-    /**
-     * @see {@link GetActorCommand}
-     */
-    getActor(args: GetActorCommandInput, options?: CastlistRequestOptions): Promise<GetActorCommandOutput>;
-    getActor(args: GetActorCommandInput, cb: (err: any, data?: GetActorCommandOutput) => void): void;
-    getActor(args: GetActorCommandInput, options: CastlistRequestOptions, cb: (err: any, data?: GetActorCommandOutput) => void): void;
-    /**
-     * @see {@link GetActorSettingAtCommand}
-     */
-    getActorSettingAt(args: GetActorSettingAtCommandInput, options?: CastlistRequestOptions): Promise<GetActorSettingAtCommandOutput>;
-    getActorSettingAt(args: GetActorSettingAtCommandInput, cb: (err: any, data?: GetActorSettingAtCommandOutput) => void): void;
-    getActorSettingAt(args: GetActorSettingAtCommandInput, options: CastlistRequestOptions, cb: (err: any, data?: GetActorSettingAtCommandOutput) => void): void;
     /**
      * @see {@link GetGraphCommand}
      */
@@ -62,12 +43,6 @@ export interface Castlist {
     getHealth(args: GetHealthCommandInput, options?: CastlistRequestOptions): Promise<GetHealthCommandOutput>;
     getHealth(args: GetHealthCommandInput, cb: (err: any, data?: GetHealthCommandOutput) => void): void;
     getHealth(args: GetHealthCommandInput, options: CastlistRequestOptions, cb: (err: any, data?: GetHealthCommandOutput) => void): void;
-    /**
-     * @see {@link GetLineageCommand}
-     */
-    getLineage(args: GetLineageCommandInput, options?: CastlistRequestOptions): Promise<GetLineageCommandOutput>;
-    getLineage(args: GetLineageCommandInput, cb: (err: any, data?: GetLineageCommandOutput) => void): void;
-    getLineage(args: GetLineageCommandInput, options: CastlistRequestOptions, cb: (err: any, data?: GetLineageCommandOutput) => void): void;
     /**
      * @see {@link GetRequestIntervalFrameCommand}
      */
@@ -105,19 +80,6 @@ export interface Castlist {
     getToolUseFrame(args: GetToolUseFrameCommandInput, options?: CastlistRequestOptions): Promise<GetToolUseFrameCommandOutput>;
     getToolUseFrame(args: GetToolUseFrameCommandInput, cb: (err: any, data?: GetToolUseFrameCommandOutput) => void): void;
     getToolUseFrame(args: GetToolUseFrameCommandInput, options: CastlistRequestOptions, cb: (err: any, data?: GetToolUseFrameCommandOutput) => void): void;
-    /**
-     * @see {@link ListActorsCommand}
-     */
-    listActors(): Promise<ListActorsCommandOutput>;
-    listActors(args: ListActorsCommandInput, options?: CastlistRequestOptions): Promise<ListActorsCommandOutput>;
-    listActors(args: ListActorsCommandInput, cb: (err: any, data?: ListActorsCommandOutput) => void): void;
-    listActors(args: ListActorsCommandInput, options: CastlistRequestOptions, cb: (err: any, data?: ListActorsCommandOutput) => void): void;
-    /**
-     * @see {@link ListActorSettingsCommand}
-     */
-    listActorSettings(args: ListActorSettingsCommandInput, options?: CastlistRequestOptions): Promise<ListActorSettingsCommandOutput>;
-    listActorSettings(args: ListActorSettingsCommandInput, cb: (err: any, data?: ListActorSettingsCommandOutput) => void): void;
-    listActorSettings(args: ListActorSettingsCommandInput, options: CastlistRequestOptions, cb: (err: any, data?: ListActorSettingsCommandOutput) => void): void;
     /**
      * @see {@link ListEventsCommand}
      */
@@ -194,36 +156,17 @@ export interface Castlist {
     putWork(args: PutWorkCommandInput, cb: (err: any, data?: PutWorkCommandOutput) => void): void;
     putWork(args: PutWorkCommandInput, options: CastlistRequestOptions, cb: (err: any, data?: PutWorkCommandOutput) => void): void;
     /**
-     * @see {@link RegisterActorCommand}
-     */
-    registerActor(args: RegisterActorCommandInput, options?: CastlistRequestOptions): Promise<RegisterActorCommandOutput>;
-    registerActor(args: RegisterActorCommandInput, cb: (err: any, data?: RegisterActorCommandOutput) => void): void;
-    registerActor(args: RegisterActorCommandInput, options: CastlistRequestOptions, cb: (err: any, data?: RegisterActorCommandOutput) => void): void;
-    /**
      * @see {@link RegisterSessionCommand}
      */
     registerSession(args: RegisterSessionCommandInput, options?: CastlistRequestOptions): Promise<RegisterSessionCommandOutput>;
     registerSession(args: RegisterSessionCommandInput, cb: (err: any, data?: RegisterSessionCommandOutput) => void): void;
     registerSession(args: RegisterSessionCommandInput, options: CastlistRequestOptions, cb: (err: any, data?: RegisterSessionCommandOutput) => void): void;
     /**
-     * @see {@link ResolveActorsCommand}
-     */
-    resolveActors(args: ResolveActorsCommandInput, options?: CastlistRequestOptions): Promise<ResolveActorsCommandOutput>;
-    resolveActors(args: ResolveActorsCommandInput, cb: (err: any, data?: ResolveActorsCommandOutput) => void): void;
-    resolveActors(args: ResolveActorsCommandInput, options: CastlistRequestOptions, cb: (err: any, data?: ResolveActorsCommandOutput) => void): void;
-    /**
      * @see {@link ResolveSessionsCommand}
      */
     resolveSessions(args: ResolveSessionsCommandInput, options?: CastlistRequestOptions): Promise<ResolveSessionsCommandOutput>;
     resolveSessions(args: ResolveSessionsCommandInput, cb: (err: any, data?: ResolveSessionsCommandOutput) => void): void;
     resolveSessions(args: ResolveSessionsCommandInput, options: CastlistRequestOptions, cb: (err: any, data?: ResolveSessionsCommandOutput) => void): void;
-    /**
-     * @see {@link ListActorsCommand}
-     * @param args - command input.
-     * @param paginationConfig - optional pagination config.
-     * @returns AsyncIterable of {@link ListActorsCommandOutput}.
-     */
-    paginateListActors(args?: ListActorsCommandInput, paginationConfig?: Omit<PaginationConfiguration, "client">): Paginator<ListActorsCommandOutput>;
     /**
      * @see {@link ListEventsCommand}
      * @param args - command input.

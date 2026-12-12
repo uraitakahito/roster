@@ -63,7 +63,6 @@ declare const PutWorkCommand_base: {
  * const response = await client.send(command);
  * // { // PutWorkOutput
  * //   id: "STRING_VALUE", // required
- * //   actorId: "STRING_VALUE", // required
  * //   issuer: "STRING_VALUE", // required
  * //   kind: "STRING_VALUE", // required
  * //   occurredAt: new Date("TIMESTAMP"), // required
