@@ -78,6 +78,20 @@ export interface GetRequestIntervalFrameCommandOutput extends GetRequestInterval
  * //       entity: "STRING_VALUE",
  * //       hidden: true || false,
  * //       agg: "DOCUMENT_VALUE",
+ * //       decimals: "DOCUMENT_VALUE",
+ * //       term: "STRING_VALUE",
+ * //       links: [ // FrameLinks
+ * //         { // FrameLink
+ * //           url: "STRING_VALUE", // required
+ * //           label: { // FrameLinkLabel
+ * //             ja: "STRING_VALUE",
+ * //             en: "STRING_VALUE",
+ * //           },
+ * //           except: [ // FrameLinkExcept
+ * //             "STRING_VALUE",
+ * //           ],
+ * //         },
+ * //       ],
  * //     },
  * //   ],
  * //   values: [ // FrameColumns // required

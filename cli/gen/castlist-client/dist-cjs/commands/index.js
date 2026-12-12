@@ -23,6 +23,7 @@ __exportStar(require("./GetSessionLineageCommand"), exports);
 __exportStar(require("./GetSessionSettingAtCommand"), exports);
 __exportStar(require("./GetTimelineCommand"), exports);
 __exportStar(require("./GetToolUseFrameCommand"), exports);
+__exportStar(require("./GetUsageFrameCommand"), exports);
 __exportStar(require("./ListEventsCommand"), exports);
 __exportStar(require("./ListSessionSettingsCommand"), exports);
 __exportStar(require("./ListSessionsCommand"), exports);

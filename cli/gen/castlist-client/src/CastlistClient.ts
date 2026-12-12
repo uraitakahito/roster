@@ -76,6 +76,7 @@ import type {
 } from "./commands/GetSessionSettingAtCommand";
 import type { GetTimelineCommandInput, GetTimelineCommandOutput } from "./commands/GetTimelineCommand";
 import type { GetToolUseFrameCommandInput, GetToolUseFrameCommandOutput } from "./commands/GetToolUseFrameCommand";
+import type { GetUsageFrameCommandInput, GetUsageFrameCommandOutput } from "./commands/GetUsageFrameCommand";
 import type { ListEventsCommandInput, ListEventsCommandOutput } from "./commands/ListEventsCommand";
 import type { ListSessionsCommandInput, ListSessionsCommandOutput } from "./commands/ListSessionsCommand";
 import type {
@@ -119,6 +120,7 @@ export type ServiceInputTypes =
   | GetSessionSettingAtCommandInput
   | GetTimelineCommandInput
   | GetToolUseFrameCommandInput
+  | GetUsageFrameCommandInput
   | ListEventsCommandInput
   | ListSessionSettingsCommandInput
   | ListSessionsCommandInput
@@ -146,6 +148,7 @@ export type ServiceOutputTypes =
   | GetSessionSettingAtCommandOutput
   | GetTimelineCommandOutput
   | GetToolUseFrameCommandOutput
+  | GetUsageFrameCommandOutput
   | ListEventsCommandOutput
   | ListSessionSettingsCommandOutput
   | ListSessionsCommandOutput

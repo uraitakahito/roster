@@ -10,6 +10,9 @@ const _FC = "FrameColumn";
 const _FCr = "FrameColumns";
 const _FF = "FrameField";
 const _FFr = "FrameFields";
+const _FL = "FrameLink";
+const _FLL = "FrameLinkLabel";
+const _FLr = "FrameLinks";
 const _FS = "FrameSource";
 const _FT = "FrameText";
 const _GG = "GetGraph";
@@ -38,6 +41,9 @@ const _GTO = "GetTimelineOutput";
 const _GTUF = "GetToolUseFrame";
 const _GTUFI = "GetToolUseFrameInput";
 const _GTUFO = "GetToolUseFrameOutput";
+const _GUF = "GetUsageFrame";
+const _GUFI = "GetUsageFrameInput";
+const _GUFO = "GetUsageFrameOutput";
 const _IE = "InternalError";
 const _L = "Link";
 const _LE = "ListEvents";
@@ -145,6 +151,7 @@ const _cr = "created";
 const _cu = "currency";
 const _d = "detail";
 const _de = "description";
+const _dec = "decimals";
 const _dep = "depth";
 const _di = "direction";
 const _e = "error";
@@ -156,6 +163,7 @@ const _ef = "effort";
 const _en = "entity";
 const _en_ = "en";
 const _ev = "events";
+const _ex = "except";
 const _f = "floor";
 const _fA = "fromAt";
 const _fEA = "firstEnteredAt";
@@ -187,7 +195,8 @@ const _lI = "linksIn";
 const _lIi = "linkId";
 const _lO = "linksOut";
 const _la = "labels";
-const _li = "light";
+const _li = "links";
+const _lig = "light";
 const _lo = "log";
 const _m = "message";
 const _mR = "maxResults";
@@ -196,6 +205,7 @@ const _mo = "model";
 const _n = "name";
 const _nP = "namePrefix";
 const _nT = "nextToken";
+const _ne = "next";
 const _no = "nodes";
 const _not = "notes";
 const _now = "now";
@@ -239,8 +249,10 @@ const _tA = "toAt";
 const _tB = "truncatedBy";
 const _tIT = "totalInputTokens";
 const _tK = "targetKind";
-const _ta = "target";
+const _ta = "table";
 const _tag = "tags";
+const _tar = "target";
+const _te = "term";
 const _ti = "title";
 const _tim = "time";
 const _to = "to";
@@ -359,8 +371,18 @@ export var EventRow$: StaticStructureSchema = [3, n2, _ER,
 ];
 export var FrameField$: StaticStructureSchema = [3, n2, _FF,
   0,
-  [_n, _t, _r, _l, _de, _u, _cu, _lo, _f, _b, _k, _en, _h, _a],
-  [0, 0, 0, () => FrameText$, () => FrameText$, 0, 0, 2, 1, 0, 2, 0, 2, 15], 3
+  [_n, _t, _r, _l, _de, _u, _cu, _lo, _f, _b, _k, _en, _h, _a, _dec, _te, _li],
+  [0, 0, 0, () => FrameText$, () => FrameText$, 0, 0, 2, 1, 0, 2, 0, 2, 15, 15, 0, () => FrameLinks], 3
+];
+export var FrameLink$: StaticStructureSchema = [3, n2, _FL,
+  0,
+  [_ur, _l, _ex],
+  [0, () => FrameLinkLabel$, 64 | 0], 1
+];
+export var FrameLinkLabel$: StaticStructureSchema = [3, n2, _FLL,
+  0,
+  [_j, _en_],
+  [0, 0]
 ];
 export var FrameSource$: StaticStructureSchema = [3, n2, _FS,
   0,
@@ -451,6 +473,16 @@ export var GetToolUseFrameOutput$: StaticStructureSchema = [3, n2, _GTUFO,
   0,
   [_p, _so, _fr, _to, _aO, _fi, _va, _tr, _hi, _not, _tB],
   [0, () => FrameSource$, 5, 5, 5, () => FrameFields, [() => FrameColumns, 0], 2, 15, () => ToolUseNotes$, 0], 10
+];
+export var GetUsageFrameInput$: StaticStructureSchema = [3, n2, _GUFI,
+  0,
+  [_fr, _to, _ta, _ne],
+  [[5, { [_hQ]: _fr }], [5, { [_hQ]: _to }], [0, { [_hQ]: _ta }], [0, { [_hQ]: _ne }]], 2
+];
+export var GetUsageFrameOutput$: StaticStructureSchema = [3, n2, _GUFO,
+  0,
+  [_p, _so, _ta, _fr, _to, _aO, _fi, _va, _tr, _hi, _ne],
+  [0, () => FrameSource$, 0, 5, 5, 5, () => FrameFields, [() => FrameColumns, 0], 2, 15, 0], 10
 ];
 export var GraphNode$: StaticStructureSchema = [3, n2, _GN,
   0,
@@ -574,12 +606,12 @@ export var PutUsageOutput$: StaticStructureSchema = [3, n2, _PUO,
 ];
 export var PutWorkInput$: StaticStructureSchema = [3, n2, _PWI,
   0,
-  [_wI, _is, _by, _ki, _oA, _k, _sA, _ver, _ro, _li, _ta, _tK, _iTn, _tag],
+  [_wI, _is, _by, _ki, _oA, _k, _sA, _ver, _ro, _lig, _tar, _tK, _iTn, _tag],
   [[0, 1], 0, 0, 0, 5, 0, 5, 0, 1, 2, 0, 0, 0, 64 | 0], 7
 ];
 export var PutWorkOutput$: StaticStructureSchema = [3, n2, _PWO,
   0,
-  [_i, _is, _ki, _oA, _k, _sA, _rA, _cS, _st, _sI, _ver, _ro, _li, _ta, _tK, _iTn, _tag],
+  [_i, _is, _ki, _oA, _k, _sA, _rA, _cS, _st, _sI, _ver, _ro, _lig, _tar, _tK, _iTn, _tag],
   [0, 0, 0, 5, 0, 5, 5, 2, [1, 32], 0, 0, 1, 2, 0, 0, 0, 64 | 0], 10
 ];
 export var RegisterSessionInput$: StaticStructureSchema = [3, n2, _RSI,
@@ -664,7 +696,7 @@ export var UsageSession$: StaticStructureSchema = [3, n2, _US,
 ];
 export var Work$: StaticStructureSchema = [3, n2, _W,
   0,
-  [_i, _is, _ki, _oA, _k, _sA, _rA, _cS, _sI, _ver, _ro, _li, _ta, _tK, _iTn, _tag],
+  [_i, _is, _ki, _oA, _k, _sA, _rA, _cS, _sI, _ver, _ro, _lig, _tar, _tK, _iTn, _tag],
   [0, 0, 0, 5, 0, 5, 5, 2, 0, 0, 1, 2, 0, 0, 0, 64 | 0], 9
 ];
 export var WorkSession$: StaticStructureSchema = [3, n2, _WS,
@@ -701,6 +733,10 @@ var FrameColumns: StaticListSchema = [1, n2, _FCr,
 ];
 var FrameFields: StaticListSchema = [1, n2, _FFr,
   0, () => FrameField$
+];
+var FrameLinkExcept = 64 | 0;
+var FrameLinks: StaticListSchema = [1, n2, _FLr,
+  0, () => FrameLink$
 ];
 var GraphNodes: StaticListSchema = [1, n2, _GNr,
   0, () => GraphNode$
@@ -771,6 +807,9 @@ export var GetTimeline$: StaticOperationSchema = [9, n2, _GT,
 ];
 export var GetToolUseFrame$: StaticOperationSchema = [9, n2, _GTUF,
   { [_ht]: ["GET", "/api/frames/tool-use", 200] }, () => GetToolUseFrameInput$, () => GetToolUseFrameOutput$
+];
+export var GetUsageFrame$: StaticOperationSchema = [9, n2, _GUF,
+  { [_ht]: ["GET", "/api/frames/usage", 200] }, () => GetUsageFrameInput$, () => GetUsageFrameOutput$
 ];
 export var ListEvents$: StaticOperationSchema = [9, n2, _LE,
   { [_ht]: ["GET", "/api/events", 200] }, () => ListEventsInput$, () => ListEventsOutput$

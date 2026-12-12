@@ -7,6 +7,7 @@ export * from "./GetSessionLineageCommand";
 export * from "./GetSessionSettingAtCommand";
 export * from "./GetTimelineCommand";
 export * from "./GetToolUseFrameCommand";
+export * from "./GetUsageFrameCommand";
 export * from "./ListEventsCommand";
 export * from "./ListSessionSettingsCommand";
 export * from "./ListSessionsCommand";
