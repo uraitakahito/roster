@@ -70,6 +70,13 @@ type Recipe = HandRecipe | CommandRecipe;
 
 const devops = (env: string): string => `DevOps Engineer メンバー（container の行の頭に roster infra run ${env} -- を付けて打つ。TPM メンバーに頼む）`;
 const rerun = (current: string): string => `前の版（${current}）を image にして、同じ 1 行で起こし直す`;
+// 置き場の写し（ページ・メッセージの本文がみな入る）は、repo ごとの folder（無ければ 700）に、umask 077 で 600 で作る
+// （castlist の hand.backup と同じ形。各 repo の run.md の「DB の写しを取る」も同じ。t-9z75）。
+const ownBackup = (name: string, url: string): string[] => [
+  `mkdir -p -m 700 ~/${name}-backups`,
+  `B=~/${name}-backups/${name}-$(date +%Y%m%d-%H%M).db`,
+  `(umask 077 && curl -fsS -o "$B" ${url}/api/backup)`,
+];
 
 const RECIPES: Record<PinnedName, Recipe> = {
   'castlist': {
@@ -105,14 +112,14 @@ const RECIPES: Record<PinnedName, Recipe> = {
   'artifact-shelf': {
     docs: `${DOCS}/artifact-shelf/run.html の「版を上げる」`,
     who: devops('artifact-shelf'),
-    backup: base => [`curl -fsS -o ~/artifact-shelf-$(date +%Y%m%d-%H%M).db ${base ?? 'http://127.0.0.1:8801'}/api/backup`],
+    backup: base => ownBackup('artifact-shelf', base ?? 'http://127.0.0.1:8801'),
     dns: true,
     restore: current => `${rerun(current)}（移行が足された版なら、取った写しから戻す。同じ頁）`,
   },
   'pagetray': {
     docs: `${DOCS}/pagetray/run.html の「版を上げる」`,
     who: devops('pagetray'),
-    backup: base => [`curl -fsS -o ~/pagetray-$(date +%Y%m%d-%H%M).db ${base ?? 'http://127.0.0.1:8806'}/api/backup`],
+    backup: base => ownBackup('pagetray', base ?? 'http://127.0.0.1:8806'),
     dns: true,
     restore: current => `${rerun(current)}（移行が足された版なら、取った写しから戻す。同じ頁）`,
   },
