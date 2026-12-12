@@ -373,7 +373,7 @@ roster infra run artifact-shelf -- container run -d --name artifact-shelf.box \
 - 止めている間、メンバーはページを置けず（番号をサーバーが決めるため）、callboard のページの一覧は「artifact-shelf に聞けません」の 503 の画面になる（メンバーは、控えにあるページなら読める）。先に【ask-tpm】を送り、答えを待つ。止めるのは `roster infra run artifact-shelf -- container stop artifact-shelf.box`。DB は volume に残る。
 - roster を動かす機械を起こし直すと止まったままになる。`container system start` の後に `roster infra run artifact-shelf -- container start artifact-shelf.box` を打ち、「確かめる」をする。
 - volume（`artifact-shelf-data-v1`）は消さない。消す命令（`container volume delete`・`rm`）と、付けて起こす命令（`-v artifact-shelf-data…`。写しから戻す時の書き込みも）は、artifact-shelf の repo の `.claude/roles/config.jsonc` が「TPM に相談」の手続きに入れてある。切り替えの前の volume `pagetray-data-v1` も消さない（この repo の `.claude/roles/config.jsonc` の `pagetray` の宣言が、`pagetray-data*` を止める）。
-- **DB の写し**は、版を上げる前と volume に触る前に取る。置き場は `~/artifact-shelf-backups/`（無ければ 700 で作る）で、file は作る時から 600（`(umask 077 && curl -fsS -o ~/artifact-shelf-backups/artifact-shelf-$(date +%Y%m%d-%H%M).db http://127.0.0.1:8801/api/backup)`。CLI が入っていれば `(umask 077 && artifact-shelf backup -o ~/artifact-shelf-backups/artifact-shelf-$(date +%Y%m%d-%H%M).db)` でも同じ。2.0.1 までの CLI は umask のままの mode で作るので、umask 077 を付ける。手順は artifact-shelf の docs の「[DB の写しを取る](https://uraitakahito.github.io/artifact-shelf/run.html#db-の写しを取る)」）。本文は控えの folder にも残るが、置いたメンバーの役割と workspace の ID は DB にだけある。
+- **DB の写し**は、版を上げる前と volume に触る前に取る。置き場は `~/artifact-shelf-backups/`（無ければ 700 で作る）で、file は作る時から 600（`mkdir -p -m 700 ~/artifact-shelf-backups && (umask 077 && curl -fsS -o ~/artifact-shelf-backups/artifact-shelf-$(date +%Y%m%d-%H%M).db http://127.0.0.1:8801/api/backup)`。CLI が入っていれば `(umask 077 && artifact-shelf backup -o ~/artifact-shelf-backups/artifact-shelf-$(date +%Y%m%d-%H%M).db)` でも同じ。2.0.1 までの CLI は umask のままの mode で作るので、umask 077 を付ける。手順は artifact-shelf の docs の「[DB の写しを取る](https://uraitakahito.github.io/artifact-shelf/run.html#db-の写しを取る)」）。本文は控えの folder にも残るが、置いたメンバーの役割と workspace の ID は DB にだけある。
 
 ### 控えから取り込む
 
@@ -442,7 +442,7 @@ roster infra run pagetray -- container run -d --name pagetray.box \
 
 - 止まっている間も、メンバーはメッセージを送れる（送る命令は、記録を写せなくても止まらない）。写せなかった事は、状態の folder の `message-records.jsonl` に 1 行残る（写し直しはしないので、止まっていた間の記録は pagetray に抜ける）。callboard のメッセージの記録と課題の一覧は「pagetray に聞けません」の 503 の画面になる。止めるのは `roster infra run pagetray -- container stop pagetray.box`。
 - roster を動かす機械を起こし直した後は、`roster infra run pagetray -- container start pagetray.box` を打つ。
-- volume（`pagetray-data-v2`）は消さない。**DB の写し**は、版を上げる前と volume に触る前に取る。置き場は `~/pagetray-backups/`（無ければ 700 で作る）で、file は作る時から 600（`(umask 077 && curl -fsS -o ~/pagetray-backups/pagetray-$(date +%Y%m%d-%H%M).db http://127.0.0.1:8806/api/backup)`。手順は pagetray の docs の「[DB の写しを取る](https://uraitakahito.github.io/pagetray/run.html#db-の写しを取る)」）。
+- volume（`pagetray-data-v2`）は消さない。**DB の写し**は、版を上げる前と volume に触る前に取る。置き場は `~/pagetray-backups/`（無ければ 700 で作る）で、file は作る時から 600（`mkdir -p -m 700 ~/pagetray-backups && (umask 077 && curl -fsS -o ~/pagetray-backups/pagetray-$(date +%Y%m%d-%H%M).db http://127.0.0.1:8806/api/backup)`。手順は pagetray の docs の「[DB の写しを取る](https://uraitakahito.github.io/pagetray/run.html#db-の写しを取る)」）。
 - 版を上げるのは、この repo の `.pagetray-version` が上がった時。pagetray の docs の「[版を上げる](https://uraitakahito.github.io/pagetray/run.html#版を上げる)」のとおりにする（止める時は、先に【ask-tpm】）。
 
 project の境（どの記録が project ごとに分かれ、どれを越えて読めるか。AI-61）:
