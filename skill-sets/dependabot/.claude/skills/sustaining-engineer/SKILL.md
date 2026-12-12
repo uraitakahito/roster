@@ -60,7 +60,7 @@ node "${CLAUDE_SKILL_DIR}/../../../../../cli/src/release-age.ts" <config.owner>/
 - `@dependabot rebase` を打つ前に、下の 3a を読む。
 - `git add -A`・`git add .` は使わない。ファイルを名指して add する。
 - 直した後、もう一度 2 を流す（PR が作り直されて version が変わることがある）。
-- docs やコメントの食い違いを見つけたら、直して同じ PR か別の PR に入れ、報告に挙げる。
+- docs やコメントの食い違いを見つけたら、`roster hello` の「文書の食い違い」の行が直すの repo なら、直して同じ PR か別の PR に入れ、報告に挙げる。挙げるだけの repo なら、直さず報告に挙げる（protocol.md の「文書の食い違い」）。
 - タグとリリースはしない（要るときは TPM メンバーに相談）。
 
 ## 3a. `@dependabot rebase` の注意

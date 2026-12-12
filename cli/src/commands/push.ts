@@ -8,6 +8,7 @@ import { spawnSync } from 'node:child_process';
 import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync } from 'node:fs';
 import { isAbsolute, join, normalize } from 'node:path';
 import type { Context } from '../context.ts';
+import { originRepo } from '../doc-mismatch.ts';
 import { envOf } from '../env.ts';
 import { parseJsonc } from '../jsonc.ts';
 
@@ -481,9 +482,7 @@ function tail(log: string): string[] {
 
 /** origin の URL から owner/repo（読めなければ repo の folder の名）。 */
 function repoName(ctx: Context, root: string): string {
-  const url = gitLine(ctx, root, ['remote', 'get-url', 'origin']) ?? '';
-  const m = /[:/]([^/:]+\/[^/]+?)(?:\.git)?$/.exec(url);
-  return m?.[1] ?? root.split('/').pop() ?? root;
+  return originRepo(gitLine(ctx, root, ['remote', 'get-url', 'origin']) ?? '') ?? root.split('/').pop() ?? root;
 }
 
 /** roster push の本体。 */

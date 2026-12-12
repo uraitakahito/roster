@@ -1,18 +1,21 @@
 import { describe, expect, test } from 'vitest';
-import { answer, askDevops, askPm, askTpm, dismiss, doneKind, notify, reportDependabot, reportDocFix, reportDone, reportEnd, reportMerged, show, wait } from '../src/commands/messages.ts';
+import { answer, askDevops, askPm, askTpm, dismiss, DOC_FIX_REFUSED_TAG, doneKind, notify, reportDependabot, reportDocFix, reportDone, reportEnd, reportMerged, show, wait } from '../src/commands/messages.ts';
 import { hello, inboxNow } from '../src/commands/role-side.ts';
 import { deliveredLines } from '../src/mail.ts';
 import { assign, close, roles } from '../src/commands/tpm-side.ts';
 import { requireRole } from '../src/roster.ts';
+import { readIncidents } from '../src/incidents.ts';
 import { BRIEF, finish, MAIN_PASSED, mainRun, REVIEW_NONE, world, type World } from './helpers.ts';
 
 const OUT = 'https://claude.ai/artifact/o1';
 const PR = 'https://github.com/o/r/pull/7';
 const TPM = { model: 'claude-opus-5-5', effort: 'medium' };
 
+/** 文書の食い違いを直す project（【doc-fix】を送る試験。既定は挙げるだけで、doc-fix を断る。t-z82k）。 */
+const DOC_FIX = { 'on-doc-mismatch': 'fix' } as const;
 /** TPM メンバーが名乗り、t-x7k2 の Software Engineer メンバーを起こして名乗らせた世界。 */
-async function started(config: Record<string, unknown> = {}, issue?: string): Promise<World & { se: ReturnType<World['role']> }> {
-  const w = world(config);
+async function started(config: Record<string, unknown> = {}, issue?: string, folders: Record<string, Record<string, unknown>> = {}): Promise<World & { se: ReturnType<World['role']> }> {
+  const w = world(config, {}, folders);
   await hello(w.tpm, TPM);
   await assign(w.tpm, 't-x7k2', { role: 'software-engineer', title: '計画と実装', brief: BRIEF, wait: 0, ...(issue === undefined ? {} : { issue }) });
   const se = w.role('t-x7k2', 'file:1');
@@ -99,7 +102,7 @@ describe('課題への記録（GitHub の Issue）', () => {
   });
 
   test('決まりの時に 1 件ずつ書き、【end】で課題を閉じる', async () => {
-    const w = await started({ tracker: 'github' }, 'gh-12');
+    const w = await started({ tracker: 'github', ...DOC_FIX }, 'gh-12');
     await askPm(w.se, { url: 'https://claude.ai/artifact/c1', items: ['案の選択', '切り替えの単位'], waitingFor: '案と単位' });
     await answer(w.tpm, 't-x7k2', { text: '(1) 案 A (2) project ごと\n細かい事は依頼書に' });
     await reportDocFix(w.se, { pr: PR, note: 'ひな形の surface を workspace に直した' });
@@ -280,7 +283,7 @@ describe('入口の検査: PR が merge 済みか', () => {
     ['【merged】', (w: Awaited<ReturnType<typeof started>>, unchecked?: string) => reportMerged(w.se, { pr: PR, note: '入れた', ...(unchecked === undefined ? {} : { unchecked }) })],
     ['【doc-fix】', (w: Awaited<ReturnType<typeof started>>, unchecked?: string) => reportDocFix(w.se, { pr: PR, note: '直した', ...(unchecked === undefined ? {} : { unchecked }) })],
   ])('%s は、merge していない PR では送らない', async (_, send) => {
-    const w = await started({ tracker: 'github' }, 'gh-12');
+    const w = await started({ tracker: 'github', ...DOC_FIX }, 'gh-12');
     w.prs.set(PR, 'OPEN');
     await expect(send(w)).rejects.toThrow(/PR はまだ merge されていません（state: OPEN）.*\n送っていません/);
     w.prs.set(PR, undefined);
@@ -308,6 +311,37 @@ describe('入口の検査: PR が merge 済みか', () => {
   });
 });
 
+describe('【doc-fix】は、文書の食い違いを直す repo でだけ送る（t-z82k）', () => {
+  const REFUSED = /o\/r は、文書の食い違いを挙げるだけの repo です（on-doc-mismatch: report・既定）。【doc-fix】は送りません。PR は merge 済みなので、台帳に #(\d+) として書きました。戻す（revert）かは自分で決めず、roster ask tpm/;
+
+  test('既定（挙げるだけ）では送らず、課題にも書かず、台帳に件を書いて止まる。--unchecked でも同じ', async () => {
+    const w = await started({ tracker: 'github' }, 'gh-12');
+    await expect(reportDocFix(w.se, { pr: PR, note: '直した' })).rejects.toThrow(REFUSED);
+    await expect(reportDocFix(w.se, { pr: PR, note: 'また直した', unchecked: 'GitLab の画面で見た' })).rejects.toThrow(REFUSED);
+    expect(texts(w, 'file:tpm').filter(t => t.startsWith('【doc-fix】'))).toEqual([]);
+    expect(w.calls.filter(c => c.args[1] === 'comment')).toEqual([]);
+    expect(readIncidents(w.tpm).map(i => ({ key: i.key, source: i.source, tags: i.tags, text: i.text }))).toEqual([
+      { key: 't-x7k2', source: 'report', tags: [DOC_FIX_REFUSED_TAG], text: `文書の食い違いを挙げるだけの repo（o/r・挙げるだけ（既定））で、食い違いを直した PR を merge した: ${PR} 直した` },
+      { key: 't-x7k2', source: 'report', tags: [DOC_FIX_REFUSED_TAG], text: `文書の食い違いを挙げるだけの repo（o/r・挙げるだけ（既定））で、食い違いを直した PR を merge した: ${PR} また直した` },
+    ]);
+  });
+
+  test('merge していない PR は、断る前に merge の検査で止まる（台帳に書かない）', async () => {
+    const w = await started();
+    w.prs.set(PR, 'OPEN');
+    await expect(reportDocFix(w.se, { pr: PR, note: '直した' })).rejects.toThrow(/PR はまだ merge されていません/);
+    expect(readIncidents(w.tpm)).toEqual([]);
+  });
+
+  test('PR の repo を置いた folder の設定が fix なら送る。project の folder が report でも、repo の設定が勝つ', async () => {
+    const w = await started({ 'on-doc-mismatch': 'report', 'folders': ['r'] }, undefined, { r: { 'on-doc-mismatch': 'fix' } });
+    w.origins.set(`${w.project}/r`, 'git@github.com:O/R.git');
+    await reportDocFix(w.se, { pr: PR, note: '直した' });
+    expect(texts(w, 'file:tpm').at(-1)).toMatch(/^【doc-fix】https:\/\/github\.com\/o\/r\/pull\/7（merge 済み）直した/);
+    expect(readIncidents(w.tpm)).toEqual([]);
+  });
+});
+
 describe('merge の後の main の workflow を、命令が見て本文に足す', () => {
   const senders = [
     ['【merged】', (w: Awaited<ReturnType<typeof started>>, unchecked?: string) => reportMerged(w.se, { pr: PR, note: '入れた', ...(unchecked === undefined ? {} : { unchecked }) })],
@@ -316,13 +350,13 @@ describe('merge の後の main の workflow を、命令が見て本文に足す
   const gates = (w: World): string[] => w.tpm.state.lines<{ gate: string, detail: string }>('gate.jsonl').map(g => `${g.gate} ${g.detail}`);
 
   test.each(senders)('%s: みな通っていれば、結果を足して送る', async (_, send) => {
-    const w = await started({ tracker: 'github' }, 'gh-12');
+    const w = await started({ tracker: 'github', ...DOC_FIX }, 'gh-12');
     await send(w);
     expect(texts(w, 'file:tpm')[0]).toMatch(/／main: workflow 2 つ通った／レビュー: 記録無し$/);
   });
 
   test.each(senders)('%s: その PR のいちばん新しいレビューの番号・判定・見た commit を足す（t-pq5v）', async (_, send) => {
-    const w = await started({ tracker: 'github' }, 'gh-12');
+    const w = await started({ tracker: 'github', ...DOC_FIX }, 'gh-12');
     const review = { key: 't-x7k2', by: 'SWE', askedAt: '2026-11-20T11:00:00.000Z' };
     w.tpm.state.write('reviews/1.jsonc', { n: 1, url: PR, verdict: 'reject', head: 'f'.repeat(40), ...review });
     w.tpm.state.write('reviews/2.jsonc', { n: 2, url: `${PR}/files`, verdict: 'approve', head: '1a2b3c4d5e6f', ...review });
@@ -332,7 +366,7 @@ describe('merge の後の main の workflow を、命令が見て本文に足す
   });
 
   test.each(senders)('%s: まだ動いている間は送らずに止まり、roster watch main を勧め、止まった記録を書く', async (_, send) => {
-    const w = await started({ tracker: 'github' }, 'gh-12');
+    const w = await started({ tracker: 'github', ...DOC_FIX }, 'gh-12');
     w.mainRuns.list = [mainRun('test', 'in_progress', ''), mainRun('docs', 'completed', 'success')];
     await expect(send(w)).rejects.toThrow(new RegExp(`main の workflow が、まだ終わっていません（2 つのうち 1 つが動いている）: ${PR}\n送っていません。roster watch main ${PR} `));
     expect(texts(w, 'file:tpm')).toEqual([]);
@@ -412,7 +446,7 @@ describe('merge の後の main の workflow を、命令が見て本文に足す
   });
 
   test.each(senders)('%s: gh で読めない時は止まって --unchecked を求め、--unchecked があれば見ずに送る', async (_, send) => {
-    const w = await started({ tracker: 'github' }, 'gh-12');
+    const w = await started({ tracker: 'github', ...DOC_FIX }, 'gh-12');
     w.mainRuns.list = undefined;
     await expect(send(w)).rejects.toThrow(/main の workflow を読めません（GitHub が応えない）.*\ngh: HTTP 502: Bad Gateway\n送っていません。roster watch github --repo o\/r .*--unchecked/);
     expect(texts(w, 'file:tpm')).toEqual([]);
@@ -508,7 +542,7 @@ describe('入口の検査: 同じメッセージの 2 度送り', () => {
   });
 
   test('課題に記録を書くほかの命令（ask-pm・doc-fix・end・answer）も、記録の前に止まる', async () => {
-    const w = await started({ tracker: 'github' }, 'gh-12');
+    const w = await started({ tracker: 'github', ...DOC_FIX }, 'gh-12');
     await finish(w, 't-x7k2', 'file:1');
     const comments = (): number => w.calls.filter(c => c.args[1] === 'comment').length;
     for (const send of [

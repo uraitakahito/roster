@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { basename } from 'node:path';
 import { appendAudit } from '../audits.ts';
 import type { Context } from '../context.ts';
+import { docMismatchFor, ruleText } from '../doc-mismatch.ts';
 import { recordGateStop, recordWait } from '../evidence.ts';
 import { addIncident, foldIntoIncident, incidentLine, incidentType, INCIDENT_TYPES, ownIncidents, requireLedger, tagLines, type Incident } from '../incidents.ts';
 import { AUDIT_KEY, message, ROLES, TPM_TITLE, WAIT, WAIT_CLOSE, WAIT_NEXT_BRIEF, WAIT_NEXT_BRIEF_LEAD, WAIT_MEMBER_CLOSE, type HeadingId, type WaitKind } from '../protocol.ts';
@@ -1189,12 +1190,32 @@ function ownMerged(ctx: Context, options: { pr: string, unchecked?: string, notM
   return assertOwnPr(ctx, options.pr, { want: 'MERGED', command, ...(options.notMine === undefined ? {} : { notMine: options.notMine }) });
 }
 
-/** 文書やコメントの食い違いを直した PR を merge したと知らせ、課題があれば記録を書く（【doc-fix】）。 */
+/** 挙げるだけの repo で【doc-fix】を断った時に、台帳の件に付ける tag（t-z82k）。 */
+export const DOC_FIX_REFUSED_TAG = '挙げるだけのrepoを直した';
+
+/**
+ * 文書やコメントの食い違いを直した PR を merge したと知らせ、課題があれば記録を書く（【doc-fix】）。
+ * PR の repo が文書の食い違いを挙げるだけの repo なら（doc-mismatch.ts）、送らず記録も書かず、台帳に件を書いて止まる（t-z82k）。
+ * merge 済みの PR にしか打てないので、書き替えそのものは防げない。merge の後に見つけて、戻すかを TPM メンバーと Product Manager が決められるようにする。
+ */
 export async function reportDocFix(ctx: Context, options: { pr: string, note: string, unchecked?: string, notMine?: string }): Promise<string[]> {
   const self = await sender(ctx);
   notAuditor(self, 'roster report doc-fix');
   const own = ownMerged(ctx, options, 'roster report doc-fix');
   const checked = assertMerged(ctx, [options.pr], options.unchecked, UNCHECKED_BOTH);
+  const repo = parsePr(options.pr)?.repo;
+  const rule = docMismatchFor(ctx, repo);
+  if (rule.value === 'report') {
+    const name = repo ?? options.pr;
+    requireLedger(ctx);
+    const incident = addIncident(ctx, {
+      key: self.key,
+      source: 'report',
+      tags: [DOC_FIX_REFUSED_TAG],
+      text: `文書の食い違いを挙げるだけの repo（${name}・${ruleText(rule)}）で、食い違いを直した PR を merge した: ${options.pr} ${options.note}`,
+    });
+    throw new TpmError(`${name} は、文書の食い違いを挙げるだけの repo です（on-doc-mismatch: report・${rule.from}）。【doc-fix】は送りません。PR は merge 済みなので、台帳に #${incident.n} として書きました。戻す（revert）かは自分で決めず、roster ask tpm で TPM メンバーに知らせてください`);
+  }
   const main = mainWorkflows(ctx, options.pr, options.unchecked);
   const body = `${options.pr}（merge 済み）${options.note}${main}${reviewSuffix(ctx, options.pr)}${checked}`;
   await notRepeatToBoss(ctx, self, 'doc-fix', body);

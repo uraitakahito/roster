@@ -1,5 +1,6 @@
 // TPM メンバーが打つ命令: 名乗る（tpmHello。roster hello から呼ばれる）・名簿を見る（roles）・Key を作る（newKey）・課題をメンバーに振る（assign）・閉じる（close）。
 import { randomInt } from 'node:crypto';
+import { docMismatchLines, DOC_MISMATCH_LABEL } from '../doc-mismatch.ts';
 import { existsSync } from 'node:fs';
 import { assertSummary } from '../brief.ts';
 import { requireUp, claudeSessionRef } from '../castlist.ts';
@@ -64,6 +65,7 @@ function sourceSummary(ctx: Context, source: ConfigSource): string {
     ...(source.written.includes('tracker') ? [`課題管理: ${source.config.tracker}`] : []),
     ...(Object.keys(source.config.infra).length === 0 ? [] : [`infra: ${Object.keys(source.config.infra).join('・')}`]),
     ...(skillSets.length === 0 ? [] : [`skill-sets: ${skillSets.join('・')}`]),
+    ...(source.config.onDocMismatch === undefined ? [] : [`食い違い: ${DOC_MISMATCH_LABEL[source.config.onDocMismatch]}`]),
     ...(roles.length === 0 ? [] : [`メンバーの既定: ${roles.join('・')}`]),
     // 連携は project の folder の設定で 1 つ。直下の folder に違う値があっても読まない。
     ...(source.name !== '' && source.written.includes('transport') && source.config.transport !== ctx.config.transport ? [`連携: ${source.config.transport}（読まない。連携はこの folder の設定で決まる）`] : []),
@@ -81,7 +83,7 @@ export function configLines(ctx: Context): string[] {
   if (own === undefined) return [];
   const transportLine = `連携: ${orDefault(own, 'transport', transport)}`;
   if (folders.length === 0) {
-    return [`設定: ${own.file}${own.exists ? '' : '（無いので既定）'}`, `課題管理: ${orDefault(own, 'tracker', own.config.tracker)}・${transportLine}`];
+    return [`設定: ${own.file}${own.exists ? '' : '（無いので既定）'}`, `課題管理: ${orDefault(own, 'tracker', own.config.tracker)}・${transportLine}`, ...docMismatchLines(ctx.config)];
   }
   const declared = (found: ConfigSource[], tool: string): string => found.length === 0 ? '宣言した設定が無い（記録しない）' : `${tool}（${found.map(sourceLabel).join('・')}）`;
   const github = trackers.github.length > 1
@@ -94,6 +96,7 @@ export function configLines(ctx: Context): string[] {
     `課題管理: Jira の Key（AI-12 の形）→ ${declared(trackers.jira, 'jira')}／gh- の Key → ${github}／t- の Key → 記録しない`,
     transportLine,
     ...(envs.length === 0 ? [] : [`infra: ${envs.join('・')}（手続きは roster infra list）`]),
+    ...docMismatchLines(ctx.config),
   ];
 }
 

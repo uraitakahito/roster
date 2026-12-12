@@ -72,7 +72,7 @@ roster hello
 
 - 提案・計画・報告は HTML の file に書き、`roster page put <file> --kind <proposal|plan|result>` で置く（protocol.md の「ページ」）。図は protocol.md の「ページ」の図の項に従い、ひな形 `${CLAUDE_SKILL_DIR}/../_shared/figures.md` を写して描く。
 - 画面の写しや PDF をページに付けるときは `roster file put <file> --reviewed` で上げ、ページから相対で参照する（protocol.md の「ページ」）。画像や PDF を上げる前に Read で見て、秘密が写っていないか確かめる。
-- 直した PR（文書の食い違いを含む）は、成果のページに一覧で載せる。
+- 直した PR（文書の食い違いを含む）と、挙げるだけの repo で見つけた食い違い（「見つけた食い違い」の節）を、成果のページに載せる。
 - 計画と結果のページには、「レビュー: 誰が・判定・どう扱ったか」を書く（レビューのページの URL を添える。計画・提案で頼まなかった時は「レビュー: 無し」）。
 - 成果に Product Manager に決めてほしいことがあれば、ページに書くだけで済ませない。protocol.md の「Product Manager に確かめる」で `roster ask pm` も送る。前の確認（まだ返事待ちの物）を置き換えるなら、`--supersede <古い確認の URL>` で名指す。
 - 置いたら、出た URL で `roster report done` を打つ:
