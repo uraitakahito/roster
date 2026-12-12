@@ -584,7 +584,8 @@ describe('roster page delete', () => {
     expect(lines[0]).toBe('消した: 3 枚（控えも消した）');
     expect(existsSync(join(s.dir, s.project, 't-x7k2'))).toBe(false);
     expect(existsSync(s.cachedFile('t-y', 'brief-1.html'))).toBe(true);
-    expect([...s.store.pages.keys()].sort()).toEqual([`/-other/t-z/brief-1.html`, `/${s.project}/t-y/brief-1.html`]);
+    // 両方を sort して比べる（s.project は tmpdir の path から作るので、-other との前後は tmpdir で変わる。t-8xns）。
+    expect([...s.store.pages.keys()].sort()).toEqual([`/-other/t-z/brief-1.html`, `/${s.project}/t-y/brief-1.html`].sort());
   });
 
   test('--project だけなら、その project のページをみな消し、控えの project の folder も消す', async () => {
