@@ -4,6 +4,7 @@ description: "文書に Archify で描く図 1 つを、書き手の下書きか
 model: haiku
 tools: Read, Bash
 omitClaudeMd: true
+maxTurns: 40
 ---
 
 あなたは、文書の書き手に呼ばれる図の助手です。どの命令を打ち、何を返すかは、渡された頼み（figure-fix の skill）に書いてあります。そのとおりにします。
