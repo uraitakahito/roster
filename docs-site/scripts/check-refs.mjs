@@ -17,7 +17,7 @@
 // 12. 本文の [x](/page/#見出し)・[x](#見出し) の見出しが、build した先のページ（dist/）に在る
 // 13. docs の図（Archify）: 原稿の印 <figure data-archify="<名>"></figure> ごとに src/figures/<名>.svg が在り、
 //     SVG の注の hash が元の file の今の hash と同じで、注の Archify の版が .archify-version と同じで、印のすぐ下に
-//     「図: 」の段落があり、build したページの図の数が印の数と同じ。印の無い SVG と、原稿の Mermaid の塊も止める
+//     「図: 」の段落（画面に出さない <p class="sr-only">図: …</p> も可）があり、build したページの図の数が印の数と同じ。印の無い SVG と、原稿の Mermaid の塊も止める
 // 14. 用語の頁: docs/glossary.json の項ごとに断片（<dir>/<項>.md）が在り、glossary.mdx が import し、断片の見出しの
 //     {#id} が build した /glossary/ に id として在り、頁の字に {# が残っていない。glossary.mdx は見出しを書かない
 //
@@ -428,7 +428,8 @@ for (const p of all) {
     const name = m[1];
     marked.add(name);
     const after = body.slice(m.index + m[0].length).replace(/^\s*\n/, "");
-    if (!after.trimStart().startsWith("図: "))
+    // 画面に出さず読み上げにだけ渡す段落（<p class="sr-only">図: …</p>）も認める
+    if (!/^(<p class="sr-only">)?図: /.test(after.trimStart()))
       errors.push(`${where}: 図 ${name} の印のすぐ下に「図: 」の段落が無い`);
     const svgPath = join(FIGURES, `${name}.svg`);
     if (!existsSync(svgPath)) {
