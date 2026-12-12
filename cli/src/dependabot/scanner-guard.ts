@@ -1,7 +1,7 @@
 // subagent（agent type dependabot-scanner。Dependabot の PR を読んで表を返す Haiku。skill dependabot-scan が使う）の shell の命令を、読むだけの物に絞る（AI-76）。
 // dependabot-scanner は何も変えない（PR に書き込まない・誰も起こさない・知らせない）。Write・Edit は agent の定義の tools で渡さず、
 // Bash は、ここで読む命令 1 つだけを通す: gh search prs・gh pr checks（どちらも --json）と、roster の本体の release-age.ts を node で動かす形。
-// node は、すぐ後の語が release-age.ts の file そのもの（symlink と .. を解いて比べる）の時だけ通し、-e・--import などの旗を前に挟む形は止める。
+// node は、すぐ後の語が release-age.ts の file そのもの（絶対の path。引用符の中の空白も読む。symlink と .. を解いて比べる）の時だけ通し、-e・--import などの旗を前に挟む形は止める。
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import type { Verdict } from '../guard.ts';
@@ -24,13 +24,13 @@ const WAITING_OR_WEB = /\s--(?:watch|interval|web)(?:[\s=]|$)|\s-w(?:\s|$)/;
 /** 通す release-age.ts（この file の 1 つ上の folder。roster の本体の cli/src/release-age.ts）。 */
 const RELEASE_AGE = fileURLToPath(new URL('../release-age.ts', import.meta.url));
 
-/** 語の前後の引用符を 1 組外す（skill の本文は path を "" で囲む）。 */
-function unquote(word: string): string {
-  return /^(["']).*\1$/.test(word) ? word.slice(1, -1) : word;
-}
+/** node のすぐ後の path を読む。引用符で始まれば閉じる同じ引用符まで（中の空白も path の字。skill の本文は path を "" で囲む）、そうでなければ次の空白まで。 */
+const NODE_PATH = /^node\s+(?:"([^"]*)"|'([^']*)'|(\S+))(?:\s|$)/;
 
-/** path が release-age.ts の file そのものか（symlink と .. を解いて比べる。無い path は違う）。 */
+/** path が release-age.ts の file そのものか（絶対の path に限る。symlink と .. を解いて比べる。無い path は違う）。 */
 function isReleaseAge(path: string, releaseAge: string): boolean {
+  // 相対の path は、guard の cwd と命令の cwd がずれると別の file を指しうるので通さない（skill の本文は ${CLAUDE_SKILL_DIR} で絶対の path になる）。
+  if (!path.startsWith('/')) return false;
   try {
     return realpathSync(path) === realpathSync(releaseAge);
   }
@@ -47,7 +47,9 @@ export function judgeDependabotScanner(command: string, releaseAge: string = REL
   if (SHELL_META.test(line)) return stop('命令をつなぐ・書き出す字（; & | < > ` $ \\ 改行）を使えない（repo は --repo を並べて字で書く）');
   const words = line.split(/\s+/);
   if (words[0] === 'node') {
-    if (words[1] === undefined || !isReleaseAge(unquote(words[1]), releaseAge)) return stop('node は、すぐ後に roster の本体の cli/src/release-age.ts の path を書く形だけ打てる（旗を前に挟まない）');
+    const m = NODE_PATH.exec(line);
+    const path = m === null ? undefined : (m[1] ?? m[2] ?? m[3]);
+    if (path === undefined || !isReleaseAge(path, releaseAge)) return stop('node は、すぐ後に roster の本体の cli/src/release-age.ts の絶対の path を書く形だけ打てる（旗を前に挟まない）');
     return { allow: true };
   }
   const rule = GH.find(g => g.head.test(line));

@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, test, vi } from 'vitest';
 import { guard, infraApprove, infraList, infraRevoke, infraRun } from '../src/commands/infra.ts';
@@ -2434,6 +2434,22 @@ describe('dependabot-scanner の subagent（AI-76）', () => {
     const link = join(dir, 'roster');
     symlinkSync(root, link);
     expect(judgeDependabotScanner(`node ${link}/cli/src/release-age.ts o/a 12`)).toEqual({ allow: true });
+  });
+
+  test('空白のある folder の path も、引用符で囲めば通す（囲まなければ止める）', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'scanner '));
+    const link = join(dir, 'My Projects');
+    symlinkSync(root, link);
+    expect(judgeDependabotScanner(`node "${link}/cli/src/release-age.ts" o/a 12 --hours 72`)).toEqual({ allow: true });
+    expect(judgeDependabotScanner(`node '${link}/cli/src/release-age.ts' o/a 12`)).toEqual({ allow: true });
+    expect(judgeDependabotScanner(`node ${link}/cli/src/release-age.ts o/a 12`).allow).toBe(false);
+    expect(judgeDependabotScanner(`node "${link}/cli/src/release-age.ts' o/a 12`).allow).toBe(false);
+  });
+
+  test('相対の path は、本物の release-age.ts を指していても止める', () => {
+    const rel = relative(process.cwd(), direct);
+    expect(rel.startsWith('/')).toBe(false);
+    expect(judgeDependabotScanner(`node ${rel} o/a 12`).allow).toBe(false);
   });
 
   test('ほかの subagent・メンバーの主の会話には効かない', async () => {
