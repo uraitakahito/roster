@@ -31,7 +31,7 @@ npm install -g corepack && corepack enable && nodenv rehash   # pnpm を出す�
 
    打つのは Product Manager の terminal だけ（Claude Code の中からは打てない）。途中で落ちたら、直してから打ち直す（済んだ物は飛ばす）。詳しくは[運用の「新しい機械の準備」](/operations/#新しい機械の準備roster-setup)。
 
-   PC の再起動の後などに container が止まった時も、同じ `roster setup` を 1 度打てば、止まっている物を `[y/N]` 1 つでまとめて起こす（`--check` の「setup が打つ: …」の行を 1 つずつ写して打たなくてよい。[運用の「止まった時」](/operations/#止まった時pc-の再起動の後など)）。使用量の画面（hexascope `http://127.0.0.1:8804/`）・authzdesk・four-keys のように、各 repo の設定が「起こし直す container」（`infra` の `start`）を宣言した物も、同じ一覧の段 8 に出て、一緒に起きる（作るのは、それぞれの repo の docs の「動かす」。[運用の段 8](/operations/#設定が宣言した-container段-8)）。画面が開かない（「接続できません」）時は、まずこれを打つ。
+   PC の再起動の後などに container が止まった時も、同じ `roster setup` を 1 度打てば、止まっている物を `[y/N]` の y 1 つでまとめて起こす（container system が止まっている時も、起こした後が起こすだけなら聞き直さない。`--check` は先頭に、この写して打つ 1 行を出し、止まっている物を名と状態だけで並べる。[運用の「止まった時」](/operations/#止まった時pc-の再起動の後など)）。使用量の画面（hexascope `http://127.0.0.1:8804/`）・authzdesk・four-keys のように、各 repo の設定が「起こし直す container」（`infra` の `start`）を宣言した物も、同じ一覧の段 8 に出て、一緒に起きる（作るのは、それぞれの repo の docs の「動かす」。[運用の段 8](/operations/#設定が宣言した-container段-8)）。画面が開かない（「接続できません」）時は、まずこれを打つ。
 5. 下の「起動のしかた」で TPM メンバーを起こす。
 
 ## 起動のしかた

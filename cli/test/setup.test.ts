@@ -161,24 +161,36 @@ describe('roster setup: 今の機械（みな在って動いている）', () =>
     const f = fakes('');
     const r = await setup(ctx, { check: false }, f);
     expect(w.printed).toContain('5. artifact-shelf（ページの置き場）: 止まっている（起こす）');
-    expect(w.printed).toContain('    setup が打つ: container start artifact-shelf.box');
+    expect(w.printed).toContain('    y で打つ: container start artifact-shelf.box');
     expect(w.printed.join('\n')).not.toContain('手入れ');
-    expect(f.asked).toEqual(['上の「setup が打つ」を順に打ちますか [y/N] ']);
+    expect(f.asked).toEqual(['上の「y で打つ」を順に打ちますか [y/N] ']);
     expect(r).toEqual({ lines: ['何も打っていません'], status: 1 });
     expect(changes(w)).toEqual([]);
   });
 
-  test('--check の終わりは、roster setup の 1 行を 1 度打てばよいと、写せる形で出す（t-5x4n）', async () => {
+  test('--check は、写して打つ roster setup の 1 行を先頭に出し、段は名と状態だけを並べる（個々の命令を出さない。t-5x4n・t-8xwt）', async () => {
     const { w, ctx } = setupWorld({ ...PRESENT, containers: { ...PRESENT.containers, 'castlist.box': 'stopped', 'callboard': 'stopped' } });
     const r = await setup(ctx, { check: true }, fakes());
     expect(r.status).toBe(10);
-    expect(r.lines).toEqual([
-      `作る・起こす物があります。上の「setup が打つ」の行は 1 つずつ打たなくてよい: Product Manager がこの folder（${ctx.project}）で次の 1 行を 1 度打てば、[y/N] 1 つで順に打ちます`,
+    expect(r.lines).toEqual([]);
+    expect(w.printed.slice(0, 3)).toEqual([
+      `起こす物があります。この folder（${ctx.project}）で次の 1 行を写して打ってください。一覧を見せて [y/N] を 1 度聞き、y で順に起こします（下の物を 1 つずつ打たなくてよい）:`,
       `    ${join(ctx.root, 'cli', 'bin', 'roster')} setup`,
+      '',
     ]);
-    expect(w.printed).toContain('    setup が打つ: container start castlist.box');
-    expect(w.printed.some(l => l.startsWith('    打つ:'))).toBe(false);
+    expect(w.printed).toContain('3. castlist（セッションの台帳）: 止まっている（起こす）');
+    expect(w.printed.some(l => l.includes('container start'))).toBe(false);
+    expect(w.printed.some(l => l.includes('で打つ:'))).toBe(false);
     expect(changes(w)).toEqual([]);
+  });
+
+  test('--check で作る物があれば、先頭の文は「作る・起こす」と言う', async () => {
+    const { w, ctx } = setupWorld({ ...PRESENT, containers: { 'castlist.box': 'running', 'roster-nats': 'running', 'artifact-shelf.box': 'running', 'pagetray.box': 'running' } });
+    const r = await setup(ctx, { check: true }, fakes());
+    expect(r.status).toBe(10);
+    expect(w.printed[0]).toBe(`作る・起こす物があります。この folder（${ctx.project}）で次の 1 行を写して打ってください。一覧を見せて [y/N] を 1 度聞き、y で順に作り・起こします（下の物を 1 つずつ打たなくてよい）:`);
+    expect(w.printed).toContain('7. callboard（画面）: 無い（作る）');
+    expect(w.printed.some(l => l.includes('container run'))).toBe(false);
   });
 
   test('止めた手が infra.jsonl の最後なら、止めた時刻とメンバーを注に添える（後で起こした物・落ちた手は見ない）', async () => {
@@ -198,8 +210,7 @@ describe('roster setup: 今の機械（みな在って動いている）', () =>
     const when = `${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`;
     const out = w.printed;
     const callboard = out.indexOf('7. callboard（画面）: 止まっている（起こす）');
-    expect(out.slice(callboard + 1, callboard + 3)).toEqual([
-      '    setup が打つ: container start callboard',
+    expect(out.slice(callboard + 1, callboard + 2)).toEqual([
       `    注: ${when} に DevOps Engineer メンバーが止めた（手入れかもしれない。TPM メンバーに聞いてから起こすのがよい）`,
     ]);
     expect(out.filter(l => l.includes('手入れ'))).toHaveLength(1);
@@ -209,13 +220,13 @@ describe('roster setup: 今の機械（みな在って動いている）', () =>
     const at = '2026-12-06T01:23:49.030Z';
     const check = setupWorld({ ...PRESENT, containers: { ...PRESENT.containers, callboard: 'stopped' } });
     check.ctx.state.append('infra.jsonl', { at, env: 'callboard', role: 'devops-engineer', key: 'devops', command: ['container', 'stop', 'callboard'], status: 0 });
-    const r = await setup(check.ctx, { check: true }, fakes());
-    expect(r.lines).toContain('「注: … が止めた」の付いた物も、y で一緒に起こします。先に TPM メンバーに聞いてから打ってください');
+    await setup(check.ctx, { check: true }, fakes());
+    expect(check.w.printed.slice(2, 3)).toEqual(['「注: … が止めた」の付いた物も、y で一緒に起こします。先に TPM メンバーに聞いてから打ってください']);
     const run = setupWorld({ ...PRESENT, containers: { ...PRESENT.containers, callboard: 'stopped' } });
     run.ctx.state.append('infra.jsonl', { at, env: 'callboard', role: 'devops-engineer', key: 'devops', command: ['container', 'stop', 'callboard'], status: 0 });
     const f = fakes('');
     await setup(run.ctx, { check: false }, f);
-    expect(f.asked).toEqual(['上の「setup が打つ」を順に打ちますか（「注: … が止めた」の付いた物も起こす） [y/N] ']);
+    expect(f.asked).toEqual(['上の「y で打つ」を順に打ちますか（「注: … が止めた」の付いた物も起こす） [y/N] ']);
   });
 
   test('止めた後の読むだけの手は注を消さない。path の付いた container も読み、役の無い記録・読めない時刻・崩れた行でも落ちない（review-1 の指摘 3・5・6）', async () => {
@@ -242,8 +253,8 @@ describe('roster setup: 今の機械（みな在って動いている）', () =>
   test('版を上げる手順が出ている時は、終わりの文に「この 1 行では打たない」を添える（review-1 の指摘 1）', async () => {
     const { ctx, w } = setupWorld({ ...PRESENT, containers: { ...PRESENT.containers, 'castlist.box': 'stopped' } });
     w.answers.set('container inspect callboard', box('callboard', 'running', 'ghcr.io/uraitakahito/callboard:v1.9.0'));
-    const r = await setup(ctx, { check: true }, fakes());
-    expect(r.lines.at(-1)).toBe('上の「版を上げる手順」は、この 1 行では打ちません（手順の「打つ人」が打つ）');
+    await setup(ctx, { check: true }, fakes());
+    expect(w.printed.slice(2, 3)).toEqual(['下の「版を上げる手順」は、この 1 行では打ちません（手順の「打つ人」が打つ）']);
   });
 
   test('前の名の container だけが在れば「在る」と読み、新しい名で作らない（止まっていれば前の名で起こす）', async () => {
@@ -301,7 +312,7 @@ describe('roster setup: 新しい機械', () => {
     const config = { 'castlist': CASTLIST, 'castlist-frame': { links } };
     const quoted = `-e 'CASTLIST_FRAME_LINKS=${JSON.stringify(links)}'`;
     const checked = setupWorld({ system: 'running', domains: [] }, { config });
-    await setup(checked.ctx, { check: true }, fakes());
+    await setup(checked.ctx, { check: false }, fakes('n'));
     const shown = checked.w.printed.find(l => l.includes('--name castlist.box'));
     expect(shown).toContain(quoted);
     // 打つ物は argv のまま（引用符は付かない）。出す行だけを引用する。
@@ -321,18 +332,69 @@ describe('roster setup: 新しい機械', () => {
     expect(f.asked).toEqual([]);
   });
 
-  test('container system が止まっていれば、起こしてから 2〜8 を見て、もう 1 度聞く', async () => {
-    const { w, ctx } = setupWorld({ ...PRESENT, system: 'stopped', domains: [] });
+  /** container system が止まっていて、container system start の後は after の機械になる。 */
+  function systemStopped(after: Machine): { w: World, ctx: Context, f: Fakes } {
+    const { w, ctx } = setupWorld({ ...after, system: 'stopped' });
     const f = fakes();
     f.tty = (cmd, args) => {
       f.ttyCalls.push([cmd, ...args]);
-      if (args.join(' ') === 'system start') machine(w, { ...PRESENT, domains: [] });
+      if (args.join(' ') === 'system start') machine(w, after);
       return 0;
     };
+    return { w, ctx, f };
+  }
+
+  test('container system が止まっていて、起こした後に作る物（sudo の手）があれば、もう 1 度聞く', async () => {
+    const { ctx, w, f } = systemStopped({ ...PRESENT, domains: [] });
     const r = await setup(ctx, { check: false }, f);
     expect(r.status).toBe(0);
     expect(f.ttyCalls).toEqual([['container', 'system', 'start'], [...DNS_CREATE]]);
+    expect(f.asked).toEqual([
+      '上の「y で打つ」を打ち、続けて 2〜8 の止まっている物も起こしますか（作る物・管理者のパスワードの要る物・「止めた」の注の物・「止まる」が見つかった時だけ、もう 1 度聞きます） [y/N] ',
+      '上の「y で打つ」を順に打ちますか [y/N] ',
+    ]);
+    expect(w.printed).toContain('作る物・管理者のパスワードの要る物・「止めた」の注の物・「止まる」のどれかが見つかったので、もう 1 度聞きます');
+  });
+
+  test('container system が止まっていて、起こした後が起こすだけなら、聞き直さずに続けて起こす（y は 1 度。t-8xwt）', async () => {
+    const { ctx, w, f } = systemStopped({ ...PRESENT, containers: { 'castlist.box': 'stopped', 'roster-nats': 'stopped', 'artifact-shelf.box': 'stopped', 'pagetray.box': 'stopped', 'callboard': 'stopped' } });
+    const r = await setup(ctx, { check: false }, f);
+    expect(f.asked).toHaveLength(1);
+    expect(w.printed).toContain('2〜8: container system が止まっている間は見られない。y なら、container system を起こしてから見て、止まっている物を続けて起こす（作る物・管理者のパスワードの要る物・「止めた」の注の物・「止まる」が見つかった時だけ、もう 1 度聞く）');
+    expect(w.printed).toContain('起こすだけなので、聞き直さずに続けます');
+    expect(f.ttyCalls).toEqual([['container', 'system', 'start']]);
+    expect(changes(w)).toEqual(['castlist.box', 'roster-nats', 'artifact-shelf.box', 'pagetray.box', 'callboard'].map(n => `container start ${n}`));
+    expect(r.status).toBe(0);
+  });
+
+  test('container system が止まっていて、起こした後に「止めた」の注の物があれば、もう 1 度聞く（N なら起こさない）', async () => {
+    const { ctx, w, f } = systemStopped({ ...PRESENT, containers: { ...PRESENT.containers, callboard: 'stopped' } });
+    ctx.state.append('infra.jsonl', { at: '2026-12-06T01:23:49.030Z', env: 'callboard', role: 'devops-engineer', key: 'devops', command: ['container', 'stop', 'callboard'], status: 0 });
+    let n = 0;
+    f.ask = (q) => {
+      f.asked.push(q);
+      return Promise.resolve(n++ === 0 ? 'y' : '');
+    };
+    const r = await setup(ctx, { check: false }, f);
     expect(f.asked).toHaveLength(2);
+    expect(f.asked[1]).toBe('上の「y で打つ」を順に打ちますか（「注: … が止めた」の付いた物も起こす） [y/N] ');
+    expect(r).toEqual({ lines: ['何も打っていません'], status: 1 });
+    expect(changes(w)).toEqual([]);
+  });
+
+  test('--check で container system が止まっていれば、先頭に 1 行を出し、2〜8 は上の 1 行が起こしてから見ると言う（材料の A。t-8xwt）', async () => {
+    const { w, ctx } = setupWorld({ ...PRESENT, system: 'stopped' });
+    const r = await setup(ctx, { check: true }, fakes());
+    expect(r).toEqual({ lines: [], status: 10 });
+    expect(w.printed).toEqual([
+      `起こす物があります。この folder（${ctx.project}）で次の 1 行を写して打ってください。一覧を見せて [y/N] を聞き、y で順に起こします（下の物を 1 つずつ打たなくてよい）:`,
+      `    ${join(ctx.root, 'cli', 'bin', 'roster')} setup`,
+      '',
+      '0. Apple Container: 在る（container CLI version 1.7.1 (build: release, commit: unspeci)）',
+      '1. container system: 止まっている（起こす）',
+      '    注: 初めての時は、kernel を入れるかを端末で聞かれることがある',
+      '2〜8: container system が止まっている間は見られない。上の 1 行が、container system を起こしてから見て、止まっている物を続けて起こす（作る物・管理者のパスワードの要る物・「止めた」の注の物・「止まる」が見つかった時だけ、もう 1 度聞く）',
+    ]);
   });
 
   test('途中で落ちたら、後の手を打たずに 1 で止まる（打ち直せば、済んだ手は在るので飛ばす）', async () => {
@@ -846,15 +908,40 @@ describe('roster setup: 設定が宣言した container（段 8。t-cqm7）', ()
     expect(r.lines.at(-1)).toBe('みな在ります。何も打っていません');
   });
 
-  test('止まっている hexascope は、--check で行と「setup が打つ」を出して 10（ほかが動いていても）', async () => {
+  test('止まっている hexascope は、--check で行を出して 10（ほかが動いていても）。--check の無い一覧には「y で打つ」を出す', async () => {
     const { w, ctx } = declaredWorld({ ...RUNNING, hexascope: 'stopped' });
     const r = await setup(ctx, { check: true }, fakes());
     expect(r.status).toBe(10);
     expect(changes(w)).toEqual([]);
     const at = w.printed.indexOf('8. 設定が宣言した container（hexascope）: 止まっている（起こす）');
     expect(at).toBeGreaterThan(w.printed.indexOf('7. callboard（画面）: 在る（動いている）'));
-    expect(w.printed[at + 1]).toBe('    setup が打つ: container start hexascope');
-    expect(r.lines[0]).toMatch(/^作る・起こす物があります/);
+    expect(w.printed[0]).toMatch(/^起こす物があります/);
+    const asked = declaredWorld({ ...RUNNING, hexascope: 'stopped' });
+    await setup(asked.ctx, { check: false }, fakes(''));
+    const row = asked.w.printed.indexOf('8. 設定が宣言した container（hexascope）: 止まっている（起こす）');
+    expect(asked.w.printed[row + 1]).toBe('    y で打つ: container start hexascope');
+  });
+
+  test('--check で 11 個がみな止まっていれば、先頭に 1 行、段は名と状態だけ（authzdesk は起こす名を添える。材料の B。t-8xwt）', async () => {
+    const m: Machine = { ...PRESENT, containers: { 'castlist.box': 'stopped', 'roster-nats': 'stopped', 'artifact-shelf.box': 'stopped', 'pagetray.box': 'stopped', 'callboard': 'stopped' } };
+    const { w, ctx } = declaredWorld({ 'hexascope': 'stopped', 'authzdesk-pg.box': 'stopped', 'authzdesk-openfga.box': 'stopped', 'authzdesk.box': 'stopped' }, { m });
+    const r = await setup(ctx, { check: true }, fakes());
+    expect(r).toEqual({ lines: [], status: 10 });
+    expect(w.printed).toEqual([
+      `起こす物があります。この folder（${ctx.project}）で次の 1 行を写して打ってください。一覧を見せて [y/N] を 1 度聞き、y で順に起こします（下の物を 1 つずつ打たなくてよい）:`,
+      `    ${join(ctx.root, 'cli', 'bin', 'roster')} setup`,
+      '',
+      '0. Apple Container: 在る（container CLI version 1.7.1 (build: release, commit: unspeci)）',
+      '1. container system: 在る（動いている）',
+      '2. DNS の domain box: 在る',
+      '3. castlist（セッションの台帳）: 止まっている（起こす）',
+      '4. NATS（メンバーどうしのメッセージ）: 止まっている（起こす）',
+      '5. artifact-shelf（ページの置き場）: 止まっている（起こす）',
+      '6. pagetray（メッセージの記録）: 止まっている（起こす）',
+      '7. callboard（画面）: 止まっている（起こす）',
+      '8. 設定が宣言した container（authzdesk）: 止まっている（起こす: authzdesk-pg.box・authzdesk-openfga.box・authzdesk.box）',
+      '8. 設定が宣言した container（hexascope）: 止まっている（起こす）',
+    ]);
   });
 
   test('y で起こし、via: setup と環境の名で infra.jsonl に残す。container start は four-keys に送らない（デプロイでない）', async () => {
@@ -892,9 +979,9 @@ describe('roster setup: 設定が宣言した container（段 8。t-cqm7）', ()
   test('止めた手が infra.jsonl の最後の container には、名を添えて注を付ける', async () => {
     const { w, ctx } = declaredWorld({ ...RUNNING, hexascope: 'stopped' });
     ctx.state.append('infra.jsonl', { at: '2026-12-06T01:57:36.213Z', env: 'hexascope', role: 'devops-engineer', key: 'devops', command: ['container', 'stop', 'hexascope'], status: 0 });
-    const r = await setup(ctx, { check: true }, fakes());
+    await setup(ctx, { check: true }, fakes());
     expect(w.printed.some(l => /^ {4}注: hexascope: .+ に DevOps Engineer メンバーが止めた（手入れかもしれない/.test(l))).toBe(true);
-    expect(r.lines).toContain('「注: … が止めた」の付いた物も、y で一緒に起こします。先に TPM メンバーに聞いてから打ってください');
+    expect(w.printed).toContain('「注: … が止めた」の付いた物も、y で一緒に起こします。先に TPM メンバーに聞いてから打ってください');
   });
 
   test('healthz が 200 でなければ 1。案内は宣言の docs の「確かめる」で、DNS の案内は出さない', async () => {
@@ -970,14 +1057,14 @@ describe('roster setup: 設定が宣言した container（段 8。t-cqm7）', ()
       hexascope: { guard: 'tpm', match: ['--name hexascope', '--name callboard'], start: ['callboard', 'hexascope'] },
       zzz: { guard: 'tpm', match: ['--name hexascope'], start: ['hexascope'] },
     });
-    const r = await setup(c, { check: true }, fakes());
-    expect(r.status).toBe(10);
+    const r = await setup(c, { check: false }, fakes(''));
+    expect(r.status).toBe(1);
     const text = w.printed.join('\n');
     expect(text).toContain('    注: callboard は 段 7 で見るので、ここでは起こさない');
     expect(text).toContain('8. 設定が宣言した container（zzz）: 起こす物が無い（上の注）');
     expect(text).toContain('    注: hexascope は 環境 hexascope で見るので、ここでは起こさない');
-    expect(text.match(/setup が打つ: container start hexascope/g)).toHaveLength(1);
-    expect(text).not.toContain('setup が打つ: container start callboard');
+    expect(text.match(/y で打つ: container start hexascope/g)).toHaveLength(1);
+    expect(text).not.toContain('y で打つ: container start callboard');
   });
 
   describe('版の注（t-cqm7）', () => {
