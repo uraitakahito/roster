@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { guard } from '../src/commands/infra.ts';
 import { commandOf, guardSettings } from '../src/guard.ts';
 import { ROLE_NAMES } from '../src/protocol.ts';
@@ -152,7 +152,19 @@ describe('roster guard: レビューのメンバーの命令の記録（段 1a �
   test('記録が書けない時も、命令は通す（段 1a は止めない。review-6 の指摘 3）', async () => {
     const w = world({});
     mkdirSync(join(w.tpm.state.dir, 'review-guard.jsonl'), { recursive: true });
-    expect(await guard(staff(w), input('Bash', 'npx vitest run'))).toEqual({ allow: true });
+    // 書けなかった 1 行は、受けて確かめる（流さないと CI の log に EISDIR の行が出る。t-4qug）。
+    let stderr = '';
+    const write = vi.spyOn(process.stderr, 'write').mockImplementation((chunk: string | Uint8Array) => {
+      stderr += String(chunk);
+      return true;
+    });
+    try {
+      expect(await guard(staff(w), input('Bash', 'npx vitest run'))).toEqual({ allow: true });
+    }
+    finally {
+      write.mockRestore();
+    }
+    expect(stderr).toContain('review-guard.jsonl に書けませんでした（命令は通します）: EISDIR');
   });
 
   test('ほかの役割は記録しない', async () => {

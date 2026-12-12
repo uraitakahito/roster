@@ -1,5 +1,6 @@
 // roster setup（新しい機械の準備。t-85wv の plan-4）。外の命令は偽物（world の answers）で、本物の container・DNS には触らない。
 // container の出力は、この機械の Apple Container 1.7.1 で取った本物の形（2026-12-03）。
+import { execFileSync, spawnSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -687,6 +688,21 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
     expect(r.status).toBe(0);
     expect(w.printed).toContain('    注: 今の版 v5.2.0 が、roster の版の file（v5.0.0）より新しい。roster の checkout が古い（roster を pull して、もう 1 度 roster setup --check）。下げる手順は出さない');
     expect(w.printed.join('\n')).not.toContain('版を上げる手順');
+  });
+
+  // 本物の sqlite3 で数える。無い所（roster review run の container など）では飛ばす（castlist-upgrade.test.ts と同じ）。
+  test.skipIf(spawnSync('sqlite3', ['-version']).status !== 0)('castlist の手の手順の写しの確かめは、4.x（表 actors）の DB でも 5.x（表 sessions）の DB でも数える（t-4qug）', async () => {
+    const { w, ctx } = pinnedWorld();
+    // 止まっている castlist は roster castlist upgrade が断るので、手の手順が出る。
+    w.answers.set('container inspect castlist.box', box('castlist.box', 'stopped', 'ghcr.io/uraitakahito/castlist:v4.1.0'));
+    await setup(ctx, { check: true }, fakes());
+    const sql = w.printed.map(l => /sqlite3 "\$B" '([^']+)'$/.exec(l)?.[1]).find(s => s !== undefined);
+    expect(sql).toBeDefined();
+    for (const table of ['actors', 'sessions']) {
+      const db = join(mkdtempSync(join(tmpdir(), 'roster-setup-backup-')), 'castlist.db');
+      execFileSync('sqlite3', [db, `create table ${table}(id text); create table events(id integer); insert into events values (1), (2);`]);
+      expect(execFileSync('sqlite3', [db, sql ?? ''], { encoding: 'utf8' }).trim()).toBe('2');
+    }
   });
 
   test('止まっていて版が違う物は、写しの前に今の版のまま起こす 1 行を出す', async () => {
