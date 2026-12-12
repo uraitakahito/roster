@@ -5,7 +5,7 @@
 // Starlight の明るい・暗いの切り替えに付いていき、図の字もページの中で検索できる。
 //
 // Sätteri は原稿の生の HTML を要素でなく raw の節で渡す（element の filter では当たらない）ので、raw の節を見る。
-// 印は 1 行に書き、中は空にする。図の説明は、印のすぐ下の段落「図: …」に書く（印の外なので、差し替えで消えない）。
+// 印は 1 行に書き、中は空にする。図の説明は、印のすぐ下の段落「図: …」（画面に出さない <p class="sr-only">図: …</p> でもよい）に書く（印の外なので、差し替えで消えない）。
 // 図ごとに、字が 9px を割らない最小の幅を付ける。印の名の図が無ければ build を止める。印の数と埋めた図の数は、scripts/check-refs.mjs も build の出力で突き合わせる。
 import { readFileSync } from "node:fs";
 import { defineHastPlugin } from "satteri";
