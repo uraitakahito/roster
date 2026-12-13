@@ -79,7 +79,7 @@ const BETA_TELEMETRY = ['ENABLE_BETA_TRACING_DETAILED', 'BETA_TRACING_ENDPOINT',
 
 /**
  * castlist の URL があればメンバーに付ける計測の値: 出来事（logs）だけを、castlist の /v1/logs へ http/json で送る（数と span は送らない）。
- * 送り先は roster を動かす機械の castlist（castlistUrl が 127.0.0.1・localhost だけを受ける）。
+ * 送り先は roster と同じ host の中の castlist（castlistUrl が 127.0.0.1・localhost だけを受ける）。
  */
 export function telemetryEnv(castlist: string): Record<string, string> {
   return {

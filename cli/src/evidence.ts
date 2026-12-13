@@ -1,6 +1,6 @@
 // 証拠: 後から「何が・いつ・誰の手で起きたか」を言えるように、roster が自分のした事を状態の folder に足していく記録。
 // どれも 1 行 1 件の .jsonl（メンバーが同時に書いてもぶつからない）。書くだけで、命令の動きは変えない。
-// 中身にはメッセージや命令の字が入るので、roster を動かす機械の外（課題のコメント・PR の本文）には写さない。
+// 中身にはメッセージや命令の字が入るので、roster を動かす環境の外（課題のコメント・PR の本文）には写さない。
 import { existsSync, realpathSync } from 'node:fs';
 import type { Context } from './context.ts';
 import { envOf } from './env.ts';

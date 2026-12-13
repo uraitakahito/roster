@@ -1,6 +1,6 @@
 // レビューの頼みと判定の記録（状態の folder の reviews/ に、頼み 1 件 1 file）。課題のメンバーの roster ask review が頼みと依頼書を（メンバーを起こし直す時は TPM メンバーの
 // roster assign --role staff-engineer も依頼書を）、Staff Engineer メンバーの roster report review が判定を足す。どれだけ頼まれ、どう判じられ、どれだけ待ったかを、後から数で言うための物。
-// 台帳と同じく、メッセージの字を持つので、roster を動かす機械の外には写さない。
+// 台帳と同じく、メッセージの字を持つので、roster を動かす環境の外には写さない。
 import type { Context } from './context.ts';
 
 /** 判定（`roster report review --verdict` の語）と、ページ・記録に書く字。 */

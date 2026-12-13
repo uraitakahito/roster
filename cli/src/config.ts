@@ -50,7 +50,7 @@ export interface InfraEnv {
   guard: Guard
   match: string[]
   /**
-   * 機械を起こし直した後に roster setup が起こす container の名（書いた順に起こす。t-cqm7）。
+   * host を起こし直した後に roster setup が起こす container の名（書いた順に起こす。t-cqm7）。
    * 守りの内か（起こす手が guard でこの環境に当たるか）は、roster setup の段 8 が guard の touched で見る（守りの外の名は起こさない）。
    */
   start?: string[]
@@ -216,10 +216,10 @@ function messagesField(value: unknown, configFile: string): { messages?: Message
   return { messages: oneOf(value, MESSAGE_ROUTES, 'nats', 'messages', configFile) };
 }
 
-/** castlist が受けるのは、roster を動かす機械の中からだけ（Host が 127.0.0.1 か localhost）。 */
+/** castlist が受けるのは、roster と同じ host の中からだけ（Host が 127.0.0.1 か localhost）。 */
 const CASTLIST_URL = /^http:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?\/?$/;
 
-/** four-keys の欄（castlist と同じく、roster を動かす機械の中の URL だけを受ける。four-keys も Host が 127.0.0.1・localhost の要求だけを受ける）。 */
+/** four-keys の欄（castlist と同じく、roster と同じ host の中の URL だけを受ける。four-keys も Host が 127.0.0.1・localhost の要求だけを受ける）。 */
 function fourKeysField(value: unknown, configFile: string): Pick<FileConfig, 'fourKeys'> {
   if (value === undefined) return {};
   if (typeof value !== 'string' || !CASTLIST_URL.test(value)) throw new TpmError(`${configFile} の four-keys は http://127.0.0.1:<port> か http://localhost:<port> の形にしてください`);

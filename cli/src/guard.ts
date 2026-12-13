@@ -5,7 +5,7 @@
 //     （消してよいのは TPM メンバーだけ。roster page delete・roster file delete もメンバーからは止まる）。
 // (4) 読むだけのメンバー（Auditor・Staff Engineer メンバー）が repo・設定・記録を変えること: project の folder・状態の folder・ページの控えの下への書き込み（Edit・Write・NotebookEdit）と、
 //     git・gh の変える命令（どちらも見て勧めるだけで、直さない）。
-// (5) Auditor を起こす命令（roster audit start。起こすのは Product Manager）と、新しい機械の準備の命令（roster setup。--check のほか。打つのは Product Manager。t-85wv）。
+// (5) Auditor を起こす命令（roster audit start。起こすのは Product Manager）と、新しい環境の準備の命令（roster setup。--check のほか。打つのは Product Manager。t-85wv）。
 // (6) pattern で選んだ process に合図を送る命令（pkill・killall と、pid を名指さない kill。どのメンバーからも。台帳 #89・#92）。
 // (7) メンバーの素の git push（push は roster push で打つ。確かめをみな流し、通った時だけ push する。branch を消すだけの push は通す。t-fcp8・監査 audit-2 の R15）。
 // (8) Chrome・Chromium のバイナリを直に起こす命令と、open で Chrome を開く命令（旗があっても。起こすのは roster chrome。どのメンバーからも。台帳 #402・#403。guard-chrome.ts）。
@@ -496,7 +496,7 @@ function pushesDefault(command: string): string[] | undefined {
 const AUDIT_START = /^roster audit start\b/;
 
 /**
- * 新しい機械の準備の命令（roster setup）か。Product Manager が自分の terminal で打つ物（sudo の手を含む）なので、どのメンバーからも止める（--check だけの時は通す）。
+ * 新しい環境の準備の命令（roster setup）か。Product Manager が自分の terminal で打つ物（sudo の手を含む）なので、どのメンバーからも止める（--check だけの時は通す）。
  * 頭の語だけでなく、単純な命令の語のどの位置でも「名が roster の語の直後の setup」を当てる（`env -u CLAUDECODE roster setup` は頭を CLAUDECODE と読み、
  * `script -q /dev/null roster setup`・`timeout 60 roster setup` は前置きの語の表に無いため。splitCommands は sh -c・eval の中も開く。t-85wv の review-1・review-2）。
  * roster の名は rosterScript で見る（`node …/src/cli.ts setup` も）。名が変数か置き換えの跡の語（`$R setup`・`"$(command -v roster)" setup`）の直後の setup も、
@@ -1219,7 +1219,7 @@ export function judge(asked: Asked): Verdict {
     return { allow: false, reason: 'Auditor を起こすのは Product Manager です。roster audit start は、Product Manager が自分の手で打ちます（Auditor は TPM メンバーの回し方も見るので、TPM メンバーとメンバーは起こさない）。' };
   }
   if (setupCall(asked.command)) {
-    return { allow: false, reason: 'roster setup（新しい機械の準備。sudo の手を含む）は、Product Manager が自分の terminal で打ちます。TPM メンバーとメンバーは打てません（包んで打つのも止めます）。見るだけなら roster setup --check。' };
+    return { allow: false, reason: 'roster setup（新しい環境の準備。sudo の手を含む）は、Product Manager が自分の terminal で打ちます。TPM メンバーとメンバーは打てません（包んで打つのも止めます）。見るだけなら roster setup --check。' };
   }
   // kill の的は、印の残った語で読む（`kill 1$(pgrep -f x)` の的を pid 1 と読まない。review-4 の指摘 4）。訳に出す字は、印を除く。
   const killer = splitCommandsMarked(asked.command).find(killsByPattern)?.map(word => word.replaceAll(SUBSTITUTED, ''));

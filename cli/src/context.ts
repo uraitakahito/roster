@@ -68,7 +68,7 @@ export interface Context {
   print: (lines: string[]) => void
 }
 
-/** NATS の URL の既定（roster を動かす機械の中）。 */
+/** NATS の URL の既定（roster と同じ host の中）。 */
 export const DEFAULT_NATS_URL = 'nats://127.0.0.1:4222';
 
 /** 作った配りの口（命令の終わりに閉じる）。 */

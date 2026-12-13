@@ -116,7 +116,7 @@ export function normalizeChromeArgs(args: readonly string[]): string[] {
   return args.map(a => /^-[A-Za-z][A-Za-z0-9-]/.test(a) ? `-${a}` : a);
 }
 
-/** CDP の口を開いてよい在り処（機械の外に開かない）。 */
+/** CDP の口を開いてよい在り処（host の外に開かない）。 */
 const LOOPBACK = new Set(['127.0.0.1', 'localhost', '::1', '[::1]']);
 
 /** Chrome を起こす形の求め。 */
@@ -135,7 +135,7 @@ export interface ChromeLaunch {
  * メンバーの引数を見て、使わせない旗を断る。断る訳は TpmError。
  * - `--password-store=` の basic 以外の値（keychain を読む）。
  * - `--user-data-dir`・`--profile-directory`（profile は roster chrome の --profile で渡す。Product Manager のふだんの profile を指させないため）。
- * - `--remote-debugging-address` が loopback の外（CDP を機械の外に開く）。
+ * - `--remote-debugging-address` が loopback の外（CDP を host の外に開く）。
  * - `--headed` とメンバーの `--headless` が両方ある。
  * - `--remote-debugging-port` を、--port と別の値で書いた。
  */
@@ -146,7 +146,7 @@ export function checkChromeArgs(launch: ChromeLaunch, home = homedir()): void {
   if (args.some(a => a === '--user-data-dir' || a.startsWith('--user-data-dir='))) throw new TpmError('--user-data-dir は Chrome の引数に書かず、roster chrome の --profile <dir> で渡してください');
   if (args.some(a => a === '--profile-directory' || a.startsWith('--profile-directory='))) throw new TpmError('--profile-directory は使えません（ふだんの profile を選ぶ旗。roster chrome の --profile <dir> で、別の folder を渡してください）');
   const address = flagValue(args, '--remote-debugging-address');
-  if (address !== undefined && !LOOPBACK.has(address)) throw new TpmError(`--remote-debugging-address=${address} は使えません（CDP を機械の外に開くため。127.0.0.1 だけ）`);
+  if (address !== undefined && !LOOPBACK.has(address)) throw new TpmError(`--remote-debugging-address=${address} は使えません（CDP を host の外に開くため。127.0.0.1 だけ）`);
   if (launch.headed === true && args.some(a => a === '--headless' || a.startsWith('--headless='))) throw new TpmError('--headed と、Chrome の引数の --headless が両方あります。どちらか 1 つにしてください');
   const port = flagValue(args, '--remote-debugging-port');
   if (port !== undefined && launch.port !== undefined && Number(port) !== launch.port) throw new TpmError(`--port ${launch.port} と、Chrome の引数の --remote-debugging-port=${port} が違います。どちらか 1 つにしてください`);

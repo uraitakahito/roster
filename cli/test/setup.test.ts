@@ -1,5 +1,5 @@
-// roster setup（新しい機械の準備。t-85wv の plan-4）。外の命令は偽物（world の answers）で、本物の container・DNS には触らない。
-// container の出力は、この機械の Apple Container 1.7.1 で取った本物の形（2026-12-03）。
+// roster setup（新しい環境の準備。t-85wv の plan-4）。外の命令は偽物（world の answers）で、本物の container・DNS には触らない。
+// container の出力は、roster を動かす環境の Apple Container 1.7.1 で取った本物の形（2026-12-03）。
 import { execFileSync, spawnSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -40,7 +40,7 @@ const REFS: Record<string, string> = {
   'callboard': 'ghcr.io/uraitakahito/callboard:v5.5.0',
 };
 
-/** 機械の様子。containers は名 → 状態（無い名は、無い）。 */
+/** roster を動かす環境の様子。containers は名 → 状態（無い名は、無い）。 */
 interface Machine {
   installed?: boolean
   system?: 'running' | 'stopped'
@@ -119,7 +119,7 @@ const infraLines = (ctx: Context): Array<Record<string, unknown>> => {
   }
 };
 
-describe('roster setup: 今の機械（みな在って動いている）', () => {
+describe('roster setup: 今の環境（みな在って動いている）', () => {
   test('何も打たず、[y/N] も sudo も聞かず、確かめが通って 0', async () => {
     const { w, ctx } = setupWorld(PRESENT);
     const f = fakes();
@@ -270,7 +270,7 @@ describe('roster setup: 今の機械（みな在って動いている）', () =>
   });
 });
 
-describe('roster setup: 新しい機械', () => {
+describe('roster setup: 新しい環境', () => {
   test('box だけが無い: sudo の 1 行だけを、端末を渡して 1 度打つ', async () => {
     const { w, ctx } = setupWorld({ ...PRESENT, domains: ['waggle'] });
     const f = fakes();
@@ -333,7 +333,7 @@ describe('roster setup: 新しい機械', () => {
     expect(f.asked).toEqual([]);
   });
 
-  /** container system が止まっていて、container system start の後は after の機械になる。 */
+  /** container system が止まっていて、container system start の後は after の環境になる。 */
   function systemStopped(after: Machine): { w: World, ctx: Context, f: Fakes } {
     const { w, ctx } = setupWorld({ ...after, system: 'stopped' });
     const f = fakes();
@@ -456,13 +456,13 @@ describe('roster setup: 新しい機械', () => {
   });
 });
 
-describe('roster setup: まだ分けていない機械（AI-59 の review-11）', () => {
+describe('roster setup: まだ分けていない環境（AI-59 の review-11）', () => {
   test('pagetray.box が 2.x で在り artifact-shelf.box が無ければ、何も作らずに止める（8801・8800 が重なるため）', async () => {
     const { w, ctx } = setupWorld({ ...PRESENT, containers: { 'castlist.box': 'running', 'roster-nats': 'running', 'pagetray.box': 'running', 'callboard': 'running' }, volumes: ['castlist-data-v1', 'roster-nats-data'] });
     w.answers.set('container inspect pagetray.box', box('pagetray.box', 'running', 'ghcr.io/uraitakahito/pagetray:v2.1.1'));
     const r = await setup(ctx, { check: false }, fakes());
     expect(r.status).toBe(1);
-    expect(w.printed.join('\n')).toContain('この機械は、まだ置き場を分けていない');
+    expect(w.printed.join('\n')).toContain('roster を動かす環境は、まだ置き場を分けていない');
     expect(changes(w)).toEqual([]);
   });
 
@@ -694,7 +694,7 @@ describe('roster setup: 起こし方が運用の docs の 1 行と同じ', () =>
 
 describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
   const PINS: Array<[string, PinnedName]> = [['castlist.box', 'castlist'], ['roster-nats', 'nats'], ['artifact-shelf.box', 'artifact-shelf'], ['pagetray.box', 'pagetray'], ['callboard', 'callboard']];
-  /** 環境変数も持つ container（この機械の Apple Container 1.7.1 の inspect の形。2026-12-06）。 */
+  /** 環境変数も持つ container（roster を動かす環境の Apple Container 1.7.1 の inspect の形。2026-12-06）。 */
   const running = (name: string, reference: string, env: string[]): ExecResult => ok(JSON.stringify([{ configuration: { id: name, image: { reference }, initProcess: { environment: env } }, id: name, status: { state: 'running' } }]));
   /** image inspect の形（variants の config に Env と Labels）。 */
   const image = (version: string | undefined, env: string[]): ExecResult => ok(JSON.stringify([{ id: 'x', variants: [{ config: { config: { Env: env, Labels: version === undefined ? {} : { 'org.opencontainers.image.version': version } } } }] }]));
@@ -702,7 +702,7 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
   const CASTLIST_REF = 'ghcr.io/uraitakahito/castlist@sha256:4891fe4835ff0573cec8c3767f8c539d45fa0bc7608230eb01f2c9c51490055e';
   const CALLBOARD_ENV = ['CALLBOARD_ARTIFACT_SHELF_URL=http://artifact-shelf.box:8080', 'CALLBOARD_LISTEN=0.0.0.0:8080', 'CALLBOARD_CASTLIST_URL=http://castlist.box:8080', 'CALLBOARD_PAGETRAY_URL=http://pagetray.box:8080', PATH, 'CALLBOARD_EXCHANGES_SINCE=2026-11-28T08:21:46Z', 'CALLBOARD_FOUR_KEYS_URL=http://four-keys.box:8080'];
 
-  /** みな版の file と同じ版で動いている機械。 */
+  /** みな版の file と同じ版で動いている環境。 */
   function pinnedWorld(): { w: World, ctx: Context } {
     const made = setupWorld(PRESENT);
     for (const [name, pin] of PINS) made.w.answers.set(`container inspect ${name}`, box(name, 'running', pinnedImage(made.ctx.root, pin)));
@@ -764,7 +764,7 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
     ]);
   });
 
-  test('出す頁は公開の docs だけ（repo の中の path・127.0.0.1 の頁を出さない。ほかの機械でも開ける）', async () => {
+  test('出す頁は公開の docs だけ（repo の中の path・127.0.0.1 の頁を出さない。ほかの環境でも開ける）', async () => {
     const { w, ctx } = screenWorld();
     await setup(ctx, { check: true }, fakes());
     const pages = w.printed.filter(l => l.includes('手順: '));
@@ -913,7 +913,7 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
     expect(out[start + 1]).toBe('     写しを取る（落ちたら、先へ進まない）:');
   });
 
-  test('image inspect の variants は、この機械の platform の物から label と Env を読む', async () => {
+  test('image inspect の variants は、この platform の物から label と Env を読む', async () => {
     const { w, ctx } = pinnedWorld();
     const ref = 'ghcr.io/uraitakahito/castlist@sha256:1111111111111111111111111111111111111111111111111111111111111111';
     w.answers.set('container inspect castlist.box', running('castlist.box', ref, []));
@@ -981,7 +981,7 @@ describe('roster setup: 設定が宣言した container（段 8。t-cqm7）', ()
   const AUTHZ = ['authzdesk-pg.box', 'authzdesk-openfga.box', 'authzdesk.box'];
 
   /**
-   * 宣言した container の様子を足した機械。started に名があれば、container start の後は running と答える
+   * 宣言した container の様子を足した環境。started に名があれば、container start の後は running と答える
    * （answers は字ごとに決まった答えなので、起こした後の inspect を running に替える）。stays は起こしても止まったままの名。
    */
   function declaredWorld(states: Record<string, 'running' | 'stopped' | undefined>, options: { stays?: string[], m?: Machine } = {}): { w: World, ctx: Context } {

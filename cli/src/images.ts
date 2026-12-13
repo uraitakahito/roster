@@ -1,6 +1,6 @@
 // 外の container の image の版と digest。repo の一番上の版の file（`.castlist-version`・`.nats-version`・`.artifact-shelf-version`・`.pagetray-version`・`.callboard-version`）が、ただ 1 つの在り処。
 // 形は `v<版>@sha256:<digest>`。起こす 1 行は、tag と digest を並べた参照（`<image>:<tag>@sha256:…`）で書く: digest の確かめが起こす手そのものになり、版は目で読める。
-// Apple Container は、この参照で pull・run し、digest が合わなければ取りに行って落ちる（2026-12-03 t-85wv で、この機械の 1.7.1 で確かめた）。
+// Apple Container は、この参照で pull・run し、digest が合わなければ取りに行って落ちる（2026-12-03 t-85wv で、roster を動かす環境の 1.7.1 で確かめた）。
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { TpmError } from './skill-sets.ts';

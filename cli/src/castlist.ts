@@ -50,7 +50,7 @@ const ROLE_ABBREV = {
   'auditor': 'audit',
 } as const satisfies Record<RoleName, string>;
 
-/** castlist の URL が受ける形（roster を動かす機械の中だけ）。 */
+/** castlist の URL が受ける形（roster と同じ host の中だけ）。 */
 const URL_FORM = /^http:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?\/?$/;
 
 /** castlist の URL（末尾の / は落とす）。$ROSTER_CASTLIST_URL、無ければ project の folder の設定の castlist。どちらも無ければ undefined（castlist に何も送らない）。 */
@@ -548,7 +548,7 @@ export async function requireUp(ctx: Pick<Context, 'env' | 'config' | 'exec' | '
   const at = Date.parse(now);
   const skew = at - ctx.now().getTime();
   if (Math.abs(skew) <= MAX_SKEW_MS) return [];
-  return [`castlist の時計と、roster を動かす機械の時計が ${Number((Math.abs(skew) / 1000).toFixed(1))} 秒ずれています（castlist ${now}・roster ${ctx.now().toISOString()}）。castlist の記録の時刻がずれるので、roster report incident で台帳に挙げてください（止めてはいない）`];
+  return [`castlist の時計と、host の時計が ${Number((Math.abs(skew) / 1000).toFixed(1))} 秒ずれています（castlist ${now}・roster ${ctx.now().toISOString()}）。castlist の記録の時刻がずれるので、roster report incident で台帳に挙げてください（止めてはいない）`];
 }
 
 /** この project の issuer。 */

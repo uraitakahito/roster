@@ -284,7 +284,7 @@ describe('roster page path', () => {
   test('控えに無ければ、置き場から取って控えに写す', async () => {
     const s = setup();
     const url = (await pagePut(s.role, s.html, { kind: 'plan' }))[1]?.replace('URL: ', '') ?? '';
-    // ほかの機械の控えは無い、という形にする。
+    // ほかの環境の控えは無い、という形にする。
     const other = { ...s.role, env: { ...s.role.env, ROSTER_PAGES_DIR: join(s.dir, 'other') } };
     const path = join(s.dir, 'other', s.project, 't-x7k2', 'plan-1.html');
     expect(await pagePath(other, url)).toEqual([path]);
@@ -322,7 +322,7 @@ describe('roster page path', () => {
 });
 
 describe('roster page path と、ページが参照する file', () => {
-  /** 画像を t-x7k2 と t-y に上げ、それを参照するページを置いて、別の機械（控えが空）の周りを返す。 */
+  /** 画像を t-x7k2 と t-y に上げ、それを参照するページを置いて、別の環境（控えが空）の周りを返す。 */
   async function referenced(body: (key: string) => string) {
     const s = setup();
     const png = join(s.dir, '..', `${basename(s.dir)}-shot.png`);

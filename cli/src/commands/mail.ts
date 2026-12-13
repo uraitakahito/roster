@@ -357,7 +357,7 @@ async function pulled(ctx: Context, room: Mailroom, pulling: Promise<Taken[]>, l
 }
 
 // ---- 軽い待ち方（NATS の CLI で待つ） ----
-// 待つ命令（mailWait）は、Node.js の process が居続ける（メンバー 1 人につき memory が 127MB ほど）。機械に NATS の CLI（nats）があれば、
+// 待つ命令（mailWait）は、Node.js の process が居続ける（メンバー 1 人につき memory が 127MB ほど）。roster を動かす環境に NATS の CLI（nats）があれば、
 // 待つ所だけを CLI に任せる（29MB ほど）: cli/bin/roster-mail-wait（sh）が、下の 2 つの段を Node.js で短く動かし、その間を CLI の
 // 「置かれた事を聞く」（nats sub。取り置かない）で待つ。hook の命令（roster mail wait）は変わらない。
 // 決まり（待つ者は 1 つ・Claude Code が居る間だけ・空で起こさない）は mailWait と同じで、印の pid は sh の process になる。

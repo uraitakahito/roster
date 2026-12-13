@@ -1,4 +1,4 @@
-// 機械に 1 つの台帳（ledger/）と、古い台帳からの移し（roster incident migrate）。AI-61。
+// roster を動かす環境に 1 つの台帳（ledger/）と、古い台帳からの移し（roster incident migrate）。AI-61。
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { hostname } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -50,7 +50,7 @@ async function withLegacy(): Promise<{ w: World, web: State }> {
 }
 
 describe('台帳の置き場', () => {
-  test('状態の folder の親の ledger/。古い台帳の無い機械では、印が無くても書ける', async () => {
+  test('状態の folder の親の ledger/。古い台帳の無い環境では、印が無くても書ける', async () => {
     const w = await started();
     expect(ledgerDir(w.tpm)).toBe(join(dirname(w.tpm.state.dir), 'ledger'));
     const incident = addIncident(w.tpm, { key: 't-x7k2', source: 'add', text: 'x', type: 'safety' });
@@ -59,7 +59,7 @@ describe('台帳の置き場', () => {
     expect(w.tpm.state.list('incidents')).toEqual([]);
   });
 
-  test('$ROSTER_STATE だけを一時の folder にすると、台帳もその隣に閉じる（ほかの機械の古い台帳を見ない）', async () => {
+  test('$ROSTER_STATE だけを一時の folder にすると、台帳もその隣に閉じる（ほかの環境の古い台帳を見ない）', async () => {
     const { w } = await withLegacy();
     const lone = join(dirname(dirname(w.tpm.state.dir)), 'elsewhere', 'state');
     mkdirSync(lone, { recursive: true });
@@ -344,6 +344,6 @@ describe('移した後の見え方と扱い', () => {
     const page = [...w.store.pages.values()].find(p => p.record.kind === 'timeline');
     expect(page?.body.toString()).toContain('web の記録');
     expect(readIncidents(w.tpm)[3]?.timeline).toMatch(/timeline-1\.html$/);
-    expect(out).toContain('件の project: -Users-me-projects-web-capture（この居場所の project と違う。番号は機械に 1 つ。移す前の番号なら <project>#<番号> で名指す）');
+    expect(out).toContain('件の project: -Users-me-projects-web-capture（この居場所の project と違う。番号は roster を動かす環境に 1 つ。移す前の番号なら <project>#<番号> で名指す）');
   });
 });

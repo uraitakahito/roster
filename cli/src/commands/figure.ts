@@ -283,7 +283,7 @@ export interface FigureEmbedOptions {
   figure?: string
 }
 
-/** 図の JSON の印（symlink を解いた path の hash の頭 12 字）。置く用の file の図の根に書き、shot が図を名指すのに使う（path そのものは書かない。置くページに機械の path を載せないため）。 */
+/** 図の JSON の印（symlink を解いた path の hash の頭 12 字）。置く用の file の図の根に書き、shot が図を名指すのに使う（path そのものは書かない。置くページに roster を動かす環境の path を載せないため）。 */
 export function figureId(jsonPath: string): string {
   const path = existsSync(jsonPath) ? realpathSync(jsonPath) : resolve(jsonPath);
   return createHash('sha256').update(path).digest('hex').slice(0, 12);

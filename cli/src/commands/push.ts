@@ -15,7 +15,7 @@ import { parseJsonc } from '../jsonc.ts';
 /** 終了コード（roster watch に合わせる）。 */
 export const PUSH_EXIT = { pushed: 0, error: 1, pushFailed: 2, failed: 10 } as const;
 
-/** push の記録の file（state の下。roster を動かす機械の外には写さない）。 */
+/** push の記録の file（state の下。roster を動かす環境の外には写さない）。 */
 export const PUSH_LOG = 'pushes.jsonl';
 
 /** 宣言した確かめ 1 つ。 */

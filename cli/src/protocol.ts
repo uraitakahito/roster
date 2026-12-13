@@ -271,7 +271,7 @@ export const HEADINGS = {
   'merged': { from: 'role', turn: 'oneway' },
   'done': { from: 'role', turn: { answers: ['brief'] } },
   'end': { from: 'role', record: '結果', turn: { answers: ['dismiss'] } },
-  // 課題管理には書かない（台帳の中身は、roster を動かす機械の外に出さない）。
+  // 課題管理には書かない（台帳の中身は、roster を動かす環境の外に出さない）。
   'incident': { from: 'role', turn: 'oneway' },
   // Auditor だけが送る。audit は Product Manager へじかに出した報告の写し、decided は Product Manager の決定。
   'audit': { from: 'role', turn: 'oneway' },
