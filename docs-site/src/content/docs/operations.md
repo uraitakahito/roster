@@ -234,8 +234,8 @@ cd </your/workspace>                       # TPM メンバーを起こす projec
 ```
 
 - **前に要る物**（この命令は作らない）: Apple Container を入れる（installer。管理者のパスワードを聞かれる）・Node と pnpm と roster の `pnpm install`（[はじめる](/getting-started/)）・project の folder と、そこに置く repo（roster・castlist・artifact-shelf・pagetray・callboard）を clone する。
-- **--check の出し方**: 作る・起こす物があれば、先頭に写して打つ 1 行（`roster setup`）を出し、段は名と状態だけを並べる（個々の命令は出さない。`--check` の無い `roster setup` が、`[y/N]` の前に「y で打つ: …」の行で見せる。t-8xwt）。
-- **段**: 0 Apple Container が在るか → 1 `container system start`（止まっていれば。初めては kernel を入れるか端末で聞かれることがある）→ 2 `sudo container system dns create box`（無ければ）→ 3 castlist → 4 NATS → 5 artifact-shelf（ページの置き場）→ 6 pagetray（メッセージの記録）→ 7 callboard → 8 設定が宣言した container（下の「設定が宣言した container」）→ 9 確かめ（castlist・artifact-shelf・pagetray の `/healthz`、callboard の入口が castlist・artifact-shelf・pagetray の 3 つを「つながっています」と出すか、段 8 の環境の `healthz` と container の様子）。後の段は前の段に依るので、ある段が落ちたら、後の段はしない（段 7 までのどれかが「止まる」時は、段 8 も見ない）。container system が止まっている間は 2〜8 を見られないので、1 度目の y で container system を起こしてから 2〜8 を見て、起こすだけ（`container start`）なら聞き直さずに続けて起こす。作る物・管理者のパスワードの要る物・「止めた」の注の物・「止まる」が見つかった時だけ、もう 1 度聞く（t-8xwt）。
+- **--check の出し方**: 作る・起こす物があれば、先頭に写して打つ 1 行（`roster setup`）を出し、段は名と状態だけを並べる（個々の命令は出さない。`--check` の無い `roster setup` が、`[y/N]` の前に「y で打つ: …」の行で見せる。t-8xwt）。続けて、段 9 の確かめを動いている物だけで流す（t-53kq）。止まっている・無い物と、それに依る確かめ（callboard の入口は castlist・artifact-shelf・pagetray・callboard のどれかが止まっていれば）は、聞かずに「確かめていない: <名>（<物> が止まっている。roster setup が起こした後に確かめる）」と出す。動いている物が「通らない」なら、起こしても直らない障害なので、起こす前に分かる。container system が止まっている時は、どれも見られないので確かめを出さない。
+- **段**: 0 Apple Container が在るか → 1 `container system start`（止まっていれば。初めては kernel を入れるか端末で聞かれることがある）→ 2 `sudo container system dns create box`（無ければ）→ 3 castlist → 4 NATS → 5 artifact-shelf（ページの置き場）→ 6 pagetray（メッセージの記録）→ 7 callboard → 8 設定が宣言した container（下の「設定が宣言した container」）→ 9 確かめ（castlist・artifact-shelf・pagetray の `/healthz`、NATS の JetStream が答えるか、callboard の入口が castlist・artifact-shelf・pagetray の 3 つを「つながっています」と出すか、段 8 の環境の `healthz` と container の様子）。後の段は前の段に依るので、ある段が落ちたら、後の段はしない（段 7 までのどれかが「止まる」時は、段 8 も見ない）。container system が止まっている間は 2〜8 を見られないので、1 度目の y で container system を起こしてから 2〜8 を見て、起こすだけ（`container start`）なら聞き直さずに続けて起こす。作る物・管理者のパスワードの要る物・「止めた」の注の物・「止まる」が見つかった時だけ、もう 1 度聞く（t-8xwt）。
 - **管理者の権限**: `sudo` で打つのは、段 2 の固定の 1 行だけ（box が無い時だけ）。shell を通さず、端末をそのまま渡して打つので、パスワードは sudo が聞く（roster は読まない・渡さない）。
 - **作るだけ**: 止める・消す・作り直す・版を上げることはしない。在る物は飛ばす。前の名の container（`castlist`）も「在る」と読む。前の名 `pagetray` の container は、ページも持っていた 2.x の物なので、段 6 の「在る」と読まない（AI-59）。止まっている物は「止まっている（起こす）」と分けて出す（NATS・artifact-shelf・pagetray・callboard は、この project の状態の folder の `infra.jsonl` で、その container を名指した最後の起こす・止める手（読むだけの `logs`・`inspect` などは見ない）が止める手（`container stop`・`kill`）なら、止めた時刻とメンバーを注に添える。DevOps Engineer メンバーが手入れで止めたかもしれないため。記録の無い止まり・後で起こした物には注を付けない。読むのはこの project の記録だけなので、ほかの project のメンバーが止めた物には注が付かない。t-5x4n。[y/N] の既定は N）。版が版の file と違う物は、行に「版が違う」と出し、一覧の後に「版を上げる手順」を上げる順に出す（打つ人・公開の docs の頁・写し・pull・作り直す 1 行・名が引けるまでの待ち・確かめ・戻し方。作り直す 1 行の `-e` は今の container から写す。castlist 3.0.0 を越える時は、読む側（callboard・hexascope）を先に上げることと、戻せない移行 0004 も添える。t-q6sq）。この命令は上げない（上げるのは DevOps Engineer メンバー。castlist は `roster castlist upgrade` で、その命令が断る時だけ Product Manager の手。手順は、castlist の docs の「[版を上げる](https://uraitakahito.github.io/castlist/run.html)」と、この頁のそれぞれの節）。
 - **image** は、版の file（`.castlist-version` など）の版と digest を並べた参照（`<image>:<tag>@sha256:…`）で起こす。digest が合わなければ、取りに行って落ちる。
@@ -243,7 +243,8 @@ cd </your/workspace>                       # TPM メンバーを起こす projec
 - **手続きの外の道**: NATS・artifact-shelf・pagetray・callboard と、段 8 の環境（hexascope・authzdesk・four-keys など）は「TPM に相談」の環境で、ふだんは DevOps Engineer メンバーが `roster infra run` で打つ。新しい機械にはまだメンバーが居ないので、この命令が、無い物を作る（止まっている物を起こす。段 8 は起こすだけ）時だけ直に打つ。打った 1 行は、状態の folder の `infra.jsonl` に、`via: "setup"` を付けて残す（DevOps Engineer メンバーが後で読める）。castlist は Product Manager の物なので残さない。
 - **途中で落ちた時**: 落ちた 1 行と出力の終わりを出し、後の手を打たずに 1 で終わる。直してから、もう 1 度打つ（済んだ手は在るので飛ばす）。
 - **worktree**: NATS は roster の `nats/` を mount するので、roster の worktree から打つと、NATS を作る段で断る（worktree を消すと設定を失うため）。本体の checkout の `cli/bin/roster` で打つ。
-- **終了コード**: 0 = みな在る（作った時は確かめも通った）・1 = 止まった・断った・打たなかった・確かめが通らない・10 = `--check` で作る・起こす物がある。
+- **NATS の確かめ**: roster が使う URL（`$ROSTER_NATS_URL`。既定 `nats://127.0.0.1:4222`）に繋ぎ、JetStream の API（`$JS.API.INFO`）に 1 度聞いて、答えれば「通った」（t-53kq）。roster はメッセージを JetStream の箱に預けるので、繋がるだけでは「使える」と言えない。読むだけで、箱（stream）も取り口（consumer）も作らない。1 回の問いは 2 秒で打ち切り、ほかの確かめと同じく 1 秒おきに 10 回まで聞き直す。行は `通った: NATS の JetStream（nats://127.0.0.1:4222・答えた）`、通らない時は訳（`つながらない`・`JetStream が答えない（…）`）を出し、[メッセージキュー（NATS）](#メッセージキューnats)の log を見る案内を添える。
+- **終了コード**: 0 = みな在る（作った時は確かめも通った）・1 = 止まった・断った・打たなかった・確かめが通らない・10 = `--check` で作る・起こす物がある（動いている物の確かめが通らない時も 10。どれが通らないかは「通らない」の行で見る）。
 - 控えからページを取り込む手（[控えから取り込む](#控えから取り込む)）は、この命令に入れていない。
 
 ### 設定が宣言した container（段 8）
@@ -257,7 +258,7 @@ castlist などの 5 つのほかに、project の設定が集めた `infra` の
 - **版の注**: `version` を書いた環境は、その container の版（image の tag か label）と、宣言した repo の本体の `vX.Y.Z` の tag の最も新しい物を比べる。古ければ「動いている v…、repo の新しい版 v…（release の workflow が通ってから）。版を上げる: <頁>」と出す。動いている版の方が新しければ、repo の checkout が古いと出す。注だけで、打つ手と終了コードは変えない。
 - **無い物がある環境**: 行に「無い（setup は作らない）」と出し、その環境は起こさない（順に依る物を、欠けたまま起こさないため）。作るのは、宣言した repo の docs の「動かす」。ほかの段は止めず、終了コードにも入れない（終わりの文に「宣言した container で無い物があります」を添える）。
 - **手入れの注**: 5 つと同じく、`infra.jsonl` の最後の起こす・止める手が止める手なら、行に container の名と止めた時刻・メンバーを添える。
-- **確かめ（段 9）**: `healthz` を書いた環境は、その URL が 200 を返すかを見る。続けて `start` の名をみな見直し、動いていない物があれば「通らない」にする（`container start` は起きた所で返るので、後ろの物が前の物を待たずに落ちうる。authzdesk の `/healthz` は OpenFGA に訊かない）。段 8 の確かめだけが通らない時は、宣言した repo の docs の「確かめる」を見る。
+- **確かめ（段 9）**: `--check` で止まっている環境は、確かめずに「確かめていない」と出す（t-53kq）。`healthz` を書いた環境は、その URL が 200 を返すかを見る。続けて `start` の名をみな見直し、動いていない物があれば「通らない」にする（`container start` は起きた所で返るので、後ろの物が前の物を待たずに落ちうる。authzdesk の `/healthz` は OpenFGA に訊かない）。段 8 の確かめだけが通らない時は、宣言した repo の docs の「確かめる」を見る。
 - **four-keys には送らない**: 起こし直しはデプロイでないので、段 3〜7 の「起こす」と同じく、four-keys に送らない（送るのは `container run -d` で作った時だけ）。
 - 宣言は、project の設定の `folders` が名指す各 repo の本体の作業の木から読む。宣言を変えた PR を merge したら、その repo の本体を `git pull --ff-only` する（しないと、`roster setup` は前の宣言のまま）。
 
@@ -546,7 +547,7 @@ roster infra run nats -- container run -d --name roster-nats \
 - `<版>` は `.nats-version` の `@` の前から頭の `v` を取った物（`2.15.3` など）。pull した image の digest が `@` の後ろと同じかを見る。
 - 新しい機械では、[新しい機械の準備](#新しい機械の準備roster-setup)（`roster setup`）が同じ形で作る（`<この repo の checkout>` は roster の本体の checkout。worktree から打つと断る）。上の `container run` の 1 行を替える時は、`cli/src/commands/setup.ts` の `serviceRuns` も替える（試験 `cli/test/setup.test.ts` が、この 1 行と同じかを当てる）。
 - `-p` には必ず `127.0.0.1:` を書く。NATS は置いた者を確かめないので、LAN に開かない。
-- 起きたかは `container logs roster-nats` の `Server is ready` と `Version:` の行で見る。
+- 起きたかは `container logs roster-nats` の `Server is ready` と `Version:` の行で見る。roster から使えるか（JetStream が答えるか）は、`roster setup --check` の段 9 の `NATS の JetStream` の行で見る（読むだけ）。
 - 箱（stream）と取り口（consumer）は、roster が要る時に作る。手で作らない。
 
 ### 止める・roster を動かす機械を起こし直した後

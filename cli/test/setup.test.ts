@@ -97,6 +97,7 @@ function fakes(answer = 'y', web = true): Fakes {
       : url.endsWith(':8803/')
         ? { status: 200, body: '<p>つながっています 版 2.2.2</p><p>つながっています 版 1.0.0</p><p>つながっています 版 3.0.0</p>' }
         : { status: 200, body: '{"status":"ok"}' }),
+    nats: () => Promise.resolve(web ? undefined : 'つながらない'),
   };
 }
 
@@ -172,7 +173,7 @@ describe('roster setup: 今の機械（みな在って動いている）', () =>
     const { w, ctx } = setupWorld({ ...PRESENT, containers: { ...PRESENT.containers, 'castlist.box': 'stopped', 'callboard': 'stopped' } });
     const r = await setup(ctx, { check: true }, fakes());
     expect(r.status).toBe(10);
-    expect(r.lines).toEqual([]);
+    expect(r.lines.at(-1)).toBe('動いている物の確かめは通りました。止まっている・無い物は、roster setup が起こした後に確かめる');
     expect(w.printed.slice(0, 3)).toEqual([
       `起こす物があります。この folder（${ctx.project}）で次の 1 行を写して打ってください。一覧を見せて [y/N] を 1 度聞き、y で順に起こします（下の物を 1 つずつ打たなくてよい）:`,
       `    ${join(ctx.root, 'cli', 'bin', 'roster')} setup`,
@@ -547,6 +548,95 @@ describe('roster setup: 前の名と、確かめの URL・[y/N] の読み（revi
   });
 });
 
+describe('roster setup: --check で止まった物があっても、動いている物を確かめる（t-53kq の案 A）', () => {
+  test('止まっている物と、それに依る callboard の入口は「確かめていない」と出し、動いている物は確かめる。終了コードは 10 のまま', async () => {
+    const { w, ctx } = setupWorld({ ...PRESENT, containers: { ...PRESENT.containers, 'pagetray.box': 'stopped' } });
+    const seen: string[] = [];
+    const f = fakes();
+    const get = f.get;
+    f.get = (url) => {
+      seen.push(url);
+      return get(url);
+    };
+    const r = await setup(ctx, { check: true }, f);
+    expect(r).toEqual({
+      lines: [
+        '9. 確かめ（動いている物だけ。止まっている・無い物は、roster setup が起こした後に確かめる）:',
+        '    通った: castlist の /healthz（http://127.0.0.1:8802/healthz・状態 200）',
+        '    通った: NATS の JetStream（nats://127.0.0.1:4222・答えた）',
+        '    通った: artifact-shelf の /healthz（http://127.0.0.1:8801/healthz・状態 200）',
+        '    確かめていない: pagetray の /healthz（pagetray が止まっている。roster setup が起こした後に確かめる）',
+        '    確かめていない: callboard の入口（pagetray が止まっている。roster setup が起こした後に確かめる）',
+        '動いている物の確かめは通りました。止まっている・無い物は、roster setup が起こした後に確かめる',
+      ],
+      status: 10,
+    });
+    // 止まっている物には聞かない（聞くと「通らない」と出て、止まっている訳と混ざる）。
+    expect(seen).toEqual(['http://127.0.0.1:8802/healthz', 'http://127.0.0.1:8801/healthz']);
+    expect(changes(w)).toEqual([]);
+  });
+
+  test('無い物は「無い」と添える', async () => {
+    const { ctx } = setupWorld({ ...PRESENT, containers: { 'castlist.box': 'running', 'roster-nats': 'running', 'artifact-shelf.box': 'running', 'pagetray.box': 'running' } });
+    const r = await setup(ctx, { check: true }, fakes());
+    expect(r.status).toBe(10);
+    expect(r.lines).toContain('    確かめていない: callboard の入口（callboard が無い。roster setup が起こした後に確かめる）');
+  });
+
+  test('動いている物の確かめが落ちたら「通らない」と案内を出す（終了コードは 10 のまま）', async () => {
+    const { ctx } = setupWorld({ ...PRESENT, containers: { ...PRESENT.containers, callboard: 'stopped' } });
+    const f = fakes();
+    f.get = url => Promise.resolve(url.endsWith(':8801/healthz') ? undefined : { status: 200, body: '{}' });
+    const r = await setup(ctx, { check: true }, f);
+    expect(r.status).toBe(10);
+    expect(r.lines).toContain('    通らない: artifact-shelf の /healthz（http://127.0.0.1:8801/healthz・つながらない・見たい物: 200）');
+    expect(r.lines.at(-1)).toBe('動いている物の確かめが通りません（上の「通らない」）。何も打っていません');
+  });
+});
+
+describe('roster setup: NATS の確かめ（t-53kq）', () => {
+  test('roster が使う URL（$ROSTER_NATS_URL）で JetStream に聞く。通れば「答えた」', async () => {
+    const { ctx } = setupWorld(PRESENT, { env: { ROSTER_NATS_URL: 'nats://127.0.0.1:9422' } });
+    const seen: string[] = [];
+    const f = fakes();
+    f.nats = (url) => {
+      seen.push(url);
+      return Promise.resolve(undefined);
+    };
+    const r = await setup(ctx, { check: true }, f);
+    expect(r.status).toBe(0);
+    expect(seen).toEqual(['nats://127.0.0.1:9422']);
+    expect(r.lines[2]).toBe('    通った: NATS の JetStream（nats://127.0.0.1:9422・答えた）');
+  });
+
+  test('答えなければ聞き直し、それでも答えなければ「通らない」と、NATS の案内だけを出す（callboard の DNS の案内は出さない）', async () => {
+    const { w, ctx } = setupWorld(PRESENT);
+    let asked = 0;
+    const f = fakes();
+    f.nats = () => {
+      asked++;
+      return Promise.resolve('JetStream が答えない（timeout）');
+    };
+    const r = await setup(ctx, { check: true }, f);
+    expect(r.status).toBe(1);
+    expect(asked).toBe(11);
+    expect(w.slept()).toBe(10);
+    expect(r.lines).toContain('    通らない: NATS の JetStream（nats://127.0.0.1:4222・JetStream が答えない（timeout）・見たい物: JetStream が答える）');
+    expect(r.lines).toContain('    NATS の確かめが通らない時は、container logs roster-nats に Server is ready の行と JetStream の行があるかを見る（運用の「メッセージキュー（NATS）」）');
+    expect(r.lines.join('\n')).not.toContain('DNS の domain box');
+  });
+
+  test('NATS が止まっていれば、--check は聞かずに「確かめていない」と出す', async () => {
+    const { ctx } = setupWorld({ ...PRESENT, containers: { ...PRESENT.containers, 'roster-nats': 'stopped' } });
+    const f = fakes();
+    f.nats = () => Promise.reject(new Error('聞いてはいけない'));
+    const r = await setup(ctx, { check: true }, f);
+    expect(r.status).toBe(10);
+    expect(r.lines).toContain('    確かめていない: NATS の JetStream（NATS が止まっている。roster setup が起こした後に確かめる）');
+    expect(r.lines).toContain('    通った: callboard の入口（castlist・artifact-shelf・pagetray に、container の名でつながるか）（http://127.0.0.1:8803/・状態 200）');
+  });
+});
+
 describe('roster setup: 起こし方が運用の docs の 1 行と同じ', () => {
   const docs = readFileSync(join(repo, 'docs-site', 'src', 'content', 'docs', 'operations.md'), 'utf8');
   /** docs の `container run -d --name <名> …` の 1 行（\ で続けた行も合わせ、` の中ならそこまで）の語。 */
@@ -641,8 +731,8 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
       '       ↑ 戻せない: 3.2.0 は起きる時に移行 0006（リクエストの間隔と cache の表 cache_gaps）と 0007（道具の呼びの表 tool_events）を当てる（どちらも表を足すだけ）。当てた後は、前の版で同じ volume を開けない（戻すのは写しからだけ）',
       '       ↑ 戻せない: 4.0.0 は起きる時に移行 0008（表 cache_gaps の名を request_intervals に替える）を当てる。当てた後は、前の版で同じ volume を開けない（戻すのは写しからだけ）',
       '       ↑ 戻せない: 5.0.0 は起きる時に移行 0009（表と列の名をセッションの名に替える）を当てる。当てた後は、前の版で同じ volume を開けない（戻すのは写しからだけ）',
-      '     通ったら直後に: hexascope を v0.29.0 と新しい設定（HEXASCOPE_SOURCES・HEXASCOPE_SOURCE_HOSTS の名を request-intervals に替え、HEXASCOPE_SOURCE_ALIASES=castlist-cache=request-intervals を足す）に、castlist の直後に替える（DevOps Engineer メンバーに頼む。https://uraitakahito.github.io/roster/operations/ の「使用量を見る画面（hexascope）」。roster setup は hexascope を見ない）',
-      '     通ったら直後に: hexascope を v0.30.0 に、castlist の直後に替える（4.1.0 は道具の呼びとリクエストの間隔の frame の列を session に替えたので、それまで hexascope はこの 2 つの表を使用量と結べない。DevOps Engineer メンバーに頼む。https://uraitakahito.github.io/roster/operations/ の「使用量を見る画面（hexascope）」。roster setup は hexascope を見ない）',
+      '     通ったら直後に: hexascope を v0.29.0 と新しい設定（HEXASCOPE_SOURCES・HEXASCOPE_SOURCE_HOSTS の名を request-intervals に替え、HEXASCOPE_SOURCE_ALIASES=castlist-cache=request-intervals を足す）に、castlist の直後に替える（DevOps Engineer メンバーに頼む。https://uraitakahito.github.io/roster/operations/ の「使用量を見る画面（hexascope）」。roster setup は hexascope の版を上げない）',
+      '     通ったら直後に: hexascope を v0.30.0 に、castlist の直後に替える（4.1.0 は道具の呼びとリクエストの間隔の frame の列を session に替えたので、それまで hexascope はこの 2 つの表を使用量と結べない。DevOps Engineer メンバーに頼む。https://uraitakahito.github.io/roster/operations/ の「使用量を見る画面（hexascope）」。roster setup は hexascope の版を上げない）',
     ]);
   });
 
@@ -926,7 +1016,21 @@ describe('roster setup: 設定が宣言した container（段 8。t-cqm7）', ()
     const m: Machine = { ...PRESENT, containers: { 'castlist.box': 'stopped', 'roster-nats': 'stopped', 'artifact-shelf.box': 'stopped', 'pagetray.box': 'stopped', 'callboard': 'stopped' } };
     const { w, ctx } = declaredWorld({ 'hexascope': 'stopped', 'authzdesk-pg.box': 'stopped', 'authzdesk-openfga.box': 'stopped', 'authzdesk.box': 'stopped' }, { m });
     const r = await setup(ctx, { check: true }, fakes());
-    expect(r).toEqual({ lines: [], status: 10 });
+    // みな止まっていれば、どれも確かめない（t-53kq の案 A）。
+    expect(r).toEqual({
+      lines: [
+        '9. 確かめ（動いている物だけ。止まっている・無い物は、roster setup が起こした後に確かめる）:',
+        '    確かめていない: castlist の /healthz（castlist が止まっている。roster setup が起こした後に確かめる）',
+        '    確かめていない: NATS の JetStream（NATS が止まっている。roster setup が起こした後に確かめる）',
+        '    確かめていない: artifact-shelf の /healthz（artifact-shelf が止まっている。roster setup が起こした後に確かめる）',
+        '    確かめていない: pagetray の /healthz（pagetray が止まっている。roster setup が起こした後に確かめる）',
+        '    確かめていない: callboard の入口（castlist が止まっている・artifact-shelf が止まっている・pagetray が止まっている・callboard が止まっている。roster setup が起こした後に確かめる）',
+        '    確かめていない: authzdesk（止まっている。roster setup が起こした後に確かめる）',
+        '    確かめていない: hexascope（止まっている。roster setup が起こした後に確かめる）',
+        '動いている物がありません。roster setup が起こした後に確かめる',
+      ],
+      status: 10,
+    });
     expect(w.printed).toEqual([
       `起こす物があります。この folder（${ctx.project}）で次の 1 行を写して打ってください。一覧を見せて [y/N] を 1 度聞き、y で順に起こします（下の物を 1 つずつ打たなくてよい）:`,
       `    ${join(ctx.root, 'cli', 'bin', 'roster')} setup`,

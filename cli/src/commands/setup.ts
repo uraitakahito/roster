@@ -19,7 +19,7 @@ import { createInterface } from 'node:readline';
 import { CASTLIST_CONTAINER, CASTLIST_VOLUME, callboardUrl, castlistFrameEnv, castlistRunArgs, castlistUrl, envName, LEGACY_CASTLIST_CONTAINER } from '../castlist.ts';
 import { messagesUrl, pagesUrl } from './store.ts';
 import { envLabel, type DeclaredVersion } from '../config.ts';
-import type { Context } from '../context.ts';
+import { DEFAULT_NATS_URL, type Context } from '../context.ts';
 import { envOf } from '../env.ts';
 import { sendStarted, startedOf } from '../four-keys.ts';
 import { touched } from '../guard.ts';
@@ -39,6 +39,8 @@ export interface SetupDeps {
   ask: (question: string) => Promise<string>
   /** GET して、状態の数と本文を返す（つながらなければ undefined）。 */
   get: (url: string) => Promise<{ status: number, body: string } | undefined>
+  /** NATS に繋ぎ、JetStream に聞く（読むだけ）。答えれば undefined、答えなければ訳。 */
+  nats: (url: string) => Promise<string | undefined>
 }
 
 /**
@@ -81,6 +83,8 @@ export const realDeps: SetupDeps = {
       return undefined;
     }
   },
+  // NATS の client は、確かめる時に初めて読む（context.ts の openMailroom と同じ）。
+  nats: async url => (await import('../mailroom/nats.ts')).natsAnswers(url),
 };
 
 /** 打つ 1 手。 */
@@ -228,8 +232,13 @@ function inspectVolume(ctx: Pick<Context, 'exec'>, name: string): Probe<true> {
   return notFound(r.stderr) ? { kind: 'missing' } : { kind: 'unreadable', why: `container volume inspect ${name}: ${(r.stderr || r.stdout).trim()}` };
 }
 
+/** 段 3〜7 の物（段 9 の確かめが、どれが動いているかを見るのに使う名）。 */
+type CoreKey = 'castlist' | 'nats' | 'artifact-shelf' | 'pagetray' | 'callboard';
+const CORE_LABEL: Record<CoreKey, string> = { 'castlist': 'castlist', 'nats': 'NATS', 'artifact-shelf': 'artifact-shelf', 'pagetray': 'pagetray', 'callboard': 'callboard' };
+
 /** container 1 つの作り方。 */
 interface Service {
+  key: CoreKey
   title: string
   name: string
   /** 前の名（在れば「在る」と読む。#3）。 */
@@ -357,6 +366,8 @@ interface Declared {
   outside: boolean
   /** 無い container がある（setup は作らず、起こさず、確かめもしない）。 */
   absent: boolean
+  /** 止まっている物がある（--check は起こさないので、段 9 で確かめない。t-53kq）。 */
+  waiting?: boolean
 }
 
 /**
@@ -470,11 +481,11 @@ function declaredRow(ctx: Context, d: Omit<Declared, 'absent'>): { row: Row, dec
       row.held = true;
     }
   }
-  return { row, declared: { ...d, absent: false } };
+  return { row, declared: { ...d, absent: false, waiting: true } };
 }
 
 /** 段の一覧を作る（読むだけ）。container system が止まっていれば、その先は起こしてから見る。 */
-function survey(ctx: Context, url: string): { rows: Row[], deferred: boolean, legacy?: string[], steps?: string[], declared?: Declared[] } {
+function survey(ctx: Context, url: string): { rows: Row[], deferred: boolean, legacy?: string[], steps?: string[], declared?: Declared[], waiting?: Map<CoreKey, string> } {
   const rows: Row[] = [];
   const version = exec(ctx, ['--version']);
   if (version.status !== 0) {
@@ -506,8 +517,9 @@ function survey(ctx: Context, url: string): { rows: Row[], deferred: boolean, le
     return `この container は ${found} の名でつなぐが、今は前の名 ${legacy.get(found)} で動かしている（前の名は DNS で引けない）ので、作ってもつながらない。先に運用の「版を上げる」で ${legacy.get(found)} を ${found} の名で起こし直してから、もう 1 度 roster setup を打ってください`;
   };
   const services: Service[] = [
-    { title: '3. castlist（セッションの台帳）', name: CASTLIST_CONTAINER, legacy: LEGACY_CASTLIST_CONTAINER, volume: CASTLIST_VOLUME, pinned: 'castlist', run: () => runs.castlist, given: castlistFrameEnv(ctx.config).map(envName), base: url },
+    { key: 'castlist', title: '3. castlist（セッションの台帳）', name: CASTLIST_CONTAINER, legacy: LEGACY_CASTLIST_CONTAINER, volume: CASTLIST_VOLUME, pinned: 'castlist', run: () => runs.castlist, given: castlistFrameEnv(ctx.config).map(envName), base: url },
     {
+      key: 'nats',
       title: '4. NATS（メンバーどうしのメッセージ）',
       name: 'roster-nats',
       volume: 'roster-nats-data',
@@ -516,17 +528,20 @@ function survey(ctx: Context, url: string): { rows: Row[], deferred: boolean, le
       precheck: () => isWorktree(ctx.root) ? `roster を worktree（${ctx.root}）から動かしています。NATS は roster の nats/ の設定を mount するので、worktree を消すと設定を失います。roster の本体の checkout の cli/bin/roster で打ち直してください` : undefined,
       run: () => runs.nats,
     },
-    { title: '5. artifact-shelf（ページの置き場）', name: 'artifact-shelf.box', volume: 'artifact-shelf-data-v1', pinned: 'artifact-shelf', env: 'artifact-shelf', precheck: () => reaches(CASTLIST_CONTAINER)() ?? unsplit(ctx), run: () => runs['artifact-shelf'], base: pagesUrl(ctx.env) },
+    { key: 'artifact-shelf', title: '5. artifact-shelf（ページの置き場）', name: 'artifact-shelf.box', volume: 'artifact-shelf-data-v1', pinned: 'artifact-shelf', env: 'artifact-shelf', precheck: () => reaches(CASTLIST_CONTAINER)() ?? unsplit(ctx), run: () => runs['artifact-shelf'], base: pagesUrl(ctx.env) },
     // pagetray は 3.0.0 からメッセージの記録だけを持つ（AI-59）。前の名 pagetray の container は、ページも持っていた 2.x の物なので、この段の「在る」と読まない。
-    { title: '6. pagetray（メッセージの記録）', name: 'pagetray.box', volume: 'pagetray-data-v2', pinned: 'pagetray', env: 'pagetray', precheck: reaches(CASTLIST_CONTAINER), run: () => runs.pagetray, base: messagesUrl(ctx.env) },
-    { title: '7. callboard（画面）', name: 'callboard', pinned: 'callboard', env: 'callboard', precheck: reaches(CASTLIST_CONTAINER), run: () => runs.callboard },
+    { key: 'pagetray', title: '6. pagetray（メッセージの記録）', name: 'pagetray.box', volume: 'pagetray-data-v2', pinned: 'pagetray', env: 'pagetray', precheck: reaches(CASTLIST_CONTAINER), run: () => runs.pagetray, base: messagesUrl(ctx.env) },
+    { key: 'callboard', title: '7. callboard（画面）', name: 'callboard', pinned: 'callboard', env: 'callboard', precheck: reaches(CASTLIST_CONTAINER), run: () => runs.callboard },
   ];
   let blocked = false;
   const taken = coreNames(services);
+  /** 作る・起こす物（--check は打たないので、段 9 で確かめない。t-53kq）→ 今の様子。 */
+  const waiting = new Map<CoreKey, string>();
   for (const s of services) {
     const row = serviceRow(ctx, s);
     rows.push(row);
     if (row.legacy !== undefined) legacy.set(s.name, row.legacy);
+    if (row.actions.length > 0) waiting.set(s.key, row.state.startsWith('無い') ? '無い' : '止まっている');
     if (row.blocked !== undefined) {
       blocked = true;
       break;
@@ -548,7 +563,7 @@ function survey(ctx: Context, url: string): { rows: Row[], deferred: boolean, le
     if (r.upgrade === undefined) continue;
     r.notes.splice(r.upgrade.at, 0, upgradeNote(ctx.root, r.upgrade.target, order.indexOf(r.upgrade.target)));
   }
-  return { rows, deferred: false, legacy: [...legacy.values()], steps: lines, declared };
+  return { rows, deferred: false, legacy: [...legacy.values()], steps: lines, declared, waiting };
 }
 
 /** container system を起こした後に見つかると、もう 1 度聞く物（作る手・sudo の手・止めた注の物・「止まる」。起こすだけなら聞き直さない。t-8xwt）。 */
@@ -593,54 +608,110 @@ async function verifyDeclared(ctx: Context, deps: SetupDeps, d: Declared): Promi
   return { line: `    ${ok ? '通った' : '通らない'}: ${d.env}（${d.names.join('・')}${health}${why}）`, ok };
 }
 
-/** 名でつながるかの確かめ（段 9。読むだけ）。起こしたばかりの物は、少し待つ。 */
-async function verify(ctx: Context, deps: SetupDeps, url: string, legacy: string[], declared: Declared[] = []): Promise<{ lines: string[], ok: boolean }> {
-  // 見る URL は、roster が使う URL（$ROSTER_PAGES_URL・$ROSTER_MESSAGES_URL・$ROSTER_CALLBOARD_URL で替えた機械でも合う。review-5 の指摘 3）。
-  const checks: Array<{ name: string, url: string, test: (r: { status: number, body: string }) => boolean, want: string }> = [
-    { name: 'castlist の /healthz', url: new URL('/healthz', url).toString(), test: r => r.status === 200, want: '200' },
-    { name: 'artifact-shelf の /healthz', url: `${pagesUrl(ctx.env)}/healthz`, test: r => r.status === 200, want: '200' },
-    { name: 'pagetray の /healthz', url: `${messagesUrl(ctx.env)}/healthz`, test: r => r.status === 200, want: '200' },
+/** 確かめ 1 つを見た結果（now は行に出す今の様子）。 */
+interface Look {
+  pass: boolean
+  now: string
+  /** HTTP の答え（callboard の入口を読み分ける）。 */
+  res?: { status: number, body: string }
+}
+
+/** 止まっている・無い物を確かめずに出す時の、行の頭（--check の見出しと揃える）。 */
+const AFTER_SETUP = 'roster setup が起こした後に確かめる';
+
+/**
+ * 確かめ（段 9。読むだけ）。起こしたばかりの物は、少し待つ。
+ * waiting は --check で作る・起こす物（t-53kq）: その物と、それに依る確かめは「確かめていない」と出して、通る・通らないに数えない。動いている物は今までどおり確かめる。
+ */
+async function verify(ctx: Context, deps: SetupDeps, url: string, legacy: string[], declared: Declared[] = [], waiting?: Map<CoreKey, string>): Promise<{ lines: string[], ok: boolean, checked: number }> {
+  const http = (target: string, test: (r: { status: number, body: string }) => boolean) => async (): Promise<Look> => {
+    const r = await deps.get(target);
+    return { pass: r !== undefined && test(r), now: r === undefined ? 'つながらない' : `状態 ${r.status}`, ...(r === undefined ? {} : { res: r }) };
+  };
+  const status200 = (r: { status: number }): boolean => r.status === 200;
+  // 見る URL は、roster が使う URL（$ROSTER_PAGES_URL・$ROSTER_MESSAGES_URL・$ROSTER_CALLBOARD_URL・$ROSTER_NATS_URL で替えた機械でも合う。review-5 の指摘 3）。
+  const nats = envOf(ctx.env, 'NATS_URL') || DEFAULT_NATS_URL;
+  const castlist = new URL('/healthz', url).toString();
+  const shelf = `${pagesUrl(ctx.env)}/healthz`;
+  const tray = `${messagesUrl(ctx.env)}/healthz`;
+  const entranceUrl = `${callboardUrl(ctx)}/`;
+  const checks: Array<{ key: CoreKey, name: string, label?: string, url: string, needs: CoreKey[], look: () => Promise<Look>, want: string }> = [
+    { key: 'castlist', name: 'castlist の /healthz', url: castlist, needs: ['castlist'], look: http(castlist, status200), want: '200' },
+    // NATS は、roster がメッセージを預ける JetStream が答えるか（繋ぐだけでなく、箱を作る API に聞く。箱は作らない。t-53kq）。
     {
+      key: 'nats',
+      name: 'NATS の JetStream',
+      url: nats,
+      needs: ['nats'],
+      look: async () => {
+        const why = await deps.nats(nats);
+        return { pass: why === undefined, now: why ?? '答えた' };
+      },
+      want: 'JetStream が答える',
+    },
+    { key: 'artifact-shelf', name: 'artifact-shelf の /healthz', url: shelf, needs: ['artifact-shelf'], look: http(shelf, status200), want: '200' },
+    { key: 'pagetray', name: 'pagetray の /healthz', url: tray, needs: ['pagetray'], look: http(tray, status200), want: '200' },
+    {
+      key: 'callboard',
       name: 'callboard の入口（castlist・artifact-shelf・pagetray に、container の名でつながるか）',
-      url: `${callboardUrl(ctx)}/`,
-      test: r => r.status === 200 && (r.body.match(/つながっています/g) ?? []).length >= 3,
+      label: 'callboard の入口',
+      url: entranceUrl,
+      // 入口は 3 つに名でつなぐので、どれかが止まっていれば確かめない（止まっている物のせいで「通らない」と出さない）。
+      needs: ['castlist', 'artifact-shelf', 'pagetray', 'callboard'],
+      look: http(entranceUrl, r => r.status === 200 && (r.body.match(/つながっています/g) ?? []).length >= 3),
       want: '「つながっています」が 3 つ（castlist・artifact-shelf・pagetray）',
     },
   ];
-  const lines: string[] = ['9. 確かめ:'];
+  const lines: string[] = [waiting === undefined ? '9. 確かめ:' : `9. 確かめ（動いている物だけ。止まっている・無い物は、${AFTER_SETUP}）:`];
   let ok = true;
+  /** 確かめた数（--check でみな止まっていれば 0）。 */
+  let checked = 0;
+  const failedCore = new Set<CoreKey>();
   /** callboard の入口の答え（分けていない callboard かを見分ける）。 */
   let entrance: { status: number, body: string } | undefined;
   for (const c of checks) {
-    let r = await deps.get(c.url);
-    for (let i = 0; i < 10 && (r === undefined || !c.test(r)); i++) {
-      await ctx.sleep(1000);
-      r = await deps.get(c.url);
+    const held = c.needs.filter(k => waiting?.has(k));
+    if (held.length > 0) {
+      lines.push(`    確かめていない: ${c.label ?? c.name}（${held.map(k => `${CORE_LABEL[k]} が${waiting?.get(k) ?? ''}`).join('・')}。${AFTER_SETUP}）`);
+      continue;
     }
-    const pass = r !== undefined && c.test(r);
-    ok &&= pass;
-    if (c === checks.at(-1)) entrance = r;
-    const now = r === undefined ? 'つながらない' : `状態 ${r.status}`;
-    lines.push(`    ${pass ? '通った' : '通らない'}: ${c.name}（${c.url}・${now}${pass ? '' : `・見たい物: ${c.want}`}）`);
+    checked++;
+    let r = await c.look();
+    for (let i = 0; i < 10 && !r.pass; i++) {
+      await ctx.sleep(1000);
+      r = await c.look();
+    }
+    if (!r.pass) failedCore.add(c.key);
+    ok &&= r.pass;
+    if (c.key === 'callboard') entrance = r.res;
+    lines.push(`    ${r.pass ? '通った' : '通らない'}: ${c.name}（${c.url}・${r.now}${r.pass ? '' : `・見たい物: ${c.want}`}）`);
   }
-  // 入口が 2 節（castlist・pagetray）とも「つながっています」で「届きません」が無いのは、CALLBOARD_ARTIFACT_SHELF_URL の無い（分ける前に作った）callboard（AI-59 の review-11）。
-  const unsplit = entrance?.status === 200 && (entrance.body.match(/つながっています/g) ?? []).length === 2 && !entrance.body.includes('届きません');
-  // 段 8 の環境（無い物のある環境は、起こしていないので見ない）。roster の 4 つと案内を分ける（review-1 の指摘 2）。
+  // 段 8 の環境（無い物のある環境は、起こしていないので見ない）。roster の物と案内を分ける（review-1 の指摘 2）。
   const failed: Declared[] = [];
   for (const d of declared.filter(e => !e.absent)) {
+    if (waiting !== undefined && d.waiting === true) {
+      lines.push(`    確かめていない: ${d.env}（止まっている。${AFTER_SETUP}）`);
+      continue;
+    }
+    checked++;
     const v = await verifyDeclared(ctx, deps, d);
     lines.push(v.line);
     if (!v.ok) failed.push(d);
   }
   if (ok && failed.length > 0) {
     lines.push(...failed.map(d => `    ${d.env} の確かめが通らない。宣言した repo の docs の「確かめる」を見る（宣言: ${d.label}）`));
-    return { lines, ok: false };
+    return { lines, ok: false, checked };
   }
-  if (!ok && unsplit) lines.push('    callboard の入口が 2 節だけで、どちらもつながっている。callboard に CALLBOARD_ARTIFACT_SHELF_URL が無い（分ける前に作った物）見込みが高い。運用の「画面のサーバー」の「聞く先」のとおりに作り直す');
-  else if (!ok && legacy.length > 0) lines.push(`    前の名（${legacy.join('・')}）で動かしている container がある。前の名は DNS で引けないので、callboard からは届かない。運用の「版を上げる」で新しい名にして起こし直す`);
-  else if (!ok) lines.push('    callboard の入口だけが通らない時は、container の間で名が引けていない（DNS の domain box）見込みが高い。container system dns list を見る');
+  if (failedCore.has('nats')) lines.push('    NATS の確かめが通らない時は、container logs roster-nats に Server is ready の行と JetStream の行があるかを見る（運用の「メッセージキュー（NATS）」）');
+  // ここからの案内は、HTTP の 4 つのどれかが通らない時（NATS だけが通らない時は出さない）。
+  const httpFailed = [...failedCore].some(k => k !== 'nats');
+  // 入口が 2 節（castlist・pagetray）とも「つながっています」で「届きません」が無いのは、CALLBOARD_ARTIFACT_SHELF_URL の無い（分ける前に作った）callboard（AI-59 の review-11）。
+  const unsplit = entrance?.status === 200 && (entrance.body.match(/つながっています/g) ?? []).length === 2 && !entrance.body.includes('届きません');
+  if (httpFailed && unsplit) lines.push('    callboard の入口が 2 節だけで、どちらもつながっている。callboard に CALLBOARD_ARTIFACT_SHELF_URL が無い（分ける前に作った物）見込みが高い。運用の「画面のサーバー」の「聞く先」のとおりに作り直す');
+  else if (httpFailed && legacy.length > 0) lines.push(`    前の名（${legacy.join('・')}）で動かしている container がある。前の名は DNS で引けないので、callboard からは届かない。運用の「版を上げる」で新しい名にして起こし直す`);
+  else if (httpFailed) lines.push('    callboard の入口だけが通らない時は、container の間で名が引けていない（DNS の domain box）見込みが高い。container system dns list を見る');
   if (failed.length > 0) lines.push(...failed.map(d => `    ${d.env} の確かめも通らない。宣言した repo の docs の「確かめる」を見る（宣言: ${d.label}）`));
-  return { lines, ok: ok && failed.length === 0 };
+  return { lines, ok: ok && failed.length === 0, checked };
 }
 
 /** 段 8 に無い物がある時の、終わりの文に添える 1 行（review-1 の指摘 8）。 */
@@ -693,13 +764,20 @@ export async function setup(ctx: Context, options: { check: boolean }, deps: Set
   /** container system を起こす時の y で、続けて起こすだけの手も許された（t-8xwt）。 */
   let startsAllowed = false;
   for (let round = 0; round < 2; round++) {
-    const { rows, deferred, legacy = [], steps = [], declared = [] } = survey(ctx, url);
+    const { rows, deferred, legacy = [], steps = [], declared = [], waiting = new Map<CoreKey, string>() } = survey(ctx, url);
     const blocked = rows.find(r => r.blocked !== undefined);
     const todo = rows.flatMap(r => r.actions);
     const held = rows.some(r => r.held === true);
     if (options.check && blocked === undefined && todo.length > 0) {
       ctx.print([...setupHint(ctx, { creates: !todo.every(startsOnly), deferred, held, upgrades: steps.length > 0 }), ...render(rows, deferred, steps, true)]);
-      return { lines: absentNote(rows), status: 10 };
+      // container system が止まっている間は、どれも見られない。
+      if (deferred) return { lines: absentNote(rows), status: 10 };
+      // 作る・起こす物があっても、動いている物は確かめて出す（終了コードは 10 のまま。t-53kq の案 A）。
+      const v = await verify(ctx, deps, url, legacy, declared, waiting);
+      return {
+        lines: [...v.lines, !v.ok ? '動いている物の確かめが通りません（上の「通らない」）。何も打っていません' : v.checked === 0 ? `動いている物がありません。${AFTER_SETUP}` : `動いている物の確かめは通りました。止まっている・無い物は、${AFTER_SETUP}`, ...absentNote(rows)],
+        status: 10,
+      };
     }
     ctx.print(render(rows, deferred, steps, options.check));
     if (todo.length === 0 && blocked === undefined) {
