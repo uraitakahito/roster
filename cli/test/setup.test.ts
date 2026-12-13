@@ -591,6 +591,20 @@ describe('roster setup: --check で止まった物があっても、動いてい
     expect(r.status).toBe(10);
     expect(r.lines).toContain('    通らない: artifact-shelf の /healthz（http://127.0.0.1:8801/healthz・つながらない・見たい物: 200）');
     expect(r.lines.at(-1)).toBe('動いている物の確かめが通りません（上の「通らない」）。何も打っていません');
+    // 入口を確かめていないので、入口の答えについての案内（DNS・前の名）は出さない（review-1 の指摘 1）。
+    expect(r.lines.join('\n')).not.toContain('DNS の domain box');
+  });
+
+  test('DNS の domain box が無ければ、container がみな動いていても入口は確かめない（作れば直る物を「通らない」と出さない）', async () => {
+    const { ctx } = setupWorld({ ...PRESENT, domains: ['waggle'] });
+    const f = fakes();
+    const get = f.get;
+    f.get = url => url.endsWith(':8803/') ? Promise.reject(new Error('聞いてはいけない')) : get(url);
+    const r = await setup(ctx, { check: true }, f);
+    expect(r.status).toBe(10);
+    expect(r.lines[0]).toBe('9. 確かめ（動いている物だけ。止まっている・無い物は、roster setup が起こした後に確かめる）:');
+    expect(r.lines).toContain('    確かめていない: callboard の入口（DNS の domain box が無い。roster setup が起こした後に確かめる）');
+    expect(r.lines.at(-1)).toBe('動いている物の確かめは通りました。止まっている・無い物は、roster setup が起こした後に確かめる');
   });
 });
 
@@ -607,6 +621,20 @@ describe('roster setup: NATS の確かめ（t-53kq）', () => {
     expect(r.status).toBe(0);
     expect(seen).toEqual(['nats://127.0.0.1:9422']);
     expect(r.lines[2]).toBe('    通った: NATS の JetStream（nats://127.0.0.1:9422・答えた）');
+  });
+
+  test('URL の利用者名とパスワードは行に出さない（つなぐのは元の URL。review-1 の指摘 5）', async () => {
+    const { ctx } = setupWorld(PRESENT, { env: { ROSTER_NATS_URL: 'nats://me:secret@127.0.0.1:9422' } });
+    const seen: string[] = [];
+    const f = fakes();
+    f.nats = (url) => {
+      seen.push(url);
+      return Promise.resolve(undefined);
+    };
+    const r = await setup(ctx, { check: true }, f);
+    expect(seen).toEqual(['nats://me:secret@127.0.0.1:9422']);
+    expect(r.lines[2]).toBe('    通った: NATS の JetStream（nats://127.0.0.1:9422・答えた）');
+    expect(r.lines.join('\n')).not.toContain('secret');
   });
 
   test('答えなければ聞き直し、それでも答えなければ「通らない」と、NATS の案内だけを出す（callboard の DNS の案内は出さない）', async () => {
@@ -1078,6 +1106,23 @@ describe('roster setup: 設定が宣言した container（段 8。t-cqm7）', ()
     const r = await setup(ctx, { check: false }, fakes());
     expect(r.status).toBe(0);
     expect(changes(w)).toEqual([]);
+  });
+
+  test('--check で ほかの物が止まっていても、動いている hexascope は確かめる（t-53kq の案 A。review-1 の指摘 2）', async () => {
+    const { ctx } = declaredWorld({ ...RUNNING, 'authzdesk-pg.box': 'stopped' });
+    const r = await setup(ctx, { check: true }, fakes());
+    expect(r.status).toBe(10);
+    expect(r.lines).toContain('    通った: hexascope（hexascope・http://127.0.0.1:8804/healthz・状態 200）');
+    expect(r.lines).toContain('    確かめていない: authzdesk（止まっている。roster setup が起こした後に確かめる）');
+    expect(r.lines.at(-1)).toBe('動いている物の確かめは通りました。止まっている・無い物は、roster setup が起こした後に確かめる');
+  });
+
+  test('--check で起こす物がある時は、無い物のある環境も段 9 に 1 行出す（review-1 の指摘 4）', async () => {
+    const { ctx } = declaredWorld({ ...RUNNING, 'hexascope': 'stopped', 'authzdesk-openfga.box': undefined });
+    const r = await setup(ctx, { check: true }, fakes());
+    expect(r.status).toBe(10);
+    expect(r.lines).toContain('    確かめていない: hexascope（止まっている。roster setup が起こした後に確かめる）');
+    expect(r.lines).toContain('    確かめていない: authzdesk（setup が起こさない環境。上の段 8 の注）');
   });
 
   test('止めた手が infra.jsonl の最後の container には、名を添えて注を付ける', async () => {
