@@ -147,7 +147,7 @@ const MUST_HIT = [
   ["a.md", "/foo/bar/roster/cli/bin/tpm start"],
   ["a.ts", "join(root, 'cli', 'bin', 'tpm')"],
   ["a.ts", "guardSettings(join(bin, 'tpm'))"],
-  ["a.md", "tpm を動かす機械"],
+  ["a.md", "tpm を動かす環境"],
   ["a.md", "tpm の命令"],
   ["a.ts", ".name('tpm')"],
   ["a.md", "~/.local/bin/tpm"],

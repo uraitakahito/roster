@@ -1,8 +1,8 @@
-// repo の字（docs・skill・roster の code と試験・README・workflow）に、読む人の機械や、ある人の手元を前提にした
-// 言い方が無いかを見る（pnpm run check）。roster はだれの機械でも動かせる物として公開するので、「この Mac」のように
+// repo の字（docs・skill・roster の code と試験・README・workflow）に、読む人の環境や、ある人の手元を前提にした
+// 言い方が無いかを見る（pnpm run check）。roster はだれの環境でも動かせる物として公開するので、「この Mac」のように
 // 1 台を指す字や、ある人の home の path を書かない（2026-11-23 t-q5mh。castlist の ci/check-wording.sh と同じ考え）。
 //
-// 1. 語の Mac（macOS・MacOS は当てない）。機械は「roster を動かす機械」、バナーは「通知のバナー」と書く
+// 1. 語の Mac（macOS・MacOS は当てない）。「roster を動かす環境」「host」と書き、バナーは「通知のバナー」と書く
 // 2. /Users/<名> と、それを folder の名にした -Users-<名>（見本の名 me は当てない）
 // 3. 前の呼び方「費え」。データの名は「トークンの使用量」、callboard の画面の名は「使用量」（Product Manager の答え。t-5dhg）
 // 4. 前の呼び方「席」。メンバー 1 人ぶんの組は「メンバー」、字を打つ場所は「居場所」、Claude Code の session 1 つは
@@ -23,7 +23,7 @@ const SELF = relative(REPO, fileURLToPath(import.meta.url));
 const RULES = [
   {
     re: /(^|[^A-Za-z])Mac([^A-Za-z]|$)/,
-    hint: "1 台の機械を指す「Mac」がある。「roster を動かす機械」、バナーは「通知のバナー」と書く",
+    hint: "1 台を指す「Mac」がある。「roster を動かす環境」「host」と書き、バナーは「通知のバナー」と書く",
   },
   {
     re: /[-/]Users[-/](?!me(?:[^A-Za-z]|$))[A-Za-z]/,

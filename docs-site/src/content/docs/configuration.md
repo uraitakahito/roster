@@ -14,7 +14,7 @@ TPM メンバーを起こした folder（project）に置くと、道具の選�
 | `tracker` | 課題管理の道具。`jira`（acli）・`github`（その folder の repo の Issue。gh）・`none` | `none`（課題に記録を書かない） |
 | `transport` | 連携の道具（メンバーの居場所を作り、題と状態を見せる。メッセージは運ばない）。`cmux`（`file` は試験用） | `cmux` |
 | `messages` | メンバーどうしのメッセージを配る道。書けるのは `nats`（NATS JetStream）だけで、書いても書かなくても同じ（下の「[メッセージを配る道](#メッセージを配る道)」）。前の版の `cmux` は誤りで止まる | `nats`（いつも NATS で配る） |
-| `infra` | インフラの環境の宣言。環境の名前（英小文字・数字・`-`）ごとに `guard`（手続き）と `match`（その環境に触る命令の語の並びの配列。語の末尾の `*` は前方一致）。任意で `start`（機械を起こし直した後に `roster setup` が起こす container の名の配列。書いた順に起こす。起こすのは、`container start <名>` が guard でその環境に当たる名だけ。当て方は guard と同じで、`container start <名>` の項・前方一致の項（`container start app*`）のほか、`--name <名>` の項でも当たる（guard は名を宣言した container を、どの動詞でも守る）。当たらない名は、`roster setup` が行に注を出して起こさない）、`healthz`（`start` の物を起こした後に確かめる URL。`http://127.0.0.1:<port>` か `http://localhost:<port>` に、path・`?`・`#` を続けた物。port は 1〜65535。`start` と一緒にだけ）、`version`（`{ "container": "<start の名>", "docs": "<版を上げる頁の https の URL>" }`。`roster setup` が、その container の版と、宣言した repo の本体の `vX.Y.Z` の tag の最も新しい物を比べ、古ければ注を出す。`start` と一緒にだけ）。[運用の段 8](/operations/#設定が宣言した-container段-8) | 宣言なし（guard は環境を見ない） |
+| `infra` | インフラの環境の宣言。環境の名前（英小文字・数字・`-`）ごとに `guard`（手続き）と `match`（その環境に触る命令の語の並びの配列。語の末尾の `*` は前方一致）。任意で `start`（host を起こし直した後に `roster setup` が起こす container の名の配列。書いた順に起こす。起こすのは、`container start <名>` が guard でその環境に当たる名だけ。当て方は guard と同じで、`container start <名>` の項・前方一致の項（`container start app*`）のほか、`--name <名>` の項でも当たる（guard は名を宣言した container を、どの動詞でも守る）。当たらない名は、`roster setup` が行に注を出して起こさない）、`healthz`（`start` の物を起こした後に確かめる URL。`http://127.0.0.1:<port>` か `http://localhost:<port>` に、path・`?`・`#` を続けた物。port は 1〜65535。`start` と一緒にだけ）、`version`（`{ "container": "<start の名>", "docs": "<版を上げる頁の https の URL>" }`。`roster setup` が、その container の版と、宣言した repo の本体の `vX.Y.Z` の tag の最も新しい物を比べ、古ければ注を出す。`start` と一緒にだけ）。[運用の段 8](/operations/#設定が宣言した-container段-8) | 宣言なし（guard は環境を見ない） |
 | `mcp` | メンバーに渡す MCP の server。名（英小文字・数字・`-`）ごとに `url`・`headersHelper`・`deny`・`doc`（下の「[メンバーに渡す MCP の server](#メンバーに渡す-mcp-の-servermcp)」） | 渡さない |
 | `skill-sets` | core のほかに加える、追加の skill セットの名前の配列 | core だけ |
 | `folders` | 設定を集める folder（project の folder からの path）の配列。書くと、直下を探さずに書いた folder だけを集める。`[]` なら集めない | 直下の folder のうち、設定がある物を全部集める |
@@ -290,11 +290,11 @@ export ROSTER_EFFORT=medium
 
 ## ページの置き場の環境変数（任意）
 
-`roster page put`・`roster page path`・`roster page list`・`roster page import`・`roster page delete` と `roster file put`・`roster file path`・`roster file list`・`roster file delete` が使う、置き場（[メンバーのあいだの決まり](/protocol/#ページの置き場)）の URL と、控えの folder。置き場は roster を動かす機械に 1 つで、project をまたいで同じなので、`.claude/roles/config.jsonc` には書かない。替えるのは、置き場の container の port を替えたときだけ。
+`roster page put`・`roster page path`・`roster page list`・`roster page import`・`roster page delete` と `roster file put`・`roster file path`・`roster file list`・`roster file delete` が使う、置き場（[メンバーのあいだの決まり](/protocol/#ページの置き場)）の URL と、控えの folder。置き場は roster を動かす環境に 1 つで、project をまたいで同じなので、`.claude/roles/config.jsonc` には書かない。替えるのは、置き場の container の port を替えたときだけ。
 
 | 環境変数 | 決める物 | 無いとき |
 |---|---|---|
-| `ROSTER_PAGES_DIR` | 控えの folder（置いた・読んだページと file を roster を動かす機械に写す所。前の置き場の folder と同じ） | `$XDG_DATA_HOME/roster/pages`（`$XDG_DATA_HOME` も無ければ `~/.local/share/roster/pages`） |
+| `ROSTER_PAGES_DIR` | 控えの folder（置いた・読んだページと file を roster を動かす環境に写す所。前の置き場の folder と同じ） | `$XDG_DATA_HOME/roster/pages`（`$XDG_DATA_HOME` も無ければ `~/.local/share/roster/pages`） |
 | `ROSTER_PAGES_URL` | ページの置き場（artifact-shelf）の URL（container の port の publish と同じにする） | `http://127.0.0.1:8801` |
 | `ROSTER_MESSAGES_URL` | 送った記録の写し（PutMessage）を置く先、メッセージの記録のサーバー（pagetray 3.0.0 から）の URL。AI-59 で、ページと file は artifact-shelf（8801）に、メッセージの記録は pagetray（8806）に分かれた。`ROSTER_PAGES_URL` には倣わない | `http://127.0.0.1:8806` |
 
@@ -304,7 +304,7 @@ export ROSTER_EFFORT=medium
 
 ## セッションの台帳（castlist）（任意）
 
-セッションの台帳（別の repo の [castlist](https://uraitakahito.github.io/castlist/)）は、Claude Code の session 1 つ（TPM メンバー・メンバー・Auditor）と人の Product Manager を、それぞれセッションとして残す、roster を動かす機械の中だけのサーバー。誰が誰を起こしたか・どの model と effort で動いたかを、Auditor が後から引く。`roster` が何をいつ送るかは [メンバーのあいだの決まり](/protocol/#セッションの台帳castlist)。
+セッションの台帳（別の repo の [castlist](https://uraitakahito.github.io/castlist/)）は、Claude Code の session 1 つ（TPM メンバー・メンバー・Auditor）と人の Product Manager を、それぞれセッションとして残す、roster と同じ host の中だけのサーバー。誰が誰を起こしたか・どの model と effort で動いたかを、Auditor が後から引く。`roster` が何をいつ送るかは [メンバーのあいだの決まり](/protocol/#セッションの台帳castlist)。
 
 - project の folder の `.claude/roles/config.jsonc` に `"castlist": "http://127.0.0.1:8802"` を書くと、`roster` が castlist に送る。直下の folder の設定に書いた値は読まない（連携と同じ）。
 - 書かなければ、`roster` は castlist に何も送らない。`roster start`（stderr。terminal で `NO_COLOR` が無ければ赤の太字）と `roster hello`（出力の頭）が、枠で囲んだ警告を出す（止めない。直下の folder の設定にだけ書いた時は、読まないことも書く）。警告を消す書き方は無い。hook の命令（`roster castlist session-start`・`roster castlist session-end`）はどのメンバーにも付くが、何もしない。メッセージの受け手の名に入る起こしの id は、castlist を設定した時だけ名簿に書かれるので、設定していない project では、同じ Key で起こし直したメンバーが、前のメンバー宛てで残っていた物を受け取る（Key が違うメンバーには届かない。[メンバーのあいだの決まり](/protocol/#届け違い)）。castlist を読む命令（`roster castlist find` など。[メンバーのあいだの決まり](/protocol/#監査の検索を読む)）は、設定していないと言う 1 行で止まり、`roster incident timeline` はセッションの欄を出さない。
@@ -360,7 +360,7 @@ castlist 5.1.0 から、castlist は使用量・出来事・仕事の表を、�
 
 ## 開発の Four Keys（four-keys）（任意）
 
-[four-keys](https://uraitakahito.github.io/four-keys/) は、デプロイの頻度・変更のリードタイム・変更障害率・復元時間を数える、roster を動かす機械の中だけのサーバー（別の repo。AI-55）。`roster` は、手元で container を起こした時（`roster infra run <env> -- container run …` と `roster setup`）に、「どの image が・いつ動き始めたか」を four-keys に送る。障害は `roster` でなく、four-keys の CLI（`four-keys incident open|close`）で記す（[メンバーのあいだの決まり](/protocol/)の「思わぬ出来事」）。
+[four-keys](https://uraitakahito.github.io/four-keys/) は、デプロイの頻度・変更のリードタイム・変更障害率・復元時間を数える、roster と同じ host の中だけのサーバー（別の repo。AI-55）。`roster` は、手元で container を起こした時（`roster infra run <env> -- container run …` と `roster setup`）に、「どの image が・いつ動き始めたか」を four-keys に送る。障害は `roster` でなく、four-keys の CLI（`four-keys incident open|close`）で記す（[メンバーのあいだの決まり](/protocol/)の「思わぬ出来事」）。
 
 - project の folder の `.claude/roles/config.jsonc` に `"four-keys": "http://127.0.0.1:8807"` を書くと送る。書かなければ何も送らない（警告も出さない）。直下の folder の設定に書いた値は読まない（castlist と同じ）。
 - 送るのは、`container run` で `-d` が在り `--rm` が無く、ghcr の image（`ghcr.io/<owner>/<名>` に tag か digest の付いた物）を起こして、終了コードが 0 だった物だけ（一度きりの run と、ghcr でない image は送らない）。
@@ -402,7 +402,7 @@ roster banner check   # 設定と hook を確かめる
 [ -x "$HOME/…/cli/bin/roster" ] || { echo '{}'; exit 0; }; exec "$HOME/…/cli/bin/roster" banner hook
 ```
 
-命令の頭の検査は、入口が無い機械（roster を入れていない機械）で、何も替えずに（`{}` を返して）0 で終わるための物。dotfiles などで同じ cmux.json をいくつもの機械に配っても、roster の無い機械で通知のたびに失敗しない（バナーは cmux のまま出る）。入口が有って動けない時（node が見つからない・roster が落ちる）は、cmux はいつものバナーに加えて「Notification Hook Failed」を出す（黙ってバナーが消えはしない）。古い形の命令（頭に `PATH=…` を書いた物・入口の検査が無い物）が残っていると、`roster banner check` と TPM メンバーの `roster hello` が知らせる。
+命令の頭の検査は、入口が無い環境（roster を入れていない環境）で、何も替えずに（`{}` を返して）0 で終わるための物。dotfiles などで同じ cmux.json をいくつもの環境に配っても、roster の無い環境で通知のたびに失敗しない（バナーは cmux のまま出る）。入口が有って動けない時（node が見つからない・roster が落ちる）は、cmux はいつものバナーに加えて「Notification Hook Failed」を出す（黙ってバナーが消えはしない）。古い形の命令（頭に `PATH=…` を書いた物・入口の検査が無い物）が残っていると、`roster banner check` と TPM メンバーの `roster hello` が知らせる。
 
 ### `~/.config/roster/banner.jsonc`（任意）
 
