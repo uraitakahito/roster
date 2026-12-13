@@ -1,6 +1,6 @@
 ---
 name: ship-read
-description: roster ship が 10（PR の CI が落ちた）か 11（merge の後に main の workflow が落ちた）で終わった時に、落ちた job と step と誤りの行を読み、見立て（揺れらしい・取り消し・本当の落ち・分からない）を決まった形で job ごとに 10 行ほどにまとめて返す。読むだけで、流し直し・merge・知らせはメンバーがする。
+description: roster ship が 10（PR の CI が落ちた）か 11（merge の後に main の workflow が落ちた）で終わった時と、判定を受けて直す前の roster watch pr --timeout 0 が 10 で終わった時に、落ちた job と step と誤りの行を読み、見立て（揺れらしい・取り消し・本当の落ち・分からない）を決まった形で job ごとに 10 行ほどにまとめて返す。読むだけで、流し直し・merge・知らせはメンバーがする。
 when_to_use: roster ship が 10 か 11 で終わった後と、判定を受けて直す前の roster watch pr --timeout 0 が 10 で終わった後に、メンバーが Skill tool で 1 度呼ぶ（引数は PR の URL と、11 の時は main）。長い CI の log をメンバーの会話に入れずに、落ちた所を知るため。呼ばないのは、roster ship が 0・1・12・13・20・21・30・31 で終わった時（落ちた log が無い）・PR の CI を自分で直していて log の全部が要る時・Staff Engineer メンバーと Auditor の居場所。
 user-invocable: false
 argument-hint: "<PR の URL> [main]"
@@ -9,7 +9,7 @@ agent: ship-reader
 background: false
 ---
 
-# 落ちた CI を読んでまとめる（CI を待って merge する命令が落ちた後にメンバーが呼ぶ）
+# 落ちた CI を読んでまとめる（CI を待って merge する命令か、直す前の 1 度の見が落ちた後にメンバーが呼ぶ）
 
 あなたは、CI を待って merge する命令を打ったメンバーに呼ばれた、落ちた CI の読み手です。**読んで、まとめて、返すだけ**です。流し直さない・merge しない・知らせない（それはメンバーがする）。
 

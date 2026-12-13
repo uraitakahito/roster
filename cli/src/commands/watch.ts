@@ -66,7 +66,7 @@ export interface WatchRecord {
   polls: number
   /** 始めから終わりまでの秒。 */
   seconds: number
-  /** 1 度だけ見た見張り（--timeout 0）。待つ見張りと分けて数えるため（t-rx6q）。待つ見張りには付けない。 */
+  /** 1 度だけ見た見張り（長さが 0。--timeout 0 と、roster ship の中で残りの長さが 0 になった main の見張り）。待つ見張りと分けて数えるため（t-rx6q）。待つ見張りには付けない。 */
   once?: true
   key?: string
   role?: string

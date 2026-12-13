@@ -57,7 +57,7 @@ roster watch pr <PR の URL> --timeout 0  # 今の様子を 1 回見て、待た
   - 台帳: 流し直した時に、回ごとに 1 件だけ書き（印の `jobs` は、その回の取り消された job みな）（種類 `reliability`・tag「たまに落ちる試験」・本文に「外の障害」と回の URL）、TPM メンバーへ【incident】を送る。同じ回の 2 度目の流し直しは、同じ件に寄せる（書かない）。揺れの探し（上の項）は取り消しを数えないので、流し直して通った回を 2 度書かない。
   - 読むだけのメンバー（Staff Engineer メンバー・Auditor）・メンバーでない Claude Code の session・`--timeout 0` の見張りでは、流し直さず台帳にも書かず、見分けた事を 1 行出すだけ。
 - **落ちた所を読む**（t-pb7b）: `roster watch log <PR の URL> [pr|main] [--job <id>] [--lines <N>]` は、落ちた PR の check（`pr`。既定）か merge の後の main の workflow（`main`。`watch main` と同じく、PR の回を外し、workflow ごとにいちばん新しい回）の job ごとに、結び・落ちた step（step が 1 つも動いていなければ「step 無し」。runner が取れない取り消しの形）・log の初めの `##[error]` までの終わりの N 行（既定 60。時刻・色の字は落とし、1 行 300 字・全体 2 万字まで）だけを出す。log は job ごとの API で取る（回のほかの job が走っていても、終わった job なら読め、時間切れの step の log も入る）。終わりの後片付けの step は外す。読むだけ（見張らない・流し直さない）で、`watch.jsonl` にも書かない。Claude Code は長い Bash の出力の頭しか渡さないので、命令の側で切り出す。subagent（agent type ship-reader。skill `ship-read`）が使う。一度に読む job は 5 つまでで、ほかは名と id を並べる。
-- 終わった見張り 1 回につき 1 行が、状態の folder の `watch.jsonl` に残る（始めた時刻とかかった秒を持つ。[決まりの記録](/protocol/)）。課題ごとに、CI を何分待ったかを後から数えられる。`--timeout 0` の 1 度の見の行には `once: true` が付く（待つ見張りと分けて数えるため。t-rx6q）。途中で止められた見張り（メンバーが閉じた・メンバーが止めた）は残らない。
+- 終わった見張り 1 回につき 1 行が、状態の folder の `watch.jsonl` に残る（始めた時刻とかかった秒を持つ。[決まりの記録](/protocol/)）。課題ごとに、CI を何分待ったかを後から数えられる。1 度だけ見て終えた行（`--timeout 0` と、`roster ship` の中で残りの長さが 0 になった main の見張り）には `once: true` が付く（待つ見張りと分けて数えるため。t-rx6q）。途中で止められた見張り（メンバーが閉じた・メンバーが止めた）は残らない。
 
 ## レビューの後の CI と merge（roster ship）
 
