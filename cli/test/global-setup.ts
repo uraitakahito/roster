@@ -1,5 +1,5 @@
 // 試験の 1 回ごとの一時の folder（vitest.config.ts の globalSetup）。
-// 試験は mkdtempSync(join(tmpdir(), …)) で一時の folder を作り、多くは消さない。roster を動かす環境の $TMPDIR に残ると、
+// 試験は mkdtempSync(join(tmpdir(), …)) で一時の folder を作り、多くは消さない。試験を流す環境の $TMPDIR に残ると、
 // 回すたびに 2000 ほど増え（2026-12-04 に 88 万）、tmpdir() を読む試験と、同じ $TMPDIR を使うほかの session が遅くなる（AI-68）。
 // 回の初めに $TMPDIR の下へ 1 つ作って worker と子の process に渡し、終わりに丸ごと消す。
 import { mkdtempSync, rmSync } from 'node:fs';

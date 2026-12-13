@@ -324,7 +324,7 @@ roster を動かす環境は 1 つで、どの project のメンバーもその�
 - **重い物**: 負荷をかける試し（空回しの process を足す など）・同じ試験や e2e を 3 回より多く続けて回す・試験の並べの数を上げて流す・重い build（Rust の release build・clippy の全体・image の build）。ふつうの `roster push` の確かめと、試験一式の 1 回は入れない（頼まずに流してよい。`roster push` の中で流れる確かめは、clippy や build でも頼まない）。
 - **流す前に頼む**: `roster ask devops --what "重い試し: <何を・何分ほど>" --why "<なぜ>"` を送り、答えを待つ。依頼書が重い試しを求めていても同じ。許しは長くても 60 分。越えるなら分けて頼む。
 - **許しの道**: TPM メンバーは**判じずに** DevOps Engineer メンバーへ回し（居なければ起こす）、DevOps Engineer メンバーの答えをそのまま【notify】で返す（メンバー →【ask-devops】→ TPM メンバー →【brief】→ DevOps Engineer メンバー →【done】→ TPM メンバー →【notify】→ メンバー）。答えは「許す（<時刻> まで）」か「待つ（<時刻> の後に頼み直す）」。待たされたら、その時刻の後に自分で頼み直す（TPM メンバーは待たせた頼みを積まない）。
-- **許しの記録**: DevOps Engineer メンバーは、許した物をroster を動かす環境に 1 つの file `~/.local/state/roster/load-permits.md`（台帳の folder `ledger/` の隣）に 1 行で書く（メンバー・project・何を・許した時刻・いつまで）。許す前に、この file と load を読む。メンバーが替わっても、次のメンバーが読んで続ける。いつまでが過ぎた行は、許していない物として読む。
+- **許しの記録**: DevOps Engineer メンバーは、許した物を roster を動かす環境に 1 つの file `~/.local/state/roster/load-permits.md`（台帳の folder `ledger/` の隣）に 1 行で書く（メンバー・project・何を・許した時刻・いつまで）。許す前に、この file と load を読む。メンバーが替わっても、次のメンバーが読んで続ける。いつまでが過ぎた行は、許していない物として読む。
 - **同時に 1 人**: いつまでが過ぎていない行が在れば、新しい頼みは待たせる。DevOps Engineer メンバー自身の重い build も、行を書いて 1 人に数える。
 - **load の線**（1 分の load average。`sysctl -n vm.loadavg` の初めの数）: 50 以上なら許さない・始めない。流す間は**流すメンバーが見て**、80 を越えたらすぐ止め、`roster ask devops` で「止めた・その時の load」を知らせる（DevOps Engineer メンバーが行を消す）。早く終えた時は知らせない（行は、いつまでが過ぎれば消えた物と読む）。線の値と重い物の一覧は DevOps Engineer メンバーが決め、変える時はこの節を直す。
 - 許しの前に流してしまったら、止めて `roster report incident` で書く（自分の誤り）。

@@ -1356,7 +1356,7 @@ describe('roster infra と roster guard', () => {
 
   test('Auditor の書き込みと git の変える命令は hook で止まり、記録に残る', async () => {
     const w = world();
-    // 控えの folder は一時の folder にする（roster を動かす環境の本物の控えを見ない）。
+    // 控えの folder は一時の folder にする（試験を流す環境の本物の控えを見ない）。
     const data = mkdtempSync(join(tmpdir(), 'roster-guard-data-'));
     const auditor = { ...w.role('audit', 'file:9'), env: { ROSTER_KEY: 'audit', ROSTER_ROLE: 'auditor', XDG_DATA_HOME: data } };
     const write = (path: string): string => JSON.stringify({ tool_name: 'Write', tool_input: { file_path: path, content: 'x' } });
