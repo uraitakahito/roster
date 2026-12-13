@@ -3,7 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.Conflict = exports.UnsupportedMediaType = exports.ValidationException = exports.Unavailable = exports.PayloadTooLarge = exports.NotFound = exports.InternalError = exports.Forbidden = void 0;
 const ArtifactShelfServiceException_1 = require("./ArtifactShelfServiceException");
 /**
- * 受けない要求。castlist を動かす機械の外からの名（`Host`）と、browser の中のページからの書く要求（`Origin` の付いた
+ * 受けない要求。`Host` が 127.0.0.1・localhost でない要求と、browser の中のページからの書く要求（`Origin` の付いた
  * `GET`・`HEAD` のほか）を断る。どの操作の前でも効く（server の守りの層）。
  * @public
  */

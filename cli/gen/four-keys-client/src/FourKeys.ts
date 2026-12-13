@@ -7,6 +7,11 @@ import {
   type CloseIncidentCommandOutput,
   CloseIncidentCommand,
 } from "./commands/CloseIncidentCommand";
+import {
+  type DismissGapCommandInput,
+  type DismissGapCommandOutput,
+  DismissGapCommand,
+} from "./commands/DismissGapCommand";
 import { type GetHealthCommandInput, type GetHealthCommandOutput, GetHealthCommand } from "./commands/GetHealthCommand";
 import {
   type GetMetricsCommandInput,
@@ -56,6 +61,11 @@ import {
   PutDeploymentCommitsCommand,
 } from "./commands/PutDeploymentCommitsCommand";
 import {
+  type PutImageVersionsCommandInput,
+  type PutImageVersionsCommandOutput,
+  PutImageVersionsCommand,
+} from "./commands/PutImageVersionsCommand";
+import {
   type PutReleasesCommandInput,
   type PutReleasesCommandOutput,
   PutReleasesCommand,
@@ -80,6 +90,7 @@ import { FourKeysClient } from "./FourKeysClient";
 
 const commands = {
   CloseIncidentCommand,
+  DismissGapCommand,
   GetHealthCommand,
   GetMetricsCommand,
   GetSyncStateCommand,
@@ -92,6 +103,7 @@ const commands = {
   PutChangesCommand,
   PutDeploymentCommand,
   PutDeploymentCommitsCommand,
+  PutImageVersionsCommand,
   PutReleasesCommand,
   PutRepoCommand,
   PutSyncRunCommand,
@@ -122,6 +134,23 @@ export interface FourKeys {
     args: CloseIncidentCommandInput,
     options: FourKeysRequestOptions,
     cb: (err: any, data?: CloseIncidentCommandOutput) => void
+  ): void;
+
+  /**
+   * @see {@link DismissGapCommand}
+   */
+  dismissGap(
+    args: DismissGapCommandInput,
+    options?: FourKeysRequestOptions
+  ): Promise<DismissGapCommandOutput>;
+  dismissGap(
+    args: DismissGapCommandInput,
+    cb: (err: any, data?: DismissGapCommandOutput) => void
+  ): void;
+  dismissGap(
+    args: DismissGapCommandInput,
+    options: FourKeysRequestOptions,
+    cb: (err: any, data?: DismissGapCommandOutput) => void
   ): void;
 
   /**
@@ -336,6 +365,23 @@ export interface FourKeys {
   ): void;
 
   /**
+   * @see {@link PutImageVersionsCommand}
+   */
+  putImageVersions(
+    args: PutImageVersionsCommandInput,
+    options?: FourKeysRequestOptions
+  ): Promise<PutImageVersionsCommandOutput>;
+  putImageVersions(
+    args: PutImageVersionsCommandInput,
+    cb: (err: any, data?: PutImageVersionsCommandOutput) => void
+  ): void;
+  putImageVersions(
+    args: PutImageVersionsCommandInput,
+    options: FourKeysRequestOptions,
+    cb: (err: any, data?: PutImageVersionsCommandOutput) => void
+  ): void;
+
+  /**
    * @see {@link PutReleasesCommand}
    */
   putReleases(
@@ -423,7 +469,7 @@ export interface FourKeys {
 
 /**
  * 開発の Four Keys（デプロイの頻度・変更のリードタイム・変更障害率・復元時間）を数えるサーバー。
- * 受けるのは、この機械の中からの要求（`Host` が 127.0.0.1・localhost）だけ。
+ * 受けるのは、`Host` が 127.0.0.1・localhost の要求だけ。
  * @public
  */
 export class FourKeys extends FourKeysClient implements FourKeys {}

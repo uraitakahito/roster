@@ -6,6 +6,7 @@ import { type RetryInputConfig, type RetryResolvedConfig } from "@smithy/core/re
 import type { BodyLengthCalculator as __BodyLengthCalculator, CheckOptionalClientConfig as __CheckOptionalClientConfig, ChecksumConstructor as __ChecksumConstructor, Decoder as __Decoder, Encoder as __Encoder, HashConstructor as __HashConstructor, HttpHandlerOptions as __HttpHandlerOptions, Logger as __Logger, Provider as __Provider, StreamCollector as __StreamCollector, UrlParser as __UrlParser, UserAgent as __UserAgent } from "@smithy/types";
 import { type HttpAuthSchemeInputConfig, type HttpAuthSchemeResolvedConfig } from "./auth/httpAuthSchemeProvider";
 import type { CloseIncidentCommandInput, CloseIncidentCommandOutput } from "./commands/CloseIncidentCommand";
+import type { DismissGapCommandInput, DismissGapCommandOutput } from "./commands/DismissGapCommand";
 import type { GetHealthCommandInput, GetHealthCommandOutput } from "./commands/GetHealthCommand";
 import type { GetMetricsCommandInput, GetMetricsCommandOutput } from "./commands/GetMetricsCommand";
 import type { GetSyncStateCommandInput, GetSyncStateCommandOutput } from "./commands/GetSyncStateCommand";
@@ -18,6 +19,7 @@ import type { OpenIncidentCommandInput, OpenIncidentCommandOutput } from "./comm
 import type { PutChangesCommandInput, PutChangesCommandOutput } from "./commands/PutChangesCommand";
 import type { PutDeploymentCommandInput, PutDeploymentCommandOutput } from "./commands/PutDeploymentCommand";
 import type { PutDeploymentCommitsCommandInput, PutDeploymentCommitsCommandOutput } from "./commands/PutDeploymentCommitsCommand";
+import type { PutImageVersionsCommandInput, PutImageVersionsCommandOutput } from "./commands/PutImageVersionsCommand";
 import type { PutReleasesCommandInput, PutReleasesCommandOutput } from "./commands/PutReleasesCommand";
 import type { PutRepoCommandInput, PutRepoCommandOutput } from "./commands/PutRepoCommand";
 import type { PutSyncRunCommandInput, PutSyncRunCommandOutput } from "./commands/PutSyncRunCommand";
@@ -29,11 +31,11 @@ export { __Client };
 /**
  * @public
  */
-export type ServiceInputTypes = CloseIncidentCommandInput | GetHealthCommandInput | GetMetricsCommandInput | GetSyncStateCommandInput | ListChangesCommandInput | ListDeploymentsCommandInput | ListGapsCommandInput | ListIncidentsCommandInput | ListReposCommandInput | OpenIncidentCommandInput | PutChangesCommandInput | PutDeploymentCommandInput | PutDeploymentCommitsCommandInput | PutReleasesCommandInput | PutRepoCommandInput | PutSyncRunCommandInput | VoidDeploymentCommandInput | VoidIncidentCommandInput;
+export type ServiceInputTypes = CloseIncidentCommandInput | DismissGapCommandInput | GetHealthCommandInput | GetMetricsCommandInput | GetSyncStateCommandInput | ListChangesCommandInput | ListDeploymentsCommandInput | ListGapsCommandInput | ListIncidentsCommandInput | ListReposCommandInput | OpenIncidentCommandInput | PutChangesCommandInput | PutDeploymentCommandInput | PutDeploymentCommitsCommandInput | PutImageVersionsCommandInput | PutReleasesCommandInput | PutRepoCommandInput | PutSyncRunCommandInput | VoidDeploymentCommandInput | VoidIncidentCommandInput;
 /**
  * @public
  */
-export type ServiceOutputTypes = CloseIncidentCommandOutput | GetHealthCommandOutput | GetMetricsCommandOutput | GetSyncStateCommandOutput | ListChangesCommandOutput | ListDeploymentsCommandOutput | ListGapsCommandOutput | ListIncidentsCommandOutput | ListReposCommandOutput | OpenIncidentCommandOutput | PutChangesCommandOutput | PutDeploymentCommandOutput | PutDeploymentCommitsCommandOutput | PutReleasesCommandOutput | PutRepoCommandOutput | PutSyncRunCommandOutput | VoidDeploymentCommandOutput | VoidIncidentCommandOutput;
+export type ServiceOutputTypes = CloseIncidentCommandOutput | DismissGapCommandOutput | GetHealthCommandOutput | GetMetricsCommandOutput | GetSyncStateCommandOutput | ListChangesCommandOutput | ListDeploymentsCommandOutput | ListGapsCommandOutput | ListIncidentsCommandOutput | ListReposCommandOutput | OpenIncidentCommandOutput | PutChangesCommandOutput | PutDeploymentCommandOutput | PutDeploymentCommitsCommandOutput | PutImageVersionsCommandOutput | PutReleasesCommandOutput | PutRepoCommandOutput | PutSyncRunCommandOutput | VoidDeploymentCommandOutput | VoidIncidentCommandOutput;
 /**
  * @public
  */
@@ -164,7 +166,7 @@ export interface FourKeysClientResolvedConfig extends FourKeysClientResolvedConf
 }
 /**
  * 開発の Four Keys（デプロイの頻度・変更のリードタイム・変更障害率・復元時間）を数えるサーバー。
- * 受けるのは、この機械の中からの要求（`Host` が 127.0.0.1・localhost）だけ。
+ * 受けるのは、`Host` が 127.0.0.1・localhost の要求だけ。
  * @public
  */
 export declare class FourKeysClient extends __Client<__HttpHandlerOptions, ServiceInputTypes, ServiceOutputTypes, FourKeysClientResolvedConfig> {

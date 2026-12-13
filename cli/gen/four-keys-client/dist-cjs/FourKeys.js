@@ -4,6 +4,7 @@ exports.FourKeys = void 0;
 // smithy-typescript generated code
 const client_1 = require("@smithy/core/client");
 const CloseIncidentCommand_1 = require("./commands/CloseIncidentCommand");
+const DismissGapCommand_1 = require("./commands/DismissGapCommand");
 const GetHealthCommand_1 = require("./commands/GetHealthCommand");
 const GetMetricsCommand_1 = require("./commands/GetMetricsCommand");
 const GetSyncStateCommand_1 = require("./commands/GetSyncStateCommand");
@@ -16,6 +17,7 @@ const OpenIncidentCommand_1 = require("./commands/OpenIncidentCommand");
 const PutChangesCommand_1 = require("./commands/PutChangesCommand");
 const PutDeploymentCommand_1 = require("./commands/PutDeploymentCommand");
 const PutDeploymentCommitsCommand_1 = require("./commands/PutDeploymentCommitsCommand");
+const PutImageVersionsCommand_1 = require("./commands/PutImageVersionsCommand");
 const PutReleasesCommand_1 = require("./commands/PutReleasesCommand");
 const PutRepoCommand_1 = require("./commands/PutRepoCommand");
 const PutSyncRunCommand_1 = require("./commands/PutSyncRunCommand");
@@ -24,6 +26,7 @@ const VoidIncidentCommand_1 = require("./commands/VoidIncidentCommand");
 const FourKeysClient_1 = require("./FourKeysClient");
 const commands = {
     CloseIncidentCommand: CloseIncidentCommand_1.CloseIncidentCommand,
+    DismissGapCommand: DismissGapCommand_1.DismissGapCommand,
     GetHealthCommand: GetHealthCommand_1.GetHealthCommand,
     GetMetricsCommand: GetMetricsCommand_1.GetMetricsCommand,
     GetSyncStateCommand: GetSyncStateCommand_1.GetSyncStateCommand,
@@ -36,6 +39,7 @@ const commands = {
     PutChangesCommand: PutChangesCommand_1.PutChangesCommand,
     PutDeploymentCommand: PutDeploymentCommand_1.PutDeploymentCommand,
     PutDeploymentCommitsCommand: PutDeploymentCommitsCommand_1.PutDeploymentCommitsCommand,
+    PutImageVersionsCommand: PutImageVersionsCommand_1.PutImageVersionsCommand,
     PutReleasesCommand: PutReleasesCommand_1.PutReleasesCommand,
     PutRepoCommand: PutRepoCommand_1.PutRepoCommand,
     PutSyncRunCommand: PutSyncRunCommand_1.PutSyncRunCommand,
@@ -44,7 +48,7 @@ const commands = {
 };
 /**
  * 開発の Four Keys（デプロイの頻度・変更のリードタイム・変更障害率・復元時間）を数えるサーバー。
- * 受けるのは、この機械の中からの要求（`Host` が 127.0.0.1・localhost）だけ。
+ * 受けるのは、`Host` が 127.0.0.1・localhost の要求だけ。
  * @public
  */
 class FourKeys extends FourKeysClient_1.FourKeysClient {

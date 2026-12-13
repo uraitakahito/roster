@@ -1,4 +1,5 @@
 export * from "./CloseIncidentCommand";
+export * from "./DismissGapCommand";
 export * from "./GetHealthCommand";
 export * from "./GetMetricsCommand";
 export * from "./GetSyncStateCommand";
@@ -11,6 +12,7 @@ export * from "./OpenIncidentCommand";
 export * from "./PutChangesCommand";
 export * from "./PutDeploymentCommand";
 export * from "./PutDeploymentCommitsCommand";
+export * from "./PutImageVersionsCommand";
 export * from "./PutReleasesCommand";
 export * from "./PutRepoCommand";
 export * from "./PutSyncRunCommand";

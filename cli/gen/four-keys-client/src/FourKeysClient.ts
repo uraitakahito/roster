@@ -60,6 +60,7 @@ import {
   resolveHttpAuthSchemeConfig,
 } from "./auth/httpAuthSchemeProvider";
 import type { CloseIncidentCommandInput, CloseIncidentCommandOutput } from "./commands/CloseIncidentCommand";
+import type { DismissGapCommandInput, DismissGapCommandOutput } from "./commands/DismissGapCommand";
 import type { GetHealthCommandInput, GetHealthCommandOutput } from "./commands/GetHealthCommand";
 import type { GetMetricsCommandInput, GetMetricsCommandOutput } from "./commands/GetMetricsCommand";
 import type { GetSyncStateCommandInput, GetSyncStateCommandOutput } from "./commands/GetSyncStateCommand";
@@ -75,6 +76,7 @@ import type {
   PutDeploymentCommitsCommandInput,
   PutDeploymentCommitsCommandOutput,
 } from "./commands/PutDeploymentCommitsCommand";
+import type { PutImageVersionsCommandInput, PutImageVersionsCommandOutput } from "./commands/PutImageVersionsCommand";
 import type { PutReleasesCommandInput, PutReleasesCommandOutput } from "./commands/PutReleasesCommand";
 import type { PutRepoCommandInput, PutRepoCommandOutput } from "./commands/PutRepoCommand";
 import type { PutSyncRunCommandInput, PutSyncRunCommandOutput } from "./commands/PutSyncRunCommand";
@@ -96,6 +98,7 @@ export { __Client };
  */
 export type ServiceInputTypes =
   | CloseIncidentCommandInput
+  | DismissGapCommandInput
   | GetHealthCommandInput
   | GetMetricsCommandInput
   | GetSyncStateCommandInput
@@ -108,6 +111,7 @@ export type ServiceInputTypes =
   | PutChangesCommandInput
   | PutDeploymentCommandInput
   | PutDeploymentCommitsCommandInput
+  | PutImageVersionsCommandInput
   | PutReleasesCommandInput
   | PutRepoCommandInput
   | PutSyncRunCommandInput
@@ -119,6 +123,7 @@ export type ServiceInputTypes =
  */
 export type ServiceOutputTypes =
   | CloseIncidentCommandOutput
+  | DismissGapCommandOutput
   | GetHealthCommandOutput
   | GetMetricsCommandOutput
   | GetSyncStateCommandOutput
@@ -131,6 +136,7 @@ export type ServiceOutputTypes =
   | PutChangesCommandOutput
   | PutDeploymentCommandOutput
   | PutDeploymentCommitsCommandOutput
+  | PutImageVersionsCommandOutput
   | PutReleasesCommandOutput
   | PutRepoCommandOutput
   | PutSyncRunCommandOutput
@@ -302,7 +308,7 @@ export interface FourKeysClientResolvedConfig extends FourKeysClientResolvedConf
 
 /**
  * 開発の Four Keys（デプロイの頻度・変更のリードタイム・変更障害率・復元時間）を数えるサーバー。
- * 受けるのは、この機械の中からの要求（`Host` が 127.0.0.1・localhost）だけ。
+ * 受けるのは、`Host` が 127.0.0.1・localhost の要求だけ。
  * @public
  */
 export class FourKeysClient extends __Client<

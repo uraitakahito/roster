@@ -1,7 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.SyncRun$ = exports.RepoNumbers$ = exports.Repo$ = exports.Release$ = exports.PutSyncRunOutput$ = exports.PutSyncRunInput$ = exports.PutRepoOutput$ = exports.PutRepoInput$ = exports.PutReleasesOutput$ = exports.PutReleasesInput$ = exports.PutDeploymentOutput$ = exports.PutDeploymentInput$ = exports.PutDeploymentCommitsOutput$ = exports.PutDeploymentCommitsInput$ = exports.PutChangesOutput$ = exports.PutChangesInput$ = exports.OpenIncidentOutput$ = exports.OpenIncidentInput$ = exports.Numbers$ = exports.ListReposOutput$ = exports.ListIncidentsOutput$ = exports.ListIncidentsInput$ = exports.ListGapsOutput$ = exports.ListGapsInput$ = exports.ListDeploymentsOutput$ = exports.ListDeploymentsInput$ = exports.ListChangesOutput$ = exports.ListChangesInput$ = exports.Levels$ = exports.Incident$ = exports.GetSyncStateOutput$ = exports.GetSyncStateInput$ = exports.GetMetricsOutput$ = exports.GetMetricsInput$ = exports.GetHealthOutput$ = exports.GetHealthInput$ = exports.Gap$ = exports.Deployment$ = exports.CloseIncidentOutput$ = exports.CloseIncidentInput$ = exports.ChangeLead$ = exports.Change$ = exports.errorTypeRegistries = exports.Unavailable$ = exports.PayloadTooLarge$ = exports.NotFound$ = exports.InternalError$ = exports.Forbidden$ = exports.Conflict$ = exports.FourKeysServiceException$ = void 0;
-exports.VoidIncident$ = exports.VoidDeployment$ = exports.PutSyncRun$ = exports.PutRepo$ = exports.PutReleases$ = exports.PutDeploymentCommits$ = exports.PutDeployment$ = exports.PutChanges$ = exports.OpenIncident$ = exports.ListRepos$ = exports.ListIncidents$ = exports.ListGaps$ = exports.ListDeployments$ = exports.ListChanges$ = exports.GetSyncState$ = exports.GetMetrics$ = exports.GetHealth$ = exports.CloseIncident$ = exports.WeekNumbers$ = exports.VoidIncidentOutput$ = exports.VoidIncidentInput$ = exports.VoidDeploymentOutput$ = exports.VoidDeploymentInput$ = void 0;
+exports.PutSyncRunInput$ = exports.PutRepoOutput$ = exports.PutRepoInput$ = exports.PutReleasesOutput$ = exports.PutReleasesInput$ = exports.PutImageVersionsOutput$ = exports.PutImageVersionsInput$ = exports.PutDeploymentOutput$ = exports.PutDeploymentInput$ = exports.PutDeploymentCommitsOutput$ = exports.PutDeploymentCommitsInput$ = exports.PutChangesOutput$ = exports.PutChangesInput$ = exports.OpenIncidentOutput$ = exports.OpenIncidentInput$ = exports.Numbers$ = exports.ListReposOutput$ = exports.ListIncidentsOutput$ = exports.ListIncidentsInput$ = exports.ListGapsOutput$ = exports.ListGapsInput$ = exports.ListDeploymentsOutput$ = exports.ListDeploymentsInput$ = exports.ListChangesOutput$ = exports.ListChangesInput$ = exports.Levels$ = exports.Incident$ = exports.ImageVersion$ = exports.GetSyncStateOutput$ = exports.GetSyncStateInput$ = exports.GetMetricsOutput$ = exports.GetMetricsInput$ = exports.GetHealthOutput$ = exports.GetHealthInput$ = exports.Gap$ = exports.DismissGapOutput$ = exports.DismissGapInput$ = exports.Deployment$ = exports.CloseIncidentOutput$ = exports.CloseIncidentInput$ = exports.ChangeLead$ = exports.Change$ = exports.errorTypeRegistries = exports.Unavailable$ = exports.PayloadTooLarge$ = exports.NotFound$ = exports.InternalError$ = exports.Forbidden$ = exports.Conflict$ = exports.FourKeysServiceException$ = void 0;
+exports.VoidIncident$ = exports.VoidDeployment$ = exports.PutSyncRun$ = exports.PutRepo$ = exports.PutReleases$ = exports.PutImageVersions$ = exports.PutDeploymentCommits$ = exports.PutDeployment$ = exports.PutChanges$ = exports.OpenIncident$ = exports.ListRepos$ = exports.ListIncidents$ = exports.ListGaps$ = exports.ListDeployments$ = exports.ListChanges$ = exports.GetSyncState$ = exports.GetMetrics$ = exports.GetHealth$ = exports.DismissGap$ = exports.CloseIncident$ = exports.WeekNumbers$ = exports.VoidIncidentOutput$ = exports.VoidIncidentInput$ = exports.VoidDeploymentOutput$ = exports.VoidDeploymentInput$ = exports.SyncRun$ = exports.RepoNumbers$ = exports.Repo$ = exports.Release$ = exports.PutSyncRunOutput$ = void 0;
 const _C = "Conflict";
 const _CI = "CloseIncident";
 const _CII = "CloseIncidentInput";
@@ -11,6 +11,9 @@ const _CLL = "ChangeLeadList";
 const _CLh = "ChangeList";
 const _Ch = "Change";
 const _D = "Deployment";
+const _DG = "DismissGap";
+const _DGI = "DismissGapInput";
+const _DGO = "DismissGapOutput";
 const _DL = "DeploymentList";
 const _F = "Forbidden";
 const _G = "Gap";
@@ -27,6 +30,8 @@ const _GSSO = "GetSyncStateOutput";
 const _I = "Incident";
 const _IE = "InternalError";
 const _IL = "IncidentList";
+const _IV = "ImageVersion";
+const _IVL = "ImageVersionList";
 const _L = "Levels";
 const _LC = "ListChanges";
 const _LCI = "ListChangesInput";
@@ -56,6 +61,9 @@ const _PDCI = "PutDeploymentCommitsInput";
 const _PDCO = "PutDeploymentCommitsOutput";
 const _PDI = "PutDeploymentInput";
 const _PDO = "PutDeploymentOutput";
+const _PIV = "PutImageVersions";
+const _PIVI = "PutImageVersionsInput";
+const _PIVO = "PutImageVersionsOutput";
 const _PR = "PutReleases";
 const _PRI = "PutReleasesInput";
 const _PRIu = "PutRepoInput";
@@ -95,6 +103,7 @@ const _cH = "codingHours";
 const _cMH = "codingMedianHours";
 const _cT = "clientToken";
 const _ch = "changes";
+const _co = "conflicts";
 const _cr = "created";
 const _cu = "cursor";
 const _d = "digest";
@@ -158,10 +167,10 @@ const _rMHe = "recoveryMedianHours";
 const _rO = "recordedOnly";
 const _rS = "recordingSince";
 const _rT = "recoveryTime";
-const _re = "repos";
-const _rea = "reason";
+const _re = "reason";
 const _rec = "recoveries";
 const _rel = "releases";
+const _rep = "repos";
 const _ru = "runs";
 const _s = "smithy.ts.sdk.synthetic.dev.fourkeys";
 const _sA = "startedAt";
@@ -177,6 +186,7 @@ const _to = "to";
 const _tot = "total";
 const _uA = "updatedAt";
 const _v = "version";
+const _ve = "versions";
 const _w = "what";
 const _wI = "withInferred";
 const _we = "weeks";
@@ -261,6 +271,16 @@ exports.Deployment$ = [3, n0, _D,
     [_id, _r, _sA, _so, _rA, _v, _iR, _d, _sh],
     [0, 0, 5, 0, 5, 0, 0, 0, 0], 5
 ];
+exports.DismissGapInput$ = [3, n0, _DGI,
+    0,
+    [_o, _na, _v, _re],
+    [[0, 1], [0, 1], 0, 0], 4
+];
+exports.DismissGapOutput$ = [3, n0, _DGO,
+    0,
+    [],
+    []
+];
 exports.Gap$ = [3, n0, _G,
     0,
     [_r, _k, _at, _dI, _w, _i, _pV],
@@ -283,7 +303,7 @@ exports.GetMetricsInput$ = [3, n0, _GMI,
 ];
 exports.GetMetricsOutput$ = [3, n0, _GMO,
     0,
-    [_f, _to, _re],
+    [_f, _to, _rep],
     [5, 5, () => RepoNumbersList], 3
 ];
 exports.GetSyncStateInput$ = [3, n0, _GSSI,
@@ -295,6 +315,11 @@ exports.GetSyncStateOutput$ = [3, n0, _GSSO,
     0,
     [_ru],
     [() => SyncRunList], 1
+];
+exports.ImageVersion$ = [3, n0, _IV,
+    0,
+    [_d, _v],
+    [0, 0], 2
 ];
 exports.Incident$ = [3, n0, _I,
     0,
@@ -348,7 +373,7 @@ exports.ListIncidentsOutput$ = [3, n0, _LIO,
 ];
 exports.ListReposOutput$ = [3, n0, _LRO,
     0,
-    [_re],
+    [_rep],
     [() => RepoList], 1
 ];
 exports.Numbers$ = [3, n0, _N,
@@ -395,6 +420,16 @@ exports.PutDeploymentOutput$ = [3, n0, _PDO,
     0,
     [_dep, _cr],
     [() => exports.Deployment$, 2], 2
+];
+exports.PutImageVersionsInput$ = [3, n0, _PIVI,
+    0,
+    [_o, _na, _ve],
+    [[0, 1], [0, 1], () => ImageVersionList], 3
+];
+exports.PutImageVersionsOutput$ = [3, n0, _PIVO,
+    0,
+    [_ad, _kn, _co],
+    [1, 1, 1], 3
 ];
 exports.PutReleasesInput$ = [3, n0, _PRI,
     0,
@@ -448,7 +483,7 @@ exports.SyncRun$ = [3, n0, _SR,
 ];
 exports.VoidDeploymentInput$ = [3, n0, _VDI,
     0,
-    [_id, _rea],
+    [_id, _re],
     [[0, 1], 0], 2
 ];
 exports.VoidDeploymentOutput$ = [3, n0, _VDO,
@@ -458,7 +493,7 @@ exports.VoidDeploymentOutput$ = [3, n0, _VDO,
 ];
 exports.VoidIncidentInput$ = [3, n0, _VII,
     0,
-    [_n, _rea],
+    [_n, _re],
     [[1, 1], 0], 2
 ];
 exports.VoidIncidentOutput$ = [3, n0, _VIO,
@@ -485,6 +520,9 @@ var GapList = [1, n0, _GL,
     0, () => exports.Gap$
 ];
 var ImageAliases = 64 | 0;
+var ImageVersionList = [1, n0, _IVL,
+    0, () => exports.ImageVersion$
+];
 var IncidentList = [1, n0, _IL,
     0, () => exports.Incident$
 ];
@@ -506,6 +544,9 @@ var WeekNumbersList = [1, n0, _WNL,
 ];
 exports.CloseIncident$ = [9, n0, _CI,
     { [_h]: ["POST", "/api/incidents/{number}/close", 200] }, () => exports.CloseIncidentInput$, () => exports.CloseIncidentOutput$
+];
+exports.DismissGap$ = [9, n0, _DG,
+    { [_h]: ["POST", "/api/repos/{owner}/{name}/dismissed-versions", 200] }, () => exports.DismissGapInput$, () => exports.DismissGapOutput$
 ];
 exports.GetHealth$ = [9, n0, _GH,
     { [_h]: ["GET", "/healthz", 200] }, () => exports.GetHealthInput$, () => exports.GetHealthOutput$
@@ -542,6 +583,9 @@ exports.PutDeployment$ = [9, n0, _PD,
 ];
 exports.PutDeploymentCommits$ = [9, n0, _PDC,
     { [_h]: ["POST", "/api/deployments/{id}/commits", 200] }, () => exports.PutDeploymentCommitsInput$, () => exports.PutDeploymentCommitsOutput$
+];
+exports.PutImageVersions$ = [9, n0, _PIV,
+    { [_h]: ["POST", "/api/repos/{owner}/{name}/image-versions", 200] }, () => exports.PutImageVersionsInput$, () => exports.PutImageVersionsOutput$
 ];
 exports.PutReleases$ = [9, n0, _PR,
     { [_h]: ["POST", "/api/repos/{owner}/{name}/releases", 200] }, () => exports.PutReleasesInput$, () => exports.PutReleasesOutput$
