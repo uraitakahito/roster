@@ -408,7 +408,24 @@ export async function askReview(ctx: Context, options: AskReviewOptions): Promis
       throw new TpmError(`${message}\n頼み ${reviews.map(r => `#${r.n}`).join(' ')} は残してあります。Staff Engineer メンバーが名乗らないことを、roster ask tpm で TPM メンバーに知らせてください（TPM メンバーが、残った居場所を roster close ${staffKey(self.key)} で閉じてから起こし直す）。`);
     }
   }
-  return [...out, ...notMine, ...wait(ctx, 'review', reviewLabel(reviews).target)];
+  return [...out, ...notMine, ...watchHint(ctx, reviews), ...wait(ctx, 'review', reviewLabel(reviews).target)];
+}
+
+/**
+ * 見直しの頼み（同じ PR に、判定の返った前の頼みが在る。依頼書の「見直し: 前の頼み #N」と同じ見方）が在れば、CI の見張りを起こさないことを 1 行で知らせる（t-rx6q）。
+ * 見直しの判定はおよそ 1 分で届き、判定の後の roster ship が同じ CI を待って落ちも知らせるので、見直しの回の roster watch pr は同じ CI で 2 度起こされるだけになる。
+ * 置き場のページの頼みと、初めての PR の頼みには出さない（初めての PR は、今までどおり見張りを起こす）。
+ */
+function watchHint(ctx: Context, reviews: Review[]): string[] {
+  const previous = previousReviews(ctx, reviews);
+  const again = reviews.flatMap((r) => {
+    const pull = previous.has(r.n) ? parsePullName(r.url) : undefined;
+    return pull === undefined ? [] : [pull];
+  });
+  const [one] = again;
+  if (one === undefined) return [];
+  const url = again.length === 1 ? one.url : '<PR の URL>';
+  return [`CI の見張り: 見直しの頼み（PR ${again.map(p => `${p.repo}#${p.number}`).join('・')}）なので、roster watch pr は起こさない（判定の後の roster ship が同じ CI を待ち、落ちも知らせる）。判定を受けて直す時は、直しを push する前に roster watch pr ${url} --timeout 0 で 1 度見る（結果ごとの手は skill の 2）`];
 }
 
 /** 【ask-review】の本文: 依頼書の URL・頼みの番号・見る物・見てほしい所・軽い見方・先に済ませる頼み。 */
@@ -483,7 +500,7 @@ async function askLeadReview(ctx: Context, self: RoleRecord, asking: Omit<Review
   for (const r of reviews) patchReview(ctx, r.n, { ask: asked.id });
   const previous = markBriefed(ctx, reviews, url);
   markDelivered(ctx, reviews, lead);
-  return [asked.note, ...await markBrief(ctx, url, reviews, previous), ...wait(ctx, 'review', reviewLabel(reviews).target)];
+  return [asked.note, ...await markBrief(ctx, url, reviews, previous), ...watchHint(ctx, reviews), ...wait(ctx, 'review', reviewLabel(reviews).target)];
 }
 
 /** `roster report review` の旗。 */

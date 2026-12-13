@@ -14,7 +14,7 @@ import { askReview, COMPARE_JQ, reportReview } from '../src/commands/staff.ts';
 import { collect } from '../src/commands/timeline.ts';
 import { assign, close } from '../src/commands/tpm-side.ts';
 import type { Context } from '../src/context.ts';
-import { readHead, readReviews, recordHead, reviewLabel, type Review } from '../src/reviews.ts';
+import { patchReview, readHead, readReviews, recordHead, reviewLabel, type Review } from '../src/reviews.ts';
 import { readRole, requireRole, writeRole } from '../src/roster.ts';
 import { DELIVERED_FILE, type DeliveredLine } from '../src/mail.ts';
 import type { MessageTrace } from '../src/seen.ts';
@@ -860,6 +860,58 @@ describe('見た commit・まとめた頼み・軽い見方・review allow（t-p
     expect(html).toContain(`見直し: 前の頼み #2（気になる所あり・見た 1a2b3c4。前の判定からの差分を見る（roster review checkout で出してから）: <code>roster review git --repo r -- diff ${H1}..refs/remotes/pull/7</code>）`);
     // compare が読めない（偽の gh の既定は {}）時は、差の数を載せない
     expect(html).not.toContain('GitHub の compare');
+  });
+
+  /** CI の見張りを起こさない 1 行（t-rx6q）。 */
+  const hintOf = (out: string[]): string[] => out.filter(l => l.startsWith('CI の見張り: '));
+
+  test('判定の後の、同じ PR の見直しの頼みには、CI の見張りを起こさない 1 行を状態の行の前に出す（書き方が違っても同じ PR。t-rx6q）', async () => {
+    const w = await prAsked();
+    await verdictOf(w, 'concerns');
+    w.prFields.set(PR, { headRefOid: H2 });
+    const out = await askReview(w.se, { url: `${PR}/files`, light: true });
+    expect(out.at(-2)).toBe(`CI の見張り: 見直しの頼み（PR r#7）なので、roster watch pr は起こさない（判定の後の roster ship が同じ CI を待ち、落ちも知らせる）。判定を受けて直す時は、直しを push する前に roster watch pr ${PR} --timeout 0 で 1 度見る（結果ごとの手は skill の 2）`);
+    expect(out.at(-1)).toBe('状態: 回答待ち(レビュー): PR #7');
+  });
+
+  test('初めての PR の頼みには出さない。同じ課題の別の PR に判定があっても、置き場のページの頼み直しにも出さない（t-rx6q）', async () => {
+    const w = await prAsked();
+    await verdictOf(w);
+    w.prs.set(PR2, 'OPEN');
+    expect(hintOf(await askReview(w.se, { url: PR2 }))).toEqual([]);
+    await verdictOf(w);
+    // 計画（#1）にも判定が返っている。その頼み直しは CI が無いので出さない
+    expect(hintOf(await askReview(w.se, { url: w.plan }))).toEqual([]);
+  });
+
+  test('まとめて頼んだ PR のうち、見直しの PR だけを並べる。見直しの PR が 1 つならその URL、いくつもなら URL は名指さない（t-rx6q）', async () => {
+    const w = await prAsked();
+    await verdictOf(w);
+    w.prs.set(PR2, 'OPEN');
+    const [mixed] = hintOf(await askReview(w.se, { url: [PR, PR2] }));
+    expect(mixed).toContain('見直しの頼み（PR r#7）なので');
+    expect(mixed).toContain(`roster watch pr ${PR} --timeout 0`);
+    await verdictOf(w, 'reject', 3);
+    await verdictOf(w, 'reject', 4);
+    const [both] = hintOf(await askReview(w.se, { url: [PR, PR2] }));
+    expect(both).toContain('見直しの頼み（PR r#7・r#8）なので');
+    expect(both).toContain('roster watch pr <PR の URL> --timeout 0');
+  });
+
+  test('前の頼みが別の課題の Key でも、前の判定が「見られなかった」でも、見直しとみなす（t-rx6q）', async () => {
+    const w = await prAsked();
+    await verdictOf(w, 'not-assessed');
+    patchReview(w.tpm, 2, { key: 'AI-9' });
+    expect(hintOf(await askReview(w.se, { url: PR }))).toHaveLength(1);
+  });
+
+  test('Staff Engineer メンバーが落ちていて起こし直す道でも、見直しの頼みには出す（t-rx6q）', async () => {
+    const w = await prAsked();
+    await verdictOf(w, 'reject');
+    w.tpm.workspaces.close('file:2');
+    const out = await askReview(w.se, { url: PR, wait: 0 });
+    expect(out[0]).toMatch(/^起こし直した: /);
+    expect(out.at(-2)).toMatch(/^CI の見張り: 見直しの頼み（PR r#7）/);
   });
 
   /** 見直しの頼みを、compare の答え（無ければ gh が落ちる）で置き、依頼書の字を返す。 */

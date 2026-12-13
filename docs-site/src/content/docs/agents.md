@@ -77,7 +77,7 @@ roster の文書の図を、写しを見て位置だけ直す subagent。
 
 落ちた CI の log を読んで、短くまとめる subagent。
 
-- skill `ship-read` だけが使う（Haiku。`skill-sets/core/.claude/agents/ship-reader.md`）。`roster ship` が 10・11 で終わった時に、メンバーが呼ぶ。
+- skill `ship-read` だけが使う（Haiku。`skill-sets/core/.claude/agents/ship-reader.md`）。`roster ship` が 10・11 で終わった時と、判定を受けて直す前の `roster watch pr --timeout 0` が 10 で終わった時に、メンバーが呼ぶ。
 - 読むだけ。流し直し・merge・知らせはメンバーがする（guard が、読む命令 1 つだけに絞る）。
 
 ## dependabot-scanner
