@@ -34,7 +34,7 @@ const mkdirp = (dir: string): string => {
 
 /** 試験を流す人の profile の ROSTER_MODEL など（roster の環境変数を新旧の名とも）を抜いた環境変数に、extra を足す。 */
 const env = (extra: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv => {
-  // 状態と控えの folder は一時の folder にする（試験を流す機械の本物の folder を読まない）。
+  // 状態と控えの folder は一時の folder にする（試験を流す環境の本物の folder を読まない）。
   // 試験を流すメンバーの居場所の roster の環境変数（新旧の名とも）は渡さない（$ROSTER_STATE は XDG_STATE_HOME より先に効く）。
   return { ...withoutRosterEnv(process.env), XDG_STATE_HOME: join(scratch, 'xdg-state'), XDG_DATA_HOME: join(scratch, 'xdg-data'), ...extra };
 };

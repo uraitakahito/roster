@@ -1,4 +1,4 @@
-// 試験の道具の「何も待っていない所」（deadUrl）が、この機械で使えるか（AI-56）。
+// 試験の道具の「何も待っていない所」（deadUrl）が、この環境で使えるか（AI-56）。
 import { createServer } from 'node:net';
 import { describe, expect, test } from 'vitest';
 import { assertRefused, deadUrl } from './next-fake.ts';

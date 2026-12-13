@@ -91,6 +91,6 @@ export async function assertRefused(host: string, port: number): Promise<void> {
     socket.on('error', (e: NodeJS.ErrnoException) => resolve(e.code ?? e.message));
   });
   if (got === 'ECONNREFUSED') return;
-  if (got === 'つながった') throw new Error(`${host}:${port} で何かが待ち受けている。何も待っていない所の試験は、この機械では流せない`);
-  throw new Error(`${host}:${port} へつなぐと、断られずに ${got} になった。何も待っていない所の試験は、この機械では流せない`);
+  if (got === 'つながった') throw new Error(`${host}:${port} で何かが待ち受けている。何も待っていない所の試験は、この環境では流せない`);
+  throw new Error(`${host}:${port} へつなぐと、断られずに ${got} になった。何も待っていない所の試験は、この環境では流せない`);
 }

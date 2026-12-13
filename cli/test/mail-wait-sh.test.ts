@@ -93,7 +93,7 @@ function fake(options: { arm: number, checks?: number[], claude?: number, nats?:
   return {
     dir,
     mark,
-    // roster の環境変数は渡さない（本物の状態を読まない）。nats は、偽物の path を名指す（機械に本物があっても使わない）。
+    // roster の環境変数は渡さない（本物の状態を読まない）。nats は、偽物の path を名指す（roster を動かす環境に本物があっても使わない）。
     env: { PATH: `${dir}:/usr/bin:/bin`, HOME: dir, ROSTER_NATS_CLI: options.nats === false ? 'none' : join(dir, 'nats'), ROSTER_MAIL_TICK_SECONDS: '0.05' },
     calls: () => lines('calls'),
     natsCalls: () => lines('nats.calls'),
@@ -126,7 +126,7 @@ const alive = (pid: number): boolean => spawnSync('kill', ['-0', String(pid)]).s
 const natsPid = (f: Fake): number => Number(f.natsCalls().at(-1)?.split(' ')[0]);
 
 describe('軽い待ち方（roster-mail-wait）', () => {
-  test('NATS の CLI を使わない機械では、今までどおり Node.js で待つ（exec node … mail wait）', async () => {
+  test('NATS の CLI を使わない環境では、今までどおり Node.js で待つ（exec node … mail wait）', async () => {
     const f = fake({ arm: 10, nats: false });
     writeFileSync(join(f.dir, 'heavy.code'), '2');
     const { code, stderr } = await start(f).done;

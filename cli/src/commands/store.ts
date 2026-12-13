@@ -1,5 +1,5 @@
-// 置き場（別の repo の artifact-shelf。127.0.0.1 で待つ、ページと file を DB に持つサーバー）と、メッセージの記録（別の repo の pagetray 3.0.0 から。送った記録を持つ）に頼む足場と、roster を動かす機械の控えの folder。
-// roster page と roster file が使う。置き場は roster を動かす機械に 1 つで、project をまたいで同じなので、控えの folder と URL は設定（config.jsonc）でなく環境変数で替える。
+// 置き場（別の repo の artifact-shelf。127.0.0.1 で待つ、ページと file を DB に持つサーバー）と、メッセージの記録（別の repo の pagetray 3.0.0 から。送った記録を持つ）に頼む足場と、roster を動かす環境の控えの folder。
+// roster page と roster file が使う。置き場は roster を動かす環境に 1 つで、project をまたいで同じなので、控えの folder と URL は設定（config.jsonc）でなく環境変数で替える。
 // 置き場を起こす・止めるのは DevOps Engineer メンバー（docs-site の運用のページの「ページの置き場（artifact-shelf）」と「メッセージの記録（pagetray）」）。
 // 置き場の API（ページと file を置く・探す・消す・返事の状態・レビューの印）は artifact-shelf の定義から、送った記録の写しは pagetray（3.0.0）の定義から生成した client で送る（pagesRequest。AI-59 の段 7 で 2 つに分けた）。
 // 答えは Reply の形（本文は記録を snake_case にした JSON の字・code は状態の数の字）にそろえ、呼ぶ側（page.ts）は替えない。

@@ -129,7 +129,7 @@ function candidates(ctx: Context, reads: WorkReads, cutoff: number, retry: Map<s
     const who = l.sender?.launch !== undefined ? { launch: l.sender.launch } : { key: l.sender?.key ?? l.key };
     take({ kind: l.heading, at: l.at, who, item }, l.at);
   }
-  // 台帳は機械に 1 つ。この project の、メンバーが書いた件（roster report incident）だけ。
+  // 台帳は roster を動かす環境に 1 つ。この project の、メンバーが書いた件（roster report incident）だけ。
   for (const i of ownIncidents(ctx)) {
     const type = i.type;
     if (i.source !== 'report' || type === undefined) continue;

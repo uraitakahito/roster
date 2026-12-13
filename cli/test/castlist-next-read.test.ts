@@ -326,7 +326,7 @@ describe('起きているか（GetHealth）と版', () => {
     expect(await requireUp(ctx, '何もしていません。')).toEqual([]);
     expect(seen.map(s => [s.method, s.path])).toEqual([['GET', '/healthz']]);
     const skewed = nextWorld(s => s.path === '/healthz' ? { status: 200, body: { status: 'ok', version: '5.0.0', now: '2026-11-20T12:00:05.000Z' } } : undefined);
-    expect((await requireUp(skewed.ctx, '何もしていません。'))[0]).toMatch(/^castlist の時計と、roster を動かす機械の時計が 5 秒ずれています/);
+    expect((await requireUp(skewed.ctx, '何もしていません。'))[0]).toMatch(/^castlist の時計と、host の時計が 5 秒ずれています/);
   });
 
   test('503 は混んでいる、つながらなければ止まっている（Product Manager が打つ 1 行は roster setup。t-8xwt）', async () => {

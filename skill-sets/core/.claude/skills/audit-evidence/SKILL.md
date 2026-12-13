@@ -23,11 +23,11 @@ background: false
 - **原因・勧告・扱い（調べる・調べない・まとめる）を書かない。** それは Auditor が自分の会話で出す（監査の規程の 3「独立」）。「〜が原因と思われる」「〜すべき」の文も書かない。
 - 台帳を変える命令（incident の drop・tag・close）と、知らせ・状態の命令を打たない。あなたの `roster` は Auditor として動く。打ってよいのは `roster incident timeline`・`roster incident review`・`roster incident follow`・`roster page path`・`roster page list`・`roster file path`・`roster file list`・`roster issue view` と、castlist（セッションの台帳）を読むだけの `roster castlist find`・`roster castlist show`・`roster castlist lineage`・`roster castlist events`・`roster castlist settings` だけ。
 - repo・設定・記録を変えない。`git` と `gh` は読む命令だけ。
-- 台帳と記録の中身を、roster を動かす機械の外に写さない。
+- 台帳と記録の中身を、roster を動かす環境の外に写さない。
 
 ## 1. 読む
 
-材料の在り処は `${CLAUDE_SKILL_DIR}/../_shared/audit.md` の「2. 調べる」の「証拠の材料」の表にある。まずそれを読む。状態の folder は環境変数 `ROSTER_STATE` の folder。台帳は機械に 1 つで、件の `project` の欄が、その件の記録（`log.jsonl` など）のある状態の folder の名（`ROSTER_STATE` の folder の隣）。ほかの project の件なら、その folder の記録を読む。
+材料の在り処は `${CLAUDE_SKILL_DIR}/../_shared/audit.md` の「2. 調べる」の「証拠の材料」の表にある。まずそれを読む。状態の folder は環境変数 `ROSTER_STATE` の folder。台帳は roster を動かす環境に 1 つで、件の `project` の欄が、その件の記録（`log.jsonl` など）のある状態の folder の名（`ROSTER_STATE` の folder の隣）。ほかの project の件なら、その folder の記録を読む。
 
 1. `roster incident review --all --json` で、件の番号の行（起きた事実・種類・tag・課題の Key・時刻）を読む。
 2. `roster incident timeline <件の番号>` で時系列のページを置き、出た URL を `roster page path` で file にして読む。

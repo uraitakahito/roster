@@ -177,7 +177,7 @@ figcaption{color:var(--mute);font-size:13px}
 
 ### 初めに 1 度
 
-`roster figure setup`（roster を動かす機械に Archify を置く。置いてあれば何もしない）。初めてと、Archify の版が上がった後（命令が「roster figure setup を打ってから」と言って止まった時）に打つ。
+`roster figure setup`（roster を動かす環境に Archify を置く。置いてあれば何もしない）。初めてと、Archify の版が上がった後（命令が「roster figure setup を打ってから」と言って止まった時）に打つ。
 
 ### 手順
 
@@ -251,11 +251,11 @@ figcaption{color:var(--mute);font-size:13px}
 
 ## 画面の写しを撮る（画面を変えた結果）
 
-画面（callboard のページの一覧・docs の site など）を変えた結果は、前と後の写しを png にして `roster file put <file> --reviewed` で上げ、ページから `<img src="files/<語>-<n>.png">` で参照する（`protocol.md` の「ページ」の file の項）。roster を動かす機械の Chrome の headless で、`roster chrome run` で撮れる（keychain を読ませない旗・headless・一時の profile は命令が付ける。Chrome のバイナリを直に起こすと guard が止める）:
+画面（callboard のページの一覧・docs の site など）を変えた結果は、前と後の写しを png にして `roster file put <file> --reviewed` で上げ、ページから `<img src="files/<語>-<n>.png">` で参照する（`protocol.md` の「ページ」の file の項）。roster を動かす環境の Chrome の headless で、`roster chrome run` で撮れる（keychain を読ませない旗・headless・一時の profile は命令が付ける。Chrome のバイナリを直に起こすと guard が止める）:
 
 ```sh
 roster chrome run -- --disable-gpu --hide-scrollbars --window-size=900,700 --screenshot="$TMPDIR/shot.png" "<URL か file:// の path>"
 ```
 
-- 写るのは開いたページだけ（ほかの窓や通知は写らない）。それでも上げる前に Read で見て、token・鍵・個人の情報・roster を動かす機械の path が写っていないか確かめる。
+- 写るのは開いたページだけ（ほかの窓や通知は写らない）。それでも上げる前に Read で見て、token・鍵・個人の情報・roster を動かす環境の path が写っていないか確かめる。
 - 暗い画面で撮るときは `--force-dark-mode` を足す。長いページは `--window-size` の高さを増やす。

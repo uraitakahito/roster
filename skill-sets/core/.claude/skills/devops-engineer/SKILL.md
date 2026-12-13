@@ -44,9 +44,9 @@ roster infra list
 - **PR は、みな merge の前に**、`/software-engineer` と同じく `roster ask review` で Staff Engineer メンバーに頼む（protocol.md の「レビュー」。頼みと判定は TPM メンバーを通らず、じかに届く。判定の後に commit を足したら、見直しを頼み（`--light` で足りる）、返ってから merge する）。計画に別の目が要ると見たら、計画も頼める（依頼書に「レビューを受ける」とあれば必ず頼む。「直すべき」を受けない時だけ `roster ask tpm … --review <番号>` で上げる）。
 - 迷ったら `roster ask tpm`。
 
-### 機械の負荷（重い試しの許し）
+### roster を動かす環境の負荷（重い試しの許し）
 
-重い試しが問題になるかを判じるのは、このメンバー（protocol.md の「機械の負荷」。Product Manager の決め）。線の値（50・80）と重い物の一覧の持ち主もこのメンバーで、変える時は protocol.md のその節を直す PR を出す。
+重い試しが問題になるかを判じるのは、このメンバー（protocol.md の「roster を動かす環境の負荷」。Product Manager の決め）。線の値（50・80）と重い物の一覧の持ち主もこのメンバーで、変える時は protocol.md のその節を直す PR を出す。
 
 - 依頼書が重い試しの許しの頼み（メンバーの【ask-devops】を TPM メンバーが回した物）なら、`~/.local/state/roster/load-permits.md` と、1 分の load（`sysctl -n vm.loadavg` の初めの数）を読んで判じる:
   - いつまでが過ぎていない行が無く、load が 50 未満なら、許す。長さ（頼まれた長さ。長くても 60 分）を決め、file に 1 行書いてから答える。
@@ -58,8 +58,8 @@ roster infra list
 
 ### ページの置き場（artifact-shelf）
 
-- 依頼書・確認・提案・計画・結果のページは、Artifact でなく、roster を動かす機械の置き場（環境 `artifact-shelf`。`127.0.0.1:8801` で待つ、別の repo の artifact-shelf の container `artifact-shelf.box`。前の置き場の `8800` でも待ち受ける）で渡す。image を取る・起こす・止める・直す・保つのはこのメンバー。AI-59 までは、pagetray 2.x が同じ口で置き場をしていた。
-- 置き場は自動では起きない（roster を動かす機械を起こし直すと止まったまま）。止まっていると、ほかのメンバーはページを置けず、callboard のページの一覧は「artifact-shelf に聞けません」の 503 の画面になる（メンバーは、控えにあるページなら読める）。
+- 依頼書・確認・提案・計画・結果のページは、Artifact でなく、roster と同じ host の中の置き場（環境 `artifact-shelf`。`127.0.0.1:8801` で待つ、別の repo の artifact-shelf の container `artifact-shelf.box`。前の置き場の `8800` でも待ち受ける）で渡す。image を取る・起こす・止める・直す・保つのはこのメンバー。AI-59 までは、pagetray 2.x が同じ口で置き場をしていた。
+- 置き場は自動では起きない（host を起こし直すと止まったまま）。止まっていると、ほかのメンバーはページを置けず、callboard のページの一覧は「artifact-shelf に聞けません」の 503 の画面になる（メンバーは、控えにあるページなら読める）。
 - DB は名前つきの volume `artifact-shelf-data-v1` にある。消さない。版を上げる前と volume に触る前に、DB の写しを取る。切り替えの前の volume `pagetray-data-v1` も消さない・付けて起こさない。
 - image は artifact-shelf の release の物を使い、自分では作らない。版は roster の repo の `.artifact-shelf-version`。
 - 手順（起こす・確かめる・DB の写し・写しから戻す・取り込む・版を上げる）は、docs-site の運用のページ（`docs-site/src/content/docs/operations.md` の「ページの置き場」）と、そこが指す artifact-shelf の docs（https://uraitakahito.github.io/artifact-shelf/run.html の「動かす」）。命令は `roster infra run artifact-shelf -- <命令>` で打つ。止める・作り直す・volume を変えるは「TPM に相談」の手続き。

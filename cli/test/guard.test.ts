@@ -575,7 +575,7 @@ describe('hook の入力と settings', () => {
     const tpmBin = join(dir, 'roster');
     symlinkSync(realpathSync(join(import.meta.dirname, '..', 'bin', 'roster')), tpmBin);
     const command = hookCommand(guardSettings(tpmBin));
-    // 止めた記録（guard.jsonl）を、roster を動かす機械の本物の状態の folder でなく、一時の folder に書かせる。
+    // 止めた記録（guard.jsonl）を、roster を動かす環境の本物の状態の folder でなく、一時の folder に書かせる。
     const state = mkdtempSync(join(tmpdir(), 'roster-guard-state-'));
     const env = { ...withoutRosterEnv(process.env), XDG_STATE_HOME: state };
     const run = (cmd: string) => spawnSync('/bin/sh', ['-c', command], { cwd: dir, env, encoding: 'utf8', input: JSON.stringify({ tool_name: 'Bash', tool_input: { command: cmd } }) });
@@ -612,7 +612,7 @@ describe('Auditor を起こす命令', () => {
   });
 });
 
-describe('新しい機械の準備の命令（roster setup。t-85wv）', () => {
+describe('新しい環境の準備の命令（roster setup。t-85wv）', () => {
   test('どのメンバーからも止める。包んだ形（前置きの旗の値・script・timeout・xargs・sh -c）も、語のどの位置でも当てて止める', () => {
     for (const role of [undefined, 'software-engineer', 'devops-engineer', 'staff-engineer', 'auditor'] as const) {
       expect(ask('roster setup', role), String(role)).toEqual({ allow: false, reason: expect.stringContaining('Product Manager が自分の terminal で打ちます') as string });
@@ -1356,7 +1356,7 @@ describe('roster infra と roster guard', () => {
 
   test('Auditor の書き込みと git の変える命令は hook で止まり、記録に残る', async () => {
     const w = world();
-    // 控えの folder は一時の folder にする（試験を流す機械の本物の控えを見ない）。
+    // 控えの folder は一時の folder にする（試験を流す環境の本物の控えを見ない）。
     const data = mkdtempSync(join(tmpdir(), 'roster-guard-data-'));
     const auditor = { ...w.role('audit', 'file:9'), env: { ROSTER_KEY: 'audit', ROSTER_ROLE: 'auditor', XDG_DATA_HOME: data } };
     const write = (path: string): string => JSON.stringify({ tool_name: 'Write', tool_input: { file_path: path, content: 'x' } });

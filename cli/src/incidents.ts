@@ -1,7 +1,7 @@
 // 台帳: 思わぬ出来事（信頼性・安全性・効率性が落ちた時）を 1 件 1 ファイルで覚える。
-// 機械に 1 つ: 状態の folder の親（~/.local/state/roster）の ledger/incidents/<番号>.jsonc。どの project のメンバーも同じ台帳に書き、件は project の欄を持つ（AI-61）。
+// roster を動かす環境に 1 つ: 状態の folder の親（~/.local/state/roster）の ledger/incidents/<番号>.jsonc。どの project のメンバーも同じ台帳に書き、件は project の欄を持つ（AI-61）。
 // 前は project ごとの状態の folder の incidents/ にあった。roster incident migrate が 1 度だけ ledger/ に移す（ledger-migrate.ts）。
-// 書くのは事実だけ（何が起きたか）。原因は、後で監査のメンバーが調べる。中身は roster を動かす機械の外に写さない。
+// 書くのは事実だけ（何が起きたか）。原因は、後で監査のメンバーが調べる。中身は roster を動かす環境の外に写さない。
 import { basename, dirname, join } from 'node:path';
 import type { Context } from './context.ts';
 import { actor } from './evidence.ts';
@@ -150,7 +150,7 @@ export const UNDOING = '台帳を戻しています（roster incident migrate --
 /**
  * 台帳が使えない訳。使えれば undefined。
  * 印が undoing の時と、印が無く、古い台帳（状態の folder の incidents/）に件がある時（移す前・移しの最中）。
- * 古い件の無い機械（新しく入れた機械・試験の一時の folder）は、移す物が無いので印無しで使える。
+ * 古い件の無い環境（新しく入れた環境・試験の一時の folder）は、移す物が無いので印無しで使える。
  */
 export function ledgerBlocked(ctx: Pick<Context, 'state'>): string | undefined {
   const mark = readMark(ctx);

@@ -781,7 +781,7 @@ export async function usageCheck(ctx: Context, options: { from?: string, to?: st
     `窓: ${from.toISOString()} 〜 ${to.toISOString()}（API リクエストの時刻。端は時の境）`,
     `セッション: ${compared.length}（記録から直に数えた: ${total(c => c.direct)}／castlist の行の合計: ${total(c => c.stored)}）`,
     ...differ.map(c => `違い: ${c.name} 記録 ${c.direct.apiRequestCount} リクエスト・${dollars(c.direct.costMicroUsd)} ドル／castlist ${c.stored.apiRequestCount} リクエスト・${dollars(c.stored.costMicroUsd)} ドル`),
-    ...(missing.length === 0 ? [] : [`写しが見つからないセッション（30 日で消えた・ほかの機械で動いた）: ${missing.length}（castlist の行だけを数えた）`]),
+    ...(missing.length === 0 ? [] : [`写しが見つからないセッション（30 日で消えた・ほかの環境で動いた）: ${missing.length}（castlist の行だけを数えた）`]),
     ...(unpriced.size === 0 ? [] : [`値段の表に無い model（額を 0 で数えた）: ${[...unpriced].join('・')}`]),
     ...(refused === 0 ? [] : [`castlist が断った行: ${refused}（状態の folder の ${REFUSED_FILE}）`]),
     differ.length === 0 ? '合った: どのセッションも、API リクエストの数と額が一致' : `合わないセッション: ${differ.length}（まだ送っていない分なら、roster castlist usage の後に、もう 1 度）`,

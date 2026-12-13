@@ -248,7 +248,7 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
     });
   registerIncident(program, print);
   registerAudit(program, print, readStdin);
-  program.command('setup').description('新しい機械で、Product Manager が project の folder で 1 度打つ準備（container system・DNS の domain box・castlist・NATS・artifact-shelf・pagetray・callboard の無い物だけを順に作り、名でつながるかを確かめる。sudo は box が無い時の 1 行だけ。終了コード: 0 みな在る・1 止まった・10 --check で作る物がある）')
+  program.command('setup').description('新しい環境で、Product Manager が project の folder で 1 度打つ準備（container system・DNS の domain box・castlist・NATS・artifact-shelf・pagetray・callboard の無い物だけを順に作り、名でつながるかを確かめる。sudo は box が無い時の 1 行だけ。終了コード: 0 みな在る・1 止まった・10 --check で作る物がある）')
     .option('--check', '見るだけ（読むだけの命令しか打たない。メンバーからも打てる）')
     .action(async (o: { check?: boolean }) => {
       const r = await setup(createContext(), { check: o.check === true });
@@ -482,7 +482,7 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
       if (out !== undefined) console.log(out);
     }));
   mail.command('wait').description('（Stop・SessionStart の hook が背景で呼ぶ）自分宛てが来るまで待ち、来たら本文を stderr に出して exit 2 で終わる（Claude Code が session を起こす）')
-    // 軽い待ち方（機械に NATS の CLI がある時。cli/bin/roster-mail-wait が、この 2 つの段を呼ぶ）。人は打たない。
+    // 軽い待ち方（roster を動かす環境に NATS の CLI がある時。cli/bin/roster-mail-wait が、この 2 つの段を呼ぶ）。人は打たない。
     .addOption(new Option('--arm', '（roster-mail-wait が呼ぶ）構える: 待つ者の印を書き、合図の在り処を出す').hideHelp())
     .addOption(new Option('--check', '（roster-mail-wait が呼ぶ）見る: 自分宛てがあれば渡して exit 2').hideHelp())
     .addOption(new Option('--rewait <since>', '（roster-mail-wait が呼ぶ）待ち直す: 自分宛てが無ければ、待ち直しの字で exit 2（since は sh が待ち始めた時刻。秒）').hideHelp())

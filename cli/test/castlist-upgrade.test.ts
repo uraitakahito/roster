@@ -31,7 +31,7 @@ const INFRA = {
 
 const ok = (stdout: string): ExecResult => ({ status: 0, stdout, stderr: '' });
 const fail = (stderr = 'Error: 落ちた'): ExecResult => ({ status: 1, stdout: '', stderr });
-/** container inspect の形（この機械の Apple Container 1.7.1 で取った本物の形を縮めた物）。 */
+/** container inspect の形（roster を動かす環境の Apple Container 1.7.1 で取った本物の形を縮めた物）。 */
 const running = (name: string, reference: string, env: string[], state = 'running'): ExecResult => ok(JSON.stringify([{
   configuration: { id: name, image: { reference }, initProcess: { environment: env } },
   id: name,
@@ -57,7 +57,7 @@ function makeDb(file: string, rows: number): void {
 /** 新しい版が起きる時に当てる移行 0010。 */
 const migrate = (file: string): void => sqlite(file, 'CREATE TABLE IF NOT EXISTS extra (id INTEGER); INSERT OR IGNORE INTO _sqlx_migrations VALUES (10, 1);');
 
-/** 機械の様子。 */
+/** roster を動かす環境の様子。 */
 interface Scene {
   /** 新しい版は移行 0010 を持つ。 */
   migration?: boolean

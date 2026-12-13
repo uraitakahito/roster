@@ -251,7 +251,7 @@ describe('setup と check', () => {
     expect(unguarded).toMatch(/^\S+ banner hook$/);
     put([{ id: 'roster-banner', command: unguarded }]);
     expect(bannerCheck(root, env, file)).toMatchObject({ ok: false });
-    expect(bannerCheck(root, env, file).lines.at(-1)).toMatch(/古い形です（roster の無い機械で通知のたびに失敗する形）/);
+    expect(bannerCheck(root, env, file).lines.at(-1)).toMatch(/古い形です（roster の無い環境で通知のたびに失敗する形）/);
     put([{ id: 'roster-banner', command: guarded('/opt/moved/cli/bin/roster') }]);
     expect(bannerCheck(root, env, file).lines.at(-1)).toMatch(/在り処と違います/);
     put([{ id: 'other', command: 'true' }, hookEntry(root, env)]);
@@ -384,7 +384,7 @@ describe('入口（bin/roster）を cmux の app と同じ既定の PATH で起�
     expect(r.stdout).toBe('{}\n');
   });
 
-  test('roster を入れていない機械（HOME に入口が無い）では、同じ字が {} を返して 0 で終わる', () => {
+  test('roster を入れていない環境（HOME に入口が無い）では、同じ字が {} を返して 0 で終わる', () => {
     const { home: there, nodenv } = sandbox(NODE);
     const command = hookCommand(join(there, 'roster'), { HOME: there });
     const { home } = sandbox();

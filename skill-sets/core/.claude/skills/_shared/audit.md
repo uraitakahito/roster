@@ -44,7 +44,7 @@ Auditor（`/audit`）が、監査のたびに読む手順。何のために・�
 | 材料 | 在り処 |
 |---|---|
 | state の記録（メッセージ・届いた時刻・課題管理への書き込み・guard と入口の検査が止めた回・状態の移り・監査線の記録） | 状態の folder の `*.jsonl`。file ごとの中身の表は `docs-site/src/content/docs/protocol.md` にある（名簿と状態の置き場の節）。`guard.jsonl` の `kind` の付いた行（`folder-skipped` など）は止めた回でないので、止めた回を数える時は外す |
-| 台帳 | `roster incident review --all`・`roster incident follow`（Auditor の居場所では、どの project の件もみな出る）。1 件ずつは、状態の folder の親の `ledger/incidents/`（機械に 1 つ。件の `project` の欄が、その件の記録のある状態の folder の名） |
+| 台帳 | `roster incident review --all`・`roster incident follow`（Auditor の居場所では、どの project の件もみな出る）。1 件ずつは、状態の folder の親の `ledger/incidents/`（roster を動かす環境に 1 つ。件の `project` の欄が、その件の記録のある状態の folder の名） |
 | 依頼書・成果のページ | `roster page list`（`--key`・`--kind`・`--role` で絞る）と `roster page path <URL>` |
 | セッションごとの total input tokens と使用量（トークンの数と額。効率性の件の重さ・件の時刻の total input tokens・圧縮の前後） | 画面のサーバー callboard の使用量の画面（`<callboard>/usage/`。期間・ラベル（`tpm.key:<Key>`・`tpm.role:<役割>`）で絞る。役割ごと・課題ごとの表と、日ごとの図）と、セッションの盤（相関図の `?session=<id>`）の節「使用量」（1 時間ごとの total input tokens の線と、要約（圧縮）の印）。数が抜けていないかは `roster castlist usage-check [--from <時刻>] [--to <時刻>]`（写しから直に数えた値と、castlist の行の合計を、セッションごとに並べる。読むだけ）。額は API の値段に直した目安で、払う額ではない。数は roster が溜めた物（castlist 2.1.0 から。2026-11-22 より前のセッションの分は無い） |
 | コードと skill の文 | repo（読むだけ）。変わった所は git の記録（`git log`・`git diff`） |
@@ -118,7 +118,7 @@ Auditor（`/audit`）が、監査のたびに読む手順。何のために・�
 | 確かめられなかった所 | 推した所・読めなかった記録 |
 
 - 人を名指して責めない。書くのは、役割と仕組み。
-- 台帳と記録の中身は、メッセージや命令の字を持つ。監査のページ（roster を動かす機械の置き場）には書いてよいが、roster を動かす機械の外には写さない。
+- 台帳と記録の中身は、メッセージや命令の字を持つ。監査のページ（roster と同じ host の中の置き場）には書いてよいが、roster を動かす環境の外には写さない。
 - 自分の前の監査のページに誤りを見つけたら、新しいページで訂正し、`roster report incident` で台帳に書く。誤りが詳細にあれば、その詳細を置き直し、まとめも置き直して新しい詳細に張り替える（前の版は残る）。置き直したまとめで報告し直さない。決定（`roster report decided --url`）は、最初に報告したまとめの URL のまま書く（答えの出ていない報告は、報告と決定の `--url` で突き合わせる）。
 
 ## 評価の基準

@@ -1,4 +1,4 @@
-// roster setup: 新しい機械で、Product Manager が 1 度打つ準備の命令（t-85wv の plan-4）。
+// roster setup: 新しい環境で、Product Manager が 1 度打つ準備の命令（t-85wv の plan-4）。
 // container system・DNS の domain box・castlist・NATS・artifact-shelf・pagetray・callboard の、無い物だけを順に作り、最後に callboard の入口で名でつながるかを確かめる。
 // 管理者の権限で動く道を狭くする決め（plan-4 の要 #0〜#6）:
 //   #0 打つのは TPM メンバーを起こす project の folder（config.jsonc と castlist の設定が無ければ、何も作らずに断る）。
@@ -137,7 +137,7 @@ interface InfraRecord {
   status: number
 }
 
-/** 月-日 時:分（この機械の時刻）。読めない時刻は、記録の字のまま。 */
+/** 月-日 時:分（host の時刻）。読めない時刻は、記録の字のまま。 */
 function shortTime(at: string): string {
   const d = new Date(at);
   if (Number.isNaN(d.getTime())) return at;
@@ -210,7 +210,7 @@ export function inspectImage(ctx: Pick<Context, 'exec'>, reference: string): { v
   if (r.status !== 0) return {};
   try {
     const [first] = JSON.parse(r.stdout) as Array<{ variants?: Array<{ config?: { architecture?: string, config?: { Env?: unknown, Labels?: Record<string, unknown> } } }> }>;
-    // variants は platform ごとに並ぶ。この機械の platform の物を選び、無ければ config の有る最初の物（review-1 の指摘 6）。
+    // variants は platform ごとに並ぶ。この platform の物を選び、無ければ config の有る最初の物（review-1 の指摘 6）。
     const variants = (first?.variants ?? []).filter(v => v.config?.config !== undefined);
     const arch = process.arch === 'x64' ? 'amd64' : process.arch;
     const config = (variants.find(v => v.config?.architecture === arch) ?? variants[0])?.config?.config;
@@ -312,18 +312,18 @@ function serviceRow(ctx: Context, s: Service): Row {
 }
 
 /**
- * まだ分けていない機械か（AI-59 の review-11）: pagetray.box が 2.x の image（ページと file も持ち、8801・8800 を使う）で在れば、artifact-shelf.box を同じ口で作っても起きない。
+ * roster を動かす環境が、まだ置き場を分けていないか（AI-59 の review-11）: pagetray.box が 2.x の image（ページと file も持ち、8801・8800 を使う）で在れば、artifact-shelf.box を同じ口で作っても起きない。
  * 版は image の参照の tag で見る（digest だけの参照は版が読めないので、止めない）。
  */
 function unsplit(ctx: Pick<Context, 'exec'>): string | undefined {
-  // .box の名に無ければ、前の名（pagetray 1.2.0 より前の名のまま上げた機械）も見る（review-16）。
+  // .box の名に無ければ、前の名（pagetray 1.2.0 より前の名のまま上げた環境）も見る（review-16）。
   const name = ['pagetray.box', 'pagetray'].find(n => inspectContainer(ctx, n).kind === 'ok');
   if (name === undefined) return undefined;
   const old = inspectContainer(ctx, name);
   if (old.kind !== 'ok') return undefined;
   const major = /:v(\d+)\./.exec(old.value.reference)?.[1];
   if (major === undefined || Number(major) >= 3) return undefined;
-  return `${name} が ${old.value.reference}（ページと file も持つ 2.x。8801・8800 を使う）で在るので、artifact-shelf.box を作っても口が重なって起きない。この機械は、まだ置き場を分けていない。先に artifact-shelf の docs の「pagetray の DB から移る」と pagetray の docs の「3.0.0 に上げる」のとおりに分けてから（DevOps Engineer メンバー）、もう 1 度 roster setup を打ってください`;
+  return `${name} が ${old.value.reference}（ページと file も持つ 2.x。8801・8800 を使う）で在るので、artifact-shelf.box を作っても口が重なって起きない。roster を動かす環境は、まだ置き場を分けていない。先に artifact-shelf の docs の「pagetray の DB から移る」と pagetray の docs の「3.0.0 に上げる」のとおりに分けてから（DevOps Engineer メンバー）、もう 1 度 roster setup を打ってください`;
 }
 
 /** roster の repo が git の worktree か（.git が file）。 */
@@ -346,7 +346,7 @@ export function serviceRuns(ctx: Pick<Context, 'root' | 'now' | 'config'>, url: 
     'nats': ['container', 'run', '-d', '--name', 'roster-nats', '-p', '127.0.0.1:4222:4222', '-v', 'roster-nats-data:/data', '-v', `${join(ctx.root, 'nats')}:/etc/nats:ro`, pinnedImage(ctx.root, 'nats'), '-c', '/etc/nats/nats-server.conf'],
     'artifact-shelf': ['container', 'run', '-d', '--name', 'artifact-shelf.box', ...SHELF_PORTS.flatMap(p => ['-p', `127.0.0.1:${p}:8080`]), '-v', 'artifact-shelf-data-v1:/data', '-m', '200M', '-c', '1', '-e', `ARTIFACT_SHELF_CASTLIST_URL=http://${CASTLIST_CONTAINER}:8080`, pinnedImage(ctx.root, 'artifact-shelf')],
     'pagetray': ['container', 'run', '-d', '--name', 'pagetray.box', '-p', `127.0.0.1:${PAGETRAY_PORT}:8080`, '-v', 'pagetray-data-v2:/data', '-m', '200M', '-c', '1', '-e', `PAGETRAY_CASTLIST_URL=http://${CASTLIST_CONTAINER}:8080`, pinnedImage(ctx.root, 'pagetray')],
-    // 返事の先を付け始めた時刻。新しい機械には前の頼みが無いので、作る時刻でよい（plan-4 の気になる所）。
+    // 返事の先を付け始めた時刻。新しい環境には前の頼みが無いので、作る時刻でよい（plan-4 の気になる所）。
     'callboard': ['container', 'run', '-d', '--name', 'callboard', '-p', `127.0.0.1:${CALLBOARD_PORT}:8080`, '-m', '200M', '-c', '1', '-e', `CALLBOARD_CASTLIST_URL=http://${CASTLIST_CONTAINER}:8080`, '-e', 'CALLBOARD_ARTIFACT_SHELF_URL=http://artifact-shelf.box:8080', '-e', 'CALLBOARD_PAGETRAY_URL=http://pagetray.box:8080', '-e', `CALLBOARD_EXCHANGES_SINCE=${ctx.now().toISOString().replace(/\.\d+Z$/, 'Z')}`, pinnedImage(ctx.root, 'callboard')],
   };
 }
@@ -631,7 +631,7 @@ async function verify(ctx: Context, deps: SetupDeps, url: string, legacy: string
     return { pass: r !== undefined && test(r), now: r === undefined ? 'つながらない' : `状態 ${r.status}`, ...(r === undefined ? {} : { res: r }) };
   };
   const status200 = (r: { status: number }): boolean => r.status === 200;
-  // 見る URL は、roster が使う URL（$ROSTER_PAGES_URL・$ROSTER_MESSAGES_URL・$ROSTER_CALLBOARD_URL・$ROSTER_NATS_URL で替えた機械でも合う。review-5 の指摘 3）。
+  // 見る URL は、roster が使う URL（$ROSTER_PAGES_URL・$ROSTER_MESSAGES_URL・$ROSTER_CALLBOARD_URL・$ROSTER_NATS_URL で URL を替えた、roster を動かす環境でも合う。review-5 の指摘 3）。
   const nats = envOf(ctx.env, 'NATS_URL') || DEFAULT_NATS_URL;
   // 行に出す URL からは、利用者名とパスワードを消す（つなぐのは元の URL。review-1 の指摘 5）。
   const natsShown = nats.replace(/\/\/[^/@]*@/g, '//');

@@ -1,5 +1,5 @@
 // roster incident timeline <番号|Key>: 件の前後に起きたことを、state の記録から時刻の順に 1 枚のページにして置く。
-// TPM メンバーは読まずに、監査の依頼書に URL を貼る（原因を調べるのはメンバー）。メッセージの本文が入るので、roster を動かす機械の外に写さない。
+// TPM メンバーは読まずに、監査の依頼書に URL を貼る（原因を調べるのはメンバー）。メッセージの本文が入るので、roster を動かす環境の外に写さない。
 // castlist を設定していれば、行ごとに、その時刻にそのメンバーを務めていたセッションを castlist に聞いて欄に出す（聞けなければ、そう書いてページは置く）。
 import { isFolderSkipped, type FolderSkipped } from '../config-folders.ts';
 import { callboardUrl, castlistUrl } from '../castlist.ts';
@@ -217,7 +217,7 @@ td.t{white-space:nowrap;font-variant-numeric:tabular-nums}.note{color:var(--mute
 </style></head><body>
 <h1>${esc(title)}</h1>
 ${lead.map(l => `<p>${esc(l)}</p>`).join('\n')}
-<p class="note">時刻は UTC（日本の時刻は +9 時間）。roster が state に残した記録から作った。メッセージの本文が入るので、roster を動かす機械の外に写さない。色の付いた行は、件の引き金のメッセージ。</p>
+<p class="note">時刻は UTC（日本の時刻は +9 時間）。roster が state に残した記録から作った。メッセージの本文が入るので、roster を動かす環境の外に写さない。色の付いた行は、件の引き金のメッセージ。</p>
 <div class="scroll"><table>
 <tr><th>時刻</th><th>記録</th><th>誰が</th>${sessions === undefined ? '' : '<th>セッション</th>'}<th>何を</th></tr>
 ${rows.join('\n')}
@@ -277,7 +277,7 @@ export async function incidentTimeline(ctx: Context, target: string, options: { 
   }
   const { url } = await putPage(ctx, { text: render(title, lead, events, sessions?.cells) }, 'timeline', key);
   if (incident !== undefined) writeIncident(ctx, { ...incident, timeline: url });
-  // 番号は機械に 1 つなので、ほかの project の件なら、その project を名指す（古い番号のつもりで打ったメンバーが気づくように）。
-  const elsewhere = incident !== undefined && incident.project !== projectName(ctx) && roleOf(ctx.env) !== 'auditor' ? [`件の project: ${incident.project}（この居場所の project と違う。番号は機械に 1 つ。移す前の番号なら <project>#<番号> で名指す）`] : [];
+  // 番号は roster を動かす環境に 1 つなので、ほかの project の件なら、その project を名指す（古い番号のつもりで打ったメンバーが気づくように）。
+  const elsewhere = incident !== undefined && incident.project !== projectName(ctx) && roleOf(ctx.env) !== 'auditor' ? [`件の project: ${incident.project}（この居場所の project と違う。番号は roster を動かす環境に 1 つ。移す前の番号なら <project>#<番号> で名指す）`] : [];
   return [`時系列を置いた（${events.length} 行）: ${url}`, ...(incident === undefined ? [] : [`件に結んだ: #${incident.n}`]), ...elsewhere];
 }

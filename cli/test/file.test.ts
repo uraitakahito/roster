@@ -42,7 +42,7 @@ describe('roster file put', () => {
   test('画像は --reviewed が無ければ、置き場に頼む前に、Read で見るよう言って止まる', async () => {
     const s = setup();
     const file = s.source('screen.png', PNG);
-    await expect(filePut(s.role, file, {})).rejects.toThrow(/Read tool でその file を見て、token・鍵・個人の情報・ほかの人の画面・roster を動かす機械の path が写っていないか確かめてから --reviewed を付けて打つ/);
+    await expect(filePut(s.role, file, {})).rejects.toThrow(/Read tool でその file を見て、token・鍵・個人の情報・ほかの人の画面・roster を動かす環境の path が写っていないか確かめてから --reviewed を付けて打つ/);
     await expect(filePut(s.role, s.source('doc.pdf', '%PDF-1.4'), {})).rejects.toThrow('--reviewed');
     expect(s.curls()).toEqual([]);
   });
