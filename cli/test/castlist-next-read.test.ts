@@ -6,7 +6,6 @@ import type { AddressInfo } from 'node:net';
 import { beforeAll, describe, expect, test } from 'vitest';
 import { join } from 'node:path';
 import { CALLBOARD_URL, callboardUrl, castlistClient, requireUp } from '../src/castlist.ts';
-import { pinnedImage } from '../src/images.ts';
 import { castlistEvents, castlistFind, castlistLineage, castlistSettings, castlistShow, memberSessionsAt } from '../src/commands/castlist-read.ts';
 import { castlistHello } from '../src/commands/castlist.ts';
 import type { Context } from '../src/context.ts';
@@ -330,17 +329,12 @@ describe('起きているか（GetHealth）と版', () => {
     expect((await requireUp(skewed.ctx, '何もしていません。'))[0]).toMatch(/^castlist の時計と、roster を動かす機械の時計が 5 秒ずれています/);
   });
 
-  test('503 は混んでいる、つながらなければ止まっている（Product Manager が打つ 1 行は、今の版の image と castlist-data-v1 の volume。移す案内は添えない）', async () => {
+  test('503 は混んでいる、つながらなければ止まっている（Product Manager が打つ 1 行は roster setup。t-8xwt）', async () => {
     const busy = nextWorld(() => ({ status: 503, type: 'Unavailable', body: '混んでいる' }));
     expect(await thrown(() => requireUp(busy.ctx, '名乗っていません。'))).toMatch(/混んでいます（503）。名乗っていません。/);
     const down = nextWorld(() => ({ throws: new Error('connect ECONNREFUSED') }));
-    down.w.answers.set('container inspect castlist.box', { status: 1, stdout: '', stderr: '' });
-    down.w.answers.set('container inspect castlist', { status: 1, stdout: '', stderr: '' });
     const message = await thrown(() => requireUp(down.ctx, '名乗っていません。'));
-    expect(message.split('\n').slice(1)).toEqual([
-      `container run -d --name castlist.box -p 127.0.0.1:${new URL(url).port}:8080 -v castlist-data-v1:/data -m 200M -c 1 ${pinnedImage(join(import.meta.dirname, '..', '..'), 'castlist')}`,
-      '（新しい機械なら、この 1 行の代わりに、TPM メンバーを起こす project の folder で roster setup を打つと、DNS の domain box から順に、足りない物をみな作ります）',
-    ]);
+    expect(message.split('\n').slice(1)).toEqual([`cd ${down.ctx.project} && ${join(down.ctx.root, 'cli', 'bin', 'roster')} setup`]);
   });
 
   test('roster hello も GetHealth で聞く（curl を打たない）', async () => {

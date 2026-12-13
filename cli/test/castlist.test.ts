@@ -40,7 +40,6 @@ const SID3 = 'bbbbbbbb-0000-4000-8000-000000000003';
 const NOW = '2026-11-20T12:00:00.000Z';
 /** 送り手の時刻（sentAt）は world の時計の時刻（UTC の字。ミリ秒は付けても付けなくてもよい）。 */
 const SENT_AT = expect.stringMatching(/^2026-11-20T12:00:00(?:\.000)?Z$/) as unknown;
-const RUN_LINE = /^container run -d --name castlist\.box -p 127\.0\.0\.1:(\d+):8080 -v (\S+):\/data -m 200M -c 1 ghcr\.io\/uraitakahito\/castlist:(\S+)$/;
 
 let fake: FakeCastlist;
 let dead: string;
@@ -321,40 +320,11 @@ describe('castlist を設定していない時の警告', () => {
 });
 
 describe('castlist が止まっている時', () => {
-  test('roster start は 1 行を出さず、Product Manager が打つ container start を出す（container が在る時）', async () => {
-    const w = world({ castlist: dead });
-    w.answers.set('container inspect castlist.box', { status: 0, stdout: '[{}]', stderr: '' });
-    await expect(startTpm(w.tpm)).rejects.toThrow(/castlist/);
-    try {
-      await startTpm(w.tpm);
-    }
-    catch (e) {
-      const lines = (e as Error).message.split('\n');
-      expect(lines).toContain('container start castlist.box');
-      expect(lines.join('\n')).not.toContain('claude --model');
-    }
-  });
+  /** Product Manager が打つ 1 行（project の folder へ移って roster setup。t-8xwt）。 */
+  const SETUP_LINE = /^cd \S+ && \S+\/cli\/bin\/roster setup$/m;
 
-  test('新しい名の container が無く、0.1.0 の docs の名（castlist）の container が在れば、前の名で起こし、名を替える docs を添える', async () => {
+  test('roster start は 1 行を出さず、Product Manager が打つ roster setup の 1 行を出す（container を見に行かない。t-8xwt）', async () => {
     const w = world({ castlist: dead });
-    w.answers.set('container inspect castlist.box', { status: 1, stdout: '', stderr: 'not found' });
-    w.answers.set('container inspect castlist', { status: 0, stdout: '[{}]', stderr: '' });
-    let message = '';
-    try {
-      await startTpm(w.tpm);
-    }
-    catch (e) {
-      message = (e as Error).message;
-    }
-    expect(message.split('\n')).toContain('container start castlist');
-    expect(message).toContain('castlist.box');
-    expect(message).toContain('https://uraitakahito.github.io/castlist/run.html');
-  });
-
-  test('container が無ければ、container run の 1 行と roster setup の案内（名は castlist.box、port は設定の URL の port、.castlist-version の版と digest と volume。docs の URL つき。移す案内は無い）', async () => {
-    const w = world({ castlist: dead });
-    w.answers.set('container inspect castlist.box', { status: 1, stdout: '', stderr: 'not found' });
-    w.answers.set('container inspect castlist', { status: 1, stdout: '', stderr: 'not found' });
     let message = '';
     try {
       await startTpm(w.tpm);
@@ -363,43 +333,32 @@ describe('castlist が止まっている時', () => {
       message = (e as Error).message;
     }
     const lines = message.split('\n');
-    const at = lines.findIndex(l => RUN_LINE.test(l));
-    const [, port, volume, version] = RUN_LINE.exec(lines[at] ?? '') ?? [];
-    expect(port).toBe(new URL(dead).port);
-    expect(volume).toBe(CASTLIST_VOLUME);
-    // 版と digest は、repo の一番上の .castlist-version だけから読む（t-85wv。版の在り処を 1 つにした）。
-    const pinned = readPinned(join(import.meta.dirname, '..', '..'), 'castlist');
-    expect(version).toBe(`${pinned.version}@${pinned.digest}`);
-    expect(pinned.version).toBe('v5.1.0');
-    expect(lines[at + 1]).toMatch(/^（新しい機械なら、この 1 行の代わりに、TPM メンバーを起こす project の folder で roster setup を打つと/);
-    expect(CASTLIST_VOLUME).toBe('castlist-data-v1');
-    expect(lines[0]).toContain('https://uraitakahito.github.io/castlist/');
-    // 前の volume（castlist-data）から移す案内は、もう出さない。
-    expect(message).not.toContain('release.html');
-    expect(message).not.toMatch(/castlist-data[^-]/);
+    expect(lines[0]).toContain('castlist を起こすのは Product Manager です');
+    expect(lines).toContain(`cd ${w.tpm.project} && ${join(w.tpm.root, 'cli', 'bin', 'roster')} setup`);
+    expect(message).not.toContain('container ');
+    expect(message).not.toContain('claude --model');
+    expect(w.calls.some(c => c.cmd === 'container')).toBe(false);
   });
 
   test('roster assign はメンバーを起こさず、1 行と roster wait pm "castlist を起こす" --hand を出す', async () => {
     const w = world({ castlist: dead });
     await hello(w.tpm);
     await expect(assign(w.tpm, 't-x7k2', SE)).rejects.toThrow(/roster wait pm "castlist を起こす" --hand/);
-    await expect(assign(w.tpm, 't-x7k2', SE)).rejects.toThrow(/^container start castlist\.box$/m);
+    await expect(assign(w.tpm, 't-x7k2', SE)).rejects.toThrow(SETUP_LINE);
     expect(w.wire.workspaces()).toEqual([]);
     expect(readRole(w.tpm, 't-x7k2')).toBeUndefined();
   });
 
   test('roster audit start はメンバーを起こさない', async () => {
     const w = world({ castlist: dead });
-    w.answers.set('container inspect castlist.box', { status: 1, stdout: '', stderr: '' });
-    w.answers.set('container inspect castlist', { status: 1, stdout: '', stderr: '' });
-    await expect(auditStart(w.tpm, { wait: 0 })).rejects.toThrow(/^container run -d --name castlist\.box /m);
+    await expect(auditStart(w.tpm, { wait: 0 })).rejects.toThrow(SETUP_LINE);
     expect(w.wire.workspaces()).toEqual([]);
     expect(readRole(w.tpm, 'audit')).toBeUndefined();
   });
 
   test('roster hello は名乗らずに止まる', async () => {
     const w = world({ castlist: dead });
-    await expect(hello(tpmWorkspace(w))).rejects.toThrow(/^container start castlist\.box$/m);
+    await expect(hello(tpmWorkspace(w))).rejects.toThrow(SETUP_LINE);
     expect(w.tpm.state.read('tpm.jsonc')).toBeUndefined();
   });
 
@@ -407,7 +366,7 @@ describe('castlist が止まっている時', () => {
     const w = world({ castlist: dead });
     const verdict = await guard(tpmWorkspace(w), bashInput(tpmSid));
     expect(verdict.allow).toBe(false);
-    expect(verdict.allow ? '' : verdict.reason).toContain('container start castlist');
+    expect(verdict.allow ? '' : verdict.reason).toMatch(SETUP_LINE);
     expect(await guard(tpmWorkspace(w), JSON.stringify({ tool_name: 'Read', tool_input: { file_path: '/x' }, session_id: tpmSid }))).toEqual({ allow: true });
   });
 
@@ -705,7 +664,7 @@ describe('guard と castlist', () => {
     expect(await guard(down, bashInput(SID, { transcript_path: path, effort: { level: 'high' } }))).toEqual({ allow: true });
     const verdict = await guard(down, bashInput(SID, { transcript_path: path, effort: { level: 'max' } }));
     expect(verdict.allow).toBe(false);
-    expect(verdict.allow ? '' : verdict.reason).toMatch(/^container start castlist\.box$/m);
+    expect(verdict.allow ? '' : verdict.reason).toMatch(/^cd \S+ && \S+\/cli\/bin\/roster setup$/m);
   });
 });
 
@@ -1122,6 +1081,21 @@ describe('castlist を起こす 1 行に、設定の castlist-frame を -e で�
   const ENV = ['CASTLIST_FRAME_GLOSSARY_URL=http://127.0.0.1:8808', `CASTLIST_FRAME_LINKS=${JSON.stringify(links)}`, 'CASTLIST_FRAME_AGENT_DOCS_URL=https://example.com/agents.json'] as const;
   const head = ['container', 'run', '-d', '--name', 'castlist.box', '-p', '127.0.0.1:8802:8080', '-v', 'castlist-data-v1:/data', '-m', '200M', '-c', '1'];
 
+  test('image は .castlist-version の版と digest、volume は CASTLIST_VOLUME（t-85wv。版を上げる時は、ここの版も替える）', () => {
+    const w = world({ castlist: url });
+    const pinned = readPinned(join(import.meta.dirname, '..', '..'), 'castlist');
+    expect(pinned.version).toBe('v5.1.0');
+    expect(CASTLIST_VOLUME).toBe('castlist-data-v1');
+    expect(castlistRunArgs(w.tpm, url).at(-1)).toBe(`ghcr.io/uraitakahito/castlist:${pinned.version}@${pinned.digest}`);
+  });
+
+  test('port は設定の castlist の URL の port（t-8xwt のレビュー）', () => {
+    const other = 'http://127.0.0.1:18802';
+    const w = world({ castlist: other });
+    const args = castlistRunArgs(w.tpm, other);
+    expect(args[args.indexOf('-p') + 1]).toBe('127.0.0.1:18802:8080');
+  });
+
   test('設定に書かなければ、今までと同じ 1 行（-e は無い）', () => {
     const w = world({ castlist: url });
     expect(castlistFrameEnv(w.tpm.config)).toEqual([]);
@@ -1141,15 +1115,26 @@ describe('castlist を起こす 1 行に、設定の castlist-frame を -e で�
     expect(castlistRunArgs(w.tpm, url, { image: 'x', env: ['CASTLIST_FRAME_GLOSSARY_URL=http://127.0.0.1:1'] })).toEqual([...head, '-e', 'CASTLIST_FRAME_GLOSSARY_URL=http://127.0.0.1:1', 'x']);
     expect(castlistRunArgs(w.tpm, url, { image: 'x', env: [] })).toEqual([...head, 'x']);
   });
+});
 
-  test('Product Manager に出す 1 行は、写して shell で打てるよう語ごとに引用する（links の JSON）', () => {
-    const w = world({ 'castlist': url, 'castlist-frame': FRAME });
-    w.answers.set('container inspect castlist.box', { status: 1, stdout: '', stderr: 'not found' });
-    w.answers.set('container inspect castlist', { status: 1, stdout: '', stderr: 'not found' });
-    const [line = ''] = pmStartLines(w.tpm, url);
-    expect(line).toContain(`-e CASTLIST_FRAME_GLOSSARY_URL=http://127.0.0.1:8808 -e 'CASTLIST_FRAME_LINKS=${JSON.stringify(links)}' -e CASTLIST_FRAME_AGENT_DOCS_URL=https://example.com/agents.json ghcr.io/`);
-    // sh が語に割り直すと、castlistRunArgs の語に戻る（打たずに、語を 1 行ずつ出すだけ）。
-    const back = spawnSync('sh', ['-c', `printf '%s\\n' ${line}`], { encoding: 'utf8' }).stdout.trimEnd().split('\n');
-    expect(back).toEqual(castlistRunArgs(w.tpm, url));
+describe('castlist が止まっている時の 1 行は roster setup（t-8xwt）', () => {
+  const url = 'http://127.0.0.1:8802';
+
+  test('container の命令でなく、project の folder へ移って roster setup を打つ 1 行を出す（container を見に行かない）', () => {
+    const w = world({ castlist: url });
+    const text = downMessage(w.tpm, url, '名乗っていません。', ['この 1 行を Product Manager に渡し、起きたら打ち直してください。']);
+    expect(text.split('\n')).toEqual([
+      `castlist（${url}）が応えません。名乗っていません。castlist を起こすのは Product Manager です。Product Manager が自分の terminal で次の 1 行を打ちます（止まっている物の一覧を見せて [y/N] を聞き、y で castlist ほか止まっている物を順に起こす）:`,
+      `cd ${w.tpm.project} && ${join(w.tpm.root, 'cli', 'bin', 'roster')} setup`,
+      'この 1 行を Product Manager に渡し、起きたら打ち直してください。',
+    ]);
+    expect(w.calls.some(c => c.cmd === 'container')).toBe(false);
+  });
+
+  test('1 行は、空白や引用符の在る path でも、写して shell で打てるよう引用する', () => {
+    const [line = ''] = pmStartLines({ root: '/a b/ro\'ster', project: '/p q/ai' });
+    // sh が語に割り直すと、元の語に戻る（打たずに、語を 1 行ずつ出すだけ）。
+    const back = spawnSync('sh', ['-c', `printf '%s\\n' ${line.replace(' && ', ' ')}`], { encoding: 'utf8' }).stdout.trimEnd().split('\n');
+    expect(back).toEqual(['cd', '/p q/ai', '/a b/ro\'ster/cli/bin/roster', 'setup']);
   });
 });
