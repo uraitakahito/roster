@@ -33,8 +33,8 @@ sha_for() {
 # 取った file は cli/gen/model/<repo>/ に置く。5 つ目の欄がある行ごとに、client を cli/gen/<repo>-client/ に作る。
 # 上げる・足す時は行を替えて gen.sh を流し、取った定義と作り直した client を同じ commit に入れる。
 # artifact-shelf（ai.artifactshelf。ページと file）と pagetray（ai.pagetray。3.0.0 からメッセージの記録だけ）の定義は ai.common を使うが、
-# それは castlist の common.smithy を使う。AI-59 で 2 つに分けた。どちらの tag の model/castlist/ の写しも castlist v5.1.0 の物で、
-# v5.1.1 とは doc の注 1 行（受けない要求の `Host` の書き方。t-3xtr）だけが違う。shape は同じなので、作る client は替わらない。
+# それは castlist の common.smithy を使う。AI-59 で 2 つに分けた。どちらの tag の model/castlist/ の写しも castlist v5.0.0 を固めた物で
+# （common.smithy は v5.1.0 と同じ）、v5.1.1 とは doc の注 1 行（受けない要求の `Host` の書き方。t-3xtr）だけが違う。shape は同じなので、作る client は替わらない。
 DEFS="
 castlist v5.1.1 model/model/common.smithy 376053f4fa78dbe6d7657217759f803d8cac07222bbeaec70ca563704f4d6bc0
 castlist v5.1.1 model/model/castlist.smithy 566916703c227931054e8118dabc8d15f529372d734cc28e9b0b403157b8c03e ai.castlist#Castlist
