@@ -22,7 +22,7 @@ const run = (workflowName: string, status: string, conclusion: string) => ({ wor
 /** merge の後の PR（merge は 1 時間前。main の回の作られきるのを待たない）。 */
 const MERGED = ok({ state: 'MERGED', mergeCommit: { oid: 'abc123' }, mergedAt: '2026-11-27T11:00:00Z' });
 
-type Answers = Partial<Record<'judge' | 'head' | 'tip' | 'checks' | 'merge' | 'state' | 'main' | 'runs' | 'methods', ExecResult[]>>;
+type Answers = Partial<Record<'judge' | 'head' | 'tip' | 'checks' | 'merge' | 'state' | 'mergeable' | 'main' | 'runs' | 'methods', ExecResult[]>>;
 
 /** 命令の形から、答えの並びの名を決める。 */
 function routeOf(args: string[]): keyof Answers | 'actions' | undefined {
@@ -33,6 +33,7 @@ function routeOf(args: string[]): keyof Answers | 'actions' | undefined {
     if (json.startsWith('state,headRefOid,headRefName')) return 'head';
     if (json === 'state,mergeCommit,mergedAt') return 'main';
     if (json === 'state') return 'state';
+    if (json === 'mergeable') return 'mergeable';
   }
   if (a === 'pr' && b === 'checks') return 'checks';
   if (a === 'pr' && b === 'merge') return 'merge';
@@ -56,6 +57,7 @@ function member(answers: Answers = {}, review: Partial<Review> = {}, env: Record
     checks: [checks(0, 'pass', 'pass')],
     merge: [text('')],
     state: [text('MERGED')],
+    mergeable: [text('MERGEABLE')],
     main: [MERGED],
     runs: [ok([run('test', 'completed', 'success')])],
     methods: [ok({ merge: true, squash: true, rebase: true })],
@@ -171,6 +173,62 @@ describe('roster ship', () => {
     const r = await go(s);
     expect(r.code).toBe(SHIP_EXIT.none);
     expect(s.merges()).toEqual([]);
+    expect(r.lines.at(-1)).toBe(`次: merge していない。repo に PR で動く workflow が在るはずなら、roster ship ${PR} をもう 1 度`);
+  });
+
+  test('check が付かず、PR が main とぶつかっている（CONFLICTING）時は、もう 1 度見張るでなく main を取り込む手を出す（t-9kat。roster #473）', async () => {
+    const s = member({ checks: [NO_CHECKS], mergeable: [text('CONFLICTING')] });
+    const r = await go(s);
+    expect(r.code).toBe(SHIP_EXIT.none);
+    expect(s.merges()).toEqual([]);
+    expect(r.lines.at(-1)).toBe('次: merge していない。PR が main とぶつかっていて、CI が動かない（もう 1 度見張っても付かない）。origin/main を取り込み（merge か rebase）、ぶつかりを直して roster push で push し、見直しを頼んでから roster ship を打ち直す');
+  });
+
+  test('ぶつかりを読めない（gh が落ちた・UNKNOWN）時は、今までどおりの 30 の手', async () => {
+    for (const answer of [text('UNKNOWN'), { status: 1, stdout: '', stderr: 'gh: HTTP 502: Bad Gateway' }]) {
+      const r = await go(member({ checks: [NO_CHECKS], mergeable: [answer] }));
+      expect(r.lines.at(-1)).toBe(`次: merge していない。repo に PR で動く workflow が在るはずなら、roster ship ${PR} をもう 1 度`);
+    }
+  });
+
+  test('merge が GitHub の 5xx・GraphQL の誤りで落ちて merge していない 1 なら、次の手に roster watch github を出す（t-9kat。glossary #24・roster #451）', async () => {
+    const errors = [
+      'gh: HTTP 504: 504 Gateway Timeout (https://api.github.com/graphql)',
+      'GraphQL: Something went wrong while executing your query. Please include `C0DE:1234` when reporting this issue.',
+    ];
+    for (const stderr of errors) {
+      const s = member({ merge: [{ status: 1, stdout: '', stderr }], state: [text('OPEN')] });
+      const r = await go(s);
+      expect(r.code).toBe(SHIP_EXIT.error);
+      expect(r.lines.at(-1)).toBe(`次: merge していない。GitHub が一時に応えない（5xx・GraphQL の誤り）。roster watch github を裏で起こして戻りを待ち、0 で終わったら roster ship ${PR} を打ち直す（戻った後も同じ誤りで落ちるなら、続けて打ち直さず roster ask tpm）`);
+    }
+  });
+
+  test('merge の直前の確かめが 2 度とも 5xx で読めない 1 でも、roster watch github を出す', async () => {
+    const down: ExecResult = { status: 1, stdout: '', stderr: 'gh: HTTP 502: Bad Gateway' };
+    const s = member({ judge: [ok({ state: 'OPEN', headRefOid: H1, isDraft: false }), down] });
+    const r = await go(s);
+    expect(r.code).toBe(SHIP_EXIT.error);
+    expect(s.merges()).toEqual([]);
+    expect(r.lines.at(-1)).toMatch(/^次: merge していない。GitHub が一時に応えない.*roster watch github/);
+  });
+
+  test('GitHub の誤りでない断り（ぶつかり・決まり）の 1 は、今までどおりの手', async () => {
+    const s = member({ merge: [{ status: 1, stdout: '', stderr: 'GraphQL: Pull request is not mergeable (mergePullRequest)' }], state: [text('OPEN')] });
+    const r = await go(s);
+    expect(r.code).toBe(SHIP_EXIT.error);
+    expect(r.lines.at(-1)).toBe('次: merge していない。上の訳を直してから打ち直す');
+  });
+
+  test('始める前の確かめが GitHub の誤りで読めない時は、断りの字に roster watch github の手を足す（ほかの断りには足さない）', async () => {
+    const s = member({ judge: [{ status: 1, stdout: '', stderr: 'GraphQL: Something went wrong while executing your query.' }] });
+    const e = await go(s).catch((x: unknown) => x);
+    expect(e).toBeInstanceOf(TpmError);
+    const lines = (e as TpmError).message.split('\n');
+    expect(lines[0]).toMatch(/^PR を gh で読めません。merge していません: GraphQL: Something went wrong/);
+    expect(lines[1]).toMatch(/^次: merge していない。GitHub が一時に応えない.*roster watch github/);
+    expect(s.watched()).toBe(0);
+    await expect(go(member({}, { verdict: undefined }))).rejects.toThrow(/^レビュー #1 の判定がまだです[^\n]*$/);
   });
 
   test('判定が無い・判定待ち・head が違う時は、CI を待たずに断る（TpmError・1）', async () => {

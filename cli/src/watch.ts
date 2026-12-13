@@ -48,6 +48,14 @@ export interface Named {
 const INVALID = /Could not resolve to a|no pull requests found|HTTP 404|HTTP 401|HTTP 403|gh auth login/i;
 /** 上限に当たった時の字。GitHub は上限でも 403 を返すが、待てば変わるので「応えない」に数える（INVALID より先に見る）。 */
 const LIMITED = /rate limit|secondary rate|abuse detection|HTTP 429/i;
+/**
+ * GitHub が一時に応えない時の字（gh の stderr）: 5xx・GraphQL の「Something went wrong」（書く口の障害。glossary #24）・繋がらない・上限。
+ * 断り（ぶつかり・決まり・認証）は入れない。roster ship が、merge していない 1 の次の手を roster watch github にするのに見る（t-9kat）。
+ */
+const DOWN = /HTTP 5\d\d|\b5\d\d (?:Bad Gateway|Gateway Time-?out|Service Unavailable|Internal Server Error)\b|Something went wrong|error connecting to|connection reset|i\/o timeout|TLS handshake timeout|unexpected EOF/i;
+
+/** 字が、GitHub が一時に応えない誤りか（DOWN か上限）。 */
+export const githubDown = (text: string): boolean => DOWN.test(text) || LIMITED.test(text);
 
 const lastLine = (text: string): string => text.trim().split('\n').at(-1)?.trim() ?? '';
 

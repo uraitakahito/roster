@@ -6,7 +6,7 @@
 import type { Context } from '../context.ts';
 import { envOf } from '../env.ts';
 import { TpmError } from '../skill-sets.ts';
-import { span } from '../watch.ts';
+import { githubDown, span } from '../watch.ts';
 import { mergedLines, prepareMerge, runMerge, type MergeMethod, type MergePlan } from './pr.ts';
 import { SPENT_LINE, WATCH_EXIT, WATCH_LOG, WATCH_MINUTES, watchMain, watchPr, type WatchOptions, type WatchRecord, type WatchResult } from './watch.ts';
 
@@ -83,8 +83,20 @@ function afterMerge(code: number): number {
   }
 }
 
-/** 終わった時の次の手（最後の 1 行）。spent は、見張りが runner の付かない取り消しを流し直しきった時（AI-79。手で流し直させない）。 */
-function nextStep(code: number, url: string, spent = false): string {
+/**
+ * 次の手を替える訳（t-9kat）。
+ * - spent: 見張りが runner の付かない取り消しを流し直しきった（10・11。AI-79。手で流し直させない）。
+ * - conflict: check が付かない（30）のは、PR が main とぶつかっている（mergeable が CONFLICTING）から。もう 1 度見張っても CI は動かない（roster #473）。
+ * - down: 断った（1）訳が、GitHub が一時に応えない誤り（5xx・GraphQL の「Something went wrong」など。glossary #24・roster #451）。
+ */
+type Cause = 'spent' | 'conflict' | 'down';
+
+/** GitHub が応えない時の次の手（1 で終わった時と、始める前の確かめで断った時）。 */
+const downStep = (url: string): string => `次: merge していない。GitHub が一時に応えない（5xx・GraphQL の誤り）。roster watch github を裏で起こして戻りを待ち、0 で終わったら roster ship ${url} を打ち直す（戻った後も同じ誤りで落ちるなら、続けて打ち直さず roster ask tpm）`;
+
+/** 終わった時の次の手（最後の 1 行）。 */
+function nextStep(code: number, url: string, cause?: Cause): string {
+  const spent = cause === 'spent';
   // 落ちた所は、subagent（agent type ship-reader。skill ship-read・Haiku・読むだけ）に読ませ、長い log をメンバーの会話に入れない。
   const read = (side: string) => `落ちた所は skill ship-read を ${side === 'main' ? `${url} main` : url} で呼んで読み、protocol.md の「たまに落ちる試験」のとおり、揺れなら 1 度だけ流し直す`;
   switch (code) {
@@ -96,9 +108,23 @@ function nextStep(code: number, url: string, spent = false): string {
     case SHIP_EXIT.unknown: return `次: merge したか分からない。gh pr view ${url} --json state で state を見て、MERGED なら roster watch main ${url}、OPEN なら roster ship ${url} を打ち直す`;
     case SHIP_EXIT.timeout: return `次: merge していない。roster ship ${url} をもう 1 度。2 度続けて過ぎたら roster ask tpm`;
     case SHIP_EXIT.mainTimeout: return `次: merge した。roster watch main ${url} を裏で起こして待つ`;
-    case SHIP_EXIT.none: return `次: merge していない。repo に PR で動く workflow が在るはずなら、roster ship ${url} をもう 1 度`;
-    default: return '次: merge していない。上の訳を直してから打ち直す';
+    case SHIP_EXIT.none: return cause === 'conflict' ? '次: merge していない。PR が main とぶつかっていて、CI が動かない（もう 1 度見張っても付かない）。origin/main を取り込み（merge か rebase）、ぶつかりを直して roster push で push し、見直しを頼んでから roster ship を打ち直す' : `次: merge していない。repo に PR で動く workflow が在るはずなら、roster ship ${url} をもう 1 度`;
+    default: return cause === 'down' ? downStep(url) : '次: merge していない。上の訳を直してから打ち直す';
   }
+}
+
+/** PR が main とぶつかっているか（mergeable が CONFLICTING）。読めなければ false（今までどおりの次の手）。 */
+function conflicting(ctx: Context, url: string): boolean {
+  const r = ctx.exec('gh', ['pr', 'view', url, '--json', 'mergeable', '-q', '.mergeable']);
+  return r.status === 0 && r.stdout.trim() === 'CONFLICTING';
+}
+
+/** 次の手を替える訳を、終了コードと行から決める（無ければ undefined）。 */
+function causeOf(ctx: Context, code: number, lines: string[], url: string): Cause | undefined {
+  if ((code === SHIP_EXIT.failed || code === SHIP_EXIT.mainFailed) && lines.some(line => line.startsWith(SPENT_LINE))) return 'spent';
+  if (code === SHIP_EXIT.none && conflicting(ctx, url)) return 'conflict';
+  if (code === SHIP_EXIT.error && lines.some(githubDown)) return 'down';
+  return undefined;
 }
 
 /** PR の state を読む（読めなければ、間を空けて STATE_TRIES 回まで読み直す。読めなければ undefined）。MERGED が見えたらすぐ返す。 */
@@ -122,7 +148,15 @@ export async function ship(ctx: Context, url: string, options: ShipOptions = {})
   const total = options.timeout ?? WATCH_MINUTES.ship;
   if (!Number.isFinite(total) || total <= 0) throw new TpmError('--timeout は、0 より大きい分にしてください');
   const notMine = options.notMine === undefined ? {} : { notMine: options.notMine };
-  const first = prepareMerge(ctx, url, { ...notMine, ...(options.method === undefined ? {} : { method: options.method }) }, 'roster ship');
+  let first: MergePlan;
+  try {
+    first = prepareMerge(ctx, url, { ...notMine, ...(options.method === undefined ? {} : { method: options.method }) }, 'roster ship');
+  }
+  catch (e) {
+    // 始める前の確かめで、GitHub が応えずに読めなかった時だけ、次の手を足す（ほかの断りの字は変えない）。
+    if (e instanceof TpmError && githubDown(e.message)) throw new TpmError(`${e.message}\n${downStep(url)}`);
+    throw e;
+  }
   const start = ctx.now().getTime();
   const elapsed = (): number => (ctx.now().getTime() - start) / 60_000;
   // 長さを過ぎた・付いていない時の行の「もう 1 度」は、merge の前（PR の見張り）だけ roster ship を書く。merge の後（main）は roster watch main のまま。
@@ -149,8 +183,7 @@ export async function ship(ctx: Context, url: string, options: ShipOptions = {})
     catch {
       // 記録を書けなくても、終了コード（merge したか）は変えない。
     }
-    const spent = lines.some(line => line.startsWith(SPENT_LINE));
-    return { code, lines: [...lines, `（roster ship: ${span(seconds)}）`, nextStep(code, first.url, spent)] };
+    return { code, lines: [...lines, `（roster ship: ${span(seconds)}）`, nextStep(code, first.url, causeOf(ctx, code, lines, first.url))] };
   };
   const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
