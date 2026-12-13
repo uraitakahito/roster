@@ -15,7 +15,7 @@ roster time AI-36 --gap 30   # 長い空きとみなす長さ（分。既定は 
 - 集めるのは、その課題のメンバー・Staff Engineer メンバー・Tech Lead メンバーが起こした repo のメンバー（とその Staff Engineer メンバー）の、状態 `wait` の移りの記録（状態の folder の `waits.jsonl`）。TPM メンバーの状態は入れない。
 - **メンバーごと**: 状態の字の種類（作業中・PM 待ち・TPM 待ち・Lead 待ち・レビュー待ち）ごとの時間。Staff Engineer メンバーが次の頼みを待つ間は「次の頼み待ち」と分けて出す（課題のメンバーが判定を待つ「レビュー待ち」と混ぜない）。決まった字に当たらない状態（`メッセージキューが応えません`・`メッセージキューの写しが遅れています`）は、その字を名にして数える。状態は、次に替えるまで続いたとして数える。片付けの終わり（【end】）を送った後の状態は、次に作業中になるまで、どの種類にも数えない（メンバーが閉じられるのを待つ間。メンバーを交代した Key では、次のメンバーの名乗りから、また数える）。メンバーの最後の状態は、課題の最後の記録の時刻まで続いたとする（1 行目に、最後の記録が何かを出す）。メンバーの分を足すと、始めから終わりまでより長くなる。
 - **どれかのメンバーが作業中**: メンバーの作業中の間を、重なりを 1 度だけ数えて足した物。
-- **長い空き**: どのメンバーの記録（状態の移り・送ったメッセージ・送る前の検査や guard が止めた回）も、決めた長さより長く動かなかった間。空きごとに、その間のメンバーの状態を出す（片付けを終えたメンバーは出さない）。**空きは「roster の命令を打たなかった間」**なので、メンバーが roster を打たずに長く手を動かした間（大きい実装・長い試験）も空きに入る。状態が「作業中」のまま空いた間（機械の止まり・利用の上限など）は、状態だけでは見えないので、「うち、長い空きに重なる分」で見る。Product Manager の答えを待った間も、空きとして出る（状態が PM 待ち・TPM 待ち）。
+- **長い空き**: どのメンバーの記録（状態の移り・送ったメッセージ・送る前の検査や guard が止めた回）も、決めた長さより長く動かなかった間。空きごとに、その間のメンバーの状態を出す（片付けを終えたメンバーは出さない）。**空きは「roster の命令を打たなかった間」**なので、メンバーが roster を打たずに長く手を動かした間（大きい実装・長い試験）も空きに入る。状態が「作業中」のまま空いた間（host の止まり・利用の上限など）は、状態だけでは見えないので、「うち、長い空きに重なる分」で見る。Product Manager の答えを待った間も、空きとして出る（状態が PM 待ち・TPM 待ち）。
 - 測れない物: subagent の動き・CI の待ち・Claude Code の session の記録の時刻は読まない（roster の記録だけを読む）。メンバーを閉じた時刻も、状態の記録に無い。状態は、メンバーが `roster wait` などで替えた字なので、答えが来た後に `roster wait work` を打ち忘れると、動いていた間も待ちに数えられる。session の記録も見た集計より、空きと待ちを多めに見積もる。
 - 状態の移りを書くのは、`roster hello`（メンバーの名乗り）・`roster wait`・送る命令（【done】の後の待ちなど）・メッセージキューの止まり。メンバーの名乗りとメッセージキューの止まりは、この命令を入れた版から書くので、それより前の課題は、最初の `roster wait` から数え始まる（メンバーを交代した後のメンバーも、同じく最初の `roster wait work` から）。
 
@@ -132,9 +132,9 @@ roster push --no-checks "<訳>"    # push する commit に宣言が無い時だ
 | cmux.json の hook の id | `roster-banner` | `tpm-banner` |
 | 環境変数 | `ROSTER_KEY`・`ROSTER_STATE`・`ROSTER_MODEL` など | `TPM_KEY`・`TPM_STATE`・`TPM_MODEL` など |
 
-- **folder**: 古い名の folder が本物の folder（symlink でない）で在れば、`roster` は空の状態を作らずに止まり、移す 1 行（`mv ~/.local/state/tpm ~/.local/state/roster && ln -s roster ~/.local/state/tpm`。控えも同じ形）を出す。移した後、その機械で移す前に起きたメンバー（古い path を持つメンバーと、cmux が復元する居場所の命令）が居なくなったら、古い名の symlink は消してよい（`rm "${XDG_STATE_HOME:-$HOME/.local/state}/tpm" "${XDG_DATA_HOME:-$HOME/.local/share}/tpm"`）。両方が本物の folder なら（移す間に古い在り処へ書かれた）、割れていると言って止まる。
+- **folder**: 古い名の folder が本物の folder（symlink でない）で在れば、`roster` は空の状態を作らずに止まり、移す 1 行（`mv ~/.local/state/tpm ~/.local/state/roster && ln -s roster ~/.local/state/tpm`。控えも同じ形）を出す。移した後、その環境で移す前に起きたメンバー（古い path を持つメンバーと、cmux が復元する居場所の命令）が居なくなったら、古い名の symlink は消してよい（`rm "${XDG_STATE_HOME:-$HOME/.local/state}/tpm" "${XDG_DATA_HOME:-$HOME/.local/share}/tpm"`）。両方が本物の folder なら（移す間に古い在り処へ書かれた）、割れていると言って止まる。
 - **渡された状態の folder が無い時**: `$ROSTER_STATE`（か `--state`）の folder が無ければ、作らずに止まる（古い在り処の path のまま復元された居場所）。その居場所を閉じ、TPM メンバーが起こし直す。
-- **環境変数**: `roster` は新しい名だけを読む。古い名を読んでいた版から上げる前に、その機械で移す前に起きた居場所を閉じ、TPM メンバーを新しい `roster start` で起こし直す。メンバーの名を古い名（`TPM_KEY`・`TPM_STATE` など）だけで持つ居場所では、`roster` は止まり、閉じて起こし直すよう言う（その居場所を閉じた時の退場は、castlist に残らない）。利用者が書く古い名（`TPM_MODEL` など）と、古い `roster start` の 1 行の起こしの印（`TPM_LAUNCH` など）が残っていれば、TPM メンバーの `roster hello` が知らせる。`guard` を通す開発の印も `ROSTER_RAW=1` だけ。
+- **環境変数**: `roster` は新しい名だけを読む。古い名を読んでいた版から上げる前に、その環境で移す前に起きた居場所を閉じ、TPM メンバーを新しい `roster start` で起こし直す。メンバーの名を古い名（`TPM_KEY`・`TPM_STATE` など）だけで持つ居場所では、`roster` は止まり、閉じて起こし直すよう言う（その居場所を閉じた時の退場は、castlist に残らない）。利用者が書く古い名（`TPM_MODEL` など）と、古い `roster start` の 1 行の起こしの印（`TPM_LAUNCH` など）が残っていれば、TPM メンバーの `roster hello` が知らせる。`guard` を通す開発の印も `ROSTER_RAW=1` だけ。
 - **hook の id**: 古い id でも、`roster` は命令で hook を見つけるので動く。`roster banner check` が替える 1 行を出す。
 
 ## Node の version を上げる
@@ -186,7 +186,7 @@ roster review list --key AI-12
 
 監査は、Product Manager が呼んだ時にだけ始まる（自動では始まらない。目安は週 1）。Auditor は TPM メンバーの回し方も見るので、メンバーを起こすのも、呼ぶのも、報告を読んで答えるのも、Product Manager が `Audit` の居場所でじかにする。決まりは監査の規程（`skill-sets/core/.claude/skills/_shared/audit-charter.md`）。
 
-### Auditor を起こす（初めと、roster を動かす機械を起こし直した後）
+### Auditor を起こす（初めと、host を起こし直した後）
 
 cmux の中の shell で、TPM メンバーを起こした folder に移って打つ。
 
@@ -223,7 +223,7 @@ cd <TPM メンバーを起こした folder>
 - Auditor は Product Manager が閉じる（cmux で居場所を閉じる）。TPM メンバーは閉じられない。閉じても、監査のページ・台帳・監査線の記録（状態の folder の `audits.jsonl`）は残る。
 - 閉じた・消えた後は、上の `roster audit start` で起こし直す。
 
-## 新しい機械の準備（roster setup）
+## 新しい環境の準備（roster setup）
 
 新しい環境で初めて roster を動かす時に、Product Manager が 1 度打つ命令。container system・DNS の domain `box`・castlist・NATS・artifact-shelf・pagetray・callboard のうち、無い物だけを順に作り、最後に callboard の入口で、container どうしが名でつながるかを確かめる（t-85wv）。
 
@@ -240,7 +240,7 @@ cd </your/workspace>                       # TPM メンバーを起こす projec
 - **作るだけ**: 止める・消す・作り直す・版を上げることはしない。在る物は飛ばす。前の名の container（`castlist`）も「在る」と読む。前の名 `pagetray` の container は、ページも持っていた 2.x の物なので、段 6 の「在る」と読まない（AI-59）。止まっている物は「止まっている（起こす）」と分けて出す（NATS・artifact-shelf・pagetray・callboard は、この project の状態の folder の `infra.jsonl` で、その container を名指した最後の起こす・止める手（読むだけの `logs`・`inspect` などは見ない）が止める手（`container stop`・`kill`）なら、止めた時刻とメンバーを注に添える。DevOps Engineer メンバーが手入れで止めたかもしれないため。記録の無い止まり・後で起こした物には注を付けない。読むのはこの project の記録だけなので、ほかの project のメンバーが止めた物には注が付かない。t-5x4n。[y/N] の既定は N）。版が版の file と違う物は、行に「版が違う」と出し、一覧の後に「版を上げる手順」を上げる順に出す（打つ人・公開の docs の頁・写し・pull・作り直す 1 行・名が引けるまでの待ち・確かめ・戻し方。作り直す 1 行の `-e` は今の container から写す。castlist 3.0.0 を越える時は、読む側（callboard・hexascope）を先に上げることと、戻せない移行 0004 も添える。t-q6sq）。この命令は上げない（上げるのは DevOps Engineer メンバー。castlist は `roster castlist upgrade` で、その命令が断る時だけ Product Manager の手。手順は、castlist の docs の「[版を上げる](https://uraitakahito.github.io/castlist/run.html)」と、この頁のそれぞれの節）。
 - **image** は、版の file（`.castlist-version` など）の版と digest を並べた参照（`<image>:<tag>@sha256:…`）で起こす。digest が合わなければ、取りに行って落ちる。
 - **打てる所**: Product Manager の terminal だけ。Claude Code の中（`CLAUDECODE`）・メンバー（`ROSTER_KEY`・`ROSTER_ROLE`）・標準入力が端末でない時は、命令が断る。guard も、どのメンバーからも止める（`--check` だけの時は通す。[メンバーのあいだの決まり](/protocol/#guard)）。project でない folder で打つと、何も作らずに断る（記録の在り処と castlist の port が、打った folder で決まるため）。
-- **手続きの外の道**: NATS・artifact-shelf・pagetray・callboard と、段 8 の環境（hexascope・authzdesk・four-keys など）は「TPM に相談」の環境で、ふだんは DevOps Engineer メンバーが `roster infra run` で打つ。新しい機械にはまだメンバーが居ないので、この命令が、無い物を作る（止まっている物を起こす。段 8 は起こすだけ）時だけ直に打つ。打った 1 行は、状態の folder の `infra.jsonl` に、`via: "setup"` を付けて残す（DevOps Engineer メンバーが後で読める）。castlist は Product Manager の物なので残さない。
+- **手続きの外の道**: NATS・artifact-shelf・pagetray・callboard と、段 8 の環境（hexascope・authzdesk・four-keys など）は「TPM に相談」の環境で、ふだんは DevOps Engineer メンバーが `roster infra run` で打つ。新しく roster を動かす環境には、まだメンバーが居ないので、この命令が、無い物を作る（止まっている物を起こす。段 8 は起こすだけ）時だけ直に打つ。打った 1 行は、状態の folder の `infra.jsonl` に、`via: "setup"` を付けて残す（DevOps Engineer メンバーが後で読める）。castlist は Product Manager の物なので残さない。
 - **途中で落ちた時**: 落ちた 1 行と出力の終わりを出し、後の手を打たずに 1 で終わる。直してから、もう 1 度打つ（済んだ手は在るので飛ばす）。
 - **worktree**: NATS は roster の `nats/` を mount するので、roster の worktree から打つと、NATS を作る段で断る（worktree を消すと設定を失うため）。本体の checkout の `cli/bin/roster` で打つ。
 - **NATS の確かめ**: roster が使う URL（`$ROSTER_NATS_URL`。既定 `nats://127.0.0.1:4222`）に繋ぎ、JetStream の API（`$JS.API.INFO`）に 1 度聞いて、答えれば「通った」（t-53kq）。roster はメッセージを JetStream の箱に預けるので、繋がるだけでは「使える」と言えない。読むだけで、箱（stream）も取り口（consumer）も作らない。1 回の問いは 2 秒で打ち切り、ほかの確かめと同じく 1 秒おきに 10 回まで聞き直す。行は `通った: NATS の JetStream（nats://127.0.0.1:4222・答えた）`（URL に利用者名とパスワードがあれば、行からは消す）、通らない時は訳（`つながらない`・`JetStream が答えない（…）`）を出し、[メッセージキュー（NATS）](#メッセージキューnats)の log を見る案内を添える。
@@ -279,14 +279,14 @@ cd </your/workspace>
 
 ## セッションの台帳（castlist）
 
-メンバーと Product Manager のセッションを残す、roster を動かす機械の中だけのサーバー（別の repo の [castlist](https://uraitakahito.github.io/castlist/)。`roster` が何を送るかは [メンバーのあいだの決まり](/protocol/#セッションの台帳castlist)、つなぐ設定は [設定](/configuration/#セッションの台帳castlist任意)）。**起こす・止める・data の volume を消すのは Product Manager だけ**で、命令は Product Manager が自分の terminal で直に打つ（手順は castlist の docs の「[動かす](https://uraitakahito.github.io/castlist/run.html)」）。版を上げるのは DevOps Engineer メンバーで、`roster castlist upgrade` だけで打つ（下の「[castlist の版を上げる](#castlist-の版を上げる)」）。
+メンバーと Product Manager のセッションを残す、roster と同じ host の中だけのサーバー（別の repo の [castlist](https://uraitakahito.github.io/castlist/)。`roster` が何を送るかは [メンバーのあいだの決まり](/protocol/#セッションの台帳castlist)、つなぐ設定は [設定](/configuration/#セッションの台帳castlist任意)）。**起こす・止める・data の volume を消すのは Product Manager だけ**で、命令は Product Manager が自分の terminal で直に打つ（手順は castlist の docs の「[動かす](https://uraitakahito.github.io/castlist/run.html)」）。版を上げるのは DevOps Engineer メンバーで、`roster castlist upgrade` だけで打つ（下の「[castlist の版を上げる](#castlist-の版を上げる)」）。
 
 - castlist を設定した project で castlist が止まっていると、`roster start`・`roster assign`・`roster audit start`・`roster hello` は起こさず・名乗らずに止まり、打つ 1 行を出す。1 行は、project の folder へ移って `roster setup` を打つ形（`cd <project> && <roster>/cli/bin/roster setup`）で、container の命令は出さない。PC の起こし直しの後は castlist のほかも止まっているので、`roster setup` が一覧を見せて `[y/N]` を聞き、y で止まっている物をまとめて起こす（無ければ作る。前の名 `castlist` の container も起こす。[止まった時](#止まった時pc-の再起動の後など)。t-8xwt）。castlist が無い時に `roster setup` が作る 1 行は `container run -d --name castlist.box -p 127.0.0.1:<port>:8080 -v castlist-data-v1:/data -m 200M -c 1 ghcr.io/uraitakahito/castlist:<版>`（`<port>` は設定の URL の port、`<版>` は、この repo の `.castlist-version` の版と digest を並べた参照（`v2.2.2@sha256:…`）。digest で名指すので、digest の確かめが起こす手そのものになる。起こし方の在り処は `cli/src/castlist.ts` の `castlistRunArgs` 1 つで、`roster castlist upgrade` も同じ物を使う。設定に `castlist-frame` を書いていれば、image の前に `-e CASTLIST_FRAME_…=<値>` が並ぶ。[設定](/configuration/#castlist-の-frame-に足す設定castlist-frame任意)）。
 - メンバーの居場所では、guard が castlist に送る物のある shell の命令（Bash・Monitor）を止め、メンバーが TPM メンバーに 1 行を渡す。TPM メンバーは `roster wait pm "castlist を起こす" --hand` で Product Manager に頼む。
-- roster を動かす機械を起こし直すと止まったままになる。project の folder で `roster setup` を打つ（container system から順に、止まっている物をまとめて起こす）。castlist だけを起こす 1 行は出さない。一覧に「止めた」の注の付いた物（手入れの途中かもしれない）があれば、y の前に TPM メンバーに聞く（y は注の物も起こす。t-8xwt）。
+- host を起こし直すと止まったままになる。project の folder で `roster setup` を打つ（container system から順に、止まっている物をまとめて起こす）。castlist だけを起こす 1 行は出さない。一覧に「止めた」の注の付いた物（手入れの途中かもしれない）があれば、y の前に TPM メンバーに聞く（y は注の物も起こす。t-8xwt）。
 - 止めている間の session の始まりと終わりは、castlist に残らない（hook は送らずに終わる）。起きた後の初めの Bash・Monitor の命令で、guard が登録する。
 - 監査では、Auditor が `roster castlist find`・`roster castlist show`・`roster castlist lineage`・`roster castlist events`・`roster castlist settings` でセッションを引く（読むだけ。[メンバーのあいだの決まり](/protocol/#監査の検索を読む)）。止まっている間は `castlist に聞けない` の 1 行で止まり、`roster incident timeline` はセッションの欄に「castlist に聞けない」と書いてページを置く。
-- 答えを手で確かめ直す時だけ、castlist を動かす機械の terminal で、同じ GET を `curl` で打つ（例 `curl -s -H 'Accept-Language: ja' 'http://127.0.0.1:8802/api/sessions?label=tpm.key%3At-23zs'`。引数の名は castlist の API の名（`activeFrom`・`maxResults` など。`roster castlist` の旗の名とは違う）で、時刻は UTC（`Z`）で書く。引数は castlist の docs の [API](https://uraitakahito.github.io/castlist/api.html) の「監査の検索」）。ふだんは `roster castlist …` を使う（名を id にし、行ごとにセッションの盤（相関図）の URL を添える）。書く要求（POST・PUT）は手で送らない。`-H 'Accept-Language: ja'` は、誤りの文を日本語で受けるため（castlist 2.2.0 から、言語を付けない頼みには英語で返る）。
+- 答えを手で確かめ直す時だけ、castlist を動かす環境の terminal で、同じ GET を `curl` で打つ（例 `curl -s -H 'Accept-Language: ja' 'http://127.0.0.1:8802/api/sessions?label=tpm.key%3At-23zs'`。引数の名は castlist の API の名（`activeFrom`・`maxResults` など。`roster castlist` の旗の名とは違う）で、時刻は UTC（`Z`）で書く。引数は castlist の docs の [API](https://uraitakahito.github.io/castlist/api.html) の「監査の検索」）。ふだんは `roster castlist …` を使う（名を id にし、行ごとにセッションの盤（相関図）の URL を添える）。書く要求（POST・PUT）は手で送らない。`-H 'Accept-Language: ja'` は、誤りの文を日本語で受けるため（castlist 2.2.0 から、言語を付けない頼みには英語で返る）。
 - **トークンの使用量**（castlist 2.1.0 から）: roster が、メンバーが閉じる時・メンバーを閉じる命令・TPM メンバーの 1 時間に 1 度の片付けで、Claude Code の session の記録から数だけを読んで castlist に送る（[メンバーのあいだの決まり](/protocol/#トークンの使用量)）。人の手は要らない。見るのは callboard の使用量の画面（`http://127.0.0.1:8803/usage/`）。
   - 抜けていないかを見る: `roster castlist usage-check`（窓の既定は 31 日前〜1 時間前。読むだけ）。「合わないセッション」が出たら、`roster castlist usage`（まだ送っていないセッションをみな送る。上限なし）の後に、もう 1 度。それでも合わなければ `roster report incident` で台帳に挙げる。
   - castlist が止まっていた間・古い版の間の分は、起きた後の片付けで送られる。ただし session の記録は Claude Code が 30 日で消すので、その前に送られていない分は戻らない。
@@ -305,7 +305,7 @@ cd </your/workspace>
 
 命令は数分かかる（pull は 10 分まで）。**Bash の道具の `run_in_background` で起こし、終わった知らせの終了コードで結果を見る**（前で打つと、道具の時間切れの 2 分で殺されうる）。殺された時は、入れ替えの前なら何も変えずに 1、新しい版を起こす前なら前の版で作り直して 10、起こした後なら移行が無ければ前の版で作り直して 10・移行があれば戻せない印を書いて 11、確かめが通った後（名を待つ間）なら上げた版を残して 12 で終える。受けるのは、同期で待つ container の命令（pull は 10 分まで、ほかは 2 分まで）が返った後で、`SIGKILL` は受けられない。
 
-印と lock は、打った project の状態の folder に置く。castlist は機械に 1 つなので、castlist を使う project が機械に 2 つ以上になったら、印と lock を project の外へ移す（今は roster の 1 つだけ）。
+印と lock は、打った project の状態の folder に置く。castlist は roster を動かす環境に 1 つなので、castlist を使う project が同じ環境に 2 つ以上になったら、印と lock を project の外へ移す（今は roster の 1 つだけ）。
 
 1. `roster castlist upgrade --dry-run`: 今の container（`castlist.box`）を読み、image を pull し、`/api/backup` の写し（`$HOME/castlist-backups/castlist-backup-<時刻>.db`。Product Manager が手で写しを取る時と同じ置き場で、folder が無ければ 700 で作る。中身はメンバーの作業の記録なので、file は作る時から本人だけが読める 600）を取り、写しで新しい版を試す（container `upgrade-try.box`・空いた口。終われば消す）。本物には触らない。移行が無ければ 0、あれば 20 で、増えた移行の番号（`0010` など）と承認の 1 行を出す。
 2. 移行がある時: 当てた後は前の版へ戻せない（戻すのは写しから）。DevOps Engineer メンバーが TPM メンバーに返し、TPM メンバーが確認のページで Product Manager に聞く。通ったら TPM メンバーが `roster infra approve castlist-migrate --minutes 60 --note "v<版> <番号>…"` を打つ（版と、増えた番号をみな、空白で区切って書く。命令が note を語に割って照らし、違えば 20 で止まる）。
@@ -325,7 +325,7 @@ cd </your/workspace>
 
 ## ページの置き場（artifact-shelf）
 
-依頼書と成果のページを置く、roster を動かす機械の中だけの置き場。メンバーが `roster page put` で置いたページと `roster file put` で上げた file を DB に持ち、API で渡すサーバー（別の repo の [artifact-shelf](https://github.com/uraitakahito/artifact-shelf)。この repo とのつなぎは [開発](/development/#artifact-shelfページの置き場と-pagetrayメッセージの記録とのつなぎ)）を、Apple Container（`container` CLI）で動かす。`127.0.0.1` だけで待ち受け、LAN にもインターネットにも開かない。起こす・止める・直すのは DevOps Engineer メンバーで、命令は `roster infra run artifact-shelf -- <命令>` で打つ（artifact-shelf の repo の `.claude/roles/config.jsonc` が、環境 `artifact-shelf` を「TPM に相談」の手続きで宣言している）。
+依頼書と成果のページを置く、roster と同じ host の中だけの置き場。メンバーが `roster page put` で置いたページと `roster file put` で上げた file を DB に持ち、API で渡すサーバー（別の repo の [artifact-shelf](https://github.com/uraitakahito/artifact-shelf)。この repo とのつなぎは [開発](/development/#artifact-shelfページの置き場と-pagetrayメッセージの記録とのつなぎ)）を、Apple Container（`container` CLI）で動かす。`127.0.0.1` だけで待ち受け、LAN にもインターネットにも開かない。起こす・止める・直すのは DevOps Engineer メンバーで、命令は `roster infra run artifact-shelf -- <命令>` で打つ（artifact-shelf の repo の `.claude/roles/config.jsonc` が、環境 `artifact-shelf` を「TPM に相談」の手続きで宣言している）。
 
 AI-59（2026-12）までは、pagetray 2.x が同じ口（8801・8800）でページとメッセージの記録の両方を持っていた。切り替えで、ページと file は artifact-shelf に、メッセージの記録は pagetray 3.0.0（[メッセージの記録](#メッセージの記録pagetray)）に分けた。前の volume `pagetray-data-v1` は、切り替えの前の DB の控えとして残してある（読むだけ。付けて起こさない）。置いたページの URL（`http://127.0.0.1:8801/…`・`http://127.0.0.1:8800/…`）は、切り替えの前と同じ。
 
@@ -335,8 +335,8 @@ AI-59（2026-12）までは、pagetray 2.x が同じ口（8801・8800）でペ�
 | container | `artifact-shelf.box`（同じ network の callboard が、この名で届く。`127.0.0.1:8801` と `127.0.0.1:8800` → 中の 8080。メモリは Apple Container の下限の 200 MiB、CPU は 1） |
 | URL | `http://127.0.0.1:8801`（ページは `/<状態の folder の名>/<Key>/<種類>-<番号>.html`、ページが参照する file は `/<状態の folder の名>/<Key>/files/<語>-<番号>.<拡張子>`）。artifact-shelf は画面を持たない。ページの一覧の画面は callboard にある（[画面のサーバー](#画面のサーバーcallboard)）。`http://127.0.0.1:8801/` は 404 を返す。`http://127.0.0.1:8800/` は、前の置き場（Nginx。今は無い）の port。前に置いたページの URL と、ページの中の link を同じ path で開けるように、同じ container が待ち受ける |
 | CLI | `artifact-shelf`（置き場を端末から操作する命令。release に macOS arm64 用の binary が付く。入れ方と命令は artifact-shelf の docs の「[CLI](https://uraitakahito.github.io/artifact-shelf/cli.html)」）。メンバーは `roster page` を使い、`artifact-shelf` は人の手元と、`roster` を通さない場面で使う。メンバーの `artifact-shelf page delete`（前の名の `pagetray page delete` も）は guard が止める |
-| 控えの folder | `~/.local/share/roster/pages/`（`roster` が、置いた・読んだページと file を roster を動かす機械に写す所。container には mount しない） |
-| DB | 名前つきの volume `artifact-shelf-data-v1`（中の `/data/pages.db`）。roster を動かす機械の folder は mount しない |
+| 控えの folder | `~/.local/share/roster/pages/`（`roster` が、置いた・読んだページと file を roster を動かす環境に写す所。container には mount しない） |
+| DB | 名前つきの volume `artifact-shelf-data-v1`（中の `/data/pages.db`）。roster を動かす環境の folder は mount しない |
 
 **手順は、artifact-shelf の docs の「[動かす](https://uraitakahito.github.io/artifact-shelf/run.html)」にある**（起こす・確かめる・DB の写しを取る・写しから戻す・止める・版を上げる）。そこの命令のうち、container と volume に触る物は、頭に `roster infra run artifact-shelf --` を付けて打つ。下は、この repo の側の決まりだけを書く。
 
@@ -355,7 +355,7 @@ roster infra run artifact-shelf -- container run -d --name artifact-shelf.box \
 ```
 
 - `<版>` は `.artifact-shelf-version` の `@` の前（`v2.0.1` など）。pull した image の digest が `@` の後ろと同じかを見る（見方は artifact-shelf の docs の「[起こす](https://uraitakahito.github.io/artifact-shelf/run.html#起こす)」）。
-- 新しい機械では、[新しい機械の準備](#新しい機械の準備roster-setup)（`roster setup`）が同じ形で作る。上の `container run` の 1 行を替える時は、`cli/src/commands/setup.ts` の `serviceRuns` も替える（試験 `cli/test/setup.test.ts` が、この 1 行と同じかを当てる）。
+- 新しい環境では、[新しい環境の準備](#新しい環境の準備roster-setup)（`roster setup`）が同じ形で作る。上の `container run` の 1 行を替える時は、`cli/src/commands/setup.ts` の `serviceRuns` も替える（試験 `cli/test/setup.test.ts` が、この 1 行と同じかを当てる）。
 - `-p` には必ず `127.0.0.1:` を書く。`-p 8801:8080` と書くと LAN に開く。
 - container の名は `artifact-shelf.box`。Apple Container の DNS は、domain `box` の付いた名だけを答えるので、画面のサーバー（callboard）は、この名で置き場に届く。
 - `ARTIFACT_SHELF_CASTLIST_URL` は、置き場が送り手を castlist（[セッションの台帳](#セッションの台帳castlist)）に聞く先。`roster page put`・`roster file put` は、castlist の設定がある project では送り手（session の付随する id）を付けて置き、置き場が受けたその時に castlist に聞いて記録に残す（[メンバーのあいだの決まり](/protocol/#ページの置き場)）。container の中の `127.0.0.1` は container 自身なので、castlist の container `castlist.box` に名でつなぐ（Apple Container の DNS が domain `box` の名を答える）。
@@ -371,10 +371,10 @@ roster infra run artifact-shelf -- container run -d --name artifact-shelf.box \
 
 - callboard の画面を読むだけで見る手順は、callboard の docs の「[確かめる](https://uraitakahito.github.io/callboard/run.html)」にある。browser で一覧を見ることを、Product Manager に頼まない。どちらかが違ったら、違った所を【ask-tpm】で知らせる。
 
-### 止める・roster を動かす機械を起こし直した後
+### 止める・host を起こし直した後
 
 - 止めている間、メンバーはページを置けず（番号をサーバーが決めるため）、callboard のページの一覧は「artifact-shelf に聞けません」の 503 の画面になる（メンバーは、控えにあるページなら読める）。先に【ask-tpm】を送り、答えを待つ。止めるのは `roster infra run artifact-shelf -- container stop artifact-shelf.box`。DB は volume に残る。
-- roster を動かす機械を起こし直すと止まったままになる。Product Manager が `roster setup` を打てば、ほかの container と一緒に y 1 つで起こす（[止まった時](#止まった時pc-の再起動の後など)）。メンバーが 1 つだけ起こす時は、`container system start` の後に DevOps Engineer メンバーが `roster infra run artifact-shelf -- container start artifact-shelf.box` を打ち、「確かめる」をする。
+- host を起こし直すと止まったままになる。Product Manager が `roster setup` を打てば、ほかの container と一緒に y 1 つで起こす（[止まった時](#止まった時pc-の再起動の後など)）。メンバーが 1 つだけ起こす時は、`container system start` の後に DevOps Engineer メンバーが `roster infra run artifact-shelf -- container start artifact-shelf.box` を打ち、「確かめる」をする。
 - volume（`artifact-shelf-data-v1`）は消さない。消す命令（`container volume delete`・`rm`）と、付けて起こす命令（`-v artifact-shelf-data…`。写しから戻す時の書き込みも）は、artifact-shelf の repo の `.claude/roles/config.jsonc` が「TPM に相談」の手続きに入れてある。切り替えの前の volume `pagetray-data-v1` も消さない（この repo の `.claude/roles/config.jsonc` の `pagetray` の宣言が、`pagetray-data*` を止める）。
 - **DB の写し**は、版を上げる前と volume に触る前に取る。置き場は `~/artifact-shelf-backups/`（無ければ 700 で作る）で、file は作る時から 600（`mkdir -p -m 700 ~/artifact-shelf-backups && (umask 077 && curl -fsS -o ~/artifact-shelf-backups/artifact-shelf-$(date +%Y%m%d-%H%M).db http://127.0.0.1:8801/api/backup)`。CLI が入っていれば `(umask 077 && artifact-shelf backup -o ~/artifact-shelf-backups/artifact-shelf-$(date +%Y%m%d-%H%M).db)` でも同じ。2.0.1 までの CLI は umask のままの mode で作るので、umask 077 を付ける。手順は artifact-shelf の docs の「[DB の写しを取る](https://uraitakahito.github.io/artifact-shelf/run.html#db-の写しを取る)」）。本文は控えの folder にも残るが、置いたメンバーの役割と workspace の ID は DB にだけある。
 
@@ -408,11 +408,11 @@ pagetray の 0.8.x から 1.0.0 へは、API と移行の SQL がみな替わり
 
 ### ほかの project で使う
 
-置き場は roster を動かす機械に 1 つで、どの project のメンバーも同じ置き場を使う（callboard のページの一覧では project で絞れる）。ほかの project で TPM メンバーを起こすときも、その project の `.claude/roles/config.jsonc` に、artifact-shelf の repo と同じ `infra.artifact-shelf` の宣言と、この repo と同じ `infra.pagetray` の宣言を写す（写さないと、その project のメンバーは止める命令を断りなく打てる。[設定](/configuration/#環境の手続き)）。設定の `folders` に artifact-shelf の folder を書けば、その宣言は写さなくても読む（[設定](/configuration/#直下の-folder-の設定)）。
+置き場は roster を動かす環境に 1 つで、どの project のメンバーも同じ置き場を使う（callboard のページの一覧では project で絞れる）。ほかの project で TPM メンバーを起こすときも、その project の `.claude/roles/config.jsonc` に、artifact-shelf の repo と同じ `infra.artifact-shelf` の宣言と、この repo と同じ `infra.pagetray` の宣言を写す（写さないと、その project のメンバーは止める命令を断りなく打てる。[設定](/configuration/#環境の手続き)）。設定の `folders` に artifact-shelf の folder を書けば、その宣言は写さなくても読む（[設定](/configuration/#直下の-folder-の設定)）。
 
 ## メッセージの記録（pagetray）
 
-メンバーが送ったメッセージの記録を持つ、roster を動かす機械の中だけのサーバー（別の repo の [pagetray](https://github.com/uraitakahito/pagetray)。3.0.0 から、メッセージの記録だけを持つ。AI-59）。`roster` は、メッセージを送るたびに、送った記録を `PutMessage` で置く（[メンバーのあいだの決まり](/protocol/#ページの置き場)の「送った記録の写し」）。メッセージの記録の画面と課題の一覧は callboard にある（[画面のサーバー](#画面のサーバーcallboard)）。`127.0.0.1` だけで待ち受ける。起こす・止める・直すのは DevOps Engineer メンバーで、命令は `roster infra run pagetray -- <命令>` で打つ（この repo と pagetray の repo の `.claude/roles/config.jsonc` が、環境 `pagetray` を「TPM に相談」の手続きで宣言している）。
+メンバーが送ったメッセージの記録を持つ、roster と同じ host の中だけのサーバー（別の repo の [pagetray](https://github.com/uraitakahito/pagetray)。3.0.0 から、メッセージの記録だけを持つ。AI-59）。`roster` は、メッセージを送るたびに、送った記録を `PutMessage` で置く（[メンバーのあいだの決まり](/protocol/#ページの置き場)の「送った記録の写し」）。メッセージの記録の画面と課題の一覧は callboard にある（[画面のサーバー](#画面のサーバーcallboard)）。`127.0.0.1` だけで待ち受ける。起こす・止める・直すのは DevOps Engineer メンバーで、命令は `roster infra run pagetray -- <命令>` で打つ（この repo と pagetray の repo の `.claude/roles/config.jsonc` が、環境 `pagetray` を「TPM に相談」の手続きで宣言している）。
 
 | 物 | 値 |
 |---|---|
@@ -437,14 +437,14 @@ roster infra run pagetray -- container run -d --name pagetray.box \
 ```
 
 - `<版>` は `.pagetray-version` の `@` の前（`v4.0.1` など）。pull した image の digest が `@` の後ろと同じかを見る。
-- 新しい機械では、`roster setup` が同じ形で作る。上の 1 行を替える時は、`cli/src/commands/setup.ts` の `serviceRuns` も替える（試験 `cli/test/setup.test.ts` が当てる）。
+- 新しい環境では、`roster setup` が同じ形で作る。上の 1 行を替える時は、`cli/src/commands/setup.ts` の `serviceRuns` も替える（試験 `cli/test/setup.test.ts` が当てる）。
 - `PAGETRAY_CASTLIST_URL` は、送り手を castlist に聞く先（ページの置き場の `ARTIFACT_SHELF_CASTLIST_URL` と同じ形）。
 - 起こしたら、pagetray の docs の「[確かめる](https://uraitakahito.github.io/pagetray/run.html#確かめる)」をし、callboard のメッセージの記録（`http://127.0.0.1:8803/messages`）が 200 で開くことを見る。
 
 ### 止まっている時・写し・版を上げる
 
 - 止まっている間も、メンバーはメッセージを送れる（送る命令は、記録を写せなくても止まらない）。写せなかった事は、状態の folder の `message-records.jsonl` に 1 行残る（写し直しはしないので、止まっていた間の記録は pagetray に抜ける）。callboard のメッセージの記録と課題の一覧は「pagetray に聞けません」の 503 の画面になる。止めるのは `roster infra run pagetray -- container stop pagetray.box`。
-- roster を動かす機械を起こし直すと止まったままになる。Product Manager が `roster setup` を打てば、ほかの container と一緒に y 1 つで起こす（[止まった時](#止まった時pc-の再起動の後など)）。メンバーが 1 つだけ起こす時は、DevOps Engineer メンバーが `roster infra run pagetray -- container start pagetray.box` を打つ。
+- host を起こし直すと止まったままになる。Product Manager が `roster setup` を打てば、ほかの container と一緒に y 1 つで起こす（[止まった時](#止まった時pc-の再起動の後など)）。メンバーが 1 つだけ起こす時は、DevOps Engineer メンバーが `roster infra run pagetray -- container start pagetray.box` を打つ。
 - volume（`pagetray-data-v2`）は消さない。**DB の写し**は、版を上げる前と volume に触る前に取る。置き場は `~/pagetray-backups/`（無ければ 700 で作る）で、file は作る時から 600（`mkdir -p -m 700 ~/pagetray-backups && (umask 077 && curl -fsS -o ~/pagetray-backups/pagetray-$(date +%Y%m%d-%H%M).db http://127.0.0.1:8806/api/backup)`。手順は pagetray の docs の「[DB の写しを取る](https://uraitakahito.github.io/pagetray/run.html#db-の写しを取る)」）。
 - 版を上げるのは、この repo の `.pagetray-version` が上がった時。pagetray の docs の「[版を上げる](https://uraitakahito.github.io/pagetray/run.html#版を上げる)」のとおりにする（止める時は、先に【ask-tpm】）。
 
@@ -465,16 +465,16 @@ castlist（セッションの台帳）と artifact-shelf（ページの置き場
 | image | `ghcr.io/uraitakahito/callboard:<版>`。版と digest は、この repo の `.callboard-version`（`v<版>@<digest>`） |
 | container | `callboard`（`127.0.0.1:8803` → 中の 8080。メモリは Apple Container の下限の 200 MiB、CPU は 1） |
 | URL | `http://127.0.0.1:8803/`（入口。castlist・artifact-shelf・pagetray が生きているかと、画面への link）。どの画面の頭の帯にも、callboard の外の画面（hexascope `http://127.0.0.1:8804/`・authzdesk `http://127.0.0.1:8805/`）を新しい tab で開く link がある（1.8.0 から。URL の頭は callboard の設定 `CALLBOARD_HEXASCOPE_LINK_URL`（1.9.0 までは `CALLBOARD_USAGESCOPE_LINK_URL`）・`CALLBOARD_AUTHZDESK_LINK_URL` で、既定のままでよい）。castlist の画面は、みな callboard にある（0.2.0 から。移した 4 つのうちタイムラインは 4.0.0 で消した）: 相関図（`/graph/network`。図の下にセッションの表 `#sessions`、`?session=<id>` でセッションの盤。5.1.0 で表の id を `#actors` から、引数を `actor` から替え、前の引数は `session` へ 308 で送る。前のセッションの一覧 `/actors/` とプロフィール `/actors/<id>` は 5.0.0 で消し、表と盤へ 308 で送る。4.0.0 からセッションごとの帯も。タイムライン `/graph/timeline` は 4.0.0 で消し、前の道は相関図へ送る）。pagetray（2.x まではページも持っていた。今のページは artifact-shelf、メッセージの記録は pagetray）の画面も callboard にある: メッセージの記録（`/messages`。0.3.0 から。新しい記録は、押さずに入る）・課題の一覧と課題の筋（`/messages/tasks`・`/messages/tasks/<Key>`。1.5.0 から。メッセージの記録を課題ごとにまとめ、頼みから返事までの往復を棒で見る）・ページの一覧（`/pages/`。0.4.0 から。Key の画面で file を上げられる）。使用量（`/usage/`。0.5.0 から。セッションごとのトークンの数と額の表と図。1.6.0 から、額の棒の幅（10 分・1 時間・1 日）を選べ、棒の下に、区切りごと × 役割の升が付く。10 分の額が正確に出るのは、roster の PR #302 から後の記録。castlist 2.1.0 が要る。相関図のセッションの表に額の列、盤に節「使用量」も）。移した画面（今は 5 つ）は、みな callboard にあり、pagetray は 2.0.0 から画面を持たない（前の画面の URL `http://127.0.0.1:8801/`・`/messages` などは 404。artifact-shelf も画面を持たない）。ページの本文と file の中身は、artifact-shelf（8801）が持ち、browser が artifact-shelf から直に読む（置いたページの URL は、前のまま `http://127.0.0.1:8801/…`。browser が開く頭は `CALLBOARD_ARTIFACT_SHELF_LINK_URL` で、既定のまま 8801。callboard 3.0.0 で `CALLBOARD_PAGETRAY_LINK_URL` から名を替え、前の名が在ると起きない。AI-63） |
-| 聞く先 | castlist は `http://castlist.box:8080`（`CALLBOARD_CASTLIST_URL`）、ページと file は artifact-shelf の `http://artifact-shelf.box:8080`（`CALLBOARD_ARTIFACT_SHELF_URL`。callboard 1.12.0 から。2.0.0 から要る設定。AI-59）、メッセージの記録は pagetray の `http://pagetray.box:8080`（`CALLBOARD_PAGETRAY_URL`）。みな container の名でつなぐ（Apple Container の DNS は、domain `box` の付いた名だけを答える。container の中の `127.0.0.1` は container 自身なので、host の port には届かない）。`CALLBOARD_ARTIFACT_SHELF_URL` が無い・空・`CALLBOARD_PAGETRAY_URL` と同じ値（字の大小を問わない）なら、callboard 2.0.0 は起きない（1.12.0 までは、ページも pagetray に聞いた）。新着の知らせ（SSE。browser が聞く道は callboard の `/api/events`。3.0.0 で `/api/pagetray/events` から替えたので、起こし直した後は開いている画面を読み直す）は、分けた時は両方につなぎ、片方が応えないと両方の知らせが止まる（一覧を読み直せば出る）。four-keys（4 つの数。Four Keys の頁 `/four-keys/`）は `http://four-keys.box:8080`（`CALLBOARD_FOUR_KEYS_URL`。callboard 3.2.0 から。**任意**で、この機械では書く。書かなければ入口の four-keys の節が「設定がありません」になるだけ。t-9gxu） |
-| 返事の先を付け始めた時刻 | `CALLBOARD_EXCHANGES_SINCE=2026-11-28T08:21:46Z`（callboard 1.5.0 から。起こす時に、聞く先と一緒に渡す）。roster が、命令で引ける返事（依頼書・片付け・レビュー・確認への返事と、問いが 1 つの時の【notify】）に返事の先（`replyTo`）を付けるようになった時刻（#295・#297・#298 のうち最後の #298 を、この機械の本体の checkout に入れた時刻。その後も、頼みが記録に無い時・問いが 2 つ以上で名指さなかった時などは、返事の先が付かない）。課題の一覧（`/messages/tasks`）と課題の筋（`/messages/tasks/<Key>`）が、それより前に送った頼みを、返事が無くても返事待ちにしない。渡さなくても起きるが、前の頼みがみな返事待ちに見える。ほかの機械で動かす時は、その機械で roster を #298 より新しくした時刻にする |
+| 聞く先 | castlist は `http://castlist.box:8080`（`CALLBOARD_CASTLIST_URL`）、ページと file は artifact-shelf の `http://artifact-shelf.box:8080`（`CALLBOARD_ARTIFACT_SHELF_URL`。callboard 1.12.0 から。2.0.0 から要る設定。AI-59）、メッセージの記録は pagetray の `http://pagetray.box:8080`（`CALLBOARD_PAGETRAY_URL`）。みな container の名でつなぐ（Apple Container の DNS は、domain `box` の付いた名だけを答える。container の中の `127.0.0.1` は container 自身なので、host の port には届かない）。`CALLBOARD_ARTIFACT_SHELF_URL` が無い・空・`CALLBOARD_PAGETRAY_URL` と同じ値（字の大小を問わない）なら、callboard 2.0.0 は起きない（1.12.0 までは、ページも pagetray に聞いた）。新着の知らせ（SSE。browser が聞く道は callboard の `/api/events`。3.0.0 で `/api/pagetray/events` から替えたので、起こし直した後は開いている画面を読み直す）は、分けた時は両方につなぎ、片方が応えないと両方の知らせが止まる（一覧を読み直せば出る）。four-keys（4 つの数。Four Keys の頁 `/four-keys/`）は `http://four-keys.box:8080`（`CALLBOARD_FOUR_KEYS_URL`。callboard 3.2.0 から。**任意**で、この環境では書く。書かなければ入口の four-keys の節が「設定がありません」になるだけ。t-9gxu） |
+| 返事の先を付け始めた時刻 | `CALLBOARD_EXCHANGES_SINCE=2026-11-28T08:21:46Z`（callboard 1.5.0 から。起こす時に、聞く先と一緒に渡す）。roster が、命令で引ける返事（依頼書・片付け・レビュー・確認への返事と、問いが 1 つの時の【notify】）に返事の先（`replyTo`）を付けるようになった時刻（#295・#297・#298 のうち最後の #298 を、この環境の本体の checkout に入れた時刻。その後も、頼みが記録に無い時・問いが 2 つ以上で名指さなかった時などは、返事の先が付かない）。課題の一覧（`/messages/tasks`）と課題の筋（`/messages/tasks/<Key>`）が、それより前に送った頼みを、返事が無くても返事待ちにしない。渡さなくても起きるが、前の頼みがみな返事待ちに見える。ほかの環境で動かす時は、その環境で roster を #298 より新しくした時刻にする |
 | data | 無い。止めても、消しても、起こし直せば元のまま |
 
 **手順は、callboard の docs の「[動かす](https://uraitakahito.github.io/callboard/run.html)」にある**（設定・起こす・止める・版を上げる・確かめる）。そこの命令のうち、container に触る物は、頭に `roster infra run callboard --` を付けて打つ。下は、この repo の側の決まりだけを書く。
 
 - **起こす版**: `.callboard-version` の版。`<版>` は `@` の前。取った image の digest が `@` の後ろと同じかを見る（見方は、上の「ページの置き場」の「起こす」と同じ）。
 - **起こす順**: castlist・artifact-shelf・pagetray より先に起こしてもよい（聞けない間は、入口に「届きません」と訳を出す）。
-- **新しい機械では**: [新しい機械の準備](#新しい機械の準備roster-setup)（`roster setup`）が、callboard の docs の「起こす」の 1 行と同じ形で作る（`CALLBOARD_EXCHANGES_SINCE` は作った時刻。新しい機械には前の頼みが無いため。`CALLBOARD_FOUR_KEYS_URL` は渡さない。任意の設定で、新しい機械には four-keys がまだ無いため。four-keys を起こしたら、作り直して足す）。版を上げる時の 1 行は、`roster setup --check` が今の container の `-e` を写して出す（上の表の値でなく、その機械の値になる）。callboard の docs の 1 行が替わったら、`cli/src/commands/setup.ts` の `serviceRuns` も替える（callboard の docs は別の repo なので、試験では当てていない）。
-- **確かめる**: callboard の docs の「確かめる」を、1 から 6 まで流す（`/healthz` の版・`127.0.0.1:8803` だけに開いているか・入口・記録の行）。入口の画面で、castlist・artifact-shelf・pagetray・four-keys の 4 つが「つながっています」と出ること（four-keys の聞く先を書かずに起こした機械では、four-keys の節は「設定がありません」）（「届きません」の時は、上の「聞く先」）。メッセージの記録（`http://127.0.0.1:8803/messages`）と課題の一覧（`http://127.0.0.1:8803/messages/tasks`。1.5.0 から）とページの一覧（`http://127.0.0.1:8803/pages/`）と使用量（`http://127.0.0.1:8803/usage/`）が 200 で開くこと。castlist・artifact-shelf・pagetray の版が、callboard の `CHANGELOG.md` の「呼ぶ先の要る版」より古くないこと（1.8.0 は castlist 1.1.0 から（使用量は 2.1.0 から）・pagetray 1.3.0 から。呼ぶ先が断った訳の字を画面の言語で出すには、castlist 2.2.0・pagetray 2.1.0 から。pagetray が古いと、ページの一覧やメッセージの記録の画面が「pagetray に聞けません（404 が返りました）」になる。castlist が古いと、相関図が「相関図を表示できません: 503 castlist に聞けません（404 が返りました）」になり、相関図の表と盤の「時刻ずれ」の印と、状態の横の出来事の名が、誤りを出さずに消える。castlist が 2.1.0 より古いと、使用量の画面が「castlist に聞けません（404 が返りました）」になり、表の額の列と盤の節「使用量」が「—」と訳になる）。「届きません」の時は、`container logs callboard` の `呼ぶ先に聞けない` の行（どの呼ぶ先か・聞く先・訳）を読む。
+- **新しい環境では**: [新しい環境の準備](#新しい環境の準備roster-setup)（`roster setup`）が、callboard の docs の「起こす」の 1 行と同じ形で作る（`CALLBOARD_EXCHANGES_SINCE` は作った時刻。新しい環境には前の頼みが無いため。`CALLBOARD_FOUR_KEYS_URL` は渡さない。任意の設定で、新しい環境には four-keys がまだ無いため。four-keys を起こしたら、作り直して足す）。版を上げる時の 1 行は、`roster setup --check` が今の container の `-e` を写して出す（上の表の値でなく、その環境の値になる）。callboard の docs の 1 行が替わったら、`cli/src/commands/setup.ts` の `serviceRuns` も替える（callboard の docs は別の repo なので、試験では当てていない）。
+- **確かめる**: callboard の docs の「確かめる」を、1 から 6 まで流す（`/healthz` の版・`127.0.0.1:8803` だけに開いているか・入口・記録の行）。入口の画面で、castlist・artifact-shelf・pagetray・four-keys の 4 つが「つながっています」と出ること（four-keys の聞く先を書かずに起こした環境では、four-keys の節は「設定がありません」）（「届きません」の時は、上の「聞く先」）。メッセージの記録（`http://127.0.0.1:8803/messages`）と課題の一覧（`http://127.0.0.1:8803/messages/tasks`。1.5.0 から）とページの一覧（`http://127.0.0.1:8803/pages/`）と使用量（`http://127.0.0.1:8803/usage/`）が 200 で開くこと。castlist・artifact-shelf・pagetray の版が、callboard の `CHANGELOG.md` の「呼ぶ先の要る版」より古くないこと（1.8.0 は castlist 1.1.0 から（使用量は 2.1.0 から）・pagetray 1.3.0 から。呼ぶ先が断った訳の字を画面の言語で出すには、castlist 2.2.0・pagetray 2.1.0 から。pagetray が古いと、ページの一覧やメッセージの記録の画面が「pagetray に聞けません（404 が返りました）」になる。castlist が古いと、相関図が「相関図を表示できません: 503 castlist に聞けません（404 が返りました）」になり、相関図の表と盤の「時刻ずれ」の印と、状態の横の出来事の名が、誤りを出さずに消える。castlist が 2.1.0 より古いと、使用量の画面が「castlist に聞けません（404 が返りました）」になり、表の額の列と盤の節「使用量」が「—」と訳になる）。「届きません」の時は、`container logs callboard` の `呼ぶ先に聞けない` の行（どの呼ぶ先か・聞く先・訳）を読む。
 - **止まっている時**: 画面が開けないだけで、メンバーの仕事（ページを置く・メッセージを送る・セッションの登録）は止まらない。セッションの画面（相関図。セッションの表と盤も）は callboard だけにある（castlist は 2.0.0 から画面を持たない）ので、止まっている間は見られない。ページの一覧とメッセージの記録も callboard だけにある（artifact-shelf と pagetray は画面を持たない）ので、止まっている間は見られない。`roster castlist …`・`roster page list` の命令（読むだけ）と、置いたページの URL（8801）は、そのまま使える。
 - **版を上げる**: callboard の新しい版が出て、この repo の `.callboard-version` が上がった時（上げ方は [開発](/development/#callboard画面のサーバーとのつなぎ)の「callboard を上げる時」）。callboard の `CHANGELOG.md` の「呼ぶ先の要る版」を見て、castlist・artifact-shelf・pagetray がその版より古ければ、先にそちらを上げる（castlist を上げるのは Product Manager）。その後、container を消して、新しい版で起こし直す（data が無いので、写しは要らない）。
 - **戻す**: この repo の `.callboard-version` を前の版に戻す PR を先に入れてから、前の版の image で起こし直す（版の file が新しいままだと、次に起こし直す時に、また新しい版で起こしてしまう）。castlist・artifact-shelf・pagetray も戻す時は、それぞれの版の file の PR を戻して前の版で起こし直してから、callboard を戻す（新しい操作を呼ぶ callboard を、古い castlist・artifact-shelf・pagetray に向けている間は、その画面が 503 になる。短い間で、data は失わない）。
@@ -490,7 +490,7 @@ AI の使用量（トークンと額）を、見る人が選んだ項目で見�
 | URL | `http://127.0.0.1:8804/`（入口）。`/healthz` が生きているかを返す |
 | 聞く先 | castlist の frame の口（`http://castlist.box:8080/api/frames/…`。下の「データソース」の値に書く）。container の名でつなぐ（callboard の「聞く先」と同じ訳）。castlist は 5.1.0 から（frame の口 `/api/frames/usage` を 5.1.0 で足した）。`HEXASCOPE_CASTLIST_URL` は、hexascope 0.32.0 から読まない（書いてあっても起きるが、起きる時に「読まない」と 1 行出す。0.31.x までは必ず要った） |
 | agent type の解説 | `HEXASCOPE_AGENT_DOCS_URL=https://uraitakahito.github.io/roster/agents.json`（hexascope 0.15.0 から。この repo の docs の頁「[agent type](/agents/)」が出す JSON。読むのは画面（ブラウザ）で、container は読まない。書かなければ解説を出さないだけ） |
-| 用語集の link | hexascope の設定ではない（hexascope 0.32.0 から。`HEXASCOPE_CASTLIST_GLOSSARY_URL` は読まない）。castlist の設定 `CASTLIST_FRAME_GLOSSARY_URL=http://127.0.0.1:8808`（用語集の道具（OpenMetadata）の口）で、castlist が frame の列の `term` を `<URL>/glossary/<項>` で書き、画面の項目の ℹ と右の盤に link が出る。開くのは見る人のブラウザなので、container の名でなく host の口で書く。OpenMetadata が起きていない機械では書かない（書くと、開けない link が出る） |
+| 用語集の link | hexascope の設定ではない（hexascope 0.32.0 から。`HEXASCOPE_CASTLIST_GLOSSARY_URL` は読まない）。castlist の設定 `CASTLIST_FRAME_GLOSSARY_URL=http://127.0.0.1:8808`（用語集の道具（OpenMetadata）の口）で、castlist が frame の列の `term` を `<URL>/glossary/<項>` で書き、画面の項目の ℹ と右の盤に link が出る。開くのは見る人のブラウザなので、container の名でなく host の口で書く。OpenMetadata が起きていない環境では書かない（書くと、開けない link が出る） |
 | 値からの link | hexascope の設定ではない（hexascope 0.32.0 から。`HEXASCOPE_CASTLIST_LINKS` は読まない）。castlist の設定 `CASTLIST_FRAME_LINKS={"key":[{"url":"http://127.0.0.1:8803/messages/tasks/{key}","label":{"ja":"メッセージの記録","en":"Messages"}}]}` で、castlist が課題の列 `key`（使用量の表と仕事の表）に link の型を書き、選んだ点の右の盤の課題の値の下に「メッセージの記録 ↗」が出て、押すと callboard の課題の筋が新しい tab で開く（t-qppj）。課題の無い点（「（無し）」）には出ない。開くのは見る人のブラウザなので、callboard の host の口で書く。行き先（callboard の path）は hexascope に書かない（hexascope は行き先を知らない汎用の作り）。agent type の解説の結びも、castlist の `CASTLIST_FRAME_AGENT_DOCS_URL` に、上の `HEXASCOPE_AGENT_DOCS_URL` と同じ字を書く |
 | データソース | `HEXASCOPE_SOURCES`（hexascope 0.32.0 から必ず要る。書かなければ、訳を出して起きない。受け渡しの frame を返すデータソースを `名=http://<host>:<port>/<path>` で `,` で並べる）。8804 では `HEXASCOPE_SOURCES=castlist=http://castlist.box:8080/api/frames/usage,request-intervals=http://castlist.box:8080/api/frames/request-intervals,tool-use=http://castlist.box:8080/api/frames/tool-use` を書く（`castlist` は使用量・出来事・仕事の 3 つの表。castlist 5.1.0 から。`request-intervals` はリクエストの間隔と cache（AI-75）、`tool-use` はメンバーの道具の呼びとリクエストをセッションと 1 時間ごとに束ねた物（AI-60）。どちらも castlist 4.0.0 からの frame の口）。castlist の frame の口は `Host` が `127.0.0.1`・`localhost` でないリクエストを断るので、`HEXASCOPE_SOURCE_HOSTS=castlist=127.0.0.1,request-intervals=127.0.0.1,tool-use=127.0.0.1` も書く（つなぐ先は替わらない）。前の名で開いた画面の URL も通るように、`HEXASCOPE_SOURCE_ALIASES=castlist-cache=request-intervals` も書く（前の名 = 今の名）。画面の左の盤の頭に、データソースの切り替えが、書いた順に出る |
 | 既定のデータソース | `HEXASCOPE_DEFAULT_SOURCE`（hexascope 0.32.0 から。任意）。`source` の無い問いを回す先で、画面が初めに開く物。書かなければ `HEXASCOPE_SOURCES` に初めに書いた名（8804 では `castlist`）なので、8804 では書かない。`castlist` を初めに書いておけば、前の URL（`#source` の無い物・`#source=castlist`）はそのまま開く |
@@ -517,7 +517,7 @@ AI の使用量（トークンと額）を、見る人が選んだ項目で見�
   `-p` には必ず `127.0.0.1:` を書く（`-p 8804:8080` と書くと LAN に開く）。
 - **起こす順**: castlist より先に起こしてもよい（聞けない間は、画面に「（データソースの名）に届きません」と訳を出す）。
 - **確かめる**: hexascope の docs の「[確かめる](https://uraitakahito.github.io/hexascope/run.html#確かめる)」を、1 から 6 まで流す（`/healthz` の `version` が起こした版（`.hexascope-version` の `@` の前）で `web` が `built` か・`127.0.0.1:8804` だけに開いているか・入口の画面・記録の頭の行）。castlist の版が 5.1.0 より古くないことも見る。記録の頭の行は `hexascope <版> listen=… agent_docs=… sources=castlist(host=127.0.0.1),request-intervals(host=127.0.0.1),tool-use(host=127.0.0.1) default=castlist` の形（hexascope 0.32.0 から。`sources=` はデータソースの名と、送る `Host` を替えた印で、聞く先は出さない。`default=` は既定のデータソースの名。0.31.x までの `castlist=`・`castlist_glossary=`・`castlist_links=` の欄は無い）。その前に `HEXASCOPE_CASTLIST_… は読まない` の行が出たら、起こす行に前の設定が残っている（消して起こし直す）。`/api/sources` の `default` が `castlist` で、項が上の 3 つかも見る。
-- **止まっている時**: 使用量の画面が開けないだけで、メンバーの仕事と castlist は止まらない（hexascope は castlist を読むだけ）。止めるのは `roster infra run hexascope -- container stop hexascope`（「TPM に相談」の手続き）。roster を動かす機械を起こし直すと止まったままになる。Product Manager が `roster setup` を打てば、ほかの container と一緒に y 1 つで起こし、`/healthz` も確かめる（hexascope の repo の宣言の `start`・`healthz`。[段 8](#設定が宣言した-container段-8)）。メンバーが起こす時は、DevOps Engineer メンバーが `roster infra run hexascope -- container start hexascope` で起こし、「確かめる」をする。
+- **止まっている時**: 使用量の画面が開けないだけで、メンバーの仕事と castlist は止まらない（hexascope は castlist を読むだけ）。止めるのは `roster infra run hexascope -- container stop hexascope`（「TPM に相談」の手続き）。host を起こし直すと止まったままになる。Product Manager が `roster setup` を打てば、ほかの container と一緒に y 1 つで起こし、`/healthz` も確かめる（hexascope の repo の宣言の `start`・`healthz`。[段 8](#設定が宣言した-container段-8)）。メンバーが起こす時は、DevOps Engineer メンバーが `roster infra run hexascope -- container start hexascope` で起こし、「確かめる」をする。
 - **版を上げる**: hexascope の新しい版が出て、この repo の `.hexascope-version` が上がった時（上げ方は [開発](/development/#hexascope使用量を見る画面とのつなぎ)の「hexascope を上げる時」）。castlist がその版の要る版より古ければ、先にそちらを上げる（castlist を上げるのは Product Manager）。その後、hexascope の docs の「[版を上げる](https://uraitakahito.github.io/hexascope/run.html#版を上げる)」の手順で、container を消して、新しい版で起こし直す（data が無いので、写しも移行も要らない。手順の 4 の「release の digest」は、`.hexascope-version` の `@` の後ろで照らす。release の値と同じ）。
 - **戻す**: この repo の `.hexascope-version` を前の版に戻す PR を先に入れてから、前の版の image で起こし直す（版の file が新しいままだと、次に起こし直す時に、また新しい版で起こしてしまう）。0.4.0 以前（前の名 usagescope の版）へ戻す時は、前の名で起こす（hexascope の docs の「動かす」の「[戻す](https://uraitakahito.github.io/hexascope/run.html#戻す)」）: image は `ghcr.io/uraitakahito/usagescope:<版>`（package を消した後は手元の image の倉の物）、聞く先は `USAGESCOPE_CASTLIST_URL`、container の名は `usagescope`（container に触る命令の頭は `roster infra run usagescope --`）、版の file は `.usagescope-version`。hexascope の repo の `.claude/roles/config.jsonc` から `infra.usagescope` の宣言をもう消していたら、先にそれを戻す PR を入れ、hexascope の本体（project の folder の設定の `folders` が名指す作業の木）を `git pull --ff-only` してから起こす（宣言は GitHub の main でなく本体の作業の木から読まれるので、pull しないと、merge しても `roster infra run usagescope` は断ったまま）。
 
@@ -545,17 +545,17 @@ roster infra run nats -- container run -d --name roster-nats \
 ```
 
 - `<版>` は `.nats-version` の `@` の前から頭の `v` を取った物（`2.15.3` など）。pull した image の digest が `@` の後ろと同じかを見る。
-- 新しい機械では、[新しい機械の準備](#新しい機械の準備roster-setup)（`roster setup`）が同じ形で作る（`<この repo の checkout>` は roster の本体の checkout。worktree から打つと断る）。上の `container run` の 1 行を替える時は、`cli/src/commands/setup.ts` の `serviceRuns` も替える（試験 `cli/test/setup.test.ts` が、この 1 行と同じかを当てる）。
+- 新しい環境では、[新しい環境の準備](#新しい環境の準備roster-setup)（`roster setup`）が同じ形で作る（`<この repo の checkout>` は roster の本体の checkout。worktree から打つと断る）。上の `container run` の 1 行を替える時は、`cli/src/commands/setup.ts` の `serviceRuns` も替える（試験 `cli/test/setup.test.ts` が、この 1 行と同じかを当てる）。
 - `-p` には必ず `127.0.0.1:` を書く。NATS は置いた者を確かめないので、LAN に開かない。
 - 起きたかは `container logs roster-nats` の `Server is ready` と `Version:` の行で見る。roster から使えるか（JetStream が答えるか）は、`roster setup --check` の段 9 の `NATS の JetStream` の行で見る（読むだけ）。
 - 箱（stream）と取り口（consumer）は、roster が要る時に作る。手で作らない。
 
-### 止める・roster を動かす機械を起こし直した後
+### 止める・host を起こし直した後
 
 - 止めている間、**どのメンバーも、どこへも送れない**（送る命令はみな「メッセージキューが応えません。送っていません」で止まり、居場所の状態（サイドバー）に「メッセージキューが応えません」と出る。直してと頼む `roster ask devops` も同じ）。課題に記録を書く命令は、記録を書く前に止まる。確認・提案・計画・結果・レビューのページを置く `roster page put` も、置く前の検査で止まる。
 - cmux に落として送る道は無い。`roster report incident` だけは、止まらずに台帳に書き、「メッセージキューが応えないので、TPM メンバーには送っていない（台帳には書いた…）」と出して終わる。止まっている事は、台帳と、居場所の状態で気づく（止まった回は `gate.jsonl` に `queue` と残る）。
 - だから、止める前に、止めると【ask-tpm】で知らせ、答えを待つ。止めるのは `roster infra run nats -- container stop roster-nats`。
-- roster を動かす機械を起こし直すと止まったままになる。Product Manager が `roster setup` を打てば、ほかの container と一緒に y 1 つで起こす（[止まった時](#止まった時pc-の再起動の後など)）。メンバーが 1 つだけ起こす時は、`container system start` の後に DevOps Engineer メンバーが `roster infra run nats -- container start roster-nats` を打つ。預かった物・取り置き・取り口の位置は volume から戻る（取り置き中だった物は、取った時から 30 秒の所で渡し直される）。
+- host を起こし直すと止まったままになる。Product Manager が `roster setup` を打てば、ほかの container と一緒に y 1 つで起こす（[止まった時](#止まった時pc-の再起動の後など)）。メンバーが 1 つだけ起こす時は、`container system start` の後に DevOps Engineer メンバーが `roster infra run nats -- container start roster-nats` を打つ。預かった物・取り置き・取り口の位置は volume から戻る（取り置き中だった物は、取った時から 30 秒の所で渡し直される）。
 - volume（`roster-nats-data`）は消さない。
 
 ### 届くことを確かめる・戻す
@@ -573,7 +573,7 @@ roster を使う project では、NATS が動いていること（project ごと
 - 名乗りが出来ないメンバー（Claude Code の process の番号が分からない起こし方）には、hook が渡さない。そのメンバー宛ての物は NATS に残り、そのメンバーの `roster inbox` と送る前の検査が、命令の結果に本文を出す（残りは 72 時間で消える）。`mail/claims/` に file が無ければ、これ。
 - `delivered.jsonl` に `"when":"output"` の行が増えるのは、渡す hook が働いていない印（名乗っていないメンバーに、`roster inbox`・送る前の検査が本文を命令の結果に出した回か、名乗っているメンバーで、止めた後に渡す hook が働かず、検査が本文を出して通した回）。
 - TPM メンバーの命令の結果に「渡せない」「期限切れ」の行が出たら、その 1 通は届いていない。要る中身なら送り直す。
-- NATS を止めている間は、どのメンバーもどこへも送れない（上の「止める・roster を動かす機械を起こし直した後」）。居場所の状態に「メッセージキューが応えません」と出ていないか、台帳に「TPM メンバーには送っていない」件が無いかを見る。
+- NATS を止めている間は、どのメンバーもどこへも送れない（上の「止める・host を起こし直した後」）。居場所の状態に「メッセージキューが応えません」と出ていないか、台帳に「TPM メンバーには送っていない」件が無いかを見る。
 - `roster mail left`（TPM メンバーだけ。読むだけ）が、NATS に残っている物（まだ渡っていない物）を、受け手ごとに出す。
 
 **戻す**
@@ -586,7 +586,7 @@ cmux で運ぶ道は、設定では戻せない（コードから外してある
 
 ### NATS の CLI（待つ命令を軽くする。任意）
 
-roster を動かす機械に NATS の CLI（`nats`。[nats-io/natscli](https://github.com/nats-io/natscli) の公式の release）があると、手を止めているメンバーの待つ命令が、Node.js の process を居続けさせずに、CLI で待つ（手を止めたメンバー 1 人につき、memory が 127MB ほど → 32MB ほど。届き方は[メンバーのあいだの決まり](/protocol/#メッセージを-nats-で配る道)）。無くても動く（今までどおり Node.js で待つ）。
+roster を動かす環境に NATS の CLI（`nats`。[nats-io/natscli](https://github.com/nats-io/natscli) の公式の release）があると、手を止めているメンバーの待つ命令が、Node.js の process を居続けさせずに、CLI で待つ（手を止めたメンバー 1 人につき、memory が 127MB ほど → 32MB ほど。届き方は[メンバーのあいだの決まり](/protocol/#メッセージを-nats-で配る道)）。無くても動く（今までどおり Node.js で待つ）。
 
 - 入れるのは DevOps Engineer メンバー（メンバーは【ask-devops】で頼む）。公式の release の binary を、checksum（`SHA256SUMS`）を照らして `~/.local/bin/nats` に置く（`PATH` に無い時も、roster は `~/.local/bin/nats`・`/opt/homebrew/bin/nats`・`/usr/local/bin/nats` を探す。ほかの所なら `$ROSTER_NATS_CLI` に path を書く）。2026-11-27 に v0.5.2 を入れた。
 - 入れた後・外した後に、メンバーを起こし直す要は無い（次に手を止めた時の待つ命令から替わる）。
@@ -605,7 +605,7 @@ castlist と pagetray は、1.0.0 で API も DB も替えた（AI-36 の切り�
 
 ## 図を描く道具（Archify）
 
-文書の図を Archify で描くメンバーの命令（`roster figure embed`・`roster figure shot`）は、roster を動かす機械に置いた Archify を使う。置くのは `roster figure setup`（どのメンバーが打ってもよい。置いてあれば何もしない）。初めてと、`.archify-version` を上げる PR を merge した後に 1 度打つ。GitHub から版を固定して取り、commit を確かめて `$XDG_DATA_HOME`（無ければ `~/.local/share`）の `roster/tools/archify/<commit>/` に置く。前の setup が途中で殺されて残した一時の folder（`.tmp-*`）は、次の setup が消す（[開発](/development/#archify図を描く道具とのつなぎ)）。`roster figure shot` は Chrome（`/Applications/Google Chrome.app`。在り処が違えば `$ROSTER_CHROME`）を、下の `roster chrome` と同じ旗で起こす。
+文書の図を Archify で描くメンバーの命令（`roster figure embed`・`roster figure shot`）は、roster を動かす環境に置いた Archify を使う。置くのは `roster figure setup`（どのメンバーが打ってもよい。置いてあれば何もしない）。初めてと、`.archify-version` を上げる PR を merge した後に 1 度打つ。GitHub から版を固定して取り、commit を確かめて `$XDG_DATA_HOME`（無ければ `~/.local/share`）の `roster/tools/archify/<commit>/` に置く。前の setup が途中で殺されて残した一時の folder（`.tmp-*`）は、次の setup が消す（[開発](/development/#archify図を描く道具とのつなぎ)）。`roster figure shot` は Chrome（`/Applications/Google Chrome.app`。在り処が違えば `$ROSTER_CHROME`）を、下の `roster chrome` と同じ旗で起こす。
 
 ## 手元で起こす Chrome（roster chrome）
 
@@ -627,14 +627,14 @@ castlist と pagetray は、1.0.0 で API も DB も替えた（AI-36 の切り�
 
 ## 手元の builder（buildkit）
 
-メンバーが手元で image を build する時に、Apple Container の `container build` が使う container（名は `buildkit`）。roster を動かす機械に 1 つで、並べて動いているメンバーがみな同じ物を使う。止める・消す・作り直すと、ほかのメンバーの build が途中で落ちる。この repo の `.claude/roles/config.jsonc` が、環境 `builder` を「TPM に相談」の手続きで宣言している（変えてよいのは DevOps Engineer メンバーだけ）。
+メンバーが手元で image を build する時に、Apple Container の `container build` が使う container（名は `buildkit`）。roster を動かす環境に 1 つで、並べて動いているメンバーがみな同じ物を使う。止める・消す・作り直すと、ほかのメンバーの build が途中で落ちる。この repo の `.claude/roles/config.jsonc` が、環境 `builder` を「TPM に相談」の手続きで宣言している（変えてよいのは DevOps Engineer メンバーだけ）。
 
 | 命令 | guard |
 |---|---|
 | `container build …`・`container builder status`・`container logs buildkit` | 止めない（どのメンバーも打つ） |
 | `container builder start`・`stop`・`delete`・`rm`、container の名を名指す `container stop`・`kill`・`delete`・`rm buildkit`、`--name buildkit`・`--name=buildkit` | DevOps Engineer メンバーだけ。`roster infra run builder -- <命令>` で打つ |
 
-- `container build` は、builder が止まっていれば自分で起こす（Apple Container 1.7.1）。だからメンバーは `container builder start` を打たない。roster を動かす機械を起こし直した後も、初めの build が起こす。
+- `container build` は、builder が止まっていれば自分で起こす（Apple Container 1.7.1）。だからメンバーは `container builder start` を打たない。host を起こし直した後も、初めの build が起こす。
 - **メンバーは `container build` に `-c`（`--cpus`）・`-m`（`--memory`）・`--ssh`・`--dns`・`--dns-domain`・`--dns-search`・`--dns-option` を付けない。**build も `container builder start` も、動いている builder の CPU・メモリ・DNS・ssh の転送が頼んだ物と違うと、builder を止めて消し、作り直す（ほかのメンバーの build が落ちる）。guard の `match` は環境の名の付いた命令に当てるので、名の無いこの旗の付いた build は止められない。builder の大きさや DNS を変える要があれば、`roster ask devops` で頼む。今の builder は既定の CPU 2・メモリ 2048 MB。
 - 起こし直す（中から名前が引けないなど）のは DevOps Engineer メンバーで、先に【ask-tpm】で何が止まるか（その間の build）を送る。`roster infra run builder -- container builder stop` の後に `roster infra run builder -- container builder start`。旗を付けずに起こすと既定の大きさになる。
 
@@ -664,7 +664,7 @@ Staff Engineer メンバーが、PR を試す使い捨ての container（`roster
 
 ### 先に、刈られる前に残す
 
-macOS の記録（unified log）は、OS が古い物から自分で刈る（目安は約 3 週間）。Claude Code の transcript も、既定では 30 日で消える。落ちたと気づいたら、日を置かずに 1 と 3 の行を file に書き出しておく（`… > ~/crash-20261123.log`。roster を動かす機械の中に置き、外に写さない）。
+macOS の記録（unified log）は、OS が古い物から自分で刈る（目安は約 3 週間）。Claude Code の transcript も、既定では 30 日で消える。落ちたと気づいたら、日を置かずに 1 と 3 の行を file に書き出しておく（`… > ~/crash-20261123.log`。roster を動かす環境の中に置き、外に写さない）。
 
 記録がいつの分から残っているかは、`/usr/bin/log stats | sed -n '/== archive/,/^end:/p'` の `start:` で見る（2 分ほどかかる）。
 
@@ -685,7 +685,7 @@ macOS の記録（unified log）は、OS が古い物から自分で刈る（目
 ```
 
 - zsh では `log` が shell の組み込みの命令で、`log show …` は `too many arguments` で止まる。`/usr/bin/log` と path で書く。
-- 時刻は roster を動かす機械の時間帯で書き、そのまま出る。
+- 時刻は host の時間帯で書き、そのまま出る。
 - `exited due to` の後ろが終わり方（SIGTERM・SIGKILL など）、`sent by` の後ろが合図を送った process と pid。`sent by launchd[1]` は launchd が止めた（上の行の daemon が止まった後の片付けなど）。今朝は、`pkill[89723]` が先に container の network の daemon を止め、約 1 分後に launchd が container の runtime を止めた。
 - 出るのは launchd の job だけ（cmux の helper `application.com.cmuxterm.…`、container の daemon `com.apple.container.…`、container ごとの runtime `com.apple.container.container-runtime-linux.<container の名>`）。Claude Code の session は launchd の job でないので出ない。session は 2 で見る。
 - `mdworker`（Spotlight）が `sent by mds` で止まる行は、いつも多く出るので grep で外す。job の名（`[gui/501/…]` の所）は `--predicate` の `eventMessage` に入らないので、名で絞るのも grep でする。
@@ -695,7 +695,7 @@ macOS の記録（unified log）は、OS が古い物から自分で刈る（目
 
 transcript は `<Claude Code の設定の folder>/projects/<起こした folder の path の / を - にした名>/<session の id>.jsonl`（設定の folder は `CLAUDE_CONFIG_DIR`、無ければ `~/.claude`）。中の時刻は UTC（`Z`）。
 
-落ちた頃に書くのが止まった transcript ごとに、最後の時刻・file・最後に打った命令を出す。落ちた session はその後に書き足されないので、file の更新の時刻が落ちた頃に入る（`-newermt` の日時は roster を動かす機械の時間帯）。
+落ちた頃に書くのが止まった transcript ごとに、最後の時刻・file・最後に打った命令を出す。落ちた session はその後に書き足されないので、file の更新の時刻が落ちた頃に入る（`-newermt` の日時は host の時間帯）。
 
 ```sh
 cd "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects"
@@ -732,4 +732,4 @@ container list --all
 - `container list --all` の `STARTED` は、最後に起きた時刻（UTC）だけ。その後にもう 1 度起こし直すと書き替わる（今朝の castlist.box は 05:36:49 に起き直したが、06:05 に版を上げて起こし直したので、`STARTED` は 06:05 の物になっていた）。
 - 止まった時刻と、それまでの起き直しの時刻は、2 つ目の命令の行（launchd の `exited due to` と `Successfully spawned`）に残る。今朝は、pagetray・castlist.box とも 05:34:13 に止まり、05:36:49（castlist.box）と 05:39:05（pagetray）に起き直していた。
 - container の exit code と、起こし直す前の `container logs` は残らない（container の CLI の上流の issue #2402）。container の中の process がきれいに止まったのか、VM ごと切られたのかは、ここからは分からない。
-- それは、道具が自分で残す記録で分かる（pagetray は 0.7.0 から、castlist は 0.3.0 から。artifact-shelf も同じ形）。`curl -s http://127.0.0.1:8801/api/logs`（artifact-shelf。pagetray は `curl -s http://127.0.0.1:8806/api/logs`、castlist は `curl -s http://127.0.0.1:8802/api/logs`）が、終わり方の印と、起こし直す前の時刻つきの行を返す。起きるたびに出る `previous: …` の行が、前回の終わり方（きれいに止まった・panic・誤りで終わった・停止の印なし）。「停止の印なし」は、合図も来ずに切られたことまでで、VM ごと切られた・SIGKILL・メモリ不足のどれかは見分けない（誰が止めたかも、道具からは見えない。上の機械の側の記録を合わせて読む）。読み方は artifact-shelf の docs の「[落ちた後に調べる](https://uraitakahito.github.io/artifact-shelf/run.html)」・pagetray の docs の「[落ちた後に調べる](https://uraitakahito.github.io/pagetray/run.html)」と、castlist の docs の「[落ちた後に調べる](https://uraitakahito.github.io/castlist/run.html)」。
+- それは、道具が自分で残す記録で分かる（pagetray は 0.7.0 から、castlist は 0.3.0 から。artifact-shelf も同じ形）。`curl -s http://127.0.0.1:8801/api/logs`（artifact-shelf。pagetray は `curl -s http://127.0.0.1:8806/api/logs`、castlist は `curl -s http://127.0.0.1:8802/api/logs`）が、終わり方の印と、起こし直す前の時刻つきの行を返す。起きるたびに出る `previous: …` の行が、前回の終わり方（きれいに止まった・panic・誤りで終わった・停止の印なし）。「停止の印なし」は、合図も来ずに切られたことまでで、VM ごと切られた・SIGKILL・メモリ不足のどれかは見分けない（誰が止めたかも、道具からは見えない。上の host の側の記録を合わせて読む）。読み方は artifact-shelf の docs の「[落ちた後に調べる](https://uraitakahito.github.io/artifact-shelf/run.html)」・pagetray の docs の「[落ちた後に調べる](https://uraitakahito.github.io/pagetray/run.html)」と、castlist の docs の「[落ちた後に調べる](https://uraitakahito.github.io/castlist/run.html)」。

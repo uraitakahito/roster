@@ -29,7 +29,7 @@ npm install -g corepack && corepack enable && nodenv rehash   # pnpm を出す�
    /foo/bar/roster/cli/bin/roster setup
    ```
 
-   打つのは Product Manager の terminal だけ（Claude Code の中からは打てない）。途中で落ちたら、直してから打ち直す（済んだ物は飛ばす）。詳しくは[運用の「新しい機械の準備」](/operations/#新しい機械の準備roster-setup)。
+   打つのは Product Manager の terminal だけ（Claude Code の中からは打てない）。途中で落ちたら、直してから打ち直す（済んだ物は飛ばす）。詳しくは[運用の「新しい環境の準備」](/operations/#新しい環境の準備roster-setup)。
 
    PC の再起動の後などに container が止まった時も、同じ `roster setup` を 1 度打てば、止まっている物を `[y/N]` の y 1 つでまとめて起こす（container system が止まっている時も、起こした後が起こすだけなら聞き直さない。`--check` は先頭に、この写して打つ 1 行を出し、止まっている物を名と状態だけで並べ、動いている物だけを確かめる。[運用の「止まった時」](/operations/#止まった時pc-の再起動の後など)）。使用量の画面（hexascope `http://127.0.0.1:8804/`）・authzdesk・four-keys のように、各 repo の設定が「起こし直す container」（`infra` の `start`）を宣言した物も、同じ一覧の段 8 に出て、一緒に起きる（作るのは、それぞれの repo の docs の「動かす」。[運用の段 8](/operations/#設定が宣言した-container段-8)）。画面が開かない（「接続できません」）時は、まずこれを打つ。
 5. 下の「起動のしかた」で TPM メンバーを起こす。
@@ -47,13 +47,13 @@ cd </your/workspace> # あなたが作業する場所
 /foo/bar/roster/cli/bin/roster start --print               # 起こさずに、起こす 1 行を出す（別の terminal で打つ・中身を見る時）
 ```
 
-メンバーどうしのメッセージは、メッセージキュー（NATS JetStream）で配る。TPM メンバーを起こす前に、roster を動かす機械で NATS が動いていること（起こし方は[運用](/operations/#メッセージキューnats)）。止まっていると、送る命令は「メッセージキューが応えません。送っていません」で止まる（`roster report incident` だけは、台帳に書いて、送っていない事を出して終わる）。
+メンバーどうしのメッセージは、メッセージキュー（NATS JetStream）で配る。TPM メンバーを起こす前に、roster を動かす環境で NATS が動いていること（起こし方は[運用](/operations/#メッセージキューnats)）。止まっていると、送る命令は「メッセージキューが応えません。送っていません」で止まる（`roster report incident` だけは、台帳に書いて、送っていない事を出して終わる）。
 
 `roster start` は、folder と、その直下の folder の `.claude/roles/config.jsonc`（[設定](/configuration/#直下の-folder-の設定)）を読み、`skill-sets` を確かめて、その terminal で `claude` を起こす（claude が終われば、その終了コードで終わる）。castlist・infra を設定していない警告や、MCP につながらない警告を出した時は、claude の画面が警告を押し流さないよう、「Enter で起こす（やめるなら Ctrl-C）」で 1 度待つ。
 
 `--print` を付けた時と、stdin・stdout・stderr のどれかが端末でない時（`$(roster start)`・メンバーの Bash の中など）・Claude Code の中（`CLAUDECODE=1`）で打った時は、起こさずに、起こす 1 行を stdout に出す（前の版の `roster start` と同じ 1 行。メンバーや TPM メンバーの中で claude が入れ子に起きないため）。端末で起こす時も、動くのはこの 1 行そのもの: node は 1 行を `cli/bin/roster`（sh）に渡して終わり、sh が、打った shell の環境（roster が手を入れる前の `PATH`）のまま `sh -c` で動かす（node の環境〔nodenv の `NODENV_*` など〕は claude に入らず、claude の上に node も残らない。`cli/src/start-launch.ts`）。1 行の中身は次のとおり。
 
-起こす 1 行は素の `sh` で動くので、`claude` は打った shell の `PATH` に要る（alias や shell の関数だけで持つ機械では、`roster start` は「PATH に claude がありません」と出して止まる。その時は `roster start --print` の 1 行を写して打つ）。
+起こす 1 行は素の `sh` で動くので、`claude` は打った shell の `PATH` に要る（alias や shell の関数だけで持つ環境では、`roster start` は「PATH に claude がありません」と出して止まる。その時は `roster start --print` の 1 行を写して打つ）。
 
 ```sh
 # skill-sets が無い（既定）
