@@ -8,7 +8,7 @@ import type { HttpHandler } from '@smithy/core/protocols';
 import type { DocumentType } from '@smithy/types';
 import { createHash } from 'node:crypto';
 import { closeSync, existsSync, fstatSync, openSync, readSync } from 'node:fs';
-import { basename } from 'node:path';
+import { basename, join } from 'node:path';
 import type * as Castlist from '../gen/castlist-client/dist-types/index.js';
 import { askingJapanese, castlistApi, clientConfig, sendOnce, withoutAwsMiddleware } from './clients.ts';
 import type { RolesConfig } from './config.ts';
@@ -407,9 +407,6 @@ export const CASTLIST_CONTAINER = 'castlist.box';
 /** 0.1.0 の docs の container の名。この名で動かしている間は、この名で起こし直す。 */
 export const LEGACY_CASTLIST_CONTAINER = 'castlist';
 
-/** container が在るか（`container inspect <名>` が通る。読むだけの命令）。 */
-const exists = (ctx: Pick<Context, 'exec'>, name: string): boolean => ctx.exec('container', ['inspect', name]).status === 0;
-
 /** castlistRunArgs で替えられる所（版上げの戻し・試しと、手元の通しの試しだけが使う。CLI の旗からは渡さない）。 */
 export interface RunOverrides {
   /** image の参照（既定は `.castlist-version` の版と digest）。 */
@@ -451,31 +448,13 @@ export function castlistRunArgs(ctx: Pick<Context, 'root' | 'config'>, url: stri
 }
 
 /**
- * castlist が止まっている時に、Product Manager が自分の terminal で打つ 1 行（と、要れば添える行）。
- * 新しい名の container が在れば起こし直し、0.1.0 の名の container だけが在ればその名で起こし直して名を替える docs を添え、どちらも無ければ作って起こす
- * （どちらも無い機械は新しい機械かもしれないので、roster setup を添える）。
+ * castlist が止まっている時に、Product Manager が自分の terminal で打つ 1 行（t-8xwt）。
+ * PC の起こし直しの後は castlist のほかも止まっているので、castlist だけを起こす 1 行でなく、roster setup を案内する
+ * （一覧を見せて [y/N] を聞き、y で止まっている物をまとめて起こす。無い物は作り、前の名の container も起こす）。
+ * どの folder の terminal から写しても打てるよう、project の folder へ移る cd を 1 行に含める。
  */
-export function pmStartLines(ctx: Pick<Context, 'exec' | 'root' | 'config'>, url: string): string[] {
-  if (exists(ctx, CASTLIST_CONTAINER)) return [`container start ${CASTLIST_CONTAINER}`];
-  if (exists(ctx, LEGACY_CASTLIST_CONTAINER)) {
-    return [
-      `container start ${LEGACY_CASTLIST_CONTAINER}`,
-      `（前の名 ${LEGACY_CASTLIST_CONTAINER} で動いています。次に版を上げる時に、名を ${CASTLIST_CONTAINER} にして起こし直します: ${CASTLIST_DOCS}run.html の「版を上げる」）`,
-    ];
-  }
-  let run: string;
-  try {
-    // 写して shell で打つ 1 行なので、語ごとに引用する（設定の links の JSON は、{・"・空白を持つ）。
-    run = castlistRunArgs(ctx, url).map(shellQuote).join(' ');
-  }
-  catch (e) {
-    // 版の file が読めなくても、止まっている案内そのものは出す（review-5 の指摘 4）。image の所だけ、読めない訳を書く。
-    run = `（.castlist-version を読めないので、castlist を作る 1 行を出せません: ${e instanceof Error ? e.message : String(e)}）`;
-  }
-  return [
-    run,
-    `（新しい機械なら、この 1 行の代わりに、TPM メンバーを起こす project の folder で roster setup を打つと、DNS の domain box から順に、足りない物をみな作ります）`,
-  ];
+export function pmStartLines(ctx: Pick<Context, 'root' | 'project'>): string[] {
+  return [`cd ${shellQuote(ctx.project)} && ${shellQuote(join(ctx.root, 'cli', 'bin', 'roster'))} setup`];
 }
 
 /** 版上げの印の file（roster castlist upgrade が state に書く。commands/castlist-upgrade.ts）。 */
@@ -532,21 +511,21 @@ export function upgradeNotice(ctx: Pick<Context, 'state' | 'now'>): string | und
  * castlist が止まっている時の文。done はしなかった事、after は 1 行の後に続ける行。打つ 1 行は、それだけで 1 行に置く。
  * 版上げの印がある間は、Product Manager の 1 行の代わりに印の文を出す（入れ替えの最中に、要らない手を打たせない）。
  */
-export function downMessage(ctx: Pick<Context, 'exec' | 'root' | 'config' | 'state' | 'now'>, url: string, done: string, after: string[] = []): string {
+export function downMessage(ctx: Pick<Context, 'root' | 'project' | 'state' | 'now'>, url: string, done: string, after: string[] = []): string {
   const notice = upgradeNotice(ctx);
   if (notice !== undefined && readUpgradeMark(ctx)?.stuck !== undefined) {
     // 戻せない印は --clear でしか消えない。消し忘れの後に別の訳で止まった時のため、今までの 1 行も添える（review-5 の提案 9）。
     return [
       `castlist（${url}）が応えません。${done}${notice}`,
       'リストアが済んだのに止まっているなら（印の消し忘れ）、Product Manager が自分の terminal で次の 1 行を打ちます:',
-      ...pmStartLines(ctx, url),
+      ...pmStartLines(ctx),
       ...after,
     ].join('\n');
   }
   if (notice !== undefined) return `castlist（${url}）が応えません。${done}${notice}`;
   return [
-    `castlist（${url}）が応えません。${done}castlist を起こすのは Product Manager です。Product Manager が自分の terminal で次の 1 行を打ちます（docs: ${CASTLIST_DOCS}）:`,
-    ...pmStartLines(ctx, url),
+    `castlist（${url}）が応えません。${done}castlist を起こすのは Product Manager です。Product Manager が自分の terminal で次の 1 行を打ちます（止まっている物の一覧を見せて [y/N] を聞き、y で castlist ほか止まっている物を順に起こす）:`,
+    ...pmStartLines(ctx),
     ...after,
   ].join('\n');
 }
@@ -558,7 +537,7 @@ export const busyMessage = (url: string, done: string): string => `castlist（${
  * 起こす前（roster start・roster assign・roster audit start・roster hello）に、castlist が起きているかを GetHealth（/healthz）で見る。設定が無ければ何もしない。
  * 止まっていれば、done（しなかった事）と Product Manager が打つ 1 行を添えて止める。起きていれば、時計の差が 2 秒を超える時だけ 1 行を返す（止めない）。
  */
-export async function requireUp(ctx: Pick<Context, 'env' | 'config' | 'exec' | 'root' | 'now' | 'clients' | 'state'>, done: string, after: string[] = []): Promise<string[]> {
+export async function requireUp(ctx: Pick<Context, 'env' | 'config' | 'exec' | 'root' | 'project' | 'now' | 'clients' | 'state'>, done: string, after: string[] = []): Promise<string[]> {
   const url = castlistUrl(ctx);
   if (url === undefined) return [];
   const r = await viaNext(ctx, url, (client, api, options) => client.send(new api.GetHealthCommand({}), options), out => ({ status: out.status, version: out.version, now: out.now?.toISOString() }), HEALTH_TIMEOUT);
