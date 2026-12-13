@@ -12,6 +12,31 @@ import { MAILROOM_LIMITS, type Beacon, type Counts, type Letter, type Mailroom, 
 /** NATS に 1 回聞く時の時間切れ（ミリ秒。plan-4 の T9）。 */
 const REQUEST_TIMEOUT_MS = 2000;
 
+/**
+ * NATS が roster の使える形で答えるか（roster setup の確かめ。t-53kq）: 繋ぎ、JetStream の API に 1 度聞く。読むだけで、箱も取り口も作らない。
+ * 答えれば undefined、答えなければ訳（つながらない・JetStream が答えない）。
+ */
+export async function natsAnswers(url: string): Promise<string | undefined> {
+  let nc: NatsConnection;
+  try {
+    nc = await connect({ servers: url, timeout: REQUEST_TIMEOUT_MS, reconnect: false, name: 'roster setup' });
+  }
+  catch {
+    return 'つながらない';
+  }
+  try {
+    // jetstreamManager は、作る時に JetStream の API（$JS.API.INFO）に聞き、答えが無ければ誤りを投げる。
+    await jetstreamManager(nc, { timeout: REQUEST_TIMEOUT_MS });
+    return undefined;
+  }
+  catch (e) {
+    return `JetStream が答えない（${e instanceof Error ? e.message : String(e)}）`;
+  }
+  finally {
+    await nc.close().catch(() => undefined);
+  }
+}
+
 /** 箱の名に入れる、project を分ける名（道具の名の 1 語に使える字だけにする）。 */
 const token = (s: string): string => s.replaceAll(/[^A-Za-z0-9_-]/g, '_');
 
