@@ -66,6 +66,8 @@ export interface WatchRecord {
   polls: number
   /** 始めから終わりまでの秒。 */
   seconds: number
+  /** 1 度だけ見た見張り（--timeout 0）。待つ見張りと分けて数えるため（t-rx6q）。待つ見張りには付けない。 */
+  once?: true
   key?: string
   role?: string
 }
@@ -151,6 +153,7 @@ async function watch(ctx: Context, loop: Loop, options: WatchOptions): Promise<W
       code: result.code,
       polls,
       seconds: Math.round(seconds),
+      ...(limit === 0 ? { once: true as const } : {}),
       ...(key === undefined ? {} : { key }),
       ...(role === undefined ? {} : { role }),
     };

@@ -178,6 +178,8 @@ describe('roster watch pr', () => {
     const none = prMember({ 'pr checks': [NO_CHECKS] });
     expect((await watchPr(none.ctx, PR, { timeout: 0 })).code).toBe(WATCH_EXIT.none);
     expect(none.slept).toEqual([]);
+    // 1 度だけ見た見張りは、記録に once を付ける（待つ見張りと分けて数えるため。t-rx6q。待つ見張りに付かないことは、上の記録の試験が見る）
+    expect([pending, passed, none].map(s => s.records()[0]?.once)).toEqual([true, true, true]);
   });
 
   test('PR が無い・認証が無い時は、聞き直さずに 1 で終わる', async () => {

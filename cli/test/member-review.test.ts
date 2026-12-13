@@ -56,6 +56,15 @@ describe('repo のメンバーの roster ask review', () => {
     expect(w.wire.workspaces()).toHaveLength(3);
   });
 
+  test('判定の後の見直しの頼みには、Tech Lead メンバーへの道でも、CI の見張りを起こさない 1 行を状態の行の前に出す（t-rx6q）', async () => {
+    const w = await split();
+    expect((await askReview(w.pagetray, { url: PR1 })).join('\n')).not.toContain('CI の見張り');
+    await reportReview(w.lead, { url: await w.put(w.lead, 'review'), verdict: 'concerns', summary: '直す所' });
+    const out = await askReview(w.pagetray, { url: PR1, light: true });
+    expect(out.at(-2)).toBe(`CI の見張り: 見直しの頼み（PR pagetray#7）なので、roster watch pr は起こさない（判定の後の roster ship が同じ CI を待ち、落ちも知らせる）。判定を受けて直す時は、直しを push する前に roster watch pr ${PR1} --timeout 0 で 1 度見る（結果ごとの手は skill の 2）`);
+    expect(out.at(-1)).toBe('状態: 回答待ち(レビュー): PR #7');
+  });
+
   test('頼みの後も、Tech Lead メンバーの題と依頼書（名簿の行）は変わらない', async () => {
     const w = await split();
     await askReview(w.pagetray, { url: PR1 });
