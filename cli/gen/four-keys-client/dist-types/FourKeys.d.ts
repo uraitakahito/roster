@@ -1,5 +1,6 @@
 import type { HttpHandlerOptions as __HttpHandlerOptions, MetricsRecorder as __MetricsRecorder } from "@smithy/types";
 import { type CloseIncidentCommandInput, type CloseIncidentCommandOutput } from "./commands/CloseIncidentCommand";
+import { type DismissGapCommandInput, type DismissGapCommandOutput } from "./commands/DismissGapCommand";
 import { type GetHealthCommandInput, type GetHealthCommandOutput } from "./commands/GetHealthCommand";
 import { type GetMetricsCommandInput, type GetMetricsCommandOutput } from "./commands/GetMetricsCommand";
 import { type GetSyncStateCommandInput, type GetSyncStateCommandOutput } from "./commands/GetSyncStateCommand";
@@ -12,6 +13,7 @@ import { type OpenIncidentCommandInput, type OpenIncidentCommandOutput } from ".
 import { type PutChangesCommandInput, type PutChangesCommandOutput } from "./commands/PutChangesCommand";
 import { type PutDeploymentCommandInput, type PutDeploymentCommandOutput } from "./commands/PutDeploymentCommand";
 import { type PutDeploymentCommitsCommandInput, type PutDeploymentCommitsCommandOutput } from "./commands/PutDeploymentCommitsCommand";
+import { type PutImageVersionsCommandInput, type PutImageVersionsCommandOutput } from "./commands/PutImageVersionsCommand";
 import { type PutReleasesCommandInput, type PutReleasesCommandOutput } from "./commands/PutReleasesCommand";
 import { type PutRepoCommandInput, type PutRepoCommandOutput } from "./commands/PutRepoCommand";
 import { type PutSyncRunCommandInput, type PutSyncRunCommandOutput } from "./commands/PutSyncRunCommand";
@@ -31,6 +33,12 @@ export interface FourKeys {
     closeIncident(args: CloseIncidentCommandInput, options?: FourKeysRequestOptions): Promise<CloseIncidentCommandOutput>;
     closeIncident(args: CloseIncidentCommandInput, cb: (err: any, data?: CloseIncidentCommandOutput) => void): void;
     closeIncident(args: CloseIncidentCommandInput, options: FourKeysRequestOptions, cb: (err: any, data?: CloseIncidentCommandOutput) => void): void;
+    /**
+     * @see {@link DismissGapCommand}
+     */
+    dismissGap(args: DismissGapCommandInput, options?: FourKeysRequestOptions): Promise<DismissGapCommandOutput>;
+    dismissGap(args: DismissGapCommandInput, cb: (err: any, data?: DismissGapCommandOutput) => void): void;
+    dismissGap(args: DismissGapCommandInput, options: FourKeysRequestOptions, cb: (err: any, data?: DismissGapCommandOutput) => void): void;
     /**
      * @see {@link GetHealthCommand}
      */
@@ -111,6 +119,12 @@ export interface FourKeys {
     putDeploymentCommits(args: PutDeploymentCommitsCommandInput, cb: (err: any, data?: PutDeploymentCommitsCommandOutput) => void): void;
     putDeploymentCommits(args: PutDeploymentCommitsCommandInput, options: FourKeysRequestOptions, cb: (err: any, data?: PutDeploymentCommitsCommandOutput) => void): void;
     /**
+     * @see {@link PutImageVersionsCommand}
+     */
+    putImageVersions(args: PutImageVersionsCommandInput, options?: FourKeysRequestOptions): Promise<PutImageVersionsCommandOutput>;
+    putImageVersions(args: PutImageVersionsCommandInput, cb: (err: any, data?: PutImageVersionsCommandOutput) => void): void;
+    putImageVersions(args: PutImageVersionsCommandInput, options: FourKeysRequestOptions, cb: (err: any, data?: PutImageVersionsCommandOutput) => void): void;
+    /**
      * @see {@link PutReleasesCommand}
      */
     putReleases(args: PutReleasesCommandInput, options?: FourKeysRequestOptions): Promise<PutReleasesCommandOutput>;
@@ -143,7 +157,7 @@ export interface FourKeys {
 }
 /**
  * 開発の Four Keys（デプロイの頻度・変更のリードタイム・変更障害率・復元時間）を数えるサーバー。
- * 受けるのは、この機械の中からの要求（`Host` が 127.0.0.1・localhost）だけ。
+ * 受けるのは、`Host` が 127.0.0.1・localhost の要求だけ。
  * @public
  */
 export declare class FourKeys extends FourKeysClient implements FourKeys {

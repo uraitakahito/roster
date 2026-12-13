@@ -230,6 +230,36 @@ export interface CloseIncidentOutput {
 /**
  * @public
  */
+export interface DismissGapInput {
+    /**
+     * GitHub の owner。
+     * @public
+     */
+    owner: string | undefined;
+    /**
+     * GitHub の repo の名（owner を除く）。
+     * @public
+     */
+    name: string | undefined;
+    /**
+     * 版（`v1.2.3`・`1.2.3`・`v1.2.3-rc.1`）。
+     * @public
+     */
+    version: string | undefined;
+    /**
+     * 取り消しの訳。
+     * @public
+     */
+    reason: string | undefined;
+}
+/**
+ * @public
+ */
+export interface DismissGapOutput {
+}
+/**
+ * @public
+ */
 export interface GetHealthInput {
 }
 /**
@@ -804,6 +834,50 @@ export interface PutDeploymentCommitsInput {
 export interface PutDeploymentCommitsOutput {
     added: number | undefined;
     known: number | undefined;
+}
+/**
+ * image の digest の版（ghcr の packages の記録の、版と読める tag）。repo と digest で 1 件。
+ * @public
+ */
+export interface ImageVersion {
+    /**
+     * image の digest（`sha256:` と 64 字の小文字の 16 進）。
+     * @public
+     */
+    digest: string | undefined;
+    /**
+     * 版（`v1.2.3`・`1.2.3`・`v1.2.3-rc.1`）。
+     * @public
+     */
+    version: string | undefined;
+}
+/**
+ * @public
+ */
+export interface PutImageVersionsInput {
+    /**
+     * GitHub の owner。
+     * @public
+     */
+    owner: string | undefined;
+    /**
+     * GitHub の repo の名（owner を除く）。
+     * @public
+     */
+    name: string | undefined;
+    versions: ImageVersion[] | undefined;
+}
+/**
+ * @public
+ */
+export interface PutImageVersionsOutput {
+    added: number | undefined;
+    known: number | undefined;
+    /**
+     * 同じ digest に、もう違う版があった数。
+     * @public
+     */
+    conflicts: number | undefined;
 }
 /**
  * release（下書きでも pre-release でもない物）。repo と tag で 1 件。

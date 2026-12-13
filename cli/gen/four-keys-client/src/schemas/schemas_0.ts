@@ -7,6 +7,9 @@ const _CLL = "ChangeLeadList";
 const _CLh = "ChangeList";
 const _Ch = "Change";
 const _D = "Deployment";
+const _DG = "DismissGap";
+const _DGI = "DismissGapInput";
+const _DGO = "DismissGapOutput";
 const _DL = "DeploymentList";
 const _F = "Forbidden";
 const _G = "Gap";
@@ -23,6 +26,8 @@ const _GSSO = "GetSyncStateOutput";
 const _I = "Incident";
 const _IE = "InternalError";
 const _IL = "IncidentList";
+const _IV = "ImageVersion";
+const _IVL = "ImageVersionList";
 const _L = "Levels";
 const _LC = "ListChanges";
 const _LCI = "ListChangesInput";
@@ -52,6 +57,9 @@ const _PDCI = "PutDeploymentCommitsInput";
 const _PDCO = "PutDeploymentCommitsOutput";
 const _PDI = "PutDeploymentInput";
 const _PDO = "PutDeploymentOutput";
+const _PIV = "PutImageVersions";
+const _PIVI = "PutImageVersionsInput";
+const _PIVO = "PutImageVersionsOutput";
 const _PR = "PutReleases";
 const _PRI = "PutReleasesInput";
 const _PRIu = "PutRepoInput";
@@ -91,6 +99,7 @@ const _cH = "codingHours";
 const _cMH = "codingMedianHours";
 const _cT = "clientToken";
 const _ch = "changes";
+const _co = "conflicts";
 const _cr = "created";
 const _cu = "cursor";
 const _d = "digest";
@@ -154,10 +163,10 @@ const _rMHe = "recoveryMedianHours";
 const _rO = "recordedOnly";
 const _rS = "recordingSince";
 const _rT = "recoveryTime";
-const _re = "repos";
-const _rea = "reason";
+const _re = "reason";
 const _rec = "recoveries";
 const _rel = "releases";
+const _rep = "repos";
 const _ru = "runs";
 const _s = "smithy.ts.sdk.synthetic.dev.fourkeys";
 const _sA = "startedAt";
@@ -173,6 +182,7 @@ const _to = "to";
 const _tot = "total";
 const _uA = "updatedAt";
 const _v = "version";
+const _ve = "versions";
 const _w = "what";
 const _wI = "withInferred";
 const _we = "weeks";
@@ -261,6 +271,16 @@ export var Deployment$: StaticStructureSchema = [3, n0, _D,
   [_id, _r, _sA, _so, _rA, _v, _iR, _d, _sh],
   [0, 0, 5, 0, 5, 0, 0, 0, 0], 5
 ];
+export var DismissGapInput$: StaticStructureSchema = [3, n0, _DGI,
+  0,
+  [_o, _na, _v, _re],
+  [[0, 1], [0, 1], 0, 0], 4
+];
+export var DismissGapOutput$: StaticStructureSchema = [3, n0, _DGO,
+  0,
+  [],
+  []
+];
 export var Gap$: StaticStructureSchema = [3, n0, _G,
   0,
   [_r, _k, _at, _dI, _w, _i, _pV],
@@ -283,7 +303,7 @@ export var GetMetricsInput$: StaticStructureSchema = [3, n0, _GMI,
 ];
 export var GetMetricsOutput$: StaticStructureSchema = [3, n0, _GMO,
   0,
-  [_f, _to, _re],
+  [_f, _to, _rep],
   [5, 5, () => RepoNumbersList], 3
 ];
 export var GetSyncStateInput$: StaticStructureSchema = [3, n0, _GSSI,
@@ -295,6 +315,11 @@ export var GetSyncStateOutput$: StaticStructureSchema = [3, n0, _GSSO,
   0,
   [_ru],
   [() => SyncRunList], 1
+];
+export var ImageVersion$: StaticStructureSchema = [3, n0, _IV,
+  0,
+  [_d, _v],
+  [0, 0], 2
 ];
 export var Incident$: StaticStructureSchema = [3, n0, _I,
   0,
@@ -348,7 +373,7 @@ export var ListIncidentsOutput$: StaticStructureSchema = [3, n0, _LIO,
 ];
 export var ListReposOutput$: StaticStructureSchema = [3, n0, _LRO,
   0,
-  [_re],
+  [_rep],
   [() => RepoList], 1
 ];
 export var Numbers$: StaticStructureSchema = [3, n0, _N,
@@ -395,6 +420,16 @@ export var PutDeploymentOutput$: StaticStructureSchema = [3, n0, _PDO,
   0,
   [_dep, _cr],
   [() => Deployment$, 2], 2
+];
+export var PutImageVersionsInput$: StaticStructureSchema = [3, n0, _PIVI,
+  0,
+  [_o, _na, _ve],
+  [[0, 1], [0, 1], () => ImageVersionList], 3
+];
+export var PutImageVersionsOutput$: StaticStructureSchema = [3, n0, _PIVO,
+  0,
+  [_ad, _kn, _co],
+  [1, 1, 1], 3
 ];
 export var PutReleasesInput$: StaticStructureSchema = [3, n0, _PRI,
   0,
@@ -448,7 +483,7 @@ export var SyncRun$: StaticStructureSchema = [3, n0, _SR,
 ];
 export var VoidDeploymentInput$: StaticStructureSchema = [3, n0, _VDI,
   0,
-  [_id, _rea],
+  [_id, _re],
   [[0, 1], 0], 2
 ];
 export var VoidDeploymentOutput$: StaticStructureSchema = [3, n0, _VDO,
@@ -458,7 +493,7 @@ export var VoidDeploymentOutput$: StaticStructureSchema = [3, n0, _VDO,
 ];
 export var VoidIncidentInput$: StaticStructureSchema = [3, n0, _VII,
   0,
-  [_n, _rea],
+  [_n, _re],
   [[1, 1], 0], 2
 ];
 export var VoidIncidentOutput$: StaticStructureSchema = [3, n0, _VIO,
@@ -485,6 +520,9 @@ var GapList: StaticListSchema = [1, n0, _GL,
   0, () => Gap$
 ];
 var ImageAliases = 64 | 0;
+var ImageVersionList: StaticListSchema = [1, n0, _IVL,
+  0, () => ImageVersion$
+];
 var IncidentList: StaticListSchema = [1, n0, _IL,
   0, () => Incident$
 ];
@@ -506,6 +544,9 @@ var WeekNumbersList: StaticListSchema = [1, n0, _WNL,
 ];
 export var CloseIncident$: StaticOperationSchema = [9, n0, _CI,
   { [_h]: ["POST", "/api/incidents/{number}/close", 200] }, () => CloseIncidentInput$, () => CloseIncidentOutput$
+];
+export var DismissGap$: StaticOperationSchema = [9, n0, _DG,
+  { [_h]: ["POST", "/api/repos/{owner}/{name}/dismissed-versions", 200] }, () => DismissGapInput$, () => DismissGapOutput$
 ];
 export var GetHealth$: StaticOperationSchema = [9, n0, _GH,
   { [_h]: ["GET", "/healthz", 200] }, () => GetHealthInput$, () => GetHealthOutput$
@@ -542,6 +583,9 @@ export var PutDeployment$: StaticOperationSchema = [9, n0, _PD,
 ];
 export var PutDeploymentCommits$: StaticOperationSchema = [9, n0, _PDC,
   { [_h]: ["POST", "/api/deployments/{id}/commits", 200] }, () => PutDeploymentCommitsInput$, () => PutDeploymentCommitsOutput$
+];
+export var PutImageVersions$: StaticOperationSchema = [9, n0, _PIV,
+  { [_h]: ["POST", "/api/repos/{owner}/{name}/image-versions", 200] }, () => PutImageVersionsInput$, () => PutImageVersionsOutput$
 ];
 export var PutReleases$: StaticOperationSchema = [9, n0, _PR,
   { [_h]: ["POST", "/api/repos/{owner}/{name}/releases", 200] }, () => PutReleasesInput$, () => PutReleasesOutput$

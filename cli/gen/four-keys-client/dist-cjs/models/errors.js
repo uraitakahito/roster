@@ -24,7 +24,7 @@ class Conflict extends FourKeysServiceException_1.FourKeysServiceException {
 }
 exports.Conflict = Conflict;
 /**
- * 受けない要求（この機械の外からの名 `Host`・browser の中のページからの書く要求）。どの操作の前でも効く。
+ * 受けない要求（`Host` が 127.0.0.1・localhost でない要求・browser の中のページからの書く要求）。どの操作の前でも効く。
  * @public
  */
 class Forbidden extends FourKeysServiceException_1.FourKeysServiceException {

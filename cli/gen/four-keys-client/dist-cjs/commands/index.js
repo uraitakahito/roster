@@ -16,6 +16,7 @@ var __exportStar = (this && this.__exportStar) || function(m, exports) {
 Object.defineProperty(exports, "__esModule", { value: true });
 // smithy-typescript generated code
 __exportStar(require("./CloseIncidentCommand"), exports);
+__exportStar(require("./DismissGapCommand"), exports);
 __exportStar(require("./GetHealthCommand"), exports);
 __exportStar(require("./GetMetricsCommand"), exports);
 __exportStar(require("./GetSyncStateCommand"), exports);
@@ -28,6 +29,7 @@ __exportStar(require("./OpenIncidentCommand"), exports);
 __exportStar(require("./PutChangesCommand"), exports);
 __exportStar(require("./PutDeploymentCommand"), exports);
 __exportStar(require("./PutDeploymentCommitsCommand"), exports);
+__exportStar(require("./PutImageVersionsCommand"), exports);
 __exportStar(require("./PutReleasesCommand"), exports);
 __exportStar(require("./PutRepoCommand"), exports);
 __exportStar(require("./PutSyncRunCommand"), exports);
