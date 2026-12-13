@@ -49,7 +49,7 @@ roster hello
     - 11（merge した後に main が落ちた）: 出力に「runner が付かない取り消しが 3 度続いた」の行があれば、手では流し直さず `roster ask tpm` で知らせてから `roster report merged`（10 と同じ訳）。そのほかは skill `ship-read` を `<PR の URL> main` で呼んで読み、流し直すか直してから `roster report merged`。
     - 12（merge したが main を見張れない）・21（main が長さの内に終わらない）: `roster watch main <PR の URL>` を裏で起こして待ち、終わってから `roster report merged` を打つ（落ちていたら 11 と同じ）。
     - 13（merge したか分からない）: `gh pr view <PR の URL> --json state` で見て、`MERGED` なら `roster watch main`、`OPEN` なら `roster ship` を打ち直す。
-    - 20（PR の CI が長さの内に終わらない）・30（check が付いていない）・1（断った。方法の旗が要るのに無い時も）: 出た行のとおり（20 は打ち直し、2 度続けば `roster ask tpm`。旗が要ると出たら、旗を付けて打ち直す）。
+    - 20（PR の CI が長さの内に終わらない）・30（check が付いていない）・1（断った。方法の旗が要るのに無い時も）: 出た行のとおり（20 は打ち直し、2 度続けば `roster ask tpm`。旗が要ると出たら、旗を付けて打ち直す。30 で PR が main とぶつかっていれば、もう 1 度見張らず、`origin/main` を取り込んで push し、見直しを頼んでから打ち直す。1 の訳が GitHub の 5xx・GraphQL の誤りなら、`roster watch github` を裏で起こして戻りを待ってから打ち直す。どちらも出力の最後の行に出る。t-9kat）。
     - `roster ship` が動いている間は、ほかのメッセージで起こされても、同じ PR に push・merge をしない（命令が merge の直前に判定と head を確かめ直すが、待ちを無駄にする）。
   - **`roster pr merge` で merge した時は、先に `roster watch main <PR の URL>` を裏で起こして手を止め、終わってから `roster report merged` を打つ**（`gh run list` を自分で打たない）。`roster watch main` は、main の push で動く workflow が、みな終わるまで待つ（0 = 通った・10 = 落ちた物がある・30 = この merge で動いた workflow が無い）。`roster report merged` も同じ物を見て、結果を【merged】の本文に足す。先に待つのは、落ちた workflow を、【merged】を送る前に知るため（送った後では、流し直しを伝える道が無い）。待たずに打って「まだ終わっていません」と止まった時も、`roster watch main` で待ってから打ち直す。
   - PR の check が緑でも、docs の公開（`docs`）は main でしか動かない。落ちていたら（`roster watch main` が 10 で終わる）、次の順で流し直す。

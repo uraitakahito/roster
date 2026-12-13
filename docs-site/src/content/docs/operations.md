@@ -78,8 +78,8 @@ roster watch pr <PR の URL> --timeout 0  # 今の様子を 1 回見て、待た
 | 31 | した | main で動いた workflow が無い |
 | 10 | していない | PR の CI が落ちた（取り消しも含む。runner が付かない取り消しだけなら、見張りが 2 度まで流し直してから。上の「runner が付かない取り消しを流し直す」） |
 | 20 | していない | PR の CI が長さの内に終わらなかった |
-| 30 | していない | PR に check が付いていない（通ったのではない） |
-| 1 | していない | 始める前・merge の直前の確かめで断った（方法の旗が要るのに無い時も）、merge を断られた、merge queue に積んだだけ、PR の CI を見張れない |
+| 30 | していない | PR に check が付いていない（通ったのではない）。PR が main とぶつかっている（mergeable が CONFLICTING）時は、CI が動かないので、次の手に「main を取り込む」を出す（t-9kat） |
+| 1 | していない | 始める前・merge の直前の確かめで断った（方法の旗が要るのに無い時も）、merge を断られた、merge queue に積んだだけ、PR の CI を見張れない。訳が GitHub の一時の誤り（5xx・GraphQL の「Something went wrong」・繋がらない・上限）なら、次の手に `roster watch github` を出す（始める前の確かめで断った時は、断りの字の後に。t-9kat） |
 | 13 | 分からない | merge を打った後に、PR の state を読めなかった（`gh pr view <URL> --json state` で見て、MERGED なら `roster watch main`、OPEN なら `roster ship` を打ち直す） |
 
 PR を merge するメンバー（Software Engineer・Tech Lead・DevOps Engineer の各メンバーと、Dependabot の PR を merge する TPM メンバー）は、PR を出した時の `roster watch pr`（レビューと並べて CI の落ちに早く気づく）はそのままに、判定の後は `roster pr merge`・`roster watch main` の代わりにこの命令を使う（`/software-engineer` の 2。TPM メンバーは `/dependabot-triage` の【merge-request】）。落ちた時（10・11）は、skill `ship-read`（agent type ship-reader。Haiku・読むだけ）で、`roster watch log` の出力から落ちた所をまとめさせる（長い log をメンバーの会話に入れない）。出力の最後の行に、次に打つ命令が出る。中の見張りは `watch.jsonl` に `pr`・`main` の行を書き、足して `ship` の行（終了コードと merge したか）を 1 つ書く。`ship` の行の秒は中の `pr`・`main` の行と重なるので、CI を待った時間を足す時は `ship` の行を外す。
