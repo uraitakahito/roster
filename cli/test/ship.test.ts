@@ -181,7 +181,12 @@ describe('roster ship', () => {
     const r = await go(s);
     expect(r.code).toBe(SHIP_EXIT.none);
     expect(s.merges()).toEqual([]);
-    expect(r.lines.at(-1)).toBe('次: merge していない。PR が main とぶつかっていて、CI が動かない（もう 1 度見張っても付かない）。origin/main を取り込み（merge か rebase）、ぶつかりを直して roster push で push し、見直しを頼んでから roster ship を打ち直す');
+    expect(r.lines.at(-1)).toBe(`次: merge していない。PR が main とぶつかっていて、CI が動かない（もう 1 度見張っても付かない）。origin/main を取り込み（merge か rebase）、ぶつかりを直して roster push で push し、見直しを頼んでから roster ship ${PR} を打ち直す`);
+  });
+
+  test('mergeable が初め UNKNOWN でも、読み直して CONFLICTING なら main を取り込む手（review-1 の指摘 3）', async () => {
+    const r = await go(member({ checks: [NO_CHECKS], mergeable: [text('UNKNOWN'), text('CONFLICTING')] }));
+    expect(r.lines.at(-1)).toMatch(/^次: merge していない。PR が main とぶつかっていて/);
   });
 
   test('ぶつかりを読めない（gh が落ちた・UNKNOWN）時は、今までどおりの 30 の手', async () => {
@@ -195,6 +200,8 @@ describe('roster ship', () => {
     const errors = [
       'gh: HTTP 504: 504 Gateway Timeout (https://api.github.com/graphql)',
       'GraphQL: Something went wrong while executing your query. Please include `C0DE:1234` when reporting this issue.',
+      'Post "https://api.github.com/graphql": context deadline exceeded (Client.Timeout exceeded while awaiting headers)',
+      'GraphQL: We couldn\'t respond to your request in time. Sorry about that.',
     ];
     for (const stderr of errors) {
       const s = member({ merge: [{ status: 1, stdout: '', stderr }], state: [text('OPEN')] });
@@ -217,6 +224,27 @@ describe('roster ship', () => {
     const s = member({ merge: [{ status: 1, stdout: '', stderr: 'GraphQL: Pull request is not mergeable (mergePullRequest)' }], state: [text('OPEN')] });
     const r = await go(s);
     expect(r.code).toBe(SHIP_EXIT.error);
+    expect(r.lines.at(-1)).toBe('次: merge していない。上の訳を直してから打ち直す');
+  });
+
+  test('見張りの行（揺れの探し）に 5xx の字があっても、断った訳が GitHub の誤りでなければ今までの手（review-1 の指摘 1）', async () => {
+    const s = member({ merge: [{ status: 1, stdout: '', stderr: 'GraphQL: Base branch was modified. Review and try the merge again. (mergePullRequest)' }], state: [text('OPEN')] });
+    const inner = s.ctx.exec;
+    s.ctx.exec = (cmd, args, options) => {
+      if (args.join(' ') === `pr view ${PR} --json headRefOid`) return ok({ headRefOid: H1 });
+      return args[0] === 'api' && (args[1] ?? '').includes('/actions/') ? { status: 1, stdout: '', stderr: 'gh: HTTP 502: Bad Gateway' } : inner(cmd, args, options);
+    };
+    const r = await go(s);
+    expect(r.code).toBe(SHIP_EXIT.error);
+    expect(r.lines.some(l => l.includes('HTTP 502'))).toBe(true);
+    expect(r.lines.at(-1)).toBe('次: merge していない。上の訳を直してから打ち直す');
+  });
+
+  test('merge の直前の確かめが、1 度目は本当の断り・2 度目は 5xx なら、本当の訳を残して今までの手（review-1 の指摘 1）', async () => {
+    const s = member({ judge: [ok({ state: 'OPEN', headRefOid: H1, isDraft: false }), ok({ state: 'OPEN', headRefOid: H2, isDraft: false }), { status: 1, stdout: '', stderr: 'gh: HTTP 502: Bad Gateway' }] });
+    const r = await go(s);
+    expect(r.code).toBe(SHIP_EXIT.error);
+    expect(r.lines.some(l => l.includes('レビューの後に commit が入った'))).toBe(true);
     expect(r.lines.at(-1)).toBe('次: merge していない。上の訳を直してから打ち直す');
   });
 

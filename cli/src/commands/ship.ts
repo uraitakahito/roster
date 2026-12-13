@@ -108,24 +108,31 @@ function nextStep(code: number, url: string, cause?: Cause): string {
     case SHIP_EXIT.unknown: return `次: merge したか分からない。gh pr view ${url} --json state で state を見て、MERGED なら roster watch main ${url}、OPEN なら roster ship ${url} を打ち直す`;
     case SHIP_EXIT.timeout: return `次: merge していない。roster ship ${url} をもう 1 度。2 度続けて過ぎたら roster ask tpm`;
     case SHIP_EXIT.mainTimeout: return `次: merge した。roster watch main ${url} を裏で起こして待つ`;
-    case SHIP_EXIT.none: return cause === 'conflict' ? '次: merge していない。PR が main とぶつかっていて、CI が動かない（もう 1 度見張っても付かない）。origin/main を取り込み（merge か rebase）、ぶつかりを直して roster push で push し、見直しを頼んでから roster ship を打ち直す' : `次: merge していない。repo に PR で動く workflow が在るはずなら、roster ship ${url} をもう 1 度`;
+    case SHIP_EXIT.none: return cause === 'conflict' ? `次: merge していない。PR が main とぶつかっていて、CI が動かない（もう 1 度見張っても付かない）。origin/main を取り込み（merge か rebase）、ぶつかりを直して roster push で push し、見直しを頼んでから roster ship ${url} を打ち直す` : `次: merge していない。repo に PR で動く workflow が在るはずなら、roster ship ${url} をもう 1 度`;
     default: return cause === 'down' ? downStep(url) : '次: merge していない。上の訳を直してから打ち直す';
   }
 }
 
-/** PR が main とぶつかっているか（mergeable が CONFLICTING）。読めなければ false（今までどおりの次の手）。 */
-function conflicting(ctx: Context, url: string): boolean {
-  const r = ctx.exec('gh', ['pr', 'view', url, '--json', 'mergeable', '-q', '.mergeable']);
-  return r.status === 0 && r.stdout.trim() === 'CONFLICTING';
+/** mergeable を読む回数（GitHub は遅れて計算し、初めは UNKNOWN を返すことがある）。 */
+const MERGEABLE_TRIES = 3;
+
+/**
+ * PR が main とぶつかっているか（mergeable が CONFLICTING）。UNKNOWN・読めない時は、間を空けて MERGEABLE_TRIES 回まで読み直す。
+ * 決まらなければ false（今までどおりの次の手）。
+ */
+async function conflicting(ctx: Context, url: string): Promise<boolean> {
+  for (let i = 0; i < MERGEABLE_TRIES; i++) {
+    if (i > 0) await ctx.sleep(STATE_GAP_MS);
+    const r = ctx.exec('gh', ['pr', 'view', url, '--json', 'mergeable', '-q', '.mergeable']);
+    const mergeable = r.status === 0 ? r.stdout.trim() : '';
+    if (mergeable === 'CONFLICTING') return true;
+    if (mergeable === 'MERGEABLE') return false;
+  }
+  return false;
 }
 
-/** 次の手を替える訳を、終了コードと行から決める（無ければ undefined）。 */
-function causeOf(ctx: Context, code: number, lines: string[], url: string): Cause | undefined {
-  if ((code === SHIP_EXIT.failed || code === SHIP_EXIT.mainFailed) && lines.some(line => line.startsWith(SPENT_LINE))) return 'spent';
-  if (code === SHIP_EXIT.none && conflicting(ctx, url)) return 'conflict';
-  if (code === SHIP_EXIT.error && lines.some(githubDown)) return 'down';
-  return undefined;
-}
+/** 1 で終わった訳の字が GitHub の一時の誤りなら down（出力のほかの行は見ない。見張りの揺れの探しの行などで取りすぎないため）。 */
+const downOf = (reason: string): Cause | undefined => (githubDown(reason) ? 'down' : undefined);
 
 /** PR の state を読む（読めなければ、間を空けて STATE_TRIES 回まで読み直す。読めなければ undefined）。MERGED が見えたらすぐ返す。 */
 async function readState(ctx: Context, url: string): Promise<string | undefined> {
@@ -161,7 +168,7 @@ export async function ship(ctx: Context, url: string, options: ShipOptions = {})
   const elapsed = (): number => (ctx.now().getTime() - start) / 60_000;
   // 長さを過ぎた・付いていない時の行の「もう 1 度」は、merge の前（PR の見張り）だけ roster ship を書く。merge の後（main）は roster watch main のまま。
   const watchOptions = (minutes: number, again?: string): WatchOptions => ({ timeout: Math.max(0, minutes), ...(again === undefined ? {} : { again }), ...notMine });
-  const finish = (code: number, lines: string[], merged: boolean | undefined): WatchResult => {
+  const finish = (code: number, lines: string[], merged: boolean | undefined, cause?: Cause): WatchResult => {
     const seconds = Math.round((ctx.now().getTime() - start) / 1000);
     const key = envOf(ctx.env, 'KEY');
     const role = envOf(ctx.env, 'ROLE');
@@ -183,7 +190,7 @@ export async function ship(ctx: Context, url: string, options: ShipOptions = {})
     catch {
       // 記録を書けなくても、終了コード（merge したか）は変えない。
     }
-    return { code, lines: [...lines, `（roster ship: ${span(seconds)}）`, nextStep(code, first.url, causeOf(ctx, code, lines, first.url))] };
+    return { code, lines: [...lines, `（roster ship: ${span(seconds)}）`, nextStep(code, first.url, cause ?? (lines.some(line => line.startsWith(SPENT_LINE)) ? 'spent' : undefined))] };
   };
   const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
@@ -194,9 +201,12 @@ export async function ship(ctx: Context, url: string, options: ShipOptions = {})
   }
   catch (e) {
     if (!(e instanceof TpmError)) throw e;
-    return finish(SHIP_EXIT.error, [e.message, 'merge していない'], false);
+    return finish(SHIP_EXIT.error, [e.message, 'merge していない'], false, downOf(e.message));
   }
-  if (pr.code !== WATCH_EXIT.passed) return finish(beforeMerge(pr.code), [...pr.lines, 'merge していない'], false);
+  if (pr.code !== WATCH_EXIT.passed) {
+    const conflict = pr.code === WATCH_EXIT.none && await conflicting(ctx, first.url);
+    return finish(beforeMerge(pr.code), [...pr.lines, 'merge していない'], false, conflict ? 'conflict' : undefined);
+  }
 
   // 2. merge の直前に、もう 1 度確かめる（CI を待つ間の push・判定の見直しを止める）。gh の読み誤りに備えて 1 度だけやり直す。方法は始めに決めた物。
   let plan: MergePlan | undefined;
@@ -207,11 +217,12 @@ export async function ship(ctx: Context, url: string, options: ShipOptions = {})
     }
     catch (e) {
       if (!(e instanceof TpmError)) throw e;
-      refused = e.message;
+      // GitHub の誤りでない断りを見たら、それを残す（2 度目の 5xx で本当の訳を消さない）。
+      if (refused === '' || githubDown(refused)) refused = e.message;
       if (i === 0) await ctx.sleep(STATE_GAP_MS);
     }
   }
-  if (plan === undefined) return finish(SHIP_EXIT.error, [...pr.lines, refused, 'merge していない'], false);
+  if (plan === undefined) return finish(SHIP_EXIT.error, [...pr.lines, refused, 'merge していない'], false, downOf(refused));
 
   // 3. merge を打ち、PR の state で merge したかを決める。
   const merged: string[] = [];
@@ -227,7 +238,7 @@ export async function ship(ctx: Context, url: string, options: ShipOptions = {})
   if (state === undefined) return finish(SHIP_EXIT.unknown, [...pr.lines, ...(mergeError === undefined ? [] : [mergeError]), `merge を打ったが、PR の state を ${STATE_TRIES} 度読めなかった（merge したか分からない）`], undefined);
   if (state !== 'MERGED') {
     const why = mergeError ?? `gh pr merge は通ったが、PR は ${state} のまま（merge queue に積んだだけか、まだ merge されていない）`;
-    return finish(SHIP_EXIT.error, [...pr.lines, why, 'merge していない'], false);
+    return finish(SHIP_EXIT.error, [...pr.lines, why, 'merge していない'], false, downOf(why));
   }
   if (mergeError !== undefined) merged.push(`gh pr merge は落ちたが、PR は merge 済みだった（${mergeError}）`);
   merged.push(...mergedLines(plan));

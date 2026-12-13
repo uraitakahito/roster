@@ -52,7 +52,7 @@ const LIMITED = /rate limit|secondary rate|abuse detection|HTTP 429/i;
  * GitHub が一時に応えない時の字（gh の stderr）: 5xx・GraphQL の「Something went wrong」（書く口の障害。glossary #24）・繋がらない・上限。
  * 断り（ぶつかり・決まり・認証）は入れない。roster ship が、merge していない 1 の次の手を roster watch github にするのに見る（t-9kat）。
  */
-const DOWN = /HTTP 5\d\d|\b5\d\d (?:Bad Gateway|Gateway Time-?out|Service Unavailable|Internal Server Error)\b|Something went wrong|error connecting to|connection reset|i\/o timeout|TLS handshake timeout|unexpected EOF/i;
+const DOWN = /HTTP 5\d\d|\b5\d\d (?:Bad Gateway|Gateway Time-?out|Service Unavailable|Internal Server Error)\b|Something went wrong|error connecting to|connection reset|i\/o timeout|TLS handshake timeout|unexpected EOF|context deadline exceeded|Client\.Timeout|couldn't respond to your request in time/i;
 
 /** 字が、GitHub が一時に応えない誤りか（DOWN か上限）。 */
 export const githubDown = (text: string): boolean => DOWN.test(text) || LIMITED.test(text);
