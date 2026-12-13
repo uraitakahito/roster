@@ -436,7 +436,7 @@ export function castlistFrameEnv(config: Pick<RolesConfig, 'castlistFrame'>): st
 export const envName = (e: string): string => e.split('=')[0] ?? e;
 
 /**
- * castlist の container を作って起こす命令の語（起こし方の在り処はここ 1 つ。止まっている時の 1 行・roster setup・roster castlist upgrade が使う）。
+ * castlist の container を作って起こす命令の語（起こし方の在り処はここ 1 つ。roster setup・roster castlist upgrade が使う）。
  * image は `.castlist-version` の版と digest で名指す（images.ts）。port は設定の castlist の URL の port。
  * -e は、設定の castlist-frame に書いた欄だけを、image の前に付ける（書かなければ付けない）。
  * over は版上げの戻し（前の image と、前の container の -e）と試し（別の名・folder・口）だけが使う。

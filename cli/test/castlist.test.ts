@@ -1089,6 +1089,13 @@ describe('castlist を起こす 1 行に、設定の castlist-frame を -e で�
     expect(castlistRunArgs(w.tpm, url).at(-1)).toBe(`ghcr.io/uraitakahito/castlist:${pinned.version}@${pinned.digest}`);
   });
 
+  test('port は設定の castlist の URL の port（t-8xwt のレビュー）', () => {
+    const other = 'http://127.0.0.1:18802';
+    const w = world({ castlist: other });
+    const args = castlistRunArgs(w.tpm, other);
+    expect(args[args.indexOf('-p') + 1]).toBe('127.0.0.1:18802:8080');
+  });
+
   test('設定に書かなければ、今までと同じ 1 行（-e は無い）', () => {
     const w = world({ castlist: url });
     expect(castlistFrameEnv(w.tpm.config)).toEqual([]);

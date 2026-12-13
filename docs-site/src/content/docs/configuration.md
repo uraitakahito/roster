@@ -354,7 +354,7 @@ castlist 5.1.0 から、castlist は使用量・出来事・仕事の表を、�
 | `agent-docs-url` | `CASTLIST_FRAME_AGENT_DOCS_URL` | agent type の解説の JSON の URL（同じ形） |
 
 - 欄はどれも任意で、書いた欄だけを渡す。知らない欄・形の違う値（URL でない字・object でない `links`）は、設定を読む時に誤りで止まる。値の細かい形（path の有無・`https` だけか）は castlist が起きる時に見て、合わなければ castlist が起きない（`roster castlist upgrade` は、写しで試す段で落ちて、本物に触らずに断る）。
-- 渡す所は 3 つ: castlist が止まっていて container も無い時に Product Manager へ出す 1 行・`roster setup` が作る castlist・`roster castlist upgrade` が作り直す castlist（[運用](/operations/#castlist-の版を上げる)）。`-e` は image の参照の前に並ぶ。
+- 渡す所は 2 つ: `roster setup` が作る castlist・`roster castlist upgrade` が作り直す castlist（[運用](/operations/#castlist-の版を上げる)）。`-e` は image の参照の前に並ぶ。
 - 直下の folder の設定に書いた値は読まない（`castlist` と同じ）。
 - **値を替えた時**: 動いている castlist には効かない（環境変数は container を作る時に決まる）。次に `roster castlist upgrade` が作り直す時に、設定の値になる（今の container と値が違えば、命令が名を出す）。版を上げずに値だけを替える命令は無いので、すぐ替えるなら、Product Manager が castlist を止めて消し、`roster setup --check` の出す 1 行で作り直す（data は volume に残る）。
 

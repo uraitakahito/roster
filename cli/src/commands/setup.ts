@@ -329,7 +329,7 @@ const isWorktree = (root: string): boolean => {
 
 /**
  * 段 3〜6 の container を作って起こす命令の語。運用の docs の「起こす」と同じ形（docs の 1 行と同じかは、試験 setup.test.ts が docs の字を読んで当てる）。
- * castlist は castlist.ts の castlistRunArgs（止まっている時の 1 行と同じ在り処）。
+ * castlist は castlist.ts の castlistRunArgs（roster castlist upgrade と同じ在り処）。
  */
 export function serviceRuns(ctx: Pick<Context, 'root' | 'now' | 'config'>, url: string): Record<'castlist' | 'nats' | 'artifact-shelf' | 'pagetray' | 'callboard', string[]> {
   return {
