@@ -282,7 +282,7 @@ cd </your/workspace>
 
 - castlist を設定した project で castlist が止まっていると、`roster start`・`roster assign`・`roster audit start`・`roster hello` は起こさず・名乗らずに止まり、打つ 1 行を出す。1 行は、project の folder へ移って `roster setup` を打つ形（`cd <project> && <roster>/cli/bin/roster setup`）で、container の命令は出さない。PC の起こし直しの後は castlist のほかも止まっているので、`roster setup` が一覧を見せて `[y/N]` を聞き、y で止まっている物をまとめて起こす（無ければ作る。前の名 `castlist` の container も起こす。[止まった時](#止まった時pc-の再起動の後など)。t-8xwt）。castlist が無い時に `roster setup` が作る 1 行は `container run -d --name castlist.box -p 127.0.0.1:<port>:8080 -v castlist-data-v1:/data -m 200M -c 1 ghcr.io/uraitakahito/castlist:<版>`（`<port>` は設定の URL の port、`<版>` は、この repo の `.castlist-version` の版と digest を並べた参照（`v2.2.2@sha256:…`）。digest で名指すので、digest の確かめが起こす手そのものになる。起こし方の在り処は `cli/src/castlist.ts` の `castlistRunArgs` 1 つで、`roster castlist upgrade` も同じ物を使う。設定に `castlist-frame` を書いていれば、image の前に `-e CASTLIST_FRAME_…=<値>` が並ぶ。[設定](/configuration/#castlist-の-frame-に足す設定castlist-frame任意)）。
 - メンバーの居場所では、guard が castlist に送る物のある shell の命令（Bash・Monitor）を止め、メンバーが TPM メンバーに 1 行を渡す。TPM メンバーは `roster wait pm "castlist を起こす" --hand` で Product Manager に頼む。
-- roster を動かす機械を起こし直すと止まったままになる。project の folder で `roster setup` を打つ（container system から順に、止まっている物をまとめて起こす）。
+- roster を動かす機械を起こし直すと止まったままになる。project の folder で `roster setup` を打つ（container system から順に、止まっている物をまとめて起こす）。castlist だけを起こす 1 行は出さない。一覧に「止めた」の注の付いた物（手入れの途中かもしれない）があれば、y の前に TPM メンバーに聞く（y は注の物も起こす。t-8xwt）。
 - 止めている間の session の始まりと終わりは、castlist に残らない（hook は送らずに終わる）。起きた後の初めの Bash・Monitor の命令で、guard が登録する。
 - 監査では、Auditor が `roster castlist find`・`roster castlist show`・`roster castlist lineage`・`roster castlist events`・`roster castlist settings` でセッションを引く（読むだけ。[メンバーのあいだの決まり](/protocol/#監査の検索を読む)）。止まっている間は `castlist に聞けない` の 1 行で止まり、`roster incident timeline` はセッションの欄に「castlist に聞けない」と書いてページを置く。
 - 答えを手で確かめ直す時だけ、castlist を動かす機械の terminal で、同じ GET を `curl` で打つ（例 `curl -s -H 'Accept-Language: ja' 'http://127.0.0.1:8802/api/sessions?label=tpm.key%3At-23zs'`。引数の名は castlist の API の名（`activeFrom`・`maxResults` など。`roster castlist` の旗の名とは違う）で、時刻は UTC（`Z`）で書く。引数は castlist の docs の [API](https://uraitakahito.github.io/castlist/api.html) の「監査の検索」）。ふだんは `roster castlist …` を使う（名を id にし、行ごとにセッションの盤（相関図）の URL を添える）。書く要求（POST・PUT）は手で送らない。`-H 'Accept-Language: ja'` は、誤りの文を日本語で受けるため（castlist 2.2.0 から、言語を付けない頼みには英語で返る）。
@@ -373,7 +373,7 @@ roster infra run artifact-shelf -- container run -d --name artifact-shelf.box \
 ### 止める・roster を動かす機械を起こし直した後
 
 - 止めている間、メンバーはページを置けず（番号をサーバーが決めるため）、callboard のページの一覧は「artifact-shelf に聞けません」の 503 の画面になる（メンバーは、控えにあるページなら読める）。先に【ask-tpm】を送り、答えを待つ。止めるのは `roster infra run artifact-shelf -- container stop artifact-shelf.box`。DB は volume に残る。
-- roster を動かす機械を起こし直すと止まったままになる。`container system start` の後に `roster infra run artifact-shelf -- container start artifact-shelf.box` を打ち、「確かめる」をする。
+- roster を動かす機械を起こし直すと止まったままになる。Product Manager が `roster setup` を打てば、ほかの container と一緒に y 1 つで起こす（[止まった時](#止まった時pc-の再起動の後など)）。メンバーが 1 つだけ起こす時は、`container system start` の後に DevOps Engineer メンバーが `roster infra run artifact-shelf -- container start artifact-shelf.box` を打ち、「確かめる」をする。
 - volume（`artifact-shelf-data-v1`）は消さない。消す命令（`container volume delete`・`rm`）と、付けて起こす命令（`-v artifact-shelf-data…`。写しから戻す時の書き込みも）は、artifact-shelf の repo の `.claude/roles/config.jsonc` が「TPM に相談」の手続きに入れてある。切り替えの前の volume `pagetray-data-v1` も消さない（この repo の `.claude/roles/config.jsonc` の `pagetray` の宣言が、`pagetray-data*` を止める）。
 - **DB の写し**は、版を上げる前と volume に触る前に取る。置き場は `~/artifact-shelf-backups/`（無ければ 700 で作る）で、file は作る時から 600（`mkdir -p -m 700 ~/artifact-shelf-backups && (umask 077 && curl -fsS -o ~/artifact-shelf-backups/artifact-shelf-$(date +%Y%m%d-%H%M).db http://127.0.0.1:8801/api/backup)`。CLI が入っていれば `(umask 077 && artifact-shelf backup -o ~/artifact-shelf-backups/artifact-shelf-$(date +%Y%m%d-%H%M).db)` でも同じ。2.0.1 までの CLI は umask のままの mode で作るので、umask 077 を付ける。手順は artifact-shelf の docs の「[DB の写しを取る](https://uraitakahito.github.io/artifact-shelf/run.html#db-の写しを取る)」）。本文は控えの folder にも残るが、置いたメンバーの役割と workspace の ID は DB にだけある。
 
@@ -443,7 +443,7 @@ roster infra run pagetray -- container run -d --name pagetray.box \
 ### 止まっている時・写し・版を上げる
 
 - 止まっている間も、メンバーはメッセージを送れる（送る命令は、記録を写せなくても止まらない）。写せなかった事は、状態の folder の `message-records.jsonl` に 1 行残る（写し直しはしないので、止まっていた間の記録は pagetray に抜ける）。callboard のメッセージの記録と課題の一覧は「pagetray に聞けません」の 503 の画面になる。止めるのは `roster infra run pagetray -- container stop pagetray.box`。
-- roster を動かす機械を起こし直した後は、`roster infra run pagetray -- container start pagetray.box` を打つ。
+- roster を動かす機械を起こし直すと止まったままになる。Product Manager が `roster setup` を打てば、ほかの container と一緒に y 1 つで起こす（[止まった時](#止まった時pc-の再起動の後など)）。メンバーが 1 つだけ起こす時は、DevOps Engineer メンバーが `roster infra run pagetray -- container start pagetray.box` を打つ。
 - volume（`pagetray-data-v2`）は消さない。**DB の写し**は、版を上げる前と volume に触る前に取る。置き場は `~/pagetray-backups/`（無ければ 700 で作る）で、file は作る時から 600（`mkdir -p -m 700 ~/pagetray-backups && (umask 077 && curl -fsS -o ~/pagetray-backups/pagetray-$(date +%Y%m%d-%H%M).db http://127.0.0.1:8806/api/backup)`。手順は pagetray の docs の「[DB の写しを取る](https://uraitakahito.github.io/pagetray/run.html#db-の写しを取る)」）。
 - 版を上げるのは、この repo の `.pagetray-version` が上がった時。pagetray の docs の「[版を上げる](https://uraitakahito.github.io/pagetray/run.html#版を上げる)」のとおりにする（止める時は、先に【ask-tpm】）。
 
@@ -554,7 +554,7 @@ roster infra run nats -- container run -d --name roster-nats \
 - 止めている間、**どのメンバーも、どこへも送れない**（送る命令はみな「メッセージキューが応えません。送っていません」で止まり、居場所の状態（サイドバー）に「メッセージキューが応えません」と出る。直してと頼む `roster ask devops` も同じ）。課題に記録を書く命令は、記録を書く前に止まる。確認・提案・計画・結果・レビューのページを置く `roster page put` も、置く前の検査で止まる。
 - cmux に落として送る道は無い。`roster report incident` だけは、止まらずに台帳に書き、「メッセージキューが応えないので、TPM メンバーには送っていない（台帳には書いた…）」と出して終わる。止まっている事は、台帳と、居場所の状態で気づく（止まった回は `gate.jsonl` に `queue` と残る）。
 - だから、止める前に、止めると【ask-tpm】で知らせ、答えを待つ。止めるのは `roster infra run nats -- container stop roster-nats`。
-- roster を動かす機械を起こし直すと止まったままになる。`container system start` の後に `roster infra run nats -- container start roster-nats` を打つ。預かった物・取り置き・取り口の位置は volume から戻る（取り置き中だった物は、取った時から 30 秒の所で渡し直される）。
+- roster を動かす機械を起こし直すと止まったままになる。Product Manager が `roster setup` を打てば、ほかの container と一緒に y 1 つで起こす（[止まった時](#止まった時pc-の再起動の後など)）。メンバーが 1 つだけ起こす時は、`container system start` の後に DevOps Engineer メンバーが `roster infra run nats -- container start roster-nats` を打つ。預かった物・取り置き・取り口の位置は volume から戻る（取り置き中だった物は、取った時から 30 秒の所で渡し直される）。
 - volume（`roster-nats-data`）は消さない。
 
 ### 届くことを確かめる・戻す
