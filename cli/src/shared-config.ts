@@ -1,0 +1,256 @@
+// この PC の共有の物（台帳・メッセージの通り道・ページの置き場・画面のサーバー・builder など）の守りを、ほかの project の設定へ写す（t-c36s）。
+// roster start が、足りない・古い共有の宣言を警告し、Product Manager が w を押した時だけ、写す元（ふつうは ai の folder）の宣言をその project の設定に書き足す。
+import { spawnSync } from 'node:child_process';
+import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { castlistUrl } from './castlist.ts';
+import { composeRolesConfig, GUARDS, readRolesConfig, rolesConfigFile, strictest, type InfraEnv } from './config.ts';
+import type { Context } from './context.ts';
+import { editRolesConfig, type ConfigEdit, type InfraDecl } from './jsonc-edit.ts';
+import { parseJsonc } from './jsonc.ts';
+
+/**
+ * 共有の物の環境の名。roster start が写すのは、この名の宣言だけ（ほかの名は、その project だけの物）。
+ * roster setup が作る物（castlist・nats・artifact-shelf・pagetray・callboard）を漏らさないかは、試験（shared-config.test.ts）が setup の一覧と照らす。
+ * setup が作らない物（builder・review・container-system・castlist の版上げと移行）の足し忘れは、roster start --verbose が extraSharedNames で挙げる。
+ */
+export const SHARED_INFRA = ['castlist', 'castlist-upgrade', 'castlist-migrate', 'nats', 'artifact-shelf', 'pagetray', 'callboard', 'builder', 'review', 'container-system'] as const;
+
+/** 共有の物を宣言する repo の folder の名（--verbose が、一覧に無い名を挙げる時に見る）。 */
+const SHARED_REPOS = ['roster', 'artifact-shelf', 'callboard', 'castlist', 'pagetray'];
+
+/** 写す元: castlist の宛先と、共有の物の宣言をみな持つ folder。 */
+export interface CopySource {
+  dir: string
+  /** 写す元の設定の file（出力に書く）。 */
+  file: string
+  castlist: string
+  /** 写す元の合わせた設定の infra（集める folder の宣言も入る）。 */
+  infra: Record<string, InfraEnv>
+}
+
+/** 写す元を探した結果。unreadable は、探す途中の設定が読めなかった時（w を出さない）。 */
+export type SourceLookup =
+  | { kind: 'found', source: CopySource }
+  | { kind: 'none' }
+  | { kind: 'unreadable', file: string, reason: string };
+
+/** dir が home より下か（home 自身は入れない）。 */
+const below = (home: string, dir: string): boolean => {
+  const rel = relative(home, dir);
+  return rel !== '' && !rel.startsWith('..') && !isAbsolute(rel);
+};
+
+/**
+ * 写す元を探す: from（roster の repo の在り処の上の folder）から上へ順に見て、自分の設定に castlist の宛先を持ち、
+ * 合わせた設定で SHARED_INFRA の名をみな宣言する、いちばん近い folder。上るのは home の 1 つ下まで（home を合わせると、直下の folder をみな読むため）。
+ * 途中の設定が読めなければ（壊れた file・集める folder の誤り）、投げずに unreadable を返す（ほかの repo の設定の誤りで roster start を止めない）。
+ */
+export function findCopySource(from: string, home: string): SourceLookup {
+  const top = resolve(home);
+  for (let dir = resolve(from); below(top, dir); dir = dirname(dir)) {
+    const roles = join(dir, '.claude', 'roles');
+    if (!existsSync(join(roles, 'config.jsonc')) && !existsSync(join(roles, 'config.json'))) continue;
+    const file = join(roles, 'config.jsonc');
+    try {
+      const castlist = readRolesConfig(rolesConfigFile(dir)).castlist;
+      if (castlist === undefined) continue;
+      const { infra } = composeRolesConfig(dir);
+      if (!SHARED_INFRA.every(name => infra[name] !== undefined)) continue;
+      return { kind: 'found', source: { dir, file, castlist, infra } };
+    }
+    catch (e) {
+      return { kind: 'unreadable', file, reason: (e as Error).message };
+    }
+  }
+  return { kind: 'none' };
+}
+
+/** 写す元にあって SHARED_INFRA に無い名のうち、共有の物の repo の設定から来た物（一覧への足し忘れの見つけ。roster start --verbose が出す）。 */
+export function extraSharedNames(source: CopySource): string[] {
+  return Object.entries(source.infra)
+    .filter(([name, env]) => !(SHARED_INFRA as readonly string[]).includes(name) && (env.from ?? []).some(f => SHARED_REPOS.includes(basename(f))))
+    .map(([name]) => name);
+}
+
+/** 足りない名（宣言が無い）と古い名（写す元の match の項目が無いか、手続きが写す元より弱い）。 */
+export interface SharedGaps {
+  missing: string[]
+  stale: string[]
+}
+
+/** 合わせた設定の infra を、共有の物の一覧と写す元（無ければ名だけ）に照らす。 */
+export function sharedGaps(infra: Record<string, InfraEnv>, source?: Record<string, InfraEnv>): SharedGaps {
+  const missing = SHARED_INFRA.filter(name => infra[name] === undefined);
+  const stale = SHARED_INFRA.filter((name) => {
+    const now = infra[name];
+    const want = source?.[name];
+    if (now === undefined || want === undefined) return false;
+    return want.match.some(m => !now.match.includes(m)) || GUARDS.indexOf(now.guard) < GUARDS.indexOf(want.guard);
+  });
+  return { missing, stale };
+}
+
+/** w で書く物。 */
+export interface CopyPlan {
+  source: CopySource
+  /** 書く file（project の folder の設定。symlink なら書く時に link の先を引く）。 */
+  file: string
+  edit: ConfigEdit
+}
+
+/**
+ * w で書く物を決める（写す元が無い・書く物が無ければ undefined）。
+ * 足りない名と、project の folder の設定に無い古い名（集める folder にだけ在る）は写す元の守りを足す。project の folder の設定に在る古い名は、
+ * match に写す元の項目を足し、手続きを厳しい方にする（その project で足した項目と、厳しくした手続きは消さない）。
+ * castlist の宛先は、台帳の警告が出る時だけ（$ROSTER_CASTLIST_URL で済ませていれば書かない）。
+ */
+export function copyPlan(ctx: Pick<Context, 'env' | 'config' | 'project'>, lookup: SourceLookup): CopyPlan | undefined {
+  if (lookup.kind !== 'found') return undefined;
+  const { source } = lookup;
+  const own = ctx.config.sources[0];
+  const ownInfra = own?.config.infra ?? {};
+  const { missing, stale } = sharedGaps(ctx.config.infra, source.infra);
+  const add: Record<string, InfraDecl> = {};
+  const merge: Record<string, InfraDecl> = {};
+  for (const name of [...missing, ...stale]) {
+    const want = source.infra[name]!;
+    const had = ownInfra[name];
+    if (had === undefined) add[name] = { guard: want.guard, match: [...want.match] };
+    else merge[name] = { guard: strictest(had.guard, want.guard), match: want.match.filter(m => !had.match.includes(m)) };
+  }
+  const castlist = castlistUrl(ctx) === undefined ? source.castlist : undefined;
+  if (castlist === undefined && Object.keys(add).length === 0 && Object.keys(merge).length === 0) return undefined;
+  return { source, file: own?.file ?? rolesConfigFile(ctx.project), edit: { ...(castlist === undefined ? {} : { castlist }), add, merge } };
+}
+
+const RULE = '━'.repeat(40);
+const MANUAL = '写す元の folder で roster infra list を打ち、共有の物の宣言を写す（docs の運用の「ほかの project で使う」）。';
+
+/**
+ * 共有の物の守りが足りない・古い時に、roster start が出す警告の枠（無ければ空）。止めはしない。
+ * 宣言が無いと、共有の物を止める命令を guard が止めない（ほかの project で TPM メンバーを起こした時に起きる。AI-61）。
+ * 写す元を読めない時・見つからない時は、名が無いことだけで出し、手で写す手順を添える。
+ */
+export function sharedInfraWarning(ctx: Pick<Context, 'config'>, lookup: SourceLookup): string[] {
+  const { missing, stale } = sharedGaps(ctx.config.infra, lookup.kind === 'found' ? lookup.source.infra : undefined);
+  if (missing.length === 0 && stale.length === 0) return [];
+  const own = ctx.config.sources[0]?.file ?? '.claude/roles/config.jsonc';
+  const how = lookup.kind === 'found'
+    ? `  写す元: ${lookup.source.file}。下の問いで w を押すと、写して書いてから起こします（書く物は下に出します）。`
+    : lookup.kind === 'unreadable'
+      ? `  写す元を読めません（${lookup.file}: ${lookup.reason}）。${MANUAL}`
+      : `  写す元が見つかりません。${MANUAL}`;
+  return [
+    RULE,
+    '⚠ 警告: この project の設定に、共有の物の守り（infra の宣言）が足りません',
+    ...(missing.length === 0 ? [] : [`  無い名: ${missing.join('・')}`]),
+    ...(stale.length === 0 ? [] : [`  古い名（写す元より match の項目が足りないか、手続きが弱い）: ${stale.join('・')}`]),
+    `  ${own} と、集める folder（folders。無ければ直下）の設定を合わせても足りないので、`,
+    '  共有の台帳・NATS・ページの置き場・画面のサーバー・builder などを止める命令を、guard が止めません。',
+    how,
+    '  （写すかは Product Manager が決める。メンバーは何もしなくてよい。TPM メンバーが伝える）',
+    RULE,
+  ];
+}
+
+/** w で書く物を、書く前に出す行。 */
+export function copyLines(plan: CopyPlan): string[] {
+  const add = Object.keys(plan.edit.add);
+  const merge = Object.keys(plan.edit.merge);
+  return [
+    `w で書く物（写す元: ${plan.source.file}）`,
+    `  書く file: ${plan.file}`,
+    ...(plan.edit.castlist === undefined ? [] : [`  castlist の宛先: ${plan.edit.castlist}（書いた後は、この台帳が起きていないと起こせません。roster start も台帳が起きるまで止まる）`]),
+    ...(add.length === 0 ? [] : [`  足す名: ${add.join('・')}`]),
+    ...(merge.length === 0 ? [] : [`  合わせる名（match の項目を足し、手続きは厳しい方）: ${merge.join('・')}`]),
+  ];
+}
+
+/** 書いた結果。 */
+export type CopyWritten = { ok: true, file: string, git: boolean } | { ok: false, reason: string };
+
+/** 元の欄を壊していないか（infra と castlist のほかは同じ・infra の前の名は残り、match は前の項目を持つ）。壊していれば訳。 */
+function damage(before: Record<string, unknown>, after: Record<string, unknown>): string | undefined {
+  const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+  for (const key of Object.keys(before)) {
+    if (key === 'infra') continue;
+    if (!same(before[key], after[key])) return `${key} の欄が変わる`;
+  }
+  const extra = Object.keys(after).filter(k => !(k in before) && k !== 'infra' && k !== 'castlist');
+  if (extra.length > 0) return `思わぬ欄が増える: ${extra.join('・')}`;
+  const was = (before.infra ?? {}) as Record<string, Record<string, unknown>>;
+  const now = (after.infra ?? {}) as Record<string, Record<string, unknown>>;
+  for (const [name, env] of Object.entries(was)) {
+    const next = now[name];
+    if (next === undefined) return `infra.${name} が消える`;
+    for (const key of Object.keys(env)) {
+      if (key === 'guard') continue;
+      if (key === 'match') {
+        if (!(env.match as string[]).every(m => (next.match as string[]).includes(m))) return `infra.${name}.match の項目が消える`;
+      }
+      else if (!same(env[key], next[key])) return `infra.${name}.${key} が変わる`;
+    }
+  }
+  return undefined;
+}
+
+const readObject = (text: string): Record<string, unknown> => (text.trim() === '' ? {} : parseJsonc(text) ?? {}) as Record<string, unknown>;
+
+/** 手元の日付（YYYY-MM-DD）。注の日付は写した日の目安なので、UTC でなく打った所の日付にする（review-3 の指摘 5）。 */
+const localDay = (now: Date): string =>
+  `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+
+/**
+ * plan を project の設定に書く。壊さない手順: 書く先を realpath で引き（symlink なら link の先）、同じ folder の一時の file に書いた後の text を置き、
+ * その file を project の folder の設定として合わせ直して、足りない・古い名が消え、castlist の宛先が入り、元の欄を壊していないかを見る。
+ * 通った時だけ、元の file の mode を写して rename で置き換える（途中で落ちても半分の file を残さない）。通らなければ一時の file を消し、書かない。
+ */
+export function writeCopy(project: string, plan: CopyPlan, now: Date): CopyWritten {
+  let tmp: string | undefined;
+  try {
+    const target = plan.file;
+    let real = target;
+    let mode = 0o644;
+    let original = '';
+    if (lstatExists(target)) {
+      real = realpathSync(target);
+      mode = statSync(real).mode & 0o7777;
+      original = readFileSync(real, 'utf8');
+    }
+    else {
+      mkdirSync(dirname(target), { recursive: true });
+    }
+    const text = editRolesConfig(original, plan.edit, `roster start が写した（${localDay(now)}）`);
+    tmp = join(dirname(real), `.${basename(real)}.roster-${process.pid}.tmp`);
+    writeFileSync(tmp, text, { mode });
+    chmodSync(tmp, mode);
+    const config = composeRolesConfig(project, tmp);
+    const left = sharedGaps(config.infra, plan.source.infra);
+    if (left.missing.length > 0 || left.stale.length > 0) throw new Error(`書いた後も足りない名が残る: ${[...left.missing, ...left.stale].join('・')}`);
+    if (plan.edit.castlist !== undefined && config.castlist === undefined) throw new Error('書いた後も castlist の宛先が読めない');
+    const broken = damage(readObject(original), readObject(text));
+    if (broken !== undefined) throw new Error(`書くと元の設定が変わる（${broken}）`);
+    renameSync(tmp, real);
+    tmp = undefined;
+    const git = spawnSync('git', ['-C', dirname(real), 'rev-parse', '--is-inside-work-tree'], { encoding: 'utf8' });
+    return { ok: true, file: real, git: git.status === 0 && git.stdout.trim() === 'true' };
+  }
+  catch (e) {
+    return { ok: false, reason: (e as Error).message };
+  }
+  finally {
+    if (tmp !== undefined) rmSync(tmp, { force: true });
+  }
+}
+
+/** path が在るか（壊れた symlink も在ると見る。realpath が訳を出す）。 */
+function lstatExists(path: string): boolean {
+  try {
+    lstatSync(path);
+    return true;
+  }
+  catch {
+    return false;
+  }
+}

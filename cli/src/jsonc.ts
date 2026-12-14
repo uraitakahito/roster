@@ -4,7 +4,16 @@
 
 /** JSONC の text を読む。読めなければ JSON.parse と同じ SyntaxError を投げる。 */
 export function parseJsonc(text: string): unknown {
-  return JSON.parse(blankTrailingCommas(blankComments(text)));
+  return JSON.parse(blankJsonc(text).both);
+}
+
+/**
+ * コメントと末尾のカンマを同じ長さの空白に替えた text（改行は残す。位置は元の text と合う）。
+ * 書き足す時（jsonc-edit.ts）に、元の text の位置で値の在り処を引くために使う。
+ */
+export function blankJsonc(text: string): { comments: string, both: string } {
+  const comments = blankComments(text);
+  return { comments, both: blankTrailingCommas(comments) };
 }
 
 /** 文字列の外の // … と /* … *\/ を空白に替える。閉じない /* は SyntaxError。 */
@@ -60,7 +69,7 @@ function blankTrailingCommas(text: string): string {
 }
 
 /** text[start] の " で始まる文字列の、閉じる " の次の位置（閉じなければ末尾。誤りは JSON.parse に任せる）。 */
-function stringEnd(text: string, start: number): number {
+export function stringEnd(text: string, start: number): number {
   let i = start + 1;
   while (i < text.length) {
     if (text[i] === '\\') i += 2;

@@ -1,10 +1,13 @@
 // castlist（セッションの台帳。127.0.0.1 の別のサーバー）への組み込み。試験は偽の castlist（fake-castlist.ts。新しい API の決まりで答え、状態を持つ）と、何も待っていない port を使う。
 // 本物の castlist（8802）と container には触らない。メンバーは file の連携で、本当には起こさない。
 import { spawnSync } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
+import { copyPlan, SHARED_INFRA, type SourceLookup } from '../src/shared-config.ts';
+import { waitAndCopy, type LaunchWait } from '../src/start-copy.ts';
+import type { LaunchChoice } from '../src/start-launch.ts';
 import { castlistFrameEnv, castlistIssuer, castlistRunArgs, CASTLIST_VOLUME, downMessage, emphasize, memberPrefix, pmStartLines, RESTORE_DOCS, upgradeNotice } from '../src/castlist.ts';
 import { pinnedImage, readPinned } from '../src/images.ts';
 import { auditStart } from '../src/commands/audit.ts';
@@ -298,9 +301,9 @@ describe('castlist を設定していない時の警告', () => {
     expect((await startTpm(configured.w.tpm)).alert).toEqual([]);
     const byEnv = world({}, { ROSTER_CASTLIST_URL: fake.url });
     expect((await startTpm(byEnv.tpm)).alert).toEqual([]);
-    // castlist の有る道でも、infra の警告は infra の欄で返す（宣言が無ければ枠、在れば空。AI-61）。
-    expect((await startTpm(byEnv.tpm)).infra).toContain('⚠ 警告: この project の設定に、環境の宣言（infra）がありません');
-    const declared = world({ infra: { box: { guard: 'tpm', match: ['container stop box'] } } }, { ROSTER_CASTLIST_URL: fake.url });
+    // castlist の有る道でも、infra の警告は infra の欄で返す（共有の物の宣言が足りなければ枠、みな在れば空。AI-61・t-c36s）。
+    expect((await startTpm(byEnv.tpm)).infra).toContain('⚠ 警告: この project の設定に、共有の物の守り（infra の宣言）が足りません');
+    const declared = world({ infra: Object.fromEntries(SHARED_INFRA.map(name => [name, { guard: 'tpm', match: [`stop fake-${name}`] }])) }, { ROSTER_CASTLIST_URL: fake.url });
     expect((await startTpm(declared.tpm)).infra).toEqual([]);
   });
 
@@ -1136,5 +1139,88 @@ describe('castlist が止まっている時の 1 行は roster setup（t-8xwt）
     // sh が語に割り直すと、元の語に戻る（打たずに、語を 1 行ずつ出すだけ）。
     const back = spawnSync('sh', ['-c', `printf '%s\\n' ${line.replace(' && ', ' ')}`], { encoding: 'utf8' }).stdout.trimEnd().split('\n');
     expect(back).toEqual(['cd', '/p q/ai', '/a b/ro\'ster/cli/bin/roster', 'setup']);
+  });
+});
+
+describe('roster start の w（警告の後に待ち、書いてから起こす。t-c36s・review-3 の指摘 1・2）', () => {
+  // 写す元（10 名の宣言と castlist の宛先）。match の字は作り物（共有の物を止める命令に見えないように）。
+  const lookupOf = (castlist: string): SourceLookup => ({ kind: 'found', source: {
+    dir: '/src',
+    file: '/src/.claude/roles/config.jsonc',
+    castlist,
+    infra: Object.fromEntries(SHARED_INFRA.map(name => [name, { guard: 'tpm' as const, match: [`stop fake-${name}`] }])),
+  } });
+  const configText = (w: World): string => readFileSync(join(w.project, '.claude', 'roles', 'config.jsonc'), 'utf8');
+
+  /** castlist の無い世界で、startTpm を写す元つきで呼び、答えの順に問いに答える待ちを組む。 */
+  async function waiting(castlist: string, answers: LaunchChoice[], shownOf?: LaunchWait['shownOf']) {
+    const w = world();
+    const lookup = lookupOf(castlist);
+    const start = await startTpm(w.tpm, lookup);
+    const asked: boolean[] = [];
+    const said: string[] = [];
+    const shownOfAll: LaunchWait['shownOf'] = (_c, s) => [...s.alert, ...s.infra, ...s.warnings];
+    const o: LaunchWait = {
+      dir: w.project,
+      lookup,
+      plan: copyPlan(w.tpm, lookup),
+      ctx: w.tpm,
+      start,
+      shown: shownOfAll(w.tpm, start),
+      ask: (canWrite) => {
+        asked.push(canWrite);
+        return Promise.resolve(answers.shift() ?? 'cancel');
+      },
+      reload: () => withConfig(w.tpm),
+      shownOf: shownOf ?? shownOfAll,
+      say: line => said.push(line),
+      now: new Date(2026, 11, 14, 12),
+    };
+    return { w, o, start, asked, said };
+  }
+
+  test('w の後は、書いた設定で startTpm を呼び直し、起こしの印の付いた 1 行で起こす', async () => {
+    const { w, o, start, asked, said } = await waiting(fake.url, ['write']);
+    expect(start.line).not.toContain('ROSTER_LAUNCH');
+    expect(start.infra.join('\n')).toContain('共有の物の守り');
+    const got = mark();
+    const chosen = await waitAndCopy(o);
+    if (chosen === 'cancel') throw new Error('cancel');
+    expect(asked).toEqual([true]);
+    expect(chosen.start.line).toContain(' ROSTER_LAUNCH="$(uuidgen)" ');
+    expect(chosen.start.infra).toEqual([]);
+    expect(chosen.ctx.config.castlist).toBe(fake.url);
+    expect(got().some(r => r.method === 'POST' && r.path === '/api/sessions')).toBe(true);
+    expect(configText(w)).toContain(`"castlist": "${fake.url}"`);
+    expect(said.some(l => l.includes('に書きました（足した: '))).toBe(true);
+  });
+
+  test('台帳が止まっていれば、書いた後に投げ、file は書いたままと出す', async () => {
+    const { w, o, said } = await waiting(dead, ['write']);
+    await expect(waitAndCopy(o)).rejects.toThrow();
+    expect(configText(w)).toContain(`"castlist": "${dead}"`);
+    expect(said.at(-1)).toBe(`roster: file は書きました（${join(w.project, '.claude', 'roles', 'config.jsonc')}）`);
+  });
+
+  test('書けなければ訳を出し、w の無い問いで聞き直す。Enter なら前の 1 行で起こす', async () => {
+    const { w, o, start, asked, said } = await waiting(fake.url, ['write', 'launch']);
+    const before = configText(w);
+    // 権限（chmod）で書けなくすると root では書けてしまうので、断る書き手を渡す（review-4 の指摘 1）。
+    const chosen = await waitAndCopy({ ...o, write: () => ({ ok: false, reason: '試しの断り' }) });
+    if (chosen === 'cancel') throw new Error('cancel');
+    expect(asked).toEqual([true, false]);
+    expect(chosen.start.line).toBe(start.line);
+    expect(said).toContain('roster: 書きませんでした（試しの断り）。file は元のままです');
+    expect(configText(w)).toBe(before);
+  });
+
+  test('書いた後の警告に新しい行があれば、出してもう 1 度待つ（やめれば cancel）。同じ物だけなら待たない', async () => {
+    const fresh = await waiting(fake.url, ['write', 'cancel'], () => ['roster: 新しく出た行']);
+    expect(await waitAndCopy(fresh.o)).toBe('cancel');
+    expect(fresh.asked).toEqual([true, false]);
+    expect(fresh.said).toContain('roster: 新しく出た行');
+    const same = await waiting(fake.url, ['write'], () => []);
+    expect(await waitAndCopy(same.o)).not.toBe('cancel');
+    expect(same.asked).toEqual([true]);
   });
 });

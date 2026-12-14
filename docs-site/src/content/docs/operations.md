@@ -408,7 +408,13 @@ pagetray の 0.8.x から 1.0.0 へは、API と移行の SQL がみな替わり
 
 ### ほかの project で使う
 
-置き場は roster を動かす環境に 1 つで、どの project のメンバーも同じ置き場を使う（callboard のページの一覧では project で絞れる）。ほかの project で TPM メンバーを起こすときも、その project の `.claude/roles/config.jsonc` に、artifact-shelf の repo と同じ `infra.artifact-shelf` の宣言と、この repo と同じ `infra.pagetray` の宣言を写す（写さないと、その project のメンバーは止める命令を断りなく打てる。[設定](/configuration/#環境の手続き)）。設定の `folders` に artifact-shelf の folder を書けば、その宣言は写さなくても読む（[設定](/configuration/#直下の-folder-の設定)）。
+置き場・台帳・NATS などの共有の物は roster を動かす環境に 1 つで、どの project のメンバーも同じ物を使う（callboard のページの一覧では project で絞れる）。ほかの project で TPM メンバーを起こすときは、その project の `.claude/roles/config.jsonc` に、共有の物の宣言（`infra`）と台帳の宛先（`castlist`）が要る（無いと、その project のメンバーは共有の物を止める命令を断りなく打てる。[設定](/configuration/#環境の手続き)）。共有の物は次の 10 名（`cli/src/shared-config.ts` の `SHARED_INFRA`）。
+
+`castlist`・`castlist-upgrade`・`castlist-migrate`・`nats`・`artifact-shelf`・`pagetray`・`callboard`・`builder`・`review`・`container-system`
+
+- **`roster start` で写す**: 宣言が足りない・古い project で `roster start` を打つと、警告の下に「w で書く物」が出る。`w` と Enter で、写す元（roster の repo の上の、台帳の宛先と 10 名の宣言を持つ folder）の宣言を project の folder の設定に書いてから起こす（[設定](/configuration/#環境の手続き)）。写すのは守り（`guard` と `match`）だけで、起こし方（`start`・`healthz`・`version`）は写さない。写した宣言は守りであると同時に、その project から共有の物の手続き（`roster infra run`・`roster castlist upgrade`）を使えるようにもする（手で写した時と同じ。承認はその project の物）。
+- **手で写す**: 写す元が見つからない・読めない時は、写す元の folder で `roster infra list` を打ち、上の 10 名の `guard` と `match` を写す。設定の `folders` に共有の物の repo の folder を書けば、その宣言は写さなくても読む（[設定](/configuration/#直下の-folder-の設定)）。
+- 共有の物を足した時は、`SHARED_INFRA` にも足す（`roster setup` が作る物は、試験が照らす。作らない物の足し忘れは、`roster start --verbose` が「一覧に無い名」として挙げる）。
 
 ## メッセージの記録（pagetray）
 
