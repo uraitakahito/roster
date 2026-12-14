@@ -23,6 +23,8 @@ export interface LaunchWait {
   reload: () => Context
   /** 周りと startTpm の答えから、出す警告の行を作る。 */
   shownOf: (ctx: Context, start: TpmStart) => string[]
+  /** 設定を書く（既定は writeCopy。試験は権限に依らず断る関数を渡す。review-4 の指摘 1）。 */
+  write?: typeof writeCopy
   /** 1 行を出す（stderr）。 */
   say: (line: string) => void
   now: Date
@@ -41,7 +43,7 @@ export async function waitAndCopy(o: LaunchWait): Promise<'cancel' | { ctx: Cont
     const choice = await o.ask(canWrite);
     if (choice === 'cancel') return 'cancel';
     if (choice === 'launch' || plan === undefined) return { ctx: o.ctx, start: o.start };
-    const written = writeCopy(o.dir, plan, o.now);
+    const written = (o.write ?? writeCopy)(o.dir, plan, o.now);
     if (!written.ok) {
       o.say(`roster: 書きませんでした（${written.reason}）。file は元のままです`);
       canWrite = false;

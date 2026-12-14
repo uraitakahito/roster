@@ -1,7 +1,7 @@
 // castlist（セッションの台帳。127.0.0.1 の別のサーバー）への組み込み。試験は偽の castlist（fake-castlist.ts。新しい API の決まりで答え、状態を持つ）と、何も待っていない port を使う。
 // 本物の castlist（8802）と container には触らない。メンバーは file の連携で、本当には起こさない。
 import { spawnSync } from 'node:child_process';
-import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
@@ -1204,19 +1204,13 @@ describe('roster start の w（警告の後に待ち、書いてから起こす�
 
   test('書けなければ訳を出し、w の無い問いで聞き直す。Enter なら前の 1 行で起こす', async () => {
     const { w, o, start, asked, said } = await waiting(fake.url, ['write', 'launch']);
-    const roles = join(w.project, '.claude', 'roles');
     const before = configText(w);
-    chmodSync(roles, 0o555);
-    try {
-      const chosen = await waitAndCopy(o);
-      if (chosen === 'cancel') throw new Error('cancel');
-      expect(asked).toEqual([true, false]);
-      expect(chosen.start.line).toBe(start.line);
-      expect(said.some(l => l.startsWith('roster: 書きませんでした（'))).toBe(true);
-    }
-    finally {
-      chmodSync(roles, 0o755);
-    }
+    // 権限（chmod）で書けなくすると root では書けてしまうので、断る書き手を渡す（review-4 の指摘 1）。
+    const chosen = await waitAndCopy({ ...o, write: () => ({ ok: false, reason: '試しの断り' }) });
+    if (chosen === 'cancel') throw new Error('cancel');
+    expect(asked).toEqual([true, false]);
+    expect(chosen.start.line).toBe(start.line);
+    expect(said).toContain('roster: 書きませんでした（試しの断り）。file は元のままです');
     expect(configText(w)).toBe(before);
   });
 
