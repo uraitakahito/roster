@@ -1,6 +1,7 @@
 // roster の命令の木。cli.ts がこれを動かし、試験が命令の一覧（protocol.ts の COMMANDS）と揃っているかを見る。
 import { readFileSync, realpathSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { homedir } from 'node:os';
+import { dirname, join } from 'node:path';
 import { Command, CommanderError, Option } from 'commander';
 import { castlistUrl, emphasize } from './castlist.ts';
 import { startTpm } from './command.ts';
@@ -40,7 +41,7 @@ import { push, PUSH_EXIT } from './commands/push.ts';
 import { findPushFlaky } from './commands/flaky.ts';
 import { WATCH_MINUTES, watchGithub, watchMain, watchPr, watchTag, type WatchResult } from './commands/watch.ts';
 import { composeSkillSets, readConfigSources, skippedWarnings } from './config.ts';
-import { createContext, mailroomsClosed } from './context.ts';
+import { createContext, mailroomsClosed, type Context } from './context.ts';
 import { exec } from './exec.ts';
 import { commandOf, writeOf, type Verdict } from './guard.ts';
 import { recordUnreadableGuardStop } from './evidence.ts';
@@ -48,7 +49,8 @@ import { ROLE_NAMES, type RoleName } from './protocol.ts';
 import { requireRole } from './roster.ts';
 import { runRole, memberMcp } from './run-role.ts';
 import { resolveSettings } from './settings.ts';
-import { confirmLaunch, handOver, shouldRun, startFd } from './start-launch.ts';
+import { askLaunch, handOver, shouldRun, startFd } from './start-launch.ts';
+import { copyLines, copyPlan, extraSharedNames, findCopySource, writeCopy } from './shared-config.ts';
 import { mcpCheckLines, probeAll } from './mcp.ts';
 import { TpmError } from './skill-sets.ts';
 import { explain } from './verbose.ts';
@@ -101,12 +103,21 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
       if (options.verbose) {
         for (const line of explain({ given: folder, dir, root, configFiles: sources.map(s => s.file), skillSets })) process.stderr.write(`roster: ${line}\n`);
       }
+      // 写す元（roster の repo の上の folder で、castlist の宛先と共有の物の宣言を持つ物。shared-config.ts）。
+      const lookup = findCopySource(dirname(root), homedir());
+      if (options.verbose && lookup.kind === 'found') {
+        const extra = extraSharedNames(lookup.source);
+        if (extra.length > 0) process.stderr.write(`roster: 写す元にあって、共有の物の一覧（shared-config.ts の SHARED_INFRA）に無い名（共有の物の repo の設定から）: ${extra.join('・')}\n`);
+      }
       // メンバーの居場所の中で打っても、そのメンバーの project と状態の folder を受け継がない（設定と状態は、渡した folder の物）。
-      const ctx = createContext(withEnv(process.env, { PROJECT: dir, STATE: undefined }), dir);
-      const { warnings, alert, infra, mcp, line } = await startTpm(ctx);
+      const contextOf = (): Context => createContext(withEnv(process.env, { PROJECT: dir, STATE: undefined }), dir);
+      let ctx = contextOf();
+      let { warnings, alert, infra, mcp, line } = await startTpm(ctx, lookup);
+      const plan = copyPlan(ctx, lookup);
       // castlist と infra を設定していない警告と、MCP につながらない警告は、Product Manager の terminal で目立つよう強める（起こすのは止めない）。
       const prefixed = (lines: string[]): string[] => lines.map(l => `roster: ${l}`);
-      const shown = [...emphasize(prefixed([...alert, ...infra, ...mcp, ...skippedWarnings(ctx.config)]), { isTTY: process.stderr.isTTY, env: process.env }), ...prefixed(warnings)];
+      const shownOf = (): string[] => [...emphasize(prefixed([...alert, ...infra, ...mcp, ...skippedWarnings(ctx.config)]), { isTTY: process.stderr.isTTY, env: process.env }), ...prefixed(warnings)];
+      const shown = shownOf();
       for (const warning of shown) process.stderr.write(`${warning}\n`);
       const fd = startFd(process.env);
       const run = shouldRun({ print: options.print === true, stdin: process.stdin.isTTY === true, stdout: process.stdout.isTTY === true, stderr: process.stderr.isTTY === true, env: process.env });
@@ -116,10 +127,42 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
         console.log(line);
         return;
       }
-      // 警告があれば、claude の画面が押し流す前に読めるよう 1 度待つ。
-      if (shown.length > 0 && !await confirmLaunch()) {
-        process.stderr.write('roster: TPM メンバーは起こしていません\n');
-        process.exit(130);
+      // 警告があれば、claude の画面が押し流す前に読めるよう 1 度待つ。足りない設定を写せれば、書く物を出して w を受ける。
+      if (shown.length > 0) {
+        if (plan !== undefined) for (const l of prefixed(copyLines(plan))) process.stderr.write(`${l}\n`);
+        let canWrite = plan !== undefined;
+        for (;;) {
+          const choice = await askLaunch(canWrite);
+          if (choice === 'cancel') {
+            process.stderr.write('roster: TPM メンバーは起こしていません\n');
+            process.exit(130);
+          }
+          if (choice === 'launch') break;
+          const written = writeCopy(dir, plan!, new Date());
+          if (!written.ok) {
+            process.stderr.write(`roster: 書きませんでした（${written.reason}）。file は元のままです\n`);
+            canWrite = false;
+            continue;
+          }
+          const done = [
+            ...(Object.keys(plan!.edit.add).length === 0 ? [] : [`足した: ${Object.keys(plan!.edit.add).join('・')}`]),
+            ...(Object.keys(plan!.edit.merge).length === 0 ? [] : [`合わせた: ${Object.keys(plan!.edit.merge).join('・')}`]),
+            ...(plan!.edit.castlist === undefined ? [] : ['castlist の宛先']),
+          ];
+          process.stderr.write(`roster: ${written.file} に書きました（${done.join('・')}）\n`);
+          if (written.git) process.stderr.write('roster: この file は git の下にあります（commit するかは自分で決める）\n');
+          // 書いた設定で、起こす 1 行を作り直す（castlist の宛先を書いたなら、台帳の確かめ・Product Manager の登録・起こしの印が付く）。
+          ctx = contextOf();
+          try {
+            ({ warnings, alert, infra, mcp, line } = await startTpm(ctx, lookup));
+          }
+          catch (e) {
+            process.stderr.write(`roster: file は書きました（${written.file}）\n`);
+            throw e;
+          }
+          for (const warning of shownOf()) process.stderr.write(`${warning}\n`);
+          break;
+        }
       }
       const settings = resolveSettings('tpm', { env: ctx.env });
       process.stderr.write(`roster: TPM メンバーを起こします（${dir}・model ${settings.model}・effort ${settings.effort}）。起こさずに 1 行だけを出すなら roster start --print\n`);

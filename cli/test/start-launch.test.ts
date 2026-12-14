@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { describe, expect, test, vi } from 'vitest';
-import { confirmLaunch, shouldRun, startFd } from '../src/start-launch.ts';
+import { askLaunch, shouldRun, startFd } from '../src/start-launch.ts';
 import { withoutRosterEnv } from '../src/env.ts';
 import { PROCESS_TIMEOUT } from './limits.ts';
 
@@ -39,19 +39,42 @@ describe('startFd', () => {
   });
 });
 
-describe('confirmLaunch', () => {
+describe('askLaunch', () => {
   const streams = () => ({ input: new PassThrough(), output: new PassThrough() });
-  test('Enter で true', async () => {
+  test('書けない時は、Enter で launch（どの字の後でも）', async () => {
     const { input, output } = streams();
-    const p = confirmLaunch(input, output);
-    input.write('\n');
-    await expect(p).resolves.toBe(true);
+    const p = askLaunch(false, input, output);
+    input.write('w\n');
+    await expect(p).resolves.toBe('launch');
   });
-  test('入力が終われば false', async () => {
+  test('書ける時は、w で write・空の Enter で launch', async () => {
+    const a = streams();
+    const p = askLaunch(true, a.input, a.output);
+    a.input.write('w\n');
+    await expect(p).resolves.toBe('write');
+    const b = streams();
+    const q = askLaunch(true, b.input, b.output);
+    b.input.write('\n');
+    await expect(q).resolves.toBe('launch');
+  });
+  test('書ける時は、ほかの字を聞き直し、次の答えで決める', async () => {
     const { input, output } = streams();
-    const p = confirmLaunch(input, output);
+    let said = '';
+    output.on('data', (d: Buffer) => {
+      said += d.toString();
+    });
+    const p = askLaunch(true, input, output);
+    input.write('y\n');
+    await new Promise(r => setImmediate(r));
+    input.write('w\n');
+    await expect(p).resolves.toBe('write');
+    expect(said.split('w と Enter').length - 1).toBe(2);
+  });
+  test('入力が終われば cancel', async () => {
+    const { input, output } = streams();
+    const p = askLaunch(true, input, output);
     input.end();
-    await expect(p).resolves.toBe(false);
+    await expect(p).resolves.toBe('cancel');
   });
 });
 

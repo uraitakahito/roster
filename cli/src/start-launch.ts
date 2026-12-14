@@ -27,26 +27,40 @@ export function handOver(fd: number, line: string): void {
   writeSync(fd, line);
 }
 
+/** 起こす前の問いの答え: 起こす・書いてから起こす（w）・やめる。 */
+export type LaunchChoice = 'launch' | 'write' | 'cancel';
+
 /**
  * 警告を出した後、起こす前に 1 度待つ（claude の画面が警告の枠を押し流して、読む前に消えないように）。
- * Enter で true、Ctrl-C か入力の終わりで false。読み終えたら readline を閉じ、stdin を離す（node はこの後すぐ終わり、claude は sh が起こす）。
+ * canWrite（足りない設定を写して書ける）が無ければ、今までどおり Enter（どの字の後でも）で launch。
+ * canWrite が在れば、w と Enter で write、空の Enter で launch、ほかの字は何もせずに聞き直す（打ち違いの y で、書かずに起きない）。
+ * Ctrl-C か入力の終わりで cancel。読み終えたら readline を閉じ、stdin を離す（node はこの後すぐ終わり、claude は sh が起こす）。
  */
-export function confirmLaunch(input: NodeJS.ReadableStream = process.stdin, output: NodeJS.WritableStream = process.stderr): Promise<boolean> {
+export function askLaunch(canWrite: boolean, input: NodeJS.ReadableStream = process.stdin, output: NodeJS.WritableStream = process.stderr): Promise<LaunchChoice> {
   return new Promise((resolve) => {
     const rl = createInterface({ input, output });
     let done = false;
-    const finish = (ok: boolean): void => {
+    const finish = (choice: LaunchChoice): void => {
       if (done) return;
       done = true;
       rl.close();
       input.pause();
-      resolve(ok);
+      resolve(choice);
     };
     rl.on('SIGINT', () => {
       output.write('\n');
-      finish(false);
+      finish('cancel');
     });
-    rl.on('close', () => finish(false));
-    rl.question('roster: 上の警告を読んだら、Enter で TPM メンバーを起こします（やめるなら Ctrl-C）', () => finish(true));
+    rl.on('close', () => finish('cancel'));
+    rl.on('line', (line) => {
+      const answer = line.trim();
+      if (!canWrite || answer === '') finish('launch');
+      else if (answer === 'w') finish('write');
+      else rl.prompt();
+    });
+    rl.setPrompt(canWrite
+      ? 'roster: w と Enter: 足りない設定を書いてから起こす／Enter: 書かずに起こす／Ctrl-C: やめる '
+      : 'roster: 上の警告を読んだら、Enter で TPM メンバーを起こします（やめるなら Ctrl-C）');
+    rl.prompt();
   });
 }

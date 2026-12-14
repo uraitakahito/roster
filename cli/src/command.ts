@@ -8,6 +8,7 @@ import { memberMcp, type MemberMcp } from './run-role.ts';
 import { presentSettingsEnv, resolveSettings } from './settings.ts';
 import { shellQuote } from './shell.ts';
 import { ASK_LANGUAGE, envName } from './env.ts';
+import { sharedInfraWarning, type SourceLookup } from './shared-config.ts';
 import { skillSetDir, TpmError } from './skill-sets.ts';
 
 /**
@@ -44,17 +45,17 @@ export function buildCommand(dir: string, root: string, skillSets: string[], env
  * 1 行の頭に起こしの印を付ける: 起こしの id（打つたびに uuidgen で作る）・起こした者（Product Manager）・頼んだ model と effort・起こしたばかりの印。
  * warnings は、castlist の時計がずれている時の 1 行（標準出力の 1 行と分けて出す）。
  * alert は、castlist を設定していない時の警告の枠（強めて出す。missingCastlistWarning）。
- * infra は、環境の宣言（infra）が無い時の警告の枠（強めて出す。missingInfraWarning）。
+ * infra は、共有の物の守り（infra の宣言）が足りない・古い時の警告の枠（強めて出す。shared-config.ts の sharedInfraWarning）。lookup は写す元を探した結果（roster start が探して渡す。既定は「見つからない」）。
  * mcp は、宣言した MCP の server につながらない時の警告の枠（強めて出す。mcp.ts の mcpWarning）。宣言があれば、TPM メンバーの MCP の設定を状態の folder に書き、1 行に --mcp-config を付ける。
  */
-export async function startTpm(ctx: Context): Promise<{ warnings: string[], alert: string[], infra: string[], mcp: string[], line: string }> {
+export async function startTpm(ctx: Context, lookup: SourceLookup = { kind: 'none' }): Promise<{ warnings: string[], alert: string[], infra: string[], mcp: string[], line: string }> {
   const settings = resolveSettings('tpm', { env: ctx.env });
   const url = castlistUrl(ctx);
   // MCP の確かめと TPM メンバーの MCP の設定は、1 行を組む直前に（castlist が止まっていて 1 行を出さない時は、待たず・書かない）。
   const withMcp = async (): Promise<{ mcp: string[], tpmMcp: MemberMcp }> => ({ mcp: mcpWarning(ctx.config.mcp, await probeAll(memberServers(ctx.config.mcp).servers, ctx.env)), tpmMcp: memberMcp(ctx.config, ctx.state, 'tpm') });
   if (url === undefined) {
     const { mcp, tpmMcp } = await withMcp();
-    return { warnings: [], alert: missingCastlistWarning(ctx), infra: missingInfraWarning(ctx), mcp, line: buildCommand(ctx.project, ctx.root, ctx.skillSets, ctx.env, [], tpmMcp) };
+    return { warnings: [], alert: missingCastlistWarning(ctx), infra: sharedInfraWarning(ctx, lookup), mcp, line: buildCommand(ctx.project, ctx.root, ctx.skillSets, ctx.env, [], tpmMcp) };
   }
   const done = 'TPM メンバーは起こしていません（起こす 1 行も出していません）。';
   const after = ['打ってから、もう 1 度 roster start を打ってください。'];
@@ -71,25 +72,5 @@ export async function startTpm(ctx: Context): Promise<{ warnings: string[], aler
     `${envName('LAUNCH_FRESH')}=1`,
   ];
   const { mcp, tpmMcp } = await withMcp();
-  return { warnings, alert: [], infra: missingInfraWarning(ctx), mcp, line: buildCommand(ctx.project, ctx.root, ctx.skillSets, ctx.env, launch, tpmMcp) };
-}
-
-const INFRA_RULE = '━'.repeat(40);
-
-/**
- * 合わせた設定に環境の宣言（infra）が 1 つも無い時に、roster start が出す警告の枠（在れば空）。止めはしない。
- * 宣言が無いと、共有の pagetray・NATS・builder を止める命令を guard が止めない（ほかの project で TPM メンバーを起こした時に起きる。AI-61）。
- * ほかの project の設定は書かない（写すかは Product Manager が決める）。
- */
-export function missingInfraWarning(ctx: Pick<Context, 'config'>): string[] {
-  if (Object.keys(ctx.config.infra).length > 0) return [];
-  return [
-    INFRA_RULE,
-    '⚠ 警告: この project の設定に、環境の宣言（infra）がありません',
-    `  ${ctx.config.sources[0]?.file ?? '.claude/roles/config.jsonc'} と、集める folder（folders。無ければ直下）の設定のどれにも infra が無いので、`,
-    '  共有の pagetray・NATS・builder などを止める命令を、guard が止めません。',
-    '  roster の repo の .claude/roles/config.jsonc の infra を写す（docs の運用の「ほかの project で使う」）。',
-    '  （写すかは Product Manager が決める。メンバーは何もしなくてよい。TPM メンバーが伝える）',
-    INFRA_RULE,
-  ];
+  return { warnings, alert: [], infra: sharedInfraWarning(ctx, lookup), mcp, line: buildCommand(ctx.project, ctx.root, ctx.skillSets, ctx.env, launch, tpmMcp) };
 }

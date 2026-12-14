@@ -1,0 +1,175 @@
+// 設定の file（JSONC）に、コメントと並びを残したまま書き足す（roster start が共有の物の宣言を写す時。t-c36s）。
+// 依存を足さない（jsonc.ts と同じ訳）。jsonc.ts の「コメントと末尾のカンマを同じ長さの空白に替える」形で、元の text の位置のまま値の在り処を引き、
+// 元の text のその位置に字を継ぎ足す（消すのは、手続きの値の字を替える時だけ）。
+import type { Guard } from './config.ts';
+import { blankJsonc, parseJsonc, stringEnd } from './jsonc.ts';
+import { TpmError } from './skill-sets.ts';
+
+/** 書く宣言 1 つ（守りの欄だけ）。 */
+export interface InfraDecl {
+  guard: Guard
+  match: string[]
+}
+
+/** 書き足す中身。 */
+export interface ConfigEdit {
+  /** 一番外に足す castlist の宛先（在れば足さない）。 */
+  castlist?: string
+  /** infra に足す名（在る名は merge に入れる）。 */
+  add: Record<string, InfraDecl>
+  /** infra に在る名に合わせる物: guard は書く値（今と同じなら替えない）、match は今の配列の後ろに足す項目。 */
+  merge: Record<string, InfraDecl>
+}
+
+interface Member {
+  key: string
+  keyStart: number
+  value: Node
+}
+
+interface Node {
+  start: number
+  end: number
+  /** object と配列の閉じる字の位置。 */
+  close?: number
+  members?: Member[]
+  items?: Node[]
+}
+
+const skipSpace = (t: string, i: number): number => {
+  while (i < t.length && /\s/.test(t[i]!)) i++;
+  return i;
+};
+
+/** 空白に替えた text（JSON.parse が読めた物）の i から値を 1 つ読み、在り処を返す。 */
+function nodeAt(t: string, from: number): Node {
+  const start = skipSpace(t, from);
+  const c = t[start];
+  if (c === '{' || c === '[') {
+    const object = c === '{';
+    const members: Member[] = [];
+    const items: Node[] = [];
+    let i = skipSpace(t, start + 1);
+    if (t[i] !== (object ? '}' : ']')) {
+      for (;;) {
+        i = skipSpace(t, i);
+        if (object) {
+          const keyEnd = stringEnd(t, i);
+          const key = JSON.parse(t.slice(i, keyEnd)) as string;
+          const value = nodeAt(t, skipSpace(t, keyEnd) + 1);
+          members.push({ key, keyStart: i, value });
+          i = value.end;
+        }
+        else {
+          const item = nodeAt(t, i);
+          items.push(item);
+          i = item.end;
+        }
+        i = skipSpace(t, i);
+        if (t[i] !== ',') break;
+        i++;
+      }
+    }
+    return { start, end: i + 1, close: i, ...(object ? { members } : { items }) };
+  }
+  if (c === '"') return { start, end: stringEnd(t, start) };
+  const literal = /^[^\s,}\]]+/.exec(t.slice(start))?.[0] ?? '';
+  return { start, end: start + literal.length };
+}
+
+interface Insert {
+  at: number
+  text: string
+  /** 替える時の終わり（無ければ継ぎ足す）。 */
+  end?: number
+}
+
+/** 足す欄 1 つ。indent を受けて字を返す（中に object を持つ欄が、中の字を同じ深さで並べるため）。 */
+interface Entry {
+  render: (indent: string) => string
+  /** 行末に note のコメントを付けるか。 */
+  noted: boolean
+}
+
+const declText = (name: string, d: InfraDecl): string =>
+  `${JSON.stringify(name)}: { "guard": ${JSON.stringify(d.guard)}, "match": [${d.match.map(m => JSON.stringify(m)).join(', ')}] }`;
+
+/** text の位置 i の行の頭の位置。 */
+const lineStartOf = (text: string, i: number): number => text.lastIndexOf('\n', i - 1) + 1;
+
+/** object（obj）の終わりに欄を足す。欄は 1 つ 1 行で、行末に note のコメントを付ける。 */
+function insertMembers(text: string, comments: string, obj: Node, entries: Entry[], note: string): Insert[] {
+  const close = obj.close!;
+  const inserts: Insert[] = [];
+  const last = obj.members!.at(-1);
+  // 前の欄の後ろにカンマが無ければ足す（末尾のカンマが在れば、そのまま）。カンマはコメントを空白に替えた text で探す。
+  if (last !== undefined && !comments.slice(last.value.end, close).includes(',')) inserts.push({ at: last.value.end, text: ',' });
+  const closeLine = lineStartOf(text, close);
+  const closeIndent = /^[ \t]*/.exec(text.slice(closeLine))![0];
+  const memberLine = last === undefined ? undefined : lineStartOf(text, last.keyStart);
+  const indent = memberLine !== undefined && comments.slice(memberLine, last!.keyStart).trim() === ''
+    ? text.slice(memberLine, last!.keyStart)
+    : `${closeIndent}  `;
+  const lines = entries.map((e, k) => `${indent}${e.render(indent)}${k < entries.length - 1 ? ',' : ''}${e.noted ? ` // ${note}` : ''}`);
+  // 閉じる字が行の頭（空白とコメントの後）に在れば、その行の前に足す。そうでなければ（1 行の file・{}）、閉じる字の前で行を分ける。
+  if (comments.slice(closeLine, close).trim() === '') inserts.push({ at: closeLine, text: `${lines.join('\n')}\n` });
+  else inserts.push({ at: close, text: `\n${lines.join('\n')}\n${closeIndent}` });
+  return inserts;
+}
+
+/**
+ * 設定の file の text に、castlist の宛先と infra の宣言を書き足した text を返す。コメント・空行・欄の並びは残す。
+ * text が空かコメントだけなら、後ろに object を足す。一番外が object でない text・読めない text は TpmError。
+ * note は、足した行の行末に付けるコメントの字（「roster start が写した（日付）」）。
+ */
+export function editRolesConfig(text: string, edit: ConfigEdit, note: string): string {
+  let empty: boolean;
+  try {
+    empty = blankJsonc(text).both.trim() === '';
+    if (!empty) parseJsonc(text);
+  }
+  catch (e) {
+    throw new TpmError(`設定を JSONC として読めないので、書き足しません: ${(e as Error).message}`);
+  }
+  const base = empty ? `${text}${text === '' || text.endsWith('\n') ? '' : '\n'}{\n}\n` : text;
+  const { comments, both } = blankJsonc(base);
+  const root = nodeAt(both, 0);
+  if (root.members === undefined) throw new TpmError('設定の一番外が object（{ … }）でないので、書き足しません');
+  const inserts: Insert[] = [];
+  const top: Entry[] = [];
+  if (edit.castlist !== undefined && !root.members.some(m => m.key === 'castlist')) {
+    top.push({ render: () => `"castlist": ${JSON.stringify(edit.castlist)}`, noted: true });
+  }
+  const adds = Object.entries(edit.add);
+  const infra = root.members.find(m => m.key === 'infra');
+  if (infra === undefined) {
+    if (adds.length > 0) {
+      top.push({
+        render: indent => `"infra": {\n${adds.map(([name, d], k) => `${indent}  ${declText(name, d)}${k < adds.length - 1 ? ',' : ''} // ${note}`).join('\n')}\n${indent}}`,
+        noted: false,
+      });
+    }
+  }
+  else {
+    if (infra.value.members === undefined) throw new TpmError('設定の infra が object（{ … }）でないので、書き足しません');
+    if (adds.length > 0) inserts.push(...insertMembers(base, comments, infra.value, adds.map(([name, d]) => ({ render: () => declText(name, d), noted: true })), note));
+    for (const [name, d] of Object.entries(edit.merge)) {
+      const env = infra.value.members.find(m => m.key === name)?.value;
+      const guard = env?.members?.find(m => m.key === 'guard')?.value;
+      const match = env?.members?.find(m => m.key === 'match')?.value;
+      if (guard === undefined || match?.items === undefined) throw new TpmError(`設定の infra.${name} に guard か match（配列）が無いので、合わせられません`);
+      if (JSON.parse(both.slice(guard.start, guard.end)) !== d.guard) inserts.push({ at: guard.start, end: guard.end, text: JSON.stringify(d.guard) });
+      // match の最後の項目の後ろに足す（空の配列なら、閉じる字の前に）。
+      const lastItem = match.items.at(-1);
+      const items = d.match.map(m => JSON.stringify(m)).join(', ');
+      if (d.match.length > 0) inserts.push(lastItem === undefined ? { at: match.close!, text: items } : { at: lastItem.end, text: `, ${items}` });
+    }
+  }
+  if (top.length > 0) inserts.push(...insertMembers(base, comments, root, top, note));
+  // 後ろから当てる（前の位置がずれない）。同じ位置は、足した順に並ぶよう逆から当てる。
+  let out = base;
+  for (const ins of inserts.map((ins, k) => ({ ins, k })).sort((a, b) => b.ins.at - a.ins.at || b.k - a.k).map(x => x.ins)) {
+    out = out.slice(0, ins.at) + ins.text + out.slice(ins.end ?? ins.at);
+  }
+  return out;
+}

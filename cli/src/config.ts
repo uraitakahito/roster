@@ -413,11 +413,12 @@ interface CollectedSources {
  * 書いた folder に設定の file が無ければ、投げずに読み飛ばして skipped に入れる（宣言なしとして扱う。設定の 1 行でみなのメンバーを止めないため。t-3sew・監査 3 の R17）。
  * 設定の file が在って壊れている時と、古い名の config.json だけがある時は、今までどおり投げる（直下の設定も infra・mcp の守りを宣言しうるので、黙って外さない）。
  * 直下の folder の設定に書いた folders は読まない。
+ * ownFile は、project の folder 自身の設定として読む file（既定は <project>/.claude/roles/config.jsonc。roster start が書く前の一時の file を確かめる時に渡す）。
  */
-function collectConfigSources(project: string): CollectedSources {
+function collectConfigSources(project: string, ownFile?: string): CollectedSources {
   const source = (name: string): ConfigSource => {
     const dir = resolve(project, name);
-    const file = rolesConfigFile(dir);
+    const file = name === '' && ownFile !== undefined ? ownFile : rolesConfigFile(dir);
     const raw = rawConfig(file);
     return { name, dir, file, exists: existsSync(file), written: Object.keys(raw), config: fileConfig(raw, file) };
   };
@@ -440,16 +441,17 @@ export function skippedWarnings(config: Pick<RolesConfig, 'skipped' | 'sources'>
 }
 
 /** 手続きの厳しさ（後ろほど厳しい）。同じ名前の環境がいくつもの設定にあれば、厳しい方にする。 */
-const strictest = (a: Guard, b: Guard): Guard => GUARDS.indexOf(a) >= GUARDS.indexOf(b) ? a : b;
+export const strictest = (a: Guard, b: Guard): Guard => GUARDS.indexOf(a) >= GUARDS.indexOf(b) ? a : b;
 
 /**
  * project の folder とその直下の folder の設定を合わせる。
  * 課題管理: 道具ごとに、宣言した設定を覚える（none は足さない）。infra: 環境の名前ごとに合わせ、同じ名前は match を足して厳しい方の手続きにする。
  * mcp: 名ごとに合わせ、同じ名は deny を足し合わせる（mcp.ts の composeMcp）。
  * 連携・メンバーの既定・castlist・メッセージを配る道: project の folder の設定だけ（直下の folder の値は読まない）。
+ * ownFile は、project の folder 自身の設定として読む file（collectConfigSources と同じ。既定は <project>/.claude/roles/config.jsonc）。
  */
-export function composeRolesConfig(project: string): RolesConfig {
-  const { sources, folders, skipped } = collectConfigSources(project);
+export function composeRolesConfig(project: string, ownFile?: string): RolesConfig {
+  const { sources, folders, skipped } = collectConfigSources(project, ownFile);
   const [own] = sources;
   if (own === undefined) throw new TpmError(`設定を読めません: ${project}`);
   const infra: Record<string, InfraEnv> = {};

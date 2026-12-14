@@ -8,7 +8,8 @@ import { beforeAll, describe, expect, test, vi } from 'vitest';
 import { missingCastlistWarning } from '../src/castlist.ts';
 import { composeRolesConfig } from '../src/config.ts';
 import { buildProgram, commandPaths, runProgram } from '../src/program.ts';
-import { missingInfraWarning, REPLY_LANGUAGE } from '../src/command.ts';
+import { REPLY_LANGUAGE } from '../src/command.ts';
+import { SHARED_INFRA, sharedInfraWarning } from '../src/shared-config.ts';
 import { shellQuote } from '../src/shell.ts';
 import { COMMANDS } from '../src/protocol.ts';
 import { TpmError } from '../src/skill-sets.ts';
@@ -36,7 +37,8 @@ const mkdirp = (dir: string): string => {
 const env = (extra: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv => {
   // 状態と控えの folder は一時の folder にする（試験を流す環境の本物の folder を読まない）。
   // 試験を流すメンバーの居場所の roster の環境変数（新旧の名とも）は渡さない（$ROSTER_STATE は XDG_STATE_HOME より先に効く）。
-  return { ...withoutRosterEnv(process.env), XDG_STATE_HOME: join(scratch, 'xdg-state'), XDG_DATA_HOME: join(scratch, 'xdg-data'), ...extra };
+  // HOME も一時の folder にする: roster の repo が home の外になり、roster start は共有の物の写す元を探さない（手元の ai の設定を読まない。CI でも同じ。t-c36s）。
+  return { ...withoutRosterEnv(process.env), XDG_STATE_HOME: join(scratch, 'xdg-state'), XDG_DATA_HOME: join(scratch, 'xdg-data'), HOME: join(scratch, 'home'), ...extra };
 };
 const run = (bin: string, args: string[], cwd: string, extra: NodeJS.ProcessEnv = {}): string =>
   execFileSync(bin, args, { cwd, encoding: 'utf8', env: env(extra) }).trimEnd();
@@ -47,7 +49,7 @@ let n = 0;
 /** castlist も infra も設定していない folder で roster start が stderr に出す警告（1 行ずつ「roster: 」を頭に付ける）。 */
 const startWarnings = (dir: string): string => {
   const config = composeRolesConfig(dir);
-  return [...missingCastlistWarning({ env: {}, config }), ...missingInfraWarning({ config })].map(l => `roster: ${l}\n`).join('');
+  return [...missingCastlistWarning({ env: {}, config }), ...sharedInfraWarning({ config }, { kind: 'none' })].map(l => `roster: ${l}\n`).join('');
 };
 
 const folder = (text: string | null): string => {
@@ -131,14 +133,15 @@ describe('roster start が出す 1 行', () => {
     expect(run(link, ['start'], folder(null))).toMatch(new RegExp(`--add-dir ${root}/skill-sets/core -- /tpm$`));
   });
 
-  test('環境の宣言（infra）が無ければ警告の枠を出し、在れば出さない（止めはしない。AI-61）', () => {
+  test('共有の物の宣言（infra）が無ければ警告の枠を出し、みな在れば出さない（止めはしない。AI-61・t-c36s）', () => {
     const bare = folder(null);
     const r = spawnSync(entry, ['start', bare], { cwd: scratch, encoding: 'utf8', env: env() });
-    expect(r.stderr).toContain('⚠ 警告: この project の設定に、環境の宣言（infra）がありません');
+    expect(r.stderr).toContain('⚠ 警告: この project の設定に、共有の物の守り（infra の宣言）が足りません');
+    expect(r.stderr).toContain('写す元が見つかりません');
     expect(r.status).toBe(0);
-    const declared = folder('{ "infra": { "box": { "guard": "tpm", "match": ["container stop box"] } } }');
+    const declared = folder(JSON.stringify({ infra: Object.fromEntries(SHARED_INFRA.map(name => [name, { guard: 'tpm', match: [`container stop ${name}`] }])) }));
     const s = spawnSync(entry, ['start', declared], { cwd: scratch, encoding: 'utf8', env: env() });
-    expect(s.stderr).not.toContain('環境の宣言（infra）がありません');
+    expect(s.stderr).not.toContain('共有の物の守り（infra の宣言）が足りません');
     expect(s.status).toBe(0);
   });
 });

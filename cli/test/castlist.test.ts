@@ -5,6 +5,7 @@ import { appendFileSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSyn
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
+import { SHARED_INFRA } from '../src/shared-config.ts';
 import { castlistFrameEnv, castlistIssuer, castlistRunArgs, CASTLIST_VOLUME, downMessage, emphasize, memberPrefix, pmStartLines, RESTORE_DOCS, upgradeNotice } from '../src/castlist.ts';
 import { pinnedImage, readPinned } from '../src/images.ts';
 import { auditStart } from '../src/commands/audit.ts';
@@ -298,9 +299,9 @@ describe('castlist を設定していない時の警告', () => {
     expect((await startTpm(configured.w.tpm)).alert).toEqual([]);
     const byEnv = world({}, { ROSTER_CASTLIST_URL: fake.url });
     expect((await startTpm(byEnv.tpm)).alert).toEqual([]);
-    // castlist の有る道でも、infra の警告は infra の欄で返す（宣言が無ければ枠、在れば空。AI-61）。
-    expect((await startTpm(byEnv.tpm)).infra).toContain('⚠ 警告: この project の設定に、環境の宣言（infra）がありません');
-    const declared = world({ infra: { box: { guard: 'tpm', match: ['container stop box'] } } }, { ROSTER_CASTLIST_URL: fake.url });
+    // castlist の有る道でも、infra の警告は infra の欄で返す（共有の物の宣言が足りなければ枠、みな在れば空。AI-61・t-c36s）。
+    expect((await startTpm(byEnv.tpm)).infra).toContain('⚠ 警告: この project の設定に、共有の物の守り（infra の宣言）が足りません');
+    const declared = world({ infra: Object.fromEntries(SHARED_INFRA.map(name => [name, { guard: 'tpm', match: [`stop fake-${name}`] }])) }, { ROSTER_CASTLIST_URL: fake.url });
     expect((await startTpm(declared.tpm)).infra).toEqual([]);
   });
 

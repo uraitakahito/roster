@@ -147,7 +147,9 @@ infra: pagetray（roster）（手続きは roster infra list）
 
 `guard` には手続き（その環境を変える前に要ること。変えると誰が困るかで決める）を書く。手続きを踏んでいない命令は、guard（`roster guard`）が実行の前に止める（[メンバーのあいだの決まり](/protocol/#guard)）。
 
-project の folder と、集める folder（`folders`。無ければ直下の folder）の設定のどれにも `infra` が無いと、`roster start` が警告の枠を出す（止めはしない）。宣言が無い project では、共有の環境を止める命令を guard が止めないため（ほかの project で TPM メンバーを起こした時に起きる。[運用の「ほかの project で使う」](/operations/#ほかの-project-で使う)。AI-61）。
+project の folder と、集める folder（`folders`。無ければ直下の folder）の設定を合わせても、共有の物（roster を動かす環境に 1 つの台帳・NATS・ページの置き場・画面のサーバー・builder など 10 名。[運用の「ほかの project で使う」](/operations/#ほかの-project-で使う)）の宣言が足りないか古いと、`roster start` が警告の枠を出す（止めはしない）。宣言が無い project では、共有の環境を止める命令を guard が止めないため（ほかの project で TPM メンバーを起こした時に起きる。AI-61）。古いとは、写す元（下）の宣言の `match` の項目が欠けているか、`guard` が写す元より弱いこと。`roster hello` は、この警告を出さない（t-c36s）。
+
+写す元は、roster の repo の上の folder を順に見て（home とその上は見ない）、自分の設定に `castlist` を持ち、合わせた設定で 10 名をみな宣言する、いちばん近い folder（ふつうは roster の repo を置いた folder）。見つかれば、`roster start` は警告の下に「w で書く物」（写す元・書く file・castlist の宛先・足す名・合わせる名）を出し、`w` と Enter で project の folder の設定に書いてから起こす（Enter だけなら書かずに起こす）。足す名は `infra` の終わりに 1 名 1 行で、行末に `// roster start が写した（日付）` を付ける。自分の file に在る古い名は、`match` に足りない項目を足し、`guard` を厳しい方にする（その project で足した項目と、厳しくした手続きは消さない）。`castlist` の宛先は、`$ROSTER_CASTLIST_URL` も `castlist` も無い時だけ書く。書く前に、一時の file に書いた後の設定を読み直し、足りない名が消えて元の欄が変わらない時だけ置き換える（file が symlink なら link の先に書き、mode も残す。git の下の file なら、commit するかは自分で決める、と出す）。写す元が見つからない・読めない時は、手で写す手順を出す。
 
 | `guard` | 困る人 | 変えてよいメンバー | 先に要ること |
 |---|---|---|---|
@@ -307,7 +309,7 @@ export ROSTER_EFFORT=medium
 セッションの台帳（別の repo の [castlist](https://uraitakahito.github.io/castlist/)）は、Claude Code の session 1 つ（TPM メンバー・メンバー・Auditor）と人の Product Manager を、それぞれセッションとして残す、roster と同じ host の中だけのサーバー。誰が誰を起こしたか・どの model と effort で動いたかを、Auditor が後から引く。`roster` が何をいつ送るかは [メンバーのあいだの決まり](/protocol/#セッションの台帳castlist)。
 
 - project の folder の `.claude/roles/config.jsonc` に `"castlist": "http://127.0.0.1:8802"` を書くと、`roster` が castlist に送る。直下の folder の設定に書いた値は読まない（連携と同じ）。
-- 書かなければ、`roster` は castlist に何も送らない。`roster start`（stderr。terminal で `NO_COLOR` が無ければ赤の太字）と `roster hello`（出力の頭）が、枠で囲んだ警告を出す（止めない。直下の folder の設定にだけ書いた時は、読まないことも書く）。警告を消す書き方は無い。hook の命令（`roster castlist session-start`・`roster castlist session-end`）はどのメンバーにも付くが、何もしない。メッセージの受け手の名に入る起こしの id は、castlist を設定した時だけ名簿に書かれるので、設定していない project では、同じ Key で起こし直したメンバーが、前のメンバー宛てで残っていた物を受け取る（Key が違うメンバーには届かない。[メンバーのあいだの決まり](/protocol/#届け違い)）。castlist を読む命令（`roster castlist find` など。[メンバーのあいだの決まり](/protocol/#監査の検索を読む)）は、設定していないと言う 1 行で止まり、`roster incident timeline` はセッションの欄を出さない。
+- 書かなければ、`roster` は castlist に何も送らない。`roster start`（stderr。terminal で `NO_COLOR` が無ければ赤の太字）と `roster hello`（出力の頭）が、枠で囲んだ警告を出す（止めない。直下の folder の設定にだけ書いた時は、読まないことも書く）。警告を消すには `castlist` を書く（`roster start` は、写す元が見つかれば `w` で書ける。[環境の手続き](#環境の手続き)）。hook の命令（`roster castlist session-start`・`roster castlist session-end`）はどのメンバーにも付くが、何もしない。メッセージの受け手の名に入る起こしの id は、castlist を設定した時だけ名簿に書かれるので、設定していない project では、同じ Key で起こし直したメンバーが、前のメンバー宛てで残っていた物を受け取る（Key が違うメンバーには届かない。[メンバーのあいだの決まり](/protocol/#届け違い)）。castlist を読む命令（`roster castlist find` など。[メンバーのあいだの決まり](/protocol/#監査の検索を読む)）は、設定していないと言う 1 行で止まり、`roster incident timeline` はセッションの欄を出さない。
 - 環境変数 `ROSTER_CASTLIST_URL` があれば、設定の値より先に使う（試験と、port を替えた時のため）。
 
 | 環境変数 | 決める物 | 無いとき |
