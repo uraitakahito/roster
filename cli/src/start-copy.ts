@@ -17,6 +17,7 @@ export interface LaunchWait {
   start: TpmStart
   /** 書く前に出した警告の行（書いた後の警告と見比べる）。 */
   shown: string[]
+  /** 問いを出して答えを待つ（canWrite が false なら w を出さない）。 */
   ask: (canWrite: boolean) => Promise<LaunchChoice>
   /** 書いた設定を読み直した周り。 */
   reload: () => Context
