@@ -161,7 +161,7 @@ export function copyLines(plan: CopyPlan): string[] {
   return [
     `w で書く物（写す元: ${plan.source.file}）`,
     `  書く file: ${plan.file}`,
-    ...(plan.edit.castlist === undefined ? [] : [`  castlist の宛先: ${plan.edit.castlist}`]),
+    ...(plan.edit.castlist === undefined ? [] : [`  castlist の宛先: ${plan.edit.castlist}（書いた後は、この台帳が起きていないと起こせません。roster start も台帳が起きるまで止まる）`]),
     ...(add.length === 0 ? [] : [`  足す名: ${add.join('・')}`]),
     ...(merge.length === 0 ? [] : [`  合わせる名（match の項目を足し、手続きは厳しい方）: ${merge.join('・')}`]),
   ];
@@ -197,6 +197,10 @@ function damage(before: Record<string, unknown>, after: Record<string, unknown>)
 
 const readObject = (text: string): Record<string, unknown> => (text.trim() === '' ? {} : parseJsonc(text) ?? {}) as Record<string, unknown>;
 
+/** 手元の日付（YYYY-MM-DD）。注の日付は写した日の目安なので、UTC でなく打った所の日付にする（review-3 の指摘 5）。 */
+const localDay = (now: Date): string =>
+  `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+
 /**
  * plan を project の設定に書く。壊さない手順: 書く先を realpath で引き（symlink なら link の先）、同じ folder の一時の file に書いた後の text を置き、
  * その file を project の folder の設定として合わせ直して、足りない・古い名が消え、castlist の宛先が入り、元の欄を壊していないかを見る。
@@ -217,7 +221,7 @@ export function writeCopy(project: string, plan: CopyPlan, now: Date): CopyWritt
     else {
       mkdirSync(dirname(target), { recursive: true });
     }
-    const text = editRolesConfig(original, plan.edit, `roster start が写した（${now.toISOString().slice(0, 10)}）`);
+    const text = editRolesConfig(original, plan.edit, `roster start が写した（${localDay(now)}）`);
     tmp = join(dirname(real), `.${basename(real)}.roster-${process.pid}.tmp`);
     writeFileSync(tmp, text, { mode });
     chmodSync(tmp, mode);

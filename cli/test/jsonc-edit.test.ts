@@ -73,6 +73,14 @@ describe('editRolesConfig（コメントと並びを残して書き足す。t-c3
     expect(parseJsonc(out)).toEqual({ infra: { queue: { guard: 'tpm', match: ['a', 'b'] }, tray: { guard: 'tpm', match: ['p'] } } });
   });
 
+  test('行の終わりが CRLF の file には、CRLF の行を足す（review-3 の指摘 6）', () => {
+    const text = '{\r\n  // 設定\r\n  "skill-sets": ["core"]\r\n}\r\n';
+    const out = editRolesConfig(text, { castlist: 'http://127.0.0.1:8802', add: { queue }, merge: {} }, NOTE);
+    expect(out.replaceAll('\r\n', '')).not.toContain('\n');
+    expect(out).toContain('  // 設定\r\n');
+    expect(parseJsonc(out)).toEqual({ 'skill-sets': ['core'], 'castlist': 'http://127.0.0.1:8802', 'infra': { queue } });
+  });
+
   test('読めない text・一番外が object でない・infra が object でない text は断る', () => {
     expect(() => editRolesConfig('{ "infra": ', { add: { queue }, merge: {} }, NOTE)).toThrow('JSONC として読めない');
     expect(() => editRolesConfig('[]', { add: { queue }, merge: {} }, NOTE)).toThrow('一番外が object');

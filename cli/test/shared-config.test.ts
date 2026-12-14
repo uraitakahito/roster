@@ -125,7 +125,7 @@ describe('copyPlan と writeCopy', () => {
     const file = write(project, '{\n  // 自分の設定\n  "skill-sets": ["core"]\n}\n');
     chmodSync(file, 0o600);
     const plan = copyPlan(ctxOf(), lookup())!;
-    const r = writeCopy(project, plan, new Date('2026-12-14T00:00:00Z'));
+    const r = writeCopy(project, plan, new Date(2026, 11, 14, 0, 30));
     expect(r).toMatchObject({ ok: true, file });
     const text = readFileSync(file, 'utf8');
     expect(text).toContain('// 自分の設定');

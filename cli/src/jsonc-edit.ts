@@ -123,6 +123,12 @@ function insertMembers(text: string, comments: string, obj: Node, entries: Entry
  * note は、足した行の行末に付けるコメントの字（「roster start が写した（日付）」）。
  */
 export function editRolesConfig(text: string, edit: ConfigEdit, note: string): string {
+  // 行の終わりが CRLF の file は、LF にして書き足し、CRLF に戻す（足す行の終わりを元に揃える。review-3 の指摘 6）。
+  if (text.includes('\r\n')) return editLf(text.replaceAll('\r\n', '\n'), edit, note).replaceAll('\n', '\r\n');
+  return editLf(text, edit, note);
+}
+
+function editLf(text: string, edit: ConfigEdit, note: string): string {
   let empty: boolean;
   try {
     empty = blankJsonc(text).both.trim() === '';
