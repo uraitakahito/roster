@@ -20,7 +20,7 @@ npm install -g corepack && corepack enable && nodenv rehash   # pnpm を出す�
 
 1. Apple Container を入れる（[release](https://github.com/apple/container/releases) の installer）。
 2. Node と pnpm を入れ（上の節）、roster の `cli/` で `pnpm install --frozen-lockfile` を打つ。
-3. project の folder を作り、使う repo（roster・castlist・artifact-shelf・pagetray・callboard）を clone して置く。
+3. project の folder を作り、使う repo（[roster](https://github.com/uraitakahito/roster)・[castlist](https://github.com/uraitakahito/castlist)・[artifact-shelf](https://github.com/uraitakahito/artifact-shelf)・[pagetray](https://github.com/uraitakahito/pagetray)・[callboard](https://github.com/uraitakahito/callboard)）を clone して置く。
 4. project の folder で `roster setup` を打つ。
 
    ```sh
