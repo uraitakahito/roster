@@ -16,12 +16,12 @@ npm install -g corepack && corepack enable && nodenv rehash   # pnpm を出す�
 
 ## 新しい環境での準備
 
-新しい環境で初めて roster を動かす時は、TPM メンバーを起こす前に、次の順で準備する（2 度目からは要らない）。
+新しい環境で初めて roster を動かす時に、1 度だけ次の順で準備する。
 
-1. Apple Container を入れる（[release](https://github.com/apple/container/releases) の installer。管理者のパスワードを聞かれる）。
+1. Apple Container を入れる（[release](https://github.com/apple/container/releases) の installer）。
 2. Node と pnpm を入れ（上の節）、roster の `cli/` で `pnpm install --frozen-lockfile` を打つ。
-3. project の folder（TPM メンバーを起こす folder）を作り、使う repo（roster・castlist・artifact-shelf・pagetray・callboard）を clone して置く。
-4. project の folder で `roster setup` を打つ。DNS の domain `box`・castlist・NATS・artifact-shelf・pagetray・callboard の、無い物だけを順に作る。先に一覧を見せて `[y/N]` で聞き、管理者のパスワードを聞くのは、box が無い時の `sudo container system dns create box` の 1 度だけ。最後に、NATS の JetStream が答えるかと、画面（callboard）が castlist・artifact-shelf・pagetray に名でつながるかを確かめる。
+3. project の folder を作り、使う repo（roster・castlist・artifact-shelf・pagetray・callboard）を clone して置く。
+4. project の folder で `roster setup` を打つ。
 
    ```sh
    cd </your/workspace>
@@ -29,9 +29,7 @@ npm install -g corepack && corepack enable && nodenv rehash   # pnpm を出す�
    /foo/bar/roster/cli/bin/roster setup
    ```
 
-   打つのは Product Manager の terminal だけ（Claude Code の中からは打てない）。途中で落ちたら、直してから打ち直す（済んだ物は飛ばす）。詳しくは[運用の「新しい環境の準備」](/operations/#新しい環境の準備roster-setup)。
-
-   PC の再起動の後などに container が止まった時も、同じ `roster setup` を 1 度打てば、止まっている物を `[y/N]` の y 1 つでまとめて起こす（container system が止まっている時も、起こした後が起こすだけなら聞き直さない。`--check` は先頭に、この写して打つ 1 行を出し、止まっている物を名と状態だけで並べ、動いている物だけを確かめる。[運用の「止まった時」](/operations/#止まった時pc-の再起動の後など)）。使用量の画面（hexascope `http://127.0.0.1:8804/`）・authzdesk・four-keys のように、各 repo の設定が「起こし直す container」（`infra` の `start`）を宣言した物も、同じ一覧の段 8 に出て、一緒に起きる（作るのは、それぞれの repo の docs の「動かす」。[運用の段 8](/operations/#設定が宣言した-container段-8)）。画面が開かない（「接続できません」）時は、まずこれを打つ。
+   詳しくは[運用の「新しい環境の準備」](/operations/#新しい環境の準備roster-setup)。container が止まった時（PC の再起動の後など）も、同じ `roster setup` を打つ（[運用の「止まった時」](/operations/#止まった時pc-の再起動の後など)）。
 5. 下の「起動のしかた」で TPM メンバーを起こす。
 
 ## 起動のしかた
