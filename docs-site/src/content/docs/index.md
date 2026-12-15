@@ -7,7 +7,7 @@ roster は、Product Manager（人）を、Claude Code の各メンバーが助�
 
 ## skill で呼び出されるメンバー
 
-Product Manager が TPM メンバーを起こし、TPM メンバーが課題ごとにほかのメンバーを起こします。Staff Engineer メンバーは、課題のメンバーがレビューを頼んだ時に、頼みの命令がその課題の隣に起こします（頼みと判定は、TPM メンバーを通らず、じかに届きます。PR はみな merge の前にレビューを受け、`roster pr merge` で merge します）。いくつもの repo に渡る大きい課題は、Tech Lead メンバーがまとめ、repo ごとのメンバー（Software Engineer メンバー）を自分で起こします（依頼書・成果・レビューは、TPM メンバーを通らず、じかに届きます。repo のメンバーのレビューは、Tech Lead メンバーが見ます）。監査のメンバー（Auditor）だけは、TPM メンバーの回し方も見るので、Product Manager が起こします。
+Product Manager が TPM メンバーを起こし、TPM メンバーが課題ごとにほかのメンバーを起こします。Staff Engineer メンバーは、課題のメンバーがレビューを頼んだ時に、頼みの命令が、その課題のメンバーと並べて起動します（頼みと判定は、TPM メンバーを通らず、じかに届きます。PR はみな merge の前にレビューを受け、`roster pr merge` で merge します）。いくつもの repo に渡る大きい課題は、Tech Lead メンバーがまとめ、repo ごとのメンバー（Software Engineer メンバー）を自分で起こします（依頼書・成果・レビューは、TPM メンバーを通らず、じかに届きます。repo のメンバーのレビューは、Tech Lead メンバーが見ます）。監査のメンバー（Auditor）だけは、TPM メンバーの回し方も見るので、Product Manager が起こします。
 
 <figure data-archify="roles"></figure>
 
