@@ -7,15 +7,15 @@ roster は、Product Manager（人）を、Claude Code の各メンバーが助�
 
 ## skill で呼び出されるメンバー
 
-Product Manager が TPM メンバーを起こし、TPM メンバーが課題ごとにほかのメンバーを起こします。Staff Engineer メンバーは、課題のメンバーがレビューを頼んだ時に、その課題のメンバーと並べて起動します（頼みと判定は、TPM メンバーを通らず、じかに届きます。PR はみな merge の前にレビューを受け、`roster pr merge` で merge します）。いくつもの repo に渡る大きい課題は、Tech Lead メンバーがまとめ、repo ごとのメンバー（Software Engineer メンバー）を自分で起こします（依頼書・成果・レビューは、TPM メンバーを通らず、じかに届きます。repo のメンバーのレビューは、Tech Lead メンバーが見ます）。監査のメンバー（Auditor）だけは、TPM メンバーの回し方も見るので、Product Manager が起こします。
+Product Manager が TPM を起こし、TPM が課題ごとにほかのメンバーを起こします。Staff Engineer は、課題のメンバーがレビューを頼んだ時に、その課題のメンバーと並べて起動します（頼みと判定は、TPM を通らず、じかに届きます。PR はみな merge の前にレビューを受け、`roster pr merge` で merge します）。いくつもの repo に渡る大きい課題は、Tech Lead がまとめ、repo ごとのメンバー（Software Engineer）を自分で起こします（依頼書・成果・レビューは、TPM を通らず、じかに届きます。repo のメンバーのレビューは、Tech Lead が見ます）。監査のメンバー（Auditor）だけは、TPM の回し方も見るので、Product Manager が起こします。
 
 <figure data-archify="roles"></figure>
 
-<p class="sr-only">図: Product Manager（人）が、<code>roster start</code> で TPM メンバー（Technical Program Manager。<code>/tpm</code>）を、<code>roster audit start</code> で Auditor（<code>/audit</code>）を起こす。TPM メンバーは、<code>roster assign</code> で Software Engineer（<code>/software-engineer</code>）・DevOps Engineer（<code>/devops-engineer</code>）・Tech Lead（<code>/tech-lead</code>。いくつもの repo に渡る課題）を、<code>/dependabot-triage</code> で Sustaining Engineer（<code>/sustaining-engineer</code>）を起こす。Tech Lead は <code>roster member add</code> で repo ごとのメンバー（Software Engineer。<code>/software-engineer</code>）を起こす。Software Engineer と Tech Lead は、<code>roster ask review</code> で Staff Engineer（<code>/staff-engineer</code>）のメンバーを起こす（じかに頼み、判定もじかに返る）。</p>
+<p class="sr-only">図: Product Manager（人）が、<code>roster start</code> で TPM（Technical Program Manager。<code>/tpm</code>）を、<code>roster audit start</code> で Auditor（<code>/audit</code>）を起こす。TPM は、<code>roster assign</code> で Software Engineer（<code>/software-engineer</code>）・DevOps Engineer（<code>/devops-engineer</code>）・Tech Lead（<code>/tech-lead</code>。いくつもの repo に渡る課題）を、<code>/dependabot-triage</code> で Sustaining Engineer（<code>/sustaining-engineer</code>）を起こす。Tech Lead は <code>roster member add</code> で repo ごとのメンバー（Software Engineer。<code>/software-engineer</code>）を起こす。Software Engineer と Tech Lead は、<code>roster ask review</code> で Staff Engineer（<code>/staff-engineer</code>）を起こす（じかに頼み、判定もじかに返る）。</p>
 
 ## 読む順
 
-- [はじめる](/getting-started/): install と、TPM メンバーを起こす 1 行
+- [はじめる](/getting-started/): install と、TPM を起こす 1 行
 - [skill](/skill/): skill セットと、skill ごとの起こす人・すること
 - [メンバーのあいだの決まり](/protocol/): メンバーどうしの連絡の決まりがどこにあるかと、層の分け方
 - [設定](/configuration/): 使う側の project に置く設定（課題管理・連携・インフラの環境）
