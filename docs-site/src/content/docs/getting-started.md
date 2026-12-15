@@ -34,7 +34,7 @@ npm install -g corepack && corepack enable && nodenv rehash   # pnpm を出す�
 
 ## 起動のしかた
 
-作業する folder で `cli/bin/roster start` を打つ。その terminal で TPM メンバー（Claude Code）が起き、最初の入力 `/tpm` が動く。写して打つ物は無い。
+作業する folder で `cli/bin/roster start` を打つ。その terminal で TPM メンバー（Claude Code）が起き、最初の入力 `/tpm` が動く。
 
 ```sh
 cd </foo/bar/roster> # rosterの置き場所
@@ -45,28 +45,9 @@ cd </your/workspace> # あなたが作業する場所
 /foo/bar/roster/cli/bin/roster start --print               # 起こさずに、起こす 1 行を出す（別の terminal で打つ・中身を見る時）
 ```
 
-メンバーどうしのメッセージは、メッセージキュー（NATS JetStream）で配る。TPM メンバーを起こす前に、roster を動かす環境で NATS が動いていること（起こし方は[運用](/operations/#メッセージキューnats)）。止まっていると、送る命令は「メッセージキューが応えません。送っていません」で止まる（`roster report incident` だけは、台帳に書いて、送っていない事を出して終わる）。
-
-`roster start` は、folder と、その直下の folder の `.claude/roles/config.jsonc`（[設定](/configuration/#直下の-folder-の設定)）を読み、`skill-sets` を確かめて、その terminal で `claude` を起こす（claude が終われば、その終了コードで終わる）。castlist・infra を設定していない警告や、MCP につながらない警告を出した時は、claude の画面が警告を押し流さないよう、「Enter で起こす（やめるなら Ctrl-C）」で 1 度待つ。
-
-`--print` を付けた時と、stdin・stdout・stderr のどれかが端末でない時（`$(roster start)`・メンバーの Bash の中など）・Claude Code の中（`CLAUDECODE=1`）で打った時は、起こさずに、起こす 1 行を stdout に出す（前の版の `roster start` と同じ 1 行。メンバーや TPM メンバーの中で claude が入れ子に起きないため）。端末で起こす時も、動くのはこの 1 行そのもの: node は 1 行を `cli/bin/roster`（sh）に渡して終わり、sh が、打った shell の環境（roster が手を入れる前の `PATH`）のまま `sh -c` で動かす（node の環境〔nodenv の `NODENV_*` など〕は claude に入らず、claude の上に node も残らない。`cli/src/start-launch.ts`）。1 行の中身は次のとおり。
-
-起こす 1 行は素の `sh` で動くので、`claude` は打った shell の `PATH` に要る（alias や shell の関数だけで持つ環境では、`roster start` は「PATH に claude がありません」と出して止まる。その時は `roster start --print` の 1 行を写して打つ）。
-
-```sh
-# skill-sets が無い（既定）
-cd <folder> && PATH=<repo>/cli/bin:"$PATH" PAGETRAY_LANG=ja ARTIFACT_SHELF_LANG=ja claude --model claude-opus-5-5 --effort medium --permission-mode bypassPermissions --settings '{"hooks":{…}}' --append-system-prompt '画面への返事は…' --add-dir <repo>/skill-sets/core -- /tpm
-# "skill-sets": ["dependabot"]
-cd <folder> && PATH=<repo>/cli/bin:"$PATH" PAGETRAY_LANG=ja ARTIFACT_SHELF_LANG=ja claude --model claude-opus-5-5 --effort medium --permission-mode bypassPermissions --settings '{"hooks":{…}}' --append-system-prompt '画面への返事は…' --add-dir <repo>/skill-sets/core <repo>/skill-sets/dependabot -- /tpm
-```
-
-**最初の入力は `--` の後に置く**（`--add-dir` は後ろの語もまとめて folder として読むため）。
-
-1 行の頭の `PAGETRAY_LANG=ja`・`ARTIFACT_SHELF_LANG=ja` は、メッセージの記録の CLI（`pagetray`）と置き場の CLI（`artifact-shelf`）の言語を日本語に決める（pagetray 2.1.0 から、言語の環境が無いと英語で出す。artifact-shelf も同じ。メンバーには `roster` が同じ物を渡す）。
-
 ### model と effort を替える
 
-起こす claude の `--model claude-opus-5-5 --effort medium --permission-mode bypassPermissions` は既定。替えるときは（`--print` の 1 行も書き替えず）、環境変数 `ROSTER_MODEL`・`ROSTER_EFFORT`・`ROSTER_PERMISSION_MODE` を書いてから `roster start` を打つ。
+既定は `--model claude-opus-5-5 --effort medium --permission-mode bypassPermissions`。替えるときは、環境変数 `ROSTER_MODEL`・`ROSTER_EFFORT`・`ROSTER_PERMISSION_MODE` を書いてから `roster start` を打つ。
 
 ```sh
 # いつも替える: shell の profile（~/.zshrc など）で export する。TPM メンバーにも、TPM メンバーが起こすメンバーにも効く
@@ -77,14 +58,7 @@ export ROSTER_EFFORT=medium
 ROSTER_EFFORT=high /foo/bar/roster/cli/bin/roster start
 ```
 
-`roster start` は、書いてある `ROSTER_MODEL`・`ROSTER_EFFORT`・`ROSTER_PERMISSION_MODE` を、起こす claude の環境変数にも入れる（`--print` の 1 行では頭の `PATH=…` の隣）。1 回だけ付けた値も TPM メンバーの Claude Code の環境に入るので、TPM メンバーの状態の `model` と、`roster assign` で起こすメンバーに、profile に書いたときと同じに効く。
-
-```sh
-# ROSTER_EFFORT=high roster start --print が出す 1 行（skill-sets が無いとき）
-cd <folder> && PATH=<repo>/cli/bin:"$PATH" PAGETRAY_LANG=ja ARTIFACT_SHELF_LANG=ja ROSTER_EFFORT=high claude --model claude-opus-5-5 --effort high --permission-mode bypassPermissions --settings '…' --append-system-prompt '画面への返事は…' --add-dir <repo>/skill-sets/core -- /tpm
-```
-
-欄ごとに、命令の旗（`roster assign --model` など）> `.claude/roles/config.jsonc` のメンバーの欄 > 環境変数 > コードの既定 の順で、先に値がある物が使われる。project の config に `"devops-engineer": { "effort": "low" }` と書いてあれば、`ROSTER_EFFORT=high` でもその project の DevOps Engineer メンバーは low のまま。表は[設定](/configuration/#model-などの既定の環境変数任意)。
+値が使われる順などは[設定](/configuration/#model-などの既定の環境変数任意)。
 
 ## Auditor を起こす
 
