@@ -11,6 +11,7 @@ import type { Context } from '../context.ts';
 import { archifyVersion, runArchify, setupArchify } from '../figure/archify.ts';
 import { CHECK_SCRIPT, flawLine, isAdvice, readFlaws } from '../figure/check.ts';
 import { PLACEMENT_FIELDS } from '../figure/draft.ts';
+import { PLACE_FIELDS } from '../figure/place.ts';
 import { drawKind } from '../figure/draw.ts';
 import { fitFigure, PAGE_WIDTH, scaleOf, viewBoxOf, type FigureJson } from '../figure/fit.ts';
 import { meaningDiff, readDrafted, type Drafted } from '../figure/kinds.ts';
@@ -82,13 +83,18 @@ class DrawFailed extends TpmError {
   }
 }
 
-/** 直し方の path（`/nodes/2/col` など）。位置の欄でなければ undefined。 */
-function placementPath(path: string): { kind: 'nodes' | 'edges', index: number, field: string } | undefined {
-  const m = /^\/(nodes|edges)\/([0-9]+)\/([A-Za-z]+)$/.exec(path);
-  if (m === null) return undefined;
-  const kind = m[1] as 'nodes' | 'edges';
-  const field = m[3] ?? '';
-  return PLACEMENT_FIELDS[kind].includes(field) ? { kind, index: Number(m[2]), field } : undefined;
+/** 位置の欄を持つ種類（流れ図と置き場所）の、JSON の配列の名 → 位置の欄の名。 */
+const ALL_PLACEMENT: Drafted['placement'] = { ...PLACEMENT_FIELDS, ...PLACE_FIELDS };
+
+/** 直し方の path（`/nodes/2/col`・`/connections/0/via` など）。placement に無い欄なら undefined。 */
+function placementPath(path: string, placement = ALL_PLACEMENT): { list: string, index: number, field: string } | undefined {
+  const [, list = '', index, field = ''] = /^\/([a-z]+)\/([0-9]+)\/([A-Za-z]+)$/.exec(path) ?? [];
+  return Object.hasOwn(placement, list) && placement[list]?.includes(field) === true ? { list, index: Number(index), field } : undefined;
+}
+
+/** JSON の配列の名を、人の読む字にする。 */
+function itemName(list: string): string {
+  return list === 'nodes' ? '箱' : '線';
 }
 
 /** 直し方が位置の欄（`/nodes/<n>/col`・`/edges/<n>/labelDy` など）を替える物か。位置でない直し（線の端・帯・字）は、図の意味を変える。 */
@@ -572,13 +578,13 @@ export interface FigureNudgeOptions {
   list?: boolean
 }
 
-/** 位置の欄の値が Archify の schema（v3.3.2 の workflow）に合うか。合わなければ訳。 */
-export function placementValueError(field: string, value: unknown): string | undefined {
+/** 位置の欄の値が Archify の schema（v3.3.2 の workflow。list が connections なら architecture）に合うか。合わなければ訳。 */
+export function placementValueError(field: string, value: unknown, list = 'edges'): string | undefined {
   const x = typeof value === 'number' && Number.isFinite(value) ? value : Number.NaN;
   const num = !Number.isNaN(x);
   const point = (v: unknown): boolean => Array.isArray(v) && v.length === 2 && v.every(x => typeof x === 'number' && Number.isFinite(x));
   const sides = ['left', 'right', 'top', 'bottom'];
-  const routes = ['auto', 'straight', 'drop', 'outside-right', 'return-left', 'bottom-channel', 'up-channel'];
+  const routes = list === 'connections' ? ['auto', 'straight', 'orthogonal-h', 'orthogonal-v'] : ['auto', 'straight', 'drop', 'outside-right', 'return-left', 'bottom-channel', 'up-channel'];
   switch (field) {
     case 'col': return Number.isInteger(x) && x >= 0 && x <= 5 ? undefined : '0 から 5 の整数';
     case 'labelSegment': return Number.isInteger(x) && x >= 0 ? undefined : '0 からの整数';
@@ -592,8 +598,21 @@ export function placementValueError(field: string, value: unknown): string | und
   }
 }
 
+/** 箱と線の番号・名・今の位置の欄の表。動かせない箱は、名だけを出す。 */
+function placementList(placement: Drafted['placement'], itemsOf: (list: string) => Record<string, unknown>[]): string[] {
+  const [boxes, links] = Object.hasOwn(placement, 'connections') ? ['components', 'connections'] : ['nodes', 'edges'];
+  const labelOf = (id: unknown): string => String(itemsOf(boxes).find(n => n.id === id)?.label ?? id);
+  return [
+    ...(boxes === 'nodes'
+      ? ['箱（/nodes/<番号>）:', ...itemsOf(boxes).map((n, i) => `  ${String(i)}: ${String(n.label)}（帯 ${String(n.lane)}・列 ${String(n.col)}${n.yOffset === undefined ? '' : `・yOffset ${JSON.stringify(n.yOffset)}`}）`)]
+      : ['箱（動かせない。場所は下書きの順で決まる）:', ...itemsOf(boxes).map(n => `  ${String(n.label)}`)]),
+    `線（/${links}/<番号>）:`,
+    ...itemsOf(links).map((e, i) => `  ${String(i)}: ${labelOf(e.from)} -> ${labelOf(e.to)}${e.label === undefined ? '' : `「${typeof e.label === 'string' ? e.label : JSON.stringify(e.label)}」`}${(placement[links] ?? []).filter(f => e[f] !== undefined).map(f => `・${f} ${JSON.stringify(e[f])}`).join('')}`),
+  ];
+}
+
 /**
- * roster figure nudge: 下書きから作った JSON の位置の欄（PLACEMENT_FIELDS）だけを書き替え、前と後の値を出す（t-p9s6）。
+ * roster figure nudge: 下書きから作った JSON の位置の欄（流れ図は箱と線、置き場所は線）だけを書き替え、前と後の値を出す（t-p9s6）。
  * 意味の欄・知らない欄・知らない番号・schema の外の値・下書きで \@ の列を決めた箱の列・下書きの無い JSON は断り、JSON を変えない。
  * --list は、箱と線の番号・名・線の端と字の表を出す（写しの字から番号を引くため）。
  */
@@ -603,27 +622,18 @@ export function figureNudge(_ctx: Context, file: string, options: FigureNudgeOpt
   if (pair.draft === undefined || !existsSync(draftPath)) throw new TpmError(`下書き（${draftPath}）がありません。nudge は、下書きから roster figure draft で作った JSON だけを書く`);
   const { json, draft } = readCheckedJson(draftPath);
   if (Object.values(draft.placement).every(fields => fields.length === 0)) throw new TpmError('この種類に位置の欄は無い（場所は、下書きから命令が決める。傷は、書き手が下書きを直す）');
-  const j = json as { nodes?: Record<string, unknown>[], edges?: Record<string, unknown>[] };
-  const nodes = j.nodes ?? [];
-  const edges = j.edges ?? [];
-  if (options.list === true || [...(options.set ?? []), ...(options.unset ?? [])].length === 0) {
-    const labelOf = (id: unknown): string => String(nodes.find(n => n.id === id)?.label ?? id);
-    return [
-      '箱（/nodes/<番号>）:',
-      ...nodes.map((n, i) => `  ${String(i)}: ${String(n.label)}（帯 ${String(n.lane)}・列 ${String(n.col)}${n.yOffset === undefined ? '' : `・yOffset ${JSON.stringify(n.yOffset)}`}）`),
-      '線（/edges/<番号>）:',
-      ...edges.map((e, i) => `  ${String(i)}: ${labelOf(e.from)} -> ${labelOf(e.to)}${e.label === undefined ? '' : `「${typeof e.label === 'string' ? e.label : JSON.stringify(e.label)}」`}${PLACEMENT_FIELDS.edges.filter(f => e[f] !== undefined).map(f => `・${f} ${JSON.stringify(e[f])}`).join('')}`),
-    ];
-  }
+  const j = json as Record<string, unknown>;
+  const itemsOf = (list: string): Record<string, unknown>[] => (j[list] ?? []) as Record<string, unknown>[];
+  if (options.list === true || [...(options.set ?? []), ...(options.unset ?? [])].length === 0) return placementList(draft.placement, itemsOf);
   const fixed = draft.fixed;
   const changes: { item: Record<string, unknown>, field: string, value: unknown, line: string }[] = [];
   for (const path of options.unset ?? []) {
     if (changes.some(c => c.line.startsWith(`${path}: `))) throw new TpmError(`同じ欄を 2 度名指しています: ${path}（1 回の nudge で 1 度だけ）`);
-    const at = placementPath(path);
+    const at = placementPath(path, draft.placement);
     if (at === undefined) throw new TpmError(`位置の欄ではありません（図の意味を変える欄か、知らない欄）: ${path}`);
-    if (at.kind === 'nodes' && at.field === 'col') throw new TpmError(`箱の列（${path}）は消せません（--set で列を書く）`);
-    const item = (at.kind === 'nodes' ? nodes : edges)[at.index];
-    if (item === undefined) throw new TpmError(`${at.kind === 'nodes' ? '箱' : '線'}の番号 ${String(at.index)} がありません（--list で見る）`);
+    if (at.list === 'nodes' && at.field === 'col') throw new TpmError(`箱の列（${path}）は消せません（--set で列を書く）`);
+    const item = itemsOf(at.list)[at.index];
+    if (item === undefined) throw new TpmError(`${itemName(at.list)}の番号 ${String(at.index)} がありません（--list で見る）`);
     changes.push({ item, field: at.field, value: undefined, line: `${path}: ${item[at.field] === undefined ? '（無し）' : JSON.stringify(item[at.field])} → （無し）` });
   }
   for (const spec of options.set ?? []) {
@@ -631,11 +641,11 @@ export function figureNudge(_ctx: Context, file: string, options: FigureNudgeOpt
     if (eq < 0) throw new TpmError(`--set は <path>=<JSON の値>（例 /edges/3/labelDy=20）: ${spec}`);
     const path = spec.slice(0, eq);
     if (changes.some(c => c.line.startsWith(`${path}: `))) throw new TpmError(`同じ欄を 2 度名指しています: ${path}（1 回の nudge で 1 度だけ）`);
-    const at = placementPath(path);
-    if (at === undefined) throw new TpmError(`位置の欄ではありません（図の意味を変える欄か、知らない欄）: ${path}。書ける欄: 箱 ${PLACEMENT_FIELDS.nodes.join('・')}／線 ${PLACEMENT_FIELDS.edges.join('・')}`);
-    const item = (at.kind === 'nodes' ? nodes : edges)[at.index];
-    if (item === undefined) throw new TpmError(`${at.kind === 'nodes' ? '箱' : '線'}の番号 ${String(at.index)} がありません（--list で見る）`);
-    if (at.kind === 'nodes' && at.field === 'col' && fixed.has(String(item.id))) throw new TpmError(`箱「${String(item.label)}」の列は下書きで @ で決めてある（前と後で揃えた列）ので動かせません`);
+    const at = placementPath(path, draft.placement);
+    if (at === undefined) throw new TpmError(`位置の欄ではありません（図の意味を変える欄か、知らない欄）: ${path}。書ける欄: ${Object.entries(draft.placement).map(([list, fields]) => `${itemName(list)} ${fields.join('・')}`).join('／')}`);
+    const item = itemsOf(at.list)[at.index];
+    if (item === undefined) throw new TpmError(`${itemName(at.list)}の番号 ${String(at.index)} がありません（--list で見る）`);
+    if (at.list === 'nodes' && at.field === 'col' && fixed.has(String(item.id))) throw new TpmError(`箱「${String(item.label)}」の列は下書きで @ で決めてある（前と後で揃えた列）ので動かせません`);
     let value: unknown;
     try {
       value = JSON.parse(spec.slice(eq + 1));
@@ -643,7 +653,7 @@ export function figureNudge(_ctx: Context, file: string, options: FigureNudgeOpt
     catch {
       throw new TpmError(`値が JSON の形ではありません: ${spec.slice(eq + 1)}（字は "bottom-channel" のように "" で囲む）`);
     }
-    const why = placementValueError(at.field, value);
+    const why = placementValueError(at.field, value, at.list);
     if (why !== undefined) throw new TpmError(`${path} の値 ${JSON.stringify(value)} は ${why}`);
     changes.push({ item, field: at.field, value, line: `${path}: ${item[at.field] === undefined ? '（無し）' : JSON.stringify(item[at.field])} → ${JSON.stringify(value)}` });
   }
