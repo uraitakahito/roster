@@ -151,7 +151,7 @@ AI の使用量（トークンと額）を、見る人が選んだ項目で見�
 - **段取りの値**は `cli/src/mailroom/types.ts` の `MAILROOM_LIMITS` の 1 か所に書く。箱と取り口は、adapter が要る時に作る（あれば作らない）。値を変えても、もうある箱と取り口は変わらない（変える時は、箱を作り直す手順を足す）。
 - **合わせる版**: `.nats-version` に、合わせる NATS の版を `v<版>@<image の digest>` の形で書く。[運用](/operations/#メッセージキューnats)で起こす image も、この版。設定は `nats/nats-server.conf`。
 - **試験用の口**: `cli/src/mailroom/memory.ts`。NATS と同じ振る舞いを、memory の上で、渡された時計で動かす。
-- **つなぎの試験**: 配りの口が守る振る舞いの試験は `cli/test/mailroom-contract.ts` に 1 つだけ書き、試験用の口（`cli/test/mailroom-memory.test.ts`。ふだんの `pnpm test`）と本物の NATS（`cli/test/mailroom-nats-e2e.test.ts`）の両方に流す。本物に向けた試験は、`$ROSTER_E2E_NATS_URL` に動いている NATS の URL がある時だけ流れる（CI の `nats-e2e.yml` が、`.nats-version` の image を起こして流す）。振る舞いを足す・変える時は、この試験に足して、両方が通ることを見る。
+- **つなぎの試験**: 配りの口が守る振る舞いの試験は `cli/test/mailroom-contract.ts` に 1 つだけ書き、試験用の口（`cli/test/mailroom-memory.test.ts`。ふだんの `pnpm test`）と本物の NATS（`cli/test/mailroom-nats-e2e.test.ts`）の両方に流す。本物に向けた試験は、`$ROSTER_E2E_NATS_URL` に動いている NATS の URL がある時だけ流れる（CI の `nats-e2e.yml` が、`.nats-version` の digest の image を起こして流す。image は Docker Hub でなく、同じ digest の写しがある ECR Public の `public.ecr.aws/docker/library/nats` から取る。GitHub の runner が初めから持つ Docker Hub の共用の login が断られると、取れなくなるため）。振る舞いを足す・変える時は、この試験に足して、両方が通ることを見る。
 - **手元で流す**: NATS を手元で起こして（[運用](/operations/#メッセージキューnats)の起こし方か、release の binary を `-c nats/nats-server.conf` に倣った設定で）、`cd cli && ROSTER_E2E_NATS_URL=nats://127.0.0.1:<port> pnpm exec vitest run test/mailroom-nats-e2e.test.ts`。試験は、回ごとに違う名の箱を作る（消さない。試しの NATS は、済んだら data ごと消す）。
 
 ## 生成した client（castlist・pagetray の定義から）

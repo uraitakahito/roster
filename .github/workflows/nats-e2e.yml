@@ -15,14 +15,19 @@ jobs:
     # ふだんは 1 分半足らず。runner が黙って固まった job を、既定の 6 時間は待たない。
     # 上限は step でなく job に付ける: step の上限は runner が数えるので、runner ごと固まると効かない。
     timeout-minutes: 10
+    env:
+      # 運用で起こすのは Docker Hub の nats。CI では、同じ digest の物を ECR Public（Docker の公式の image の写し）から取る。
+      # GitHub の runner は、初めから共用の名（githubactions）で Docker Hub に login してあり、その login が断られると、
+      # こちらの使い方と関わりなく取れず、取り直しても通らない（AI-92。2026-12-16 の run 49899640090）。
+      NATS_IMAGE: public.ecr.aws/docker/library/nats
     steps:
       - uses: actions/checkout@v7
       - name: image を、digest で取る（registry の一時の誤りは取り直す）
-        run: .github/scripts/pull-image.sh "nats@$(cut -d@ -f2 .nats-version)"
+        run: .github/scripts/pull-image.sh "$NATS_IMAGE@$(cut -d@ -f2 .nats-version)"
       - name: 取った image を起こす（127.0.0.1:4232）
         run: |
           pinned=$(cat .nats-version); version=${pinned%%@*}; digest=${pinned#*@}
-          docker run -d --pull=never --name=e2e-nats -p 127.0.0.1:4232:4222 -v "$PWD/nats:/etc/nats:ro" "nats@$digest" -c /etc/nats/nats-server.conf
+          docker run -d --pull=never --name=e2e-nats -p 127.0.0.1:4232:4222 -v "$PWD/nats:/etc/nats:ro" "$NATS_IMAGE@$digest" -c /etc/nats/nats-server.conf
           # 起きた物の版が、書いた版と同じか（起動の記録の Version の行。字のまま比べる）。
           for _ in $(seq 1 40); do docker logs e2e-nats 2>&1 | grep -q 'Server is ready' && break; sleep 0.5; done
           docker logs e2e-nats 2>&1 | grep -F "Version:  ${version#v}"
