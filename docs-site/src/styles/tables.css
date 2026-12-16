@@ -26,3 +26,11 @@
 .sl-markdown-content :is(td, th):first-child .split-code {
   white-space: nowrap;
 }
+
+/* 中身の短い列（終了コードの数・した／していない・skill セットの名など）は折り返さない。
+   長い文の列が表の幅を持っていき、短い列は細く削られて、見出しや「していない」が
+   1 字ずつ縦に割れるため。どの列が短いかは src/plugins/hast-table-short-columns.ts が
+   build の時に決め、.short-col を付ける（見出しのセルにも）。 */
+.sl-markdown-content table .short-col {
+  white-space: nowrap;
+}
