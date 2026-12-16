@@ -1,11 +1,12 @@
 // 依頼書と成果のページを、置き場（別の repo の artifact-shelf。127.0.0.1 で待つ、ページを DB に持つサーバー。頼む足場は store.ts）に置く・読む・探す・消す。
 // 番号は置き場が決める。置いた・読んだページは、roster を動かす環境の控えの folder にも写す（Read tool で読むためと、置き場が止まっても読めるため）。
 // ページが参照する file（画像など。file.ts）も、読む時に控えに写し、取り込む・消す時に一緒に扱う。
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { appendAudit } from '../audits.ts';
 import type { Context } from '../context.ts';
 import { actor } from '../evidence.ts';
+import { reviewCopy } from '../figure/review-copy.ts';
 import { TpmError } from '../skill-sets.ts';
 import { readRole } from '../roster.ts';
 import { copyRefs, fileImport, findFiles, removeFiles, type FileRecord } from './file.ts';
@@ -117,12 +118,38 @@ async function post(ctx: Context, source: { file: string } | { text: string }, q
   throw new TpmError(`置き場がページを受け取りませんでした（${r.code}）: ${reason(r.body)}`);
 }
 
+/** `roster page path` の旗。 */
+export interface PagePathOptions {
+  /** 図を字に替えた、レビュー用の写しを作る。 */
+  review?: boolean
+}
+
+/** 写しの file（元のページの隣。ページが相対で参照する file も同じ形で開ける。PAGE_FILE に合わない名なので、控えのページには数えない）。 */
+const reviewCopyOf = (path: string): string => path.replace(/\.html$/, '.review.html');
+
+/** 図を字に替えた写しを書き、読む人に要る行（写しと元の path・替えた物）を返す。替える図が無ければ、元のページをそのまま読む。 */
+function writeReviewCopy(path: string): string[] {
+  const page = readFileSync(path, 'utf8');
+  const copy = reviewCopy(page);
+  const swapped = copy.drafts + copy.texts + copy.drawn;
+  if (swapped === 0) return [path, '写し: 作っていない（字に替える図が無い。元のページを読む）'];
+  const out = reviewCopyOf(path);
+  writeFileSync(out, copy.html);
+  return [
+    out,
+    `元のページ: ${path}`,
+    `写し: 図 ${swapped} 枚を字に替えた（下書き ${copy.drafts}・図の中の字と線の端 ${copy.texts}・大きい手描きの図の字だけ ${copy.drawn}）。${[...page].length} 字 → ${[...copy.html].length} 字`,
+    '写しに無い物: 替えた図の形・位置（下書きの無い図は色も）。要る時は元のページを読む。図のほかは同じ',
+  ];
+}
+
 /**
  * 置き場の URL を、控えの file の path にする（Read tool で読むため）。控えに無ければ、置き場から取って控えに写す。
  * ページが相対で参照する file（`files/…`・`../<Key>/files/…`）も、控えに無ければ取って、ページから同じ相対の所に写す（取れなければ注意の行を足す）。
  * 前の置き場の URL（8800）も受ける。置き場の外の URL・無いページは誤り。file の URL は roster file path に回す。
+ * options.review なら、図を字に替えたレビュー用の写しの path を先に返す（元のページの path と、替えた物の数も出す）。
  */
-export async function pagePath(ctx: Context, url: string): Promise<string[]> {
+export async function pagePath(ctx: Context, url: string, options: PagePathOptions = {}): Promise<string[]> {
   const rest = inStore(ctx.env, url);
   if (rest === undefined) throw new TpmError(`置き場（${pagesUrl(ctx.env)}）の URL ではありません: ${url}`);
   const parts = rest.split('/').map((p) => {
@@ -142,7 +169,8 @@ export async function pagePath(ctx: Context, url: string): Promise<string[]> {
     if (!page) throw new TpmError(`置き場に file がありません: ${path}`);
     await fetchPage(ctx, `/${parts.map(encodeURIComponent).join('/')}`, path);
   }
-  return page ? [path, ...await copyRefs(ctx, project, key, path)] : [path];
+  if (!page) return [path];
+  return [...options.review === true ? writeReviewCopy(path) : [path], ...await copyRefs(ctx, project, key, path)];
 }
 
 /**
@@ -409,7 +437,7 @@ function deleteTargets(ctx: Context, urls: string[], options: PageDeleteOptions)
       const m = PAGE_FILE.exec(file);
       if (m === null || rest.length > 0 || !PROJECT.test(project) || !KEY.test(key)) throw new TpmError(`置き場のページの URL ではありません: ${url}`);
       const path = `/${project}/${key}/${file}`;
-      return { query: new URLSearchParams({ project, key, kind: m[1] ?? '', n: m[2] ?? '' }), covers: p => p === path, local: [join(dir, project, key, file)], files: false };
+      return { query: new URLSearchParams({ project, key, kind: m[1] ?? '', n: m[2] ?? '' }), covers: p => p === path, local: [join(dir, project, key, file), reviewCopyOf(join(dir, project, key, file))], files: false };
     });
   }
   const project = options.project ?? basename(ctx.state.dir);

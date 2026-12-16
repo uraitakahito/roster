@@ -14,6 +14,7 @@ import { PLACEMENT_FIELDS } from '../figure/draft.ts';
 import { drawKind } from '../figure/draw.ts';
 import { fitFigure, PAGE_WIDTH, scaleOf, viewBoxOf, type FigureJson } from '../figure/fit.ts';
 import { meaningDiff, readDrafted, type Drafted } from '../figure/kinds.ts';
+import { sourceBlock } from '../figure/review-copy.ts';
 import { tidySvg } from '../figure/tidy.ts';
 import { TpmError } from '../skill-sets.ts';
 
@@ -325,8 +326,10 @@ export function figureEmbed(ctx: Context, file: string, options: FigureEmbedOpti
         // 目印が下書き（*.draft）なら、下書きが無い・JSON が無い・意味が違う、のどれでも埋めない（t-p9s6）。
         const json = isDraft ? readCheckedJson(jsonPath).json : readFigureJson(jsonPath, ref);
         const r = renderFigure(ctx, json, name, work);
-        const svg = r.svg.replace('data-fig="archify"', `data-fig="archify" data-kind="${json.diagram_type ?? ''}" data-src="${figurePair(jsonPath).id}"`);
-        done.set(jsonPath, svg);
+        const { id } = figurePair(jsonPath);
+        const svg = r.svg.replace('data-fig="archify"', `data-fig="archify" data-kind="${json.diagram_type ?? ''}" data-src="${id}"`);
+        // 下書きが在れば、図のすぐ後ろに残す（レビュー用の写しが、SVG の代わりにこれを出す）。大きさの行は SVG だけで数える。
+        done.set(jsonPath, isDraft ? `${svg}${sourceBlock(id, readFileSync(jsonPath, 'utf8'))}` : svg);
         lines.push(`図 ${name}（${ref}）: ${Buffer.byteLength(svg)} byte・縮める割合 ${r.scale.toFixed(2)}・${r.rounds} 回で決まった`, ...r.moved.map(m => `  ずらした: ${m}`));
       }
       catch (e) {

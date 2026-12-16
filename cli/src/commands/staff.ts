@@ -97,7 +97,7 @@ function staffBriefPage(subject: RoleRecord, asks: Review[], previous: Map<numbe
     '</section>',
     '<h2>見る物</h2>',
     '<ul>',
-    ...asks.map(r => `<li>頼み #${r.n}: ${link(r.url)}${r.focus === undefined ? '' : `（見てほしい所: ${e(r.focus)}）`}${again(r, previous.get(r.n))}${mismatch.has(r.n) ? `<br>文書の食い違い: ${e(mismatch.get(r.n) ?? '')}` : ''}</li>`),
+    ...asks.map(r => `<li>頼み #${r.n}: ${link(r.url)}${r.focus === undefined ? '' : `（見てほしい所: ${e(r.focus)}）`}${parsePullName(r.url) === undefined ? `<br>読み方: <code>roster page path ${e(r.url)} --review</code>（図を字に替えた写しと、元のページの path が出る。どちらも開いてよい）` : ''}${again(r, previous.get(r.n))}${mismatch.has(r.n) ? `<br>文書の食い違い: ${e(mismatch.get(r.n) ?? '')}` : ''}</li>`),
     '</ul>',
     ...(light.length === 0 ? [] : [`<p>${light.map(r => `頼み #${r.n}`).join('・')}は、軽い見方でよい（版上げ・CHANGELOG・文書・lock だけの差分。超えていれば普段の見方）。</p>`]),
     ...(place === undefined

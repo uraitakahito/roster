@@ -232,7 +232,7 @@ Auditor（監査のメンバー。居場所の題 `Audit` で Product Manager �
 依頼書・確認・提案・計画・結果・監査は、HTML の file に書いて、roster と同じ host の中の置き場（`127.0.0.1` の artifact-shelf。ページを DB に持つサーバーで、起こすのは DevOps Engineer メンバー）に置く。置いた物を「ページ」と言う。Artifact tool（publish・read・open）は、依頼書と成果には使わない。
 
 - 置く: `roster page put <file> --kind <brief|confirm|proposal|plan|result|review|audit|finding|issue>`（`review` は Staff Engineer メンバーのレビューのページ。`audit` は監査のまとめ、`finding` は勧告ごとの詳細で、どちらも Auditor が置く）。メンバーの Key は今の課題の Key。TPM メンバーは `--key <Key>` を付ける。出た `URL:` を、`roster assign --brief`・`roster ask pm --url`・`roster report done --url` に書く。番号は置き場が決める。同じ種類を置き直すと次の番号になり、前の版は残る。置いたメンバーの役割と居場所の宛先も、置き場が覚える。
-- 読む: `roster page path <URL>` で file の path にして Read tool で読む（roster を動かす環境の控えの path。控えに無ければ置き場から取る。前の置き場の `8800` の URL も読める）。
+- 読む: `roster page path <URL>` で file の path にして Read tool で読む（roster を動かす環境の控えの path。控えに無ければ置き場から取る。前の置き場の `8800` の URL も読める）。レビューで読む時は `--review` を付ける（図の SVG を下書きの字に替えた写しの path が 1 行目に、元のページの path が次に出る）。
 - 時系列のページ（種類は `timeline`）は、`roster incident timeline` が state の記録から作って置く（下の「思わぬ出来事」）。手では置かない。
 - 探す: `roster page list`（今の project の新しい順）。`--key <Key>`・`--role <役割>`・`--workspace <宛先>`・`--kind <種類>`・`--q <語>`・`--reply <waiting|answered>`（返事の状態）・`--on <pm|review|tpm>`（`--reply` の待ちの相手。既定は Product Manager）で絞り、`--json` で記録を出す。Product Manager は、ページの一覧（callboard の `http://127.0.0.1:8803/pages/`）で同じように絞って見る。
 - 開く: ページは自動では開かない（`roster ask pm`・`roster report done` も開かない）。Product Manager は、ページの一覧（callboard の `http://127.0.0.1:8803/pages/`）を 1 つ開いておき、新着の印で気づいて読む。その場で開いて人に見せる時だけ `roster show <URL>`。

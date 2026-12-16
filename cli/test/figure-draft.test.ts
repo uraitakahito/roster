@@ -11,6 +11,7 @@ import { draftToJson, parseDraft } from '../src/figure/draft.ts';
 import { drawKind } from '../src/figure/draw.ts';
 import { fitFigure } from '../src/figure/fit.ts';
 import { meaningDiff, readDrafted } from '../src/figure/kinds.ts';
+import { sourceBlock } from '../src/figure/review-copy.ts';
 import { tidySvg } from '../src/figure/tidy.ts';
 import { world } from './helpers.ts';
 
@@ -249,6 +250,8 @@ describe('roster figure draft・validate・embed', () => {
     expect(figureEmbed(ctx, w.page, { out: outOf(w.page) }).at(-1)).toContain('図 1 つのうち 1 つを埋めた');
     // 図の種類の印（どの種類がどれだけ使われたかを、置いたページから数えるため）。
     expect(readFileSync(outOf(w.page), 'utf8')).toContain(`data-kind="workflow" data-src="${figureId(w.draft)}"`);
+    // 下書きの字（レビュー用の写しが読む）。画面には出さない。
+    expect(readFileSync(outOf(w.page), 'utf8')).toContain(`</svg>${sourceBlock(figureId(w.draft), DRAFT)}`);
     const json = JSON.parse(readFileSync(w.json, 'utf8')) as { edges: { to: string }[] };
     json.edges[0] = { ...json.edges[0], to: 'now_run' };
     writeFileSync(w.json, JSON.stringify(json));
