@@ -210,11 +210,11 @@ function renderFigure(ctx: Context, json: FigureJson, name: string, work: string
     }
     const path = reply.outputs?.[0]?.path;
     if (path === undefined || !existsSync(path)) throw new TpmError('Archify の SVG が出ませんでした');
-    const svg = readFileSync(path, 'utf8');
+    const svg = kind.prepare(readFileSync(path, 'utf8'), json);
     const next = scaleOf(svg);
-    if (!kind.resizable && next < 1) throw new TpmError(`${type} の図は、Archify の描く幅が ${viewBoxOf(svg)[2] ?? '?'} で文書の幅（${PAGE_WIDTH}px）を超え、字が箱に収まりません（箱の幅を合わせるのは workflow だけ）。箱を減らすか、workflow で描いてください`);
+    if (!kind.resizable && next < 1) throw new TpmError(`${type} の図は、Archify の描く幅が ${viewBoxOf(svg)[2] ?? '?'} で文書の幅（${PAGE_WIDTH}px）を超え、字が箱に収まりません（${kind.narrow}）`);
     if (!kind.resizable || next >= scale - 0.005) {
-      const done = kind.finish(tidySvg(svg, { prefix: name, version: version.tag, notes: kind.notes(json) }));
+      const done = kind.finish(tidySvg(svg, { prefix: name, version: version.tag, notes: kind.notes(json), center: kind.center, ...(kind.style === undefined ? {} : { style: kind.style }) }), json);
       return { svg: done.svg, scale: next, rounds: round, fitted: fitFigure(json, scale), moved: done.moved };
     }
     // 実の割合と見立ての差（負）を 0 にする s を、前の回との割線で見立てる。前の回が無ければ、実の割合に下げる。
@@ -325,7 +325,7 @@ export function figureEmbed(ctx: Context, file: string, options: FigureEmbedOpti
         // 目印が下書き（*.draft）なら、下書きが無い・JSON が無い・意味が違う、のどれでも埋めない（t-p9s6）。
         const json = isDraft ? readCheckedJson(jsonPath).json : readFigureJson(jsonPath, ref);
         const r = renderFigure(ctx, json, name, work);
-        const svg = r.svg.replace('data-fig="archify"', `data-fig="archify" data-src="${figurePair(jsonPath).id}"`);
+        const svg = r.svg.replace('data-fig="archify"', `data-fig="archify" data-kind="${json.diagram_type ?? ''}" data-src="${figurePair(jsonPath).id}"`);
         done.set(jsonPath, svg);
         lines.push(`図 ${name}（${ref}）: ${Buffer.byteLength(svg)} byte・縮める割合 ${r.scale.toFixed(2)}・${r.rounds} 回で決まった`, ...r.moved.map(m => `  ずらした: ${m}`));
       }
@@ -459,7 +459,7 @@ export function figureShot(ctx: Context, file: string, options: FigureShotOption
       lines.push(`  ${theme}: ${png}`);
     }
   }
-  if (flawed > 0) throw new TpmError([...lines, `寸法の検査で ${flawed} 件の傷があります。JSON（箱の字を短くする・箱の位置を替える・箱を減らす）を直して、roster figure embed から打ち直してください`].join('\n'));
+  if (flawed > 0) throw new TpmError([...lines, `寸法の検査で ${flawed} 件の傷があります。図の元（字を短くする・位置を替える・描く物を減らす）を直して、roster figure embed から打ち直してください`].join('\n'));
   return lines;
 }
 
@@ -589,6 +589,7 @@ export function figureNudge(_ctx: Context, file: string, options: FigureNudgeOpt
   const draftPath = pair.draft ?? resolve(file).replace(/\.json$/i, '.draft');
   if (pair.draft === undefined || !existsSync(draftPath)) throw new TpmError(`下書き（${draftPath}）がありません。nudge は、下書きから roster figure draft で作った JSON だけを書く`);
   const { json, draft } = readCheckedJson(draftPath);
+  if (Object.values(draft.placement).every(fields => fields.length === 0)) throw new TpmError('この種類に位置の欄は無い（点と棒の場所は、下書きの時刻と長さで決まる。傷は、書き手が下書きの字を直す）');
   const j = json as { nodes?: Record<string, unknown>[], edges?: Record<string, unknown>[] };
   const nodes = j.nodes ?? [];
   const edges = j.edges ?? [];

@@ -149,10 +149,10 @@ describe('下書きの種類（readDrafted）', () => {
     expect(d.summary).toBe('帯 2・箱 7・線 6');
   });
 
-  test('まだ受けない種類・種類が 2 つは、行の番号つきで断る（続きの書き違いは並べない）', () => {
-    expect(() => readDrafted('# 注\n種類: 時系列\n題: t\n点 a 1: x')).toThrow(/- 2 行: 種類「時系列」は、まだ受けない（流れ図なら種類の行を書かない）$/);
-    expect(() => readDrafted('種類: 時系列\n題: t\n種類: 状態')).toThrow(/- 3 行: 種類が 2 つある$/);
-    expect(() => readDrafted('種類:\n題: t')).toThrow('- 1 行: 種類「」は、まだ受けない');
+  test('知らない種類・種類が 2 つは、行の番号つきで断る（続きの書き違いは並べない）', () => {
+    expect(() => readDrafted('# 注\n種類: 円グラフ\n題: t\n点 a 1: x')).toThrow(/- 2 行: 種類「円グラフ」は 時系列・時間割 のどれか（流れ図なら種類の行を書かない）$/);
+    expect(() => readDrafted('種類: 時系列\n題: t\n種類: 時間割')).toThrow(/- 3 行: 種類が 2 つある$/);
+    expect(() => readDrafted('種類:\n題: t')).toThrow(/- 1 行: 種類/);
   });
 });
 
@@ -180,7 +180,7 @@ describe('今の図が変わらない（t-vrqa。種類を足しても、前か�
   ])('%s の SVG を整えた字は、控えと同じ', (type, prefix, json) => {
     const read = (ext: string): string => readFileSync(join(import.meta.dirname, 'fixtures', 'archify', `${type}-light${ext}`), 'utf8');
     const kind = drawKind(type);
-    expect(kind.finish(tidySvg(read('.svg'), { prefix, version: 'v3.3.2', notes: kind.notes(json as never) })).svg).toBe(read('.tidy.svg'));
+    expect(kind.finish(tidySvg(read('.svg'), { prefix, version: 'v3.3.2', notes: kind.notes(json as never) }), json as never).svg).toBe(read('.tidy.svg'));
   });
 });
 
@@ -247,7 +247,8 @@ describe('roster figure draft・validate・embed', () => {
     expect(() => figureEmbed(ctx, w.page, { out: outOf(w.page) })).toThrow(/下書きの JSON がありません[\s\S]*roster figure draft/);
     figureDraft(ctx, w.draft);
     expect(figureEmbed(ctx, w.page, { out: outOf(w.page) }).at(-1)).toContain('図 1 つのうち 1 つを埋めた');
-    expect(readFileSync(outOf(w.page), 'utf8')).toContain(`data-src="${figureId(w.draft)}"`);
+    // 図の種類の印（どの種類がどれだけ使われたかを、置いたページから数えるため）。
+    expect(readFileSync(outOf(w.page), 'utf8')).toContain(`data-kind="workflow" data-src="${figureId(w.draft)}"`);
     const json = JSON.parse(readFileSync(w.json, 'utf8')) as { edges: { to: string }[] };
     json.edges[0] = { ...json.edges[0], to: 'now_run' };
     writeFileSync(w.json, JSON.stringify(json));

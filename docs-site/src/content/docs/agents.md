@@ -71,6 +71,7 @@ Claude Code の状態の行（status line）を設定する subagent。
 
 roster の文書の図を、写しを見て位置だけ直す subagent。
 
+- 位置を直すのは流れ図だけ。時系列・時間割は位置の欄が無いので、見つけた傷を返す。
 - skill `figure-fix` だけが使う（Haiku。`skill-sets/core/.claude/agents/figure-fixer.md`）。
 
 ## ship-reader

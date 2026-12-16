@@ -9,9 +9,9 @@ export const COLORS: Readonly<Record<string, string>> = { 今: 'external', 新: 
 /** 線の役（下書きの字 → Archify の edge の role）。書かなければ普通の線（role を書かない）。 */
 export const ROLES: Readonly<Record<string, string>> = { 戻り: 'return', 非同期: 'async', 誤り: 'error' };
 /** 帯と箱の id の形。 */
-const ID = /^[a-z][a-z0-9-]*$/;
+export const ID = /^[a-z][a-z0-9-]*$/;
 /** 欄の区切り（前後に空白の縦棒。空の欄の「| |」も分ける）。 */
-const SEP = /\s\|(?=\s)/;
+export const SEP = /\s\|(?=\s)/;
 /** 箱の列の上限（Archify v3.3.2 の workflow の node の col は 0〜5）。 */
 export const MAX_COL = 5;
 
