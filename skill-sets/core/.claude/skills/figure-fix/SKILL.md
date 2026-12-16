@@ -60,7 +60,7 @@ background: false
    - 線の字が箱に重なる・線の字が別の線に載る → `labelDx`（左右に px）か `labelDy`。
    - 線が回り道・帯の枠線の際を走る → `route`（`"bottom-channel"`・`"up-channel"`・`"straight"` など。字は `"` で囲む）か `fromSide`・`toSide`（`"left"`・`"right"`・`"top"`・`"bottom"`）か `channelY`（横に走る所の高さ）。
    - 箱どうしの線が重なる → 箱の `col`（下書きで `@` を付けた箱の列は動かせない。命令が断る）。
-   - **置き場所**では、線の path が `/connections/<番号>/…`（例 `--set /connections/3/labelDy=12`）で、使えるのは `labelDx`・`labelDy`・`labelSegment`・`labelAt`・`fromSide`・`toSide`・`via` と、`route`（`"auto"`・`"straight"`・`"orthogonal-h"`・`"orthogonal-v"`）だけ。箱と囲みは動かせない。線で直せない傷は、動かさずに「残った傷」へ、下書きのどこを替えるかを添えて書く（例「箱 mac.cli と ctr.nats の段を揃える」「囲み mac を真ん中に書く」）。
+   - **置き場所**では、線の path が `/connections/<番号>/…`で、使えるのは `labelAt`（字の真ん中の場所。例 `--set '/connections/3/labelAt=[480,90]'`。今の値は JSON の同じ欄にある）・`fromSide`・`toSide`・`via`（通る点の並び）だけ。上の `labelDx`・`labelDy`・`route` は、置き場所では効かないので命令が断る。箱と囲みは動かせない。線で直せない傷は、動かさずに「残った傷」へ、下書きのどこを替えるかを添えて書く（例「箱 mac.cli と ctr.nats の段を揃える」「囲み mac を真ん中に書く」）。
 3. 2 の 1・2 と同じく `roster figure embed … --figure <下書き>` と `roster figure shot … --figure <下書き>` を打ち直して png 2 枚を見、`roster figure check <下書き> --round 1`（2 回目は `--round 2`）で測る。
    - 傷が消え、別の傷も無く、測りも通れば `visual_review: passed`。
    - 直しで別の傷が出た・傷が残ったら、2 回目の直しを試す。2 回目の後も残る時は、`nudge` で直す前（回 1 の直しの前）の値に戻し（回 1 と回 2 の nudge が出した行のうち、欄ごとにいちばん初めの「前」の値を `--set` で書く。それが「（無し）」の欄は `--unset <path>` で消す）、embed と shot を打ち直し、`visual_review: failed` にして、残った傷を書く。

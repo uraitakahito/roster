@@ -10,15 +10,43 @@ import { meaningDiff, readDrafted } from '../src/figure/kinds.ts';
 import { finishedPlaces, PLACES, RAW_PLACES } from './figure-place-fixture.ts';
 import { world } from './helpers.ts';
 
+type Point = [number, number];
 interface Placed {
-  components: { id: string, pos: [number, number], size: [number, number] }[]
-  connections: { id: string, via?: [number, number][], labelAt?: [number, number], fromSide?: string }[]
+  components: { id: string, pos: Point, size: Point }[]
+  connections: { id: string, from: string, to: string, via?: Point[], labelAt?: Point, fromSide?: string, toSide?: string }[]
 }
 const placed = (text: string): Placed => readDrafted(text).json as unknown as Placed;
 const at = (text: string): Record<string, [number, number]> => Object.fromEntries(placed(text).components.map(c => [c.id, c.pos]));
 
+/** JSON の線を、箱の辺の真ん中から辿った点にする（通り道を決める側の計算は使わない）。 */
+function linesOf(text: string): { id: string, from: string, to: string, points: Point[] }[] {
+  const { components, connections } = placed(text);
+  const end = (id: string, side = ''): Point => {
+    const { pos: [x, y], size: [w, h] } = components.find(c => c.id === id)!;
+    return [side === 'left' ? x : side === 'right' ? x + w : x + w / 2, side === 'top' ? y : side === 'bottom' ? y + h : y + h / 2];
+  };
+  return connections.map(c => ({ id: c.id, from: c.from, to: c.to, points: [end(c.from, c.fromSide), ...c.via ?? [], end(c.to, c.toSide)] }));
+}
+
+/** 2 本の線が、長さを持って重なる所。 */
+function overlap(a: readonly Point[], b: readonly Point[]): string[] {
+  const parts = (points: readonly Point[]): [Point, Point][] => points.slice(1).map((p, i) => [points[i]!, p]);
+  return parts(a).flatMap(([p, q]) => parts(b).filter(([r, s]) => [0, 1].some((axis) => {
+    const other = 1 - axis;
+    if (new Set([p, q, r, s].map(point => point[other])).size > 1) return false;
+    return Math.min(Math.max(p[axis]!, q[axis]!), Math.max(r[axis]!, s[axis]!)) > Math.max(Math.min(p[axis]!, q[axis]!), Math.min(r[axis]!, s[axis]!));
+  })).map(([r, s]) => `${p.join()}-${q.join()} と ${r.join()}-${s.join()}`));
+}
+
 /** 囲みを n つ横に並べた下書き。 */
 const regions = (n: number): string => ['種類: 置き場所', '題: t', ...Array.from({ length: n }, (_, i) => `囲み r${i}: あ\n箱 r${i}.a: い | | 今`)].join('\n');
+
+/** 2 つの囲みに箱を 2 つずつ置いて、線で結んだ下書き（線は 9 行目から）。 */
+const pairs = (...links: string[]): string => ['種類: 置き場所', '題: t', '囲み a: 左', '囲み b: 右', ...['a.p', 'a.q', 'b.r', 'b.s'].map(id => `箱 ${id}: 箱 | | 今`), ...links.map(l => `線 ${l}: 送る`)].join('\n');
+/** 縦に 3 つ並べた箱を、みな結んだ下書き。 */
+const STACK = ['種類: 置き場所', '題: t', '囲み a: 左', ...['p', 'q', 'r'].map(id => `箱 a.${id}: 箱 | | 今`), '線 a.p -> a.q: あいうえおか', '線 a.q -> a.r: かきくけこさ', '線 a.p -> a.r: さしすせそた'].join('\n');
+/** 左の箱から、真ん中の囲みの下を通って右の箱へ渡る下書き。 */
+const SKIP = [...regions(3).split('\n'), '箱 r0.b: い | | 今', '線 r0.a -> r1.a: 呼ぶ', '線 r0.b -> r2.a: じかに見る'].join('\n');
 
 describe('置き場所の下書き', () => {
   test('囲みを書いた順に左から、箱を書いた順に上から並べた JSON にする', () => {
@@ -36,7 +64,7 @@ describe('置き場所の下書き', () => {
   });
 
   test('@列,段 で書いた場所に置き、場所の無い箱は左の列の空いた段へ詰める', () => {
-    const text = PLACES.replace('roster | 新', 'roster | 新 | @0,0').replace('state | 良', 'state | 良 | @1,0');
+    const text = PLACES.replace('roster | 新', 'roster | 新 | @0,0').replace('state | 良', 'state | 良 | @1,0').replace(/\n線 .*/g, '');
     expect(at(text)).toMatchObject({ mac_cli: [40, 56], mac_seat: [40, 170], mac_state: [310, 56], ctr_shelf: [580, 56] });
   });
 
@@ -45,6 +73,36 @@ describe('置き場所の下書き', () => {
     expect(shelf?.via?.map(p => p[1])).toEqual([197, 83]);
     expect(nats?.via).toBeUndefined();
     expect(state).toMatchObject({ fromSide: 'left', via: [[22, 83], [22, 311]] });
+  });
+
+  test('箱が 1 段だけの図も、Archify の受ける大きさにする', () => {
+    expect(readDrafted(`${regions(2)}\n線 r0.a -> r1.a: う`).json).toMatchObject({ meta: { viewBox: [600, 240] } });
+  });
+
+  test('列を 1 つ飛ばす線は、箱の無い段を通す', () => {
+    const [, skip] = placed(SKIP).connections;
+    expect(skip?.via?.map(p => p[1])).toEqual([197, 83]);
+    expect(skip?.via?.every(([x]) => x > 450 && x < 580)).toBe(true);
+  });
+
+  test('1 つの箱の同じ側に、出る線と入る線を混ぜない', () => {
+    expect(placed(pairs('a.p -> b.r', 'b.s -> a.p')).connections).toMatchObject([{ fromSide: 'right', toSide: 'left' }, { fromSide: 'left', toSide: 'bottom' }]);
+  });
+
+  test('縦に並ぶ箱をみな結んでも、線の字どうしが重ならない', () => {
+    const { components, connections } = placed(STACK);
+    const [, , r] = components;
+    const [, down, aside] = connections;
+    expect(aside).toMatchObject({ fromSide: 'right', toSide: 'right' });
+    expect(down?.labelAt?.[1]).toBe(aside?.labelAt?.[1]);
+    // 字は 6 字で 60px。真ん中で 30px ずつ取る。
+    expect((aside?.labelAt?.[0] ?? 0) - (down?.labelAt?.[0] ?? 0)).toBeGreaterThan(60);
+    expect(r?.pos).toEqual([40, 284]);
+  });
+
+  test.each([['PLACES', PLACES], ['縦 3 つ', STACK], ['列を飛ばす線', SKIP], ['向きの混ざり', pairs('a.p -> b.r', 'b.s -> a.p')], ['並ぶ 2 本', pairs('a.p -> b.r', 'a.q -> b.s')]])('つながりの無い線は、同じ所を通らない: %s', (_name, text) => {
+    const lines = linesOf(text);
+    for (const [i, a] of lines.entries()) for (const b of lines.slice(i + 1)) if (a.from !== b.from && a.to !== b.to) expect(overlap(a.points, b.points), `${a.id} と ${b.id}`).toEqual([]);
   });
 
   test('1 つの箱に集まる線は、集まる箱の手前で 1 本になる', () => {
@@ -76,6 +134,10 @@ describe('置き場所の下書き', () => {
     ['長い補い', PLACES.replace('| roster |', `| ${'あ'.repeat(17)} |`), 'が箱に入らない（全角で 16 字まで）'],
     ['長い線の字', PLACES.replace(': 送る', ': あいうえおかきくけこさしすせそ'), '12 行: 線の字「あいうえおかきくけこさしすせそ」が長い（「mac.cli」と「ctr.nats」の間は、全角で '],
     ['縦の線の長い字', PLACES.replace(': 打つ', ': あいうえおかきくけこさし'), '10 行: 線の字「あいうえおかきくけこさし」が長い'],
+    ['長い囲みの名', PLACES.replace('囲み mac: 手元', `囲み mac: ${'あ'.repeat(30)}`), '3 行: 囲み「mac」の名「'],
+    ['入れ違う 2 本', pairs('a.p -> b.s', 'a.q -> b.r'), '10 行: 線「a.q」→「b.r」が、9 行の線と同じ所を通り、見分けられない'],
+    ['総当たりの 4 本', pairs('a.p -> b.r', 'a.p -> b.s', 'a.q -> b.r', 'a.q -> b.s'), '同じ所を通り、見分けられない'],
+    ['間の箱がふさぐ線', `${regions(3)}\n線 r0.a -> r2.a: う`, '9 行: 線「r0.a」→「r2.a」の通り道を、間の箱「r1.a」がふさぐ'],
     ['囲みが 4 つ', regions(4), '囲みが 4 つある。囲みを 3 つまでに減らすか、2 枚に分ける'],
     ['列が 4 つ', `${regions(3)}\n箱 r2.b: う | | 今 | @1,0`, '横に 4 列になる（囲みの中の列も数える）。3 列までに減らすか、2 枚に分ける'],
     ['知らない頭の語', `${PLACES}\n帯: x`, '14 行: 頭の語「帯」は、置き場所では 題・囲み・箱・線 のどれか'],
@@ -129,14 +191,14 @@ describe('置き場所の図の命令', () => {
   test('nudge は線の位置の欄だけを変える。意味の突き合わせは通る', () => {
     const { file, read } = drafted();
     const before = JSON.parse(read()) as Placed;
-    figureNudge(world().tpm, file, { set: ['/connections/2/labelDy=-6'] });
+    figureNudge(world().tpm, file, { set: ['/connections/2/labelAt=[300,190]'] });
     const after = JSON.parse(read()) as Placed;
-    expect(after.connections[2]).toEqual({ ...before.connections[2], labelDy: -6 });
+    expect(after.connections[2]).toEqual({ ...before.connections[2], labelAt: [300, 190] });
     expect(after.components).toEqual(before.components);
     expect(meaningDiff(readDrafted(PLACES), after as never)).toEqual([]);
   });
 
-  test.each([['/components/0/pos', '[0,0]'], ['/boundaries/0/pad', '40'], ['/connections/0/to', '"mac_state"'], ['/connections/0/label', '"x"'], ['/meta/viewBox', '[1,1]']])('nudge は %s を断り、JSON を変えない', (path, value) => {
+  test.each([['/components/0/pos', '[0,0]'], ['/boundaries/0/pad', '40'], ['/connections/0/to', '"mac_state"'], ['/connections/0/label', '"x"'], ['/connections/0/labelDy', '-6'], ['/connections/0/route', '"auto"'], ['/meta/viewBox', '[1,1]']])('nudge は %s を断り、JSON を変えない', (path, value) => {
     const { file, read } = drafted();
     const before = read();
     expect(() => figureNudge(world().tpm, file, { set: [`${path}=${value}`] })).toThrow('位置の欄');
