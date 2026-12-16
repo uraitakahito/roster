@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# e2e の image を digest で取る。取るのは registry（ghcr.io・Docker Hub）の向こうの手で、
+# e2e の image を digest で取る。取るのは registry（ghcr.io・ECR Public）の向こうの手で、
 # token の口が EOF で切れるなどの一時の誤りが、まれに起きる（AI-72。2026-12-04 の pagetray-e2e、
 # run 47403296357 の 1 度目で、ghcr.io の /token が EOF を返して落ちた）。
 # image は digest で固めてあるので、取り直しても取る物は変わらない。取るのだけを 3 度まで試し、
