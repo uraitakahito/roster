@@ -65,7 +65,7 @@ export function castlistUrl(ctx: Pick<Context, 'env' | 'config'>): string | unde
 export const CALLBOARD_URL = 'http://127.0.0.1:8803';
 
 /**
- * 画面のサーバー（callboard）の URL（末尾の / は落とす）。セッションの盤（相関図）などの画面は、castlist でなく callboard にある
+ * 画面のサーバー（callboard）の URL（末尾の / は落とす）。セッションのパネル（相関図）などの画面は、castlist でなく callboard にある
  * （castlist は 2.0.0 から画面を持たない）。$ROSTER_CALLBOARD_URL、無ければ既定。roster は callboard に何も送らない（人に見せる URL を組むだけ）。
  */
 export function callboardUrl(ctx: Pick<Context, 'env'>): string {
