@@ -16,22 +16,106 @@ skill セット `<名前>` の skill は `skill-sets/<名前>/.claude/skills/` �
 
 ## agent type の定義（`.claude/agents/`）
 
-skill セットの `.claude/agents/<名>.md` は、subagent（Agent tool と `context: fork` の skill が起こす）の定義。種類ごとの意味（組み込みの種類も）は [agent type](/agents/) の頁にある。core の物は、どのメンバーにも `--add-dir` で渡る。Claude Code は `--add-dir` の先の定義も読み、同じ名なら組み込みの agent type より勝つ（Claude Code の文書には書かれていない。2.1.332 の中と手元の試しで確かめた。2026-11-28 t-cjj4）。
+skill セットの `.claude/agents/<名>.md` は、subagent（Agent tool と `context: fork` の skill が起こす）の定義。種類ごとの意味（組み込みの種類も）は [agent type](/agents/) の頁にある。core の物は、どのメンバーにも `--add-dir` で渡る。Claude Code は `--add-dir` の先の定義も読み、同じ名なら組み込みの agent type より勝つ（Claude Code の文書には書かれていない。確かめた記録は[下](#確かめた記録)）。
 
-| 定義 | model | 何のため |
+| 定義 | 使う所 | model | 道具 | `maxTurns` |
+|---|---|---|---|---|
+| `Explore` | メンバーの読むだけの探し（組み込みを置き換える） | `haiku` | 書く・外へ出す道具の 9 つを止める | 100 |
+| `audit-reader` | skill `audit-evidence` | `opus` | 書く・外へ出す道具の 9 つを止める | 40 |
+| `figure-fixer` | skill `figure-fix` | `haiku` | `Read`・`Bash` | 40 |
+| `ship-reader` | skill `ship-read` | `haiku`・`effort: low` | `Bash` | 10 |
+| `dependabot-scanner` | skill `dependabot-scan` | `haiku`・`effort: low` | `Bash`・`Read` | 付けない |
+
+5 つとも `omitClaudeMd: true` で、CLAUDE.md を読まない。組み込みの `Explore` と同じ欄で、Claude Code の文書に無く、版の中にだけある。
+
+### 読むだけの 2 つ（`Explore`・`audit-reader`）
+
+- `Explore` を Haiku にする訳: 組み込みは親の model を受け継ぐ（Opus より上の model の下では Opus に止める）。メンバーの読むだけの探しが Opus で動いていた（7 日で $98.96）。探しは軽い仕事なので Haiku で動かす（入れる前に、記録の頼み 10 本を Opus と Haiku で比べた）。
+- `audit-reader` を Opus にする訳: 監査の証拠の字をそのまま写す仕事なので、`Explore` の Haiku に替えずに今までどおり Opus で動かす。
+- 定義し直すと、組み込みの道具の止めは引き継がれない。そこで `disallowedTools` に次の 9 つを書く。
+  - `Agent`・`Artifact`・`ArtifactComments`・`ArtifactData`・`ArtifactCheck`・`ExitPlanMode`・`Edit`・`Write`・`NotebookEdit`
+  - Claude Code 2.1.332 の Agent tool の説明の `Explore` の行（「All tools except …」）から写した。
+  - roster の guard は Artifact を見ないので、ここで止める。
+- MCP の道具（課題管理や文書の書き込みなど）は止めない。組み込みの `Explore` と同じで、guard も MCP を見ない。
+- 版が上がると組み込みの並べが増えうるので、版上げの時に見直す（`check-skills.mjs` の `READ_ONLY_DENIED`）。
+
+### file を書かない 3 つ（`figure-fixer`・`ship-reader`・`dependabot-scanner`）
+
+3 つとも同じ形で絞る。
+
+- `tools` の欄で道具を絞り、`Write`・`Edit` を渡さない（`check-skills.mjs` の 21 が止める）。
+- Bash は、guard が通す命令 1 つだけに絞る。guard は hook の入力の `agent_type` で見分ける。
+
+| 定義 | 何をする | Bash で通す命令 | guard |
+|---|---|---|---|
+| `figure-fixer` | 図 1 つを描き、写しを見て位置だけを直す。図の JSON は手で書かせない | `roster figure` の命令 | `cli/src/figure/fixer-guard.ts` |
+| `ship-reader` | 落ちた CI を読むだけ | `roster watch log`・`--json` で読む `gh pr checks`・`gh pr view`・`gh run list`・`gh run view` | `cli/src/ship/reader-guard.ts` |
+| `dependabot-scanner` | Dependabot の PR を読むだけ。設定の file は `Read` で読む | `--json` で読む `gh search prs`・`gh pr checks`・`node` のすぐ後に roster の本体の `cli/src/release-age.ts` の絶対の path を書く形 | `cli/src/dependabot/scanner-guard.ts` |
+
+guard がはっきり止める物:
+
+- `ship-reader`: 流し直し・merge・`roster` の送る命令・待つ形（`--watch`・`gh run watch`）。
+- `dependabot-scanner`: PR に書き込む `gh`・`roster`・命令をつなぐ字と `$`・待つ形（`--watch`）。
+
+`dependabot-scanner` の置き場は、dependabot の skill セットの `skill-sets/dependabot/.claude/agents/`。その skill セットを渡した project にだけ渡る。
+
+### `maxTurns`（手数の上限）
+
+subagent の手数（API の呼び出しの数）の上限。得を出すためでなく、暴走（輪から出られずに turn を使い続ける）の止めとして、直近 14 日の最大より上に置く（2026-12-12 AI-76）。
+
+| 定義 | `maxTurns` | 直近 14 日の最大 |
 |---|---|---|
-| `Explore` | `haiku` | 組み込みの `Explore` を置き換える。組み込みは親の model を受け継ぎ（Opus より上の model の下では Opus に止める）、メンバーの読むだけの探しが Opus で動いていた（7 日で $98.96）。探しは軽い仕事なので Haiku で動かす（入れる前に、記録の頼み 10 本を Opus と Haiku で比べた） |
-| `audit-reader` | `opus` | `audit-evidence` だけが使う、読むだけの subagent。監査の証拠の字をそのまま写す仕事を、`Explore` の Haiku に替えずに今までどおり Opus で動かす |
+| `Explore` | 100 | 65 |
+| `figure-fixer` | 40 | 25（直しは 2 回まで） |
+| `audit-reader` | 40 | 26 |
+| `ship-reader` | 10 | 3 |
+| `dependabot-scanner` | 付けない（PR の数で手数が伸びる。AI-76） | — |
 
-- 定義し直すと、組み込みの道具の止めは引き継がれない。読むだけの 2 つは、Claude Code 2.1.332 の Agent tool の説明の `Explore` の行（「All tools except …」）から写した 9 つ（`Agent`・`Artifact`・`ArtifactComments`・`ArtifactData`・`ArtifactCheck`・`ExitPlanMode`・`Edit`・`Write`・`NotebookEdit`）を `disallowedTools` に書く。roster の guard は Artifact を見ないので、ここで止める。MCP の道具（課題管理や文書の書き込みなど）は止めていない（組み込みの `Explore` と同じ。guard も MCP を見ない）。版が上がると組み込みの並べが増えうるので、版上げの時に見直す（`check-skills.mjs` の `READ_ONLY_DENIED`）。
-- `figure-fixer`（skill `figure-fix` が使う。Haiku）は、`tools: Read, Bash` で道具を絞り、`omitClaudeMd: true` で CLAUDE.md を読まない。図の JSON を手で書かせないため、Write・Edit を渡さず（`check-skills.mjs` の 21 が止める）、Bash は guard が `roster figure` の命令 1 つだけに絞る（hook の入力の `agent_type` で見分ける）。
-- `ship-reader`（skill `ship-read` が使う。Haiku・`effort: low`）は、`tools: Bash` だけで、`omitClaudeMd: true`。落ちた CI を読むだけなので Write・Edit を渡さず（`check-skills.mjs` の 21 が止める）、Bash は guard が読む命令（`roster watch log`・`--json` で読む `gh pr checks`・`gh pr view`・`gh run list`・`gh run view`）の 1 つだけに絞る。流し直し・merge・`roster` の送る命令・待つ形（`--watch`・`gh run watch`）は止める（hook の入力の `agent_type` で見分ける。`cli/src/ship/reader-guard.ts`）。
-- `dependabot-scanner`（skill `dependabot-scan` が使う。Haiku・`effort: low`。置き場は dependabot の skill セットの `skill-sets/dependabot/.claude/agents/` で、その skill セットを渡した project にだけ渡る）は、`tools: Bash, Read` で、`omitClaudeMd: true`。Dependabot の PR を読むだけなので Write・Edit を渡さず（`check-skills.mjs` の 21 が止める）、設定の file は Read で読み、Bash は guard が読む命令（`--json` で読む `gh search prs`・`gh pr checks` と、`node` のすぐ後に roster の本体の `cli/src/release-age.ts` の絶対の path を書く形）の 1 つだけに絞る。PR に書き込む `gh`・`roster`・命令をつなぐ字と `$`・待つ形（`--watch`）は止める（`cli/src/dependabot/scanner-guard.ts`）。PR の数で手数が伸びるので `maxTurns` は付けない（AI-76）。
-- `omitClaudeMd: true` は、組み込みの `Explore` と同じく CLAUDE.md を読ませない欄（文書に無く、版の中にだけある）。
-- `maxTurns` は、subagent の手数（API の呼び出しの数）の上限。得を出すためでなく暴走の止め（輪から出られずに turn を使い続ける）として、直近 14 日の最大より上に置く: `Explore` 100（最大 65）・`figure-fixer` 40（最大 25。直しは 2 回まで）・`audit-reader` 40（最大 26）・`ship-reader` 10（最大 3）（2026-12-12 AI-76）。上限に当たると、subagent はそこで止まり、呼んだメンバーには、途中までの答え（道具を打っている途中で止まれば無い）と「NOTE: this agent stopped at its N-turn limit before finishing.」の文が返る（Agent tool で起こした時も、fork の skill の agent でも。Claude Code 2.1.346 の手元の試しで確かめた。試しでは道具の途中で止まり、答えは無く「It was still calling tools and had produced no report.」が続いた）。止まった後に続きを頼めるかは、手元では試していない。上限に当たった回は、メンバーの写しのこの文で数える。
-- 効くのは、定義を merge して roster の本体の checkout を pull した後から。動いているメンバーも、Claude Code が `--add-dir` の先の定義の変わりを読み直すので、起こし直さずに効く（2026-11-28 t-cjj4。pull の直後に、動いているメンバーの `Explore` が `claude-haiku-5-5` で動いた。台帳 #435）。消す時も同じ。ただし**新しく足した種類**は、動いているメンバーが読み直すまで効かない（2026-12-05 t-pb7b。`ship-reader` を足して pull した後、このメンバーでは 20 分ほど Agent tool が「Agent type 'ship-reader' not found」と断った）。その間に、その種類を `agent` に書いた fork の skill を呼ぶと、Claude Code は知らせずに `general-purpose`（親の model。メンバーなら Opus）で動かし、subagent の guard（`agent_type` で見分ける）も効かない（台帳 #956）。これは guard が止める（`cli/src/fork-agent-guard.ts`）: subagent の中の shell の命令（Bash・Monitor）の前に、subagent の写しの初めの入力の `Base directory for this skill: <folder>` から呼んだ skill を引き、その `agent` と hook の入力の `agent_type` が違えば、命令を止めて「agent type がまだ読み込まれていない。少し待って呼び直すか、メンバーを起こし直す」とメンバーへ返させる（止めた事は `guard.jsonl` に残る）。止まるのは初めの命令の前なので、落ちた subagent の費用は 1〜2 回の呼び出しで済む。shell の命令を打たずに終わる subagent は止められない（今の fork の skill は、どれも初めに shell の命令を打つ）。skill の `agent` を別の種類に替えた直後も、メンバーが読み直すまでは前の種類で動くので、同じく止まる（読み直されれば通る）。効いたかは、subagent の写しの `*.meta.json` の `agentType` で見る。skill の本文を直した時も、動いているメンバーは読み直すまで前の字で fork を動かす（同じ日。直した ship-read を merge して pull した後も、このメンバーの fork には前の本文が渡った）。
-- Claude Code の版を上げた時は、`--add-dir` の先の定義がまだ読まれるかを確かめる（文書に無い振る舞いなので、黙って読まれなくなりうる。その時は組み込みの `Explore`（Opus）に戻る）。subagent の写しの `*.meta.json` の `model` が `claude-haiku-5-5` なら効いている。
-- 戻す時は `Explore.md` を消す（merge して本体を pull すると、動いているメンバーも組み込みの `Explore` に戻る）。
+上限に当たった時:
+
+- subagent はそこで止まる。Agent tool で起こした時も、fork の skill の agent でも同じ。
+- 呼んだメンバーには、途中までの答え（道具を打っている途中で止まれば無い）と「NOTE: this agent stopped at its N-turn limit before finishing.」の文が返る。
+- 上限に当たった回は、メンバーの写しのこの文で数える。
+- 止まった後に続きを頼めるかは、手元では試していない。
+
+### いつから効くか
+
+- 定義を merge して roster の本体の checkout を pull した後から効く。
+- 動いているメンバーにも、起こし直さずに効く。Claude Code が `--add-dir` の先の定義の変わりを読み直すため。消す時も同じ。
+- 次の 3 つは、動いているメンバーが読み直すまで前のまま動く。
+  - **新しく足した種類**（読み直すまで使えない）
+  - skill の `agent` を別の種類に替えた時（読み直すまで前の種類で動く）
+  - skill の本文を直した時（読み直すまで前の字で fork を動かす）
+- 効いたかは、subagent の写しの `*.meta.json` の `agentType` で見る。
+
+#### 読み直す前に、新しい種類の fork の skill を呼ぶと
+
+Claude Code は知らせずに `general-purpose`（親の model。メンバーなら Opus）で動かし、subagent の guard（`agent_type` で見分ける）も効かない。これは guard（`cli/src/fork-agent-guard.ts`）が止める。
+
+1. subagent の中の shell の命令（Bash・Monitor）の前に見る。
+2. subagent の写しの初めの入力の `Base directory for this skill: <folder>` から、呼んだ skill を引く。
+3. その skill の `agent` と、hook の入力の `agent_type` が違えば、命令を止める。メンバーへは「agent type がまだ読み込まれていない。少し待って呼び直すか、メンバーを起こし直す」と返させる。止めた事は `guard.jsonl` に残る。
+
+- 初めの命令の前に止まるので、落ちた subagent の費用は 1〜2 回の呼び出しで済む。
+- skill の `agent` を別の種類に替えた直後も、同じく止まる（読み直されれば通る）。
+- shell の命令を打たずに終わる subagent は止められない。今の fork の skill は、どれも初めに shell の命令を打つ。
+
+### Claude Code の版を上げた時
+
+- `--add-dir` の先の定義がまだ読まれるかを確かめる。文書に無い振る舞いなので、黙って読まれなくなりうる。その時は組み込みの `Explore`（Opus）に戻る。
+- subagent の写しの `*.meta.json` の `model` が `claude-haiku-5-5` なら効いている。
+- 読むだけの 2 つの `disallowedTools` の 9 つも見直す（上の「読むだけの 2 つ」）。
+
+### 戻す時
+
+`Explore.md` を消す。merge して本体を pull すると、動いているメンバーも組み込みの `Explore` に戻る。
+
+### 確かめた記録
+
+- 2026-11-28 t-cjj4: `--add-dir` の先の定義が組み込みより勝つことを、Claude Code 2.1.332 の中と手元の試しで確かめた。pull の直後に、動いているメンバーの `Explore` が `claude-haiku-5-5` で動いた（台帳 #435）。
+- 2026-12-05 t-pb7b: `ship-reader` を足して pull した後、このメンバーでは 20 分ほど Agent tool が「Agent type 'ship-reader' not found」と断った。同じ日、直した ship-read を merge して pull した後も、このメンバーの fork には前の本文が渡った。
+- 台帳 #956: 読み直す前に新しい種類の fork の skill を呼ぶと、`general-purpose` で動き、subagent の guard も効かなかった。
+- Claude Code 2.1.346 の手元の試し: `maxTurns` の上限に当たると、Agent tool で起こした時も fork の skill の agent でも止まった。試しでは道具の途中で止まり、答えは無く「It was still calling tools and had produced no report.」が続いた。
 
 ## skill
 
