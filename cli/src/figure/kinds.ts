@@ -2,6 +2,7 @@
 // 命令（commands/figure.ts）は、下書きについてはこの表から引いた物（JSON・位置の欄・数えの字）を使う。種類を足す時は、読む file を足して KINDS に 1 行足す（描いた SVG の扱いは draw.ts の表に足す）。
 import { draftError, draftToJson, fixedNodes, flowMeaning, parseDraft, PLACEMENT_FIELDS } from './draft.ts';
 import type { FigureJson } from './fit.ts';
+import { PLACE_FIELDS, placeMeaning, readPlaces } from './place.ts';
 import { readStates, readTalk, talkMeaning } from './talk.ts';
 import { readTimeline, readWaterfall, timeMeaning } from './time.ts';
 
@@ -43,6 +44,7 @@ const KINDS: ReadonlyMap<string, (text: string) => Drafted> = new Map([
   ['時間割', placed(readWaterfall, timeMeaning)],
   ['やりとり', placed(readTalk, talkMeaning)],
   ['状態', placed(readStates, talkMeaning)],
+  ['置き場所', text => ({ ...readPlaces(text), fixed: new Set(), placement: PLACE_FIELDS, meaning: placeMeaning })],
 ]);
 
 /** 下書きの字を、種類の行で選んだ読み方で読む。書き違いは、行の番号つきで並べて止まる。 */

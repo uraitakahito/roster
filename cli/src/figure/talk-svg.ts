@@ -69,6 +69,11 @@ export function talkStyle(s: string): string {
   return `${s} .a-dashed{stroke-dasharray:5 4}${s} path.a-security{stroke:var(--ng);fill:none}${s} marker .m-security{fill:var(--ng)}`;
 }
 
+/** 線がまたぐ所の地の色（Archify は白を直に書くので、暗い画面で浮く）。 */
+export function underlayStyle(s: string): string {
+  return `${s} [data-graph-role="automatic-crossover-underlay"]{stroke:var(--bg)}`;
+}
+
 /** 状態だけの色（整える style に足す）。箱の色は、状態の種類で決める（Archify の塗りは、暗い画面で黒くなる）。 */
 export function statesStyle(s: string): string {
   return [
@@ -76,7 +81,7 @@ export function statesStyle(s: string): string {
     `${s} path.a-emphasis{stroke:var(--mute);fill:none}`,
     `${s} [data-lifecycle-initial-marker]>:not(.a-emphasis){fill:var(--a);stroke:none}`,
     `${s} marker .m-emphasis{fill:var(--mute)}`,
-    `${s} [data-graph-role="automatic-crossover-underlay"]{stroke:var(--bg)}`,
+    underlayStyle(s),
     ...[['success', '--ok'], ['waiting', '--mid'], ['failure', '--ng']].map(([kind, color]) =>
       `${s} [data-node-kind="${kind ?? ''}"]>rect:not(.c-mask){fill:var(--bg);stroke:var(${color ?? ''})}`),
   ].join('');

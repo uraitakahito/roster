@@ -13,7 +13,7 @@ const STATE_COLORS: Readonly<Record<string, string>> = { 始: 'start', 新: 'act
 const VARIANTS: Readonly<Record<string, string>> = { 戻り: 'dashed', 非同期: 'dashed', 誤り: 'security' };
 
 /** 線の行を読んだ物。 */
-interface Edge {
+export interface Edge {
   from: string
   to: string
   label: string
@@ -68,7 +68,7 @@ class Nodes {
 }
 
 /** 線の行を読む。書き違いなら訳を返す。roles は、その種類で書ける役。 */
-function readEdge(rest: string, kind: string, roles: readonly string[]): Edge | string {
+export function readEdge(rest: string, kind: string, roles: readonly string[]): Edge | string {
   const m = /^([^\s:|]+)\s+->\s+([^\s:|]+)\s*:(.*)$/.exec(rest);
   const form = `線の行は「線 <から> -> <へ>: <字>${roles.length === 0 ? '' : '[ | <役>]'}」`;
   if (m === null) return form;
@@ -87,12 +87,13 @@ function unknownEnds(edges: readonly (Edge & { n: number })[], nodes: Nodes, wha
 }
 
 /** 誤りを行の順に並べる（行の番号の無い物は後ろ）。 */
-const inOrder = (errors: readonly string[]): string[] => {
+export const inOrder = (errors: readonly string[]): string[] => {
   const at = (e: string): number => Number(/^(\d+) 行/.exec(e)?.[1] ?? Infinity);
   return [...errors].sort((a, b) => at(a) === at(b) ? 0 : at(a) - at(b));
 };
 
-const unknownHead = (line: Line, kind: string, heads: readonly string[]): string => `${line.n} 行: 頭の語「${line.head}」は、${kind}では ${heads.join('・')} のどれか`;
+/** その種類に無い頭の語の訳。 */
+export const unknownHead = (line: Line, kind: string, heads: readonly string[]): string => `${line.n} 行: 頭の語「${line.head}」は、${kind}では ${heads.join('・')} のどれか`;
 
 /** 初めの線の高さ・線と線の間・区切りの名の分の空き（Archify の SVG の単位 = 映る px）。 */
 const FIRST_Y = 170;

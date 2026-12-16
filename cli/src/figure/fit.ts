@@ -56,7 +56,8 @@ export interface FigureJson {
  */
 export function fitFigure(json: FigureJson, scale: number): FigureJson {
   const meta: Record<string, unknown> = { ...json.meta, quality_profile: 'standard', legend: { mode: 'hidden' } };
-  delete meta.viewBox;
+  // 置き場所の下書きは、箱の場所を命令が決めるので、描く幅も命令が決めた物を使う（place.ts）。
+  if (!(json.diagram_type === 'architecture' && meta.drafted === true)) delete meta.viewBox;
   delete meta.locale;
   // 時間割の見せる単位（time.ts）。字を戻す時に time-svg.ts が元の JSON から読む。Archify は知らない欄を断る。
   delete meta.show;

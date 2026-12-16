@@ -1,7 +1,7 @@
 // Archify に描かせた SVG の扱いの、図の種類（JSON の diagram_type）ごとの違いの表。commands/figure.ts の renderFigure が引く。
 import { clearLaneRules } from './clear.ts';
 import type { FigureJson } from './fit.ts';
-import { finishStates, prepareStates, prepareTalk, statesStyle, talkStyle } from './talk-svg.ts';
+import { finishStates, prepareStates, prepareTalk, statesStyle, talkStyle, underlayStyle } from './talk-svg.ts';
 import { NOTE_SLACK } from './talk.ts';
 import { finishTimeline, finishWaterfall, prepareTimeline, prepareWaterfall, timelineStyle, waterfallStyle } from './time-svg.ts';
 
@@ -48,6 +48,7 @@ const SEQUENCE: DrawKind = { ...PLAIN, notes: json => Array.isArray(json.message
 const DRAFTED: ReadonlyMap<string, DrawKind> = new Map<string, DrawKind>([
   ['sequence', { ...SEQUENCE, noteSlack: NOTE_SLACK, tightMasks: true, narrow: '相手を減らすか、相手の名を短くしてください', prepare: prepareTalk, style: talkStyle }],
   ['lifecycle', { ...PLAIN, least: 0.78, tightMasks: true, narrow: '道の状態を 4 つまで、1 つの状態から分かれる線を 2 つまでにするか、状態の名と線の字を短くしてください', prepare: prepareStates, style: statesStyle, finish: svg => ({ svg: finishStates(svg), moved: [] }) }],
+  ['architecture', { ...PLAIN, narrow: '囲みを 3 つまでに減らすか、2 枚に分けてください', style: underlayStyle }],
 ]);
 
 const DRAWS: ReadonlyMap<string, DrawKind> = new Map<string, DrawKind>([
