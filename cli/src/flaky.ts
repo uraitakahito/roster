@@ -1,6 +1,7 @@
 // たまに落ちる試験（揺れ）を、GitHub Actions の回から見つける（t-q49q）。model を使わない。
 // 揺れとは、同じ commit のまま、前の試みで落ちた job が、流し直した試みで通った物。commit を足して通った物は数えない（直したのかもしれない）。
 // 見つけた物を台帳に書き、TPM メンバーに知らせるのは commands/flaky.ts。ここは GitHub を読んで判じるだけ。
+import { ran, whyJob, whyRun, type CancelledJob } from './cancelled.ts';
 import type { Exec } from './exec.ts';
 import type { PrRef } from './watch.ts';
 
@@ -35,13 +36,10 @@ interface ApiRun {
   created_at?: string
 }
 
-/** `GET …/jobs` の 1 行（読む欄だけ）。 */
-interface ApiJob {
-  name?: string
-  conclusion?: string | null
-}
-
-/** 揺れの前の側に数える、落ちた job の結び。cancelled（concurrency の取り消し・人が止めた）・startup_failure（設定の誤り）・action_required（承認待ち）は数えない。 */
+/**
+ * 揺れの前の側に数える、落ちた job の結び。startup_failure（設定の誤り）・action_required（承認待ち）は数えない。
+ * cancelled は、時間の上限で切れた job だけを timed_out と読み替えて数える（固まった試験が流し直しで通るのも揺れ。AI-91）。後の回に替わった・人が止めた・runner が付かない取り消しは数えない。
+ */
 const FAILED = new Set(['failure', 'timed_out']);
 
 /** 見る回の event。PR は同じ回の試みだけ、main は同じ回の試みと workflow_dispatch の流し直し。 */
@@ -64,15 +62,32 @@ function api<T>(exec: Exec, path: string): T {
   }
 }
 
-const jobsOf = (exec: Exec, repo: string, path: string): ApiJob[] => api<{ jobs?: ApiJob[] }>(exec, `repos/${repo}/actions/runs/${path}/jobs?per_page=100`).jobs ?? [];
-const names = (jobs: ApiJob[], conclusions: Set<string>): Set<string> => new Set(jobs.filter(j => conclusions.has(j.conclusion ?? '')).map(j => j.name ?? '（名無し）'));
+/** 回（か、その試み）の job。取り消された job のうち、時間の上限で切れた物は、結びを timed_out に読み替える（annotation を読むのは、動いた後に取り消された job だけ）。 */
+function jobsOf(exec: Exec, repo: string, path: string): CancelledJob[] {
+  const jobs = api<{ jobs?: CancelledJob[] }>(exec, `repos/${repo}/actions/runs/${path}/jobs?per_page=100`).jobs ?? [];
+  return jobs.map((job) => {
+    if (job.conclusion !== 'cancelled' || job.id === undefined || !ran(job)) return job;
+    const why = whyJob(exec, repo, job.id);
+    if (why.state === 'unread') throw new Unreadable(`取り消された job ${job.id} の annotation: ${why.stderr.trim().split('\n').at(-1) ?? ''}`);
+    return why.state === 'timeout' ? { ...job, conclusion: 'timed_out' } : job;
+  });
+}
+
+/** 回が落ちたか。取り消された回は、時間の上限で切れた job が在る時だけ。 */
+function runFailed(exec: Exec, repo: string, run: ApiRun): boolean {
+  if (run.conclusion !== 'cancelled' || run.id === undefined) return FAILED.has(run.conclusion ?? '');
+  const why = whyRun(exec, repo, run.id);
+  if (why.state === 'unread') throw new Unreadable(`取り消された回 ${run.id} の訳: ${why.stderr.trim().split('\n').at(-1) ?? ''}`);
+  return why.state === 'timeout';
+}
+const names = (jobs: CancelledJob[], conclusions: Set<string>): Set<string> => new Set(jobs.filter(j => conclusions.has(j.conclusion ?? '')).map(j => j.name ?? '（名無し）'));
 const OK = new Set(['success']);
 
 /** 回の試み n の job。 */
-const attemptJobs = (exec: Exec, repo: string, id: number, n: number): ApiJob[] => jobsOf(exec, repo, `${id}/attempts/${n}`);
+const attemptJobs = (exec: Exec, repo: string, id: number, n: number): CancelledJob[] => jobsOf(exec, repo, `${id}/attempts/${n}`);
 
 /**
- * 同じ回の流し直し: 試みの並びの中で、落ちた（failure・timed_out）すぐ次の試みで通り（success）、そのまま通って終わった job。
+ * 同じ回の流し直し: 試みの並びの中で、落ちた（failure・timed_out。時間の上限で切れた物も）すぐ次の試みで通り（success）、そのまま通って終わった job。
  * 落ちた試みのすぐ前の試みでも落ちていた job は数えない（2 度続けて落ちたら本物とみなす決まりと揃える）。
  * 試みを 3 つ以上流した時は、どの隣り合う 2 つも見る（試み 1 で A・試み 2 で B が落ちて試み 3 で通った時も、A を拾う）。
  * 返す attempt は、拾った job の落ちた試みのうち、いちばん新しい物。
@@ -130,15 +145,15 @@ export function lookFlaky(exec: Exec, repo: string, sha: string, where: FlakyWhe
         continue;
       }
       // 流し直した回の前の、いちばん新しい落ちた回（流し直しを 2 度打って、間に通った回がある時も拾う）。
-      const failedRuns = sorted.slice(0, -1).filter(r => FAILED.has(r.conclusion ?? ''));
-      const prev = failedRuns.at(-1);
-      if (where !== 'main' || last.event !== 'workflow_dispatch' || prev?.id === undefined) continue;
+      if (where !== 'main' || last.event !== 'workflow_dispatch') continue;
+      const prev = sorted.slice(0, -1).findLast(r => runFailed(exec, repo, r));
+      if (prev?.id === undefined) continue;
       const passed = names(jobsOf(exec, repo, `${last.id}`), OK);
       // 2 度続けて落ちた job は数えない: 落ちた回の前の試み、または落ちた回のすぐ前の回（落ちていれば）で落ちた物。
       const twice = new Set<string>();
       if ((prev.run_attempt ?? 1) >= 2) for (const j of names(attemptJobs(exec, repo, prev.id, (prev.run_attempt ?? 2) - 1), FAILED)) twice.add(j);
       const before = sorted[sorted.indexOf(prev) - 1];
-      if (before?.id !== undefined && FAILED.has(before.conclusion ?? '')) for (const j of names(jobsOf(exec, repo, `${before.id}`), FAILED)) twice.add(j);
+      if (before?.id !== undefined && runFailed(exec, repo, before)) for (const j of names(jobsOf(exec, repo, `${before.id}`), FAILED)) twice.add(j);
       const jobs = [...names(jobsOf(exec, repo, `${prev.id}`), FAILED)].filter(j => passed.has(j) && !twice.has(j));
       if (jobs.length > 0) finds.push({ repo, workflow, jobs, sha, runIds: [prev.id], failedUrl: prev.html_url ?? `https://github.com/${repo}/actions/runs/${prev.id}` });
     }

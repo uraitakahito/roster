@@ -39,8 +39,8 @@ job ごとに、次のどれか 1 つに決める。迷ったら「分からな�
 
 | 見立て | 目印 |
 |---|---|
-| 取り消し | 結びが `cancelled`。`step 無し` なら、runner が取れない（GitHub の capacity）か、始まる前の取り消し |
-| 揺れらしい | 時間切れ（timeout・timed out）・繋がらない（ECONNRESET・ETIMEDOUT・502・503・rate limit）・依存の取り損ね（download・fetch の失敗）。変えた所と関わらない誤り |
+| 取り消し | 結びが `cancelled` で、`取り消しの訳:` が「時間の上限 … で切れた」でない物。訳（後の回に替わった・人が止めた・runner が付かなかった・決められない・読めない）を、下の `訳:` に写す |
+| 揺れらしい | `取り消しの訳:` が「時間の上限 … で切れた」（job の `timeout-minutes`。結びは `cancelled` でも、取り消しにしない。上限の長さを `訳:` に書く）・時間切れ（timeout・timed out）・繋がらない（ECONNRESET・ETIMEDOUT・502・503・rate limit）・依存の取り損ね（download・fetch の失敗）。変えた所と関わらない誤り |
 | 本当の落ち | 試験の落ち（FAIL・AssertionError・expected）・型の誤り（error TS）・lint の誤り・build の誤り・format の差 |
 | 分からない | 上のどれにも当たらない・log が読めない |
 

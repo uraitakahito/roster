@@ -4,6 +4,7 @@ import type { Context } from '../src/context.ts';
 import type { ExecResult } from '../src/exec.ts';
 import { bareLine, errorTail, fitSection, watchLog } from '../src/commands/watch-log.ts';
 import { TpmError } from '../src/skill-sets.ts';
+import { cancelledApi, runId } from './cancelled-runs.ts';
 import { world } from './helpers.ts';
 
 const PR = 'https://github.com/o/r/pull/7';
@@ -72,10 +73,11 @@ describe('roster watch log', () => {
     const s = member({
       'pr checks': ok([{ name: 'cli (macos-15)', bucket: 'cancel', link: JOB7 }]),
       'api repos/o/r/actions/jobs/7': ok({ conclusion: 'cancelled', steps: [] }),
+      'api repos/o/r/check-runs/7/annotations': ok([{ message: 'The job was not acquired by Runner of type hosted even after multiple attempts' }]),
     });
     expect(watchLog(s.ctx, PR).slice(1)).toEqual([
       `== cli (macos-15)（${JOB7}）（job 7）`,
-      '結び: cancelled ／ step 無し（step が 1 つも動いていない。runner が取れない・始まる前の取り消しの形）',
+      '結び: cancelled ／ step 無し（step が 1 つも動いていない。runner が取れない・始まる前の取り消しの形） ／ 取り消しの訳: runner が付かなかった',
       '（log 無し）',
     ]);
     expect(s.asked.some(a => a.endsWith('/logs --allow-escape-sequences'))).toBe(false);
@@ -96,10 +98,12 @@ describe('roster watch log', () => {
         run(41, 'docs', 'failure', '2026-12-05T01:00:00Z'),
         run(47, 'docs', 'success', '2026-12-05T02:00:00Z', 'workflow_dispatch'),
         run(43, 'test', 'failure', '2026-12-05T01:00:00Z'),
-        run(44, 'e2e', 'cancelled', '2026-12-05T01:00:00Z'),
+        { ...run(44, 'e2e', 'cancelled', '2026-12-05T01:00:00Z'), url: 'https://github.com/o/r/actions/runs/44' },
         run(45, 'pr-check', 'failure', '2026-12-05T01:00:00Z', 'pull_request'),
         run(46, 'pr-target', 'failure', '2026-12-05T01:00:00Z', 'pull_request_target'),
       ]),
+      'api repos/o/r/actions/runs/44/jobs': cancelledApi(`repos/o/r/actions/runs/${runId('replaced')}/jobs?per_page=100`) as ExecResult,
+      'api repos/o/r/check-runs/121/annotations?per_page=100': cancelledApi('repos/o/r/check-runs/121/annotations?per_page=100') as ExecResult,
       'run view 43 --repo o/r --json jobs': ok({ jobs: [{ databaseId: 8, name: 'unit', conclusion: 'failure', url: JOB8 }, { databaseId: 9, name: 'build', conclusion: 'success' }] }),
       'api repos/o/r/actions/jobs/8/logs': text(T('##[error]boom')),
       'api repos/o/r/actions/jobs/8': ok({ conclusion: 'failure', steps: [{ name: 'Test', conclusion: 'failure' }] }),
@@ -116,7 +120,7 @@ describe('roster watch log', () => {
 
   test('6 つ目からの job は読まず、名と id を並べる', () => {
     const checks = Array.from({ length: 7 }, (_, i) => ({ name: `j${i + 1}`, bucket: 'cancel', link: `https://github.com/o/r/actions/runs/42/job/${i + 1}` }));
-    const answers: Record<string, ExecResult> = { 'pr checks': ok(checks) };
+    const answers: Record<string, ExecResult> = { 'pr checks': ok(checks), 'api repos/o/r/check-runs/': ok([]) };
     for (let i = 1; i <= 7; i++) answers[`api repos/o/r/actions/jobs/${i}`] = ok({ conclusion: 'cancelled', steps: [] });
     const out = watchLog(member(answers).ctx, PR);
     expect(out[0]).toBe('落ちた job 7 つ（pr。誤りの所までの終わりの 60 行ずつ。初めの 5 つだけ）');

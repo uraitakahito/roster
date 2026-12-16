@@ -5,7 +5,7 @@ import type { Context } from '../context.ts';
 import { envOf } from '../env.ts';
 import { assertOwnPr } from '../own-pr.ts';
 import { TpmError } from '../skill-sets.ts';
-import { badTag, lookChecks, lookGithub, lookHead, lookMain, lookTag, namedList, parsePr, span, type Look, type PrRef } from '../watch.ts';
+import { badTag, lookChecks, lookGithub, lookHead, lookMain, lookTag, markCut, namedList, parsePr, span, type Look, type PrRef } from '../watch.ts';
 import { rerunning } from '../flaky.ts';
 import { EPISODE_GAP_MS, lookStranded, RESCUE_LIMIT, rerunStranded, type Stranded } from '../rescue.ts';
 import { findFlaky, findsFlaky, recordFound } from './flaky.ts';
@@ -211,10 +211,12 @@ export function watchPr(ctx: Context, url: string, options: WatchOptions = {}): 
 /**
  * PR を 1 回見る。落ちた check の回に新しい試みが動いていれば（流し直した直後）、「落ちた」でなく「まだ」と見る
  * （前の試みの落ちた check を見て 10 で終え、メンバーが「また落ちた」と読み違えないため。t-q49q の review-1 の指摘 4）。
+ * 取り消された check は、時間の上限で切れた物に印を付ける（AI-91）。
  */
 function lookPr(ctx: Context, pr: PrRef): Look {
   const look = lookHead(ctx.exec, pr) ?? lookChecks(ctx.exec, pr);
-  if (look.state !== 'failed' || !rerunning(ctx.exec, pr.repo, look.failed.map(f => f.url))) return look;
+  if (look.state !== 'failed') return look;
+  if (!rerunning(ctx.exec, pr.repo, look.failed.map(f => f.url))) return { ...look, failed: markCut(ctx.exec, pr.repo, look.failed) };
   return { state: 'pending', done: look.passed, total: look.passed + look.pending + look.failed.length };
 }
 

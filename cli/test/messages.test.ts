@@ -5,6 +5,7 @@ import { deliveredLines } from '../src/mail.ts';
 import { assign, close, roles } from '../src/commands/tpm-side.ts';
 import { requireRole } from '../src/roster.ts';
 import { readIncidents } from '../src/incidents.ts';
+import { cancelledApi, jobUrl, runId, runUrl, type RunName } from './cancelled-runs.ts';
 import { BRIEF, finish, MAIN_PASSED, mainRun, REVIEW_NONE, world, type World } from './helpers.ts';
 
 const OUT = 'https://claude.ai/artifact/o1';
@@ -422,9 +423,33 @@ describe('merge の後の main の workflow を、命令が見て本文に足す
     expect(texts(w, 'file:tpm')[0]).toBe(`【merged】${PR} 入れた／main: この merge で動いた workflow は無い${REVIEW_NONE}`);
   });
 
+  /** main で test が通り、もう 1 つの回が取り消された（材料は cancelled-runs.ts）。 */
+  const cancelledRun = (w: World, workflow: string, name: RunName, jobs: number[]): void => {
+    w.mainRuns.list = [mainRun('test', 'completed', 'success'), { ...mainRun(workflow, 'completed', 'cancelled'), url: runUrl(name) }];
+    for (const path of [`repos/o/r/actions/runs/${runId(name)}/jobs?per_page=100`, ...jobs.map(id => `repos/o/r/check-runs/${id}/annotations?per_page=100`)]) {
+      const answer = cancelledApi(path);
+      if (answer !== undefined) w.answers.set(`gh api ${path}`, answer);
+    }
+  };
+
+  test('時間の上限で切れた回は、落ちたと、job の名・上限・URL を書いて送る（AI-91）', async () => {
+    const w = await started();
+    cancelledRun(w, 'e2e', 'timeout', [101]);
+    await reportMerged(w.se, { pr: PR, note: '入れた' });
+    expect(texts(w, 'file:tpm')[0]).toContain(`落ちた e2e（job Build&Test: node-24, windows-latest が時間の上限 20m0s で切れた ${jobUrl('timeout', 101)}・${runUrl('timeout')}）`);
+  });
+
+  test('取り消しの訳を読めない時は、通ったと書かず、送らずに止まる', async () => {
+    const w = await started();
+    cancelledRun(w, 'e2e', 'timeout', []);
+    w.answers.set('gh api repos/o/r/check-runs/101/annotations?per_page=100', { status: 1, stdout: '', stderr: 'gh: HTTP 502: Bad Gateway' });
+    await expect(reportMerged(w.se, { pr: PR, note: '入れた' })).rejects.toThrow(/時間の上限で切れたのかを読めない/);
+    expect(texts(w, 'file:tpm')).toEqual([]);
+  });
+
   test('取り消された回（後の回に寄った docs）は、落ちたと書かずに送る', async () => {
     const w = await started();
-    w.mainRuns.list = [mainRun('test', 'completed', 'success'), mainRun('docs', 'completed', 'cancelled')];
+    cancelledRun(w, 'docs', 'replacedBeforeStart', [132, 131, 133]);
     await reportMerged(w.se, { pr: PR, note: '入れた' });
     expect(texts(w, 'file:tpm')[0]).toBe(`【merged】${PR} 入れた／main: workflow 1 つ通った・取り消し 1 つ（後の回が済ませたかは見ていない）${REVIEW_NONE}`);
   });

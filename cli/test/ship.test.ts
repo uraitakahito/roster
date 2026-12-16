@@ -150,6 +150,7 @@ describe('roster ship', () => {
     for (const k of [1, 2, 3]) {
       answers[`api repos/o/r/actions/runs/42/attempts/${k}/jobs?per_page=100`] = ok({ jobs: [job(6 + k, k)] });
       answers[`api repos/o/r/check-runs/${6 + k}/annotations`] = note;
+      answers[`api repos/o/r/check-runs/${6 + k}/annotations?per_page=100`] = note;
     }
     const inner = s.ctx.exec;
     s.ctx.exec = (cmd, args, options) => answers[args.join(' ')] ?? inner(cmd, args, options);

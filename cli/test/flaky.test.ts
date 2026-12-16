@@ -63,6 +63,30 @@ describe('揺れを探す（lookFlaky）', () => {
     expect(lookFlaky(f.exec, REPO, SHA, 'pr')).toEqual({ state: 'none' });
   });
 
+  describe('動いた後に取り消された job は、annotation を読んで分ける（AI-91）', () => {
+    const LIMIT = 'The job has exceeded the maximum execution time of 20m0s';
+    const REPLACED = 'Canceling since a higher priority waiting request for ci exists';
+    const cut = ok({ jobs: [{ id: 7, name: 'cli', conclusion: 'cancelled', runner_name: 'GitHub Actions 1', steps: [] }] });
+    const NOTES = `repos/${REPO}/check-runs/7/annotations?per_page=100`;
+    const attempts = { [runsPath()]: ok({ workflow_runs: [run(11, 2, 'success')] }), [jobsPath(11, 2)]: jobs(['cli', 'success']), [jobsPath(11, 1)]: cut };
+    const dispatched = {
+      [runsPath()]: ok({ workflow_runs: [run(21, 1, 'cancelled', { event: 'push' }), run(22, 1, 'success', { event: 'workflow_dispatch', created_at: '2026-12-04T00:10:00Z' })] }),
+      [jobsPath(22)]: jobs(['cli', 'success']),
+      [jobsPath(21)]: cut,
+    };
+
+    test.each([['同じ回の試み', attempts, 'pr', 11], ['main の workflow_dispatch の流し直し', dispatched, 'main', 21]] as const)('%s: 上限で切れて流し直しで通れば揺れ。後の回に替わった job は数えない', (_name, answers, side, id) => {
+      const look = (message: string) => lookFlaky(fake({ ...answers, [NOTES]: ok([{ message }]) }).exec, REPO, SHA, side);
+      expect(look(LIMIT)).toMatchObject({ state: 'found', finds: [{ jobs: ['cli'], runIds: [id] }] });
+      expect(look(REPLACED)).toEqual({ state: 'none' });
+    });
+
+    test('annotation を読めない時は unreadable（揺れが無いと言い切らない）', () => {
+      const f = fake({ ...attempts, [NOTES]: { status: 1, stdout: '', stderr: 'gh: HTTP 502: Bad Gateway' } });
+      expect(lookFlaky(f.exec, REPO, SHA, 'pr').state).toBe('unreadable');
+    });
+  });
+
   test('新しい試みで job が skipped・無い時は数えない', () => {
     const f = fake({
       [runsPath()]: ok({ workflow_runs: [run(11, 2, 'success')] }),
