@@ -54,12 +54,12 @@
 //     道具を受け継ぎ、Edit で図の JSON を書ける。書き手のメンバーの guard は Write・Edit を見ないので、ここで止める。t-p9s6）
 //
 // 頁「agent type」（src/content/docs/agents.md）は、build の時に dist/agents.json（名・節の URL・要約）を出し、
-// hexascope の画面がそれを読んで解説を出す（src/pages/agents.json.ts。t-fz5e）。次も止める:
+// castlist がそれを読んで使用量の frame に添え、hexascope の画面が解説を出す（src/pages/agents.json.ts。t-fz5e・t-86rf）。次も止める:
 //
 // 22. dist/agents.json が読めない・形（version 1・page・agents の name と url と summary）が違う・page が頁「agent type」
-//     （astro.config.ts の site ＋ base ＋ /agents/）でない・items（どのデータにも使える形）と agents（前の形）の中身が違う・要約が
+//     （astro.config.ts の site ＋ base ＋ /agents/）でない・items（どのデータにも使える形）と agents（前の形）の中身が違う・items の text.en（任意）が字でない・要約が
 //     AGENT_SUMMARY_MAX 字を超える・skill セットの agent type の定義の名、BUILTIN_AGENTS、AGENT_DOCS_EXTRA のどれかが
-//     JSON に無い（agent type の定義を足した時と、Claude Code の版上げで組み込みが増えた時の書き足し忘れ。画面は「docs に解説なし」になる）
+//     JSON に無い（agent type の定義を足した時と、Claude Code の版上げで組み込みが増えた時の書き足し忘れ。画面は「解説なし」になる）
 //
 // skill の fork の決まり（12〜15 の続き）:
 //
@@ -244,6 +244,9 @@ export function checkAgentDocs(file, text, names, page) {
       : undefined;
     if (item?.text?.ja !== a.summary || item.url !== a.url) {
       errors.push(`${file}: ${a.name} の items と agents の中身が違う`);
+    }
+    if (item?.text?.en !== undefined && typeof item.text.en !== "string") {
+      errors.push(`${file}: ${a.name} の items の text.en が字でない`);
     }
   }
   for (const n of Object.keys(doc.items)) {
