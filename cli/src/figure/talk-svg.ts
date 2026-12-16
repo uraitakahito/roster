@@ -69,6 +69,11 @@ export function talkStyle(s: string): string {
   return `${s} .a-dashed{stroke-dasharray:5 4}${s} path.a-security{stroke:var(--ng);fill:none}${s} marker .m-security{fill:var(--ng)}`;
 }
 
+/** 置き場所: 補いと線の字を、みな同じ大きさ（整えた後に 10px）に揃える（Archify は長い字だけを小さくするので、箱ごと・線ごとに大きさが混ざる）。 */
+export function preparePlaces(svg: string): string {
+  return svg.replace(/<text [^>]*(?:data-detail="context"|class="t-edge-)[^>]*>/g, tag => tag.replace(/font-size="[^"]*"/, 'font-size="9"'));
+}
+
 /** 線がまたぐ所の地の色（Archify は白を直に書くので、暗い画面で浮く）。 */
 export function underlayStyle(s: string): string {
   return `${s} [data-graph-role="automatic-crossover-underlay"]{stroke:var(--bg)}`;

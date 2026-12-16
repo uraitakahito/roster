@@ -74,8 +74,8 @@ describe('置き場所の下書き', () => {
     ['行き来の 2 本線', `${PLACES}\n線 ctr.nats -> mac.cli: 渡す`, '14 行: 箱「ctr.nats」と「mac.cli」の間の線が 2 本ある（12 行）'],
     ['長い名', PLACES.replace('命令 | roster', `${'あ'.repeat(13)} | roster`), 'が箱に入らない（全角で 12 字まで）'],
     ['長い補い', PLACES.replace('| roster |', `| ${'あ'.repeat(17)} |`), 'が箱に入らない（全角で 16 字まで）'],
-    ['長い線の字', PLACES.replace(': 送る', ': あいうえおかきく'), '12 行: 線の字「あいうえおかきく」が長い（「mac.cli」と「ctr.nats」の間は、全角で '],
-    ['縦の線の長い字', PLACES.replace(': 打つ', ': あいうえおかきくけ'), '10 行: 線の字「あいうえおかきくけ」が長い'],
+    ['長い線の字', PLACES.replace(': 送る', ': あいうえおかきくけこさしすせそ'), '12 行: 線の字「あいうえおかきくけこさしすせそ」が長い（「mac.cli」と「ctr.nats」の間は、全角で '],
+    ['縦の線の長い字', PLACES.replace(': 打つ', ': あいうえおかきくけこさし'), '10 行: 線の字「あいうえおかきくけこさし」が長い'],
     ['囲みが 4 つ', regions(4), '囲みが 4 つある。囲みを 3 つまでに減らすか、2 枚に分ける'],
     ['列が 4 つ', `${regions(3)}\n箱 r2.b: う | | 今 | @1,0`, '横に 4 列になる（囲みの中の列も数える）。3 列までに減らすか、2 枚に分ける'],
     ['知らない頭の語', `${PLACES}\n帯: x`, '14 行: 頭の語「帯」は、置き場所では 題・囲み・箱・線 のどれか'],
@@ -103,6 +103,13 @@ describe('置き場所の図を描く', () => {
     expect(marks.filter(m => !RAW_PLACES.includes(m))).toEqual([]);
     expect([...RAW_PLACES.matchAll(/<title>([^<]*)<\/title>/g)].map(m => m[1] ?? '')).toEqual(['メンバー · 手元', '命令 · roster · 手元', '記録 · state · 手元', '置き場 · ページ · container', '知らせ · メッセージ · container']);
     expect(TITLE_LEFTOVER.test('命令 · roster · 手元')).toBe(false);
+  });
+
+  // Archify は長い補いと線の字だけを小さくするので、そのままだと 13px と 10px が混ざる。
+  test('補いと線の字は、長さによらず 10px で映る', () => {
+    const sizes = [...finishedPlaces().matchAll(/<text [^>]*(?:data-detail="context"|class="t-edge-)[^>]*>/g)].map(([tag]) => Number(/font-size="([0-9.]+)"/.exec(tag)?.[1]));
+    expect(sizes).toHaveLength(8);
+    expect(new Set(sizes)).toEqual(new Set([10]));
   });
 
   test('線の交わりの地は、ページの地の色で塗る', () => {

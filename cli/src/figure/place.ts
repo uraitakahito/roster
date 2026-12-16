@@ -72,7 +72,7 @@ interface Way {
 const jsonId = (id: string): string => id.replace('.', '_');
 
 /** 線の字の幅（整えた後の字の大きさで見積もる）。 */
-const labelWidth = (link: Link): number => textWidth(link.label, LABEL_PX);
+const labelWidth = (link: Link): number => textWidth(link.label, SUB_PX);
 
 function readRegion({ n, rest }: Line, regions: readonly Region[]): Region | string {
   const m = /^([^:\s]+):\s*(.*)$/.exec(rest);
@@ -320,7 +320,7 @@ export function readPlaces(text: string): TimeDraft {
   }
   for (const [i, l] of links.entries()) {
     const room = ways[i]?.room ?? 0;
-    if (labelWidth(l) > room) errors.push(`${l.n} 行: 線の字「${l.label}」が長い（「${l.from}」と「${l.to}」の間は、全角で ${Math.floor(room / LABEL_PX)} 字まで。長い説明は箱の補いか本文に移す）`);
+    if (labelWidth(l) > room) errors.push(`${l.n} 行: 線の字「${l.label}」が長い（「${l.from}」と「${l.to}」の間は、全角で ${Math.floor(room / SUB_PX)} 字まで。長い説明は箱の補いか本文に移す）`);
   }
   if (errors.length > 0) throw draftError(inOrder(errors));
   const bottom = Math.max(...[...cells.values()].map(c => grid.y(c.row))) + BOX_H;
