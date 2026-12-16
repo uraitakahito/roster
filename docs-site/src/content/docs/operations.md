@@ -339,7 +339,7 @@ AI-59（2026-12）までは、pagetray 2.x が同じ口（8801・8800）でペ�
 | 控えの folder | `~/.local/share/roster/pages/`（`roster` が、置いた・読んだページと file を roster を動かす環境に写す所。container には mount しない） |
 | DB | 名前つきの volume `artifact-shelf-data-v1`（中の `/data/pages.db`）。roster を動かす環境の folder は mount しない |
 
-**手順は、artifact-shelf の docs の「[動かす](https://uraitakahito.github.io/artifact-shelf/run.html)」にある**（起こす・確かめる・DB の写しを取る・写しから戻す・止める・版を上げる）。そこの命令のうち、container と volume に触る物は、頭に `roster infra run artifact-shelf --` を付けて打つ。下は、この repo の側の決まりだけを書く。
+**手順は、artifact-shelf の docs の「[動かす](https://uraitakahito.github.io/artifact-shelf/run.html)」にある**（起こす・確かめる・DB のバックアップを取る・バックアップから戻す・止める・版を上げる）。そこの命令のうち、container と volume に触る物は、頭に `roster infra run artifact-shelf --` を付けて打つ。下は、この repo の側の決まりだけを書く。
 
 ### 起こす
 
@@ -376,8 +376,8 @@ roster infra run artifact-shelf -- container run -d --name artifact-shelf.box \
 
 - 止めている間、メンバーはページを置けず（番号をサーバーが決めるため）、callboard のページの一覧は「artifact-shelf に聞けません」の 503 の画面になる（メンバーは、控えにあるページなら読める）。先に【ask-tpm】を送り、答えを待つ。止めるのは `roster infra run artifact-shelf -- container stop artifact-shelf.box`。DB は volume に残る。
 - host を起こし直すと止まったままになる。Product Manager が `roster setup` を打てば、ほかの container と一緒に y 1 つで起こす（[止まった時](#止まった時pc-の再起動の後など)）。メンバーが 1 つだけ起こす時は、`container system start` の後に DevOps Engineer メンバーが `roster infra run artifact-shelf -- container start artifact-shelf.box` を打ち、「確かめる」をする。
-- volume（`artifact-shelf-data-v1`）は消さない。消す命令（`container volume delete`・`rm`）と、付けて起こす命令（`-v artifact-shelf-data…`。写しから戻す時の書き込みも）は、artifact-shelf の repo の `.claude/roles/config.jsonc` が「TPM に相談」の手続きに入れてある。切り替えの前の volume `pagetray-data-v1` も消さない（この repo の `.claude/roles/config.jsonc` の `pagetray` の宣言が、`pagetray-data*` を止める）。
-- **DB の写し**は、版を上げる前と volume に触る前に取る。置き場は `~/artifact-shelf-backups/`（無ければ 700 で作る）で、file は作る時から 600（`mkdir -p -m 700 ~/artifact-shelf-backups && (umask 077 && curl -fsS -o ~/artifact-shelf-backups/artifact-shelf-$(date +%Y%m%d-%H%M).db http://127.0.0.1:8801/api/backup)`。CLI が入っていれば `(umask 077 && artifact-shelf backup -o ~/artifact-shelf-backups/artifact-shelf-$(date +%Y%m%d-%H%M).db)` でも同じ。2.0.1 までの CLI は umask のままの mode で作るので、umask 077 を付ける。手順は artifact-shelf の docs の「[DB の写しを取る](https://uraitakahito.github.io/artifact-shelf/run.html#db-の写しを取る)」）。本文は控えの folder にも残るが、置いたメンバーの役割と workspace の ID は DB にだけある。
+- volume（`artifact-shelf-data-v1`）は消さない。消す命令（`container volume delete`・`rm`）と、付けて起こす命令（`-v artifact-shelf-data…`。バックアップから戻す時の書き込みも）は、artifact-shelf の repo の `.claude/roles/config.jsonc` が「TPM に相談」の手続きに入れてある。切り替えの前の volume `pagetray-data-v1` も消さない（この repo の `.claude/roles/config.jsonc` の `pagetray` の宣言が、`pagetray-data*` を止める）。
+- **DB のバックアップ**は、版を上げる前と volume に触る前に取る。置き場は `~/artifact-shelf-backups/`（無ければ 700 で作る）で、file は作る時から 600（`mkdir -p -m 700 ~/artifact-shelf-backups && (umask 077 && curl -fsS -o ~/artifact-shelf-backups/artifact-shelf-$(date +%Y%m%d-%H%M).db http://127.0.0.1:8801/api/backup)`。CLI が入っていれば `(umask 077 && artifact-shelf backup -o ~/artifact-shelf-backups/artifact-shelf-$(date +%Y%m%d-%H%M).db)` でも同じ。2.0.1 までの CLI は umask のままの mode で作るので、umask 077 を付ける。手順は artifact-shelf の docs の「[DB のバックアップを取る](https://uraitakahito.github.io/artifact-shelf/run.html#db-のバックアップを取る)」）。本文は控えの folder にも残るが、置いたメンバーの役割と workspace の ID は DB にだけある。
 
 ### 控えから取り込む
 
@@ -388,7 +388,7 @@ roster page import
 ```
 
 - 控えにあって置き場に無いページと file（`<Key>/files/`）を、同じ番号・file の時刻で入れる。何度打っても同じ結果になる。
-- 置いたメンバーはわからないので、役割は依頼書と課題の写しだけ `roster`、ほかは `unknown`、居場所は空で入る（DB の写しから戻せば、これらも戻る）。
+- 置いたメンバーはわからないので、役割は依頼書と課題の写しだけ `roster`、ほかは `unknown`、居場所は空で入る（DB のバックアップから戻せば、これらも戻る）。
 - 「消したページ」と出た物は、置き場で消した番号（`roster page delete`）。控えにだけ残っていた物で、入れない。
 - 「ぶつかった」と出たページは、同じ番号に別の中身が置き場にある。入れていないので、要る物なら `roster page put` で置き直す。
 
@@ -398,14 +398,14 @@ artifact-shelf の新しい版が出て、この repo の `.artifact-shelf-versi
 
 1. artifact-shelf の `CHANGELOG.md` で、API の版が変わるか・移行の SQL が足されるかを見る。
 2. 【ask-tpm】で止める時を決める。
-3. artifact-shelf の docs の「[版を上げる](https://uraitakahito.github.io/artifact-shelf/run.html#版を上げる)」のとおりに、DB の写しを取り、container を作り直して、確かめる（volume はそのまま付く）。確かめた後に、上の「起こす」のとおり callboard のページの一覧を見る。
+3. artifact-shelf の docs の「[版を上げる](https://uraitakahito.github.io/artifact-shelf/run.html#版を上げる)」のとおりに、DB のバックアップを取り、container を作り直して、確かめる（volume はそのまま付く）。確かめた後に、上の「起こす」のとおり callboard のページの一覧を見る。
 4. `roster page`・`roster file` などが「置き場が、この roster の呼ぶ操作を持たない」と言って止まる時は、置き場が `.artifact-shelf-version` より古い版で動いている。`.artifact-shelf-version` の版で起こし直す。
 
 pagetray の 0.8.x から 1.0.0 へは、API と移行の SQL がみな替わり volume も替わったので、この手順でなく、pagetray の docs の「[release を出す](https://uraitakahito.github.io/pagetray/release.html)」の「切り替え」でした（済み。切り替えの前の volume は 2026-11-26 に消したので、1.0.0 より前には戻せない）。pagetray 2.x から artifact-shelf と pagetray 3.0.0 へ分けたのも、この手順でなく、AI-59 の切り替えでした（済み）。
 
 ### 秘密を上げてしまった時
 
-メンバーが token などの写った file を上げてしまったら、TPM メンバーが `roster file delete <URL> --yes` で消す（[メンバーのあいだの決まり](/protocol/#ページの置き場)）。置き場の DB からは消えるが、**前に取った DB の写し（`~/artifact-shelf-backups/` の物・2026-12 より前に home の直下に取った `~/artifact-shelf-*.db`・切り替えの前の `~/pagetray-*.db`）と、切り替えの前の volume `pagetray-data-v1` には残る**。消した後に新しく写しを取り、古い写しを消す（`pagetray-data-v1` を消すかは、TPM メンバーを通して Product Manager に聞く）。その token は、漏れた物として取り消す（作り直す）。
+メンバーが token などの写った file を上げてしまったら、TPM メンバーが `roster file delete <URL> --yes` で消す（[メンバーのあいだの決まり](/protocol/#ページの置き場)）。置き場の DB からは消えるが、**前に取った DB のバックアップ（`~/artifact-shelf-backups/` の物・2026-12 より前に home の直下に取った `~/artifact-shelf-*.db`・切り替えの前の `~/pagetray-*.db`）と、切り替えの前の volume `pagetray-data-v1` には残る**。消した後に新しくバックアップを取り、古いバックアップを消す（`pagetray-data-v1` を消すかは、TPM メンバーを通して Product Manager に聞く）。その token は、漏れた物として取り消す（作り直す）。
 
 ### ほかの project で使う
 
