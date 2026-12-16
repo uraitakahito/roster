@@ -1,0 +1,24 @@
+種類: 置き場所
+題: roster を動かす環境の物の置き場所
+囲み gh: GitHub
+囲み mac: 手元の環境
+囲み ctr: container
+箱 mac.seat: メンバー | Claude Code | 今
+箱 mac.cli: roster の命令 | hook も同じ | 新
+箱 mac.state: state | 台帳・記録 | 良
+箱 ctr.nats: NATS | メッセージ | 中
+箱 ctr.cast: castlist | セッション | 今
+箱 ctr.board: callboard | 画面 | 今
+箱 ctr.shelf: artifact-shelf | ページ | 今
+箱 ctr.tray: pagetray | 記録 | 今
+箱 gh.pr: PR と CI | | 今 | @0,1
+線 mac.seat -> mac.cli: 打つ
+線 mac.cli -> mac.state: 書く
+線 mac.cli -> ctr.nats: 送る
+線 mac.cli -> ctr.cast: 登録
+線 mac.cli -> ctr.shelf: 置く
+線 mac.cli -> gh.pr: 見張る
+線 ctr.board -> ctr.cast: 読む
+線 ctr.board -> ctr.shelf: 読む
+線 mac.cli -> ctr.tray: 写す
+線 ctr.board -> ctr.tray: 読む

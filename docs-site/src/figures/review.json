@@ -3,8 +3,8 @@
   "diagram_type": "sequence",
   "meta": {
     "title": "レビューの頼みと判定",
-    "output": "review.html",
-    "column_fit": "spread"
+    "output": "x.html",
+    "drafted": true
   },
   "participants": [
     {
@@ -25,13 +25,13 @@
   ],
   "segments": [
     {
-      "from": 340,
-      "to": 475,
+      "from": 312,
+      "to": 461,
       "label": "「直すべき」を受けない時だけ"
     },
     {
-      "from": 520,
-      "to": 545,
+      "from": 487,
+      "to": 523,
       "label": "課題のメンバー: roster pr merge"
     }
   ],
@@ -39,32 +39,30 @@
     {
       "from": "se",
       "to": "st",
-      "y": 180,
       "label": "roster ask review",
+      "y": 170,
       "note": "居なければ起こす。居れば【ask-review】"
     },
     {
       "from": "st",
       "to": "se",
-      "y": 250,
       "label": "【review】",
+      "y": 233,
       "note": "roster report review。レビューのページと判定。課題のメンバーは、受けてから指摘を確かめて扱う"
     },
     {
       "from": "se",
       "to": "prog",
-      "y": 370,
       "label": "【ask-tpm】",
+      "y": 352,
       "note": "roster ask tpm --review <番号>"
     },
     {
       "from": "prog",
       "to": "se",
-      "y": 420,
       "label": "決めて返す",
+      "y": 415,
       "note": "受けずに進めるなら roster review allow。要れば Product Manager に聞く"
     }
-  ],
-  "activations": [],
-  "cards": []
+  ]
 }

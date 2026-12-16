@@ -1,0 +1,334 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "roster を動かす環境の物の置き場所",
+    "output": "x.html",
+    "drafted": true,
+    "viewBox": [
+      760,
+      606
+    ]
+  },
+  "components": [
+    {
+      "id": "mac_seat",
+      "type": "external",
+      "label": "メンバー",
+      "sublabel": "Claude Code",
+      "pos": [
+        310,
+        56
+      ],
+      "size": [
+        140,
+        54
+      ]
+    },
+    {
+      "id": "mac_cli",
+      "type": "backend",
+      "label": "roster の命令",
+      "sublabel": "hook も同じ",
+      "pos": [
+        310,
+        170
+      ],
+      "size": [
+        140,
+        54
+      ]
+    },
+    {
+      "id": "mac_state",
+      "type": "database",
+      "label": "state",
+      "sublabel": "台帳・記録",
+      "pos": [
+        310,
+        284
+      ],
+      "size": [
+        140,
+        54
+      ]
+    },
+    {
+      "id": "ctr_nats",
+      "type": "cloud",
+      "label": "NATS",
+      "sublabel": "メッセージ",
+      "pos": [
+        580,
+        56
+      ],
+      "size": [
+        140,
+        54
+      ]
+    },
+    {
+      "id": "ctr_cast",
+      "type": "external",
+      "label": "castlist",
+      "sublabel": "セッション",
+      "pos": [
+        580,
+        170
+      ],
+      "size": [
+        140,
+        54
+      ]
+    },
+    {
+      "id": "ctr_board",
+      "type": "external",
+      "label": "callboard",
+      "sublabel": "画面",
+      "pos": [
+        580,
+        284
+      ],
+      "size": [
+        140,
+        54
+      ]
+    },
+    {
+      "id": "ctr_shelf",
+      "type": "external",
+      "label": "artifact-shelf",
+      "sublabel": "ページ",
+      "pos": [
+        580,
+        398
+      ],
+      "size": [
+        140,
+        54
+      ]
+    },
+    {
+      "id": "ctr_tray",
+      "type": "external",
+      "label": "pagetray",
+      "sublabel": "記録",
+      "pos": [
+        580,
+        512
+      ],
+      "size": [
+        140,
+        54
+      ]
+    },
+    {
+      "id": "gh_pr",
+      "type": "external",
+      "label": "PR と CI",
+      "pos": [
+        40,
+        170
+      ],
+      "size": [
+        140,
+        54
+      ]
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "GitHub",
+      "wraps": [
+        "gh_pr"
+      ],
+      "pad": 14
+    },
+    {
+      "kind": "region",
+      "label": "手元の環境",
+      "wraps": [
+        "mac_seat",
+        "mac_cli",
+        "mac_state"
+      ],
+      "pad": 14
+    },
+    {
+      "kind": "region",
+      "label": "container",
+      "wraps": [
+        "ctr_nats",
+        "ctr_cast",
+        "ctr_board",
+        "ctr_shelf",
+        "ctr_tray"
+      ],
+      "pad": 32
+    }
+  ],
+  "connections": [
+    {
+      "id": "c1",
+      "from": "mac_seat",
+      "to": "mac_cli",
+      "label": "打つ",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "labelAt": [
+        400,
+        144
+      ]
+    },
+    {
+      "id": "c2",
+      "from": "mac_cli",
+      "to": "mac_state",
+      "label": "書く",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "labelAt": [
+        400,
+        258
+      ]
+    },
+    {
+      "id": "c3",
+      "from": "mac_cli",
+      "to": "ctr_nats",
+      "label": "送る",
+      "fromSide": "right",
+      "toSide": "left",
+      "via": [
+        [
+          474,
+          197
+        ],
+        [
+          474,
+          83
+        ]
+      ],
+      "labelAt": [
+        528,
+        87
+      ]
+    },
+    {
+      "id": "c4",
+      "from": "mac_cli",
+      "to": "ctr_cast",
+      "label": "登録",
+      "fromSide": "right",
+      "toSide": "left",
+      "labelAt": [
+        528,
+        201
+      ]
+    },
+    {
+      "id": "c5",
+      "from": "mac_cli",
+      "to": "ctr_shelf",
+      "label": "置く",
+      "fromSide": "right",
+      "toSide": "left",
+      "via": [
+        [
+          474,
+          197
+        ],
+        [
+          474,
+          425
+        ]
+      ],
+      "labelAt": [
+        528,
+        429
+      ]
+    },
+    {
+      "id": "c6",
+      "from": "mac_cli",
+      "to": "gh_pr",
+      "label": "見張る",
+      "fromSide": "left",
+      "toSide": "right",
+      "labelAt": [
+        245,
+        189
+      ]
+    },
+    {
+      "id": "c7",
+      "from": "ctr_board",
+      "to": "ctr_cast",
+      "label": "読む",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "labelAt": [
+        630,
+        258
+      ]
+    },
+    {
+      "id": "c8",
+      "from": "ctr_board",
+      "to": "ctr_shelf",
+      "label": "読む",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "labelAt": [
+        630,
+        372
+      ]
+    },
+    {
+      "id": "c9",
+      "from": "mac_cli",
+      "to": "ctr_tray",
+      "label": "写す",
+      "fromSide": "right",
+      "toSide": "left",
+      "via": [
+        [
+          474,
+          197
+        ],
+        [
+          474,
+          539
+        ]
+      ],
+      "labelAt": [
+        528,
+        543
+      ]
+    },
+    {
+      "id": "c10",
+      "from": "ctr_board",
+      "to": "ctr_tray",
+      "label": "読む",
+      "fromSide": "right",
+      "toSide": "right",
+      "via": [
+        [
+          738,
+          311
+        ],
+        [
+          738,
+          539
+        ]
+      ],
+      "labelAt": [
+        718,
+        486
+      ]
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+種類: やりとり
+題: レビューの頼みと判定
+相手 se: 課題のメンバー | 新
+相手 st: Staff Engineer メンバー | 今
+相手 prog: TPM メンバー | 今
+線 se -> st: roster ask review
+注: 居なければ起こす。居れば【ask-review】
+線 st -> se: 【review】
+注: roster report review。レビューのページと判定。課題のメンバーは、受けてから指摘を確かめて扱う
+区切り: 「直すべき」を受けない時だけ
+線 se -> prog: 【ask-tpm】
+注: roster ask tpm --review <番号>
+線 prog -> se: 決めて返す
+注: 受けずに進めるなら roster review allow。要れば Product Manager に聞く
+区切り終わり
+区切り: 課題のメンバー: roster pr merge
+区切り終わり
