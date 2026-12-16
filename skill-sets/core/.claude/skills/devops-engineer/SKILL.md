@@ -60,9 +60,9 @@ roster infra list
 
 - 依頼書・確認・提案・計画・結果のページは、Artifact でなく、roster と同じ host の中の置き場（環境 `artifact-shelf`。`127.0.0.1:8801` で待つ、別の repo の artifact-shelf の container `artifact-shelf.box`。前の置き場の `8800` でも待ち受ける）で渡す。image を取る・起こす・止める・直す・保つのはこのメンバー。AI-59 までは、pagetray 2.x が同じ口で置き場をしていた。
 - 置き場は自動では起きない（host を起こし直すと止まったまま）。止まっていると、ほかのメンバーはページを置けず、callboard のページの一覧は「artifact-shelf に聞けません」の 503 の画面になる（メンバーは、控えにあるページなら読める）。
-- DB は名前つきの volume `artifact-shelf-data-v1` にある。消さない。版を上げる前と volume に触る前に、DB の写しを取る。切り替えの前の volume `pagetray-data-v1` も消さない・付けて起こさない。
+- DB は名前つきの volume `artifact-shelf-data-v1` にある。消さない。版を上げる前と volume に触る前に、DB のバックアップを取る。切り替えの前の volume `pagetray-data-v1` も消さない・付けて起こさない。
 - image は artifact-shelf の release の物を使い、自分では作らない。版は roster の repo の `.artifact-shelf-version`。
-- 手順（起こす・確かめる・DB の写し・写しから戻す・取り込む・版を上げる）は、docs-site の運用のページ（`docs-site/src/content/docs/operations.md` の「ページの置き場」）と、そこが指す artifact-shelf の docs（https://uraitakahito.github.io/artifact-shelf/run.html の「動かす」）。命令は `roster infra run artifact-shelf -- <命令>` で打つ。止める・作り直す・volume を変えるは「TPM に相談」の手続き。
+- 手順（起こす・確かめる・DB のバックアップ・バックアップから戻す・取り込む・版を上げる）は、docs-site の運用のページ（`docs-site/src/content/docs/operations.md` の「ページの置き場」）と、そこが指す artifact-shelf の docs（https://uraitakahito.github.io/artifact-shelf/run.html の「動かす」）。命令は `roster infra run artifact-shelf -- <命令>` で打つ。止める・作り直す・volume を変えるは「TPM に相談」の手続き。
 - 置き場を起こした後・版を上げた後は、artifact-shelf の docs の「確かめる」の後に、callboard のページの一覧（`curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8803/pages/`）が 200 で、置き場の `/`（`http://127.0.0.1:8801/`）が 404 かを見る（置き場は画面を持たない。打ち方は運用のページ）。出力を結果のページに載せる。browser で見ることを Product Manager に頼まない。
 
 ### メッセージの記録（pagetray）
