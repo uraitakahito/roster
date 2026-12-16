@@ -26,7 +26,7 @@ description: main（メンバーの主の会話）と subagent の agent type �
 
 ## Explore
 
-読むだけの探し役。file と字を探して抜き出し、直さない・判じない。
+コードの探索（読むだけ）をする役。file と字を探して抜き出し、直さない・判じない。
 
 - 組み込みの種類を、roster が `skill-sets/core/.claude/agents/Explore.md` で置き換えている（Haiku で動く。[skill](/skill/) の「agent type の定義」）。
 

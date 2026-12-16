@@ -20,7 +20,7 @@ skill セットの `.claude/agents/<名>.md` は、subagent（Agent tool と `co
 
 | 定義 | 使う所 | model | 道具 | `maxTurns` |
 |---|---|---|---|---|
-| `Explore` | メンバーの読むだけの探し（組み込みを置き換える） | `haiku` | 書く・外へ出す道具の 9 つを止める | 100 |
+| `Explore` | メンバーのコードの探索（読むだけ。組み込みを置き換える） | `haiku` | 書く・外へ出す道具の 9 つを止める | 100 |
 | `audit-reader` | skill `audit-evidence` | `opus` | 書く・外へ出す道具の 9 つを止める | 40 |
 | `figure-fixer` | skill `figure-fix` | `haiku` | `Read`・`Bash` | 40 |
 | `ship-reader` | skill `ship-read` | `haiku`・`effort: low` | `Bash` | 10 |
@@ -30,7 +30,7 @@ skill セットの `.claude/agents/<名>.md` は、subagent（Agent tool と `co
 
 ### 読むだけの 2 つ（`Explore`・`audit-reader`）
 
-- `Explore` を Haiku にする訳: 組み込みは親の model を受け継ぐ（Opus より上の model の下では Opus に止める）。メンバーの読むだけの探しが Opus で動いていた。探しは軽い仕事なので Haiku で動かす。
+- `Explore` を Haiku にする訳: 組み込みは親の model を受け継ぐ（Opus より上の model の下では Opus に止める）。メンバーのコードの探索（読むだけ）が Opus で動いていた。探索は軽い仕事なので Haiku で動かす。
 - `audit-reader` を Opus にする訳: 監査の証拠の字をそのまま写す仕事なので、`Explore` の Haiku に替えずに今までどおり Opus で動かす。
 - 定義し直すと、組み込みの道具の止めは引き継がれない。そこで `disallowedTools` に次の 9 つを書く。
   - `Agent`・`Artifact`・`ArtifactComments`・`ArtifactData`・`ArtifactCheck`・`ExitPlanMode`・`Edit`・`Write`・`NotebookEdit`
