@@ -22,7 +22,9 @@ const repo = join(import.meta.dirname, '..', '..');
 const noSqlite = spawnSync('sqlite3', ['-version']).status !== 0;
 const OLD_REF = 'ghcr.io/uraitakahito/castlist:v4.1.0';
 const PATH = 'PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin';
-const IP = '192.168.64.237';
+const IP = '192.168.70.237';
+/** DNS の番地（既定の network の gateway）。container system を起こし直すと替わるので、決め打ちの頃の 192.168.64.1 と違う値で試す（t-6kws）。 */
+const GATEWAY = '192.168.70.1';
 const TRY_PORT = 18999;
 const INFRA = {
   'castlist-upgrade': { guard: 'tpm', match: ['roster castlist upgrade'] },
@@ -35,7 +37,7 @@ const fail = (stderr = 'Error: 落ちた'): ExecResult => ({ status: 1, stdout: 
 const running = (name: string, reference: string, env: string[], state = 'running'): ExecResult => ok(JSON.stringify([{
   configuration: { id: name, image: { reference }, initProcess: { environment: env } },
   id: name,
-  status: { state, networks: [{ ipv4Address: `${IP}/24`, hostname: `${name}.`, ipv4Gateway: '192.168.64.1' }] },
+  status: { state, networks: [{ ipv4Address: `${IP}/24`, hostname: `${name}.`, ipv4Gateway: GATEWAY }] },
 }]));
 const image = (version: string, env: string[]): ExecResult => ok(JSON.stringify([{ id: 'x', variants: [{ config: { config: { Env: env, Labels: { 'org.opencontainers.image.version': version } } } }] }]));
 
@@ -103,7 +105,8 @@ function rig(scene: Scene = {}, options: { role?: string, config?: Record<string
   const w = world(options.config ?? { castlist: CASTLIST, infra: INFRA }, { ROSTER_ROLE: options.role ?? 'devops-engineer', HOME: home });
   w.answers.set('container inspect castlist.box', running('castlist.box', OLD_REF, [PATH]));
   w.answers.set(`container image inspect ${OLD_REF}`, image('4.1.0', [PATH]));
-  w.answers.set('dig +short @192.168.64.1 castlist.box', ok(scene.dns === false ? '192.168.64.200\n' : `${IP}\n`));
+  w.answers.set('container network inspect default', ok(JSON.stringify([{ id: 'default', status: { ipv4Gateway: GATEWAY, ipv4Subnet: '192.168.70.0/24' } }])));
+  w.answers.set(`dig +short @${GATEWAY} castlist.box`, ok(scene.dns === false ? '192.168.70.200\n' : `${IP}\n`));
   for (const f of scene.fails ?? []) w.answers.set(`container ${f}`, fail());
   const root = fakeRoot();
   const target = pinnedImage(root, 'castlist');
@@ -164,7 +167,7 @@ function rig(scene: Scene = {}, options: { role?: string, config?: Record<string
       };
     },
   };
-  const acts = () => w.calls.filter(c => c.cmd === 'container' && !['inspect'].includes(c.args[0] ?? '') && !(c.args[0] === 'image' && c.args[1] === 'inspect')).map(c => c.args.join(' '));
+  const acts = () => w.calls.filter(c => c.cmd === 'container' && !['inspect'].includes(c.args[0] ?? '') && !(['image', 'network'].includes(c.args[0] ?? '') && c.args[1] === 'inspect')).map(c => c.args.join(' '));
   return { w, ctx, deps, home, acts, seen };
 }
 
@@ -274,11 +277,25 @@ describe.skipIf(noSqlite)('roster castlist upgrade: 移行の無い版上げ', (
     expect(acts()).toEqual([]);
   });
 
+  test.each([
+    ['命令が落ちる', fail('Error: XPC connection error'), 'container network inspect default: Error: XPC connection error'],
+    ['番地が無い', ok('[{"id":"default","status":{}}]'), 'container network inspect default の出力に status.ipv4Gateway（IPv4 の番地）が無い'],
+    ['JSON でない', ok('default'), 'container network inspect default の出力が JSON の配列でない'],
+  ])('DNS の番地が引けなければ（%s）、何も触らずに 1 で断り、訳を出す（t-6kws）', async (_, answer, why) => {
+    const { w, ctx, deps, acts } = rig();
+    w.answers.set('container network inspect default', answer);
+    const r = await castlistUpgrade(ctx, {}, deps);
+    expect(r.status).toBe(UPGRADE_EXIT.refused);
+    expect(r.lines.at(-1)).toBe(`断った（何も変えていない）: 名を確かめる DNS の番地が引けません: ${why}`);
+    expect(acts()).toEqual([]);
+    expect(w.calls.filter(c => c.cmd === 'dig')).toEqual([]);
+  });
+
   test('名が 3 分の内に新しい IP を返さなければ 12（上げた版は動いたまま）', async () => {
     const { w, ctx, deps } = rig({ dns: false });
     const r = await castlistUpgrade(ctx, {}, deps);
     expect(r.status).toBe(UPGRADE_EXIT.dns);
-    expect(r.lines.at(-1)).toMatch(/^名 castlist\.box が 3 分の内に新しい IP（192\.168\.64\.237）を返しません/);
+    expect(r.lines.at(-1)).toMatch(/^名 castlist\.box が 3 分の内に新しい IP（192\.168\.70\.237）を返しません/);
     expect(w.calls.filter(c => c.cmd === 'dig')).toHaveLength(90);
   });
 });

@@ -2,6 +2,7 @@
 // 版が違う物ごとに、上から順に打つ 1 行（写し・pull・作り直し・名が引けるまでの待ち・確かめ）と、読む頁・打つ人・戻し方を組んで出すだけ。
 // 頁は公開の docs（GitHub Pages）だけを指す（ほかの環境・project の外の folder で打っても開ける。repo の中の path と 127.0.0.1 の頁は出さない）。
 import { pinnedImage, readPinned, type PinnedName } from './images.ts';
+import type { Read } from './probe.ts';
 import { shellQuote } from './shell.ts';
 
 /** 動いている container の様子（container inspect と、その image の image inspect から）。 */
@@ -35,8 +36,6 @@ export interface Target {
 }
 
 const DOCS = 'https://uraitakahito.github.io';
-/** container の名を引く DNS（Apple Container の既定の network の gateway）。 */
-export const DIG = '192.168.64.1';
 
 /** 物ごとの決まり（手で打つ物）。 */
 interface HandRecipe {
@@ -247,8 +246,11 @@ function refusedWhy(t: Target): string | undefined {
   return extra.length > 0 ? `image の既定でない環境変数（${extra.map(e => e.split('=')[0]).join('・')}）がある` : undefined;
 }
 
-/** 版が違う物を、上げる順に並べ、手順の行を組む。番号は返す順の物を一覧の注に使う。 */
-export function upgradeSteps(root: string, targets: Target[]): { order: Target[], lines: string[] } {
+/**
+ * 版が違う物を、上げる順に並べ、手順の行を組む。番号は返す順の物を一覧の注に使う。
+ * dns は、container の名を引く DNS の番地を引く（setup.ts の dnsAddress。「待つ」の行を出す時だけ呼ぶ）。
+ */
+export function upgradeSteps(root: string, targets: Target[], dns: () => Read<string>): { order: Target[], lines: string[] } {
   if (targets.length === 0) return { order: [], lines: [] };
   const order = ordered(root, targets);
   const lines = ['', '版を上げる手順（この命令は上げない。上から順に。打つ前に、手順の頁と CHANGELOG を見る）:'];
@@ -282,13 +284,13 @@ export function upgradeSteps(root: string, targets: Target[]): { order: Target[]
       for (const m of marks) if (m.after !== undefined) lines.push(`     通ったら直後に: ${m.after}`);
       return;
     }
-    handSteps(lines, hand, t, image, marks);
+    handSteps(lines, hand, t, image, marks, dns);
   });
   return { order, lines };
 }
 
 /** 手で打つ物の手順（取る → 写し → 作り直す → 待つ → 確かめる）。 */
-function handSteps(lines: string[], recipe: HandRecipe, t: Target, image: string, marks: Milestone[]): void {
+function handSteps(lines: string[], recipe: HandRecipe, t: Target, image: string, marks: Milestone[], dns: () => Read<string>): void {
   const { argv, unread } = carryEnv(t.run, image, t.running, t.given);
   // 順は各物の docs の「版を上げる」と同じ: 取る（digest の確かめ）→ 写し → 作り直す → 待つ → 確かめる。
   lines.push('     取る（digest で名指すので、合わなければ落ちる）:');
@@ -313,7 +315,12 @@ function handSteps(lines: string[], recipe: HandRecipe, t: Target, image: string
   for (const m of marks) if (m.irreversible !== undefined) lines.push(`       ↑ 戻せない: ${m.irreversible}`);
   if (recipe.dns) {
     lines.push(`     待つ（ほかの container から名で引けるまで。1 分ほど。container list の ${t.name} の IP が出るまで打ち直す）:`);
-    lines.push(`       dig +short @${DIG} ${t.name}`);
+    const address = dns();
+    if (address.kind === 'ok') lines.push(`       dig +short @${address.value} ${t.name}`);
+    else {
+      lines.push(`       DNS の番地が引けない（${address.why}）。container network inspect default の status.ipv4Gateway を <番地> に入れて打つ:`);
+      lines.push(`       dig +short @<番地> ${t.name}`);
+    }
   }
   lines.push('     確かめる:');
   lines.push('       roster setup --check');

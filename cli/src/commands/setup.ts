@@ -15,7 +15,7 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { connect } from 'node:net';
+import { connect, isIPv4 } from 'node:net';
 import { createInterface } from 'node:readline';
 import { CASTLIST_CONTAINER, CASTLIST_VOLUME, callboardUrl, castlistFrameEnv, castlistRunArgs, castlistUrl, envName, LEGACY_CASTLIST_CONTAINER } from '../castlist.ts';
 import { messagesUrl, pagesUrl } from './store.ts';
@@ -26,6 +26,7 @@ import type { ExecOptions } from '../exec.ts';
 import { sendStarted, startedOf } from '../four-keys.ts';
 import { touched } from '../guard.ts';
 import { pinnedImage, readPinned, sameImage, type PinnedName } from '../images.ts';
+import type { Probe, Read } from '../probe.ts';
 import { ROLES } from '../protocol.ts';
 import { shellQuote } from '../shell.ts';
 import { TpmError } from '../skill-sets.ts';
@@ -207,9 +208,6 @@ export function stoppedNote(ctx: Pick<Context, 'state'>, name: string): string |
 const exec = (ctx: Pick<Context, 'exec'>, args: string[], options?: ExecOptions) => ctx.exec('container', args, options);
 const notFound = (stderr: string): boolean => /not found/i.test(stderr);
 
-/** container・volume・名を読んだ結果: 在った（値）・無い・読めない（訳）。 */
-export type Probe<T> = { kind: 'ok', value: T } | { kind: 'missing' } | { kind: 'unreadable', why: string };
-
 /** container を見る（読むだけ）。address は host から見える番地（動いていなければ無い）。timeout（ミリ秒）を渡せば、答えない inspect を切って「読めない」にする。 */
 export function inspectContainer(ctx: Pick<Context, 'exec'>, name: string, timeout?: number): Probe<{ running: boolean, reference: string, env: string[], address?: string }> {
   const r = exec(ctx, ['inspect', name], timeout === undefined ? undefined : { timeout });
@@ -233,6 +231,24 @@ export function inspectContainer(ctx: Pick<Context, 'exec'>, name: string, timeo
   }
   catch {
     return { kind: 'unreadable', why: `container inspect ${name} の出力が JSON でない` };
+  }
+}
+
+/**
+ * container の名（.box）を引く DNS の番地（Apple Container の既定の network の gateway）を見る（読むだけ）。
+ * container system を起こし直すと替わるので、決め打ちせず、使う時に引く（t-6kws）。
+ */
+export function dnsAddress(ctx: Pick<Context, 'exec'>): Read<string> {
+  const r = exec(ctx, ['network', 'inspect', 'default']);
+  if (r.status !== 0) return { kind: 'unreadable', why: `container network inspect default: ${(r.stderr || r.stdout).trim()}` };
+  try {
+    const [first] = JSON.parse(r.stdout) as Array<{ status?: { ipv4Gateway?: unknown } }>;
+    const gateway = first?.status?.ipv4Gateway;
+    if (typeof gateway === 'string' && isIPv4(gateway)) return { kind: 'ok', value: gateway };
+    return { kind: 'unreadable', why: 'container network inspect default の出力に status.ipv4Gateway（IPv4 の番地）が無い' };
+  }
+  catch {
+    return { kind: 'unreadable', why: 'container network inspect default の出力が JSON の配列でない' };
   }
 }
 
@@ -606,7 +622,7 @@ function survey(ctx: Context, url: string): { rows: Row[], deferred: boolean, le
     }
   }
   // 版が違う物は、上げる順に番号を付け、注をその行の控えた位置に差し込む（t-q6sq）。
-  const { order, lines } = upgradeSteps(ctx.root, rows.flatMap(r => r.upgrade === undefined ? [] : [r.upgrade.target]));
+  const { order, lines } = upgradeSteps(ctx.root, rows.flatMap(r => r.upgrade === undefined ? [] : [r.upgrade.target]), () => dnsAddress(ctx));
   for (const r of rows) {
     if (r.upgrade === undefined) continue;
     r.notes.splice(r.upgrade.at, 0, upgradeNote(ctx.root, r.upgrade.target, order.indexOf(r.upgrade.target)));

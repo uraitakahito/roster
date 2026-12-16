@@ -23,9 +23,9 @@ import { sendStarted, startedOf, type Started } from '../four-keys.ts';
 import { judgeEnv, readApprovals } from '../guard.ts';
 import { pinnedImage, readPinned, sameImage } from '../images.ts';
 import { alive, dropLock, lockHolder, newLockOwner, tryTakeLock } from '../owned-lock.ts';
-import { DIG, extraEnv, tagVersion } from '../upgrade-steps.ts';
+import { extraEnv, tagVersion } from '../upgrade-steps.ts';
 import { roleOf } from './infra.ts';
-import { inspectContainer, inspectImage } from './setup.ts';
+import { dnsAddress, inspectContainer, inspectImage } from './setup.ts';
 
 /** 終了コード。 */
 export const UPGRADE_EXIT = { done: 0, refused: 1, rolledBack: 10, stuck: 11, dns: 12, needsApproval: 20 } as const;
@@ -267,6 +267,9 @@ async function upgradeLocked(ctx: Context, options: { dryRun?: boolean, migrate?
     const hint = extra.some(k => k.startsWith('CASTLIST_FRAME_')) ? '（CASTLIST_FRAME_ の名は、設定の castlist-frame に書けば、roster が渡します）' : '';
     return refuse(`今の container に image の既定でない環境変数があります（${extra.join('・')}）。作り直すと消えるので、手で上げてください${hint}`);
   }
+  // 名の確かめ（段 6）に使う DNS の番地。引けないまま本物を作り直さないよう、触る前に引く（t-6kws）。
+  const dns = dnsAddress(ctx);
+  if (dns.kind !== 'ok') return refuse(`名を確かめる DNS の番地が引けません: ${dns.why}`);
   // 戻しは、前の container の -e（image の既定でない行。上の断りを通ったので、設定が渡す名だけ）で作り直す。
   const env = extraEnv(box.value.env, imageEnv);
   const target = pinnedImage(ctx.root, 'castlist');
@@ -312,7 +315,7 @@ async function upgradeLocked(ctx: Context, options: { dryRun?: boolean, migrate?
   if (options.dryRun === true) return { lines: [...lines, '下見: 移行は無いので、roster castlist upgrade で上げられます'], status: UPGRADE_EXIT.done };
 
   // 4〜7. 作り直し・確かめ・名を待つ・記録
-  return await replace(ctx, deps, s, { reference, target, from, fromVersion, to, backup, before, trial, added, env });
+  return await replace(ctx, deps, s, { dns: dns.value, reference, target, from, fromVersion, to, backup, before, trial, added, env });
 }
 
 /** 写しの DB を別の folder に置き、別の名と口で新しい版を起こして /healthz を待ち、止めてから読み直す。 */
@@ -364,6 +367,8 @@ async function healthy(deps: UpgradeDeps, base: string, to: string | undefined):
 }
 
 interface Plan {
+  /** container の名を引く DNS の番地。 */
+  dns: string
   reference: string
   target: string
   from: string
@@ -431,7 +436,7 @@ async function replace(ctx: Context, deps: UpgradeDeps, s: Shared, p: Plan): Pro
     }
     if (stage === 'verified') {
       ctx.state.remove(UPGRADE_MARK);
-      return { lines: [...lines, `上げた版は動いています（名の確かめは止められた。dig +short @${DIG} ${name} で確かめる）`], status: UPGRADE_EXIT.dns };
+      return { lines: [...lines, `上げた版は動いています（名の確かめは止められた。dig +short @${p.dns} ${name} で確かめる）`], status: UPGRADE_EXIT.dns };
     }
     if ((stage === 'up' && p.added.length > 0) || !rollback()) return stuck();
     ctx.state.remove(UPGRADE_MARK);
@@ -498,9 +503,9 @@ async function verify(ctx: Context, deps: UpgradeDeps, s: Shared, p: Plan, rollb
 
   // 6. 名（DNS）を待つ
   const ip = ipOf(ctx, name);
-  if (ip === undefined) return { lines: [...lines, `${name} の IP が読めません（container inspect）。dig +short @${DIG} ${name} で確かめてください`], status: UPGRADE_EXIT.dns };
+  if (ip === undefined) return { lines: [...lines, `${name} の IP が読めません（container inspect）。dig +short @${p.dns} ${name} で確かめてください`], status: UPGRADE_EXIT.dns };
   for (let i = 0; i < DNS_TRIES; i++) {
-    const r = ctx.exec('dig', ['+short', `@${DIG}`, name], { timeout: 10_000 });
+    const r = ctx.exec('dig', ['+short', `@${p.dns}`, name], { timeout: 10_000 });
     if (r.status === 0 && r.stdout.split('\n').map(l => l.trim()).includes(ip)) return { lines: [...lines, `名: ${name} → ${ip}`], status: UPGRADE_EXIT.done };
     await ctx.sleep(2000);
   }
