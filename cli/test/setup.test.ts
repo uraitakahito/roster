@@ -2,11 +2,12 @@
 // container の出力は、roster を動かす環境の Apple Container 1.7.1 で取った本物の形（2026-12-03）。
 import { execFileSync, spawnSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { createServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { PassThrough } from 'node:stream';
-import { askFrom, DNS_CREATE, serviceRuns, setup, type SetupDeps } from '../src/commands/setup.ts';
+import { askFrom, DNS_CREATE, realDeps, serviceRuns, setup, type SetupDeps } from '../src/commands/setup.ts';
 import type { Context } from '../src/context.ts';
 import type { ExecResult } from '../src/exec.ts';
 import { startedOf } from '../src/four-keys.ts';
@@ -26,7 +27,7 @@ function fakeRoot(worktree = false): string {
 }
 
 const ok = (stdout: string): ExecResult => ({ status: 0, stdout, stderr: '' });
-const box = (name: string, state: 'running' | 'stopped', reference: string): ExecResult => ok(JSON.stringify([{ configuration: { id: name, image: { reference } }, id: name, status: { state } }]));
+const box = (name: string, state: 'running' | 'stopped', reference: string, address?: string): ExecResult => ok(JSON.stringify([{ configuration: { id: name, image: { reference } }, id: name, status: { state, ...(address === undefined ? {} : { networks: [{ ipv4Address: `${address}/24` }] }) } }]));
 const noContainer = (name: string): ExecResult => ({ status: 1, stdout: '', stderr: `Error: container not found: ${name}` });
 const noVolume = (name: string): ExecResult => ({ status: 1, stdout: '', stderr: `Error: volume not found: ${name}` });
 
@@ -97,6 +98,7 @@ function fakes(answer = 'y', web = true): Fakes {
       : url.endsWith(':8803/')
         ? { status: 200, body: '<p>つながっています 版 2.2.2</p><p>つながっています 版 1.0.0</p><p>つながっています 版 3.0.0</p>' }
         : { status: 200, body: '{"status":"ok"}' }),
+    reach: () => Promise.resolve(web),
     nats: () => Promise.resolve(web ? undefined : 'つながらない'),
   };
 }
@@ -1258,5 +1260,177 @@ describe('roster setup: 設定が宣言した container（段 8。t-cqm7）', ()
       await setup(versioned(ctx), { check: true }, fakes());
       expect(w.printed.join('\n')).toContain('hexascope: 動いている v0.1.0、repo の新しい版 v0.3.0');
     });
+  });
+});
+
+describe('roster setup: 受け付けるのを待って起こす（infra の ready と healthzSeconds。t-gc23）', () => {
+  const HEALTHZ = 'http://127.0.0.1:8808/health';
+  const APP = {
+    guard: 'tpm',
+    match: ['container start app.box', 'container start app-db.box', 'container start app-search.box'],
+    start: ['app-db.box', 'app-search.box', 'app.box'],
+    ready: { 'app-db.box': { port: 3306, seconds: 20 }, 'app-search.box': { port: 9200, path: '/_cluster/health', seconds: 30 } },
+    healthz: HEALTHZ,
+    healthzSeconds: 40,
+  };
+  const ADDRESS: Record<string, string> = { 'app-db.box': '192.168.66.18', 'app-search.box': '192.168.66.19', 'app.box': '192.168.66.20' };
+  type State = 'running' | 'stopped';
+  const STOPPED: Record<string, State> = { 'app-db.box': 'stopped', 'app-search.box': 'stopped', 'app.box': 'stopped' };
+
+  /**
+   * 打った手と見た物を 1 本の列（log）に残す環境。tries は、見るたびに減る「まだ受け付けない」回数（番地:口 か URL → 回数）。
+   * 時計は sleep で進む。falls は、起こした後の何回目かの inspect で止まる名。
+   */
+  function appWorld(states: Record<string, State>, options: { tries?: Record<string, number>, infra?: Record<string, unknown>, falls?: string, costs?: number } = {}): { w: World, ctx: Context, f: Fakes, log: string[], clock: () => number } {
+    const { w, ctx } = setupWorld(PRESENT, { config: { castlist: CASTLIST, infra: { app: options.infra ?? APP } } });
+    const set = (name: string, state: State): void => {
+      w.answers.set(`container inspect ${name}`, box(name, state, `docker.io/x/${name}:1.0.0`, state === 'running' ? ADDRESS[name] : undefined));
+    };
+    for (const [name, state] of Object.entries(states)) set(name, state);
+    const log: string[] = [];
+    const tries = new Map(Object.entries(options.tries ?? {}));
+    const start = ctx.now().getTime();
+    let at = start;
+    const answers = (what: string): boolean => {
+      log.push(what);
+      at += options.costs ?? 0;
+      const left = tries.get(what) ?? 0;
+      if (left > 0) tries.set(what, left - 1);
+      return left === 0;
+    };
+    const f = fakes();
+    const get = f.get;
+    f.reach = (host, port) => Promise.resolve(answers(`${host}:${port}`));
+    f.get = url => url === HEALTHZ || url.includes(':9200') ? Promise.resolve(answers(url) ? { status: 200, body: '' } : { status: 503, body: '' }) : get(url);
+    const exec = ctx.exec;
+    return {
+      w,
+      f,
+      log,
+      clock: () => (at - start) / 1000,
+      ctx: {
+        ...ctx,
+        now: () => new Date(at),
+        sleep: (ms) => {
+          at += ms;
+          return Promise.resolve();
+        },
+        exec: (cmd, args, o) => {
+          const r = exec(cmd, args, o);
+          if (cmd === 'container' && args[0] === 'start' && args[1] !== undefined) {
+            log.push(`start ${args[1]}`);
+            set(args[1], args[1] === options.falls ? 'stopped' : 'running');
+          }
+          return r;
+        },
+      },
+    };
+  }
+  const ES = 'http://192.168.66.19:9200/_cluster/health';
+
+  test('前の物が受け付けるまで待ってから、順に起こす。一覧には待つ物も出す', async () => {
+    const { w, ctx, f, log } = appWorld(STOPPED, { tries: { '192.168.66.18:3306': 2, [ES]: 1, [HEALTHZ]: 15 } });
+    const r = await setup(ctx, { check: false }, f);
+    expect(r.status).toBe(0);
+    expect(log).toEqual([
+      'start app-db.box',
+      '192.168.66.18:3306',
+      '192.168.66.18:3306',
+      '192.168.66.18:3306',
+      'start app-search.box',
+      ES,
+      ES,
+      'start app.box',
+      ...Array.from({ length: 16 }, () => HEALTHZ),
+    ]);
+    const printed = w.printed.join('\n');
+    expect(printed).toContain([
+      '    y で打つ: container start app-db.box',
+      '    待つ: app-db.box が受け付けるまで（3306 番につながる。20 秒まで）',
+      '    y で打つ: container start app-search.box',
+      '    待つ: app-search.box が受け付けるまで（9200 番の /_cluster/health が 200。30 秒まで）',
+      '    y で打つ: container start app.box',
+    ].join('\n'));
+    expect(w.printed).toContain('待っています: app-db.box が受け付けるまで（3306 番につながる。20 秒まで）');
+    expect(w.printed).toContain(`app が答えるのを待っています（${HEALTHZ}。40 秒まで）`);
+    expect(r.lines).toContain(`    通った: app（app-db.box・app-search.box・app.box・${HEALTHZ}・状態 200）`);
+  });
+
+  test('もう動いている前の物も待つ（最後の物だけが止まっている時）', async () => {
+    const { ctx, f, log } = appWorld({ ...STOPPED, 'app-db.box': 'running', 'app-search.box': 'running' });
+    expect((await setup(ctx, { check: false }, f)).status).toBe(0);
+    expect(log).toEqual(['192.168.66.18:3306', ES, 'start app.box', HEALTHZ]);
+  });
+
+  test('後ろの物が動いていれば、待たない（止まっているのが最初の物だけの時）', async () => {
+    const { ctx, f, log } = appWorld({ 'app-db.box': 'stopped', 'app-search.box': 'running', 'app.box': 'running' });
+    expect((await setup(ctx, { check: false }, f)).status).toBe(0);
+    expect(log).toEqual(['start app-db.box', HEALTHZ]);
+  });
+
+  test('秒数の内に受け付けなければ、後ろを起こさずに 1。どれが受け付けなかったかを出す', async () => {
+    const { w, ctx, f, clock } = appWorld(STOPPED, { tries: { [ES]: 999 } });
+    const r = await setup(ctx, { check: false }, f);
+    expect(r).toEqual({
+      status: 1,
+      lines: [
+        '受け付けない: app-search.box: 30 秒の内に受け付けなかった（最後の様子: 状態 503）',
+        '    次に起こすはずだった物: container start app.box',
+        '後の手は打っていません。直してから、もう 1 度 roster setup を打ってください（済んだ手は在るので飛ばします）',
+      ],
+    });
+    expect(changes(w)).toEqual(['container start app-db.box', 'container start app-search.box']);
+    expect(clock()).toBe(30);
+  });
+
+  test('1 回の見方に時間がかかっても、時刻で切る', async () => {
+    const { ctx, f, log, clock } = appWorld(STOPPED, { tries: { '192.168.66.18:3306': 999 }, costs: 2000 });
+    expect((await setup(ctx, { check: false }, f)).status).toBe(1);
+    expect(log.filter(l => l.endsWith(':3306'))).toHaveLength(7);
+    expect(clock()).toBe(20);
+  });
+
+  test('起こした物が止まっていたら、上限まで待たずに 1', async () => {
+    const { w, ctx, f, clock } = appWorld(STOPPED, { falls: 'app-db.box' });
+    const r = await setup(ctx, { check: false }, f);
+    expect(r.status).toBe(1);
+    expect(r.lines[0]).toBe('受け付けない: app-db.box: 止まっている（訳は container logs app-db.box）');
+    expect(changes(w)).toEqual(['container start app-db.box']);
+    expect(clock()).toBe(0);
+  });
+
+  test('healthz が healthzSeconds の内に 200 にならなければ 1', async () => {
+    const { ctx, f, clock } = appWorld(STOPPED, { tries: { [HEALTHZ]: 999 } });
+    const r = await setup(ctx, { check: false }, f);
+    expect(r.status).toBe(1);
+    expect(r.lines.join('\n')).toContain(`通らない: app（app-db.box・app-search.box・app.box・${HEALTHZ}・状態 503）`);
+    expect(clock()).toBe(40);
+  });
+
+  test('--check は止まっている物を出して 10。待つ物は出さず、見にも行かない', async () => {
+    const { w, ctx, f, log } = appWorld(STOPPED);
+    expect((await setup(ctx, { check: true }, f)).status).toBe(10);
+    expect(w.printed).toContain('8. 設定が宣言した container（app）: 止まっている（起こす: app-db.box・app-search.box・app.box）');
+    expect(w.printed.join('\n')).not.toContain('待つ:');
+    expect(log).toEqual([]);
+  });
+
+  test('書かない環境は、待たずに起こし、healthz は最初の 1 回と 10 回', async () => {
+    const { guard, match, start, healthz } = APP;
+    const { w, ctx, f, log } = appWorld(STOPPED, { infra: { guard, match, start, healthz }, tries: { [HEALTHZ]: 999 } });
+    expect((await setup(ctx, { check: false }, f)).status).toBe(1);
+    expect(log).toEqual(['start app-db.box', 'start app-search.box', 'start app.box', ...Array.from({ length: 11 }, () => HEALTHZ)]);
+    expect(w.printed.join('\n')).not.toMatch(/待つ:|待っています/);
+  });
+});
+
+describe('realDeps.reach（TCP でつながるか。t-gc23）', () => {
+  test('開いた口は true、閉じた口は false', async () => {
+    const server = createServer();
+    await new Promise<void>(done => server.listen(0, '127.0.0.1', done));
+    const { port } = server.address() as AddressInfo;
+    expect(await realDeps.reach('127.0.0.1', port)).toBe(true);
+    await new Promise(done => server.close(done));
+    expect(await realDeps.reach('127.0.0.1', port)).toBe(false);
   });
 });

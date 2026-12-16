@@ -15,10 +15,11 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
+import { connect } from 'node:net';
 import { createInterface } from 'node:readline';
 import { CASTLIST_CONTAINER, CASTLIST_VOLUME, callboardUrl, castlistFrameEnv, castlistRunArgs, castlistUrl, envName, LEGACY_CASTLIST_CONTAINER } from '../castlist.ts';
 import { messagesUrl, pagesUrl } from './store.ts';
-import { envLabel, type DeclaredVersion } from '../config.ts';
+import { envLabel, type DeclaredVersion, type ReadyProbe } from '../config.ts';
 import { DEFAULT_NATS_URL, type Context } from '../context.ts';
 import { envOf } from '../env.ts';
 import { sendStarted, startedOf } from '../four-keys.ts';
@@ -39,6 +40,8 @@ export interface SetupDeps {
   ask: (question: string) => Promise<string>
   /** GET して、状態の数と本文を返す（つながらなければ undefined）。 */
   get: (url: string) => Promise<{ status: number, body: string } | undefined>
+  /** TCP でつながるか（つないですぐ切る。t-gc23）。 */
+  reach: (host: string, port: number) => Promise<boolean>
   /** NATS に繋ぎ、JetStream に聞く（読むだけ）。答えれば undefined、答えなければ訳。 */
   nats: (url: string) => Promise<string | undefined>
 }
@@ -83,13 +86,30 @@ export const realDeps: SetupDeps = {
       return undefined;
     }
   },
+  reach: (host, port) => new Promise((resolve) => {
+    const socket = connect({ host, port, timeout: 2000 });
+    const finish = (ok: boolean): void => {
+      socket.destroy();
+      resolve(ok);
+    };
+    socket.once('connect', () => finish(true));
+    socket.once('timeout', () => finish(false));
+    socket.once('error', () => finish(false));
+  }),
   // NATS の client は、確かめる時に初めて読む（context.ts の openMailroom と同じ）。
   nats: async url => (await import('../mailroom/nats.ts')).natsAnswers(url),
 };
 
+/** 打つ前に待つ物（同じ環境の start で前の container と、宣言した見方。t-gc23）。 */
+interface Wait extends ReadyProbe {
+  name: string
+}
+
 /** 打つ 1 手。 */
 interface Action {
   argv: string[]
+  /** この手の前に、受け付けるのを待つ物。 */
+  after?: Wait[]
   /** 端末をそのまま渡して打つ。 */
   tty?: boolean
   /** infra.jsonl に残す環境の名（#6）。 */
@@ -125,6 +145,8 @@ const PAGETRAY_PORT = '8806';
 const CALLBOARD_PORT = '8803';
 /** --check の無い一覧の「打つ」の頭。y で、この命令が打つ物で、Product Manager が 1 つずつ写して打つ物ではない（t-5x4n・t-8xwt）。 */
 const ACTION_HEAD = 'y で打つ';
+/** 途中で止まった時の、終わりの 1 行。 */
+const REST_UNDONE = '後の手は打っていません。直してから、もう 1 度 roster setup を打ってください（済んだ手は在るので飛ばします）';
 
 /** 起こすだけの手か（container start・container system start）。作る手・sudo の手でない（container system を起こした後に聞き直すかを決める。t-8xwt）。 */
 const startsOnly = (a: Action): boolean => a.argv[0] === 'container' && (a.argv[1] === 'start' || (a.argv[1] === 'system' && a.argv[2] === 'start'));
@@ -187,16 +209,26 @@ const notFound = (stderr: string): boolean => /not found/i.test(stderr);
 /** container・volume・名を読んだ結果: 在った（値）・無い・読めない（訳）。 */
 export type Probe<T> = { kind: 'ok', value: T } | { kind: 'missing' } | { kind: 'unreadable', why: string };
 
-/** container を見る（読むだけ）。 */
-export function inspectContainer(ctx: Pick<Context, 'exec'>, name: string): Probe<{ running: boolean, reference: string, env: string[] }> {
+/** container を見る（読むだけ）。address は host から見える番地（動いていなければ無い）。 */
+export function inspectContainer(ctx: Pick<Context, 'exec'>, name: string): Probe<{ running: boolean, reference: string, env: string[], address?: string }> {
   const r = exec(ctx, ['inspect', name]);
   if (r.status !== 0) return notFound(r.stderr) ? { kind: 'missing' } : { kind: 'unreadable', why: `container inspect ${name}: ${(r.stderr || r.stdout).trim()}` };
   try {
-    const [first] = JSON.parse(r.stdout) as Array<{ status?: { state?: string }, configuration?: { image?: { reference?: string }, initProcess?: { environment?: unknown } } }>;
+    const [first] = JSON.parse(r.stdout) as Array<{ status?: { state?: string, networks?: Array<{ ipv4Address?: string }> }, configuration?: { image?: { reference?: string }, initProcess?: { environment?: unknown } } }>;
     const state = first?.status?.state;
     if (typeof state !== 'string') return { kind: 'unreadable', why: `container inspect ${name} の出力に status.state が無い` };
     const env = first?.configuration?.initProcess?.environment;
-    return { kind: 'ok', value: { running: state === 'running', reference: first?.configuration?.image?.reference ?? '', env: Array.isArray(env) ? env.filter((e): e is string => typeof e === 'string') : [] } };
+    // 番地は `192.168.66.18/24` の形で出る。
+    const address = first?.status?.networks?.[0]?.ipv4Address?.split('/')[0];
+    return {
+      kind: 'ok',
+      value: {
+        running: state === 'running',
+        reference: first?.configuration?.image?.reference ?? '',
+        env: Array.isArray(env) ? env.filter((e): e is string => typeof e === 'string') : [],
+        ...(address === undefined ? {} : { address }),
+      },
+    };
   }
   catch {
     return { kind: 'unreadable', why: `container inspect ${name} の出力が JSON でない` };
@@ -359,6 +391,9 @@ interface Declared {
   /** 起こす順の container の名。 */
   names: string[]
   healthz?: string
+  healthzSeconds?: number
+  /** 受け付けるのを待つ物（container の名 → 見方）。 */
+  ready: Record<string, ReadyProbe>
   version?: DeclaredVersion
   /** 段 8 で起こさない名の注（ほかの段か前の環境が見る名・守りの外の名）。 */
   skipped: string[]
@@ -398,7 +433,7 @@ function declaredEnvs(ctx: Pick<Context, 'config'>, taken: Map<string, string>):
           seen.set(name, `環境 ${env}`);
         }
       }
-      return { env, label, names, skipped, outside, ...(e.healthz === undefined ? {} : { healthz: e.healthz }), ...(e.version === undefined ? {} : { version: e.version }) };
+      return { env, label, names, skipped, outside, ready: e.ready ?? {}, ...(e.healthz === undefined ? {} : { healthz: e.healthz }), ...(e.healthzSeconds === undefined ? {} : { healthzSeconds: e.healthzSeconds }), ...(e.version === undefined ? {} : { version: e.version }) };
     });
 }
 
@@ -438,7 +473,8 @@ function versionNoteOf(ctx: Context, v: DeclaredVersion, reference: string): str
 
 /**
  * 段 8 の 1 行（環境 1 つ）: 止まっている物だけを、宣言の順に起こす。無い物があれば、その環境は起こさない（順に依る物を、欠けたまま起こさない）。
- * 作らない・版を上げない（#3）。待たずに書いた順に起こす（受け付けは外から見られない。落ちたら段 9 が知らせ、もう 1 度 setup。confirm-3 の項目 3）。
+ * 作らない・版を上げない（#3）。ready を書いた物は、受け付けるのを待ってから後ろの物を起こす（もう動いている物も待つ。t-gc23）。
+ * ready を書かない物は待たない（落ちたら段 9 が知らせ、もう 1 度 setup。t-cqm7 の confirm-3 の項目 3）。
  */
 function declaredRow(ctx: Context, d: Omit<Declared, 'absent'>): { row: Row, declared: Declared } {
   const row: Row = { title: `8. 設定が宣言した container（${d.env}）`, state: '', actions: [], notes: [...d.skipped] };
@@ -473,8 +509,17 @@ function declaredRow(ctx: Context, d: Omit<Declared, 'absent'>): { row: Row, dec
   }
   // 名がいくつもある環境は、起こす名を状態に添える（--check は打つ行を出さないので、何が止まっているかをここで見せる。t-8xwt）。
   row.state = d.names.length > 1 ? `止まっている（起こす: ${stopped.join('・')}）` : '止まっている（起こす）';
-  for (const name of stopped) {
-    row.actions.push({ argv: ['container', 'start', name], env: d.env });
+  /** 前の物のうち、まだ待っていない物（1 度待った物は、後ろの手で繰り返さない）。 */
+  let waits: Wait[] = [];
+  for (const { name, running } of seen) {
+    const probe = d.ready[name];
+    const own = probe === undefined ? [] : [{ name, ...probe }];
+    if (running) {
+      waits.push(...own);
+      continue;
+    }
+    row.actions.push({ argv: ['container', 'start', name], env: d.env, ...(waits.length === 0 ? {} : { after: waits }) });
+    waits = own;
     const stoppedBy = stoppedNote(ctx, name);
     if (stoppedBy !== undefined) {
       row.notes.push(`${name}: ${stoppedBy}`);
@@ -576,7 +621,12 @@ function render(rows: Row[], deferred: boolean, steps: string[], check: boolean)
   const out: string[] = [];
   for (const r of rows) {
     out.push(`${r.title}: ${r.state}`);
-    if (!check) for (const a of r.actions) out.push(`    ${ACTION_HEAD}: ${a.argv.map(shellQuote).join(' ')}`);
+    if (!check) {
+      for (const a of r.actions) {
+        for (const w of a.after ?? []) out.push(`    待つ: ${waitLabel(w)}`);
+        out.push(`    ${ACTION_HEAD}: ${a.argv.map(shellQuote).join(' ')}`);
+      }
+    }
     for (const n of r.notes) out.push(`    注: ${n}`);
     if (r.blocked !== undefined) out.push(`    止まる: ${r.blocked}`);
   }
@@ -584,6 +634,41 @@ function render(rows: Row[], deferred: boolean, steps: string[], check: boolean)
   out.push(...steps);
   return out;
 }
+
+/** 待つ物の字（何を、どう見て、どれだけ待つか）。 */
+const waitLabel = (w: Wait): string => `${w.name} が受け付けるまで（${w.port} 番${w.path === undefined ? 'につながる' : `の ${w.path} が 200`}。${w.seconds} 秒まで）`;
+
+/**
+ * 宣言した container が受け付けるのを待つ（1 秒おき。t-gc23）。受け付ければ undefined、受け付けなければ訳。
+ * 番地は起こすたびに変わるので、毎回 inspect し直す。止まっていたら、待っても受け付けないので、すぐ返す。
+ * 上限は時刻と回数の両方で見る（1 回の見方に何秒かかかっても、時計が戻っても、必ず終わる）。
+ */
+async function waitReady(ctx: Context, deps: SetupDeps, w: Wait): Promise<string | undefined> {
+  const until = ctx.now().getTime() + w.seconds * 1000;
+  let last = '';
+  for (let i = 0; i <= w.seconds; i++) {
+    if (i > 0) await ctx.sleep(1000);
+    const p = inspectContainer(ctx, w.name);
+    if (p.kind === 'missing') return '無くなった';
+    if (p.kind === 'ok' && !p.value.running) return `止まっている（訳は container logs ${w.name}）`;
+    if (p.kind === 'unreadable') last = p.why;
+    else if (p.value.address === undefined) last = '番地がまだ無い';
+    else if (w.path === undefined) {
+      if (await deps.reach(p.value.address, w.port)) return undefined;
+      last = 'つながらない';
+    }
+    else {
+      const r = await deps.get(`http://${p.value.address}:${w.port}${w.path}`);
+      if (r?.status === 200) return undefined;
+      last = r === undefined ? 'つながらない' : `状態 ${r.status}`;
+    }
+    if (ctx.now().getTime() >= until) break;
+  }
+  return `${w.seconds} 秒の内に受け付けなかった（最後の様子: ${last}）`;
+}
+
+/** healthzSeconds を書かない環境で、healthz を待ち直す回数（1 秒おき）。 */
+const HEALTHZ_RETRIES = 10;
 
 /**
  * 段 8 の確かめ（環境ごと。読むだけ。t-cqm7）: healthz を書いた環境は 200 を待ち、その後に start の名をみな inspect し直して running かを見る
@@ -593,8 +678,11 @@ async function verifyDeclared(ctx: Context, deps: SetupDeps, d: Declared): Promi
   let health = '';
   let ok = true;
   if (d.healthz !== undefined) {
+    // 長さを書いた環境は、その秒数を時刻でも切る（答えない healthz は 1 回に 5 秒かかるため）。書かない環境は、今までどおり回数だけ。
+    const until = d.healthzSeconds === undefined ? Infinity : ctx.now().getTime() + d.healthzSeconds * 1000;
     let r = await deps.get(d.healthz);
-    for (let i = 0; i < 10 && r?.status !== 200; i++) {
+    if (r?.status !== 200 && d.healthzSeconds !== undefined) ctx.print([`${d.env} が答えるのを待っています（${d.healthz}。${d.healthzSeconds} 秒まで）`]);
+    for (let i = 0; i < (d.healthzSeconds ?? HEALTHZ_RETRIES) && r?.status !== 200 && ctx.now().getTime() < until; i++) {
       await ctx.sleep(1000);
       r = await deps.get(d.healthz);
     }
@@ -813,6 +901,11 @@ export async function setup(ctx: Context, options: { check: boolean }, deps: Set
     }
     startsAllowed = deferred;
     for (const a of todo) {
+      for (const w of a.after ?? []) {
+        ctx.print([`待っています: ${waitLabel(w)}`]);
+        const why = await waitReady(ctx, deps, w);
+        if (why !== undefined) return { lines: [`受け付けない: ${w.name}: ${why}`, `    次に起こすはずだった物: ${a.argv.map(shellQuote).join(' ')}`, REST_UNDONE], status: 1 };
+      }
       ctx.print([`$ ${a.argv.map(shellQuote).join(' ')}`]);
       const [cmd = '', ...args] = a.argv;
       let status: number;
@@ -839,7 +932,7 @@ export async function setup(ctx: Context, options: { check: boolean }, deps: Set
           lines: [
             `落ちた（終了コード ${status}）: ${a.argv.map(shellQuote).join(' ')}`,
             ...(output === '' ? [] : output.split('\n').slice(-20).map(l => `    ${l}`)),
-            '後の手は打っていません。直してから、もう 1 度 roster setup を打ってください（済んだ手は在るので飛ばします）',
+            REST_UNDONE,
           ],
           status: 1,
         };
