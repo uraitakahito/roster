@@ -5,7 +5,7 @@ description: Node と pnpm の入れ方・install と、TPM メンバーを起�
 
 ## Node と pnpm を入れる
 
-Node の version は repo の一番上の `.node-version` で決める（GitHub Actions も同じファイルを読む）。nodenv で入れる。
+Node の version は repo の一番上の `.node-version` で決める。nodenv で入れる。
 
 ```sh
 cd </foo/bar/roster> # rosterの置き場所
