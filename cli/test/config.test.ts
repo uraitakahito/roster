@@ -73,6 +73,15 @@ describe('readRolesConfig', () => {
     expect(readRolesConfig(file).infra.x?.healthz).toBe(healthz);
   });
 
+  test('infra の ready（受け付けたかの見方。seconds の既定は 60）と healthzSeconds を読む（t-gc23）', () => {
+    const file = config(JSON.stringify({
+      infra: { x: { guard: 'tpm', match: ['container start x'], start: ['db', 'es', 'x'], ready: { db: { port: 3306 }, es: { port: 9200, path: '/_cluster/health', seconds: 90 } }, healthz: 'http://127.0.0.1:8808/health', healthzSeconds: 600 } },
+    }));
+    const x = readRolesConfig(file).infra.x;
+    expect(x?.ready).toEqual({ db: { port: 3306, seconds: 60 }, es: { port: 9200, path: '/_cluster/health', seconds: 90 } });
+    expect(x?.healthzSeconds).toBe(600);
+  });
+
   test('infra の version（版を比べる container と頁）を読む（t-cqm7）', () => {
     const file = config(JSON.stringify({ infra: { x: { guard: 'tpm', match: ['container start x'], start: ['x'], version: { container: 'x', docs: 'https://example.test/run.html' } } } }));
     expect(readRolesConfig(file).infra.x?.version).toEqual({ container: 'x', docs: 'https://example.test/run.html' });
@@ -126,6 +135,17 @@ describe('readRolesConfig', () => {
     ['127.0.0.1 でない healthz', '{ "infra": { "x": { "guard": "tpm", "match": ["container start x"], "start": ["x"], "healthz": "http://x.box:8080/healthz" } } }', /infra\.x\.healthz は http:\/\/127\.0\.0\.1/],
     ['https の healthz', '{ "infra": { "x": { "guard": "tpm", "match": ["container start x"], "start": ["x"], "healthz": "https://127.0.0.1:8804/healthz" } } }', /infra\.x\.healthz は/],
     ['start の無い healthz', '{ "infra": { "x": { "guard": "tpm", "match": ["container start x"], "healthz": "http://127.0.0.1:8804/healthz" } } }', /infra\.x\.healthz は、start と一緒にだけ/],
+    ['object でない ready', '{ "infra": { "x": { "guard": "tpm", "match": ["container start x"], "start": ["y", "x"], "ready": ["y"] } } }', /infra\.x\.ready は \{/],
+    ['start に無い ready の名', '{ "infra": { "x": { "guard": "tpm", "match": ["container start x"], "start": ["y", "x"], "ready": { "z": { "port": 1 } } } } }', /infra\.x\.ready の z は、同じ環境の start にありません/],
+    ['start の最後の ready', '{ "infra": { "x": { "guard": "tpm", "match": ["container start x"], "start": ["y", "x"], "ready": { "x": { "port": 1 } } } } }', /infra\.x\.ready の x は start の最後/],
+    ['知らない欄のある ready', '{ "infra": { "x": { "guard": "tpm", "match": ["container start x"], "start": ["y", "x"], "ready": { "y": { "port": 1, "second": 5 } } } } }', /infra\.x\.ready の y に知らない欄があります: second/],
+    ['port の無い ready', '{ "infra": { "x": { "guard": "tpm", "match": ["container start x"], "start": ["y", "x"], "ready": { "y": {} } } } }', /infra\.x\.ready の y の port は/],
+    ['port が 65535 を超える ready', '{ "infra": { "x": { "guard": "tpm", "match": ["container start x"], "start": ["y", "x"], "ready": { "y": { "port": 65536 } } } } }', /infra\.x\.ready の y の port は/],
+    ['/ で始まらない ready の path', '{ "infra": { "x": { "guard": "tpm", "match": ["container start x"], "start": ["y", "x"], "ready": { "y": { "port": 1, "path": "health" } } } } }', /infra\.x\.ready の y の path は/],
+    ['上限を超える ready の seconds', '{ "infra": { "x": { "guard": "tpm", "match": ["container start x"], "start": ["y", "x"], "ready": { "y": { "port": 1, "seconds": 601 } } } } }', /infra\.x\.ready の y の seconds は 1〜600/],
+    ['healthz の無い healthzSeconds', '{ "infra": { "x": { "guard": "tpm", "match": ["container start x"], "start": ["y", "x"], "healthzSeconds": 5 } } }', /infra\.x\.healthzSeconds は、healthz と一緒にだけ/],
+    ['整数でない healthzSeconds', '{ "infra": { "x": { "guard": "tpm", "match": ["container start x"], "start": ["y", "x"], "healthz": "http://127.0.0.1:1/", "healthzSeconds": 1.5 } } }', /infra\.x\.healthzSeconds は 1〜600/],
+    ['start の無い ready', '{ "infra": { "x": { "guard": "tpm", "match": ["container start x"], "ready": {} } } }', /infra\.x\.ready は、start と一緒にだけ/],
   ])('%sなら TpmError', (_, text, message) => {
     const file = config(text);
     expect(() => readRolesConfig(file)).toThrow(TpmError);
@@ -273,6 +293,18 @@ describe('composeRolesConfig', () => {
     expect(infra.app?.start).toEqual(['app-db', 'app', 'app-cache']);
     expect(infra.app?.healthz).toBe('http://127.0.0.1:8804/healthz');
     expect(infra.plain).toEqual({ guard: 'free', match: ['p '], from: ['b'] });
+  });
+
+  test('ready は名ごとに先に書いた物、healthzSeconds は採った healthz と同じ設定の物にする（t-gc23）', () => {
+    const base = { guard: 'tpm', match: ['container start app'] };
+    const { infra } = composeRolesConfig(tree({
+      '': { infra: { app: { ...base, start: ['db', 'app'], ready: { db: { port: 1 } }, healthz: 'http://127.0.0.1:1/' }, late: { ...base, start: ['db', 'app'] } } },
+      'a': { infra: { app: { ...base, start: ['db', 'es', 'app'], ready: { db: { port: 2 }, es: { port: 3 } }, healthz: 'http://127.0.0.1:2/', healthzSeconds: 5 }, late: { ...base, start: ['app'], healthz: 'http://127.0.0.1:2/', healthzSeconds: 5 } } },
+    }));
+    expect(infra.app?.ready).toEqual({ db: { port: 1, seconds: 60 }, es: { port: 3, seconds: 60 } });
+    expect(infra.app?.healthz).toBe('http://127.0.0.1:1/');
+    expect(infra.app?.healthzSeconds).toBeUndefined();
+    expect(infra.late?.healthzSeconds).toBe(5);
   });
 
   test('version は先に書いた物にし、宣言した設定の folder を repo に持たせる（t-cqm7）', () => {

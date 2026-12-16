@@ -56,10 +56,23 @@ export interface InfraEnv {
   start?: string[]
   /** start の物を起こした後に、roster setup の確かめが GET する URL（http://127.0.0.1:<port> か http://localhost:<port> に path を続けた物）。 */
   healthz?: string
+  /** healthz が 200 を返すまで待つ長さ（秒）。書かなければ、最初の 1 回と、1 秒おきに 10 回（t-gc23）。 */
+  healthzSeconds?: number
+  /** start の物ごとの「受け付けたか」の見方（container の名 → 見方）。書いた物が受け付けるまで、start で後ろの物を起こさない（t-gc23）。 */
+  ready?: Record<string, ReadyProbe>
   /** roster setup が版を比べる container と、版を上げる頁（t-cqm7）。repo は合わせた時に、宣言した設定の folder が入る。 */
   version?: DeclaredVersion
   /** 宣言した設定の呼び名（合わせた設定でだけ付く。sourceLabel の字）。 */
   from?: string[]
+}
+
+/** container が受け付けたかの見方（infra の環境の ready の欄。t-gc23）。host から container の番地の port を見る。 */
+export interface ReadyProbe {
+  port: number
+  /** 書けば GET して 200 を待つ。書かなければ、つながるか（TCP）だけを見る。 */
+  path?: string
+  /** 待つ長さ（秒）。 */
+  seconds: number
 }
 
 /** 版を比べる宣言（infra の環境の version の欄）。 */
@@ -337,12 +350,12 @@ export function localHealthz(url: string): boolean {
   }
 }
 
-/** 環境の宣言の start・healthz・version を読む（t-cqm7）。書かなければ何も返さない。守りの内かは roster setup が見る（InfraEnv.start の注）。 */
-function startFields(e: Record<string, unknown>, name: string, configFile: string): Pick<InfraEnv, 'start' | 'healthz' | 'version'> {
-  const { start, healthz, version } = e;
+/** 環境の宣言の start と、start と一緒にだけ書ける欄（healthz・healthzSeconds・ready・version）を読む（t-cqm7・t-gc23）。書かなければ何も返さない。守りの内かは roster setup が見る（InfraEnv.start の注）。 */
+function startFields(e: Record<string, unknown>, name: string, configFile: string): Pick<InfraEnv, 'start' | 'healthz' | 'healthzSeconds' | 'ready' | 'version'> {
+  const { start, healthz, healthzSeconds, ready, version } = e;
   if (start === undefined) {
-    if (healthz !== undefined) throw new TpmError(`${configFile} の infra.${name}.healthz は、start と一緒にだけ書けます`);
-    if (version !== undefined) throw new TpmError(`${configFile} の infra.${name}.version は、start と一緒にだけ書けます`);
+    const alone = Object.entries({ healthz, healthzSeconds, ready, version }).find(([, v]) => v !== undefined)?.[0];
+    if (alone !== undefined) throw new TpmError(`${configFile} の infra.${name}.${alone} は、start と一緒にだけ書けます`);
     return {};
   }
   if (!Array.isArray(start) || start.length === 0 || !start.every(s => typeof s === 'string' && /^\S+$/.test(s))) {
@@ -351,11 +364,44 @@ function startFields(e: Record<string, unknown>, name: string, configFile: strin
   if (healthz !== undefined && (typeof healthz !== 'string' || !localHealthz(healthz))) {
     throw new TpmError(`${configFile} の infra.${name}.healthz は http://127.0.0.1:<port> か http://localhost:<port> に path を続けた物にしてください（port は 1〜65535）`);
   }
+  if (healthzSeconds !== undefined) {
+    if (healthz === undefined) throw new TpmError(`${configFile} の infra.${name}.healthzSeconds は、healthz と一緒にだけ書けます`);
+    if (!waitSeconds(healthzSeconds)) throw new TpmError(`${configFile} の infra.${name}.healthzSeconds は 1〜${MAX_WAIT_SECONDS} の整数（秒）にしてください`);
+  }
+  const names = [...new Set(start as string[])];
   return {
-    start: [...new Set(start as string[])],
+    start: names,
     ...(healthz === undefined ? {} : { healthz }),
-    ...(version === undefined ? {} : { version: versionField(version, start as string[], name, configFile) }),
+    ...(healthzSeconds === undefined ? {} : { healthzSeconds }),
+    ...(ready === undefined ? {} : { ready: readyField(ready, names, name, configFile) }),
+    ...(version === undefined ? {} : { version: versionField(version, names, name, configFile) }),
   };
+}
+
+/** 待つ長さに書ける上限（秒）と、ready の seconds を書かない時の長さ（t-gc23）。 */
+const MAX_WAIT_SECONDS = 600;
+const READY_SECONDS = 60;
+const integerIn = (value: unknown, max: number): value is number => Number.isInteger(value) && (value as number) >= 1 && (value as number) <= max;
+const waitSeconds = (value: unknown): value is number => integerIn(value, MAX_WAIT_SECONDS);
+
+/** infra の環境の ready の欄を読む（t-gc23）。start の最後の物には後ろが無く、待ちが使われないので断る（healthz で見る）。 */
+function readyField(value: unknown, start: string[], name: string, configFile: string): Record<string, ReadyProbe> {
+  const at = `${configFile} の infra.${name}.ready`;
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    throw new TpmError(`${at} は { "<start の名>": { "port": <port>, "path": "/…", "seconds": <秒> } } の形にしてください（path と seconds は省ける）`);
+  }
+  return Object.fromEntries(Object.entries(value as Record<string, unknown>).map(([container, probe]) => {
+    if (!start.includes(container)) throw new TpmError(`${at} の ${container} は、同じ環境の start にありません`);
+    if (container === start.at(-1)) throw new TpmError(`${at} の ${container} は start の最後なので、待つ物がありません（起きたかは healthz で見る）`);
+    const p = typeof probe === 'object' && probe !== null && !Array.isArray(probe) ? probe as Record<string, unknown> : {};
+    const { port, path, seconds = READY_SECONDS } = p;
+    const unknown = Object.keys(p).find(k => !['port', 'path', 'seconds'].includes(k));
+    if (unknown !== undefined) throw new TpmError(`${at} の ${container} に知らない欄があります: ${unknown}（port・path・seconds）`);
+    if (!integerIn(port, 65535)) throw new TpmError(`${at} の ${container} の port は 1〜65535 の整数にしてください`);
+    if (path !== undefined && (typeof path !== 'string' || !/^\/\S*$/.test(path))) throw new TpmError(`${at} の ${container} の path は / で始まる、空白の無い字にしてください`);
+    if (!waitSeconds(seconds)) throw new TpmError(`${at} の ${container} の seconds は 1〜${MAX_WAIT_SECONDS} の整数（秒）にしてください`);
+    return [container, { port, ...(path === undefined ? {} : { path }), seconds }];
+  }));
 }
 
 /** infra の環境の version の欄を読む（t-cqm7）。 */
@@ -458,9 +504,10 @@ export function composeRolesConfig(project: string, ownFile?: string): RolesConf
   for (const s of sources) {
     for (const [name, env] of Object.entries(s.config.infra)) {
       const had = infra[name];
-      // start は集めた順に足して重ねを除き、healthz と version は先に書いた物。version には宣言した設定の folder を持たせる（t-cqm7）。
+      // start は集めた順に足して重ねを除き、healthz（healthzSeconds と組）・version と、ready の名ごとの見方は先に書いた物。version には宣言した設定の folder を持たせる（t-cqm7）。
       const start = [...new Set([...had?.start ?? [], ...env.start ?? []])];
-      const healthz = had?.healthz ?? env.healthz;
+      const { healthz, healthzSeconds } = had?.healthz === undefined ? env : had;
+      const ready = { ...env.ready, ...had?.ready };
       const version = had?.version ?? (env.version === undefined ? undefined : { ...env.version, repo: s.dir });
       infra[name] = had === undefined
         ? { ...env, ...(version === undefined ? {} : { version }), from: [sourceLabel(s)] }
@@ -469,6 +516,8 @@ export function composeRolesConfig(project: string, ownFile?: string): RolesConf
             match: [...new Set([...had.match, ...env.match])],
             ...(start.length === 0 ? {} : { start }),
             ...(healthz === undefined ? {} : { healthz }),
+            ...(healthzSeconds === undefined ? {} : { healthzSeconds }),
+            ...(Object.keys(ready).length === 0 ? {} : { ready }),
             ...(version === undefined ? {} : { version }),
             from: [...had.from ?? [], sourceLabel(s)],
           };
