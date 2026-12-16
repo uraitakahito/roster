@@ -51,12 +51,13 @@ export interface FigureJson {
 }
 
 /**
- * 図の JSON を、文書に載せる形にする（元は変えない）: 検査は standard・凡例を消す・言葉の欄（locale）と描く幅（viewBox）は Archify に任せる（sequence の描く幅だけは文書の幅に決める）。
+ * 図の JSON を、文書に載せる形にする（元は変えない）: 検査は standard・凡例を消す・言葉の欄（locale）と描く幅（viewBox）は Archify に任せる（sequence の描く幅だけは文書の幅に決め、下書きから作った置き場所の描く幅は place.ts が決めた物を残す）。
  * workflow なら、縮める割合 scale（1 以下）で映る字が入るよう、箱の幅を決める。
  */
 export function fitFigure(json: FigureJson, scale: number): FigureJson {
   const meta: Record<string, unknown> = { ...json.meta, quality_profile: 'standard', legend: { mode: 'hidden' } };
-  delete meta.viewBox;
+  // 置き場所の下書きは、箱の場所を命令が決めるので、描く幅も命令が決めた物を使う（place.ts）。
+  if (!(json.diagram_type === 'architecture' && meta.drafted === true)) delete meta.viewBox;
   delete meta.locale;
   // 時間割の見せる単位（time.ts）。字を戻す時に time-svg.ts が元の JSON から読む。Archify は知らない欄を断る。
   delete meta.show;

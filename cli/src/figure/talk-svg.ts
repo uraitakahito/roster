@@ -1,6 +1,7 @@
-// 関わりの図（やりとり = Archify の sequence・状態 = lifecycle）のうち、下書きから作った図の SVG を、文書に載せる形にする: 英語の補いを外し、上下の余白を切り、種類の色を当てる。
+// 関わりの図（やりとり = Archify の sequence・状態 = lifecycle）のうち、下書きから作った図の SVG を、文書に載せる形にする: 英語の補いを外し、上下の余白を切り、種類の色を当てる。置き場所（architecture）の字の大きさを揃えるのも、ここ。
 import { viewBoxOf } from './fit.ts';
 import type { FigureJson } from './fit.ts';
+import { placesHeight } from './place.ts';
 import { talkBottom } from './talk.ts';
 
 /** やりとりの上の余白（相手の箱の上の端まで。Archify の SVG の単位）。 */
@@ -69,6 +70,17 @@ export function talkStyle(s: string): string {
   return `${s} .a-dashed{stroke-dasharray:5 4}${s} path.a-security{stroke:var(--ng);fill:none}${s} marker .m-security{fill:var(--ng)}`;
 }
 
+/** 置き場所: 補いと線の字を、みな同じ大きさ（整えた後に 10px）に揃える（Archify は長い字だけを小さくするので、箱ごと・線ごとに大きさが混ざる）。1 段だけの図の、下の空きも切る。 */
+export function preparePlaces(svg: string, json: FigureJson): string {
+  const [x = 0, y = 0, width = 0, height = 0] = viewBoxOf(svg);
+  return svg.replace(/viewBox="[^"]*"/, `viewBox="${x} ${y} ${width} ${Math.min(height, placesHeight(json))}"`).replace(/<text [^>]*(?:data-detail="context"|class="t-edge-)[^>]*>/g, tag => tag.replace(/font-size="[^"]*"/, 'font-size="9"'));
+}
+
+/** 線がまたぐ所の地の色（Archify は白を直に書くので、暗い画面で浮く）。 */
+export function underlayStyle(s: string): string {
+  return `${s} [data-graph-role="automatic-crossover-underlay"]{stroke:var(--bg)}`;
+}
+
 /** 状態だけの色（整える style に足す）。箱の色は、状態の種類で決める（Archify の塗りは、暗い画面で黒くなる）。 */
 export function statesStyle(s: string): string {
   return [
@@ -76,7 +88,7 @@ export function statesStyle(s: string): string {
     `${s} path.a-emphasis{stroke:var(--mute);fill:none}`,
     `${s} [data-lifecycle-initial-marker]>:not(.a-emphasis){fill:var(--a);stroke:none}`,
     `${s} marker .m-emphasis{fill:var(--mute)}`,
-    `${s} [data-graph-role="automatic-crossover-underlay"]{stroke:var(--bg)}`,
+    underlayStyle(s),
     ...[['success', '--ok'], ['waiting', '--mid'], ['failure', '--ng']].map(([kind, color]) =>
       `${s} [data-node-kind="${kind ?? ''}"]>rect:not(.c-mask){fill:var(--bg);stroke:var(${color ?? ''})}`),
   ].join('');
