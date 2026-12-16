@@ -35,6 +35,7 @@ export function prepareWaterfall(svg: string, json: FigureJson): string {
 /** Archify は右の余白を「21.4 s」の幅で取るので、「21 時間 24 分」が入るまで、枠と行の地を右へ広げる。 */
 function widen(svg: string, json: FigureJson): string {
   const show = shownIn(json);
+  if (show === '') return svg;
   const ends = [...svg.matchAll(/<g [^>]*data-waterfall-duration="([0-9.]+)"[^>]*>[\s\S]*?<\/g>/g)].map((m) => {
     const x = /<text x="([0-9.]+)"[^>]*\bwf-num\b/.exec(m[0])?.[1];
     return x === undefined ? 0 : Number(x) + textWidth(clock(Number(m[1]), show), LABEL_PX) + RIGHT_ROOM;
@@ -76,22 +77,27 @@ export function waterfallStyle(s: string): string {
   ].join('');
 }
 
-/** 時間の数を、見せる単位の字にする: 秒は「6 秒」、分は「6:02」（分:秒）、時間は「2 時間 5 分」。 */
+/** 時間の数を、見せる単位の字にする: 秒は「6 秒」、分は「6:02」（分:秒）、時間は「2 時間 5 分」。0 でない長さは 0 と書かない。 */
 export function clock(value: number, show: string): string {
-  if (show === '秒') return `${Number(value.toFixed(2))} 秒`;
+  if (show === '秒') return value > 0 && value < 0.005 ? '0.01 秒未満' : `${Number(value.toFixed(2))} 秒`;
   const total = Math.round(value * 60);
   const [whole, rest] = [Math.floor(total / 60), total % 60];
+  if (show === '分' && total === 0 && value > 0) return '1 秒未満';
   if (show === '分') return `${whole}:${String(rest).padStart(2, '0')}`;
   if (total === 0 && value > 0) return '1 分未満';
   return [whole > 0 || rest === 0 ? `${whole} 時間` : '', rest > 0 ? `${rest} 分` : ''].filter(t => t !== '').join(' ');
 }
 
-/** 出来事の無い間の長さの字（1 日以上は時間まで、それより短ければ分まで）。 */
+/** 出来事の無い間の長さの字（1 日以上は時間まで、10 分以上は分まで、それより短ければ秒まで）。 */
 export function quiet(ms: number): string {
-  const minutes = Math.round(ms / 60_000);
+  const seconds = Math.round(ms / 1000);
+  const minutes = Math.round(seconds / 60);
+  const hours = Math.round(minutes / 60);
   const [big, small, units] = minutes >= 1440
-    ? [Math.floor(Math.round(minutes / 60) / 24), Math.round(minutes / 60) % 24, ['日', '時間']] as const
-    : [Math.floor(minutes / 60), minutes % 60, ['時間', '分']] as const;
+    ? [Math.floor(hours / 24), hours % 24, ['日', '時間']] as const
+    : seconds >= 600
+      ? [Math.floor(minutes / 60), minutes % 60, ['時間', '分']] as const
+      : [Math.floor(seconds / 60), seconds % 60, ['分', '秒']] as const;
   return [big > 0 ? `${big} ${units[0]}` : '', small > 0 || big === 0 ? `${small} ${units[1]}` : ''].filter(t => t !== '').join(' ');
 }
 
@@ -101,9 +107,9 @@ function metaText(json: FigureJson, field: string): string {
   return typeof value === 'string' ? value : '';
 }
 
-/** 時間割の、見せる単位（time.ts が JSON の meta に書く）。 */
+/** 時間割の、見せる単位（time.ts が JSON の meta に書く）。書き手が直に書いた JSON には無く、その図の字は Archify のまま残す。 */
 function shownIn(json: FigureJson): string {
-  return metaText(json, 'show') || '秒';
+  return metaText(json, 'show');
 }
 
 /** 時系列: 長い間の字と、札の title の時刻帯を日本語にし、軸の左に日と時刻帯を書く。 */
@@ -113,15 +119,18 @@ export function finishTimeline(svg: string, json: FigureJson): string {
   let s = svg.replace(/(<g data-timeline-break="" data-break-ms="([0-9]+)") aria-label="[^"]*">([\s\S]*?)<\/g>/g, (_m, head: string, ms: string, body: string) => {
     const text = `≈ ${quiet(Number(ms))}`;
     const width = textWidth(text, LABEL_PX) + 16;
+    const chip = /<rect [^>]*\by="([-0-9.]+)"[^>]* height="([0-9.]+)"[^>]*\btl-break-chip\b/.exec(body);
+    // 字の中ほどを、札の上下の中ほどに合わせる（字を大きくした分、上へ寄るため）。
+    const baseline = Number(chip?.[1]) + Number(chip?.[2]) / 2 + LABEL_PX * 0.38;
     // 札の幅は、中ほどを動かさずに、日本語の字に合わせる。
     const fitted = body
       .replace(/<rect x="([-0-9.]+)"([^>]*?) width="([0-9.]+)"([^>]*\btl-break-chip\b)/, (_r, x: string, mid: string, w: string, tail: string) => `<rect x="${(Number(x) + Number(w) / 2 - width / 2).toFixed(1)}"${mid} width="${width.toFixed(1)}"${tail}`)
-      .replace(/(<text [^>]*>)[^<]*(<\/text>)/, (_t, open: string, close: string) => `${open}${text}${close}`);
+      .replace(/(<text [^>]*) y="[-0-9.]+"([^>]*>)[^<]*(<\/text>)/, (_t, open: string, rest: string, close: string) => `${open} y="${baseline.toFixed(1)}"${rest}${text}${close}`);
     return `${head} aria-label="出来事の無い ${quiet(Number(ms))} を省いた">${fitted}</g>`;
   });
   s = s.replace(/(<title>[^<]*) UTC[+-]\d\d:\d\d(<\/title>)/g, (_m, head: string, tail: string) => `${head} ${zone}${tail}`);
-  // 日の付いた時刻は、札の幅（Archify が小さい字で決める）に収まるように、補いの字の大きさにする。
-  s = s.replace(/(<text [^>]*\btl-time\b[^>]*font-size=")[0-9.]+("[^>]*>\d\d-\d\d )/g, `$1${SUB_PX}$2`);
+  // 日か秒の付いた時刻は、札の幅（Archify が小さい字で決める）に収まるように、補いの字の大きさにする。
+  s = s.replace(/(<text [^>]*\btl-time\b[^>]*font-size=")[0-9.]+("[^>]*>(?:\d\d-\d\d |\d\d:\d\d:\d\d<))/g, `$1${SUB_PX}$2`);
   // みな同じ日の時は、軸の目盛りに日が出ない。
   const days = [...new Set([...s.matchAll(/data-timeline-at="\d{4}-(\d\d-\d\d)T/g)].map(m => m[1] ?? ''))];
   const label = days.length === 1 ? `${days[0] ?? ''}（${zone}）` : zone;
@@ -131,10 +140,11 @@ export function finishTimeline(svg: string, json: FigureJson): string {
 /** 時間割: 軸の目盛り・棒の長さ・棒の title を、見せる単位の字にする。 */
 export function finishWaterfall(svg: string, json: FigureJson): string {
   const show = shownIn(json);
+  if (show === '') return svg;
   return svg
     // 軸の目盛り（中ほど揃えの数）。Archify の s・ms は、下書きから作った JSON では見せる単位の数。
     .replace(/(<text [^>]*\bwf-num\b[^>]*text-anchor="middle"[^>]*>)([0-9.,]+) (s|ms)(<\/text>)/g, (_m, open: string, n: string, unit: string, close: string) =>
-      `${open}${Number((Number(n.replaceAll(',', '')) / (unit === 'ms' ? 1000 : 1)).toFixed(2))} ${show}${close}`)
+      `${open}${Number((Number(n.replaceAll(',', '')) / (unit === 'ms' ? 1000 : 1)).toFixed(3))} ${show}${close}`)
     .replace(/<g [^>]*data-waterfall-start="([0-9.]+)"[^>]*data-waterfall-duration="([0-9.]+)"[^>]*>[\s\S]*?<\/g>/g, (bar, start: string, length: string) => bar
       .replace(/<title>[^<]*<\/title>/, () => `<title>${/data-node-label="([^"]*)"/.exec(bar)?.[1] ?? ''} · 始まり ${clock(Number(start), show)} · 長さ ${clock(Number(length), show)}</title>`)
       .replace(/(<text [^>]*\bwf-num\b[^>]*>)[^<]*(<\/text>)/, (_t, open: string, close: string) => `${open}${clock(Number(length), show)}${close}`));

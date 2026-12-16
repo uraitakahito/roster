@@ -76,6 +76,12 @@ describe.skipIf(process.env.CI !== undefined || !existsSync(CHROME))('寸法の�
     expect(shot(finished('timeline').replace(/(<rect [^>]*)\btl-break-chip\b/, '$1tl-none'))).toMatch(/色の抜けた形: rect tl-none/);
   }, CHROME_TIMEOUT);
 
+  test('書き手の字は「英語の残り」にしない（流れ図の線の字・時系列の帯の名）', () => {
+    expect(tidy).toContain('>通った</text>');
+    expect(shot(tidy.replace('>通った</text>', '>10 s</text>'))).not.toContain('英語の残り');
+    expect(shot(finished('timeline').replace('>DevOps</text>', '>UTC+9</text>'))).not.toContain('英語の残り');
+  }, CHROME_TIMEOUT);
+
   test('時系列の札を隣へ重ねると「字が隣の札に重なる」、見える枠を狭めると「図の外へはみ出す」で止まる', () => {
     const svg = finished('timeline');
     const cards = [...svg.matchAll(/<g [^>]*data-timeline-at=[\s\S]*?<\/g>/g)].map(m => m[0]);

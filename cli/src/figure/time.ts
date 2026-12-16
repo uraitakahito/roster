@@ -138,6 +138,9 @@ export function readTimeline(text: string): TimeDraft {
   };
 }
 
+/** これより短い全体（秒）は、軸の目盛りを秒で書き分けられない。 */
+const SHORTEST = 0.1;
+
 /** 全体の長さ（秒）から、軸に見せる単位を決める。 */
 function shownUnit(total: number): string {
   if (total < 120) return '秒';
@@ -173,17 +176,21 @@ export function readWaterfall(text: string): TimeDraft {
   if (barLines === 0) errors.push('棒の行が無い');
   if (errors.length > 0) throw draftError(errors);
   const seconds = UNIT_SECONDS[unit] ?? 1;
+  // 記録の数をそのまま写せるように、いちばん早い始めを 0 として描く（軸の単位と目盛りは、幅で決まる）。
+  const first = Math.min(...bars.map(b => b.start));
+  const total = Math.max(...bars.map(b => b.start + b.length - first)) * seconds;
+  if (total < SHORTEST) throw draftError([`全体が ${SHORTEST} 秒より短い（時間割は秒までしか見せられない。表にする）`]);
   // Archify の単位は秒までなので、軸の目盛りが切りのよい数になるように、見せる単位に直した数を「秒」として渡す（字は time-svg.ts が戻す）。
-  const show = shownUnit(Math.max(...bars.map(b => b.start + b.length)) * seconds);
+  const show = shownUnit(total);
   const shown = (v: number): number => Number((v * seconds / (UNIT_SECONDS[show] ?? 1)).toFixed(4));
   return {
     json: {
       schema_version: 1,
       diagram_type: 'waterfall',
       meta: { title, output: 'x.html', unit: 's', evidence: 'measured', show },
-      // 「21 時間 24 分」の幅の分、棒の場所を狭める。
-      layout: { width: show === '時間' ? 430 : 470 },
-      spans: bars.map((b, i) => ({ id: `s${i + 1}`, name: b.label, start: shown(b.start), duration: shown(b.length), status: b.status })),
+      // 「21 時間 24 分」「119.99 秒」の幅の分、棒の場所を狭める。
+      layout: { width: show === '分' ? 470 : 430 },
+      spans: bars.map((b, i) => ({ id: `s${i + 1}`, name: b.label, start: shown(b.start - first), duration: Math.max(shown(b.length), 0.0001), status: b.status })),
     },
     summary: `棒 ${bars.length}`,
   };

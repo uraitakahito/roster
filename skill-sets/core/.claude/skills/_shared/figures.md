@@ -185,6 +185,8 @@ figcaption{color:var(--mute);font-size:13px}
 | いつ起き、どれだけ空いたか | 時系列 | 時刻が 4 つ以下（表にする） | [figures-time.md](figures-time.md) |
 | 何に何分かかったか | 時間割 | 始まりの順に意味が無い（4. の数の棒にする） | [figures-time.md](figures-time.md) |
 
+色の語（`今`・`新` など）は、種類で使える語と見える色が違う。種類を替える時は、その種類の書き方で確かめる。
+
 ### 初めに 1 度
 
 `roster figure setup`（roster を動かす環境に Archify を置く。置いてあれば何もしない）。初めてと、Archify の版が上がった後（命令が「roster figure setup を打ってから」と言って止まった時）に打つ。
@@ -201,7 +203,7 @@ figcaption{color:var(--mute);font-size:13px}
 5. **字だけを直した時**: 下書きを変えずに文書の字だけを直したら、skill を呼ばずに `roster figure embed <書き手の file> --out <置く用の file>` を打って置き直す（exit 1 の間は置かない）。下書きを変えたら、skill を呼び直す。
 
 - 置く用の file・JSON と、skill が撮った png（「後の写し」のほか）は、書き手は開かない（埋めた SVG は図 1 つ 6〜9 KB あり、開くと高い model の文脈に入る）。図の見た目は skill の返り（`visual_review`・残った傷・寸法の検査）で知る。
-- Archify の図の字は、流れ図では箱の名・帯の名が 13px、補いと線の字が 10px で、時系列・時間割では 13px（時系列の点の時刻は、日も付く時だけ 10px）で映る（命令が字の大きさと箱の幅を決める）。この図に限り、10px の字と、760 を超える `viewBox` の幅（`max-width:760px` で縮めて映す）を認める（「描き方の決まり」の外）。
+- Archify の図の字は、流れ図では箱の名・帯の名が 13px、補いと線の字が 10px で、時系列・時間割では 13px（時系列の点の時刻は、日か秒も付く時だけ 10px）で映る（命令が字の大きさと箱の幅を決める）。この図に限り、10px の字と、760 を超える `viewBox` の幅（`max-width:760px` で縮めて映す）を認める（「描き方の決まり」の外）。
 - 前の形（JSON を書き手が書き、目印が JSON を指す図）は、そのまま `roster figure embed` で埋められる（突き合わせはしない）。直す時は下書きに書き直す。
 - docs のサイト（`docs-site/`）の図は、ページでなく repo に置く。同じ下書きから `roster figure svg` で SVG を描いて commit する（手順は docs の「開発」の「Archify（図を描く道具）とのつなぎ」の「docs の図」）。時系列・時間割は、測った記録を描く図なので、公開の docs には使わない。
 

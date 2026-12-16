@@ -6,7 +6,7 @@ import { describe, expect, test } from 'vitest';
 import { figureDraft, figureNudge } from '../src/commands/figure.ts';
 import { LEFTOVER } from '../src/figure/check.ts';
 import { meaningDiff, readDrafted } from '../src/figure/kinds.ts';
-import { clock, quiet } from '../src/figure/time-svg.ts';
+import { clock, finishTimeline, finishWaterfall, quiet } from '../src/figure/time-svg.ts';
 import { finished, rawSvg, TIMELINE, WATERFALL } from './figure-time-fixture.ts';
 import { world } from './helpers.ts';
 
@@ -55,6 +55,17 @@ describe('時間割の下書き', () => {
     expect([show('秒', '0 +119'), show('秒', '0 +120'), show('分', '0 +119'), show('分', '0 +120')]).toEqual(['秒', '分', '分', '時間']);
   });
 
+  test('いちばん早い始めを 0 として描き、単位は幅で決める', () => {
+    const { json } = readDrafted('種類: 時間割\n題: t\n単位: 分\n棒 545 +6: a | 新\n棒 551 +2: b | 中');
+    expect(json).toMatchObject({ meta: { show: '分' }, spans: [{ start: 0, duration: 6 }, { start: 6, duration: 2 }] });
+  });
+
+  test('0 でない長さを 0 に丸めない。秒で見せられないほど短い全体は断る', () => {
+    const bars = (text: string): string => `種類: 時間割\n題: t\n単位: 秒\n${text}`;
+    expect(readDrafted(bars('棒 0 +9000: a | 新\n棒 10 +0.1: b | 中')).json).toMatchObject({ spans: [{ duration: 2.5 }, { duration: 0.0001 }] });
+    expect(() => readDrafted(bars('棒 5 +0.004: a | 新'))).toThrow('全体が 0.1 秒より短い');
+  });
+
   test.each<[string, string, string]>([
     ['単位の行が無い', WATERFALL.replace('単位: 分\n', ''), '単位の行が無い（単位: 秒・分・時間）'],
     ['長さ 0', WATERFALL.replace('+36', '+0'), '4 行: 棒の長さが 0'],
@@ -67,11 +78,11 @@ describe('時間割の下書き', () => {
 });
 
 describe('時刻と長さの字', () => {
-  test.each([[6, '秒', '6 秒'], [6.0333, '分', '6:02'], [21.4, '時間', '21 時間 24 分'], [0.6, '時間', '36 分'], [2, '時間', '2 時間'], [0.001, '時間', '1 分未満']])('clock(%s, %s) = %s', (n, show, text) => {
+  test.each([[6, '秒', '6 秒'], [6.0333, '分', '6:02'], [21.4, '時間', '21 時間 24 分'], [0.6, '時間', '36 分'], [2, '時間', '2 時間'], [0.001, '時間', '1 分未満'], [12.34, '秒', '12.34 秒'], [0.004, '秒', '0.01 秒未満'], [0.001, '分', '1 秒未満'], [0, '分', '0:00']])('clock(%s, %s) = %s', (n, show, text) => {
     expect(clock(n, show)).toBe(text);
   });
 
-  test.each([[53 * 3_600_000, '2 日 5 時間'], [90 * 60_000, '1 時間 30 分'], [20 * 60_000, '20 分']])('quiet(%s) = %s', (ms, text) => {
+  test.each([[53 * 3_600_000, '2 日 5 時間'], [90 * 60_000, '1 時間 30 分'], [20 * 60_000, '20 分'], [25_000, '25 秒'], [100_000, '1 分 40 秒'], [120_000, '2 分'], [86_399_000, '1 日']])('quiet(%s) = %s', (ms, text) => {
     expect(quiet(ms)).toBe(text);
   });
 });
@@ -103,6 +114,20 @@ describe('時間の図の SVG を整える', () => {
     expect(words(svg)).toEqual(expect.arrayContaining(['36 分', '9 時間 30 分', '21 時間 24 分']));
     const width = (s: string): number => Number(/viewBox="0 [0-9.]+ ([0-9.]+) /.exec(s)?.[1]);
     expect(width(svg)).toBeGreaterThan(width(rawSvg('waterfall')));
+  });
+});
+
+describe('書き手の数と字を、うその字に替えない', () => {
+  test('見せる単位の無い JSON（書き手が直に書いた図）は、長さの字を書き替えない', () => {
+    const raw = rawSvg('waterfall');
+    const json = { diagram_type: 'waterfall', meta: { title: 't', unit: 'ms' } } as never;
+    expect(finishWaterfall(raw, json)).toBe(raw);
+  });
+
+  test('秒の付いた時刻も、日の付いた時刻と同じに小さくする', () => {
+    const { json } = readDrafted(TIMELINE);
+    const svg = finishTimeline('<text class="tl-time" font-size="13">10:00:05</text><text class="tl-time" font-size="13">10:00</text>', json);
+    expect(svg).toBe('<text class="tl-time" font-size="10">10:00:05</text><text class="tl-time" font-size="13">10:00</text>');
   });
 });
 
