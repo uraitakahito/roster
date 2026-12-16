@@ -38,17 +38,60 @@ function textsOf(svg: string): string[] {
     .filter(t => t !== '');
 }
 
-/** Archify の図の線（「a → b: 字」）。端の名は箱の名で書き、同じ名の箱が 2 つあれば帯の名を添える。 */
-function edgesOf(svg: string): string[] {
-  const nodes = new Map<string, { label: string, context: string }>();
-  for (const [tag] of svg.matchAll(/<g\b[^>]*\sdata-node-id="[^"]*"[^>]*>/g)) {
-    nodes.set(attr(tag, 'data-node-id'), { label: attr(tag, 'data-node-label'), context: attr(tag, 'data-node-context') });
+/** Archify が帯の無い図の箱に入れる、帯でない英語。 */
+const NOT_LANE = /^(Sequence participant|Lifecycle state)$/;
+
+interface Box {
+  id: string
+  label: string
+  /** 帯の名（無い図は空）。 */
+  lane: string
+  /** 箱の中の、名のほかの字。 */
+  more: string[]
+}
+
+/** Archify の図を、箱と、箱を除いた残りに分ける。 */
+function boxesOf(svg: string): { boxes: Box[], rest: string } {
+  const boxes: Box[] = [];
+  let rest = '';
+  let at = 0;
+  for (const m of svg.matchAll(/<g\b[^>]*\sdata-node-id="[^"]*"[^>]*>/g)) {
+    const start = m.index + m[0].length;
+    let depth = 1;
+    const close = [...svg.slice(start).matchAll(/<g\b[^>]*>|<\/g>/g)].find((g) => {
+      if (!g[0].endsWith('/>')) depth += g[0] === '</g>' ? -1 : 1;
+      return depth === 0;
+    });
+    if (close === undefined || m.index < at) continue;
+    const texts = textsOf(svg.slice(start, start + close.index));
+    const label = attr(m[0], 'data-node-label') || (texts[0] ?? attr(m[0], 'data-node-id'));
+    // 長い名は、いくつかの text に折ってある。
+    const plain = (t: string): string => t.replace(/\s/g, '');
+    const named = texts.findIndex((_, i) => plain(texts.slice(0, i + 1).join('')) === plain(label)) + 1;
+    const lane = attr(m[0], 'data-node-context');
+    boxes.push({ id: attr(m[0], 'data-node-id'), label, lane: NOT_LANE.test(lane) ? '' : lane, more: texts.slice(named) });
+    rest += svg.slice(at, m.index);
+    at = start + close.index + close[0].length;
   }
-  const labels = [...nodes.values()].map(n => n.label);
+  return { boxes, rest: rest + svg.slice(at) };
+}
+
+/** 下書きの無い Archify の図の字: 箱の外の字・箱（帯ごとに分かる形）・線の端。 */
+function contentsOf(svg: string): string[] {
+  const { boxes, rest } = boxesOf(svg);
+  return [
+    ...textsOf(rest),
+    ...boxes.map(b => `${b.lane === '' ? '箱' : `帯「${b.lane}」の箱`}: ${b.label}${b.more.length === 0 ? '' : `（${b.more.join('・')}）`}`),
+    ...edgesOf(svg, boxes),
+  ];
+}
+
+/** Archify の図の線（「a → b: 字」）。端の名は箱の名で書き、同じ名の箱が 2 つあれば帯の名を添える。 */
+function edgesOf(svg: string, boxes: readonly Box[]): string[] {
   const name = (id: string): string => {
-    const node = nodes.get(id);
-    if (node === undefined || node.label === '') return id;
-    return node.context !== '' && labels.filter(l => l === node.label).length > 1 ? `${node.label}（${node.context}）` : node.label;
+    const box = boxes.find(b => b.id === id);
+    if (box === undefined) return id;
+    return box.lane !== '' && boxes.filter(b => b.label === box.label).length > 1 ? `${box.label}（${box.lane}）` : box.label;
   };
   const seen = new Set<string>();
   return [...svg.matchAll(/<\w+\b[^>]*\sdata-edge-from="[^"]*"[^>]*>/g)].flatMap(([tag]) => {
@@ -98,12 +141,17 @@ export function reviewCopy(html: string): ReviewCopy {
         copy.drafts += 1;
       }
       else {
-        text = block('図の中の字と、線の端。色と形は元のページで見る', [...textsOf(svg), ...edgesOf(svg)]);
+        const lines = contentsOf(svg);
+        if (lines.length === 0) continue;
+        text = block('図の中の字と、線の端。色と形は元のページで見る', lines);
         copy.texts += 1;
       }
     }
     else if (Buffer.byteLength(svg) > HAND_DRAWN_LIMIT) {
-      text = block('手描きの図の中の字だけ。形は元のページで見る', textsOf(svg));
+      const lines = textsOf(svg);
+      // 字を 1 つも拾えない図（foreignObject で書いた物など）は、空にせず元のまま残す。
+      if (lines.length === 0) continue;
+      text = block('手描きの図の中の字だけ。形は元のページで見る', lines);
       copy.drawn += 1;
     }
     if (text === undefined) continue;

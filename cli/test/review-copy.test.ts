@@ -22,13 +22,18 @@ describe('図を字に替えた写し（reviewCopy）', () => {
     });
   });
 
-  test('下書きの無い図は、中の字と線の端に替える。同じ名の箱は帯の名を添え、線の印の重なりは 1 行にする', () => {
-    const node = (id: string, label: string, lane: string): string => `<g data-node-id="${id}" data-node-label="${label}" data-node-context="${lane}"><text>${label}</text></g>`;
+  test('下書きの無い図は、箱（帯の名と補いも）と線の端に替える。同じ名の箱は帯の名を添え、線の印の重なりは 1 行にする', () => {
+    const node = (id: string, label: string, lane: string, more = ''): string => `<g data-node-id="${id}" data-node-label="${label}" data-node-context="${lane}"><text>${label}</text>${more}</g>`;
     const edge = '<path data-edge-from="n1" data-edge-to="n2" data-edge-label="渡す" data-edge-key="k1"/>';
-    const copy = reviewCopy(figure(`<style>text{}</style><defs><text>消える</text></defs>${node('n1', 'push', '今')}${node('n2', 'push', '後')}${node('n3', '終わり', '後')}${edge}${edge}<path data-edge-from="n2" data-edge-to="n3"/>`));
+    const copy = reviewCopy(figure(`<style>text{}</style><defs><text>消える</text></defs><text>帯の字</text>${node('n1', 'push', '今', '<g><path/></g><text>素の git</text>')}${node('n2', 'push', '後')}${node('n3', '終わり', '後')}${edge}${edge}<path data-edge-from="n2" data-edge-to="n3"/>`));
     expect(copy.texts).toBe(1);
-    expect(copy.html).toContain('push\npush\n終わり\npush（今） → push（後）: 渡す\npush（後） → 終わり</pre>');
+    expect(copy.html).toContain('帯の字\n帯「今」の箱: push（素の git）\n帯「後」の箱: push\n帯「後」の箱: 終わり\npush（今） → push（後）: 渡す\npush（後） → 終わり</pre>');
     expect(copy.html).not.toContain('消える');
+  });
+
+  test('箱の名の印が無ければ、箱の初めの字を名にする。折った名は 1 つに戻し、帯でない英語は出さない', () => {
+    const copy = reviewCopy(figure('<g data-node-id="a" data-node-context="Sequence participant"><text>頼む人</text></g><g data-node-id="b" data-node-label="長い名の箱"><text>長い名</text><text>の箱</text><text>補い</text></g><path data-edge-from="a" data-edge-to="b"/>'));
+    expect(copy.html).toContain('元のページで見る\n箱: 頼む人\n箱: 長い名の箱（補い）\n頼む人 → 長い名の箱</pre>');
   });
 
   test('下書きは、すぐ前の図だけの物。離れた下書きを、ほかの図に当てない', () => {
@@ -44,6 +49,11 @@ describe('図を字に替えた写し（reviewCopy）', () => {
     expect(copy).toMatchObject({ drafts: 0, texts: 0, drawn: 1 });
     expect(copy.html.startsWith(small)).toBe(true);
     expect(copy.html).toContain('【図: 手描き】手描きの図の中の字だけ。形は元のページで見る\n大きい 図</pre>');
+  });
+
+  test('字を 1 つも拾えない図は、空にせず元のまま残す', () => {
+    const page = figure(`<path d="${'M0 0'.repeat(3000)}"/><foreignObject><p>字</p></foreignObject>`, 'aria-label="手描き"');
+    expect(reviewCopy(page)).toEqual({ html: page, drafts: 0, texts: 0, drawn: 0 });
   });
 
   test('閉じない svg は替えない（中身を落とさない側に倒す）', () => {
