@@ -294,13 +294,6 @@ describe('roster watch main', () => {
     expect(s.slept.reduce((a, b) => a + b, 0)).toBeGreaterThanOrEqual(RUN_GRACE_MS - 10_000);
   });
 
-  test('取り消された回（後の回に寄った docs）は「落ちた」にせず、通ったの行に数を出す', async () => {
-    const s = member({ 'pr view': [merged()], 'run list': [ok([run('test', 'completed', 'success'), run('docs', 'completed', 'cancelled')])] });
-    const r = await watchMain(s.ctx, PR);
-    expect(r.code).toBe(WATCH_EXIT.passed);
-    expect(r.lines[0]).toMatch(/^通った: main の workflow 1 つ・取り消し 1 つ（後の回が済ませたかは見ていない）（/);
-  });
-
   test('merge から 2 分を過ぎても回が無ければ、30（付いていない）で終わる', async () => {
     const s = member({ 'pr view': [merged('2026-11-27T11:00:00Z')], 'run list': [ok([])] });
     const r = await watchMain(s.ctx, PR, { timeout: 0 });
@@ -479,13 +472,11 @@ describe('lookTag', () => {
     ]);
   });
 
-  test('落ちた回・まだの回・取り消し', () => {
+  test('落ちた回・まだの回（取り消された回は cancelled.test.ts）', () => {
     expect(lookTag(gh(tagSha(), ok([tagRun('release', 'completed', 'failure'), tagRun('docs', 'completed', 'success')])).exec, REPO, 'v1', T, T))
       .toEqual({ state: 'failed', failed: [{ name: 'release', url: 'https://x/runs/release-tagsha' }], passed: 1, pending: 0 });
     expect(lookTag(gh(tagSha(), ok([tagRun('release', 'in_progress', ''), tagRun('docs', 'completed', 'success')])).exec, REPO, 'v1', T, T))
       .toEqual({ state: 'pending', done: 1, total: 2 });
-    expect(lookTag(gh(tagSha(), ok([tagRun('release', 'completed', 'success'), tagRun('docs', 'completed', 'cancelled')])).exec, REPO, 'v1', T, T))
-      .toEqual({ state: 'passed', total: 1, cancelled: 1 });
   });
 
   test('回が無い: 始めて 2 分の内は「まだ」、過ぎたら none。回が在って、作られて 2 分の内は「まだ」', () => {

@@ -1,6 +1,9 @@
 // 見張り（roster watch）の判じ方: GitHub に聞いた答えを読み、通った・落ちた・まだ・付いていない・応えない、に分ける。
 // model を使わない。待つ・聞き直すのは commands/watch.ts。merge の後の main の workflow の判じ方は、roster report merged も使い、tag の push の回も同じ判じ方（judgeRuns）で見る。
+import { cutText, whyJob, whyRun, type CutJob } from './cancelled.ts';
 import type { Exec } from './exec.ts';
+import { jobRefOf } from './flaky.ts';
+import { runIdOf } from './rescue.ts';
 
 /** PR の URL から読んだ repo と番号。 */
 export interface PrRef {
@@ -21,7 +24,7 @@ export function parsePr(url: string): PrRef | undefined {
 
 /**
  * 聞いた 1 回の答え。
- * - passed: みな終わって、落ちた物が無い（total は通った数。cancelled は、そのほかに取り消された main の workflow の数）。
+ * - passed: みな終わって、落ちた物が無い（total は通った数。cancelled は、そのほかに、後の回に替わったか人が止めた main の workflow の数。上限で切れた回は failed）。
  * - failed: 落ちた物がある（ほかがまだ動いていても、分かった時に返す。pending は、まだ動いている数。fresh は、merge から RUN_GRACE_MS の内で、回が作られきっていないかもしれない時）。
  * - pending: まだ終わっていない物がある（behind は、PR の head が、push した branch の先にまだ追いついていない時。done・total は 0）。
  * - none: 見る物（check・workflow の回）が 1 つも付いていない。「通った」ではない。
@@ -40,8 +43,12 @@ export type Look =
 export interface Named {
   name: string
   url?: string
-  /** 落ちたのでなく、取り消された（PR の check の bucket が cancel。runner が取れない・concurrency・人が止めた）。 */
+  /** 結びが取り消し（PR の check の bucket が cancel。runner が取れない・concurrency・人が止めた・時間の上限で切れた）。 */
   cancelled?: true
+  /** 時間の上限（timeout-minutes）で切れた job。PR の check では、その check の job 1 つ。 */
+  cut?: CutJob[]
+  /** 取り消された回が、上限で切れたのか後の回に替わったのかを決められない（unknown: 訳の字が無い・unread: GitHub から読めない）。「通った」とは言わず、落ちに数える。 */
+  doubt?: 'unknown' | 'unread'
 }
 
 /** 聞き直しても変わらない誤りの字（gh の stderr）: PR・repo が無い、認証や権限が無い。 */
@@ -173,8 +180,8 @@ export const RUN_GRACE_MS = 2 * 60_000;
 /** 落ちたとみなさない結び（conclusion）。 */
 const FINE = new Set(['success', 'skipped', 'neutral']);
 /**
- * 取り消された回の結び。main の workflow では「落ちた」に数えない: 同じ concurrency の group（docs の pages など）で、
- * 後から来た回が、待っている回を取り消す（merge が続いた時。公開は後の回がする）。
+ * 取り消された回の結び。これだけでは「落ちた」とも「落ちていない」とも決めない: 同じ concurrency の group（docs の pages など）で後の回に替わった回も、
+ * job が時間の上限で切れた回も、GitHub は cancelled にする（AI-91）。訳は job の annotation で分ける（cancelled.ts）。
  */
 const CANCELLED = 'cancelled';
 
@@ -184,7 +191,7 @@ const CANCELLED = 'cancelled';
  * - workflow ごとに、いちばん新しい回で判じる（落ちた docs を `gh workflow run` で流し直した時は、新しい回を見る）。
  * - merge から RUN_GRACE_MS の間は、回が無くても・在る回がみな終わっていても「まだ」（回が、まだ作られきっていないことがある）。落ちた回は、その間でも返す。
  * - 回が 1 つも無いまま RUN_GRACE_MS を過ぎていれば none。
- * - 取り消された回（cancelled）は、落ちたにも通ったにも数えず、その数を cancelled に返す。
+ * - 取り消された回（cancelled）の扱いは judgeRuns。
  */
 export function lookMain(exec: Exec, pr: PrRef, now: Date): Look {
   const v = exec('gh', ['pr', 'view', pr.url, '--json', 'state,mergeCommit,mergedAt']);
@@ -201,7 +208,7 @@ export function lookMain(exec: Exec, pr: PrRef, now: Date): Look {
   const merged = view.mergedAt ? Date.parse(view.mergedAt) : Number.NaN;
   // merge の時刻が読めない時も「merge の直後」に倒す（通った・無い、とは言わない）。
   const fresh = Number.isNaN(merged) || now.getTime() - merged < RUN_GRACE_MS;
-  return judgeRuns(runs.filter(run => run.event !== 'pull_request' && run.event !== 'pull_request_target'), fresh);
+  return judgeRuns(exec, pr.repo, runs.filter(run => run.event !== 'pull_request' && run.event !== 'pull_request_target'), fresh);
 }
 
 /**
@@ -209,9 +216,14 @@ export function lookMain(exec: Exec, pr: PrRef, now: Date): Look {
  * - workflow ごとに、いちばん新しい回で判じる（落ちた回を `gh workflow run` で流し直した時は、新しい回を見る）。
  * - fresh（回が、まだ作られきっていないかもしれない）の間は、回が無くても・在る回がみな終わっていても「まだ」。落ちた回は、その間でも返す。
  * - 回が 1 つも無いまま fresh でなければ none。
- * - 取り消された回（cancelled）は、落ちたにも通ったにも数えず、その数を cancelled に返す。
+ * - 取り消された回（cancelled）は、みな終わってから（fresh でも、動いている回が在る間でもなく）、訳を GitHub に聞いて分ける。取り消された回が無ければ、聞く回数は増えない。
+ *   - 時間の上限で切れた job が在る: 落ちた（cut に job の名・URL・上限）。
+ *   - 後の回に替わった・人が止めた: 落ちたにも通ったにも数えず、その数を cancelled に返す。
+ *   - runner が付かなかった: 落ちた（流し直すかは rescue.ts が決める）。
+ *   - 訳を決められない: 落ちた（doubt）。上限で切れたのかもしれない物を、黙って「通った」にしない。
+ *   - 訳を読めない: ほかに落ちた回が在れば、落ちた（doubt）に並べる。無ければ、聞き直せる誤りは unreachable・聞き直しても変わらない誤りは invalid。
  */
-export function judgeRuns(runs: Run[], fresh: boolean): Look {
+function judgeRuns(exec: Exec, repo: string, runs: Run[], fresh: boolean): Look {
   const latest = new Map<string, Run>();
   for (const run of runs) {
     const name = run.workflowName ?? '（名無し）';
@@ -221,13 +233,58 @@ export function judgeRuns(runs: Run[], fresh: boolean): Look {
   if (latest.size === 0) return fresh ? { state: 'pending', done: 0, total: 0 } : { state: 'none' };
   const all = [...latest.entries()];
   const running = all.filter(([, run]) => run.status !== 'completed');
-  const cancelled = all.filter(([, run]) => run.status === 'completed' && run.conclusion === CANCELLED).length;
-  const failed = all.filter(([, run]) => run.status === 'completed' && run.conclusion !== CANCELLED && !FINE.has(run.conclusion ?? ''));
-  if (failed.length > 0) {
-    return { state: 'failed', failed: failed.map(([name, run]) => ({ name, ...(run.url ? { url: run.url } : {}) })), passed: all.length - failed.length - running.length - cancelled, pending: running.length, ...(fresh ? { fresh } : {}) };
+  const cancelled = all.filter(([, run]) => run.status === 'completed' && run.conclusion === CANCELLED);
+  const passed = all.filter(([, run]) => run.status === 'completed' && FINE.has(run.conclusion ?? '')).length;
+  const failed: Named[] = all.filter(([, run]) => run.status === 'completed' && run.conclusion !== CANCELLED && !FINE.has(run.conclusion ?? '')).map(named);
+  const settled = running.length === 0 && !fresh;
+  if (failed.length === 0 && !settled) return { state: 'pending', done: all.length - running.length, total: all.length };
+
+  let setAside = 0;
+  let unread: Look | undefined;
+  for (const entry of settled ? cancelled : []) {
+    const item: Named = { ...named(entry), cancelled: true };
+    const id = runIdOf(item.url);
+    const why = id === undefined ? { state: 'unknown' as const } : whyRun(exec, repo, id);
+    switch (why.state) {
+      case 'set-aside':
+        setAside++;
+        break;
+      case 'timeout':
+        failed.push({ ...item, cut: why.jobs });
+        break;
+      case 'stranded':
+        failed.push(item);
+        break;
+      case 'unknown':
+        failed.push({ ...item, doubt: 'unknown' });
+        break;
+      case 'unread':
+        unread ??= unreadRun(named(entry), failure(why.status, why.stderr, why.stdout));
+        failed.push({ ...item, doubt: 'unread' });
+    }
   }
-  if (running.length > 0 || fresh) return { state: 'pending', done: all.length - running.length, total: all.length };
-  return { state: 'passed', total: all.length - cancelled, ...(cancelled === 0 ? {} : { cancelled }) };
+  if (unread !== undefined && failed.every(f => f.doubt === 'unread')) return unread;
+  if (failed.length > 0) return { state: 'failed', failed, passed, pending: running.length, ...(fresh ? { fresh } : {}) };
+  return { state: 'passed', total: passed, ...(setAside === 0 ? {} : { cancelled: setAside }) };
+}
+
+const named = ([name, run]: [string, Run]): Named => ({ name, ...(run.url ? { url: run.url } : {}) });
+
+/** 取り消しの訳を読めなかった時の答え（どの回の何を読めないかを、誤りの字の前に足す）。 */
+function unreadRun(run: Named, look: Look): Look {
+  return 'message' in look ? { ...look, message: `取り消された ${namedList([run])} が、時間の上限で切れたのかを読めない: ${look.message}` } : look;
+}
+
+/**
+ * PR の、取り消された check のうち、job が時間の上限で切れた物に印（cut）を付ける。取り消しは前から落ちに数えるので、判じは変わらない。
+ * 取り消された check が在る時だけ、その job の annotation を 1 度ずつ読む。読めなければ「取り消し」のまま。
+ */
+export function markCut(exec: Exec, repo: string, failed: Named[]): Named[] {
+  return failed.map((f) => {
+    const job = f.cancelled === true ? jobRefOf(f.url)?.job : undefined;
+    const why = job === undefined ? undefined : whyJob(exec, repo, job);
+    return why?.state === 'timeout' ? { ...f, cut: [{ name: f.name, ...(f.url === undefined ? {} : { url: f.url }), ...(why.limit === undefined ? {} : { limit: why.limit }) }] } : f;
+  });
 }
 
 /** tag の名として受ける字（git の ref の名に使えない、空白・`~^:?*[` と逆斜線を含まない物）。 */
@@ -257,7 +314,7 @@ export function lookTag(exec: Exec, repo: string, tag: string, since: Date, now:
   const ours = runs.filter(run => run.headSha === sha);
   const first = Math.min(...ours.map(run => Date.parse(run.createdAt ?? '')).filter(n => !Number.isNaN(n)));
   const from = Number.isFinite(first) ? first : since.getTime();
-  return judgeRuns(ours, now.getTime() - from < RUN_GRACE_MS);
+  return judgeRuns(exec, repo, ours, now.getTime() - from < RUN_GRACE_MS);
 }
 
 /** tag の名の形を見る（違えば、その訳。合えば undefined）。 */
@@ -278,8 +335,15 @@ export function span(seconds: number): string {
   return s < 60 ? `${s} 秒` : `${Math.floor(s / 60)} 分 ${s % 60} 秒`;
 }
 
-/** 落ちた物の並び（名と URL）。 */
+/** 取り消しの字: 上限で切れた job の名と URL・決められない訳。切れた job がその物自身（PR の check）なら、名と URL は繰り返さない。 */
+function cancelText(f: Named): string[] {
+  if (f.cut !== undefined) return f.cut.map(j => j.url !== undefined && j.url === f.url ? cutText(j.limit) : `job ${j.name} が${cutText(j.limit)}${j.url === undefined ? '' : ` ${j.url}`}`);
+  if (f.doubt !== undefined) return [`取り消し・${f.doubt === 'unread' ? '訳を読めない' : '訳を決められない。時間の上限で切れたのかもしれない'}`];
+  return f.cancelled === true ? ['取り消し'] : [];
+}
+
+/** 落ちた物の並び（名・取り消しの訳・URL）。 */
 export const namedList = (items: Named[]): string => items.map((f) => {
-  const notes = [...(f.cancelled === true ? ['取り消し'] : []), ...(f.url === undefined ? [] : [f.url])];
+  const notes = [...cancelText(f), ...(f.url === undefined ? [] : [f.url])];
   return notes.length === 0 ? f.name : `${f.name}（${notes.join('・')}）`;
 }).join('・');

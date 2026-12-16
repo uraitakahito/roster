@@ -4,6 +4,7 @@
 // log は job ごとの API（repos/<repo>/actions/jobs/<id>/logs）で取る: 回のほかの job が走っていても、終わった job なら読め、
 // 時間切れ・取り消しで止まった step の log も入る（gh run view --log-failed は、回が終わるまで出さず、結びが failure の step しか出さない）。
 // job の log の終わりには後片付けの step が並ぶので、初めの ##[error] の行までを見て、その終わりの N 行を出す。
+import { cutText, whyJob, whyRun } from '../cancelled.ts';
 import type { Context } from '../context.ts';
 import { TpmError } from '../skill-sets.ts';
 import { lookChecks, parsePr, type PrRef } from '../watch.ts';
@@ -48,7 +49,7 @@ interface RunRow {
 const JOB_LINK = /\/actions\/runs\/\d+\/job\/(\d+)/;
 /** step・job が落ちた（止まった）結び。 */
 const STOPPED = new Set(['failure', 'timed_out', 'cancelled', 'startup_failure']);
-/** main の回のうち、読む落ちた回の結び（取り消しは roster watch main と同じく落ちたに数えない）。 */
+/** main の回のうち、読む落ちた回の結び。取り消された回は、roster watch main と同じ分け方（cancelled.ts）で、後の回に替わった・人が止めた物のほかを読む。 */
 const RUN_FAILED = new Set(['failure', 'timed_out', 'startup_failure']);
 // eslint-disable-next-line no-control-regex -- 端末の色の字（ESC [ … m）を落とすため
 const ANSI = /\u001B\[[0-9;?]*[A-Za-z]/g;
@@ -69,10 +70,26 @@ function failedChecks(ctx: Context, pr: PrRef): FailedJob[] {
   const look = lookChecks(ctx.exec, pr);
   if (look.state === 'invalid' || look.state === 'unreachable') throw new TpmError(`PR の check を読めません: ${look.message}`);
   if (look.state !== 'failed') return [];
-  return look.failed.map((f) => {
-    const id = f.url === undefined ? undefined : JOB_LINK.exec(f.url)?.[1];
-    return { name: f.name, ...(f.url === undefined ? {} : { url: f.url }), ...(id === undefined ? {} : { id: Number(id) }) };
-  });
+  return look.failed.map(f => ({ name: f.name, ...(f.url === undefined ? {} : { url: f.url }), ...jobIdOf(f.url) }));
+}
+
+/** job の URL から読んだ id（Actions の job の URL でなければ空）。 */
+function jobIdOf(url: string | undefined): { id?: number } {
+  const id = JOB_LINK.exec(url ?? '')?.[1];
+  return id === undefined ? {} : { id: Number(id) };
+}
+
+/** 取り消された job の訳の行（取り消しでなければ空）。結びの cancelled だけでは、時間の上限で切れたのか、後の回に替わったのかが分からない。 */
+function cancelLine(ctx: Context, repo: string, id: number, conclusion: string | null | undefined): string[] {
+  if (conclusion !== 'cancelled') return [];
+  const why = whyJob(ctx.exec, repo, id);
+  switch (why.state) {
+    case 'timeout': return [`取り消しの訳: ${cutText(why.limit)}`];
+    case 'set-aside': return ['取り消しの訳: 後の回に替わったか、人が止めた'];
+    case 'stranded': return ['取り消しの訳: runner が付かなかった'];
+    case 'unknown': return ['取り消しの訳: 決められない（annotation に訳の字が無い。時間の上限で切れたのかもしれない）'];
+    case 'unread': return [`取り消しの訳: 読めない（${why.stderr.trim().split('\n').at(-1) ?? ''}）`];
+  }
 }
 
 /**
@@ -93,10 +110,16 @@ function failedMainJobs(ctx: Context, pr: PrRef): FailedJob[] {
   }
   const jobs: FailedJob[] = [];
   for (const run of latest.values()) {
-    if (run.status !== 'completed' || run.databaseId === undefined || !RUN_FAILED.has(run.conclusion ?? '')) continue;
+    if (run.status !== 'completed' || run.databaseId === undefined) continue;
+    const why = run.conclusion === 'cancelled' ? whyRun(ctx.exec, pr.repo, run.databaseId) : undefined;
+    if (why === undefined ? !RUN_FAILED.has(run.conclusion ?? '') : why.state === 'set-aside') continue;
+    // 時間の上限で切れた job を先に読む（読む数に上限が在るので、巻き込まれた job の後ろに隠さない）。
+    if (why?.state === 'timeout') {
+      jobs.push(...why.jobs.map(j => ({ name: j.name, ...jobIdOf(j.url), ...(j.url === undefined ? {} : { url: j.url }) })));
+    }
     const detail = json<{ jobs?: { databaseId?: number, name?: string, conclusion?: string, url?: string }[] }>(ctx, ['run', 'view', String(run.databaseId), '--repo', pr.repo, '--json', 'jobs'], '回の job');
     for (const j of detail.jobs ?? []) {
-      if (j.databaseId === undefined || !STOPPED.has(j.conclusion ?? '')) continue;
+      if (j.databaseId === undefined || !STOPPED.has(j.conclusion ?? '') || jobs.some(seen => seen.id === j.databaseId)) continue;
       jobs.push({ name: j.name ?? '（名無し）', id: j.databaseId, ...(j.url === undefined ? {} : { url: j.url }) });
     }
   }
@@ -127,7 +150,7 @@ function jobSection(ctx: Context, repo: string, job: FailedJob, lines: number): 
   const stepLine = steps.length === 0
     ? 'step 無し（step が 1 つも動いていない。runner が取れない・始まる前の取り消しの形）'
     : `落ちた step: ${failedStep === undefined ? '（見つからない）' : `${failedStep.name ?? '（名無し）'}（${failedStep.conclusion ?? '?'}）`}`;
-  const out = [head, `結び: ${view.conclusion ?? '?'} ／ ${stepLine}`];
+  const out = [head, [`結び: ${view.conclusion ?? '?'} ／ ${stepLine}`, ...cancelLine(ctx, repo, job.id, view.conclusion)].join(' ／ ')];
   if (steps.length === 0) return [...out, '（log 無し）'];
   const r = ctx.exec('gh', ['api', `repos/${repo}/actions/jobs/${job.id}/logs`, '--allow-escape-sequences']);
   if (r.status !== 0) return [...out, `（log を読めない: ${r.stderr.trim().split('\n').at(-1) ?? ''}）`];

@@ -2,12 +2,12 @@
 // GitHub は、hosted の runner を取れない job を、15 分ほど待たせた後に取り消す（step 0・runner の名が空）。試験の揺れでなく外の障害なので、
 // 見張り（roster watch pr・main・tag と roster ship）が、メンバーの手を待たずに 2 度まで流し直す。台帳に書くのは commands/watch.ts。
 // ここは GitHub を読んで判じ、流し直しを打つだけ。
+import { NOT_ACQUIRED } from './cancelled.ts';
 import type { Exec } from './exec.ts';
 import { jobRefOf } from './flaky.ts';
 import type { Named } from './watch.ts';
 
-/** runner が付かずに取り消された job の annotation の字（GitHub が付ける。人や concurrency が取り消した job には付かない）。 */
-export const NOT_ACQUIRED = 'was not acquired by Runner';
+export { NOT_ACQUIRED };
 
 /** 命令が流し直す回数の上限（Product Manager の決定。AI-79 の confirm-1）。初めの試みと合わせて、1 続きの中で runner の付かない試みが 3 つになったら流し直さない（EPISODE_GAP_MS）。 */
 export const RESCUE_LIMIT = 2;
@@ -92,7 +92,7 @@ export function runIdOf(url: string | undefined): number | undefined {
 }
 
 /**
- * job が runner の付かないまま取り消されたか。主の条件は annotation の字（人が待ちの間に止めた job も runner 無し・step 0 になるが、annotation は付かない）。
+ * job が runner の付かないまま取り消されたか。主の条件は annotation の字（人が待ちの間に止めた job も runner 無し・step 0 になるが、この字は付かない）。
  * 結びが cancelled・runner の名が空・step が 0 も添えて見る。annotation を読めなければ、当たらないとみなす（流し直さない）。
  */
 function strandedJob(exec: Exec, repo: string, job: ApiJob): boolean {
@@ -177,8 +177,9 @@ function describe(exec: Exec, repo: string, job: ApiJob, now: Date): Stranded | 
  */
 export function lookStranded(exec: Exec, repo: string, failed: Named[], now: Date): StrandLook {
   if (failed.length === 0) return { state: 'none' };
-  // GitHub を読む前に、字だけで分かる本当の落ち（取り消しの印の無い check・回も job も読めない URL）を外す。
-  if (failed.some(f => (jobRefOf(f.url) !== undefined && f.cancelled !== true) || (jobRefOf(f.url) === undefined && runIdOf(f.url) === undefined))) return { state: 'none' };
+  // GitHub を読む前に、印と字だけで分かる本当の落ち（取り消しの印の無い check・回も job も読めない URL）を外す。
+  // 上限で切れた・訳を決められない取り消し（見張りが annotation を読んで印を付けた物）も、流し直さない。
+  if (failed.some(f => f.cut !== undefined || f.doubt !== undefined || (jobRefOf(f.url) !== undefined && f.cancelled !== true) || (jobRefOf(f.url) === undefined && runIdOf(f.url) === undefined))) return { state: 'none' };
   const found: Stranded[] = [];
   for (const f of failed) {
     const ref = jobRefOf(f.url);
