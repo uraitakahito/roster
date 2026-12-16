@@ -57,7 +57,7 @@
 // hexascope の画面がそれを読んで解説を出す（src/pages/agents.json.ts。t-fz5e）。次も止める:
 //
 // 22. dist/agents.json が読めない・形（version 1・page・agents の name と url と summary）が違う・page が頁「agent type」
-//     （astro.config.ts の site ＋ base ＋ /agents/）でない・要約が
+//     （astro.config.ts の site ＋ base ＋ /agents/）でない・items（どのデータにも使える形）と agents（前の形）の中身が違う・要約が
 //     AGENT_SUMMARY_MAX 字を超える・skill セットの agent type の定義の名、BUILTIN_AGENTS、AGENT_DOCS_EXTRA のどれかが
 //     JSON に無い（agent type の定義を足した時と、Claude Code の版上げで組み込みが増えた時の書き足し忘れ。画面は「docs に解説なし」になる）
 //
@@ -207,9 +207,12 @@ export function checkAgentDocs(file, text, names, page) {
   if (
     doc?.version !== 1 ||
     typeof doc.page !== "string" ||
-    !Array.isArray(doc.agents)
+    !Array.isArray(doc.agents) ||
+    typeof doc.items !== "object" ||
+    doc.items === null ||
+    Array.isArray(doc.items)
   ) {
-    return [`${file}: 形が違う（version 1・page・agents が要る）`];
+    return [`${file}: 形が違う（version 1・page・items・agents が要る）`];
   }
   const errors = [];
   if (doc.page !== page) {
@@ -235,6 +238,17 @@ export function checkAgentDocs(file, text, names, page) {
       errors.push(
         `${file}: ${a.name} の要約が ${AGENT_SUMMARY_MAX} 字を超える`,
       );
+    }
+    const item = Object.hasOwn(doc.items, a.name)
+      ? doc.items[a.name]
+      : undefined;
+    if (item?.text?.ja !== a.summary || item.url !== a.url) {
+      errors.push(`${file}: ${a.name} の items と agents の中身が違う`);
+    }
+  }
+  for (const n of Object.keys(doc.items)) {
+    if (!listed.has(n)) {
+      errors.push(`${file}: items の ${n} が agents に無い`);
     }
   }
   for (const n of names) {
