@@ -11,6 +11,10 @@ export interface TidyOptions {
   version: string
   /** sequence の図の、矢印ごとの注（JSON の messages[].note。矢印の順）。字を大きくした大きさで折り返し直す。 */
   notes?: readonly (string | undefined)[]
+  /** その種類だけの色（`.頭` を渡すと、足す規則を返す）。 */
+  style?: (scope: string) => string
+  /** 箱の中の字を、箱の中ほどに並べ直すか（既定は並べ直す。時間の図の札と棒は、字の場所を Archify に任せる）。 */
+  center?: boolean
 }
 
 /** 色の変数を当てる style（図ごとに class で閉じる）。 */
@@ -214,7 +218,7 @@ export function tidySvg(source: string, options: TidyOptions): string {
   // 線の字の地を広げてから、字を大きくする（縮めた後に 13px・10px で映るように）。
   s = growEdgeMasks(s, scale);
   s = s.replace(/font-size="([0-9.]+)"/g, (_m, v: string) => `font-size="${enlarged(Number(v), scale).toFixed(1)}"`);
-  s = centerNodeTexts(s);
+  if (options.center !== false) s = centerNodeTexts(s);
   // 対話の印（文書の図では働かない）を外す。
   s = s.replace(/\s(tabindex|aria-pressed|data-animate|role)="[^"]*"/g, '');
   s = s.replace(/\saria-label="Focus [^"]*"/g, '');
@@ -229,7 +233,7 @@ export function tidySvg(source: string, options: TidyOptions): string {
   s = s.replace(/<svg\b[^>]*>/, (root) => {
     const vb = /viewBox="([^"]+)"/.exec(root)?.[1] ?? `0 0 ${PAGE_WIDTH} 280`;
     const width = Math.min(PAGE_WIDTH, Number(vb.trim().split(/[\s,]+/)[2] ?? PAGE_WIDTH));
-    return `<svg viewBox="${vb}" width="100%" role="img" lang="ja" aria-label="${attr(title)}" data-fig="archify" class="${p}" style="max-width:${Math.round(width)}px" xmlns="http://www.w3.org/2000/svg"><!-- 作図: Archify ${options.version}（Apache-2.0） --><style>${styleFor(p)}</style>`;
+    return `<svg viewBox="${vb}" width="100%" role="img" lang="ja" aria-label="${attr(title)}" data-fig="archify" class="${p}" style="max-width:${Math.round(width)}px" xmlns="http://www.w3.org/2000/svg"><!-- 作図: Archify ${options.version}（Apache-2.0） --><style>${styleFor(p)}${options.style?.(`.${p}`) ?? ''}</style>`;
   });
   s = s.replace(/<title id="[^"]*">[^<]*<\/title>/, '');
   s = s.replace(/>\s+</g, '><').trim();

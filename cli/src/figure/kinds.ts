@@ -1,7 +1,9 @@
 // 下書き（*.draft）の種類ごとの決まりの表。種類は「種類: <名>」の行で決まり、無ければ流れ図（draft.ts）。
-// 命令（commands/figure.ts）は種類を見分けず、この表から引いた物（JSON・位置の欄・数えの字）だけを使う。種類を足す時は、読む file を足して KINDS に 1 行足す。
+// 命令（commands/figure.ts）は、下書きについてはこの表から引いた物（JSON・位置の欄・数えの字）を使う。種類を足す時は、読む file を足して KINDS に 1 行足す（描いた SVG の扱いは draw.ts の表に足す）。
 import { draftError, draftToJson, fixedNodes, flowMeaning, parseDraft, PLACEMENT_FIELDS } from './draft.ts';
 import type { FigureJson } from './fit.ts';
+import { readTimeline, readWaterfall, timeMeaning } from './time.ts';
+import type { TimeDraft } from './time.ts';
 
 /** 下書きを読んだ物（種類に依らない形）。 */
 export interface Drafted {
@@ -30,8 +32,16 @@ function readFlow(text: string): Drafted {
   };
 }
 
+/** 時間の図は、点と棒の場所が時刻と長さで決まるので、位置の欄が無い。 */
+function timed(read: (text: string) => TimeDraft): (text: string) => Drafted {
+  return text => ({ ...read(text), fixed: new Set(), placement: {}, meaning: timeMeaning });
+}
+
 /** 種類の行の字 → その種類の下書きを読む物。流れ図は種類の行を書かないので、ここに無い。 */
-const KINDS: ReadonlyMap<string, (text: string) => Drafted> = new Map();
+const KINDS: ReadonlyMap<string, (text: string) => Drafted> = new Map([
+  ['時系列', timed(readTimeline)],
+  ['時間割', timed(readWaterfall)],
+]);
 
 /** 下書きの字を、種類の行で選んだ読み方で読む。書き違いは、行の番号つきで並べて止まる。 */
 export function readDrafted(text: string): Drafted {
@@ -40,9 +50,10 @@ export function readDrafted(text: string): Drafted {
   const [first, second] = at;
   if (first === undefined) return readFlow(text);
   if (second !== undefined) throw draftError([`${second + 1} 行: 種類が 2 つある`]);
-  const name = /^\s*種類\s*:\s*(.*?)\s*$/.exec(lines[first] ?? '')?.[1] ?? '';
+  const name = /^\s*種類\s*:\s*(.*?)\s*$/.exec(lines[first] ?? '')?.[1];
+  if (name === undefined) throw draftError([`${first + 1} 行: 種類の行は「種類: <名>」`]);
   const read = KINDS.get(name);
-  if (read === undefined) throw draftError([`${first + 1} 行: 種類「${name}」は、まだ受けない（流れ図なら種類の行を書かない）`]);
+  if (read === undefined) throw draftError([`${first + 1} 行: 種類「${name}」は ${[...KINDS.keys()].join('・')} のどれか（流れ図なら種類の行を書かない）`]);
   // 種類の行は空にして渡す（行の番号を変えない）。
   return read(lines.with(first, '').join('\n'));
 }

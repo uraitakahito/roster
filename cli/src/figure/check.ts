@@ -1,4 +1,5 @@
 // 文書に埋めた図を、ブラウザの寸法で検査する（model を使わない）: 字が箱からはみ出す・字と字が重なる・線の字が箱に重なる・映る字が小さすぎる。
+// 時系列は札の中に字が収まるか（札の余白は Archify が小さく取るので、緩く見る）、時間割は字が棒に重ならないかを見る。どの図も、図の外へ出た字・塗りの抜けた形（黒）・Archify の英語の残りを見る。
 // 帯の枠線との傷（線の字が枠線に載る・線が枠線の際を走る・線が帯の名をかすめる）は助言として数える（止めない。embed が clear.ts で先に離すので、残るのは離せなかった物。t-69tc）。
 // 線が箱の枠をかすめるような、ほかの寸法で数えにくい傷は数えない（Haiku の画像の検査が拾う）。
 // この script の判じは、ブラウザが要るので CI では試さない。Chrome のある手元でだけ流す試験がある（test/figure-chrome.test.ts）。
@@ -20,6 +21,10 @@ export const GRAZE_PX = 8;
 
 /** 箱の内側に取る余白（映る px。縮めた図では SVG の単位に直して当てる）。字の外枠がこの内に入らなければ「はみ出し」。 */
 export const INSET = 6;
+/** 時系列の札の内側に取る余白（映る px）。 */
+export const CARD_INSET = 1;
+/** Archify が足す英語の字（整える側が外すか、日本語にする物）。残れば、版が替わって整える側の型が外れている。 */
+export const LEFTOVER = /Observed events|Measured timing|Illustrative|^Time:|Wall-clock|wall-clock|^Operation$|compressed|UTC[+-]\d|^[0-9.,]+ (s|ms)$/;
 /** これより小さく映る字は「小さい字」（px）。 */
 export const MIN_PX = 9.5;
 
@@ -37,6 +42,21 @@ export const CHECK_SCRIPT = `(() => {
       const px = parseFloat(getComputedStyle(t).fontSize) * scale;
       if (px < ${MIN_PX}) out.push({ kind: '小さい字', text: t.textContent, px: Math.round(px * 10) / 10 });
     }
+    const frame = svg.getBoundingClientRect();
+    const timeline = svg.querySelector('[data-timeline-at]') !== null;
+    const bars = svg.querySelector('[data-waterfall-start]') !== null;
+    for (const t of svg.querySelectorAll('text')) {
+      const r = t.getBoundingClientRect();
+      if (!inside(r, frame, -1)) out.push({ kind: '図の外へはみ出す', text: t.textContent });
+    }
+    // 色の決まりに当たらない形は、SVG の既定の黒で塗られる（切り抜きの形は映らないので見ない）。
+    for (const e of svg.querySelectorAll('rect,path,circle,polygon,ellipse')) {
+      if (e.closest('clipPath,mask') === null && getComputedStyle(e).fill === 'rgb(0, 0, 0)') out.push({ kind: '色の抜けた形', text: e.tagName + ' ' + (e.getAttribute('class') || '') });
+    }
+    // 書き手の字（名の印のある字）は見ない。
+    for (const t of svg.querySelectorAll('text:not([data-node-label]),title')) {
+      if (${LEFTOVER}.test(t.textContent.replace(/^.* · /, ''))) out.push({ kind: '英語の残り', text: t.textContent });
+    }
     const nodes = [...svg.querySelectorAll('[data-node-id]')].map(g => ({ g, r: [...g.querySelectorAll('rect')].find(r => !r.classList.contains('c-mask')) })).filter(n => n.r);
     const texts = [];
     for (const n of nodes) {
@@ -44,7 +64,12 @@ export const CHECK_SCRIPT = `(() => {
       for (const t of n.g.querySelectorAll('text')) {
         const b = t.getBBox();
         texts.push({ t, b });
-        if (!inside(b, rb, ${INSET} / scale)) out.push({ kind: 'はみ出し', text: t.textContent, node: n.g.getAttribute('data-node-id') });
+        if (bars) {
+          if (hit(b, rb)) out.push({ kind: '字が棒に重なる', text: t.textContent, node: n.g.getAttribute('data-node-id') });
+          continue;
+        }
+        if (timeline) for (const o of nodes) if (o !== n && hit(b, o.r.getBBox())) out.push({ kind: '字が隣の札に重なる', text: t.textContent, node: o.g.getAttribute('data-node-id') });
+        if (!inside(b, rb, (timeline ? ${CARD_INSET} : ${INSET}) / scale)) out.push({ kind: 'はみ出し', text: t.textContent, node: n.g.getAttribute('data-node-id') });
       }
     }
     // 線の字の地（c-mask）が箱に重なると、線の矢じりや箱の枠を隠す。地は、同じ親の中の字と組にする

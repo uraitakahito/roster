@@ -378,7 +378,7 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
     .action(() => print(figureSetup(createContext())));
   figure.command('guide <scenario>').description('Archify の guide を打つ（場面を一言で渡すと、勧める図の種類・入れる物・書き方の手がかりを英語で返す）')
     .action((scenario: string) => print(figureGuide(createContext(), scenario)));
-  figure.command('draft <draft>').description('図の下書き（*.draft）を読み、隣の同じ名の *.json に workflow の JSON を書く（書き方は _shared/figures.md の「6. Archify で描く」。書き違いは行の番号つきで exit 1）')
+  figure.command('draft <draft>').description('図の下書き（*.draft）を読み、隣の同じ名の *.json に Archify の JSON を書く（種類の選び方と書き方は _shared/figures.md の「6. Archify で描く」。書き違いは行の番号つきで exit 1）')
     .action((path: string) => print(figureDraft(createContext(), path)));
   figure.command('validate <json>').description('図の JSON 1 つ（か下書き。下書きがあれば意味が同じかも見る）を、embed と同じ形にして Archify で検査する（落ちれば、診断ごとに直し方を [位置]・[意味] に分けて並べ、exit 1）')
     .action((path: string) => print(figureValidate(createContext(), path)));

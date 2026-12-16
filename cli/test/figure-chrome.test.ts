@@ -9,6 +9,7 @@ import { figureShot } from '../src/commands/figure.ts';
 import { exec } from '../src/exec.ts';
 import { clearLaneRules } from '../src/figure/clear.ts';
 import { tidySvg } from '../src/figure/tidy.ts';
+import { finished } from './figure-time-fixture.ts';
 import { world } from './helpers.ts';
 import { CHROME_TIMEOUT } from './limits.ts';
 
@@ -64,5 +65,31 @@ describe.skipIf(process.env.CI !== undefined || !existsSync(CHROME))('寸法の�
 
   test('線が帯の枠線と近く平行に走る図は「線が帯の枠線の際を走る」の助言を出す', () => {
     expect(shot(tidy.replace('data-composition-points="291,243;337.8,243"', 'data-composition-points="291,178;337.8,178"'))).toMatch(/- 助言: 線が帯の枠線の際を走る: /);
+  }, CHROME_TIMEOUT);
+
+  test.each(['timeline', 'waterfall'] as const)('整えた時間の図（%s）は傷 0 件', (type) => {
+    expect(shot(finished(type))).toMatch(/寸法の検査 0 件\n/);
+  }, CHROME_TIMEOUT);
+
+  test('時間の図に英語の字が残ると「英語の残り」、色の決まりが外れると「色の抜けた形」で止まる', () => {
+    expect(shot(finished('waterfall').replace('36 分</text>', '0.6 s</text>'))).toMatch(/英語の残り: 0\.6 s/);
+    expect(shot(finished('timeline').replace(/(<rect [^>]*)\btl-break-chip\b/, '$1tl-none'))).toMatch(/色の抜けた形: rect tl-none/);
+  }, CHROME_TIMEOUT);
+
+  test('時系列の札を隣へ重ねると「字が隣の札に重なる」、見える枠を狭めると「図の外へはみ出す」で止まる', () => {
+    const svg = finished('timeline');
+    const cards = [...svg.matchAll(/<g [^>]*data-timeline-at=[\s\S]*?<\/g>/g)].map(m => m[0]);
+    const first = cards[0] ?? '';
+    expect(shot(svg.replace(first, `${first}<g transform="translate(12 6)">${first}</g>`))).toMatch(/字が隣の札に重なる: /);
+    expect(shot(svg.replace(/viewBox="0 ([0-9.]+) ([0-9.]+) /, (_m, y: string, w: string) => `viewBox="0 ${y} ${Number(w) / 2} `))).toMatch(/図の外へはみ出す: /);
+  }, CHROME_TIMEOUT);
+
+  test('時間割の長さの字を棒の上へ動かすと「字が棒に重なる」で止まる', () => {
+    // いちばん長い棒（t-c）で動かす。短い棒では、先に棒の名と重なる。
+    const svg = finished('waterfall').replace(/<g [^>]*data-waterfall-status="error"[^>]*>[\s\S]*?<\/g>/, (bar) => {
+      const rect = /<rect x="([0-9.]+)"[^>]*\bwf-solid\b/.exec(bar)?.[1] ?? '';
+      return bar.replace(/(<text x=")[0-9.]+("[^>]*\bwf-num\b)/, `$1${rect}$2`);
+    });
+    expect(shot(svg)).toMatch(/字が棒に重なる: /);
   }, CHROME_TIMEOUT);
 });
