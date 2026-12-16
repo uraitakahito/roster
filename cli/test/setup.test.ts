@@ -109,8 +109,8 @@ function setupWorld(m: Machine, options: { worktree?: boolean, config?: Record<s
   return { w, ctx: { ...w.tpm, root: fakeRoot(options.worktree) } };
 }
 
-/** 変える命令（見るだけの inspect・image inspect・list・status・--version のほか）。 */
-const changes = (w: World): string[] => w.calls.filter(c => c.cmd === 'container' && !['inspect', '--version'].includes(c.args[0] ?? '') && !(['volume', 'image'].includes(c.args[0] ?? '') && c.args[1] === 'inspect') && !(c.args[0] === 'system' && ['status', 'dns'].includes(c.args[1] ?? ''))).map(c => [c.cmd, ...c.args].join(' '));
+/** 変える命令（見るだけの inspect・image inspect・network inspect・list・status・--version のほか）。 */
+const changes = (w: World): string[] => w.calls.filter(c => c.cmd === 'container' && !['inspect', '--version'].includes(c.args[0] ?? '') && !(['volume', 'image', 'network'].includes(c.args[0] ?? '') && c.args[1] === 'inspect') && !(c.args[0] === 'system' && ['status', 'dns'].includes(c.args[1] ?? ''))).map(c => [c.cmd, ...c.args].join(' '));
 
 const infraLines = (ctx: Context): Array<Record<string, unknown>> => {
   try {
@@ -827,6 +827,7 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
     w.answers.set('container inspect castlist.box', running('castlist.box', ref, []));
     w.answers.set(`container image inspect ${ref}`, image('5.1.0', []));
     w.answers.set('container inspect pagetray.box', box('pagetray.box', 'running', 'ghcr.io/uraitakahito/pagetray:v2.9.0'));
+    w.answers.set('container network inspect default', { status: 0, stdout: JSON.stringify([{ id: 'default', status: { ipv4Gateway: '192.168.70.1' } }]), stderr: '' });
     await setup(ctx, { check: true }, fakes());
     const out = w.printed.join('\n');
     expect(out).toContain(`    注: 版が違う（今 v5.1.0（digest が違う: ${ref}）・roster は v5.1.0）。下の「版を上げる手順」の 1`);
@@ -837,7 +838,17 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
     expect(out).toContain('mkdir -p -m 700 ~/pagetray-backups');
     expect(out).toContain('B=~/pagetray-backups/pagetray-$(date +%Y%m%d-%H%M).db');
     expect(out).toContain('(umask 077 && curl -fsS -o "$B" http://127.0.0.1:8806/api/backup)');
-    expect(out).toContain('dig +short @192.168.64.1 pagetray.box');
+    expect(out).toContain('       dig +short @192.168.70.1 pagetray.box');
+  });
+
+  test('DNS の番地が引けなければ、古い番地を出さず、訳と、番地の見方を出す（t-6kws）', async () => {
+    const { w, ctx } = pinnedWorld();
+    w.answers.set('container inspect pagetray.box', box('pagetray.box', 'running', 'ghcr.io/uraitakahito/pagetray:v2.9.0'));
+    w.answers.set('container network inspect default', { status: 1, stdout: '', stderr: 'Error: XPC connection error' });
+    await setup(ctx, { check: true }, fakes());
+    expect(w.printed).toContain('       DNS の番地が引けない（container network inspect default: Error: XPC connection error）。container network inspect default の status.ipv4Gateway を <番地> に入れて打つ:');
+    expect(w.printed).toContain('       dig +short @<番地> pagetray.box');
+    expect(w.printed.join('\n')).not.toMatch(/dig \+short @\d/);
   });
 
   test('4.1.1 からの上げは、5.0.0 の読む側の先の上げと戻せない移行 0009 を言い、写しで先に試す。4.1.0 の直後の替えは言わない（t-2gjz）', async () => {
