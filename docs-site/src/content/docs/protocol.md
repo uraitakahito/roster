@@ -76,6 +76,7 @@ TPM メンバーが書く依頼書には、その課題だけのことを書く�
   - `503`（置き場が castlist に聞けない）: 「castlist に送り手を聞けませんでした」と出て止まる。castlist が起きてから打ち直す。castlist が起きているのに続く時は、`roster report incident` で台帳に挙げる（置き場から castlist に届いていない。[運用](/operations/#起こす)）。
   - `400`（欄 `/sessionRef`。castlist に、この session の登録が無い）: 「castlist に登録が無いと、置き場が答えました（400）」と出て止まる。`/sessionRef` の形の誤り（打ち直しても通らない）は、置き場が断った訳をそのまま出す。session は Bash・Monitor の前に guard が登録するので、打ち直す。続く時は `roster report incident` で台帳に挙げる。
 - `roster page path <URL>` が、置き場の URL を控えの file の path にする（Read tool で読むため）。控えに無ければ、置き場から取って控えに写す。前の置き場の `http://127.0.0.1:8800` の URL も、同じ控えの path になる（browser では、置き場が 8800 でも同じ path で返す）。ページの `src`・`href` が相対で参照する file（下）のうち控えに無い物も取り、ページから同じ相対の所に写して、`参照の file:` の行に path を出す（取れなければ `注意:` の行を出し、ページの path は返す）。
+- `roster page path <URL> --review` は、レビューで読むための写しを作り、その path を 1 行目に出す。写しは、Archify で描いた図の SVG を、図のすぐ後ろに残してある下書きの字に替えた物（下書きの無い前のページの図は、図の中の字と線の端。手で描いた図は、10 KB を超える物だけ中の字にする）。図のほかは元のページと同じ。控えの同じ folder に `<種類>-<番号>.review.html` の名で書き、ページの控えを消す時に一緒に消す。元のページの path・替えた図の数・写しに無い物（図の形・位置など）も行で出す。字に替える図が無ければ、写しは作らず元のページの path を返す。Staff Engineer メンバーと Tech Lead メンバーがレビューで使う。
 - `roster page list` が、置き場のページを絞って探す（`--key`・`--role`・`--workspace`・`--kind`・`--q`・`--reply`。`--json` は記録の配列）。既定は今の project の新しい順 50 件で、`--all-projects` でほかの project も出す。
 - **返事の状態**: 置き場は、Product Manager の返事が要るページに「返事待ち」「答えた」の状態を持ち、callboard のページの一覧は、操作の帯の「返事待ち N 件」・行の印・絞り込みの「返事」で出す。書くのは `roster` の命令で、メンバーは手で書かない。
   - `roster ask pm --url <確認の URL>` が、【ask-pm】を送った後に、そのページを返事待ちにする（置いただけの確認には印が付かない）。

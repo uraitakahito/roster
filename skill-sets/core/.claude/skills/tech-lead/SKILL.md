@@ -114,8 +114,8 @@ repo のメンバーの `roster ask review` は、あなたに【ask-review】�
 
 **起こし直された時**: 【ask-review】は起こした回のメンバーへ届くので、前の回のメンバーに届いた頼みは、あなたには届かない。`roster hello` が「返していないレビューの頼み: N 件」の下に、頼みの番号・頼んだメンバー・見る物・依頼書の URL を並べたら、それを【ask-review】と同じく下の 1〜3 で見て、`--review <番号>` で返す。
 
-1. 依頼書と見る物を読む（ページは `roster page path <URL>`、PR は `gh pr view`・`gh pr diff`。CI の結果は `roster watch pr <URL> --timeout 0`）。
-2. **自分の計画・境の取り決め・そのメンバーの依頼書に照らして見る。**見る所: 取り決めの名と形のとおりか・ほかの repo とぶつからないか・受け持ちの外を触っていないか・試験が受け入れの条件を見ているか。
+1. 依頼書と見る物を読む（ページは `roster page path <URL> --review` の 1 行目の path。図を字に替えた写しで、元のページの path も出る。PR は `gh pr view`・`gh pr diff`。CI の結果は `roster watch pr <URL> --timeout 0`）。
+2. **自分の計画・境の取り決め・そのメンバーの依頼書に照らして見る。**見る所: 取り決めの名と形のとおりか・ほかの repo とぶつからないか・受け持ちの外を触っていないか・試験が受け入れの条件を見ているか・図の種類がページの問いに合い、中身（線の向き・時刻・長さ）が事実と合うか。
 3. レビューのページを書いて置き（`roster page put <file> --kind review`）、返す。
    ```sh
    roster report review --url <レビューのページの URL> --verdict <approve|concerns|reject|not-assessed> --summary "<一言>" [--review <頼みの番号>]

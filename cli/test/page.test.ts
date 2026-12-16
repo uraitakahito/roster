@@ -9,6 +9,7 @@ import { pageDelete, pageImport, pageList, pagePath, pagePut } from '../src/comm
 import { isPageUrl, messagesUrl, pagesDir, pagesUrl } from '../src/commands/store.ts';
 import type { Context } from '../src/context.ts';
 import { writeRole } from '../src/roster.ts';
+import { sourceBlock } from '../src/figure/review-copy.ts';
 import { State } from '../src/state.ts';
 import { world } from './helpers.ts';
 
@@ -279,6 +280,34 @@ describe('roster page path', () => {
     expect(await pagePath(s.role, url)).toEqual([join(s.dir, s.project, 't-x7k2', 'confirm-1.html')]);
     expect(await pagePath(s.role, `${url}?x=1#top`)).toEqual([join(s.dir, s.project, 't-x7k2', 'confirm-1.html')]);
     expect(s.curls()).toHaveLength(before);
+  });
+
+  test('--review は、図を字に替えた写しを隣に書き、写し・元のページ・落ちた物を出す。ページを消すと写しも消える', async () => {
+    const s = setup();
+    const svg = '<svg role="img" data-fig="archify" aria-label="流れ"><text>push</text></svg>';
+    writeFileSync(s.html, `${HTML}${svg}${sourceBlock('f1', '題: 流れ')}`);
+    const url = (await pagePut(s.role, s.html, { kind: 'plan' }))[1]?.replace('URL: ', '') ?? '';
+    const page = join(s.dir, s.project, 't-x7k2', 'plan-1.html');
+    const copy = join(s.dir, s.project, 't-x7k2', 'plan-1.review.html');
+    const out = await pagePath(s.role, url, { review: true });
+    expect(out.slice(0, 2)).toEqual([copy, `元のページ: ${page}`]);
+    expect(out[2]).toContain('図 1 枚を字に替えた（下書き 1・図の中の字と線の端 0・大きい手描きの図の字だけ 0）');
+    expect(out[3]).toContain('写しに無い物:');
+    expect(readFileSync(copy, 'utf8')).toContain('<pre>【図: 流れ】図の下書き\n題: 流れ</pre>');
+    expect(readFileSync(page, 'utf8')).toContain(svg);
+    // 旗が無ければ、今までどおり元のページだけ。
+    expect(await pagePath(s.role, url)).toEqual([page]);
+    await pageDelete(s.tpm, [url], { yes: true });
+    expect([existsSync(page), existsSync(copy)]).toEqual([false, false]);
+  });
+
+  test('--review でも、替える図が無ければ写しを作らず、元のページを返す', async () => {
+    const s = setup();
+    const url = (await pagePut(s.role, s.html, { kind: 'plan' }))[1]?.replace('URL: ', '') ?? '';
+    const out = await pagePath(s.role, url, { review: true });
+    expect(out[0]).toBe(join(s.dir, s.project, 't-x7k2', 'plan-1.html'));
+    expect(out[1]).toContain('写し: 作っていない');
+    expect(existsSync(join(s.dir, s.project, 't-x7k2', 'plan-1.review.html'))).toBe(false);
   });
 
   test('控えに無ければ、置き場から取って控えに写す', async () => {

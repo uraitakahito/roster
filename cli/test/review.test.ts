@@ -76,6 +76,8 @@ describe('roster ask review（Staff Engineer メンバーが居ない時: 命令
     const html = readFileSync((await pagePath(w.tpm, brief))[0] ?? '', 'utf8');
     expect(html).toContain('<section id="summary">');
     for (const part of ['頼み #1', w.plan, '名簿の Key の決め方', SE_TITLE, BRIEF]) expect(html, part).toContain(part);
+    // 見る物がページなら、図を字に替えた写しで読む命令を添える。元のページも開けることも書く
+    expect(html).toContain(`読み方: <code>roster page path ${w.plan} --review</code>（図を字に替えた写しと、元のページの path が出る。どちらも開いてよい）`);
     // メンバーを起こす時の頼みは、送った記録に印の行で残り、その id が頼みの記録に入る（判定の返事の先になる）。配りの口には置かない
     const launched = w.tpm.state.lines<{ id: string, heading: string, key: string, to: string, text: string, launch?: true, peer?: true, carrier?: string }>('log.jsonl').find(l => l.heading === 'ask-review');
     expect(launched).toMatchObject({ key: 'AI-8', to: 'file:2', text: `【ask-review】${brief} 頼み: #1 ${w.plan}`, launch: true, peer: true, carrier: 'launch' });

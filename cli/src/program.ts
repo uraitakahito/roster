@@ -24,7 +24,7 @@ import { messageRecordsSettled } from './commands/message-record.ts';
 import { fileDelete, fileList, filePath, filePut, type FileListOptions, type FilePutOptions } from './commands/file.ts';
 import { chromeList, chromeRun, chromeStart, chromeStop, RUN_TIMEOUT_SECONDS, type ChromeOptions } from './commands/chrome.ts';
 import { figureCheck, figureDraft, figureEmbed, figureGuide, figureNudge, figureSetup, figureShot, figureSvg, figureValidate, type FigureCheckOptions, type FigureEmbedOptions, type FigureNudgeOptions, type FigureShotOptions, type FigureSvgOptions } from './commands/figure.ts';
-import { PAGE_KINDS, pageDelete, pageImport, pageList, pagePath, pagePut, pageReply, type PageDeleteOptions, type PageListOptions } from './commands/page.ts';
+import { PAGE_KINDS, pageDelete, pageImport, pageList, pagePath, pagePut, pageReply, type PageDeleteOptions, type PageListOptions, type PagePathOptions } from './commands/page.ts';
 import { mailArm, mailCheck, mailClaim, mailGate, mailLeft, mailPrompt, mailRelease, mailRewait, mailWait, WAIT_STEP, type StepResult, type WaitResult } from './commands/mail.ts';
 import { registerMessages } from './commands/register.ts';
 import { replyLanguageCheck } from './commands/reply-language.ts';
@@ -324,7 +324,8 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
     .option('--key <Key>', '課題の Key（メンバーは $ROSTER_KEY。TPM メンバーは要る）')
     .action(async (file: string, options: { kind: string, key?: string }) => print(await pagePut(createContext(), file, options)));
   page.command('path <url>').description('置き場の URL を控えの file の path にする（Read tool で読むため。控えに無ければ置き場から取る）')
-    .action(async (url: string) => print(await pagePath(createContext(), url)));
+    .option('--review', '図を字（下書き）に替えた写しを作り、その path を先に出す（レビューで読むため。元のページの path と、替えた物も出す）')
+    .action(async (url: string, options: PagePathOptions) => print(await pagePath(createContext(), url, options)));
   page.command('list').description('置き場のページを絞って探す（今の project の新しい順）')
     .option('--key <Key>', '課題の Key')
     .option('--role <役割>', '置いたメンバーの役割（tpm・software-engineer など。前の置き場から入れた物は unknown）')
