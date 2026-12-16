@@ -34,31 +34,18 @@ npm install -g corepack && corepack enable && nodenv rehash   # pnpm を出す�
 
 ## 起動のしかた
 
-作業する folder で `cli/bin/roster start` を打つ。その terminal で TPM メンバー（Claude Code）が起き、最初の入力 `/tpm` が動く。
+作業する folder で `cli/bin/roster start` を打つ。その terminal で TPM メンバー（Claude Code）が起き、最初の入力 `/tpm` が動く。頭に付けた `ROSTER_MODEL`・`ROSTER_EFFORT` が、TPM メンバーと、TPM メンバーが起こすメンバーの model と effort になる（例の値は既定と同じ）。
 
 ```sh
 cd </foo/bar/roster> # rosterの置き場所
 cd cli && pnpm install --frozen-lockfile   # build は無い（roster は src/ を node で直に動かす）
 cd </your/workspace> # あなたが作業する場所
-/foo/bar/roster/cli/bin/roster start --verbose             # 今いる folder で TPM メンバーを起こす
+ROSTER_MODEL=claude-opus-5-5 ROSTER_EFFORT=medium /foo/bar/roster/cli/bin/roster start --verbose   # 今いる folder で TPM メンバーを起こす
 /foo/bar/roster/cli/bin/roster start --verbose <folder>    # その folder で起こす
 /foo/bar/roster/cli/bin/roster start --print               # 起こさずに、起こす 1 行を出す（別の terminal で打つ・中身を見る時）
 ```
 
-### model と effort を替える
-
-既定は `--model claude-opus-5-5 --effort medium --permission-mode bypassPermissions`。替えるときは、環境変数 `ROSTER_MODEL`・`ROSTER_EFFORT`・`ROSTER_PERMISSION_MODE` を書いてから `roster start` を打つ。
-
-```sh
-# いつも替える: shell の profile（~/.zshrc など）で export する。TPM メンバーにも、TPM メンバーが起こすメンバーにも効く
-export ROSTER_MODEL=claude-fable-5-2
-export ROSTER_EFFORT=medium
-
-# 1 回だけ替える: roster start の前に付ける。起きた TPM メンバーと、その TPM メンバーが起こすメンバーに効く
-ROSTER_EFFORT=high /foo/bar/roster/cli/bin/roster start
-```
-
-値が使われる順などは[設定](/configuration/#model-などの既定の環境変数任意)。
+いつも同じ値で起こすなら、shell の profile（~/.zshrc など）で export しておく。値が使われる順などは[設定](/configuration/#model-などの既定の環境変数任意)。
 
 ## Auditor を起こす
 
