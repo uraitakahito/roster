@@ -442,7 +442,7 @@ roster infra run pagetray -- container run -d --name pagetray.box \
   ghcr.io/uraitakahito/pagetray:<版>
 ```
 
-- `<版>` は `.pagetray-version` の `@` の前（`v4.0.1` など）。pull した image の digest が `@` の後ろと同じかを見る。
+- `<版>` は `.pagetray-version` の `@` の前（`v4.0.2` など）。pull した image の digest が `@` の後ろと同じかを見る。
 - 新しい環境では、`roster setup` が同じ形で作る。上の 1 行を替える時は、`cli/src/commands/setup.ts` の `serviceRuns` も替える（試験 `cli/test/setup.test.ts` が当てる）。
 - `PAGETRAY_CASTLIST_URL` は、送り手を castlist に聞く先（ページの置き場の `ARTIFACT_SHELF_CASTLIST_URL` と同じ形）。
 - 起こしたら、pagetray の docs の「[確かめる](https://uraitakahito.github.io/pagetray/run.html#確かめる)」をし、callboard のメッセージの記録（`http://127.0.0.1:8803/messages`）が 200 で開くことを見る。
