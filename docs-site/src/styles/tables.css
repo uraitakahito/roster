@@ -12,3 +12,17 @@
   white-space: nowrap;
   margin-block: 0;
 }
+
+/* 長い code を src/plugins/hast-split-table-code.ts が区切りの字の後で分けた物。
+   分けた code の間には字が無いので、つなぎ目の左右の余白を消すと 1 つの code に見える。
+   折り返しはつなぎ目（inline-block の間）でだけ起きる。
+   表の 1 列目（行の名）は、つなぎ目でも折り返さない。名が 2 行に割れると行を探しにくい。 */
+.sl-markdown-content table .split-code > code:not(:first-child) {
+  padding-inline-start: 0;
+}
+.sl-markdown-content table .split-code > code:not(:last-child) {
+  padding-inline-end: 0;
+}
+.sl-markdown-content :is(td, th):first-child .split-code {
+  white-space: nowrap;
+}
