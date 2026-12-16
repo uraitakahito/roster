@@ -38,7 +38,12 @@ export const RUNS = {
     { id: 132, name: 'build', conclusion: 'cancelled', runner: '', notes: [replacedBy('pages build and deployment @ gh-pages')] },
     { id: 133, name: 'report-build-status', conclusion: 'cancelled' },
   ],
-  /** 人が止めた（browserhive 46117071438）。 */
+  /** 固まった回を人が止めた（hexascope 49842490880 の 1 回目の形。runner が付いて動いていた。AI-91 の元の回）。 */
+  stoppedWhileRunning: [
+    { id: 145, name: 'test', conclusion: 'cancelled', runner: 'GitHub Actions 8', steps: 13, notes: ['The run was canceled by @someone.'] },
+    { id: 146, name: 'lint', conclusion: 'success', runner: 'GitHub Actions 9', steps: 6 },
+  ],
+  /** 始まる前に人が止めた（browserhive 46117071438）。 */
   stopped: [{ id: 141, name: 'e2e', conclusion: 'cancelled', runner: '', notes: ['The run was canceled by @someone.'] }],
   /** runner が付かなかった（本物の回の結びは failure だが、cancelled で返っても同じに扱う）。 */
   stranded: [
@@ -84,7 +89,7 @@ export function cancelledApi(path: string): ExecResult | undefined {
     const jobs: Job[] = RUNS[name];
     return ok({ total_count: jobs.length, jobs: jobs.map(j => ({ id: j.id, run_id: runId(name), run_attempt: 1, name: j.name, status: 'completed', conclusion: j.conclusion, runner_name: j.runner ?? null, steps: Array.from({ length: j.steps ?? 0 }, () => ({})), html_url: jobUrl(name, j.id) })) });
   }
-  const noted = /^repos\/o\/r\/check-runs\/(\d+)\/annotations$/.exec(path)?.[1];
+  const noted = /^repos\/o\/r\/check-runs\/(\d+)\/annotations(?:\?per_page=100)?$/.exec(path)?.[1];
   const job = (Object.values(RUNS).flat() as Job[]).find(j => String(j.id) === noted);
   return job?.notes === undefined ? undefined : ok(job.notes.map(message => ({ annotation_level: 'failure', message })));
 }

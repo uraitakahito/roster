@@ -67,7 +67,7 @@ describe('揺れを探す（lookFlaky）', () => {
     const LIMIT = 'The job has exceeded the maximum execution time of 20m0s';
     const REPLACED = 'Canceling since a higher priority waiting request for ci exists';
     const cut = ok({ jobs: [{ id: 7, name: 'cli', conclusion: 'cancelled', runner_name: 'GitHub Actions 1', steps: [] }] });
-    const NOTES = `repos/${REPO}/check-runs/7/annotations`;
+    const NOTES = `repos/${REPO}/check-runs/7/annotations?per_page=100`;
     const attempts = { [runsPath()]: ok({ workflow_runs: [run(11, 2, 'success')] }), [jobsPath(11, 2)]: jobs(['cli', 'success']), [jobsPath(11, 1)]: cut };
     const dispatched = {
       [runsPath()]: ok({ workflow_runs: [run(21, 1, 'cancelled', { event: 'push' }), run(22, 1, 'success', { event: 'workflow_dispatch', created_at: '2026-12-04T00:10:00Z' })] }),

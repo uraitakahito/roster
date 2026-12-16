@@ -426,7 +426,7 @@ describe('merge の後の main の workflow を、命令が見て本文に足す
   /** main で test が通り、もう 1 つの回が取り消された（材料は cancelled-runs.ts）。 */
   const cancelledRun = (w: World, workflow: string, name: RunName, jobs: number[]): void => {
     w.mainRuns.list = [mainRun('test', 'completed', 'success'), { ...mainRun(workflow, 'completed', 'cancelled'), url: runUrl(name) }];
-    for (const path of [`repos/o/r/actions/runs/${runId(name)}/jobs?per_page=100`, ...jobs.map(id => `repos/o/r/check-runs/${id}/annotations`)]) {
+    for (const path of [`repos/o/r/actions/runs/${runId(name)}/jobs?per_page=100`, ...jobs.map(id => `repos/o/r/check-runs/${id}/annotations?per_page=100`)]) {
       const answer = cancelledApi(path);
       if (answer !== undefined) w.answers.set(`gh api ${path}`, answer);
     }
@@ -442,7 +442,7 @@ describe('merge の後の main の workflow を、命令が見て本文に足す
   test('取り消しの訳を読めない時は、通ったと書かず、送らずに止まる', async () => {
     const w = await started();
     cancelledRun(w, 'e2e', 'timeout', []);
-    w.answers.set('gh api repos/o/r/check-runs/101/annotations', { status: 1, stdout: '', stderr: 'gh: HTTP 502: Bad Gateway' });
+    w.answers.set('gh api repos/o/r/check-runs/101/annotations?per_page=100', { status: 1, stdout: '', stderr: 'gh: HTTP 502: Bad Gateway' });
     await expect(reportMerged(w.se, { pr: PR, note: '入れた' })).rejects.toThrow(/時間の上限で切れたのかを読めない/);
     expect(texts(w, 'file:tpm')).toEqual([]);
   });

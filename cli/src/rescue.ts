@@ -172,14 +172,16 @@ function describe(exec: Exec, repo: string, job: ApiJob, now: Date): Stranded | 
  * 落ちた物（見張りの Named）が、みな runner の付かない取り消しかを見る。
  * - PR の check は、link の job の id で job を読む（取り消しの印の無い check は、本当の落ちとみなす）。
  * - main・tag の workflow は、回の URL から、いちばん新しい試みの job を引き、落ちた job がみな runner の付かない取り消しかを見る。
+ * - 取り消しの訳を GitHub から読めなかった回（doubt が unread）は脇に置き、残りだけで見る（後の回に替わっただけかもしれない回が 1 度読めないだけで、流し直しを止めない。流し直した後の見回りで、また読む）。
  * 1 つでも説明できない落ちがあれば none（本当の落ちを、流し直しで 15 分遅らせない）。
  * now は、流し直しの数の 1 続きを切るのに使う（EPISODE_GAP_MS）。
  */
-export function lookStranded(exec: Exec, repo: string, failed: Named[], now: Date): StrandLook {
+export function lookStranded(exec: Exec, repo: string, all: Named[], now: Date): StrandLook {
+  const failed = all.filter(f => f.doubt !== 'unread');
   if (failed.length === 0) return { state: 'none' };
   // GitHub を読む前に、印と字だけで分かる本当の落ち（取り消しの印の無い check・回も job も読めない URL）を外す。
-  // 上限で切れた・訳を決められない取り消し（見張りが annotation を読んで印を付けた物）も、流し直さない。
-  if (failed.some(f => f.cut !== undefined || f.doubt !== undefined || (jobRefOf(f.url) !== undefined && f.cancelled !== true) || (jobRefOf(f.url) === undefined && runIdOf(f.url) === undefined))) return { state: 'none' };
+  // 上限で切れた・人が止めた・訳を決められない取り消し（見張りが annotation を読んで印を付けた物）も、流し直さない。
+  if (failed.some(f => f.cut !== undefined || f.stopped === true || f.doubt !== undefined || (jobRefOf(f.url) !== undefined && f.cancelled !== true) || (jobRefOf(f.url) === undefined && runIdOf(f.url) === undefined))) return { state: 'none' };
   const found: Stranded[] = [];
   for (const f of failed) {
     const ref = jobRefOf(f.url);

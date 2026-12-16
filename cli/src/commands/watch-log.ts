@@ -49,7 +49,7 @@ interface RunRow {
 const JOB_LINK = /\/actions\/runs\/\d+\/job\/(\d+)/;
 /** step・job が落ちた（止まった）結び。 */
 const STOPPED = new Set(['failure', 'timed_out', 'cancelled', 'startup_failure']);
-/** main の回のうち、読む落ちた回の結び。取り消された回は、roster watch main と同じ分け方（cancelled.ts）で、後の回に替わった・人が止めた物のほかを読む。 */
+/** main の回のうち、読む落ちた回の結び。取り消された回は、roster watch main と同じ分け方（cancelled.ts）で、後の回に替わった物のほかを読む。 */
 const RUN_FAILED = new Set(['failure', 'timed_out', 'startup_failure']);
 // eslint-disable-next-line no-control-regex -- 端末の色の字（ESC [ … m）を落とすため
 const ANSI = /\u001B\[[0-9;?]*[A-Za-z]/g;
@@ -85,7 +85,8 @@ function cancelLine(ctx: Context, repo: string, id: number, conclusion: string |
   const why = whyJob(ctx.exec, repo, id);
   switch (why.state) {
     case 'timeout': return [`取り消しの訳: ${cutText(why.limit)}`];
-    case 'set-aside': return ['取り消しの訳: 後の回に替わったか、人が止めた'];
+    case 'stopped': return ['取り消しの訳: 人が止めた'];
+    case 'replaced': return ['取り消しの訳: 後の回に替わった'];
     case 'stranded': return ['取り消しの訳: runner が付かなかった'];
     case 'unknown': return ['取り消しの訳: 決められない（annotation に訳の字が無い。時間の上限で切れたのかもしれない）'];
     case 'unread': return [`取り消しの訳: 読めない（${why.stderr.trim().split('\n').at(-1) ?? ''}）`];
@@ -112,7 +113,7 @@ function failedMainJobs(ctx: Context, pr: PrRef): FailedJob[] {
   for (const run of latest.values()) {
     if (run.status !== 'completed' || run.databaseId === undefined) continue;
     const why = run.conclusion === 'cancelled' ? whyRun(ctx.exec, pr.repo, run.databaseId) : undefined;
-    if (why === undefined ? !RUN_FAILED.has(run.conclusion ?? '') : why.state === 'set-aside') continue;
+    if (why === undefined ? !RUN_FAILED.has(run.conclusion ?? '') : why.state === 'replaced') continue;
     // 時間の上限で切れた job を先に読む（読む数に上限が在るので、巻き込まれた job の後ろに隠さない）。
     if (why?.state === 'timeout') {
       jobs.push(...why.jobs.map(j => ({ name: j.name, ...jobIdOf(j.url), ...(j.url === undefined ? {} : { url: j.url }) })));

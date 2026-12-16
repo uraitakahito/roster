@@ -6,8 +6,10 @@ import type { Exec } from './exec.ts';
 
 /** 上限で切れた job の annotation の字。後ろに上限（20m0s・6h0m0s など）が続く。 */
 const TIMED_OUT = /exceeded the maximum execution time(?: of (\w+))?/;
-/** 落ちでない取り消しの annotation の字: 同じ concurrency の group の後の回に替わった・人が止めた。 */
-const SET_ASIDE = /Canceling since a higher priority waiting request|The run was canceled by/;
+/** 同じ concurrency の group の、後の回に替わった job の annotation の字。 */
+const REPLACED = 'Canceling since a higher priority waiting request';
+/** 人（か API）が止めた job の annotation の字。後ろに、止めた者の名が続く。 */
+const STOPPED = 'The run was canceled by';
 /** runner が付かずに取り消された job の annotation の字（GitHub が付ける。人や concurrency が取り消した job には付かない）。流し直すのは rescue.ts。 */
 export const NOT_ACQUIRED = 'was not acquired by Runner';
 
@@ -40,14 +42,15 @@ export interface Unread {
 /**
  * job 1 つの取り消しの訳。
  * - timeout: 上限で切れた。
- * - set-aside: 後の回に替わったか、人が止めた。
+ * - stopped: 人が止めた。
+ * - replaced: 後の回に替わった。
  * - stranded: runner が付かなかった。
  * - unknown: どの字も無い（「The operation was canceled.」だけ・annotation が無い）。
  */
-export type JobWhy = { state: 'timeout', limit?: string } | { state: 'set-aside' } | { state: 'stranded' } | { state: 'unknown' } | Unread;
+export type JobWhy = { state: 'timeout', limit?: string } | { state: 'stopped' } | { state: 'replaced' } | { state: 'stranded' } | { state: 'unknown' } | Unread;
 
 /** 回 1 つの取り消しの訳（job の訳をまとめた物）。 */
-export type RunWhy = { state: 'timeout', jobs: CutJob[] } | { state: 'set-aside' } | { state: 'stranded' } | { state: 'unknown' } | Unread;
+export type RunWhy = { state: 'timeout', jobs: CutJob[] } | { state: 'stopped' } | { state: 'replaced' } | { state: 'stranded' } | { state: 'unknown' } | Unread;
 
 function api<T>(exec: Exec, path: string): T | Unread {
   const r = exec('gh', ['api', path]);
@@ -66,16 +69,17 @@ const badAnswer = (path: string): Unread => ({ state: 'unread', status: 0, stder
 /** job に runner が付いて動いたか。動いていない job は、上限で切れえない（runner の名が付いたまま step が 0 で返る job もある）。 */
 export const ran = (job: CancelledJob): boolean => (job.runner_name ?? '') !== '' || (job.steps ?? []).length > 0;
 
-/** job の annotation を 1 度読み、取り消しの訳を分ける。 */
+/** job の annotation を 1 度読み、取り消しの訳を分ける（既定の 30 件では、警告の多い job で訳の字が漏れうるので、100 件まで引く）。 */
 export function whyJob(exec: Exec, repo: string, id: number): JobWhy {
-  const path = `repos/${repo}/check-runs/${id}/annotations`;
+  const path = `repos/${repo}/check-runs/${id}/annotations?per_page=100`;
   const notes = api<{ message?: string }[]>(exec, path);
   if (isUnread(notes)) return notes;
   if (!Array.isArray(notes)) return badAnswer(path);
   const text = notes.map(n => n.message ?? '').join('\n');
   const cut = TIMED_OUT.exec(text);
   if (cut !== null) return { state: 'timeout', ...(cut[1] === undefined ? {} : { limit: cut[1] }) };
-  if (SET_ASIDE.test(text)) return { state: 'set-aside' };
+  if (text.includes(STOPPED)) return { state: 'stopped' };
+  if (text.includes(REPLACED)) return { state: 'replaced' };
   return { state: text.includes(NOT_ACQUIRED) ? 'stranded' : 'unknown' };
 }
 
@@ -95,34 +99,36 @@ function jobsOf(exec: Exec, repo: string, run: number): CancelledJob[] | Unread 
 /**
  * 取り消された回の訳を分ける。
  * - 動いた job は、みな読む（後の回に替わった回の中に、先に上限で切れた job が混ざりうる）。1 つでも上限で切れていれば timeout。
+ * - 人が止めた job が在れば stopped（後の回が仕事を済ませるとは言えない。固まった回を人が止めたのかもしれない）。
  * - 動いた job に、訳の分からない物があれば unknown（上限で切れたのではないと言い切れない）。
  * - 動かなかった job は上限で切れえないので、訳の分かる job がまだ無い時だけ、分かるまで読む（docs の公開の形では、待っていた job だけに字が付き、頼る job は空）。
- * - 取り消された job が 1 つも無い回（job が作られる前に替わった、など）は、切れた job が無いので set-aside。
+ * - 取り消された job が 1 つも無い回（job が作られる前に替わった、など）は、切れた job が無いので replaced。
  */
 export function whyRun(exec: Exec, repo: string, run: number): RunWhy {
   const all = jobsOf(exec, repo, run);
   if (isUnread(all)) return all;
   const cancelled = all.filter(j => j.conclusion === 'cancelled' || j.conclusion === 'timed_out');
-  if (cancelled.length === 0) return { state: 'set-aside' };
+  if (cancelled.length === 0) return { state: 'replaced' };
   const read = (job: CancelledJob): { job: CancelledJob, why: JobWhy } => ({
     job,
     why: job.conclusion === 'timed_out' ? { state: 'timeout' } : job.id === undefined ? { state: 'unknown' } : whyJob(exec, repo, job.id),
   });
   const seen = cancelled.filter(ran).map(read);
   const has = (state: JobWhy['state']): boolean => seen.some(s => s.why.state === state);
-  if (!has('timeout') && !has('set-aside') && !has('unknown') && !has('unread')) {
+  if (seen.every(s => s.why.state === 'stranded')) {
     // 動かなかった job: 訳の字が付いた物が 1 つ見つかれば、字の無い job はその連れとみなす。
     for (const job of cancelled.filter(j => !ran(j))) {
       seen.push(read(job));
-      if (has('timeout') || has('set-aside')) break;
+      if (has('timeout') || has('stopped') || has('replaced')) break;
     }
   }
   const cut = seen.flatMap(({ job, why }) => why.state === 'timeout' ? [{ name: job.name ?? '（名無し）', ...(job.html_url === undefined ? {} : { url: job.html_url }), ...(why.limit === undefined ? {} : { limit: why.limit }) }] : []);
   if (cut.length > 0) return { state: 'timeout', jobs: cut };
+  if (has('stopped')) return { state: 'stopped' };
   const unread = seen.map(s => s.why).find(isUnread);
   if (unread !== undefined) return unread;
   if (seen.some(s => ran(s.job) && s.why.state === 'unknown')) return { state: 'unknown' };
-  if (has('set-aside')) return { state: 'set-aside' };
+  if (has('replaced')) return { state: 'replaced' };
   return { state: has('stranded') ? 'stranded' : 'unknown' };
 }
 

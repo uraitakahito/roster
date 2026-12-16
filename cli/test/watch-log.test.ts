@@ -103,7 +103,7 @@ describe('roster watch log', () => {
         run(46, 'pr-target', 'failure', '2026-12-05T01:00:00Z', 'pull_request_target'),
       ]),
       'api repos/o/r/actions/runs/44/jobs': cancelledApi(`repos/o/r/actions/runs/${runId('replaced')}/jobs?per_page=100`) as ExecResult,
-      'api repos/o/r/check-runs/121/annotations': cancelledApi('repos/o/r/check-runs/121/annotations') as ExecResult,
+      'api repos/o/r/check-runs/121/annotations?per_page=100': cancelledApi('repos/o/r/check-runs/121/annotations?per_page=100') as ExecResult,
       'run view 43 --repo o/r --json jobs': ok({ jobs: [{ databaseId: 8, name: 'unit', conclusion: 'failure', url: JOB8 }, { databaseId: 9, name: 'build', conclusion: 'success' }] }),
       'api repos/o/r/actions/jobs/8/logs': text(T('##[error]boom')),
       'api repos/o/r/actions/jobs/8': ok({ conclusion: 'failure', steps: [{ name: 'Test', conclusion: 'failure' }] }),

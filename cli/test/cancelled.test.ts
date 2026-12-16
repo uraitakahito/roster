@@ -50,11 +50,12 @@ describe('取り消された回の訳を分ける（whyRun）', () => {
     ['timeout', 'timeout'],
     ['timeoutAndFailure', 'timeout'],
     ['timeoutThenReplaced', 'timeout'],
-    ['replaced', 'set-aside'],
-    ['replacedBeforeStart', 'set-aside'],
-    ['stopped', 'set-aside'],
-    ['strandedAndStopped', 'set-aside'],
-    ['noJobs', 'set-aside'],
+    ['replaced', 'replaced'],
+    ['replacedBeforeStart', 'replaced'],
+    ['stopped', 'stopped'],
+    ['stoppedWhileRunning', 'stopped'],
+    ['strandedAndStopped', 'stopped'],
+    ['noJobs', 'replaced'],
     ['stranded', 'stranded'],
     ['unexplained', 'unknown'],
     ['replacedAndUnexplained', 'unknown'],
@@ -70,7 +71,7 @@ describe('取り消された回の訳を分ける（whyRun）', () => {
     const filler = Array.from({ length: 100 }, (_, i) => ({ id: i + 1, name: `j${i}`, conclusion: 'success' }));
     const cut = { id: 101, name: 'last', conclusion: 'cancelled', runner_name: 'GitHub Actions 9', steps: [] };
     const path = 'repos/o/r/actions/runs/5/jobs?per_page=100';
-    const answers: Record<string, unknown> = { [path]: { total_count: 101, jobs: filler }, [`${path}&page=2`]: { total_count: 101, jobs: [cut] }, 'repos/o/r/check-runs/101/annotations': [{ message: 'The job has exceeded the maximum execution time of 20m0s' }] };
+    const answers: Record<string, unknown> = { [path]: { total_count: 101, jobs: filler }, [`${path}&page=2`]: { total_count: 101, jobs: [cut] }, 'repos/o/r/check-runs/101/annotations?per_page=100': [{ message: 'The job has exceeded the maximum execution time of 20m0s' }] };
     expect(whyRun((_cmd, args) => ok(answers[args[1] ?? '']), 'o/r', 5)).toMatchObject({ state: 'timeout', jobs: [{ name: 'last', limit: '20m0s' }] });
   });
 
@@ -92,10 +93,16 @@ describe('main・tag の判じ', () => {
     expect(tag.lines[0]).toContain('時間の上限 20m0s で切れた');
   });
 
-  test.each<RunName>(['replaced', 'replacedBeforeStart', 'stopped', 'noJobs'])('%s は今までどおり、落ちに数えず、取り消しの数を出す', async (name) => {
+  test.each<RunName>(['replaced', 'replacedBeforeStart', 'noJobs'])('%s は今までどおり、落ちに数えず、取り消しの数を出す', async (name) => {
     const r = await watchMain(member(gh([PASSED, cancelled(name)]).exec), PR);
     expect(r.code).toBe(WATCH_EXIT.passed);
     expect(r.lines[0]).toContain('取り消し 1 つ（後の回が済ませたかは見ていない）');
+  });
+
+  test.each<RunName>(['stopped', 'stoppedWhileRunning'])('人が止めた回（%s）は、「通った」にせず、落ちに「人が止めた」と書く', async (name) => {
+    const r = await watchMain(member(gh([PASSED, cancelled(name)]).exec), PR);
+    expect(r.code).toBe(WATCH_EXIT.failed);
+    expect(r.lines[0]).toBe(`落ちた: ${name}（取り消し・人が止めた・${runUrl(name)}）`);
   });
 
   test('訳を決められない取り消しは、「通った」にせず、落ちに書き分ける', async () => {
@@ -140,9 +147,9 @@ describe('main・tag の判じ', () => {
 });
 
 describe('runner が付かない取り消しの流し直し（AI-79）は変えない', () => {
-  const rerun = async (runs: unknown[]): Promise<{ code: number, reruns: string[] }> => {
+  const rerun = async (runs: unknown[], override: [string, ExecResult][] = []): Promise<{ code: number, reruns: string[] }> => {
     const reruns: string[] = [];
-    const s = gh(runs);
+    const s = gh(runs, override);
     const exec: Exec = (cmd, args) => {
       if (args[0] === 'run' && args[1] === 'rerun') {
         reruns.push(args.join(' '));
@@ -161,7 +168,12 @@ describe('runner が付かない取り消しの流し直し（AI-79）は変え�
     expect(r.reruns[0]).toContain(`run rerun ${runId('stranded')}`);
   });
 
-  test.each<RunName>(['timeout', 'unexplained'])('%s の回が並んでいれば、流し直さず落ちで終える', async (name) => {
+  test('並んだ回の訳を読めない（502）時も、付かなかった回は流し直す', async () => {
+    const r = await rerun([cancelled('replaced'), cancelled('stranded', { conclusion: 'failure' })], [['check-runs/121/', HTTP_502]]);
+    expect(r.reruns[0]).toContain(`run rerun ${runId('stranded')}`);
+  });
+
+  test.each<RunName>(['timeout', 'stoppedWhileRunning', 'unexplained'])('%s の回が並んでいれば、流し直さず落ちで終える', async (name) => {
     expect(await rerun([cancelled('stranded', { conclusion: 'failure' }), cancelled(name)])).toEqual({ code: WATCH_EXIT.failed, reruns: [] });
   });
 });
@@ -171,13 +183,13 @@ describe('PR の check', () => {
   const pr = (annotations: ExecResult): Exec => (_cmd, args) => {
     const path = args[1] ?? '';
     if (args[0] === 'pr') return path === 'checks' ? ok([{ name: 'test', bucket: 'cancel', link }, { name: 'lint', bucket: 'pass' }]) : ok({ state: 'MERGED', headRefOid: 'a', headRefName: 't' });
-    if (path.endsWith('/annotations')) return annotations;
+    if (path.endsWith('/annotations?per_page=100')) return annotations;
     return path.includes('/actions/jobs/') && !args.includes('-q') ? ok({ id: 101, conclusion: 'cancelled', runner_name: 'GitHub Actions 1', steps: [] }) : { status: 0, stdout: '1\n', stderr: '' };
   };
 
   test('上限で切れた check は、取り消しでなく上限と書く。読めなければ「取り消し」のまま（どちらも落ち）', async () => {
     const watched = async (annotations: ExecResult) => watchPr(member(pr(annotations)), PR, { timeout: 0, notMine: '試験' });
-    const r = await watched(cancelledApi('repos/o/r/check-runs/101/annotations') as ExecResult);
+    const r = await watched(cancelledApi('repos/o/r/check-runs/101/annotations?per_page=100') as ExecResult);
     expect(r.code).toBe(WATCH_EXIT.failed);
     expect(r.lines.join('\n')).toContain(`test（時間の上限 20m0s で切れた・${link}）`);
     const down = await watched(HTTP_502);
@@ -202,7 +214,7 @@ describe('roster watch log main', () => {
       `== e2e（${jobUrl('timeoutThenReplaced', 172)}）（job 172）`,
       '結び: cancelled ／ 落ちた step: Run e2e（cancelled） ／ 取り消しの訳: 時間の上限 30m0s で切れた',
       `== Build（${jobUrl('timeoutThenReplaced', 171)}）（job 171）`,
-      '結び: cancelled ／ 落ちた step: Run e2e（cancelled） ／ 取り消しの訳: 後の回に替わったか、人が止めた',
+      '結び: cancelled ／ 落ちた step: Run e2e（cancelled） ／ 取り消しの訳: 後の回に替わった',
     ]);
   });
 });
