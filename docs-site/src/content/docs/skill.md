@@ -16,7 +16,7 @@ skill セット `<名前>` の skill は `skill-sets/<名前>/.claude/skills/` �
 
 ## agent type の定義（`.claude/agents/`）
 
-skill セットの `.claude/agents/<名>.md` は、subagent（Agent tool と `context: fork` の skill が起こす）の定義。種類ごとの意味（組み込みの種類も）は [agent type](/agents/) の頁にある。core の物は、どのメンバーにも `--add-dir` で渡る。Claude Code は `--add-dir` の先の定義も読み、同じ名なら組み込みの agent type より勝つ（Claude Code の文書には書かれていない。確かめた記録は[下](#確かめた記録)）。
+skill セットの `.claude/agents/<名>.md` は、subagent（Agent tool と `context: fork` の skill が起こす）の定義。種類ごとの意味（組み込みの種類も）は [agent type](/agents/) の頁にある。core の物は、どのメンバーにも `--add-dir` で渡る。Claude Code は `--add-dir` の先の定義も読み、同じ名なら組み込みの agent type より勝つ（Claude Code の文書には書かれていない）。
 
 | 定義 | 使う所 | model | 道具 | `maxTurns` |
 |---|---|---|---|---|
@@ -30,7 +30,7 @@ skill セットの `.claude/agents/<名>.md` は、subagent（Agent tool と `co
 
 ### 読むだけの 2 つ（`Explore`・`audit-reader`）
 
-- `Explore` を Haiku にする訳: 組み込みは親の model を受け継ぐ（Opus より上の model の下では Opus に止める）。メンバーの読むだけの探しが Opus で動いていた（7 日で $98.96）。探しは軽い仕事なので Haiku で動かす（入れる前に、記録の頼み 10 本を Opus と Haiku で比べた）。
+- `Explore` を Haiku にする訳: 組み込みは親の model を受け継ぐ（Opus より上の model の下では Opus に止める）。メンバーの読むだけの探しが Opus で動いていた。探しは軽い仕事なので Haiku で動かす。
 - `audit-reader` を Opus にする訳: 監査の証拠の字をそのまま写す仕事なので、`Explore` の Haiku に替えずに今までどおり Opus で動かす。
 - 定義し直すと、組み込みの道具の止めは引き継がれない。そこで `disallowedTools` に次の 9 つを書く。
   - `Agent`・`Artifact`・`ArtifactComments`・`ArtifactData`・`ArtifactCheck`・`ExitPlanMode`・`Edit`・`Write`・`NotebookEdit`
@@ -109,13 +109,6 @@ Claude Code は知らせずに `general-purpose`（親の model。メンバー�
 ### 戻す時
 
 `Explore.md` を消す。merge して本体を pull すると、動いているメンバーも組み込みの `Explore` に戻る。
-
-### 確かめた記録
-
-- 2026-11-28 t-cjj4: `--add-dir` の先の定義が組み込みより勝つことを、Claude Code 2.1.332 の中と手元の試しで確かめた。pull の直後に、動いているメンバーの `Explore` が `claude-haiku-5-5` で動いた（台帳 #435）。
-- 2026-12-05 t-pb7b: `ship-reader` を足して pull した後、このメンバーでは 20 分ほど Agent tool が「Agent type 'ship-reader' not found」と断った。同じ日、直した ship-read を merge して pull した後も、このメンバーの fork には前の本文が渡った。
-- 台帳 #956: 読み直す前に新しい種類の fork の skill を呼ぶと、`general-purpose` で動き、subagent の guard も効かなかった。
-- Claude Code 2.1.346 の手元の試し: `maxTurns` の上限に当たると、Agent tool で起こした時も fork の skill の agent でも止まった。試しでは道具の途中で止まり、答えは無く「It was still calling tools and had produced no report.」が続いた。
 
 ## skill
 
