@@ -105,9 +105,11 @@ const NOTE_GAP = 6;
 export const NOTE_SLACK = 0.04;
 /** 相手の数ごとの、縦の線と縦の線の間（固定した版の Archify が、幅 760 に並べた時の値）。7 人からは並ばない。 */
 const LANE_GAPS: Readonly<Record<number, number>> = { 2: 468, 3: 235, 4: 174, 5: 138, 6: 114 };
-/** 相手の数ごとの、名の長さの上限（全角の字の数）。超えると Archify が箱に入らないと断るので、先に日本語で断る。 */
-const NAME_MOST: Readonly<Record<number, number>> = { 2: 14, 3: 14, 4: 10, 5: 8, 6: 6 };
+/** 相手の数ごとの、名の長さの上限（全角の字の数）。これを超えると、字と箱の枠の間が寸法の検査の余白（check.ts の INSET）に足りないか、Archify が断る。 */
+const NAME_MOST: Readonly<Record<number, number>> = { 2: 13, 3: 13, 4: 9, 5: 7, 6: 5 };
 const MOST = Math.max(...Object.keys(LANE_GAPS).map(Number));
+/** 線の端（縦の線から離れる分）の合わせた幅。 */
+const EDGE_ENDS = 14;
 /** 注の左の空き（縦の線から字まで）と右の空き。 */
 const NOTE_PAD = 25;
 
@@ -177,6 +179,13 @@ export function readTalk(text: string): TimeDraft {
   if (over !== undefined) errors.push(`${over.n} 行: 相手は ${MOST} つまで（今は ${parties.list.length}。減らすか、2 枚に分ける）`);
   const most = NAME_MOST[parties.list.length] ?? Infinity;
   for (const { n, id, label } of parties.list) if (textWidth(label, 1) > most) errors.push(`${n} 行: 相手「${id}」の名「${label}」が長い（相手が ${parties.list.length} つの時は、全角で ${most} 字まで）`);
+  if (errors.length === 0) {
+    const at = (id: string): number => parties.list.findIndex(p => p.id === id);
+    for (const { n, from, to, label } of edges) {
+      const room = Math.floor(((LANE_GAPS[parties.list.length] ?? 0) * Math.abs(at(from) - at(to)) - EDGE_ENDS) / SUB_PX);
+      if (textWidth(label, 1) > room) errors.push(`${n} 行: 線の字「${label}」が長い（「${from}」と「${to}」の間は、全角で ${room} 字まで。長い説明は注に移す）`);
+    }
+  }
   if (errors.length > 0) throw draftError(inOrder(errors));
 
   const messages: Record<string, unknown>[] = [];
@@ -250,6 +259,8 @@ export function readStates(text: string): TimeDraft {
   const road = once.get('道', `道の行が無い（${form}）`).split(/\s+->\s+/).filter(id => id !== '');
   if (road.length === 1) errors.push(`${roadLine} 行: 道の行は「${form}」`);
   else for (const id of new Set(road)) if (states.unknown(id)) errors.push(`${roadLine} 行: 道が知らない状態「${id}」を指す`);
+  const twice = road.find((id, i) => road.indexOf(id) !== i);
+  if (twice !== undefined) errors.push(`${roadLine} 行: 道に「${twice}」が 2 度ある（戻りは線の行にだけ書く）`);
   errors.push(...unknownEnds(edges, states, '状態'));
   // 書き違えた線は edges に入らないので、ほかの誤りが無い時だけ見る。
   if (errors.length === 0) {

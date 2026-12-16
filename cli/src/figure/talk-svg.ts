@@ -14,11 +14,28 @@ function plainTitles(svg: string): string {
   return svg.replace(/ · (?:Sequence participant|Lifecycle state)(<\/title>)/g, '$1').replace(/ data-node-context="[^"]*"/g, '');
 }
 
-/** やりとり: 英語を外し、上下の余白を切る。Archify は高さを 480 より低くしないので、線が少なければ、縦の線もいちばん下の物のすぐ下で止める。 */
+/** 入れ子の区切り 1 段ごとに、中の枠と名を左右から寄せる幅。 */
+const NEST = 8;
+
+/** 入れ子の区切りの枠と名を、深さの分だけ内へ寄せる（Archify はどの枠も同じ幅で描き、外と中の左右が重なる）。 */
+function nestSegments(svg: string, json: FigureJson): string {
+  const { segments = [] } = json as { segments?: { from: number, to: number }[] };
+  const inset = (i: string | undefined): number => {
+    const own = segments[Number(i)];
+    return own === undefined ? 0 : NEST * segments.slice(0, Number(i)).filter(s => s.to >= own.to).length;
+  };
+  const shift = (s: string, by: number): string => s.replace(/ x="([-0-9.]+)"/g, (_m, x: string) => ` x="${Number(x) + by}"`);
+  return svg
+    .replace(/<rect [^>]*data-composition-frame-kind="segment"[^>]*data-composition-frame-id="(\d+)"[^>]*>/g, (rect, i: string) =>
+      shift(rect, inset(i)).replace(/ width="([0-9.]+)"/, (_m, w: string) => ` width="${Number(w) - 2 * inset(i)}"`))
+    .replace(/<g [^>]*data-segment-id="(\d+)"[^>]*>[\s\S]*?<\/g>/g, (group, i: string) => shift(group, inset(i)));
+}
+
+/** やりとり: 英語を外し、入れ子の枠を寄せ、上下の余白を切る。Archify は高さを 480 より低くしないので、線が少なければ、縦の線もいちばん下の物のすぐ下で止める。 */
 export function prepareTalk(svg: string, json: FigureJson): string {
   const [, , width = 0] = viewBoxOf(svg);
   const end = talkBottom(json) + TALK_TAIL;
-  return plainTitles(svg)
+  return nestSegments(plainTitles(svg), json)
     .replace(/viewBox="[^"]*"/, `viewBox="0 ${TALK_TOP} ${width} ${end + TALK_FOOT - TALK_TOP}"`)
     .replace(/(<path d="M ([-0-9.]+) [-0-9.]+ L \2 )[-0-9.]+(" class="a-default"[^>]*stroke-dasharray)/g, `$1${end}$3`);
 }
@@ -28,9 +45,28 @@ export function prepareStates(svg: string): string {
   return plainTitles(svg).replace(/<g [^>]*data-lifecycle-initial-marker[\s\S]*?<\/g>/, g => g.replace(/ style="[^"]*"/g, ''));
 }
 
-/** やりとりだけの色（整える style に足す）: 戻りと非同期は破線。 */
+/** 分かれの線の字と、縦の線の間（Archify の SVG の単位）。 */
+const BESIDE = 6;
+
+/** 状態: 縦の線の横に置かれた線の字が、大きくした分だけ線に掛かる時は、同じ側へ離す。 */
+export function finishStates(svg: string): string {
+  return svg.replace(/<g [^>]*data-edge-label="[^"]*"[^>]*data-edge-id="([^"]+)"[^>]*>\s*<rect x="([-0-9.]+)" y="([-0-9.]+)" width="([0-9.]+)" height="([0-9.]+)"[\s\S]*?<\/g>/g, (group, id: string, ...at: string[]) => {
+    const [x = 0, y = 0, w = 0, h = 0] = at.slice(0, 4).map(Number);
+    const path = new RegExp(`<path [^>]*data-edge-id="${id}"[^>]*data-composition-points="([^"]+)"`).exec(svg)?.[1] ?? '';
+    const points = path.split(';').map(p => p.split(',').map(Number) as [number, number]);
+    for (const [i, [x1, y1]] of points.slice(0, -1).entries()) {
+      const [x2, y2] = points[i + 1] ?? [x1, y1];
+      if (x1 !== x2 || Math.max(y1, y2) < y || Math.min(y1, y2) > y + h) continue;
+      const by = x + w / 2 < x1 ? Math.min(0, x1 - BESIDE - (x + w)) : Math.max(0, x1 + BESIDE - x);
+      return group.replace(/ x="([-0-9.]+)"/g, (_m, v: string) => ` x="${(Number(v) + by).toFixed(1)}"`);
+    }
+    return group;
+  });
+}
+
+/** やりとりだけの色（整える style に足す）: 戻りと非同期は破線、誤りは赤。 */
 export function talkStyle(s: string): string {
-  return `${s} .a-dashed{stroke-dasharray:5 4}`;
+  return `${s} .a-dashed{stroke-dasharray:5 4}${s} path.a-security{stroke:var(--ng);fill:none}${s} marker .m-security{fill:var(--ng)}`;
 }
 
 /** 状態だけの色（整える style に足す）。箱の色は、状態の種類で決める（Archify の塗りは、暗い画面で黒くなる）。 */

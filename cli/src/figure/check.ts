@@ -25,6 +25,8 @@ export const INSET = 6;
 export const CARD_INSET = 1;
 /** Archify が時間の図と関わりの図に足す英語の字（整える側が外すか、日本語にする物）。残れば、版が替わって整える側の型が外れている。 */
 export const LEFTOVER = /Observed events|Sequence participant|Lifecycle state|Measured timing|Illustrative|^Time:|Wall-clock|wall-clock|^Operation$|compressed|UTC[+-]\d|^[0-9.,]+ (s|ms)$/;
+/** 下書きから作った関わりの図の、箱の title に残る英語（後ろに状態の補いが付くので、LEFTOVER の「30 s」などの型は、書き手の字に当たる）。 */
+export const TITLE_LEFTOVER = /Sequence participant|Lifecycle state/;
 /** これより小さく映る字は「小さい字」（px）。 */
 export const MIN_PX = 9.5;
 
@@ -56,7 +58,7 @@ export const CHECK_SCRIPT = `(() => {
     // 書き手の字（名の印のある字・帯の名）は見ない。流れ図と docs の sequence は、線の字などの書き手の字を見分ける印が無いので見ない（下書きから作った関わりの図は、箱の title だけ）。
     const words = timeline || bars ? 'text:not([data-node-label],[data-timeline-lane]>text),title' : 'title';
     if (timeline || bars || svg.hasAttribute('data-drafted')) for (const t of svg.querySelectorAll(words)) {
-      if (${LEFTOVER}.test(t.textContent.replace(/^.*( · | › )/, ''))) out.push({ kind: '英語の残り', text: t.textContent });
+      if ((timeline || bars ? ${LEFTOVER} : ${TITLE_LEFTOVER}).test(t.textContent.replace(/^.*( · | › )/, ''))) out.push({ kind: '英語の残り', text: t.textContent });
     }
     const nodes = [...svg.querySelectorAll('[data-node-id]')].map(g => ({ g, r: [...g.querySelectorAll('rect')].find(r => !r.classList.contains('c-mask')) })).filter(n => n.r);
     const texts = [];

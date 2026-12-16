@@ -13,6 +13,7 @@ import { fitFigure } from '../src/figure/fit.ts';
 import { meaningDiff, readDrafted } from '../src/figure/kinds.ts';
 import { sourceBlock } from '../src/figure/review-copy.ts';
 import { tidySvg } from '../src/figure/tidy.ts';
+import { STATES } from './figure-talk-fixture.ts';
 import { world } from './helpers.ts';
 
 const FIXTURE = readFileSync(join(import.meta.dirname, 'fixtures', 'archify', 'workflow-light.svg'), 'utf8');
@@ -30,7 +31,7 @@ function setup(fake: Exec): Context {
 }
 
 /** Archify の偽物: export-svg は FIXTURE を書き、finalize・visual-check は答えを返す。打った命令を集める。 */
-function fakeArchify(calls: string[][] = [], visual: Record<string, unknown> = {}): Exec {
+function fakeArchify(calls: string[][] = [], visual: Record<string, unknown> = {}, finalized: Record<string, unknown> = {}): Exec {
   return (cmd, args) => {
     if (cmd !== 'env') return ok();
     calls.push(args);
@@ -42,7 +43,7 @@ function fakeArchify(calls: string[][] = [], visual: Record<string, unknown> = {
     }
     if (args.includes('finalize')) {
       writeFileSync(args[args.indexOf('finalize') + 3] ?? '', '<html></html>');
-      return ok(JSON.stringify({ status: 'pass', diagnostics: [] }));
+      return ok(JSON.stringify({ status: 'pass', diagnostics: [], ...finalized }));
     }
     if (args.includes('visual-check')) {
       const dir = args[args.indexOf('--out-dir') + 1] ?? '';
@@ -407,5 +408,20 @@ describe('roster figure check', () => {
     expect(() => figureCheck(setup(fakeArchify([], { status: 'fail', diagnostics: [{ code: 'viewer/overflow', message: 'x' }] })), w.draft)).toThrow(/viewer\/overflow[\s\S]*測りが落ちました/);
     expect(() => figureCheck(setup(fakeArchify([], { status: 'skipped', error: 'No supported browser found.' })), w.draft)).toThrow('visual-check を流せません');
     expect(() => figureCheck(ctx, w.draft, { round: '-1' })).toThrow('--round');
+  });
+
+  test('縦に長く画面 1 枚に入らないだけの落ちは、流れ図のほかでは通す。ほかの診断が混ざる時と流れ図は止まる', () => {
+    const tall = { status: 'fail', diagnostics: [{ code: 'viewer/viewport-overflow', message: 'tall' }] };
+    const other = { status: 'fail', diagnostics: [...tall.diagnostics, { code: 'viewer/overflow', message: 'x' }] };
+    const w = writer();
+    figureDraft(setup(fakeArchify()), w.draft);
+    expect(() => figureCheck(setup(fakeArchify([], tall)), w.draft)).toThrow('測りが落ちました');
+    writeFileSync(w.draft, STATES);
+    figureDraft(setup(fakeArchify()), w.draft);
+    const lines = figureCheck(setup(fakeArchify([], tall, tall)), w.draft);
+    expect(lines[0]).toContain('pass。縦に長く画面 1 枚に入らないのは、文書では傷に数えない');
+    expect(lines.join('\n')).not.toContain('viewport-overflow');
+    expect(() => figureCheck(setup(fakeArchify([], other)), w.draft)).toThrow('viewer/overflow');
+    expect(() => figureCheck(setup(fakeArchify([], tall, other)), w.draft)).toThrow('viewer/overflow');
   });
 });

@@ -43,6 +43,6 @@ export function rawSvg(type: TalkType): string {
 export function finished(type: TalkType): string {
   const { json } = readDrafted(type === 'talk' ? TALK : STATES);
   const kind = drawKind(json);
-  const tidy = tidySvg(kind.prepare(rawSvg(type), json), { prefix: 'fig-t', version: 'v3.3.2', notes: kind.notes(json), center: kind.center, ...(kind.style === undefined ? {} : { style: kind.style }), ...(kind.noteSlack === undefined ? {} : { noteSlack: kind.noteSlack }) });
+  const tidy = tidySvg(kind.prepare(rawSvg(type), json), { prefix: 'fig-t', version: 'v3.3.2', notes: kind.notes(json), center: kind.center, tightMasks: kind.tightMasks, ...(kind.style === undefined ? {} : { style: kind.style }), ...(kind.noteSlack === undefined ? {} : { noteSlack: kind.noteSlack }) });
   return kind.finish(tidy, json).svg.replace('<svg ', '<svg data-drafted="" ');
 }
