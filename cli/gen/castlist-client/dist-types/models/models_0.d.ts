@@ -337,6 +337,46 @@ export interface FrameLink {
     except?: string[] | undefined;
 }
 /**
+ * 解説の 1 行（言語ごとの字。どちらか 1 つは在る）。
+ * @public
+ */
+export interface FrameValueNoteText {
+    ja?: string | undefined;
+    en?: string | undefined;
+}
+/**
+ * 値 1 つの解説。
+ * @public
+ */
+export interface FrameValueNote {
+    /**
+     * 解説の 1 行（言語ごとの字。どちらか 1 つは在る）。
+     * @public
+     */
+    text: FrameValueNoteText | undefined;
+    /**
+     * 詳しい頁（http(s) の絶対 URL）。
+     * @public
+     */
+    url?: string | undefined;
+}
+/**
+ * 列の値の解説（1 行の文と、詳しい頁の URL）。
+ * @public
+ */
+export interface FrameValueNotes {
+    /**
+     * 解説の全体の頁（http(s) の絶対 URL）。
+     * @public
+     */
+    page?: string | undefined;
+    /**
+     * 値の字ごとの解説（200 件まで）。
+     * @public
+     */
+    items: Record<string, FrameValueNote> | undefined;
+}
+/**
  * frame の列の記述（hexascope の受け渡しの `fields` の 1 つ）。
  * @public
  */
@@ -422,6 +462,11 @@ export interface FrameField {
      * @public
      */
     links?: FrameLink[] | undefined;
+    /**
+     * 値の解説。使用量の表の列 `agent` だけ。設定 `CASTLIST_FRAME_AGENT_DOCS_URL` の file を読めている時だけ。
+     * @public
+     */
+    valueNotes?: FrameValueNotes | undefined;
 }
 /**
  * frame の出どころ。

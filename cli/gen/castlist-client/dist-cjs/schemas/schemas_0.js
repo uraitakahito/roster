@@ -1,8 +1,8 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.PutEventInput$ = exports.ListWorkOutput$ = exports.ListWorkInput$ = exports.ListUsageOutput$ = exports.ListUsageInput$ = exports.ListSettingsOutput$ = exports.ListSettingsInput$ = exports.ListSessionsOutput$ = exports.ListSessionsInput$ = exports.ListSessionSettingsOutput$ = exports.ListSessionSettingsInput$ = exports.ListEventsOutput$ = exports.ListEventsInput$ = exports.Link$ = exports.GraphNode$ = exports.GetUsageFrameOutput$ = exports.GetUsageFrameInput$ = exports.GetToolUseFrameOutput$ = exports.GetToolUseFrameInput$ = exports.GetTimelineOutput$ = exports.GetTimelineInput$ = exports.GetSessionSettingAtOutput$ = exports.GetSessionSettingAtInput$ = exports.GetSessionOutput$ = exports.GetSessionLineageOutput$ = exports.GetSessionLineageInput$ = exports.GetSessionInput$ = exports.GetRequestIntervalFrameOutput$ = exports.GetRequestIntervalFrameInput$ = exports.GetHealthOutput$ = exports.GetHealthInput$ = exports.GetGraphOutput$ = exports.GetGraphInput$ = exports.FrameText$ = exports.FrameSource$ = exports.FrameLinkLabel$ = exports.FrameLink$ = exports.FrameField$ = exports.EventRow$ = exports.Event$ = exports.Binding$ = exports.errorTypeRegistries = exports.ValidationException$ = exports.Unavailable$ = exports.PayloadTooLarge$ = exports.NotFound$ = exports.InternalError$ = exports.Forbidden$ = exports.Conflict$ = exports.CastlistServiceException$ = void 0;
-exports.PutSetting$ = exports.PutRequestInterval$ = exports.PutLink$ = exports.PutEvent$ = exports.ListWork$ = exports.ListUsage$ = exports.ListSettings$ = exports.ListSessionSettings$ = exports.ListSessions$ = exports.ListEvents$ = exports.GetUsageFrame$ = exports.GetToolUseFrame$ = exports.GetTimeline$ = exports.GetSessionSettingAt$ = exports.GetSessionLineage$ = exports.GetSession$ = exports.GetRequestIntervalFrame$ = exports.GetHealth$ = exports.GetGraph$ = exports.ValidationExceptionField$ = exports.SessionSummary$ = exports.WorkSession$ = exports.Work$ = exports.UsageSession$ = exports.UsageBucket$ = exports.Usage$ = exports.ToolUseNotes$ = exports.TimelineEvent$ = exports.SettingRow$ = exports.Setting$ = exports.SessionState$ = exports.SessionRow$ = exports.SessionResolution$ = exports.SessionBinding$ = exports.ResolveSessionsOutput$ = exports.ResolveSessionsInput$ = exports.RequestedSettings$ = exports.RegisterSessionOutput$ = exports.RegisterSessionInput$ = exports.PutWorkOutput$ = exports.PutWorkInput$ = exports.PutUsageOutput$ = exports.PutUsageInput$ = exports.PutSettingOutput$ = exports.PutSettingInput$ = exports.PutRequestIntervalOutput$ = exports.PutRequestIntervalInput$ = exports.PutLinkOutput$ = exports.PutLinkInput$ = exports.PutEventOutput$ = void 0;
-exports.ResolveSessions$ = exports.RegisterSession$ = exports.PutWork$ = exports.PutUsage$ = void 0;
+exports.ListUsageOutput$ = exports.ListUsageInput$ = exports.ListSettingsOutput$ = exports.ListSettingsInput$ = exports.ListSessionsOutput$ = exports.ListSessionsInput$ = exports.ListSessionSettingsOutput$ = exports.ListSessionSettingsInput$ = exports.ListEventsOutput$ = exports.ListEventsInput$ = exports.Link$ = exports.GraphNode$ = exports.GetUsageFrameOutput$ = exports.GetUsageFrameInput$ = exports.GetToolUseFrameOutput$ = exports.GetToolUseFrameInput$ = exports.GetTimelineOutput$ = exports.GetTimelineInput$ = exports.GetSessionSettingAtOutput$ = exports.GetSessionSettingAtInput$ = exports.GetSessionOutput$ = exports.GetSessionLineageOutput$ = exports.GetSessionLineageInput$ = exports.GetSessionInput$ = exports.GetRequestIntervalFrameOutput$ = exports.GetRequestIntervalFrameInput$ = exports.GetHealthOutput$ = exports.GetHealthInput$ = exports.GetGraphOutput$ = exports.GetGraphInput$ = exports.FrameValueNoteText$ = exports.FrameValueNotes$ = exports.FrameValueNote$ = exports.FrameText$ = exports.FrameSource$ = exports.FrameLinkLabel$ = exports.FrameLink$ = exports.FrameField$ = exports.EventRow$ = exports.Event$ = exports.Binding$ = exports.errorTypeRegistries = exports.ValidationException$ = exports.Unavailable$ = exports.PayloadTooLarge$ = exports.NotFound$ = exports.InternalError$ = exports.Forbidden$ = exports.Conflict$ = exports.CastlistServiceException$ = void 0;
+exports.PutEvent$ = exports.ListWork$ = exports.ListUsage$ = exports.ListSettings$ = exports.ListSessionSettings$ = exports.ListSessions$ = exports.ListEvents$ = exports.GetUsageFrame$ = exports.GetToolUseFrame$ = exports.GetTimeline$ = exports.GetSessionSettingAt$ = exports.GetSessionLineage$ = exports.GetSession$ = exports.GetRequestIntervalFrame$ = exports.GetHealth$ = exports.GetGraph$ = exports.ValidationExceptionField$ = exports.SessionSummary$ = exports.WorkSession$ = exports.Work$ = exports.UsageSession$ = exports.UsageBucket$ = exports.Usage$ = exports.ToolUseNotes$ = exports.TimelineEvent$ = exports.SettingRow$ = exports.Setting$ = exports.SessionState$ = exports.SessionRow$ = exports.SessionResolution$ = exports.SessionBinding$ = exports.ResolveSessionsOutput$ = exports.ResolveSessionsInput$ = exports.RequestedSettings$ = exports.RegisterSessionOutput$ = exports.RegisterSessionInput$ = exports.PutWorkOutput$ = exports.PutWorkInput$ = exports.PutUsageOutput$ = exports.PutUsageInput$ = exports.PutSettingOutput$ = exports.PutSettingInput$ = exports.PutRequestIntervalOutput$ = exports.PutRequestIntervalInput$ = exports.PutLinkOutput$ = exports.PutLinkInput$ = exports.PutEventOutput$ = exports.PutEventInput$ = exports.ListWorkOutput$ = exports.ListWorkInput$ = void 0;
+exports.ResolveSessions$ = exports.RegisterSession$ = exports.PutWork$ = exports.PutUsage$ = exports.PutSetting$ = exports.PutRequestInterval$ = exports.PutLink$ = void 0;
 const _B = "Binding";
 const _Bi = "Bindings";
 const _C = "Conflict";
@@ -20,6 +20,10 @@ const _FLL = "FrameLinkLabel";
 const _FLr = "FrameLinks";
 const _FS = "FrameSource";
 const _FT = "FrameText";
+const _FVN = "FrameValueNote";
+const _FVNI = "FrameValueNoteItems";
+const _FVNT = "FrameValueNoteText";
+const _FVNr = "FrameValueNotes";
 const _GG = "GetGraph";
 const _GGI = "GetGraphInput";
 const _GGO = "GetGraphOutput";
@@ -189,6 +193,7 @@ const _iT = "inputTokens";
 const _iTn = "incidentType";
 const _in = "inferred";
 const _is = "issuer";
+const _it = "items";
 const _j = "ja";
 const _k = "key";
 const _ki = "kind";
@@ -218,11 +223,12 @@ const _o = "order";
 const _oA = "occurredAt";
 const _oCMU = "outputCostMicroUsd";
 const _oT = "outputTokens";
-const _p = "protocol";
+const _p = "page";
 const _pTIT = "peakTotalInputTokens";
 const _pa = "path";
-const _pr = "present";
-const _pre = "presence";
+const _pr = "protocol";
+const _pre = "present";
+const _pres = "presence";
 const _r = "role";
 const _rA = "receivedAt";
 const _re = "reason";
@@ -258,6 +264,7 @@ const _ta = "table";
 const _tag = "tags";
 const _tar = "target";
 const _te = "term";
+const _tex = "text";
 const _ti = "title";
 const _tim = "time";
 const _to = "to";
@@ -268,6 +275,7 @@ const _uR = "unboundRows";
 const _ur = "url";
 const _us = "usage";
 const _v = "value";
+const _vN = "valueNotes";
 const _va = "values";
 const _ve = "version";
 const _ver = "verdict";
@@ -358,8 +366,8 @@ exports.EventRow$ = [3, n2, _ER,
 ];
 exports.FrameField$ = [3, n2, _FF,
     0,
-    [_n, _t, _r, _l, _de, _u, _cu, _lo, _f, _b, _k, _en, _h, _a, _dec, _te, _li],
-    [0, 0, 0, () => exports.FrameText$, () => exports.FrameText$, 0, 0, 2, 1, 0, 2, 0, 2, 15, 15, 0, () => FrameLinks], 3
+    [_n, _t, _r, _l, _de, _u, _cu, _lo, _f, _b, _k, _en, _h, _a, _dec, _te, _li, _vN],
+    [0, 0, 0, () => exports.FrameText$, () => exports.FrameText$, 0, 0, 2, 1, 0, 2, 0, 2, 15, 15, 0, () => FrameLinks, () => exports.FrameValueNotes$], 3
 ];
 exports.FrameLink$ = [3, n2, _FL,
     0,
@@ -380,6 +388,21 @@ exports.FrameText$ = [3, n2, _FT,
     0,
     [_j, _en_],
     [0, 0], 2
+];
+exports.FrameValueNote$ = [3, n2, _FVN,
+    0,
+    [_tex, _ur],
+    [() => exports.FrameValueNoteText$, 0], 1
+];
+exports.FrameValueNotes$ = [3, n2, _FVNr,
+    0,
+    [_it, _p],
+    [() => FrameValueNoteItems, 0], 1
+];
+exports.FrameValueNoteText$ = [3, n2, _FVNT,
+    0,
+    [_j, _en_],
+    [0, 0]
 ];
 exports.GetGraphInput$ = [3, n2, _GGI,
     0,
@@ -408,7 +431,7 @@ exports.GetRequestIntervalFrameInput$ = [3, n2, _GRIFI,
 ];
 exports.GetRequestIntervalFrameOutput$ = [3, n2, _GRIFO,
     0,
-    [_p, _so, _fr, _to, _aO, _fi, _va, _tr, _hi, _tB],
+    [_pr, _so, _fr, _to, _aO, _fi, _va, _tr, _hi, _tB],
     [0, () => exports.FrameSource$, 5, 5, 5, () => FrameFields, [() => FrameColumns, 0], 2, 15, 0], 9
 ];
 exports.GetSessionInput$ = [3, n2, _GSI,
@@ -458,7 +481,7 @@ exports.GetToolUseFrameInput$ = [3, n2, _GTUFI,
 ];
 exports.GetToolUseFrameOutput$ = [3, n2, _GTUFO,
     0,
-    [_p, _so, _fr, _to, _aO, _fi, _va, _tr, _hi, _not, _tB],
+    [_pr, _so, _fr, _to, _aO, _fi, _va, _tr, _hi, _not, _tB],
     [0, () => exports.FrameSource$, 5, 5, 5, () => FrameFields, [() => FrameColumns, 0], 2, 15, () => exports.ToolUseNotes$, 0], 10
 ];
 exports.GetUsageFrameInput$ = [3, n2, _GUFI,
@@ -468,7 +491,7 @@ exports.GetUsageFrameInput$ = [3, n2, _GUFI,
 ];
 exports.GetUsageFrameOutput$ = [3, n2, _GUFO,
     0,
-    [_p, _so, _ta, _fr, _to, _aO, _fi, _va, _tr, _hi, _ne],
+    [_pr, _so, _ta, _fr, _to, _aO, _fi, _va, _tr, _hi, _ne],
     [0, () => exports.FrameSource$, 0, 5, 5, 5, () => FrameFields, [() => FrameColumns, 0], 2, 15, 0], 10
 ];
 exports.GraphNode$ = [3, n2, _GN,
@@ -638,12 +661,12 @@ exports.SessionResolution$ = [3, n2, _SR,
 ];
 exports.SessionRow$ = [3, n2, _SRe,
     0,
-    [_i, _n, _ki, _is, _sA, _rA, _cS, _la, _pr, _in, _ur, _fEA, _lEA, _lET, _pre, _sk, _mo, _ef],
+    [_i, _n, _ki, _is, _sA, _rA, _cS, _la, _pre, _in, _ur, _fEA, _lEA, _lET, _pres, _sk, _mo, _ef],
     [0, 0, 0, 0, 5, 5, 2, 128 | 0, 2, 2, 0, 5, 5, 0, 0, 2, 0, 0], 11
 ];
 exports.SessionState$ = [3, n2, _SS,
     0,
-    [_pr, _in, _pre, _eA, _eAx],
+    [_pre, _in, _pres, _eA, _eAx],
     [2, 2, 0, 5, 5], 2
 ];
 exports.Setting$ = [3, n2, _S,
@@ -769,6 +792,9 @@ var WorkSessions = [1, n2, _WSo,
 var WorkTags = 64 | 0;
 var ValidationExceptionFieldList = [1, n1, _VEFL,
     0, () => exports.ValidationExceptionField$
+];
+var FrameValueNoteItems = [2, n2, _FVNI,
+    0, 0, () => exports.FrameValueNote$
 ];
 var Labels = 128 | 0;
 exports.GetGraph$ = [9, n2, _GG,
