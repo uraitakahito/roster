@@ -100,7 +100,7 @@ Claude Code は知らせずに `general-purpose`（親の model。メンバー�
 - skill の `agent` を別の種類に替えた直後も、同じく止まる（読み直されれば通る）。
 - shell の命令を打たずに終わる subagent は止められない。今の fork の skill は、どれも初めに shell の命令を打つ。
 
-### Claude Code の版を上げた時
+### Claude Code のバージョンを上げた時
 
 - `--add-dir` の先の定義がまだ読まれるかを確かめる。文書に無い振る舞いなので、黙って読まれなくなりうる。その時は組み込みの `Explore`（Opus）に戻る。
 - subagent の写しの `*.meta.json` の `model` が `claude-haiku-5-5` なら効いている。
