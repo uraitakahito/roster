@@ -13,7 +13,7 @@ import type { Line, TimeDraft } from './time.ts';
 /** 位置の欄（図の意味を変えない、線の欄だけ）。命令がどの線にも labelAt を書き、Archify は labelAt が在ると labelDx・labelDy・labelSegment を見ないので、その 3 つは入れない。 */
 export const PLACE_FIELDS = { connections: ['labelAt', 'fromSide', 'toSide', 'via'] } as const;
 
-/** Archify が受けるいちばん小さい図の幅と高さ。 */
+/** Archify が受けるいちばん小さい図の幅と高さ（余った下の空きは、整える前に preparePlaces が切る）。 */
 const LEAST_VIEW = [320, 240] as const;
 /** 箱と囲みの左右の余白（字が入る幅は、箱か囲みの幅からこれを引いた物）。 */
 const BOX_PAD = 16;
@@ -162,7 +162,7 @@ export function readPlaces(text: string): TimeDraft {
   // 並べが決まらないうちは、線の通り道を見ない（直せば消える断りを重ねて出さない）。
   const placed = errors.length === 0;
   const grid = new Grid(columns);
-  const { placements, pads, problems } = routeLinks(placed ? links : [], cells, grid);
+  const { placements, pads, problems } = routeLinks(placed ? links : [], cells, placed ? regions : [], grid);
   errors.push(...problems.map(({ n, why }) => `${n} 行: ${why}`));
   const fits = (n: number, what: string, text: string, px: number, width: number): void => {
     const room = width - BOX_PAD;
@@ -192,6 +192,12 @@ export function readPlaces(text: string): TimeDraft {
     },
     summary: `囲み ${regions.length}・箱 ${boxes.length}・線 ${links.length}`,
   };
+}
+
+/** 図の高さ（いちばん下の箱から決める）。 */
+export function placesHeight(json: FigureJson): number {
+  const { components = [] } = json as { components?: { pos: [number, number], size: [number, number] }[] };
+  return Math.max(...components.map(c => c.pos[1] + c.size[1])) + LEFT;
 }
 
 /** 置き場所の図の JSON の意味を、人の読む行にする（線の位置の欄は出さない）。 */

@@ -7,6 +7,7 @@ import { figureDraft, figureNudge } from '../src/commands/figure.ts';
 import { TITLE_LEFTOVER } from '../src/figure/check.ts';
 import { fitFigure } from '../src/figure/fit.ts';
 import { meaningDiff, readDrafted } from '../src/figure/kinds.ts';
+import { preparePlaces } from '../src/figure/talk-svg.ts';
 import { finishedPlaces, PLACES, RAW_PLACES } from './figure-place-fixture.ts';
 import { world } from './helpers.ts';
 
@@ -27,6 +28,9 @@ function linesOf(text: string): { id: string, from: string, to: string, points: 
   };
   return connections.map(c => ({ id: c.id, from: c.from, to: c.to, points: [end(c.from, c.fromSide), ...c.via ?? [], end(c.to, c.toSide)] }));
 }
+
+/** 右の囲みの上の辺から線が出る下書き。`name` は右の囲みの名、`rest` は足す行。 */
+const FROM_TOP = (name: string, ...rest: string[]): string => ['種類: 置き場所', '題: t', '囲み a: 左', `囲み b: ${name}`, '箱 a.p: 箱 | | 今', '箱 a.q: 箱 | | 今', ...[1, 2, 3].map(n => `箱 b.x${n}: 箱 | | 今 | @0,${n}`), '線 a.q -> b.x1: 呼ぶ', '線 b.x1 -> a.p: 返す', ...rest].join('\n');
 
 /** 2 本の線が、長さを持って重なる所。 */
 function overlap(a: readonly Point[], b: readonly Point[]): string[] {
@@ -89,6 +93,21 @@ describe('置き場所の下書き', () => {
     expect(placed(pairs('a.p -> b.r', 'b.s -> a.p')).connections).toMatchObject([{ fromSide: 'right', toSide: 'left' }, { fromSide: 'left', toSide: 'bottom' }]);
   });
 
+  test('上の辺から出す線は、囲みの枠線から離して外を通す（脇を通る線で枠が広がっても）', () => {
+    const height = (text: string): number => linesOf(text).find(l => l.from === 'b_x1' && l.to === 'a_p')!.points[1]![1];
+    // 枠の上の線は、箱の 24 上。脇を通る線が在れば 32 上。
+    expect(170 - height(FROM_TOP('右'))).toBe(34);
+    expect(170 - height(FROM_TOP('右', '線 b.x1 -> b.x3: 飛ばす'))).toBe(42);
+  });
+
+  test('箱を飛ばす線が 1 列にたくさん在っても、並べを試す数に上限が在る', () => {
+    const many = ['種類: 置き場所', '題: t', '囲み a: 左', ...Array.from({ length: 22 }, (_, i) => `箱 a.b${i}: 箱 | | 今`), ...Array.from({ length: 20 }, (_, i) => `線 a.b${i} -> a.b${i + 2}: 字`)].join('\n');
+    const start = performance.now();
+    expect(() => readDrafted(many)).toThrow('見分けられない');
+    // 上限が無いと 5 秒より長い（今は 0.1 秒ほど）。
+    expect(performance.now() - start).toBeLessThan(2000);
+  });
+
   test('縦に並ぶ箱をみな結んでも、線の字どうしが重ならない', () => {
     const { components, connections } = placed(STACK);
     const [, , r] = components;
@@ -135,6 +154,7 @@ describe('置き場所の下書き', () => {
     ['長い線の字', PLACES.replace(': 送る', ': あいうえおかきくけこさしすせそ'), '12 行: 線の字「あいうえおかきくけこさしすせそ」が長い（「mac.cli」と「ctr.nats」の間は、全角で '],
     ['縦の線の長い字', PLACES.replace(': 打つ', ': あいうえおかきくけこさし'), '10 行: 線の字「あいうえおかきくけこさし」が長い'],
     ['長い囲みの名', PLACES.replace('囲み mac: 手元', `囲み mac: ${'あ'.repeat(30)}`), '3 行: 囲み「mac」の名「'],
+    ['囲みの名を貫く線', FROM_TOP('あ'.repeat(19)), '11 行: 線「b.x1」→「a.p」が、囲みの名「'],
     ['入れ違う 2 本', pairs('a.p -> b.s', 'a.q -> b.r'), '10 行: 線「a.q」→「b.r」が、9 行の線と同じ所を通り、見分けられない'],
     ['総当たりの 4 本', pairs('a.p -> b.r', 'a.p -> b.s', 'a.q -> b.r', 'a.q -> b.s'), '同じ所を通り、見分けられない'],
     ['間の箱がふさぐ線', `${regions(3)}\n線 r0.a -> r2.a: う`, '9 行: 線「r0.a」→「r2.a」の通り道を、間の箱「r1.a」がふさぐ'],
@@ -165,6 +185,12 @@ describe('置き場所の図を描く', () => {
     expect(marks.filter(m => !RAW_PLACES.includes(m))).toEqual([]);
     expect([...RAW_PLACES.matchAll(/<title>([^<]*)<\/title>/g)].map(m => m[1] ?? '')).toEqual(['メンバー · 手元', '命令 · roster · 手元', '記録 · state · 手元', '置き場 · ページ · container', '知らせ · メッセージ · container']);
     expect(TITLE_LEFTOVER.test('命令 · roster · 手元')).toBe(false);
+  });
+
+  test('1 段だけの図は、Archify の下限より低い所で下の空きを切る', () => {
+    const { json } = readDrafted(`${regions(2)}\n線 r0.a -> r1.a: う`);
+    expect(preparePlaces('<svg viewBox="0 0 600 240"></svg>', json)).toBe('<svg viewBox="0 0 600 150"></svg>');
+    expect(preparePlaces('<svg viewBox="0 0 600 378"></svg>', readDrafted(PLACES).json)).toBe('<svg viewBox="0 0 600 378"></svg>');
   });
 
   // Archify は長い補いと線の字だけを小さくするので、そのままだと 13px と 10px が混ざる。

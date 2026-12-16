@@ -15,6 +15,12 @@ export const MOST_COLUMNS = 3;
 /** 箱から囲みの枠線まで（脇を通る線が在る囲みは広くする）。 */
 export const PAD = 14;
 const WIDE_PAD = 32;
+/** 箱から、囲みの上の枠線まで（名の分だけ、余白より広い）・下の枠線まで・名の字の上と下の端まで。 */
+const HEAD = 24;
+const FOOT = 20;
+const NAME = [20, 4] as const;
+/** 囲みの枠線と、並んで走る線の間。 */
+const CLEAR = 10;
 /** 脇を通る線の、箱からの離れ。 */
 const ASIDE = 18;
 /** 並んだ縦の線どうしの間。 */
@@ -38,6 +44,12 @@ export interface Cell {
   col: number
   row: number
   region: string
+}
+
+/** 囲みの id と名。 */
+export interface Region {
+  id: string
+  label: string
 }
 
 /** 下書きの線（`n` は行の番号）。 */
@@ -184,7 +196,7 @@ const rectOf = ([a, b]: [Point, Point]): Rect => [Math.min(a[0], b[0]) - 1, Math
 const REORDER = '箱の書く順か @列,段 を替えて、線が入れ違わないようにする。それでも重なるなら、線をまとめるか 2 枚に分ける';
 
 /** 線の字の場所を候補から選び、重なりを集める。 */
-function check(links: readonly Link[], ways: ReadonlyMap<number, Way>, boxes: readonly Rect[]): { spots: Map<number, Spot>, problems: Problem[] } {
+function check(links: readonly Link[], ways: ReadonlyMap<number, Way>, boxes: readonly Rect[], names: readonly { label: string, rect: Rect }[]): { spots: Map<number, Spot>, problems: Problem[] } {
   const problems: Problem[] = [];
   const spots = new Map<number, Spot>();
   const taken = new Map<number, Rect>();
@@ -195,6 +207,8 @@ function check(links: readonly Link[], ways: ReadonlyMap<number, Way>, boxes: re
   for (const [i, a] of all.entries()) {
     const other = all.slice(0, i).find(b => !joined(a.link, b.link) && a.lines.some(s => b.lines.some(t => along(s, t))));
     if (other !== undefined) problems.push({ n: a.link.n, why: `線「${a.link.from}」→「${a.link.to}」が、${other.link.n} 行の線と同じ所を通り、見分けられない（${REORDER}）` });
+    const name = names.find(r => a.lines.some(s => hits(r.rect, rectOf(s))));
+    if (name !== undefined) problems.push({ n: a.link.n, why: `線「${a.link.from}」→「${a.link.to}」が、囲みの名「${name.label}」を貫く（囲みの名を短くするか、箱の書く順か @列,段 を替える）` });
   }
   for (const { index, link, way, lines } of all) {
     const half = labelWidth(link.label) / 2;
@@ -202,6 +216,7 @@ function check(links: readonly Link[], ways: ReadonlyMap<number, Way>, boxes: re
     const blocker = (spot: Spot): string | undefined => {
       const r = rect(spot);
       if (boxes.some(b => hits(r, b))) return '箱';
+      if (names.some(b => hits(r, b.rect))) return '囲みの名';
       const line = all.find(o => o.index !== index && o.lines.some(s => hits(r, rectOf(s))));
       if (line !== undefined) return `${line.link.n} 行の線`;
       const label = [...taken].find(([, t]) => hits(r, t));
@@ -215,7 +230,7 @@ function check(links: readonly Link[], ways: ReadonlyMap<number, Way>, boxes: re
     taken.set(index, rect(spot));
     if (fits.length === 0) {
       const room = Math.max(0, ...way.spots.map(s => s.room));
-      problems.push({ n: link.n, why: `線の字「${link.label}」が長い（「${link.from}」と「${link.to}」の間は、全角で ${Math.floor(room / SUB_PX)} 字まで。長い説明は箱の補いか本文に移す）` });
+      problems.push({ n: link.n, why: room < SUB_PX ? `線の字「${link.label}」の入る所が無い（${REORDER}）` : `線の字「${link.label}」が長い（「${link.from}」と「${link.to}」の間は、全角で ${Math.floor(room / SUB_PX)} 字まで。長い説明は箱の補いか本文に移す）` });
       continue;
     }
     if (on !== undefined) problems.push({ n: link.n, why: `線の字「${link.label}」が、${on}に載る（${REORDER}）`, minor: true });
@@ -231,14 +246,46 @@ class Router {
   private readonly cells: ReadonlyMap<string, Cell>;
   private readonly grid: Grid;
   private readonly lastRow: number;
+  private readonly regions: readonly Region[];
+  private readonly boxes: readonly Rect[];
   private readonly budget: { left: number };
 
-  constructor(links: readonly Link[], cells: ReadonlyMap<string, Cell>, grid: Grid, budget: { left: number }) {
+  constructor(links: readonly Link[], cells: ReadonlyMap<string, Cell>, regions: readonly Region[], grid: Grid, budget: { left: number }) {
     this.budget = budget;
+    this.regions = regions;
+    this.boxes = [...cells.values()].map((c): Rect => [grid.x(c.col), grid.y(c.row), grid.x(c.col) + grid.width, grid.y(c.row) + BOX_H]);
     this.links = links;
     this.cells = cells;
     this.grid = grid;
     this.lastRow = Math.max(0, ...[...cells.values()].map(c => c.row));
+  }
+
+  /** 今の通り道（`more` を足して）の重なりを集める。見比べた数を上限から引く。 */
+  check(more: ReadonlyMap<number, Way> = new Map()): ReturnType<typeof check> {
+    this.budget.left -= this.links.length ** 2;
+    return check(this.links, new Map([...this.ways, ...more]), this.boxes, this.regions.map(r => ({ label: r.label, rect: this.nameOf(r) })));
+  }
+
+  /** 囲みの名の場所（Archify が、左の上の箱のすぐ上に置く。幅は字の 1.1 倍と左右の余白）。 */
+  private nameOf({ id, label }: Region): Rect {
+    const inside = [...this.cells.values()].filter(c => c.region === id);
+    const left = this.grid.x(Math.min(...inside.map(c => c.col))) - (this.pads.get(id) ?? PAD) + 4;
+    const top = this.grid.y(Math.min(...inside.map(c => c.row)));
+    return [left, top - NAME[0], left + labelWidth(label) * 1.1 + 8, top - NAME[1]];
+  }
+
+  /** 箱の上下の辺から出した線が、列 `cols`（初めと終わり）の上を横へ走る高さ: 段 `upper` とその下の段の間で、渡る囲みの枠線から離す。 */
+  private level(upper: number, cols: readonly [number, number]): number {
+    let [top, bottom] = [0, ROW_GAP];
+    for (const { id } of this.regions) {
+      const inside = [...this.cells.values()].filter(c => c.region === id);
+      if (!inside.some(c => c.col >= cols[0] && c.col <= cols[1])) continue;
+      const rows = inside.map(c => c.row);
+      if (Math.max(...rows) === upper) top = FOOT;
+      if (Math.min(...rows) === upper + 1) bottom = Math.min(bottom, ROW_GAP - Math.max(HEAD, this.pads.get(id) ?? PAD));
+    }
+    const middle = bottom - top < 2 * CLEAR ? (top + bottom) / 2 : Math.min(Math.max(ROW_GAP / 2, top + CLEAR), bottom - CLEAR);
+    return this.grid.y(upper) + BOX_H + middle;
   }
 
   private ends(index: number): [Cell, Cell] | undefined {
@@ -305,25 +352,25 @@ class Router {
       // 曲がる間は別に在り、ここはまっすぐ通る: 左で曲がったなら右の箱の段、右で曲がるなら左の箱の段。
       return bend < col ? [{ ...at, pass: true, left: `${index}`, leftEnd: at.rightEnd }] : [{ ...at, pass: true, right: `${index}`, rightEnd: at.leftEnd }];
     });
-    for (const side of ['left', 'right'] as const) for (const id of new Set(found.map(a => a[side]))) this.escape(found.filter(a => a[side] === id), side);
+    for (const side of ['left', 'right'] as const) for (const id of new Set(found.map(a => a[side]))) this.escape(found.filter(a => a[side] === id), side, col);
     return found;
   }
 
   /** 同じ箱の同じ側に、出る線と入る線が混ざると、矢じりがどちらの物か読めない。少ない方の向きを、箱の上下の辺から出す。 */
-  private escape(group: readonly Across[], end: 'left' | 'right'): void {
+  private escape(group: readonly Across[], end: 'left' | 'right', col: number): void {
     const { grid } = this;
     const id = group[0]?.[end] ?? '';
     const hub = this.cells.get(id);
     const ways = [group.filter(a => a.forward), group.filter(a => !a.forward)];
     if (hub === undefined || ways.some(w => w.length === 0)) return;
     const far = end === 'left' ? 'rightEnd' : 'leftEnd';
-    const level = (w: readonly Across[]): number => w.filter(a => a.pass || a.escaped !== undefined || yOf(a[far]) === grid.middle(hub.row)).length;
-    const [few = []] = ways.sort((a, b) => level(a) - level(b) || a.length - b.length);
+    const flat = (w: readonly Across[]): number => w.filter(a => a.pass || a.escaped !== undefined || yOf(a[far]) === grid.middle(hub.row)).length;
+    const [few = []] = ways.sort((a, b) => flat(a) - flat(b) || a.length - b.length);
     for (const a of few) {
       if (a.pass || a.escaped !== undefined) continue;
       const up = yOf(a[far]) < grid.middle(hub.row) || (yOf(a[far]) === grid.middle(hub.row) && hub.row === this.lastRow);
       if (up ? hub.row === 0 : hub.row === this.lastRow) continue;
-      const y = grid.between(hub.row, up ? -1 : 1);
+      const y = this.level(up ? hub.row - 1 : hub.row, end === 'left' ? [hub.col, col] : [col + 1, hub.col]);
       a[end] = `${a.index}`;
       a[end === 'left' ? 'leftEnd' : 'rightEnd'] = [[grid.center(hub.col), up ? grid.y(hub.row) : grid.y(hub.row) + BOX_H], [grid.center(hub.col), y]];
       a.escaped = { end, side: up ? 'top' : 'bottom' };
@@ -331,7 +378,7 @@ class Router {
   }
 
   /** 隣の列へ渡る線の通り道: 1 つの箱に集まる線は幹を 1 本にし、幹の順を、重なりが無くなるまで替えてみる。 */
-  inGap(col: number, bends: ReadonlyMap<number, number>, boxes: readonly Rect[]): void {
+  inGap(col: number, bends: ReadonlyMap<number, number>): void {
     const { grid } = this;
     const padAt = (side: number): number => Math.max(PAD, ...[...this.cells.values()].filter(c => c.col === side).map(c => this.pads.get(c.region) ?? PAD));
     const [from, to] = [grid.x(col) + grid.width + padAt(col), grid.x(col + 1) - padAt(col + 1)];
@@ -359,8 +406,7 @@ class Router {
           return { trunk: { ...trunk, left }, x: left ? from + TRACK * tracks.left : to - TRACK * tracks.right };
         });
         const ways = this.draw([...still.map(trunk => ({ trunk, x: (from + to) / 2 })), ...placed], from, to);
-        this.budget.left -= this.links.length ** 2;
-        const score = check(this.links, new Map([...this.ways, ...ways]), boxes).problems.length;
+        const score = this.check(ways).problems.length;
         if (best === undefined || score < best.score) best = { score, ways };
       }
       tries += 1;
@@ -419,7 +465,7 @@ function bendsOf(a: Cell, b: Cell, cells: ReadonlyMap<string, Cell>): number[] |
 }
 
 /** 線ごとの位置の欄・囲みの余白と、並べを直さないと描けない所を返す。 */
-export function routeLinks(links: readonly Link[], cells: ReadonlyMap<string, Cell>, grid: Grid): { placements: Placement[], pads: Map<string, number>, problems: Problem[] } {
+export function routeLinks(links: readonly Link[], cells: ReadonlyMap<string, Cell>, regions: readonly Region[], grid: Grid): { placements: Placement[], pads: Map<string, number>, problems: Problem[] } {
   const { columns } = grid;
   const blocked: Problem[] = [];
   /** 道を選べる線: 間に箱が在る線の通る側と、列を 1 つ飛ばす線の曲がる間。 */
@@ -442,15 +488,14 @@ export function routeLinks(links: readonly Link[], cells: ReadonlyMap<string, Ce
   }
   const skipped = new Set(blocked.map(b => b.n));
   const drawable = links.map(l => (skipped.has(l.n) ? { ...l, from: '', to: '' } : l));
-  const boxes = [...cells.values()].map((c): Rect => [grid.x(c.col), grid.y(c.row), grid.x(c.col) + grid.width, grid.y(c.row) + BOX_H]);
   let best: { router: Router, spots: Map<number, Spot>, problems: Problem[] } | undefined;
   const budget = { left: MOST_COMPARES };
   for (const chosen of choices(options)) {
-    const router = new Router(drawable, cells, grid, budget);
+    const router = new Router(drawable, cells, regions, grid, budget);
     router.inColumn(new Map(chosen.flatMap(c => (c.lane === undefined ? [] : [[c.index, c.lane] as const]))));
     const bends = new Map(chosen.flatMap(c => (c.bend === undefined ? [] : [[c.index, c.bend] as const])));
-    for (let col = 0; col < columns - 1; col += 1) router.inGap(col, bends, boxes);
-    const found = check(drawable, router.ways, boxes);
+    for (let col = 0; col < columns - 1; col += 1) router.inGap(col, bends);
+    const found = router.check();
     if (best === undefined || found.problems.length < best.problems.length) best = { router, ...found };
     if (found.problems.length === 0 || budget.left <= 0) break;
   }
