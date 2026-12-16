@@ -1,4 +1,4 @@
-// 図の下書き（*.draft）を読み、Archify の workflow の JSON にする（roster figure draft）。突き合わせ（意味が同じか）もここ。
+// 流れ図の下書き（*.draft）を読み、Archify の workflow の JSON にする（roster figure draft）。種類の選びと、突き合わせ（意味が同じか）は kinds.ts。
 // 下書きは書き手が図の意味（帯・箱の名と補いと色・線の端と字と役）を決めて書く物で、命令がそのまま写す（Haiku に読ませない。t-p9s6 の confirm-4）。
 // 書き方は _shared/figures.md の「6. Archify で描く」。1 行に 1 つの物を書き、区切りは英字の id と ` | ` と行の頭の語だけ（名の中の - / @ 括弧とぶつけない）。
 import { TpmError } from '../skill-sets.ts';
@@ -23,10 +23,15 @@ export interface Draft {
   edges: { from: string, to: string, label: string, role: string }[]
 }
 
+/** 下書きの書き違いを並べた誤り（どの種類でも同じ頭の文）。 */
+export function draftError(errors: readonly string[]): TpmError {
+  return new TpmError(['下書きの書き違い（直してから打ち直す。書き方は _shared/figures.md の「6. Archify で描く」）:', ...errors.map(e => `- ${e}`)].join('\n'));
+}
+
 /** 箱の JSON の id（帯の id と箱の id を _ でつなぐ。下書きの id には _ が無いので重ならない）。 */
 export const nodeId = (lane: string, box: string): string => `${lane}_${box}`;
 
-/** 下書きの字を読む。書き違いは、みな行の番号つきで並べて止まる。 */
+/** 流れ図の下書きの字を読む。書き違いは、みな行の番号つきで並べて止まる。 */
 export function parseDraft(text: string): Draft {
   const errors: string[] = [];
   const draft: Draft = { title: '', lanes: [], boxes: [], edges: [] };
@@ -125,7 +130,7 @@ export function parseDraft(text: string): Draft {
     for (const end of [e.from, e.to]) if (!known.has(end)) errors.push(`${e.line} 行: 線が知らない箱「${end}」を指す（<帯の id>.<箱の id>）`);
     draft.edges.push({ from: e.from, to: e.to, label: e.label, role: e.role });
   }
-  if (errors.length > 0) throw new TpmError(['下書きの書き違い（直してから打ち直す。書き方は _shared/figures.md の「6. Archify で描く」）:', ...errors.map(e => `- ${e}`)].join('\n'));
+  if (errors.length > 0) throw draftError(errors);
   return draft;
 }
 
@@ -159,7 +164,7 @@ export function draftToJson(draft: Draft): FigureJson {
 }
 
 /** JSON の意味（位置の欄を除いた物）。帯・箱（id・帯・名・補い・色）・線（id・端・字・役）・\@ で決めた箱の列。 */
-function meaningOf(json: FigureJson, fixed: ReadonlySet<string>): string[] {
+export function flowMeaning(json: FigureJson, fixed: ReadonlySet<string>): string[] {
   const j = json as { meta?: { title?: unknown }, lanes?: { id?: unknown, label?: unknown }[], nodes?: Record<string, unknown>[], edges?: Record<string, unknown>[] };
   const s = (v: unknown): string => (typeof v === 'string' || typeof v === 'number' ? String(v) : v === undefined ? '' : JSON.stringify(v));
   const out = [`題: ${s(j.meta?.title)}`];
@@ -167,34 +172,6 @@ function meaningOf(json: FigureJson, fixed: ReadonlySet<string>): string[] {
   for (const n of j.nodes ?? []) out.push(`箱 ${s(n.id)}: 帯 ${s(n.lane)} | ${s(n.label)} | ${s(n.sublabel)} | ${s(n.type)}${fixed.has(s(n.id)) ? ` | 列 ${s(n.col)}` : ''}`);
   for (const e of j.edges ?? []) out.push(`線 ${s(e.id)}: ${s(e.from)} -> ${s(e.to)} | ${s(e.label)} | ${s(e.role)}`);
   return out;
-}
-
-/**
- * 位置の欄（PLACEMENT_FIELDS。\@ で決めた箱の col は残す）を除き、object の鍵を並べ替えた字（配列の順は残す）。
- * 下書きから作った JSON とこれが同じなら、意味は同じ（足された欄・帯や箱や線の順・同じ行の重なりも違いになる。review-6 の指摘 2）。
- */
-function canonical(json: FigureJson, fixed: ReadonlySet<string>): string {
-  const copy = JSON.parse(JSON.stringify(json)) as Record<string, unknown>;
-  for (const kind of ['nodes', 'edges'] as const) {
-    for (const item of (copy[kind] ?? []) as Record<string, unknown>[]) {
-      for (const f of PLACEMENT_FIELDS[kind]) if (!(kind === 'nodes' && f === 'col' && fixed.has(String(item.id)))) delete item[f];
-    }
-  }
-  const sort = (v: unknown): unknown => Array.isArray(v) ? v.map(sort) : v !== null && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map(k => [k, sort((v as Record<string, unknown>)[k])])) : v;
-  return JSON.stringify(sort(copy));
-}
-
-/** JSON の意味が下書きと同じかを見る。違う所の行（下書きの側・JSON の側）を返す（同じなら空）。 */
-export function meaningDiff(draft: Draft, json: FigureJson): string[] {
-  const fixed = fixedNodes(draft);
-  const made = draftToJson(draft);
-  if (canonical(made, fixed) === canonical(json, fixed)) return [];
-  const want = meaningOf(made, fixed);
-  const have = meaningOf(json, fixed);
-  const lines: string[] = [];
-  for (const w of want) if (!have.includes(w)) lines.push(`下書き: ${w}`);
-  for (const h of have) if (!want.includes(h)) lines.push(`JSON: ${h}`);
-  return lines.length > 0 ? lines : ['JSON: 位置の欄のほかに、下書きから作った JSON と違う所がある（足された欄・帯や箱や線の順・同じ行の重なりなど）'];
 }
 
 /**

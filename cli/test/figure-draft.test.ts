@@ -7,8 +7,11 @@ import { diagnosticLines, figureCheck, figureDraft, figureEmbed, figureId, figur
 import type { Context } from '../src/context.ts';
 import type { Exec, ExecResult } from '../src/exec.ts';
 import { archifyBin, archifyVersion } from '../src/figure/archify.ts';
-import { draftToJson, meaningDiff, parseDraft } from '../src/figure/draft.ts';
+import { draftToJson, parseDraft } from '../src/figure/draft.ts';
+import { drawKind } from '../src/figure/draw.ts';
 import { fitFigure } from '../src/figure/fit.ts';
+import { meaningDiff, readDrafted } from '../src/figure/kinds.ts';
+import { tidySvg } from '../src/figure/tidy.ts';
 import { world } from './helpers.ts';
 
 const FIXTURE = readFileSync(join(import.meta.dirname, 'fixtures', 'archify', 'workflow-light.svg'), 'utf8');
@@ -139,9 +142,51 @@ describe('下書きを読む（parseDraft・draftToJson）', () => {
   });
 });
 
+describe('下書きの種類（readDrafted）', () => {
+  test('種類の行が無ければ流れ図。JSON・数えの字は parseDraft の物と同じ', () => {
+    const d = readDrafted(DRAFT);
+    expect(JSON.stringify(d.json)).toBe(JSON.stringify(draftToJson(parseDraft(DRAFT))));
+    expect(d.summary).toBe('帯 2・箱 7・線 6');
+  });
+
+  test('まだ受けない種類・種類が 2 つは、行の番号つきで断る（続きの書き違いは並べない）', () => {
+    expect(() => readDrafted('# 注\n種類: 時系列\n題: t\n点 a 1: x')).toThrow(/- 2 行: 種類「時系列」は、まだ受けない（流れ図なら種類の行を書かない）$/);
+    expect(() => readDrafted('種類: 時系列\n題: t\n種類: 状態')).toThrow(/- 3 行: 種類が 2 つある$/);
+    expect(() => readDrafted('種類:\n題: t')).toThrow('- 1 行: 種類「」は、まだ受けない');
+  });
+});
+
+describe('今の図が変わらない（t-vrqa。種類を足しても、前からの図の JSON と SVG は 1 字も違わない）', () => {
+  const figures = join(import.meta.dirname, '..', '..', 'docs-site', 'src', 'figures');
+
+  test.each(['ci', 'layers', 'roles'])('docs の図 %s: 下書きから作った JSON に、commit した位置の欄を足すと、commit した JSON と同じ字', (name) => {
+    const d = readDrafted(readFileSync(join(figures, `${name}.draft`), 'utf8'));
+    const text = readFileSync(join(figures, `${name}.json`), 'utf8');
+    const committed = JSON.parse(text) as Record<string, Record<string, unknown>[]>;
+    const json = JSON.parse(JSON.stringify(d.json)) as Record<string, Record<string, unknown>[]>;
+    for (const [list, fields] of Object.entries(d.placement)) {
+      committed[list]?.forEach((item, i) => {
+        for (const f of fields) if (item[f] !== undefined) Object.assign(json[list]?.[i] ?? {}, { [f]: item[f] });
+      });
+    }
+    expect(`${JSON.stringify(json, null, 2)}\n`).toBe(text);
+    expect(meaningDiff(d, committed as never)).toEqual([]);
+  });
+
+  // 控え（*.tidy.svg）は、種類の表を入れる前（36ea1d21）の命令が出した字。整え方をわざと変えた時だけ、作り直す。
+  test.each([
+    ['workflow', 'fig-a', {}],
+    ['sequence', 'fig-s', { messages: [{}, { note: '受けずに進めるなら roster review allow。要れば Product Manager に聞く' }] }],
+  ])('%s の SVG を整えた字は、控えと同じ', (type, prefix, json) => {
+    const read = (ext: string): string => readFileSync(join(import.meta.dirname, 'fixtures', 'archify', `${type}-light${ext}`), 'utf8');
+    const kind = drawKind(type);
+    expect(kind.finish(tidySvg(read('.svg'), { prefix, version: 'v3.3.2', notes: kind.notes(json as never) })).svg).toBe(read('.tidy.svg'));
+  });
+});
+
 describe('意味の突き合わせ（meaningDiff）', () => {
-  const draft = parseDraft(DRAFT);
-  const base = (): Record<string, Record<string, unknown>[]> => JSON.parse(JSON.stringify(draftToJson(draft))) as Record<string, Record<string, unknown>[]>;
+  const draft = readDrafted(DRAFT);
+  const base = (): Record<string, Record<string, unknown>[]> => JSON.parse(JSON.stringify(draft.json)) as Record<string, Record<string, unknown>[]>;
 
   test('位置の欄だけを変えた JSON は同じ', () => {
     const json = base();
