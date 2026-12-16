@@ -7,4 +7,4 @@
 状態 gone: 置き換えた | 印は「答えた」 | 今
 線 put -> wait: roster ask pm
 線 wait -> done: roster answer
-線 wait -> gone: 新しい確認
+線 wait -> gone: --supersede

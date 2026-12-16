@@ -54,7 +54,7 @@
       "id": "t3",
       "from": "wait",
       "to": "gone",
-      "label": "新しい確認"
+      "label": "--supersede"
     }
   ]
 }

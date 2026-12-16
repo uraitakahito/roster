@@ -198,7 +198,7 @@
       "id": "c3",
       "from": "mac_cli",
       "to": "ctr_nats",
-      "label": "送る",
+      "label": "送る・取る",
       "fromSide": "right",
       "toSide": "left",
       "via": [
@@ -212,7 +212,7 @@
         ]
       ],
       "labelAt": [
-        528,
+        513,
         87
       ]
     },
