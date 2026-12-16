@@ -5,6 +5,7 @@ import hastArchifyFigure from "./src/plugins/hast-archify-figure";
 import hastHeadingId from "./src/plugins/hast-heading-id";
 import hastRebaseLinks from "./src/plugins/hast-rebase-links";
 import hastSplitTableCode from "./src/plugins/hast-split-table-code";
+import hastTableShortColumns from "./src/plugins/hast-table-short-columns";
 
 export default defineConfig({
   // user page の origin ＋ repo 名の base。README のドキュメントの URL はこの 2 つから組んだもの
@@ -46,6 +47,7 @@ export default defineConfig({
   markdown: {
     // 本文の [x](/page/) に base を付ける。Starlight が書き換えるのはナビだけ。
     // 表の中の code を空白ごとに分け、長い code は区切りの字の後で分ける（src/styles/tables.css と組で、表を本文の幅に収める）。
+    // 中身の短い列（終了コードの数など）は折り返さない列にする（見出しが 1 字ずつ縦に割れないように）。
     // 見出しの終わりの {#id} を id にする（用語の頁の断片。docs の「開発」の「用語（glossary）」）。
     // 図の印（<figure data-archify="<名>"></figure>）を src/figures/<名>.svg に差し替える
     processor: satteri({
@@ -53,6 +55,7 @@ export default defineConfig({
         hastHeadingId,
         hastRebaseLinks,
         hastSplitTableCode,
+        hastTableShortColumns,
         hastArchifyFigure,
       ],
     }),
