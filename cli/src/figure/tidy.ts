@@ -11,6 +11,8 @@ export interface TidyOptions {
   version: string
   /** sequence の図の、矢印ごとの注（JSON の messages[].note。矢印の順）。字を大きくした大きさで折り返し直す。 */
   notes?: readonly (string | undefined)[]
+  /** 注の字の幅の見立てに足す余裕（割合）。字の見立ては、英語の語が続く行で実の幅より 3% ほど狭い。 */
+  noteSlack?: number
   /** その種類だけの色（`.頭` を渡すと、足す規則を返す）。 */
   style?: (scope: string) => string
   /** 箱の中の字を、箱の中ほどに並べ直すか（既定は並べ直す。時間の図の札と棒は、字の場所を Archify に任せる）。 */
@@ -148,7 +150,7 @@ function xml(text: string): string {
  * 注は矢印の群（data-edge-key が矢印の順）の中にあり、矢印の渡る寿命の線の間のうち、いちばん広い間（同じ広さなら左）に収める。
  * 字は JSON の注から取る（Archify の行の切れ目で落ちた空白を戻すため）。地（c-mask）は、折り返した字を覆う大きさにし（無ければ足す）、字と一緒に `<g data-detail="note">` で包む（寸法の検査が地と字を組にする）。
  */
-function rewrapNotes(svg: string, notes: readonly (string | undefined)[], scale: number): string {
+function rewrapNotes(svg: string, notes: readonly (string | undefined)[], scale: number, slack: number): string {
   const lifelines = [...svg.matchAll(/<path d="M ([-0-9.]+) [-0-9.]+ L \1 [-0-9.]+" class="a-default"[^>]*stroke-dasharray[^>]*\/>/g)].map(m => Number(m[1])).sort((a, b) => a - b);
   // 矢印の群の頭（属性の並びと、Archify が足す data-edge-id・変化の印の属性に依らない）。
   const starts = [...svg.matchAll(/<g [^>]*\bdata-edge-key="([0-9]+)"[^>]*>/g)].filter(m => /\bdata-edge-from="/.test(m[0]));
@@ -182,9 +184,9 @@ function rewrapNotes(svg: string, notes: readonly (string | undefined)[], scale:
         right = inside[k + 1] ?? right;
       }
     }
-    const lines = wrapText(note, size, right - x - 6 / scale);
+    const lines = wrapText(note, size, (right - x - 6 / scale) / (1 + slack));
     const spans = lines.map((l, k) => `<tspan x="${x}" dy="${k === 0 ? 0 : lineHeight.toFixed(1)}">${xml(l)}</tspan>`).join('');
-    const width = Math.max(...lines.map(l => textWidth(l, size)));
+    const width = Math.max(...lines.map(l => textWidth(l, size))) * (1 + slack);
     const mask = `<rect data-detail="context" data-graph-role="message-note-background" x="${(x - 2).toFixed(1)}" y="${(y - size).toFixed(1)}" width="${(width + 4).toFixed(1)}" height="${((lines.length - 1) * lineHeight + size * 1.3).toFixed(1)}" rx="2" class="c-mask"/>`;
     part = part.replace(/<rect [^>]*data-graph-role="message-note-background"[^>]*\/>/, '');
     // 置き換えは関数で渡す（注の字の $' などを、置き換えの印と読ませない）。
@@ -214,7 +216,7 @@ export function tidySvg(source: string, options: TidyOptions): string {
   s = s.replace(/<pattern[\s\S]*?<\/pattern>/g, '');
   s = s.replace(/<rect [^>]*url\(#grid\)[^>]*\/>/g, '');
   s = s.replace(/<g [^>]*data-semantic-sigil[^>]*>[\s\S]*?<\/g>/g, '');
-  if (options.notes !== undefined) s = rewrapNotes(s, options.notes, scale);
+  if (options.notes !== undefined) s = rewrapNotes(s, options.notes, scale, options.noteSlack ?? 0);
   // 線の字の地を広げてから、字を大きくする（縮めた後に 13px・10px で映るように）。
   s = growEdgeMasks(s, scale);
   s = s.replace(/font-size="([0-9.]+)"/g, (_m, v: string) => `font-size="${enlarged(Number(v), scale).toFixed(1)}"`);

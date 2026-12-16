@@ -34,7 +34,7 @@ export function rawSvg(type: 'timeline' | 'waterfall'): string {
 /** commands/figure.ts の renderFigure と同じ順で整えた SVG。 */
 export function finished(type: 'timeline' | 'waterfall'): string {
   const { json } = readDrafted(type === 'timeline' ? TIMELINE : WATERFALL);
-  const kind = drawKind(type);
+  const kind = drawKind(json);
   const tidy = tidySvg(kind.prepare(rawSvg(type), json), { prefix: 'fig-t', version: 'v3.3.2', notes: kind.notes(json), center: kind.center, ...(kind.style === undefined ? {} : { style: kind.style }) });
   return kind.finish(tidy, json).svg;
 }

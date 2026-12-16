@@ -60,6 +60,8 @@ export function fitFigure(json: FigureJson, scale: number): FigureJson {
   delete meta.locale;
   // 時間割の見せる単位（time.ts）。字を戻す時に time-svg.ts が元の JSON から読む。Archify は知らない欄を断る。
   delete meta.show;
+  // 下書きから作った印（talk.ts）。draw.ts が元の JSON から読む。
+  delete meta.drafted;
   const out: FigureJson = { ...json, meta };
   // sequence は、Archify が 11 の字で測って描く幅を狭く決め、参加者の箱（描く幅に比べて広さが決まる）に 13px の名が入らない。
   // 描く幅を文書の幅にし（縮めない）、高さは矢印と区間のいちばん下から取る（矢印は高さ − 83 まで。最後の注の 2 行を足す）。
