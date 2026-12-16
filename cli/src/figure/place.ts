@@ -21,7 +21,9 @@ const LEFT = 40;
 const TOP = 56;
 /** 箱から囲みの枠線まで（脇を通る線が在る囲みは広くする）。 */
 const PAD = 14;
-const WIDE_PAD = 26;
+const WIDE_PAD = 32;
+/** 脇を通る線の、箱からの離れ。 */
+const ASIDE = 18;
 /** 幹（同じ箱から出る線の、縦の所）どうしの間。 */
 const TRACK = 10;
 /** 箱の左右の余白（名と補いが入る幅は、箱の幅からこれを引いた物）。 */
@@ -59,6 +61,9 @@ type Placement = Partial<Record<(typeof PLACE_FIELDS.connections)[number], unkno
 
 /** JSON の箱の id。下書きの id に `_` は書けないので、別の箱と重ならない。 */
 const jsonId = (id: string): string => id.replace('.', '_');
+
+/** 線の字の幅（整えた後の字の大きさで見積もる）。 */
+const labelWidth = (link: Link): number => textWidth(link.label, LABEL_PX);
 
 function readRegion({ n, rest }: Line, regions: readonly Region[]): Region | string {
   const m = /^([^:\s]+):\s*(.*)$/.exec(rest);
@@ -140,6 +145,9 @@ class Grid {
   }
 }
 
+/** Archify が受けるいちばん狭い幅。 */
+const LEAST_WIDTH = 320;
+
 /** 列の間を渡る線の、片側の箱に集まる組（幹を 1 本で描く）。 */
 interface Trunk {
   /** 幹の側の箱が、間の左に在るか。 */
@@ -193,7 +201,7 @@ function crossColumn(col: number, links: readonly Link[], cells: ReadonlyMap<str
       const link = links[index];
       const placement = placements[index];
       if (link === undefined || placement === undefined) continue;
-      const half = textWidth(link.label, SUB_PX) / 2 + 6;
+      const half = labelWidth(link) / 2 + TRACK;
       const alone = trunk.links.length === 1 && row === trunk.row;
       placement.labelAt = [Math.round(alone ? (from + to) / 2 : trunk.left ? to - half : from + half), grid.middle(row) - (alone ? 8 : -4)];
       if (row === trunk.row) continue;
@@ -208,18 +216,14 @@ function route(links: readonly Link[], cells: ReadonlyMap<string, Cell>, columns
   const grid = new Grid(columns);
   const placements: Placement[] = links.map(() => ({}));
   const pads = new Map<string, number>();
-  const pairs = new Set<string>();
   const lanes = new Set<number>();
   for (const [index, link] of links.entries()) {
     const [from, to] = [cells.get(link.from), cells.get(link.to)];
     if (from === undefined || to === undefined || from.col !== to.col) continue;
-    const pair = [link.from, link.to].sort().join(' ');
     const [upper, lower] = [Math.min(from.row, to.row), Math.max(from.row, to.row)];
     const between = [...cells.values()].some(c => c.col === from.col && c.row > upper && c.row < lower);
     if (!between) {
-      // 同じ 2 つの箱の 2 本目は、Archify が離す。
-      if (!pairs.has(pair)) placements[index] = { labelAt: [Math.round(grid.x(from.col) + grid.width / 2 + 8 + textWidth(link.label, SUB_PX) / 2), (grid.y(upper) + BOX_H + grid.y(lower)) / 2 + 4] };
-      pairs.add(pair);
+      placements[index] = { labelAt: [Math.round(grid.x(from.col) + grid.width / 2 + 10 + labelWidth(link) / 2), (grid.y(upper) + BOX_H + grid.y(lower)) / 2 + 4] };
       continue;
     }
     // 間に箱が在る線は、図の外の側の、箱と枠線の間を通す（1 つの列に 1 本）。
@@ -227,8 +231,10 @@ function route(links: readonly Link[], cells: ReadonlyMap<string, Cell>, columns
     if (side === undefined || lanes.has(from.col)) continue;
     lanes.add(from.col);
     pads.set(from.region, WIDE_PAD);
-    const x = side === 'right' ? grid.x(from.col) + grid.width + WIDE_PAD / 2 : grid.x(from.col) - WIDE_PAD / 2;
-    placements[index] = { fromSide: side, toSide: side, via: [[x, grid.middle(from.row)], [x, grid.middle(to.row)]], labelAt: [x, grid.y(to.row) + (to.row > from.row ? -ROW_GAP / 2 : BOX_H + ROW_GAP / 2) + 4] };
+    const x = side === 'right' ? grid.x(from.col) + grid.width + ASIDE : grid.x(from.col) - ASIDE;
+    // 字は、線の内側（枠線と反対の側）の、箱の間に置く。
+    const inward = (labelWidth(link) / 2 + 10) * (side === 'right' ? -1 : 1);
+    placements[index] = { fromSide: side, toSide: side, via: [[x, grid.middle(from.row)], [x, grid.middle(to.row)]], labelAt: [Math.round(x + inward), grid.y(to.row) + (to.row > from.row ? -ROW_GAP / 2 : BOX_H + ROW_GAP / 2) + 4] };
   }
   for (let col = 0; col < columns - 1; col += 1) crossColumn(col, links, cells, grid, pads, placements);
   return { grid, placements, pads };
@@ -273,7 +279,11 @@ export function readPlaces(text: string): TimeDraft {
       const edge = readEdge(line.rest, '置き場所', []);
       if (typeof edge === 'string') wrong(edge);
       else if (edge.from === edge.to) wrong('自分への線は描けない（箱の補いに書く）');
-      else links.push({ ...edge, n: line.n });
+      else {
+        const twin = links.find(l => (l.from === edge.from && l.to === edge.to) || (l.from === edge.to && l.to === edge.from));
+        if (twin === undefined) links.push({ ...edge, n: line.n });
+        else wrong(`箱「${edge.from}」と「${edge.to}」の間の線が 2 本ある（${twin.n} 行）。1 本にまとめて字に両方を書くか、行き来の順が要るなら種類「やりとり」で描く`);
+      }
     }
     else errors.push(unknownHead(line, '置き場所', ['題', '囲み', '箱', '線']));
   }
@@ -303,7 +313,7 @@ export function readPlaces(text: string): TimeDraft {
     json: {
       schema_version: 1,
       diagram_type: 'architecture',
-      meta: { title, output: 'x.html', drafted: true, viewBox: [grid.x(columns - 1) + grid.width + LEFT, bottom + LEFT] },
+      meta: { title, output: 'x.html', drafted: true, viewBox: [Math.max(LEAST_WIDTH, grid.x(columns - 1) + grid.width + LEFT), bottom + LEFT] },
       components: boxes.map(({ id, type, label, sublabel }) => {
         const { col, row } = cells.get(id) ?? { col: 0, row: 0 };
         return { id: jsonId(id), type, label, ...(sublabel === '' ? {} : { sublabel }), pos: [grid.x(col), grid.y(row)], size: [grid.width, BOX_H] };
