@@ -22,6 +22,7 @@ import { messagesUrl, pagesUrl } from './store.ts';
 import { envLabel, type DeclaredVersion, type ReadyProbe } from '../config.ts';
 import { DEFAULT_NATS_URL, type Context } from '../context.ts';
 import { envOf } from '../env.ts';
+import type { ExecOptions } from '../exec.ts';
 import { sendStarted, startedOf } from '../four-keys.ts';
 import { touched } from '../guard.ts';
 import { pinnedImage, readPinned, sameImage, type PinnedName } from '../images.ts';
@@ -203,15 +204,15 @@ export function stoppedNote(ctx: Pick<Context, 'state'>, name: string): string |
   return `${shortTime(last.at)} に ${who}が止めた（手入れかもしれない。TPM メンバーに聞いてから起こすのがよい）`;
 }
 
-const exec = (ctx: Pick<Context, 'exec'>, args: string[]) => ctx.exec('container', args);
+const exec = (ctx: Pick<Context, 'exec'>, args: string[], options?: ExecOptions) => ctx.exec('container', args, options);
 const notFound = (stderr: string): boolean => /not found/i.test(stderr);
 
 /** container・volume・名を読んだ結果: 在った（値）・無い・読めない（訳）。 */
 export type Probe<T> = { kind: 'ok', value: T } | { kind: 'missing' } | { kind: 'unreadable', why: string };
 
-/** container を見る（読むだけ）。address は host から見える番地（動いていなければ無い）。 */
-export function inspectContainer(ctx: Pick<Context, 'exec'>, name: string): Probe<{ running: boolean, reference: string, env: string[], address?: string }> {
-  const r = exec(ctx, ['inspect', name]);
+/** container を見る（読むだけ）。address は host から見える番地（動いていなければ無い）。timeout（ミリ秒）を渡せば、答えない inspect を切って「読めない」にする。 */
+export function inspectContainer(ctx: Pick<Context, 'exec'>, name: string, timeout?: number): Probe<{ running: boolean, reference: string, env: string[], address?: string }> {
+  const r = exec(ctx, ['inspect', name], timeout === undefined ? undefined : { timeout });
   if (r.status !== 0) return notFound(r.stderr) ? { kind: 'missing' } : { kind: 'unreadable', why: `container inspect ${name}: ${(r.stderr || r.stdout).trim()}` };
   try {
     const [first] = JSON.parse(r.stdout) as Array<{ status?: { state?: string, networks?: Array<{ ipv4Address?: string }> }, configuration?: { image?: { reference?: string }, initProcess?: { environment?: unknown } } }>;
@@ -638,6 +639,9 @@ function render(rows: Row[], deferred: boolean, steps: string[], check: boolean)
 /** 待つ物の字（何を、どう見て、どれだけ待つか）。 */
 const waitLabel = (w: Wait): string => `${w.name} が受け付けるまで（${w.port} 番${w.path === undefined ? 'につながる' : `の ${w.path} が 200`}。${w.seconds} 秒まで）`;
 
+/** 待つ間の inspect を切る長さ（ミリ秒）。container の仕組みが固まっても、待ちの上限を見に戻れるようにする（t-gc23 の review-1 の指摘 5）。 */
+const INSPECT_TIMEOUT = 10_000;
+
 /**
  * 宣言した container が受け付けるのを待つ（1 秒おき。t-gc23）。受け付ければ undefined、受け付けなければ訳。
  * 番地は起こすたびに変わるので、毎回 inspect し直す。止まっていたら、待っても受け付けないので、すぐ返す。
@@ -648,7 +652,7 @@ async function waitReady(ctx: Context, deps: SetupDeps, w: Wait): Promise<string
   let last = '';
   for (let i = 0; i <= w.seconds; i++) {
     if (i > 0) await ctx.sleep(1000);
-    const p = inspectContainer(ctx, w.name);
+    const p = inspectContainer(ctx, w.name, INSPECT_TIMEOUT);
     if (p.kind === 'missing') return '無くなった';
     if (p.kind === 'ok' && !p.value.running) return `止まっている（訳は container logs ${w.name}）`;
     if (p.kind === 'unreadable') last = p.why;
@@ -667,22 +671,27 @@ async function waitReady(ctx: Context, deps: SetupDeps, w: Wait): Promise<string
   return `${w.seconds} 秒の内に受け付けなかった（最後の様子: ${last}）`;
 }
 
-/** healthzSeconds を書かない環境で、healthz を待ち直す回数（1 秒おき）。 */
+/** healthz を待ち直す回数（1 秒おき）。healthzSeconds を書いた環境の物を、この回で起こした時だけ、その秒数まで待つ。 */
 const HEALTHZ_RETRIES = 10;
 
 /**
  * 段 8 の確かめ（環境ごと。読むだけ。t-cqm7）: healthz を書いた環境は 200 を待ち、その後に start の名をみな inspect し直して running かを見る
  * （container start は起きた所で返り、後ろの物が前の物を待たずに落ちても、healthz は通りうるため。review-1 の指摘 3）。
+ * seconds は healthz を待つ上限（t-gc23）。起こした物が止まっていたら、待っても答えないので、そこでやめる。無ければ HEALTHZ_RETRIES 回だけ見直す。
  */
-async function verifyDeclared(ctx: Context, deps: SetupDeps, d: Declared): Promise<{ line: string, ok: boolean }> {
+async function verifyDeclared(ctx: Context, deps: SetupDeps, d: Declared, seconds?: number): Promise<{ line: string, ok: boolean }> {
   let health = '';
   let ok = true;
   if (d.healthz !== undefined) {
-    // 長さを書いた環境は、その秒数を時刻でも切る（答えない healthz は 1 回に 5 秒かかるため）。書かない環境は、今までどおり回数だけ。
-    const until = d.healthzSeconds === undefined ? Infinity : ctx.now().getTime() + d.healthzSeconds * 1000;
+    // 秒数で待つ時は、時刻でも切る（答えない healthz は 1 回に 5 秒かかるため）。
+    const until = seconds === undefined ? Infinity : ctx.now().getTime() + seconds * 1000;
+    const fell = (): boolean => seconds !== undefined && d.names.some((name) => {
+      const p = inspectContainer(ctx, name, INSPECT_TIMEOUT);
+      return p.kind === 'missing' || (p.kind === 'ok' && !p.value.running);
+    });
     let r = await deps.get(d.healthz);
-    if (r?.status !== 200 && d.healthzSeconds !== undefined) ctx.print([`${d.env} が答えるのを待っています（${d.healthz}。${d.healthzSeconds} 秒まで）`]);
-    for (let i = 0; i < (d.healthzSeconds ?? HEALTHZ_RETRIES) && r?.status !== 200 && ctx.now().getTime() < until; i++) {
+    if (r?.status !== 200 && seconds !== undefined) ctx.print([`${d.env} が答えるのを待っています（${d.healthz}。${seconds} 秒まで）`]);
+    for (let i = 0; i < (seconds ?? HEALTHZ_RETRIES) && r?.status !== 200 && ctx.now().getTime() < until && !fell(); i++) {
       await ctx.sleep(1000);
       r = await deps.get(d.healthz);
     }
@@ -711,9 +720,10 @@ const AFTER_SETUP = 'roster setup が起こした後に確かめる';
 
 /**
  * 確かめ（段 9。読むだけ）。起こしたばかりの物は、少し待つ。
+ * raised は、この回で物を起こした環境の名: healthzSeconds の長い待ちは、その環境だけにする（--check と、みな在る時は長く待たない。t-gc23 の review-1 の指摘 1）。
  * waiting は --check で作る・起こす物（t-53kq）: その物と、それに依る確かめは「確かめていない」と出して、通る・通らないに数えない。動いている物は今までどおり確かめる。
  */
-async function verify(ctx: Context, deps: SetupDeps, url: string, legacy: string[], declared: Declared[] = [], waiting?: Map<CoreKey, string>): Promise<{ lines: string[], ok: boolean, checked: number, skipped: number }> {
+async function verify(ctx: Context, deps: SetupDeps, url: string, legacy: string[], declared: Declared[] = [], raised: ReadonlySet<string> = new Set(), waiting?: Map<CoreKey, string>): Promise<{ lines: string[], ok: boolean, checked: number, skipped: number }> {
   const http = (target: string, test: (r: { status: number, body: string }) => boolean) => async (): Promise<Look> => {
     const r = await deps.get(target);
     return { pass: r !== undefined && test(r), now: r === undefined ? 'つながらない' : `状態 ${r.status}`, ...(r === undefined ? {} : { res: r }) };
@@ -797,7 +807,7 @@ async function verify(ctx: Context, deps: SetupDeps, url: string, legacy: string
       continue;
     }
     checked++;
-    const v = await verifyDeclared(ctx, deps, d);
+    const v = await verifyDeclared(ctx, deps, d, raised.has(d.env) ? d.healthzSeconds : undefined);
     lines.push(v.line);
     if (!v.ok) failed.push(d);
   }
@@ -867,6 +877,7 @@ export async function setup(ctx: Context, options: { check: boolean }, deps: Set
   if (!options.check) requirePmTerminal(ctx, deps);
   /** container system を起こす時の y で、続けて起こすだけの手も許された（t-8xwt）。 */
   let startsAllowed = false;
+  const raised = new Set<string>();
   for (let round = 0; round < 2; round++) {
     const { rows, deferred, legacy = [], steps = [], declared = [], waiting = new Map<CoreKey, string>() } = survey(ctx, url);
     const blocked = rows.find(r => r.blocked !== undefined);
@@ -877,7 +888,7 @@ export async function setup(ctx: Context, options: { check: boolean }, deps: Set
       // container system が止まっている間は、どれも見られない。
       if (deferred) return { lines: absentNote(rows), status: 10 };
       // 作る・起こす物があっても、動いている物は確かめて出す（終了コードは 10 のまま。t-53kq の案 A）。
-      const v = await verify(ctx, deps, url, legacy, declared, waiting);
+      const v = await verify(ctx, deps, url, legacy, declared, raised, waiting);
       return {
         lines: [...v.lines, !v.ok ? '動いている物の確かめが通りません（上の「通らない」）。何も打っていません' : v.checked === 0 ? `動いている物がありません。${AFTER_SETUP}` : v.skipped === 0 ? '動いている物の確かめは通りました' : `動いている物の確かめは通りました。止まっている・無い物は、${AFTER_SETUP}`, ...absentNote(rows)],
         status: 10,
@@ -917,6 +928,7 @@ export async function setup(ctx: Context, options: { check: boolean }, deps: Set
         output = [r.stdout.trimEnd(), r.stderr.trimEnd()].filter(l => l !== '').join('\n');
       }
       if (a.env !== undefined) {
+        raised.add(a.env);
         const at = ctx.now().toISOString();
         ctx.state.append('infra.jsonl', { at, env: a.env, role: undefined, key: undefined, via: 'setup', command: a.argv, status });
         // 起こした container の image を four-keys に送る（infra run と同じ。送れなければ溜める。setup は止めない）。
@@ -940,7 +952,7 @@ export async function setup(ctx: Context, options: { check: boolean }, deps: Set
     }
     if (blocked !== undefined) return { lines: ['上の「止まる」の行の前まで打ちました。「止まる」を直してから、もう 1 度 roster setup を打ってください'], status: 1 };
     if (!deferred) {
-      const v = await verify(ctx, deps, url, legacy, declared);
+      const v = await verify(ctx, deps, url, legacy, declared, raised);
       return { lines: [...v.lines, v.ok ? '準備ができました。TPM メンバーを起こせます（roster start）' : '確かめが通りません。上の「通らない」を見てください', ...absentNote(rows)], status: v.ok ? 0 : 1 };
     }
     // container system を起こした: 2〜8 を見て、起こすだけなら続けて打つ（ほかは、もう 1 度聞く）。

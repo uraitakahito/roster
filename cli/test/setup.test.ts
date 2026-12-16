@@ -1407,6 +1407,32 @@ describe('roster setup: 受け付けるのを待って起こす（infra の read
     expect(clock()).toBe(40);
   });
 
+  test('最後の物が起きてすぐ落ちたら、healthz を上限まで待たずに 1', async () => {
+    const { ctx, f, clock } = appWorld(STOPPED, { tries: { [HEALTHZ]: 999 }, falls: 'app.box' });
+    const r = await setup(ctx, { check: false }, f);
+    expect(r.status).toBe(1);
+    expect(r.lines.join('\n')).toContain('・状態 503・動いていない: app.box）');
+    expect(clock()).toBe(0);
+  });
+
+  test.each([true, false])('みな動いていて healthz だけが落ちている時は、長く待たずに 10 回で 1（check: %s）', async (check) => {
+    const { w, ctx, f, log, clock } = appWorld({ 'app-db.box': 'running', 'app-search.box': 'running', 'app.box': 'running' }, { tries: { [HEALTHZ]: 999 } });
+    expect((await setup(ctx, { check }, f)).status).toBe(1);
+    expect(log).toHaveLength(11);
+    expect(clock()).toBe(10);
+    expect(w.printed.join('\n')).not.toContain('待っています');
+  });
+
+  test('待つ間の inspect には打ち切りを付ける（答えなくても待ちが終わる）', async () => {
+    const { ctx, f, clock } = appWorld(STOPPED);
+    const { exec } = ctx;
+    ctx.exec = (cmd, args, o) => o?.timeout === undefined ? exec(cmd, args, o) : { status: 124, stdout: '', stderr: '過ぎたので切りました', timedOut: true };
+    const r = await setup(ctx, { check: false }, f);
+    expect(r.status).toBe(1);
+    expect(r.lines[0]).toContain('受け付けない: app-db.box: 20 秒の内に受け付けなかった（最後の様子: container inspect app-db.box: 過ぎたので切りました');
+    expect(clock()).toBe(20);
+  });
+
   test('--check は止まっている物を出して 10。待つ物は出さず、見にも行かない', async () => {
     const { w, ctx, f, log } = appWorld(STOPPED);
     expect((await setup(ctx, { check: true }, f)).status).toBe(10);
