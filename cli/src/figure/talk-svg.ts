@@ -1,4 +1,4 @@
-// 関わりの図（やりとり = Archify の sequence・状態 = lifecycle）のうち、下書きから作った図の SVG を、文書に載せる形にする: 英語の補いを外し、上下の余白を切り、種類の色を当てる。
+// 関わりの図（やりとり = Archify の sequence・状態 = lifecycle）のうち、下書きから作った図の SVG を、文書に載せる形にする: 英語の補いを外し、上下の余白を切り、種類の色を当てる。置き場所（architecture）の字の大きさを揃えるのも、ここ。
 import { viewBoxOf } from './fit.ts';
 import type { FigureJson } from './fit.ts';
 import { talkBottom } from './talk.ts';

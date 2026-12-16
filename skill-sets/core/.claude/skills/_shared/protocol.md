@@ -263,7 +263,7 @@ Auditor（監査のメンバー。居場所の題 `Audit` で Product Manager �
   | 勧告の詳細（`finding`） | その勧告の件の日ごとの数（`figures.md` の「4. 数の棒」） |
   | 依頼書 | 要る所だけ（読むのはメンバー） |
 
-  - 図の種類は、読む人の問いで選び（`figures.md` の「6. Archify で描く」の表。流れ図・時系列・時間割・やりとり・状態）、Archify で描く。迷ったら流れ図。図を足すのでなく、合わない流れ図や長い表を置き換える。
+  - 図の種類は、読む人の問いで選び（`figures.md` の「6. Archify で描く」の表。流れ図・時系列・時間割・やりとり・状態・置き場所）、Archify で描く。迷ったら流れ図。図を足すのでなく、合わない流れ図や長い表を置き換える。
   - 図を入れないページには、入れない訳を頭に 1 行書く（例: 「図: 無し。変えたのは文 1 行だけ」）。
   - 図の中の字は SVG の text で書き（画像の中の字にしない）、`role="img"` と `aria-label` を付ける。色は明るい画面と暗い画面の両方で読めるように、ひな形の色の変数を使う。Archify で描く図は、`roster figure embed` がこの形に整えて埋める（書き手は図の下書きを書き、`roster figure draft` が JSON にし、Haiku で動く skill `figure-fix`（agent type figure-fixer）が 文書の図の写しを見て位置を直す。字は、箱・相手・状態の名が 13px、補いと線の字が 10px、時系列・時間割なら 13px）。
 - file（画像・PDF・字の file）: ページに付ける画面の写し・図・log は、置き場に上げて、ページから相対で参照する。受けるのは png・jpg・jpeg・gif・webp・pdf・txt・log・md・csv・json で、1 つ 16 MiB まで（動画・HTML・SVG は受けない）。

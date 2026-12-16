@@ -51,7 +51,7 @@ export interface FigureJson {
 }
 
 /**
- * 図の JSON を、文書に載せる形にする（元は変えない）: 検査は standard・凡例を消す・言葉の欄（locale）と描く幅（viewBox）は Archify に任せる（sequence の描く幅だけは文書の幅に決める）。
+ * 図の JSON を、文書に載せる形にする（元は変えない）: 検査は standard・凡例を消す・言葉の欄（locale）と描く幅（viewBox）は Archify に任せる（sequence の描く幅だけは文書の幅に決め、下書きから作った置き場所の描く幅は place.ts が決めた物を残す）。
  * workflow なら、縮める割合 scale（1 以下）で映る字が入るよう、箱の幅を決める。
  */
 export function fitFigure(json: FigureJson, scale: number): FigureJson {
