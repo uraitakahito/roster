@@ -13,6 +13,7 @@ import { fitFigure } from '../src/figure/fit.ts';
 import { meaningDiff, readDrafted } from '../src/figure/kinds.ts';
 import { sourceBlock } from '../src/figure/review-copy.ts';
 import { tidySvg } from '../src/figure/tidy.ts';
+import { STATES } from './figure-talk-fixture.ts';
 import { world } from './helpers.ts';
 
 const FIXTURE = readFileSync(join(import.meta.dirname, 'fixtures', 'archify', 'workflow-light.svg'), 'utf8');
@@ -30,7 +31,7 @@ function setup(fake: Exec): Context {
 }
 
 /** Archify の偽物: export-svg は FIXTURE を書き、finalize・visual-check は答えを返す。打った命令を集める。 */
-function fakeArchify(calls: string[][] = [], visual: Record<string, unknown> = {}): Exec {
+function fakeArchify(calls: string[][] = [], visual: Record<string, unknown> = {}, finalized: Record<string, unknown> = {}): Exec {
   return (cmd, args) => {
     if (cmd !== 'env') return ok();
     calls.push(args);
@@ -42,7 +43,7 @@ function fakeArchify(calls: string[][] = [], visual: Record<string, unknown> = {
     }
     if (args.includes('finalize')) {
       writeFileSync(args[args.indexOf('finalize') + 3] ?? '', '<html></html>');
-      return ok(JSON.stringify({ status: 'pass', diagnostics: [] }));
+      return ok(JSON.stringify({ status: 'pass', diagnostics: [], ...finalized }));
     }
     if (args.includes('visual-check')) {
       const dir = args[args.indexOf('--out-dir') + 1] ?? '';
@@ -151,7 +152,7 @@ describe('下書きの種類（readDrafted）', () => {
   });
 
   test('知らない種類・種類が 2 つは、行の番号つきで断る（続きの書き違いは並べない）', () => {
-    expect(() => readDrafted('# 注\n種類: 円グラフ\n題: t\n点 a 1: x')).toThrow(/- 2 行: 種類「円グラフ」は 時系列・時間割 のどれか（流れ図なら種類の行を書かない）$/);
+    expect(() => readDrafted('# 注\n種類: 円グラフ\n題: t\n点 a 1: x')).toThrow(/- 2 行: 種類「円グラフ」は 時系列・時間割・やりとり・状態 のどれか（流れ図なら種類の行を書かない）$/);
     expect(() => readDrafted('種類: 時系列\n題: t\n種類: 時間割')).toThrow(/- 3 行: 種類が 2 つある$/);
     expect(() => readDrafted('種類:\n題: t')).toThrow(/- 1 行: 種類/);
   });
@@ -180,7 +181,7 @@ describe('今の図が変わらない（t-vrqa。種類を足しても、前か�
     ['sequence', 'fig-s', { messages: [{}, { note: '受けずに進めるなら roster review allow。要れば Product Manager に聞く' }] }],
   ])('%s の SVG を整えた字は、控えと同じ', (type, prefix, json) => {
     const read = (ext: string): string => readFileSync(join(import.meta.dirname, 'fixtures', 'archify', `${type}-light${ext}`), 'utf8');
-    const kind = drawKind(type);
+    const kind = drawKind({ ...json, diagram_type: type });
     expect(kind.finish(tidySvg(read('.svg'), { prefix, version: 'v3.3.2', notes: kind.notes(json as never) }), json as never).svg).toBe(read('.tidy.svg'));
   });
 });
@@ -407,5 +408,20 @@ describe('roster figure check', () => {
     expect(() => figureCheck(setup(fakeArchify([], { status: 'fail', diagnostics: [{ code: 'viewer/overflow', message: 'x' }] })), w.draft)).toThrow(/viewer\/overflow[\s\S]*測りが落ちました/);
     expect(() => figureCheck(setup(fakeArchify([], { status: 'skipped', error: 'No supported browser found.' })), w.draft)).toThrow('visual-check を流せません');
     expect(() => figureCheck(ctx, w.draft, { round: '-1' })).toThrow('--round');
+  });
+
+  test('縦に長く画面 1 枚に入らないだけの落ちは、流れ図のほかでは通す。ほかの診断が混ざる時と流れ図は止まる', () => {
+    const tall = { status: 'fail', diagnostics: [{ code: 'viewer/viewport-overflow', message: 'tall' }] };
+    const other = { status: 'fail', diagnostics: [...tall.diagnostics, { code: 'viewer/overflow', message: 'x' }] };
+    const w = writer();
+    figureDraft(setup(fakeArchify()), w.draft);
+    expect(() => figureCheck(setup(fakeArchify([], tall)), w.draft)).toThrow('測りが落ちました');
+    writeFileSync(w.draft, STATES);
+    figureDraft(setup(fakeArchify()), w.draft);
+    const lines = figureCheck(setup(fakeArchify([], tall, tall)), w.draft);
+    expect(lines[0]).toContain('pass。縦に長く画面 1 枚に入らないのは、文書では傷に数えない');
+    expect(lines.join('\n')).not.toContain('viewport-overflow');
+    expect(() => figureCheck(setup(fakeArchify([], other)), w.draft)).toThrow('viewer/overflow');
+    expect(() => figureCheck(setup(fakeArchify([], tall, other)), w.draft)).toThrow('viewer/overflow');
   });
 });

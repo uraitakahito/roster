@@ -2,8 +2,8 @@
 // 命令（commands/figure.ts）は、下書きについてはこの表から引いた物（JSON・位置の欄・数えの字）を使う。種類を足す時は、読む file を足して KINDS に 1 行足す（描いた SVG の扱いは draw.ts の表に足す）。
 import { draftError, draftToJson, fixedNodes, flowMeaning, parseDraft, PLACEMENT_FIELDS } from './draft.ts';
 import type { FigureJson } from './fit.ts';
+import { readStates, readTalk, talkMeaning } from './talk.ts';
 import { readTimeline, readWaterfall, timeMeaning } from './time.ts';
-import type { TimeDraft } from './time.ts';
 
 /** 下書きを読んだ物（種類に依らない形）。 */
 export interface Drafted {
@@ -32,15 +32,17 @@ function readFlow(text: string): Drafted {
   };
 }
 
-/** 時間の図は、点と棒の場所が時刻と長さで決まるので、位置の欄が無い。 */
-function timed(read: (text: string) => TimeDraft): (text: string) => Drafted {
-  return text => ({ ...read(text), fixed: new Set(), placement: {}, meaning: timeMeaning });
+/** 場所を命令と Archify が決める種類（時刻と長さ・書いた順・道から決まる）。位置の欄は無い。 */
+function placed(read: (text: string) => Omit<Drafted, 'fixed' | 'placement' | 'meaning'>, meaning: Drafted['meaning']): (text: string) => Drafted {
+  return text => ({ ...read(text), fixed: new Set(), placement: {}, meaning });
 }
 
 /** 種類の行の字 → その種類の下書きを読む物。流れ図は種類の行を書かないので、ここに無い。 */
 const KINDS: ReadonlyMap<string, (text: string) => Drafted> = new Map([
-  ['時系列', timed(readTimeline)],
-  ['時間割', timed(readWaterfall)],
+  ['時系列', placed(readTimeline, timeMeaning)],
+  ['時間割', placed(readWaterfall, timeMeaning)],
+  ['やりとり', placed(readTalk, talkMeaning)],
+  ['状態', placed(readStates, talkMeaning)],
 ]);
 
 /** 下書きの字を、種類の行で選んだ読み方で読む。書き違いは、行の番号つきで並べて止まる。 */

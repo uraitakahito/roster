@@ -19,14 +19,14 @@ export interface TimeDraft {
 }
 
 /** 1 行の頭の語と残り（`題: x` も `題 x` も受ける）。 */
-interface Line {
+export interface Line {
   n: number
   head: string
   rest: string
 }
 
 /** 空の行と # の行を除き、頭の語と残りに分ける。 */
-function linesOf(text: string): Line[] {
+export function linesOf(text: string): Line[] {
   return text.split('\n').flatMap((raw, i) => {
     const line = raw.trim();
     if (line === '' || line.startsWith('#')) return [];
@@ -36,7 +36,7 @@ function linesOf(text: string): Line[] {
 }
 
 /** 1 度だけ書く行（題・時刻・単位）を覚える。 */
-class Once {
+export class Once {
   private readonly values = new Map<string, string>();
   private readonly seen = new Set<string>();
   private readonly errors: string[];
@@ -45,6 +45,7 @@ class Once {
     this.errors = errors;
   }
 
+  /** 行を覚える。2 度目の行と、allowed に無い値は、誤りに足す。 */
   put(line: Line, allowed?: readonly string[]): void {
     const again = this.seen.has(line.head);
     this.seen.add(line.head);
