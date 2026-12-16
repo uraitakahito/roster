@@ -34,7 +34,7 @@ npm install -g corepack && corepack enable && nodenv rehash   # pnpm を出す�
 
 ## 起動のしかた
 
-作業する folder で `cli/bin/roster start` を打つ。その terminal で TPM メンバー（Claude Code）が起き、最初の入力 `/tpm` が動く。頭に付けた `ROSTER_MODEL`・`ROSTER_EFFORT` が、TPM メンバーと、TPM メンバーが起こすメンバーの model と effort になる（例の値は既定と同じ）。
+作業する folder で `cli/bin/roster start` を打つ。その terminal で TPM メンバー（Claude Code）が起き、最初のプロンプトとして `/tpm` が送られる。頭に付けた `ROSTER_MODEL`・`ROSTER_EFFORT` が、TPM メンバーと、TPM メンバーが起こすメンバーの model と effort になる（例の値は既定と同じ）。
 
 ```sh
 cd </foo/bar/roster> # rosterの置き場所
