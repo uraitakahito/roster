@@ -36,7 +36,7 @@ const REFS: Record<string, string> = {
   'castlist.box': 'ghcr.io/uraitakahito/castlist:v5.1.0',
   'roster-nats': 'nats:2.15.3',
   'artifact-shelf.box': 'ghcr.io/uraitakahito/artifact-shelf:v2.0.1',
-  'pagetray.box': 'ghcr.io/uraitakahito/pagetray:v4.0.1',
+  'pagetray.box': 'ghcr.io/uraitakahito/pagetray:v4.0.2',
   'callboard': 'ghcr.io/uraitakahito/callboard:v5.5.1',
 };
 
@@ -829,7 +829,7 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
     const out = w.printed.join('\n');
     expect(out).toContain(`    注: 版が違う（今 v5.1.0（digest が違う: ${ref}）・roster は v5.1.0）。下の「版を上げる手順」の 1`);
     expect(out).toContain(`  1. castlist  v5.1.0（digest が違う: ${ref}） → v5.1.0`);
-    expect(out).toContain('  2. pagetray  v2.9.0 → v4.0.1');
+    expect(out).toContain('  2. pagetray  v2.9.0 → v4.0.2');
     expect(out).not.toMatch(/先に:|戻せない:|直後に:/);
     // 写しは置き場の folder（700）に 600 で作る（t-9z75）。
     expect(out).toContain('mkdir -p -m 700 ~/pagetray-backups');
