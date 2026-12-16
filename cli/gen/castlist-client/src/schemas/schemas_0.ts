@@ -15,6 +15,10 @@ const _FLL = "FrameLinkLabel";
 const _FLr = "FrameLinks";
 const _FS = "FrameSource";
 const _FT = "FrameText";
+const _FVN = "FrameValueNote";
+const _FVNI = "FrameValueNoteItems";
+const _FVNT = "FrameValueNoteText";
+const _FVNr = "FrameValueNotes";
 const _GG = "GetGraph";
 const _GGI = "GetGraphInput";
 const _GGO = "GetGraphOutput";
@@ -184,6 +188,7 @@ const _iT = "inputTokens";
 const _iTn = "incidentType";
 const _in = "inferred";
 const _is = "issuer";
+const _it = "items";
 const _j = "ja";
 const _k = "key";
 const _ki = "kind";
@@ -213,11 +218,12 @@ const _o = "order";
 const _oA = "occurredAt";
 const _oCMU = "outputCostMicroUsd";
 const _oT = "outputTokens";
-const _p = "protocol";
+const _p = "page";
 const _pTIT = "peakTotalInputTokens";
 const _pa = "path";
-const _pr = "present";
-const _pre = "presence";
+const _pr = "protocol";
+const _pre = "present";
+const _pres = "presence";
 const _r = "role";
 const _rA = "receivedAt";
 const _re = "reason";
@@ -253,6 +259,7 @@ const _ta = "table";
 const _tag = "tags";
 const _tar = "target";
 const _te = "term";
+const _tex = "text";
 const _ti = "title";
 const _tim = "time";
 const _to = "to";
@@ -263,6 +270,7 @@ const _uR = "unboundRows";
 const _ur = "url";
 const _us = "usage";
 const _v = "value";
+const _vN = "valueNotes";
 const _va = "values";
 const _ve = "version";
 const _ver = "verdict";
@@ -371,8 +379,8 @@ export var EventRow$: StaticStructureSchema = [3, n2, _ER,
 ];
 export var FrameField$: StaticStructureSchema = [3, n2, _FF,
   0,
-  [_n, _t, _r, _l, _de, _u, _cu, _lo, _f, _b, _k, _en, _h, _a, _dec, _te, _li],
-  [0, 0, 0, () => FrameText$, () => FrameText$, 0, 0, 2, 1, 0, 2, 0, 2, 15, 15, 0, () => FrameLinks], 3
+  [_n, _t, _r, _l, _de, _u, _cu, _lo, _f, _b, _k, _en, _h, _a, _dec, _te, _li, _vN],
+  [0, 0, 0, () => FrameText$, () => FrameText$, 0, 0, 2, 1, 0, 2, 0, 2, 15, 15, 0, () => FrameLinks, () => FrameValueNotes$], 3
 ];
 export var FrameLink$: StaticStructureSchema = [3, n2, _FL,
   0,
@@ -393,6 +401,21 @@ export var FrameText$: StaticStructureSchema = [3, n2, _FT,
   0,
   [_j, _en_],
   [0, 0], 2
+];
+export var FrameValueNote$: StaticStructureSchema = [3, n2, _FVN,
+  0,
+  [_tex, _ur],
+  [() => FrameValueNoteText$, 0], 1
+];
+export var FrameValueNotes$: StaticStructureSchema = [3, n2, _FVNr,
+  0,
+  [_it, _p],
+  [() => FrameValueNoteItems, 0], 1
+];
+export var FrameValueNoteText$: StaticStructureSchema = [3, n2, _FVNT,
+  0,
+  [_j, _en_],
+  [0, 0]
 ];
 export var GetGraphInput$: StaticStructureSchema = [3, n2, _GGI,
   0,
@@ -421,7 +444,7 @@ export var GetRequestIntervalFrameInput$: StaticStructureSchema = [3, n2, _GRIFI
 ];
 export var GetRequestIntervalFrameOutput$: StaticStructureSchema = [3, n2, _GRIFO,
   0,
-  [_p, _so, _fr, _to, _aO, _fi, _va, _tr, _hi, _tB],
+  [_pr, _so, _fr, _to, _aO, _fi, _va, _tr, _hi, _tB],
   [0, () => FrameSource$, 5, 5, 5, () => FrameFields, [() => FrameColumns, 0], 2, 15, 0], 9
 ];
 export var GetSessionInput$: StaticStructureSchema = [3, n2, _GSI,
@@ -471,7 +494,7 @@ export var GetToolUseFrameInput$: StaticStructureSchema = [3, n2, _GTUFI,
 ];
 export var GetToolUseFrameOutput$: StaticStructureSchema = [3, n2, _GTUFO,
   0,
-  [_p, _so, _fr, _to, _aO, _fi, _va, _tr, _hi, _not, _tB],
+  [_pr, _so, _fr, _to, _aO, _fi, _va, _tr, _hi, _not, _tB],
   [0, () => FrameSource$, 5, 5, 5, () => FrameFields, [() => FrameColumns, 0], 2, 15, () => ToolUseNotes$, 0], 10
 ];
 export var GetUsageFrameInput$: StaticStructureSchema = [3, n2, _GUFI,
@@ -481,7 +504,7 @@ export var GetUsageFrameInput$: StaticStructureSchema = [3, n2, _GUFI,
 ];
 export var GetUsageFrameOutput$: StaticStructureSchema = [3, n2, _GUFO,
   0,
-  [_p, _so, _ta, _fr, _to, _aO, _fi, _va, _tr, _hi, _ne],
+  [_pr, _so, _ta, _fr, _to, _aO, _fi, _va, _tr, _hi, _ne],
   [0, () => FrameSource$, 0, 5, 5, 5, () => FrameFields, [() => FrameColumns, 0], 2, 15, 0], 10
 ];
 export var GraphNode$: StaticStructureSchema = [3, n2, _GN,
@@ -651,12 +674,12 @@ export var SessionResolution$: StaticStructureSchema = [3, n2, _SR,
 ];
 export var SessionRow$: StaticStructureSchema = [3, n2, _SRe,
   0,
-  [_i, _n, _ki, _is, _sA, _rA, _cS, _la, _pr, _in, _ur, _fEA, _lEA, _lET, _pre, _sk, _mo, _ef],
+  [_i, _n, _ki, _is, _sA, _rA, _cS, _la, _pre, _in, _ur, _fEA, _lEA, _lET, _pres, _sk, _mo, _ef],
   [0, 0, 0, 0, 5, 5, 2, 128 | 0, 2, 2, 0, 5, 5, 0, 0, 2, 0, 0], 11
 ];
 export var SessionState$: StaticStructureSchema = [3, n2, _SS,
   0,
-  [_pr, _in, _pre, _eA, _eAx],
+  [_pre, _in, _pres, _eA, _eAx],
   [2, 2, 0, 5, 5], 2
 ];
 export var Setting$: StaticStructureSchema = [3, n2, _S,
@@ -782,6 +805,9 @@ var WorkSessions: StaticListSchema = [1, n2, _WSo,
 var WorkTags = 64 | 0;
 var ValidationExceptionFieldList: StaticListSchema = [1, n1, _VEFL,
   0, () => ValidationExceptionField$
+];
+var FrameValueNoteItems: StaticMapSchema = [2, n2, _FVNI,
+  0, 0, () => FrameValueNote$
 ];
 var Labels = 128 | 0;
 export var GetGraph$: StaticOperationSchema = [9, n2, _GG,

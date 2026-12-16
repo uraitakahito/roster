@@ -93,6 +93,18 @@ declare const GetRequestIntervalFrameCommand_base: {
  * //           ],
  * //         },
  * //       ],
+ * //       valueNotes: { // FrameValueNotes
+ * //         page: "STRING_VALUE",
+ * //         items: { // FrameValueNoteItems // required
+ * //           "<keys>": { // FrameValueNote
+ * //             text: { // FrameValueNoteText
+ * //               ja: "STRING_VALUE",
+ * //               en: "STRING_VALUE",
+ * //             },
+ * //             url: "STRING_VALUE",
+ * //           },
+ * //         },
+ * //       },
  * //     },
  * //   ],
  * //   values: [ // FrameColumns // required
