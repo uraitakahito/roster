@@ -26,6 +26,8 @@ const WIDE_PAD = 32;
 const ASIDE = 18;
 /** 幹（同じ箱から出る線の、縦の所）どうしの間。 */
 const TRACK = 10;
+/** 線の字と、枠線・幹の間。 */
+const LABEL_GAP = 4;
 /** 箱の左右の余白（名と補いが入る幅は、箱の幅からこれを引いた物）。 */
 const BOX_PAD = 16;
 
@@ -58,6 +60,13 @@ interface Cell {
 
 /** 線の位置の欄。 */
 type Placement = Partial<Record<(typeof PLACE_FIELDS.connections)[number], unknown>>;
+
+/** 線の通り道: 位置の欄と、字の入る幅。 */
+interface Way {
+  placement: Placement
+  /** 線の字が枠線・幹・箱に載らない幅。 */
+  room: number
+}
 
 /** JSON の箱の id。下書きの id に `_` は書けないので、別の箱と重ならない。 */
 const jsonId = (id: string): string => id.replace('.', '_');
@@ -162,12 +171,15 @@ interface Trunk {
  * 隣の列へ渡る線の通り道。1 つの箱に集まる線は幹を 1 本にし、字は、線が 1 本だけ届く箱の手前に置く（線の根元が並んで読めなくなるのと、字が枠線に載るのを避ける）。
  * 幹にまとめられない線（両端とも、ほかの線と同じ側を使う・向きが混ざる）は、Archify に任せる。
  */
-function crossColumn(col: number, links: readonly Link[], cells: ReadonlyMap<string, Cell>, grid: Grid, pads: ReadonlyMap<string, number>, placements: Placement[]): void {
+function crossColumn(col: number, links: readonly Link[], cells: ReadonlyMap<string, Cell>, grid: Grid, pads: ReadonlyMap<string, number>, ways: Way[]): void {
+  const padAt = (side: number): number => Math.max(PAD, ...[...cells.values()].filter(c => c.col === side).map(c => pads.get(c.region) ?? PAD));
+  const [start, end] = [grid.x(col) + grid.width, grid.x(col + 1)];
+  const [from, to] = [start + padAt(col), end - padAt(col + 1)];
   const across = links.flatMap((link, index) => {
-    const [from, to] = [cells.get(link.from), cells.get(link.to)];
-    if (from === undefined || to === undefined || Math.min(from.col, to.col) !== col || Math.abs(from.col - to.col) !== 1) return [];
-    const forward = from.col < to.col;
-    placements[index] = { fromSide: forward ? 'right' : 'left', toSide: forward ? 'left' : 'right' };
+    const [a, b] = [cells.get(link.from), cells.get(link.to)];
+    if (a === undefined || b === undefined || Math.min(a.col, b.col) !== col || Math.abs(a.col - b.col) !== 1) return [];
+    const forward = a.col < b.col;
+    ways[index] = { placement: { fromSide: forward ? 'right' : 'left', toSide: forward ? 'left' : 'right' }, room: to - from - LABEL_GAP };
     return [{ index, forward, left: forward ? link.from : link.to, right: forward ? link.to : link.from }];
   });
   const count = (side: 'left' | 'right', id: string): number => across.filter(a => a[side] === id).length;
@@ -183,9 +195,6 @@ function crossColumn(col: number, links: readonly Link[], cells: ReadonlyMap<str
     trunk.links.push({ index: a.index, row: cells.get(leaf)?.row ?? 0 });
     trunks.set(key, trunk);
   }
-  const padAt = (side: number): number => Math.max(PAD, ...[...cells.values()].filter(c => c.col === side).map(c => pads.get(c.region) ?? PAD));
-  const [start, end] = [grid.x(col) + grid.width, grid.x(col + 1)];
-  const [from, to] = [start + padAt(col), end - padAt(col + 1)];
   const placed: { row: number, from: number, to: number }[] = [];
   const tracks = { left: 0, right: 0 };
   for (const trunk of [...trunks.values()].sort((a, b) => a.row - b.row)) {
@@ -199,11 +208,13 @@ function crossColumn(col: number, links: readonly Link[], cells: ReadonlyMap<str
     if (trunk.links.some(l => l.row !== trunk.row)) tracks[side] += 1;
     for (const { index, row } of trunk.links) {
       const link = links[index];
-      const placement = placements[index];
-      if (link === undefined || placement === undefined) continue;
+      const way = ways[index];
+      if (link === undefined || way === undefined) continue;
+      const { placement } = way;
       const half = labelWidth(link) / 2 + TRACK;
       const alone = trunk.links.length === 1 && row === trunk.row;
       placement.labelAt = [Math.round(alone ? (from + to) / 2 : trunk.left ? to - half : from + half), grid.middle(row) - (alone ? 8 : -4)];
+      if (!alone) way.room = (trunk.left ? to - x : x - from) - TRACK - LABEL_GAP;
       if (row === trunk.row) continue;
       const via = [[x, grid.middle(trunk.row)], [x, grid.middle(row)]];
       placement.via = trunk.outward ? via : via.reverse();
@@ -211,10 +222,10 @@ function crossColumn(col: number, links: readonly Link[], cells: ReadonlyMap<str
   }
 }
 
-/** 線ごとの位置の欄を決める。 */
-function route(links: readonly Link[], cells: ReadonlyMap<string, Cell>, columns: number): { grid: Grid, placements: Placement[], pads: Map<string, number> } {
+/** 線ごとの通り道を決める。 */
+function route(links: readonly Link[], cells: ReadonlyMap<string, Cell>, columns: number): { grid: Grid, ways: Way[], pads: Map<string, number> } {
   const grid = new Grid(columns);
-  const placements: Placement[] = links.map(() => ({}));
+  const ways: Way[] = links.map(() => ({ placement: {}, room: grid.width }));
   const pads = new Map<string, number>();
   const lanes = new Set<number>();
   for (const [index, link] of links.entries()) {
@@ -223,7 +234,7 @@ function route(links: readonly Link[], cells: ReadonlyMap<string, Cell>, columns
     const [upper, lower] = [Math.min(from.row, to.row), Math.max(from.row, to.row)];
     const between = [...cells.values()].some(c => c.col === from.col && c.row > upper && c.row < lower);
     if (!between) {
-      placements[index] = { labelAt: [Math.round(grid.x(from.col) + grid.width / 2 + 10 + labelWidth(link) / 2), (grid.y(upper) + BOX_H + grid.y(lower)) / 2 + 4] };
+      ways[index] = { placement: { labelAt: [Math.round(grid.x(from.col) + grid.width / 2 + 10 + labelWidth(link) / 2), (grid.y(upper) + BOX_H + grid.y(lower)) / 2 + 4] }, room: grid.width / 2 + PAD - 10 - LABEL_GAP };
       continue;
     }
     // 間に箱が在る線は、図の外の側の、箱と枠線の間を通す（1 つの列に 1 本）。
@@ -234,10 +245,10 @@ function route(links: readonly Link[], cells: ReadonlyMap<string, Cell>, columns
     const x = side === 'right' ? grid.x(from.col) + grid.width + ASIDE : grid.x(from.col) - ASIDE;
     // 字は、線の内側（枠線と反対の側）の、箱の間に置く。
     const inward = (labelWidth(link) / 2 + 10) * (side === 'right' ? -1 : 1);
-    placements[index] = { fromSide: side, toSide: side, via: [[x, grid.middle(from.row)], [x, grid.middle(to.row)]], labelAt: [Math.round(x + inward), grid.y(to.row) + (to.row > from.row ? -ROW_GAP / 2 : BOX_H + ROW_GAP / 2) + 4] };
+    ways[index] = { room: grid.width, placement: { fromSide: side, toSide: side, via: [[x, grid.middle(from.row)], [x, grid.middle(to.row)]], labelAt: [Math.round(x + inward), grid.y(to.row) + (to.row > from.row ? -ROW_GAP / 2 : BOX_H + ROW_GAP / 2) + 4] } };
   }
-  for (let col = 0; col < columns - 1; col += 1) crossColumn(col, links, cells, grid, pads, placements);
-  return { grid, placements, pads };
+  for (let col = 0; col < columns - 1; col += 1) crossColumn(col, links, cells, grid, pads, ways);
+  return { grid, ways, pads };
 }
 
 /** 置き場所の図の下書きを読む。書き違いは、行の番号つきで並べて止まる。 */
@@ -301,11 +312,15 @@ export function readPlaces(text: string): TimeDraft {
       ? `囲みが ${regions.length} つある。囲みを ${MOST_COLUMNS} つまでに減らすか、2 枚に分ける`
       : `横に ${columns} 列になる（囲みの中の列も数える）。${MOST_COLUMNS} 列までに減らすか、2 枚に分ける`);
   }
-  const { grid, placements, pads } = route(links, cells, columns);
+  const { grid, ways, pads } = route(links, cells, columns);
   for (const b of boxes) {
     const room = grid.width - BOX_PAD;
     if (textWidth(b.label, LABEL_PX) > room) errors.push(`${b.n} 行: 箱「${b.id}」の名「${b.label}」が箱に入らない（全角で ${Math.floor(room / LABEL_PX)} 字まで）`);
     if (textWidth(b.sublabel, SUB_PX) > room) errors.push(`${b.n} 行: 箱「${b.id}」の補い「${b.sublabel}」が箱に入らない（全角で ${Math.floor(room / SUB_PX)} 字まで）`);
+  }
+  for (const [i, l] of links.entries()) {
+    const room = ways[i]?.room ?? 0;
+    if (labelWidth(l) > room) errors.push(`${l.n} 行: 線の字「${l.label}」が長い（「${l.from}」と「${l.to}」の間は、全角で ${Math.floor(room / LABEL_PX)} 字まで。長い説明は箱の補いか本文に移す）`);
   }
   if (errors.length > 0) throw draftError(inOrder(errors));
   const bottom = Math.max(...[...cells.values()].map(c => grid.y(c.row))) + BOX_H;
@@ -319,7 +334,7 @@ export function readPlaces(text: string): TimeDraft {
         return { id: jsonId(id), type, label, ...(sublabel === '' ? {} : { sublabel }), pos: [grid.x(col), grid.y(row)], size: [grid.width, BOX_H] };
       }),
       boundaries: regions.map(r => ({ kind: 'region', label: r.label, wraps: boxes.filter(b => b.region === r.id).map(b => jsonId(b.id)), pad: pads.get(r.id) ?? PAD })),
-      connections: links.map(({ from, to, label }, i) => ({ id: `c${i + 1}`, from: jsonId(from), to: jsonId(to), label, ...placements[i] })),
+      connections: links.map(({ from, to, label }, i) => ({ id: `c${i + 1}`, from: jsonId(from), to: jsonId(to), label, ...ways[i]?.placement })),
     },
     summary: `囲み ${regions.length}・箱 ${boxes.length}・線 ${links.length}`,
   };

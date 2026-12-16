@@ -9,6 +9,7 @@ import { figureShot } from '../src/commands/figure.ts';
 import { exec } from '../src/exec.ts';
 import { clearLaneRules } from '../src/figure/clear.ts';
 import { tidySvg } from '../src/figure/tidy.ts';
+import { finishedPlaces } from './figure-place-fixture.ts';
 import { finished as finishedTalk } from './figure-talk-fixture.ts';
 import { finished } from './figure-time-fixture.ts';
 import { world } from './helpers.ts';
@@ -76,6 +77,10 @@ describe.skipIf(process.env.CI !== undefined || !existsSync(CHROME))('寸法の�
     const svg = finishedTalk(type);
     expect(shot(svg)).toMatch(/寸法の検査 0 件\n/);
     expect(shot(svg.replace('</title>', ' · Lifecycle state</title>'))).toMatch(/英語の残り: .* · Lifecycle state/);
+  }, CHROME_TIMEOUT);
+
+  test('整えた置き場所の図は傷 0 件', () => {
+    expect(shot(finishedPlaces())).toMatch(/寸法の検査 0 件\n/);
   }, CHROME_TIMEOUT);
 
   test('時間の図に英語の字が残ると「英語の残り」、色の決まりが外れると「色の抜けた形」で止まる', () => {
