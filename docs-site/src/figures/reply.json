@@ -1,0 +1,60 @@
+{
+  "schema_version": 3,
+  "diagram_type": "lifecycle",
+  "meta": {
+    "title": "確認のページの返事の状態",
+    "output": "x.html",
+    "drafted": true
+  },
+  "mainPath": [
+    "put",
+    "wait",
+    "done"
+  ],
+  "states": [
+    {
+      "id": "put",
+      "type": "start",
+      "label": "置いただけ",
+      "sublabel": "印は無い"
+    },
+    {
+      "id": "wait",
+      "type": "waiting",
+      "label": "返事待ち",
+      "sublabel": "一覧の「返事待ち N 件」"
+    },
+    {
+      "id": "done",
+      "type": "success",
+      "label": "答えた",
+      "sublabel": "待ちが終わる"
+    },
+    {
+      "id": "gone",
+      "type": "neutral",
+      "label": "置き換えた",
+      "sublabel": "印は「答えた」"
+    }
+  ],
+  "transitions": [
+    {
+      "id": "t1",
+      "from": "put",
+      "to": "wait",
+      "label": "roster ask pm"
+    },
+    {
+      "id": "t2",
+      "from": "wait",
+      "to": "done",
+      "label": "roster answer"
+    },
+    {
+      "id": "t3",
+      "from": "wait",
+      "to": "gone",
+      "label": "--supersede"
+    }
+  ]
+}

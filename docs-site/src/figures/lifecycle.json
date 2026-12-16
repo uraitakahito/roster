@@ -3,8 +3,8 @@
   "diagram_type": "sequence",
   "meta": {
     "title": "課題の一生",
-    "output": "lifecycle.html",
-    "column_fit": "spread"
+    "output": "x.html",
+    "drafted": true
   },
   "participants": [
     {
@@ -25,112 +25,105 @@
   ],
   "segments": [
     {
-      "from": 310,
-      "to": 435,
+      "from": 292,
+      "to": 434,
       "label": "迷ったとき・決めてほしいとき"
     },
     {
-      "from": 470,
-      "to": 800,
+      "from": 460,
+      "to": 752,
       "label": "依頼書ごと（提案 → 計画 → 実装）"
     },
     {
-      "from": 585,
-      "to": 690,
+      "from": 578,
+      "to": 676,
       "label": "続けるとき: 残り・決めてほしいことがある、または次の段がある"
     },
     {
-      "from": 725,
-      "to": 790,
-      "label": "どれも無いとき"
-    },
-    {
-      "from": 755,
-      "to": 778,
-      "label": "TPM メンバー: 聞かずに片付けると決める"
+      "from": 702,
+      "to": 738,
+      "label": "どれも無いとき: TPM メンバーが、聞かずに片付けると決める"
     }
   ],
   "messages": [
     {
       "from": "pm",
       "to": "prog",
-      "y": 180,
-      "label": "課題を頼む"
+      "label": "課題を頼む",
+      "y": 170
     },
     {
       "from": "prog",
       "to": "se",
-      "y": 225,
-      "label": "roster assign（起こす）"
+      "label": "roster assign（起こす）",
+      "y": 214
     },
     {
       "from": "se",
       "to": "prog",
-      "y": 270,
-      "label": "roster hello（名乗る）"
+      "label": "roster hello（名乗る）",
+      "y": 258
     },
     {
       "from": "se",
       "to": "prog",
-      "y": 340,
-      "label": "【ask-tpm】【ask-pm】"
+      "label": "【ask-tpm】【ask-pm】",
+      "y": 332
     },
     {
       "from": "prog",
       "to": "pm",
-      "y": 375,
-      "label": "確かめる"
+      "label": "確かめる",
+      "y": 376
     },
     {
       "from": "prog",
       "to": "se",
-      "y": 410,
-      "label": "【answer】"
+      "label": "【answer】",
+      "y": 420
     },
     {
       "from": "se",
       "to": "prog",
-      "y": 500,
-      "label": "【merged】（PR ごと）"
+      "label": "【merged】（PR ごと）",
+      "y": 500
     },
     {
       "from": "se",
       "to": "prog",
-      "y": 540,
-      "label": "【done】（成果のページ）"
+      "label": "【done】（成果のページ）",
+      "y": 544
     },
     {
       "from": "prog",
       "to": "pm",
-      "y": 615,
-      "label": "見せる。続けるか、終えるか"
+      "label": "見せる。続けるか、終えるか",
+      "y": 618
     },
     {
       "from": "prog",
       "to": "se",
-      "y": 660,
-      "label": "続けるなら【brief】（roster assign を同じ Key に）"
+      "label": "続けるなら【brief】（roster assign）",
+      "y": 662
     },
     {
       "from": "prog",
       "to": "se",
-      "y": 840,
-      "label": "【dismiss】（roster dismiss）"
+      "label": "【dismiss】（roster dismiss）",
+      "y": 788
     },
     {
       "from": "se",
       "to": "prog",
-      "y": 880,
-      "label": "【end】（課題を閉じる）"
+      "label": "【end】（課題を閉じる）",
+      "y": 832
     },
     {
       "from": "prog",
       "to": "pm",
-      "y": 920,
       "label": "報告する（聞かずに片付けたなら、そう添える）",
+      "y": 876,
       "note": "その後に、TPM メンバーが roster close でメンバーの居場所を閉じる"
     }
-  ],
-  "activations": [],
-  "cards": []
+  ]
 }
