@@ -26,7 +26,7 @@ skill セットの `.claude/agents/<名>.md` は、subagent（Agent tool と `co
 | `ship-reader` | skill `ship-read` | `haiku`・`effort: low` | `Bash` | 10 |
 | `dependabot-scanner` | skill `dependabot-scan` | `haiku`・`effort: low` | `Bash`・`Read` | 付けない |
 
-5 つとも `omitClaudeMd: true` で、CLAUDE.md を読まない。組み込みの `Explore` と同じ欄で、Claude Code の文書に無く、版の中にだけある。
+5 つとも `omitClaudeMd: true` で、CLAUDE.md を読まない。組み込みの `Explore` と同じ欄で、Claude Code の文書に無く、バージョンの中にだけある。
 
 ### 読むだけの 2 つ（`Explore`・`audit-reader`）
 
@@ -37,7 +37,7 @@ skill セットの `.claude/agents/<名>.md` は、subagent（Agent tool と `co
   - Claude Code 2.1.332 の Agent tool の説明の `Explore` の行（「All tools except …」）から写した。
   - roster の guard は Artifact を見ないので、ここで止める。
 - MCP の道具（課題管理や文書の書き込みなど）は止めない。組み込みの `Explore` と同じで、guard も MCP を見ない。
-- 版が上がると組み込みの並べが増えうるので、版上げの時に見直す（`check-skills.mjs` の `READ_ONLY_DENIED`）。
+- バージョンが上がると組み込みの並べが増えうるので、バージョンを上げた時に見直す（`check-skills.mjs` の `READ_ONLY_DENIED`）。
 
 ### file を書かない 3 つ（`figure-fixer`・`ship-reader`・`dependabot-scanner`）
 
