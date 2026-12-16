@@ -9,12 +9,11 @@ import { pathToFileURL } from 'node:url';
 import { chromeArgs, resolveChrome } from '../chrome.ts';
 import type { Context } from '../context.ts';
 import { archifyVersion, runArchify, setupArchify } from '../figure/archify.ts';
-import { draftToJson, fixedNodes, meaningDiff, parseDraft, PLACEMENT_FIELDS, type Draft } from '../figure/draft.ts';
-
-export { PLACEMENT_FIELDS };
 import { CHECK_SCRIPT, flawLine, isAdvice, readFlaws } from '../figure/check.ts';
-import { clearLaneRules } from '../figure/clear.ts';
+import { PLACEMENT_FIELDS } from '../figure/draft.ts';
+import { drawKind } from '../figure/draw.ts';
 import { fitFigure, PAGE_WIDTH, scaleOf, viewBoxOf, type FigureJson } from '../figure/fit.ts';
+import { meaningDiff, readDrafted, type Drafted } from '../figure/kinds.ts';
 import { tidySvg } from '../figure/tidy.ts';
 import { TpmError } from '../skill-sets.ts';
 
@@ -152,13 +151,13 @@ export function figurePair(path: string): { draft?: string, json: string, id: st
 }
 
 /** 下書きを読む（無い時は、名指して止まる）。 */
-function readDraft(path: string): Draft {
+function readDraft(path: string): Drafted {
   if (!existsSync(path)) throw new TpmError(`下書きがありません: ${path}`);
-  return parseDraft(readFileSync(path, 'utf8'));
+  return readDrafted(readFileSync(path, 'utf8'));
 }
 
 /** 下書き（*.draft）の図の JSON を読み、意味が下書きと同じかを見る（違えば、違う所を並べて止まる）。 */
-function readCheckedJson(draftPath: string): { json: FigureJson, draft: Draft } {
+function readCheckedJson(draftPath: string): { json: FigureJson, draft: Drafted } {
   const draft = readDraft(draftPath);
   const jsonPath = jsonOfDraft(draftPath);
   if (!existsSync(jsonPath)) throw new TpmError(`下書きの JSON がありません: ${jsonPath}（roster figure draft ${draftPath} を先に打つ）`);
@@ -190,6 +189,7 @@ function readFigureJson(path: string, label: string): FigureJson {
  */
 function renderFigure(ctx: Context, json: FigureJson, name: string, work: string): { svg: string, scale: number, rounds: number, fitted: FigureJson, moved: string[] } {
   const type = json.diagram_type ?? '';
+  const kind = drawKind(type);
   const version = archifyVersion(ctx.root);
   let scale = 1;
   let prev: { scale: number, gap: number } | undefined;
@@ -212,13 +212,10 @@ function renderFigure(ctx: Context, json: FigureJson, name: string, work: string
     if (path === undefined || !existsSync(path)) throw new TpmError('Archify の SVG が出ませんでした');
     const svg = readFileSync(path, 'utf8');
     const next = scaleOf(svg);
-    if (type !== 'workflow' && next < 1) throw new TpmError(`${type} の図は、Archify の描く幅が ${viewBoxOf(svg)[2] ?? '?'} で文書の幅（${PAGE_WIDTH}px）を超え、字が箱に収まりません（箱の幅を合わせるのは workflow だけ）。箱を減らすか、workflow で描いてください`);
-    if (type !== 'workflow' || next >= scale - 0.005) {
-      // 線の d を workflow の形（L と 8 の Q）で書き直すので、workflow の図だけに当てる。
-      const notes = type === 'sequence' && Array.isArray(json.messages) ? (json.messages as { note?: string }[]).map(m => m.note) : undefined;
-      const tidied = tidySvg(svg, { prefix: name, version: version.tag, notes });
-      const cleared = type === 'workflow' ? clearLaneRules(tidied) : { svg: tidied, moved: [] };
-      return { svg: cleared.svg, scale: next, rounds: round, fitted: fitFigure(json, scale), moved: cleared.moved };
+    if (!kind.resizable && next < 1) throw new TpmError(`${type} の図は、Archify の描く幅が ${viewBoxOf(svg)[2] ?? '?'} で文書の幅（${PAGE_WIDTH}px）を超え、字が箱に収まりません（箱の幅を合わせるのは workflow だけ）。箱を減らすか、workflow で描いてください`);
+    if (!kind.resizable || next >= scale - 0.005) {
+      const done = kind.finish(tidySvg(svg, { prefix: name, version: version.tag, notes: kind.notes(json) }));
+      return { svg: done.svg, scale: next, rounds: round, fitted: fitFigure(json, scale), moved: done.moved };
     }
     // 実の割合と見立ての差（負）を 0 にする s を、前の回との割線で見立てる。前の回が無ければ、実の割合に下げる。
     const gap = next - scale;
@@ -246,7 +243,7 @@ export function figureValidate(ctx: Context, file: string): string[] {
     try {
       const checked = readCheckedJson(draftPath);
       json = checked.json;
-      target = { path: draftPath, json, fixed: fixedNodes(checked.draft) };
+      target = { path: draftPath, json, fixed: checked.draft.fixed };
     }
     catch (e) {
       if (e instanceof TpmError) throw new TpmError(`落ちた: ${path}\n${e.message}`);
@@ -466,14 +463,14 @@ export function figureShot(ctx: Context, file: string, options: FigureShotOption
   return lines;
 }
 
-/** roster figure draft: 下書き（*.draft）を読み、隣の同じ名の *.json に workflow の JSON を書く（書く先は選べない。t-p9s6）。 */
+/** roster figure draft: 下書き（*.draft）を読み、隣の同じ名の *.json に、その種類の JSON を書く（書く先は選べない。t-p9s6）。 */
 export function figureDraft(_ctx: Context, file: string): string[] {
   const path = resolve(file);
   if (!path.endsWith('.draft')) throw new TpmError(`下書きの file の名は .draft で終える: ${path}`);
   const draft = readDraft(path);
   const out = jsonOfDraft(path);
-  writeFileSync(out, `${JSON.stringify(draftToJson(draft), null, 2)}\n`);
-  return [`書いた: ${out}（帯 ${draft.lanes.length}・箱 ${draft.boxes.length}・線 ${draft.edges.length}）`];
+  writeFileSync(out, `${JSON.stringify(draft.json, null, 2)}\n`);
+  return [`書いた: ${out}（${draft.summary}）`];
 }
 
 /** Archify の visual-check の答え（--summary）のうち、読む所。 */
@@ -604,7 +601,7 @@ export function figureNudge(_ctx: Context, file: string, options: FigureNudgeOpt
       ...edges.map((e, i) => `  ${String(i)}: ${labelOf(e.from)} -> ${labelOf(e.to)}${e.label === undefined ? '' : `「${typeof e.label === 'string' ? e.label : JSON.stringify(e.label)}」`}${PLACEMENT_FIELDS.edges.filter(f => e[f] !== undefined).map(f => `・${f} ${JSON.stringify(e[f])}`).join('')}`),
     ];
   }
-  const fixed = fixedNodes(draft);
+  const fixed = draft.fixed;
   const changes: { item: Record<string, unknown>, field: string, value: unknown, line: string }[] = [];
   for (const path of options.unset ?? []) {
     if (changes.some(c => c.line.startsWith(`${path}: `))) throw new TpmError(`同じ欄を 2 度名指しています: ${path}（1 回の nudge で 1 度だけ）`);
