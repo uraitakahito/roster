@@ -1,7 +1,7 @@
 // roster castlist find・show・lineage・events・settings: castlist の監査の検索（castlist の Smithy の定義 cli/gen/model/castlist/castlist.smithy の ListSessions などの操作）を読むだけの命令。
 // 送るのは GET だけで、castlist にも状態の folder にも書かない（Auditor が打つ物）。旗は castlist の引数の名にそのまま写し、値は確かめない（断るのは castlist）。
 // castlist-query.ts が新しい API の操作と引数に直して聞き（断る値は、そこで前の API と同じ訳で断る）、答えを前の API の形に直す。
-// 答えは 1 件 1 行の字にし、セッションには相関図の盤の URL（<callboard>/graph/network?session=<id>）を添える。--json は、前の API の形に直した castlist の答えを出す。
+// 答えは 1 件 1 行の字にし、セッションには相関図のパネルの URL（<callboard>/graph/network?session=<id>）を添える。--json は、前の API の形に直した castlist の答えを出す。
 // castlist が断った（400・404）ら訳をそのまま、止まっていれば「castlist に聞けない」の 1 行で止まる。
 // castlist には名で引く道が無いので、名（t-23zs-swe.1 など）は、この project の roster が登録して控えた物（状態の folder の sessions/）から id にする。
 import { callboardUrl, castlistUrl } from '../castlist.ts';
@@ -148,8 +148,8 @@ function must<T>(answer: Answer<T>): { body: T, text: string } {
 }
 
 /**
- * セッションの盤の URL（相関図の `?session=<id>`）。画面は callboard にある（`board` は callboardUrl の値。castlist は 2.0.0 から画面を持たない）。
- * 期間は付けない（盤が、そのセッションの登場から退場で窓を決める）。callboard 5.1.0 から引数は session（前の引数 actor は 308 で送られる）。
+ * セッションのパネルの URL（相関図の `?session=<id>`）。画面は callboard にある（`board` は callboardUrl の値。castlist は 2.0.0 から画面を持たない）。
+ * 期間は付けない（パネルが、そのセッションの登場から退場で窓を決める）。callboard 5.1.0 から引数は session（前の引数 actor は 308 で送られる）。
  */
 export const sessionUrl = (board: string, id: string): string => `${board}/graph/network?session=${encodeURIComponent(id)}`;
 
@@ -172,7 +172,7 @@ const more = (next: unknown): string[] => typeof next === 'string' && next !== '
 /** 一覧の頭の 1 行。 */
 const head = (what: string, n: number, asOf: unknown): string => n === 0 ? `当たる${what}は無い（castlist の時刻 ${String(asOf)}）` : `${what} ${n}（castlist の時刻 ${String(asOf)}）`;
 
-/** セッション 1 行: 名・種類・状態（稼働中・停止。callboard の画面と同じ字）・登場と退場・最新の model と effort・ラベル・盤の URL。 */
+/** セッション 1 行: 名・種類・状態（稼働中・停止。callboard の画面と同じ字）・登場と退場・最新の model と effort・ラベル・パネルの URL。 */
 function sessionLine(board: string, a: SessionItem): string {
   const exited = a.last_exited_at === null ? '-' : `${a.last_exited_at}（${or(a.last_exit_type)}）`;
   const labels = Object.entries(a.labels ?? {}).map(([k, v]) => `${k}=${v}`).join('・') || '-';

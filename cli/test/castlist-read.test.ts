@@ -101,9 +101,9 @@ function auditorWorld(url = fake.url): { w: World, auditor: Context } {
   return { w, auditor: { ...base, env: { ...base.env, ROSTER_KEY: 'audit', ROSTER_ROLE: 'auditor' } } };
 }
 
-// セッションの盤（相関図）は、castlist でなく、画面のサーバー（callboard）にある（castlist は 2.0.0 から画面を持たない）。
+// セッションのパネル（相関図）は、castlist でなく、画面のサーバー（callboard）にある（castlist は 2.0.0 から画面を持たない）。
 const page = (url: string): string => `${CALLBOARD_URL}${url}`;
-/** セッションの盤（相関図の `?session=<id>`）の URL。 */
+/** セッションのパネル（相関図の `?session=<id>`）の URL。 */
 const sessionPage = (id: string): string => page(`/graph/network?session=${id}`);
 
 describe('命令の一覧', () => {
@@ -117,7 +117,7 @@ describe('命令の一覧', () => {
 });
 
 describe('roster castlist find', () => {
-  test('ListSessions で聞き、行ごとに相関図の盤の URL を出す（状態・退き方・model と effort も 1 行に）', async () => {
+  test('ListSessions で聞き、行ごとに相関図のパネルの URL を出す（状態・退き方・model と effort も 1 行に）', async () => {
     const { w, auditor } = auditorWorld();
     const p = w.project;
     const a = await seed(w, 't-f1nd-swe', { 'tpm.project': p, 'tpm.key': 't-f1nd', 'tpm.role': 'software-engineer' }, '2026-11-20T11:10:00.000Z', '2026-11-20T11:40:00.000Z');
@@ -181,7 +181,7 @@ describe('roster castlist find', () => {
 });
 
 describe('roster castlist show', () => {
-  test('id で 1 つのセッション: ラベル・付随する id・今の状態・最新の model と effort・線の要約（人まで上る）・盤の URL', async () => {
+  test('id で 1 つのセッション: ラベル・付随する id・今の状態・最新の model と effort・線の要約（人まで上る）・パネルの URL', async () => {
     const { w, auditor } = auditorWorld();
     const pm = await seed(w, 'product-manager', { 'tpm.project': w.project }, undefined, undefined, { kind: 'human' });
     const tpm = await seed(w, 'project-tpm', { 'tpm.project': w.project, 'tpm.role': 'tpm' }, '2026-11-20T11:00:00.000Z');
@@ -375,7 +375,7 @@ describe('roster incident timeline のセッションの欄', () => {
     return html.split('<tr').find(r => r.includes(`<br>${hms}</td>`)) ?? '';
   }
 
-  test('行ごとに、その時刻にそのメンバーを務めていた castlist のセッションを、相関図の盤への link で出す', async () => {
+  test('行ごとに、その時刻にそのメンバーを務めていた castlist のセッションを、相関図のパネルへの link で出す', async () => {
     const w = world({ castlist: fake.url });
     const labels = { 'tpm.project': w.project, 'tpm.key': 't-tl01', 'tpm.role': 'software-engineer' };
     const before = await seed(w, 't-tl01-swe', labels, '2026-11-20T11:59:00.000Z', '2026-11-20T12:01:30.000Z');

@@ -116,7 +116,7 @@ async function thrown(run: () => Promise<unknown>): Promise<string> {
   return '';
 }
 
-// セッションの盤（相関図）は、castlist でなく、画面のサーバー（callboard）にある。
+// セッションのパネル（相関図）は、castlist でなく、画面のサーバー（callboard）にある。
 const profile = (id: string): string => `${CALLBOARD_URL}/graph/network?session=${id}`;
 const fullLine = (): string => ['t-1-swe.1', 'ai', '停止', '登場 2026-11-20T11:00:00.001Z', '退場 2026-11-20T11:30:00.000Z（exited）', 'claude-opus-5-5・high', 'tpm.key=t-1', profile(A1)].join('  ');
 const bareLine = (): string => ['pm.1', 'human', '稼働中', '登場 -', '退場 -', '-・-', '-', profile(A2)].join('  ');
