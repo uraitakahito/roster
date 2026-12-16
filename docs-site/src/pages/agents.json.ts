@@ -1,7 +1,7 @@
 // 頁「agent type」（src/content/docs/agents.md）から、名・節の URL・要約の一覧を JSON で出す（build の時に dist/agents.json）。
-// hexascope の画面が読み、点の吹き出しと右の盤に要約と節への link を出す（hexascope は解説の文を持たない）。
-// 同じ解説を 2 つの形で出す。items は、どのデータの値の解説にも使える形（値 → 日英の字と URL。castlist 5.2.0 が読み、
-// 使用量の数に添えて渡す）。agents は前の形で、hexascope 0.33 までが読む（castlist 6.0.0 で消す。t-86rf）。
+// castlist が読み、使用量の frame の agent type の列に添える。hexascope の画面が、点の吹き出しと右の盤に要約と節への link を出す。
+// 同じ解説を 2 つの形で出す。items は、どのデータの値の解説にも使える形（値 → 日英の字と URL。castlist 5.2.0 から
+// 読む）。agents は前の形で、hexascope 0.33 までが読む（castlist 6.0.0 で消す。t-86rf）。
 // 節は深さ 2 の見出し 1 つ、要約は見出しの直後の段落。URL の anchor は Starlight が付けた見出しの id（render の headings）を使うので、頁とずれない。
 // 形が崩れた時（要約が無い・長い・名が重なる）は build を止める。続けて scripts/check-skills.mjs が、出た JSON と agent type の名の一覧を突き合わせる。
 import type { APIRoute } from "astro";
