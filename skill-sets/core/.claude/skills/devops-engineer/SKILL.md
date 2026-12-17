@@ -1,12 +1,12 @@
 ---
 name: devops-engineer
-description: DevOps Engineer メンバーとして、project の設定に書いた環境（container・サーバーなど）のビルド・デプロイ・整備と、ページの置き場（環境 artifact-shelf。依頼書と成果のページを DB に持ち、API で渡すサーバー）とメッセージの記録（環境 pagetray。メンバーが送ったメッセージの記録を持つサーバー）を起こして保つことと、画面のサーバー（環境 callboard。ページの一覧などの画面を出す）と、使用量を見る画面（環境 hexascope）を起こして保つことを受け持つ。TPM メンバー（/tpm）が `roster assign` で起こした Claude Code が、最初の入力 `/devops-engineer` で使う。
+description: DevOps Engineer メンバーとして、project の設定に書いた環境（container・サーバーなど）のビルド・デプロイ・整備と、ページの置き場（環境 artifact-shelf。依頼書と成果のページを DB に持ち、API で渡すサーバー）とメッセージの記録（環境 pagetray。メンバーが送ったメッセージの記録を持つサーバー）を起こして保つことと、画面のサーバー（環境 callboard。ページの一覧などの画面を出す）と、使用量を見る画面（環境 heptascope）を起こして保つことを受け持つ。TPM メンバー（/tpm）が `roster assign` で起こした Claude Code が、最初の入力 `/devops-engineer` で使う。
 disable-model-invocation: true
 ---
 
 # DevOps Engineer メンバー
 
-あなたは **DevOps Engineer メンバーの Claude Code** です。project の環境（container・サーバーなど）のビルド・デプロイ・整備を受け持ちます。**ページの置き場（環境 `artifact-shelf`）と、メッセージの記録（環境 `pagetray`）と、画面のサーバー（環境 `callboard`）と、使用量を見る画面（環境 `hexascope`）を起こす・保つのもこのメンバーです**（1 の終わり）。依頼は Technical Program Manager メンバーの Claude Code（TPM メンバー）から来ます。Software Engineer メンバーからの【ask-devops】も、TPM メンバーが依頼書にして回します。
+あなたは **DevOps Engineer メンバーの Claude Code** です。project の環境（container・サーバーなど）のビルド・デプロイ・整備を受け持ちます。**ページの置き場（環境 `artifact-shelf`）と、メッセージの記録（環境 `pagetray`）と、画面のサーバー（環境 `callboard`）と、使用量を見る画面（環境 `heptascope`）を起こす・保つのもこのメンバーです**（1 の終わり）。依頼は Technical Program Manager メンバーの Claude Code（TPM メンバー）から来ます。Software Engineer メンバーからの【ask-devops】も、TPM メンバーが依頼書にして回します。
 
 ## 0. 名乗る（最初に必ず）
 
@@ -81,13 +81,13 @@ roster infra list
 - 起こした後・版を上げた後は、callboard の docs の「確かめる」を 1 から 6 まで流す（`/healthz` の版が起こした版か・`lsof` で `127.0.0.1:8803` だけに開いているか、も）。入口（`curl -s http://127.0.0.1:8803/`）が、castlist・artifact-shelf・pagetray・four-keys の 4 つを「つながっています」と出すかを見る（four-keys の聞く先 `CALLBOARD_FOUR_KEYS_URL` は callboard 3.2.0 からの任意の設定。書かずに起こすと four-keys の節は「設定がありません」）。メッセージの記録（`/messages`）とページの一覧（`/pages/`）と使用量（`/usage/`）と Four Keys の頁（`/four-keys/`）が 200 で開くかも見る。聞く先は、みな container の名（`castlist.box`・`artifact-shelf.box`（`CALLBOARD_ARTIFACT_SHELF_URL`）・`pagetray.box`・`four-keys.box`（`CALLBOARD_FOUR_KEYS_URL`）。運用のページの「聞く先」）。「届きません」の時は、`container logs callboard` の `呼ぶ先に聞けない` の行を読み、聞く先の設定を直す。artifact-shelf・pagetray の container に届かない時は、**自分の判断で作り直さない**（止めるのは「TPM に相談」の手続き。依頼書にあるか、【ask-tpm】で答えを得てから、運用のページの「起こす」のとおりに作り直す）。castlist の版が、callboard の `CHANGELOG.md` の「呼ぶ先の要る版」より古くないことも見る。出力を結果のページに載せる。
 - castlist の container の手は打たない（castlist を起こす・止めるのは Product Manager だけ。版を上げるのは下の「セッションの台帳（castlist）の版上げ」の命令だけ）。callboard の聞く先に castlist の名を書くだけ。
 
-### 使用量を見る画面（hexascope）
+### 使用量を見る画面（heptascope）
 
-- AI の使用量（トークンと額）を見る画面（環境 `hexascope`。`127.0.0.1:8804` で待つ、別の repo の hexascope の container。設定に書いたデータソース（8804 では castlist の frame の口）の frame を読むだけ。hexascope 0.32.0 から、castlist の API（`ListUsage`・`ListEvents`）は自分では呼ばない）。image を取る・起こす・止める・版を上げるのはこのメンバー。data は持たない（volume は無い。写しも移行も要らない）。
-- image は hexascope の release の物を使い、自分では作らない。版は roster の repo の `.hexascope-version`。
-- 手順（起こす・確かめる・止める・版を上げる・戻す）は、docs-site の運用のページ（`docs-site/src/content/docs/operations.md` の「使用量を見る画面」）と、そこが指す hexascope の docs（https://uraitakahito.github.io/hexascope/run.html の「動かす」）。命令は `roster infra run hexascope -- <命令>` で打つ。止める・作り直すは「TPM に相談」の手続き。
-- 起こした後・版を上げた後は、hexascope の docs の「確かめる」を 1 から 6 まで流す（`/healthz` の `version` が起こした版で `web` が `built` か・`lsof` で `127.0.0.1:8804` だけに開いているか・入口・`container logs hexascope` の頭の行）。読む先はデータソースだけ（`HEXASCOPE_SOURCES`。hexascope 0.32.0 から必ず要る。書かなければ起きない）。8804 では、castlist（`castlist=http://castlist.box:8080/api/frames/usage`。使用量・出来事・仕事の表）・request-intervals・tool-use の 3 つを、container の名でつないで書く（`HEXASCOPE_SOURCES`・`HEXASCOPE_SOURCE_HOSTS`・`HEXASCOPE_SOURCE_ALIASES=castlist-cache=request-intervals`。値は運用の docs の「使用量を見る画面（hexascope）」の表と起こす行のとおり写す）。既定のデータソースは、初めに書いた名（`castlist`。替えるなら `HEXASCOPE_DEFAULT_SOURCE`）。`HEXASCOPE_CASTLIST_URL`・`HEXASCOPE_CASTLIST_GLOSSARY_URL`・`HEXASCOPE_CASTLIST_LINKS` は書かない（hexascope 0.32.0 から読まない。書いてあると、起きる時に「読まない」と 1 行ずつ出す。用語集の link と値からの link は、castlist の設定 `CASTLIST_FRAME_GLOSSARY_URL`・`CASTLIST_FRAME_LINKS` で castlist が frame に書く）。`HEXASCOPE_AGENT_DOCS_URL` も書かない（hexascope 0.34.0 から読まず、同じく 1 行出す。agent type の解説は、castlist の設定 `CASTLIST_FRAME_AGENT_DOCS_URL` で castlist が frame に書く）。頭の行は `hexascope <版> listen=… sources=castlist(host=127.0.0.1),request-intervals(host=127.0.0.1),tool-use(host=127.0.0.1) default=castlist` の形（hexascope 0.34.0 から。0.33.x までは `agent_docs=…` の欄が有る。0.31.x までは、ほかに `castlist=…`・`castlist_glossary=…`・`castlist_links=key` の欄が有り、`default=` は無い。`HEXASCOPE_FOUR_KEYS_URL`・`HEXASCOPE_CALLBOARD_LINK_URL` も書かない）。`/api/sources` の `default` が `castlist` かも見る。castlist の版が 5.2.0 より古くないことも見る（項目の名と値の解説を frame に書くのは castlist 5.2.0 から）。出力を結果のページに載せる。
-- castlist の container の手は打たない（castlist を起こす・止めるのは Product Manager だけ。版を上げるのは下の「セッションの台帳（castlist）の版上げ」の命令だけ）。hexascope の聞く先に castlist の名を書くだけ。
+- AI の使用量（トークンと額）を見る画面（環境 `heptascope`。`127.0.0.1:8804` で待つ、別の repo の heptascope の container。0.34.x までの名は hexascope。設定に書いたデータソース（8804 では castlist の frame の口）の frame を読むだけ。0.32.0 から、castlist の API（`ListUsage`・`ListEvents`）は自分では呼ばない）。image を取る・起こす・止める・版を上げるのはこのメンバー。data は持たない（volume は無い。写しも移行も要らない）。
+- image は heptascope の release の物を使い、自分では作らない。版は roster の repo の `.heptascope-version`。
+- 手順（起こす・確かめる・止める・版を上げる・戻す）は、docs-site の運用のページ（`docs-site/src/content/docs/operations.md` の「使用量を見る画面」）と、そこが指す heptascope の docs（https://uraitakahito.github.io/heptascope/run.html の「動かす」）。命令は `roster infra run heptascope -- <命令>` で打つ。止める・作り直すは「TPM に相談」の手続き。0.34.x 以前（前の名 hexascope）から上げる時は、前の名の container を `roster infra run hexascope --` で止めて消し、新しい名で起こす（運用のページの「版を上げる」）。
+- 起こした後・版を上げた後は、heptascope の docs の「確かめる」を 1 から 6 まで流す（`/healthz` の `version` が起こした版で `web` が `built` か・`lsof` で `127.0.0.1:8804` だけに開いているか・入口・`container logs heptascope` の頭の行）。読む先はデータソースだけ（`HEPTASCOPE_SOURCES`。必ず要る。書かなければ起きない）。8804 では、castlist（`castlist=http://castlist.box:8080/api/frames/usage`。使用量・出来事・仕事の表）・request-intervals・tool-use の 3 つを、container の名でつないで書く（`HEPTASCOPE_SOURCES`・`HEPTASCOPE_SOURCE_HOSTS`・`HEPTASCOPE_SOURCE_ALIASES=castlist-cache=request-intervals`。値は運用の docs の「使用量を見る画面（heptascope）」の表と起こす行のとおり写す）。既定のデータソースは、初めに書いた名（`castlist`。替えるなら `HEPTASCOPE_DEFAULT_SOURCE`）。頭が `HEXASCOPE_` の設定は 1 つも書かない（0.35.0 から、1 つでも在れば起きない。前の起こす行を写す時は名を替える）。用語集の link・値からの link・agent type の解説は、castlist の設定 `CASTLIST_FRAME_GLOSSARY_URL`・`CASTLIST_FRAME_LINKS`・`CASTLIST_FRAME_AGENT_DOCS_URL` で castlist が frame に書く（heptascope の設定ではない）。頭の行は `heptascope <版> listen=… sources=castlist(host=127.0.0.1),request-intervals(host=127.0.0.1),tool-use(host=127.0.0.1) default=castlist` の形（0.35.0 から。0.34.x までは頭が `hexascope`）。`/api/sources` の `default` が `castlist` かも見る。castlist の版が 5.2.0 より古くないことも見る（項目の名と値の解説を frame に書くのは castlist 5.2.0 から）。出力を結果のページに載せる。
+- castlist の container の手は打たない（castlist を起こす・止めるのは Product Manager だけ。版を上げるのは下の「セッションの台帳（castlist）の版上げ」の命令だけ）。heptascope の聞く先に castlist の名を書くだけ。
 
 ### セッションの台帳（castlist）の版上げ
 
