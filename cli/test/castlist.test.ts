@@ -1087,7 +1087,7 @@ describe('castlist を起こす 1 行に、設定の castlist-frame を -e で�
   test('image は .castlist-version の版と digest、volume は CASTLIST_VOLUME（t-85wv。版を上げる時は、ここの版も替える）', () => {
     const w = world({ castlist: url });
     const pinned = readPinned(join(import.meta.dirname, '..', '..'), 'castlist');
-    expect(pinned.version).toBe('v5.2.0');
+    expect(pinned.version).toBe('v6.0.0');
     expect(CASTLIST_VOLUME).toBe('castlist-data-v1');
     expect(castlistRunArgs(w.tpm, url).at(-1)).toBe(`ghcr.io/uraitakahito/castlist:${pinned.version}@${pinned.digest}`);
   });
