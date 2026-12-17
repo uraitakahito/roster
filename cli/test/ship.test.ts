@@ -45,7 +45,7 @@ function routeOf(args: string[]): keyof Answers | 'actions' | undefined {
 }
 
 /** 頼み #1 が「よい」で H1 を見て、PR の head も H1 のメンバー。answers で答えを替える。 */
-function member(answers: Answers = {}, review: Partial<Review> = {}, env: Record<string, string> = {}) {
+function member(answers: Answers = {}, review: Partial<Review> = {}, env: Record<string, string> = {}, actions: (path: string) => ExecResult = () => ok({ workflow_runs: [], jobs: [] })) {
   const w = world();
   const base = w.role('AI-41', 'file:swe');
   const asked: string[][] = [];
@@ -69,7 +69,7 @@ function member(answers: Answers = {}, review: Partial<Review> = {}, env: Record
     exec: (cmd, args) => {
       asked.push(args);
       const route = routeOf(args);
-      if (route === 'actions') return ok({ workflow_runs: [], jobs: [] });
+      if (route === 'actions') return actions(args[1] ?? '');
       const list = route === undefined ? undefined : all[route];
       if (list === undefined) throw new Error(`思わぬ命令: ${cmd} ${args.join(' ')}`);
       return (list.length > 1 ? list.shift() : list[0]) as ExecResult;
@@ -394,5 +394,23 @@ describe('roster ship', () => {
   test('--timeout が 0 以下なら断る', async () => {
     const s = member();
     await expect(ship(s.ctx, PR, { timeout: 0 })).rejects.toBeInstanceOf(TpmError);
+  });
+
+  test('--timeout が長すぎれば、見張りも merge もせずに断る（t-bpkw）', async () => {
+    const s = member();
+    await expect(go(s, 560)).rejects.toThrow('--timeout の単位は分です。560 は 9 時間 20 分に当たり');
+    expect(s.watched()).toBe(0);
+    expect(s.merges()).toEqual([]);
+  });
+
+  test('status が in_progress のまま残った check: 回が終わって結びが success なら merge し、failure か、回が動いている間は merge しない（t-bpkw）', async () => {
+    const stuck: ExecResult = { status: 8, stdout: JSON.stringify([{ name: 'changes', bucket: 'pending', link: 'https://github.com/o/r/actions/runs/42/job/7' }]), stderr: '' };
+    const shipWith = async (status: string, conclusion: string) => {
+      const s = member({ checks: [stuck] }, {}, {}, path => path.endsWith('/actions/runs/42') ? text(status) : path.includes('/actions/runs/42/jobs') ? ok({ jobs: [{ id: 7, conclusion }] }) : ok({ workflow_runs: [], jobs: [] }));
+      return { code: (await go(s)).code, merges: s.merges().length };
+    };
+    expect(await shipWith('completed', 'success')).toEqual({ code: SHIP_EXIT.passed, merges: 1 });
+    expect(await shipWith('completed', 'failure')).toEqual({ code: SHIP_EXIT.failed, merges: 0 });
+    expect(await shipWith('in_progress', 'success')).toEqual({ code: SHIP_EXIT.timeout, merges: 0 });
   });
 });

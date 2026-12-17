@@ -8,7 +8,7 @@ import { envOf } from '../env.ts';
 import { TpmError } from '../skill-sets.ts';
 import { githubDown, span } from '../watch.ts';
 import { mergedLines, prepareMerge, runMerge, type MergeMethod, type MergePlan } from './pr.ts';
-import { SPENT_LINE, WATCH_EXIT, WATCH_LOG, WATCH_MINUTES, watchMain, watchPr, type WatchOptions, type WatchRecord, type WatchResult } from './watch.ts';
+import { assertNotTooLong, SPENT_LINE, WATCH_EXIT, WATCH_LOG, WATCH_MINUTES, watchMain, watchPr, type WatchOptions, type WatchRecord, type WatchResult } from './watch.ts';
 
 /**
  * roster ship の終了コード。merge した後の終わり方は 0・11・12・21・31 だけ、merge していない終わり方は 1・10・20・30 だけ、
@@ -154,6 +154,7 @@ async function readState(ctx: Context, url: string): Promise<string | undefined>
 export async function ship(ctx: Context, url: string, options: ShipOptions = {}): Promise<WatchResult> {
   const total = options.timeout ?? WATCH_MINUTES.ship;
   if (!Number.isFinite(total) || total <= 0) throw new TpmError('--timeout は、0 より大きい分にしてください');
+  assertNotTooLong(total);
   const notMine = options.notMine === undefined ? {} : { notMine: options.notMine };
   let first: MergePlan;
   try {

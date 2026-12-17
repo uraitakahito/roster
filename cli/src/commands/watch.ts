@@ -102,9 +102,29 @@ interface RescueStep {
 
 type Rescue = (look: Extract<Look, { state: 'failed' }>) => Promise<RescueStep>;
 
+/**
+ * --timeout の上限（分）。これを越える長さは断る（t-bpkw）。単位を秒と取り違えた `--timeout 560` が、9 時間余りの見張りになったため（台帳 #1570）。
+ * 知らせて続けるのでなく断る: 見張りは裏で起こすので、始めに出した知らせは、終わるまで読まれない。
+ * 線は、いちばん長い既定（github の 120 分）と、それを少し延ばした値が通る所に置く。
+ */
+export const MAX_MINUTES = 180;
+
+/** 分を「9 時間 20 分」の形にする。 */
+function hours(minutes: number): string {
+  const m = Math.round(minutes);
+  return `${Math.floor(m / 60)} 時間${m % 60 === 0 ? '' : ` ${m % 60} 分`}`;
+}
+
+/** --timeout が長すぎれば断る（roster watch と roster ship）。 */
+export function assertNotTooLong(minutes: number): void {
+  if (minutes <= MAX_MINUTES) return;
+  throw new TpmError(`--timeout の単位は分です。${minutes} は ${hours(minutes)}に当たり、上限の ${MAX_MINUTES} 分（${hours(MAX_MINUTES)}）を越えるので、見張りを始めていません。${minutes} 秒のつもりなら --timeout ${Math.ceil(minutes / 60)}、既定の長さでよければ --timeout を外して打ち直してください`);
+}
+
 function minutes(kind: WatchKind, options: WatchOptions): number {
   const m = options.timeout ?? WATCH_MINUTES[kind];
   if (!Number.isFinite(m) || m < 0) throw new TpmError('--timeout は、0 以上の分にしてください（0 は、今の様子を 1 回見て終わる）');
+  assertNotTooLong(m);
   return m;
 }
 

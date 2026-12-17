@@ -92,20 +92,68 @@ interface Check {
   link?: string
 }
 
+/** 終わった check の結び（conclusion）を、`gh pr checks` の bucket に読み替える表（gh と同じ分け方）。ここに無い結びは「まだ」のままにする。 */
+const BUCKETS: ReadonlyMap<string, string> = new Map([
+  ['success', 'pass'],
+  ['skipped', 'skipping'],
+  ['neutral', 'skipping'],
+  ['failure', 'fail'],
+  ['timed_out', 'fail'],
+  ['action_required', 'fail'],
+  ['cancelled', 'cancel'],
+]);
+
+/** `GET …/actions/runs/{id}/jobs` の 1 行（読む欄だけ）。 */
+interface JobRow {
+  id?: number
+  conclusion?: string | null
+}
+
+/** 終わった回の、いちばん新しい試みの job の結び（job の id ごと。結びの無い job は入れない）。回がまだ動いている・読めない時は空。 */
+function endedJobs(exec: Exec, repo: string, run: number): Map<number, string> {
+  const status = exec('gh', ['api', `repos/${repo}/actions/runs/${run}`, '-q', '.status']);
+  if (status.status !== 0 || status.stdout.trim() !== 'completed') return new Map();
+  // filter=latest: 流し直した回では、前の試みの job を返さない（前の試みの結びで決めないため）。
+  const r = exec('gh', ['api', `repos/${repo}/actions/runs/${run}/jobs?filter=latest&per_page=100`]);
+  const jobs = r.status === 0 ? parsed<{ jobs?: JobRow[] }>(r.stdout)?.jobs : undefined;
+  return new Map((jobs ?? []).flatMap(j => j.id === undefined || !j.conclusion ? [] : [[j.id, j.conclusion] as const]));
+}
+
+/**
+ * 「まだ」の check のうち、属する回が終わっていて、job に結びが在る物を、その結びで読み替える（t-bpkw）。
+ * GitHub は、終わった job の status を in_progress のまま返し続けることがある（conclusion は success で、回は completed。2026-12-16 の hexascope #179、台帳 #1569）。
+ * 動いている check を終わったと読み違えないように、次のどれかなら「まだ」のままにする:
+ * 回が completed でない（流し直した回も）・job が回のいちばん新しい試みに無い・結びが無いか BUCKETS に無い・GitHub から読めない・Actions の job でない check。
+ */
+function settleStuck(exec: Exec, repo: string, checks: Check[]): Check[] {
+  const settled = new Set(BUCKETS.values());
+  const runs = new Map<number, Map<number, string>>();
+  return checks.map((check) => {
+    const ref = settled.has(check.bucket ?? '') ? undefined : jobRefOf(check.link);
+    if (ref === undefined) return check;
+    const jobs = runs.get(ref.run) ?? endedJobs(exec, repo, ref.run);
+    runs.set(ref.run, jobs);
+    const bucket = BUCKETS.get(jobs.get(ref.job) ?? '');
+    return bucket === undefined ? check : { ...check, bucket };
+  });
+}
+
 /**
  * PR の今の head の commit の check を 1 回見る（`gh pr checks <URL> --json name,bucket,link`）。
  * 数では判じない: 付いている check が、みな終わったかで判じる。gh は、まだの物があると終了コード 8、落ちた物があると 1 で終わるが、JSON は出すので、先に JSON を読む。
+ * 「まだ」の check は、回が終わっていれば job の結びで判じる（settleStuck）。「まだ」の物が在る時だけ、その回ごとに 1 度（回が終わっていれば 2 度）多く聞く。
  */
 export function lookChecks(exec: Exec, pr: PrRef): Look {
   const r = exec('gh', ['pr', 'checks', pr.url, '--json', 'name,bucket,link']);
-  const checks = r.stdout.trim() === '' ? undefined : parsed<Check[]>(r.stdout);
-  if (!Array.isArray(checks)) {
+  const listed = r.stdout.trim() === '' ? undefined : parsed<Check[]>(r.stdout);
+  if (!Array.isArray(listed)) {
     if (/no checks reported/i.test(r.stderr)) return { state: 'none' };
     // gh が 0 で終わったのに JSON を読めない時は、「check が無い」と言い切らない（聞き直す）。
     if (r.status === 0) return { state: 'unreachable', message: 'gh pr checks の答えを読めない' };
     return failure(r.status, r.stderr, r.stdout);
   }
-  if (checks.length === 0) return { state: 'none' };
+  if (listed.length === 0) return { state: 'none' };
+  const checks = settleStuck(exec, pr.repo, listed);
   const of = (...buckets: string[]): Check[] => checks.filter(c => buckets.includes(c.bucket ?? ''));
   const failed = of('fail', 'cancel');
   const pending = checks.length - of('pass', 'skipping', 'fail', 'cancel').length;
