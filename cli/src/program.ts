@@ -39,7 +39,7 @@ import { GAP_MINUTES, time } from './commands/time.ts';
 import { assign, close, newKey, roles, type AssignOptions } from './commands/tpm-side.ts';
 import { push, PUSH_EXIT } from './commands/push.ts';
 import { findPushFlaky } from './commands/flaky.ts';
-import { WATCH_MINUTES, watchGithub, watchMain, watchPr, watchTag, type WatchResult } from './commands/watch.ts';
+import { MAX_MINUTES, WATCH_MINUTES, watchGithub, watchMain, watchPr, watchTag, type WatchResult } from './commands/watch.ts';
 import { composeSkillSets, readConfigSources, skippedWarnings } from './config.ts';
 import { createContext, mailroomsClosed, type Context } from './context.ts';
 import { exec } from './exec.ts';
@@ -216,7 +216,7 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
     process.exit(r.code);
   };
   const notMine: [string, string] = ['--not-mine <訳>', '自分の課題の物でない PR を、訳を書いて見張る（無ければ、PR の head の branch が <課題の Key>/ で始まらず題にも Key が無い PR と、状態の合わない PR は、見張らずに 1 で終わる）'];
-  const timeout = (kind: keyof typeof WATCH_MINUTES): [string, string] => ['--timeout <分>', `見張る長さ（分。既定は ${WATCH_MINUTES[kind]}。0 なら、今の様子を 1 回見て、待たずに終わる）`];
+  const timeout = (kind: keyof typeof WATCH_MINUTES): [string, string] => ['--timeout <分>', `見張る長さ（単位は分。秒ではない。既定は ${WATCH_MINUTES[kind]}、上限は ${MAX_MINUTES}。0 なら、今の様子を 1 回見て、待たずに終わる）`];
   watching.command('pr <url>').description('PR の今の head の commit の check が、みな終わるまで見張る（数では待たない。落ちた check が 1 つ分かれば、そこで終わる）')
     .option(...timeout('pr'))
     .option(...notMine)
@@ -241,7 +241,7 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
       print(watchLog(createContext(), url, { ...(side === undefined ? {} : { side }), ...(options.job === undefined ? {} : { job: Number(options.job) }), ...(options.lines === undefined ? {} : { lines: Number(options.lines) }) }));
     });
   program.command('ship <url>').description('レビューの後の「PR の CI を待つ → みな通った時だけ merge → main の workflow を待つ」を 1 つにまとめる（裏で起こして手を止める。待つ前と merge の直前に roster pr merge と同じ確かめを通す。方法の旗は、repo が方法をいくつも許す時に要る。終了コード: merge していない 1 断った（旗が要るのに無い時も）・10 CI が落ちた・20 長さを過ぎた・30 check が付いていない／merge した 0 main も通った・11 main が落ちた・12 main を見張れない・21 main が長さを過ぎた・31 main の workflow が無い／13 merge したか分からない）')
-    .option('--timeout <分>', `全体の長さ（分。既定は ${WATCH_MINUTES.ship}。PR の CI はそのうち ${WATCH_MINUTES.pr} 分まで、main の workflow は残りの全部）`)
+    .option('--timeout <分>', `全体の長さ（単位は分。秒ではない。既定は ${WATCH_MINUTES.ship}、上限は ${MAX_MINUTES}。PR の CI はそのうち ${WATCH_MINUTES.pr} 分まで、main の workflow は残りの全部）`)
     .option('--merge', 'merge の commit を作る')
     .option('--squash', 'squash して merge する')
     .option('--rebase', 'rebase して merge する')

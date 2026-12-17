@@ -28,7 +28,7 @@ roster watch pr <PR の URL>              # PR の今の head の commit の che
 roster watch main <PR の URL>            # merge した PR の、merge の commit で main に動いた workflow が、みな終わるまで（既定 30 分）
 roster watch tag <tag> --repo <owner/repo>  # tag の push で動いた workflow（release・docs など）が、みな終わるまで（既定 30 分）
 roster watch github [--repo <owner/repo>]  # GitHub が応えるようになるまで（既定 120 分）
-roster watch pr <PR の URL> --timeout 0  # 今の様子を 1 回見て、待たずに終わる（--timeout は分）
+roster watch pr <PR の URL> --timeout 0  # 今の様子を 1 回見て、待たずに終わる（--timeout の単位は分。上限は 180）
 ```
 
 | 終了コード | 意味 | 出す行 |
@@ -37,11 +37,13 @@ roster watch pr <PR の URL> --timeout 0  # 今の様子を 1 回見て、待た
 | 10 | 落ちた物がある | 落ちた check・workflow の名と URL。`watch pr` は、ほかがまだ動いていても、1 つ分かった時に終わる。`watch main` は、みな終わるまで待ってから終わる（`roster report merged` が、みな終わるまで送らないため）。`watch tag` も、みな終わるまで待つ（release の手順の次の段へ、みな見てから進むため） |
 | 20 | まだ（長さを過ぎた。GitHub が応えないまま過ぎた時も） | まだの数と、もう 1 度見張る命令 |
 | 30 | check・workflow の回が付いていない | 「通ったのではない」と出す。**0 にしない**（GitHub が遅い時に、CI を見ずに merge へ進まないため） |
-| 1 | 見張れない（PR が無い・認証や権限が無い・merge していない PR の `watch main`・PR の URL でない字・`watch tag` の tag が無い・名指した PR が自分の課題の物でない） | 訳 |
+| 1 | 見張れない（PR が無い・認証や権限が無い・merge していない PR の `watch main`・PR の URL でない字・`watch tag` の tag が無い・名指した PR が自分の課題の物でない・`--timeout` が 180 分を越える） | 訳 |
 
 `watch pr`・`watch main` は、見張る前に、名指した PR が打ったメンバーの課題の物か（[決まり](/protocol/)の「名指した PR の持ち主」。違う物を正しく見張る時は `--not-mine "<訳>"`）と、命令に合う状態か（`watch pr` は開いた PR、`watch main` は merge 済みの PR）を見て、違えば見張らずに 1 で終わる。
 
 - **数では待たない。** `watch pr` は、付いている check がみな終わったかで判じる（docs と skill だけの PR は check が 3 つ、など、数は PR で違う）。check が 1 つも付いていない間は 5 分まで待ち、付かなければ 30 で終わる。毎回、先に PR の head と branch の先（push した commit）を比べ、違う間は「まだ」と見て check を読まない（push の直後は、PR の head が前の commit のままで、`gh pr checks` が前の commit の落ちた check を返し、10 で終わっていた。2026-11-27 の roster #270、台帳 #340）。PR が開いていない時（merge・close した PR は、GitHub が head を止めるが、branch は進みうる）・branch が無い時（merge して消した）・head の repo が無いか読めない時は比べない。
+- **「まだ」のまま残った check を待ち続けない**（t-bpkw）: GitHub は、終わった job の check の `status` を `in_progress` のまま返し続けることがある（`conclusion` は `success` で、回は `completed`。2026-12-16 の hexascope #179、台帳 #1569）。`watch pr`（と、それを使う `roster ship` の merge の前・`roster watch log`）は、「まだ」の check が在る時、link の回を引き、回が `completed` なら、その回のいちばん新しい試みの job（`actions/runs/<回>/jobs?filter=latest`）の `conclusion` で、通った・落ちた・取り消しを決める。動いている check を終わったと読み違えないように、次のどれかなら「まだ」のまま待つ: 回が終わっていない（流し直した回も）・check の job がいちばん新しい試みに無い（前の試みの結びでは決めない）・`conclusion` が無いか知らない値・読めない・GitHub Actions でない check。`watch main`・`watch tag`・`roster report merged` は、job でなく回の `status` で判じるので、この形では止まらない。
+- **長すぎる `--timeout` は断る**（t-bpkw）: 単位は分。180 分（3 時間）を越えると、見張らずに 1 で終わり、打った値が何時間に当たるかと、秒のつもりだった時の打ち方を出す（`roster ship` も同じ）。秒のつもりの `--timeout 560` が、9 時間 20 分の見張りになったため（台帳 #1570）。知らせて続けないのは、裏で起こした命令の出力は、終わるまで読まれないため。
 - **1 度見ただけでは「通った」にしない。** みな終わったのを、間を空けて 2 度続けて見てから 0 で終わる（遅れて付く check・遅れて作られる回を待つため。`--timeout 0` は 1 度だけ見る）。
 - `watch main` は、PR の check の回（`pull_request`）を数えず、workflow ごとに、いちばん新しい回で判じる（落ちた `docs` を `gh workflow run docs.yml --ref main` で流し直した時は、新しい回を見る）。merge から 2 分の間は、回が無くても・在る回がみな終わっていても「まだ」と見る（回が、まだ作られきっていないことがある）。後の回に替わって取り消された回は「落ちた」に数えない: `docs` は同じ concurrency の group で、merge が続くと、後の回が待っている回を取り消して公開する（見張りは、後の回が済ませたかまでは見ない。通った数には入れず、行に「・取り消し 1 つ」と出す）。取り消し（`cancelled`）には時間の上限で切れた回も混ざるので、訳で分ける（次の項）。
 - **取り消しの訳を分ける**（AI-91）: GitHub は、job が `timeout-minutes` で切れた時も、回と job の結びを `cancelled` で返す。`watch main`・`watch tag`・`roster ship`（merge の後の main）・`roster report merged`・`roster report doc-fix` は、取り消された回の job を引き、job の annotation（`check-runs/<job>/annotations`）の字で分ける（`cli/src/cancelled.ts`）。聞くのは、取り消された回が在って、みな終わった時だけ（1 つの回に、job の一覧と、取り消された job ごとの annotation）。
@@ -79,7 +81,7 @@ roster watch pr <PR の URL> --timeout 0  # 今の様子を 1 回見て、待た
 - **みな通った時だけ merge**: PR の CI は `roster watch pr` と同じ見張りで待つ（全体の長さのうち 30 分まで。runner が付かない取り消しの流し直しも同じ。merge の後の main も）。0（通った）の時だけ merge する。落ちた・取り消し（落ちたの行に「取り消し」と書く）・check が付いていない・長さを過ぎた・見張れない時は merge しない。
 - **merge したかは PR の state で決める**: merge を打った後、PR の state を読み（読めなければ 5 秒空けて 4 度まで）、MERGED の時だけ merge した道へ進む。merge の命令が落ちても（GitHub の 5xx など）merge 済みなら進み、命令が通っても OPEN のまま（merge queue に積んだだけ）なら、merge していない（1）で終わる。state を読めなければ 13（分からない）。
 - **merge の後は main を待つ**: `roster watch main` と同じ見張りで、全体の残りの長さ待つ。ここからの誤りは、みな merge した終わり方（12）にする。
-- **長さ**: `--timeout` は全体の長さ（既定 50 分）。メンバーの session のキャッシュが 1 時間で切れる前に起こすため。
+- **長さ**: `--timeout` は全体の長さ（単位は分。既定 50、上限 180）。メンバーの session のキャッシュが 1 時間で切れる前に起こすため。
 
 | 終了コード | merge | 意味 |
 |---|---|---|

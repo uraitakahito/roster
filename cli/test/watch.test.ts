@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { NONE_GRACE_MS, WATCH_EXIT, WATCH_LOG, watchGithub, watchMain, watchPr, watchTag, type WatchRecord } from '../src/commands/watch.ts';
+import { MAX_MINUTES, NONE_GRACE_MS, WATCH_EXIT, WATCH_LOG, WATCH_MINUTES, watchGithub, watchMain, watchPr, watchTag, type WatchRecord } from '../src/commands/watch.ts';
 import type { Context } from '../src/context.ts';
 import type { ExecResult } from '../src/exec.ts';
 import { TpmError } from '../src/skill-sets.ts';
@@ -44,6 +44,15 @@ function member(answers: Record<string, ExecResult[]>) {
   };
   return { ctx, asked, slept, pass: (ms: number) => void (now += ms), records: () => ctx.state.lines<WatchRecord>(WATCH_LOG) };
 }
+
+const JOB = 'https://github.com/o/r/actions/runs/42/job/7';
+/** GitHub が、終わった job changes の status を in_progress のまま返す時の check（gh の bucket は pending。2026-12-16 の hexascope の回 49890155896 の形）。 */
+const STUCK = [{ name: 'changes', bucket: 'pending', link: JOB }, { name: 'test', bucket: 'pass', link: 'https://github.com/o/r/actions/runs/42/job/8' }];
+/** 回 42 の status と、いちばん新しい試みの job の答え。 */
+const actions = (status: string, jobs: { id: number, conclusion: string | null }[]): Record<string, ExecResult[]> => ({
+  'api repos/o/r/actions/runs/42': [{ status: 0, stdout: `${status}\n`, stderr: '' }],
+  'api repos/o/r/actions/runs/42/jobs?filter=latest&per_page=100': [ok({ jobs: jobs.map(j => ({ ...j, status: 'in_progress' })) })],
+});
 
 /** PR の head（pr view）と branch の先（gh api …/commits/heads/…）の答え。既定は、どちらも new（追いついている）。 */
 const head = (oid: string, state = 'OPEN', headRefName = 't-x/b'): ExecResult => ok({ state, headRefOid: oid, headRefName, headRepository: { name: 'r' }, headRepositoryOwner: { login: 'o' } });
@@ -273,6 +282,33 @@ describe('roster watch pr', () => {
     await expect(watchPr(s.ctx, PR, { timeout: -1 })).rejects.toThrow(TpmError);
     await expect(watchPr(s.ctx, PR, { timeout: Number('x') })).rejects.toThrow(TpmError);
   });
+
+  test('長すぎる長さは、何も聞かずに断り、単位・何時間に当たるか・秒のつもりの時の打ち方を出す（t-bpkw。台帳 #1570）', async () => {
+    const s = prMember({ 'pr checks': [checks(0, 'pass')] });
+    await expect(watchPr(s.ctx, PR, { timeout: 560 })).rejects.toThrow('--timeout の単位は分です。560 は 9 時間 20 分に当たり、上限の 180 分（3 時間）を越えるので、見張りを始めていません。560 秒のつもりなら --timeout 10、');
+    await expect(watchPr(s.ctx, PR, { timeout: MAX_MINUTES + 1 })).rejects.toThrow(TpmError);
+    expect(s.asked).toEqual([]);
+    expect(s.records()).toEqual([]);
+  });
+
+  test('上限ちょうどと、どの見張りの既定の長さも断らない', async () => {
+    const s = prMember({ 'pr checks': [checks(0, 'pass')] });
+    for (const timeout of [MAX_MINUTES, ...Object.values(WATCH_MINUTES)]) expect((await watchPr(s.ctx, PR, { timeout })).code).toBe(WATCH_EXIT.passed);
+  });
+
+  test('status が in_progress のまま残った check も、回が終わっていれば待ち続けず、結びで 0 か 10 に決める（t-bpkw。台帳 #1569）', async () => {
+    const stuck = (conclusion: string) => prMember({ 'pr checks': [ok(STUCK)], ...actions('completed', [{ id: 7, conclusion }]) });
+    const passed = stuck('success');
+    expect(await watchPr(passed.ctx, PR)).toEqual({ code: WATCH_EXIT.passed, lines: ['通った: check 2 つ（20 秒）'] });
+    const failed = await watchPr(stuck('failure').ctx, PR);
+    expect(failed.code).toBe(WATCH_EXIT.failed);
+    expect(failed.lines[0]).toBe(`落ちた: changes（${JOB}）`);
+  });
+
+  test('同じ check でも、回がまだ動いていれば待ち、長さを過ぎたら 20', async () => {
+    const s = prMember({ 'pr checks': [ok(STUCK)], ...actions('in_progress', [{ id: 7, conclusion: 'success' }]) });
+    expect((await watchPr(s.ctx, PR, { timeout: 3 })).code).toBe(WATCH_EXIT.timeout);
+  });
 });
 
 /** merge は、既定では 1 時間前（回がまだ作られきっていない「merge の直後」ではない）。 */
@@ -394,6 +430,52 @@ describe('lookChecks', () => {
 
   test('知らない bucket は「まだ」に倒す', () => {
     expect(lookChecks(() => checks(0, 'pass', 'new-bucket'), pr)).toEqual({ state: 'pending', done: 1, total: 2 });
+  });
+
+  /** check の一覧と、Actions の答え（無い命令は GitHub が応えない）で 1 度見る。 */
+  const look = (list: unknown[], answers: Record<string, ExecResult[]>) => {
+    const asked: string[] = [];
+    const result = lookChecks((_, args) => {
+      asked.push(args.join(' '));
+      return args[1] === 'checks' ? ok(list) : answers[`${args[0]} ${args[1]}`]?.[0] ?? HTTP_502;
+    }, pr);
+    return { result, asked };
+  };
+  const PENDING = { state: 'pending', done: 1, total: 2 };
+
+  test.each([
+    ['success', { state: 'passed', total: 2 }],
+    ['skipped', { state: 'passed', total: 2 }],
+    ['neutral', { state: 'passed', total: 2 }],
+    ['failure', { state: 'failed', failed: [{ name: 'changes', url: JOB }], passed: 1, pending: 0 }],
+    ['timed_out', { state: 'failed', failed: [{ name: 'changes', url: JOB }], passed: 1, pending: 0 }],
+    ['cancelled', { state: 'failed', failed: [{ name: 'changes', url: JOB, cancelled: true }], passed: 1, pending: 0 }],
+    ['stale', PENDING],
+  ])('回が終わっていれば「まだ」の check を job の結びで判じる: %s', (conclusion, expected) => {
+    expect(look(STUCK, actions('completed', [{ id: 7, conclusion }])).result).toEqual(expected);
+  });
+
+  test('動いている check を終わったと読み違えない: 回が動いている・流し直しで新しい試みに無い・結びが無い・読めない時は「まだ」', () => {
+    // 回がまだ動いている（流し直した回も。回の status は、いちばん新しい試みの物）。job は聞かない。
+    const running = look(STUCK, actions('in_progress', [{ id: 7, conclusion: 'success' }]));
+    expect(running.result).toEqual(PENDING);
+    expect(running.asked.some(a => a.includes('/jobs'))).toBe(false);
+    // 流し直した回が終わっていて、check は前の試みの job（7）を指したまま。前の試みの結びで決めない。
+    expect(look(STUCK, actions('completed', [{ id: 70, conclusion: 'success' }])).result).toEqual(PENDING);
+    expect(look(STUCK, actions('completed', [{ id: 7, conclusion: null }])).result).toEqual(PENDING);
+    expect(look(STUCK, {}).result).toEqual(PENDING);
+    const { 'api repos/o/r/actions/runs/42': completed } = actions('completed', []);
+    expect(look(STUCK, { 'api repos/o/r/actions/runs/42': completed ?? [] }).result).toEqual(PENDING);
+  });
+
+  test('Actions の job でない check は聞かずに「まだ」。「まだ」の物が無ければ何も足して聞かない。同じ回は 1 度だけ聞く', () => {
+    const other = look([{ name: 'ext', bucket: 'pending', link: 'https://ci.example.com/1' }, STUCK[1]], {});
+    expect(other.result).toEqual(PENDING);
+    expect(other.asked).toHaveLength(1);
+    expect(look([STUCK[1]], {}).asked).toHaveLength(1);
+    const two = look([STUCK[0], { name: 'lint', bucket: 'pending', link: 'https://github.com/o/r/actions/runs/42/job/9' }], actions('completed', [{ id: 7, conclusion: 'success' }, { id: 9, conclusion: 'success' }]));
+    expect(two.result).toEqual({ state: 'passed', total: 2 });
+    expect(two.asked).toHaveLength(3);
   });
 });
 
