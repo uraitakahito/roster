@@ -9,7 +9,7 @@
 //   #5 image は版の file の版と digest で名指す（images.ts）。
 //   #6 NATS・artifact-shelf・pagetray・callboard を作る手と、設定が宣言した container（infra.<環境>.start。段 8。t-cqm7）を起こす手は、
 //      手続き（roster infra run）の外の道。打った 1 行を infra.jsonl に、via: setup を付けて残す。
-// 段 8 は、project の設定が集めた infra の宣言のうち start を持つ環境（hexascope・authzdesk・four-keys など）を、止まっていれば起こすだけ（作らない・版を上げない）。
+// 段 8 は、project の設定が集めた infra の宣言のうち start を持つ環境（heptascope・authzdesk・four-keys など）を、止まっていれば起こすだけ（作らない・版を上げない）。
 //   起こすのは、guard の守りの内の名だけ（touched で見る）で、段 3〜7 と前の環境の名は除く。version を宣言した環境は、repo の release の tag と比べた注だけを出す。
 // --check は見るだけ（読むだけの命令しか打たない）。メンバーからも打てる。打つ 1 行（roster setup）を先頭に出し、段は名と状態だけを並べる（個々の命令は、roster setup が y の前に見せる。t-8xwt）。
 import { spawnSync } from 'node:child_process';
@@ -810,7 +810,7 @@ async function verify(ctx: Context, deps: SetupDeps, url: string, legacy: string
   const failed: Declared[] = [];
   for (const d of declared) {
     if (d.absent) {
-      // --check の段 9 では、見ない環境も 1 行出す（hexascope を確かめたかを段 9 で読めるように。t-53kq の review-1 の指摘 4）。
+      // --check の段 9 では、見ない環境も 1 行出す（heptascope を確かめたかを段 9 で読めるように。t-53kq の review-1 の指摘 4）。
       if (waiting !== undefined) {
         lines.push(`    確かめていない: ${d.env}（setup が起こさない環境。上の段 8 の注）`);
         skipped++;

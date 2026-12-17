@@ -54,7 +54,7 @@
 //     道具を受け継ぎ、Edit で図の JSON を書ける。書き手のメンバーの guard は Write・Edit を見ないので、ここで止める。t-p9s6）
 //
 // 頁「agent type」（src/content/docs/agents.md）は、build の時に dist/agents.json（名・節の URL・要約）を出し、
-// castlist がそれを読んで使用量の frame に添え、hexascope の画面が解説を出す（src/pages/agents.json.ts。t-fz5e・t-86rf）。次も止める:
+// castlist がそれを読んで使用量の frame に添え、heptascope の画面が解説を出す（src/pages/agents.json.ts。t-fz5e・t-86rf）。次も止める:
 //
 // 22. dist/agents.json が読めない・形（version 1・page・agents の name と url と summary）が違う・page が頁「agent type」
 //     （astro.config.ts の site ＋ base ＋ /agents/）でない・items（どのデータにも使える形）と agents（前の形）の中身が違う・items の text.en（任意）が字でない・要約が
@@ -191,7 +191,7 @@ const BUILTIN_AGENTS = new Set([
 const OPEN_AGENTS = ["general-purpose", "claude"];
 
 // 22. 頁「agent type」に節が要る、agent type の定義でも組み込みでもない名（main の回と、種類の分からない subagent。
-// どちらも roster usage と hexascope が付ける名）
+// どちらも roster usage と heptascope が付ける名）
 const AGENT_DOCS_EXTRA = ["main", "agent"];
 // 22. 要約の字の数の上限（src/pages/agents.json.ts の SUMMARY_MAX と同じ）
 const AGENT_SUMMARY_MAX = 60;
