@@ -207,12 +207,11 @@ export function checkAgentDocs(file, text, names, page) {
   if (
     doc?.version !== 1 ||
     typeof doc.page !== "string" ||
-    !Array.isArray(doc.agents) ||
     typeof doc.items !== "object" ||
     doc.items === null ||
     Array.isArray(doc.items)
   ) {
-    return [`${file}: 形が違う（version 1・page・items・agents が要る）`];
+    return [`${file}: 形が違う（version 1・page・items が要る）`];
   }
   const errors = [];
   if (doc.page !== page) {
@@ -220,42 +219,23 @@ export function checkAgentDocs(file, text, names, page) {
       `${file}: page（${doc.page}）が頁「agent type」（${page}）でない`,
     );
   }
-  const listed = new Set();
-  for (const a of doc.agents) {
-    if (
-      typeof a?.name !== "string" ||
-      typeof a.url !== "string" ||
-      typeof a.summary !== "string"
-    ) {
-      errors.push(`${file}: name・url・summary の字が無い行がある`);
+  for (const [name, item] of Object.entries(doc.items)) {
+    if (typeof item?.text?.ja !== "string" || typeof item.url !== "string") {
+      errors.push(`${file}: items の ${name} に text.ja・url の字が無い`);
       continue;
     }
-    listed.add(a.name);
-    if (!a.url.startsWith(`${doc.page}#`)) {
-      errors.push(`${file}: ${a.name} の url が頁（${doc.page}）の節でない`);
+    if (!item.url.startsWith(`${doc.page}#`)) {
+      errors.push(`${file}: ${name} の url が頁（${doc.page}）の節でない`);
     }
-    if ([...a.summary].length > AGENT_SUMMARY_MAX) {
-      errors.push(
-        `${file}: ${a.name} の要約が ${AGENT_SUMMARY_MAX} 字を超える`,
-      );
+    if ([...item.text.ja].length > AGENT_SUMMARY_MAX) {
+      errors.push(`${file}: ${name} の要約が ${AGENT_SUMMARY_MAX} 字を超える`);
     }
-    const item = Object.hasOwn(doc.items, a.name)
-      ? doc.items[a.name]
-      : undefined;
-    if (item?.text?.ja !== a.summary || item.url !== a.url) {
-      errors.push(`${file}: ${a.name} の items と agents の中身が違う`);
-    }
-    if (item?.text?.en !== undefined && typeof item.text.en !== "string") {
-      errors.push(`${file}: ${a.name} の items の text.en が字でない`);
-    }
-  }
-  for (const n of Object.keys(doc.items)) {
-    if (!listed.has(n)) {
-      errors.push(`${file}: items の ${n} が agents に無い`);
+    if (item.text.en !== undefined && typeof item.text.en !== "string") {
+      errors.push(`${file}: ${name} の items の text.en が字でない`);
     }
   }
   for (const n of names) {
-    if (!listed.has(n)) {
+    if (!Object.hasOwn(doc.items, n)) {
       errors.push(
         `${file}: agent type ${n} の節が頁「agent type」（src/content/docs/agents.md）に無い`,
       );
