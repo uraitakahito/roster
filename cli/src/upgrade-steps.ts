@@ -168,6 +168,10 @@ const MILESTONES: Partial<Record<PinnedName, Milestone[]>> = {
     readers: 'callboard を v5.1.0 以上・artifact-shelf を v1.1.0 以上・pagetray を v3.1.0 以上・hexascope を v0.30.0 以上にしてから（5.0.0 は 4.1.0 で非推奨にした前の名の操作と欄を消す）',
     irreversible: '5.0.0 は起きる時に移行 0009（表と列の名をセッションの名に替える）を当てる。当てた後は、前の版で同じ volume を開けない（戻すのは写しからだけ）',
     check: 'hexascope は roster setup が見ない。今の版は curl -s http://127.0.0.1:8804/healthz の version で見る',
+  }, {
+    version: '6.0.0',
+    readers: 'heptascope を v0.35.0 以上にしてから（6.0.0 は frame の受け渡しの名を heptascope/1 に替える。0.34.x までの hexascope はその frame を断り、データが出ない）',
+    check: 'heptascope は roster setup が見ない。今の版は curl -s http://127.0.0.1:8804/healthz の version で見る',
   }],
 };
 

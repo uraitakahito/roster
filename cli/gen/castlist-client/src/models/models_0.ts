@@ -435,7 +435,7 @@ export interface FrameValueNotes {
 }
 
 /**
- * frame の列の記述（hexascope の受け渡しの `fields` の 1 つ）。
+ * frame の列の記述（heptascope の受け渡しの `fields` の 1 つ）。
  * @public
  */
 export interface FrameField {
@@ -501,7 +501,7 @@ export interface FrameField {
   key?: boolean | undefined;
 
   /**
-   * `dimension` の列の値が何の鍵か（例 `session`）。hexascope が同じ印の列どうしで表を結ぶ。
+   * `dimension` の列の値が何の鍵か（例 `session`）。heptascope が同じ印の列どうしで表を結ぶ。
    * @public
    */
   entity?: string | undefined;
@@ -561,7 +561,7 @@ export interface FrameSource {
  */
 export interface GetRequestIntervalFrameOutput {
   /**
-   * 受け渡しの版（`hexascope/1`）。
+   * 受け渡しの版（`heptascope/1`）。
    * @public
    */
   protocol: string | undefined;
@@ -1170,7 +1170,7 @@ export interface ToolUseNotes {
  */
 export interface GetToolUseFrameOutput {
   /**
-   * 受け渡しの版（`hexascope/1`）。
+   * 受け渡しの版（`heptascope/1`）。
    * @public
    */
   protocol: string | undefined;
@@ -1224,7 +1224,7 @@ export interface GetToolUseFrameOutput {
   truncatedBy?: string | undefined;
 
   /**
-   * 画面の手がかり（主の量・既定の散布図の軸・使用量と仕事の表との結び）。
+   * 画面の手がかり（主の量・既定の散布図と空間の軸・使用量と仕事の表との結び）。
    * @public
    */
   hints: __DocumentType | undefined;
@@ -1270,7 +1270,7 @@ export interface GetUsageFrameInput {
  */
 export interface GetUsageFrameOutput {
   /**
-   * 受け渡しの版（`hexascope/1`）。
+   * 受け渡しの版（`heptascope/1`）。
    * @public
    */
   protocol: string | undefined;
