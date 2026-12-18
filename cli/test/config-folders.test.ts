@@ -152,6 +152,24 @@ describe('settleConfigFolders（folders に書いた folder の控え。t-3sew�
       expect(state().read(CONFIG_FOLDERS_FILE)).toEqual({ read: ['../old'], logged: [] });
     });
 
+    test('行きの link を消す前から戻す（link を消す → 移し戻して新しい名に link → 設定を戻す → link を消す）。どの時点でも止めない', () => {
+      renameSync(join(base, 'old'), join(base, 'new'));
+      symlinkSync('new', join(base, 'old'));
+      put('', { transport: 'file', folders: ['../new'] });
+      settles('../new');
+      // 戻し（行きの link ../old がまだ在る）
+      rmSync(join(base, 'old'));
+      settles('../new');
+      renameSync(join(base, 'new'), join(base, 'old'));
+      symlinkSync('old', join(base, 'new'));
+      settles('../new');
+      put('', { transport: 'file', folders: ['../old'] });
+      settles('../old');
+      rmSync(join(base, 'new'));
+      settles('../old');
+      expect(state().read(CONFIG_FOLDERS_FILE)).toEqual({ read: ['../old'], logged: [] });
+    });
+
     test('link を挟まずに移すと、設定を替えるまで止める', () => {
       renameSync(join(base, 'old'), join(base, 'new'));
       expect(() => settleConfigFolders(composeRolesConfig(project), state(), env)).toThrow(/folders に書いた \.\.\/old は、前は設定を読めたのに、今は設定がありません/);
