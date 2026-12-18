@@ -991,11 +991,11 @@ describe('roster setup: 断る（何も作らない）', () => {
 });
 
 describe('roster setup: 設定が宣言した container（段 8。t-cqm7）', () => {
-  /** hexascope・authzdesk の宣言（infra.<環境>.start・healthz）。 */
+  /** heptascope・authzdesk の宣言（infra.<環境>.start・healthz）。 */
   const DECLARED = {
     castlist: CASTLIST,
     infra: {
-      hexascope: { guard: 'tpm', match: ['--name hexascope', 'container start hexascope', 'container stop hexascope'], start: ['hexascope'], healthz: 'http://127.0.0.1:8804/healthz' },
+      heptascope: { guard: 'tpm', match: ['--name heptascope', 'container start heptascope', 'container stop heptascope'], start: ['heptascope'], healthz: 'http://127.0.0.1:8804/healthz' },
       authzdesk: {
         guard: 'tpm',
         match: ['container start authzdesk.box', 'container start authzdesk-openfga.box', 'container start authzdesk-pg.box'],
@@ -1015,7 +1015,7 @@ describe('roster setup: 設定が宣言した container（段 8。t-cqm7）', ()
     const set = (name: string, state: 'running' | 'stopped' | undefined): void => {
       w.answers.set(`container inspect ${name}`, state === undefined ? noContainer(name) : box(name, state, `ghcr.io/uraitakahito/${name}:v0.1.0`));
     };
-    for (const name of ['hexascope', ...AUTHZ]) set(name, states[name]);
+    for (const name of ['heptascope', ...AUTHZ]) set(name, states[name]);
     const exec = ctx.exec;
     return {
       w,
@@ -1030,7 +1030,7 @@ describe('roster setup: 設定が宣言した container（段 8。t-cqm7）', ()
     };
   }
 
-  const RUNNING = { 'hexascope': 'running', 'authzdesk-pg.box': 'running', 'authzdesk-openfga.box': 'running', 'authzdesk.box': 'running' } as const;
+  const RUNNING = { 'heptascope': 'running', 'authzdesk-pg.box': 'running', 'authzdesk-openfga.box': 'running', 'authzdesk.box': 'running' } as const;
 
   test('宣言が無ければ段 8 の行は出ず、確かめの番号だけが 9 になる', async () => {
     const { w, ctx } = setupWorld(PRESENT);
@@ -1046,29 +1046,29 @@ describe('roster setup: 設定が宣言した container（段 8。t-cqm7）', ()
     expect(r.status).toBe(0);
     expect(changes(w)).toEqual([]);
     expect(w.printed).toContain('8. 設定が宣言した container（authzdesk）: 在る（動いている）');
-    expect(w.printed).toContain('8. 設定が宣言した container（hexascope）: 在る（動いている）');
-    expect(r.lines).toContain('    通った: hexascope（hexascope・http://127.0.0.1:8804/healthz・状態 200）');
+    expect(w.printed).toContain('8. 設定が宣言した container（heptascope）: 在る（動いている）');
+    expect(r.lines).toContain('    通った: heptascope（heptascope・http://127.0.0.1:8804/healthz・状態 200）');
     expect(r.lines).toContain('    通った: authzdesk（authzdesk-pg.box・authzdesk-openfga.box・authzdesk.box・http://127.0.0.1:8805/healthz・状態 200）');
     expect(r.lines.at(-1)).toBe('みな在ります。何も打っていません');
   });
 
-  test('止まっている hexascope は、--check で行を出して 10（ほかが動いていても）。--check の無い一覧には「y で打つ」を出す', async () => {
-    const { w, ctx } = declaredWorld({ ...RUNNING, hexascope: 'stopped' });
+  test('止まっている heptascope は、--check で行を出して 10（ほかが動いていても）。--check の無い一覧には「y で打つ」を出す', async () => {
+    const { w, ctx } = declaredWorld({ ...RUNNING, heptascope: 'stopped' });
     const r = await setup(ctx, { check: true }, fakes());
     expect(r.status).toBe(10);
     expect(changes(w)).toEqual([]);
-    const at = w.printed.indexOf('8. 設定が宣言した container（hexascope）: 止まっている（起こす）');
+    const at = w.printed.indexOf('8. 設定が宣言した container（heptascope）: 止まっている（起こす）');
     expect(at).toBeGreaterThan(w.printed.indexOf('7. callboard（画面）: 在る（動いている）'));
     expect(w.printed[0]).toMatch(/^起こす物があります/);
-    const asked = declaredWorld({ ...RUNNING, hexascope: 'stopped' });
+    const asked = declaredWorld({ ...RUNNING, heptascope: 'stopped' });
     await setup(asked.ctx, { check: false }, fakes(''));
-    const row = asked.w.printed.indexOf('8. 設定が宣言した container（hexascope）: 止まっている（起こす）');
-    expect(asked.w.printed[row + 1]).toBe('    y で打つ: container start hexascope');
+    const row = asked.w.printed.indexOf('8. 設定が宣言した container（heptascope）: 止まっている（起こす）');
+    expect(asked.w.printed[row + 1]).toBe('    y で打つ: container start heptascope');
   });
 
   test('--check で 11 個がみな止まっていれば、先頭に 1 行、段は名と状態だけ（authzdesk は起こす名を添える。材料の B。t-8xwt）', async () => {
     const m: Machine = { ...PRESENT, containers: { 'castlist.box': 'stopped', 'roster-nats': 'stopped', 'artifact-shelf.box': 'stopped', 'pagetray.box': 'stopped', 'callboard': 'stopped' } };
-    const { w, ctx } = declaredWorld({ 'hexascope': 'stopped', 'authzdesk-pg.box': 'stopped', 'authzdesk-openfga.box': 'stopped', 'authzdesk.box': 'stopped' }, { m });
+    const { w, ctx } = declaredWorld({ 'heptascope': 'stopped', 'authzdesk-pg.box': 'stopped', 'authzdesk-openfga.box': 'stopped', 'authzdesk.box': 'stopped' }, { m });
     const r = await setup(ctx, { check: true }, fakes());
     // みな止まっていれば、どれも確かめない（t-53kq の案 A）。
     expect(r).toEqual({
@@ -1080,7 +1080,7 @@ describe('roster setup: 設定が宣言した container（段 8。t-cqm7）', ()
         '    確かめていない: pagetray の /healthz（pagetray が止まっている。roster setup が起こした後に確かめる）',
         '    確かめていない: callboard の入口（castlist が止まっている・artifact-shelf が止まっている・pagetray が止まっている・callboard が止まっている。roster setup が起こした後に確かめる）',
         '    確かめていない: authzdesk（止まっている。roster setup が起こした後に確かめる）',
-        '    確かめていない: hexascope（止まっている。roster setup が起こした後に確かめる）',
+        '    確かめていない: heptascope（止まっている。roster setup が起こした後に確かめる）',
         '動いている物がありません。roster setup が起こした後に確かめる',
       ],
       status: 10,
@@ -1098,17 +1098,17 @@ describe('roster setup: 設定が宣言した container（段 8。t-cqm7）', ()
       '6. pagetray（メッセージの記録）: 止まっている（起こす）',
       '7. callboard（画面）: 止まっている（起こす）',
       '8. 設定が宣言した container（authzdesk）: 止まっている（起こす: authzdesk-pg.box・authzdesk-openfga.box・authzdesk.box）',
-      '8. 設定が宣言した container（hexascope）: 止まっている（起こす）',
+      '8. 設定が宣言した container（heptascope）: 止まっている（起こす）',
     ]);
   });
 
   test('y で起こし、via: setup と環境の名で infra.jsonl に残す。container start は four-keys に送らない（デプロイでない）', async () => {
-    const { w, ctx } = declaredWorld({ ...RUNNING, hexascope: 'stopped' });
+    const { w, ctx } = declaredWorld({ ...RUNNING, heptascope: 'stopped' });
     const r = await setup(ctx, { check: false }, fakes());
     expect(r.status).toBe(0);
-    expect(changes(w)).toEqual(['container start hexascope']);
-    expect(infraLines(ctx)).toEqual([expect.objectContaining({ env: 'hexascope', via: 'setup', command: ['container', 'start', 'hexascope'], status: 0 })]);
-    expect(startedOf({ at: '2026-12-09T00:00:00.000Z', env: 'hexascope', command: ['container', 'start', 'hexascope'], status: 0 })).toBeUndefined();
+    expect(changes(w)).toEqual(['container start heptascope']);
+    expect(infraLines(ctx)).toEqual([expect.objectContaining({ env: 'heptascope', via: 'setup', command: ['container', 'start', 'heptascope'], status: 0 })]);
+    expect(startedOf({ at: '2026-12-09T00:00:00.000Z', env: 'heptascope', command: ['container', 'start', 'heptascope'], status: 0 })).toBeUndefined();
     expect(r.lines.at(-1)).toBe('準備ができました。TPM メンバーを起こせます（roster start）');
   });
 
@@ -1122,7 +1122,7 @@ describe('roster setup: 設定が宣言した container（段 8。t-cqm7）', ()
   });
 
   test('無い container のある環境は、作らず・起こさず、終わりの文に「無い物があります」を添える（--check は、ほかに無ければ 0）', async () => {
-    const { w, ctx } = declaredWorld({ 'hexascope': 'running', 'authzdesk-pg.box': 'stopped', 'authzdesk.box': 'stopped' });
+    const { w, ctx } = declaredWorld({ 'heptascope': 'running', 'authzdesk-pg.box': 'stopped', 'authzdesk.box': 'stopped' });
     const check = await setup(ctx, { check: true }, fakes());
     expect(check.status).toBe(0);
     expect(w.printed).toContain('8. 設定が宣言した container（authzdesk）: 無い（setup は作らない）');
@@ -1134,40 +1134,40 @@ describe('roster setup: 設定が宣言した container（段 8。t-cqm7）', ()
     expect(changes(w)).toEqual([]);
   });
 
-  test('--check で ほかの物が止まっていても、動いている hexascope は確かめる（t-53kq の案 A。review-1 の指摘 2）', async () => {
+  test('--check で ほかの物が止まっていても、動いている heptascope は確かめる（t-53kq の案 A。review-1 の指摘 2）', async () => {
     const { ctx } = declaredWorld({ ...RUNNING, 'authzdesk-pg.box': 'stopped' });
     const r = await setup(ctx, { check: true }, fakes());
     expect(r.status).toBe(10);
-    expect(r.lines).toContain('    通った: hexascope（hexascope・http://127.0.0.1:8804/healthz・状態 200）');
+    expect(r.lines).toContain('    通った: heptascope（heptascope・http://127.0.0.1:8804/healthz・状態 200）');
     expect(r.lines).toContain('    確かめていない: authzdesk（止まっている。roster setup が起こした後に確かめる）');
     expect(r.lines.at(-1)).toBe('動いている物の確かめは通りました。止まっている・無い物は、roster setup が起こした後に確かめる');
   });
 
   test('--check で起こす物がある時は、無い物のある環境も段 9 に 1 行出す（review-1 の指摘 4）', async () => {
-    const { ctx } = declaredWorld({ ...RUNNING, 'hexascope': 'stopped', 'authzdesk-openfga.box': undefined });
+    const { ctx } = declaredWorld({ ...RUNNING, 'heptascope': 'stopped', 'authzdesk-openfga.box': undefined });
     const r = await setup(ctx, { check: true }, fakes());
     expect(r.status).toBe(10);
-    expect(r.lines).toContain('    確かめていない: hexascope（止まっている。roster setup が起こした後に確かめる）');
+    expect(r.lines).toContain('    確かめていない: heptascope（止まっている。roster setup が起こした後に確かめる）');
     expect(r.lines).toContain('    確かめていない: authzdesk（setup が起こさない環境。上の段 8 の注）');
   });
 
   test('止めた手が infra.jsonl の最後の container には、名を添えて注を付ける', async () => {
-    const { w, ctx } = declaredWorld({ ...RUNNING, hexascope: 'stopped' });
-    ctx.state.append('infra.jsonl', { at: '2026-12-06T01:57:36.213Z', env: 'hexascope', role: 'devops-engineer', key: 'devops', command: ['container', 'stop', 'hexascope'], status: 0 });
+    const { w, ctx } = declaredWorld({ ...RUNNING, heptascope: 'stopped' });
+    ctx.state.append('infra.jsonl', { at: '2026-12-06T01:57:36.213Z', env: 'heptascope', role: 'devops-engineer', key: 'devops', command: ['container', 'stop', 'heptascope'], status: 0 });
     await setup(ctx, { check: true }, fakes());
-    expect(w.printed.some(l => /^ {4}注: hexascope: .+ に DevOps Engineer メンバーが止めた（手入れかもしれない/.test(l))).toBe(true);
+    expect(w.printed.some(l => /^ {4}注: heptascope: .+ に DevOps Engineer メンバーが止めた（手入れかもしれない/.test(l))).toBe(true);
     expect(w.printed).toContain('「注: … が止めた」の付いた物も、y で一緒に起こします。先に TPM メンバーに聞いてから打ってください');
   });
 
   test('healthz が 200 でなければ 1。案内は宣言の docs の「確かめる」で、DNS の案内は出さない', async () => {
-    const { ctx } = declaredWorld({ ...RUNNING, hexascope: 'stopped' });
+    const { ctx } = declaredWorld({ ...RUNNING, heptascope: 'stopped' });
     const f = fakes();
     const get = f.get;
     f.get = url => url === 'http://127.0.0.1:8804/healthz' ? Promise.resolve({ status: 502, body: '' }) : get(url);
     const r = await setup(ctx, { check: false }, f);
     expect(r.status).toBe(1);
-    expect(r.lines).toContain('    通らない: hexascope（hexascope・http://127.0.0.1:8804/healthz・状態 502）');
-    expect(r.lines).toContain('    hexascope の確かめが通らない。宣言した repo の docs の「確かめる」を見る（宣言: hexascope）');
+    expect(r.lines).toContain('    通らない: heptascope（heptascope・http://127.0.0.1:8804/healthz・状態 502）');
+    expect(r.lines).toContain('    heptascope の確かめが通らない。宣言した repo の docs の「確かめる」を見る（宣言: heptascope）');
     expect(r.lines.join('\n')).not.toContain('DNS');
   });
 
@@ -1179,7 +1179,7 @@ describe('roster setup: 設定が宣言した container（段 8。t-cqm7）', ()
   });
 
   test('前の段が「止まる」時は段 8 を見ず、打たない', async () => {
-    const { w, ctx } = declaredWorld({ ...RUNNING, hexascope: 'stopped' });
+    const { w, ctx } = declaredWorld({ ...RUNNING, heptascope: 'stopped' });
     w.answers.set('container inspect castlist.box', { status: 1, stdout: '', stderr: 'Error: XPC connection error' });
     const r = await setup(ctx, { check: false }, fakes());
     expect(r.status).toBe(1);
@@ -1220,34 +1220,34 @@ describe('roster setup: 設定が宣言した container（段 8。t-cqm7）', ()
   });
 
   test('--name の項だけがあれば、起こす項が無くても起こす（guard は名を宣言した container を、どの動詞でも守る。review-7 の指摘 2）', async () => {
-    const { w, ctx } = declaredWorld({ ...RUNNING, hexascope: 'stopped' });
-    const c = withInfra(ctx, { hexascope: { guard: 'tpm', match: ['--name hexascope'], start: ['hexascope'] } });
+    const { w, ctx } = declaredWorld({ ...RUNNING, heptascope: 'stopped' });
+    const c = withInfra(ctx, { heptascope: { guard: 'tpm', match: ['--name heptascope'], start: ['heptascope'] } });
     await setup(c, { check: false }, fakes());
-    expect(changes(w)).toEqual(['container start hexascope']);
+    expect(changes(w)).toEqual(['container start heptascope']);
   });
 
   test('段 3〜7 の名と、前の環境の名は、段 8 で 2 度起こさず注を出す（review-2 の提案 4）', async () => {
-    const { w, ctx } = declaredWorld({ ...RUNNING, hexascope: 'stopped' });
+    const { w, ctx } = declaredWorld({ ...RUNNING, heptascope: 'stopped' });
     const c = withInfra(ctx, {
-      hexascope: { guard: 'tpm', match: ['--name hexascope', '--name callboard'], start: ['callboard', 'hexascope'] },
-      zzz: { guard: 'tpm', match: ['--name hexascope'], start: ['hexascope'] },
+      heptascope: { guard: 'tpm', match: ['--name heptascope', '--name callboard'], start: ['callboard', 'heptascope'] },
+      zzz: { guard: 'tpm', match: ['--name heptascope'], start: ['heptascope'] },
     });
     const r = await setup(c, { check: false }, fakes(''));
     expect(r.status).toBe(1);
     const text = w.printed.join('\n');
     expect(text).toContain('    注: callboard は 段 7 で見るので、ここでは起こさない');
     expect(text).toContain('8. 設定が宣言した container（zzz）: 起こす物が無い（上の注）');
-    expect(text).toContain('    注: hexascope は 環境 hexascope で見るので、ここでは起こさない');
-    expect(text.match(/y で打つ: container start hexascope/g)).toHaveLength(1);
+    expect(text).toContain('    注: heptascope は 環境 heptascope で見るので、ここでは起こさない');
+    expect(text.match(/y で打つ: container start heptascope/g)).toHaveLength(1);
     expect(text).not.toContain('y で打つ: container start callboard');
   });
 
   describe('版の注（t-cqm7）', () => {
     const versioned = (ctx: Context): Context => withInfra(ctx, {
-      hexascope: { guard: 'tpm', match: ['--name hexascope'], start: ['hexascope'], version: { container: 'hexascope', docs: 'https://example.test/run.html', repo: '/repo/hexascope' } },
+      heptascope: { guard: 'tpm', match: ['--name heptascope'], start: ['heptascope'], version: { container: 'heptascope', docs: 'https://example.test/run.html', repo: '/repo/heptascope' } },
     });
     const tags = (w: World, stdout: string, status = 0): void => {
-      w.answers.set('git -C /repo/hexascope tag --list v*', { status, stdout, stderr: '' });
+      w.answers.set('git -C /repo/heptascope tag --list v*', { status, stdout, stderr: '' });
     };
 
     test('動いている版が repo の最新の release より古ければ注を出し、終了コードと打つ手は変えない', async () => {
@@ -1256,14 +1256,14 @@ describe('roster setup: 設定が宣言した container（段 8。t-cqm7）', ()
       const r = await setup(versioned(ctx), { check: true }, fakes());
       expect(r.status).toBe(0);
       expect(changes(w)).toEqual([]);
-      expect(w.printed).toContain('    注: hexascope: 動いている v0.1.0、repo の新しい版 v0.1.10（release の workflow が通ってから）。版を上げる: https://example.test/run.html');
+      expect(w.printed).toContain('    注: heptascope: 動いている v0.1.0、repo の新しい版 v0.1.10（release の workflow が通ってから）。版を上げる: https://example.test/run.html');
     });
 
     test('動いている版の方が新しければ、repo の checkout が古いと出す', async () => {
       const { w, ctx } = declaredWorld(RUNNING);
       tags(w, 'v0.0.9\n');
       await setup(versioned(ctx), { check: true }, fakes());
-      expect(w.printed.join('\n')).toContain('hexascope: 動いている v0.1.0 が、repo（/repo/hexascope）の tag の最も新しい版 v0.0.9 より新しい。repo の checkout が古い');
+      expect(w.printed.join('\n')).toContain('heptascope: 動いている v0.1.0 が、repo（/repo/heptascope）の tag の最も新しい版 v0.0.9 より新しい。repo の checkout が古い');
     });
 
     test.each([
@@ -1279,10 +1279,10 @@ describe('roster setup: 設定が宣言した container（段 8。t-cqm7）', ()
     });
 
     test('止まっている物も比べる', async () => {
-      const { w, ctx } = declaredWorld({ ...RUNNING, hexascope: 'stopped' });
+      const { w, ctx } = declaredWorld({ ...RUNNING, heptascope: 'stopped' });
       tags(w, 'v0.3.0\n');
       await setup(versioned(ctx), { check: true }, fakes());
-      expect(w.printed.join('\n')).toContain('hexascope: 動いている v0.1.0、repo の新しい版 v0.3.0');
+      expect(w.printed.join('\n')).toContain('heptascope: 動いている v0.1.0、repo の新しい版 v0.3.0');
     });
   });
 });

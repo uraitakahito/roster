@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
@@ -111,6 +111,71 @@ describe('settleConfigFolders（folders に書いた folder の控え。t-3sew�
     put('', { transport: 'file' });
     settleConfigFolders(composeRolesConfig(project), state(), env);
     expect(state().read(CONFIG_FOLDERS_FILE)).toBeUndefined();
+  });
+
+  describe('folders に書いた folder の名を替える（古い名に link を挟む。t-c9pw）', () => {
+    const DECL = { infra: { box: { guard: 'tpm', match: ['--name box'] } } };
+    /** 合わせが止めずに通り、宣言 box が名指した folder から読めること。 */
+    const settles = (from: string): void => {
+      const config = composeRolesConfig(project);
+      expect(() => settleConfigFolders(config, state(), env)).not.toThrow();
+      expect(config.skipped).toEqual([]);
+      expect(Object.keys(config.infra)).toEqual(['box']);
+      expect(config.sources.slice(1).map(s => s.name)).toEqual([from]);
+    };
+
+    beforeEach(() => {
+      mkdirSync(join(base, 'old'), { recursive: true });
+      put('../old', DECL);
+      put('', { transport: 'file', folders: ['../old'] });
+      settles('../old');
+    });
+
+    test('行き: 移して古い名に link → 設定を新しい名に → link を消す。戻し: 移し戻して新しい名に link → 設定を戻す → link を消す。どの時点でも止めない', () => {
+      // 行き
+      renameSync(join(base, 'old'), join(base, 'new'));
+      symlinkSync('new', join(base, 'old'));
+      settles('../old');
+      put('', { transport: 'file', folders: ['../new'] });
+      settles('../new');
+      rmSync(join(base, 'old'));
+      settles('../new');
+      expect(state().read(CONFIG_FOLDERS_FILE)).toEqual({ read: ['../new'], logged: [] });
+      // 戻し
+      renameSync(join(base, 'new'), join(base, 'old'));
+      symlinkSync('old', join(base, 'new'));
+      settles('../new');
+      put('', { transport: 'file', folders: ['../old'] });
+      settles('../old');
+      rmSync(join(base, 'new'));
+      settles('../old');
+      expect(state().read(CONFIG_FOLDERS_FILE)).toEqual({ read: ['../old'], logged: [] });
+    });
+
+    test('行きの link を消す前から戻す（link を消す → 移し戻して新しい名に link → 設定を戻す → link を消す）。どの時点でも止めない', () => {
+      renameSync(join(base, 'old'), join(base, 'new'));
+      symlinkSync('new', join(base, 'old'));
+      put('', { transport: 'file', folders: ['../new'] });
+      settles('../new');
+      // 戻し（行きの link ../old がまだ在る）
+      rmSync(join(base, 'old'));
+      settles('../new');
+      renameSync(join(base, 'new'), join(base, 'old'));
+      symlinkSync('old', join(base, 'new'));
+      settles('../new');
+      put('', { transport: 'file', folders: ['../old'] });
+      settles('../old');
+      rmSync(join(base, 'new'));
+      settles('../old');
+      expect(state().read(CONFIG_FOLDERS_FILE)).toEqual({ read: ['../old'], logged: [] });
+    });
+
+    test('link を挟まずに移すと、設定を替えるまで止める', () => {
+      renameSync(join(base, 'old'), join(base, 'new'));
+      expect(() => settleConfigFolders(composeRolesConfig(project), state(), env)).toThrow(/folders に書いた \.\.\/old は、前は設定を読めたのに、今は設定がありません/);
+      put('', { transport: 'file', folders: ['../new'] });
+      settles('../new');
+    });
   });
 });
 
