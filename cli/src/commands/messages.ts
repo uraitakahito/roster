@@ -739,7 +739,7 @@ function openBriefs(role: RoleRecord, address: string, log: Sent[], seenAt: Seen
     // Tech Lead メンバーに届く repo のメンバーの頼みは、依頼書に積まない（Tech Lead メンバーの【done】は、TPM メンバーの依頼書だけを済ませる。頼みは reviews.ts の記録で数える）。
     if (l.peer === true && l.heading === 'ask-review' && l.to === address && role.role === 'staff-engineer') {
       const at = seen(l);
-      open.push({ url: l.text.slice('【ask-review】'.length).split(' ')[0] ?? '', id: l.id, ...(at === undefined ? {} : { seen: at }) });
+      open.push({ url: l.text.slice('【ask-review】'.length).split(/\s/)[0] ?? '', id: l.id, ...(at === undefined ? {} : { seen: at }) });
       continue;
     }
     if (l.key !== role.key) continue;
@@ -769,7 +769,8 @@ function openBriefs(role: RoleRecord, address: string, log: Sent[], seenAt: Seen
 }
 
 /** 【brief】の行の、依頼書の URL（本文の頭）。 */
-const briefUrl = (l: Pick<Sent, 'text'>): string => l.text.slice('【brief】'.length).split(' ')[0] ?? '';
+// 依頼書の URL の後ろは、空白か、命令が足した PR の今の行の改行（一言の無い【brief】）。
+const briefUrl = (l: Pick<Sent, 'text'>): string => l.text.slice('【brief】'.length).split(/\s/)[0] ?? '';
 
 /**
  * 記録の行が、そのメンバーに仕事を振る者（TPM メンバー。repo のメンバーには、その Tech Lead メンバー）の送った物か、を見る関数。
@@ -1527,7 +1528,7 @@ export async function brief(ctx: Context, role: RoleRecord, url: string, note?: 
   await assertRead(ctx, `${role.key} のメンバー`, role.title);
   // 依頼書と一言の中の PR の今の状態を足す（R24 の (b)。Staff Engineer メンバーの依頼書は、レビューの頼みから命令が作るので見ない）。
   const prs = role.role === 'staff-engineer' ? undefined : await briefPrNow(ctx, url, note);
-  const body = withPrNow([url, issueCopyLine(role), note, settled?.text].filter(v => v !== undefined).join(' '), prs);
+  const body = withPrNow('brief', [url, issueCopyLine(role), note, settled?.text].filter(v => v !== undefined).join(' '), prs);
   // 前の依頼書を取り消す時は、取り消した依頼書（送った id の分かるいちばん古い物）を返事の先にする（頼みが、前の頼みを閉じる）。
   const superseded = settled?.choice === 'supersede' ? unsettled(ctx, role, workspaceOf(ctx, role)).briefs.find(b => b.id !== undefined)?.id : undefined;
   // 取り消す依頼書が無ければ、そのメンバーのまだ応えていない問いが 1 つの時、それを返事の先にする（仕事を振る者は、問いに次の依頼書で応えることがある）。
@@ -1581,7 +1582,7 @@ async function answeredPages(ctx: Context, key: string, options: AnswerOptions):
 }
 
 /** 【ask-pm】の行の、確認のページの URL（本文の頭）。 */
-const askPmUrl = (l: Pick<Sent, 'text'>): string => l.text.slice('【ask-pm】'.length).split(' ')[0] ?? '';
+const askPmUrl = (l: Pick<Sent, 'text'>): string => l.text.slice('【ask-pm】'.length).split(/\s/)[0] ?? '';
 
 /**
  * その Key のメンバーが、urls の確認のページを送った【ask-pm】の id（【answer】と、置き換える【ask-pm】の返事の先）。無ければ undefined。
@@ -1603,7 +1604,7 @@ export async function answer(ctx: Context, key: string, options: AnswerOptions):
   // 課題の記録は Product Manager の決めの写しなので、PR の状態を足す前の本文で書く。
   // PR の今の行は記録を書く前に読む（足すと長すぎる時に、記録だけ書いて止まらないように）。
   const prs = prNow(ctx, options.text);
-  const body = withPrNow(options.text, prs);
+  const body = withPrNow('answer', options.text, prs);
   const recorded = record(ctx, role, { kind: '決定', role: 'TPM', summary: oneLine(options.text), links: [], points: [] });
   // 返事の先は、旗が無ければ、答えた確認を送った【ask-pm】（いくつもあれば、いちばん古い物）。
   const sent = await toRole(ctx, role, 'answer', body, options.replyTo ?? askedPm(ctx, key, pages));
@@ -1681,15 +1682,15 @@ async function sendNotify(ctx: Context, role: RoleRecord, options: NotifyOptions
     ? { replyTo: options.replyTo, lines: [] }
     : options.noReply === true ? { lines: [] } : askReply(ctx, role, by, true);
   const prs = prNow(ctx, options.text);
-  return [await toRole(ctx, role, 'notify', withPrNow(options.text, prs), reply.replyTo, options.noReply === true ? { noReply: true } : {}, from), ...reply.lines, ...prLines(prs)];
+  return [await toRole(ctx, role, 'notify', withPrNow('notify', options.text, prs), reply.replyTo, options.noReply === true ? { noReply: true } : {}, from), ...reply.lines, ...prLines(prs)];
 }
 
 /** 本文に、PR の今の状態の行（pr-now.ts）を足す。 */
-function withPrNow(text: string, prs: string | undefined): string {
+function withPrNow(id: HeadingId, text: string, prs: string | undefined): string {
   if (prs === undefined) return text;
   const sent = `${text}\n${prs}`;
-  // 足した行で上限を超えるなら、本文が長すぎたと読まれないように、足した事を書いて止める（post の誤りの前に）。
-  if (text.length <= NATS_TEXT_MAX && sent.length > NATS_TEXT_MAX) throw new TpmError(`本文（${text.length} 字）に PR の今の行（${prs.length + 1} 字）を足すと、メッセージキューで送れる ${NATS_TEXT_MAX} 字を超えます。本文を縮めるか、ページに書いて（roster page put）URL を送ってください。送っていません`);
+  // 足した行で上限を超えるなら、本文が長すぎたと読まれないように、足した事を書いて止める（post の誤りの前に。post と同じく見出しを付けて数える）。
+  if (message(id, text).length <= NATS_TEXT_MAX && message(id, sent).length > NATS_TEXT_MAX) throw new TpmError(`本文（${text.length} 字）に PR の今の行（${prs.length + 1} 字）を足すと、メッセージキューで送れる ${NATS_TEXT_MAX} 字を超えます。本文を縮めるか、ページに書いて（roster page put）URL を送ってください。送っていません`);
   return sent;
 }
 
@@ -1698,9 +1699,11 @@ function withPrNow(text: string, prs: string | undefined): string {
  * 【brief】は、送る所の見張り（deliverSent）だけが見るので、ここで除けば、足した本文どうしでも比べられる。
  */
 function withoutPrNow(text: string): string {
-  const at = text.lastIndexOf(`\n${PR_NOW_HEAD}`);
-  return at < 0 ? text : text.slice(0, at);
+  // 終わりの行が、命令が足した形（時刻まで）の時だけ除く（本文に写した前のメッセージの行は除かない）。
+  return text.replace(PR_NOW_LAST, '');
 }
+
+const PR_NOW_LAST = new RegExp(`\\n${PR_NOW_HEAD}roster が \\d{2}:\\d{2}Z に gh で読んだ）: [^\\n]*$`);
 
 /** 送り手の命令の結果に出す、足した行。 */
 function prLines(prs: string | undefined): string[] {

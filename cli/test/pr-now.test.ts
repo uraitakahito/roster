@@ -2,7 +2,7 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { answer, brief, notify } from '../src/commands/messages.ts';
+import { answer, brief, notify, reportDone } from '../src/commands/messages.ts';
 import { hello } from '../src/commands/role-side.ts';
 import { DEFAULT_PAGES_URL } from '../src/commands/store.ts';
 import { assign } from '../src/commands/tpm-side.ts';
@@ -142,6 +142,14 @@ describe('roster notify・roster answer: 本文に PR の今を足す', () => {
     await expect(notify(w.tpm, 't-x7k2', { text: `${A} を merge してよい` })).rejects.toThrow(/同じ/);
   });
 
+  test('notify: 本文の中に写した前の PR の行は、2 度送りの比べから除かない', async () => {
+    const w = await started();
+    const copied = `前の知らせ:\n${HEAD}${A} OPEN・衝突なし\n`;
+    await notify(w.tpm, 't-x7k2', { text: `${copied}続き 1` });
+    await notify(w.tpm, 't-x7k2', { text: `${copied}続き 2` });
+    expect(texts(w, 'file:1').filter(t => t.startsWith('【notify】前の知らせ'))).toHaveLength(2);
+  });
+
   test('notify: 足した行で上限を超えるなら、足した事を書いて止まる', async () => {
     const w = await started();
     const text = `${A} ${'あ'.repeat(7990 - A.length)}`;
@@ -179,6 +187,18 @@ describe('roster assign: 依頼書のページの中の PR の今', () => {
     expect(out).toContain(`依頼書の ${line}（roster hello で渡す）`);
     const said = await hello(w.role('t-x7k2', 'file:1'));
     expect(said.slice(said.indexOf(`依頼書: ${url}`), said.indexOf(`依頼書: ${url}`) + 2)).toEqual([`依頼書: ${url}`, `依頼書の ${line}`]);
+  });
+
+  test('続きの【brief】: 一言が無くても、依頼書の URL は化けない（--briefs で済み、次の assign が止まらない）', async () => {
+    const w = await started();
+    await finish(w, 't-x7k2', 'file:1');
+    const url = putBrief(w, 'brief-2.html', `${BRIEF_HTML}<p>${A} の続き</p>`);
+    await assign(w.tpm, 't-x7k2', { role: 'software-engineer', brief: url, wait: 0 });
+    expect(texts(w, 'file:1').at(-1)).toBe(`【brief】${url}\n${HEAD}${A} MERGED（01-01 00:00Z）`);
+    const se = w.role('t-x7k2', 'file:1');
+    await hello(se);
+    await reportDone(se, { kind: 'result', summary: '済んだ', remaining: 'なし', decisions: 'なし', points: [], briefs: [url] });
+    await expect(assign(w.tpm, 't-x7k2', { role: 'software-engineer', brief: putBrief(w, 'brief-3.html', BRIEF_HTML), wait: 0 })).resolves.toBeDefined();
   });
 
   test('続きの【brief】: 置き場の依頼書を読めなくても送り、一言の中の PR だけを読む', async () => {
