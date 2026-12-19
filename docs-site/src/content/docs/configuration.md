@@ -163,11 +163,11 @@ project の folder と、集める folder（`folders`。無ければ直下の fo
 当てるのは、命令の位置の語だけ（2026-12-20 t-wdgr。監査 4 の R22 (a)。前は、語で当たらなくても命令の字全体に項目の字が含まれれば止めていた）。見る単純な命令は、次の物。手続きに依らず、どの環境も同じ当て方（`pm-only` の環境も）。
 
 - 命令の字の単純な命令（`;`・`&&`・`|`・括弧・`if` などの中も）と、命令の置き換え（`$(…)`・backtick）の中の命令。前置き（`sudo`・`timeout`・`env`・`nohup`・`xargs`・`find -exec`・`command`・`builtin`・`exec` など）の後ろも、path の付いた名（`/usr/local/bin/roster`）も、名で見る。
-- `eval` と、shell（`sh`・`bash`・`zsh`・`dash`・`ksh`・`fish`・`csh`・`tcsh`、名が変数か置き換えの `"$SHELL" -c`・`$(command -v bash) -c` も）の `-c` に渡す字（`-c --`・`-c -e` の形も。`--login`・`--norc` などの長い旗の後ろも、fish の `--command`・`--command=` も）。
+- `eval` と、shell（`sh`・`bash`・`zsh`・`dash`・`ksh`・`fish`・`csh`・`tcsh`、名が変数か置き換えの `"$SHELL" -c`・`$(command -v bash) -c` も）の `-c` に渡す字（`-c --`・`-c -e` の形も。`--login`・`--norc` などの長い旗と `--rcfile x`・`--init-file x` の後ろも、fish の `--command`・`--command=` も）。
 - `ssh` に渡す字（旗とその値を飛ばした後ろの語。`-o RemoteCommand=…`・`ProxyCommand`・`LocalCommand`・`KnownHostsCommand` の値も。宛先の前と後ろのどちらの `-o` も。key の大小を分けず、`=` か空白で切る）と、`gh codespace ssh`（`gh cs ssh`）に渡す字。中の `--name`・`-v` の値を `$(…)` で渡すと、頭に書いた時と同じく、値の分からない語と読む。
 - 引用しない here-document（`<<EOF`・`<<1` など、印を `'`・`"`・`\` で引用しない物）の本文の、`$(…)`・backtick の中の命令（shell が動かす。`\$(` は字）。上の `-c`・`eval`・`ssh` の字の中の here-document も同じ。
 
-引用は shell と同じに解いてから語にする（`'…'`・`"…"`、`$'…'` の印（`\n`・`\'` など）、`$"…"`）。開いた字の中の `-c`・`eval`・`ssh` もまた開き、4 重まで読む。それより深く包んだ命令は、読み切れないので、どの環境にも触るとみなして止める（包みを浅くして打つ）。
+引用は shell と同じに解いてから語にする（`'…'`・`"…"`、`$'…'` の印（`\n`・`\'`・`\x63`・8 進・`\u`・`\c` など）、`$"…"`）。開いた字の中の `-c`・`eval`・`ssh` もまた開き、4 重まで読む。それより深く包んだ命令は、読み切れないので、どの環境にも触るとみなして止める（包みを浅くして打つ）。
 
 here-document の本文（置き換えの外）・命令の引数・commit の文・探す字の中は見ない。だから PR の本文・`git commit -F - <<'EOF'` の文・`grep`・`git grep`・`sed` の型・python の here-document に環境の名を書いても止まらない。そのかわり、字を命令として動かす道のうち、上に挙げた物のほかは通る（here-document や pipe で shell に流す `bash <<'X'`・`cat x | sh`・here-string・`bash -s`・`source /dev/stdin`、file に書いて動かす、`watch`・`su -c`・`env -S`・`trap`・`git rebase -x`・`git -c alias`・`tmux`・`sed e`・`npx -c`、`GIT_EDITOR`・`GIT_PAGER`・`GIT_SSH_COMMAND`、python・node・perl・awk・osascript に包む、`./up.sh --name db` のような包みの script の旗、stdin で `ssh` に渡す字、変数や alias を命令にする、など）。守りは、うっかり打つ手を止める物で、わざと包む手は止めきれない。
 

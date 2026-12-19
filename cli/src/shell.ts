@@ -189,6 +189,19 @@ class Lexer {
     while (this.i < s.length && s[this.i] !== '\'') {
       if (s[this.i] === '\\') {
         const e = s[this.i + 1] ?? '';
+        // 数で書いた印（\x の 16 進・8 進・\u・\U）と、\c の制御の字（review-4 の指摘 2）。
+        const code = /^(?:x([0-9A-Fa-f]{1,2})|([0-7]{1,3})|u([0-9A-Fa-f]{1,4})|U([0-9A-Fa-f]{1,8}))/.exec(s.slice(this.i + 1));
+        const point = code === null ? undefined : Number.parseInt(code[1] ?? code[3] ?? code[4] ?? code[2] ?? '', code[2] === undefined ? 16 : 8);
+        if (code !== null && point !== undefined && point <= 0x10FFFF) {
+          text += String.fromCodePoint(point);
+          this.i += 1 + code[0].length;
+          continue;
+        }
+        if (e === 'c' && this.i + 2 < s.length) {
+          text += String.fromCharCode(s.charCodeAt(this.i + 2) & 0x1F);
+          this.i += 3;
+          continue;
+        }
         text += ANSI_ESCAPES[e] ?? (e === '\\' || e === '\'' || e === '"' || e === '?' ? e : `\\${e}`);
         this.i += 2;
       }

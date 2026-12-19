@@ -120,6 +120,8 @@ describe('scanCommand（t-y67q）', () => {
     expect(scanCommand('echo $"a $(ls) b"').commands).toEqual([['ls'], ['echo', 'a  b']]);
     // "…" の中の $'…' は字。$( の中の $'…' の \' で、置き換えの終わりを読み違えない。
     expect(scanCommand('echo "$\'x\'"').commands).toEqual([['echo', '$\'x\'']]);
+    // 数の印と \c（review-4 の指摘 2）。
+    expect(scanCommand('echo $\'\\x41\\102\\u0043\\U00000044\\cA\\q\'').commands).toEqual([['echo', 'ABCD\u0001\\q']]);
     expect(scanCommand('echo $(printf $\'a\\\')\') z').commands).toEqual([['printf', 'a\')'], ['echo', '', 'z']]);
   });
 });
@@ -2426,6 +2428,12 @@ describe('命令の位置の語で当てる（t-wdgr）', () => {
     ['eval $\'…\'', `eval $'${C}'`, ['callboard']],
     ['$\'…\' の中の \\\' と改行', `bash -c $'echo \\'a\\'\\n${C}'`, ['callboard']],
     ['$"…"', `bash -c $"${C}"`, ['callboard']],
+    // review-4 の指摘 1・2。
+    ['timeout の後の bash --rcfile x -c', `timeout 60 bash --rcfile /dev/null -c '${C}'`, ['callboard']],
+    ['timeout の後の bash --init-file x -c', `timeout 60 bash --init-file /dev/null -c '${C}'`, ['callboard']],
+    ['$\'…\' の \\x 印', 'bash -c $\'container stop \\x63allboard\'', ['callboard']],
+    ['$\'…\' の 8 進の印', 'bash -c $\'container stop \\143allboard\'', ['callboard']],
+    ['$\'…\' の \\u 印', 'bash -c $\'container stop \\u0063allboard\'', ['callboard']],
   ])('止まる: %s', (_, command, expected) => {
     expect(hit(command)).toEqual(expected);
   });

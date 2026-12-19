@@ -940,6 +940,9 @@ const MAX_DEPTH = 4;
 /** shell の名（path を外した名）。-c の後ろの字を命令として動かす。 */
 const C_SHELLS = new Set([...SHELLS, 'fish', 'csh', 'tcsh']);
 
+/** shell の、値を次の語に取る長い旗（bash の --rcfile・--init-file。review-4 の指摘 1）。 */
+const SHELL_VALUE_LONG_FLAGS = new Set(['--rcfile', '--init-file']);
+
 /** ssh の、値を取る旗（OpenSSH の getopt の表。閉じて並べる）。 */
 const SSH_VALUE_FLAGS = new Set('BbcDEeFIiJLlmOoPpQRSWw');
 
@@ -957,7 +960,7 @@ const shellLike = (word: string): boolean => C_SHELLS.has(toolName(word)) || wor
 
 /**
  * shell の名（at）の後ろの、-c の字。-c（束ねた形も）か fish の --command より後ろの、旗でない初めの語（`--command=x` は x）。
- * `-o x`・`+o x`・`-O x`・`+O x` は値を飛ばし、ほかの長い旗（`--login`・`--norc`）は旗だけを飛ばし、`--` の次の語は字（t-wdgr の review-3 の指摘 1・3）。
+ * `-o x`・`+o x`・`-O x`・`+O x`・`--rcfile x`・`--init-file x` は値を飛ばし、ほかの長い旗（`--login`・`--norc`）は旗だけを飛ばし、`--` の次の語は字（t-wdgr の review-3 の指摘 1・3）。
  */
 function cScript(words: string[], at: number): string | undefined {
   let c = false;
@@ -966,6 +969,7 @@ function cScript(words: string[], at: number): string | undefined {
     if (word === '--') return c ? words[k + 1] : undefined;
     if (word === '--command') c = true;
     if (word.startsWith('--command=')) return (words[k] ?? '').slice('--command='.length);
+    if (SHELL_VALUE_LONG_FLAGS.has(word)) k += 1;
     if (/^--[A-Za-z][\w-]*$/.test(word)) continue;
     if (/^[-+][A-Za-z]+$/.test(word)) {
       if (word.startsWith('-') && word.includes('c')) c = true;
