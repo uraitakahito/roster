@@ -99,12 +99,39 @@ describe('scanCommand（t-y67q）', () => {
     expect(scanCommand(body).commands).toEqual([['cat'], ['gh', 'pr', 'create', '--title', 't', '--body', '']]);
     expect(scanCommand(`${body}\nprintf '%s' x | bash`).commands).toEqual([['cat'], ['gh', 'pr', 'create', '--title', 't', '--body', ''], ['printf', '%s', 'x'], ['bash']]);
   });
+
+  test('bodies の旗: 引用しない here-document の本文の置き換えを、命令として読む（t-wdgr）', () => {
+    const unmarked = (words: string[][]): string[][] => words.map(w => w.map(x => x.replaceAll(SUBSTITUTED, '')));
+    expect(scanCommand('cat > x <<EOF\n$(container ls)\nEOF', true).commands).toContainEqual(['container', 'ls']);
+    expect(scanCommand('cat > x <<EOF\n`container ls`\nEOF', true).commands).toContainEqual(['container', 'ls']);
+    // 旗が無ければ、今までどおり本文は読まない。
+    expect(scanCommand('cat > x <<EOF\n$(container ls)\nEOF').commands).not.toContainEqual(['container', 'ls']);
+    // 引用した here-document と、backslash を付けた $( は字。
+    expect(scanCommand('cat > x <<\'EOF\'\n$(container ls)\nEOF', true).commands).not.toContainEqual(['container', 'ls']);
+    expect(scanCommand('cat > x <<EOF\n\\$(container ls)\nEOF', true).commands).not.toContainEqual(['container', 'ls']);
+    // sh -c・eval の中で開いた字にも、旗を渡す（review-2 の指摘 2）。
+    expect(unmarked(splitCommandsMarked('sh -c \'cat > x <<EOF\n$(container ls)\nEOF\'', true))).toContainEqual(['container', 'ls']);
+    expect(unmarked(splitCommandsMarked('eval "cat > x <<EOF\n\\$(container ls)\nEOF"', true))).toContainEqual(['container', 'ls']);
+    expect(unmarked(splitCommandsMarked('sh -c \'cat > x <<EOF\n$(container ls)\nEOF\''))).not.toContainEqual(['container', 'ls']);
+  });
+
+  test('$\'…\' は印を解いて 1 語、$"…" は "…" と同じ（t-wdgr の review-3 の指摘 5）', () => {
+    expect(scanCommand('echo $\'a b\\\'c\\nd\\\\\' x').commands).toEqual([['echo', 'a b\'c\nd\\', 'x']]);
+    expect(scanCommand('echo $"a $(ls) b"').commands).toEqual([['ls'], ['echo', 'a  b']]);
+    // "…" の中の $'…' は字。$( の中の $'…' の \' で、置き換えの終わりを読み違えない。
+    expect(scanCommand('echo "$\'x\'"').commands).toEqual([['echo', '$\'x\'']]);
+    // 数の印と \c（review-4 の指摘 2）。
+    expect(scanCommand('echo $\'\\x41\\102\\u0043\\U00000044\\cA\\q\'').commands).toEqual([['echo', 'ABCD\u0001\\q']]);
+    expect(scanCommand('echo $(printf $\'a\\\')\') z').commands).toEqual([['printf', 'a\')'], ['echo', '', 'z']]);
+  });
 });
 
 describe('touched', () => {
-  test('match のどれかを含む環境を返す', () => {
+  test('match のどれかに語で当たる環境を返す', () => {
     expect(touched('cd /w && aws ecs update-service --cluster x', infra)).toEqual(['aws-staging']);
-    expect(touched('ssh staging-01 uptime; container ls', infra)).toEqual(['apple-container', 'aws-staging']);
+    expect(touched('ssh staging uptime; container ls', infra)).toEqual(['apple-container', 'aws-staging']);
+    // 語の頭だけが同じ語（staging-01）には、字の含みで当てない（t-wdgr）。
+    expect(touched('ssh staging-01 uptime', infra)).toEqual([]);
     expect(touched('git status', infra)).toEqual([]);
   });
 });
@@ -143,43 +170,42 @@ describe('touched: 命令の語で当てる（t-7j37。台帳 #253）', () => {
     ['container run -v pagetray-data-v1:/data img', ['pagetray']],
     ['sh -c \'container stop pagetray\'', ['pagetray']],
     ['roster infra run pagetray -- container stop pagetray', ['pagetray']],
-    // 語では当たらないが、字の含みで止める物（字を命令として動かしうる命令がある）。
-    ['container stop callboard-old', ['callboard']],
-    ['bash <<\'X\'\ncontainer stop pagetray\nX', ['pagetray']],
-    ['cat <<X | sh\ncontainer stop pagetray\nX', ['pagetray']],
-    ['bash <<< \'container stop pagetray\'', ['pagetray']],
+    // sh -c（前置きの後ろも）・ssh に渡す字は、命令として開いて語で当てる（t-wdgr）。
     ['timeout 60 sh -c \'container volume delete castlist-data-v1\'', ['castlist']],
     ['timeout 60 /bin/sh -c \'container volume delete castlist-data-v1\'', ['castlist']],
     ['sudo -u root bash -c \'container stop pagetray\'', ['pagetray']],
-    ['echo \'container stop pagetray\' | sh', ['pagetray']],
-    ['sh <(echo \'container stop pagetray\')', ['pagetray']],
-    ['watch -n 5 \'container stop pagetray\'', ['pagetray']],
     ['fish -c \'container stop pagetray\'', ['pagetray']],
-    ['env -S \'container stop pagetray\'', ['pagetray']],
-    ['su root -c \'container stop pagetray\'', ['pagetray']],
-    ['trap \'container stop pagetray\' EXIT', ['pagetray']],
-    ['echo \'container stop pagetray\' > /tmp/x.sh && chmod +x /tmp/x.sh && /tmp/x.sh', ['pagetray']],
-    ['echo \'container stop pagetray\' | at now', ['pagetray']],
-    ['git rebase -x \'container stop pagetray\' HEAD~1', ['pagetray']],
-    ['tmux new -d \'container stop pagetray\'', ['pagetray']],
-    ['awk \'BEGIN{system("container stop pagetray")}\'', ['pagetray']],
     ['ssh host \'container stop pagetray\'', ['pagetray']],
-    // 通す命令でも、頭の代入・前置き・path の付いた名・git の間の旗があれば止める。
-    ['GIT_EDITOR=\'container stop pagetray\' git commit --amend', ['pagetray']],
-    ['git -c core.editor=\'container stop pagetray\' commit', ['pagetray']],
-    ['env FOO=1 roster ask devops --what "container stop pagetray"', ['pagetray']],
-    ['/tmp/roster ask devops --what "container stop pagetray"', ['pagetray']],
-    // 書き出しだけでは止めない（t-y67q。表の道具の書き出しは、字を命令として動かさない）。
+    // 書き出しは見ない。命令の置き換えの中は命令（t-y67q・t-wdgr）。
     ['roster file put x --reviewed --name callboard-x.png > log', []],
-    ['git commit -m "$(container stop pagetray)"', ['pagetray']],
-    // 命令の置き換えの中は、頭の代入・path を見られないので、通す命令だけでも字の含みで止める（review-15）。
-    ['git commit -m "$(GIT_EDITOR=\'container stop pagetray\' git commit --amend)"', ['pagetray']],
-    ['git commit -m "$(/tmp/grep \'container stop pagetray\')"', ['pagetray']],
-    ['git commit -m "`/tmp/grep \'container stop pagetray\'`"', ['pagetray']],
     ['roster file put x --reviewed --name callboard-x.png >& log', []],
     ['roster file put x --reviewed --name callboard-x.png &> log', []],
     ['roster file put x --reviewed --name callboard-x.png >&2', []],
     ['roster file put x --reviewed --name callboard-x.png 2>/dev/null', []],
+    ['git commit -m "$(container stop pagetray)"', ['pagetray']],
+    // 字の含みだけで当たっていた物（今は通す。t-wdgr。監査 4 の R22 (a)）。命令の位置の語でも、開く字でもない。
+    ['container stop callboard-old', []],
+    ['bash <<\'X\'\ncontainer stop pagetray\nX', []],
+    ['cat <<X | sh\ncontainer stop pagetray\nX', []],
+    ['bash <<< \'container stop pagetray\'', []],
+    ['echo \'container stop pagetray\' | sh', []],
+    ['sh <(echo \'container stop pagetray\')', []],
+    ['watch -n 5 \'container stop pagetray\'', []],
+    ['env -S \'container stop pagetray\'', []],
+    ['su root -c \'container stop pagetray\'', []],
+    ['trap \'container stop pagetray\' EXIT', []],
+    ['echo \'container stop pagetray\' > /tmp/x.sh && chmod +x /tmp/x.sh && /tmp/x.sh', []],
+    ['echo \'container stop pagetray\' | at now', []],
+    ['git rebase -x \'container stop pagetray\' HEAD~1', []],
+    ['tmux new -d \'container stop pagetray\'', []],
+    ['awk \'BEGIN{system("container stop pagetray")}\'', []],
+    ['GIT_EDITOR=\'container stop pagetray\' git commit --amend', []],
+    ['git -c core.editor=\'container stop pagetray\' commit', []],
+    ['env FOO=1 roster ask devops --what "container stop pagetray"', []],
+    ['/tmp/roster ask devops --what "container stop pagetray"', []],
+    ['git commit -m "$(GIT_EDITOR=\'container stop pagetray\' git commit --amend)"', []],
+    ['git commit -m "$(/tmp/grep \'container stop pagetray\')"', []],
+    ['git commit -m "`/tmp/grep \'container stop pagetray\'`"', []],
   ])('%s', (command, expected) => {
     expect(hit(command)).toEqual(expected);
   });
@@ -451,9 +477,9 @@ describe('道具の直打ち', () => {
     expect(ask('cd /w && gh issue comment 12 --body x', 'software-engineer', undefined, 'github').allow).toBe(false);
   });
 
-  test('共有の環境は、字の含みだけの当たりも止める。通すのは、引数の字を動かさない道具の表の命令だけの時（t-y67q）', () => {
+  test('共有の環境は、命令の置き換えの中の命令も語で当てる。引数の字では止めない（t-y67q・t-wdgr）', () => {
     expect(ask('echo "$(wmill sync push)"', 'software-engineer').allow).toBe(false);
-    // 字を出すだけの echo は、字の含みで止めない（t-y67q）。
+    // 字を出すだけの echo の引数と、commit の文は見ない。
     expect(ask('echo "aws s3 rm を足す"', 'software-engineer').allow).toBe(true);
     expect(ask('git commit -m "aws s3 rm を足す"', 'software-engineer').allow).toBe(true);
   });
@@ -1701,12 +1727,9 @@ describe('旗の書き方をそろえて読む（t-ta2b。台帳 #300）', () =>
     // 前置き・path の付いた名・sh -c の中。
     'timeout 60 /opt/homebrew/bin/container run --rm --volume=castlist-data-v1:/data docker.io/library/alpine:3.22 sh',
     'sh -c \'container run --rm -v=castlist-data-v1:/data docker.io/library/alpine:3.22 sh\'',
-    // 字の含みの当たり（here-document・ssh の引数）にも、同じそろえ方を使う。
-    'bash <<\'X\'\ncontainer run --rm --volume=castlist-data-v1:/data docker.io/library/alpine:3.22 sh\nX',
+    // ssh の引数にも、同じそろえ方を使う。
     'ssh host \'container run --rm --mount type=volume,source=castlist-data-v1,target=/data docker.io/library/alpine:3.22 sh\'',
     'ssh host \'container run -d --name "$N" ghcr.io/uraitakahito/castlist:v2.0.0\'',
-    // 字の含みは、そろえる前の項目の字のまま（container の語の無い包みも、今までどおり止まる。review-1 の指摘 7）。
-    './up.sh --name=castlist.box',
     // 前の区切りに exec か -- のある container の命令があっても、後ろの ssh の中を読む（review-2 の指摘 1）。
     'container exec web ls; ssh host \'container run --rm --mount type=volume,source=castlist-data-v1,target=/data docker.io/library/alpine:3.22 sh\'',
     'container run --rm docker.io/library/alpine:3.22 -- true; ssh host \'container run --rm -v=castlist-data-v1:/data docker.io/library/alpine:3.22 sh\'',
@@ -1719,8 +1742,7 @@ describe('旗の書き方をそろえて読む（t-ta2b。台帳 #300）', () =>
     'container run -d --name$(true) "$N" ghcr.io/uraitakahito/castlist:v2.0.0',
     // source の無い mount の値の途中の変数（review-3 の指摘 2）。
     'container run --rm --mount "type=volume,target=/data,$S" docker.io/library/alpine:3.22 sh',
-    // \ と改行で続けた here-document・ssh の中（review-3 の指摘 3）。
-    'bash <<\'X\'\ncontainer run --rm \\\n  --volume=castlist-data-v1:/data docker.io/library/alpine:3.22 sh\nX',
+    // \ と改行で続けた ssh の中（review-3 の指摘 3）。
     'ssh host \'container run --rm \\\n  --mount type=volume,source=castlist-data-v1,target=/data docker.io/library/alpine:3.22 sh\'',
     'ssh host \'container run --rm \\\n  -v "$V":/data docker.io/library/alpine:3.22 sh\'',
     // 引用しない here-document の中の置き換え（shell が動かす。review-4 の指摘 1）。
@@ -1731,9 +1753,6 @@ describe('旗の書き方をそろえて読む（t-ta2b。台帳 #300）', () =>
     'eval container run --rm -v castlist$(echo -data-v1):/data docker.io/library/alpine:3.22 sh',
     // 本文を送るだけでない gh（review-4 の指摘 3）。
     'gh cs ssh -c mycs -- \'container run --rm -v=castlist-data-v1:/data docker.io/library/alpine:3.22 sh\'',
-    'gh ext exec foo \'container run --rm -v=castlist-data-v1:/data docker.io/library/alpine:3.22 sh\'',
-    // 字を出す命令でも、字を動かす命令と並べば読む。
-    'cat <<\'X\' | sh\ncontainer run --rm --volume=castlist-data-v1:/data docker.io/library/alpine:3.22 sh\nX',
     // 値の無い --mount（review-2 の指摘 3）。
     'echo \'type=volume,source=castlist-data-v1,target=/data docker.io/library/alpine:3.22 sh\' | xargs container run --rm --mount',
     // 空でありうる path の変数の後ろに字が続く（review-2 の指摘 4）。
@@ -1744,6 +1763,12 @@ describe('旗の書き方をそろえて読む（t-ta2b。台帳 #300）', () =>
   ];
   // 関わりの無い命令・読むだけの命令・文と検索。
   const castlistPasses = [
+    // 命令の位置の語でない字（here-document の本文・包みの script の旗・拡張の引数）は見ない（t-wdgr。監査 4 の R22 (a) の残る穴）。
+    'bash <<\'X\'\ncontainer run --rm --volume=castlist-data-v1:/data docker.io/library/alpine:3.22 sh\nX',
+    './up.sh --name=castlist.box',
+    'bash <<\'X\'\ncontainer run --rm \\\n  --volume=castlist-data-v1:/data docker.io/library/alpine:3.22 sh\nX',
+    'gh ext exec foo \'container run --rm -v=castlist-data-v1:/data docker.io/library/alpine:3.22 sh\'',
+    'cat <<\'X\' | sh\ncontainer run --rm --volume=castlist-data-v1:/data docker.io/library/alpine:3.22 sh\nX',
     'container run --rm --name=mytest --volume=mytest-data:/data docker.io/library/alpine:3.22 sh',
     'container run --rm --mount type=volume,source=mytest-data,target=/data docker.io/library/alpine:3.22 sh',
     'container run --rm --mount type=bind,source=/tmp/x,target=/x docker.io/library/alpine:3.22 sh',
@@ -1870,15 +1895,12 @@ describe('宣言に無い動詞で、環境の名を的にする命令（t-d37r�
     'container exec castlist.box ls --help',
     'container exec -it castlist.box sqlite3 /data/castlist.db --help',
     'container exec castlist.box sh -c \'cat /data/castlist.db\' -h',
-    // 字を出す命令でも、字を動かす命令と並べば読む。
-    'cat <<\'X\' | sh\ncontainer exec castlist.box sh\nX',
     'echo x; container exec castlist.box sh',
     'container exec castlist sh',
     'container --debug exec castlist.box sh',
     'timeout 60 /opt/homebrew/bin/container exec castlist.box sh',
     'sh -c \'container exec castlist.box sh\'',
     'ssh host \'container exec castlist.box sh\'',
-    'bash <<\'X\'\ncontainer exec castlist.box sh\nX',
     'container cp castlist.box:/data/castlist.db ./x.db',
     'container copy ./x castlist.box:/data/x',
     'container commit castlist.box mine:1',
@@ -1902,6 +1924,9 @@ describe('宣言に無い動詞で、環境の名を的にする命令（t-d37r�
     'container volume create "$V"',
   ];
   const verbPasses = [
+    // here-document の本文は見ない（t-wdgr。監査 4 の R22 (a) の残る穴）。
+    'cat <<\'X\' | sh\ncontainer exec castlist.box sh\nX',
+    'bash <<\'X\'\ncontainer exec castlist.box sh\nX',
     'container logs castlist.box',
     'container logs -n 50 castlist.box',
     'container inspect castlist.box',
@@ -1921,7 +1946,7 @@ describe('宣言に無い動詞で、環境の名を的にする命令（t-d37r�
     'container commit mytest mine:1',
     'container export -o "$OUT" mytest',
     // container の動詞の的は container の名とだけ比べる（castlist-data* の前方一致に当てない。review-1 の指摘 4）。
-    // （container stop castlist-data-restore は、前の名の項目 container stop castlist の字の含みで、前から止まる）
+    // （container stop castlist-data-restore も、語は丸ごと一致なので、前の名の項目 container stop castlist に当たらない。t-wdgr）
     'container kill -s TERM castlist-data-restore',
     'container exec castlist-data-restore sh',
     // 名の container を的にしない群（run・create の名は --name の項目が当てる）。
@@ -2012,20 +2037,23 @@ describe('宣言に無い動詞で、環境の名を的にする命令（t-d37r�
   });
 });
 
-// 項目の別の書き方を、字の含みでも見る（t-d37r）。container の語の無い包み（./up.sh）に渡す旗も、--name X・-v X の項目で当たる。
-// これで、前の guard のために並べた --name=X・--volume X の項目を外せる。
-describe('字の含みの、項目の別の書き方（t-d37r）', () => {
+// 項目の別の書き方（--name=X・--volume X）を、そろえて読む（t-d37r）。これで、前の guard のために並べた --name=X・--volume X の項目を外せる。
+// t-d37r では字の含みでも見て、container の語の無い包み（./up.sh）の旗にも当てていた。t-wdgr から、頭が旗の項目は container の命令にだけ当てる。
+describe('項目の別の書き方（t-d37r・t-wdgr）', () => {
   const infra: Record<string, InfraEnv> = { castlist: { guard: 'pm-only', match: ['--name castlist.box', '-v castlist-data*'] } };
   const allow = (command: string) => judge({ command, role: 'software-engineer', config: { infra, trackers: { jira: [], github: [] } }, approvals: {}, now }).allow;
+  test.each([
+    'container run -d --name=castlist.box img',
+    'container run --rm --volume castlist-data-v1:/data img',
+  ])('%s は止める', (command) => {
+    expect(allow(command)).toBe(false);
+  });
+  // container の語の無い包みの旗は、t-wdgr（監査 4 の R22 (a)）から見ない（頭が旗の項目は container の命令にだけ当てる）。
   test.each([
     './up.sh --name=castlist.box',
     './up.sh --name castlist.box',
     './up.sh --volume castlist-data-v1:/data',
     './up.sh -v castlist-data-v1:/data',
-  ])('%s は止める', (command) => {
-    expect(allow(command)).toBe(false);
-  });
-  test.each([
     'grep -- "--name=castlist" docs',
     'rg -- "--volume=castlist-data" .',
     'git commit -m "--volume castlist-data-v1 を止める"',
@@ -2138,9 +2166,9 @@ describe('設定の項目を外しても、止まる形が変わらない（t-d3
   });
 });
 
-// 字の含みを効かせるのは、字を命令として動かしうる命令の時だけ（t-y67q。監査 audit-2 の R3 (a)、Product Manager が案 B を選んだ）。
-// 引数も入力も命令として動かさない道具の表（字を動かす旗は外す）と、命令を起こす呼び出しの字の無い python・node だけの命令は、字の含みで止めない。
-describe('字の含みを効かせる形（t-y67q）', () => {
+// t-y67q（監査 audit-2 の R3 (a)）で、字の含みを効かせる形を分けた表。t-wdgr（監査 4 の R22 (a)）で字の含みをやめ、命令の位置の語と、
+// sh -c・eval・ssh に渡す字だけで当てるようにしたので、前の「止まる」の多くは「通る（t-wdgr の残る穴）」に移した。
+describe('字の含みを効かせていた形（t-y67q・t-wdgr）', () => {
   const C = 'container stop callboard';
   const K = 'container volume rm castlist-data-v1';
   const envs: Record<string, InfraEnv> = {
@@ -2202,18 +2230,33 @@ describe('字の含みを効かせる形（t-y67q）', () => {
     ['xargs sh -c', `echo x | xargs -I{} sh -c '${C}'`],
     // 2. shell に字を流す
     ['ssh', 'ssh host \'container stop pagetray.box\''],
+    ['引用しない heredoc の $(…)', `cat > /tmp/x <<EOF\n$(${C})\nEOF`],
+    ['"$SHELL" -c', `"$SHELL" -c '${C}'`],
+    ['csh -c', `csh -c '${C}'`],
+    ['fish -c', `fish -c '${C}'`],
+    // 4. 字を動かす旗・動詞のある道具
+    ['git bisect run', `git bisect run sh -c '${C}'`],
+    ['find -exec', `find . -name x -exec sh -c '${C}' \\;`],
+    ['pnpm exec', `pnpm exec sh -c '${C}'`],
+    ['pnpm の知らない語', `pnpm sh -c '${C}'`],
+    // review-4 の指摘 1〜9
+    ['印が数字の引用しない here-document', `cat > /tmp/x <<1\n$(${C})\n1`],
+    ['印が @ の引用しない here-document', `cat > /tmp/x <<@\n\`${C}\`\n@`],
+  ])('止まる: %s', (_, command) => {
+    expect(stops(command)).toBe(true);
+  });
+
+  // 通るようになった形（t-wdgr。監査 4 の R22 (a)、Product Manager が (a) を選んだ）。命令の位置の語でも、sh -c・eval・ssh に渡す字でもない。
+  // plan-2 の「残る穴」の表のとおり。止めないことを、ここに見える形で残す。
+  test.each<[string, string]>([
     ['bash の heredoc', `bash <<'EOF'\n${C}\nEOF`],
     ['cat | sh', `cat <<'EOF' | sh\n${K}\nEOF`],
-    ['引用しない heredoc の $(…)', `cat > /tmp/x <<EOF\n$(${C})\nEOF`],
     ['zsh の here-string', `zsh <<< "${C}"`],
     ['bash <(printf …)', `bash <(printf '${C}')`],
-    ['"$SHELL" -c', `"$SHELL" -c '${C}'`],
     ['source /dev/stdin', `source /dev/stdin <<'EOF'\n${C}\nEOF`],
     ['. /dev/stdin', `. /dev/stdin <<< '${C}'`],
     ['bash /dev/stdin', `bash /dev/stdin <<'EOF'\n${C}\nEOF`],
     ['bash -s', `bash -s x <<'EOF'\n${C}\nEOF`],
-    ['csh -c', `csh -c '${C}'`],
-    ['fish -c', `fish -c '${C}'`],
     ['tee >(sh)', `echo '${C}' | tee >(sh)`],
     ['xargs bash -c', `printf '${C}' | xargs -0 bash -c`],
     // 3. 同じ命令の中で書いた file を動かす
@@ -2231,9 +2274,7 @@ describe('字の含みを効かせる形（t-y67q）', () => {
     ['git grep --open-files-in=（略）', `git grep --open-files-in='${C}' -e x`],
     ['git log --ext-diff', `git log -p --ext-diff -1 # ${C}`],
     ['git diff --textconv', `git diff --textconv # ${C}`],
-    ['git bisect run', `git bisect run sh -c '${C}'`],
     ['git submodule foreach', `git submodule foreach '${C}'`],
-    ['find -exec', `find . -name x -exec sh -c '${C}' \\;`],
     ['rg --pre', `rg --pre /tmp/s/pre.sh x # ${C}`],
     ['rg --pre-glob', `rg --pre-glob '*.md' --pre=/tmp/p x # ${C}`],
     ['sort --compress-prog=（略）', `sort --compress-prog=/tmp/s/z.sh x # ${C}`],
@@ -2241,9 +2282,7 @@ describe('字の含みを効かせる形（t-y67q）', () => {
     ['make -f -', `make -f - <<'EOF'\nall:\n\t${C}\nEOF`],
     ['at now', `at now <<'EOF'\n${C}\nEOF`],
     ['sed（GNU の e）', `sed -n '1e ${C}' x`],
-    ['pnpm exec', `pnpm exec sh -c '${C}'`],
     ['pnpm dlx', `pnpm dlx zx x # ${C}`],
-    ['pnpm の知らない語', `pnpm sh -c '${C}'`],
     ['npx -c', `npx -c '${C}'`],
     ['npx zx', `npx zx <<'EOF'\nawait $\`${C}\`\nEOF`],
     ['npx tsx -e', `npx tsx -e "require('child_process').execSync('${C}')"`],
@@ -2284,9 +2323,6 @@ describe('字の含みを効かせる形（t-y67q）', () => {
     ['PATH=…; grep', `PATH=/tmp/e:$PATH; grep -n x f # ${C}`],
     ['npx --node-options', `npx --node-options="--import=data:text/javascript,1" vitest # ${C}`],
     ['pnpm の並べていない旗', `pnpm --config.x=y test # ${C}`],
-    // review-4 の指摘 1〜9
-    ['印が数字の引用しない here-document', `cat > /tmp/x <<1\n$(${C})\n1`],
-    ['印が @ の引用しない here-document', `cat > /tmp/x <<@\n\`${C}\`\n@`],
     ['git grep --op=（短い略）', `git grep --op='${C}' -e x`],
     ['sort --co=（短い略）', `sort --co=/tmp/z.sh x # ${C}`],
     ['sort --ou= で設定を書いて git', `printf x | sort --ou=.git/config && git log # ${C}`],
@@ -2312,8 +2348,8 @@ describe('字の含みを効かせる形（t-y67q）', () => {
     // 置き換えの中は、頭の代入・path を書いたままで見る
     ['置き換えの中の頭の代入', `git commit -m "$(GIT_EDITOR='${C}' git commit --amend)"`],
     ['置き換えの中の path の名', `git commit -m "$(/tmp/grep '${C}')"`],
-  ])('止まる: %s', (_, command) => {
-    expect(stops(command)).toBe(true);
+  ])('通る（t-wdgr の残る穴）: %s', (_, command) => {
+    expect(stops(command)).toBe(false);
   });
 
   // 弱くなる所（Product Manager が通した物。字で見る守りの限り）。止まらないことを、ここに見える形で残す。
@@ -2323,6 +2359,108 @@ describe('字の含みを効かせる形（t-y67q）', () => {
     ['make の target（中は見えない。前から通る）', 'make stop-callboard'],
   ])('通る（弱くなる所）: %s', (_, command) => {
     expect(stops(command)).toBe(false);
+  });
+});
+
+// 命令の位置の語と、sh -c・eval・ssh に渡す字だけで当てる（t-wdgr。監査 4 の R22 (a)）。plan-2 の試験の表と review-2 の指摘。
+describe('命令の位置の語で当てる（t-wdgr）', () => {
+  const envs: Record<string, InfraEnv> = {
+    'callboard': { guard: 'tpm', match: ['--name callboard', 'container start callboard', 'container stop callboard', 'container rm callboard'] },
+    'castlist': { guard: 'pm-only', match: ['--name castlist.box', 'container stop castlist.box', 'container rm castlist.box', 'container volume rm castlist-data*', '-v castlist-data*'] },
+    'castlist-upgrade': { guard: 'tpm', match: ['roster castlist upgrade'] },
+    'pagetray': { guard: 'tpm', match: ['--name pagetray.box', 'container stop pagetray.box', 'container volume rm pagetray-data*', '-v pagetray-data*'] },
+    'authzdesk': { guard: 'tpm', match: ['container start authzdesk*'] },
+  };
+  const hit = (command: string): string[] => touched(command, envs);
+  const C = 'container stop callboard';
+
+  test.each<[string, string, string[]]>([
+    // 前置きと、包む構文の中の命令の位置。
+    ['command eval', 'command eval "container rm castlist.box"', ['castlist']],
+    ['builtin eval', 'builtin eval "container rm castlist.box"', ['castlist']],
+    ['exec sh -c', `exec sh -c '${C}'`, ['callboard']],
+    ['env の後の sh -c', `env FOO=1 sh -c '${C}'`, ['callboard']],
+    ['bash -c --', `bash -c -- '${C}'`, ['callboard']],
+    ['sh -c -e', `sh -c -e '${C}'`, ['callboard']],
+    ['$(command -v bash) -c', `$(command -v bash) -c '${C}'`, ['callboard']],
+    ['if の中', `if true; then ${C}; fi`, ['callboard']],
+    ['( ) の中', `(cd x && ${C})`, ['callboard']],
+    ['ssh の中の sh -c', `ssh host "sh -c '${C}'"`, ['callboard']],
+    // path の付いた名（review-2 の指摘 1）。
+    ['path の付いた roster', '/usr/local/bin/roster castlist upgrade', ['castlist-upgrade']],
+    ['path の付いた ssh', `/usr/bin/ssh host '${C}'`, ['callboard']],
+    // sh -c の中の、引用しない here-document の本文の置き換え（review-2 の指摘 2）。
+    ['sh -c の中の heredoc の $(…)', `sh -c 'cat > x <<EOF\n$(${C})\nEOF'`, ['callboard']],
+    ['commit -F の heredoc の $(…)', 'git commit -F - <<EOF\n$(container run --rm --volume=castlist-data-v1:/data img)\nEOF', ['castlist']],
+    // ssh の旗と、命令を読む設定（review-2 の指摘 3）。
+    ['ssh -p と -o の後', 'ssh -p 22 -o BatchMode=yes host \'container stop -t 5 castlist.box\'', ['castlist']],
+    ['ssh -t', `ssh -t host ${C}`, ['callboard']],
+    ['ssh 宛先の後の -t', `ssh host -t '${C}'`, ['callboard']],
+    ['timeout の後の ssh', 'timeout 30 ssh host container volume rm pagetray-data-v1', ['pagetray']],
+    ['nohup ssh', `nohup ssh host ${C}`, ['callboard']],
+    ['ssh -o RemoteCommand=', `ssh -o RemoteCommand='${C}' host`, ['callboard']],
+    ['ssh -oProxyCommand=', `ssh -oProxyCommand='${C}' host`, ['callboard']],
+    ['ssh -o の空白の形', `ssh -o 'RemoteCommand ${C}' host`, ['callboard']],
+    ['ssh -o の key の大小', `ssh -o 'remotecommand=${C}' host`, ['callboard']],
+    // gh codespace ssh。
+    ['gh cs ssh --', 'gh cs ssh -c mycs -- \'container run --rm -v=castlist-data-v1:/data img sh\'', ['castlist']],
+    ['gh cs ssh（-- 無し）', `gh cs ssh -c mycs '${C}'`, ['callboard']],
+    ['gh codespace ssh -- -t', `gh codespace ssh -c mycs -- -t '${C}'`, ['callboard']],
+    // 4 重までは開いて読む。
+    ['4 重', 'sh -c "sh -c \'sh -c \\"sh -c container\\\\ stop\\\\ callboard\\"\'"', ['callboard']],
+    ['roster infra run の中', 'roster infra run pagetray -- container stop pagetray.box', ['pagetray']],
+    // 名を宣言しない環境の、* で終わる項目（setup の「前方一致の起こす項」と同じ当て方）。
+    ['名を宣言しない環境の前方一致', 'container start authzdesk-pg.box', ['authzdesk']],
+    // 開く処理の分かれ道ごとの行（PR #568 の review-3 の指摘 1〜5・7）。置き換えで渡した値は分からないので、頭に書いた時と同じく、旗の項目の環境にみな当たる。
+    ['timeout の後の bash --login -c', `timeout 60 bash --login -c '${C}'`, ['callboard']],
+    ['sudo -u の後の bash --norc -c', `sudo -u root bash --norc -c '${C}'`, ['callboard']],
+    ['fish --command', `fish --command '${C}'`, ['callboard']],
+    ['fish --command=', `fish --command='${C}'`, ['callboard']],
+    ['ssh 宛先の後の -o RemoteCommand=', `ssh host -o RemoteCommand='${C}'`, ['callboard']],
+    ['ssh 宛先の後の -oProxyCommand=', `ssh host -oProxyCommand='${C}'`, ['callboard']],
+    ['ssh の中の -v $(…)', 'ssh host "container run -v $(printf castlist-data-v1):/data img"', ['castlist', 'pagetray']],
+    ['ssh の中の --name $(…)', 'ssh host "container run --name $(printf castlist.box) img"', ['callboard', 'castlist', 'pagetray']],
+    ['gh cs ssh の中の -v $(…)', 'gh cs ssh -c mycs -- "container run -v $(printf castlist-data-v1):/data img"', ['castlist', 'pagetray']],
+    ['gh cs ssh の中の --name $(…)', 'gh cs ssh -c mycs "container run --name $(printf castlist.box) img"', ['callboard', 'castlist', 'pagetray']],
+    ['bash -c $\'…\'', `bash -c $'${C}'`, ['callboard']],
+    ['timeout の後の bash -c $\'…\'', `timeout 5 bash -c $'${C}'`, ['callboard']],
+    ['ssh に渡す $\'…\'', `ssh host $'${C}'`, ['callboard']],
+    ['eval $\'…\'', `eval $'${C}'`, ['callboard']],
+    ['$\'…\' の中の \\\' と改行', `bash -c $'echo \\'a\\'\\n${C}'`, ['callboard']],
+    ['$"…"', `bash -c $"${C}"`, ['callboard']],
+    // review-4 の指摘 1・2。
+    ['timeout の後の bash --rcfile x -c', `timeout 60 bash --rcfile /dev/null -c '${C}'`, ['callboard']],
+    ['timeout の後の bash --init-file x -c', `timeout 60 bash --init-file /dev/null -c '${C}'`, ['callboard']],
+    ['$\'…\' の \\x 印', 'bash -c $\'container stop \\x63allboard\'', ['callboard']],
+    ['$\'…\' の 8 進の印', 'bash -c $\'container stop \\143allboard\'', ['callboard']],
+    ['$\'…\' の \\u 印', 'bash -c $\'container stop \\u0063allboard\'', ['callboard']],
+  ])('止まる: %s', (_, command, expected) => {
+    expect(hit(command)).toEqual(expected);
+  });
+
+  test('5 重より深く包んだ命令は、どの環境にも触るとみなし、訳に案内が付く', () => {
+    const deep = 'sh -c "sh -c \'sh -c \\"sh -c \\\\\\"sh -c container\\\\ stop\\\\ callboard\\\\\\"\\"\'"';
+    expect(hit(deep)).toEqual(Object.keys(envs));
+    const verdict = judge({ command: deep, role: 'software-engineer', config: { infra: envs, trackers: { jira: [], github: [] } }, approvals: {}, now });
+    expect(verdict.allow).toBe(false);
+    if (!verdict.allow) expect(verdict.reason).toContain('重より深く包んだ命令は');
+  });
+
+  test.each<[string, string]>([
+    ['4 重の echo', 'sh -c "sh -c \'sh -c \\"sh -c echo\\\\ hi\\"\'"'],
+    ['引用しない heredoc の \\$( は字', `cat > /tmp/x <<EOF\n\\$(${C})\nEOF`],
+    ['ssh の宛先だけ', 'ssh host'],
+    ['ssh -o の命令でない設定', 'ssh -o BatchMode=yes host uptime'],
+    ['grep -v の値（container の命令でない）', 'container volume ls | grep -v castlist-data'],
+    ['包みの script の旗', './up.sh --name castlist.box'],
+    ['git grep の型', `git grep -n "${C}" -- docs`],
+    ['PR の本文の heredoc', `gh pr create --title x --body "$(cat <<'EOF'\n${C} を止める\nEOF\n)"`],
+    ['python の here-document', `python3 - <<'EOF'\nimport subprocess\nprint('${C}')\nEOF`],
+    ['sed の字', `sed -n '/${C}/p' x`],
+    ['ssh 宛先の後の -- の後ろの旗の形は命令の字', 'ssh host -- -o BatchMode=yes uptime'],
+    ['$\'…\' の字の引数', `grep -n $'${C}' x`],
+  ])('通る: %s', (_, command) => {
+    expect(hit(command)).toEqual([]);
   });
 });
 

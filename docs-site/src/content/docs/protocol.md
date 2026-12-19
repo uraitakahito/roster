@@ -560,7 +560,7 @@ guard は、メンバーが打つ命令を、実行の前に字で見て、通�
 1. 出た文（`roster guard: …`）を読む。何に当たったかと、代わりの手が書いてある。
 2. 道具の替えなら、文が挙げる代わりの手を打つ（`roster` の命令・`roster push`・`roster pr merge`・`roster chrome` の 1 行・`kill <pid>`）。
 3. 手続きか権限で止まったら、頼む。共有の環境は `roster ask devops`、ページと file を消すことと、レビューの判定を受けない時は `roster ask tpm`、Product Manager だけの手は、打ってほしい 1 行を確認のページに書いて `roster ask pm`。
-4. 命令でない字（文書の本文・here-document の中身など）が当たっただけなら、字を file に移して打ち直す（下の「[字の見方](#字の見方)」の避け方）。
+4. 命令でない字（`sh -c`・`eval` に渡した文・引用しない here-document の `$(…)` の中・守る file の名など）が当たっただけなら、字を file に移して打ち直す（下の「[字の見方](#字の見方)」の避け方）。
 5. どの命令も止まる時（castlist に送れない・guard が命令を見られない）は、出た文を返答に書いて手を止める。castlist が混んでいる（503）だけなら、少し待って打ち直す。
 
 別の書き方（字を割る・包む・変数に入れる・script にする）で通そうとしない（決まりの「共有の環境」）。止めたのが誤りだと思えば、止まった命令と訳を `roster ask tpm` で送る。
@@ -571,20 +571,20 @@ guard は命令を動かさず、字で見る。主な見方は 3 つで、守�
 
 <figure data-archify="guard-text"></figure>
 
-図: 道具の直打ちは、命令を単純な命令に分け、頭の語だけを当てる（引用の中の名は通る）。素の `git push`・`roster setup` などは、単純な命令の語の並びのどこにあっても当てる。共有の環境は、命令の字全体に環境の名が含まれるかを探し、含まれれば、字を命令として動かさない道具だけの命令なら通し、表に無い道具があれば止める。
+図: 道具の直打ちは、命令を単純な命令に分け、頭の語だけを当てる（引用の中の名は通る）。素の `git push`・`roster setup` などは、単純な命令の語の並びのどこにあっても当てる。共有の環境は、`sh -c`・`eval`・`ssh` に渡す字を命令として開いてから（4 重まで）、命令の位置の語に環境の `match` が当たれば止め、here-document の本文・引数・commit の文は見ずに通す。
 
 - **頭の語**（道具の直打ち・ページと file を消す命令・`roster audit start`・`pkill` など）: 命令を `;`・`&&`・`|`・改行などで単純な命令に分け、その頭（実際に打つ道具の命令）だけを見る（`cli/src/shell.ts` の `splitCommands`）。頭の代入（`FOO=1`）・前に付く語（`sudo`・`env`・`if` など）・path は外して見て、`$(…)`・`` `…` ``・`sh -c '…'` の中の命令も見る。引用の中の字・here-document の中身・注釈は命令でないので、commit の文や `grep` の型に道具の名が入っても止めない。
 - **語の並びのどこでも**（素の `git push`・merge の直打ち・`roster setup`・役割と Key の替え）: 頭だけでなく、単純な命令の語の並びの中を見るので、`cd x && git push`・`env -u X roster setup`・`timeout 60 git push` も止まる。字を出す・読むだけの道具（`echo`・`grep` など）の引数と、引用の中（`git commit -m "git push"`）は見ない。
-- **字の含み**（共有の環境）: 命令を単純な命令に分けて `match` の語で当て、語で当たらなくても命令の字全体に `match` の字が含まれれば止める（疑わしければ止める）。字の含みだけの当たりを通すのは、どの単純な命令も、引数も入力も命令として動かさない道具の表（`cat`・`echo`・`grep`・`tail`・`roster`・git の読む命令など。字を動かす旗は外す）か、命令を起こす呼び出しの字の無い `python`・`node` の時だけ（2026-11-28 t-y67q）。だから here-document で file を書く命令・pipe の先の `tail`・python で文を書き替える命令・`roster file put … --name <環境の名>-x.png | tail` では止まらない。`sh`・`bash`・`sed`・`awk`・`xargs` など表に無い道具が 1 つでもあれば、今までどおり止まる（[設定](/configuration/) の `infra`）。名を書かずに的を選ぶ命令（`--all`・`-a`・`$(…)`・xargs・変数・glob）は、その動詞を持つ環境にみな当たる（castlist にも当たるので、Product Manager だけ）。自分の container は、`container ls` で名を見て、名を書いて打つ。container の命令の旗は、書き方をそろえてから当てる（`--name=x`・`--volume=x`・`-v=x`・`-vx`・`--mount …,source=x` は、`--name x`・`-v x` の項目に当たる）。`--name`・`-v` の値を変数・`$(…)` で渡すと、名か volume を宣言した環境にみな当たる（同じ行の代入と環境変数は読まない）。名と volume も字で書いて打つ。
+- **命令の位置の語**（共有の環境）: 命令を単純な命令に分けて `match` の語で当てる（[設定](/configuration/) の `infra`）。`$(…)`・backtick の中、`eval` と `sh -c`・`bash -c` などに渡す字、`ssh`・`gh codespace ssh` に渡す字（`-o RemoteCommand=…` なども）、引用しない here-document の本文の `$(…)` の中も、命令として開いて同じく当てる（4 重まで。それより深い包みは、どの環境にも当たるとみなす）。here-document の本文・命令の引数・commit の文・探す字の中は見ない（2026-12-20 t-wdgr。監査 4 の R22 (a)。前は、命令の字全体に `match` の字が含まれれば止めていた）。だから PR の本文・`git commit -F` の文・`grep` の型・python の here-document に環境の名を書いても止まらない。そのかわり、here-document や pipe で shell に流す形・file に書いて動かす形・python などに包む形は通る（うっかりでなく、わざと包む手は止めきれない）。名を書かずに的を選ぶ命令（`--all`・`-a`・`$(…)`・xargs・変数・glob）は、その動詞を持つ環境にみな当たる（castlist にも当たるので、Product Manager だけ）。自分の container は、`container ls` で名を見て、名を書いて打つ。container の命令の旗は、書き方をそろえてから当てる（`--name=x`・`--volume=x`・`-v=x`・`-vx`・`--mount …,source=x` は、`--name x`・`-v x` の項目に当たる。container の語の無い包みの script の旗には当てない）。`--name`・`-v` の値を変数・`$(…)` で渡すと、名か volume を宣言した環境にみな当たる（同じ行の代入と環境変数は読まない）。名と volume も字で書いて打つ。
 
-字全体を見る守りは、ほかにもある。設定の `mcp` 欄で守る file（利用者の秘密など）は、その名が命令の字のどこかに含まれれば止める（引用の中・here-document の中身も）。`gh api graphql` は、命令の字に merge の mutation の名（`mergePullRequest` など）があれば止める。`ROSTER_RAW=1` も、命令の字のどこに書いても効く。
+命令の字全体を見る守りもある（3 つの見方の外）。設定の `mcp` 欄で守る file（利用者の秘密など）は、その名が命令の字のどこかに含まれれば止める（引用の中・here-document の中身も）。`gh api graphql` は、命令の字に merge の mutation の名（`mergePullRequest` など）があれば止める。`ROSTER_RAW=1` も、命令の字のどこに書いても効く。
 
-**命令でない字で止まった時の避け方**（共有の環境の名が、文書の本文などに入った時）:
+**命令でない字で止まった時の避け方**（共有の環境の名が、命令として読まれる所に入った時）:
 
-- 文書の本文は、Edit・Write の道具で書く。`sed`・`awk` で書き替えると、字を動かす道具とみなして止まる。
-- here-document の本文に `$(…)` や `` `…` `` を入れるなら、印を引用する（`<<'EOF'`）。引用しない印では、中の置き換えが動くので、命令の字とみなして止まる。
-- 1 行に `sh`・`bash`・`sed`・`awk`・`xargs` を混ぜない（`bash -c "echo …"` も止まる）。
-- commit の文（`git commit -m`）と PR の本文（`gh pr create --body`）は、そのままで止まらない（どちらも字を動かさない道具の表にある。同じ 1 行に file への書き出しや `python`・`node` があると、表から外れる）。
+- 文書の本文は、Edit・Write の道具で書く（`sed`・`awk` の型は見ないが、`sh -c` や `eval` に渡す字は命令として読む）。
+- here-document の本文に `$(…)` や `` `…` `` を入れるなら、印を引用する（`<<'EOF'`）か、`\$(` と書く。引用しない印では、中の置き換えが動くので、命令として読む。
+- `sh -c`・`bash -c`・`eval`・`ssh` に渡す字に環境の名を書かない（`bash -c "echo …"` の中も命令として開く）。
+- commit の文（`git commit -m`）と PR の本文（`gh pr create --body`）は、置き換えの外なら止まらない。
 
 guard は字で見るので、防げるのは「うっかり」まで。script に包んだ命令や別名、shell の redirect での書き込みはすり抜ける。ほかの人と共有の環境を確実に守るには、メンバーに渡す権限を読むだけにする。
 

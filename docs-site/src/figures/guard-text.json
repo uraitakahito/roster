@@ -16,7 +16,7 @@
     },
     {
       "id": "text",
-      "label": "字の含み"
+      "label": "命令の位置の語"
     }
   ],
   "nodes": [
@@ -65,16 +65,16 @@
       "lane": "text",
       "col": 0,
       "type": "external",
-      "label": "字全体を探す",
-      "sublabel": "環境の名"
+      "label": "命令を開く",
+      "sublabel": "sh -c・eval・ssh"
     },
     {
       "id": "text_tool",
       "lane": "text",
       "col": 1,
       "type": "external",
-      "label": "道具を見る",
-      "sublabel": "字を動かすか"
+      "label": "語を当てる",
+      "sublabel": "環境の match"
     },
     {
       "id": "text_pass",
@@ -82,7 +82,7 @@
       "col": 2,
       "type": "database",
       "label": "通す",
-      "sublabel": "cat・grep など"
+      "sublabel": "本文・引数・文"
     },
     {
       "id": "text_stop",
@@ -90,7 +90,7 @@
       "col": 3,
       "type": "security",
       "label": "止める",
-      "sublabel": "sh・sed・awk"
+      "sublabel": "container stop db"
     }
   ],
   "edges": [
@@ -114,19 +114,19 @@
       "id": "e4",
       "from": "text_all",
       "to": "text_tool",
-      "label": "名が含まれる"
+      "label": "4 重まで"
     },
     {
       "id": "e5",
       "from": "text_tool",
       "to": "text_pass",
-      "label": "動かさない道具だけ"
+      "label": "命令の語でない"
     },
     {
       "id": "e6",
       "from": "text_tool",
       "to": "text_stop",
-      "label": "表に無い道具"
+      "label": "命令の語が当たる"
     }
   ]
 }

@@ -58,6 +58,9 @@ function skipHeredocBodies(s: string, i: number, docs: Heredoc[], strict = false
   return at;
 }
 
+/** $'…' の中の、backslash と字 1 つの印が表す字（\\・\'・\"・\? は字そのもの。ほかの印は書いたまま残す）。 */
+const ANSI_ESCAPES: Record<string, string> = { a: '\u0007', b: '\b', e: '\u001b', E: '\u001b', f: '\f', n: '\n', r: '\r', t: '\t', v: '\v' };
+
 /** 字の命令を読む途中の位置と、出てきた単純な命令（語の並び）。 */
 class Lexer {
   private i = 0;
@@ -78,10 +81,13 @@ class Lexer {
   private readonly src: string;
   /** 命令の置き換えの中を、頭を整えずに書いたままで入れるか（rawCommands・scanCommand）。 */
   private readonly raw: boolean;
+  /** 引用しない here-document の本文の置き換え（`$(…)`・backtick）も、命令として読むか（guard の環境の当て方だけ。t-wdgr の review-1 の指摘 1）。 */
+  private readonly bodies: boolean;
 
-  constructor(src: string, raw = false) {
+  constructor(src: string, raw = false, bodies = false) {
     this.src = src;
     this.raw = raw;
+    this.bodies = bodies;
   }
 
   run(): string[][] {
@@ -99,6 +105,12 @@ class Lexer {
         this.i = end === -1 ? s.length : end + 1;
       }
       else if (c === '"') this.doubleQuoted();
+      else if (c === '$' && s[this.i + 1] === '\'') this.ansiQuoted();
+      else if (c === '$' && s[this.i + 1] === '"') {
+        // $"…"（翻訳の引用）は "…" と同じに読む。
+        this.i += 1;
+        this.doubleQuoted();
+      }
       else if (c === '$' && s[this.i + 1] === '(') this.add(this.substitution(this.i + 2));
       else if (c === '`') this.add(this.backtick());
       else if (c === '#' && this.word === undefined) {
@@ -169,6 +181,39 @@ class Lexer {
     this.add(text);
   }
 
+  /** $'…'（ANSI-C の引用）の中。backslash の印を解いて字にする（中の置き換えは動かない。t-wdgr の review-3 の指摘 5）。 */
+  private ansiQuoted(): void {
+    const s = this.src;
+    this.i += 2;
+    let text = '';
+    while (this.i < s.length && s[this.i] !== '\'') {
+      if (s[this.i] === '\\') {
+        const e = s[this.i + 1] ?? '';
+        // 数で書いた印（\x の 16 進・8 進・\u・\U）と、\c の制御の字（review-4 の指摘 2）。
+        const code = /^(?:x([0-9A-Fa-f]{1,2})|([0-7]{1,3})|u([0-9A-Fa-f]{1,4})|U([0-9A-Fa-f]{1,8}))/.exec(s.slice(this.i + 1));
+        const point = code === null ? undefined : Number.parseInt(code[1] ?? code[3] ?? code[4] ?? code[2] ?? '', code[2] === undefined ? 16 : 8);
+        if (code !== null && point !== undefined && point <= 0x10FFFF) {
+          text += String.fromCodePoint(point);
+          this.i += 1 + code[0].length;
+          continue;
+        }
+        if (e === 'c' && this.i + 2 < s.length) {
+          text += String.fromCharCode(s.charCodeAt(this.i + 2) & 0x1F);
+          this.i += 3;
+          continue;
+        }
+        text += ANSI_ESCAPES[e] ?? (e === '\\' || e === '\'' || e === '"' || e === '?' ? e : `\\${e}`);
+        this.i += 2;
+      }
+      else {
+        text += s[this.i];
+        this.i += 1;
+      }
+    }
+    this.i += 1;
+    this.add(text);
+  }
+
   /** $( の後ろ（start）から、対の ) までを命令として読む。返すのは語に足す字（中身は語にしない。跡の印 SUBSTITUTED）。 */
   private substitution(start: number): string {
     const s = this.src;
@@ -180,8 +225,9 @@ class Lexer {
     for (; j < s.length && depth > 0; j += 1) {
       const c = s[j];
       if (quote !== undefined) {
-        if (c === '\\' && quote === '"') j += 1;
-        else if (c === quote) quote = undefined;
+        // $'…' の中では \' が終わりでない（quote は $'）。
+        if (c === '\\' && quote !== '\'') j += 1;
+        else if (c === quote.at(-1)) quote = undefined;
       }
       else if (c === '\n' && docs.length > 0) {
         const after = skipHeredocBodies(s, j + 1, docs, true);
@@ -194,7 +240,7 @@ class Lexer {
         if (mark.doc !== undefined) docs.push(mark.doc);
         j = mark.next - 1;
       }
-      else if (c === '\'' || c === '"') quote = c;
+      else if (c === '\'' || c === '"') quote = c === '\'' && s[j - 1] === '$' ? '$\'' : c;
       else if (c === '\\') j += 1;
       else if (c === '(') depth += 1;
       else if (c === ')') depth -= 1;
@@ -215,9 +261,9 @@ class Lexer {
 
   /** 命令の置き換えの中の命令を足す（raw なら書いたまま、ほかは頭を整えた形）。中の書き出しも数える。 */
   private inner(src: string): void {
-    const lexer = new Lexer(src, this.raw);
+    const lexer = new Lexer(src, this.raw, this.bodies);
     const commands = lexer.run();
-    this.commands.push(...(this.raw ? commands : commands.flatMap(head)));
+    this.commands.push(...(this.raw ? commands : commands.flatMap(words => head(words, this.bodies))));
     this.writes.push(...lexer.writes);
     if (lexer.heredocRuns) this.heredocRuns = true;
   }
@@ -247,13 +293,37 @@ class Lexer {
     this.redirect = true;
   }
 
-  /** 改行の後、here-document の中身（命令ではない字）を、終わりの印の行まで読み飛ばす。引用しない本文に置き換えがあれば覚える。 */
+  /**
+   * 改行の後、here-document の中身（命令ではない字）を、終わりの印の行まで読み飛ばす。引用しない本文に置き換えがあれば覚える。
+   * bodies なら、引用しない本文の置き換えの中の命令も読む（本文のほかの字は命令にしない）。
+   */
   private skipHeredocs(): void {
     const from = this.i;
     this.i = skipHeredocBodies(this.src, this.i, this.heredocs);
     const body = this.src.slice(from, this.i);
     if (this.heredocs.some(doc => !doc.quoted) && (body.includes('$(') || body.includes('`'))) this.heredocRuns = true;
+    if (this.bodies) {
+      let at = from;
+      for (const doc of this.heredocs) {
+        const end = skipHeredocBodies(this.src, at, [doc]);
+        if (!doc.quoted) this.bodySubstitutions(this.src.slice(at, end));
+        at = end;
+      }
+    }
     this.heredocs = [];
+  }
+
+  /** here-document の本文の、置き換え（`$(…)`・backtick）の中の命令だけを足す。backslash の次の字は置き換えの始まりと読まない（shell と同じ）。 */
+  private bodySubstitutions(body: string): void {
+    const lexer = new Lexer(body, this.raw, true);
+    while (lexer.i < body.length) {
+      if (body[lexer.i] === '\\') lexer.i += 2;
+      else if (body[lexer.i] === '$' && body[lexer.i + 1] === '(') lexer.substitution(lexer.i + 2);
+      else if (body[lexer.i] === '`') lexer.backtick();
+      else lexer.i += 1;
+    }
+    this.commands.push(...lexer.commands);
+    this.writes.push(...lexer.writes);
   }
 }
 
@@ -271,9 +341,10 @@ export function splitCommands(src: string): string[][] {
  * splitCommands と同じ分け方で、命令の置き換えの跡の印（SUBSTITUTED）を語に残した形。値の分からない語を見分けたい所（guard の、名と volume の旗の値と、
  * 名を書かずに的を選ぶ命令の的）だけが使う。ほかの所は、印の無い splitCommands を使う（語を字のまま比べる守りが、印の付いた語を別の語と読まないため。
  * t-ta2b の review-3 の指摘 1）。頭を整える所（前置きの語・命令の名・sh -c）は、印を除いた字で読む。
+ * bodies なら、引用しない here-document の本文の置き換え（`$(…)`・backtick）の中の命令も入れる（shell が動かす。guard の環境の当て方だけ。t-wdgr）。
  */
-export function splitCommandsMarked(src: string): string[][] {
-  return new Lexer(src).run().flatMap(head);
+export function splitCommandsMarked(src: string, bodies = false): string[][] {
+  return new Lexer(src, false, bodies).run().flatMap(words => head(words, bodies));
 }
 
 /** scanCommand の答え。 */
@@ -290,10 +361,11 @@ export interface Scanned {
 
 /**
  * 字の命令を、単純な命令に分けるが、頭を整えない（頭の代入・前置きの語・命令の名の path を、書いたまま残す）。$(…)・`…` の中も書いたままで入る。
- * file への書き出しの先と、引用しない here-document の本文の置き換えも返す。命令の名を書いたままの字で見たい時に使う（guard の、字の含みだけの当たりを通してよいか。t-y67q）。
+ * file への書き出しの先と、引用しない here-document の本文の置き換えも返す。命令の名を書いたままの字で見たい時に使う（guard の、名が変数か置き換えの命令と、読むだけのメンバーの守りの書き出し）。
+ * bodies は splitCommandsMarked と同じ（本文の置き換えの中の命令も、commands と marked に入れる）。
  */
-export function scanCommand(src: string): Scanned {
-  const lexer = new Lexer(src, true);
+export function scanCommand(src: string, bodies = false): Scanned {
+  const lexer = new Lexer(src, true, bodies);
   const marked = lexer.run();
   return { commands: marked.map(unmarkAll), writes: lexer.writes.map(w => w.replaceAll(SUBSTITUTED, '')), heredocRuns: lexer.heredocRuns, marked };
 }
@@ -307,7 +379,7 @@ export function rawCommands(src: string): string[][] {
 const unmarkAll = (words: string[]): string[] => words.map(word => word.replaceAll(SUBSTITUTED, ''));
 
 /** 単純な命令 1 つの頭を整える。sh -c と eval は、中の字を命令として読む。決めるのは印を除いた字で、返す語には印を残す。 */
-function head(words: string[]): string[][] {
+function head(words: string[], bodies: boolean): string[][] {
   const plain = unmarkAll(words);
   let k = 0;
   for (;;) {
@@ -325,11 +397,11 @@ function head(words: string[]): string[][] {
   // 命令の名が置き換えだけの語（`$(…) args`）は、名を読めないので命令に数えない（前からの形）。
   if (name === undefined || name === '') return [];
   // sh -c と eval の中の字は、印の残った語から読む（中の語の途中の置き換えにも印を残す。決めるのは印を除いた字。review-4 の指摘 2）。
-  if (name === 'eval') return splitCommandsMarked(words.slice(k + 1).join(' '));
+  if (name === 'eval') return splitCommandsMarked(words.slice(k + 1).join(' '), bodies);
   if (SHELLS.has(name)) {
     const c = rest.findIndex(w => /^-[a-z]*c[a-z]*$/.test(w));
     const script = c === -1 ? undefined : words[k + c + 1];
-    if (script !== undefined) return splitCommandsMarked(script);
+    if (script !== undefined) return splitCommandsMarked(script, bodies);
   }
   return [[name, ...words.slice(k + 1)]];
 }
