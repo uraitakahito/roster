@@ -1,6 +1,6 @@
 ---
 title: 運用
-description: この repo を別の folder へ移す手順、Node の version の上げ方、依存が増えた PR を merge した後の手、セッションの台帳（castlist）が止まった時、ページの置き場（artifact-shelf）とメッセージの記録（pagetray）の起こし方と保ち方、画面のサーバー（callboard）の起こし方、使用量を見る画面（heptascope）の起こし方、メッセージキュー（NATS）の起こし方と止まった時、手元の builder（buildkit）の守り、レビュー（Staff Engineer メンバー）と監査（Auditor）の運び、課題の時間の分け（roster time）、CI と GitHub の見張り（roster watch）、push の前の確かめ（roster push）、メンバーが落ちた後の調べ方
+description: この repo を別の folder へ移す手順、Node の version の上げ方、依存が増えた PR を merge した後の手、セッションの台帳（castlist）が止まった時、ページの置き場（artifact-shelf）とメッセージの記録（pagetray）の起こし方と保ち方、画面のサーバー（callboard）の起こし方、使用量を見る画面（heptascope）の起こし方、メッセージキュー（NATS）の起こし方と止まった時、手元の builder（buildkit）の守り、レビュー（Staff Engineer メンバー）と監査（Auditor）の運び、課題の時間の分け（roster time）、image の digest を registry で読む（roster image digest）、CI と GitHub の見張り（roster watch）、push の前の確かめ（roster push）、メンバーが落ちた後の調べ方
 ---
 
 ## 課題の時間の分け（roster time）
@@ -18,6 +18,23 @@ roster time AI-36 --gap 30   # 長い空きとみなす長さ（分。既定は 
 - **長い空き**: どのメンバーの記録（状態の移り・送ったメッセージ・送る前の検査や guard が止めた回）も、決めた長さより長く動かなかった間。空きごとに、その間のメンバーの状態を出す（片付けを終えたメンバーは出さない）。**空きは「roster の命令を打たなかった間」**なので、メンバーが roster を打たずに長く手を動かした間（大きい実装・長い試験）も空きに入る。状態が「作業中」のまま空いた間（host の止まり・利用の上限など）は、状態だけでは見えないので、「うち、長い空きに重なる分」で見る。Product Manager の答えを待った間も、空きとして出る（状態が PM 待ち・TPM 待ち）。
 - 測れない物: subagent の動き・CI の待ち・Claude Code の session の記録の時刻は読まない（roster の記録だけを読む）。メンバーを閉じた時刻も、状態の記録に無い。状態は、メンバーが `roster wait` などで替えた字なので、答えが来た後に `roster wait work` を打ち忘れると、動いていた間も待ちに数えられる。session の記録も見た集計より、空きと待ちを多めに見積もる。
 - 状態の移りを書くのは、`roster hello`（メンバーの名乗り）・`roster wait`・送る命令（【done】の後の待ちなど）・メッセージキューの止まり。メンバーの名乗りとメッセージキューの止まりは、この命令を入れた版から書くので、それより前の課題は、最初の `roster wait` から数え始まる（メンバーを交代した後のメンバーも、同じく最初の `roster wait work` から）。
+
+## image の digest を registry で読む（roster image digest）
+
+公開の image の digest・tag の在る無し・大きさを、registry（ghcr.io・ECR Public・Docker Hub）から読む。版上げの PR とそのレビューで、release の本文の digest が registry の今の値と同じかを照らす時に使う。読むだけの命令で、どのメンバーも打てる（監査 4 の R27 (b)）。
+
+```sh
+roster image digest ghcr.io/uraitakahito/castlist:v6.0.0                # digest・platform・大きさ（index なら platform ごとの digest）
+roster image digest nats:2.15.3@sha256:<digest>                          # tag が今その digest を指しているか
+```
+
+- 起こす 1 行の `<image>:<tag>@sha256:…` は、そのまま渡せる。版の file（`.castlist-version` など）の `v<版>@sha256:…` から作る時は、頭に `<image>:` を付ける（nats は tag に `v` が付かないので、`v` を外して `nats:2.15.3@sha256:…` にする。起こす 1 行と同じ形）。
+
+- 終了コード: 0 読めた（digest を付けたなら一致）・10 付けた digest と違う（tag と digest を両方付けて、その digest が repo に無い時も）・30 tag（digest だけなら digest）が registry に無い・1 読めない（docker が無い・つながらない・私有の image で断られた・index の tag に子（platform）の digest を付けた・env に `DOCKER_AUTH_CONFIG` が立っている）。tag も digest も無い参照は断る（latest を黙って読まない）。
+- 中で `docker manifest inspect` を打つ（docker の CLI が要る。daemon は要らない）。docker には毎回作る設定の folder（`--config`）を渡し、その `config.json` には、どこにも無い名の host（`roster.invalid`）を 1 つだけ `auths` に書く。鍵の書き込みがみな空の設定だと、docker は OS の既定の鍵の置き場（macOS なら `docker-credential-osxkeychain`）を探して使うため（台帳 #1641）。これで keychain の鍵や login は使わず、docker が取るのは匿名の pull の token だけになる。env の `DOCKER_AUTH_CONFIG` の鍵は `--config` を回りうるので、それが立っていたら docker を打たずに 1 で断る（外してから打つ）。私有の image は読めない。1 回の docker は 60 秒で切る。
+- curl で manifest を聞かないのは、registry が公開の image でも匿名の token を `Authorization` に付けないと答えず、その curl を Product Manager の設定の hook（`curl-loopback-only`。roster の repo の外）が止めるため。
+- index（multi-arch）の digest そのものは `docker manifest inspect` が出さない。`@sha256:…` を付けると、tag と digest でそれぞれ読んだ index の子（digest・mediaType・大きさ・platform）の並びが同じかで照らす。照らせるのは「子がみな同じ」までで、index の上の annotations は見ない（digest で読んだ側は、docker が registry の値と照らす）。
+- 上流が tag を打ち直すと、版の file の digest と tag の今の値が違って 10 になる（2026-12-20 の `nats:2.15.3` は windows の platform が差し替わっていた）。roster は digest で起こすので、起こす物は変わらない。
 
 ## CI と GitHub の見張り（roster watch）
 

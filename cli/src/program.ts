@@ -36,6 +36,7 @@ import { hello, inboxNow } from './commands/role-side.ts';
 import { memberAdd, memberBrief, memberClose, memberDismiss, memberNotify } from './commands/member.ts';
 import { setup } from './commands/setup.ts';
 import { GAP_MINUTES, time } from './commands/time.ts';
+import { imageDigest } from './commands/image.ts';
 import { assign, close, newKey, roles, type AssignOptions } from './commands/tpm-side.ts';
 import { push, PUSH_EXIT } from './commands/push.ts';
 import { findPushFlaky } from './commands/flaky.ts';
@@ -210,6 +211,13 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
   program.command('time <key>').description('課題にかかった時間を、状態の移りの記録から分けて出す（メンバーごとの作業中・待ちの時間と、どのメンバーの記録も動かなかった長い空き）')
     .option('--gap <分>', `長い空きとみなす長さ（分。既定は ${GAP_MINUTES}）`)
     .action((key: string, options: { gap?: string }) => print(time(createContext(), key, options.gap === undefined ? {} : { gapMinutes: Number(options.gap) })));
+  program.command('image').description('公開の image の digest・tag を registry から読む（curl でなく docker manifest inspect を、鍵を渡さない空の設定で打つ。読むだけ）')
+    .command('digest <ref>').description('<image>:<tag> の digest・platform・大きさを出す。<image>:<tag>@sha256:… なら、tag が今その digest を指しているかを照らす（終了コード: 0 読めた・一致／10 違う／30 registry に無い／1 読めない）')
+    .action((ref: string) => {
+      const r = imageDigest(ref, exec);
+      print(r.lines);
+      process.exitCode = r.code;
+    });
   const watching = program.command('watch').description('PR の CI・merge の後の main の workflow・tag の push で動いた workflow・GitHub の戻りを、model を使わずに見張る（裏で起こして手を止める。終わると起こされ、終了コードで結果が分かる: 0 通った・10 落ちた・20 まだ（長さを過ぎた）・30 付いていない・1 見張れない）');
   const watched = (r: WatchResult): void => {
     print(r.lines);
