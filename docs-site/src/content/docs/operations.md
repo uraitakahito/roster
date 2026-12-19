@@ -28,10 +28,10 @@ roster image digest ghcr.io/uraitakahito/castlist:v6.0.0                # digest
 roster image digest nats:2.15.3@sha256:<digest>                          # tag が今その digest を指しているか
 ```
 
-- 版の file（`.castlist-version` など）の `v<版>@sha256:…` は、頭に `<image>:` を付ければそのまま渡せる（起こす 1 行の `<image>:<tag>@sha256:…` と同じ形）。
+- 起こす 1 行の `<image>:<tag>@sha256:…` は、そのまま渡せる。版の file（`.castlist-version` など）の `v<版>@sha256:…` から作る時は、頭に `<image>:` を付ける（nats は tag に `v` が付かないので、`v` を外して `nats:2.15.3@sha256:…` にする。起こす 1 行と同じ形）。
 
-- 終了コード: 0 読めた（digest を付けたなら一致）・10 付けた digest と違う（その digest が repo に無い時も）・30 tag（か digest）が registry に無い・1 読めない（docker が無い・つながらない・私有の image で断られた・index の tag に子（platform）の digest を付けた）。tag も digest も無い参照は断る（latest を黙って読まない）。
-- 中で `docker manifest inspect` を打つ（docker の CLI が要る。daemon は要らない）。docker には毎回作る設定の folder（`--config`）を渡し、その `config.json` には、どこにも無い名の host（`roster.invalid`）を 1 つだけ `auths` に書く。鍵の書き込みがみな空の設定だと、docker は OS の既定の鍵の置き場（macOS なら `docker-credential-osxkeychain`）を探して使うため（台帳 #1641）。これで keychain の鍵や login は使わず、docker が取るのは匿名の pull の token だけになる。私有の image は読めない。1 回の docker は 60 秒で切る。
+- 終了コード: 0 読めた（digest を付けたなら一致）・10 付けた digest と違う（tag と digest を両方付けて、その digest が repo に無い時も）・30 tag（digest だけなら digest）が registry に無い・1 読めない（docker が無い・つながらない・私有の image で断られた・index の tag に子（platform）の digest を付けた・env に `DOCKER_AUTH_CONFIG` が立っている）。tag も digest も無い参照は断る（latest を黙って読まない）。
+- 中で `docker manifest inspect` を打つ（docker の CLI が要る。daemon は要らない）。docker には毎回作る設定の folder（`--config`）を渡し、その `config.json` には、どこにも無い名の host（`roster.invalid`）を 1 つだけ `auths` に書く。鍵の書き込みがみな空の設定だと、docker は OS の既定の鍵の置き場（macOS なら `docker-credential-osxkeychain`）を探して使うため（台帳 #1641）。これで keychain の鍵や login は使わず、docker が取るのは匿名の pull の token だけになる。env の `DOCKER_AUTH_CONFIG` の鍵は `--config` を回りうるので、それが立っていたら docker を打たずに 1 で断る（外してから打つ）。私有の image は読めない。1 回の docker は 60 秒で切る。
 - curl で manifest を聞かないのは、registry が公開の image でも匿名の token を `Authorization` に付けないと答えず、その curl を Product Manager の設定の hook（`curl-loopback-only`。roster の repo の外）が止めるため。
 - index（multi-arch）の digest そのものは `docker manifest inspect` が出さない。`@sha256:…` を付けると、tag と digest でそれぞれ読んだ index の子（digest・mediaType・大きさ・platform）の並びが同じかで照らす。照らせるのは「子がみな同じ」までで、index の上の annotations は見ない（digest で読んだ側は、docker が registry の値と照らす）。
 - 上流が tag を打ち直すと、版の file の digest と tag の今の値が違って 10 になる（2026-12-20 の `nats:2.15.3` は windows の platform が差し替わっていた）。roster は digest で起こすので、起こす物は変わらない。

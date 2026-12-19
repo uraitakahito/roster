@@ -3,6 +3,7 @@
 // その curl は Product Manager の設定の hook（curl-loopback-only）が止めるので、Product Manager が【decided】で名指した
 // docker manifest inspect で読む。docker には毎回作る設定の folder（--config）を渡し、keychain の鍵や login を使わせない
 // （docker が取るのは匿名の pull の token だけ。私有の image は読めずに断る）。読むだけで、pull も push もしない。
+// docker は roster の env を受け継ぎ、env の DOCKER_AUTH_CONFIG の鍵は --config の設定を回りうるので、それが立っていたら打たずに断る。
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -19,7 +20,7 @@ export const DOCKER_TIMEOUT_MS = 60_000;
  */
 export const ANONYMOUS_CONFIG = '{"auths":{"roster.invalid":{}}}\n';
 
-/** 終了コード: 0 読めた（digest を付けたなら一致）・10 付けた digest と違う・30 tag（か digest）が registry に無い・1 読めない（index の tag に子の digest を付けた時も）。 */
+/** 終了コード: 0 読めた（digest を付けたなら一致）・10 付けた digest と違う（tag と digest を両方付けて、その digest が repo に無い時も）・30 tag（digest だけなら digest）が registry に無い・1 読めない（index の tag に子の digest を付けた時・env に DOCKER_AUTH_CONFIG が立っている時も）。 */
 export const IMAGE_EXIT = { ok: 0, differ: 10, missing: 30, unreadable: 1 } as const;
 
 /** 結果の行と終了コード。 */
@@ -62,7 +63,8 @@ function failureOf(r: ExecResult): Failure {
   const err = r.stderr.trim();
   if (r.timedOut === true) return { kind: 'unreadable', why: `docker が ${DOCKER_TIMEOUT_MS / 1000} 秒で終わりませんでした（registry に届かない？）` };
   if (r.status === 127) return { kind: 'unreadable', why: `docker を起こせません（docker の CLI が要ります。daemon は要りません）: ${err}` };
-  if (/manifest unknown|no such manifest|not found/i.test(err)) return { kind: 'missing', why: err };
+  // docker と registry が「manifest を知らない」と答えた字だけ（proxy の「404 page not found」などは、無いでなく読めない）。
+  if (/manifest unknown|no such manifest|manifest for \S+ not found/i.test(err)) return { kind: 'missing', why: err };
   if (/denied|unauthorized|authentication required/i.test(err)) return { kind: 'unreadable', why: `匿名では読めません（私有の image か、名が違う。鍵を付けては読まない）: ${err}` };
   return { kind: 'unreadable', why: `docker manifest inspect が ${r.status} で終わりました: ${err}` };
 }
@@ -100,8 +102,9 @@ const isAttestation = (p: Platform | undefined): boolean => p?.os === 'unknown' 
  * docker manifest inspect が出さないので、tag と digest でそれぞれ読んだ index の子の並びが同じかで照らす。
  * 照らせるのは「子がみな同じ」までで、index の上の annotations などは見ない（digest で読んだ側は docker が registry の値と照らす）。
  */
-export function imageDigest(text: string, exec: Exec): ImageResult {
+export function imageDigest(text: string, exec: Exec, env: NodeJS.ProcessEnv = process.env): ImageResult {
   const ref = parseImageRef(text);
+  if ((env.DOCKER_AUTH_CONFIG ?? '') !== '') return { code: IMAGE_EXIT.unreadable, lines: ['読めません: env に DOCKER_AUTH_CONFIG が立っています（docker がその鍵を registry に送りうるので、打ちません）', 'その変数を外した shell で打ち直してください'] };
   const byTag = ref.tag === undefined ? undefined : `${ref.repo}:${ref.tag}`;
   const byDigest = ref.digest === undefined ? undefined : `${ref.repo}@${ref.digest}`;
   // 先に読む物: tag があれば tag（照らすのは tag の今の値）、無ければ digest。

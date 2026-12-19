@@ -146,6 +146,22 @@ describe('roster image digest', () => {
     expect(net.lines.at(-1)).toMatch(/manifest inspect が 1 で終わりました/);
   });
 
+  test('registry が manifest を知らないと答えた字でない「not found」（proxy の 404 など）は、無い（30）でなく読めない（1）', () => {
+    const proxy = imageDigest('nats:2', fakeDocker({ 'nats:2': fail('error parsing HTTP 404 response body: 404 page not found') }).exec);
+    expect(proxy.code).toBe(1);
+    const hub = imageDigest('nats:9', fakeDocker({ 'nats:9': fail('manifest for docker.io/library/nats:9 not found: manifest unknown') }).exec);
+    expect(hub.code).toBe(30);
+  });
+
+  test('env に DOCKER_AUTH_CONFIG が立っていたら、docker を打たずに 1。空なら打つ', () => {
+    const { exec, calls } = fakeDocker({ 'nats:2': ok(singlePlain), 'v nats:2': ok(single(D1)) });
+    const r = imageDigest('nats:2', exec, { DOCKER_AUTH_CONFIG: '{"auths":{}}' });
+    expect(r.code).toBe(1);
+    expect(r.lines[0]).toMatch(/DOCKER_AUTH_CONFIG が立っています/);
+    expect(calls).toEqual([]);
+    expect(imageDigest('nats:2', exec, { DOCKER_AUTH_CONFIG: '' }).code).toBe(0);
+  });
+
   test('manifest が JSON でない・verbose から digest を読めない時は 1', () => {
     expect(imageDigest('nats:2', fakeDocker({ 'nats:2': ok('not json') }).exec).code).toBe(1);
     expect(imageDigest('nats:2', fakeDocker({ 'nats:2': ok(singlePlain), 'v nats:2': ok('{"Descriptor":{}}') }).exec).code).toBe(1);

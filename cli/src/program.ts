@@ -216,7 +216,7 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
     .action((ref: string) => {
       const r = imageDigest(ref, exec);
       print(r.lines);
-      process.exit(r.code);
+      process.exitCode = r.code;
     });
   const watching = program.command('watch').description('PR の CI・merge の後の main の workflow・tag の push で動いた workflow・GitHub の戻りを、model を使わずに見張る（裏で起こして手を止める。終わると起こされ、終了コードで結果が分かる: 0 通った・10 落ちた・20 まだ（長さを過ぎた）・30 付いていない・1 見張れない）');
   const watched = (r: WatchResult): void => {
