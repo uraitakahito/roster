@@ -1,0 +1,19 @@
+題: guard が命令の字を見る主な見方
+帯 head: 頭の語
+帯 words: 語の並びのどこでも
+帯 text: 命令の位置の語
+箱 head.cut: 命令を分ける | ; や && や改行 | 今
+箱 head.match: 頭の語を当てる | cmux・gh issue | 今
+箱 head.quote: 引用は見ない | 文の中の名は通る | 良
+箱 words.scan: 語を順に見る | 引用の外の語 | 今
+箱 words.stop: 止める | git push・setup | 悪
+箱 text.all: 命令を開く | sh -c・eval・ssh | 今
+箱 text.tool: 語を当てる | 環境の match | 今
+箱 text.pass: 通す | 本文・引数・文 | 良
+箱 text.stop: 止める | container stop db | 悪
+線 head.cut -> head.match
+線 head.match -> head.quote
+線 words.scan -> words.stop: 当たる
+線 text.all -> text.tool: 4 重まで
+線 text.tool -> text.pass: 命令の語でない
+線 text.tool -> text.stop: 命令の語が当たる

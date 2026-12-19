@@ -1,0 +1,132 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "guard が命令の字を見る主な見方",
+    "output": "x.html"
+  },
+  "lanes": [
+    {
+      "id": "head",
+      "label": "頭の語"
+    },
+    {
+      "id": "words",
+      "label": "語の並びのどこでも"
+    },
+    {
+      "id": "text",
+      "label": "命令の位置の語"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "head_cut",
+      "lane": "head",
+      "col": 0,
+      "type": "external",
+      "label": "命令を分ける",
+      "sublabel": "; や && や改行"
+    },
+    {
+      "id": "head_match",
+      "lane": "head",
+      "col": 1,
+      "type": "external",
+      "label": "頭の語を当てる",
+      "sublabel": "cmux・gh issue"
+    },
+    {
+      "id": "head_quote",
+      "lane": "head",
+      "col": 2,
+      "type": "database",
+      "label": "引用は見ない",
+      "sublabel": "文の中の名は通る"
+    },
+    {
+      "id": "words_scan",
+      "lane": "words",
+      "col": 0,
+      "type": "external",
+      "label": "語を順に見る",
+      "sublabel": "引用の外の語"
+    },
+    {
+      "id": "words_stop",
+      "lane": "words",
+      "col": 1,
+      "type": "security",
+      "label": "止める",
+      "sublabel": "git push・setup"
+    },
+    {
+      "id": "text_all",
+      "lane": "text",
+      "col": 0,
+      "type": "external",
+      "label": "命令を開く",
+      "sublabel": "sh -c・eval・ssh"
+    },
+    {
+      "id": "text_tool",
+      "lane": "text",
+      "col": 1,
+      "type": "external",
+      "label": "語を当てる",
+      "sublabel": "環境の match"
+    },
+    {
+      "id": "text_pass",
+      "lane": "text",
+      "col": 2,
+      "type": "database",
+      "label": "通す",
+      "sublabel": "本文・引数・文"
+    },
+    {
+      "id": "text_stop",
+      "lane": "text",
+      "col": 3,
+      "type": "security",
+      "label": "止める",
+      "sublabel": "container stop db"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "head_cut",
+      "to": "head_match"
+    },
+    {
+      "id": "e2",
+      "from": "head_match",
+      "to": "head_quote"
+    },
+    {
+      "id": "e3",
+      "from": "words_scan",
+      "to": "words_stop",
+      "label": "当たる"
+    },
+    {
+      "id": "e4",
+      "from": "text_all",
+      "to": "text_tool",
+      "label": "4 重まで"
+    },
+    {
+      "id": "e5",
+      "from": "text_tool",
+      "to": "text_pass",
+      "label": "命令の語でない"
+    },
+    {
+      "id": "e6",
+      "from": "text_tool",
+      "to": "text_stop",
+      "label": "命令の語が当たる"
+    }
+  ]
+}

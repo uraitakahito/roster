@@ -1,0 +1,108 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "guard が命令を見て、通すか止めるかを決める流れ",
+    "output": "x.html"
+  },
+  "lanes": [
+    {
+      "id": "member",
+      "label": "メンバー"
+    },
+    {
+      "id": "guard",
+      "label": "guard"
+    },
+    {
+      "id": "out",
+      "label": "結果"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "member_cmd",
+      "lane": "member",
+      "col": 1,
+      "type": "external",
+      "label": "命令を打つ",
+      "sublabel": "Bash・Monitor"
+    },
+    {
+      "id": "guard_hook",
+      "lane": "guard",
+      "col": 1,
+      "type": "external",
+      "label": "hook が呼ぶ",
+      "sublabel": "実行の前に"
+    },
+    {
+      "id": "guard_judge",
+      "lane": "guard",
+      "col": 2,
+      "type": "external",
+      "label": "字で見る",
+      "sublabel": "roster guard"
+    },
+    {
+      "id": "out_pass",
+      "lane": "out",
+      "col": 1,
+      "type": "database",
+      "label": "通す",
+      "sublabel": "何も出さない"
+    },
+    {
+      "id": "out_stop",
+      "lane": "out",
+      "col": 2,
+      "type": "security",
+      "label": "止める",
+      "sublabel": "訳と代わりの手"
+    },
+    {
+      "id": "out_log",
+      "lane": "out",
+      "col": 3,
+      "type": "external",
+      "label": "記録",
+      "sublabel": "guard.jsonl"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "member_cmd",
+      "to": "guard_hook"
+    },
+    {
+      "id": "e2",
+      "from": "guard_hook",
+      "to": "guard_judge"
+    },
+    {
+      "id": "e3",
+      "from": "guard_judge",
+      "to": "out_pass",
+      "label": "当たらない"
+    },
+    {
+      "id": "e4",
+      "from": "guard_judge",
+      "to": "out_stop",
+      "label": "当たる"
+    },
+    {
+      "id": "e5",
+      "from": "out_stop",
+      "to": "out_log"
+    },
+    {
+      "id": "e6",
+      "from": "out_stop",
+      "to": "member_cmd",
+      "label": "訳を読んで打つ",
+      "role": "return"
+    }
+  ]
+}
