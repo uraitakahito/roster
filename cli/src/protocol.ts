@@ -55,6 +55,7 @@ export const COMMANDS = [
   'review allow',
   'pr merge',
   'time',
+  'image digest',
   'watch pr',
   'watch main',
   'watch tag',
