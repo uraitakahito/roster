@@ -17,9 +17,9 @@
 // (10) 役割の有るメンバーの、判定の守りを外す命令: roster review allow（役割の無い session だけが打つ）と、roster を動かす命令（node・sh・npx・pnpm exec で roster の script を動かす形も）での
 //      ROSTER_ROLE・ROSTER_KEY の替え（命令の前の代入・env -u・env -i・export・unset。xargs などの前置きの後ろの env も。t-vqhy）。
 //     役割は hook の process の物で見るので、命令の前の ROSTER_ROLE= では外れない（t-pq5v の段 3。review-2 の指摘 2・review-5 の提案 1）。
-// (1) は、命令を単純な命令に分けて match の語で当て、語で当たらなくても命令の字全体に match の字が含まれれば止める（共有の環境は、疑わしければ止める）。
-//     字の含みだけの当たりを通すのは、どの単純な命令も、引数も入力も命令として動かさない道具の表（cat・grep・tail・roster・git の読む命令など。字を動かす旗は外す）か、
-//     命令を起こす呼び出しの字の無い python・node の時だけ（textStays。t-y67q の案 B）。
+// (1) は、命令を単純な命令に分けて match の語で当てる。sh -c（前置きの後ろも）・eval・ssh・gh codespace ssh・命令の置き換え（引用しない here-document の本文の中の物も）に渡す字は、
+//     命令として開いて同じく語で当てる。--name X のような旗の項目は container の命令にだけ当てる。here-document の本文・引用した引数・commit の文・探す字の中は見ない（t-wdgr。監査 4 の R22 (a)）。
+//     名を書かずに的を選ぶ命令・値を変数で渡す旗・宣言に無い動詞の止めは残る（touchOf）。
 // (2)〜(6)・(8) の shell の命令は、単純な命令に分け、その頭（実際に打つ道具の命令）だけを見る（(7) は語の並びの中の git も、(9)・(10) は gh・roster も見る。pushesBare・mergesDirect）。
 // (6)〜(10) は ROSTER_RAW=1 でも外れない。commit の文・grep の型・here-document に道具の名が入っても止めない。
 // どれも字で見るので、防げるのは「うっかり」まで。script に包んだ命令や、shell の redirect での書き込みはすり抜ける。確実な守りは、メンバーに渡す権限の方で行う。
@@ -592,7 +592,7 @@ export function hitsWords(words: string[], match: string): boolean {
 
 /**
  * 引数の字を命令として動かさないと分かっている単純な命令（語の頭が path・頭の代入・前置きの語の無い形だけ）。
- * 粗い区切りの当たりを外す quietForSegments が使う（字の含みを外す条件は、広い表の passesText。t-y67q）。
+ * 宣言に無い動詞の当たりで、container の命令と読まない notContainerCommand が使う。
  * 字を命令として動かす道は道具の数だけあるので、止める側を並べず、通す側を要る物だけ並べる（t-7j37 の review-5）。
  */
 function inert(words: string[]): boolean {
@@ -610,197 +610,29 @@ function inert(words: string[]): boolean {
  */
 const GH_SENDS = /^gh (?:pr (?:create|comment|edit|review)|issue (?:create|comment|edit)|release (?:create|edit))$/;
 
-/** 引用しない here-document（`<<EOF`。中の `$(…)`・backtick を shell が命令として動かす）と、置き換えが、同じ命令の字にあるか（review-4 の指摘 1）。 */
-const runsInHeredoc = (command: string): boolean => /<<-?\s*[A-Za-z_]/.test(command) && (command.includes('$(') || command.includes('`'));
-
 /**
- * 字を粗く区切りに分けて読む当たり（textSegments）を外してよい単純な命令: inert のほか、字を出すだけの命令（cat・echo・printf）と、
- * 本文を送るだけの gh（GH_SENDS）。PR の本文・commit の文の here-document・`gh pr create --body "$(cat <<'EOF' …)"` に、
- * container の命令の字を書いても止めないため（review-3 の指摘 4）。`cat <<X | sh` のように字を動かす命令が並べば、読む。
+ * 宣言に無い動詞の当たり（verbTargets）で、container の命令と読まない単純な命令: inert のほか、字を出すだけの命令（cat・echo・printf）と、
+ * 本文を送るだけの gh（GH_SENDS）。引数に container の語を持つ検索・commit・本文（`grep -n container docs`）を、container の命令と読まないため（review-2 の指摘 1）。
  */
-function quietForSegments(words: string[]): boolean {
+function notContainerCommand(words: string[]): boolean {
   const [name] = words;
   if (name === 'cat' || name === 'echo' || name === 'printf') return true;
   if (name === 'gh') return GH_SENDS.test(words.slice(0, 3).join(' '));
   return inert(words);
 }
 
-/** 引数も入力も命令として動かさない道具（字を出す・読む・比べる・並べる・場所を移す）。字を動かす旗のある道具は TEXT_FLAGS で外す。 */
+/** 引数も入力も命令として動かさない道具（字を出す・読む・比べる・並べる・場所を移す）。push・merge・setup の守りが、語の並びの中の道具の名を読まない命令に使う。 */
 const TEXT_TOOLS = new Set(['cat', 'echo', 'printf', 'tee', 'head', 'tail', 'wc', 'sort', 'uniq', 'cut', 'tr', 'diff', 'ls', 'cd', 'pwd', 'mkdir', 'test', '[', 'true', 'false', 'date', 'jq', 'basename', 'dirname', 'realpath', 'grep', 'rg']);
-/** 表の道具の、値を命令として動かす長い旗（略も当てる）。 */
-const TEXT_FLAGS: Record<string, string[]> = { sort: ['--compress-program'], rg: ['--pre', '--pre-glob', '--hostname-bin'] };
-/** git の、字を命令として動かさない命令。 */
-const GIT_TEXT = new Set(['commit', 'grep', 'show', 'log', 'diff', 'status', 'rev-parse', 'ls-files', 'blame']);
-/** git の、命令の前に置くと設定の字を命令にする旗（-c は丸ごと、ほかは略も当てる）。 */
-const GIT_CONFIG_FLAGS = ['--config-env', '--exec-path'];
-/** git の、pager や外の道具を動かす旗（命令の後ろ。略も当てる）。grep の -O は束ねた短い旗（-nO…）も当てる。 */
-const GIT_RUN_FLAGS = ['--open-files-in-pager', '--ext-diff', '--textconv'];
-/** gh の、字を命令として動かさない命令（`gh <語> <語>`）。 */
-const GH_TEXT = /^(?:pr (?:create|comment|edit|review|view|ready|checks|diff|list)|issue (?:create|comment|edit|view|list)|release (?:create|edit|view|list)|run (?:view|list))$/;
-/** pnpm の、package.json の script を動かすだけの命令（知らない語は script か exec として動くので並べない）。 */
-const PNPM_TEXT = new Set(['test', 't', 'run']);
-/** pnpm の命令の前に置いてよい旗（閉じて並べる）と、そのうち値を取る旗。 */
-const PNPM_FLAGS = new Set(['-C', '--dir', '--filter', '-F', '-r', '--recursive', '-s', '--silent']);
-const PNPM_VALUE_FLAGS = new Set(['-C', '--dir', '--filter', '-F']);
-/** npx で動かしてよい道具（この repo の道具。zx・tsx などは字を動かす）。 */
-const NPX_TEXT = new Set(['vitest', 'tsc', 'eslint', 'prettier', 'typedoc']);
-/** npx の的の前に置いてよい旗（npm の設定はどれも旗で渡せ、--node-options などが字を動かすので、閉じて並べる。review-3 の指摘 2）。 */
-const NPX_FLAGS = new Set(['--yes', '-y', '--no']);
-/** 環境変数を読んで字を命令として動かしうる道具（EDITOR・GIT_EDITOR・PAGER・NODE_OPTIONS・PYTHONSTARTUP など）。代入だけの命令と並べない（review-3 の指摘 1）。 */
-const ENV_READERS = new Set(['git', 'gh', 'pnpm', 'npx', 'python', 'python3', 'node']);
 /** 命令の頭の、飛ばしてよい shell の語（`for … do x; done` の do・done など）。 */
 const SHELL_WORDS = new Set(['{', '}', 'do', 'done', 'then', 'else', 'fi', '!']);
 /** 頭の代入（FOO=1）。 */
 const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
-/** `${名}` のほかの形の展開（引用の中の字も当てる。止める側に倒れる）。 */
-const EXPANSION_BEYOND_NAME = /\$\{(?![A-Za-z_][A-Za-z0-9_]*\})/;
-
-/**
- * python・node の、命令を起こす呼び出しの字（案 B。t-y67q）。止める側を並べる表なので、並べていない API（言い換え・版で増える API）は通る。言語の版を上げる時に見直す。
- */
-const RUN_CALLS = /subprocess|os\.system|os\.popen|os\.exec|os\.spawn|posix_spawn|\bexecv(?:e|p|pe)?\b|pty\.spawn|child_process|execSync|execFileSync|spawnSync|\bspawn\s*\(|\bexeca\b|\bexec\s*\(|\bsystem\s*\(|\bpopen\b/;
-/** 字を読ませて動く道具の中で、命令の字に RUN_CALLS が無ければ通す言語。 */
-const QUIET_LANGS = new Set(['python', 'python3', 'node']);
-
-/** 略と読まない、ほかの旗の丸ごとの名（git diff の --text は --textconv の略でない）。 */
-const EXACT_FLAGS = new Set(['--text']);
-
-/**
- * 語が、長い旗のどれかか、その略（`--` の後ろ 1 字以上。getopt_long と git は、見分けがつけば 1 字の略も受ける。review-4 の指摘 2）か。`=` の後ろは値。
- * 止める側に倒れる（`--o` も当たる）が、表の道具の読む命令では困らない。
- */
-function abbreviates(word: string, flags: string[]): boolean {
-  const name = word.split('=')[0] ?? '';
-  return name.length >= 3 && name.startsWith('--') && !EXACT_FLAGS.has(name) && flags.some(flag => flag.startsWith(name));
-}
 
 /** 単純な命令（書いたままの語）の、飛ばしてよい shell の語の後ろ。 */
 function withoutShellWords(words: string[]): string[] {
   let k = 0;
   while (k < words.length && SHELL_WORDS.has(words[k] ?? '')) k += 1;
   return words.slice(k);
-}
-
-/** git の命令（書いたままの語）が、字を命令として動かさない形か。 */
-function gitPasses(words: string[]): boolean {
-  // 命令の名を探す前に、設定の旗を語の全体で見る（`git -c … --help` は命令の名が無く、help が設定の命令を動かす。review-4 の指摘 3）。
-  const git = gitCommand(words);
-  if (git === undefined) return false;
-  // 設定の旗は命令の名より前だけ（命令の後ろの -c は git grep -c などの別の旗）。
-  if (words.slice(1, words.length - git.args.length - 1).some(a => a === '-c' || abbreviates(a, GIT_CONFIG_FLAGS))) return false;
-  if (git.args.some(a => abbreviates(a, GIT_RUN_FLAGS) || (git.name === 'grep' && /^-[A-Za-z]*O/.test(a)))) return false;
-  return GIT_TEXT.has(git.name);
-}
-
-/**
- * pnpm・npx の命令（書いたままの語）の、旗でも旗の値でもない初めの語。その前に、並べた旗（allowed）のほかの旗があれば undefined（通さない）。
- * 旗の値（`--dir=x`）は、旗の名で見る。
- */
-function firstOperand(args: string[], allowed: Set<string>, valued: Set<string>): string | undefined {
-  for (let i = 0; i < args.length; i += 1) {
-    const arg = args[i] ?? '';
-    if (!arg.startsWith('-')) return arg;
-    const name = arg.split('=')[0] ?? '';
-    if (!allowed.has(name)) return undefined;
-    if (valued.has(arg)) i += 1;
-  }
-  return undefined;
-}
-
-/** python・node の、script（字か file）の前に置いてよい旗。値を取る旗（-c・-e・-p）の後ろは script の字。node --run・-r・--import・python -m などは止める（review-4 の指摘 7）。 */
-const LANG_FLAGS: Record<string, { plain: Set<string>, code: Set<string> }> = {
-  python: { plain: new Set(['-u', '-B', '-I']), code: new Set(['-c']) },
-  python3: { plain: new Set(['-u', '-B', '-I']), code: new Set(['-c']) },
-  node: { plain: new Set(['--input-type=module', '--input-type=commonjs']), code: new Set(['-e', '--eval', '-p', '--print']) },
-};
-
-/** python・node の旗が、並べた形だけか（script の path か `-` か、字を渡す旗に着くまで）。 */
-function quietLang(name: string, args: string[]): boolean {
-  const flags = LANG_FLAGS[name];
-  if (flags === undefined) return false;
-  for (const arg of args) {
-    if (arg === '-' || !arg.startsWith('-') || flags.code.has(arg)) return true;
-    if (!flags.plain.has(arg)) return false;
-  }
-  return true;
-}
-
-/** uniq の、値を取る旗。 */
-const UNIQ_VALUE_FLAGS = new Set(['-f', '-s']);
-
-/**
- * redirect と tee のほかに、file を書く表の道具の形（`sort -o`・`uniq IN OUT`・git の `--output`）。設定を読む道具を外す条件に数える（review-3 の指摘 3）。
- */
-function writesByFlag(raw: string[]): boolean {
-  const [name, ...args] = withoutShellWords(raw);
-  if (name === 'sort') return args.some(a => /^-[A-Za-z]*o/.test(a) || abbreviates(a, ['--output']));
-  if (name === 'git') return args.some(a => abbreviates(a, ['--output']));
-  if (name !== 'uniq') return false;
-  const operands = args.filter((a, i) => !a.startsWith('-') && !UNIQ_VALUE_FLAGS.has(args[i - 1] ?? ''));
-  return operands.length >= 2;
-}
-
-/**
- * 単純な命令（rawCommands の、書いたままの語）が、字の含みを効かせなくてよい道具か（t-y67q の案 B）。
- * 頭の代入（GIT_PAGER=… など、字を命令として読む変数かもしれない）・前置きの語（sudo・env・xargs など）・path の付いた名は当てない。
- * 代入だけの命令（S=/tmp/x）と `for x in …` は通す（中の命令は別の単純な命令として見る。代入だけの命令を環境を読む道具と並べる形は textStays が外す）。
- * 設定を読む道具（git・gh・pnpm・npx）は、同じ命令に log でない file への書き出しか python・node があれば外す（`.git/config`・package.json を書いて読ませる形）。
- */
-function passesText(raw: string[], command: string, configWrites: boolean): boolean {
-  const words = withoutShellWords(raw);
-  if (words.length === 0 || words[0] === 'for') return true;
-  if (words.every(w => ASSIGNMENT.test(w))) return true;
-  const [name, ...args] = words;
-  if (name === undefined || ASSIGNMENT.test(name) || name.includes('/')) return false;
-  if (TEXT_TOOLS.has(name)) return !args.some(a => abbreviates(a, TEXT_FLAGS[name] ?? []));
-  if (name === 'roster') return !(args[0] === 'infra' && args[1] === 'run');
-  if (QUIET_LANGS.has(name)) return quietLang(name, args) && !RUN_CALLS.test(command);
-  if (configWrites) return false;
-  // gh も設定（~/.config/gh/config.yml の browser・editor・pager）と .git/config を読む（review-4 の指摘 4）。
-  if (name === 'gh') return GH_TEXT.test(args.slice(0, 2).join(' '));
-  if (name === 'git') return gitPasses(words);
-  if (name === 'pnpm') return PNPM_TEXT.has(firstOperand(args, PNPM_FLAGS, PNPM_VALUE_FLAGS) ?? '');
-  if (name === 'npx') return NPX_TEXT.has(firstOperand(args, NPX_FLAGS, new Set()) ?? '');
-  return false;
-}
-
-/**
- * 設定にも code にもならない書き出しの先（log と字の出力）。これだけなら、設定を読む道具を外さない（`pnpm test > all.log`）。
- * 読む側（git・gh・pnpm・npx）の設定の file の名が決まっている（.git/config・package.json・config.yml など）ことに依る。道具を表に足す時に見直す（review-4 の指摘 10）。
- */
-const OUTPUT_FILE = /\.(?:log|txt|out)$/;
-
-/**
- * 字の含みを効かせなくてよい命令か（t-y67q の案 B）: どの単純な命令も passesText に当たり、引用しない here-document に置き換えが無い時。
- * 設定を読む道具（git・gh・pnpm・npx）は、同じ命令に、log でない file への書き出し（redirect・tee）か python・node があれば外す
- * （.git/config・.git/hooks・package.json を書いて読ませる形。python は書く先を読めない。review-2 の指摘 1）。
- */
-function textStays(command: string): boolean {
-  const { commands, writes, heredocRuns, marked } = scanCommand(command);
-  if (heredocRuns) return false;
-  // `$名`・`${名}` のほかの展開（`${名:=字}`・`${名::=字}`・`${(…)名}` など）は、変数を替えうるので、書き方を並べずに類で止める（review-5 の指摘 1）。
-  // 見るのは命令の語だけ（here-document の本文は shell が展開しないか、引用しない本文なら字のまま書く先に入るだけ。python で書き替える code の `${a.b}` で止めない）。
-  if (commands.some(words => words.some(word => EXPANSION_BEYOND_NAME.test(word)))) return false;
-  // 命令の名の位置の置き換え（`$(…)echo`）は、出力が命令の語になる（review-4 の指摘 8）。
-  if (marked.some(words => (withoutShellWords(words).find(w => !ASSIGNMENT.test(w)) ?? '').includes(SUBSTITUTED))) return false;
-  const tees = commands.flatMap((raw) => {
-    const [name, ...args] = withoutShellWords(raw);
-    return name === 'tee' ? args.filter(a => !a.startsWith('-')) : [];
-  });
-  const names = commands.map(words => withoutShellWords(words)[0] ?? '');
-  const lang = names.some(name => QUIET_LANGS.has(name));
-  const configWrites = lang || commands.some(writesByFlag) || [...writes, ...tees].some(target => !OUTPUT_FILE.test(target));
-  // 代入だけの命令（`GIT_EDITOR=…; git commit`）は、書き出し済みの変数なら子の process に渡る。PATH は、どの道具とも並べない（review-3 の指摘 1）。
-  // for の変数と printf -v の名も、同じく変数を替える（review-4 の指摘 5）。
-  const assigned = commands.flatMap((raw) => {
-    const words = withoutShellWords(raw);
-    if (words[0] === 'for') return words.slice(1, 2);
-    if (words[0] === 'printf') return words.flatMap((w, i) => (w === '-v' ? [words[i + 1] ?? ''] : w.startsWith('-v') ? [w.slice(2)] : []));
-    return words.length > 0 && words.every(w => ASSIGNMENT.test(w)) ? words.map(w => w.slice(0, w.indexOf('='))) : [];
-  });
-  // PATH は zsh の path（結び付いた配列）も（review-5 の指摘 2）。
-  if (assigned.some(name => name.toUpperCase() === 'PATH') || (assigned.length > 0 && names.some(name => ENV_READERS.has(name)))) return false;
-  return commands.every(words => passesText(words, command, configWrites));
 }
 
 /** 名を宣言する項目（`--name X`・`--name=X`・`-v X`）。X が環境の container か volume の名。 */
@@ -845,7 +677,8 @@ function argsAfter(words: string[], verb: string): string[] | undefined {
     while (j < words.length && k < rest.length) {
       const word = unmark(words[j] ?? '');
       // 旗と、旗の直後の語（旗の値。`ssh -p 22 staging` の 22）は挟まってよい。旗でも値でもない語（`container exec x make clean` の exec）で切る。
-      if (word === rest[k]) k += 1;
+      // 項目の語の終わりの * は前方一致（`container start authzdesk*`。字の含みをやめたので、語で当てる所でも効かせる）。
+      if (wordHits(rest[k] ?? '', word)) k += 1;
       else if (!word.startsWith('-') && !unmark(words[j - 1] ?? '').startsWith('-')) break;
       j += 1;
     }
@@ -954,15 +787,6 @@ function containerWords(words: string[]): string[] | undefined {
   // 名の語も、path と置き換えの跡を除いた名にする（`timeout 60 container$(true) stop x` を項目の `container stop x` に当てる。review-2 の指摘 2）。
   return [...words.slice(0, at), 'container', ...normalizeFlags(rest.slice(0, end)), ...rest.slice(end)];
 }
-
-/**
- * 命令の字を、粗く区切りに分けて語に割る（字の含みの当たりで、here-document・`ssh host '…'` の中の container の命令の旗を読むため）。
- * 区切りは `;`・`&`・`|`・`(`・`)`・改行で分ける（行全体を 1 つの命令と読むと、`container logs x | grep -v "$X"` の grep の旗まで container の旗と読む。
- * 前に exec か `--` のある container の命令があると、後ろの区切りの container の命令をそろえ損ねる。review-2 の指摘 1）。
- */
-const textSegments = (command: string): string[][] =>
-  // \ と改行で続けた行は、1 つの命令に戻してから分ける（here-document・ssh の中の長い命令。review-3 の指摘 3）。
-  command.replace(/\\\n/g, ' ').split(/[;&|()\n]+/).map(segment => segment.split(/[\s'"`<>\\]+/).filter(word => word !== '')).filter(words => words.length > 0);
 
 /** いつも絶対の path に広がる変数（`-v "$PWD:/w"` は bind で、volume の名ではない）。 */
 const PATH_NAMES = ['HOME', 'PWD', 'OLDPWD', 'TMPDIR'];
@@ -1092,13 +916,16 @@ function verbTargets(words: string[]): VerbTargets | undefined {
   return { names, targets: operands, unnamed };
 }
 
-/** 命令が環境に触る当たり方: 名を書いた項目に当たる（named）か、名を書かずに的を選ぶ（unnamed）か、名や volume を変数で渡す（variable）か、宣言に無い動詞で名を的にする（verb）か。 */
-type Touch = 'named' | 'unnamed' | 'variable' | 'verb';
+/**
+ * 命令が環境に触る当たり方: 名を書いた項目に当たる（named）か、名を書かずに的を選ぶ（unnamed）か、名や volume を変数で渡す（variable）か、宣言に無い動詞で名を的にする（verb）か、
+ * 開いた字が深すぎて読み切れない（deep）か。
+ */
+type Touch = 'named' | 'unnamed' | 'variable' | 'verb' | 'deep';
 
 /**
- * 命令が触る環境。命令を単純な命令に分け、match の項目が命令の語に当たれば触る（hitsWords）。container の命令の語と項目の語は、旗をそろえてから比べる（normalizeFlags）。
- * 語で当たらなくても、命令の字全体に match の字（* を除く）が含まれるか、字を粗く区切りに分けて割った語の container の命令の旗が、頭が旗の項目に当たれば、今までどおり触るとみなす。
- * ただし、字が命令として動きうる形でない時（textStays。どの単純な命令も通す道具の表か、呼び出しの無い python・node。t-y67q）は、字の含みでは当てない。
+ * 命令が触る環境。命令を単純な命令に分け（envCommands。sh -c・eval・ssh に渡す字と、命令の置き換えの中も開く）、match の項目が単純な命令の語に当たれば触る（hitsWords）。
+ * container の命令の語と項目の語は、旗をそろえてから比べる（normalizeFlags）。頭が旗の項目（`--name X`・`-v X*`）は、container の命令の語にだけ当てる。
+ * 命令の字の含み（here-document の本文・引用した引数・commit の文・探す字の中）では当てない（t-wdgr。監査 4 の R22 (a)）。
  * 名を書いた項目の動詞に当たり、名を書かずに的を選ぶ命令（`container stop --all`・`container rm $(…)`・`xargs container rm`）も、
  * その環境に触るとみなす（unnamedTarget。どの環境の名にも当たらないので、前は通っていた）。
  * container の命令の --name・-v の値を変数・置き換えで渡し、値の分からない所を何でも当たるとみなすと項目に当たる命令も、触るとみなす（unknownValueHits。t-ta2b）。
@@ -1107,48 +934,131 @@ export function touched(command: string, infra: Record<string, InfraEnv>): strin
   return Object.entries(infra).filter(([, env]) => touchOf(command, env) !== undefined).map(([name]) => name);
 }
 
-/**
- * 名と volume の旗の、字の含みで見る書き方。前に設定へ並べていた項目（`--name=X`・`--volume X`）と同じ字だけにする（`-v=`・`--volume=` まで広げると、
- * 前は通っていた PR の本文の `--volume=…` が止まる）。
- */
-const FLAG_SPELLINGS: Record<string, string[]> = { '--name': ['--name ', '--name='], '-v': ['-v ', '--volume '] };
+/** 開いた字をまた開く深さの上限。越えたら、読み切れないので、どの環境にも触るとみなす。 */
+const MAX_DEPTH = 4;
+
+/** shell の名（path を外した名）。-c の後ろの字を命令として動かす。 */
+const C_SHELLS = new Set([...SHELLS, 'fish', 'csh', 'tcsh']);
+
+/** ssh の、値を取る旗（OpenSSH の getopt の表。閉じて並べる）。 */
+const SSH_VALUE_FLAGS = new Set('BbcDEeFIiJLlmOoPpQRSWw');
+
+/** ssh の -o の、値を手元か宛先で命令として動かす設定（大小を分けない。`Key=Value` も `Key Value` も）。 */
+const SSH_COMMAND_OPTION = /^\s*(?:RemoteCommand|ProxyCommand|LocalCommand|KnownHostsCommand)(?:\s*=\s*|\s+)(.*)$/is;
+
+/** gh codespace ssh の、値を取る旗（ssh の旗より前）。 */
+const GH_SSH_VALUE_FLAGS = new Set(['-c', '--codespace', '-R', '--repo', '--repo-owner', '--profile', '--server-port', '--debug-file']);
 
 /**
- * 字の含みで見る、項目の字（* を除く）。名と volume の旗の項目（`--name X`・`-v X`）は、同じ当たりになる書き方の字も見る（t-d37r）。
- * container の語の無い包み（`./up.sh --name=X`）は旗をそろえて読めないので、前は `--name=X`・`--volume X` の項目を並べて当てていた。
+ * 語が shell の名か（`"$SHELL"`・`$(command -v bash)` のように、名が変数か置き換えの語も、何の shell か読めないので shell と見る）。
+ * 印を残した語で見る（置き換えの跡の印 SUBSTITUTED）。
  */
-function spellings(match: string, item: string[]): string[] {
-  const [flag, value, ...rest] = item;
-  const texts = flag === undefined || value === undefined || rest.length > 0 ? [] : (FLAG_SPELLINGS[flag] ?? []).map(prefix => `${prefix}${value}`);
-  return [match, ...texts].map(text => text.replaceAll('*', ''));
+const shellLike = (word: string): boolean => C_SHELLS.has(toolName(word)) || word.includes(SUBSTITUTED) || word.startsWith('$');
+
+/** shell の名（at）の後ろの、-c の字。-c（束ねた形も）より後ろの、旗でない初めの語。`-o x`・`+o x`・`-O x`・`+O x` は値を飛ばし、`--` の次の語は字。 */
+function cScript(words: string[], at: number): string | undefined {
+  let c = false;
+  for (let k = at + 1; k < words.length; k += 1) {
+    const word = unmark(words[k] ?? '');
+    if (word === '--') return c ? words[k + 1] : undefined;
+    if (/^[-+][A-Za-z]+$/.test(word)) {
+      if (word.startsWith('-') && word.includes('c')) c = true;
+      if (/[oO]$/.test(word)) k += 1;
+      continue;
+    }
+    return c ? words[k] : undefined;
+  }
+  return undefined;
+}
+
+/**
+ * ssh の旗を from から読み、命令として開く字。旗と値だけを飛ばし（束ねた形は getopt のように読む）、残りを空白で繋いだ字（dest なら宛先も残す。宛先の読み違いで命令を落とさないため）と、
+ * -o の命令の設定の値（SSH_COMMAND_OPTION）。
+ */
+function sshScripts(words: string[], from: number): string[] {
+  const scripts: string[] = [];
+  const option = (value: string | undefined): void => {
+    const run = SSH_COMMAND_OPTION.exec(value ?? '')?.[1];
+    if (run !== undefined) scripts.push(run);
+  };
+  let k = from;
+  for (; k < words.length; k += 1) {
+    const word = words[k] ?? '';
+    if (word === '--') {
+      k += 1;
+      break;
+    }
+    if (!word.startsWith('-') || word === '-') break;
+    for (let j = 1; j < word.length; j += 1) {
+      if (!SSH_VALUE_FLAGS.has(word[j] ?? '')) continue;
+      const value = j + 1 < word.length ? word.slice(j + 1) : words[++k];
+      if (word[j] === 'o') option(value);
+      break;
+    }
+  }
+  const rest = words.slice(k);
+  if (rest.length > 0) scripts.push(rest.join(' '));
+  return scripts;
+}
+
+/** gh codespace ssh（gh cs ssh）の、gh の旗の後ろ。宛先は gh が付けるので、ssh の旗の後ろはみな命令。 */
+function ghSshScripts(words: string[], at: number): string[] {
+  let k = at + 3;
+  for (; k < words.length; k += 1) {
+    const word = words[k] ?? '';
+    if (GH_SSH_VALUE_FLAGS.has(word)) k += 1;
+    else if (!word.startsWith('--') || word === '--') break;
+  }
+  return sshScripts(words, k);
+}
+
+/** 単純な命令 1 つ（印を残した語）の中で、命令として動く字（sh -c の字・ssh に渡す字・gh codespace ssh の字）。前置き（timeout・sudo・find -exec など）の後ろも見る。 */
+function scriptsOf(words: string[]): string[] {
+  const plain = words.map(unmark);
+  return words.flatMap((word, k) => {
+    if (shellLike(word)) return cScript(words, k) ?? [];
+    if (toolName(word) === 'ssh') return sshScripts(plain, k + 1);
+    if (toolName(word) === 'gh' && (plain[k + 1] === 'codespace' || plain[k + 1] === 'cs') && plain[k + 2] === 'ssh') return ghSshScripts(plain, k);
+    return [];
+  });
+}
+
+/**
+ * 環境の当て方で見る単純な命令（印を残した語）。頭を整えた形（splitCommandsMarked。eval・頭の sh -c を開き、命令の名の path を外す）と、
+ * 頭を整えない形（scanCommand。名が変数か置き換えの命令も残す）の両方に、引用しない here-document の本文の置き換えの中の命令も入れる。
+ * どの単純な命令も残したまま、中の sh -c・ssh・gh codespace ssh の字を命令として開いて足す（開いた字もまた開く）。深さが MAX_DEPTH を越えたら undefined。
+ */
+function envCommands(command: string, depth = 0): string[][] | undefined {
+  const commands = [...splitCommandsMarked(command, true), ...scanCommand(command, true).marked];
+  const opened: string[][] = [];
+  for (const script of commands.flatMap(scriptsOf)) {
+    if (depth >= MAX_DEPTH) return undefined;
+    const inner = envCommands(script, depth + 1);
+    if (inner === undefined) return undefined;
+    opened.push(...inner);
+  }
+  return [...commands, ...opened];
 }
 
 /** 命令が環境に触る当たり方。触らなければ undefined。 */
 function touchOf(command: string, env: InfraEnv): Touch | undefined {
-  const commands = splitCommands(command).map(words => containerWords(words) ?? words);
+  const opened = envCommands(command);
+  if (opened === undefined) return 'deep';
   // 置き換えの跡の印を残した語は、値の分からない語を見分ける所（名を書かない的と、名と volume の旗の値）だけで使う（review-3 の指摘 1）。
-  const markedRaw = splitCommandsMarked(command);
-  const markedContainers = markedRaw.map(containerWords);
-  const marked = markedContainers.map((words, i) => words ?? markedRaw[i] ?? []);
-  const raws = rawCommands(command);
-  const textOnly = textStays(command);
-  const segments = textOnly || (raws.every(quietForSegments) && !runsInHeredoc(command)) ? [] : textSegments(command).map(containerWords).filter((words): words is string[] => words !== undefined);
-  // 変数の値で当てるのは、container の命令（と字を粗く割った区切りの container の命令）の旗の値だけ（`grep -v "$X"` には当てない）。
-  const containers = [...markedContainers.filter((words): words is string[] => words !== undefined), ...segments];
+  const markedContainers = opened.map(containerWords);
+  const marked = markedContainers.map((words, i) => words ?? opened[i] ?? []);
+  const commands = marked.map(words => words.map(unmark));
+  // 変数の値と、頭が旗の項目で当てるのは、container の命令の語だけ（`grep -v "$X"`・`./up.sh --name X` には当てない）。
+  const containers = markedContainers.filter((words): words is string[] => words !== undefined);
   const items = env.match.map(match => normalizeFlags(match.trim().split(/\s+/)));
   const flagItem = (item: string[]): boolean => (item[0] ?? '').startsWith('-');
   // 名を宣言しない環境（container-system）の、頭が旗でない項目は、語が命令の中に続けて並ぶ時だけ語で当てる（間は旗だけ）。
   // 間に何が挟まってもよい hitsWords では、`container exec x make clean` が `container clean` に当たる（review-2 の指摘 1）。
   const verbs = verbsOf(env);
-  const wordHit = (words: string[], item: string[]): boolean =>
-    verbs.length === 0 && !flagItem(item) ? argsAfter(words, item.join(' ')) !== undefined : hitsWords(words, item.join(' '));
-  const hits = (match: string, k: number): boolean => {
-    const item = items[k] ?? [];
-    return commands.some(words => wordHit(words, item))
-      || (!textOnly && spellings(match, item).some(text => command.includes(text)))
-      || (flagItem(item) && segments.some(words => hitsWords(words, item.join(' '))));
-  };
-  if (env.match.some(hits)) return 'named';
+  const hits = (item: string[]): boolean => flagItem(item)
+    ? containers.some(words => hitsWords(words.map(unmark), item.join(' ')))
+    : commands.some(words => verbs.length === 0 ? argsAfter(words, item.join(' ')) !== undefined : hitsWords(words, item.join(' ')));
+  if (items.some(hits)) return 'named';
   const unnamed = (verb: string): boolean => marked.some((words) => {
     const args = argsAfter(words, verb);
     return args !== undefined && unnamedTarget(args);
@@ -1158,16 +1068,14 @@ function touchOf(command: string, env: InfraEnv): Touch | undefined {
   // 宣言に無い動詞（exec・cp・commit・export・知らない動詞）で、名を宣言した container か volume を的にする命令（t-d37r）。読むだけの動詞は verbTargets が外す。
   const declared = (flag: string): string[] => items.flatMap(item => item.length === 2 && item[0] === flag ? [item[1] ?? ''] : []);
   const names = { container: declared('--name'), volume: declared('-v') };
-  // 字を粗く割った区切り（`ssh host '…'` の中）は、字で書いた名だけを当てる（区切りは `$(…)` の中を割るので、`roster ask tpm "container stop $(…)"` の跡を的と読まない。
-  // 名を書かずに選ぶ形を単純な命令だけで見る t-9tac と同じ）。
   // 字を動かさない単純な命令（grep・rg・git commit・cat・echo・printf・roster など）は、container の語を引数に持っても container の命令と読まない（review-2 の指摘 1）。
-  const parsed = markedContainers.flatMap((words, i) => words === undefined || quietForSegments((markedRaw[i] ?? []).map(unmark)) ? [] : [{ words, coarse: false }]);
-  for (const { words, coarse } of [...parsed, ...segments.map(words => ({ words, coarse: true }))]) {
+  const parsed = markedContainers.flatMap((words, i) => words === undefined || notContainerCommand((opened[i] ?? []).map(unmark)) ? [] : [words]);
+  for (const words of parsed) {
     const verb = verbTargets(words);
     const own = verb === undefined ? [] : verb.names.flatMap(kind => names[kind]);
     if (verb === undefined || own.length === 0) continue;
     if (own.some(name => verb.targets.some(target => wordHits(name, unmark(target))))) return 'verb';
-    if (!coarse && (verb.unnamed || own.some(name => verb.targets.some(target => unknownValueHits(name, readPaths(target)))))) return 'unnamed';
+    if (verb.unnamed || own.some(name => verb.targets.some(target => unknownValueHits(name, readPaths(target))))) return 'unnamed';
   }
   // 旗が語の終わりにあり値が無い（`… | xargs container run -d --name`。値は後ろから足される）時も、値の分からない語とみなす（review-1 の指摘 2）。
   const variable = ([flag, value, ...rest]: string[]): boolean =>
@@ -1203,8 +1111,11 @@ const VARIABLE_HINT = '（container の命令の --name・-v・--volume・--moun
 /** 宣言に無い動詞で名を的にする命令を止めた時に、訳に添える字。 */
 const VERB_HINT = '（環境の container・volume の名を的にする container の命令は、宣言に無い動詞（exec・cp・commit・export など）でも止めます。状態を見るだけなら、読むだけの logs・inspect・stats・ls（volume は inspect・ls）は通します）';
 
+/** 開いた字が深すぎる命令を止めた時に、訳に添える字。 */
+const DEEP_HINT = `（sh -c・eval・ssh に渡す字を、${MAX_DEPTH} 重より深く包んだ命令は、読み切れないので、どの環境にも触るとみなします。包みを浅くして打ってください）`;
+
 /** 止めた訳に添える字（当たり方ごと）。 */
-const HINTS: Record<Touch, string> = { named: '', unnamed: UNNAMED_HINT, variable: VARIABLE_HINT, verb: VERB_HINT };
+const HINTS: Record<Touch, string> = { named: '', unnamed: UNNAMED_HINT, variable: VARIABLE_HINT, verb: VERB_HINT, deep: DEEP_HINT };
 
 /** 命令を通すか。環境の手続きを先に見て、次に道具の直打ちを見る。 */
 export function judge(asked: Asked): Verdict {
