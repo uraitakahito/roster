@@ -524,7 +524,7 @@ guard は、メンバーが打つ命令を、実行の前に字で見て、通�
 
 <figure data-archify="guard-flow"></figure>
 
-図: メンバーが命令を打つと、実行の前に hook が `roster guard` を呼ぶ。guard は命令の字を見て、どの守りにも当たらなければ何も出さずに通し、当たれば訳と代わりの手を返して止め、`guard.jsonl` に残す。止められたメンバーは、訳を読んで代わりの手を打つ。
+図: メンバーが命令を打つと（読むだけのメンバーでは Edit・Write などで file を書き替える時も）、実行の前に hook が `roster guard` を呼ぶ。guard は命令の字を見て、どの守りにも当たらなければ何も出さずに通し、当たれば訳と代わりの手を返して止め、`guard.jsonl` に残す。止められたメンバーは、訳を読んで代わりの手を打つ。
 
 ### 止める物
 
@@ -545,7 +545,7 @@ guard は、メンバーが打つ命令を、実行の前に字で見て、通�
 | 利用者の秘密の file を字に含む命令 | 設定の `mcp` 欄の `protect` の file の名 | DevOps Engineer メンバーのほか（TPM も） | 許された MCP の道具で使う（TPM メンバーが `roster assign --mcp` で許す） |
 | subagent の送る命令 | subagent が打つ `roster ask`・`roster report` | subagent | 送る中身を、呼んだメンバーに返す |
 | agent type ごとの守り | `figure-fixer` の subagent が打つ、`roster figure` のほかの命令 | その agent type の subagent | 止めた文のとおり、呼んだメンバーに返す（agent type ごとに通す命令は[開発](/development/#archify図を描く道具とのつなぎ)） |
-| castlist に送れない時の命令 | session の初めの命令（送れないと登録されないので、次の命令もまた止まる） | castlist を設定した project の全員 | 混んでいる（503）なら、少し待って打ち直す。応えないなら、止めた文の 1 行を返答に書く |
+| castlist に送れない時の命令 | session の初めの命令・model か effort が替わった後の命令（送れないと登録されないので、次の命令もまた止まる） | castlist を設定した project の全員 | 混んでいる（503）なら、少し待って打ち直す。応えないなら、止めた文の 1 行を返答に書く |
 | guard が命令を見られない時の命令 | 設定の file が壊れた（どの命令も止まる） | 全員 | 訳を返答に書いて手を止める（`roster ask` も通らない） |
 
 `ROSTER_RAW=1` を命令の字に書くと外れるのは、道具の直打ちと、ページと file を消す命令だけ（roster 自身の開発と試しのため。字のどこに書いても効く）。ほかの守りは外れない。
