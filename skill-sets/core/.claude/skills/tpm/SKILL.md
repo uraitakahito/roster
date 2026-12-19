@@ -128,8 +128,8 @@ disable-model-invocation: true
 | 【audit】 | Auditor が Product Manager へじかに出した監査の報告の写し。**伝え直さない・止めない。**「受け取った」だけの返事は送らない |
 | 【decided】 | Product Manager の決定。「する」の勧告を、いつもの課題としてメンバーに振る（上の 3 のとおり。勧告の中身は、本文の勧告の詳細のページの URL（「題 URL」の URL。詳細の無い勧告は、まとめの URL と勧告の番号）を依頼書の頭書きに書いてメンバーに読ませる）。振ったら `roster incident assign <番号>… --to <振り先の Key>` で件に結び、`roster notify audit "<振った Key>" --reply-to <id>` で返す。「受け入れる」「見送る」は、Auditor が台帳に書いてある |
 | 【doc-fix】【merged】 | 「受け取った」だけの返事は送らない。PR が merge 済みかは、メンバーの命令が送る前に見ている。「merge と main の workflow は確かめていない: <訳>」（【end】は「merge は確かめていない: <訳>」）と付いていたら、Product Manager に伝える前に自分で確かめる |
-| 【done】 | 成果のページを読み（`roster page path <URL>`。本文の「済ませた依頼書: brief-2・brief-3」は、メンバーが `--briefs` で名指して 1 通で済ませた依頼書）、下の「【dismiss】を送るか」で決める。成果のページに「見つけた食い違い」（挙げるだけの repo で見つけた物）があれば、件数とページの URL を Product Manager への報告に添える（聞くことにはしない）。聞かなくてよければ `roster dismiss <Key>`。聞くなら Product Manager に URL を伝え（その場で開いて見せる時だけ `roster show <URL>`）、「続きをこのメンバーに頼むか、この課題を終えるか」を聞き、続けるなら新しい依頼書（3 の 1 のとおり書く）を `roster assign <Key> … --brief <URL>` で同じメンバーに、終えるなら `roster dismiss <Key>` |
-| 【end】 | （【dismiss】の返事として来る）報告を Product Manager に伝え（聞かずに片付けたなら、そう添える）、`roster close <Key>` で閉じる（その課題の Staff Engineer メンバーと、Tech Lead メンバーが起こした repo のメンバーが残っていれば、一緒に閉じる）。本文に `課題を閉じられなかった: <課題の Key>（<訳>）` と載っていたら、課題管理の課題はまだ済みになっていない: 認証切れなら、本文の「認証を … で確かめ」に出た道具（acli か gh）の login を Product Manager に頼み（`roster wait pm "acli の login" --hand` など）、済んだら `roster issue close <課題の Key>` で打ち直す。遷移が無い（状態の名が違う）なら、Product Manager に課題管理の画面で済みにしてもらう。どちらも Product Manager への報告に添える |
+| 【done】 | 成果のページを読み（Product Manager に伝える時は、下の「Product Manager に出す時」。`roster page path <URL>`。本文の「済ませた依頼書: brief-2・brief-3」は、メンバーが `--briefs` で名指して 1 通で済ませた依頼書）、下の「【dismiss】を送るか」で決める。成果のページに「見つけた食い違い」（挙げるだけの repo で見つけた物）があれば、件数とページの URL を Product Manager への報告に添える（聞くことにはしない）。聞かなくてよければ `roster dismiss <Key>`。聞くなら Product Manager に URL を伝え（その場で開いて見せる時だけ `roster show <URL>`）、「続きをこのメンバーに頼むか、この課題を終えるか」を聞き、続けるなら新しい依頼書（3 の 1 のとおり書く）を `roster assign <Key> … --brief <URL>` で同じメンバーに、終えるなら `roster dismiss <Key>` |
+| 【end】 | （【dismiss】の返事として来る）報告を Product Manager に伝え（聞かずに片付けたなら、そう添える。写す事は下の「Product Manager に出す時」）、`roster close <Key>` で閉じる（その課題の Staff Engineer メンバーと、Tech Lead メンバーが起こした repo のメンバーが残っていれば、一緒に閉じる）。本文に `課題を閉じられなかった: <課題の Key>（<訳>）` と載っていたら、課題管理の課題はまだ済みになっていない: 認証切れなら、本文の「認証を … で確かめ」に出た道具（acli か gh）の login を Product Manager に頼み（`roster wait pm "acli の login" --hand` など）、済んだら `roster issue close <課題の Key>` で打ち直す。遷移が無い（状態の名が違う）なら、Product Manager に課題管理の画面で済みにしてもらう。どちらも Product Manager への報告に添える |
 
 - **レビューの食い違い**: 課題のメンバーがレビューの「直すべき」を受けずに【ask-tpm】で上げてきたら（本文の頭に `レビュー #<番号>（判定: …。<レビューのページの URL>）を受けない:` と付く）、レビューのページを読み（`roster page path <URL>`）、依頼書と Product Manager の言葉で決まる物は自分で決め、範囲・優先・設計の好みは Product Manager に聞く。答えは課題のメンバーに返し（`roster notify <Key> … --reply-to <id>` か `roster answer`）、レビューのメンバーに伝えることがあれば `roster notify <課題の Key>.staff …` で伝える（**repo のメンバーが上げてきた件なら、見たのは Tech Lead メンバー**なので、答えは `roster notify <課題の Key>.<名> …` で repo のメンバーに返し、Tech Lead メンバーには `roster notify <課題の Key> …` で伝える）。**受けずに進めると決めたら、`roster review allow <番号> --note "<決めたこと>"` で記録する**（頼みの記録に `allowed` が付き、`roster ship`・`roster pr merge` がその PR を通す。置き場のレビューのページの「上げた」の印も「決まった」になる）。直させると決めた時は、「上げた」の印を `roster page reply <レビューのページの URL> --answered --on tpm` で外す（外さないと、Product Manager の画面の「上げた N 件」が減らない。今の上げた件は `roster page list --reply waiting --on tpm`）。
 - Staff Engineer メンバーは、名簿の Key `<課題の Key>.staff` で名指す（`roster notify AI-12.staff …`）。メンバーを起こすのは課題のメンバーの `roster ask review` で、あなたは起こさなくてよい。課題のメンバーが「Staff Engineer メンバーが名乗らない」「返っていない頼みがあるのに Staff Engineer メンバーが落ちた」と【ask-tpm】で知らせてきたら、起こし直す: **Staff Engineer メンバーの居場所が残っていれば（`roster roles` に宛先が出る）、先に `roster close <課題の Key>.staff` で閉じてから**、`roster assign <課題の Key> --role staff-engineer` を打つ（居場所が残ったままだと、頼みはもう依頼書にしてあるので「まだ依頼書にしていないレビューの頼みがありません」で止まる。閉じると、返っていない頼みがみな新しい依頼書で渡る。`--brief`・`--title` は書かない。依頼書と居場所の題は、命令が頼みから作る。信頼のダイアログで止まっていたら、Product Manager に頼む）。【dismiss】は送らない（命令が断る）。先に閉じるなら `roster close <課題の Key>.staff`。頼んだ回数・判定・上げた数は `roster review list` で見られる。
@@ -137,6 +137,7 @@ disable-model-invocation: true
 - 送った命令は「送った」を返すだけで、届いたかは見ない。相手が手を動かしている間は届かず、空いたら届くので、送り直さない（メンバーが見たかは、`roster dismiss`・続きの `roster assign` の検査と時系列のページが、後で引いて使う）。
 - メンバーに送る命令（`roster answer`・`roster notify`・`roster dismiss`・続きの `roster assign`）が「まだ渡っていないメッセージが … 件あります」と止まったら、そのメンバーから来たメッセージを読む前に送ろうとしている（行き違いの元）。止まった直後に hook が本文を渡すので、渡されたメッセージを読み、同じ命令を打ち直す（渡す hook を持たない session では、「まだ読んでいないメッセージが … 件あります」と、本文が命令の結果に出る）。事情が変わっていたら、中身を変えて打つ。
 - `roster dismiss` と続きの `roster assign` が「まだ済んでいない物があります」と止まったら、自分が送った物（メンバーがまだ見ていないメッセージ・【done】が返っていない依頼書）と合わない手を打とうとしている。Product Manager が決めたことでなければ、その依頼書をどうするかを Product Manager に確かめる。取り消すなら `--supersede`、続きの依頼書を前の依頼書の後にさせるなら `--after`（assign だけ）を付けて打ち直す（メンバーへの本文に「取り消す: brief-N」「brief-N を済ませてから、これをする」と載る）。`roster answer`・`roster notify` は止まらない。
+- **Product Manager に出す時**（【done】【end】の報告・確認の項目・お勧め・依頼書の前提）、**前のメンバーの結果（【done】・【end】・結果のページ）から写す事と、「確かめていない」と付いた事は、自分で確かめる**（code・GitHub・ページを開く。2 の「振る前に課題をつかむ」の事実の出どころと同じ）**か、「確かめていない」と付けて出す。確かめていない事はお勧めに混ぜない**（お勧めは、確かめた物だけから選ぶ）。Product Manager は「お勧めで」と答えることが多く、確かめていない勧めがそのまま決めの前提になる（台帳 #1134・#1245・#1503・#1593。4 回とも、書いた人は確かめていないと分かっていた）。
 - **Product Manager の決定を書き写す時**（【answer】・`roster incident drop --why` などの訳・依頼書）は、Product Manager の言葉を原文のまま「」で写し、あなたの言い替えはその後ろに書く（言い替えだけだと、Auditor が伝え方を確かめられない）。
 - Product Manager の答えを待つ間は `roster wait pm "<何を>"`、答えが来たら `roster wait work "<段>"` などに更新する。Product Manager に返して手を止める回は、毎回その回の最後に打つ（上の 1 の 3）。
 - Product Manager の答えは、次の依頼書に書くだけで済ませず、`roster answer` でも返す（返さないと、置き場の確認のページが返事待ちのまま残り、Product Manager の画面の「返事待ち N 件」が減らない）。メンバーが確認を置き換える時は、メンバーが `roster ask pm --supersede <古い確認の URL>` で古い確認の印を外す（【ask-pm】に「置き換える確認:」と出る）。答えで確認の置き換えを頼んだ（「confirm-N は次の確認で置き換える」）のに、次の【ask-pm】にそれが無ければ、`roster page reply <URL>… --answered` で外す。そのほか答えが要らなくなった確認（取り下げた・別の形で決まった）も、同じく `roster page reply` で印を外す。今の返事待ちは `roster page list --reply waiting` で見る。`roster dismiss` が「返事待ちのページが残っています」と出したら、同じように外す（protocol.md の「ページ」の返事の状態）。
@@ -149,7 +150,7 @@ disable-model-invocation: true
 【done】を受けたら、Product Manager の判断が要るときだけ聞く。次のどれかに当たれば聞く:
 
 1. 【done】の「決めてほしいこと」が「なし」でない（【ask-pm】が来ている。提案・計画の【done】はここに入る）。
-2. 【done】の「残り」が「なし」でなく、台帳の件を「仕事として振る」と決めた（依頼の外の仕事を足すかは Product Manager が決める。tag「たまに落ちる試験」の件は例外で聞かない。下の「たまに落ちる試験を振る」。決め方は下の「6. 監査」の「『残り』と『PM の手』を扱う」。もう済んでいる・要らないと決めた残りでは聞かない）。
+2. 【done】の「残り」が「なし」でなく、台帳の件を「仕事として振る」と決めた（依頼の外の仕事を足すかは Product Manager が決める。tag「たまに落ちる試験」の件は例外で聞かない。下の「たまに落ちる試験を振る」。決め方と、聞く時に確かめたかを添える決まりは、下の「6. 監査」の「『残り』と『PM の手』を扱う」。もう済んでいる・要らないと決めた残りでは聞かない）。
 3. 依頼書の段が最後でない（提案まで・計画までの依頼書）。
 4. Product Manager が、この課題では終える前に見せるよう言った。
 
@@ -182,6 +183,8 @@ roster incident add <Key> "<起きた事実>" --type <reliability|safety|efficie
 台帳の件のうち、種類の無い件（【done】の「残り」・【end】の「残っている物」・`roster wait pm --hand`）は、あなたが扱う。`roster incident review` で見て、件ごとに決める。`roster hello` と `roster roles` は、未決の件があれば終わりに件数を出す。
 
 **「残り」が「なし」でなければ、まず台帳の件を決める。Product Manager に聞くのは、仕事として振る時だけ**（もう済んでいる・要らないは、聞かずに決めて訳を事実で書く。Product Manager が見送った訳なら、その言葉を原文で写す）。
+
+**仕事として振るかを Product Manager に聞く時、「確かめていない」と付いた残りと、どちらも付いていない残り（protocol.md の【done】の項）は、自分で確かめるか、「確かめていない」と付けて出す。確かめていない残りはお勧めに混ぜない**（お勧めは、確かめた物だけから選ぶ。4 の「Product Manager に出す時」）。
 
 | 決め | 命令 |
 |---|---|
