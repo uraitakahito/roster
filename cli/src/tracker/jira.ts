@@ -10,7 +10,7 @@ import type { CloseResult, Note, StartResult, StartSkip, Tracker, TrackerComment
 /** 課題を済みにするときの状態の名前。 */
 const DONE_STATUS = '完了';
 
-/** 課題を進行中にするときの状態の名前（AI・HEXASCOPE・CAPTURE で同じ）。 */
+/** 課題を進行中にするときの状態の名前（どのスペースでも同じ）。 */
 const STARTED_STATUS = '進行中';
 
 /** 進行中にしない状態の種類（new だけを替える）。 */
