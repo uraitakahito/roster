@@ -25,6 +25,8 @@ import { markEscalated } from './review-marks.ts';
 import { pageKey } from './store.ts';
 import { pageTitle } from './page.ts';
 import { lookMain, namedList, parsePr } from '../watch.ts';
+import { briefPrNow } from '../brief.ts';
+import { prNow, PR_NOW_HEAD } from '../pr-now.ts';
 import { returnedIds, seenTimes, type SeenAt } from '../seen.ts';
 import { envOf } from '../env.ts';
 import { claimNamed, deliveredLines, endedLines, gateFile, goneWaiter, markPassed, noticedFile, ownName, passedIds, recipientName, recordDelivered, type Claim, type GateMark, type GoneWaiter, type NoticedMark } from '../mail.ts';
@@ -107,9 +109,13 @@ const REPEAT_SECONDS = 30;
 // 今は待つ物が無い。形だけ非同期にしておく（呼ぶ側を替えずに、Promise を返す配りの口（mailroom）を待てるように）。
 // eslint-disable-next-line @typescript-eslint/require-await
 async function assertNotRepeat(ctx: Context, id: HeadingId, from: string, to: string, body: string, replyTo?: string, tail?: string): Promise<void> {
-  const text = message(id, body);
+  // 命令が足した PR の今の行（pr-now.ts）は、比べる前にどちらからも除く（読んだ時刻・状態が違っても、同じ本文と見る）。
+  const text = message(id, withoutPrNow(body));
   // 送る時に本文の後ろへ足しうる物（【end】の「課題を閉じられなかった」）は、足した本文も同じと見る。
-  const sameText = (sent: string): boolean => sent === text || (tail !== undefined && sent.startsWith(`${text}${tail}`));
+  const sameText = (logged: string): boolean => {
+    const sent = withoutPrNow(logged);
+    return sent === text || (tail !== undefined && sent.startsWith(`${text}${tail}`));
+  };
   const since = ctx.now().getTime() - REPEAT_SECONDS * 1000;
   // 返事の先を名指さずに呼んだ時（送る前の検査。返事の先は、送る所で命令が引く）は、返事の先を問わずに比べる:
   // 命令が引いた返事の先は、1 度目が頼みを済ませると 2 度目には違う物になるので、比べると 2 度送りを見逃す。
@@ -1519,7 +1525,9 @@ export async function reportDecided(ctx: Context, options: DecidedOptions): Prom
 /** 動いているメンバーに、新しい依頼書を送る。 */
 export async function brief(ctx: Context, role: RoleRecord, url: string, note?: string, settled?: { text: string, choice: SettleChoice }, from: string = TPM_TITLE): Promise<string[]> {
   await assertRead(ctx, `${role.key} のメンバー`, role.title);
-  const body = [url, issueCopyLine(role), note, settled?.text].filter(v => v !== undefined).join(' ');
+  // 依頼書と一言の中の PR の今の状態を足す（R24 の (b)。Staff Engineer メンバーの依頼書は、レビューの頼みから命令が作るので見ない）。
+  const prs = role.role === 'staff-engineer' ? undefined : await briefPrNow(ctx, url, note);
+  const body = withPrNow([url, issueCopyLine(role), note, settled?.text].filter(v => v !== undefined).join(' '), prs);
   // 前の依頼書を取り消す時は、取り消した依頼書（送った id の分かるいちばん古い物）を返事の先にする（頼みが、前の頼みを閉じる）。
   const superseded = settled?.choice === 'supersede' ? unsettled(ctx, role, workspaceOf(ctx, role)).briefs.find(b => b.id !== undefined)?.id : undefined;
   // 取り消す依頼書が無ければ、そのメンバーのまだ応えていない問いが 1 つの時、それを返事の先にする（仕事を振る者は、問いに次の依頼書で応えることがある）。
@@ -1527,9 +1535,11 @@ export async function brief(ctx: Context, role: RoleRecord, url: string, note?: 
   const sent = await toRole(ctx, role, 'brief', body, superseded ?? asked.replyTo, { settle: settled?.choice ?? 'none' }, from);
   role.brief = url;
   delete role.dismissed;
+  // 起こした時の依頼書の PR の状態は、もう古い（roster hello が出すのは最初の依頼書の物）。
+  delete role.prNow;
   writeRole(ctx, role);
   // 問いを返事の先にした時は、【notify】と同じに、付けたことを出す（黙って付けない）。
-  return [sent, ...asked.lines];
+  return [sent, ...asked.lines, ...prLines(prs)];
 }
 
 /** 課題の写しの一言（【brief】とメンバーの roster hello）。写しも、作らなかった訳も無ければ undefined。 */
@@ -1590,12 +1600,16 @@ export async function answer(ctx: Context, key: string, options: AnswerOptions):
   const role = await receiver(ctx, key);
   if (role.address !== undefined) await assertNotRepeat(ctx, 'answer', TPM_TITLE, role.address, options.text, options.replyTo);
   const pages = await answeredPages(ctx, key, options);
+  // 課題の記録は Product Manager の決めの写しなので、PR の状態を足す前の本文で書く。
+  // PR の今の行は記録を書く前に読む（足すと長すぎる時に、記録だけ書いて止まらないように）。
+  const prs = prNow(ctx, options.text);
+  const body = withPrNow(options.text, prs);
   const recorded = record(ctx, role, { kind: '決定', role: 'TPM', summary: oneLine(options.text), links: [], points: [] });
   // 返事の先は、旗が無ければ、答えた確認を送った【ask-pm】（いくつもあれば、いちばん古い物）。
-  const sent = await toRole(ctx, role, 'answer', options.text, options.replyTo ?? askedPm(ctx, key, pages));
+  const sent = await toRole(ctx, role, 'answer', body, options.replyTo ?? askedPm(ctx, key, pages));
   const marks: string[] = [];
   for (const url of pages) marks.push(...await replyLine(ctx, url, 'answered'));
-  return [...recorded, sent, ...marks];
+  return [...recorded, sent, ...prLines(prs), ...marks];
 }
 
 /** 問いに応える者（仕事を振る者）: TPM メンバーか、repo のメンバーの Tech Lead メンバー。 */
@@ -1666,7 +1680,31 @@ async function sendNotify(ctx: Context, role: RoleRecord, options: NotifyOptions
   const reply: AskReply = options.replyTo !== undefined
     ? { replyTo: options.replyTo, lines: [] }
     : options.noReply === true ? { lines: [] } : askReply(ctx, role, by, true);
-  return [await toRole(ctx, role, 'notify', options.text, reply.replyTo, options.noReply === true ? { noReply: true } : {}, from), ...reply.lines];
+  const prs = prNow(ctx, options.text);
+  return [await toRole(ctx, role, 'notify', withPrNow(options.text, prs), reply.replyTo, options.noReply === true ? { noReply: true } : {}, from), ...reply.lines, ...prLines(prs)];
+}
+
+/** 本文に、PR の今の状態の行（pr-now.ts）を足す。 */
+function withPrNow(text: string, prs: string | undefined): string {
+  if (prs === undefined) return text;
+  const sent = `${text}\n${prs}`;
+  // 足した行で上限を超えるなら、本文が長すぎたと読まれないように、足した事を書いて止める（post の誤りの前に）。
+  if (text.length <= NATS_TEXT_MAX && sent.length > NATS_TEXT_MAX) throw new TpmError(`本文（${text.length} 字）に PR の今の行（${prs.length + 1} 字）を足すと、メッセージキューで送れる ${NATS_TEXT_MAX} 字を超えます。本文を縮めるか、ページに書いて（roster page put）URL を送ってください。送っていません`);
+  return sent;
+}
+
+/**
+ * 本文から、命令が足した PR の今の行（終わりの行）を除く。2 度送りの見張りが使う（足す行には読んだ時刻と、その時の状態が入るので、足した後の字では比べない）。
+ * 【brief】は、送る所の見張り（deliverSent）だけが見るので、ここで除けば、足した本文どうしでも比べられる。
+ */
+function withoutPrNow(text: string): string {
+  const at = text.lastIndexOf(`\n${PR_NOW_HEAD}`);
+  return at < 0 ? text : text.slice(0, at);
+}
+
+/** 送り手の命令の結果に出す、足した行。 */
+function prLines(prs: string | undefined): string[] {
+  return prs === undefined ? [] : [`足した: ${prs}`];
 }
 
 /**
