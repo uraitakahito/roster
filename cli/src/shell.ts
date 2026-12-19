@@ -58,6 +58,9 @@ function skipHeredocBodies(s: string, i: number, docs: Heredoc[], strict = false
   return at;
 }
 
+/** $'…' の中の、backslash と字 1 つの印が表す字（\\・\'・\"・\? は字そのもの。ほかの印は書いたまま残す）。 */
+const ANSI_ESCAPES: Record<string, string> = { a: '\u0007', b: '\b', e: '\u001b', E: '\u001b', f: '\f', n: '\n', r: '\r', t: '\t', v: '\v' };
+
 /** 字の命令を読む途中の位置と、出てきた単純な命令（語の並び）。 */
 class Lexer {
   private i = 0;
@@ -102,6 +105,12 @@ class Lexer {
         this.i = end === -1 ? s.length : end + 1;
       }
       else if (c === '"') this.doubleQuoted();
+      else if (c === '$' && s[this.i + 1] === '\'') this.ansiQuoted();
+      else if (c === '$' && s[this.i + 1] === '"') {
+        // $"…"（翻訳の引用）は "…" と同じに読む。
+        this.i += 1;
+        this.doubleQuoted();
+      }
       else if (c === '$' && s[this.i + 1] === '(') this.add(this.substitution(this.i + 2));
       else if (c === '`') this.add(this.backtick());
       else if (c === '#' && this.word === undefined) {
@@ -172,6 +181,26 @@ class Lexer {
     this.add(text);
   }
 
+  /** $'…'（ANSI-C の引用）の中。backslash の印を解いて字にする（中の置き換えは動かない。t-wdgr の review-3 の指摘 5）。 */
+  private ansiQuoted(): void {
+    const s = this.src;
+    this.i += 2;
+    let text = '';
+    while (this.i < s.length && s[this.i] !== '\'') {
+      if (s[this.i] === '\\') {
+        const e = s[this.i + 1] ?? '';
+        text += ANSI_ESCAPES[e] ?? (e === '\\' || e === '\'' || e === '"' || e === '?' ? e : `\\${e}`);
+        this.i += 2;
+      }
+      else {
+        text += s[this.i];
+        this.i += 1;
+      }
+    }
+    this.i += 1;
+    this.add(text);
+  }
+
   /** $( の後ろ（start）から、対の ) までを命令として読む。返すのは語に足す字（中身は語にしない。跡の印 SUBSTITUTED）。 */
   private substitution(start: number): string {
     const s = this.src;
@@ -183,8 +212,9 @@ class Lexer {
     for (; j < s.length && depth > 0; j += 1) {
       const c = s[j];
       if (quote !== undefined) {
-        if (c === '\\' && quote === '"') j += 1;
-        else if (c === quote) quote = undefined;
+        // $'…' の中では \' が終わりでない（quote は $'）。
+        if (c === '\\' && quote !== '\'') j += 1;
+        else if (c === quote.at(-1)) quote = undefined;
       }
       else if (c === '\n' && docs.length > 0) {
         const after = skipHeredocBodies(s, j + 1, docs, true);
@@ -197,7 +227,7 @@ class Lexer {
         if (mark.doc !== undefined) docs.push(mark.doc);
         j = mark.next - 1;
       }
-      else if (c === '\'' || c === '"') quote = c;
+      else if (c === '\'' || c === '"') quote = c === '\'' && s[j - 1] === '$' ? '$\'' : c;
       else if (c === '\\') j += 1;
       else if (c === '(') depth += 1;
       else if (c === ')') depth -= 1;

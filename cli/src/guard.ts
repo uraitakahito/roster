@@ -955,12 +955,18 @@ const GH_SSH_VALUE_FLAGS = new Set(['-c', '--codespace', '-R', '--repo', '--repo
  */
 const shellLike = (word: string): boolean => C_SHELLS.has(toolName(word)) || word.includes(SUBSTITUTED) || word.startsWith('$');
 
-/** shell の名（at）の後ろの、-c の字。-c（束ねた形も）より後ろの、旗でない初めの語。`-o x`・`+o x`・`-O x`・`+O x` は値を飛ばし、`--` の次の語は字。 */
+/**
+ * shell の名（at）の後ろの、-c の字。-c（束ねた形も）か fish の --command より後ろの、旗でない初めの語（`--command=x` は x）。
+ * `-o x`・`+o x`・`-O x`・`+O x` は値を飛ばし、ほかの長い旗（`--login`・`--norc`）は旗だけを飛ばし、`--` の次の語は字（t-wdgr の review-3 の指摘 1・3）。
+ */
 function cScript(words: string[], at: number): string | undefined {
   let c = false;
   for (let k = at + 1; k < words.length; k += 1) {
     const word = unmark(words[k] ?? '');
     if (word === '--') return c ? words[k + 1] : undefined;
+    if (word === '--command') c = true;
+    if (word.startsWith('--command=')) return (words[k] ?? '').slice('--command='.length);
+    if (/^--[A-Za-z][\w-]*$/.test(word)) continue;
     if (/^[-+][A-Za-z]+$/.test(word)) {
       if (word.startsWith('-') && word.includes('c')) c = true;
       if (/[oO]$/.test(word)) k += 1;
@@ -972,8 +978,9 @@ function cScript(words: string[], at: number): string | undefined {
 }
 
 /**
- * ssh の旗を from から読み、命令として開く字。旗と値だけを飛ばし（束ねた形は getopt のように読む）、残りを空白で繋いだ字（dest なら宛先も残す。宛先の読み違いで命令を落とさないため）と、
- * -o の命令の設定の値（SSH_COMMAND_OPTION）。
+ * ssh の旗を from から読み、命令として開く字。旗と値だけを飛ばし（束ねた形は getopt のように読む）、残りを空白で繋いだ字（宛先も残す。宛先の読み違いで命令を落とさないため）と、
+ * -o の命令の設定の値（SSH_COMMAND_OPTION。OpenSSH は宛先の後ろの旗も読むので、宛先の後ろも読む。t-wdgr の review-3 の指摘 2）。
+ * 語は印を残したまま受け取り、旗を見る所だけで印を外す（開いた字の中でも、置き換えの値を値の分からない語と読むため。指摘 4）。
  */
 function sshScripts(words: string[], from: number): string[] {
   const scripts: string[] = [];
@@ -981,22 +988,25 @@ function sshScripts(words: string[], from: number): string[] {
     const run = SSH_COMMAND_OPTION.exec(value ?? '')?.[1];
     if (run !== undefined) scripts.push(run);
   };
-  let k = from;
-  for (; k < words.length; k += 1) {
-    const word = words[k] ?? '';
-    if (word === '--') {
-      k += 1;
-      break;
+  /** start から旗を読み、旗でない初めの語の位置を返す（`--` の後ろは旗を読まない）。 */
+  const flags = (start: number): number => {
+    let k = start;
+    for (; k < words.length; k += 1) {
+      const word = unmark(words[k] ?? '');
+      if (word === '--') return k + 1;
+      if (!word.startsWith('-') || word === '-') return k;
+      for (let j = 1; j < word.length; j += 1) {
+        if (!SSH_VALUE_FLAGS.has(word[j] ?? '')) continue;
+        const value = j + 1 < word.length ? (words[k] ?? '').slice(j + 1) : words[++k];
+        if (word[j] === 'o') option(value);
+        break;
+      }
     }
-    if (!word.startsWith('-') || word === '-') break;
-    for (let j = 1; j < word.length; j += 1) {
-      if (!SSH_VALUE_FLAGS.has(word[j] ?? '')) continue;
-      const value = j + 1 < word.length ? word.slice(j + 1) : words[++k];
-      if (word[j] === 'o') option(value);
-      break;
-    }
-  }
-  const rest = words.slice(k);
+    return k;
+  };
+  const dest = flags(from);
+  if (dest < words.length && unmark(words[dest - 1] ?? '') !== '--') flags(dest + 1);
+  const rest = words.slice(dest);
   if (rest.length > 0) scripts.push(rest.join(' '));
   return scripts;
 }
@@ -1005,7 +1015,7 @@ function sshScripts(words: string[], from: number): string[] {
 function ghSshScripts(words: string[], at: number): string[] {
   let k = at + 3;
   for (; k < words.length; k += 1) {
-    const word = words[k] ?? '';
+    const word = unmark(words[k] ?? '');
     if (GH_SSH_VALUE_FLAGS.has(word)) k += 1;
     else if (!word.startsWith('--') || word === '--') break;
   }
@@ -1017,8 +1027,8 @@ function scriptsOf(words: string[]): string[] {
   const plain = words.map(unmark);
   return words.flatMap((word, k) => {
     if (shellLike(word)) return cScript(words, k) ?? [];
-    if (toolName(word) === 'ssh') return sshScripts(plain, k + 1);
-    if (toolName(word) === 'gh' && (plain[k + 1] === 'codespace' || plain[k + 1] === 'cs') && plain[k + 2] === 'ssh') return ghSshScripts(plain, k);
+    if (toolName(word) === 'ssh') return sshScripts(words, k + 1);
+    if (toolName(word) === 'gh' && (plain[k + 1] === 'codespace' || plain[k + 1] === 'cs') && plain[k + 2] === 'ssh') return ghSshScripts(words, k);
     return [];
   });
 }

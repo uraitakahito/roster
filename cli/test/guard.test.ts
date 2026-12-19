@@ -114,6 +114,14 @@ describe('scanCommand（t-y67q）', () => {
     expect(unmarked(splitCommandsMarked('eval "cat > x <<EOF\n\\$(container ls)\nEOF"', true))).toContainEqual(['container', 'ls']);
     expect(unmarked(splitCommandsMarked('sh -c \'cat > x <<EOF\n$(container ls)\nEOF\''))).not.toContainEqual(['container', 'ls']);
   });
+
+  test('$\'…\' は印を解いて 1 語、$"…" は "…" と同じ（t-wdgr の review-3 の指摘 5）', () => {
+    expect(scanCommand('echo $\'a b\\\'c\\nd\\\\\' x').commands).toEqual([['echo', 'a b\'c\nd\\', 'x']]);
+    expect(scanCommand('echo $"a $(ls) b"').commands).toEqual([['ls'], ['echo', 'a  b']]);
+    // "…" の中の $'…' は字。$( の中の $'…' の \' で、置き換えの終わりを読み違えない。
+    expect(scanCommand('echo "$\'x\'"').commands).toEqual([['echo', '$\'x\'']]);
+    expect(scanCommand('echo $(printf $\'a\\\')\') z').commands).toEqual([['printf', 'a\')'], ['echo', '', 'z']]);
+  });
 });
 
 describe('touched', () => {
@@ -2401,6 +2409,23 @@ describe('命令の位置の語で当てる（t-wdgr）', () => {
     ['roster infra run の中', 'roster infra run pagetray -- container stop pagetray.box', ['pagetray']],
     // 名を宣言しない環境の、* で終わる項目（setup の「前方一致の起こす項」と同じ当て方）。
     ['名を宣言しない環境の前方一致', 'container start authzdesk-pg.box', ['authzdesk']],
+    // 開く処理の分かれ道ごとの行（PR #568 の review-3 の指摘 1〜5・7）。置き換えで渡した値は分からないので、頭に書いた時と同じく、旗の項目の環境にみな当たる。
+    ['timeout の後の bash --login -c', `timeout 60 bash --login -c '${C}'`, ['callboard']],
+    ['sudo -u の後の bash --norc -c', `sudo -u root bash --norc -c '${C}'`, ['callboard']],
+    ['fish --command', `fish --command '${C}'`, ['callboard']],
+    ['fish --command=', `fish --command='${C}'`, ['callboard']],
+    ['ssh 宛先の後の -o RemoteCommand=', `ssh host -o RemoteCommand='${C}'`, ['callboard']],
+    ['ssh 宛先の後の -oProxyCommand=', `ssh host -oProxyCommand='${C}'`, ['callboard']],
+    ['ssh の中の -v $(…)', 'ssh host "container run -v $(printf castlist-data-v1):/data img"', ['castlist', 'pagetray']],
+    ['ssh の中の --name $(…)', 'ssh host "container run --name $(printf castlist.box) img"', ['callboard', 'castlist', 'pagetray']],
+    ['gh cs ssh の中の -v $(…)', 'gh cs ssh -c mycs -- "container run -v $(printf castlist-data-v1):/data img"', ['castlist', 'pagetray']],
+    ['gh cs ssh の中の --name $(…)', 'gh cs ssh -c mycs "container run --name $(printf castlist.box) img"', ['callboard', 'castlist', 'pagetray']],
+    ['bash -c $\'…\'', `bash -c $'${C}'`, ['callboard']],
+    ['timeout の後の bash -c $\'…\'', `timeout 5 bash -c $'${C}'`, ['callboard']],
+    ['ssh に渡す $\'…\'', `ssh host $'${C}'`, ['callboard']],
+    ['eval $\'…\'', `eval $'${C}'`, ['callboard']],
+    ['$\'…\' の中の \\\' と改行', `bash -c $'echo \\'a\\'\\n${C}'`, ['callboard']],
+    ['$"…"', `bash -c $"${C}"`, ['callboard']],
   ])('止まる: %s', (_, command, expected) => {
     expect(hit(command)).toEqual(expected);
   });
@@ -2424,6 +2449,8 @@ describe('命令の位置の語で当てる（t-wdgr）', () => {
     ['PR の本文の heredoc', `gh pr create --title x --body "$(cat <<'EOF'\n${C} を止める\nEOF\n)"`],
     ['python の here-document', `python3 - <<'EOF'\nimport subprocess\nprint('${C}')\nEOF`],
     ['sed の字', `sed -n '/${C}/p' x`],
+    ['ssh 宛先の後の -- の後ろの旗の形は命令の字', 'ssh host -- -o BatchMode=yes uptime'],
+    ['$\'…\' の字の引数', `grep -n $'${C}' x`],
   ])('通る: %s', (_, command) => {
     expect(hit(command)).toEqual([]);
   });
