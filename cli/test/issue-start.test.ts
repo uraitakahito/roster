@@ -45,7 +45,7 @@ describe('roster assign が課題を進行中にする', () => {
     expect(w.tpm.state.lines<TrackerWrite>('tracker.jsonl')).toMatchObject([{ issue: 'AI-8', op: 'start', ok: true }]);
   });
 
-  test('未着手（HEXASCOPE の始めの名）も、状態の種類で決めるので進行中にする', async () => {
+  test('未着手（HEPTASCOPE の始めの名）も、状態の種類で決めるので進行中にする', async () => {
     const w = await jiraWorld();
     answerStatus(w, 'HEXASCOPE-4', status('未着手', 'new'));
     expect((await assign(w.tpm, 'HEXASCOPE-4', { ...SE, issue: 'HEXASCOPE-4' })).at(-1)).toBe('課題を進行中にした: HEXASCOPE-4（未着手 → 進行中）');
