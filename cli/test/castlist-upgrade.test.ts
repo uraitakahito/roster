@@ -311,10 +311,10 @@ describe.skipIf(noSqlite)('roster castlist upgrade: 移行のある版上げ', (
   });
 
   // castlist の宣言は、castlist-migrate を TPM に相談にした（t-2ysq）。承認も note の照らしも無く、--migrate で通る。
-  const TPM_INFRA = { ...INFRA, 'castlist-migrate': { guard: 'tpm', match: ['roster castlist upgrade --migrate'] } };
+  const CONSULT_INFRA = { ...INFRA, 'castlist-migrate': { guard: 'tpm', match: ['roster castlist upgrade --migrate'] } };
 
   test('castlist-migrate が TPM に相談なら、--dry-run の 20 は TPM メンバーへの相談を言い、承認の 1 行を出さない（t-2ysq）', async () => {
-    const { ctx, deps, acts } = rig({ migration: true }, { config: { castlist: CASTLIST, infra: TPM_INFRA } });
+    const { ctx, deps, acts } = rig({ migration: true }, { config: { castlist: CASTLIST, infra: CONSULT_INFRA } });
     const r = await castlistUpgrade(ctx, { dryRun: true }, deps);
     expect(r.status).toBe(UPGRADE_EXIT.needsApproval);
     expect(r.lines.at(-1)).toBe('移行があります（v6.0.0 0010。当てた後は前の版へ戻せない。戻すのは写しから）。版と移行の番号を TPM メンバーに返して相談し、答えの後に roster castlist upgrade --migrate を打ってください');
@@ -322,14 +322,14 @@ describe.skipIf(noSqlite)('roster castlist upgrade: 移行のある版上げ', (
   });
 
   test('castlist-migrate が TPM に相談なら、--migrate は承認無しで上げて 0（t-2ysq）', async () => {
-    const { ctx, deps } = rig({ migration: true }, { config: { castlist: CASTLIST, infra: TPM_INFRA } });
+    const { ctx, deps } = rig({ migration: true }, { config: { castlist: CASTLIST, infra: CONSULT_INFRA } });
     const r = await castlistUpgrade(ctx, { migrate: true }, deps);
     expect(r.status).toBe(UPGRADE_EXIT.done);
     expect(r.lines).toContain('上げた: castlist.box は v6.0.0（行 5・移行 0010 まで）');
   });
 
   test('castlist-migrate が TPM に相談でも、DevOps Engineer メンバーでなければ --migrate は断る（t-2ysq）', async () => {
-    const { ctx, deps, acts } = rig({ migration: true }, { role: 'software-engineer', config: { castlist: CASTLIST, infra: TPM_INFRA } });
+    const { ctx, deps, acts } = rig({ migration: true }, { role: 'software-engineer', config: { castlist: CASTLIST, infra: CONSULT_INFRA } });
     const r = await castlistUpgrade(ctx, { migrate: true }, deps);
     expect(r.status).toBe(UPGRADE_EXIT.refused);
     expect(r.lines.at(-1)).toContain('DevOps Engineer メンバーだけ');
