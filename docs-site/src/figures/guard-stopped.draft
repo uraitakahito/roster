@@ -1,0 +1,17 @@
+題: guard に止められた時にすること
+帯 read: 読む
+帯 act: 打ち直す
+帯 stop: 打たない
+箱 read.msg: 出た訳を読む | stderr の 1 行 | 今
+箱 read.kind: 何に当たったか | 訳の頭で分かる | 今
+箱 act.alt: 代わりを打つ | 道具の替えの時 | 良
+箱 act.ask: 頼む | 手続き・権限の時 | 良
+箱 act.file: 字を file へ | 字に当たった時 | 良
+箱 stop.halt: 手を止める | どれも止まる時 | 中
+箱 stop.no: 書き替えて通す | しない | 悪
+線 read.msg -> read.kind
+線 read.kind -> act.alt
+線 read.kind -> act.ask
+線 read.kind -> act.file
+線 read.kind -> stop.halt
+線 read.kind -> stop.no | 誤り
