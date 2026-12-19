@@ -1,6 +1,6 @@
 // roster castlist upgrade: castlist の版を `.castlist-version` の版に上げる（t-gbh2 plan-3 の案 B）。打つのは DevOps Engineer メンバー（環境 castlist-upgrade。TPM に相談）。
-// 写しを取り、写しで新しい版を試してから、本物を作り直す。移行（_sqlx_migrations の増え）がある時は、Product Manager の承認（環境 castlist-migrate）が要る。
-// 終了コード: 0 = 上げた・上げる版が無い／1 = 断った（何も触っていない）／10 = 戻した／11 = 戻せない／12 = 名（DNS）が引けない／20 = 移行があるのに承認が無い。
+// 写しを取り、写しで新しい版を試してから、本物を作り直す。移行（_sqlx_migrations の増え）がある時は、--migrate と環境 castlist-migrate の手続き（castlist の宣言は TPM に相談。t-2ysq）が要る。
+// 終了コード: 0 = 上げた・上げる版が無い／1 = 断った（何も触っていない）／10 = 戻した／11 = 戻せない／12 = 名（DNS）が引けない／20 = 移行があるのに --migrate が無い（PM の承認の環境なら、承認が無い・note が合わない）。
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync, writeSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { homedir, tmpdir } from 'node:os';
@@ -17,6 +17,7 @@ import {
   readUpgradeMark,
   type UpgradeMark,
 } from '../castlist.ts';
+import type { InfraEnv } from '../config.ts';
 import type { Context } from '../context.ts';
 import { envOf } from '../env.ts';
 import { sendStarted, startedOf, type Started } from '../four-keys.ts';
@@ -27,12 +28,12 @@ import { extraEnv, tagVersion } from '../upgrade-steps.ts';
 import { roleOf } from './infra.ts';
 import { dnsAddress, inspectContainer, inspectImage } from './setup.ts';
 
-/** 終了コード。 */
+/** 終了コード。needsApproval（20）は、移行があって先へ進めない時（--migrate が無い・環境の手続きを満たさない）。 */
 export const UPGRADE_EXIT = { done: 0, refused: 1, rolledBack: 10, stuck: 11, dns: 12, needsApproval: 20 } as const;
 
 /** 版上げを打つ環境（TPM に相談）。 */
 export const UPGRADE_ENV = 'castlist-upgrade';
-/** 移行を通す環境（PM の承認。note に版と増えた移行の番号がみな要る）。 */
+/** 移行を通す環境（castlist の宣言は TPM に相談。PM の承認で宣言した時は、承認の note に版と増えた移行の番号がみな要る）。 */
 export const MIGRATE_ENV = 'castlist-migrate';
 
 /** 写しで試す container の名。 */
@@ -301,10 +302,10 @@ async function upgradeLocked(ctx: Context, options: { dryRun?: boolean, migrate?
   // 3. 移行の判断
   if (added.length > 0) {
     const note = `${to} ${added.map(pad).join(' ')}`;
-    const ask = `移行があります。Product Manager の承認を TPM メンバーに頼み（roster infra approve ${MIGRATE_ENV} --minutes 60 --note "${note}"）、承認の後に roster castlist upgrade --migrate を打ってください`;
+    const migrateEnv = ctx.config.infra[MIGRATE_ENV];
+    const ask = migrateAsk(migrateEnv?.guard, note);
     if (options.dryRun === true) return { lines: [...lines, ask], status: UPGRADE_EXIT.needsApproval };
     if (options.migrate !== true) return { lines: [...lines, `断った（何も変えていない）: ${ask}`], status: UPGRADE_EXIT.needsApproval };
-    const migrateEnv = ctx.config.infra[MIGRATE_ENV];
     const approval = s.approvals[MIGRATE_ENV];
     const may = migrateEnv === undefined ? { allow: false, reason: `環境 ${MIGRATE_ENV} がありません` } : judgeEnv(MIGRATE_ENV, migrateEnv, s.role, approval, ctx.now());
     if (!may.allow) return { lines: [...lines, `断った（何も変えていない）: ${may.reason}`], status: UPGRADE_EXIT.needsApproval };
@@ -316,6 +317,12 @@ async function upgradeLocked(ctx: Context, options: { dryRun?: boolean, migrate?
 
   // 4〜7. 作り直し・確かめ・名を待つ・記録
   return await replace(ctx, deps, s, { dns: dns.value, reference, target, from, fromVersion, to, backup, before, trial, added, env });
+}
+
+/** 移行がある時に出す、次の手の 1 行（環境 castlist-migrate の手続きで替える。t-2ysq）。 */
+export function migrateAsk(guard: InfraEnv['guard'] | undefined, note: string): string {
+  if (guard === 'pm') return `移行があります。Product Manager の承認を TPM メンバーに頼み（roster infra approve ${MIGRATE_ENV} --minutes 60 --note "${note}"）、承認の後に roster castlist upgrade --migrate を打ってください`;
+  return `移行があります（${note}。当てた後は前の版へ戻せない。戻すのは写しから）。版と移行の番号を TPM メンバーに返して相談し、答えの後に roster castlist upgrade --migrate を打ってください`;
 }
 
 /** 写しの DB を別の folder に置き、別の名と口で新しい版を起こして /healthz を待ち、止めてから読み直す。 */

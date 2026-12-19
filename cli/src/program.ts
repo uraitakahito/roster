@@ -567,9 +567,9 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
         process.stderr.write(`roster castlist session-start: ${(e as Error).message}\n`);
       }
     });
-  castlist.command('upgrade').description('castlist の版を .castlist-version の版に上げる（DevOps Engineer メンバー。写しを取り、写しで試してから作り直す。終了コード 0 = 上げた・上げる版が無い／1 = 断った／10 = 戻した／11 = 戻せない／12 = 名が引けない／20 = 移行があるのに承認が無い）')
+  castlist.command('upgrade').description('castlist の版を .castlist-version の版に上げる（DevOps Engineer メンバー。写しを取り、写しで試してから作り直す。終了コード 0 = 上げた・上げる版が無い／1 = 断った／10 = 戻した／11 = 戻せない／12 = 名が引けない／20 = 移行があるのに --migrate が無い・環境 castlist-migrate の手続きを満たさない）')
     .option('--dry-run', '写しで試すまでで止める（移行が無ければ 0、あれば 20）')
-    .option('--migrate', '移行のある版上げを、環境 castlist-migrate の承認で通す')
+    .option('--migrate', '移行のある版上げを、環境 castlist-migrate の手続きで通す')
     .option('--clear', '戻せずに止まった版上げの印を、リストアの後に消す（/healthz が 200 の時だけ）')
     .action(async (options: { dryRun?: boolean, migrate?: boolean, clear?: boolean }) => {
       if (options.clear === true && (options.dryRun === true || options.migrate === true)) throw new TpmError('--clear は --dry-run・--migrate と一緒に打てません');
