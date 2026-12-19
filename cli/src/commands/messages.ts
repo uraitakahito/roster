@@ -1249,7 +1249,7 @@ export interface DoneOptions {
   /** 成果の種類。課題の記録は DONE_KINDS の日本語の種類で書く。 */
   kind: DoneKind
   summary: string
-  /** 依頼の外で直すとよい物・やらなかった物・merge していない PR。無ければ「なし」。 */
+  /** 依頼の外で直すとよい物・やらなかった物・merge していない PR。無ければ「なし」。直すのを勧める物には「確かめた: 方法」か「確かめていない」を添える（命令は中身を見ない）。 */
   remaining?: string
   /** 【ask-pm】で送った項目の題。無ければ「なし」。 */
   decisions?: string
