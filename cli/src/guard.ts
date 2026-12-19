@@ -1,9 +1,9 @@
 // guard: メンバーが使う道具を、実行の前に見て、通すか止めるかを決める（Claude Code の PreToolUse hook から呼ばれる）。
-// 止めるのは 10 種。(1) project の設定（infra。直下の folder の設定の宣言も合わせる）に書いた環境に触る命令で、手続きを踏んでいない物。
+// 止めるのは次の (1)〜(10)（ほかに、guard() が秘密の file・agent type ごとの守り・castlist・メッセージの分を見る。commands/infra.ts）。(1) project の設定（infra。直下の folder の設定の宣言も合わせる）に書いた環境に触る命令で、手続きを踏んでいない物。
 // (2) 連携と課題管理の道具の直打ち（roster を通さないと、記録と状態が抜ける）。
-// (3) メンバーが置き場のページと file を消す命令: 消す要求を直に送る curl と、置き場の CLI（pagetray）の消す命令
+// (3) メンバーが置き場のページと file を消す命令: 消す要求を直に送る curl と、置き場の CLI（artifact-shelf。前の名の pagetray も）の消す命令
 //     （消してよいのは TPM メンバーだけ。roster page delete・roster file delete もメンバーからは止まる）。
-// (4) 読むだけのメンバー（Auditor・Staff Engineer メンバー）が repo・設定・記録を変えること: project の folder・状態の folder・ページの控えの下への書き込み（Edit・Write・NotebookEdit）と、
+// (4) 読むだけのメンバー（Auditor・Staff Engineer メンバー）が repo・設定・記録を変えること: project の folder・状態の folder・ページの控え・台帳とほかの project の状態の folder の下への書き込み（Edit・Write・NotebookEdit）と、
 //     git・gh の変える命令（どちらも見て勧めるだけで、直さない）。
 // (5) Auditor を起こす命令（roster audit start。起こすのは Product Manager）と、新しい環境の準備の命令（roster setup。--check のほか。打つのは Product Manager。t-85wv）。
 // (6) pattern で選んだ process に合図を送る命令（pkill・killall と、pid を名指さない kill。どのメンバーからも。台帳 #89・#92）。
@@ -20,8 +20,8 @@
 // (1) は、命令を単純な命令に分けて match の語で当て、語で当たらなくても命令の字全体に match の字が含まれれば止める（共有の環境は、疑わしければ止める）。
 //     字の含みだけの当たりを通すのは、どの単純な命令も、引数も入力も命令として動かさない道具の表（cat・grep・tail・roster・git の読む命令など。字を動かす旗は外す）か、
 //     命令を起こす呼び出しの字の無い python・node の時だけ（textStays。t-y67q の案 B）。
-// (2)〜(6)・(8) の shell の命令は、単純な命令に分け、その頭（実際に打つ道具の命令）だけを見る（(7) は語の並びの中の git も、(9)・(10) は gh・roster も見る。pushesBare・mergesDirect）。
-// (6)〜(10) は ROSTER_RAW=1 でも外れない。commit の文・grep の型・here-document に道具の名が入っても止めない。
+// (2)〜(6)・(8) の shell の命令は、単純な命令に分け、その頭（実際に打つ道具の命令）だけを見る（(5) の roster setup と (7) は語の並びの中の roster・git も、(9)・(10) は gh・roster も見る。setupCall・pushesBare・mergesDirect）。
+// ROSTER_RAW=1（命令の字のどこでも）で外れるのは (2)・(3) だけ。ほかは外れない。commit の文・grep の型・here-document に道具の名が入っても止めない。
 // どれも字で見るので、防げるのは「うっかり」まで。script に包んだ命令や、shell の redirect での書き込みはすり抜ける。確実な守りは、メンバーに渡す権限の方で行う。
 import { existsSync, realpathSync } from 'node:fs';
 import { basename, dirname, join, resolve, sep } from 'node:path';
@@ -553,7 +553,7 @@ const SENDS = /^roster (?:(?:ask|report|notify|answer|dismiss|assign|member)\b|p
 /** 命令の中に、roster の送る命令（ask・report・notify・answer・dismiss・assign・member・page put）があるか。単純な命令の頭だけを見る。 */
 export const sendsMessage = (command: string): boolean => splitCommands(command).some(words => SENDS.test(words.join(' ')));
 
-/** 命令の頭にこれを書くと、道具の直打ちを通す（roster 自身の開発と試しのため。環境の手続きと、読むだけのメンバーの守りと、Auditor を起こす命令と、pattern で process に合図を送る命令と、メンバーの素の git push と、Chrome の直起こしと、merge の直打ちと、判定の守りを外す命令には効かない）。 */
+/** 命令の字のどこかにこれを書くと、道具の直打ちとページ・file を消す命令を通す（roster 自身の開発と試しのため。止めた訳は頭に書くよう勧める。環境の手続きと、読むだけのメンバーの守りと、Auditor を起こす命令と、pattern で process に合図を送る命令と、メンバーの素の git push と、Chrome の直起こしと、merge の直打ちと、判定の守りを外す命令には効かない）。 */
 export const RAW = 'ROSTER_RAW=1';
 
 /** guard に聞く 1 件。打った命令と、決めるのに要る設定・承認・時刻。 */
@@ -1333,7 +1333,7 @@ export interface Protected {
 }
 
 /**
- * file を書き替える道具を通すか。読むだけのメンバー（Auditor・Staff Engineer メンバー）は、守る folder（project・状態・ページの控え）の下を書き替えない。
+ * file を書き替える道具を通すか。読むだけのメンバー（Auditor・Staff Engineer メンバー）は、守る folder（project・状態・ページの控え・台帳とほかの project の状態）の下を書き替えない。
  * 書く先を読めない呼び出しも止める（疑わしければ止める）。ほかのメンバーと TPM メンバーは通す。
  */
 export function judgeWrite(call: WriteCall, role: RoleName | undefined, roots: Protected[]): Verdict {

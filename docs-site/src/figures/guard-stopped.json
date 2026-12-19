@@ -1,0 +1,113 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "guard に止められた時にすること",
+    "output": "x.html"
+  },
+  "lanes": [
+    {
+      "id": "read",
+      "label": "読む"
+    },
+    {
+      "id": "act",
+      "label": "打ち直す"
+    },
+    {
+      "id": "stop",
+      "label": "打たない"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "read_msg",
+      "lane": "read",
+      "col": 0,
+      "type": "external",
+      "label": "出た訳を読む",
+      "sublabel": "stderr の 1 行"
+    },
+    {
+      "id": "read_kind",
+      "lane": "read",
+      "col": 1,
+      "type": "external",
+      "label": "何に当たったか",
+      "sublabel": "訳の頭で分かる"
+    },
+    {
+      "id": "act_alt",
+      "lane": "act",
+      "col": 0,
+      "type": "database",
+      "label": "代わりを打つ",
+      "sublabel": "道具の替えの時"
+    },
+    {
+      "id": "act_ask",
+      "lane": "act",
+      "col": 1,
+      "type": "database",
+      "label": "頼む",
+      "sublabel": "手続き・権限の時"
+    },
+    {
+      "id": "act_file",
+      "lane": "act",
+      "col": 2,
+      "type": "database",
+      "label": "字を file へ",
+      "sublabel": "字に当たった時"
+    },
+    {
+      "id": "stop_halt",
+      "lane": "stop",
+      "col": 0,
+      "type": "cloud",
+      "label": "手を止める",
+      "sublabel": "どれも止まる時"
+    },
+    {
+      "id": "stop_no",
+      "lane": "stop",
+      "col": 1,
+      "type": "security",
+      "label": "書き替えて通す",
+      "sublabel": "しない"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "read_msg",
+      "to": "read_kind"
+    },
+    {
+      "id": "e2",
+      "from": "read_kind",
+      "to": "act_alt"
+    },
+    {
+      "id": "e3",
+      "from": "read_kind",
+      "to": "act_ask"
+    },
+    {
+      "id": "e4",
+      "from": "read_kind",
+      "to": "act_file"
+    },
+    {
+      "id": "e5",
+      "from": "read_kind",
+      "to": "stop_halt"
+    },
+    {
+      "id": "e6",
+      "from": "read_kind",
+      "to": "stop_no",
+      "role": "error"
+    }
+  ]
+}

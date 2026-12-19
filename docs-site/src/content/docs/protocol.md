@@ -23,7 +23,7 @@ TPM メンバーが書く依頼書には、その課題だけのことを書く�
 | 連携の道具 | メンバーを起こす・居場所の題と状態を出す（メッセージは運ばない） | `cli/src/transport/`（`cmux`・試験用の `file`） |
 | メッセージキュー | メンバーどうしのメッセージを預かり、受け手ごとに配る | `cli/src/mailroom/`（`nats`・試験用の `memory`） |
 | 課題管理の道具 | 課題を読む・課題に記録を書く・課題を進行中にする・課題を閉じる | `cli/src/tracker/`（`jira`・`github`・`none`） |
-| guard | 共有の環境と、道具の直打ちと、メンバーが置き場のページを消す要求と、読むだけのメンバー（Auditor・Staff Engineer メンバー）が repo・設定・記録を変えることと、Auditor を起こす命令と、pattern で process に合図を送る命令を止める | `cli/src/guard.ts`（Claude Code の hook から呼ばれる） |
+| guard | メンバーの命令を実行の前に字で見て、決まりに反する物（手続きを踏まない共有の環境への手・道具の直打ち・素の `git push`・merge の直打ち・Chrome の直起こしなど）を止める（下の「[guard](#guard)」） | `cli/src/guard.ts`・`cli/src/guard-chrome.ts`・`cli/src/commands/infra.ts` の `guard` ほか（Claude Code の hook から呼ばれる） |
 | バナー | 通知のバナーを、居場所の役割 × きっかけで出すか消すか（[設定](/configuration/#通知のバナー任意)） | `cli/src/banner.ts`・`cli/src/commands/banner.ts`（cmux の通知の hook から呼ばれる） |
 
 <figure data-archify="layers"></figure>
@@ -420,7 +420,7 @@ PR はみな、merge の前にレビューを受け、`roster pr merge`（か `r
 - **守り**: じかの 2 通も、送る前の検査（読んでいないメッセージ・同じメッセージの 2 度送り）を通る（2 度送りは、相手の宛先で数える）。じかに送った行は、送った記録（`log.jsonl`）に `peer` の印が付く。時系列のページの行き違いの印は、この印のある行では、課題のメンバーと Staff Engineer メンバーの間の逆向きのじかの物だけを相手に数える（`cli/src/commands/timeline.ts`。印の無い、前の流れの【ask-review】【review】は、今までどおり「同じ Key で向きが逆」で数える）。Staff Engineer メンバーの「済んでいない依頼書」には、じかに届いた【ask-review】も数える（`openBriefs`）。
 - **見え方**: TPM メンバーは【ask-review】【review】を受け取らない。課題の「レビュー」の記録・置き場のレビューのページ・`roster review list`・名簿（`roster roles`）・成果のページの「レビュー」の行で見える。メンバーを起こした者（castlist の起こした線）は、課題のメンバーの session になる。
 - **Staff Engineer メンバーの場所**（t-n4j9。監査 audit-2 の R14）: Staff Engineer メンバーは、課題ごとのレビューの場所（`${XDG_CACHE_HOME:-~/.cache}/roster/review/<project の path を - でつないだ名>/<課題の Key>/`。`$ROSTER_REVIEW_DIR` で根を替えられる）で起きる（project の folder の外。設定は今までどおり project の folder から読む）。`roster ask review` が、メンバーを起こす前（居れば送る前）に場所を作り、メンバーを起こす時は、見る物が PR なら `roster review checkout` と同じ形で head を出す（出せなくても頼みは止めない）。Staff Engineer メンバーが居る時は出し直さない（前の頼みを見ている途中で作業の木を替えない）。Staff Engineer メンバーが頼みに取りかかる時に `roster review checkout` を打つ。subagent（`/code-review` の手など）も Staff Engineer メンバーの起きた folder で起きるので、PR の head を探して課題のメンバーの worktree へ行く訳が無い。場所は、Staff Engineer メンバーを `roster close` で閉じる時に（その課題の container を止めてから）消え、名簿に居ない課題の古い場所は、次の `roster ask review` が消す。Claude Code は、信頼していない folder で起こすと信頼のダイアログで止まるので、場所の根（`~/.cache/roster/review/`）を Product Manager が 1 度だけ信頼しておく（信頼は下の folder に及ぶ）。
-- Staff Engineer メンバーに掛かる守りは Auditor と同じ（下の「guard」）: project・状態・ページの控えの folder への書き込みと、`git`・`gh` の変える命令（`gh pr review`・`gh pr comment` も）を止める。レビューは、PR のコメントでなく、置き場のページで返す。
+- Staff Engineer メンバーに掛かる守りは Auditor と同じ（下の「guard」）: project・状態・ページの控え・台帳とほかの project の状態の folder への書き込みと、`git`・`gh` の変える命令（`gh pr review`・`gh pr comment` も）を止める。レビューは、PR のコメントでなく、置き場のページで返す。
 - Staff Engineer メンバーからの `roster report done`・`end`・`merged`・`doc-fix`・`roster ask pm`・`roster ask review` は断る（【end】を打てると、レビューが済んだだけで課題が済みになる）。`roster ask tpm`・`roster report incident` は打てる。
 - TPM メンバーは、Staff Engineer メンバーを名簿の Key（`<課題の Key>.staff`）で名指す（`roster notify`・`roster close`。どちらも、メンバーの session からは断る）。`roster dismiss` は断る（片付ける worktree が無い）。課題のメンバーを `roster close` で閉じると、Staff Engineer メンバーも一緒に閉じる。
 - `roster hello` は、課題の Key と名簿の Key の両方を返す。`roster page put` は、課題の Key の folder に置く。`roster incident timeline <課題の Key>` は、Staff Engineer メンバーの行も集める。
@@ -518,23 +518,83 @@ Auditor（役割 `auditor`。題は `Audit`、課題の Key は `audit`。skill 
 
 ## guard
 
-`roster start` と `roster assign` は、起こす claude に `--settings` で hook を付ける（`roster start` は、端末で起こす時も `--print` の 1 行そのものを動かすので、同じ引数の字で付く。file を挟まない）。メンバーが shell の命令を打つと、実行の前に `roster guard` が見て、通すか止めるかを決める（hook の拒否は `bypassPermissions` でも効く）。
+guard は、メンバーが打つ命令を、実行の前に字で見て、通すか止めるかを決める見張り（`roster guard`）。`roster start` と `roster assign` が起こす claude に付ける hook（PreToolUse）が呼ぶ。見るのは shell の命令を動かす道具（Bash と Monitor）と、読むだけのメンバー（Auditor・Staff Engineer メンバー）では file を書き替える道具（Edit・Write・NotebookEdit）。hook の拒否は `bypassPermissions` でも効く。Product Manager の terminal には hook が無いので、何も止めない。
 
-同じ `--settings` で、session の始まりと終わりに `roster castlist session-start`・`roster castlist session-end` を呼ぶ hook も付ける（[セッションの台帳](#セッションの台帳castlist)。castlist を設定していなければ何もしない）。
+止めたら、訳と代わりの手を 1 つの文で返し（標準エラーに `roster guard: …` の 1 行。終了コード 2）、状態の folder の `guard.jsonl` に残す。命令を動かさずに字で見るので、防げるのは「うっかり」まで（下の「[字の見方](#字の見方)」）。
 
-同じ `--settings` で、文脈を圧縮した時だけ（SessionStart の matcher `compact`。matcher の無い項とは別の項）`roster after-compact` を呼ぶ hook も、どのメンバーにも TPM メンバーにも付ける。hook の標準出力は圧縮の後の文脈に入るので、命令は「文脈を圧縮した。続ける前に、次を Read で読み直す」と、役割の `SKILL.md` と `_shared/protocol.md` の path を出し、メンバーなら、名簿から受け持ち（課題の Key・今の依頼書・済んでいない依頼書）・返していないレビューの頼み（`roster review list --key` と同じ行）・開いた PR・引き直しの命令（`git worktree list`・`roster page list --key`）を出す。読むだけで、名乗り・送り・状態の書き込みはしない。開いた PR は、branch の頭（課題の Key の小文字と `/`。repo のメンバーは親の課題の Key も）で GitHub の検索（`gh search prs --author @me --state open -- "head:<頭>/"`）を、5 秒の上限を付けて引き、越えた・読めない時は、その検索の 1 行だけを出す（hook が圧縮の後の続きを待たせないため）。読めない物があっても 0 で終わる。メンバーは、この知らせが来たら、読み直してから続ける（`_shared/protocol.md` の「連絡の仕方」）。
+<figure data-archify="guard-flow"></figure>
 
-同じ `--settings` で、メッセージを渡す hook（`roster mail claim`・`roster mail release`・`roster mail gate`・`roster mail wait`・`roster mail prompt`）も、どのメンバーにも、その後ろに付ける（[メッセージを NATS で配る道](#メッセージを-nats-で配る道)）。TPM メンバーにだけ、手を止める時に返事の言葉を数える hook（`roster reply-language check`）も付ける: 最後の返事の仮名と漢字が 2 割より少なければ、1 回だけ日本語で書き直させる（コードの枠と `` `…` `` の中・URL と path・`>` で写した原文は数えない。`` `…` `` で囲まない file の名と命令の名は数える。中身は[開発](/development/)）。前の版が付けた `roster returned check` の hook は付けない。guard は、次の 2 つも止める（どちらも、`roster ask`・`roster report`・`roster notify`・`roster answer`・`roster dismiss`・`roster assign`・`roster page put` を打つ時）。
+図: メンバーが命令を打つと、実行の前に hook が `roster guard` を呼ぶ。guard は命令の字を見て、どの守りにも当たらなければ何も出さずに通し、当たれば訳と代わりの手を返して止め、`guard.jsonl` に残す。止められたメンバーは、訳を読んで代わりの手を打つ。
 
-- **subagent の中からの送る命令**: メンバーが中で起こした subagent が打った送る命令は止める（送る前の検査と、止めた後に本文を渡す hook は、メンバーの物）。subagent は、送る中身をメンバーに返す。
-- **同じ返答の中で渡した物がある時**: 送る命令を書いた返答より後に、hook が渡した物があれば、1 度止める（渡された物を読んでから、同じ命令を打ち直す）。返答の位置は、会話の記録（transcript）の中の、その道具の呼び出しの行で見る。行が見つからない時は止めず、`mail-guard.jsonl` に残す。**Claude Code 2.1.332 では、guard が動く時（PreToolUse）に、その返答の行がまだ会話の記録に書かれていないので、この守りは働かない**（いつも見送る）。並べた送りは、送る前の検査が時刻で止める（上の「[メッセージを NATS で配る道](#メッセージを-nats-で配る道)」の「hook が渡した直後の送り」）。
+### 止める物
 
-止めるのは 10 種（castlist を設定した project では、castlist に送れない時の Bash・Monitor の命令も止める。[セッションの台帳](#セッションの台帳castlist)）。
+「メンバー」は役割の有るメンバー（その subagent も）、「TPM」は TPM メンバー（役割の無い session）。止まる形・通す形・すり抜ける形の細かい所は、下の「[守りごとの細目](#守りごとの細目)」。
+
+| 何を止めるか | 例 | 誰に効くか | 代わりの手 |
+|---|---|---|---|
+| 手続きを踏まずに共有の環境に触る命令 | 設定の `infra` の `match` に当たる命令（共有の container を止める・消す） | 環境の手続きで決まる。「TPM に相談」「PM の承認」は DevOps Engineer メンバーだけ通し、「PM だけ」は誰も通さない | メンバーは `roster ask devops`。DevOps Engineer メンバーは、「PM の承認」の環境を確認のページと `roster ask pm` で取る（承認は TPM メンバーが `roster infra approve` で書く）。「PM だけ」の環境は、打ってほしい 1 行を確認のページに書いて `roster ask pm` |
+| 連携と課題管理の道具の直打ち | `cmux set-status`・`acli` の記録と状態・`gh issue comment` | メンバー・TPM | `roster` の命令（`roster ask`・`roster report`・`roster wait` など。止めた文が挙げる） |
+| 置き場のページと file を消す命令 | 置き場への `curl -X DELETE`・`artifact-shelf` の消す命令 | メンバー | `roster ask tpm` で、消す URL と訳を送って頼む |
+| 読むだけのメンバーが repo・設定・記録を変えること | `git commit`・`gh pr comment`・project の folder への Edit | Staff Engineer メンバー・Auditor | レビューの指摘・監査の勧告に書く |
+| 素の `git push` | `git push origin <branch>` | メンバー | `roster push`（branch を消す push は通す） |
+| merge の直打ちと、TPM の既定の branch への push | `gh pr merge`・TPM の、送る branch を書かない `git push` | メンバー・TPM | `roster pr merge`・`roster ship`。TPM は `git push origin <branch>` と書く |
+| Product Manager が打つ命令 | `roster audit start`・`roster setup` | メンバー・TPM | 打たない（見るだけなら `roster setup --check`） |
+| pattern で選んで process に合図を送る命令 | `pkill`・`killall`・`kill $(pgrep …)` | メンバー・TPM | `pgrep -fl '<型>'` で pid を見て `kill <pid>` |
+| Chrome の直起こし | Chrome のバイナリ・`open -a "Google Chrome"` | メンバー・TPM | `roster chrome`（止めた文が、そのまま打てる 1 行を挙げる） |
+| 役割と Key を替える命令・判定の守りを外す命令 | `ROSTER_ROLE=… roster …`・`roster review allow` | メンバー | 替えずに打つ。判定を受けない時は `roster ask tpm --review <番号>` |
+| 利用者の秘密の file を字に含む命令 | 設定の `mcp` 欄の `protect` の file の名 | DevOps Engineer メンバーのほか（TPM も） | 許された MCP の道具で使う（TPM メンバーが `roster assign --mcp` で許す） |
+| subagent の送る命令 | subagent が打つ `roster ask`・`roster report` | subagent | 送る中身を、呼んだメンバーに返す |
+| agent type ごとの守り | `figure-fixer` の subagent が打つ、`roster figure` のほかの命令 | その agent type の subagent | 止めた文のとおり、呼んだメンバーに返す（agent type ごとに通す命令は[開発](/development/#archify図を描く道具とのつなぎ)） |
+| castlist に送れない時の命令 | session の初めの命令（送れないと登録されないので、次の命令もまた止まる） | castlist を設定した project の全員 | 混んでいる（503）なら、少し待って打ち直す。応えないなら、止めた文の 1 行を返答に書く |
+| guard が命令を見られない時の命令 | 設定の file が壊れた（どの命令も止まる） | 全員 | 訳を返答に書いて手を止める（`roster ask` も通らない） |
+
+`ROSTER_RAW=1` を命令の字に書くと外れるのは、道具の直打ちと、ページと file を消す命令だけ（roster 自身の開発と試しのため。字のどこに書いても効く）。ほかの守りは外れない。
+
+### 止まったら
+
+<figure data-archify="guard-stopped"></figure>
+
+図: 止められたら、まず出た訳を読み、何に当たったかを見る。道具の替えなら訳が挙げる代わりの手を打ち、手続きや権限なら `roster ask` で頼み、命令でない字に当たっただけなら字を file に移す。どの命令も止まる時は、訳を返答に書いて手を止める。書き替えて通すことはしない。
+
+1. 出た文（`roster guard: …`）を読む。何に当たったかと、代わりの手が書いてある。
+2. 道具の替えなら、文が挙げる代わりの手を打つ（`roster` の命令・`roster push`・`roster pr merge`・`roster chrome` の 1 行・`kill <pid>`）。
+3. 手続きか権限で止まったら、頼む。共有の環境は `roster ask devops`、ページと file を消すことと、レビューの判定を受けない時は `roster ask tpm`、Product Manager だけの手は、打ってほしい 1 行を確認のページに書いて `roster ask pm`。
+4. 命令でない字（文書の本文・here-document の中身など）が当たっただけなら、字を file に移して打ち直す（下の「[字の見方](#字の見方)」の避け方）。
+5. どの命令も止まる時（castlist に送れない・guard が命令を見られない）は、出た文を返答に書いて手を止める。castlist が混んでいる（503）だけなら、少し待って打ち直す。
+
+別の書き方（字を割る・包む・変数に入れる・script にする）で通そうとしない（決まりの「共有の環境」）。止めたのが誤りだと思えば、止まった命令と訳を `roster ask tpm` で送る。
+
+### 字の見方
+
+guard は命令を動かさず、字で見る。主な見方は 3 つで、守りごとに違う。
+
+<figure data-archify="guard-text"></figure>
+
+図: 道具の直打ちは、命令を単純な命令に分け、頭の語だけを当てる（引用の中の名は通る）。素の `git push`・`roster setup` などは、単純な命令の語の並びのどこにあっても当てる。共有の環境は、命令の字全体に環境の名が含まれるかを探し、含まれれば、字を命令として動かさない道具だけの命令なら通し、表に無い道具があれば止める。
+
+- **頭の語**（道具の直打ち・ページと file を消す命令・`roster audit start`・`pkill` など）: 命令を `;`・`&&`・`|`・改行などで単純な命令に分け、その頭（実際に打つ道具の命令）だけを見る（`cli/src/shell.ts` の `splitCommands`）。頭の代入（`FOO=1`）・前に付く語（`sudo`・`env`・`if` など）・path は外して見て、`$(…)`・`` `…` ``・`sh -c '…'` の中の命令も見る。引用の中の字・here-document の中身・注釈は命令でないので、commit の文や `grep` の型に道具の名が入っても止めない。
+- **語の並びのどこでも**（素の `git push`・merge の直打ち・`roster setup`・役割と Key の替え）: 頭だけでなく、単純な命令の語の並びの中を見るので、`cd x && git push`・`env -u X roster setup`・`timeout 60 git push` も止まる。字を出す・読むだけの道具（`echo`・`grep` など）の引数と、引用の中（`git commit -m "git push"`）は見ない。
+- **字の含み**（共有の環境）: 命令を単純な命令に分けて `match` の語で当て、語で当たらなくても命令の字全体に `match` の字が含まれれば止める（疑わしければ止める）。字の含みだけの当たりを通すのは、どの単純な命令も、引数も入力も命令として動かさない道具の表（`cat`・`echo`・`grep`・`tail`・`roster`・git の読む命令など。字を動かす旗は外す）か、命令を起こす呼び出しの字の無い `python`・`node` の時だけ（2026-11-28 t-y67q）。だから here-document で file を書く命令・pipe の先の `tail`・python で文を書き替える命令・`roster file put … --name <環境の名>-x.png | tail` では止まらない。`sh`・`bash`・`sed`・`awk`・`xargs` など表に無い道具が 1 つでもあれば、今までどおり止まる（[設定](/configuration/) の `infra`）。名を書かずに的を選ぶ命令（`--all`・`-a`・`$(…)`・xargs・変数・glob）は、その動詞を持つ環境にみな当たる（castlist にも当たるので、Product Manager だけ）。自分の container は、`container ls` で名を見て、名を書いて打つ。container の命令の旗は、書き方をそろえてから当てる（`--name=x`・`--volume=x`・`-v=x`・`-vx`・`--mount …,source=x` は、`--name x`・`-v x` の項目に当たる）。`--name`・`-v` の値を変数・`$(…)` で渡すと、名か volume を宣言した環境にみな当たる（同じ行の代入と環境変数は読まない）。名と volume も字で書いて打つ。
+
+字全体を見る守りは、ほかにもある。設定の `mcp` 欄で守る file（利用者の秘密など）は、その名が命令の字のどこかに含まれれば止める（引用の中・here-document の中身も）。`gh api graphql` は、命令の字に merge の mutation の名（`mergePullRequest` など）があれば止める。`ROSTER_RAW=1` も、命令の字のどこに書いても効く。
+
+**命令でない字で止まった時の避け方**（共有の環境の名が、文書の本文などに入った時）:
+
+- 文書の本文は、Edit・Write の道具で書く。`sed`・`awk` で書き替えると、字を動かす道具とみなして止まる。
+- here-document の本文に `$(…)` や `` `…` `` を入れるなら、印を引用する（`<<'EOF'`）。引用しない印では、中の置き換えが動くので、命令の字とみなして止まる。
+- 1 行に `sh`・`bash`・`sed`・`awk`・`xargs` を混ぜない（`bash -c "echo …"` も止まる）。
+- commit の文（`git commit -m`）と PR の本文（`gh pr create --body`）は、そのままで止まらない（どちらも字を動かさない道具の表にある。同じ 1 行に file への書き出しや `python`・`node` があると、表から外れる）。
+
+guard は字で見るので、防げるのは「うっかり」まで。script に包んだ命令や別名、shell の redirect での書き込みはすり抜ける。ほかの人と共有の環境を確実に守るには、メンバーに渡す権限を読むだけにする。
+
+### 守りごとの細目
+
+上の表の行ごとの、止まる形・通す形・すり抜ける形。
 
 - **共有の環境に触る命令**: 設定の `infra` の `match` に当たる命令を、環境の手続きで見る（[設定](/configuration/)）。「PM だけ」はどのメンバーも通らない（Product Manager が自分の terminal で直に打つ）。「TPM に相談」と「PM の承認」は DevOps Engineer メンバーだけが通り、「PM の承認」は `roster infra approve` で書いた承認の期限の中だけ通る。
-- **道具の直打ち**: `cmux agent message`・`cmux set-status`・`cmux workspace create`・`cmux workspace close`、`acli` の記録と状態、（課題管理が GitHub の Issue の project では）`gh issue comment`・`gh issue close`。`roster` を通さないと記録と状態が抜けるため。課題を読む命令（`acli jira workitem view` など）は止めない。
-- **メンバーが置き場のページと file を消す命令**: 消す要求を直に送る `curl` と、置き場の CLI（`artifact-shelf`。前の名の `pagetray` も）の消す命令。消してよいのは TPM メンバーだけ。
-- **読むだけのメンバーが repo・設定・記録を変えること**: Auditor（役割 `auditor`）と Staff Engineer メンバー（役割 `staff-engineer`）は見て勧めるだけで、直さない。この 2 人だけ、hook を file を書き替える道具（Edit・Write・NotebookEdit）にも付け、project の folder・状態の folder・ページの控えの folder の下への書き込みを止める（書く先を読めない呼び出しも止める）。shell では、`git` の変える命令（`commit`・`push`・`pull`・`checkout`・`stash` など。`git -C <folder> …` の形も）と、`gh` の変える命令（`pr create`・`pr merge`・`pr review`・`pr comment`・`pr checkout` と別名の `co`・`pr update-branch`・`pr revert`・`issue develop`・`repo set-default`・`release`・書き込みの `api` など。`gh pr -R <repo> checkout …` のように小命令の前に置いた `-R`・`--repo` は除いて見る。出すだけの `repo set-default --view`・`issue develop --list` は通す。すり抜ける物: 利用者が `gh alias set` で足した別名）を止める。読む命令（`git log`・`git diff`・`git fetch`・`gh pr view`）は通す。`ROSTER_RAW=1` は効かない。Staff Engineer メンバーでは、通した命令をさらに通す側の表（`cli/src/review-guard.ts`。字を動かさない道具・読むだけの `gh`・`roster`。素の `git`・path で書いた命令・頭の代入・前置きの語・`<(…)`・置き換えのある here-document は表に無い）に照らし、表に無い形を `review-guard.jsonl` に残す。今は止めない（t-n4j9 の段 1a。記録を見て表を直してから止める。subagent が手元で試験と build を流すのを止めるため。監査 audit-2 の R14）。
+- **道具の直打ち**: `cmux agent message`・`cmux set-status`・`cmux workspace create`・`cmux workspace close`、`acli` の記録と状態、（課題管理が GitHub の Issue の project では）`gh issue comment`・`gh issue close`。`roster` を通さないと記録と状態が抜けるため。課題を読む命令（`acli jira workitem view` など）は止めない。`ROSTER_RAW=1` を命令の字のどこかに書くと通す（roster 自身の開発と試しのため）。
+- **メンバーが置き場のページと file を消す命令**: 消す要求を直に送る `curl` と、置き場の CLI（`artifact-shelf`。前の名の `pagetray` も）の消す命令。消してよいのは TPM メンバーだけ。`ROSTER_RAW=1` を命令の字のどこかに書くと通す。
+- **読むだけのメンバーが repo・設定・記録を変えること**: Auditor（役割 `auditor`）と Staff Engineer メンバー（役割 `staff-engineer`）は見て勧めるだけで、直さない。この 2 人だけ、hook を file を書き替える道具（Edit・Write・NotebookEdit）にも付け、project の folder・状態の folder・ページの控えの folder・台帳とほかの project の状態の folder（状態の folder の親）の下への書き込みを止める（書く先を読めない呼び出しも止める）。shell では、`git` の変える命令（`commit`・`push`・`pull`・`checkout`・`stash` など。`git -C <folder> …` の形も）と、`gh` の変える命令（`pr create`・`pr merge`・`pr review`・`pr comment`・`pr checkout` と別名の `co`・`pr update-branch`・`pr revert`・`issue develop`・`repo set-default`・`release`・書き込みの `api` など。`gh pr -R <repo> checkout …` のように小命令の前に置いた `-R`・`--repo` は除いて見る。出すだけの `repo set-default --view`・`issue develop --list` は通す。すり抜ける物: 利用者が `gh alias set` で足した別名）を止める。読む命令（`git log`・`git diff`・`git fetch`・`gh pr view`）は通す。`ROSTER_RAW=1` は効かない。Staff Engineer メンバーでは、通した命令をさらに通す側の表（`cli/src/review-guard.ts`。字を動かさない道具・読むだけの `gh`・`roster`。素の `git`・path で書いた命令・頭の代入・前置きの語・`<(…)`・置き換えのある here-document は表に無い）に照らし、表に無い形を `review-guard.jsonl` に残す。今は止めない（t-n4j9 の段 1a。記録を見て表を直してから止める。subagent が手元で試験と build を流すのを止めるため。監査 audit-2 の R14）。
 - **メンバーの素の `git push`**（2026-11-28 t-fcp8。監査 audit-2 の R15）: push は `roster push`（[運用](/operations/#push-の前の確かめroster-push)）で打つ。`roster push` は repo に宣言した確かめをみな流し、みな通った時だけ push する（確かめと `git commit`・`git push` を 1 行に続け、確かめが落ちたまま push した件が 2 日で 4 件あった。台帳 #217・#241・#327・#383）。頭だけでなく、単純な命令の語の並びの中の `git`（path を外した名）から、git の前に置く旗（値を取る物は値も）を飛ばした先が `push` の物を見るので、`cd x && git push`・`git -C x push`・`env -u X git push`・`nice -n 5 git push`・`timeout 60 git push`・`find … -exec git push`・`sh -c '…'`・`eval`・`$(…)` の中も止まる。名が変数か置き換えの命令（`$G push`・`"$(which git)" push`）の後ろの `push`、その場で作る別名（`git -c alias.p=push p`）と、別名を書く `git config alias.… push` も止める。字を出す・読むだけの道具（`echo`・`grep` など）の引数と、引用の中（`git commit -m "git push"`）は見ない。通すのは、branch を消すだけの形（`git push <remote> --delete <名>…`・`-d`・`git push <remote> :<名>…`。出力の量だけを替える `-q`・`--quiet`・`-v`・`--verbose` は並べてよい。ほかの語が 1 つでもあれば止める。消す名が `main`・`master`・`HEAD`・tag の形（`v1.2.3`・`1.2.3` の版の形・`refs/tags/`）でも止める。remote に書く `git send-pack`・`git subtree push` も止める）と、役割の無い session（Product Manager の terminal と TPM メンバー。TPM メンバーは repo を触らない。ただし TPM メンバーの、既定の branch を的にする push は下の「merge の直打ち」で止める）。`ROSTER_RAW=1` は効かない。すり抜ける物: script の中の `git push`・shell に pipe で渡す字（`echo git push | sh`）・shell の別名と関数・前から git の設定に在る別名（後から見つける手は、PR の head の sha が `pushes.jsonl` に無いかを数えること）。
 - **Auditor を起こす命令**: `roster audit start` を、TPM メンバーとメンバーが道具として打つこと（Auditor を起こすのは Product Manager。`ROSTER_RAW=1` は効かない）。
 - **新しい環境の準備の命令**（t-85wv）: `roster setup` を、どのメンバーからも打つこと（`sudo` の手を含むので、打つのは Product Manager の terminal だけ。[運用](/operations/#新しい環境の準備roster-setup)）。頭だけでなく、単純な命令の語のどの位置でも「roster を動かす語（path を外した名が `roster` か、`…/src/cli.ts`）の直後の `setup`」を見るので、`env -u CLAUDECODE roster setup`・`script -q /dev/null roster setup`・`timeout 60 roster setup`・`xargs roster setup`・`node …/src/cli.ts setup`・`sh -c '…'`・`eval` の中も止まる。名が変数か置き換えの命令（`$R setup`・`"$(command -v roster)" setup`）の後ろの `setup` も、何が動くか読めないので止める。通すのは `roster setup --check`（見るだけ）と、引用の中の字（`echo "roster setup"`）と、字を出す・読むだけの道具（`echo`・`grep` など）の引数。`ROSTER_RAW=1` は効かない。命令の側も、Claude Code の中（`CLAUDECODE`）・メンバー・標準入力が端末でない時は断る。すり抜ける物: script の中の `roster setup`・shell に pipe で渡す字（`echo roster setup | sh`）・shell の別名と関数・python の pty などで包んだ形（作るだけで消さないので、害は止めてある物を起こすまで。その時も一覧と [y/N] が出る）。
@@ -542,12 +602,22 @@ Auditor（役割 `auditor`。題は `Audit`、課題の Key は `audit`。skill 
 - **Chrome の直起こし**: Chrome・Chromium の仲間（Google Chrome・Chrome for Testing・Chromium・chrome-headless-shell・Microsoft Edge・Brave Browser など）のバイナリを直に起こす命令を、旗があっても止め、`roster chrome` の 1 行を案内する（[手元で起こす Chrome](/operations/#手元で起こす-chromeroster-chrome)。旗を書き忘れると、Chrome が macOS の keychain を読もうとし、Product Manager の画面にダイアログが出る。2026-11-28。台帳 #402・#403）。`sh -c`・`eval`・`exec`・`xargs`・`nohup`・`$(…)` の中と、`timeout`・`gtimeout`・`caffeinate`・`nice`・`env`（path つきも）・`arch` で包んだ形（重ねても）も見る。道具が変数の時は、名が `ROSTER_CHROME` か、同じ 1 行の中のその変数への代入の値が Chrome の時だけ止める（`"$R" chrome start` は通す）。代入の値が命令の置き換え（`CH=$(ls -d … Chrome for Testing …)`）なら、置き換えの中の字に Chrome の名があれば止める。道具が命令の置き換えだけ（`$(mdfind … chromium) --headless`）の時は、その頭の置き換え（`"$(…)"`・backtick も）の中の字に Chrome の名があれば止める（引数の置き換えは見ない）。案内の 1 行は、打ってそのまま通る形にする（`$` を含む語は二重引用、PATH で引く名は `"$(command -v chromium)"`、path の分からない Chrome for Testing は `--bin for-testing`、roster chrome が断る旗は外して訳に添える）。`open` の的が Chrome（`-a`・`-b` とまとめた旗・`.app` の path）の時は、別の訳で止める（Product Manager のふだんの Chrome で開く形。見せたいページは URL を報告に書く）。通すのは、`--version` だけの起こしと、`command -v`・`-V`。TPM メンバーにも効き、`ROSTER_RAW=1` は効かない（`cli/src/guard-chrome.ts`）。すり抜ける物: script・node の `child_process` の中から起こす Chrome、前の命令で変数に入れた path（同じ 1 行に代入が無い）、ほかの包む道具（`stdbuf`・旗の値を取る `sudo -u <名>` など）の後ろ。
 - **merge の直打ち**（2026-11-29 t-pq5v の段 3）: merge は `roster pr merge`（上の表）で打つ（レビューのいちばん新しい判定と、レビューのメンバーが見た commit を確かめてから merge する）。止めるのは、`gh pr merge`（`--auto`・`-R o/r`・`gh --repo o/r pr merge` も）、`gh api` の書き込み（`GET` でない `-X`・`-XPUT`・`--method PUT`・`--method=PUT` か、`-f`・`-F`・`--field`・`--raw-field`・`--input`）のうち `repos/<o>/<r>/pulls/<n>/merge`・`repos/<o>/<r>/merges`・`repos/<o>/<r>/merge-upstream`・既定の branch の ref（`git/refs/heads/main`・`master`。`git/refs` に `ref=refs/heads/main` で作る形も）への物と、Contents API（`repos/<o>/<r>/contents/…`。`branch` の欄が 1 つ以上あり、みな main・master でない branch を名指し（値を file から読む `-F branch=@<file>` も通さない）、`--input` が無い時だけ通す。欄が無ければ GitHub は既定の branch に commit を作り、`--input` の時は本文の `branch` を字で読めない。欄を重ねた形は gh も断るが、みなを見る。t-vqhy）への物（endpoint は `https://<host>/` と GHES の `api/v3/` の頭を除いて比べる）、`gh api graphql` で命令の字に `mergePullRequest`・`enablePullRequestAutoMerge`・`mergeBranch`・`updateRef`・`updateRefs` がある物、merge（か `updateRef`・`git/refs`）を含む別名を作る `gh alias set` と `gh alias import`。役割の有るメンバーも、役割の無い session（hook が付くのは TPM メンバーだけ）も止め、`ROSTER_RAW=1` は効かない。Product Manager の terminal には hook が無いので止まらない（急ぎの merge と、壊れた `roster pr merge` や guard を戻す PR の merge はそこで打つ）。通すのは、読む `gh api`（`GET`）と、作業の branch の ref を消す `gh api -X DELETE …/git/refs/heads/<branch>`（素の `git push --delete` と揃える）。役割の無い session（TPM メンバー）では、既定の branch を的にする素の `git push`（`git push origin main`・`+main`・`HEAD:main`・`refs/heads/main`・`--all`・`--mirror`・main を消す push）も止める（main へは PR と `roster pr merge` で入れる。役割の有るメンバーの push は上の素の `git push` の守りが止める）。送る branch を字で書かない push（refspec を書かない `git push`・`git push origin`・先が `HEAD`・`@` の refspec・先が置き換えか変数の refspec（`"$(git branch --show-current)"`・`$BRANCH`））も、今の branch が main かを字で読めないので止める（TPM メンバーは repo を変えないので、送る先を `git push origin <branch>` と書けば足りる。tag だけを送る `git push --tags` は通す。t-vqhy）。ほかの branch へ字で名指す push と branch を消す push は通す。すり抜ける物: query を file から渡す GraphQL（`-F query=@q.graphql`）・前から在る別名・script の中。
 - **役割の有るメンバーの、判定の守りを外す命令**（2026-11-29 t-pq5v の段 3）: `roster review allow`（役割の無い session だけが打つ）と、`roster` を動かす命令（命令の名か、`env`・`timeout`・`xargs` などの後ろの命令の名が `roster`。script を動かす道具（`node`・`sh`・`bash`・`npx`・`pnpm exec`・`npm exec` など。`npx tsx …`・`pnpm exec node …` のように重ねても）の script が `roster` か `…/src/cli.ts` の形も。表に無い旗の後ろの語は、旗の値か script か読めないので、roster の script なら動かすと読む。`cd …/roster && ROSTER_KEY=… pnpm …`・`node scripts/x.ts` は roster を動かさないので通す。t-vqhy）で `ROSTER_ROLE`・`ROSTER_KEY` を替える形（命令の前の代入・`env ROSTER_ROLE=…`・`env -u`・`env --unset`・`env -i`・同じ 1 行の `export`・`unset`。`xargs`・`timeout`・`nice` などの前置きの後ろの `env` と代入も（`xargs -n 1 env -u ROSTER_ROLE roster …`。t-vqhy）。`sh -c`・`eval` の中も）。roster の命令は役割と Key を環境変数で見分けるので、替えるとそのメンバーの物でない役割と Key で動く（`roster pr merge` の役割の確かめ・Staff Engineer メンバーの `roster review checkout`）。guard は hook の process の役割で見るので、命令の前の `ROSTER_ROLE=` では外れない。役割と Key はメンバーの物を使う。`ROSTER_RAW=1` は効かない。すり抜ける物: `env -S '<命令>'` の中の命令・表に無い前置き（`stdbuf` など）・名を替えて写した script（`cp …/cli.ts /tmp/x.ts`）・shell の関数と別名・script の file に包んだ命令（字で見る柵なので、書き方を選ばないと起きない形は塞がない）。
+- **利用者の秘密の file を字に含む命令**: 設定の `mcp` 欄の `protect` に書いた file（書く利用者の秘密など）の名を、命令の字のどこかに含む命令と、その server の `headersHelper` を動かす命令を止める（値が会話に出るため。`cli/src/mcp.ts` の `touchesProtected`）。DevOps Engineer メンバーは秘密を扱うので通す。Read・Edit は、settings の `permissions.deny` が止める。書く口は、TPM メンバーが `roster assign --mcp` で許したメンバーの MCP の道具で使う。すり抜ける物: 名を字で書かない形（間違えて読む・動かすのを止める守り）。
+- **メッセージを送る命令の 2 つの守り**（`roster ask`・`roster report`・`roster notify`・`roster answer`・`roster dismiss`・`roster assign`・`roster member`・`roster page put` を打つ時。`cli/src/commands/mail.ts` の `mailGuard`）:
+  - **subagent の中からの送る命令**: メンバーが中で起こした subagent が打った送る命令は止める（送る前の検査と、止めた後に本文を渡す hook は、メンバーの物）。subagent は、送る中身をメンバーに返す。
+  - **同じ返答の中で渡した物がある時**: 送る命令を書いた返答より後に、hook が渡した物があれば、1 度止める（渡された物を読んでから、同じ命令を打ち直す）。返答の位置は、会話の記録（transcript）の中の、その道具の呼び出しの行で見る。行が見つからない時は止めず、`mail-guard.jsonl` に残す。**Claude Code 2.1.332 では、guard が動く時（PreToolUse）に、その返答の行がまだ会話の記録に書かれていないので、この守りは働かない**（いつも見送る）。並べた送りは、送る前の検査が時刻で止める（上の「[メッセージを NATS で配る道](#メッセージを-nats-で配る道)」の「hook が渡した直後の送り」）。
+- **agent type ごとの守り**: hook の入力の `agent_type` が `figure-fixer`・`ship-reader`・`dependabot-scanner` の subagent は、それぞれ決めた命令の 1 つだけを通す。fork の skill が、メンバーの知らない agent type を指して親の model に落ちた subagent の命令も止める（台帳 #956）。通す命令の並びは[開発](/development/#archify図を描く道具とのつなぎ)。
+- **castlist に送れない時**: castlist を設定した project では、Bash・Monitor の命令の前に、session の登録と、model・effort の変わりを castlist に送る。送る物があるのに送れなければ止める（[セッションの台帳](#セッションの台帳castlist)）。混んでいる（503）時は、少し待って打ち直す。応えない時は、止めた文が起こし直しの 1 行を挙げるので、それを返答に書く（Product Manager が打つ）。
+- **guard が命令を見られない時**: 設定の file を読めない時など、guard の中で誤りが出たら、通さずに止める（素通りさせない）。訳は「guard が命令を見られません: …」で、状態の folder が在れば `guard.jsonl` に残す（`cli/src/program.ts` の `guard`）。どの命令も止まるので、訳を返答に書いて手を止める（設定を直すのは Product Manager か TPM メンバー）。
 
-hook は shell の命令を動かす道具（Bash と Monitor。Monitor も入力の `command` を shell で動かすので、どのメンバーでも同じに見る。台帳 #416）と、読むだけのメンバーでは file を書き替える道具にだけ付くので、claude.ai の Atlassian の connector の道具は見ない。メンバーは、`acli` に命令の無い課題の欄（コンポーネントなど）だけを connector で書き、コメントと状態は connector で書かない（決まりの「Jira の課題の欄を書く」）。
+### guard と一緒に付く hook
 
-見方は 2 つで違う。
+`roster start` と `roster assign` は、起こす claude に `--settings` で hook を付ける（`roster start` は、端末で起こす時も `--print` の 1 行そのものを動かすので、同じ引数の字で付く。file を挟まない）。その 1 つが guard を呼ぶ hook で、ほかに次の物を付ける。
 
-- 共有の環境は、命令を単純な命令に分けて `match` の語で当て、語で当たらなくても命令の字全体に `match` の字が含まれれば止める（疑わしければ止める）。字の含みだけの当たりを通すのは、どの単純な命令も、引数も入力も命令として動かさない道具の表（`cat`・`echo`・`grep`・`tail`・`roster`・git の読む命令など。字を動かす旗は外す）か、命令を起こす呼び出しの字の無い `python`・`node` の時だけ（2026-11-28 t-y67q）。だから here-document で file を書く命令・pipe の先の `tail`・python で文を書き替える命令・`roster file put … --name <環境の名>-x.png | tail` では止まらない。`sh`・`bash`・`sed`・`awk`・`xargs` など表に無い道具が 1 つでもあれば、今までどおり止まる（[設定](/configuration/) の `infra`）。名を書かずに的を選ぶ命令（`--all`・`-a`・`$(…)`・xargs・変数・glob）は、その動詞を持つ環境にみな当たる（castlist にも当たるので、Product Manager だけ）。自分の container は、`container ls` で名を見て、名を書いて打つ。container の命令の旗は、書き方をそろえてから当てる（`--name=x`・`--volume=x`・`-v=x`・`-vx`・`--mount …,source=x` は、`--name x`・`-v x` の項目に当たる）。`--name`・`-v` の値を変数・`$(…)` で渡すと、名か volume を宣言した環境にみな当たる（同じ行の代入と環境変数は読まない）。名と volume も字で書いて打つ。
-- 道具の直打ちは、命令を `;`・`&&`・`|`・改行などで単純な命令に分け、その頭（実際に打つ道具の命令）だけを見る（`cli/src/shell.ts` の `splitCommands`）。頭の代入（`FOO=1`）・前に付く語（`sudo`・`env`・`if` など）・path は外して見て、`$(…)`・`` `…` ``・`sh -c '…'` の中の命令も見る。引用の中の字・here-document の中身・注釈は命令でないので、commit の文や `grep` の型に道具の名が入っても止めない。
+同じ `--settings` で、session の始まりと終わりに `roster castlist session-start`・`roster castlist session-end` を呼ぶ hook も付ける（[セッションの台帳](#セッションの台帳castlist)。castlist を設定していなければ何もしない）。
 
-guard は字で見るので、防げるのは「うっかり」まで。script に包んだ命令や別名、shell の redirect での書き込みはすり抜ける。ほかの人と共有の環境を確実に守るには、メンバーに渡す権限を読むだけにする。
+同じ `--settings` で、文脈を圧縮した時だけ（SessionStart の matcher `compact`。matcher の無い項とは別の項）`roster after-compact` を呼ぶ hook も、どのメンバーにも TPM メンバーにも付ける。hook の標準出力は圧縮の後の文脈に入るので、命令は「文脈を圧縮した。続ける前に、次を Read で読み直す」と、役割の `SKILL.md` と `_shared/protocol.md` の path を出し、メンバーなら、名簿から受け持ち（課題の Key・今の依頼書・済んでいない依頼書）・返していないレビューの頼み（`roster review list --key` と同じ行）・開いた PR・引き直しの命令（`git worktree list`・`roster page list --key`）を出す。読むだけで、名乗り・送り・状態の書き込みはしない。開いた PR は、branch の頭（課題の Key の小文字と `/`。repo のメンバーは親の課題の Key も）で GitHub の検索（`gh search prs --author @me --state open -- "head:<頭>/"`）を、5 秒の上限を付けて引き、越えた・読めない時は、その検索の 1 行だけを出す（hook が圧縮の後の続きを待たせないため）。読めない物があっても 0 で終わる。メンバーは、この知らせが来たら、読み直してから続ける（`_shared/protocol.md` の「連絡の仕方」）。
+
+同じ `--settings` で、メッセージを渡す hook（`roster mail claim`・`roster mail release`・`roster mail gate`・`roster mail wait`・`roster mail prompt`）も、どのメンバーにも、その後ろに付ける（[メッセージを NATS で配る道](#メッセージを-nats-で配る道)）。TPM メンバーにだけ、手を止める時に返事の言葉を数える hook（`roster reply-language check`）も付ける: 最後の返事の仮名と漢字が 2 割より少なければ、1 回だけ日本語で書き直させる（コードの枠と `` `…` `` の中・URL と path・`>` で写した原文は数えない。`` `…` `` で囲まない file の名と命令の名は数える。中身は[開発](/development/)）。前の版が付けた `roster returned check` の hook は付けない。
+
+guard の hook は shell の命令を動かす道具（Bash と Monitor。Monitor も入力の `command` を shell で動かすので、どのメンバーでも同じに見る。台帳 #416）と、読むだけのメンバーでは file を書き替える道具にだけ付くので、claude.ai の Atlassian の connector の道具は見ない。メンバーは、`acli` に命令の無い課題の欄（コンポーネントなど）だけを connector で書き、コメントと状態は connector で書かない（決まりの「Jira の課題の欄を書く」）。
