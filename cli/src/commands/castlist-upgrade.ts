@@ -322,7 +322,9 @@ async function upgradeLocked(ctx: Context, options: { dryRun?: boolean, migrate?
 /** 移行がある時に出す、次の手の 1 行（環境 castlist-migrate の手続きで替える。t-2ysq）。 */
 export function migrateAsk(guard: InfraEnv['guard'] | undefined, note: string): string {
   if (guard === 'pm') return `移行があります。Product Manager の承認を TPM メンバーに頼み（roster infra approve ${MIGRATE_ENV} --minutes 60 --note "${note}"）、承認の後に roster castlist upgrade --migrate を打ってください`;
-  return `移行があります（${note}。当てた後は前の版へ戻せない。戻すのは写しから）。版と移行の番号を TPM メンバーに返して相談し、答えの後に roster castlist upgrade --migrate を打ってください`;
+  if (guard === 'tpm' || guard === 'free') return `移行があります（${note}。当てた後は前の版へ戻せない。戻すのは写しから）。版と移行の番号を TPM メンバーに返して相談し、答えの後に roster castlist upgrade --migrate を打ってください`;
+  // PM だけ・宣言が無い時は、--migrate が通らないので、相談を勧めない。
+  return `移行があります（${note}）。環境 ${MIGRATE_ENV} の手続き（roster infra list）を見て、TPM メンバーに返してください`;
 }
 
 /** 写しの DB を別の folder に置き、別の名と口で新しい版を起こして /healthz を待ち、止めてから読み直す。 */

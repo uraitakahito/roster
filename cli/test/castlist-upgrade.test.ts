@@ -328,7 +328,17 @@ describe.skipIf(noSqlite)('roster castlist upgrade: 移行のある版上げ', (
     expect(r.lines).toContain('上げた: castlist.box は v6.0.0（行 5・移行 0010 まで）');
   });
 
-  test('castlist-migrate が TPM に相談でも、DevOps Engineer メンバーでなければ --migrate は断る（t-2ysq）', async () => {
+  test('castlist-migrate が PM だけか宣言が無ければ、--dry-run の 20 は相談を勧めず、手続きを見るよう言う（t-2ysq）', async () => {
+    for (const infra of [{ ...INFRA, 'castlist-migrate': { guard: 'pm-only', match: ['roster castlist upgrade --migrate'] } }, { 'castlist-upgrade': INFRA['castlist-upgrade'] }]) {
+      const { ctx, deps } = rig({ migration: true }, { config: { castlist: CASTLIST, infra } });
+      const r = await castlistUpgrade(ctx, { dryRun: true }, deps);
+      expect(r.status).toBe(UPGRADE_EXIT.needsApproval);
+      expect(r.lines.at(-1)).toBe('移行があります（v6.0.0 0010）。環境 castlist-migrate の手続き（roster infra list）を見て、TPM メンバーに返してください');
+    }
+  });
+
+  // 断るのは、移行の判じの前の環境 castlist-upgrade の役割の確かめ（castlist-migrate の役割の止めは guard.test.ts が見る）。
+  test('castlist-migrate が TPM に相談でも、DevOps Engineer メンバーでなければ --migrate は castlist-upgrade の段で断る（t-2ysq）', async () => {
     const { ctx, deps, acts } = rig({ migration: true }, { role: 'software-engineer', config: { castlist: CASTLIST, infra: CONSULT_INFRA } });
     const r = await castlistUpgrade(ctx, { migrate: true }, deps);
     expect(r.status).toBe(UPGRADE_EXIT.refused);
