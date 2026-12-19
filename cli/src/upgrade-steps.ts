@@ -82,7 +82,7 @@ const RECIPES: Record<PinnedName, Recipe> = {
     docs: `${DOCS}/roster/operations/ の「セッションの台帳（castlist）」の「castlist の版を上げる」`,
     who: 'DevOps Engineer メンバー（roster castlist upgrade。TPM メンバーに頼む）',
     command: 'roster castlist upgrade',
-    how: '写し・写しでの試し・作り直し・名を待つ・確かめは命令がする。先に --dry-run で下見し、20（移行がある）なら Product Manager の承認（環境 castlist-migrate）の後に --migrate を付けて打つ',
+    how: '写し・写しでの試し・作り直し・名を待つ・確かめは命令がする。先に --dry-run で下見し、20（移行がある）なら、出た 1 行の手続き（環境 castlist-migrate）の後に --migrate を付けて打つ',
     hand: {
       docs: `${DOCS}/castlist/run.html の「版を上げる」`,
       who: 'Product Manager（自分の端末で打つ。メンバーは打てない）',
