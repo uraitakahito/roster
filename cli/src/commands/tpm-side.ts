@@ -2,7 +2,7 @@
 import { randomInt } from 'node:crypto';
 import { docMismatchLines, DOC_MISMATCH_LABEL } from '../doc-mismatch.ts';
 import { existsSync } from 'node:fs';
-import { assertSummary } from '../brief.ts';
+import { assertSummary, briefPrNow } from '../brief.ts';
 import { requireUp, claudeSessionRef } from '../castlist.ts';
 import { describeTrackers, OWN_LABEL, skippedWarnings, sourceLabel, type ConfigSource } from '../config.ts';
 import type { Context } from '../context.ts';
@@ -313,6 +313,8 @@ async function assignMember(ctx: Context, subjectKey: string, options: AssignOpt
   // 居場所を作る前に読む（読めなければ、メンバーを起こさずに止まる）。
   const copy = await issueCopy(ctx, issue ?? subjectKey, subjectKey, options.noIssueCopy);
   const briefUrl = options.brief;
+  // 依頼書の中の PR の今の状態（R24 の (b)）。新しいメンバーにはメッセージが無いので、名簿の行に残し、roster hello が出す。
+  const prs = briefUrl === undefined ? undefined : await briefPrNow(ctx, briefUrl);
   // Tech Lead メンバーの起こし直しで --members が無ければ、前の行の上限を受け継ぐ（TPM メンバーが下げた数を、起こし直しで失わない）。
   const members = options.members ?? (options.role === 'tech-lead' && existing?.role === 'tech-lead' ? existing.members : undefined);
   // 起こし直しで --mcp が無ければ、前の行の許しを受け継ぐ（同じ役割の時だけ）。
@@ -326,6 +328,7 @@ async function assignMember(ctx: Context, subjectKey: string, options: AssignOpt
     ...settings,
     ...(options.codeMode === true ? { codeMode: true } : {}),
     ...(briefUrl === undefined ? {} : { brief: briefUrl, firstBrief: briefUrl }),
+    ...(prs === undefined ? {} : { prNow: prs }),
     ...(issue === undefined ? {} : { issue }),
     ...(members === undefined ? {} : { members }),
     ...(mcp === undefined || mcp.length === 0 ? {} : { mcp }),
@@ -335,7 +338,7 @@ async function assignMember(ctx: Context, subjectKey: string, options: AssignOpt
   const sid = ctx.env.CLAUDE_CODE_SESSION_ID;
   // 前のメンバーが Code Mode で、今度は付けずに起こす時は、外れたことを出す（同じ課題の途中で on と off が混ざるのに、打った TPM メンバーが気づけるように。AI-60 の review-6）。
   const codeModeOff = existing?.codeMode === true && options.codeMode !== true ? ['Code Mode: 外して起こした（前のメンバーは Code Mode だった。続けるなら、閉じてから --code-mode で振り直す）'] : [];
-  const more = [...(issue === undefined ? [] : [`課題の記録: ${recordingTo(ctx, issue)}`]), ...(mcp === undefined || mcp.length === 0 ? [] : [`書く MCP: ${mcp.join('・')}（許した。このメンバーにだけ渡す）`]), ...codeModeOff, ...skew];
+  const more = [...(issue === undefined ? [] : [`課題の記録: ${recordingTo(ctx, issue)}`]), ...(mcp === undefined || mcp.length === 0 ? [] : [`書く MCP: ${mcp.join('・')}（許した。このメンバーにだけ渡す）`]), ...codeModeOff, ...(prs === undefined ? [] : [`依頼書の ${prs}（roster hello で渡す）`]), ...skew];
   // 起こす時に渡した依頼書を、送った記録に残す（最初の【done】の返事の先になる）。
   const spawned = briefUrl === undefined ? undefined : (member: RoleRecord): void => void recordLaunchAsk(ctx, 'brief', member.key, TPM_TITLE, member, [briefUrl, issueCopyLine(member)].filter(v => v !== undefined).join(' '));
   const launched = await launch(ctx, record, existing !== undefined, options.wait, more, sid ? claudeSessionRef(sid) : undefined, undefined, spawned);

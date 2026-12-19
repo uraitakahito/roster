@@ -15,6 +15,7 @@ TPM メンバーが Software Engineer メンバー・Tech Lead メンバー・De
 | 前提 | その課題だけの決まり（破壊的でよいか・後方互換を考えるか・触ってはいけない物・使う model の指示）。レビューを必ず受けさせる課題は、渡す相手で書き分ける: Software Engineer メンバー・DevOps Engineer メンバーには「レビューを受ける: 計画と PR を Staff Engineer メンバーに頼む」、Tech Lead メンバー（分けた課題）には「レビューを受ける: Tech Lead メンバーの計画と PR は Staff Engineer メンバーに頼む。repo のメンバーの計画と PR は Tech Lead メンバーが見る」、Tech Lead メンバーが repo のメンバーに渡す依頼書には「レビューを受ける: 計画と PR を Tech Lead メンバーに頼む」（これは、必ず受けさせる課題に限らず、どの repo のメンバーの依頼書にも書く。`tech-lead/SKILL.md` の 4。`SKILL.md` の 2・protocol.md の「レビュー」） |
 | 材料 | 読む物（貼られた文・ファイル・URL）。長い文は `<pre>` でそのまま |
 | TPM が知っていること | 調べ済みのこと・試して駄目だったこと |
+| 事実の出どころ | 依頼書に書いた事実（PR・課題の状態、path・API の道・code の名・版・数・設定の値）ごとに、どの記録・どの命令の出力で確かめたか（例: `gh pr view <URL> --json state` の 12-19 09:10Z の出力・`roster infra list`・`cli/src/brief.ts:30`・結果のページの URL）。確かめていない事は「未確認」と書く（メンバーが、使う前に確かめる）。memory から写した値は、写す前に書いてある確かめ先で確かめ直すか、「未確認」。形は下の「事実の出どころの節」。依頼書と `--note` の中の PR の URL には、`roster assign` が今の状態を足す（PR の状態は、この欄に書かなくてよい） |
 | 成果の形 | 何を出せば終わりか（`roster page put` で置く提案・計画・結果のページ・PR）。メンバーは【done】の後に次の【brief】か【dismiss】を待つので、「【done】の後は待つ」とは書かなくてよい |
 
 ## 書き方
@@ -41,6 +42,20 @@ TPM メンバーが Software Engineer メンバー・Tech Lead メンバー・De
 <ul><li>（課題の原文のまま。無ければ「書かれていない」）</li></ul>
 <h3>わからない所</h3>
 <ul><li>（無ければ「なし」）</li></ul>
+</section>
+```
+
+## 事実の出どころの節
+
+`<section id="sources">` で囲む。依頼書の事実が古いか違っていると、メンバーはそれを前提に手を進め、見つけて直すまで手戻りになる（監査 2 の R5・監査 3 の R24）。書いた事実の確かめ先が分かれば、メンバーが出どころを開いて確かめられる。命令は、この節を見ない（書き忘れても止まらない）。
+
+```html
+<section id="sources">
+<h2>事実の出どころ</h2>
+<table>
+<tr><th>事実</th><th>確かめた所</th></tr>
+<tr><td>（依頼書に書いた事実 1 つ）</td><td>（命令とその出力の時刻・file と行・ページの URL。確かめていなければ「未確認」）</td></tr>
+</table>
 </section>
 ```
 

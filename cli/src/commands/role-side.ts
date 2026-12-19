@@ -55,6 +55,7 @@ export async function hello(ctx: Context, options: { model?: string, effort?: st
     ...(record.subject === undefined ? [] : [`名簿の Key: ${record.key}`]),
     ...(isRepoMember(record) ? [`Tech Lead メンバー: ${readRole(ctx, subject)?.title ?? `${subject}（名簿に居ない）`}（このメンバーを起こし、依頼書を渡したメンバー）`] : []),
     `依頼書: ${record.brief ?? '無し（【brief】を待つ）'}`,
+    ...(record.prNow === undefined ? [] : [`依頼書の ${record.prNow}`]),
     ...mcpMemberLines(given, record.mcp),
     `課題管理の課題: ${record.issue === undefined ? '無し（記録しない）' : `${record.issue}（道具: ${recordingTo(ctx, record.issue)}）`}`,
     ...[issueCopyLine(record)].filter(v => v !== undefined),

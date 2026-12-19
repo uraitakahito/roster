@@ -3,8 +3,28 @@
 import { readFileSync } from 'node:fs';
 import type { Context } from './context.ts';
 import { pagePath } from './commands/page.ts';
+import { prNow } from './pr-now.ts';
 import { isPageUrl } from './commands/store.ts';
 import { TpmError } from './skill-sets.ts';
+
+/**
+ * 依頼書（置き場のページ）の本文と、添える字（--note）の中の PR の今の状態の 1 行（pr-now.ts）。PR の URL が無ければ undefined。
+ * 置き場のページでない・読めない依頼書は、添える字だけを見る（ここでは止めない。止めるかは、依頼書を確かめる側が決める）。
+ */
+export async function briefPrNow(ctx: Context, url: string, note?: string): Promise<string | undefined> {
+  // 置き場の外の URL は読まない。置き場のページを読めなくても、送りは止めず、一言の中の PR だけを読む（読めないページは URL の誤りか
+  // 置き場の落ちで、メンバーが依頼書を開く時に気づく。読めなかったと書くと、PR と関わらない【brief】にも行が付く）。
+  if (!isPageUrl(ctx.env, url)) return prNow(ctx, note);
+  let page: string | undefined;
+  try {
+    const [path = ''] = await pagePath(ctx, url);
+    page = readFileSync(path, 'utf8');
+  }
+  catch {
+    page = undefined;
+  }
+  return prNow(ctx, note, page);
+}
 
 /** 概要の節に要る字の数（見出しを除く）。見出しだけの空の節を止めるため。 */
 export const SUMMARY_MIN = 40;

@@ -25,6 +25,8 @@ export interface RoleRecord extends RoleSettings {
   brief?: string
   /** 起こしたときに渡した依頼書の URL（メンバーは roster hello で受ける）。前の版で起こしたメンバーには、この欄が無い（そのメンバーの最初の依頼書は、済んでいない物に数えない）。 */
   firstBrief?: string
+  /** 起こしたときに渡した依頼書と一言の PR の今の状態の 1 行（pr-now.ts。roster hello が出す。PR の URL が無ければ欄を書かない。続きの【brief】で消す）。 */
+  prNow?: string
   /** 課題管理の課題の Key（あれば）。 */
   issue?: string
   /** いちばん新しい課題の写しのページの URL（roster assign が置く）。 */
