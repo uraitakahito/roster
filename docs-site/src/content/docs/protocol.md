@@ -471,7 +471,7 @@ Auditor（役割 `auditor`。題は `Audit`、課題の Key は `audit`。skill 
 |---|---|---|
 | `roster audit start` | Product Manager | 名簿に Auditor の行を書き、居場所を作って、名乗るまで待つ（`--model`・`--effort`・`--permission-mode`・`--compact-window`・`--wait`）。Auditor は project に 1 人で、もうあれば断る。居場所が消えていれば起こし直す。skill `/audit` が無ければ断る |
 | `roster setup` | Product Manager | 新しい環境で、project の folder で 1 度打つ準備。container system・DNS の domain `box`・castlist・NATS・artifact-shelf・pagetray・callboard の無い物だけを順に作り、名でつながるかを確かめる（[運用](/operations/#新しい環境の準備roster-setup)）。`--check` は見るだけで、どのメンバーからも打てる |
-| `roster hello` | Auditor | 居場所の題を `Audit` にし、色（Olive）を付け直し、状態を出し、監査の規程・手順の path と、前の監査・答えの出ていない報告を返す。TPM メンバーが起きていなくても名乗れる |
+| `roster hello` | Auditor | 居場所の題を `Audit` にし、印（🧾）を付け直し、状態を出し、監査の規程・手順の path と、前の監査・答えの出ていない報告を返す。TPM メンバーが起きていなくても名乗れる |
 | `roster audit begin [番号…]` | Auditor | 監査を始める（番号があれば、その件の臨時の監査）。**前の報告の後に新しい文脈になっていなければ、始めずに止まる**（`gate.jsonl` に `stale-context`）。通れば、監査の材料（規程・手順・前の監査・答えの出ていない報告・この監査が何回目か（前の報告の数＋1。詳細のページの頭書きの「監査 N」）・台帳の件数）を返す |
 | `roster audit fresh` | Auditor の hook | メンバーを起こした時（`startup`）と `/clear` の時（`clear`）に、新しい文脈の印を書く。続きから開いた時（`resume`）と文脈を要約した時（`compact`）は書かない |
 | `roster report audit` | Auditor | 監査のページを Product Manager へじかに報告した、と記録する。`--url` は監査のまとめ（`audit-<番号>.html`）だけを受ける。`--item` は題か勧告の詳細のページ（`finding-<番号>.html`。前の監査の詳細は `audit-<番号>.html`）の URL で、字が詳細の URL で始まれば、詳細の題を頭に付けて写しと記録に載せる（字の中の Key `audit` のページの URL が、まとめと同じ・置き場に無いなら断る。Key `audit` の外の URL はそのまま通す）。TPM メンバーに写し（【audit】）を送り、状態を `回答待ち(PM): 監査の報告` にする。TPM メンバーが起きていなければ、写しは送らずに記録だけ書く |
