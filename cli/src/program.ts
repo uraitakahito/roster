@@ -166,6 +166,7 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
     .option('--members <数>', 'Tech Lead メンバーが起こしてよい repo のメンバーの数の上限を下げる（--role tech-lead だけ。1〜5。無ければ 5。戻すなら 5）')
     .option('--mcp <名...>', '許したメンバーにだけ渡す MCP の server（設定の mcp 欄で optIn の物）。名簿に残り、起こし直しでも続く')
     .option('--no-mcp', '名簿の MCP の許し（--mcp）を外す（用語の直しが済んだメンバーを別の課題に移す時）')
+    .option('--on <道具>', 'メンバーを起こす道具（cmux・herdr。既定は config.jsonc の transport。起こす時だけ効く。Staff Engineer メンバーには書けない）')
     .option('--wait <秒>', '起こしたメンバーの roster hello を待つ秒（0 なら待たない）', '90')
     .action(async (key: string, { issueCopy, members, ...options }: Omit<AssignOptions, 'wait' | 'role' | 'noIssueCopy' | 'members'> & { wait: string, role: string, issueCopy: true | string, members?: string }) => {
       if (!(ROLE_NAMES as string[]).includes(options.role)) throw new TpmError(`--role は ${ROLE_NAMES.join('・')} のどれかにしてください`);

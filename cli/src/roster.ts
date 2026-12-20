@@ -245,7 +245,7 @@ export function ownAddress(ctx: Context): string {
  */
 export function ownPort(ctx: Context): Port | undefined {
   const key = envOf(ctx.env, 'KEY');
-  const address = key ? readRole(ctx, key)?.address : ctx.state.read<TpmRecord>('tpm.jsonc')?.address;
+  const address = key ? readRole(ctx, key)?.address : tpmSeat(ctx);
   if (address === undefined) return ctx.ports.launch;
   try {
     return ctx.ports.of(address);

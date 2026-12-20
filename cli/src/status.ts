@@ -31,7 +31,7 @@ export function present(ctx: Context, address: string, view: View): string | und
 }
 
 /** 見せる欄の呼び名（結果に出す行のため）。 */
-const VIEW_NAMES: Record<keyof View, string> = { title: '題', description: '説明', color: '色', model: '状態 model', wait: '状態 wait' };
+const VIEW_NAMES: Record<keyof View, string> = { title: '題', description: '説明', color: '色', mark: '印', model: '状態 model', wait: '状態 wait' };
 
 /** 居場所に見せ、見せられなければ結果に出す 1 行を返す（見せられたら空）。 */
 export function presentLines(ctx: Context, address: string, view: View): string[] {

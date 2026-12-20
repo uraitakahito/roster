@@ -12,7 +12,7 @@ import { addReview, leadReviews, openReviews, parsePullName, patchReview, pullKe
 import { isAlive, isRepoMember, readRole, staffKey, subjectOf, writeRole, type RoleRecord } from '../roster.ts';
 import { resolveSettings, type SettingsLayer } from '../settings.ts';
 import { skillSetDir, TpmError } from '../skill-sets.ts';
-import { issueCopy, launch, NotStartedError, roleDefaults } from './launch.ts';
+import { besidePort, issueCopy, launch, NotStartedError, roleDefaults } from './launch.ts';
 import { notAuditor, notRepeatToPeer, oneLine, record, recordLaunchAsk, sender, showWait, toPeer, wait } from './messages.ts';
 import { putPage } from './page.ts';
 import { pageOwner } from './reply.ts';
@@ -281,7 +281,7 @@ export async function launchStaff(ctx: Context, subject: RoleRecord, asks: Revie
       const id = recordLaunchAsk(ctx, 'ask-review', subject.key, subject.title, made, `${briefUrl} 頼み: ${asks.map(r => `#${r.n}`).join(' ')} ${last.url}`, subject, before);
       for (const r of asks) patchReview(ctx, r.n, { ask: id });
     };
-    out = await launch(ctx, member, options.again, options.wait, [...(options.more?.(issue) ?? []), ...skew], sid ? claudeSessionRef(sid) : undefined, label.description, spawned);
+    out = await launch(ctx, member, options.again, options.wait, [...(options.more?.(issue) ?? []), ...skew], sid ? claudeSessionRef(sid) : undefined, label.description, spawned, besidePort(ctx, subject.address));
     markDelivered(ctx, asks, member);
   }
   catch (e) {

@@ -13,8 +13,8 @@ export const TRACKERS = ['jira', 'github', 'none'] as const;
 /** 課題管理の道具の名前。 */
 export type Tracker = typeof TRACKERS[number];
 
-/** メンバーどうしの連携の道具。file は試験用（ファイルにメッセージを書くだけ）。 */
-export const TRANSPORTS = ['cmux', 'file'] as const;
+/** メンバーどうしの連携の道具（新しい居場所を起こす口を、これで選ぶ）。file は試験用（ファイルに書くだけ）。 */
+export const TRANSPORTS = ['cmux', 'herdr', 'file'] as const;
 /** 連携の道具の名前。 */
 export type Transport = typeof TRANSPORTS[number];
 

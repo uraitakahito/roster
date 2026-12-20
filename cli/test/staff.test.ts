@@ -99,13 +99,15 @@ describe('roster assign --role staff-engineer', () => {
     });
     const out = await assign(tpm, 'AI-8', STAFF);
     expect(out[0]).toBe('起こした: レビュー AI-8: 計画 plan-1（file:2・Opus 5.5 · high）');
-    expect(out).toContain('居場所の色（Purple）を付けられなかった: unknown color');
+    expect(out).toContain('居場所の色（Purple）・印（🔍）を付けられなかった: unknown color');
     expect(requireRole(w.tpm, 'AI-8.staff').address).toBe('file:2');
   });
 
   test('Staff Engineer メンバーの題は命令が作るので、--title は止める（黙って捨てない）', async () => {
     const w = await started();
     await expect(assign(w.tpm, 'AI-8', { ...STAFF, title: 'レビュー' })).rejects.toThrow(/Staff Engineer メンバーの題は、レビューの頼みから命令が作ります。--title は書かないでください/);
+    // 起こす道具は、課題のメンバーと同じ物に決まる。--on を黙って捨てずに断る（AI-95 の review-11）。
+    await expect(assign(w.tpm, 'AI-8', { ...STAFF, on: 'file' })).rejects.toThrow(/Staff Engineer メンバーは、課題のメンバーと同じ道具で起こします。--on は書かないでください/);
     expect(w.wire.list().map(s => s.address)).toEqual(['file:1']);
   });
 

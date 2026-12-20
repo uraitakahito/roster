@@ -92,7 +92,7 @@ export function auditorHello(ctx: Context, record: RoleRecord): string[] {
   record.address = ctx.ports.launch.runtime.self();
   record.helloAt = ctx.now().toISOString();
   // Product Manager が手で起こした居場所でも、バナーの hook が名簿と突き合わせられるように、題をここで付ける（色も同じく付け直す）。
-  const painted = presentLines(ctx, record.address, { title: record.title, color: ROLES[record.role].color, model: modelStatus(record.model, record.effort) });
+  const painted = presentLines(ctx, record.address, { title: record.title, color: ROLES[record.role].color, mark: ROLES[record.role].mark, model: modelStatus(record.model, record.effort) });
   putWait(ctx, record.address, WAIT.pm('/audit'));
   writeRole(ctx, record);
   return [

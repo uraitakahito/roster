@@ -163,12 +163,16 @@ export interface RoleDef {
    * 選んだ居場所の地の青と紛れない色（青・紺・藍・水色・青緑・灰は使わない）で、暗い画面で地から浮く色。
    */
   color: string
+  /** 役割の印（絵文字）。色を出せない道具（herdr）で、居場所の題の頭に付けて役割を見分ける。役割ごとに 1 つ。 */
+  mark: string
   /** 【dismiss】を待たずに【end】を送ってよいか（PR 1 本を受け持つメンバーは、merge のメッセージで終える）。 */
   endsWithoutDismiss: boolean
 }
 
 /** TPM メンバーの居場所の色（RoleDef の color と同じ決め）。名乗る時に自分に付ける。 */
 export const TPM_COLOR = 'Amber';
+/** TPM メンバーの役割の印（RoleDef の mark と同じ決め）。 */
+export const TPM_MARK = '📋';
 
 /** roster start が起こす TPM メンバーの model など。 */
 export const TPM_SETTINGS: RoleSettings = { model: 'claude-opus-5-5', effort: 'medium', permissionMode: 'bypassPermissions' };
@@ -185,6 +189,7 @@ export const ROLES = {
     /** 居場所の題（`SWE <Key>: <短い題>`）。サイドバーで短い題が切れないよう、メンバーの名を略す。 */
     title: (key, short) => `SWE ${key}: ${short}`,
     color: 'Green',
+    mark: '🛠',
     endsWithoutDismiss: false,
   },
   'tech-lead': {
@@ -195,6 +200,7 @@ export const ROLES = {
     /** 居場所の題（`Lead <Key>: <短い題>`）。分けた課題の全体をまとめるメンバーで、課題に 1 人。 */
     title: (key, short) => `Lead ${key}: ${short}`,
     color: 'Red',
+    mark: '🧭',
     endsWithoutDismiss: false,
   },
   'devops-engineer': {
@@ -204,6 +210,7 @@ export const ROLES = {
     /** 居場所の題（`DevOps`）。DevOps Engineer メンバーは 1 人だけなので、Key を付けない。 */
     title: () => 'DevOps',
     color: 'Orange',
+    mark: '🔧',
     endsWithoutDismiss: false,
   },
   'sustaining-engineer': {
@@ -213,6 +220,7 @@ export const ROLES = {
     /** 居場所の題（`Sustaining <Key>`）。 */
     title: key => `Sustaining ${key}`,
     color: 'Magenta',
+    mark: '🔄',
     endsWithoutDismiss: true,
   },
   'staff-engineer': {
@@ -223,6 +231,7 @@ export const ROLES = {
     /** 居場所の題（`レビュー <課題の Key>: <見る物>`）。見る物は頼みから命令が作り（reviews.ts の reviewLabel）、頼みのたびに替える。課題のメンバーの隣に、課題ごとに立つ。 */
     title: (key, target) => `レビュー ${key}: ${target}`,
     color: 'Purple',
+    mark: '🔍',
     endsWithoutDismiss: false,
   },
   'auditor': {
@@ -233,6 +242,7 @@ export const ROLES = {
     /** 居場所の題（`Audit`）。Auditor は 1 人だけなので、Key を付けない。 */
     title: () => 'Audit',
     color: 'Olive',
+    mark: '🧾',
     endsWithoutDismiss: false,
   },
 } as const satisfies Record<string, RoleDef>;
