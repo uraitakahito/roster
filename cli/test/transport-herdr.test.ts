@@ -117,6 +117,20 @@ describe('HerdrTransport: 動かす口', () => {
     expect(lines().slice(0, 5)).toEqual(['hc get ai-95 --json', 'hc rm ai-95 --json', 'hc get ai-95 --json', 'hc rm ai-95 --json', 'hc get ai-95 --json']);
   });
 
+  test('clear は、同じ名の終わった terminal だけを一覧から消す（生きている物・無い物には触れない）', () => {
+    let left = 1;
+    const ended = fake([
+      ['hc get', () => (left > 0 ? json({ address: 't3', name: 'ai-95', state: 'finished' }) : notFound)],
+      ['hc rm', () => (left--, json({ removed: 't3' }))],
+    ]);
+    expect(ended.transport.clear('herdr:ai-95')).toBe(true);
+    expect(ended.lines()).toEqual(['hc get ai-95 --json', 'hc rm ai-95 --json', 'hc get ai-95 --json']);
+    const live = fake([['hc get', json({ address: 't3', name: 'ai-95', state: 'live' })]]);
+    expect(live.transport.clear('herdr:ai-95')).toBe(false);
+    expect(live.lines()).toEqual(['hc get ai-95 --json']);
+    expect(fake([['hc get', notFound]]).transport.clear('herdr:ai-95')).toBe(false);
+  });
+
   test('同じ名の居場所がもう動いていれば、閉じてから起こし直すよう伝えて止まる。ほかの落ちは HerdrDown', () => {
     const taken = fake([['hc get', json({ address: 't3', name: 'ai-95', state: 'live' })], ['hc run', failure(1, 'name_taken')]]);
     expect(() => taken.transport.launch(SPEC)).toThrow(/同じ名（ai-95）の居場所がもう動いています。roster close で閉じてから/);

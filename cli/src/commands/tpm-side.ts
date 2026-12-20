@@ -18,6 +18,7 @@ import { allRoles, assertKey, isAlive, isRepoMember, isStaffKey, LOCAL_KEY, MAX_
 import { readSkillSets, skillSetDir, TpmError } from '../skill-sets.ts';
 import { forgetStatus, presentLines, putWait, shownWait } from '../status.ts';
 import { route } from '../tracker/routed.ts';
+import { NoPort } from '../transport/ports.ts';
 import { findHook, oldBannerConfigNotice, staleHook } from './banner.ts';
 import { castlistHello, closeLaunch, sweep } from './castlist.ts';
 import { mcpWarning, probeAll, memberServers } from '../mcp.ts';
@@ -359,6 +360,17 @@ async function assignMember(ctx: Context, subjectKey: string, options: AssignOpt
   return [...launched, ...startIssue(ctx, issue)];
 }
 
+/** 終わった居場所の残りを片付けたか。片付けを持たない口・表に無い頭の口（外した道具で起こした古い行）は、何もしない。 */
+function clearEnded(ctx: Context, address: string): boolean {
+  try {
+    return ctx.ports.of(address).runtime.clear?.(address) === true;
+  }
+  catch (e) {
+    if (e instanceof NoPort) return false;
+    throw e;
+  }
+}
+
 /**
  * 名簿の行のメンバーを 1 人閉じる: castlist に幕引きを送り、居場所を閉じ、その受け手の取り口と残りを消して、名簿から消す。
  * 子のメンバーも閉じる closeWithChildren が使う。
@@ -375,6 +387,8 @@ export async function closeMember(ctx: Context, record: RoleRecord): Promise<str
     ctx.ports.of(record.address).runtime.stop(record.address);
     forgetStatus(ctx, record.address);
   }
+  // 終わった居場所を一覧に残す道具（herdr）では、残り（終わった terminal と、その状態の字）も片付ける。残りは同じ名の終わった物だけなので、別の者の物ではない。
+  else if (record.address !== undefined && clearEnded(ctx, record.address)) forgetStatus(ctx, record.address);
   // この受け手の取り口と残りを消し、残っていた物を記録する。
   const mail = await clearMember(ctx, record);
   removeRole(ctx, record.key);

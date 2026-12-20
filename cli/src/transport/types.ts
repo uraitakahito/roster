@@ -38,6 +38,11 @@ export interface Runtime {
   /** 居場所を閉じる。 */
   stop(address: string): void
   /**
+   * 終わった居場所の残りを片付ける（道具が、終わった居場所を一覧に残す時だけ持つ。herdr は、窓で閉じた・命令が終わった terminal を残す）。
+   * 生きている居場所には触れない。片付けた物があれば true。
+   */
+  clear?(address: string): boolean
+  /**
    * この process が居る居場所の宛先を、道具に聞く。
    * roster が起こさないメンバー（TPM メンバー・Auditor）が名乗る時と、名簿に自分の宛先が無い時だけ使う（ふだんは名簿の宛先を読む。messages.ts の ownAddress）。
    */
