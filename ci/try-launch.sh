@@ -114,7 +114,7 @@ if [ "${TOOL}" = herdr ]; then
     "${HC}" server status --json || exit 1
   echo
   # 途中で切られると片付け（trap）が動かず、この core が残る。その時に止める行を出しておく。
-  echo "（途中で切られて、この core が残った時に止める行: HC_SESSION=${HC_SESSION} XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR} hc server stop）"
+  echo "（途中で切られて、この core が残った時に止める行（Claude Code の中では guard が hc server stop を止めるので、頭の ROSTER_RAW=1 で外す）: ROSTER_RAW=1 HC_SESSION=${HC_SESSION} XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR} hc server stop）"
   ON=(--on herdr)
 fi
 

@@ -3,7 +3,7 @@
 // 居場所は、label `herdr.space`（と `herdr.tab`）を付けた terminal。Herdr.app の窓は、その label を読んで space と tab に並べる。
 // どの core に頼むかは、命令を打った環境（HC_SESSION など）で決まる（hc が読む。roster は渡さない）。
 // core が動いていなければ、hc は初めの命令で core を起こし、その時の環境が terminal みなに渡る。
-// だから hc には、打った居場所の印（cmux・roster・Claude Code の変数と、cmux の道具の PATH）を抜いた環境を渡す。
+// だから hc には、残すと決めた変数だけの環境（CORE_ENV。PATH は cmux の道具の欄を抜く）を渡し、打った居場所の印を渡さない。
 import { createHash } from 'node:crypto';
 import { delimiter } from 'node:path';
 import type { Exec, ExecResult } from '../exec.ts';
@@ -18,8 +18,12 @@ const NAME_LIMIT = 32;
 const HASH_LENGTH = 8;
 /** HC_SESSION が無い時に hc が使う core の名（socket は `default.sock`。その core の terminal には HC_SESSION が渡らない）。 */
 const DEFAULT_SESSION = 'default';
-/** core に渡さない環境変数: 打った居場所とメンバーを指す物（cmux の居場所・roster の受け持ち・Claude Code の session）。CLAUDE_CONFIG_DIR は設定の在り処なので残す。 */
-const SEAT_ENV = /^(?:CMUX_|ROSTER_|CLAUDE_CODE_|CLAUDECODE$|CLAUDE_PID$|CLAUDE_EFFORT$)/;
+/**
+ * core に渡す環境変数（ほかは渡さない）: 利用者と shell・言葉・一時の folder・ssh の鍵の口、hc と Herdr.app の変数、Claude Code の設定の在り処。
+ * 残す物を挙げるのは、打った居場所の印（cmux と端末の変数・roster の受け持ち・Claude Code の session・版を決める道具の変数）が、
+ * 道具が変数を足すたびに漏れないようにするため。terminal の中は login の shell が設定を読むので、足りない物は shell が足す。
+ */
+const CORE_ENV = /^(?:HOME|USER|LOGNAME|SHELL|LANG|LC_.+|TMPDIR|SSH_AUTH_SOCK|PATH|HC_.+|XDG_.+|HERDR_.+|CLAUDE_CONFIG_DIR)$/;
 /** core に渡さない PATH の欄: cmux が居場所ごとに足す道具（claude の wrapper など）。 */
 const SEAT_PATH = /\/\.cmuxterm\/|\/cmux\.app\//;
 /** hc の終了コード: 名指した terminal が無い。 */
@@ -55,9 +59,9 @@ export function herdrName(key: string): string {
   return `${name.slice(0, NAME_LIMIT - HASH_LENGTH - 1).replace(/-+$/, '')}-${hash}`;
 }
 
-/** hc に渡す環境: 打った居場所の印を抜いた物（core を起こす回でも、起こしたメンバーに TPM メンバーの居場所の変数が渡らない）。 */
+/** hc に渡す環境: 残すと決めた変数だけで、PATH からは cmux の欄を抜く（core を起こす回でも、起こしたメンバーに TPM メンバーの居場所の変数が渡らない）。 */
 export function coreEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-  const kept = Object.fromEntries(Object.entries(env).filter(([name]) => !SEAT_ENV.test(name)));
+  const kept = Object.fromEntries(Object.entries(env).filter(([name]) => CORE_ENV.test(name)));
   return env.PATH === undefined ? kept : { ...kept, PATH: env.PATH.split(delimiter).filter(dir => !SEAT_PATH.test(dir)).join(delimiter) };
 }
 

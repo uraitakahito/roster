@@ -56,8 +56,17 @@ describe('herdr の名と環境', () => {
       CLAUDECODE: '1',
       CLAUDE_PID: '1',
       CLAUDE_EFFORT: 'high',
+      // 残す物に挙げていない変数は、名を知らなくても渡さない（端末・版を決める道具の変数）。
+      GHOSTTY_SURFACE_ID: 'g',
+      TERM_PROGRAM: 'ghostty',
+      TERMINFO: '/Applications/cmux.app/Contents/Resources/terminfo',
+      NODENV_ORIG_PATH: '/Users/me/.cmuxterm/cmux-cli-shims/x:/usr/bin',
+      NODENV_VERSION: '26.13.0',
+      LC_ALL: 'ja_JP.UTF-8',
+      SSH_AUTH_SOCK: '/tmp/ssh',
+      HERDR_TELEMETRY: '0',
     };
-    expect(coreEnv(env)).toEqual({ HOME: '/Users/me', PATH: '/Users/me/.local/bin:/usr/bin', HC_SESSION: 'main', XDG_RUNTIME_DIR: '/tmp/r', CLAUDE_CONFIG_DIR: '/Users/me/.config/claude' });
+    expect(coreEnv(env)).toEqual({ HOME: '/Users/me', PATH: '/Users/me/.local/bin:/usr/bin', HC_SESSION: 'main', XDG_RUNTIME_DIR: '/tmp/r', CLAUDE_CONFIG_DIR: '/Users/me/.config/claude', LC_ALL: 'ja_JP.UTF-8', SSH_AUTH_SOCK: '/tmp/ssh', HERDR_TELEMETRY: '0' });
     expect(coreEnv({ HOME: '/Users/me' })).toEqual({ HOME: '/Users/me' });
   });
 

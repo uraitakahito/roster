@@ -277,7 +277,7 @@ Auditor が、件の記録に残っている物（Key・役割・時刻）で ca
 
 - **宛先**は `herdr:<名>`。名は名簿の Key から作る（小文字にし、a-z・0-9・`-`・`_` のほかの字を `-` に替える。`AI-95.staff` は `ai-95-staff`。32 字より長ければ 23 字までに切り、尻に `-` と Key の hash の 8 字を足す）。core の番号（`t4`）は宛先にしない。
 - **起こす**: `hc run --bg --no-parent --name <名>` で、login shell 越しにメンバーの起こしの命令を打つ。同じ名の終わった terminal が残っていれば先に片付け、動いている terminal が在れば起こさずに止まる。label `herdr.space`・`herdr.tab`（Herdr.app の窓が、space と tab に並べるのに読む）と、題の `roster.title` を付ける。
-- **どの core か**は、命令を打った環境（`HC_SESSION` など）で決まる（`hc` が読む。roster は渡さない）。terminal の中の環境は、core を起こした時の環境。core が動いていなければ、`hc` は初めの命令で core を起こすので、roster は `hc` に、打った居場所の印（`CMUX_`・`ROSTER_`・`CLAUDE_CODE_` で始まる変数・`CLAUDECODE`・`CLAUDE_PID`・`CLAUDE_EFFORT` と、cmux が足す PATH の欄）を抜いた環境を渡す（cmux の居場所の TPM メンバーが `--on herdr` で core を起こしても、起こしたメンバーに cmux の変数と cmux の claude の wrapper が渡らない）。`CLAUDE_CONFIG_DIR` は残す。
+- **どの core か**は、命令を打った環境（`HC_SESSION` など）で決まる（`hc` が読む。roster は渡さない）。terminal の中の環境は、core を起こした時の環境。core が動いていなければ、`hc` は初めの命令で core を起こすので、roster は `hc` に、残すと決めた変数だけの環境を渡す: `HOME`・`USER`・`LOGNAME`・`SHELL`・`LANG`・`LC_*`・`TMPDIR`・`SSH_AUTH_SOCK`・`HC_*`・`XDG_*`・`HERDR_*`・`CLAUDE_CONFIG_DIR` と、cmux が足す欄を抜いた `PATH`（cmux の居場所の TPM メンバーが `--on herdr` で core を起こしても、起こしたメンバーに、打った居場所の印（cmux と端末の変数・roster の受け持ち・Claude Code の session）と cmux の claude の wrapper が渡らない。足りない物は、terminal の login の shell が設定から足す）。
 - **見せる**: 題と印は label（`roster.title`・`roster.mark`）に持ち、Herdr.app の窓が起きていれば、space の名を `<印> <題>`、tab の名を待ちの字にする（`herdr-app do space.rename`・`tab.rename`）。窓が起きていなければ、何も出さずに続ける（誤りにしない）。色・説明・進みは出さない。
 - **知らせ**: roster からは出さない（Herdr.app が、待ちの変わりを自分で知らせる）。
 - **ページを開く**（`roster show`）: OS の既定の browser で開く（`open <URL>`）。
