@@ -40,8 +40,8 @@ import { launchStaff, markBriefed, markDelivered, putStaffBrief, relabelStaff, S
 export async function tpmHello(ctx: Context, options: { model?: string, effort?: string } = {}): Promise<string[]> {
   const settings = resolveSettings('tpm', { flags: { model: options.model, effort: options.effort ?? ctx.env.CLAUDE_EFFORT }, env: ctx.env });
   const greeting = [...await castlistHello(ctx), ...mcpWarning(ctx.config.mcp, await probeAll(memberServers(ctx.config.mcp).servers, ctx.env)), ...skippedWarnings(ctx.config)];
-  // TPM メンバーの居場所は利用者が作るので、宛先は名乗る時に道具に聞き、居場所の印と一緒に覚える（後の命令は道具に聞かない）。
-  const runtime = ctx.ports.launch.runtime;
+  // TPM メンバーの居場所は利用者が作るので、宛先は名乗る時に、自分の居る道具（環境変数の印で選ぶ。設定の transport ではない）に聞き、居場所の印と一緒に覚える（後の命令は道具に聞かない）。
+  const runtime = ctx.ports.here(ctx.env).runtime;
   const address = runtime.self();
   const seat = runtime.seat(ctx.env);
   // 題・色も、名乗る時に自分で付ける。

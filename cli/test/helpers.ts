@@ -524,7 +524,7 @@ export function withPort(ctx: Context, over: Partial<Runtime & Display>): Contex
     runtime: Object.assign(Object.create(base.runtime) as Runtime, over),
     display: Object.assign(Object.create(base.display) as Display, over),
   };
-  return { ...ctx, ports: { launch: port, of: () => port } };
+  return { ...ctx, ports: { launch: port, here: () => port, of: () => port } };
 }
 
 export function world(config: Record<string, unknown> = {}, env: NodeJS.ProcessEnv = {}, folders: Record<string, Record<string, unknown>> = {}, options: WorldOptions = {}): World {

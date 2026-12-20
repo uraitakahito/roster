@@ -2,11 +2,13 @@
 # merge の前の試し: 名指した worktree の roster で、使い捨ての project にメンバーを 1 人起こし、
 # 名乗り・状態 wait・メッセージが渡るか・閉じるまでを見る（AI-95。docs の「開発」の「merge の前の試し」）。
 #
-# 使い方:  ci/try-launch.sh <試す worktree> [cmux|herdr]
+# 使い方:  ci/try-launch.sh <試す worktree> [cmux|herdr|herdr-default]
 #
 # 2 つ目の引数は、メンバーを起こす道具（無ければ cmux）。herdr なら、使い捨ての herdr-core を別の session（HC_SESSION）と
 # 別の状態の folder で起こし、そこにメンバーを起こす（roster assign --on herdr）。動いている herdr-core と Herdr.app の窓には触れない
 # （窓を開かないので、題と待ちの字が窓に出るかは見ない）。終わりに、起こした core を止める。
+# herdr-default は、既定を herdr に替えた形: 使い捨ての project の設定に "transport": "herdr" を書き、cmux の居場所で名乗った
+# TPM メンバーの側から、--on を付けずに herdr へ起こす。続けて、戻しの 1 行（roster assign --on cmux）で cmux にも 1 人起こせるかを見る。
 #
 # 打つのは、TPM メンバーの居場所（メンバーの居場所からは打てない。振る・閉じる命令は TPM メンバーの側の命令）。
 # 使い捨ての状態で TPM メンバーとして名乗るので、打った居場所の題・色・状態の字を TPM メンバーの物に替える。ほかの terminal では打たない。
@@ -17,8 +19,8 @@
 set -u
 
 TOOL=${2:-cmux}
-if [ $# -lt 1 ] || [ $# -gt 2 ] || [ ! -x "$1/cli/bin/roster" ] || { [ "${TOOL}" != cmux ] && [ "${TOOL}" != herdr ]; }; then
-  echo "使い方: $0 <試す worktree> [cmux|herdr]（<worktree>/cli/bin/roster が要る）" >&2
+if [ $# -lt 1 ] || [ $# -gt 2 ] || [ ! -x "$1/cli/bin/roster" ] || { [ "${TOOL}" != cmux ] && [ "${TOOL}" != herdr ] && [ "${TOOL}" != herdr-default ]; }; then
+  echo "使い方: $0 <試す worktree> [cmux|herdr|herdr-default]（<worktree>/cli/bin/roster が要る）" >&2
   exit 2
 fi
 WORKTREE=$(cd "$1" && pwd)
@@ -29,7 +31,7 @@ if [ ! -d "${WORKTREE}/cli/node_modules" ]; then
 fi
 
 HC=''
-if [ "${TOOL}" = herdr ]; then
+if [ "${TOOL}" != cmux ]; then
   HC=$(command -v hc) || {
     echo "hc（herdr-core の CLI）が PATH にありません" >&2
     exit 2
@@ -61,7 +63,7 @@ roster() { (cd "${PROJECT}" && "${ROSTER}" "$@"); }
 # だから、起こした claude には自分を更新させない（DISABLE_AUTOUPDATER=1 を core の環境に足す）。
 # 実行時の folder は /tmp の下の短い path にする（socket の path の長さの上限。$TMPDIR の下では越える）。
 HC_RUN=''
-if [ "${TOOL}" = herdr ]; then
+if [ "${TOOL}" != cmux ]; then
   HC_RUN=$(mktemp -d /tmp/try-launch.XXXXXX) || exit 1
   export HC_SESSION="try$$" XDG_STATE_HOME="${BASE}/hc/state" XDG_RUNTIME_DIR="${HC_RUN}" HERDR_APP_HOME="${BASE}/hc/app" HERDR_TELEMETRY=0
   mkdir -p "${XDG_STATE_HOME}" "${HERDR_APP_HOME}"
@@ -120,12 +122,19 @@ step() {
 step '試す commit'
 git -C "${WORKTREE}" log -1 --format='%H %s' || exit 1
 
+if [ "${TOOL}" = herdr-default ]; then
+  step '使い捨ての project の設定で、既定の道具を herdr にする'
+  mkdir -p "${PROJECT}/.claude/roles" || exit 1
+  echo '{ "transport": "herdr" }' >"${PROJECT}/.claude/roles/config.jsonc" || exit 1
+  cat "${PROJECT}/.claude/roles/config.jsonc"
+fi
+
 step 'TPM メンバーの側の名乗り（使い捨ての状態に宛先を書く）'
 roster hello || exit 1
 echo '（上に「通知のバナー: cmux.json の hook の命令が今の roster の在り処と違います」と出ても、試す worktree の roster で名乗ったための見かけ。直さない）'
 
 ON=()
-if [ "${TOOL}" = herdr ]; then
+if [ "${TOOL}" != cmux ]; then
   step '使い捨ての herdr-core を起こす'
   # terminal に渡るのは core の環境なので、打った居場所の変数（cmux の変数・cmux の claude の wrapper の入った PATH）を渡さずに起こす。
   # hc は、core が無ければ初めの命令で起こす。
@@ -136,7 +145,7 @@ if [ "${TOOL}" = herdr ]; then
   echo
   # 途中で切られると片付け（trap）が動かず、この core が残る。その時に止める行を出しておく。
   echo "（途中で切られて、この core が残った時に止める行（Claude Code の中では guard が hc server stop を止めるので、頭の ROSTER_RAW=1 で外す）: ROSTER_RAW=1 HC_SESSION=${HC_SESSION} XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR} hc server stop）"
-  ON=(--on herdr)
+  [ "${TOOL}" = herdr ] && ON=(--on herdr)
 fi
 
 step "メンバーを起こす（${TOOL}。名乗るまで 120 秒待つ）"
@@ -147,7 +156,7 @@ step '名簿に、名乗ったメンバーが状態つきで載る'
 ROLES=$(roster roles) || exit 1
 echo "${ROLES}" | grep "^- ${KEY} " || exit 1
 echo "${ROLES}" | grep "^- ${KEY} " | grep -q '作業中' || exit 1
-if [ "${TOOL}" = herdr ]; then
+if [ "${TOOL}" != cmux ]; then
   step 'herdr の居場所に、題・印・居場所の label が付いている'
   "${HC}" get "$(echo "${KEY}" | tr '[:upper:]' '[:lower:]')" --json | grep -o '"labels":{[^}]*}' || exit 1
 fi
@@ -172,3 +181,15 @@ step '閉じる'
 roster close "${KEY}" || exit 1
 if roster roles | grep -q "^- ${KEY} "; then exit 1; fi
 KEY=''
+
+if [ "${TOOL}" = herdr-default ]; then
+  step '戻しの 1 行: 既定が herdr のまま、--on cmux で cmux に起こす（名乗るまで 120 秒待つ）'
+  KEY=$(roster key) || exit 1
+  roster assign "${KEY}" --role software-engineer --title 試し --wait 120 --on cmux || exit 1
+  ROLES=$(roster roles) || exit 1
+  echo "${ROLES}" | grep "^- ${KEY} " | grep 'workspace:' | grep -q '作業中' || exit 1
+  step '閉じる（cmux に起こしたメンバー）'
+  roster close "${KEY}" || exit 1
+  if roster roles | grep -q "^- ${KEY} "; then exit 1; fi
+  KEY=''
+fi
