@@ -200,6 +200,13 @@ describe('assign', () => {
     expect(w.wire.list()).toHaveLength(1);
   });
 
+  test('名乗らないまま、起こした命令が終わっていれば、残っていると言わずに、終わったと知らせる（宛先は残す）', async () => {
+    const w = world();
+    const tpm = withPort(w.tpm, { read: () => 'zsh: command not found: claude\n', alive: () => false });
+    await expect(assign(tpm, 't-x7k2', { ...SE, wait: 4 })).rejects.toThrow(/4 秒たっても名乗りません。居場所で起こした命令は、もう終わっています（名簿には「消えた」と出る。片付けは roster close t-x7k2）。画面の終わり:\nzsh: command not found: claude/);
+    expect(readRole(w.tpm, 't-x7k2')?.address).toBeDefined();
+  });
+
   test.each([
     ['信頼のダイアログ', 'Adding a new directory: /x\nIs this a directory you created or one you trust?', /信頼のダイアログで止まっていたので、Yes は押さずに閉じました/],
     ['命令の誤り', 'Unknown command: /software-engineer', /Unknown command でした/],

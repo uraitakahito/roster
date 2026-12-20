@@ -117,7 +117,7 @@ export async function issueCopy(ctx: Context, issueKey: string, roleKey: string,
   return { issuePage: await copyIssue(ctx, issueKey, roleKey), issueCopySkipped: undefined };
 }
 
-/** 名乗らなかった訳を画面から読む。信頼のダイアログと命令の誤りは、居場所を閉じてから知らせる。 */
+/** 名乗らなかった訳を画面から読む。信頼のダイアログと命令の誤りは、居場所を閉じてから知らせる。ほかは居場所を閉じず、起こした命令が終わっているかを添える。 */
 function notStarted(ctx: Context, record: RoleRecord, waited: number): string {
   const address = record.address ?? '';
   const runtime = ctx.ports.of(address).runtime;
@@ -137,5 +137,7 @@ function notStarted(ctx: Context, record: RoleRecord, waited: number): string {
     closeWorkspace();
     return `${head}最初の入力 ${ROLES[record.role].prompt} が Unknown command でした（skill セットの folder の誤り）。閉じました。`;
   }
-  return `${head}居場所は残してあります。画面の終わり:\n${screen.trimEnd().split('\n').slice(-12).join('\n')}`;
+  // 起こした命令がもう終わっている居場所（herdr の終わった terminal。画面は読める）を、残っていると言わない（名簿は「消えた」と出す）。宛先は残す（画面を読み直せる。片付けは roster close）。
+  const where = runtime.alive(address) ? '居場所は残してあります。' : `居場所で起こした命令は、もう終わっています（名簿には「消えた」と出る。片付けは roster close ${record.key}）。`;
+  return `${head}${where}画面の終わり:\n${screen.trimEnd().split('\n').slice(-12).join('\n')}`;
 }
