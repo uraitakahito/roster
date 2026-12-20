@@ -1401,7 +1401,7 @@ export async function reportDependabot(ctx: Context, id: 'merge-request' | 'not-
   const self = await sender(ctx);
   const out: string[] = [];
   if (id === 'recreated' && options.title !== undefined) {
-    // 居場所の題を替えられなければ、名簿の題も替えない（通知のバナーは、居場所の題と名簿の題でメンバーを探す）。知らせは止めない。
+    // 居場所の題を替えられなければ、名簿の題も替えない（送る前の検査は、相手を名簿の題で見分ける。居場所の題とずらさない）。知らせは止めない。
     const failed = present(ctx, self.address ?? ownAddress(ctx), { title: options.title });
     if (failed === undefined) {
       self.title = options.title;
@@ -1471,7 +1471,7 @@ async function auditItems(ctx: Context, flag: string, values: string[], summary:
 
 /**
  * Auditor が、監査のページを Product Manager へじかに報告した（報告は Audit の居場所とページに出ている）。
- * 記録を残し、TPM メンバーに写しを送り（【audit】。TPM メンバーは伝え直さない）、状態を回答待ち(PM) にする（その回の終わりに通知のバナーが出る）。
+ * 記録を残し、TPM メンバーに写しを送り（【audit】。TPM メンバーは伝え直さない）、状態を回答待ち(PM) にする。
  * TPM メンバーが起きていなくても報告はできる（写しは送らず、その事を出す）。
  */
 export async function reportAudit(ctx: Context, options: AuditOptions): Promise<string[]> {
@@ -1513,7 +1513,7 @@ export async function reportDecided(ctx: Context, options: DecidedOptions): Prom
   const body = `${options.url} ${[...part('する', adopted), ...part('受け入れる', accepted), ...part('見送る', later)].join('／')}`;
   const sent = await toTpm(ctx, self, 'decided', body);
   appendAudit(ctx, { kind: 'decided', url: options.url, adopted, accepted, later });
-  // Product Manager は今この居場所で答えたところなので、バナーは出さない（wait の記録は書かず、状態の字だけ替える）。
+  // Product Manager は今この居場所で答えたところなので、新しい待ちとは記録しない（wait の記録は書かず、状態の字だけ替える）。
   const text = WAIT.pm('次の /audit');
   showWait(ctx, text);
   return [sent, `状態: ${text}`];

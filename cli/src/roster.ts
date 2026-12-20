@@ -240,7 +240,7 @@ export function ownAddress(ctx: Context): string {
 /**
  * 自分の居場所の口。控えた宛先（メンバーは名簿、ほかは tpm.jsonc）の頭で選び、道具には聞かない。
  * 宛先がまだ無ければ（名乗る前の TPM メンバーなど）、この process が居る居場所の口（環境変数の印で選ぶ。Ports の here）。頭の口が表に無ければ undefined。
- * 道具ごとに違う所（セッションの台帳に登録する id・落ちた session の突き合わせ・通知のバナーの設定）は、設定の transport でなく、この口が持つかで決める
+ * 道具ごとに違う所（セッションの台帳に登録する id・落ちた session の突き合わせ）は、設定の transport でなく、この口が持つかで決める
  * （設定の既定を別の道具に替えた後も、前の道具で起こしたメンバーの分が動くように）。
  */
 export function ownPort(ctx: Context): Port | undefined {

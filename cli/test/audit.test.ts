@@ -12,7 +12,7 @@ import { hello } from '../src/commands/role-side.ts';
 import { assign, close, roles } from '../src/commands/tpm-side.ts';
 import type { Context } from '../src/context.ts';
 import type { GateStop } from '../src/evidence.ts';
-import { readRole } from '../src/roster.ts';
+import { readRole, requireRole, writeRole } from '../src/roster.ts';
 import { BRIEF, world, type World } from './helpers.ts';
 
 const TPM = { model: 'claude-opus-5-5', effort: 'medium' };
@@ -97,6 +97,15 @@ describe('roster audit start', () => {
     w.wire.stop('file:1');
     expect(await roles(w.tpm)).toContain('- audit  Audit  消えた（居場所が無い。起こし直すのは Product Manager: roster audit start）');
     expect((await auditStart(w.pm, { wait: 0 }))[0]).toBe('起こし直した: Audit（file:2・Fable 5.2 · high）');
+  });
+
+  test('Auditor の行の宛先が、口の表に無い頭（外した道具で起こした古い行）でも、止まらずに起こし直す', async () => {
+    const w = await withMembers();
+    w.wire.stop('file:1');
+    writeRole(w.tpm, { ...requireRole(w.tpm, 'audit'), address: 'workspace:3' });
+    expect(await roles(w.tpm)).toContain('- audit  Audit  消えた（居場所が無い。起こし直すのは Product Manager: roster audit start）');
+    expect((await auditStart(w.pm, { wait: 0 }))[0]).toBe('起こし直した: Audit（file:2・Fable 5.2 · high）');
+    expect(requireRole(w.tpm, 'audit').address).toBe('file:2');
   });
 
   test('メンバーの居場所からは起こせない。skill /audit が無ければ起こさない', async () => {

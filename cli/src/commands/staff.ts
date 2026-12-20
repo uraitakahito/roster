@@ -199,9 +199,9 @@ export function markDelivered(ctx: Context, asks: Review[], member: Pick<RoleRec
 }
 
 /**
- * 起きている Staff Engineer メンバーの題と説明を、新しい依頼書の頼みに替え、名簿の題も同じ字にする（通知のバナーは、居場所の題と名簿の題でメンバーを探す）。
+ * 起きている Staff Engineer メンバーの題と説明を、新しい依頼書の頼みに替え、名簿の題も同じ字にする。
  * 替えられなければ名簿は替えずに、そのことを 1 行返す（依頼書はもう渡してあるので、止めない）。
- * 送る前の検査（assertRead）と通知のバナーは、相手を題で見分ける。この関数より前に Staff Engineer メンバーが前の題で送ったメッセージは、後の検査で拾われない（1 回の assign の中の短い間だけ）。
+ * 送る前の検査（assertRead）は、相手を題で見分ける。この関数より前に Staff Engineer メンバーが前の題で送ったメッセージは、後の検査で拾われない（1 回の assign の中の短い間だけ）。
  */
 export function relabelStaff(ctx: Context, member: RoleRecord, subjectKey: string, asks: Review[]): string[] {
   const { target, description } = reviewLabel(asks);
