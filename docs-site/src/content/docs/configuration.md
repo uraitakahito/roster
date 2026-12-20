@@ -275,8 +275,8 @@ TPM メンバーと、roster が起こすメンバーみなに、MCP の server 
 ```
 
 - `model`・`effort`・`permissionMode`・`compactWindow` は、今までどおり Claude Code の物。Codex の model と effort は別の欄に書く（旗と環境変数は無い）。
-- **課題ごとに名指す**: レビューのメンバー（Staff Engineer メンバー）は、TPM メンバーが `roster review cli <課題の Key> codex|claude` で課題ごとに名指せる（[決まり](/protocol/#staff-engineer-メンバー)）。決まる順は、名指し → 設定の `staff-engineer.cli` → `claude`。名指しは、次に Staff Engineer メンバーを起こす時から効く（動いているメンバーは替えない）。
-- **Codex の置き場**: Codex で起こすには、TPM メンバーを起こした環境に `CODEX_HOME`（Codex の置き場の folder）が要り、その下に login の印（`auth.json`）が要る（roster は在るかだけを見て、中は読まない）。どちらかが無ければ、メンバーを起こさずに Product Manager の手を 1 行で出して止まる（`CODEX_HOME` が無い時に、Codex の既定の `~/.codex` へ黙って落ちない）。roster の命令が連携の道具の core を起こす時も、`CODEX_HOME` は core へ渡す（決まりの「どの core か」）。
+- **課題ごとに名指す**: レビューのメンバー（Staff Engineer メンバー）は、TPM メンバーが `roster review cli <課題の Key> codex|claude` で課題ごとに名指せる（[決まり](/protocol/#staff-engineer-メンバー)）。決まる順は、名指し → 設定の `staff-engineer.cli` → `claude`。名指しは、次に Staff Engineer メンバーを起こす時から効く（動いているメンバーは替えない）。落ちた課題のメンバーを起こし直しても、名指しは残る。`roster close` で課題のメンバーを閉じると、名簿の行と一緒に消える（続けるなら打ち直す）。
+- **Codex の置き場**: Codex で起こすには、起こす命令を打つ session（`roster assign` なら TPM メンバー、`roster ask review` なら課題のメンバー）の環境に `CODEX_HOME`（Codex の置き場の folder）が要り、その下に login の印（`auth.json`）が要る（roster は在るかだけを見て、中は読まない）。どちらかが無ければ、メンバーを起こさずに Product Manager の手を 1 行で出して止まる（`CODEX_HOME` が無い時に、Codex の既定の `~/.codex` へ黙って落ちない）。roster の命令が連携の道具の core を起こす時も、`CODEX_HOME` は core へ渡す（決まりの「どの core か」）。
 - **この版では、Codex を選ぶと起こさずに止まる**（「まだ Codex でメンバーを起こせません」。設定の欄と名指しだけを先に入れた。起こす口は後の版で足す）。Claude Code のメンバーの動きは変わらない。
 
 ## model などの既定の環境変数（任意）

@@ -21,7 +21,7 @@ export function assertCliReady(cli: Cli, role: RoleName, env: NodeJS.ProcessEnv)
   if (cli === 'claude') return;
   const home = env.CODEX_HOME;
   if (home === undefined || home === '') {
-    throw new TpmError(`${role} を Codex で起こす設定ですが、環境変数 CODEX_HOME がありません。メンバーは起こしていません（~/.codex は使いません）。Product Manager の手: shell の設定で CODEX_HOME を export し、TPM メンバーを起こし直してください`);
+    throw new TpmError(`${role} を Codex で起こす設定ですが、この命令を打った session の環境に CODEX_HOME がありません。メンバーは起こしていません（~/.codex は使いません）。Product Manager の手: shell の設定で CODEX_HOME を export し、この命令を打つ session（TPM メンバーか課題のメンバー）を起こし直してください`);
   }
   if (!existsSync(join(home, AUTH_FILE))) {
     throw new TpmError(`${role} を Codex で起こす設定ですが、Codex の置き場（${home}）に login の印（${AUTH_FILE}）がありません。メンバーは起こしていません。Product Manager の手: Claude Code の外の terminal で codex login を打ってください`);

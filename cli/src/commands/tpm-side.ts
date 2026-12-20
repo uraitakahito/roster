@@ -339,6 +339,8 @@ async function assignMember(ctx: Context, subjectKey: string, options: AssignOpt
     ...(issue === undefined ? {} : { issue }),
     ...(members === undefined ? {} : { members }),
     ...(mcp === undefined || mcp.length === 0 ? {} : { mcp }),
+    // 課題の名指し（roster review cli）は、落ちた課題のメンバーを起こし直しても受け継ぐ（名指しは課題の物で、メンバーの物でない。roster close で閉じた後は、名簿の行ごと消えている。AI-82）。
+    ...(existing?.reviewCli === undefined ? {} : { reviewCli: existing.reviewCli }),
     ...copy,
   };
   // メンバーを起こした folder と、記録の先を出す（上の folder から振ると、どちらも 1 つに決まっていないため）。
