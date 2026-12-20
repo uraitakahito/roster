@@ -1,4 +1,4 @@
-<!-- glossary: roster.member 版 0.3 sha256:f563b5612c58（書き出した物。直すのは OpenMetadata で） -->
+<!-- glossary: roster.member 版 0.6 sha256:c9cbb57aa875（書き出した物。直すのは OpenMetadata で） -->
 ## メンバー {#member}
 
 roster が起こし、役割（TPM・Software Engineer・Tech Lead・Staff Engineer など）を 1 つ受け持つ Claude Code 1 人ぶんの組（名簿の 1 行・居場所・そこで動く Claude Code）。名簿の Key（例: `t-2gjz.roster`）で名指す。前の名は「担当」（その前は「席」）。英語は member。
@@ -10,4 +10,4 @@ roster が起こし、役割（TPM・Software Engineer・Tech Lead・Staff Engin
 |---|---|---|
 | メンバー | member | 役割を 1 つ受け持つ Claude Code（roster が起こす） |
 | セッション | session | castlist の台帳に載る動き手の 1 つ。メンバーの Claude Code の session 1 つ（castlist の語） |
-| 居場所 | workspace | メンバーの Claude Code が動く画面の区切り（cmux の workspace） |
+| 居場所 | workspace | メンバーの Claude Code が動く画面の区切り（herdr の terminal 1 つ） |
