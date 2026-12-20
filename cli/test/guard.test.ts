@@ -453,6 +453,9 @@ describe('道具の直打ち', () => {
     'hc server stop',
     'hc server --json restart',
     'HC_SESSION=x /Users/me/.local/bin/hc run -- zsh',
+    // hc と同じ program の別の名。
+    'herdr-core run --bg -- claude',
+    'herdr-core kill ai-1',
     'herdr-app do space.rename --id s1 --name x',
     'herdr-app --json do tab.rename --id t1 --name x',
   ])('止める: %s', (command) => {
@@ -489,6 +492,9 @@ describe('道具の直打ち', () => {
     'hc server status --json',
     'hc server --json status',
     'hc --help',
+    'hc help run',
+    'herdr-core ls --json',
+    'herdr-core --version',
     'hc -V',
     'hc',
     'herdr-app --help',

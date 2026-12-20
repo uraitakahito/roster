@@ -67,7 +67,7 @@ export interface Approval {
 export type Verdict = { allow: true } | { allow: false, reason: string };
 
 /** hc の、読むだけでない命令（旗だけの `hc --help`・`hc -V` と、下の読むだけの命令は当てない）。 */
-const HC_CHANGES = /^hc(?: -\S+)* (?!-)(?!(?:ls|get|read|wait|events|templates|schema|help|server(?: -\S+)* status)(?: |$))\S/;
+const HC_CHANGES = /^(?:hc|herdr-core)(?: -\S+)* (?!-)(?!(?:ls|get|read|wait|events|templates|schema|help|server(?: -\S+)* status)(?: |$))\S/;
 
 /** 直に打たせない道具の命令（単純な命令の語を空白でつないだ字の頭に当てる）と、代わりに使う roster の命令。 */
 const DIRECT: [pattern: RegExp, instead: string][] = [
@@ -76,7 +76,7 @@ const DIRECT: [pattern: RegExp, instead: string][] = [
   [/^cmux (workspace create|new-workspace)\b/, 'roster assign <Key> --role …（TPM メンバー。メンバーは roster ask tpm で頼む）'],
   [/^cmux (workspace close|close-workspace)\b/, 'roster close <Key>（TPM メンバー。メンバーは roster ask tpm で頼む）'],
   // herdr（herdr-core の hc と、Herdr.app の herdr-app do）: 読むだけの命令のほかは、みな止める（居場所を起こす・閉じる・字を送る・label を替える・core を止める）。
-  [HC_CHANGES, 'roster assign・roster close（TPM メンバー。メンバーは roster ask tpm で頼む）、roster ask …・roster report …、roster wait（読むだけの hc ls・get・read・wait・events・templates・schema・server status は通る）'],
+  [HC_CHANGES, 'roster assign・roster close（TPM メンバー。メンバーは roster ask tpm で頼む）、roster ask …・roster report …、roster wait（読むだけの hc ls・get・read・wait・events・templates・schema・server status は通る。命令ごとの help は hc help <命令>）'],
   [/^herdr-app(?: -\S+)* do\b/, 'roster wait <work|pm|tpm> "<何を>"（居場所の題と待ちの字は、roster の命令が Herdr.app に写す）'],
   [/^acli jira workitem (comment create|transition)\b/, 'roster report …・roster ask pm・roster answer（記録は命令が書く）'],
   [/^gh issue (comment|close)\b/, 'roster report …・roster ask pm・roster answer（記録は命令が書く）'],
