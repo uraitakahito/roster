@@ -5,15 +5,16 @@
 import { writeSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { envOf } from './env.ts';
+import { insideCli } from './session.ts';
 
 /**
  * 起こすか（そうでなければ、今までどおり 1 行を stdout に出す）。--print が無く、stdin・stdout・stderr がみな端末で、
- * Claude Code の中（CLAUDECODE=1）でない時だけ起こす（stderr は、警告と「Enter で起こす」の問いを出す所。逸らされていれば、見えない問いで待たないよう起こさない）。
- * 端末でない時（$(roster start)・試験・メンバーの Bash の中）と、Claude Code の中から pty を持つ形（script・tmux）で打たれた時は起こさない:
+ * AI の CLI の中（insideCli。Claude Code・Codex CLI）でない時だけ起こす（stderr は、警告と「Enter で起こす」の問いを出す所。逸らされていれば、見えない問いで待たないよう起こさない）。
+ * 端末でない時（$(roster start)・試験・メンバーの Bash の中）と、AI の CLI の中から pty を持つ形（script・tmux）で打たれた時は起こさない:
  * メンバーや TPM メンバーの中で claude が入れ子に起きないように。
  */
 export function shouldRun(o: { print: boolean, stdin: boolean, stdout: boolean, stderr: boolean, env: NodeJS.ProcessEnv }): boolean {
-  return !o.print && o.stdin && o.stdout && o.stderr && o.env.CLAUDECODE !== '1';
+  return !o.print && o.stdin && o.stdout && o.stderr && insideCli(o.env) === undefined;
 }
 
 /** cli/bin/roster が開いた、起こす 1 行を書く fd（cli/src/cli.ts を直に動かした時は無い）。 */

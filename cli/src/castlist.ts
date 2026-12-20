@@ -20,6 +20,7 @@ import { envOf } from './env.ts';
 import { pinnedImage } from './images.ts';
 import { alive } from './owned-lock.ts';
 import { shellQuote } from './shell.ts';
+import { SESSION_TYPES, sessionRef } from './session.ts';
 
 /** castlist の volume（1.0.0 から）。 */
 export const CASTLIST_VOLUME = 'castlist-data-v1';
@@ -341,14 +342,14 @@ export async function putRequestInterval(ctx: Sender, url: string, id: string, b
 }
 
 /**
- * 起こし（ラベル tpm.launch）の、その時刻に稼働していたセッションの Claude Code の session id（鍵の付随する id の claude.session の値）を castlist に聞く（ListSessions と GetSession）。
+ * 起こし（ラベル tpm.launch）の、その時刻に稼働していたセッションの会話を指す鍵の付随する id（`claude.session:<id>`・`codex.session:<id>`）を castlist に聞く（ListSessions と GetSession）。
  * 当たるセッションが無い・鍵の session を持たない時は none。いくつも当たれば（/clear の継ぎ目）、その時刻までに最後に登場したセッション。
  */
-export async function launchSession(ctx: Sender, url: string, launch: string, at: Date, wait: number = REQUEST_TIMEOUT): Promise<{ kind: 'found', sid: string } | { kind: 'none' } | Exclude<Reply, { kind: 'ok' }>> {
+export async function launchSession(ctx: Sender, url: string, launch: string, at: Date, wait: number = REQUEST_TIMEOUT): Promise<{ kind: 'found', ref: string } | { kind: 'none' } | Exclude<Reply, { kind: 'ok' }>> {
   const listed = await sessionsAt(ctx, url, [`tpm.launch:${launch}`], at, wait);
   if (listed.kind !== 'ok') return listed;
   const session = listed.sessions.reduce<(Castlist.SessionRow & { id: string }) | undefined>((a, b) => (a === undefined || (b.firstEnteredAt?.getTime() ?? 0) >= (a.firstEnteredAt?.getTime() ?? 0) ? b : a), undefined);
-  return session === undefined ? { kind: 'none' } : await keyClaudeSession(ctx, url, session.id, wait);
+  return session === undefined ? { kind: 'none' } : await keySession(ctx, url, session.id, wait);
 }
 
 /** ラベル（`鍵:値`。重ねれば、どれも持つ）を持ち、時刻 at に稼働していたセッション（ListSessions。at までに登場した物だけ）。行の id が無い・空なら、読めない答え（down）。 */
@@ -358,12 +359,12 @@ export async function sessionsAt(ctx: Sender, url: string, labels: string[], at:
   return { kind: 'ok', sessions: (listed.body as Array<Castlist.SessionRow & { id: string }>).filter(a => a.firstEnteredAt === undefined || a.firstEnteredAt.getTime() <= at.getTime()) };
 }
 
-/** セッションの鍵の付随する id の Claude Code の session id（claude.session の値。GetSession）。鍵が claude.session でなければ none。 */
-export async function keyClaudeSession(ctx: Sender, url: string, sessionId: string, wait: number = REQUEST_TIMEOUT): Promise<{ kind: 'found', sid: string } | { kind: 'none' } | Exclude<Reply, { kind: 'ok' }>> {
+/** セッションの、会話を指す鍵の付随する id（`claude.session:<id>`・`codex.session:<id>`。GetSession）。鍵が会話の id（SESSION_TYPES）でなければ none。 */
+export async function keySession(ctx: Sender, url: string, sessionId: string, wait: number = REQUEST_TIMEOUT): Promise<{ kind: 'found', ref: string } | { kind: 'none' } | Exclude<Reply, { kind: 'ok' }>> {
   const got = await viaNext(ctx, url, (client, api, options) => client.send(new api.GetSessionCommand({ sessionId }), options), out => out.bindings ?? [], Math.min(wait, REQUEST_TIMEOUT));
   if (got.kind !== 'ok') return got;
-  const sid = (got.body as Castlist.SessionBinding[]).find(b => b.isKey === true && b.type === 'claude.session')?.value;
-  return sid === undefined ? { kind: 'none' } : { kind: 'found', sid };
+  const key = (got.body as Castlist.SessionBinding[]).find(b => b.isKey === true && b.type !== undefined && SESSION_TYPES.includes(b.type) && b.value !== undefined);
+  return key === undefined ? { kind: 'none' } : { kind: 'found', ref: `${key.type}:${key.value}` };
 }
 
 /**
@@ -554,8 +555,8 @@ export async function requireUp(ctx: Pick<Context, 'env' | 'config' | 'exec' | '
 /** この project の issuer。 */
 export const issuerOf = (ctx: Pick<Context, 'state'>): string => castlistIssuer(ctx.state.dir);
 
-/** Claude Code の session id を指す鍵の付随する id（`claude.session:<session の id>`。session の登録の鍵）。 */
-export const claudeSessionRef = (sid: string): string => `claude.session:${sid}`;
+/** Claude Code の session id を指す鍵の付随する id（`claude.session:<session の id>`）。Claude Code の写し（transcript）から読んだ id に使う。打った会話の物は currentSessionRef（session.ts）。 */
+export const claudeSessionRef = (sid: string): string => sessionRef({ cli: 'claude', id: sid });
 
 /** 人の Product Manager を登録する（roster start。鍵が同じなので何度打っても同じセッション）。 */
 export async function registerPm(ctx: Context, url: string): Promise<Reply> {

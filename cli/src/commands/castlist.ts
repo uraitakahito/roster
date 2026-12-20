@@ -8,17 +8,21 @@
 // 居場所の id と一覧は、自分の居場所の口（roster.ts の ownPort）が持つ時だけ使う（今は herdr の口だけ）。
 import { createHash } from 'node:crypto';
 import type { Context } from '../context.ts';
-import { busyMessage, castlistUrl, downMessage, issuerOf, lastCompaction, missingCastlistWarning, modelOf, putRecord, registerSession, requireUp, memberOf, claudeSessionRef, type RecordInput, type Reply } from '../castlist.ts';
+import { busyMessage, castlistUrl, downMessage, issuerOf, lastCompaction, missingCastlistWarning, modelOf, putRecord, registerSession, requireUp, memberOf, type RecordInput, type Reply } from '../castlist.ts';
 import { query } from '../castlist-query.ts';
 import { SHELL_TOOLS, type Verdict } from '../guard.ts';
 import { ownPort, type RoleRecord } from '../roster.ts';
 import { TpmError } from '../skill-sets.ts';
 import { envOf } from '../env.ts';
+import type { Cli } from '../protocol.ts';
+import { currentSession, sessionRef, sessionType, SESSION_ENV } from '../session.ts';
 import { pushOnEnd } from './usage.ts';
 
 /** 控えた session 1 つ（`sessions/<session の id>.jsonc`）。 */
 export interface SessionRecord {
   session: string
+  /** この会話を動かす AI の CLI（登録した時に控える。無い控えは、Claude Code だけだった版の物で、Claude Code）。 */
+  cli?: Cli
   /** castlist の本当の id と名。 */
   id: string
   name: string
@@ -82,6 +86,19 @@ function settle(reply: Reply, what: string): Sent {
   return 'ok';
 }
 
+/** 控えた session を指す、鍵の付随する id（`claude.session:<id>`・`codex.session:<id>`）。 */
+const refOf = (record: Pick<SessionRecord, 'session' | 'cli'>): string => sessionRef({ cli: record.cli ?? 'claude', id: record.session });
+
+/**
+ * session を動かす CLI。控えが在ればその物。無ければ、命令を打った会話（環境変数）がその session なら、その CLI。
+ * どちらでもなければ Claude Code（Claude Code の hook は、入力の session_id だけで来る。Codex CLI の hook には会話の id の変数が渡らないので、Codex CLI の hook を書く時に印を渡す）。
+ */
+function cliOf(ctx: Context, sid: string, had: SessionRecord | undefined): Cli {
+  if (had?.cli !== undefined) return had.cli;
+  const current = currentSession(ctx.env);
+  return current?.id === sid ? current.cli : 'claude';
+}
+
 /** 出来事（e）・線（l）・model と effort（t）の id: `<頭>-<issuer の hash>-<session>-<種類>[-<番号>]`。 */
 function idOf(ctx: Context, head: 'e' | 'l' | 't', sid: string, rest: string): string {
   return `${head}-${createHash('sha256').update(issuerOf(ctx)).digest('hex').slice(0, 8)}-${sid}-${rest}`;
@@ -95,7 +112,7 @@ async function put<K extends keyof RecordInput>(ctx: Context, url: string, kind:
 /** 出来事を送る。seq なら、送れた数の次の番号を id に付け、送れたら数を進める。 */
 async function event(ctx: Context, url: string, record: SessionRecord, type: string, detail: Record<string, unknown>, seq = false): Promise<Sent> {
   const n = (record.seq[type] ?? 0) + 1;
-  const sent = await put(ctx, url, 'events', idOf(ctx, 'e', record.session, `${type}${seq ? `-${n}` : ''}`), { by: claudeSessionRef(record.session), type, detail });
+  const sent = await put(ctx, url, 'events', idOf(ctx, 'e', record.session, `${type}${seq ? `-${n}` : ''}`), { by: refOf(record), type, detail });
   if (sent !== 'ok') return sent;
   if (seq) record.seq[type] = n;
   if (['entered', 'reentered', 'forked'].includes(type)) {
@@ -130,6 +147,8 @@ async function enter(ctx: Context, url: string, sid: string, source: Source, rev
   // Code Mode（$CLAUDE_CODE_EXPERIMENTAL_CODE_MODE。roster assign --code-mode のメンバーにだけ roster run-role が 1 を渡す）。いつも on か off を残す
   // （heptascope で Code Mode のメンバーとほかのメンバーを比べる時、印の無い（無し）は、この版より前に起こしたセッションだけになる。AI-60）。
   const codeMode = ctx.env.CLAUDE_CODE_EXPERIMENTAL_CODE_MODE === '1' ? 'on' : 'off';
+  const had = readSession(ctx, sid);
+  const cli = cliOf(ctx, sid, had);
   const reply = await registerSession(ctx, url, {
     kind: 'ai',
     namePrefix: member.prefix,
@@ -144,7 +163,7 @@ async function enter(ctx: Context, url: string, sid: string, source: Source, rev
       'tpm.code-mode': codeMode,
     },
     bindings: [
-      { type: 'claude.session', value: sid },
+      { type: sessionType(cli), value: sid },
       ...(ref === undefined ? [] : [{ type: `${kind}.ref`, value: ref }]),
       ...(uuid === undefined ? [] : [{ type: `${kind}.uuid`, value: uuid }]),
     ],
@@ -156,9 +175,8 @@ async function enter(ctx: Context, url: string, sid: string, source: Source, rev
     return 'ok';
   }
   const session = reply.body as { id?: unknown, name?: unknown };
-  const had = readSession(ctx, sid);
   const workspace = ref === undefined && uuid === undefined ? had?.workspace : { kind, ...(ref === undefined ? {} : { ref }), ...(uuid === undefined ? {} : { uuid }) };
-  const record: SessionRecord = { ...had, session: sid, id: String(session.id), name: String(session.name), ...(launch === undefined ? {} : { launch }), present: had?.present ?? false, seq: had?.seq ?? {}, ...(workspace === undefined ? {} : { workspace }), ...(transcript === undefined ? {} : { transcript }) };
+  const record: SessionRecord = { ...had, session: sid, ...(cli === 'claude' ? {} : { cli }), id: String(session.id), name: String(session.name), ...(launch === undefined ? {} : { launch }), present: had?.present ?? false, seq: had?.seq ?? {}, ...(workspace === undefined ? {} : { workspace }), ...(transcript === undefined ? {} : { transcript }) };
   ctx.state.write(sessionFile(sid), record);
   if (revive) return await event(ctx, url, record, 'reentered', { source }, true);
   const previous = launched.sessions.filter(s => s !== sid).at(-1);
@@ -172,10 +190,10 @@ async function enter(ctx: Context, url: string, sid: string, source: Source, rev
   if (sent !== 'ok') return sent;
   const by = text(envOf(ctx.env, 'LAUNCHED_BY'));
   if (['startup', 'resume', 'guard', 'hello'].includes(source) && previous === undefined && by !== undefined) {
-    return await put(ctx, url, 'links', idOf(ctx, 'l', sid, 'launched'), { type: 'launched', from: by, to: claudeSessionRef(sid) });
+    return await put(ctx, url, 'links', idOf(ctx, 'l', sid, 'launched'), { type: 'launched', from: by, to: refOf(record) });
   }
   if ((source === 'clear' || source === 'fork') && previous !== undefined) {
-    return await put(ctx, url, 'links', idOf(ctx, 'l', sid, 'continued'), { type: 'continued', from: claudeSessionRef(previous), to: claudeSessionRef(sid) });
+    return await put(ctx, url, 'links', idOf(ctx, 'l', sid, 'continued'), { type: 'continued', from: refOf(readSession(ctx, previous) ?? { session: previous, cli }), to: refOf(record) });
   }
   return 'ok';
 }
@@ -279,7 +297,7 @@ export async function castlistGuard(ctx: Context, stdin: string): Promise<Verdic
   if (seen.kind !== 'found' || effort === undefined) return { allow: true };
   if (record.observed?.model === seen.model && record.observed.effort === effort) return { allow: true };
   const n = (record.seq.observed ?? 0) + 1;
-  const sent = await put(ctx, url, 'settings', idOf(ctx, 't', sid, `observed-${n}`), { by: claudeSessionRef(sid), model: seen.model, effort, source: 'observed' });
+  const sent = await put(ctx, url, 'settings', idOf(ctx, 't', sid, `observed-${n}`), { by: refOf(record), model: seen.model, effort, source: 'observed' });
   if (sent !== 'ok') return stop(ctx, url, sent, tool);
   record.seq.observed = n;
   record.observed = { model: seen.model, effort };
@@ -310,13 +328,13 @@ async function reportIn(ctx: Context, url: string, sid: string): Promise<string[
 /**
  * roster hello（TPM メンバー・メンバー・Auditor）の castlist の分: 起きているかを見て（時計がずれていれば 1 行足す）、名乗りを送る。
  * 設定が無ければ、castlist には送らず、警告の枠（missingCastlistWarning）を返す（名乗りの頭に出る）。
- * Claude Code の session の id（$CLAUDE_CODE_SESSION_ID）が無ければ、どのセッションかわからないので、castlist に聞かずに 1 行だけ返す。
+ * 会話の id（Claude Code は $CLAUDE_CODE_SESSION_ID、Codex CLI は $CODEX_THREAD_ID）が無ければ、どのセッションかわからないので、castlist に聞かずに 1 行だけ返す。
  */
 export async function castlistHello(ctx: Context): Promise<string[]> {
   const url = castlistUrl(ctx);
   if (url === undefined) return missingCastlistWarning(ctx);
-  const sid = text(ctx.env.CLAUDE_CODE_SESSION_ID);
-  if (sid === undefined) return ['セッション: わからない（$CLAUDE_CODE_SESSION_ID が無い。castlist には送っていない）'];
+  const sid = currentSession(ctx.env)?.id;
+  if (sid === undefined) return [`セッション: わからない（$${SESSION_ENV.claude} も $${SESSION_ENV.codex} も無い。castlist には送っていない）`];
   const skew = await requireUp(ctx, '名乗っていません。');
   return [...await reportIn(ctx, url, sid), ...skew];
 }
@@ -381,7 +399,7 @@ export async function sweep(ctx: Context): Promise<string[]> {
   catch {
     return [];
   }
-  const mine = text(ctx.env.CLAUDE_CODE_SESSION_ID);
+  const mine = currentSession(ctx.env)?.id;
   const { kind, ref, uuid } = runtime.identity(ctx.env);
   if (mine === undefined || ref === undefined || uuid === undefined || workspaces.get(uuid)?.address !== ref) return [];
   const records = ctx.state.list('sessions')

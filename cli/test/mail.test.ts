@@ -105,6 +105,18 @@ describe('Claude Code の pid', () => {
     expect(claudePid({}, procs)).toBeUndefined();
   });
 
+  test('Codex CLI（命令の名 codex）も、親の列から見つける。claude と codex が並べば、いちばん近い物（AI-82）', () => {
+    const procs = new FakeProcs();
+    // roster（4242）← hook の shell（300）← Codex CLI（200）← 外の Claude Code（100）
+    procs.add(4242, 300, 'node');
+    procs.add(300, 200, '/bin/sh');
+    procs.add(200, 100, '/opt/homebrew/bin/codex');
+    procs.add(100, 1, 'claude');
+    expect(claudePid({}, procs)).toEqual({ pid: 200, from: 'parent' });
+    // 外の Claude Code の pid を受け継いでいても（親の列に居る）、環境変数の物が先（今までどおり）。
+    expect(claudePid({ CLAUDE_PID: '100' }, procs)).toEqual({ pid: 100, from: 'CLAUDE_PID' });
+  });
+
   test('どちらでも分からなければ undefined', () => {
     const procs = new FakeProcs();
     procs.add(4242, 300, 'node');

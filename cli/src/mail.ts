@@ -7,6 +7,7 @@ import { basename, join } from 'node:path';
 import type { Context } from './context.ts';
 import type { Recipient } from './mailroom/types.ts';
 import { selfParty, TPM_PARTY, type Party } from './party.ts';
+import { CLIS } from './protocol.ts';
 import { TpmError } from './skill-sets.ts';
 
 // ---- 受け手の名 ----
@@ -84,15 +85,15 @@ export const realProcs: Procs = {
 export const PID_ENV = ['CLAUDE_PID'] as const;
 /** 親をたどる段の上限。 */
 const ANCESTORS_MAX = 12;
-/** Claude Code の命令の名（ps の comm＝動かした file の path の、最後の節。path に空白があってもよいように、空白では切らない）。 */
-const CLAUDE_COMMAND = 'claude';
+/** AI の CLI（Claude Code・Codex CLI）の命令の名（ps の comm＝動かした file の path の、最後の節。path に空白があってもよいように、空白では切らない）。CLI の名（protocol.ts の CLIS）と同じ字。 */
+const CLI_COMMANDS: readonly string[] = CLIS;
 
 /** pid をどこから知ったか。 */
 export type PidSource = typeof PID_ENV[number] | 'parent';
 
 /**
- * hook の命令から、自分を動かしている Claude Code の pid を知る（道は、この関数 1 つ）。分からなければ undefined（呼ぶ側は名乗らない）。
- * 自分の親をたどり、(1) 環境変数（PID_ENV）の pid が親の列に居れば、それ。(2) 無ければ、親の列で命令の名が claude の、いちばん近い物。
+ * hook の命令から、自分を動かしている AI の CLI（Claude Code。Codex CLI も）の pid を知る（道は、この関数 1 つ）。分からなければ undefined（呼ぶ側は名乗らない）。
+ * 自分の親をたどり、(1) 環境変数（PID_ENV）の pid が親の列に居れば、それ。(2) 無ければ、親の列で命令の名が claude か codex の、いちばん近い物（Codex CLI に PID_ENV に当たる変数は無いので、いつもこの道）。
  * 環境変数だけを信じない訳: 外の Claude Code の Bash から起こされた session は、外の pid を受け継ぐ（親の列に居ない pid は使わない）。
  */
 export function claudePid(env: NodeJS.ProcessEnv, procs: Procs): { pid: number, from: PidSource } | undefined {
@@ -108,7 +109,7 @@ export function claudePid(env: NodeJS.ProcessEnv, procs: Procs): { pid: number, 
     const given = Number(env[name]);
     if (ancestors.some(a => a.pid === given)) return { pid: given, from: name };
   }
-  const named = ancestors.find(a => basename(a.command) === CLAUDE_COMMAND);
+  const named = ancestors.find(a => CLI_COMMANDS.includes(basename(a.command)));
   return named === undefined ? undefined : { pid: named.pid, from: 'parent' };
 }
 

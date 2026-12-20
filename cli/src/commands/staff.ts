@@ -4,7 +4,8 @@
 // 判定を受けない時だけ、課題のメンバーが roster ask tpm --review <番号> で TPM メンバーに上げる（messages.ts の askTpm）。
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { requireUp, claudeSessionRef } from '../castlist.ts';
+import { requireUp } from '../castlist.ts';
+import { currentSessionRef } from '../session.ts';
 import { assertCliReady, cliFor } from '../codex.ts';
 import type { Context } from '../context.ts';
 import { docMismatchFor, ruleText } from '../doc-mismatch.ts';
@@ -271,7 +272,6 @@ export async function launchStaff(ctx: Context, subject: RoleRecord, asks: Revie
     ...(issue === undefined ? {} : { issue }),
     ...copy,
   };
-  const sid = ctx.env.CLAUDE_CODE_SESSION_ID;
   const before = readRole(ctx, member.key)?.address;
   let out: string[];
   try {
@@ -285,7 +285,7 @@ export async function launchStaff(ctx: Context, subject: RoleRecord, asks: Revie
       const id = recordLaunchAsk(ctx, 'ask-review', subject.key, subject.title, made, `${briefUrl} 頼み: ${asks.map(r => `#${r.n}`).join(' ')} ${last.url}`, subject, before);
       for (const r of asks) patchReview(ctx, r.n, { ask: id });
     };
-    out = await launch(ctx, member, options.again, options.wait, [...(options.more?.(issue) ?? []), ...skew], sid ? claudeSessionRef(sid) : undefined, label.description, spawned, besidePort(ctx, subject.address));
+    out = await launch(ctx, member, options.again, options.wait, [...(options.more?.(issue) ?? []), ...skew], currentSessionRef(ctx.env), label.description, spawned, besidePort(ctx, subject.address));
     markDelivered(ctx, asks, member);
   }
   catch (e) {

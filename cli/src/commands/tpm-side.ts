@@ -3,7 +3,8 @@ import { randomInt } from 'node:crypto';
 import { docMismatchLines, DOC_MISMATCH_LABEL } from '../doc-mismatch.ts';
 import { existsSync } from 'node:fs';
 import { assertSummary, briefPrNow } from '../brief.ts';
-import { requireUp, claudeSessionRef } from '../castlist.ts';
+import { requireUp } from '../castlist.ts';
+import { currentSessionRef } from '../session.ts';
 import { describeTrackers, OWN_LABEL, skippedWarnings, sourceLabel, type ConfigSource } from '../config.ts';
 import type { Context } from '../context.ts';
 import { legacyEnvNotice } from '../env.ts';
@@ -344,13 +345,12 @@ async function assignMember(ctx: Context, subjectKey: string, options: AssignOpt
     ...copy,
   };
   // メンバーを起こした folder と、記録の先を出す（上の folder から振ると、どちらも 1 つに決まっていないため）。
-  const sid = ctx.env.CLAUDE_CODE_SESSION_ID;
   // 前のメンバーが Code Mode で、今度は付けずに起こす時は、外れたことを出す（同じ課題の途中で on と off が混ざるのに、打った TPM メンバーが気づけるように。AI-60 の review-6）。
   const codeModeOff = existing?.codeMode === true && options.codeMode !== true ? ['Code Mode: 外して起こした（前のメンバーは Code Mode だった。続けるなら、閉じてから --code-mode で振り直す）'] : [];
   const more = [...(issue === undefined ? [] : [`課題の記録: ${recordingTo(ctx, issue)}`]), ...(mcp === undefined || mcp.length === 0 ? [] : [`書く MCP: ${mcp.join('・')}（許した。このメンバーにだけ渡す）`]), ...codeModeOff, ...(prs === undefined ? [] : [`依頼書の ${prs}（roster hello で渡す）`]), ...skew];
   // 起こす時に渡した依頼書を、送った記録に残す（最初の【done】の返事の先になる）。
   const spawned = briefUrl === undefined ? undefined : (member: RoleRecord): void => void recordLaunchAsk(ctx, 'brief', member.key, TPM_TITLE, member, [briefUrl, issueCopyLine(member)].filter(v => v !== undefined).join(' '));
-  const launched = await launch(ctx, record, existing !== undefined, options.wait, more, sid ? claudeSessionRef(sid) : undefined, undefined, spawned);
+  const launched = await launch(ctx, record, existing !== undefined, options.wait, more, currentSessionRef(ctx.env), undefined, spawned);
   // 名乗ったメンバーの課題を進行中にする（名乗らずに止まれば launch が投げるので、替えない。--wait 0 なら起こした後に替える）。
   return [...launched, ...startIssue(ctx, issue)];
 }

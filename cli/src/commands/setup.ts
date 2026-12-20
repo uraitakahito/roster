@@ -28,6 +28,7 @@ import { touched } from '../guard.ts';
 import { pinnedImage, readPinned, sameImage, type PinnedName } from '../images.ts';
 import type { Probe, Read } from '../probe.ts';
 import { ROLES } from '../protocol.ts';
+import { CLI_NAMES, insideCli } from '../session.ts';
 import { shellQuote } from '../shell.ts';
 import { TpmError } from '../skill-sets.ts';
 import { compare, tagVersion, upgradeSteps, versionNote as upgradeNote, type Running, type Target } from '../upgrade-steps.ts';
@@ -879,7 +880,8 @@ function setupHint(ctx: Pick<Context, 'root' | 'project'>, seen: { creates: bool
 /** #1: Product Manager の端末か。 */
 function requirePmTerminal(ctx: Context, deps: SetupDeps): void {
   const tail = '。roster setup は、Product Manager が自分の terminal で打ちます（見るだけなら roster setup --check）。何も作っていません';
-  if (ctx.env.CLAUDECODE !== undefined && ctx.env.CLAUDECODE !== '') throw new TpmError(`Claude Code の中からは打てません（TPM メンバーもメンバーも）${tail}`);
+  const inside = insideCli(ctx.env);
+  if (inside !== undefined) throw new TpmError(`${CLI_NAMES[inside]} の中からは打てません（TPM メンバーもメンバーも）${tail}`);
   if (envOf(ctx.env, 'KEY') !== undefined || envOf(ctx.env, 'ROLE') !== undefined) throw new TpmError(`メンバーからは打てません${tail}`);
   if (!deps.isTty()) throw new TpmError(`標準入力が端末でない時は打てません${tail}`);
 }

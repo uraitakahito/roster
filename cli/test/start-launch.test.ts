@@ -25,6 +25,8 @@ describe('shouldRun', () => {
     [false, true, false, true, {}, false],
     [false, true, true, false, {}, false],
     [false, true, true, true, { CLAUDECODE: '1' }, false],
+    // Codex CLI の中（CLAUDECODE に当たる変数が無いので、会話の id で見る。AI-82）。
+    [false, true, true, true, { CODEX_THREAD_ID: 't-1' }, false],
   ])('--print %s・stdin %s・stdout %s・stderr %s・%o → 起こす %s', (print, stdin, stdout, stderr, env, run) => {
     expect(shouldRun({ print, stdin, stdout, stderr, env })).toBe(run);
   });
