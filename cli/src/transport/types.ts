@@ -49,7 +49,7 @@ export interface Runtime {
 export interface View {
   title?: string
   description?: string | null
-  /** 左の端の帯の色（#RRGGBB）。 */
+  /** 左の端の帯の色。役割の色の名（cmux の色の名。`Amber` など）で渡る。口ごとに、出せる形へ写す。 */
   color?: string
   /** 状態の字（model と effort）。 */
   model?: string

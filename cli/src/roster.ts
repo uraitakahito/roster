@@ -6,6 +6,7 @@ import type { Context } from './context.ts';
 import { recordGateStop } from './evidence.ts';
 import type { RoleName, RoleSettings } from './protocol.ts';
 import { TpmError } from './skill-sets.ts';
+import { NoPort } from './transport/ports.ts';
 import { envOf } from './env.ts';
 
 /** 名簿の 1 行（`roles/` の 1 ファイル）。メンバー 1 人の役割・居場所・受けている依頼書。compactWindow（RoleSettings）は省ける欄で、前の版で書いた行には無い。 */
@@ -193,19 +194,32 @@ export function requireSelf(ctx: Context): RoleRecord {
   return requireRole(ctx, key);
 }
 
-/** その宛先の居場所が今あるか（宛先の頭の口に、名指して聞く）。道具が答えない時は誤りで止まる。 */
-export const isAlive = (ctx: Context, address: string): boolean => ctx.ports.of(address).runtime.alive(address);
+/**
+ * その宛先の居場所が今あるか（宛先の頭の口に、名指して聞く）。道具が答えない時は誤りで止まる。
+ * 頭の口が表に無い宛先（外した道具で起こした、古い名簿の行）は「居ない」と読む（名簿を出す・その行を閉じて消す、が止まらないように）。
+ */
+export function isAlive(ctx: Context, address: string): boolean {
+  try {
+    return ctx.ports.of(address).runtime.alive(address);
+  }
+  catch (e) {
+    if (e instanceof NoPort) return false;
+    throw e;
+  }
+}
 
 /**
  * この session が、名乗った TPM メンバーの居場所に居れば、その宛先。
- * 名乗った時の居場所の印（tpm.jsonc の seat）と、環境変数の印を照らす（道具には聞かない）。印の無い記録（前の版で名乗った）だけ、道具に聞く。
+ * 名乗った時の居場所の印（tpm.jsonc の seat）と、環境変数の印を照らす（道具には聞かない）。印を照らせない時（前の版で名乗った記録・環境変数に印が無い）だけ、道具に聞く。
  */
 export function tpmSeat(ctx: Context): string | undefined {
   const tpm = ctx.state.read<TpmRecord>('tpm.jsonc');
   if (tpm === undefined) return undefined;
   try {
     const runtime = ctx.ports.of(tpm.address).runtime;
-    const same = tpm.seat === undefined ? runtime.self() === tpm.address : runtime.seat(ctx.env) === tpm.seat;
+    // 印を照らせない時（前の版の記録・この session の環境に印が無い）は、道具に聞く。
+    const seat = tpm.seat === undefined ? undefined : runtime.seat(ctx.env);
+    const same = seat === undefined ? runtime.self() === tpm.address : seat === tpm.seat;
     return same ? tpm.address : undefined;
   }
   catch {

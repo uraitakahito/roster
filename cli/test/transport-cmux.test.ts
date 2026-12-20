@@ -113,21 +113,25 @@ describe('CmuxTransport', () => {
     expect(slow.calls).toHaveLength(2);
   });
 
-  test('present の状態は鍵ごとの icon と priority を付け、model・wait・題・色の順に打つ', () => {
+  test('present の状態は鍵ごとの icon と priority を付け、題・色・model・wait の順に打つ（題は名簿と突き合わせる鍵なので先）', () => {
     const { transport, calls } = fake([]);
     transport.present('workspace:7', { color: 'Amber', title: 'TPM', wait: '作業中: 読む', model: 'Opus 5.5 · medium' });
     expect(calls.map(c => c.args)).toEqual([
-      ['set-status', 'model', 'Opus 5.5 · medium', '--icon', 'sparkle', '--priority', '90'],
-      ['set-status', 'wait', '作業中: 読む', '--icon', 'hourglass', '--priority', '80'],
       ['workspace', 'rename', 'workspace:7', '--title', 'TPM'],
       ['workspace-action', '--workspace', 'workspace:7', '--action', 'set-color', '--color', 'Amber'],
+      ['set-status', 'model', 'Opus 5.5 · medium', '--icon', 'sparkle', '--priority', '90'],
+      ['set-status', 'wait', '作業中: 読む', '--icon', 'hourglass', '--priority', '80'],
     ]);
   });
 
   test('present は初めに落ちた所で止まる（答えない cmux を、欄の数だけ待たない）', () => {
-    const { transport, calls } = fake([['set-status', { status: 1, stderr: 'Error: unknown' }]]);
+    const { transport, calls } = fake([['workspace rename', { status: 1, stderr: 'Error: unknown' }]]);
     expect(() => transport.present('workspace:7', { title: 'TPM', color: 'Amber', model: 'm' })).toThrow(TpmError);
     expect(calls).toHaveLength(1);
+    // 状態（飾り）が落ちても、題と色は付いている。
+    const late = fake([['set-status', { status: 1, stderr: 'Error: unknown' }]]);
+    expect(() => late.transport.present('workspace:7', { title: 'TPM', color: 'Amber', model: 'm' })).toThrow(TpmError);
+    expect(late.calls.map(c => c.args[0])).toEqual(['workspace', 'workspace-action', 'set-status']);
   });
 
   test('seat は環境変数の居場所の id（cmux には聞かない）。無ければ undefined', () => {

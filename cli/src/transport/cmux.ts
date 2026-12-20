@@ -116,16 +116,17 @@ export class CmuxTransport implements Runtime, Display {
   }
 
   /**
-   * 状態（model・wait）、題と説明、色の順に見せる。初めに落ちた所で止まる（cmux が答えない時に、残りを 1 つずつ待たない）。
+   * 説明と題、色、状態（model・wait）の順に見せる。初めに落ちた所で止まる（cmux が答えない時に、残りを 1 つずつ待たない）。
+   * 題を先にするのは、通知のバナーの hook が居場所と名簿を突き合わせる鍵だから。状態は state が持つので、居場所の字は飾り。
    * 状態は、cmux が命令を打った居場所に出す（宛先は渡せない）。roster は、自分の居場所の状態だけを出す。
    */
   present(address: string, view: View): void {
-    if (view.model !== undefined) this.run(['set-status', 'model', view.model, ...STATUS_STYLE.model]);
-    if (view.wait !== undefined) this.run(['set-status', 'wait', view.wait, ...STATUS_STYLE.wait]);
     // 題は説明の後に替える（説明の命令が落ちたら題は前のまま。名簿の題と揃ったままにする）。
     if (view.description !== undefined) this.workspaceAction(address, view.description === null ? ['clear-description'] : ['set-description', '--description', view.description]);
     if (view.title !== undefined) this.run(['workspace', 'rename', address, '--title', view.title]);
     if (view.color !== undefined) this.workspaceAction(address, ['set-color', '--color', view.color]);
+    if (view.model !== undefined) this.run(['set-status', 'model', view.model, ...STATUS_STYLE.model]);
+    if (view.wait !== undefined) this.run(['set-status', 'wait', view.wait, ...STATUS_STYLE.wait]);
   }
 
   /** 居場所の右クリックの操作（色・説明）を、名指した居場所に打つ。 */

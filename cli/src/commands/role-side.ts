@@ -35,14 +35,21 @@ export async function hello(ctx: Context, options: { model?: string, effort?: st
   // folders に書いたのに設定が無いので読み飛ばした folder も、頭に出す（t-3sew）。
   const greeting = [...await castlistHello(ctx), ...mcpWarning(ctx.config.mcp, await probeAll(given.servers, ctx.env)), ...skippedWarnings(ctx.config)];
   if (tpm === undefined) return [...greeting, ...auditorHello(ctx, record)];
-  // 宛先は、起こした時に名簿に書いてある（道具には聞かない）。
-  record.address ??= ctx.ports.launch.runtime.self();
+  // 名乗りだけは、宛先を道具に聞いて名簿を直す（道具を起こし直して居場所を復元すると、宛先が替わる）。
+  // 道具が答えなければ、起こした時に名簿に書いた宛先のまま進む。
+  try {
+    record.address = ctx.ports.launch.runtime.self();
+  }
+  catch (e) {
+    if (record.address === undefined) throw e;
+  }
   record.helloAt = ctx.now().toISOString();
   // 起こす時の塗り（launch）が落ちたメンバー・前から居るメンバーも、名乗れば役割の色になる。
   const painted = presentLines(ctx, record.address, { color: ROLES[record.role].color, model: modelStatus(record.model, record.effort) });
+  // 直した宛先を名簿に書いてから、待ちを見せる（showWait は、名簿の宛先の状態に書く）。
+  writeRole(ctx, record);
   // 状態の移りの記録（waits.jsonl）にも残す（roster time が、名乗りから数え始められるように）。
   showWait(ctx, WAIT.work('依頼書を読む'));
-  writeRole(ctx, record);
   // 課題の Key が Jira か GitHub の Issue の形なら、課題管理の設定によらず中身を読める。
   const subject = subjectOf(record);
   const issueKey = record.issue ?? subject;

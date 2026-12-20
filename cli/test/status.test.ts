@@ -69,7 +69,9 @@ describe('状態 wait を state に持つ', () => {
     expect(w.tpm.state.read('tpm.jsonc')).toEqual({ address: 'file:tpm', seat: 'file:tpm' });
     expect(isMember(withPort(w.tpm, { self: fail }))).toBe(true);
     expect(isMember(withPort(w.tpm, { seat: () => 'file:9' }))).toBe(false);
-    expect(isMember(withPort(w.tpm, { seat: () => undefined }))).toBe(false);
+    // この session の環境に印が無い時は、前の道（道具に聞く）に戻る。
+    expect(isMember(withPort(w.tpm, { seat: () => undefined }))).toBe(true);
+    expect(isMember(withPort(w.tpm, { seat: () => undefined, self: () => 'file:9' }))).toBe(false);
     w.tpm.state.write('tpm.jsonc', { address: 'file:tpm' });
     expect(isMember(w.tpm)).toBe(true);
     expect(isMember(withPort(w.tpm, { self: () => 'file:9' }))).toBe(false);

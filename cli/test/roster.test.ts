@@ -363,6 +363,23 @@ describe('hello', () => {
     expect(w.wire.status('file:1')).toEqual({ model: 'Fable 5.2 · medium', wait: '作業中: 依頼書を読む' });
   });
 
+  test('名乗り直すと、名簿の宛先を今の居場所に直す（道具を起こし直して居場所を復元すると、宛先が替わる）。道具が答えなければ名簿の宛先のまま進む', async () => {
+    const w = world();
+    await hello(w.tpm);
+    await assign(w.tpm, 't-x7k2', SE);
+    await hello(w.role('t-x7k2', 'file:1'));
+    expect(await hello(w.role('t-x7k2', 'file:7'))).toContain('自分の宛先: file:7');
+    expect(requireRole(w.tpm, 't-x7k2').address).toBe('file:7');
+    expect(w.wire.status('file:7')?.wait).toBe('作業中: 依頼書を読む');
+    const down = withPort(w.role('t-x7k2', 'file:9'), {
+      self: () => {
+        throw new TpmError('道具が答えない');
+      },
+    });
+    expect(await hello(down)).toContain('自分の宛先: file:7');
+    expect(requireRole(w.tpm, 't-x7k2').address).toBe('file:7');
+  });
+
   test('課題の Key が Jira の形なら、課題管理が none でも中身の読み方を返す', async () => {
     const w = world();
     await hello(w.tpm, { model: 'claude-opus-5-5', effort: 'medium' });
@@ -422,6 +439,16 @@ describe('inbox', () => {
 });
 
 describe('roles と close', () => {
+  test('口の表に無い頭の宛先（外した道具で起こした古い行）は、消えたと出し、閉じて名簿から消せる', async () => {
+    const w = world();
+    await hello(w.tpm);
+    await assign(w.tpm, 't-x7k2', SE);
+    writeRole(w.tpm, { ...requireRole(w.tpm, 't-x7k2'), address: 'pane:3' });
+    expect((await roles(w.tpm)).find(l => l.startsWith('- t-x7k2 '))).toContain('消えた');
+    await close(w.tpm, 't-x7k2');
+    expect(readRole(w.tpm, 't-x7k2')).toBeUndefined();
+  });
+
   test('動いているメンバーは状態を、消えたメンバーは消えたと出す', async () => {
     const w = world();
     await hello(w.tpm, { model: 'claude-opus-5-5', effort: 'medium' });
