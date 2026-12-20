@@ -4,8 +4,8 @@
 #
 # 使い方:  ci/try-launch.sh <試す worktree>
 #
-# 打つのは、TPM メンバーの居場所か、Product Manager の cmux の terminal
-# （メンバーの居場所からは打てない。振る・閉じる命令は TPM メンバーの側の命令）。
+# 打つのは、TPM メンバーの居場所（メンバーの居場所からは打てない。振る・閉じる命令は TPM メンバーの側の命令）。
+# 使い捨ての状態で TPM メンバーとして名乗るので、打った居場所の題・色・状態の字を TPM メンバーの物に替える。ほかの terminal では打たない。
 # 本物の名簿・台帳・置き場には触れない: 状態は mktemp の folder、project は使い捨ての folder。
 # 終わりに、起こしたメンバーを閉じ、作った folder を消す。
 #
@@ -53,7 +53,7 @@ finish() {
   else
     echo "試し: 落ちた（段: ${STEP}。${WORKTREE}）" >&2
   fi
-  echo "打った居場所の状態 wait は「作業中: 起動」になっています。TPM メンバーは roster wait を打ち直す。"
+  echo "打った居場所の状態 wait は「作業中: 起動」に、model の字は設定の無い project の既定に替わっています。TPM メンバーは roster wait を打ち直す（model の字は、次に roster hello を打つまでそのまま）。"
   exit "${code}"
 }
 trap finish EXIT
