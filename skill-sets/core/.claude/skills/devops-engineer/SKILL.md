@@ -46,7 +46,7 @@ roster infra list
 
 ### roster を動かす環境の負荷（重い試しの許し）
 
-重い試しが問題になるかを判じるのは、このメンバー（protocol.md の「roster を動かす環境の負荷」。Product Manager の決め）。線の値（50・80）と重い物の一覧の持ち主もこのメンバーで、変える時は protocol.md のその節を直す PR を出す。
+重い試しが問題になるかを判じるのは、このメンバー（protocol.md の「roster を動かす環境の負荷」。Product Manager の決め）。線の値（50・80 と、短い物の線の 60 秒・30 分に 3 回・20）と重い物の一覧の持ち主もこのメンバーで、変える時は protocol.md のその節を直す PR を出す。
 
 - 依頼書が重い試しの許しの頼み（メンバーの【ask-devops】を TPM メンバーが回した物）なら、`~/.local/state/roster/load-permits.md` と、1 分の load（`sysctl -n vm.loadavg` の初めの数）を読んで判じる:
   - いつまでが過ぎていない行が無く、load が 50 未満なら、許す。長さ（頼まれた長さ。長くても 60 分）を決め、file に 1 行書いてから答える。
