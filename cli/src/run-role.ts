@@ -1,7 +1,8 @@
-// roster run-role <Key> --project <folder> --state <folder>: 連携の道具がメンバーの居場所で動かす短い命令。名簿を読み、旗と環境変数を付けて claude を起こす。
+// roster run-role <Key> --project <folder> --state <folder>: 連携の道具がメンバーの居場所で動かす短い命令。名簿を読み、旗と環境変数を付けて claude（名簿の cli が codex の行は codex）を起こす。
 // 起動の命令に長さの上限がある道具でも、model・skill セット・最初の入力を気にせず渡せる。
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
+import { codexArgs, codexMcpNames, runCodex, versionWarning, writeCodexHooks } from './codex.ts';
 import { guardSettings } from './guard.ts';
 import { mcpDenies, memberServers, writeMcpConfig } from './mcp.ts';
 import { ROLES } from './protocol.ts';
@@ -126,8 +127,39 @@ export function memberMcp(config: Pick<RolesConfig, 'mcp'>, state: Pick<State, '
   return { ...(file === undefined ? {} : { file }), deny: mcpDenies(servers, config.mcp), ...(missing.length === 0 ? {} : { missing }) };
 }
 
-/** claude を起こし、終わるまで待って終了コードを返す。castlist は設定の castlist の URL（在れば計測の値を付ける）。 */
-export function runRole(record: RoleRecord, project: string, state: string, root: string, env: NodeJS.ProcessEnv = process.env, mcp: MemberMcp = { deny: [] }, castlist?: string): number {
+/**
+ * Codex CLI のメンバーに渡す環境変数。roleEnv の物から、Claude Code のための変数（CLAUDECODE・CLAUDE_CODE_*）を除く
+ * （受け継いだ CLAUDE_CODE_SESSION_ID が残ると、メンバーの roster が、自分を起こした側の Claude Code の会話と読み違える）。計測の値（Claude Code の OTEL の出来事）も付けない。
+ * 頼んだ model と effort の印（LAUNCH_ENV）は、Codex CLI の物（名簿の codexModel・codexEffort）にする。どちらかが無ければ渡さない（castlist には、頼んだ設定を送らない）。
+ */
+export function codexEnv(record: RoleRecord, project: string, state: string, root: string, env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const launched = record.launch !== undefined && record.codexModel !== undefined && record.codexEffort !== undefined;
+  const base = withEnv(roleEnv(record, project, state, root, env), { LAUNCH_MODEL: launched ? record.codexModel : undefined, LAUNCH_EFFORT: launched ? record.codexEffort : undefined });
+  return Object.fromEntries(Object.entries(base).filter(([name]) => name !== 'CLAUDECODE' && !name.startsWith('CLAUDE_CODE_')));
+}
+
+/**
+ * codex を起こし、終わるまで待って終了コードを返す。起こす前に、置き場の MCP の server の名を読み（みな外す）、hook の束を自分の場所に書く。
+ * writable は、囲いの中から書ける folder（自分の場所のほかに、roster の命令が書く状態の folder など）。
+ */
+function runCodexRole(record: RoleRecord, project: string, state: string, root: string, env: NodeJS.ProcessEnv, writable: string[]): number {
+  const roleEnvironment = codexEnv(record, project, state, root, env);
+  const mcp = codexMcpNames(roleEnvironment);
+  const place = writeCodexHooks(record.cwd, join(root, 'cli', 'bin', 'roster'));
+  const version = runCodex(['--version'], { env: roleEnvironment, encoding: 'utf8' });
+  const warning = versionWarning(String(version.stdout ?? ''));
+  if (warning !== undefined) process.stderr.write(`${warning}\n`);
+  const r = runCodex(codexArgs({ ...record, cwd: place }, { writable, mcp }), { cwd: place, env: roleEnvironment, stdio: 'inherit' });
+  if (r.error) throw r.error;
+  return r.status ?? 1;
+}
+
+/**
+ * claude（名簿の cli が codex の行は codex）を起こし、終わるまで待って終了コードを返す。castlist は設定の castlist の URL（在れば計測の値を付ける）。
+ * writable は、Codex CLI の囲いの中から書ける folder（無ければ状態の folder だけ）。
+ */
+export function runRole(record: RoleRecord, project: string, state: string, root: string, env: NodeJS.ProcessEnv = process.env, mcp: MemberMcp = { deny: [] }, castlist?: string, writable: string[] = [state]): number {
+  if (record.cli === 'codex') return runCodexRole(record, project, state, root, env, writable);
   const r = spawnSync('claude', claudeArgs(record, root, mcp, castlist), { cwd: record.cwd, env: roleEnv(record, project, state, root, env, castlist), stdio: 'inherit' });
   if (r.error) throw r.error;
   return r.status ?? 1;

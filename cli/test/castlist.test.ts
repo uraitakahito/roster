@@ -710,6 +710,51 @@ describe('hello と castlist', () => {
     expect(readSession(se, tpmSid)).not.toHaveProperty('cli');
   });
 
+  test('Codex CLI の hook が hello より先に来ても、初めの登録が codex.session になる（hook は会話の id の変数を持たないので、命令の --cli codex で名指す。AI-82）', async () => {
+    const { w } = await launched();
+    // hook の環境: 会話の id の変数は無い（入力の session_id だけ）。
+    const hook = member(w, 't-x7k2', SID, { CLAUDE_CODE_SESSION_ID: undefined });
+    const got = mark();
+    await sessionStart(hook, startInput('startup', SID2), 'codex');
+    expect(writes(got()).find(r => r.path === '/api/sessions')?.body).toMatchObject({ bindings: [{ type: 'codex.session', value: SID2 }] });
+    expect(readSession(hook, SID2)).toMatchObject({ cli: 'codex' });
+    // Codex CLI の会話の記録（rollout）は控えない。
+    expect(readSession(hook, SID2)).not.toHaveProperty('transcript');
+    // 続く guard・hello も、同じ鍵（codex.session）で送る。会話は 2 つの鍵に割れない。
+    const later = mark();
+    expect(await guard(hook, bashInput(SID2), 'codex')).toEqual({ allow: true });
+    const se = member(w, 't-x7k2', SID, { CLAUDE_CODE_SESSION_ID: undefined, CODEX_THREAD_ID: SID2 });
+    await hello(se);
+    const sent = writes(later());
+    expect(sent.filter(r => r.path === '/api/sessions')).toEqual([]);
+    expect(sent.find(r => r.body?.type === 'reported_in')?.body).toMatchObject({ by: `codex.session:${SID2}` });
+    expect(JSON.stringify(sent)).not.toContain(`claude.session:${SID2}`);
+  });
+
+  test('Codex CLI の guard だけが先に来た時も、初めの登録が codex.session になる', async () => {
+    const { w } = await launched();
+    const hook = member(w, 't-x7k2', SID, { CLAUDE_CODE_SESSION_ID: undefined });
+    const got = mark();
+    expect(await guard(hook, bashInput(SID3), 'codex')).toEqual({ allow: true });
+    expect(writes(got()).find(r => r.path === '/api/sessions')?.body).toMatchObject({ bindings: [{ type: 'codex.session', value: SID3 }] });
+    // model を読めない会話の記録でも、model 不明の出来事は送らない。
+    expect(writes(got()).filter(r => r.body?.type === 'model_unreadable')).toEqual([]);
+  });
+
+  test('Codex CLI で動かす行のメンバーは、guard の hook が動いた印の在る会話からだけ名乗れる（AI-82）', async () => {
+    const { w } = await launched();
+    const record = requireRole(w.tpm, 't-x7k2');
+    writeRole(w.tpm, { ...record, cli: 'codex' });
+    const se = member(w, 't-x7k2', SID, { CLAUDE_CODE_SESSION_ID: undefined, CODEX_THREAD_ID: SID2 });
+    await expect(hello(se)).rejects.toThrow(/guard の hook が動いた印が、この会話にありません。名乗っていません/);
+    // Claude Code の会話から打っても名乗れない。
+    await expect(hello(member(w, 't-x7k2', SID))).rejects.toThrow(/名乗っていません/);
+    // guard の hook（--cli codex）が動けば、印が付いて名乗れる。
+    const hook = member(w, 't-x7k2', SID, { CLAUDE_CODE_SESSION_ID: undefined });
+    expect(await guard(hook, bashInput(SID2), 'codex')).toEqual({ allow: true });
+    expect(await hello(se)).toContain('セッション: t-x7k2-swe.1');
+  });
+
   test('TPM メンバーの hello もセッションの名を出す', async () => {
     const { tpm } = await launched();
     expect(await hello(tpm)).toContain('セッション: project-tpm.1');
