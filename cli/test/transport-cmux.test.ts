@@ -92,28 +92,15 @@ describe('CmuxTransport', () => {
     expect(transport.workspaces()).toEqual([{ address: 'workspace:1', title: 'Technical Program Manager' }]);
   });
 
-  test('status は状態の行だけを読み、字の中の空白と = を保つ', () => {
-    const { transport } = fake([['sidebar-state', {
-      stdout: [
-        'tab=A3CC',
-        'cwd=/w',
-        'status_count=3',
-        '  model=Fable 5.2 · medium icon=sparkle priority=90',
-        '  wait=回答待ち(TPM): merge（a=b icon=x まで） icon=hourglass priority=80',
-        '  claude_code=Running icon=bolt.fill color=#4C8DFF work=running',
-        'log_count=0',
-      ].join('\n'),
-    }]]);
-    expect(transport.status('workspace:1')).toEqual({
-      model: 'Fable 5.2 · medium',
-      wait: '回答待ち(TPM): merge（a=b icon=x まで）',
-      claude_code: 'Running',
-    });
+  test('alive は宛先を名指して聞き、出た字は読まない', () => {
+    const { transport, calls } = fake([['sidebar-state', { stdout: 'tab=A3CC\n  wait=作業中: 読む icon=hourglass priority=80\n' }]]);
+    expect(transport.alive('workspace:1')).toBe(true);
+    expect(calls.map(c => c.args)).toEqual([['sidebar-state', '--workspace', 'workspace:1']]);
   });
 
-  test('無い居場所の status は undefined', () => {
+  test('無い居場所の alive は false', () => {
     const { transport } = fake([['sidebar-state', { status: 1, stderr: 'Error: Workspace ref not found' }]]);
-    expect(transport.status('workspace:999')).toBeUndefined();
+    expect(transport.alive('workspace:999')).toBe(false);
   });
 
   test('setStatus は鍵ごとの icon と priority を付ける', () => {

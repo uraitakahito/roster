@@ -16,6 +16,7 @@ import { removePlace } from '../review-place.ts';
 import { reviewStop } from '../review-run.ts';
 import { allRoles, assertKey, isRepoMember, isStaffKey, LOCAL_KEY, MAX_REPO_MEMBERS, readRole, removeRole, repoMembers, requireTpmSide, staffKey, subjectOfStaffKey, type RoleRecord, type TpmRecord } from '../roster.ts';
 import { readSkillSets, skillSetDir, TpmError } from '../skill-sets.ts';
+import { forgetStatus, putWait, statusWaits } from '../status.ts';
 import { route } from '../tracker/routed.ts';
 import { findHook, oldBannerConfigNotice, staleHook } from './banner.ts';
 import { castlistHello, closeLaunch, sweep } from './castlist.ts';
@@ -43,7 +44,7 @@ export async function tpmHello(ctx: Context, options: { model?: string, effort?:
   // TPM メンバーの居場所は利用者が作るので、色は名乗る時に自分で付ける。
   const painted = paint(ctx, address, TPM_COLOR);
   ctx.workspaces.setStatus('model', modelStatus(settings.model, settings.effort));
-  ctx.workspaces.setStatus('wait', WAIT.work('起動'));
+  putWait(ctx, address, WAIT.work('起動'));
   ctx.state.write('tpm.jsonc', { address } satisfies TpmRecord);
   const legacy = legacyEnvNotice(ctx.env).map(line => `${line}（Product Manager に伝える）`);
   // 渡せない物・期限切れを記録して出し、名簿に無い受け手の取り口を掃く。
@@ -126,17 +127,18 @@ function hookHint(ctx: Context, cmuxFile?: string): string[] {
   }
 }
 
-/** 名簿を、実際に動いている居場所と突き合わせて出す。 */
+/** 名簿を、実際に動いている居場所と突き合わせて出す。状態の字は、roster の state から読む（道具から読み返さない）。 */
 export async function roles(ctx: Context): Promise<string[]> {
   // 落ちた session の推しの幕引き（castlist と cmux があれば）。
   const swept = await sweep(ctx);
   const workspaces = ctx.workspaces.workspaces();
   const records = allRoles(ctx);
+  const waitOf = statusWaits(ctx);
   // 台帳に未決の件があれば、名簿の終わりに 1 行出す（見直しを忘れないため）。
   if (records.length === 0) return ['名簿: メンバーはいない', ...swept, ...lastAuditLine(ctx), ...openLine(ctx)];
   return ['名簿:', ...records.map((r) => {
     const alive = r.address !== undefined && workspaces.some(s => s.address === r.address);
-    const wait = alive && r.address !== undefined ? ctx.workspaces.status(r.address)?.wait : undefined;
+    const wait = alive && r.address !== undefined ? waitOf(r.address, r.key) : undefined;
     const gone = r.role === 'auditor'
       ? '消えた（居場所が無い。起こし直すのは Product Manager: roster audit start）'
       : isRepoMember(r)
@@ -357,6 +359,7 @@ export async function closeMember(ctx: Context, record: RoleRecord): Promise<str
   await pushLaunch(ctx, record);
   const castlist = await closeLaunch(ctx, record);
   if (alive && record.address !== undefined) ctx.workspaces.close(record.address);
+  if (record.address !== undefined) forgetStatus(ctx, record.address);
   // この受け手の取り口と残りを消し、残っていた物を記録する。
   const mail = await clearMember(ctx, record);
   removeRole(ctx, record.key);

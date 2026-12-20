@@ -14,6 +14,7 @@ import { isRepoMember, readRole, repoMembers, requireRole, requireSelf, requireT
 import { latestReview, patchReview, pullKey, readReviews, reviewNote, VERDICTS } from '../reviews.ts';
 import { assertOwnPr } from '../own-pr.ts';
 import { TpmError } from '../skill-sets.ts';
+import { addressName, putWait } from '../status.ts';
 import { MAX_POINTS, type Note, type NoteKind, type NoteLink } from '../tracker/types.ts';
 import { isStorePage, pageOwner, pageParts, replyLine, samePage, waitingByParty, waitingUrls, WAITING_PAGES } from './reply.ts';
 import { tidyMail } from './mail.ts';
@@ -681,11 +682,11 @@ async function auditor(ctx: Context, command: string): Promise<RoleRecord> {
 
 /**
  * TPM メンバーの居場所が今あれば、その宛先。TPM メンバーが名乗っていない・居場所が無ければ undefined。
- * 居場所が状態を出しているかで見る（TPM メンバーは roster が起こした居場所ではないので、居場所の一覧に載らない連携がある）。
+ * 一覧でなく、宛先を名指して見る（cmux の一覧は窓 1 つぶんなので、TPM メンバーと別の窓に居るメンバーからは一覧に載らない）。
  */
 function tpmWorkspace(ctx: Context): string | undefined {
   const address = ctx.state.read<TpmRecord>('tpm.jsonc')?.address;
-  return address !== undefined && ctx.workspaces.status(address) !== undefined ? address : undefined;
+  return address !== undefined && ctx.workspaces.alive(address) ? address : undefined;
 }
 
 /** TPM メンバーがメッセージを送る先の、名簿の行。送る前の検査（assertRead）を通し、配りの口に置けるかを確かめる（assertReachable）。 */
@@ -930,7 +931,7 @@ export interface WaitRecord {
 }
 
 /** `waits/` の file の名（宛先の : などを替える）。 */
-export const waitFile = (address: string): string => `waits/${address.replaceAll(/[^A-Za-z0-9._-]/g, '-')}.jsonc`;
+export const waitFile = (address: string): string => `waits/${addressName(address)}.jsonc`;
 
 /** Product Manager に頼んだ手の操作の tag（`roster wait pm --hand`）。 */
 export const PM_HAND = 'pm-hand';
@@ -1068,10 +1069,10 @@ export async function sendFoundIncident(ctx: Context, incident: Incident, counts
   }
 }
 
-/** 状態 wait の字を出し、移りを waits.jsonl に残す。自分の宛先を返す。 */
+/** 状態 wait の字を出し（居場所に見せ、state にも持つ）、移りを waits.jsonl に残す。自分の宛先を返す。 */
 export function showWait(ctx: Context, text: string): string {
   const address = ctx.workspaces.whoami();
-  ctx.workspaces.setStatus('wait', text);
+  putWait(ctx, address, text);
   recordWait(ctx, address, text);
   return address;
 }

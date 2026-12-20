@@ -56,6 +56,12 @@ export class FileTransport implements Transport {
       .map(s => ({ address: s.address, title: s.title }));
   }
 
+  /** 起こした居場所か、状態を見せた居場所（起こされていない TPM メンバー）なら、在る。 */
+  alive(address: string): boolean {
+    return this.command(address) !== undefined || this.status(address) !== undefined;
+  }
+
+  /** 居場所に見せた状態（鍵 → 字。試験が読む）。居場所の口には無い。 */
   status(address: string): Record<string, string> | undefined {
     return this.state.read<Record<string, string>>(`${DIR}/status/${fileName(address)}.jsonc`);
   }
