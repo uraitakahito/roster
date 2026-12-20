@@ -30,7 +30,13 @@ function transient(r: ExecResult): 'refused' | 'timeout' | undefined {
   return undefined;
 }
 
-/** cmux が答えない（時間切れ・接続の拒否）まま、打ち直しも尽きた。 */
+/**
+ * cmux が、cmux の外で起きた process を断った（cmux の既定。herdr の terminal など、cmux の子孫でない process から打った時）。
+ * 居場所が在るかは答えていないので、「無い」と読まない。打ち直しても通らない。
+ */
+const outside = (r: ExecResult): boolean => /^(?:Error: )?ERROR: (?:Access denied|アクセスが拒否されました)/m.test(`${r.stderr}\n${r.stdout}`);
+
+/** cmux が答えない（時間切れ・接続の拒否のまま打ち直しも尽きた・cmux の外から打って断られた）。 */
 class CmuxDown extends TpmError {}
 
 /** 打ち直しの差し替え（試験と、hook の中で打ち直さない時）。 */
@@ -121,7 +127,7 @@ export class CmuxTransport implements Runtime, Display {
 
   /**
    * 宛先を名指して聞く（`workspace list` は窓 1 つぶんなので、別の窓の居場所は一覧では見えない）。出た字は読まない。
-   * cmux が答えない（時間切れ・接続の拒否）時は、打ち直した後に誤りで止まる（無いとは決めない）。ほかの落ち方（その居場所が無い）は false。
+   * cmux が答えない（時間切れ・接続の拒否）時は、打ち直した後に誤りで止まる（無いとは決めない）。cmux の外から打って断られた時も同じ（打ち直さない）。ほかの落ち方（その居場所が無い）は false。
    */
   alive(address: string): boolean {
     try {
@@ -189,6 +195,7 @@ export class CmuxTransport implements Runtime, Display {
       if (!again) {
         const times = attempt > 1 ? `（${attempt} 度打ちました）` : '';
         const message = `cmux ${args.join(' ')} が失敗しました（${r.status}）: ${(r.stderr || r.stdout).trim()}${times}`;
+        if (outside(r)) throw new CmuxDown(`${message}\ncmux の居場所には、cmux の中の session からしか届きません（この session は cmux の外）`);
         throw kind === undefined ? new TpmError(message) : new CmuxDown(message);
       }
       this.spent += wait;
