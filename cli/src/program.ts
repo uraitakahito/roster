@@ -15,7 +15,6 @@ import { workBackfill } from './commands/work-backfill.ts';
 import { cacheBackfill } from './commands/cache-backfill.ts';
 import { showReturned } from './commands/returned.ts';
 import { castlistEvents, castlistFind, castlistLineage, castlistSettings, castlistShow, type EventsOptions, type FindOptions, type JsonOption, type LineageOptions, type SettingsOptions } from './commands/castlist-read.ts';
-import { bannerCheck, bannerHook, bannerLog, bannerSetup } from './commands/banner.ts';
 import { registerIncident } from './commands/incident.ts';
 import { guard, infraApprove, infraList, infraRevoke, infraRun, roleOf } from './commands/infra.ts';
 import { backfill, sendStarted, startedOf } from './four-keys.ts';
@@ -166,7 +165,6 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
     .option('--members <数>', 'Tech Lead メンバーが起こしてよい repo のメンバーの数の上限を下げる（--role tech-lead だけ。1〜5。無ければ 5。戻すなら 5）')
     .option('--mcp <名...>', '許したメンバーにだけ渡す MCP の server（設定の mcp 欄で optIn の物）。名簿に残り、起こし直しでも続く')
     .option('--no-mcp', '名簿の MCP の許し（--mcp）を外す（用語の直しが済んだメンバーを別の課題に移す時）')
-    .option('--on <道具>', 'メンバーを起こす道具（cmux・herdr。既定は config.jsonc の transport。起こす時だけ効く。Staff Engineer メンバーには書けない）')
     .option('--wait <秒>', '起こしたメンバーの roster hello を待つ秒（0 なら待たない）', '90')
     .action(async (key: string, { issueCopy, members, ...options }: Omit<AssignOptions, 'wait' | 'role' | 'noIssueCopy' | 'members'> & { wait: string, role: string, issueCopy: true | string, members?: string }) => {
       if (!(ROLE_NAMES as string[]).includes(options.role)) throw new TpmError(`--role は ${ROLE_NAMES.join('・')} のどれかにしてください`);
@@ -639,7 +637,7 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
   const repeat = (value: string, previous: string[] | undefined): string[] => [...previous ?? [], value];
   castlist.command('find').description('セッションを探す（GET /api/sessions。条件は AND。行ごとに相関図のパネルの URL を出す）')
     .option('--label <鍵:値>', 'そのラベルを持つ（何度でも。tpm.key:<Key>・tpm.role:<役割>・tpm.project:<folder> など）', repeat)
-    .option('--binding <種類:値>', 'その付随する id を、--at の時（無ければ今）に最後に受けた者（cmux.workspace.ref:workspace:3 など）')
+    .option('--binding <種類:値>', 'その付随する id を、--at の時（無ければ今）に最後に受けた者（herdr.terminal.ref:herdr:ai-95 など）')
     .option('--at <時刻>', '--binding の時刻')
     .option('--active-from <時刻>', '居た間が、この時刻から後に掛かる')
     .option('--active-to <時刻>', '居た間が、この時刻までに掛かる')
@@ -699,30 +697,6 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
       process.exit(runRole(record, ctx.project, ctx.state.dir, ctx.root, process.env, memberMcp(ctx.config, ctx.state, record.key, record.mcp), castlistUrl(ctx)));
     });
 
-  const banner = program.command('banner').description('通知のバナー（cmux の通知）を、居場所の役割 × きっかけで出すか消すか');
-  banner.command('hook').description('（cmux の通知の hook が呼ぶ）標準入力の通知を読み、バナーを消すなら effects を返す')
-    .action(() => {
-      // どんな誤りでも {} を返して 0 で終わる（失敗すると cmux が「Notification Hook Failed」を出すため）。
-      let out = '{}';
-      try {
-        out = bannerHook(readStdin(), { env: process.env, exec, now: new Date() });
-      }
-      catch (e) {
-        process.stderr.write(`roster banner hook: ${(e as Error).message}\n`);
-      }
-      process.stdout.write(`${out}\n`);
-    });
-  banner.command('setup').description('cmux.json に足す hook の 1 行と手順を出す（cmux.json は書き替えない）')
-    .action(() => print(bannerSetup(root, process.env)));
-  banner.command('check').description('バナーの設定と、cmux.json の hook を確かめる')
-    .action(() => {
-      const r = bannerCheck(root, process.env);
-      print(r.lines);
-      if (!r.ok) process.exit(1);
-    });
-  banner.command('log').description('この project の居場所の通知を、hook がどう決めたかを新しい順に出す')
-    .option('--limit <件数>', '出す件数', '30')
-    .action((options: { limit: string }) => print(bannerLog(createContext(), Number(options.limit))));
   return program;
 }
 

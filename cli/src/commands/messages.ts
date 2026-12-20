@@ -14,7 +14,7 @@ import { isAlive, isRepoMember, ownAddress, readRole, repoMembers, requireRole, 
 import { latestReview, patchReview, pullKey, readReviews, reviewNote, VERDICTS } from '../reviews.ts';
 import { assertOwnPr } from '../own-pr.ts';
 import { TpmError } from '../skill-sets.ts';
-import { addressName, present, putWait } from '../status.ts';
+import { present, putWait, waitFile } from '../status.ts';
 import { MAX_POINTS, type Note, type NoteKind, type NoteLink } from '../tracker/types.ts';
 import { isStorePage, pageOwner, pageParts, replyLine, samePage, waitingByParty, waitingUrls, WAITING_PAGES } from './reply.ts';
 import { tidyMail } from './mail.ts';
@@ -676,7 +676,7 @@ async function auditor(ctx: Context, command: string): Promise<RoleRecord> {
 
 /**
  * TPM メンバーの居場所が今あれば、その宛先。TPM メンバーが名乗っていない・居場所が無ければ undefined。
- * 一覧でなく、宛先を名指して見る（cmux の一覧は窓 1 つぶんなので、TPM メンバーと別の窓に居るメンバーからは一覧に載らない）。
+ * 一覧でなく、宛先を名指して見る（道具に聞くのは 1 つで済む）。
  */
 function tpmWorkspace(ctx: Context): string | undefined {
   const address = ctx.state.read<TpmRecord>('tpm.jsonc')?.address;
@@ -915,7 +915,7 @@ export const oneLine = (text: string): string => {
 
 // ---- メンバーが打つ ----
 
-/** `roster wait` が状態の folder の `waits/<宛先>.jsonc` に書く記録。通知のバナーの hook が「この回に wait pm を打ったか」を見る。 */
+/** `roster wait` が状態の folder の `waits/<宛先>.jsonc` に書く記録（file の名は status.ts の waitFile。居場所を閉じる時に消える）。 */
 export interface WaitRecord {
   kind: WaitKind
   text: string
@@ -923,9 +923,6 @@ export interface WaitRecord {
   /** `roster wait pm --hand` の回だけ: 頼んだ手を数えた台帳の件の番号（打ち直しを同じ件に寄せるため）。 */
   hand?: number
 }
-
-/** `waits/` の file の名（宛先の : などを替える）。 */
-export const waitFile = (address: string): string => `waits/${addressName(address)}.jsonc`;
 
 /** Product Manager に頼んだ手の操作の tag（`roster wait pm --hand`）。 */
 export const PM_HAND = 'pm-hand';

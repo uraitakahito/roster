@@ -131,10 +131,6 @@ export const COMMANDS = [
   'castlist events',
   'castlist settings',
   'run-role',
-  'banner hook',
-  'banner setup',
-  'banner check',
-  'banner log',
 ] as const;
 
 /** メンバーを起こすときの claude の旗（--model・--effort・--permission-mode）と、自動の圧縮の窓。 */
@@ -159,7 +155,7 @@ export interface RoleDef {
   /** 居場所の題（メッセージの差出人にも使う）。メンバーの名は略す（記録には label を書く）。TPM メンバーは同じ Key のメンバーをこの題でも見分けられる。 */
   title: (key: string, short: string) => string
   /**
-   * 居場所の色（cmux の色の名。サイドバーの左の端の帯）。役割ごとに 1 色で、帯の色で役割が分かる。
+   * 居場所の色（色の名。出せる道具だけが、左の端の帯に出す。herdr は出さない）。役割ごとに 1 色で、帯の色で役割が分かる。
    * 選んだ居場所の地の青と紛れない色（青・紺・藍・水色・青緑・灰は使わない）で、暗い画面で地から浮く色。
    */
   color: string

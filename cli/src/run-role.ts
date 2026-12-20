@@ -1,5 +1,5 @@
 // roster run-role <Key> --project <folder> --state <folder>: 連携の道具がメンバーの居場所で動かす短い命令。名簿を読み、旗と環境変数を付けて claude を起こす。
-// 起動の命令に長さの上限がある道具（cmux は 1,024 バイト）でも、model・skill セット・最初の入力を気にせず渡せる。
+// 起動の命令に長さの上限がある道具でも、model・skill セット・最初の入力を気にせず渡せる。
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { guardSettings } from './guard.ts';

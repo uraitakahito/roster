@@ -56,7 +56,7 @@ const now = new Date('2026-11-20T12:00:00.000Z');
 const open: Approval = { until: '2026-11-20T12:30:00.000Z' };
 const expired: Approval = { until: '2026-11-20T11:59:59.000Z' };
 /** github を宣言した設定（guard は、1 つでもあるかだけを見る）。 */
-const githubSource: ConfigSource = { name: 'web', dir: '/w/web', file: '/w/web/.claude/roles/config.jsonc', exists: true, written: ['tracker'], config: { tracker: 'github', transport: 'cmux', infra: {}, mcp: {}, roles: {} } };
+const githubSource: ConfigSource = { name: 'web', dir: '/w/web', file: '/w/web/.claude/roles/config.jsonc', exists: true, written: ['tracker'], config: { tracker: 'github', transport: 'herdr', infra: {}, mcp: {}, roles: {} } };
 const ask = (command: string, role?: RoleName, approval?: Approval, tracker: 'none' | 'github' = 'none') =>
   judge({ command, role, config: { infra, trackers: { jira: [], github: tracker === 'github' ? [githubSource] : [] } }, approvals: { 'aws-staging': approval, 'castlist': approval }, now });
 
@@ -413,33 +413,30 @@ describe('figure-fixer の subagent（t-p9s6）', () => {
 
 describe('道具の直打ち', () => {
   test.each([
-    'cmux agent message workspace:1 --from x -- "【done】…"',
-    'cmux set-status wait "作業中: 読む" --icon hourglass',
-    'cmux workspace create --name x --cwd /w --command y',
-    'cd /w && cmux workspace close workspace:3 --force',
+    'cd /w && hc kill ai-1',
     'acli jira workitem comment create --key AI-1 --body-file f.json',
     'acli jira workitem transition --key AI-1 --status "完了" --yes',
     // 命令の頭が道具なら、前に何が付いても、どこに並んでも止める。
     'true; acli jira workitem transition --key A',
-    'ls | cmux set-status wait x',
-    'false || cmux set-status wait x',
-    'echo a\ncmux set-status wait x',
+    'ls | hc label x wait=y',
+    'false || hc label x wait=y',
+    'echo a\nhc label x wait=y',
     'FOO=1 BAR=2 acli jira workitem transition --key A',
     'env -i PATH=/bin acli jira workitem transition --key A',
-    'sudo -E cmux set-status wait x',
+    'sudo -E hc label x wait=y',
     '/opt/homebrew/bin/acli jira workitem comment create --key A',
     '"acli" jira workitem transition --key A',
-    'cmux set-status wait x 2>&1 >/dev/null',
-    'if true; then cmux set-status wait x; fi',
-    '{ cmux set-status wait x; }',
-    '(cd /w && cmux set-status wait x)',
+    'hc label x wait=y 2>&1 >/dev/null',
+    'if true; then hc label x wait=y; fi',
+    '{ hc label x wait=y; }',
+    '(cd /w && hc label x wait=y)',
     'x=$(acli jira workitem transition --key A)',
-    'echo "$(cmux set-status wait x)"',
-    'echo `cmux set-status wait x`',
+    'echo "$(hc label x wait=y)"',
+    'echo `hc label x wait=y`',
     'bash -c \'acli jira workitem transition --key A\'',
-    'sh -lc "cmux set-status wait x"',
-    'eval cmux set-status wait x',
-    'cat <<EOF\nhi\nEOF\ncmux set-status wait x',
+    'sh -lc "hc label x wait=y"',
+    'eval hc label x wait=y',
+    'cat <<EOF\nhi\nEOF\nhc label x wait=y',
     // herdr: 読むだけの命令のほかは止める。
     'hc run --bg --name ai-1 -- claude',
     'hc --json run --bg -- claude',
@@ -463,26 +460,24 @@ describe('道具の直打ち', () => {
   });
 
   test.each([
-    'cmux identify',
-    'cmux --json workspace list',
-    'cmux read-screen --workspace workspace:3',
-    'cmux --json agent inbox --surface workspace:1 --limit 3',
+    // 外した道具（cmux）の命令は、もう見ない（guard の型を外した）。
+    'cmux workspace close workspace:3 --force',
     'acli jira workitem view AI-1 --fields comment --json',
     'gh pr create --title x',
-    'roster report done --summary "cmux の adapter を直した"',
+    'roster report done --summary "hc の口を直した"',
     // 道具の名が、命令でない字（文・型・中身）に入るだけなら止めない。
-    'git commit -m "acli jira workitem comment create と cmux set-status を止める"',
+    'git commit -m "acli jira workitem comment create と hc label を止める"',
     'git commit -F msg.txt && roster push',
-    'echo \'cmux agent message を使わない\'',
+    'echo \'hc send を使わない\'',
     'grep -rn "acli jira workitem transition" cli/src',
-    'grep -n cmux\\ set-status f',
+    'grep -n hc\\ label f',
     'printf \'%s\\n\' "gh issue close 12"',
-    'cat > f.md <<\'EOF\'\nacli jira workitem transition --key A\ncmux set-status wait x\nEOF',
-    'python3 - <<EOF\nprint("cmux set-status")\nEOF\nls',
-    'cat <<-EOF\n\tcmux set-status wait x\n\tEOF',
-    'ls # cmux set-status wait x',
+    'cat > f.md <<\'EOF\'\nacli jira workitem transition --key A\nhc label x wait=y\nEOF',
+    'python3 - <<EOF\nprint("hc label")\nEOF\nls',
+    'cat <<-EOF\n\thc label x wait=y\n\tEOF',
+    'ls # hc label x wait=y',
     'roster ask tpm "acli jira workitem transition を打ってよいか"',
-    'echo hi > cmux',
+    'echo hi > hc',
     'hc ls --json',
     'hc --json ls --all',
     'hc get ai-1 --json',
@@ -520,10 +515,10 @@ describe('道具の直打ち', () => {
   });
 
   test('ROSTER_RAW=1 を付けた直打ちは通すが、環境の手続きには効かない', () => {
-    expect(ask('ROSTER_RAW=1 cmux workspace close workspace:3 --force', 'software-engineer').allow).toBe(true);
+    expect(ask('ROSTER_RAW=1 hc kill ai-1', 'software-engineer').allow).toBe(true);
     expect(ask('ROSTER_RAW=1 aws s3 rm x', 'software-engineer').allow).toBe(false);
     // 前の名の印（TPM_RAW=1）は効かない（t-cmf2 で外した）。
-    expect(ask('TPM_RAW=1 cmux workspace close workspace:3 --force', 'software-engineer').allow).toBe(false);
+    expect(ask('TPM_RAW=1 hc kill ai-1', 'software-engineer').allow).toBe(false);
   });
 });
 
@@ -640,7 +635,7 @@ describe('hook の入力と settings', () => {
     const state = mkdtempSync(join(tmpdir(), 'roster-guard-state-'));
     const env = { ...withoutRosterEnv(process.env), XDG_STATE_HOME: state };
     const run = (cmd: string) => spawnSync('/bin/sh', ['-c', command], { cwd: dir, env, encoding: 'utf8', input: JSON.stringify({ tool_name: 'Bash', tool_input: { command: cmd } }) });
-    const denied = run(['cmux', 'set-status', 'x'].join(' '));
+    const denied = run(['hc', 'label', 'x', 'wait=y'].join(' '));
     expect(denied.stderr).toContain('roster wait');
     expect(denied.status).toBe(2);
     expect(run('ls').status).toBe(0);

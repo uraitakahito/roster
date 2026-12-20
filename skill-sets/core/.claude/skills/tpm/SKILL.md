@@ -26,7 +26,7 @@ disable-model-invocation: true
 2. 名簿を読む。動いているメンバーがいれば、課題の Key とメンバーの対応を覚える（Key は下の 2）。「消えた」と出たメンバーは、居場所がもう無い。Product Manager に伝え、続けるなら `roster assign` で起こし直し、終えるなら `roster close <Key>` で名簿から消す。「居るか分からない。道具が答えない」と出たメンバーは、連携の道具（cmux・herdr）が答えなかっただけで、消えたとは限らない（起こし直さない・閉じない。出た訳を Product Manager に伝える）。
 3. `roster wait pm 指示` を打ち、Product Manager の指示を待つ。
    - Product Manager に手の操作（Jira や GitHub の画面の操作・`!` の 1 行）を頼んで手を止める回は、`roster wait pm "<頼んだ手>" --hand` と打つ（頼んだ手が台帳に数えられる。下の「6. 監査」）。
-   - **Product Manager に返して手を止める回は、毎回その回の最後に `roster wait pm "<何を>"` を打つ**（答え・報告・質問を返した時。前の回の `回答待ち(PM)` が残っていても打ち直す）。Product Manager への通知のバナーは、その回に `roster wait pm` を打った時だけ出る。メンバーのメッセージ（【merged】【ask-tpm】など）をひとりで片付けて Product Manager に何も返さない回は打たない（打つと要らないバナーが出る）。
+   - **Product Manager に返して手を止める回は、毎回その回の最後に `roster wait pm "<何を>"` を打つ**（答え・報告・質問を返した時。前の回の `回答待ち(PM)` が残っていても打ち直す）。状態の字が、Product Manager を待つ回と、メンバーのメッセージをひとりで片付けた回を分ける。メンバーのメッセージ（【merged】【ask-tpm】など）をひとりで片付けて Product Manager に何も返さない回は打たない。
 
 名簿は `roster roles` でいつでも見られる（動いているか・`wait` の字・依頼書）。
 

@@ -5,7 +5,7 @@
 // （castlist の id は issuer をまたいで 1 つなので、issuer の hash を頭に付ける）。
 // 番号は、送れた時だけ進める（届かなかった物は、次に同じ id で送り直す）。
 // 落ちて終わりを送れなかった session は、hello・roles・assign が居場所の一覧と突き合わせ、推しの幕引き（detail.inferred）を送る（sweep）。
-// 居場所の id と一覧は、自分の居場所の口（roster.ts の ownPort）が持つ時だけ使う（今は cmux の口だけ）。
+// 居場所の id と一覧は、自分の居場所の口（roster.ts の ownPort）が持つ時だけ使う（今は herdr の口だけ）。
 import { createHash } from 'node:crypto';
 import type { Context } from '../context.ts';
 import { busyMessage, castlistUrl, downMessage, issuerOf, lastCompaction, missingCastlistWarning, modelOf, putRecord, registerSession, requireUp, memberOf, claudeSessionRef, type RecordInput, type Reply } from '../castlist.ts';
@@ -31,7 +31,7 @@ export interface SessionRecord {
   observed?: { model: string, effort: string }
   /** model を読めなかったことを送ったか（session に 1 度だけ送る）。 */
   modelUnreadable?: boolean
-  /** 登録した時の居場所（口の identity。ref は道具の起こし直しで替わり、uuid は復元で残る）。kind の無い控えは、cmux の口だけだった版の物。 */
+  /** 登録した時の居場所（口の identity。ref は道具の起こし直しで替わり、uuid は復元で残る）。kind の無い控えは、外した道具（cmux）の口だけだった版の物で、突き合わせでは見ない。 */
   workspace?: { kind?: string, ref?: string, uuid?: string }
   /** 推しの幕引き（roster が、落ちたと推して送った幕引き）で居ないにした。guard が、その session の Bash で再登場を送る印。 */
   endedBy?: 'inferred'
@@ -110,9 +110,6 @@ async function event(ctx: Context, url: string, record: SessionRecord, type: str
   ctx.state.write(sessionFile(record.session), record);
   return 'ok';
 }
-
-/** kind の無い控えの居場所の種類（cmux の口だけだった版が書いた）。 */
-const OLD_KIND = 'cmux.workspace';
 
 /**
  * session を登録し（鍵は session。何度登録しても同じセッション）、きっかけの出来事と線を送る。控えには、その時の居場所（自分の居場所の口の identity）も書く。
@@ -345,7 +342,7 @@ type Place = { ref: string, uuid: string };
 const isPlace = (w: SessionRecord['workspace']): w is Place => w?.ref !== undefined && w.uuid !== undefined;
 
 /**
- * 控えの居場所。無ければ castlist のセッションの付随する id（種類ごとに最新）から引き、読み直した控えに居場所だけを足して書く
+ * 控えの居場所。組（ref と uuid）が揃っていなければ castlist のセッションの付随する id（種類ごとに最新）から引き、読み直した控えに居場所だけを足して書く
  * （引く間に、その session の hook が控えを書いても消さない）。引けなければ undefined、castlist が止まっている・混んでいれば、その印。
  */
 async function placeOf(ctx: Context, url: string, record: SessionRecord, kind: string): Promise<Place | undefined | Exclude<Sent, 'ok'>> {
@@ -363,11 +360,11 @@ async function placeOf(ctx: Context, url: string, record: SessionRecord, kind: s
 }
 
 /**
- * 落ちた session の突き合わせ（roster hello・roles・assign が呼ぶ）。自分の居場所の口が、居場所の id と一覧（uuid → ref）を持つ時だけ動く（今は cmux の口）。
+ * 落ちた session の突き合わせ（roster hello・roles・assign が呼ぶ）。自分の居場所の口が、居場所の id と一覧（uuid → ref）を持つ時だけ動く（今は herdr の口）。
  * 一覧と、控えで「居る」ままの session（同じ種類の居場所に登録した物だけ。別の道具の居場所は、この一覧に載らないので見ない）を突き合わせ、
  * 次のどちらかなら推しの幕引き（closed。detail は inferred: true と訳）を番号つきの id で送り、控えを居ないにする。送った session の名の行を返す。
  * - workspace_gone: 居場所の uuid が一覧に無い。
- * - superseded: uuid は残り ref が替わった（cmux が起こし直され、居場所を復元した）うえ、今の組（uuid と今の ref）に別の session が登録した
+ * - superseded: uuid は残り ref が替わった（道具が起こし直され、居場所を復元した）うえ、今の組（uuid と今の ref）に別の session が登録した
  *   （今の ref は起こし直しの後に振られたので、その session は後から来た）。ref が替わっただけでは送らない（道具が session を続けることがある）。
  * 自分の session は見ない。自分の session の id が無い（roster の起こした session の外で打った）・一覧が引けない・自分の組が一覧に無い（一覧を信じられない）時は、
  * 何もしない。castlist が止まっている・混んでいれば、そこでやめる。送れなくても命令は止めず、送れなかった session を 1 行で出す。
@@ -389,7 +386,7 @@ export async function sweep(ctx: Context): Promise<string[]> {
   if (mine === undefined || ref === undefined || uuid === undefined || workspaces.get(uuid)?.address !== ref) return [];
   const records = ctx.state.list('sessions')
     .map(name => ctx.state.read<SessionRecord>(`sessions/${name}.jsonc`))
-    .filter((r): r is SessionRecord => r !== undefined && r.session !== mine && (r.workspace?.kind ?? OLD_KIND) === kind);
+    .filter((r): r is SessionRecord => r !== undefined && r.session !== mine && r.workspace?.kind === kind);
   const stopped = (): string[] => [`castlist（${url}）が応えないので、落ちた session の突き合わせをやめました（次の roster roles などで、また見ます）`];
   const places = new Map<string, Place | undefined>();
   for (const r of records.filter(r => r.present)) {

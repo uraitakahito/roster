@@ -80,8 +80,8 @@ export const realProcs: Procs = {
   },
 };
 
-/** Claude Code の pid を渡す環境変数（cmux の wrapper が渡す物・Claude Code の環境に在る物）。この順に見る。 */
-export const PID_ENV = ['CMUX_CLAUDE_PID', 'CLAUDE_PID'] as const;
+/** Claude Code の pid を渡す環境変数（Claude Code の環境に在る物）。この順に見る。 */
+export const PID_ENV = ['CLAUDE_PID'] as const;
 /** 親をたどる段の上限。 */
 const ANCESTORS_MAX = 12;
 /** Claude Code の命令の名（ps の comm＝動かした file の path の、最後の節。path に空白があってもよいように、空白では切らない）。 */

@@ -65,7 +65,7 @@ function openPrLines(ctx: Context, record: RoleRecord, timeout: number): string[
 /** 受け持ちの行（名簿から引く。名乗りは送らない）。 */
 function memberLines(ctx: Context, record: RoleRecord, timeout: number): string[] {
   const reviewKey = isStaffKey(record.key) ? subjectOfStaffKey(record.key) : record.key;
-  // 依頼書の数えは、自分の宛先が名簿にある時だけ（無い時に cmux へ宛先を聞きに行かない）。
+  // 依頼書の数えは、自分の宛先が名簿にある時だけ（無い時に道具へ宛先を聞きに行かない）。
   const open = record.address === undefined ? undefined : ownOpenBriefs(ctx, record).map(b => b.url);
   const reviews = openReviewLines(ctx, reviewKey);
   return [

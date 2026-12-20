@@ -61,7 +61,7 @@ export interface RoleRecord extends RoleSettings {
 /** TPM メンバーの宛先（tpm.jsonc）。メンバーはメッセージを送るたびにここを読むので、TPM メンバーを起こし直しても知らせ直さなくてよい。 */
 export interface TpmRecord {
   address: string
-  /** 名乗った居場所の印（口が環境変数から読む物。cmux は居場所の UUID）。後の命令が、同じ居場所に居るかを道具に聞かずに照らす。前の版で名乗った記録には無い。 */
+  /** 名乗った居場所の印（口が環境変数から読む物。herdr は `<session>/<terminal の番号>`）。後の命令が、同じ居場所に居るかを道具に聞かずに照らす。前の版で名乗った記録には無い。 */
   seat?: string
 }
 

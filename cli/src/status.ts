@@ -1,7 +1,8 @@
 // 状態 wait の字を、roster の state（status/<宛先>.jsonc）に持つ。
-// 名簿（roster roles）はここから読み、道具（cmux など）からは読み返さない。道具には見せるだけ（AI-95 の段 1）。
-// `waits/<宛先>.jsonc`（roster wait の命令の記録。通知のバナーが読む）とは別の物: こちらは、どの命令が出した字でも、今見せている 1 つを持つ。
+// 名簿（roster roles）はここから読み、道具（herdr など）からは読み返さない。道具には見せるだけ（AI-95 の段 1）。
+// `waits/<宛先>.jsonc`（roster wait の命令の記録。打った種類・時刻と、手の操作を数えた件の番号）とは別の物: こちらは、どの命令が出した字でも、今見せている 1 つを持つ。
 import type { Context } from './context.ts';
+import { allRoles, type TpmRecord } from './roster.ts';
 import type { View } from './transport/types.ts';
 
 /** 宛先を file の名にする（宛先の : などを替える）。 */
@@ -9,6 +10,9 @@ export const addressName = (address: string): string => address.replaceAll(/[^A-
 
 /** 居場所の状態の file の名（`status/<宛先>.jsonc`）。 */
 export const statusFile = (address: string): string => `status/${addressName(address)}.jsonc`;
+
+/** `roster wait` の命令の記録の file の名（`waits/<宛先>.jsonc`）。 */
+export const waitFile = (address: string): string => `waits/${addressName(address)}.jsonc`;
 
 /** 居場所に今見せている状態。 */
 export interface ShownStatus {
@@ -42,7 +46,7 @@ export function presentLines(ctx: Context, address: string, view: View): string[
 
 /**
  * 自分の状態 wait の字を state に持ち、居場所にも見せる。address は自分の宛先。
- * 先に state に書く: 名簿は state から読むので、道具（cmux など）に見せられなくても、名簿の字は正しい。
+ * 先に state に書く: 名簿は state から読むので、道具に見せられなくても、名簿の字は正しい。
  * 見せるのは飾りなので、見せられなくても命令を止めず、結果に 1 行出す。
  */
 export function putWait(ctx: Context, address: string, text: string): void {
@@ -51,9 +55,26 @@ export function putWait(ctx: Context, address: string, text: string): void {
   if (failed !== undefined) ctx.print([`居場所に状態（${text}）を見せられなかった（名簿には出る）: ${failed}`]);
 }
 
-/** 居場所を作った時・閉じた時に、その宛先の状態を消す（宛先が同じ字で使い回されても、前の字を名簿に出さない）。 */
+/** 居場所を作った時・閉じた時に、その宛先の状態と `roster wait` の記録を消す（宛先が同じ字で使い回されても、前の字を名簿に出さず、前の記録を継がない）。 */
 export function forgetStatus(ctx: Context, address: string): void {
   ctx.state.remove(statusFile(address));
+  ctx.state.remove(waitFile(address));
+}
+
+/**
+ * 名簿にも TPM メンバーにも無い宛先の、状態と `roster wait` の記録を消す（TPM メンバーが名乗る時）。
+ * 閉じる時に消し損ねた物（居場所が先に無くなったメンバー・外した道具の宛先）が貯まらないように。結果に出す行を返す（消した物が無ければ空）。
+ */
+export function sweepStatus(ctx: Context): string[] {
+  const addresses = [ctx.state.read<TpmRecord>('tpm.jsonc')?.address, ...allRoles(ctx).map(r => r.address)].filter(a => a !== undefined);
+  const kept = new Set(addresses.map(addressName));
+  const count = (folder: string): number => {
+    const gone = ctx.state.list(folder).filter(name => !kept.has(name));
+    for (const name of gone) ctx.state.remove(`${folder}/${name}.jsonc`);
+    return gone.length;
+  };
+  const [status, waits] = [count('status'), count('waits')];
+  return status + waits === 0 ? [] : [`名簿に無い宛先の控えを片付けた: 状態 ${status} 個・roster wait の記録 ${waits} 個`];
 }
 
 /** 宛先から、今見せている状態 wait の字を引く。見せていなければ undefined。 */

@@ -1,5 +1,5 @@
 // 試験用の adapter。居場所・状態を、状態の folder の下のファイルに書くだけ（命令は動かさない）。
-// cmux 無しで決まりの 1 周を試すためと、連携の口が cmux の形に寄りすぎていないかを確かめるためにある。
+// 道具（herdr）無しで決まりの 1 周を試すためと、連携の口が 1 つの道具の形に寄りすぎていないかを確かめるためにある。
 import type { State } from '../state.ts';
 import type { Display, LaunchSpec, Runtime, View, Workspace } from './types.ts';
 

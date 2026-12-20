@@ -91,7 +91,7 @@ Auditor（監査のメンバー。居場所の題 `Audit` で Product Manager �
   - レビューの相手を待つ: `回答待ち(レビュー): <何を>`（`roster ask review`・`roster report review` が出す。手では打たない）
   - Tech Lead メンバーの答えを待つ（repo のメンバー）: `roster wait lead "<何を>"`（`回答待ち(Lead): <何を>`）
   - 待つ時間に限りがあれば添える: `roster wait tpm "merge（14:30 まで）"`
-- `roster wait` は打った時刻も覚える。Product Manager への通知のバナーは、TPM メンバーが**その回に** `roster wait pm` を打って手を止めた時に出る（設定は docs の「設定」の「通知のバナー」）。
+- `roster wait` は打った時刻も覚える。
 - やりとりの命令は、メッセージを送った後の待ちも出す（`roster ask …` は回答待ち、`roster ask review` は `回答待ち(レビュー): <見る物>`、`roster report done` は `回答待ち(TPM): 次の依頼`、`roster report end` は `回答待ち(TPM): workspace を閉じる`。repo のメンバーでは、`回答待ち(Lead): 次の依頼`・`回答待ち(Lead): メンバーを閉じる`）。答えが来たら `roster wait work "<段>"` に戻す。
 - **`/model`・`/effort` は打たない**（新しい session の既定まで書き換わる）。model と effort は起動の旗で決まる。
 

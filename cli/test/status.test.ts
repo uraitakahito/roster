@@ -3,7 +3,7 @@ import { isMember, reportDone, wait } from '../src/commands/messages.ts';
 import { hello } from '../src/commands/role-side.ts';
 import { assign, close, roles } from '../src/commands/tpm-side.ts';
 import type { ShownStatus } from '../src/status.ts';
-import { putWait, shownWait, statusFile } from '../src/status.ts';
+import { putWait, shownWait, statusFile, waitFile } from '../src/status.ts';
 import { BRIEF, withPort, world } from './helpers.ts';
 
 const SE = { role: 'software-engineer', title: '計画と実装', brief: BRIEF, wait: 0 } as const;
@@ -148,5 +148,38 @@ describe('名簿は、状態を state から読む', () => {
     w.tpm.state.write(statusFile('file:1'), { wait: '作業中: 別の者', at: NOW } satisfies ShownStatus);
     await close(w.tpm, 't-x7k2');
     expect(shownWait(w.tpm, 'file:1')).toBe('作業中: 別の者');
+  });
+});
+
+describe('状態と roster wait の記録の片付け', () => {
+  test('メンバーを閉じると、その宛先の状態と roster wait の記録が消える', async () => {
+    const w = world();
+    await hello(w.tpm);
+    await assign(w.tpm, 't-x7k2', SE);
+    const se = w.role('t-x7k2', 'file:1');
+    await hello(se);
+    wait(se, 'work', '実装');
+    expect(w.tpm.state.read(waitFile('file:1'))).toMatchObject({ kind: 'work', text: '作業中: 実装' });
+    await close(w.tpm, 't-x7k2');
+    expect(w.tpm.state.read(waitFile('file:1'))).toBeUndefined();
+    expect(w.tpm.state.read(statusFile('file:1'))).toBeUndefined();
+  });
+
+  test('TPM メンバーが名乗ると、名簿にも TPM メンバーにも無い宛先の控えを消し、数を 1 行出す。名簿の宛先と自分の控えは残す', async () => {
+    const w = world();
+    await hello(w.tpm);
+    await assign(w.tpm, 't-x7k2', SE);
+    const se = w.role('t-x7k2', 'file:1');
+    await hello(se);
+    wait(se, 'work', '実装');
+    wait(w.tpm, 'pm', '答え');
+    // 閉じる時に消し損ねた物と、外した道具（cmux）の宛先の物。
+    for (const address of ['workspace:12', 'workspace:13', 'file:9']) w.tpm.state.write(waitFile(address), { kind: 'work', text: '前', at: NOW });
+    w.tpm.state.write(statusFile('workspace:12'), { wait: '作業中: 前', at: NOW });
+    expect(await hello(w.tpm)).toContain('名簿に無い宛先の控えを片付けた: 状態 1 個・roster wait の記録 3 個');
+    expect(w.tpm.state.list('waits')).toEqual(['file-1', 'file-tpm']);
+    expect(w.tpm.state.list('status')).toEqual(['file-1', 'file-tpm']);
+    // 消す物が無ければ、行を出さない。
+    expect((await hello(w.tpm)).some(l => l.includes('控えを片付けた'))).toBe(false);
   });
 });

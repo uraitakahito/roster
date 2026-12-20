@@ -328,7 +328,7 @@ describe('読むだけ', () => {
     const w = world({ castlist: fake.url });
     const seeded = await seed(w, 't-cl01-swe', { 'tpm.project': w.project, 'tpm.key': 't-cl01' }, '2026-11-20T11:00:00.000Z');
     const env = (url: string): NodeJS.ProcessEnv => ({
-      ...Object.fromEntries(Object.entries(withoutRosterEnv(process.env)).filter(([k]) => !k.startsWith('CMUX_'))),
+      ...withoutRosterEnv(process.env),
       ROSTER_PROJECT: w.project,
       ROSTER_ROLE: 'auditor',
       ROSTER_KEY: 'audit',

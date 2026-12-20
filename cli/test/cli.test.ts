@@ -328,8 +328,8 @@ describe('命令の入口（runProgram）は、非同期の誤りも同期の誤
       return undefined as never;
     });
     const saved = process.env;
-    // 試験を流すメンバーの居場所の roster の環境変数と cmux の変数は渡さない（本物の project と状態の folder を読まない）。
-    process.env = { ...Object.fromEntries(Object.entries(withoutRosterEnv(saved)).filter(([name]) => !name.startsWith('CMUX_'))), ...env };
+    // 試験を流すメンバーの居場所の roster の環境変数は渡さない（本物の project と状態の folder を読まない）。
+    process.env = { ...withoutRosterEnv(saved), ...env };
     try {
       await runProgram(['node', 'roster', ...args], program);
     }

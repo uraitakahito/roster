@@ -12,7 +12,7 @@ TPM メンバーを起こした folder（project）に置くと、道具の選�
 | 欄 | 中身 | 無いとき |
 |---|---|---|
 | `tracker` | 課題管理の道具。`jira`（acli）・`github`（その folder の repo の Issue。gh）・`none` | `none`（課題に記録を書かない） |
-| `transport` | 連携の道具（メンバーの居場所を作り、題と状態を見せる。メッセージは運ばない）。`cmux`・`herdr`（herdr-core の `hc` で居場所を作り、Herdr.app の窓があれば題と待ちを出す）（`file` は試験用）。新しいメンバーを起こす時の既定で、`roster assign --on <cmux\|herdr>` は 1 人だけ別の道具で起こす。Staff Engineer メンバーは課題のメンバーと同じ道具で起こすので、`--role staff-engineer` に `--on` は書けない。在るメンバーは、起こした時の道具のまま（名簿の宛先の頭で決まる） | `cmux` |
+| `transport` | 連携の道具（メンバーの居場所を作り、題と状態を見せる。メッセージは運ばない）。`herdr`（herdr-core の `hc` で居場所を作り、Herdr.app の窓があれば題と待ちを出す）（`file` は試験用）。新しいメンバーを起こす時の道具。前の版の `cmux` は外した（書いてあれば、設定の誤りで止まる。行を消すか `herdr` にする）。名簿に前の版の宛先（`workspace:` で始まる物）が残っていれば、そのメンバーは「居ない」と読む | `herdr` |
 | `messages` | メンバーどうしのメッセージを配る道。書けるのは `nats`（NATS JetStream）だけで、書いても書かなくても同じ（下の「[メッセージを配る道](#メッセージを配る道)」）。前の版の `cmux` は誤りで止まる | `nats`（いつも NATS で配る） |
 | `infra` | インフラの環境の宣言。環境の名前（英小文字・数字・`-`）ごとに `guard`（手続き）と `match`（その環境に触る命令の語の並びの配列。語の末尾の `*` は前方一致）。任意で `start`（host を起こし直した後に `roster setup` が起こす container の名の配列。書いた順に起こす。起こすのは、`container start <名>` が guard でその環境に当たる名だけ。当て方は guard と同じで、`container start <名>` の項・前方一致の項（`container start app*`）のほか、`--name <名>` の項でも当たる（guard は名を宣言した container を、どの動詞でも守る）。当たらない名は、`roster setup` が行に注を出して起こさない）、`healthz`（`start` の物を起こした後に確かめる URL。`http://127.0.0.1:<port>` か `http://localhost:<port>` に、path・`?`・`#` を続けた物。port は 1〜65535。`start` と一緒にだけ）、`healthzSeconds`（その環境の物を起こした後に、`healthz` が 200 を返すまで待つ秒数。1〜600 の整数。書かない時・何も起こしていない時・`--check` は、1 秒おきに 10 回まで見直す。`healthz` と一緒にだけ）、`ready`（`{ "<start の名>": { "port": <port>, "path": "/…", "seconds": <秒> } }`。書いた物が受け付けるまで、`start` で後ろの物を起こさない。`port` は container の中の port（host に出していなくてよい）。`path` を書けば GET が 200 を返すか、書かなければつながるか（TCP）を見る。`seconds` は待つ上限で、1〜600 の整数、既定 60。`start` の最後の物には書けない（後ろが無い。`healthz` で見る）。`start` と一緒にだけ）、`version`（`{ "container": "<start の名>", "docs": "<版を上げる頁の https の URL>" }`。`roster setup` が、その container の版と、宣言した repo の本体の `vX.Y.Z` の tag の最も新しい物を比べ、古ければ注を出す。`start` と一緒にだけ）。[運用の段 8](/operations/#設定が宣言した-container段-8) | 宣言なし（guard は環境を見ない） |
 | `mcp` | メンバーに渡す MCP の server。名（英小文字・数字・`-`）ごとに `url`・`headersHelper`・`deny`・`doc`（下の「[メンバーに渡す MCP の server](#メンバーに渡す-mcp-の-servermcp)」） | 渡さない |
@@ -380,53 +380,6 @@ castlist 5.1.0 から、castlist は使用量・出来事・仕事の表を、�
 | 環境変数 | 決める物 | 無いとき |
 |---|---|---|
 | `ROSTER_NATS_URL` | NATS の URL（container の port の publish と同じにする） | `nats://127.0.0.1:4222` |
-
-## 通知のバナー（任意）
-
-画面の右上に出る通知のバナーは、cmux が居場所の Claude Code の通知（答え終わった・入力待ちの催促・許可/質問）のたびに出す。メンバーの居場所のバナーまで出ると、Product Manager が見る物が多すぎるので、`roster banner hook` を cmux の通知の hook に置き、居場所の役割 × きっかけで出すか消すかを選ぶ。消した通知も、cmux の通知の一覧と未読の印には残る。roster の名簿に無い居場所（roster の外の Claude Code）は cmux のまま。
-
-### cmux.json に hook を足す
-
-```sh
-roster banner setup   # ~/.config/cmux/cmux.json に足す 1 行と手順を出す
-roster banner check   # 設定と hook を確かめる
-```
-
-`roster banner setup` が出す欄を、`~/.config/cmux/cmux.json` の `notifications.hooks` に Product Manager が足す（roster は cmux.json を書き替えない）。hook は cmux の app から動き、shell の PATH を受け継がない（PATH は macOS の既定の `/usr/bin:/bin:/usr/sbin:/sbin` だけ）。そのため `cli/bin/roster` は、PATH に `node` が無ければ nodenv の shim（`${NODENV_ROOT:-~/.nodenv}/shims`）を、`cmux` が無ければ cmux の app の中の folder を自分で足す。命令は入口を呼ぶだけで、Node と cmux の path を書かないので、Node を上げても替えなくてよい。repo を移したときは打ち直す（[運用](/operations/#移す手順)）。
-
-```sh
-[ -x "$HOME/…/cli/bin/roster" ] || { echo '{}'; exit 0; }; exec "$HOME/…/cli/bin/roster" banner hook
-```
-
-命令の頭の検査は、入口が無い環境（roster を入れていない環境）で、何も替えずに（`{}` を返して）0 で終わるための物。dotfiles などで同じ cmux.json をいくつもの環境に配っても、roster の無い環境で通知のたびに失敗しない（バナーは cmux のまま出る）。入口が有って動けない時（node が見つからない・roster が落ちる）は、cmux はいつものバナーに加えて「Notification Hook Failed」を出す（黙ってバナーが消えはしない）。古い形の命令（頭に `PATH=…` を書いた物・入口の検査が無い物）が残っていると、`roster banner check` と TPM メンバーの `roster hello` が知らせる。
-
-### `~/.config/roster/banner.jsonc`（任意）
-
-何を出すかの設定。`$XDG_CONFIG_HOME` があれば `$XDG_CONFIG_HOME/roster/banner.jsonc`。バナーを見るのは project でなく人なので、`.claude/roles/config.jsonc` には書かない。無ければ次の既定と同じ。
-
-古い名の頃の在り処 `~/.config/tpm/banner.jsonc` は読まない。そこに file が有れば、`roster banner check` と TPM メンバーの `roster hello` が、移す命令を添えて知らせる（新しい在り処にも有れば、古い方は消してよいと知らせる）。
-
-```jsonc
-{
-  // 役割: tpm・software-engineer・tech-lead・devops-engineer・staff-engineer・sustaining-engineer・auditor と、ほかをまとめる "*"
-  // きっかけ: turn（答え終わった）・idle（入力待ちの催促）・ask（許可/質問）
-  // 値: "show"（出す）・"hide"（消す）・"pm-wait"（その回に roster wait pm を打った時だけ出す）
-  "banner": {
-    "tpm": { "turn": "pm-wait", "idle": "hide", "ask": "show" },
-    "auditor": { "turn": "pm-wait", "idle": "hide", "ask": "show" },
-    "*": { "turn": "hide", "idle": "hide", "ask": "show" },
-  },
-  // バナーを消す時に一緒に消す物: sound・paneFlash・reorderWorkspace
-  "withBanner": ["sound"],
-}
-```
-
-- 役割の欄は、書いたきっかけだけを上書きする（`"devops-engineer": { "turn": "show" }` なら、DevOps Engineer メンバーの答え終わったも出す）。
-- 役割の名は `cli/src/protocol.ts` の `ROLES` の名と tpm（TPM メンバー）。ここに無い名を書くと、hook は設定を読めないとして止まる（`/dependabot-triage` は TPM メンバーが呼ぶ skill で、役割ではない）。
-- `pm-wait` は「前に答え終わった時より後に `roster wait pm` を打った」回だけ出す。TPM メンバーは手が空くと `回答待ち(PM): 指示` のまま待つので、状態の字だけでは、メンバーのメッセージをひとりで片付けた回まで鳴ってしまうため。TPM メンバーは Product Manager に返して手を止める前に `roster wait pm` を打つ。
-- 設定を読めない間、hook はバナーを消さず、記録に訳を書く。`roster banner check` が誤りを出す。
-- hook が決めたことは、project の状態の folder の `banner.jsonl` に 1 行ずつ書く（7 日で消す）。`roster banner log` が新しい順に出す。
-- すべての居場所でまとめて止めたいだけなら、cmux の設定（`notifications.agentTurnComplete`・`agentIdleReminder`・`agentPermissionPrompt`）でもできる。cmux を前にしている間のバナーをすべて消す `notifications.suppressWhenAppFocused` は、残したバナー（Product Manager を待つ・許可/質問）まで消すので勧めない。
 
 ## Dependabot の設定
 

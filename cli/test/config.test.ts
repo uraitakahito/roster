@@ -18,8 +18,8 @@ beforeAll(() => {
 });
 
 describe('readRolesConfig', () => {
-  test('ファイルが無ければ既定（課題管理なし・cmux・環境の宣言なし）', () => {
-    expect(readRolesConfig(join(dir, 'nope.jsonc'))).toEqual({ tracker: 'none', transport: 'cmux', infra: {}, mcp: {}, roles: {} });
+  test('ファイルが無ければ既定（課題管理なし・herdr・環境の宣言なし）', () => {
+    expect(readRolesConfig(join(dir, 'nope.jsonc'))).toEqual({ tracker: 'none', transport: 'herdr', infra: {}, mcp: {}, roles: {} });
   });
 
   test('コメントと末尾のカンマを書いても読む', () => {
@@ -28,7 +28,7 @@ describe('readRolesConfig', () => {
   });
 
   test('欄が無ければ既定', () => {
-    expect(readRolesConfig(config('{ "skill-sets": ["dependabot"] }'))).toEqual({ tracker: 'none', transport: 'cmux', infra: {}, mcp: {}, roles: {} });
+    expect(readRolesConfig(config('{ "skill-sets": ["dependabot"] }'))).toEqual({ tracker: 'none', transport: 'herdr', infra: {}, mcp: {}, roles: {} });
   });
 
   test('書いた道具と環境を返す', () => {
@@ -106,7 +106,7 @@ describe('readRolesConfig', () => {
 
   test.each([
     ['知らない課題管理', '{ "tracker": "linear" }', /tracker は jira・github・none/],
-    ['知らない連携', '{ "transport": "tmux" }', /transport は cmux・herdr・file/],
+    ['知らない連携', '{ "transport": "tmux" }', /transport は herdr・file/],
     ['配列の infra', '{ "infra": [] }', /infra は/],
     ['大文字の環境の名前', '{ "infra": { "AWS": { "guard": "pm", "match": ["aws "] } } }', /環境の名前は/],
     ['知らない手続き', '{ "infra": { "x": { "guard": "open", "match": ["x "] } } }', /infra\.x\.guard は free・tpm・pm/],
@@ -257,9 +257,9 @@ describe('readConfigSources', () => {
 });
 
 describe('composeRolesConfig', () => {
-  test('設定がどこにも無ければ既定（課題管理なし・cmux・環境の宣言なし）', () => {
+  test('設定がどこにも無ければ既定（課題管理なし・herdr・環境の宣言なし）', () => {
     const config = composeRolesConfig(tree({ '': null }));
-    expect(config).toMatchObject({ transport: 'cmux', trackers: { jira: [], github: [] }, infra: {}, mcp: {}, roles: {} });
+    expect(config).toMatchObject({ transport: 'herdr', trackers: { jira: [], github: [] }, infra: {}, mcp: {}, roles: {} });
     expect(describeTrackers(config.sources)).toBe('この folder＝無い');
   });
 
@@ -328,11 +328,11 @@ describe('composeRolesConfig', () => {
   test('連携とメンバーの既定は、project の folder の設定だけ（直下の folder の値は読まない）', () => {
     const config = composeRolesConfig(tree({
       '': { 'transport': 'file', 'software-engineer': { effort: 'high' } },
-      'a': { 'transport': 'cmux', 'software-engineer': { model: 'claude-fable-5-2' }, 'folders': ['nope'] },
+      'a': { 'transport': 'herdr', 'software-engineer': { model: 'claude-fable-5-2' }, 'folders': ['nope'] },
     }));
     expect(config.transport).toBe('file');
     expect(config.roles).toEqual({ 'software-engineer': { effort: 'high' } });
-    expect(composeRolesConfig(tree({ '': null, 'a': { transport: 'file' } })).transport).toBe('cmux');
+    expect(composeRolesConfig(tree({ '': null, 'a': { transport: 'file' } })).transport).toBe('herdr');
   });
 });
 
