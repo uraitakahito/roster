@@ -1,10 +1,11 @@
 // Codex CLI でメンバーを起こす時の決め（AI-82）: どの CLI で起こすか、起こす前の置き場（$CODEX_HOME）の確かめ、codex を呼ぶ引数。
 // 起こす口（roster run-role）は、名簿の行の cli が codex のメンバーを codex で起こす。メンバーを起こす命令（roster ask review など）は、
-// 待つ所と手順書が揃うまで、Codex を選んでも起こさずに止まる（assertCliReady）。
+// 手順書が揃うまで、Codex を選んでも起こさずに止まる（assertCliReady）。
 import { spawnSync, type SpawnSyncOptions, type SpawnSyncReturns } from 'node:child_process';
 import { existsSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { codexHooks } from './guard.ts';
+import { ENV_NAMES, envName } from './env.ts';
 import { ROLES, type Cli, type CliChoice, type RoleName } from './protocol.ts';
 import type { RoleRecord } from './roster.ts';
 import type { State } from './state.ts';
@@ -20,7 +21,7 @@ export const cliFor = (config: CliChoice | undefined, named?: Cli): Cli => named
  * Codex で起こす前の確かめ。Claude Code なら何もしない。
  * 置き場の環境変数 CODEX_HOME が無い・その下に login の印が無い時は、Product Manager の手を 1 行で出して止まる
  * （Codex は CODEX_HOME が無いと ~/.codex を読む。そこは別の login・鍵の置き場でありうるので、黙って落ちない）。
- * 置き場が揃っていても、この版では止まる（起こす口（roster run-role）は在るが、待つ所と手順書がまだ無い）。
+ * 置き場が揃っていても、この版では止まる（起こす口（roster run-role）と待つ所は在るが、手順書がまだ無い）。
  */
 export function assertCliReady(cli: Cli, role: RoleName, env: NodeJS.ProcessEnv): void {
   if (cli === 'claude') return;
@@ -83,6 +84,20 @@ export interface CodexLaunch {
   writable: string[]
   /** 置き場の設定に在る MCP の server の名。みな外す（メンバーには渡さない）。 */
   mcp: string[]
+  /** メンバーに渡す環境変数（run-role.ts の codexEnv）。名が絞りに当たる roster の変数を、ここから渡し直す。 */
+  env: NodeJS.ProcessEnv
+}
+
+/** Codex CLI の既定の絞りに当たる名（名に KEY・SECRET・TOKEN を含む。大文字・小文字は見ない）。 */
+const SIFTED = /KEY|SECRET|TOKEN/i;
+
+/**
+ * 絞りの後に渡し直す roster の変数（shell_environment_policy.set の中身）: 名が絞りに当たる物（ROSTER_KEY・ROSTER_FOUR_KEYS_URL）で、値の在る物。
+ * 渡すのは roster の変数（ENV_NAMES）だけ。利用者の環境のほかの変数は、絞りのまま落とす。
+ */
+export function siftedBack(key: string, env: NodeJS.ProcessEnv): Record<string, string> {
+  const kept = ENV_NAMES.map(envName).filter(name => SIFTED.test(name)).flatMap(name => (env[name] ? [[name, env[name]] as const] : []));
+  return { ...Object.fromEntries(kept), [envName('KEY')]: key };
 }
 
 /**
@@ -93,8 +108,8 @@ export interface CodexLaunch {
  * - MCP: 置き場の設定の server を、名ごとに enabled=false で外す（`mcp_servers={}` の上書きは効かない。0.179.0 で確かめた）。
  * - agents.enabled=false・web_search="disabled": ほかの agent を起こす道具と web の検索を切る。
  * - shell_environment_policy: 名に KEY・SECRET・TOKEN を含む変数を、メンバーの shell に渡さない（ignore_default_excludes=false。0.179.0 の既定は渡す）。
- *   レビューで読む字は外から来て、囲いは通信を許すので、利用者の環境の鍵をメンバーの命令に見せない。$ROSTER_KEY だけは set で渡し直す
- *   （落ちると、メンバーの roster の命令が自分を知れない。Codex は、絞りの後に set を入れる）。
+ *   レビューで読む字は外から来て、囲いは通信を許すので、利用者の環境の鍵をメンバーの命令に見せない。名が絞りに当たる roster の変数
+ *   （$ROSTER_KEY・$ROSTER_FOUR_KEYS_URL。siftedBack）だけは set で渡し直す（$ROSTER_KEY が落ちると、メンバーの roster の命令が自分を知れない。Codex は、絞りの後に set を入れる）。
  * - 囲い: workspace-write（書けるのは自分の場所と writable）。通信は許す（roster の命令が、メッセージキュー・置き場・GitHub と話す）。承認は聞かない（止めるのは guard の hook と囲い）。
  * - model と effort: 名簿の codexModel・codexEffort が在る時だけ渡す（無ければ置き場の設定の既定）。名簿の model・effort は Claude Code の物なので渡さない。
  * - 最初の入力: 役割の skill を、Codex の呼び方（`$` に skill の名を続ける）で。
@@ -116,7 +131,7 @@ export function codexArgs(record: RoleRecord, launch: CodexLaunch): string[] {
     '-c',
     'shell_environment_policy.ignore_default_excludes=false',
     '-c',
-    `shell_environment_policy.set={ROSTER_KEY=${toml(record.key)}}`,
+    `shell_environment_policy.set={${Object.entries(siftedBack(record.key, launch.env)).map(([name, value]) => `${name}=${toml(value)}`).join(',')}}`,
     ...(record.codexModel === undefined ? [] : ['-m', record.codexModel]),
     ...(record.codexEffort === undefined ? [] : ['-c', `model_reasoning_effort=${toml(record.codexEffort)}`]),
     '--sandbox',

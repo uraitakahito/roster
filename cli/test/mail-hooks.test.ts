@@ -5,8 +5,9 @@ import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import type { Context } from '../src/context.ts';
 import { guard } from '../src/commands/infra.ts';
-import { mailArm, mailCheck, mailGate, mailPrompt, mailRewait, mailWait, pause, REWAIT_FILE, REWAIT_MAX, REWAIT_SECONDS, REWAIT_SECONDS_MAX, rewaitCountFile, rewaitLimit, rewaitSecondsFile, settleWaiter, WAIT_STEP, waitSince, type RewaitLine } from '../src/commands/mail.ts';
-import { askTpm, notify } from '../src/commands/messages.ts';
+import { mailArm, mailCheck, mailGate, mailPrompt, mailQueue, mailRewait, mailWait, pause, REWAIT_FILE, REWAIT_MAX, REWAIT_SECONDS, REWAIT_SECONDS_MAX, rewaitCountFile, rewaitLimit, rewaitSecondsFile, settleWaiter, turnFile, WAIT_STEP, waitSince, type RewaitLine } from '../src/commands/mail.ts';
+import { askTpm, GONE_WAITER_TAG, notify } from '../src/commands/messages.ts';
+import { readIncidents } from '../src/incidents.ts';
 import { deliveredLines, gateFile, waiterFile, type GateMark } from '../src/mail.ts';
 import { MemoryMailroom } from '../src/mailroom/memory.ts';
 import { TpmError } from '../src/skill-sets.ts';
@@ -694,5 +695,74 @@ describe('待ち直す（hook の timeout の前に。t-569v）', () => {
     // 始めから 2 分（sh の 1 分＋ここの 1 分と少し）で待ち直した。
     expect(clock - NOW).toBeLessThan(120_000);
     expect(clock - NOW).toBeGreaterThanOrEqual(60_000);
+  });
+});
+
+describe('Codex CLI の待つ者が起こす段（roster mail wait --queue。AI-82）', () => {
+  const input = JSON.stringify({ session_id: 'th-1', hook_event_name: 'Stop' });
+  /** 積む呼びを控える偽物。failed を返す。 */
+  const queueing = (failed?: string): { calls: string[][], queue: (thread: string, text: string) => string | undefined } => {
+    const calls: string[][] = [];
+    return { calls, queue: (thread, text) => (calls.push([thread, text]), failed) };
+  };
+
+  test('渡す字を、hook の入力の会話の id で列に積み、回が始まれば（人の入力の hook が印を書けば）、台帳に書かない', async () => {
+    const w = await withMembers();
+    // 前の回の印は、積む前に消す（古い印で「始まった」と読まない）。
+    await mailPrompt(w.hook(), JSON.stringify({ session_id: 'th-1', prompt: '前の回' }));
+    const q = queueing();
+    let slept = 0;
+    const ctx: Context = {
+      ...w.hook(),
+      sleep: async () => {
+        slept += 1;
+        if (slept === 2) await mailPrompt(w.hook(), JSON.stringify({ session_id: 'th-1', prompt: '渡した本文' }));
+      },
+    };
+    expect(await mailQueue(ctx, input, '渡した本文\n', q.queue)).toBe(true);
+    expect(q.calls).toEqual([['th-1', '渡した本文\n']]);
+    expect(slept).toBe(2);
+    expect(readIncidents(w.tpm)).toEqual([]);
+  });
+
+  test('30 秒の内に回が始まらなければ、台帳に書いて TPM メンバーに知らせる', async () => {
+    const w = await withMembers();
+    const q = queueing();
+    const s = stopping(w.hook(), 1000);
+    expect(await mailQueue(s.ctx, input, '渡した本文', q.queue)).toBe(false);
+    expect(s.slept).toHaveLength(30);
+    const [incident] = readIncidents(w.tpm);
+    expect(incident).toMatchObject({ key: 't-x7k2', source: 'watch', type: 'reliability', tags: [GONE_WAITER_TAG] });
+    expect(incident?.text).toBe('Codex CLI のメンバー t-x7k2 を、待つ者が起こせなかった: 会話の列に字を積んだが、30 秒の内に回が始まらなかった（字は列に残っている。メンバーが次に動く時に渡る）');
+    expect(incident?.unsent).toBeUndefined();
+    expect(left(w, 'tpm').map(m => m.text).join('\n')).toContain('待つ者が起こせなかった');
+  });
+
+  test('列に積めない（codex queue が落ちた・会話の id が無い）時は、待たずに台帳に書く', async () => {
+    const w = await withMembers();
+    const q = queueing('thread not found');
+    const s = stopping(w.hook(), 1000);
+    expect(await mailQueue(s.ctx, input, '渡した本文', q.queue)).toBe(false);
+    expect(s.slept).toEqual([]);
+    expect(readIncidents(w.tpm)[0]?.text).toContain('会話の列に字を積めなかった（thread not found）。渡す字は、メンバーに渡っていない');
+    const none = queueing();
+    expect(await mailQueue(w.hook(), '{}', '渡した本文', none.queue)).toBe(false);
+    expect(none.calls).toEqual([]);
+    expect(readIncidents(w.tpm)[1]?.text).toContain('hook の入力に会話の id（session_id）が無い');
+  });
+
+  test('渡す字が空なら、何もしない', async () => {
+    const w = await withMembers();
+    const q = queueing();
+    expect(await mailQueue(w.hook(), input, '\n', q.queue)).toBe(false);
+    expect(q.calls).toEqual([]);
+    expect(readIncidents(w.tpm)).toEqual([]);
+  });
+
+  test('回の印は、人の入力の hook が動くたびに書く', async () => {
+    const w = await withMembers();
+    expect(w.se.state.read(turnFile('t-x7k2'))).toBeUndefined();
+    await mailPrompt(w.hook(), JSON.stringify({ session_id: 'th-1', prompt: 'x' }));
+    expect(w.se.state.read(turnFile('t-x7k2'))).toEqual({ at: '2026-11-20T12:00:00.000Z' });
   });
 });

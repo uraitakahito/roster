@@ -2629,13 +2629,15 @@ describe('dependabot-scanner の subagent（AI-76）', () => {
 });
 
 describe('Codex CLI の hook と道具（AI-82）', () => {
-  test('hook の束: guard は shell・apply_patch・MCP の道具の前に、--cli codex を付けて呼ぶ。終わりの hook は 3 秒まで', () => {
+  test('hook の束: guard は shell・apply_patch・MCP の道具の前に、--cli codex を付けて呼ぶ。終わりの hook は 3 秒まで。待つ hook は、始まりと手を止めた時に、裏で動かす', () => {
+    const waiting = { type: 'command', command: '/r/cli/bin/roster mail wait --cli codex', timeout: 86400, async: true };
     expect(JSON.parse(codexHooks('/r/cli/bin/roster'))).toEqual({ hooks: {
       PreToolUse: [{ matcher: 'Bash|apply_patch|mcp__.*', hooks: [{ type: 'command', command: '/r/cli/bin/roster guard --cli codex' }] }],
-      SessionStart: [{ hooks: [{ type: 'command', command: '/r/cli/bin/roster castlist session-start --cli codex' }, { type: 'command', command: '/r/cli/bin/roster mail claim' }] }],
+      SessionStart: [{ hooks: [{ type: 'command', command: '/r/cli/bin/roster castlist session-start --cli codex' }, { type: 'command', command: '/r/cli/bin/roster mail claim' }, waiting] }],
       SessionEnd: [{ hooks: [{ type: 'command', command: '/r/cli/bin/roster castlist session-end', timeout: 3 }, { type: 'command', command: '/r/cli/bin/roster mail release', timeout: 3 }] }],
       PostToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: '/r/cli/bin/roster mail gate' }] }],
       UserPromptSubmit: [{ hooks: [{ type: 'command', command: '/r/cli/bin/roster mail prompt' }] }],
+      Stop: [{ hooks: [waiting] }],
     } });
     expect((JSON.parse(codexHooks('/my repo/roster')) as { hooks: { PreToolUse: { hooks: { command: string }[] }[] } }).hooks.PreToolUse[0]?.hooks[0]?.command).toBe('\'/my repo/roster\' guard --cli codex');
   });

@@ -1,0 +1,35 @@
+#!/bin/sh
+# roster-mail-wait-codex: Codex CLI のメンバーが手を止めている間に待つ hook（roster mail wait --cli codex。cli/bin/roster が、ここへ回す）。AI-82。
+# 引数は cli の folder（cli/bin/roster が渡す）。stdin は hook の入力（JSON）。
+#
+# 待つ所は、Claude Code と同じ待つ者（roster-mail-wait）をそのまま子で動かす。違うのは、起こし方だけ:
+# Claude Code は、裏の hook が exit 2 で終わると、stderr の字で session を起こす（asyncRewake）。Codex CLI の裏の hook は、
+# どう終わっても会話に何も足さないので、待つ者が exit 2 で終わった時に、渡す字を会話の列に積む（node … mail wait --queue。codex queue を呼ぶ）。
+# この包みは、いつも 0 で終わる（hook を誤りにしない）。
+set -u
+cli=$1
+node_js="$cli/src/cli.ts"
+
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/roster-wait-codex.XXXXXX") || exit 0
+child=''
+# 止める合図は、待つ者へ流す（待つ者が、聞く process を止めて 0 で終わる）。この包みは、待つ者が終わるのを待ってから終わる。
+trap 'if [ -n "$child" ]; then kill "$child" 2>/dev/null; fi' TERM INT HUP
+trap 'rm -rf "$tmp"' EXIT
+
+# hook の入力は、待つ者と、列に積む段の両方に渡すので、file に控える（この process だけが読める folder。終わりに消す）。
+cat >"$tmp/in"
+
+"$cli/bin/roster-mail-wait" "$node_js" <"$tmp/in" 2>"$tmp/said" &
+child=$!
+# 合図で wait が切り上がった時は、待つ者がまだ居る。居なくなるまで待ち直す（終わった後の wait は、控えてある終了コードを返す）。
+while :; do
+  wait "$child"
+  code=$?
+  kill -0 "$child" 2>/dev/null || break
+done
+
+if [ "$code" -eq 2 ]; then
+  # 渡す字（待つ者が stderr に出した物）を、会話の列に積む。積んだ後、回が始まったかも、この段が見る。
+  node "$node_js" mail wait --queue "$tmp/said" <"$tmp/in" || true
+fi
+exit 0

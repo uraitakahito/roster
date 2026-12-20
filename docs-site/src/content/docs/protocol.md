@@ -380,6 +380,7 @@ Auditor が、件の記録に残っている物（Key・役割・時刻）で ca
 | `delivered.jsonl` | 手元の渡した記録。hook が本文を渡すたびに 1 行（メッセージの id・受け手の名・時刻・どの時か（`gate`・`wake`・`prompt`。`output` は、送る前の検査・`roster inbox` が命令の結果に出した回で、届いたには数えない）・何度目か・その時の会話の記録の行の数と session の id） |
 | `mail/gate/<受け手の名>.jsonc` | 送る前の検査が止めた印（止めた時刻・止めた id・止めた訳）。止めた後の hook が、これを見て本文を渡し、消す |
 | `mail/passed/<受け手の名>.jsonc` | 「検査では止めない」の印を付けた id（命令の結果に本文を出した物。新しい 200 件） |
+| `mail/turns/<受け手の名>.jsonc` | 人の入力の hook（`roster mail prompt`）が動いた時刻（回が始まった印）。Codex CLI の待つ者が、会話の列に積んだ字で回が始まったかを、これで見る（積む前に消し、在るかで見る）。名乗りを放す時に消す |
 | `mail/waiters/<受け手の名>.jsonc` | 待つ命令の process の番号と始まった時刻（待つ者を、session につき 1 つに保つ。軽い待ち方では `roster-mail-wait` の sh の番号）・会話の記録の path・起こして終わった時刻（`ended`）。待つ者は自分では消さない（上の「切れた待つ者を、送る時に見つける」） |
 | `mail/waiters/<受け手の名>.noticed.jsonc` | 切れた待つ者を知らせた印（印の pid と始まった時刻・知らせた時刻・台帳の番号）。同じ印を 2 度知らせない。メンバーを閉じた時に消える |
 | `mail-rewait.jsonl` | 待ち直しの記録（時刻・受け手の名・待ち直した（`rewait`）かやめた（`stop`）か・続けて何回目か・session の id・待つ者の番号と始まった時刻・待った秒・限りの秒とどこから決めたか（`default`・`env`・`file`）） |
@@ -638,10 +639,11 @@ guard は文字列だけを調べるので、防げるのは「うっかり」�
 | hook | 呼ぶ命令 |
 |---|---|
 | PreToolUse（matcher `Bash\|apply_patch\|mcp__.*`） | `roster guard --cli codex` |
-| SessionStart | `roster castlist session-start --cli codex`・`roster mail claim` |
+| SessionStart | `roster castlist session-start --cli codex`・`roster mail claim`・`roster mail wait --cli codex`（裏で動かす。`async`・timeout 86400 秒） |
 | SessionEnd | `roster castlist session-end`・`roster mail release`（Codex CLI は終わりの hook を 3 秒で切るので、timeout も 3 秒） |
 | PostToolUse（matcher `Bash`） | `roster mail gate` |
 | UserPromptSubmit | `roster mail prompt` |
+| Stop | `roster mail wait --cli codex`（裏で動かす。`async`・timeout 86400 秒） |
 
 - **道具の名**: Codex CLI の hook は、shell の命令を `Bash`、file の書き替えを `apply_patch`（入力は patch の字だけで、書く先の path の欄が無い）、MCP の道具を `mcp__<server>__<道具>` の名で渡す。guard は、shell の命令を Claude Code と同じに調べ、読むだけのメンバー（Staff Engineer メンバー・Auditor）では `apply_patch` と MCP の道具をみな止める。
 - **起こす引数**: 利用者の常駐（app-server）につながず（`--no-daemon`）、自分の場所を信頼の画面を出さずに信頼した folder として起こし、置き場の設定の MCP の server を名ごとに外し、囲いは `workspace-write`（書けるのは自分の場所と、roster の命令が書く状態の folder・台帳・ページの控え）、承認は聞かない（`never`）。roster が codex を呼ぶ引数の頭には、いつも切る機能の旗（`--disable`。常駐を勝手に起こす `daemon_auto_start`・画面やブラウザの道具・ほかの agent など）が付く。`unified_exec_tty` も切る: 動いている命令に字を流す道具（`write_stdin`）は PreToolUse の hook を通らないので、命令の入力を閉じたままにして、guard の見ない字を流せなくする。
@@ -649,9 +651,10 @@ guard は文字列だけを調べるので、防げるのは「うっかり」�
 - **hook が動いた印**: guard の hook は、呼ばれるたびに、状態の folder の `codex-hooks/<会話の id>.jsonc` を書く（会話ごとに 1 度）。名簿の行が `codex` のメンバーの `roster hello` は、打った会話（`$CODEX_THREAD_ID`）の印が在る時だけ名乗る。印が無ければ（hook が付かずに起きた・Claude Code の会話から打った）、guard の無いメンバーが動かないよう、名乗らずに止まる。
 - **hook の束の守り**: 束はメンバーの自分の場所に在るが、Codex CLI の囲いが、場所の `.codex` を読むだけにする（0.179.0 で、囲いの中の shell からの書き込み・消し・名の替えが断られるのを確かめた）。読むだけのメンバーでは、`apply_patch` も guard がみな止める。束は起こすたびに書き直す。場所が symbolic link を通る path でも、束を書く先・信頼の上書き・起こす cwd は、link を解いた本当の path に揃える（Codex CLI は本当の path で信頼を引く）。書けるメンバーを Codex CLI で起こす前に、`apply_patch` が囲いの決まりに従うかを確かめる（まだ確かめていない）。
 - **利用者の hook・指示**: 置き場（`$CODEX_HOME`）の `hooks.json`・`config.toml` の hook と `AGENTS.md` は、メンバーにも読まれる（外す上書きは使っていない）。メンバーに渡したくない物は置き場に置かない。
-- **環境変数**: Claude Code の変数（`CLAUDECODE`・`CLAUDE_CODE_*`）は渡さない。名に KEY・SECRET・TOKEN を含む変数は、メンバーの shell に渡さない（Codex CLI の `shell_environment_policy.ignore_default_excludes=false`。レビューで読む字は外から来て、囲いは通信を許すので、利用者の環境の鍵を命令に見せない）。`ROSTER_KEY` だけは、絞りの後に入る `set` で渡し直す。`gh` の認証を環境変数（`GH_TOKEN` など）で渡している環境では、メンバーの `gh` に届かない（keyring の login を使う）。
+- **環境変数**: Claude Code の変数（`CLAUDECODE`・`CLAUDE_CODE_*`）は渡さない。名に KEY・SECRET・TOKEN を含む変数は、メンバーの shell に渡さない（Codex CLI の `shell_environment_policy.ignore_default_excludes=false`。レビューで読む字は外から来て、囲いは通信を許すので、利用者の環境の鍵を命令に見せない）。roster の変数のうち、名が絞りに当たる物（`ROSTER_KEY`・`ROSTER_FOUR_KEYS_URL`）は、絞りの後に入る `set` で渡し直す（`cli/src/codex.ts` の `siftedBack`）。`gh` の認証を環境変数（`GH_TOKEN` など）で渡している環境では、メンバーの `gh` に届かない（keyring の login を使う）。
 - **セッションの台帳**: session の鍵は `codex.session:<会話の id>`。会話の記録（transcript）は控えず、終わりのトークンの使用量は送らない（後の版で足す）。
-- **まだ無い物**: 手を止めている間にメッセージで起こす hook（`roster mail wait`）・文脈を圧縮した後の知らせ（`roster after-compact`）・役割の手順書は、後の版で足す。
+- **手を止めている間の待ち**: 待つ所は Claude Code と同じ待つ者（`cli/bin/roster-mail-wait`）で、起こし方だけが違う。Codex CLI の裏の hook は、どう終わっても会話に何も足さないので、包み（`cli/bin/roster-mail-wait-codex`。`cli/bin/roster` が `roster mail wait --cli codex` をここへ回す）が待つ者を子で動かし、待つ者が本文を取り置いて exit 2 で終わったら、渡す字を会話の列に積む（`roster mail wait --queue <字の file>`。`cli/src/commands/mail.ts` の `mailQueue` が、hook の入力の `session_id` を会話の id にして `codex queue --thread <会話の id> --message <字>` を呼ぶ）。積んだ字は人の入力と同じに回を始め、UserPromptSubmit の hook（`roster mail prompt`）が回の印（`mail/turns/<受け手の名>.jsonc`）を書く。積む段は、積む前に印を消し、30 秒まで印を待つ。積めない・印が来ない時は、台帳に書いて TPM メンバーに知らせる（tag は、切れた待つ者と同じ）。待ち直し（hook の timeout の前に 1 度起こす）の字も、同じ道で積む。包みは、どの時も 0 で終わる。0.179.0 で、1 分の待ち直しの字が列に積まれて回が始まり、次の待つ者が立つのを確かめた。
+- **まだ無い物**: 文脈を圧縮した後の知らせ（`roster after-compact`）・役割の手順書は、後の版で足す。
 - **版**: 動きを確かめた版（今は 0.179.0）より新しい codex では、起こす時に警告を 1 行出す（止めない）。
 
 guard の hook は shell の命令を動かす道具（Bash と Monitor。Monitor も入力の `command` を shell で動かすので、どのメンバーでも同じに見る。台帳 #416）と、読むだけのメンバーでは file を書き替える道具にだけ付くので、claude.ai の Atlassian の connector の道具は見ない。メンバーは、`acli` に命令の無い課題の欄（コンポーネントなど）だけを connector で書き、コメントと状態は connector で書かない（決まりの「Jira の課題の欄を書く」）。
