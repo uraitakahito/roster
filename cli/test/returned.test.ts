@@ -85,7 +85,7 @@ describe('届け違いの hook の命令（前の版が起こしたメンバー�
       const dir = realpathSync(mkdtempSync(join(tmpdir(), 'roster-returned-cli-')));
       mkdirSync(join(dir, '.claude', 'roles'), { recursive: true });
       writeFileSync(join(dir, '.claude', 'roles', 'config.jsonc'), JSON.stringify(config));
-      // 試験を流すメンバーの居場所の ROSTER_* と cmux・Claude Code の変数を抜いた環境で動かす。
+      // 試験を流すメンバーの居場所の ROSTER_* と道具・Claude Code の変数を抜いた環境で動かす。
       const env: NodeJS.ProcessEnv = { PATH: process.env.PATH, HOME: process.env.HOME, XDG_STATE_HOME: join(dir, 'state') };
       const r = spawnSync(join(import.meta.dirname, '..', 'bin', 'roster'), ['returned', 'check'], { cwd: dir, env, input: JSON.stringify({ session_id: 's-1', hook_event_name: 'SessionStart' }), encoding: 'utf8' });
       expect([r.status, r.stdout, r.stderr]).toEqual([0, '', '']);

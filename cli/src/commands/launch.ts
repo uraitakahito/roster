@@ -4,8 +4,8 @@ import { randomUUID } from 'node:crypto';
 import { realpathSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { castlistUrl } from '../castlist.ts';
-import { readRolesConfig, rolesConfigFile, TRANSPORTS, type Transport } from '../config.ts';
-import { LAUNCH_HEAD, type Context } from '../context.ts';
+import { readRolesConfig, rolesConfigFile } from '../config.ts';
+import type { Context } from '../context.ts';
 import { modelStatus, ROLES, type RoleName, type RoleSettings } from '../protocol.ts';
 import { readRole, writeRole, type RoleRecord } from '../roster.ts';
 import { shellQuote } from '../shell.ts';
@@ -20,21 +20,11 @@ const HELLO_INTERVAL_MS = 2000;
 
 /**
  * 居場所に色と印（役割の色と絵文字。ROLES の color・mark）を付ける。飾りなので、付けられなくても止めずに 1 行で知らせる
- * （起こしたメンバーはもう動いていて宛先も名簿に書いてあり、名乗るメンバーは名乗りを続ける）。口は、出せる方だけを出す（cmux は色、herdr は印）。
+ * （起こしたメンバーはもう動いていて宛先も名簿に書いてあり、名乗るメンバーは名乗りを続ける）。口は、出せる方だけを出す（herdr は印）。
  */
 function paint(ctx: Context, address: string, color: string, mark: string): string[] {
   const failed = present(ctx, address, { color, mark });
   return failed === undefined ? [] : [`居場所の色（${color}）・印（${mark}）を付けられなかった: ${failed}`];
-}
-
-/**
- * 名指した道具（roster assign --on。設定の transport と同じ名）の、起こす口。名指さなければ undefined（設定の口で起こす）。
- * 口の表に無い道具（設定で選んでいない試験の口）は、表の誤りで止まる。
- */
-export function launchPort(ctx: Context, on: string | undefined): Port | undefined {
-  if (on === undefined) return undefined;
-  if (!(TRANSPORTS as readonly string[]).includes(on)) throw new TpmError(`--on は ${TRANSPORTS.join('・')} のどれかにしてください: ${on}`);
-  return ctx.ports.of(`${LAUNCH_HEAD[on as Transport]}:`);
 }
 
 /**
@@ -61,7 +51,7 @@ export class NotStartedError extends TpmError {}
  * castlist を設定していれば、起こしの id と、起こした者（launchedBy。castlist の付随する id）を名簿に書く（roster run-role がメンバーの環境変数にする）。
  * 状態の folder は symlink を解いて渡す（古い在り処の symlink を通って起きたメンバーが起こすメンバーにも、新しい path を渡す。t-6ydg）。
  * description は題の下に出す説明。色と印は役割の表（ROLES の color・mark）から、宛先を名簿に書いた後に付ける（paint）。
- * port は起こす口（無ければ、設定の transport の口。roster assign --on と、隣に起こすメンバーが名指す）。
+ * port は起こす口（無ければ、設定の transport の口。隣に起こすメンバーが名指す）。
  * spawned は、居場所を作って宛先を名簿に書いた直後（名乗りを待つ前）に呼ぶ（起こす時に渡した頼みを、送った記録に残す所。messages.ts の recordLaunchAsk）。
  * 名乗らなかった回にも、頼みは残る（依頼書は名簿の行で渡してある）。spawned が誤りで止まっても、メンバーは起こし、書けなかった事を結果に 1 行出す。
  */

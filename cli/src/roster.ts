@@ -61,7 +61,7 @@ export interface RoleRecord extends RoleSettings {
 /** TPM メンバーの宛先（tpm.jsonc）。メンバーはメッセージを送るたびにここを読むので、TPM メンバーを起こし直しても知らせ直さなくてよい。 */
 export interface TpmRecord {
   address: string
-  /** 名乗った居場所の印（口が環境変数から読む物。cmux は居場所の UUID）。後の命令が、同じ居場所に居るかを道具に聞かずに照らす。前の版で名乗った記録には無い。 */
+  /** 名乗った居場所の印（口が環境変数から読む物。herdr は `<session>/<terminal の番号>`）。後の命令が、同じ居場所に居るかを道具に聞かずに照らす。前の版で名乗った記録には無い。 */
   seat?: string
 }
 
@@ -240,7 +240,7 @@ export function ownAddress(ctx: Context): string {
 /**
  * 自分の居場所の口。控えた宛先（メンバーは名簿、ほかは tpm.jsonc）の頭で選び、道具には聞かない。
  * 宛先がまだ無ければ（名乗る前の TPM メンバーなど）、この process が居る居場所の口（環境変数の印で選ぶ。Ports の here）。頭の口が表に無ければ undefined。
- * 道具ごとに違う所（セッションの台帳に登録する id・落ちた session の突き合わせ・通知のバナーの設定）は、設定の transport でなく、この口が持つかで決める
+ * 道具ごとに違う所（セッションの台帳に登録する id・落ちた session の突き合わせ）は、設定の transport でなく、この口が持つかで決める
  * （設定の既定を別の道具に替えた後も、前の道具で起こしたメンバーの分が動くように）。
  */
 export function ownPort(ctx: Context): Port | undefined {

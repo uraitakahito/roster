@@ -72,7 +72,7 @@ export async function hello(ctx: Context, options: { model?: string, effort?: st
     ...docMismatchLines(ctx.config),
     `TPM メンバーの宛先: ${tpm.address}`,
     `自分の宛先: ${record.address}`,
-    // 落ちた session の推しの幕引き（castlist と cmux があれば。Auditor は打たない）。
+    // 落ちた session の推しの幕引き（castlist の設定があれば。Auditor は打たない）。
     ...await sweep(ctx),
   ];
 }

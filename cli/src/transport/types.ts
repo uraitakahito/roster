@@ -1,9 +1,9 @@
-// 居場所の口。メンバーが動く居場所を、道具（cmux など）に頼む時の形。
+// 居場所の口。メンバーが動く居場所を、道具（herdr など）に頼む時の形。
 // 口は 2 つに分ける: 動かす口（Runtime。起こす・生き死に・画面を読む・閉じる）と、見せる口（Display。題・説明・色・状態）。
 // 動かす口が落ちたら命令は止まる。見せる口は飾りなので、落ちても命令を止めない（呼ぶ側は status.ts の present を通す）。
-// 宛先は「<口の名>:<道具の中の名>」（cmux は workspace:12、herdr は herdr:ai-95、試験の口は file:3）。どの口に頼むかは、宛先の頭で選ぶ（Ports）。
+// 宛先は「<口の名>:<道具の中の名>」（herdr は herdr:ai-95、試験の口は file:3）。どの口に頼むかは、宛先の頭で選ぶ（Ports）。
 
-/** 居場所。address は宛先（口が決める字。workspace:12 など）。 */
+/** 居場所。address は宛先（口が決める字。herdr:ai-95 など）。 */
 export interface Workspace {
   address: string
   title: string
@@ -25,9 +25,9 @@ export interface LaunchSpec {
 export interface Runtime {
   /** 居場所を作り、命令を動かす。宛先を返す。 */
   launch(spec: LaunchSpec): string
-  /** 居場所の一覧（道具によっては、見える範囲だけ。cmux は窓 1 つぶん）。名指した 1 つが在るかは alive で聞く。 */
+  /** 居場所の一覧（道具によっては、見える範囲だけ）。名指した 1 つが在るかは alive で聞く。 */
   list(): Workspace[]
-  /** 居場所の UUID（cmux の通知の workspaceId）→ 宛先と題。持たない口もある。 */
+  /** 居場所の UUID → 宛先と題。持たない口もある。 */
   workspacesById?(): Map<string, Workspace>
   /** その UUID の居場所が、workspacesById の見る範囲に入るか。持たない口は、みな入る（herdr は、今の core の分だけを見る）。 */
   sees?(uuid: string): boolean
@@ -57,7 +57,7 @@ export interface Runtime {
 }
 
 /**
- * セッションの台帳に登録する、居場所の id。kind は道具ごとの種類（付随する id の種類の頭。cmux は `cmux.workspace`）。
+ * セッションの台帳に登録する、居場所の id。kind は道具ごとの種類（付随する id の種類の頭。herdr は `herdr.terminal`）。
  * ref は今の宛先（道具の起こし直しで替わりうる）、uuid は居場所を復元しても残る id。読めなかった物は無い。
  */
 export interface Identity {
@@ -73,7 +73,7 @@ export interface Identity {
 export interface View {
   title?: string
   description?: string | null
-  /** 左の端の帯の色。役割の色の名（cmux の色の名。`Amber` など）で渡る。口ごとに、出せる形へ写す。 */
+  /** 左の端の帯の色。役割の色の名（`Amber` など）で渡る。口ごとに、出せる形へ写す。 */
   color?: string
   /** 役割の印（絵文字。`🛠` など）。色を出せない口（herdr）が、題の頭に付ける。 */
   mark?: string
@@ -85,9 +85,7 @@ export interface View {
 
 /** 居場所に見せる口。 */
 export interface Display {
-  /** 通知のバナーを出す仕組み。`cmux-hook` は、cmux の設定（cmux.json）の通知の hook から roster banner hook を呼ぶ形。持たない口では、バナーの設定を見ない。 */
-  banner?: 'cmux-hook'
-  /** 居場所に見せる。見せられなければ誤りで止まる（止めないのは呼ぶ側）。状態（model・wait）を、自分の居場所にしか出せない口もある（cmux）。 */
+  /** 居場所に見せる。見せられなければ誤りで止まる（止めないのは呼ぶ側）。状態（model・wait）を、自分の居場所にしか出せない口もある。 */
   present(address: string, view: View): void
   /** URL を、名指した居場所で開いて人に見せる。 */
   open(address: string, url: string): void
@@ -105,9 +103,9 @@ export interface Ports {
   launch: Port
   /**
    * この process が居る居場所の口。名簿・tpm.jsonc に自分の宛先がまだ無い時（名乗る TPM メンバー・Auditor）に、自分の宛先を聞く先。
-   * 環境変数の印（Runtime の seat）で選び、設定の transport では決めない（印が 2 つ以上なら、中の道具の口。印で選べない時だけ、起こす口）。
+   * 環境変数の印（Runtime の seat）で選び、設定の transport では決めない（印で選べない時だけ、起こす口）。
    */
   here(env: NodeJS.ProcessEnv): Port
-  /** 宛先の頭（workspace:・herdr:・file:）で口を選ぶ。その頭の口が無ければ誤りで止まる。 */
+  /** 宛先の頭（herdr:・file:）で口を選ぶ。その頭の口が無ければ誤りで止まる。 */
   of(address: string): Port
 }

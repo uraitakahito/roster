@@ -24,7 +24,6 @@ TPM メンバーが書く依頼書には、その課題だけのことを書く�
 | メッセージキュー | メンバーどうしのメッセージを預かり、受け手ごとに配る | `cli/src/mailroom/`（`nats`・試験用の `memory`） |
 | 課題管理の道具 | 課題を読む・課題に記録を書く・課題を進行中にする・課題を閉じる | `cli/src/tracker/`（`jira`・`github`・`none`） |
 | guard | メンバーの命令の文字列を実行の前に調べて、決まりに反する物（手続きを踏まない共有の環境への手・道具の直打ち・素の `git push`・merge の直打ち・Chrome の直起こしなど）を止める（下の「[guard](#guard)」） | `cli/src/guard.ts`・`cli/src/guard-chrome.ts`・`cli/src/commands/infra.ts` の `guard` ほか（Claude Code の hook から呼ばれる） |
-| バナー | 通知のバナーを、居場所の役割 × きっかけで出すか消すか（[設定](/configuration/#通知のバナー任意)） | `cli/src/banner.ts`・`cli/src/commands/banner.ts`（cmux の通知の hook から呼ばれる） |
 
 <figure data-archify="layers"></figure>
 
@@ -54,15 +53,14 @@ TPM メンバーが書く依頼書には、その課題だけのことを書く�
 | `shown/<宛先>.jsonc` | 前の版の記録（もう書かない。読むだけ）。前の版で、`roster inbox` と送る前の検査が居場所に見せたメッセージの id と、初めて見せた時刻。見た時刻の口（`cli/src/seen.ts`）が、古い行（運んだ道の無い行）の「メンバーがメッセージを見た時」に使う。今の版が見せた物は、`delivered.jsonl` の `output` の行と `mail/passed/` に残る（下の「[メッセージを NATS で配る道](#メッセージを-nats-で配る道)」） |
 | `incidents/<番号>.jsonc` | 前の版の台帳（移した後は読まない。`roster incident migrate --check`・`--undo` だけが読み書きする。`--retire` が `incidents.retired/` に名を替えて退ける）。台帳は今、状態の folder の外の `ledger/` に、roster を動かす環境に 1 つ（下の「[台帳](#台帳)」。AI-61） |
 | `incidents.retired/<番号>.jsonc` | 退けた前の版の台帳（`roster incident migrate --retire` が `incidents/` の名を替えた物。消していない。`--check` が読み、`--undo` が名を戻す。t-jdcu） |
-| `waits/<宛先>.jsonc` | 居場所が最後に打った `roster wait` の種類と時刻。バナーの hook が「この回に `roster wait pm` を打ったか」を見る |
+| `waits/<宛先>.jsonc` | 居場所が最後に打った `roster wait` の種類と時刻。Product Manager に手の操作を頼んだ回（`--hand`）を、前の頼みの件に寄せるのに読む。居場所を閉じる時に消え、名簿に無い宛先の物は TPM メンバーの `roster hello` が片付ける（`status/` も同じ） |
 | `status/<宛先>.jsonc` | 居場所に今見せている状態 `wait` の字と、見せた時刻（`cli/src/status.ts`）。どの命令が出した字でも、最後の 1 つを持つ（`waits/<宛先>.jsonc` は `roster wait` の命令だけ）。名簿（`roster roles`）が読む。居場所を作った時と閉じた時に消す（居場所がもう無いメンバーを名簿から消す時は消さない。同じ宛先を別の者が使っていることがある） |
 | `sessions/<session の id>.jsonc`・`launches/<起こしの id>.jsonc` | castlist に登録した session の本当の id と名・稼働中か・送った出来事の番号・最後に送った見た model と effort・写し（Claude Code の session の記録）の path（[セッションの台帳](#セッションの台帳castlist)）と、起こし 1 回の session の並び。castlist を設定した project にだけある |
 | `usage/<session の id>.jsonc`・`usage/<session の id>.lock`・`usage/checked.jsonc`・`usage-refused.jsonl` | トークンの使用量の取り込み（[下](#トークンの使用量)）の控え: 写しの file ごとの読んだ所・数えた応答の id・送った行の数・送る前に書く「送る行」・中の失敗で送れなかった行（`retry`）と、セッションごとの鍵、片付けが判じた時刻・次に聞いてよい時刻・次に回るセッション、castlist が断った行の記録。リクエストの間隔と cache（[下](#リクエストの間隔と-cacherequest-interval)）の控え（`gapLast`・`gapFrom`・`gapPending`）も同じ file に持つ。数だけを持ち、会話の字は持たない |
 | `cache-gaps/backfill.jsonc`・`cache-gap-refused.jsonl` | リクエストの間隔と cache の送り足し（[下](#リクエストの間隔と-cacherequest-interval)）が送った行の送り手の時刻と行（id ごと）と、castlist が断ったリクエストの間隔と cache の行の記録（生きた送りと送り足し）。名は castlist 4.0.0 の改名の前の名のまま |
 | `work/pending.jsonc`・`work/pending.lock`・`work/live-since.jsonc`・`work/backfill.jsonc`・`work-refused.jsonl` | 仕事の出来事（[下](#仕事の出来事)）の控え: 送る前に書く「送る行」（id・送り手の時刻・本文）と、その鍵、初めて送れた時刻、送り足した行の送り手の時刻、castlist が断った行の記録 |
-| `banner/last-turn/<宛先>.jsonc`・`banner.jsonl` | バナーの hook が覚える、居場所の前の「答え終わった」の時刻と、決めたことの記録 |
 
-1 件 1 ファイルの物は、`config.jsonc` と同じく JSONC（コメントと末尾のカンマを許す JSON）として読む。`roster` は読んだ値を書き直すので、手で足したコメントは書き直しで消える。足していく記録は 1 行 1 件の JSON（JSON Lines）のまま。記録（`*.jsonl`）は、後から「何が・いつ・誰の手で起きたか」を言うための証拠で、`roster` は消さない（`banner.jsonl` だけは 7 日）。メッセージや命令の字が入るので、roster を動かす環境の外（課題のコメント・PR の本文）には写さない。古い名の `*.json` が残っていれば、`roster` が最初に動いたときに `*.jsonc` に名前を替えて移す。
+1 件 1 ファイルの物は、`config.jsonc` と同じく JSONC（コメントと末尾のカンマを許す JSON）として読む。`roster` は読んだ値を書き直すので、手で足したコメントは書き直しで消える。足していく記録は 1 行 1 件の JSON（JSON Lines）のまま。記録（`*.jsonl`）は、後から「何が・いつ・誰の手で起きたか」を言うための証拠で、`roster` は消さない。メッセージや命令の字が入るので、roster を動かす環境の外（課題のコメント・PR の本文）には写さない。古い名の `*.json` が残っていれば、`roster` が最初に動いたときに `*.jsonc` に名前を替えて移す。
 
 名簿は「Key → 宛先」を覚えるだけで、動いているかは毎回、連携の道具に聞く（道具が答えない時は「居ない」と読まず、命令が誤りで止まる。cmux の外の session から cmux の居場所を聞いて、cmux に断られた時も同じ）。`roster roles` は、名簿にあって居場所が無いメンバーを「消えた」と出す。`roster roles` だけは、道具が答えなくても止まらず、その道具のメンバーの行に「居るか分からない。道具が答えない」と訳を出す（道具を 2 つ使う間、片方が落ちても、もう片方のメンバーを見られるように）。状態 `wait` の字は、連携の道具から読み返さず、`status/<宛先>.jsonc` から読む（先に file に書き、道具には見せるだけ。見せられなくても命令は止まらず、結果に 1 行出る。この file が無い居場所は「状態なし」と出る）。
 
@@ -247,7 +245,7 @@ Auditor が、件の記録に残っている物（Key・役割・時刻）で ca
 
 各メンバーは、連携の道具の表示（cmux ならサイドバー）に `model` と `wait` の 2 つだけを出す。`wait` は「今、誰が何を待っているか」を 1 つだけ出し、状況が変わるたびに上書きする（`roster wait` などのやりとりの命令が出す。字の形は `protocol.md` の「状態」）。
 
-`roster wait` は、打った種類と時刻を状態の folder の `waits/<宛先>.jsonc` にも書く。通知のバナーの hook は、TPM メンバーが前に答え終わった時より後に `roster wait pm` を打っていれば、その回の「答え終わった」のバナーを出す（[設定](/configuration/#通知のバナー任意)）。TPM メンバーは手が空くと `回答待ち(PM): 指示` のまま待つので、状態の字だけでは、メンバーのメッセージをひとりで片付けた回と見分けられないため。だから TPM メンバーは、Product Manager に返して手を止める回は毎回 `roster wait pm` を打つ（`/tpm` の skill）。
+`roster wait` は、打った種類と時刻を状態の folder の `waits/<宛先>.jsonc` にも書く。TPM メンバーは手が空くと `回答待ち(PM): 指示` のまま待つので、状態の字だけでは、メンバーのメッセージをひとりで片付けた回と見分けられない。だから TPM メンバーは、Product Manager に返して手を止める回は毎回 `roster wait pm` を打つ（`/tpm` の skill）。
 
 ![cmux のサイドバー。workspace の題の下に、model（Opus 5.5 · medium）と wait（回答待ち(TPM): merge（14:30 まで））が並ぶ](../../assets/screens/sidebar.webp)
 
@@ -273,11 +271,11 @@ Auditor が、件の記録に残っている物（Key・役割・時刻）で ca
 
 ### herdr の居場所
 
-連携の道具が herdr の時（設定の `transport` が `herdr`、か `roster assign --on herdr`）、居場所は herdr-core の terminal 1 つ（`cli/src/transport/herdr.ts`）。
+連携の道具が herdr の時（設定の `transport` が `herdr`。既定）、居場所は herdr-core の terminal 1 つ（`cli/src/transport/herdr.ts`）。
 
 - **宛先**は `herdr:<名>`。名は名簿の Key から作る（小文字にし、a-z・0-9・`-`・`_` のほかの字を `-` に替える。`AI-95.staff` は `ai-95-staff`。32 字より長ければ 23 字までに切り、尻に `-` と Key の hash の 8 字を足す）。core の番号（`t4`）は宛先にしない。
 - **起こす**: `hc run --bg --no-parent --name <名>` で、login shell 越しにメンバーの起こしの命令を打つ。同じ名の終わった terminal が残っていれば先に片付け、動いている terminal が在れば起こさずに止まる。label `herdr.space`・`herdr.tab`（Herdr.app の窓が、space と tab に並べるのに読む）と、題の `roster.title` を付ける。
-- **どの core か**は、命令を打った環境（`HC_SESSION` など）で決まる（`hc` が読む。roster は渡さない）。terminal の中の環境は、core を起こした時の環境。core が動いていなければ、`hc` は初めの命令で core を起こすので、roster は `hc` に、残すと決めた変数だけの環境を渡す: `HOME`・`USER`・`LOGNAME`・`SHELL`・`LANG`・`LC_*`・`TMPDIR`・`SSH_AUTH_SOCK`・`HC_*`・`XDG_*`・`HERDR_*`・`CLAUDE_CONFIG_DIR` と、cmux が足す欄を抜いた `PATH`（cmux の居場所の TPM メンバーが `--on herdr` で core を起こしても、起こしたメンバーに、打った居場所の印（cmux と端末の変数・roster の受け持ち・Claude Code の session）と cmux の claude の wrapper が渡らない。足りない物は、terminal の login の shell が設定から足す）。
+- **どの core か**は、命令を打った環境（`HC_SESSION` など）で決まる（`hc` が読む。roster は渡さない）。terminal の中の環境は、core を起こした時の環境。core が動いていなければ、`hc` は初めの命令で core を起こすので、roster は `hc` に、残すと決めた変数だけの環境を渡す: `HOME`・`USER`・`LOGNAME`・`SHELL`・`LANG`・`LC_*`・`TMPDIR`・`SSH_AUTH_SOCK`・`HC_*`・`XDG_*`・`HERDR_*`・`CLAUDE_CONFIG_DIR`・`PATH`（TPM メンバーの命令が core を起こしても、起こしたメンバーに、打った居場所の印（端末の変数・roster の受け持ち・Claude Code の session）が渡らない。足りない物は、terminal の login の shell が設定から足す）。
 - **見せる**: 題と印は label（`roster.title`・`roster.mark`）に持ち、Herdr.app の窓が起きていれば、space の名を `<印> <題>`、tab の名を待ちの字にする（`herdr-app do space.rename`・`tab.rename`）。窓が起きていなければ、何も出さずに続ける（誤りにしない）。色・説明・進みは出さない。
 - **知らせ**: roster からは出さない（Herdr.app が、待ちの変わりを自分で知らせる）。
 - **ページを開く**（`roster show`）: OS の既定の browser で開く（`open <URL>`）。

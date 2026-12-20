@@ -83,15 +83,14 @@ describe('Claude Code の pid', () => {
     return procs;
   };
 
-  test('環境変数の pid が、自分の親の列に居れば、それ（cmux の物が先）', () => {
-    expect(claudePid({ CMUX_CLAUDE_PID: '200', CLAUDE_PID: '100' }, chain())).toEqual({ pid: 200, from: 'CMUX_CLAUDE_PID' });
+  test('環境変数の pid が、自分の親の列に居れば、それ', () => {
     expect(claudePid({ CLAUDE_PID: '200' }, chain())).toEqual({ pid: 200, from: 'CLAUDE_PID' });
   });
 
   test('環境変数の pid が親の列に居なければ使わず、親の列の claude を取る', () => {
     const procs = chain();
     procs.add(999, 1, 'claude');
-    expect(claudePid({ CMUX_CLAUDE_PID: '999', CLAUDE_PID: 'x' }, procs)).toEqual({ pid: 200, from: 'parent' });
+    expect(claudePid({ CLAUDE_PID: '999' }, procs)).toEqual({ pid: 200, from: 'parent' });
     expect(claudePid({}, procs)).toEqual({ pid: 200, from: 'parent' });
   });
 
@@ -120,14 +119,14 @@ describe('名乗り（roster mail claim・release）', () => {
     const w = world(config);
     w.procs.add(4242, 200, 'node');
     w.procs.add(200, 1, 'claude');
-    const se = { ...w.role('t-1', 'file:t-1'), env: { ...w.role('t-1', 'file:t-1').env, CMUX_CLAUDE_PID: '200', ROSTER_LAUNCH: 'L1' } };
+    const se = { ...w.role('t-1', 'file:t-1'), env: { ...w.role('t-1', 'file:t-1').env, CLAUDE_PID: '200', ROSTER_LAUNCH: 'L1' } };
     return { w, se };
   };
 
   test('session の始めに名乗りを書き、効いている間だけ引ける。終わりに消す', () => {
     const { w, se } = member();
     mailClaim(se, JSON.stringify({ session_id: 's-1' }));
-    expect(readClaim(se, 't-1__L1')).toEqual({ name: 't-1__L1', party: { key: 't-1', launch: 'L1' }, session: 's-1', pid: 200, started: 'started-200', from: 'CMUX_CLAUDE_PID', at: '2026-11-20T12:00:00.000Z' });
+    expect(readClaim(se, 't-1__L1')).toEqual({ name: 't-1__L1', party: { key: 't-1', launch: 'L1' }, session: 's-1', pid: 200, started: 'started-200', from: 'CLAUDE_PID', at: '2026-11-20T12:00:00.000Z' });
     expect(ownClaim(se)?.pid).toBe(200);
     expect(claimOf(w.tpm, { key: 't-1', launch: 'L1' })?.name).toBe('t-1__L1');
     // 起こした回の違う組・無い組は、別の受け手。
@@ -194,7 +193,7 @@ describe('名乗り（roster mail claim・release）', () => {
     expect(claimOf(w.role('t-1', 'file:t-1'), { key: 'tpm' })?.name).toBe('tpm');
     // 起こした回があっても、TPM メンバーの名は 1 つ。起こし直した session の名乗りが、前の物を書き替える。
     w.procs.add(300, 1, 'claude');
-    const again = { ...w.tpm, env: { ...w.tpm.env, ROSTER_LAUNCH: 'L2', CMUX_CLAUDE_PID: '300' } };
+    const again = { ...w.tpm, env: { ...w.tpm.env, ROSTER_LAUNCH: 'L2', CLAUDE_PID: '300' } };
     w.procs.add(4242, 300, 'node');
     mailClaim(again, JSON.stringify({ session_id: 's-t2' }));
     expect(readClaim(w.tpm, 'tpm')).toMatchObject({ party: { key: 'tpm', launch: 'L2' }, session: 's-t2', pid: 300 });

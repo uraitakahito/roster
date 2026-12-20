@@ -313,7 +313,7 @@ describe('設定の出どころ（roster hello・roster assign）', () => {
   test('設定の file がどこにも無ければ、無いので既定と出す', () => {
     const dir = realpathSync(mkdtempSync(join(tmpdir(), 'roster-bare-')));
     const ctx = createContext({ XDG_STATE_HOME: join(dir, 'state') }, dir);
-    expect(configLines(ctx)).toEqual([`設定: ${dir}/.claude/roles/config.jsonc（無いので既定）`, '課題管理: none（既定）・連携: cmux（既定）', '文書の食い違い: みな挙げるだけ（既定）']);
+    expect(configLines(ctx)).toEqual([`設定: ${dir}/.claude/roles/config.jsonc（無いので既定）`, '課題管理: none（既定）・連携: herdr（既定）', '文書の食い違い: みな挙げるだけ（既定）']);
   });
 
   test('直下の folder の設定を合わせていなければ、設定の file と値。書いた値に「既定」は付けない', () => {
@@ -324,14 +324,14 @@ describe('設定の出どころ（roster hello・roster assign）', () => {
   test('合わせていれば、設定ごとの中身と、Key の形ごとの記録の先を出す', () => {
     const w = world({}, {}, {
       skills: { tracker: 'jira', infra: { store: { guard: 'tpm', match: ['container stop store'] } } },
-      web: { 'tracker': 'github', 'skill-sets': ['dependabot'], 'software-engineer': { effort: 'high' }, 'transport': 'cmux' },
+      web: { 'tracker': 'github', 'skill-sets': ['dependabot'], 'software-engineer': { effort: 'high' }, 'transport': 'herdr' },
       x: { 'on-doc-mismatch': 'fix' },
     });
     expect(config(w)).toEqual([
       '設定（この folder と直下の folder を合わせた物）:',
       '- この folder  道具の欄は無い',
       '- skills  課題管理: jira・infra: store',
-      '- web  課題管理: github・skill-sets: dependabot・メンバーの既定: software-engineer・連携: cmux（読まない。連携はこの folder の設定で決まる）',
+      '- web  課題管理: github・skill-sets: dependabot・メンバーの既定: software-engineer・連携: herdr（読まない。連携はこの folder の設定で決まる）',
       '- x  食い違い: 直す',
       '課題管理: Jira の Key（AI-12 の形）→ jira（skills）／gh- の Key → github（web）／t- の Key → 記録しない',
       '連携: file',

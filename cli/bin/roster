@@ -15,9 +15,8 @@ if [ ! -d "$cli/node_modules" ]; then
   echo "roster: $cli/node_modules がありません。Product Manager が自分の terminal で cd $cli && pnpm install --frozen-lockfile を打ってください（メンバーの Bash は、入れるまで guard が止める）" >&2
   exit 2
 fi
-# cmux の通知の hook のように、PATH が macOS の既定（/usr/bin:/bin:/usr/sbin:/sbin）だけで呼ばれた時のため、
-# node（nodenv の shim）と cmux（app の中）を自分で見つける。だから hook の命令に Node や cmux の path を書かなくてよい。
-# PATH に node・cmux があれば（shell から打った時）何も足さない。
+# PATH が macOS の既定（/usr/bin:/bin:/usr/sbin:/sbin）だけで呼ばれた時のため、node（nodenv の shim）を自分で見つける。
+# だから hook の命令に Node の path を書かなくてよい。PATH に node があれば（shell から打った時）何も足さない。
 if ! command -v node >/dev/null 2>&1; then
   shims="${NODENV_ROOT:-${HOME:-}/.nodenv}/shims"
   if [ ! -x "$shims/node" ]; then
@@ -26,7 +25,6 @@ if ! command -v node >/dev/null 2>&1; then
   fi
   PATH="$shims:$PATH"
 fi
-command -v cmux >/dev/null 2>&1 || PATH="$PATH:/Applications/cmux.app/Contents/Resources/bin"
 export PATH
 # 手を止めている間に待つ hook（roster mail wait。引数の無い形）は、roster を動かす環境に NATS の CLI があれば、待つ所だけを CLI に任せる
 # （Node.js の process を居続けさせない。無ければ、今までどおり Node.js で待つ）。

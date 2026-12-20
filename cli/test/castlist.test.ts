@@ -23,7 +23,7 @@ import type { Context } from '../src/context.ts';
 import { guardSettings } from '../src/guard.ts';
 import type { RoleName } from '../src/protocol.ts';
 import { ownPort, requireRole, readRole, writeRole, type RoleRecord } from '../src/roster.ts';
-import { CmuxTransport } from '../src/transport/cmux.ts';
+import { HerdrTransport } from '../src/transport/herdr.ts';
 import { roleEnv } from '../src/run-role.ts';
 import { readReviews } from '../src/reviews.ts';
 import { resolveSettings } from '../src/settings.ts';
@@ -31,6 +31,9 @@ import { startCastlist, type CastlistSeen, type FakeCastlist } from './fake-cast
 import { deadUrl } from './next-fake.ts';
 import { BRIEF, staffRoot, withPort, world, type World } from './helpers.ts';
 import { PROCESS_TIMEOUT } from './limits.ts';
+
+/** 試験の口の居場所の種類（herdr の口と同じ）。 */
+const KIND = 'herdr.terminal';
 
 // hook の命令として bin/roster を実の process で起こす試験があるので、重い時は CPU の順番待ちで 5 秒を越える。限りは limits.ts（AI-68）。
 vi.setConfig({ testTimeout: PROCESS_TIMEOUT });
@@ -497,12 +500,11 @@ describe('session-start', () => {
     expect(tpmPost?.body).toMatchObject({ namePrefix: 'project-tpm', labels: { 'tpm.project': w.project, 'tpm.launch': 'launch-tpm', 'tpm.role': 'tpm' }, bindings: [{ type: 'claude.session', value: tpmSid }], settings: { model: 'claude-opus-5-5', effort: 'medium' } });
     expect(got().find(r => r.path.startsWith('/api/links/'))?.body).toMatchObject({ type: 'launched', from: 'tpm.person:product-manager', to: `claude.session:${tpmSid}` });
 
-    const se = member(w, 't-x7k2', SID, { CMUX_WORKSPACE_ID: 'FF00-UUID' });
-    // 自分の居場所の口が cmux の口（居場所の id は、口が cmux に聞いて返す）。
-    const cmux = withPort(se, { identity: env => new CmuxTransport(se.exec).identity(env) });
-    w.answers.set('cmux --json identify', { status: 0, stdout: JSON.stringify({ caller: { workspace_ref: 'workspace:7' } }), stderr: '' });
+    const se = member(w, 't-x7k2', SID);
+    // 自分の居場所の口が、居場所の id を持つ口（herdr の口の形）。
+    const seated = withPort(se, { identity: () => ({ kind: KIND, ref: 'herdr:t-x7k2', uuid: 'main/t7' }) });
     const after = mark();
-    await sessionStart(cmux, startInput('startup', SID));
+    await sessionStart(seated, startInput('startup', SID));
     const requests = writes(after());
     expect(requests.map(r => [r.method, kindOf(r), r.status])).toEqual([
       ['POST', '/api/sessions', 201],
@@ -514,7 +516,7 @@ describe('session-start', () => {
       kind: 'ai',
       namePrefix: 't-x7k2-swe',
       labels: { 'tpm.project': w.project, 'tpm.launch': record.launch, 'tpm.key': 't-x7k2', 'tpm.role': 'software-engineer', 'tpm.code-mode': 'off' },
-      bindings: [{ type: 'claude.session', value: SID }, { type: 'cmux.workspace.ref', value: 'workspace:7' }, { type: 'cmux.workspace.uuid', value: 'FF00-UUID' }],
+      bindings: [{ type: 'claude.session', value: SID }, { type: 'herdr.terminal.ref', value: 'herdr:t-x7k2' }, { type: 'herdr.terminal.uuid', value: 'main/t7' }],
       sentAt: SENT_AT,
       settings: { model: record.model, effort: record.effort },
     });
@@ -759,7 +761,7 @@ describe('hook の settings', () => {
 });
 
 describe('roster castlist の命令（hook が bin/roster を動かす）', () => {
-  /** 試験を流すメンバーの居場所の ROSTER_* と cmux・Claude Code の変数を抜いた環境で、folder の中で roster を動かす。 */
+  /** 試験を流すメンバーの居場所の ROSTER_* と Claude Code の変数を抜いた環境で、folder の中で roster を動かす。 */
   const run = (dir: string, args: string[], input: string) => {
     const env: NodeJS.ProcessEnv = { PATH: process.env.PATH, HOME: process.env.HOME, XDG_STATE_HOME: join(dir, 'state') };
     return spawnSync(join(import.meta.dirname, '..', 'bin', 'roster'), args, { cwd: dir, env, input, encoding: 'utf8' });
@@ -816,48 +818,49 @@ describe('メンバーを起こす環境変数', () => {
 });
 
 describe('落ちた session の突き合わせ（推しの幕引き）', () => {
-  /** cmux の中の周り（自分の居場所の口が cmux の口）: 自分の居場所（ref と uuid）と、cmux の居場所の一覧（uuid → ref）。一覧が誤りなら workspaces は throw する。 */
-  function inCmux(ctx: Context, me: { ref: string, uuid: string }, workspaces: () => Record<string, string>): Context {
+  /** 居場所の id を持つ口の中の周り: 自分の居場所（ref と uuid）と、道具の居場所の一覧（uuid → ref）。一覧が誤りなら workspaces は throw する。 */
+  function inPlace(ctx: Context, me: { ref: string, uuid: string }, workspaces: () => Record<string, string>): Context {
     const workspacesById = () => new Map(Object.entries(workspaces()).map(([uuid, ref]) => [uuid, { address: ref, title: '' }]));
-    const exec: Context['exec'] = (cmd, args, options) =>
-      cmd === 'cmux' && args.join(' ') === '--json identify'
-        ? { status: 0, stdout: JSON.stringify({ caller: { workspace_ref: me.ref } }), stderr: '' }
-        : ctx.exec(cmd, args, options);
-    return { ...withPort(ctx, { workspacesById, identity: env => new CmuxTransport(exec).identity(env) }), exec, env: { ...ctx.env, CMUX_WORKSPACE_ID: me.uuid } };
+    return withPort(ctx, { workspacesById, identity: () => ({ kind: KIND, ...me }) });
   }
 
-  const tpmAt = { ref: 'workspace:1', uuid: 'U-TPM' };
-  const SE_AT = { ref: 'workspace:2', uuid: 'U-SE' };
+  const tpmAt = { ref: 'herdr:t1', uuid: 'U-TPM' };
+  const SE_AT = { ref: 'herdr:t2', uuid: 'U-SE' };
   const inferredCloses = (requests: CastlistSeen[]) => writes(requests).filter(r => r.body?.type === 'closed' && (r.body.detail as { inferred?: unknown } | undefined)?.inferred === true);
 
-  /** メンバー 1 人（SID）が SE_AT で登場した世界。workspaces は TPM メンバーが見る cmux の一覧（試験の中で替える）。 */
+  /** メンバー 1 人（SID）が SE_AT で登場した世界。workspaces は TPM メンバーが見る道具の一覧（試験の中で替える）。 */
   async function world2(): Promise<{ w: World, se: Context, tpmIn: (workspaces: Record<string, string>, me?: { ref: string, uuid: string }) => Context }> {
     const { w, tpm } = await launched();
-    const se = inCmux(member(w, 't-x7k2', SID), SE_AT, () => ({ [tpmAt.uuid]: tpmAt.ref, [SE_AT.uuid]: SE_AT.ref }));
+    const se = inPlace(member(w, 't-x7k2', SID), SE_AT, () => ({ [tpmAt.uuid]: tpmAt.ref, [SE_AT.uuid]: SE_AT.ref }));
     await sessionStart(se, startInput('startup', SID));
-    const tpmIn = (workspaces: Record<string, string>, me = tpmAt): Context => inCmux(tpm, me, () => workspaces);
+    const tpmIn = (workspaces: Record<string, string>, me = tpmAt): Context => inPlace(tpm, me, () => workspaces);
     return { w, se, tpmIn };
   }
 
   test('登録で、控えに居場所（種類・ref・uuid）を書く', async () => {
     const { w } = await world2();
-    expect(readSession(w.tpm, SID)?.workspace).toEqual({ kind: 'cmux.workspace', ...SE_AT });
+    expect(readSession(w.tpm, SID)?.workspace).toEqual({ kind: KIND, ...SE_AT });
   });
 
-  test('別の種類の居場所に登録した session は、この口の一覧に載らないので見ない（消えたと推さない）。種類の無い前の版の控えは cmux の居場所として見る', async () => {
+  test('別の種類の居場所に登録した session は、この口の一覧に載らないので見ない（消えたと推さない）。種類の無い前の版の控え（外した道具の居場所）も見ない', async () => {
     const { w, tpmIn } = await world2();
     const record = readSession(w.tpm, SID)!;
-    // 別の道具の居場所: cmux の一覧に uuid が無くても、幕引きを送らない。
+    // 別の道具の居場所: 一覧に uuid が無くても、幕引きを送らない。
     w.tpm.state.write(`sessions/${SID}.jsonc`, { ...record, workspace: { ...SE_AT, kind: 'other.pane' } });
     const got = mark();
     await roles(tpmIn({ [tpmAt.uuid]: tpmAt.ref }));
     expect(inferredCloses(got())).toEqual([]);
     expect(readSession(w.tpm, SID)).toMatchObject({ present: true });
-    // 前の版の控え（種類が無い）: cmux の居場所として突き合わせる。
+    // 前の版の控え（種類が無い。外した道具 cmux の居場所）: どの口の一覧にも載らないので、見ない。
     w.tpm.state.write(`sessions/${SID}.jsonc`, { ...record, workspace: SE_AT });
     const after = mark();
     await roles(tpmIn({ [tpmAt.uuid]: tpmAt.ref }));
-    expect(inferredCloses(after()).map(r => r.body)).toEqual([expect.objectContaining({ detail: { inferred: true, reason: 'workspace_gone' } })]);
+    expect(inferredCloses(after())).toEqual([]);
+    // 同じ種類の居場所なら、一覧に無ければ消えたと推す。
+    w.tpm.state.write(`sessions/${SID}.jsonc`, { ...record, workspace: { ...SE_AT, kind: KIND } });
+    const last = mark();
+    await roles(tpmIn({ [tpmAt.uuid]: tpmAt.ref }));
+    expect(inferredCloses(last()).map(r => r.body)).toEqual([expect.objectContaining({ detail: { inferred: true, reason: 'workspace_gone' } })]);
   });
 
   test('herdr の居場所は、core（HC_SESSION）と番号の組で突き合わせる。ほかの core の terminal は、一覧に無くても消えたと推さない', async () => {
@@ -891,12 +894,11 @@ describe('落ちた session の突き合わせ（推しの幕引き）', () => {
     const se = member(w, 't-x7k2', SID);
     expect(requireRole(w.tpm, 't-x7k2').address).toMatch(/^file:/);
     expect(ownPort(se)).toBe(se.ports.of('file:'));
-    // cmux の口の居場所のメンバー（設定の連携が file のままでも、口は宛先の頭で cmux になる）。
-    writeRole(w.tpm, { ...requireRole(w.tpm, 't-x7k2'), address: 'workspace:7' });
-    expect(ownPort(se)?.runtime).toBeInstanceOf(CmuxTransport);
-    expect(ownPort(se)?.display.banner).toBe('cmux-hook');
-    // 外した道具の頭: 口が無い（居場所の id を足さず、突き合わせもしない）。
-    writeRole(w.tpm, { ...requireRole(w.tpm, 't-x7k2'), address: 'pane:3' });
+    // herdr の口の居場所のメンバー（設定の連携が file のままでも、口は宛先の頭で herdr になる）。
+    writeRole(w.tpm, { ...requireRole(w.tpm, 't-x7k2'), address: 'herdr:t-x7k2' });
+    expect(ownPort(se)?.runtime).toBeInstanceOf(HerdrTransport);
+    // 外した道具（cmux）の頭: 口が無い（居場所の id を足さず、突き合わせもしない）。
+    writeRole(w.tpm, { ...requireRole(w.tpm, 't-x7k2'), address: 'workspace:3' });
     expect(ownPort(se)).toBeUndefined();
     const got = mark();
     await sessionStart(se, startInput('startup', SID));
@@ -921,10 +923,10 @@ describe('落ちた session の突き合わせ（推しの幕引き）', () => {
 
   test('uuid が残り ref が替わり、今の組に後から別の session が登録していれば、古い方に推しの幕引き（superseded）', async () => {
     const { w, tpmIn } = await world2();
-    const restored = { ref: 'workspace:12', uuid: SE_AT.uuid };
-    await sessionStart(inCmux(member(w, 't-x7k2', SID2), restored, () => ({})), startInput('startup', SID2));
+    const restored = { ref: 'herdr:t12', uuid: SE_AT.uuid };
+    await sessionStart(inPlace(member(w, 't-x7k2', SID2), restored, () => ({})), startInput('startup', SID2));
     const got = mark();
-    await roles(tpmIn({ 'U-TPM2': 'workspace:11', [SE_AT.uuid]: restored.ref }, { ref: 'workspace:11', uuid: 'U-TPM2' }));
+    await roles(tpmIn({ 'U-TPM2': 'herdr:t11', [SE_AT.uuid]: restored.ref }, { ref: 'herdr:t11', uuid: 'U-TPM2' }));
     expect(inferredCloses(got()).map(r => r.body)).toEqual([expect.objectContaining({ by: `claude.session:${SID}`, detail: { inferred: true, reason: 'superseded' } })]);
     expect(readSession(w.tpm, SID2)?.present).toBe(true);
   });
@@ -932,21 +934,21 @@ describe('落ちた session の突き合わせ（推しの幕引き）', () => {
   test('自分（TPM メンバー）が、復元された居場所に後から入ったのでも superseded', async () => {
     const { tpmIn } = await world2();
     const got = mark();
-    await roles(tpmIn({ [SE_AT.uuid]: 'workspace:11' }, { ref: 'workspace:11', uuid: SE_AT.uuid }));
+    await roles(tpmIn({ [SE_AT.uuid]: 'herdr:t11' }, { ref: 'herdr:t11', uuid: SE_AT.uuid }));
     expect(inferredCloses(got()).map(r => r.body)).toEqual([expect.objectContaining({ by: `claude.session:${SID}`, detail: { inferred: true, reason: 'superseded' } })]);
   });
 
-  test('uuid が残り ref が替わっただけ（cmux が session を続けたかもしれない）なら、送らない', async () => {
+  test('uuid が残り ref が替わっただけ（道具が session を続けたかもしれない）なら、送らない', async () => {
     const { w, tpmIn } = await world2();
     const got = mark();
-    await roles(tpmIn({ 'U-TPM2': 'workspace:11', [SE_AT.uuid]: 'workspace:12' }, { ref: 'workspace:11', uuid: 'U-TPM2' }));
+    await roles(tpmIn({ 'U-TPM2': 'herdr:t11', [SE_AT.uuid]: 'herdr:t12' }, { ref: 'herdr:t11', uuid: 'U-TPM2' }));
     expect(inferredCloses(got())).toEqual([]);
     expect(readSession(w.tpm, SID)?.present).toBe(true);
   });
 
   test('同じ組（ref も同じ）に別の session が居ても、後先を決められないので送らない', async () => {
     const { w, tpmIn } = await world2();
-    await sessionStart(inCmux(member(w, 't-x7k2', SID2), SE_AT, () => ({})), startInput('startup', SID2));
+    await sessionStart(inPlace(member(w, 't-x7k2', SID2), SE_AT, () => ({})), startInput('startup', SID2));
     const got = mark();
     await roles(tpmIn({ [tpmAt.uuid]: tpmAt.ref, [SE_AT.uuid]: SE_AT.ref }));
     expect(inferredCloses(got())).toEqual([]);
@@ -965,25 +967,26 @@ describe('落ちた session の突き合わせ（推しの幕引き）', () => {
     const { tpmIn } = await world2();
     const got = mark();
     expect((await roles(tpmIn({}))).join('\n')).toContain('名簿');
-    await roles(tpmIn({ [tpmAt.uuid]: 'workspace:99' }));
-    const broken = inCmux(tpmIn({}), tpmAt, () => {
-      throw new Error('cmux が答えない');
+    await roles(tpmIn({ [tpmAt.uuid]: 'herdr:t99' }));
+    const broken = inPlace(tpmIn({}), tpmAt, () => {
+      throw new Error('道具が答えない');
     });
     expect((await roles(broken)).join('\n')).toContain('名簿');
     expect(inferredCloses(got())).toEqual([]);
   });
 
-  test('控えに居場所の無い session は、castlist の付随する id（種類ごとに最新）から引いて突き合わせる', async () => {
+  test('控えの居場所が揃っていない session は、castlist の付随する id（種類ごとに最新）から引いて突き合わせる', async () => {
     const { w, tpmIn } = await world2();
     const record = readSession(w.tpm, SID);
     if (record === undefined) throw new Error('控えが無い');
-    delete record.workspace;
+    // 登録の時に道具が答えず、ref を読めなかった控え（種類と uuid だけ）。
+    record.workspace = { kind: KIND, uuid: SE_AT.uuid };
     w.tpm.state.write(`sessions/${SID}.jsonc`, record);
     const got = mark();
     await roles(tpmIn({ [tpmAt.uuid]: tpmAt.ref }));
     expect(got().some(r => r.method === 'GET' && r.path === `/api/sessions/${record.id}`)).toBe(true);
     expect(inferredCloses(got()).map(r => r.body)).toEqual([expect.objectContaining({ by: `claude.session:${SID}`, detail: { inferred: true, reason: 'workspace_gone' } })]);
-    expect(readSession(w.tpm, SID)?.workspace).toEqual({ kind: 'cmux.workspace', ...SE_AT });
+    expect(readSession(w.tpm, SID)?.workspace).toEqual({ kind: KIND, ...SE_AT });
   });
 
   test('assign とメンバーの hello も突き合わせる', async () => {
@@ -992,7 +995,7 @@ describe('落ちた session の突き合わせ（推しの幕引き）', () => {
     await assign(tpmIn({ [tpmAt.uuid]: tpmAt.ref }), 't-q9zz', SE);
     expect(inferredCloses(got())).toHaveLength(1);
     const { w } = await world2();
-    const other = inCmux(member(w, 't-x7k2', SID3), { ref: 'workspace:3', uuid: 'U-3' }, () => ({ 'U-3': 'workspace:3' }));
+    const other = inPlace(member(w, 't-x7k2', SID3), { ref: 'herdr:t3', uuid: 'U-3' }, () => ({ 'U-3': 'herdr:t3' }));
     const got2 = mark();
     await hello(other);
     expect(inferredCloses(got2())).toHaveLength(1);
@@ -1001,12 +1004,12 @@ describe('落ちた session の突き合わせ（推しの幕引き）', () => {
   test('推しで閉じた session が Bash を打てば、今の居場所で登録し直し、番号つきの再登場を送り、もう閉じない', async () => {
     const { w, se, tpmIn } = await world2();
     await roles(tpmIn({ [tpmAt.uuid]: tpmAt.ref }));
-    const moved = { ref: 'workspace:12', uuid: SE_AT.uuid };
-    const back = inCmux(se, moved, () => ({}));
+    const moved = { ref: 'herdr:t12', uuid: SE_AT.uuid };
+    const back = inPlace(se, moved, () => ({}));
     const got = mark();
     expect((await guard(back, bashInput(SID))).allow).toBe(true);
     const sent = writes(got());
-    expect(sent.find(r => r.path === '/api/sessions')?.body?.bindings).toContainEqual({ type: 'cmux.workspace.ref', value: moved.ref });
+    expect(sent.find(r => r.path === '/api/sessions')?.body?.bindings).toContainEqual({ type: 'herdr.terminal.ref', value: moved.ref });
     const re = sent.find(r => r.body?.type === 'reentered');
     expect(re?.body).toMatchObject({ by: `claude.session:${SID}`, detail: { source: 'guard' } });
     expect(re?.path).toMatch(new RegExp(`-${SID}-reentered-1$`));
@@ -1021,7 +1024,8 @@ describe('落ちた session の突き合わせ（推しの幕引き）', () => {
     const { w, tpmIn } = await world2();
     const record = readSession(w.tpm, SID);
     if (record === undefined) throw new Error('控えが無い');
-    delete record.workspace;
+    // 登録の時に道具が答えず、ref を読めなかった控え（種類と uuid だけ）。
+    record.workspace = { kind: KIND, uuid: SE_AT.uuid };
     w.tpm.state.write(`sessions/${SID}.jsonc`, record);
     // 引く間（GetSession を castlist が受けた時）に、その session の SessionEnd が退場を送った（控えは居ないになり、番号が進む）。
     fake.intercept = (seen) => {
@@ -1049,7 +1053,8 @@ describe('落ちた session の突き合わせ（推しの幕引き）', () => {
     const { w, tpmIn } = await world2();
     const record = readSession(w.tpm, SID);
     if (record === undefined) throw new Error('控えが無い');
-    delete record.workspace;
+    // 登録の時に道具が答えず、ref を読めなかった控え（種類と uuid だけ）。
+    record.workspace = { kind: KIND, uuid: SE_AT.uuid };
     w.tpm.state.write(`sessions/${SID}.jsonc`, record);
     fake.intercept = seen => seen.path.startsWith('/api/sessions/') ? 'drop' : undefined;
     const lines = await roles(tpmIn({ [tpmAt.uuid]: tpmAt.ref }));
@@ -1068,7 +1073,7 @@ describe('落ちた session の突き合わせ（推しの幕引き）', () => {
     const { se, tpmIn } = await world2();
     await roles(tpmIn({ [tpmAt.uuid]: tpmAt.ref }));
     const got = mark();
-    await hello(inCmux(se, { ref: 'workspace:12', uuid: SE_AT.uuid }, () => ({ [SE_AT.uuid]: 'workspace:12' })));
+    await hello(inPlace(se, { ref: 'herdr:t12', uuid: SE_AT.uuid }, () => ({ [SE_AT.uuid]: 'herdr:t12' })));
     const types = writes(got()).map(r => r.body?.type).filter(t => t === 'reentered' || t === 'reported_in');
     expect(types).toEqual(['reentered', 'reported_in']);
     expect(writes(got()).find(r => r.body?.type === 'reentered')?.body?.detail).toEqual({ source: 'hello' });
@@ -1086,9 +1091,9 @@ describe('落ちた session の突き合わせ（推しの幕引き）', () => {
   test('推しで閉じて戻った session も、roster close の幕引きは castlist に残る（推しの id と別）', async () => {
     const { se, tpmIn } = await world2();
     await roles(tpmIn({ [tpmAt.uuid]: tpmAt.ref }));
-    await guard(inCmux(se, { ref: 'workspace:12', uuid: SE_AT.uuid }, () => ({})), bashInput(SID));
+    await guard(inPlace(se, { ref: 'herdr:t12', uuid: SE_AT.uuid }, () => ({})), bashInput(SID));
     const got = mark();
-    await close(tpmIn({ [tpmAt.uuid]: tpmAt.ref, [SE_AT.uuid]: 'workspace:12' }), 't-x7k2');
+    await close(tpmIn({ [tpmAt.uuid]: tpmAt.ref, [SE_AT.uuid]: 'herdr:t12' }), 't-x7k2');
     const closes = writes(got()).filter(r => r.body?.type === 'closed');
     expect(closes.map(r => r.body?.detail)).toEqual([{}]);
     expect(closes[0]?.path).toMatch(new RegExp(`-${SID}-closed$`));

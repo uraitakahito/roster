@@ -14,7 +14,7 @@ export const TRACKERS = ['jira', 'github', 'none'] as const;
 export type Tracker = typeof TRACKERS[number];
 
 /** メンバーどうしの連携の道具（新しい居場所を起こす口を、これで選ぶ）。file は試験用（ファイルに書くだけ）。 */
-export const TRANSPORTS = ['cmux', 'herdr', 'file'] as const;
+export const TRANSPORTS = ['herdr', 'file'] as const;
 /** 連携の道具の名前。 */
 export type Transport = typeof TRANSPORTS[number];
 
@@ -202,7 +202,7 @@ function rawConfig(configFile: string): Record<string, unknown> {
   return typeof raw === 'object' && raw !== null && !Array.isArray(raw) ? raw as Record<string, unknown> : {};
 }
 
-/** config.jsonc を読む。ファイルや欄が無ければ既定（課題管理なし・cmux・環境の宣言なし）。誤りなら TpmError。 */
+/** config.jsonc を読む。ファイルや欄が無ければ既定（課題管理なし・herdr・環境の宣言なし）。誤りなら TpmError。 */
 export function readRolesConfig(configFile: string): FileConfig {
   return fileConfig(rawConfig(configFile), configFile);
 }
@@ -210,7 +210,7 @@ export function readRolesConfig(configFile: string): FileConfig {
 function fileConfig(config: Record<string, unknown>, configFile: string): FileConfig {
   return {
     tracker: oneOf(config.tracker, TRACKERS, 'none', 'tracker', configFile),
-    transport: oneOf(config.transport, TRANSPORTS, 'cmux', 'transport', configFile),
+    transport: transportField(config.transport, configFile),
     infra: infraField(config.infra, configFile),
     mcp: mcpField(config.mcp, configFile),
     roles: rolesField(config, configFile),
@@ -220,6 +220,12 @@ function fileConfig(config: Record<string, unknown>, configFile: string): FileCo
     ...messagesField(config.messages, configFile),
     ...(config['on-doc-mismatch'] === undefined ? {} : { onDocMismatch: oneOf(config['on-doc-mismatch'], DOC_MISMATCH, 'report', 'on-doc-mismatch', configFile) }),
   };
+}
+
+/** transport の欄。無ければ herdr。前の版の cmux は、外した事を伝える誤りにする。 */
+function transportField(value: unknown, configFile: string): Transport {
+  if (value === 'cmux') throw new TpmError(`${configFile} の transport の cmux は外しました（メンバーは herdr で起こします）。この行を消すか、"herdr" にしてください`);
+  return oneOf(value, TRANSPORTS, 'herdr', 'transport', configFile);
 }
 
 /** messages の欄。書いてあれば nats だけを受ける。前の版の cmux は、外した事を伝える誤りにする。 */

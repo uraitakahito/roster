@@ -1,4 +1,4 @@
-// 外の命令（cmux・acli・gh）の打ち方。adapter はこの型を受け取り、試験では偽物に替える。
+// 外の命令（hc・acli・gh）の打ち方。adapter はこの型を受け取り、試験では偽物に替える。
 import { spawnSync } from 'node:child_process';
 
 /** 打った命令の終了コードと出力。 */
@@ -24,7 +24,7 @@ export interface ExecOptions {
 /** 外の命令を打つ関数の形。 */
 export type Exec = (cmd: string, args: string[], options?: ExecOptions) => ExecResult;
 
-/** 出力の上限（バイト）。Node の既定の 1 MiB より大きくしてある（前の版で、cmux の受信箱の 1,000 件（本文つきで 1 MiB を超える）が読めなかった。今は、cmux の受信箱を読まない）。 */
+/** 出力の上限（バイト）。Node の既定の 1 MiB より大きくしてある（大きい出力（gh の一覧・画面の字）を切らないため）。 */
 const MAX_OUTPUT = 64 * 1024 * 1024;
 
 /** 命令を打ち、終わるまで待つ。命令が無いなど、起こせなかったときは status 127。`timeout` を過ぎて切ったときは status 124 と `timedOut`。 */

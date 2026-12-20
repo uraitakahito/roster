@@ -14,16 +14,15 @@ import { openReviews } from '../reviews.ts';
 import { resolveSettings } from '../settings.ts';
 import { removePlace } from '../review-place.ts';
 import { reviewStop } from '../review-run.ts';
-import { allRoles, assertKey, isAlive, isRepoMember, isStaffKey, LOCAL_KEY, MAX_REPO_MEMBERS, ownPort, readRole, removeRole, repoMembers, requireTpmSide, staffKey, subjectOfStaffKey, type RoleRecord, type TpmRecord } from '../roster.ts';
+import { allRoles, assertKey, isAlive, isRepoMember, isStaffKey, LOCAL_KEY, MAX_REPO_MEMBERS, readRole, removeRole, repoMembers, requireTpmSide, staffKey, subjectOfStaffKey, type RoleRecord, type TpmRecord } from '../roster.ts';
 import { readSkillSets, skillSetDir, TpmError } from '../skill-sets.ts';
-import { forgetStatus, presentLines, putWait, shownWait } from '../status.ts';
+import { forgetStatus, presentLines, putWait, shownWait, sweepStatus } from '../status.ts';
 import { route } from '../tracker/routed.ts';
 import { NoPort } from '../transport/ports.ts';
-import { findHook, oldBannerConfigNotice, staleHook } from './banner.ts';
 import { castlistHello, closeLaunch, sweep } from './castlist.ts';
 import { mcpWarning, probeAll, memberServers } from '../mcp.ts';
 import { startIssue } from './issue.ts';
-import { issueCopy, launch, launchPort, roleDefaults } from './launch.ts';
+import { issueCopy, launch, roleDefaults } from './launch.ts';
 import { clearMember, tidyMail } from './mail.ts';
 import { pushLaunch, tidyUsage } from './usage.ts';
 import { assertRead, assertSettled, brief, issueCopyLine, recordLaunchAsk } from './messages.ts';
@@ -50,10 +49,10 @@ export async function tpmHello(ctx: Context, options: { model?: string, effort?:
   ctx.state.write('tpm.jsonc', { address, ...(seat === undefined ? {} : { seat }) } satisfies TpmRecord);
   const legacy = legacyEnvNotice(ctx.env).map(line => `${line}（Product Manager に伝える）`);
   // 渡せない物・期限切れを記録して出し、名簿に無い受け手の取り口を掃く。
-  const mail = await tidyMail(ctx, { sweep: true });
+  const mail = [...await tidyMail(ctx, { sweep: true }), ...sweepStatus(ctx)];
   // まだ送っていないセッションのトークンの数を、castlist へ取り込む（1 時間に 1 度。誤りでも止めない）。
   await tidyUsage(ctx);
-  return [...greeting, `TPM メンバーの宛先: ${address}`, ...painted, ...configLines(ctx), ...bannerHint(ctx), ...legacy, ...mail, ...await roles(ctx)];
+  return [...greeting, `TPM メンバーの宛先: ${address}`, ...painted, ...configLines(ctx), ...legacy, ...mail, ...await roles(ctx)];
 }
 
 /** 既定で埋めた値には「（既定）」を付ける（設定に書いた値と見分けるため）。 */
@@ -110,31 +109,9 @@ export function recordingTo(ctx: Context, issue: string): string {
   return sourceLabel(to.source) === OWN_LABEL ? to.tool : `${to.tool}（${sourceLabel(to.source)} の設定）`;
 }
 
-/**
- * 自分の居場所の口のバナーが cmux の通知の hook から出る形（今は cmux の口）なら、cmux.json に通知のバナーの hook が無い・命令が古い・設定の file が古い在り処にあれば、
- * 1 行ずつ出す（TPM メンバーが Product Manager に伝える）。
- */
-export function bannerHint(ctx: Context, cmuxFile?: string): string[] {
-  if (ownPort(ctx)?.display.banner !== 'cmux-hook') return [];
-  const old = oldBannerConfigNotice(ctx.env);
-  return [...hookHint(ctx, cmuxFile), ...(old === undefined ? [] : [`通知のバナー: ${old}（Product Manager に伝える）`])];
-}
-
-function hookHint(ctx: Context, cmuxFile?: string): string[] {
-  try {
-    const hook = findHook(cmuxFile);
-    if (hook === undefined) return ['通知のバナー: cmux.json に roster の hook がありません。roster banner setup の字を足すと、Product Manager に要るバナーだけになる（Product Manager に伝える）'];
-    const stale = staleHook(hook.command, ctx.root, ctx.env);
-    return stale === undefined ? [] : [`通知のバナー: cmux.json の hook の命令が${stale}。roster banner setup の字に替える（Product Manager に伝える）`];
-  }
-  catch (e) {
-    return [`通知のバナー: cmux.json を読めません（${(e as Error).message}）`];
-  }
-}
-
 /** 名簿を、実際に動いている居場所と突き合わせて出す。状態の字は、roster の state から読む（道具から読み返さない）。 */
 export async function roles(ctx: Context): Promise<string[]> {
-  // 落ちた session の推しの幕引き（castlist と cmux があれば）。
+  // 落ちた session の推しの幕引き（castlist があり、居場所の口が id を持てば）。
   const swept = await sweep(ctx);
   const records = allRoles(ctx);
   // 台帳に未決の件があれば、名簿の終わりに 1 行出す（見直しを忘れないため）。
@@ -218,8 +195,6 @@ export interface AssignOptions {
   members?: number
   /** 許したメンバーにだけ渡す MCP の server の名（設定の mcp 欄で optIn の物）。false は許しを外す（--no-mcp）。 */
   mcp?: string[] | false
-  /** 起こす口（--on。cmux・herdr）。無ければ、設定の transport の口。動いているメンバーに振る時は使わない。 */
-  on?: string
   /** 起こしたメンバーの roster hello を待つ秒。0 なら待たない。 */
   wait: number
 }
@@ -233,7 +208,7 @@ export interface AssignOptions {
  */
 export async function assign(ctx: Context, subjectKey: string, options: AssignOptions): Promise<string[]> {
   const lines = await assignMember(ctx, subjectKey, options);
-  // 落ちた session の推しの幕引き（castlist と cmux があれば）。
+  // 落ちた session の推しの幕引き（castlist があり、居場所の口が id を持てば）。
   return [...lines, ...await sweep(ctx)];
 }
 
@@ -255,8 +230,6 @@ async function assignMember(ctx: Context, subjectKey: string, options: AssignOpt
   requireTpmSide(ctx, 'roster assign');
   assertKey(subjectKey);
   if (!Number.isFinite(options.wait) || options.wait < 0) throw new TpmError('--wait は 0 以上の数にしてください（0 なら待たない）');
-  // 起こす口は、名簿に書く前に決める（名の誤りで、書きかけの行を残さない）。
-  const port = launchPort(ctx, options.on);
   // Auditor は TPM メンバーの回し方も見るので、TPM メンバーの手では起こさない・依頼書も送らない。
   if (options.role === 'auditor' || subjectKey === AUDIT_KEY) throw new TpmError('Auditor（Key audit）は、Product Manager が roster audit start で起こします。roster assign では起こせません・依頼書も送れません');
   if (isStaffKey(subjectKey)) throw new TpmError(`${subjectKey} は Staff Engineer メンバーの Key です。メンバーを起こす・依頼書を送るのは roster assign <課題の Key> --role staff-engineer`);
@@ -278,8 +251,6 @@ async function assignMember(ctx: Context, subjectKey: string, options: AssignOpt
   if (subject !== undefined) {
     if (options.brief !== undefined) throw new TpmError('Staff Engineer メンバーへの依頼書は、レビューの頼み（roster ask review）から命令が作ります。--brief は書かないでください');
     if (options.title !== undefined) throw new TpmError('Staff Engineer メンバーの題は、レビューの頼みから命令が作ります。--title は書かないでください');
-    // Staff Engineer メンバーは、課題のメンバーの隣（同じ道具）に起こす。黙って捨てずに断る（AI-95 の review-11）。
-    if (options.on !== undefined) throw new TpmError('Staff Engineer メンバーは、課題のメンバーと同じ道具で起こします。--on は書かないでください');
     // Code Mode の比べは、課題のメンバー（Software Engineer メンバーなど）だけ。Staff Engineer メンバーの起こし方（launchStaff）は名簿に残さないので、黙って外れないよう断る（AI-60 の review-6）。
     if (options.codeMode === true) throw new TpmError('Staff Engineer メンバーは Code Mode で起こせません（--code-mode は課題のメンバーにだけ付けます）。--code-mode を外して打ち直してください');
     if (asks.length === 0) throw new TpmError(`${subjectKey} に、まだ依頼書にしていないレビューの頼みがありません。頼むのは課題のメンバー（roster ask review）。今の頼みは roster review list --key ${subjectKey}`);
@@ -308,7 +279,6 @@ async function assignMember(ctx: Context, subjectKey: string, options: AssignOpt
         ? ['書く MCP: 許しを外した（名簿から消した。動いているメンバーは、起こし直すまで道具が残る）']
         : [`書く MCP: ${options.mcp.join('・')} を許した（名簿に残した。動いているメンバーには、起こし直すまで道具が出ない）`];
     // Code Mode は起こす時だけ決まる（環境変数で渡すため）。動いているメンバーには効かないことを出す（AI-60）。
-    if (options.on !== undefined) mcpNote.push(`--on ${options.on}: 動いているメンバーには効かない（居場所は ${existing.address} のまま）。道具を替えるなら、閉じてから --on で起こし直す`);
     if (options.codeMode === true && existing.codeMode !== true) mcpNote.push('Code Mode: 動いているメンバーには効かない（名簿も替えていない）。Code Mode にするなら、閉じてから --code-mode で起こし直す');
     if (options.mcp === false) delete existing.mcp;
     else if (options.mcp !== undefined) existing.mcp = [...new Set([...existing.mcp ?? [], ...options.mcp])];
@@ -375,7 +345,7 @@ async function assignMember(ctx: Context, subjectKey: string, options: AssignOpt
   const more = [...(issue === undefined ? [] : [`課題の記録: ${recordingTo(ctx, issue)}`]), ...(mcp === undefined || mcp.length === 0 ? [] : [`書く MCP: ${mcp.join('・')}（許した。このメンバーにだけ渡す）`]), ...codeModeOff, ...(prs === undefined ? [] : [`依頼書の ${prs}（roster hello で渡す）`]), ...skew];
   // 起こす時に渡した依頼書を、送った記録に残す（最初の【done】の返事の先になる）。
   const spawned = briefUrl === undefined ? undefined : (member: RoleRecord): void => void recordLaunchAsk(ctx, 'brief', member.key, TPM_TITLE, member, [briefUrl, issueCopyLine(member)].filter(v => v !== undefined).join(' '));
-  const launched = await launch(ctx, record, existing !== undefined, options.wait, more, sid ? claudeSessionRef(sid) : undefined, undefined, spawned, port);
+  const launched = await launch(ctx, record, existing !== undefined, options.wait, more, sid ? claudeSessionRef(sid) : undefined, undefined, spawned);
   // 名乗ったメンバーの課題を進行中にする（名乗らずに止まれば launch が投げるので、替えない。--wait 0 なら起こした後に替える）。
   return [...launched, ...startIssue(ctx, issue)];
 }

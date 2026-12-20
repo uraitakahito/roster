@@ -18,7 +18,6 @@ import { migrateLegacyJson, State, stateDir } from './state.ts';
 import { RecordedTracker } from './tracker/recorded.ts';
 import { RoutedTracker } from './tracker/routed.ts';
 import type { Tracker } from './tracker/types.ts';
-import { CmuxTransport } from './transport/cmux.ts';
 import { FileTransport } from './transport/file.ts';
 import { HerdrTransport } from './transport/herdr.ts';
 import { both, portsOf } from './transport/ports.ts';
@@ -72,7 +71,7 @@ export interface Context {
 }
 
 /** 設定の transport → 新しい居場所を起こす口の、宛先の頭。 */
-export const LAUNCH_HEAD: Record<Transport, string> = { cmux: 'workspace', herdr: 'herdr', file: 'file' };
+export const LAUNCH_HEAD: Record<Transport, string> = { herdr: 'herdr', file: 'file' };
 
 /** NATS の URL の既定（roster と同じ host の中）。 */
 export const DEFAULT_NATS_URL = 'nats://127.0.0.1:4222';
@@ -112,14 +111,12 @@ export function createContext(env: NodeJS.ProcessEnv = process.env, cwd: string 
   migrateLegacyJson(state.dir);
   // folders に書いた folder の控え: 前に読めた設定が消えたら止め、初めての読み飛ばしを guard.jsonl に残す（t-3sew）。
   settleConfigFolders(config, state, env);
-  // 居場所の口の表（宛先の頭 → 口）。cmux と herdr の口は、いつも持つ（設定が cmux のままでも、roster assign --on herdr で起こしたメンバーの宛先を引ける）。
-  // 試験の口（file）は、設定で選んだ時だけ持つ。新しい居場所は、設定の transport の口で起こす（roster assign --on で、起こすたびに替えられる）。
+  // 居場所の口の表（宛先の頭 → 口）。herdr の口は、いつも持つ。試験の口（file）は、設定で選んだ時だけ持つ。
+  // 新しい居場所は、設定の transport の口で起こす。前の版の口（cmux。宛先の頭は workspace）は外した: 名簿に残るその宛先は、口が無いので「居ない」と読む。
   const ports = portsOf({
-    workspace: both(new CmuxTransport(exec)),
     herdr: both(new HerdrTransport(exec, env)),
     ...(config.transport === 'file' ? { file: both(new FileTransport(state, envOf(env, 'ADDRESS') || 'file:tpm')) } : {}),
-    // herdr の terminal は、cmux の居場所で起こした core から cmux の変数を受け継ぎうる（逆は無い）。印が 2 つ立てば、herdr の中に居る。
-  }, LAUNCH_HEAD[config.transport], 'herdr');
+  }, LAUNCH_HEAD[config.transport]);
   // 課題管理への書き込みは tracker.jsonl に残す。
   const tracker = new RecordedTracker(new RoutedTracker(config.trackers, exec), state, actor(env));
   let room: Promise<Mailroom> | undefined;

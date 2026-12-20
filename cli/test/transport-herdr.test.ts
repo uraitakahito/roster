@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { hello } from '../src/commands/role-side.ts';
-import { besidePort, launchPort } from '../src/commands/launch.ts';
+import { besidePort } from '../src/commands/launch.ts';
 import { assign } from '../src/commands/tpm-side.ts';
 import type { Exec, ExecOptions, ExecResult } from '../src/exec.ts';
 import { FileTransport } from '../src/transport/file.ts';
@@ -43,14 +43,13 @@ describe('herdr の名と環境', () => {
     expect(herdrName(`${'a'.repeat(22)}-${'b'.repeat(20)}`)).toMatch(/^a{22}-[0-9a-f]{8}$/);
   });
 
-  test('hc に渡す環境は、打った居場所の印（cmux・roster・Claude Code の変数と cmux の道具の PATH）を抜く。core と設定の在り処は残す', () => {
+  test('hc に渡す環境は、打った居場所の印（roster・Claude Code・端末の変数）を抜く。core と設定の在り処は残す', () => {
     const env = {
       HOME: '/Users/me',
-      PATH: '/Users/me/.local/bin:/Users/me/.cmuxterm/cmux-cli-shims/X:/Applications/cmux.app/Contents/Resources/bin:/usr/bin',
+      PATH: '/Users/me/.local/bin:/usr/bin',
       HC_SESSION: 'main',
       XDG_RUNTIME_DIR: '/tmp/r',
       CLAUDE_CONFIG_DIR: '/Users/me/.config/claude',
-      CMUX_WORKSPACE_ID: 'w',
       ROSTER_KEY: 'tpm',
       CLAUDE_CODE_SESSION_ID: 's',
       CLAUDECODE: '1',
@@ -59,8 +58,8 @@ describe('herdr の名と環境', () => {
       // 残す物に挙げていない変数は、名を知らなくても渡さない（端末・版を決める道具の変数）。
       GHOSTTY_SURFACE_ID: 'g',
       TERM_PROGRAM: 'ghostty',
-      TERMINFO: '/Applications/cmux.app/Contents/Resources/terminfo',
-      NODENV_ORIG_PATH: '/Users/me/.cmuxterm/cmux-cli-shims/x:/usr/bin',
+      TERMINFO: '/Applications/Ghostty.app/Contents/Resources/terminfo',
+      NODENV_ORIG_PATH: '/usr/bin',
       NODENV_VERSION: '26.13.0',
       LC_ALL: 'ja_JP.UTF-8',
       SSH_AUTH_SOCK: '/tmp/ssh',
@@ -71,7 +70,7 @@ describe('herdr の名と環境', () => {
   });
 
   test('hc は、どの命令も印を抜いた環境で打つ（core が無ければこの回が起こし、その環境が terminal に渡るため）。herdr-app と open は今の環境のまま', () => {
-    const env = { HC_SESSION: 'main', SHELL: '/bin/zsh', CMUX_WORKSPACE_ID: 'w', PATH: '/Applications/cmux.app/Contents/Resources/bin:/usr/bin' };
+    const env = { HC_SESSION: 'main', SHELL: '/bin/zsh', ROSTER_KEY: 'tpm', PATH: '/usr/bin' };
     const { calls, options, transport } = fake([['hc get', failure(3, 'not_found')]], env);
     transport.launch({ title: 't', name: 'AI-95', cwd: '/repo', command: 'x' });
     transport.open('herdr:ai-95', 'http://127.0.0.1:8801/x');
@@ -263,14 +262,15 @@ describe('HerdrTransport: 見せる口', () => {
   });
 });
 
-describe('roster assign --on（起こすたびに道具を選ぶ）', () => {
+describe('roster assign（herdr で起こす）', () => {
   const SE = { role: 'software-engineer', title: '題', brief: BRIEF, wait: 0 } as const;
   const hcCalls = (w: ReturnType<typeof world>) => w.calls.filter(c => c.cmd === 'hc' || c.cmd === 'herdr-app').map(c => [c.cmd, ...c.args].join(' '));
 
-  test('--on herdr は、設定の道具が別でも herdr で起こし、宛先 herdr:<Key の名> を名簿に書き、役割の印を付ける', async () => {
+  test('起こす口が herdr なら、宛先 herdr:<Key の名> を名簿に書き、役割の印を付ける', async () => {
     const w = world();
     await hello(w.tpm);
-    const out = await assign(w.tpm, 'AI-95', { ...SE, on: 'herdr' });
+    const tpm = { ...w.tpm, ports: { ...w.tpm.ports, launch: w.tpm.ports.of('herdr:x') } };
+    const out = await assign(tpm, 'AI-95', SE);
     expect(out[0]).toBe('起こした: SWE AI-95: 題（herdr:ai-95・Opus 5.5 · medium）');
     expect(requireRole(w.tpm, 'AI-95').address).toBe('herdr:ai-95');
     const lines = hcCalls(w);
@@ -281,35 +281,21 @@ describe('roster assign --on（起こすたびに道具を選ぶ）', () => {
     expect(ownPort(w.role('AI-95', 'file:9'))?.runtime).toBeInstanceOf(HerdrTransport);
   });
 
-  test('--on を付けなければ設定の道具で起こす。知らない道具・口の表に無い道具は、名簿に書く前に止まる', async () => {
+  test('試験の口を設定で選べば、その口で起こす（hc を打たない）', async () => {
     const w = world();
     await hello(w.tpm);
     await assign(w.tpm, 't-x7k2', SE);
     expect(requireRole(w.tpm, 't-x7k2').address).toBe('file:1');
     expect(hcCalls(w)).toEqual([]);
-    await expect(assign(w.tpm, 't-a3b4', { ...SE, on: 'tmux' })).rejects.toThrow('--on は cmux・herdr・file のどれかにしてください: tmux');
-    expect(() => requireRole(w.tpm, 't-a3b4')).toThrow();
-  });
-
-  test('動いているメンバーに --on を付けて依頼書を送ると、効かないことを 1 行で知らせる', async () => {
-    const w = world();
-    await hello(w.tpm);
-    await assign(w.tpm, 't-x7k2', SE);
-    await hello(w.role('t-x7k2', 'file:1'));
-    const out = await assign(w.tpm, 't-x7k2', { ...SE, on: 'herdr', after: true });
-    expect(out.join('\n')).toContain('--on herdr: 動いているメンバーには効かない（居場所は file:1 のまま）');
-    expect(requireRole(w.tpm, 't-x7k2').address).toBe('file:1');
   });
 
   test('隣に起こすメンバー（レビュー・repo のメンバー）の口は、隣のメンバーの宛先の頭で選ぶ。頭の口が無ければ、設定の道具', () => {
     const w = world();
     expect(besidePort(w.tpm, 'herdr:ai-95')?.runtime).toBeInstanceOf(HerdrTransport);
     expect(besidePort(w.tpm, 'file:1')?.runtime).toBeInstanceOf(FileTransport);
-    expect(besidePort(w.tpm, 'pane:3')).toBeUndefined();
+    // 外した道具（cmux）の宛先が名簿に残っていても、止まらずに設定の道具で起こす。
+    expect(besidePort(w.tpm, 'workspace:3')).toBeUndefined();
     expect(besidePort(w.tpm, undefined)).toBeUndefined();
-    // 名指さなければ無し（起こす側が、設定の口を使う）。
-    expect(launchPort(w.tpm, undefined)).toBeUndefined();
-    expect(launchPort(w.tpm, 'herdr')?.runtime).toBeInstanceOf(HerdrTransport);
   });
 
   test('鍵の無い session（TPM メンバーの居場所の外で打った命令）の自分の口は、名乗った TPM メンバーの口でなく、設定の道具の口', async () => {

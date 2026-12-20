@@ -46,7 +46,7 @@ describe('guard が止めた命令（guard.jsonl）', () => {
   test('止めた命令だけを残す。長い命令は頭の 300 字', async () => {
     const w = await started();
     expect((await guard(w.se, bash('git status'))).allow).toBe(true);
-    expect((await guard(w.se, bash(`cmux agent message x ${'あ'.repeat(400)}`))).allow).toBe(false);
+    expect((await guard(w.se, bash(`hc send x ${'あ'.repeat(400)}`))).allow).toBe(false);
     const stops = w.tpm.state.lines<GuardStop>('guard.jsonl');
     expect(stops).toMatchObject([{ at: AT, by: 't-x7k2', reason: expect.stringMatching(/道具を直に打つと/) as string }]);
     expect(stops[0]?.command).toHaveLength(300);
