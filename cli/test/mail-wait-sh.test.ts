@@ -36,6 +36,10 @@ case "$*" in
     cat "$dir/arm.out" 2>/dev/null; exit "$(cat "$dir/arm.code")" ;;
   *--check*)
     cat > "$dir/stdin.check"
+    # check.after-nats があれば、偽の nats が起きて nats.calls に書くまで待つ（長くて 10 秒）。聞く process が起きる前に sh が先へ進んでも、試験が順を決める。
+    if [ -e "$dir/check.after-nats" ]; then
+      i=0; while [ ! -s "$dir/nats.calls" ] && [ "$i" -lt 200 ]; do sleep 0.05; i=$((i + 1)); done
+    fi
     echo check >> "$dir/order"
     n=$(cat "$dir/check.n" 2>/dev/null || echo 0); n=$((n + 1)); echo "$n" > "$dir/check.n"
     code=$(sed -n "\${n}p" "$dir/check.codes"); [ -n "$code" ] || code=$(tail -n 1 "$dir/check.codes")
@@ -189,6 +193,9 @@ describe('軽い待ち方（roster-mail-wait）', () => {
     const f = fake({ arm: 10, checks: [2] });
     // 偽の nats を、行を出さずに合図を待つ物に替える。
     writeFileSync(join(f.dir, 'nats'), '#!/bin/sh\necho "$$ $*" >> "$(dirname "$0")/nats.calls"\nwhile :; do sleep 0.05; done\n');
+    // 限り（0.05 秒 × 4）は、偽の nats が起きて書く前に切れうる（重い時。台帳 #1658）。そのまま見る段が渡して終わると、聞く process は
+    // 書く前に止められ、nats.calls が空になる。見る段を、偽の nats が書いた後に終わらせる（時の長さに頼らない）。
+    writeFileSync(join(f.dir, 'check.after-nats'), '');
     const { code } = await start(f, { ROSTER_MAIL_READY_POLLS: '4' }).done;
     expect(code).toBe(2);
     expect(f.natsCalls()).toHaveLength(1);
