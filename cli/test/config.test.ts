@@ -106,7 +106,7 @@ describe('readRolesConfig', () => {
 
   test.each([
     ['知らない課題管理', '{ "tracker": "linear" }', /tracker は jira・github・none/],
-    ['知らない連携', '{ "transport": "tmux" }', /transport は cmux・file/],
+    ['知らない連携', '{ "transport": "tmux" }', /transport は cmux・herdr・file/],
     ['配列の infra', '{ "infra": [] }', /infra は/],
     ['大文字の環境の名前', '{ "infra": { "AWS": { "guard": "pm", "match": ["aws "] } } }', /環境の名前は/],
     ['知らない手続き', '{ "infra": { "x": { "guard": "open", "match": ["x "] } } }', /infra\.x\.guard は free・tpm・pm/],

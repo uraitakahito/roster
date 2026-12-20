@@ -7,7 +7,7 @@ import { requireUp, claudeSessionRef } from '../castlist.ts';
 import { describeTrackers, OWN_LABEL, skippedWarnings, sourceLabel, type ConfigSource } from '../config.ts';
 import type { Context } from '../context.ts';
 import { legacyEnvNotice } from '../env.ts';
-import { AUDIT_KEY, modelStatus, ROLES, TPM_COLOR, TPM_TITLE, WAIT, type RoleName } from '../protocol.ts';
+import { AUDIT_KEY, modelStatus, ROLES, TPM_COLOR, TPM_MARK, TPM_TITLE, WAIT, type RoleName } from '../protocol.ts';
 import { lastAuditLine } from '../audits.ts';
 import { openLine } from '../incidents.ts';
 import { openReviews } from '../reviews.ts';
@@ -22,7 +22,7 @@ import { findHook, oldBannerConfigNotice, staleHook } from './banner.ts';
 import { castlistHello, closeLaunch, sweep } from './castlist.ts';
 import { mcpWarning, probeAll, memberServers } from '../mcp.ts';
 import { startIssue } from './issue.ts';
-import { issueCopy, launch, roleDefaults } from './launch.ts';
+import { issueCopy, launch, launchPort, roleDefaults } from './launch.ts';
 import { clearMember, tidyMail } from './mail.ts';
 import { pushLaunch, tidyUsage } from './usage.ts';
 import { assertRead, assertSettled, brief, issueCopyLine, recordLaunchAsk } from './messages.ts';
@@ -44,7 +44,7 @@ export async function tpmHello(ctx: Context, options: { model?: string, effort?:
   const address = runtime.self();
   const seat = runtime.seat(ctx.env);
   // 題・色も、名乗る時に自分で付ける。
-  const painted = presentLines(ctx, address, { title: TPM_TITLE, color: TPM_COLOR, model: modelStatus(settings.model, settings.effort) });
+  const painted = presentLines(ctx, address, { title: TPM_TITLE, color: TPM_COLOR, mark: TPM_MARK, model: modelStatus(settings.model, settings.effort) });
   putWait(ctx, address, WAIT.work('起動'));
   ctx.state.write('tpm.jsonc', { address, ...(seat === undefined ? {} : { seat }) } satisfies TpmRecord);
   const legacy = legacyEnvNotice(ctx.env).map(line => `${line}（Product Manager に伝える）`);
@@ -197,6 +197,8 @@ export interface AssignOptions {
   members?: number
   /** 許したメンバーにだけ渡す MCP の server の名（設定の mcp 欄で optIn の物）。false は許しを外す（--no-mcp）。 */
   mcp?: string[] | false
+  /** 起こす口（--on。cmux・herdr）。無ければ、設定の transport の口。動いているメンバーに振る時は使わない。 */
+  on?: string
   /** 起こしたメンバーの roster hello を待つ秒。0 なら待たない。 */
   wait: number
 }
@@ -232,6 +234,8 @@ async function assignMember(ctx: Context, subjectKey: string, options: AssignOpt
   requireTpmSide(ctx, 'roster assign');
   assertKey(subjectKey);
   if (!Number.isFinite(options.wait) || options.wait < 0) throw new TpmError('--wait は 0 以上の数にしてください（0 なら待たない）');
+  // 起こす口は、名簿に書く前に決める（名の誤りで、書きかけの行を残さない）。
+  const port = launchPort(ctx, options.on);
   // Auditor は TPM メンバーの回し方も見るので、TPM メンバーの手では起こさない・依頼書も送らない。
   if (options.role === 'auditor' || subjectKey === AUDIT_KEY) throw new TpmError('Auditor（Key audit）は、Product Manager が roster audit start で起こします。roster assign では起こせません・依頼書も送れません');
   if (isStaffKey(subjectKey)) throw new TpmError(`${subjectKey} は Staff Engineer メンバーの Key です。メンバーを起こす・依頼書を送るのは roster assign <課題の Key> --role staff-engineer`);
@@ -281,6 +285,7 @@ async function assignMember(ctx: Context, subjectKey: string, options: AssignOpt
         ? ['書く MCP: 許しを外した（名簿から消した。動いているメンバーは、起こし直すまで道具が残る）']
         : [`書く MCP: ${options.mcp.join('・')} を許した（名簿に残した。動いているメンバーには、起こし直すまで道具が出ない）`];
     // Code Mode は起こす時だけ決まる（環境変数で渡すため）。動いているメンバーには効かないことを出す（AI-60）。
+    if (options.on !== undefined) mcpNote.push(`--on ${options.on}: 動いているメンバーには効かない（居場所は ${existing.address} のまま）。道具を替えるなら、閉じてから --on で起こし直す`);
     if (options.codeMode === true && existing.codeMode !== true) mcpNote.push('Code Mode: 動いているメンバーには効かない（名簿も替えていない）。Code Mode にするなら、閉じてから --code-mode で起こし直す');
     if (options.mcp === false) delete existing.mcp;
     else if (options.mcp !== undefined) existing.mcp = [...new Set([...existing.mcp ?? [], ...options.mcp])];
@@ -347,7 +352,7 @@ async function assignMember(ctx: Context, subjectKey: string, options: AssignOpt
   const more = [...(issue === undefined ? [] : [`課題の記録: ${recordingTo(ctx, issue)}`]), ...(mcp === undefined || mcp.length === 0 ? [] : [`書く MCP: ${mcp.join('・')}（許した。このメンバーにだけ渡す）`]), ...codeModeOff, ...(prs === undefined ? [] : [`依頼書の ${prs}（roster hello で渡す）`]), ...skew];
   // 起こす時に渡した依頼書を、送った記録に残す（最初の【done】の返事の先になる）。
   const spawned = briefUrl === undefined ? undefined : (member: RoleRecord): void => void recordLaunchAsk(ctx, 'brief', member.key, TPM_TITLE, member, [briefUrl, issueCopyLine(member)].filter(v => v !== undefined).join(' '));
-  const launched = await launch(ctx, record, existing !== undefined, options.wait, more, sid ? claudeSessionRef(sid) : undefined, undefined, spawned);
+  const launched = await launch(ctx, record, existing !== undefined, options.wait, more, sid ? claudeSessionRef(sid) : undefined, undefined, spawned, port);
   // 名乗ったメンバーの課題を進行中にする（名乗らずに止まれば launch が投げるので、替えない。--wait 0 なら起こした後に替える）。
   return [...launched, ...startIssue(ctx, issue)];
 }

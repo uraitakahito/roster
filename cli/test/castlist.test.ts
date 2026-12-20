@@ -860,6 +860,29 @@ describe('落ちた session の突き合わせ（推しの幕引き）', () => {
     expect(inferredCloses(after()).map(r => r.body)).toEqual([expect.objectContaining({ detail: { inferred: true, reason: 'workspace_gone' } })]);
   });
 
+  test('herdr の居場所は、core（HC_SESSION）と番号の組で突き合わせる。ほかの core の terminal は、一覧に無くても消えたと推さない', async () => {
+    const { w, tpm } = await launched();
+    const record = readSession(w.tpm, SID) ?? (await sessionStart(member(w, 't-x7k2', SID), startInput('startup', SID)), readSession(w.tpm, SID)!);
+    const me = { kind: 'herdr.terminal', ref: 'herdr:desk', uuid: 'main/t1' };
+    // 突き合わせは周りごとに 1 度なので、命令ごとに新しい周りを作る。
+    const inHerdr = (): Context => withPort(tpm, {
+      workspacesById: () => new Map([[me.uuid, { address: me.ref, title: 'tpm' }]]),
+      identity: () => me,
+      sees: uuid => uuid.startsWith('main/'),
+    });
+    // ほかの core（試しの session）で動くメンバー: この core の一覧には載らないが、幕引きを送らない。
+    w.tpm.state.write(`sessions/${SID}.jsonc`, { ...record, workspace: { kind: 'herdr.terminal', ref: 'herdr:t-x7k2', uuid: 'try/t5' } });
+    const got = mark();
+    await roles(inHerdr());
+    expect(inferredCloses(got())).toEqual([]);
+    expect(readSession(w.tpm, SID)).toMatchObject({ present: true });
+    // 同じ core の terminal が一覧から消えていれば、落ちたと推す。
+    w.tpm.state.write(`sessions/${SID}.jsonc`, { ...record, workspace: { kind: 'herdr.terminal', ref: 'herdr:t-x7k2', uuid: 'main/t5' } });
+    const after = mark();
+    await roles(inHerdr());
+    expect(inferredCloses(after()).map(r => r.body)).toEqual([expect.objectContaining({ detail: { inferred: true, reason: 'workspace_gone' } })]);
+  });
+
   test('自分の居場所の口は、控えた宛先の頭で選ぶ（設定の連携の名では決めない）。宛先が無ければ起こす口、頭の口が無ければ無し', async () => {
     // 名乗る前の TPM メンバー: 宛先がまだ無いので、新しい居場所を起こす口。
     const fresh = world();

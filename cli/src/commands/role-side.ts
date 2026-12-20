@@ -1,7 +1,7 @@
 // メンバー（TPM メンバーに起こされた Claude Code）が打つ命令。hello と inbox は TPM メンバーも打つ。
 import type { Context } from '../context.ts';
 import { modelStatus, ROLES, WAIT } from '../protocol.ts';
-import { isRepoMember, readRole, requireSelf, requireTpm, subjectOf, writeRole } from '../roster.ts';
+import { isRepoMember, ownPort, readRole, requireSelf, requireTpm, subjectOf, writeRole } from '../roster.ts';
 import { auditorHello } from './audit.ts';
 import { castlistHello, sweep } from './castlist.ts';
 import { mcpWarning, probeAll, memberServers } from '../mcp.ts';
@@ -35,17 +35,17 @@ export async function hello(ctx: Context, options: { model?: string, effort?: st
   // folders に書いたのに設定が無いので読み飛ばした folder も、頭に出す（t-3sew）。
   const greeting = [...await castlistHello(ctx), ...mcpWarning(ctx.config.mcp, await probeAll(given.servers, ctx.env)), ...skippedWarnings(ctx.config)];
   if (tpm === undefined) return [...greeting, ...auditorHello(ctx, record)];
-  // 名乗りだけは、宛先を道具に聞いて名簿を直す（道具を起こし直して居場所を復元すると、宛先が替わる）。
+  // 名乗りだけは、宛先を道具に聞いて名簿を直す（道具を起こし直して居場所を復元すると、宛先が替わる）。聞くのは、起こした時の宛先の口（設定の口と違うことがある。roster assign --on）。
   // 道具が答えなければ、起こした時に名簿に書いた宛先のまま進む。
   try {
-    record.address = ctx.ports.launch.runtime.self();
+    record.address = (ownPort(ctx) ?? ctx.ports.launch).runtime.self();
   }
   catch (e) {
     if (record.address === undefined) throw e;
   }
   record.helloAt = ctx.now().toISOString();
   // 起こす時の塗り（launch）が落ちたメンバー・前から居るメンバーも、名乗れば役割の色になる。
-  const painted = presentLines(ctx, record.address, { color: ROLES[record.role].color, model: modelStatus(record.model, record.effort) });
+  const painted = presentLines(ctx, record.address, { color: ROLES[record.role].color, mark: ROLES[record.role].mark, model: modelStatus(record.model, record.effort) });
   // 直した宛先を名簿に書いてから、待ちを見せる（showWait は、名簿の宛先の状態に書く）。
   writeRole(ctx, record);
   // 状態の移りの記録（waits.jsonl）にも残す（roster time が、名乗りから数え始められるように）。

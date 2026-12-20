@@ -20,7 +20,7 @@ TPM メンバーが書く依頼書には、その課題だけのことを書く�
 |---|---|---|
 | 役割 | 誰が何を受け持つか | `skill-sets/` の `SKILL.md` |
 | 決まり | 見出し・順番・記録・名簿 | `protocol.md` の文と、`cli/src/protocol.ts`・`cli/src/roster.ts`・`cli/src/commands/` |
-| 連携の道具 | メンバーを起こす・居場所の題と状態を出す（メッセージは運ばない） | `cli/src/transport/`（`cmux`・試験用の `file`） |
+| 連携の道具 | メンバーを起こす・居場所の題と状態を出す（メッセージは運ばない） | `cli/src/transport/`（`cmux`・`herdr`・試験用の `file`） |
 | メッセージキュー | メンバーどうしのメッセージを預かり、受け手ごとに配る | `cli/src/mailroom/`（`nats`・試験用の `memory`） |
 | 課題管理の道具 | 課題を読む・課題に記録を書く・課題を進行中にする・課題を閉じる | `cli/src/tracker/`（`jira`・`github`・`none`） |
 | guard | メンバーの命令を実行の前に字で見て、決まりに反する物（手続きを踏まない共有の環境への手・道具の直打ち・素の `git push`・merge の直打ち・Chrome の直起こしなど）を止める（下の「[guard](#guard)」） | `cli/src/guard.ts`・`cli/src/guard-chrome.ts`・`cli/src/commands/infra.ts` の `guard` ほか（Claude Code の hook から呼ばれる） |
@@ -253,23 +253,35 @@ Auditor が、件の記録に残っている物（Key・役割・時刻）で ca
 
 ### 居場所の色
 
-どの居場所も、役割ごとの色を 1 つ持つ（cmux ではサイドバーの左の端の帯）。帯の色で、題を読まずに役割が分かる。色は役割の表（`cli/src/protocol.ts` の `ROLES` の `color`。TPM メンバーは `TPM_COLOR`）にある。
+どの居場所も、役割ごとの色と印（絵文字）を 1 つずつ持つ。cmux ではサイドバーの左の端の帯に色が出て、帯の色で、題を読まずに役割が分かる。色を出せない herdr では、題の頭に印を付ける（`🛠 SWE AI-95: …`）。色と印は役割の表（`cli/src/protocol.ts` の `ROLES` の `color`・`mark`。TPM メンバーは `TPM_COLOR`・`TPM_MARK`）にある。
 
-| 役割 | 色（cmux の色の名） |
-|---|---|
-| TPM メンバー | Amber（#7D6608） |
-| Software Engineer メンバー | Green（#196F3D） |
-| Tech Lead メンバー | Red（#C0392B） |
-| DevOps Engineer メンバー | Orange（#A04000） |
-| Sustaining Engineer メンバー | Magenta（#AD1457） |
-| Staff Engineer メンバー | Purple（#6A1B9A） |
-| Auditor | Olive（#4A5C18） |
+| 役割 | 色（cmux の色の名） | 印（herdr） |
+|---|---|---|
+| TPM メンバー | Amber（#7D6608） | 📋 |
+| Software Engineer メンバー | Green（#196F3D） | 🛠 |
+| Tech Lead メンバー | Red（#C0392B） | 🧭 |
+| DevOps Engineer メンバー | Orange（#A04000） | 🔧 |
+| Sustaining Engineer メンバー | Magenta（#AD1457） | 🔄 |
+| Staff Engineer メンバー | Purple（#6A1B9A） | 🔍 |
+| Auditor | Olive（#4A5C18） | 🧾 |
 
 - 色は、選んだ居場所の地の青と紛れない物から選ぶ（Blue・Navy・Indigo・Aqua・Teal・Charcoal は使わない）。どれも暗い画面の地より明るく、互いの色相も離す。課題ごとに色を替えない（同じ課題のメンバーは、題の Key で分かる）。
 - 色相のいちばん近い組は Red と Orange（18°）、Orange と Amber（24°）、Amber と Olive（28°）。Red は Orange より明るく、Orange・Amber・Olive はどれもメンバー 1 人だけの役割（DevOps・TPM メンバー・Audit）で、題も短く違うので、そのままにしている。
 - どのメンバーも、`roster hello` で名乗る時に自分の居場所に付ける（TPM メンバーの居場所は利用者が作り、Auditor は Product Manager が手で起こすこともあるため）。起こされるメンバー（`roster assign`・`roster ask review`・`roster audit start`）は、名乗る前から帯が出るように、宛先を名簿に書いた後に起こす命令も連携の見せる口（`present`）で付ける。TPM メンバーの居場所に利用者が手で付けた色は、名乗るたびに Amber に戻る。
 - 色は飾りなので、付けられなくても止めずに 1 行で知らせる。名乗る時は、題・色・状態 `model` を 1 度に見せ、どれかが見せられなければ「居場所に見せられなかった（…。命令は続けた）」と 1 行出して名乗りを続ける（連携の道具が答えない時に、欄の数だけ待たない）。
 - 色は起こす時・名乗る時に付くので、前から居るメンバーには、次に `roster hello` を打つ（起こし直す）まで付かない。
+
+### herdr の居場所
+
+連携の道具が herdr の時（設定の `transport` が `herdr`、か `roster assign --on herdr`）、居場所は herdr-core の terminal 1 つ（`cli/src/transport/herdr.ts`）。
+
+- **宛先**は `herdr:<名>`。名は名簿の Key から作る（小文字にし、a-z・0-9・`-`・`_` のほかの字を `-` に替えた 32 字まで。`AI-95.staff` は `ai-95-staff`）。core の番号（`t4`）は宛先にしない。
+- **起こす**: `hc run --bg --no-parent --name <名>` で、login shell 越しにメンバーの起こしの命令を打つ。同じ名の終わった terminal が残っていれば先に片付け、動いている terminal が在れば起こさずに止まる。label `herdr.space`・`herdr.tab`（Herdr.app の窓が、space と tab に並べるのに読む）と、題の `roster.title` を付ける。
+- **どの core か**は、命令を打った環境（`HC_SESSION` など）で決まる（`hc` が読む。roster は渡さない）。terminal の中の環境は、core を起こした時の環境。
+- **見せる**: 題と印は label（`roster.title`・`roster.mark`）に持ち、Herdr.app の窓が起きていれば、space の名を `<印> <題>`、tab の名を待ちの字にする（`herdr-app do space.rename`・`tab.rename`）。窓が起きていなければ、何も出さずに続ける（誤りにしない）。色・説明・進みは出さない。
+- **知らせ**: roster からは出さない（Herdr.app が、待ちの変わりを自分で知らせる）。
+- **ページを開く**（`roster show`）: OS の既定の browser で開く（`open <URL>`）。
+- **セッションの台帳**: session を登録する時の居場所の id は、種類 `herdr.terminal`、値 `<HC_SESSION>/<HC_TERMINAL_ID>`。落ちた session の突き合わせは、自分の core（`HC_SESSION` が同じ）の id だけを見て、ほかの core・ほかの道具の session は飛ばす。
 
 ## 見出しの流れ
 

@@ -408,7 +408,8 @@ export async function sweep(ctx: Context): Promise<string[]> {
   const failed: string[] = [];
   for (const r of records.filter(r => r.present)) {
     const p = places.get(r.session);
-    if (p === undefined) continue;
+    // 一覧の見る範囲の外の居場所（herdr の、ほかの core の terminal）は、消えたと決めない。
+    if (p === undefined || runtime.sees?.(p.uuid) === false) continue;
     const now = workspaces.get(p.uuid)?.address;
     const reason = now === undefined
       ? 'workspace_gone'

@@ -102,11 +102,11 @@ describe('居場所の色', () => {
     const w = world();
     const painted: [string, View][] = [];
     await hello(painting(w.tpm, (address, view) => painted.push([address, view])));
-    expect(painted[0]).toEqual(['file:tpm', { title: 'Technical Program Manager', color: 'Amber', model: 'Opus 5.5 · medium' }]);
+    expect(painted[0]).toEqual(['file:tpm', { title: 'Technical Program Manager', color: 'Amber', mark: '📋', model: 'Opus 5.5 · medium' }]);
     const out = await hello(painting(w.tpm, () => {
       throw new Error('unknown color');
     }));
-    expect(out).toContain('居場所に見せられなかった（題・色・状態 model。命令は続けた）: unknown color');
+    expect(out).toContain('居場所に見せられなかった（題・色・印・状態 model。命令は続けた）: unknown color');
     // 名乗った宛先と居場所の印を覚える（後の命令は、道具に聞かずに照らす）。
     expect(w.tpm.state.read('tpm.jsonc')).toEqual({ address: 'file:tpm', seat: 'file:tpm' });
   });

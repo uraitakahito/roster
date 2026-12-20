@@ -20,8 +20,10 @@ import { RoutedTracker } from './tracker/routed.ts';
 import type { Tracker } from './tracker/types.ts';
 import { CmuxTransport } from './transport/cmux.ts';
 import { FileTransport } from './transport/file.ts';
+import { HerdrTransport } from './transport/herdr.ts';
 import { both, portsOf } from './transport/ports.ts';
 import type { Ports } from './transport/types.ts';
+import type { Transport } from './config.ts';
 import { assertNoLegacyWorkspace, envOf } from './env.ts';
 
 /** 生成した client を作る関数（server ごと。試験は偽の HTTP の handler を持つ client を作る物に替える）。 */
@@ -69,6 +71,9 @@ export interface Context {
   print: (lines: string[]) => void
 }
 
+/** 設定の transport → 新しい居場所を起こす口の、宛先の頭。 */
+export const LAUNCH_HEAD: Record<Transport, string> = { cmux: 'workspace', herdr: 'herdr', file: 'file' };
+
 /** NATS の URL の既定（roster と同じ host の中）。 */
 export const DEFAULT_NATS_URL = 'nats://127.0.0.1:4222';
 
@@ -107,11 +112,13 @@ export function createContext(env: NodeJS.ProcessEnv = process.env, cwd: string 
   migrateLegacyJson(state.dir);
   // folders に書いた folder の控え: 前に読めた設定が消えたら止め、初めての読み飛ばしを guard.jsonl に残す（t-3sew）。
   settleConfigFolders(config, state, env);
-  // 居場所の口の表（宛先の頭 → 口）。試験の口（file）は、設定で選んだ時だけ持つ。新しい居場所は、設定の transport の口で起こす。
+  // 居場所の口の表（宛先の頭 → 口）。cmux と herdr の口は、いつも持つ（設定が cmux のままでも、roster assign --on herdr で起こしたメンバーの宛先を引ける）。
+  // 試験の口（file）は、設定で選んだ時だけ持つ。新しい居場所は、設定の transport の口で起こす（roster assign --on で、起こすたびに替えられる）。
   const ports = portsOf({
     workspace: both(new CmuxTransport(exec)),
+    herdr: both(new HerdrTransport(exec, env)),
     ...(config.transport === 'file' ? { file: both(new FileTransport(state, envOf(env, 'ADDRESS') || 'file:tpm')) } : {}),
-  }, config.transport === 'file' ? 'file' : 'workspace');
+  }, LAUNCH_HEAD[config.transport]);
   // 課題管理への書き込みは tracker.jsonl に残す。
   const tracker = new RecordedTracker(new RoutedTracker(config.trackers, exec), state, actor(env));
   let room: Promise<Mailroom> | undefined;

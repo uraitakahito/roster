@@ -1,7 +1,7 @@
 // 居場所の口。メンバーが動く居場所を、道具（cmux など）に頼む時の形。
 // 口は 2 つに分ける: 動かす口（Runtime。起こす・生き死に・画面を読む・閉じる）と、見せる口（Display。題・説明・色・状態）。
 // 動かす口が落ちたら命令は止まる。見せる口は飾りなので、落ちても命令を止めない（呼ぶ側は status.ts の present を通す）。
-// 宛先は「<口の名>:<道具の中の名>」（cmux は workspace:12、試験の口は file:3）。どの口に頼むかは、宛先の頭で選ぶ（Ports）。
+// 宛先は「<口の名>:<道具の中の名>」（cmux は workspace:12、herdr は herdr:ai-95、試験の口は file:3）。どの口に頼むかは、宛先の頭で選ぶ（Ports）。
 
 /** 居場所。address は宛先（口が決める字。workspace:12 など）。 */
 export interface Workspace {
@@ -12,6 +12,8 @@ export interface Workspace {
 /** 起こす居場所。 */
 export interface LaunchSpec {
   title: string
+  /** 居場所の名の元（名簿の Key）。居場所を名で指す口（herdr）が、宛先を作るのに使う。 */
+  name?: string
   cwd: string
   /** 居場所で動かす命令。 */
   command: string
@@ -27,6 +29,8 @@ export interface Runtime {
   list(): Workspace[]
   /** 居場所の UUID（cmux の通知の workspaceId）→ 宛先と題。持たない口もある。 */
   workspacesById?(): Map<string, Workspace>
+  /** その UUID の居場所が、workspacesById の見る範囲に入るか。持たない口は、みな入る（herdr は、今の core の分だけを見る）。 */
+  sees?(uuid: string): boolean
   /** その宛先の居場所が今あるか。道具が答えない時は、無いと決めずに誤りで止まる（在る居場所を、無いとして名簿から消さないため）。 */
   alive(address: string): boolean
   /** 居場所の画面の字。 */
@@ -66,6 +70,8 @@ export interface View {
   description?: string | null
   /** 左の端の帯の色。役割の色の名（cmux の色の名。`Amber` など）で渡る。口ごとに、出せる形へ写す。 */
   color?: string
+  /** 役割の印（絵文字。`🛠` など）。色を出せない口（herdr）が、題の頭に付ける。 */
+  mark?: string
   /** 状態の字（model と effort）。 */
   model?: string
   /** 状態の字（誰が何を待っているか）。 */
@@ -92,6 +98,6 @@ export interface Port {
 export interface Ports {
   /** 新しい居場所を起こす口（設定の transport で決まる）。 */
   launch: Port
-  /** 宛先の頭（workspace:・file:）で口を選ぶ。その頭の口が無ければ誤りで止まる。 */
+  /** 宛先の頭（workspace:・herdr:・file:）で口を選ぶ。その頭の口が無ければ誤りで止まる。 */
   of(address: string): Port
 }
