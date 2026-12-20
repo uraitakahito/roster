@@ -10,6 +10,7 @@ import { modelStatus, ROLES, type RoleName, type RoleSettings } from '../protoco
 import { readRole, writeRole, type RoleRecord } from '../roster.ts';
 import { shellQuote } from '../shell.ts';
 import { TpmError } from '../skill-sets.ts';
+import { forgetStatus } from '../status.ts';
 import { copyIssue, issueTracker } from './issue.ts';
 
 /** 名乗ったかを見る間（ミリ秒）。 */
@@ -49,6 +50,8 @@ export async function launch(ctx: Context, record: RoleRecord, again: boolean, w
   writeRole(ctx, record);
   const command = [join(ctx.root, 'cli', 'bin', 'roster'), 'run-role', record.key, '--project', ctx.project, '--state', realpathSync(ctx.state.dir)].map(shellQuote).join(' ');
   record.address = ctx.workspaces.spawn({ title: record.title, cwd: record.cwd, command, ...(description === undefined ? {} : { description }) });
+  // 新しい居場所は、まだ何も見せていない（宛先が前の居場所と同じ字でも、前の字を名簿に出さない）。
+  forgetStatus(ctx, record.address);
   writeRole(ctx, record);
   // 記録を書けなくても、メンバーは起こしてある（止めない）。書けなかった事は、結果に 1 行出す（黙って捨てない）。
   const unrecorded: string[] = [];
@@ -98,6 +101,7 @@ function notStarted(ctx: Context, record: RoleRecord, waited: number): string {
   const head = `${record.title}（${address}）が ${waited} 秒たっても名乗りません。`;
   const closeWorkspace = (): void => {
     ctx.workspaces.close(address);
+    forgetStatus(ctx, address);
     delete record.address;
     writeRole(ctx, record);
   };

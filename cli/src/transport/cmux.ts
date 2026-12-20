@@ -92,18 +92,9 @@ export class CmuxTransport implements Transport {
     return new Map((list.workspaces ?? []).map(w => [w.id, { address: w.ref, title: w.title }]));
   }
 
-  status(address: string): Record<string, string> | undefined {
-    const r = this.exec('cmux', ['sidebar-state', '--workspace', address]);
-    if (r.status !== 0) return undefined;
-    const status: Record<string, string> = {};
-    for (const line of r.stdout.split('\n')) {
-      // 状態の行は「  wait=作業中: 読む icon=hourglass priority=80」の形（頭に空白 2 つ）。
-      const m = /^ {2}([a-z_]+)=(.*)$/.exec(line);
-      if (m?.[1] === undefined || m[2] === undefined) continue;
-      const icon = m[2].lastIndexOf(' icon=');
-      status[m[1]] = icon === -1 ? m[2] : m[2].slice(0, icon);
-    }
-    return status;
+  /** 宛先を名指して聞く（`workspace list` は窓 1 つぶんなので、別の窓の居場所は一覧では見えない）。出た字は読まない。 */
+  alive(address: string): boolean {
+    return this.exec('cmux', ['sidebar-state', '--workspace', address]).status === 0;
   }
 
   setTitle(title: string): void {

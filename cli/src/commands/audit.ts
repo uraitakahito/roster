@@ -12,6 +12,7 @@ import { AUDIT_KEY, modelStatus, ROLES, WAIT } from '../protocol.ts';
 import { readRole, writeRole, type RoleRecord, type TpmRecord } from '../roster.ts';
 import { resolveSettings } from '../settings.ts';
 import { skillSetDir, TpmError } from '../skill-sets.ts';
+import { putWait } from '../status.ts';
 import { numberOf } from './incident.ts';
 import { roleOf } from './infra.ts';
 import { launch, paint } from './launch.ts';
@@ -93,7 +94,7 @@ export function auditorHello(ctx: Context, record: RoleRecord): string[] {
   ctx.workspaces.setTitle(record.title);
   const painted = paint(ctx, record.address, ROLES[record.role].color);
   ctx.workspaces.setStatus('model', modelStatus(record.model, record.effort));
-  ctx.workspaces.setStatus('wait', WAIT.pm('/audit'));
+  putWait(ctx, record.address, WAIT.pm('/audit'));
   writeRole(ctx, record);
   return [
     `役割: ${ROLES[record.role].label}`,

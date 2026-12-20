@@ -55,6 +55,7 @@ TPM メンバーが書く依頼書には、その課題だけのことを書く�
 | `incidents/<番号>.jsonc` | 前の版の台帳（移した後は読まない。`roster incident migrate --check`・`--undo` だけが読み書きする。`--retire` が `incidents.retired/` に名を替えて退ける）。台帳は今、状態の folder の外の `ledger/` に、roster を動かす環境に 1 つ（下の「[台帳](#台帳)」。AI-61） |
 | `incidents.retired/<番号>.jsonc` | 退けた前の版の台帳（`roster incident migrate --retire` が `incidents/` の名を替えた物。消していない。`--check` が読み、`--undo` が名を戻す。t-jdcu） |
 | `waits/<宛先>.jsonc` | 居場所が最後に打った `roster wait` の種類と時刻。バナーの hook が「この回に `roster wait pm` を打ったか」を見る |
+| `status/<宛先>.jsonc` | 居場所に今見せている状態 `wait` の字と、見せた時刻（`cli/src/status.ts`）。どの命令が出した字でも、最後の 1 つを持つ（`waits/<宛先>.jsonc` は `roster wait` の命令だけ）。名簿（`roster roles`）が読む。居場所を作った時と閉じた時に消す |
 | `sessions/<session の id>.jsonc`・`launches/<起こしの id>.jsonc` | castlist に登録した session の本当の id と名・稼働中か・送った出来事の番号・最後に送った見た model と effort・写し（Claude Code の session の記録）の path（[セッションの台帳](#セッションの台帳castlist)）と、起こし 1 回の session の並び。castlist を設定した project にだけある |
 | `usage/<session の id>.jsonc`・`usage/<session の id>.lock`・`usage/checked.jsonc`・`usage-refused.jsonl` | トークンの使用量の取り込み（[下](#トークンの使用量)）の控え: 写しの file ごとの読んだ所・数えた応答の id・送った行の数・送る前に書く「送る行」・中の失敗で送れなかった行（`retry`）と、セッションごとの鍵、片付けが判じた時刻・次に聞いてよい時刻・次に回るセッション、castlist が断った行の記録。リクエストの間隔と cache（[下](#リクエストの間隔と-cacherequest-interval)）の控え（`gapLast`・`gapFrom`・`gapPending`）も同じ file に持つ。数だけを持ち、会話の字は持たない |
 | `cache-gaps/backfill.jsonc`・`cache-gap-refused.jsonl` | リクエストの間隔と cache の送り足し（[下](#リクエストの間隔と-cacherequest-interval)）が送った行の送り手の時刻と行（id ごと）と、castlist が断ったリクエストの間隔と cache の行の記録（生きた送りと送り足し）。名は castlist 4.0.0 の改名の前の名のまま |
@@ -63,7 +64,7 @@ TPM メンバーが書く依頼書には、その課題だけのことを書く�
 
 1 件 1 ファイルの物は、`config.jsonc` と同じく JSONC（コメントと末尾のカンマを許す JSON）として読む。`roster` は読んだ値を書き直すので、手で足したコメントは書き直しで消える。足していく記録は 1 行 1 件の JSON（JSON Lines）のまま。記録（`*.jsonl`）は、後から「何が・いつ・誰の手で起きたか」を言うための証拠で、`roster` は消さない（`banner.jsonl` だけは 7 日）。メッセージや命令の字が入るので、roster を動かす環境の外（課題のコメント・PR の本文）には写さない。古い名の `*.json` が残っていれば、`roster` が最初に動いたときに `*.jsonc` に名前を替えて移す。
 
-名簿は「Key → 宛先」を覚えるだけで、動いているかは毎回、連携の道具に聞く。`roster roles` は、名簿にあって居場所が無いメンバーを「消えた」と出す。
+名簿は「Key → 宛先」を覚えるだけで、動いているかは毎回、連携の道具に聞く。`roster roles` は、名簿にあって居場所が無いメンバーを「消えた」と出す。状態 `wait` の字は、連携の道具から読み返さず、`status/<宛先>.jsonc` から読む（道具には見せるだけ。この file が無い居場所は、`waits.jsonl` の、その宛先とメンバーの最後の字で答える。file を書く前の版で状態を出したメンバーのため）。
 
 ## ページの置き場
 

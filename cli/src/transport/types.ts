@@ -37,15 +37,15 @@ export interface WorkspacePort {
   workspaces(): Workspace[]
   /** 居場所の uuid → 宛先（ref）と題。持たない道具（file）は無い。落ちた session の突き合わせが使う。 */
   workspacesById?(): Map<string, Workspace>
-  /** 居場所が出している状態（鍵 → 字）。居場所が無ければ undefined。 */
-  status(address: string): Record<string, string> | undefined
+  /** この宛先の居場所が今あるか。一覧に載らない居場所（別の窓・roster が起こしていない居場所）も、宛先で確かめられる。 */
+  alive(address: string): boolean
   /** 自分の居場所の題を替える。 */
   setTitle(title: string): void
   /** ほかの居場所の題と説明を替える（TPM メンバーが、起こしたメンバーに新しい依頼書を渡すとき）。 */
   relabel(address: string, label: WorkspaceLabel): void
   /** 居場所に色を付ける（cmux の色の名か #hex。サイドバーの帯）。 */
   setColor(address: string, color: string): void
-  /** 自分の状態を出す。 */
+  /** 自分の状態を見せる。見せるだけで、読み返す口は無い（今の字は roster の state が持つ。status.ts）。 */
   setStatus(key: StatusKey, text: string): void
   /** 居場所の画面の字（名乗らない訳を読む）。 */
   screen(address: string): string
