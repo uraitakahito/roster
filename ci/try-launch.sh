@@ -54,16 +54,24 @@ roster() { (cd "${PROJECT}" && "${ROSTER}" "$@"); }
 
 # herdr の道: 使い捨ての core。session の名と、状態・実行時の folder を分ける（設定の folder は読むだけなので分けない。
 # 分けると、$XDG_CONFIG_HOME から決まる Claude Code の設定の在り処も替わり、起こしたメンバーが login していない）。
+# data の folder（$XDG_DATA_HOME）も分けない: core の変数は terminal に渡り、起こした claude が、自分の版の置き場をその下と読んで、
+# 入口の link（~/.local/bin/claude）を使い捨ての folder へ張り替える。片付けの後は link が切れ、新しい claude がどこからも起きなくなる（台帳 #1668）。
+# 分けないので、使い捨ての core は、動いている core と同じ本体の置き場（$XDG_DATA_HOME/herdr-core）を読む。置き場を書き換えるのは hc update だけで、この script は打たない。
+# 状態の folder（$XDG_STATE_HOME）は分けたまま terminal に渡り、起こした claude は更新の鍵をほかの session と分け合わない。
+# だから、起こした claude には自分を更新させない（DISABLE_AUTOUPDATER=1 を core の環境に足す）。
 # 実行時の folder は /tmp の下の短い path にする（socket の path の長さの上限。$TMPDIR の下では越える）。
 HC_RUN=''
 if [ "${TOOL}" = herdr ]; then
   HC_RUN=$(mktemp -d /tmp/try-launch.XXXXXX) || exit 1
-  export HC_SESSION="try$$" XDG_STATE_HOME="${BASE}/hc/state" XDG_DATA_HOME="${BASE}/hc/data" XDG_RUNTIME_DIR="${HC_RUN}" HERDR_APP_HOME="${BASE}/hc/app" HERDR_TELEMETRY=0
-  mkdir -p "${XDG_STATE_HOME}" "${XDG_DATA_HOME}" "${HERDR_APP_HOME}"
+  export HC_SESSION="try$$" XDG_STATE_HOME="${BASE}/hc/state" XDG_RUNTIME_DIR="${HC_RUN}" HERDR_APP_HOME="${BASE}/hc/app" HERDR_TELEMETRY=0
+  mkdir -p "${XDG_STATE_HOME}" "${HERDR_APP_HOME}"
 fi
 
 KEY=''
 STEP='準備'
+# claude の入口の link の今の先（link でなければ空。片付けで見比べる）。
+CLAUDE_LINK="${HOME}/.local/bin/claude"
+CLAUDE_LINK_WAS=$(readlink "${CLAUDE_LINK}" 2>/dev/null || true)
 finish() {
   code=$?
   # 落ちた時も、起こしたメンバーを残さない。
@@ -81,6 +89,19 @@ finish() {
     rm -rf "${HC_RUN}"
   fi
   rm -rf "${BASE}" "${PROJECT}"
+  # claude の入口の link が試しの間に替わっていたら知らせる。戻すのは、今の先が無い時だけ（上で消した使い捨ての folder を指している。
+  # そのままだと、新しい claude が起きなくなる。台帳 #1668）。先が在る替わりは、ほかの session の更新かもしれないので戻さない（古い版へ戻すと、その版が後で消える）。
+  link_now=$(readlink "${CLAUDE_LINK}" 2>/dev/null || true)
+  if [ -n "${CLAUDE_LINK_WAS}" ] && [ "${link_now}" != "${CLAUDE_LINK_WAS}" ]; then
+    if [ -e "${CLAUDE_LINK}" ]; then
+      echo "（試しの間に ${CLAUDE_LINK} の先が替わりました: ${CLAUDE_LINK_WAS} → ${link_now}。先は在るので戻しません（ほかの session の更新かもしれない））"
+    else
+      echo "⚠ ${CLAUDE_LINK} の先（${link_now:-無し}）がありません。試しの前の先（${CLAUDE_LINK_WAS}）へ戻します" >&2
+      ln -sfn "${CLAUDE_LINK_WAS}" "${CLAUDE_LINK}" || echo "⚠ 戻せませんでした。手で戻す: ln -sfn '${CLAUDE_LINK_WAS}' '${CLAUDE_LINK}'" >&2
+      [ -e "${CLAUDE_LINK}" ] || echo "⚠ 戻した先もありません。claude を入れ直す要があります" >&2
+      [ "${code}" -eq 0 ] && code=1 && STEP='claude の入口の link が切れた'
+    fi
+  fi
   if [ "${code}" -eq 0 ]; then
     echo "試し: 通った（${TOOL}。${WORKTREE}）"
   else
@@ -110,7 +131,7 @@ if [ "${TOOL}" = herdr ]; then
   # hc は、core が無ければ初めの命令で起こす。
   env -i HOME="${HOME}" USER="${USER:-}" LOGNAME="${LOGNAME:-}" SHELL="${SHELL:-/bin/zsh}" TERM="${TERM:-xterm-256color}" LANG="${LANG:-en_US.UTF-8}" TMPDIR="${TMPDIR:-/tmp}" \
     PATH="$(dirname "${HC}"):/usr/bin:/bin:/usr/sbin:/sbin" \
-    HC_SESSION="${HC_SESSION}" XDG_STATE_HOME="${XDG_STATE_HOME}" XDG_DATA_HOME="${XDG_DATA_HOME}" XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR}" HERDR_APP_HOME="${HERDR_APP_HOME}" HERDR_TELEMETRY=0 \
+    HC_SESSION="${HC_SESSION}" XDG_STATE_HOME="${XDG_STATE_HOME}" XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR}" HERDR_APP_HOME="${HERDR_APP_HOME}" HERDR_TELEMETRY=0 DISABLE_AUTOUPDATER=1 \
     "${HC}" server status --json || exit 1
   echo
   # 途中で切られると片付け（trap）が動かず、この core が残る。その時に止める行を出しておく。
