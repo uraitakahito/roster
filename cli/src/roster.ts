@@ -7,6 +7,7 @@ import { recordGateStop } from './evidence.ts';
 import type { RoleName, RoleSettings } from './protocol.ts';
 import { TpmError } from './skill-sets.ts';
 import { NoPort } from './transport/ports.ts';
+import type { Port } from './transport/types.ts';
 import { envOf } from './env.ts';
 
 /** 名簿の 1 行（`roles/` の 1 ファイル）。メンバー 1 人の役割・居場所・受けている依頼書。compactWindow（RoleSettings）は省ける欄で、前の版で書いた行には無い。 */
@@ -234,4 +235,23 @@ export function tpmSeat(ctx: Context): string | undefined {
 export function ownAddress(ctx: Context): string {
   const key = envOf(ctx.env, 'KEY');
   return (key ? readRole(ctx, key)?.address : tpmSeat(ctx)) ?? ctx.ports.launch.runtime.self();
+}
+
+/**
+ * 自分の居場所の口。控えた宛先（メンバーは名簿、ほかは tpm.jsonc）の頭で選び、道具には聞かない。
+ * 宛先がまだ無ければ（名乗る前の TPM メンバーなど）、新しい居場所を起こす口。頭の口が表に無ければ undefined。
+ * 道具ごとに違う所（セッションの台帳に登録する id・落ちた session の突き合わせ・通知のバナーの設定）は、設定の transport でなく、この口が持つかで決める
+ * （設定の既定を別の道具に替えた後も、前の道具で起こしたメンバーの分が動くように）。
+ */
+export function ownPort(ctx: Context): Port | undefined {
+  const key = envOf(ctx.env, 'KEY');
+  const address = key ? readRole(ctx, key)?.address : ctx.state.read<TpmRecord>('tpm.jsonc')?.address;
+  if (address === undefined) return ctx.ports.launch;
+  try {
+    return ctx.ports.of(address);
+  }
+  catch (e) {
+    if (e instanceof NoPort) return undefined;
+    throw e;
+  }
 }

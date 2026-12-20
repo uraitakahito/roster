@@ -14,7 +14,7 @@ import { openReviews } from '../reviews.ts';
 import { resolveSettings } from '../settings.ts';
 import { removePlace } from '../review-place.ts';
 import { reviewStop } from '../review-run.ts';
-import { allRoles, assertKey, isAlive, isRepoMember, isStaffKey, LOCAL_KEY, MAX_REPO_MEMBERS, readRole, removeRole, repoMembers, requireTpmSide, staffKey, subjectOfStaffKey, type RoleRecord, type TpmRecord } from '../roster.ts';
+import { allRoles, assertKey, isAlive, isRepoMember, isStaffKey, LOCAL_KEY, MAX_REPO_MEMBERS, ownPort, readRole, removeRole, repoMembers, requireTpmSide, staffKey, subjectOfStaffKey, type RoleRecord, type TpmRecord } from '../roster.ts';
 import { readSkillSets, skillSetDir, TpmError } from '../skill-sets.ts';
 import { forgetStatus, presentLines, putWait, shownWait } from '../status.ts';
 import { route } from '../tracker/routed.ts';
@@ -109,9 +109,12 @@ export function recordingTo(ctx: Context, issue: string): string {
   return sourceLabel(to.source) === OWN_LABEL ? to.tool : `${to.tool}（${sourceLabel(to.source)} の設定）`;
 }
 
-/** cmux の連携で、cmux.json に通知のバナーの hook が無い・命令が古い・設定の file が古い在り処にあれば、1 行ずつ出す（TPM メンバーが Product Manager に伝える）。 */
+/**
+ * 自分の居場所の口のバナーが cmux の通知の hook から出る形（今は cmux の口）なら、cmux.json に通知のバナーの hook が無い・命令が古い・設定の file が古い在り処にあれば、
+ * 1 行ずつ出す（TPM メンバーが Product Manager に伝える）。
+ */
 export function bannerHint(ctx: Context, cmuxFile?: string): string[] {
-  if (ctx.config.transport !== 'cmux') return [];
+  if (ownPort(ctx)?.display.banner !== 'cmux-hook') return [];
   const old = oldBannerConfigNotice(ctx.env);
   return [...hookHint(ctx, cmuxFile), ...(old === undefined ? [] : [`通知のバナー: ${old}（Product Manager に伝える）`])];
 }

@@ -4,13 +4,14 @@
 // 出来事・線・model と effort の id は、issuer・session・種類（と、何度も起きる物は番号）で決める。送り直しても同じ id なので、castlist は 2 度足さない
 // （castlist の id は issuer をまたいで 1 つなので、issuer の hash を頭に付ける）。
 // 番号は、送れた時だけ進める（届かなかった物は、次に同じ id で送り直す）。
-// 落ちて終わりを送れなかった session は、hello・roles・assign が cmux の居場所の一覧と突き合わせ、推しの幕引き（detail.inferred）を送る（sweep）。
+// 落ちて終わりを送れなかった session は、hello・roles・assign が居場所の一覧と突き合わせ、推しの幕引き（detail.inferred）を送る（sweep）。
+// 居場所の id と一覧は、自分の居場所の口（roster.ts の ownPort）が持つ時だけ使う（今は cmux の口だけ）。
 import { createHash } from 'node:crypto';
 import type { Context } from '../context.ts';
 import { busyMessage, castlistUrl, downMessage, issuerOf, lastCompaction, missingCastlistWarning, modelOf, putRecord, registerSession, requireUp, memberOf, claudeSessionRef, type RecordInput, type Reply } from '../castlist.ts';
 import { query } from '../castlist-query.ts';
 import { SHELL_TOOLS, type Verdict } from '../guard.ts';
-import type { RoleRecord } from '../roster.ts';
+import { ownPort, type RoleRecord } from '../roster.ts';
 import { TpmError } from '../skill-sets.ts';
 import { envOf } from '../env.ts';
 import { pushOnEnd } from './usage.ts';
@@ -30,8 +31,8 @@ export interface SessionRecord {
   observed?: { model: string, effort: string }
   /** model を読めなかったことを送ったか（session に 1 度だけ送る）。 */
   modelUnreadable?: boolean
-  /** 登録した時の cmux の居場所（ref は起こし直しで替わり、uuid は復元で残る）。 */
-  workspace?: { ref?: string, uuid?: string }
+  /** 登録した時の居場所（口の identity。ref は道具の起こし直しで替わり、uuid は復元で残る）。kind の無い控えは、cmux の口だけだった版の物。 */
+  workspace?: { kind?: string, ref?: string, uuid?: string }
   /** 推しの幕引き（roster が、落ちたと推して送った幕引き）で居ないにした。guard が、その session の Bash で再登場を送る印。 */
   endedBy?: 'inferred'
   /** 写し（Claude Code の session の記録）の path。その session の hook の入力から控える。TPM メンバーの側の、トークンの数の取り込みが読む。 */
@@ -110,20 +111,11 @@ async function event(ctx: Context, url: string, record: SessionRecord, type: str
   return 'ok';
 }
 
-/** cmux の連携なら、自分の workspace の ref（`cmux --json identify`）。読めなければ undefined。 */
-function workspaceRef(ctx: Context): string | undefined {
-  if (ctx.config.transport !== 'cmux') return undefined;
-  try {
-    const r = ctx.exec('cmux', ['--json', 'identify']);
-    return r.status === 0 ? text((JSON.parse(r.stdout) as { caller?: { workspace_ref?: unknown } }).caller?.workspace_ref) : undefined;
-  }
-  catch {
-    return undefined;
-  }
-}
+/** kind の無い控えの居場所の種類（cmux の口だけだった版が書いた）。 */
+const OLD_KIND = 'cmux.workspace';
 
 /**
- * session を登録し（鍵は session。何度登録しても同じセッション）、きっかけの出来事と線を送る。控えには、その時の居場所（cmux の ref と uuid）も書く。
+ * session を登録し（鍵は session。何度登録しても同じセッション）、きっかけの出来事と線を送る。控えには、その時の居場所（自分の居場所の口の identity）も書く。
  * revive なら、推しの幕引きで居ないにした session を、今の居場所で登録し直して、番号つきの再登場（source は guard）だけを送る（線は送らない）。
  * 頼んだ model と effort（$ROSTER_LAUNCH_MODEL・$ROSTER_LAUNCH_EFFORT）は、roster が起こしたばかりの process（$ROSTER_LAUNCH_FRESH）の初めの登録でだけ送る
  * （/clear の後の session は同じ環境変数を持つが、その後に /model で替えたかもしれないので送らない）。
@@ -135,8 +127,7 @@ async function enter(ctx: Context, url: string, sid: string, source: Source, rev
   const effort = text(envOf(ctx.env, 'LAUNCH_EFFORT'));
   const fresh = ['startup', 'resume', 'guard', 'hello'].includes(source) && envOf(ctx.env, 'LAUNCH_FRESH') === '1' && launched.requested !== true && model !== undefined && effort !== undefined;
   const member = memberOf(ctx);
-  const ref = workspaceRef(ctx);
-  const uuid = text(ctx.env.CMUX_WORKSPACE_ID);
+  const { kind, ref, uuid } = ownPort(ctx)?.runtime.identity?.(ctx.env) ?? {};
   // 自動の圧縮の窓（Claude Code の $CLAUDE_CODE_AUTO_COMPACT_WINDOW）。在る時だけ、ラベルに残す（圧縮の出来事を読む時の、窓の大きさ）。
   const compactWindow = text(ctx.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW);
   // Code Mode（$CLAUDE_CODE_EXPERIMENTAL_CODE_MODE。roster assign --code-mode のメンバーにだけ roster run-role が 1 を渡す）。いつも on か off を残す
@@ -157,8 +148,8 @@ async function enter(ctx: Context, url: string, sid: string, source: Source, rev
     },
     bindings: [
       { type: 'claude.session', value: sid },
-      ...(ref === undefined ? [] : [{ type: 'cmux.workspace.ref', value: ref }]),
-      ...(uuid === undefined ? [] : [{ type: 'cmux.workspace.uuid', value: uuid }]),
+      ...(ref === undefined ? [] : [{ type: `${kind}.ref`, value: ref }]),
+      ...(uuid === undefined ? [] : [{ type: `${kind}.uuid`, value: uuid }]),
     ],
     ...(fresh ? { settings: { model, effort } } : {}),
   });
@@ -169,7 +160,7 @@ async function enter(ctx: Context, url: string, sid: string, source: Source, rev
   }
   const session = reply.body as { id?: unknown, name?: unknown };
   const had = readSession(ctx, sid);
-  const workspace = ref === undefined && uuid === undefined ? had?.workspace : { ...(ref === undefined ? {} : { ref }), ...(uuid === undefined ? {} : { uuid }) };
+  const workspace = ref === undefined && uuid === undefined ? had?.workspace : { kind, ...(ref === undefined ? {} : { ref }), ...(uuid === undefined ? {} : { uuid }) };
   const record: SessionRecord = { ...had, session: sid, id: String(session.id), name: String(session.name), ...(launch === undefined ? {} : { launch }), present: had?.present ?? false, seq: had?.seq ?? {}, ...(workspace === undefined ? {} : { workspace }), ...(transcript === undefined ? {} : { transcript }) };
   ctx.state.write(sessionFile(sid), record);
   if (revive) return await event(ctx, url, record, 'reentered', { source }, true);
@@ -357,14 +348,14 @@ const isPlace = (w: SessionRecord['workspace']): w is Place => w?.ref !== undefi
  * 控えの居場所。無ければ castlist のセッションの付随する id（種類ごとに最新）から引き、読み直した控えに居場所だけを足して書く
  * （引く間に、その session の hook が控えを書いても消さない）。引けなければ undefined、castlist が止まっている・混んでいれば、その印。
  */
-async function placeOf(ctx: Context, url: string, record: SessionRecord): Promise<Place | undefined | Exclude<Sent, 'ok'>> {
+async function placeOf(ctx: Context, url: string, record: SessionRecord, kind: string): Promise<Place | undefined | Exclude<Sent, 'ok'>> {
   if (isPlace(record.workspace)) return record.workspace;
   const reply = await query(ctx, url, { op: 'GetSession', id: record.id });
   if (reply.kind === 'down' || reply.kind === 'busy') return reply.kind;
   if (reply.kind !== 'ok') return undefined;
   const bindings = (reply.body as { current_bindings?: { type?: unknown, value?: unknown }[] }).current_bindings ?? [];
   const value = (type: string): string | undefined => text(bindings.find(b => b.type === type)?.value);
-  const workspace = { ref: value('cmux.workspace.ref'), uuid: value('cmux.workspace.uuid') };
+  const workspace = { kind, ref: value(`${kind}.ref`), uuid: value(`${kind}.uuid`) };
   if (!isPlace(workspace)) return undefined;
   const fresh = readSession(ctx, record.session);
   if (fresh !== undefined) ctx.state.write(sessionFile(record.session), { ...fresh, workspace });
@@ -372,36 +363,37 @@ async function placeOf(ctx: Context, url: string, record: SessionRecord): Promis
 }
 
 /**
- * 落ちた session の突き合わせ（roster hello・roles・assign が呼ぶ）。cmux の居場所の一覧（uuid → ref）と、控えで「居る」ままの session を突き合わせ、
+ * 落ちた session の突き合わせ（roster hello・roles・assign が呼ぶ）。自分の居場所の口が、居場所の id と一覧（uuid → ref）を持つ時だけ動く（今は cmux の口）。
+ * 一覧と、控えで「居る」ままの session（同じ種類の居場所に登録した物だけ。別の道具の居場所は、この一覧に載らないので見ない）を突き合わせ、
  * 次のどちらかなら推しの幕引き（closed。detail は inferred: true と訳）を番号つきの id で送り、控えを居ないにする。送った session の名の行を返す。
  * - workspace_gone: 居場所の uuid が一覧に無い。
  * - superseded: uuid は残り ref が替わった（cmux が起こし直され、居場所を復元した）うえ、今の組（uuid と今の ref）に別の session が登録した
- *   （今の ref は起こし直しの後に振られたので、その session は後から来た）。ref が替わっただけでは送らない（cmux が session を続けることがある）。
+ *   （今の ref は起こし直しの後に振られたので、その session は後から来た）。ref が替わっただけでは送らない（道具が session を続けることがある）。
  * 自分の session は見ない。自分の session の id が無い（roster の起こした session の外で打った）・一覧が引けない・自分の組が一覧に無い（一覧を信じられない）時は、
  * 何もしない。castlist が止まっている・混んでいれば、そこでやめる。送れなくても命令は止めず、送れなかった session を 1 行で出す。
  */
 export async function sweep(ctx: Context): Promise<string[]> {
   const url = castlistUrl(ctx);
-  if (url === undefined || ctx.config.transport !== 'cmux' || ctx.ports.launch.runtime.workspacesById === undefined || swept.has(ctx)) return [];
+  const runtime = url === undefined || swept.has(ctx) ? undefined : ownPort(ctx)?.runtime;
+  if (url === undefined || runtime?.workspacesById === undefined || runtime.identity === undefined) return [];
   swept.add(ctx);
   let workspaces: Map<string, { address: string }>;
   try {
-    workspaces = ctx.ports.launch.runtime.workspacesById();
+    workspaces = runtime.workspacesById();
   }
   catch {
     return [];
   }
   const mine = text(ctx.env.CLAUDE_CODE_SESSION_ID);
-  const ref = workspaceRef(ctx);
-  const uuid = text(ctx.env.CMUX_WORKSPACE_ID);
+  const { kind, ref, uuid } = runtime.identity(ctx.env);
   if (mine === undefined || ref === undefined || uuid === undefined || workspaces.get(uuid)?.address !== ref) return [];
   const records = ctx.state.list('sessions')
     .map(name => ctx.state.read<SessionRecord>(`sessions/${name}.jsonc`))
-    .filter((r): r is SessionRecord => r !== undefined && r.session !== mine);
+    .filter((r): r is SessionRecord => r !== undefined && r.session !== mine && (r.workspace?.kind ?? OLD_KIND) === kind);
   const stopped = (): string[] => [`castlist（${url}）が応えないので、落ちた session の突き合わせをやめました（次の roster roles などで、また見ます）`];
   const places = new Map<string, Place | undefined>();
   for (const r of records.filter(r => r.present)) {
-    const p = await placeOf(ctx, url, r);
+    const p = await placeOf(ctx, url, r, kind);
     if (p === 'down' || p === 'busy') return stopped();
     places.set(r.session, p);
   }

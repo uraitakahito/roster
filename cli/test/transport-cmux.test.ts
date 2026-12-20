@@ -141,6 +141,18 @@ describe('CmuxTransport', () => {
     expect(calls).toEqual([]);
   });
 
+  test('identity は、ref を cmux に 1 度だけ聞き（打ち直さない）、uuid を環境変数から読む。読めない物は載せない', () => {
+    const ok = fake([['--json identify', { stdout: JSON.stringify({ caller: { workspace_ref: 'workspace:7' } }) }]]);
+    expect(ok.transport.identity({ CMUX_WORKSPACE_ID: 'U-1' })).toEqual({ kind: 'cmux.workspace', ref: 'workspace:7', uuid: 'U-1' });
+    expect(ok.calls).toEqual([{ args: ['--json', 'identify'] }]);
+    const down = fake([['--json identify', refused]]);
+    expect(down.transport.identity({ CMUX_WORKSPACE_ID: 'U-1' })).toEqual({ kind: 'cmux.workspace', uuid: 'U-1' });
+    expect(down.calls).toHaveLength(1);
+    expect(down.waits).toEqual([]);
+    const broken = fake([['--json identify', { stdout: 'not json' }]]);
+    expect(broken.transport.identity({})).toEqual({ kind: 'cmux.workspace' });
+  });
+
   test('read は画面の字を返し、open は名指した居場所で開き、stop は --force を付ける', () => {
     const { transport, calls } = fake([['read-screen', { stdout: 'line 1\n' }]]);
     expect(transport.read('workspace:12')).toBe('line 1\n');

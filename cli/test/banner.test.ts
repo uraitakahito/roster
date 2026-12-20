@@ -12,7 +12,7 @@ import { assign, bannerHint } from '../src/commands/tpm-side.ts';
 import type { Exec } from '../src/exec.ts';
 import { TPM_TITLE } from '../src/protocol.ts';
 import { writeRole } from '../src/roster.ts';
-import { BRIEF, world } from './helpers.ts';
+import { BRIEF, withPort, world } from './helpers.ts';
 import { PROCESS_TIMEOUT } from './limits.ts';
 
 // banner の hook として bin/roster を実の process で起こすので、重い時は CPU の順番待ちで 5 秒を越えうる。限りは limits.ts（AI-68）。
@@ -438,9 +438,9 @@ test('banner.jsonl は 7 日より古い行を消す', async () => {
 });
 
 describe('TPM メンバーの roster hello の一言', () => {
-  test('cmux の連携で cmux.json に hook が無ければ 1 行出し、あれば出さない。file の連携では見ない', () => {
+  test('自分の居場所の口が cmux の口なら、cmux.json に hook が無ければ 1 行出し、あれば出さない。バナーを持たない口（file）では見ない', () => {
     const w = world();
-    const cmux = { ...w.tpm, config: { ...w.tpm.config, transport: 'cmux' as const } };
+    const cmux = withPort(w.tpm, { banner: 'cmux-hook' });
     const dir = realpathSync(mkdtempSync(join(tmpdir(), 'roster-banner-hint-')));
     const file = join(dir, 'cmux.json');
     expect(bannerHint(w.tpm, file)).toEqual([]);
@@ -455,10 +455,10 @@ describe('TPM メンバーの roster hello の一言', () => {
     expect(bannerHint(cmux, file)).toEqual([expect.stringMatching(/cmux.json を読めません/)]);
   });
 
-  test('cmux の連携で、設定が古い在り処（~/.config/tpm）にあれば 1 行足す', () => {
+  test('cmux の口で、設定が古い在り処（~/.config/tpm）にあれば 1 行足す', () => {
     const configHome = realpathSync(mkdtempSync(join(tmpdir(), 'roster-banner-hint-old-')));
     const w = world({}, { XDG_CONFIG_HOME: configHome });
-    const cmux = { ...w.tpm, config: { ...w.tpm.config, transport: 'cmux' as const } };
+    const cmux = withPort(w.tpm, { banner: 'cmux-hook' });
     const file = join(configHome, 'cmux.json');
     writeFileSync(file, `{ "notifications": { "hooks": [${JSON.stringify(hookEntry(cmux.root, cmux.env))}] } }`);
     expect(bannerHint(cmux, file)).toEqual([]);
