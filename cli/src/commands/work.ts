@@ -16,9 +16,10 @@ import { createHash } from 'node:crypto';
 import { linkSync, mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { Context } from '../context.ts';
-import { castlistUrl, issuerOf, launchSession, putWork, claudeSessionRef, type Reply, type WorkInput } from '../castlist.ts';
+import { castlistUrl, issuerOf, launchSession, putWork, type Reply, type WorkInput } from '../castlist.ts';
 import { parsePullName, readReviews, sameTarget, type Review } from '../reviews.ts';
 import type { Party } from '../party.ts';
+import { currentSessionRef } from '../session.ts';
 
 /** 送る行の控え。 */
 export const WORK_PENDING_FILE = 'work/pending.jsonc';
@@ -90,10 +91,9 @@ export function workId(ctx: Pick<Context, 'state'>, what: 'review' | 'msg' | 'in
   return `w-${createHash('sha256').update(issuerOf(ctx)).digest('hex').slice(0, 8)}-${what}-${n}`;
 }
 
-/** 自分の session の鍵の付随する id（$CLAUDE_CODE_SESSION_ID。無ければ undefined）。 */
+/** 自分の session の鍵の付随する id（打った会話の id から。AI の CLI の外なら undefined）。 */
 export function ownSession(ctx: Pick<Context, 'env'>): string | undefined {
-  const sid = ctx.env.CLAUDE_CODE_SESSION_ID;
-  return sid === undefined || sid === '' ? undefined : claudeSessionRef(sid);
+  return currentSessionRef(ctx.env);
 }
 
 /** 控えの行の一覧。 */
@@ -219,7 +219,7 @@ export async function resolveAsker(ctx: Context, url: string, review: Review, re
   const wait = secondsLeft(deadline);
   if (wait === 0) return { kind: 'down' };
   const found = await launchSession(ctx, url, launch, new Date(line.at), wait);
-  if (found.kind === 'found') return { kind: 'found', by: claudeSessionRef(found.sid) };
+  if (found.kind === 'found') return { kind: 'found', by: found.ref };
   if (found.kind === 'busy') return { kind: 'busy' };
   return found.kind === 'down' ? { kind: 'down' } : { kind: 'none' };
 }
@@ -352,7 +352,7 @@ export function reviewWork(ctx: Pick<Context, 'state'>, review: Review, reviews:
 
 /**
  * 自分（命令を打ったメンバーの session）の、メッセージで知らせた出来事の行（【done】【merged】）。id は送ったメッセージの id、時刻は送った時刻。
- * session が分からなければ（$CLAUDE_CODE_SESSION_ID が無い）、誰の出来事か言えないので送らない（空）。
+ * session が分からなければ（会話の id の環境変数が無い）、誰の出来事か言えないので送らない（空）。
  */
 export function messageWork(ctx: Context, sent: { id: string, at: string, key: string }, fields: { kind: 'done' } | { kind: 'merged', target: string }): PendingWork[] {
   const by = ownSession(ctx);

@@ -39,7 +39,7 @@ export interface Review {
    */
   ask?: string
   /**
-   * 頼んだメンバーの session（`claude.session:<session の id>`。roster ask review が $CLAUDE_CODE_SESSION_ID から書く）。castlist に送るレビューの行の by。
+   * 頼んだメンバーの session（`claude.session:<session の id>`・`codex.session:<session の id>`。roster ask review が、打った会話の id から書く）。castlist に送るレビューの行の by。
    * 前の版の頼みと、session の分からない頼みには無い（送る時に、ask の送り手の起こしから castlist に聞く。commands/work.ts）。
    */
   askerSession?: string

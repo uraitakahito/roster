@@ -4,7 +4,8 @@
 // repo のメンバーは、名簿の Key が `<課題の Key>.<名>` で、親の課題（Tech Lead メンバーの課題の Key）を持つ。メンバーを起こす・閉じる所は、
 // TPM メンバーの roster assign・roster close と同じ関数（launch.ts の launch・tpm-side.ts の closeMember）を通す（hook と箱の片付けを受け継ぐ）。
 import { assertSummary } from '../brief.ts';
-import { requireUp, claudeSessionRef } from '../castlist.ts';
+import { requireUp } from '../castlist.ts';
+import { currentSessionRef } from '../session.ts';
 import type { Context } from '../context.ts';
 import { assertCliReady, cliFor } from '../codex.ts';
 import { ROLES, type RoleName } from '../protocol.ts';
@@ -97,11 +98,10 @@ export async function memberAdd(ctx: Context, name: string, options: MemberAddOp
     ...(self.issue === undefined ? {} : { issue: self.issue }),
     ...copy,
   };
-  const sid = ctx.env.CLAUDE_CODE_SESSION_ID;
   noteRepoMember(ctx, self.key, key);
   // 起こす時に渡した依頼書を、送った記録に残す（起こしたメンバーの最初の【done】の返事の先になる）。送り手は Tech Lead メンバー。
   const spawned = (member: RoleRecord): void => void recordLaunchAsk(ctx, 'brief', member.key, self.title, member, [options.brief, issueCopyLine(member)].filter(v => v !== undefined).join(' '));
-  return await launch(ctx, record, existing !== undefined, options.wait, [`名簿の Key: ${key}`, ...skew], sid ? claudeSessionRef(sid) : undefined, undefined, spawned, besidePort(ctx, self.address));
+  return await launch(ctx, record, existing !== undefined, options.wait, [`名簿の Key: ${key}`, ...skew], currentSessionRef(ctx.env), undefined, spawned, besidePort(ctx, self.address));
 }
 
 /** 自分の課題の repo のメンバーの、名簿の行。無ければ止まる。 */

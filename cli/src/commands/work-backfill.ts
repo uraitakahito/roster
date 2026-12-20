@@ -16,7 +16,7 @@
 // - work/backfill.jsonc: 送った行の送り手の時刻と本文（id ごと）。castlist は本文の写しに送り手の時刻も入れるので、打ち直す時は同じ時刻と同じ本文で送る
 //   （同じ本文なら 200。by の引き直しの結果が替わっても 409 にしない）。
 import type { Context } from '../context.ts';
-import { sessionsAt, castlistUrl, keyClaudeSession, launchSession, listWorkIds, putWork, claudeSessionRef, type Reply, type WorkKind } from '../castlist.ts';
+import { sessionsAt, castlistUrl, keySession, launchSession, listWorkIds, putWork, type Reply, type WorkKind } from '../castlist.ts';
 import { ownIncidents } from '../incidents.ts';
 import type { Review } from '../reviews.ts';
 import { TpmError } from '../skill-sets.ts';
@@ -151,7 +151,7 @@ async function resolve(ctx: Context, url: string, reads: WorkReads, c: Candidate
   const at = new Date(c.at);
   if ('launch' in c.who) {
     const found = await launchSession(ctx, url, c.who.launch, at);
-    if (found.kind === 'found') return { path: 'launch', by: claudeSessionRef(found.sid) };
+    if (found.kind === 'found') return { path: 'launch', by: found.ref };
     return found.kind === 'none' ? { path: 'not-found' } : { down: found };
   }
   // TPM メンバーはラベル tpm.key を持たない（役割のラベルで引く）。
@@ -161,8 +161,8 @@ async function resolve(ctx: Context, url: string, reads: WorkReads, c: Candidate
   const [only, ...more] = listed.sessions;
   if (only?.id === undefined) return { path: 'not-found' };
   if (more.length > 0) return { path: 'ambiguous' };
-  const found = await keyClaudeSession(ctx, url, only.id);
-  if (found.kind === 'found') return { path: 'time', by: claudeSessionRef(found.sid) };
+  const found = await keySession(ctx, url, only.id);
+  if (found.kind === 'found') return { path: 'time', by: found.ref };
   return found.kind === 'none' ? { path: 'not-found' } : { down: found };
 }
 

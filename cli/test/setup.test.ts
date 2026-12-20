@@ -968,8 +968,8 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
 });
 
 describe('roster setup: 断る（何も作らない）', () => {
-  test('Claude Code の中・メンバー・端末でない時は断る（--check は通す）', async () => {
-    for (const env of [{ CLAUDECODE: '1' }, { ROSTER_KEY: 't-x' }, { ROSTER_ROLE: 'software-engineer' }]) {
+  test('Claude Code の中・Codex CLI の中・メンバー・端末でない時は断る（--check は通す）', async () => {
+    for (const env of [{ CLAUDECODE: '1' }, { CODEX_THREAD_ID: 't-1' }, { ROSTER_KEY: 't-x' }, { ROSTER_ROLE: 'software-engineer' }]) {
       const { w, ctx } = setupWorld({ system: 'running', domains: [] }, { env });
       await expect(setup(ctx, { check: false }, fakes()), JSON.stringify(env)).rejects.toThrow(/Product Manager が自分の terminal で打ちます/);
       expect(w.calls).toEqual([]);

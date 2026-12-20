@@ -8,7 +8,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vite
 import { copyPlan, SHARED_INFRA, type SourceLookup } from '../src/shared-config.ts';
 import { waitAndCopy, type LaunchWait } from '../src/start-copy.ts';
 import type { LaunchChoice } from '../src/start-launch.ts';
-import { castlistFrameEnv, castlistIssuer, castlistRunArgs, CASTLIST_VOLUME, downMessage, emphasize, memberPrefix, pmStartLines, RESTORE_DOCS, upgradeNotice } from '../src/castlist.ts';
+import { castlistFrameEnv, castlistIssuer, castlistRunArgs, CASTLIST_VOLUME, downMessage, emphasize, keySession, memberPrefix, pmStartLines, RESTORE_DOCS, upgradeNotice } from '../src/castlist.ts';
 import { pinnedImage, readPinned } from '../src/images.ts';
 import { auditStart } from '../src/commands/audit.ts';
 import { reviewList } from '../src/commands/review.ts';
@@ -685,6 +685,29 @@ describe('hello と castlist', () => {
     const requests = writes(got());
     expect(requests[0]?.path).toBe('/api/sessions');
     expect(requests.find(r => r.body?.type === 'reported_in')?.body).toMatchObject({ by: `claude.session:${SID}` });
+  });
+
+  test('Codex CLI のメンバーの hello: 会話の id は CODEX_THREAD_ID から読み、種類 codex.session で登録して名乗る。鍵からも同じ id を引ける（AI-82）', async () => {
+    const { w } = await launched();
+    const se = member(w, 't-x7k2', SID, { CLAUDE_CODE_SESSION_ID: undefined, CODEX_THREAD_ID: SID2 });
+    const got = mark();
+    const lines = await hello(se);
+    expect(lines).toContain('セッション: t-x7k2-swe.1');
+    const requests = writes(got());
+    expect(requests[0]?.body).toMatchObject({ bindings: [{ type: 'codex.session', value: SID2 }] });
+    expect(requests.find(r => r.body?.type === 'entered')?.body).toMatchObject({ by: `codex.session:${SID2}` });
+    expect(requests.find(r => r.body?.type === 'launched')?.body).toMatchObject({ from: `claude.session:${tpmSid}`, to: `codex.session:${SID2}` });
+    expect(requests.find(r => r.body?.type === 'reported_in')?.body).toMatchObject({ by: `codex.session:${SID2}` });
+    const record = readSession(se, SID2);
+    expect(record?.cli).toBe('codex');
+    expect(await keySession(se, fake.url, record?.id ?? '')).toEqual({ kind: 'found', ref: `codex.session:${SID2}` });
+    // 控えた CLI は、会話の id の変数を持たない hook（入力の session_id だけ）からの出来事にも使う。
+    const hook = member(w, 't-x7k2', SID, { CLAUDE_CODE_SESSION_ID: undefined });
+    const after = mark();
+    await sessionEnd(hook, endInput('other', SID2));
+    expect(writes(after()).find(r => r.body?.type === 'exited')?.body).toMatchObject({ by: `codex.session:${SID2}` });
+    // Claude Code の控えには cli を書かない（今までの控えと同じ形）。
+    expect(readSession(se, tpmSid)).not.toHaveProperty('cli');
   });
 
   test('TPM メンバーの hello もセッションの名を出す', async () => {

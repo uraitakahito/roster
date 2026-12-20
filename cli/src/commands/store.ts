@@ -13,7 +13,8 @@ import type * as Pagetray from '../../gen/pagetray-client/dist-types/index.js';
 import { artifactShelfApi, askingJapanese, clientConfig, pagetrayApi, sendOnce, toSnake, withoutAwsMiddleware, type Sent } from '../clients.ts';
 import type { Context } from '../context.ts';
 import type { RoleRecord, TpmRecord } from '../roster.ts';
-import { castlistUrl, issuerOf, claudeSessionRef, upgradeNotice } from '../castlist.ts';
+import { castlistUrl, issuerOf, upgradeNotice } from '../castlist.ts';
+import { currentSessionRef } from '../session.ts';
 import { rolesConfigFile } from '../config.ts';
 import { readRole, subjectOf } from '../roster.ts';
 import { TpmError } from '../skill-sets.ts';
@@ -268,12 +269,12 @@ export const down = (ctx: Context, what: string): TpmError =>
 
 /**
  * 置く人を指す付随する id（要求の引数の `session_issuer`・`session_ref`。新しい API の sessionIssuer・sessionRef）。置き場は受けたその時に castlist に送り手を聞いて残す。
- * castlist の設定があり、$CLAUDE_CODE_SESSION_ID がある時だけ付ける（issuer と鍵は、session を登録する時と同じ）。どちらかが無ければ空（今までどおり付けない）。
+ * castlist の設定があり、打った会話の id（session.ts の currentSession）がある時だけ付ける（issuer と鍵は、session を登録する時と同じ）。どちらかが無ければ空（今までどおり付けない）。
  */
 export function sender(ctx: Context): Record<string, string> {
-  const sid = ctx.env.CLAUDE_CODE_SESSION_ID;
-  if (castlistUrl(ctx) === undefined || !sid) return {};
-  return { session_issuer: issuerOf(ctx), session_ref: claudeSessionRef(sid) };
+  const ref = currentSessionRef(ctx.env);
+  if (castlistUrl(ctx) === undefined || ref === undefined) return {};
+  return { session_issuer: issuerOf(ctx), session_ref: ref };
 }
 
 /**
