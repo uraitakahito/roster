@@ -1,7 +1,7 @@
 // cmux の adapter。連携の口を cmux の命令に写す。cmux の言葉（workspace・surface・サイドバー）はこのファイルの外に出さない。
 import type { Exec, ExecResult } from '../exec.ts';
 import { TpmError } from '../skill-sets.ts';
-import type { Display, LaunchSpec, Runtime, View, Workspace } from './types.ts';
+import type { Display, Identity, LaunchSpec, Runtime, View, Workspace } from './types.ts';
 
 /** 状態の鍵ごとの見た目（protocol の「サイドバー」）。 */
 const STATUS_STYLE: Record<'model' | 'wait', string[]> = {
@@ -53,6 +53,7 @@ const sleepSync = (ms: number): void => {
  * 数分続く落ちは打ち直しでは通らず、今までどおり止まる。
  */
 export class CmuxTransport implements Runtime, Display {
+  readonly banner = 'cmux-hook';
   private readonly exec: Exec;
   private readonly retry: boolean;
   private readonly now: () => number;
@@ -76,6 +77,24 @@ export class CmuxTransport implements Runtime, Display {
   /** cmux が terminal に渡す、居場所の UUID。 */
   seat(env: NodeJS.ProcessEnv): string | undefined {
     return env.CMUX_WORKSPACE_ID?.trim() || undefined;
+  }
+
+  /**
+   * ref は cmux に 1 度だけ聞き（打ち直さない。session の登録の hook を待たせないため）、uuid は環境変数から読む。
+   * cmux が答えない・cmux の外で動いている時は、ref が無い。
+   */
+  identity(env: NodeJS.ProcessEnv): Identity {
+    const uuid = this.seat(env);
+    let ref: string | undefined;
+    try {
+      const r = this.exec('cmux', ['--json', 'identify']);
+      const got = r.status === 0 ? (JSON.parse(r.stdout) as { caller?: { workspace_ref?: unknown } }).caller?.workspace_ref : undefined;
+      if (typeof got === 'string' && got !== '') ref = got;
+    }
+    catch {
+      // 読めなければ ref は無い。
+    }
+    return { kind: 'cmux.workspace', ...(ref === undefined ? {} : { ref }), ...(uuid === undefined ? {} : { uuid }) };
   }
 
   launch(options: LaunchSpec): string {

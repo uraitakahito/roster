@@ -40,6 +40,21 @@ export interface Runtime {
   self(): string
   /** この process が居る居場所の印を、環境変数から読む（道具には聞かない）。無ければ undefined。名乗った居場所と同じかを、後の命令が照らす。 */
   seat(env: NodeJS.ProcessEnv): string | undefined
+  /**
+   * この process が居る居場所の、セッションの台帳（castlist）に登録する id。持たない口もある（登録に居場所を足さず、落ちた session の突き合わせもしない）。
+   * 道具が答えなくても誤りにしない（読めた物だけを返す。session の登録を止めないため）。
+   */
+  identity?(env: NodeJS.ProcessEnv): Identity
+}
+
+/**
+ * セッションの台帳に登録する、居場所の id。kind は道具ごとの種類（付随する id の種類の頭。cmux は `cmux.workspace`）。
+ * ref は今の宛先（道具の起こし直しで替わりうる）、uuid は居場所を復元しても残る id。読めなかった物は無い。
+ */
+export interface Identity {
+  kind: string
+  ref?: string
+  uuid?: string
 }
 
 /**
@@ -59,6 +74,8 @@ export interface View {
 
 /** 居場所に見せる口。 */
 export interface Display {
+  /** 通知のバナーを出す仕組み。`cmux-hook` は、cmux の設定（cmux.json）の通知の hook から roster banner hook を呼ぶ形。持たない口では、バナーの設定を見ない。 */
+  banner?: 'cmux-hook'
   /** 居場所に見せる。見せられなければ誤りで止まる（止めないのは呼ぶ側）。状態（model・wait）を、自分の居場所にしか出せない口もある（cmux）。 */
   present(address: string, view: View): void
   /** URL を、名指した居場所で開いて人に見せる。 */
