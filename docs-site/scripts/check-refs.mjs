@@ -11,7 +11,7 @@
 // 6. 画面の絵（src/assets/screens/）と本文の参照が両方向で揃う
 // 7. skill（SKILL.md）の本文の ${CLAUDE_SKILL_DIR}/… の先が在り、realpath "${CLAUDE_SKILL_DIR}/…" が repo の一番上を指す
 // 8. skill（skill-sets/ の *.md）が「protocol.md の「見出し」」の形で _shared/ の決まりの見出しを名指したら、その見出しが在る
-// 9. skill（skill-sets/ の *.md）に、連携と課題管理の道具の命令（cmux …・acli …）が直に書かれていない
+// 9. skill（skill-sets/ の *.md）に、連携と課題管理の道具の命令（hc …・herdr-app …・acli …）が直に書かれていない
 // 10. skill・原稿・README が書いた roster <命令> が、cli/src/protocol.ts の COMMANDS に在る
 // 11. skill が書いた見出し（【done】など）が cli/src/protocol.ts の HEADINGS に在り、HEADINGS の見出しがどれかの skill に在る
 // 12. 本文の [x](/page/#見出し)・[x](#見出し) の見出しが、build した先のページ（dist/）に在る
@@ -265,10 +265,12 @@ for (const f of skillFiles) {
   }
 }
 
-// 9. skill に道具の命令を直に書かない（「cmux の表示」のような、命令でない字は数えない）
+// 9. skill に道具の命令を直に書かない（「herdr の居場所」のような、命令でない字は数えない）
 for (const f of skillFiles) {
   const text = readFileSync(join(REPO, f), "utf8");
-  for (const m of text.matchAll(/\b(cmux|acli)\s+[a-z-]+/g))
+  for (const m of text.matchAll(
+    /(?<![\w-])(hc|herdr-core|herdr-app|acli)\s+[a-z-]+/g,
+  ))
     errors.push(
       `${f}: 道具の命令が直に書いてある: ${m[0]}（roster の命令に替える）`,
     );

@@ -34,7 +34,7 @@ npm install -g corepack && corepack enable && nodenv rehash   # pnpm を出す�
 
 ## 起動のしかた
 
-作業する folder で `cli/bin/roster start` を打つ。その terminal で TPM メンバー（Claude Code）が起き、最初のプロンプトとして `/tpm` が送られる。打つのは、連携の道具の中の terminal（cmux の terminal か、Herdr.app の窓で作った terminal）。TPM メンバーは、打った terminal の道具を自分の居場所にする（設定の `transport` と違っていてもよい）。ただし cmux は、cmux の外で起きた process の命令を断るので、Herdr.app の terminal で起こした TPM メンバーは、cmux に居るメンバーへ送れず、閉じられない（`roster roles` は「居るか分からない」と出す）。cmux にメンバーが残っている間は、TPM メンバーも cmux で起こす。頭に付けた `ROSTER_MODEL`・`ROSTER_EFFORT` が、TPM メンバーと、TPM メンバーが起こすメンバーの model と effort になる（例の値は既定と同じ）。
+作業する folder で `cli/bin/roster start` を打つ。その terminal で TPM メンバー（Claude Code）が起き、最初のプロンプトとして `/tpm` が送られる。打つのは、Herdr.app の窓で作った terminal（TPM メンバーは、打った terminal を自分の居場所にする）。頭に付けた `ROSTER_MODEL`・`ROSTER_EFFORT` が、TPM メンバーと、TPM メンバーが起こすメンバーの model と effort になる（例の値は既定と同じ）。
 
 ```sh
 cd </foo/bar/roster> # rosterの置き場所
@@ -53,10 +53,10 @@ ROSTER_MODEL=claude-opus-5-5 ROSTER_EFFORT=medium /foo/bar/roster/cli/bin/roster
 
 ```sh
 cd </your/workspace> # TPM メンバーを起こした folder
-/foo/bar/roster/cli/bin/roster audit start   # cmux の中の shell で打つ
+/foo/bar/roster/cli/bin/roster audit start   # Herdr.app の窓で作った terminal で打つ
 ```
 
-- cmux に `Audit` の居場所ができ、Auditor が名乗って待つ。Auditor は project に 1 人。もうあれば、起こさずに「その居場所で `/clear` を打ってから、`/audit` を呼んでください」と返す。
+- Herdr.app に `Audit` の居場所ができ、Auditor が名乗って待つ。Auditor は project に 1 人。もうあれば、起こさずに「その居場所で `/clear` を打ってから、`/audit` を呼んでください」と返す。
 - TPM メンバーとほかのメンバーの居場所からは打てない（命令と guard が止める）。
 - 既定の model は Fable 5.2・effort は high。替えるなら `--model`・`--effort` を付けるか、`.claude/roles/config.jsonc` の `auditor` に書く。
 

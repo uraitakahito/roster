@@ -3,7 +3,7 @@ title: roster
 description: Product Manager（人）を Claude Code の各メンバーが助けるための skill の一式と、メンバーのあいだの決まりを受け持つ roster の CLI
 ---
 
-roster は、Product Manager（人）を、Claude Code の各メンバーが助けるための skill の一式です。メンバーどうしのやりとり（メンバーを起こす・メッセージを送る・課題に記録する・共有の環境を守る）は `roster` の CLI が受け持ち、課題管理（Jira・GitHub の Issue）と連携（cmux）の道具は project ごとに設定で選びます。メンバーどうしのメッセージは、メッセージキュー（NATS JetStream）で配ります（cmux は、メンバーの居場所と状態を見せる道具で、メッセージは運びません）。
+roster は、Product Manager（人）を、Claude Code の各メンバーが助けるための skill の一式です。メンバーどうしのやりとり（メンバーを起こす・メッセージを送る・課題に記録する・共有の環境を守る）は `roster` の CLI が受け持ち、課題管理（Jira・GitHub の Issue）と連携（herdr）の道具は project ごとに設定で選びます。メンバーどうしのメッセージは、メッセージキュー（NATS JetStream）で配ります（herdr は、メンバーの居場所と状態を見せる道具で、メッセージは運びません）。
 
 ## skill で呼び出されるメンバー
 

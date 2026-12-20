@@ -29,7 +29,7 @@ TPM メンバーを起こした folder（project）に置くと、道具の選�
 {
   // 課題の記録は、この folder の repo の GitHub の Issue に書く
   "tracker": "github",
-  "transport": "cmux",
+  "transport": "herdr",
   "infra": {
     "apple-container": {
       "guard": "free",
@@ -109,7 +109,7 @@ TPM メンバーの宛先: workspace:1
 - roster  課題管理: jira・infra: pagetray
 - web  課題管理: github・skill-sets: dependabot
 課題管理: Jira の Key（AI-12 の形）→ jira（roster）／gh- の Key → github（web）／t- の Key → 記録しない
-連携: cmux（既定）
+連携: herdr（既定）
 infra: pagetray（roster）（手続きは roster infra list）
 文書の食い違い: みな挙げるだけ（既定）
 名簿: メンバーはいない
@@ -371,7 +371,7 @@ castlist 5.1.0 から、castlist は使用量・出来事・仕事の表を、�
 
 ## メッセージを配る道
 
-メンバーどうしのメッセージは、いつも NATS JetStream（[運用](/operations/#メッセージキューnats)）で配る。連携の道具（cmux）は、メッセージを運ばない。project ごとに選ぶ所は無い（roster を使う project では、NATS が動いていること）。
+メンバーどうしのメッセージは、いつも NATS JetStream（[運用](/operations/#メッセージキューnats)）で配る。連携の道具（herdr）は、メッセージを運ばない。project ごとに選ぶ所は無い（roster を使う project では、NATS が動いていること）。
 
 - `.claude/roles/config.jsonc` の `messages` に書けるのは `"nats"` だけで、書いても書かなくても同じ。前の版の `"cmux"` が残っていると、設定の誤りで止まり、その行を消すよう言う。
 - `roster start` と `roster assign` は、起こす claude に、メッセージを渡す hook（`roster mail …`）をいつも付ける。前の版で起こした、hook を持たないメンバー宛ての物も NATS に置かれ、そのメンバーの `roster inbox` と送る前の検査が、命令の結果に本文を出す。

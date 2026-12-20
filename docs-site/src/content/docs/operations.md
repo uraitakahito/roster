@@ -162,7 +162,7 @@ roster push --no-checks "<訳>"    # push する commit に宣言が無い時だ
 | 控えの folder | `~/.local/share/roster/pages/` | `~/.local/share/tpm/pages/` |
 | 環境変数 | `ROSTER_KEY`・`ROSTER_STATE`・`ROSTER_MODEL` など | `TPM_KEY`・`TPM_STATE`・`TPM_MODEL` など |
 
-- **folder**: 古い名の folder が本物の folder（symlink でない）で在れば、`roster` は空の状態を作らずに止まり、移す 1 行（`mv ~/.local/state/tpm ~/.local/state/roster && ln -s roster ~/.local/state/tpm`。控えも同じ形）を出す。移した後、その環境で移す前に起きたメンバー（古い path を持つメンバーと、cmux が復元する居場所の命令）が居なくなったら、古い名の symlink は消してよい（`rm "${XDG_STATE_HOME:-$HOME/.local/state}/tpm" "${XDG_DATA_HOME:-$HOME/.local/share}/tpm"`）。両方が本物の folder なら（移す間に古い在り処へ書かれた）、割れていると言って止まる。
+- **folder**: 古い名の folder が本物の folder（symlink でない）で在れば、`roster` は空の状態を作らずに止まり、移す 1 行（`mv ~/.local/state/tpm ~/.local/state/roster && ln -s roster ~/.local/state/tpm`。控えも同じ形）を出す。移した後、その環境で移す前に起きたメンバー（古い path を持つメンバー）が居なくなったら、古い名の symlink は消してよい（`rm "${XDG_STATE_HOME:-$HOME/.local/state}/tpm" "${XDG_DATA_HOME:-$HOME/.local/share}/tpm"`）。両方が本物の folder なら（移す間に古い在り処へ書かれた）、割れていると言って止まる。
 - **渡された状態の folder が無い時**: `$ROSTER_STATE`（か `--state`）の folder が無ければ、作らずに止まる（古い在り処の path のまま復元された居場所）。その居場所を閉じ、TPM メンバーが起こし直す。
 - **環境変数**: `roster` は新しい名だけを読む。古い名を読んでいた版から上げる前に、その環境で移す前に起きた居場所を閉じ、TPM メンバーを新しい `roster start` で起こし直す。メンバーの名を古い名（`TPM_KEY`・`TPM_STATE` など）だけで持つ居場所では、`roster` は止まり、閉じて起こし直すよう言う（その居場所を閉じた時の退場は、castlist に残らない）。利用者が書く古い名（`TPM_MODEL` など）と、古い `roster start` の 1 行の起こしの印（`TPM_LAUNCH` など）が残っていれば、TPM メンバーの `roster hello` が知らせる。`guard` を通す開発の印も `ROSTER_RAW=1` だけ。
 
@@ -185,7 +185,7 @@ roster push --no-checks "<訳>"    # push する commit に宣言が無い時だ
 
 - **頼み方**: TPM メンバーに「この課題は Tech Lead メンバーにまとめさせて」と言う。言わなくても、TPM メンバーが課題を読んで勧めることがある。メンバーを増やすと使うトークンが増えるので、互いに依らない大きな仕事の組が 2 つ以上ある課題に向く（repo の間に順がある課題は、分けてもあまり縮まない）。
 - **運び**: Tech Lead メンバーが、まず計画（並べられる仕事の組・分けるかの見立て・メンバーの数・repo の境の取り決め）を出す。**メンバーの数は Tech Lead メンバーが決める**（5 人まで。Product Manager には計画の報告で知らされ、確認では聞かれない）。6 人目は命令が断る。Product Manager が少なくしたい時は、TPM メンバーが `--members` で上限を下げる。
-- **画面**: cmux に `Lead <課題の Key>: <題>`（赤の帯）と、`SWE <課題の Key> <名>: <題>`（緑の帯。repo のメンバー）が並ぶ。repo のメンバーの依頼書・成果・問い・レビューは、Tech Lead メンバーとの間をじかに届き、TPM メンバーを通らない。やりとりは、「メッセージの記録」の画面（callboard の `http://127.0.0.1:8803/messages`）と、課題の folder のページ、課題管理の記録（repo のメンバーの記録は `Software Engineer（<名>）` と出る）で見られる。
+- **画面**: Herdr.app に `🧭 Lead <課題の Key>: <題>` と、`🛠 SWE <課題の Key> <名>: <題>`（repo のメンバー）が並ぶ（頭の絵文字は役割の印）。repo のメンバーの依頼書・成果・問い・レビューは、Tech Lead メンバーとの間をじかに届き、TPM メンバーを通らない。やりとりは、「メッセージの記録」の画面（callboard の `http://127.0.0.1:8803/messages`）と、課題の folder のページ、課題管理の記録（repo のメンバーの記録は `Software Engineer（<名>）` と出る）で見られる。
 - **Product Manager への確認**は、Tech Lead メンバーがまとめて送る（repo のメンバーは送れない）。
 - **レビュー**: repo のメンバーの計画と PR は Tech Lead メンバーが見る。Tech Lead メンバーの計画と PR は Staff Engineer メンバーが見る。
 - **終わり**: Tech Lead メンバーが、repo のメンバーを片付けて閉じてから終える。課題管理の課題が済みになるのは、Tech Lead メンバーが終えた時。
@@ -197,7 +197,7 @@ roster push --no-checks "<訳>"    # push する commit に宣言が無い時だ
 
 - **PR は、みなレビューを受ける**（Dependabot の PR・文書の食い違いだけを直す PR も）。merge は `roster pr merge`（か `roster ship`）で打ち、判定が届くまでと、判定の後に足した commit の見直しが返るまでは通らない。版上げ・CHANGELOG・文書・lock だけの PR は、軽い見方（`--light`）で頼める。
 - **計画・提案のレビューを必ず受けさせたい課題**は、TPM メンバーに頼む時にそう言う（「この課題はレビューを受けさせて」）。TPM メンバーが依頼書に「レビューを受ける」と書き、メンバーは計画・提案も必ず頼む。言わなければ、計画・提案はメンバーが要ると見た時だけ頼む。
-- 頼まれると、cmux に `レビュー <課題の Key>: <見る物>`（`レビュー t-uepv: PR #180` など）の居場所ができる。題の下に見てほしい所が出て、左の端に紫の帯（帯の色は役割ごと。[居場所の色](/protocol/#居場所の色)）が付くので、その色でサイドバーのほかのメンバーと分かる。同じ Staff Engineer メンバーに次の頼みが届くと、題と説明はその頼みに替わる。Staff Engineer メンバーは見る物と依頼書を読み、レビューのページ（callboard のページの一覧で、役割 `staff-engineer`・種類 `review`）を置いて返す。課題管理の課題には「レビュー」の記録が付く。
+- 頼まれると、Herdr.app に `🔍 レビュー <課題の Key>: <見る物>`（`🔍 レビュー t-uepv: PR #180` など）の居場所ができる。題の頭の印（印は役割ごと。[居場所の印](/protocol/#居場所の印)）で、ほかのメンバーと分かる。同じ Staff Engineer メンバーに次の頼みが届くと、題はその頼みに替わる。Staff Engineer メンバーは見る物と依頼書を読み、レビューのページ（callboard のページの一覧で、役割 `staff-engineer`・種類 `review`）を置いて返す。課題管理の課題には「レビュー」の記録が付く。
 - レビューは助言で、受けるかは課題のメンバーが決める。メンバーが「直すべき」を受けない時だけ TPM メンバーに上がり（`roster ask tpm --review <番号>`）、範囲・優先・設計の好みに関わる物は、TPM メンバーが Product Manager に聞く。受けずに進めると決まったら、TPM メンバーか Product Manager が `roster review allow <番号> --note "<決めたこと>"` で記録し、`roster pr merge` が通るようになる。TPM メンバーは、上がってこないレビューのメッセージを受け取らない。
 - Staff Engineer メンバーは、課題のメンバーと一緒に TPM メンバーが閉じる。
 - model などを替えるなら、`.claude/roles/config.jsonc` の `staff-engineer` に書く（[設定](/configuration/)）。Staff Engineer メンバーは頼みの命令が起こすので、課題ごとに旗で替える手は無い（TPM メンバーがメンバーを起こし直す時だけ、`roster assign --model`・`--effort` が効く）。既定は Opus 5.5・high。
@@ -217,14 +217,14 @@ roster review list --key AI-12
 
 ### Auditor を起こす（初めと、host を起こし直した後）
 
-cmux の中の shell で、TPM メンバーを起こした folder に移って打つ。
+Herdr.app の窓で作った terminal で、TPM メンバーを起こした folder に移って打つ。
 
 ```sh
 cd <TPM メンバーを起こした folder>
 <roster の置き場所>/cli/bin/roster audit start
 ```
 
-- cmux に `Audit` の居場所ができ、Auditor が名乗って待つ。Auditor は project に 1 人で、もうあれば「その居場所で `/clear` を打ってから、`/audit` を呼んでください」と断る。
+- Herdr.app に `Audit` の居場所ができ、Auditor が名乗って待つ。Auditor は project に 1 人で、もうあれば「その居場所で `/clear` を打ってから、`/audit` を呼んでください」と断る。
 - この命令は Product Manager が自分の手で打つ。TPM メンバーとほかのメンバーが打つと guard が止める。
 - model などを替えるなら `--model`・`--effort` を付けるか、`.claude/roles/config.jsonc` の `auditor` に書く（[設定](/configuration/)）。既定は Fable 5.2・high。
 
@@ -243,13 +243,13 @@ cd <TPM メンバーを起こした folder>
 
 ### 報告を読んで、答える
 
-1. 監査が済むと、`Audit` の居場所から通知のバナーが出る。居場所の画面に、要点と、決めてほしいこと（勧告ごとに、する・受け入れる・見送る）が出ている。詳しくは監査のページ（callboard のページの一覧で、役割 `auditor`）。まとめ（種類 `audit`）で全体を見て、勧告ごとの詳細（種類 `finding`。まとめの表と「決めてほしいこと」から link）で、選べる手の比べ・お勧めの訳・何もしないとどうなるかを読んで決める。
+1. 監査が済むと、Auditor が `Audit` の居場所で手を止める。居場所の画面に、要点と、決めてほしいこと（勧告ごとに、する・受け入れる・見送る）が出ている。詳しくは監査のページ（callboard のページの一覧で、役割 `auditor`）。まとめ（種類 `audit`）で全体を見て、勧告ごとの詳細（種類 `finding`。まとめの表と「決めてほしいこと」から link）で、選べる手の比べ・お勧めの訳・何もしないとどうなるかを読んで決める。
 2. **その居場所に答えを書く**（「R1 はする、R2 は受け入れる、R3 は見送る」）。TPM メンバーを通さない。
 3. Auditor が、受け入れた件を台帳に書き、決定を TPM メンバーに渡す。TPM メンバーは、「する」の勧告を課題にしてメンバーに振る。TPM メンバーが起きていなければ、Auditor はそう言って待つ（TPM メンバーを起こした後に、送り直させる）。
 
 ### Auditor を閉じる・起こし直す
 
-- Auditor は Product Manager が閉じる（cmux で居場所を閉じる）。TPM メンバーは閉じられない。閉じても、監査のページ・台帳・監査線の記録（状態の folder の `audits.jsonl`）は残る。
+- Auditor は Product Manager が閉じる（Herdr.app で居場所を閉じる）。TPM メンバーは閉じられない。閉じても、監査のページ・台帳・監査線の記録（状態の folder の `audits.jsonl`）は残る。
 - 閉じた・消えた後は、上の `roster audit start` で起こし直す。
 
 ## 新しい環境の準備（roster setup）
@@ -559,7 +559,7 @@ AI の使用量（トークンと額）を、見る人が選んだ項目で見�
 
 ## メッセージキュー（NATS）
 
-メンバーどうしのメッセージを預かり、受け手ごとに配る段取り（取り置き・渡せたの確かめ・渡し直し・上限・期限）を受け持つ、既存のオープンソース [NATS](https://nats.io/) の server（JetStream を入れて使う）。roster は、これを「配りの口」（`cli/src/mailroom/`。[開発](/development/#nats-jetstreamメッセージキューとのつなぎ)）の向こうに置く。**メンバーどうしのメッセージは、いつもここを通る**（cmux は運ばない。roster を使う project では、NATS が動いていること。下の「[届くことを確かめる・戻す](#届くことを確かめる戻す)」）。Apple Container（`container` CLI）で動かし、`127.0.0.1` だけで待ち受ける。起こす・止める・上げるのは DevOps Engineer メンバーで、命令は `roster infra run nats -- <命令>` で打つ（この repo の `.claude/roles/config.jsonc` の「TPM に相談」）。
+メンバーどうしのメッセージを預かり、受け手ごとに配る段取り（取り置き・渡せたの確かめ・渡し直し・上限・期限）を受け持つ、既存のオープンソース [NATS](https://nats.io/) の server（JetStream を入れて使う）。roster は、これを「配りの口」（`cli/src/mailroom/`。[開発](/development/#nats-jetstreamメッセージキューとのつなぎ)）の向こうに置く。**メンバーどうしのメッセージは、いつもここを通る**（連携の道具の herdr は運ばない。roster を使う project では、NATS が動いていること。下の「[届くことを確かめる・戻す](#届くことを確かめる戻す)」）。Apple Container（`container` CLI）で動かし、`127.0.0.1` だけで待ち受ける。起こす・止める・上げるのは DevOps Engineer メンバーで、命令は `roster infra run nats -- <命令>` で打つ（この repo の `.claude/roles/config.jsonc` の「TPM に相談」）。
 
 | 物 | 値 |
 |---|---|
@@ -588,8 +588,8 @@ roster infra run nats -- container run -d --name roster-nats \
 
 ### 止める・host を起こし直した後
 
-- 止めている間、**どのメンバーも、どこへも送れない**（送る命令はみな「メッセージキューが応えません。送っていません」で止まり、居場所の状態（サイドバー）に「メッセージキューが応えません」と出る。直してと頼む `roster ask devops` も同じ）。課題に記録を書く命令は、記録を書く前に止まる。確認・提案・計画・結果・レビューのページを置く `roster page put` も、置く前の検査で止まる。
-- cmux に落として送る道は無い。`roster report incident` だけは、止まらずに台帳に書き、「メッセージキューが応えないので、TPM メンバーには送っていない（台帳には書いた…）」と出して終わる。止まっている事は、台帳と、居場所の状態で気づく（止まった回は `gate.jsonl` に `queue` と残る）。
+- 止めている間、**どのメンバーも、どこへも送れない**（送る命令はみな「メッセージキューが応えません。送っていません」で止まり、居場所の状態（Herdr.app の tab の名）に「メッセージキューが応えません」と出る。直してと頼む `roster ask devops` も同じ）。課題に記録を書く命令は、記録を書く前に止まる。確認・提案・計画・結果・レビューのページを置く `roster page put` も、置く前の検査で止まる。
+- 連携の道具に落として送る道は無い。`roster report incident` だけは、止まらずに台帳に書き、「メッセージキューが応えないので、TPM メンバーには送っていない（台帳には書いた…）」と出して終わる。止まっている事は、台帳と、居場所の状態で気づく（止まった回は `gate.jsonl` に `queue` と残る）。
 - だから、止める前に、止めると【ask-tpm】で知らせ、答えを待つ。止めるのは `roster infra run nats -- container stop roster-nats`。
 - host を起こし直すと止まったままになる。Product Manager が `roster setup` を打てば、ほかの container と一緒に y 1 つで起こす（[止まった時](#止まった時pc-の再起動の後など)）。メンバーが 1 つだけ起こす時は、`container system start` の後に DevOps Engineer メンバーが `roster infra run nats -- container start roster-nats` を打つ。預かった物・取り置き・取り口の位置は volume から戻る（取り置き中だった物は、取った時から 30 秒の所で渡し直される）。
 - volume（`roster-nats-data`）は消さない。
@@ -691,7 +691,7 @@ Staff Engineer メンバーが、PR を試す使い捨ての container（`roster
 
 ## メンバーが落ちた後の調べ方
 
-メンバーの Claude Code の session・cmux・container が思わず止まった時に、何が・いつ・どの process の合図で止まったかを、後から引く手順。2026-11-23 の朝（05:33:17 JST）に、メンバーの session が打った `pkill -f "castlist-server" -n` が、command line に `-n` を含む process すべてに SIGTERM を送り、メンバーの session 3 つ・cmux-cua の helper・container がいっせいに止まった件（台帳 #89）は、この 3 つの手で元まで追えた。見張りは置いていないので、記録は macOS と Claude Code が元から残す物だけ。
+メンバーの Claude Code の session・連携の道具・container が思わず止まった時に、何が・いつ・どの process の合図で止まったかを、後から引く手順。2026-11-23 の朝（05:33:17 JST）に、メンバーの session が打った `pkill -f "castlist-server" -n` が、command line に `-n` を含む process すべてに SIGTERM を送り、メンバーの session 3 つ・その時の連携の道具（cmux）の helper・container がいっせいに止まった件（台帳 #89）は、この 3 つの手で元まで追えた。見張りは置いていないので、記録は macOS と Claude Code が元から残す物だけ。
 
 - 打つのは読むだけの命令に限る。process を止める・合図を送る命令は、確かめのためにも打たない。
 - 今は、`pkill`・`killall` と pid を名指さない `kill` を、roster が起こした session では guard が止める（[メンバーのあいだの決まり](/protocol/#guard)）。止まるのは「うっかり」までで、script に包んだ物や Product Manager の手元の session は止めない。
