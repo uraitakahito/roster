@@ -2,7 +2,7 @@
   "schema_version": 2,
   "diagram_type": "workflow",
   "meta": {
-    "title": "guard が命令の字を見る主な見方",
+    "title": "guard が命令の文字列を調べる主な見方",
     "output": "x.html"
   },
   "lanes": [

@@ -4,7 +4,7 @@
 帯 out: 結果
 箱 member.cmd: 命令を打つ | Bash・Monitor | 今
 箱 guard.hook: hook が呼ぶ | 実行の前に | 今
-箱 guard.judge: 字で見る | roster guard | 今
+箱 guard.judge: 文字列を調べる | roster guard | 今
 箱 out.pass: 通す | 何も出さない | 良
 箱 out.stop: 止める | 訳と代わりの手 | 悪
 箱 out.log: 記録 | guard.jsonl | 今
