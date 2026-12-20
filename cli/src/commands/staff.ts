@@ -9,7 +9,7 @@ import type { Context } from '../context.ts';
 import { docMismatchFor, ruleText } from '../doc-mismatch.ts';
 import { ROLES, WAIT, type RoleName } from '../protocol.ts';
 import { addReview, leadReviews, openReviews, parsePullName, patchReview, pullKey, readHead, readReviews, recordHead, removeReview, reviewLabel, sameTarget, VERDICTS, type Review, type Verdict } from '../reviews.ts';
-import { isRepoMember, readRole, staffKey, subjectOf, writeRole, type RoleRecord } from '../roster.ts';
+import { isAlive, isRepoMember, readRole, staffKey, subjectOf, writeRole, type RoleRecord } from '../roster.ts';
 import { resolveSettings, type SettingsLayer } from '../settings.ts';
 import { skillSetDir, TpmError } from '../skill-sets.ts';
 import { issueCopy, launch, NotStartedError, roleDefaults } from './launch.ts';
@@ -22,6 +22,7 @@ import { assertOwnPr } from '../own-pr.ts';
 import { checkoutPull, ensurePlace, parsePull, placeDir } from '../review-place.ts';
 import { pruneReview } from '../review-run.ts';
 import { ownSession, reviewWork, sendWork } from './work.ts';
+import { present } from '../status.ts';
 
 /** Staff Engineer メンバーの役割の名。 */
 export const STAFF: RoleName = 'staff-engineer';
@@ -205,11 +206,10 @@ export function markDelivered(ctx: Context, asks: Review[], member: Pick<RoleRec
 export function relabelStaff(ctx: Context, member: RoleRecord, subjectKey: string, asks: Review[]): string[] {
   const { target, description } = reviewLabel(asks);
   const title = ROLES[STAFF].title(subjectKey, target);
-  try {
-    ctx.workspaces.relabel(member.address ?? '', { title, ...(description === undefined ? {} : { description }) });
-  }
-  catch (e) {
-    return [`居場所の題を替えられなかった（名簿の題は ${member.title} のまま）: ${e instanceof Error ? e.message : String(e)}`];
+  // 説明の無い頼みは、前の説明を消す。
+  const failed = present(ctx, member.address ?? '', { title, description: description ?? null });
+  if (failed !== undefined) {
+    return [`居場所の題を替えられなかった（名簿の題は ${member.title} のまま）: ${failed}`];
   }
   member.title = title;
   writeRole(ctx, member);
@@ -353,7 +353,7 @@ export async function askReview(ctx: Context, options: AskReviewOptions): Promis
   if (isRepoMember(self)) return [...await askLeadReview(ctx, self, urls.map(fields), focus), ...notMine];
   const subject = staffSubject(ctx, self.key);
   const member = readRole(ctx, staffKey(self.key));
-  const alive = member?.address !== undefined && ctx.workspaces.workspaces().some(s => s.address === member.address);
+  const alive = member?.address !== undefined && isAlive(ctx, member.address);
   // 前の頼みで、Staff Engineer メンバーに渡したがまだ返っていない物（メンバーが居る時は、その後ろに積む）と、まだ渡していない物（前の流れで TPM メンバーに送られたまま、振られていない頼み。一緒に渡す）。
   const open = openReviews(ctx, self.key);
   const before = open.filter(r => r.brief !== undefined);
@@ -481,7 +481,7 @@ function preparePlace(ctx: Context, key: string, urls: string[], checkout: boole
  */
 async function askLeadReview(ctx: Context, self: RoleRecord, asking: Omit<Review, 'n' | 'askedAt' | 'key' | 'by'>[], focus: string | undefined): Promise<string[]> {
   const lead = self.subject === undefined ? undefined : readRole(ctx, self.subject);
-  if (lead === undefined || lead.address === undefined || !ctx.workspaces.workspaces().some(s => s.address === lead.address)) {
+  if (lead === undefined || lead.address === undefined || !isAlive(ctx, lead.address)) {
     throw new TpmError(`${self.subject ?? ''} の Tech Lead メンバーがありません。レビューは頼んでいません。roster ask tpm で TPM メンバーに知らせてください`);
   }
   const before = openReviews(ctx, self.key).filter(r => r.brief !== undefined);

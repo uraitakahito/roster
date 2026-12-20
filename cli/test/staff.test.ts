@@ -15,7 +15,7 @@ import { ROLES } from '../src/protocol.ts';
 import { addReview } from '../src/reviews.ts';
 import { readRole, requireRole, staffKey, subjectOf } from '../src/roster.ts';
 import { claudeArgs } from '../src/run-role.ts';
-import { BRIEF, staffRoot, world, type World } from './helpers.ts';
+import { BRIEF, staffRoot, withPort, world, type World } from './helpers.ts';
 
 const TPM = { model: 'claude-opus-5-5', effort: 'medium' };
 const SE = { role: 'software-engineer', title: '計画と実装', brief: BRIEF, wait: 0 } as const;
@@ -92,10 +92,11 @@ describe('roster assign --role staff-engineer', () => {
 
   test('色を付けられなくても止めない。宛先は名簿に書き、1 行で知らせる', async () => {
     const w = await started();
-    const setColor = (): never => {
-      throw new Error('unknown color');
-    };
-    const tpm = { ...w.tpm, workspaces: Object.assign(Object.create(w.tpm.workspaces) as Context['workspaces'], { setColor }) };
+    const tpm = withPort(w.tpm, {
+      present: () => {
+        throw new Error('unknown color');
+      },
+    });
     const out = await assign(tpm, 'AI-8', STAFF);
     expect(out[0]).toBe('起こした: レビュー AI-8: 計画 plan-1（file:2・Opus 5.5 · high）');
     expect(out).toContain('居場所の色（Purple）を付けられなかった: unknown color');
@@ -105,7 +106,7 @@ describe('roster assign --role staff-engineer', () => {
   test('Staff Engineer メンバーの題は命令が作るので、--title は止める（黙って捨てない）', async () => {
     const w = await started();
     await expect(assign(w.tpm, 'AI-8', { ...STAFF, title: 'レビュー' })).rejects.toThrow(/Staff Engineer メンバーの題は、レビューの頼みから命令が作ります。--title は書かないでください/);
-    expect(w.wire.workspaces().map(s => s.address)).toEqual(['file:1']);
+    expect(w.wire.list().map(s => s.address)).toEqual(['file:1']);
   });
 
   test('model などは 旗 > config.jsonc の staff-engineer の欄 > 役割の既定', async () => {
@@ -119,14 +120,14 @@ describe('roster assign --role staff-engineer', () => {
     await expect(assign(w.tpm, 'AI-9', STAFF)).rejects.toThrow(/AI-9 のメンバーが名簿にいません。Staff Engineer メンバーは、課題のメンバーの隣に起こします/);
     await expect(assign(w.tpm, 'AI-8.staff', STAFF)).rejects.toThrow(/roster assign <課題の Key> --role staff-engineer/);
     await expect(assign(w.tpm, 'AI-8.staff', SE)).rejects.toThrow(/roster assign <課題の Key> --role staff-engineer/);
-    expect(w.wire.workspaces().map(s => s.address)).toEqual(['file:1']);
+    expect(w.wire.list().map(s => s.address)).toEqual(['file:1']);
   });
 
   test('skill がまだ無ければ、起こす前に止まる', async () => {
     const w = await started();
     const bare = { ...w.tpm, root: realpathSync(mkdtempSync(join(tmpdir(), 'roster-root-'))) };
     await expect(assign(bare, 'AI-8', STAFF)).rejects.toThrow(/skill \/staff-engineer がまだありません/);
-    expect(w.wire.workspaces().map(s => s.address)).toEqual(['file:1']);
+    expect(w.wire.list().map(s => s.address)).toEqual(['file:1']);
   });
 
   test('Staff Engineer メンバーの hook は、file を書き替える道具も見る。audit fresh は呼ばない。最初の入力は /staff-engineer', () => {
@@ -164,7 +165,7 @@ describe('roster close', () => {
     expect(await close(w.tpm, 'AI-8')).toEqual(['閉じた: SWE AI-8: 計画と実装（file:1）', '閉じた: レビュー AI-8: 計画 plan-1（file:2）', `レビューの場所を消した: ${placeDir(w.tpm, 'AI-8')}`]);
     expect(existsSync(placeDir(w.tpm, 'AI-8'))).toBe(false);
     expect((await roles(w.tpm))[0]).toBe('名簿: メンバーはいない');
-    expect(w.wire.workspaces()).toEqual([]);
+    expect(w.wire.list()).toEqual([]);
 
     const again = await reviewed();
     expect(await close(again.tpm, 'AI-8.staff')).toEqual(['閉じた: レビュー AI-8: 計画 plan-1（file:2）', `レビューの場所を消した: ${placeDir(again.tpm, 'AI-8')}`]);

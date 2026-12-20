@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'vitest';
-import { reportDone, wait } from '../src/commands/messages.ts';
+import { isMember, reportDone, wait } from '../src/commands/messages.ts';
 import { hello } from '../src/commands/role-side.ts';
 import { assign, close, roles } from '../src/commands/tpm-side.ts';
 import type { ShownStatus } from '../src/status.ts';
 import { putWait, shownWait, statusFile } from '../src/status.ts';
-import { BRIEF, world } from './helpers.ts';
+import { BRIEF, withPort, world } from './helpers.ts';
 
 const SE = { role: 'software-engineer', title: '計画と実装', brief: BRIEF, wait: 0 } as const;
 const NOW = '2026-11-20T12:00:00.000Z';
@@ -29,7 +29,7 @@ describe('状態 wait を state に持つ', () => {
   test('見せられなくても、命令を止めずに state を替え、結果に 1 行出す', () => {
     const w = world();
     putWait(w.tpm, 'file:tpm', '前');
-    const broken = { ...w.tpm, workspaces: Object.assign(Object.create(w.wire) as typeof w.wire, { setStatus: fail }) };
+    const broken = withPort(w.tpm, { present: fail });
     putWait(broken, 'file:tpm', '後');
     expect(shownWait(w.tpm, 'file:tpm')).toBe('後');
     expect(w.wire.status('file:tpm')?.wait).toBe('前');
@@ -42,10 +42,40 @@ describe('状態 wait を state に持つ', () => {
     await assign(w.tpm, 't-x7k2', SE);
     const se = w.role('t-x7k2', 'file:1');
     await hello(se);
-    const broken = { ...se, workspaces: Object.assign(Object.create(se.workspaces) as typeof se.workspaces, { setStatus: fail }) };
+    const broken = withPort(se, { present: fail });
     expect(wait(broken, 'work', '実装')).toEqual(['状態: 作業中: 実装']);
     expect(w.printed.at(-1)).toContain('居場所に状態（作業中: 実装）を見せられなかった');
     expect(await rowOf(w, 't-x7k2')).toContain('file:1（作業中: 実装）');
+  });
+
+  test('道具が丸ごと答えない間も、roster wait はメンバーでも TPM メンバーでも通る（自分の宛先を道具に聞かない）', async () => {
+    const w = world();
+    await hello(w.tpm);
+    await assign(w.tpm, 't-x7k2', SE);
+    const se = w.role('t-x7k2', 'file:1');
+    await hello(se);
+    // 居場所の印（seat）は環境から読むので残る。道具に聞く操作は、どれも落ちる。
+    const down = { self: fail, alive: fail, list: fail, read: fail, present: fail };
+    expect(wait(withPort(se, down), 'work', '実装')).toEqual(['状態: 作業中: 実装']);
+    expect(w.printed.at(-1)).toContain('居場所に状態（作業中: 実装）を見せられなかった');
+    expect(wait(withPort(w.tpm, down), 'pm', '答え')).toEqual(['状態: 回答待ち(PM): 答え']);
+    expect(w.printed.at(-1)).toContain('居場所に状態（回答待ち(PM): 答え）を見せられなかった');
+    expect(shownWait(w.tpm, 'file:tpm')).toBe('回答待ち(PM): 答え');
+  });
+
+  test('TPM メンバーの居場所かは、名乗りで覚えた居場所の印で照らす。印の無い前の版の記録だけ、道具に聞く', async () => {
+    const w = world();
+    await hello(w.tpm);
+    expect(w.tpm.state.read('tpm.jsonc')).toEqual({ address: 'file:tpm', seat: 'file:tpm' });
+    expect(isMember(withPort(w.tpm, { self: fail }))).toBe(true);
+    expect(isMember(withPort(w.tpm, { seat: () => 'file:9' }))).toBe(false);
+    // この session の環境に印が無い時は、前の道（道具に聞く）に戻る。
+    expect(isMember(withPort(w.tpm, { seat: () => undefined }))).toBe(true);
+    expect(isMember(withPort(w.tpm, { seat: () => undefined, self: () => 'file:9' }))).toBe(false);
+    w.tpm.state.write('tpm.jsonc', { address: 'file:tpm' });
+    expect(isMember(w.tpm)).toBe(true);
+    expect(isMember(withPort(w.tpm, { self: () => 'file:9' }))).toBe(false);
+    expect(isMember(withPort(w.tpm, { self: fail }))).toBe(false);
   });
 
   test('名乗り・roster wait・送る命令の後の待ちが、どれも state に入る', async () => {
@@ -73,7 +103,7 @@ describe('名簿は、状態を state から読む', () => {
     await hello(se);
     expect(await rowOf(w, 't-x7k2')).toContain('file:1（作業中: 依頼書を読む）');
     // 道具の側の字だけを替えても、名簿には出ない。
-    w.wire.setStatus.call(Object.assign(Object.create(w.wire) as typeof w.wire, { self: 'file:1' }), 'wait', '道具の側だけの字');
+    w.wire.present('file:1', { wait: '道具の側だけの字' });
     expect(w.wire.status('file:1')?.wait).toBe('道具の側だけの字');
     expect(await rowOf(w, 't-x7k2')).toContain('file:1（作業中: 依頼書を読む）');
   });
@@ -114,7 +144,7 @@ describe('名簿は、状態を state から読む', () => {
     await assign(w.tpm, 't-x7k2', SE);
     await hello(w.role('t-x7k2', 'file:1'));
     // 居場所が消えた後に、同じ宛先を別の者が使って状態を出した。
-    w.wire.close('file:1');
+    w.wire.stop('file:1');
     w.tpm.state.write(statusFile('file:1'), { wait: '作業中: 別の者', at: NOW } satisfies ShownStatus);
     await close(w.tpm, 't-x7k2');
     expect(shownWait(w.tpm, 'file:1')).toBe('作業中: 別の者');

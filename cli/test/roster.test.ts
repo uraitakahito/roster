@@ -12,7 +12,8 @@ import { modelLabel, modelStatus, ROLES, TPM_COLOR } from '../src/protocol.ts';
 import { readRole, requireRole, writeRole } from '../src/roster.ts';
 import { claudeArgs, roleEnv } from '../src/run-role.ts';
 import { TpmError } from '../src/skill-sets.ts';
-import { BRIEF, world } from './helpers.ts';
+import type { View } from '../src/transport/types.ts';
+import { BRIEF, withPort, world } from './helpers.ts';
 
 const SE = { role: 'software-engineer', title: '計画と実装', brief: BRIEF, wait: 0 } as const;
 
@@ -27,7 +28,7 @@ describe('hello（TPM メンバー）', () => {
   test('$ROSTER_KEY が無ければ TPM メンバーとして名乗る: 宛先を状態に書き、状態を出し、名簿を出す', async () => {
     const w = world();
     expect(await hello(w.tpm)).toEqual([...missingCastlistWarning(w.tpm), 'TPM メンバーの宛先: file:tpm', `設定: ${w.project}/.claude/roles/config.jsonc`, '課題管理: none（既定）・連携: file', '文書の食い違い: みな挙げるだけ（既定）', '名簿: メンバーはいない']);
-    expect(w.tpm.state.read('tpm.jsonc')).toEqual({ address: 'file:tpm' });
+    expect(w.tpm.state.read('tpm.jsonc')).toEqual({ address: 'file:tpm', seat: 'file:tpm' });
     expect(w.wire.status('file:tpm')).toEqual({ model: 'Opus 5.5 · medium', wait: '作業中: 起動' });
   });
 
@@ -57,10 +58,8 @@ describe('hello（TPM メンバー）', () => {
   });
 });
 
-/** setColor を差し替えた TPM メンバー（自分の居場所は一覧に載らないので、file の連携では色を読めない）。 */
-function painting(tpm: Context, setColor: (address: string, color: string) => void): Context {
-  return { ...tpm, workspaces: Object.assign(Object.create(tpm.workspaces) as Context['workspaces'], { setColor }) };
-}
+/** 見せる操作を差し替えた TPM メンバー（自分の居場所は一覧に載らないので、file の連携では題・色を読めない）。 */
+const painting = (tpm: Context, present: (address: string, view: View) => void): Context => withPort(tpm, { present });
 
 describe('居場所の色', () => {
   test('どの役割も色を持ち、TPM メンバーとも互いとも違う。選んだ居場所の地の青と紛れる色は使わない', () => {
@@ -94,21 +93,22 @@ describe('居場所の色', () => {
     const w = world();
     await hello(w.tpm);
     await assign(w.tpm, 't-x7k2', SE);
-    w.wire.setColor('file:1', 'Red');
+    w.wire.present('file:1', { color: 'Red' });
     await hello(w.role('t-x7k2', 'file:1'));
     expect(w.wire.look('file:1')?.color).toBe('Green');
   });
 
-  test('TPM メンバーは、名乗る時に自分の居場所に色を付ける。付けられなくても名乗りは止めず、1 行で知らせる', async () => {
+  test('TPM メンバーは、名乗る時に自分の居場所に題・色・model を見せる。見せられなくても名乗りは止めず、1 行で知らせる', async () => {
     const w = world();
-    const painted: string[][] = [];
-    await hello(painting(w.tpm, (address, color) => painted.push([address, color])));
-    expect(painted).toEqual([['file:tpm', 'Amber']]);
+    const painted: [string, View][] = [];
+    await hello(painting(w.tpm, (address, view) => painted.push([address, view])));
+    expect(painted[0]).toEqual(['file:tpm', { title: 'Technical Program Manager', color: 'Amber', model: 'Opus 5.5 · medium' }]);
     const out = await hello(painting(w.tpm, () => {
       throw new Error('unknown color');
     }));
-    expect(out).toContain('居場所の色（Amber）を付けられなかった: unknown color');
-    expect(w.tpm.state.read('tpm.jsonc')).toEqual({ address: 'file:tpm' });
+    expect(out).toContain('居場所に見せられなかった（題・色・状態 model。命令は続けた）: unknown color');
+    // 名乗った宛先と居場所の印を覚える（後の命令は、道具に聞かずに照らす）。
+    expect(w.tpm.state.read('tpm.jsonc')).toEqual({ address: 'file:tpm', seat: 'file:tpm' });
   });
 });
 
@@ -118,7 +118,7 @@ describe('assign', () => {
     await expect(assign(w.tpm, 't-x7k2', { role: 'auditor', wait: 0 })).rejects.toThrow(/Auditor（Key audit）は、Product Manager が roster audit start で起こします/);
     await expect(assign(w.tpm, 'audit', { ...SE })).rejects.toThrow(/Auditor（Key audit）は、Product Manager が roster audit start で起こします/);
     expect(await roles(w.tpm)).toEqual(['名簿: メンバーはいない']);
-    expect(w.wire.workspaces()).toEqual([]);
+    expect(w.wire.list()).toEqual([]);
   });
 
   test('名簿に書き、短い命令で居場所を作る', async () => {
@@ -139,7 +139,7 @@ describe('assign', () => {
       address: 'file:1',
     });
     expect(w.wire.command('file:1')).toBe(`${w.tpm.root}/cli/bin/roster run-role t-x7k2 --project ${w.project} --state ${w.tpm.state.dir}`);
-    expect(w.wire.workspaces()).toEqual([{ address: 'file:1', title: 'SWE t-x7k2: 計画と実装' }]);
+    expect(w.wire.list()).toEqual([{ address: 'file:1', title: 'SWE t-x7k2: 計画と実装' }]);
     expect(out).toEqual(['起こした: SWE t-x7k2: 計画と実装（file:1・Opus 5.5 · medium）', `folder: ${w.project}`, '名乗り（roster hello）は待っていない']);
   });
 
@@ -193,10 +193,10 @@ describe('assign', () => {
 
   test('名乗らなければ、画面の終わりを添えて止まり、居場所は残す', async () => {
     const w = world();
-    const tpm = { ...w.tpm, workspaces: Object.assign(w.wire, { screen: () => 'line 1\nError: something\n' }) };
+    const tpm = withPort(w.tpm, { read: () => 'line 1\nError: something\n' });
     await expect(assign(tpm, 't-x7k2', { ...SE, wait: 4 })).rejects.toThrow(/4 秒たっても名乗りません。居場所は残してあります。画面の終わり:\nline 1\nError: something/);
     expect(w.slept()).toBe(2);
-    expect(w.wire.workspaces()).toHaveLength(1);
+    expect(w.wire.list()).toHaveLength(1);
   });
 
   test.each([
@@ -204,16 +204,16 @@ describe('assign', () => {
     ['命令の誤り', 'Unknown command: /software-engineer', /Unknown command でした/],
   ])('%sなら居場所を閉じてから止まる', async (_, screen, message) => {
     const w = world();
-    const tpm = { ...w.tpm, workspaces: Object.assign(w.wire, { screen: () => screen }) };
+    const tpm = withPort(w.tpm, { read: () => screen });
     await expect(assign(tpm, 't-x7k2', { ...SE, wait: 2 })).rejects.toThrow(message);
-    expect(w.wire.workspaces()).toEqual([]);
+    expect(w.wire.list()).toEqual([]);
     expect(readRole(w.tpm, 't-x7k2')?.address).toBeUndefined();
   });
 
   test.each([Number.NaN, -1, Number.POSITIVE_INFINITY])('--wait が %s なら、起こす前に止まる', async (wait) => {
     const w = world();
     await expect(assign(w.tpm, 't-x7k2', { ...SE, wait })).rejects.toThrow(/--wait は 0 以上の数にしてください/);
-    expect(w.wire.workspaces()).toEqual([]);
+    expect(w.wire.list()).toEqual([]);
     expect(readRole(w.tpm, 't-x7k2')).toBeUndefined();
   });
 
@@ -221,8 +221,8 @@ describe('assign', () => {
     const w = world();
     await assign(w.tpm, 't-x7k2', SE);
     await expect(assign(w.tpm, 't-x7k2', { role: 'software-engineer', wait: 0 })).rejects.toThrow(/t-x7k2 のメンバーはもう動いています（file:1）。新しい依頼書を --brief で/);
-    expect(w.wire.workspaces()).toHaveLength(1);
-    w.wire.close('file:1');
+    expect(w.wire.list()).toHaveLength(1);
+    w.wire.stop('file:1');
     expect((await assign(w.tpm, 't-x7k2', SE))[0]).toMatch(/^起こし直した: .*file:2/);
   });
 
@@ -363,6 +363,23 @@ describe('hello', () => {
     expect(w.wire.status('file:1')).toEqual({ model: 'Fable 5.2 · medium', wait: '作業中: 依頼書を読む' });
   });
 
+  test('名乗り直すと、名簿の宛先を今の居場所に直す（道具を起こし直して居場所を復元すると、宛先が替わる）。道具が答えなければ名簿の宛先のまま進む', async () => {
+    const w = world();
+    await hello(w.tpm);
+    await assign(w.tpm, 't-x7k2', SE);
+    await hello(w.role('t-x7k2', 'file:1'));
+    expect(await hello(w.role('t-x7k2', 'file:7'))).toContain('自分の宛先: file:7');
+    expect(requireRole(w.tpm, 't-x7k2').address).toBe('file:7');
+    expect(w.wire.status('file:7')?.wait).toBe('作業中: 依頼書を読む');
+    const down = withPort(w.role('t-x7k2', 'file:9'), {
+      self: () => {
+        throw new TpmError('道具が答えない');
+      },
+    });
+    expect(await hello(down)).toContain('自分の宛先: file:7');
+    expect(requireRole(w.tpm, 't-x7k2').address).toBe('file:7');
+  });
+
   test('課題の Key が Jira の形なら、課題管理が none でも中身の読み方を返す', async () => {
     const w = world();
     await hello(w.tpm, { model: 'claude-opus-5-5', effort: 'medium' });
@@ -422,13 +439,23 @@ describe('inbox', () => {
 });
 
 describe('roles と close', () => {
+  test('口の表に無い頭の宛先（外した道具で起こした古い行）は、消えたと出し、閉じて名簿から消せる', async () => {
+    const w = world();
+    await hello(w.tpm);
+    await assign(w.tpm, 't-x7k2', SE);
+    writeRole(w.tpm, { ...requireRole(w.tpm, 't-x7k2'), address: 'pane:3' });
+    expect((await roles(w.tpm)).find(l => l.startsWith('- t-x7k2 '))).toContain('消えた');
+    await close(w.tpm, 't-x7k2');
+    expect(readRole(w.tpm, 't-x7k2')).toBeUndefined();
+  });
+
   test('動いているメンバーは状態を、消えたメンバーは消えたと出す', async () => {
     const w = world();
     await hello(w.tpm, { model: 'claude-opus-5-5', effort: 'medium' });
     await assign(w.tpm, 't-a3b4', SE);
     await assign(w.tpm, 'app#12', { role: 'sustaining-engineer', wait: 0 });
     await hello(w.role('t-a3b4', 'file:1'));
-    w.wire.close('file:2');
+    w.wire.stop('file:2');
     expect(await roles(w.tpm)).toEqual([
       '名簿:',
       '- app#12  Sustaining app#12  消えた（居場所が無い。roster assign で起こし直すか、roster close で名簿から消す）',
@@ -440,10 +467,10 @@ describe('roles と close', () => {
     const w = world();
     await assign(w.tpm, 't-a3b4', SE);
     await assign(w.tpm, 't-b5c6', SE);
-    w.wire.close('file:2');
+    w.wire.stop('file:2');
     expect(await close(w.tpm, 't-a3b4')).toEqual(['閉じた: SWE t-a3b4: 計画と実装（file:1）']);
     expect(await close(w.tpm, 't-b5c6')).toEqual(['閉じた: SWE t-b5c6: 計画と実装（居場所はもう無かった）']);
-    expect(w.wire.workspaces()).toEqual([]);
+    expect(w.wire.list()).toEqual([]);
     expect(await roles(w.tpm)).toEqual(['名簿: メンバーはいない']);
     await expect(close(w.tpm, 't-a3b4')).rejects.toThrow(/名簿にメンバーがいません/);
   });
@@ -485,7 +512,7 @@ describe('自動の圧縮の窓 compactWindow（t-ytmq）', () => {
     const w = world({ 'software-engineer': { compactWindow: 100000 } });
     await expect(assign(w.tpm, 't-x7k2', SE)).rejects.toThrow('config.jsonc の software-engineer.compactWindow の compactWindow「100000」は、200000 以上の整数');
     await expect(assign(w.tpm, 't-x7k2', { ...SE, compactWindow: '200k' })).rejects.toThrow('--compact-window の compactWindow「200k」は');
-    expect(w.wire.workspaces()).toEqual([]);
+    expect(w.wire.list()).toEqual([]);
     expect(readRole(w.tpm, 't-x7k2')).toBeUndefined();
   });
 });
@@ -586,7 +613,7 @@ describe('計測の環境変数と Code Mode（AI-60）', () => {
   test('起こし直しで --code-mode を付けなければ、codeMode は外れる（圧縮の窓と同じく、起こすたびに決める）', async () => {
     const w = world();
     await assign(w.tpm, 't-x7k2', { ...SE, codeMode: true });
-    w.wire.close('file:1');
+    w.wire.stop('file:1');
     const lines = await assign(w.tpm, 't-x7k2', SE);
     expect(requireRole(w.tpm, 't-x7k2')).not.toHaveProperty('codeMode');
     // 外れたことを、打った TPM メンバーに出す（review-6）
@@ -596,7 +623,7 @@ describe('計測の環境変数と Code Mode（AI-60）', () => {
   test('前のメンバーが Code Mode でなければ、外した行は出さない', async () => {
     const w = world();
     await assign(w.tpm, 't-x7k2', SE);
-    w.wire.close('file:1');
+    w.wire.stop('file:1');
     const lines = await assign(w.tpm, 't-x7k2', SE);
     expect(lines.filter(l => l.startsWith('Code Mode:'))).toEqual([]);
   });

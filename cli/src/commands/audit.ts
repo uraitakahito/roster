@@ -9,13 +9,13 @@ import { createContext, type Context } from '../context.ts';
 import { recordGateStop } from '../evidence.ts';
 import { ledgerBlocked, readIncidents, requireIncident } from '../incidents.ts';
 import { AUDIT_KEY, modelStatus, ROLES, WAIT } from '../protocol.ts';
-import { readRole, writeRole, type RoleRecord, type TpmRecord } from '../roster.ts';
+import { isAlive, readRole, writeRole, type RoleRecord, type TpmRecord } from '../roster.ts';
 import { resolveSettings } from '../settings.ts';
 import { skillSetDir, TpmError } from '../skill-sets.ts';
-import { putWait } from '../status.ts';
+import { presentLines, putWait } from '../status.ts';
 import { numberOf } from './incident.ts';
 import { roleOf } from './infra.ts';
-import { launch, paint } from './launch.ts';
+import { launch } from './launch.ts';
 import { PM_REF, requireUp } from '../castlist.ts';
 import { envOf } from '../env.ts';
 
@@ -48,7 +48,7 @@ export async function auditStart(ctx: Context, options: StartOptions): Promise<s
   const skill = coreSkill(ctx, 'audit', 'SKILL.md');
   if (!existsSync(skill)) throw new TpmError(`skill /audit がまだありません（${skill}）。roster の repo を新しくしてから打ってください`);
   const existing = readRole(ctx, AUDIT_KEY);
-  if (existing?.address !== undefined && ctx.workspaces.workspaces().some(s => s.address === existing.address)) {
+  if (existing?.address !== undefined && isAlive(ctx, existing.address)) {
     throw new TpmError(`Audit の居場所はもうあります（${existing.address}）。その居場所で /clear を打ってから、/audit を呼んでください`);
   }
   const record: RoleRecord = {
@@ -88,12 +88,11 @@ function materials(ctx: Context, events: AuditEvent[]): string[] {
  * TPM メンバーが起きていなくても名乗れる（Auditor は TPM メンバーに頼らない）。
  */
 export function auditorHello(ctx: Context, record: RoleRecord): string[] {
-  record.address = ctx.workspaces.whoami();
+  // Product Manager が手で起こした居場所のこともあるので、宛先は名乗る時に道具に聞く。
+  record.address = ctx.ports.launch.runtime.self();
   record.helloAt = ctx.now().toISOString();
   // Product Manager が手で起こした居場所でも、バナーの hook が名簿と突き合わせられるように、題をここで付ける（色も同じく付け直す）。
-  ctx.workspaces.setTitle(record.title);
-  const painted = paint(ctx, record.address, ROLES[record.role].color);
-  ctx.workspaces.setStatus('model', modelStatus(record.model, record.effort));
+  const painted = presentLines(ctx, record.address, { title: record.title, color: ROLES[record.role].color, model: modelStatus(record.model, record.effort) });
   putWait(ctx, record.address, WAIT.pm('/audit'));
   writeRole(ctx, record);
   return [

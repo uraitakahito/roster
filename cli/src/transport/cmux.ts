@@ -1,10 +1,10 @@
 // cmux の adapter。連携の口を cmux の命令に写す。cmux の言葉（workspace・surface・サイドバー）はこのファイルの外に出さない。
 import type { Exec, ExecResult } from '../exec.ts';
 import { TpmError } from '../skill-sets.ts';
-import type { Workspace, WorkspaceLabel, SpawnOptions, StatusKey, Transport } from './types.ts';
+import type { Display, LaunchSpec, Runtime, View, Workspace } from './types.ts';
 
 /** 状態の鍵ごとの見た目（protocol の「サイドバー」）。 */
-const STATUS_STYLE: Record<StatusKey, string[]> = {
+const STATUS_STYLE: Record<'model' | 'wait', string[]> = {
   model: ['--icon', 'sparkle', '--priority', '90'],
   wait: ['--icon', 'hourglass', '--priority', '80'],
 };
@@ -30,6 +30,9 @@ function transient(r: ExecResult): 'refused' | 'timeout' | undefined {
   return undefined;
 }
 
+/** cmux が答えない（時間切れ・接続の拒否）まま、打ち直しも尽きた。 */
+class CmuxDown extends TpmError {}
+
 /** 打ち直しの差し替え（試験と、hook の中で打ち直さない時）。 */
 export interface CmuxRetry {
   /** false なら打ち直さず、呼びの上限も付けない（cmux が終わりを待つ hook。roster banner）。既定は true。 */
@@ -49,7 +52,7 @@ const sleepSync = (ms: number): void => {
  * cmux が時間切れ・接続の拒否で落ちたら、間を空けて打ち直す（監査 3 の R20 (b)。負荷の高い時の短い揺れで、判定や頼みが止まらないように）。
  * 数分続く落ちは打ち直しでは通らず、今までどおり止まる。
  */
-export class CmuxTransport implements Transport {
+export class CmuxTransport implements Runtime, Display {
   private readonly exec: Exec;
   private readonly retry: boolean;
   private readonly now: () => number;
@@ -64,13 +67,18 @@ export class CmuxTransport implements Transport {
     this.sleep = options.sleep ?? sleepSync;
   }
 
-  whoami(): string {
+  self(): string {
     const caller = (this.json(['identify']) as { caller?: { workspace_ref?: string } }).caller;
     if (!caller?.workspace_ref) throw new TpmError('cmux identify が自分の workspace を返しません（cmux の中で動かしてください）');
     return caller.workspace_ref;
   }
 
-  spawn(options: SpawnOptions): string {
+  /** cmux が terminal に渡す、居場所の UUID。 */
+  seat(env: NodeJS.ProcessEnv): string | undefined {
+    return env.CMUX_WORKSPACE_ID?.trim() || undefined;
+  }
+
+  launch(options: LaunchSpec): string {
     if (Buffer.byteLength(options.command) > COMMAND_LIMIT) {
       throw new TpmError(`起動の命令が ${COMMAND_LIMIT} バイトを超えています（cmux は黙って実行しません）: ${options.command}`);
     }
@@ -81,7 +89,7 @@ export class CmuxTransport implements Transport {
     return created.workspace_ref;
   }
 
-  workspaces(): Workspace[] {
+  list(): Workspace[] {
     const list = this.json(['workspace', 'list']) as { workspaces?: { ref: string, title: string }[] };
     return (list.workspaces ?? []).map(w => ({ address: w.ref, title: w.title }));
   }
@@ -92,23 +100,33 @@ export class CmuxTransport implements Transport {
     return new Map((list.workspaces ?? []).map(w => [w.id, { address: w.ref, title: w.title }]));
   }
 
-  /** 宛先を名指して聞く（`workspace list` は窓 1 つぶんなので、別の窓の居場所は一覧では見えない）。出た字は読まない。 */
+  /**
+   * 宛先を名指して聞く（`workspace list` は窓 1 つぶんなので、別の窓の居場所は一覧では見えない）。出た字は読まない。
+   * cmux が答えない（時間切れ・接続の拒否）時は、打ち直した後に誤りで止まる（無いとは決めない）。ほかの落ち方（その居場所が無い）は false。
+   */
   alive(address: string): boolean {
-    return this.exec('cmux', ['sidebar-state', '--workspace', address]).status === 0;
+    try {
+      this.run(['sidebar-state', '--workspace', address]);
+      return true;
+    }
+    catch (e) {
+      if (e instanceof CmuxDown) throw e;
+      return false;
+    }
   }
 
-  setTitle(title: string): void {
-    this.run(['workspace', 'rename', this.whoami(), '--title', title]);
-  }
-
-  relabel(address: string, label: WorkspaceLabel): void {
-    // 題は最後に替える（説明の命令が落ちたら題は前のまま。名簿の題と揃ったままにする）。
-    this.workspaceAction(address, label.description === undefined ? ['clear-description'] : ['set-description', '--description', label.description]);
-    this.run(['workspace', 'rename', address, '--title', label.title]);
-  }
-
-  setColor(address: string, color: string): void {
-    this.workspaceAction(address, ['set-color', '--color', color]);
+  /**
+   * 説明と題、色、状態（model・wait）の順に見せる。初めに落ちた所で止まる（cmux が答えない時に、残りを 1 つずつ待たない）。
+   * 題を先にするのは、通知のバナーの hook が居場所と名簿を突き合わせる鍵だから。状態は state が持つので、居場所の字は飾り。
+   * 状態は、cmux が命令を打った居場所に出す（宛先は渡せない）。roster は、自分の居場所の状態だけを出す。
+   */
+  present(address: string, view: View): void {
+    // 題は説明の後に替える（説明の命令が落ちたら題は前のまま。名簿の題と揃ったままにする）。
+    if (view.description !== undefined) this.workspaceAction(address, view.description === null ? ['clear-description'] : ['set-description', '--description', view.description]);
+    if (view.title !== undefined) this.run(['workspace', 'rename', address, '--title', view.title]);
+    if (view.color !== undefined) this.workspaceAction(address, ['set-color', '--color', view.color]);
+    if (view.model !== undefined) this.run(['set-status', 'model', view.model, ...STATUS_STYLE.model]);
+    if (view.wait !== undefined) this.run(['set-status', 'wait', view.wait, ...STATUS_STYLE.wait]);
   }
 
   /** 居場所の右クリックの操作（色・説明）を、名指した居場所に打つ。 */
@@ -116,19 +134,15 @@ export class CmuxTransport implements Transport {
     this.run(['workspace-action', '--workspace', address, '--action', ...action]);
   }
 
-  setStatus(key: StatusKey, text: string): void {
-    this.run(['set-status', key, text, ...STATUS_STYLE[key]]);
+  open(address: string, url: string): void {
+    this.run(['open', url, '--workspace', address], { once: true });
   }
 
-  screen(address: string): string {
+  read(address: string): string {
     return this.exec('cmux', ['read-screen', '--workspace', address]).stdout;
   }
 
-  show(url: string): void {
-    this.run(['open', url, '--workspace', this.whoami()], { once: true });
-  }
-
-  close(address: string): void {
+  stop(address: string): void {
     // 中で Claude Code が動いているので --force が要る（無いと confirmation_required で断られる）。
     // 閉じ終えてから時間切れになっていれば、打ち直すと「居場所が無い」で落ちる。拒否の時だけ打ち直す。
     this.run(['workspace', 'close', address, '--force'], { once: true });
@@ -155,7 +169,8 @@ export class CmuxTransport implements Transport {
         && this.spent + wait + next <= RETRY_BUDGET;
       if (!again) {
         const times = attempt > 1 ? `（${attempt} 度打ちました）` : '';
-        throw new TpmError(`cmux ${args.join(' ')} が失敗しました（${r.status}）: ${(r.stderr || r.stdout).trim()}${times}`);
+        const message = `cmux ${args.join(' ')} が失敗しました（${r.status}）: ${(r.stderr || r.stdout).trim()}${times}`;
+        throw kind === undefined ? new TpmError(message) : new CmuxDown(message);
       }
       this.spent += wait;
       this.sleep(wait);

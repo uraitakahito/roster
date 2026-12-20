@@ -1,7 +1,7 @@
 // 試験用の adapter。居場所・状態を、状態の folder の下のファイルに書くだけ（命令は動かさない）。
 // cmux 無しで決まりの 1 周を試すためと、連携の口が cmux の形に寄りすぎていないかを確かめるためにある。
 import type { State } from '../state.ts';
-import type { Workspace, WorkspaceLabel, SpawnOptions, StatusKey, Transport } from './types.ts';
+import type { Display, LaunchSpec, Runtime, View, Workspace } from './types.ts';
 
 interface FileWorkspace extends Workspace {
   cwd: string
@@ -11,7 +11,9 @@ interface FileWorkspace extends Workspace {
 }
 
 /** 居場所の見た目（題・説明・色）。試験が読む。 */
-export interface WorkspaceLook extends WorkspaceLabel {
+export interface WorkspaceLook {
+  title: string
+  description?: string
   color?: string
 }
 
@@ -22,21 +24,26 @@ const WORKSPACES = `${DIR}/seats`;
 const fileName = (address: string): string => address.replaceAll(/[^A-Za-z0-9._-]/g, '-');
 
 /** 居場所・状態を、状態の folder の下のファイルに書く adapter（試験用）。 */
-export class FileTransport implements Transport {
+export class FileTransport implements Runtime, Display {
   private readonly state: State;
-  private readonly self: string;
+  private readonly own: string;
 
   /** self は自分の宛先。 */
   constructor(state: State, self: string) {
     this.state = state;
-    this.self = self;
+    this.own = self;
   }
 
-  whoami(): string {
-    return this.self;
+  self(): string {
+    return this.own;
   }
 
-  spawn(options: SpawnOptions): string {
+  /** 試験の口では、自分の宛先が居場所の印。 */
+  seat(): string {
+    return this.own;
+  }
+
+  launch(options: LaunchSpec): string {
     const n = (this.state.read<number>(`${DIR}/next.jsonc`) ?? 1);
     this.state.write(`${DIR}/next.jsonc`, n + 1);
     const workspace: FileWorkspace = { address: `file:${n}`, ...options };
@@ -49,7 +56,7 @@ export class FileTransport implements Transport {
     return this.state.read<FileWorkspace>(`${WORKSPACES}/${fileName(address)}.jsonc`)?.command;
   }
 
-  workspaces(): Workspace[] {
+  list(): Workspace[] {
     return this.state.list(WORKSPACES)
       .map(name => this.state.read<FileWorkspace>(`${WORKSPACES}/${name}.jsonc`))
       .filter(s => s !== undefined)
@@ -66,26 +73,17 @@ export class FileTransport implements Transport {
     return this.state.read<Record<string, string>>(`${DIR}/status/${fileName(address)}.jsonc`);
   }
 
-  setTitle(title: string): void {
-    const file = `${WORKSPACES}/${fileName(this.self)}.jsonc`;
-    const workspace = this.state.read<FileWorkspace>(file);
-    // 起こされていない居場所（TPM メンバー）は一覧に載らないので、題を覚える先が無い。
-    if (workspace !== undefined) this.state.write(file, { ...workspace, title });
-  }
-
-  relabel(address: string, label: WorkspaceLabel): void {
+  /** 題・説明・色は起こした居場所の記録に、状態は status/ に書く。起こされていない居場所（TPM メンバー）は一覧に載らないので、題・説明・色を覚える先が無い。 */
+  present(address: string, view: View): void {
+    const { model, wait, ...look } = view;
+    const shown = { ...(model === undefined ? {} : { model }), ...(wait === undefined ? {} : { wait }) };
+    if (Object.keys(shown).length > 0) this.state.write(`${DIR}/status/${fileName(address)}.jsonc`, { ...this.status(address), ...shown });
     const file = `${WORKSPACES}/${fileName(address)}.jsonc`;
     const workspace = this.state.read<FileWorkspace>(file);
     if (workspace === undefined) return;
-    // 説明の無い label は、前の説明を消す。
-    delete workspace.description;
-    this.state.write(file, { ...workspace, ...label });
-  }
-
-  setColor(address: string, color: string): void {
-    const file = `${WORKSPACES}/${fileName(address)}.jsonc`;
-    const workspace = this.state.read<FileWorkspace>(file);
-    if (workspace !== undefined) this.state.write(file, { ...workspace, color });
+    const { description, ...rest } = look;
+    if (description === null) delete workspace.description;
+    this.state.write(file, { ...workspace, ...rest, ...(typeof description === 'string' ? { description } : {}) });
   }
 
   /** 居場所の見た目（試験が読む）。居場所が無ければ undefined。 */
@@ -96,19 +94,15 @@ export class FileTransport implements Transport {
     return { title, ...(description === undefined ? {} : { description }), ...(color === undefined ? {} : { color }) };
   }
 
-  setStatus(key: StatusKey, text: string): void {
-    this.state.write(`${DIR}/status/${fileName(this.self)}.jsonc`, { ...this.status(this.self), [key]: text });
-  }
-
-  screen(): string {
+  read(): string {
     return '';
   }
 
-  show(url: string): void {
-    this.state.append(`${DIR}/shown.jsonl`, { at: this.self, url });
+  open(address: string, url: string): void {
+    this.state.append(`${DIR}/shown.jsonl`, { at: address, url });
   }
 
-  close(address: string): void {
+  stop(address: string): void {
     this.state.remove(`${WORKSPACES}/${fileName(address)}.jsonc`);
     this.state.remove(`${DIR}/status/${fileName(address)}.jsonc`);
   }

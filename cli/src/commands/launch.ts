@@ -10,7 +10,7 @@ import { modelStatus, ROLES, type RoleName, type RoleSettings } from '../protoco
 import { readRole, writeRole, type RoleRecord } from '../roster.ts';
 import { shellQuote } from '../shell.ts';
 import { TpmError } from '../skill-sets.ts';
-import { forgetStatus } from '../status.ts';
+import { forgetStatus, present } from '../status.ts';
 import { copyIssue, issueTracker } from './issue.ts';
 
 /** 名乗ったかを見る間（ミリ秒）。 */
@@ -20,14 +20,9 @@ const HELLO_INTERVAL_MS = 2000;
  * 居場所に色（役割の色。ROLES の color・TPM_COLOR）を付ける。色は飾りなので、付けられなくても止めずに 1 行で知らせる
  * （起こしたメンバーはもう動いていて宛先も名簿に書いてあり、名乗るメンバーは名乗りを続ける）。
  */
-export function paint(ctx: Context, address: string, color: string): string[] {
-  try {
-    ctx.workspaces.setColor(address, color);
-  }
-  catch (e) {
-    return [`居場所の色（${color}）を付けられなかった: ${e instanceof Error ? e.message : String(e)}`];
-  }
-  return [];
+function paint(ctx: Context, address: string, color: string): string[] {
+  const failed = present(ctx, address, { color });
+  return failed === undefined ? [] : [`居場所の色（${color}）を付けられなかった: ${failed}`];
 }
 
 /** 起こしたメンバーが、待った間に名乗らなかった（居場所は作った後。信頼のダイアログなどで閉じたこともある）。 */
@@ -49,7 +44,7 @@ export async function launch(ctx: Context, record: RoleRecord, again: boolean, w
   }
   writeRole(ctx, record);
   const command = [join(ctx.root, 'cli', 'bin', 'roster'), 'run-role', record.key, '--project', ctx.project, '--state', realpathSync(ctx.state.dir)].map(shellQuote).join(' ');
-  record.address = ctx.workspaces.spawn({ title: record.title, cwd: record.cwd, command, ...(description === undefined ? {} : { description }) });
+  record.address = ctx.ports.launch.runtime.launch({ title: record.title, cwd: record.cwd, command, ...(description === undefined ? {} : { description }) });
   // 新しい居場所は、まだ何も見せていない（宛先が前の居場所と同じ字でも、前の字を名簿に出さない）。
   forgetStatus(ctx, record.address);
   writeRole(ctx, record);
@@ -97,10 +92,11 @@ export async function issueCopy(ctx: Context, issueKey: string, roleKey: string,
 /** 名乗らなかった訳を画面から読む。信頼のダイアログと命令の誤りは、居場所を閉じてから知らせる。 */
 function notStarted(ctx: Context, record: RoleRecord, waited: number): string {
   const address = record.address ?? '';
-  const screen = ctx.workspaces.screen(address);
+  const runtime = ctx.ports.of(address).runtime;
+  const screen = runtime.read(address);
   const head = `${record.title}（${address}）が ${waited} 秒たっても名乗りません。`;
   const closeWorkspace = (): void => {
-    ctx.workspaces.close(address);
+    runtime.stop(address);
     forgetStatus(ctx, address);
     delete record.address;
     writeRole(ctx, record);

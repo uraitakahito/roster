@@ -11,6 +11,7 @@ import { nextHandler, type NextAnswer, type NextSeen } from './next-fake.ts';
 import { reportDone } from '../src/commands/messages.ts';
 import { hello } from '../src/commands/role-side.ts';
 import { FileTransport } from '../src/transport/file.ts';
+import type { Display, Runtime } from '../src/transport/types.ts';
 import { recipientName, recordDelivered, type ProcInfo, type Procs } from '../src/mail.ts';
 import { allRoles } from '../src/roster.ts';
 import { MemoryMailroom, MemoryPostOffice } from '../src/mailroom/memory.ts';
@@ -516,6 +517,16 @@ const withStore = (ctx: Context, store: FakeStore): Context => ({ ...ctx, client
  * folders は、project の直下の folder の名前 → その folder の設定の中身（上の folder から、下のいくつもの repo を触る形）。
  * options は、試験用のメンバーの動き（WorldOptions）。
  */
+/** 居場所の口の操作を差し替えた周り（道具が落ちる・画面に字が出ている、を試験が作る）。どの宛先も、差し替えた口で受ける。 */
+export function withPort(ctx: Context, over: Partial<Runtime & Display>): Context {
+  const base = ctx.ports.launch;
+  const port = {
+    runtime: Object.assign(Object.create(base.runtime) as Runtime, over),
+    display: Object.assign(Object.create(base.display) as Display, over),
+  };
+  return { ...ctx, ports: { launch: port, of: () => port } };
+}
+
 export function world(config: Record<string, unknown> = {}, env: NodeJS.ProcessEnv = {}, folders: Record<string, Record<string, unknown>> = {}, options: WorldOptions = {}): World {
   const base = realpathSync(mkdtempSync(join(tmpdir(), 'roster-world-')));
   const project = join(base, 'project');
@@ -601,7 +612,7 @@ export function world(config: Record<string, unknown> = {}, env: NodeJS.ProcessE
   // 居場所の宛先（file:…）から、その居場所のメンバーの受け手の名を引く。宛先でなければ、受け手の名としてそのまま返す。
   const boxOf = (to: string): string => {
     if (!to.startsWith('file:')) return to;
-    if (to === tpm.workspaces.whoami()) return 'tpm';
+    if (to === tpm.ports.launch.runtime.self()) return 'tpm';
     const member = allRoles(tpm).find(r => r.address === to);
     return member === undefined ? to : recipientName({ key: member.key, ...(member.launch === undefined ? {} : { launch: member.launch }) });
   };

@@ -7,7 +7,7 @@ import { assertSummary } from '../brief.ts';
 import { requireUp, claudeSessionRef } from '../castlist.ts';
 import type { Context } from '../context.ts';
 import { ROLES, type RoleName } from '../protocol.ts';
-import { isRepoMember, MAX_REPO_MEMBERS, noteRepoMember, readRole, repoMemberKey, repoMembers, requireSelf, type RoleRecord } from '../roster.ts';
+import { isAlive, isRepoMember, MAX_REPO_MEMBERS, noteRepoMember, readRole, repoMemberKey, repoMembers, requireSelf, type RoleRecord } from '../roster.ts';
 import { resolveSettings } from '../settings.ts';
 import { skillSetDir, TpmError } from '../skill-sets.ts';
 import { launch, roleDefaults } from './launch.ts';
@@ -57,7 +57,7 @@ export async function memberAdd(ctx: Context, name: string, options: MemberAddOp
   const key = memberKey(self, name);
   const existing = readRole(ctx, key);
   if (existing !== undefined && !isRepoMember(existing)) throw new TpmError(`${key} は、名簿で別のメンバーの Key です（${existing.title}）。別の名にしてください`);
-  const alive = existing?.address !== undefined && ctx.workspaces.workspaces().some(s => s.address === existing.address);
+  const alive = existing?.address !== undefined && isAlive(ctx, existing.address);
   if (existing !== undefined && alive) throw new TpmError(`${key} のメンバーは、もう居ます（${existing.address}）。起こしていません。次の依頼書は roster member brief ${name} --brief <URL> で送ってください`);
   const limit = Math.min(self.members ?? MAX_REPO_MEMBERS, MAX_REPO_MEMBERS);
   const others = repoMembers(ctx, self.key).filter(r => r.key !== key);
@@ -112,7 +112,7 @@ function ownMember(ctx: Context, self: RoleRecord, name: string): RoleRecord {
 /** 送る相手の repo のメンバー（居場所が在る物）。居場所が無ければ、Tech Lead メンバーの打てる手を案内して止まる（送っていない）。 */
 function liveMember(ctx: Context, self: RoleRecord, name: string): RoleRecord {
   const member = ownMember(ctx, self, name);
-  if (member.address === undefined || !ctx.workspaces.workspaces().some(s => s.address === member.address)) {
+  if (member.address === undefined || !isAlive(ctx, member.address)) {
     throw new TpmError(`${member.key} のメンバーの居場所がありません（落ちた・名乗らなかった）。送っていません。起こし直すなら roster member add ${name} --brief <URL>、要らなければ roster member close ${name} で名簿から消す`);
   }
   return member;
@@ -178,7 +178,7 @@ export async function memberClose(ctx: Context, name: string): Promise<string[]>
   const self = requireLead(ctx, 'roster member close');
   const member = ownMember(ctx, self, name);
   const key = member.key;
-  const alive = member.address !== undefined && ctx.workspaces.workspaces().some(s => s.address === member.address);
+  const alive = member.address !== undefined && isAlive(ctx, member.address);
   if (alive && !hasEnded(ctx, member)) throw new TpmError(`${key} のメンバーは、まだ片付けの終わり（【end】）を送っていません。閉じていません。roster member dismiss ${name} で片付けの指示を送り、【end】を受けてから閉じてください`);
   // そのメンバーが頼んで、まだ返っていないレビュー。居るメンバーは、返してから閉じる。居場所の無いメンバーの頼みは、返す相手が居ないので取り下げる
   // （判定「見られなかった」と訳を書く。残すと、誰も返せない頼みが、数と置き場の印に残り続ける）。

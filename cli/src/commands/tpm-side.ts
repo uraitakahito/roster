@@ -14,15 +14,15 @@ import { openReviews } from '../reviews.ts';
 import { resolveSettings } from '../settings.ts';
 import { removePlace } from '../review-place.ts';
 import { reviewStop } from '../review-run.ts';
-import { allRoles, assertKey, isRepoMember, isStaffKey, LOCAL_KEY, MAX_REPO_MEMBERS, readRole, removeRole, repoMembers, requireTpmSide, staffKey, subjectOfStaffKey, type RoleRecord, type TpmRecord } from '../roster.ts';
+import { allRoles, assertKey, isAlive, isRepoMember, isStaffKey, LOCAL_KEY, MAX_REPO_MEMBERS, readRole, removeRole, repoMembers, requireTpmSide, staffKey, subjectOfStaffKey, type RoleRecord, type TpmRecord } from '../roster.ts';
 import { readSkillSets, skillSetDir, TpmError } from '../skill-sets.ts';
-import { forgetStatus, putWait, shownWait } from '../status.ts';
+import { forgetStatus, presentLines, putWait, shownWait } from '../status.ts';
 import { route } from '../tracker/routed.ts';
 import { findHook, oldBannerConfigNotice, staleHook } from './banner.ts';
 import { castlistHello, closeLaunch, sweep } from './castlist.ts';
 import { mcpWarning, probeAll, memberServers } from '../mcp.ts';
 import { startIssue } from './issue.ts';
-import { issueCopy, launch, paint, roleDefaults } from './launch.ts';
+import { issueCopy, launch, roleDefaults } from './launch.ts';
 import { clearMember, tidyMail } from './mail.ts';
 import { pushLaunch, tidyUsage } from './usage.ts';
 import { assertRead, assertSettled, brief, issueCopyLine, recordLaunchAsk } from './messages.ts';
@@ -39,13 +39,14 @@ import { launchStaff, markBriefed, markDelivered, putStaffBrief, relabelStaff, S
 export async function tpmHello(ctx: Context, options: { model?: string, effort?: string } = {}): Promise<string[]> {
   const settings = resolveSettings('tpm', { flags: { model: options.model, effort: options.effort ?? ctx.env.CLAUDE_EFFORT }, env: ctx.env });
   const greeting = [...await castlistHello(ctx), ...mcpWarning(ctx.config.mcp, await probeAll(memberServers(ctx.config.mcp).servers, ctx.env)), ...skippedWarnings(ctx.config)];
-  const address = ctx.workspaces.whoami();
-  ctx.workspaces.setTitle(TPM_TITLE);
-  // TPM メンバーの居場所は利用者が作るので、色は名乗る時に自分で付ける。
-  const painted = paint(ctx, address, TPM_COLOR);
-  ctx.workspaces.setStatus('model', modelStatus(settings.model, settings.effort));
+  // TPM メンバーの居場所は利用者が作るので、宛先は名乗る時に道具に聞き、居場所の印と一緒に覚える（後の命令は道具に聞かない）。
+  const runtime = ctx.ports.launch.runtime;
+  const address = runtime.self();
+  const seat = runtime.seat(ctx.env);
+  // 題・色も、名乗る時に自分で付ける。
+  const painted = presentLines(ctx, address, { title: TPM_TITLE, color: TPM_COLOR, model: modelStatus(settings.model, settings.effort) });
   putWait(ctx, address, WAIT.work('起動'));
-  ctx.state.write('tpm.jsonc', { address } satisfies TpmRecord);
+  ctx.state.write('tpm.jsonc', { address, ...(seat === undefined ? {} : { seat }) } satisfies TpmRecord);
   const legacy = legacyEnvNotice(ctx.env).map(line => `${line}（Product Manager に伝える）`);
   // 渡せない物・期限切れを記録して出し、名簿に無い受け手の取り口を掃く。
   const mail = await tidyMail(ctx, { sweep: true });
@@ -131,12 +132,13 @@ function hookHint(ctx: Context, cmuxFile?: string): string[] {
 export async function roles(ctx: Context): Promise<string[]> {
   // 落ちた session の推しの幕引き（castlist と cmux があれば）。
   const swept = await sweep(ctx);
-  const workspaces = ctx.workspaces.workspaces();
   const records = allRoles(ctx);
   // 台帳に未決の件があれば、名簿の終わりに 1 行出す（見直しを忘れないため）。
   if (records.length === 0) return ['名簿: メンバーはいない', ...swept, ...lastAuditLine(ctx), ...openLine(ctx)];
+  // 居場所の一覧を 1 度聞き、載っていない宛先だけを名指して聞く（一覧は、道具によっては自分の窓の分しか返さない）。
+  const listed = new Set(ctx.ports.launch.runtime.list().map(s => s.address));
   return ['名簿:', ...records.map((r) => {
-    const alive = r.address !== undefined && workspaces.some(s => s.address === r.address);
+    const alive = r.address !== undefined && (listed.has(r.address) || isAlive(ctx, r.address));
     const wait = alive && r.address !== undefined ? shownWait(ctx, r.address) : undefined;
     const gone = r.role === 'auditor'
       ? '消えた（居場所が無い。起こし直すのは Product Manager: roster audit start）'
@@ -242,7 +244,7 @@ async function assignMember(ctx: Context, subjectKey: string, options: AssignOpt
   // 名簿の Key。Staff Engineer メンバーだけ、課題の Key と違う。
   const key = subject === undefined ? subjectKey : staffKey(subjectKey);
   const existing = readRole(ctx, key);
-  const alive = existing?.address !== undefined && ctx.workspaces.workspaces().some(s => s.address === existing.address);
+  const alive = existing?.address !== undefined && isAlive(ctx, existing.address);
   // Staff に渡す頼み: まだ依頼書にしていない物。メンバーが居ない時（消えたら、起こし直して渡し直す）と、前の依頼書を取り消す時（--supersede）は、依頼書にしたが返っていない物も。
   const asks = subject === undefined ? [] : openReviews(ctx, subjectKey).filter(r => r.brief === undefined || !alive || options.supersede === true);
   if (subject !== undefined) {
@@ -352,7 +354,7 @@ async function assignMember(ctx: Context, subjectKey: string, options: AssignOpt
  * 子のメンバーも閉じる closeWithChildren が使う。
  */
 export async function closeMember(ctx: Context, record: RoleRecord): Promise<string[]> {
-  const alive = record.address !== undefined && ctx.workspaces.workspaces().some(s => s.address === record.address);
+  const alive = record.address !== undefined && isAlive(ctx, record.address);
   // 居場所を閉じる前に、castlist に幕引きを送る（閉じた後の SessionEnd の hook が届くかは、閉じ方による）。
   // 閉じる前に、そのメンバーのトークンの数を取り込む（閉じた後の hook が届くかは、閉じ方による）。
   await pushLaunch(ctx, record);
@@ -360,7 +362,7 @@ export async function closeMember(ctx: Context, record: RoleRecord): Promise<str
   // 居場所がもう無いメンバーの宛先は、別の者が使っていることがある。その者の状態の字を消さないように、閉じた時だけ消す
   // （残った字は、その宛先に次の居場所を作る時に launch が消す）。
   if (alive && record.address !== undefined) {
-    ctx.workspaces.close(record.address);
+    ctx.ports.of(record.address).runtime.stop(record.address);
     forgetStatus(ctx, record.address);
   }
   // この受け手の取り口と残りを消し、残っていた物を記録する。
