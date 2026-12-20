@@ -113,6 +113,17 @@ describe('CmuxTransport', () => {
     expect(slow.calls).toHaveLength(2);
   });
 
+  test('cmux の外から打って断られた時の alive は、false にせず 1 度で誤りで止まる（herdr の TPM メンバーが cmux のメンバーを「消えた」と読まないため）', () => {
+    for (const stderr of ['Error: ERROR: アクセスが拒否されました。cmux 内で起動されたプロセスのみ接続できます', 'Error: ERROR: Access denied - only processes started inside cmux can connect']) {
+      const { transport, calls } = fake([['sidebar-state', { status: 1, stderr }]]);
+      expect(() => transport.alive('workspace:1')).toThrow(/cmux の中の session からしか届きません/);
+      expect(calls).toHaveLength(1);
+    }
+    // 引数を写し返しただけの字には当てない（題に同じ字が入った居場所）。
+    const echoed = fake([['sidebar-state', { status: 1, stderr: 'Error: Workspace ref not found: ERROR: Access denied' }]]);
+    expect(echoed.transport.alive('workspace:999')).toBe(false);
+  });
+
   test('present の状態は鍵ごとの icon と priority を付け、題・色・model・wait の順に打つ（題は名簿と突き合わせる鍵なので先）', () => {
     const { transport, calls } = fake([]);
     transport.present('workspace:7', { color: 'Amber', title: 'TPM', wait: '作業中: 読む', model: 'Opus 5.5 · medium' });

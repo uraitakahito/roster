@@ -34,7 +34,7 @@ npm install -g corepack && corepack enable && nodenv rehash   # pnpm を出す�
 
 ## 起動のしかた
 
-作業する folder で `cli/bin/roster start` を打つ。その terminal で TPM メンバー（Claude Code）が起き、最初のプロンプトとして `/tpm` が送られる。頭に付けた `ROSTER_MODEL`・`ROSTER_EFFORT` が、TPM メンバーと、TPM メンバーが起こすメンバーの model と effort になる（例の値は既定と同じ）。
+作業する folder で `cli/bin/roster start` を打つ。その terminal で TPM メンバー（Claude Code）が起き、最初のプロンプトとして `/tpm` が送られる。打つのは、連携の道具の中の terminal（cmux の terminal か、Herdr.app の窓で作った terminal）。TPM メンバーは、打った terminal の道具を自分の居場所にする（設定の `transport` と違っていてもよい）。ただし cmux は、cmux の外で起きた process の命令を断るので、Herdr.app の terminal で起こした TPM メンバーは、cmux に居るメンバーへ送れず、閉じられない（`roster roles` は「居るか分からない」と出す）。cmux にメンバーが残っている間は、TPM メンバーも cmux で起こす。頭に付けた `ROSTER_MODEL`・`ROSTER_EFFORT` が、TPM メンバーと、TPM メンバーが起こすメンバーの model と effort になる（例の値は既定と同じ）。
 
 ```sh
 cd </foo/bar/roster> # rosterの置き場所
