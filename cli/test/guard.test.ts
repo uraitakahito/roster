@@ -440,6 +440,24 @@ describe('道具の直打ち', () => {
     'sh -lc "cmux set-status wait x"',
     'eval cmux set-status wait x',
     'cat <<EOF\nhi\nEOF\ncmux set-status wait x',
+    // herdr: 読むだけの命令のほかは止める。
+    'hc run --bg --name ai-1 -- claude',
+    'hc --json run --bg -- claude',
+    'hc kill ai-1',
+    'hc rm ai-1 --json',
+    'hc send ai-1 "【done】…"',
+    'hc keys ai-1 enter',
+    'hc label ai-1 roster.title=x',
+    'hc exec ls',
+    'hc file write /w/a.txt',
+    'hc server stop',
+    'hc server --json restart',
+    'HC_SESSION=x /Users/me/.local/bin/hc run -- zsh',
+    // hc と同じ program の別の名。
+    'herdr-core run --bg -- claude',
+    'herdr-core kill ai-1',
+    'herdr-app do space.rename --id s1 --name x',
+    'herdr-app --json do tab.rename --id t1 --name x',
   ])('止める: %s', (command) => {
     expect(ask(command, 'software-engineer')).toEqual({ allow: false, reason: expect.stringContaining('代わりに: roster ') as string });
   });
@@ -465,6 +483,23 @@ describe('道具の直打ち', () => {
     'ls # cmux set-status wait x',
     'roster ask tpm "acli jira workitem transition を打ってよいか"',
     'echo hi > cmux',
+    'hc ls --json',
+    'hc --json ls --all',
+    'hc get ai-1 --json',
+    'hc read ai-1',
+    'hc wait ai-1',
+    'hc events',
+    'hc server status --json',
+    'hc server --json status',
+    'hc --help',
+    'hc help run',
+    'herdr-core ls --json',
+    'herdr-core --version',
+    'hc -V',
+    'hc',
+    'herdr-app --help',
+    'echo \'hc run を使わない\'',
+    'grep -n "herdr-app do" cli/src/transport/herdr.ts',
   ])('通す: %s', (command) => {
     expect(ask(command, 'software-engineer').allow).toBe(true);
   });
