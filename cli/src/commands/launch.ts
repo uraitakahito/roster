@@ -138,6 +138,14 @@ function notStarted(ctx: Context, record: RoleRecord, waited: number): string {
     return `${head}最初の入力 ${ROLES[record.role].prompt} が Unknown command でした（skill セットの folder の誤り）。閉じました。`;
   }
   // 起こした命令がもう終わっている居場所（herdr の終わった terminal。画面は読める）を、残っていると言わない（名簿は「消えた」と出す）。宛先は残す（画面を読み直せる。片付けは roster close）。
-  const where = runtime.alive(address) ? '居場所は残してあります。' : `居場所で起こした命令は、もう終わっています（名簿には「消えた」と出る。片付けは roster close ${record.key}）。`;
+  // 道具が答えなくても、読めた画面の終わりは出す（名乗らない訳を探す時は、道具が重い時が多い）。
+  let where: string;
+  try {
+    where = runtime.alive(address) ? '居場所は残してあります。' : `居場所で起こした命令は、もう終わっています（名簿には「消えた」と出る。片付けは roster close ${record.key}）。`;
+  }
+  catch (error) {
+    if (!(error instanceof TpmError)) throw error;
+    where = `居場所が残っているか分かりません（道具が答えない: ${error.message.split('\n')[0]}）。`;
+  }
   return `${head}${where}画面の終わり:\n${screen.trimEnd().split('\n').slice(-12).join('\n')}`;
 }

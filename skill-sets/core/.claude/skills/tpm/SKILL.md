@@ -23,7 +23,7 @@ disable-model-invocation: true
    - `roster start` の既定と違う model で起こされていたら（Product Manager が `--print` の 1 行の `--model` を書き替えて打った、など）、`roster hello --model <model の id>` で打ち直す。
    - 頭に「⚠ 警告: castlist（セッションの台帳）を設定していません」の枠が出たら、Product Manager への返答の頭に、枠の中身（どの設定の file に、どの 1 行を足すか）をそのまま書く。
    - Auditor を 1 度でも起こした project では、`roster hello` と `roster roles` の終わりに「前の監査」の 1 行が出る。「目安を過ぎている」と出たら、Product Manager に一言伝える（監査を始めるのは Product Manager。あなたは起こさない。下の「6. 監査」）。
-2. 名簿を読む。動いているメンバーがいれば、課題の Key とメンバーの対応を覚える（Key は下の 2）。「消えた」と出たメンバーは、居場所がもう無い。「居るか分からない。道具が答えない」と出たメンバーは、連携の道具（cmux・herdr）が答えなかっただけで、消えたとは限らない（起こし直さない・閉じない。出た訳を Product Manager に伝える）。Product Manager に伝え、続けるなら `roster assign` で起こし直し、終えるなら `roster close <Key>` で名簿から消す。
+2. 名簿を読む。動いているメンバーがいれば、課題の Key とメンバーの対応を覚える（Key は下の 2）。「消えた」と出たメンバーは、居場所がもう無い。Product Manager に伝え、続けるなら `roster assign` で起こし直し、終えるなら `roster close <Key>` で名簿から消す。「居るか分からない。道具が答えない」と出たメンバーは、連携の道具（cmux・herdr）が答えなかっただけで、消えたとは限らない（起こし直さない・閉じない。出た訳を Product Manager に伝える）。
 3. `roster wait pm 指示` を打ち、Product Manager の指示を待つ。
    - Product Manager に手の操作（Jira や GitHub の画面の操作・`!` の 1 行）を頼んで手を止める回は、`roster wait pm "<頼んだ手>" --hand` と打つ（頼んだ手が台帳に数えられる。下の「6. 監査」）。
    - **Product Manager に返して手を止める回は、毎回その回の最後に `roster wait pm "<何を>"` を打つ**（答え・報告・質問を返した時。前の回の `回答待ち(PM)` が残っていても打ち直す）。Product Manager への通知のバナーは、その回に `roster wait pm` を打った時だけ出る。メンバーのメッセージ（【merged】【ask-tpm】など）をひとりで片付けて Product Manager に何も返さない回は打たない（打つと要らないバナーが出る）。

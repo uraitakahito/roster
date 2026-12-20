@@ -207,6 +207,16 @@ describe('assign', () => {
     expect(readRole(w.tpm, 't-x7k2')?.address).toBeDefined();
   });
 
+  test('名乗らないまま、道具が居場所の在る無しに答えなくても、画面の終わりは出す', async () => {
+    const w = world();
+    const noCore = (): boolean => {
+      throw new TpmError('core が応えません\n2 行目');
+    };
+    const tpm = withPort(w.tpm, { read: () => 'zsh: command not found: claude\n', alive: noCore });
+    await expect(assign(tpm, 't-x7k2', { ...SE, wait: 4 })).rejects.toThrow(/4 秒たっても名乗りません。居場所が残っているか分かりません（道具が答えない: core が応えません）。画面の終わり:\nzsh: command not found: claude/);
+    expect(readRole(w.tpm, 't-x7k2')?.address).toBeDefined();
+  });
+
   test.each([
     ['信頼のダイアログ', 'Adding a new directory: /x\nIs this a directory you created or one you trust?', /信頼のダイアログで止まっていたので、Yes は押さずに閉じました/],
     ['命令の誤り', 'Unknown command: /software-engineer', /Unknown command でした/],
