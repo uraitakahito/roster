@@ -46,6 +46,16 @@ describe('居場所の口の表', () => {
       expect(two.here({ CMUX_WORKSPACE_ID: 'W1', HC_TERMINAL_ID: '3' })).toBe(two.launch);
     });
 
+    test('印が 2 つ以上で、中の道具の口に印があれば、起こす口でなくても中の道具の口（外の道具の変数が漏れた terminal）', () => {
+      const cmuxFirst = portsOf({ workspace: port('cmux', 'CMUX_WORKSPACE_ID'), herdr: port('herdr', 'HC_TERMINAL_ID') }, 'workspace', 'herdr');
+      expect(cmuxFirst.here({ CMUX_WORKSPACE_ID: 'W1', HC_TERMINAL_ID: '3' })).toBe(cmuxFirst.of('herdr:a'));
+      expect(cmuxFirst.here({ CMUX_WORKSPACE_ID: 'W1' })).toBe(cmuxFirst.of('workspace:1'));
+      expect(cmuxFirst.here({})).toBe(cmuxFirst.launch);
+      // 中の道具に印が無ければ、今までどおり起こす口。
+      const three = portsOf({ workspace: port('cmux', 'CMUX_WORKSPACE_ID'), herdr: port('herdr', 'HC_TERMINAL_ID'), file: port('file', 'ROSTER_ADDRESS') }, 'file', 'herdr');
+      expect(three.here({ CMUX_WORKSPACE_ID: 'W1', ROSTER_ADDRESS: 'file:1' })).toBe(three.launch);
+    });
+
     test('設定の transport が herdr でも、cmux の居場所に居る名乗る前の TPM メンバーの口は cmux（宛先を cmux に聞く）', () => {
       const dir = realpathSync(mkdtempSync(join(tmpdir(), 'roster-here-')));
       mkdirSync(join(dir, '.claude', 'roles'), { recursive: true });
@@ -55,6 +65,11 @@ describe('居場所の口の表', () => {
       expect(ownPort(inCmux)).toBe(inCmux.ports.of('workspace:1'));
       const inHerdr = createContext({ XDG_STATE_HOME: join(dir, 'state'), HC_TERMINAL_ID: '3' }, dir);
       expect(ownPort(inHerdr)).toBe(inHerdr.ports.of('herdr:a'));
+      // cmux の変数が漏れた herdr の terminal でも、設定が cmux に戻っていても、herdr に聞く。
+      writeFileSync(join(dir, '.claude', 'roles', 'config.jsonc'), '{ "transport": "cmux" }');
+      const leaked = createContext({ XDG_STATE_HOME: join(dir, 'state'), CMUX_WORKSPACE_ID: 'W1', HC_TERMINAL_ID: '3' }, dir);
+      expect(leaked.ports.launch).toBe(leaked.ports.of('workspace:1'));
+      expect(ownPort(leaked)).toBe(leaked.ports.of('herdr:a'));
     });
   });
 });

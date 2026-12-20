@@ -118,7 +118,8 @@ export function createContext(env: NodeJS.ProcessEnv = process.env, cwd: string 
     workspace: both(new CmuxTransport(exec)),
     herdr: both(new HerdrTransport(exec, env)),
     ...(config.transport === 'file' ? { file: both(new FileTransport(state, envOf(env, 'ADDRESS') || 'file:tpm')) } : {}),
-  }, LAUNCH_HEAD[config.transport]);
+    // herdr の terminal は、cmux の居場所で起こした core から cmux の変数を受け継ぎうる（逆は無い）。印が 2 つ立てば、herdr の中に居る。
+  }, LAUNCH_HEAD[config.transport], 'herdr');
   // 課題管理への書き込みは tracker.jsonl に残す。
   const tracker = new RecordedTracker(new RoutedTracker(config.trackers, exec), state, actor(env));
   let room: Promise<Mailroom> | undefined;

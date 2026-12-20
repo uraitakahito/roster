@@ -140,16 +140,36 @@ export async function roles(ctx: Context): Promise<string[]> {
   // 台帳に未決の件があれば、名簿の終わりに 1 行出す（見直しを忘れないため）。
   if (records.length === 0) return ['名簿: メンバーはいない', ...swept, ...lastAuditLine(ctx), ...openLine(ctx)];
   // 居場所の一覧を 1 度聞き、載っていない宛先だけを名指して聞く（一覧は、道具によっては自分の窓の分しか返さない）。
-  const listed = new Set(ctx.ports.launch.runtime.list().map(s => s.address));
+  // 道具が答えなくても、名簿は出す（道具を 2 つ使う間、片方が落ちても、もう片方のメンバーを見られるように）: 一覧は早道なので、落ちたら空として続ける。
+  // 名指して聞いた道具が答えなければ、その道具の行だけ「分からない」と出し、同じ道具の残りの行は聞き直さない（打ち直しの待ちを行の数だけ重ねない）。
+  const listed = new Set<string>();
+  const down = new Map<string, string>();
+  try {
+    for (const s of ctx.ports.launch.runtime.list()) listed.add(s.address);
+  }
+  catch (e) {
+    if (!(e instanceof TpmError)) throw e;
+  }
   return ['名簿:', ...records.map((r) => {
-    const alive = r.address !== undefined && (listed.has(r.address) || isAlive(ctx, r.address));
+    const tool = r.address?.split(':', 1)[0] ?? '';
+    if (r.address !== undefined && !listed.has(r.address) && !down.has(tool)) {
+      try {
+        if (isAlive(ctx, r.address)) listed.add(r.address);
+      }
+      catch (e) {
+        if (!(e instanceof TpmError)) throw e;
+        down.set(tool, e.message.split('\n', 1)[0] ?? '');
+      }
+    }
+    const alive = r.address !== undefined && listed.has(r.address);
+    const unknown = alive ? undefined : down.get(tool);
     const wait = alive && r.address !== undefined ? shownWait(ctx, r.address) : undefined;
     const gone = r.role === 'auditor'
       ? '消えた（居場所が無い。起こし直すのは Product Manager: roster audit start）'
       : isRepoMember(r)
         ? `消えた（居場所が無い。${r.subject ?? ''} の Tech Lead メンバーが roster member add で起こし直すか、roster member close で名簿から消す）`
         : '消えた（居場所が無い。roster assign で起こし直すか、roster close で名簿から消す）';
-    const where = alive ? `${r.address}（${wait ?? '状態なし'}）` : gone;
+    const where = alive ? `${r.address}（${wait ?? '状態なし'}）` : unknown === undefined ? gone : `${r.address}（居るか分からない。道具が答えない: ${unknown}）`;
     return `- ${r.key}  ${r.title}  ${where}${r.dismissed ? `  dismiss 済み（${r.dismissed === 'handover' ? '交代' : '終わり'}）` : ''}${r.brief ? `  依頼書: ${r.brief}` : ''}${r.issuePage ? `  課題の写し: ${r.issuePage}` : ''}`;
   }), ...swept, ...lastAuditLine(ctx), ...openLine(ctx)];
 }

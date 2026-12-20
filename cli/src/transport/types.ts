@@ -105,7 +105,7 @@ export interface Ports {
   launch: Port
   /**
    * この process が居る居場所の口。名簿・tpm.jsonc に自分の宛先がまだ無い時（名乗る TPM メンバー・Auditor）に、自分の宛先を聞く先。
-   * 環境変数の印（Runtime の seat）で選び、設定の transport では決めない（印で選べない時だけ、起こす口）。
+   * 環境変数の印（Runtime の seat）で選び、設定の transport では決めない（印が 2 つ以上なら、中の道具の口。印で選べない時だけ、起こす口）。
    */
   here(env: NodeJS.ProcessEnv): Port
   /** 宛先の頭（workspace:・herdr:・file:）で口を選ぶ。その頭の口が無ければ誤りで止まる。 */

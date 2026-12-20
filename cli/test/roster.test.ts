@@ -200,6 +200,23 @@ describe('assign', () => {
     expect(w.wire.list()).toHaveLength(1);
   });
 
+  test('名乗らないまま、起こした命令が終わっていれば、残っていると言わずに、終わったと知らせる（宛先は残す）', async () => {
+    const w = world();
+    const tpm = withPort(w.tpm, { read: () => 'zsh: command not found: claude\n', alive: () => false });
+    await expect(assign(tpm, 't-x7k2', { ...SE, wait: 4 })).rejects.toThrow(/4 秒たっても名乗りません。居場所で起こした命令は、もう終わっています（名簿には「消えた」と出る。片付けは roster close t-x7k2）。画面の終わり:\nzsh: command not found: claude/);
+    expect(readRole(w.tpm, 't-x7k2')?.address).toBeDefined();
+  });
+
+  test('名乗らないまま、道具が居場所の在る無しに答えなくても、画面の終わりは出す', async () => {
+    const w = world();
+    const noCore = (): boolean => {
+      throw new TpmError('core が応えません\n2 行目');
+    };
+    const tpm = withPort(w.tpm, { read: () => 'zsh: command not found: claude\n', alive: noCore });
+    await expect(assign(tpm, 't-x7k2', { ...SE, wait: 4 })).rejects.toThrow(/4 秒たっても名乗りません。居場所が残っているか分かりません（道具が答えない: core が応えません）。画面の終わり:\nzsh: command not found: claude/);
+    expect(readRole(w.tpm, 't-x7k2')?.address).toBeDefined();
+  });
+
   test.each([
     ['信頼のダイアログ', 'Adding a new directory: /x\nIs this a directory you created or one you trust?', /信頼のダイアログで止まっていたので、Yes は押さずに閉じました/],
     ['命令の誤り', 'Unknown command: /software-engineer', /Unknown command でした/],
@@ -462,6 +479,44 @@ describe('roles と close', () => {
       '- app#12  Sustaining app#12  消えた（居場所が無い。roster assign で起こし直すか、roster close で名簿から消す）',
       `- t-a3b4  SWE t-a3b4: 計画と実装  file:1（作業中: 依頼書を読む）  依頼書: ${BRIEF}`,
     ]);
+  });
+
+  test('道具が答えなくても名簿は出す: 一覧が落ちれば名指して聞き、それも落ちた道具の行は「居るか分からない」と出して、聞き直さない', async () => {
+    const w = world();
+    await hello(w.tpm, { model: 'claude-opus-5-5', effort: 'medium' });
+    await assign(w.tpm, 't-a3b4', SE);
+    await assign(w.tpm, 't-b5c6', SE);
+    await hello(w.role('t-a3b4', 'file:1'));
+    // 一覧だけが落ちる: 行ごとに名指して聞く。
+    const noCore = (): never => {
+      throw new TpmError('hc ls --json が失敗しました: no core');
+    };
+    const noList = withPort(w.tpm, { list: noCore });
+    expect((await roles(noList)).slice(0, 3)).toEqual([
+      '名簿:',
+      `- t-a3b4  SWE t-a3b4: 計画と実装  file:1（作業中: 依頼書を読む）  依頼書: ${BRIEF}`,
+      expect.stringMatching(/^- t-b5c6 {2}SWE t-b5c6: 計画と実装 {2}file:2（/),
+    ]);
+    // 名指しても落ちる: その道具の行は分からないと出し、2 行目では聞かない。
+    let asked = 0;
+    const dead = withPort(w.tpm, {
+      list: noCore,
+      alive: () => {
+        asked++;
+        throw new TpmError('hc get が失敗しました: no core\n2 行目');
+      },
+    });
+    expect((await roles(dead)).slice(0, 3)).toEqual([
+      '名簿:',
+      `- t-a3b4  SWE t-a3b4: 計画と実装  file:1（居るか分からない。道具が答えない: hc get が失敗しました: no core）  依頼書: ${BRIEF}`,
+      `- t-b5c6  SWE t-b5c6: 計画と実装  file:2（居るか分からない。道具が答えない: hc get が失敗しました: no core）  依頼書: ${BRIEF}`,
+    ]);
+    expect(asked).toBe(1);
+    // TpmError でない誤り（code の誤り）は、隠さない。
+    const bug = (): never => {
+      throw new TypeError('x');
+    };
+    await expect(roles(withPort(w.tpm, { list: bug }))).rejects.toThrow(TypeError);
   });
 
   test('close は居場所を閉じて名簿から消す。居場所が無くても名簿からは消す', async () => {
