@@ -471,6 +471,44 @@ describe('roles と close', () => {
     ]);
   });
 
+  test('道具が答えなくても名簿は出す: 一覧が落ちれば名指して聞き、それも落ちた道具の行は「居るか分からない」と出して、聞き直さない', async () => {
+    const w = world();
+    await hello(w.tpm, { model: 'claude-opus-5-5', effort: 'medium' });
+    await assign(w.tpm, 't-a3b4', SE);
+    await assign(w.tpm, 't-b5c6', SE);
+    await hello(w.role('t-a3b4', 'file:1'));
+    // 一覧だけが落ちる: 行ごとに名指して聞く。
+    const noCore = (): never => {
+      throw new TpmError('hc ls --json が失敗しました: no core');
+    };
+    const noList = withPort(w.tpm, { list: noCore });
+    expect((await roles(noList)).slice(0, 3)).toEqual([
+      '名簿:',
+      `- t-a3b4  SWE t-a3b4: 計画と実装  file:1（作業中: 依頼書を読む）  依頼書: ${BRIEF}`,
+      expect.stringMatching(/^- t-b5c6 {2}SWE t-b5c6: 計画と実装 {2}file:2（/),
+    ]);
+    // 名指しても落ちる: その道具の行は分からないと出し、2 行目では聞かない。
+    let asked = 0;
+    const dead = withPort(w.tpm, {
+      list: noCore,
+      alive: () => {
+        asked++;
+        throw new TpmError('hc get が失敗しました: no core\n2 行目');
+      },
+    });
+    expect((await roles(dead)).slice(0, 3)).toEqual([
+      '名簿:',
+      `- t-a3b4  SWE t-a3b4: 計画と実装  file:1（居るか分からない。道具が答えない: hc get が失敗しました: no core）  依頼書: ${BRIEF}`,
+      `- t-b5c6  SWE t-b5c6: 計画と実装  file:2（居るか分からない。道具が答えない: hc get が失敗しました: no core）  依頼書: ${BRIEF}`,
+    ]);
+    expect(asked).toBe(1);
+    // TpmError でない誤り（code の誤り）は、隠さない。
+    const bug = (): never => {
+      throw new TypeError('x');
+    };
+    await expect(roles(withPort(w.tpm, { list: bug }))).rejects.toThrow(TypeError);
+  });
+
   test('close は居場所を閉じて名簿から消す。居場所が無くても名簿からは消す', async () => {
     const w = world();
     await assign(w.tpm, 't-a3b4', SE);
