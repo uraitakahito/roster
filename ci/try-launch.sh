@@ -54,16 +54,21 @@ roster() { (cd "${PROJECT}" && "${ROSTER}" "$@"); }
 
 # herdr の道: 使い捨ての core。session の名と、状態・実行時の folder を分ける（設定の folder は読むだけなので分けない。
 # 分けると、$XDG_CONFIG_HOME から決まる Claude Code の設定の在り処も替わり、起こしたメンバーが login していない）。
+# data の folder（$XDG_DATA_HOME）も分けない: core の変数は terminal に渡り、起こした claude が、自分の版の置き場をその下と読んで、
+# 入口の link（~/.local/bin/claude）を使い捨ての folder へ張り替える。片付けの後は link が切れ、新しい claude がどこからも起きなくなる（台帳 #1668）。
 # 実行時の folder は /tmp の下の短い path にする（socket の path の長さの上限。$TMPDIR の下では越える）。
 HC_RUN=''
 if [ "${TOOL}" = herdr ]; then
   HC_RUN=$(mktemp -d /tmp/try-launch.XXXXXX) || exit 1
-  export HC_SESSION="try$$" XDG_STATE_HOME="${BASE}/hc/state" XDG_DATA_HOME="${BASE}/hc/data" XDG_RUNTIME_DIR="${HC_RUN}" HERDR_APP_HOME="${BASE}/hc/app" HERDR_TELEMETRY=0
-  mkdir -p "${XDG_STATE_HOME}" "${XDG_DATA_HOME}" "${HERDR_APP_HOME}"
+  export HC_SESSION="try$$" XDG_STATE_HOME="${BASE}/hc/state" XDG_RUNTIME_DIR="${HC_RUN}" HERDR_APP_HOME="${BASE}/hc/app" HERDR_TELEMETRY=0
+  mkdir -p "${XDG_STATE_HOME}" "${HERDR_APP_HOME}"
 fi
 
 KEY=''
 STEP='準備'
+# claude の入口の link の今の先（link でなければ空。片付けで見比べる）。
+CLAUDE_LINK="${HOME}/.local/bin/claude"
+CLAUDE_LINK_WAS=$(readlink "${CLAUDE_LINK}" 2>/dev/null || true)
 finish() {
   code=$?
   # 落ちた時も、起こしたメンバーを残さない。
@@ -81,6 +86,12 @@ finish() {
     rm -rf "${HC_RUN}"
   fi
   rm -rf "${BASE}" "${PROJECT}"
+  # claude の入口の link が試しの間に替わっていたら、元へ戻して、試しを落とす（替わったままだと、新しい claude が起きなくなる。台帳 #1668）。
+  if [ -n "${CLAUDE_LINK_WAS}" ] && [ "$(readlink "${CLAUDE_LINK}" 2>/dev/null)" != "${CLAUDE_LINK_WAS}" ]; then
+    echo "⚠ 試しの間に ${CLAUDE_LINK} の先が替わりました（今: $(readlink "${CLAUDE_LINK}" 2>/dev/null)）。元（${CLAUDE_LINK_WAS}）へ戻します" >&2
+    ln -sfn "${CLAUDE_LINK_WAS}" "${CLAUDE_LINK}" || echo "⚠ 戻せませんでした。手で戻す: ln -sfn '${CLAUDE_LINK_WAS}' '${CLAUDE_LINK}'" >&2
+    [ "${code}" -eq 0 ] && code=1 && STEP='claude の入口の link が替わった'
+  fi
   if [ "${code}" -eq 0 ]; then
     echo "試し: 通った（${TOOL}。${WORKTREE}）"
   else
@@ -110,7 +121,7 @@ if [ "${TOOL}" = herdr ]; then
   # hc は、core が無ければ初めの命令で起こす。
   env -i HOME="${HOME}" USER="${USER:-}" LOGNAME="${LOGNAME:-}" SHELL="${SHELL:-/bin/zsh}" TERM="${TERM:-xterm-256color}" LANG="${LANG:-en_US.UTF-8}" TMPDIR="${TMPDIR:-/tmp}" \
     PATH="$(dirname "${HC}"):/usr/bin:/bin:/usr/sbin:/sbin" \
-    HC_SESSION="${HC_SESSION}" XDG_STATE_HOME="${XDG_STATE_HOME}" XDG_DATA_HOME="${XDG_DATA_HOME}" XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR}" HERDR_APP_HOME="${HERDR_APP_HOME}" HERDR_TELEMETRY=0 \
+    HC_SESSION="${HC_SESSION}" XDG_STATE_HOME="${XDG_STATE_HOME}" XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR}" HERDR_APP_HOME="${HERDR_APP_HOME}" HERDR_TELEMETRY=0 \
     "${HC}" server status --json || exit 1
   echo
   # 途中で切られると片付け（trap）が動かず、この core が残る。その時に止める行を出しておく。
