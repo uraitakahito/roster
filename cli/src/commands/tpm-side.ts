@@ -16,7 +16,7 @@ import { removePlace } from '../review-place.ts';
 import { reviewStop } from '../review-run.ts';
 import { allRoles, assertKey, isRepoMember, isStaffKey, LOCAL_KEY, MAX_REPO_MEMBERS, readRole, removeRole, repoMembers, requireTpmSide, staffKey, subjectOfStaffKey, type RoleRecord, type TpmRecord } from '../roster.ts';
 import { readSkillSets, skillSetDir, TpmError } from '../skill-sets.ts';
-import { forgetStatus, putWait, statusWaits } from '../status.ts';
+import { forgetStatus, putWait, shownWait } from '../status.ts';
 import { route } from '../tracker/routed.ts';
 import { findHook, oldBannerConfigNotice, staleHook } from './banner.ts';
 import { castlistHello, closeLaunch, sweep } from './castlist.ts';
@@ -133,12 +133,11 @@ export async function roles(ctx: Context): Promise<string[]> {
   const swept = await sweep(ctx);
   const workspaces = ctx.workspaces.workspaces();
   const records = allRoles(ctx);
-  const waitOf = statusWaits(ctx);
   // 台帳に未決の件があれば、名簿の終わりに 1 行出す（見直しを忘れないため）。
   if (records.length === 0) return ['名簿: メンバーはいない', ...swept, ...lastAuditLine(ctx), ...openLine(ctx)];
   return ['名簿:', ...records.map((r) => {
     const alive = r.address !== undefined && workspaces.some(s => s.address === r.address);
-    const wait = alive && r.address !== undefined ? waitOf(r.address, r.key) : undefined;
+    const wait = alive && r.address !== undefined ? shownWait(ctx, r.address) : undefined;
     const gone = r.role === 'auditor'
       ? '消えた（居場所が無い。起こし直すのは Product Manager: roster audit start）'
       : isRepoMember(r)
@@ -358,8 +357,12 @@ export async function closeMember(ctx: Context, record: RoleRecord): Promise<str
   // 閉じる前に、そのメンバーのトークンの数を取り込む（閉じた後の hook が届くかは、閉じ方による）。
   await pushLaunch(ctx, record);
   const castlist = await closeLaunch(ctx, record);
-  if (alive && record.address !== undefined) ctx.workspaces.close(record.address);
-  if (record.address !== undefined) forgetStatus(ctx, record.address);
+  // 居場所がもう無いメンバーの宛先は、別の者が使っていることがある。その者の状態の字を消さないように、閉じた時だけ消す
+  // （残った字は、その宛先に次の居場所を作る時に launch が消す）。
+  if (alive && record.address !== undefined) {
+    ctx.workspaces.close(record.address);
+    forgetStatus(ctx, record.address);
+  }
   // この受け手の取り口と残りを消し、残っていた物を記録する。
   const mail = await clearMember(ctx, record);
   removeRole(ctx, record.key);

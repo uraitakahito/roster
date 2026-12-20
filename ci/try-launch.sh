@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # merge の前の試し: 名指した worktree の roster で、使い捨ての project にメンバーを 1 人起こし、
-# 名乗り・状態 wait・閉じるまでを見る（AI-95。docs の「開発」の「merge の前の試し」）。
+# 名乗り・状態 wait・メッセージが渡るか・閉じるまでを見る（AI-95。docs の「開発」の「merge の前の試し」）。
 #
 # 使い方:  ci/try-launch.sh <試す worktree>
 #
@@ -9,7 +9,7 @@
 # 本物の名簿・台帳・置き場には触れない: 状態は mktemp の folder、project は使い捨ての folder。
 # 終わりに、起こしたメンバーを閉じ、作った folder を消す。
 #
-# 終了コード: 0 = 起こせて、名乗り、状態を出し、閉じられた。1 = どこかで落ちた（どの段かを出す）。2 = 使い方の誤り。
+# 終了コード: 0 = 起こせて、名乗り、状態を出し、メッセージが渡り、閉じられた。1 = どこかで落ちた（どの段かを出す）。2 = 使い方の誤り。
 set -u
 
 if [ $# -ne 1 ] || [ ! -x "$1/cli/bin/roster" ]; then
@@ -81,6 +81,19 @@ echo "${ROLES}" | grep "^- ${KEY} " | grep -q '作業中' || exit 1
 
 step '起こしたメンバーが、状態 wait を出した（状態の移りの記録）'
 grep -c "\"by\":\"${KEY}\"" "${STATE}/waits.jsonl" || exit 1
+
+step 'メッセージを送り、起こしたメンバーに渡る（120 秒まで待つ）'
+# 渡したかは、メンバーの hook が書く渡した記録（delivered.jsonl）で見る。命令の結果に出しただけの行（when が output）は数えない。
+NOTE='試しのメッセージです。返事も作業も要りません。何もせずに手を止めてください。'
+# 送る前の検査が、まだ渡っていない自分宛ての物で 1 度止めることがあるので、止まったら 1 度だけ打ち直す。
+roster notify "${KEY}" "${NOTE}" --no-reply || roster notify "${KEY}" "${NOTE}" --no-reply || exit 1
+# 受け手の名は、castlist を持たない project（この試し）では Key だけ、持つ project では <Key>__<起こしの id>。どちらにも当てる。
+handed() { grep -E "\"to\":\"${KEY}(__[^\"]*)?\"" "${STATE}/delivered.jsonl" 2>/dev/null | grep -v '"when":"output"'; }
+for _ in $(seq 60); do
+  if handed >/dev/null; then break; fi
+  sleep 2
+done
+handed || exit 1
 
 step '閉じる'
 roster close "${KEY}" || exit 1
