@@ -246,9 +246,9 @@ TPM メンバーと、roster が起こすメンバーみなに、MCP の server 
 - **許したメンバーにだけ渡す（`optIn`）**: `"optIn": true` の server は、ふだんのメンバーと TPM メンバーには渡さない。`roster assign <Key> … --mcp <名>` で振ったメンバーにだけ渡す（名簿の `mcp` に残り、起こし直しでも続く）。書く口（用語集の用語を直す `openmetadata-write` など）に使う。課題のメンバー（Software Engineer・Tech Lead・DevOps Engineer・Sustaining Engineer）にだけ付けられ、`optIn` でない名・宣言に無い名は断る。許した名が後で設定から消えた・`optIn` でなくなった時は、その server を渡さずに起こし、`roster hello` が 1 行で知らせる（誤りで止めない）。許したメンバーの `roster hello` は「書く MCP: <名>（TPM メンバーが許した…）」の行を出す。
 - **確かめる所**: `roster hello` は、そのメンバーに渡す server だけを確かめる（許していない `optIn` の server の headersHelper は動かさない。書く利用者で login するため）。`roster start` と TPM メンバーの `roster hello` は、`optIn` の server を確かめない。`roster mcp check` は、`optIn` の server を「許したメンバーだけに渡す。確かめていない」と出す。`--with-opt-in` を付けた時だけ headersHelper も動かして確かめる（メンバーからは打てない。DevOps Engineer メンバーと Product Manager の terminal は打てる）。
 - **守る file（`protect`）**: `"protect": ["~/.config/glossary/openmetadata-writer-password", …]`（`~/` か `/` で始まる path）。どのメンバーでも次の 2 つで止める。DevOps Engineer メンバーの Bash だけは通す（秘密を扱う）。
-  - Bash・Monitor: guard が、命令の字にその file の名か、その server の headersHelper の名があれば止める。
+  - Bash・Monitor: guard が、命令の文字列にその file の名か、その server の headersHelper の名があれば止める。
   - Read・Edit: `--settings` の `permissions.deny` に `Read(<path>)`・`Edit(<path>)` を足す（絶対の path は `//` を頭に）。
-  Claude Code が MCP をつなぐ時に動かす headersHelper は Bash を通らないので、許したメンバーの書く口は止まらない。**止めきれない**: guard は命令の字を見るので、字を替えれば回れる（間違えて読む・動かすのを止める守り）。メンバーの外の process（Product Manager の terminal など）も止めない。
+  Claude Code が MCP をつなぐ時に動かす headersHelper は Bash を通らないので、許したメンバーの書く口は止まらない。**止めきれない**: guard は命令の文字列を調べるので、書き方を替えれば回れる（間違えて読む・動かすのを止める守り）。メンバーの外の process（Product Manager の terminal など）も止めない。
 
 ## model などの既定の環境変数（任意）
 

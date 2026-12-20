@@ -41,7 +41,7 @@
       "lane": "guard",
       "col": 2,
       "type": "external",
-      "label": "字で見る",
+      "label": "文字列を調べる",
       "sublabel": "roster guard"
     },
     {
