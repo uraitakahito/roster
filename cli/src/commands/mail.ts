@@ -11,7 +11,9 @@ import { allRoles, requireTpmSide, type RoleRecord } from '../roster.ts';
 import { envOf } from '../env.ts';
 import { selfParty } from '../party.ts';
 import { copyMessageRecord } from './message-record.ts';
-import { SENT_LABEL, type Sent } from './messages.ts';
+import { GONE_WAITER_TAG, sendFoundIncident, SENT_LABEL, type Sent } from './messages.ts';
+import { runCodex } from '../codex.ts';
+import { addIncident, ledgerBlocked, writeIncident } from '../incidents.ts';
 
 /** hook の入力（stdin の JSON）のうち、読む欄。 */
 export interface HookInput {
@@ -206,6 +208,8 @@ export async function mailPrompt(ctx: Context, stdin: string): Promise<string | 
   if (name === undefined) return undefined;
   stopWaiter(ctx, name);
   ctx.state.remove(waiterFile(name));
+  // 回が始まった印（Codex CLI の待つ者が、列に積んだ字で回が始まったかを、これで見る。mailQueue）。
+  ctx.state.write(turnFile(name), { at: ctx.now().toISOString() } satisfies TurnMark);
   // 人が入力した: 続けて空いた待ち直しの数えを消す。待ち直しの字で起こした時も、Claude Code はこの hook を動かすので、その時は消さない
   // （消すと数えが毎回 1 に戻り、REWAIT_MAX で止まらない。t-569v の merge の後の確かめで見つけた）。
   if (!(input.prompt ?? '').includes(REWAIT_SIGN)) ctx.state.remove(rewaitCountFile(name));
@@ -778,6 +782,56 @@ export async function tidyMail(ctx: Context, options: { sweep: boolean }): Promi
   return out;
 }
 
+/** 回が始まった印（人の入力の hook が、動くたびに書く）。 */
+interface TurnMark {
+  /** hook が動いた時刻（ISO）。 */
+  at: string
+}
+
+/** 回が始まった印の file（受け手ごと）。 */
+export const turnFile = (name: Recipient): string => `mail/turns/${name}.jsonc`;
+
+/** 列に積んだ後、回が始まるのを待つ長さと、見る間（ms）。 */
+const QUEUE_WAIT_MS = 30_000;
+const QUEUE_TICK_MS = 1_000;
+
+/** 会話の列に字を積む（codex queue）。積めたら undefined、落ちたら訳。試験は差し替える。 */
+export type QueueCall = (thread: string, text: string, env: NodeJS.ProcessEnv) => string | undefined;
+
+const codexQueue: QueueCall = (thread, text, env) => {
+  const r = runCodex(['queue', '--thread', thread, '--message', text], { env, encoding: 'utf8', stdio: ['ignore', 'ignore', 'pipe'] });
+  if (r.status === 0) return undefined;
+  return r.error?.message ?? (String(r.stderr).trim().split('\n').at(-1) || `終了コード ${r.status}`);
+};
+
+/**
+ * Codex CLI の待つ者が起こす段（cli/bin/roster-mail-wait-codex が、待つ者が exit 2 で終わった時に呼ぶ。AI-82）。
+ * Codex CLI の裏の hook は、どう終わっても会話に何も足さないので、渡す字（text。待つ者が stderr に出した物）を、
+ * hook の入力の会話の id（session_id）で、会話の列に積む（codex queue）。手を止めている会話は、列の字で次の回を始める。
+ * 積む前に回の印を消し、積んだ後、QUEUE_WAIT_MS まで、回が始まったか（人の入力の hook が、印を書き直したか）を見る。
+ * 積めない・回が始まらない時は、台帳に書いて TPM メンバーに知らせる（「起こす待つ者が居ません」と同じ tag。字はもう「渡した」と記録してあるので、黙って落とさない）。
+ * 返すのは、起きたか（試験が見る）。hook は誤りにしない。
+ */
+export async function mailQueue(ctx: Context, stdin: string, text: string, queue: QueueCall = codexQueue): Promise<boolean> {
+  const name = ownName(ctx);
+  if (name === undefined || text.trim() === '') return false;
+  const thread = hookInput(stdin).session_id;
+  ctx.state.remove(turnFile(name));
+  const started = (): boolean => ctx.state.read<TurnMark>(turnFile(name)) !== undefined;
+  const failed = thread === undefined ? 'hook の入力に会話の id（session_id）が無い' : queue(thread, text, ctx.env);
+  if (failed === undefined) {
+    for (let waited = 0; waited < QUEUE_WAIT_MS && !started(); waited += QUEUE_TICK_MS) await ctx.sleep(QUEUE_TICK_MS);
+    if (started()) return true;
+  }
+  if (ledgerBlocked(ctx) !== undefined) return false;
+  const what = failed === undefined
+    ? `会話の列に字を積んだが、${QUEUE_WAIT_MS / 1000} 秒の内に回が始まらなかった（字は列に残っている。メンバーが次に動く時に渡る）`
+    : `会話の列に字を積めなかった（${failed}）。渡す字は、メンバーに渡っていない`;
+  const incident = addIncident(ctx, { key: envOf(ctx.env, 'KEY') ?? '', source: 'watch', type: 'reliability', tags: [GONE_WAITER_TAG], text: `Codex CLI のメンバー ${name} を、待つ者が起こせなかった: ${what}` });
+  if (!await sendFoundIncident(ctx, incident, [])) writeIncident(ctx, { ...incident, unsent: true });
+  return false;
+}
+
 /**
  * メンバーを閉じる時の片付け（roster close）: その受け手の取り口と残りを消し、残っていた物を
  * 「期限切れ（メンバーを閉じた）」と記録して写す。名乗りと印も消す。命令の結果に出す行を返す。
@@ -789,6 +843,7 @@ export async function clearMember(ctx: Context, role: RoleRecord): Promise<strin
   if (name === undefined) return [];
   // 待ち直しの数えも消す（同じ名で起こし直したメンバーが、使い切った数えを継がないように。t-569v review-3 の指摘 1）。
   ctx.state.remove(rewaitCountFile(name));
+  ctx.state.remove(turnFile(name));
   try {
     const left = await (await ctx.mailroom()).clear(name);
     const known = new Set(endedLines(ctx).map(l => l.id));

@@ -24,7 +24,7 @@ import { fileDelete, fileList, filePath, filePut, type FileListOptions, type Fil
 import { chromeList, chromeRun, chromeStart, chromeStop, RUN_TIMEOUT_SECONDS, type ChromeOptions } from './commands/chrome.ts';
 import { figureCheck, figureDraft, figureEmbed, figureGuide, figureNudge, figureSetup, figureShot, figureSvg, figureValidate, type FigureCheckOptions, type FigureEmbedOptions, type FigureNudgeOptions, type FigureShotOptions, type FigureSvgOptions } from './commands/figure.ts';
 import { PAGE_KINDS, pageDelete, pageImport, pageList, pagePath, pagePut, pageReply, type PageDeleteOptions, type PageListOptions, type PagePathOptions } from './commands/page.ts';
-import { mailArm, mailCheck, mailClaim, mailGate, mailLeft, mailPrompt, mailRelease, mailRewait, mailWait, WAIT_STEP, type StepResult, type WaitResult } from './commands/mail.ts';
+import { mailArm, mailCheck, mailClaim, mailGate, mailLeft, mailPrompt, mailQueue, mailRelease, mailRewait, mailWait, WAIT_STEP, type StepResult, type WaitResult } from './commands/mail.ts';
 import { registerMessages } from './commands/register.ts';
 import { replyLanguageCheck } from './commands/reply-language.ts';
 import { methodOf, registerPr, type MergeMethod } from './commands/pr.ts';
@@ -511,13 +511,28 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
       const out = await mailPrompt(createContext(), readStdin());
       if (out !== undefined) console.log(out);
     }));
-  mail.command('wait').description('（Stop・SessionStart の hook が背景で呼ぶ）自分宛てが来るまで待ち、来たら本文を stderr に出して exit 2 で終わる（Claude Code が session を起こす）')
+  mail.command('wait').description('（Stop・SessionStart の hook が背景で呼ぶ）自分宛てが来るまで待ち、来たら本文を stderr に出して exit 2 で終わる（Claude Code が session を起こす。Codex CLI のメンバーでは、包みが本文を会話の列に積む）')
     // 軽い待ち方（roster を動かす環境に NATS の CLI がある時。cli/bin/roster-mail-wait が、この 2 つの段を呼ぶ）。人は打たない。
     .addOption(new Option('--arm', '（roster-mail-wait が呼ぶ）構える: 待つ者の印を書き、合図の在り処を出す').hideHelp())
     .addOption(new Option('--check', '（roster-mail-wait が呼ぶ）見る: 自分宛てがあれば渡して exit 2').hideHelp())
     .addOption(new Option('--rewait <since>', '（roster-mail-wait が呼ぶ）待ち直す: 自分宛てが無ければ、待ち直しの字で exit 2（since は sh が待ち始めた時刻。秒）').hideHelp())
     .addOption(new Option('--waiter <pid>', '（roster-mail-wait が渡す）待つ者（sh）の pid').hideHelp())
-    .action(async (options: { arm?: boolean, check?: boolean, rewait?: string, waiter?: string }) => {
+    // Codex CLI のメンバーの待つ hook（cli/bin/roster が、cli/bin/roster-mail-wait-codex へ回す。node には来ない）と、その包みが呼ぶ段。
+    .addOption(new Option('--cli <cli>', '（Codex CLI の hook が付ける）どの CLI の会話か').hideHelp())
+    .addOption(new Option('--queue <file>', '（roster-mail-wait-codex が呼ぶ）file の字を、Codex CLI の会話の列に積む').hideHelp())
+    .action(async (options: { arm?: boolean, check?: boolean, rewait?: string, waiter?: string, queue?: string }) => {
+      if (options.queue !== undefined) {
+        // 積む段も、どの誤りでも「何もせずに終わる」。
+        try {
+          await mailQueue(createContext(), readStdin(), readFileSync(options.queue, 'utf8'));
+        }
+        catch (e) {
+          process.stderr.write(`roster mail wait: ${(e as Error).message}\n`);
+        }
+        await messageRecordsSettled();
+        await mailroomsClosed();
+        process.exit(0);
+      }
       if (options.arm === true || options.check === true || options.rewait !== undefined) {
         // 段は、どの誤りでも「何もせずに終わる」（hook を誤りにしない）。
         let step: StepResult = { code: WAIT_STEP.quit };

@@ -31,6 +31,10 @@ export PATH
 if [ "$#" -eq 2 ] && [ "$1" = mail ] && [ "$2" = wait ]; then
   exec "$cli/bin/roster-mail-wait" "$cli/src/cli.ts"
 fi
+# Codex CLI のメンバーの待つ hook（roster mail wait --cli codex）は、同じ待つ者を包みで動かす（起こす時に、渡す字を会話の列に積む。AI-82）。
+if [ "$#" -eq 4 ] && [ "$1" = mail ] && [ "$2" = wait ] && [ "$3" = --cli ] && [ "$4" = codex ]; then
+  exec "$cli/bin/roster-mail-wait-codex" "$cli"
+fi
 # roster start: 端末で打たれたら、node は起こす 1 行（--print と同じ字）を fd 3 に書いて終わり、この sh が、
 # 手を入れる前の PATH のまま、その 1 行を動かす（node の環境〔nodenv の NODENV_* など〕を claude に渡さず、claude の上に node も残さない。t-59ea）。
 # node の stdout は端末のまま（fd 4 に控えて戻す）なので、node は端末かを見分けられる。1 行を書かなかった時（--print・端末でない）は何も動かさない。

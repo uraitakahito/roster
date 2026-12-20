@@ -149,7 +149,7 @@ function runCodexRole(record: RoleRecord, project: string, state: string, root: 
   const version = runCodex(['--version'], { env: roleEnvironment, encoding: 'utf8' });
   const warning = versionWarning(String(version.stdout ?? ''));
   if (warning !== undefined) process.stderr.write(`${warning}\n`);
-  const r = runCodex(codexArgs({ ...record, cwd: place }, { writable, mcp }), { cwd: place, env: roleEnvironment, stdio: 'inherit' });
+  const r = runCodex(codexArgs({ ...record, cwd: place }, { writable, mcp, env: roleEnvironment }), { cwd: place, env: roleEnvironment, stdio: 'inherit' });
   if (r.error) throw r.error;
   return r.status ?? 1;
 }

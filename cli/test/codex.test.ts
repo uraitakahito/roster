@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, symlin
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { assertCliReady, cliFor, CODEX_OFF, CODEX_TESTED, codexArgs, codexCall, codexHookSeen, markCodexHook, versionWarning, writeCodexHooks } from '../src/codex.ts';
+import { assertCliReady, cliFor, CODEX_OFF, CODEX_TESTED, codexArgs, codexCall, codexHookSeen, siftedBack, markCodexHook, versionWarning, writeCodexHooks } from '../src/codex.ts';
 import type { RoleRecord } from '../src/roster.ts';
 import { codexEnv } from '../src/run-role.ts';
 import { State } from '../src/state.ts';
@@ -55,7 +55,7 @@ describe('codex を呼ぶ引数', () => {
   });
 
   test('メンバーを起こす引数: 常駐につながない・信頼の画面を出さない・MCP を名ごとに外す・囲いと承認・役割の skill', () => {
-    const args = codexArgs(record, { writable: ['/s/roster', '/p'], mcp: ['atlassian', 'x_1'] });
+    const args = codexArgs(record, { writable: ['/s/roster', '/p'], mcp: ['atlassian', 'x_1'], env: {} });
     // いつも切る機能の旗は、ここでは付けない（runCodex が 1 度だけ付ける）。
     expect(args).not.toContain('--disable');
     expect(args).toEqual([
@@ -88,14 +88,22 @@ describe('codex を呼ぶ引数', () => {
     ]);
   });
 
+  test('名が絞りに当たる roster の変数は、渡し直す。roster の物でない鍵は渡さない（絞りのまま）', () => {
+    const env = { ROSTER_KEY: 'AI-9', ROSTER_FOUR_KEYS_URL: 'http://127.0.0.1:8805', ROSTER_PROJECT: '/p', BITBANK_API_KEY: 'x', GITHUB_TOKEN: 'y' };
+    // $ROSTER_KEY は、環境の値でなく、名簿の Key。
+    expect(siftedBack('AI-1.staff', env)).toEqual({ ROSTER_KEY: 'AI-1.staff', ROSTER_FOUR_KEYS_URL: 'http://127.0.0.1:8805' });
+    expect(siftedBack('AI-1.staff', { ROSTER_FOUR_KEYS_URL: '' })).toEqual({ ROSTER_KEY: 'AI-1.staff' });
+    expect(codexArgs(record, { writable: [], mcp: [], env }).join(' ')).toContain('shell_environment_policy.set={ROSTER_KEY="AI-1.staff",ROSTER_FOUR_KEYS_URL="http://127.0.0.1:8805"}');
+  });
+
   test('model と effort は、名簿の codexModel・codexEffort が在る時だけ渡す（Claude Code の model・effort は渡さない）', () => {
-    const args = codexArgs({ ...record, codexModel: 'gpt-x', codexEffort: 'high' }, { writable: [], mcp: [] });
+    const args = codexArgs({ ...record, codexModel: 'gpt-x', codexEffort: 'high' }, { writable: [], mcp: [], env: {} });
     expect(args.join(' ')).toContain('-m gpt-x -c model_reasoning_effort="high"');
-    expect(codexArgs(record, { writable: [], mcp: [] }).join(' ')).not.toMatch(/fable|model_reasoning_effort| -m /);
+    expect(codexArgs(record, { writable: [], mcp: [], env: {} }).join(' ')).not.toMatch(/fable|model_reasoning_effort| -m /);
   });
 
   test('上書きの名に書けない MCP の server が在れば、起こさずに止まる', () => {
-    expect(() => codexArgs(record, { writable: [], mcp: ['a.b'] })).toThrow(/外せない名の MCP の server があります: a\.b/);
+    expect(() => codexArgs(record, { writable: [], mcp: ['a.b'], env: {} })).toThrow(/外せない名の MCP の server があります: a\.b/);
   });
 
   test('版の警告: 確かめた版より新しい時だけ 1 行', () => {

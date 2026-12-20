@@ -1346,16 +1346,20 @@ export function guardSettings(tpmBin: string, role?: RoleName, deny: string[] = 
  * - 道具の前の guard は、shell・apply_patch・MCP の道具を見る（CODEX_MATCHER）。命令に `--cli codex` を付ける（Codex CLI の hook の命令には会話の id の変数が渡らないので、どの CLI の会話かを命令の字で渡す）。
  * - session の終わりの hook は、Codex CLI が長くても 3 秒で切る。切れた時の退場は、TPM メンバーの側の片付け（推しの幕引き）が送る。
  * - 命令が落ちた後の hook（PostToolUseFailure）は Codex CLI に無い（落ちた命令も PostToolUse で来る）。
- * - 手を止めている間に待つ hook と、圧縮の後に読み直す物を出す hook は、ここには無い（待つ所と Codex CLI の手順書が揃う時に足す。AI-82）。
+ * - 手を止めている間に待つ hook（Stop と SessionStart）は、命令に `--cli codex` を付けて裏で動かす（async。待つのは長くて 1 日）。Codex CLI の裏の hook は、
+ *   どう終わっても会話に何も足さない（Claude Code の asyncRewake に当たる物が無い）ので、待つ者が起こす時は、渡す字を会話の列に積む（cli/bin/roster-mail-wait-codex）。
+ * - 圧縮の後に読み直す物を出す hook は、ここには無い（Codex CLI の手順書が揃う時に足す。AI-82）。
  */
 export function codexHooks(tpmBin: string): string {
   const hook = (command: string, timeout?: number) => ({ type: 'command', command: `${shellQuote(tpmBin)} ${command}`, ...(timeout === undefined ? {} : { timeout }) });
+  const waiting = { ...hook('mail wait --cli codex', 86400), async: true };
   return JSON.stringify({
     hooks: {
       PreToolUse: [{ matcher: CODEX_MATCHER, hooks: [hook('guard --cli codex')] }],
-      SessionStart: [{ hooks: [hook('castlist session-start --cli codex'), hook('mail claim')] }],
+      SessionStart: [{ hooks: [hook('castlist session-start --cli codex'), hook('mail claim'), waiting] }],
       SessionEnd: [{ hooks: [hook('castlist session-end', 3), hook('mail release', 3)] }],
       PostToolUse: [{ matcher: 'Bash', hooks: [hook('mail gate')] }],
+      Stop: [{ hooks: [waiting] }],
       UserPromptSubmit: [{ hooks: [hook('mail prompt')] }],
     },
   });
