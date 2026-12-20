@@ -87,7 +87,8 @@ step 'メッセージを送り、起こしたメンバーに渡る（120 秒ま�
 NOTE='試しのメッセージです。返事も作業も要りません。何もせずに手を止めてください。'
 # 送る前の検査が、まだ渡っていない自分宛ての物で 1 度止めることがあるので、止まったら 1 度だけ打ち直す。
 roster notify "${KEY}" "${NOTE}" --no-reply || roster notify "${KEY}" "${NOTE}" --no-reply || exit 1
-handed() { grep "\"to\":\"${KEY}__" "${STATE}/delivered.jsonl" 2>/dev/null | grep -v '"when":"output"'; }
+# 受け手の名は、castlist を持たない project（この試し）では Key だけ、持つ project では <Key>__<起こしの id>。どちらにも当てる。
+handed() { grep -E "\"to\":\"${KEY}(__[^\"]*)?\"" "${STATE}/delivered.jsonl" 2>/dev/null | grep -v '"when":"output"'; }
 for _ in $(seq 60); do
   if handed >/dev/null; then break; fi
   sleep 2
