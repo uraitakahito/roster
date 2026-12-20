@@ -138,7 +138,7 @@ export class HerdrTransport implements Runtime, Display {
    */
   launch(spec: LaunchSpec): string {
     const name = herdrName(spec.name ?? spec.title);
-    for (let i = 0; i < SWEEP_LIMIT && this.get(name)?.state === 'finished'; i++) this.run(['rm', name, '--json']);
+    this.sweep(name);
     const args = [
       'run',
       '--bg',
@@ -197,6 +197,17 @@ export class HerdrTransport implements Runtime, Display {
       if (result.status === NOT_FOUND && errorKind(result) === 'not_found') return;
       if (result.status !== 0) throw new HerdrDown(`hc ${verb} ${name} が失敗しました: ${result.stderr.trim() || result.stdout.trim()}`);
     }
+  }
+
+  clear(address: string): boolean {
+    return this.sweep(nameOf(address)) > 0;
+  }
+
+  /** 同じ名の、終わった terminal を一覧から消す。消した数を返す。 */
+  private sweep(name: string): number {
+    let swept = 0;
+    for (; swept < SWEEP_LIMIT && this.get(name)?.state === 'finished'; swept++) this.run(['rm', name, '--json']);
+    return swept;
   }
 
   self(): string {

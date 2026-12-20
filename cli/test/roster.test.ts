@@ -11,6 +11,7 @@ import { buildCommand } from '../src/command.ts';
 import { modelLabel, modelStatus, ROLES, TPM_COLOR } from '../src/protocol.ts';
 import { readRole, requireRole, writeRole } from '../src/roster.ts';
 import { claudeArgs, roleEnv } from '../src/run-role.ts';
+import { shownWait } from '../src/status.ts';
 import { TpmError } from '../src/skill-sets.ts';
 import type { View } from '../src/transport/types.ts';
 import { BRIEF, withPort, world } from './helpers.ts';
@@ -473,6 +474,25 @@ describe('roles と close', () => {
     expect(w.wire.list()).toEqual([]);
     expect(await roles(w.tpm)).toEqual(['名簿: メンバーはいない']);
     await expect(close(w.tpm, 't-a3b4')).rejects.toThrow(/名簿にメンバーがいません/);
+  });
+
+  test('close は、居場所がもう無い時、終わった居場所の残りを片付ける口（herdr）なら片付けて、状態の字も消す', async () => {
+    const w = world();
+    await hello(w.tpm);
+    await assign(w.tpm, 't-a3b4', SE);
+    await assign(w.tpm, 't-b5c6', SE);
+    await hello(w.role('t-a3b4', 'file:1'));
+    await hello(w.role('t-b5c6', 'file:2'));
+    w.wire.stop('file:1');
+    w.wire.stop('file:2');
+    // 片付けを持たない口: 宛先は別の者が使っていることがあるので、状態の字に触れない。
+    expect(await close(w.tpm, 't-a3b4')).toEqual(['閉じた: SWE t-a3b4: 計画と実装（居場所はもう無かった）']);
+    expect(shownWait(w.tpm, 'file:1')).toBe('作業中: 依頼書を読む');
+    const cleared: string[] = [];
+    Object.assign(w.tpm.ports.of('file:2').runtime, { clear: (address: string) => (cleared.push(address), true) });
+    expect(await close(w.tpm, 't-b5c6')).toEqual(['閉じた: SWE t-b5c6: 計画と実装（居場所はもう無かった）']);
+    expect(cleared).toEqual(['file:2']);
+    expect(shownWait(w.tpm, 'file:2')).toBeUndefined();
   });
 });
 
