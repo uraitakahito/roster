@@ -2,6 +2,10 @@
 // 宛先は `herdr:<名>`。名は名簿の Key から作る（hc の名は 1〜32 字の a-z 0-9 - _）。core の番号（t4）は起こし直しで替わりうるので、宛先にしない。
 // 居場所は、label `herdr.space`（と `herdr.tab`）を付けた terminal。Herdr.app の窓は、その label を読んで space と tab に並べる。
 // どの core に頼むかは、命令を打った環境（HC_SESSION など）で決まる（hc が読む。roster は渡さない）。
+// core が動いていなければ、hc は初めの命令で core を起こし、その時の環境が terminal みなに渡る。
+// だから hc には、打った居場所の印（cmux・roster・Claude Code の変数と、cmux の道具の PATH）を抜いた環境を渡す。
+import { createHash } from 'node:crypto';
+import { delimiter } from 'node:path';
 import type { Exec, ExecResult } from '../exec.ts';
 import { TpmError } from '../skill-sets.ts';
 import type { Display, Identity, LaunchSpec, Runtime, View, Workspace } from './types.ts';
@@ -10,6 +14,14 @@ import type { Display, Identity, LaunchSpec, Runtime, View, Workspace } from './
 const HEAD = 'herdr:';
 /** hc の名の長さの上限。 */
 const NAME_LIMIT = 32;
+/** 長くて切った名の尻に足す、Key の hash の字の数（切った先が同じ Key どうしを分ける）。 */
+const HASH_LENGTH = 8;
+/** HC_SESSION が無い時に hc が使う core の名（socket は `default.sock`。その core の terminal には HC_SESSION が渡らない）。 */
+const DEFAULT_SESSION = 'default';
+/** core に渡さない環境変数: 打った居場所とメンバーを指す物（cmux の居場所・roster の受け持ち・Claude Code の session）。CLAUDE_CONFIG_DIR は設定の在り処なので残す。 */
+const SEAT_ENV = /^(?:CMUX_|ROSTER_|CLAUDE_CODE_|CLAUDECODE$|CLAUDE_PID$|CLAUDE_EFFORT$)/;
+/** core に渡さない PATH の欄: cmux が居場所ごとに足す道具（claude の wrapper など）。 */
+const SEAT_PATH = /\/\.cmuxterm\/|\/cmux\.app\//;
 /** hc の終了コード: 名指した terminal が無い。 */
 const NOT_FOUND = 3;
 /** herdr-app の終了コード: 窓（Herdr.app）が起きていない。 */
@@ -34,12 +46,23 @@ interface Terminal extends Listed {
   labels?: Record<string, string>
 }
 
-/** 名簿の Key（か題）から、hc の名を作る。使えない字は `-` に替える。 */
+/** 名簿の Key（か題）から、hc の名を作る。使えない字は `-` に替える。上限より長ければ切り、尻に Key の hash を足す（切った先が同じ別の Key と重ねない）。 */
 export function herdrName(key: string): string {
-  const name = key.toLowerCase().replaceAll(/[^a-z0-9_-]+/g, '-').replaceAll(/^-+|-+$/g, '').slice(0, NAME_LIMIT);
+  const name = key.toLowerCase().replaceAll(/[^a-z0-9_-]+/g, '-').replaceAll(/^-+|-+$/g, '');
   if (name === '') throw new TpmError(`herdr の居場所の名を「${key}」から作れません（a-z・0-9・-・_ の字が要る）`);
-  return name;
+  if (name.length <= NAME_LIMIT) return name;
+  const hash = createHash('sha256').update(key).digest('hex').slice(0, HASH_LENGTH);
+  return `${name.slice(0, NAME_LIMIT - HASH_LENGTH - 1).replace(/-+$/, '')}-${hash}`;
 }
+
+/** hc に渡す環境: 打った居場所の印を抜いた物（core を起こす回でも、起こしたメンバーに TPM メンバーの居場所の変数が渡らない）。 */
+export function coreEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const kept = Object.fromEntries(Object.entries(env).filter(([name]) => !SEAT_ENV.test(name)));
+  return env.PATH === undefined ? kept : { ...kept, PATH: env.PATH.split(delimiter).filter(dir => !SEAT_PATH.test(dir)).join(delimiter) };
+}
+
+/** その環境の命令が頼む core の名。 */
+const sessionOf = (env: NodeJS.ProcessEnv): string => env.HC_SESSION || DEFAULT_SESSION;
 
 /** 宛先 `herdr:<名>` の名。 */
 const nameOf = (address: string): string => address.startsWith(HEAD) ? address.slice(HEAD.length) : address;
@@ -65,7 +88,7 @@ export class HerdrTransport implements Runtime, Display {
 
   /** hc を打つ。落ちても止めない（終了コードは呼ぶ側が読む）。 */
   private hc(args: string[]): ExecResult {
-    return this.exec('hc', args);
+    return this.exec('hc', args, { env: coreEnv(this.env) });
   }
 
   /** hc を打ち、落ちたら誤りで止まる。 */
@@ -133,21 +156,20 @@ export class HerdrTransport implements Runtime, Display {
     return `${HEAD}${name}`;
   }
 
-  /** 今の core（HC_SESSION）で生きている terminal。名の無い物は、core の番号を名の代わりにする。 */
+  /** 今の core（HC_SESSION。無ければ default）で生きている terminal。名の無い物は、core の番号を名の代わりにする。 */
   list(): Workspace[] {
     return this.json<{ terminals?: Listed[] }>(['ls', '--json']).terminals?.map(t => ({ address: `${HEAD}${t.name || t.address}`, title: t.name || t.address })) ?? [];
   }
 
-  /** terminal の id（`<HC_SESSION>/<core の番号>`）→ 宛先。今の core の分だけ（ほかの core の分は sees が外す）。 */
+  /** terminal の id（`<core の名>/<core の番号>`）→ 宛先。今の core の分だけ（ほかの core の分は sees が外す）。 */
   workspacesById(): Map<string, Workspace> {
-    const session = this.env.HC_SESSION;
-    if (session === undefined) return new Map();
+    const session = sessionOf(this.env);
     const terminals = this.json<{ terminals?: Listed[] }>(['ls', '--json']).terminals ?? [];
     return new Map(terminals.map(t => [`${session}/${t.address}`, { address: `${HEAD}${t.name || t.address}`, title: t.name || t.address }]));
   }
 
   sees(uuid: string): boolean {
-    return this.env.HC_SESSION !== undefined && uuid.startsWith(`${this.env.HC_SESSION}/`);
+    return uuid.startsWith(`${sessionOf(this.env)}/`);
   }
 
   alive(address: string): boolean {
@@ -177,15 +199,15 @@ export class HerdrTransport implements Runtime, Display {
   }
 
   seat(env: NodeJS.ProcessEnv): string | undefined {
-    return env.HC_TERMINAL_ID === undefined || env.HC_TERMINAL_ID === '' ? undefined : `${env.HC_SESSION ?? ''}/${env.HC_TERMINAL_ID}`;
+    return env.HC_TERMINAL_ID === undefined || env.HC_TERMINAL_ID === '' ? undefined : `${sessionOf(env)}/${env.HC_TERMINAL_ID}`;
   }
 
-  /** uuid は `<HC_SESSION>/<core の番号>`（core ごとに分ける）、ref は今の宛先（hc に 1 度聞く。答えなければ無い）。 */
+  /** uuid は `<HC_SESSION（無ければ default）>/<core の番号>`（core ごとに分ける）、ref は今の宛先（hc に 1 度聞く。答えなければ無い）。 */
   identity(env: NodeJS.ProcessEnv): Identity {
     const kind = 'herdr.terminal';
     const id = env.HC_TERMINAL_ID;
-    if (id === undefined || id === '' || env.HC_SESSION === undefined) return { kind };
-    const uuid = `${env.HC_SESSION}/${id}`;
+    if (id === undefined || id === '') return { kind };
+    const uuid = `${sessionOf(env)}/${id}`;
     try {
       const terminal = this.get(id);
       return terminal === undefined ? { kind, uuid } : { kind, ref: `${HEAD}${terminal.name || terminal.address}`, uuid };

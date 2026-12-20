@@ -2,11 +2,11 @@ import { describe, expect, test } from 'vitest';
 import { hello } from '../src/commands/role-side.ts';
 import { besidePort, launchPort } from '../src/commands/launch.ts';
 import { assign } from '../src/commands/tpm-side.ts';
-import type { Exec, ExecResult } from '../src/exec.ts';
+import type { Exec, ExecOptions, ExecResult } from '../src/exec.ts';
 import { FileTransport } from '../src/transport/file.ts';
 import { ownPort, requireRole } from '../src/roster.ts';
 import { TpmError } from '../src/skill-sets.ts';
-import { HerdrDown, herdrName, HerdrTransport } from '../src/transport/herdr.ts';
+import { coreEnv, HerdrDown, herdrName, HerdrTransport } from '../src/transport/herdr.ts';
 import { BRIEF, world } from './helpers.ts';
 
 type Answer = Partial<ExecResult> | (() => Partial<ExecResult>);
@@ -14,13 +14,15 @@ type Answer = Partial<ExecResult> | (() => Partial<ExecResult>);
 /** 打たれた命令（`hc …`・`herdr-app …`・`open …`）を覚え、命令の字の頭が合う答えを返す偽の exec。合う答えが無ければ、空の成功。 */
 function fake(answers: [prefix: string, result: Answer][] = [], env: NodeJS.ProcessEnv = { HC_SESSION: 'main', SHELL: '/bin/zsh' }) {
   const calls: string[][] = [];
-  const exec: Exec = (cmd, args) => {
+  const options: (ExecOptions | undefined)[] = [];
+  const exec: Exec = (cmd, args, given) => {
     calls.push([cmd, ...args]);
+    options.push(given);
     const line = [cmd, ...args].join(' ');
     const hit = answers.find(([prefix]) => line.startsWith(prefix))?.[1];
     return { status: 0, stdout: '', stderr: '', ...(typeof hit === 'function' ? hit() : hit) };
   };
-  return { calls, lines: () => calls.map(c => c.join(' ')), transport: new HerdrTransport(exec, env) };
+  return { calls, options, lines: () => calls.map(c => c.join(' ')), transport: new HerdrTransport(exec, env) };
 }
 const json = (value: unknown): Partial<ExecResult> => ({ stdout: JSON.stringify(value) });
 /** hc の誤り（stderr に JSON。終了コードは種類で決まる）。 */
@@ -28,13 +30,56 @@ const failure = (status: number, kind: string): Partial<ExecResult> => ({ status
 const notFound = failure(3, 'not_found');
 const SPEC = { title: 'SWE AI-95: herdr の口', name: 'AI-95', cwd: '/repo', command: '/roster/cli/bin/roster run-role AI-95' };
 
+describe('herdr の名と環境', () => {
+  test('32 字より長い Key は切り、尻に Key の hash を足す（切った先が同じ別の Key と重ならない）', () => {
+    const head = `gh-${'x'.repeat(30)}`;
+    const one = herdrName(`${head}-1`);
+    const two = herdrName(`${head}-2`);
+    expect(one).toMatch(/^gh-x{20}-[0-9a-f]{8}$/);
+    expect(one).toHaveLength(32);
+    expect(two).not.toBe(one);
+    expect(herdrName(`${head}-1`)).toBe(one);
+    // 切った所が `-` で終わっても、`-` を重ねない。
+    expect(herdrName(`${'a'.repeat(22)}-${'b'.repeat(20)}`)).toMatch(/^a{22}-[0-9a-f]{8}$/);
+  });
+
+  test('hc に渡す環境は、打った居場所の印（cmux・roster・Claude Code の変数と cmux の道具の PATH）を抜く。core と設定の在り処は残す', () => {
+    const env = {
+      HOME: '/Users/me',
+      PATH: '/Users/me/.local/bin:/Users/me/.cmuxterm/cmux-cli-shims/X:/Applications/cmux.app/Contents/Resources/bin:/usr/bin',
+      HC_SESSION: 'main',
+      XDG_RUNTIME_DIR: '/tmp/r',
+      CLAUDE_CONFIG_DIR: '/Users/me/.config/claude',
+      CMUX_WORKSPACE_ID: 'w',
+      ROSTER_KEY: 'tpm',
+      CLAUDE_CODE_SESSION_ID: 's',
+      CLAUDECODE: '1',
+      CLAUDE_PID: '1',
+      CLAUDE_EFFORT: 'high',
+    };
+    expect(coreEnv(env)).toEqual({ HOME: '/Users/me', PATH: '/Users/me/.local/bin:/usr/bin', HC_SESSION: 'main', XDG_RUNTIME_DIR: '/tmp/r', CLAUDE_CONFIG_DIR: '/Users/me/.config/claude' });
+    expect(coreEnv({ HOME: '/Users/me' })).toEqual({ HOME: '/Users/me' });
+  });
+
+  test('hc は、どの命令も印を抜いた環境で打つ（core が無ければこの回が起こし、その環境が terminal に渡るため）。herdr-app と open は今の環境のまま', () => {
+    const env = { HC_SESSION: 'main', SHELL: '/bin/zsh', CMUX_WORKSPACE_ID: 'w', PATH: '/Applications/cmux.app/Contents/Resources/bin:/usr/bin' };
+    const { calls, options, transport } = fake([['hc get', failure(3, 'not_found')]], env);
+    transport.launch({ title: 't', name: 'AI-95', cwd: '/repo', command: 'x' });
+    transport.open('herdr:ai-95', 'http://127.0.0.1:8801/x');
+    expect(calls.map(c => c[0])).toEqual(['hc', 'hc', 'open']);
+    expect(options[0]).toEqual({ env: { HC_SESSION: 'main', SHELL: '/bin/zsh', PATH: '/usr/bin' } });
+    expect(options[1]).toEqual(options[0]);
+    expect(options[2]).toBeUndefined();
+  });
+});
+
 describe('HerdrTransport: 動かす口', () => {
   test('宛先の名は、名簿の Key を hc の名の字（a-z 0-9 - _・32 字まで）に直して作る', () => {
     expect(herdrName('AI-95')).toBe('ai-95');
     expect(herdrName('AI-95.staff')).toBe('ai-95-staff');
     expect(herdrName('gh#12')).toBe('gh-12');
     expect(herdrName('t-x7k2')).toBe('t-x7k2');
-    expect(herdrName(`a${'b'.repeat(40)}`)).toHaveLength(32);
+    expect(herdrName('a'.repeat(32))).toBe('a'.repeat(32));
     expect(() => herdrName('課題')).toThrow(TpmError);
   });
 
@@ -108,13 +153,17 @@ describe('HerdrTransport: 動かす口', () => {
     expect(() => fake([['hc get', notFound]], { HC_TERMINAL_ID: 't4' }).transport.self()).toThrow(/この terminal（t4）がありません/);
   });
 
-  test('居場所の印と id は、core（HC_SESSION）と core の番号の組。herdr の外では無い', () => {
+  test('居場所の印と id は、core（HC_SESSION。無ければ default）と core の番号の組。herdr の外では無い', () => {
     const env = { HC_SESSION: 'main', HC_TERMINAL_ID: 't4' };
     const { transport } = fake([['hc get t4', json({ address: 't4', name: 'ai-95', state: 'live' })]], env);
     expect(transport.seat(env)).toBe('main/t4');
     expect(transport.seat({})).toBeUndefined();
     expect(transport.identity(env)).toEqual({ kind: 'herdr.terminal', ref: 'herdr:ai-95', uuid: 'main/t4' });
     expect(transport.identity({})).toEqual({ kind: 'herdr.terminal' });
+    // HC_SESSION の無い core（名は default）の terminal には、HC_SESSION が渡らない。印と id は default で揃える。
+    const bare = { HC_TERMINAL_ID: 't4' };
+    expect(transport.seat(bare)).toBe('default/t4');
+    expect(transport.identity(bare)).toEqual({ kind: 'herdr.terminal', ref: 'herdr:ai-95', uuid: 'default/t4' });
     // hc が答えなくても、id は返す（宛先だけが無い）。
     expect(fake([['hc get', { status: 1, stderr: 'no core' }]], env).transport.identity(env)).toEqual({ kind: 'herdr.terminal', uuid: 'main/t4' });
   });
@@ -124,9 +173,11 @@ describe('HerdrTransport: 動かす口', () => {
     expect([...transport.workspacesById()]).toEqual([['main/t1', { address: 'herdr:ai-95', title: 'ai-95' }]]);
     expect(transport.sees('main/t9')).toBe(true);
     expect(transport.sees('try/t1')).toBe(false);
-    const outside = fake([], {});
-    expect(outside.transport.workspacesById().size).toBe(0);
-    expect(outside.transport.sees('main/t1')).toBe(false);
+    // HC_SESSION が無ければ、hc が頼むのは default の core。
+    const bare = fake([['hc ls --json', json({ terminals: [{ address: 't1', name: 'ai-95' }] })]], {});
+    expect([...bare.transport.workspacesById().keys()]).toEqual(['default/t1']);
+    expect(bare.transport.sees('default/t1')).toBe(true);
+    expect(bare.transport.sees('main/t1')).toBe(false);
   });
 });
 

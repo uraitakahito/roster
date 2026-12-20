@@ -17,6 +17,8 @@ export interface ExecOptions {
   input?: string
   /** 待つ上限（ミリ秒）。過ぎたら命令を切り、`timedOut` を付けて返す。 */
   timeout?: number
+  /** 命令に渡す環境変数（無ければ、今の process の物）。 */
+  env?: NodeJS.ProcessEnv
 }
 
 /** 外の命令を打つ関数の形。 */
@@ -27,7 +29,7 @@ const MAX_OUTPUT = 64 * 1024 * 1024;
 
 /** 命令を打ち、終わるまで待つ。命令が無いなど、起こせなかったときは status 127。`timeout` を過ぎて切ったときは status 124 と `timedOut`。 */
 export const exec: Exec = (cmd, args, options = {}) => {
-  const r = spawnSync(cmd, args, { cwd: options.cwd, input: options.input, timeout: options.timeout, encoding: 'utf8', maxBuffer: MAX_OUTPUT });
+  const r = spawnSync(cmd, args, { cwd: options.cwd, input: options.input, timeout: options.timeout, env: options.env, encoding: 'utf8', maxBuffer: MAX_OUTPUT });
   if (r.error !== undefined && 'code' in r.error && r.error.code === 'ETIMEDOUT') return { status: 124, stdout: r.stdout ?? '', stderr: `${r.stderr ?? ''}${options.timeout} ミリ秒を過ぎたので切りました（ETIMEDOUT）`, timedOut: true };
   if (r.error) return { status: 127, stdout: '', stderr: r.error.message };
   return { status: r.status ?? 1, stdout: r.stdout, stderr: r.stderr };

@@ -257,6 +257,8 @@ async function assignMember(ctx: Context, subjectKey: string, options: AssignOpt
   if (subject !== undefined) {
     if (options.brief !== undefined) throw new TpmError('Staff Engineer メンバーへの依頼書は、レビューの頼み（roster ask review）から命令が作ります。--brief は書かないでください');
     if (options.title !== undefined) throw new TpmError('Staff Engineer メンバーの題は、レビューの頼みから命令が作ります。--title は書かないでください');
+    // Staff Engineer メンバーは、課題のメンバーの隣（同じ道具）に起こす。黙って捨てずに断る（AI-95 の review-11）。
+    if (options.on !== undefined) throw new TpmError('Staff Engineer メンバーは、課題のメンバーと同じ道具で起こします。--on は書かないでください');
     // Code Mode の比べは、課題のメンバー（Software Engineer メンバーなど）だけ。Staff Engineer メンバーの起こし方（launchStaff）は名簿に残さないので、黙って外れないよう断る（AI-60 の review-6）。
     if (options.codeMode === true) throw new TpmError('Staff Engineer メンバーは Code Mode で起こせません（--code-mode は課題のメンバーにだけ付けます）。--code-mode を外して打ち直してください');
     if (asks.length === 0) throw new TpmError(`${subjectKey} に、まだ依頼書にしていないレビューの頼みがありません。頼むのは課題のメンバー（roster ask review）。今の頼みは roster review list --key ${subjectKey}`);

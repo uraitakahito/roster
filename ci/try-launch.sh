@@ -113,6 +113,8 @@ if [ "${TOOL}" = herdr ]; then
     HC_SESSION="${HC_SESSION}" XDG_STATE_HOME="${XDG_STATE_HOME}" XDG_DATA_HOME="${XDG_DATA_HOME}" XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR}" HERDR_APP_HOME="${HERDR_APP_HOME}" HERDR_TELEMETRY=0 \
     "${HC}" server status --json || exit 1
   echo
+  # 途中で切られると片付け（trap）が動かず、この core が残る。その時に止める行を出しておく。
+  echo "（途中で切られて、この core が残った時に止める行: HC_SESSION=${HC_SESSION} XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR} hc server stop）"
   ON=(--on herdr)
 fi
 
