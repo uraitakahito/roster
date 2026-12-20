@@ -57,6 +57,15 @@ const readOnly = (role: RoleName | undefined) => role === undefined ? undefined 
 /** file を書き替える道具（hook が、shell の命令のほかに見る物）。 */
 export const WRITE_TOOLS = ['Edit', 'Write', 'NotebookEdit'] as const;
 
+/** Codex CLI の、file を書き替える道具。入力は patch の字 1 つ（tool_input.command）で、書く先の欄を持たない。 */
+export const CODEX_WRITE_TOOL = 'apply_patch';
+
+/** MCP の道具の名の頭（Claude Code・Codex CLI のどちらも `mcp__<server>__<道具>`）。 */
+const MCP_PREFIX = 'mcp__';
+
+/** Codex CLI の hook が見る道具: shell（Bash）・file の書き替え（apply_patch）・MCP の道具。どの役割でも同じ（通すかは、役割で guard が決める）。 */
+export const CODEX_MATCHER = `Bash|${CODEX_WRITE_TOOL}|${MCP_PREFIX}.*`;
+
 /** 承認 1 件（`approvals/<環境>.jsonc`）。until を過ぎたら効かない。 */
 export interface Approval {
   until: string
@@ -1234,12 +1243,28 @@ export interface WriteCall {
   path: string | undefined
 }
 
-/** hook の標準入力（PreToolUse）から、file を書き替える道具の呼び出しを取り出す。WRITE_TOOLS でなければ undefined。 */
+/**
+ * hook の標準入力（PreToolUse）から、file を書き替える道具の呼び出しを取り出す。WRITE_TOOLS でも Codex CLI の apply_patch でもなければ undefined。
+ * apply_patch は書く先の欄を持たないので、path は undefined（読むだけのメンバーでは、judgeWrite が丸ごと止める）。
+ */
 export function writeOf(stdin: string): WriteCall | undefined {
   const input = JSON.parse(stdin) as { tool_name?: string, tool_input?: { file_path?: unknown, notebook_path?: unknown } };
+  if (input.tool_name === CODEX_WRITE_TOOL) return { tool: CODEX_WRITE_TOOL, path: undefined };
   if (!(WRITE_TOOLS as readonly string[]).includes(input.tool_name ?? '')) return undefined;
   const path = input.tool_input?.file_path ?? input.tool_input?.notebook_path;
   return { tool: input.tool_name ?? '', path: typeof path === 'string' && path !== '' ? path : undefined };
+}
+
+/**
+ * MCP の道具の呼び出しを通すか。MCP の道具でなければ undefined。読むだけのメンバー（Auditor・Staff Engineer メンバー）は、MCP の道具を使わない（外へ書く道具を、名で見分けられないため）。
+ * この道具で hook が呼ぶのは Codex CLI だけ（codexHooks）。Claude Code のメンバーは、渡す server と permissions.deny で絞る（run-role.ts の memberMcp）。
+ */
+export function judgeMcp(stdin: string, role: RoleName | undefined): Verdict | undefined {
+  const tool = (JSON.parse(stdin) as { tool_name?: unknown }).tool_name;
+  if (typeof tool !== 'string' || !tool.startsWith(MCP_PREFIX)) return undefined;
+  const reader = readOnly(role);
+  if (reader === undefined) return { allow: true };
+  return { allow: false, reason: `${reader.name}は、MCP の道具（${tool}）を使いません。${reader.how}` };
 }
 
 /** path を、symbolic link をたどった絶対 path にする。まだ無い file は、在るいちばん近い親までをたどる。 */
@@ -1313,5 +1338,25 @@ export function guardSettings(tpmBin: string, role?: RoleName, deny: string[] = 
     },
     ...(deny.length === 0 ? {} : { permissions: { deny } }),
     ...(env === undefined ? {} : { env }),
+  });
+}
+
+/**
+ * Codex CLI のメンバーに渡す hook の束（自分の場所の `.codex/hooks.json` の中身。codex.ts の writeCodexHooks が書く）。guardSettings と同じ命令を、Codex CLI の hook の形で並べる。
+ * - 道具の前の guard は、shell・apply_patch・MCP の道具を見る（CODEX_MATCHER）。命令に `--cli codex` を付ける（Codex CLI の hook の命令には会話の id の変数が渡らないので、どの CLI の会話かを命令の字で渡す）。
+ * - session の終わりの hook は、Codex CLI が長くても 3 秒で切る。切れた時の退場は、TPM メンバーの側の片付け（推しの幕引き）が送る。
+ * - 命令が落ちた後の hook（PostToolUseFailure）は Codex CLI に無い（落ちた命令も PostToolUse で来る）。
+ * - 手を止めている間に待つ hook と、圧縮の後に読み直す物を出す hook は、ここには無い（待つ所と Codex CLI の手順書が揃う時に足す。AI-82）。
+ */
+export function codexHooks(tpmBin: string): string {
+  const hook = (command: string, timeout?: number) => ({ type: 'command', command: `${shellQuote(tpmBin)} ${command}`, ...(timeout === undefined ? {} : { timeout }) });
+  return JSON.stringify({
+    hooks: {
+      PreToolUse: [{ matcher: CODEX_MATCHER, hooks: [hook('guard --cli codex')] }],
+      SessionStart: [{ hooks: [hook('castlist session-start --cli codex'), hook('mail claim')] }],
+      SessionEnd: [{ hooks: [hook('castlist session-end', 3), hook('mail release', 3)] }],
+      PostToolUse: [{ matcher: 'Bash', hooks: [hook('mail gate')] }],
+      UserPromptSubmit: [{ hooks: [hook('mail prompt')] }],
+    },
   });
 }

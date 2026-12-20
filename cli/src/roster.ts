@@ -54,6 +54,12 @@ export interface RoleRecord extends RoleSettings {
    * 次に Staff Engineer メンバーを起こす時から効く。claude と名指した行は、設定が codex でも Claude Code で起こす（AI-82）。
    */
   reviewCli?: Cli
+  /** このメンバーを動かす CLI。無ければ Claude Code。roster run-role が、codex の行のメンバーを codex で起こす（AI-82）。 */
+  cli?: Cli
+  /** Codex CLI で起こす時の model（設定の codexModel）。無ければ Codex CLI の既定。 */
+  codexModel?: string
+  /** Codex CLI で起こす時の effort（設定の codexEffort。model_reasoning_effort）。無ければ Codex CLI の既定。 */
+  codexEffort?: string
   /** 【dismiss】を送ったか。handover はメンバーの交代（課題は閉じない）。 */
   dismissed?: 'done' | 'handover'
   /** 許した MCP の server の名（設定の mcp 欄で optIn の物。roster assign --mcp）。roster run-role が、これらの server も渡す。 */

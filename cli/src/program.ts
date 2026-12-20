@@ -45,9 +45,11 @@ import { createContext, mailroomsClosed, type Context } from './context.ts';
 import { exec } from './exec.ts';
 import { commandOf, writeOf, type Verdict } from './guard.ts';
 import { recordUnreadableGuardStop } from './evidence.ts';
-import { ROLE_NAMES, type RoleName } from './protocol.ts';
+import { CLIS, ROLE_NAMES, type Cli, type RoleName } from './protocol.ts';
 import { requireRole } from './roster.ts';
 import { runRole, memberMcp } from './run-role.ts';
+import { ledgerDir } from './incidents.ts';
+import { pagesDir } from './commands/store.ts';
 import { resolveSettings } from './settings.ts';
 import { askLaunch, handOver, shouldRun, startFd } from './start-launch.ts';
 import { copyPlan, extraSharedNames, findCopySource } from './shared-config.ts';
@@ -446,14 +448,17 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
   chrome.command('stop <pid...>').description('roster chrome start で起こした Chrome を止め、残りの子を止めて、roster の作った profile を消す')
     .action(async (pids: string[]) => print(await chromeStop(createContext(), pids.map(Number))));
 
+  // Codex CLI の hook の命令が付ける（Codex CLI は、hook の命令に会話の id の変数を渡さないので、どの CLI の会話かを命令の字で渡す）。
+  const cliOption = (): Option => new Option('--cli <cli>', '（Codex CLI の hook が付ける）会話を動かす CLI').choices([...CLIS]).hideHelp();
   program.command('guard').description('（hook が呼ぶ）標準入力の命令を通すか止めるかを決める')
-    .action(async () => {
+    .addOption(cliOption())
+    .action(async (options: { cli?: Cli }) => {
       // 設定を読めないときも止める（guard を素通りさせない）。止めた回は、状態の folder が在れば guard.jsonl に残す（t-3sew）。
       let verdict: Verdict;
       let stdin: string | undefined;
       try {
         stdin = readStdin();
-        verdict = await guard(createContext(), stdin);
+        verdict = await guard(createContext(), stdin, options.cli);
       }
       catch (e) {
         verdict = { allow: false, reason: `guard が命令を見られません: ${(e as Error).message}` };
@@ -565,10 +570,11 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
 
   const castlist = program.command('castlist').description('セッションの台帳（castlist）: session の始まりと終わりを送る（hook が呼ぶ。castlist を設定していなければ何もしない）・監査の検索を読む（find・show・lineage・events・settings。読むだけ）');
   castlist.command('session-start').description('（SessionStart の hook が呼ぶ）session を登録し、登場・再登場・要約・分身と、起こした・継いだ線を送る')
-    .action(async () => {
+    .addOption(cliOption())
+    .action(async (options: { cli?: Cli }) => {
       // hook なので、どんな誤りでも何も出さずに 0 で終わる（標準出力は、Claude Code が文脈に足してしまう）。
       try {
-        await sessionStart(createContext(), readStdin());
+        await sessionStart(createContext(), readStdin(), options.cli);
       }
       catch (e) {
         process.stderr.write(`roster castlist session-start: ${(e as Error).message}\n`);
@@ -688,13 +694,13 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
     .option('--after <next>', '前の答えの next（続きの頁）')
     .option('--json', 'castlist の答えを、前の API の形（欄の名は snake_case）で出す')
     .action(async (options: SettingsOptions) => print(await castlistSettings(createContext(), options)));
-  program.command('run-role <key>').description('（連携の道具が動かす）名簿を読んでメンバーの claude を起こす')
+  program.command('run-role <key>').description('（連携の道具が動かす）名簿を読んでメンバーの claude（名簿の cli が codex の行は codex）を起こす')
     .requiredOption('--project <folder>', 'TPM メンバーを起こした folder')
     .requiredOption('--state <folder>', '状態の folder')
     .action((key: string, options: { project: string, state: string }) => {
       const ctx = createContext(withEnv(process.env, { PROJECT: options.project, STATE: options.state }));
       const record = requireRole(ctx, key);
-      process.exit(runRole(record, ctx.project, ctx.state.dir, ctx.root, process.env, memberMcp(ctx.config, ctx.state, record.key, record.mcp), castlistUrl(ctx)));
+      process.exit(runRole(record, ctx.project, ctx.state.dir, ctx.root, process.env, memberMcp(ctx.config, ctx.state, record.key, record.mcp), castlistUrl(ctx), [ctx.state.dir, dirname(ledgerDir(ctx)), pagesDir(ctx.env)]));
     });
 
   return program;

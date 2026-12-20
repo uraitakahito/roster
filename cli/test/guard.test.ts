@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, test, vi } from 'vitest';
 import { guard, infraApprove, infraList, infraRevoke, infraRun } from '../src/commands/infra.ts';
 import { readRolesConfig, type ConfigSource, type InfraEnv } from '../src/config.ts';
-import { commandOf, guardSettings, judge, hitsWords, judgeWrite, touched, writeOf, type Approval } from '../src/guard.ts';
+import { codexHooks, commandOf, guardSettings, judge, hitsWords, judgeMcp, judgeWrite, touched, writeOf, type Approval } from '../src/guard.ts';
 import type { RoleName } from '../src/protocol.ts';
 import { scanCommand, splitCommands, splitCommandsMarked, SUBSTITUTED } from '../src/shell.ts';
 import { world } from './helpers.ts';
@@ -655,6 +655,8 @@ describe('hook の入力と settings', () => {
     expect(writeOf(JSON.stringify({ tool_name: 'NotebookEdit', tool_input: {} }))).toEqual({ tool: 'NotebookEdit', path: undefined });
     expect(writeOf(JSON.stringify({ tool_name: 'Bash', tool_input: { command: 'ls' } }))).toBeUndefined();
     expect(writeOf(JSON.stringify({ tool_name: 'Read', tool_input: { file_path: '/x' } }))).toBeUndefined();
+    // Codex CLI の書き込みの道具は apply_patch 1 つ。入力は patch の字だけで、path の欄を持たない。
+    expect(writeOf(JSON.stringify({ tool_name: 'apply_patch', tool_input: { command: '*** Begin Patch' } }))).toEqual({ tool: 'apply_patch', path: undefined });
   });
 });
 
@@ -2623,5 +2625,37 @@ describe('dependabot-scanner の subagent（AI-76）', () => {
   test('ほかの subagent・メンバーの主の会話には効かない', async () => {
     expect((await guard(member(world()), hook('gh pr view 12 --repo o/a'))).allow).toBe(true);
     expect((await guard(member(world()), hook('gh pr view 12 --repo o/a', 'general-purpose'))).allow).toBe(true);
+  });
+});
+
+describe('Codex CLI の hook と道具（AI-82）', () => {
+  test('hook の束: guard は shell・apply_patch・MCP の道具の前に、--cli codex を付けて呼ぶ。終わりの hook は 3 秒まで', () => {
+    expect(JSON.parse(codexHooks('/r/cli/bin/roster'))).toEqual({ hooks: {
+      PreToolUse: [{ matcher: 'Bash|apply_patch|mcp__.*', hooks: [{ type: 'command', command: '/r/cli/bin/roster guard --cli codex' }] }],
+      SessionStart: [{ hooks: [{ type: 'command', command: '/r/cli/bin/roster castlist session-start --cli codex' }, { type: 'command', command: '/r/cli/bin/roster mail claim' }] }],
+      SessionEnd: [{ hooks: [{ type: 'command', command: '/r/cli/bin/roster castlist session-end', timeout: 3 }, { type: 'command', command: '/r/cli/bin/roster mail release', timeout: 3 }] }],
+      PostToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: '/r/cli/bin/roster mail gate' }] }],
+      UserPromptSubmit: [{ hooks: [{ type: 'command', command: '/r/cli/bin/roster mail prompt' }] }],
+    } });
+    expect((JSON.parse(codexHooks('/my repo/roster')) as { hooks: { PreToolUse: { hooks: { command: string }[] }[] } }).hooks.PreToolUse[0]?.hooks[0]?.command).toBe('\'/my repo/roster\' guard --cli codex');
+  });
+
+  test('読むだけの役割は、apply_patch を丸ごと止める（path を読めないので、書ける folder の中かを見られない）', () => {
+    const roots = [{ name: 'project の folder', dir: '/p' }];
+    for (const role of ['staff-engineer', 'auditor'] as const) {
+      expect(judgeWrite({ tool: 'apply_patch', path: undefined }, role, roots).allow).toBe(false);
+    }
+    expect(judgeWrite({ tool: 'apply_patch', path: undefined }, 'software-engineer', roots).allow).toBe(true);
+  });
+
+  test('MCP の道具: 読むだけの役割は丸ごと止め、ほかの役割は通す。MCP でない道具は判じない', () => {
+    const mcp = JSON.stringify({ tool_name: 'mcp__atlassian__editJiraIssue', tool_input: {} });
+    const staff = judgeMcp(mcp, 'staff-engineer');
+    expect(staff?.allow).toBe(false);
+    expect(staff?.allow === false ? staff.reason : '').toContain('MCP の道具（mcp__atlassian__editJiraIssue）を使いません');
+    expect(judgeMcp(mcp, 'auditor')?.allow).toBe(false);
+    expect(judgeMcp(mcp, 'software-engineer')).toEqual({ allow: true });
+    expect(judgeMcp(mcp, undefined)).toEqual({ allow: true });
+    expect(judgeMcp(JSON.stringify({ tool_name: 'Bash', tool_input: { command: 'ls' } }), 'staff-engineer')).toBeUndefined();
   });
 });

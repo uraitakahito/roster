@@ -4,8 +4,9 @@ import { dirname } from 'node:path';
 import { OWN_LABEL, skippedWarnings } from '../config.ts';
 import type { Context } from '../context.ts';
 import { recordGuardStop, recordReviewGuardHit } from '../evidence.ts';
-import { commandOf, judge, judgeEnv, judgeWrite, readApprovals, removeApproval, writeApproval, writeOf, type Verdict } from '../guard.ts';
-import { ROLE_NAMES, type RoleName } from '../protocol.ts';
+import { commandOf, judge, judgeEnv, judgeMcp, judgeWrite, readApprovals, removeApproval, writeApproval, writeOf, type Verdict } from '../guard.ts';
+import { ROLE_NAMES, type Cli, type RoleName } from '../protocol.ts';
+import { markCodexHook } from '../codex.ts';
 import { requireTpmSide } from '../roster.ts';
 import { TpmError } from '../skill-sets.ts';
 import { castlistGuard } from './castlist.ts';
@@ -95,7 +96,17 @@ export function infraRun(ctx: Context, name: string, command: string[]): { lines
  * shell の命令（Bash・Monitor）は、手続きと道具の直打ちを見て通す物を、続けて castlist の分（castlistGuard。設定が無ければ何もしない）と、
  * メッセージの分（mailGuard。subagent の中からの送る命令と、同じ返答の中で渡した物がある時の送る命令）で見る。
  */
-export async function guard(ctx: Context, stdin: string): Promise<Verdict> {
+export async function guard(ctx: Context, stdin: string, cli?: Cli): Promise<Verdict> {
+  if (cli === 'codex') {
+    // Codex CLI の会話で guard の hook が動いた印（roster hello が、印の無い Codex CLI を名乗らせない。AI-82）。
+    const sid = (JSON.parse(stdin) as { session_id?: unknown }).session_id;
+    if (typeof sid === 'string' && sid !== '') markCodexHook(ctx.state, sid, ctx.now().toISOString());
+  }
+  const mcp = judgeMcp(stdin, roleOf(ctx.env));
+  if (mcp !== undefined) {
+    if (!mcp.allow) recordGuardStop(ctx, (JSON.parse(stdin) as { tool_name: string }).tool_name, mcp.reason);
+    return mcp;
+  }
   const write = writeOf(stdin);
   if (write !== undefined) {
     const verdict = judgeWrite(write, roleOf(ctx.env), [
@@ -157,7 +168,7 @@ export async function guard(ctx: Context, stdin: string): Promise<Verdict> {
     // 印の file が読めない時などは、見送る。
   }
   const verdict = judge({ command, role: roleOf(ctx.env), config: ctx.config, approvals: readApprovals(ctx.state, ctx.config.infra), now: ctx.now() });
-  const castlist = verdict.allow ? await castlistGuard(ctx, stdin) : verdict;
+  const castlist = verdict.allow ? await castlistGuard(ctx, stdin, cli) : verdict;
   // subagent の中からの送る命令と、同じ返答の中で渡した物がある時の送る命令（mail.ts の mailGuard）。
   const mail = castlist.allow ? mailGuard(ctx, stdin, command) : castlist;
   if (!mail.allow) recordGuardStop(ctx, command, mail.reason);

@@ -91,7 +91,7 @@ const refOf = (record: Pick<SessionRecord, 'session' | 'cli'>): string => sessio
 
 /**
  * session を動かす CLI。控えが在ればその物。無ければ、命令を打った会話（環境変数）がその session なら、その CLI。
- * どちらでもなければ Claude Code（Claude Code の hook は、入力の session_id だけで来る。Codex CLI の hook には会話の id の変数が渡らないので、Codex CLI の hook を書く時に印を渡す）。
+ * どちらでもなければ Claude Code（Claude Code の hook は、入力の session_id だけで来る。Codex CLI の hook には会話の id の変数が渡らないので、Codex CLI の hook は命令の `--cli codex` で名指す。enter の named）。
  */
 function cliOf(ctx: Context, sid: string, had: SessionRecord | undefined): Cli {
   if (had?.cli !== undefined) return had.cli;
@@ -134,7 +134,7 @@ async function event(ctx: Context, url: string, record: SessionRecord, type: str
  * 頼んだ model と effort（$ROSTER_LAUNCH_MODEL・$ROSTER_LAUNCH_EFFORT）は、roster が起こしたばかりの process（$ROSTER_LAUNCH_FRESH）の初めの登録でだけ送る
  * （/clear の後の session は同じ環境変数を持つが、その後に /model で替えたかもしれないので送らない）。
  */
-async function enter(ctx: Context, url: string, sid: string, source: Source, revive = false, transcript?: string): Promise<Sent> {
+async function enter(ctx: Context, url: string, sid: string, source: Source, revive = false, transcript?: string, named?: Cli): Promise<Sent> {
   const launch = text(envOf(ctx.env, 'LAUNCH'));
   const launched = launch === undefined ? { sessions: [] } : ctx.state.read<LaunchRecord>(launchFile(launch)) ?? { sessions: [] };
   const model = text(envOf(ctx.env, 'LAUNCH_MODEL'));
@@ -148,7 +148,7 @@ async function enter(ctx: Context, url: string, sid: string, source: Source, rev
   // （heptascope で Code Mode のメンバーとほかのメンバーを比べる時、印の無い（無し）は、この版より前に起こしたセッションだけになる。AI-60）。
   const codeMode = ctx.env.CLAUDE_CODE_EXPERIMENTAL_CODE_MODE === '1' ? 'on' : 'off';
   const had = readSession(ctx, sid);
-  const cli = cliOf(ctx, sid, had);
+  const cli = named ?? cliOf(ctx, sid, had);
   const reply = await registerSession(ctx, url, {
     kind: 'ai',
     namePrefix: member.prefix,
@@ -224,7 +224,7 @@ async function quietly(name: string, run: () => Promise<void>): Promise<void> {
  * SessionStart の hook（`roster castlist session-start`）。session を登録し、source ごとの出来事と線を送る。
  * castlist が止まっていれば何もせずに終わる（hook で Claude Code を止めない。登録まで、guard が shell の命令（Bash・Monitor）を止める）。
  */
-export async function sessionStart(ctx: Context, stdin: string): Promise<void> {
+export async function sessionStart(ctx: Context, stdin: string, cli?: Cli): Promise<void> {
   await quietly('session-start', async () => {
     const url = castlistUrl(ctx);
     if (url === undefined) return;
@@ -232,7 +232,8 @@ export async function sessionStart(ctx: Context, stdin: string): Promise<void> {
     const sid = text(input.session_id);
     if (sid === undefined) return;
     const source = SOURCES.find(s => s === input.source) ?? 'startup';
-    await enter(ctx, url, sid, source, false, text(input.transcript_path));
+    // Codex CLI の会話の記録（rollout）は、Claude Code の写しと形が違うので控えない（写しを読む所: 圧縮の出来事・model・トークンの数の取り込み）。
+    await enter(ctx, url, sid, source, false, cli === 'codex' ? undefined : text(input.transcript_path), cli);
   });
 }
 
@@ -248,6 +249,8 @@ export async function sessionEnd(ctx: Context, stdin: string): Promise<void> {
     const reason = text(input.reason) ?? 'other';
     await event(ctx, url, record, reason === 'clear' ? 'cleared' : 'exited', { reason }, true);
     // セッションが終わる時に、トークンの数を取り込む（誤りでも止めない）。写しの path が控えに無ければ、hook の入力から控える。
+    // Codex CLI のセッションは、ここで終える（会話の記録の形が違うので、トークンの数は取り込まない。Codex CLI は、この hook を 3 秒で切る）。
+    if (record.cli === 'codex') return;
     const transcript = text(input.transcript_path);
     if (transcript !== undefined && record.transcript === undefined) ctx.state.write(sessionFile(record.session), { ...readSession(ctx, record.session) ?? record, transcript });
     await pushOnEnd(ctx, record.session);
@@ -265,7 +268,7 @@ function stop(ctx: Context, url: string, sent: Exclude<Sent, 'ok'>, tool: string
  * 登録した session は、hook の入力の effort と、写しの最後の model を見て、前に送った物と違えば「見た」として送る。model を読めなければ session に 1 度だけ model 不明を送る（止めない）。
  * 送る物があるのに castlist が止まっていれば止める（送る物が無ければ、castlist に聞かない）。
  */
-export async function castlistGuard(ctx: Context, stdin: string): Promise<Verdict> {
+export async function castlistGuard(ctx: Context, stdin: string, cli?: Cli): Promise<Verdict> {
   const url = castlistUrl(ctx);
   if (url === undefined) return { allow: true };
   const input = hookInput(stdin);
@@ -275,11 +278,13 @@ export async function castlistGuard(ctx: Context, stdin: string): Promise<Verdic
   const had = readSession(ctx, sid);
   // 控えが無ければ登録する。推しの幕引きで居ないにした session が命令を打てば、生きていたので、今の居場所で登録し直して再登場を送る。
   if (had === undefined || (had.present === false && had.endedBy === 'inferred')) {
-    const sent = await enter(ctx, url, sid, 'guard', had !== undefined);
+    const sent = await enter(ctx, url, sid, 'guard', had !== undefined, undefined, cli);
     if (sent !== 'ok') return stop(ctx, url, sent, tool);
   }
   const record = readSession(ctx, sid);
   if (record === undefined) return { allow: true };
+  // Codex CLI の hook の入力は、effort を持たず、会話の記録の形も違う（model を読めない）ので、「見た」も model 不明も送らない。
+  if ((cli ?? record.cli) === 'codex') return { allow: true };
   // 写しの path を控える（前の版で始まったセッションは、SessionStart で控えていない。TPM メンバーの側の取り込みが読む）。
   const transcript = text(input.transcript_path);
   if (transcript !== undefined && record.transcript !== transcript) {

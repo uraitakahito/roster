@@ -1,7 +1,7 @@
 // メンバー（TPM メンバーに起こされた Claude Code）が打つ命令。hello と inbox は TPM メンバーも打つ。
 import type { Context } from '../context.ts';
 import { modelStatus, ROLES, WAIT } from '../protocol.ts';
-import { isRepoMember, ownPort, readRole, requireSelf, requireTpm, subjectOf, writeRole } from '../roster.ts';
+import { isRepoMember, ownPort, readRole, requireSelf, requireTpm, subjectOf, writeRole, type RoleRecord } from '../roster.ts';
 import { auditorHello } from './audit.ts';
 import { castlistHello, sweep } from './castlist.ts';
 import { mcpWarning, probeAll, memberServers } from '../mcp.ts';
@@ -12,10 +12,24 @@ import { issueTracker } from './issue.ts';
 import { issueCopyLine, queueDown, isMember, showUnread, showWait } from './messages.ts';
 import { recordingTo, tpmHello } from './tpm-side.ts';
 import { envOf } from '../env.ts';
+import { codexHookSeen } from '../codex.ts';
+import { currentSession } from '../session.ts';
 import { claimNamed, ownName } from '../mail.ts';
 import { peekInbox } from './mail.ts';
 import { leadReviews } from '../reviews.ts';
 import { presentLines } from '../status.ts';
+
+/**
+ * Codex CLI のメンバーは、guard の hook が動いた印（codexHookSeen）が在る会話からだけ名乗れる。無ければ名乗らずに止まる
+ * （hook の束を読まずに起きた Codex CLI は、guard が命令を見ていないので、メンバーとして動かさない。AI-82）。
+ */
+function assertCodexHooked(ctx: Context, record: RoleRecord): void {
+  if (record.cli !== 'codex') return;
+  const session = currentSession(ctx.env);
+  if (session?.cli === 'codex' && codexHookSeen(ctx.state, session.id)) return;
+  throw new TpmError(`このメンバー（${record.key}）は Codex CLI で動かす行ですが、guard の hook が動いた印が、この会話にありません。名乗っていません。\n`
+    + 'roster が起こした Codex CLI（roster run-role）の中から打っているかを確かめてください。何もせずに、このことを画面に書いて止まってください。');
+}
 
 /**
  * 名乗る。$ROSTER_KEY が無ければ TPM メンバーの名乗り（tpmHello）。
@@ -29,6 +43,7 @@ export async function hello(ctx: Context, options: { model?: string, effort?: st
     throw new TpmError('--model・--effort は TPM メンバーが名乗るときだけ使う（メンバーの model と effort は roster assign が決める）');
   }
   const record = requireSelf(ctx);
+  assertCodexHooked(ctx, record);
   const tpm = record.role === 'auditor' ? undefined : requireTpm(ctx);
   // MCP は、このメンバーに渡す server だけを確かめる（許していない optIn の server の headersHelper は動かさない）。
   const given = memberServers(ctx.config.mcp, record.mcp);

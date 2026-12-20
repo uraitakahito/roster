@@ -631,4 +631,25 @@ guard は文字列だけを調べるので、防げるのは「うっかり」�
 
 同じ `--settings` で、メッセージを渡す hook（`roster mail claim`・`roster mail release`・`roster mail gate`・`roster mail wait`・`roster mail prompt`）も、どのメンバーにも、その後ろに付ける（[メッセージを NATS で配る道](#メッセージを-nats-で配る道)）。TPM メンバーにだけ、手を止める時に返事の言葉を数える hook（`roster reply-language check`）も付ける: 最後の返事の仮名と漢字が 2 割より少なければ、1 回だけ日本語で書き直させる（コードの枠と `` `…` `` の中・URL と path・`>` で写した原文は数えない。`` `…` `` で囲まない file の名と命令の名は数える。中身は[開発](/development/)）。前の版が付けた `roster returned check` の hook は付けない。
 
+#### Codex CLI のメンバーの hook
+
+名簿の行の `cli` が `codex` のメンバーは、`roster run-role` が claude でなく codex を起こす（AI-82。メンバーを起こす命令は、この版ではまだ Codex を選ぶと起こさずに止まるので、この道を通るのは、名簿の行を手で書いた試しだけ）。Codex CLI には `--settings` が無いので、hook の束は、起こす前に自分の場所の `.codex/hooks.json` に書く。
+
+| hook | 呼ぶ命令 |
+|---|---|
+| PreToolUse（matcher `Bash\|apply_patch\|mcp__.*`） | `roster guard --cli codex` |
+| SessionStart | `roster castlist session-start --cli codex`・`roster mail claim` |
+| SessionEnd | `roster castlist session-end`・`roster mail release`（Codex CLI は終わりの hook を 3 秒で切るので、timeout も 3 秒） |
+| PostToolUse（matcher `Bash`） | `roster mail gate` |
+| UserPromptSubmit | `roster mail prompt` |
+
+- **道具の名**: Codex CLI の hook は、shell の命令を `Bash`、file の書き替えを `apply_patch`（入力は patch の字だけで、書く先の path の欄が無い）、MCP の道具を `mcp__<server>__<道具>` の名で渡す。guard は、shell の命令を Claude Code と同じに調べ、読むだけのメンバー（Staff Engineer メンバー・Auditor）では `apply_patch` と MCP の道具をみな止める。
+- **起こす引数**: 利用者の常駐（app-server）につながず（`--no-daemon`）、自分の場所を信頼の画面を出さずに信頼した folder として起こし、置き場の設定の MCP の server を名ごとに外し、囲いは `workspace-write`（書けるのは自分の場所と、roster の命令が書く状態の folder・台帳・ページの控え）、承認は聞かない（`never`）。roster が codex を呼ぶ引数の頭には、いつも切る機能の旗（`--disable`。常駐を勝手に起こす `daemon_auto_start`・画面やブラウザの道具・ほかの agent など）が付く。`unified_exec_tty` も切る: 動いている命令に字を流す道具（`write_stdin`）は PreToolUse の hook を通らないので、命令の入力を閉じたままにして、guard の見ない字を流せなくする。
+- **外せない道具**: Codex CLI の画面（TUI）は、自分の MCP の server（`codex_tui`。会話を並べる・作る・送る道具）をいつも足す。設定では外せないので、読むだけのメンバーでは guard が止める（上の matcher）。書けるメンバーを Codex CLI で起こす前に、扱いを決める。
+- **hook が動いた印**: guard の hook は、呼ばれるたびに、状態の folder の `codex-hooks/<会話の id>.jsonc` を書く（会話ごとに 1 度）。名簿の行が `codex` のメンバーの `roster hello` は、打った会話（`$CODEX_THREAD_ID`）の印が在る時だけ名乗る。印が無ければ（hook が付かずに起きた・Claude Code の会話から打った）、guard の無いメンバーが動かないよう、名乗らずに止まる。
+- **環境変数**: Claude Code の変数（`CLAUDECODE`・`CLAUDE_CODE_*`）は渡さない。roster の変数（`ROSTER_KEY`・`ROSTER_ROLE` など）は、名に KEY を含んでも落ちないよう、Codex CLI の既定の除外を切って渡す。
+- **セッションの台帳**: session の鍵は `codex.session:<会話の id>`。会話の記録（transcript）は控えず、終わりのトークンの使用量は送らない（後の版で足す）。
+- **まだ無い物**: 手を止めている間にメッセージで起こす hook（`roster mail wait`）・文脈を圧縮した後の知らせ（`roster after-compact`）・役割の手順書は、後の版で足す。
+- **版**: 動きを確かめた版（今は 0.179.0）より新しい codex では、起こす時に警告を 1 行出す（止めない）。
+
 guard の hook は shell の命令を動かす道具（Bash と Monitor。Monitor も入力の `command` を shell で動かすので、どのメンバーでも同じに見る。台帳 #416）と、読むだけのメンバーでは file を書き替える道具にだけ付くので、claude.ai の Atlassian の connector の道具は見ない。メンバーは、`acli` に命令の無い課題の欄（コンポーネントなど）だけを connector で書き、コメントと状態は connector で書かない（決まりの「Jira の課題の欄を書く」）。
