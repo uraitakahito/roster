@@ -226,6 +226,14 @@ describe('HerdrTransport: 見せる口', () => {
     expect(() => broken.transport.present('herdr:ai-95', { mark: '🛠' })).toThrow(/herdr-app do space.rename が失敗しました: \{ "error": "unknown space" \}/);
   });
 
+  test('窓に居場所（space・tab）がまだ無ければ、何もせずに済ませる（起こした直後。label には持つ）', () => {
+    const early = fake([['hc get', labelled(WINDOW)], ['herdr-app', { status: 1, stderr: '{ "error": "no space \\"ai-95\\"" }' }]]);
+    expect(() => early.transport.present('herdr:ai-95', { mark: '🛠' })).not.toThrow();
+    expect(early.lines()).toEqual(['hc label ai-95 roster.mark=🛠 --json', 'hc get ai-95 --json', 'herdr-app do space.rename --id ai-95 --name 🛠 SWE AI-95: herdr の口']);
+    const tab = fake([['hc get', labelled(WINDOW)], ['herdr-app', { status: 1, stderr: '{ "error": "no tab \\"ai-95\\"" }' }]]);
+    expect(() => tab.transport.present('herdr:ai-95', { wait: '作業中: 起動' })).not.toThrow();
+  });
+
   test('roster が起こしていない terminal（space の label が無い）は、label に持つだけで窓には出さない', () => {
     const { transport, lines } = fake([['hc get', labelled({})]]);
     transport.present('herdr:t4', { title: 'Technical Program Manager', mark: '📋', wait: '作業中: 起動' });
