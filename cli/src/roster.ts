@@ -230,23 +230,23 @@ export function tpmSeat(ctx: Context): string | undefined {
 
 /**
  * 自分の居場所の宛先。メンバーは名簿の宛先（起こした時に書いてある）、TPM メンバーは名乗った宛先（tpm.jsonc）を読み、道具には聞かない
- * （道具が答えなくても、roster wait などが通るように）。どちらにも無い時（名乗る前の TPM メンバーなど）だけ、道具に聞く。
+ * （道具が答えなくても、roster wait などが通るように）。どちらにも無い時（名乗る前の TPM メンバーなど）だけ、自分の居る道具（Ports の here）に聞く。
  */
 export function ownAddress(ctx: Context): string {
   const key = envOf(ctx.env, 'KEY');
-  return (key ? readRole(ctx, key)?.address : tpmSeat(ctx)) ?? ctx.ports.launch.runtime.self();
+  return (key ? readRole(ctx, key)?.address : tpmSeat(ctx)) ?? ctx.ports.here(ctx.env).runtime.self();
 }
 
 /**
  * 自分の居場所の口。控えた宛先（メンバーは名簿、ほかは tpm.jsonc）の頭で選び、道具には聞かない。
- * 宛先がまだ無ければ（名乗る前の TPM メンバーなど）、新しい居場所を起こす口。頭の口が表に無ければ undefined。
+ * 宛先がまだ無ければ（名乗る前の TPM メンバーなど）、この process が居る居場所の口（環境変数の印で選ぶ。Ports の here）。頭の口が表に無ければ undefined。
  * 道具ごとに違う所（セッションの台帳に登録する id・落ちた session の突き合わせ・通知のバナーの設定）は、設定の transport でなく、この口が持つかで決める
  * （設定の既定を別の道具に替えた後も、前の道具で起こしたメンバーの分が動くように）。
  */
 export function ownPort(ctx: Context): Port | undefined {
   const key = envOf(ctx.env, 'KEY');
   const address = key ? readRole(ctx, key)?.address : tpmSeat(ctx);
-  if (address === undefined) return ctx.ports.launch;
+  if (address === undefined) return ctx.ports.here(ctx.env);
   try {
     return ctx.ports.of(address);
   }

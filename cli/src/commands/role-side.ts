@@ -38,7 +38,7 @@ export async function hello(ctx: Context, options: { model?: string, effort?: st
   // 名乗りだけは、宛先を道具に聞いて名簿を直す（道具を起こし直して居場所を復元すると、宛先が替わる）。聞くのは、起こした時の宛先の口（設定の口と違うことがある。roster assign --on）。
   // 道具が答えなければ、起こした時に名簿に書いた宛先のまま進む。
   try {
-    record.address = (ownPort(ctx) ?? ctx.ports.launch).runtime.self();
+    record.address = (ownPort(ctx) ?? ctx.ports.here(ctx.env)).runtime.self();
   }
   catch (e) {
     if (record.address === undefined) throw e;

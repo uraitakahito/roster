@@ -88,8 +88,8 @@ function materials(ctx: Context, events: AuditEvent[]): string[] {
  * TPM メンバーが起きていなくても名乗れる（Auditor は TPM メンバーに頼らない）。
  */
 export function auditorHello(ctx: Context, record: RoleRecord): string[] {
-  // Product Manager が手で起こした居場所のこともあるので、宛先は名乗る時に道具に聞く。
-  record.address = ctx.ports.launch.runtime.self();
+  // Product Manager が手で起こした居場所のこともあるので、宛先は名乗る時に、自分の居る道具（環境変数の印で選ぶ）に聞く。
+  record.address = ctx.ports.here(ctx.env).runtime.self();
   record.helloAt = ctx.now().toISOString();
   // Product Manager が手で起こした居場所でも、バナーの hook が名簿と突き合わせられるように、題をここで付ける（色も同じく付け直す）。
   const painted = presentLines(ctx, record.address, { title: record.title, color: ROLES[record.role].color, mark: ROLES[record.role].mark, model: modelStatus(record.model, record.effort) });
