@@ -4,7 +4,7 @@
 // 替えなかった内の名は当てない（当てる前に字から外す）:
 // - 状態と控えの folder の古い在り処（~/.local/state/tpm・~/.local/share/tpm。移す 1 行と古い名の symlink の知らせ。t-6ydg）と、設定の古い在り処 ~/.config/tpm（読まずに知らせる。t-4urw）
 // - 名の頭の tpm.（tpm.jsonc・castlist の鍵 tpm.person・ラベル tpm.key と tpm.role・issuer の tpm.<project>）
-// - TPM メンバーの skill /tpm（skills/tpm も）・cmux.json の hook の前の id tpm-banner（t-6ydg で roster-banner に替え、残っていれば知らせる）・file の名 tpm-side
+// - TPM メンバーの skill /tpm（skills/tpm も）・cmux.json の hook の前の id tpm-banner（t-6ydg で roster-banner に替え、AI-95 でバナーごと外した。古い記録の字）・file の名 tpm-side
 // - TPM メンバーを指す値: roster ask tpm・roster wait tpm・--on tpm の 2 語目、引用符で囲んだ 'tpm'（役割の鍵・設定の "guard": "tpm"）
 // TPM メンバーは大文字なので、もとから当たらない。環境変数の古い名（TPM_KEY など。t-6ydg で ROSTER_* に替えた）は OLD_ENV で別に当てる。
 //

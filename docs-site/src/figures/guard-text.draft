@@ -3,7 +3,7 @@
 帯 words: 語の並びのどこでも
 帯 text: 命令の位置の語
 箱 head.cut: 命令を分ける | ; や && や改行 | 今
-箱 head.match: 頭の語を当てる | cmux・gh issue | 今
+箱 head.match: 頭の語を当てる | hc・gh issue | 今
 箱 head.quote: 引用は見ない | 文の中の名は通る | 良
 箱 words.scan: 語を順に見る | 引用の外の語 | 今
 箱 words.stop: 止める | git push・setup | 悪

@@ -10,4 +10,4 @@ roster が起こし、役割（TPM・Software Engineer・Tech Lead・Staff Engin
 |---|---|---|
 | メンバー | member | 役割を 1 つ受け持つ Claude Code（roster が起こす） |
 | セッション | session | castlist の台帳に載る動き手の 1 つ。メンバーの Claude Code の session 1 つ（castlist の語） |
-| 居場所 | workspace | メンバーの Claude Code が動く画面の区切り（cmux の workspace） |
+| 居場所 | workspace | メンバーの Claude Code が動く画面の区切り（herdr の terminal。Herdr.app の space） |
