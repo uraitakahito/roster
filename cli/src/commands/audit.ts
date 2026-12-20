@@ -8,6 +8,7 @@ import { appendAudit, daysSince, lastReport, pendingReports, readAudits, staleRe
 import { createContext, type Context } from '../context.ts';
 import { recordGateStop } from '../evidence.ts';
 import { ledgerBlocked, readIncidents, requireIncident } from '../incidents.ts';
+import { assertCliReady, cliFor } from '../codex.ts';
 import { AUDIT_KEY, modelStatus, ROLES, WAIT } from '../protocol.ts';
 import { isAlive, readRole, writeRole, type RoleRecord, type TpmRecord } from '../roster.ts';
 import { resolveSettings } from '../settings.ts';
@@ -47,6 +48,7 @@ export async function auditStart(ctx: Context, options: StartOptions): Promise<s
   // skill が無いまま起こすと、最初の入力が Unknown command になる。
   const skill = coreSkill(ctx, 'audit', 'SKILL.md');
   if (!existsSync(skill)) throw new TpmError(`skill /audit がまだありません（${skill}）。roster の repo を新しくしてから打ってください`);
+  assertCliReady(cliFor(ctx.config.roles.auditor), 'auditor', ctx.env);
   const existing = readRole(ctx, AUDIT_KEY);
   if (existing?.address !== undefined && isAlive(ctx, existing.address)) {
     throw new TpmError(`Audit の居場所はもうあります（${existing.address}）。その居場所で /clear を打ってから、/audit を呼んでください`);

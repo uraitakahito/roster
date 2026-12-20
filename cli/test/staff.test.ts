@@ -7,6 +7,7 @@ import { describe, expect, test } from 'vitest';
 import { memberOf, memberPrefix } from '../src/castlist.ts';
 import { askPm, askTpm, dismiss, notify, reportDocFix, reportDone, reportEnd, reportIncident, reportMerged } from '../src/commands/messages.ts';
 import { pagePut } from '../src/commands/page.ts';
+import { reviewCli } from '../src/commands/review.ts';
 import { hello } from '../src/commands/role-side.ts';
 import { collect } from '../src/commands/timeline.ts';
 import { assign, close, roles } from '../src/commands/tpm-side.ts';
@@ -113,6 +114,48 @@ describe('roster assign --role staff-engineer', () => {
     const w = await started({ 'staff-engineer': { model: 'claude-fable-5-2' } });
     await assign(w.tpm, 'AI-8', { ...STAFF, effort: 'max' });
     expect(requireRole(w.tpm, 'AI-8.staff')).toMatchObject({ model: 'claude-fable-5-2', effort: 'max' });
+  });
+
+  test('Codex を選んだ課題は、この版では起こさずに止まる。名指し（roster review cli）は設定に勝つ（AI-82）', async () => {
+    const w = await started({ 'staff-engineer': { cli: 'codex' } });
+    const pages = w.store.pages.size;
+    // 置き場の環境変数が無ければ、~/.codex へ落ちずに止まる。
+    await expect(assign(w.tpm, 'AI-8', STAFF)).rejects.toThrow(/staff-engineer を Codex で起こす設定ですが、この命令を打った session の環境に CODEX_HOME がありません。メンバーは起こしていません（~\/\.codex は使いません）/);
+    const home = mkdtempSync(join(tmpdir(), 'roster-codex-'));
+    const tpm = { ...w.tpm, env: { ...w.tpm.env, CODEX_HOME: home } };
+    await expect(assign(tpm, 'AI-8', STAFF)).rejects.toThrow(/login の印（auth\.json）がありません/);
+    writeFileSync(join(home, 'auth.json'), '{}');
+    await expect(assign(tpm, 'AI-8', STAFF)).rejects.toThrow(/この版の roster は、まだ Codex でメンバーを起こせません/);
+    // 止まった回は、依頼書を置かず、メンバーも起こさない。
+    expect(w.store.pages.size).toBe(pages);
+    expect(w.wire.list().map(s => s.address)).toEqual(['file:1']);
+    // claude と名指した課題は、設定が codex でも Claude Code で起きる。
+    expect(reviewCli(tpm, 'AI-8', 'claude')).toEqual(['AI-8 のレビューのメンバーを Claude Code で起こすと名簿に書いた（設定の staff-engineer.cli より先に効く）', '次に Staff Engineer メンバーを起こす時（roster ask review）から効く']);
+    await assign(tpm, 'AI-8', STAFF);
+    expect(requireRole(tpm, 'AI-8.staff')).toMatchObject({ role: 'staff-engineer', address: 'file:2' });
+  });
+
+  test('roster review cli は、役割の無い session だけが打ち、課題のメンバーの行に書く。動いているレビューのメンバーは替えない（AI-82）', async () => {
+    const w = await reviewed();
+    expect(() => reviewCli({ ...w.se, env: { ...w.se.env, ROSTER_ROLE: 'software-engineer' } }, 'AI-8', 'codex')).toThrow(/roster review cli は、役割の無い session（TPM メンバー・Product Manager の terminal）だけが打ちます/);
+    expect(() => reviewCli(w.staff, 'AI-8', 'codex')).toThrow(/役割の無い session/);
+    expect(() => reviewCli(w.tpm, 'AI-8', 'gpt')).toThrow('CLI は claude・codex のどれかにしてください（gpt）');
+    expect(() => reviewCli(w.tpm, 'AI-8.staff', 'codex')).toThrow(/課題の Key を書いてください（AI-8）/);
+    expect(() => reviewCli(w.tpm, 'AI-9', 'codex')).toThrow(/名簿にメンバーがいません/);
+    expect(reviewCli(w.tpm, 'AI-8', 'codex')).toEqual(['AI-8 のレビューのメンバーを Codex で起こすと名簿に書いた（設定の staff-engineer.cli より先に効く）', '今のレビューのメンバー（file:2）は替えていない。次に起こす時から効く（替えるなら roster close AI-8.staff で閉じる）']);
+    expect(requireRole(w.tpm, 'AI-8').reviewCli).toBe('codex');
+    expect(requireRole(w.tpm, 'AI-8.staff').address).toBe('file:2');
+  });
+
+  test('落ちた課題のメンバーを起こし直しても、名指し（reviewCli）は名簿に残る。roster close で閉じると、名簿の行ごと消える（AI-82）', async () => {
+    const w = await started();
+    reviewCli(w.tpm, 'AI-8', 'codex');
+    w.wire.stop('file:1');
+    await assign(w.tpm, 'AI-8', SE);
+    expect(requireRole(w.tpm, 'AI-8').reviewCli).toBe('codex');
+    await close(w.tpm, 'AI-8');
+    await assign(w.tpm, 'AI-8', SE);
+    expect(requireRole(w.tpm, 'AI-8').reviewCli).toBeUndefined();
   });
 
   test('課題のメンバーが名簿に居なければ止まる。Staff Engineer メンバーの Key を手で書いても止まる', async () => {

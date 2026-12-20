@@ -23,7 +23,7 @@ TPM メンバーを起こした folder（project）に置くと、道具の選�
 | `castlist` | セッションの台帳（castlist）の URL（`http://127.0.0.1:<port>` か `http://localhost:<port>`）。project の folder の設定だけが効く（下の「[セッションの台帳（castlist）](#セッションの台帳castlist任意)」） | castlist に何も送らない |
 | `castlist-frame` | castlist が frame（`GET /api/frames/usage`。castlist 5.1.0 から）に足す設定。`glossary-url`・`links`・`agent-docs-url`。roster が castlist を作る 1 行に `-e` で渡す。project の folder の設定だけが効く（下の「[castlist の frame に足す設定](#castlist-の-frame-に足す設定castlist-frame任意)」） | `-e` を付けない（castlist は、用語集の link・値からの link・agent type の解説を frame に書かない） |
 | `four-keys` | 開発の Four Keys（four-keys）の URL（同じ形）。project の folder の設定だけが効く（下の「[開発の Four Keys（four-keys）](#開発の-four-keysfour-keys任意)」） | 起こし直しを送らない |
-| `software-engineer`・`tech-lead`・`devops-engineer`・`staff-engineer`・`auditor` | 起こすメンバーの `model`・`effort`・`permissionMode`・`compactWindow`（自動の圧縮の窓。200000 以上の整数を、字か数で書く。下の「[model などの既定の環境変数](#model-などの既定の環境変数任意)」） | [環境変数](#model-などの既定の環境変数任意)、それも無ければ既定（Software Engineer メンバーと Tech Lead メンバーは Opus 5.5・medium、DevOps Engineer メンバーは Opus 5.5・low、Staff Engineer メンバーは Opus 5.5・high、Auditor は Fable 5.2・high、どれも `bypassPermissions`。`compactWindow` はどのメンバーも空で、窓を渡さない） |
+| `software-engineer`・`tech-lead`・`devops-engineer`・`staff-engineer`・`auditor` | 起こすメンバーの `model`・`effort`・`permissionMode`・`compactWindow`（自動の圧縮の窓。200000 以上の整数を、字か数で書く。下の「[model などの既定の環境変数](#model-などの既定の環境変数任意)」）。メンバーを動かす CLI の `cli`（`claude` か `codex`）と、Codex の時だけ読む `codexModel`・`codexEffort`（下の「[メンバーを動かす CLI](#メンバーを動かす-clicli任意)」） | [環境変数](#model-などの既定の環境変数任意)、それも無ければ既定（Software Engineer メンバーと Tech Lead メンバーは Opus 5.5・medium、DevOps Engineer メンバーは Opus 5.5・low、Staff Engineer メンバーは Opus 5.5・high、Auditor は Fable 5.2・high、どれも `bypassPermissions`。`compactWindow` はどのメンバーも空で、窓を渡さない） |
 
 ```jsonc
 {
@@ -249,6 +249,35 @@ TPM メンバーと、roster が起こすメンバーみなに、MCP の server 
   - Bash・Monitor: guard が、命令の文字列にその file の名か、その server の headersHelper の名があれば止める。
   - Read・Edit: `--settings` の `permissions.deny` に `Read(<path>)`・`Edit(<path>)` を足す（絶対の path は `//` を頭に）。
   Claude Code が MCP をつなぐ時に動かす headersHelper は Bash を通らないので、許したメンバーの書く口は止まらない。**止めきれない**: guard は命令の文字列を調べるので、書き方を替えれば回れる（間違えて読む・動かすのを止める守り）。メンバーの外の process（Product Manager の terminal など）も止めない。
+
+## メンバーを動かす CLI（`cli`・任意）
+
+メンバーの欄（`software-engineer`・`tech-lead`・`devops-engineer`・`staff-engineer`・`auditor`）に、そのメンバーを動かす CLI を書ける（AI-82）。書かなければ Claude Code。
+
+| 欄 | 値 | 書かなければ |
+|---|---|---|
+| `cli` | `claude`（Claude Code）か `codex`（Codex CLI） | `claude` |
+| `codexModel` | Codex の model の id（`cli` が `codex` の時だけ読む。`claude-` で始まる id は断る） | Codex の置き場の設定の既定 |
+| `codexEffort` | Codex の effort（同じく `codex` の時だけ読む） | Codex の置き場の設定の既定 |
+
+```jsonc
+{
+  "staff-engineer": {
+    // Claude Code で起こす時の model・effort（今までどおり）
+    "model": "claude-opus-5-5",
+    "effort": "high",
+    // レビューのメンバーを Codex で起こす
+    "cli": "codex",
+    "codexModel": "gpt-6-sol",
+    "codexEffort": "high",
+  },
+}
+```
+
+- `model`・`effort`・`permissionMode`・`compactWindow` は、今までどおり Claude Code の物。Codex の model と effort は別の欄に書く（旗と環境変数は無い）。
+- **課題ごとに名指す**: レビューのメンバー（Staff Engineer メンバー）は、TPM メンバーが `roster review cli <課題の Key> codex|claude` で課題ごとに名指せる（[決まり](/protocol/#staff-engineer-メンバー)）。決まる順は、名指し → 設定の `staff-engineer.cli` → `claude`。名指しは、次に Staff Engineer メンバーを起こす時から効く（動いているメンバーは替えない）。落ちた課題のメンバーを起こし直しても、名指しは残る。`roster close` で課題のメンバーを閉じると、名簿の行と一緒に消える（続けるなら打ち直す）。
+- **Codex の置き場**: Codex で起こすには、起こす命令を打つ session（`roster assign` なら TPM メンバー、`roster ask review` なら課題のメンバー）の環境に `CODEX_HOME`（Codex の置き場の folder）が要り、その下に login の印（`auth.json`）が要る（roster は在るかだけを見て、中は読まない）。どちらかが無ければ、メンバーを起こさずに Product Manager の手を 1 行で出して止まる（`CODEX_HOME` が無い時に、Codex の既定の `~/.codex` へ黙って落ちない）。roster の命令が連携の道具の core を起こす時も、`CODEX_HOME` は core へ渡す（決まりの「どの core か」）。
+- **この版では、Codex を選ぶと起こさずに止まる**（「まだ Codex でメンバーを起こせません」。設定の欄と名指しだけを先に入れた。起こす口は後の版で足す）。Claude Code のメンバーの動きは変わらない。
 
 ## model などの既定の環境変数（任意）
 

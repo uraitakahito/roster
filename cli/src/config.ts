@@ -4,7 +4,7 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { composeMcp, mcpField, type McpServer } from './mcp.ts';
-import type { RoleName, RoleSettings } from './protocol.ts';
+import { CLIS, type CliChoice, type RoleName, type RoleSettings } from './protocol.ts';
 import { shellQuote } from './shell.ts';
 import { readConfig, readSkillSets, TpmError } from './skill-sets.ts';
 
@@ -105,8 +105,8 @@ export interface FileConfig {
   infra: Record<string, InfraEnv>
   /** メンバーに渡す MCP の server（名 → server）。書かなければ渡さない。 */
   mcp: Record<string, McpServer>
-  /** 起こすメンバーごとの model・effort・permissionMode・compactWindow（書いた欄だけ。無い欄は既定）。 */
-  roles: Partial<Record<RoleName, Partial<RoleSettings>>>
+  /** 起こすメンバーごとの model・effort・permissionMode・compactWindow と、CLI の選び（cli・codexModel・codexEffort）。書いた欄だけ（無い欄は既定）。 */
+  roles: Partial<Record<RoleName, Partial<RoleSettings> & CliChoice>>
   /** セッションの台帳（castlist）の URL。書かなければ castlist に何も送らない。 */
   castlist?: string
   /** castlist の frame に足す設定（書いた欄だけ）。設定の欄の名は `castlist-frame`。 */
@@ -148,8 +148,8 @@ export interface RolesConfig {
   infra: Record<string, InfraEnv>
   /** メンバーに渡す MCP の server（集めた設定を名ごとに合わせた物。mcp.ts の composeMcp）。 */
   mcp: Record<string, McpServer>
-  /** 起こすメンバーごとの model・effort・permissionMode・compactWindow（project の folder の設定に書いた欄だけ）。 */
-  roles: Partial<Record<RoleName, Partial<RoleSettings>>>
+  /** 起こすメンバーごとの model・effort・permissionMode・compactWindow と、CLI の選び（cli・codexModel・codexEffort）。project の folder の設定に書いた欄だけ。 */
+  roles: Partial<Record<RoleName, Partial<RoleSettings> & CliChoice>>
   /** セッションの台帳（castlist）の URL（project の folder の設定だけ。$ROSTER_CASTLIST_URL が勝つ。castlist.ts の castlistUrl）。 */
   castlist?: string
   /** castlist の frame に足す設定（project の folder の設定だけ。書いた欄だけ）。 */
@@ -177,6 +177,8 @@ export interface SkippedFolder {
 /** config.jsonc で既定を替えられるメンバー。 */
 const CONFIGURABLE_ROLES = ['software-engineer', 'tech-lead', 'devops-engineer', 'staff-engineer', 'auditor'] as const;
 const ROLE_FIELDS = ['model', 'effort', 'permissionMode', 'compactWindow'] as const;
+/** Codex で起こす時だけ読む欄（AI-82）。 */
+const CODEX_FIELDS = ['codexModel', 'codexEffort'] as const;
 
 const ENV_NAME = /^[a-z0-9-]+$/;
 
@@ -287,8 +289,8 @@ function rolesField(config: Record<string, unknown>, configFile: string): RolesC
   for (const role of CONFIGURABLE_ROLES) {
     const value = config[role];
     if (value === undefined) continue;
-    if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new TpmError(`${configFile} の ${role} は { "model": …, "effort": …, "permissionMode": …, "compactWindow": … } の形にしてください`);
-    const settings: Partial<RoleSettings> = {};
+    if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new TpmError(`${configFile} の ${role} は { "model": …, "effort": …, "permissionMode": …, "compactWindow": …, "cli": … } の形にしてください`);
+    const settings: Partial<RoleSettings> & CliChoice = {};
     for (const field of ROLE_FIELDS) {
       const v = (value as Record<string, unknown>)[field];
       if (v === undefined) continue;
@@ -298,6 +300,16 @@ function rolesField(config: Record<string, unknown>, configFile: string): RolesC
         continue;
       }
       if (typeof v !== 'string' || v === '') throw new TpmError(`${configFile} の ${role}.${field} は空でない文字列${field === 'compactWindow' ? 'か数' : ''}にしてください`);
+      settings[field] = v;
+    }
+    const cli = (value as Record<string, unknown>).cli;
+    if (cli !== undefined) settings.cli = oneOf(cli, CLIS, 'claude', `${role}.cli`, configFile);
+    for (const field of CODEX_FIELDS) {
+      const v = (value as Record<string, unknown>)[field];
+      if (v === undefined) continue;
+      if (typeof v !== 'string' || v === '') throw new TpmError(`${configFile} の ${role}.${field} は空でない文字列にしてください`);
+      // Claude の model の id を Codex に渡さない（model の欄と取り違えた時に、起こす前に止める）。
+      if (field === 'codexModel' && v.startsWith('claude-')) throw new TpmError(`${configFile} の ${role}.codexModel「${v}」は、Codex の model の id にしてください（claude- で始まる id は model の欄に書く）`);
       settings[field] = v;
     }
     roles[role] = settings;

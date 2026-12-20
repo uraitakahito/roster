@@ -6,6 +6,7 @@
 import { assertSummary } from '../brief.ts';
 import { requireUp, claudeSessionRef } from '../castlist.ts';
 import type { Context } from '../context.ts';
+import { assertCliReady, cliFor } from '../codex.ts';
 import { ROLES, type RoleName } from '../protocol.ts';
 import { isAlive, isRepoMember, MAX_REPO_MEMBERS, noteRepoMember, readRole, repoMemberKey, repoMembers, requireSelf, type RoleRecord } from '../roster.ts';
 import { resolveSettings } from '../settings.ts';
@@ -72,7 +73,9 @@ export async function memberAdd(ctx: Context, name: string, options: MemberAddOp
   await assertRead(ctx, '相手');
   await assertSummary(ctx, self.key, options.brief);
   const cwd = options.cwd ?? self.cwd;
-  const settings = resolveSettings(MEMBER_ROLE, { config: roleDefaults(ctx, MEMBER_ROLE, cwd), env: ctx.env });
+  const defaults = roleDefaults(ctx, MEMBER_ROLE, cwd);
+  const settings = resolveSettings(MEMBER_ROLE, { config: defaults, env: ctx.env });
+  assertCliReady(cliFor(defaults), MEMBER_ROLE, ctx.env);
   // castlist を設定していれば、起きているかを、写しを置く前に見る（止まっていれば、メンバーを起こさずに止まる）。
   const skew = await requireUp(ctx, 'メンバーは起こしていません。', ['この 1 行は自分で打たない。roster ask tpm で、castlist が止まっていることを TPM メンバーに知らせ、起きた後にもう 1 度 roster member add を打ってください。']);
   // 課題の写しは、Tech Lead メンバーが受けた物（か、作らなかった訳）をそのまま渡す。メンバーごとに写し直さない

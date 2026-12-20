@@ -94,6 +94,15 @@ describe('readRolesConfig', () => {
     expect(readRolesConfig(config('{ "tech-lead": { "effort": "high" } }')).roles).toEqual({ 'tech-lead': { effort: 'high' } });
   });
 
+  test('メンバーを動かす CLI（cli）と、Codex の model・effort（codexModel・codexEffort）を読む。書いた欄だけを返す（AI-82）', () => {
+    const file = config('{ "staff-engineer": { "model": "claude-opus-5-5", "cli": "codex", "codexModel": "gpt-6-sol", "codexEffort": "high" }, "software-engineer": { "cli": "claude" } }');
+    expect(readRolesConfig(file).roles).toEqual({ 'staff-engineer': { model: 'claude-opus-5-5', cli: 'codex', codexModel: 'gpt-6-sol', codexEffort: 'high' }, 'software-engineer': { cli: 'claude' } });
+    expect(() => readRolesConfig(config('{ "staff-engineer": { "cli": "gpt" } }'))).toThrow(/staff-engineer\.cli/);
+    expect(() => readRolesConfig(config('{ "staff-engineer": { "codexEffort": "" } }'))).toThrow(/staff-engineer\.codexEffort は空でない文字列にしてください/);
+    // Claude の model の id を Codex の欄に書いた取り違えは、起こす前に止める。
+    expect(() => readRolesConfig(config('{ "staff-engineer": { "codexModel": "claude-opus-5-5" } }'))).toThrow(/staff-engineer\.codexModel「claude-opus-5-5」は、Codex の model の id にしてください/);
+  });
+
   test('compactWindow は字でも数でも書け、10 進の字にそろえる（値の検査は resolveSettings）', () => {
     expect(readRolesConfig(config('{ "software-engineer": { "compactWindow": 200000 }, "auditor": { "compactWindow": "300000" } }')).roles).toEqual({ 'software-engineer': { compactWindow: '200000' }, 'auditor': { compactWindow: '300000' } });
   });

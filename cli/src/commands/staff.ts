@@ -5,6 +5,7 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { requireUp, claudeSessionRef } from '../castlist.ts';
+import { assertCliReady, cliFor } from '../codex.ts';
 import type { Context } from '../context.ts';
 import { docMismatchFor, ruleText } from '../doc-mismatch.ts';
 import { ROLES, WAIT, type RoleName } from '../protocol.ts';
@@ -245,7 +246,10 @@ export async function launchStaff(ctx: Context, subject: RoleRecord, asks: Revie
   // Staff Engineer メンバーは、課題ごとの自分の場所（project の folder の外）で起こす。subagent もそこで起き、PR の head を探しに行かない（t-n4j9 の段 2）。
   // 設定（model など）は、今までどおり project の folder（か、--cwd で名指した folder）から読む。
   const cwd = options.cwd ?? ensurePlace(ctx, subject.key);
-  const settings = resolveSettings(STAFF, { flags: options.flags ?? {}, config: roleDefaults(ctx, STAFF, options.cwd ?? ctx.project), env: ctx.env });
+  const defaults = roleDefaults(ctx, STAFF, options.cwd ?? ctx.project);
+  const settings = resolveSettings(STAFF, { flags: options.flags ?? {}, config: defaults, env: ctx.env });
+  // どの CLI で起こすか: 課題の名指し（roster review cli）→ 設定 → Claude Code。Codex なら、依頼書を置く前に止まる（AI-82）。
+  assertCliReady(cliFor(defaults, subject.reviewCli), STAFF, ctx.env);
   // castlist を設定していれば、起きているかを、写しを置く前に見る（止まっていれば、メンバーを起こさずに止まる）。
   const skew = await requireUp(ctx, 'メンバーは起こしていません。', options.castlistHint);
   // 居場所を作る前に読む（読めなければ、メンバーを起こさずに止まる）。
