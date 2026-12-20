@@ -65,7 +65,7 @@ export const CODEX_OFF = [
 
 /**
  * codex の引数。頭に、いつも切る機能の旗（CODEX_OFF）を付ける。
- * roster が codex を呼ぶ所は、みなこの関数の引数を runCodex に渡す（旗の付け忘れた呼びを書けない形にする。試験が src を見る）。
+ * 付けるのは runCodex だけ（roster が codex を呼ぶ所は、みな runCodex を通る。旗の付け忘れた呼びを書けない形にする。試験が src を見る）。
  */
 export const codexCall = (rest: string[]): string[] => [...CODEX_OFF.flatMap(name => ['--disable', name]), ...rest];
 
@@ -92,7 +92,9 @@ export interface CodexLaunch {
  *   （信頼していない folder では、場所の .codex/hooks.json も AGENTS.md も読まれない）。
  * - MCP: 置き場の設定の server を、名ごとに enabled=false で外す（`mcp_servers={}` の上書きは効かない。0.179.0 で確かめた）。
  * - agents.enabled=false・web_search="disabled": ほかの agent を起こす道具と web の検索を切る。
- * - shell_environment_policy.ignore_default_excludes=true: 名に KEY・TOKEN を含む変数を shell から落とす絞りを切る（$ROSTER_KEY が落ちると、メンバーの roster の命令が自分を知れない）。
+ * - shell_environment_policy: 名に KEY・SECRET・TOKEN を含む変数を、メンバーの shell に渡さない（ignore_default_excludes=false。0.179.0 の既定は渡す）。
+ *   レビューで読む字は外から来て、囲いは通信を許すので、利用者の環境の鍵をメンバーの命令に見せない。$ROSTER_KEY だけは set で渡し直す
+ *   （落ちると、メンバーの roster の命令が自分を知れない。Codex は、絞りの後に set を入れる）。
  * - 囲い: workspace-write（書けるのは自分の場所と writable）。通信は許す（roster の命令が、メッセージキュー・置き場・GitHub と話す）。承認は聞かない（止めるのは guard の hook と囲い）。
  * - model と effort: 名簿の codexModel・codexEffort が在る時だけ渡す（無ければ置き場の設定の既定）。名簿の model・effort は Claude Code の物なので渡さない。
  * - 最初の入力: 役割の skill を、Codex の呼び方（`$` に skill の名を続ける）で。
@@ -101,7 +103,7 @@ export function codexArgs(record: RoleRecord, launch: CodexLaunch): string[] {
   for (const name of launch.mcp) {
     if (!/^[A-Za-z0-9_-]+$/.test(name)) throw new TpmError(`Codex の置き場の設定に、起こす時に外せない名の MCP の server があります: ${name}（名は英数字・_・- だけにしてください）。メンバーは起こしていません`);
   }
-  return codexCall([
+  return [
     '--no-daemon',
     '--dangerously-bypass-hook-trust',
     '-c',
@@ -112,7 +114,9 @@ export function codexArgs(record: RoleRecord, launch: CodexLaunch): string[] {
     '-c',
     'web_search="disabled"',
     '-c',
-    'shell_environment_policy.ignore_default_excludes=true',
+    'shell_environment_policy.ignore_default_excludes=false',
+    '-c',
+    `shell_environment_policy.set={ROSTER_KEY=${toml(record.key)}}`,
     ...(record.codexModel === undefined ? [] : ['-m', record.codexModel]),
     ...(record.codexEffort === undefined ? [] : ['-c', `model_reasoning_effort=${toml(record.codexEffort)}`]),
     '--sandbox',
@@ -124,7 +128,7 @@ export function codexArgs(record: RoleRecord, launch: CodexLaunch): string[] {
     '-c',
     `sandbox_workspace_write.writable_roots=[${launch.writable.map(toml).join(',')}]`,
     ROLES[record.role].prompt.replace(/^\//, '$'),
-  ]);
+  ];
 }
 
 /** 版の字（`codex-cli 0.179.0` など）から、数の 3 つ組を読む。読めなければ undefined。 */
@@ -156,13 +160,15 @@ export function codexMcpNames(env: NodeJS.ProcessEnv): string[] {
 
 /**
  * メンバーの hook の束を、自分の場所の .codex/hooks.json に書く（claude の --settings に当たる。Codex は、信頼した folder の .codex/hooks.json を読む）。
- * 起こすたびに書き直す（前の版の物・書き替えられた物を残さない）。path は、場所の本当の path（信頼の上書きと同じ字）。
+ * 起こすたびに書き直す（前の版の物・書き替えられた物を残さない）。Codex の囲いは、場所の .codex を読むだけにするので、起きたメンバーの命令からは書き替えられない（0.179.0 で確かめた）。
+ * 返すのは、場所の本当の path（link を解いた字）。信頼の上書きと起こす cwd も、この字に揃える（Codex は本当の path で信頼を引くので、link の字で信頼すると、hook の束が読まれない）。
  */
 export function writeCodexHooks(cwd: string, tpmBin: string): string {
-  const file = join(realpathSync(cwd), '.codex', 'hooks.json');
+  const place = realpathSync(cwd);
+  const file = join(place, '.codex', 'hooks.json');
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, `${codexHooks(tpmBin)}\n`);
-  return file;
+  return place;
 }
 
 /** hook が動いた印の file（状態の folder の下。会話の id ごと）。 */

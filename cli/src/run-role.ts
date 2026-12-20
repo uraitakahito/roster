@@ -145,11 +145,11 @@ export function codexEnv(record: RoleRecord, project: string, state: string, roo
 function runCodexRole(record: RoleRecord, project: string, state: string, root: string, env: NodeJS.ProcessEnv, writable: string[]): number {
   const roleEnvironment = codexEnv(record, project, state, root, env);
   const mcp = codexMcpNames(roleEnvironment);
-  writeCodexHooks(record.cwd, join(root, 'cli', 'bin', 'roster'));
+  const place = writeCodexHooks(record.cwd, join(root, 'cli', 'bin', 'roster'));
   const version = runCodex(['--version'], { env: roleEnvironment, encoding: 'utf8' });
   const warning = versionWarning(String(version.stdout ?? ''));
   if (warning !== undefined) process.stderr.write(`${warning}\n`);
-  const r = runCodex(codexArgs(record, { writable, mcp }), { cwd: record.cwd, env: roleEnvironment, stdio: 'inherit' });
+  const r = runCodex(codexArgs({ ...record, cwd: place }, { writable, mcp }), { cwd: place, env: roleEnvironment, stdio: 'inherit' });
   if (r.error) throw r.error;
   return r.status ?? 1;
 }

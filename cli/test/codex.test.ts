@@ -1,5 +1,5 @@
 // Codex CLI でメンバーを起こす時の決め（AI-82）: CLI の決まる順と、起こす前の置き場の確かめ。
-import { mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
@@ -56,9 +56,9 @@ describe('codex を呼ぶ引数', () => {
 
   test('メンバーを起こす引数: 常駐につながない・信頼の画面を出さない・MCP を名ごとに外す・囲いと承認・役割の skill', () => {
     const args = codexArgs(record, { writable: ['/s/roster', '/p'], mcp: ['atlassian', 'x_1'] });
-    expect(args.slice(0, CODEX_OFF.length * 2)).toEqual(codexCall([]));
-    const rest = args.slice(CODEX_OFF.length * 2);
-    expect(rest).toEqual([
+    // いつも切る機能の旗は、ここでは付けない（runCodex が 1 度だけ付ける）。
+    expect(args).not.toContain('--disable');
+    expect(args).toEqual([
       '--no-daemon',
       '--dangerously-bypass-hook-trust',
       '-c',
@@ -72,7 +72,10 @@ describe('codex を呼ぶ引数', () => {
       '-c',
       'web_search="disabled"',
       '-c',
-      'shell_environment_policy.ignore_default_excludes=true',
+      // 名に KEY・SECRET・TOKEN を含む変数は shell に渡さず、$ROSTER_KEY だけ渡し直す。
+      'shell_environment_policy.ignore_default_excludes=false',
+      '-c',
+      `shell_environment_policy.set={ROSTER_KEY=${JSON.stringify(record.key)}}`,
       '--sandbox',
       'workspace-write',
       '--ask-for-approval',
@@ -105,10 +108,14 @@ describe('codex を呼ぶ引数', () => {
     expect(versionWarning('codex-cli 1.0.0')).toBeDefined();
   });
 
-  test('hook の束は、自分の場所の .codex/hooks.json に書く', () => {
-    const cwd = mkdtempSync(join(tmpdir(), 'roster-codex-cwd-'));
-    const file = writeCodexHooks(cwd, '/r/cli/bin/roster');
-    expect(file).toBe(join(realpathSync(cwd), '.codex', 'hooks.json'));
+  test('hook の束は、自分の場所の .codex/hooks.json に書き、場所の本当の path を返す（link を通る場所でも、信頼の上書きと同じ字になる）', () => {
+    const real = realpathSync(mkdtempSync(join(tmpdir(), 'roster-codex-cwd-')));
+    const cwd = join(real, 'link');
+    mkdirSync(join(real, 'place'));
+    symlinkSync(join(real, 'place'), cwd);
+    const place = writeCodexHooks(cwd, '/r/cli/bin/roster');
+    expect(place).toBe(join(real, 'place'));
+    const file = join(place, '.codex', 'hooks.json');
     expect((JSON.parse(readFileSync(file, 'utf8')) as { hooks: { PreToolUse: { hooks: { command: string }[] }[] } }).hooks.PreToolUse[0]?.hooks[0]?.command).toBe('/r/cli/bin/roster guard --cli codex');
   });
 
