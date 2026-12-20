@@ -4,7 +4,7 @@ import { existsSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Context } from './context.ts';
 import { recordGateStop } from './evidence.ts';
-import type { RoleName, RoleSettings } from './protocol.ts';
+import type { Cli, RoleName, RoleSettings } from './protocol.ts';
 import { TpmError } from './skill-sets.ts';
 import { NoPort } from './transport/ports.ts';
 import type { Port } from './transport/types.ts';
@@ -48,6 +48,12 @@ export interface RoleRecord extends RoleSettings {
   launch?: string
   /** 起こした者の、castlist の鍵の付随する id（roster assign は打った TPM メンバーの `claude.session:…`、roster audit start は Product Manager）。 */
   launchedBy?: string
+  /**
+   * この課題のレビューのメンバーを起こす CLI（TPM メンバーの roster review cli <Key> codex|claude。課題のメンバーの行に書く。
+   * Staff Engineer メンバーの行は、初めの roster ask review まで無いため）。無ければ、設定の staff-engineer.cli（それも無ければ Claude Code）。
+   * 次に Staff Engineer メンバーを起こす時から効く。claude と名指した行は、設定が codex でも Claude Code で起こす（AI-82）。
+   */
+  reviewCli?: Cli
   /** 【dismiss】を送ったか。handover はメンバーの交代（課題は閉じない）。 */
   dismissed?: 'done' | 'handover'
   /** 許した MCP の server の名（設定の mcp 欄で optIn の物。roster assign --mcp）。roster run-role が、これらの server も渡す。 */

@@ -1,4 +1,5 @@
 // roster review list: レビューの頼みと判定を、数で読む（reviews.ts の記録）。読むだけなので、どのメンバーも打てる。
+// roster review cli: 課題ごとに、レビューのメンバーを起こす CLI（Codex CLI か Claude Code）を名指す（役割の無い session だけ。AI-82）。
 // roster review allow: メンバーが上げた「直すべき」を、TPM メンバーが受けずに進めると決めた時に書く（役割の無い session だけ）。
 import type { Command } from 'commander';
 import { createContext, type Context } from '../context.ts';
@@ -8,7 +9,8 @@ import { actor } from '../evidence.ts';
 import { markAllowed } from './review-marks.ts';
 import { checkoutPull, removePlace, reviewGit } from '../review-place.ts';
 import { ensureImage, pruneReview, REVIEW_IMAGES, reviewRun, reviewServe, reviewStop, type ReviewImage, type RunOptions } from '../review-run.ts';
-import { isStaffKey, readRole, repoMemberKeys, staffKey, subjectOfStaffKey } from '../roster.ts';
+import { CLIS } from '../protocol.ts';
+import { isAlive, isRepoMember, isStaffKey, readRole, repoMemberKeys, requireRole, staffKey, subjectOfStaffKey, writeRole } from '../roster.ts';
 import { TpmError } from '../skill-sets.ts';
 
 /** 時刻の字（ISO）を、月日と時分にする。 */
@@ -93,6 +95,31 @@ export async function reviewAllow(ctx: Context, n: number, options: { note: stri
 }
 
 /**
+ * roster review cli: その課題のレビューのメンバー（Staff Engineer メンバー）を起こす CLI を名指す（AI-82）。課題のメンバーの名簿の行（reviewCli）に書き、
+ * 次に Staff Engineer メンバーを起こす時から効く（動いているメンバーは替えない）。名指しは設定の staff-engineer.cli に勝つ（claude と名指せば、設定が codex でも Claude Code）。
+ * 打てるのは役割の無い session（TPM メンバー・Product Manager の terminal）だけ（どの課題で Codex を使うかは、Product Manager が決める）。
+ */
+export function reviewCli(ctx: Context, key: string, cli: string): string[] {
+  if (envOf(ctx.env, 'ROLE')) throw new TpmError('roster review cli は、役割の無い session（TPM メンバー・Product Manager の terminal）だけが打ちます。メンバーは roster ask tpm で TPM メンバーに頼んでください');
+  const named = CLIS.find(c => c === cli);
+  if (named === undefined) throw new TpmError(`CLI は ${CLIS.join('・')} のどれかにしてください（${cli}）`);
+  if (isStaffKey(key)) throw new TpmError(`課題の Key を書いてください（${subjectOfStaffKey(key)}）。名指しは、課題のメンバーの行に書きます`);
+  const member = requireRole(ctx, key);
+  if (isRepoMember(member)) throw new TpmError(`${key} は repo のメンバーです（レビューは Tech Lead メンバーが見ます）。親の課題の Key を書いてください`);
+  if (member.role === 'auditor') throw new TpmError('Auditor には、レビューのメンバーが付きません');
+  member.reviewCli = named;
+  writeRole(ctx, member);
+  const staff = readRole(ctx, staffKey(key));
+  const running = staff?.address !== undefined && isAlive(ctx, staff.address);
+  return [
+    `${key} のレビューのメンバーを ${named === 'codex' ? 'Codex' : 'Claude Code'} で起こすと名簿に書いた（設定の staff-engineer.cli より先に効く）`,
+    running
+      ? `今のレビューのメンバー（${staff?.address}）は替えていない。次に起こす時から効く（替えるなら roster close ${staffKey(key)} で閉じる）`
+      : '次に Staff Engineer メンバーを起こす時（roster ask review）から効く',
+  ];
+}
+
+/**
  * roster review checkout: 課題のレビューの場所に PR の head を出す。Staff Engineer メンバーが打った時だけ、出した head を見た commit の表に書く
  * （課題のメンバーも打てるが、メンバーが push の後に出した head を、Staff Engineer メンバーが見た commit にしない）。
  */
@@ -117,6 +144,8 @@ export function registerReview(program: Command, print: (lines: string[]) => voi
       if (!/^[1-9]\d*$/.test(n)) throw new TpmError('番号は、レビューの頼みの番号（1 以上の数）にしてください');
       print(await reviewAllow(createContext(), Number(n), options));
     });
+  review.command('cli <Key> <cli>').description('（役割の無い session）その課題のレビューのメンバーを起こす CLI を名指す（codex か claude。次に起こす時から効く）')
+    .action((key: string, cli: string) => print(reviewCli(createContext(), key, cli)));
   // レビューのメンバーの自分の場所（t-n4j9 の段 2。review-place.ts）。
   review.command('checkout <url>').description('課題のレビューの場所に、PR の head を出す（clone が無ければ作る。見直しでは新しい head に替える）')
     .action((url: string) => print(reviewCheckout(createContext(), url)));

@@ -53,6 +53,7 @@ export const COMMANDS = [
   'review stop',
   'review build',
   'review allow',
+  'review cli',
   'pr merge',
   'time',
   'image digest',
@@ -132,6 +133,22 @@ export const COMMANDS = [
   'castlist settings',
   'run-role',
 ] as const;
+
+/** メンバーを動かす CLI（Claude Code か Codex CLI。AI-82）。 */
+export const CLIS = ['claude', 'codex'] as const;
+/** メンバーを動かす CLI の名。 */
+export type Cli = typeof CLIS[number];
+
+/**
+ * 役割ごとの CLI の選び（設定の `cli`・`codexModel`・`codexEffort`。書いた欄だけ）。
+ * `cli` が無ければ Claude Code。`codexModel`・`codexEffort` は Codex で起こす時だけ読み、無ければ Codex の置き場（$CODEX_HOME）の設定の既定。
+ * model・effort（RoleSettings）は、今までどおり Claude Code の物。
+ */
+export interface CliChoice {
+  cli?: Cli
+  codexModel?: string
+  codexEffort?: string
+}
 
 /** メンバーを起こすときの claude の旗（--model・--effort・--permission-mode）と、自動の圧縮の窓。 */
 export interface RoleSettings {

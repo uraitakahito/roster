@@ -50,6 +50,8 @@ describe('herdr の名と環境', () => {
       HC_SESSION: 'main',
       XDG_RUNTIME_DIR: '/tmp/r',
       CLAUDE_CONFIG_DIR: '/Users/me/.config/claude',
+      // Codex の置き場（無いと、Codex で起こしたメンバーが ~/.codex を読む。AI-82）。
+      CODEX_HOME: '/Users/me/.config/codex',
       ROSTER_KEY: 'tpm',
       CLAUDE_CODE_SESSION_ID: 's',
       CLAUDECODE: '1',
@@ -65,7 +67,7 @@ describe('herdr の名と環境', () => {
       SSH_AUTH_SOCK: '/tmp/ssh',
       HERDR_TELEMETRY: '0',
     };
-    expect(coreEnv(env)).toEqual({ HOME: '/Users/me', PATH: '/Users/me/.local/bin:/usr/bin', HC_SESSION: 'main', XDG_RUNTIME_DIR: '/tmp/r', CLAUDE_CONFIG_DIR: '/Users/me/.config/claude', LC_ALL: 'ja_JP.UTF-8', SSH_AUTH_SOCK: '/tmp/ssh', HERDR_TELEMETRY: '0' });
+    expect(coreEnv(env)).toEqual({ HOME: '/Users/me', PATH: '/Users/me/.local/bin:/usr/bin', HC_SESSION: 'main', XDG_RUNTIME_DIR: '/tmp/r', CLAUDE_CONFIG_DIR: '/Users/me/.config/claude', CODEX_HOME: '/Users/me/.config/codex', LC_ALL: 'ja_JP.UTF-8', SSH_AUTH_SOCK: '/tmp/ssh', HERDR_TELEMETRY: '0' });
     expect(coreEnv({ HOME: '/Users/me' })).toEqual({ HOME: '/Users/me' });
   });
 

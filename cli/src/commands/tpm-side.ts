@@ -9,6 +9,7 @@ import type { Context } from '../context.ts';
 import { legacyEnvNotice } from '../env.ts';
 import { AUDIT_KEY, modelStatus, ROLES, TPM_COLOR, TPM_MARK, TPM_TITLE, WAIT, type RoleName } from '../protocol.ts';
 import { lastAuditLine } from '../audits.ts';
+import { assertCliReady, cliFor } from '../codex.ts';
 import { openLine } from '../incidents.ts';
 import { openReviews } from '../reviews.ts';
 import { resolveSettings } from '../settings.ts';
@@ -311,7 +312,9 @@ async function assignMember(ctx: Context, subjectKey: string, options: AssignOpt
   if (options.brief !== undefined) await assertSummary(ctx, key, options.brief);
   const issue = options.issue;
   const cwd = options.cwd ?? ctx.project;
-  const settings = resolveSettings(options.role, { flags: options, config: roleDefaults(ctx, options.role, cwd), env: ctx.env });
+  const defaults = roleDefaults(ctx, options.role, cwd);
+  const settings = resolveSettings(options.role, { flags: options, config: defaults, env: ctx.env });
+  assertCliReady(cliFor(defaults), options.role, ctx.env);
   // castlist を設定していれば、起きているかを、写しを置く前に見る（止まっていれば、メンバーを起こさずに止まる）。
   const skew = await requireUp(ctx, 'メンバーは起こしていません。', castlistHint);
   // 居場所を作る前に読む（読めなければ、メンバーを起こさずに止まる）。

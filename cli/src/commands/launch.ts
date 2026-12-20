@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path';
 import { castlistUrl } from '../castlist.ts';
 import { readRolesConfig, rolesConfigFile } from '../config.ts';
 import type { Context } from '../context.ts';
-import { modelStatus, ROLES, type RoleName, type RoleSettings } from '../protocol.ts';
+import { modelStatus, ROLES, type CliChoice, type RoleName, type RoleSettings } from '../protocol.ts';
 import { readRole, writeRole, type RoleRecord } from '../roster.ts';
 import { shellQuote } from '../shell.ts';
 import { TpmError } from '../skill-sets.ts';
@@ -88,7 +88,7 @@ export async function launch(ctx: Context, record: RoleRecord, again: boolean, w
  * 設定に書いたメンバーの既定。欄ごとに、メンバーを起こす folder（--cwd）の設定が先、次に project の folder の設定。
  * 直下の folder の設定どうしは合わせない（メンバーは 1 人で値は 1 つなので、起こす folder で決める）。
  */
-export function roleDefaults(ctx: Context, role: RoleName, cwd: string): Partial<RoleSettings> {
+export function roleDefaults(ctx: Context, role: RoleName, cwd: string): Partial<RoleSettings> & CliChoice {
   const dir = resolve(cwd);
   const here = dir === ctx.project ? {} : readRolesConfig(rolesConfigFile(dir)).roles[role];
   return { ...ctx.config.roles[role], ...here };
