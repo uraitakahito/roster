@@ -30,6 +30,11 @@ const SEAT_PATH = /\/\.cmuxterm\/|\/cmux\.app\//;
 const NOT_FOUND = 3;
 /** herdr-app の終了コード: 窓（Herdr.app）が起きていない。 */
 const NO_WINDOW = 2;
+/**
+ * herdr-app の誤り: 名指した space・tab が窓にまだ無い。窓は、hc run の後に少し遅れて居場所を作るので、起こした直後に当たる
+ * （AI-95 の段 4 の 1 人目で、起こした直後の印が `no space "<名>"` で落ちた）。
+ */
+const NO_PLACE = /"error":\s*"no (?:space|tab) \\"/;
 /** 同じ名の、終わった terminal を片付ける回の上限（起こし直しのたびに 1 つ残るだけなので、ふつうは 1 回）。 */
 const SWEEP_LIMIT = 8;
 /** 題と印を持つ label（見せる口が、題を作り直す時に読む）。 */
@@ -221,11 +226,15 @@ export class HerdrTransport implements Runtime, Display {
     }
   }
 
-  /** herdr-app do を打つ。窓（Herdr.app）が起きていなければ、見せる先が無いだけなので何もしない。 */
+  /**
+   * herdr-app do を打つ。窓（Herdr.app）が起きていない時と、窓に居場所（space・tab）がまだ無い時は、見せる先が無いだけなので何もしない
+   * （題と印は label に持ってあり、起こされたメンバーが名乗る時にもう 1 度写す）。
+   */
   private app(command: string, values: Record<string, string>): void {
     const args = ['do', command, ...Object.entries(values).flatMap(([k, v]) => [`--${k}`, v])];
     const result = this.exec('herdr-app', args);
     if (result.status === 0 || (result.status === NO_WINDOW && result.stderr.includes('no Herdr window'))) return;
+    if (NO_PLACE.test(result.stderr) || NO_PLACE.test(result.stdout)) return;
     throw new TpmError(`herdr-app do ${command} が失敗しました: ${result.stderr.trim() || result.stdout.trim()}`);
   }
 
