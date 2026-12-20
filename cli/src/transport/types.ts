@@ -1,59 +1,80 @@
-// 連携の口。メンバーを起こし、状態を見せるための道具（cmux など）を、この形で包む。
-// 口は居場所の口（WorkspacePort）だけ。メンバーどうしのメッセージは、配りの口（mailroom/。NATS JetStream）が運ぶ。
-// 決まり（見出し・順番・名簿）はこの上の層が持ち、ここは道具の言葉を知らない。
+// 居場所の口。メンバーが動く居場所を、道具（cmux など）に頼む時の形。
+// 口は 2 つに分ける: 動かす口（Runtime。起こす・生き死に・画面を読む・閉じる）と、見せる口（Display。題・説明・色・状態）。
+// 動かす口が落ちたら命令は止まる。見せる口は飾りなので、落ちても命令を止めない（呼ぶ側は status.ts の present を通す）。
+// 宛先は「<口の名>:<道具の中の名>」（cmux は workspace:12、試験の口は file:3）。どの口に頼むかは、宛先の頭で選ぶ（Ports）。
 
-/** 動いているメンバーの居場所。address は居場所の宛先で、道具ごとの形の字（cmux なら workspace:12）。 */
+/** 居場所。address は宛先（口が決める字。workspace:12 など）。 */
 export interface Workspace {
   address: string
   title: string
 }
 
-/** 居場所を作るときに渡す物。title は居場所の題、cwd は命令を動かす folder。 */
-export interface SpawnOptions {
+/** 起こす居場所。 */
+export interface LaunchSpec {
   title: string
   cwd: string
-  /** 居場所で動かす命令（sh の 1 行）。 */
+  /** 居場所で動かす命令。 */
   command: string
-  /** 題の下に出す説明。 */
+  /** 題の下に出す説明（頼みの中身など）。 */
   description?: string
 }
 
-/** 居場所の題と説明。説明が無ければ、前の説明を消す。 */
-export interface WorkspaceLabel {
-  title: string
-  description?: string
-}
-
-/** サイドバーなどに出す状態の鍵。この 2 つだけを使う。 */
-export type StatusKey = 'model' | 'wait';
-
-/** 居場所の口。メンバーの居場所を作り、題と状態を見せ、閉じる道具を、この形で包む。 */
-export interface WorkspacePort {
-  /** 自分の宛先。 */
-  whoami(): string
-  /** メンバーの居場所を作って命令を動かし、宛先を返す。 */
-  spawn(options: SpawnOptions): string
-  /** 今ある居場所の一覧。 */
-  workspaces(): Workspace[]
-  /** 居場所の uuid → 宛先（ref）と題。持たない道具（file）は無い。落ちた session の突き合わせが使う。 */
+/** 居場所を動かす口。 */
+export interface Runtime {
+  /** 居場所を作り、命令を動かす。宛先を返す。 */
+  launch(spec: LaunchSpec): string
+  /** 居場所の一覧（道具によっては、見える範囲だけ。cmux は窓 1 つぶん）。名指した 1 つが在るかは alive で聞く。 */
+  list(): Workspace[]
+  /** 居場所の UUID（cmux の通知の workspaceId）→ 宛先と題。持たない口もある。 */
   workspacesById?(): Map<string, Workspace>
-  /** この宛先の居場所が今あるか。一覧に載らない居場所（別の窓・roster が起こしていない居場所）も、宛先で確かめられる。 */
+  /** その宛先の居場所が今あるか。道具が答えない時は、無いと決めずに誤りで止まる（在る居場所を、無いとして名簿から消さないため）。 */
   alive(address: string): boolean
-  /** 自分の居場所の題を替える。 */
-  setTitle(title: string): void
-  /** ほかの居場所の題と説明を替える（TPM メンバーが、起こしたメンバーに新しい依頼書を渡すとき）。 */
-  relabel(address: string, label: WorkspaceLabel): void
-  /** 居場所に色を付ける（cmux の色の名か #hex。サイドバーの帯）。 */
-  setColor(address: string, color: string): void
-  /** 自分の状態を見せる。見せるだけで、読み返す口は無い（今の字は roster の state が持つ。status.ts）。 */
-  setStatus(key: StatusKey, text: string): void
-  /** 居場所の画面の字（名乗らない訳を読む）。 */
-  screen(address: string): string
-  /** URL を自分の居場所で開いて人に見せる。 */
-  show(url: string): void
+  /** 居場所の画面の字。 */
+  read(address: string): string
   /** 居場所を閉じる。 */
-  close(address: string): void
+  stop(address: string): void
+  /**
+   * この process が居る居場所の宛先を、道具に聞く。
+   * roster が起こさないメンバー（TPM メンバー・Auditor）が名乗る時と、名簿に自分の宛先が無い時だけ使う（ふだんは名簿の宛先を読む。messages.ts の ownAddress）。
+   */
+  self(): string
+  /** この process が居る居場所の印を、環境変数から読む（道具には聞かない）。無ければ undefined。名乗った居場所と同じかを、後の命令が照らす。 */
+  seat(env: NodeJS.ProcessEnv): string | undefined
 }
 
-/** 連携の口（居場所の口だけ）。道具ごとの adapter（`cmux.ts`・`file.ts`）がこの形を持つ。 */
-export type Transport = WorkspacePort;
+/**
+ * 居場所に見せる物。書いた欄だけを替える。
+ * description は、string なら替え、null なら消す（書かなければ触らない）。
+ */
+export interface View {
+  title?: string
+  description?: string | null
+  /** 左の端の帯の色（#RRGGBB）。 */
+  color?: string
+  /** 状態の字（model と effort）。 */
+  model?: string
+  /** 状態の字（誰が何を待っているか）。 */
+  wait?: string
+}
+
+/** 居場所に見せる口。 */
+export interface Display {
+  /** 居場所に見せる。見せられなければ誤りで止まる（止めないのは呼ぶ側）。状態（model・wait）を、自分の居場所にしか出せない口もある（cmux）。 */
+  present(address: string, view: View): void
+  /** URL を、名指した居場所で開いて人に見せる。 */
+  open(address: string, url: string): void
+}
+
+/** 口 1 つ（動かす口と見せる口の組）。 */
+export interface Port {
+  runtime: Runtime
+  display: Display
+}
+
+/** 口の表。 */
+export interface Ports {
+  /** 新しい居場所を起こす口（設定の transport で決まる）。 */
+  launch: Port
+  /** 宛先の頭（workspace:・file:）で口を選ぶ。その頭の口が無ければ誤りで止まる。 */
+  of(address: string): Port
+}

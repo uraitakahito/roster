@@ -382,11 +382,11 @@ async function placeOf(ctx: Context, url: string, record: SessionRecord): Promis
  */
 export async function sweep(ctx: Context): Promise<string[]> {
   const url = castlistUrl(ctx);
-  if (url === undefined || ctx.config.transport !== 'cmux' || ctx.workspaces.workspacesById === undefined || swept.has(ctx)) return [];
+  if (url === undefined || ctx.config.transport !== 'cmux' || ctx.ports.launch.runtime.workspacesById === undefined || swept.has(ctx)) return [];
   swept.add(ctx);
   let workspaces: Map<string, { address: string }>;
   try {
-    workspaces = ctx.workspaces.workspacesById();
+    workspaces = ctx.ports.launch.runtime.workspacesById();
   }
   catch {
     return [];

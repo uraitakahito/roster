@@ -10,11 +10,11 @@ import { docMismatchFor, ruleText } from '../doc-mismatch.ts';
 import { recordGateStop, recordWait } from '../evidence.ts';
 import { addIncident, foldIntoIncident, incidentLine, incidentType, INCIDENT_TYPES, ownIncidents, requireLedger, tagLines, type Incident } from '../incidents.ts';
 import { AUDIT_KEY, message, ROLES, TPM_TITLE, WAIT, WAIT_CLOSE, WAIT_NEXT_BRIEF, WAIT_NEXT_BRIEF_LEAD, WAIT_MEMBER_CLOSE, type HeadingId, type WaitKind } from '../protocol.ts';
-import { isRepoMember, readRole, repoMembers, requireRole, requireSelf, requireTpm, requireTpmSide, writeRole, type RoleRecord, type TpmRecord } from '../roster.ts';
+import { isAlive, isRepoMember, ownAddress, readRole, repoMembers, requireRole, requireSelf, requireTpm, requireTpmSide, tpmSeat, writeRole, type RoleRecord, type TpmRecord } from '../roster.ts';
 import { latestReview, patchReview, pullKey, readReviews, reviewNote, VERDICTS } from '../reviews.ts';
 import { assertOwnPr } from '../own-pr.ts';
 import { TpmError } from '../skill-sets.ts';
-import { addressName, putWait } from '../status.ts';
+import { addressName, present, putWait } from '../status.ts';
 import { MAX_POINTS, type Note, type NoteKind, type NoteLink } from '../tracker/types.ts';
 import { isStorePage, pageOwner, pageParts, replyLine, samePage, waitingByParty, waitingUrls, WAITING_PAGES } from './reply.ts';
 import { tidyMail } from './mail.ts';
@@ -365,7 +365,7 @@ function bossOf(ctx: Context, self: RoleRecord): Boss {
   if (!isRepoMember(self)) return { address: requireTpm(ctx).address, party: { key: TPM_PARTY } };
   const lead = self.subject === undefined ? undefined : readRole(ctx, self.subject);
   const address = lead?.address;
-  if (lead === undefined || address === undefined || !ctx.workspaces.workspaces().some(s => s.address === address)) {
+  if (lead === undefined || address === undefined || !isAlive(ctx, address)) {
     throw new TpmError(`${self.subject ?? ''} の Tech Lead メンバーがありません。送っていません・記録も書いていません。roster ask tpm で TPM メンバーに知らせてください`);
   }
   return { address, party: partyOf(lead), lead };
@@ -392,7 +392,7 @@ async function notRepeatToBoss(ctx: Context, self: RoleRecord, id: HeadingId, bo
 /** メンバーの居場所が今あるかを見て、宛先を返す。無ければ止まる。 */
 function workspaceOf(ctx: Context, role: RoleRecord): string {
   const address = role.address;
-  if (address === undefined || !ctx.workspaces.workspaces().some(s => s.address === address)) {
+  if (address === undefined || !isAlive(ctx, address)) {
     throw new TpmError(`${role.key} のメンバーの居場所がありません（roster roles で名簿を見る）`);
   }
   return address;
@@ -414,7 +414,7 @@ async function toRole(ctx: Context, role: RoleRecord, id: HeadingId, body: strin
 /** メンバーの相手（課題のメンバーから見た Staff Engineer メンバー・その逆）の宛先。居場所が無ければ止まる（送っていない・記録も書いていない）。 */
 function peerWorkspace(ctx: Context, peer: RoleRecord): string {
   const address = peer.address;
-  if (address === undefined || !ctx.workspaces.workspaces().some(s => s.address === address)) {
+  if (address === undefined || !isAlive(ctx, address)) {
     throw new TpmError(`${peer.key} の居場所がありません。送っていません・記録も書いていません。roster ask tpm で TPM メンバーに知らせてください`);
   }
   return address;
@@ -483,13 +483,7 @@ export async function assertRead(ctx: Context, who: string, from?: string, actio
  */
 export function isMember(ctx: Context): boolean {
   if (envOf(ctx.env, 'KEY')) return true;
-  const address = ctx.state.read<TpmRecord>('tpm.jsonc')?.address;
-  try {
-    return address !== undefined && ctx.workspaces.whoami() === address;
-  }
-  catch {
-    return false;
-  }
+  return tpmSeat(ctx) !== undefined;
 }
 
 /**
@@ -686,7 +680,7 @@ async function auditor(ctx: Context, command: string): Promise<RoleRecord> {
  */
 function tpmWorkspace(ctx: Context): string | undefined {
   const address = ctx.state.read<TpmRecord>('tpm.jsonc')?.address;
-  return address !== undefined && ctx.workspaces.alive(address) ? address : undefined;
+  return address !== undefined && quietly(() => isAlive(ctx, address)) === true ? address : undefined;
 }
 
 /** TPM メンバーがメッセージを送る先の、名簿の行。送る前の検査（assertRead）を通し、配りの口に置けるかを確かめる（assertReachable）。 */
@@ -1071,7 +1065,7 @@ export async function sendFoundIncident(ctx: Context, incident: Incident, counts
 
 /** 状態 wait の字を出し（居場所に見せ、state にも持つ）、移りを waits.jsonl に残す。自分の宛先を返す。 */
 export function showWait(ctx: Context, text: string): string {
-  const address = ctx.workspaces.whoami();
+  const address = ownAddress(ctx);
   putWait(ctx, address, text);
   recordWait(ctx, address, text);
   return address;
@@ -1272,7 +1266,7 @@ function quietly<T>(f: () => T): T | undefined {
 
 /** メンバー（自分）に渡されていて、【done】が返っていない依頼書。見たかは、TPM メンバーの検査（unsettled）と同じ見た時刻の口で決める。 */
 export function ownOpenBriefs(ctx: Context, self: RoleRecord): OpenBrief[] {
-  const address = self.address ?? ctx.workspaces.whoami();
+  const address = self.address ?? ownAddress(ctx);
   return openBriefs(self, address, ctx.state.lines<Sent>('log.jsonl'), seenTimes(ctx, { live: true }));
 }
 
@@ -1410,10 +1404,16 @@ export async function reportDependabot(ctx: Context, id: 'merge-request' | 'not-
   const self = await sender(ctx);
   const out: string[] = [];
   if (id === 'recreated' && options.title !== undefined) {
-    ctx.workspaces.setTitle(options.title);
-    self.title = options.title;
-    writeRole(ctx, self);
-    out.push(`題を替えた: ${options.title}`);
+    // 居場所の題を替えられなければ、名簿の題も替えない（通知のバナーは、居場所の題と名簿の題でメンバーを探す）。知らせは止めない。
+    const failed = present(ctx, self.address ?? ownAddress(ctx), { title: options.title });
+    if (failed === undefined) {
+      self.title = options.title;
+      writeRole(ctx, self);
+      out.push(`題を替えた: ${options.title}`);
+    }
+    else {
+      out.push(`居場所の題を替えられなかった（名簿の題は ${self.title} のまま）: ${failed}`);
+    }
   }
   out.push(await toTpm(ctx, self, id, options.text));
   if (id === 'merge-request') out.push(...wait(ctx, 'tpm', 'merge'));
@@ -1776,6 +1776,7 @@ export async function dismissMember(ctx: Context, lead: RoleRecord, member: Role
 
 /** URL を自分の居場所で開いて、人に見せる。 */
 export function show(ctx: Context, url: string): string[] {
-  ctx.workspaces.show(url);
+  const address = ownAddress(ctx);
+  ctx.ports.of(address).display.open(address, url);
   return [`開いた: ${url}`];
 }

@@ -81,13 +81,13 @@ describe('roster member add（Tech Lead メンバーが repo のメンバーを�
     await memberAdd(w.lead, 'pagetray', ADD);
     await expect(memberAdd(w.lead, 'castlist', ADD)).rejects.toThrow(/^repo のメンバーは 1 人までです（TPM メンバーが決めた上限。今: AI-36\.pagetray）。起こしていません。数を増やすなら、roster ask tpm で頼んでください（5 人まで）/);
     expect(repoMembers(w.tpm, 'AI-36').map(r => r.key)).toEqual(['AI-36.pagetray']);
-    w.wire.close('file:2');
+    w.wire.stop('file:2');
     expect((await memberAdd(w.lead, 'pagetray', ADD))[0]).toMatch(/^起こし直した: SWE AI-36 pagetray: 課題（file:3/);
   });
 
   test('Tech Lead メンバーを起こし直す時、--members が無ければ前の上限を受け継ぐ', async () => {
     const w = await led(2);
-    w.wire.close('file:1');
+    w.wire.stop('file:1');
     await assign(w.tpm, 'AI-36', { role: 'tech-lead', brief: BRIEF, wait: 0 });
     expect(readRole(w.tpm, 'AI-36')?.members).toBe(2);
     await assign(w.tpm, 'AI-36', { role: 'tech-lead', brief: BRIEF, wait: 0, members: 3, supersede: true });
@@ -218,7 +218,7 @@ describe('repo のメンバーと、TPM メンバーの命令', () => {
   test('roster roles は、居場所の無い repo のメンバーに、Tech Lead メンバーの命令を案内する', async () => {
     const w = await led(1);
     await memberAdd(w.lead, 'pagetray', ADD);
-    w.wire.close('file:2');
+    w.wire.stop('file:2');
     expect((await roles(w.tpm)).find(l => l.startsWith('- AI-36.pagetray'))).toContain('消えた（居場所が無い。AI-36 の Tech Lead メンバーが roster member add で起こし直すか、roster member close で名簿から消す）');
   });
 
@@ -229,7 +229,7 @@ describe('repo のメンバーと、TPM メンバーの命令', () => {
     const out = await close(w.tpm, 'AI-36');
     expect(out).toEqual(['閉じた: Lead AI-36: 3 つの repo（file:1）', '閉じた: SWE AI-36 castlist: 課題（file:3）', '閉じた: SWE AI-36 pagetray: 課題（file:2）']);
     expect(allRoles(w.tpm)).toEqual([]);
-    expect(w.wire.workspaces()).toEqual([]);
+    expect(w.wire.list()).toEqual([]);
   });
 });
 
@@ -239,7 +239,7 @@ describe('roster member close（Tech Lead メンバーが repo のメンバー�
     await memberAdd(w.lead, 'pagetray', ADD);
     await expect(memberClose(w.lead, 'pagetray')).rejects.toThrow(/まだ片付けの終わり（【end】）を送っていません。閉じていません/);
     expect(readRole(w.tpm, 'AI-36.pagetray')).toBeDefined();
-    w.wire.close('file:2');
+    w.wire.stop('file:2');
     expect(await memberClose(w.lead, 'pagetray')).toEqual(['閉じた: SWE AI-36 pagetray: 課題（居場所はもう無かった）']);
     expect(readRole(w.tpm, 'AI-36.pagetray')).toBeUndefined();
   });
@@ -251,7 +251,7 @@ describe('roster member close（Tech Lead メンバーが repo のメンバー�
     await hello(old);
     writeRole(w.tpm, { ...readRole(w.tpm, 'AI-36.pagetray')!, dismissed: 'done' });
     await reportEnd(old, { prs: [], removed: [], left: 'なし' });
-    w.wire.close('file:2');
+    w.wire.stop('file:2');
     await memberAdd(w.lead, 'pagetray', ADD);
     await expect(memberClose(w.lead, 'pagetray')).rejects.toThrow(/まだ片付けの終わり（【end】）を送っていません/);
   });
@@ -261,7 +261,7 @@ describe('roster member close（Tech Lead メンバーが repo のメンバー�
     await memberAdd(w.lead, 'pagetray', ADD);
     const member = readRole(w.tpm, 'AI-36.pagetray')!;
     writeRole(w.tpm, { ...member, key: 'AI-36.pagetray.staff', subject: 'AI-36.pagetray', role: 'staff-engineer', title: 'レビュー AI-36.pagetray: PR #1', address: 'file:9' });
-    w.wire.close('file:2');
+    w.wire.stop('file:2');
     expect(await memberClose(w.lead, 'pagetray')).toEqual(['閉じた: SWE AI-36 pagetray: 課題（居場所はもう無かった）', '閉じた: レビュー AI-36.pagetray: PR #1（居場所はもう無かった）']);
     expect(allRoles(w.tpm).map(r => r.key)).toEqual(['AI-36']);
   });
@@ -275,7 +275,7 @@ describe('roster member close（Tech Lead メンバーが repo のメンバー�
     writeRole(w.tpm, { ...readRole(w.tpm, 'AI-36.pagetray')!, dismissed: 'done' });
     await reportEnd(member, { prs: [], removed: [], left: 'なし' });
     expect(await memberClose(w.lead, 'pagetray')).toEqual(['閉じた: SWE AI-36 pagetray: 課題（file:2）']);
-    expect(w.wire.workspaces().map(s => s.address)).toEqual(['file:1']);
+    expect(w.wire.list().map(s => s.address)).toEqual(['file:1']);
   });
 
   test('断る: 名簿に無いメンバー・別の課題のメンバー・Tech Lead メンバーでない者', async () => {
@@ -338,7 +338,7 @@ describe('repo のメンバーの後始末', () => {
     const other = w.role('gh-12.other', 'file:3');
     await hello(other);
     await reportDone(other, { kind: 'result', summary: '別の課題の成果', remaining: 'なし', decisions: 'なし', points: [] });
-    w.wire.close('file:2');
+    w.wire.stop('file:2');
     await memberClose(w.lead, 'pagetray');
     const whats = collect(w.tpm, 'gh-12').map(e => e.what);
     expect(whats.some(t => t.includes('別の課題の成果'))).toBe(false);

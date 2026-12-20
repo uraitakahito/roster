@@ -28,7 +28,7 @@ import { readReviews } from '../src/reviews.ts';
 import { resolveSettings } from '../src/settings.ts';
 import { startCastlist, type CastlistSeen, type FakeCastlist } from './fake-castlist.ts';
 import { deadUrl } from './next-fake.ts';
-import { BRIEF, staffRoot, world, type World } from './helpers.ts';
+import { BRIEF, staffRoot, withPort, world, type World } from './helpers.ts';
 import { PROCESS_TIMEOUT } from './limits.ts';
 
 // hook の命令として bin/roster を実の process で起こす試験があるので、重い時は CPU の順番待ちで 5 秒を越える。限りは limits.ts（AI-68）。
@@ -348,14 +348,14 @@ describe('castlist が止まっている時', () => {
     await hello(w.tpm);
     await expect(assign(w.tpm, 't-x7k2', SE)).rejects.toThrow(/roster wait pm "castlist を起こす" --hand/);
     await expect(assign(w.tpm, 't-x7k2', SE)).rejects.toThrow(SETUP_LINE);
-    expect(w.wire.workspaces()).toEqual([]);
+    expect(w.wire.list()).toEqual([]);
     expect(readRole(w.tpm, 't-x7k2')).toBeUndefined();
   });
 
   test('roster audit start はメンバーを起こさない', async () => {
     const w = world({ castlist: dead });
     await expect(auditStart(w.tpm, { wait: 0 })).rejects.toThrow(SETUP_LINE);
-    expect(w.wire.workspaces()).toEqual([]);
+    expect(w.wire.list()).toEqual([]);
     expect(readRole(w.tpm, 'audit')).toBeUndefined();
   });
 
@@ -477,7 +477,7 @@ describe('課題のメンバーが roster ask review で起こした Staff Engin
     await askReview(se, { url: 'https://github.com/o/r/pull/7', wait: 0 });
     const first = requireRole(w.tpm, 't-x7k2.staff');
     expect(readReviews(w.tpm).map(r => r.launch)).toEqual([first.launch]);
-    w.wire.close(first.address ?? '');
+    w.wire.stop(first.address ?? '');
     await askReview(se, { url: 'https://github.com/o/r/pull/8', wait: 0 });
     const second = requireRole(w.tpm, 't-x7k2.staff');
     expect(second.launch).not.toBe(first.launch);
@@ -816,13 +816,12 @@ describe('メンバーを起こす環境変数', () => {
 describe('落ちた session の突き合わせ（推しの幕引き）', () => {
   /** cmux の中の周り: 自分の居場所（ref と uuid）と、cmux の居場所の一覧（uuid → ref）。一覧が誤りなら workspaces は throw する。 */
   function inCmux(ctx: Context, me: { ref: string, uuid: string }, workspaces: () => Record<string, string>): Context {
-    const workspacePort = Object.create(ctx.workspaces) as Context['workspaces'];
-    workspacePort.workspacesById = () => new Map(Object.entries(workspaces()).map(([uuid, ref]) => [uuid, { address: ref, title: '' }]));
+    const workspacesById = () => new Map(Object.entries(workspaces()).map(([uuid, ref]) => [uuid, { address: ref, title: '' }]));
     const exec: Context['exec'] = (cmd, args, options) =>
       cmd === 'cmux' && args.join(' ') === '--json identify'
         ? { status: 0, stdout: JSON.stringify({ caller: { workspace_ref: me.ref } }), stderr: '' }
         : ctx.exec(cmd, args, options);
-    return { ...ctx, exec, workspaces: workspacePort, config: { ...ctx.config, transport: 'cmux' }, env: { ...ctx.env, CMUX_WORKSPACE_ID: me.uuid } };
+    return { ...withPort(ctx, { workspacesById }), exec, config: { ...ctx.config, transport: 'cmux' }, env: { ...ctx.env, CMUX_WORKSPACE_ID: me.uuid } };
   }
 
   const tpmAt = { ref: 'workspace:1', uuid: 'U-TPM' };

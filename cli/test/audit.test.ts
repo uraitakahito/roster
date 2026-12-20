@@ -39,7 +39,7 @@ async function withMembers(tpm = true): Promise<World & { root: string, pm: Cont
   // Product Manager の手: メンバーの環境変数（$ROSTER_KEY）を持たない。
   const pm = { ...w.tpm, root };
   await auditStart(pm, { wait: 0 });
-  const address = w.wire.workspaces().find(s => s.title === 'Audit')?.address ?? '';
+  const address = w.wire.list().find(s => s.title === 'Audit')?.address ?? '';
   const base = w.role('audit', address);
   const auditor = { ...base, root, env: { ...base.env, ROSTER_ROLE: 'auditor' } };
   await hello(auditor);
@@ -72,7 +72,7 @@ describe('roster audit start', () => {
       '名乗り（roster hello）は待っていない',
     ]);
     expect(w.wire.command('file:1')).toBe(`${pm.root}/cli/bin/roster run-role audit --project ${w.project} --state ${w.tpm.state.dir}`);
-    expect(w.wire.workspaces()).toEqual([{ address: 'file:1', title: 'Audit' }]);
+    expect(w.wire.list()).toEqual([{ address: 'file:1', title: 'Audit' }]);
     expect(readAudits(w.tpm)).toEqual([{ at: '2026-11-20T12:00:00.000Z', kind: 'start', address: 'file:1' }]);
   });
 
@@ -94,7 +94,7 @@ describe('roster audit start', () => {
   test('Auditor は 1 人。もうあれば断り、居場所が消えていれば起こし直す', async () => {
     const w = await withMembers();
     await expect(auditStart(w.pm, { wait: 0 })).rejects.toThrow(/Audit の居場所はもうあります（file:1）。その居場所で \/clear を打ってから、\/audit を呼んでください/);
-    w.wire.close('file:1');
+    w.wire.stop('file:1');
     expect(await roles(w.tpm)).toContain('- audit  Audit  消えた（居場所が無い。起こし直すのは Product Manager: roster audit start）');
     expect((await auditStart(w.pm, { wait: 0 }))[0]).toBe('起こし直した: Audit（file:2・Fable 5.2 · high）');
   });
@@ -111,7 +111,7 @@ describe('roster audit start', () => {
     await expect(dismiss(w.tpm, 'audit', { handover: false })).rejects.toThrow(/Auditor に【dismiss】は送れません/);
     await expect(dismiss(w.tpm, 'audit', { handover: true })).rejects.toThrow(/Auditor に【dismiss】は送れません/);
     await expect(close(w.tpm, 'audit')).rejects.toThrow(/roster close では閉じられません/);
-    expect(w.wire.workspaces()).toEqual([{ address: 'file:1', title: 'Audit' }]);
+    expect(w.wire.list()).toEqual([{ address: 'file:1', title: 'Audit' }]);
     expect(await notify(w.tpm, 'audit', { text: '受け取った' })).toEqual(['送った: 【notify】→ file:1（相手の手が空いた時に届く。送り直さない）']);
   });
 });
@@ -134,7 +134,7 @@ describe('Auditor の roster hello', () => {
 
   test('Product Manager が手で起こした居場所でも、名乗る時に題と色を付ける', async () => {
     const w = await withMembers();
-    w.auditor.workspaces.setColor('file:1', 'Red');
+    w.wire.present('file:1', { color: 'Red' });
     await hello(w.auditor);
     expect(w.wire.look('file:1')).toEqual({ title: 'Audit', color: 'Olive' });
   });

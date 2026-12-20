@@ -53,7 +53,7 @@ describe('repo のメンバーの roster ask review', () => {
     expect(sent).toMatch(/^【ask-review】\S+\/AI-36\/brief-\d+\.html 頼み: #1 https:\/\/github\.com\/o\/pagetray\/pull\/7 見てほしい所: 境の取り決めどおりか$/);
     expect(readReviews(w.tpm)).toMatchObject([{ n: 1, key: 'AI-36.pagetray', url: PR1, reviewer: 'tech-lead' }]);
     expect(allRoles(w.tpm).map(r => r.key).sort()).toEqual(['AI-36', 'AI-36.castlist', 'AI-36.pagetray']);
-    expect(w.wire.workspaces()).toHaveLength(3);
+    expect(w.wire.list()).toHaveLength(3);
   });
 
   test('判定の後の見直しの頼みには、Tech Lead メンバーへの道でも、CI の見張りを起こさない 1 行を状態の行の前に出す（t-rx6q）', async () => {
@@ -74,7 +74,7 @@ describe('repo のメンバーの roster ask review', () => {
 
   test('Tech Lead メンバーが無ければ、頼まずに止まる（頼みの記録も残さない）', async () => {
     const w = await split();
-    w.wire.close('file:1');
+    w.wire.stop('file:1');
     await expect(askReview(w.pagetray, { url: PR1 })).rejects.toThrow(/^AI-36 の Tech Lead メンバーがありません。レビューは頼んでいません。roster ask tpm で TPM メンバーに知らせてください/);
     expect(readReviews(w.tpm)).toEqual([]);
   });
@@ -129,7 +129,7 @@ describe('Tech Lead メンバーの roster report review', () => {
     // 頼みは、渡したメンバーの起こしの id を持つ（t-9tac）。今の回に渡した頼みは「見ている」。
     expect(readReviews(w.tpm).map(r => r.launch)).toEqual(launched ? ['L1', 'L1'] : [undefined, undefined]);
     expect(reviewList(w.tpm, { key: 'AI-36' })[0]).toContain('まだ（Tech Lead メンバーが見ている）');
-    w.wire.close('file:1');
+    w.wire.stop('file:1');
     await assign(w.tpm, 'AI-36', { role: 'tech-lead', brief: BRIEF, wait: 0 });
     const address = readRole(w.tpm, 'AI-36')?.address ?? '';
     expect(address).not.toBe('file:1');
@@ -182,7 +182,7 @@ describe('Tech Lead メンバーの roster report review', () => {
     writeRole(w.tpm, { ...readRole(w.tpm, 'AI-36.pagetray')!, dismissed: 'done' });
     await reportEnd(w.pagetray, { prs: [], removed: [], left: 'なし' });
     await expect(memberClose(w.lead, 'pagetray')).rejects.toThrow(/^AI-36\.pagetray のメンバーが頼んだレビューが、まだ返っていません（#1）。閉じていません/);
-    w.wire.close('file:2');
+    w.wire.stop('file:2');
     const out = await memberClose(w.lead, 'pagetray');
     expect(out).toContain('返っていなかったレビューの頼みを取り下げた: #1');
     expect(readReviews(w.tpm)[0]).toMatchObject({ verdict: 'not-assessed', summary: '頼んだメンバーを閉じたので、返していない' });

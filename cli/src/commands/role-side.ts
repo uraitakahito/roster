@@ -9,13 +9,13 @@ import { TpmError } from '../skill-sets.ts';
 import { skippedWarnings } from '../config.ts';
 import { docMismatchLines } from '../doc-mismatch.ts';
 import { issueTracker } from './issue.ts';
-import { paint } from './launch.ts';
 import { issueCopyLine, queueDown, isMember, showUnread, showWait } from './messages.ts';
 import { recordingTo, tpmHello } from './tpm-side.ts';
 import { envOf } from '../env.ts';
 import { claimNamed, ownName } from '../mail.ts';
 import { peekInbox } from './mail.ts';
 import { leadReviews } from '../reviews.ts';
+import { presentLines } from '../status.ts';
 
 /**
  * 名乗る。$ROSTER_KEY が無ければ TPM メンバーの名乗り（tpmHello）。
@@ -35,11 +35,11 @@ export async function hello(ctx: Context, options: { model?: string, effort?: st
   // folders に書いたのに設定が無いので読み飛ばした folder も、頭に出す（t-3sew）。
   const greeting = [...await castlistHello(ctx), ...mcpWarning(ctx.config.mcp, await probeAll(given.servers, ctx.env)), ...skippedWarnings(ctx.config)];
   if (tpm === undefined) return [...greeting, ...auditorHello(ctx, record)];
-  record.address = ctx.workspaces.whoami();
+  // 宛先は、起こした時に名簿に書いてある（道具には聞かない）。
+  record.address ??= ctx.ports.launch.runtime.self();
   record.helloAt = ctx.now().toISOString();
   // 起こす時の塗り（launch）が落ちたメンバー・前から居るメンバーも、名乗れば役割の色になる。
-  const painted = paint(ctx, record.address, ROLES[record.role].color);
-  ctx.workspaces.setStatus('model', modelStatus(record.model, record.effort));
+  const painted = presentLines(ctx, record.address, { color: ROLES[record.role].color, model: modelStatus(record.model, record.effort) });
   // 状態の移りの記録（waits.jsonl）にも残す（roster time が、名乗りから数え始められるように）。
   showWait(ctx, WAIT.work('依頼書を読む'));
   writeRole(ctx, record);

@@ -20,7 +20,8 @@ import { RoutedTracker } from './tracker/routed.ts';
 import type { Tracker } from './tracker/types.ts';
 import { CmuxTransport } from './transport/cmux.ts';
 import { FileTransport } from './transport/file.ts';
-import type { WorkspacePort } from './transport/types.ts';
+import { both, portsOf } from './transport/ports.ts';
+import type { Ports } from './transport/types.ts';
 import { assertNoLegacyWorkspace, envOf } from './env.ts';
 
 /** 生成した client を作る関数（server ごと。試験は偽の HTTP の handler を持つ client を作る物に替える）。 */
@@ -42,8 +43,8 @@ export interface Context {
   /** project の folder とその直下の folder の設定を合わせた物。 */
   config: RolesConfig
   state: State
-  /** 居場所の口（居場所を作る・題と状態・閉じる）。 */
-  workspaces: WorkspacePort
+  /** 居場所の口の表（宛先の頭で口を選ぶ。起こす・生き死に・閉じる・見せる）。 */
+  ports: Ports
   tracker: Tracker
   env: NodeJS.ProcessEnv
   exec: Exec
@@ -106,7 +107,11 @@ export function createContext(env: NodeJS.ProcessEnv = process.env, cwd: string 
   migrateLegacyJson(state.dir);
   // folders に書いた folder の控え: 前に読めた設定が消えたら止め、初めての読み飛ばしを guard.jsonl に残す（t-3sew）。
   settleConfigFolders(config, state, env);
-  const transport = config.transport === 'file' ? new FileTransport(state, envOf(env, 'ADDRESS') || 'file:tpm') : new CmuxTransport(exec);
+  // 居場所の口の表（宛先の頭 → 口）。試験の口（file）は、設定で選んだ時だけ持つ。新しい居場所は、設定の transport の口で起こす。
+  const ports = portsOf({
+    workspace: both(new CmuxTransport(exec)),
+    ...(config.transport === 'file' ? { file: both(new FileTransport(state, envOf(env, 'ADDRESS') || 'file:tpm')) } : {}),
+  }, config.transport === 'file' ? 'file' : 'workspace');
   // 課題管理への書き込みは tracker.jsonl に残す。
   const tracker = new RecordedTracker(new RoutedTracker(config.trackers, exec), state, actor(env));
   let room: Promise<Mailroom> | undefined;
@@ -114,7 +119,7 @@ export function createContext(env: NodeJS.ProcessEnv = process.env, cwd: string 
     project,
     config,
     state,
-    workspaces: transport,
+    ports,
     tracker,
     env,
     exec,

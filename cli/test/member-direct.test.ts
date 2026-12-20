@@ -71,7 +71,7 @@ describe('repo のメンバーから上へ（Tech Lead メンバーへ届く物�
 
   test('Tech Lead メンバーが無ければ、送らず・記録も書かずに止まる（TPM メンバーへの相談を案内する）', async () => {
     const w = await split();
-    w.wire.close('file:1');
+    w.wire.stop('file:1');
     await expect(reportDone(w.member, DONE)).rejects.toThrow(/^AI-36 の Tech Lead メンバーがありません。送っていません・記録も書いていません。roster ask tpm で TPM メンバーに知らせてください/);
     await expect(askLead(w.member, { text: 'x', waitingFor: 'y' })).rejects.toThrow(/Tech Lead メンバーがありません/);
     expect((await askTpm(w.member, { text: 'Tech Lead メンバーが無い', waitingFor: '答え' }))[0]).toMatch(/^送った: 【ask-tpm】→ file:tpm/);
@@ -134,7 +134,7 @@ describe('Tech Lead メンバーから下へ（roster member brief・notify・di
 
   test('居場所の無いメンバーには送らず、Tech Lead メンバーの打てる手（起こし直す・閉じる）を案内する', async () => {
     const w = await split();
-    w.wire.close('file:2');
+    w.wire.stop('file:2');
     for (const send of [() => memberBrief(w.lead, 'pagetray', { brief: BRIEF2 }), () => memberNotify(w.lead, 'pagetray', { text: 'x' }), () => memberDismiss(w.lead, 'pagetray', {})]) {
       await expect(send()).rejects.toThrow(/^AI-36\.pagetray のメンバーの居場所がありません（落ちた・名乗らなかった）。送っていません。起こし直すなら roster member add pagetray --brief <URL>、要らなければ roster member close pagetray で名簿から消す/);
     }
