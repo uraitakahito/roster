@@ -47,11 +47,25 @@ export const permitRow = (p: Permit): string => `- ${p.from} 〜 ${p.until} | ${
 /** 秒までの UTC の時刻（`2026-12-23T13:41:00Z`。手で書いていた行と同じ形）。 */
 const stamp = (date: Date): string => `${date.toISOString().slice(0, 19)}Z`;
 
+/** 記録と引数で受ける時刻の形: UTC を明示した ISO 8601（`2026-12-23T13:41:00Z`。秒の小数は在ってよい）。 */
+const UTC_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/;
+
+/**
+ * UTC を明示した、実在する時刻の字を ms にする。違えば undefined。
+ * `Z` の無い字は受けない: Date がその環境の時刻帯で読み、JST では 9 時間早い時刻になって、効いている許しを過ぎたと読み違える。
+ * 実在しない日時（2 月 30 日など）も受けない（Date は次の月へ繰り上げて読む）。
+ */
+export function utcTime(text: string): number | undefined {
+  if (!UTC_TIME.test(text)) return undefined;
+  const ms = Date.parse(text);
+  return Number.isNaN(ms) || new Date(ms).toISOString().slice(0, 19) !== text.slice(0, 19) ? undefined : ms;
+}
+
 /** 許しがまだ効いているか（いつまでが過ぎていない）。 */
 export const permitOpen = (p: Permit, now: Date): boolean => Date.parse(p.until) > now.getTime();
 
 /**
- * 記録を読む。permits は読めた行、bad は `- ` で始まるのに形の違う行（時刻が読めない行も）。file が無ければどちらも空。
+ * 記録を読む。permits は読めた行、bad は `- ` で始まるのに形の違う行（時刻が UTC の形でない・実在しない・いつまでが許した時刻より後でない行も）。file が無ければどちらも空。
  * `- ` で始まらない行（頭の 1 行・空の行）は読み飛ばす。
  */
 export function readPermits(dir: string): { permits: Permit[], bad: string[] } {
@@ -68,7 +82,8 @@ export function readPermits(dir: string): { permits: Permit[], bad: string[] } {
   for (const line of text.split('\n').map(l => l.trimEnd())) {
     if (!line.startsWith('- ')) continue;
     const [, from, until, project, key, what] = ROW.exec(line) ?? [];
-    if (from === undefined || until === undefined || project === undefined || key === undefined || what === undefined || Number.isNaN(Date.parse(from)) || Number.isNaN(Date.parse(until))) bad.push(line);
+    const [start, end] = [utcTime(from ?? ''), utcTime(until ?? '')];
+    if (from === undefined || until === undefined || project === undefined || key === undefined || what === undefined || start === undefined || end === undefined || end <= start) bad.push(line);
     else permits.push({ from, until, project: project.trim(), key: key.trim(), what: what.trim() });
   }
   return { permits, bad };
@@ -84,24 +99,24 @@ function writePermits(dir: string, permits: Permit[]): void {
 
 /**
  * 記録の鍵を取って run を動かし、手放す。持ち主の process がもう居ない鍵は取り直す。
- * 居る間は少し待って取り直し、waitMs の内に取れなければ、run を動かさずに止まる。
+ * 居る間は少し待って取り直す。取り直すたびに、その前に上限を見る: 初めの 1 回で取れず、waitMs を過ぎたら、
+ * 鍵が空いていても run を動かさずに止まる（待つ間に空いた鍵・持ち主の居ない鍵を片付けた後も同じ）。
  */
 export function withPermitsLock<T>(dir: string, run: () => T, waitMs = LOCK_WAIT_MS): T {
   mkdirSync(dir, { recursive: true });
   const lock = join(dir, PERMITS_LOCK);
   const owner = newLockOwner();
   const deadline = Date.now() + waitMs;
-  while (!tryTakeLock(lock, owner, String(process.pid))) {
+  for (let tries = 0; ; tries++) {
+    if (tries > 0 && Date.now() >= deadline) throw new TpmError(`許しの記録の鍵（${lock}）を、${waitMs} ms の内に取れませんでした（ほかの命令が持っていた）。何も書いていません。少し待って、同じ命令を打ち直してください`);
+    if (tryTakeLock(lock, owner, String(process.pid))) break;
     const held = lockHolder(lock);
     // 今消えた・空（持ち主が手放す途中）なら、すぐ取り直す。
     if (held === undefined) continue;
     const pid = Number(held.text);
-    if (!Number.isInteger(pid) || !alive(pid)) {
-      dropLock(lock, held.owner);
-      continue;
-    }
-    if (Date.now() >= deadline) throw new TpmError(`許しの記録の鍵（${lock}）を、ほかの命令（pid ${pid}）が持ったままです。何も書いていません。少し待って、同じ命令を打ち直してください`);
-    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, LOCK_STEP_MS);
+    // 持ち主の process がもう居ない鍵は、見た印だけを消して取り直す。
+    if (!Number.isInteger(pid) || !alive(pid)) dropLock(lock, held.owner);
+    else Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Math.max(0, Math.min(LOCK_STEP_MS, deadline - Date.now())));
   }
   try {
     return run();
@@ -138,20 +153,21 @@ export function givePermit(dir: string, ask: { project: string, key: string, wha
 }
 
 /**
- * 鍵の中で、Key と許した時刻の両方が合う行を消す（過ぎた行も消す）。消した行のうち、まだ効いていた物を返す。
+ * 鍵の中で、Key と許した時刻の両方が合う行を消す。消した行のうち、まだ効いていた物を返す。
+ * 合う行が無ければ、記録を書き替えない（過ぎた行は、次の permit が消す）。
  * Key だけでは消さない: 遅れて届いた「止めた」の知らせで、同じ Key の後の許し（同じメンバーの次の枠・別の project の同じ Key）を消すと、
  * その後の頼みが通って重い試しが重なる。いつまででも名指さない: 早く消した後に許し直した枠は、前の枠と同じいつまでになりうる。
  * 許した時刻は枠ごとに違うので、これが枠を名指す。
  */
-export function endPermit(dir: string, slot: { key: string, from: Date }, now: () => Date, waitMs = LOCK_WAIT_MS): Permit[] {
+export function endPermit(dir: string, slot: { key: string, from: number }, now: () => Date, waitMs = LOCK_WAIT_MS): Permit[] {
   return withPermitsLock(dir, () => {
     const { permits, bad } = readPermits(dir);
     requireReadable(dir, bad);
     const at = now();
     const live = permits.filter(p => permitOpen(p, at));
-    const hit = (p: Permit): boolean => p.key === slot.key && Date.parse(p.from) === slot.from.getTime();
+    const hit = (p: Permit): boolean => p.key === slot.key && utcTime(p.from) === slot.from;
     const ended = live.filter(hit);
-    if (ended.length > 0 || live.length < permits.length) writePermits(dir, live.filter(p => !hit(p)));
+    if (ended.length > 0) writePermits(dir, live.filter(p => !hit(p)));
     return ended;
   }, waitMs);
 }

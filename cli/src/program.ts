@@ -310,7 +310,7 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
     });
   heavy.command('list').description('過ぎていない許しと、今の 1 分の load を出す（読むだけ）').action(() => print(heavyList(createContext())));
   heavy.command('end <key>').description('DevOps Engineer メンバーが、メンバーの許しの行を消す（流すメンバーが早く止めた時。Key と許した時刻の両方が合う行だけ）')
-    .requiredOption('--from <許した時刻>', '消す許しの許した時刻（roster heavy list の行の、〜 の前の時刻）')
+    .requiredOption('--from <許した時刻>', '止めた許しの許した時刻（UTC。許した時に命令が出し、答えと「止めた」の知らせに添えられた時刻）')
     .action((key: string, options: { from: string }) => print(heavyEnd(createContext(), key, options)));
   const infra = program.command('infra').description('インフラの環境の宣言と承認');
   infra.command('list').description('環境・手続き・承認を出す').action(() => print(infraList(createContext())));
