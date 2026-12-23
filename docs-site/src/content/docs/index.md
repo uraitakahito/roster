@@ -19,7 +19,7 @@ Product Manager が TPM（Technical Program Manager）を起こします。TPM �
 
 <figure data-archify="places"></figure>
 
-図: 手元の環境では、メンバー（Claude Code）が `roster` の命令を打ち（hook も同じ命令を呼ぶ）、命令が台帳と記録を state の folder に書く。命令は、container の NATS にメッセージを送り、castlist にセッションを登録し、artifact-shelf にページを置き、pagetray に送った記録を写す。届いたメッセージは、hook が NATS から取ってメンバーに渡す。画面の callboard も container で動き、castlist・artifact-shelf・pagetray を読む。GitHub の PR と CI は、命令が見張る。
+図: 手元の環境では、メンバー（Claude Code）が `roster` の命令を打ち（hook も同じ命令を呼ぶ）、命令が台帳と記録を state の folder に書く。命令は、container の NATS にメッセージを送り、castlist にセッションを登録し、artifact-shelf にページを置き、pagetray に送った記録を写す。届いたメッセージは、hook が NATS から取ってメンバーに渡す。画面の callboard も container で動き、castlist・artifact-shelf・pagetray を読む。GitHub の PR の CI が終わるのを `roster watch` が待ち、結果をメンバーに知らせる。
 
 ## 読む順
 
