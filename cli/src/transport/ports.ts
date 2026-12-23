@@ -1,4 +1,4 @@
-// 口の表を作る。宛先の頭（herdr:ai-95 の herdr）で、頼む口を選ぶ。
+// 口の表を作る。宛先の頭（herdr:ai_ai-95 の herdr）で、頼む口を選ぶ。
 import { TpmError } from '../skill-sets.ts';
 import type { Port, Ports } from './types.ts';
 

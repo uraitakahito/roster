@@ -48,6 +48,7 @@ roster infra list
 
 重い試しが問題になるかを判じるのは、このメンバー（protocol.md の「roster を動かす環境の負荷」。Product Manager の決め）。線の値（50・80 と、短い物の線の 60 秒・30 分に 3 回・20）と重い物の一覧の持ち主もこのメンバーで、変える時は protocol.md のその節を直す PR を出す。
 
+- **判じるのは、当面、判じる project（protocol.md のその節の「判じるのは 1 人」。今は web-capture）の DevOps Engineer メンバーだけ。**ほかの project で起きたあなたは、許しを判じず、file にも書かない: 許しの頼みには、`roster report done` の `--summary` に「判じない: 判じる project の DevOps Engineer メンバーへ、Product Manager の中継で回す」と書いて返す。自分の重い build は、流す前に `roster ask tpm` で、同じ中継で許しを取るよう頼む。下の項目は、判じる project のあなたがする事（ほかの project から中継で届いた頼みも、同じ判じ方をし、行の `<project>` に頼んだ側の project を書く）。
 - 依頼書が重い試しの許しの頼み（メンバーの【ask-devops】を TPM メンバーが回した物）なら、`~/.local/state/roster/load-permits.md` と、1 分の load（`sysctl -n vm.loadavg` の初めの数）を読んで判じる:
   - いつまでが過ぎていない行が無く、load が 50 未満なら、許す。長さ（頼まれた長さ。長くても 60 分）を決め、file に 1 行書いてから答える。
   - でなければ、待たせる。今の行のいつまでか、load が下がりそうな時刻を答える（頼み直す時刻）。待たせた頼みは覚えておかない（メンバーが頼み直す）。
