@@ -70,6 +70,7 @@ const schemas_0_1 = require("../schemas/schemas_0");
  * //       clockSkew: true || false, // required
  * //       totalInputTokens: Number("long"),
  * //       sessionId: "STRING_VALUE", // required
+ * //       effort: "STRING_VALUE",
  * //     },
  * //   ],
  * //   nextToken: "STRING_VALUE",
@@ -80,6 +81,7 @@ const schemas_0_1 = require("../schemas/schemas_0");
  * //       labels: { // Labels // required
  * //         "<keys>": "STRING_VALUE",
  * //       },
+ * //       cli: "STRING_VALUE",
  * //     },
  * //   ],
  * // };

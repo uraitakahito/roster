@@ -113,6 +113,7 @@ const schemas_0_1 = require("../schemas/schemas_0");
  * //     exitedAt: new Date("TIMESTAMP"),
  * //   },
  * //   asOf: new Date("TIMESTAMP"), // required
+ * //   cli: "STRING_VALUE",
  * // };
  *
  * ```

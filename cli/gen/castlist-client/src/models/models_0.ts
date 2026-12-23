@@ -826,6 +826,12 @@ export interface GetSessionOutput {
    * @public
    */
   asOf: Date | undefined;
+
+  /**
+   * セッションを動かす CLI の名（6.1.0 から。例 `claude`・`codex`）。登録で送られなかった行は、鍵の付随する id の種類（`claude.session`・`codex.session`）から引く。どちらでも分からなければ無い。
+   * @public
+   */
+  cli?: string | undefined;
 }
 
 /**
@@ -964,6 +970,12 @@ export interface SessionRow {
    * @public
    */
   url: string | undefined;
+
+  /**
+   * セッションを動かす CLI の名（6.1.0 から。例 `claude`・`codex`）。登録で送られなかった行は、鍵の付随する id の種類（`claude.session`・`codex.session`）から引く。どちらでも分からなければ無い。
+   * @public
+   */
+  cli?: string | undefined;
 }
 
 /**
@@ -1797,7 +1809,7 @@ export interface ListUsageInput {
 }
 
 /**
- * トークンの使用量の行に出てきたセッション（id・名・ラベル）。
+ * トークンの使用量の行に出てきたセッション（id・名・ラベル・CLI）。
  * @public
  */
 export interface UsageSession {
@@ -1818,6 +1830,12 @@ export interface UsageSession {
    * @public
    */
   labels: Record<string, string> | undefined;
+
+  /**
+   * セッションを動かす CLI の名（6.1.0 から。例 `claude`・`codex`）。登録で送られなかった行は、鍵の付随する id の種類（`claude.session`・`codex.session`）から引く。どちらでも分からなければ無い。
+   * @public
+   */
+  cli?: string | undefined;
 }
 
 /**
@@ -2015,6 +2033,13 @@ export interface Usage {
    * @public
    */
   sessionId: string | undefined;
+
+  /**
+   * その区間の effort（6.1.0 から）。送り手が送らなかった行（6.1.0 より前に受けた行も）には無い。
+   * 欄の並びを替えないよう、totalInputTokens と同じく、Usage と PutUsage の答えの終わりに置く（2 つで同じ記述）。
+   * @public
+   */
+  effort?: string | undefined;
 }
 
 /**
@@ -2890,6 +2915,14 @@ export interface PutUsageInput {
    * @public
    */
   sentAt: Date | undefined;
+
+  /**
+   * その区間の API リクエストの effort（6.1.0 から。例 `high`）。分からなければ付けない。
+   * 付けた時だけ、同じ id の本文の比べに入る（付けない送り直しは、前の版で受けた行と同じ本文になる）。
+   * 欄の並びを替えないよう、終わりに置く。
+   * @public
+   */
+  effort?: string | undefined;
 }
 
 /**
@@ -3069,6 +3102,13 @@ export interface PutUsageOutput {
    * @public
    */
   sessionId: string | undefined;
+
+  /**
+   * その区間の effort（6.1.0 から）。送り手が送らなかった行（6.1.0 より前に受けた行も）には無い。
+   * 欄の並びを替えないよう、totalInputTokens と同じく、Usage と PutUsage の答えの終わりに置く（2 つで同じ記述）。
+   * @public
+   */
+  effort?: string | undefined;
 }
 
 /**
@@ -3329,6 +3369,12 @@ export interface RegisterSessionInput {
    * @public
    */
   settings?: RequestedSettings | undefined;
+
+  /**
+   * セッションを動かす CLI の名（6.1.0 から。例 `claude`・`codex`）。新しく作った時だけ書く（鍵が既にあれば読まない）。
+   * @public
+   */
+  cli?: string | undefined;
 }
 
 /**

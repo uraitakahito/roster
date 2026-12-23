@@ -67,6 +67,7 @@ export interface GetSessionLineageCommandOutput extends GetSessionLineageOutput,
  * //       model: "STRING_VALUE",
  * //       effort: "STRING_VALUE",
  * //       url: "STRING_VALUE", // required
+ * //       cli: "STRING_VALUE",
  * //     },
  * //   ],
  * //   edges: [ // Links // required

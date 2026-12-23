@@ -71,6 +71,7 @@ const schemas_0_1 = require("../schemas/schemas_0");
  * //       model: "STRING_VALUE",
  * //       effort: "STRING_VALUE",
  * //       url: "STRING_VALUE", // required
+ * //       cli: "STRING_VALUE",
  * //     },
  * //   ],
  * //   nextToken: "STRING_VALUE",

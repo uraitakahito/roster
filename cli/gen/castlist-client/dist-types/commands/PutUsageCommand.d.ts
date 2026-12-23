@@ -83,6 +83,7 @@ declare const PutUsageCommand_base: {
  *     },
  *   ],
  *   sentAt: new Date("TIMESTAMP"), // required
+ *   effort: "STRING_VALUE",
  * };
  * const command = new PutUsageCommand(input);
  * const response = await client.send(command);
@@ -122,6 +123,7 @@ declare const PutUsageCommand_base: {
  * //   status: Number("int"), // required
  * //   totalInputTokens: Number("long"),
  * //   sessionId: "STRING_VALUE", // required
+ * //   effort: "STRING_VALUE",
  * // };
  *
  * ```

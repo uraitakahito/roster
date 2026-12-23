@@ -53,6 +53,7 @@ declare const RegisterSessionCommand_base: {
  *     model: "STRING_VALUE", // required
  *     effort: "STRING_VALUE", // required
  *   },
+ *   cli: "STRING_VALUE",
  * };
  * const command = new RegisterSessionCommand(input);
  * const response = await client.send(command);

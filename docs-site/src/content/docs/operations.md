@@ -24,7 +24,7 @@ roster time AI-36 --gap 30   # 長い空きとみなす長さ（分。既定は 
 公開の image の digest・tag の在る無し・大きさを、registry（ghcr.io・ECR Public・Docker Hub）から読む。版上げの PR とそのレビューで、release の本文の digest が registry の今の値と同じかを照らす時に使う。読むだけの命令で、どのメンバーも打てる（監査 4 の R27 (b)）。
 
 ```sh
-roster image digest ghcr.io/uraitakahito/castlist:v6.0.0                # digest・platform・大きさ（index なら platform ごとの digest）
+roster image digest ghcr.io/uraitakahito/castlist:v6.1.0                # digest・platform・大きさ（index なら platform ごとの digest）
 roster image digest nats:2.15.3@sha256:<digest>                          # tag が今その digest を指しているか
 ```
 

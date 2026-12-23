@@ -90,6 +90,7 @@ declare const ListUsageCommand_base: {
  * //       clockSkew: true || false, // required
  * //       totalInputTokens: Number("long"),
  * //       sessionId: "STRING_VALUE", // required
+ * //       effort: "STRING_VALUE",
  * //     },
  * //   ],
  * //   nextToken: "STRING_VALUE",
@@ -100,6 +101,7 @@ declare const ListUsageCommand_base: {
  * //       labels: { // Labels // required
  * //         "<keys>": "STRING_VALUE",
  * //       },
+ * //       cli: "STRING_VALUE",
  * //     },
  * //   ],
  * // };

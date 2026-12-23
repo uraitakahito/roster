@@ -151,6 +151,7 @@ const _cWCMU = "cacheWrite5mCostMicroUsd";
 const _cWCMUa = "cacheWrite1hCostMicroUsd";
 const _cWT = "cacheWrite5mTokens";
 const _cWTa = "cacheWrite1hTokens";
+const _cl = "cli";
 const _cr = "created";
 const _cu = "currency";
 const _d = "detail";
@@ -464,8 +465,8 @@ export var GetSessionLineageOutput$: StaticStructureSchema = [3, n2, _GSLO,
 ];
 export var GetSessionOutput$: StaticStructureSchema = [3, n2, _GSO,
   0,
-  [_i, _n, _ki, _is, _sA, _rA, _cS, _la, _bi, _cB, _ev, _set, _lI, _lO, _sta, _aO, _cSu],
-  [0, 0, 0, 0, 5, 5, 2, 128 | 0, () => SessionBindings, () => SessionBindings, () => Events, () => Settings, () => Links, () => Links, () => SessionState$, 5, () => Setting$], 16
+  [_i, _n, _ki, _is, _sA, _rA, _cS, _la, _bi, _cB, _ev, _set, _lI, _lO, _sta, _aO, _cSu, _cl],
+  [0, 0, 0, 0, 5, 5, 2, 128 | 0, () => SessionBindings, () => SessionBindings, () => Events, () => Settings, () => Links, () => Links, () => SessionState$, 5, () => Setting$, 0], 16
 ];
 export var GetSessionSettingAtInput$: StaticStructureSchema = [3, n2, _GSSAI,
   0,
@@ -619,13 +620,13 @@ export var PutSettingOutput$: StaticStructureSchema = [3, n2, _PSO,
 ];
 export var PutUsageInput$: StaticStructureSchema = [3, n2, _PUI,
   0,
-  [_uI, _is, _by, _mo, _sp, _sT, _fA, _tA, _aRC, _iT, _oT, _cRT, _cWT, _cWTa, _wSR, _wFR, _cMU, _pTIT, _bu, _sA, _ag, _iCMU, _oCMU, _cRCMU, _cWCMU, _cWCMUa],
-  [[0, 1], 0, 0, 0, 0, 0, 5, 5, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, () => UsageBuckets, 5, 0, 1, 1, 1, 1, 1], 20
+  [_uI, _is, _by, _mo, _sp, _sT, _fA, _tA, _aRC, _iT, _oT, _cRT, _cWT, _cWTa, _wSR, _wFR, _cMU, _pTIT, _bu, _sA, _ag, _iCMU, _oCMU, _cRCMU, _cWCMU, _cWCMUa, _ef],
+  [[0, 1], 0, 0, 0, 0, 0, 5, 5, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, () => UsageBuckets, 5, 0, 1, 1, 1, 1, 1, 0], 20
 ];
 export var PutUsageOutput$: StaticStructureSchema = [3, n2, _PUO,
   0,
-  [_i, _mo, _sp, _sT, _fA, _tA, _aRC, _iT, _oT, _cRT, _cWT, _cWTa, _wSR, _wFR, _cMU, _pTIT, _bu, _sA, _rA, _cS, _st, _sI, _ag, _iCMU, _oCMU, _cRCMU, _cWCMU, _cWCMUa, _tIT],
-  [0, 0, 0, 0, 5, 5, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, () => UsageBuckets, 5, 5, 2, [1, 32], 0, 0, 1, 1, 1, 1, 1, 1], 22
+  [_i, _mo, _sp, _sT, _fA, _tA, _aRC, _iT, _oT, _cRT, _cWT, _cWTa, _wSR, _wFR, _cMU, _pTIT, _bu, _sA, _rA, _cS, _st, _sI, _ag, _iCMU, _oCMU, _cRCMU, _cWCMU, _cWCMUa, _tIT, _ef],
+  [0, 0, 0, 0, 5, 5, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, () => UsageBuckets, 5, 5, 2, [1, 32], 0, 0, 1, 1, 1, 1, 1, 1, 0], 22
 ];
 export var PutWorkInput$: StaticStructureSchema = [3, n2, _PWI,
   0,
@@ -639,8 +640,8 @@ export var PutWorkOutput$: StaticStructureSchema = [3, n2, _PWO,
 ];
 export var RegisterSessionInput$: StaticStructureSchema = [3, n2, _RSI,
   0,
-  [_is, _ki, _nP, _bi, _sA, _la, _set],
-  [0, 0, 0, () => Bindings, 5, 128 | 0, () => RequestedSettings$], 5
+  [_is, _ki, _nP, _bi, _sA, _la, _set, _cl],
+  [0, 0, 0, () => Bindings, 5, 128 | 0, () => RequestedSettings$, 0], 5
 ];
 export var RegisterSessionOutput$: StaticStructureSchema = [3, n2, _RSO,
   0,
@@ -674,8 +675,8 @@ export var SessionResolution$: StaticStructureSchema = [3, n2, _SR,
 ];
 export var SessionRow$: StaticStructureSchema = [3, n2, _SRe,
   0,
-  [_i, _n, _ki, _is, _sA, _rA, _cS, _la, _pre, _in, _ur, _fEA, _lEA, _lET, _pres, _sk, _mo, _ef],
-  [0, 0, 0, 0, 5, 5, 2, 128 | 0, 2, 2, 0, 5, 5, 0, 0, 2, 0, 0], 11
+  [_i, _n, _ki, _is, _sA, _rA, _cS, _la, _pre, _in, _ur, _fEA, _lEA, _lET, _pres, _sk, _mo, _ef, _cl],
+  [0, 0, 0, 0, 5, 5, 2, 128 | 0, 2, 2, 0, 5, 5, 0, 0, 2, 0, 0, 0], 11
 ];
 export var SessionState$: StaticStructureSchema = [3, n2, _SS,
   0,
@@ -704,8 +705,8 @@ export var ToolUseNotes$: StaticStructureSchema = [3, n2, _TUN,
 ];
 export var Usage$: StaticStructureSchema = [3, n2, _Us,
   0,
-  [_i, _mo, _sp, _sT, _fA, _tA, _aRC, _iT, _oT, _cRT, _cWT, _cWTa, _wSR, _wFR, _cMU, _pTIT, _bu, _sA, _rA, _cS, _sI, _ag, _iCMU, _oCMU, _cRCMU, _cWCMU, _cWCMUa, _tIT],
-  [0, 0, 0, 0, 5, 5, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, () => UsageBuckets, 5, 5, 2, 0, 0, 1, 1, 1, 1, 1, 1], 21
+  [_i, _mo, _sp, _sT, _fA, _tA, _aRC, _iT, _oT, _cRT, _cWT, _cWTa, _wSR, _wFR, _cMU, _pTIT, _bu, _sA, _rA, _cS, _sI, _ag, _iCMU, _oCMU, _cRCMU, _cWCMU, _cWCMUa, _tIT, _ef],
+  [0, 0, 0, 0, 5, 5, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, () => UsageBuckets, 5, 5, 2, 0, 0, 1, 1, 1, 1, 1, 1, 0], 21
 ];
 export var UsageBucket$: StaticStructureSchema = [3, n2, _UB,
   0,
@@ -714,8 +715,8 @@ export var UsageBucket$: StaticStructureSchema = [3, n2, _UB,
 ];
 export var UsageSession$: StaticStructureSchema = [3, n2, _US,
   0,
-  [_i, _n, _la],
-  [0, 0, 128 | 0], 3
+  [_i, _n, _la, _cl],
+  [0, 0, 128 | 0, 0], 3
 ];
 export var Work$: StaticStructureSchema = [3, n2, _W,
   0,
