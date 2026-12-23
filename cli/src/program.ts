@@ -9,6 +9,7 @@ import { afterCompact } from './commands/after-compact.ts';
 import { registerAudit } from './commands/audit.ts';
 import { sessionEnd, sessionStart } from './commands/castlist.ts';
 import { castlistUpgrade, castlistUpgradeClear } from './commands/castlist-upgrade.ts';
+import { codexLimit } from './commands/codex-limit.ts';
 import { sweepUsage, usageCheck } from './commands/usage.ts';
 import { flushWork } from './commands/work.ts';
 import { workBackfill } from './commands/work-backfill.ts';
@@ -614,6 +615,16 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
       }
       catch (e) {
         process.stderr.write(`roster castlist session-end: ${(e as Error).message}\n`);
+      }
+    });
+  castlist.command('codex-limit').description('（Codex CLI の Stop の hook が呼ぶ）会話の記録の 5 時間の枠が尽きていたら、台帳に書いて TPM メンバーに知らせる（同じ枠では 1 度だけ。何も出さない）')
+    .action(async () => {
+      // hook なので、どんな誤りでも何も出さずに 0 で終わる（Stop の hook の標準出力は、Codex CLI が読みうる）。
+      try {
+        await codexLimit(createContext(), readStdin());
+      }
+      catch {
+        // 何も出さない。
       }
     });
   castlist.command('usage').description('まだ送っていないセッションのトークンの使用量を、session の記録から数えて castlist へ送り、送れずに控えた仕事の出来事を送り直す（ふだんは、メンバーが閉じる時と、TPM メンバーの 1 時間に 1 度の片付けが送る。手で流す時に使う）')

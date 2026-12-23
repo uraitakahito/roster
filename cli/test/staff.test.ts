@@ -1,5 +1,5 @@
 // Staff Engineer メンバー（課題ごとの、読むだけのメンバー）: 名簿の Key・起こし方・閉じ方・打てない命令・ページの置き先・castlist の名。
-import { existsSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { placeDir } from '../src/review-place.ts';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
@@ -145,6 +145,49 @@ describe('roster assign --role staff-engineer', () => {
     const record = requireRole(tpm, 'AI-8.staff');
     expect(record).toMatchObject({ role: 'staff-engineer', address: 'file:2', cli: 'codex', codexModel: 'gpt-x' });
     expect(record.codexEffort).toBeUndefined();
+  });
+
+  test('Codex の 5 時間の枠が 80% 以上で、戻る時刻が先なら、Claude Code で起こして 1 行で知らせる。枠を読めない時は、Codex のまま起こして 1 行で知らせる（AI-82）', async () => {
+    const now = new Date(2026, 10, 20, 12, 0, 0);
+    const reset = new Date(2026, 10, 20, 14, 20, 0).getTime() / 1000;
+    /** 枠の行 1 つの rollout を置いた Codex の置き場で、AI-8 の Staff Engineer メンバーを起こす。 */
+    const launchWith = async (usedPercent: number | undefined, resetsAt: number): Promise<{ lines: string[], record: ReturnType<typeof requireRole> }> => {
+      const w = await started({ 'staff-engineer': { cli: 'codex' } });
+      const home = mkdtempSync(join(tmpdir(), 'roster-codex-'));
+      writeFileSync(join(home, 'auth.json'), '{}');
+      if (usedPercent !== undefined) {
+        const folder = join(home, 'sessions', '2026', '11', '20');
+        mkdirSync(folder, { recursive: true });
+        writeFileSync(join(folder, 'rollout-2026-11-20T10-00-00-0199aaaa-0000-7000-8000-000000000001.jsonl'), `${JSON.stringify({
+          type: 'event_msg',
+          payload: { type: 'token_count', rate_limits: { primary: { used_percent: usedPercent, window_minutes: 300, resets_at: resetsAt }, secondary: { used_percent: 99, window_minutes: 10080, resets_at: resetsAt } } },
+        })}\n`);
+      }
+      const tpm = { ...w.tpm, now: () => now, env: { ...w.tpm.env, CODEX_HOME: home } };
+      const lines = await assign(tpm, 'AI-8', STAFF);
+      return { lines, record: requireRole(tpm, 'AI-8.staff') };
+    };
+    const switched = await launchWith(83.4, reset);
+    expect(switched.lines).toContain('Codex の 5 時間の枠 83%（14:20 に戻る）のため Claude Code で起こした');
+    // Claude Code で起こした行には、Codex の欄を書かない。
+    expect(Object.keys(switched.record).filter(k => k === 'cli' || k.startsWith('codex'))).toEqual([]);
+    // 79% まで・戻る時刻を過ぎた枠は、Codex のまま。何も足さない（1 週の枠は見ない）。
+    for (const [percent, at] of [[79.9, reset], [95, now.getTime() / 1000 - 1]] as const) {
+      const kept = await launchWith(percent, at);
+      expect(kept.record).toMatchObject({ cli: 'codex' });
+      expect(kept.lines.filter(l => l.includes('5 時間の枠'))).toEqual([]);
+    }
+    // 記録が無い: Codex のまま起こし、読めなかった事を足す。
+    const unread = await launchWith(undefined, reset);
+    expect(unread.record).toMatchObject({ cli: 'codex' });
+    expect(unread.lines).toContain('Codex の 5 時間の枠を読めなかった（会話の記録が無い）ので、Codex のまま起こした');
+  });
+
+  test('Claude Code で起こす課題は、Codex の置き場を読まず、枠の行を足さない（AI-82）', async () => {
+    const w = await started();
+    // 置き場が読めない path でも、誤りにならない（読まない）。
+    const tpm = { ...w.tpm, env: { ...w.tpm.env, CODEX_HOME: '/nonexistent/codex' } };
+    expect((await assign(tpm, 'AI-8', STAFF)).filter(l => l.includes('5 時間の枠'))).toEqual([]);
   });
 
   test('設定が claude でも、codex と名指した課題は Codex で起きる（AI-82）', async () => {

@@ -56,9 +56,11 @@ describe('Codex CLI の手順書（Claude Code の手順書からの読み替え
   test('本物の Staff Engineer の手順書を読み替えると、Claude Code だけの言葉が残らない（残ったら、読み替えの表を直す）', () => {
     const body = codexSkill('staff-engineer', original, '/s/skills/staff-engineer');
     // 手順書を直して Claude Code だけの言葉を足した時は、cli/src/codex.ts の CODEX_SKILL_SWAPS に読み替えを足す。
-    for (const word of ['Claude Code', 'CLAUDE_SKILL_DIR', 'Read tool', 'run_in_background', '/code-review', '/security-review', 'disable-model-invocation', 'Bash', 'subagent', 'Skill tool', '`/staff-engineer`']) {
+    for (const word of ['Claude Code', 'CLAUDE_SKILL_DIR', 'Read tool', 'run_in_background', '/code-review', '/security-review', 'disable-model-invocation', 'Bash', 'subagent', 'Skill tool', '`/staff-engineer`', 'Monitor', 'Explore', 'ToolSearch']) {
       expect(body.split('\n').filter(line => line.includes(word)), word).toEqual([]);
     }
+    // Agent（Claude Code の道具の名）は、語の境で見る（AGENTS.md などには当たらない）。
+    expect(body.split('\n').filter(line => /\bAgent\b/.test(line)), 'Agent').toEqual([]);
     expect(body).toContain('が起こした Codex CLI が、最初の入力 `$staff-engineer` で使う。');
     expect(body).toContain('あなたは **Staff Engineer メンバーの Codex CLI** です。');
     expect(body).toContain('続けて `/s/skills/staff-engineer/../_shared/protocol.md` を読み、従う');

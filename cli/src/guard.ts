@@ -1348,6 +1348,7 @@ export function guardSettings(tpmBin: string, role?: RoleName, deny: string[] = 
  * - 命令が落ちた後の hook（PostToolUseFailure）は Codex CLI に無い（落ちた命令も PostToolUse で来る）。
  * - 手を止めている間に待つ hook（Stop と SessionStart）は、命令に `--cli codex` を付けて裏で動かす（async。待つのは長くて 1 日）。Codex CLI の裏の hook は、
  *   どう終わっても会話に何も足さない（Claude Code の asyncRewake に当たる物が無い）ので、待つ者が起こす時は、渡す字を会話の列に積む（cli/bin/roster-mail-wait-codex）。
+ * - 手を止めた時（Stop）に、5 時間の枠が尽きていないかを見る（`castlist codex-limit`。何も出さずに終わる。待つのは 5 秒まで）。
  * - 文脈を圧縮した時（SessionStart の source が compact）だけ、読み直す物と受け持ちを出す（Claude Code と同じ命令。hook の標準出力が model の文脈に入る）。
  */
 export function codexHooks(tpmBin: string): string {
@@ -1362,7 +1363,7 @@ export function codexHooks(tpmBin: string): string {
       ],
       SessionEnd: [{ hooks: [hook('castlist session-end', 3), hook('mail release', 3)] }],
       PostToolUse: [{ matcher: 'Bash', hooks: [hook('mail gate')] }],
-      Stop: [{ hooks: [waiting] }],
+      Stop: [{ hooks: [hook('castlist codex-limit', 5), waiting] }],
       UserPromptSubmit: [{ hooks: [hook('mail prompt')] }],
     },
   });
