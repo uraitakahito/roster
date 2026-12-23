@@ -688,3 +688,107 @@ describe('突き合わせ（roster castlist usage-check）', () => {
     expect(await usageCheck(world().tpm, {})).toEqual(['castlist を設定していないので、突き合わせる物が無い']);
   });
 });
+
+describe('Codex CLI の会話（会話の記録 rollout から数える。AI-82）', () => {
+  const THREAD = '0199aaaa-0000-7000-8000-000000000009';
+  /** rollout の、使った量の行（見本）。 */
+  const codexLine = (response: string, at: string): string => `${JSON.stringify({
+    timestamp: at,
+    ordinal: 1,
+    type: 'token_usage_record',
+    payload: { thread_id: THREAD, turn_id: 'turn-1', response_id: response, model: 'gpt-x', usage: { input_tokens: 1000, cached_input_tokens: 600, cache_write_input_tokens: 100, output_tokens: 50, reasoning_output_tokens: 20, total_tokens: 1050 } },
+  })}\n`;
+  /** 枠の行（使った量ではないので数えない）。 */
+  const limit = `${JSON.stringify({ timestamp: '2026-11-20T10:05:01.000Z', type: 'event_msg', payload: { type: 'token_count', rate_limits: { primary: { used_percent: 2, window_minutes: 300, resets_at: 1795190000 } } } })}\n`;
+
+  /** Codex の置き場に見立てた一時の folder と、その会話の rollout の path。 */
+  function codexHome(): { dir: string, rollout: string } {
+    const dir = mkdtempSync(join(tmpdir(), 'roster-codex-'));
+    temps.push(dir);
+    const folder = join(dir, 'sessions', '2026', '11', '20');
+    mkdirSync(folder, { recursive: true });
+    return { dir, rollout: join(folder, `rollout-2026-11-20T10-00-00-${THREAD}.jsonl`) };
+  }
+
+  /** Codex CLI のメンバーの hook の周り（会話の id の変数は無い。Claude Code の置き場も無い）。 */
+  const hookOf = (se: Context, home: string): Context => withEnv(se, { CLAUDE_CODE_SESSION_ID: undefined, CLAUDE_CONFIG_DIR: undefined, CODEX_HOME: home });
+
+  test('始まりの hook が rollout の path を控え、終わりの hook が、送り手 codex.session・額 0 の行で castlist へ送る。2 度目は増えた分だけ', async () => {
+    const { se } = await launched();
+    const { dir, rollout } = codexHome();
+    const hook = hookOf(se, dir);
+    writeFileSync(rollout, codexLine('r1', '2026-11-20T10:05:00.000Z') + limit + codexLine('r1', '2026-11-20T10:05:02.000Z') + codexLine('r2', '2026-11-20T10:09:00.000Z'));
+    await sessionStart(hook, startInput('startup', THREAD, rollout), 'codex');
+    expect(readSession(hook, THREAD)).toMatchObject({ cli: 'codex', transcript: rollout });
+    const puts = mark();
+    await sessionEnd(hook, endInput(THREAD, rollout));
+    const sent = puts();
+    expect(sent.map(r => r.status)).toEqual([201]);
+    expect(sent[0]?.path).toMatch(new RegExp(`^/api/usage/u-[0-9a-f]{8}-${THREAD}-1$`));
+    expect(sent[0]?.body).toMatchObject({
+      by: `codex.session:${THREAD}`,
+      model: 'gpt-x',
+      speed: 'standard',
+      serviceTier: 'standard',
+      apiRequestCount: 2,
+      inputTokens: 600,
+      outputTokens: 100,
+      cacheReadTokens: 1200,
+      cacheWrite5mTokens: 200,
+      cacheWrite1hTokens: 0,
+      costMicroUsd: 0,
+    });
+    expect(sent[0]?.body).not.toHaveProperty('agent');
+    expect(readUsageState(hook, THREAD)).toMatchObject({ n: 1, ids: ['r1', 'r2'] });
+    expect(Object.keys(readUsageState(hook, THREAD).files)).toEqual([rollout]);
+    appendFileSync(rollout, codexLine('r2', '2026-11-20T10:09:01.000Z') + codexLine('r3', '2026-11-20T10:30:00.000Z'));
+    const more = mark();
+    expect(await pushUsage(hook, fake.url, THREAD)).toEqual({ kind: 'ok', sent: 1 });
+    expect(more().map(r => (r.body as { apiRequestCount: number }).apiRequestCount)).toEqual([1]);
+    // リクエストの間隔と cache の行は作らない。
+    expect(fake.requests().filter(r => r.path.startsWith('/api/request-intervals/') && JSON.stringify(r.body).includes(THREAD))).toEqual([]);
+  });
+
+  test('控えに rollout の path が無ければ、Codex の置き場を会話の id で探す（Claude Code の置き場は見ない）。TPM メンバーの側の片付けも取り込む', async () => {
+    const { tpm, se, w, project } = await launched();
+    const { dir, rollout } = codexHome();
+    const hook = hookOf(se, dir);
+    await sessionStart(hook, startInput('startup', THREAD, '/nonexistent/rollout.jsonl'), 'codex');
+    // Claude Code の置き場に同じ id の写しが在っても、読まない。
+    writeFileSync(join(project, `${THREAD}.jsonl`), line('m1', '2026-11-20T10:05:00.000Z'));
+    writeFileSync(rollout, codexLine('r1', '2026-11-20T10:05:00.000Z'));
+    w.tpm.state.remove('usage/checked.jsonc');
+    const puts = mark();
+    // 置き場を知らない session（CODEX_HOME が無い）からは、探さない。
+    await tidyUsage(tpm);
+    expect(puts()).toEqual([]);
+    w.tpm.state.remove('usage/checked.jsonc');
+    await tidyUsage(withEnv(tpm, { CODEX_HOME: dir }));
+    expect(puts().map(r => (r.body as { by: string, model: string }).by)).toEqual([`codex.session:${THREAD}`]);
+  });
+
+  test('要約（圧縮）の出来事は、rollout から圧縮の印を読まない（Claude Code の写しの形の行が在っても、欄は空）', async () => {
+    const { se } = await launched();
+    const { dir, rollout } = codexHome();
+    const hook = hookOf(se, dir);
+    writeFileSync(rollout, `${JSON.stringify({ type: 'system', subtype: 'compact_boundary', timestamp: '2026-11-20T10:06:00.000Z', compactMetadata: { trigger: 'auto', preTokens: 300000, postTokens: 60000 } })}\n`);
+    await sessionStart(hook, startInput('startup', THREAD, rollout), 'codex');
+    const since = fake.requests().length;
+    await sessionStart(hook, startInput('compact', THREAD, rollout), 'codex');
+    const events = fake.requests().slice(since).filter(r => r.method === 'PUT' && r.path.startsWith('/api/events/'));
+    expect(events.map(r => [(r.body as { type: string }).type, (r.body as { detail: unknown }).detail])).toEqual([['compacted', {}]]);
+  });
+
+  test('突き合わせ（usage-check）は、Codex の会話を Codex の読み手で数え、値段の表に無い model と知らせない', async () => {
+    const { tpm, se } = await launched();
+    const { dir, rollout } = codexHome();
+    const hook = hookOf(se, dir);
+    writeFileSync(rollout, codexLine('r1', '2026-11-20T10:05:00.000Z') + codexLine('r2', '2026-11-20T11:05:00.000Z'));
+    await sessionStart(hook, startInput('startup', THREAD, rollout), 'codex');
+    await pushUsage(hook, fake.url, THREAD);
+    const out = await usageCheck({ ...tpm, now: () => new Date('2026-11-20T13:00:00.000Z') }, {});
+    expect(out[1]).toMatch(/^セッション: 1（記録から直に数えた: 2 リクエスト・0\.00 ドル／castlist の行の合計: 2 リクエスト・0\.00 ドル）$/);
+    expect(out.at(-1)).toBe('合った: どのセッションも、API リクエストの数と額が一致');
+    expect(out.join('\n')).not.toContain('gpt-x');
+  });
+});

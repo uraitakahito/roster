@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { requireUp } from '../castlist.ts';
 import { currentSessionRef } from '../session.ts';
 import { assertCliReady, cliFor, codexChoice } from '../codex.ts';
+import { latestLimit, limitText, limitVerdict } from '../codex-usage.ts';
 import type { Context } from '../context.ts';
 import { docMismatchFor, ruleText } from '../doc-mismatch.ts';
 import { ROLES, WAIT, type RoleName } from '../protocol.ts';
@@ -236,6 +237,17 @@ export interface LaunchStaffOptions {
 }
 
 /**
+ * Codex の置き場のいちばん新しい記録から、5 時間の枠を読む。switched は、Claude Code に替えるか。line は、起こした出力に足す 1 行
+ * （替えない・読めた時は undefined。assertCliReady の後に呼ぶので、置き場（$CODEX_HOME）は在る）。
+ */
+function codexLimitNote(ctx: Pick<Context, 'env' | 'now'>): { switched: boolean, line: string } | undefined {
+  const read = latestLimit(ctx.env.CODEX_HOME ?? '');
+  if (read.kind === 'none') return { switched: false, line: `Codex の 5 時間の枠を読めなかった（${read.reason}）ので、Codex のまま起こした` };
+  if (limitVerdict(read.limit, ctx.now()) === 'ok') return undefined;
+  return { switched: true, line: `Codex の 5 時間の枠 ${limitText(read.limit)}のため Claude Code で起こした` };
+}
+
+/**
  * Staff Engineer メンバーを起こす: 頼みから依頼書を作って置き、名簿の行（Key は `<課題の Key>.staff`）を書き、居場所を作る。
  * 題（`レビュー <課題の Key>: <見る物>`）と説明（見てほしい所）は頼みから作り、色は役割の表から付く。
  * 課題のメンバーの roster ask review（Staff Engineer メンバーが居ない時）と、TPM メンバーの roster assign --role staff-engineer（起こし直し）が使う。
@@ -250,8 +262,11 @@ export async function launchStaff(ctx: Context, subject: RoleRecord, asks: Revie
   const defaults = roleDefaults(ctx, STAFF, options.cwd ?? ctx.project);
   const settings = resolveSettings(STAFF, { flags: options.flags ?? {}, config: defaults, env: ctx.env });
   // どの CLI で起こすか: 課題の名指し（roster review cli）→ 設定 → Claude Code。Codex の置き場が揃っていなければ、依頼書を置く前に止まる（AI-82）。
-  const cli = cliFor(defaults, subject.reviewCli);
-  assertCliReady(cli, STAFF, ctx.env);
+  const chosen = cliFor(defaults, subject.reviewCli);
+  assertCliReady(chosen, STAFF, ctx.env);
+  // Codex の 5 時間の枠が残り少なければ（80% 以上を使い、戻る時刻が先）、この回は Claude Code で起こす。枠を読めない時は、Codex のまま起こす。
+  const limit = chosen === 'codex' ? codexLimitNote(ctx) : undefined;
+  const cli = limit?.switched === true ? 'claude' : chosen;
   // castlist を設定していれば、起きているかを、写しを置く前に見る（止まっていれば、メンバーを起こさずに止まる）。
   const skew = await requireUp(ctx, 'メンバーは起こしていません。', options.castlistHint);
   // 居場所を作る前に読む（読めなければ、メンバーを起こさずに止まる）。
@@ -288,7 +303,7 @@ export async function launchStaff(ctx: Context, subject: RoleRecord, asks: Revie
       const id = recordLaunchAsk(ctx, 'ask-review', subject.key, subject.title, made, `${briefUrl} 頼み: ${asks.map(r => `#${r.n}`).join(' ')} ${last.url}`, subject, before);
       for (const r of asks) patchReview(ctx, r.n, { ask: id });
     };
-    out = await launch(ctx, member, options.again, options.wait, [...(options.more?.(issue) ?? []), ...skew], currentSessionRef(ctx.env), label.description, spawned, besidePort(ctx, subject.address));
+    out = await launch(ctx, member, options.again, options.wait, [...(options.more?.(issue) ?? []), ...skew, ...(limit === undefined ? [] : [limit.line])], currentSessionRef(ctx.env), label.description, spawned, besidePort(ctx, subject.address));
     markDelivered(ctx, asks, member);
   }
   catch (e) {

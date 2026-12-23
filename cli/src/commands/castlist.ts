@@ -39,7 +39,7 @@ export interface SessionRecord {
   workspace?: { kind?: string, ref?: string, uuid?: string }
   /** 推しの幕引き（roster が、落ちたと推して送った幕引き）で居ないにした。guard が、その session の Bash で再登場を送る印。 */
   endedBy?: 'inferred'
-  /** 写し（Claude Code の session の記録）の path。その session の hook の入力から控える。TPM メンバーの側の、トークンの数の取り込みが読む。 */
+  /** 写し（Claude Code の session の記録。Codex CLI の会話では、会話の記録（rollout））の path。その session の hook の入力から控える。TPM メンバーの側の、トークンの数の取り込みが読む。 */
   transcript?: string
 }
 
@@ -198,7 +198,7 @@ async function enter(ctx: Context, url: string, sid: string, source: Source, rev
   return 'ok';
 }
 
-/** きっかけの出来事: 起こした・/clear・fork は 1 度きり（決まった id）、続きから開いた・要約したは何度も起きる（番号つき）。transcript は写しの path（要約の時に、圧縮の印を読む）。 */
+/** きっかけの出来事: 起こした・/clear・fork は 1 度きり（決まった id）、続きから開いた・要約したは何度も起きる（番号つき）。transcript は写しの path（要約の時に、圧縮の印を読む。Codex CLI の会話の記録は形が違うので読まない）。 */
 async function sourceEvent(ctx: Context, url: string, record: SessionRecord, source: Source, transcript?: string): Promise<Sent> {
   switch (source) {
     case 'startup': return event(ctx, url, record, 'entered', {});
@@ -206,7 +206,7 @@ async function sourceEvent(ctx: Context, url: string, record: SessionRecord, sou
     case 'fork': return event(ctx, url, record, 'forked', {});
     case 'resume': return event(ctx, url, record, 'reentered', {}, true);
     // 圧縮の印の欄（自動か人か・前と後の長さ）を、写しからそのまま載せる（読めなければ空）。
-    case 'compact': return event(ctx, url, record, 'compacted', lastCompaction(transcript), true);
+    case 'compact': return event(ctx, url, record, 'compacted', lastCompaction(record.cli === 'codex' ? undefined : transcript), true);
   }
 }
 
@@ -232,8 +232,8 @@ export async function sessionStart(ctx: Context, stdin: string, cli?: Cli): Prom
     const sid = text(input.session_id);
     if (sid === undefined) return;
     const source = SOURCES.find(s => s === input.source) ?? 'startup';
-    // Codex CLI の会話の記録（rollout）は、Claude Code の写しと形が違うので控えない（写しを読む所: 圧縮の出来事・model・トークンの数の取り込み）。
-    await enter(ctx, url, sid, source, false, cli === 'codex' ? undefined : text(input.transcript_path), cli);
+    // Codex CLI の会話の記録（rollout）の path も控える（トークンの数の取り込みが、Codex の読み手で読む）。形が違うので、圧縮の出来事と model は rollout から読まない。
+    await enter(ctx, url, sid, source, false, text(input.transcript_path), cli);
   });
 }
 
@@ -249,8 +249,7 @@ export async function sessionEnd(ctx: Context, stdin: string): Promise<void> {
     const reason = text(input.reason) ?? 'other';
     await event(ctx, url, record, reason === 'clear' ? 'cleared' : 'exited', { reason }, true);
     // セッションが終わる時に、トークンの数を取り込む（誤りでも止めない）。写しの path が控えに無ければ、hook の入力から控える。
-    // Codex CLI のセッションは、ここで終える（会話の記録の形が違うので、トークンの数は取り込まない。Codex CLI は、この hook を 3 秒で切る）。
-    if (record.cli === 'codex') return;
+    // Codex CLI のセッションも同じ（会話の記録は Codex の読み手で読む）。Codex CLI は、この hook を 3 秒で切る。切れて送れなかった分は、TPM メンバーの側の片付けが送る。
     const transcript = text(input.transcript_path);
     if (transcript !== undefined && record.transcript === undefined) ctx.state.write(sessionFile(record.session), { ...readSession(ctx, record.session) ?? record, transcript });
     await pushOnEnd(ctx, record.session);

@@ -1,0 +1,250 @@
+// Codex CLI の会話の記録（rollout）の読み手（codex-usage.ts）と、手を止めた時の hook（roster castlist codex-limit）の試験。
+// rollout は、試験ごとの一時の folder に、ここで作った数字だけで書く（本物の Codex の置き場には触らない）。
+import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, describe, expect, test } from 'vitest';
+import { codexLimit, LIMIT_MARK } from '../src/commands/codex-limit.ts';
+import { findRollout, lastLimit, latestLimit, limitOfFile, limitText, limitVerdict, parseCodexLine, parseLimitLine, readCodexRequests } from '../src/codex-usage.ts';
+import { readIncidents } from '../src/incidents.ts';
+import { toRows } from '../src/usage.ts';
+import { left, natsWorld } from './mail-helpers.ts';
+
+const temps: string[] = [];
+afterAll(() => {
+  for (const dir of temps) rmSync(dir, { recursive: true, force: true });
+});
+
+const ID = '0199aaaa-0000-7000-8000-000000000001';
+/** 2026-11-20T12:00:00Z（秒の epoch）。 */
+const NOON = 1795176000;
+const noon = new Date(NOON * 1000);
+
+/** 使った量の行（見本）。 */
+function usageLine(response: string | undefined, at: string, usage: Record<string, unknown> = {}, more: Record<string, unknown> = {}): string {
+  return JSON.stringify({
+    timestamp: at,
+    ordinal: 7,
+    type: 'token_usage_record',
+    payload: {
+      thread_id: ID,
+      turn_id: 'turn-1',
+      ...(response === undefined ? {} : { response_id: response }),
+      model: 'gpt-x',
+      usage: { input_tokens: 1000, cached_input_tokens: 600, cache_write_input_tokens: 100, output_tokens: 50, reasoning_output_tokens: 20, total_tokens: 1050, ...usage },
+      // 積み上げの 2 つは読まない。
+      turn_token_usage: { input_tokens: 9000, output_tokens: 900 },
+      thread_token_usage: { input_tokens: 90000, output_tokens: 9000 },
+      ...more,
+    },
+  });
+}
+
+/** 枠の行（見本）。 */
+function limitLine(primary: unknown, secondary?: unknown): string {
+  return JSON.stringify({ timestamp: '2026-11-20T11:00:00.000Z', ordinal: 9, type: 'event_msg', payload: { type: 'token_count', rate_limits: { primary, secondary } } });
+}
+
+const five = (usedPercent: number, resetsAt: number): Record<string, number> => ({ used_percent: usedPercent, window_minutes: 300, resets_at: resetsAt });
+const week = (usedPercent: number): Record<string, number> => ({ used_percent: usedPercent, window_minutes: 10080, resets_at: NOON + 500000 });
+
+/** Codex の置き場に見立てた一時の folder。 */
+function home(): string {
+  const dir = mkdtempSync(join(tmpdir(), 'roster-codex-usage-'));
+  temps.push(dir);
+  return dir;
+}
+
+/** 置き場の日の folder に rollout を書く。 */
+function rollout(dir: string, day: string, id: string, lines: string[], mtime?: number): string {
+  const folder = join(dir, 'sessions', ...day.split('-'));
+  mkdirSync(folder, { recursive: true });
+  const path = join(folder, `rollout-${day}T10-00-00-${id}.jsonl`);
+  writeFileSync(path, lines.map(l => `${l}\n`).join(''));
+  if (mtime !== undefined) utimesSync(path, mtime, mtime);
+  return path;
+}
+
+describe('使った量の行の読み手', () => {
+  test('usage（API リクエスト 1 回の数）を ApiRequest にする。入力は、cache の読みと書きを引いた残り。出力は、考える分を含んだまま', () => {
+    expect(parseCodexLine(usageLine('resp-1', '2026-11-20T10:05:00.123Z'))).toEqual({
+      id: 'resp-1',
+      at: '2026-11-20T10:05:00.123Z',
+      model: 'gpt-x',
+      speed: 'standard',
+      serviceTier: 'standard',
+      inputTokens: 300,
+      outputTokens: 50,
+      cacheReadTokens: 600,
+      cacheWrite5mTokens: 100,
+      cacheWrite1hTokens: 0,
+      webSearchRequests: 0,
+      webFetchRequests: 0,
+    });
+  });
+
+  test('cache の数が入力より多い記録でも、入力は負にならない。欄が無い・数でない時は 0', () => {
+    expect(parseCodexLine(usageLine('r', '2026-11-20T10:05:00Z', { input_tokens: 10, cached_input_tokens: 40 }))).toMatchObject({ inputTokens: 0, cacheReadTokens: 40 });
+    expect(parseCodexLine(usageLine('r', '2026-11-20T10:05:00Z', { cached_input_tokens: undefined, cache_write_input_tokens: 'x', output_tokens: null })))
+      .toMatchObject({ inputTokens: 1000, cacheReadTokens: 0, cacheWrite5mTokens: 0, outputTokens: 0 });
+  });
+
+  test('応答の id が無ければ、turn の id と行の番号から作る。どちらも無ければ読まない', () => {
+    expect(parseCodexLine(usageLine(undefined, '2026-11-20T10:05:00Z'))?.id).toBe('turn-1-7');
+    expect(parseCodexLine(usageLine(undefined, '2026-11-20T10:05:00Z', {}, { turn_id: undefined }))).toBeUndefined();
+  });
+
+  test('壊れた行・ほかの種類の行・model や usage や時刻の無い行は読まない', () => {
+    expect(parseCodexLine('')).toBeUndefined();
+    expect(parseCodexLine('{"type":"token_usage_rec')).toBeUndefined();
+    expect(parseCodexLine('null')).toBeUndefined();
+    expect(parseCodexLine(limitLine(five(10, NOON)))).toBeUndefined();
+    expect(parseCodexLine(usageLine('r', 'きのう'))).toBeUndefined();
+    expect(parseCodexLine(usageLine('r', '2026-11-20T10:05:00Z', {}, { model: undefined }))).toBeUndefined();
+    expect(parseCodexLine(usageLine('r', '2026-11-20T10:05:00Z', {}, { usage: null }))).toBeUndefined();
+  });
+
+  test('同じ応答の id は 1 度だけ数え、送り済みの id（skip）は飛ばす。圧縮は読まない', () => {
+    const lines = [
+      usageLine('r1', '2026-11-20T10:05:00Z'),
+      '{"type":"event_msg","payload":{"type":"agent_message","message":"字は読まない"}}',
+      usageLine('r1', '2026-11-20T10:05:01Z'),
+      '{"こわれた',
+      usageLine('r2', '2026-11-20T10:06:00Z'),
+      usageLine('r3', '2026-11-20T10:07:00Z'),
+    ];
+    const reading = readCodexRequests(lines, { skip: new Set(['r2']) });
+    expect(reading.ids).toEqual(['r1', 'r3']);
+    expect(reading.requests.map(r => r.at)).toEqual(['2026-11-20T10:05:00.000Z', '2026-11-20T10:07:00.000Z']);
+    expect(reading.compactions).toEqual([]);
+    expect(readCodexRequests(lines).ids).toEqual(['r1', 'r2', 'r3']);
+  });
+
+  test('値段の表に無い model なので、行の額は 0', () => {
+    const rows = toRows(readCodexRequests([usageLine('r1', '2026-11-20T10:05:00Z'), usageLine('r2', '2026-11-20T10:06:00Z')]).requests);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ model: 'gpt-x', costMicroUsd: 0, inputTokens: 600, cacheReadTokens: 1200, cacheWrite5mTokens: 200, outputTokens: 100 });
+  });
+});
+
+describe('5 時間の枠の読みと判じ', () => {
+  test('window_minutes が 300 の方を読む（primary でも secondary でも）。無い・null・数でない時は読まない', () => {
+    expect(parseLimitLine(limitLine(five(83.5, NOON + 60), week(10)))).toEqual({ usedPercent: 83.5, resetsAt: NOON + 60 });
+    expect(parseLimitLine(limitLine(week(10), five(2, NOON + 60)))).toEqual({ usedPercent: 2, resetsAt: NOON + 60 });
+    expect(parseLimitLine(limitLine(null, five(2, NOON + 60)))).toEqual({ usedPercent: 2, resetsAt: NOON + 60 });
+    expect(parseLimitLine(limitLine(week(10), null))).toBeUndefined();
+    expect(parseLimitLine(limitLine(null))).toBeUndefined();
+    expect(parseLimitLine(limitLine({ used_percent: '83', window_minutes: 300, resets_at: NOON }))).toBeUndefined();
+    expect(parseLimitLine(JSON.stringify({ type: 'event_msg', payload: { type: 'token_count', rate_limits: null } }))).toBeUndefined();
+    expect(parseLimitLine(usageLine('r', '2026-11-20T10:05:00Z'))).toBeUndefined();
+    expect(parseLimitLine('{"こわれた')).toBeUndefined();
+  });
+
+  test('並びの最後の枠を返す（後ろに枠の無い行が続いても）', () => {
+    expect(lastLimit([limitLine(five(10, NOON)), limitLine(five(20, NOON)), limitLine(null), usageLine('r', '2026-11-20T10:05:00Z')])).toEqual({ usedPercent: 20, resetsAt: NOON });
+    expect(lastLimit([usageLine('r', '2026-11-20T10:05:00Z')])).toBeUndefined();
+  });
+
+  test('79% はそのまま、80% から替える、100% から尽きた。戻る時刻を過ぎた記録は、何 % でもそのまま', () => {
+    const later = NOON + 3600;
+    expect(limitVerdict({ usedPercent: 79.9, resetsAt: later }, noon)).toBe('ok');
+    expect(limitVerdict({ usedPercent: 80, resetsAt: later }, noon)).toBe('switch');
+    expect(limitVerdict({ usedPercent: 99.9, resetsAt: later }, noon)).toBe('switch');
+    expect(limitVerdict({ usedPercent: 100, resetsAt: later }, noon)).toBe('spent');
+    expect(limitVerdict({ usedPercent: 100, resetsAt: NOON }, noon)).toBe('ok');
+    expect(limitVerdict({ usedPercent: 95, resetsAt: NOON - 1 }, noon)).toBe('ok');
+  });
+
+  test('1 行に書く字は、割合（小数は切り捨て）と、手元の時刻の HH:MM', () => {
+    const at = new Date(2026, 10, 20, 14, 5, 0);
+    expect(limitText({ usedPercent: 83.7, resetsAt: at.getTime() / 1000 })).toBe('83%（14:05 に戻る）');
+  });
+
+  test('file の終わりの方から読む。大きい file は終わりだけを読み、切れた初めの行は読まない。file が無ければ undefined', () => {
+    const dir = home();
+    const small = rollout(dir, '2026-11-20', ID, [limitLine(five(10, NOON)), limitLine(five(30, NOON + 9)), usageLine('r', '2026-11-20T10:05:00Z')]);
+    expect(limitOfFile(small)).toEqual({ usedPercent: 30, resetsAt: NOON + 9 });
+    // 終わりの 512KB の外に在る枠は読まない（終わりの方に無ければ、無いと返す）。
+    const filler = JSON.stringify({ type: 'response_item', payload: { text: 'x'.repeat(1000) } });
+    const far = rollout(dir, '2026-11-20', 'far', [limitLine(five(40, NOON)), ...Array.from({ length: 600 }, () => filler)]);
+    expect(limitOfFile(far)).toBeUndefined();
+    const near = rollout(dir, '2026-11-20', 'near', [...Array.from({ length: 600 }, () => filler), limitLine(five(50, NOON))]);
+    expect(limitOfFile(near)).toEqual({ usedPercent: 50, resetsAt: NOON });
+    expect(limitOfFile(join(dir, 'none.jsonl'))).toBeUndefined();
+  });
+
+  test('会話の id で rollout を探す（名の終わりで見る。新しい日から）', () => {
+    const dir = home();
+    expect(findRollout(dir, ID)).toBeUndefined();
+    rollout(dir, '2026-11-19', 'other', []);
+    const path = rollout(dir, '2026-11-20', ID, []);
+    expect(findRollout(dir, ID)).toBe(path);
+    expect(findRollout(dir, '0000-000000000001')).toBeUndefined();
+    expect(findRollout(dir, 'none')).toBeUndefined();
+  });
+
+  test('いちばん新しい記録の枠: 書かれた時刻の新しい rollout から見て、初めに読めた枠を返す。記録が無い・枠の行が無い時は、訳を返す', () => {
+    const dir = home();
+    expect(latestLimit(dir)).toEqual({ kind: 'none', reason: '会話の記録が無い' });
+    rollout(dir, '2026-11-18', 'a', [usageLine('r', '2026-11-18T10:05:00Z')], 1000);
+    expect(latestLimit(dir)).toEqual({ kind: 'none', reason: '新しい会話の記録に、5 時間の枠の行が無い' });
+    rollout(dir, '2026-11-19', 'b', [limitLine(five(60, NOON))], 3000);
+    rollout(dir, '2026-11-20', 'c', [limitLine(five(85, NOON + 5))], 2000);
+    // 日の folder が新しくても、書かれた時刻が新しい方（b）を先に見る。
+    expect(latestLimit(dir)).toEqual({ kind: 'ok', limit: { usedPercent: 60, resetsAt: NOON } });
+    // いちばん新しい記録に枠が無ければ、次に新しい記録の枠。
+    rollout(dir, '2026-11-20', 'd', [usageLine('r', '2026-11-20T10:05:00Z')], 4000);
+    expect(latestLimit(dir)).toEqual({ kind: 'ok', limit: { usedPercent: 60, resetsAt: NOON } });
+  });
+});
+
+describe('手を止めた時の hook（roster castlist codex-limit）', () => {
+  /** メンバー t-x7k2 の hook の周り（今の時刻は noon）と、その会話の rollout。 */
+  async function stopped(lines: string[]): Promise<{ w: Awaited<ReturnType<typeof natsWorld>>, hook: Parameters<typeof codexLimit>[0], path: string, dir: string }> {
+    const w = await natsWorld();
+    const dir = home();
+    const path = rollout(dir, '2026-11-20', ID, lines);
+    const hook = { ...w.role('t-x7k2', 'file:1'), now: () => noon };
+    return { w, hook: { ...hook, env: { ...hook.env, CODEX_HOME: dir } }, path, dir };
+  }
+  const input = (path?: string): string => JSON.stringify({ session_id: ID, hook_event_name: 'Stop', ...(path === undefined ? {} : { transcript_path: path }) });
+
+  test('枠が尽きていたら（100% 以上で戻る時刻が先）、台帳に 1 件書いて TPM メンバーに知らせる。同じ枠では 1 度だけ', async () => {
+    const { w, hook, path } = await stopped([limitLine(five(100, NOON + 3600), week(40))]);
+    expect(await codexLimit(hook, input(path))).toBe(true);
+    const [incident] = readIncidents(w.tpm);
+    expect(incident).toMatchObject({ key: 't-x7k2', source: 'watch', type: 'efficiency' });
+    expect(incident?.text).toBe(`t-x7k2 の software-engineer の Codex CLI で、5 時間の枠が尽きた: ${limitText({ usedPercent: 100, resetsAt: NOON + 3600 })}`);
+    expect(incident?.unsent).toBeUndefined();
+    expect(left(w, 'tpm').map(m => m.text).join('\n')).toContain('5 時間の枠が尽きた');
+    // 同じ枠（戻る時刻が少し揺れても）では、もう書かない。
+    writeFileSync(path, `${limitLine(five(100, NOON + 3601))}\n`);
+    expect(await codexLimit(hook, input(path))).toBe(false);
+    expect(readIncidents(w.tpm)).toHaveLength(1);
+    // 知らせた枠が戻った後の、次の枠では、また書く。
+    const next = { ...hook, now: () => new Date((NOON + 7200) * 1000) };
+    writeFileSync(path, `${limitLine(five(101, NOON + 9000))}\n`);
+    expect(await codexLimit(next, input(path))).toBe(true);
+    expect(readIncidents(w.tpm)).toHaveLength(2);
+    expect(hook.state.read(LIMIT_MARK)).toMatchObject({ resetsAt: NOON + 9000 });
+  });
+
+  test('99% まで・戻る時刻を過ぎた枠・枠の行が無い記録では、何も書かない', async () => {
+    for (const lines of [[limitLine(five(99, NOON + 3600))], [limitLine(five(100, NOON - 1))], [usageLine('r', '2026-11-20T10:05:00Z')], []]) {
+      const { w, hook, path } = await stopped(lines);
+      expect(await codexLimit(hook, input(path))).toBe(false);
+      expect(readIncidents(w.tpm)).toEqual([]);
+      expect(hook.state.read(LIMIT_MARK)).toBeUndefined();
+    }
+  });
+
+  test('hook の入力に記録の path が無い・その file が無い時は、置き場を会話の id で探す。見つからない・入力が読めない時は、何もしない', async () => {
+    const { w, hook } = await stopped([limitLine(week(10), five(100, NOON + 3600))]);
+    expect(await codexLimit(hook, '{こわれた')).toBe(false);
+    expect(await codexLimit({ ...hook, env: { ...hook.env, CODEX_HOME: undefined } }, input())).toBe(false);
+    expect(await codexLimit(hook, JSON.stringify({ session_id: 'none' }))).toBe(false);
+    expect(readIncidents(w.tpm)).toEqual([]);
+    expect(await codexLimit(hook, input('/nonexistent/rollout.jsonl'))).toBe(true);
+    expect(readIncidents(w.tpm)).toHaveLength(1);
+  });
+});

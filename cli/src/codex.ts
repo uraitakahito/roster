@@ -259,7 +259,7 @@ export const codexSkillPath = (place: string, role: RoleName): string => join(pl
 /**
  * 役割の手順書と指示の file を、自分の場所に書く（writeCodexHooks の隣で、起こすたびに書き直す）。
  * 手順書は、skill セットの folder（名簿の addDirs。core が先）の `.claude/skills/<名>/SKILL.md` を読み替えて、`.agents/skills/<名>/SKILL.md` に置く。
- * Codex の囲いは、場所の .agents を読むだけにするので、起きたメンバーの命令からは手順書を書き替えられない。場所に人の書いた AGENTS.md が在れば、上書きせずに止まる。place は、場所の本当の path（writeCodexHooks の返り）。
+ * Codex の囲いは、場所の .agents を読むだけにする作り（source で読んだ。実機では確かめていない）なので、起きたメンバーの命令からは手順書を書き替えられないはず。場所に人の書いた AGENTS.md が在れば、上書きせずに止まる。place は、場所の本当の path（writeCodexHooks の返り）。
  */
 export function writeCodexSkill(place: string, role: RoleName, skillSets: string[]): void {
   const sources = skillSets.map(dir => join(dir, '.claude', 'skills', skillName(role)));

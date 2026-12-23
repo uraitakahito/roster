@@ -1,0 +1,226 @@
+// Codex CLI の会話の記録（rollout。JSONL）から、使った量と、5 時間の枠の残りを読む所（AI-82）。
+//
+// rollout は `$CODEX_HOME/sessions/<年>/<月>/<日>/rollout-<時刻>-<会話の id>.jsonl`。行は `{timestamp, ordinal, type, payload}`（Codex CLI 0.179.0 の source と実機で確かめた形）。
+// - 使った量の行: `type` が `token_usage_record`。`payload.usage` が API リクエスト 1 回の数（`turn_token_usage`・`thread_token_usage` は積み上げなので読まない）。
+// - 枠の行: `type` が `event_msg` で `payload.type` が `token_count`。`payload.rate_limits` の `primary`・`secondary` のうち、`window_minutes` が 300 の方が 5 時間の枠。
+//
+// 行を読む関数は純（渡された字だけを読む）。file を触るのは、探す関数（findRollout・latestLimit）と、終わりを読む関数（limitOfFile）だけ。
+// 会話の字・命令の出力は読まない（使うのは、時刻・model・usage の数・応答の id・枠の数だけ）。
+import { closeSync, fstatSync, openSync, readdirSync, readSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { count, utc, type ApiRequest, type Reading } from './usage.ts';
+
+/** 5 時間の枠の長さ（分。rollout の `window_minutes`）。 */
+const WINDOW_MINUTES = 300;
+/** 枠を読む時に、file の終わりから読む長さ（バイト）。枠の行は回ごとに書かれるので、終わりの方に在る。 */
+const TAIL_BYTES = 512 * 1024;
+/** いちばん新しい枠を探す時に見る、日の folder の数と、rollout の数。 */
+const LATEST_DAYS = 3;
+const LATEST_FILES = 5;
+/** Claude Code に替える境（使った割合。%）。 */
+export const LIMIT_SWITCH_PERCENT = 80;
+/** 尽きたとみなす境（使った割合。%）。 */
+export const LIMIT_SPENT_PERCENT = 100;
+
+/** 5 時間の枠の残り。usedPercent は使った割合（%）、resetsAt は枠が戻る時刻（秒の epoch）。 */
+export interface CodexLimit {
+  usedPercent: number
+  resetsAt: number
+}
+
+/** 枠を読んだ結果。読めない時は、訳（出力の 1 行に書く字）。 */
+export type LimitRead = { kind: 'ok', limit: CodexLimit } | { kind: 'none', reason: string };
+
+/** 枠の判じ: ok（そのまま）・switch（Claude Code に替える）・spent（尽きた。switch でもある）。 */
+export type LimitVerdict = 'ok' | 'switch' | 'spent';
+
+function entryOf(line: string): Record<string, unknown> | undefined {
+  if (line.trim() === '') return undefined;
+  try {
+    const entry = JSON.parse(line) as unknown;
+    return entry !== null && typeof entry === 'object' ? entry as Record<string, unknown> : undefined;
+  }
+  catch {
+    return undefined;
+  }
+}
+
+const objectOf = (value: unknown): Record<string, unknown> => (value !== null && typeof value === 'object' ? value as Record<string, unknown> : {});
+
+/**
+ * rollout の 1 行（使った量の行）を、API リクエスト 1 つにする。使った量の行でない行・JSON でない行・形の違う行・時刻の読めない行は undefined。
+ * - id は応答の id（`response_id`）。無ければ `turn_id` と `ordinal` から作る（どちらも無ければ読まない）。
+ * - `input_tokens` は、cache の読み（`cached_input_tokens`）と cache の書き（`cache_write_input_tokens`）を含むので、2 つを引いた残りを入力にする
+ *   （Codex の source: API の `input_tokens_details` の `cached_tokens`・`cache_write_tokens` をそのまま写し、statusline は input から 2 つを引いて残りを出す）。
+ * - `output_tokens` は、考える分（`reasoning_output_tokens`。API の `output_tokens_details`）を含むので、足さない。
+ * - cache の書きは 5 分の欄に入れる（Codex は書きの長さを分けない）。速さの種類・service tier・web の数は rollout に無いので、standard と 0。
+ */
+export function parseCodexLine(line: string): ApiRequest | undefined {
+  const entry = entryOf(line);
+  if (entry === undefined || entry.type !== 'token_usage_record') return undefined;
+  const at = utc(entry.timestamp);
+  const payload = objectOf(entry.payload);
+  const { model, usage } = payload;
+  if (at === undefined || typeof model !== 'string' || model === '' || usage === null || typeof usage !== 'object') return undefined;
+  const id = typeof payload.response_id === 'string' && payload.response_id !== ''
+    ? payload.response_id
+    : typeof payload.turn_id === 'string' && payload.turn_id !== '' && typeof entry.ordinal === 'number' ? `${payload.turn_id}-${entry.ordinal}` : undefined;
+  if (id === undefined) return undefined;
+  const u = usage as Record<string, unknown>;
+  const read = count(u.cached_input_tokens);
+  const written = count(u.cache_write_input_tokens);
+  return {
+    id,
+    at,
+    model,
+    speed: 'standard',
+    serviceTier: 'standard',
+    inputTokens: Math.max(0, count(u.input_tokens) - read - written),
+    outputTokens: count(u.output_tokens),
+    cacheReadTokens: read,
+    cacheWrite5mTokens: written,
+    cacheWrite1hTokens: 0,
+    webSearchRequests: 0,
+    webFetchRequests: 0,
+  };
+}
+
+/**
+ * rollout の行から、API リクエストを読む（usage.ts の readRequests と同じ形で返す。圧縮は読まないので、いつも空）。
+ * skip は、前に数えた応答の id（読みを分けた時と、同じ起こしのほかの会話で数えた応答を、2 度数えないため）。
+ */
+export function readCodexRequests(lines: Iterable<string>, options: { skip?: ReadonlySet<string> } = {}): Reading {
+  const seen = new Set<string>(options.skip ?? []);
+  const reading: Reading = { requests: [], compactions: [], ids: [] };
+  for (const line of lines) {
+    const request = parseCodexLine(line);
+    if (request === undefined || seen.has(request.id)) continue;
+    seen.add(request.id);
+    reading.ids.push(request.id);
+    reading.requests.push(request);
+  }
+  return reading;
+}
+
+/** rollout の 1 行（枠の行）から、5 時間の枠を読む。枠の行でない・5 時間の枠が無い（null・欄が無い・数でない）行は undefined。 */
+export function parseLimitLine(line: string): CodexLimit | undefined {
+  const entry = entryOf(line);
+  if (entry === undefined || entry.type !== 'event_msg') return undefined;
+  const payload = objectOf(entry.payload);
+  if (payload.type !== 'token_count') return undefined;
+  const limits = objectOf(payload.rate_limits);
+  for (const name of ['primary', 'secondary']) {
+    const { used_percent: usedPercent, window_minutes: minutes, resets_at: resetsAt } = objectOf(limits[name]);
+    if (minutes !== WINDOW_MINUTES) continue;
+    if (typeof usedPercent !== 'number' || typeof resetsAt !== 'number' || !Number.isFinite(usedPercent) || !Number.isFinite(resetsAt)) return undefined;
+    return { usedPercent, resetsAt };
+  }
+  return undefined;
+}
+
+/** 行の並びの、最後の 5 時間の枠（無ければ undefined）。 */
+export function lastLimit(lines: readonly string[]): CodexLimit | undefined {
+  for (let i = lines.length - 1; i >= 0; i -= 1) {
+    const limit = parseLimitLine(lines[i]!);
+    if (limit !== undefined) return limit;
+  }
+  return undefined;
+}
+
+/** 枠の判じ。戻る時刻が今より先の時だけ、割合を見る（戻る時刻を過ぎた記録は、前の枠の物）。 */
+export function limitVerdict(limit: CodexLimit, now: Date): LimitVerdict {
+  if (limit.resetsAt * 1000 <= now.getTime()) return 'ok';
+  if (limit.usedPercent >= LIMIT_SPENT_PERCENT) return 'spent';
+  return limit.usedPercent >= LIMIT_SWITCH_PERCENT ? 'switch' : 'ok';
+}
+
+/** 枠の 1 行に書く字: `83%（14:20 に戻る）`。時刻は手元の時刻。 */
+export function limitText(limit: CodexLimit): string {
+  const at = new Date(limit.resetsAt * 1000);
+  const two = (n: number): string => String(n).padStart(2, '0');
+  return `${Math.floor(limit.usedPercent)}%（${two(at.getHours())}:${two(at.getMinutes())} に戻る）`;
+}
+
+/** rollout の終わりの方（TAIL_BYTES）から、最後の 5 時間の枠を読む。file が無い・読めない・枠の行が無い時は undefined。 */
+export function limitOfFile(path: string): CodexLimit | undefined {
+  let text: string;
+  let whole: boolean;
+  try {
+    const fd = openSync(path, 'r');
+    try {
+      const size = fstatSync(fd).size;
+      const length = Math.min(size, TAIL_BYTES);
+      const buffer = Buffer.alloc(length);
+      readSync(fd, buffer, 0, length, size - length);
+      text = buffer.toString('utf8');
+      whole = length === size;
+    }
+    finally {
+      closeSync(fd);
+    }
+  }
+  catch {
+    return undefined;
+  }
+  // 途中から読んだ時の初めの行は、切れているので読まない。
+  return lastLimit(text.split('\n').slice(whole ? 0 : 1));
+}
+
+/** folder の中の名（新しい順＝名の大きい順）。読めなければ空。 */
+function namesOf(dir: string): string[] {
+  try {
+    return readdirSync(dir).sort().reverse();
+  }
+  catch {
+    return [];
+  }
+}
+
+/** rollout を置く日の folder（`sessions/<年>/<月>/<日>`）を、新しい日から順に。 */
+function* dayFolders(home: string): Generator<string> {
+  const sessions = join(home, 'sessions');
+  for (const year of namesOf(sessions)) {
+    for (const month of namesOf(join(sessions, year))) {
+      for (const day of namesOf(join(sessions, year, month))) yield join(sessions, year, month, day);
+    }
+  }
+}
+
+/** 会話の id から、rollout の path を探す（名が `-<会話の id>.jsonl` で終わる file。新しい日から）。見つからなければ undefined。 */
+export function findRollout(home: string, id: string): string | undefined {
+  for (const folder of dayFolders(home)) {
+    const name = namesOf(folder).find(n => n.endsWith(`-${id}.jsonl`));
+    if (name !== undefined) return join(folder, name);
+  }
+  return undefined;
+}
+
+/**
+ * 置き場の、いちばん新しい記録の 5 時間の枠。新しい方の日の folder（rollout の在る LATEST_DAYS 日ぶん）の rollout を、書かれた時刻の新しい順に
+ * LATEST_FILES 個まで見て、初めに枠を読めた物を返す（枠は login ごとに 1 つなので、どの会話の記録でも同じ枠を指す）。
+ */
+export function latestLimit(home: string): LimitRead {
+  const files: { path: string, mtime: number }[] = [];
+  let days = 0;
+  for (const folder of dayFolders(home)) {
+    const names = namesOf(folder).filter(n => n.startsWith('rollout-') && n.endsWith('.jsonl'));
+    if (names.length === 0) continue;
+    for (const name of names) {
+      const path = join(folder, name);
+      try {
+        files.push({ path, mtime: statSync(path).mtimeMs });
+      }
+      catch {
+        // 見ている間に消えた file は飛ばす。
+      }
+    }
+    days += 1;
+    if (days >= LATEST_DAYS) break;
+  }
+  if (files.length === 0) return { kind: 'none', reason: '会話の記録が無い' };
+  for (const file of files.sort((a, b) => b.mtime - a.mtime).slice(0, LATEST_FILES)) {
+    const limit = limitOfFile(file.path);
+    if (limit !== undefined) return { kind: 'ok', limit };
+  }
+  return { kind: 'none', reason: '新しい会話の記録に、5 時間の枠の行が無い' };
+}

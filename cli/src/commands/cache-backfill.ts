@@ -121,7 +121,8 @@ export async function cacheBackfill(ctx: Context, options: { dryRun?: boolean, y
   const oldest = new Date(ctx.now().getTime() - CACHE_BACKFILL_DAYS * 24 * 60 * 60 * 1000).toISOString();
   const records = sweepOrder(ctx)
     .map(name => ctx.state.read<UsageSessionRecord>(`sessions/${name}.jsonc`))
-    .filter((s): s is UsageSessionRecord => s !== undefined);
+    // Codex CLI の会話は見ない（会話の記録の形が違い、リクエストの間隔と cache の行は作らない）。
+    .filter((s): s is UsageSessionRecord => s !== undefined && s.cli !== 'codex');
   // 同じ起こしの session が写しを分け合う時は、取り込みがそのリクエストを付けた session（控えの id）が送る。
   // まだ取り込んでいないリクエストは、取り込みと同じ順（起こしの古い順）で、先に読んだ session が送る。
   const owner = new Map<string, string>();

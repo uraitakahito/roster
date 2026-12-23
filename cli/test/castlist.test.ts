@@ -718,8 +718,8 @@ describe('hello と castlist', () => {
     await sessionStart(hook, startInput('startup', SID2), 'codex');
     expect(writes(got()).find(r => r.path === '/api/sessions')?.body).toMatchObject({ bindings: [{ type: 'codex.session', value: SID2 }] });
     expect(readSession(hook, SID2)).toMatchObject({ cli: 'codex' });
-    // Codex CLI の会話の記録（rollout）は控えない。
-    expect(readSession(hook, SID2)).not.toHaveProperty('transcript');
+    // Codex CLI の会話の記録（rollout）の path も控える（トークンの数の取り込みが読む）。
+    expect(readSession(hook, SID2)).toHaveProperty('transcript');
     // 続く guard・hello も、同じ鍵（codex.session）で送る。会話は 2 つの鍵に割れない。
     const later = mark();
     expect(await guard(hook, bashInput(SID2), 'codex')).toEqual({ allow: true });

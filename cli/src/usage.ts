@@ -202,12 +202,13 @@ export function bucketOf(totalInputTokens: number): number {
   return Math.min(LAST_BUCKET, Math.floor(totalInputTokens / BUCKET_WIDTH));
 }
 
-function count(value: unknown): number {
+/** 数の欄を、0 以上の整数にする（数でない・負の値は 0）。 */
+export function count(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
 }
 
 /** 時刻の字を UTC の ISO の字に揃える。字でない・読めない時刻は undefined。 */
-function utc(value: unknown): string | undefined {
+export function utc(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined;
   const time = Date.parse(value);
   return Number.isNaN(time) ? undefined : new Date(time).toISOString();

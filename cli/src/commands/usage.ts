@@ -38,8 +38,11 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import type { Context } from '../context.ts';
 import { castlistUrl, issuerOf, listUsage, putRequestInterval, putUsage, claudeSessionRef, type Reply, type RequestIntervalInput, type UsageInput } from '../castlist.ts';
+import { findRollout, readCodexRequests } from '../codex-usage.ts';
 import { envOf } from '../env.ts';
+import type { Cli } from '../protocol.ts';
 import type { RoleRecord } from '../roster.ts';
+import { sessionRef } from '../session.ts';
 import { flushWork, MAX_ATTEMPTS, WORK_BUDGET_MS } from './work.ts';
 import { readRequests, sumRows, toRows, unpricedModels, withNewNames, type ApiRequest, type StoredRow, type UsageRow } from '../usage.ts';
 import { readGaps, type FileLast, type GapRow } from '../cache-gaps.ts';
@@ -47,6 +50,8 @@ import { readGaps, type FileLast, type GapRow } from '../cache-gaps.ts';
 /** セッションの控え（`sessions/<session の id>.jsonc`）のうち、取り込みが読む欄。 */
 export interface UsageSessionRecord {
   session: string
+  /** この会話を動かす AI の CLI（無ければ Claude Code）。Codex CLI の会話は、会話の記録（rollout）を codex-usage.ts の読み手で読む。 */
+  cli?: Cli
   id: string
   name: string
   launch?: string
@@ -130,9 +135,14 @@ function configDir(env: NodeJS.ProcessEnv): string {
 /**
  * セッションの写しの path。セッションの控えに在ればそれ（そのセッションの hook が書く）、無ければ Claude Code の置き場の `projects/<セッションが始まった folder>/<session の id>.jsonl` を探す
  * （前の版で始まったセッション・控えに path の無いセッション。写しは、セッションが始まった folder ごとに別の folder に入る）。見つからなければ undefined。
+ * Codex CLI の会話は、控えに無ければ Codex の置き場（`$CODEX_HOME`。無ければ探さない）の下を、会話の id で探す（Claude Code の置き場は見ない）。
  */
-export function transcriptOf(ctx: Pick<Context, 'env'>, record: Pick<UsageSessionRecord, 'session' | 'transcript'>): string | undefined {
+export function transcriptOf(ctx: Pick<Context, 'env'>, record: Pick<UsageSessionRecord, 'session' | 'transcript' | 'cli'>): string | undefined {
   if (record.transcript !== undefined && existsSync(record.transcript)) return record.transcript;
+  if (record.cli === 'codex') {
+    const home = ctx.env.CODEX_HOME;
+    return home === undefined || home === '' ? undefined : findRollout(home, record.session);
+  }
   const projects = join(configDir(ctx.env), 'projects');
   let folders: string[];
   try {
@@ -220,11 +230,11 @@ const withoutPending = (state: UsageState): UsageState => {
 
 /**
  * 行を castlist の本文にする。控えた行は、更新の前に前の名（`turns`・`maxContext`）で書いた物でありうるので、新しい名に読み替えてから組む
- * （castlist 3.0.0 は新しい名だけを受ける。t-m4kv）。
+ * （castlist 3.0.0 は新しい名だけを受ける。t-m4kv）。送り手は、その会話の鍵（Claude Code は `claude.session:…`、Codex CLI は `codex.session:…`）。
  */
-function bodyOf(sid: string, row: UsageRow): UsageInput {
+function bodyOf(sid: string, row: UsageRow, cli: Cli): UsageInput {
   const { fromAt, toAt, ...rest } = withNewNames(row);
-  return { by: claudeSessionRef(sid), ...rest, fromAt: new Date(fromAt), toAt: new Date(toAt) };
+  return { by: sessionRef({ cli, id: sid }), ...rest, fromAt: new Date(fromAt), toAt: new Date(toAt) };
 }
 
 /**
@@ -284,6 +294,8 @@ function addGaps(had: readonly PendingGap[] | undefined, rows: readonly GapRow[]
 interface Round {
   /** 今の控え（書いた物）。回の終わりに、5xx を受けた行の回数を足して書く。 */
   state: UsageState
+  /** その会話を動かす AI の CLI（行の送り手の鍵の種類）。 */
+  cli: Cli
   /** 5xx でない応答（200・201・400・409 など）を受けたか（castlist の DB が生きているか）。 */
   alive: boolean
   /** alive になる前の、5xx の続き。 */
@@ -310,7 +322,7 @@ type Stop = 'down' | 'busy' | 'old' | 'failing';
 /** 回の初めから 5xx がこれだけ続いたら、確かめの行を 1 つ送り、それも 5xx なら行に依らない落ちとみなす。 */
 const STREAK_MAX = 3;
 
-const newRound = (state: UsageState): Round => ({ state, alive: false, streak: 0, outcome: new Map(), fresh: { gaps: [], pending: [] } });
+const newRound = (state: UsageState, cli: Cli): Round => ({ state, cli, alive: false, streak: 0, outcome: new Map(), fresh: { gaps: [], pending: [] } });
 
 const untried = (round: Round) => (item: Item): boolean => !round.outcome.has(item.key);
 
@@ -361,11 +373,12 @@ async function sendItems(round: Round, items: readonly Item[]): Promise<'ok' | S
 }
 
 /** 使用量の行を送る物。 */
-function usageItem(ctx: Context, url: string, sid: string, row: PendingRow, old: boolean, wait?: () => number): Item {
+function usageItem(ctx: Context, url: string, round: Round, row: PendingRow, old: boolean, wait?: () => number): Item {
+  const sid = round.state.session;
   return {
     key: row.id,
     old,
-    put: () => putUsage(ctx, url, row.id, bodyOf(sid, row.row), new Date(row.sentAt), wait?.()),
+    put: () => putUsage(ctx, url, row.id, bodyOf(sid, row.row, round.cli), new Date(row.sentAt), wait?.()),
     refuse: reply => ctx.state.append(REFUSED_FILE, { at: ctx.now().toISOString(), id: row.id, session: sid, code: reply.code, error: reply.error }),
   };
 }
@@ -392,7 +405,7 @@ async function sendPending(ctx: Context, url: string, round: Round, wait?: () =>
   const { state } = round;
   const pending = state.pending;
   if (pending === undefined) return 0;
-  const items = pending.rows.map((row, index) => usageItem(ctx, url, state.session, row, index === 0, wait));
+  const items = pending.rows.map((row, index) => usageItem(ctx, url, round, row, index === 0, wait));
   round.fresh = { gaps: (state.gapPending ?? []).filter(fresh).map(g => gapItem(ctx, url, state.session, g, wait)), pending: items };
   const step = await sendItems(round, items);
   round.fresh.pending = [];
@@ -433,7 +446,7 @@ async function sendRest(ctx: Context, url: string, round: Round, wait?: () => nu
   let step = await sendItems(round, first);
   const gapsOld = step === 'old';
   if (gapsOld) step = 'ok';
-  if (step === 'ok') step = await sendItems(round, retry.map(row => usageItem(ctx, url, sid, row, false, wait)));
+  if (step === 'ok') step = await sendItems(round, retry.map(row => usageItem(ctx, url, round, row, false, wait)));
   if (step === 'ok' && !gapsOld) step = await sendItems(round, later);
   const left = <T>(rows: T[], key: (row: T) => string): T[] => rows.filter(row => round.outcome.get(key(row))?.kind !== 'gone');
   const next: UsageState = { ...state };
@@ -490,7 +503,7 @@ function lastOf(state: UsageState, path: string, from: number, agent?: string): 
 }
 
 async function pushLocked(ctx: Context, url: string, record: UsageSessionRecord, wait?: () => number): Promise<Pushed> {
-  const round = newRound(readUsageState(ctx, record.session));
+  const round = newRound(readUsageState(ctx, record.session), record.cli ?? 'claude');
   try {
     return await pushRound(ctx, url, record, round, wait);
   }
@@ -502,6 +515,7 @@ async function pushLocked(ctx: Context, url: string, record: UsageSessionRecord,
 /**
  * 取り込みの 1 回: 前の回の pending → 写しを読んだ新しい pending → 間の attempts が 0 の行 → retry → 間の attempts が 1 以上の行、の順に送る。
  * 回の初めから 5xx が続いた（failing）時は、その session だけをやめて none（片付けは次のセッションへ進む）。
+ * Codex CLI の会話は、会話の記録（rollout）1 つだけを Codex の読み手で読む（subagent の file と、リクエストの間隔と cache の行は無い）。
  */
 async function pushRound(ctx: Context, url: string, record: UsageSessionRecord, round: Round, wait?: () => number): Promise<Pushed> {
   const sid = record.session;
@@ -530,7 +544,17 @@ async function pushRound(ctx: Context, url: string, record: UsageSessionRecord, 
   const requests: ApiRequest[] = [];
   const ids: string[] = [];
   const gaps: GapRow[] = [];
-  for (const file of [{ path: transcript, agent: undefined }, ...agentFiles(transcript, sid)]) {
+  if (record.cli === 'codex') {
+    const from = files[transcript] ?? 0;
+    const read = readFrom(transcript, from);
+    if (read.to !== from) {
+      const reading = readCodexRequests(read.lines, { skip });
+      requests.push(...reading.requests);
+      ids.push(...reading.ids);
+      files[transcript] = read.to;
+    }
+  }
+  for (const file of record.cli === 'codex' ? [] : [{ path: transcript, agent: undefined }, ...agentFiles(transcript, sid)]) {
     const from = files[file.path] ?? 0;
     // 生きた数えが初めて読む file: 読んだ所を境にする（送り足しが先に書いていれば、それのまま）。
     gapFrom[file.path] ??= from;
@@ -752,14 +776,17 @@ export async function usageCheck(ctx: Context, options: { from?: string, to?: st
       const seen = seenByLaunch.get(record.launch ?? record.session) ?? new Set<string>();
       seenByLaunch.set(record.launch ?? record.session, seen);
       const mine = (id: string): boolean => (owner.get(id) ?? (seen.has(id) ? undefined : record.session)) === record.session;
-      for (const file of [{ path: transcript, agent: undefined }, ...agentFiles(transcript, record.session)]) {
-        const reading = readRequests(readFrom(file.path, 0).lines, file.agent === undefined ? {} : { agent: file.agent });
+      const codex = record.cli === 'codex';
+      for (const file of [{ path: transcript, agent: undefined }, ...(codex ? [] : agentFiles(transcript, record.session))]) {
+        const lines = readFrom(file.path, 0).lines;
+        const reading = codex ? readCodexRequests(lines) : readRequests(lines, file.agent === undefined ? {} : { agent: file.agent });
         requests.push(...reading.requests.filter(r => mine(r.id)));
         for (const id of reading.ids) seen.add(id);
       }
       requests = requests.filter(r => inWindow(r.at));
     }
-    for (const model of unpricedModels(requests)) unpriced.add(model);
+    // Codex CLI の model は値段の表に載せない（月ぎめなので、額は 0 と決めてある）。知らせるのは Claude Code の会話の分だけ。
+    if (record.cli !== 'codex') for (const model of unpricedModels(requests)) unpriced.add(model);
     const stored = await storedRows(ctx, url, record.id, from, to);
     if (!Array.isArray(stored)) {
       if (stored.kind === 'refused') return [`castlist（${url}）が断りました（${stored.code}: ${stored.error}）`];
