@@ -118,6 +118,25 @@ describe('頼みのたびに、写しを置き直す（roster ask review）', ()
     expect(issueView(w.staff, 'AI-8')).toContain('題: 初めの題');
   });
 
+  test('acli の出力が JSON でなくても頼みは通り、前の写しが残る', async () => {
+    const w = await asked('codex');
+    w.answers.set(VIEW, { status: 0, stdout: '<html>壊れた答え</html>', stderr: '' });
+    const plan = await w.put(w.se, 'plan');
+    const out = await askReview(w.se, { url: plan, wait: 0 });
+    expect(out.join('\n')).toMatch(/課題の写しを新しくできなかった（.+）。前の写しのまま頼んだ/);
+    expect(w.posted('file:2').at(-1)?.text).toContain('【ask-review】');
+    expect(readReviews(w.tpm).find(r => r.url === plan)?.brief).toBeDefined();
+    expect(issueView(w.staff, 'AI-8')).toContain('題: 初めの題');
+  });
+
+  test('道具が別の Key を返しても（課題を移した）、頼んだ Key で読める', async () => {
+    const w = await asked('codex');
+    const moved = jira('移した題');
+    w.answers.set(VIEW, { ...moved, stdout: moved.stdout.replace('"AI-8"', '"NEW-3"') });
+    await askReview(w.se, { url: await w.put(w.se, 'plan'), wait: 0 });
+    expect(issueView(w.staff, 'AI-8')).toContain('題: 移した題');
+  });
+
   test('レビューのメンバーが Claude Code なら、読み直さない', async () => {
     const w = await asked('claude');
     const before = w.acli().length;

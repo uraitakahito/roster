@@ -265,8 +265,8 @@ async function refreshIssueCopy(ctx: Context, member: RoleRecord): Promise<strin
     return [`課題の写しを置き直した: ${url}`];
   }
   catch (e) {
-    if (!(e instanceof TpmError)) throw e;
-    return [`課題の写しを新しくできなかった（${e.message.split('\n')[0] ?? ''}）。前の写しのまま頼んだ`];
+    // どの誤りも受ける（acli が JSON でない物を返した・写しを書けない、も）。ここで投げると、足した頼みが送られないまま残り、打ち直しが止まる。
+    return [`課題の写しを新しくできなかった（${(e as Error).message.split('\n')[0] ?? ''}）。前の写しのまま頼んだ`];
   }
 }
 

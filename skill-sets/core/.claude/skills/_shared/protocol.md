@@ -170,7 +170,7 @@ Auditor（監査のメンバー。居場所の題 `Audit` で Product Manager �
 
 1. **頼む**（課題のメンバー）: `roster ask review --url <見る物の URL> [--url <PR>…] [--focus "<見てほしい所>"] [--light]`。見る物は、置き場のページ（計画・提案）か PR の URL。命令が、頼みから Staff Engineer メンバーへの依頼書を作って置き、**メンバーが居なければ起こし**（名乗るまで待つ。90 秒まで）、**居れば【ask-review】をメンバーへじかに送る**（見直しは、前の指摘を知る同じメンバーがする。前の頼みがまだ返っていなければ、その後ろに積まれる）。状態が `回答待ち(レビュー): <見る物>` になる。待つ間、レビューに依らない作業は続けてよい。
    - PR の URL は `gh pr create` の答えから写す。`roster ask review`・`roster watch pr`・`roster watch main`・`roster pr merge`・`roster report merged`・`roster report doc-fix` は、名指した PR の head の branch が `<課題の Key を小文字に>/` で始まらず題にも課題の Key が無い時と、状態が合わない時（merge 済みの PR にレビューを頼む など）は、止めて、自分の物らしい開いた PR を出す（t-6ruy。台帳 #759・#808・#848・#849・#868）。出た PR を確かめて打ち直す。正しく別の PR を名指す時（Tech Lead メンバーの受け持ち・頼まれて見張る PR など）だけ `--not-mine "<訳>"` を付ける。
-2. **見て返す**（Staff Engineer メンバー）: レビューのページを置き（`roster page put <file> --kind review`。課題の Key の folder に入る）、`roster report review` で返す。【review】が、頼んだ課題のメンバーへじかに届き、課題があれば「レビュー」の記録が書かれる。
+2. **見て返す**（Staff Engineer メンバー）: レビューのページを置き（`roster page put <file> --kind review`。課題の Key の folder に入る）、`roster report review` で返す。【review】が、頼んだ課題のメンバーへじかに届き、課題があれば「レビュー」の記録が書かれる（Jira の課題では、Codex CLI で動くメンバーは記録を書かず、頼んだメンバーの次の記録に判定の行が載る。上の「記録」）。
 3. **扱う**（課題のメンバー）: レビューのページを読み、指摘を自分で確かめてから扱う。
 
 | 判定 | 意味 | 課題のメンバーのすること |

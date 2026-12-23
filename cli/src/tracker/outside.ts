@@ -16,6 +16,9 @@ import type { CloseResult, StartResult, Tracker, TrackerIssue } from './types.ts
 /** 打った者が、Jira の道具を呼べない所（Codex CLI の囲いの中）に居るか。 */
 export const insideJiraFence = (env: NodeJS.ProcessEnv): boolean => insideCli(env) === 'codex';
 
+/** 打った者が、その Key の課題を写しで読むか（囲いの中で、Jira の Key の時）。 */
+export const readsCopyOf = (ctx: { env: NodeJS.ProcessEnv, exec: Exec }, key: string): boolean => insideJiraFence(ctx.env) && new JiraTracker(ctx.exec).owns(key);
+
 /** 頼む先のメンバーが、課題を写しで読むか（Codex CLI で動くメンバー）。頼む側は、頼みのたびに写しを置き直す。 */
 export const readsIssueCopy = (member: Pick<RoleRecord, 'cli'>): boolean => member.cli === 'codex';
 
@@ -24,7 +27,7 @@ export const readsIssueCopy = (member: Pick<RoleRecord, 'cli'>): boolean => memb
  * 打った者が囲いの中で、判定を書く先（issue）が、記録の先の在る Jira の課題の時。記録の先の無い課題・GitHub の Issue は、今までどおり。
  */
 export function carriesReviewNote(ctx: { env: NodeJS.ProcessEnv, exec: Exec, tracker: Pick<Tracker, 'owns'> }, issue: string | undefined): boolean {
-  return issue !== undefined && insideJiraFence(ctx.env) && new JiraTracker(ctx.exec).owns(issue) && ctx.tracker.owns(issue);
+  return issue !== undefined && readsCopyOf(ctx, issue) && ctx.tracker.owns(issue);
 }
 
 /** 状態の folder に残す課題の写し（roster issue view と同じ中身と、読んだ時刻）。 */
@@ -36,9 +39,12 @@ export interface IssueCopy {
 /** 写しの file の名（Key ごとに 1 つ。新しい写しが前の物を上書きする）。 */
 const copyFile = (key: string): string => `issue-copies/${key}.jsonc`;
 
-/** 読んだ課題を、状態の folder に写す（囲いの外で課題の写しのページを置く時に呼ぶ）。 */
-export function saveIssueCopy(state: Pick<State, 'write'>, issue: TrackerIssue, at: Date): void {
-  state.write(copyFile(issue.key), { at: at.toISOString(), issue } satisfies IssueCopy);
+/**
+ * 読んだ課題を、状態の folder に写す（囲いの外で課題の写しのページを置く時に呼ぶ）。
+ * file の名は、頼んだ Key（key）で付ける。課題を移すと道具は別の Key を返すが、読む側は頼んだ Key で引く。
+ */
+export function saveIssueCopy(state: Pick<State, 'write'>, key: string, issue: TrackerIssue, at: Date): void {
+  state.write(copyFile(key), { at: at.toISOString(), issue } satisfies IssueCopy);
 }
 
 /** 状態の folder の課題の写し（無ければ undefined）。 */

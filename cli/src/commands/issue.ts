@@ -6,7 +6,7 @@ import { allRoles, requireTpmSide } from '../roster.ts';
 import { TpmError } from '../skill-sets.ts';
 import { GithubTracker } from '../tracker/github.ts';
 import { JiraTracker } from '../tracker/jira.ts';
-import { insideJiraFence, jiraTracker, saveIssueCopy } from '../tracker/outside.ts';
+import { jiraTracker, readsCopyOf, saveIssueCopy } from '../tracker/outside.ts';
 import type { StartResult, StartSkip, Tracker, TrackerComment, TrackerIssue } from '../tracker/types.ts';
 import { putPage } from './page.ts';
 
@@ -39,7 +39,7 @@ function readIssue(ctx: Context, key: string): TrackerIssue {
   }
   catch (e) {
     // 囲いの中の Jira は写しを読むだけで、道具の認証は関わらない（誤りの字が次の手を持つ）。
-    if (!(e instanceof TpmError) || (insideJiraFence(ctx.env) && new JiraTracker(ctx.exec).owns(key))) throw e;
+    if (!(e instanceof TpmError) || readsCopyOf(ctx, key)) throw e;
     throw new TpmError(`${e.message}\nKey が正しいかと、認証を ${authCheck(ctx, key)} で確かめてください。認証が無ければ、roster ask tpm で Product Manager に login を頼んでください`);
   }
 }
@@ -106,7 +106,7 @@ export async function copyIssue(ctx: Context, issueKey: string, roleKey: string)
   const at = ctx.now();
   const { url } = await putPage(ctx, { text: issuePage(issue, at) }, 'issue', roleKey);
   // Codex CLI で動くメンバーの roster issue view が読む写し（tracker/outside.ts）。写しを読んだ物（囲いの中で打った時）は、新しい写しにしない。
-  if (issue.copiedAt === undefined) saveIssueCopy(ctx.state, issue, at);
+  if (issue.copiedAt === undefined) saveIssueCopy(ctx.state, issueKey, issue, at);
   return url;
 }
 
