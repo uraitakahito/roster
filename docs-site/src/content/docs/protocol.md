@@ -10,7 +10,7 @@ description: 決まりは protocol.md の文と roster の CLI に分けてあ�
 
 「メンバー」は、役割を 1 つ受け持つ Claude Code 1 人ぶんの組（名簿の 1 行・herdr の居場所・そこで動く Claude Code）。メンバーは `/clear` の後も同じ物で、Claude Code の session 1 つは「セッション」と呼ぶ（メンバー 1 人が、`/clear` や起こし直しで、いくつものセッションをこなす。[セッションの台帳](#セッションの台帳castlist)）。code と命令では、メンバーを英語で member と書き（`roster member add`・`--members`・名簿の控え `repo-members.jsonl`）、メンバーの居場所は workspace と書く（型の `Workspace…`）。英語の前の名は seat（t-2gjz まで。状態の folder の `file-transport/seats/` は、その名のまま）。前の名は「担当」と「アクター」（2026-12 の t-2gjz まで）、その前は「席」（t-mmen まで）。どれも台帳・監査のページ・ほかの repo には残る。
 
-TPM メンバーが書く依頼書には、その課題だけのことを書く（ひな形は `skill-sets/core/.claude/skills/tpm/brief-template.md`）。TPM メンバーは振る前に課題を読み（`roster issue view`）、新しいメンバーを起こす依頼書には課題の概要の節を書く。repo や資料を調べて案を出すのはメンバー。
+TPM（Technical Program Manager）メンバーが書く依頼書には、その課題だけのことを書く（ひな形は `skill-sets/core/.claude/skills/tpm/brief-template.md`）。TPM メンバーは振る前に課題を読み（`roster issue view`）、新しいメンバーを起こす依頼書には課題の概要の節を書く。repo や資料を調べて案を出すのはメンバー。
 
 ## 層
 

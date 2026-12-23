@@ -5,7 +5,7 @@ description: 使う側の project に置く .claude/roles/config.jsonc（課題�
 
 ## `.claude/roles/config.jsonc`（任意）
 
-TPM メンバーを起こした folder（project）に置くと、道具の選び方・追加の skill セット・起こすメンバーの既定を替えられる。`roster` の命令が読む。project の直下の folder にも設定があれば、集めて 1 つに合わせる（下の「[直下の folder の設定](#直下の-folder-の設定)」）。JSONC（`//`・`/* */` のコメントと、`}`・`]` の前の末尾のカンマを許す JSON）で書く。
+TPM（Technical Program Manager）メンバーを起こした folder（project）に置くと、道具の選び方・追加の skill セット・起こすメンバーの既定を替えられる。`roster` の命令が読む。project の直下の folder にも設定があれば、集めて 1 つに合わせる（下の「[直下の folder の設定](#直下の-folder-の設定)」）。JSONC（`//`・`/* */` のコメントと、`}`・`]` の前の末尾のカンマを許す JSON）で書く。
 
 古い名前の `.claude/roles/config.json` があると、`roster` の命令はそれを読まずに止まる。`config.jsonc` が無ければ名前を替える `mv` を出す（中身はそのまま JSONC として読めるので、名前を替えるだけで移せる）。両方あれば、`config.json` を消すよう言う（要る中身は先に `config.jsonc` へ移す）。
 

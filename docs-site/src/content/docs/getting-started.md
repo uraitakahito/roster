@@ -30,7 +30,7 @@ npm install -g corepack && corepack enable && nodenv rehash   # pnpm を出す�
    ```
 
    詳しくは[運用の「新しい環境の準備」](/operations/#新しい環境の準備roster-setup)。container が止まった時（PC の再起動の後など）も、同じ `roster setup` を打つ（[運用の「止まった時」](/operations/#止まった時pc-の再起動の後など)）。
-5. 下の「起動のしかた」で TPM メンバーを起こす。
+5. 下の「起動のしかた」で TPM（Technical Program Manager）メンバーを起こす。
 
 ## 起動のしかた
 

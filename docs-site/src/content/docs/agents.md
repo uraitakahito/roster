@@ -85,7 +85,7 @@ roster の文書の図を、写しを見て位置だけ直す subagent。
 
 Dependabot の PR を読んで、判定の表を返す subagent。
 
-- skill `dependabot-scan` だけが使う（Haiku。`skill-sets/dependabot/.claude/agents/dependabot-scanner.md`）。TPM メンバーの `/dependabot-triage` が呼ぶ。
+- skill `dependabot-scan` だけが使う（Haiku。`skill-sets/dependabot/.claude/agents/dependabot-scanner.md`）。TPM（Technical Program Manager）メンバーの `/dependabot-triage` が呼ぶ。
 - 読むだけ。PR に書き込まず、誰も起こさない（guard が、`gh search prs`・`gh pr checks`・`release-age.ts` の 1 つだけに絞る）。
 
 ## audit-reader
