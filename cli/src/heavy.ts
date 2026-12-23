@@ -84,13 +84,13 @@ function writePermits(dir: string, permits: Permit[]): void {
 
 /**
  * 記録の鍵を取って run を動かし、手放す。持ち主の process がもう居ない鍵は取り直す。
- * 居る間は少し待って取り直し、LOCK_WAIT_MS の内に取れなければ、何もせずに止まる。
+ * 居る間は少し待って取り直し、waitMs の内に取れなければ、run を動かさずに止まる。
  */
-export function withPermitsLock<T>(dir: string, run: () => T): T {
+export function withPermitsLock<T>(dir: string, run: () => T, waitMs = LOCK_WAIT_MS): T {
   mkdirSync(dir, { recursive: true });
   const lock = join(dir, PERMITS_LOCK);
   const owner = newLockOwner();
-  const deadline = Date.now() + LOCK_WAIT_MS;
+  const deadline = Date.now() + waitMs;
   while (!tryTakeLock(lock, owner, String(process.pid))) {
     const held = lockHolder(lock);
     // 今消えた・空（持ち主が手放す途中）なら、すぐ取り直す。
@@ -123,7 +123,7 @@ export type PermitResult = { kind: 'given', permit: Permit } | { kind: 'busy', h
  * 鍵の中で、過ぎていない許しが無ければ 1 行書く（過ぎた行は消す）。在れば何も書かずに busy を返す。
  * 同じ時に何人が打っても、given が返るのは 1 人だけ。
  */
-export function givePermit(dir: string, ask: { project: string, key: string, what: string, minutes: number }, now: () => Date): PermitResult {
+export function givePermit(dir: string, ask: { project: string, key: string, what: string, minutes: number }, now: () => Date, waitMs = LOCK_WAIT_MS): PermitResult {
   return withPermitsLock(dir, () => {
     const { permits, bad } = readPermits(dir);
     requireReadable(dir, bad);
@@ -134,18 +134,23 @@ export function givePermit(dir: string, ask: { project: string, key: string, wha
     const permit: Permit = { from: stamp(at), until: stamp(new Date(at.getTime() + ask.minutes * 60_000)), project: ask.project, key: ask.key, what: ask.what };
     writePermits(dir, [permit]);
     return { kind: 'given', permit };
-  });
+  }, waitMs);
 }
 
-/** 鍵の中で、Key の行を消す（過ぎた行も消す）。消した行のうち、まだ効いていた物を返す。 */
-export function endPermit(dir: string, key: string, now: () => Date): Permit[] {
+/**
+ * 鍵の中で、Key といつまでの両方が合う行を消す（過ぎた行も消す）。消した行のうち、まだ効いていた物を返す。
+ * Key だけでは消さない: 遅れて届いた「止めた」の知らせで、同じ Key の後の許し（同じメンバーの次の枠・別の project の同じ Key）を消すと、
+ * その後の頼みが通って重い試しが重なる。枠は重ならないので、いつまでが枠を名指す。
+ */
+export function endPermit(dir: string, slot: { key: string, until: Date }, now: () => Date, waitMs = LOCK_WAIT_MS): Permit[] {
   return withPermitsLock(dir, () => {
     const { permits, bad } = readPermits(dir);
     requireReadable(dir, bad);
     const at = now();
     const live = permits.filter(p => permitOpen(p, at));
-    const ended = live.filter(p => p.key === key);
-    if (ended.length > 0 || live.length < permits.length) writePermits(dir, live.filter(p => p.key !== key));
+    const hit = (p: Permit): boolean => p.key === slot.key && Date.parse(p.until) === slot.until.getTime();
+    const ended = live.filter(hit);
+    if (ended.length > 0 || live.length < permits.length) writePermits(dir, live.filter(p => !hit(p)));
     return ended;
-  });
+  }, waitMs);
 }
