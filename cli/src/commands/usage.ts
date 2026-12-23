@@ -962,6 +962,7 @@ const WINDOW_DAYS = 31;
 /**
  * 突き合わせ（roster castlist usage-check）: 窓の内の API リクエストを、session の記録から直に数えた値と、castlist の行の合計を、セッションごとに並べる。
  * 数える関数は取り込みと同じなので、違いは、取り込み（どこまで読んだか・送り直し・時の境）の誤りか、まだ送っていない分を表す。
+ * ただし値段の表は今の物で数えるので、表に後から足した model を額 0 で送った行も、額の違いに出る（送った行の額は替わらない）。
  * 既定の窓は、今から 31 日前〜1 時間前（直近の 1 時間は、まだ送っていない分が在りうる）。窓の端は、時の境（UTC）に切り下げる。違いが在れば、最後の行に数を出す。
  */
 export async function usageCheck(ctx: Context, options: { from?: string, to?: string }): Promise<string[]> {
