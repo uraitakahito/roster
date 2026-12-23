@@ -433,8 +433,8 @@ export interface World {
   calls: Call[]
   /** TPM メンバーの周り。 */
   tpm: Context
-  /** key のメンバーの周り（address は居場所の宛先）。 */
-  role: (key: string, address: string) => Context
+  /** key のメンバーの周り（address は居場所の宛先。env は、足す環境変数: Codex CLI の中の印など）。 */
+  role: (key: string, address: string, env?: NodeJS.ProcessEnv) => Context
   /** file の連携（居場所の見た目・起こす命令を読む）。 */
   wire: FileTransport
   /** 偽の置き場（roster page …・roster file … と、roster assign の課題の写しが使う。API は生成した client で、本文は curl で受ける）。 */
@@ -622,7 +622,7 @@ export function world(config: Record<string, unknown> = {}, env: NodeJS.ProcessE
     store,
     asked: () => [...store.requests.map(r => `${r.method} ${r.path}`), ...calls.filter(c => c.cmd === 'curl').map(c => `GET ${c.args.at(-1) ?? ''}`)],
     tpm,
-    role: (key, address) => at({ ROSTER_PROJECT: project, ROSTER_KEY: key, ROSTER_ADDRESS: address }),
+    role: (key, address, more = {}) => at({ ROSTER_PROJECT: project, ROSTER_KEY: key, ROSTER_ADDRESS: address, ...more }),
     wire: new FileTransport(tpm.state, 'file:tpm'),
     slept: () => slept,
     prs,

@@ -33,10 +33,13 @@ export function route(trackers: RolesConfig['trackers'], exec: Exec, key: string
 export class RoutedTracker implements Tracker {
   private readonly trackers: RolesConfig['trackers'];
   private readonly exec: Exec;
+  private readonly jira: () => Tracker;
 
-  constructor(trackers: RolesConfig['trackers'], exec: Exec) {
+  /** jira は、Jira の道具の作り方（Codex CLI の囲いの中では、写しを読む物に替わる。tracker/outside.ts）。 */
+  constructor(trackers: RolesConfig['trackers'], exec: Exec, jira: () => Tracker = () => new JiraTracker(exec)) {
     this.trackers = trackers;
     this.exec = exec;
+    this.jira = jira;
   }
 
   /** 記録を書く先がある Key か。 */
@@ -63,6 +66,6 @@ export class RoutedTracker implements Tracker {
   private pick(key: string): Tracker {
     const to = route(this.trackers, this.exec, key);
     if (to === undefined) throw new TpmError(`課題管理の課題ではありません: ${key}`);
-    return to.tool === 'jira' ? new JiraTracker(this.exec) : new GithubTracker(this.exec, to.source.dir);
+    return to.tool === 'jira' ? this.jira() : new GithubTracker(this.exec, to.source.dir);
   }
 }

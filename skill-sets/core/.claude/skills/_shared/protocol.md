@@ -103,7 +103,7 @@ Auditor（監査のメンバー。居場所の題 `Audit` で Product Manager �
 |---|---|
 | `roster report done --kind <種類>` | `提案`・`計画`・`結果`・`監査`（`--kind` の `proposal`・`plan`・`result`・`audit`）。成果の URL と、`--point` の要点（3 つまで） |
 | `roster report doc-fix` | `文書の修正`。PR の URL |
-| `roster report review` | `レビュー`。レビューのページの URL と、判定 |
+| `roster report review` | `レビュー`。レビューのページの URL と、判定。Codex CLI で動くメンバーは、囲いの中から Jira の道具（acli）を呼ばないので、この記録を書かない: 判定とレビューのページの URL は、頼んだメンバーが次に書く記録（上の `roster report done` など）の中に `レビュー（<判定>）: <URL>` の行で載る |
 | `roster ask pm` | `確認`。確認のページの URL と、項目の題 |
 | `roster answer`（TPM メンバー） | `決定`。【answer】を返す前に書かれる |
 | `roster report end` | `結果`。続けて課題を済みにする（メンバーの交代の【dismiss】のときは済みにしない）。済みにできなかったら、止まらずに【end】を送り、本文に `課題を閉じられなかった` の訳を足す（自分では打ち直さない。TPM メンバーが `roster issue close` で打ち直す） |
@@ -212,6 +212,7 @@ Auditor（監査のメンバー。居場所の題 `Audit` で Product Manager �
 - `roster hello` が `課題の中身:` の行を返したら、依頼書と一緒に読む。依頼書に Jira や GitHub の URL しか無くても、まずこれで読む。
 - 読めなければ、出た誤りのとおりに Key と道具の認証を確かめる。認証が無ければ `roster ask tpm` で、Product Manager に login を頼むことを送る。
 - `t-` の Key には課題管理の課題が無い。中身は依頼書にある。
+- **Codex CLI で動くメンバー**の `roster issue view` は、Jira の課題では道具（acli）を呼ばず、頼む側が囲いの外で読んで置いた写しを出す（1 行目に `写し: <読んだ時刻> に読んだ物`。今の中身ではない）。写しは、レビューを頼むたびに置き直される。写しの無い Key は読めない（要るなら、判定「見られなかった」で返すか `roster ask tpm`）。GitHub の Issue は、今までどおり読む。
 - 課題の写し: Key が読める形なら、`roster assign` が振るたびに課題を読み、写しのページ（`issue-<番号>.html`）を置く。`roster hello` と【brief】が `課題の写し: <URL>` を返したら、依頼書と一緒に読む（振ったときの中身。新しい中身は `roster issue view`）。読めないまま振られたら `課題の写し: 無し（<訳>）` と出る。
 
 ### Jira の課題の欄を書く

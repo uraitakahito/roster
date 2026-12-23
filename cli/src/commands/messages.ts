@@ -11,7 +11,7 @@ import { recordGateStop, recordWait } from '../evidence.ts';
 import { addIncident, foldIntoIncident, incidentLine, incidentType, INCIDENT_TYPES, ownIncidents, requireLedger, tagLines, type Incident } from '../incidents.ts';
 import { AUDIT_KEY, message, ROLES, TPM_TITLE, WAIT, WAIT_CLOSE, WAIT_NEXT_BRIEF, WAIT_NEXT_BRIEF_LEAD, WAIT_MEMBER_CLOSE, type HeadingId, type WaitKind } from '../protocol.ts';
 import { isAlive, isRepoMember, ownAddress, readRole, repoMembers, requireRole, requireSelf, requireTpm, requireTpmSide, tpmSeat, writeRole, type RoleRecord, type TpmRecord } from '../roster.ts';
-import { latestReview, patchReview, pullKey, readReviews, reviewNote, VERDICTS } from '../reviews.ts';
+import { carriedReviews, clearCarry, latestReview, patchReview, pullKey, readReviews, reviewNote, VERDICTS } from '../reviews.ts';
 import { assertOwnPr } from '../own-pr.ts';
 import { TpmError } from '../skill-sets.ts';
 import { present, putWait, waitFile } from '../status.ts';
@@ -443,12 +443,30 @@ export const noteRole = (role: RoleRecord): string => isRepoMember(role) && role
   ? `${ROLES[role.role].label}（${role.key.slice(role.subject.length + 1)}）`
   : ROLES[role.role].label;
 
-/** 課題に記録を書く。課題が無い・課題管理を使わない project なら書かない。 */
+/**
+ * 課題に記録を書く。課題が無い・課題管理を使わない project なら書かない。
+ * メンバーの記録には、記録「レビュー」を書かずに返った判定（Codex CLI で動くレビューのメンバーの物。頼みの carry）を、リンクの段に 1 行ずつ足す
+ * （同じページ・同じ判定は 1 行）。書けた後に carry を消す。書いた直後に落ちると、同じ行が次の記録にもう 1 度載る（コメントは増えない）。
+ * 足すのは、頼んだメンバー自身の記録だけ: 名簿の行の Key が頼んだメンバーで、書く先が、判定を書くはずだった課題の時。
+ * TPM メンバーの「決定」（受け手の名簿の行で書く）と、レビューのメンバーの「レビュー」には足さず、carry も消さない。
+ * 書けた後に carry を消せなくても、呼んだ命令は止めない（1 行出す。同じ行が次の記録にもう 1 度載る）。
+ */
 export function record(ctx: Context, role: RoleRecord, note: Note): string[] {
   if (role.issue === undefined || !ctx.tracker.owns(role.issue)) return [];
   if (note.kind !== '確認' && note.points.length > MAX_POINTS) throw new TpmError(`記録の要点は ${MAX_POINTS} つまでにしてください（中身はページに書く）`);
-  ctx.tracker.comment(role.issue, note);
-  return [`記録を書いた: ${role.issue}【${note.kind}】`];
+  const carried = note.kind === '決定' || note.kind === 'レビュー' ? [] : carriedReviews(ctx, role.key, role.issue);
+  const lines = new Map(carried.flatMap(r => r.verdict === undefined || r.page === undefined ? [] : [[`${r.verdict} ${r.page}`, { label: `レビュー（${VERDICTS[r.verdict]}）`, url: r.page }] as const]));
+  ctx.tracker.comment(role.issue, lines.size === 0 ? note : { ...note, links: [...note.links, ...lines.values()] });
+  const kept: string[] = [];
+  for (const r of carried) {
+    try {
+      clearCarry(ctx, r.n);
+    }
+    catch (e) {
+      kept.push(`載せた印を消せなかった（頼み #${r.n}: ${(e as Error).message}）。同じ行が、次の記録にもう 1 度載る`);
+    }
+  }
+  return [`記録を書いた: ${role.issue}【${note.kind}】${lines.size === 0 ? '' : `（レビューの判定 ${lines.size} 件を載せた）`}`, ...kept];
 }
 
 // ---- 入口の検査（送る前に見る。どちらも、課題への記録などを書く前に通す） ----
