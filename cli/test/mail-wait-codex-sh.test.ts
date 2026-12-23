@@ -13,12 +13,15 @@ const cli = realpathSync(join(import.meta.dirname, '..'));
 const script = join(cli, 'bin', 'roster-mail-wait-codex');
 const entry = join(cli, 'bin', 'roster');
 
-/** 偽の待つ者: pid と引数を書き、stdin を写し、go の file ができたら、決めた exit code で終わる（2 なら、渡す字を stderr に出す）。止める合図では 0 で終わる。 */
+/**
+ * 偽の待つ者: pid と引数を書き、stdin を写し、go の file ができたら、決めた exit code で終わる（2 なら、渡す字を stderr に出す）。止める合図では 0 で終わる。
+ * trap は、pid を書く前に張る（試験は pid の行を見てすぐ止める合図を送るので、後に張ると、張る前に届いた合図で sh が 143 で死ぬ。AI-111）。
+ */
 const FAKE_WAITER = `#!/bin/sh
 dir=$(cd "$(dirname "$0")/../.." && pwd)
+trap 'echo term >> "$dir/waiter.term"; exit 0' TERM
 echo "$$ $*" >> "$dir/waiter.calls"
 cat > "$dir/stdin.waiter"
-trap 'echo term >> "$dir/waiter.term"; exit 0' TERM
 while [ ! -e "$dir/go" ]; do sleep 0.05; done
 code=$(cat "$dir/waiter.code")
 if [ "$code" = 2 ]; then echo '渡した本文' >&2; fi
