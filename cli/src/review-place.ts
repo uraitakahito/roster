@@ -97,6 +97,53 @@ const remoteUrl = (ctx: Context, pull: { owner: string, repo: string }): string 
 /** 名指した git の folder と作業の木で、守りを付けて git を打つ形。 */
 export const safeGitArgs = (git: string, tree: string, args: string[]): string[] => [`--git-dir=${git}`, `--work-tree=${tree}`, ...SAFE_GIT_CONFIG, ...args];
 
+/**
+ * GitHub と話す git（clone と、origin からの fetch）にだけ付ける資格の旗（t-a7aj）。github.com の https に限って、機械の helper
+ * （macOS の osxkeychain など。Product Manager の画面にキーチェーンのダイアログを出しうる）を空の値で切り、gh の login の資格を使わせる。
+ * private の repo は、資格が無いと `could not read Username for 'https://github.com'` で落ちる（台帳の tag review-clone-https）。
+ * 旗は git の命令の前（`git -c … clone`）に置く。`git clone -c …` は新しい clone の設定に書き残すので使わない（clone の git の folder は
+ * container が読める）。token は helper が git に返すだけで、引数・設定・URL には載らない。git の側の問いも止める（credential.interactive）。
+ */
+export const REMOTE_GIT_CONFIG = ['-c', 'credential.https://github.com.helper=', '-c', 'credential.https://github.com.helper=!gh auth git-credential', '-c', 'credential.interactive=false'];
+
+/**
+ * GitHub と話す git に渡す環境変数。端末に名前を聞かせない（聞く相手の居ないメンバーの居場所で待たずに、すぐ落とす）。
+ * 通信の跡（GIT_TRACE_CURL・GIT_CURL_VERBOSE）は渡さず、跡の字の伏せ（GIT_TRACE_REDACT）は入れたままにする: 親の環境が伏せを外していると、
+ * gh が返した資格の載る Authorization の header が、跡の file か、落ちた時の誤りの文（git の stderr）に残るため（review-3 の指摘 1）。
+ */
+export function remoteEnv(base: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...base, GIT_TERMINAL_PROMPT: '0', GIT_TRACE_REDACT: '1' };
+  delete env.GIT_TRACE_CURL;
+  delete env.GIT_CURL_VERBOSE;
+  return env;
+}
+
+/** 名指した git の folder と作業の木で、守りと資格の旗を付けて、GitHub と話す git を打つ形。 */
+const remoteGitArgs = (git: string, tree: string, args: string[]): string[] => [`--git-dir=${git}`, `--work-tree=${tree}`, ...SAFE_GIT_CONFIG, ...REMOTE_GIT_CONFIG, ...args];
+
+/**
+ * git の誤りの字が、資格を得られなかった落ちか（gh が資格を返さない・git が聞こうとして聞けない）。gh が資格を返さない時の字は、
+ * credential.interactive=false の下では `unable to get password from user`（git 2.56.1 で見た）。
+ */
+const NO_CRED = /unable to get (?:password|username) from user|could not read (?:Username|Password)|terminal prompts disabled/;
+
+/**
+ * git の誤りの字が、資格か相手の repo のどちらが訳か決められない落ちか（認証で断られた・repo が見つからない・401・403・404）。GitHub は、
+ * 読めない account には private の repo を「無い」と返すので、名の誤り・移った repo・権限の不足・使い過ぎの断りを、字からは分けられない。
+ */
+const NOT_READABLE = /Authentication failed|[Rr]epository (?:'[^']*' )?not found|returned error: 40[134]/;
+
+/** 資格の落ちの種類（資格を得られない・読めない訳を決められない）。どちらでもなければ undefined。 */
+const authFail = (stderr: string): 'no-cred' | 'not-readable' | undefined => NO_CRED.test(stderr) ? 'no-cred' : NOT_READABLE.test(stderr) ? 'not-readable' : undefined;
+
+/** 資格に関わる落ちに足す、何を確かめるかの文（落ちが別の訳なら空）。 */
+export function authHint(stderr: string): string {
+  const kind = authFail(stderr);
+  if (kind === 'no-cred') return '\nGitHub の資格を得られませんでした。roster は、この session の gh の login の資格で取り寄せます。gh auth status で、github.com に login しているかを確かめてください（login していなければ、Product Manager に gh auth login を頼む）';
+  if (kind === 'not-readable') return '\nGitHub が、この repo を読ませませんでした。訳は、上の誤りの字からは決められません。repo の名（owner と repo）が合っているか・この session の gh の account がこの repo を読めるか（gh auth status と gh repo view <owner>/<repo>）を確かめてください';
+  return '';
+}
+
 /** 場所を作る（メンバーを起こす前に。空の folder でよい）。 */
 export function ensurePlace(ctx: Context, key: string): string {
   const dir = placeDir(ctx, key);
@@ -108,6 +155,13 @@ export function ensurePlace(ctx: Context, key: string): string {
 function run(ctx: Context, args: string[], what: string): string {
   const r = ctx.exec('git', args);
   if (r.status !== 0) throw new TpmError(`${what}に失敗しました: ${r.stderr.trim()}`);
+  return r.stdout;
+}
+
+/** GitHub と話す git を、資格の旗と環境変数を付けて打つ。しくじれば訳（git の stderr と、資格が足りない時の文）を出して止まる。 */
+function runRemote(ctx: Context, args: string[], what: string): string {
+  const r = ctx.exec('git', args, { env: remoteEnv() });
+  if (r.status !== 0) throw new TpmError(`${what}に失敗しました: ${r.stderr.trim()}${authHint(r.stderr)}`);
   return r.stdout;
 }
 
@@ -184,11 +238,11 @@ function checkoutLocked(ctx: Context, key: string, pull: PullRef): { tree: strin
   const git = gitDir(ctx, key, pull.repo);
   if (!existsSync(git)) {
     const main = mainCheckout(ctx, pull.repo);
-    run(ctx, ['clone', '--quiet', '--no-checkout', ...(main === undefined ? [] : ['--reference', main, '--dissociate']), `--separate-git-dir=${git}`, remoteUrl(ctx, pull), tree], 'clone');
+    runRemote(ctx, [...REMOTE_GIT_CONFIG, 'clone', '--quiet', '--no-checkout', ...(main === undefined ? [] : ['--reference', main, '--dissociate']), `--separate-git-dir=${git}`, remoteUrl(ctx, pull), tree], 'clone');
     run(ctx, safeGitArgs(git, tree, ['remote', 'set-url', '--push', 'origin', 'no-push']), 'push の先を外すの');
   }
   // origin/main も一緒に取り直す（PR の head と今の main を、この clone の 1 つの git で比べるため。review-1 の指摘 3）。
-  run(ctx, safeGitArgs(git, tree, ['fetch', '--quiet', '--no-recurse-submodules', 'origin', `+refs/pull/${pull.number}/head:refs/remotes/pull/${pull.number}`, `+HEAD:${ORIGIN_MAIN}`]), 'PR の head の fetch');
+  runRemote(ctx, remoteGitArgs(git, tree, ['fetch', '--quiet', '--no-recurse-submodules', 'origin', `+refs/pull/${pull.number}/head:refs/remotes/pull/${pull.number}`, `+HEAD:${ORIGIN_MAIN}`]), 'PR の head の fetch');
   run(ctx, safeGitArgs(git, tree, ['checkout', '--quiet', '--force', '--detach', `refs/remotes/pull/${pull.number}`]), 'head を出すの');
   const head = run(ctx, safeGitArgs(git, tree, ['rev-parse', 'HEAD']), 'head を読むの').trim();
   return { tree, head };
@@ -247,16 +301,16 @@ function fetchMainLocked(ctx: Context, key: string, repo: string, url: string): 
   if (!existsSync(git)) {
     const borrow = existsSync(pr) ? pr : mainCheckout(ctx, repo);
     mkdirSync(dirname(tree), { recursive: true });
-    run(ctx, ['clone', '--quiet', '--no-checkout', ...(borrow === undefined ? [] : ['--reference', borrow, '--dissociate']), `--separate-git-dir=${git}`, url, tree], 'main の clone');
+    runRemote(ctx, [...REMOTE_GIT_CONFIG, 'clone', '--quiet', '--no-checkout', ...(borrow === undefined ? [] : ['--reference', borrow, '--dissociate']), `--separate-git-dir=${git}`, url, tree], 'main の clone');
     run(ctx, safeGitArgs(git, tree, ['remote', 'set-url', '--push', 'origin', 'no-push']), 'push の先を外すの');
   }
   else if (originUrl(ctx, git) !== url) run(ctx, safeGitArgs(git, tree, ['remote', 'set-url', 'origin', url]), 'origin の URL を替えるの');
-  const fetched = ctx.exec('git', safeGitArgs(git, tree, ['fetch', '--quiet', '--no-recurse-submodules', 'origin', `+HEAD:${ORIGIN_MAIN}`]));
+  const fetched = ctx.exec('git', remoteGitArgs(git, tree, ['fetch', '--quiet', '--no-recurse-submodules', 'origin', `+HEAD:${ORIGIN_MAIN}`]), { env: remoteEnv() });
   if (fetched.status !== 0) {
     const why = /\.lock\b/.test(fetched.stderr)
       ? 'git の lock の file が残っています（前の roster review が途中で切られた見込み）'
-      : 'GitHub が応えないなら roster watch github で待ってから打ち直す';
-    throw new TpmError(`${repo} の origin の main を取り直せませんでした（前に取った古い main は読みません。${why}）: ${fetched.stderr.trim()}`);
+      : { 'no-cred': 'GitHub の資格を得られない', 'not-readable': 'GitHub が repo を読ませない', 'other': 'GitHub が応えないなら roster watch github で待ってから打ち直す' }[authFail(fetched.stderr) ?? 'other'];
+    throw new TpmError(`${repo} の origin の main を取り直せませんでした（前に取った古い main は読みません。${why}）: ${fetched.stderr.trim()}${authHint(fetched.stderr)}`);
   }
   run(ctx, safeGitArgs(git, tree, ['checkout', '--quiet', '--force', '--detach', ORIGIN_MAIN]), 'main を出すの');
   const head = run(ctx, safeGitArgs(git, tree, ['rev-parse', 'HEAD']), 'main を読むの').trim();
