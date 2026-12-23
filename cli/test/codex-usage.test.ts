@@ -5,9 +5,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, test } from 'vitest';
 import { codexLimit, LIMIT_MARK } from '../src/commands/codex-limit.ts';
-import { findRollout, lastLimit, lastSetting, latestLimit, limitName, limitOfFile, limitOver, limitText, limitVerdict, parseCodexLine, parseLimitLine, readCodexLine, readCodexRequests, rolloutOf, settingOfFile, type CodexLimit } from '../src/codex-usage.ts';
+import { findRollout, lastLimit, lastSetting, latestLimit, limitName, limitOfFile, limitOver, limitReadOfFile, limitRefused, limitText, limitVerdict, parseCodexLine, parseLimitLine, readCodexLine, readCodexRequests, rolloutOf, settingOfFile, type CodexLimit } from '../src/codex-usage.ts';
 import { readIncidents } from '../src/incidents.ts';
+import { addReview } from '../src/reviews.ts';
+import { writeRole } from '../src/roster.ts';
 import { toRows } from '../src/usage.ts';
+import { BRIEF } from './helpers.ts';
 import { left, natsWorld } from './mail-helpers.ts';
 
 const temps: string[] = [];
@@ -48,6 +51,14 @@ function usageLine(response: string | undefined, at: string, usage: Record<strin
 function limitLine(primary: unknown, secondary?: unknown): string {
   return JSON.stringify({ timestamp: '2026-11-20T11:00:00.000Z', ordinal: 9, type: 'event_msg', payload: { type: 'token_count', rate_limits: { primary, secondary } } });
 }
+
+/** turn の終わりの行（見本）。info を渡すと、その codex_error_info の誤りで終わった turn。 */
+function doneLine(info?: string): string {
+  return JSON.stringify({ timestamp: '2026-11-20T11:00:01.000Z', ordinal: 10, type: 'event_msg', payload: { type: 'task_complete', turn_id: 'turn-1', ...(info === undefined ? {} : { error: { message: 'x', codex_error_info: info } }) } });
+}
+
+/** 割合の無い枠の行（見本。実機では、limit_id が premium の行が credits だけを持つ）。 */
+const creditsLine = JSON.stringify({ timestamp: '2026-11-20T11:00:00.500Z', ordinal: 9, type: 'event_msg', payload: { type: 'token_count', rate_limits: { limit_id: 'premium', credits: { has_credits: false } } } });
 
 const five = (usedPercent: number, resetsAt: number): Record<string, number> => ({ used_percent: usedPercent, window_minutes: 300, resets_at: resetsAt });
 const WEEK_RESET = NOON + 500000;
@@ -256,6 +267,18 @@ describe('枠（5 時間と 1 週）の読みと判じ', () => {
     expect(limitOfFile(join(dir, 'none.jsonl'))).toBeUndefined();
   });
 
+  test('最後の turn の終わりの行が usage_limit_exceeded の誤りなら、枠で断られた。誤りの無い turn・ほかの誤り・後の turn が通った時・終わりの行が無い時は、断られていない', () => {
+    expect(limitRefused([limitLine(five(96, NOON)), creditsLine, doneLine('usage_limit_exceeded')])).toBe(true);
+    expect(limitRefused([doneLine('usage_limit_exceeded'), turnLine('turn-2', 'gpt-x', 'high'), usageLine('r', '2026-11-20T10:05:00Z')])).toBe(true);
+    expect(limitRefused([doneLine()])).toBe(false);
+    expect(limitRefused([doneLine('server_overloaded')])).toBe(false);
+    expect(limitRefused([doneLine('usage_limit_exceeded'), doneLine()])).toBe(false);
+    expect(limitRefused([limitLine(five(96, NOON)), 'not json'])).toBe(false);
+    const dir = home();
+    expect(limitReadOfFile(rollout(dir, '2026-11-20', ID, [limitLine(five(96, NOON)), creditsLine, doneLine('usage_limit_exceeded')]))).toEqual({ limits: [five5(96, NOON)], refused: true });
+    expect(limitReadOfFile(join(dir, 'none.jsonl'))).toBeUndefined();
+  });
+
   test('会話の id で rollout を探す（名の終わりで見る。新しい日から）', () => {
     const dir = home();
     expect(findRollout(dir, ID)).toBeUndefined();
@@ -403,6 +426,52 @@ describe('手を止めた時の hook（roster castlist codex-limit）', () => {
       expect(readIncidents(w.tpm)).toEqual([]);
       expect(hook.state.read(LIMIT_MARK)).toBeUndefined();
     }
+  });
+
+  test('割合が 100% に届かなくても、最後の turn を Codex が usage_limit_exceeded で断っていたら、割合のいちばん高い枠を尽きた枠として知らせ、割合の記録のままの注を添える。同じ枠では 1 度だけ', async () => {
+    // 2026-12-23 の記録の形: 割合の行（96%）・割合の無い行・断られた turn の終わり（台帳 #1784）。
+    const { w, hook, path } = await stopped([limitLine(five(96, NOON + 3600), week(63)), creditsLine, doneLine('usage_limit_exceeded')]);
+    expect(await codexLimit(hook, input(path))).toBe(true);
+    const [incident] = readIncidents(w.tpm);
+    expect(incident?.text).toBe(`t-x7k2 の software-engineer の Codex CLI で、5 時間の枠が尽きた: ${limitText(five5(96, NOON + 3600))}（Codex CLI が usage_limit_exceeded で turn を断った。割合の記録は 96% のまま）`);
+    expect(hook.state.read(LIMIT_MARK)).toMatchObject({ resetsAt: NOON + 3600 });
+    expect(await codexLimit(hook, input(path))).toBe(false);
+    expect(readIncidents(w.tpm)).toHaveLength(1);
+    // 1 週の枠の割合が高ければ、1 週の枠と、その戻る時刻。戻る時刻を過ぎた枠は選ばない。
+    const other = await stopped([limitLine({ used_percent: 99, window_minutes: 300, resets_at: NOON - 1 }, week(97)), doneLine('usage_limit_exceeded')]);
+    expect(await codexLimit(other.hook, input(other.path))).toBe(true);
+    expect(readIncidents(other.w.tpm)[0]?.text).toContain(`1 週の枠が尽きた: ${limitText(week7(97))}（Codex CLI が usage_limit_exceeded`);
+  });
+
+  test('usage_limit_exceeded が無ければ、今のまま 100% に届かない枠では書かない（誤りの無い turn・ほかの誤り・後の turn が通った）。断られても戻る時刻が先の枠が無ければ書かない', async () => {
+    for (const lines of [
+      [limitLine(five(96, NOON + 3600), week(63)), doneLine()],
+      [limitLine(five(96, NOON + 3600), week(63)), doneLine('server_overloaded')],
+      [limitLine(five(96, NOON + 3600), week(63)), doneLine('usage_limit_exceeded'), doneLine()],
+      [limitLine(five(96, NOON - 1)), doneLine('usage_limit_exceeded')],
+      [doneLine('usage_limit_exceeded')],
+    ]) {
+      const { w, hook, path } = await stopped(lines);
+      expect(await codexLimit(hook, input(path))).toBe(false);
+      expect(readIncidents(w.tpm)).toEqual([]);
+      expect(hook.state.read(LIMIT_MARK)).toBeUndefined();
+    }
+  });
+
+  test('レビューのメンバー（Staff Engineer メンバー）の知らせには、返っていない頼みの数と番号と、起こし直しの手を書く。頼みが無ければ、無いと書く', async () => {
+    const { w, hook, path } = await stopped([limitLine(five(100, NOON + 3600))]);
+    writeRole(w.tpm, { key: 't-x7k2.staff', subject: 't-x7k2', role: 'staff-engineer', title: 'レビュー t-x7k2: PR #9', cwd: w.project, addDirs: [], model: 'm', effort: 'e', permissionMode: 'p', brief: BRIEF, firstBrief: BRIEF, address: 'file:2', helloAt: '2026-11-20T11:00:00.000Z', cli: 'codex' });
+    const staff = { ...w.role('t-x7k2.staff', 'file:2'), now: () => noon };
+    const staffHook = { ...staff, env: { ...staff.env, CODEX_HOME: hook.env.CODEX_HOME } };
+    const open = addReview(w.tpm, { key: 't-x7k2', url: 'https://github.com/o/r/pull/9', by: 'SWE t-x7k2' });
+    const done = addReview(w.tpm, { key: 't-x7k2', url: 'https://github.com/o/r/pull/8', by: 'SWE t-x7k2' });
+    w.tpm.state.write(`reviews/${done.n}.jsonc`, { ...done, verdict: 'ok' });
+    expect(await codexLimit(staffHook, input(path))).toBe(true);
+    expect(readIncidents(w.tpm)[0]?.text).toBe(`t-x7k2.staff の staff-engineer の Codex CLI で、5 時間の枠が尽きた: ${limitText(five5(100, NOON + 3600))}。返っていないレビューの頼み: 1 件（#${open.n}）。起こし直すなら: roster close t-x7k2.staff → roster assign t-x7k2 --role staff-engineer`);
+    w.tpm.state.write(`reviews/${open.n}.jsonc`, { ...open, verdict: 'ok' });
+    writeFileSync(path, `${limitLine(five(100, NOON + 9000))}\n`);
+    expect(await codexLimit({ ...staffHook, now: () => new Date((NOON + 7200) * 1000) }, input(path))).toBe(true);
+    expect(readIncidents(w.tpm).at(-1)?.text).toMatch(/。返っていないレビューの頼みは無い$/);
   });
 
   test('hook の入力に記録の path が無い・その file が無い時は、置き場を会話の id で探す。見つからない・入力が読めない時は、何もしない', async () => {
