@@ -7,7 +7,7 @@ import { castlistUrl } from '../castlist.ts';
 import { readRolesConfig, rolesConfigFile } from '../config.ts';
 import type { Context } from '../context.ts';
 import { memberModelStatus, ROLES, type CliChoice, type RoleName, type RoleSettings } from '../protocol.ts';
-import { readRole, removeRole, writeRole, type RoleRecord } from '../roster.ts';
+import { readRole, writeRole, type RoleRecord } from '../roster.ts';
 import { shellQuote } from '../shell.ts';
 import { TpmError } from '../skill-sets.ts';
 import { forgetStatus, present } from '../status.ts';
@@ -54,27 +54,22 @@ export class NotStartedError extends TpmError {}
  * port は起こす口（無ければ、設定の transport の口。隣に起こすメンバーが名指す）。
  * spawned は、居場所を作って宛先を名簿に書いた直後（名乗りを待つ前）に呼ぶ（起こす時に渡した頼みを、送った記録に残す所。messages.ts の recordLaunchAsk）。
  * 名乗らなかった回にも、頼みは残る（依頼書は名簿の行で渡してある）。spawned が誤りで止まっても、メンバーは起こし、書けなかった事を結果に 1 行出す。
- * 名簿の行は、居場所を作る前に書く（起こした roster run-role が、Key で行を読むため）。口が「同じ名の居場所がもう動いている」と断った時（NameTaken。居場所は作っていない）だけ、
- * 名簿を起こす前に戻す: 行が無かったなら消し、在ったなら前の行に戻す（宛先の無い「消えた」の行を残さない。台帳 #1792）。
- * 戻すのは、名簿の行が今書いた物のままの時だけ（同じ Key の別の起こしが書いた行には触らない）。道具が答えない時・名乗りを待って止まった時は戻さない（居場所が出来ているかもしれない）。
+ * 名簿の行は、居場所を作る前に書く（起こした roster run-role が、Key で行を読むため）。口が「同じ名の居場所がもう動いている」と断った時（NameTaken。居場所は作っていない）は、
+ * 書いた行（宛先が無いので、名簿には「消えた」と出る）が残る事と、その扱いを誤りの字に足す（台帳 #1792）。
+ * 行は消さない・戻さない: 同じ Key の別の起こしが同じ時に通っていると、その起こしの行を消しうる（名簿の file に鍵が無い。t-tyfr の review-4）。
  */
 export async function launch(ctx: Context, record: RoleRecord, again: boolean, wait: number, more: string[] = [], launchedBy?: string, description?: string, spawned?: (record: RoleRecord) => void, port: Port = ctx.ports.launch): Promise<string[]> {
   if (castlistUrl(ctx) !== undefined) {
     record.launch = randomUUID();
     if (launchedBy !== undefined) record.launchedBy = launchedBy;
   }
-  const before = readRole(ctx, record.key);
   writeRole(ctx, record);
-  const written = JSON.stringify(readRole(ctx, record.key));
   const command = [join(ctx.root, 'cli', 'bin', 'roster'), 'run-role', record.key, '--project', ctx.project, '--state', realpathSync(ctx.state.dir)].map(shellQuote).join(' ');
   try {
     record.address = port.runtime.launch({ title: record.title, name: record.key, project: ctx.project, cwd: record.cwd, command, ...(description === undefined ? {} : { description }) });
   }
   catch (e) {
-    if (e instanceof NameTaken && JSON.stringify(readRole(ctx, record.key)) === written) {
-      if (before === undefined) removeRole(ctx, record.key);
-      else writeRole(ctx, before);
-    }
+    if (e instanceof NameTaken) throw new NameTaken(`${e.message}\n名簿には、宛先の無い ${record.key} の行が残っています（roster roles に「消えた」と出る）。次の roster assign は、この行をそのまま使います。消すなら roster close ${record.key}（宛先が無いので、居場所には何も打ちません）`);
     throw e;
   }
   // 新しい居場所は、まだ何も見せていない（宛先が前の居場所と同じ字でも、前の字を名簿に出さない）。

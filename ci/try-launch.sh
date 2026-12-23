@@ -189,17 +189,28 @@ echo "初めの project の居場所: herdr:${NAME} ／ 2 つ目の project の�
 # 初めのメンバーの core の番号（閉じた後に、同じ番号で生きている事を見る）。
 seat_of() { "${HC}" get "$1" --json | grep -o '"address":"[^"]*"' | head -1 | cut -d'"' -f4; }
 live() { "${HC}" get "$1" --json | grep -q '"state":"live"'; }
+# その名の居場所が、もう無いと確かめられたか（終わった terminal か、hc が「無い」と答えた時だけ。hc が答えない時は、無いと決めない）。
+gone() {
+  local out
+  if out=$("${HC}" get "$1" --json 2>&1); then
+    echo "${out}" | grep -q '"state": *"finished"'
+  else
+    echo "${out}" | grep -Eq '"kind": *"not_found"'
+  fi
+}
 SEAT=$(seat_of "${NAME}")
 [ -n "${SEAT}" ] && live "${NAME}" && live "${NAME2}" || exit 1
 
 step '2 つ目の project のメンバーを閉じても、初めの project のメンバーは同じ居場所で生きている'
 roster2 close "${KEY}" || exit 1
-if roster2 roles | grep -q "^- ${KEY} "; then exit 1; fi
-if live "${NAME2}"; then exit 1; fi
+ROLES2=$(roster2 roles) || exit 1
+if echo "${ROLES2}" | grep -q "^- ${KEY} "; then exit 1; fi
+gone "${NAME2}" || exit 1
 NAME2=''
 live "${NAME}" || exit 1
 [ "$(seat_of "${NAME}")" = "${SEAT}" ] || exit 1
-roster roles | grep "^- ${KEY} " | grep -q "herdr:${NAME}（" || exit 1
+ROLES=$(roster roles) || exit 1
+echo "${ROLES}" | grep "^- ${KEY} " | grep -q "herdr:${NAME}（" || exit 1
 
 step '閉じる'
 roster close "${KEY}" || exit 1

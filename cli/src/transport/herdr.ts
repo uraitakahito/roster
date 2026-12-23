@@ -56,7 +56,7 @@ interface Terminal extends Listed {
 }
 
 /**
- * project の folder の名を、名の頭に使える形にする（小文字にし、a-z・0-9 のほかの字を `-` に替える。`_` は残さない: 名の初めの `_` が、project と Key の区切りになる）。
+ * project の folder の名を、名の頭に使える形にする（小文字にし、a-z・0-9 のほかの字を `-` に替える。`_` は残さない: 切る前の名では、初めの `_` が project と Key の区切りになる）。
  * 使える字が 1 つも無い名（日本語だけの folder など）は、path の hash にする。
  */
 function projectHead(project: string): string {
@@ -68,7 +68,8 @@ function projectHead(project: string): string {
  * 名簿の Key（か題）から、hc の名を作る。使えない字は `-` に替える。project（folder の path）が在れば、頭に `<folder の名>_` を足す
  * （`-` でつなぐと、project web の Key capture-24 と project web-capture の Key 24 が同じ名になる）。
  * 上限より長ければ切り、尻に project の path と Key の hash を足す（切った先が同じ別の物と重ねない）。
- * folder の名が、整えた後に同じになる 2 つの project（別の親の下の同じ名など）は分けられない（起こす時に、hc が同じ名を断る）。
+ * folder の名が、整えた後に同じになる 2 つの project（別の親の下の同じ名など）は、切らない名（32 字まで）が重なる（起こす時に、hc が同じ名を断る。切った名は、hash に path が入るので分かれる）。
+ * 切った名には、区切りの `_` が残らない事がある（folder の名が 23 字以上の時）。
  */
 export function herdrName(key: string, project?: string): string {
   const own = key.toLowerCase().replaceAll(/[^a-z0-9_-]+/g, '-').replaceAll(/^-+|-+$/g, '');
@@ -174,8 +175,8 @@ export class HerdrTransport implements Runtime, Display {
       spec.command,
     ];
     const result = this.hc(args);
-    // roster close は勧めない: 名簿に行が無い・行に宛先が無い時は、close ではこの居場所を閉じられず、持ち主が別の者（folder の名が重なる別の project など）の事もある。
-    if (result.status !== 0 && errorKind(result) === 'name_taken') throw new NameTaken(`herdr に、同じ名（${name}）の居場所がもう動いています。起こしていません。その居場所が誰の物かを確かめてください: roster roles に宛先 ${HEAD}${name} の行が在れば、そのメンバーです。無ければ、folder の名が重なる別の project のメンバーか、手で起こした居場所です`);
+    // roster close は勧めず、持ち主も決めつけない: 名簿は宛先の名だけで生き死にを見るので、同じ宛先の行が在っても、その名を今使っているのが別の者の事がある。
+    if (result.status !== 0 && errorKind(result) === 'name_taken') throw new NameTaken(`herdr に、同じ名（${name}）の居場所がもう動いています。起こしていません。その居場所が誰の物かを確かめてください: 宛先 ${HEAD}${name} を、この core を使うそれぞれの project の名簿（roster roles）と照らす。名簿に同じ宛先の行が在っても、前の居場所の名を別の者が使っている事があります（folder の名が重なる別の project のメンバー・手で起こした居場所）`);
     if (result.status !== 0) throw new HerdrDown(`hc run（${name}）が失敗しました: ${result.stderr.trim() || result.stdout.trim()}`);
     return `${HEAD}${name}`;
   }

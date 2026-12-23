@@ -171,8 +171,9 @@ describe('HerdrTransport: 動かす口', () => {
   test('同じ名の居場所がもう動いていれば、持ち主を確かめるよう伝えて止まる（NameTaken。roster close は勧めない）。ほかの落ちは HerdrDown', () => {
     const taken = fake([['hc get', json({ address: 't3', name: 'ai-95', state: 'live' })], ['hc run', failure(1, 'name_taken')]]);
     expect(() => taken.transport.launch(SPEC)).toThrow(NameTaken);
-    expect(() => taken.transport.launch(SPEC)).toThrow(/同じ名（ai-95）の居場所がもう動いています。起こしていません。.*宛先 herdr:ai-95 の行が在れば/);
-    expect(() => taken.transport.launch(SPEC)).not.toThrow(/roster close/);
+    // 持ち主を確かめるよう求める。閉じる命令を勧めず、名簿に行が在っても持ち主と決めつけない。
+    expect(() => taken.transport.launch(SPEC)).toThrow(/同じ名（ai-95）の居場所がもう動いています。起こしていません。その居場所が誰の物かを確かめてください: 宛先 herdr:ai-95 を、.*それぞれの project の名簿（roster roles）と照らす/);
+    expect(() => taken.transport.launch(SPEC)).not.toThrow(/roster close|そのメンバーです/);
     const down = fake([['hc get', notFound], ['hc run', { status: 1, stderr: 'hc: no core for session main' }]]);
     expect(() => down.transport.launch(SPEC)).toThrow(HerdrDown);
     expect(() => down.transport.launch(SPEC)).toThrow(/no core for session main/);
@@ -322,42 +323,25 @@ describe('roster assign（herdr で起こす）', () => {
     expect(ownPort(w.role('AI-95', 'file:9'))?.runtime).toBeInstanceOf(HerdrTransport);
   });
 
-  /** 名簿の行の、試験で替えない欄。 */
-  const ROW: Omit<RoleRecord, 'key' | 'title' | 'cwd'> = { role: 'software-engineer', addDirs: [], model: 'claude-opus-5-5', effort: 'medium', permissionMode: 'bypassPermissions' };
-
-  /** 起こす口を、launch が決まった誤りで止まる口に替えた TPM メンバー。before は、止まる前にする事（別の起こしが名簿を書く、など）。 */
-  const failing = (w: ReturnType<typeof world>, error: Error, before: () => void = () => undefined) => {
-    const port: Port = { ...w.tpm.ports.launch, runtime: { ...w.tpm.ports.launch.runtime, launch: () => {
-      before();
-      throw error;
-    } } };
-    return { ...w.tpm, ports: { ...w.tpm.ports, launch: port } };
-  };
-
-  test('同じ名が動いていて起こせなかった時は、名簿を起こす前に戻す: 行が無かったなら消し、在ったなら前の行に戻す（台帳 #1792）', async () => {
+  test('同じ名が動いていて起こせなかった時は、名簿に残る宛先の無い行とその扱いを、誤りの字に足す。行は消さない・戻さない（台帳 #1792）', async () => {
     const w = world();
     await hello(w.tpm);
-    const tpm = failing(w, new NameTaken('同じ名'));
-    // 新しい行: 宛先の無い「消えた」の行を残さない。
-    await expect(assign(tpm, 'devops', { role: 'devops-engineer', brief: BRIEF, wait: 0 })).rejects.toThrow(NameTaken);
-    expect(readRole(w.tpm, 'devops')).toBeUndefined();
-    // 前から在った行（居場所の消えたメンバーの起こし直し）: 前の行のまま（宛先も依頼書も失わない）。
-    const old: RoleRecord = { ...ROW, key: 't-x7k2', title: 'SWE t-x7k2: 前', cwd: w.tpm.project, address: 'file:99', brief: 'http://old/brief-1.html' };
-    writeRole(w.tpm, old);
-    await expect(assign(tpm, 't-x7k2', SE)).rejects.toThrow(NameTaken);
-    expect(readRole(w.tpm, 't-x7k2')).toEqual(old);
-  });
-
-  test('ほかの誤り（道具が答えない）で止まった時と、別の起こしが行を書き替えていた時は、名簿を戻さない', async () => {
-    const w = world();
-    await hello(w.tpm);
-    // 道具が答えない: 居場所が出来ているかもしれないので、行は残す。
-    await expect(assign(failing(w, new HerdrDown('hc が答えない')), 't-x7k2', SE)).rejects.toThrow(HerdrDown);
-    expect(readRole(w.tpm, 't-x7k2')?.title).toBe('SWE t-x7k2: 題');
-    // 断られるまでの間に、同じ Key の別の起こしが行を書いた: その行には触らない。
-    const other: RoleRecord = { ...ROW, key: 't-y8m3', title: 'SWE t-y8m3: 別の起こし', cwd: w.tpm.project, address: 'file:77' };
-    const tpm = failing(w, new NameTaken('同じ名'), () => writeRole(w.tpm, other));
-    await expect(assign(tpm, 't-y8m3', SE)).rejects.toThrow(NameTaken);
+    // 起こす口を、launch が「同じ名」で断る口に替える。断られる前に、同じ Key の別の起こしが通って行を書いた、とする（before）。
+    const failing = (before: () => void = () => undefined) => {
+      const port: Port = { ...w.tpm.ports.launch, runtime: { ...w.tpm.ports.launch.runtime, launch: () => {
+        before();
+        throw new NameTaken('同じ名（project_devops）の居場所がもう動いています');
+      } } };
+      return { ...w.tpm, ports: { ...w.tpm.ports, launch: port } };
+    };
+    const refused = assign(failing(), 'devops', { role: 'devops-engineer', brief: BRIEF, wait: 0 });
+    await expect(refused).rejects.toThrow(NameTaken);
+    await expect(refused).rejects.toThrow(/同じ名（project_devops）の居場所がもう動いています\n名簿には、宛先の無い devops の行が残っています.*消すなら roster close devops/);
+    expect(readRole(w.tpm, 'devops')).toMatchObject({ key: 'devops', role: 'devops-engineer' });
+    expect(readRole(w.tpm, 'devops')?.address).toBeUndefined();
+    // 別の起こしが書いた行（宛先と依頼書を持つ）には触らない。
+    const other: RoleRecord = { key: 't-y8m3', role: 'software-engineer', title: 'SWE t-y8m3: 別の起こし', cwd: w.tpm.project, addDirs: [], model: 'claude-opus-5-5', effort: 'medium', permissionMode: 'bypassPermissions', address: 'file:77', brief: 'http://other/brief-1.html' };
+    await expect(assign(failing(() => writeRole(w.tpm, other)), 't-y8m3', SE)).rejects.toThrow(NameTaken);
     expect(readRole(w.tpm, 't-y8m3')).toEqual(other);
   });
 

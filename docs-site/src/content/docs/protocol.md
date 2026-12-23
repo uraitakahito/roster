@@ -280,12 +280,12 @@ TPM メンバーの居場所の題は、頭に project の folder の名が付�
 連携の道具が herdr の時（設定の `transport` が `herdr`。既定）、居場所は herdr-core の terminal 1 つ（`cli/src/transport/herdr.ts`）。
 
 - **宛先**は `herdr:<名>`。名は `<project の folder の名>_<名簿の Key>`（project `ai` の Key `devops` は `ai_devops`、Key `AI-95.staff` は `ai_ai-95-staff`）。project の名を頭に足すのは、同じ core を使う別の project の、同じ Key のメンバー（`devops`・`audit`・たまたま同じになった `t-` の Key）と名を分けるため（t-tyfr）。
-  - Key は、小文字にし、a-z・0-9・`-`・`_` のほかの字を `-` に替える。folder の名は、小文字にし、a-z・0-9 のほかの字（`_` も）を `-` に替える（名の初めの `_` が、project と Key の区切りになる。使える字が 1 つも無い folder の名は、path の hash の 8 字にする）。
-  - 32 字より長ければ 23 字までに切り、尻に `-` と、project の folder の path と Key の hash の 8 字を足す。
+  - Key は、小文字にし、a-z・0-9・`-`・`_` のほかの字を `-` に替える。folder の名は、小文字にし、a-z・0-9 のほかの字（`_` も）を `-` に替える（切る前の名では、初めの `_` が project と Key の区切りになる。使える字が 1 つも無い folder の名は、path の hash の 8 字にする）。
+  - 32 字より長ければ 23 字までに切り、尻に `-` と、project の folder の path と Key の hash の 8 字を足す（folder の名が 23 字以上だと、切った名に `_` が残らない）。
   - 名を作るのは起こす時だけで、後の命令は名簿に書いた宛先を読む。前の作り（Key だけの名。`herdr:devops`）で起こした居場所は、閉じるまでその名のまま動く。
-  - folder の名が、整えた後に同じになる 2 つの project（別の親の下の同じ名の folder・`web.capture` と `web-capture`）は、名を分けられない。
+  - folder の名が、整えた後に同じになる 2 つの project（別の親の下の同じ名の folder・`web.capture` と `web-capture`）は、切らない名（32 字まで）が重なる（切った名は、hash に path が入るので分かれる）。
   - core の番号（`t4`）は宛先にしない。
-- **起こす**: `hc run --bg --no-parent --name <名>` で、login shell 越しにメンバーの起こしの命令を打つ。同じ名の終わった terminal が残っていれば先に片付け、動いている terminal が在れば起こさずに止まる（その居場所が誰の物かを確かめるよう出す。名簿は、起こす前に戻す: 行が無かったなら今書いた行を消し、在ったなら前の行に戻す。道具が答えない時は戻さない）。label `herdr.space`・`herdr.tab`（Herdr.app の窓が、space と tab に並べるのに読む）と、題の `roster.title` を付ける。
+- **起こす**: `hc run --bg --no-parent --name <名>` で、login shell 越しにメンバーの起こしの命令を打つ。同じ名の終わった terminal が残っていれば先に片付け、動いている terminal が在れば起こさずに止まる（その居場所が誰の物かを確かめるよう出す。起こす前に書いた名簿の行は、宛先の無いまま残り、名簿に「消えた」と出る。次の `roster assign` がそのまま使い、`roster close` で消せる: 宛先が無いので、居場所には何も打たない）。label `herdr.space`・`herdr.tab`（Herdr.app の窓が、space と tab に並べるのに読む）と、題の `roster.title` を付ける。
 - **どの core か**は、命令を打った環境（`HC_SESSION` など）で決まる（`hc` が読む。roster は渡さない）。terminal の中の環境は、core を起こした時の環境。core が動いていなければ、`hc` は初めの命令で core を起こすので、roster は `hc` に、残すと決めた変数だけの環境を渡す: `HOME`・`USER`・`LOGNAME`・`SHELL`・`LANG`・`LC_*`・`TMPDIR`・`SSH_AUTH_SOCK`・`HC_*`・`XDG_*`・`HERDR_*`・`CLAUDE_CONFIG_DIR`・`CODEX_HOME`・`PATH`（TPM メンバーの命令が core を起こしても、起こしたメンバーに、打った居場所の印（端末の変数・roster の受け持ち・Claude Code の session）が渡らない。足りない物は、terminal の login の shell が設定から足す）。
 - **見せる**: 題と印は label（`roster.title`・`roster.mark`）に持ち、Herdr.app の窓が起きていれば、space の名を `<印> <題>`、tab の名を待ちの字にする（`herdr-app do space.rename`・`tab.rename`）。窓が起きていなければ、何も出さずに続ける（誤りにしない）。色・説明・進みは出さない。
 - **知らせ**: roster からは出さない（Herdr.app が、待ちの変わりを自分で知らせる）。
