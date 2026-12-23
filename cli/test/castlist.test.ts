@@ -519,6 +519,8 @@ describe('session-start', () => {
       bindings: [{ type: 'claude.session', value: SID }, { type: 'herdr.terminal.ref', value: 'herdr:t-x7k2' }, { type: 'herdr.terminal.uuid', value: 'main/t7' }],
       sentAt: SENT_AT,
       settings: { model: record.model, effort: record.effort },
+      // セッションを動かす CLI（castlist 6.1.0 から。AI-82）。
+      cli: 'claude',
     });
     expect(requests[1]?.body).toMatchObject({ by: `claude.session:${SID}`, type: 'entered', detail: {} });
     expect(requests[2]?.body).toMatchObject({ type: 'launched', from: `claude.session:${tpmSid}`, to: `claude.session:${SID}` });

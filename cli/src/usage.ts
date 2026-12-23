@@ -2,10 +2,10 @@
 //
 // castlist の数の表（PutUsage）へ送る行を作る。1 行は、セッション 1 つの、時計の 10 分の枠（UTC。{@link SLOT_CHARS}）の内の、同じ種類の API リクエストのまとめ。
 // 枠は UTC の時の内に収まる（castlist が受けるのは、区間が同じ UTC の時の内の行）。読む側（callboard）は、この枠で 10 分ごとの額を出す。
-// 「同じ種類」は、model・main か subagent か（subagent ならその種類）・速さの種類（speed）・service tier が同じ物。
+// 「同じ種類」は、model・effort・main か subagent か（subagent ならその種類）・速さの種類（speed）・service tier が同じ物。
 //
 // ここは file も castlist も触らない（読むのは渡された行の字だけ）。読んで送るのは、取り込みの側。
-// 会話の字・命令の出力・path は読まない（使うのは、時刻・model・usage の数・応答の id・圧縮の印だけ）。
+// 会話の字・命令の出力・path は読まない（使うのは、時刻・model・effort・usage の数・応答の id・圧縮の印だけ）。
 
 /**
  * 行をまとめる枠の鍵にする、API リクエストの時刻（`2026-11-27T01:05:00.000Z` の形）の頭の長さ。分の十の位まで（`2026-11-27T01:0`）なので、枠は UTC の 10 分。
@@ -25,6 +25,8 @@ export interface ApiRequest {
   /** API リクエストの時刻（UTC に揃えた ISO の字。`2026-11-27T01:00:00.000Z` の形）。 */
   at: string
   model: string
+  /** その API リクエストの effort（`high` など。castlist の名の形に合う時だけ。{@link effortOf}）。分からなければ無い。 */
+  effort?: string
   /** agent type。main の API リクエストなら無い。 */
   agent?: string
   speed: string
@@ -67,6 +69,8 @@ export interface UsageRow {
   fromAt: string
   toAt: string
   model: string
+  /** まとめた API リクエストの effort。分からなければ無い（castlist 6.1.0 より前の版の roster が控えた行にも無い）。 */
+  effort?: string
   agent?: string
   speed: string
   serviceTier: string
@@ -202,6 +206,17 @@ export function bucketOf(totalInputTokens: number): number {
   return Math.min(LAST_BUCKET, Math.floor(totalInputTokens / BUCKET_WIDTH));
 }
 
+/** castlist が受ける名の形（英小文字・数字・`-`・`.` で 64 字まで。castlist の定義の Name）。 */
+const NAME = /^[a-z0-9.-]{1,64}$/;
+
+/**
+ * 記録の effort の字。castlist の名の形に合う字ならその字、そのほか（無い・字でない・形が違う）は undefined。
+ * 形の違う字を送ると、castlist が行ごと 400 で断るので、effort だけを外して行は送る。
+ */
+export function effortOf(value: unknown): string | undefined {
+  return typeof value === 'string' && NAME.test(value) ? value : undefined;
+}
+
 /** 数の欄を、0 以上の整数にする（数でない・負の値は 0）。 */
 export function count(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
@@ -254,6 +269,8 @@ export function parseLine(line: string, agent?: string): Parsed | undefined {
   const { id, model, usage } = message;
   if (typeof id !== 'string' || typeof model !== 'string' || !model.startsWith('claude-') || usage === null || typeof usage !== 'object') return undefined;
   const u = usage as Record<string, unknown>;
+  // effort は行の上の段の `effort`（Claude Code 2.x の写しの形。subagent の写しも同じ）。
+  const effort = effortOf(entry.effort);
   const split = (u.cache_creation ?? {}) as Record<string, unknown>;
   const tools = (u.server_tool_use ?? {}) as Record<string, unknown>;
   const written = count(u.cache_creation_input_tokens);
@@ -265,6 +282,7 @@ export function parseLine(line: string, agent?: string): Parsed | undefined {
       id,
       at,
       model,
+      ...(effort === undefined ? {} : { effort }),
       ...(agent === undefined ? {} : { agent }),
       speed: word(u.speed, 'standard'),
       serviceTier: word(u.service_tier, 'standard'),
@@ -282,6 +300,7 @@ export function parseLine(line: string, agent?: string): Parsed | undefined {
 /**
  * 写しの行（JSONL の 1 行ずつ）から、API リクエストと圧縮を読む。
  * - API リクエストは `type` が `assistant` で、`message.model` が `claude-` で始まり、`message.id` と `message.usage` の在る行（Claude Code が自分で足す `<synthetic>` の行は数えない）。
+ *   effort は、同じ行の上の段の `effort`（{@link effortOf}。無い行は effort なし）。
  * - 同じ応答（同じ `message.id`）は、間に別の行を挟んで何行にも分かれる。どの行の usage も同じ値なので、初めの 1 行だけを数える。
  * - skip は、前に数えた応答の id。読みを 2 回に分けた時に、切れ目をまたいだ応答を 2 度数えないためと、
  *   同じセッションの、ほかの写し（resume・fork で写された行を持つ file）で数えた応答を 2 度数えないため。応答の id は応答ごとに 1 つなので、写しの形に依らずに除ける。
@@ -308,14 +327,15 @@ export function readRequests(lines: Iterable<string>, options: { agent?: string,
 }
 
 /**
- * API リクエストを、castlist の数の行にまとめる: 時計の 10 分の枠（UTC。{@link SLOT_CHARS}）と種類（model・agent type・speed・service tier）ごとに 1 行。
+ * API リクエストを、castlist の数の行にまとめる: 時計の 10 分の枠（UTC。{@link SLOT_CHARS}）と種類（model・effort・agent type・speed・service tier）ごとに 1 行。
+ * effort の無いリクエストは、effort の在るリクエストと別の行にし、行にも effort を付けない。
  * 行の区間（fromAt〜toAt）は、まとめたリクエストの初めと終わりの時刻で、1 つの枠の内に収まる。行は、枠 → 種類の順（同じ入力なら、いつも同じ並び。送り直しの時に、同じ id に同じ本文を当てるため）。
  */
 export function toRows(requests: readonly ApiRequest[], prices: readonly Price[] = PRICES): UsageRow[] {
   const groups = new Map<string, { row: UsageRow, buckets: Map<number, Bucket> }>();
   for (const request of requests) {
     const { at } = request;
-    const key = [at.slice(0, SLOT_CHARS), request.model, request.agent ?? '', request.speed, request.serviceTier].join('\u0000');
+    const key = [at.slice(0, SLOT_CHARS), request.model, request.effort ?? '', request.agent ?? '', request.speed, request.serviceTier].join('\u0000');
     let group = groups.get(key);
     if (group === undefined) {
       group = {
@@ -323,6 +343,7 @@ export function toRows(requests: readonly ApiRequest[], prices: readonly Price[]
           fromAt: at,
           toAt: at,
           model: request.model,
+          ...(request.effort === undefined ? {} : { effort: request.effort }),
           ...(request.agent === undefined ? {} : { agent: request.agent }),
           speed: request.speed,
           serviceTier: request.serviceTier,
@@ -380,7 +401,7 @@ export function toRows(requests: readonly ApiRequest[], prices: readonly Price[]
  * 区間は、いちばん早い始めと、いちばん遅い終わり。種類（model など）は見ない（呼ぶ側が、足したい行だけを渡す）。行が無ければ undefined。
  * 額の内訳は、みな内訳を持つ時だけ足す（castlist 2.3.0 より前に送った行は持たない。1 つでも無ければ、和にも内訳は無い）。
  */
-export function sumRows(rows: readonly StoredRow[]): (Omit<StoredRow, 'model' | 'agent' | 'speed' | 'serviceTier'>) | undefined {
+export function sumRows(rows: readonly StoredRow[]): (Omit<StoredRow, 'model' | 'effort' | 'agent' | 'speed' | 'serviceTier'>) | undefined {
   const [first] = rows;
   if (first === undefined) return undefined;
   const buckets = new Map<number, Bucket>();

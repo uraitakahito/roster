@@ -15,6 +15,7 @@
 //   後の回に同じ id・同じ送り手の時刻で送り直す。attempts は 5xx を受けて数えた回数（下）。
 // - codex: Codex CLI の会話だけ。読んだ所までの、使った量の行の数（読めなかった行も）・終わった turn の数・読めなかった行の数（訳ごと）。
 //   files と一緒に進める（pending の codex）。記録が短くなって頭から読み直した時は、数え直す。
+//   turn は、読んだ所までの最後の turn の初めの行（turn の id と effort）。次の回の読みに来た、その turn の使った量の行に effort を当てる（AI-82）。
 // - codexTold: 台帳に知らせ済みの印（どれもセッションごとに 1 度だけ。読めなかった行は訳ごとに、知らせた時の数を残す）。
 //   TPM メンバーの側の片付けの終わり（tellCodexMarks）が、取り込みと同じ鍵の中で、台帳に書けた後に書く。台帳に書く手は、castlist への送りが誤りでも動く。
 //
@@ -42,7 +43,7 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import type { Context } from '../context.ts';
 import { castlistUrl, issuerOf, listUsage, putRequestInterval, putUsage, claudeSessionRef, type Reply, type RequestIntervalInput, type UsageInput } from '../castlist.ts';
-import { findRollout, readCodexRequests, type CodexReading, type UnreadReason } from '../codex-usage.ts';
+import { findRollout, readCodexRequests, type CodexReading, type CodexTurn, type UnreadReason } from '../codex-usage.ts';
 import { envOf } from '../env.ts';
 import { addIncident, ledgerBlocked } from '../incidents.ts';
 import { TPM_PARTY } from '../party.ts';
@@ -89,6 +90,8 @@ export interface CodexMarks {
   usageLines: number
   turnsDone: number
   unread: Partial<Record<UnreadReason, number>>
+  /** 読んだ所までの最後の turn の初めの行（castlist 6.1.0 の effort を送る roster より前の控えには無い）。 */
+  turn?: CodexTurn
 }
 
 /** 台帳に書いて知らせた所（どれもセッションごとに 1 度だけ）: 読めなかった行（訳ごとの、知らせた時の数）・使った量の行が 1 つも無い（none）・model と effort を読めない（model）。 */
@@ -532,11 +535,12 @@ function lastOf(state: UsageState, path: string, from: number, agent?: string): 
   return readGaps(read.lines, { ...(agent === undefined ? {} : { agent }), send: () => false }).last;
 }
 
-/** Codex CLI の会話の記録を読んだ数の累計に、この回の読みを足す。 */
+/** Codex CLI の会話の記録を読んだ数の累計に、この回の読みを足す。turn は、この回の読みの終わりの turn（読みは、前の turn から続けて読んである）。 */
 function addMarks(had: CodexMarks | undefined, reading: CodexReading): CodexMarks {
   const unread = { ...had?.unread };
   for (const [reason, n] of Object.entries(reading.unread) as [UnreadReason, number][]) unread[reason] = (unread[reason] ?? 0) + n;
-  return { usageLines: (had?.usageLines ?? 0) + reading.usageLines, turnsDone: (had?.turnsDone ?? 0) + reading.turnsDone, unread };
+  const turn = reading.turn === undefined ? {} : { turn: reading.turn };
+  return { usageLines: (had?.usageLines ?? 0) + reading.usageLines, turnsDone: (had?.turnsDone ?? 0) + reading.turnsDone, unread, ...turn };
 }
 
 async function pushLocked(ctx: Context, url: string, record: UsageSessionRecord, wait?: () => number): Promise<Pushed> {
@@ -586,12 +590,13 @@ async function pushRound(ctx: Context, url: string, record: UsageSessionRecord, 
     const from = files[transcript] ?? 0;
     const read = readFrom(transcript, from);
     if (read.to !== from) {
-      const reading = readCodexRequests(read.lines, { skip });
+      // 記録が短くなって頭から読み直した時は、数え直す（前の数に足すと 2 度数える）。前の turn も持ち越さない。
+      const had = read.start === from ? codex : undefined;
+      const reading = readCodexRequests(read.lines, { skip, ...(had?.turn === undefined ? {} : { turn: had.turn }) });
       requests.push(...reading.requests);
       ids.push(...reading.ids);
       files[transcript] = read.to;
-      // 記録が短くなって頭から読み直した時は、数え直す（前の数に足すと 2 度数える）。
-      codex = addMarks(read.start === from ? codex : undefined, reading);
+      codex = addMarks(had, reading);
     }
   }
   const marks = codex === undefined ? {} : { codex };
