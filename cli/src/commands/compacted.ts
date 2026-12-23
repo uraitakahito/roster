@@ -91,7 +91,7 @@ export function reserveCompaction(ctx: Context, input: { id: string, by: string,
 export function readPending(ctx: Context, name: string): PendingCompaction | undefined {
   if (!NAME.test(name) || name.includes('..')) return undefined;
   const p = ctx.state.read<Partial<PendingCompaction>>(pendingFile(name));
-  if (p === undefined || typeof p !== 'object') return undefined;
+  if (p === undefined || p === null || typeof p !== 'object') return undefined;
   if (typeof p.id !== 'string' || typeof p.by !== 'string' || typeof p.session !== 'string' || typeof p.n !== 'number' || typeof p.from !== 'number' || typeof p.at !== 'string' || Number.isNaN(Date.parse(p.at))) return undefined;
   if (pendingName(p.session, p.n) !== name) return undefined;
   return p as PendingCompaction;

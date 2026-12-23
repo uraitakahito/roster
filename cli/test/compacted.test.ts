@@ -1,6 +1,6 @@
 // 圧縮（compacted）の出来事を hook の後に送る（AI-100）。Claude Code は圧縮の印を hook が返った後に写しへ書くので、
 // 試験も実の順にする: hook（sessionStart の compact）→ 印を写しに足す → 子（sendCompacted）。偽の castlist（fake-castlist.ts）と一時の写しを使う。
-import { appendFileSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'vitest';
@@ -217,10 +217,9 @@ describe('子（castlist compacted）', () => {
     const { transcript } = await launched();
     const id = fileIdOf(transcript)!;
     const got = compactionIn(transcript, id.size, () => {
-      // 聞いている間に、次の回の親が長さを足し、次の回の印が書かれた。
-      const next = statSync(transcript).size;
+      // 聞いた時には、次の回の長さがまだ見えなかった（上限は無い）。末尾を先に決めていなければ、この印を今回の物と読む。
       appendFileSync(transcript, boundary('2026-11-20T12:05:00.000Z', 1, 1));
-      return next;
+      return undefined;
     }, { ino: id.ino, dev: id.dev });
     expect(got).toEqual({ kind: 'none' });
   });
@@ -246,9 +245,10 @@ describe('子（castlist compacted）', () => {
     const p = pendingOf(se, names[0]!)!;
     se.state.write('compactions/other-1.jsonc', p);
     se.state.write('compactions/broken-1.jsonc', { id: 1 });
+    se.state.write('compactions/null-1.jsonc', null);
     const session = JSON.stringify(readSession(se, SID));
     const got = compactedPuts();
-    for (const name of [`../sessions/${SID}`, 'a/b-1', 'other-1', 'broken-1', `${names[0]!}.x`]) await sendCompacted(clocked(se), name);
+    for (const name of [`../sessions/${SID}`, 'a/b-1', 'other-1', 'broken-1', 'null-1', `${names[0]!}.x`]) await sendCompacted(clocked(se), name);
     expect(got()).toEqual([]);
     expect(JSON.stringify(readSession(se, SID))).toBe(session);
     expect(se.state.read('compactions/other-1.jsonc')).toEqual(p);
@@ -312,6 +312,17 @@ describe('送り直し（片付けの flushCompactions）', () => {
     expect(got()).toHaveLength(1);
     expect(pendingCompactions(se)).toBe(0);
     expect(fake.requests().filter(r => r.method === 'PUT' && r.path === `/api/events/${p.id}`)).toHaveLength(2);
+  });
+
+  test('壊れた控え（null）が在っても、片付けは後ろの控えを送る', async () => {
+    const { se, transcript } = await launched();
+    const { detach } = detached();
+    se.state.write('compactions/0-1.jsonc', null);
+    await sessionStart(se, startInput('compact', SID, transcript), undefined, detach);
+    appendFileSync(transcript, boundary('2026-11-20T11:59:59.500Z', 3, 1));
+    const got = compactedPuts();
+    await flushCompactions({ ...se, now: () => new Date(Date.parse(NOW) + RESEND_AFTER_MS) }, fake.url);
+    expect(got().map(r => r.body.detail)).toEqual([{ trigger: 'auto', preTokens: 3, postTokens: 1 }]);
   });
 
   test('長さの記録は、居る session の物は残し、終わった session で控えの無い物だけを消す', async () => {
