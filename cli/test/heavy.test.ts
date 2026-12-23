@@ -95,7 +95,7 @@ describe('roster heavy permit', () => {
   test('# を含む Key は受け、写して打つ end の 1 行では引用する', () => {
     const { ctx } = setup();
     const r = heavyPermit(ctx, 'roster#330', { what: 'build', minutes: 10 }, LOAD);
-    expect(r.lines[1]).toBe("許した時刻: 2026-12-23T14:00:00Z（答えに添える。早く止めた時に消す 1 行: roster heavy end 'roster#330' --from 2026-12-23T14:00:00Z）");
+    expect(r.lines[1]).toBe('許した時刻: 2026-12-23T14:00:00Z（答えに添える。早く止めた時に消す 1 行: roster heavy end \'roster#330\' --from 2026-12-23T14:00:00Z）');
   });
 
   // Z の無い時刻は、その環境の時刻帯で読まれる（JST なら 9 時間早い）。効いている許しを過ぎたと読んで上書きしない（review-3 の指摘 2）。
