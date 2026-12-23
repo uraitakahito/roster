@@ -139,8 +139,10 @@ describe('枠（5 時間と 1 週）の読みと判じ', () => {
     expect(parseLimitLine(limitLine(week(10), null))).toEqual([week7(10)]);
     expect(parseLimitLine(limitLine(null))).toBeUndefined();
     expect(parseLimitLine(limitLine({ used_percent: '83', window_minutes: 300, resets_at: NOON }))).toBeUndefined();
-    // 読めない枠は飛ばし、読めた枠だけを返す。
-    expect(parseLimitLine(limitLine({ used_percent: '83', window_minutes: 300, resets_at: NOON }, week(10)))).toEqual([week7(10)]);
+    // 読む長さの枠の数が読めない行は、ほかの枠が読めても行ごと捨てる（前の行へ戻って読むため）。
+    expect(parseLimitLine(limitLine({ used_percent: '83', window_minutes: 300, resets_at: NOON }, week(10)))).toBeUndefined();
+    expect(parseLimitLine(limitLine({ used_percent: 83, window_minutes: 300, resets_at: null }, week(10)))).toBeUndefined();
+    expect(lastLimit([limitLine(five(83, NOON + 60), week(10)), limitLine({ used_percent: 84, window_minutes: 300, resets_at: null }, week(11))])).toEqual([five5(83, NOON + 60), week7(10)]);
     expect(parseLimitLine(limitLine({ used_percent: 90, window_minutes: 60, resets_at: NOON + 60 }, { used_percent: 90, window_minutes: '300', resets_at: NOON + 60 }))).toBeUndefined();
     expect(parseLimitLine(JSON.stringify({ type: 'event_msg', payload: { type: 'token_count', rate_limits: null } }))).toBeUndefined();
     expect(parseLimitLine(usageLine('r', '2026-11-20T10:05:00Z'))).toBeUndefined();
@@ -253,7 +255,7 @@ describe('手を止めた時の hook（roster castlist codex-limit）', () => {
     writeFileSync(path, `${limitLine(five(101, NOON + 9000))}\n`);
     expect(await codexLimit(next, input(path))).toBe(true);
     expect(readIncidents(w.tpm)).toHaveLength(2);
-    expect(hook.state.read(LIMIT_MARK)).toMatchObject({ resetsAt: NOON + 9000, minutes: 300 });
+    expect(hook.state.read(LIMIT_MARK)).toMatchObject({ resetsAt: NOON + 9000 });
   });
 
   test('1 週の枠が尽きた時も知らせる。5 時間の枠を知らせた後でも、1 週の枠が尽きたら知らせる（戻る時刻が延びる）。1 週の枠を知らせた後は、戻るまで書かない', async () => {
@@ -264,12 +266,28 @@ describe('手を止めた時の hook（roster castlist codex-limit）', () => {
     const texts = readIncidents(w.tpm).map(i => i.text);
     expect(texts).toHaveLength(2);
     expect(texts).toContain(`t-x7k2 の software-engineer の Codex CLI で、1 週の枠が尽きた: ${limitText(week7(100))}`);
-    expect(hook.state.read(LIMIT_MARK)).toMatchObject({ resetsAt: WEEK_RESET, minutes: 10080 });
+    expect(hook.state.read(LIMIT_MARK)).toMatchObject({ resetsAt: WEEK_RESET });
     // 5 時間の枠が戻って、また尽きても、1 週の枠が戻るまでは書かない。
     const next = { ...hook, now: () => new Date((NOON + 7200) * 1000) };
     writeFileSync(path, `${limitLine(five(100, NOON + 9000), week(100))}\n`);
     expect(await codexLimit(next, input(path))).toBe(false);
     expect(readIncidents(w.tpm)).toHaveLength(2);
+  });
+
+  test('2 度目を書くかは、戻る時刻で決める: 先に戻る 1 週の枠が後から尽きても書かず、遅く戻る 5 時間の枠が後から尽きたら書く', async () => {
+    // 5 時間の枠（4 時間後に戻る）を知らせた後に、1 週の枠（2 時間後に戻る）が尽きた: 戻る時刻は延びていないので、書かない。
+    const soon = { used_percent: 100, window_minutes: 10080, resets_at: NOON + 7200 };
+    const { w, hook, path } = await stopped([limitLine(five(100, NOON + 14400), week(40))]);
+    expect(await codexLimit(hook, input(path))).toBe(true);
+    writeFileSync(path, `${limitLine(five(100, NOON + 14400), soon)}\n`);
+    expect(await codexLimit(hook, input(path))).toBe(false);
+    expect(readIncidents(w.tpm)).toHaveLength(1);
+    // 1 週の枠（2 時間後に戻る）を先に知らせた後に、5 時間の枠（4 時間後に戻る）が尽きた: 戻る時刻が延びたので、書く。
+    const other = await stopped([limitLine(five(50, NOON + 14400), soon)]);
+    expect(await codexLimit(other.hook, input(other.path))).toBe(true);
+    writeFileSync(other.path, `${limitLine(five(100, NOON + 14400), soon)}\n`);
+    expect(await codexLimit(other.hook, input(other.path))).toBe(true);
+    expect(readIncidents(other.w.tpm).map(i => i.text).at(-1)).toContain('5 時間の枠が尽きた');
   });
 
   test('5 時間の枠が空いていて、1 週の枠だけが尽きた時も、知らせる', async () => {

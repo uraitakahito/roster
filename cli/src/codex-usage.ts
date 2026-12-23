@@ -105,7 +105,7 @@ export function readCodexRequests(lines: Iterable<string>, options: { skip?: Rea
   return reading;
 }
 
-/** rollout の 1 行（枠の行）から、枠（5 時間・1 週）を読む。枠の行でない・読める枠が 1 つも無い（null・欄が無い・数でない・ほかの長さ）行は undefined。 */
+/** rollout の 1 行（枠の行）から、枠（5 時間・1 週）を読む。枠の行でない・読む長さの枠が 1 つも無い（null・欄が無い・ほかの長さ）・読む長さの枠の数が読めない行は undefined。 */
 export function parseLimitLine(line: string): CodexLimit[] | undefined {
   const entry = entryOf(line);
   if (entry === undefined || entry.type !== 'event_msg') return undefined;
@@ -116,7 +116,8 @@ export function parseLimitLine(line: string): CodexLimit[] | undefined {
   for (const name of ['primary', 'secondary']) {
     const { used_percent: usedPercent, window_minutes: minutes, resets_at: resetsAt } = objectOf(rates[name]);
     if (typeof minutes !== 'number' || WINDOWS[minutes] === undefined) continue;
-    if (typeof usedPercent !== 'number' || typeof resetsAt !== 'number' || !Number.isFinite(usedPercent) || !Number.isFinite(resetsAt)) continue;
+    // 読む長さの枠が在るのに数が読めない行（resets_at は null になりうる）は、行ごと捨てる（lastLimit が前の行へ戻り、その枠を前の行から読む）。
+    if (typeof usedPercent !== 'number' || typeof resetsAt !== 'number' || !Number.isFinite(usedPercent) || !Number.isFinite(resetsAt)) return undefined;
     limits.push({ minutes, usedPercent, resetsAt });
   }
   return limits.length === 0 ? undefined : limits;
