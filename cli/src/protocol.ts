@@ -111,6 +111,7 @@ export const COMMANDS = [
   'heavy permit',
   'heavy list',
   'heavy end',
+  'heavy cancel',
   'guard',
   'returned check',
   'returned show',
