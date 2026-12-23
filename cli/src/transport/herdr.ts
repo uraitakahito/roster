@@ -248,7 +248,7 @@ export class HerdrTransport implements Runtime, Display {
   /**
    * 題と印（役割の絵文字）は label に持ち、space の名（`<印> <題>`）に写す。待ちの字は tab の名に写す。
    * 色・説明・状態 model は、herdr に出す先が無いので何もしない（役割は、題の頭の印で見分ける）。
-   * roster が起こしていない terminal（space の label が無い）には、窓に出す先が無いので、label に持つだけ。
+   * space の label が無い terminal には、窓に出す先が無いので、label に持つだけ（roster が起こしていない TPM メンバーの terminal も、窓で作った物には Herdr が space の label を付けるので、題が出る）。
    */
   present(address: string, view: View): void {
     const name = nameOf(address);

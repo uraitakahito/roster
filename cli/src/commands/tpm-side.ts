@@ -2,6 +2,7 @@
 import { randomInt } from 'node:crypto';
 import { docMismatchLines, DOC_MISMATCH_LABEL } from '../doc-mismatch.ts';
 import { existsSync } from 'node:fs';
+import { basename } from 'node:path';
 import { assertSummary, briefPrNow } from '../brief.ts';
 import { requireUp } from '../castlist.ts';
 import { currentSessionRef } from '../session.ts';
@@ -33,6 +34,13 @@ import { markBrief } from './review-marks.ts';
 import { launchStaff, markBriefed, markDelivered, putStaffBrief, relabelStaff, STAFF, staffSubject } from './staff.ts';
 
 /**
+ * TPM メンバーの居場所に見せる題（`<project の folder の名>｜Technical Program Manager`）。
+ * project をいくつも動かすと、居場所の一覧に TPM メンバーが並ぶので、頭に project の名を出して見分ける（一覧は題の尻を切るので、名は頭に置く。t-kt2v）。
+ * 見せる字だけに足す: メッセージの差出人の名（TPM_TITLE）と宛先は変えない。
+ */
+export const tpmShownTitle = (project: string): string => `${basename(project)}｜${TPM_TITLE}`;
+
+/**
  * TPM メンバーが名乗る（$ROSTER_KEY の無い roster hello）: 居場所の題と状態を出し、自分の宛先を状態に書く。続けて名簿を出す。
  * 状態の model は、旗が無ければ起こす 1 行と同じ決め方（resolveSettings）。effort は、旗が無ければ Claude Code が入れる $CLAUDE_EFFORT（実際の effort）を旗と同じに扱う。
  * castlist を設定していれば、名乗りを送り、`セッション: <名>` の行を頭に出す（castlist が止まっていれば、名乗らずに止まる）。設定していなければ、警告の枠を頭に出す。
@@ -46,7 +54,7 @@ export async function tpmHello(ctx: Context, options: { model?: string, effort?:
   const address = runtime.self();
   const seat = runtime.seat(ctx.env);
   // 題・色も、名乗る時に自分で付ける。
-  const painted = presentLines(ctx, address, { title: TPM_TITLE, color: TPM_COLOR, mark: TPM_MARK, model: modelStatus(settings.model, settings.effort) });
+  const painted = presentLines(ctx, address, { title: tpmShownTitle(ctx.project), color: TPM_COLOR, mark: TPM_MARK, model: modelStatus(settings.model, settings.effort) });
   putWait(ctx, address, WAIT.work('起動'));
   ctx.state.write('tpm.jsonc', { address, ...(seat === undefined ? {} : { seat }) } satisfies TpmRecord);
   const legacy = legacyEnvNotice(ctx.env).map(line => `${line}（Product Manager に伝える）`);
