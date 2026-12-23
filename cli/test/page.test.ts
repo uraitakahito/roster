@@ -113,6 +113,26 @@ describe('roster page put', () => {
     expect(s.curls()).toEqual([]);
   });
 
+  test('レビューのページの「見た人」の行に、時刻に替わっていない字（$ の字・`…`・ひな形の <時刻>）が残っていれば、置き場に頼む前に止める。本文の code の $(…) と、ほかの種類は止めない', async () => {
+    const s = setup();
+    const page = (seen: string, body = '') => {
+      writeFileSync(s.html, `<h1>t-x7k2 レビュー: PR #1</h1>\n<ul>\n<li>判定: よい</li>\n<li>見た人: ${seen}</li>\n<li>見ていない所: なし</li>\n</ul>\n${body}`);
+      return s.html;
+    };
+    for (const seen of ['t-x7k2-staff.1・$(date \'+%F %R %Z\')', 't-x7k2-staff.1・$NOW', 't-x7k2-staff.1・`date`', 't-x7k2-staff.1・<時刻>', 't-x7k2-staff.1・&lt;時刻&gt;']) {
+      await expect(pagePut(s.role, page(seen), { kind: 'review' })).rejects.toThrow([
+        'レビューのページの「見た人」の行に、時刻に替わっていない字が残っています。ページを置いていません。',
+        `  見た人: ${seen}`,
+        '時刻は、shell で date \'+%F %R %Z\' を打ち、出た字（例: 2026-12-23 21:32 JST）を file に書いてから、同じ命令を打ち直してください（file を書く道具は、$(…) を解かない）。',
+      ].join('\n'));
+    }
+    expect(s.curls()).toEqual([]);
+    // 結果のページは見ない（「見た人」の行は、レビューのページの決まり）
+    expect((await pagePut(s.role, page('t-x7k2-swe.1・$(date \'+%F %R %Z\')'), { kind: 'result' }))[1]).toBe(`URL: ${BASE}/${s.project}/t-x7k2/result-1.html`);
+    // 時刻が入っていれば置く。本文の code に書いた $(…) も、本文が同じ字を引いた行（この検査を論じるレビュー）も止めない
+    expect((await pagePut(s.role, page('t-x7k2-staff.1・2026-12-23 21:32 JST', '<p>指摘: <code>$(date +%F)</code> は shell が解く</p>\n<table><tr><td>「見た人: x・$(date)」と載った</td></tr></table>'), { kind: 'review' }))[1]).toBe(`URL: ${BASE}/${s.project}/t-x7k2/review-1.html`);
+  });
+
   test('#45 の形: メンバーは、TPM メンバーからの未読があれば、確認・提案・計画・結果のページを置く前に 1 度止まり、打ち直すと置く', async () => {
     const s = setup();
     s.w.hold('file:1');
