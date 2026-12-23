@@ -664,26 +664,36 @@ export type Compaction = { kind: 'found', detail: Record<string, unknown> } | { 
  * 自動か人か（trigger）・圧縮の前と後の長さ（preTokens・postTokens）。
  * Claude Code は、この印を SessionStart（source が compact）の hook がみな返った後に書く（AI-100）。だから hook の時の写しの長さを from に控え、
  * その後ろだけを前から読む（前の回の印を取り違えない）。until は次の回の hook の時の長さで、次の回の印を取らないための上限。
+ * 開いた fd で file の印と長さを見て、読む末尾を先に決めてから until を聞く（聞いた後に次の回の印が足されても、末尾の後ろなので読まない）。
  * file が控えた物（ino・dev）でない・from より短いなら gone。
  */
-export function compactionIn(path: string, from: number, until: number | undefined, id: { ino: number, dev: number } | undefined): Compaction {
-  const now = fileIdOf(path);
-  if (now === undefined || now.size < from || (id !== undefined && (now.ino !== id.ino || now.dev !== id.dev))) return { kind: 'gone' };
-  const end = Math.min(now.size, until ?? now.size);
-  if (end <= from) return { kind: 'none' };
-  const fd = openSync(path, 'r');
-  let text: string;
+export function compactionIn(path: string, from: number, until: () => number | undefined, id: { ino: number, dev: number }): Compaction {
+  let fd: number;
   try {
+    fd = openSync(path, 'r');
+  }
+  catch {
+    return { kind: 'gone' };
+  }
+  let text: string;
+  let cut: boolean;
+  try {
+    const st = fstatSync(fd);
+    if (st.size < from || st.ino !== id.ino || st.dev !== id.dev) return { kind: 'gone' };
+    const bound = until();
+    const end = Math.min(st.size, bound ?? st.size);
+    if (end <= from) return { kind: 'none' };
     const buffer = Buffer.alloc(end - from);
     readSync(fd, buffer, 0, end - from, from);
     text = buffer.toString('utf8');
+    // until で切った時は、until が行の頭なので終わりの行もそのまま読む。ほかは、終わりの書きかけの行（改行がまだ無い）を読まない。
+    cut = bound === undefined || end < bound;
   }
   finally {
     closeSync(fd);
   }
   const lines = text.split('\n');
-  // 終わりの書きかけの行（改行がまだ無い）は読まない（次に読む時に読む）。until で切った時は、until が行の頭なので、そのまま。
-  if (until === undefined || end < until) lines.pop();
+  if (cut) lines.pop();
   for (const line of lines) {
     if (!line.includes('compact_boundary')) continue;
     try {

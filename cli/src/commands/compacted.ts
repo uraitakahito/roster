@@ -20,7 +20,7 @@ export interface PendingCompaction {
   by: string
   session: string
   n: number
-  /** 写しの path と、hook の時の file の印。 */
+  /** 写しの path と、hook の時の file の印。印が無い（hook の時に写しを読めなかった）回は、どこからが今回か分からないので空に決める。 */
   transcript?: string
   file?: { ino: number, dev: number }
   /** hook の時の写しの長さ（印はこれより後に書かれる）。 */
@@ -37,6 +37,8 @@ const DIR = 'compactions';
 const safe = (id: string): string => id.replaceAll(/[^A-Za-z0-9._-]/g, '_');
 /** 控えの名（`<session>-<番号>`）。子に渡す引数で、compactions/ の file の名。 */
 export const pendingName = (session: string, n: number): string => `${safe(session)}-${n}`;
+/** 親が作れる名の形（folder を含まない 1 つの file の名）。 */
+const NAME = /^[A-Za-z0-9_][A-Za-z0-9._-]*-[1-9]\d*$/;
 const pendingFile = (name: string): string => `${DIR}/${name}.jsonc`;
 const startsFile = (session: string): string => `${DIR}/${safe(session)}.starts.jsonl`;
 
@@ -82,6 +84,19 @@ export function reserveCompaction(ctx: Context, input: { id: string, by: string,
   detach(ctx, name);
 }
 
+/**
+ * 名の控えを読む。名が親の作れる形でない・控えの形でない・控えの session と番号が名と合わないなら undefined
+ * （子の命令は手でも打てるので、引数で別の file を控えとして読み書きしない。review-3 の指摘 1）。
+ */
+export function readPending(ctx: Context, name: string): PendingCompaction | undefined {
+  if (!NAME.test(name) || name.includes('..')) return undefined;
+  const p = ctx.state.read<Partial<PendingCompaction>>(pendingFile(name));
+  if (p === undefined || typeof p !== 'object') return undefined;
+  if (typeof p.id !== 'string' || typeof p.by !== 'string' || typeof p.session !== 'string' || typeof p.n !== 'number' || typeof p.from !== 'number' || typeof p.at !== 'string' || Number.isNaN(Date.parse(p.at))) return undefined;
+  if (pendingName(p.session, p.n) !== name) return undefined;
+  return p as PendingCompaction;
+}
+
 /** 次の回の hook の時の長さ（前の回の印を探す上限）。無ければ undefined。 */
 function untilOf(ctx: Context, p: PendingCompaction): number | undefined {
   return ctx.state.lines<{ n: number, from: number }>(startsFile(p.session)).find(s => s.n === p.n + 1)?.from;
@@ -89,8 +104,8 @@ function untilOf(ctx: Context, p: PendingCompaction): number | undefined {
 
 /** 今の写しで、この回の detail を決める。まだ印が無ければ undefined（last なら空に決める）。 */
 function decide(ctx: Context, p: PendingCompaction, last: boolean): Record<string, unknown> | undefined {
-  if (p.transcript === undefined) return {};
-  const found = compactionIn(p.transcript, p.from, untilOf(ctx, p), p.file);
+  if (p.transcript === undefined || p.file === undefined) return {};
+  const found = compactionIn(p.transcript, p.from, () => untilOf(ctx, p), p.file);
   if (found.kind === 'found') return found.detail;
   if (found.kind === 'gone' || last) return {};
   return undefined;
@@ -114,7 +129,7 @@ async function send(ctx: Context, url: string, name: string, p: PendingCompactio
 /** 子（`roster castlist compacted <控え>`）: 印を WAIT_MS まで待って detail を決め、控えに書いてから送る。 */
 export async function sendCompacted(ctx: Context, name: string): Promise<void> {
   const url = castlistUrl(ctx);
-  let p = ctx.state.read<PendingCompaction>(pendingFile(name));
+  let p = readPending(ctx, name);
   if (url === undefined || p === undefined || p.refused !== undefined) return;
   const start = ctx.now().getTime();
   let detail = p.detail;
@@ -133,16 +148,21 @@ export async function flushCompactions(ctx: Context, url: string): Promise<void>
   const now = ctx.now().getTime();
   const names = ctx.state.list(DIR);
   for (const name of names) {
-    const p = ctx.state.read<PendingCompaction>(pendingFile(name));
+    const p = readPending(ctx, name);
     if (p === undefined || p.refused !== undefined || now - Date.parse(p.at) < RESEND_AFTER_MS) continue;
     const detail = p.detail ?? decide(ctx, p, true) ?? {};
     if (p.detail === undefined) ctx.state.write(pendingFile(name), { ...p, detail });
     const sent = await send(ctx, url, name, { ...p, detail });
     if (sent === 'down' || sent === 'busy') return;
   }
-  // 控えの無くなった session の、長さの記録を消す（足すのは親だけ。消した後の回は、また足される）。
+  // 終わった session（居ない）で控えの無い物の、長さの記録を消す。居る session の物は、親が足すのと行き違わないよう消さない（review-3 の指摘 3）。
   const live = new Set(ctx.state.list(DIR).map(n => n.replace(/-\d+$/, '')));
-  for (const file of starts(ctx)) if (!live.has(file)) ctx.state.remove(startsFile(file));
+  for (const file of starts(ctx)) {
+    if (live.has(file)) continue;
+    // session の控え（commands/castlist.ts の sessionFile と同じ名）。無い・居ないなら終わった物。
+    const session = ctx.state.read<{ present?: boolean }>(`sessions/${file}.jsonc`);
+    if (session?.present !== true) ctx.state.remove(startsFile(file));
+  }
 }
 
 /** 長さの記録のある session（file の名の safe な形）。State.list は .jsonc だけを返すので、folder を直に見る。 */

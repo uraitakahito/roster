@@ -1,6 +1,6 @@
 // 圧縮（compacted）の出来事を hook の後に送る（AI-100）。Claude Code は圧縮の印を hook が返った後に写しへ書くので、
 // 試験も実の順にする: hook（sessionStart の compact）→ 印を写しに足す → 子（sendCompacted）。偽の castlist（fake-castlist.ts）と一時の写しを使う。
-import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'vitest';
@@ -209,8 +209,50 @@ describe('子（castlist compacted）', () => {
     const { transcript } = await launched();
     appendFileSync(transcript, boundary('2026-11-20T12:00:01.000Z', 9, 9));
     const id = fileIdOf(transcript)!;
-    expect(compactionIn(transcript, 0, undefined, { ino: id.ino, dev: id.dev })).toEqual({ kind: 'found', detail: { trigger: 'auto', preTokens: 9, postTokens: 9 } });
-    expect(compactionIn(transcript, 0, undefined, { ino: id.ino + 1, dev: id.dev })).toEqual({ kind: 'gone' });
+    expect(compactionIn(transcript, 0, () => undefined, { ino: id.ino, dev: id.dev })).toEqual({ kind: 'found', detail: { trigger: 'auto', preTokens: 9, postTokens: 9 } });
+    expect(compactionIn(transcript, 0, () => undefined, { ino: id.ino + 1, dev: id.dev })).toEqual({ kind: 'gone' });
+  });
+
+  test('上限を聞いている間に次の回の印が足されても、先に決めた末尾までしか読まない', async () => {
+    const { transcript } = await launched();
+    const id = fileIdOf(transcript)!;
+    const got = compactionIn(transcript, id.size, () => {
+      // 聞いている間に、次の回の親が長さを足し、次の回の印が書かれた。
+      const next = statSync(transcript).size;
+      appendFileSync(transcript, boundary('2026-11-20T12:05:00.000Z', 1, 1));
+      return next;
+    }, { ino: id.ino, dev: id.dev });
+    expect(got).toEqual({ kind: 'none' });
+  });
+
+  test('hook の時に写しを読めなかった回は、後で前の回の印が見えても取らず、待たずに空で送る', async () => {
+    const { se, transcript } = await launched();
+    const { detach, names } = detached();
+    const later = `${transcript}.later`;
+    await sessionStart(se, startInput('compact', SID, later), undefined, detach);
+    expect(pendingOf(se, names[0]!)?.file).toBeUndefined();
+    writeFileSync(later, boundary('2026-11-20T11:30:00.000Z', 111, 11));
+    const got = compactedPuts();
+    const child = clocked(se);
+    await sendCompacted(child, names[0]!);
+    expect(got().map(r => r.body.detail)).toEqual([{}]);
+    expect(child.clock.t).toBe(Date.parse(NOW));
+  });
+
+  test('親の作れない名・控えの形でない物・名と合わない控えは、読まず・書かず・送らない', async () => {
+    const { se, transcript } = await launched();
+    const { detach, names } = detached();
+    await sessionStart(se, startInput('compact', SID, transcript), undefined, detach);
+    const p = pendingOf(se, names[0]!)!;
+    se.state.write('compactions/other-1.jsonc', p);
+    se.state.write('compactions/broken-1.jsonc', { id: 1 });
+    const session = JSON.stringify(readSession(se, SID));
+    const got = compactedPuts();
+    for (const name of [`../sessions/${SID}`, 'a/b-1', 'other-1', 'broken-1', `${names[0]!}.x`]) await sendCompacted(clocked(se), name);
+    expect(got()).toEqual([]);
+    expect(JSON.stringify(readSession(se, SID))).toBe(session);
+    expect(se.state.read('compactions/other-1.jsonc')).toEqual(p);
+    expect(se.state.read('compactions/broken-1.jsonc')).toEqual({ id: 1 });
   });
 
   test('子は session の控えを書かない: 退場の後に子が送っても居ないまま、次の圧縮は別の番号', async () => {
@@ -270,6 +312,20 @@ describe('送り直し（片付けの flushCompactions）', () => {
     expect(got()).toHaveLength(1);
     expect(pendingCompactions(se)).toBe(0);
     expect(fake.requests().filter(r => r.method === 'PUT' && r.path === `/api/events/${p.id}`)).toHaveLength(2);
+  });
+
+  test('長さの記録は、居る session の物は残し、終わった session で控えの無い物だけを消す', async () => {
+    const { se, transcript } = await launched();
+    const { detach, names } = detached();
+    await sessionStart(se, startInput('compact', SID, transcript), undefined, detach);
+    appendFileSync(transcript, boundary('2026-11-20T11:59:59.500Z', 1, 1));
+    await sendCompacted(clocked(se), names[0]!);
+    const starts = `compactions/${SID}.starts.jsonl`;
+    await flushCompactions(se, fake.url);
+    expect(se.state.lines(starts)).toHaveLength(1);
+    await sessionEnd(se, endInput(SID));
+    await flushCompactions(se, fake.url);
+    expect(se.state.lines(starts)).toHaveLength(0);
   });
 
   test('断られた回（409）は、印を付けて残し、もう送らない（数えられる）', async () => {

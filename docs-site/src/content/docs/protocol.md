@@ -166,8 +166,8 @@ TPM（Technical Program Manager）メンバーが書く依頼書には、その�
 - **突き合わせ**: `roster castlist usage-check [--from <時刻>] [--to <時刻>]` が、窓（既定は 31 日前〜1 時間前。端は時の境）の内の回を、写しから直に数えた値と、castlist の行の合計を、セッションごとに並べる（読むだけ）。違うセッション・写しが見つからないセッション・値段の表に無い model・castlist が断った行の数を出す。同じ起こしの session が分け合う回は、取り込みが付けたセッション（そのセッションの控えの id）に数える。
 - **圧縮の出来事**: 要約（`compacted`）の `detail` に、写しの圧縮の印の欄をそのまま載せる（`trigger`（自動か人か）・`preTokens`・`postTokens`。読めなければ空）。
   - Claude Code は、圧縮の印（写しの `compact_boundary` の行）を、SessionStart（source が compact）の hook がみな返った後に書く。だから hook（`roster castlist session-start`）は、番号を取り、送る前の控え（状態の folder の `compactions/<session>-<番号>.jsonc`。id・写しの path と file の印・hook の時の写しの長さ・hook の時刻）を書いて、子（`roster castlist compacted <控え>`）を detach して起こし、すぐ返る。子は session の控えを書かない（SessionEnd の hook と書き合わないため）。
-  - 子は、写しの、hook の時の長さより後で、次の回の hook の時の長さ（`compactions/<session>.starts.jsonl`）より前の、初めの印を読む（前の回・次の回の印を取らない）。30 秒待っても無い・写しが縮んだ・file が差し替わった時は空。決めた `detail` を控えに書いてから、hook の時刻を送り手の時刻にして送り、送れたら控えを消す。
-  - 送れなかった控えは、TPM メンバーの側の片付け（使用量の取り込みと同じ回）が、2 分より古い物を同じ id・本文・時刻で送り直す（届いて答えだけを失った回も、castlist は同じ本文を 200 で受け、1 件のまま）。castlist が断った（409 など）控えは、`refused` を付けて残し、もう送らない。残った控えの数で、送れなかった回が分かる。
+  - 子は、写しの、hook の時の長さより後で、次の回の hook の時の長さ（`compactions/<session>.starts.jsonl`）より前の、初めの印を読む（前の回・次の回の印を取らない）。30 秒待っても無い・写しが縮んだ・file が差し替わった・hook の時に写しを読めなかった時は空。子の引数は、親が作れる名で、中の session と番号が名と合う控えだけを受ける。決めた `detail` を控えに書いてから、hook の時刻を送り手の時刻にして送り、送れたら控えを消す。
+  - 送れなかった控えは、TPM メンバーの側の片付け（使用量の取り込みと同じ回）が、2 分より古い物を同じ id・本文・時刻で送り直す（届いて答えだけを失った回も、castlist は同じ本文を 200 で受け、1 件のまま）。castlist が断った（409 など）控えは、`refused` を付けて残し、もう送らない。終わった session で控えの無い物の長さの記録（`*.starts.jsonl`）も、この回に消す。残った控えの数で、送れなかった回が分かる。
   - Codex CLI の会話の記録は形が違うので読まず、hook でそのまま空の `detail` を送る。
   - 2026-12-23（AI-100）より前の `compacted` は、ほとんど `detail` が空で、埋まった物も多くが前の回の印の値（取り違え）。castlist の出来事は書き換えられないので、そのまま残る。測りには使わない（要れば写しの印から読む）。
 
