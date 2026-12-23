@@ -300,17 +300,18 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
     });
 
   const heavy = program.command('heavy').description('重い試しの許し（roster を動かす環境に 1 つの記録を、鍵の中で読み書きする。同時に 1 人）');
-  heavy.command('permit <key>').description('DevOps Engineer メンバーが、メンバーの重い試しを許す行を書く（過ぎていない許しが在れば書かない。終了コード: 0 許した／10 待たせる／1 書けない）')
+  heavy.command('permit <key>').description('DevOps Engineer メンバーが、メンバーの重い試しを許す行を書く（時刻の重なる許しが在れば書かない。先の枠も約束できる。終了コード: 0 許した／10 待たせる／1 書けない）')
     .requiredOption('--what <何を>', '何を流すか（1 行）')
     .requiredOption('--minutes <分>', '許す長さ（分。1〜60）')
-    .action((key: string, options: { what: string, minutes: string }) => {
-      const r = heavyPermit(createContext(), key, { what: options.what, minutes: Number(options.minutes) });
+    .option('--start <始まり>', '先の枠を約束する時の、枠の始まり（UTC。例 2026-12-23T14:00:00Z。無ければ今から）')
+    .action((key: string, options: { what: string, minutes: string, start?: string }) => {
+      const r = heavyPermit(createContext(), key, { ...options, minutes: Number(options.minutes) });
       print(r.lines);
       process.exitCode = r.code;
     });
   heavy.command('list').description('過ぎていない許しと、今の 1 分の load を出す（読むだけ）').action(() => print(heavyList(createContext())));
-  heavy.command('end <key>').description('DevOps Engineer メンバーが、メンバーの許しの行を消す（流すメンバーが早く止めた時。Key と許した時刻の両方が合う行だけ）')
-    .requiredOption('--from <許した時刻>', '止めた許しの許した時刻（UTC。許した時に命令が出し、答えと「止めた」の知らせに添えられた時刻）')
+  heavy.command('end <key>').description('DevOps Engineer メンバーが、メンバーの許しの行を消す（流すメンバーが早く止めた時・先の枠を取り消す時。Key と始まりの両方が合う行だけ）')
+    .requiredOption('--from <始まり>', '消す枠の始まり（UTC。許した時に命令が出し、答えと「止めた」の知らせに添えられた時刻）')
     .action((key: string, options: { from: string }) => print(heavyEnd(createContext(), key, options)));
   const infra = program.command('infra').description('インフラの環境の宣言と承認');
   infra.command('list').description('環境・手続き・承認を出す').action(() => print(infraList(createContext())));
