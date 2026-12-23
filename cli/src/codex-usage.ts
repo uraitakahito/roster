@@ -10,7 +10,7 @@
 // 会話の字・命令の出力は読まない（使うのは、時刻・model・effort・turn の id・usage の数・応答の id・枠の数だけ）。
 import { closeSync, existsSync, fstatSync, openSync, readdirSync, readSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { count, utc, type ApiRequest, type Reading } from './usage.ts';
+import { utc, type ApiRequest, type Reading } from './usage.ts';
 
 /** 読む枠の長さ（分。rollout の `window_minutes`）と、その名。ほかの長さの枠は読まない。 */
 const WINDOWS: Readonly<Record<number, string>> = { 300: '5 時間の枠', 10080: '1 週の枠' };
@@ -52,57 +52,100 @@ function entryOf(line: string): Record<string, unknown> | undefined {
 
 const objectOf = (value: unknown): Record<string, unknown> => (value !== null && typeof value === 'object' ? value as Record<string, unknown> : {});
 
-/**
- * rollout の 1 行（使った量の行）を、API リクエスト 1 つにする。使った量の行でない行・JSON でない行・形の違う行・時刻の読めない行は undefined。
- * - id は応答の id（`response_id`）。無ければ `turn_id` と `ordinal` から作る（どちらも無ければ読まない）。
- * - `input_tokens` は、cache の読み（`cached_input_tokens`）と cache の書き（`cache_write_input_tokens`）を含むので、2 つを引いた残りを入力にする
- *   （Codex の source: API の `input_tokens_details` の `cached_tokens`・`cache_write_tokens` をそのまま写し、statusline は input から 2 つを引いて残りを出す）。
- * - `output_tokens` は、考える分（`reasoning_output_tokens`。API の `output_tokens_details`）を含むので、足さない。
- * - cache の書きは 5 分の欄に入れる（Codex は書きの長さを分けない）。速さの種類・service tier・web の数は rollout に無いので、standard と 0。
- */
-export function parseCodexLine(line: string): ApiRequest | undefined {
-  const entry = entryOf(line);
-  if (entry === undefined || entry.type !== 'token_usage_record') return undefined;
-  const at = utc(entry.timestamp);
-  const payload = objectOf(entry.payload);
-  const { model, usage } = payload;
-  if (at === undefined || typeof model !== 'string' || model === '' || usage === null || typeof usage !== 'object') return undefined;
-  const id = typeof payload.response_id === 'string' && payload.response_id !== ''
-    ? payload.response_id
-    : typeof payload.turn_id === 'string' && payload.turn_id !== '' && typeof entry.ordinal === 'number' ? `${payload.turn_id}-${entry.ordinal}` : undefined;
-  if (id === undefined) return undefined;
-  const u = usage as Record<string, unknown>;
-  const read = count(u.cached_input_tokens);
-  const written = count(u.cache_write_input_tokens);
-  return {
-    id,
-    at,
-    model,
-    speed: 'standard',
-    serviceTier: 'standard',
-    inputTokens: Math.max(0, count(u.input_tokens) - read - written),
-    outputTokens: count(u.output_tokens),
-    cacheReadTokens: read,
-    cacheWrite5mTokens: written,
-    cacheWrite1hTokens: 0,
-    webSearchRequests: 0,
-    webFetchRequests: 0,
-  };
+/** 使った量の行を読めなかった訳: 時刻（at）・model・id・`usage` の欄（usage）・トークンの数（tokens）が、無いか型が違う。 */
+export type UnreadReason = 'at' | 'model' | 'id' | 'usage' | 'tokens';
+
+/** rollout の 1 行の読み: 使った量の行で読めた（request）・使った量の行だが読めない（unread）・turn の終わりの行（turn-done）・ほかの行（other。JSON でない行も）。 */
+export type CodexLine = { kind: 'request', request: ApiRequest } | { kind: 'unread', reason: UnreadReason } | { kind: 'turn-done' } | { kind: 'other' };
+
+/** トークンの数 1 つ。0 以上の数ならその値（小数は切り捨て）。無い（undefined・null）時は、無くてもよい欄なら 0。そのほか（無いと困る欄が無い・数でない・負）は undefined。 */
+function tokens(value: unknown, optional: boolean): number | undefined {
+  if (value === undefined || value === null) return optional ? 0 : undefined;
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? Math.floor(value) : undefined;
 }
 
 /**
- * rollout の行から、API リクエストを読む（usage.ts の readRequests と同じ形で返す。圧縮は読まないので、いつも空）。
+ * rollout の 1 行を読む。使った量の行（`token_usage_record`）は、API リクエスト 1 つにする。
+ * - 要る値（時刻・model・id・`usage` の `input_tokens`・`cached_input_tokens`・`output_tokens`）が無い・型が違う行は unread（0 として数えない。訳を返す）。
+ *   正しい 0 はそのまま読む。無くてもよい内訳（`cache_write_input_tokens`）は、無ければ 0（在って数でなければ unread）。
+ *   `cached_input_tokens` を要る値にしたのは、0.179.0 の実機の記録でどの行にも在り、無いまま 0 と読むと入力を多く数えるため。
+ * - id は応答の id（`response_id`）。無ければ `turn_id` と `ordinal` から作る。
+ * - `input_tokens` は、cache の読み（`cached_input_tokens`）と cache の書き（`cache_write_input_tokens`）を含むので、2 つを引いた残りを入力にする
+ *   （Codex の source: API の `input_tokens_details` の `cached_tokens`・`cache_write_tokens` をそのまま写し、statusline は input から 2 つを引いて残りを出す）。
+ * - `output_tokens` は、考える分（`reasoning_output_tokens`。API の `output_tokens_details`）を含むので、足さない（考える分の欄は読まない）。
+ * - cache の書きは 5 分の欄に入れる（Codex は書きの長さを分けない）。速さの種類・service tier・web の数は rollout に無いので、standard と 0。
+ * turn の終わりの行（`event_msg` の `task_complete`）は turn-done（使った量の行が 1 つも無い会話を見分けるために数える）。
+ */
+export function readCodexLine(line: string): CodexLine {
+  const entry = entryOf(line);
+  if (entry === undefined) return { kind: 'other' };
+  const payload = objectOf(entry.payload);
+  if (entry.type === 'event_msg' && payload.type === 'task_complete') return { kind: 'turn-done' };
+  if (entry.type !== 'token_usage_record') return { kind: 'other' };
+  const unread = (reason: UnreadReason): CodexLine => ({ kind: 'unread', reason });
+  const at = utc(entry.timestamp);
+  if (at === undefined) return unread('at');
+  const { model, usage } = payload;
+  if (typeof model !== 'string' || model === '') return unread('model');
+  const id = typeof payload.response_id === 'string' && payload.response_id !== ''
+    ? payload.response_id
+    : typeof payload.turn_id === 'string' && payload.turn_id !== '' && typeof entry.ordinal === 'number' ? `${payload.turn_id}-${entry.ordinal}` : undefined;
+  if (id === undefined) return unread('id');
+  if (usage === null || typeof usage !== 'object') return unread('usage');
+  const u = usage as Record<string, unknown>;
+  const input = tokens(u.input_tokens, false);
+  const read = tokens(u.cached_input_tokens, false);
+  const written = tokens(u.cache_write_input_tokens, true);
+  const output = tokens(u.output_tokens, false);
+  if (input === undefined || read === undefined || written === undefined || output === undefined) return unread('tokens');
+  return {
+    kind: 'request',
+    request: {
+      id,
+      at,
+      model,
+      speed: 'standard',
+      serviceTier: 'standard',
+      inputTokens: Math.max(0, input - read - written),
+      outputTokens: output,
+      cacheReadTokens: read,
+      cacheWrite5mTokens: written,
+      cacheWrite1hTokens: 0,
+      webSearchRequests: 0,
+      webFetchRequests: 0,
+    },
+  };
+}
+
+/** rollout の 1 行（使った量の行）を、API リクエスト 1 つにする。使った量の行でない行と、読めない行は undefined（読めない訳は readCodexLine）。 */
+export function parseCodexLine(line: string): ApiRequest | undefined {
+  const read = readCodexLine(line);
+  return read.kind === 'request' ? read.request : undefined;
+}
+
+/** rollout の読み。usage.ts の Reading に、使った量の行の数（usageLines。読めない行も）・turn の終わりの行の数（turnsDone）・読めなかった行の数（unread。訳ごと）を足した物。 */
+export interface CodexReading extends Reading {
+  usageLines: number
+  turnsDone: number
+  unread: Partial<Record<UnreadReason, number>>
+}
+
+/**
+ * rollout の行から、API リクエストを読む（usage.ts の readRequests と同じ形に、読めなかった行の数を足して返す。圧縮は読まないので、いつも空）。
  * skip は、前に数えた応答の id（読みを分けた時と、同じ起こしのほかの会話で数えた応答を、2 度数えないため）。
  */
-export function readCodexRequests(lines: Iterable<string>, options: { skip?: ReadonlySet<string> } = {}): Reading {
+export function readCodexRequests(lines: Iterable<string>, options: { skip?: ReadonlySet<string> } = {}): CodexReading {
   const seen = new Set<string>(options.skip ?? []);
-  const reading: Reading = { requests: [], compactions: [], ids: [] };
+  const reading: CodexReading = { requests: [], compactions: [], ids: [], usageLines: 0, turnsDone: 0, unread: {} };
   for (const line of lines) {
-    const request = parseCodexLine(line);
-    if (request === undefined || seen.has(request.id)) continue;
-    seen.add(request.id);
-    reading.ids.push(request.id);
-    reading.requests.push(request);
+    const read = readCodexLine(line);
+    if (read.kind === 'turn-done') reading.turnsDone += 1;
+    if (read.kind === 'unread') reading.unread[read.reason] = (reading.unread[read.reason] ?? 0) + 1;
+    if (read.kind === 'unread' || read.kind === 'request') reading.usageLines += 1;
+    if (read.kind !== 'request' || seen.has(read.request.id)) continue;
+    seen.add(read.request.id);
+    reading.ids.push(read.request.id);
+    reading.requests.push(read.request);
   }
   return reading;
 }

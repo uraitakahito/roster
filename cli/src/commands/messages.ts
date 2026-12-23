@@ -407,7 +407,9 @@ async function toRole(ctx: Context, role: RoleRecord, id: HeadingId, body: strin
   const ended = await tidyMail(ctx, { sweep: false });
   if (ended.length > 0) ctx.print(ended);
   // まだ送っていないセッションのトークンの数を、castlist へ取り込む（1 時間に 1 度。TPM メンバーの session だけ。誤りでも止めない）。
-  await tidyUsage(ctx);
+  // Codex CLI の会話の記録の読めない所を台帳に書いたら、その行を出す。
+  const usage = await tidyUsage(ctx);
+  if (usage.length > 0) ctx.print(usage);
   return deliver(ctx, id, role.key, from, workspaceOf(ctx, role), body, partyOf(role), replyTo, extra);
 }
 

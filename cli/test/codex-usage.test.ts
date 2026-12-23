@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, test } from 'vitest';
 import { codexLimit, LIMIT_MARK } from '../src/commands/codex-limit.ts';
-import { findRollout, lastLimit, lastSetting, latestLimit, limitName, limitOfFile, limitOver, limitText, limitVerdict, parseCodexLine, parseLimitLine, readCodexRequests, rolloutOf, settingOfFile, type CodexLimit } from '../src/codex-usage.ts';
+import { findRollout, lastLimit, lastSetting, latestLimit, limitName, limitOfFile, limitOver, limitText, limitVerdict, parseCodexLine, parseLimitLine, readCodexLine, readCodexRequests, rolloutOf, settingOfFile, type CodexLimit } from '../src/codex-usage.ts';
 import { readIncidents } from '../src/incidents.ts';
 import { toRows } from '../src/usage.ts';
 import { left, natsWorld } from './mail-helpers.ts';
@@ -91,10 +91,60 @@ describe('使った量の行の読み手', () => {
     });
   });
 
-  test('cache の数が入力より多い記録でも、入力は負にならない。欄が無い・数でない時は 0', () => {
+  test('cache の数が入力より多い記録でも、入力は負にならない。無くてもよい内訳（cache の書き）が無い時は 0', () => {
     expect(parseCodexLine(usageLine('r', '2026-11-20T10:05:00Z', { input_tokens: 10, cached_input_tokens: 40 }))).toMatchObject({ inputTokens: 0, cacheReadTokens: 40 });
-    expect(parseCodexLine(usageLine('r', '2026-11-20T10:05:00Z', { cached_input_tokens: undefined, cache_write_input_tokens: 'x', output_tokens: null })))
-      .toMatchObject({ inputTokens: 1000, cacheReadTokens: 0, cacheWrite5mTokens: 0, outputTokens: 0 });
+    expect(parseCodexLine(usageLine('r', '2026-11-20T10:05:00Z', { cache_write_input_tokens: undefined, reasoning_output_tokens: undefined, total_tokens: undefined })))
+      .toMatchObject({ inputTokens: 400, cacheReadTokens: 600, cacheWrite5mTokens: 0, outputTokens: 50 });
+    expect(parseCodexLine(usageLine('r', '2026-11-20T10:05:00Z', { cache_write_input_tokens: null }))).toMatchObject({ cacheWrite5mTokens: 0 });
+  });
+
+  test('正しい 0（数として 0 が書いてある）は、そのまま読む', () => {
+    expect(readCodexLine(usageLine('r', '2026-11-20T10:05:00Z', { input_tokens: 0, cached_input_tokens: 0, cache_write_input_tokens: 0, output_tokens: 0 })))
+      .toMatchObject({ kind: 'request', request: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWrite5mTokens: 0 } });
+  });
+
+  test('使った量の行の、要る値が無い・型が違う時は、0 として読まず、訳を返す（数の欄の名が替わった時に、黙って 0 にしない）', () => {
+    const at = '2026-11-20T10:05:00Z';
+    const reason = (line: string): unknown => {
+      const read = readCodexLine(line);
+      return read.kind === 'unread' ? read.reason : read.kind;
+    };
+    // 数の欄の名が替わった（前の名の欄が無い）。
+    expect(reason(usageLine('r', at, { input_tokens: undefined, input: 1000 }))).toBe('tokens');
+    expect(reason(usageLine('r', at, { output_tokens: undefined, output: 50 }))).toBe('tokens');
+    expect(reason(usageLine('r', at, { cached_input_tokens: undefined }))).toBe('tokens');
+    // 型が違う・負・数でない。
+    expect(reason(usageLine('r', at, { input_tokens: '1000' }))).toBe('tokens');
+    expect(reason(usageLine('r', at, { output_tokens: null }))).toBe('tokens');
+    expect(reason(usageLine('r', at, { output_tokens: -1 }))).toBe('tokens');
+    expect(reason(usageLine('r', at, { input_tokens: Number.NaN }))).toBe('tokens');
+    expect(reason(usageLine('r', at, { cache_write_input_tokens: 'x' }))).toBe('tokens');
+    expect(reason(usageLine('r', 'きのう'))).toBe('at');
+    expect(reason(usageLine('r', at, {}, { model: undefined }))).toBe('model');
+    expect(reason(usageLine(undefined, at, {}, { turn_id: undefined }))).toBe('id');
+    expect(reason(usageLine('r', at, {}, { usage: null }))).toBe('usage');
+    // 使った量の行でない行は、読めなかった行に数えない。
+    expect(reason(limitLine(five(10, NOON)))).toBe('other');
+    expect(reason('{"こわれた')).toBe('other');
+    expect(reason(JSON.stringify({ timestamp: at, type: 'event_msg', payload: { type: 'task_complete', turn_id: 'turn-1' } }))).toBe('turn-done');
+  });
+
+  test('読みは、使った量の行（読めない行も）・終わった turn・読めなかった行（訳ごと）を数える。読めた行の量は落とさない', () => {
+    const at = '2026-11-20T10:05:00Z';
+    const done = JSON.stringify({ timestamp: at, type: 'event_msg', payload: { type: 'task_complete' } });
+    const reading = readCodexRequests([
+      usageLine('r1', at),
+      usageLine('r2', at, { input_tokens: undefined }),
+      usageLine('r3', at, { output_tokens: 'x' }),
+      usageLine('r4', 'きのう'),
+      usageLine('r1', at),
+      done,
+      '{"type":"event_msg","payload":{"type":"agent_message","message":"字は読まない"}}',
+      done,
+    ]);
+    expect(reading.requests.map(r => r.id)).toEqual(['r1']);
+    expect(reading).toMatchObject({ usageLines: 5, turnsDone: 2, unread: { tokens: 2, at: 1 } });
+    expect(readCodexRequests([done, '{"type":"response_item"}'])).toMatchObject({ usageLines: 0, turnsDone: 1, unread: {} });
   });
 
   test('応答の id が無ければ、turn の id と行の番号から作る。どちらも無ければ読まない', () => {
