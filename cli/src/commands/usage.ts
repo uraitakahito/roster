@@ -120,6 +120,8 @@ export interface UsageState {
   gapFrom?: Record<string, number>
   /** 送るリクエストの間隔と cache の行。 */
   gapPending?: PendingGap[]
+  /** 値段の表に無い model と、額を 0 と数えた初めの API リクエストの時刻（Claude Code の会話だけ。取り込みが鍵の中で足す。知らせるのは {@link tellUnpriced}）。 */
+  unpriced?: Record<string, string>
 }
 
 /** 取り込み 1 回の結果。sent は送った行の数。old は、castlist がまだ数の口を持たない版。 */
@@ -137,6 +139,10 @@ interface UsageCheck {
   retryAt?: string
   next?: string
 }
+/** 値段の表に無い model を、台帳に知らせ済みの控え（{@link tellUnpriced} だけが、{@link UNPRICED_LOCK} の鍵の中で書く）。表に足した後も消さない。 */
+const UNPRICED_TOLD_FILE = 'usage/unpriced-told.jsonc';
+/** {@link tellUnpriced} の鍵の名（{@link lockFile} の file になる。セッションの id とは重ならない）。 */
+const UNPRICED_LOCK = 'unpriced';
 /** 片付け 1 回に掛けてよい時間（ミリ秒）。過ぎたら、残りは次の回に回す。 */
 export const USAGE_BUDGET_MS = 3000;
 /** castlist が断った行の記録。 */
@@ -634,9 +640,12 @@ async function pushRound(ctx: Context, url: string, record: UsageSessionRecord, 
     round.state = next;
     return rest();
   }
+  // Codex CLI の model は値段の表に載せない（額は 0 と決めてある）ので、控えるのは Claude Code の会話の分だけ。
+  const unpriced = record.cli === 'codex' ? state.unpriced : addUnpriced(state.unpriced, requests);
   round.state = {
     ...state,
     ...gapFields,
+    ...(unpriced === undefined ? {} : { unpriced }),
     pending: { rows: rows.map((row, i) => ({ id: idOf(ctx, sid, state.n + i + 1), sentAt: at, row })), files, ids, gapLast, ...marks },
   };
   writeUsageState(ctx, round.state);
@@ -644,6 +653,59 @@ async function pushRound(ctx: Context, url: string, record: UsageSessionRecord, 
   if (typeof after !== 'number') return stopped(after);
   sent += after;
   return rest();
+}
+
+/** 控えの値段の表に無い model に、このリクエストの分を足す（前から在る model の時刻は替えない）。足す物が無ければ、前の控えのまま。 */
+function addUnpriced(had: Record<string, string> | undefined, requests: readonly ApiRequest[]): Record<string, string> | undefined {
+  const out = { ...had };
+  for (const model of unpricedModels(requests)) out[model] ??= requests.filter(r => r.model === model).map(r => r.at).sort()[0]!;
+  return Object.keys(out).length === 0 ? had : out;
+}
+
+/**
+ * 値段の表に無い model（取り込みがセッションの控えに足した物）を、まだ知らせていなければ、台帳に 1 件で知らせる（t-8sad。表に足すまで、使った量の画面で額が 0 と出るため）。
+ * 知らせ済みの控え（`usage/unpriced-told.jsonc`）は、どのセッションの分も 1 つなので、読んでから書くまでを 1 つの鍵（`usage/unpriced.lock`）の中でする（取れなければ、次の回）。
+ * セッションの控えは読むだけ（取り込みは、送る行を控える時に、同じ書き込みで足す。セッションの鍵は取らない）。
+ * 台帳に書けてから知らせ済みに足す（書けなければ控えずに誤りで終わり、次の回にもう 1 度書く）。台帳が使えない間（移している間）は何もしない。知らせの行を返す。
+ */
+export async function tellUnpriced(ctx: Context): Promise<string[]> {
+  if (ledgerBlocked(ctx) !== undefined) return [];
+  if (!takeLock(ctx, UNPRICED_LOCK)) return [];
+  let incident: ReturnType<typeof addIncident> | undefined;
+  try {
+    const told = new Set(ctx.state.read<{ models: string[] }>(UNPRICED_TOLD_FILE)?.models ?? []);
+    const found = new Map<string, string>();
+    for (const file of ctx.state.list('sessions')) {
+      // 控えを 1 つ読めなくても、ほかのセッションの知らせを止めない（そのセッションは次の回）。
+      try {
+        const record = ctx.state.read<UsageSessionRecord>(`sessions/${file}.jsonc`);
+        if (record === undefined) continue;
+        for (const [model, at] of Object.entries(readUsageState(ctx, record.session).unpriced ?? {})) {
+          const had = found.get(model);
+          if (!told.has(model) && (had === undefined || at < had)) found.set(model, at);
+        }
+      }
+      catch {
+        // このセッションは次の回。
+      }
+    }
+    if (found.size === 0) return [];
+    const models = [...found.keys()].sort();
+    incident = addIncident(ctx, {
+      key: TPM_PARTY,
+      source: 'watch',
+      type: 'reliability',
+      tags: ['値段の表'],
+      text: `値段の表（roster の cli/src/usage.ts の PRICES）に無い model の API リクエストの額を 0 と数えた（castlist へ送る行の額も 0）: ${models.map(m => `${m}（${found.get(m)} から）`).join('・')}。表に足すまで、使った量の画面で額が $0.00 と出る（送った行の額は後から替わらない）`,
+    });
+    ctx.state.write(UNPRICED_TOLD_FILE, { models: [...told, ...models].sort() });
+  }
+  finally {
+    ctx.state.remove(lockFile(UNPRICED_LOCK));
+  }
+  // 仕事の出来事は、鍵を外した後に送る（castlist が答えない回に、鍵を持ったまま待たない）。
+  await sendWork(ctx, incidentWork(ctx, incident));
+  return [`台帳に書きました（#${incident.n}）: ${incident.text}`];
 }
 
 /** 誤りを呑んで、取り込みを 1 つ流す（hook と、メンバーを閉じる命令から。呼んだ命令を止めない）。 */
@@ -726,7 +788,8 @@ export async function sweepUsage(ctx: Context, url: string, budgetMs: number, fr
  * 送れずに控えた仕事の出来事（work/pending.jsonc）も、同じ回に送り直す（commands/work.ts の flushWork）。
  * メッセージの片付け（tidyMail）とは別に判じる（写しの遅れの条件に依らない）。誤りでも、何も出さずに終わる（呼んだ命令を止めない）。
  * みな取り込めた時は 1 時間後まで聞かない。時間の上限で残った分は、次の命令で、止めたセッションから続ける。castlist が答えない・混んでいる時は、5 分待つ。
- * 取り込みの後に、Codex CLI の会話の記録の読めない所を台帳に書く（tellCodexMarks。castlist が応えない回・取り込みが誤りで終わった回も）。書いた件の知らせの行を返す。
+ * 取り込みの後に、Codex CLI の会話の記録の読めない所（tellCodexMarks）と、値段の表に無い model（tellUnpriced）を台帳に書く（castlist が応えない回・取り込みが誤りで終わった回も）。
+ * 書いた件の知らせの行を返す。
  */
 export async function tidyUsage(ctx: Context, options: { force?: boolean } = {}): Promise<string[]> {
   if (envOf(ctx.env, 'KEY') !== undefined) return [];
@@ -764,13 +827,20 @@ export async function tidyUsage(ctx: Context, options: { force?: boolean } = {})
   catch {
     // 呼んだ命令を止めない。
   }
+  const lines: string[] = [];
   try {
-    return await tellCodexMarks(ctx);
+    lines.push(...await tellCodexMarks(ctx));
   }
   catch {
     // 呼んだ命令を止めない（台帳に書けなかった印は残り、次の回にもう 1 度書く）。
-    return [];
   }
+  try {
+    lines.push(...await tellUnpriced(ctx));
+  }
+  catch {
+    // 呼んだ命令を止めない（知らせていない model は控えに残り、次の回にもう 1 度書く）。
+  }
+  return lines;
 }
 
 /** 使った量の行が 1 つも無い会話を知らせる線: 終わった turn がこの数より少ない間は知らせない（途中でやめた turn・試しの 1 turn は、形が合っていても使った量の行が無いことがある）。 */
@@ -892,6 +962,7 @@ const WINDOW_DAYS = 31;
 /**
  * 突き合わせ（roster castlist usage-check）: 窓の内の API リクエストを、session の記録から直に数えた値と、castlist の行の合計を、セッションごとに並べる。
  * 数える関数は取り込みと同じなので、違いは、取り込み（どこまで読んだか・送り直し・時の境）の誤りか、まだ送っていない分を表す。
+ * ただし値段の表は今の物で数えるので、表に後から足した model を額 0 で送った行も、額の違いに出る（送った行の額は替わらない）。
  * 既定の窓は、今から 31 日前〜1 時間前（直近の 1 時間は、まだ送っていない分が在りうる）。窓の端は、時の境（UTC）に切り下げる。違いが在れば、最後の行に数を出す。
  */
 export async function usageCheck(ctx: Context, options: { from?: string, to?: string }): Promise<string[]> {
@@ -973,6 +1044,6 @@ export async function usageCheck(ctx: Context, options: { from?: string, to?: st
     ...(unread.lines === 0 ? [] : [`Codex CLI の会話の記録（rollout）で読めなかった、使った量の行: ${unread.lines}（セッション ${unread.sessions}。数に入れていない）`]),
     ...(unread.none === 0 ? [] : [`使った量の行が 1 つも無い Codex CLI のセッション（turn が ${NO_USAGE_TURNS} つ以上終わっている）: ${unread.none}`]),
     ...(refused === 0 ? [] : [`castlist が断った行: ${refused}（状態の folder の ${REFUSED_FILE}）`]),
-    differ.length === 0 ? '合った: どのセッションも、API リクエストの数と額が一致' : `合わないセッション: ${differ.length}（まだ送っていない分なら、roster castlist usage の後に、もう 1 度）`,
+    differ.length === 0 ? '合った: どのセッションも、API リクエストの数と額が一致' : `合わないセッション: ${differ.length}（まだ送っていない分なら、roster castlist usage の後に、もう 1 度。値段の表に後から足した model を額 0 で送った行なら、送り直しても合わない）`,
   ];
 }

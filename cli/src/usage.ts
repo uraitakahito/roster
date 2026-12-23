@@ -114,14 +114,18 @@ export interface Price {
 
 /**
  * 値段の表。値段が替わったら、前の行は消さずに、新しい from の行を足す（前の日の額が変わらないように）。
- * 入力と出力と cache の読みは、Anthropic の値段の表（2026-11 の時点）。cache の書きは、入力の 1.25 倍（5 分）と 2 倍（1 時間）。
- * 速い API リクエストは、Opus 5.5 と Fable 5.2 が 2 倍（入力と出力の値段の表。cache の分にも同じ倍を掛ける見立て）。
+ * 入力と出力と cache の読みは、Anthropic の値段の表（2026-11 の時点。Opus 5.6 と Sonnet 5.6 は 2026-12-24 に https://platform.claude.com/docs/en/about-claude/pricing で読んだ）。
+ * cache の書きは、入力の 1.25 倍（5 分）と 2 倍（1 時間）。
+ * 速い API リクエストは、Opus 5.6・Opus 5.5・Fable 5.2 が 2 倍（入力と出力の値段の表。cache の分にも同じ倍を掛ける見立て）。
+ * 表に無い model のリクエストは額を 0 で送るので、取り込みが TPM メンバーの側の片付けで台帳に知らせる（commands/usage.ts の tellUnpriced）。
  * web の検索の値段（回数で付く）と、Claude Code が裏で送る API リクエスト（写しに出ない）は入らないので、Claude Code 自身の額より少し小さく出る。
  * 定額の契約で払う額ではなく、使った量を API の値段に直した目安。
  */
 export const PRICES: readonly Price[] = [
   { model: 'claude-fable-5-2', from: '2026-01-01', input: 8, output: 40, cacheRead: 0.2, cacheWrite5m: 10, cacheWrite1h: 16, fastTimes: 2 },
+  { model: 'claude-opus-5-6', from: '2026-01-01', input: 4, output: 20, cacheRead: 0.2, cacheWrite5m: 5, cacheWrite1h: 8, fastTimes: 2 },
   { model: 'claude-opus-5-5', from: '2026-01-01', input: 4, output: 20, cacheRead: 0.2, cacheWrite5m: 5, cacheWrite1h: 8, fastTimes: 2 },
+  { model: 'claude-sonnet-5-6', from: '2026-01-01', input: 2, output: 10, cacheRead: 0.1, cacheWrite5m: 2.5, cacheWrite1h: 4 },
   { model: 'claude-sonnet-5-5', from: '2026-01-01', input: 2, output: 10, cacheRead: 0.1, cacheWrite5m: 2.5, cacheWrite1h: 4 },
   { model: 'claude-haiku-5-5', from: '2026-01-01', input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite5m: 0.125, cacheWrite1h: 0.2, longFrom: 100_000, longTimes: 5 },
 ];
