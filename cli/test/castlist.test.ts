@@ -583,16 +583,21 @@ describe('session-start', () => {
     expect(requests.find(r => r.path.startsWith('/api/links/'))?.body).toMatchObject({ type: 'continued', from: `claude.session:${SID}`, to: `claude.session:${SID3}` });
   });
 
-  test('compact: 要約。2 度の compact は別の id', async () => {
+  test('compact: 要約。hook では送らず、2 度の compact は別の id の控えにして子に渡す（送るのは子。compacted.test.ts）', async () => {
     const { w } = await launched();
     const se = member(w, 't-x7k2', SID);
     await sessionStart(se, startInput('startup', SID));
     const got = mark();
-    await sessionStart(se, startInput('compact', SID));
-    await sessionStart(se, startInput('compact', SID));
-    const events = writes(got()).filter(r => r.path.startsWith('/api/events/'));
-    expect(events.map(r => r.body?.type)).toEqual(['compacted', 'compacted']);
-    expect(new Set(events.map(r => r.path)).size).toBe(2);
+    const names: string[] = [];
+    const detach = (_ctx: unknown, name: string): boolean => {
+      names.push(name);
+      return true;
+    };
+    await sessionStart(se, startInput('compact', SID), undefined, detach);
+    await sessionStart(se, startInput('compact', SID), undefined, detach);
+    expect(writes(got()).filter(r => r.path.startsWith('/api/events/'))).toEqual([]);
+    const ids = names.map(n => se.state.read<{ id: string }>(`compactions/${n}.jsonc`)?.id);
+    expect(ids).toEqual([expect.stringMatching(/-compacted-1$/), expect.stringMatching(/-compacted-2$/)]);
     expect(writes(got()).filter(r => r.path === '/api/sessions').every(r => !('settings' in (r.body ?? {})))).toBe(true);
   });
 });

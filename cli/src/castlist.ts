@@ -7,7 +7,7 @@
 import type { HttpHandler } from '@smithy/core/protocols';
 import type { DocumentType } from '@smithy/types';
 import { createHash } from 'node:crypto';
-import { closeSync, existsSync, fstatSync, openSync, readSync } from 'node:fs';
+import { closeSync, existsSync, fstatSync, openSync, readSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import type * as Castlist from '../gen/castlist-client/dist-types/index.js';
 import { askingJapanese, castlistApi, clientConfig, sendOnce, withoutAwsMiddleware } from './clients.ts';
@@ -228,9 +228,10 @@ const rowOf = (out: object): Record<string, unknown> => Object.fromEntries(Objec
  * 出来事・線・model と effort を、決めた id で足す（PutEvent・PutLink・PutSetting。PUT /api/<kind>/<id>）。
  * 同じ id で本文が違えば 409（refused）。
  */
-export async function putRecord<K extends keyof RecordInput>(ctx: Sender, url: string, kind: K, id: string, body: RecordInput[K]): Promise<Reply> {
+export async function putRecord<K extends keyof RecordInput>(ctx: Sender, url: string, kind: K, id: string, body: RecordInput[K], at?: Date): Promise<Reply> {
   const issuer = issuerOf(ctx);
-  const sentAt = ctx.now();
+  // 送り直しても同じ本文になるよう、送り手の時刻を決めて渡せる（圧縮の出来事は hook の時刻。castlist は同じ id で違う本文を 409 で断る）。
+  const sentAt = at ?? ctx.now();
   return viaNext<Castlist.PutEventCommandOutput | Castlist.PutLinkCommandOutput | Castlist.PutSettingCommandOutput>(ctx, url, (client, api, options) => {
     switch (kind) {
       case 'events': {
@@ -644,39 +645,60 @@ export function modelOf(path: unknown): SeenModel {
   return strange ? { kind: 'unreadable', reason: 'no-model' } : { kind: 'none' };
 }
 
+/** 写しの file の印（差し替えを見分ける。inode と device）。読めなければ undefined。 */
+export function fileIdOf(path: string): { size: number, ino: number, dev: number } | undefined {
+  try {
+    const st = statSync(path);
+    return { size: st.size, ino: st.ino, dev: st.dev };
+  }
+  catch {
+    return undefined;
+  }
+}
+
+/** 今回の圧縮の印を探した結果。found は欄（写しの欄をそのまま。見立ては足さない）、none はまだ無い、gone は写しが無い・縮んだ・差し替わった（もう読めない）。 */
+export type Compaction = { kind: 'found', detail: Record<string, unknown> } | { kind: 'none' } | { kind: 'gone' };
+
 /**
- * 写しの終わりから、最後の圧縮の印（`type` が system で `subtype` が compact_boundary の行）の欄を読む: 自動か人か（trigger）・圧縮の前と後の長さ（preTokens・postTokens）。
- * 写しの欄をそのまま返す（見立ては足さない）。写しが無い・印が終わりの 1MB に無い・欄が無いなら、空の物。
+ * 写しの、位置 from から until の前までに書かれた、初めの圧縮の印（`type` が system で `subtype` が compact_boundary の行）の欄を読む:
+ * 自動か人か（trigger）・圧縮の前と後の長さ（preTokens・postTokens）。
+ * Claude Code は、この印を SessionStart（source が compact）の hook がみな返った後に書く（AI-100）。だから hook の時の写しの長さを from に控え、
+ * その後ろだけを前から読む（前の回の印を取り違えない）。until は次の回の hook の時の長さで、次の回の印を取らないための上限。
+ * file が控えた物（ino・dev）でない・from より短いなら gone。
  */
-export function lastCompaction(path: unknown): Record<string, unknown> {
-  if (typeof path !== 'string' || path === '' || !existsSync(path)) return {};
+export function compactionIn(path: string, from: number, until: number | undefined, id: { ino: number, dev: number } | undefined): Compaction {
+  const now = fileIdOf(path);
+  if (now === undefined || now.size < from || (id !== undefined && (now.ino !== id.ino || now.dev !== id.dev))) return { kind: 'gone' };
+  const end = Math.min(now.size, until ?? now.size);
+  if (end <= from) return { kind: 'none' };
   const fd = openSync(path, 'r');
   let text: string;
   try {
-    const size = fstatSync(fd).size;
-    const length = Math.min(size, TAIL_BYTES);
-    const buffer = Buffer.alloc(length);
-    readSync(fd, buffer, 0, length, size - length);
+    const buffer = Buffer.alloc(end - from);
+    readSync(fd, buffer, 0, end - from, from);
     text = buffer.toString('utf8');
   }
   finally {
     closeSync(fd);
   }
-  for (const line of text.split('\n').reverse()) {
+  const lines = text.split('\n');
+  // 終わりの書きかけの行（改行がまだ無い）は読まない（次に読む時に読む）。until で切った時は、until が行の頭なので、そのまま。
+  if (until === undefined || end < until) lines.pop();
+  for (const line of lines) {
     if (!line.includes('compact_boundary')) continue;
     try {
       const entry = JSON.parse(line) as { type?: unknown, subtype?: unknown, compactMetadata?: Record<string, unknown> };
       if (entry.type !== 'system' || entry.subtype !== 'compact_boundary') continue;
       const meta = entry.compactMetadata ?? {};
-      return {
+      return { kind: 'found', detail: {
         ...(typeof meta.trigger === 'string' ? { trigger: meta.trigger } : {}),
         ...(typeof meta.preTokens === 'number' ? { preTokens: meta.preTokens } : {}),
         ...(typeof meta.postTokens === 'number' ? { postTokens: meta.postTokens } : {}),
-      };
+      } };
     }
     catch {
       continue;
     }
   }
-  return {};
+  return { kind: 'none' };
 }

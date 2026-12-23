@@ -44,6 +44,7 @@ import type { Cli } from '../protocol.ts';
 import type { RoleRecord } from '../roster.ts';
 import { sessionRef } from '../session.ts';
 import { flushWork, MAX_ATTEMPTS, WORK_BUDGET_MS } from './work.ts';
+import { flushCompactions } from './compacted.ts';
 import { readRequests, sumRows, toRows, unpricedModels, withNewNames, type ApiRequest, type StoredRow, type UsageRow } from '../usage.ts';
 import { readGaps, type FileLast, type GapRow } from '../cache-gaps.ts';
 
@@ -695,6 +696,8 @@ export async function tidyUsage(ctx: Context, options: { force?: boolean } = {})
     // 送れずに控えた仕事の出来事（commands/work.ts）も、ここで送り直す。castlist が答えない・混んでいる時は、聞かない（同じ回に 2 度待たない）。
     // 送り直しの誤り（控えの鍵が取れない など）は、使用量の片付けの控えを書くのを止めない。
     if (swept.stopped !== 'down' && swept.stopped !== 'busy') await flushWork(ctx, url, WORK_BUDGET_MS).catch(() => undefined);
+    // 子が送れなかった圧縮の出来事（commands/compacted.ts）も送り直す（同じ id・本文・時刻）。
+    if (swept.stopped !== 'down' && swept.stopped !== 'busy') await flushCompactions(ctx, url).catch(() => undefined);
     const at = ctx.now().toISOString();
     // みな回った・古い版の castlist（上がるまで何度聞いても同じ）: 1 時間待つ。
     if (swept.done || swept.stopped === 'old') ctx.state.write(CHECK_FILE, { at } satisfies UsageCheck);
