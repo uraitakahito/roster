@@ -3,13 +3,13 @@
 import { loadavg } from 'node:os';
 import { basename, join } from 'node:path';
 import type { Context } from '../context.ts';
-import { endPermit, givePermit, MAX_MINUTES, permitOpen, permitRow, PERMITS_FILE, permitsDir, readPermits, utcTime } from '../heavy.ts';
+import { givePermit, MAX_MINUTES, permitOpen, permitRow, PERMITS_FILE, permitsDir, readPermits, type Removal, removePermit, utcTime } from '../heavy.ts';
 import { assertKey } from '../roster.ts';
 import { shellQuote } from '../shell.ts';
 import { TpmError } from '../skill-sets.ts';
 import { roleOf } from './infra.ts';
 
-/** 待たせた時（過ぎていない許しが在って、書かなかった）の終了コード。 */
+/** 待たせた時（時刻の重なる許しが在って、書かなかった）の終了コード。 */
 export const HEAVY_BUSY = 10;
 
 /** 今の 1 分の load average を読む（試験で替える）。 */
@@ -59,21 +59,39 @@ export function heavyList(ctx: Context, load: Load = realLoad): string[] {
 }
 
 /**
- * Key と始まりの両方が合う許しの行を消す（`roster heavy end <Key> --from <始まり>`。流すメンバーが早く止めた時・先の枠を取り消す時）。DevOps Engineer メンバーだけが打てる。
- * 合う行が無ければ何も書き替えず、その Key の今の行を「別の枠」として出す（遅れて届いた知らせ・打ち直した end で、後の許しを消さない）。
+ * Key と始まりの両方が合う、始まった枠の行を消す（`roster heavy end <Key> --from <始まり>`。流すメンバーが早く止めた時）。DevOps Engineer メンバーだけが打てる。
+ * 合う行が無ければ何も書き替えず、その Key の今の行を出す（遅れて届いた知らせ・打ち直した end で、後の許しを消さない）。
  */
-export function heavyEnd(ctx: Context, key: string, options: { from: string }): string[] {
-  requireDevops(ctx, 'roster heavy end');
+export const heavyEnd = (ctx: Context, key: string, options: { from: string }): string[] => remove(ctx, 'end', key, options.from);
+
+/**
+ * Key と始まりの両方が合う、始まる前の枠の行を消す（`roster heavy cancel <Key> --from <始まり>`。約束の取り消し）。DevOps Engineer メンバーだけが打てる。
+ * 始まった枠は消さない（遅れた取り消しで、約束し直して流している最中の枠を消さない。heavy.ts の removePermit）。
+ */
+export const heavyCancel = (ctx: Context, key: string, options: { from: string }): string[] => remove(ctx, 'cancel', key, options.from);
+
+/** end と cancel の中身。 */
+function remove(ctx: Context, removal: Removal, key: string, fromText: string): string[] {
+  requireDevops(ctx, `roster heavy ${removal}`);
   assertKey(key);
-  const from = utcTime(options.from);
-  if (from === undefined) throw new TpmError(`--from に、消す枠の始まりを、UTC の形（例 2026-12-23T14:00:00Z）で書いてください（許した時に命令が出し、答えと「止めた」の知らせに添えられた時刻）: ${JSON.stringify(options.from)}`);
+  const from = utcTime(fromText);
+  if (from === undefined) throw new TpmError(`--from に、消す枠の始まりを、UTC の形（例 2026-12-23T14:00:00Z）で書いてください（許した時に命令が出し、答えと「止めた」の知らせに添えられた時刻）: ${JSON.stringify(fromText)}`);
   const dir = permitsDir(ctx);
-  const ended = endPermit(dir, { key, from }, ctx.now);
-  if (ended.length > 0) return ['消した:', ...ended.map(permitRow)];
+  const removed = removePermit(dir, removal, { key, from }, ctx.now);
+  if (removed.length > 0) return ['消した:', ...removed.map(permitRow)];
   const at = ctx.now();
   const same = readPermits(dir).permits.filter(p => p.key === key && permitOpen(p, at));
+  const slot = same.find(p => utcTime(p.from) === from);
+  if (slot !== undefined) {
+    return [
+      removal === 'end'
+        ? '何も消していない: この枠はまだ始まっていない。流して止めた枠ではない（前の枠を約束し直した物のことがある）。約束を取り消す時だけ roster heavy cancel を打つ'
+        : '何も消していない: この枠はもう始まっている（流している最中のことがある）。流すメンバーが止めたと知らせてきた時だけ roster heavy end を打つ',
+      permitRow(slot),
+    ];
+  }
   return [
-    `過ぎていない許しに、${key} の ${options.from} に始まる枠は無い（何も消していない。その枠はもう過ぎたか、消してある）`,
+    `過ぎていない許しに、${key} の ${fromText} に始まる枠は無い（何も消していない。その枠はもう過ぎたか、消してある）`,
     ...(same.length === 0 ? [] : [`${key} の今の行は、始まりが違う別の枠なので消さない。この行の時刻で打ち直さない:`, ...same.map(permitRow)]),
   ];
 }

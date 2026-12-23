@@ -38,7 +38,7 @@ import { memberAdd, memberBrief, memberClose, memberDismiss, memberNotify } from
 import { setup } from './commands/setup.ts';
 import { GAP_MINUTES, time } from './commands/time.ts';
 import { imageDigest } from './commands/image.ts';
-import { heavyEnd, heavyList, heavyPermit } from './commands/heavy.ts';
+import { heavyCancel, heavyEnd, heavyList, heavyPermit } from './commands/heavy.ts';
 import { assign, close, newKey, roles, type AssignOptions } from './commands/tpm-side.ts';
 import { push, PUSH_EXIT } from './commands/push.ts';
 import { findPushFlaky } from './commands/flaky.ts';
@@ -310,9 +310,12 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
       process.exitCode = r.code;
     });
   heavy.command('list').description('過ぎていない許しと、今の 1 分の load を出す（読むだけ）').action(() => print(heavyList(createContext())));
-  heavy.command('end <key>').description('DevOps Engineer メンバーが、メンバーの許しの行を消す（流すメンバーが早く止めた時・先の枠を取り消す時。Key と始まりの両方が合う行だけ）')
+  heavy.command('end <key>').description('DevOps Engineer メンバーが、メンバーの許しの行を消す（流すメンバーが早く止めた時。Key と始まりの両方が合う、始まった枠だけ）')
     .requiredOption('--from <始まり>', '消す枠の始まり（UTC。許した時に命令が出し、答えと「止めた」の知らせに添えられた時刻）')
     .action((key: string, options: { from: string }) => print(heavyEnd(createContext(), key, options)));
+  heavy.command('cancel <key>').description('DevOps Engineer メンバーが、約束した先の枠を取り消す（Key と始まりの両方が合う、始まる前の枠だけ）')
+    .requiredOption('--from <始まり>', '取り消す枠の始まり（UTC。約束した時に命令が出した時刻）')
+    .action((key: string, options: { from: string }) => print(heavyCancel(createContext(), key, options)));
   const infra = program.command('infra').description('インフラの環境の宣言と承認');
   infra.command('list').description('環境・手続き・承認を出す').action(() => print(infraList(createContext())));
   infra.command('approve <env>').description('TPM メンバーが、Product Manager の承認を時間付きで書く')

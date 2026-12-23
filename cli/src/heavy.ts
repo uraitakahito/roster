@@ -14,12 +14,14 @@ export const PERMITS_FILE = 'load-permits.md';
 export const PERMITS_LOCK = 'load-permits.lock';
 /** 許しの長さの上限（分）。protocol.md の「許しは長くても 60 分」。 */
 export const MAX_MINUTES = 60;
+/** 先の枠を約束できる長さ（時間）。日や年を打ち違えた始まりを断る。 */
+export const MAX_AHEAD_HOURS = 24;
 /** 鍵が空くのを待つ長さ（ms）。鍵を持つのは読み書きの間だけなので、ふつうはすぐ空く。 */
 export const LOCK_WAIT_MS = 5000;
 /** 鍵を取り直す間（ms）。 */
 const LOCK_STEP_MS = 20;
 /** 記録の頭に置く 1 行（手で読む人に、書く道を知らせる）。 */
-export const PERMITS_HEAD = '<!-- 重い試しの許しの記録。roster heavy permit・roster heavy end が書く。手で書き足さない（2 人が同じ時に許しうる。t-u523） -->';
+export const PERMITS_HEAD = '<!-- 重い試しの許しの記録。roster heavy permit・end・cancel が書く。手で書き足さない（2 人が同じ時に許しうる。t-u523） -->';
 
 /** 許しの 1 行。時刻は UTC の ISO 8601。 */
 export interface Permit {
@@ -63,6 +65,9 @@ export function utcTime(text: string): number | undefined {
 
 /** 許しがまだ効いているか（いつまでが過ぎていない）。 */
 export const permitOpen = (p: Permit, now: Date): boolean => Date.parse(p.until) > now.getTime();
+
+/** 枠がもう始まったか（始まりが今か、今より前）。 */
+export const permitStarted = (p: Permit, now: Date): boolean => Date.parse(p.from) <= now.getTime();
 
 /**
  * 記録を読む。permits は読めた行、bad は `- ` で始まるのに形の違う行（時刻が UTC の形でない・実在しない・いつまでが始まりより後でない行も）。file が無ければどちらも空。
@@ -137,9 +142,12 @@ function requireReadable(dir: string, bad: string[]): void {
 const overlapping = (permits: Permit[], start: number, length: number): Permit[] =>
   permits.filter(p => Date.parse(p.from) < start + length && Date.parse(p.until) > start);
 
-/** start（ms）から後で、length（ms）の枠がどの許しとも重ならない、いちばん早い始まり。空くのは、どれかの許しが終わる時だけなので、いつまでを順に試す。 */
+/**
+ * start（ms）から後で、length（ms）の枠がどの許しとも重ならない、いちばん早い始まり。空くのは、どれかの許しが終わる時だけなので、いつまでを順に試す。
+ * 行に書く時刻は秒までなので、秒に切り上げる（手で書いた行のいつまでに小数が在ると、切り捨てた始まりはまた重なる）。
+ */
 function nextFree(permits: Permit[], start: number, length: number): number {
-  const ends = permits.map(p => Date.parse(p.until)).filter(t => t > start).sort((a, b) => a - b);
+  const ends = permits.map(p => Math.ceil(Date.parse(p.until) / 1000) * 1000).filter(t => t > start).sort((a, b) => a - b);
   return ends.find(t => overlapping(permits, t, length).length === 0) ?? start;
 }
 
@@ -149,7 +157,7 @@ export type PermitResult = { kind: 'given', permit: Permit } | { kind: 'busy', h
 /**
  * 鍵の中で、start（ms。無ければ今）から minutes 分の枠が、過ぎていないどの許しとも重ならなければ 1 行書く（過ぎた行は消し、始まりの順に並べる）。
  * 重なれば何も書かずに busy を返す。同じ時に何人が打っても、重なる枠で given が返るのは 1 人だけ。
- * 今より前の start は断る: 消した枠と同じ始まりで許し直せると、打ち直した end が後の許しを消しうる（endPermit）。
+ * 今より前の start は断る: 消した枠と同じ始まりで許し直せると、打ち直した end が後の許しを消しうる（removePermit）。
  */
 export function givePermit(dir: string, ask: { project: string, key: string, what: string, minutes: number, start?: number }, now: () => Date, waitMs = LOCK_WAIT_MS): PermitResult {
   return withPermitsLock(dir, () => {
@@ -161,6 +169,7 @@ export function givePermit(dir: string, ask: { project: string, key: string, wha
     const second = Math.floor(at.getTime() / 1000) * 1000;
     const start = ask.start === undefined ? second : Math.floor(ask.start / 1000) * 1000;
     if (start < second) throw new TpmError(`--start（${stamp(new Date(start))}）が今（${stamp(at)}）より前です。何も書いていません。今から流すなら --start を外してください`);
+    if (start > second + MAX_AHEAD_HOURS * 3600_000) throw new TpmError(`--start（${stamp(new Date(start))}）が今（${stamp(at)}）から ${MAX_AHEAD_HOURS} 時間より先です。何も書いていません。日付を確かめてください`);
     const length = ask.minutes * 60_000;
     const live = permits.filter(p => permitOpen(p, at));
     const holding = overlapping(live, start, length);
@@ -171,24 +180,28 @@ export function givePermit(dir: string, ask: { project: string, key: string, wha
   }, waitMs);
 }
 
+/** 消し方。end は始まった枠（流すメンバーが早く止めた時）、cancel は始まる前の枠（約束の取り消し）。 */
+export type Removal = 'end' | 'cancel';
+
 /**
- * 鍵の中で、Key と始まりの両方が合う行を消す。消した行のうち、まだ効いていた物を返す。
+ * 鍵の中で、Key と始まりの両方が合い、消し方に合う行を消す（end は始まった枠だけ、cancel は始まる前の枠だけ）。消した行を返す。
  * 合う行が無ければ、記録を書き替えない（過ぎた行は、次の permit が消す）。
  * Key だけでは消さない: 遅れて届いた「止めた」の知らせで、同じ Key の後の許し（同じメンバーの次の枠・別の project の同じ Key）を消すと、
  * その後の頼みが通って重い試しが重なる。いつまででも名指さない: 早く消した後に許し直した枠は、前の枠と同じいつまでになりうる。
  * 始まりは枠ごとに違うので、これが枠を名指す（枠は重ならず、始まった後に消した枠の始まりは今より前なので、許し直しても同じにならない）。
- * 例外は、始まる前に取り消した枠を、同じ Key・同じ始まりで約束し直した時だけ（取り消しの打ち直しが、約束し直した枠も消す。消えるだけで、重なりは起こさない:
- * 流すメンバーは始める直前に roster heavy list で自分の枠を見る）。
+ * 消し方を分けるのは、始まる前に取り消した枠を、同じ Key・同じ始まりで約束し直せるため: 分けないと、遅れた取り消しの打ち直しが、
+ * 始まった後の（流している最中の）枠を消し、別の頼みが通って重なる。分ければ、消えうるのは始まる前の枠だけで、流すメンバーが始める直前に
+ * roster heavy list で自分の枠を見て気づく。
  */
-export function endPermit(dir: string, slot: { key: string, from: number }, now: () => Date, waitMs = LOCK_WAIT_MS): Permit[] {
+export function removePermit(dir: string, removal: Removal, slot: { key: string, from: number }, now: () => Date, waitMs = LOCK_WAIT_MS): Permit[] {
   return withPermitsLock(dir, () => {
     const { permits, bad } = readPermits(dir);
     requireReadable(dir, bad);
     const at = now();
     const live = permits.filter(p => permitOpen(p, at));
-    const hit = (p: Permit): boolean => p.key === slot.key && utcTime(p.from) === slot.from;
-    const ended = live.filter(hit);
-    if (ended.length > 0) writePermits(dir, live.filter(p => !hit(p)));
-    return ended;
+    const hit = (p: Permit): boolean => p.key === slot.key && utcTime(p.from) === slot.from && permitStarted(p, at) === (removal === 'end');
+    const removed = live.filter(hit);
+    if (removed.length > 0) writePermits(dir, live.filter(p => !hit(p)));
+    return removed;
   }, waitMs);
 }

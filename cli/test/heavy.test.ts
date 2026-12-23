@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, test, vi } from 'vitest';
-import { HEAVY_BUSY, heavyEnd, heavyList, heavyPermit } from '../src/commands/heavy.ts';
+import { HEAVY_BUSY, heavyCancel, heavyEnd, heavyList, heavyPermit } from '../src/commands/heavy.ts';
 import type { Context } from '../src/context.ts';
 import { withoutRosterEnv } from '../src/env.ts';
 import { givePermit, PERMITS_FILE, PERMITS_HEAD, PERMITS_LOCK, readPermits, withPermitsLock } from '../src/heavy.ts';
@@ -74,6 +74,7 @@ describe('roster heavy permit', () => {
     const { ctx, file } = setup(role);
     expect(() => heavyPermit(ctx, 't-x7k2', { what: 'build', minutes: 10 }, LOAD)).toThrow(TpmError);
     expect(() => heavyEnd(ctx, 't-x7k2', { from: NOW })).toThrow(/DevOps Engineer メンバーの命令です/);
+    expect(() => heavyCancel(ctx, 't-x7k2', { from: NOW })).toThrow(/DevOps Engineer メンバーの命令です/);
     expect(existsSync(file)).toBe(false);
   });
 
@@ -195,10 +196,45 @@ describe('先の枠（--start）', () => {
     expect(heavyPermit(ctx, 't-x7k2', { what: 'build', minutes: 10, start: '2026-12-23T14:00:00Z' }, LOAD).code).toBe(0);
   });
 
-  test('end は先の枠も取り消せ、ほかの枠は残る', () => {
+  test('24 時間より先の --start は断る（ちょうどは受ける）', () => {
+    const { ctx, file } = setup();
+    expect(() => heavyPermit(ctx, 't-x7k2', { what: 'build', minutes: 10, start: '2027-12-23T14:30:00Z' }, LOAD)).toThrow(/から 24 時間より先です。何も書いていません/);
+    expect(() => heavyPermit(ctx, 't-x7k2', { what: 'build', minutes: 10, start: '2026-12-24T14:00:01Z' }, LOAD)).toThrow(TpmError);
+    expect(existsSync(file)).toBe(false);
+    expect(heavyPermit(ctx, 't-x7k2', { what: 'build', minutes: 10, start: '2026-12-24T14:00:00Z' }, LOAD).code).toBe(0);
+  });
+
+  test('いつまでに秒の小数が在る行の後の空きは、秒に切り上げて出し、そのまま通る', () => {
+    const { ctx, file } = setup();
+    writeFileSync(file, '- 2026-12-23T13:50:00Z 〜 2026-12-23T14:30:00.500Z | ai | t-live | build\n');
+    expect(heavyPermit(ctx, 't-x7k2', { what: 'build', minutes: 10 }, LOAD).lines.at(-2)).toContain('いちばん早い始まり: 2026-12-23T14:30:01Z（');
+    expect(heavyPermit(ctx, 't-x7k2', { what: 'build', minutes: 10, start: '2026-12-23T14:30:01Z' }, LOAD).code).toBe(0);
+  });
+
+  test('cancel は始まる前の枠だけ、end は始まった枠だけを消し、逆なら何も書かずに訳を出す', () => {
     const { ctx, file } = queued();
-    expect(heavyEnd(ctx, 'AI-12', { from: '2026-12-23T15:00:00Z' })).toEqual(['消した:', QUEUE[2]]);
-    expect(rows(file)).toEqual(QUEUE.slice(0, 2));
+    expect(heavyEnd(ctx, 'AI-12', { from: '2026-12-23T15:00:00Z' })).toEqual([expect.stringMatching(/^何も消していない: この枠はまだ始まっていない/), QUEUE[2]]);
+    expect(heavyCancel(ctx, 't-aaaa', { from: '2026-12-23T13:50:00Z' })).toEqual([expect.stringMatching(/^何も消していない: この枠はもう始まっている/), QUEUE[0]]);
+    expect(readFileSync(file, 'utf8')).toBe(`${QUEUE.join('\n')}\n`);
+    expect(heavyCancel(ctx, 'AI-12', { from: '2026-12-23T15:00:00Z' })).toEqual(['消した:', QUEUE[2]]);
+    expect(heavyEnd(ctx, 't-aaaa', { from: '2026-12-23T13:50:00Z' })).toEqual(['消した:', QUEUE[0]]);
+    expect(rows(file)).toEqual([QUEUE[1]]);
+  });
+
+  // 取り消した枠を同じ Key・同じ始まりで約束し直した後、取り消しの打ち直しが始まりの後に届いても、流している枠を消さない（review-5 の指摘 1）。
+  test('遅れた取り消しの打ち直しは、約束し直して始まった枠を消さず、次の permit も 10 のまま', () => {
+    const { ctx, file } = setup();
+    const at = (time: string): Context => ({ ...ctx, now: () => new Date(time) });
+    const slot = { what: 'build', minutes: 30, start: '2026-12-23T15:00:00Z' };
+    const from = { from: slot.start };
+    expect(heavyPermit(at('2026-12-23T14:00:00Z'), 't-x7k2', slot, LOAD).code).toBe(0);
+    expect(heavyCancel(at('2026-12-23T14:05:00Z'), 't-x7k2', from)[0]).toBe('消した:');
+    expect(heavyPermit(at('2026-12-23T14:10:00Z'), 't-x7k2', slot, LOAD).code).toBe(0);
+    const again = rows(file);
+    // ちょうど始まった時刻も、始まった枠と見る。
+    for (const time of ['2026-12-23T15:00:00Z', '2026-12-23T15:05:00Z']) expect(heavyCancel(at(time), 't-x7k2', from)[0]).toMatch(/^何も消していない/);
+    expect(rows(file)).toEqual(again);
+    expect(heavyPermit(at('2026-12-23T15:06:00Z'), 't-other', { what: 'build', minutes: 10 }, LOAD).code).toBe(HEAVY_BUSY);
   });
 });
 
