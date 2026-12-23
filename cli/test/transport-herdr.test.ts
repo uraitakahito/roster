@@ -4,9 +4,10 @@ import { besidePort } from '../src/commands/launch.ts';
 import { assign } from '../src/commands/tpm-side.ts';
 import type { Exec, ExecOptions, ExecResult } from '../src/exec.ts';
 import { FileTransport } from '../src/transport/file.ts';
-import { ownPort, requireRole } from '../src/roster.ts';
+import { ownPort, readRole, requireRole, writeRole, type RoleRecord } from '../src/roster.ts';
 import { TpmError } from '../src/skill-sets.ts';
 import { coreEnv, HerdrDown, herdrName, HerdrTransport } from '../src/transport/herdr.ts';
+import { NameTaken, type Port } from '../src/transport/types.ts';
 import { BRIEF, world } from './helpers.ts';
 
 type Answer = Partial<ExecResult> | (() => Partial<ExecResult>);
@@ -41,6 +42,32 @@ describe('herdr の名と環境', () => {
     expect(herdrName(`${head}-1`)).toBe(one);
     // 切った所が `-` で終わっても、`-` を重ねない。
     expect(herdrName(`${'a'.repeat(22)}-${'b'.repeat(20)}`)).toMatch(/^a{22}-[0-9a-f]{8}$/);
+  });
+
+  test('project（folder の path）が在れば、名の頭に folder の名と _ を足す（同じ core を使う別の project の、同じ Key と名を分ける）', () => {
+    expect(herdrName('devops', '/Users/me/projects/ai')).toBe('ai_devops');
+    expect(herdrName('devops', '/Users/me/projects/web-capture')).toBe('web-capture_devops');
+    expect(herdrName('AI-95.staff', '/p/ai')).toBe('ai_ai-95-staff');
+    // folder の名は小文字にし、a-z・0-9 のほかの字（_ も）を - に替える: 名の初めの _ が、いつも project と Key の区切り。
+    expect(herdrName('t-x7k2', '/p/My_Repo.v2')).toBe('my-repo-v2_t-x7k2');
+    // - の位置が違う組は、重ならない（- でつなぐと、どちらも web-capture-24 になる）。
+    expect(herdrName('capture-24', '/p/web')).toBe('web_capture-24');
+    expect(herdrName('24', '/p/web-capture')).toBe('web-capture_24');
+    // 使える字の無い folder の名は、path の hash にする（path が違えば名も違う）。
+    expect(herdrName('devops', '/p/課題')).toMatch(/^[0-9a-f]{8}_devops$/);
+    expect(herdrName('devops', '/q/課題')).not.toBe(herdrName('devops', '/p/課題'));
+  });
+
+  test('project を足して 32 字を越えた名は切り、尻に project の path と Key の hash を足す（Key か path が違えば重ならない）', () => {
+    const key = `CAPTURE-${'9'.repeat(20)}`;
+    const one = herdrName(key, '/p/web-capture');
+    expect(one).toMatch(/^web-capture_capture-999-[0-9a-f]{8}$/);
+    expect(one).toHaveLength(32);
+    expect(herdrName(`${key}1`, '/p/web-capture')).not.toBe(one);
+    // folder の名が同じでも、path が違えば hash が違う。
+    expect(herdrName(key, '/q/web-capture')).not.toBe(one);
+    // 切った所が区切りの _ で終わっても、_ と - を重ねない。
+    expect(herdrName('x'.repeat(20), `/p/${'a'.repeat(23)}`)).toMatch(/^a{23}-[0-9a-f]{8}$/);
   });
 
   test('hc に渡す環境は、打った居場所の印（roster・Claude Code・端末の変数）を抜く。core と設定の在り処は残す', () => {
@@ -132,9 +159,20 @@ describe('HerdrTransport: 動かす口', () => {
     expect(fake([['hc get', notFound]]).transport.clear('herdr:ai-95')).toBe(false);
   });
 
-  test('同じ名の居場所がもう動いていれば、閉じてから起こし直すよう伝えて止まる。ほかの落ちは HerdrDown', () => {
+  test('launch は、project が在れば、名・label・宛先に folder の名を足す', () => {
+    const { lines, transport } = fake([['hc get', notFound], ['hc run', json({ address: 't4' })]], { SHELL: '/bin/zsh' });
+    expect(transport.launch({ ...SPEC, project: '/Users/me/projects/ai' })).toBe('herdr:ai_ai-95');
+    expect(lines()).toEqual([
+      'hc get ai_ai-95 --json',
+      'hc run --bg --json --no-parent --name ai_ai-95 --cwd /repo --label herdr.space=ai_ai-95 --label herdr.tab=ai_ai-95 --label roster.title=SWE AI-95: herdr の口 -- /bin/zsh -lic /roster/cli/bin/roster run-role AI-95',
+    ]);
+  });
+
+  test('同じ名の居場所がもう動いていれば、持ち主を確かめるよう伝えて止まる（NameTaken。roster close は勧めない）。ほかの落ちは HerdrDown', () => {
     const taken = fake([['hc get', json({ address: 't3', name: 'ai-95', state: 'live' })], ['hc run', failure(1, 'name_taken')]]);
-    expect(() => taken.transport.launch(SPEC)).toThrow(/同じ名（ai-95）の居場所がもう動いています。roster close で閉じてから/);
+    expect(() => taken.transport.launch(SPEC)).toThrow(NameTaken);
+    expect(() => taken.transport.launch(SPEC)).toThrow(/同じ名（ai-95）の居場所がもう動いています。起こしていません。.*宛先 herdr:ai-95 の行が在れば/);
+    expect(() => taken.transport.launch(SPEC)).not.toThrow(/roster close/);
     const down = fake([['hc get', notFound], ['hc run', { status: 1, stderr: 'hc: no core for session main' }]]);
     expect(() => down.transport.launch(SPEC)).toThrow(HerdrDown);
     expect(() => down.transport.launch(SPEC)).toThrow(/no core for session main/);
@@ -273,14 +311,54 @@ describe('roster assign（herdr で起こす）', () => {
     await hello(w.tpm);
     const tpm = { ...w.tpm, ports: { ...w.tpm.ports, launch: w.tpm.ports.of('herdr:x') } };
     const out = await assign(tpm, 'AI-95', SE);
-    expect(out[0]).toBe('起こした: SWE AI-95: 題（herdr:ai-95・Opus 5.5 · medium）');
-    expect(requireRole(w.tpm, 'AI-95').address).toBe('herdr:ai-95');
+    // 試験の project の folder の名は project。
+    expect(out[0]).toBe('起こした: SWE AI-95: 題（herdr:project_ai-95・Opus 5.5 · medium）');
+    expect(requireRole(w.tpm, 'AI-95').address).toBe('herdr:project_ai-95');
     const lines = hcCalls(w);
-    expect(lines[0]).toBe('hc get ai-95 --json');
-    expect(lines[1]).toMatch(/^hc run --bg --json --no-parent --name ai-95 --cwd .* --label herdr\.space=ai-95 --label herdr\.tab=ai-95 --label roster\.title=SWE AI-95: 題 -- \S+ -lic \S+roster run-role AI-95 /);
-    expect(lines).toContain('hc label ai-95 roster.mark=🛠 --json');
+    expect(lines[0]).toBe('hc get project_ai-95 --json');
+    expect(lines[1]).toMatch(/^hc run --bg --json --no-parent --name project_ai-95 --cwd .* --label herdr\.space=project_ai-95 --label herdr\.tab=project_ai-95 --label roster\.title=SWE AI-95: 題 -- \S+ -lic \S+roster run-role AI-95 /);
+    expect(lines).toContain('hc label project_ai-95 roster.mark=🛠 --json');
     // 起こしたメンバーの自分の口は、宛先の頭で herdr になる（名乗りも、この口に聞く）。
     expect(ownPort(w.role('AI-95', 'file:9'))?.runtime).toBeInstanceOf(HerdrTransport);
+  });
+
+  /** 名簿の行の、試験で替えない欄。 */
+  const ROW: Omit<RoleRecord, 'key' | 'title' | 'cwd'> = { role: 'software-engineer', addDirs: [], model: 'claude-opus-5-5', effort: 'medium', permissionMode: 'bypassPermissions' };
+
+  /** 起こす口を、launch が決まった誤りで止まる口に替えた TPM メンバー。before は、止まる前にする事（別の起こしが名簿を書く、など）。 */
+  const failing = (w: ReturnType<typeof world>, error: Error, before: () => void = () => undefined) => {
+    const port: Port = { ...w.tpm.ports.launch, runtime: { ...w.tpm.ports.launch.runtime, launch: () => {
+      before();
+      throw error;
+    } } };
+    return { ...w.tpm, ports: { ...w.tpm.ports, launch: port } };
+  };
+
+  test('同じ名が動いていて起こせなかった時は、名簿を起こす前に戻す: 行が無かったなら消し、在ったなら前の行に戻す（台帳 #1792）', async () => {
+    const w = world();
+    await hello(w.tpm);
+    const tpm = failing(w, new NameTaken('同じ名'));
+    // 新しい行: 宛先の無い「消えた」の行を残さない。
+    await expect(assign(tpm, 'devops', { role: 'devops-engineer', brief: BRIEF, wait: 0 })).rejects.toThrow(NameTaken);
+    expect(readRole(w.tpm, 'devops')).toBeUndefined();
+    // 前から在った行（居場所の消えたメンバーの起こし直し）: 前の行のまま（宛先も依頼書も失わない）。
+    const old: RoleRecord = { ...ROW, key: 't-x7k2', title: 'SWE t-x7k2: 前', cwd: w.tpm.project, address: 'file:99', brief: 'http://old/brief-1.html' };
+    writeRole(w.tpm, old);
+    await expect(assign(tpm, 't-x7k2', SE)).rejects.toThrow(NameTaken);
+    expect(readRole(w.tpm, 't-x7k2')).toEqual(old);
+  });
+
+  test('ほかの誤り（道具が答えない）で止まった時と、別の起こしが行を書き替えていた時は、名簿を戻さない', async () => {
+    const w = world();
+    await hello(w.tpm);
+    // 道具が答えない: 居場所が出来ているかもしれないので、行は残す。
+    await expect(assign(failing(w, new HerdrDown('hc が答えない')), 't-x7k2', SE)).rejects.toThrow(HerdrDown);
+    expect(readRole(w.tpm, 't-x7k2')?.title).toBe('SWE t-x7k2: 題');
+    // 断られるまでの間に、同じ Key の別の起こしが行を書いた: その行には触らない。
+    const other: RoleRecord = { ...ROW, key: 't-y8m3', title: 'SWE t-y8m3: 別の起こし', cwd: w.tpm.project, address: 'file:77' };
+    const tpm = failing(w, new NameTaken('同じ名'), () => writeRole(w.tpm, other));
+    await expect(assign(tpm, 't-y8m3', SE)).rejects.toThrow(NameTaken);
+    expect(readRole(w.tpm, 't-y8m3')).toEqual(other);
   });
 
   test('試験の口を設定で選べば、その口で起こす（hc を打たない）', async () => {

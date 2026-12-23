@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # merge の前の試し: 名指した worktree の roster で、使い捨ての project にメンバーを 1 人起こし、
 # 名乗り・状態 wait・メッセージが渡るか・閉じるまでを見る（AI-95。docs の「開発」の「merge の前の試し」）。
+# 途中で、2 つ目の使い捨ての project に同じ Key のメンバーを並べて起こし、そちらを閉じても初めのメンバーが残る事も見る（t-tyfr。台帳 #1792）。
 #
 # 使い方:  ci/try-launch.sh <試す worktree>
 #
@@ -14,7 +15,7 @@
 # 本物の名簿・台帳・置き場には触れない: 状態は mktemp の folder、project は使い捨ての folder。
 # 終わりに、起こしたメンバーを閉じ、作った folder を消す。
 #
-# 終了コード: 0 = 起こせて、名乗り、状態を出し、メッセージが渡り、閉じられた。1 = どこかで落ちた（どの段かを出す）。2 = 使い方の誤り。
+# 終了コード: 0 = 起こせて、名乗り、状態を出し、メッセージが渡り、同じ Key を 2 つの project で並べて起こせ、閉じられた。1 = どこかで落ちた（どの段かを出す）。2 = 使い方の誤り。
 set -u
 
 if [ $# -ne 1 ] || [ ! -x "$1/cli/bin/roster" ]; then
@@ -37,11 +38,15 @@ HC=$(command -v hc) || {
 # $TMPDIR の下に作ると、起こしたメンバーが信頼のダイアログで止まる。別の場所にするなら TRY_LAUNCH_PARENT で名指す。
 PARENT=${TRY_LAUNCH_PARENT:-$(dirname "${WORKTREE}")}
 PROJECT=$(mktemp -d "${PARENT}/try-launch.XXXXXX") || exit 1
+# 2 つ目の project（同じ core で、同じ Key のメンバーを並べて起こす）。folder の名を、初めの project と違う物にする（居場所の名の頭になる）。
+PROJECT2=$(mktemp -d "${PARENT}/try-other.XXXXXX") || exit 1
 BASE=$(mktemp -d) || exit 1
 # 状態の folder の名は、メッセージキュー（NATS）の箱の名になる。箱は消されないので、名を 1 つに決めて使い回す。
 # 台帳は状態の folder の親の隣（${BASE}/state/ledger）にできる。
 STATE="${BASE}/state/try-launch"
-mkdir -p "${STATE}"
+# 2 つ目の project の状態の folder（名の終わりが違うので、メッセージキューの箱も分かれる）。
+STATE2="${BASE}/state/try-other"
+mkdir -p "${STATE}" "${STATE2}"
 
 # 打った居場所の roster の変数（本物の名簿・Key・起こしの id）と、herdr の印（HC_TERMINAL_ID・HC_TERMINAL_SOCKET・HC_SCOPE など）を抜く。
 # herdr の印を残すと、この先の hc が、使い捨ての core でなく、打った居場所の core（動いている本物）に届きうる。
@@ -49,6 +54,10 @@ for name in $(env | sed -n 's/^\(ROSTER_[A-Z_]*\)=.*/\1/p; s/^\(HC_[A-Z_]*\)=.*/
 export ROSTER_STATE="${STATE}" ROSTER_PROJECT="${PROJECT}"
 
 roster() { (cd "${PROJECT}" && "${ROSTER}" "$@"); }
+# 2 つ目の project の roster（状態と project だけを替える。core と TPM メンバーの側の居場所は同じ）。
+roster2() { (cd "${PROJECT2}" && ROSTER_STATE="${STATE2}" ROSTER_PROJECT="${PROJECT2}" "${ROSTER}" "$@"); }
+# 名簿の行（roster roles の出力）から、その Key のメンバーの居場所の名（宛先 herdr:<名> の名）を引く。名は roster が決めるので、ここで作り直さない。
+name_in() { echo "$1" | sed -n "s/^- ${KEY} .*herdr:\([a-z0-9_-]*\).*/\1/p" | head -1; }
 
 # 使い捨ての core。session の名と、状態・実行時の folder を分ける（設定の folder は読むだけなので分けない。
 # 分けると、$XDG_CONFIG_HOME から決まる Claude Code の設定の在り処も替わり、起こしたメンバーが login していない）。
@@ -65,6 +74,9 @@ mkdir -p "${XDG_STATE_HOME}" "${HERDR_APP_HOME}"
 SENDER_NAME='try-tpm'
 
 KEY=''
+# 起こしたメンバーの居場所の名（片付けで、名指して終わらせる）。
+NAME=''
+NAME2=''
 STEP='準備'
 # claude の入口の link の今の先（link でなければ空。片付けで見比べる）。
 CLAUDE_LINK="${HOME}/.local/bin/claude"
@@ -75,15 +87,18 @@ finish() {
   if [ -n "${KEY}" ] && roster roles 2>/dev/null | grep -q "^- ${KEY} "; then
     roster close "${KEY}" >/dev/null 2>&1 || echo "⚠ 起こしたメンバー（${KEY}）を閉じられませんでした。居場所「SWE ${KEY}: 試し」を手で閉じる" >&2
   fi
+  if [ -n "${KEY}" ] && roster2 roles 2>/dev/null | grep -q "^- ${KEY} "; then
+    roster2 close "${KEY}" >/dev/null 2>&1 || echo "⚠ 2 つ目の project に起こしたメンバー（${KEY}）を閉じられませんでした。居場所「SWE ${KEY}: 試し 2」を手で閉じる" >&2
+  fi
   # 起こした core を止める（この script が起こした session の物だけ。止めた後は hc を打たない: 打つと core がまた起きる）。
   # 閉じ損ねたメンバーと TPM メンバーの側の terminal が残らないよう、core を止める前に、名指して終わらせる（もう無ければ何もしない）。
-  for name in ${KEY:+"$(echo "${KEY}" | tr '[:upper:]' '[:lower:]')"} "${SENDER_NAME}"; do
+  for name in ${NAME:+"${NAME}"} ${NAME2:+"${NAME2}"} "${SENDER_NAME}"; do
     "${HC}" kill "${name}" --json >/dev/null 2>&1
     "${HC}" rm "${name}" --json >/dev/null 2>&1
   done
   "${HC}" server stop --json >/dev/null 2>&1 || echo "⚠ 使い捨ての herdr-core（HC_SESSION=${HC_SESSION}）を止められませんでした" >&2
   rm -rf "${HC_RUN}"
-  rm -rf "${BASE}" "${PROJECT}"
+  rm -rf "${BASE}" "${PROJECT}" "${PROJECT2}"
   # claude の入口の link が試しの間に替わっていたら知らせる。戻すのは、今の先が無い時だけ（上で消した使い捨ての folder を指している。
   # そのままだと、新しい claude が起きなくなる。台帳 #1668）。先が在る替わりは、ほかの session の更新かもしれないので戻さない（古い版へ戻すと、その版が後で消える）。
   link_now=$(readlink "${CLAUDE_LINK}" 2>/dev/null || true)
@@ -144,7 +159,9 @@ ROLES=$(roster roles) || exit 1
 echo "${ROLES}" | grep "^- ${KEY} " || exit 1
 echo "${ROLES}" | grep "^- ${KEY} " | grep -q '作業中' || exit 1
 step 'herdr の居場所に、題・印・居場所の label が付いている'
-"${HC}" get "$(echo "${KEY}" | tr '[:upper:]' '[:lower:]')" --json | grep -o '"labels":{[^}]*}' || exit 1
+NAME=$(name_in "${ROLES}")
+[ -n "${NAME}" ] || exit 1
+"${HC}" get "${NAME}" --json | grep -o '"labels":{[^}]*}' || exit 1
 
 step '起こしたメンバーが、状態 wait を出した（状態の移りの記録）'
 grep -c "\"by\":\"${KEY}\"" "${STATE}/waits.jsonl" || exit 1
@@ -161,6 +178,28 @@ for _ in $(seq 60); do
   sleep 2
 done
 handed || exit 1
+
+step '2 つ目の project で、同じ Key のメンバーを並べて起こす（名乗りは待たない。居場所の名が違う）'
+# 同じ core・同じ Key。名に project の名が入っていなければ、ここで「同じ名の居場所がもう動いています」と断られる。
+roster2 hello || exit 1
+roster2 assign "${KEY}" --role software-engineer --title '試し 2' --wait 0 || exit 1
+NAME2=$(name_in "$(roster2 roles)")
+echo "初めの project の居場所: herdr:${NAME} ／ 2 つ目の project の居場所: herdr:${NAME2}"
+[ -n "${NAME2}" ] && [ "${NAME2}" != "${NAME}" ] || exit 1
+# 初めのメンバーの core の番号（閉じた後に、同じ番号で生きている事を見る）。
+seat_of() { "${HC}" get "$1" --json | grep -o '"address":"[^"]*"' | head -1 | cut -d'"' -f4; }
+live() { "${HC}" get "$1" --json | grep -q '"state":"live"'; }
+SEAT=$(seat_of "${NAME}")
+[ -n "${SEAT}" ] && live "${NAME}" && live "${NAME2}" || exit 1
+
+step '2 つ目の project のメンバーを閉じても、初めの project のメンバーは同じ居場所で生きている'
+roster2 close "${KEY}" || exit 1
+if roster2 roles | grep -q "^- ${KEY} "; then exit 1; fi
+if live "${NAME2}"; then exit 1; fi
+NAME2=''
+live "${NAME}" || exit 1
+[ "$(seat_of "${NAME}")" = "${SEAT}" ] || exit 1
+roster roles | grep "^- ${KEY} " | grep -q "herdr:${NAME}（" || exit 1
 
 step '閉じる'
 roster close "${KEY}" || exit 1

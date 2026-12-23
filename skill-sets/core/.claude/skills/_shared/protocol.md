@@ -334,6 +334,11 @@ roster を動かす環境は 1 つで、どの project のメンバーもその�
 - **許しの道**: TPM メンバーは**判じずに** DevOps Engineer メンバーへ回し（居なければ起こす）、DevOps Engineer メンバーの答えをそのまま【notify】で返す（メンバー →【ask-devops】→ TPM メンバー →【brief】→ DevOps Engineer メンバー →【done】→ TPM メンバー →【notify】→ メンバー）。答えは「許す（<時刻> まで）」か「待つ（<時刻> の後に頼み直す）」。待たされたら、その時刻の後に自分で頼み直す（TPM メンバーは待たせた頼みを積まない）。TPM メンバーは、依頼書に「DevOps Engineer メンバーが枠を知らせる」と書かない（DevOps Engineer メンバーには、頼んだメンバーへ届ける道が無い。枠は【done】を受けて TPM メンバーが【notify】で返す。台帳 #1341）。
 - **許しの記録**: DevOps Engineer メンバーは、許した物を roster を動かす環境に 1 つの file `~/.local/state/roster/load-permits.md`（台帳の folder `ledger/` の隣）に 1 行で書く（メンバー・project・何を・許した時刻・いつまで）。許す前に、この file と load を読む。メンバーが替わっても、次のメンバーが読んで続ける。いつまでが過ぎた行は、許していない物として読む。
 - **同時に 1 人**: いつまでが過ぎていない行が在れば、新しい頼みは待たせる。DevOps Engineer メンバー自身の重い build も、行を書いて 1 人に数える。
+- **判じるのは 1 人**（当面の決まり。Product Manager の決め。t-tyfr）: DevOps Engineer メンバーは project ごとに置くが、重い試しの許しの判じは、当面 1 つの project（今は web-capture）の DevOps Engineer メンバー 1 人に集める。許しの記録の file に鍵が無く、2 人が同じ時に空きを読むと、どちらも許しうるため。
+  - ほかの project の DevOps Engineer メンバーは、許しを判じない。自分の重い build も、その 1 人に判じてもらってから流す。
+  - ほかの project からの頼み（メンバーの【ask-devops】と、その project の DevOps Engineer メンバー自身の重い build）は、その project の TPM メンバーが Product Manager に伝え、Product Manager が、判じる project の TPM メンバーへ中継する（project をまたぐメッセージの道は無い）。答え（許す・待つ）も同じ道で戻り、TPM メンバーが【notify】で返す。
+  - 重い試しのほかの頼み（環境を変える・container を起こす など）は、今までどおり、自分の project の DevOps Engineer メンバーが受ける。
+  - 2 人がそれぞれ判じても 1 件だけが通る仕組み（t-u523）が入ったら、この決まりを外す。
 - **load の線**（1 分の load average。`sysctl -n vm.loadavg` の初めの数）: 50 以上なら許さない・始めない。流す間は**流すメンバーが見て**、80 を越えたらすぐ止め、`roster ask devops` で「止めた・その時の load」を知らせる（DevOps Engineer メンバーが行を消す）。早く終えた時は知らせない（行は、いつまでが過ぎれば消えた物と読む）。線の値と重い物の一覧は DevOps Engineer メンバーが決め、変える時はこの節を直す。
 - 許しの前に流してしまったら、止めて `roster report incident` で書く（自分の誤り）。
 - roster の命令は、連携の道具（herdr）が答えない時に打ち直さない（居るかを聞く命令は誤りで止まり、`roster roles` は「居るか分からない」と出す）。そうならないように、負荷を上げない。

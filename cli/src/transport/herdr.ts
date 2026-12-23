@@ -1,19 +1,22 @@
 // herdr の口（動かす口と見せる口）。動かすのは herdr-core の `hc`、見せるのは Herdr.app の `herdr-app do`。
-// 宛先は `herdr:<名>`。名は名簿の Key から作る（hc の名は 1〜32 字の a-z 0-9 - _）。core の番号（t4）は起こし直しで替わりうるので、宛先にしない。
+// 宛先は `herdr:<名>`。名は project の folder の名と名簿の Key から作る（`ai_ai-95`。hc の名は 1〜32 字の a-z 0-9 - _）。core の番号（t4）は起こし直しで替わりうるので、宛先にしない。
+// project の名を足すのは、同じ core を使う別の project の、同じ Key のメンバー（devops・audit など）と名を分けるため（t-tyfr。台帳 #1792）。
+// 名を作るのは起こす時だけ。後の命令は名簿に書いた宛先を読むので、前の作り（Key だけ）の名で動いている居場所も、そのまま指せる。
 // 居場所は、label `herdr.space`（と `herdr.tab`）を付けた terminal。Herdr.app の窓は、その label を読んで space と tab に並べる。
 // どの core に頼むかは、命令を打った環境（HC_SESSION など）で決まる（hc が読む。roster は渡さない）。
 // core が動いていなければ、hc は初めの命令で core を起こし、その時の環境が terminal みなに渡る。
 // だから hc には、残すと決めた変数だけの環境（CORE_ENV）を渡し、打った居場所の印を渡さない。
 import { createHash } from 'node:crypto';
+import { basename } from 'node:path';
 import type { Exec, ExecResult } from '../exec.ts';
 import { TpmError } from '../skill-sets.ts';
-import type { Display, Identity, LaunchSpec, Runtime, View, Workspace } from './types.ts';
+import { NameTaken, type Display, type Identity, type LaunchSpec, type Runtime, type View, type Workspace } from './types.ts';
 
 /** 宛先の頭。 */
 const HEAD = 'herdr:';
 /** hc の名の長さの上限。 */
 const NAME_LIMIT = 32;
-/** 長くて切った名の尻に足す、Key の hash の字の数（切った先が同じ Key どうしを分ける）。 */
+/** 長くて切った名の尻に足す、Key（と project）の hash の字の数（切った先が同じ Key どうしを分ける）。 */
 const HASH_LENGTH = 8;
 /** HC_SESSION が無い時に hc が使う core の名（socket は `default.sock`。その core の terminal には HC_SESSION が渡らない）。 */
 const DEFAULT_SESSION = 'default';
@@ -52,13 +55,28 @@ interface Terminal extends Listed {
   labels?: Record<string, string>
 }
 
-/** 名簿の Key（か題）から、hc の名を作る。使えない字は `-` に替える。上限より長ければ切り、尻に Key の hash を足す（切った先が同じ別の Key と重ねない）。 */
-export function herdrName(key: string): string {
-  const name = key.toLowerCase().replaceAll(/[^a-z0-9_-]+/g, '-').replaceAll(/^-+|-+$/g, '');
-  if (name === '') throw new TpmError(`herdr の居場所の名を「${key}」から作れません（a-z・0-9・-・_ の字が要る）`);
+/**
+ * project の folder の名を、名の頭に使える形にする（小文字にし、a-z・0-9 のほかの字を `-` に替える。`_` は残さない: 名の初めの `_` が、project と Key の区切りになる）。
+ * 使える字が 1 つも無い名（日本語だけの folder など）は、path の hash にする。
+ */
+function projectHead(project: string): string {
+  const head = basename(project).toLowerCase().replaceAll(/[^a-z0-9]+/g, '-').replaceAll(/^-+|-+$/g, '');
+  return head === '' ? createHash('sha256').update(project).digest('hex').slice(0, HASH_LENGTH) : head;
+}
+
+/**
+ * 名簿の Key（か題）から、hc の名を作る。使えない字は `-` に替える。project（folder の path）が在れば、頭に `<folder の名>_` を足す
+ * （`-` でつなぐと、project web の Key capture-24 と project web-capture の Key 24 が同じ名になる）。
+ * 上限より長ければ切り、尻に project の path と Key の hash を足す（切った先が同じ別の物と重ねない）。
+ * folder の名が、整えた後に同じになる 2 つの project（別の親の下の同じ名など）は分けられない（起こす時に、hc が同じ名を断る）。
+ */
+export function herdrName(key: string, project?: string): string {
+  const own = key.toLowerCase().replaceAll(/[^a-z0-9_-]+/g, '-').replaceAll(/^-+|-+$/g, '');
+  if (own === '') throw new TpmError(`herdr の居場所の名を「${key}」から作れません（a-z・0-9・-・_ の字が要る）`);
+  const name = project === undefined ? own : `${projectHead(project)}_${own}`;
   if (name.length <= NAME_LIMIT) return name;
-  const hash = createHash('sha256').update(key).digest('hex').slice(0, HASH_LENGTH);
-  return `${name.slice(0, NAME_LIMIT - HASH_LENGTH - 1).replace(/-+$/, '')}-${hash}`;
+  const hash = createHash('sha256').update(project === undefined ? key : `${project}\n${key}`).digest('hex').slice(0, HASH_LENGTH);
+  return `${name.slice(0, NAME_LIMIT - HASH_LENGTH - 1).replace(/[-_]+$/, '')}-${hash}`;
 }
 
 /** hc に渡す環境: 残すと決めた変数だけ（core を起こす回でも、起こしたメンバーに TPM メンバーの居場所の変数が渡らない）。 */
@@ -130,10 +148,10 @@ export class HerdrTransport implements Runtime, Display {
   /**
    * 居場所を作る。命令は login の対話 shell 越しに動かす: terminal に渡るのは core の環境で、打った側の環境ではないので、
    * shell の設定（PATH・CLAUDE_CONFIG_DIR など）を読ませる。
-   * 同じ名の終わった terminal（前に起こしたメンバーの残り）は、先に片付ける。同じ名が生きていれば、hc が断る。
+   * 同じ名の終わった terminal（前に起こしたメンバーの残り）は、先に片付ける。同じ名が生きていれば、hc が断る（NameTaken）。
    */
   launch(spec: LaunchSpec): string {
-    const name = herdrName(spec.name ?? spec.title);
+    const name = herdrName(spec.name ?? spec.title, spec.project);
     this.sweep(name);
     const args = [
       'run',
@@ -156,7 +174,8 @@ export class HerdrTransport implements Runtime, Display {
       spec.command,
     ];
     const result = this.hc(args);
-    if (result.status !== 0 && errorKind(result) === 'name_taken') throw new TpmError(`herdr に、同じ名（${name}）の居場所がもう動いています。roster close で閉じてから起こし直してください`);
+    // roster close は勧めない: 名簿に行が無い・行に宛先が無い時は、close ではこの居場所を閉じられず、持ち主が別の者（folder の名が重なる別の project など）の事もある。
+    if (result.status !== 0 && errorKind(result) === 'name_taken') throw new NameTaken(`herdr に、同じ名（${name}）の居場所がもう動いています。起こしていません。その居場所が誰の物かを確かめてください: roster roles に宛先 ${HEAD}${name} の行が在れば、そのメンバーです。無ければ、folder の名が重なる別の project のメンバーか、手で起こした居場所です`);
     if (result.status !== 0) throw new HerdrDown(`hc run（${name}）が失敗しました: ${result.stderr.trim() || result.stdout.trim()}`);
     return `${HEAD}${name}`;
   }
