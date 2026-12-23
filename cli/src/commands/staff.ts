@@ -6,7 +6,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { requireUp } from '../castlist.ts';
 import { currentSessionRef } from '../session.ts';
-import { assertCliReady, cliFor } from '../codex.ts';
+import { assertCliReady, cliFor, codexChoice } from '../codex.ts';
 import type { Context } from '../context.ts';
 import { docMismatchFor, ruleText } from '../doc-mismatch.ts';
 import { ROLES, WAIT, type RoleName } from '../protocol.ts';
@@ -249,8 +249,9 @@ export async function launchStaff(ctx: Context, subject: RoleRecord, asks: Revie
   const cwd = options.cwd ?? ensurePlace(ctx, subject.key);
   const defaults = roleDefaults(ctx, STAFF, options.cwd ?? ctx.project);
   const settings = resolveSettings(STAFF, { flags: options.flags ?? {}, config: defaults, env: ctx.env });
-  // どの CLI で起こすか: 課題の名指し（roster review cli）→ 設定 → Claude Code。Codex なら、依頼書を置く前に止まる（AI-82）。
-  assertCliReady(cliFor(defaults, subject.reviewCli), STAFF, ctx.env);
+  // どの CLI で起こすか: 課題の名指し（roster review cli）→ 設定 → Claude Code。Codex の置き場が揃っていなければ、依頼書を置く前に止まる（AI-82）。
+  const cli = cliFor(defaults, subject.reviewCli);
+  assertCliReady(cli, STAFF, ctx.env);
   // castlist を設定していれば、起きているかを、写しを置く前に見る（止まっていれば、メンバーを起こさずに止まる）。
   const skew = await requireUp(ctx, 'メンバーは起こしていません。', options.castlistHint);
   // 居場所を作る前に読む（読めなければ、メンバーを起こさずに止まる）。
@@ -267,6 +268,8 @@ export async function launchStaff(ctx: Context, subject: RoleRecord, asks: Revie
     cwd,
     addDirs: ['core', ...ctx.skillSets].map(s => skillSetDir(ctx.root, s)),
     ...settings,
+    // Codex で起こす時だけ、名簿の行に書く（roster run-role が、この欄で codex を起こす。Claude Code の行は今までと同じ）。
+    ...(cli === 'codex' ? codexChoice(defaults) : {}),
     brief: briefUrl,
     firstBrief: briefUrl,
     ...(issue === undefined ? {} : { issue }),

@@ -38,6 +38,17 @@ function snapshot(dir: string): Record<string, string> {
 }
 
 describe('roster after-compact', () => {
+  test('Codex CLI のメンバー: 手順書は自分の場所の読み替えの後の物を、shell の cat で読み直すと出す（決まりは同じ file。受け持ちの行は同じ）', () => {
+    const w = world();
+    member(w, { key: 'AI-47.staff', subject: 'AI-47', role: 'staff-engineer', cwd: '/w/review', cli: 'codex' });
+    const out = afterCompact(() => w.role('AI-47.staff', 'file:1'), { prTimeoutMs: 1 });
+    expect(out.slice(0, 3)).toEqual(['文脈を圧縮した。続ける前に、次を shell の `cat` で読み直す:', '- /w/review/.agents/skills/staff-engineer/SKILL.md', `- ${protocol}`]);
+    expect(out.some(l => l.startsWith('受け持ち: '))).toBe(true);
+    // Claude Code の Staff Engineer メンバーは、今までの字と path のまま。
+    member(w, { key: 'AI-47.staff', subject: 'AI-47', role: 'staff-engineer', cwd: '/w/review' });
+    expect(afterCompact(() => w.role('AI-47.staff', 'file:1'), { prTimeoutMs: 1 }).slice(0, 3)).toEqual(['文脈を圧縮した。続ける前に、次を Read で読み直す:', `- ${join(skills, 'staff-engineer', 'SKILL.md')}`, `- ${protocol}`]);
+  });
+
   test('メンバー: 読み直す path・受け持ち・済んでいない依頼書・返していないレビューの頼み・開いた PR・引き直しを出し、送らず・状態を書かない', () => {
     const w = world();
     member(w);

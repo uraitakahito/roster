@@ -48,7 +48,7 @@ workflow のどの job にも、時間の上限（`timeout-minutes`）を付け�
 | `cli/src/guard.ts` | guard |
 | `cli/src/usage.ts` | セッションの「トークンの使用量」を、Claude Code の session の記録から数える純な関数（回を読む・値段の表・時計の 10 分の枠と種類ごとの行にまとめる）。castlist の数の表へ送る行の形を作る。file も castlist も触らない。写しを読んで castlist へ送る取り込み・片付け・突き合わせは `cli/src/commands/usage.ts`（[決まりの実装](/protocol/#トークンの使用量)） |
 | `cli/src/run-role.ts` | 連携の道具がメンバーの居場所で動かす `roster run-role`（名簿を読んで claude を起こす。名簿の行の `cli` が `codex` なら、同じ file の `runCodexRole` が codex を起こす） |
-| `cli/src/codex.ts` | Codex CLI でメンバーを起こす時の決め（AI-82）: どの CLI で起こすか・起こす前の置き場の確かめ・codex を呼ぶ引数（`codexCall`・`codexArgs`）・hook の束を書く所・hook が動いた印。codex の process を起こすのは `runCodex` だけで、どの呼びにも、いつも切る機能の旗（`CODEX_OFF`）が頭に付く（[決まりの実装](/protocol/#codex-cli-のメンバーの-hook)） |
+| `cli/src/codex.ts` | Codex CLI でメンバーを起こす時の決め（AI-82）: どの CLI で起こすか・起こす前の置き場の確かめ・codex を呼ぶ引数（`codexCall`・`codexArgs`）・hook の束を書く所・役割の手順書を Codex CLI に読み替える表（`CODEX_SKILL_SWAPS`）と、手順書・指示の file（`AGENTS.md`）を書く所・hook が動いた印。codex の process を起こすのは `runCodex` だけで、どの呼びにも、いつも切る機能の旗（`CODEX_OFF`）が頭に付く（[決まりの実装](/protocol/#codex-cli-のメンバーの-hook)） |
 
 - **メンバーの種類を足す**: `cli/src/protocol.ts` の `ROLES` に足し、名の略（`cli/src/castlist.ts`）を書く。skill は `skill-sets/<名前>/.claude/skills/<役割>/SKILL.md`。合わせる物は、次の 3 つに分かれる。
   - **足さないと落ちる物**: 名の略（書き忘れは型の検査で落ちる）。居場所の色の試験（`cli/test/roster.test.ts` の「居場所の色」。色を並べた表に足す。色は、ほかの役割とも、選んだ居場所の地の青とも紛れない物）。docs に、役割の名と TPM メンバーの役割の名（小文字）を並べた文を書くなら、古い名の検査の役割の一覧（`docs-site/scripts/check-old-name.mjs` の `PEERS`。並べた値の中の TPM メンバーの名を、道具の古い名でなく内の名と見分けるのに使う）。

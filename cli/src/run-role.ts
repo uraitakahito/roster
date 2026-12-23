@@ -2,7 +2,7 @@
 // 起動の命令に長さの上限がある道具でも、model・skill セット・最初の入力を気にせず渡せる。
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
-import { codexArgs, codexMcpNames, runCodex, versionWarning, writeCodexHooks } from './codex.ts';
+import { codexArgs, codexMcpNames, runCodex, versionWarning, writeCodexHooks, writeCodexSkill } from './codex.ts';
 import { guardSettings } from './guard.ts';
 import { mcpDenies, memberServers, writeMcpConfig } from './mcp.ts';
 import { ROLES } from './protocol.ts';
@@ -139,13 +139,14 @@ export function codexEnv(record: RoleRecord, project: string, state: string, roo
 }
 
 /**
- * codex を起こし、終わるまで待って終了コードを返す。起こす前に、置き場の MCP の server の名を読み（みな外す）、hook の束を自分の場所に書く。
+ * codex を起こし、終わるまで待って終了コードを返す。起こす前に、置き場の MCP の server の名を読み（みな外す）、hook の束・役割の手順書・指示の file を自分の場所に書く。
  * writable は、囲いの中から書ける folder（自分の場所のほかに、roster の命令が書く状態の folder など）。
  */
 function runCodexRole(record: RoleRecord, project: string, state: string, root: string, env: NodeJS.ProcessEnv, writable: string[]): number {
   const roleEnvironment = codexEnv(record, project, state, root, env);
   const mcp = codexMcpNames(roleEnvironment);
   const place = writeCodexHooks(record.cwd, join(root, 'cli', 'bin', 'roster'));
+  writeCodexSkill(place, record.role, record.addDirs);
   const version = runCodex(['--version'], { env: roleEnvironment, encoding: 'utf8' });
   const warning = versionWarning(String(version.stdout ?? ''));
   if (warning !== undefined) process.stderr.write(`${warning}\n`);

@@ -3,7 +3,8 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, symlin
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { assertCliReady, cliFor, CODEX_OFF, CODEX_TESTED, codexArgs, codexCall, codexHookSeen, siftedBack, markCodexHook, versionWarning, writeCodexHooks } from '../src/codex.ts';
+import { assertCliReady, cliFor, CODEX_AGENTS, CODEX_OFF, CODEX_SKILL_SWAPS, CODEX_TESTED, codexArgs, codexCall, codexChoice, codexHookSeen, codexSkill, codexSkillPath, siftedBack, markCodexHook, versionWarning, writeCodexHooks, writeCodexSkill } from '../src/codex.ts';
+import { ROLE_NAMES } from '../src/protocol.ts';
 import type { RoleRecord } from '../src/roster.ts';
 import { codexEnv } from '../src/run-role.ts';
 import { State } from '../src/state.ts';
@@ -22,13 +23,75 @@ describe('メンバーを起こす CLI', () => {
     expect(() => assertCliReady('claude', 'software-engineer', {})).not.toThrow();
   });
 
-  test('Codex は、置き場の環境変数・login の印が無ければ Product Manager の手を出して止まる。揃っていても、この版では起こさない', () => {
+  test('Codex は、置き場の環境変数・login の印が無ければ Product Manager の手を出して止まる。揃っていれば通る', () => {
     expect(() => assertCliReady('codex', 'staff-engineer', {})).toThrow(/この命令を打った session の環境に CODEX_HOME がありません。メンバーは起こしていません（~\/\.codex は使いません）。Product Manager の手: shell の設定で CODEX_HOME を export し、この命令を打つ session（TPM メンバーか課題のメンバー）を起こし直してください/);
     expect(() => assertCliReady('codex', 'staff-engineer', { CODEX_HOME: '' })).toThrow(/この命令を打った session の環境に CODEX_HOME がありません/);
     const home = mkdtempSync(join(tmpdir(), 'roster-codex-'));
     expect(() => assertCliReady('codex', 'staff-engineer', { CODEX_HOME: home })).toThrow(/login の印（auth\.json）がありません。メンバーは起こしていません。Product Manager の手: Claude Code の外の terminal で codex login を打ってください/);
     writeFileSync(join(home, 'auth.json'), '{}');
-    expect(() => assertCliReady('codex', 'staff-engineer', { CODEX_HOME: home })).toThrow(/この版の roster は、まだ Codex でメンバーを起こせません。メンバーは起こしていません/);
+    expect(() => assertCliReady('codex', 'staff-engineer', { CODEX_HOME: home })).not.toThrow();
+  });
+
+  test('Codex で起こせるのは、手順書の読み替えを持つ役割だけ（今は Staff Engineer メンバー）。ほかの役割は、置き場が揃っていても止まる', () => {
+    const home = mkdtempSync(join(tmpdir(), 'roster-codex-'));
+    writeFileSync(join(home, 'auth.json'), '{}');
+    expect(Object.keys(CODEX_SKILL_SWAPS)).toEqual(['staff-engineer']);
+    for (const role of ROLE_NAMES.filter(r => r !== 'staff-engineer')) {
+      expect(() => assertCliReady('codex', role, { CODEX_HOME: home })).toThrow(new RegExp(`${role} を Codex で起こす設定ですが、この版の roster が Codex で起こせるのは Staff Engineer メンバーだけです。メンバーは起こしていません。設定の ${role}\\.cli を消してください`));
+    }
+  });
+
+  test('名簿の行に書く Codex の欄: cli と、設定に在る時だけ model・effort', () => {
+    expect(codexChoice(undefined)).toEqual({ cli: 'codex' });
+    expect(codexChoice({ cli: 'claude', codexModel: 'gpt-x' })).toEqual({ cli: 'codex', codexModel: 'gpt-x' });
+    expect(codexChoice({ codexModel: 'gpt-x', codexEffort: 'high' })).toEqual({ cli: 'codex', codexModel: 'gpt-x', codexEffort: 'high' });
+  });
+});
+
+describe('Codex CLI の手順書（Claude Code の手順書からの読み替え）', () => {
+  const skillSet = join(import.meta.dirname, '..', '..', 'skill-sets', 'core');
+  const source = join(skillSet, '.claude', 'skills', 'staff-engineer');
+  const original = readFileSync(join(source, 'SKILL.md'), 'utf8');
+
+  test('本物の Staff Engineer の手順書を読み替えると、Claude Code だけの言葉が残らない（残ったら、読み替えの表を直す）', () => {
+    const body = codexSkill('staff-engineer', original, '/s/skills/staff-engineer');
+    // 手順書を直して Claude Code だけの言葉を足した時は、cli/src/codex.ts の CODEX_SKILL_SWAPS に読み替えを足す。
+    for (const word of ['Claude Code', 'CLAUDE_SKILL_DIR', 'Read tool', 'run_in_background', '/code-review', '/security-review', 'disable-model-invocation', 'Bash', 'subagent', 'Skill tool', '`/staff-engineer`']) {
+      expect(body.split('\n').filter(line => line.includes(word)), word).toEqual([]);
+    }
+    expect(body).toContain('が起こした Codex CLI が、最初の入力 `$staff-engineer` で使う。');
+    expect(body).toContain('あなたは **Staff Engineer メンバーの Codex CLI** です。');
+    expect(body).toContain('続けて `/s/skills/staff-engineer/../_shared/protocol.md` を読み、従う');
+    expect(body).toContain('差分のバグ探しは、PR の clone の `roster review git -- diff origin/main...HEAD` の差分を、自分で読んでする');
+    // 頭の欄（name・description）は残る（Codex CLI も、この 2 つで skill を見つける）。
+    expect(body.startsWith('---\nname: staff-engineer\ndescription: ')).toBe(true);
+    // 読み替えるのは表の字だけ。行の数は、消した 1 行（Claude Code だけの欄）のほか変わらない。
+    expect(body.split('\n')).toHaveLength(original.split('\n').length - 1);
+  });
+
+  test('読み替える字が手順書に無ければ、起こさずに止まる（手順書だけを直した時に気づく）', () => {
+    expect(() => codexSkill('staff-engineer', original.replace('手元の Bash では流さない', '手元では流さない'), '/s')).toThrow(/staff-engineer の手順書（SKILL\.md）に、Codex CLI へ読み替える字が見つかりません: 「手元の Bash では流さない」。手順書を直したら、読み替えの表（cli\/src\/codex\.ts の CODEX_SKILL_SWAPS）も直してください。メンバーは起こしていません/);
+  });
+
+  test('手順書と指示の file は、自分の場所に書く: .agents/skills/<名>/SKILL.md と AGENTS.md。元の folder は本当の path で書く', () => {
+    const place = realpathSync(mkdtempSync(join(tmpdir(), 'roster-codex-skill-')));
+    // 先の skill セットに手順書が無ければ、次を探す（core が先）。
+    writeCodexSkill(place, 'staff-engineer', [join(place, 'none'), skillSet]);
+    expect(codexSkillPath(place, 'staff-engineer')).toBe(join(place, '.agents', 'skills', 'staff-engineer', 'SKILL.md'));
+    expect(readFileSync(codexSkillPath(place, 'staff-engineer'), 'utf8')).toBe(codexSkill('staff-engineer', original, realpathSync(source)));
+    expect(readFileSync(join(place, 'AGENTS.md'), 'utf8')).toBe(CODEX_AGENTS);
+    expect(() => writeCodexSkill(place, 'staff-engineer', [join(place, 'none')])).toThrow(/staff-engineer の手順書（SKILL\.md）が見つかりません/);
+    // 起こし直しでは、roster が前に書いた物を書き直す。人の書いた AGENTS.md は上書きせずに止まる。
+    writeCodexSkill(place, 'staff-engineer', [skillSet]);
+    writeFileSync(join(place, 'AGENTS.md'), '# 人の書いた指示\n');
+    expect(() => writeCodexSkill(place, 'staff-engineer', [skillSet])).toThrow(/roster が書いた物でない AGENTS\.md が在ります（上書きしません）。メンバーは起こしていません/);
+    expect(readFileSync(join(place, 'AGENTS.md'), 'utf8')).toBe('# 人の書いた指示\n');
+  });
+
+  test('指示の file は、返す言葉と、決まりを読む時の読み替えの表だけ', () => {
+    expect(CODEX_AGENTS).toContain('返答と報告は日本語で書く');
+    expect(CODEX_AGENTS).toContain('| Read tool で読む・Read で読み直す | shell の `cat`・`rg` で読む |');
+    expect(CODEX_AGENTS.split('\n').filter(line => line.startsWith('| ')).length).toBe(7);
   });
 });
 
@@ -71,6 +134,9 @@ describe('codex を呼ぶ引数', () => {
       'agents.enabled=false',
       '-c',
       'web_search="disabled"',
+      '-c',
+      // 置き場の設定の notify（回の終わりに呼ぶ外の命令）は呼ばせない。
+      'notify=[]',
       '-c',
       // 名に KEY・SECRET・TOKEN を含む変数は shell に渡さず、$ROSTER_KEY だけ渡し直す。
       'shell_environment_policy.ignore_default_excludes=false',
