@@ -172,6 +172,9 @@ const MILESTONES: Partial<Record<PinnedName, Milestone[]>> = {
     version: '6.0.0',
     readers: 'heptascope を v0.35.0 以上にしてから（6.0.0 は frame の受け渡しの名を heptascope/1 に替える。0.34.x までの hexascope はその frame を断り、データが出ない）',
     check: 'heptascope は roster setup が見ない。今の版は curl -s http://127.0.0.1:8804/healthz の version で見る',
+  }, {
+    version: '6.1.0',
+    irreversible: '6.1.0 は起きる時に移行 0010（セッションに列 cli、使用量に列 effort_id を足すだけ）を当てる。当てた後は、前の版で同じ volume を開けない（戻すのは写しからだけ）',
   }],
 };
 

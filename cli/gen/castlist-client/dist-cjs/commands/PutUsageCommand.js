@@ -63,6 +63,7 @@ const schemas_0_1 = require("../schemas/schemas_0");
  *     },
  *   ],
  *   sentAt: new Date("TIMESTAMP"), // required
+ *   effort: "STRING_VALUE",
  * };
  * const command = new PutUsageCommand(input);
  * const response = await client.send(command);
@@ -102,6 +103,7 @@ const schemas_0_1 = require("../schemas/schemas_0");
  * //   status: Number("int"), // required
  * //   totalInputTokens: Number("long"),
  * //   sessionId: "STRING_VALUE", // required
+ * //   effort: "STRING_VALUE",
  * // };
  *
  * ```

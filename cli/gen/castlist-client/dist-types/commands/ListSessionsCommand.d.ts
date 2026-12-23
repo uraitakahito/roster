@@ -91,6 +91,7 @@ declare const ListSessionsCommand_base: {
  * //       model: "STRING_VALUE",
  * //       effort: "STRING_VALUE",
  * //       url: "STRING_VALUE", // required
+ * //       cli: "STRING_VALUE",
  * //     },
  * //   ],
  * //   nextToken: "STRING_VALUE",

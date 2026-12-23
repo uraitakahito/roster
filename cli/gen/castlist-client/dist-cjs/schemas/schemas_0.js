@@ -156,6 +156,7 @@ const _cWCMU = "cacheWrite5mCostMicroUsd";
 const _cWCMUa = "cacheWrite1hCostMicroUsd";
 const _cWT = "cacheWrite5mTokens";
 const _cWTa = "cacheWrite1hTokens";
+const _cl = "cli";
 const _cr = "created";
 const _cu = "currency";
 const _d = "detail";
@@ -451,8 +452,8 @@ exports.GetSessionLineageOutput$ = [3, n2, _GSLO,
 ];
 exports.GetSessionOutput$ = [3, n2, _GSO,
     0,
-    [_i, _n, _ki, _is, _sA, _rA, _cS, _la, _bi, _cB, _ev, _set, _lI, _lO, _sta, _aO, _cSu],
-    [0, 0, 0, 0, 5, 5, 2, 128 | 0, () => SessionBindings, () => SessionBindings, () => Events, () => Settings, () => Links, () => Links, () => exports.SessionState$, 5, () => exports.Setting$], 16
+    [_i, _n, _ki, _is, _sA, _rA, _cS, _la, _bi, _cB, _ev, _set, _lI, _lO, _sta, _aO, _cSu, _cl],
+    [0, 0, 0, 0, 5, 5, 2, 128 | 0, () => SessionBindings, () => SessionBindings, () => Events, () => Settings, () => Links, () => Links, () => exports.SessionState$, 5, () => exports.Setting$, 0], 16
 ];
 exports.GetSessionSettingAtInput$ = [3, n2, _GSSAI,
     0,
@@ -606,13 +607,13 @@ exports.PutSettingOutput$ = [3, n2, _PSO,
 ];
 exports.PutUsageInput$ = [3, n2, _PUI,
     0,
-    [_uI, _is, _by, _mo, _sp, _sT, _fA, _tA, _aRC, _iT, _oT, _cRT, _cWT, _cWTa, _wSR, _wFR, _cMU, _pTIT, _bu, _sA, _ag, _iCMU, _oCMU, _cRCMU, _cWCMU, _cWCMUa],
-    [[0, 1], 0, 0, 0, 0, 0, 5, 5, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, () => UsageBuckets, 5, 0, 1, 1, 1, 1, 1], 20
+    [_uI, _is, _by, _mo, _sp, _sT, _fA, _tA, _aRC, _iT, _oT, _cRT, _cWT, _cWTa, _wSR, _wFR, _cMU, _pTIT, _bu, _sA, _ag, _iCMU, _oCMU, _cRCMU, _cWCMU, _cWCMUa, _ef],
+    [[0, 1], 0, 0, 0, 0, 0, 5, 5, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, () => UsageBuckets, 5, 0, 1, 1, 1, 1, 1, 0], 20
 ];
 exports.PutUsageOutput$ = [3, n2, _PUO,
     0,
-    [_i, _mo, _sp, _sT, _fA, _tA, _aRC, _iT, _oT, _cRT, _cWT, _cWTa, _wSR, _wFR, _cMU, _pTIT, _bu, _sA, _rA, _cS, _st, _sI, _ag, _iCMU, _oCMU, _cRCMU, _cWCMU, _cWCMUa, _tIT],
-    [0, 0, 0, 0, 5, 5, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, () => UsageBuckets, 5, 5, 2, [1, 32], 0, 0, 1, 1, 1, 1, 1, 1], 22
+    [_i, _mo, _sp, _sT, _fA, _tA, _aRC, _iT, _oT, _cRT, _cWT, _cWTa, _wSR, _wFR, _cMU, _pTIT, _bu, _sA, _rA, _cS, _st, _sI, _ag, _iCMU, _oCMU, _cRCMU, _cWCMU, _cWCMUa, _tIT, _ef],
+    [0, 0, 0, 0, 5, 5, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, () => UsageBuckets, 5, 5, 2, [1, 32], 0, 0, 1, 1, 1, 1, 1, 1, 0], 22
 ];
 exports.PutWorkInput$ = [3, n2, _PWI,
     0,
@@ -626,8 +627,8 @@ exports.PutWorkOutput$ = [3, n2, _PWO,
 ];
 exports.RegisterSessionInput$ = [3, n2, _RSI,
     0,
-    [_is, _ki, _nP, _bi, _sA, _la, _set],
-    [0, 0, 0, () => Bindings, 5, 128 | 0, () => exports.RequestedSettings$], 5
+    [_is, _ki, _nP, _bi, _sA, _la, _set, _cl],
+    [0, 0, 0, () => Bindings, 5, 128 | 0, () => exports.RequestedSettings$, 0], 5
 ];
 exports.RegisterSessionOutput$ = [3, n2, _RSO,
     0,
@@ -661,8 +662,8 @@ exports.SessionResolution$ = [3, n2, _SR,
 ];
 exports.SessionRow$ = [3, n2, _SRe,
     0,
-    [_i, _n, _ki, _is, _sA, _rA, _cS, _la, _pre, _in, _ur, _fEA, _lEA, _lET, _pres, _sk, _mo, _ef],
-    [0, 0, 0, 0, 5, 5, 2, 128 | 0, 2, 2, 0, 5, 5, 0, 0, 2, 0, 0], 11
+    [_i, _n, _ki, _is, _sA, _rA, _cS, _la, _pre, _in, _ur, _fEA, _lEA, _lET, _pres, _sk, _mo, _ef, _cl],
+    [0, 0, 0, 0, 5, 5, 2, 128 | 0, 2, 2, 0, 5, 5, 0, 0, 2, 0, 0, 0], 11
 ];
 exports.SessionState$ = [3, n2, _SS,
     0,
@@ -691,8 +692,8 @@ exports.ToolUseNotes$ = [3, n2, _TUN,
 ];
 exports.Usage$ = [3, n2, _Us,
     0,
-    [_i, _mo, _sp, _sT, _fA, _tA, _aRC, _iT, _oT, _cRT, _cWT, _cWTa, _wSR, _wFR, _cMU, _pTIT, _bu, _sA, _rA, _cS, _sI, _ag, _iCMU, _oCMU, _cRCMU, _cWCMU, _cWCMUa, _tIT],
-    [0, 0, 0, 0, 5, 5, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, () => UsageBuckets, 5, 5, 2, 0, 0, 1, 1, 1, 1, 1, 1], 21
+    [_i, _mo, _sp, _sT, _fA, _tA, _aRC, _iT, _oT, _cRT, _cWT, _cWTa, _wSR, _wFR, _cMU, _pTIT, _bu, _sA, _rA, _cS, _sI, _ag, _iCMU, _oCMU, _cRCMU, _cWCMU, _cWCMUa, _tIT, _ef],
+    [0, 0, 0, 0, 5, 5, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, () => UsageBuckets, 5, 5, 2, 0, 0, 1, 1, 1, 1, 1, 1, 0], 21
 ];
 exports.UsageBucket$ = [3, n2, _UB,
     0,
@@ -701,8 +702,8 @@ exports.UsageBucket$ = [3, n2, _UB,
 ];
 exports.UsageSession$ = [3, n2, _US,
     0,
-    [_i, _n, _la],
-    [0, 0, 128 | 0], 3
+    [_i, _n, _la, _cl],
+    [0, 0, 128 | 0, 0], 3
 ];
 exports.Work$ = [3, n2, _W,
     0,

@@ -34,11 +34,11 @@ sha_for() {
 # 上げる・足す時は行を替えて gen.sh を流し、取った定義と作り直した client を同じ commit に入れる。
 # artifact-shelf（ai.artifactshelf。ページと file）と pagetray（ai.pagetray。3.0.0 からメッセージの記録だけ）の定義は ai.common を使うが、
 # それは castlist の common.smithy を使う。AI-59 で 2 つに分けた。どちらの tag の model/castlist/ の写しも castlist v5.0.0 を固めた物で
-# （common.smithy は v5.1.0 と同じ）、v5.1.1・v5.2.0・v6.0.0 とは doc の注 1 行（受けない要求の `Host` の書き方。t-3xtr）だけが違う。shape は同じなので、作る client は替わらない。
+# （common.smithy は v5.1.0 と同じ）、v5.1.1・v5.2.0・v6.0.0・v6.1.0 とは doc の注 1 行（受けない要求の `Host` の書き方。t-3xtr）だけが違う。shape は同じなので、作る client は替わらない。
 DEFS="
-castlist v6.0.0 model/model/common.smithy 376053f4fa78dbe6d7657217759f803d8cac07222bbeaec70ca563704f4d6bc0
-castlist v6.0.0 model/model/castlist.smithy a0e8bb18217aff0e78ef433b73cfa816298cae630a97dc02725b34e08cedbba4 ai.castlist#Castlist
-castlist v6.0.0 model/model/sessions.smithy 6e4f5716817879ab93e51c1964d06f49c1437eac7ac81c97d0ec34066b058777
+castlist v6.1.0 model/model/common.smithy 376053f4fa78dbe6d7657217759f803d8cac07222bbeaec70ca563704f4d6bc0
+castlist v6.1.0 model/model/castlist.smithy 75520c2995fc6cdc67dc2c40e8f8df6cb655f833ef66d97dda7a98157d952d84 ai.castlist#Castlist
+castlist v6.1.0 model/model/sessions.smithy ec9a6a55f65a2fd4a7c28bf97c050d8cefc22dd9d1477af155effb11c038bb77
 artifact-shelf v2.0.1 model/model/artifact-shelf.smithy 2cc63ecd370c4c0a6902271c8a9be7e3dfed1924cec1cf4882f8f21e7b411c74 ai.artifactshelf#ArtifactShelf
 pagetray v4.0.1 model/model/pagetray.smithy ab3f72fd556e487c4ef90205b3cb3a69a92715c31cd71b264c4536ac8733cd1d ai.pagetray#Pagetray
 four-keys v0.2.1 model/model/four-keys.smithy 4de73e403582c7ca24d9a6bdeea57d1c731cb1f4d25eefa884656f0662cb38d5 dev.fourkeys#FourKeys
