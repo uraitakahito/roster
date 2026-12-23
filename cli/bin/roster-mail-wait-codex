@@ -12,8 +12,9 @@ node_js="$cli/src/cli.ts"
 
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/roster-wait-codex.XXXXXX") || exit 0
 child=''
+stop=0
 # 止める合図は、待つ者へ流す（待つ者が、聞く process を止めて 0 で終わる）。この包みは、待つ者が終わるのを待ってから終わる。
-trap 'if [ -n "$child" ]; then kill "$child" 2>/dev/null; fi' TERM INT HUP
+trap 'stop=1; if [ -n "$child" ]; then kill "$child" 2>/dev/null; fi' TERM INT HUP
 trap 'rm -rf "$tmp"' EXIT
 
 # hook の入力は、待つ者と、列に積む段の両方に渡すので、file に控える（この process だけが読める folder。終わりに消す）。
@@ -21,6 +22,8 @@ cat >"$tmp/in"
 
 "$cli/bin/roster-mail-wait" "$node_js" <"$tmp/in" 2>"$tmp/said" &
 child=$!
+# 合図が、待つ者を起こす前か、起こしてから pid を控えるまでの間に来た時は、trap が流せていないので、ここで流す（AI-111）。
+if [ "$stop" -eq 1 ]; then kill "$child" 2>/dev/null; fi
 # 合図で wait が切り上がった時は、待つ者がまだ居る。居なくなるまで待ち直す（終わった後の wait は、控えてある終了コードを返す）。
 while :; do
   wait "$child"
