@@ -137,6 +137,15 @@ interface UsageCheck {
   retryAt?: string
   next?: string
 }
+/**
+ * 値段の表に無い model の控え（どのセッションの分も 1 つの file）: seen は、額を 0 で送った model と、その初めの API リクエストの時刻。
+ * told は、台帳に知らせ済みの model（model ごとに 1 度だけ。表に足した後も消さない）。取り込みが seen に足し、TPM メンバーの側の片付け（tellUnpriced）が知らせる。
+ */
+const UNPRICED_FILE = 'usage/unpriced.jsonc';
+interface UnpricedState {
+  seen: Record<string, string>
+  told: string[]
+}
 /** 片付け 1 回に掛けてよい時間（ミリ秒）。過ぎたら、残りは次の回に回す。 */
 export const USAGE_BUDGET_MS = 3000;
 /** castlist が断った行の記録。 */
@@ -625,6 +634,8 @@ async function pushRound(ctx: Context, url: string, record: UsageSessionRecord, 
   }
   const rows = toRows(requests);
   const at = ctx.now().toISOString();
+  // Codex CLI の model は値段の表に載せない（額は 0 と決めてある）ので、知らせるのは Claude Code の会話の分だけ。
+  if (record.cli !== 'codex') noteUnpriced(ctx, requests);
   const pendingGaps = addGaps(state.gapPending, gaps, at);
   const gapFields = { gapFrom, ...(pendingGaps.length === 0 ? {} : { gapPending: pendingGaps }) };
   if (rows.length === 0) {
@@ -644,6 +655,46 @@ async function pushRound(ctx: Context, url: string, record: UsageSessionRecord, 
   if (typeof after !== 'number') return stopped(after);
   sent += after;
   return rest();
+}
+
+/** 値段の表に無い model の API リクエストを、控え（{@link UNPRICED_FILE}）の seen に足す。控えを読めない・書けない時も、取り込みは止めない。 */
+function noteUnpriced(ctx: Context, requests: readonly ApiRequest[]): void {
+  const models = unpricedModels(requests);
+  if (models.length === 0) return;
+  try {
+    const state = ctx.state.read<UnpricedState>(UNPRICED_FILE) ?? { seen: {}, told: [] };
+    const fresh = models.filter(m => state.seen[m] === undefined);
+    if (fresh.length === 0) return;
+    const first = (m: string): string => requests.filter(r => r.model === m).map(r => r.at).sort()[0]!;
+    ctx.state.write(UNPRICED_FILE, { ...state, seen: { ...state.seen, ...Object.fromEntries(fresh.map(m => [m, first(m)])) } } satisfies UnpricedState);
+  }
+  catch {
+    // 知らせは取り込みを止めない（次に同じ model のリクエストを読んだ回に、もう 1 度足す）。
+  }
+}
+
+/**
+ * 値段の表に無い model（取り込みが控えに足した物）を、まだ知らせていなければ、台帳に 1 件で知らせる（t-8sad。表に足すまで、使った量の画面で額が 0 と出るため）。
+ * 書けてから told に足す（書けなければ控えずに誤りで終わり、次の回にもう 1 度書く）。台帳が使えない間（移している間）は何もしない。知らせの行を返す。
+ */
+export async function tellUnpriced(ctx: Context): Promise<string[]> {
+  if (ledgerBlocked(ctx) !== undefined) return [];
+  const state = ctx.state.read<UnpricedState>(UNPRICED_FILE);
+  if (state === undefined) return [];
+  const untoldModels = Object.keys(state.seen).filter(m => !state.told.includes(m)).sort();
+  if (untoldModels.length === 0) return [];
+  const names = untoldModels.map(m => `${m}（${state.seen[m]} から）`).join('・');
+  const incident = addIncident(ctx, {
+    key: TPM_PARTY,
+    source: 'watch',
+    type: 'reliability',
+    tags: ['値段の表'],
+    text: `値段の表（roster の cli/src/usage.ts の PRICES）に無い model の API リクエストを、額 0 で castlist へ送った: ${names}。表に足すまで、使った量の画面で額が $0.00 と出る（送った行の額は後から替わらない）`,
+  });
+  const now = ctx.state.read<UnpricedState>(UNPRICED_FILE) ?? state;
+  ctx.state.write(UNPRICED_FILE, { ...now, told: [...new Set([...now.told, ...untoldModels])] } satisfies UnpricedState);
+  await sendWork(ctx, incidentWork(ctx, incident));
+  return [`台帳に書きました（#${incident.n}）: ${incident.text}`];
 }
 
 /** 誤りを呑んで、取り込みを 1 つ流す（hook と、メンバーを閉じる命令から。呼んだ命令を止めない）。 */
@@ -726,7 +777,8 @@ export async function sweepUsage(ctx: Context, url: string, budgetMs: number, fr
  * 送れずに控えた仕事の出来事（work/pending.jsonc）も、同じ回に送り直す（commands/work.ts の flushWork）。
  * メッセージの片付け（tidyMail）とは別に判じる（写しの遅れの条件に依らない）。誤りでも、何も出さずに終わる（呼んだ命令を止めない）。
  * みな取り込めた時は 1 時間後まで聞かない。時間の上限で残った分は、次の命令で、止めたセッションから続ける。castlist が答えない・混んでいる時は、5 分待つ。
- * 取り込みの後に、Codex CLI の会話の記録の読めない所を台帳に書く（tellCodexMarks。castlist が応えない回・取り込みが誤りで終わった回も）。書いた件の知らせの行を返す。
+ * 取り込みの後に、Codex CLI の会話の記録の読めない所（tellCodexMarks）と、値段の表に無い model（tellUnpriced）を台帳に書く（castlist が応えない回・取り込みが誤りで終わった回も）。
+ * 書いた件の知らせの行を返す。
  */
 export async function tidyUsage(ctx: Context, options: { force?: boolean } = {}): Promise<string[]> {
   if (envOf(ctx.env, 'KEY') !== undefined) return [];
@@ -764,13 +816,20 @@ export async function tidyUsage(ctx: Context, options: { force?: boolean } = {})
   catch {
     // 呼んだ命令を止めない。
   }
+  const lines: string[] = [];
   try {
-    return await tellCodexMarks(ctx);
+    lines.push(...await tellCodexMarks(ctx));
   }
   catch {
     // 呼んだ命令を止めない（台帳に書けなかった印は残り、次の回にもう 1 度書く）。
-    return [];
   }
+  try {
+    lines.push(...await tellUnpriced(ctx));
+  }
+  catch {
+    // 呼んだ命令を止めない（知らせていない model は控えに残り、次の回にもう 1 度書く）。
+  }
+  return lines;
 }
 
 /** 使った量の行が 1 つも無い会話を知らせる線: 終わった turn がこの数より少ない間は知らせない（途中でやめた turn・試しの 1 turn は、形が合っていても使った量の行が無いことがある）。 */

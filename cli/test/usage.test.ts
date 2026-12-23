@@ -158,6 +158,20 @@ describe('値段', () => {
     expect(costMicroUsd(request({ speed: 'fast', model: 'claude-sonnet-5-5', inputTokens: 1_000_000 }))).toBe(2_000_000);
   });
 
+  test('Opus 5.6 は Opus 5.5 と、Sonnet 5.6 は Sonnet 5.5 と同じ値段で数える（2026-12-24 に Anthropic の値段の表で読んだ。t-8sad）。Opus 5.6 の速いリクエストは 2 倍', () => {
+    const all = { inputTokens: 1_000_000, outputTokens: 1_000_000, cacheReadTokens: 1_000_000, cacheWrite5mTokens: 1_000_000, cacheWrite1hTokens: 1_000_000 };
+    // 入力 4 + 出力 20 + cache の読み 0.2 + 5 分の書き 5 + 1 時間の書き 8。
+    expect(costMicroUsd(request({ model: 'claude-opus-5-6', ...all }))).toBe(37_200_000);
+    expect(costMicroUsd(request({ model: 'claude-opus-5-6', speed: 'fast', ...all }))).toBe(74_400_000);
+    // 入力 2 + 出力 10 + cache の読み 0.1 + 5 分の書き 2.5 + 1 時間の書き 4。
+    expect(costMicroUsd(request({ model: 'claude-sonnet-5-6', ...all }))).toBe(18_600_000);
+    // 頭の名が重なる model（claude-opus-5-5 と claude-opus-5-6）を取り違えない。日付の付いた名にも当たる。
+    expect(priceOf('claude-opus-5-6', '2026-12-24T00:00:00Z')?.model).toBe('claude-opus-5-6');
+    expect(priceOf('claude-opus-5-6-20261201', '2026-12-24T00:00:00Z')?.model).toBe('claude-opus-5-6');
+    expect(priceOf('claude-opus-5-5', '2026-12-24T00:00:00Z')?.model).toBe('claude-opus-5-5');
+    expect(unpricedModels([request({ model: 'claude-opus-5-6' }), request({ model: 'claude-sonnet-5-6' })])).toEqual([]);
+  });
+
   test('値段の表に無い model の名を知らせる', () => {
     expect(unpricedModels([request(), request({ model: 'claude-zzz-1' }), request({ model: 'claude-aaa-1' }), request({ model: 'claude-zzz-1' })])).toEqual(['claude-aaa-1', 'claude-zzz-1']);
     expect(unpricedModels([request()])).toEqual([]);
