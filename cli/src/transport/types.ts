@@ -1,9 +1,16 @@
 // 居場所の口。メンバーが動く居場所を、道具（herdr など）に頼む時の形。
 // 口は 2 つに分ける: 動かす口（Runtime。起こす・生き死に・画面を読む・閉じる）と、見せる口（Display。題・説明・色・状態）。
 // 動かす口が落ちたら命令は止まる。見せる口は飾りなので、落ちても命令を止めない（呼ぶ側は status.ts の present を通す）。
-// 宛先は「<口の名>:<道具の中の名>」（herdr は herdr:ai-95、試験の口は file:3）。どの口に頼むかは、宛先の頭で選ぶ（Ports）。
+// 宛先は「<口の名>:<道具の中の名>」（herdr は herdr:ai_ai-95、試験の口は file:3）。どの口に頼むかは、宛先の頭で選ぶ（Ports）。
+import { TpmError } from '../skill-sets.ts';
 
-/** 居場所。address は宛先（口が決める字。herdr:ai-95 など）。 */
+/**
+ * 起こそうとした居場所と同じ名の居場所が、もう動いている（居場所を名で指す口が投げる。居場所は作っていない）。
+ * 道具が答えない・起こした後に落ちた、とは分ける（起こす側が、起こす前に書いた名簿の行を戻してよいのは、この時だけ）。
+ */
+export class NameTaken extends TpmError {}
+
+/** 居場所。address は宛先（口が決める字。herdr:ai_ai-95 など）。 */
 export interface Workspace {
   address: string
   title: string
@@ -14,6 +21,8 @@ export interface LaunchSpec {
   title: string
   /** 居場所の名の元（名簿の Key）。居場所を名で指す口（herdr）が、宛先を作るのに使う。 */
   name?: string
+  /** project の folder の path。居場所を名で指す口（herdr）が、名の頭に folder の名を足す（同じ道具を使う別の project の、同じ Key のメンバーと名を分ける）。 */
+  project?: string
   cwd: string
   /** 居場所で動かす命令。 */
   command: string

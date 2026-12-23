@@ -103,7 +103,7 @@ ai/                               ← ここで roster start（設定は任意�
 どの値がどの設定から来たかは、TPM メンバーの `roster hello` が出す。上の図の folder で起こすと、次のように出る（直下に設定のある folder が無ければ、`設定: <file>` と `課題管理: …・連携: …` の 2 行と「文書の食い違い」の行。設定の file が無いための値には「（既定）」が付く）。
 
 ```text
-TPM メンバーの宛先: workspace:1
+TPM メンバーの宛先: herdr:t3
 設定（この folder と直下の folder を合わせた物）:
 - この folder  /path/to/ai/.claude/roles/config.jsonc（無い）
 - roster  課題管理: jira・infra: pagetray

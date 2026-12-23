@@ -12,7 +12,7 @@ import { shellQuote } from '../shell.ts';
 import { TpmError } from '../skill-sets.ts';
 import { forgetStatus, present } from '../status.ts';
 import { NoPort } from '../transport/ports.ts';
-import type { Port } from '../transport/types.ts';
+import { NameTaken, type Port } from '../transport/types.ts';
 import { copyIssue, issueTracker } from './issue.ts';
 
 /** 名乗ったかを見る間（ミリ秒）。 */
@@ -54,6 +54,10 @@ export class NotStartedError extends TpmError {}
  * port は起こす口（無ければ、設定の transport の口。隣に起こすメンバーが名指す）。
  * spawned は、居場所を作って宛先を名簿に書いた直後（名乗りを待つ前）に呼ぶ（起こす時に渡した頼みを、送った記録に残す所。messages.ts の recordLaunchAsk）。
  * 名乗らなかった回にも、頼みは残る（依頼書は名簿の行で渡してある）。spawned が誤りで止まっても、メンバーは起こし、書けなかった事を結果に 1 行出す。
+ * 名簿の行は、居場所を作る前に書く（起こした roster run-role が、Key で行を読むため）。口が「同じ名の居場所がもう動いている」と断った時（NameTaken。居場所は作っていない）は、
+ * 書いた行（宛先が無いので、名簿には「消えた」と出る）が残りうる事を、誤りの字に足す（台帳 #1792）。
+ * 行は消さない・戻さない: 同じ Key の別の起こしが同じ時に通っていると、その起こしの行を消しうる（名簿の file に鍵が無い。t-tyfr の review-4）。
+ * 同じ訳で、閉じる命令も勧めない: 残った行が別の起こしの物（宛先を持つ）なら、閉じるとその居場所を止める（子の行も閉じる。review-5）。
  */
 export async function launch(ctx: Context, record: RoleRecord, again: boolean, wait: number, more: string[] = [], launchedBy?: string, description?: string, spawned?: (record: RoleRecord) => void, port: Port = ctx.ports.launch): Promise<string[]> {
   if (castlistUrl(ctx) !== undefined) {
@@ -62,7 +66,13 @@ export async function launch(ctx: Context, record: RoleRecord, again: boolean, w
   }
   writeRole(ctx, record);
   const command = [join(ctx.root, 'cli', 'bin', 'roster'), 'run-role', record.key, '--project', ctx.project, '--state', realpathSync(ctx.state.dir)].map(shellQuote).join(' ');
-  record.address = port.runtime.launch({ title: record.title, name: record.key, cwd: record.cwd, command, ...(description === undefined ? {} : { description }) });
+  try {
+    record.address = port.runtime.launch({ title: record.title, name: record.key, project: ctx.project, cwd: record.cwd, command, ...(description === undefined ? {} : { description }) });
+  }
+  catch (e) {
+    if (e instanceof NameTaken) throw new NameTaken(`${e.message}\n起こす前に書いた、宛先の無い ${record.key} の行が名簿に残ることがあります（roster roles に「消えた」と出る）。今の名簿の行と、居場所の持ち主を確かめてください`);
+    throw e;
+  }
   // 新しい居場所は、まだ何も見せていない（宛先が前の居場所と同じ字でも、前の字を名簿に出さない）。
   forgetStatus(ctx, record.address);
   writeRole(ctx, record);
