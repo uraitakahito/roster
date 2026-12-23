@@ -15,7 +15,7 @@
 //   後の回に同じ id・同じ送り手の時刻で送り直す。attempts は 5xx を受けて数えた回数（下）。
 // - codex: Codex CLI の会話だけ。読んだ所までの、使った量の行の数（読めなかった行も）・終わった turn の数・読めなかった行の数（訳ごと）。
 //   files と一緒に進める（pending の codex）。記録が短くなって頭から読み直した時は、数え直す。
-// - codexTold: 台帳に知らせ済みの印（読めなかった行は訳ごとの数、使った量の行が 1 つも無い・model を読めないは 1 度だけ）。
+// - codexTold: 台帳に知らせ済みの印（どれもセッションごとに 1 度だけ。読めなかった行は訳ごとに、知らせた時の数を残す）。
 //   TPM メンバーの側の片付けの終わり（tellCodexMarks）が、取り込みと同じ鍵の中で、台帳に書けた後に書く。台帳に書く手は、castlist への送りが誤りでも動く。
 //
 // 同じ読みの回で、リクエストの間隔と cache（request interval。数える中身は cache-gaps.ts）の行も作って送る（AI-75）。控えは使用量の行と分ける。
@@ -49,6 +49,7 @@ import { TPM_PARTY } from '../party.ts';
 import type { Cli } from '../protocol.ts';
 import type { RoleRecord } from '../roster.ts';
 import { sessionRef } from '../session.ts';
+import type { PendingWork } from './work.ts';
 import { flushWork, incidentWork, MAX_ATTEMPTS, sendWork, WORK_BUDGET_MS } from './work.ts';
 import { flushCompactions } from './compacted.ts';
 import { readRequests, sumRows, toRows, unpricedModels, withNewNames, type ApiRequest, type StoredRow, type UsageRow } from '../usage.ts';
@@ -90,7 +91,7 @@ export interface CodexMarks {
   unread: Partial<Record<UnreadReason, number>>
 }
 
-/** 台帳に書いて知らせた所: 読めなかった行（訳ごとの、知らせた時の数）・使った量の行が 1 つも無い（none）・model と effort を読めない（model）。 */
+/** 台帳に書いて知らせた所（どれもセッションごとに 1 度だけ）: 読めなかった行（訳ごとの、知らせた時の数）・使った量の行が 1 つも無い（none）・model と effort を読めない（model）。 */
 export interface CodexTold {
   unread?: Partial<Record<UnreadReason, number>>
   none?: boolean
@@ -724,9 +725,17 @@ export async function sweepUsage(ctx: Context, url: string, budgetMs: number, fr
  */
 export async function tidyUsage(ctx: Context, options: { force?: boolean } = {}): Promise<string[]> {
   if (envOf(ctx.env, 'KEY') !== undefined) return [];
-  const url = castlistUrl(ctx);
-  if (url === undefined) return [];
-  const checked = ctx.state.read<UsageCheck>(CHECK_FILE);
+  let url: string | undefined;
+  let checked: UsageCheck | undefined;
+  try {
+    url = castlistUrl(ctx);
+    if (url === undefined) return [];
+    checked = ctx.state.read<UsageCheck>(CHECK_FILE);
+  }
+  catch {
+    // 呼んだ命令を止めない（設定の URL の形が違う・控えを読めない。判じられないので、この回は何もしない）。
+    return [];
+  }
   if (options.force !== true && checked !== undefined) {
     const now = ctx.now().getTime();
     const wait = checked.retryAt !== undefined ? now < Date.parse(checked.retryAt) : now - Date.parse(checked.at) < USAGE_CHECK_EVERY_MS;
@@ -779,7 +788,8 @@ function untold(state: UsageState, modelUnreadable: boolean): Map<MarkReason, nu
   const out = new Map<MarkReason, number>();
   for (const reason of UNREAD_REASONS) {
     const n = marks?.unread[reason] ?? 0;
-    if (n > (told.unread?.[reason] ?? 0)) out.set(reason, n);
+    // セッションごと・訳ごとに 1 度だけ（形が替わった後の長い会話で、片付けの回ごとに同じ訳の件を並べない。今の数は usage-check が出す）。
+    if (n > 0 && told.unread?.[reason] === undefined) out.set(reason, n);
   }
   if (marks !== undefined && marks.usageLines === 0 && marks.turnsDone >= NO_USAGE_TURNS && told.none !== true) out.set('none', marks.turnsDone);
   if (modelUnreadable && told.model !== true) out.set('model', 1);
@@ -799,23 +809,31 @@ function markText(reason: MarkReason, hits: { name: string, n: number }[]): stri
  * Codex CLI の会話の記録の読めない所（取り込みが控えに残した数と、guard がセッションの控えに残した model 不明の印）を、台帳に書いて知らせる（AI-82）。
  * 1 回につき、訳ごとに 1 件（当たったセッションの名を並べる。版上げで形が替わると、その後の会話がみな当たるため）。書けてから、セッションごとに知らせた所を控える
  * （書けなければ控えずに誤りで終わり、次の回にもう 1 度書く）。控えを書くので、セッションごとの鍵を取る（取れないセッションは、次の回）。
- * castlist には聞かない（仕事の出来事の送りは中で呑む）。台帳が使えない間（移している間）は何もしない。知らせの行を返す。
+ * 読めなかった行・使った量の行が無い・model を読めないは、どれもセッションごと（読めなかった行は訳ごと）に 1 度だけ。
+ * castlist には聞かない（仕事の出来事は、鍵を外した後に、書けた件をまとめて 1 度送る。送りは中で誤りを呑む）。台帳が使えない間（移している間）は何もしない。知らせの行を返す。
  */
 export async function tellCodexMarks(ctx: Context): Promise<string[]> {
   if (ledgerBlocked(ctx) !== undefined) return [];
   const locked: string[] = [];
   const found = new Map<MarkReason, { sid: string, name: string, n: number }[]>();
+  const lines: string[] = [];
+  const works: PendingWork[] = [];
   try {
     for (const file of ctx.state.list('sessions')) {
-      const record = ctx.state.read<UsageSessionRecord & { modelUnreadable?: boolean }>(`sessions/${file}.jsonc`);
-      if (record?.cli !== 'codex') continue;
-      const sid = record.session;
-      // 鍵を取る前に見る（当たらないセッションの鍵は取らない）。当たったら、鍵の中で読み直す。
-      if (untold(readUsageState(ctx, sid), record.modelUnreadable === true).size === 0 || !takeLock(ctx, sid)) continue;
-      locked.push(sid);
-      for (const [reason, n] of untold(readUsageState(ctx, sid), record.modelUnreadable === true)) found.set(reason, [...found.get(reason) ?? [], { sid, name: record.name, n }]);
+      // 控えを 1 つ読めなくても、ほかのセッションの知らせを止めない（そのセッションは次の回）。
+      try {
+        const record = ctx.state.read<UsageSessionRecord & { modelUnreadable?: boolean }>(`sessions/${file}.jsonc`);
+        if (record?.cli !== 'codex') continue;
+        const sid = record.session;
+        // 鍵を取る前に見る（当たらないセッションの鍵は取らない）。当たったら、鍵の中で読み直す。
+        if (untold(readUsageState(ctx, sid), record.modelUnreadable === true).size === 0 || !takeLock(ctx, sid)) continue;
+        locked.push(sid);
+        for (const [reason, n] of untold(readUsageState(ctx, sid), record.modelUnreadable === true)) found.set(reason, [...found.get(reason) ?? [], { sid, name: record.name, n }]);
+      }
+      catch {
+        // このセッションは次の回。
+      }
     }
-    const lines: string[] = [];
     for (const [reason, hits] of found) {
       const incident = addIncident(ctx, { key: TPM_PARTY, source: 'watch', type: 'reliability', tags: ['Codexの記録'], text: markText(reason, hits) });
       for (const hit of hits) {
@@ -824,14 +842,16 @@ export async function tellCodexMarks(ctx: Context): Promise<string[]> {
         const next: CodexTold = reason === 'none' ? { ...told, none: true } : reason === 'model' ? { ...told, model: true } : { ...told, unread: { ...told.unread, [reason]: hit.n } };
         writeUsageState(ctx, { ...state, codexTold: next });
       }
-      await sendWork(ctx, incidentWork(ctx, incident));
+      works.push(...incidentWork(ctx, incident));
       lines.push(`台帳に書きました（#${incident.n}）: ${incident.text}`);
     }
-    return lines;
   }
   finally {
     for (const sid of locked) ctx.state.remove(lockFile(sid));
+    // 仕事の出来事は、鍵を外した後に、書けた件をまとめて 1 度で送る（castlist が答えない回に、鍵を持ったまま訳の数だけ待たない。途中で書けずに終わった回も、書けた件は送る）。
+    await sendWork(ctx, works);
   }
+  return lines;
 }
 
 /** 突き合わせの 1 行（セッション 1 つ）。 */

@@ -168,7 +168,7 @@ AI の使用量（トークンと額）を、見る人が選んだ項目で見�
 roster は、Codex CLI の会話の記録（rollout）の行の形に頼って、トークンの使用量・枠・model と effort を読む（読み手は `cli/src/codex-usage.ts`。[決まりの実装](/protocol/#codex-cli-のメンバーの-hook)）。行の形は Codex CLI の公開の API ではないので、版が上がると替わりうる。
 
 - **動きを確かめた版**: `cli/src/codex.ts` の `CODEX_TESTED`（今は 0.179.0）。これより新しい codex では、起こす時に警告を 1 行出す（止めない）。
-- **形が替わった時の知らせ**: 使った量の行の要る値を読めない・使った量の行が 1 つも無い・model と effort を読めない会話は、TPM メンバーの側の片付けが台帳に書く（tag は `Codexの記録`。`cli/src/commands/usage.ts` の `tellCodexMarks`）。0 として送らないので、castlist の数は抜けるが、誤った数は入らない。
+- **形が替わった時の知らせ**: 使った量の行の要る値を読めない・使った量の行が 1 つも無い・model と effort を読めない会話は、TPM メンバーの側の片付けが台帳に書く（tag は `Codexの記録`。`cli/src/commands/usage.ts` の `tellCodexMarks`）。0 として送らないので、castlist の数は抜けるが、誤った数は入らない。読めなかった行も読んだ所は先へ進むので、読み手を直した後も、その間の行のトークンの数は castlist に入らないまま残る（取り戻す手順は無い。そのセッションは `roster castlist usage-check` の「違い」に出続ける）。
 - **`CODEX_TESTED` を上げる時**: 新しい版の codex で動いた実際の会話の記録 1 つで、読みを見てから上げる。
   1. 新しい版でメンバーを 1 人動かし（レビューの頼み 1 つで足りる）、turn を 2 つ以上終わらせる。
   2. `roster castlist usage-check` に、「読めなかった、使った量の行」「使った量の行が 1 つも無い Codex CLI のセッション」の行が出ないことと、そのセッションが「違い」に出ないことを見る。

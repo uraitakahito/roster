@@ -797,7 +797,7 @@ describe('Codex CLI の会話（会話の記録 rollout から数える。AI-82�
     /** 1 時間の判じを飛ばして、片付けを 1 回流す。 */
     const tidy = (tpm: Context): Promise<string[]> => tidyUsage(tpm, { force: true });
 
-    test('数の欄の名が替わった行は、0 として送らず、読めなかった行に数える。読めた行の量は落ちない。終わる時の hook が先に読んだ後でも、片付けが台帳に 1 件書き、次の回は書かない', async () => {
+    test('数の欄の名が替わった行は、0 として送らず、読めなかった行に数える。読めた行の量は落ちない。終わる時の hook が先に読んだ後でも、片付けが台帳に 1 件書き、次の回も、行が増えた後の回も書かない', async () => {
       const { tpm, se } = await launched();
       const { dir, rollout } = codexHome();
       const hook = hookOf(se, dir);
@@ -815,10 +815,11 @@ describe('Codex CLI の会話（会話の記録 rollout から数える。AI-82�
       expect(readUsageState(hook, THREAD).codexTold).toEqual({ unread: { tokens: 1 } });
       expect(await tidy(tpm)).toEqual([]);
       expect(told(tpm)).toHaveLength(1);
-      // 読めない行が増えたら、もう 1 度知らせる。
+      // 読めない行が増えても、同じセッションの同じ訳は、もう知らせない（片付けの回ごとに件を並べない。数は控えと usage-check に出る）。
       appendFileSync(rollout, renamed('r3', '2026-11-20T10:07:00.000Z'));
-      expect(await tidy(tpm)).toHaveLength(1);
-      expect(told(tpm)).toHaveLength(2);
+      expect(await tidy(tpm)).toEqual([]);
+      expect(told(tpm)).toHaveLength(1);
+      expect(marksOf(readUsageState(hook, THREAD))?.unread).toEqual({ tokens: 2 });
     });
 
     test('正しい 0・無くてもよい内訳の無い行・ふつうの会話の行だけでは知らせない', async () => {
@@ -880,6 +881,14 @@ describe('Codex CLI の会話（会話の記録 rollout から数える。AI-82�
       fake.intercept = undefined;
       expect(await tidy(tpm)).toEqual([]);
       expect(told(tpm)).toHaveLength(1);
+    });
+
+    test('片付けの控え（usage/checked.jsonc）を読めない時も、誤りを投げずに終わる（呼んだ命令を止めない）', async () => {
+      const { tpm } = await launched();
+      mkdirSync(join(tpm.state.dir, 'usage'), { recursive: true });
+      writeFileSync(join(tpm.state.dir, 'usage', 'checked.jsonc'), '{ "at": ');
+      expect(() => tpm.state.read('usage/checked.jsonc')).toThrow();
+      await expect(tidyUsage(tpm)).resolves.toEqual([]);
     });
 
     test('同じ訳で当たったセッションがいくつ在っても、台帳は 1 件。model を読めない印（セッションの控え）は 1 度だけ知らせ、取り込みの鍵が在るセッションは次の回に回す', async () => {
