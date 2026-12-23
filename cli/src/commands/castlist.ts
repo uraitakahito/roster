@@ -8,7 +8,7 @@
 // 居場所の id と一覧は、自分の居場所の口（roster.ts の ownPort）が持つ時だけ使う（今は herdr の口だけ）。
 import { createHash } from 'node:crypto';
 import type { Context } from '../context.ts';
-import { busyMessage, castlistUrl, downMessage, issuerOf, lastCompaction, missingCastlistWarning, modelOf, putRecord, registerSession, requireUp, memberOf, type RecordInput, type Reply } from '../castlist.ts';
+import { busyMessage, castlistUrl, downMessage, issuerOf, missingCastlistWarning, modelOf, putRecord, registerSession, requireUp, memberOf, type RecordInput, type Reply } from '../castlist.ts';
 import { query } from '../castlist-query.ts';
 import { SHELL_TOOLS, type Verdict } from '../guard.ts';
 import { ownPort, type RoleRecord } from '../roster.ts';
@@ -17,6 +17,7 @@ import { envOf } from '../env.ts';
 import type { Cli } from '../protocol.ts';
 import { currentSession, sessionRef, sessionType, SESSION_ENV } from '../session.ts';
 import { pushOnEnd } from './usage.ts';
+import { detachChild, reserveCompaction, type Detach } from './compacted.ts';
 
 /** 控えた session 1 つ（`sessions/<session の id>.jsonc`）。 */
 export interface SessionRecord {
@@ -134,7 +135,7 @@ async function event(ctx: Context, url: string, record: SessionRecord, type: str
  * 頼んだ model と effort（$ROSTER_LAUNCH_MODEL・$ROSTER_LAUNCH_EFFORT）は、roster が起こしたばかりの process（$ROSTER_LAUNCH_FRESH）の初めの登録でだけ送る
  * （/clear の後の session は同じ環境変数を持つが、その後に /model で替えたかもしれないので送らない）。
  */
-async function enter(ctx: Context, url: string, sid: string, source: Source, revive = false, transcript?: string, named?: Cli): Promise<Sent> {
+async function enter(ctx: Context, url: string, sid: string, source: Source, revive = false, transcript?: string, named?: Cli, detach: Detach = detachChild): Promise<Sent> {
   const launch = text(envOf(ctx.env, 'LAUNCH'));
   const launched = launch === undefined ? { sessions: [] } : ctx.state.read<LaunchRecord>(launchFile(launch)) ?? { sessions: [] };
   const model = text(envOf(ctx.env, 'LAUNCH_MODEL'));
@@ -186,7 +187,7 @@ async function enter(ctx: Context, url: string, sid: string, source: Source, rev
       ...(fresh || launched.requested === true ? { requested: true } : {}),
     } satisfies LaunchRecord);
   }
-  const sent = await sourceEvent(ctx, url, record, source, transcript);
+  const sent = await sourceEvent(ctx, url, record, source, transcript, detach);
   if (sent !== 'ok') return sent;
   const by = text(envOf(ctx.env, 'LAUNCHED_BY'));
   if (['startup', 'resume', 'guard', 'hello'].includes(source) && previous === undefined && by !== undefined) {
@@ -198,15 +199,27 @@ async function enter(ctx: Context, url: string, sid: string, source: Source, rev
   return 'ok';
 }
 
-/** きっかけの出来事: 起こした・/clear・fork は 1 度きり（決まった id）、続きから開いた・要約したは何度も起きる（番号つき）。transcript は写しの path（要約の時に、圧縮の印を読む。Codex CLI の会話の記録は形が違うので読まない）。 */
-async function sourceEvent(ctx: Context, url: string, record: SessionRecord, source: Source, transcript?: string): Promise<Sent> {
+/**
+ * きっかけの出来事: 起こした・/clear・fork は 1 度きり（決まった id）、続きから開いた・要約したは何度も起きる（番号つき）。
+ * 要約（圧縮）は、Claude Code の session なら、ここでは送らない: 圧縮の印は hook が返った後に写しへ書かれるので、番号を取って控えを書き、
+ * 子に印を待って送らせる（commands/compacted.ts）。番号は hook の中で進める（子は session の控えを書かない）。
+ * Codex CLI の会話の記録は形が違うので読まず、その場で空の detail を送る。
+ */
+async function sourceEvent(ctx: Context, url: string, record: SessionRecord, source: Source, transcript: string | undefined, detach: Detach): Promise<Sent> {
   switch (source) {
     case 'startup': return event(ctx, url, record, 'entered', {});
     case 'clear': case 'guard': case 'hello': return event(ctx, url, record, 'entered', { source });
     case 'fork': return event(ctx, url, record, 'forked', {});
     case 'resume': return event(ctx, url, record, 'reentered', {}, true);
-    // 圧縮の印の欄（自動か人か・前と後の長さ）を、写しからそのまま載せる（読めなければ空）。
-    case 'compact': return event(ctx, url, record, 'compacted', lastCompaction(record.cli === 'codex' ? undefined : transcript), true);
+    case 'compact': {
+      if (record.cli === 'codex') return event(ctx, url, record, 'compacted', {}, true);
+      const n = (record.seq.compacted ?? 0) + 1;
+      record.seq.compacted = n;
+      ctx.state.write(sessionFile(record.session), record);
+      const path = transcript ?? record.transcript;
+      reserveCompaction(ctx, { id: idOf(ctx, 'e', record.session, `compacted-${n}`), by: refOf(record), session: record.session, n, ...(path === undefined ? {} : { transcript: path }) }, detach);
+      return 'ok';
+    }
   }
 }
 
@@ -224,7 +237,7 @@ async function quietly(name: string, run: () => Promise<void>): Promise<void> {
  * SessionStart の hook（`roster castlist session-start`）。session を登録し、source ごとの出来事と線を送る。
  * castlist が止まっていれば何もせずに終わる（hook で Claude Code を止めない。登録まで、guard が shell の命令（Bash・Monitor）を止める）。
  */
-export async function sessionStart(ctx: Context, stdin: string, cli?: Cli): Promise<void> {
+export async function sessionStart(ctx: Context, stdin: string, cli?: Cli, detach: Detach = detachChild): Promise<void> {
   await quietly('session-start', async () => {
     const url = castlistUrl(ctx);
     if (url === undefined) return;
@@ -233,7 +246,7 @@ export async function sessionStart(ctx: Context, stdin: string, cli?: Cli): Prom
     if (sid === undefined) return;
     const source = SOURCES.find(s => s === input.source) ?? 'startup';
     // Codex CLI の会話の記録（rollout）の path も控える（トークンの数の取り込みが、Codex の読み手で読む）。形が違うので、圧縮の出来事と model は rollout から読まない。
-    await enter(ctx, url, sid, source, false, text(input.transcript_path), cli);
+    await enter(ctx, url, sid, source, false, text(input.transcript_path), cli, detach);
   });
 }
 

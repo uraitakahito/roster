@@ -636,7 +636,7 @@ describe('TPM メンバーの側の片付け', () => {
   });
 });
 
-describe('写しの path と、圧縮の印', () => {
+describe('写しの path', () => {
   test('guard は、写しの path をセッションの控えに書く（前の版で始まったセッション）', async () => {
     const { se, transcript } = await launched();
     await sessionStart(se, startInput('startup', SID, '/nonexistent/transcript.jsonl'));
@@ -645,19 +645,7 @@ describe('写しの path と、圧縮の印', () => {
     expect(readSession(se, SID)?.transcript).toBe(transcript);
   });
 
-  test('要約（圧縮）の出来事に、写しの圧縮の印の欄をそのまま載せる。読めなければ空', async () => {
-    const { se, transcript } = await launched();
-    await sessionStart(se, startInput('startup', SID, transcript));
-    writeFileSync(transcript, `${line('m1', '2026-11-20T10:05:00.000Z')}${JSON.stringify({ type: 'system', subtype: 'compact_boundary', timestamp: '2026-11-20T10:06:00.000Z', compactMetadata: { trigger: 'auto', preTokens: 300000, postTokens: 60000, durationMs: 5 } })}\n${other('2026-11-20T10:06:01.000Z')}`);
-    const since = fake.requests().length;
-    await sessionStart(se, startInput('compact', SID, transcript));
-    await sessionStart(se, startInput('compact', SID, '/nonexistent/transcript.jsonl'));
-    const events = fake.requests().slice(since).filter(r => r.method === 'PUT' && r.path.startsWith('/api/events/'));
-    expect(events.map(r => [(r.body as { type: string }).type, (r.body as { detail: unknown }).detail])).toEqual([
-      ['compacted', { trigger: 'auto', preTokens: 300000, postTokens: 60000 }],
-      ['compacted', {}],
-    ]);
-  });
+  // 圧縮の印の欄を載せる試験は compacted.test.ts（印は hook が返った後に書かれるので、子が読む。AI-100）。
 });
 
 describe('突き合わせ（roster castlist usage-check）', () => {

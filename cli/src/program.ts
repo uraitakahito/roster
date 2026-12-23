@@ -8,6 +8,7 @@ import { startTpm } from './command.ts';
 import { afterCompact } from './commands/after-compact.ts';
 import { registerAudit } from './commands/audit.ts';
 import { sessionEnd, sessionStart } from './commands/castlist.ts';
+import { sendCompacted } from './commands/compacted.ts';
 import { castlistUpgrade, castlistUpgradeClear } from './commands/castlist-upgrade.ts';
 import { codexLimit } from './commands/codex-limit.ts';
 import { sweepUsage, usageCheck } from './commands/usage.ts';
@@ -594,6 +595,16 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
       }
       catch (e) {
         process.stderr.write(`roster castlist session-start: ${(e as Error).message}\n`);
+      }
+    });
+  castlist.command('compacted <name>').description('（SessionStart の compact の hook が起こす子）圧縮の印が写しに書かれるのを待って読み、要約（compacted）の出来事を送る（控えは compactions/<name>.jsonc）')
+    .action(async (name: string) => {
+      // hook の子なので、どんな誤りでも何も出さずに 0 で終わる（stdio は捨てられている）。
+      try {
+        await sendCompacted(createContext(), name);
+      }
+      catch (e) {
+        process.stderr.write(`roster castlist compacted: ${(e as Error).message}\n`);
       }
     });
   castlist.command('upgrade').description('castlist の版を .castlist-version の版に上げる（DevOps Engineer メンバー。写しを取り、写しで試してから作り直す。終了コード 0 = 上げた・上げる版が無い／1 = 断った／10 = 戻した／11 = 戻せない／12 = 名が引けない／20 = 移行があるのに --migrate が無い・環境 castlist-migrate の手続きを満たさない）')
