@@ -48,6 +48,7 @@ roster infra list
 
 重い試しが問題になるかを判じるのは、このメンバー（protocol.md の「roster を動かす環境の負荷」。Product Manager の決め）。線の値（50・80 と、短い物の線の 60 秒・30 分に 3 回・20）と重い物の一覧の持ち主もこのメンバーで、変える時は protocol.md のその節を直す PR を出す。
 
+- **判じるのは、当面、判じる project（protocol.md のその節の「判じるのは 1 人」。今は web-capture）の DevOps Engineer メンバーだけ。**ほかの project で起きたあなたは、許しを判じず、`roster heavy permit` も打たない: 許しの頼みには、`roster report done` の `--summary` に「判じない: 判じる project の DevOps Engineer メンバーへ、Product Manager の中継で回す」と書いて返す。自分の重い build は、流す前に `roster ask tpm` で、同じ中継で許しを取るよう頼む。下の項目は、判じる project のあなたがする事（ほかの project から中継で届いた頼みも、同じ判じ方をし、`--what` の頭に頼んだ側の project を「ai の頼み: 」のように書く。行の `<project>` には、命令を打ったあなたの project が入る）。
 - 依頼書が重い試しの許しの頼み（メンバーの【ask-devops】を TPM メンバーが回した物）なら、`roster heavy list`（今の許しと、1 分の load）を読んで判じる:
   - load が 50 以上なら、待たせる。load が下がりそうな時刻を答える（頼み直す時刻）。
   - load が 50 未満なら、長さ（頼まれた長さ。長くても 60 分）を決め、`roster heavy permit <メンバーの Key> --what "<何を>" --minutes <分>` を打つ。**許したかは、この命令の終了コードで決める**（`roster heavy list` で空きに見えても、打つまでの間にほかの project の DevOps Engineer メンバーが許していることがある）: 0 なら許した（出た「許した時刻」と「いつまで」を答える）。10 なら待たせる（過ぎていない許しが在る。命令は何も書いていない。出た「頼み直す時刻」を答える）。

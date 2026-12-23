@@ -694,7 +694,7 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
   const repeat = (value: string, previous: string[] | undefined): string[] => [...previous ?? [], value];
   castlist.command('find').description('セッションを探す（GET /api/sessions。条件は AND。行ごとに相関図のパネルの URL を出す）')
     .option('--label <鍵:値>', 'そのラベルを持つ（何度でも。tpm.key:<Key>・tpm.role:<役割>・tpm.project:<folder> など）', repeat)
-    .option('--binding <種類:値>', 'その付随する id を、--at の時（無ければ今）に最後に受けた者（herdr.terminal.ref:herdr:ai-95 など）')
+    .option('--binding <種類:値>', 'その付随する id を、--at の時（無ければ今）に最後に受けた者（herdr.terminal.ref:herdr:ai_ai-95 など）')
     .option('--at <時刻>', '--binding の時刻')
     .option('--active-from <時刻>', '居た間が、この時刻から後に掛かる')
     .option('--active-to <時刻>', '居た間が、この時刻までに掛かる')
