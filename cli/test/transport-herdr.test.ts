@@ -323,7 +323,7 @@ describe('roster assign（herdr で起こす）', () => {
     expect(ownPort(w.role('AI-95', 'file:9'))?.runtime).toBeInstanceOf(HerdrTransport);
   });
 
-  test('同じ名が動いていて起こせなかった時は、名簿に残る宛先の無い行とその扱いを、誤りの字に足す。行は消さない・戻さない（台帳 #1792）', async () => {
+  test('同じ名が動いていて起こせなかった時は、宛先の無い行が残りうる事を誤りの字に足す。行は消さない・戻さない・閉じる命令も勧めない（台帳 #1792）', async () => {
     const w = world();
     await hello(w.tpm);
     // 起こす口を、launch が「同じ名」で断る口に替える。断られる前に、同じ Key の別の起こしが通って行を書いた、とする（before）。
@@ -336,12 +336,17 @@ describe('roster assign（herdr で起こす）', () => {
     };
     const refused = assign(failing(), 'devops', { role: 'devops-engineer', brief: BRIEF, wait: 0 });
     await expect(refused).rejects.toThrow(NameTaken);
-    await expect(refused).rejects.toThrow(/同じ名（project_devops）の居場所がもう動いています\n名簿には、宛先の無い devops の行が残っています.*消すなら roster close devops/);
+    const NOTE = (key: string): string => `同じ名（project_devops）の居場所がもう動いています\n起こす前に書いた、宛先の無い ${key} の行が名簿に残ることがあります（roster roles に「消えた」と出る）。今の名簿の行と、居場所の持ち主を確かめてください`;
+    await expect(refused).rejects.toThrow(new NameTaken(NOTE('devops')));
     expect(readRole(w.tpm, 'devops')).toMatchObject({ key: 'devops', role: 'devops-engineer' });
     expect(readRole(w.tpm, 'devops')?.address).toBeUndefined();
     // 別の起こしが書いた行（宛先と依頼書を持つ）には触らない。
     const other: RoleRecord = { key: 't-y8m3', role: 'software-engineer', title: 'SWE t-y8m3: 別の起こし', cwd: w.tpm.project, addDirs: [], model: 'claude-opus-5-5', effort: 'medium', permissionMode: 'bypassPermissions', address: 'file:77', brief: 'http://other/brief-1.html' };
-    await expect(assign(failing(() => writeRole(w.tpm, other)), 't-y8m3', SE)).rejects.toThrow(NameTaken);
+    // その時の誤りの字の全部: 閉じる命令を勧めず、行に宛先が無いとも言い切らない（残った行は別の起こしの物で、閉じるとその居場所を止める）。
+    const raced = await assign(failing(() => writeRole(w.tpm, other)), 't-y8m3', SE).catch((e: unknown) => e);
+    expect(raced).toBeInstanceOf(NameTaken);
+    expect((raced as Error).message).toBe(NOTE('t-y8m3'));
+    expect((raced as Error).message).not.toMatch(/roster close|roster assign|残っています/);
     expect(readRole(w.tpm, 't-y8m3')).toEqual(other);
   });
 

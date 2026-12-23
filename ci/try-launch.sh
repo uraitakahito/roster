@@ -214,5 +214,6 @@ echo "${ROLES}" | grep "^- ${KEY} " | grep -q "herdr:${NAME}（" || exit 1
 
 step '閉じる'
 roster close "${KEY}" || exit 1
-if roster roles | grep -q "^- ${KEY} "; then exit 1; fi
+ROLES=$(roster roles) || exit 1
+if echo "${ROLES}" | grep -q "^- ${KEY} "; then exit 1; fi
 KEY=''
