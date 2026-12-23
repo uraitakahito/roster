@@ -1360,7 +1360,7 @@ describe('castlist が止まっている時の 1 行は roster setup（t-8xwt）
 });
 
 describe('roster start の w（警告の後に待ち、書いてから起こす。t-c36s・review-3 の指摘 1・2）', () => {
-  // 写す元（10 名の宣言と castlist の宛先）。match の字は作り物（共有の物を止める命令に見えないように）。
+  // 写す元（SHARED_INFRA のみなの宣言と castlist の宛先）。match の字は作り物（共有の物を止める命令に見えないように）。
   const lookupOf = (castlist: string): SourceLookup => ({ kind: 'found', source: {
     dir: '/src',
     file: '/src/.claude/roles/config.jsonc',
