@@ -803,6 +803,23 @@ describe('hello と castlist', () => {
     ]);
   });
 
+  test('Codex CLI の guard: 同じ turn の 2 度目の命令でも、記録の turn の id が hook の入力と合わなければ、id の作りが変わったとみなして model 不明（turn-mismatch）を 1 度送る。見た物は送らない', async () => {
+    const { w } = await launched();
+    const hook = member(w, 't-x7k2', SID, { CLAUDE_CODE_SESSION_ID: undefined });
+    const path = transcript([turnContext('rollout-turn-1', 'gpt-x', 'high')]);
+    await sessionStart(hook, startInput('startup', SID2, { transcript_path: path }), 'codex');
+    const got = mark();
+    // 1 度目は「まだ書かれていない」とみなす。
+    expect(await guard(hook, bashInput(SID2, { transcript_path: path, turn_id: 'hook-turn-1' }), 'codex')).toEqual({ allow: true });
+    expect(writes(got())).toEqual([]);
+    expect(await guard(hook, bashInput(SID2, { transcript_path: path, turn_id: 'hook-turn-1' }), 'codex')).toEqual({ allow: true });
+    // 次の turn でも合わない: model 不明は session に 1 度だけ。
+    appendFileSync(path, `${JSON.stringify(turnContext('rollout-turn-2', 'gpt-x', 'high'))}\n`);
+    expect(await guard(hook, bashInput(SID2, { transcript_path: path, turn_id: 'hook-turn-2' }), 'codex')).toEqual({ allow: true });
+    expect(await guard(hook, bashInput(SID2, { transcript_path: path, turn_id: 'hook-turn-2' }), 'codex')).toEqual({ allow: true });
+    expect(writes(got()).map(r => [kindOf(r), r.body?.type, r.body?.detail])).toEqual([['/api/events', 'model_unreadable', { reason: 'turn-mismatch' }]]);
+  });
+
   test('Codex CLI で動かす行のメンバーは、guard の hook が動いた印の在る会話からだけ名乗れる（AI-82）', async () => {
     const { w } = await launched();
     const record = requireRole(w.tpm, 't-x7k2');

@@ -221,7 +221,7 @@ describe('枠（5 時間と 1 週）の読みと判じ', () => {
     expect(lastSetting(lines, true)).toEqual({ kind: 'found', model: 'gpt-y', effort: 'low' });
     expect(lastSetting(lines, true, 'turn-2')).toEqual({ kind: 'found', model: 'gpt-y', effort: 'low' });
     // hook の入力の turn の行がまだ書かれていない: 前の turn の model と effort を、今の物として返さない。
-    expect(lastSetting(lines, true, 'turn-3')).toEqual({ kind: 'none' });
+    expect(lastSetting(lines, true, 'turn-3')).toEqual({ kind: 'none', stale: true });
     // 行に turn の id が無ければ、照らさずに読む。
     expect(lastSetting([JSON.stringify({ type: 'turn_context', payload: { model: 'gpt-x', effort: 'high' } })], true, 'turn-9')).toEqual({ kind: 'found', model: 'gpt-x', effort: 'high' });
   });

@@ -194,14 +194,14 @@ export function limitOfFile(path: string): CodexLimit[] | undefined {
 }
 
 /**
- * 見た model と effort（Claude Code の guard も同じ形で使う）。Codex CLI では rollout の今の turn の物。none は、今の turn の行がまだ無い（か、読んだ終わりの方に無い）。
+ * 見た model と effort（Claude Code の guard も同じ形で使う）。Codex CLI では rollout の今の turn の物。none は、今の turn の行がまだ無い（か、読んだ終わりの方に無い）。stale は、最後の turn の初めの行が、別の turn の物だった時。
  * unreadable は、形が変わったとみなす時（訳は castlist の model 不明の出来事の `detail.reason` に載る）。
  */
-export type SeenSetting = { kind: 'found', model: string, effort: string } | { kind: 'none' } | { kind: 'unreadable', reason: string };
+export type SeenSetting = { kind: 'found', model: string, effort: string } | { kind: 'none', stale?: true } | { kind: 'unreadable', reason: string };
 
 /**
- * rollout の行から、最後の turn の初めの行（`turn_context`）の model と effort を読む。turnId（hook の入力の `turn_id`）が在り、行の `turn_id` と違えば none
- * （前の turn の行なので、今の turn の model と effort ではない。どちらかに id が無ければ照らさない）。
+ * rollout の行から、最後の turn の初めの行（`turn_context`）の model と effort を読む。turnId（hook の入力の `turn_id`）が在り、行の `turn_id` と違えば none（stale）
+ * （前の turn の行なので、今の turn の model と effort ではない。どちらかに id が無ければ照らさない。同じ turn で続けば、呼ぶ側が形の変わりとみなす）。
  * whole は、渡した行が file のみなか。turn の初めの行が 1 つも無い時、みな読んだのに無ければ形が変わったとみなし（`no-turn-context`。JSON の行が 1 つも無ければ `not-jsonl`）、
  * 終わりの方だけなら none（長い turn の途中。turn の初めに送ってある）。行に model か effort の字が無ければ `no-model`・`no-effort`。
  */
@@ -213,7 +213,7 @@ export function lastSetting(lines: readonly string[], whole: boolean, turnId?: s
     parsed += 1;
     if (entry.type !== 'turn_context') continue;
     const { turn_id: turn, model, effort } = objectOf(entry.payload);
-    if (turnId !== undefined && typeof turn === 'string' && turn !== '' && turn !== turnId) return { kind: 'none' };
+    if (turnId !== undefined && typeof turn === 'string' && turn !== '' && turn !== turnId) return { kind: 'none', stale: true };
     if (typeof model !== 'string' || model === '') return { kind: 'unreadable', reason: 'no-model' };
     if (typeof effort !== 'string' || effort === '') return { kind: 'unreadable', reason: 'no-effort' };
     return { kind: 'found', model, effort };

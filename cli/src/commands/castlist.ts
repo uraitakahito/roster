@@ -37,6 +37,8 @@ export interface SessionRecord {
   observed?: { model: string, effort: string }
   /** model を読めなかったことを送ったか（session に 1 度だけ送る）。 */
   modelUnreadable?: boolean
+  /** Codex CLI: 会話の記録の最後の turn の初めの行が、hook の入力の turn と違った時の、hook の入力の turn の id（同じ turn でもう 1 度違えば、model 不明を送る）。 */
+  staleTurn?: string
   /** 登録した時の居場所（口の identity。ref は道具の起こし直しで替わり、uuid は復元で残る）。kind の無い控えは、外した道具（cmux）の口だけだった版の物で、突き合わせでは見ない。 */
   workspace?: { kind?: string, ref?: string, uuid?: string }
   /** 推しの幕引き（roster が、落ちたと推して送った幕引き）で居ないにした。guard が、その session の Bash で再登場を送る印。 */
@@ -246,7 +248,7 @@ export async function sessionStart(ctx: Context, stdin: string, cli?: Cli, detac
     const sid = text(input.session_id);
     if (sid === undefined) return;
     const source = SOURCES.find(s => s === input.source) ?? 'startup';
-    // Codex CLI の会話の記録（rollout）の path も控える（トークンの数の取り込みが、Codex の読み手で読む）。形が違うので、圧縮の出来事と model は rollout から読まない。
+    // Codex CLI の会話の記録（rollout）の path も控える（トークンの数の取り込みが、Codex の読み手で読む）。形が違うので、圧縮の出来事は rollout から読まない。始まりの hook では model も読まない（guard が、今の turn の初めの行から読む）。
     await enter(ctx, url, sid, source, false, text(input.transcript_path), cli, detach);
   });
 }
@@ -288,6 +290,7 @@ function seenOf(input: Record<string, unknown>): SeenSetting {
  * guard（PreToolUse の shell の命令を動かす道具。SHELL_TOOLS: Bash・Monitor）の castlist の分。Monitor も Bash と同じに見る（t-xdmv）。控えが無い session は先に登録する。
  * 登録した session は、hook の入力の effort と、写しの最後の model を見て、前に送った物と違えば「見た」として送る。model を読めなければ session に 1 度だけ model 不明を送る（止めない）。
  * Codex CLI の session は、hook の入力に effort が無いので、会話の記録（rollout）の今の turn の初めの行から model と effort を読む（codex-usage.ts の settingOfFile。AI-82）。
+ * その行は turn の初めの命令の前に書かれるので、同じ turn の 2 度目の命令でも行の turn の id が合わなければ、id の作りが変わったとみなして model 不明（`turn-mismatch`）を送る。
  * 送る物があるのに castlist が止まっていれば止める（送る物が無ければ、castlist に聞かない）。
  */
 export async function castlistGuard(ctx: Context, stdin: string, cli?: Cli): Promise<Verdict> {
@@ -312,7 +315,15 @@ export async function castlistGuard(ctx: Context, stdin: string, cli?: Cli): Pro
     record.transcript = transcript;
     ctx.state.write(sessionFile(sid), record);
   }
-  const seen = codex ? settingOfFile(transcript, text(input.turn_id)) : seenOf(input);
+  const turn = text(input.turn_id);
+  let seen = codex ? settingOfFile(transcript, turn) : seenOf(input);
+  if (seen.kind === 'none' && seen.stale === true && turn !== undefined) {
+    if (record.staleTurn === turn) seen = { kind: 'unreadable', reason: 'turn-mismatch' };
+    else {
+      record.staleTurn = turn;
+      ctx.state.write(sessionFile(sid), record);
+    }
+  }
   if (seen.kind === 'unreadable' && record.modelUnreadable !== true) {
     const sent = await event(ctx, url, record, 'model_unreadable', { reason: seen.reason });
     if (sent !== 'ok') return stop(ctx, url, sent, tool);
