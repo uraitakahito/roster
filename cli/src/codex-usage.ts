@@ -2,7 +2,7 @@
 //
 // rollout は `$CODEX_HOME/sessions/<年>/<月>/<日>/rollout-<時刻>-<会話の id>.jsonl`。行は `{timestamp, ordinal, type, payload}`（Codex CLI 0.179.0 の source と実機で確かめた形）。
 // - 使った量の行: `type` が `token_usage_record`。`payload.usage` が API リクエスト 1 回の数（`turn_token_usage`・`thread_token_usage` は積み上げなので読まない）。
-// - 枠の行: `type` が `event_msg` で `payload.type` が `token_count`。`payload.rate_limits` の `primary`・`secondary` が枠で、`window_minutes` が 300 なら 5 時間の枠、10080 なら 1 週の枠（Plus の席の実機で、primary が 300・secondary が 10080）。
+// - 枠の行: `type` が `event_msg` で `payload.type` が `token_count`。`payload.rate_limits` の `primary`・`secondary` が枠で、`window_minutes` が 300 なら 5 時間の枠、10080 なら 1 週の枠（Plus の契約の実機で、primary が 300・secondary が 10080）。
 //
 // 行を読む関数は純（渡された字だけを読む）。file を触るのは、探す関数（findRollout・latestLimit）と、終わりを読む関数（limitOfFile）だけ。
 // 会話の字・命令の出力は読まない（使うのは、時刻・model・usage の数・応答の id・枠の数だけ）。
