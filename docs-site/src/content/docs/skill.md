@@ -18,10 +18,10 @@ skill セット `<名前>` の skill は `skill-sets/<名前>/.claude/skills/` �
 
 skill セットの `.claude/agents/<名>.md` は、subagent（Agent tool と `context: fork` の skill が起こす）の定義。種類ごとの意味（組み込みの種類も）は [agent type](/agents/) の頁にある。core の物は、どのメンバーにも `--add-dir` で渡る。Claude Code は `--add-dir` の先の定義も読み、同じ名なら組み込みの agent type より勝つ（Claude Code の文書には書かれていない）。
 
-| 定義 | 使う所 | model | 道具 | `maxTurns` |
+| 定義 | 使う所 | model | ツール | `maxTurns` |
 |---|---|---|---|---|
-| `Explore` | メンバーのコードの探索（読むだけ。組み込みを置き換える） | `haiku` | 書く・外へ出す道具の 9 つを止める | 100 |
-| `audit-reader` | skill `audit-evidence` | `opus` | 書く・外へ出す道具の 9 つを止める | 40 |
+| `Explore` | メンバーのコードの探索（読むだけ。組み込みを置き換える） | `haiku` | 書く・外へ出すツールの 9 つを止める | 100 |
+| `audit-reader` | skill `audit-evidence` | `opus` | 書く・外へ出すツールの 9 つを止める | 40 |
 | `figure-fixer` | skill `figure-fix` | `haiku` | `Read`・`Bash` | 40 |
 | `ship-reader` | skill `ship-read` | `haiku`・`effort: low` | `Bash` | 10 |
 | `dependabot-scanner` | skill `dependabot-scan` | `haiku`・`effort: low` | `Bash`・`Read` | 付けない |
@@ -32,18 +32,18 @@ skill セットの `.claude/agents/<名>.md` は、subagent（Agent tool と `co
 
 - `Explore` を Haiku にする訳: 組み込みは親の model を受け継ぐ（Opus より上の model の下では Opus に止める）。メンバーのコードの探索（読むだけ）が Opus で動いていた。探索は軽い仕事なので Haiku で動かす。
 - `audit-reader` を Opus にする訳: 監査の証拠の字をそのまま写す仕事なので、`Explore` の Haiku に替えずに今までどおり Opus で動かす。
-- 定義し直すと、組み込みの道具の止めは引き継がれない。そこで `disallowedTools` に次の 9 つを書く。
+- 定義し直すと、組み込みのツールの止めは引き継がれない。そこで `disallowedTools` に次の 9 つを書く。
   - `Agent`・`Artifact`・`ArtifactComments`・`ArtifactData`・`ArtifactCheck`・`ExitPlanMode`・`Edit`・`Write`・`NotebookEdit`
   - Claude Code 2.1.332 の Agent tool の説明の `Explore` の行（「All tools except …」）から写した。
   - roster の guard は Artifact を見ないので、ここで止める。
-- MCP の道具（課題管理や文書の書き込みなど）は止めない。組み込みの `Explore` と同じで、guard も MCP を見ない。
+- MCP のツール（課題管理や文書の書き込みなど）は止めない。組み込みの `Explore` と同じで、guard も MCP を見ない。
 - バージョンが上がると組み込みの並べが増えうるので、バージョンを上げた時に見直す（`check-skills.mjs` の `READ_ONLY_DENIED`）。
 
 ### file を書かない 3 つ（`figure-fixer`・`ship-reader`・`dependabot-scanner`）
 
 3 つとも同じ形で絞る。
 
-- `tools` の欄で道具を絞り、`Write`・`Edit` を渡さない（`check-skills.mjs` の 21 が止める）。
+- `tools` の欄でツールを絞り、`Write`・`Edit` を渡さない（`check-skills.mjs` の 21 が止める）。
 - Bash は、guard が通す命令 1 つだけに絞る。guard は hook の入力の `agent_type` で見分ける。
 
 | 定義 | 何をする | Bash で通す命令 | guard |
@@ -74,7 +74,7 @@ subagent の手数（API の呼び出しの数）の上限。得を出すため�
 上限に当たった時:
 
 - subagent はそこで止まる。Agent tool で起こした時も、fork の skill の agent でも同じ。
-- 呼んだメンバーには、途中までの答え（道具を打っている途中で止まれば無い）と「NOTE: this agent stopped at its N-turn limit before finishing.」の文が返る。
+- 呼んだメンバーには、途中までの答え（ツールを打っている途中で止まれば無い）と「NOTE: this agent stopped at its N-turn limit before finishing.」の文が返る。
 - 上限に当たった回は、メンバーの写しのこの文で数える。
 - 止まった後に続きを頼めるかは、手元では試していない。
 
@@ -121,8 +121,8 @@ Claude Code は知らせずに `general-purpose`（親の model。メンバー�
 | `/staff-engineer` | 課題のメンバーの `roster ask review`（Staff Engineer メンバーが居なければ、命令が起こす。依頼書は、命令がレビューの頼みから作る。TPM メンバーの `roster assign <課題の Key> --role staff-engineer` は起こし直し） | Staff Engineer | 課題のメンバーが頼んだ計画・提案のページや PR を、書いた者から離れた目で見て、判定（よい・気になる所あり・直すべき・見られなかった）と指摘をレビューのページで、頼んだメンバーへじかに返す（TPM メンバーを通らない）。Staff Engineer メンバーは課題ごとに、課題のメンバーの隣に立つ。見て助言するだけで、直さない・決めない（読むだけの守りが掛かる）。受けるかは課題のメンバーが決める。詳しい進め方は「[運用](/operations/#レビューstaff-engineer-メンバー)」 |
 | `/audit` | Product Manager（`roster audit start` で Auditor を起こし、その居場所で `/audit`・`/audit <件の番号…>` を呼ぶ） | Auditor | メンバーの仕組み（`roster`・skill・決まり・ページの置き場）を証拠で調べ、指摘と勧告を Product Manager へじかに報告する。台帳の出来事の見直し・原因の調べ・追いかけをする。TPM メンバーの回し方も見る。直さない・決めない（監査の規程は `_shared/audit-charter.md`）。詳しい進め方は「[運用](/operations/#監査auditor)」 |
 | `audit-evidence` | `/audit`（「調べる」の段で、件ごとに Skill tool で呼ぶ。`user-invocable: false` なので / の一覧に出ない） | Auditor が呼ぶ subagent（`context: fork`・`agent: audit-reader` の subagent。`audit-reader` は Opus で動く読むだけの subagent。[agent type の定義](#agent-type-の定義claudeagents)） | 台帳の件 1 つについて、時系列のページと関わる記録を読み、事実と証拠の在り処と字を返す。原因・勧告・扱いは出さない。Auditor は指摘に使う証拠を自分で開いて確かめる |
-| `figure-fix` | 文書の書き手（提案・計画・結果の図（流れ図・時系列・時間割・やりとり・状態・置き場所）の下書きを書いた後に、図ごとに Skill tool で呼ぶ。`user-invocable: false`） | 書き手が呼ぶ subagent（`context: fork`・`agent: figure-fixer`。agent type figure-fixer は Haiku・道具は Read と Bash・CLAUDE.md を読まない。Bash は guard が `roster figure` の命令だけに絞る） | 図の下書き 1 つを `roster figure draft` で JSON にし、検査を通し、文書の図の写し（`roster figure shot`）を見て位置の欄だけを `roster figure nudge` で 2 回まで直し（流れ図と、置き場所の線だけ。ほかの種類は位置の欄が無いので、傷をそのまま返す）、`roster figure embed` で整えて置く用の file に埋め、`visual_review`・直した所・残った傷・寸法の検査の結果を返す。図の意味（帯・囲み・箱・字・色・線の端・線の順・時刻・長さ）は変えない（embed が下書きと突き合わせる） |
-| `ship-read` | `roster ship` か、判定を受けて直す前の `roster watch pr --timeout 0` を打ったメンバー（`roster ship` が 10・11 で、その 1 度の見が 10 で終わった後に Skill tool で呼ぶ。`user-invocable: false`） | メンバーが呼ぶ subagent（`context: fork`・`agent: ship-reader`。agent type ship-reader は Haiku・道具は Bash だけ・CLAUDE.md を読まない。Bash は guard が読む命令だけに絞る） | `roster watch log` で落ちた job の step と log の終わりを読み、job ごとに落ちた所・step・誤りの行・見立て（揺れらしい・取り消し・本当の落ち・分からない）を決まった形で返す。長い log をメンバーの会話に入れない。流し直すか直すかはメンバーが決める |
+| `figure-fix` | 文書の書き手（提案・計画・結果の図（流れ図・時系列・時間割・やりとり・状態・置き場所）の下書きを書いた後に、図ごとに Skill tool で呼ぶ。`user-invocable: false`） | 書き手が呼ぶ subagent（`context: fork`・`agent: figure-fixer`。agent type figure-fixer は Haiku・ツールは Read と Bash・CLAUDE.md を読まない。Bash は guard が `roster figure` の命令だけに絞る） | 図の下書き 1 つを `roster figure draft` で JSON にし、検査を通し、文書の図の写し（`roster figure shot`）を見て位置の欄だけを `roster figure nudge` で 2 回まで直し（流れ図と、置き場所の線だけ。ほかの種類は位置の欄が無いので、傷をそのまま返す）、`roster figure embed` で整えて置く用の file に埋め、`visual_review`・直した所・残った傷・寸法の検査の結果を返す。図の意味（帯・囲み・箱・字・色・線の端・線の順・時刻・長さ）は変えない（embed が下書きと突き合わせる） |
+| `ship-read` | `roster ship` か、判定を受けて直す前の `roster watch pr --timeout 0` を打ったメンバー（`roster ship` が 10・11 で、その 1 度の見が 10 で終わった後に Skill tool で呼ぶ。`user-invocable: false`） | メンバーが呼ぶ subagent（`context: fork`・`agent: ship-reader`。agent type ship-reader は Haiku・ツールは Bash だけ・CLAUDE.md を読まない。Bash は guard が読む命令だけに絞る） | `roster watch log` で落ちた job の step と log の終わりを読み、job ごとに落ちた所・step・誤りの行・見立て（揺れらしい・取り消し・本当の落ち・分からない）を決まった形で返す。長い log をメンバーの会話に入れない。流し直すか直すかはメンバーが決める |
 | `/dependabot-triage` | Product Manager が言ったとき、TPM | TPM | Dependabot の PR を集め、依存の version の公開から 72 時間を判定し、対象の PR ごとに Sustaining Engineer メンバーを起こす。merge（`roster ship`）と居場所を閉じるのも TPM メンバー。`dry-run` で表だけ、`max=<n>` で同時に動かす Sustaining Engineer メンバーの数 |
-| `dependabot-scan` | `/dependabot-triage`（Skill tool で呼ぶ。`user-invocable: false` なので / の一覧に出ない） | TPM が呼ぶ subagent（`context: fork`・`agent: dependabot-scanner`。agent type dependabot-scanner は Haiku・道具は Bash と Read・CLAUDE.md を読まない。Bash は guard が読む命令だけに絞る） | Dependabot の PR を集め、公開からの時間と CI を判定して、表を 1 つ返す。誰も起こさず、知らせも送らない。PR ごとの命令の出力が TPM メンバーの会話に残らない |
+| `dependabot-scan` | `/dependabot-triage`（Skill tool で呼ぶ。`user-invocable: false` なので / の一覧に出ない） | TPM が呼ぶ subagent（`context: fork`・`agent: dependabot-scanner`。agent type dependabot-scanner は Haiku・ツールは Bash と Read・CLAUDE.md を読まない。Bash は guard が読む命令だけに絞る） | Dependabot の PR を集め、公開からの時間と CI を判定して、表を 1 つ返す。誰も起こさず、知らせも送らない。PR ごとの命令の出力が TPM メンバーの会話に残らない |
 | `/sustaining-engineer` | TPM（`roster assign "<repo>#<PR>" --role sustaining-engineer`） | Sustaining Engineer | PR 1 本を受け持つ。72 時間の確かめ・直し・CI を緑に・軽いレビュー（`roster ask review --light`）・TPM メンバーに merge を頼む |
