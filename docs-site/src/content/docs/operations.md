@@ -512,7 +512,7 @@ castlist（セッションの台帳）と artifact-shelf（ページの置き場
 - **起こす順**: castlist・artifact-shelf・pagetray より先に起こしてもよい（聞けない間は、入口に「届きません」と訳を出す）。
 - **新しい環境では**: [新しい環境の準備](#新しい環境の準備roster-setup)（`roster setup`）が、callboard の docs の「起動」の 1 行と同じ形で作る（`CALLBOARD_EXCHANGES_SINCE` は作った時刻。新しい環境には前の頼みが無いため。`CALLBOARD_FOUR_KEYS_URL` は渡さない。任意の設定で、新しい環境には four-keys がまだ無いため。four-keys を起こしたら、作り直して足す。`CALLBOARD_ACTIONS_STOPWATCH_URL` も同じ）。版を上げる時の 1 行は、`roster setup --check` が今の container の `-e` を写して出す（上の表の値でなく、その環境の値になる）。callboard の docs の 1 行が替わったら、`cli/src/commands/setup.ts` の `serviceRuns` も替える（callboard の docs は別の repo なので、試験では当てていない）。
 - **確かめる**: callboard の docs の「確かめる」を、1 から 6 まで流す（`/healthz` の版・`127.0.0.1:8803` だけに開いているか・入口・記録の行）。入口の画面で、castlist・artifact-shelf・pagetray・four-keys の 4 つが「つながっています」と出ること（four-keys の聞く先を書かずに起こした環境では、four-keys の節は「設定がありません」）（「届きません」の時は、上の「聞く先」）。メッセージの記録（`http://127.0.0.1:8803/messages`）と課題の一覧（`http://127.0.0.1:8803/messages/tasks`。1.5.0 から）とページの一覧（`http://127.0.0.1:8803/pages/`）と使用量（`http://127.0.0.1:8803/usage/`）が 200 で開くこと。castlist・artifact-shelf・pagetray の版が、callboard の `CHANGELOG.md` の「呼ぶ先の要る版」より古くないこと（1.8.0 は castlist 1.1.0 から（使用量は 2.1.0 から）・pagetray 1.3.0 から。呼ぶ先が断った訳の字を画面の言語で出すには、castlist 2.2.0・pagetray 2.1.0 から。pagetray が古いと、ページの一覧やメッセージの記録の画面が「pagetray に聞けません（404 が返りました）」になる。castlist が古いと、相関図が「相関図を表示できません: 503 castlist に聞けません（404 が返りました）」になり、相関図のパネルの「時刻ずれ」の印と、状態の横の出来事の名が、誤りを出さずに消える。castlist が 2.1.0 より古いと、使用量の画面が「castlist に聞けません（404 が返りました）」になり、パネルの節「使用量」が訳になる）。「届きません」の時は、`container logs callboard` の `呼ぶ先に聞けない` の行（どの呼ぶ先か・聞く先・訳）を読む。
-- **止まっている時**: 画面が開けないだけで、メンバーの仕事（ページを置く・メッセージを送る・セッションの登録）は止まらない。セッションの画面（相関図。セッションのパネルも）は callboard だけにある（castlist は 2.0.0 から画面を持たない）ので、止まっている間は見られない。ページの一覧とメッセージの記録も callboard だけにある（artifact-shelf と pagetray は画面を持たない）ので、止まっている間は見られない。`roster castlist …`・`roster page list` の命令（読むだけ）と、置いたページの URL（8801）は、そのまま使える。
+- **止まっている時**: 画面が開けないだけで、メンバーの仕事（ページを置く・メッセージを送る・セッションの登録）は止まらない。セッションの画面（相関図。セッションのパネルも）は callboard だけにある（castlist は 2.0.0 から画面を持たない）ので、止まっている間は見られない。ページの一覧も callboard だけにある（artifact-shelf は画面を持たない）ので、止まっている間は見られない。メッセージの記録は、lightboard を並べて動かしている間は、lightboard の `http://127.0.0.1:8810/messages`（課題の一覧は `/messages/tasks`）で見られる（lightboard が pagetray をじかに読む。[画面のサーバーの作り直し](#画面のサーバーの作り直しlightboard)）。`roster castlist …`・`roster page list` の命令（読むだけ）と、置いたページの URL（8801）は、そのまま使える。
 - **版を上げる**: callboard の新しい版が出て、この repo の `.callboard-version` が上がった時（上げ方は [開発](/development/#callboard画面のサーバーとのつなぎ)の「callboard を上げる時」）。callboard の `CHANGELOG.md` の「呼ぶ先の要る版」を見て、castlist・artifact-shelf・pagetray がその版より古ければ、先にそちらを上げる（castlist を上げるのは DevOps Engineer メンバーで、`roster castlist upgrade`。[castlist の版を上げる](#castlist-の版を上げる)）。その後、container を消して、新しい版で起こし直す（data が無いので、写しは要らない）。
 - **戻す**: この repo の `.callboard-version` を前の版に戻す PR を先に入れてから、前の版の image で起こし直す（版の file が新しいままだと、次に起こし直す時に、また新しい版で起こしてしまう）。castlist・artifact-shelf・pagetray も戻す時は、それぞれの版の file の PR を戻して前の版で起こし直してから、callboard を戻す（新しい操作を呼ぶ callboard を、古い castlist・artifact-shelf・pagetray に向けている間は、その画面が 503 になる。短い間で、data は失わない）。
 
@@ -575,7 +575,7 @@ callboard の画面を、Rust・WebAssembly・egui で作り直している画�
 
 設定の名・中身・既定は、lightboard の [`crates/server/src/config.rs`](https://github.com/uraitakahito/lightboard/blob/main/crates/server/src/config.rs) の頭の表にある。下は、この repo の側の決まりだけを書く。
 
-- **起こす版**: `.lightboard-version` の版。`<版>` は `@` の前。取った image の digest が `@` の後ろと同じかを見る（`roster image digest ghcr.io/uraitakahito/lightboard:<版>@sha256:<digest>`。lightboard の release にも digest が書いてある）。
+- **起こす版**: `.lightboard-version` の 1 行（`v<版>@sha256:<digest>`）。起こす前に、registry の tag が今その digest を指すかを `roster image digest ghcr.io/uraitakahito/lightboard:<版>@sha256:<digest>` で照らす（lightboard の release にも digest が書いてある）。起こす行には tag だけでなく digest も書く（照らした後に tag の指す先が変わっても、手元に同じ名の古い image が在っても、版の file の image を起こすため）。
 - **起こす**:
 
   ```sh
@@ -588,7 +588,7 @@ callboard の画面を、Rust・WebAssembly・egui で作り直している画�
     -e LIGHTBOARD_FOUR_KEYS_URL=http://four-keys.box:8080 \
     -e LIGHTBOARD_ACTIONS_STOPWATCH_URL=http://actions-stopwatch.box:8809 \
     -e LIGHTBOARD_EXCHANGES_SINCE=2026-11-28T08:21:46Z \
-    ghcr.io/uraitakahito/lightboard:<版>
+    ghcr.io/uraitakahito/lightboard:<版>@sha256:<digest>
   ```
 
   `-p` には必ず `127.0.0.1:` を書く（`-p 8810:8080` と書くと LAN に開く）。
