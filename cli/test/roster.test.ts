@@ -5,10 +5,10 @@ import { describe, expect, test } from 'vitest';
 import { missingCastlistWarning } from '../src/castlist.ts';
 import { hello, inboxNow } from '../src/commands/role-side.ts';
 import { assertRead } from '../src/commands/messages.ts';
-import { assign, close, configLines, newKey, recordingTo, roles } from '../src/commands/tpm-side.ts';
+import { assign, close, configLines, newKey, recordingTo, roles, tpmShownTitle } from '../src/commands/tpm-side.ts';
 import { createContext, type Context } from '../src/context.ts';
 import { buildCommand } from '../src/command.ts';
-import { memberModelStatus, modelLabel, modelStatus, ROLES, TPM_COLOR } from '../src/protocol.ts';
+import { memberModelStatus, modelLabel, modelStatus, ROLES, TPM_COLOR, TPM_TITLE } from '../src/protocol.ts';
 import { readRole, requireRole, writeRole } from '../src/roster.ts';
 import { claudeArgs, roleEnv } from '../src/run-role.ts';
 import { shownWait } from '../src/status.ts';
@@ -99,11 +99,13 @@ describe('居場所の色', () => {
     expect(w.wire.look('file:1')?.color).toBe('Green');
   });
 
-  test('TPM メンバーは、名乗る時に自分の居場所に題・色・model を見せる。見せられなくても名乗りは止めず、1 行で知らせる', async () => {
+  test('TPM メンバーは、名乗る時に自分の居場所に題・色・model を見せる。題の頭に project の folder の名を出す（差出人の名は変えない）。見せられなくても名乗りは止めず、1 行で知らせる', async () => {
     const w = world();
     const painted: [string, View][] = [];
     await hello(painting(w.tpm, (address, view) => painted.push([address, view])));
-    expect(painted[0]).toEqual(['file:tpm', { title: 'Technical Program Manager', color: 'Amber', mark: '📋', model: 'Opus 5.5 · medium' }]);
+    expect(painted[0]).toEqual(['file:tpm', { title: `${basename(w.tpm.project)}｜Technical Program Manager`, color: 'Amber', mark: '📋', model: 'Opus 5.5 · medium' }]);
+    expect(tpmShownTitle('/somewhere/web-capture')).toBe('web-capture｜Technical Program Manager');
+    expect(TPM_TITLE).toBe('Technical Program Manager');
     const out = await hello(painting(w.tpm, () => {
       throw new Error('unknown color');
     }));

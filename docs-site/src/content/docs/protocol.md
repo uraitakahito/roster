@@ -257,6 +257,8 @@ Auditor が、件の記録に残っている物（Key・役割・時刻）で ca
 
 どの居場所も、役割ごとの印（絵文字）を 1 つ持つ。Herdr.app の space の名の頭に印が出て（`🛠 SWE AI-95: …`）、題を読まずに役割が分かる。印は役割の表（`cli/src/protocol.ts` の `ROLES` の `mark`。TPM メンバーは `TPM_MARK`）にある。
 
+TPM メンバーの居場所の題は、頭に project の folder の名が付く（`📋 ai｜Technical Program Manager`。`cli/src/commands/tpm-side.ts` の `tpmShownTitle`）。project をいくつも動かすと、居場所の一覧に TPM メンバーが並ぶので、どの project の TPM メンバーかを題で見分ける（一覧は題の尻を切るので、名は頭に置く）。足すのは居場所に見せる字だけで、メッセージの差出人の名（`TPM_TITLE`）と宛先は変わらない。効くのは、TPM メンバーが次に名乗った時（`roster hello`）から。
+
 | 役割 | 印 |
 |---|---|
 | TPM メンバー | 📋 |
