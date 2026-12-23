@@ -77,19 +77,19 @@ export async function pagePut(ctx: Context, file: string, options: { kind: strin
   return [`置いた: ${path}`, `URL: ${url}`];
 }
 
-/** レビューのページの「見た人」の行（`見た人:` から行か `</li>` の終わりまで）。 */
-const SEEN_BY = /見た人[:：].*?(?=<\/li>|\n|$)/g;
-/** 「見た人」の行に残っていてはいけない字: shell に解かせるつもりの命令（`$(…)` と、逆引用符で囲んだ命令）と、ひな形のままの `<時刻>`。 */
-const SEEN_BY_LEFT = /\$\(|`|(?:<|&lt;)時刻(?:>|&gt;)/;
+/** レビューのページの「見た人」の行（file の初めの `見た人:` から、行か `</li>` の終わりまで。頭の行は file の初めに在る）。 */
+const SEEN_BY = /見た人[:：].*?(?=<\/li>|\n|$)/;
+/** 「見た人」の行に残っていてはいけない字: shell に解かせるつもりの字（`$(…)`・`$NOW` などの `$` と、逆引用符）と、ひな形のままの `<時刻>`。 */
+const SEEN_BY_LEFT = /\$|`|(?:<|&lt;)時刻(?:>|&gt;)/;
 
 /**
  * レビューのページの「見た人」の行に、時刻に替わらなかった字が残っていれば止める（置き場に頼む前。置いたページは書き換えられないため）。
  * file を書く道具は shell の命令を解かないので、`$(date '+%F %R %Z')` と書くと字のまま載る（2026-12-23 の t-a7aj の review-2。台帳 #1773）。
- * 見るのは「見た人」の行だけ（本文の code の例に `$(…)` を書くページは、止めない）。
+ * 見るのは、初めの「見た人」の行だけ（本文の code の例に `$(…)` を書くページ・本文で「見た人: …$(date)」と引くページは、止めない）。
  */
 export function assertSeenByFilled(html: string): void {
-  const left = (html.match(SEEN_BY) ?? []).find(line => SEEN_BY_LEFT.test(line));
-  if (left === undefined) return;
+  const left = SEEN_BY.exec(html)?.[0];
+  if (left === undefined || !SEEN_BY_LEFT.test(left)) return;
   throw new TpmError([
     'レビューのページの「見た人」の行に、時刻に替わっていない字が残っています。ページを置いていません。',
     `  ${left}`,
