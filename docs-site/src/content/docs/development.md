@@ -111,6 +111,13 @@ AI の使用量（トークンと額）を、見る人が選んだ項目で見�
   - 見出しの直後の平の段落（箇条・表・code・aside でない）が要約。60 字まで（画面の吹き出しの 1 行に収める）。詳しい説明は、その後の段落か箇条に書く。
   - agent type の定義（skill セットの `.claude/agents/`）を足した時と、Claude Code の版上げで組み込みの agent type が増えた時は、頁に節を足す（足し忘れと要約の長さは `check-skills.mjs` が止める。[skill の frontmatter](#skill-の-frontmatter)）。
 
+## lightboard（画面のサーバーの作り直し）とのつなぎ
+
+callboard の画面を、Rust・WebAssembly・egui で作り直している画面のサーバーは、別の repo [lightboard](https://github.com/uraitakahito/lightboard) にある（web-capture の t-dex3 が作っている）。castlist・artifact-shelf・pagetray・four-keys・actions-stopwatch を読むだけで、この repo の cli は lightboard を呼ばない（画面の URL は、今も callboard の物を出す）。この repo が持つのは、起こす版と、[運用](/operations/#画面のサーバーの作り直しlightboard)の手引きだけ（t-tx48）。
+
+- **合わせる版**: `.lightboard-version` に、起こす lightboard の版を `v<版>@<image の digest>` の形で書く（digest は lightboard の release にある。今の版は、この file の中身を見る）。DevOps Engineer メンバーは、この版で起こす。この file を読む試験は無い（lightboard を相手にしたつなぎの試験は、この repo に無い）。
+- **lightboard を上げる時**: lightboard で release を出す（lightboard の「[版を出す](https://github.com/uraitakahito/lightboard/blob/main/docs/release.md)」。メンバーは、そこの tag の `git push origin v<版>` を `roster push --tag v<版>` で打つ）→ この repo で `.lightboard-version` を新しい版と digest にする PR を出す → [運用](/operations/#画面のサーバーの作り直しlightboard)の「版を上げる」で container を作り直す。上流の版も上がる時は、その版の file の PR と起こし直しを先に済ませる。
+
 ## Archify（図を描く道具）とのつなぎ
 
 文書の流れ図（「流れ」「前と後」）・時間の図（時系列・時間割）・関わりの図（やりとり・状態）・置き場所の図は、[Archify](https://github.com/tt-a1i/archify)（Apache-2.0。Node の CLI）で描く。メンバーが図の意味を下書き（`*.draft`）に書き、`roster figure draft` が JSON にし、`roster figure embed` が Archify で SVG にし、文書の図の決まり（`skill-sets/core/.claude/skills/_shared/figures.md`）の形に整えて埋める（AI-43・t-p9s6）。見た目の確かめと位置の直しは、skill `figure-fix` が agent type figure-fixer（`skill-sets/core/.claude/agents/figure-fixer.md`。Haiku・道具は Read と Bash・`omitClaudeMd`）で、文書の図の写し（`roster figure shot`）を見てする（置き場所で直すのは線だけ。時系列・時間割・やりとり・状態は位置の欄が無いので、傷を返すだけ）。

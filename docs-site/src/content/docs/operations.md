@@ -1,6 +1,6 @@
 ---
 title: 運用
-description: この repo を別の folder へ移す手順、Node の version の上げ方、依存が増えた PR を merge した後の手、セッションの台帳（castlist）が止まった時、ページの置き場（artifact-shelf）とメッセージの記録（pagetray）の起こし方と保ち方、画面のサーバー（callboard）の起こし方、使用量を見る画面（heptascope）の起こし方、メッセージキュー（NATS）の起こし方と止まった時、手元の builder（buildkit）の守り、レビュー（Staff Engineer メンバー）と監査（Auditor）の運び、課題の時間の分け（roster time）、image の digest を registry で読む（roster image digest）、CI と GitHub の見張り（roster watch）、push の前の確かめ（roster push）、メンバーが落ちた後の調べ方
+description: この repo を別の folder へ移す手順、Node の version の上げ方、依存が増えた PR を merge した後の手、セッションの台帳（castlist）が止まった時、ページの置き場（artifact-shelf）とメッセージの記録（pagetray）の起こし方と保ち方、画面のサーバー（callboard）の起こし方、使用量を見る画面（heptascope）の起こし方、画面のサーバーの作り直し（lightboard）の起こし方、メッセージキュー（NATS）の起こし方と止まった時、手元の builder（buildkit）の守り、レビュー（Staff Engineer メンバー）と監査（Auditor）の運び、課題の時間の分け（roster time）、image の digest を registry で読む（roster image digest）、CI と GitHub の見張り（roster watch）、push の前の確かめ（roster push）、メンバーが落ちた後の調べ方
 ---
 
 ## 課題の時間の分け（roster time）
@@ -557,6 +557,46 @@ AI の使用量（トークンと額）を、見る人が選んだ項目で見�
 - **止まっている時**: 使用量の画面が開けないだけで、メンバーの仕事と castlist は止まらない（heptascope は castlist を読むだけ）。止めるのは `roster infra run heptascope -- container stop heptascope`（「TPM に相談」の手続き）。host を起こし直すと止まったままになる。Product Manager が `roster setup` を打てば、ほかの container と一緒に y 1 つで起こし、`/healthz` も確かめる（heptascope の repo の宣言の `start`・`healthz`。[段 8](#設定が宣言した-container段-8)）。メンバーが起こす時は、DevOps Engineer メンバーが `roster infra run heptascope -- container start heptascope` で起こし、「確かめる」をする。
 - **版を上げる**: heptascope の新しい版が出て、この repo の `.heptascope-version` が上がった時（上げ方は [開発](/development/#heptascope使用量を見る画面とのつなぎ)の「heptascope を上げる時」）。castlist がその版の要る版より古ければ、先にそちらを上げる（castlist を上げるのは DevOps Engineer メンバーで、`roster castlist upgrade`。[castlist の版を上げる](#castlist-の版を上げる)）。その後、heptascope の docs の「[版を上げる](https://uraitakahito.github.io/heptascope/run.html#版を上げる)」の手順で、container を消して、新しい版で起こし直す（data が無いので、写しも移行も要らない。手順の 4 の「release の digest」は、`.heptascope-version` の `@` の後ろで照らす。release の値と同じ）。0.34.x 以前（前の名 hexascope の版）から上げる時は、先に 0.35.0 に上げて castlist を 6.0.0 にしてから、0.36.0 以降へ上げる（0.36.0 は前の名の受け渡しを読まない）。名を替えた時は前の名の container を止めて残し、0.36.0 に上げた後に消した（戻す時は下の「戻す」）。起こす行は上の「起こす」の新しい名で打つ（heptascope の docs の「[0.34.x 以前から上げる](https://uraitakahito.github.io/heptascope/run.html#034x-以前から上げる)」）。
 - **戻す**: この repo の `.heptascope-version` を前の版に戻す PR を先に入れてから、前の版の image で起こし直す（版の file が新しいままだと、次に起こし直す時に、また新しい版で起こしてしまう）。0.34.x 以前（前の名 hexascope の版）へ戻す時は、前の名で起こす: image は `ghcr.io/uraitakahito/hexascope:<版>`、版の file は `.hexascope-version`、container の名は `hexascope`（container に触る命令の頭は `roster infra run hexascope --`）、設定の名の頭は `HEXASCOPE_`（heptascope の docs の「[戻す](https://uraitakahito.github.io/heptascope/run.html#戻す)」）。前の名の container・GitHub の package・手元の image は、名を替えた後に消したので、image はどこからも取れない（要る時は、heptascope の repo の tag を取り出し、その `Containerfile` で作り直す。作り直した image の digest は release の物と違うので、版の file には作り直した image の digest を書き、release の digest では照らさない）。heptascope の repo の `.claude/roles/config.jsonc` から `infra.hexascope` の宣言をもう消していたら、`roster infra run hexascope` は断るので、先にそれを戻す PR を入れ、heptascope の本体を `git pull --ff-only` してから起こす（下の usagescope と同じ訳）。0.34.x 以前の版は castlist 6.0.0 の frame（`heptascope/1`）を読めないので、castlist も 5.2.x へ戻す。0.33.x 以前の版は、agent type の解説を画面が自分で `agents.json` の前の欄 `agents` から読んだが、その欄はもう出していないので、戻すと解説が出ない（ほかは動く）。0.4.0 以前（前の名 usagescope の版）へ戻す時は、前の名で起こす（heptascope の docs の「動かす」の「[戻す](https://uraitakahito.github.io/heptascope/run.html#戻す)」）: image は `ghcr.io/uraitakahito/usagescope:<版>`（package を消した後は手元の image の倉の物）、聞く先は `USAGESCOPE_CASTLIST_URL`、container の名は `usagescope`（container に触る命令の頭は `roster infra run usagescope --`）、版の file は `.usagescope-version`。heptascope の repo の `.claude/roles/config.jsonc` から `infra.usagescope` の宣言をもう消していたら、先にそれを戻す PR を入れ、heptascope の本体（project の folder の設定の `folders` が名指す作業の木）を `git pull --ff-only` してから起こす（宣言は GitHub の main でなく本体の作業の木から読まれるので、pull しないと、merge しても `roster infra run usagescope` は断ったまま）。
+
+## 画面のサーバーの作り直し（lightboard）
+
+callboard の画面を、Rust・WebAssembly・egui で作り直している画面のサーバー（別の repo の [lightboard](https://github.com/uraitakahito/lightboard)。web-capture の t-dex3 が作っている。t-tx48）。castlist・artifact-shelf・pagetray・four-keys・actions-stopwatch の記録を API で読み、画面に渡す。data は持たない（DB も volume も無い）。今は callboard（8803）と並べて動かすだけで、入れ替えない（画面の URL の path は callboard と同じ）。Apple Container（`container` CLI）で動かし、`127.0.0.1` だけで待ち受ける。起こす・止める・版を上げるのは DevOps Engineer メンバーだけで、命令は `roster infra run lightboard -- <命令>` で打つ（lightboard の repo の `.claude/roles/config.jsonc` が、環境 `lightboard` を「TPM に相談」の手続きで宣言している。手元の本体は `../web-capture/lightboard` で、project の folder の設定の `folders` が名指す）。
+
+| 物 | 値 |
+|---|---|
+| image | `ghcr.io/uraitakahito/lightboard:<版>`。版と digest は、この repo の `.lightboard-version`（`v<版>@<digest>`） |
+| container | `lightboard`（`127.0.0.1:8810` → 中の 8080。メモリは Apple Container の下限の 200 MiB、CPU は 1） |
+| URL | `http://127.0.0.1:8810/`（入口。上流ごとに、つながっているか）。`/healthz` が生きているかを返す（上流には聞かない） |
+| 聞く先 | callboard と同じ値を、名の頭を `LIGHTBOARD_` に替えて渡す（名と中身は callboard の `CALLBOARD_…` と揃えてある）: `LIGHTBOARD_CASTLIST_URL=http://castlist.box:8080`・`LIGHTBOARD_PAGETRAY_URL=http://pagetray.box:8080`・`LIGHTBOARD_ARTIFACT_SHELF_URL=http://artifact-shelf.box:8080`（この 3 つは必ず要る）・`LIGHTBOARD_FOUR_KEYS_URL=http://four-keys.box:8080`・`LIGHTBOARD_ACTIONS_STOPWATCH_URL=http://actions-stopwatch.box:8809`（この 2 つは任意）。みな container の名でつなぐ（callboard の「聞く先」と同じ訳） |
+| 返事の先を付け始めた時刻 | `LIGHTBOARD_EXCHANGES_SINCE=2026-11-28T08:21:46Z`（callboard の `CALLBOARD_EXCHANGES_SINCE` と同じ値・同じ訳） |
+| link の頭 | `LIGHTBOARD_ARTIFACT_SHELF_LINK_URL`・`LIGHTBOARD_HEPTASCOPE_LINK_URL`・`LIGHTBOARD_AUTHZDESK_LINK_URL`。既定（`http://127.0.0.1:8801`・`8804`・`8805`）のままでよいので渡さない |
+| 待ち受け | `LIGHTBOARD_LISTEN`（container の中。既定は `0.0.0.0:8080`。ふだんは渡さない） |
+| data | 無い。止めても、消しても、起こし直せば元のまま |
+
+設定の名・中身・既定は、lightboard の [`crates/server/src/config.rs`](https://github.com/uraitakahito/lightboard/blob/main/crates/server/src/config.rs) の頭の表にある。下は、この repo の側の決まりだけを書く。
+
+- **起こす版**: `.lightboard-version` の版。`<版>` は `@` の前。取った image の digest が `@` の後ろと同じかを見る（`roster image digest ghcr.io/uraitakahito/lightboard:<版>@sha256:<digest>`。lightboard の release にも digest が書いてある）。
+- **起こす**:
+
+  ```sh
+  roster infra run lightboard -- container run -d --name lightboard \
+    -p 127.0.0.1:8810:8080 \
+    -m 200M -c 1 \
+    -e LIGHTBOARD_CASTLIST_URL=http://castlist.box:8080 \
+    -e LIGHTBOARD_PAGETRAY_URL=http://pagetray.box:8080 \
+    -e LIGHTBOARD_ARTIFACT_SHELF_URL=http://artifact-shelf.box:8080 \
+    -e LIGHTBOARD_FOUR_KEYS_URL=http://four-keys.box:8080 \
+    -e LIGHTBOARD_ACTIONS_STOPWATCH_URL=http://actions-stopwatch.box:8809 \
+    -e LIGHTBOARD_EXCHANGES_SINCE=2026-11-28T08:21:46Z \
+    ghcr.io/uraitakahito/lightboard:<版>
+  ```
+
+  `-p` には必ず `127.0.0.1:` を書く（`-p 8810:8080` と書くと LAN に開く）。
+- **起こす順**: 上流より先に起こしてもよい（聞けない間は、入口に届かない訳を出す）。
+- **確かめる**: `container list` で動いていること。`curl -s http://127.0.0.1:8810/healthz` の `status` が `ok`、`version` が起こした版（`.lightboard-version` の `@` の前の `v` を除いた物）、`web` が `built` であること。`lsof -nP -iTCP:8810 -sTCP:LISTEN` で `127.0.0.1:8810` だけに開いていること。入口（`http://127.0.0.1:8810/`）で上流の 5 つがつながっていること。使用量・Four Keys・メッセージ・課題の一覧の画面（callboard と同じ path）が開き、callboard と同じ物がざっと出ていること。`container logs lightboard` に誤りの行が無いこと。
+- **止まっている時**: lightboard の画面が開けないだけで、メンバーの仕事と callboard は止まらない（lightboard は上流を読むだけ）。止めるのは `roster infra run lightboard -- container stop lightboard`（「TPM に相談」の手続き）。host を起こし直すと止まったままになるので、DevOps Engineer メンバーが `roster infra run lightboard -- container start lightboard` で起こし、「確かめる」をする（lightboard の repo の宣言に `start` が入れば、[段 8](#設定が宣言した-container段-8) の `roster setup` も起こす）。
+- **版を上げる**: lightboard の新しい版が出て、この repo の `.lightboard-version` が上がった時（上げ方は [開発](/development/#lightboard画面のサーバーの作り直しとのつなぎ)の「lightboard を上げる時」）。lightboard の `CHANGELOG.md` の上流の要る版を見て、上流がその版より古ければ、先にそちらを上げる。その後、container を消して、新しい版で起こし直す（data が無いので、写しも移行も要らない）。
+- **戻す**: この repo の `.lightboard-version` を前の版に戻す PR を先に入れてから、前の版の image で起こし直す（版の file が新しいままだと、次に起こし直す時に、また新しい版で起こしてしまう）。やめる時は、`container stop lightboard` と `container delete lightboard` を `roster infra run lightboard --` の頭で打つ（callboard は動いたままなので、画面は callboard で見る）。
 
 ## メッセージキュー（NATS）
 
