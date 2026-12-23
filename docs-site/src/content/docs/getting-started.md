@@ -5,7 +5,7 @@ description: Node と pnpm の入れ方・install と、TPM メンバーを起�
 
 ## Node と pnpm を入れる
 
-Node の version は repo の一番上の `.node-version` で決める。nodenv で入れる。
+Node の version は repo の一番上の `.node-version` で決める。nodenv で入れる。roster の clone がまだなら、先に下の「[新しい環境での準備](#新しい環境での準備)」の 2 をする。
 
 ```sh
 cd </foo/bar/roster> # rosterの置き場所
@@ -19,18 +19,43 @@ npm install -g corepack && corepack enable && nodenv rehash   # pnpm を出す�
 新しい環境で初めて roster を動かす時に、1 度だけ次の順で準備する。
 
 1. Apple Container を入れる（[release](https://github.com/apple/container/releases) の installer）。
-2. Node と pnpm を入れ（上の節）、roster の `cli/` で `pnpm install --frozen-lockfile` を打つ。
-3. project の folder を作り、使う repo（[roster](https://github.com/uraitakahito/roster)・[castlist](https://github.com/uraitakahito/castlist)・[artifact-shelf](https://github.com/uraitakahito/artifact-shelf)・[pagetray](https://github.com/uraitakahito/pagetray)・[callboard](https://github.com/uraitakahito/callboard)）を clone して置く。
-4. project の folder で `roster setup` を打つ。
+2. TPM メンバーを起こす folder（project の folder。場所と名は自由）を作り、その直下に、使う repo を 5 つ clone する。`</your/workspace>` は、作る folder の path に読み替える。
+
+   ```sh
+   mkdir -p </your/workspace>
+   cd </your/workspace>
+   git clone https://github.com/uraitakahito/roster.git
+   git clone https://github.com/uraitakahito/castlist.git
+   git clone https://github.com/uraitakahito/artifact-shelf.git
+   git clone https://github.com/uraitakahito/pagetray.git
+   git clone https://github.com/uraitakahito/callboard.git
+   ```
+
+   動かすのは roster の clone だけ。ほかの 4 つは、build も起動もしない（container は、5 の `roster setup` が公開の image から作る）。clone しておくのは、各 repo の `.claude/roles/config.jsonc` にある、共有の container を守る宣言を roster が読むため（[設定の「直下の folder の設定」](/configuration/#直下の-folder-の設定)）。
+3. 同じ folder に、roster の設定の file を作る。書くのは、セッションの台帳（castlist）の URL。これが無いと、5 の `roster setup` は何も作らずに断る。
+
+   ```sh
+   mkdir -p .claude/roles
+   echo '{ "castlist": "http://127.0.0.1:8802" }' > .claude/roles/config.jsonc
+   ```
+
+4. Node と pnpm を入れ（上の節）、roster の依存を入れる。
+
+   ```sh
+   cd </your/workspace>/roster/cli
+   pnpm install --frozen-lockfile
+   ```
+
+5. project の folder で `roster setup` を打つ。
 
    ```sh
    cd </your/workspace>
-   /foo/bar/roster/cli/bin/roster setup --check   # 見るだけ（何も作らない）
-   /foo/bar/roster/cli/bin/roster setup
+   roster/cli/bin/roster setup --check   # 見るだけ（何も作らない）
+   roster/cli/bin/roster setup
    ```
 
    詳しくは[運用の「新しい環境の準備」](/operations/#新しい環境の準備roster-setup)。container が止まった時（PC の再起動の後など）も、同じ `roster setup` を打つ（[運用の「止まった時」](/operations/#止まった時pc-の再起動の後など)）。
-5. 下の「起動のしかた」で TPM（Technical Program Manager）メンバーを起こす。
+6. 下の「起動のしかた」で TPM（Technical Program Manager）メンバーを起こす。そこの `/foo/bar/roster` は、2 で clone した `</your/workspace>/roster`。
 
 ## 起動のしかた
 
