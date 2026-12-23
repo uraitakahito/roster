@@ -1,8 +1,8 @@
 // Codex CLI でメンバーを起こす時の決め（AI-82）: どの CLI で起こすか、起こす前の置き場（$CODEX_HOME）の確かめ、codex を呼ぶ引数。
-// 起こす口（roster run-role）は、名簿の行の cli が codex のメンバーを codex で起こす。メンバーを起こす命令（roster ask review など）は、
-// 手順書が揃うまで、Codex を選んでも起こさずに止まる（assertCliReady）。
+// 起こす口（roster run-role）は、名簿の行の cli が codex のメンバーを codex で起こす。Codex で起こせるのは、手順書の読み替え（CODEX_SKILL_SWAPS）を
+// 持つ役割だけ（今は Staff Engineer メンバー）。ほかの役割は、メンバーを起こす命令が起こさずに止まる（assertCliReady）。
 import { spawnSync, type SpawnSyncOptions, type SpawnSyncReturns } from 'node:child_process';
-import { existsSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { codexHooks } from './guard.ts';
 import { ENV_NAMES, envName } from './env.ts';
@@ -17,14 +17,24 @@ const AUTH_FILE = 'auth.json';
 /** メンバーを起こす CLI を決める: 名指し（課題ごと。roster review cli）→ 設定の cli → Claude Code。 */
 export const cliFor = (config: CliChoice | undefined, named?: Cli): Cli => named ?? config?.cli ?? 'claude';
 
+/** 名簿の行に書く Codex の欄（cli と、設定に在る時の model・effort）。 */
+export const codexChoice = (config: CliChoice | undefined): CliChoice => ({
+  cli: 'codex',
+  ...(config?.codexModel === undefined ? {} : { codexModel: config.codexModel }),
+  ...(config?.codexEffort === undefined ? {} : { codexEffort: config.codexEffort }),
+});
+
 /**
  * Codex で起こす前の確かめ。Claude Code なら何もしない。
  * 置き場の環境変数 CODEX_HOME が無い・その下に login の印が無い時は、Product Manager の手を 1 行で出して止まる
  * （Codex は CODEX_HOME が無いと ~/.codex を読む。そこは別の login・鍵の置き場でありうるので、黙って落ちない）。
- * 置き場が揃っていても、この版では止まる（起こす口（roster run-role）と待つ所は在るが、手順書がまだ無い）。
+ * 手順書の読み替えを持たない役割（今は Staff Engineer メンバーのほか）は、置き場を見る前に止まる。
  */
 export function assertCliReady(cli: Cli, role: RoleName, env: NodeJS.ProcessEnv): void {
   if (cli === 'claude') return;
+  if (CODEX_SKILL_SWAPS[role] === undefined) {
+    throw new TpmError(`${role} を Codex で起こす設定ですが、この版の roster が Codex で起こせるのは Staff Engineer メンバーだけです。メンバーは起こしていません。設定の ${role}.cli を消してください`);
+  }
   const home = env.CODEX_HOME;
   if (home === undefined || home === '') {
     throw new TpmError(`${role} を Codex で起こす設定ですが、この命令を打った session の環境に CODEX_HOME がありません。メンバーは起こしていません（~/.codex は使いません）。Product Manager の手: shell の設定で CODEX_HOME を export し、この命令を打つ session（TPM メンバーか課題のメンバー）を起こし直してください`);
@@ -32,8 +42,59 @@ export function assertCliReady(cli: Cli, role: RoleName, env: NodeJS.ProcessEnv)
   if (!existsSync(join(home, AUTH_FILE))) {
     throw new TpmError(`${role} を Codex で起こす設定ですが、Codex の置き場（${home}）に login の印（${AUTH_FILE}）がありません。メンバーは起こしていません。Product Manager の手: Claude Code の外の terminal で codex login を打ってください`);
   }
-  throw new TpmError(`${role} を Codex で起こす設定ですが、この版の roster は、まだ Codex でメンバーを起こせません。メンバーは起こしていません。設定の ${role}.cli を消してください（課題を名指してあれば、roster review cli <課題の Key> claude で戻す）`);
 }
+
+/**
+ * 役割の手順書（Claude Code の skill の SKILL.md）を Codex CLI の手順書に読み替える表（[前の字, 後の字] の並び）。手順書は 2 つ持たず、起こすたびに同じ file から作る。
+ * 表を持つ役割だけが、Codex で起こせる。`${CLAUDE_SKILL_DIR}` は、どの役割でも、元の skill の folder の本当の path に替える（codexSkill）。
+ * 前の字が手順書に無ければ、codexSkill が止まる（手順書を直した人が、この表も直す。読み替えの後に Claude Code だけの言葉が残らないことは、試験が本物の手順書で見る）。
+ */
+export const CODEX_SKILL_SWAPS: Partial<Record<RoleName, [string, string][]>> = {
+  'staff-engineer': [
+    ['が起こした Claude Code が、最初の入力 `/staff-engineer` で使う。', 'が起こした Codex CLI が、最初の入力 `$staff-engineer` で使う。'],
+    // Claude Code だけの欄（Codex CLI は読まない）。
+    ['disable-model-invocation: true\n', ''],
+    ['Staff Engineer メンバーの Claude Code', 'Staff Engineer メンバーの Codex CLI'],
+    ['（file は Read tool と `cat`・`rg` でも読める）', '（file は `cat`・`rg` でも読める）'],
+    ['通った後なら Read tool でも読める', '通った後なら `cat`・`rg` でも読める'],
+    // Codex CLI には、裏で動かして終わりに起こされる道具が無い。
+    ['長い物は Bash の `run_in_background` で）', '長い物も表で打ち、終わるまで待つ）'],
+    ['手元の Bash では流さない', '手元の shell では流さない'],
+    // 差分のバグ探しは、Claude Code の /code-review・/security-review でなく、自分で差分を読む（ほかの agent は起こせない）。
+    [
+      '差分のバグ探しは、Claude Code の `/code-review` を、自分の場所（メンバーが起きた folder）のまま使う（subagent も同じ folder で起き、PR の head を手元に持つ）（要れば `/security-review` も）。その指摘は、自分で差分を開いて確かめてから載せる。`/code-review` が見ない所（依頼書・計画との合い、repo の決まり、試験が求めを確かめているか、文書とコードの食い違い）は自分で見る。',
+      '差分のバグ探しは、PR の clone の `roster review git -- diff origin/main...HEAD` の差分を、自分で読んでする（バグと、安全の穴の両方を探す。周りのコードも開いて確かめてから載せる）。依頼書・計画との合い、repo の決まり、試験が求めを確かめているか、文書とコードの食い違いも見る。',
+    ],
+  ],
+};
+
+/** 手順書の本文を、Codex CLI の物に読み替える。skillDir は、元の skill の folder（`${CLAUDE_SKILL_DIR}` の替わり）。 */
+export function codexSkill(role: RoleName, text: string, skillDir: string): string {
+  const swaps: [string, string][] = [...(CODEX_SKILL_SWAPS[role] ?? []), ['${CLAUDE_SKILL_DIR}', skillDir]];
+  return swaps.reduce((body, [from, to]) => {
+    if (!body.includes(from)) throw new TpmError(`${role} の手順書（SKILL.md）に、Codex CLI へ読み替える字が見つかりません: 「${from}」。手順書を直したら、読み替えの表（cli/src/codex.ts の CODEX_SKILL_SWAPS）も直してください。メンバーは起こしていません`);
+    return body.replaceAll(from, to);
+  }, text);
+}
+
+/**
+ * Codex CLI のメンバーの自分の場所に置く指示の file（AGENTS.md）。Codex CLI が、会話の始まりに読む。
+ * 中身は、返す言葉と、共通の決まり（protocol.md。Claude Code の言葉で書いてある）を読む時の読み替えの表だけ。
+ */
+export const CODEX_AGENTS = `# roster のメンバー（Codex CLI）
+
+- 返答と報告は日本語で書く。
+- 共通の決まり（protocol.md）は、Claude Code の言葉で書いてある。Codex CLI では、下の表のとおりに読み替える。
+
+| 書いてある言葉 | Codex CLI では |
+|---|---|
+| メンバーを動かす Claude Code | Codex CLI |
+| Read tool で読む・Read で読み直す | shell の \`cat\`・\`rg\` で読む |
+| Bash・Monitor（shell の命令を動かす道具） | shell の道具 |
+| Bash の \`run_in_background\` で打つ・裏で起こして手を止める | 表で打ち、終わるまで待つ（裏で動かして、終わりに起こされる道具は無い） |
+| \`/clear\`・\`/model\`・\`/effort\` | 打たない |
+| subagent・Skill tool で呼ぶ skill | 使わない（ほかの agent は起こせない） |
+`;
 
 /** roster が動きを確かめた Codex CLI の版。これより新しい版では、起こす時に 1 行の警告を出す（止めない）。 */
 export const CODEX_TESTED = '0.179.0';
@@ -110,6 +171,7 @@ export function siftedBack(key: string, env: NodeJS.ProcessEnv): Record<string, 
  * - shell_environment_policy: 名に KEY・SECRET・TOKEN を含む変数を、メンバーの shell に渡さない（ignore_default_excludes=false。0.179.0 の既定は渡す）。
  *   レビューで読む字は外から来て、囲いは通信を許すので、利用者の環境の鍵をメンバーの命令に見せない。名が絞りに当たる roster の変数
  *   （$ROSTER_KEY・$ROSTER_FOUR_KEYS_URL。siftedBack）だけは set で渡し直す（$ROSTER_KEY が落ちると、メンバーの roster の命令が自分を知れない。Codex は、絞りの後に set を入れる）。
+ * - notify=[]: 置き場の設定の notify（回の終わりに呼ぶ外の命令。利用者の app が書き足すことがある）を、roster の起こすメンバーでは呼ばせない。
  * - 囲い: workspace-write（書けるのは自分の場所と writable）。通信は許す（roster の命令が、メッセージキュー・置き場・GitHub と話す）。承認は聞かない（止めるのは guard の hook と囲い）。
  * - model と effort: 名簿の codexModel・codexEffort が在る時だけ渡す（無ければ置き場の設定の既定）。名簿の model・effort は Claude Code の物なので渡さない。
  * - 最初の入力: 役割の skill を、Codex の呼び方（`$` に skill の名を続ける）で。
@@ -128,6 +190,8 @@ export function codexArgs(record: RoleRecord, launch: CodexLaunch): string[] {
     'agents.enabled=false',
     '-c',
     'web_search="disabled"',
+    '-c',
+    'notify=[]',
     '-c',
     'shell_environment_policy.ignore_default_excludes=false',
     '-c',
@@ -184,6 +248,30 @@ export function writeCodexHooks(cwd: string, tpmBin: string): string {
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, `${codexHooks(tpmBin)}\n`);
   return place;
+}
+
+/** 役割の skill の名（最初の入力 `/staff-engineer` の `/` の後ろ）。 */
+const skillName = (role: RoleName): string => ROLES[role].prompt.slice(1).split(' ')[0] ?? role;
+
+/** Codex CLI のメンバーの手順書の path（自分の場所の `.agents/skills/<名>/SKILL.md`。Codex CLI は、起きた folder の .agents/skills を探す）。 */
+export const codexSkillPath = (place: string, role: RoleName): string => join(place, '.agents', 'skills', skillName(role), 'SKILL.md');
+
+/**
+ * 役割の手順書と指示の file を、自分の場所に書く（writeCodexHooks の隣で、起こすたびに書き直す）。
+ * 手順書は、skill セットの folder（名簿の addDirs。core が先）の `.claude/skills/<名>/SKILL.md` を読み替えて、`.agents/skills/<名>/SKILL.md` に置く。
+ * Codex の囲いは、場所の .agents を読むだけにするので、起きたメンバーの命令からは手順書を書き替えられない。場所に人の書いた AGENTS.md が在れば、上書きせずに止まる。place は、場所の本当の path（writeCodexHooks の返り）。
+ */
+export function writeCodexSkill(place: string, role: RoleName, skillSets: string[]): void {
+  const sources = skillSets.map(dir => join(dir, '.claude', 'skills', skillName(role)));
+  const source = sources.find(dir => existsSync(join(dir, 'SKILL.md')));
+  if (source === undefined) throw new TpmError(`${role} の手順書（SKILL.md）が見つかりません（探した所: ${sources.join('・')}）。メンバーは起こしていません`);
+  // 人の書いた指示の file を上書きしない（--cwd で project の folder を名指した時など）。roster が書いた物は、頭の行で見分けて書き直す。
+  const agents = join(place, 'AGENTS.md');
+  if (existsSync(agents) && !readFileSync(agents, 'utf8').startsWith(CODEX_AGENTS.split('\n', 1)[0] ?? '')) throw new TpmError(`${place} に、roster が書いた物でない AGENTS.md が在ります（上書きしません）。メンバーは起こしていません。Codex で起こすメンバーの場所には、AGENTS.md の無い folder を使ってください`);
+  const file = codexSkillPath(place, role);
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, codexSkill(role, readFileSync(join(source, 'SKILL.md'), 'utf8'), realpathSync(source)));
+  writeFileSync(agents, CODEX_AGENTS);
 }
 
 /** hook が動いた印の file（状態の folder の下。会話の id ごと）。 */

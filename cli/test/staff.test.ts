@@ -116,7 +116,7 @@ describe('roster assign --role staff-engineer', () => {
     expect(requireRole(w.tpm, 'AI-8.staff')).toMatchObject({ model: 'claude-fable-5-2', effort: 'max' });
   });
 
-  test('Codex を選んだ課題は、この版では起こさずに止まる。名指し（roster review cli）は設定に勝つ（AI-82）', async () => {
+  test('Codex を選んだ課題は、置き場が揃っていなければ起こさずに止まる。名指し（roster review cli）は設定に勝つ（AI-82）', async () => {
     const w = await started({ 'staff-engineer': { cli: 'codex' } });
     const pages = w.store.pages.size;
     // 置き場の環境変数が無ければ、~/.codex へ落ちずに止まる。
@@ -124,15 +124,37 @@ describe('roster assign --role staff-engineer', () => {
     const home = mkdtempSync(join(tmpdir(), 'roster-codex-'));
     const tpm = { ...w.tpm, env: { ...w.tpm.env, CODEX_HOME: home } };
     await expect(assign(tpm, 'AI-8', STAFF)).rejects.toThrow(/login の印（auth\.json）がありません/);
-    writeFileSync(join(home, 'auth.json'), '{}');
-    await expect(assign(tpm, 'AI-8', STAFF)).rejects.toThrow(/この版の roster は、まだ Codex でメンバーを起こせません/);
     // 止まった回は、依頼書を置かず、メンバーも起こさない。
     expect(w.store.pages.size).toBe(pages);
     expect(w.wire.list().map(s => s.address)).toEqual(['file:1']);
     // claude と名指した課題は、設定が codex でも Claude Code で起きる。
     expect(reviewCli(tpm, 'AI-8', 'claude')).toEqual(['AI-8 のレビューのメンバーを Claude Code で起こすと名簿に書いた（設定の staff-engineer.cli より先に効く）', '次に Staff Engineer メンバーを起こす時（roster ask review）から効く']);
     await assign(tpm, 'AI-8', STAFF);
-    expect(requireRole(tpm, 'AI-8.staff')).toMatchObject({ role: 'staff-engineer', address: 'file:2' });
+    const record = requireRole(tpm, 'AI-8.staff');
+    expect(record).toMatchObject({ role: 'staff-engineer', address: 'file:2' });
+    // Claude Code で起こした行には、Codex の欄を書かない（今までの行と同じ）。
+    expect(Object.keys(record).filter(k => k === 'cli' || k.startsWith('codex'))).toEqual([]);
+  });
+
+  test('置き場が揃っていれば、Codex を選んだ課題の Staff Engineer メンバーを起こし、名簿の行に cli と Codex の model・effort を書く（AI-82）', async () => {
+    const w = await started({ 'staff-engineer': { cli: 'codex', codexModel: 'gpt-x' } });
+    const home = mkdtempSync(join(tmpdir(), 'roster-codex-'));
+    writeFileSync(join(home, 'auth.json'), '{}');
+    const tpm = { ...w.tpm, env: { ...w.tpm.env, CODEX_HOME: home } };
+    await assign(tpm, 'AI-8', STAFF);
+    const record = requireRole(tpm, 'AI-8.staff');
+    expect(record).toMatchObject({ role: 'staff-engineer', address: 'file:2', cli: 'codex', codexModel: 'gpt-x' });
+    expect(record.codexEffort).toBeUndefined();
+  });
+
+  test('設定が claude でも、codex と名指した課題は Codex で起きる（AI-82）', async () => {
+    const w = await started();
+    const home = mkdtempSync(join(tmpdir(), 'roster-codex-'));
+    writeFileSync(join(home, 'auth.json'), '{}');
+    const tpm = { ...w.tpm, env: { ...w.tpm.env, CODEX_HOME: home } };
+    reviewCli(tpm, 'AI-8', 'codex');
+    await assign(tpm, 'AI-8', STAFF);
+    expect(requireRole(tpm, 'AI-8.staff')).toMatchObject({ cli: 'codex', address: 'file:2' });
   });
 
   test('roster review cli は、役割の無い session だけが打ち、課題のメンバーの行に書く。動いているレビューのメンバーは替えない（AI-82）', async () => {

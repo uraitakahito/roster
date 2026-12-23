@@ -1,8 +1,9 @@
-// roster after-compact: 文脈を圧縮した後に、読み直す物と受け持ちを出す（SessionStart の hook。matcher は compact。guard.ts の guardSettings）。
+// roster after-compact: 文脈を圧縮した後に、読み直す物と受け持ちを出す（SessionStart の hook。matcher は compact。guard.ts の guardSettings と codexHooks）。
 // hook の標準出力は、圧縮の後の文脈に入る。skill の本文は 5,000 トークンまでしか戻らず、Read で読んだ protocol.md は要約に消えるため（t-ytmq の result-1・plan-6 の PR 2）。
 // 読むだけ: 送らない・状態を書かない・名乗らない（roster hello は使わない）。読めない物があっても 0 で終わる（hook が圧縮の後の続きを止めないため）。
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { codexSkillPath } from '../codex.ts';
 import { createContext, type Context } from '../context.ts';
 import { envOf } from '../env.ts';
 import { branchPrefixes } from '../own-pr.ts';
@@ -30,8 +31,11 @@ function rereadPaths(root: string, skillSets: string[], role: RoleName | undefin
   return [skill, join(core, '_shared', 'protocol.md')];
 }
 
-/** 頭の行（どのメンバーでも、TPM メンバーでも出す）。 */
-const header = (paths: string[]): string[] => ['文脈を圧縮した。続ける前に、次を Read で読み直す:', ...paths.map(p => `- ${p}`)];
+/** 頭の行（どのメンバーでも、TPM メンバーでも出す）。tool は、読む道具の名（Claude Code は Read。Codex CLI は shell の cat）。 */
+const header = (paths: string[], tool = 'Read'): string[] => [`文脈を圧縮した。続ける前に、次を ${tool} で読み直す:`, ...paths.map(p => `- ${p}`)];
+
+/** Codex CLI のメンバーが読み直す file: 手順書は、自分の場所に置いた読み替えの後の物（roster run-role が起こす時に書く）。決まりは同じ file。 */
+const codexHeader = (record: RoleRecord, paths: string[]): string[] => header([codexSkillPath(record.cwd, record.role), ...paths.slice(1)], 'shell の `cat`');
 
 /** 開いた PR を探す gh の引数（答えない時は、同じ検索をメンバーが自分で打つ）。 */
 const searchArgs = (prefix: string): string[] => ['search', 'prs', '--author', '@me', '--state', 'open', '--json', 'url,title', '--', `head:${prefix}/`];
@@ -99,7 +103,8 @@ export function afterCompact(make: () => Context = () => createContext(), option
     // 役割は名簿の行で決める（無ければ $ROSTER_ROLE）。
     const record = readRole(ctx, key);
     if (record === undefined) return [...paths(roleOf(ctx.env)), `受け持ち: ${key}（名簿に居ない）`];
-    return [...paths(record.role), ...memberLines(ctx, record, options.prTimeoutMs ?? PR_TIMEOUT_MS)];
+    const head = record.cli === 'codex' ? codexHeader(record, rereadPaths(ctx.root, ctx.skillSets, record.role)) : paths(record.role);
+    return [...head, ...memberLines(ctx, record, options.prTimeoutMs ?? PR_TIMEOUT_MS)];
   }
   catch (e) {
     return [...paths(roleOf(ctx.env)), `受け持ちを読めなかった: ${(e as Error).message}`];

@@ -733,7 +733,7 @@ describe('Codex CLI の待つ者が起こす段（roster mail wait --queue。AI-
     expect(s.slept).toHaveLength(30);
     const [incident] = readIncidents(w.tpm);
     expect(incident).toMatchObject({ key: 't-x7k2', source: 'watch', type: 'reliability', tags: [GONE_WAITER_TAG] });
-    expect(incident?.text).toBe('Codex CLI のメンバー t-x7k2 を、待つ者が起こせなかった: 会話の列に字を積んだが、30 秒の内に回が始まらなかった（字は列に残っている。メンバーが次に動く時に渡る）');
+    expect(incident?.text).toBe('Codex CLI のメンバー t-x7k2 を、待つ者が起こせなかった: 会話の列に字を積んだが、30 秒の内に回が始まらなかった（回が長いと立つことがある。字は列に残っている。メンバーが次に動く時に渡る）');
     expect(incident?.unsent).toBeUndefined();
     expect(left(w, 'tpm').map(m => m.text).join('\n')).toContain('待つ者が起こせなかった');
   });

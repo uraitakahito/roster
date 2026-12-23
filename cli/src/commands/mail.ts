@@ -825,7 +825,7 @@ export async function mailQueue(ctx: Context, stdin: string, text: string, queue
   }
   if (ledgerBlocked(ctx) !== undefined) return false;
   const what = failed === undefined
-    ? `会話の列に字を積んだが、${QUEUE_WAIT_MS / 1000} 秒の内に回が始まらなかった（字は列に残っている。メンバーが次に動く時に渡る）`
+    ? `会話の列に字を積んだが、${QUEUE_WAIT_MS / 1000} 秒の内に回が始まらなかった（回が長いと立つことがある。字は列に残っている。メンバーが次に動く時に渡る）`
     : `会話の列に字を積めなかった（${failed}）。渡す字は、メンバーに渡っていない`;
   const incident = addIncident(ctx, { key: envOf(ctx.env, 'KEY') ?? '', source: 'watch', type: 'reliability', tags: [GONE_WAITER_TAG], text: `Codex CLI のメンバー ${name} を、待つ者が起こせなかった: ${what}` });
   if (!await sendFoundIncident(ctx, incident, [])) writeIncident(ctx, { ...incident, unsent: true });
