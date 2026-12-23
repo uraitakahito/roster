@@ -114,7 +114,7 @@ Claude Code は知らせずに `general-purpose`（親の model。メンバー�
 
 | skill | 起こす人 | メンバー | すること |
 |---|---|---|---|
-| `/tpm` | Product Manager（`roster start` を打つ。claude を起動し、最初のプロンプトとして `/tpm` を送る） | TPM | Product Manager を助け、課題ごとにメンバーを割り当てる |
+| `/tpm` | Product Manager（`roster start` を打つ。claude を起動し、最初のプロンプトとして `/tpm` を送る） | TPM（Technical Program Manager） | Product Manager を助け、課題ごとにメンバーを割り当てる |
 | `/software-engineer` | TPM（`roster assign <Key> --role software-engineer`）。分けた課題では Tech Lead メンバー（`roster member add <名>`。repo のメンバー） | Software Engineer | 課題 1 つを受け持つ。`roster hello` で依頼書の URL を受け取り、調査・提案・計画・実装・テストを worktree で進め、成果をページ（置き場の HTML）と PR で出す（PR はみなレビューを受け、`roster ship` で merge する）。TPM メンバーが【dismiss】を送るまで、同じ課題の続きを同じメンバーが受ける |
 | `/tech-lead` | TPM（`roster assign <Key> --role tech-lead`） | Tech Lead | いくつもの repo に渡る課題 1 つの全体をまとめる。計画（並べられる仕事の組・分けるかの見立て・メンバーの数）と repo の境の取り決めを書き、repo ごとのメンバー（Software Engineer メンバー）を `roster member add` で起こして依頼書を渡し、その計画と PR をレビューし、repo をまたぐ合わせの PR を出す。自分では repo を受け持たない。repo のメンバーとのやりとりは、TPM メンバーを通らず、じかに届く |
 | `/devops-engineer` | TPM（`roster assign devops --role devops-engineer`） | DevOps Engineer | project の設定に書いた環境のビルド・デプロイ・整備と、ページの置き場（環境 `artifact-shelf`）とメッセージの記録（環境 `pagetray`）と画面のサーバー（環境 `callboard`）と使用量を見る画面（環境 `heptascope`）を起こして保つこと。共有の環境を変える前に、環境ごとの手続きに従って、TPM メンバーへの相談か Product Manager の承認を取る |

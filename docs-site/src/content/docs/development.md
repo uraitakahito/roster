@@ -43,7 +43,7 @@ workflow のどの job にも、時間の上限（`timeout-minutes`）を付け�
 | `cli/src/roster.ts`・`cli/src/state.ts`・`cli/src/reviews.ts` | 名簿と、状態の folder と、レビューの頼みの記録 |
 | `cli/src/transport/` | 連携の口（`types.ts`。居場所を動かす口 `Runtime` と、居場所に見せる口 `Display`。メッセージは運ばない）、口の表（`ports.ts`。宛先の頭で口を選ぶ）と adapter（`herdr.ts`・`file.ts`） |
 | `cli/src/mailroom/` | 配りの口（`types.ts`。預ける・数える・取り置く・渡せたと返す、など）と adapter（`nats.ts`。試験用は `memory.ts`）。メンバーどうしのメッセージは、いつもここを通る |
-| `cli/src/mail.ts`・`cli/src/commands/mail.ts` | メッセージを NATS で配る道の、手元の物（受け手の名・名乗り・印・渡した記録）と、hook の命令（`roster mail …`）・TPM メンバーの側の片付け |
+| `cli/src/mail.ts`・`cli/src/commands/mail.ts` | メッセージを NATS で配る道の、手元の物（受け手の名・名乗り・印・渡した記録）と、hook の命令（`roster mail …`）・TPM（Technical Program Manager）メンバーの側の片付け |
 | `cli/src/tracker/` | 課題管理の口（`types.ts`）と adapter（`jira.ts`・`github.ts`）、課題の Key の形で adapter を選ぶ `routed.ts` |
 | `cli/src/guard.ts` | guard |
 | `cli/src/usage.ts` | セッションの「トークンの使用量」を、Claude Code の session の記録から数える純な関数（回を読む・値段の表・時計の 10 分の枠と種類ごとの行にまとめる）。castlist の数の表へ送る行の形を作る。file も castlist も触らない。写しを読んで castlist へ送る取り込み・片付け・突き合わせは `cli/src/commands/usage.ts`（[決まりの実装](/protocol/#トークンの使用量)） |
