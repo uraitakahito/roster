@@ -1,8 +1,8 @@
-// Codex CLI の会話の記録（rollout。JSONL）から、使った量と、5 時間の枠の残りを読む所（AI-82）。
+// Codex CLI の会話の記録（rollout。JSONL）から、使った量と、枠（5 時間と 1 週）の残りを読む所（AI-82）。
 //
 // rollout は `$CODEX_HOME/sessions/<年>/<月>/<日>/rollout-<時刻>-<会話の id>.jsonl`。行は `{timestamp, ordinal, type, payload}`（Codex CLI 0.179.0 の source と実機で確かめた形）。
 // - 使った量の行: `type` が `token_usage_record`。`payload.usage` が API リクエスト 1 回の数（`turn_token_usage`・`thread_token_usage` は積み上げなので読まない）。
-// - 枠の行: `type` が `event_msg` で `payload.type` が `token_count`。`payload.rate_limits` の `primary`・`secondary` のうち、`window_minutes` が 300 の方が 5 時間の枠。
+// - 枠の行: `type` が `event_msg` で `payload.type` が `token_count`。`payload.rate_limits` の `primary`・`secondary` が枠で、`window_minutes` が 300 なら 5 時間の枠、10080 なら 1 週の枠（Plus の席の実機で、primary が 300・secondary が 10080）。
 //
 // 行を読む関数は純（渡された字だけを読む）。file を触るのは、探す関数（findRollout・latestLimit）と、終わりを読む関数（limitOfFile）だけ。
 // 会話の字・命令の出力は読まない（使うのは、時刻・model・usage の数・応答の id・枠の数だけ）。
@@ -10,8 +10,10 @@ import { closeSync, fstatSync, openSync, readdirSync, readSync, statSync } from 
 import { join } from 'node:path';
 import { count, utc, type ApiRequest, type Reading } from './usage.ts';
 
-/** 5 時間の枠の長さ（分。rollout の `window_minutes`）。 */
-const WINDOW_MINUTES = 300;
+/** 読む枠の長さ（分。rollout の `window_minutes`）と、その名。ほかの長さの枠は読まない。 */
+const WINDOWS: Readonly<Record<number, string>> = { 300: '5 時間の枠', 10080: '1 週の枠' };
+/** 戻る時刻に日を付ける枠の長さ（分）。これより長い枠は、戻るのが別の日になる。 */
+const DAY_MINUTES = 24 * 60;
 /** 枠を読む時に、file の終わりから読む長さ（バイト）。枠の行は回ごとに書かれるので、終わりの方に在る。 */
 const TAIL_BYTES = 512 * 1024;
 /** いちばん新しい枠を探す時に見る、日の folder の数と、rollout の数。 */
@@ -22,14 +24,15 @@ export const LIMIT_SWITCH_PERCENT = 80;
 /** 尽きたとみなす境（使った割合。%）。 */
 export const LIMIT_SPENT_PERCENT = 100;
 
-/** 5 時間の枠の残り。usedPercent は使った割合（%）、resetsAt は枠が戻る時刻（秒の epoch）。 */
+/** 枠 1 つの残り。minutes は枠の長さ（分。300 か 10080）、usedPercent は使った割合（%）、resetsAt は枠が戻る時刻（秒の epoch）。 */
 export interface CodexLimit {
+  minutes: number
   usedPercent: number
   resetsAt: number
 }
 
-/** 枠を読んだ結果。読めない時は、訳（出力の 1 行に書く字）。 */
-export type LimitRead = { kind: 'ok', limit: CodexLimit } | { kind: 'none', reason: string };
+/** 枠を読んだ結果（枠の行 1 つの、読めた枠みな）。読めない時は、訳（出力の 1 行に書く字）。 */
+export type LimitRead = { kind: 'ok', limits: CodexLimit[] } | { kind: 'none', reason: string };
 
 /** 枠の判じ: ok（そのまま）・switch（Claude Code に替える）・spent（尽きた。switch でもある）。 */
 export type LimitVerdict = 'ok' | 'switch' | 'spent';
@@ -102,27 +105,28 @@ export function readCodexRequests(lines: Iterable<string>, options: { skip?: Rea
   return reading;
 }
 
-/** rollout の 1 行（枠の行）から、5 時間の枠を読む。枠の行でない・5 時間の枠が無い（null・欄が無い・数でない）行は undefined。 */
-export function parseLimitLine(line: string): CodexLimit | undefined {
+/** rollout の 1 行（枠の行）から、枠（5 時間・1 週）を読む。枠の行でない・読める枠が 1 つも無い（null・欄が無い・数でない・ほかの長さ）行は undefined。 */
+export function parseLimitLine(line: string): CodexLimit[] | undefined {
   const entry = entryOf(line);
   if (entry === undefined || entry.type !== 'event_msg') return undefined;
   const payload = objectOf(entry.payload);
   if (payload.type !== 'token_count') return undefined;
-  const limits = objectOf(payload.rate_limits);
+  const rates = objectOf(payload.rate_limits);
+  const limits: CodexLimit[] = [];
   for (const name of ['primary', 'secondary']) {
-    const { used_percent: usedPercent, window_minutes: minutes, resets_at: resetsAt } = objectOf(limits[name]);
-    if (minutes !== WINDOW_MINUTES) continue;
-    if (typeof usedPercent !== 'number' || typeof resetsAt !== 'number' || !Number.isFinite(usedPercent) || !Number.isFinite(resetsAt)) return undefined;
-    return { usedPercent, resetsAt };
+    const { used_percent: usedPercent, window_minutes: minutes, resets_at: resetsAt } = objectOf(rates[name]);
+    if (typeof minutes !== 'number' || WINDOWS[minutes] === undefined) continue;
+    if (typeof usedPercent !== 'number' || typeof resetsAt !== 'number' || !Number.isFinite(usedPercent) || !Number.isFinite(resetsAt)) continue;
+    limits.push({ minutes, usedPercent, resetsAt });
   }
-  return undefined;
+  return limits.length === 0 ? undefined : limits;
 }
 
-/** 行の並びの、最後の 5 時間の枠（無ければ undefined）。 */
-export function lastLimit(lines: readonly string[]): CodexLimit | undefined {
+/** 行の並びの、最後の枠の行の枠（無ければ undefined）。 */
+export function lastLimit(lines: readonly string[]): CodexLimit[] | undefined {
   for (let i = lines.length - 1; i >= 0; i -= 1) {
-    const limit = parseLimitLine(lines[i]!);
-    if (limit !== undefined) return limit;
+    const limits = parseLimitLine(lines[i]!);
+    if (limits !== undefined) return limits;
   }
   return undefined;
 }
@@ -134,15 +138,33 @@ export function limitVerdict(limit: CodexLimit, now: Date): LimitVerdict {
   return limit.usedPercent >= LIMIT_SWITCH_PERCENT ? 'switch' : 'ok';
 }
 
-/** 枠の 1 行に書く字: `83%（14:20 に戻る）`。時刻は手元の時刻。 */
+/**
+ * 枠のうち、判じが verdict より軽くない物（'switch' なら替える枠と尽きた枠、'spent' なら尽きた枠）で、戻るのがいちばん遅い物。無ければ undefined。
+ * 遅い方を返すのは、その時刻まで Codex が使えないため（5 時間の枠と 1 週の枠が共に当たれば、1 週の枠）。
+ */
+export function limitOver(limits: readonly CodexLimit[], verdict: 'switch' | 'spent', now: Date): CodexLimit | undefined {
+  const over = limits.filter((limit) => {
+    const got = limitVerdict(limit, now);
+    return got === 'spent' || got === verdict;
+  });
+  return over.sort((a, b) => b.resetsAt - a.resetsAt)[0];
+}
+
+/** 枠の名: `5 時間の枠`・`1 週の枠`。 */
+export function limitName(limit: CodexLimit): string {
+  return WINDOWS[limit.minutes] ?? `${limit.minutes} 分の枠`;
+}
+
+/** 枠の 1 行に書く字: `83%（14:20 に戻る）`。1 日より長い枠は日も書く: `85%（12/27 09:00 に戻る）`。時刻は手元の時刻。 */
 export function limitText(limit: CodexLimit): string {
   const at = new Date(limit.resetsAt * 1000);
   const two = (n: number): string => String(n).padStart(2, '0');
-  return `${Math.floor(limit.usedPercent)}%（${two(at.getHours())}:${two(at.getMinutes())} に戻る）`;
+  const day = limit.minutes > DAY_MINUTES ? `${at.getMonth() + 1}/${at.getDate()} ` : '';
+  return `${Math.floor(limit.usedPercent)}%（${day}${two(at.getHours())}:${two(at.getMinutes())} に戻る）`;
 }
 
-/** rollout の終わりの方（TAIL_BYTES）から、最後の 5 時間の枠を読む。file が無い・読めない・枠の行が無い時は undefined。 */
-export function limitOfFile(path: string): CodexLimit | undefined {
+/** rollout の終わりの方（TAIL_BYTES）から、最後の枠の行の枠を読む。file が無い・読めない・枠の行が無い時は undefined。 */
+export function limitOfFile(path: string): CodexLimit[] | undefined {
   let text: string;
   let whole: boolean;
   try {
@@ -196,8 +218,8 @@ export function findRollout(home: string, id: string): string | undefined {
 }
 
 /**
- * 置き場の、いちばん新しい記録の 5 時間の枠。新しい方の日の folder（rollout の在る LATEST_DAYS 日ぶん）の rollout を、書かれた時刻の新しい順に
- * LATEST_FILES 個まで見て、初めに枠を読めた物を返す（枠は login ごとに 1 つなので、どの会話の記録でも同じ枠を指す）。
+ * 置き場の、いちばん新しい記録の枠。新しい方の日の folder（rollout の在る LATEST_DAYS 日ぶん）の rollout を、書かれた時刻の新しい順に
+ * LATEST_FILES 個まで見て、初めに枠を読めた物を返す（枠は login ごとなので、どの会話の記録でも同じ枠を指す）。
  */
 export function latestLimit(home: string): LimitRead {
   const files: { path: string, mtime: number }[] = [];
@@ -219,8 +241,8 @@ export function latestLimit(home: string): LimitRead {
   }
   if (files.length === 0) return { kind: 'none', reason: '会話の記録が無い' };
   for (const file of files.sort((a, b) => b.mtime - a.mtime).slice(0, LATEST_FILES)) {
-    const limit = limitOfFile(file.path);
-    if (limit !== undefined) return { kind: 'ok', limit };
+    const limits = limitOfFile(file.path);
+    if (limits !== undefined) return { kind: 'ok', limits };
   }
-  return { kind: 'none', reason: '新しい会話の記録に、5 時間の枠の行が無い' };
+  return { kind: 'none', reason: '新しい会話の記録に、枠の行が無い' };
 }

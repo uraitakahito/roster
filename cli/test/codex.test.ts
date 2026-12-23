@@ -65,6 +65,9 @@ describe('Codex CLI の手順書（Claude Code の手順書からの読み替え
     expect(body).toContain('あなたは **Staff Engineer メンバーの Codex CLI** です。');
     expect(body).toContain('続けて `/s/skills/staff-engineer/../_shared/protocol.md` を読み、従う');
     expect(body).toContain('差分のバグ探しは、PR の clone の `roster review git -- diff origin/main...HEAD` の差分を、自分で読んでする');
+    // 囲いの中では container を起こせないので、試しはできないと書く。
+    expect(body).toContain('手元の shell では流さない。**Codex CLI の囲いの中では container を起こせないので、`roster review run`・`roster review serve` は動かない。試しはせず');
+    expect(body).toContain('「試したこと」に「無し（Codex CLI では試せない）」、「見ていない所」に「動かして確かめていない」と書く');
     // 頭の欄（name・description）は残る（Codex CLI も、この 2 つで skill を見つける）。
     expect(body.startsWith('---\nname: staff-engineer\ndescription: ')).toBe(true);
     // 読み替えるのは表の字だけ。行の数は、消した 1 行（Claude Code だけの欄）のほか変わらない。

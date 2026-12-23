@@ -628,7 +628,7 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
         process.stderr.write(`roster castlist session-end: ${(e as Error).message}\n`);
       }
     });
-  castlist.command('codex-limit').description('（Codex CLI の Stop の hook が呼ぶ）会話の記録の 5 時間の枠が尽きていたら、台帳に書いて TPM メンバーに知らせる（同じ枠では 1 度だけ。何も出さない）')
+  castlist.command('codex-limit').description('（Codex CLI の Stop の hook が呼ぶ）会話の記録の枠（5 時間・1 週）が尽きていたら、台帳に書いて TPM メンバーに知らせる（同じ枠では 1 度だけ。何も出さない）')
     .action(async () => {
       // hook なので、どんな誤りでも何も出さずに 0 で終わる（Stop の hook の標準出力は、Codex CLI が読みうる）。
       try {

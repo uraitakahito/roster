@@ -278,7 +278,7 @@ TPM メンバーと、roster が起こすメンバーみなに、MCP の server 
 - **課題ごとに名指す**: レビューのメンバー（Staff Engineer メンバー）は、TPM メンバーが `roster review cli <課題の Key> codex|claude` で課題ごとに名指せる（[決まり](/protocol/#staff-engineer-メンバー)）。決まる順は、名指し → 設定の `staff-engineer.cli` → `claude`。名指しは、次に Staff Engineer メンバーを起こす時から効く（動いているメンバーは替えない）。落ちた課題のメンバーを起こし直しても、名指しは残る。`roster close` で課題のメンバーを閉じると、名簿の行と一緒に消える（続けるなら打ち直す）。
 - **Codex の置き場**: Codex で起こすには、起こす命令を打つ session（`roster assign` なら TPM メンバー、`roster ask review` なら課題のメンバー）の環境に `CODEX_HOME`（Codex の置き場の folder）が要り、その下に login の印（`auth.json`）が要る（roster は在るかだけを見て、中は読まない）。どちらかが無ければ、メンバーを起こさずに Product Manager の手を 1 行で出して止まる（`CODEX_HOME` が無い時に、Codex の既定の `~/.codex` へ黙って落ちない）。roster の命令が連携の道具の core を起こす時も、`CODEX_HOME` は core へ渡す（決まりの「どの core か」）。
 - **この版で Codex で起こせるのは、Staff Engineer メンバーだけ**（役割の手順書を Codex CLI に読み替える表を持つ役割だけ。[決まり](/protocol/#codex-cli-のメンバーの-hook)）。ほかの役割の欄に `cli: "codex"` を書くと、その役割のメンバーを起こす命令が、起こさずに止まる（「Codex で起こせるのは Staff Engineer メンバーだけです」）。Claude Code のメンバーの動きは変わらない。
-- **Codex の使った量と上限**: Codex CLI のメンバーの使った量（トークンの数）は、Claude Code と同じに castlist へ送る（額は 0。月ぎめの契約なので値段の表に載せない）。Codex の 5 時間の枠が 80% 以上（戻る時刻が先）なら、Staff Engineer メンバーを起こす命令は、その回を Claude Code で起こして 1 行で知らせる。動いているメンバーの枠が尽きたら（100% 以上）、台帳に書いて TPM メンバーに知らせる（[決まり](/protocol/#codex-cli-のメンバーの-hook)）。設定する欄は無い。
+- **Codex の使った量と上限**: Codex CLI のメンバーの使った量（トークンの数）は、Claude Code と同じに castlist へ送る（額は 0。月ぎめの契約なので値段の表に載せない）。Codex の 5 時間の枠か 1 週の枠が 80% 以上（戻る時刻が先）なら、Staff Engineer メンバーを起こす命令は、その回を Claude Code で起こして 1 行で知らせる。動いているメンバーの枠が尽きたら（100% 以上）、台帳に書いて TPM メンバーに知らせる（[決まり](/protocol/#codex-cli-のメンバーの-hook)）。設定する欄は無い。
 
 ## model などの既定の環境変数（任意）
 

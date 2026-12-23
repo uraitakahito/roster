@@ -149,11 +149,12 @@ describe('roster assign --role staff-engineer', () => {
     expect(record.codexEffort).toBeUndefined();
   });
 
-  test('Codex の 5 時間の枠が 80% 以上で、戻る時刻が先なら、Claude Code で起こして 1 行で知らせる。枠を読めない時は、Codex のまま起こして 1 行で知らせる（AI-82）', async () => {
+  test('Codex の 5 時間の枠か 1 週の枠が 80% 以上で、戻る時刻が先なら、Claude Code で起こして 1 行で知らせる。枠を読めない時は、Codex のまま起こして 1 行で知らせる（AI-82）', async () => {
     const now = new Date(2026, 10, 20, 12, 0, 0);
     const reset = new Date(2026, 10, 20, 14, 20, 0).getTime() / 1000;
     /** 枠の行 1 つの rollout を置いた Codex の置き場で、AI-8 の Staff Engineer メンバーを起こす。 */
-    const launchWith = async (usedPercent: number | undefined, resetsAt: number): Promise<{ lines: string[], record: ReturnType<typeof requireRole> }> => {
+    const weekReset = new Date(2026, 10, 24, 9, 0, 0).getTime() / 1000;
+    const launchWith = async (usedPercent: number | undefined, resetsAt: number, weekPercent = 79, weekAt = weekReset): Promise<{ lines: string[], record: ReturnType<typeof requireRole> }> => {
       const w = await started({ 'staff-engineer': { cli: 'codex' } });
       const home = mkdtempSync(join(tmpdir(), 'roster-codex-'));
       writeFileSync(join(home, 'auth.json'), '{}');
@@ -162,7 +163,7 @@ describe('roster assign --role staff-engineer', () => {
         mkdirSync(folder, { recursive: true });
         writeFileSync(join(folder, 'rollout-2026-11-20T10-00-00-0199aaaa-0000-7000-8000-000000000001.jsonl'), `${JSON.stringify({
           type: 'event_msg',
-          payload: { type: 'token_count', rate_limits: { primary: { used_percent: usedPercent, window_minutes: 300, resets_at: resetsAt }, secondary: { used_percent: 99, window_minutes: 10080, resets_at: resetsAt } } },
+          payload: { type: 'token_count', rate_limits: { primary: { used_percent: usedPercent, window_minutes: 300, resets_at: resetsAt }, secondary: { used_percent: weekPercent, window_minutes: 10080, resets_at: weekAt } } },
         })}\n`);
       }
       const tpm = { ...w.tpm, now: () => now, env: { ...w.tpm.env, CODEX_HOME: home } };
@@ -173,23 +174,29 @@ describe('roster assign --role staff-engineer', () => {
     expect(switched.lines).toContain('Codex の 5 時間の枠 83%（14:20 に戻る）のため Claude Code で起こした');
     // Claude Code で起こした行には、Codex の欄を書かない。
     expect(Object.keys(switched.record).filter(k => k === 'cli' || k.startsWith('codex'))).toEqual([]);
-    // 79% まで・戻る時刻を過ぎた枠は、Codex のまま。何も足さない（1 週の枠は見ない）。
-    for (const [percent, at] of [[79.9, reset], [95, now.getTime() / 1000 - 1]] as const) {
-      const kept = await launchWith(percent, at);
+    // 5 時間の枠が空いていても、1 週の枠が 80% 以上なら替える（戻る日も書く）。2 つとも当たれば、戻るのが遅い 1 週の枠を書く。
+    for (const percent of [2, 100]) {
+      const weekly = await launchWith(percent, reset, 85.9);
+      expect(weekly.lines).toContain('Codex の 1 週の枠 85%（11/24 09:00 に戻る）のため Claude Code で起こした');
+      expect(Object.keys(weekly.record).filter(k => k === 'cli' || k.startsWith('codex'))).toEqual([]);
+    }
+    // どちらも 79% まで・戻る時刻を過ぎた枠は、Codex のまま。何も足さない。
+    for (const [percent, at, weekPercent, weekAt] of [[79.9, reset, 79, weekReset], [95, now.getTime() / 1000 - 1, 99, now.getTime() / 1000 - 1]] as const) {
+      const kept = await launchWith(percent, at, weekPercent, weekAt);
       expect(kept.record).toMatchObject({ cli: 'codex' });
-      expect(kept.lines.filter(l => l.includes('5 時間の枠'))).toEqual([]);
+      expect(kept.lines.filter(l => l.includes('の枠'))).toEqual([]);
     }
     // 記録が無い: Codex のまま起こし、読めなかった事を足す。
     const unread = await launchWith(undefined, reset);
     expect(unread.record).toMatchObject({ cli: 'codex' });
-    expect(unread.lines).toContain('Codex の 5 時間の枠を読めなかった（会話の記録が無い）ので、Codex のまま起こした');
+    expect(unread.lines).toContain('Codex の枠を読めなかった（会話の記録が無い）ので、Codex のまま起こした');
   });
 
   test('Claude Code で起こす課題は、Codex の置き場を読まず、枠の行を足さない（AI-82）', async () => {
     const w = await started();
     // 置き場が読めない path でも、誤りにならない（読まない）。
     const tpm = { ...w.tpm, env: { ...w.tpm.env, CODEX_HOME: '/nonexistent/codex' } };
-    expect((await assign(tpm, 'AI-8', STAFF)).filter(l => l.includes('5 時間の枠'))).toEqual([]);
+    expect((await assign(tpm, 'AI-8', STAFF)).filter(l => l.includes('の枠'))).toEqual([]);
   });
 
   test('設定が claude でも、codex と名指した課題は Codex で起きる（AI-82）', async () => {
