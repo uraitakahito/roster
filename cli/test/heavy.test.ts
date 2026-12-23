@@ -1,0 +1,301 @@
+// 重い試しの許し（roster heavy。t-u523）。記録と鍵は、試験ごとの一時の folder に閉じる（本物の ~/.local/state/roster/load-permits.md を読み書きしない）。
+import { spawn } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, test, vi } from 'vitest';
+import { HEAVY_BUSY, heavyEnd, heavyList, heavyPermit } from '../src/commands/heavy.ts';
+import type { Context } from '../src/context.ts';
+import { withoutRosterEnv } from '../src/env.ts';
+import { givePermit, PERMITS_FILE, PERMITS_HEAD, PERMITS_LOCK, readPermits, withPermitsLock } from '../src/heavy.ts';
+import { TpmError } from '../src/skill-sets.ts';
+import { PROCESS_TIMEOUT } from './limits.ts';
+
+// 同じ時に打つ試験が、node と bin/roster を実の process で起こす。限りは limits.ts（AI-68）。
+vi.setConfig({ testTimeout: PROCESS_TIMEOUT });
+
+const CLI = join(dirname(fileURLToPath(import.meta.url)), '..');
+const SRC = join(CLI, 'src', 'heavy.ts');
+const ENTRY = join(CLI, 'bin', 'roster');
+/** どの process にも当たらない pid（macOS の pid の上限・Linux の pid_max を越える）。 */
+const DEAD = 1_073_741_823;
+const NOW = '2026-12-23T14:00:00.000Z';
+const LOAD = (): number => 3.214;
+
+/** 一時の folder に、project（名は web-capture）とその状態の folder を作る。base が、記録と鍵を置く folder。 */
+function setup(role: string | null = 'devops-engineer', now = NOW): { ctx: Context, base: string, file: string } {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'roster-heavy-')));
+  const base = join(root, 'state');
+  const state = join(base, 'project');
+  mkdirSync(state, { recursive: true });
+  const project = join(root, 'web-capture');
+  mkdirSync(project);
+  const ctx = { state: { dir: state }, env: role === null ? {} : { ROSTER_ROLE: role }, project, now: () => new Date(now) } as unknown as Context;
+  return { ctx, base, file: join(base, PERMITS_FILE) };
+}
+
+const rows = (file: string): string[] => readFileSync(file, 'utf8').split('\n').filter(l => l.startsWith('- '));
+
+describe('roster heavy permit', () => {
+  test('過ぎていない許しが無ければ 1 行書き、許した時刻・いつまで・project・Key・何をが、手で書いていた行の形で残る', () => {
+    const { ctx, file } = setup();
+    const r = heavyPermit(ctx, 't-x7k2', { what: 'e2e を 5 回', minutes: 45 }, LOAD);
+    expect(r).toEqual({ code: 0, lines: ['許した: t-x7k2 の e2e を 5 回、2026-12-23T14:45:00Z まで（45 分）', '許した時刻: 2026-12-23T14:00:00Z（答えに添える。早く止めた時に消す 1 行: roster heavy end t-x7k2 --from 2026-12-23T14:00:00Z）', `記録: ${file}`, '今の load（1 分）: 3.21'] });
+    expect(readFileSync(file, 'utf8')).toBe(`${PERMITS_HEAD}\n- 2026-12-23T14:00:00Z 〜 2026-12-23T14:45:00Z | web-capture | t-x7k2 | e2e を 5 回\n`);
+  });
+
+  test('過ぎていない許しが在れば、何も書かずに 10 で待たせ、今の行と頼み直す時刻を出す', () => {
+    const { ctx, file } = setup();
+    // 手で書いた行（頭の 1 行が無い、今までの形）も読む。
+    const held = '- 2026-12-23T13:41:00Z 〜 2026-12-23T14:26:00Z | web-capture | t-xm8s | viewer の build を 3 回まで';
+    writeFileSync(file, `${held}\n`);
+    const r = heavyPermit(ctx, 't-x7k2', { what: 'e2e', minutes: 30 }, LOAD);
+    expect(r).toEqual({ code: HEAVY_BUSY, lines: ['待たせる: 過ぎていない許しが在る（何も書いていない）', held, '頼み直す時刻: 2026-12-23T14:26:00Z の後', '今の load（1 分）: 3.21'] });
+    expect(readFileSync(file, 'utf8')).toBe(`${held}\n`);
+  });
+
+  test('いつまでが過ぎた行は消して、新しい行を書く（ちょうど過ぎた行も）', () => {
+    const { ctx, file } = setup();
+    writeFileSync(file, '- 2026-12-23T12:00:00Z 〜 2026-12-23T12:30:00Z | ai | t-old1 | 古い\n- 2026-12-23T13:00:00Z 〜 2026-12-23T14:00:00Z | ai | t-old2 | ちょうど\n');
+    expect(heavyPermit(ctx, 't-x7k2', { what: 'build', minutes: 10 }, LOAD).code).toBe(0);
+    expect(rows(file)).toEqual(['- 2026-12-23T14:00:00Z 〜 2026-12-23T14:10:00Z | web-capture | t-x7k2 | build']);
+  });
+
+  test('読めない行が在れば、空きと読まずに止まり、何も書かない', () => {
+    const { ctx, file } = setup();
+    const text = '- 14:00 まで t-xm8s に許した\n';
+    writeFileSync(file, text);
+    expect(() => heavyPermit(ctx, 't-x7k2', { what: 'build', minutes: 10 }, LOAD)).toThrow(/読めない行があります。何も書いていません[\s\S]*- 14:00 まで t-xm8s に許した/);
+    expect(readFileSync(file, 'utf8')).toBe(text);
+  });
+
+  test.each([['software-engineer'], ['tpm'], [null]])('DevOps Engineer メンバーでなければ（%s）断り、何も書かない', (role) => {
+    const { ctx, file } = setup(role);
+    expect(() => heavyPermit(ctx, 't-x7k2', { what: 'build', minutes: 10 }, LOAD)).toThrow(TpmError);
+    expect(() => heavyEnd(ctx, 't-x7k2', { from: NOW })).toThrow(/DevOps Engineer メンバーの命令です/);
+    expect(existsSync(file)).toBe(false);
+  });
+
+  test.each([[0], [61], [600], [1.5], [Number.NaN]])('--minutes が 1〜60 の整数でなければ（%s）断る', (minutes) => {
+    const { ctx, file } = setup();
+    expect(() => heavyPermit(ctx, 't-x7k2', { what: 'build', minutes }, LOAD)).toThrow(/--minutes は 1〜60 の整数/);
+    expect(existsSync(file)).toBe(false);
+  });
+
+  test('Key と --what は、記録の 1 行に収まる字だけを受ける', () => {
+    const { ctx } = setup();
+    expect(() => heavyPermit(ctx, 't-x | y', { what: 'build', minutes: 10 }, LOAD)).toThrow(/課題の Key は英数字と/);
+    expect(() => heavyPermit(ctx, 't-x;rm', { what: 'build', minutes: 10 }, LOAD)).toThrow(/課題の Key は英数字と/);
+    expect(() => heavyEnd(ctx, '$(x)', { from: '2026-12-23T14:00:00Z' })).toThrow(/課題の Key は英数字と/);
+    expect(() => heavyPermit(ctx, 't-x7k2', { what: 'a\nb', minutes: 10 }, LOAD)).toThrow(/--what/);
+    expect(() => heavyPermit(ctx, 't-x7k2', { what: '  ', minutes: 10 }, LOAD)).toThrow(/--what/);
+  });
+
+  test('# を含む Key は受け、写して打つ end の 1 行では引用する', () => {
+    const { ctx } = setup();
+    const r = heavyPermit(ctx, 'roster#330', { what: 'build', minutes: 10 }, LOAD);
+    expect(r.lines[1]).toBe('許した時刻: 2026-12-23T14:00:00Z（答えに添える。早く止めた時に消す 1 行: roster heavy end \'roster#330\' --from 2026-12-23T14:00:00Z）');
+  });
+
+  // Z の無い時刻は、その環境の時刻帯で読まれる（JST なら 9 時間早い）。効いている許しを過ぎたと読んで上書きしない（review-3 の指摘 2）。
+  test.each([
+    ['いつまでに Z が無い', '- 2026-12-23T13:50:00Z 〜 2026-12-23T14:30:00 | ai | t-live | build'],
+    ['許した時刻に Z が無い', '- 2026-12-23T13:50:00 〜 2026-12-23T14:30:00Z | ai | t-live | build'],
+    ['日付だけ', '- 2026-12-23 〜 2026-12-24 | ai | t-live | build'],
+    ['時刻帯のずれ付き', '- 2026-12-23T22:50:00+09:00 〜 2026-12-23T23:30:00+09:00 | ai | t-live | build'],
+    ['実在しない日', '- 2026-02-30T13:50:00Z 〜 2026-12-23T14:30:00Z | ai | t-live | build'],
+    ['いつまでが許した時刻より前', '- 2026-12-23T14:30:00Z 〜 2026-12-23T13:50:00Z | ai | t-live | build'],
+    ['いつまでが許した時刻と同じ', '- 2026-12-23T14:30:00Z 〜 2026-12-23T14:30:00Z | ai | t-live | build'],
+  ])('時刻が UTC の形でない行（%s）は読めない行で、permit も end も書かずに止まる', (_, line) => {
+    const { ctx, file } = setup();
+    writeFileSync(file, `${line}\n`);
+    expect(() => heavyPermit(ctx, 't-x7k2', { what: 'build', minutes: 10 }, LOAD)).toThrow(/読めない行があります。何も書いていません/);
+    expect(() => heavyEnd(ctx, 't-live', { from: '2026-12-23T13:50:00Z' })).toThrow(/読めない行があります。何も書いていません/);
+    expect(readFileSync(file, 'utf8')).toBe(`${line}\n`);
+  });
+
+  test('秒の小数の付いた UTC の時刻の行は読む', () => {
+    const { ctx, file } = setup();
+    writeFileSync(file, '- 2026-12-23T13:50:00.000Z 〜 2026-12-23T14:30:00.000Z | ai | t-live | build\n');
+    expect(heavyPermit(ctx, 't-x7k2', { what: 'build', minutes: 10 }, LOAD).code).toBe(HEAVY_BUSY);
+  });
+
+  test('--what の中の縦棒は、読み直しても何をの欄に残る', () => {
+    const { ctx, base } = setup();
+    heavyPermit(ctx, 't-x7k2', { what: 'clippy | build', minutes: 10 }, LOAD);
+    expect(readPermits(base).permits).toEqual([{ from: '2026-12-23T14:00:00Z', until: '2026-12-23T14:10:00Z', project: 'web-capture', key: 't-x7k2', what: 'clippy | build' }]);
+  });
+
+  test('持ち主の process がもう居ない鍵は取り直し、手放した後に印を残さない', () => {
+    const { ctx, base } = setup();
+    const lock = join(base, PERMITS_LOCK);
+    mkdirSync(lock);
+    writeFileSync(join(lock, `${DEAD}.gone`), String(DEAD));
+    expect(heavyPermit(ctx, 't-x7k2', { what: 'build', minutes: 10 }, LOAD).code).toBe(0);
+    expect(existsSync(lock) ? readdirSync(lock) : []).toEqual([]);
+  });
+});
+
+describe('roster heavy list・end', () => {
+  test('list は、過ぎていない行と読めない行と今の load を出し、役割を問わない', () => {
+    const { ctx, file } = setup('software-engineer');
+    expect(heavyList(ctx, LOAD)).toEqual(['過ぎていない許し: 無し', '今の load（1 分）: 3.21']);
+    const live = '- 2026-12-23T13:50:00Z 〜 2026-12-23T14:20:00Z | ai | t-live | build';
+    writeFileSync(file, `- 2026-12-23T12:00:00Z 〜 2026-12-23T12:30:00Z | ai | t-old1 | 古い\n${live}\n- 形の違う行\n`);
+    expect(heavyList(ctx, LOAD)).toEqual(['過ぎていない許し:', live, '読めない行（roster heavy permit は、これが在る間は書かない）:', '- 形の違う行', '今の load（1 分）: 3.21']);
+  });
+
+  test('end は、Key と許した時刻の両方が合う行だけを消し、その後は次の許しが通る', () => {
+    const { ctx, file } = setup();
+    heavyPermit(ctx, 't-x7k2', { what: 'build', minutes: 30 }, LOAD);
+    expect(heavyEnd(ctx, 't-else', { from: '2026-12-23T14:00:00Z' })).toEqual(['過ぎていない許しに、t-else の 2026-12-23T14:00:00Z に許した行は無い（何も消していない。その枠はもう過ぎたか、消してある）']);
+    // いつまでは合っても、許した時刻が違えば消さない。
+    expect(heavyEnd(ctx, 't-x7k2', { from: '2026-12-23T14:30:00Z' })).toEqual([
+      '過ぎていない許しに、t-x7k2 の 2026-12-23T14:30:00Z に許した行は無い（何も消していない。その枠はもう過ぎたか、消してある）',
+      't-x7k2 の今の行は、許した時刻が違う別の枠（後の許し）なので消さない。この行の時刻で打ち直さない:',
+      '- 2026-12-23T14:00:00Z 〜 2026-12-23T14:30:00Z | web-capture | t-x7k2 | build',
+    ]);
+    expect(rows(file)).toHaveLength(1);
+    // 時刻の書き方が違っても、同じ時刻なら合う。
+    expect(heavyEnd(ctx, 't-x7k2', { from: '2026-12-23T14:00:00.000Z' })).toEqual(['消した:', '- 2026-12-23T14:00:00Z 〜 2026-12-23T14:30:00Z | web-capture | t-x7k2 | build']);
+    expect(rows(file)).toEqual([]);
+    expect(heavyPermit(ctx, 't-next', { what: 'e2e', minutes: 5 }, LOAD).code).toBe(0);
+  });
+
+  test.each([['14:00 から'], ['2026-12-23T14:00:00'], ['2026-12-23'], ['2026-12-23T23:00:00+09:00']])('end の --from が UTC の形の時刻でなければ（%s）断り、何も消さない', (from) => {
+    const { ctx, file } = setup();
+    heavyPermit(ctx, 't-x7k2', { what: 'build', minutes: 30 }, LOAD);
+    expect(() => heavyEnd(ctx, 't-x7k2', { from })).toThrow(/--from に、止めた許しの許した時刻を、UTC の形/);
+    expect(rows(file)).toHaveLength(1);
+  });
+
+  test('end は、合う行が無ければ記録を書き替えない（過ぎた行も残す。次の permit が消す）', () => {
+    const { ctx, file } = setup();
+    const text = '- 2026-12-23T12:00:00Z 〜 2026-12-23T12:30:00Z | ai | t-old1 | 古い\n- 2026-12-23T13:50:00Z 〜 2026-12-23T14:20:00Z | ai | t-live | build\n';
+    writeFileSync(file, text);
+    expect(heavyEnd(ctx, 't-old1', { from: '2026-12-23T12:00:00Z' })).toHaveLength(1);
+    expect(heavyEnd(ctx, 't-live', { from: '2026-12-23T13:00:00Z' })).toHaveLength(3);
+    expect(readFileSync(file, 'utf8')).toBe(text);
+  });
+
+  // 遅れて届いた「止めた」の知らせ（前の枠の end）で、後の許しを消すと、次の頼みが通って重い試しが重なる（review-1 の指摘 1）。
+  test.each([
+    ['同じメンバーの次の枠', 'web-capture'],
+    ['別の project の同じ Key の枠', 'ai'],
+  ])('前の枠の end は、%s を消さず、その後の permit も 10 のまま', (_, laterProject) => {
+    const first = setup();
+    heavyPermit(first.ctx, 't-x7k2', { what: '前の枠', minutes: 10 }, LOAD);
+    // 前の枠（14:10 まで）が過ぎた後に、後の枠が許される。
+    const later = '- 2026-12-23T14:15:00Z 〜 2026-12-23T14:45:00Z | ' + laterProject + ' | t-x7k2 | 後の枠';
+    writeFileSync(first.file, `${later}\n`);
+    const ctx: Context = { ...first.ctx, now: () => new Date('2026-12-23T14:20:00Z') };
+    expect(heavyEnd(ctx, 't-x7k2', { from: '2026-12-23T14:00:00Z' })).toEqual([
+      '過ぎていない許しに、t-x7k2 の 2026-12-23T14:00:00Z に許した行は無い（何も消していない。その枠はもう過ぎたか、消してある）',
+      't-x7k2 の今の行は、許した時刻が違う別の枠（後の許し）なので消さない。この行の時刻で打ち直さない:',
+      later,
+    ]);
+    expect(rows(first.file)).toEqual([later]);
+    expect(heavyPermit(ctx, 't-other', { what: 'build', minutes: 10 }, LOAD).code).toBe(HEAVY_BUSY);
+    expect(rows(first.file)).toEqual([later]);
+  });
+
+  // 早く消した後に許し直した枠は、前の枠と同じいつまでになりうる（review-2 の指摘 1）。
+  test('早く消した枠の end を打ち直しても、同じ Key・同じいつまでで許し直した行を消さず、次の permit も 10 のまま', () => {
+    const { ctx, file } = setup();
+    const at = (time: string): Context => ({ ...ctx, now: () => new Date(time) });
+    // 14:00 に 30 分（14:30 まで）→ 14:05 に止めて消す → 14:10 に同じ Key に 20 分（14:30 まで）。
+    heavyPermit(at('2026-12-23T14:00:00Z'), 't-x7k2', { what: '初めの枠', minutes: 30 }, LOAD);
+    expect(heavyEnd(at('2026-12-23T14:05:00Z'), 't-x7k2', { from: '2026-12-23T14:00:00Z' })[0]).toBe('消した:');
+    expect(heavyPermit(at('2026-12-23T14:10:00Z'), 't-x7k2', { what: '許し直した枠', minutes: 20 }, LOAD).code).toBe(0);
+    const again = '- 2026-12-23T14:10:00Z 〜 2026-12-23T14:30:00Z | web-capture | t-x7k2 | 許し直した枠';
+    expect(heavyEnd(at('2026-12-23T14:12:00Z'), 't-x7k2', { from: '2026-12-23T14:00:00Z' })).toHaveLength(3);
+    expect(rows(file)).toEqual([again]);
+    expect(heavyPermit(at('2026-12-23T14:13:00Z'), 't-other', { what: 'build', minutes: 10 }, LOAD).code).toBe(HEAVY_BUSY);
+    expect(rows(file)).toEqual([again]);
+  });
+
+  test('生きた process が鍵を持ったままなら、待ちの長さの後に止まり、中の手を動かさず、記録も鍵も変えない', () => {
+    const { base, file } = setup();
+    const text = '- 2026-12-23T12:00:00Z 〜 2026-12-23T12:30:00Z | ai | t-old1 | 古い\n';
+    writeFileSync(file, text);
+    const lock = join(base, PERMITS_LOCK);
+    mkdirSync(lock);
+    // 持ち主は、この試験の process（生きている）。
+    writeFileSync(join(lock, 'holder'), String(process.pid));
+    let ran = false;
+    expect(() => withPermitsLock(base, () => {
+      ran = true;
+    }, 100)).toThrow(/鍵（.*）を、100 ms の内に取れませんでした（ほかの命令が持っていた）。何も書いていません/);
+    expect(() => givePermit(base, { project: 'ai', key: 't-x7k2', what: 'build', minutes: 10 }, () => new Date(NOW), 100)).toThrow(TpmError);
+    expect(ran).toBe(false);
+    expect(readFileSync(file, 'utf8')).toBe(text);
+    expect(readdirSync(lock)).toEqual(['holder']);
+  });
+});
+
+describe('鍵の待ちの上限', () => {
+  // 初めの 1 回で取れなかった後は、鍵が空いても、上限を過ぎていれば中の手を動かさない（review-3 の指摘 3）。
+  test('上限を過ぎていれば、持ち主の居ない鍵を片付けた後でも、中の手を動かさずに止まる', () => {
+    const { base, file } = setup();
+    const lock = join(base, PERMITS_LOCK);
+    mkdirSync(lock);
+    writeFileSync(join(lock, `${DEAD}.gone`), String(DEAD));
+    let ran = false;
+    expect(() => withPermitsLock(base, () => {
+      ran = true;
+    }, 0)).toThrow(/0 ms の内に取れませんでした/);
+    expect(ran).toBe(false);
+    expect(existsSync(file)).toBe(false);
+    // 片付いた鍵は、次の命令がすぐ取れる。
+    expect(withPermitsLock(base, () => 'ran', 0)).toBe('ran');
+  });
+});
+
+/** 子の process の終わりを待ち、終了コードと標準出力を返す。 */
+function finished(child: ReturnType<typeof spawn>): Promise<{ code: number | null, out: string }> {
+  let out = '';
+  child.stdout?.on('data', (d: Buffer) => {
+    out += d.toString();
+  });
+  return new Promise(done => child.on('close', code => done({ code, out })));
+}
+
+describe('同じ時に 2 人が判じても、許しは 1 件だけ（t-u523）', () => {
+  test.each([[1], [2], [3]])('同じ時刻に givePermit を打つ process 6 つのうち、書けるのはちょうど 1 つ（%s 回目）', async () => {
+    const { base, file } = setup();
+    // 子は、同じ時刻（start）まで待ってから打つ（起きる速さの差を消して、読み書きを重ねる）。
+    const start = Date.now() + 1500;
+    const code = (i: number): string => `
+      const { givePermit } = await import(${JSON.stringify(SRC)});
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Math.max(0, ${start} - Date.now()));
+      const r = givePermit(${JSON.stringify(base)}, { project: 'p${i}', key: 't-k${i}', what: 'build', minutes: 30 }, () => new Date());
+      process.stdout.write(r.kind);
+    `;
+    // roster の環境変数を渡さない（本物の状態の folder を読み書きしない。tasks/lessons.md）。
+    const env = { PATH: process.env.PATH ?? '', HOME: tmpdir() };
+    const results = await Promise.all([0, 1, 2, 3, 4, 5].map(i => finished(spawn(process.execPath, ['--input-type=module', '-e', code(i)], { env, stdio: ['ignore', 'pipe', 'inherit'] }))));
+    expect(results.map(r => r.code)).toEqual([0, 0, 0, 0, 0, 0]);
+    expect(results.map(r => r.out).sort()).toEqual(['busy', 'busy', 'busy', 'busy', 'busy', 'given']);
+    expect(rows(file)).toHaveLength(1);
+  });
+
+  test('別の project の DevOps Engineer メンバー 2 人が同じ時に roster heavy permit を打つと、1 人が 0・もう 1 人が 10 で、行は 1 つ', async () => {
+    const { base, file } = setup();
+    const root = dirname(base);
+    const member = (name: string, key: string): ReturnType<typeof spawn> => {
+      const project = join(root, name);
+      const state = join(base, name);
+      mkdirSync(project, { recursive: true });
+      mkdirSync(state, { recursive: true });
+      const env = { ...withoutRosterEnv(process.env), XDG_STATE_HOME: join(root, 'xdg-state'), XDG_DATA_HOME: join(root, 'xdg-data'), HOME: join(root, 'home'), ROSTER_PROJECT: project, ROSTER_STATE: state, ROSTER_ROLE: 'devops-engineer' };
+      return spawn(ENTRY, ['heavy', 'permit', key, '--what', 'e2e を 5 回', '--minutes', '30'], { cwd: project, env, stdio: ['ignore', 'pipe', 'inherit'] });
+    };
+    const results = await Promise.all([finished(member('ai', 't-aaaa')), finished(member('web-capture', 't-bbbb'))]);
+    expect(results.map(r => r.code).sort()).toEqual([0, HEAVY_BUSY]);
+    expect(results.find(r => r.code === 0)?.out).toMatch(/^許した: t-(aaaa|bbbb) の e2e を 5 回、/);
+    expect(results.find(r => r.code === HEAVY_BUSY)?.out).toMatch(/^待たせる: /);
+    expect(rows(file)).toHaveLength(1);
+    expect(rows(file)[0]).toMatch(/ \| (ai \| t-aaaa|web-capture \| t-bbbb) \| e2e を 5 回$/);
+  });
+});

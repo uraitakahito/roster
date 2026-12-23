@@ -674,6 +674,21 @@ castlist と pagetray は、1.0.0 で API も DB も替えた（AI-36 の切り�
 - **メンバーは `container build` に `-c`（`--cpus`）・`-m`（`--memory`）・`--ssh`・`--dns`・`--dns-domain`・`--dns-search`・`--dns-option` を付けない。**build も `container builder start` も、動いている builder の CPU・メモリ・DNS・ssh の転送が頼んだ物と違うと、builder を止めて消し、作り直す（ほかのメンバーの build が落ちる）。guard の `match` は環境の名の付いた命令に当てるので、名の無いこの旗の付いた build は止められない。builder の大きさや DNS を変える要があれば、`roster ask devops` で頼む。今の builder は既定の CPU 2・メモリ 2048 MB。
 - 起こし直す（中から名前が引けないなど）のは DevOps Engineer メンバーで、先に【ask-tpm】で何が止まるか（その間の build）を送る。`roster infra run builder -- container builder stop` の後に `roster infra run builder -- container builder start`。旗を付けずに起こすと既定の大きさになる。
 
+## 重い試しの許し（roster heavy）
+
+重い試し（負荷の試し・重い build など）は、roster を動かす環境で同時に 1 人だけが流す。許すかを判じるのは DevOps Engineer メンバーで、線の値と重い物の一覧は、メンバーの決まり（`skill-sets/core/.claude/skills/_shared/protocol.md` の「roster を動かす環境の負荷」）にある。許しの記録は、その環境に 1 つの file（`~/.local/state/roster/load-permits.md`。どの project の DevOps Engineer メンバーも同じ file を使う）で、`roster heavy` が読み書きする。
+
+| 命令 | すること |
+|---|---|
+| `roster heavy permit <メンバーの Key> --what "<何を>" --minutes <分>` | DevOps Engineer メンバーだけが打てる。過ぎていない許しが無ければ 1 行書く（終了コード 0）。在れば何も書かずに、今の行と頼み直す時刻を出す（10）。いつまでが過ぎた行は、書く時に消す。`--minutes` は 1〜60 |
+| `roster heavy list` | 過ぎていない許しと、今の 1 分の load を出す（読むだけ。誰でも打てる） |
+| `roster heavy end <メンバーの Key> --from <許した時刻>` | DevOps Engineer メンバーだけが打てる。Key と許した時刻の両方が合う行だけを消す（流すメンバーが早く止めた時）。合う行が無ければ記録を書き替えず、その Key の今の行を「別の枠」として出す |
+
+- **同時に 1 人の守り方**: `permit` と `end` は、記録の隣の鍵（`load-permits.lock`。`cli/src/owned-lock.ts` の、持ち主の印を持つ folder）を取ってから、読む・確かめる・書くを 1 手でする。project ごとの DevOps Engineer メンバーが同じ時に打っても、書けるのは 1 人（手で書いていた間は、読むのと書くのの間に鍵が無かった。t-u523）。鍵を持つのは読み書きの間だけで、持ち主の process がもう居ない鍵は取り直す。初めの 1 回で取れず、5 秒を過ぎたら、何も書かずに 1 で終わる（打ち直す）。
+- **`end` が Key だけで消さない訳**: 「止めた」の知らせは遅れて届くことがある。前の枠が過ぎた後に同じ Key の次の許し（同じメンバーの次の枠・別の project の同じ Key）が書かれていると、Key だけで消せば後の許しが消え、次の頼みが通って重い試しが重なる。いつまででも名指さない: 早く消した後に許し直した枠は、前の枠と同じいつまでになりうる。許した時刻は枠ごとに違うので、これが枠を名指す。`permit` が許した時刻を出し、DevOps Engineer メンバーの答え・TPM メンバーの中継・流すメンバーの「止めた」の知らせが、その字を運ぶ。`end` には運ばれた字を使い、`list` の今の行から写さない（今の行は、後の許しのことがある）。
+- **命令が判じない物**: load の線（許すか・止めるか）は、命令は見ない。今の load を出すだけで、判じるのは DevOps Engineer メンバー。
+- **行の形**: `- <許した時刻（UTC）> 〜 <いつまで（UTC）> | <project> | <メンバーの Key> | <何を>`。project は、命令を打った project の folder の名。時刻は UTC を明示した形（`2026-12-23T14:00:00Z`）だけを読む（`Z` の無い字は、その環境の時刻帯で読まれて 9 時間ずれるため）。`- ` で始まるのに形の違う行（時刻が UTC の形でない・実在しない・いつまでが許した時刻より後でない行も）が在ると、`permit` と `end` は何も書かずに止まり、その行を出す（空きと読み違えないため）。その時だけ、行を手で直すか消す。
+
 ## レビューの container（roster-review）
 
 Staff Engineer メンバーが、PR を試す使い捨ての container（`roster review run`・`serve`。[メンバーのあいだの決まり](/protocol/#staff-engineer-メンバー)）と、その周り。設定の `infra` の `review`（手続きは自由。名の頭が `roster-review` の物だけ）。
