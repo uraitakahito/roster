@@ -106,22 +106,43 @@ export const safeGitArgs = (git: string, tree: string, args: string[]): string[]
  */
 export const REMOTE_GIT_CONFIG = ['-c', 'credential.https://github.com.helper=', '-c', 'credential.https://github.com.helper=!gh auth git-credential', '-c', 'credential.interactive=false'];
 
-/** GitHub と話す git に渡す環境変数（端末に名前を聞かせない。聞く相手の居ないメンバーの居場所で待たずに、すぐ落とす）。 */
-const remoteEnv = (): NodeJS.ProcessEnv => ({ ...process.env, GIT_TERMINAL_PROMPT: '0' });
+/**
+ * GitHub と話す git に渡す環境変数。端末に名前を聞かせない（聞く相手の居ないメンバーの居場所で待たずに、すぐ落とす）。
+ * 通信の跡（GIT_TRACE_CURL・GIT_CURL_VERBOSE）は渡さず、跡の字の伏せ（GIT_TRACE_REDACT）は入れたままにする: 親の環境が伏せを外していると、
+ * gh が返した資格の載る Authorization の header が、跡の file か、落ちた時の誤りの文（git の stderr）に残るため（review-3 の指摘 1）。
+ */
+export function remoteEnv(base: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...base, GIT_TERMINAL_PROMPT: '0', GIT_TRACE_REDACT: '1' };
+  delete env.GIT_TRACE_CURL;
+  delete env.GIT_CURL_VERBOSE;
+  return env;
+}
 
 /** 名指した git の folder と作業の木で、守りと資格の旗を付けて、GitHub と話す git を打つ形。 */
 const remoteGitArgs = (git: string, tree: string, args: string[]): string[] => [`--git-dir=${git}`, `--work-tree=${tree}`, ...SAFE_GIT_CONFIG, ...REMOTE_GIT_CONFIG, ...args];
 
 /**
- * git の誤りの字が、資格が足りない落ちか（資格を得られない・認証で断られた・private の repo が見えない）。gh が資格を返さない時の字は、
+ * git の誤りの字が、資格を得られなかった落ちか（gh が資格を返さない・git が聞こうとして聞けない）。gh が資格を返さない時の字は、
  * credential.interactive=false の下では `unable to get password from user`（git 2.56.1 で見た）。
  */
-const AUTH_FAIL = /unable to get (?:password|username) from user|could not read (?:Username|Password)|terminal prompts disabled|Authentication failed|Repository not found|returned error: 40[13]/;
+const NO_CRED = /unable to get (?:password|username) from user|could not read (?:Username|Password)|terminal prompts disabled/;
 
-/** 資格が足りない落ちに足す、何が足りないかの文（落ちが別の訳なら空）。 */
-export const authHint = (stderr: string): string => AUTH_FAIL.test(stderr)
-  ? '\nGitHub の資格を得られませんでした。roster は、この session の gh の login の資格で取り寄せます。gh auth status で、github.com に login しているか・その account がこの repo を読めるかを確かめてください（login していなければ、Product Manager に gh auth login を頼む）'
-  : '';
+/**
+ * git の誤りの字が、資格か相手の repo のどちらが訳か決められない落ちか（認証で断られた・repo が見つからない・401・403・404）。GitHub は、
+ * 読めない account には private の repo を「無い」と返すので、名の誤り・移った repo・権限の不足・使い過ぎの断りを、字からは分けられない。
+ */
+const NOT_READABLE = /Authentication failed|[Rr]epository (?:'[^']*' )?not found|returned error: 40[134]/;
+
+/** 資格の落ちの種類（資格を得られない・読めない訳を決められない）。どちらでもなければ undefined。 */
+const authFail = (stderr: string): 'no-cred' | 'not-readable' | undefined => NO_CRED.test(stderr) ? 'no-cred' : NOT_READABLE.test(stderr) ? 'not-readable' : undefined;
+
+/** 資格に関わる落ちに足す、何を確かめるかの文（落ちが別の訳なら空）。 */
+export function authHint(stderr: string): string {
+  const kind = authFail(stderr);
+  if (kind === 'no-cred') return '\nGitHub の資格を得られませんでした。roster は、この session の gh の login の資格で取り寄せます。gh auth status で、github.com に login しているかを確かめてください（login していなければ、Product Manager に gh auth login を頼む）';
+  if (kind === 'not-readable') return '\nGitHub が、この repo を読ませませんでした。訳は、上の誤りの字からは決められません。repo の名（owner と repo）が合っているか・この session の gh の account がこの repo を読めるか（gh auth status と gh repo view <owner>/<repo>）を確かめてください';
+  return '';
+}
 
 /** 場所を作る（メンバーを起こす前に。空の folder でよい）。 */
 export function ensurePlace(ctx: Context, key: string): string {
@@ -288,7 +309,7 @@ function fetchMainLocked(ctx: Context, key: string, repo: string, url: string): 
   if (fetched.status !== 0) {
     const why = /\.lock\b/.test(fetched.stderr)
       ? 'git の lock の file が残っています（前の roster review が途中で切られた見込み）'
-      : AUTH_FAIL.test(fetched.stderr) ? 'GitHub の資格が足りない' : 'GitHub が応えないなら roster watch github で待ってから打ち直す';
+      : { 'no-cred': 'GitHub の資格を得られない', 'not-readable': 'GitHub が repo を読ませない', 'other': 'GitHub が応えないなら roster watch github で待ってから打ち直す' }[authFail(fetched.stderr) ?? 'other'];
     throw new TpmError(`${repo} の origin の main を取り直せませんでした（前に取った古い main は読みません。${why}）: ${fetched.stderr.trim()}${authHint(fetched.stderr)}`);
   }
   run(ctx, safeGitArgs(git, tree, ['checkout', '--quiet', '--force', '--detach', ORIGIN_MAIN]), 'main を出すの');

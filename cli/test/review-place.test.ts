@@ -6,7 +6,7 @@ import { describe, expect, test, vi } from 'vitest';
 import type { Context } from '../src/context.ts';
 import { withoutRosterEnv } from '../src/env.ts';
 import { exec, type Exec } from '../src/exec.ts';
-import { authHint, checkoutPull, clonedRepos, ensurePlace, gitDir, mainGitDir, mainTree, placeDir, prunePlaces, PRUNE_AFTER_MS, REMOTE_GIT_CONFIG, removePlace, reviewGit, workTree } from '../src/review-place.ts';
+import { authHint, checkoutPull, clonedRepos, ensurePlace, gitDir, mainGitDir, mainTree, placeDir, prunePlaces, PRUNE_AFTER_MS, REMOTE_GIT_CONFIG, remoteEnv, removePlace, reviewGit, workTree } from '../src/review-place.ts';
 import { PROCESS_TIMEOUT } from './limits.ts';
 
 // git を 1 つの試験に 90 回ほど起こすので、重い時は CPU の順番待ちで 5 秒を越える。限りは limits.ts（AI-68）。
@@ -350,44 +350,84 @@ describe('レビューの場所（t-n4j9 の段 2）', () => {
     const recorded: Context = { ...ctx, exec: recording };
     checkoutPull(recorded, 'AI-8', PR);
     expect(reviewGit(recorded, 'AI-8', { main: 'o/r' }, ['log', '--oneline', '-1']).status).toBe(0);
-    const sub = (args: string[]): string | undefined => args.find(a => !a.startsWith('-') && args[args.indexOf(a) - 1] !== '-c');
-    const withFlags = calls.filter(c => REMOTE_GIT_CONFIG.every(f => c.args.includes(f)));
-    // PR の clone・PR の head の fetch・main の clone・main の fetch の 4 つ。手元の git の folder からの fetch（origin/main を合わせる）と、読む命令には付けない。
-    expect(withFlags.map(c => sub(c.args))).toEqual(['clone', 'fetch', 'clone', 'fetch']);
-    for (const c of withFlags) {
-      const at = c.args.indexOf(sub(c.args) ?? '');
-      // 旗は命令の前（git -c … clone）。命令の後ろ（git clone -c …。設定に書き残す）には無い。
-      expect(c.args.indexOf('credential.https://github.com.helper=')).toBeLessThan(at);
+    // 要る旗を、試験の側に字で書く（実装の定数を期待に使うと、定数から旗が消えても通るため。review-3 の指摘 2）:
+    // github.com の https の helper を空で切る → gh を helper にする → git に聞かせない、の順。
+    const flags = ['-c', 'credential.https://github.com.helper=', '-c', 'credential.https://github.com.helper=!gh auth git-credential', '-c', 'credential.interactive=false'];
+    expect(REMOTE_GIT_CONFIG).toEqual(flags);
+    const subAt = (args: string[]): number => args.findIndex((a, i) => !a.startsWith('-') && args[i - 1] !== '-c');
+    const sub = (args: string[]): string => args[subAt(args)] ?? '';
+    // GitHub と話す 4 つ: clone（PR・main）と、宛先が origin の fetch（PR の head・main）。
+    const remote = calls.filter(c => sub(c.args) === 'clone' || (sub(c.args) === 'fetch' && c.args.includes('origin')));
+    expect(remote.map(c => sub(c.args))).toEqual(['clone', 'fetch', 'clone', 'fetch']);
+    for (const c of remote) {
+      const at = subAt(c.args);
+      // 旗は命令のすぐ前（git -c … clone）に、この順で 3 組。命令の後ろ（git clone -c …。設定に書き残す）には無い。
+      expect(c.args.slice(at - flags.length, at)).toEqual(flags);
       expect(c.args.slice(at).some(a => a.startsWith('credential.'))).toBe(false);
       expect(c.env?.GIT_TERMINAL_PROMPT).toBe('0');
+      expect(c.env?.GIT_TRACE_REDACT).toBe('1');
       // 旗の字に秘密は無い（helper の名だけ）。
       expect(c.args.join(' ')).not.toMatch(/gh[pousr]_|x-access-token/);
     }
-    const others = calls.filter(c => !withFlags.includes(c));
-    expect(others.some(c => sub(c.args) === 'fetch')).toBe(true);
-    expect(others.every(c => !c.args.some(a => a.startsWith('credential.')))).toBe(true);
-    // 機械の helper を切る空の値が、gh の helper より先。
-    expect(REMOTE_GIT_CONFIG.indexOf('credential.https://github.com.helper=')).toBeLessThan(REMOTE_GIT_CONFIG.indexOf('credential.https://github.com.helper=!gh auth git-credential'));
+    // 手元の git の folder からの fetch（PR の clone の origin/main を合わせる）と、読む命令には付けない。
+    const others = calls.filter(c => !remote.includes(c));
+    const local = others.filter(c => sub(c.args) === 'fetch');
+    expect(local).toHaveLength(1);
+    expect(local[0]?.args).toContain(mainGitDir(ctx, 'AI-8', 'r'));
+    expect(others.every(c => !c.args.some(a => a.startsWith('credential.')) && c.env === undefined)).toBe(true);
     // clone の設定（container が読める）に、資格の設定を書き残さない。
     for (const dir of [gitDir(ctx, 'AI-8', 'r'), mainGitDir(ctx, 'AI-8', 'r')]) expect(readFileSync(join(dir, 'config'), 'utf8')).not.toMatch(/credential|helper/);
   });
 
-  test('資格が足りない落ちは、何が足りないか（gh の login）を誤りの文に足す。ほかの落ちには足さない（t-a7aj）', () => {
+  test('親の環境が通信の跡を出し、字の伏せを外していても、GitHub と話す git には跡を出させず、伏せを入れる（review-3 の指摘 1）', () => {
+    const env = remoteEnv({ PATH: '/bin', GIT_TRACE_CURL: '/tmp/trace', GIT_CURL_VERBOSE: '1', GIT_TRACE_REDACT: '0', GIT_TERMINAL_PROMPT: '1' });
+    expect(env).toEqual({ PATH: '/bin', GIT_TERMINAL_PROMPT: '0', GIT_TRACE_REDACT: '1' });
+    // 実の取り寄せにも、その環境が渡る（親の process の環境を替えて見る）。
+    const { ctx } = setup();
+    const envs: (NodeJS.ProcessEnv | undefined)[] = [];
+    const recording: Exec = (cmd, args, options) => {
+      if (cmd === 'git' && (args.includes('clone') || (args.includes('fetch') && args.includes('origin')))) envs.push(options?.env);
+      return exec(cmd, args, options);
+    };
+    vi.stubEnv('GIT_TRACE_CURL', '1');
+    vi.stubEnv('GIT_CURL_VERBOSE', '1');
+    vi.stubEnv('GIT_TRACE_REDACT', '0');
+    try {
+      checkoutPull({ ...ctx, exec: recording }, 'AI-8', PR);
+    }
+    finally {
+      vi.unstubAllEnvs();
+    }
+    expect(envs).toHaveLength(2);
+    for (const e of envs) expect([e?.GIT_TRACE_CURL, e?.GIT_CURL_VERBOSE, e?.GIT_TRACE_REDACT]).toEqual([undefined, undefined, '1']);
+  });
+
+  test('資格を得られない落ちと、読めない訳を決められない落ちを分けて、確かめる事を誤りの文に足す。ほかの落ちには足さない（t-a7aj）', () => {
     const { ctx } = setup();
     const failing = (stderr: string): Context => {
       const failed: Exec = (cmd, args, options) => cmd === 'git' && (args.includes('clone') || args.includes('fetch')) ? { status: 128, stdout: '', stderr } : exec(cmd, args, options);
       return { ...ctx, exec: failed };
     };
     const noCred = 'fatal: could not read Username for \'https://github.com\': terminal prompts disabled';
-    expect(() => checkoutPull(failing(noCred), 'AI-8', PR)).toThrow(/cloneに失敗しました: fatal: could not read Username[^]*gh auth status/);
-    expect(() => reviewGit(failing(noCred), 'AI-9', { main: 'o/r' }, ['log'])).toThrow(/main の cloneに失敗しました[^]*gh auth status/);
+    const login = /GitHub の資格を得られませんでした[^]*gh auth status/;
+    expect(() => checkoutPull(failing(noCred), 'AI-8', PR)).toThrow(/cloneに失敗しました: fatal: could not read Username[^]*GitHub の資格を得られませんでした[^]*gh auth status/);
+    expect(() => reviewGit(failing(noCred), 'AI-9', { main: 'o/r' }, ['log'])).toThrow(/main の cloneに失敗しました[^]*GitHub の資格を得られませんでした/);
     // 前に取った clone の取り直し。
     checkoutPull(ctx, 'AI-7', PR);
-    expect(() => checkoutPull(failing(noCred), 'AI-7', PR)).toThrow(/PR の head の fetchに失敗しました[^]*gh auth status/);
+    expect(() => checkoutPull(failing(noCred), 'AI-7', PR)).toThrow(/PR の head の fetchに失敗しました[^]*GitHub の資格を得られませんでした/);
     expect(reviewGit(ctx, 'AI-7', { main: 'o/r' }, ['log', '--oneline', '-1']).status).toBe(0);
-    expect(() => reviewGit(failing(noCred), 'AI-7', { main: 'o/r' }, ['log'])).toThrow(/取り直せませんでした（前に取った古い main は読みません。GitHub の資格が足りない）[^]*gh auth status/);
-    for (const text of ['fatal: unable to get password from user', 'fatal: could not read Username for \'https://github.com\': Device not configured', 'remote: Repository not found.', 'fatal: Authentication failed for \'https://github.com/o/r.git/\'', 'error: The requested URL returned error: 403']) expect(authHint(text)).toContain('gh auth status');
+    expect(() => reviewGit(failing(noCred), 'AI-7', { main: 'o/r' }, ['log'])).toThrow(/取り直せませんでした（前に取った古い main は読みません。GitHub の資格を得られない）[^]*gh auth status/);
+    // 資格を得られない落ち（gh が返さない・git が聞けない）は、login を確かめさせる。
+    for (const text of ['fatal: unable to get password from user', 'fatal: could not read Username for \'https://github.com\': Device not configured', noCred]) expect(authHint(text)).toMatch(login);
+    // 無い repo・読めない repo・認証の断り・401・403・404 は、資格と決めつけず、repo の名と読めるかを確かめさせる（GitHub の本文の有る無しのどちらも）。
+    const unsure = /訳は、上の誤りの字からは決められません[^]*repo の名[^]*gh repo view/;
+    for (const text of ['remote: Repository not found.\nfatal: repository \'https://github.com/o/gone.git/\' not found', 'fatal: repository \'https://github.com/o/gone.git/\' not found', 'fatal: Authentication failed for \'https://github.com/o/r.git/\'', 'error: The requested URL returned error: 403', 'error: The requested URL returned error: 404']) {
+      expect(authHint(text)).toMatch(unsure);
+      expect(authHint(text)).not.toMatch(/資格を得られませんでした/);
+    }
+    expect(() => reviewGit(failing('fatal: repository \'https://github.com/o/r.git/\' not found'), 'AI-7', { main: 'o/r' }, ['log'])).toThrow(/前に取った古い main は読みません。GitHub が repo を読ませない）[^]*決められません/);
     for (const text of ['fatal: unable to access: Could not resolve host: github.com', 'fatal: couldn\'t find remote ref refs/pull/9/head', '']) expect(authHint(text)).toBe('');
     expect(() => checkoutPull(failing('fatal: unable to access: Could not resolve host: github.com'), 'AI-6', PR)).toThrow(/cloneに失敗しました: fatal: unable to access: Could not resolve host: github\.com$/);
+    expect(() => reviewGit(failing('fatal: unable to access: Could not resolve host: github.com'), 'AI-7', { main: 'o/r' }, ['log'])).toThrow(/roster watch github で待ってから打ち直す）/);
   });
 });
