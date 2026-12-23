@@ -71,9 +71,30 @@ export const pageFolder = (ctx: Context, key: string): string => join(pagesDir(c
 export async function pagePut(ctx: Context, file: string, options: { kind: string, key?: string }): Promise<string[]> {
   if (!(PAGE_KINDS as readonly string[]).includes(options.kind)) throw new TpmError(`--kind は ${PAGE_KINDS.join('・')} のどれかにしてください`);
   if (!existsSync(file) || !statSync(file).isFile()) throw new TpmError(`file がありません: ${file}`);
+  if (options.kind === 'review') assertSeenByFilled(readFileSync(file, 'utf8'));
   if (READ_FIRST.includes(options.kind as PageKind)) await assertReadBeforePut(ctx, options.key);
   const { path, url } = await putPage(ctx, { file }, options.kind as PageKind, options.key);
   return [`置いた: ${path}`, `URL: ${url}`];
+}
+
+/** レビューのページの「見た人」の行（`見た人:` から行か `</li>` の終わりまで）。 */
+const SEEN_BY = /見た人[:：].*?(?=<\/li>|\n|$)/g;
+/** 「見た人」の行に残っていてはいけない字: shell に解かせるつもりの命令（`$(…)` と、逆引用符で囲んだ命令）と、ひな形のままの `<時刻>`。 */
+const SEEN_BY_LEFT = /\$\(|`|(?:<|&lt;)時刻(?:>|&gt;)/;
+
+/**
+ * レビューのページの「見た人」の行に、時刻に替わらなかった字が残っていれば止める（置き場に頼む前。置いたページは書き換えられないため）。
+ * file を書く道具は shell の命令を解かないので、`$(date '+%F %R %Z')` と書くと字のまま載る（2026-12-23 の t-a7aj の review-2。台帳 #1773）。
+ * 見るのは「見た人」の行だけ（本文の code の例に `$(…)` を書くページは、止めない）。
+ */
+export function assertSeenByFilled(html: string): void {
+  const left = (html.match(SEEN_BY) ?? []).find(line => SEEN_BY_LEFT.test(line));
+  if (left === undefined) return;
+  throw new TpmError([
+    'レビューのページの「見た人」の行に、時刻に替わっていない字が残っています。ページを置いていません。',
+    `  ${left}`,
+    '時刻は、shell で date \'+%F %R %Z\' を打ち、出た字（例: 2026-12-23 21:32 JST）を file に書いてから、同じ命令を打ち直してください（file を書く道具は、$(…) を解かない）。',
+  ].join('\n'));
 }
 
 /**
