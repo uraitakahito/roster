@@ -2,16 +2,17 @@
 // 本物の castlist と、本物の Claude Code の置き場（~/.claude・$CLAUDE_CONFIG_DIR）には触らない（置き場は、試験ごとの一時の folder に向ける）。
 import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'vitest';
 import { sessionEnd, sessionStart, readSession } from '../src/commands/castlist.ts';
 import { guard } from '../src/commands/infra.ts';
 import { hello } from '../src/commands/role-side.ts';
 import { assign, close } from '../src/commands/tpm-side.ts';
 import { MAX_ATTEMPTS } from '../src/commands/work.ts';
-import { pushUsage, readUsageState, sweepOrder, sweepUsage, tidyUsage, usageCheck, USAGE_CHECK_EVERY_MS, USAGE_RETRY_MS } from '../src/commands/usage.ts';
+import { marksOf, pushUsage, readUsageState, sweepOrder, sweepUsage, tidyUsage, usageCheck, USAGE_CHECK_EVERY_MS, USAGE_RETRY_MS } from '../src/commands/usage.ts';
 import { startTpm } from '../src/command.ts';
 import type { Context } from '../src/context.ts';
+import { ledgerDir, readIncidents } from '../src/incidents.ts';
 import { requireRole } from '../src/roster.ts';
 import { roleEnv } from '../src/run-role.ts';
 import { startCastlist, type CastlistSeen, type FakeCastlist } from './fake-castlist.ts';
@@ -778,5 +779,144 @@ describe('Codex CLI の会話（会話の記録 rollout から数える。AI-82�
     expect(out[1]).toMatch(/^セッション: 1（記録から直に数えた: 2 リクエスト・0\.00 ドル／castlist の行の合計: 2 リクエスト・0\.00 ドル）$/);
     expect(out.at(-1)).toBe('合った: どのセッションも、API リクエストの数と額が一致');
     expect(out.join('\n')).not.toContain('gpt-x');
+  });
+
+  describe('会話の記録が読めなかった時に、台帳で知らせる', () => {
+    const THREAD2 = '0199aaaa-0000-7000-8000-00000000000a';
+    /** 数の欄の名が替わった、使った量の行（前の名の欄が無い）。 */
+    const renamed = (response: string, at: string): string => `${JSON.stringify({
+      timestamp: at,
+      ordinal: 1,
+      type: 'token_usage_record',
+      payload: { thread_id: THREAD, turn_id: 'turn-1', response_id: response, model: 'gpt-x', usage: { input: 1000, cached_input: 600, output: 50 } },
+    })}\n`;
+    /** turn の終わりの行。 */
+    const done = (at: string): string => `${JSON.stringify({ timestamp: at, type: 'event_msg', payload: { type: 'task_complete', turn_id: 'turn-1' } })}\n`;
+    /** Codex の会話の記録に付けた台帳の件。 */
+    const told = (ctx: Context): string[] => readIncidents(ctx).filter(i => i.tags.includes('Codexの記録')).map(i => i.text);
+    /** 1 時間の判じを飛ばして、片付けを 1 回流す。 */
+    const tidy = (tpm: Context): Promise<string[]> => tidyUsage(tpm, { force: true });
+
+    test('数の欄の名が替わった行は、0 として送らず、読めなかった行に数える。読めた行の量は落ちない。終わる時の hook が先に読んだ後でも、片付けが台帳に 1 件書き、次の回も、行が増えた後の回も書かない', async () => {
+      const { tpm, se } = await launched();
+      const { dir, rollout } = codexHome();
+      const hook = hookOf(se, dir);
+      writeFileSync(rollout, codexLine('r1', '2026-11-20T10:05:00.000Z') + renamed('r2', '2026-11-20T10:06:00.000Z') + done('2026-11-20T10:06:01.000Z'));
+      await sessionStart(hook, startInput('startup', THREAD, rollout), 'codex');
+      const puts = mark();
+      await sessionEnd(hook, endInput(THREAD, rollout));
+      expect(puts().map(r => (r.body as { apiRequestCount: number, inputTokens: number }))).toMatchObject([{ apiRequestCount: 1, inputTokens: 300 }]);
+      expect(marksOf(readUsageState(hook, THREAD))).toEqual({ usageLines: 2, turnsDone: 1, unread: { tokens: 1 } });
+      expect(told(tpm)).toEqual([]);
+      const lines = await tidy(tpm);
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).toMatch(/^台帳に書きました（#\d+）: Codex CLI の会話の記録（rollout）の使った量の行で、トークンの数を読めなかった（セッション 1: \S+（1 行）/);
+      expect(told(tpm)).toHaveLength(1);
+      expect(readUsageState(hook, THREAD).codexTold).toEqual({ unread: { tokens: 1 } });
+      expect(await tidy(tpm)).toEqual([]);
+      expect(told(tpm)).toHaveLength(1);
+      // 読めない行が増えても、同じセッションの同じ訳は、もう知らせない（片付けの回ごとに件を並べない。数は控えと usage-check に出る）。
+      appendFileSync(rollout, renamed('r3', '2026-11-20T10:07:00.000Z'));
+      expect(await tidy(tpm)).toEqual([]);
+      expect(told(tpm)).toHaveLength(1);
+      expect(marksOf(readUsageState(hook, THREAD))?.unread).toEqual({ tokens: 2 });
+    });
+
+    test('正しい 0・無くてもよい内訳の無い行・ふつうの会話の行だけでは知らせない', async () => {
+      const { tpm, se } = await launched();
+      const { dir, rollout } = codexHome();
+      const hook = hookOf(se, dir);
+      const zero = `${JSON.stringify({ timestamp: '2026-11-20T10:05:00.000Z', ordinal: 1, type: 'token_usage_record', payload: { turn_id: 'turn-1', response_id: 'r1', model: 'gpt-x', usage: { input_tokens: 0, cached_input_tokens: 0, output_tokens: 0 } } })}\n`;
+      writeFileSync(rollout, zero + limit + other('2026-11-20T10:05:02.000Z') + done('2026-11-20T10:05:03.000Z') + done('2026-11-20T10:06:03.000Z') + done('2026-11-20T10:07:03.000Z'));
+      await sessionStart(hook, startInput('startup', THREAD, rollout), 'codex');
+      const puts = mark();
+      expect(await tidy(tpm)).toEqual([]);
+      expect(puts().map(r => (r.body as { apiRequestCount: number }).apiRequestCount)).toEqual([1]);
+      expect(marksOf(readUsageState(hook, THREAD))).toEqual({ usageLines: 1, turnsDone: 3, unread: {} });
+      expect(told(tpm)).toEqual([]);
+    });
+
+    test('使った量の行の種類の名が替わって 1 つも数えられない時は、turn が 2 つ終わった所で 1 度だけ知らせる（1 つではまだ知らせない）', async () => {
+      const { tpm, se } = await launched();
+      const { dir, rollout } = codexHome();
+      const hook = hookOf(se, dir);
+      const moved = `${JSON.stringify({ timestamp: '2026-11-20T10:05:00.000Z', type: 'token_usage', payload: { response_id: 'r1', model: 'gpt-x', usage: { input_tokens: 1000, cached_input_tokens: 0, output_tokens: 50 } } })}\n`;
+      writeFileSync(rollout, moved + done('2026-11-20T10:05:03.000Z'));
+      await sessionStart(hook, startInput('startup', THREAD, rollout), 'codex');
+      expect(await tidy(tpm)).toEqual([]);
+      appendFileSync(rollout, moved + done('2026-11-20T10:06:03.000Z'));
+      const lines = await tidy(tpm);
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).toContain('使った量の行が 1 つも無い（セッション 1: ');
+      expect(lines[0]).toContain('（2 turn）');
+      expect(await usageCheck({ ...tpm, now: () => new Date('2026-11-20T13:00:00.000Z') }, {})).toContain('使った量の行が 1 つも無い Codex CLI のセッション（turn が 2 つ以上終わっている）: 1');
+      appendFileSync(rollout, moved + done('2026-11-20T10:07:03.000Z'));
+      expect(await tidy(tpm)).toEqual([]);
+      expect(told(tpm)).toHaveLength(1);
+      // 突き合わせ（usage-check）も、同じ数を出す。
+      appendFileSync(rollout, renamed('r9', '2026-11-20T10:08:00.000Z'));
+      const out = await usageCheck({ ...tpm, now: () => new Date('2026-11-20T13:00:00.000Z') }, {});
+      expect(out).toContain('Codex CLI の会話の記録（rollout）で読めなかった、使った量の行: 1（セッション 1。数に入れていない）');
+    });
+
+    test('台帳に書けなかった回の後は、次の回にもう 1 度書き、2 件にならない。castlist が応えない回でも書く', async () => {
+      const { tpm, se } = await launched();
+      const { dir, rollout } = codexHome();
+      const hook = hookOf(se, dir);
+      writeFileSync(rollout, renamed('r1', '2026-11-20T10:06:00.000Z'));
+      await sessionStart(hook, startInput('startup', THREAD, rollout), 'codex');
+      await pushUsage(hook, fake.url, THREAD);
+      // 台帳の件の folder の所に file を置き、書けなくする。
+      const folder = join(ledgerDir(tpm), 'incidents');
+      rmSync(folder, { recursive: true, force: true });
+      mkdirSync(dirname(folder), { recursive: true });
+      writeFileSync(folder, '');
+      expect(await tidy(tpm)).toEqual([]);
+      expect(readUsageState(hook, THREAD).codexTold).toBeUndefined();
+      expect(tpm.state.read(`usage/${THREAD}.lock`)).toBeUndefined();
+      rmSync(folder);
+      fake.intercept = () => 'drop';
+      expect(await tidy(tpm)).toHaveLength(1);
+      expect(await tidy(tpm)).toEqual([]);
+      fake.intercept = undefined;
+      expect(await tidy(tpm)).toEqual([]);
+      expect(told(tpm)).toHaveLength(1);
+    });
+
+    test('片付けの控え（usage/checked.jsonc）を読めない時も、誤りを投げずに終わる（呼んだ命令を止めない）', async () => {
+      const { tpm } = await launched();
+      mkdirSync(join(tpm.state.dir, 'usage'), { recursive: true });
+      writeFileSync(join(tpm.state.dir, 'usage', 'checked.jsonc'), '{ "at": ');
+      expect(() => tpm.state.read('usage/checked.jsonc')).toThrow();
+      await expect(tidyUsage(tpm)).resolves.toEqual([]);
+    });
+
+    test('同じ訳で当たったセッションがいくつ在っても、台帳は 1 件。model を読めない印（セッションの控え）は 1 度だけ知らせ、取り込みの鍵が在るセッションは次の回に回す', async () => {
+      const { tpm, se } = await launched();
+      const { dir, rollout } = codexHome();
+      const hook = hookOf(se, dir);
+      const rollout2 = join(dirname(rollout), `rollout-2026-11-20T10-30-00-${THREAD2}.jsonl`);
+      writeFileSync(rollout, renamed('r1', '2026-11-20T10:06:00.000Z'));
+      writeFileSync(rollout2, renamed('r2', '2026-11-20T10:36:00.000Z') + renamed('r3', '2026-11-20T10:37:00.000Z'));
+      await sessionStart(hook, startInput('startup', THREAD, rollout), 'codex');
+      await sessionStart(hook, startInput('startup', THREAD2, rollout2), 'codex');
+      const lines = await tidy(tpm);
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).toMatch(/セッション 2: \S+（1 行）・\S+（2 行）/);
+      expect(told(tpm)).toHaveLength(1);
+      // guard が、セッションの控えに model を読めない印を書いた（使用量の控えには書かない）。
+      for (const sid of [THREAD, THREAD2]) hook.state.write(`sessions/${sid}.jsonc`, { ...hook.state.read<object>(`sessions/${sid}.jsonc`), modelUnreadable: true });
+      hook.state.write(`usage/${THREAD2}.lock`, { at: NOW, pid: 1 });
+      const first = await tidy(tpm);
+      expect(first).toHaveLength(1);
+      expect(first[0]).toContain('model と effort を、会話の記録（rollout）から読めなかった（セッション 1: ');
+      // 鍵の在るセッションの控えは替えていない（読めなかった行の印も残っている）。
+      expect(readUsageState(hook, THREAD2).codexTold).toEqual({ unread: { tokens: 2 } });
+      hook.state.remove(`usage/${THREAD2}.lock`);
+      expect(await tidy(tpm)).toHaveLength(1);
+      expect(readUsageState(hook, THREAD2).codexTold).toEqual({ unread: { tokens: 2 }, model: true });
+      expect(await tidy(tpm)).toEqual([]);
+      expect(told(tpm)).toHaveLength(3);
+    });
   });
 });
