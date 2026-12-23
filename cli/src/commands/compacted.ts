@@ -35,12 +35,14 @@ export interface PendingCompaction {
 
 const DIR = 'compactions';
 const safe = (id: string): string => id.replaceAll(/[^A-Za-z0-9._-]/g, '_');
+/** 控えの名（`<session>-<番号>`）。子に渡す引数で、compactions/ の file の名。 */
 export const pendingName = (session: string, n: number): string => `${safe(session)}-${n}`;
 const pendingFile = (name: string): string => `${DIR}/${name}.jsonc`;
 const startsFile = (session: string): string => `${DIR}/${safe(session)}.starts.jsonl`;
 
-/** 子が印を待つ長さと間。 */
+/** 子が印を待つ長さ。 */
 export const WAIT_MS = 30_000;
+/** 子が写しを読み直す間。 */
 export const POLL_MS = 200;
 /** 片付けが送り直すのは、これより古い控え（子がまだ動いている物に手を出さない）。 */
 export const RESEND_AFTER_MS = 2 * 60_000;

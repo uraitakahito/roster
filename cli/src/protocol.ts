@@ -122,6 +122,7 @@ export const COMMANDS = [
   'castlist upgrade',
   'castlist session-start',
   'castlist session-end',
+  'castlist compacted',
   'castlist codex-limit',
   'castlist usage',
   'castlist usage-check',

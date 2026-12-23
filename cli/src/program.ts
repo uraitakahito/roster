@@ -597,7 +597,7 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
         process.stderr.write(`roster castlist session-start: ${(e as Error).message}\n`);
       }
     });
-  castlist.command('compacted <name>', { hidden: true }).description('（SessionStart の compact の hook が起こす子）圧縮の印が写しに書かれるのを待って読み、要約（compacted）の出来事を送る（控えは compactions/<name>.jsonc）')
+  castlist.command('compacted <name>').description('（SessionStart の compact の hook が起こす子）圧縮の印が写しに書かれるのを待って読み、要約（compacted）の出来事を送る（控えは compactions/<name>.jsonc）')
     .action(async (name: string) => {
       // hook の子なので、どんな誤りでも何も出さずに 0 で終わる（stdio は捨てられている）。
       try {
