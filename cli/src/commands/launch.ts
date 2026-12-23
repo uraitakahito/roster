@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path';
 import { castlistUrl } from '../castlist.ts';
 import { readRolesConfig, rolesConfigFile } from '../config.ts';
 import type { Context } from '../context.ts';
-import { modelStatus, ROLES, type CliChoice, type RoleName, type RoleSettings } from '../protocol.ts';
+import { memberModelStatus, ROLES, type CliChoice, type RoleName, type RoleSettings } from '../protocol.ts';
 import { readRole, writeRole, type RoleRecord } from '../roster.ts';
 import { shellQuote } from '../shell.ts';
 import { TpmError } from '../skill-sets.ts';
@@ -74,7 +74,7 @@ export async function launch(ctx: Context, record: RoleRecord, again: boolean, w
   catch (e) {
     unrecorded.push(`起こす時に渡した頼みを、送った記録に残せなかった（メンバーは起こした。その返事は、返事の先を持たない）: ${e instanceof Error ? e.message : String(e)}`);
   }
-  const head = [`${again ? '起こし直した' : '起こした'}: ${record.title}（${record.address}・${modelStatus(record.model, record.effort)}）`, `folder: ${record.cwd}`, ...more, ...paint(ctx, record.address, ROLES[record.role].color, ROLES[record.role].mark), ...unrecorded];
+  const head = [`${again ? '起こし直した' : '起こした'}: ${record.title}（${record.address}・${memberModelStatus(record)}）`, `folder: ${record.cwd}`, ...more, ...paint(ctx, record.address, ROLES[record.role].color, ROLES[record.role].mark), ...unrecorded];
   if (wait === 0) return [...head, '名乗り（roster hello）は待っていない'];
   for (let waited = 0; waited < wait * 1000; waited += HELLO_INTERVAL_MS) {
     if (readRole(ctx, record.key)?.helloAt !== undefined) return [...head, '名乗った（roster hello が来た）'];

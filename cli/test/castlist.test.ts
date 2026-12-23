@@ -753,6 +753,8 @@ describe('hello と castlist', () => {
     const hook = member(w, 't-x7k2', SID, { CLAUDE_CODE_SESSION_ID: undefined });
     expect(await guard(hook, bashInput(SID2), 'codex')).toEqual({ allow: true });
     expect(await hello(se)).toContain('セッション: t-x7k2-swe.1');
+    // 状態の model は、名簿の Claude Code の model でなく、Codex CLI で動いている事を出す。
+    expect(w.wire.status(requireRole(w.tpm, 't-x7k2').address ?? '')?.model).toBe('Codex CLI · 置き場の既定の model');
   });
 
   test('TPM メンバーの hello もセッションの名を出す', async () => {

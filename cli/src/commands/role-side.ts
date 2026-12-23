@@ -1,6 +1,6 @@
 // メンバー（TPM メンバーに起こされた Claude Code）が打つ命令。hello と inbox は TPM メンバーも打つ。
 import type { Context } from '../context.ts';
-import { modelStatus, ROLES, WAIT } from '../protocol.ts';
+import { memberModelStatus, ROLES, WAIT } from '../protocol.ts';
 import { isRepoMember, ownPort, readRole, requireSelf, requireTpm, subjectOf, writeRole, type RoleRecord } from '../roster.ts';
 import { auditorHello } from './audit.ts';
 import { castlistHello, sweep } from './castlist.ts';
@@ -60,7 +60,7 @@ export async function hello(ctx: Context, options: { model?: string, effort?: st
   }
   record.helloAt = ctx.now().toISOString();
   // 起こす時の塗り（launch）が落ちたメンバー・前から居るメンバーも、名乗れば役割の色になる。
-  const painted = presentLines(ctx, record.address, { color: ROLES[record.role].color, mark: ROLES[record.role].mark, model: modelStatus(record.model, record.effort) });
+  const painted = presentLines(ctx, record.address, { color: ROLES[record.role].color, mark: ROLES[record.role].mark, model: memberModelStatus(record) });
   // 直した宛先を名簿に書いてから、待ちを見せる（showWait は、名簿の宛先の状態に書く）。
   writeRole(ctx, record);
   // 状態の移りの記録（waits.jsonl）にも残す（roster time が、名乗りから数え始められるように）。

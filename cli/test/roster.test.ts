@@ -8,7 +8,7 @@ import { assertRead } from '../src/commands/messages.ts';
 import { assign, close, configLines, newKey, recordingTo, roles } from '../src/commands/tpm-side.ts';
 import { createContext, type Context } from '../src/context.ts';
 import { buildCommand } from '../src/command.ts';
-import { modelLabel, modelStatus, ROLES, TPM_COLOR } from '../src/protocol.ts';
+import { memberModelStatus, modelLabel, modelStatus, ROLES, TPM_COLOR } from '../src/protocol.ts';
 import { readRole, requireRole, writeRole } from '../src/roster.ts';
 import { claudeArgs, roleEnv } from '../src/run-role.ts';
 import { shownWait } from '../src/status.ts';
@@ -794,5 +794,17 @@ describe('run-role', () => {
 describe('modelLabel', () => {
   test.each([['claude-opus-5-5', 'Opus 5.5'], ['claude-fable-5-2', 'Fable 5.2'], ['claude-haiku-5-5-20261001', 'Haiku 5.5'], ['my-model', 'my-model']])('%s → %s', (model, label) => {
     expect(modelLabel(model)).toBe(label);
+  });
+});
+
+describe('memberModelStatus', () => {
+  const settings = { model: 'claude-opus-5-5', effort: 'high', permissionMode: 'default' } as const;
+  test('Claude Code の行は、名簿の model と effort', () => {
+    expect(memberModelStatus(settings)).toBe('Opus 5.5 · high');
+    expect(memberModelStatus({ ...settings, cli: 'claude' })).toBe('Opus 5.5 · high');
+  });
+  test('Codex CLI の行は、名簿の model を出さず、渡す model・effort か「置き場の既定の model」を出す（AI-82）', () => {
+    expect(memberModelStatus({ ...settings, cli: 'codex' })).toBe('Codex CLI · 置き場の既定の model');
+    expect(memberModelStatus({ ...settings, cli: 'codex', codexModel: 'gpt-x', codexEffort: 'low' })).toBe('Codex CLI · gpt-x · low');
   });
 });
