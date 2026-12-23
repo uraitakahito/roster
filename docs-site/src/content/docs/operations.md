@@ -197,7 +197,7 @@ roster push --no-checks "<訳>"    # push する commit に宣言が無い時だ
 
 - **PR は、みなレビューを受ける**（Dependabot の PR・文書の食い違いだけを直す PR も）。merge は `roster pr merge`（か `roster ship`）で打ち、判定が届くまでと、判定の後に足した commit の見直しが返るまでは通らない。版上げ・CHANGELOG・文書・lock だけの PR は、軽い見方（`--light`）で頼める。
 - **計画・提案のレビューを必ず受けさせたい課題**は、TPM メンバーに頼む時にそう言う（「この課題はレビューを受けさせて」）。TPM メンバーが依頼書に「レビューを受ける」と書き、メンバーは計画・提案も必ず頼む。言わなければ、計画・提案はメンバーが要ると見た時だけ頼む。
-- 頼まれると、Herdr.app に `🔍 レビュー <課題の Key>: <見る物>`（`🔍 レビュー t-uepv: PR #180` など）の居場所ができる。題の頭の印（印は役割ごと。[居場所の印](/protocol/#居場所の印)）で、ほかのメンバーと分かる。同じ Staff Engineer メンバーに次の頼みが届くと、題はその頼みに替わる。Staff Engineer メンバーは見る物と依頼書を読み、レビューのページ（callboard のページの一覧で、役割 `staff-engineer`・種類 `review`）を置いて返す。課題管理の課題には「レビュー」の記録が付く。
+- 頼まれると、Herdr.app に `🔍 レビュー <課題の Key>: <見る物>`（`🔍 レビュー t-uepv: PR #180` など）の居場所ができる。題の頭の印（印は役割ごと。[居場所の印](/protocol/#居場所の印)）で、ほかのメンバーと分かる。同じ Staff Engineer メンバーに次の頼みが届くと、題はその頼みに替わる。Staff Engineer メンバーは見る物と依頼書を読み、レビューのページ（callboard のページの一覧で、役割 `staff-engineer`・種類 `review`）を置いて返す。課題管理の課題には「レビュー」の記録が付く（Jira の課題では、Codex CLI で動くメンバーは記録を書かず、頼んだメンバーの次の記録に判定の行が載る）。
 - レビューは助言で、受けるかは課題のメンバーが決める。メンバーが「直すべき」を受けない時だけ TPM メンバーに上がり（`roster ask tpm --review <番号>`）、範囲・優先・設計の好みに関わる物は、TPM メンバーが Product Manager に聞く。受けずに進めると決まったら、TPM メンバーか Product Manager が `roster review allow <番号> --note "<決めたこと>"` で記録し、`roster pr merge` が通るようになる。TPM メンバーは、上がってこないレビューのメッセージを受け取らない。
 - Staff Engineer メンバーは、課題のメンバーと一緒に TPM メンバーが閉じる。
 - model などを替えるなら、`.claude/roles/config.jsonc` の `staff-engineer` に書く（[設定](/configuration/)）。Staff Engineer メンバーは頼みの命令が起こすので、課題ごとに旗で替える手は無い（TPM メンバーがメンバーを起こし直す時だけ、`roster assign --model`・`--effort` が効く）。既定は Opus 5.5・high。

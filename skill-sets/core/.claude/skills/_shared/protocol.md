@@ -103,7 +103,7 @@ Auditor（監査のメンバー。居場所の題 `Audit` で Product Manager �
 |---|---|
 | `roster report done --kind <種類>` | `提案`・`計画`・`結果`・`監査`（`--kind` の `proposal`・`plan`・`result`・`audit`）。成果の URL と、`--point` の要点（3 つまで） |
 | `roster report doc-fix` | `文書の修正`。PR の URL |
-| `roster report review` | `レビュー`。レビューのページの URL と、判定 |
+| `roster report review` | `レビュー`。レビューのページの URL と、判定。Codex CLI で動くメンバーは、囲いの中から Jira の道具（acli）を呼ばないので、この記録を書かない: 判定とレビューのページの URL は、頼んだメンバーが次に書く記録（上の `roster report done` など）の中に `レビュー（<判定>）: <URL>` の行で載る |
 | `roster ask pm` | `確認`。確認のページの URL と、項目の題 |
 | `roster answer`（TPM メンバー） | `決定`。【answer】を返す前に書かれる |
 | `roster report end` | `結果`。続けて課題を済みにする（メンバーの交代の【dismiss】のときは済みにしない）。済みにできなかったら、止まらずに【end】を送り、本文に `課題を閉じられなかった` の訳を足す（自分では打ち直さない。TPM メンバーが `roster issue close` で打ち直す） |
@@ -170,7 +170,7 @@ Auditor（監査のメンバー。居場所の題 `Audit` で Product Manager �
 
 1. **頼む**（課題のメンバー）: `roster ask review --url <見る物の URL> [--url <PR>…] [--focus "<見てほしい所>"] [--light]`。見る物は、置き場のページ（計画・提案）か PR の URL。命令が、頼みから Staff Engineer メンバーへの依頼書を作って置き、**メンバーが居なければ起こし**（名乗るまで待つ。90 秒まで）、**居れば【ask-review】をメンバーへじかに送る**（見直しは、前の指摘を知る同じメンバーがする。前の頼みがまだ返っていなければ、その後ろに積まれる）。状態が `回答待ち(レビュー): <見る物>` になる。待つ間、レビューに依らない作業は続けてよい。
    - PR の URL は `gh pr create` の答えから写す。`roster ask review`・`roster watch pr`・`roster watch main`・`roster pr merge`・`roster report merged`・`roster report doc-fix` は、名指した PR の head の branch が `<課題の Key を小文字に>/` で始まらず題にも課題の Key が無い時と、状態が合わない時（merge 済みの PR にレビューを頼む など）は、止めて、自分の物らしい開いた PR を出す（t-6ruy。台帳 #759・#808・#848・#849・#868）。出た PR を確かめて打ち直す。正しく別の PR を名指す時（Tech Lead メンバーの受け持ち・頼まれて見張る PR など）だけ `--not-mine "<訳>"` を付ける。
-2. **見て返す**（Staff Engineer メンバー）: レビューのページを置き（`roster page put <file> --kind review`。課題の Key の folder に入る）、`roster report review` で返す。【review】が、頼んだ課題のメンバーへじかに届き、課題があれば「レビュー」の記録が書かれる。
+2. **見て返す**（Staff Engineer メンバー）: レビューのページを置き（`roster page put <file> --kind review`。課題の Key の folder に入る）、`roster report review` で返す。【review】が、頼んだ課題のメンバーへじかに届き、課題があれば「レビュー」の記録が書かれる（Jira の課題では、Codex CLI で動くメンバーは記録を書かず、頼んだメンバーの次の記録に判定の行が載る。上の「記録」）。
 3. **扱う**（課題のメンバー）: レビューのページを読み、指摘を自分で確かめてから扱う。
 
 | 判定 | 意味 | 課題のメンバーのすること |
@@ -212,6 +212,7 @@ Auditor（監査のメンバー。居場所の題 `Audit` で Product Manager �
 - `roster hello` が `課題の中身:` の行を返したら、依頼書と一緒に読む。依頼書に Jira や GitHub の URL しか無くても、まずこれで読む。
 - 読めなければ、出た誤りのとおりに Key と道具の認証を確かめる。認証が無ければ `roster ask tpm` で、Product Manager に login を頼むことを送る。
 - `t-` の Key には課題管理の課題が無い。中身は依頼書にある。
+- **Codex CLI で動くメンバー**の `roster issue view` は、Jira の課題では道具（acli）を呼ばず、頼む側が囲いの外で読んで置いた写しを出す（1 行目に `写し: <読んだ時刻> に読んだ物`。今の中身ではない）。写しは、レビューを頼むたびに置き直される。写しの無い Key は読めない（要るなら、判定「見られなかった」で返すか `roster ask tpm`）。GitHub の Issue は、今までどおり読む。
 - 課題の写し: Key が読める形なら、`roster assign` が振るたびに課題を読み、写しのページ（`issue-<番号>.html`）を置く。`roster hello` と【brief】が `課題の写し: <URL>` を返したら、依頼書と一緒に読む（振ったときの中身。新しい中身は `roster issue view`）。読めないまま振られたら `課題の写し: 無し（<訳>）` と出る。
 
 ### Jira の課題の欄を書く

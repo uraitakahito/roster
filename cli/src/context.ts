@@ -15,6 +15,7 @@ import { exec as realExec, type Exec } from './exec.ts';
 import { realProcs, type Procs } from './mail.ts';
 import type { Mailroom } from './mailroom/types.ts';
 import { migrateLegacyJson, State, stateDir } from './state.ts';
+import { jiraTracker } from './tracker/outside.ts';
 import { RecordedTracker } from './tracker/recorded.ts';
 import { RoutedTracker } from './tracker/routed.ts';
 import type { Tracker } from './tracker/types.ts';
@@ -118,7 +119,7 @@ export function createContext(env: NodeJS.ProcessEnv = process.env, cwd: string 
     ...(config.transport === 'file' ? { file: both(new FileTransport(state, envOf(env, 'ADDRESS') || 'file:tpm')) } : {}),
   }, LAUNCH_HEAD[config.transport]);
   // 課題管理への書き込みは tracker.jsonl に残す。
-  const tracker = new RecordedTracker(new RoutedTracker(config.trackers, exec), state, actor(env));
+  const tracker = new RecordedTracker(new RoutedTracker(config.trackers, exec, () => jiraTracker(exec, env, state)), state, actor(env));
   let room: Promise<Mailroom> | undefined;
   return {
     project,

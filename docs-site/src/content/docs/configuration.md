@@ -133,6 +133,8 @@ infra: pagetray（roster）（手続きは roster infra list）
 
 課題の中身（題・状態・本文・コメント）は、どのメンバーも `roster issue view <Key>` で読む。読むだけで記録を書かないので、`tracker` によらず Key の形で道具を選ぶ（どの設定も宣言していない道具の Key でも、`AI-12` は acli、`gh-12` は gh で読む。`github` を宣言した設定が無ければ、`gh` は project の folder で打つ）。`roster hello` は、メンバーの Key が読める形なら `課題の中身: roster issue view <Key>` の行を返す。
 
+Codex CLI で動くメンバー（今はレビューのメンバーだけ）は、囲いの中から acli を呼ばない（acli は時々、自分の設定の file を書き直そうとし、そこは囲いの書ける先の外に在る）。Jira の課題の `roster issue view` は、頼む側が囲いの外で読んで置いた写し（状態の folder の `issue-copies/`。`roster ask review` が頼みのたびに置き直す）を、読んだ時刻を添えて出す。判定を返す `roster report review` は、課題への記録「レビュー」を書かず、頼んだメンバーが次に書く記録の中に `レビュー（<判定>）: <レビューのページの URL>` の行が載る。分かれ道は `cli/src/tracker/outside.ts` にまとめてある。
+
 `roster assign` は、Key（`--issue` があればそれ）が読める形なら、振るたびに課題を読んで写しのページ（`<Key>/issue-<番号>.html`）を置き、URL を名簿に書いて、メンバーの `roster hello` と【brief】に `課題の写し: <URL>` として渡す。読めなければメンバーを起こさずに止まる。`--no-issue-copy "<訳>"` を付けると写しを作らずに振り、訳をメンバーに渡す。
 
 `roster assign --issue` は、起こしたメンバーが名乗った後（名乗らずに止まったら替えない。`--wait 0` なら起こした後）と、動いているメンバーに続きの【brief】を送った後に、課題を進行中にする。進行中・完了の課題は替えない（済んだ課題を開け直さない）。替えられなかった時（遷移が無い・認証が切れた）は、メンバーを起こす・依頼書を送るのは止めずに `課題を進行中にできませんでした` の 1 行を出す。打ち直しと揃えは、TPM メンバーの `roster issue start <Key>…`（`--active` で、名簿で【dismiss】を受けていないメンバーの課題をみな。`--dry-run` で、替えずに替わる課題を並べる）。替えた事は `tracker.jsonl` に `op: "start"` で残る。

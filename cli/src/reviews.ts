@@ -65,6 +65,11 @@ export interface Review {
   light?: boolean
   /** 「直すべき」を受けずに進めると TPM メンバーが決めた時の記録（roster review allow）。 */
   allowed?: Allowed
+  /**
+   * 課題への記録「レビュー」を書かずに返した判定（Codex CLI で動くメンバーは、囲いの中から Jira の道具を呼ばない。tracker/outside.ts）。
+   * 値は、記録を書くはずだった課題。頼んだメンバーが、その課題に次の記録を書く時に、判定とレビューのページの行を載せて消す（commands/messages.ts の record）。
+   */
+  carry?: string
 }
 
 /** roster review allow の記録。 */
@@ -104,6 +109,19 @@ export const removeReview = (ctx: Context, n: number): void => ctx.state.remove(
 export function patchReview(ctx: Context, n: number, fields: Partial<Omit<Review, 'n'>>): void {
   const review = ctx.state.read<Review>(fileOf(n));
   if (review !== undefined) ctx.state.write(fileOf(n), { ...review, ...fields });
+}
+
+/** そのメンバー（key）が頼み、その課題（issue）に載せるはずの判定を持つ頼み（carry が issue の物。判定とレビューのページを持つ物だけ）。 */
+export const carriedReviews = (ctx: Context, key: string, issue: string): Review[] =>
+  readReviews(ctx).filter(r => r.key === key && r.carry === issue && r.verdict !== undefined && r.page !== undefined);
+
+/** 載せた頼みの carry を消す。 */
+export function clearCarry(ctx: Context, n: number): void {
+  const review = ctx.state.read<Review>(fileOf(n));
+  if (review === undefined) return;
+  const rest = { ...review };
+  delete rest.carry;
+  ctx.state.write(fileOf(n), rest);
 }
 
 /** その課題の、まだ判定が返っていない頼み。 */
