@@ -354,3 +354,12 @@ export function modelLabel(model: string): string {
 
 /** 状態 model の字（Opus 5.5 · medium）。 */
 export const modelStatus = (model: string, effort: string): string => `${modelLabel(model)} · ${effort}`;
+
+/**
+ * メンバーの状態 model の字。Codex CLI で起こす行（cli が codex）は、名簿の model・effort（Claude Code の物で、Codex には渡らない）でなく、
+ * Codex CLI で起こした事と、渡す model・effort を出す（無ければ、置き場（$CODEX_HOME）の設定の既定で動く。AI-82）。
+ */
+export function memberModelStatus(record: RoleSettings & CliChoice): string {
+  if (record.cli !== 'codex') return modelStatus(record.model, record.effort);
+  return ['Codex CLI', record.codexModel ?? '置き場の既定の model', ...(record.codexEffort === undefined ? [] : [record.codexEffort])].join(' · ');
+}

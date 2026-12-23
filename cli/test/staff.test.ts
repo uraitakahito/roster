@@ -141,7 +141,9 @@ describe('roster assign --role staff-engineer', () => {
     const home = mkdtempSync(join(tmpdir(), 'roster-codex-'));
     writeFileSync(join(home, 'auth.json'), '{}');
     const tpm = { ...w.tpm, env: { ...w.tpm.env, CODEX_HOME: home } };
-    await assign(tpm, 'AI-8', STAFF);
+    const out = await assign(tpm, 'AI-8', STAFF);
+    // 起こした行は、名簿の Claude Code の model（Opus 5.5 · high）でなく、Codex CLI と渡す model を出す。
+    expect(out[0]).toBe('起こした: レビュー AI-8: 計画 plan-1（file:2・Codex CLI · gpt-x）');
     const record = requireRole(tpm, 'AI-8.staff');
     expect(record).toMatchObject({ role: 'staff-engineer', address: 'file:2', cli: 'codex', codexModel: 'gpt-x' });
     expect(record.codexEffort).toBeUndefined();
