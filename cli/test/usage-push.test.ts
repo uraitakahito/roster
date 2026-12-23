@@ -645,26 +645,62 @@ describe('TPM メンバーの側の片付け', () => {
     expect(puts().map(r => (r.body as { by: string }).by)).toEqual([`claude.session:${SID}`]);
   });
 
-  test('値段の表に無い model の API リクエストは、額 0 で送り、片付けが台帳に model ごとに 1 度だけ知らせる（t-8sad）', async () => {
-    const { tpm, se, transcript } = await launched();
-    await sessionStart(se, startInput('startup', SID, transcript));
-    const told = (): string[] => readIncidents(tpm).filter(i => i.tags.includes('値段の表')).map(i => i.text);
-    writeFileSync(transcript, line('m1', '2026-11-20T10:05:00.000Z') + line('m2', '2026-11-20T10:06:00.000Z', {}, 'claude-zzz-9') + line('m3', '2026-11-20T10:07:00.000Z', {}, 'claude-zzz-9'));
-    const puts = mark();
-    await sessionEnd(se, endInput(SID, transcript));
-    const sent = puts().map(r => r.body as { model: string, costMicroUsd: number });
-    expect(sent.find(b => b.model === 'claude-zzz-9')?.costMicroUsd).toBe(0);
-    expect(sent.find(b => b.model === 'claude-opus-5-5')?.costMicroUsd).toBeGreaterThan(0);
-    // 取り込みは終わる時の hook（メンバーの側）。知らせるのは TPM メンバーの側の片付け。
-    expect(told()).toEqual([]);
-    const lines = await tidyUsage(tpm, { force: true });
-    expect(lines).toEqual([expect.stringMatching(/^台帳に書きました（#\d+）: 値段の表/) as unknown]);
-    expect(told()).toEqual(['値段の表（roster の cli/src/usage.ts の PRICES）に無い model の API リクエストを、額 0 で castlist へ送った: claude-zzz-9（2026-11-20T10:06:00.000Z から）。表に足すまで、使った量の画面で額が $0.00 と出る（送った行の額は後から替わらない）']);
-    // 同じ model のリクエストが増えても、もう知らせない。
-    appendFileSync(transcript, line('m4', '2026-11-20T10:08:00.000Z', {}, 'claude-zzz-9'));
-    await sessionEnd(se, endInput(SID, transcript));
-    expect(await tidyUsage(tpm, { force: true })).toEqual([]);
-    expect(told()).toHaveLength(1);
+  describe('値段の表に無い model を台帳で知らせる（t-8sad）', () => {
+    const told = (tpm: Context): string[] => readIncidents(tpm).filter(i => i.tags.includes('値段の表')).map(i => i.text);
+    const tidy = (tpm: Context): Promise<string[]> => tidyUsage(tpm, { force: true });
+
+    test('額 0 で送り、片付けが model ごとに 1 度だけ知らせる。同じ model のリクエストが増えても、もう知らせない', async () => {
+      const { tpm, se, transcript } = await launched();
+      await sessionStart(se, startInput('startup', SID, transcript));
+      writeFileSync(transcript, line('m1', '2026-11-20T10:05:00.000Z') + line('m2', '2026-11-20T10:06:00.000Z', {}, 'claude-zzz-9') + line('m3', '2026-11-20T10:07:00.000Z', {}, 'claude-zzz-9'));
+      const puts = mark();
+      await sessionEnd(se, endInput(SID, transcript));
+      const sent = puts().map(r => r.body as { model: string, costMicroUsd: number });
+      expect(sent.find(b => b.model === 'claude-zzz-9')?.costMicroUsd).toBe(0);
+      expect(sent.find(b => b.model === 'claude-opus-5-5')?.costMicroUsd).toBeGreaterThan(0);
+      expect(readUsageState(se, SID).unpriced).toEqual({ 'claude-zzz-9': '2026-11-20T10:06:00.000Z' });
+      // 取り込みは終わる時の hook（メンバーの側）。知らせるのは TPM メンバーの側の片付け。
+      expect(told(tpm)).toEqual([]);
+      const lines = await tidy(tpm);
+      expect(lines).toEqual([expect.stringMatching(/^台帳に書きました（#\d+）: 値段の表/) as unknown]);
+      expect(told(tpm)).toEqual(['値段の表（roster の cli/src/usage.ts の PRICES）に無い model の API リクエストの額を 0 と数えた（castlist へ送る行の額も 0）: claude-zzz-9（2026-11-20T10:06:00.000Z から）。表に足すまで、使った量の画面で額が $0.00 と出る（送った行の額は後から替わらない）']);
+      appendFileSync(transcript, line('m4', '2026-11-20T10:08:00.000Z', {}, 'claude-zzz-9'));
+      await sessionEnd(se, endInput(SID, transcript));
+      expect(readUsageState(se, SID).unpriced).toEqual({ 'claude-zzz-9': '2026-11-20T10:06:00.000Z' });
+      expect(await tidy(tpm)).toEqual([]);
+      expect(told(tpm)).toHaveLength(1);
+    });
+
+    test('2 つのセッションの別々の model は、どちらも控えに残り、1 件にまとめて知らせる。知らせた後に別のセッションが同じ model を使っても、もう知らせない', async () => {
+      const { tpm, se, project, transcript } = await launched();
+      const other2: Context = { ...se, env: { ...se.env, CLAUDE_CODE_SESSION_ID: SID2 } };
+      const transcript2 = join(project, `${SID2}.jsonl`);
+      await sessionStart(se, startInput('startup', SID, transcript));
+      await sessionStart(other2, startInput('startup', SID2, transcript2));
+      writeFileSync(transcript, line('a1', '2026-11-20T10:05:00.000Z', {}, 'claude-aaa-1'));
+      writeFileSync(transcript2, line('b1', '2026-11-20T10:04:00.000Z', {}, 'claude-bbb-1'));
+      // 2 つのセッションの取り込みが、同じ時に走る（控えはセッションごとなので、互いを消さない）。
+      await Promise.all([pushUsage(se, fake.url, SID), pushUsage(other2, fake.url, SID2)]);
+      expect(await tidy(tpm)).toHaveLength(1);
+      expect(told(tpm)).toEqual([expect.stringContaining(': claude-aaa-1（2026-11-20T10:05:00.000Z から）・claude-bbb-1（2026-11-20T10:04:00.000Z から）。') as unknown]);
+      appendFileSync(transcript2, line('b2', '2026-11-20T10:09:00.000Z', {}, 'claude-aaa-1'));
+      await pushUsage(other2, fake.url, SID2);
+      expect(await tidy(tpm)).toEqual([]);
+      expect(told(tpm)).toHaveLength(1);
+    });
+
+    test('知らせる鍵がほかの片付けに取られている間は、知らせずに次の回に回す', async () => {
+      const { tpm, se, transcript } = await launched();
+      await sessionStart(se, startInput('startup', SID, transcript));
+      writeFileSync(transcript, line('m1', '2026-11-20T10:05:00.000Z', {}, 'claude-zzz-9'));
+      await pushUsage(se, fake.url, SID);
+      expect(tpm.state.create('usage/unpriced.lock', { at: NOW, pid: 1 })).toBe(true);
+      expect(await tidy(tpm)).toEqual([]);
+      expect(told(tpm)).toEqual([]);
+      tpm.state.remove('usage/unpriced.lock');
+      expect(await tidy(tpm)).toHaveLength(1);
+      expect(told(tpm)).toHaveLength(1);
+    });
   });
 
   test('1 時間に 1 度だけ判じる。みな取り込めた時だけ、判じた時刻を控える', async () => {
