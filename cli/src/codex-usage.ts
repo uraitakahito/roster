@@ -3,10 +3,11 @@
 // rollout は `$CODEX_HOME/sessions/<年>/<月>/<日>/rollout-<時刻>-<会話の id>.jsonl`。行は `{timestamp, ordinal, type, payload}`（Codex CLI 0.179.0 の source と実機で確かめた形）。
 // - 使った量の行: `type` が `token_usage_record`。`payload.usage` が API リクエスト 1 回の数（`turn_token_usage`・`thread_token_usage` は積み上げなので読まない）。
 // - 枠の行: `type` が `event_msg` で `payload.type` が `token_count`。`payload.rate_limits` の `primary`・`secondary` が枠で、`window_minutes` が 300 なら 5 時間の枠、10080 なら 1 週の枠（Plus の契約の実機で、primary が 300・secondary が 10080）。
+// - turn の終わりの行: `type` が `event_msg` で `payload.type` が `task_complete`。枠が尽きて断られた turn では、`payload.error.codex_error_info` が `usage_limit_exceeded`（読むのはこの字だけ。`error.message` は読まない）。
 //
 // - turn の初めの行: `type` が `turn_context`。`payload` の `turn_id`・`model`・`effort` が、その turn の id と、model と effort（会話の途中で替えると、次の turn の行から替わる）。
 //
-// 行を読む関数は純（渡された字だけを読む）。file を触るのは、探す関数（findRollout・rolloutOf・latestLimit）と、終わりを読む関数（limitOfFile・settingOfFile）だけ。
+// 行を読む関数は純（渡された字だけを読む）。file を触るのは、探す関数（findRollout・rolloutOf・latestLimit）と、終わりを読む関数（limitReadOfFile・limitOfFile・settingOfFile）だけ。
 // 会話の字・命令の出力は読まない（使うのは、時刻・model・effort・turn の id・usage の数・応答の id・枠の数だけ）。
 import { closeSync, existsSync, fstatSync, openSync, readdirSync, readSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -230,10 +231,32 @@ function tailLines(path: string): { lines: string[], whole: boolean } | undefine
   }
 }
 
+/** 枠が尽きたとして Codex が turn を断った時の、`task_complete` の `error.codex_error_info` の字。 */
+export const USAGE_LIMIT_EXCEEDED = 'usage_limit_exceeded';
+
+/**
+ * 行の並びの最後の turn の終わり（`event_msg` の `task_complete`）が、枠が尽きたとして断られた物か（`error.codex_error_info` が usage_limit_exceeded）。
+ * 断られた時も、枠の行の割合は 100% に届いていないことがある（2026-12-23 の記録では 96%。台帳 #1784）。turn の終わりの行が無ければ false。
+ */
+export function limitRefused(lines: readonly string[]): boolean {
+  for (let i = lines.length - 1; i >= 0; i -= 1) {
+    const entry = entryOf(lines[i] ?? '');
+    if (entry?.type !== 'event_msg') continue;
+    const payload = objectOf(entry.payload);
+    if (payload.type === 'task_complete') return objectOf(payload.error).codex_error_info === USAGE_LIMIT_EXCEEDED;
+  }
+  return false;
+}
+
+/** rollout の終わりの方（TAIL_BYTES）から、最後の枠の行の枠（無ければ undefined）と、最後の turn が枠で断られたか（limitRefused）を読む。file が無い・読めない時は undefined。 */
+export function limitReadOfFile(path: string): { limits: CodexLimit[] | undefined, refused: boolean } | undefined {
+  const tail = tailLines(path);
+  return tail === undefined ? undefined : { limits: lastLimit(tail.lines), refused: limitRefused(tail.lines) };
+}
+
 /** rollout の終わりの方（TAIL_BYTES）から、最後の枠の行の枠を読む。file が無い・読めない・枠の行が無い時は undefined。 */
 export function limitOfFile(path: string): CodexLimit[] | undefined {
-  const tail = tailLines(path);
-  return tail === undefined ? undefined : lastLimit(tail.lines);
+  return limitReadOfFile(path)?.limits;
 }
 
 /**
