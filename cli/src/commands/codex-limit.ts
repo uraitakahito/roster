@@ -26,6 +26,7 @@ interface LimitMark {
  * 尽きた枠と、知らせの文の注。枠の行の割合が 100% 以上の枠（limitOver の 'spent'）を先に見る。
  * 無くても、最後の turn を Codex が枠で断っていれば（usage_limit_exceeded）、戻る時刻が今より先の枠のうち、割合のいちばん高い物を尽きた枠とみなす
  * （断られた時も、記録の割合は 100% に届かないことがある。2026-12-23 は 96% のまま。台帳 #1784）。割合が同じなら、戻るのが遅い方。
+ * 枠の行が 1 つも読めなければ、断られても知らせない（同じ枠で 1 度の印は戻る時刻で決めるので、印が作れない）。
  */
 function spentLimit(read: { limits: CodexLimit[] | undefined, refused: boolean } | undefined, now: Date): { limit: CodexLimit, note: string } | undefined {
   const limits = read?.limits ?? [];
