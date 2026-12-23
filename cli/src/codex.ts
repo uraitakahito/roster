@@ -59,7 +59,11 @@ export const CODEX_SKILL_SWAPS: Partial<Record<RoleName, [string, string][]>> = 
     ['通った後なら Read tool でも読める', '通った後なら `cat`・`rg` でも読める'],
     // Codex CLI には、裏で動かして終わりに起こされる道具が無い。
     ['長い物は Bash の `run_in_background` で）', '長い物も表で打ち、終わるまで待つ）'],
-    ['手元の Bash では流さない', '手元の shell では流さない'],
+    // Codex CLI の囲い（workspace-write）の中では、container を起こせない（0.179.0 の同じ囲いで `container ls` が止まる）。試しは無しと決めて、ページに書かせる。
+    [
+      '手元の Bash では流さない（段 1b からは guard が止める）。',
+      '手元の shell では流さない（段 1b からは guard が止める）。**Codex CLI の囲いの中では container を起こせないので、`roster review run`・`roster review serve` は動かない。試しはせず（打って確かめ直さない）、レビューのページの「試したこと」に「無し（Codex CLI では試せない）」、「見ていない所」に「動かして確かめていない」と書く。動かさないと判じられない物は、判定を「見られなかった」にする。**',
+    ],
     // 差分のバグ探しは、Claude Code の /code-review・/security-review でなく、自分で差分を読む（ほかの agent は起こせない）。
     [
       '差分のバグ探しは、Claude Code の `/code-review` を、自分の場所（メンバーが起きた folder）のまま使う（subagent も同じ folder で起き、PR の head を手元に持つ）（要れば `/security-review` も）。その指摘は、自分で差分を開いて確かめてから載せる。`/code-review` が見ない所（依頼書・計画との合い、repo の決まり、試験が求めを確かめているか、文書とコードの食い違い）は自分で見る。',
@@ -168,6 +172,9 @@ export function siftedBack(key: string, env: NodeJS.ProcessEnv): Record<string, 
  *   （信頼していない folder では、場所の .codex/hooks.json も AGENTS.md も読まれない）。
  * - MCP: 置き場の設定の server を、名ごとに enabled=false で外す（`mcp_servers={}` の上書きは効かない。0.179.0 で確かめた）。
  * - agents.enabled=false・web_search="disabled": ほかの agent を起こす道具と web の検索を切る。
+ *   agents.enabled=false は、起こすたびに「-c/--config is deprecated for agents.enabled. Save defaults in config.toml.」の警告が 1 行出るが、外さない:
+ *   `--disable multi_agent`（CODEX_OFF）だけでは spawn_agent などの道具が残る。替わりの旗 `--no-subagents` は `codex exec` だけの物で、画面で起こす codex は受けない。
+ *   警告の勧める置き場の設定（config.toml）は利用者の物なので、roster は書かない（どれも 0.179.0 の `codex debug prompt-input` と画面の起こしで確かめた）。
  * - shell_environment_policy: 名に KEY・SECRET・TOKEN を含む変数を、メンバーの shell に渡さない（ignore_default_excludes=false。0.179.0 の既定は渡す）。
  *   レビューで読む字は外から来て、囲いは通信を許すので、利用者の環境の鍵をメンバーの命令に見せない。名が絞りに当たる roster の変数
  *   （$ROSTER_KEY・$ROSTER_FOUR_KEYS_URL。siftedBack）だけは set で渡し直す（$ROSTER_KEY が落ちると、メンバーの roster の命令が自分を知れない。Codex は、絞りの後に set を入れる）。

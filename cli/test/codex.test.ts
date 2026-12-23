@@ -65,6 +65,9 @@ describe('Codex CLI の手順書（Claude Code の手順書からの読み替え
     expect(body).toContain('あなたは **Staff Engineer メンバーの Codex CLI** です。');
     expect(body).toContain('続けて `/s/skills/staff-engineer/../_shared/protocol.md` を読み、従う');
     expect(body).toContain('差分のバグ探しは、PR の clone の `roster review git -- diff origin/main...HEAD` の差分を、自分で読んでする');
+    // 囲いの中では container を起こせないので、試しはできないと書く。
+    expect(body).toContain('手元の shell では流さない（段 1b からは guard が止める）。**Codex CLI の囲いの中では container を起こせないので、`roster review run`・`roster review serve` は動かない。試しはせず');
+    expect(body).toContain('「試したこと」に「無し（Codex CLI では試せない）」、「見ていない所」に「動かして確かめていない」と書く');
     // 頭の欄（name・description）は残る（Codex CLI も、この 2 つで skill を見つける）。
     expect(body.startsWith('---\nname: staff-engineer\ndescription: ')).toBe(true);
     // 読み替えるのは表の字だけ。行の数は、消した 1 行（Claude Code だけの欄）のほか変わらない。
@@ -72,7 +75,7 @@ describe('Codex CLI の手順書（Claude Code の手順書からの読み替え
   });
 
   test('読み替える字が手順書に無ければ、起こさずに止まる（手順書だけを直した時に気づく）', () => {
-    expect(() => codexSkill('staff-engineer', original.replace('手元の Bash では流さない', '手元では流さない'), '/s')).toThrow(/staff-engineer の手順書（SKILL\.md）に、Codex CLI へ読み替える字が見つかりません: 「手元の Bash では流さない」。手順書を直したら、読み替えの表（cli\/src\/codex\.ts の CODEX_SKILL_SWAPS）も直してください。メンバーは起こしていません/);
+    expect(() => codexSkill('staff-engineer', original.replace('手元の Bash では流さない', '手元では流さない'), '/s')).toThrow(/staff-engineer の手順書（SKILL\.md）に、Codex CLI へ読み替える字が見つかりません: 「手元の Bash では流さない（段 1b からは guard が止める）。」。手順書を直したら、読み替えの表（cli\/src\/codex\.ts の CODEX_SKILL_SWAPS）も直してください。メンバーは起こしていません/);
   });
 
   test('手順書と指示の file は、自分の場所に書く: .agents/skills/<名>/SKILL.md と AGENTS.md。元の folder は本当の path で書く', () => {

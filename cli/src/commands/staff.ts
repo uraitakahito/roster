@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { requireUp } from '../castlist.ts';
 import { currentSessionRef } from '../session.ts';
 import { assertCliReady, cliFor, codexChoice } from '../codex.ts';
-import { latestLimit, limitText, limitVerdict } from '../codex-usage.ts';
+import { latestLimit, limitName, limitOver, limitText } from '../codex-usage.ts';
 import type { Context } from '../context.ts';
 import { docMismatchFor, ruleText } from '../doc-mismatch.ts';
 import { ROLES, WAIT, type RoleName } from '../protocol.ts';
@@ -237,14 +237,15 @@ export interface LaunchStaffOptions {
 }
 
 /**
- * Codex の置き場のいちばん新しい記録から、5 時間の枠を読む。switched は、Claude Code に替えるか。line は、起こした出力に足す 1 行
+ * Codex の置き場のいちばん新しい記録から、枠（5 時間と 1 週）を読む。どちらかが 80% 以上（戻る時刻が先）なら替える。switched は、Claude Code に替えるか。line は、起こした出力に足す 1 行
  * （替えない・読めた時は undefined。assertCliReady の後に呼ぶので、置き場（$CODEX_HOME）は在る）。
  */
 function codexLimitNote(ctx: Pick<Context, 'env' | 'now'>): { switched: boolean, line: string } | undefined {
   const read = latestLimit(ctx.env.CODEX_HOME ?? '');
-  if (read.kind === 'none') return { switched: false, line: `Codex の 5 時間の枠を読めなかった（${read.reason}）ので、Codex のまま起こした` };
-  if (limitVerdict(read.limit, ctx.now()) === 'ok') return undefined;
-  return { switched: true, line: `Codex の 5 時間の枠 ${limitText(read.limit)}のため Claude Code で起こした` };
+  if (read.kind === 'none') return { switched: false, line: `Codex の枠を読めなかった（${read.reason}）ので、Codex のまま起こした` };
+  const over = limitOver(read.limits, 'switch', ctx.now());
+  if (over === undefined) return undefined;
+  return { switched: true, line: `Codex の ${limitName(over)} ${limitText(over)}のため Claude Code で起こした` };
 }
 
 /**
@@ -264,7 +265,7 @@ export async function launchStaff(ctx: Context, subject: RoleRecord, asks: Revie
   // どの CLI で起こすか: 課題の名指し（roster review cli）→ 設定 → Claude Code。Codex の置き場が揃っていなければ、依頼書を置く前に止まる（AI-82）。
   const chosen = cliFor(defaults, subject.reviewCli);
   assertCliReady(chosen, STAFF, ctx.env);
-  // Codex の 5 時間の枠が残り少なければ（80% 以上を使い、戻る時刻が先）、この回は Claude Code で起こす。枠を読めない時は、Codex のまま起こす。
+  // Codex の枠（5 時間・1 週）のどれかが残り少なければ（80% 以上を使い、戻る時刻が先）、この回は Claude Code で起こす。枠を読めない時は、Codex のまま起こす。
   const limit = chosen === 'codex' ? codexLimitNote(ctx) : undefined;
   const cli = limit?.switched === true ? 'claude' : chosen;
   // castlist を設定していれば、起きているかを、写しを置く前に見る（止まっていれば、メンバーを起こさずに止まる）。

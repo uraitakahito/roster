@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, test } from 'vitest';
 import { codexLimit, LIMIT_MARK } from '../src/commands/codex-limit.ts';
-import { findRollout, lastLimit, latestLimit, limitOfFile, limitText, limitVerdict, parseCodexLine, parseLimitLine, readCodexRequests } from '../src/codex-usage.ts';
+import { findRollout, lastLimit, latestLimit, limitName, limitOfFile, limitOver, limitText, limitVerdict, parseCodexLine, parseLimitLine, readCodexRequests, type CodexLimit } from '../src/codex-usage.ts';
 import { readIncidents } from '../src/incidents.ts';
 import { toRows } from '../src/usage.ts';
 import { left, natsWorld } from './mail-helpers.ts';
@@ -46,7 +46,11 @@ function limitLine(primary: unknown, secondary?: unknown): string {
 }
 
 const five = (usedPercent: number, resetsAt: number): Record<string, number> => ({ used_percent: usedPercent, window_minutes: 300, resets_at: resetsAt });
-const week = (usedPercent: number): Record<string, number> => ({ used_percent: usedPercent, window_minutes: 10080, resets_at: NOON + 500000 });
+const WEEK_RESET = NOON + 500000;
+const week = (usedPercent: number): Record<string, number> => ({ used_percent: usedPercent, window_minutes: 10080, resets_at: WEEK_RESET });
+/** 読んだ枠（見本）。 */
+const five5 = (usedPercent: number, resetsAt: number): CodexLimit => ({ minutes: 300, usedPercent, resetsAt });
+const week7 = (usedPercent: number, resetsAt = WEEK_RESET): CodexLimit => ({ minutes: 10080, usedPercent, resetsAt });
 
 /** Codex の置き場に見立てた一時の folder。 */
 function home(): string {
@@ -127,49 +131,74 @@ describe('使った量の行の読み手', () => {
   });
 });
 
-describe('5 時間の枠の読みと判じ', () => {
-  test('window_minutes が 300 の方を読む（primary でも secondary でも）。無い・null・数でない時は読まない', () => {
-    expect(parseLimitLine(limitLine(five(83.5, NOON + 60), week(10)))).toEqual({ usedPercent: 83.5, resetsAt: NOON + 60 });
-    expect(parseLimitLine(limitLine(week(10), five(2, NOON + 60)))).toEqual({ usedPercent: 2, resetsAt: NOON + 60 });
-    expect(parseLimitLine(limitLine(null, five(2, NOON + 60)))).toEqual({ usedPercent: 2, resetsAt: NOON + 60 });
-    expect(parseLimitLine(limitLine(week(10), null))).toBeUndefined();
+describe('枠（5 時間と 1 週）の読みと判じ', () => {
+  test('window_minutes が 300（5 時間）と 10080（1 週）の枠を読む（primary でも secondary でも）。無い・null・数でない・ほかの長さの枠は読まない', () => {
+    expect(parseLimitLine(limitLine(five(83.5, NOON + 60), week(10)))).toEqual([five5(83.5, NOON + 60), week7(10)]);
+    expect(parseLimitLine(limitLine(week(10), five(2, NOON + 60)))).toEqual([week7(10), five5(2, NOON + 60)]);
+    expect(parseLimitLine(limitLine(null, five(2, NOON + 60)))).toEqual([five5(2, NOON + 60)]);
+    expect(parseLimitLine(limitLine(week(10), null))).toEqual([week7(10)]);
     expect(parseLimitLine(limitLine(null))).toBeUndefined();
     expect(parseLimitLine(limitLine({ used_percent: '83', window_minutes: 300, resets_at: NOON }))).toBeUndefined();
+    // 読む長さの枠の数が読めない行は、ほかの枠が読めても行ごと捨てる（前の行へ戻って読むため）。
+    expect(parseLimitLine(limitLine({ used_percent: '83', window_minutes: 300, resets_at: NOON }, week(10)))).toBeUndefined();
+    expect(parseLimitLine(limitLine({ used_percent: 83, window_minutes: 300, resets_at: null }, week(10)))).toBeUndefined();
+    expect(lastLimit([limitLine(five(83, NOON + 60), week(10)), limitLine({ used_percent: 84, window_minutes: 300, resets_at: null }, week(11))])).toEqual([five5(83, NOON + 60), week7(10)]);
+    expect(parseLimitLine(limitLine({ used_percent: 90, window_minutes: 60, resets_at: NOON + 60 }, { used_percent: 90, window_minutes: '300', resets_at: NOON + 60 }))).toBeUndefined();
     expect(parseLimitLine(JSON.stringify({ type: 'event_msg', payload: { type: 'token_count', rate_limits: null } }))).toBeUndefined();
     expect(parseLimitLine(usageLine('r', '2026-11-20T10:05:00Z'))).toBeUndefined();
     expect(parseLimitLine('{"こわれた')).toBeUndefined();
   });
 
   test('並びの最後の枠を返す（後ろに枠の無い行が続いても）', () => {
-    expect(lastLimit([limitLine(five(10, NOON)), limitLine(five(20, NOON)), limitLine(null), usageLine('r', '2026-11-20T10:05:00Z')])).toEqual({ usedPercent: 20, resetsAt: NOON });
+    expect(lastLimit([limitLine(five(10, NOON)), limitLine(five(20, NOON)), limitLine(null), usageLine('r', '2026-11-20T10:05:00Z')])).toEqual([five5(20, NOON)]);
     expect(lastLimit([usageLine('r', '2026-11-20T10:05:00Z')])).toBeUndefined();
   });
 
   test('79% はそのまま、80% から替える、100% から尽きた。戻る時刻を過ぎた記録は、何 % でもそのまま', () => {
     const later = NOON + 3600;
-    expect(limitVerdict({ usedPercent: 79.9, resetsAt: later }, noon)).toBe('ok');
-    expect(limitVerdict({ usedPercent: 80, resetsAt: later }, noon)).toBe('switch');
-    expect(limitVerdict({ usedPercent: 99.9, resetsAt: later }, noon)).toBe('switch');
-    expect(limitVerdict({ usedPercent: 100, resetsAt: later }, noon)).toBe('spent');
-    expect(limitVerdict({ usedPercent: 100, resetsAt: NOON }, noon)).toBe('ok');
-    expect(limitVerdict({ usedPercent: 95, resetsAt: NOON - 1 }, noon)).toBe('ok');
+    expect(limitVerdict(five5(79.9, later), noon)).toBe('ok');
+    expect(limitVerdict(five5(80, later), noon)).toBe('switch');
+    expect(limitVerdict(five5(99.9, later), noon)).toBe('switch');
+    expect(limitVerdict(five5(100, later), noon)).toBe('spent');
+    expect(limitVerdict(five5(100, NOON), noon)).toBe('ok');
+    expect(limitVerdict(five5(95, NOON - 1), noon)).toBe('ok');
+    expect(limitVerdict(week7(80), noon)).toBe('switch');
   });
 
-  test('1 行に書く字は、割合（小数は切り捨て）と、手元の時刻の HH:MM', () => {
+  test('境を越えた枠を選ぶ: 5 時間でも 1 週でも当たる。2 つとも当たれば、戻るのが遅い方。戻る時刻を過ぎた枠・境の下の枠は選ばない', () => {
+    const later = NOON + 3600;
+    expect(limitOver([five5(79, later), week7(79)], 'switch', noon)).toBeUndefined();
+    expect(limitOver([five5(83, later), week7(10)], 'switch', noon)).toEqual(five5(83, later));
+    // 5 時間の枠が空いていても、1 週の枠が 80% 以上なら当たる。
+    expect(limitOver([five5(2, later), week7(85)], 'switch', noon)).toEqual(week7(85));
+    expect(limitOver([five5(100, later), week7(85)], 'switch', noon)).toEqual(week7(85));
+    expect(limitOver([week7(85), five5(100, later)], 'switch', noon)).toEqual(week7(85));
+    // 尽きた枠だけを選ぶ時は、80% の枠は選ばない。
+    expect(limitOver([five5(100, later), week7(85)], 'spent', noon)).toEqual(five5(100, later));
+    expect(limitOver([five5(100, later), week7(100)], 'spent', noon)).toEqual(week7(100));
+    expect(limitOver([five5(99, later), week7(99)], 'spent', noon)).toBeUndefined();
+    expect(limitOver([five5(100, NOON), week7(100, NOON - 1)], 'switch', noon)).toBeUndefined();
+    expect(limitOver([], 'switch', noon)).toBeUndefined();
+  });
+
+  test('1 行に書く字は、割合（小数は切り捨て）と、手元の時刻の HH:MM。1 週の枠は日も書く。枠の名は長さで決まる', () => {
     const at = new Date(2026, 10, 20, 14, 5, 0);
-    expect(limitText({ usedPercent: 83.7, resetsAt: at.getTime() / 1000 })).toBe('83%（14:05 に戻る）');
+    expect(limitText(five5(83.7, at.getTime() / 1000))).toBe('83%（14:05 に戻る）');
+    expect(limitText(week7(85.2, new Date(2026, 11, 7, 9, 0, 0).getTime() / 1000))).toBe('85%（12/7 09:00 に戻る）');
+    expect(limitName(five5(1, NOON))).toBe('5 時間の枠');
+    expect(limitName(week7(1))).toBe('1 週の枠');
   });
 
   test('file の終わりの方から読む。大きい file は終わりだけを読み、切れた初めの行は読まない。file が無ければ undefined', () => {
     const dir = home();
     const small = rollout(dir, '2026-11-20', ID, [limitLine(five(10, NOON)), limitLine(five(30, NOON + 9)), usageLine('r', '2026-11-20T10:05:00Z')]);
-    expect(limitOfFile(small)).toEqual({ usedPercent: 30, resetsAt: NOON + 9 });
+    expect(limitOfFile(small)).toEqual([five5(30, NOON + 9)]);
     // 終わりの 512KB の外に在る枠は読まない（終わりの方に無ければ、無いと返す）。
     const filler = JSON.stringify({ type: 'response_item', payload: { text: 'x'.repeat(1000) } });
     const far = rollout(dir, '2026-11-20', 'far', [limitLine(five(40, NOON)), ...Array.from({ length: 600 }, () => filler)]);
     expect(limitOfFile(far)).toBeUndefined();
     const near = rollout(dir, '2026-11-20', 'near', [...Array.from({ length: 600 }, () => filler), limitLine(five(50, NOON))]);
-    expect(limitOfFile(near)).toEqual({ usedPercent: 50, resetsAt: NOON });
+    expect(limitOfFile(near)).toEqual([five5(50, NOON)]);
     expect(limitOfFile(join(dir, 'none.jsonl'))).toBeUndefined();
   });
 
@@ -187,14 +216,14 @@ describe('5 時間の枠の読みと判じ', () => {
     const dir = home();
     expect(latestLimit(dir)).toEqual({ kind: 'none', reason: '会話の記録が無い' });
     rollout(dir, '2026-11-18', 'a', [usageLine('r', '2026-11-18T10:05:00Z')], 1000);
-    expect(latestLimit(dir)).toEqual({ kind: 'none', reason: '新しい会話の記録に、5 時間の枠の行が無い' });
-    rollout(dir, '2026-11-19', 'b', [limitLine(five(60, NOON))], 3000);
+    expect(latestLimit(dir)).toEqual({ kind: 'none', reason: '新しい会話の記録に、枠の行が無い' });
+    rollout(dir, '2026-11-19', 'b', [limitLine(five(60, NOON), week(30))], 3000);
     rollout(dir, '2026-11-20', 'c', [limitLine(five(85, NOON + 5))], 2000);
     // 日の folder が新しくても、書かれた時刻が新しい方（b）を先に見る。
-    expect(latestLimit(dir)).toEqual({ kind: 'ok', limit: { usedPercent: 60, resetsAt: NOON } });
+    expect(latestLimit(dir)).toEqual({ kind: 'ok', limits: [five5(60, NOON), week7(30)] });
     // いちばん新しい記録に枠が無ければ、次に新しい記録の枠。
     rollout(dir, '2026-11-20', 'd', [usageLine('r', '2026-11-20T10:05:00Z')], 4000);
-    expect(latestLimit(dir)).toEqual({ kind: 'ok', limit: { usedPercent: 60, resetsAt: NOON } });
+    expect(latestLimit(dir)).toEqual({ kind: 'ok', limits: [five5(60, NOON), week7(30)] });
   });
 });
 
@@ -214,7 +243,7 @@ describe('手を止めた時の hook（roster castlist codex-limit）', () => {
     expect(await codexLimit(hook, input(path))).toBe(true);
     const [incident] = readIncidents(w.tpm);
     expect(incident).toMatchObject({ key: 't-x7k2', source: 'watch', type: 'efficiency' });
-    expect(incident?.text).toBe(`t-x7k2 の software-engineer の Codex CLI で、5 時間の枠が尽きた: ${limitText({ usedPercent: 100, resetsAt: NOON + 3600 })}`);
+    expect(incident?.text).toBe(`t-x7k2 の software-engineer の Codex CLI で、5 時間の枠が尽きた: ${limitText(five5(100, NOON + 3600))}`);
     expect(incident?.unsent).toBeUndefined();
     expect(left(w, 'tpm').map(m => m.text).join('\n')).toContain('5 時間の枠が尽きた');
     // 同じ枠（戻る時刻が少し揺れても）では、もう書かない。
@@ -229,8 +258,46 @@ describe('手を止めた時の hook（roster castlist codex-limit）', () => {
     expect(hook.state.read(LIMIT_MARK)).toMatchObject({ resetsAt: NOON + 9000 });
   });
 
+  test('1 週の枠が尽きた時も知らせる。5 時間の枠を知らせた後でも、1 週の枠が尽きたら知らせる（戻る時刻が延びる）。1 週の枠を知らせた後は、戻るまで書かない', async () => {
+    const { w, hook, path } = await stopped([limitLine(five(100, NOON + 3600), week(40))]);
+    expect(await codexLimit(hook, input(path))).toBe(true);
+    writeFileSync(path, `${limitLine(five(100, NOON + 3600), week(100))}\n`);
+    expect(await codexLimit(hook, input(path))).toBe(true);
+    const texts = readIncidents(w.tpm).map(i => i.text);
+    expect(texts).toHaveLength(2);
+    expect(texts).toContain(`t-x7k2 の software-engineer の Codex CLI で、1 週の枠が尽きた: ${limitText(week7(100))}`);
+    expect(hook.state.read(LIMIT_MARK)).toMatchObject({ resetsAt: WEEK_RESET });
+    // 5 時間の枠が戻って、また尽きても、1 週の枠が戻るまでは書かない。
+    const next = { ...hook, now: () => new Date((NOON + 7200) * 1000) };
+    writeFileSync(path, `${limitLine(five(100, NOON + 9000), week(100))}\n`);
+    expect(await codexLimit(next, input(path))).toBe(false);
+    expect(readIncidents(w.tpm)).toHaveLength(2);
+  });
+
+  test('2 度目を書くかは、戻る時刻で決める: 先に戻る 1 週の枠が後から尽きても書かず、遅く戻る 5 時間の枠が後から尽きたら書く', async () => {
+    // 5 時間の枠（4 時間後に戻る）を知らせた後に、1 週の枠（2 時間後に戻る）が尽きた: 戻る時刻は延びていないので、書かない。
+    const soon = { used_percent: 100, window_minutes: 10080, resets_at: NOON + 7200 };
+    const { w, hook, path } = await stopped([limitLine(five(100, NOON + 14400), week(40))]);
+    expect(await codexLimit(hook, input(path))).toBe(true);
+    writeFileSync(path, `${limitLine(five(100, NOON + 14400), soon)}\n`);
+    expect(await codexLimit(hook, input(path))).toBe(false);
+    expect(readIncidents(w.tpm)).toHaveLength(1);
+    // 1 週の枠（2 時間後に戻る）を先に知らせた後に、5 時間の枠（4 時間後に戻る）が尽きた: 戻る時刻が延びたので、書く。
+    const other = await stopped([limitLine(five(50, NOON + 14400), soon)]);
+    expect(await codexLimit(other.hook, input(other.path))).toBe(true);
+    writeFileSync(other.path, `${limitLine(five(100, NOON + 14400), soon)}\n`);
+    expect(await codexLimit(other.hook, input(other.path))).toBe(true);
+    expect(readIncidents(other.w.tpm).map(i => i.text).at(-1)).toContain('5 時間の枠が尽きた');
+  });
+
+  test('5 時間の枠が空いていて、1 週の枠だけが尽きた時も、知らせる', async () => {
+    const { w, hook, path } = await stopped([limitLine(five(3, NOON + 3600), week(100))]);
+    expect(await codexLimit(hook, input(path))).toBe(true);
+    expect(readIncidents(w.tpm)[0]?.text).toContain('1 週の枠が尽きた');
+  });
+
   test('99% まで・戻る時刻を過ぎた枠・枠の行が無い記録では、何も書かない', async () => {
-    for (const lines of [[limitLine(five(99, NOON + 3600))], [limitLine(five(100, NOON - 1))], [usageLine('r', '2026-11-20T10:05:00Z')], []]) {
+    for (const lines of [[limitLine(five(99, NOON + 3600), week(99))], [limitLine(five(100, NOON - 1))], [usageLine('r', '2026-11-20T10:05:00Z')], []]) {
       const { w, hook, path } = await stopped(lines);
       expect(await codexLimit(hook, input(path))).toBe(false);
       expect(readIncidents(w.tpm)).toEqual([]);
