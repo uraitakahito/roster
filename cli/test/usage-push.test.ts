@@ -47,11 +47,12 @@ function mark(): () => CastlistSeen[] {
   return () => fake.requests().slice(since).filter(r => r.method === 'PUT' && r.path.startsWith('/api/usage/'));
 }
 
-/** 写しの assistant の行（見本）。 */
-function line(id: string, at: string, usage: Record<string, unknown> = {}, model = 'claude-opus-5-5'): string {
+/** 写しの assistant の行（見本）。effort を渡すと、行の上の段に effort を持つ（Claude Code 2.x の形）。 */
+function line(id: string, at: string, usage: Record<string, unknown> = {}, model = 'claude-opus-5-5', effort?: string): string {
   return `${JSON.stringify({
     type: 'assistant',
     timestamp: at,
+    ...(effort === undefined ? {} : { effort }),
     message: { id, model, usage: { input_tokens: 100, output_tokens: 10, cache_read_input_tokens: 1000, cache_creation_input_tokens: 0, speed: 'standard', service_tier: 'standard', ...usage } },
   })}\n`;
 }
@@ -163,6 +164,67 @@ describe('メンバーが閉じる時の hook（roster castlist session-end）',
       ['claude-haiku-5-5', 'Explore', `claude.session:${SID}`],
       ['claude-opus-5-5', undefined, `claude.session:${SID}`],
     ]);
+  });
+});
+
+describe('CLI の名と effort（castlist 6.1.0。AI-82）', () => {
+  test('登録は CLI の名（claude）を送る。使用量の行は effort ごとに分け、在る行にだけ effort を付ける', async () => {
+    const { se, transcript } = await launched();
+    const since = fake.requests().length;
+    await sessionStart(se, startInput('startup', SID, transcript));
+    const register = fake.requests().slice(since).filter(r => r.method === 'POST' && r.path === '/api/sessions');
+    expect(register.map(r => (r.body as { cli?: string }).cli)).toEqual(['claude']);
+    writeFileSync(transcript, [
+      line('m1', '2026-11-20T10:05:00.000Z', {}, undefined, 'high'),
+      line('m2', '2026-11-20T10:06:00.000Z', {}, undefined, 'medium'),
+      line('m3', '2026-11-20T10:07:00.000Z', {}, undefined, 'high'),
+      line('m4', '2026-11-20T10:08:00.000Z'),
+      line('m5', '2026-11-20T10:09:00.000Z', {}, undefined, 'High'),
+    ].join(''));
+    const puts = mark();
+    expect(await pushUsage(se, fake.url, SID)).toEqual({ kind: 'ok', sent: 3 });
+    const bodies = puts().map(r => r.body as { effort?: string, apiRequestCount: number });
+    // 形の違う effort（High）は effort なしの行に入る。
+    expect(bodies.map(b => [b.effort, b.apiRequestCount])).toEqual([[undefined, 2], ['high', 2], ['medium', 1]]);
+    expect(Object.hasOwn(bodies[0]!, 'effort')).toBe(false);
+  });
+
+  test('effort を送る前の roster が控えた行（pending・retry）は、写しに effort が在っても、控えた id・時刻・本文のまま送る（effort を足すと 409）', async () => {
+    const { se, transcript } = await launched();
+    await sessionStart(se, startInput('startup', SID, transcript));
+    writeFileSync(transcript, line('m1', '2026-11-20T10:05:00.000Z', {}, undefined, 'high') + line('m2', '2026-11-20T11:05:00.000Z', {}, undefined, 'high'));
+    let n = 0;
+    // 1 行目は castlist に届き、2 行目で落ちる。
+    fake.intercept = seen => seen.path.startsWith('/api/usage/') && (n += 1) === 2 ? 'drop' : undefined;
+    const first = mark();
+    expect(await pushUsage(se, fake.url, SID)).toEqual({ kind: 'down' });
+    fake.intercept = undefined;
+    expect(first().map(r => r.status)).toEqual([201]);
+    // 控えを、前の版の roster が書いた形（effort が無い）に書き替える。1 行目は前の版が送った本文（effort なし）で castlist に在る形にするため、別の id にする。
+    const state = readUsageState(se, SID);
+    const pending = state.pending!;
+    const old = pending.rows.map((r, i) => {
+      const row: Record<string, unknown> = { ...r.row };
+      delete row.effort;
+      return { ...r, ...(i === 0 ? { id: `${r.id}-old` } : {}), row };
+    });
+    se.state.write(`usage/${SID}.jsonc`, { ...state, pending: { ...pending, rows: old } });
+    expect(JSON.stringify(readUsageState(se, SID))).not.toContain('effort');
+    const later: Context = { ...se, now: () => new Date('2026-11-20T13:00:00.000Z') };
+    const puts = mark();
+    expect(await pushUsage(later, fake.url, SID)).toEqual({ kind: 'ok', sent: 2 });
+    const sent = puts();
+    expect(sent.map(r => r.status)).toEqual([201, 201]);
+    expect(sent.map(r => r.path.split('/').at(-1))).toEqual(old.map(r => r.id));
+    for (const [i, r] of sent.entries()) {
+      expect(r.body).not.toHaveProperty('effort');
+      expect(new Date((r.body as { sentAt: string }).sentAt).toISOString()).toBe(old[i]?.sentAt);
+    }
+    // 同じ控えを、もう 1 度送り直しても 200（本文が同じ）。
+    se.state.write(`usage/${SID}.jsonc`, { ...state, pending: { ...pending, rows: old } });
+    const again = mark();
+    expect(await pushUsage(later, fake.url, SID)).toEqual({ kind: 'ok', sent: 2 });
+    expect(again().map(r => r.status)).toEqual([200, 200]);
   });
 });
 
@@ -687,6 +749,9 @@ describe('Codex CLI の会話（会話の記録 rollout から数える。AI-82�
     type: 'token_usage_record',
     payload: { thread_id: THREAD, turn_id: 'turn-1', response_id: response, model: 'gpt-x', usage: { input_tokens: 1000, cached_input_tokens: 600, cache_write_input_tokens: 100, output_tokens: 50, reasoning_output_tokens: 20, total_tokens: 1050 } },
   })}\n`;
+  /** rollout の、turn の初めの行（見本）。 */
+  const turnLine = (turn: string, effort: string): string =>
+    `${JSON.stringify({ timestamp: '2026-11-20T10:00:00.000Z', type: 'turn_context', payload: { turn_id: turn, model: 'gpt-x', effort } })}\n`;
   /** 枠の行（使った量ではないので数えない）。 */
   const limit = `${JSON.stringify({ timestamp: '2026-11-20T10:05:01.000Z', type: 'event_msg', payload: { type: 'token_count', rate_limits: { primary: { used_percent: 2, window_minutes: 300, resets_at: 1795190000 } } } })}\n`;
 
@@ -736,6 +801,30 @@ describe('Codex CLI の会話（会話の記録 rollout から数える。AI-82�
     expect(more().map(r => (r.body as { apiRequestCount: number }).apiRequestCount)).toEqual([1]);
     // リクエストの間隔と cache の行は作らない。
     expect(fake.requests().filter(r => r.path.startsWith('/api/request-intervals/') && JSON.stringify(r.body).includes(THREAD))).toEqual([]);
+  });
+
+  test('登録は CLI の名（codex）を送る。turn の初めの行が前の回の読みに来ても、次の回の使った量の行に、その turn の effort を当てる', async () => {
+    const { se } = await launched();
+    const { dir, rollout } = codexHome();
+    const hook = hookOf(se, dir);
+    writeFileSync(rollout, turnLine('turn-1', 'high'));
+    const since = fake.requests().length;
+    await sessionStart(hook, startInput('startup', THREAD, rollout), 'codex');
+    const register = fake.requests().slice(since).filter(r => r.method === 'POST' && r.path === '/api/sessions');
+    expect(register.map(r => (r.body as { cli?: string }).cli)).toEqual(['codex']);
+    expect(await pushUsage(hook, fake.url, THREAD)).toEqual({ kind: 'none' });
+    expect(readUsageState(hook, THREAD).codex?.turn).toEqual({ id: 'turn-1', effort: 'high' });
+    appendFileSync(rollout, codexLine('r1', '2026-11-20T10:05:00.000Z'));
+    const puts = mark();
+    expect(await pushUsage(hook, fake.url, THREAD)).toEqual({ kind: 'ok', sent: 1 });
+    expect(puts().map(r => (r.body as { effort?: string }).effort)).toEqual(['high']);
+    // 記録が短くなって頭から読み直した時は、前の turn を持ち越さない（初めの行が無い使った量の行は effort なし）。
+    writeFileSync(rollout, codexLine('r9', '2026-11-20T10:40:00.000Z'));
+    const reread = mark();
+    expect(await pushUsage(hook, fake.url, THREAD)).toEqual({ kind: 'ok', sent: 1 });
+    const bodies = reread().map(r => r.body as Record<string, unknown>);
+    expect(bodies.map(b => Object.hasOwn(b, 'effort'))).toEqual([false]);
+    expect(readUsageState(hook, THREAD).codex?.turn).toBeUndefined();
   });
 
   test('控えに rollout の path が無ければ、Codex の置き場を会話の id で探す（Claude Code の置き場は見ない）。TPM メンバーの側の片付けも取り込む', async () => {

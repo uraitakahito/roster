@@ -194,6 +194,47 @@ describe('使った量の行の読み手', () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ model: 'gpt-x', costMicroUsd: 0, inputTokens: 600, cacheReadTokens: 1200, cacheWrite5mTokens: 200, outputTokens: 100 });
   });
+
+  test('使った量の行の effort は、同じ turn_id の turn の初めの行から引く。turn が違う・初めの行が無い・形の違う effort は effort なし', () => {
+    const at = '2026-11-20T10:05:00Z';
+    const reading = readCodexRequests([
+      usageLine('r0', at),
+      turnLine('turn-1', 'gpt-x', 'high'),
+      usageLine('r1', at),
+      usageLine('r2', at, {}, { turn_id: 'turn-2' }),
+      turnLine('turn-2', 'gpt-x', 'HIGH'),
+      usageLine('r3', at, {}, { turn_id: 'turn-2' }),
+    ]);
+    expect(reading.requests.map(r => [r.id, r.effort])).toEqual([['r0', undefined], ['r1', 'high'], ['r2', undefined], ['r3', undefined]]);
+    expect(reading.requests.map(r => Object.hasOwn(r, 'effort'))).toEqual([false, true, false, false]);
+    expect(reading.turn).toEqual({ id: 'turn-2' });
+  });
+
+  test('turn の初めの行が前の読みに・使った量の行が後の読みに来ても、渡された turn で effort を当てる。読みの終わりの turn を返す', () => {
+    const at = '2026-11-20T10:05:00Z';
+    const first = readCodexRequests([turnLine('turn-1', 'gpt-x', 'medium')]);
+    expect(first.requests).toEqual([]);
+    expect(first.turn).toEqual({ id: 'turn-1', effort: 'medium' });
+    const second = readCodexRequests([usageLine('r1', at)], { turn: first.turn! });
+    expect(second.requests[0]?.effort).toBe('medium');
+    expect(second.turn).toEqual({ id: 'turn-1', effort: 'medium' });
+    // 渡さなければ当てない（記録を頭から読み直した時）。
+    expect(readCodexRequests([usageLine('r1', at)]).requests[0]?.effort).toBeUndefined();
+  });
+
+  test('effort の違うリクエストは別の行にし、行に effort を付ける。effort の無いリクエストの行には付けない', () => {
+    const at = '2026-11-20T10:05:00Z';
+    const rows = toRows(readCodexRequests([
+      turnLine('turn-1', 'gpt-x', 'high'),
+      usageLine('r1', at),
+      turnLine('turn-2', 'gpt-x', 'medium'),
+      usageLine('r2', at, {}, { turn_id: 'turn-2' }),
+      usageLine('r3', at, {}, { turn_id: 'turn-3' }),
+    ]).requests);
+    // 行は鍵の字の順（effort の無い行が先）。
+    expect(rows.map(r => [r.effort, r.apiRequestCount])).toEqual([[undefined, 1], ['high', 1], ['medium', 1]]);
+    expect(Object.hasOwn(rows[0]!, 'effort')).toBe(false);
+  });
 });
 
 describe('枠（5 時間と 1 週）の読みと判じ', () => {

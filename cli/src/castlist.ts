@@ -13,7 +13,7 @@ import type * as Castlist from '../gen/castlist-client/dist-types/index.js';
 import { askingJapanese, castlistApi, clientConfig, sendOnce, withoutAwsMiddleware } from './clients.ts';
 import type { RolesConfig } from './config.ts';
 import type { Context } from './context.ts';
-import { ROLE_NAMES, type RoleName } from './protocol.ts';
+import { ROLE_NAMES, type Cli, type RoleName } from './protocol.ts';
 import { isRepoMember, readRole } from './roster.ts';
 import { TpmError } from './skill-sets.ts';
 import { envOf } from './env.ts';
@@ -196,6 +196,8 @@ export interface SessionInput {
   bindings: { type: string, value: string }[]
   /** 頼んだ model と effort。 */
   settings?: { model: string, effort: string }
+  /** セッションを動かす CLI（castlist 6.1.0 から。castlist は、セッションを新しく作った時だけ書き、在るセッションでは読まない）。 */
+  cli?: Cli
 }
 
 /**
@@ -248,6 +250,8 @@ export async function putRecord<K extends keyof RecordInput>(ctx: Sender, url: s
 export interface UsageInput {
   by: string
   model: string
+  /** その行の API リクエストの effort（castlist 6.1.0 から。分からない行は無い）。 */
+  effort?: string
   agent?: string
   speed: string
   serviceTier: string

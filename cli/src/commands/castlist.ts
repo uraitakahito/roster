@@ -172,6 +172,7 @@ async function enter(ctx: Context, url: string, sid: string, source: Source, rev
       ...(uuid === undefined ? [] : [{ type: `${kind}.uuid`, value: uuid }]),
     ],
     ...(fresh ? { settings: { model, effort } } : {}),
+    cli,
   });
   if (reply.kind === 'down' || reply.kind === 'busy') return reply.kind;
   if (reply.kind === 'refused') {
