@@ -1,0 +1,151 @@
+// 重い試しの許しの記録（roster を動かす環境に 1 つ: 状態の folder の親の load-permits.md。台帳の folder ledger/ の隣）。
+// 許しは「同時に 1 人」。前は DevOps Engineer メンバーが「読む → 空きを判じる → 行を書く」を手でしていて、読むのと書くのの間に鍵が無く、
+// project ごとに DevOps Engineer メンバーが居ると、2 人が同じ時に空きと読んで 2 人とも許しえた（t-u523）。
+// ここでは、鍵（隣の load-permits.lock）を取ってから読み・確かめ・書きを 1 手でする。file の名と行の形は、手で書いていた時のまま。
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import type { Context } from './context.ts';
+import { alive, dropLock, lockHolder, newLockOwner, tryTakeLock } from './owned-lock.ts';
+import { TpmError } from './skill-sets.ts';
+
+/** 許しの記録の file の名。 */
+export const PERMITS_FILE = 'load-permits.md';
+/** 読み書きの間だけ持つ鍵の名（記録の隣の folder。owned-lock.ts）。 */
+export const PERMITS_LOCK = 'load-permits.lock';
+/** 許しの長さの上限（分）。protocol.md の「許しは長くても 60 分」。 */
+export const MAX_MINUTES = 60;
+/** 鍵が空くのを待つ長さ（ms）。鍵を持つのは読み書きの間だけなので、ふつうはすぐ空く。 */
+export const LOCK_WAIT_MS = 5000;
+/** 鍵を取り直す間（ms）。 */
+const LOCK_STEP_MS = 20;
+/** 記録の頭に置く 1 行（手で読む人に、書く道を知らせる）。 */
+export const PERMITS_HEAD = '<!-- 重い試しの許しの記録。roster heavy permit・roster heavy end が書く。手で書き足さない（2 人が同じ時に許しうる。t-u523） -->';
+
+/** 許しの 1 行。時刻は UTC の ISO 8601。 */
+export interface Permit {
+  /** 許した時刻。 */
+  from: string
+  /** いつまで。 */
+  until: string
+  /** 許した DevOps Engineer メンバーの project の名。 */
+  project: string
+  /** 流すメンバーの Key。 */
+  key: string
+  /** 何を流すか。 */
+  what: string
+}
+
+/** 記録の file を置く folder: 状態の folder の親（本番は ~/.local/state/roster）。$ROSTER_STATE を一時の folder にした試験は、記録も鍵も一時の folder に閉じる。 */
+export const permitsDir = (ctx: Pick<Context, 'state'>): string => dirname(ctx.state.dir);
+
+/** 行の形: `- <許した時刻> 〜 <いつまで> | <project> | <Key> | <何を>`。 */
+const ROW = /^- (\S+) 〜 (\S+) \| (.*?) \| (.*?) \| (.*)$/;
+
+/** 許しを記録の 1 行にする。 */
+export const permitRow = (p: Permit): string => `- ${p.from} 〜 ${p.until} | ${p.project} | ${p.key} | ${p.what}`;
+
+/** 秒までの UTC の時刻（`2026-12-23T13:41:00Z`。手で書いていた行と同じ形）。 */
+const stamp = (date: Date): string => `${date.toISOString().slice(0, 19)}Z`;
+
+/** 許しがまだ効いているか（いつまでが過ぎていない）。 */
+export const permitOpen = (p: Permit, now: Date): boolean => Date.parse(p.until) > now.getTime();
+
+/**
+ * 記録を読む。permits は読めた行、bad は `- ` で始まるのに形の違う行（時刻が読めない行も）。file が無ければどちらも空。
+ * `- ` で始まらない行（頭の 1 行・空の行）は読み飛ばす。
+ */
+export function readPermits(dir: string): { permits: Permit[], bad: string[] } {
+  let text: string;
+  try {
+    text = readFileSync(join(dir, PERMITS_FILE), 'utf8');
+  }
+  catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return { permits: [], bad: [] };
+    throw e;
+  }
+  const permits: Permit[] = [];
+  const bad: string[] = [];
+  for (const line of text.split('\n').map(l => l.trimEnd())) {
+    if (!line.startsWith('- ')) continue;
+    const [, from, until, project, key, what] = ROW.exec(line) ?? [];
+    if (from === undefined || until === undefined || project === undefined || key === undefined || what === undefined || Number.isNaN(Date.parse(from)) || Number.isNaN(Date.parse(until))) bad.push(line);
+    else permits.push({ from, until, project: project.trim(), key: key.trim(), what: what.trim() });
+  }
+  return { permits, bad };
+}
+
+/** 記録を書き直す。書きかけを読ませないように、隣に書いてから名を替える。 */
+function writePermits(dir: string, permits: Permit[]): void {
+  const file = join(dir, PERMITS_FILE);
+  const tmp = `${file}.${process.pid}.tmp`;
+  writeFileSync(tmp, `${[PERMITS_HEAD, ...permits.map(permitRow)].join('\n')}\n`);
+  renameSync(tmp, file);
+}
+
+/**
+ * 記録の鍵を取って run を動かし、手放す。持ち主の process がもう居ない鍵は取り直す。
+ * 居る間は少し待って取り直し、LOCK_WAIT_MS の内に取れなければ、何もせずに止まる。
+ */
+export function withPermitsLock<T>(dir: string, run: () => T): T {
+  mkdirSync(dir, { recursive: true });
+  const lock = join(dir, PERMITS_LOCK);
+  const owner = newLockOwner();
+  const deadline = Date.now() + LOCK_WAIT_MS;
+  while (!tryTakeLock(lock, owner, String(process.pid))) {
+    const held = lockHolder(lock);
+    // 今消えた・空（持ち主が手放す途中）なら、すぐ取り直す。
+    if (held === undefined) continue;
+    const pid = Number(held.text);
+    if (!Number.isInteger(pid) || !alive(pid)) {
+      dropLock(lock, held.owner);
+      continue;
+    }
+    if (Date.now() >= deadline) throw new TpmError(`許しの記録の鍵（${lock}）を、ほかの命令（pid ${pid}）が持ったままです。何も書いていません。少し待って、同じ命令を打ち直してください`);
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, LOCK_STEP_MS);
+  }
+  try {
+    return run();
+  }
+  finally {
+    dropLock(lock, owner);
+  }
+}
+
+/** 読めない行が在れば、何も書かずに止まる（空きと読み違えない）。 */
+function requireReadable(dir: string, bad: string[]): void {
+  if (bad.length > 0) throw new TpmError(`許しの記録（${join(dir, PERMITS_FILE)}）に読めない行があります。何も書いていません。行を「- <許した時刻（UTC）> 〜 <いつまで（UTC）> | <project> | <メンバーの Key> | <何を>」の形に直すか消してから、打ち直してください:\n${bad.join('\n')}`);
+}
+
+/** 許しを頼んだ結果。given は書いた許し、busy は過ぎていない許しが在って書かなかった（holding がその行）。 */
+export type PermitResult = { kind: 'given', permit: Permit } | { kind: 'busy', holding: Permit[] };
+
+/**
+ * 鍵の中で、過ぎていない許しが無ければ 1 行書く（過ぎた行は消す）。在れば何も書かずに busy を返す。
+ * 同じ時に何人が打っても、given が返るのは 1 人だけ。
+ */
+export function givePermit(dir: string, ask: { project: string, key: string, what: string, minutes: number }, now: () => Date): PermitResult {
+  return withPermitsLock(dir, () => {
+    const { permits, bad } = readPermits(dir);
+    requireReadable(dir, bad);
+    // 時刻は鍵の中で読む（鍵を待った後の今で、空きと長さを決める）。
+    const at = now();
+    const holding = permits.filter(p => permitOpen(p, at));
+    if (holding.length > 0) return { kind: 'busy', holding };
+    const permit: Permit = { from: stamp(at), until: stamp(new Date(at.getTime() + ask.minutes * 60_000)), project: ask.project, key: ask.key, what: ask.what };
+    writePermits(dir, [permit]);
+    return { kind: 'given', permit };
+  });
+}
+
+/** 鍵の中で、Key の行を消す（過ぎた行も消す）。消した行のうち、まだ効いていた物を返す。 */
+export function endPermit(dir: string, key: string, now: () => Date): Permit[] {
+  return withPermitsLock(dir, () => {
+    const { permits, bad } = readPermits(dir);
+    requireReadable(dir, bad);
+    const at = now();
+    const live = permits.filter(p => permitOpen(p, at));
+    const ended = live.filter(p => p.key === key);
+    if (ended.length > 0 || live.length < permits.length) writePermits(dir, live.filter(p => p.key !== key));
+    return ended;
+  });
+}

@@ -38,6 +38,7 @@ import { memberAdd, memberBrief, memberClose, memberDismiss, memberNotify } from
 import { setup } from './commands/setup.ts';
 import { GAP_MINUTES, time } from './commands/time.ts';
 import { imageDigest } from './commands/image.ts';
+import { heavyEnd, heavyList, heavyPermit } from './commands/heavy.ts';
 import { assign, close, newKey, roles, type AssignOptions } from './commands/tpm-side.ts';
 import { push, PUSH_EXIT } from './commands/push.ts';
 import { findPushFlaky } from './commands/flaky.ts';
@@ -298,6 +299,17 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
       process.exitCode = r.code;
     });
 
+  const heavy = program.command('heavy').description('重い試しの許し（roster を動かす環境に 1 つの記録を、鍵の中で読み書きする。同時に 1 人）');
+  heavy.command('permit <key>').description('DevOps Engineer メンバーが、メンバーの重い試しを許す行を書く（過ぎていない許しが在れば書かない。終了コード: 0 許した／10 待たせる／1 書けない）')
+    .requiredOption('--what <何を>', '何を流すか（1 行）')
+    .requiredOption('--minutes <分>', '許す長さ（分。1〜60）')
+    .action((key: string, options: { what: string, minutes: string }) => {
+      const r = heavyPermit(createContext(), key, { what: options.what, minutes: Number(options.minutes) });
+      print(r.lines);
+      process.exitCode = r.code;
+    });
+  heavy.command('list').description('過ぎていない許しと、今の 1 分の load を出す（読むだけ）').action(() => print(heavyList(createContext())));
+  heavy.command('end <key>').description('DevOps Engineer メンバーが、メンバーの許しの行を消す（流すメンバーが早く止めた時）').action((key: string) => print(heavyEnd(createContext(), key)));
   const infra = program.command('infra').description('インフラの環境の宣言と承認');
   infra.command('list').description('環境・手続き・承認を出す').action(() => print(infraList(createContext())));
   infra.command('approve <env>').description('TPM メンバーが、Product Manager の承認を時間付きで書く')
