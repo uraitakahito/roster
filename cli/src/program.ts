@@ -309,9 +309,9 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
       process.exitCode = r.code;
     });
   heavy.command('list').description('過ぎていない許しと、今の 1 分の load を出す（読むだけ）').action(() => print(heavyList(createContext())));
-  heavy.command('end <key>').description('DevOps Engineer メンバーが、メンバーの許しの行を消す（流すメンバーが早く止めた時。Key といつまでの両方が合う行だけ）')
-    .requiredOption('--until <いつまで>', '消す許しのいつまで（roster heavy list の行の、〜 の後の時刻）')
-    .action((key: string, options: { until: string }) => print(heavyEnd(createContext(), key, options)));
+  heavy.command('end <key>').description('DevOps Engineer メンバーが、メンバーの許しの行を消す（流すメンバーが早く止めた時。Key と許した時刻の両方が合う行だけ）')
+    .requiredOption('--from <許した時刻>', '消す許しの許した時刻（roster heavy list の行の、〜 の前の時刻）')
+    .action((key: string, options: { from: string }) => print(heavyEnd(createContext(), key, options)));
   const infra = program.command('infra').description('インフラの環境の宣言と承認');
   infra.command('list').description('環境・手続き・承認を出す').action(() => print(infraList(createContext())));
   infra.command('approve <env>').description('TPM メンバーが、Product Manager の承認を時間付きで書く')

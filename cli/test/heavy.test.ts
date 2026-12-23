@@ -41,7 +41,7 @@ describe('roster heavy permit', () => {
   test('過ぎていない許しが無ければ 1 行書き、許した時刻・いつまで・project・Key・何をが、手で書いていた行の形で残る', () => {
     const { ctx, file } = setup();
     const r = heavyPermit(ctx, 't-x7k2', { what: 'e2e を 5 回', minutes: 45 }, LOAD);
-    expect(r).toEqual({ code: 0, lines: ['許した: t-x7k2 の e2e を 5 回、2026-12-23T14:45:00Z まで（45 分）', '早く止めた時に消す: roster heavy end t-x7k2 --until 2026-12-23T14:45:00Z', `記録: ${file}`, '今の load（1 分）: 3.21'] });
+    expect(r).toEqual({ code: 0, lines: ['許した: t-x7k2 の e2e を 5 回、2026-12-23T14:45:00Z まで（45 分）', '早く止めた時に消す: roster heavy end t-x7k2 --from 2026-12-23T14:00:00Z', `記録: ${file}`, '今の load（1 分）: 3.21'] });
     expect(readFileSync(file, 'utf8')).toBe(`${PERMITS_HEAD}\n- 2026-12-23T14:00:00Z 〜 2026-12-23T14:45:00Z | web-capture | t-x7k2 | e2e を 5 回\n`);
   });
 
@@ -73,7 +73,7 @@ describe('roster heavy permit', () => {
   test.each([['software-engineer'], ['tpm'], [null]])('DevOps Engineer メンバーでなければ（%s）断り、何も書かない', (role) => {
     const { ctx, file } = setup(role);
     expect(() => heavyPermit(ctx, 't-x7k2', { what: 'build', minutes: 10 }, LOAD)).toThrow(TpmError);
-    expect(() => heavyEnd(ctx, 't-x7k2', { until: NOW })).toThrow(/DevOps Engineer メンバーの命令です/);
+    expect(() => heavyEnd(ctx, 't-x7k2', { from: NOW })).toThrow(/DevOps Engineer メンバーの命令です/);
     expect(existsSync(file)).toBe(false);
   });
 
@@ -115,20 +115,22 @@ describe('roster heavy list・end', () => {
     expect(heavyList(ctx, LOAD)).toEqual(['過ぎていない許し:', live, '読めない行（roster heavy permit は、これが在る間は書かない）:', '- 形の違う行', '今の load（1 分）: 3.21']);
   });
 
-  test('end は、Key といつまでの両方が合う行だけを消し、その後は次の許しが通る', () => {
+  test('end は、Key と許した時刻の両方が合う行だけを消し、その後は次の許しが通る', () => {
     const { ctx, file } = setup();
     heavyPermit(ctx, 't-x7k2', { what: 'build', minutes: 30 }, LOAD);
-    expect(heavyEnd(ctx, 't-else', { until: '2026-12-23T14:30:00Z' })).toEqual(['過ぎていない許しに、t-else の 2026-12-23T14:30:00Z までの行は無い（何も消していない。その枠はもう過ぎたか、消してある）']);
+    expect(heavyEnd(ctx, 't-else', { from: '2026-12-23T14:00:00Z' })).toEqual(['過ぎていない許しに、t-else の 2026-12-23T14:00:00Z に許した行は無い（何も消していない。その枠はもう過ぎたか、消してある）']);
+    // いつまでは合っても、許した時刻が違えば消さない。
+    expect(heavyEnd(ctx, 't-x7k2', { from: '2026-12-23T14:30:00Z' })).toHaveLength(3);
     expect(rows(file)).toHaveLength(1);
     // 時刻の書き方が違っても、同じ時刻なら合う。
-    expect(heavyEnd(ctx, 't-x7k2', { until: '2026-12-23T14:30:00.000Z' })).toEqual(['消した:', '- 2026-12-23T14:00:00Z 〜 2026-12-23T14:30:00Z | web-capture | t-x7k2 | build']);
+    expect(heavyEnd(ctx, 't-x7k2', { from: '2026-12-23T14:00:00.000Z' })).toEqual(['消した:', '- 2026-12-23T14:00:00Z 〜 2026-12-23T14:30:00Z | web-capture | t-x7k2 | build']);
     expect(rows(file)).toEqual([]);
     expect(heavyPermit(ctx, 't-next', { what: 'e2e', minutes: 5 }, LOAD).code).toBe(0);
   });
 
-  test('end の --until が時刻でなければ断る', () => {
+  test('end の --from が時刻でなければ断る', () => {
     const { ctx } = setup();
-    expect(() => heavyEnd(ctx, 't-x7k2', { until: '14:30 まで' })).toThrow(/--until に、消す許しのいつまで/);
+    expect(() => heavyEnd(ctx, 't-x7k2', { from: '14:00 から' })).toThrow(/--from に、消す許しの許した時刻/);
   });
 
   // 遅れて届いた「止めた」の知らせ（前の枠の end）で、後の許しを消すと、次の頼みが通って重い試しが重なる（review-1 の指摘 1）。
@@ -142,14 +144,29 @@ describe('roster heavy list・end', () => {
     const later = '- 2026-12-23T14:15:00Z 〜 2026-12-23T14:45:00Z | ' + laterProject + ' | t-x7k2 | 後の枠';
     writeFileSync(first.file, `${later}\n`);
     const ctx: Context = { ...first.ctx, now: () => new Date('2026-12-23T14:20:00Z') };
-    expect(heavyEnd(ctx, 't-x7k2', { until: '2026-12-23T14:10:00Z' })).toEqual([
-      '過ぎていない許しに、t-x7k2 の 2026-12-23T14:10:00Z までの行は無い（何も消していない。その枠はもう過ぎたか、消してある）',
-      't-x7k2 の今の行（別の枠。止めたのがこの枠だと確かめてから、そのいつまでで打ち直す）:',
+    expect(heavyEnd(ctx, 't-x7k2', { from: '2026-12-23T14:00:00Z' })).toEqual([
+      '過ぎていない許しに、t-x7k2 の 2026-12-23T14:00:00Z に許した行は無い（何も消していない。その枠はもう過ぎたか、消してある）',
+      't-x7k2 の今の行（別の枠。止めたのがこの枠だと確かめてから、その許した時刻で打ち直す）:',
       later,
     ]);
     expect(rows(first.file)).toEqual([later]);
     expect(heavyPermit(ctx, 't-other', { what: 'build', minutes: 10 }, LOAD).code).toBe(HEAVY_BUSY);
     expect(rows(first.file)).toEqual([later]);
+  });
+
+  // 早く消した後に許し直した枠は、前の枠と同じいつまでになりうる（review-2 の指摘 1）。
+  test('早く消した枠の end を打ち直しても、同じ Key・同じいつまでで許し直した行を消さず、次の permit も 10 のまま', () => {
+    const { ctx, file } = setup();
+    const at = (time: string): Context => ({ ...ctx, now: () => new Date(time) });
+    // 14:00 に 30 分（14:30 まで）→ 14:05 に止めて消す → 14:10 に同じ Key に 20 分（14:30 まで）。
+    heavyPermit(at('2026-12-23T14:00:00Z'), 't-x7k2', { what: '初めの枠', minutes: 30 }, LOAD);
+    expect(heavyEnd(at('2026-12-23T14:05:00Z'), 't-x7k2', { from: '2026-12-23T14:00:00Z' })[0]).toBe('消した:');
+    expect(heavyPermit(at('2026-12-23T14:10:00Z'), 't-x7k2', { what: '許し直した枠', minutes: 20 }, LOAD).code).toBe(0);
+    const again = '- 2026-12-23T14:10:00Z 〜 2026-12-23T14:30:00Z | web-capture | t-x7k2 | 許し直した枠';
+    expect(heavyEnd(at('2026-12-23T14:12:00Z'), 't-x7k2', { from: '2026-12-23T14:00:00Z' })).toHaveLength(3);
+    expect(rows(file)).toEqual([again]);
+    expect(heavyPermit(at('2026-12-23T14:13:00Z'), 't-other', { what: 'build', minutes: 10 }, LOAD).code).toBe(HEAVY_BUSY);
+    expect(rows(file)).toEqual([again]);
   });
 
   test('生きた process が鍵を持ったままなら、待ちの長さの後に止まり、中の手を動かさず、記録も鍵も変えない', () => {

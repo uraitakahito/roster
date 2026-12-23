@@ -138,17 +138,18 @@ export function givePermit(dir: string, ask: { project: string, key: string, wha
 }
 
 /**
- * 鍵の中で、Key といつまでの両方が合う行を消す（過ぎた行も消す）。消した行のうち、まだ効いていた物を返す。
+ * 鍵の中で、Key と許した時刻の両方が合う行を消す（過ぎた行も消す）。消した行のうち、まだ効いていた物を返す。
  * Key だけでは消さない: 遅れて届いた「止めた」の知らせで、同じ Key の後の許し（同じメンバーの次の枠・別の project の同じ Key）を消すと、
- * その後の頼みが通って重い試しが重なる。枠は重ならないので、いつまでが枠を名指す。
+ * その後の頼みが通って重い試しが重なる。いつまででも名指さない: 早く消した後に許し直した枠は、前の枠と同じいつまでになりうる。
+ * 許した時刻は枠ごとに違うので、これが枠を名指す。
  */
-export function endPermit(dir: string, slot: { key: string, until: Date }, now: () => Date, waitMs = LOCK_WAIT_MS): Permit[] {
+export function endPermit(dir: string, slot: { key: string, from: Date }, now: () => Date, waitMs = LOCK_WAIT_MS): Permit[] {
   return withPermitsLock(dir, () => {
     const { permits, bad } = readPermits(dir);
     requireReadable(dir, bad);
     const at = now();
     const live = permits.filter(p => permitOpen(p, at));
-    const hit = (p: Permit): boolean => p.key === slot.key && Date.parse(p.until) === slot.until.getTime();
+    const hit = (p: Permit): boolean => p.key === slot.key && Date.parse(p.from) === slot.from.getTime();
     const ended = live.filter(hit);
     if (ended.length > 0 || live.length < permits.length) writePermits(dir, live.filter(p => !hit(p)));
     return ended;

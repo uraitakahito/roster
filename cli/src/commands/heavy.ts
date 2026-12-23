@@ -44,7 +44,7 @@ export function heavyPermit(ctx: Context, key: string, options: { what: string, 
     const until = r.holding.map(p => p.until).sort().at(-1) ?? '';
     return { lines: ['待たせる: 過ぎていない許しが在る（何も書いていない）', ...r.holding.map(permitRow), `頼み直す時刻: ${until} の後`, loadLine(load)], code: HEAVY_BUSY };
   }
-  return { lines: [`許した: ${key} の ${what}、${r.permit.until} まで（${options.minutes} 分）`, `早く止めた時に消す: roster heavy end ${key} --until ${r.permit.until}`, `記録: ${join(dir, PERMITS_FILE)}`, loadLine(load)], code: 0 };
+  return { lines: [`許した: ${key} の ${what}、${r.permit.until} まで（${options.minutes} 分）`, `早く止めた時に消す: roster heavy end ${key} --from ${r.permit.from}`, `記録: ${join(dir, PERMITS_FILE)}`, loadLine(load)], code: 0 };
 }
 
 /** 過ぎていない許しと、今の load を出す（`roster heavy list`）。読むだけで、誰でも打てる。 */
@@ -60,21 +60,21 @@ export function heavyList(ctx: Context, load: Load = realLoad): string[] {
 }
 
 /**
- * Key といつまでの両方が合う許しの行を消す（`roster heavy end <Key> --until <いつまで>`。流すメンバーが早く止めた時）。DevOps Engineer メンバーだけが打てる。
+ * Key と許した時刻の両方が合う許しの行を消す（`roster heavy end <Key> --from <許した時刻>`。流すメンバーが早く止めた時）。DevOps Engineer メンバーだけが打てる。
  * 合う行が無ければ何も消さず、その Key の今の行を出す（遅れて届いた知らせで、後の許しを消さない）。
  */
-export function heavyEnd(ctx: Context, key: string, options: { until: string }): string[] {
+export function heavyEnd(ctx: Context, key: string, options: { from: string }): string[] {
   requireDevops(ctx, 'roster heavy end');
   requireKey(key);
-  const until = new Date(options.until);
-  if (Number.isNaN(until.getTime())) throw new TpmError(`--until に、消す許しのいつまでを書いてください（roster heavy list の行の、〜 の後の時刻。例 2026-12-23T14:45:00Z）: ${JSON.stringify(options.until)}`);
+  const from = new Date(options.from);
+  if (Number.isNaN(from.getTime())) throw new TpmError(`--from に、消す許しの許した時刻を書いてください（roster heavy list の行の、〜 の前の時刻。例 2026-12-23T14:00:00Z）: ${JSON.stringify(options.from)}`);
   const dir = permitsDir(ctx);
-  const ended = endPermit(dir, { key, until }, ctx.now);
+  const ended = endPermit(dir, { key, from }, ctx.now);
   if (ended.length > 0) return ['消した:', ...ended.map(permitRow)];
   const at = ctx.now();
   const same = readPermits(dir).permits.filter(p => p.key === key && permitOpen(p, at));
   return [
-    `過ぎていない許しに、${key} の ${options.until} までの行は無い（何も消していない。その枠はもう過ぎたか、消してある）`,
-    ...(same.length === 0 ? [] : [`${key} の今の行（別の枠。止めたのがこの枠だと確かめてから、そのいつまでで打ち直す）:`, ...same.map(permitRow)]),
+    `過ぎていない許しに、${key} の ${options.from} に許した行は無い（何も消していない。その枠はもう過ぎたか、消してある）`,
+    ...(same.length === 0 ? [] : [`${key} の今の行（別の枠。止めたのがこの枠だと確かめてから、その許した時刻で打ち直す）:`, ...same.map(permitRow)]),
   ];
 }
