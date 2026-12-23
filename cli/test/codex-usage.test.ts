@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, test } from 'vitest';
 import { codexLimit, LIMIT_MARK } from '../src/commands/codex-limit.ts';
-import { findRollout, lastLimit, latestLimit, limitName, limitOfFile, limitOver, limitText, limitVerdict, parseCodexLine, parseLimitLine, readCodexRequests, type CodexLimit } from '../src/codex-usage.ts';
+import { findRollout, lastLimit, lastSetting, latestLimit, limitName, limitOfFile, limitOver, limitText, limitVerdict, parseCodexLine, parseLimitLine, readCodexRequests, rolloutOf, settingOfFile, type CodexLimit } from '../src/codex-usage.ts';
 import { readIncidents } from '../src/incidents.ts';
 import { toRows } from '../src/usage.ts';
 import { left, natsWorld } from './mail-helpers.ts';
@@ -19,6 +19,10 @@ const ID = '0199aaaa-0000-7000-8000-000000000001';
 /** 2026-11-20T12:00:00Z（秒の epoch）。 */
 const NOON = 1795176000;
 const noon = new Date(NOON * 1000);
+
+/** turn の初めの行（見本）。 */
+const turnLine = (turn: string, model: string, effort: string): string =>
+  JSON.stringify({ timestamp: '2026-11-20T10:00:00Z', ordinal: 3, type: 'turn_context', payload: { turn_id: turn, cwd: '/w', model, effort, summary: 'auto' } });
 
 /** 使った量の行（見本）。 */
 function usageLine(response: string | undefined, at: string, usage: Record<string, unknown> = {}, more: Record<string, unknown> = {}): string {
@@ -210,6 +214,52 @@ describe('枠（5 時間と 1 週）の読みと判じ', () => {
     expect(findRollout(dir, ID)).toBe(path);
     expect(findRollout(dir, '0000-000000000001')).toBeUndefined();
     expect(findRollout(dir, 'none')).toBeUndefined();
+  });
+
+  test('turn の初めの行から、今の turn の model と effort を読む。前の turn の行（turn の id が違う）なら、まだ（none）', () => {
+    const lines = [turnLine('turn-1', 'gpt-x', 'high'), usageLine('r1', '2026-11-20T10:05:00Z'), turnLine('turn-2', 'gpt-y', 'low'), usageLine('r2', '2026-11-20T10:06:00Z')];
+    expect(lastSetting(lines, true)).toEqual({ kind: 'found', model: 'gpt-y', effort: 'low' });
+    expect(lastSetting(lines, true, 'turn-2')).toEqual({ kind: 'found', model: 'gpt-y', effort: 'low' });
+    // hook の入力の turn の行がまだ書かれていない: 前の turn の model と effort を、今の物として返さない。
+    expect(lastSetting(lines, true, 'turn-3')).toEqual({ kind: 'none' });
+    // 行に turn の id が無ければ、照らさずに読む。
+    expect(lastSetting([JSON.stringify({ type: 'turn_context', payload: { model: 'gpt-x', effort: 'high' } })], true, 'turn-9')).toEqual({ kind: 'found', model: 'gpt-x', effort: 'high' });
+  });
+
+  test('読めない訳: model か effort の字が無い・turn の初めの行が無い・JSON の行が無い。終わりの方だけを読んだ時と、空の file は、まだ（none）', () => {
+    const context = (payload: Record<string, unknown>): string => JSON.stringify({ type: 'turn_context', payload: { turn_id: 'turn-1', ...payload } });
+    expect(lastSetting([context({ effort: 'high' })], true)).toEqual({ kind: 'unreadable', reason: 'no-model' });
+    expect(lastSetting([context({ model: 'gpt-x', effort: { level: 'high' } })], true)).toEqual({ kind: 'unreadable', reason: 'no-effort' });
+    expect(lastSetting([context({ model: 'gpt-x', effort: '' })], false)).toEqual({ kind: 'unreadable', reason: 'no-effort' });
+    expect(lastSetting([usageLine('r1', '2026-11-20T10:05:00Z')], true)).toEqual({ kind: 'unreadable', reason: 'no-turn-context' });
+    expect(lastSetting(['not json', '{broken'], true)).toEqual({ kind: 'unreadable', reason: 'not-jsonl' });
+    expect(lastSetting([usageLine('r1', '2026-11-20T10:05:00Z')], false)).toEqual({ kind: 'none' });
+    expect(lastSetting(['not json'], false)).toEqual({ kind: 'none' });
+    expect(lastSetting(['', ''], true)).toEqual({ kind: 'none' });
+  });
+
+  test('file の終わりの方から model と effort を読む。大きい file で turn の初めの行が終わりの方に無ければ、まだ（none）。file が無ければ読めない（no-rollout）', () => {
+    const dir = home();
+    const small = rollout(dir, '2026-11-20', ID, [turnLine('turn-1', 'gpt-x', 'high'), usageLine('r', '2026-11-20T10:05:00Z')]);
+    expect(settingOfFile(small, 'turn-1')).toEqual({ kind: 'found', model: 'gpt-x', effort: 'high' });
+    const filler = JSON.stringify({ type: 'response_item', payload: { text: 'x'.repeat(1000) } });
+    const far = rollout(dir, '2026-11-20', 'far', [turnLine('turn-1', 'gpt-x', 'high'), ...Array.from({ length: 600 }, () => filler)]);
+    expect(settingOfFile(far, 'turn-1')).toEqual({ kind: 'none' });
+    const near = rollout(dir, '2026-11-20', 'near', [...Array.from({ length: 600 }, () => filler), turnLine('turn-2', 'gpt-y', 'low')]);
+    expect(settingOfFile(near, 'turn-2')).toEqual({ kind: 'found', model: 'gpt-y', effort: 'low' });
+    expect(settingOfFile(join(dir, 'none.jsonl'))).toEqual({ kind: 'unreadable', reason: 'no-rollout' });
+    expect(settingOfFile(undefined)).toEqual({ kind: 'unreadable', reason: 'no-rollout' });
+  });
+
+  test('会話の記録の path: hook の入力の path、無ければ控えた path、それも無ければ置き場を会話の id で探す', () => {
+    const dir = home();
+    const path = rollout(dir, '2026-11-20', ID, []);
+    const other = rollout(dir, '2026-11-19', 'other', []);
+    expect(rolloutOf({}, { transcript_path: other, session_id: ID }, path)).toBe(other);
+    expect(rolloutOf({}, { transcript_path: join(dir, 'none.jsonl'), session_id: ID }, path)).toBe(path);
+    expect(rolloutOf({ CODEX_HOME: dir }, { transcript_path: join(dir, 'none.jsonl'), session_id: ID }, join(dir, 'gone.jsonl'))).toBe(path);
+    expect(rolloutOf({ CODEX_HOME: dir }, { session_id: 'none' })).toBeUndefined();
+    expect(rolloutOf({}, { session_id: ID })).toBeUndefined();
   });
 
   test('いちばん新しい記録の枠: 書かれた時刻の新しい rollout から見て、初めに読めた枠を返す。記録が無い・枠の行が無い時は、訳を返す', () => {
