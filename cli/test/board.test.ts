@@ -1,5 +1,5 @@
 // 画面のサーバーの表（board.ts）と、それを作る 1 行（setup.ts の boardRun）と、設定の board の欄（t-5f7p の P1）。
-// 段 7 の今の行（lightboard。P3 で入れ替えた）の動きは setup.test.ts の試験が見る。ここでは、戻す 7 日の間に残す callboard の行も見る。
+// 段 7 の今の行（lightboard。P3 で入れ替えた）の動きは setup.test.ts の試験が見る。
 import { copyFileSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -14,7 +14,7 @@ const repo = join(import.meta.dirname, '..', '..');
 /** 版の file だけを写した root。 */
 function fakeRoot(): string {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'roster-board-root-')));
-  for (const name of ['callboard', 'lightboard']) copyFileSync(join(repo, `.${name}-version`), join(root, `.${name}-version`));
+  copyFileSync(join(repo, '.lightboard-version'), join(root, '.lightboard-version'));
   return root;
 }
 
@@ -39,21 +39,11 @@ const SET: BoardSettings = { exchangesSince: '2026-11-28T08:21:46Z', fourKeysUrl
 describe('画面のサーバーの表', () => {
   test('今の行は lightboard（t-5f7p の P3 で callboard から入れ替えた。8803 番を引き継ぐ）', () => {
     expect(BOARD).toBe(BOARDS.lightboard);
-    expect(BOARDS.callboard.port).toBe('8803');
     expect(BOARDS.lightboard.port).toBe('8803');
   });
 });
 
 describe('入口の確かめ', () => {
-  const page = (n: number): string => '<p>つながっています</p>'.repeat(n);
-  test('callboard: 入口の HTML の「つながっています」が 3 つ以上で通る', () => {
-    const pass = BOARDS.callboard.entrance.pass;
-    expect(BOARDS.callboard.entrance.path).toBe('/');
-    expect(pass({ status: 200, body: page(3) })).toBe(true);
-    expect(pass({ status: 200, body: page(2) })).toBe(false);
-    expect(pass({ status: 503, body: page(3) })).toBe(false);
-  });
-
   const home = (states: Record<string, string>): string => JSON.stringify({ services: Object.entries(states).map(([id, state]) => ({ id, status: { state, ...(state === 'up' ? { version: '1.0.0' } : {}) } })) });
   const UP = { 'castlist': 'up', 'artifact-shelf': 'up', 'pagetray': 'up' };
 
@@ -81,13 +71,6 @@ describe('入口の確かめ', () => {
     expect(hint?.({ status: 200, body: home({ ...UP, pagetray: 'down' }) })).toBeUndefined();
   });
 
-  test('callboard: 入口が 2 節ともつながっていて「届きません」が無ければ、分ける前の callboard と案内する（AI-59 の review-11）', () => {
-    const hint = (BOARDS.callboard as Board).entrance.hint;
-    expect(hint?.({ status: 200, body: page(2) })).toContain('CALLBOARD_ARTIFACT_SHELF_URL が無い');
-    expect(hint?.({ status: 200, body: `${page(2)}<p>届きません</p>` })).toBeUndefined();
-    expect(hint?.({ status: 200, body: page(1) })).toBeUndefined();
-  });
-
   test.each([
     ['JSON でない', '<canvas></canvas>'],
     ['services が無い', '{}'],
@@ -99,27 +82,6 @@ describe('入口の確かめ', () => {
 });
 
 describe('画面のサーバーを作る 1 行', () => {
-  test('callboard: 設定が無ければ、今までどおり（返事の先は作る時刻・任意の聞く先は渡さない）', () => {
-    const argv = boardRun(ctxWith(), BOARDS.callboard);
-    expect(argv.slice(0, 11)).toEqual(['container', 'run', '-d', '--name', 'callboard', '-p', '127.0.0.1:8803:8080', '-m', '200M', '-c', '1']);
-    expect(envs(argv)).toEqual({
-      CALLBOARD_CASTLIST_URL: 'http://castlist.box:8080',
-      CALLBOARD_ARTIFACT_SHELF_URL: 'http://artifact-shelf.box:8080',
-      CALLBOARD_PAGETRAY_URL: 'http://pagetray.box:8080',
-      CALLBOARD_EXCHANGES_SINCE: '2026-12-24T01:02:03Z',
-    });
-    expect(argv.at(-1)).toMatch(/^ghcr\.io\/uraitakahito\/callboard:v[^@]+@sha256:[0-9a-f]{64}$/);
-  });
-
-  test('callboard: 設定の返事の先の時刻を渡し、任意の聞く先は書いてあっても渡さない（入口を数で数えるため）', () => {
-    expect(envs(boardRun(ctxWith(SET), BOARDS.callboard))).toEqual({
-      CALLBOARD_CASTLIST_URL: 'http://castlist.box:8080',
-      CALLBOARD_ARTIFACT_SHELF_URL: 'http://artifact-shelf.box:8080',
-      CALLBOARD_PAGETRAY_URL: 'http://pagetray.box:8080',
-      CALLBOARD_EXCHANGES_SINCE: '2026-11-28T08:21:46Z',
-    });
-  });
-
   test('lightboard: 名と頭を替え、設定の値をみな渡す（運用の docs の lightboard の起こす行と同じ値）', () => {
     const argv = boardRun(ctxWith(SET), BOARDS.lightboard);
     expect(argv.slice(0, 11)).toEqual(['container', 'run', '-d', '--name', 'lightboard', '-p', '127.0.0.1:8803:8080', '-m', '200M', '-c', '1']);

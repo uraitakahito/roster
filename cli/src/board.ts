@@ -1,7 +1,6 @@
 // 画面のサーバー（roster setup の段 7 が作って起こす container）の表。名・口・聞く先の環境変数の頭・入口の確かめ方を 1 か所に置く。
-// 今は lightboard（callboard の作り直し。t-5f7p の P3 で BOARD を BOARDS.callboard から替えた）。
-// callboard の行は、入れ替えの後 7 日は戻せるように残す（戻すのは P3 の revert。7 日の後の片付けで外す）。
-// 口は 8803 番を引き継ぐので、roster が出す画面の URL（castlist.ts の callboardUrl・$ROSTER_CALLBOARD_URL）は替えない。
+// 今は lightboard（前の画面のサーバー callboard の作り直し。2026-12-24 に t-5f7p で入れ替え、callboard の行は片付けで外した）。
+// 口は 8803 番を callboard から引き継いだので、roster が出す画面の URL（castlist.ts の callboardUrl・$ROSTER_CALLBOARD_URL）は替えない。
 import type { PinnedName } from './images.ts';
 
 /** 入口の答え（段 9 の確かめが読む）。 */
@@ -33,8 +32,6 @@ export interface Board {
   /** 聞く先の環境変数の頭（`<頭>_CASTLIST_URL` など）。 */
   envPrefix: string
   entrance: Entrance
-  /** 任意の聞く先（four-keys・actions-stopwatch）を設定から渡すか。 */
-  optional: boolean
 }
 
 /** 入口で必ずつながっていてほしい上流（lightboard の /api/home の id）。 */
@@ -68,24 +65,6 @@ export function homeUp(body: string): boolean {
 
 /** 画面のサーバーの表（名 → 行）。 */
 export const BOARDS = {
-  callboard: {
-    name: 'callboard',
-    port: '8803',
-    envPrefix: 'CALLBOARD',
-    // 入口の HTML の「つながっています」を数える（callboard の入口は、上流ごとに 1 節）。
-    // 任意の聞く先を渡すと、任意の節も数に入り、必ず要る 1 つが落ちても 3 になりうるので、callboard には任意の聞く先を渡さない（t-5f7p の review-1 の指摘 4）。
-    entrance: {
-      path: '/',
-      want: '「つながっています」が 3 つ（castlist・artifact-shelf・pagetray）',
-      /** 200 で、「つながっています」が 3 つ以上。 */
-      pass: r => r.status === 200 && (r.body.match(/つながっています/g) ?? []).length >= 3,
-      /** 入口が 2 節（castlist・pagetray）とも「つながっています」で「届きません」が無いのは、CALLBOARD_ARTIFACT_SHELF_URL の無い（分ける前に作った）callboard（AI-59 の review-11）。 */
-      hint: r => r.status === 200 && (r.body.match(/つながっています/g) ?? []).length === 2 && !r.body.includes('届きません')
-        ? 'callboard の入口が 2 節だけで、どちらもつながっている。callboard に CALLBOARD_ARTIFACT_SHELF_URL が無い（分ける前に作った物）見込みが高い。運用の「前の画面のサーバー（callboard）」の「聞く先」のとおりに作り直す'
-        : undefined,
-    },
-    optional: false,
-  },
   lightboard: {
     name: 'lightboard',
     port: '8803',
@@ -102,12 +81,11 @@ export const BOARDS = {
         const notUp = homeNotUp(r.body);
         return notUp === undefined ? '答えが /api/home の形でない' : notUp.length === 0 ? undefined : `up でない: ${notUp.join('・')}`;
       },
-      /** /api/home が 404 なのは、口を lightboard でない物（入れ替えの前の callboard など）が持っている時（t-5f7p の P3。callboard は /api/home を持たない）。 */
+      /** /api/home が 404 なのは、口を lightboard でない物が持っている時（t-5f7p の P3。前の画面のサーバー callboard は /api/home を持たなかった）。 */
       hint: r => r.status === 404
-        ? 'lightboard の入口（/api/home）が 404。8803 番を lightboard でない物（前の画面のサーバー callboard など）が持っている見込みが高い。container list で 8803 番の container を見る'
+        ? 'lightboard の入口（/api/home）が 404。8803 番を lightboard でない物が持っている見込みが高い。container list で 8803 番の container を見る'
         : undefined,
     },
-    optional: true,
   },
 } as const satisfies Record<string, Board>;
 

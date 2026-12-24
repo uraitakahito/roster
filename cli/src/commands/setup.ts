@@ -403,17 +403,15 @@ export function serviceRuns(ctx: Pick<Context, 'root' | 'now' | 'config'>, url: 
 /**
  * 画面のサーバー（段 7）を作る 1 行。名・口・環境変数の頭は board.ts の表の行（段 7 は BOARD）、渡す値は設定の board（t-5f7p）。
  * 返事の先を付け始めた時刻は、設定に無ければ作る時刻（新しい環境には前の頼みが無いので、作る時刻でよい。plan-4 の気になる所）。
- * 任意の聞く先（four-keys・actions-stopwatch）は、表の行が受ける時（optional）に、設定に書いた物だけを渡す。
+ * 任意の聞く先（four-keys・actions-stopwatch）は、設定に書いた物だけを渡す。
  */
 export function boardRun(ctx: Pick<Context, 'root' | 'now' | 'config'>, board: Board): string[] {
   const env = (name: string, value: string): string[] => ['-e', `${board.envPrefix}_${name}=${value}`];
   const set = ctx.config.board ?? {};
-  const optional = board.optional
-    ? [
-        ...(set.fourKeysUrl === undefined ? [] : env('FOUR_KEYS_URL', set.fourKeysUrl)),
-        ...(set.actionsStopwatchUrl === undefined ? [] : env('ACTIONS_STOPWATCH_URL', set.actionsStopwatchUrl)),
-      ]
-    : [];
+  const optional = [
+    ...(set.fourKeysUrl === undefined ? [] : env('FOUR_KEYS_URL', set.fourKeysUrl)),
+    ...(set.actionsStopwatchUrl === undefined ? [] : env('ACTIONS_STOPWATCH_URL', set.actionsStopwatchUrl)),
+  ];
   const upstream = [
     ...env('CASTLIST_URL', `http://${CASTLIST_CONTAINER}:8080`),
     ...env('ARTIFACT_SHELF_URL', 'http://artifact-shelf.box:8080'),
@@ -864,7 +862,7 @@ async function verify(ctx: Context, deps: SetupDeps, url: string, legacy: string
   if (failedCore.has('nats')) lines.push('    NATS の確かめが通らない時は、container logs roster-nats に Server is ready の行と JetStream の行があるかを見る（運用の「メッセージキュー（NATS）」）');
   // ここからの案内は、画面のサーバーの入口を確かめて通らない時（入口の答えについての物。入口を確かめていない・NATS だけが通らない時は出さない。review-1 の指摘 1）。
   const entranceFailed = failedCore.has(BOARD.name);
-  // 表の行が答えから案内を決めれば、それを出す（callboard の、分ける前に作った物の見分け。AI-59 の review-11）。
+  // 表の行が答えから案内を決めれば、それを出す（lightboard の /api/home が 404 の時など）。
   const hint = entrance === undefined ? undefined : board.entrance.hint?.(entrance);
   if (entranceFailed && hint !== undefined) lines.push(`    ${hint}`);
   else if (entranceFailed && legacy.length > 0) lines.push(`    前の名（${legacy.join('・')}）で動かしている container がある。前の名は DNS で引けないので、${BOARD.name} からは届かない。運用の「版を上げる」で新しい名にして起こし直す`);
