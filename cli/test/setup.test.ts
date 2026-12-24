@@ -37,7 +37,7 @@ const REFS: Record<string, string> = {
   'castlist.box': 'ghcr.io/uraitakahito/castlist:v6.4.0',
   'roster-nats': 'nats:2.15.3',
   'artifact-shelf.box': 'ghcr.io/uraitakahito/artifact-shelf:v2.1.1',
-  'pagetray.box': 'ghcr.io/uraitakahito/pagetray:v4.2.1',
+  'pagetray.box': 'ghcr.io/uraitakahito/pagetray:v4.2.2',
   'lightboard': 'ghcr.io/uraitakahito/lightboard:v1.8.0',
 };
 
@@ -885,7 +885,7 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
     w.answers.set('container network inspect default', { status: 0, stdout: JSON.stringify([{ id: 'default', status: { ipv4Gateway: '192.168.70.1' } }]), stderr: '' });
     await setup(ctx, { check: true }, fakes());
     const out = w.printed.join('\n');
-    expect(out).toContain('  1. pagetray  v4.0.2 → v4.2.1');
+    expect(out).toContain('  1. pagetray  v4.0.2 → v4.2.2');
     expect(out).toMatch(/戻せない: 4\.1\.0 は起きる時に移行 0005/);
     expect(out).toMatch(/戻せない: 4\.2\.0 は起きる時に移行 0006/);
     expect(out).not.toMatch(/先に:|直後に:/);
