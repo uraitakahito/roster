@@ -1870,24 +1870,6 @@ describe('旗の書き方をそろえて読む（t-ta2b。台帳 #300）', () =>
       expect(judgePagetray(command, 'software-engineer')).toBe(true);
     });
   });
-
-  describe.skipIf(!hasSibling('callboard'))('callboard の repo の宣言（TPM に相談。隣の repo の本体の checkout が無い時は飛ぶ）', () => {
-    const judgeCallboard = allowIn(readRolesConfig(sibling('callboard')).infra);
-    test.each([
-      'container run -d --name "$N" ghcr.io/uraitakahito/callboard:v1.0.0',
-      'container run -d --name="$(cat name)" ghcr.io/uraitakahito/callboard:v1.0.0',
-    ])('%s は、ほかのメンバーを止め、DevOps Engineer メンバーは通す', (command) => {
-      expect(judgeCallboard(command, 'software-engineer')).toBe(false);
-      expect(judgeCallboard(command, 'devops-engineer')).toBe(true);
-    });
-    test.each([
-      'container run -d --name "test-$N" ghcr.io/uraitakahito/callboard:v1.0.0',
-      'grep -- "--name=callboard" docs',
-      'container logs callboard',
-    ])('%s は、どのメンバーも通す', (command) => {
-      expect(judgeCallboard(command, 'software-engineer')).toBe(true);
-    });
-  });
 });
 
 // 宣言に無い動詞（exec・cp・commit・export など）で、環境の container・volume の名を的にする命令（t-d37r。台帳 #312）。
@@ -1981,6 +1963,8 @@ describe('宣言に無い動詞で、環境の名を的にする命令（t-d37r�
     // （container stop castlist-data-restore も、語は丸ごと一致なので、前の名の項目 container stop castlist に当たらない。t-wdgr）
     'container kill -s TERM castlist-data-restore',
     'container exec castlist-data-restore sh',
+    // 宣言した名の前に字を付けた名（callboard の宣言の組から移した。callboard は宣言を外した。t-77wz）。
+    'container exec smoke-castlist sh',
     // 名の container を的にしない群（run・create の名は --name の項目が当てる）。
     'container run --rm ghcr.io/uraitakahito/castlist:v2.0.0 --version',
     'container image push castlist:v2.0.0',
@@ -2048,22 +2032,6 @@ describe('宣言に無い動詞で、環境の名を的にする命令（t-d37r�
       expect(allowReal(command, 'devops-engineer')).toBe(true);
     });
     test.each(verbPasses.map(toPagetray))('%s は通す', (command) => {
-      expect(allowReal(command, 'software-engineer')).toBe(true);
-    });
-  });
-  describe.skipIf(!hasSibling('callboard'))('callboard の repo の宣言', () => {
-    const allowReal = allowIn(readRolesConfig(sibling('callboard')).infra);
-    test.each([
-      'container exec callboard sh',
-      'container cp callboard:/app/x .',
-      'container export callboard',
-      'ssh host \'container rm -f callboard\'',
-      'ssh host \'container delete --force callboard\'',
-    ])('%s は、ほかのメンバーを止め、DevOps Engineer メンバーは通す', (command) => {
-      expect(allowReal(command, 'software-engineer')).toBe(false);
-      expect(allowReal(command, 'devops-engineer')).toBe(true);
-    });
-    test.each(['container logs callboard', 'container exec smoke-callboard sh'])('%s は通す', (command) => {
       expect(allowReal(command, 'software-engineer')).toBe(true);
     });
   });
