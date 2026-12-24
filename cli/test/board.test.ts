@@ -138,6 +138,13 @@ describe('設定の board の欄', () => {
     expect(read({})().board).toEqual({});
   });
 
+  test('暦の端と口の端は通す（閏年の 2 月 29 日・23:59:59・口 1 と 65535）', () => {
+    expect(read({ 'exchanges-since': '2028-02-29T00:00:00Z' })().board).toEqual({ exchangesSince: '2028-02-29T00:00:00Z' });
+    expect(read({ 'exchanges-since': '2026-12-31T23:59:59Z' })().board).toEqual({ exchangesSince: '2026-12-31T23:59:59Z' });
+    expect(read({ 'four-keys-url': 'http://four-keys.box:1', 'actions-stopwatch-url': 'http://actions-stopwatch.box:65535' })().board)
+      .toEqual({ fourKeysUrl: 'http://four-keys.box:1', actionsStopwatchUrl: 'http://actions-stopwatch.box:65535' });
+  });
+
   test('書かなければ欄が無い', () => {
     const dir = mkdtempSync(join(tmpdir(), 'roster-board-config-'));
     writeFileSync(join(dir, 'config.jsonc'), '{}');
@@ -151,6 +158,12 @@ describe('設定の board の欄', () => {
     ['時刻が UTC でない', { 'exchanges-since': '2026-11-28T08:21:46+09:00' }, /exchanges-since/],
     ['host の 127.0.0.1（container の中からは届かない）', { 'four-keys-url': 'http://127.0.0.1:8807' }, /four-keys-url は http:\/\/<名>\.box/],
     ['終わりの /', { 'actions-stopwatch-url': 'http://actions-stopwatch.box:8809/' }, /actions-stopwatch-url/],
+    ['平年の 2 月 29 日', { 'exchanges-since': '2026-02-29T00:00:00Z' }, /exchanges-since/],
+    ['24 時', { 'exchanges-since': '2026-12-24T24:00:00Z' }, /exchanges-since/],
+    ['60 秒', { 'exchanges-since': '2026-12-24T23:59:60Z' }, /exchanges-since/],
+    ['口を省く', { 'four-keys-url': 'http://four-keys.box' }, /four-keys-url/],
+    ['口が 0', { 'four-keys-url': 'http://four-keys.box:0' }, /four-keys-url/],
+    ['口が 65536', { 'actions-stopwatch-url': 'http://actions-stopwatch.box:65536' }, /actions-stopwatch-url/],
   ])('形が違えば止める（%s）', (_, value, message) => {
     expect(read(value)).toThrow(message);
   });

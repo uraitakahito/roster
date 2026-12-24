@@ -403,8 +403,8 @@ castlist 5.1.0 から、castlist は使用量・出来事・仕事の表を、�
 
 | 欄 | 渡す環境変数 | 中身 |
 |---|---|---|
-| `exchanges-since` | `CALLBOARD_EXCHANGES_SINCE` | 返事の先を付け始めた時刻（秒までの UTC。`2026-11-28T08:21:46Z` の形）。書かなければ作る時刻（新しい環境には前の頼みが無いため）。前から動いている環境で作り直す時に、値が作る時刻に戻ると、それより前の、返事の無い頼みが課題の一覧の返事待ちに出なくなるので、その環境の値を書く（[運用](/operations/#画面のサーバーcallboard)の「返事の先を付け始めた時刻」） |
-| `four-keys-url` | `<頭>_FOUR_KEYS_URL` | four-keys の聞く先（`http://<名>.box:<port>`。読むのは画面のサーバーの container なので、container の名で引く URL を書く。host の `127.0.0.1` は container の中では container 自身） |
+| `exchanges-since` | `CALLBOARD_EXCHANGES_SINCE` | 返事の先を付け始めた時刻（秒までの UTC。`2026-11-28T08:21:46Z` の形。暦に無い日・24 時は、画面のサーバーが起きる時に断るので、設定を読む時に止める）。書かなければ作る時刻（新しい環境には前の頼みが無いため）。前から動いている環境で作り直す時に、値が作る時刻に戻ると、それより前の、返事の無い頼みが課題の一覧の返事待ちに出なくなるので、その環境の値を書く（[運用](/operations/#画面のサーバーcallboard)の「返事の先を付け始めた時刻」） |
+| `four-keys-url` | `<頭>_FOUR_KEYS_URL` | four-keys の聞く先（`http://<名>.box:<port>`。口は 1〜65535 で省かない。読むのは画面のサーバーの container なので、container の名で引く URL を書く。host の `127.0.0.1` は container の中では container 自身） |
 | `actions-stopwatch-url` | `<頭>_ACTIONS_STOPWATCH_URL` | actions-stopwatch の聞く先（同じ形） |
 
 - 任意の聞く先の 2 つは、callboard には渡さない。callboard の入口の確かめ（段 9）は「つながっています」の数で見るので、任意の 2 つが通ると、必ず要る 1 つが落ちても数が揃ってしまうため。callboard の作り直しの lightboard を段 7 に入れた後（入口を `/api/home` で 1 つずつ見る）に渡す（`cli/src/board.ts` の表の `optional`）。
