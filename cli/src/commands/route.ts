@@ -109,7 +109,7 @@ function stillOpen(log: Sent[], now: number, windowMs: number): (row: Sent) => b
 }
 
 /**
- * 選ぶ候補: まだ開いていて（{@link stillOpen}。期限は {@link CAUSE_WINDOW_MS}）、元の id としてまだ使われていない問い。
+ * 選ぶ候補: まだ開いていて（下の stillOpen。期限は {@link CAUSE_WINDOW_MS}）、元の id としてまだ使われていない問い。
  * devops は、自分の project の【ask-devops】を候補にする（DevOps Engineer メンバーへの依頼書の時）。ほかの project の TPM メンバーから来た【ask-other-tpm】は、
  * 自分の project のメンバーへ回す依頼書の候補にする（相手の TPM メンバーが中へ回す送り。知らせは、どの知らせが中へ回す物かを命令が決められないので選ばない）。
  */
@@ -169,7 +169,7 @@ export interface Relayed {
 export const relayedAt = (ctx: Pick<Context, 'state'>, id: string): string | undefined => ctx.state.lines<Relayed>(RELAYED_FILE).find(l => l.id === id)?.at;
 
 /**
- * TPM メンバーが roster wait pm（Product Manager に手の操作を頼む --hand の回は除く）を打った時: まだ開いている【ask-pm】（{@link stillOpen}。期限は {@link RELAY_WINDOW_MS}）が 1 つで、まだ伝えた時刻が無ければ、
+ * TPM メンバーが roster wait pm（Product Manager に手の操作を頼む --hand の回は除く）を打った時: まだ開いている【ask-pm】（stillOpen。期限は {@link RELAY_WINDOW_MS}）が 1 つで、まだ伝えた時刻が無ければ、
  * 今を伝えた時刻として控え、置き場のその行に relayedAt を書き足す（copyRelayed。待たない）。結果に出す行を返す。
  * 0 か 2 つ以上なら、どれを伝えたか分からないので書かない（推さない）。
  */

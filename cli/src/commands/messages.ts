@@ -1594,7 +1594,6 @@ export async function reportDecided(ctx: Context, options: DecidedOptions): Prom
 
 // ---- TPM メンバーが打つ ----
 
-/** 動いているメンバーに、新しい依頼書を送る。 */
 /**
  * TPM メンバーの依頼書の元の頼み（route.ts）。返事の先（取り消す依頼書か、まだ応えていない問いが 1 つ）が無い時だけ、使われていない問いから選ぶ。
  * 選べなければ投げる。課題の写しのページを置く前に呼ぶ（止まった回に写しだけが増えないように。PR #655 の review-8）。
@@ -1606,6 +1605,7 @@ export function briefCause(ctx: Context, role: RoleRecord, flags: CauseFlags, su
   return chooseCause(ctx, flags, replyTo === undefined ? () => openCauses(ctx, role.role === 'devops-engineer') : undefined);
 }
 
+/** 動いているメンバーに、新しい依頼書を送る。 */
 export async function brief(ctx: Context, role: RoleRecord, url: string, note?: string, settled?: { text: string, choice: SettleChoice }, from: string = TPM_TITLE, caused: Caused = { lines: [] }): Promise<string[]> {
   await assertRead(ctx, `${role.key} のメンバー`, role.title);
   // 依頼書と一言の中の PR の今の状態を足す（R24 の (b)。Staff Engineer メンバーの依頼書は、レビューの頼みから命令が作るので見ない）。
