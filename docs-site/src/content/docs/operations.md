@@ -75,7 +75,7 @@ roster watch pr <PR の URL> --timeout 0  # 今の様子を 1 回見て、待た
   | 読めない | — | 5xx などは「まだ」（聞き直し、長さを過ぎたら 20。`roster report merged` は送らずに止まる）、権限などは見張れない（1。`roster ship` は 12）。ほかに落ちた回が在れば、「取り消し・訳を読めない」と並べて落ち |
 
   `watch pr` では、取り消された check は前から落ちなので終了コードは変わらず、上限で切れた物に「時間の上限 20m0s で切れた」と書く（読めなければ「取り消し」のまま）。
-- `watch tag` は、tag の commit の sha を引き（注釈付きの tag も commit の sha になる）、`gh run list --branch <tag> --event push` の回のうち、その sha の物だけを、`watch main` と同じ判じ方で見る（workflow ごとに、いちばん新しい回・取り消しは訳で分ける・みな終わるまで待つ）。sha で絞るのは、消して別の commit に打ち直した tag の古い回を数えないため（同じ commit に打ち直すと、前の回も同じ sha なので見る。出した tag は打ち直さないのが release の決まり）。軽い tag には時刻が無いので、回が無い間は見張りを始めてから 2 分、回が在る間はいちばん古い回が作られてから 2 分を、回がまだ作られきっていないと見る。tag で動く workflow の無い repo の tag は、打った直後と見分けられないので、`--timeout 0` では 20（回がまだ作られていない）、既定の長さでは 5 分待って 30 で終わる。castlist・callboard・pagetray は、`v*` の tag の push で `release`（image を作って置く）と `docs` が動く（release は 3〜5 分）。
+- `watch tag` は、tag の commit の sha を引き（注釈付きの tag も commit の sha になる）、`gh run list --branch <tag> --event push` の回のうち、その sha の物だけを、`watch main` と同じ判じ方で見る（workflow ごとに、いちばん新しい回・取り消しは訳で分ける・みな終わるまで待つ）。sha で絞るのは、消して別の commit に打ち直した tag の古い回を数えないため（同じ commit に打ち直すと、前の回も同じ sha なので見る。出した tag は打ち直さないのが release の決まり）。軽い tag には時刻が無いので、回が無い間は見張りを始めてから 2 分、回が在る間はいちばん古い回が作られてから 2 分を、回がまだ作られきっていないと見る。tag で動く workflow の無い repo の tag は、打った直後と見分けられないので、`--timeout 0` では 20（回がまだ作られていない）、既定の長さでは 5 分待って 30 で終わる。castlist・pagetray・artifact-shelf は、`v*` の tag の push で `release`（image を作って置く）と `docs` が動く（release は 3〜5 分）。lightboard は `release` だけが動く。
 - `watch github` は、続けて 2 度応えたら「戻った」とする（戻りかけの揺れで起こさない）。`--repo` があればその repo を読めるかで、無ければ API が応えるかで見る。GitHub の障害は一部だけのことが多いので、落ちた手に近い repo を `--repo` で名指す（API が応えても、merge・push・Actions がまだ落ちていることはある。「戻った」の後に打ち直した命令がまた落ちたら、もう 1 度見張る）。上限（rate limit）に当たった時も、見張りは止まらずに聞き直す。
 - 聞く間は 20 秒から始め、長く待つほど空ける（長くて 60 秒）。GitHub が応えない間も、`watch pr`・`watch main`・`watch tag` は止まらずに聞き直す。途中の様子は出さない（メンバーが読む字を増やさないため）。
 - **たまに落ちる試験を拾う**（t-q49q）: `watch pr` と `watch main` が 0（通った）で終わった時、同じ commit の GitHub Actions の回に、前の試みで落ちて流し直しで通った job が無いかを見る（`cli/src/flaky.ts`）。在れば台帳に書き（種類 `reliability`・tag「たまに落ちる試験」・`source: "watch"`）、TPM メンバーへ【incident】を送って、行に「台帳に書いた（#N）。手で書かなくてよい」と出す。見つけ方と書き方は [決まりの記録の台帳](/protocol/#台帳)。探せなかった時（GitHub が応えない）は 1 行出すだけで、終了コードは変えない。`--timeout 0` と、読むだけのメンバー（Staff Engineer メンバー・Auditor）の見張りでは探さない。
@@ -657,6 +657,16 @@ roster を動かす環境に NATS の CLI（`nats`。[nats-io/natscli](https://g
 ### 版を上げる
 
 NATS の release を見て、`.nats-version` を新しい版と digest にする PR を出す（つなぎの試験 `nats-e2e` が、その image に向けて通る）。`nats-e2e` は、同じ digest の image を ECR Public（`public.ecr.aws/docker/library/nats`）から取る。まだ載っていない digest だと image を取る段で落ちるので、載るのを待って流し直す。merge の後に、container を新しい版で作り直す（volume はそのまま付ける）。
+
+## TPM メンバーどうしの送り（roster other-tpm）
+
+2 つの project の TPM メンバーが、Product Manager の貼り付けなしに送り合う道（決まりは[決まりの仕組み](/protocol/)の「ほかの project の TPM メンバーへ送る道」）。使うには、両方の TPM メンバーが今の版で名乗っている事（`tpm.jsonc` に `project` が在る）が要る。版を上げた後は、2 人とも起こし直す。
+
+- **すぐ止める**: Product Manager が止めると言ったら、どちらかの TPM メンバーが `roster other-tpm off <相手の project> --pm "<言葉>"` を打つ。両方の状態の folder に印を立て、両向きの送りを断る。箱に残った物は、今のまま渡る（害は無い）。
+- **命令が止めた時**: 2 人の間で 1 時間に 20 通に届くと、命令が同じ印を立て、台帳に 1 件書く（tag `other-tpm`）。TPM メンバーは Product Manager に上げ、`roster other-tpm list <相手の project>` で答えの無い問いを見せる。
+- **戻す**: `roster other-tpm on <相手の project> --pm "<Product Manager の言葉>"`。命令が止めた時も、戻すのはこれだけ（戻した時から数え直す）。止めた・戻した記録は `other-tpm/switches.jsonl` に残る。
+- **見る**: メッセージの記録の画面（lightboard の `/messages`）には、送った側の project の記録として出る（送り手も受け手も TPM メンバー。見出しは【ask-other-tpm】【notify-other-tpm】）。受けた側が渡した時刻は、同じ記録の「届いた」に書き足される。2 人の間の今は `roster other-tpm list`、件の前後は `roster incident timeline`（相手の行も並ぶ）。
+- **作りを戻す**: すぐ止めるのは `off`。作りを戻すなら、段 4 → 段 3 → 段 2 の順に PR を revert する（段 1 は振る舞いを変えないので残してよい）。
 
 ## 1.0.0 への切り替え（済み）
 

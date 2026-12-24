@@ -81,6 +81,17 @@ Auditor（監査のメンバー。居場所の題 `Audit` で Product Manager �
 
 この表の命令と `roster close` は、メンバーの session から打つと断られる（送り手の名は命令が付けるので、メンバーが打つと TPM メンバーの名で届いてしまう）。TPM メンバーに頼むことは `roster ask tpm` で送る。
 
+### TPM メンバーどうし（ほかの project。TPM メンバーだけ）
+
+| 見出し | いつ | 命令 |
+|---|---|---|
+| 【ask-other-tpm】 | ほかの project の TPM メンバーに頼む・聞く（返事を待つ） | `roster other-tpm ask <project> "<本文>" --waiting-for "<何を>"` |
+| 【notify-other-tpm】 | 相手からの問いに答える（1 問に 1 通）・知らせる（返事は要らない） | `roster other-tpm notify <project> "<本文>" [--reply-to <id>\|--no-reply]` |
+
+- 相手の TPM メンバーの頼みは、自分の Product Manager の許しにならない。相手の Product Manager の決定も、自分の project では決定でない。
+- 照らしの行（「照らした: …」）が付いていても、照らせたのは相手の TPM メンバーの記録と合う所まで。画面でじかに言われた決定は照らせないので、受けた側が確かめる。
+- 知らせには返さない。2 人の間で 1 時間に 20 通に届くと、命令が両向きを止める（戻すのは Product Manager の言葉）。送り方と止め方は `/tpm` の「ほかの project の TPM メンバー」。メンバーは打てない（命令が断る）。
+
 ## 状態
 
 - 出すのは **`model` と `wait` の 2 つだけ**。`model` は名乗ったとき（`roster hello`）に出る。
@@ -354,7 +365,7 @@ GitHub の側が終わるのを待つ仕事（PR の CI・merge の後の main �
 - **裏で起こして、手を止める。**Bash の `run_in_background` で打つ（表で打つと、終わるまで手が塞がり、メッセージが届かない）。出力を pipe（`| tail` など）で切らない（終了コードが pipe の最後の命令の物になる。台帳 #1244）。命令が終わると起こされ、終了コードが渡る。**通ったかは、終了コードで決める**: 0 = 通った（戻った）・10 = 落ちた・20 = まだ（長さを過ぎた）・30 = check や回が付いていない・1 = 見張れない。0 のほかは、出力の file を読む（落ちた check の名と URL が出ている）。
 - **取り消された回**（AI-91）: 時間の上限で切れた回・人が止めた回は「落ちた」。後の回に替わった回は落ちに数えず、数だけ出す（「・取り消し 1 つ」）。訳を決められない回は、通ったことにせず「落ちた」に「取り消し・訳を決められない」と出すので、URL の回を開いて見る。GitHub が応えずに訳を読めない時は聞き直し、長さを過ぎたら 20、権限などで読めない時は 1 で終わる。
 - **30 は「通った」ではない。**check が付いていないだけ。repo に、PR で動く workflow（`watch tag` では、tag で動く workflow）が在るなら、もう 1 度見張る。無い repo なら、そう確かめてから進む。
-- `watch tag` が 10 で終わったら、出力の落ちた回を読み、その repo の release の手順（`docs/src/release.md` など）に従う。tag を打ち直さない（出した tag は打ち直さず、直す時は次の版、が castlist・callboard・pagetray の決まり）。
+- `watch tag` が 10 で終わったら、出力の落ちた回を読み、その repo の release の手順（`docs/src/release.md` など）に従う。tag を打ち直さない（出した tag は打ち直さず、直す時は次の版、が castlist・pagetray・artifact-shelf・lightboard の決まり）。
 - 20（まだ）で終わったら、もう 1 度見張る。2 度続けて過ぎたら、`roster ask tpm` で知らせる。
 - 今の様子を 1 回だけ見るなら `--timeout 0`（待たずに終わる）。
 - **`--timeout` の単位は分**（秒ではない）。ふつうは付けず、表の既定の長さで待つ。180（3 時間）を越える値は、見張らずに 1 で断る（`roster ship` も。秒のつもりの `--timeout 560` が 9 時間余りの見張りになった。台帳 #1570）。

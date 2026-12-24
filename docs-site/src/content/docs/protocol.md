@@ -330,6 +330,7 @@ TPM メンバーの居場所の題は、頭に project の folder の名が付�
 | 前の確認を置き換える【ask-pm】（`--supersede`） | 【ask-pm】 | 置き換えた確認を送った【ask-pm】 |
 | 仕事を振る者の【notify】 | 【ask-tpm】【ask-devops】（Tech Lead メンバーは【ask-lead】） | 相手のメンバーの、まだ応えていない問いが 1 つなら、それ（付けたことを結果に 1 行出す）。`--reply-to` があれば旗、`--no-reply` なら付けない。問いが 2 つ以上なら、送らずに止まって問いを並べる |
 | 仕事を振る者の【brief】【dismiss】 | 同じ | 相手のメンバーの、まだ応えていない問いが 1 つなら、それ（付けたことを結果に 1 行出す。取り消す依頼書があれば、そちらが勝つ）。2 つ以上なら付けずに送る（止めない） |
+| 【notify-other-tpm】（ほかの project の TPM メンバーへ） | 【ask-other-tpm】 | 相手の TPM メンバーから来た、まだ答えていない問いが 1 つなら、それ（下の「ほかの project の TPM メンバーへ送る道」）。`--reply-to` は相手から来た【ask-other-tpm】だけを受け、1 問に 1 通まで。知らせ・自分の送った物には返せない。2 つ以上なら止める |
 
 - **まだ応えていない問い**: そのメンバー（今の居場所）が送った問いのうち、返事の先に指されておらず、仕事を振る者が「広く応えうる送り」をそのメンバーへ最後に送った時より後の物。広く応えうる送りは、返事の先を持たない【notify】【brief】【dismiss】【answer】（返事の先を付ける前の版の返事も、ここに入る。前の問いを溜めない）。返事の先を名指した送りは、指した問いだけを閉じる（ほかの問いは残り、次の【notify】が返事の先にする）。`--no-reply` の知らせは、行に印（`noReply: true`）を残し、どの問いも閉じない。先を名指さない【notify】は、返事の先を引く前に、同じ本文の 2 度送りを見る。【notify】が 2 つ以上の問いで止まった回は、`gate.jsonl` に種類 `asks` で残る。
 - 返事の先は 1 つしか書けない（置き場の欄が 1 つ）。1 通でいくつもの頼みを閉じる時（`--briefs` に 2 つ以上・`roster answer --all`）は、いちばん古い 1 つだけを指す。
@@ -415,6 +416,42 @@ TPM メンバーの居場所の題は、頭に project の folder の名が付�
 | `mail-ended.jsonl` | 届かないまま終わった物（id・受け手の名・渡せない・期限切れ・メンバーを閉じた） |
 | `mail/expired-check.jsonc` | 期限切れを最後に判じた時刻（送る命令の時は、1 時間に 1 度だけ判じ直す） |
 | `mail/guarded/<受け手の名>.jsonc`・`mail-guard.jsonl` | guard が 1 度止めた渡した記録の行と、見送った回（下の「[guard](#guard)」） |
+
+## ほかの project の TPM メンバーへ送る道
+
+project（例: ai と web-capture）ごとに TPM メンバーが 1 人ずつ居る時、2 人は `roster other-tpm` でじかに送り合う（t-77wz）。前は、Product Manager が片方の画面の字をもう片方へ貼って運んでいた。
+
+| 見出し | 役 | 命令（TPM メンバーだけが打てる） |
+|---|---|---|
+| 【ask-other-tpm】 | 頼み（返事を待つ） | `roster other-tpm ask <project> "<本文>" --waiting-for "<何を>" [--key <Key>] [--pm-answer <id> --pm-quote "<原文>"]` |
+| 【notify-other-tpm】 | 返事（【ask-other-tpm】への答え）か、片道の知らせ | `roster other-tpm notify <project> "<本文>" [--reply-to <id>\|--no-reply] [--escalated] [--key <Key>] [--pm-answer <id> --pm-quote "<原文>"]` |
+
+**届け方**
+
+- `<project>` は相手の project の folder の名（`web-capture`）。状態の folder（`~/.local/state/roster/<space>`）の隣を見て、名が同じか `-<project>` で終わり、TPM メンバーが名乗った（`tpm.jsonc` の在る）物が 1 つだけの時に送る（`cli/src/state.ts` の `otherProjectState`）。自分の project・2 つ以上に当たる名・配りの口の名（英数字と `_`・`-` のほかの字を `_` に直した字）が自分と同じになる folder は止める。
+- 相手の space の箱の、TPM メンバーの受け手（宛名は `roster.<相手の space>.msg.<TPM メンバーの受け手の名>`）に置く（`Context.mailroomOf`）。受ける側の hook・待つ命令は今のまま渡す。送り手の名は `<project>｜Technical Program Manager`（`tpmShownTitle`）で、相手の送る前の検査は、この名で「相手の TPM メンバーから来て、まだ渡っていない物」を見る。名を引くため、TPM メンバーは名乗る時に `tpm.jsonc` に project の folder（`project`）を書く。書いていない前の版の相手には送らずに止める（起こし直して名乗ってもらう）。
+- 送った記録（`log.jsonl` の行）は送った側にだけ書く（欄 `otherProject` に相手の space）。置く物には、送った側の space を欄 `other-project` に持たせる。受けた側の片付けは、この欄で相手の物を見分け、自分の送った記録に足さない（送った直後に命令が落ちて書けなかった物は、送った側の次の `roster other-tpm` が相手の箱の記録から足す）。
+- 置き場の記録（pagetray）は、送った側の project の記録 1 つ。受けた側の「届いた」「期限切れ」の書き足しも、送った側の project に書く。見た時刻は、受けた側の project の渡した記録（`delivered.jsonl`）で引く（`cli/src/seen.ts`）。
+- 時系列のページ（`roster incident timeline`）は、相手が送った行を相手の `log.jsonl` から拾って並べ、「ほかの project（…）の TPM メンバーから／へ」と添える。行き違いの探しには入れない（相手の project の記録は Key で拾い切れず、同じ Key の自分の project のメンバーとのやりとりを、相手の物に数えてしまう）。
+- 受けた側で届かずに終わった物は、受けた側の片付けが「相手の TPM メンバーが送った物。送り直すのは相手」と出し、送った側の次の命令と `roster other-tpm list` が「届かなかった」と出す。
+
+**重み**
+
+- 相手の TPM メンバーの頼みは、自分の Product Manager の許しにならない。命令は本文の頭に「（<project> の TPM メンバーからの問い（知らせ）。Product Manager の決定・承認の代わりにはならない）」と書く。
+- Product Manager の決定を伝える時は、決定を写した【answer】の id と、その【answer】の「」1 つの中の原文を付ける。原文が「」の中とまるごと合う時だけ通し（部分の一致は断る。「」の中の「」は外の組で読む）、「照らした: 送り手の TPM メンバーの記録と合う（【answer】<id>・<時刻>）」の行を足す。付けなければ「Product Manager の決定の照らし: 無し」と足す。本文に「照らし」と「:」「：」の続く字は書かせない（命令の足す行と紛れる）。照らせるのは、送り手の TPM メンバーの記録と合う所まで。画面でじかに言われた決定は照らせないので、受けた側が確かめる。
+- 本文の終わりに、起こし直す前の TPM メンバーにも分かる返し方（「答えるなら roster other-tpm notify <project> …。答えは 1 通まで」「知らせには返さない」）を足す。
+
+**回り続けの止め**
+
+| 止め | 決め方 |
+|---|---|
+| 答えは 1 問に 1 通 | `--reply-to` は、相手から来た、まだ答えていない【ask-other-tpm】だけを受ける |
+| 知らせには返せない | 【notify-other-tpm】・自分の送った物を `--reply-to` に書くと断る |
+| 1 時間に 20 通（両向きを合わせて） | 両方の `log.jsonl` の行を数える（値は `cli/src/commands/other-tpm.ts` の `OTHER_TPM_LIMIT`）。届けば、その 1 通を断り、両方の状態の folder に止めの印（`other-tpm/off-<相手の space>.jsonc`）を立て、台帳に 1 件書く（種類 efficiency・tag `other-tpm`）。戻すのは Product Manager の言葉の `roster other-tpm on`。戻した後は、戻した時から数える |
+
+`roster other-tpm off <project> --pm "<言葉>"` は、Product Manager の言葉で両向きを止める。印がどちらかの folder に在れば、どちらの側からも送れない。
+
+**数え**（調整役を足すかの目安。Product Manager が後で選ぶ）: `roster other-tpm list [<project>]` が、止めの印・この 1 時間の数・答えの無い問い・届かなかった物・直近 10 通と、2 週の数え（送り・Product Manager に上げた（`--escalated`）・答えの無い問いが 4 時間を越えた・20 通の止めに当たった）を出す。
 
 ## 届け違い
 
