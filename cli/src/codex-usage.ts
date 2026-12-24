@@ -262,12 +262,14 @@ export const USAGE_LIMIT_EXCEEDED = 'usage_limit_exceeded';
 /**
  * 行の並びの最後の turn の終わり（`event_msg` の `task_complete`）が、枠が尽きたとして断られた物か（`error.codex_error_info` が usage_limit_exceeded）。
  * 断られた時も、枠の行の割合は 100% に届いていないことがある（2026-12-23 の記録では 96%。台帳 #1784）。turn の終わりの行が無ければ false。
+ * 断られた後に次の turn が始まっていれば（`event_msg` の `task_started`）、false（メンバーはもう動いている。外から止まったメンバーを探す時に、起こし直さないため）。
  */
 export function limitRefused(lines: readonly string[]): boolean {
   for (let i = lines.length - 1; i >= 0; i -= 1) {
     const entry = entryOf(lines[i] ?? '');
     if (entry?.type !== 'event_msg') continue;
     const payload = objectOf(entry.payload);
+    if (payload.type === 'task_started') return false;
     if (payload.type === 'task_complete') return objectOf(payload.error).codex_error_info === USAGE_LIMIT_EXCEEDED;
   }
   return false;

@@ -27,6 +27,7 @@ import { mcpWarning, probeAll, memberServers } from '../mcp.ts';
 import { startIssue } from './issue.ts';
 import { issueCopy, launch, roleDefaults } from './launch.ts';
 import { clearMember, tidyMail } from './mail.ts';
+import { reviveStoppedStaff } from './codex-stopped.ts';
 import { pushLaunch, tidyUsage } from './usage.ts';
 import { assertRead, assertSettled, brief, issueCopyLine, recordLaunchAsk } from './messages.ts';
 import { pageFolder } from './page.ts';
@@ -62,7 +63,9 @@ export async function tpmHello(ctx: Context, options: { model?: string, effort?:
   const mail = [...await tidyMail(ctx, { sweep: true }), ...sweepStatus(ctx)];
   // まだ送っていないセッションのトークンの数を、castlist へ取り込む（1 時間に 1 度。誤りでも止めない）。Codex CLI の会話の記録の読めない所を台帳に書いたら、その行を出す。
   const usage = await tidyUsage(ctx);
-  return [...greeting, `TPM メンバーの宛先: ${address}`, ...painted, ...configLines(ctx), ...legacy, ...mail, ...usage, ...await roles(ctx)];
+  // Codex の枠切れで止まったレビューのメンバーを起こし直す（t-a7ub）。
+  const revived = await reviveStoppedStaff(ctx);
+  return [...greeting, `TPM メンバーの宛先: ${address}`, ...painted, ...configLines(ctx), ...legacy, ...mail, ...usage, ...revived, ...await roles(ctx)];
 }
 
 /** 既定で埋めた値には「（既定）」を付ける（設定に書いた値と見分けるため）。 */

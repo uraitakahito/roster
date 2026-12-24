@@ -20,6 +20,7 @@ import { isStorePage, pageOwner, pageParts, replyLine, samePage, waitingByParty,
 import { tidyMail } from './mail.ts';
 import { tidyUsage } from './usage.ts';
 import { incidentWork, messageWork, sendWork } from './work.ts';
+import { reviveStoppedStaff } from './codex-stopped.ts';
 import { copyMessageRecord } from './message-record.ts';
 import { closeIssue } from './issue.ts';
 import { markEscalated } from './review-marks.ts';
@@ -410,7 +411,12 @@ async function toRole(ctx: Context, role: RoleRecord, id: HeadingId, body: strin
   // Codex CLI の会話の記録の読めない所を台帳に書いたら、その行を出す。
   const usage = await tidyUsage(ctx);
   if (usage.length > 0) ctx.print(usage);
-  return deliver(ctx, id, role.key, from, workspaceOf(ctx, role), body, partyOf(role), replyTo, extra);
+  const sent = await deliver(ctx, id, role.key, from, workspaceOf(ctx, role), body, partyOf(role), replyTo, extra);
+  // Codex の枠切れで止まったレビューのメンバーを起こし直す（TPM メンバーの session だけ。t-a7ub）。受け手は飛ばす: 送った直後に閉じると、送った物が消え、
+  // 呼んだ命令（roster assign の【brief】など）が後で古い名簿の行を書き戻して、起こし直したメンバーが名簿から外れる（review-1 の指摘 1）。受け手は次の TPM メンバーの命令で見る。
+  const revived = await reviveStoppedStaff(ctx, { except: role.key });
+  if (revived.length > 0) ctx.print(revived);
+  return sent;
 }
 
 /** メンバーの相手（課題のメンバーから見た Staff Engineer メンバー・その逆）の宛先。居場所が無ければ止まる（送っていない・記録も書いていない）。 */
