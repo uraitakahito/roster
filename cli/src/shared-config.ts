@@ -11,7 +11,7 @@ import { parseJsonc } from './jsonc.ts';
 
 /**
  * 共有の物の環境の名。roster start が写すのは、この名の宣言だけ（ほかの名は、その project だけの物）。
- * roster setup が作る物（castlist・nats・artifact-shelf・pagetray・callboard）を漏らさないかは、試験（shared-config.test.ts）が setup の一覧と照らす。
+ * roster setup が作る物（castlist・nats・artifact-shelf・pagetray・lightboard）を漏らさないかは、試験（shared-config.test.ts）が setup の一覧と照らす。
  * setup が作らない物（builder・review・container-system・castlist の版上げと移行）の足し忘れは、roster start --verbose が extraSharedNames で挙げる。
  */
 export const SHARED_INFRA = ['castlist', 'castlist-upgrade', 'castlist-migrate', 'nats', 'artifact-shelf', 'pagetray', 'callboard', 'lightboard', 'builder', 'review', 'container-system'] as const;

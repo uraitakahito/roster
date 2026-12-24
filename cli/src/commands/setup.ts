@@ -1,5 +1,5 @@
 // roster setup: 新しい環境で、Product Manager が 1 度打つ準備の命令（t-85wv の plan-4）。
-// container system・DNS の domain box・castlist・NATS・artifact-shelf・pagetray・callboard の、無い物だけを順に作り、最後に callboard の入口で名でつながるかを確かめる。
+// container system・DNS の domain box・castlist・NATS・artifact-shelf・pagetray・画面のサーバー（lightboard。board.ts）の、無い物だけを順に作り、最後に画面のサーバーの入口で名でつながるかを確かめる。
 // 管理者の権限で動く道を狭くする決め（plan-4 の要 #0〜#6）:
 //   #0 打つのは TPM メンバーを起こす project の folder（config.jsonc と castlist の設定が無ければ、何も作らずに断る）。
 //   #1 打てるのは Product Manager の端末だけ（Claude Code の中・メンバー・端末でない時は、ここで断る。guard も止める: guard.ts の setupCall）。
@@ -7,7 +7,7 @@
 //   #3 作る・起こすだけ。止める・消す・作り直す・版を上げるはしない。前の名の container も「在る」と読む。
 //   #4 先に一覧を見せ、[y/N]（既定は N）で聞く。container system を起こした後は、起こすだけ（container start）なら聞き直さない（t-8xwt）。
 //   #5 image は版の file の版と digest で名指す（images.ts）。
-//   #6 NATS・artifact-shelf・pagetray・callboard を作る手と、設定が宣言した container（infra.<環境>.start。段 8。t-cqm7）を起こす手は、
+//   #6 NATS・artifact-shelf・pagetray・画面のサーバーを作る手と、設定が宣言した container（infra.<環境>.start。段 8。t-cqm7）を起こす手は、
 //      手続き（roster infra run）の外の道。打った 1 行を infra.jsonl に、via: setup を付けて残す。
 // 段 8 は、project の設定が集めた infra の宣言のうち start を持つ環境（heptascope・authzdesk・four-keys など）を、止まっていれば起こすだけ（作らない・版を上げない）。
 //   起こすのは、guard の守りの内の名だけ（touched で見る）で、段 3〜7 と前の環境の名は除く。version を宣言した環境は、repo の release の tag と比べた注だけを出す。
@@ -593,7 +593,7 @@ function survey(ctx: Context, url: string): { rows: Row[], deferred: boolean, le
   const domains = dns.stdout.split('\n').map(l => l.trim()).filter(l => l !== '' && l !== 'DOMAIN');
   /** 作る・起こす物（--check は打たないので、段 9 で確かめない。t-53kq）→ 今の様子。 */
   const waiting = new Map<CoreKey, string>();
-  // box が無ければ、callboard の入口は container の名を引けない（入口を確かめない。review-1 の指摘 3）。
+  // box が無ければ、画面のサーバーの入口は container の名を引けない（入口を確かめない。review-1 の指摘 3）。
   if (!domains.includes('box')) waiting.set('dns', '無い');
   rows.push(domains.includes('box')
     ? { title: '2. DNS の domain box', state: '在る', actions: [], notes: [] }
@@ -764,10 +764,15 @@ const AFTER_SETUP = 'roster setup が起こした後に確かめる';
  * waiting は --check で作る・起こす物（t-53kq）: その物と、それに依る確かめは「確かめていない」と出して、通る・通らないに数えない。動いている物は今までどおり確かめる。
  */
 async function verify(ctx: Context, deps: SetupDeps, url: string, legacy: string[], declared: Declared[] = [], raised: ReadonlySet<string> = new Set(), waiting?: Map<CoreKey, string>): Promise<{ lines: string[], ok: boolean, checked: number, skipped: number }> {
-  const http = (target: string, test: (r: { status: number, body: string }) => boolean) => async (): Promise<Look> => {
+  const http = (target: string, test: (r: { status: number, body: string }) => boolean, detail?: (r: { status: number, body: string }) => string | undefined) => async (): Promise<Look> => {
     const r = await deps.get(target);
-    return { pass: r !== undefined && test(r), now: r === undefined ? 'つながらない' : `状態 ${r.status}`, ...(r === undefined ? {} : { res: r }) };
+    if (r === undefined) return { pass: false, now: 'つながらない' };
+    const pass = test(r);
+    const more = pass ? undefined : detail?.(r);
+    return { pass, now: `状態 ${r.status}${more === undefined ? '' : `・${more}`}`, res: r };
   };
+  /** 画面のサーバーの行（任意の detail・hint を読むため、表の行の型で見る）。 */
+  const board: Board = BOARD;
   const status200 = (r: { status: number }): boolean => r.status === 200;
   // 見る URL は、roster が使う URL（$ROSTER_PAGES_URL・$ROSTER_MESSAGES_URL・$ROSTER_CALLBOARD_URL・$ROSTER_NATS_URL で URL を替えた、roster を動かす環境でも合う。review-5 の指摘 3）。
   const nats = envOf(ctx.env, 'NATS_URL') || DEFAULT_NATS_URL;
@@ -800,7 +805,7 @@ async function verify(ctx: Context, deps: SetupDeps, url: string, legacy: string
       url: entranceUrl,
       // 入口は 3 つに名でつなぐので、どれかが止まっている・DNS の domain box が無ければ確かめない（そのせいで「通らない」と出さない）。
       needs: ['dns', 'castlist', 'artifact-shelf', 'pagetray', BOARD.name],
-      look: http(entranceUrl, BOARD.entrance.pass),
+      look: http(entranceUrl, board.entrance.pass, board.entrance.detail),
       want: BOARD.entrance.want,
     },
   ];
@@ -810,7 +815,7 @@ async function verify(ctx: Context, deps: SetupDeps, url: string, legacy: string
   let checked = 0;
   let skipped = 0;
   const failedCore = new Set<CoreKey>();
-  /** callboard の入口の答え（分けていない callboard かを見分ける）。 */
+  /** 画面のサーバーの入口の答え（通らない時の案内を、表の行の hint で読み分ける）。 */
   let entrance: { status: number, body: string } | undefined;
   for (const c of checks) {
     const held = c.needs.filter(k => waiting?.has(k));
@@ -857,11 +862,11 @@ async function verify(ctx: Context, deps: SetupDeps, url: string, legacy: string
     return { lines, ok: false, checked, skipped };
   }
   if (failedCore.has('nats')) lines.push('    NATS の確かめが通らない時は、container logs roster-nats に Server is ready の行と JetStream の行があるかを見る（運用の「メッセージキュー（NATS）」）');
-  // ここからの案内は、callboard の入口を確かめて通らない時（入口の答えについての物。入口を確かめていない・NATS だけが通らない時は出さない。review-1 の指摘 1）。
+  // ここからの案内は、画面のサーバーの入口を確かめて通らない時（入口の答えについての物。入口を確かめていない・NATS だけが通らない時は出さない。review-1 の指摘 1）。
   const entranceFailed = failedCore.has(BOARD.name);
-  // 入口が 2 節（castlist・pagetray）とも「つながっています」で「届きません」が無いのは、CALLBOARD_ARTIFACT_SHELF_URL の無い（分ける前に作った）callboard（AI-59 の review-11）。
-  const unsplit = entrance?.status === 200 && (entrance.body.match(/つながっています/g) ?? []).length === 2 && !entrance.body.includes('届きません');
-  if (entranceFailed && unsplit) lines.push('    callboard の入口が 2 節だけで、どちらもつながっている。callboard に CALLBOARD_ARTIFACT_SHELF_URL が無い（分ける前に作った物）見込みが高い。運用の「画面のサーバー」の「聞く先」のとおりに作り直す');
+  // 表の行が答えから案内を決めれば、それを出す（callboard の、分ける前に作った物の見分け。AI-59 の review-11）。
+  const hint = entrance === undefined ? undefined : board.entrance.hint?.(entrance);
+  if (entranceFailed && hint !== undefined) lines.push(`    ${hint}`);
   else if (entranceFailed && legacy.length > 0) lines.push(`    前の名（${legacy.join('・')}）で動かしている container がある。前の名は DNS で引けないので、${BOARD.name} からは届かない。運用の「版を上げる」で新しい名にして起こし直す`);
   else if (entranceFailed) lines.push(`    ${BOARD.name} の入口だけが通らない時は、container の間で名が引けていない（DNS の domain box）見込みが高い。container system dns list を見る`);
   if (failed.length > 0) lines.push(...failed.map(d => `    ${d.env} の確かめも通らない。宣言した repo の docs の「確かめる」を見る（宣言: ${d.label}）`));
