@@ -9,7 +9,7 @@ import { guard } from '../src/commands/infra.ts';
 import { hello } from '../src/commands/role-side.ts';
 import { assign, close } from '../src/commands/tpm-side.ts';
 import { MAX_ATTEMPTS } from '../src/commands/work.ts';
-import { marksOf, pushUsage, readUsageState, sweepOrder, sweepUsage, tidyUsage, usageCheck, USAGE_CHECK_EVERY_MS, USAGE_RETRY_MS } from '../src/commands/usage.ts';
+import { marksOf, pushUsage, readUsageState, sweepOrder, sweepUsage, tidyUsage, usageCheck, USAGE_CHECK_EVERY_MS, USAGE_RETRY_MS, withHelperName } from '../src/commands/usage.ts';
 import { startTpm } from '../src/command.ts';
 import type { Context } from '../src/context.ts';
 import { ledgerDir, readIncidents } from '../src/incidents.ts';
@@ -164,6 +164,37 @@ describe('メンバーが閉じる時の hook（roster castlist session-end）',
       ['claude-haiku-5-5', 'Explore', `claude.session:${SID}`],
       ['claude-opus-5-5', undefined, `claude.session:${SID}`],
     ]);
+  });
+});
+
+describe('general-purpose の助手の名（t-c45t）', () => {
+  test('general-purpose で meta に名があれば general-purpose:<名>（末の番号は落とす）。ほかの種類と名の無い時は種類のまま', async () => {
+    const { se, project, transcript } = await launched();
+    await sessionStart(se, startInput('startup', SID, transcript));
+    writeFileSync(transcript, line('m1', '2026-11-20T10:05:00.000Z'));
+    const sub = join(project, SID, 'subagents');
+    mkdirSync(sub, { recursive: true });
+    const metas: [string, Record<string, unknown>][] = [
+      ['a1', { agentType: 'general-purpose', name: 'code-review' }],
+      ['a2', { agentType: 'general-purpose', name: 'code-review-2' }],
+      ['a3', { agentType: 'general-purpose' }],
+      ['a4', { agentType: 'Explore', name: 'find' }],
+    ];
+    for (const [id, meta] of metas) {
+      writeFileSync(join(sub, `agent-${id}.jsonl`), line(id, '2026-11-20T10:06:00.000Z', {}, 'claude-haiku-5-5'));
+      writeFileSync(join(sub, `agent-${id}.meta.json`), JSON.stringify(meta));
+    }
+    const puts = mark();
+    await pushUsage(se, fake.url, SID);
+    const agents = puts().map(r => (r.body as { agent?: string }).agent);
+    expect([...new Set(agents)].sort()).toEqual(['Explore', 'general-purpose', 'general-purpose:code-review', undefined].sort());
+  });
+
+  test('withHelperName は空の名・空白だけの名を添えない', () => {
+    expect(withHelperName('general-purpose', '  ')).toBe('general-purpose');
+    expect(withHelperName('general-purpose', 'review-12')).toBe('general-purpose:review');
+    expect(withHelperName('general-purpose', 3)).toBe('general-purpose');
+    expect(withHelperName('Explore', 'x')).toBe('Explore');
   });
 });
 
