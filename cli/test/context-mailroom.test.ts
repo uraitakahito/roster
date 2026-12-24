@@ -14,6 +14,8 @@ test('mailroomOf: 自分の space は mailroom と同じ口、ほかの space �
     const other = await ctx.mailroomOf('-Users-me-web');
     expect(other).not.toBe(await ctx.mailroom());
     expect(await ctx.mailroomOf('-Users-me-web')).toBe(other);
+    // 宛名は space ごとに分かれる（相手の space の箱の TPM メンバーの受け手に置く）。
+    expect(other.beacon?.('tpm').subject).toBe('roster.-Users-me-web.msg.tpm');
   }
   finally {
     await mailroomsClosed();

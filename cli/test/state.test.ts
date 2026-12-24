@@ -217,4 +217,10 @@ describe('otherProjectState（TPM メンバーどうしの送りの相手の pro
     expect(() => otherProjectState('ai', own ?? '')).toThrow(/自分の project です/);
     expect(() => otherProjectState('../x', own ?? '')).toThrow(TpmError);
   });
+
+  test('配りの口の名（. を _ に直した字）が自分と同じになる folder は止める', () => {
+    const [own] = made('-Users-me-a_b');
+    made('-Users-me-a.b');
+    expect(() => otherProjectState('-Users-me-a.b', own ?? '')).toThrow(/配りの口の名が自分の project と同じ/);
+  });
 });

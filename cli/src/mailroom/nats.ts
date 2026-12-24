@@ -7,7 +7,7 @@
 import { AckPolicy, DeliverPolicy, DiscardPolicy, jetstream, JetStreamApiCodes, JetStreamApiError, jetstreamManager, RetentionPolicy, StorageType, type Consumer, type JetStreamClient, type JetStreamManager, type JsMsg, type StoredMsg } from '@nats-io/jetstream';
 import { connect, headers, nanos, type NatsConnection } from '@nats-io/transport-node';
 import { TpmError } from '../skill-sets.ts';
-import { MAILROOM_LIMITS, type Beacon, type Counts, type Letter, type Mailroom, type MailroomLimits, type Recipient, type Stored, type TakeLimit, type Taken, type Undeliverable } from './types.ts';
+import { MAILROOM_LIMITS, spaceToken, type Beacon, type Counts, type Letter, type Mailroom, type MailroomLimits, type Recipient, type Stored, type TakeLimit, type Taken, type Undeliverable } from './types.ts';
 
 /** NATS に 1 回聞く時の時間切れ（ミリ秒。plan-4 の T9）。 */
 const REQUEST_TIMEOUT_MS = 2000;
@@ -36,9 +36,6 @@ export async function natsAnswers(url: string): Promise<string | undefined> {
     await nc.close().catch(() => undefined);
   }
 }
-
-/** 箱の名に入れる、project を分ける名（道具の名の 1 語に使える字だけにする）。 */
-const token = (s: string): string => s.replaceAll(/[^A-Za-z0-9_-]/g, '_');
 
 /** 受け手の名に使える形（そのまま道具の宛名と取り口の名にする。字を替えると、違う受け手が同じ名になりうるので、替えずに断る）。 */
 const RECIPIENT = /^[A-Za-z0-9_-]{1,64}$/;
@@ -105,7 +102,7 @@ export class NatsMailroom implements Mailroom {
 
   constructor(url: string, space: string, limits: MailroomLimits = MAILROOM_LIMITS) {
     this.url = url;
-    this.space = token(space);
+    this.space = spaceToken(space);
     this.limits = limits;
   }
 

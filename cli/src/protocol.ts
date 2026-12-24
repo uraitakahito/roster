@@ -43,6 +43,11 @@ export const COMMANDS = [
   'report recreated',
   'answer',
   'notify',
+  'other-tpm ask',
+  'other-tpm notify',
+  'other-tpm list',
+  'other-tpm off',
+  'other-tpm on',
   'dismiss',
   'review list',
   'review checkout',
@@ -317,6 +322,10 @@ export const HEADINGS = {
   'answer': { from: 'tpm', record: '決定', turn: { answers: ['ask-pm'] } },
   'notify': { from: 'tpm', turn: { answers: ['ask-tpm', 'ask-devops', 'ask-lead'], optional: true } },
   'dismiss': { from: 'tpm', turn: 'request' },
+  // TPM メンバーが、ほかの project の TPM メンバーへじかに送る（roster other-tpm）。問い（返事を待つ）と、知らせ・問いへの答え。
+  // peer は付けない: peer は「メンバーからメンバーへ（レビューの頼みと判定）」の印で、時系列が送り手と受け手の Key の組で相手を探す。TPM メンバーどうしは、両方の Key が同じ TPM メンバーの Key になる。
+  'ask-other-tpm': { from: 'tpm', turn: 'request' },
+  'notify-other-tpm': { from: 'tpm', turn: { answers: ['ask-other-tpm'], optional: true } },
 } as const satisfies Record<string, Heading>;
 
 /** 見出しの名（`ask-tpm` など）。 */
