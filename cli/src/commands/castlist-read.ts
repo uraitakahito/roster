@@ -172,7 +172,7 @@ const more = (next: unknown): string[] => typeof next === 'string' && next !== '
 /** 一覧の頭の 1 行。 */
 const head = (what: string, n: number, asOf: unknown): string => n === 0 ? `当たる${what}は無い（castlist の時刻 ${String(asOf)}）` : `${what} ${n}（castlist の時刻 ${String(asOf)}）`;
 
-/** セッション 1 行: 名・種類・状態（稼働中・停止。callboard の画面と同じ字）・登場と退場・最新の model と effort・ラベル・パネルの URL。 */
+/** セッション 1 行: 名・種類・状態（稼働中・停止。画面のサーバー lightboard の画面と同じ字）・登場と退場・最新の model と effort・ラベル・パネルの URL。 */
 function sessionLine(board: string, a: SessionItem): string {
   const exited = a.last_exited_at === null ? '-' : `${a.last_exited_at}（${or(a.last_exit_type)}）`;
   const labels = Object.entries(a.labels ?? {}).map(([k, v]) => `${k}=${v}`).join('・') || '-';

@@ -81,7 +81,7 @@ export const BOARDS = {
       pass: r => r.status === 200 && (r.body.match(/つながっています/g) ?? []).length >= 3,
       /** 入口が 2 節（castlist・pagetray）とも「つながっています」で「届きません」が無いのは、CALLBOARD_ARTIFACT_SHELF_URL の無い（分ける前に作った）callboard（AI-59 の review-11）。 */
       hint: r => r.status === 200 && (r.body.match(/つながっています/g) ?? []).length === 2 && !r.body.includes('届きません')
-        ? 'callboard の入口が 2 節だけで、どちらもつながっている。callboard に CALLBOARD_ARTIFACT_SHELF_URL が無い（分ける前に作った物）見込みが高い。運用の「画面のサーバー」の「聞く先」のとおりに作り直す'
+        ? 'callboard の入口が 2 節だけで、どちらもつながっている。callboard に CALLBOARD_ARTIFACT_SHELF_URL が無い（分ける前に作った物）見込みが高い。運用の「前の画面のサーバー（callboard）」の「聞く先」のとおりに作り直す'
         : undefined,
     },
     optional: false,
