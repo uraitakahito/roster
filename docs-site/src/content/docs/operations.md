@@ -440,12 +440,12 @@ pagetray の 0.8.x から 1.0.0 へは、API と移行の SQL がみな替わり
 
 ### ほかの project で使う
 
-置き場・台帳・NATS などの共有の物は roster を動かす環境に 1 つで、どの project のメンバーも同じ物を使う（lightboard のページの一覧では project で絞れる）。ほかの project で TPM メンバーを起こすときは、その project の `.claude/roles/config.jsonc` に、共有の物の宣言（`infra`）と台帳の宛先（`castlist`）が要る（無いと、その project のメンバーは共有の物を止める命令を断りなく打てる。[設定](/configuration/#環境の手続き)）。共有の物は次の 11 名（`cli/src/shared-config.ts` の `SHARED_INFRA`）。
+置き場・台帳・NATS などの共有の物は roster を動かす環境に 1 つで、どの project のメンバーも同じ物を使う（lightboard のページの一覧では project で絞れる）。ほかの project で TPM メンバーを起こすときは、その project の `.claude/roles/config.jsonc` に、共有の物の宣言（`infra`）と台帳の宛先（`castlist`）が要る（無いと、その project のメンバーは共有の物を止める命令を断りなく打てる。[設定](/configuration/#環境の手続き)）。共有の物は次の 10 名（`cli/src/shared-config.ts` の `SHARED_INFRA`）。
 
 `castlist`・`castlist-upgrade`・`castlist-migrate`・`nats`・`artifact-shelf`・`pagetray`・`lightboard`・`builder`・`review`・`container-system`
 
-- **`roster start` で写す**: 宣言が足りない・古い project で `roster start` を打つと、警告の下に「w で書く物」が出る。`w` と Enter で、写す元（roster の repo の上の、台帳の宛先と 11 名の宣言を持つ folder）の宣言を project の folder の設定に書いてから起こす（[設定](/configuration/#環境の手続き)）。写すのは守り（`guard` と `match`）だけで、起こし方（`start`・`healthz`・`version`）は写さない。写した宣言は守りであると同時に、その project から共有の物の手続き（`roster infra run`・`roster castlist upgrade`）を使えるようにもする（手で写した時と同じ。承認はその project の物）。
-- **手で写す**: 写す元が見つからない・読めない時は、写す元の folder で `roster infra list` を打ち、上の 11 名の `guard` と `match` を写す。設定の `folders` に共有の物の repo の folder を書けば、その宣言は写さなくても読む（[設定](/configuration/#直下の-folder-の設定)）。
+- **`roster start` で写す**: 宣言が足りない・古い project で `roster start` を打つと、警告の下に「w で書く物」が出る。`w` と Enter で、写す元（roster の repo の上の、台帳の宛先と 10 名の宣言を持つ folder）の宣言を project の folder の設定に書いてから起こす（[設定](/configuration/#環境の手続き)）。写すのは守り（`guard` と `match`）だけで、起こし方（`start`・`healthz`・`version`）は写さない。写した宣言は守りであると同時に、その project から共有の物の手続き（`roster infra run`・`roster castlist upgrade`）を使えるようにもする（手で写した時と同じ。承認はその project の物）。
+- **手で写す**: 写す元が見つからない・読めない時は、写す元の folder で `roster infra list` を打ち、上の 10 名の `guard` と `match` を写す。設定の `folders` に共有の物の repo の folder を書けば、その宣言は写さなくても読む（[設定](/configuration/#直下の-folder-の設定)）。
 - 共有の物を足した時は、`SHARED_INFRA` にも足す（`roster setup` が作る物は、試験が照らす。作らない物の足し忘れは、`roster start --verbose` が「一覧に無い名」として挙げる）。
 
 ## メッセージの記録（pagetray）
@@ -496,7 +496,7 @@ project の境（どの記録が project ごとに分かれ、どれを越えて
 
 ## 画面のサーバー（lightboard）
 
-castlist（セッションの台帳）と artifact-shelf（ページの置き場）と pagetray（メッセージの記録）などの記録を、1 つの画面にまとめるサーバー（別の repo の [lightboard](https://github.com/uraitakahito/lightboard)。Rust・WebAssembly・egui。callboard の作り直しで、web-capture の t-dex3 が作った。t-5f7p で 2026-12-24 に callboard から入れ替え、callboard（deprecated）の container・手元の image・この repo の `.callboard-version`・守りの宣言は片付けた）。castlist・artifact-shelf・pagetray・four-keys・actions-stopwatch の記録を API で読み、画面に渡す。data は持たない（DB も volume も無い）。画面の URL の port（8803）と path は callboard から引き継いだので、前の URL も link もそのまま開く。Apple Container（`container` CLI）で動かし、`127.0.0.1` だけで待ち受ける。起こす・止める・版を上げるのは DevOps Engineer メンバーで、命令は `roster infra run lightboard -- <命令>` で打つ（lightboard の repo の `.claude/roles/config.jsonc` が、環境 `lightboard` を「TPM に相談」の手続きで宣言している。手元の本体は `../web-capture/lightboard` で、project の folder の設定の `folders` が名指す。[設定](/configuration/#直下の-folder-の設定)の「直下の folder の設定」）。
+castlist（セッションの台帳）と artifact-shelf（ページの置き場）と pagetray（メッセージの記録）などの記録を、1 つの画面にまとめるサーバー（別の repo の [lightboard](https://github.com/uraitakahito/lightboard)。Rust・WebAssembly・egui。callboard の作り直しで、web-capture の t-dex3 が作った。t-5f7p で 2026-12-24 に callboard（deprecated）から入れ替え、この repo の一覧と `.callboard-version` から callboard を外した。callboard の container・手元の image・守りの宣言は、t-5f7p の片付けの順で消す（宣言が効くうちに `roster infra run callboard --` で container を消し、その後に project の folder の設定の `folders` から callboard を外す。先に外すと `roster infra run callboard` が断る））。castlist・artifact-shelf・pagetray・four-keys・actions-stopwatch の記録を API で読み、画面に渡す。data は持たない（DB も volume も無い）。画面の URL の port（8803）と path は callboard から引き継いだので、前の URL も link もそのまま開く。Apple Container（`container` CLI）で動かし、`127.0.0.1` だけで待ち受ける。起こす・止める・版を上げるのは DevOps Engineer メンバーで、命令は `roster infra run lightboard -- <命令>` で打つ（lightboard の repo の `.claude/roles/config.jsonc` が、環境 `lightboard` を「TPM に相談」の手続きで宣言している。手元の本体は `../web-capture/lightboard` で、project の folder の設定の `folders` が名指す。[設定](/configuration/#直下の-folder-の設定)の「直下の folder の設定」）。
 
 | 物 | 値 |
 |---|---|
@@ -533,7 +533,7 @@ castlist（セッションの台帳）と artifact-shelf（ページの置き場
 - **確かめる**: `container list` で動いていること。`curl -s http://127.0.0.1:8803/healthz` の `status` が `ok`、`version` が起こした版（`.lightboard-version` の `@` の前の `v` を除いた物）、`web` が `built` であること。`lsof -nP -iTCP:8803 -sTCP:LISTEN` で `127.0.0.1:8803` だけに開いていること。`curl -s http://127.0.0.1:8803/api/home` で上流の 5 つがみな `up` であること（four-keys・actions-stopwatch を渡さずに起こした環境では、その 2 つは `unset`）。画面の path は、どれも同じ 1 枚を返して 200 になるので、200 だけで見ない: 画面の API（`/api/tasks`・`/api/messages`・`/api/pages`・`/api/usage`・`/api/four-keys`）が 200 で中身を返すこと（課題が 1 つ以上ある・Four Keys が「設定が無い」でない など。上流の一部が落ちても 200 を返す API がある）。新着の知らせ（`/api/events`）がつながること。画面（使用量・Four Keys・メッセージ・課題の一覧・ページ・相関図・盤面）が開き、ざっと中身が出ていること。`container logs lightboard` に誤りの行が無いこと。
 - **止まっている時**: 画面が開けないだけで、メンバーの仕事（ページを置く・メッセージを送る・セッションの登録）は止まらない（lightboard は上流を読むだけ）。castlist と artifact-shelf は画面を持たない（castlist は 2.0.0 から）ので、セッションの画面（相関図。セッションのパネルも）とページの一覧は、lightboard が止まっている間は見られない。`roster castlist …`・`roster page list` の命令（読むだけ）と、置いたページの URL（8801）は、そのまま使える。止めるのは `roster infra run lightboard -- container stop lightboard`（「TPM に相談」の手続き）。host を起こし直すと止まったままになる。Product Manager が `roster setup` を打てば、段 7 が y 1 つで起こし、段 9 で入口も確かめる。メンバーが起こす時は、DevOps Engineer メンバーが `roster infra run lightboard -- container start lightboard` で起こし、「確かめる」をする。
 - **版を上げる**: lightboard の新しい版が出て、この repo の `.lightboard-version` が上がった時（上げ方は [開発](/development/#lightboard画面のサーバーとのつなぎ)の「lightboard を上げる時」）。lightboard の `CHANGELOG.md` の上流の要る版を見て、上流がその版より古ければ、先にそちらを上げる（castlist を上げるのは DevOps Engineer メンバーで、`roster castlist upgrade`。[castlist の版を上げる](#castlist-の版を上げる)）。その後、`roster setup --check` が出す 1 行で、container を消して、新しい版で起こし直す（data が無いので、写しも移行も要らない）。
-- **戻す**: この repo の `.lightboard-version` を前の版に戻す PR を先に入れてから、前の版の image で起こし直す（版の file が新しいままだと、次に起こし直す時に、また新しい版で起こしてしまう）。上流も戻す時は、それぞれの版の file の PR を戻して前の版で起こし直してから、lightboard を戻す。前の画面のサーバー callboard へ戻す手は無い（container・手元の image・版の file・守りの宣言は片付けた）。
+- **戻す**: この repo の `.lightboard-version` を前の版に戻す PR を先に入れてから、前の版の image で起こし直す（版の file が新しいままだと、次に起こし直す時に、また新しい版で起こしてしまう）。上流も戻す時は、それぞれの版の file の PR を戻して前の版で起こし直してから、lightboard を戻す。前の画面のサーバー callboard へ戻す手は、もう無い（一覧と版の file から外した）。
 
 ## 使用量を見る画面（heptascope）
 
