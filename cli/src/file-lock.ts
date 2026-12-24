@@ -22,8 +22,8 @@ export interface FileLockOptions {
   staleMs: number
   /** 鍵の中身に書く、取った時刻（Date.now() の数か ISO の字）。 */
   at: number | string
-  /** 中身の時刻と比べる今（ms）。中身の無い・読めない鍵は、file の書いた時刻を Date.now() と比べる。 */
-  now: number
+  /** 中身の時刻と比べる今（ms）を読む。取ろうとする回ごとに読み直す（待つ間に古くなった鍵も外せるように）。中身の無い・読めない鍵は、file の書いた時刻を Date.now() と比べる。 */
+  now: () => number
   /** 取れなかった時の誤りの文。 */
   busy: string
 }
@@ -108,7 +108,7 @@ function attempt(file: string, tmp: string, options: FileLockOptions): 'took' | 
   }
   const seen = lockSeen(file);
   // 外せた時だけすぐ取り直す。外す権利をほかが持つ時は、締めの判じと待ちへ進む（権利の folder が残っても回り続けない）。
-  if (seen !== undefined && staleLock(seen, options.now, options.staleMs) && reclaim(file, seen, options.staleMs)) return 'again';
+  if (seen !== undefined && staleLock(seen, options.now(), options.staleMs) && reclaim(file, seen, options.staleMs)) return 'again';
   return 'busy';
 }
 

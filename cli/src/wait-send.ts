@@ -84,8 +84,7 @@ export function waitText(text: string): string | undefined {
  * 同期のまま待ち、waitMs の内に取れなければ誤り（呼ぶ側が扱う）。
  */
 export function takeWaitLock(ctx: Pick<Context, 'state'>, waitMs: number): HeldLock {
-  const now = Date.now();
-  return takeFileLock(join(ctx.state.dir, WAIT_LOCK_FILE), waitMs, { staleMs: LOCK_STALE_MS, at: now, now, busy: 'wait lock busy' });
+  return takeFileLock(join(ctx.state.dir, WAIT_LOCK_FILE), waitMs, { staleMs: LOCK_STALE_MS, at: Date.now(), now: Date.now, busy: 'wait lock busy' });
 }
 
 /** 取った鍵を外す（中身が自分の物の時だけ）。 */

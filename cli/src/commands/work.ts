@@ -10,6 +10,7 @@
 //   レビューの行で、頼んだメンバーの session が分からない物（この版より前の頼み）も、by の無いまま残し、送り直す時に引き直す。
 //   試した回数が MAX_ATTEMPTS に達した・初めて控えてから MAX_AGE_MS を過ぎた行は、諦めて work-refused.jsonl に移す（控えが際限なく育たないように）。
 // - work/pending.lock: 控えの鍵。同時に書くメンバーが、互いの行を消さないように。
+//   work/pending.lock.reclaim: 残った鍵を外す権利（一度に 1 つの process だけが外す。作りは file-lock.ts）。
 // - work-refused.jsonl: castlist が、ほかの訳（形の誤り・同じ id で違う本文など）で断った行と、諦めた行。送り直しても通らないので、控えから外してここに残す。
 // - work/live-since.jsonc: 初めて送れた時刻（後で、この時刻より前の出来事を記録から送り足す時の境）。
 import { createHash } from 'node:crypto';
@@ -100,10 +101,12 @@ export function ownSession(ctx: Pick<Context, 'env'>): string | undefined {
 export const readPendingWork = (ctx: Pick<Context, 'state'>): PendingWork[] => ctx.state.read<{ items?: PendingWork[] }>(WORK_PENDING_FILE)?.items ?? [];
 
 /** 鍵の決め（取った時刻と今は、ctx の時計で読む）。 */
-const lockOptions = (ctx: Pick<Context, 'now'>): FileLockOptions => {
-  const now = ctx.now();
-  return { staleMs: LOCK_STALE_MS, at: now.toISOString(), now: now.getTime(), busy: `${WORK_PENDING_FILE} の鍵（${WORK_LOCK_FILE}）が取れない` };
-};
+const lockOptions = (ctx: Pick<Context, 'now'>): FileLockOptions => ({
+  staleMs: LOCK_STALE_MS,
+  at: ctx.now().toISOString(),
+  now: () => ctx.now().getTime(),
+  busy: `${WORK_PENDING_FILE} の鍵（${WORK_LOCK_FILE}）が取れない`,
+});
 
 /** 控えの鍵を取る（作りは file-lock.ts。残った鍵を外すのは、一度に 1 つの process だけ）。取れれば、鍵の中身を返す。 */
 export async function takeLock(ctx: Pick<Context, 'state' | 'now'>): Promise<string> {
