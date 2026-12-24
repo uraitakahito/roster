@@ -66,7 +66,7 @@ describe('状態 wait を state に持つ', () => {
   test('TPM メンバーの居場所かは、名乗りで覚えた居場所の印で照らす。印の無い前の版の記録だけ、道具に聞く', async () => {
     const w = world();
     await hello(w.tpm);
-    expect(w.tpm.state.read('tpm.jsonc')).toEqual({ address: 'file:tpm', seat: 'file:tpm' });
+    expect(w.tpm.state.read('tpm.jsonc')).toEqual({ address: 'file:tpm', seat: 'file:tpm', project: w.tpm.project });
     expect(isMember(withPort(w.tpm, { self: fail }))).toBe(true);
     expect(isMember(withPort(w.tpm, { seat: () => 'file:9' }))).toBe(false);
     // この session の環境に印が無い時は、前の道（道具に聞く）に戻る。

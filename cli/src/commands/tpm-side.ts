@@ -57,7 +57,7 @@ export async function tpmHello(ctx: Context, options: { model?: string, effort?:
   // 題・色も、名乗る時に自分で付ける。
   const painted = presentLines(ctx, address, { title: tpmShownTitle(ctx.project), color: TPM_COLOR, mark: TPM_MARK, model: modelStatus(settings.model, settings.effort) });
   putWait(ctx, address, WAIT.work('起動'));
-  ctx.state.write('tpm.jsonc', { address, ...(seat === undefined ? {} : { seat }) } satisfies TpmRecord);
+  ctx.state.write('tpm.jsonc', { address, ...(seat === undefined ? {} : { seat }), project: ctx.project } satisfies TpmRecord);
   const legacy = legacyEnvNotice(ctx.env).map(line => `${line}（Product Manager に伝える）`);
   // 渡せない物・期限切れを記録して出し、名簿に無い受け手の取り口を掃く。
   const mail = [...await tidyMail(ctx, { sweep: true }), ...sweepStatus(ctx)];

@@ -92,6 +92,13 @@ export interface Sent {
   /** 【done】の行だけ: メンバーが --briefs で名指して済ませた依頼書の URL（渡された時の字のまま）。無ければ、見ていた依頼書のいちばん古い 1 つを済ませる。 */
   briefs?: string[]
   /**
+   * ほかの project の TPM メンバーへ送った行（roster other-tpm）: 相手の project の状態の folder の名（配りの口の space）。
+   * 送った側の log.jsonl にだけ書く。置く物の欄 other-project には、送った側の space を持たせる（受けた側の片付けが、相手の物と見分ける）。
+   */
+  otherProject?: string
+  /** 【notify-other-tpm】の行だけ: 2 人で決まらず、Product Manager に上げた事の知らせ（--escalated）。調整役を足す目安の数え（roster other-tpm list）。 */
+  escalated?: true
+  /**
    * 受け手の待つ者が切れていた時の、送り手に出す 1 行（`waiterNotice` が作る）。送る命令の結果にだけ載せ、記録（log.jsonl・置き場）には書かない。
    */
   notice?: string
@@ -99,6 +106,9 @@ export interface Sent {
 
 /** 置く物に持たせる、送った記録の行（本文と id のほか。JSON の字）の欄の名。 */
 export const SENT_LABEL = 'sent';
+
+/** ほかの project の TPM メンバーへ置いた物（roster other-tpm）に持たせる、送った側の space の欄の名。受けた側の片付けが、自分の送った記録に足さない印。 */
+export const OTHER_PROJECT_LABEL = 'other-project';
 
 /** 同じメッセージの 2 度送りとみなす間（秒）。 */
 const REPEAT_SECONDS = 30;
@@ -163,12 +173,12 @@ const queueDownNext = (ctx: Pick<Context, 'env'>): string => envOf(ctx.env, 'KEY
  * メッセージを配りの口（NATS）に置き、作った id を返す。長すぎる本文は置かずに誤り。配りの口が誤りなら、置けていないとして止まる（queueDown）。
  * labels は、送った側の記録の欄（deliver の注）。
  */
-async function post(ctx: Context, box: Recipient, from: string, text: string, replyTo: string | undefined, labels: Record<string, string>): Promise<string> {
+async function post(ctx: Context, box: Recipient, from: string, text: string, replyTo: string | undefined, labels: Record<string, string>, space?: string): Promise<string> {
   const length = text.length;
   if (length > NATS_TEXT_MAX) throw new TpmError(`本文が長すぎます（${length} 字。メッセージキューで送れるのは ${NATS_TEXT_MAX} 字まで）。長い本文はページに書いて（roster page put）、URL を送ってください。送っていません`);
   const id = randomUUID();
   try {
-    await (await ctx.mailroom()).put({ id, from, to: box, text, ...(replyTo === undefined ? {} : { replyTo }), labels });
+    await (await (space === undefined ? ctx.mailroom() : ctx.mailroomOf(space))).put({ id, from, to: box, text, ...(replyTo === undefined ? {} : { replyTo }), labels });
   }
   catch (e) {
     throw queueDown(ctx, '送っていません', e);
@@ -212,7 +222,7 @@ const sentNote = (sent: Sent): string => `送った: 【${sent.heading}】→ ${
  * 置いた後に、受け手の待つ者が切れていないかを見て（{@link waiterNotice}）、切れていれば返す行の notice に載せる。
  * plain は、送る命令の中から送る知らせ（待つ者が切れた【incident】）の印: 2 度送りの検査と、待つ者を見る所を通さない（入れ子に止まらないため）。
  */
-async function deliverSent(ctx: Context, id: HeadingId, key: string, from: string, to: string, body: string, recipient: Party, replyTo?: string, extra: Pick<Sent, 'settle' | 'peer' | 'briefs' | 'noReply'> = {}, plain = false): Promise<Sent> {
+async function deliverSent(ctx: Context, id: HeadingId, key: string, from: string, to: string, body: string, recipient: Party, replyTo?: string, extra: Pick<Sent, 'settle' | 'peer' | 'briefs' | 'noReply' | 'otherProject' | 'escalated'> = {}, plain = false): Promise<Sent> {
   if (!plain) await assertNotRepeat(ctx, id, from, to, body, replyTo);
   const text = message(id, body);
   const box = recipientName(recipient);
@@ -234,12 +244,15 @@ async function deliverSent(ctx: Context, id: HeadingId, key: string, from: strin
   };
   // 送った記録の行（本文と id のほか）も持たせる: 置いた直後にこの命令が落ちて log.jsonl に書けなかった時に、
   // TPM メンバーの側の片付け（commands/mail.ts の tidyMail）が、同じ行を足せるように。
-  const labels = { key, heading: id, from: selfParty(ctx.env).key, at, to: recipient.key, [SENT_LABEL]: JSON.stringify(line) };
-  const sentId = await post(ctx, box, from, text, replyTo, labels);
+  // ほかの project の TPM メンバーへ送る物は、相手の space の箱に置き、送った側の space を欄 other-project に持たせる。
+  const other: Record<string, string> = extra.otherProject === undefined ? {} : { [OTHER_PROJECT_LABEL]: basename(ctx.state.dir) };
+  const labels = { key, heading: id, from: selfParty(ctx.env).key, at, to: recipient.key, [SENT_LABEL]: JSON.stringify(line), ...other };
+  const sentId = await post(ctx, box, from, text, replyTo, labels, extra.otherProject);
   const sent: Sent = { ...line, text, id: sentId };
   ctx.state.append('log.jsonl', sent);
   copyMessageRecord(ctx, sent);
-  if (plain) return sent;
+  // 待つ者の印は相手の project の状態の folder にあるので、ここでは見ない（roster other-tpm が、相手の居場所が在るかを見る）。
+  if (plain || extra.otherProject !== undefined) return sent;
   const notice = await waiterNotice(ctx, box, recipient, id);
   return notice === undefined ? sent : { ...sent, notice };
 }
@@ -435,6 +448,14 @@ function peerWorkspace(ctx: Context, peer: RoleRecord): string {
 export async function toPeer(ctx: Context, self: RoleRecord, peer: RoleRecord, id: HeadingId, body: string, replyTo?: string): Promise<{ note: string, id: string }> {
   const sent = await deliverSent(ctx, id, self.key, self.title, peerWorkspace(ctx, peer), body, partyOf(peer), replyTo, { peer: true });
   return { note: sentNote(sent), id: sent.id };
+}
+
+/**
+ * TPM メンバーが、ほかの project の TPM メンバーへじかに（roster other-tpm）。space は相手の project の状態の folder の名、to は相手の TPM メンバーの居場所の宛先。
+ * 相手の space の箱の、TPM メンバーの受け手に置き、送った記録は自分の log.jsonl にだけ書く。送った記録の行を返す。
+ */
+export async function toOtherTpm(ctx: Context, id: 'ask-other-tpm' | 'notify-other-tpm', key: string, from: string, to: string, body: string, space: string, replyTo?: string, extra: Pick<Sent, 'noReply' | 'escalated'> = {}): Promise<Sent> {
+  return deliverSent(ctx, id, key, from, to, body, { key: TPM_PARTY }, replyTo, { ...extra, otherProject: space });
 }
 
 /** メンバーがメンバーへじかに送る物の 2 度送りを見る（課題に記録を書く前に呼ぶ。相手の宛先で数える）。配りの口に置けるかも確かめる。 */

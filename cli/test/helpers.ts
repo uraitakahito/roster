@@ -484,6 +484,10 @@ export interface WorldOptions {
    * hold した受け手の分は、release まで箱に残る。false なら、どの受け手の分も箱に残る（渡すのは、試験が hook の命令を呼んだ時だけ）。
    */
   handOver?: boolean
+  /** project の folder の名（既定は project）。2 つの project の試験（TPM メンバーどうしの送り）で、送り手の題を分ける。 */
+  name?: string
+  /** 状態の folder を並べる folder（$XDG_STATE_HOME。既定は一時の folder の state）。2 つの project の試験で、状態の folder を隣どうしにする。 */
+  stateHome?: string
 }
 
 /** 偽の process の表。alive に入れた pid だけが居る。stopped は、止める合図を送った pid。 */
@@ -532,7 +536,7 @@ export function withPort(ctx: Context, over: Partial<Runtime & Display>): Contex
 
 export function world(config: Record<string, unknown> = {}, env: NodeJS.ProcessEnv = {}, folders: Record<string, Record<string, unknown>> = {}, options: WorldOptions = {}): World {
   const base = realpathSync(mkdtempSync(join(tmpdir(), 'roster-world-')));
-  const project = join(base, 'project');
+  const project = join(base, options.name ?? 'project');
   const put = (dir: string, body: Record<string, unknown>): void => {
     mkdirSync(join(dir, '.claude', 'roles'), { recursive: true });
     writeFileSync(join(dir, '.claude', 'roles', 'config.jsonc'), JSON.stringify(body));
@@ -581,7 +585,7 @@ export function world(config: Record<string, unknown> = {}, env: NodeJS.ProcessE
   const mailroom = new MemoryMailroom(office);
   const held = new Set<string>();
   // ほかの project の預かる側（space → 預かる側）。TPM メンバーどうしの送りの試験が、2 つの World をつなぐ。
-  const connected = new Map<string, MemoryPostOffice>();
+  const connected = new Map<string, MemoryMailroom>();
   const handOver = async (ctx: Context, box: string, when?: string): Promise<void> => {
     for (;;) {
       const taken = await mailroom.take(box, { max: 20, chars: Number.MAX_SAFE_INTEGER });
@@ -601,7 +605,7 @@ export function world(config: Record<string, unknown> = {}, env: NodeJS.ProcessE
     };
     const ctx: Context = {
       // 控えの folder とレビューの場所も一時の folder にする（本物の控えに試験のページを置かない。home の下にレビューの場所を作らない）。
-      ...withStore(createContext({ XDG_STATE_HOME: join(base, 'state'), ROSTER_PAGES_DIR: join(base, 'pages'), ROSTER_REVIEW_DIR: join(base, 'review'), ...env }, project, exec), store),
+      ...withStore(createContext({ XDG_STATE_HOME: options.stateHome ?? join(base, 'state'), ROSTER_PAGES_DIR: join(base, 'pages'), ROSTER_REVIEW_DIR: join(base, 'review'), ...env }, project, exec), store),
       now: () => new Date(now),
       sleep: () => {
         slept += 1;
@@ -612,7 +616,7 @@ export function world(config: Record<string, unknown> = {}, env: NodeJS.ProcessE
       mailroomOf: (space) => {
         if (space === basename(ctx.state.dir)) return Promise.resolve(room);
         const other = connected.get(space);
-        return other === undefined ? Promise.reject(new TpmError(`試験: project ${space} の口をつないでいません（World の connect）`)) : Promise.resolve(new MemoryMailroom(other));
+        return other === undefined ? Promise.reject(new TpmError(`試験: project ${space} の口をつないでいません（World の connect）`)) : Promise.resolve(other);
       },
       procs,
       print: lines => void printed.push(...lines),
@@ -654,7 +658,8 @@ export function world(config: Record<string, unknown> = {}, env: NodeJS.ProcessE
       await (await tpm.mailroom()).put({ id, from, to: boxOf(to), text });
       return { id };
     },
-    connect: (space, other) => void connected.set(space, other),
+    // 本物の口は space ごとに 1 つを使い回すので、試験の口も connect の時に 1 度だけ作る。
+    connect: (space, other) => void connected.set(space, new MemoryMailroom(other)),
     release: async (to, when) => {
       held.delete(to);
       await handOver(tpm, boxOf(to), when);

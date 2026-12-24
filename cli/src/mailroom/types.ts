@@ -72,6 +72,9 @@ export interface MailroomLimits {
   maxHeld: number
 }
 
+/** 箱の名に入れる、project を分ける名（道具の名の 1 語に使える字だけにする）。名が `.` と `_` だけ違う 2 つの space は、同じ名になる。 */
+export const spaceToken = (s: string): string => s.replaceAll(/[^A-Za-z0-9_-]/g, '_');
+
 /** 段取りの値の既定（plan-4 の期限の表。T1・T2・T3・N2・N3）。 */
 export const MAILROOM_LIMITS: MailroomLimits = {
   holdMs: 30_000,
