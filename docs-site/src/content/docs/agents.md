@@ -3,7 +3,9 @@ title: agent type
 description: main（メンバーの主の会話）と subagent の agent type の名と、その意味
 ---
 
-**agent type** は、Claude Code が subagent（Agent tool と `context: fork` の skill がメンバーの中で起こす子の agent）の種類に付ける名（hooks の入力の `agent_type`・写しの隣の `*.meta.json` の `agentType`）。日本語の文でも訳さずに agent type と書き、1 つずつの子は subagent、メンバーの主の会話は main と書く（2026-12-05 t-6j58。前の名は「手伝いの種類」「手伝い」「本体」）。roster の「メンバー」（英語の名は member）・「役割」（Software Engineer など）・「セッション」（Claude Code の session 1 つ）は agent type ではない。使用量の行では、メンバーの主の会話の回は `main`（roster と castlist が付ける名）、メンバーの中で起こした subagent の回は、その agent type（`Explore`・`figure-fixer` など）で分かれる。
+**agent type** は、subagent（AI の agent が、仕事の一部を任せるために自分の会話の中で起こす子の agent）の種類の名。日本語の文でも訳さずに agent type と書き、1 つずつの子は subagent、メンバーの主の会話は main と書く（2026-12-05 t-6j58。前の名は「手伝いの種類」「手伝い」「本体」）。roster の「メンバー」（英語の名は member）・「役割」（Software Engineer など）・「セッション」（Claude Code か Codex CLI の会話 1 つ）は agent type ではない。使用量の行では、メンバーの主の会話の回は `main`（roster と castlist が付ける名）、メンバーの中で起こした subagent の回は、その agent type（`Explore`・`figure-fixer` など）で分かれる。
+
+Claude Code では、Agent tool と `context: fork` の skill が subagent を起こし、agent type は hooks の入力の `agent_type` と、写しの隣の `*.meta.json` の `agentType` に出る。下の節に並ぶ subagent の種類は、どれも Claude Code で動くメンバーの物。Codex CLI で動くメンバーは、roster が subagent を起こす道を切っている（[Codex CLI のメンバーの hook](/protocol/#codex-cli-のメンバーの-hook)）ので、使用量は `main` だけになる。
 
 使用量の行（castlist の `agent`）と、それを出す画面（heptascope の「agent type」）に出る名の意味。名は Claude Code が subagent の写しの隣の `*.meta.json` に書いた `agentType`（無ければ `name`。どちらも無いか読めなければ `agent`）で、roster の使用量の取り込み（[メンバーのあいだの決まり](/protocol/#トークンの使用量)）がそのまま castlist に送る（subagent でない回は送らず、画面は `main` と出す）。ただし `general-purpose` で `*.meta.json` に `name`（Agent tool の呼びの名）がある時は、`general-purpose:<名>` と名を添える（名の末の `-2` などの番号は落とす。例 `general-purpose:code-review`。t-c45t。castlist 6.3.0 から、画面の解説は `:` の前の種類の物が付く）。
 
@@ -13,9 +15,9 @@ description: main（メンバーの主の会話）と subagent の agent type �
 
 ## main
 
-メンバーの主の会話（利用者やメンバーと話す Claude Code の session）。subagent でない回。
+メンバーの主の会話（利用者やほかのメンバーと話す会話）。subagent でない回。
 
-- 使用量の行に `agent` が無い回を、castlist と roster がこの名で呼ぶ。Claude Code の agent type の名ではない。
+- 使用量の行に `agent` が無い回を、castlist と roster がこの名で呼ぶ。subagent の種類ではないので、agent type の名ではない。
 
 ## general-purpose
 
