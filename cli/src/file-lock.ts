@@ -1,4 +1,5 @@
-// file 1 つの鍵（同じ状態の folder を、いくつもの process が同時に書き替える所で使う）。待ちの控え（wait-send.ts）と仕事の記録の控え（commands/work.ts）の鍵。
+// file 1 つの鍵（同じ状態の folder を、いくつもの process が同時に書き替える所で使う）。待ちの控え（wait-send.ts）・仕事の記録の控え（commands/work.ts）・
+// トークンの使用量の控え（commands/usage.ts。待たずに 1 度だけ取ろうとする）の鍵。
 //
 // - 取る: 中身（取った時刻 at・pid・token）を書き終えた隣の file を、鍵の名へ link で置く。在れば失敗するので 1 つの process だけが取れ、中身の無い鍵は生まれない。
 // - 残った鍵: 取った process が落ちて残し、staleMs より古くなった鍵。外すのは、一度に 1 つの process だけ（隣の folder `<鍵>.reclaim` を mkdir で取った物）で、
@@ -98,7 +99,7 @@ function reclaim(file: string, seen: LockSeen, staleMs: number): boolean {
 }
 
 /** 1 度取ろうとする。took は取れた、again はすぐ取り直す（残った鍵を外せた）、busy は少し待つ。 */
-function attempt(file: string, tmp: string, options: FileLockOptions): 'took' | 'again' | 'busy' {
+function attempt(file: string, tmp: string, options: Omit<FileLockOptions, 'busy'>): 'took' | 'again' | 'busy' {
   try {
     linkSync(tmp, file);
     return 'took';
@@ -155,6 +156,21 @@ export async function takeFileLockAsync(file: string, waitMs: number, options: F
       if (step === 'again') continue;
       if (Date.now() >= until) throw new Error(options.busy);
       await new Promise(resolve => setTimeout(resolve, Math.min(50, Math.max(1, until - Date.now()))));
+    }
+  }
+  finally {
+    unlinkSync(tmp);
+  }
+}
+
+/** 鍵を 1 度だけ取ろうとする（待たない。残った鍵は外して取り直す）。ほかの process が持っていれば undefined。 */
+export function tryFileLock(file: string, options: Omit<FileLockOptions, 'busy'>): HeldLock | undefined {
+  const { text, tmp } = prepare(file, options.at);
+  try {
+    for (;;) {
+      const step = attempt(file, tmp, options);
+      if (step === 'took') return { file, text };
+      if (step === 'busy') return undefined;
     }
   }
   finally {

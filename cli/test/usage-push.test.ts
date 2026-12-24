@@ -617,6 +617,23 @@ describe('セッションの鍵', () => {
     expect(await pushUsage(later, fake.url, SID)).toEqual({ kind: 'ok', sent: 1 });
     expect(se.state.read(`usage/${SID}.lock`)).toBeUndefined();
   });
+
+  test('取り込みが 10 分を越えて、ほかの process が古くなった鍵を取り直した後は、終わっても、その新しい鍵を外さない（brief-26）', async () => {
+    const { se, transcript } = await launched();
+    await sessionStart(se, startInput('startup', SID, transcript));
+    writeFileSync(transcript, line('m1', '2026-11-20T10:05:00.000Z'));
+    const theirs = { at: NOW, pid: 2, token: 'theirs' };
+    let taken = false;
+    // 送っている間に、ほかの process が鍵を取り直した（古くなった鍵を外して、自分の鍵を置いた）。
+    const wait = (): number => {
+      if (!taken) se.state.write(`usage/${SID}.lock`, theirs);
+      taken = true;
+      return 60_000;
+    };
+    expect(await pushUsage(se, fake.url, SID, wait)).toEqual({ kind: 'ok', sent: 1 });
+    expect(taken).toBe(true);
+    expect(se.state.read(`usage/${SID}.lock`)).toEqual(theirs);
+  });
 });
 
 describe('メンバーを閉じる命令（roster close）', () => {
