@@ -412,8 +412,9 @@ async function toRole(ctx: Context, role: RoleRecord, id: HeadingId, body: strin
   const usage = await tidyUsage(ctx);
   if (usage.length > 0) ctx.print(usage);
   const sent = await deliver(ctx, id, role.key, from, workspaceOf(ctx, role), body, partyOf(role), replyTo, extra);
-  // Codex の枠切れで止まったレビューのメンバーを起こし直す（TPM メンバーの session だけ。送った後に見る: 送る相手のメンバーを、送る前に閉じない。t-a7ub）。
-  const revived = await reviveStoppedStaff(ctx);
+  // Codex の枠切れで止まったレビューのメンバーを起こし直す（TPM メンバーの session だけ。t-a7ub）。受け手は飛ばす: 送った直後に閉じると、送った物が消え、
+  // 呼んだ命令（roster assign の【brief】など）が後で古い名簿の行を書き戻して、起こし直したメンバーが名簿から外れる（review-1 の指摘 1）。受け手は次の TPM メンバーの命令で見る。
+  const revived = await reviveStoppedStaff(ctx, { except: role.key });
   if (revived.length > 0) ctx.print(revived);
   return sent;
 }

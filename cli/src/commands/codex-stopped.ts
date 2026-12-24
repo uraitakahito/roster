@@ -10,6 +10,7 @@ import { envOf } from '../env.ts';
 import { addIncident, ledgerBlocked } from '../incidents.ts';
 import { openReviews, type Review } from '../reviews.ts';
 import { allRoles, isAlive, readRole, type RoleRecord } from '../roster.ts';
+import { requireUp } from '../castlist.ts';
 import { lastSessionOf } from './castlist.ts';
 import { sendFoundIncident } from './messages.ts';
 import { ASK_REVIEW_WAIT, launchStaff, STAFF, staffSubject } from './staff.ts';
@@ -70,13 +71,16 @@ export const staffAsks = (ctx: Context, subject: string): Review[] => openReview
  * 閉じて起こし直す（返っていない頼みを、新しい依頼書で渡し直す。起こし直しは、枠が 80% 以上なら Claude Code で起きる。staff.ts の launchStaff）。
  * 同じ会話では 1 度だけ（印を起こす前に書く）。台帳に 1 件書き、出す行を返す。誤りでも、呼んだ命令は止めない（その件の行に訳を書く）。
  * メンバーの session（$ROSTER_KEY の在る）では何もしない（課題のメンバーは roster ask review で見る）。wait は、起こしたメンバーの名乗りを待つ秒（roster ask review と同じ 90 秒。試験は 0）。
+ * except は、飛ばす名簿の Key（送る命令の受け手。送った直後に閉じると、送った物が消え、送る命令が後で古い名簿の行を書き戻す。受け手は次の TPM メンバーの命令で見る）。
+ * 台帳に書けない間（移している間）も起こし直す（書くのだけを飛ばす。tellStopped）。
  */
-export async function reviveStoppedStaff(ctx: Context, wait: number = ASK_REVIEW_WAIT): Promise<string[]> {
+export async function reviveStoppedStaff(ctx: Context, options: { wait?: number, except?: string } = {}): Promise<string[]> {
+  const wait = options.wait ?? ASK_REVIEW_WAIT;
   if (envOf(ctx.env, 'KEY') !== undefined) return [];
   const lines: string[] = [];
   let members: RoleRecord[];
   try {
-    members = allRoles(ctx).filter(r => r.role === STAFF && r.cli === 'codex' && r.subject !== undefined && r.address !== undefined);
+    members = allRoles(ctx).filter(r => r.role === STAFF && r.cli === 'codex' && r.subject !== undefined && r.address !== undefined && r.key !== options.except);
   }
   catch {
     return [];
@@ -88,7 +92,7 @@ export async function reviveStoppedStaff(ctx: Context, wait: number = ASK_REVIEW
       // 渡した頼みが無ければ（待っているだけのメンバー）、起こし直さない。次の roster ask review が見る。
       if (!open.some(r => r.brief !== undefined) || member.address === undefined || !isAlive(ctx, member.address)) continue;
       const stopped = stoppedStaff(ctx, member);
-      if (stopped === undefined || stoppedTold(ctx, stopped.sid) || ledgerBlocked(ctx) !== undefined) continue;
+      if (stopped === undefined || stoppedTold(ctx, stopped.sid)) continue;
       markStopped(ctx, stopped.sid);
       let after: string;
       try {
@@ -114,31 +118,38 @@ export async function reviveStoppedStaff(ctx: Context, wait: number = ASK_REVIEW
   return lines;
 }
 
+/** restartStaff の答え。closed は、閉じたか。lines は、命令の出力に出す行。tell は、止まったメンバーを閉じた時だけ在る: 起こした結果（after）を見てから、台帳に書いて TPM メンバーに【incident】を送る。 */
+export interface Restart {
+  closed: boolean
+  lines: string[]
+  tell?: (after: string) => Promise<string[]>
+}
+
 /**
  * 課題のメンバーの roster ask review が、居るレビューのメンバーへ頼みを渡す前に見る: Codex CLI で動くメンバーを、次のどちらかなら閉じる（呼ぶ側が、新しい頼みと返っていない頼みを持たせて起こし直す）。
- * - 枠切れで止まっている（stoppedStaff）。渡しても受け取れない。まだ知らせていない会話なら、台帳に書いて TPM メンバーに【incident】を送る。
+ * - 枠切れで止まっている（stoppedStaff）。渡しても受け取れない。まだ知らせていない会話なら、印を書き、起こした後に tell で台帳に書いて TPM メンバーに【incident】を送る。
  * - Codex の枠（5 時間か 1 週）が 80% 以上で、渡した頼みが返っていない物は無い（台帳 #1978。起こした後に枠が越えても、居るメンバーが Codex のまま頼みを受け続け、100% で止まった）。
- *   渡した頼みが残っている間は閉じない（見ている途中の頼みを捨てない）。起こし直しは、枠が 80% 以上なので Claude Code で起きる。
- * closed は、閉じたか。lines は、命令の出力に出す行。
+ *   渡した頼みが残っている間は閉じない（見ている途中の頼みを捨てない）。castlist が応えなければ閉じない（起こせずに、今は受け取れるメンバーを失わない）。起こし直しは、枠が 80% 以上なので Claude Code で起きる。
  */
-export async function restartStaff(ctx: Context, member: RoleRecord, subject: string): Promise<{ closed: boolean, lines: string[] }> {
-  if (member.cli !== 'codex') return { closed: false, lines: [] };
+export async function restartStaff(ctx: Context, member: RoleRecord, subject: string): Promise<Restart> {
+  const keep: Restart = { closed: false, lines: [] };
+  if (member.cli !== 'codex') return keep;
   const open = staffAsks(ctx, subject);
   const stopped = stoppedStaff(ctx, member);
-  let why: string;
-  const told: string[] = [];
   if (stopped !== undefined) {
-    why = `${member.key} は Codex の枠切れ（${USAGE_LIMIT_EXCEEDED}）で止まっていたので、閉じて起こし直す`;
-    if (!stoppedTold(ctx, stopped.sid)) {
-      markStopped(ctx, stopped.sid);
-      told.push(...await tellStopped(ctx, member.key, stoppedText(member, stopped, open, 'roster ask review が閉じて起こし直した'), true));
-    }
+    const fresh = !stoppedTold(ctx, stopped.sid);
+    if (fresh) markStopped(ctx, stopped.sid);
+    const lines = [`${member.key} は Codex の枠切れ（${USAGE_LIMIT_EXCEEDED}）で止まっていたので、閉じて起こし直す`, ...await closeMember(ctx, member)];
+    return { closed: true, lines, ...(fresh ? { tell: async (after: string) => await tellStopped(ctx, member.key, stoppedText(member, stopped, open, after), true) } : {}) };
   }
-  else {
-    const read = latestLimit(ctx.env.CODEX_HOME ?? '');
-    const over = read.kind === 'ok' && !open.some(r => r.brief !== undefined) ? limitOver(read.limits, 'switch', ctx.now()) : undefined;
-    if (over === undefined) return { closed: false, lines: [] };
-    why = `Codex の ${limitName(over)} ${limitText(over)}のため、Codex で動く ${member.key} を閉じて起こし直す`;
+  const read = latestLimit(ctx.env.CODEX_HOME ?? '');
+  const over = read.kind === 'ok' && !open.some(r => r.brief !== undefined) ? limitOver(read.limits, 'switch', ctx.now()) : undefined;
+  if (over === undefined) return keep;
+  try {
+    await requireUp(ctx, '');
   }
-  return { closed: true, lines: [why, ...await closeMember(ctx, member), ...told] };
+  catch {
+    return keep;
+  }
+  return { closed: true, lines: [`Codex の ${limitName(over)} ${limitText(over)}のため、Codex で動く ${member.key} を閉じて起こし直す`, ...await closeMember(ctx, member)] };
 }

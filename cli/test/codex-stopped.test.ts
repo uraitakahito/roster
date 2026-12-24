@@ -14,7 +14,7 @@ import { hello } from '../src/commands/role-side.ts';
 import { askReview } from '../src/commands/staff.ts';
 import { assign } from '../src/commands/tpm-side.ts';
 import type { Context } from '../src/context.ts';
-import { readIncidents } from '../src/incidents.ts';
+import { ledger, readIncidents } from '../src/incidents.ts';
 import { readReviews } from '../src/reviews.ts';
 import { readRole, requireRole, writeRole } from '../src/roster.ts';
 import { BRIEF, staffRoot, world, type World } from './helpers.ts';
@@ -124,7 +124,7 @@ describe('TPM メンバーの側の片付け（reviveStoppedStaff）', () => {
   test('渡した頼みが返っていないのに枠切れで止まったメンバーを、閉じて Claude Code で起こし直し、頼みを渡し直す。台帳に 1 件書く。同じ会話では 2 度しない', async () => {
     const s = await stage(STOPPED);
     const [review] = readReviews(s.tpm);
-    const lines = await reviveStoppedStaff(s.tpm, 0);
+    const lines = await reviveStoppedStaff(s.tpm, { wait: 0 });
     const [incident] = readIncidents(s.tpm);
     expect(incident).toMatchObject({ key: 'AI-8.staff', source: 'watch', type: 'efficiency', tags: ['Codexの枠'] });
     expect(incident?.text).toContain('AI-8.staff の staff-engineer の Codex CLI が、usage_limit_exceeded で turn を断られて止まっていた（記録の最後の5 時間の枠: 100%');
@@ -138,19 +138,19 @@ describe('TPM メンバーの側の片付け（reviveStoppedStaff）', () => {
     expect(after.cli).toBeUndefined();
     expect(after.brief).not.toBe(review?.brief);
     // 2 度目は何もしない（起こし直したメンバーは Claude Code。前の会話の印も在る）。
-    expect(await reviveStoppedStaff(s.tpm, 0)).toEqual([]);
+    expect(await reviveStoppedStaff(s.tpm, { wait: 0 })).toEqual([]);
     expect(readIncidents(s.tpm)).toHaveLength(1);
   });
 
   test('止まっていない・渡した頼みが無い（みな返った）・メンバーの session からは、何もしない', async () => {
     const running = await stage([...STOPPED, started('2026-12-24T02:00:00Z')]);
-    expect(await reviveStoppedStaff(running.tpm, 0)).toEqual([]);
+    expect(await reviveStoppedStaff(running.tpm, { wait: 0 })).toEqual([]);
     expect(requireRole(running.tpm, 'AI-8.staff').address).toBe('file:2');
     const answered = await stage(STOPPED);
     for (const r of readReviews(answered.tpm)) answered.tpm.state.write(`reviews/${r.n}.jsonc`, { ...r, verdict: 'ok' });
-    expect(await reviveStoppedStaff(answered.tpm, 0)).toEqual([]);
+    expect(await reviveStoppedStaff(answered.tpm, { wait: 0 })).toEqual([]);
     const member = await stage(STOPPED);
-    expect(await reviveStoppedStaff(member.se, 0)).toEqual([]);
+    expect(await reviveStoppedStaff(member.se, { wait: 0 })).toEqual([]);
     expect(readIncidents(member.tpm)).toEqual([]);
     expect(requireRole(member.tpm, 'AI-8.staff').address).toBe('file:2');
   });
@@ -163,6 +163,25 @@ describe('TPM メンバーの側の片付け（reviveStoppedStaff）', () => {
     // 送る命令の中では 90 秒まで名乗りを待つ（試験の世界では名乗らない）。居場所は作ってあり、起こし直しの手を台帳の件に書く。
     expect(requireRole(s.tpm, 'AI-8.staff').address).toBe('file:3');
     expect(readIncidents(s.tpm)[0]?.text).toMatch(/起こし直せなかった（レビュー AI-8: 計画 plan-1（file:3）が 90 秒たっても名乗りません。.*roster close AI-8\.staff → roster assign AI-8 --role staff-engineer で起こし直す$/);
+  });
+
+  test('送る命令の受け手が、止まったメンバーそのものなら飛ばす（送った物を消さず、名簿の行を書き戻させない）。次の TPM メンバーの命令で起こし直す', async () => {
+    const s = await stage(STOPPED);
+    const printed: string[] = [];
+    await notify({ ...s.tpm, print: (lines: string[]) => printed.push(...lines) }, 'AI-8.staff', { text: '頼みを見てください' });
+    expect(printed.some(l => l.includes('止まっていた'))).toBe(false);
+    expect(requireRole(s.tpm, 'AI-8.staff')).toMatchObject({ address: 'file:2', cli: 'codex' });
+    expect(readIncidents(s.tpm)).toEqual([]);
+    await reviveStoppedStaff(s.tpm, { wait: 0 });
+    expect(requireRole(s.tpm, 'AI-8.staff').address).toBe('file:3');
+  });
+
+  test('台帳に書けない間も、起こし直す（書くのだけを飛ばす）', async () => {
+    const s = await stage(STOPPED);
+    ledger(s.tpm).write('migrated.jsonc', { status: 'undoing', at: NOW.toISOString(), by: { by: 'tpm', role: 'tpm' }, keep: 'p' });
+    const lines = await reviveStoppedStaff(s.tpm, { wait: 0 });
+    expect(lines.some(l => l.startsWith('台帳に書きました'))).toBe(false);
+    expect(requireRole(s.tpm, 'AI-8.staff').address).toBe('file:3');
   });
 });
 
