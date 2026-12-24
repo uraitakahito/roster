@@ -409,7 +409,7 @@ castlist 5.1.0 から、castlist は使用量・出来事・仕事の表を、�
 | `actions-stopwatch-url` | `<頭>_ACTIONS_STOPWATCH_URL` | actions-stopwatch の聞く先（同じ形） |
 
 - `<頭>` は画面のサーバーの環境変数の頭で、今の lightboard では `LIGHTBOARD`（`cli/src/board.ts` の表の `envPrefix`）。
-- 任意の聞く先の 2 つは、lightboard には渡す（入口の確かめ（段 9）は `/api/home` の必ず要る 3 つを 1 つずつ見るので、任意の 2 つが通っても、必ず要る物の落ちを見逃さない）。前の画面のサーバー callboard には渡さない（入口を「つながっています」の数で見るので、任意の 2 つが通ると、必ず要る 1 つが落ちても数が揃ってしまうため。`cli/src/board.ts` の表の `optional`）。
+- 任意の聞く先の 2 つは、書いた物を lightboard に渡す（入口の確かめ（段 9）は `/api/home` の必ず要る 3 つを 1 つずつ見るので、任意の 2 つが通っても、必ず要る物の落ちを見逃さない）。
 - 知らない欄・形の違う値は、設定を読む時に誤りで止まる。
 - 直下の folder の設定に書いた値は読まない（`castlist` と同じ）。
 - **値を替えた時**: 動いている画面のサーバーには効かない（環境変数は container を作る時に決まる）。次に `roster setup` が作る時に効く。版を上げる時の 1 行は、今の container の `-e` を写すので、この値ではなく、その環境の値になる。

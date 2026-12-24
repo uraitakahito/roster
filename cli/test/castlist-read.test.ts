@@ -101,7 +101,7 @@ function auditorWorld(url = fake.url): { w: World, auditor: Context } {
   return { w, auditor: { ...base, env: { ...base.env, ROSTER_KEY: 'audit', ROSTER_ROLE: 'auditor' } } };
 }
 
-// セッションのパネル（相関図）は、castlist でなく、画面のサーバー（callboard）にある（castlist は 2.0.0 から画面を持たない）。
+// セッションのパネル（相関図）は、castlist でなく、画面のサーバー（lightboard）にある（castlist は 2.0.0 から画面を持たない）。
 const page = (url: string): string => `${CALLBOARD_URL}${url}`;
 /** セッションのパネル（相関図の `?session=<id>`）の URL。 */
 const sessionPage = (id: string): string => page(`/graph/network?session=${id}`);

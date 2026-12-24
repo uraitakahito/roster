@@ -85,12 +85,6 @@ roster infra list
 - 起こした後・版を上げた後は、運用のページの「確かめる」を流す（`container list`・`/healthz` の `status` が `ok` で `version` が起こした版で `web` が `built` か・`lsof` で `127.0.0.1:8803` だけに開いているか・`/api/home` の上流の 5 つが `up` か・`container logs lightboard`）。画面の path は、どれも同じ 1 枚を返すので 200 だけで見ない。画面の API（`/api/tasks`・`/api/messages`・`/api/pages`・`/api/usage`・`/api/four-keys`）が 200 で中身を返すか（課題が 1 つ以上ある・Four Keys が「設定が無い」でない など）と、新着の知らせ（`/api/events`）がつながるかを見る。上流に届かない時は、artifact-shelf・pagetray の container を**自分の判断で作り直さない**（止めるのは「TPM に相談」の手続き。依頼書にあるか、【ask-tpm】で答えを得てから、運用のページの「起こす」のとおりに作り直す）。出力を結果のページに載せる。
 - castlist の container の手は打たない（castlist を起こす・止めるのは Product Manager だけ。版を上げるのは下の「セッションの台帳（castlist）の版上げ」の命令だけ）。lightboard の聞く先に castlist の名を書くだけ。
 
-### 前の画面のサーバー（callboard）
-
-- lightboard に入れ替える前の画面のサーバー（環境 `callboard`）。入れ替えの後 7 日は戻せるように、container は止めて残す（消さない・起こさない。8803 番を lightboard が持つ）。手元の image・`.callboard-version`・守りの宣言も残す。
-- 戻すのは、依頼書で頼まれた時だけ。手順は運用のページの「前の画面のサーバー（callboard）」の「callboard へ戻す」（lightboard を止め、8803 番が空いたのを見てから callboard を起こす。入れ替えの PR の revert の merge と roster の本体の pull の後に、lightboard を 8810 番に作り直す）。命令は `roster infra run callboard -- <命令>`（「TPM に相談」の手続き）。
-- 7 日の後に消すのも、依頼書で頼まれた時だけ（Product Manager の言葉で。順は運用のページ）。
-
 ### 使用量を見る画面（heptascope）
 
 - AI の使用量（トークンと額）を見る画面（環境 `heptascope`。`127.0.0.1:8804` で待つ、別の repo の heptascope の container。0.34.x までの名は hexascope。設定に書いたデータソース（8804 では castlist の frame の口）の frame を読むだけ。0.32.0 から、castlist の API（`ListUsage`・`ListEvents`）は自分では呼ばない）。image を取る・起こす・止める・版を上げるのはこのメンバー。data は持たない（volume は無い。写しも移行も要らない）。
