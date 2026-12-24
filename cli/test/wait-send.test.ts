@@ -1,7 +1,7 @@
 // 状態 wait の字（待ち）を、castlist の待ちの表（PutWait。castlist 6.2.0 から）へ送る（t-5f7p の plan-7 の 5）。偽の castlist（fake-castlist.ts）を使い、
 // 本物の castlist には触らない。字の扱い（秘密の形を伏せる・home を縮める・制御文字・256 字）・番号・控え・送り直し・答えの分け方を見る。
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
 import { sessionStart } from '../src/commands/castlist.ts';
@@ -14,7 +14,7 @@ import { requireRole } from '../src/roster.ts';
 import { roleEnv } from '../src/run-role.ts';
 import { MASK, maskSecrets } from '../src/secrets.ts';
 import { statusFile } from '../src/status.ts';
-import { flushWaits, MAX_AGE_MS, readPendingWaits, WAIT_LOCK_FILE, WAIT_PENDING_FILE, WAIT_REFUSED_FILE, waitKindOf, waitSendsSettled, waitSeqFile, waitText } from '../src/wait-send.ts';
+import { dropWaitLock, flushWaits, MAX_AGE_MS, takeWaitLock, readPendingWaits, WAIT_LOCK_FILE, WAIT_PENDING_FILE, WAIT_REFUSED_FILE, waitKindOf, waitSendsSettled, waitSeqFile, waitText } from '../src/wait-send.ts';
 import { startCastlist, type CastlistSeen, type FakeCastlist } from './fake-castlist.ts';
 import { BRIEF, staffRoot, world, type World } from './helpers.ts';
 
@@ -417,5 +417,25 @@ describe('review-15 の直し', () => {
     expect(se.state.read<{ wait: string }>(statusFile('file:1'))?.wait).toBe('作業中: 控えが壊れている');
     expect(errors.join('')).toContain('roster: castlist へ送る待ち: 控えを書けないので送らない');
     expect(errors.join('')).not.toContain('秘密めいた字');
+  });
+});
+
+describe('review-16 の直し', () => {
+  test('外す権利の folder が残っていても、鍵は締めの内に誤りを投げる（回り続けない）。古い権利の folder は次の回に片付く', async () => {
+    const { se } = await launched();
+    const lock = join(se.state.dir, WAIT_LOCK_FILE);
+    mkdirSync(dirname(lock), { recursive: true });
+    writeFileSync(lock, JSON.stringify({ at: Date.now() - 60 * 1000, pid: 1, token: 'stale' }));
+    mkdirSync(`${lock}.reclaim`);
+    const started = Date.now();
+    expect(() => takeWaitLock(se, 100)).toThrow();
+    expect(Date.now() - started).toBeLessThan(500);
+    // 権利の folder が古くなれば（外す途中で落ちた process の物）、片付けてから外して取れる。
+    const old = new Date(Date.now() - 60 * 1000);
+    utimesSync(`${lock}.reclaim`, old, old);
+    const held = takeWaitLock(se, 500);
+    expect(existsSync(`${lock}.reclaim`)).toBe(false);
+    dropWaitLock(held);
+    expect(existsSync(lock)).toBe(false);
   });
 });

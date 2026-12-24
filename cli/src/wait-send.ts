@@ -18,7 +18,7 @@
 //   wait/pending.lock.reclaim: 残った鍵を外す権利（一度に 1 つの process だけが外す）。
 // - wait-refused.jsonl: castlist が断った（400・409）待ちの id と答えの番号だけ（字は書かない）。
 import { randomUUID } from 'node:crypto';
-import { linkSync, mkdirSync, readFileSync, rmdirSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { linkSync, mkdirSync, readFileSync, renameSync, rmdirSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { Context } from './context.ts';
 import { castlistUrl, putWaitRow, type CastlistWaitKind, type Reply } from './castlist.ts';
@@ -118,9 +118,11 @@ export interface Held {
 /**
  * 残った鍵を外す。外すのは、一度に 1 つの process だけ（隣の folder `<鍵>.reclaim` を mkdir で取った物）で、取った後に鍵を読み直し、
  * 見た時と中身と印が同じ時だけ消す（2 つの process が同じ残った鍵を見て、片方が消して取り直した新しい鍵を、もう片方が消さないように）。
- * 外す権利の folder が LOCK_STALE_MS より古ければ、外す途中で落ちた process の物とみなして消す。
+ * 外す権利を取れた時だけ true（呼ぶ側はすぐ取り直す）。取れない時は false（呼ぶ側は締めを見て少し待つ）。
+ * 権利の folder が LOCK_STALE_MS より古ければ、外す途中で落ちた process の物とみなし、自分だけの名へ rename で移してから消す
+ * （rename は 1 つの process だけが通るので、ほかが取り直した新しい folder を消さない）。その回は外さず、次の回に mkdir から取り直す。
  */
-function reclaim(file: string, seen: { text: string, ino: number, mtimeMs: number }): void {
+function reclaim(file: string, seen: { text: string, ino: number, mtimeMs: number }): boolean {
   const guard = `${file}.reclaim`;
   try {
     mkdirSync(guard);
@@ -128,12 +130,16 @@ function reclaim(file: string, seen: { text: string, ino: number, mtimeMs: numbe
   catch (e) {
     if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
     try {
-      if (Date.now() - statSync(guard).mtimeMs >= LOCK_STALE_MS) rmdirSync(guard);
+      if (Date.now() - statSync(guard).mtimeMs >= LOCK_STALE_MS) {
+        const moved = `${guard}.${process.pid}.${randomUUID()}.gone`;
+        renameSync(guard, moved);
+        rmdirSync(moved);
+      }
     }
     catch {
-      // 外す権利を持つ process が今消した: 次の回に見直す。
+      // ほかの process が先に移した・権利を持つ process が今消した: 次の回に見直す。
     }
-    return;
+    return false;
   }
   try {
     const again = lockSeen(file);
@@ -142,6 +148,7 @@ function reclaim(file: string, seen: { text: string, ino: number, mtimeMs: numbe
   finally {
     rmdirSync(guard);
   }
+  return true;
 }
 
 /**
@@ -165,10 +172,8 @@ export function takeWaitLock(ctx: Pick<Context, 'state'>, waitMs: number): Held 
         if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
       }
       const seen = lockSeen(file);
-      if (seen !== undefined && staleLock(seen)) {
-        reclaim(file, seen);
-        continue;
-      }
+      // 外せた時だけすぐ取り直す。外す権利をほかが持つ時は、下の締めの判じと待ちへ進む（権利の folder が残っても回り続けない）。
+      if (seen !== undefined && staleLock(seen) && reclaim(file, seen)) continue;
       if (Date.now() >= until) throw new Error('wait lock busy');
       pauseSync(Math.min(20, Math.max(1, until - Date.now())));
     }
