@@ -204,10 +204,13 @@ const _l = "label";
 const _lAA = "lastActiveAt";
 const _lB = "launchedBy";
 const _lEA = "lastExitedAt";
+const _lECMU = "longExtraCostMicroUsd";
 const _lET = "lastExitType";
 const _lI = "linksIn";
 const _lIi = "linkId";
 const _lO = "linksOut";
+const _lRC = "longRequestCount";
+const _lTT = "longThresholdTokens";
 const _la = "labels";
 const _li = "links";
 const _lig = "light";
@@ -631,13 +634,13 @@ export var PutSettingOutput$: StaticStructureSchema = [3, n2, _PSO,
 ];
 export var PutUsageInput$: StaticStructureSchema = [3, n2, _PUI,
   0,
-  [_uI, _is, _by, _mo, _sp, _sT, _fA, _tA, _aRC, _iT, _oT, _cRT, _cWT, _cWTa, _wSR, _wFR, _cMU, _pTIT, _bu, _sA, _ag, _iCMU, _oCMU, _cRCMU, _cWCMU, _cWCMUa, _ef],
-  [[0, 1], 0, 0, 0, 0, 0, 5, 5, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, () => UsageBuckets, 5, 0, 1, 1, 1, 1, 1, 0], 20
+  [_uI, _is, _by, _mo, _sp, _sT, _fA, _tA, _aRC, _iT, _oT, _cRT, _cWT, _cWTa, _wSR, _wFR, _cMU, _pTIT, _bu, _sA, _ag, _iCMU, _oCMU, _cRCMU, _cWCMU, _cWCMUa, _ef, _lRC, _lECMU, _lTT],
+  [[0, 1], 0, 0, 0, 0, 0, 5, 5, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, () => UsageBuckets, 5, 0, 1, 1, 1, 1, 1, 0, 1, 1, 1], 20
 ];
 export var PutUsageOutput$: StaticStructureSchema = [3, n2, _PUO,
   0,
-  [_i, _mo, _sp, _sT, _fA, _tA, _aRC, _iT, _oT, _cRT, _cWT, _cWTa, _wSR, _wFR, _cMU, _pTIT, _bu, _sA, _rA, _cS, _st, _sI, _ag, _iCMU, _oCMU, _cRCMU, _cWCMU, _cWCMUa, _tIT, _ef],
-  [0, 0, 0, 0, 5, 5, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, () => UsageBuckets, 5, 5, 2, [1, 32], 0, 0, 1, 1, 1, 1, 1, 1, 0], 22
+  [_i, _mo, _sp, _sT, _fA, _tA, _aRC, _iT, _oT, _cRT, _cWT, _cWTa, _wSR, _wFR, _cMU, _pTIT, _bu, _sA, _rA, _cS, _st, _sI, _ag, _iCMU, _oCMU, _cRCMU, _cWCMU, _cWCMUa, _tIT, _ef, _lRC, _lECMU, _lTT],
+  [0, 0, 0, 0, 5, 5, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, () => UsageBuckets, 5, 5, 2, [1, 32], 0, 0, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1], 22
 ];
 export var PutWaitInput$: StaticStructureSchema = [3, n2, _PWI,
   0,
@@ -731,8 +734,8 @@ export var ToolUseNotes$: StaticStructureSchema = [3, n2, _TUN,
 ];
 export var Usage$: StaticStructureSchema = [3, n2, _Us,
   0,
-  [_i, _mo, _sp, _sT, _fA, _tA, _aRC, _iT, _oT, _cRT, _cWT, _cWTa, _wSR, _wFR, _cMU, _pTIT, _bu, _sA, _rA, _cS, _sI, _ag, _iCMU, _oCMU, _cRCMU, _cWCMU, _cWCMUa, _tIT, _ef],
-  [0, 0, 0, 0, 5, 5, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, () => UsageBuckets, 5, 5, 2, 0, 0, 1, 1, 1, 1, 1, 1, 0], 21
+  [_i, _mo, _sp, _sT, _fA, _tA, _aRC, _iT, _oT, _cRT, _cWT, _cWTa, _wSR, _wFR, _cMU, _pTIT, _bu, _sA, _rA, _cS, _sI, _ag, _iCMU, _oCMU, _cRCMU, _cWCMU, _cWCMUa, _tIT, _ef, _lRC, _lECMU, _lTT],
+  [0, 0, 0, 0, 5, 5, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, () => UsageBuckets, 5, 5, 2, 0, 0, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1], 21
 ];
 export var UsageBucket$: StaticStructureSchema = [3, n2, _UB,
   0,

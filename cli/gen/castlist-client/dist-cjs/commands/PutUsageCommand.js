@@ -21,6 +21,8 @@ const schemas_0_1 = require("../schemas/schemas_0");
  * - 額の内訳（`inputCostMicroUsd`・`outputCostMicroUsd`・`cacheReadCostMicroUsd`・`cacheWrite5mCostMicroUsd`・
  *   `cacheWrite1hCostMicroUsd`）は、5 つみな付けるか、みな付けない（一部だけなら 400）。付ければ、和は行の
  *   `costMicroUsd` と合う（違えば 400）。付けない行は、答えにも欄ごと無い。読む側は、在る行の内訳だけを足す。
+ * - 長い入力の割増（6.4.0 から。`longRequestCount`・`longExtraCostMicroUsd`・`longThresholdTokens`）は、送り手が値段の表で数えた物。
+ *   castlist は境と値段を持たず、上の欄の決まり（組・上限）だけを見る。前の行に後から足す道は無い（行は書き替えない）。
  * - 知らない model の名は、初めて来た時に一覧に足す。
  * @example
  * Use a bare-bones client and the command you need to make an API call.
@@ -64,6 +66,9 @@ const schemas_0_1 = require("../schemas/schemas_0");
  *   ],
  *   sentAt: new Date("TIMESTAMP"), // required
  *   effort: "STRING_VALUE",
+ *   longRequestCount: Number("long"),
+ *   longExtraCostMicroUsd: Number("long"),
+ *   longThresholdTokens: Number("long"),
  * };
  * const command = new PutUsageCommand(input);
  * const response = await client.send(command);
@@ -104,6 +109,9 @@ const schemas_0_1 = require("../schemas/schemas_0");
  * //   totalInputTokens: Number("long"),
  * //   sessionId: "STRING_VALUE", // required
  * //   effort: "STRING_VALUE",
+ * //   longRequestCount: Number("long"),
+ * //   longExtraCostMicroUsd: Number("long"),
+ * //   longThresholdTokens: Number("long"),
  * // };
  *
  * ```

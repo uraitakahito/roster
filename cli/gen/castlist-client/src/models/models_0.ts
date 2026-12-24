@@ -2097,6 +2097,25 @@ export interface Usage {
    * @public
    */
   effort?: string | undefined;
+
+  /**
+   * 長い入力の割増の値段で数えた API リクエストの数（6.4.0 から）。送り手が送らなかった行（6.4.0 より前に受けた行も）には無い。
+   * 在る行は、割増の無い model でも在る（0）。`longExtraCostMicroUsd` と 2 つとも在るか、2 つとも無い（2 つで同じ記述）。
+   * @public
+   */
+  longRequestCount?: number | undefined;
+
+  /**
+   * 長い入力の割増で余分になった額（6.4.0 から。100 万分の 1 ドル）。在る無しは `longRequestCount` と同じ（2 つで同じ記述）。
+   * @public
+   */
+  longExtraCostMicroUsd?: number | undefined;
+
+  /**
+   * その行の model の長い入力の割増の境（6.4.0 から）。境の無い model の行と、送り手が送らなかった行には無い（2 つで同じ記述）。
+   * @public
+   */
+  longThresholdTokens?: number | undefined;
 }
 
 /**
@@ -2980,6 +2999,34 @@ export interface PutUsageInput {
    * @public
    */
   effort?: string | undefined;
+
+  /**
+   * その区間の API リクエストのうち、長い入力の割増の値段で数えた数（6.4.0 から）。割増は、total input tokens が
+   * model の境（`longThresholdTokens`）を越えた API リクエストを、リクエストの全部の欄で高い値段にする物（Claude Haiku 5.5 の
+   * 100,000 token・gpt-6.3-astra の 272,000 token など。境と値段は送り手の値段の表が持つ）。
+   * `longExtraCostMicroUsd` と 2 つとも付けるか、2 つとも付けない（一方だけなら 400）。付けるなら `apiRequestCount` 以下（越えれば 400）。
+   * 割増の無い model の行は 0 で送ってよい。読む側は、欄の在る行を「送り手が割増を数えた行」と読む。無い行は、前の行（6.4.0 より前）か、
+   * 送り手が割増を数えなかった行（roster では値段の表に無い model の行）で、どちらも段（`buckets`）から数える。
+   * 付けた時だけ、同じ id の本文の比べに入る。欄の並びを替えないよう、終わりに置く。
+   * @public
+   */
+  longRequestCount?: number | undefined;
+
+  /**
+   * 長い入力の割増で余分になった額（6.4.0 から。100 万分の 1 ドル）: 割増のリクエストの額から、同じリクエストを長い入力の
+   * 割増でない値段（速いリクエストの倍は同じに掛ける）で数えた額を引いた物（長い入力の分だけ）。`costMicroUsd` 以下（越えれば 400）。`longRequestCount` が 0 なら 0（違えば 400）。
+   * 付けた時だけ、同じ id の本文の比べに入る。
+   * @public
+   */
+  longExtraCostMicroUsd?: number | undefined;
+
+  /**
+   * その行の model の長い入力の割増の境（6.4.0 から。total input tokens がこれを越えると割増）。境の無い model には付けない。
+   * `longRequestCount` を付けた時だけ付けられ（無しに付ければ 400）、`longRequestCount` が 1 以上なら要る（無ければ 400）。
+   * 付けた時だけ、同じ id の本文の比べに入る。
+   * @public
+   */
+  longThresholdTokens?: number | undefined;
 }
 
 /**
@@ -3166,6 +3213,25 @@ export interface PutUsageOutput {
    * @public
    */
   effort?: string | undefined;
+
+  /**
+   * 長い入力の割増の値段で数えた API リクエストの数（6.4.0 から）。送り手が送らなかった行（6.4.0 より前に受けた行も）には無い。
+   * 在る行は、割増の無い model でも在る（0）。`longExtraCostMicroUsd` と 2 つとも在るか、2 つとも無い（2 つで同じ記述）。
+   * @public
+   */
+  longRequestCount?: number | undefined;
+
+  /**
+   * 長い入力の割増で余分になった額（6.4.0 から。100 万分の 1 ドル）。在る無しは `longRequestCount` と同じ（2 つで同じ記述）。
+   * @public
+   */
+  longExtraCostMicroUsd?: number | undefined;
+
+  /**
+   * その行の model の長い入力の割増の境（6.4.0 から）。境の無い model の行と、送り手が送らなかった行には無い（2 つで同じ記述）。
+   * @public
+   */
+  longThresholdTokens?: number | undefined;
 }
 
 /**
