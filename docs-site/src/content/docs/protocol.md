@@ -184,7 +184,7 @@ roster の控えの file と欄の名（`gapLast`・`gapFrom`・`gapPending`・�
   - **文脈の大きさ**（`contextTokens`）: 1 つ前のリクエストの cache の読み + 書き（5 分・1 時間）のトークン。
   - **当たり・外れ**（`result`）: 文脈の大きさが 5,000 トークンより大きく、このリクエストで読めたのがその半分より少なければ外れ（`miss`）。ほかは当たり（`hit`）。
   - **圧縮の後**（`afterCompaction`）: 1 つ前のリクエストとの間に、写しの圧縮の印（`compact_boundary`）が在る。
-  - **本会話か subagent か**（`agent`）: subagent の写しなら、その種類（`agentType`）。本会話なら無い。
+  - **本会話か subagent か**（`agent`）: subagent の写しなら、その種類（`agentType`。`general-purpose` で `name` があれば `general-purpose:<名>`。名の末の `-<数>` は落とす。[agent type](/agents/)）。本会話なら無い。
   - **書きの額**（`writeCostMicroUsd`）: このリクエストの cache の書きの額（[トークンの使用量](#トークンの使用量)と同じ値段の表で、5 分と 1 時間を分けて数える。100 万分の 1 ドル）。当たりの行にも入れる。
   - **送る行**: 間隔が 1 分以上か、外れの行だけ。1 分より短い当たりは送らない。
 - **写されたリクエスト**: 同じ起こしのほかの session の写し（resume・fork で写された行）のリクエストは、使用量と同じく送らないが、次のリクエストの「前のリクエスト」には使う。

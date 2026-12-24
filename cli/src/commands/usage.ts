@@ -194,7 +194,18 @@ export function transcriptOf(ctx: Pick<Context, 'env'>, record: Pick<UsageSessio
   return folders.map(f => join(projects, f, `${record.session}.jsonl`)).find(p => existsSync(p));
 }
 
-/** subagent の写しと、その種類。写しの隣の `<session の id>/subagents/*.jsonl`。種類は `*.meta.json` の agentType（無ければ agent）。 */
+/** 種類 `general-purpose` に、呼んだ名（末の `-<数>` を落とした物）を `:` で添える。ほかの種類と、名の無い時は種類のまま。 */
+export function withHelperName(type: string, name: unknown): string {
+  if (type !== 'general-purpose' || typeof name !== 'string') return type;
+  const base = name.trim().replace(/-\d+$/, '');
+  return base === '' ? type : `${type}:${base}`;
+}
+
+/**
+ * subagent の写しと、その種類。写しの隣の `<session の id>/subagents/*.jsonl`。種類は `*.meta.json` の agentType（無ければ name、どちらも無ければ agent）。
+ * 種類が general-purpose で meta に名（Agent の呼びの name）があれば、`general-purpose:<名>` と名を添える（t-c45t。/code-review の助手とほかの照らしを分けるため。
+ * 名の末の `-2` などの番号は落とす。castlist は 6.3.0 から、解説を `:` の前の種類からも引く）。
+ */
 export function agentFiles(transcript: string, sid: string): { path: string, agent: string }[] {
   const folder = join(dirname(transcript), sid, 'subagents');
   let names: string[];
@@ -208,7 +219,7 @@ export function agentFiles(transcript: string, sid: string): { path: string, age
     let agent = 'agent';
     try {
       const meta = JSON.parse(readFileSync(join(folder, name.replace(/\.jsonl$/, '.meta.json')), 'utf8')) as { agentType?: unknown, name?: unknown };
-      if (typeof meta.agentType === 'string' && meta.agentType !== '') agent = meta.agentType;
+      if (typeof meta.agentType === 'string' && meta.agentType !== '') agent = withHelperName(meta.agentType, meta.name);
       else if (typeof meta.name === 'string' && meta.name !== '') agent = meta.name;
     }
     catch {
