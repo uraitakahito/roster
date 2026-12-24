@@ -1,12 +1,12 @@
 ---
 title: メンバーのあいだの決まり
-description: 決まりは protocol.md の文と roster の CLI に分けてある。層の分け方・見出しの流れ・状態・guard
+description: 決まりは protocol.md と roster の CLI に分けてある。層の分け方・見出しの流れ・状態・guard
 ---
 
-メンバーどうしのやりとりは、文とコードに分けてある。
+メンバーどうしのやりとりの決まりは、`protocol.md` と `roster` の CLI に分けてある。
 
-- **文**（`skill-sets/core/.claude/skills/_shared/protocol.md`）: いつ・なぜ知らせるか、どの命令を打つか。どのメンバーもこれを読む。
-- **コード**（`cli/src/`）: 見出しの表・メッセージの書式・課題への記録・状態の字・名簿。メンバーは `roster` の命令を打ち、命令が道具（hc・herdr-app・acli・gh）を動かす。
+- **`protocol.md`**（`skill-sets/core/.claude/skills/_shared/protocol.md`）: いつ・なぜ知らせるか、どの命令を打つか。どのメンバーもこれを読む。
+- **`roster` の CLI**（`cli/src/`）: 見出しの表・メッセージの書式・課題への記録・状態の字・名簿。メンバーは `roster` の命令を打ち、命令が道具（hc・herdr-app・acli・gh）を動かす。
 
 「メンバー」は、役割を 1 つ受け持つ Claude Code 1 人ぶんの組（名簿の 1 行・herdr の居場所・そこで動く Claude Code）。メンバーは `/clear` の後も同じ物で、Claude Code の session 1 つは「セッション」と呼ぶ（メンバー 1 人が、`/clear` や起こし直しで、いくつものセッションをこなす。[セッションの台帳](#セッションの台帳castlist)）。code と命令では、メンバーを英語で member と書き（`roster member add`・`--members`・名簿の控え `repo-members.jsonl`）、メンバーの居場所は workspace と書く（型の `Workspace…`）。英語の前の名は seat（t-2gjz まで。状態の folder の `file-transport/seats/` は、その名のまま）。前の名は「担当」と「アクター」（2026-12 の t-2gjz まで）、その前は「席」（t-mmen まで）。どれも台帳・監査のページ・ほかの repo には残る。
 
@@ -19,7 +19,7 @@ TPM（Technical Program Manager）メンバーが書く依頼書には、その�
 | 層 | 中身 | 置き場所 |
 |---|---|---|
 | 役割 | 誰が何を受け持つか | `skill-sets/` の `SKILL.md` |
-| 決まり | 見出し・順番・記録・名簿 | `protocol.md` の文と、`cli/src/protocol.ts`・`cli/src/roster.ts`・`cli/src/commands/` |
+| 決まり | 見出し・順番・記録・名簿 | `protocol.md` と、`cli/src/protocol.ts`・`cli/src/roster.ts`・`cli/src/commands/` |
 | 連携の道具 | メンバーを起こす・居場所の題と状態を出す（メッセージは運ばない） | `cli/src/transport/`（`herdr`・試験用の `file`） |
 | メッセージキュー | メンバーどうしのメッセージを預かり、受け手ごとに配る | `cli/src/mailroom/`（`nats`・試験用の `memory`） |
 | 課題管理の道具 | 課題を読む・課題に記録を書く・課題を進行中にする・課題を閉じる | `cli/src/tracker/`（`jira`・`github`・`none`） |
