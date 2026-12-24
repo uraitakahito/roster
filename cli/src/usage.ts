@@ -448,6 +448,7 @@ export function toRows(requests: readonly ApiRequest[], prices: readonly Price[]
  * 区間は、いちばん早い始めと、いちばん遅い終わり。種類（model など）は見ない（呼ぶ側が、足したい行だけを渡す）。行が無ければ undefined。
  * 額の内訳は、みな内訳を持つ時だけ足す（castlist 2.3.0 より前に送った行は持たない。1 つでも無ければ、和にも内訳は無い）。
  * 長い入力の割増の数と余分の額も、みな持つ時だけ足し、境は、みな同じ境を持つ時だけ残す（castlist 6.4.0 より前の行・値段の表に無い model の行は持たない）。
+ * 割増の足し方は castlist の docs（api.md）の読む側の決まりの写しで、今は読む所が無い（突き合わせ（usage-check）は数と額だけを比べる。t-6pqc）。
  */
 export function sumRows(rows: readonly StoredRow[]): (Omit<StoredRow, 'model' | 'effort' | 'agent' | 'speed' | 'serviceTier'>) | undefined {
   const [first] = rows;
