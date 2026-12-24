@@ -98,6 +98,19 @@ export interface CastlistFrame {
   agentDocsUrl?: string
 }
 
+/**
+ * 画面のサーバー（roster setup の段 7 が作る callboard。board.ts）を作る 1 行に渡す値。書いた欄だけ（t-5f7p）。
+ * 書かなければ、返事の先を付け始めた時刻は作る時刻になり、任意の聞く先は渡さない。
+ */
+export interface BoardSettings {
+  /** 返事の先を付け始めた時刻（`exchanges-since`。`<頭>_EXCHANGES_SINCE`）。 */
+  exchangesSince?: string
+  /** four-keys の聞く先（`four-keys-url`。container の名の URL。任意の聞く先を渡す画面のサーバーだけに渡す）。 */
+  fourKeysUrl?: string
+  /** actions-stopwatch の聞く先（`actions-stopwatch-url`。同じ）。 */
+  actionsStopwatchUrl?: string
+}
+
 /** 設定の file 1 つ（`.claude/roles/` の config）を読んだ物。書かない欄は既定で埋める。 */
 export interface FileConfig {
   tracker: Tracker
@@ -113,6 +126,8 @@ export interface FileConfig {
   castlistFrame?: CastlistFrame
   /** four-keys（開発の Four Keys を数えるサーバー）の URL。書かなければ、起こし直しを送らない。設定の欄の名は `four-keys`。 */
   fourKeys?: string
+  /** 画面のサーバーを作る 1 行に渡す値（書いた欄だけ）。設定の欄の名は `board`。 */
+  board?: BoardSettings
   /** メッセージを配る道（書いた時だけ。書いても書かなくても、いつも NATS で配る）。 */
   messages?: MessageRoute
   /** 文書の食い違いの扱い（書いた時だけ）。設定の欄の名は `on-doc-mismatch`。 */
@@ -156,6 +171,8 @@ export interface RolesConfig {
   castlistFrame?: CastlistFrame
   /** four-keys の URL（project の folder の設定だけ。$ROSTER_FOUR_KEYS_URL が勝つ。four-keys.ts の fourKeysUrl）。 */
   fourKeys?: string
+  /** 画面のサーバーを作る 1 行に渡す値（project の folder の設定だけ。書いた欄だけ）。 */
+  board?: BoardSettings
   /** メッセージを配る道（project の folder の設定に書いた時だけ。書いても書かなくても、いつも NATS で配る）。 */
   messages?: MessageRoute
   /** 集めた設定（project の folder 自身が先頭、次に直下の folder を名前の順）。 */
@@ -219,6 +236,7 @@ function fileConfig(config: Record<string, unknown>, configFile: string): FileCo
     ...castlistField(config.castlist, configFile),
     ...castlistFrameField(config['castlist-frame'], configFile),
     ...fourKeysField(config['four-keys'], configFile),
+    ...boardField(config.board, configFile),
     ...messagesField(config.messages, configFile),
     ...(config['on-doc-mismatch'] === undefined ? {} : { onDocMismatch: oneOf(config['on-doc-mismatch'], DOC_MISMATCH, 'report', 'on-doc-mismatch', configFile) }),
   };
@@ -280,6 +298,46 @@ function castlistFrameField(value: unknown, configFile: string): Pick<FileConfig
       ...(glossaryUrl === undefined ? {} : { glossaryUrl }),
       ...(links === undefined ? {} : { links: JSON.stringify(links) }),
       ...(agentDocsUrl === undefined ? {} : { agentDocsUrl }),
+    },
+  };
+}
+
+const BOARD_FIELDS = ['exchanges-since', 'four-keys-url', 'actions-stopwatch-url'];
+/** 秒までの UTC の時刻（画面のサーバーが受ける形）。 */
+const BOARD_SINCE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
+/** container の中から container の名で引く URL（`http://four-keys.box:8080` など。host の 127.0.0.1 は、container の中では container 自身）。口は要る（lightboard が起きる時に、口の無い・範囲の外の URL を断る）。 */
+const BOARD_URL = /^http:\/\/[a-z0-9][a-z0-9.-]*\.box:(\d{1,5})$/;
+
+/** 暦に在る時刻か（Date.parse は 2 月 30 日・24 時を次へ繰り上げて通すので、UTC に戻して元の字と比べる。画面のサーバーは起きる時に、暦に無い時刻を断る。t-5f7p の review-8 の指摘 1）。 */
+function onCalendar(since: string): boolean {
+  const t = Date.parse(since);
+  return !Number.isNaN(t) && new Date(t).toISOString().replace(/\.000Z$/, 'Z') === since;
+}
+
+/** board の欄。書いた欄だけを返す。 */
+function boardField(value: unknown, configFile: string): Pick<FileConfig, 'board'> {
+  if (value === undefined) return {};
+  const shape = `${configFile} の board は { "exchanges-since": "<UTC の時刻>", "four-keys-url": "<URL>", "actions-stopwatch-url": "<URL>" } の形にしてください（書く欄だけ）`;
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new TpmError(shape);
+  const fields = value as Record<string, unknown>;
+  const unknown = Object.keys(fields).filter(k => !BOARD_FIELDS.includes(k));
+  if (unknown.length > 0) throw new TpmError(`${shape}。知らない欄: ${unknown.join('・')}`);
+  const since = fields['exchanges-since'];
+  if (since !== undefined && (typeof since !== 'string' || !BOARD_SINCE.test(since) || !onCalendar(since))) throw new TpmError(`${configFile} の board の exchanges-since は 2026-11-28T08:21:46Z の形（秒までの UTC。暦に在る日と 00〜23 時）にしてください`);
+  const url = (name: string): string | undefined => {
+    const v = fields[name];
+    if (v === undefined) return undefined;
+    const port = typeof v === 'string' ? Number(BOARD_URL.exec(v)?.[1]) : Number.NaN;
+    if (typeof v !== 'string' || !(port >= 1 && port <= 65535)) throw new TpmError(`${configFile} の board の ${name} は http://<名>.box:<port> の形（container の名で引く URL。口は 1〜65535 で省かない。終わりの / は付けない）にしてください`);
+    return v;
+  };
+  const fourKeysUrl = url('four-keys-url');
+  const actionsStopwatchUrl = url('actions-stopwatch-url');
+  return {
+    board: {
+      ...(typeof since === 'string' ? { exchangesSince: since } : {}),
+      ...(fourKeysUrl === undefined ? {} : { fourKeysUrl }),
+      ...(actionsStopwatchUrl === undefined ? {} : { actionsStopwatchUrl }),
     },
   };
 }
@@ -551,6 +609,7 @@ export function composeRolesConfig(project: string, ownFile?: string): RolesConf
     ...(own.config.castlist === undefined ? {} : { castlist: own.config.castlist }),
     ...(own.config.castlistFrame === undefined ? {} : { castlistFrame: own.config.castlistFrame }),
     ...(own.config.fourKeys === undefined ? {} : { fourKeys: own.config.fourKeys }),
+    ...(own.config.board === undefined ? {} : { board: own.config.board }),
     ...(own.config.messages === undefined ? {} : { messages: own.config.messages }),
     sources,
     ...(folders === undefined ? {} : { folders }),

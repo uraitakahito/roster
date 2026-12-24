@@ -129,6 +129,14 @@ const RECIPES: Record<PinnedName, Recipe> = {
     dns: false,
     restore: rerun,
   },
+  // callboard の作り直し（t-5f7p）。今は 8810 番で並べて動かす（setup の段 8 が宣言から起こす）。入れ替えの後は、段 7 が作る画面のサーバー（board.ts）。
+  'lightboard': {
+    docs: `${DOCS}/roster/operations/ の「画面のサーバーの作り直し（lightboard）」の「版を上げる」`,
+    who: devops('lightboard'),
+    backup: () => 'data は無いので、写しは要らない',
+    dns: false,
+    restore: rerun,
+  },
 };
 
 /** 越える時に知らせる版（読む側を先に上げる・戻せない移行）。castlist の CHANGELOG の 3.0.0 から。 */
