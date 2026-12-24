@@ -36,7 +36,7 @@ declare const ListSessionsCommand_base: {
  * - `skewed` は時刻ずれの行（セッション・出来事・model と effort）を持つ。true だけを受ける（false は 400。絞らないなら付けない）。
  * - 並びは `sort`（`entered` は初めの登場・`exited` は最後の退場。既定 `entered`）と `order`（既定 `asc`）。値の無いセッションは昇順で先・降順で後。
  *   同じ値は受けた順（同じ向き）。
- * - 頁は keyset で分ける（並べる値と受けた順で後ろから続けるので、辿る間に行が足されても、元の組に穴も重なりも出ない）。
+ * - ページは keyset で分ける（並べる値と受けた順で後ろから続けるので、辿る間に行が足されても、元の組に穴も重なりも出ない）。
  *   `nextToken` は同じ `sort` と `order` の答えの物を渡す（違えば 400。ほかの条件は見ない）。
  * @example
  * Use a bare-bones client and the command you need to make an API call.
@@ -64,6 +64,9 @@ declare const ListSessionsCommand_base: {
  *   order: "STRING_VALUE",
  *   maxResults: Number("int"),
  *   nextToken: "STRING_VALUE",
+ *   include: [ // SessionIncludes
+ *     "STRING_VALUE",
+ *   ],
  * };
  * const command = new ListSessionsCommand(input);
  * const response = await client.send(command);
@@ -92,6 +95,14 @@ declare const ListSessionsCommand_base: {
  * //       effort: "STRING_VALUE",
  * //       url: "STRING_VALUE", // required
  * //       cli: "STRING_VALUE",
+ * //       wait: { // SessionWait
+ * //         kind: "STRING_VALUE", // required
+ * //         text: "STRING_VALUE",
+ * //         hand: true || false, // required
+ * //         changedAt: new Date("TIMESTAMP"), // required
+ * //         skewed: true || false, // required
+ * //       },
+ * //       lastActiveAt: new Date("TIMESTAMP"),
  * //     },
  * //   ],
  * //   nextToken: "STRING_VALUE",

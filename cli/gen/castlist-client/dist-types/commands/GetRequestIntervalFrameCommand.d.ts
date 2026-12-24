@@ -30,7 +30,7 @@ declare const GetRequestIntervalFrameCommand_base: {
  * - 1 行はリクエスト 1 つで、リクエストの時刻の順。列は、時刻・セッションの名・窓に出たセッションのラベルの鍵ごとの列（鍵の順）・model・agent
  *   （本会話は `main`）・結果（`hit`・`miss`・圧縮の直後の `after-compaction`）・間隔（分）・文脈の token・書いた token・外れの額（USD）・
  *   リクエストの数・外れの数・外れの割合（`agg` の比。値は null）。
- * - 頁に分けない。答えが 3.5 MiB を越える所で古い方の行を切り、`truncated` を立てる（`truncatedBy` は `size`）。
+ * - ページに分けない。答えが 3.5 MiB を越える所で古い方の行を切り、`truncated` を立てる（`truncatedBy` は `size`）。
  * @example
  * Use a bare-bones client and the command you need to make an API call.
  * ```javascript

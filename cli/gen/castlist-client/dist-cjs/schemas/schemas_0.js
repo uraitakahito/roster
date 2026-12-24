@@ -1,8 +1,8 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.ListUsageOutput$ = exports.ListUsageInput$ = exports.ListSettingsOutput$ = exports.ListSettingsInput$ = exports.ListSessionsOutput$ = exports.ListSessionsInput$ = exports.ListSessionSettingsOutput$ = exports.ListSessionSettingsInput$ = exports.ListEventsOutput$ = exports.ListEventsInput$ = exports.Link$ = exports.GraphNode$ = exports.GetUsageFrameOutput$ = exports.GetUsageFrameInput$ = exports.GetToolUseFrameOutput$ = exports.GetToolUseFrameInput$ = exports.GetTimelineOutput$ = exports.GetTimelineInput$ = exports.GetSessionSettingAtOutput$ = exports.GetSessionSettingAtInput$ = exports.GetSessionOutput$ = exports.GetSessionLineageOutput$ = exports.GetSessionLineageInput$ = exports.GetSessionInput$ = exports.GetRequestIntervalFrameOutput$ = exports.GetRequestIntervalFrameInput$ = exports.GetHealthOutput$ = exports.GetHealthInput$ = exports.GetGraphOutput$ = exports.GetGraphInput$ = exports.FrameValueNoteText$ = exports.FrameValueNotes$ = exports.FrameValueNote$ = exports.FrameText$ = exports.FrameSource$ = exports.FrameLinkLabel$ = exports.FrameLink$ = exports.FrameField$ = exports.EventRow$ = exports.Event$ = exports.Binding$ = exports.errorTypeRegistries = exports.ValidationException$ = exports.Unavailable$ = exports.PayloadTooLarge$ = exports.NotFound$ = exports.InternalError$ = exports.Forbidden$ = exports.Conflict$ = exports.CastlistServiceException$ = void 0;
-exports.PutEvent$ = exports.ListWork$ = exports.ListUsage$ = exports.ListSettings$ = exports.ListSessionSettings$ = exports.ListSessions$ = exports.ListEvents$ = exports.GetUsageFrame$ = exports.GetToolUseFrame$ = exports.GetTimeline$ = exports.GetSessionSettingAt$ = exports.GetSessionLineage$ = exports.GetSession$ = exports.GetRequestIntervalFrame$ = exports.GetHealth$ = exports.GetGraph$ = exports.ValidationExceptionField$ = exports.SessionSummary$ = exports.WorkSession$ = exports.Work$ = exports.UsageSession$ = exports.UsageBucket$ = exports.Usage$ = exports.ToolUseNotes$ = exports.TimelineEvent$ = exports.SettingRow$ = exports.Setting$ = exports.SessionState$ = exports.SessionRow$ = exports.SessionResolution$ = exports.SessionBinding$ = exports.ResolveSessionsOutput$ = exports.ResolveSessionsInput$ = exports.RequestedSettings$ = exports.RegisterSessionOutput$ = exports.RegisterSessionInput$ = exports.PutWorkOutput$ = exports.PutWorkInput$ = exports.PutUsageOutput$ = exports.PutUsageInput$ = exports.PutSettingOutput$ = exports.PutSettingInput$ = exports.PutRequestIntervalOutput$ = exports.PutRequestIntervalInput$ = exports.PutLinkOutput$ = exports.PutLinkInput$ = exports.PutEventOutput$ = exports.PutEventInput$ = exports.ListWorkOutput$ = exports.ListWorkInput$ = void 0;
-exports.ResolveSessions$ = exports.RegisterSession$ = exports.PutWork$ = exports.PutUsage$ = exports.PutSetting$ = exports.PutRequestInterval$ = exports.PutLink$ = void 0;
+exports.ListSettings$ = exports.ListSessionSettings$ = exports.ListSessions$ = exports.ListEvents$ = exports.GetUsageFrame$ = exports.GetToolUseFrame$ = exports.GetTimeline$ = exports.GetSessionSettingAt$ = exports.GetSessionLineage$ = exports.GetSession$ = exports.GetRequestIntervalFrame$ = exports.GetHealth$ = exports.GetGraph$ = exports.ValidationExceptionField$ = exports.SessionSummary$ = exports.WorkSession$ = exports.Work$ = exports.UsageSession$ = exports.UsageBucket$ = exports.Usage$ = exports.ToolUseNotes$ = exports.TimelineEvent$ = exports.SettingRow$ = exports.Setting$ = exports.SessionWait$ = exports.SessionState$ = exports.SessionRow$ = exports.SessionResolution$ = exports.SessionBinding$ = exports.ResolveSessionsOutput$ = exports.ResolveSessionsInput$ = exports.RequestedSettings$ = exports.RegisterSessionOutput$ = exports.RegisterSessionInput$ = exports.PutWorkOutput$ = exports.PutWorkInput$ = exports.PutWaitOutput$ = exports.PutWaitInput$ = exports.PutUsageOutput$ = exports.PutUsageInput$ = exports.PutSettingOutput$ = exports.PutSettingInput$ = exports.PutRequestIntervalOutput$ = exports.PutRequestIntervalInput$ = exports.PutLinkOutput$ = exports.PutLinkInput$ = exports.PutEventOutput$ = exports.PutEventInput$ = exports.ListWorkOutput$ = exports.ListWorkInput$ = void 0;
+exports.ResolveSessions$ = exports.RegisterSession$ = exports.PutWork$ = exports.PutWait$ = exports.PutUsage$ = exports.PutSetting$ = exports.PutRequestInterval$ = exports.PutLink$ = exports.PutEvent$ = exports.ListWork$ = exports.ListUsage$ = void 0;
 const _B = "Binding";
 const _Bi = "Bindings";
 const _C = "Conflict";
@@ -91,9 +91,12 @@ const _PTL = "PayloadTooLarge";
 const _PU = "PutUsage";
 const _PUI = "PutUsageInput";
 const _PUO = "PutUsageOutput";
-const _PW = "PutWork";
-const _PWI = "PutWorkInput";
-const _PWO = "PutWorkOutput";
+const _PW = "PutWait";
+const _PWI = "PutWaitInput";
+const _PWIu = "PutWorkInput";
+const _PWO = "PutWaitOutput";
+const _PWOu = "PutWorkOutput";
+const _PWu = "PutWork";
 const _RS = "RequestedSettings";
 const _RSI = "RegisterSessionInput";
 const _RSIe = "ResolveSessionsInput";
@@ -112,6 +115,7 @@ const _SRet = "SettingRow";
 const _SRett = "SettingRows";
 const _SS = "SessionState";
 const _SSe = "SessionSummary";
+const _SW = "SessionWait";
 const _Se = "Settings";
 const _TE = "TimelineEvent";
 const _TEi = "TimelineEvents";
@@ -145,6 +149,7 @@ const _bin = "binding";
 const _bu = "buckets";
 const _by = "by";
 const _c = "client";
+const _cA = "changedAt";
 const _cB = "currentBindings";
 const _cMU = "costMicroUsd";
 const _cRCMU = "cacheReadCostMicroUsd";
@@ -183,6 +188,7 @@ const _fr = "from";
 const _h = "hidden";
 const _hE = "httpError";
 const _hQ = "httpQuery";
+const _ha = "hand";
 const _hi = "hints";
 const _ht = "http";
 const _i = "id";
@@ -192,13 +198,15 @@ const _iK = "isKey";
 const _iM = "intervalMs";
 const _iT = "inputTokens";
 const _iTn = "incidentType";
-const _in = "inferred";
+const _in = "include";
+const _inf = "inferred";
 const _is = "issuer";
 const _it = "items";
 const _j = "ja";
 const _k = "key";
 const _ki = "kind";
 const _l = "label";
+const _lAA = "lastActiveAt";
 const _lB = "launchedBy";
 const _lEA = "lastExitedAt";
 const _lET = "lastExitType";
@@ -216,6 +224,7 @@ const _mo = "model";
 const _n = "name";
 const _nP = "namePrefix";
 const _nT = "nextToken";
+const _n_ = "n";
 const _ne = "next";
 const _no = "nodes";
 const _not = "notes";
@@ -283,8 +292,10 @@ const _ver = "verdict";
 const _w = "work";
 const _wCMU = "writeCostMicroUsd";
 const _wFR = "webFetchRequests";
-const _wI = "workId";
+const _wI = "waitId";
+const _wIo = "workId";
 const _wSR = "webSearchRequests";
+const _wa = "wait";
 const n0 = "ai.common";
 const n1 = "smithy.framework";
 const n2 = "ai.castlist";
@@ -527,8 +538,8 @@ exports.ListSessionSettingsOutput$ = [3, n2, _LSSO,
 ];
 exports.ListSessionsInput$ = [3, n2, _LSI,
     0,
-    [_l, _bin, _at, _aF, _aT, _ki, _mo, _ef, _ac, _lB, _sk, _sor, _o, _mR, _nT],
-    [[64 | 0, { [_hQ]: _l }], [0, { [_hQ]: _bin }], [5, { [_hQ]: _at }], [5, { [_hQ]: _aF }], [5, { [_hQ]: _aT }], [0, { [_hQ]: _ki }], [0, { [_hQ]: _mo }], [0, { [_hQ]: _ef }], [2, { [_hQ]: _ac }], [0, { [_hQ]: _lB }], [2, { [_hQ]: _sk }], [0, { [_hQ]: _sor }], [0, { [_hQ]: _o }], [1, { [_hQ]: _mR }], [0, { [_hQ]: _nT }]]
+    [_l, _bin, _at, _aF, _aT, _ki, _mo, _ef, _ac, _lB, _sk, _sor, _o, _mR, _nT, _in],
+    [[64 | 0, { [_hQ]: _l }], [0, { [_hQ]: _bin }], [5, { [_hQ]: _at }], [5, { [_hQ]: _aF }], [5, { [_hQ]: _aT }], [0, { [_hQ]: _ki }], [0, { [_hQ]: _mo }], [0, { [_hQ]: _ef }], [2, { [_hQ]: _ac }], [0, { [_hQ]: _lB }], [2, { [_hQ]: _sk }], [0, { [_hQ]: _sor }], [0, { [_hQ]: _o }], [1, { [_hQ]: _mR }], [0, { [_hQ]: _nT }], [64 | 0, { [_hQ]: _in }]]
 ];
 exports.ListSessionsOutput$ = [3, n2, _LSO,
     0,
@@ -615,12 +626,22 @@ exports.PutUsageOutput$ = [3, n2, _PUO,
     [_i, _mo, _sp, _sT, _fA, _tA, _aRC, _iT, _oT, _cRT, _cWT, _cWTa, _wSR, _wFR, _cMU, _pTIT, _bu, _sA, _rA, _cS, _st, _sI, _ag, _iCMU, _oCMU, _cRCMU, _cWCMU, _cWCMUa, _tIT, _ef],
     [0, 0, 0, 0, 5, 5, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, () => UsageBuckets, 5, 5, 2, [1, 32], 0, 0, 1, 1, 1, 1, 1, 1, 0], 22
 ];
-exports.PutWorkInput$ = [3, n2, _PWI,
+exports.PutWaitInput$ = [3, n2, _PWI,
     0,
-    [_wI, _is, _by, _ki, _oA, _k, _sA, _ver, _ro, _lig, _tar, _tK, _iTn, _tag],
+    [_wI, _is, _by, _n_, _ki, _ha, _cA, _sA, _tex],
+    [[0, 1], 0, 0, 1, 0, 2, 5, 5, 0], 8
+];
+exports.PutWaitOutput$ = [3, n2, _PWO,
+    0,
+    [_i, _is, _n_, _ki, _ha, _cA, _sA, _rA, _cS, _st, _sI, _tex],
+    [0, 0, 1, 0, 2, 5, 5, 5, 2, [1, 32], 0, 0], 11
+];
+exports.PutWorkInput$ = [3, n2, _PWIu,
+    0,
+    [_wIo, _is, _by, _ki, _oA, _k, _sA, _ver, _ro, _lig, _tar, _tK, _iTn, _tag],
     [[0, 1], 0, 0, 0, 5, 0, 5, 0, 1, 2, 0, 0, 0, 64 | 0], 7
 ];
-exports.PutWorkOutput$ = [3, n2, _PWO,
+exports.PutWorkOutput$ = [3, n2, _PWOu,
     0,
     [_i, _is, _ki, _oA, _k, _sA, _rA, _cS, _st, _sI, _ver, _ro, _lig, _tar, _tK, _iTn, _tag],
     [0, 0, 0, 5, 0, 5, 5, 2, [1, 32], 0, 0, 1, 2, 0, 0, 0, 64 | 0], 10
@@ -662,13 +683,18 @@ exports.SessionResolution$ = [3, n2, _SR,
 ];
 exports.SessionRow$ = [3, n2, _SRe,
     0,
-    [_i, _n, _ki, _is, _sA, _rA, _cS, _la, _pre, _in, _ur, _fEA, _lEA, _lET, _pres, _sk, _mo, _ef, _cl],
-    [0, 0, 0, 0, 5, 5, 2, 128 | 0, 2, 2, 0, 5, 5, 0, 0, 2, 0, 0, 0], 11
+    [_i, _n, _ki, _is, _sA, _rA, _cS, _la, _pre, _inf, _ur, _fEA, _lEA, _lET, _pres, _sk, _mo, _ef, _cl, _wa, _lAA],
+    [0, 0, 0, 0, 5, 5, 2, 128 | 0, 2, 2, 0, 5, 5, 0, 0, 2, 0, 0, 0, () => exports.SessionWait$, 5], 11
 ];
 exports.SessionState$ = [3, n2, _SS,
     0,
-    [_pre, _in, _pres, _eA, _eAx],
+    [_pre, _inf, _pres, _eA, _eAx],
     [2, 2, 0, 5, 5], 2
+];
+exports.SessionWait$ = [3, n2, _SW,
+    0,
+    [_ki, _ha, _cA, _sk, _tex],
+    [0, 2, 5, 2, 0], 4
 ];
 exports.Setting$ = [3, n2, _S,
     0,
@@ -682,7 +708,7 @@ exports.SettingRow$ = [3, n2, _SRet,
 ];
 exports.TimelineEvent$ = [3, n2, _TE,
     0,
-    [_t, _rA, _in, _sI, _re],
+    [_t, _rA, _inf, _sI, _re],
     [0, 5, 2, 0, 0], 4
 ];
 exports.ToolUseNotes$ = [3, n2, _TUN,
@@ -759,6 +785,7 @@ var Links = [1, n2, _Li,
 var SessionBindings = [1, n2, _SBe,
     0, () => exports.SessionBinding$
 ];
+var SessionIncludes = 64 | 0;
 var SessionRefs = 64 | 0;
 var SessionResolutions = [1, n2, _SRes,
     0, () => exports.SessionResolution$
@@ -858,7 +885,10 @@ exports.PutSetting$ = [9, n2, _PS,
 exports.PutUsage$ = [9, n2, _PU,
     { [_ht]: ["PUT", "/api/usage/{usageId}", 200] }, () => exports.PutUsageInput$, () => exports.PutUsageOutput$
 ];
-exports.PutWork$ = [9, n2, _PW,
+exports.PutWait$ = [9, n2, _PW,
+    { [_ht]: ["PUT", "/api/waits/{waitId}", 200] }, () => exports.PutWaitInput$, () => exports.PutWaitOutput$
+];
+exports.PutWork$ = [9, n2, _PWu,
     { [_ht]: ["PUT", "/api/work/{workId}", 200] }, () => exports.PutWorkInput$, () => exports.PutWorkOutput$
 ];
 exports.RegisterSession$ = [9, n2, _RSe,

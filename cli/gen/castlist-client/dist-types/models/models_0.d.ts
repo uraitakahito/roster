@@ -81,7 +81,7 @@ export interface GetGraphInput {
  */
 export interface Link {
     /**
-     * 送り手が付ける id（出来事・線・model と effort・トークンの使用量・仕事の出来事・リクエストの間隔と cache）: 空白の無い ASCII の印字できる字で 128 字まで。
+     * 送り手が付ける id（出来事・線・model と effort・トークンの使用量・仕事の出来事・リクエストの間隔と cache・待ち）: 空白の無い ASCII の印字できる字で 128 字まで。
      * @public
      */
     id: string | undefined;
@@ -355,18 +355,18 @@ export interface FrameValueNote {
      */
     text: FrameValueNoteText | undefined;
     /**
-     * 詳しい頁（http(s) の絶対 URL）。
+     * 詳しいページ（http(s) の絶対 URL）。
      * @public
      */
     url?: string | undefined;
 }
 /**
- * 列の値の解説（1 行の文と、詳しい頁の URL）。
+ * 列の値の解説（1 行の文と、詳しいページの URL）。
  * @public
  */
 export interface FrameValueNotes {
     /**
-     * 解説の全体の頁（http(s) の絶対 URL）。
+     * 解説の全体のページ（http(s) の絶対 URL）。
      * @public
      */
     page?: string | undefined;
@@ -587,7 +587,7 @@ export interface SessionBinding {
  */
 export interface Event {
     /**
-     * 送り手が付ける id（出来事・線・model と effort・トークンの使用量・仕事の出来事・リクエストの間隔と cache）: 空白の無い ASCII の印字できる字で 128 字まで。
+     * 送り手が付ける id（出来事・線・model と effort・トークンの使用量・仕事の出来事・リクエストの間隔と cache・待ち）: 空白の無い ASCII の印字できる字で 128 字まで。
      * @public
      */
     id: string | undefined;
@@ -743,6 +743,38 @@ export interface GetSessionLineageInput {
     type?: string | undefined;
 }
 /**
+ * セッションの最後の待ち（PutWait の行から）。
+ * @public
+ */
+export interface SessionWait {
+    /**
+     * 待ちの種類（6 種）: `work`（作業中）・`pm`（Product Manager の答え待ち）・`tpm`（TPM メンバーの答え待ち）・`review`（レビュー待ち）・
+     * `lead`（Tech Lead メンバーの答え待ち）・`other`（ほか。メッセージキューが応えない時の表示など）。
+     * @public
+     */
+    kind: string | undefined;
+    /**
+     * 待ちの字（送られた時だけ）。
+     * @public
+     */
+    text?: string | undefined;
+    /**
+     * Product Manager の手を待っているか。
+     * @public
+     */
+    hand: boolean | undefined;
+    /**
+     * 送り手が待ちを替えた時刻。
+     * @public
+     */
+    changedAt: Date | undefined;
+    /**
+     * `changedAt` が受けた時刻より 5 分を越えて後（送り手の時計が進んでいる見込み。止まっている時間は分からない）。
+     * @public
+     */
+    skewed: boolean | undefined;
+}
+/**
  * 一覧の 1 行（セッション）。
  * @public
  */
@@ -839,6 +871,18 @@ export interface SessionRow {
      * @public
      */
     cli?: string | undefined;
+    /**
+     * 最後の待ち（`n` のいちばん大きい行。6.2.0 から）。ListSessions に `include=wait` を付けた時だけ、待ちのあるセッションに在る。
+     * @public
+     */
+    wait?: SessionWait | undefined;
+    /**
+     * 最後に道具を呼んだ時刻（鍵の `claude.session` の道具の呼びのうち、`kind` が `tool` の最後の `at`。6.2.0 から）。
+     * 道具の呼びは、その会話の id を鍵として初めに持ったセッションだけに当てる（別の出し手が後から同じ値を鍵にしたセッションには付かない）。
+     * ListSessions に `include=wait` を付けた時だけ、道具の呼びのあるセッションに在る。
+     * @public
+     */
+    lastActiveAt?: Date | undefined;
 }
 /**
  * @public
@@ -1093,7 +1137,7 @@ export interface GetUsageFrameInput {
      */
     table?: string | undefined;
     /**
-     * 続きの印（前の頁の答えの `next` を、そのまま渡す）。
+     * 続きの印（前のページの答えの `next` を、そのまま渡す）。
      * @public
      */
     next?: string | undefined;
@@ -1143,12 +1187,12 @@ export interface GetUsageFrameOutput {
      */
     values: (__DocumentType | null)[][] | undefined;
     /**
-     * 続きの印。窓の行がこの頁で終わりなら無い。
+     * 続きの印。窓の行がこのページで終わりなら無い。
      * @public
      */
     next?: string | undefined;
     /**
-     * 行を切ったか（頁に分けるので、いつも false）。
+     * 行を切ったか（ページに分けるので、いつも false）。
      * @public
      */
     truncated: boolean | undefined;
@@ -1193,7 +1237,7 @@ export interface ListEventsInput {
      */
     skewed?: boolean | undefined;
     /**
-     * 1 頁の数（既定 100）。
+     * 1 ページの数（既定 100）。
      * @public
      */
     maxResults?: number | undefined;
@@ -1214,7 +1258,7 @@ export interface ListEventsInput {
  */
 export interface EventRow {
     /**
-     * 送り手が付ける id（出来事・線・model と effort・トークンの使用量・仕事の出来事・リクエストの間隔と cache）: 空白の無い ASCII の印字できる字で 128 字まで。
+     * 送り手が付ける id（出来事・線・model と effort・トークンの使用量・仕事の出来事・リクエストの間隔と cache・待ち）: 空白の無い ASCII の印字できる字で 128 字まで。
      * @public
      */
     id: string | undefined;
@@ -1266,7 +1310,7 @@ export interface ListEventsOutput {
      */
     events: EventRow[] | undefined;
     /**
-     * 次の頁の印。終わりなら無い。
+     * 次のページの印。終わりなら無い。
      * @public
      */
     nextToken?: string | undefined;
@@ -1344,7 +1388,7 @@ export interface ListSessionsInput {
      */
     order?: string | undefined;
     /**
-     * 1 頁の数（既定 100）。
+     * 1 ページの数（既定 100）。
      * @public
      */
     maxResults?: number | undefined;
@@ -1353,6 +1397,11 @@ export interface ListSessionsInput {
      * @public
      */
     nextToken?: string | undefined;
+    /**
+     * 行に足す欄（6.2.0 から）。`wait` で、最後の待ち（`wait`）と最後に道具を呼んだ時刻（`lastActiveAt`）を足す。付けなければ足さない。
+     * @public
+     */
+    include?: string[] | undefined;
 }
 /**
  * @public
@@ -1365,7 +1414,7 @@ export interface ListSessionsOutput {
     asOf: Date | undefined;
     sessions: SessionRow[] | undefined;
     /**
-     * 次の頁の印。終わりなら無い。
+     * 次のページの印。終わりなら無い。
      * @public
      */
     nextToken?: string | undefined;
@@ -1440,7 +1489,7 @@ export interface ListSettingsInput {
      */
     skewed?: boolean | undefined;
     /**
-     * 1 頁の数（既定 100）。
+     * 1 ページの数（既定 100）。
      * @public
      */
     maxResults?: number | undefined;
@@ -1512,7 +1561,7 @@ export interface ListSettingsOutput {
      */
     settings: SettingRow[] | undefined;
     /**
-     * 次の頁の印。終わりなら無い。
+     * 次のページの印。終わりなら無い。
      * @public
      */
     nextToken?: string | undefined;
@@ -1537,7 +1586,7 @@ export interface ListUsageInput {
      */
     label?: string[] | undefined;
     /**
-     * 1 頁の数（既定 100）。
+     * 1 ページの数（既定 100）。
      * @public
      */
     maxResults?: number | undefined;
@@ -1766,12 +1815,12 @@ export interface ListUsageOutput {
      */
     usage: Usage[] | undefined;
     /**
-     * 次の頁の印。終わりなら無い。
+     * 次のページの印。終わりなら無い。
      * @public
      */
     nextToken?: string | undefined;
     /**
-     * この頁の行に出てきたセッションを 1 度ずつ（行に初めて出た順）。
+     * このページの行に出てきたセッションを 1 度ずつ（行に初めて出た順）。
      * @public
      */
     sessions: UsageSession[] | undefined;
@@ -1801,7 +1850,7 @@ export interface ListWorkInput {
      */
     kind?: string | undefined;
     /**
-     * 1 頁の数（既定 100）。
+     * 1 ページの数（既定 100）。
      * @public
      */
     maxResults?: number | undefined;
@@ -1934,12 +1983,12 @@ export interface ListWorkOutput {
      */
     work: Work[] | undefined;
     /**
-     * 次の頁の印。終わりなら無い。
+     * 次のページの印。終わりなら無い。
      * @public
      */
     nextToken?: string | undefined;
     /**
-     * この頁の行に出てきたセッションを 1 度ずつ（行に初めて出た順）。
+     * このページの行に出てきたセッションを 1 度ずつ（行に初めて出た順）。
      * @public
      */
     sessions: WorkSession[] | undefined;
@@ -1989,7 +2038,7 @@ export interface PutEventInput {
  */
 export interface PutEventOutput {
     /**
-     * 送り手が付ける id（出来事・線・model と effort・トークンの使用量・仕事の出来事・リクエストの間隔と cache）: 空白の無い ASCII の印字できる字で 128 字まで。
+     * 送り手が付ける id（出来事・線・model と effort・トークンの使用量・仕事の出来事・リクエストの間隔と cache・待ち）: 空白の無い ASCII の印字できる字で 128 字まで。
      * @public
      */
     id: string | undefined;
@@ -2068,7 +2117,7 @@ export interface PutLinkInput {
  */
 export interface PutLinkOutput {
     /**
-     * 送り手が付ける id（出来事・線・model と effort・トークンの使用量・仕事の出来事・リクエストの間隔と cache）: 空白の無い ASCII の印字できる字で 128 字まで。
+     * 送り手が付ける id（出来事・線・model と effort・トークンの使用量・仕事の出来事・リクエストの間隔と cache・待ち）: 空白の無い ASCII の印字できる字で 128 字まで。
      * @public
      */
     id: string | undefined;
@@ -2658,6 +2707,115 @@ export interface PutUsageOutput {
      * @public
      */
     effort?: string | undefined;
+}
+/**
+ * @public
+ */
+export interface PutWaitInput {
+    /**
+     * 送り手の決める id（roster は待ちを替える時に作る UUID）。
+     * @public
+     */
+    waitId: string | undefined;
+    /**
+     * 出し手。`by` は出し手の中で引く。
+     * @public
+     */
+    issuer: string | undefined;
+    /**
+     * 待ちを替えたセッション（鍵の付随する id）。
+     * @public
+     */
+    by: string | undefined;
+    /**
+     * セッションごとの待ちの通し番号（1 から）。
+     * @public
+     */
+    n: number | undefined;
+    /**
+     * 待ちの種類（`work`・`pm`・`tpm`・`review`・`lead`・`other`）。
+     * @public
+     */
+    kind: string | undefined;
+    /**
+     * 待ちの字。種類だけの時は付けない。
+     * @public
+     */
+    text?: string | undefined;
+    /**
+     * Product Manager の手を待っているか。
+     * @public
+     */
+    hand: boolean | undefined;
+    /**
+     * 送り手が待ちを替えた時刻（送り手の時計）。
+     * @public
+     */
+    changedAt: Date | undefined;
+    /**
+     * 送り手の時刻。
+     * @public
+     */
+    sentAt: Date | undefined;
+}
+/**
+ * 待ちの欄（PutWait の答え）。付けなかった欄は無い。
+ * @public
+ */
+export interface PutWaitOutput {
+    /**
+     * 送り手の id。
+     * @public
+     */
+    id: string | undefined;
+    /**
+     * 出し手。
+     * @public
+     */
+    issuer: string | undefined;
+    /**
+     * 待ちの通し番号（1 以上）。
+     * @public
+     */
+    n: number | undefined;
+    /**
+     * 待ちの種類（6 種）: `work`（作業中）・`pm`（Product Manager の答え待ち）・`tpm`（TPM メンバーの答え待ち）・`review`（レビュー待ち）・
+     * `lead`（Tech Lead メンバーの答え待ち）・`other`（ほか。メッセージキューが応えない時の表示など）。
+     * @public
+     */
+    kind: string | undefined;
+    /**
+     * 待ちの字（送られた時だけ）。
+     * @public
+     */
+    text?: string | undefined;
+    hand: boolean | undefined;
+    /**
+     * 送り手が待ちを替えた時刻（ミリ秒まで）。
+     * @public
+     */
+    changedAt: Date | undefined;
+    /**
+     * 時刻（RFC 3339）。
+     * @public
+     */
+    sentAt: Date | undefined;
+    /**
+     * 時刻（RFC 3339）。
+     * @public
+     */
+    receivedAt: Date | undefined;
+    clockSkew: boolean | undefined;
+    /**
+     * 新しく足せば 201、同じ id で同じ本文なら 200。
+     * @public
+     */
+    status: number | undefined;
+    /**
+     * 行のセッションの id。
+     * @public
+     */
+    sessionId: string | undefined;
 }
 /**
  * @public
