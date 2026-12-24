@@ -5,9 +5,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, test } from 'vitest';
 import { codexLimit, LIMIT_MARK } from '../src/commands/codex-limit.ts';
-import { findRollout, lastLimit, latestLimit, limitName, limitOfFile, limitOver, limitText, limitVerdict, parseCodexLine, parseLimitLine, readCodexRequests, type CodexLimit } from '../src/codex-usage.ts';
+import { findRollout, lastLimit, lastSetting, latestLimit, limitName, limitOfFile, limitOver, limitReadOfFile, limitRefused, limitText, limitVerdict, parseCodexLine, parseLimitLine, readCodexLine, readCodexRequests, rolloutOf, settingOfFile, type CodexLimit } from '../src/codex-usage.ts';
 import { readIncidents } from '../src/incidents.ts';
+import { addReview } from '../src/reviews.ts';
+import { writeRole } from '../src/roster.ts';
 import { toRows } from '../src/usage.ts';
+import { BRIEF } from './helpers.ts';
 import { left, natsWorld } from './mail-helpers.ts';
 
 const temps: string[] = [];
@@ -19,6 +22,10 @@ const ID = '0199aaaa-0000-7000-8000-000000000001';
 /** 2026-11-20T12:00:00Z（秒の epoch）。 */
 const NOON = 1795176000;
 const noon = new Date(NOON * 1000);
+
+/** turn の初めの行（見本）。 */
+const turnLine = (turn: string, model: string, effort: string): string =>
+  JSON.stringify({ timestamp: '2026-11-20T10:00:00Z', ordinal: 3, type: 'turn_context', payload: { turn_id: turn, cwd: '/w', model, effort, summary: 'auto' } });
 
 /** 使った量の行（見本）。 */
 function usageLine(response: string | undefined, at: string, usage: Record<string, unknown> = {}, more: Record<string, unknown> = {}): string {
@@ -44,6 +51,14 @@ function usageLine(response: string | undefined, at: string, usage: Record<strin
 function limitLine(primary: unknown, secondary?: unknown): string {
   return JSON.stringify({ timestamp: '2026-11-20T11:00:00.000Z', ordinal: 9, type: 'event_msg', payload: { type: 'token_count', rate_limits: { primary, secondary } } });
 }
+
+/** turn の終わりの行（見本）。info を渡すと、その codex_error_info の誤りで終わった turn。 */
+function doneLine(info?: string): string {
+  return JSON.stringify({ timestamp: '2026-11-20T11:00:01.000Z', ordinal: 10, type: 'event_msg', payload: { type: 'task_complete', turn_id: 'turn-1', ...(info === undefined ? {} : { error: { message: 'x', codex_error_info: info } }) } });
+}
+
+/** 割合の無い枠の行（見本。実機では、limit_id が premium の行が credits だけを持つ）。 */
+const creditsLine = JSON.stringify({ timestamp: '2026-11-20T11:00:00.500Z', ordinal: 9, type: 'event_msg', payload: { type: 'token_count', rate_limits: { limit_id: 'premium', credits: { has_credits: false } } } });
 
 const five = (usedPercent: number, resetsAt: number): Record<string, number> => ({ used_percent: usedPercent, window_minutes: 300, resets_at: resetsAt });
 const WEEK_RESET = NOON + 500000;
@@ -87,10 +102,60 @@ describe('使った量の行の読み手', () => {
     });
   });
 
-  test('cache の数が入力より多い記録でも、入力は負にならない。欄が無い・数でない時は 0', () => {
+  test('cache の数が入力より多い記録でも、入力は負にならない。無くてもよい内訳（cache の書き）が無い時は 0', () => {
     expect(parseCodexLine(usageLine('r', '2026-11-20T10:05:00Z', { input_tokens: 10, cached_input_tokens: 40 }))).toMatchObject({ inputTokens: 0, cacheReadTokens: 40 });
-    expect(parseCodexLine(usageLine('r', '2026-11-20T10:05:00Z', { cached_input_tokens: undefined, cache_write_input_tokens: 'x', output_tokens: null })))
-      .toMatchObject({ inputTokens: 1000, cacheReadTokens: 0, cacheWrite5mTokens: 0, outputTokens: 0 });
+    expect(parseCodexLine(usageLine('r', '2026-11-20T10:05:00Z', { cache_write_input_tokens: undefined, reasoning_output_tokens: undefined, total_tokens: undefined })))
+      .toMatchObject({ inputTokens: 400, cacheReadTokens: 600, cacheWrite5mTokens: 0, outputTokens: 50 });
+    expect(parseCodexLine(usageLine('r', '2026-11-20T10:05:00Z', { cache_write_input_tokens: null }))).toMatchObject({ cacheWrite5mTokens: 0 });
+  });
+
+  test('正しい 0（数として 0 が書いてある）は、そのまま読む', () => {
+    expect(readCodexLine(usageLine('r', '2026-11-20T10:05:00Z', { input_tokens: 0, cached_input_tokens: 0, cache_write_input_tokens: 0, output_tokens: 0 })))
+      .toMatchObject({ kind: 'request', request: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWrite5mTokens: 0 } });
+  });
+
+  test('使った量の行の、要る値が無い・型が違う時は、0 として読まず、訳を返す（数の欄の名が替わった時に、黙って 0 にしない）', () => {
+    const at = '2026-11-20T10:05:00Z';
+    const reason = (line: string): unknown => {
+      const read = readCodexLine(line);
+      return read.kind === 'unread' ? read.reason : read.kind;
+    };
+    // 数の欄の名が替わった（前の名の欄が無い）。
+    expect(reason(usageLine('r', at, { input_tokens: undefined, input: 1000 }))).toBe('tokens');
+    expect(reason(usageLine('r', at, { output_tokens: undefined, output: 50 }))).toBe('tokens');
+    expect(reason(usageLine('r', at, { cached_input_tokens: undefined }))).toBe('tokens');
+    // 型が違う・負・数でない。
+    expect(reason(usageLine('r', at, { input_tokens: '1000' }))).toBe('tokens');
+    expect(reason(usageLine('r', at, { output_tokens: null }))).toBe('tokens');
+    expect(reason(usageLine('r', at, { output_tokens: -1 }))).toBe('tokens');
+    expect(reason(usageLine('r', at, { input_tokens: Number.NaN }))).toBe('tokens');
+    expect(reason(usageLine('r', at, { cache_write_input_tokens: 'x' }))).toBe('tokens');
+    expect(reason(usageLine('r', 'きのう'))).toBe('at');
+    expect(reason(usageLine('r', at, {}, { model: undefined }))).toBe('model');
+    expect(reason(usageLine(undefined, at, {}, { turn_id: undefined }))).toBe('id');
+    expect(reason(usageLine('r', at, {}, { usage: null }))).toBe('usage');
+    // 使った量の行でない行は、読めなかった行に数えない。
+    expect(reason(limitLine(five(10, NOON)))).toBe('other');
+    expect(reason('{"こわれた')).toBe('other');
+    expect(reason(JSON.stringify({ timestamp: at, type: 'event_msg', payload: { type: 'task_complete', turn_id: 'turn-1' } }))).toBe('turn-done');
+  });
+
+  test('読みは、使った量の行（読めない行も）・終わった turn・読めなかった行（訳ごと）を数える。読めた行の量は落とさない', () => {
+    const at = '2026-11-20T10:05:00Z';
+    const done = JSON.stringify({ timestamp: at, type: 'event_msg', payload: { type: 'task_complete' } });
+    const reading = readCodexRequests([
+      usageLine('r1', at),
+      usageLine('r2', at, { input_tokens: undefined }),
+      usageLine('r3', at, { output_tokens: 'x' }),
+      usageLine('r4', 'きのう'),
+      usageLine('r1', at),
+      done,
+      '{"type":"event_msg","payload":{"type":"agent_message","message":"字は読まない"}}',
+      done,
+    ]);
+    expect(reading.requests.map(r => r.id)).toEqual(['r1']);
+    expect(reading).toMatchObject({ usageLines: 5, turnsDone: 2, unread: { tokens: 2, at: 1 } });
+    expect(readCodexRequests([done, '{"type":"response_item"}'])).toMatchObject({ usageLines: 0, turnsDone: 1, unread: {} });
   });
 
   test('応答の id が無ければ、turn の id と行の番号から作る。どちらも無ければ読まない', () => {
@@ -128,6 +193,47 @@ describe('使った量の行の読み手', () => {
     const rows = toRows(readCodexRequests([usageLine('r1', '2026-11-20T10:05:00Z'), usageLine('r2', '2026-11-20T10:06:00Z')]).requests);
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ model: 'gpt-x', costMicroUsd: 0, inputTokens: 600, cacheReadTokens: 1200, cacheWrite5mTokens: 200, outputTokens: 100 });
+  });
+
+  test('使った量の行の effort は、同じ turn_id の turn の初めの行から引く。turn が違う・初めの行が無い・形の違う effort は effort なし', () => {
+    const at = '2026-11-20T10:05:00Z';
+    const reading = readCodexRequests([
+      usageLine('r0', at),
+      turnLine('turn-1', 'gpt-x', 'high'),
+      usageLine('r1', at),
+      usageLine('r2', at, {}, { turn_id: 'turn-2' }),
+      turnLine('turn-2', 'gpt-x', 'HIGH'),
+      usageLine('r3', at, {}, { turn_id: 'turn-2' }),
+    ]);
+    expect(reading.requests.map(r => [r.id, r.effort])).toEqual([['r0', undefined], ['r1', 'high'], ['r2', undefined], ['r3', undefined]]);
+    expect(reading.requests.map(r => Object.hasOwn(r, 'effort'))).toEqual([false, true, false, false]);
+    expect(reading.turn).toEqual({ id: 'turn-2' });
+  });
+
+  test('turn の初めの行が前の読みに・使った量の行が後の読みに来ても、渡された turn で effort を当てる。読みの終わりの turn を返す', () => {
+    const at = '2026-11-20T10:05:00Z';
+    const first = readCodexRequests([turnLine('turn-1', 'gpt-x', 'medium')]);
+    expect(first.requests).toEqual([]);
+    expect(first.turn).toEqual({ id: 'turn-1', effort: 'medium' });
+    const second = readCodexRequests([usageLine('r1', at)], { turn: first.turn! });
+    expect(second.requests[0]?.effort).toBe('medium');
+    expect(second.turn).toEqual({ id: 'turn-1', effort: 'medium' });
+    // 渡さなければ当てない（記録を頭から読み直した時）。
+    expect(readCodexRequests([usageLine('r1', at)]).requests[0]?.effort).toBeUndefined();
+  });
+
+  test('effort の違うリクエストは別の行にし、行に effort を付ける。effort の無いリクエストの行には付けない', () => {
+    const at = '2026-11-20T10:05:00Z';
+    const rows = toRows(readCodexRequests([
+      turnLine('turn-1', 'gpt-x', 'high'),
+      usageLine('r1', at),
+      turnLine('turn-2', 'gpt-x', 'medium'),
+      usageLine('r2', at, {}, { turn_id: 'turn-2' }),
+      usageLine('r3', at, {}, { turn_id: 'turn-3' }),
+    ]).requests);
+    // 行は鍵の字の順（effort の無い行が先）。
+    expect(rows.map(r => [r.effort, r.apiRequestCount])).toEqual([[undefined, 1], ['high', 1], ['medium', 1]]);
+    expect(Object.hasOwn(rows[0]!, 'effort')).toBe(false);
   });
 });
 
@@ -202,6 +308,18 @@ describe('枠（5 時間と 1 週）の読みと判じ', () => {
     expect(limitOfFile(join(dir, 'none.jsonl'))).toBeUndefined();
   });
 
+  test('最後の turn の終わりの行が usage_limit_exceeded の誤りなら、枠で断られた。誤りの無い turn・ほかの誤り・後の turn が通った時・終わりの行が無い時は、断られていない', () => {
+    expect(limitRefused([limitLine(five(96, NOON)), creditsLine, doneLine('usage_limit_exceeded')])).toBe(true);
+    expect(limitRefused([doneLine('usage_limit_exceeded'), turnLine('turn-2', 'gpt-x', 'high'), usageLine('r', '2026-11-20T10:05:00Z')])).toBe(true);
+    expect(limitRefused([doneLine()])).toBe(false);
+    expect(limitRefused([doneLine('server_overloaded')])).toBe(false);
+    expect(limitRefused([doneLine('usage_limit_exceeded'), doneLine()])).toBe(false);
+    expect(limitRefused([limitLine(five(96, NOON)), 'not json'])).toBe(false);
+    const dir = home();
+    expect(limitReadOfFile(rollout(dir, '2026-11-20', ID, [limitLine(five(96, NOON)), creditsLine, doneLine('usage_limit_exceeded')]))).toEqual({ limits: [five5(96, NOON)], refused: true });
+    expect(limitReadOfFile(join(dir, 'none.jsonl'))).toBeUndefined();
+  });
+
   test('会話の id で rollout を探す（名の終わりで見る。新しい日から）', () => {
     const dir = home();
     expect(findRollout(dir, ID)).toBeUndefined();
@@ -210,6 +328,52 @@ describe('枠（5 時間と 1 週）の読みと判じ', () => {
     expect(findRollout(dir, ID)).toBe(path);
     expect(findRollout(dir, '0000-000000000001')).toBeUndefined();
     expect(findRollout(dir, 'none')).toBeUndefined();
+  });
+
+  test('turn の初めの行から、今の turn の model と effort を読む。前の turn の行（turn の id が違う）なら、まだ（none）', () => {
+    const lines = [turnLine('turn-1', 'gpt-x', 'high'), usageLine('r1', '2026-11-20T10:05:00Z'), turnLine('turn-2', 'gpt-y', 'low'), usageLine('r2', '2026-11-20T10:06:00Z')];
+    expect(lastSetting(lines, true)).toEqual({ kind: 'found', model: 'gpt-y', effort: 'low' });
+    expect(lastSetting(lines, true, 'turn-2')).toEqual({ kind: 'found', model: 'gpt-y', effort: 'low' });
+    // hook の入力の turn の行がまだ書かれていない: 前の turn の model と effort を、今の物として返さない。
+    expect(lastSetting(lines, true, 'turn-3')).toEqual({ kind: 'none', stale: true });
+    // 行に turn の id が無ければ、照らさずに読む。
+    expect(lastSetting([JSON.stringify({ type: 'turn_context', payload: { model: 'gpt-x', effort: 'high' } })], true, 'turn-9')).toEqual({ kind: 'found', model: 'gpt-x', effort: 'high' });
+  });
+
+  test('読めない訳: model か effort の字が無い・turn の初めの行が無い・JSON の行が無い。終わりの方だけを読んだ時と、空の file は、まだ（none）', () => {
+    const context = (payload: Record<string, unknown>): string => JSON.stringify({ type: 'turn_context', payload: { turn_id: 'turn-1', ...payload } });
+    expect(lastSetting([context({ effort: 'high' })], true)).toEqual({ kind: 'unreadable', reason: 'no-model' });
+    expect(lastSetting([context({ model: 'gpt-x', effort: { level: 'high' } })], true)).toEqual({ kind: 'unreadable', reason: 'no-effort' });
+    expect(lastSetting([context({ model: 'gpt-x', effort: '' })], false)).toEqual({ kind: 'unreadable', reason: 'no-effort' });
+    expect(lastSetting([usageLine('r1', '2026-11-20T10:05:00Z')], true)).toEqual({ kind: 'unreadable', reason: 'no-turn-context' });
+    expect(lastSetting(['not json', '{broken'], true)).toEqual({ kind: 'unreadable', reason: 'not-jsonl' });
+    expect(lastSetting([usageLine('r1', '2026-11-20T10:05:00Z')], false)).toEqual({ kind: 'none' });
+    expect(lastSetting(['not json'], false)).toEqual({ kind: 'none' });
+    expect(lastSetting(['', ''], true)).toEqual({ kind: 'none' });
+  });
+
+  test('file の終わりの方から model と effort を読む。大きい file で turn の初めの行が終わりの方に無ければ、まだ（none）。file が無ければ読めない（no-rollout）', () => {
+    const dir = home();
+    const small = rollout(dir, '2026-11-20', ID, [turnLine('turn-1', 'gpt-x', 'high'), usageLine('r', '2026-11-20T10:05:00Z')]);
+    expect(settingOfFile(small, 'turn-1')).toEqual({ kind: 'found', model: 'gpt-x', effort: 'high' });
+    const filler = JSON.stringify({ type: 'response_item', payload: { text: 'x'.repeat(1000) } });
+    const far = rollout(dir, '2026-11-20', 'far', [turnLine('turn-1', 'gpt-x', 'high'), ...Array.from({ length: 600 }, () => filler)]);
+    expect(settingOfFile(far, 'turn-1')).toEqual({ kind: 'none' });
+    const near = rollout(dir, '2026-11-20', 'near', [...Array.from({ length: 600 }, () => filler), turnLine('turn-2', 'gpt-y', 'low')]);
+    expect(settingOfFile(near, 'turn-2')).toEqual({ kind: 'found', model: 'gpt-y', effort: 'low' });
+    expect(settingOfFile(join(dir, 'none.jsonl'))).toEqual({ kind: 'unreadable', reason: 'no-rollout' });
+    expect(settingOfFile(undefined)).toEqual({ kind: 'unreadable', reason: 'no-rollout' });
+  });
+
+  test('会話の記録の path: hook の入力の path、無ければ控えた path、それも無ければ置き場を会話の id で探す', () => {
+    const dir = home();
+    const path = rollout(dir, '2026-11-20', ID, []);
+    const other = rollout(dir, '2026-11-19', 'other', []);
+    expect(rolloutOf({}, { transcript_path: other, session_id: ID }, path)).toBe(other);
+    expect(rolloutOf({}, { transcript_path: join(dir, 'none.jsonl'), session_id: ID }, path)).toBe(path);
+    expect(rolloutOf({ CODEX_HOME: dir }, { transcript_path: join(dir, 'none.jsonl'), session_id: ID }, join(dir, 'gone.jsonl'))).toBe(path);
+    expect(rolloutOf({ CODEX_HOME: dir }, { session_id: 'none' })).toBeUndefined();
+    expect(rolloutOf({}, { session_id: ID })).toBeUndefined();
   });
 
   test('いちばん新しい記録の枠: 書かれた時刻の新しい rollout から見て、初めに読めた枠を返す。記録が無い・枠の行が無い時は、訳を返す', () => {
@@ -303,6 +467,52 @@ describe('手を止めた時の hook（roster castlist codex-limit）', () => {
       expect(readIncidents(w.tpm)).toEqual([]);
       expect(hook.state.read(LIMIT_MARK)).toBeUndefined();
     }
+  });
+
+  test('割合が 100% に届かなくても、最後の turn を Codex が usage_limit_exceeded で断っていたら、割合のいちばん高い枠を尽きた枠として知らせ、割合の記録のままの注を添える。同じ枠では 1 度だけ', async () => {
+    // 2026-12-23 の記録の形: 割合の行（96%）・割合の無い行・断られた turn の終わり（台帳 #1784）。
+    const { w, hook, path } = await stopped([limitLine(five(96, NOON + 3600), week(63)), creditsLine, doneLine('usage_limit_exceeded')]);
+    expect(await codexLimit(hook, input(path))).toBe(true);
+    const [incident] = readIncidents(w.tpm);
+    expect(incident?.text).toBe(`t-x7k2 の software-engineer の Codex CLI で、5 時間の枠が尽きた: ${limitText(five5(96, NOON + 3600))}（Codex CLI が usage_limit_exceeded で turn を断った。割合の記録は 96% のまま）`);
+    expect(hook.state.read(LIMIT_MARK)).toMatchObject({ resetsAt: NOON + 3600 });
+    expect(await codexLimit(hook, input(path))).toBe(false);
+    expect(readIncidents(w.tpm)).toHaveLength(1);
+    // 1 週の枠の割合が高ければ、1 週の枠と、その戻る時刻。戻る時刻を過ぎた枠は選ばない。
+    const other = await stopped([limitLine({ used_percent: 99, window_minutes: 300, resets_at: NOON - 1 }, week(97)), doneLine('usage_limit_exceeded')]);
+    expect(await codexLimit(other.hook, input(other.path))).toBe(true);
+    expect(readIncidents(other.w.tpm)[0]?.text).toContain(`1 週の枠が尽きた: ${limitText(week7(97))}（Codex CLI が usage_limit_exceeded`);
+  });
+
+  test('usage_limit_exceeded が無ければ、今のまま 100% に届かない枠では書かない（誤りの無い turn・ほかの誤り・後の turn が通った）。断られても戻る時刻が先の枠が無ければ書かない', async () => {
+    for (const lines of [
+      [limitLine(five(96, NOON + 3600), week(63)), doneLine()],
+      [limitLine(five(96, NOON + 3600), week(63)), doneLine('server_overloaded')],
+      [limitLine(five(96, NOON + 3600), week(63)), doneLine('usage_limit_exceeded'), doneLine()],
+      [limitLine(five(96, NOON - 1)), doneLine('usage_limit_exceeded')],
+      [doneLine('usage_limit_exceeded')],
+    ]) {
+      const { w, hook, path } = await stopped(lines);
+      expect(await codexLimit(hook, input(path))).toBe(false);
+      expect(readIncidents(w.tpm)).toEqual([]);
+      expect(hook.state.read(LIMIT_MARK)).toBeUndefined();
+    }
+  });
+
+  test('レビューのメンバー（Staff Engineer メンバー）の知らせには、返っていない頼みの数と番号と、起こし直しの手を書く。頼みが無ければ、無いと書く', async () => {
+    const { w, hook, path } = await stopped([limitLine(five(100, NOON + 3600))]);
+    writeRole(w.tpm, { key: 't-x7k2.staff', subject: 't-x7k2', role: 'staff-engineer', title: 'レビュー t-x7k2: PR #9', cwd: w.project, addDirs: [], model: 'm', effort: 'e', permissionMode: 'p', brief: BRIEF, firstBrief: BRIEF, address: 'file:2', helloAt: '2026-11-20T11:00:00.000Z', cli: 'codex' });
+    const staff = { ...w.role('t-x7k2.staff', 'file:2'), now: () => noon };
+    const staffHook = { ...staff, env: { ...staff.env, CODEX_HOME: hook.env.CODEX_HOME } };
+    const open = addReview(w.tpm, { key: 't-x7k2', url: 'https://github.com/o/r/pull/9', by: 'SWE t-x7k2' });
+    const done = addReview(w.tpm, { key: 't-x7k2', url: 'https://github.com/o/r/pull/8', by: 'SWE t-x7k2' });
+    w.tpm.state.write(`reviews/${done.n}.jsonc`, { ...done, verdict: 'ok' });
+    expect(await codexLimit(staffHook, input(path))).toBe(true);
+    expect(readIncidents(w.tpm)[0]?.text).toBe(`t-x7k2.staff の staff-engineer の Codex CLI で、5 時間の枠が尽きた: ${limitText(five5(100, NOON + 3600))}。返っていないレビューの頼み: 1 件（#${open.n}）。起こし直すなら: roster close t-x7k2.staff → roster assign t-x7k2 --role staff-engineer`);
+    w.tpm.state.write(`reviews/${open.n}.jsonc`, { ...open, verdict: 'ok' });
+    writeFileSync(path, `${limitLine(five(100, NOON + 9000))}\n`);
+    expect(await codexLimit({ ...staffHook, now: () => new Date((NOON + 7200) * 1000) }, input(path))).toBe(true);
+    expect(readIncidents(w.tpm).at(-1)?.text).toMatch(/。返っていないレビューの頼みは無い$/);
   });
 
   test('hook の入力に記録の path が無い・その file が無い時は、置き場を会話の id で探す。見つからない・入力が読めない時は、何もしない', async () => {

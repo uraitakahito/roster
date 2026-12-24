@@ -19,6 +19,7 @@ export * from "./PutLinkCommand";
 export * from "./PutRequestIntervalCommand";
 export * from "./PutSettingCommand";
 export * from "./PutUsageCommand";
+export * from "./PutWaitCommand";
 export * from "./PutWorkCommand";
 export * from "./RegisterSessionCommand";
 export * from "./ResolveSessionsCommand";

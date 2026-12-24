@@ -5,9 +5,9 @@ const commandBuilder_1 = require("../commandBuilder");
 const schemas_0_1 = require("../schemas/schemas_0");
 /**
  * メッセージの記録を探す（送った時刻の新しい順が既定）。どの条件も、書いた物だけで絞る（重ねれば、どれにも合う物）。
- * - `to`・`from`・`state`・`heading`・`project`・`key` は、同じ値の物。
+ * - `to`・`from`・`state`・`heading`・`project`・`key`・`routeId` は、同じ値の物（`routeId` は 4.2.0 から）。
  * - `q` は前後の空白を落とし、空なら絞らない。本文か `from` か `to` に、`q` を含む物（大小を分ける）。
- * - 頁は `sentAt` と行の順で続ける（頁の作りは 2.x の ListPages と同じ）。`nextToken` は同じ `sort` の答えの物を渡す（違えば 400）。
+ * - ページは `sentAt` と行の順で続ける（ページの作りは 2.x の ListPages と同じ）。`nextToken` は同じ `sort` の答えの物を渡す（違えば 400）。
  * @example
  * Use a bare-bones client and the command you need to make an API call.
  * ```javascript
@@ -27,6 +27,7 @@ const schemas_0_1 = require("../schemas/schemas_0");
  *   sort: "STRING_VALUE",
  *   maxResults: Number("int"),
  *   nextToken: "STRING_VALUE",
+ *   routeId: "STRING_VALUE",
  * };
  * const command = new ListMessagesCommand(input);
  * const response = await client.send(command);
@@ -58,6 +59,12 @@ const schemas_0_1 = require("../schemas/schemas_0");
  * //           kind: "STRING_VALUE", // required
  * //         },
  * //       },
+ * //       toProject: "STRING_VALUE",
+ * //       routeId: "STRING_VALUE",
+ * //       causeId: "STRING_VALUE",
+ * //       causeBy: "STRING_VALUE",
+ * //       relayedAt: new Date("TIMESTAMP"),
+ * //       pmInputAt: new Date("TIMESTAMP"),
  * //     },
  * //   ],
  * //   nextToken: "STRING_VALUE",

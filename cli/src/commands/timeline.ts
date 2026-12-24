@@ -1,6 +1,7 @@
 // roster incident timeline <番号|Key>: 件の前後に起きたことを、state の記録から時刻の順に 1 枚のページにして置く。
 // TPM メンバーは読まずに、監査の依頼書に URL を貼る（原因を調べるのはメンバー）。メッセージの本文が入るので、roster を動かす環境の外に写さない。
 // castlist を設定していれば、行ごとに、その時刻にそのメンバーを務めていたセッションを castlist に聞いて欄に出す（聞けなければ、そう書いてページは置く）。
+import { basename, dirname } from 'node:path';
 import { isFolderSkipped, type FolderSkipped } from '../config-folders.ts';
 import { callboardUrl, castlistUrl } from '../castlist.ts';
 import type { Context } from '../context.ts';
@@ -9,6 +10,7 @@ import { incidentLine, incidentNumber, oldNumber, projectName, projectStateOf, r
 import { HEADINGS, type HeadingId } from '../protocol.ts';
 import { isStaffKey, repoMemberKeys, staffKey, subjectOfStaffKey } from '../roster.ts';
 import { TpmError } from '../skill-sets.ts';
+import { projectStateDirsIn, State } from '../state.ts';
 import type { TrackerWrite } from '../tracker/recorded.ts';
 import { returnedIds, seenTimes, type Seen } from '../seen.ts';
 import { memberSessionsAt, sessionUrl } from './castlist-read.ts';
@@ -40,6 +42,10 @@ interface Sent {
   recipient?: { key: string }
   /** メンバーを起こす時の依頼書で渡した頼みの行（メッセージとしては送っていない）。 */
   launch?: true
+  /** ほかの project の TPM メンバーとの間の行（roster other-tpm）: 受けた側の project の状態の folder の名。 */
+  otherProject?: string
+  /** 時系列が足す: ほかの project の TPM メンバーが送った行（その project の log.jsonl から読んだ）なら、その project の状態の folder の名。 */
+  from_project?: string
 }
 
 /** infra.jsonl の 1 行（読む欄だけ）。 */
@@ -104,19 +110,27 @@ export function collect(ctx: Context, key: string, window?: { from: string, to: 
   // Key の頭では見ない: 点を含む別の課題の Key（web と web.app）を混ぜない）。
   const keys = new Set([key, ...repoMemberKeys(ctx, key)].flatMap(k => [k, staffKey(k)]));
   const mine = (k: string | undefined): boolean => k !== undefined && keys.has(k);
-  const messages = ctx.state.lines<Sent>('log.jsonl').filter(l => mine(l.key));
+  // ほかの project の TPM メンバーが、この project へ送った行は、送った側の log.jsonl にある（roster other-tpm）。Key で拾って並べる。
+  const own = basename(ctx.state.dir);
+  const received = projectStateDirsIn(dirname(ctx.state.dir))
+    .filter(d => basename(d) !== own)
+    .flatMap(d => new State(d).lines<Sent>('log.jsonl').filter(l => l.otherProject === own && mine(l.key)).map(l => ({ ...l, from_project: basename(d) })));
+  const messages = [...ctx.state.lines<Sent>('log.jsonl').filter(l => mine(l.key)), ...received];
   const events: TimelineEvent[] = messages.map((m) => {
     const seen = seenAt(m);
     const arrived = seen?.at;
     const notes = [
       seenNote(m, seen, returned),
       ...(m.replyTo === undefined ? [] : [`返事の先: ${m.replyTo}`]),
+      ...(m.from_project !== undefined ? [`ほかの project（${m.from_project}）の TPM メンバーから`] : m.otherProject !== undefined ? [`ほかの project（${m.otherProject}）の TPM メンバーへ`] : []),
     ];
     // 行き違い: これが届く（見せた時刻の方が早ければ、見る）前に、相手が送ったメッセージ。相手は、送り手と受け手の組で見る。じかの物は、記録の行の印（peer）で見分ける
     // （見出しでは見ない。前の版の【ask-review】【review】は TPM メンバーとの間の物で、今までどおり「同じ Key で向きが逆」で数える）。
     // メンバーと TPM メンバーの間の物は、同じ Key で向きが逆の物。じかの物（レビューの頼みと判定）は、課題のメンバーと、その Staff Engineer メンバーの間の、逆向きのじかの物。
     // じかの物を「同じ Key で向きが逆」で数えると、課題のメンバーが続けて TPM メンバーへ送った物や、TPM メンバーからの【notify】まで相手の物に数えてしまう。
-    if (arrived !== undefined) {
+    // ほかの project の TPM メンバーとの間の物は、行き違いを探さない（相手の project の記録は、その project の Key で拾い切れない。
+    // 同じ Key で向きの逆の物を数えると、自分の project のメンバーとのやりとりを相手の物に数える）。
+    if (arrived !== undefined && m.otherProject === undefined) {
       // じかの物の相手は、送り手と受け手のメンバーの組で見る（repo のメンバー ⇄ Tech Lead メンバーのレビューも、課題のメンバー ⇄ Staff Engineer メンバーも）。
       // 組の欄の無い前の版の行は、Key の形（<Key> ⇄ <Key>.staff）で見る。
       const back = (o: Sent): boolean => m.sender !== undefined && m.recipient !== undefined && o.sender !== undefined && o.recipient !== undefined
@@ -124,14 +138,15 @@ export function collect(ctx: Context, key: string, window?: { from: string, to: 
         : o.key === counterpart(m.key);
       const reply = (o: Sent): boolean => m.peer === true
         ? o.peer === true && back(o)
-        : o.peer !== true && o.key === m.key && direction(o.heading) !== undefined && direction(o.heading) !== direction(m.heading);
+        : o.peer !== true && o.otherProject === undefined && o.key === m.key && direction(o.heading) !== undefined && direction(o.heading) !== direction(m.heading);
       const crossed = messages.filter(o => reply(o) && o.at > m.at && o.at < arrived);
       if (crossed.length > 0) notes.push(`行き違い: これ${seen?.by === 'shown' ? 'を見る' : 'が届く'}前に、相手が ${crossed.length} 件送った（${crossed.map(o => `【${o.heading}】${hms(o.at)}`).join('・')}）`);
     }
     // 列は、送ったメンバーで決める（Tech Lead メンバーが repo のメンバーへ送った【brief】【dismiss】を、TPM メンバーの列に入れない）。
     // 送り手の欄の無い前の版の行は、見出しの向きで決める（メンバーからなら行の Key、TPM メンバーからなら TPM メンバーの列）。
     const from = direction(m.heading);
-    const member = m.sender?.key ?? (from === 'role' ? m.key : from === 'tpm' ? 'tpm' : undefined);
+    // ほかの project の TPM メンバーが送った行は、この project のメンバーの手でないので、セッションを引かない。
+    const member = m.from_project !== undefined ? undefined : m.sender?.key ?? (from === 'role' ? m.key : from === 'tpm' ? 'tpm' : undefined);
     return { at: m.at, kind: 'メッセージ', who: m.from, what: `${cut(m.text)}（id ${m.id}）`, notes, ...(m.id === triggerId ? { trigger: true } : {}), ...(member === undefined ? {} : { member }) };
   });
   for (const w of ctx.state.lines<TrackerWrite>('tracker.jsonl').filter(l => l.issue === key || mine(l.by))) {
@@ -273,7 +288,7 @@ export async function incidentTimeline(ctx: Context, target: string, options: { 
   const sessions = castlist === undefined ? undefined : await sessionCells(ctx, castlist, events);
   if (castlist !== undefined) {
     const failed = sessions?.failed === undefined ? '' : `聞けなかった行がある: ${sessions.failed}`;
-    lead.push(`セッションの欄は、castlist（${castlist}）に、その時刻にそのメンバー（課題のメンバーは課題の Key、TPM メンバーは tpm）を務めていたセッションを聞いた答え（名は、画面のサーバー callboard の相関図のパネルへの link）。${failed}`);
+    lead.push(`セッションの欄は、castlist（${castlist}）に、その時刻にそのメンバー（課題のメンバーは課題の Key、TPM メンバーは tpm）を務めていたセッションを聞いた答え（名は、画面のサーバー lightboard の相関図のパネルへの link）。${failed}`);
   }
   const { url } = await putPage(ctx, { text: render(title, lead, events, sessions?.cells) }, 'timeline', key);
   if (incident !== undefined) writeIncident(ctx, { ...incident, timeline: url });

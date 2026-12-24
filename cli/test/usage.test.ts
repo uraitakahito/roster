@@ -158,6 +158,20 @@ describe('値段', () => {
     expect(costMicroUsd(request({ speed: 'fast', model: 'claude-sonnet-5-5', inputTokens: 1_000_000 }))).toBe(2_000_000);
   });
 
+  test('Opus 5.6 は Opus 5.5 と、Sonnet 5.6 は Sonnet 5.5 と同じ値段で数える（2026-12-24 に Anthropic の値段の表で読んだ。t-8sad）。Opus 5.6 の速いリクエストは 2 倍', () => {
+    const all = { inputTokens: 1_000_000, outputTokens: 1_000_000, cacheReadTokens: 1_000_000, cacheWrite5mTokens: 1_000_000, cacheWrite1hTokens: 1_000_000 };
+    // 入力 4 + 出力 20 + cache の読み 0.2 + 5 分の書き 5 + 1 時間の書き 8。
+    expect(costMicroUsd(request({ model: 'claude-opus-5-6', ...all }))).toBe(37_200_000);
+    expect(costMicroUsd(request({ model: 'claude-opus-5-6', speed: 'fast', ...all }))).toBe(74_400_000);
+    // 入力 2 + 出力 10 + cache の読み 0.1 + 5 分の書き 2.5 + 1 時間の書き 4。
+    expect(costMicroUsd(request({ model: 'claude-sonnet-5-6', ...all }))).toBe(18_600_000);
+    // 頭の名が重なる model（claude-opus-5-5 と claude-opus-5-6）を取り違えない。日付の付いた名にも当たる。
+    expect(priceOf('claude-opus-5-6', '2026-12-24T00:00:00Z')?.model).toBe('claude-opus-5-6');
+    expect(priceOf('claude-opus-5-6-20261201', '2026-12-24T00:00:00Z')?.model).toBe('claude-opus-5-6');
+    expect(priceOf('claude-opus-5-5', '2026-12-24T00:00:00Z')?.model).toBe('claude-opus-5-5');
+    expect(unpricedModels([request({ model: 'claude-opus-5-6' }), request({ model: 'claude-sonnet-5-6' })])).toEqual([]);
+  });
+
   test('値段の表に無い model の名を知らせる', () => {
     expect(unpricedModels([request(), request({ model: 'claude-zzz-1' }), request({ model: 'claude-aaa-1' }), request({ model: 'claude-zzz-1' })])).toEqual(['claude-aaa-1', 'claude-zzz-1']);
     expect(unpricedModels([request()])).toEqual([]);
@@ -168,6 +182,20 @@ describe('値段', () => {
     const long = request({ model: 'claude-haiku-5-5', inputTokens: 100_001 });
     expect(costMicroUsd(short)).toBe(10_000);
     expect(costMicroUsd(long)).toBe(Math.round(5 * 100_001 * 0.1));
+  });
+
+  test('gpt-6.3-astra（Codex CLI）は OpenAI の API の値段で数え、total input tokens が 272,000 を越えた API リクエストは、どの欄も Long の値段（欄で倍が違う。t-c45t）', () => {
+    const all = { inputTokens: 1_000_000, outputTokens: 1_000_000, cacheReadTokens: 1_000_000, cacheWrite5mTokens: 1_000_000 };
+    // Short: 入力 8 + 出力 40 + cached 0.4 + 書き（30 分の値段を 5 分の欄に当てる）10。
+    const short = { model: 'gpt-6.3-astra', inputTokens: 100_000, outputTokens: 1_000_000, cacheReadTokens: 100_000, cacheWrite5mTokens: 72_000 };
+    expect(costMicroUsd(request(short))).toBe(800_000 + 40_000_000 + 40_000 + 720_000);
+    // 境は total input tokens（入力 + cache の読み + 書き。cached を含む）が 272,000 ちょうどまで Short。1 つ越えると、出力も含めて Long。
+    const long = request({ ...short, inputTokens: 100_001 });
+    expect(costMicroUsd(long)).toBe(Math.round(100_001 * 16 + 1_000_000 * 60 + 100_000 * 0.8 + 72_000 * 20));
+    expect(Object.values(costParts(long)).reduce((x, y) => x + y, 0)).toBe(costMicroUsd(long));
+    // Long は入力・cache が 2 倍・出力が 1.5 倍で、1 つの倍では表せない。
+    expect(costMicroUsd(request({ model: 'gpt-6.3-astra', ...all }))).toBe(16_000_000 + 60_000_000 + 800_000 + 20_000_000);
+    expect(unpricedModels([request({ model: 'gpt-6.3-astra' })])).toEqual([]);
   });
 
   test('日付の付いた model の名にも当たり、表に無い model は額が 0', () => {

@@ -24,7 +24,7 @@ declare const ListSessionSettingsCommand_base: {
     getEndpointParameterInstructions(): import("@smithy/types").EndpointParameterInstructions;
 };
 /**
- * あるセッションの model と effort の行の全部（受けた順）。頁は分けない（1 つのセッションの行は少ない）。
+ * あるセッションの model と effort の行の全部（受けた順）。ページは分けない（1 つのセッションの行は少ない）。
  * @example
  * Use a bare-bones client and the command you need to make an API call.
  * ```javascript

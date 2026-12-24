@@ -48,6 +48,8 @@ export interface TrackerIssue {
   /** 本文。段落を改行でつないだ字。 */
   body: string
   comments: TrackerComment[]
+  /** 写しを読んだ時だけ: 囲いの外で課題を読んだ時刻（今の中身ではない。tracker/outside.ts）。 */
+  copiedAt?: string
 }
 
 /** start が替えなかった訳: 進行中・済み・状態の種類が読めない・道具が「進行中」を持たない（GitHub の Issue）。 */

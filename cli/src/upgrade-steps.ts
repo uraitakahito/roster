@@ -122,9 +122,10 @@ const RECIPES: Record<PinnedName, Recipe> = {
     dns: true,
     restore: current => `${rerun(current)}（移行が足された版なら、取った写しから戻す。同じ頁）`,
   },
-  'callboard': {
-    docs: `${DOCS}/roster/operations/ の「画面のサーバー（callboard）」の「版を上げる」`,
-    who: devops('callboard'),
+  // 画面のサーバー（t-5f7p の P3 で callboard から入れ替えた。setup の段 7 が作る。board.ts）。
+  'lightboard': {
+    docs: `${DOCS}/roster/operations/ の「画面のサーバー（lightboard）」の「版を上げる」`,
+    who: devops('lightboard'),
     backup: () => 'data は無いので、写しは要らない',
     dns: false,
     restore: rerun,
@@ -172,6 +173,19 @@ const MILESTONES: Partial<Record<PinnedName, Milestone[]>> = {
     version: '6.0.0',
     readers: 'heptascope を v0.35.0 以上にしてから（6.0.0 は frame の受け渡しの名を heptascope/1 に替える。0.34.x までの hexascope はその frame を断り、データが出ない）',
     check: 'heptascope は roster setup が見ない。今の版は curl -s http://127.0.0.1:8804/healthz の version で見る',
+  }, {
+    version: '6.1.0',
+    irreversible: '6.1.0 は起きる時に移行 0010（セッションに列 cli、使用量に列 effort_id を足すだけ）を当てる。当てた後は、前の版で同じ volume を開けない（戻すのは写しからだけ）',
+  }, {
+    version: '6.2.0',
+    irreversible: '6.2.0 は起きる時に移行 0011（待ちの表 waits を足すだけ）を当てる。当てた後は、前の版で同じ volume を開けない（戻すのは写しからだけ）',
+  }],
+  pagetray: [{
+    version: '4.1.0',
+    irreversible: '4.1.0 は起きる時に移行 0005（メッセージの記録に列 to_project を足すだけ）を当てる。当てた後は、前の版で同じ volume を開けない（戻すのは写しからだけ。写しの後に置かれた記録は失われる）',
+  }, {
+    version: '4.2.0',
+    irreversible: '4.2.0 は起きる時に移行 0006（メッセージの記録に道の列 5 つと索引 messages_route を足すだけ）を当てる。当てた後は、前の版で同じ volume を開けない（戻すのは写しからだけ。写しの後に置かれた記録は失われる）',
   }],
 };
 

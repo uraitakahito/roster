@@ -13,7 +13,7 @@ import type * as Castlist from '../gen/castlist-client/dist-types/index.js';
 import { askingJapanese, castlistApi, clientConfig, sendOnce, withoutAwsMiddleware } from './clients.ts';
 import type { RolesConfig } from './config.ts';
 import type { Context } from './context.ts';
-import { ROLE_NAMES, type RoleName } from './protocol.ts';
+import { ROLE_NAMES, type Cli, type RoleName } from './protocol.ts';
 import { isRepoMember, readRole } from './roster.ts';
 import { TpmError } from './skill-sets.ts';
 import { envOf } from './env.ts';
@@ -62,12 +62,13 @@ export function castlistUrl(ctx: Pick<Context, 'env' | 'config'>): string | unde
   return url.replace(/\/+$/, '');
 }
 
-/** 画面のサーバー（callboard）の URL の既定（callboard の docs の「動かす」の port）。 */
+/** 画面のサーバー（lightboard。board.ts）の URL の既定（8803 番。callboard から引き継いだ口）。 */
 export const CALLBOARD_URL = 'http://127.0.0.1:8803';
 
 /**
- * 画面のサーバー（callboard）の URL（末尾の / は落とす）。セッションのパネル（相関図）などの画面は、castlist でなく callboard にある
- * （castlist は 2.0.0 から画面を持たない）。$ROSTER_CALLBOARD_URL、無ければ既定。roster は callboard に何も送らない（人に見せる URL を組むだけ）。
+ * 画面のサーバー（lightboard）の URL（末尾の / は落とす）。セッションのパネル（相関図）などの画面は、castlist でなく画面のサーバーにある
+ * （castlist は 2.0.0 から画面を持たない）。$ROSTER_CALLBOARD_URL（前の画面のサーバーの名のまま。替えると使う側の設定が切れる）、無ければ既定。
+ * roster は画面のサーバーに何も送らない（人に見せる URL を組むだけ）。
  */
 export function callboardUrl(ctx: Pick<Context, 'env'>): string {
   const url = envOf(ctx.env, 'CALLBOARD_URL') ?? CALLBOARD_URL;
@@ -93,8 +94,8 @@ export function missingCastlistWarning(ctx: Pick<Context, 'env' | 'config'>): st
     RULE,
     '⚠ 警告: castlist（セッションの台帳）を設定していません',
     own?.exists === true
-      ? `  ${own.file} に castlist の行が無いので、この project のメンバーは castlist に何も送りません（callboard の相関図に出ません）。`
-      : `  ${own?.file ?? '.claude/roles/config.jsonc'} が無いので、この project のメンバーは castlist に何も送りません（callboard の相関図に出ません）。`,
+      ? `  ${own.file} に castlist の行が無いので、この project のメンバーは castlist に何も送りません（画面のサーバーの相関図に出ません）。`
+      : `  ${own?.file ?? '.claude/roles/config.jsonc'} が無いので、この project のメンバーは castlist に何も送りません（画面のサーバーの相関図に出ません）。`,
     own?.exists === true ? `  足す 1 行: "castlist": "${SUGGESTED_URL}"` : `  作って書く 1 行: { "castlist": "${SUGGESTED_URL}" }`,
     ...(unread.length === 0 ? [] : [`  （直下の folder の設定に castlist がありますが、読みません: ${unread.join('・')}）`]),
     '  （足すかは Product Manager が決める。メンバーは何もしなくてよい。TPM メンバーが伝える）',
@@ -196,6 +197,8 @@ export interface SessionInput {
   bindings: { type: string, value: string }[]
   /** 頼んだ model と effort。 */
   settings?: { model: string, effort: string }
+  /** セッションを動かす CLI（castlist 6.1.0 から。castlist は、セッションを新しく作った時だけ書き、在るセッションでは読まない）。 */
+  cli?: Cli
 }
 
 /**
@@ -248,6 +251,8 @@ export async function putRecord<K extends keyof RecordInput>(ctx: Sender, url: s
 export interface UsageInput {
   by: string
   model: string
+  /** その行の API リクエストの effort（castlist 6.1.0 から。分からない行は無い）。 */
+  effort?: string
   agent?: string
   speed: string
   serviceTier: string
@@ -310,6 +315,28 @@ export interface WorkInput {
 export async function putWork(ctx: Sender, url: string, id: string, body: WorkInput, sentAt: Date, wait: number = REQUEST_TIMEOUT): Promise<Reply> {
   const issuer = issuerOf(ctx);
   return viaNext(ctx, url, (client, api, options) => client.send(new api.PutWorkCommand({ workId: id, issuer, ...body, sentAt }), options), rowOf, Math.min(wait, REQUEST_TIMEOUT));
+}
+
+/** 待ちの種類（castlist の WaitKind。roster の `roster wait` の種類と、ほかの字の `other`）。 */
+export type CastlistWaitKind = 'work' | 'pm' | 'tpm' | 'review' | 'lead' | 'other';
+
+/** 待ちの 1 行の本文（欄の名は castlist の PutWait の名。issuer は putWaitRow が足す）。text は、種類だけの待ちなら無い。 */
+export interface WaitInput {
+  by: string
+  n: number
+  kind: CastlistWaitKind
+  text?: string
+  hand: boolean
+  changedAt: Date
+}
+
+/**
+ * 待ちの 1 行を、決めた id で足す（PutWait。castlist 6.2.0 から。t-5f7p）。同じ id で同じ本文は 200・違えば 409、
+ * 同じセッションの同じ n が別の id で在れば 409（refused）。wait は秒（1 より短くてよい）。
+ */
+export async function putWaitRow(ctx: Sender, url: string, id: string, body: WaitInput, sentAt: Date, wait: number = REQUEST_TIMEOUT): Promise<Reply> {
+  const issuer = issuerOf(ctx);
+  return viaNext(ctx, url, (client, api, options) => client.send(new api.PutWaitCommand({ waitId: id, issuer, ...body, sentAt }), options), rowOf, Math.min(wait, REQUEST_TIMEOUT));
 }
 
 /**

@@ -283,7 +283,7 @@ describe('castlist を設定していない時の警告', () => {
     const file = join(w.project, '.claude', 'roles', 'config.jsonc');
     rmSync(file);
     const { alert } = await startTpm(withConfig(w.tpm));
-    expect(alert).toContain(`  ${file} が無いので、この project のメンバーは castlist に何も送りません（callboard の相関図に出ません）。`);
+    expect(alert).toContain(`  ${file} が無いので、この project のメンバーは castlist に何も送りません（画面のサーバーの相関図に出ません）。`);
     expect(alert).toContain('  作って書く 1 行: { "castlist": "http://127.0.0.1:8802" }');
   });
 
@@ -519,6 +519,8 @@ describe('session-start', () => {
       bindings: [{ type: 'claude.session', value: SID }, { type: 'herdr.terminal.ref', value: 'herdr:t-x7k2' }, { type: 'herdr.terminal.uuid', value: 'main/t7' }],
       sentAt: SENT_AT,
       settings: { model: record.model, effort: record.effort },
+      // セッションを動かす CLI（castlist 6.1.0 から。AI-82）。
+      cli: 'claude',
     });
     expect(requests[1]?.body).toMatchObject({ by: `claude.session:${SID}`, type: 'entered', detail: {} });
     expect(requests[2]?.body).toMatchObject({ type: 'launched', from: `claude.session:${tpmSid}`, to: `claude.session:${SID}` });
@@ -619,6 +621,8 @@ function transcript(lines: unknown[]): string {
   writeFileSync(file, lines.map(l => `${JSON.stringify(l)}\n`).join(''));
   return file;
 }
+/** Codex CLI の会話の記録（rollout）の、turn の初めの行。 */
+const turnContext = (turn: string, model: string, effort: string) => ({ timestamp: '2026-11-20T12:00:00Z', ordinal: 1, type: 'turn_context', payload: { turn_id: turn, model, effort } });
 const assistant = (model: string) => ({ type: 'assistant', message: { model, role: 'assistant', content: [{ type: 'text', text: 'x' }] } });
 const user = { type: 'user', message: { role: 'user', content: 'x' } };
 
@@ -742,8 +746,80 @@ describe('hello と castlist', () => {
     const got = mark();
     expect(await guard(hook, bashInput(SID3), 'codex')).toEqual({ allow: true });
     expect(writes(got()).find(r => r.path === '/api/sessions')?.body).toMatchObject({ bindings: [{ type: 'codex.session', value: SID3 }] });
-    // model を読めない会話の記録でも、model 不明の出来事は送らない。
-    expect(writes(got()).filter(r => r.body?.type === 'model_unreadable')).toEqual([]);
+  });
+
+  test('Codex CLI の guard: 会話の記録（rollout）の今の turn の model と effort を見た物として送る。変わらなければ送らず、会話の中で替われば次の番号で送る（AI-82）', async () => {
+    const { w } = await launched();
+    const hook = member(w, 't-x7k2', SID, { CLAUDE_CODE_SESSION_ID: undefined });
+    const path = transcript([turnContext('turn-1', 'gpt-x', 'high')]);
+    await sessionStart(hook, startInput('startup', SID2, { transcript_path: path }), 'codex');
+    const got = mark();
+    // 初めの turn の初めの命令で送る（うその model 不明を出さない）。
+    expect(await guard(hook, bashInput(SID2, { transcript_path: path, turn_id: 'turn-1' }), 'codex')).toEqual({ allow: true });
+    expect(await guard(hook, bashInput(SID2, { transcript_path: path, turn_id: 'turn-1' }), 'codex')).toEqual({ allow: true });
+    let sent = writes(got());
+    expect(sent.map(r => [r.method, kindOf(r)])).toEqual([['PUT', '/api/settings']]);
+    expect(sent[0]?.body).toMatchObject({ by: `codex.session:${SID2}`, model: 'gpt-x', effort: 'high', source: 'observed', sentAt: SENT_AT });
+    // 次の turn の行がまだ無い（記録の最後は前の turn）: 前の組を今の物として送らず、model 不明も出さない。
+    expect(await guard(hook, bashInput(SID2, { transcript_path: path, turn_id: 'turn-2' }), 'codex')).toEqual({ allow: true });
+    expect(writes(got())).toHaveLength(1);
+    // 同じ model と effort の turn では、行を足さない。
+    appendFileSync(path, `${JSON.stringify(turnContext('turn-2', 'gpt-x', 'high'))}\n`);
+    expect(await guard(hook, bashInput(SID2, { transcript_path: path, turn_id: 'turn-2' }), 'codex')).toEqual({ allow: true });
+    expect(writes(got())).toHaveLength(1);
+    // 会話の中で effort を替えた・model を替えた。
+    appendFileSync(path, `${JSON.stringify(turnContext('turn-3', 'gpt-x', 'low'))}\n`);
+    expect(await guard(hook, bashInput(SID2, { transcript_path: path, turn_id: 'turn-3' }), 'codex')).toEqual({ allow: true });
+    appendFileSync(path, `${JSON.stringify(turnContext('turn-4', 'gpt-y', 'low'))}\n`);
+    expect(await guard(hook, bashInput(SID2, { transcript_path: path, turn_id: 'turn-4' }), 'codex')).toEqual({ allow: true });
+    sent = writes(got());
+    expect(sent.map(r => [kindOf(r), r.body?.model, r.body?.effort])).toEqual([['/api/settings', 'gpt-x', 'high'], ['/api/settings', 'gpt-x', 'low'], ['/api/settings', 'gpt-y', 'low']]);
+    expect(sent.map(r => r.path.split('-').at(-1))).toEqual(['1', '2', '3']);
+    expect(readSession(hook, SID2)).toMatchObject({ observed: { model: 'gpt-y', effort: 'low' }, transcript: path });
+  });
+
+  test('Codex CLI の guard: 会話の記録から読めなければ、session に 1 度だけ model 不明を訳つきで送る（初めから読めない時も、送れた後に読めなくなった時も）。次に読めれば、また送る', async () => {
+    const { w } = await launched();
+    const hook = member(w, 't-x7k2', SID, { CLAUDE_CODE_SESSION_ID: undefined });
+    // 初めから読めない: 会話の記録が無い（hook の入力の path に file が無く、置き場も分からない）。
+    const got = mark();
+    expect(await guard(hook, bashInput(SID3), 'codex')).toEqual({ allow: true });
+    expect(await guard(hook, bashInput(SID3), 'codex')).toEqual({ allow: true });
+    expect(writes(got()).filter(r => r.path.startsWith('/api/events/') && r.body?.type === 'model_unreadable').map(r => r.body?.detail)).toEqual([{ reason: 'no-rollout' }]);
+    expect(writes(got()).filter(r => r.path.startsWith('/api/settings/'))).toEqual([]);
+    // 送れた後に読めなくなる（turn の初めの行の形が変わった）。
+    const path = transcript([turnContext('turn-1', 'gpt-x', 'high')]);
+    await sessionStart(hook, startInput('startup', SID2, { transcript_path: path }), 'codex');
+    const later = mark();
+    expect(await guard(hook, bashInput(SID2, { transcript_path: path, turn_id: 'turn-1' }), 'codex')).toEqual({ allow: true });
+    appendFileSync(path, `${JSON.stringify({ type: 'turn_context', payload: { turn_id: 'turn-2', model: 'gpt-x', reasoning: { effort: 'low' } } })}\n`);
+    expect(await guard(hook, bashInput(SID2, { transcript_path: path, turn_id: 'turn-2' }), 'codex')).toEqual({ allow: true });
+    expect(await guard(hook, bashInput(SID2, { transcript_path: path, turn_id: 'turn-2' }), 'codex')).toEqual({ allow: true });
+    // 次に読めれば、見た物を送る。
+    appendFileSync(path, `${JSON.stringify(turnContext('turn-3', 'gpt-x', 'low'))}\n`);
+    expect(await guard(hook, bashInput(SID2, { transcript_path: path, turn_id: 'turn-3' }), 'codex')).toEqual({ allow: true });
+    expect(writes(later()).map(r => [kindOf(r), r.body?.type ?? r.body?.effort, (r.body?.detail as { reason?: string } | undefined)?.reason])).toEqual([
+      ['/api/settings', 'high', undefined],
+      ['/api/events', 'model_unreadable', 'no-effort'],
+      ['/api/settings', 'low', undefined],
+    ]);
+  });
+
+  test('Codex CLI の guard: 同じ turn の 2 度目の命令でも、記録の turn の id が hook の入力と合わなければ、id の作りが変わったとみなして model 不明（turn-mismatch）を 1 度送る。見た物は送らない', async () => {
+    const { w } = await launched();
+    const hook = member(w, 't-x7k2', SID, { CLAUDE_CODE_SESSION_ID: undefined });
+    const path = transcript([turnContext('rollout-turn-1', 'gpt-x', 'high')]);
+    await sessionStart(hook, startInput('startup', SID2, { transcript_path: path }), 'codex');
+    const got = mark();
+    // 1 度目は「まだ書かれていない」とみなす。
+    expect(await guard(hook, bashInput(SID2, { transcript_path: path, turn_id: 'hook-turn-1' }), 'codex')).toEqual({ allow: true });
+    expect(writes(got())).toEqual([]);
+    expect(await guard(hook, bashInput(SID2, { transcript_path: path, turn_id: 'hook-turn-1' }), 'codex')).toEqual({ allow: true });
+    // 次の turn でも合わない: model 不明は session に 1 度だけ。
+    appendFileSync(path, `${JSON.stringify(turnContext('rollout-turn-2', 'gpt-x', 'high'))}\n`);
+    expect(await guard(hook, bashInput(SID2, { transcript_path: path, turn_id: 'hook-turn-2' }), 'codex')).toEqual({ allow: true });
+    expect(await guard(hook, bashInput(SID2, { transcript_path: path, turn_id: 'hook-turn-2' }), 'codex')).toEqual({ allow: true });
+    expect(writes(got()).map(r => [kindOf(r), r.body?.type, r.body?.detail])).toEqual([['/api/events', 'model_unreadable', { reason: 'turn-mismatch' }]]);
   });
 
   test('Codex CLI で動かす行のメンバーは、guard の hook が動いた印の在る会話からだけ名乗れる（AI-82）', async () => {
@@ -1228,7 +1304,7 @@ describe('castlist を起こす 1 行に、設定の castlist-frame を -e で�
   test('image は .castlist-version の版と digest、volume は CASTLIST_VOLUME（t-85wv。版を上げる時は、ここの版も替える）', () => {
     const w = world({ castlist: url });
     const pinned = readPinned(join(import.meta.dirname, '..', '..'), 'castlist');
-    expect(pinned.version).toBe('v6.0.0');
+    expect(pinned.version).toBe('v6.3.0');
     expect(CASTLIST_VOLUME).toBe('castlist-data-v1');
     expect(castlistRunArgs(w.tpm, url).at(-1)).toBe(`ghcr.io/uraitakahito/castlist:${pinned.version}@${pinned.digest}`);
   });
@@ -1284,7 +1360,7 @@ describe('castlist が止まっている時の 1 行は roster setup（t-8xwt）
 });
 
 describe('roster start の w（警告の後に待ち、書いてから起こす。t-c36s・review-3 の指摘 1・2）', () => {
-  // 写す元（10 名の宣言と castlist の宛先）。match の字は作り物（共有の物を止める命令に見えないように）。
+  // 写す元（SHARED_INFRA のみなの宣言と castlist の宛先）。match の字は作り物（共有の物を止める命令に見えないように）。
   const lookupOf = (castlist: string): SourceLookup => ({ kind: 'found', source: {
     dir: '/src',
     file: '/src/.claude/roles/config.jsonc',

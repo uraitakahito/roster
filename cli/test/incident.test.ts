@@ -2,7 +2,7 @@ import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, test, vi } from 'vitest';
 import { incidentAdd, incidentAssign, incidentClose, incidentDrop, incidentFollow, incidentReview, incidentTag } from '../src/commands/incident.ts';
-import { dismiss, reportDone, reportEnd, reportIncident, wait } from '../src/commands/messages.ts';
+import { dismiss, queueDown, reportDone, reportEnd, reportIncident, wait } from '../src/commands/messages.ts';
 import { hello } from '../src/commands/role-side.ts';
 import { assign, roles } from '../src/commands/tpm-side.ts';
 import { addIncident, incidentType, ledger, ledgerDir, projectName, readIncidents } from '../src/incidents.ts';
@@ -148,6 +148,14 @@ describe('台帳に書く', () => {
     incidentDrop(w.tpm, ['2'], { why: '済んだ' });
     expect(wait(w.tpm, 'pm', 'GitHub の画面で設定を替える', { hand: true })[1]).toMatch(/^台帳に入れた: #3 /);
     expect(readIncidents(w.tpm).map(i => [i.n, i.status])).toEqual([[1, 'open'], [2, 'dropped'], [3, 'open']]);
+  });
+
+  test('メッセージキューの障害の表示（状態の字だけを替え、roster wait の記録は替えない）を挟んだ wait pm --hand の打ち直しも、同じ件に寄せる（t-5f7p）', async () => {
+    const w = await started();
+    wait(w.tpm, 'pm', 'acli の login', { hand: true });
+    expect(queueDown(w.tpm, '送っていません', new Error('connection refused'))).toBeInstanceOf(Error);
+    expect(wait(w.tpm, 'pm', 'acli の login', { hand: true })[1]).toMatch(/^台帳の件に寄せた（打ち直し。新しい件にしない）: #1 /);
+    expect(readIncidents(w.tpm)).toHaveLength(1);
   });
 
   test('同時に書いても、同じ番号にならない（在る番号は飛ばす）', async () => {

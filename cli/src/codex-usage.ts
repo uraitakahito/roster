@@ -3,12 +3,15 @@
 // rollout は `$CODEX_HOME/sessions/<年>/<月>/<日>/rollout-<時刻>-<会話の id>.jsonl`。行は `{timestamp, ordinal, type, payload}`（Codex CLI 0.179.0 の source と実機で確かめた形）。
 // - 使った量の行: `type` が `token_usage_record`。`payload.usage` が API リクエスト 1 回の数（`turn_token_usage`・`thread_token_usage` は積み上げなので読まない）。
 // - 枠の行: `type` が `event_msg` で `payload.type` が `token_count`。`payload.rate_limits` の `primary`・`secondary` が枠で、`window_minutes` が 300 なら 5 時間の枠、10080 なら 1 週の枠（Plus の契約の実機で、primary が 300・secondary が 10080）。
+// - turn の終わりの行: `type` が `event_msg` で `payload.type` が `task_complete`。枠が尽きて断られた turn では、`payload.error.codex_error_info` が `usage_limit_exceeded`（読むのはこの字だけ。`error.message` は読まない）。
 //
-// 行を読む関数は純（渡された字だけを読む）。file を触るのは、探す関数（findRollout・latestLimit）と、終わりを読む関数（limitOfFile）だけ。
-// 会話の字・命令の出力は読まない（使うのは、時刻・model・usage の数・応答の id・枠の数だけ）。
-import { closeSync, fstatSync, openSync, readdirSync, readSync, statSync } from 'node:fs';
+// - turn の初めの行: `type` が `turn_context`。`payload` の `turn_id`・`model`・`effort` が、その turn の id と、model と effort（会話の途中で替えると、次の turn の行から替わる）。
+//
+// 行を読む関数は純（渡された字だけを読む）。file を触るのは、探す関数（findRollout・rolloutOf・latestLimit）と、終わりを読む関数（limitReadOfFile・limitOfFile・settingOfFile）だけ。
+// 会話の字・命令の出力は読まない（使うのは、時刻・model・effort・turn の id・usage の数・応答の id・枠の数だけ）。
+import { closeSync, existsSync, fstatSync, openSync, readdirSync, readSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { count, utc, type ApiRequest, type Reading } from './usage.ts';
+import { effortOf, utc, type ApiRequest, type Reading } from './usage.ts';
 
 /** 読む枠の長さ（分。rollout の `window_minutes`）と、その名。ほかの長さの枠は読まない。 */
 const WINDOWS: Readonly<Record<number, string>> = { 300: '5 時間の枠', 10080: '1 週の枠' };
@@ -50,57 +53,125 @@ function entryOf(line: string): Record<string, unknown> | undefined {
 
 const objectOf = (value: unknown): Record<string, unknown> => (value !== null && typeof value === 'object' ? value as Record<string, unknown> : {});
 
+/** 使った量の行を読めなかった訳: 時刻（at）・model・id・`usage` の欄（usage）・トークンの数（tokens）が、無いか型が違う。 */
+export type UnreadReason = 'at' | 'model' | 'id' | 'usage' | 'tokens';
+
 /**
- * rollout の 1 行（使った量の行）を、API リクエスト 1 つにする。使った量の行でない行・JSON でない行・形の違う行・時刻の読めない行は undefined。
- * - id は応答の id（`response_id`）。無ければ `turn_id` と `ordinal` から作る（どちらも無ければ読まない）。
- * - `input_tokens` は、cache の読み（`cached_input_tokens`）と cache の書き（`cache_write_input_tokens`）を含むので、2 つを引いた残りを入力にする
- *   （Codex の source: API の `input_tokens_details` の `cached_tokens`・`cache_write_tokens` をそのまま写し、statusline は input から 2 つを引いて残りを出す）。
- * - `output_tokens` は、考える分（`reasoning_output_tokens`。API の `output_tokens_details`）を含むので、足さない。
- * - cache の書きは 5 分の欄に入れる（Codex は書きの長さを分けない）。速さの種類・service tier・web の数は rollout に無いので、standard と 0。
+ * 最後に読んだ turn の初めの行（`turn_context`）の、turn の id と effort（castlist の名の形に合わない・無い effort は無い）。
+ * 使った量の行の effort は、同じ turn_id の初めの行から引く（使った量の行は effort を持たない。0.179.0 の実機の記録では、どの使った量の行も、直前の初めの行と同じ turn_id）。
+ * 記録は増えた分だけ読むので、初めの行が前の読みに・使った量の行が後の読みに来る turn のために、呼ぶ側が読みをまたいで持つ（AI-82）。
  */
-export function parseCodexLine(line: string): ApiRequest | undefined {
-  const entry = entryOf(line);
-  if (entry === undefined || entry.type !== 'token_usage_record') return undefined;
-  const at = utc(entry.timestamp);
-  const payload = objectOf(entry.payload);
-  const { model, usage } = payload;
-  if (at === undefined || typeof model !== 'string' || model === '' || usage === null || typeof usage !== 'object') return undefined;
-  const id = typeof payload.response_id === 'string' && payload.response_id !== ''
-    ? payload.response_id
-    : typeof payload.turn_id === 'string' && payload.turn_id !== '' && typeof entry.ordinal === 'number' ? `${payload.turn_id}-${entry.ordinal}` : undefined;
-  if (id === undefined) return undefined;
-  const u = usage as Record<string, unknown>;
-  const read = count(u.cached_input_tokens);
-  const written = count(u.cache_write_input_tokens);
-  return {
-    id,
-    at,
-    model,
-    speed: 'standard',
-    serviceTier: 'standard',
-    inputTokens: Math.max(0, count(u.input_tokens) - read - written),
-    outputTokens: count(u.output_tokens),
-    cacheReadTokens: read,
-    cacheWrite5mTokens: written,
-    cacheWrite1hTokens: 0,
-    webSearchRequests: 0,
-    webFetchRequests: 0,
-  };
+export interface CodexTurn {
+  id: string
+  effort?: string
+}
+
+/** rollout の 1 行の読み: 使った量の行で読めた（request）・使った量の行だが読めない（unread）・turn の初めの行（turn。turn_id の在る物）・turn の終わりの行（turn-done）・ほかの行（other。JSON でない行も）。 */
+export type CodexLine = { kind: 'request', request: ApiRequest } | { kind: 'unread', reason: UnreadReason } | { kind: 'turn', turn: CodexTurn } | { kind: 'turn-done' } | { kind: 'other' };
+
+/** トークンの数 1 つ。0 以上の数ならその値（小数は切り捨て）。無い（undefined・null）時は、無くてもよい欄なら 0。そのほか（無いと困る欄が無い・数でない・負）は undefined。 */
+function tokens(value: unknown, optional: boolean): number | undefined {
+  if (value === undefined || value === null) return optional ? 0 : undefined;
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? Math.floor(value) : undefined;
 }
 
 /**
- * rollout の行から、API リクエストを読む（usage.ts の readRequests と同じ形で返す。圧縮は読まないので、いつも空）。
- * skip は、前に数えた応答の id（読みを分けた時と、同じ起こしのほかの会話で数えた応答を、2 度数えないため）。
+ * rollout の 1 行を読む。使った量の行（`token_usage_record`）は、API リクエスト 1 つにする。
+ * - 要る値（時刻・model・id・`usage` の `input_tokens`・`cached_input_tokens`・`output_tokens`）が無い・型が違う行は unread（0 として数えない。訳を返す）。
+ *   正しい 0 はそのまま読む。無くてもよい内訳（`cache_write_input_tokens`）は、無ければ 0（在って数でなければ unread）。
+ *   `cached_input_tokens` を要る値にしたのは、0.179.0 の実機の記録でどの行にも在り、無いまま 0 と読むと入力を多く数えるため。
+ * - id は応答の id（`response_id`）。無ければ `turn_id` と `ordinal` から作る。
+ * - `input_tokens` は、cache の読み（`cached_input_tokens`）と cache の書き（`cache_write_input_tokens`）を含むので、2 つを引いた残りを入力にする
+ *   （Codex の source: API の `input_tokens_details` の `cached_tokens`・`cache_write_tokens` をそのまま写し、statusline は input から 2 つを引いて残りを出す）。
+ * - `output_tokens` は、考える分（`reasoning_output_tokens`。API の `output_tokens_details`）を含むので、足さない（考える分の欄は読まない）。
+ * - cache の書きは 5 分の欄に入れる（Codex は書きの長さを分けない）。速さの種類・service tier・web の数は rollout に無いので、standard と 0。
+ * - effort は、turn（その前に読んだ turn の初めの行）の turn_id が、行の `turn_id` と同じ時だけ、その effort（違う・どちらかが無い時は effort なし）。
+ * turn の終わりの行（`event_msg` の `task_complete`）は turn-done（使った量の行が 1 つも無い会話を見分けるために数える）。
+ * turn の初めの行（`turn_context`）は、`turn_id` の字が在れば turn（effort は {@link effortOf} で読む）。
  */
-export function readCodexRequests(lines: Iterable<string>, options: { skip?: ReadonlySet<string> } = {}): Reading {
+export function readCodexLine(line: string, turn?: CodexTurn): CodexLine {
+  const entry = entryOf(line);
+  if (entry === undefined) return { kind: 'other' };
+  const payload = objectOf(entry.payload);
+  if (entry.type === 'event_msg' && payload.type === 'task_complete') return { kind: 'turn-done' };
+  if (entry.type === 'turn_context') {
+    if (typeof payload.turn_id !== 'string' || payload.turn_id === '') return { kind: 'other' };
+    const effort = effortOf(payload.effort);
+    return { kind: 'turn', turn: { id: payload.turn_id, ...(effort === undefined ? {} : { effort }) } };
+  }
+  if (entry.type !== 'token_usage_record') return { kind: 'other' };
+  const unread = (reason: UnreadReason): CodexLine => ({ kind: 'unread', reason });
+  const at = utc(entry.timestamp);
+  if (at === undefined) return unread('at');
+  const { model, usage } = payload;
+  if (typeof model !== 'string' || model === '') return unread('model');
+  const id = typeof payload.response_id === 'string' && payload.response_id !== ''
+    ? payload.response_id
+    : typeof payload.turn_id === 'string' && payload.turn_id !== '' && typeof entry.ordinal === 'number' ? `${payload.turn_id}-${entry.ordinal}` : undefined;
+  if (id === undefined) return unread('id');
+  if (usage === null || typeof usage !== 'object') return unread('usage');
+  const u = usage as Record<string, unknown>;
+  const input = tokens(u.input_tokens, false);
+  const read = tokens(u.cached_input_tokens, false);
+  const written = tokens(u.cache_write_input_tokens, true);
+  const output = tokens(u.output_tokens, false);
+  if (input === undefined || read === undefined || written === undefined || output === undefined) return unread('tokens');
+  const effort = turn !== undefined && turn.id === payload.turn_id ? turn.effort : undefined;
+  return {
+    kind: 'request',
+    request: {
+      id,
+      at,
+      model,
+      ...(effort === undefined ? {} : { effort }),
+      speed: 'standard',
+      serviceTier: 'standard',
+      inputTokens: Math.max(0, input - read - written),
+      outputTokens: output,
+      cacheReadTokens: read,
+      cacheWrite5mTokens: written,
+      cacheWrite1hTokens: 0,
+      webSearchRequests: 0,
+      webFetchRequests: 0,
+    },
+  };
+}
+
+/** rollout の 1 行（使った量の行）を、API リクエスト 1 つにする。使った量の行でない行と、読めない行は undefined（読めない訳は readCodexLine）。 */
+export function parseCodexLine(line: string): ApiRequest | undefined {
+  const read = readCodexLine(line);
+  return read.kind === 'request' ? read.request : undefined;
+}
+
+/**
+ * rollout の読み。usage.ts の Reading に、使った量の行の数（usageLines。読めない行も）・turn の終わりの行の数（turnsDone）・読めなかった行の数（unread。訳ごと）・
+ * 読み終えた所で最後の turn の初めの行（turn。読んだ行に無ければ、渡された turn のまま）を足した物。
+ */
+export interface CodexReading extends Reading {
+  usageLines: number
+  turnsDone: number
+  unread: Partial<Record<UnreadReason, number>>
+  turn?: CodexTurn
+}
+
+/**
+ * rollout の行から、API リクエストを読む（usage.ts の readRequests と同じ形に、読めなかった行の数を足して返す。圧縮は読まないので、いつも空）。
+ * skip は、前に数えた応答の id（読みを分けた時と、同じ起こしのほかの会話で数えた応答を、2 度数えないため）。
+ * turn は、前の読みの終わりの turn（{@link CodexTurn}。前の読みの終わりの turn の、この読みに来た使った量の行に effort を当てるため）。
+ */
+export function readCodexRequests(lines: Iterable<string>, options: { skip?: ReadonlySet<string>, turn?: CodexTurn } = {}): CodexReading {
   const seen = new Set<string>(options.skip ?? []);
-  const reading: Reading = { requests: [], compactions: [], ids: [] };
+  const reading: CodexReading = { requests: [], compactions: [], ids: [], usageLines: 0, turnsDone: 0, unread: {}, ...(options.turn === undefined ? {} : { turn: options.turn }) };
   for (const line of lines) {
-    const request = parseCodexLine(line);
-    if (request === undefined || seen.has(request.id)) continue;
-    seen.add(request.id);
-    reading.ids.push(request.id);
-    reading.requests.push(request);
+    const read = readCodexLine(line, reading.turn);
+    if (read.kind === 'turn') reading.turn = read.turn;
+    if (read.kind === 'turn-done') reading.turnsDone += 1;
+    if (read.kind === 'unread') reading.unread[read.reason] = (reading.unread[read.reason] ?? 0) + 1;
+    if (read.kind === 'unread' || read.kind === 'request') reading.usageLines += 1;
+    if (read.kind !== 'request' || seen.has(read.request.id)) continue;
+    seen.add(read.request.id);
+    reading.ids.push(read.request.id);
+    reading.requests.push(read.request);
   }
   return reading;
 }
@@ -164,10 +235,8 @@ export function limitText(limit: CodexLimit): string {
   return `${Math.floor(limit.usedPercent)}%（${day}${two(at.getHours())}:${two(at.getMinutes())} に戻る）`;
 }
 
-/** rollout の終わりの方（TAIL_BYTES）から、最後の枠の行の枠を読む。file が無い・読めない・枠の行が無い時は undefined。 */
-export function limitOfFile(path: string): CodexLimit[] | undefined {
-  let text: string;
-  let whole: boolean;
+/** file の終わりの方（TAIL_BYTES）の行。whole は、file をみな読んだか（途中から読んだ時の初めの行は、切れているので捨ててある）。file が無い・読めない時は undefined。 */
+function tailLines(path: string): { lines: string[], whole: boolean } | undefined {
   try {
     const fd = openSync(path, 'r');
     try {
@@ -175,8 +244,8 @@ export function limitOfFile(path: string): CodexLimit[] | undefined {
       const length = Math.min(size, TAIL_BYTES);
       const buffer = Buffer.alloc(length);
       readSync(fd, buffer, 0, length, size - length);
-      text = buffer.toString('utf8');
-      whole = length === size;
+      const whole = length === size;
+      return { lines: buffer.toString('utf8').split('\n').slice(whole ? 0 : 1), whole };
     }
     finally {
       closeSync(fd);
@@ -185,8 +254,72 @@ export function limitOfFile(path: string): CodexLimit[] | undefined {
   catch {
     return undefined;
   }
-  // 途中から読んだ時の初めの行は、切れているので読まない。
-  return lastLimit(text.split('\n').slice(whole ? 0 : 1));
+}
+
+/** 枠が尽きたとして Codex が turn を断った時の、`task_complete` の `error.codex_error_info` の字。 */
+export const USAGE_LIMIT_EXCEEDED = 'usage_limit_exceeded';
+
+/**
+ * 行の並びの最後の turn の終わり（`event_msg` の `task_complete`）が、枠が尽きたとして断られた物か（`error.codex_error_info` が usage_limit_exceeded）。
+ * 断られた時も、枠の行の割合は 100% に届いていないことがある（2026-12-23 の記録では 96%。台帳 #1784）。turn の終わりの行が無ければ false。
+ * 断られた後に次の turn が始まっていれば（`event_msg` の `task_started`）、false（メンバーはもう動いている。外から止まったメンバーを探す時に、起こし直さないため）。
+ */
+export function limitRefused(lines: readonly string[]): boolean {
+  for (let i = lines.length - 1; i >= 0; i -= 1) {
+    const entry = entryOf(lines[i] ?? '');
+    if (entry?.type !== 'event_msg') continue;
+    const payload = objectOf(entry.payload);
+    if (payload.type === 'task_started') return false;
+    if (payload.type === 'task_complete') return objectOf(payload.error).codex_error_info === USAGE_LIMIT_EXCEEDED;
+  }
+  return false;
+}
+
+/** rollout の終わりの方（TAIL_BYTES）から、最後の枠の行の枠（無ければ undefined）と、最後の turn が枠で断られたか（limitRefused）を読む。file が無い・読めない時は undefined。 */
+export function limitReadOfFile(path: string): { limits: CodexLimit[] | undefined, refused: boolean } | undefined {
+  const tail = tailLines(path);
+  return tail === undefined ? undefined : { limits: lastLimit(tail.lines), refused: limitRefused(tail.lines) };
+}
+
+/** rollout の終わりの方（TAIL_BYTES）から、最後の枠の行の枠を読む。file が無い・読めない・枠の行が無い時は undefined。 */
+export function limitOfFile(path: string): CodexLimit[] | undefined {
+  return limitReadOfFile(path)?.limits;
+}
+
+/**
+ * 見た model と effort（Claude Code の guard も同じ形で使う）。Codex CLI では rollout の今の turn の物。none は、今の turn の行がまだ無い（か、読んだ終わりの方に無い）。stale は、最後の turn の初めの行が、別の turn の物だった時。
+ * unreadable は、形が変わったとみなす時（訳は castlist の model 不明の出来事の `detail.reason` に載る）。
+ */
+export type SeenSetting = { kind: 'found', model: string, effort: string } | { kind: 'none', stale?: true } | { kind: 'unreadable', reason: string };
+
+/**
+ * rollout の行から、最後の turn の初めの行（`turn_context`）の model と effort を読む。turnId（hook の入力の `turn_id`）が在り、行の `turn_id` と違えば none（stale）
+ * （前の turn の行なので、今の turn の model と effort ではない。どちらかに id が無ければ照らさない。同じ turn で続けば、呼ぶ側が形の変わりとみなす）。
+ * whole は、渡した行が file のみなか。turn の初めの行が 1 つも無い時、みな読んだのに無ければ形が変わったとみなし（`no-turn-context`。JSON の行が 1 つも無ければ `not-jsonl`）、
+ * 終わりの方だけなら none（長い turn の途中。turn の初めに送ってある）。行に model か effort の字が無ければ `no-model`・`no-effort`。
+ */
+export function lastSetting(lines: readonly string[], whole: boolean, turnId?: string): SeenSetting {
+  let parsed = 0;
+  for (let i = lines.length - 1; i >= 0; i -= 1) {
+    const entry = entryOf(lines[i] ?? '');
+    if (entry === undefined) continue;
+    parsed += 1;
+    if (entry.type !== 'turn_context') continue;
+    const { turn_id: turn, model, effort } = objectOf(entry.payload);
+    if (turnId !== undefined && typeof turn === 'string' && turn !== '' && turn !== turnId) return { kind: 'none', stale: true };
+    if (typeof model !== 'string' || model === '') return { kind: 'unreadable', reason: 'no-model' };
+    if (typeof effort !== 'string' || effort === '') return { kind: 'unreadable', reason: 'no-effort' };
+    return { kind: 'found', model, effort };
+  }
+  if (!whole) return { kind: 'none' };
+  if (parsed === 0) return lines.some(l => l.trim() !== '') ? { kind: 'unreadable', reason: 'not-jsonl' } : { kind: 'none' };
+  return { kind: 'unreadable', reason: 'no-turn-context' };
+}
+
+/** rollout の終わりの方（TAIL_BYTES）から、今の turn の model と effort を読む（lastSetting）。path が無い・file を読めない時は unreadable（`no-rollout`）。 */
+export function settingOfFile(path: string | undefined, turnId?: string): SeenSetting {
+  const tail = path === undefined ? undefined : tailLines(path);
+  return tail === undefined ? { kind: 'unreadable', reason: 'no-rollout' } : lastSetting(tail.lines, tail.whole, turnId);
 }
 
 /** folder の中の名（新しい順＝名の大きい順）。読めなければ空。 */
@@ -216,6 +349,16 @@ export function findRollout(home: string, id: string): string | undefined {
     if (name !== undefined) return join(folder, name);
   }
   return undefined;
+}
+
+/** hook の入力の会話の記録の path。無い・file が無い時は、控えた path（known）、それも無ければ Codex の置き場（`$CODEX_HOME`）の下を会話の id で探す。 */
+export function rolloutOf(env: NodeJS.ProcessEnv, input: { transcript_path?: unknown, session_id?: unknown }, known?: string): string | undefined {
+  for (const path of [input.transcript_path, known]) {
+    if (typeof path === 'string' && path !== '' && existsSync(path)) return path;
+  }
+  const home = env.CODEX_HOME;
+  if (typeof input.session_id !== 'string' || input.session_id === '' || home === undefined || home === '') return undefined;
+  return findRollout(home, input.session_id);
 }
 
 /**

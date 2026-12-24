@@ -172,7 +172,7 @@ export interface ListMessagesInput {
      */
     sort?: string | undefined;
     /**
-     * 1 頁の数（既定 100）。
+     * 1 ページの数（既定 100）。
      * @public
      */
     maxResults?: number | undefined;
@@ -181,6 +181,11 @@ export interface ListMessagesInput {
      * @public
      */
     nextToken?: string | undefined;
+    /**
+     * 道の id（同じ値の物。4.2.0 から）。`project` を書かなければ、project をまたいで探す。
+     * @public
+     */
+    routeId?: string | undefined;
 }
 /**
  * 送り手の記録: 置いた時の付随する id と、castlist の答え（置いた時の物。後から書き換えない）。
@@ -294,6 +299,36 @@ export interface Message {
      * @public
      */
     sender?: Sender | undefined;
+    /**
+     * 宛先の project の名（ほかの project の受け手へ送った物）。書いて置いた時だけ。
+     * @public
+     */
+    toProject?: string | undefined;
+    /**
+     * 道の id（道を開いた頼みの id）。書いて置いた時だけ（4.2.0 より前の記録には無い）。
+     * @public
+     */
+    routeId?: string | undefined;
+    /**
+     * 元の頼みの id。書いて置いた時だけ。
+     * @public
+     */
+    causeId?: string | undefined;
+    /**
+     * 道への入り方。書いて置いた時だけ。
+     * @public
+     */
+    causeBy?: string | undefined;
+    /**
+     * `ask-pm` の行だけ: TPM が Product Manager に伝えた時刻。書いて置いた時だけ。
+     * @public
+     */
+    relayedAt?: Date | undefined;
+    /**
+     * `answer` の行だけ: answer の前の、TPM の居場所への最後の人の入力の時刻。書いて置いた時だけ。
+     * @public
+     */
+    pmInputAt?: Date | undefined;
 }
 /**
  * @public
@@ -301,7 +336,7 @@ export interface Message {
 export interface ListMessagesOutput {
     messages: Message[] | undefined;
     /**
-     * 次の頁の印。終わりなら無い。
+     * 次のページの印。終わりなら無い。
      * @public
      */
     nextToken?: string | undefined;
@@ -399,6 +434,36 @@ export interface PutMessageInput {
      * @public
      */
     sessionRef?: string | undefined;
+    /**
+     * 宛先の project の名（ほかの project の受け手へ送った物だけ）。`key` と同じ形（`.`・`..` は置けない。server が 400）。
+     * @public
+     */
+    toProject?: string | undefined;
+    /**
+     * 道の id（道を開いた頼みの id。4.2.0 から）。記録がまだ空なら入れ、もう入っていれば替えない。
+     * @public
+     */
+    routeId?: string | undefined;
+    /**
+     * 元の頼みの id（この送りを出す元になった頼み。道を開いた頼みと、返事の先で道に入った物には無い）。記録がまだ空なら入れる。
+     * @public
+     */
+    causeId?: string | undefined;
+    /**
+     * 道への入り方。記録がまだ空なら入れる。`outside` の記録は `routeId`・`causeId` を持てない（合わせた記録で見る。server が 400）。
+     * @public
+     */
+    causeBy?: string | undefined;
+    /**
+     * `ask-pm` の行だけ: TPM が Product Manager に伝えた時刻（UTC・ミリ秒まで）。記録がまだ空なら入れる（後から書き足す）。
+     * @public
+     */
+    relayedAt?: Date | undefined;
+    /**
+     * `answer` の行だけ: answer の前の、TPM の居場所への最後の人の入力の時刻（UTC・ミリ秒まで）。記録がまだ空なら入れる。
+     * @public
+     */
+    pmInputAt?: Date | undefined;
 }
 /**
  * メッセージの記録の欄。
@@ -491,4 +556,34 @@ export interface PutMessageOutput {
      * @public
      */
     status: number | undefined;
+    /**
+     * 宛先の project の名（ほかの project の受け手へ送った物）。書いて置いた時だけ。
+     * @public
+     */
+    toProject?: string | undefined;
+    /**
+     * 道の id（道を開いた頼みの id。4.2.0 から）。書いて置いた時だけ。
+     * @public
+     */
+    routeId?: string | undefined;
+    /**
+     * 元の頼みの id（この送りを出す元になった頼み。道を開いた頼みと、返事の先で道に入った物には無い）。書いて置いた時だけ。
+     * @public
+     */
+    causeId?: string | undefined;
+    /**
+     * 道への入り方。書いて置いた時だけ。
+     * @public
+     */
+    causeBy?: string | undefined;
+    /**
+     * `ask-pm` の行だけ: TPM が Product Manager に伝えた時刻（UTC・ミリ秒まで）。書いて置いた時だけ。
+     * @public
+     */
+    relayedAt?: Date | undefined;
+    /**
+     * `answer` の行だけ: answer の前の、TPM の居場所への最後の人の入力の時刻（UTC・ミリ秒まで）。書いて置いた時だけ。
+     * @public
+     */
+    pmInputAt?: Date | undefined;
 }

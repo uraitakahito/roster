@@ -133,6 +133,7 @@ declare const GetSessionCommand_base: {
  * //     exitedAt: new Date("TIMESTAMP"),
  * //   },
  * //   asOf: new Date("TIMESTAMP"), // required
+ * //   cli: "STRING_VALUE",
  * // };
  *
  * ```

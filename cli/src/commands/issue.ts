@@ -6,15 +6,17 @@ import { allRoles, requireTpmSide } from '../roster.ts';
 import { TpmError } from '../skill-sets.ts';
 import { GithubTracker } from '../tracker/github.ts';
 import { JiraTracker } from '../tracker/jira.ts';
+import { jiraTracker, readsCopyOf, saveIssueCopy } from '../tracker/outside.ts';
 import type { StartResult, StartSkip, Tracker, TrackerComment, TrackerIssue } from '../tracker/types.ts';
 import { putPage } from './page.ts';
 
 /**
  * Key を読める道具。設定の道具が持つ Key ならそれ（gh- の Key は、github を宣言した設定の folder の repo）、
  * 無ければ Key の形で選ぶ（Jira が先。gh は project の folder で打つ。t- の Key はどれも持たない）。
+ * Jira の道具は、Codex CLI の囲いの中では写しを読む物（tracker/outside.ts）。
  */
 export function issueTracker(ctx: Context, key: string): Tracker | undefined {
-  return [ctx.tracker, new JiraTracker(ctx.exec), new GithubTracker(ctx.exec, ctx.project)].find(t => t.owns(key));
+  return [ctx.tracker, jiraTracker(ctx.exec, ctx.env, ctx.state), new GithubTracker(ctx.exec, ctx.project)].find(t => t.owns(key));
 }
 
 /** 道具の認証を確かめる命令。Key の形で選ぶ（設定の道具は、道具を包んだ物なので型では見分けられない）。 */
@@ -36,7 +38,8 @@ function readIssue(ctx: Context, key: string): TrackerIssue {
     return tracker.view(key);
   }
   catch (e) {
-    if (!(e instanceof TpmError)) throw e;
+    // 囲いの中の Jira は写しを読むだけで、道具の認証は関わらない（誤りの字が次の手を持つ）。
+    if (!(e instanceof TpmError) || readsCopyOf(ctx, key)) throw e;
     throw new TpmError(`${e.message}\nKey が正しいかと、認証を ${authCheck(ctx, key)} で確かめてください。認証が無ければ、roster ask tpm で Product Manager に login を頼んでください`);
   }
 }
@@ -45,6 +48,7 @@ function readIssue(ctx: Context, key: string): TrackerIssue {
 export function issueView(ctx: Context, key: string): string[] {
   const issue = readIssue(ctx, key);
   return [
+    ...(issue.copiedAt === undefined ? [] : [`写し: ${issue.copiedAt} に読んだ物（今の中身ではない。Codex CLI で動くメンバーは、頼む側が置いた写しを読む）`]),
     `課題: ${issue.key}（${issue.tool}）`,
     `題: ${issue.title}`,
     `状態: ${issue.status}`,
@@ -99,7 +103,11 @@ export async function copyIssue(ctx: Context, issueKey: string, roleKey: string)
     if (!(e instanceof TpmError)) throw e;
     throw new TpmError(`${issueKey} の課題の写しを作れませんでした: ${e.message}\n読めないまま振るなら、訳を添えて --no-issue-copy "<訳>" を付けてください（訳はメンバーに届きます）`);
   }
-  return (await putPage(ctx, { text: issuePage(issue, ctx.now()) }, 'issue', roleKey)).url;
+  const at = ctx.now();
+  const { url } = await putPage(ctx, { text: issuePage(issue, at) }, 'issue', roleKey);
+  // Codex CLI で動くメンバーの roster issue view が読む写し（tracker/outside.ts）。写しを読んだ物（囲いの中で打った時）は、新しい写しにしない。
+  if (issue.copiedAt === undefined) saveIssueCopy(ctx.state, issueKey, issue, at);
+  return url;
 }
 
 /** 字を 1 行にする（acli の誤りは改行を含む）。 */

@@ -132,6 +132,7 @@ export interface GetSessionCommandOutput extends GetSessionOutput, __MetadataBea
  * //     exitedAt: new Date("TIMESTAMP"),
  * //   },
  * //   asOf: new Date("TIMESTAMP"), // required
+ * //   cli: "STRING_VALUE",
  * // };
  *
  * ```

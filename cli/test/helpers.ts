@@ -1,7 +1,7 @@
 // 決まりの命令の試験の足場: file の連携を使う project と、TPM メンバー・メンバーそれぞれの周りを作る。
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { FILE_TYPES, type FileRecord } from '../src/commands/file.ts';
 import type { PageRecord } from '../src/commands/page.ts';
 import { artifactShelfClient, DEFAULT_PAGES_URL, pagetrayClient } from '../src/commands/store.ts';
@@ -15,6 +15,7 @@ import type { Display, Runtime } from '../src/transport/types.ts';
 import { recipientName, recordDelivered, type ProcInfo, type Procs } from '../src/mail.ts';
 import { allRoles } from '../src/roster.ts';
 import { MemoryMailroom, MemoryPostOffice } from '../src/mailroom/memory.ts';
+import { TpmError } from '../src/skill-sets.ts';
 import type { Stored } from '../src/mailroom/types.ts';
 
 /** 課題の概要の節（40 字以上）のある依頼書。world が置き場に置く。 */
@@ -60,6 +61,14 @@ export interface MessageRecord {
   via?: string
   deliveries?: number
   replyTo?: string
+  /** 宛先の project（pagetray 4.1.0 から。ほかの project の受け手へ送った物）。 */
+  toProject?: string
+  /** 道の欄（pagetray 4.2.0 から。roster の route.ts）。 */
+  routeId?: string
+  causeId?: string
+  causeBy?: string
+  relayedAt?: string
+  pmInputAt?: string
   createdAt: string
   updatedAt: string
   /** 送り手の付随する id（「送った側」の書き込みに付いていた時だけ）。 */
@@ -160,7 +169,7 @@ export class FakeStore {
 
   /**
    * PutMessage（本文は記録の欄）。初めての id は作る（201）。もうある id は書き足す（200）: 状態は強い時だけ替え、deliveries は大きい方、
-   * deliveredAt は初めの時刻、via は状態を替えた時か今が空の時だけ。key・heading・from・to・text・sentAt・replyTo は初めの値を保つ（形は書き足す時も見る）。
+   * deliveredAt は初めの時刻、via は状態を替えた時か今が空の時だけ。key・heading・from・to・text・sentAt・replyTo は初めの値を保つ（形は書き足す時も見る）。toProject は、まだ空なら入れる。
    * 送り手は「送った側」の書き込み（waiting・carried）の物だけを castlist に聞いて残す（もう入っていれば替えない）。
    */
   private putMessage(q: URLSearchParams, [project = '', id = '']: string[], body: Record<string, unknown>): NextAnswer {
@@ -169,7 +178,7 @@ export class FakeStore {
     // 時刻は UTC・ミリ秒まで（細かい時刻は 400）。
     const time = (name: string): string | undefined => /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{1,3})?Z$/.test(text(name) ?? '') && !Number.isNaN(Date.parse(text(name) ?? '')) ? new Date(text(name) ?? '').toISOString() : undefined;
     const bad = (path: string): NextAnswer => failed(400, '引数が決まりに合わない', [{ path, message: '決まりに合わない' }]);
-    const [key, heading, from, to, content, state, via, replyTo] = ['key', 'heading', 'from', 'to', 'text', 'state', 'via', 'replyTo'].map(text);
+    const [key, heading, from, to, content, state, via, replyTo, toProject, routeId, causeId, causeBy] = ['key', 'heading', 'from', 'to', 'text', 'state', 'via', 'replyTo', 'toProject', 'routeId', 'causeId', 'causeBy'].map(text);
     const sentAt = time('sentAt');
     const deliveries = typeof body.deliveries === 'number' ? body.deliveries : undefined;
     const length = (v: string): number => [...v].length;
@@ -186,6 +195,14 @@ export class FakeStore {
     if (via !== undefined && !/^[a-z][a-z0-9-]{0,31}$/.test(via)) return bad('/via');
     if (body.deliveries !== undefined && (deliveries === undefined || !Number.isInteger(deliveries) || deliveries < 1)) return bad('/deliveries');
     if (replyTo !== undefined && !isMessageId(replyTo)) return bad('/replyTo');
+    if (toProject !== undefined && !isSegment(toProject)) return bad('/toProject');
+    if (routeId !== undefined && !isMessageId(routeId)) return bad('/routeId');
+    if (causeId !== undefined && !isMessageId(causeId)) return bad('/causeId');
+    if (causeBy !== undefined && !/^(opened|reply|named|picked|outside)$/.test(causeBy)) return bad('/causeBy');
+    if (body.relayedAt !== undefined && time('relayedAt') === undefined) return bad('/relayedAt');
+    if (body.pmInputAt !== undefined && time('pmInputAt') === undefined) return bad('/pmInputAt');
+    const [relayedAt, pmInputAt] = [time('relayedAt'), time('pmInputAt')];
+    if (causeBy === 'outside' && (routeId !== undefined || causeId !== undefined)) return failed(400, 'causeBy が outside の時は、routeId と causeId を置けない', [{ path: '/causeBy', message: 'route-outside' }]);
     // 送り手は「送った側」の書き込みだけ castlist に聞く。ほかは、組（片方だけは 400）だけを見る。
     const sending = STATE_RANK[state] === 0;
     if (q.has('sessionIssuer') !== q.has('sessionRef')) return failed(400, 'sessionIssuer と sessionRef は両方書くか、両方書かない', [{ path: '/sessionIssuer', message: '両方書くか、両方書かない' }]);
@@ -211,6 +228,12 @@ export class FakeStore {
         ...(via === undefined ? {} : { via }),
         ...(deliveries === undefined ? {} : { deliveries }),
         ...(replyTo === undefined ? {} : { replyTo }),
+        ...(toProject === undefined ? {} : { toProject }),
+        ...(routeId === undefined ? {} : { routeId }),
+        ...(causeId === undefined ? {} : { causeId }),
+        ...(causeBy === undefined ? {} : { causeBy }),
+        ...(relayedAt === undefined ? {} : { relayedAt }),
+        ...(pmInputAt === undefined ? {} : { pmInputAt }),
         createdAt: now,
         updatedAt: now,
         ...(sender === undefined ? {} : { sender }),
@@ -224,6 +247,15 @@ export class FakeStore {
     if (deliveries !== undefined) had.deliveries = Math.max(had.deliveries ?? 0, deliveries);
     if (deliveredAt !== undefined) had.deliveredAt ??= deliveredAt;
     if (sender !== undefined) had.sender ??= sender;
+    if (toProject !== undefined) had.toProject ??= toProject;
+    // 道の欄も、まだ空なら入れる（初めの値が勝つ）。合わせた記録が「outside なのに道の id を持つ」なら断る（pagetray 4.2.0 の route_fits）。
+    const merged = { routeId: had.routeId ?? routeId, causeId: had.causeId ?? causeId, causeBy: had.causeBy ?? causeBy };
+    if (merged.causeBy === 'outside' && (merged.routeId !== undefined || merged.causeId !== undefined)) return failed(400, 'causeBy が outside の時は、routeId と causeId を置けない', [{ path: '/causeBy', message: 'route-outside' }]);
+    if (routeId !== undefined) had.routeId ??= routeId;
+    if (causeId !== undefined) had.causeId ??= causeId;
+    if (causeBy !== undefined) had.causeBy ??= causeBy;
+    if (relayedAt !== undefined) had.relayedAt ??= relayedAt;
+    if (pmInputAt !== undefined) had.pmInputAt ??= pmInputAt;
     had.updatedAt = now;
     return { status: 200, body: had };
   }
@@ -232,7 +264,7 @@ export class FakeStore {
   private listMessages(q: URLSearchParams): NextAnswer {
     const word = (q.get('q') ?? '').trim();
     const found = [...this.messages.values()].map((r, i) => ({ r, i }))
-      .filter(({ r }) => (['project', 'key', 'to', 'from', 'state', 'heading'] as const).every(f => !q.has(f) || q.get(f) === r[f]))
+      .filter(({ r }) => (['project', 'key', 'to', 'from', 'state', 'heading', 'routeId'] as const).every(f => !q.has(f) || q.get(f) === r[f]))
       .filter(({ r }) => word === '' || [r.text, r.from, r.to].some(v => v.includes(word)))
       .sort((a, b) => (q.get('sort') === 'sentAt' ? 1 : -1) * (a.r.sentAt.localeCompare(b.r.sentAt) || a.i - b.i))
       .map(({ r }) => r);
@@ -433,8 +465,8 @@ export interface World {
   calls: Call[]
   /** TPM メンバーの周り。 */
   tpm: Context
-  /** key のメンバーの周り（address は居場所の宛先）。 */
-  role: (key: string, address: string) => Context
+  /** key のメンバーの周り（address は居場所の宛先。env は、足す環境変数: Codex CLI の中の印など）。 */
+  role: (key: string, address: string, env?: NodeJS.ProcessEnv) => Context
   /** file の連携（居場所の見た目・起こす命令を読む）。 */
   wire: FileTransport
   /** 偽の置き場（roster page …・roster file … と、roster assign の課題の写しが使う。API は生成した client で、本文は curl で受ける）。 */
@@ -470,6 +502,8 @@ export interface World {
   hold: (to: string) => void
   /** hold をやめ、残っていた物を、受け手が hook で受け取った事にする。at は渡した時刻（無ければ今）。 */
   release: (to: string, at?: string) => Promise<void>
+  /** ほかの project（space は状態の folder の名）の預かる側をつなぐ（TPM メンバーどうしの送りの試験。mailroomOf がその口を返す）。 */
+  connect: (space: string, office: MemoryPostOffice) => void
   /** 命令を通さずに、その受け手宛ての 1 通を配りの口に置く（from は送り手の題）。置いた id を返す。 */
   send: (to: string, from: string, text: string) => Promise<{ id: string }>
 }
@@ -481,6 +515,10 @@ export interface WorldOptions {
    * hold した受け手の分は、release まで箱に残る。false なら、どの受け手の分も箱に残る（渡すのは、試験が hook の命令を呼んだ時だけ）。
    */
   handOver?: boolean
+  /** project の folder の名（既定は project）。2 つの project の試験（TPM メンバーどうしの送り）で、送り手の題を分ける。 */
+  name?: string
+  /** 状態の folder を並べる folder（$XDG_STATE_HOME。既定は一時の folder の state）。2 つの project の試験で、状態の folder を隣どうしにする。 */
+  stateHome?: string
 }
 
 /** 偽の process の表。alive に入れた pid だけが居る。stopped は、止める合図を送った pid。 */
@@ -529,7 +567,7 @@ export function withPort(ctx: Context, over: Partial<Runtime & Display>): Contex
 
 export function world(config: Record<string, unknown> = {}, env: NodeJS.ProcessEnv = {}, folders: Record<string, Record<string, unknown>> = {}, options: WorldOptions = {}): World {
   const base = realpathSync(mkdtempSync(join(tmpdir(), 'roster-world-')));
-  const project = join(base, 'project');
+  const project = join(base, options.name ?? 'project');
   const put = (dir: string, body: Record<string, unknown>): void => {
     mkdirSync(join(dir, '.claude', 'roles'), { recursive: true });
     writeFileSync(join(dir, '.claude', 'roles', 'config.jsonc'), JSON.stringify(body));
@@ -577,6 +615,8 @@ export function world(config: Record<string, unknown> = {}, env: NodeJS.ProcessE
   // 受け手のメンバーの hook に当たる口。置かれた物を取り置き、渡した記録を書いて「渡せた」と返す。
   const mailroom = new MemoryMailroom(office);
   const held = new Set<string>();
+  // ほかの project の預かる側（space → 預かる側）。TPM メンバーどうしの送りの試験が、2 つの World をつなぐ。
+  const connected = new Map<string, MemoryMailroom>();
   const handOver = async (ctx: Context, box: string, when?: string): Promise<void> => {
     for (;;) {
       const taken = await mailroom.take(box, { max: 20, chars: Number.MAX_SAFE_INTEGER });
@@ -596,13 +636,19 @@ export function world(config: Record<string, unknown> = {}, env: NodeJS.ProcessE
     };
     const ctx: Context = {
       // 控えの folder とレビューの場所も一時の folder にする（本物の控えに試験のページを置かない。home の下にレビューの場所を作らない）。
-      ...withStore(createContext({ XDG_STATE_HOME: join(base, 'state'), ROSTER_PAGES_DIR: join(base, 'pages'), ROSTER_REVIEW_DIR: join(base, 'review'), ...env }, project, exec), store),
+      ...withStore(createContext({ XDG_STATE_HOME: options.stateHome ?? join(base, 'state'), ROSTER_PAGES_DIR: join(base, 'pages'), ROSTER_REVIEW_DIR: join(base, 'review'), ...env }, project, exec), store),
       now: () => new Date(now),
       sleep: () => {
         slept += 1;
         return Promise.resolve();
       },
       mailroom: () => Promise.resolve(room),
+      // ほかの project の口: connect でつないだ space だけ（その預かる側を見る口）。自分の space は自分の口。
+      mailroomOf: (space) => {
+        if (space === basename(ctx.state.dir)) return Promise.resolve(room);
+        const other = connected.get(space);
+        return other === undefined ? Promise.reject(new TpmError(`試験: project ${space} の口をつないでいません（World の connect）`)) : Promise.resolve(other);
+      },
       procs,
       print: lines => void printed.push(...lines),
     };
@@ -622,7 +668,7 @@ export function world(config: Record<string, unknown> = {}, env: NodeJS.ProcessE
     store,
     asked: () => [...store.requests.map(r => `${r.method} ${r.path}`), ...calls.filter(c => c.cmd === 'curl').map(c => `GET ${c.args.at(-1) ?? ''}`)],
     tpm,
-    role: (key, address) => at({ ROSTER_PROJECT: project, ROSTER_KEY: key, ROSTER_ADDRESS: address }),
+    role: (key, address, more = {}) => at({ ROSTER_PROJECT: project, ROSTER_KEY: key, ROSTER_ADDRESS: address, ...more }),
     wire: new FileTransport(tpm.state, 'file:tpm'),
     slept: () => slept,
     prs,
@@ -643,6 +689,8 @@ export function world(config: Record<string, unknown> = {}, env: NodeJS.ProcessE
       await (await tpm.mailroom()).put({ id, from, to: boxOf(to), text });
       return { id };
     },
+    // 本物の口は space ごとに 1 つを使い回すので、試験の口も connect の時に 1 度だけ作る。
+    connect: (space, other) => void connected.set(space, new MemoryMailroom(other)),
     release: async (to, when) => {
       held.delete(to);
       await handOver(tpm, boxOf(to), when);

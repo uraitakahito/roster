@@ -39,13 +39,13 @@
     // guard の当て方は docs-site の設定のページの「環境の手続き」。要るところだけ:
     // - 項目は命令の語で当て、末尾に * の語は前方一致（pagetray-data* は volume の pagetray-data-v1 と -v の値 pagetray-data-v1:/data に当たる）。
     //   container の命令の旗はそろえてから当てるので、--name=…・--volume …・--mount …,source=… も、--name …・-v … の項目で当たる。
-    //   語で当たらなくても、命令の字に項目の字（--name=… と --volume … の書き方も）が含まれれば止める。
+    //   当てるのは命令の位置の語だけ（t-wdgr。2026-12-20 から。前は、語で当たらなくても、命令の字に項目の字が含まれれば止めていた）。
     // - 名を宣言した container（--name の項目）と volume（-v の項目）を的にする container の命令は、ここに書いていない動詞
     //   （exec・cp・commit・export など）でも止まる。読むだけの logs・inspect・stats・ls（volume は inspect・ls）は通る（t-d37r）。
-    // 裸の「pagetray-data」は書かない（命令の字に含まれれば止まるので、volume の名を grep する読む命令まで止めるため）。
+    // 裸の「pagetray-data」は書かない（頭が旗でない項目は、命令のどの位置の語にも当たるので、grep pagetray-data のような読む命令まで止めるため）。
     "pagetray": {
       "guard": "tpm",
-      // container の名は pagetray.box（pagetray 1.2.0 から。同じ network の callboard が、DNS の domain box で名で引く。AI-32）。
+      // container の名は pagetray.box（pagetray 1.2.0 から。同じ network の画面のサーバー（lightboard）が、DNS の domain box で名で引く。AI-32）。
       // 前の名 pagetray の項目も残す（前の名で動かしている間と、前の名で起こし直す試みを止めるため）。
       "match": [
         "--name pagetray.box",

@@ -35,6 +35,7 @@ __exportStar(require("./PutLinkCommand"), exports);
 __exportStar(require("./PutRequestIntervalCommand"), exports);
 __exportStar(require("./PutSettingCommand"), exports);
 __exportStar(require("./PutUsageCommand"), exports);
+__exportStar(require("./PutWaitCommand"), exports);
 __exportStar(require("./PutWorkCommand"), exports);
 __exportStar(require("./RegisterSessionCommand"), exports);
 __exportStar(require("./ResolveSessionsCommand"), exports);

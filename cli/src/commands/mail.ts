@@ -2,7 +2,7 @@
 // どれも hook の入力（stdin の JSON）を読み、Claude Code の作業を誤りで止めない（program.ts が、どの誤りでも exit 0 にする）。
 // メンバーが中で起こした subagent（入力に agent_id がある）の中では、何もしない。
 import { readFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import type { Context } from '../context.ts';
 import { sendsMessage, type Verdict } from '../guard.ts';
 import { allClaims, claimNamed, claudePid, deliveredKey, deliveredLines, effective, ENDED_FILE, endedLines, recipientName, removeClaim as dropClaim, type EndedHow, type EndedLine, guardedKeys, markGuarded, gateFile, lineCount, markEnded, noticedFile, ownName, readClaim, recordDelivered, removeClaim, stopWaiter, waiterFile, writeClaim, type DeliveredWhen, type GateMark, type WaiterMark } from '../mail.ts';
@@ -11,8 +11,9 @@ import { allRoles, requireTpmSide, type RoleRecord } from '../roster.ts';
 import { envOf } from '../env.ts';
 import { selfParty } from '../party.ts';
 import { copyMessageRecord } from './message-record.ts';
-import { GONE_WAITER_TAG, sendFoundIncident, SENT_LABEL, type Sent } from './messages.ts';
+import { GONE_WAITER_TAG, OTHER_PROJECT_LABEL, sendFoundIncident, SENT_LABEL, type Sent } from './messages.ts';
 import { runCodex } from '../codex.ts';
+import { recordInputTime } from './input-time.ts';
 import { addIncident, ledgerBlocked, writeIncident } from '../incidents.ts';
 
 /** hook の入力（stdin の JSON）のうち、読む欄。 */
@@ -132,9 +133,13 @@ const headingOf = (text: string): string => /^【([^】]+)】/.exec(text)?.[1] ?
  * 送り手が持たせた欄（labels: Key・見出し・送り手と受け手の Key・送った時刻。messages.ts の deliver）から作る。
  * だから、送り手の写しと受け手の書き足しの、どちらが置き場に先に着いても、同じ値の記録になる（置き場は、初めに置いた値を保つ）。
  * 欄の無い物は、本文と宛名から作る（Key は空。置き場には Key 無しで写る）。
+ * ほかの project の TPM メンバーが置いた物（roster other-tpm）は、送った行（SENT_LABEL）の otherProject（宛先の project）も写す
+ * （送った側の写しが落ちても、受けた側の書き足しで置き場の toProject が埋まる。読めない行なら付けない）。
+ * 道の欄（routeId・causeId・causeBy。t-2wz9）も、送った行から写す（受けた側の書き足しが先に着いても、同じ道の記録になる）。
  */
 export function sentFrom(m: Stored): Sent {
   const l = m.labels ?? {};
+  const { otherProject, routeId, causeId, causeBy } = sentLine(m);
   return {
     at: l.at ?? m.at,
     key: l.key ?? '',
@@ -144,11 +149,33 @@ export function sentFrom(m: Stored): Sent {
     text: m.text,
     id: m.id,
     ...(m.replyTo === undefined ? {} : { replyTo: m.replyTo }),
+    ...(otherProject === undefined ? {} : { otherProject }),
+    ...(routeId === undefined ? {} : { routeId }),
+    ...(causeId === undefined ? {} : { causeId }),
+    ...(causeBy === undefined ? {} : { causeBy }),
     ...(l.from === undefined ? {} : { sender: { key: l.from } }),
     ...(l.to === undefined ? {} : { recipient: { key: l.to } }),
     carrier: 'nats',
     box: m.to,
   };
+}
+
+/** 送った行（SENT_LABEL）の、受けた側が写す欄（otherProject と道の欄）。行が無い・読めない時は空。字でない欄は除く（causeBy の字の形は、置き場に写す所が見る）。 */
+function sentLine(m: Stored): Pick<Sent, 'otherProject' | 'routeId' | 'causeId' | 'causeBy'> {
+  const raw = m.labels?.[SENT_LABEL];
+  if (raw === undefined) return {};
+  let line: Record<string, unknown>;
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (typeof parsed !== 'object' || parsed === null) return {};
+    line = parsed as Record<string, unknown>;
+  }
+  catch {
+    return {};
+  }
+  const text = (name: string): string | undefined => typeof line[name] === 'string' ? line[name] : undefined;
+  const fields = { otherProject: text('otherProject'), routeId: text('routeId'), causeId: text('causeId'), causeBy: text('causeBy') as Sent['causeBy'] };
+  return Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined));
 }
 
 /**
@@ -162,7 +189,7 @@ async function handOver(ctx: Context, room: Mailroom, name: Recipient, when: Del
   for (const m of batch) {
     const line = recordDelivered(ctx, m.id, name, when, lines, input.session_id);
     // 置き場の記録にも写す（待たない。写せなくても止めない）。
-    copyMessageRecord(ctx, sentFrom(m), { state: 'delivered', deliveredAt: line.at, via: when, deliveries: line.nth });
+    copyMessageRecord(ctx, sentFrom(m), { state: 'delivered', deliveredAt: line.at, via: when, deliveries: line.nth }, recordProject(ctx, m));
   }
   await room.done(batch).catch(() => undefined);
   // メッセージを渡した: 続けて空いた待ち直しの数えを消す（待ち直しの節）。
@@ -204,6 +231,13 @@ export async function mailGate(ctx: Context, stdin: string): Promise<string | un
 export async function mailPrompt(ctx: Context, stdin: string): Promise<string | undefined> {
   const input = hookInput(stdin);
   if (input.agent_id !== undefined) return undefined;
+  // TPM メンバーの居場所なら、人の入力の時刻を控える（input-time.ts）。落ちても、この後の渡しを止めない。
+  try {
+    recordInputTime(ctx, input.prompt, NOT_HUMAN_SIGNS);
+  }
+  catch {
+    // 控えられなくても、入力と配りは続ける（【answer】に時刻が付かないだけ）。
+  }
   const name = ownName(ctx);
   if (name === undefined) return undefined;
   stopWaiter(ctx, name);
@@ -245,7 +279,9 @@ const CLAIM_TRIES = 10;
 const CLAIM_PAUSE_MS = 500;
 
 /** 手を止めている session を起こす時に、本文の頭に添える行。 */
-const WAKE_HEAD = ['roster: 手を止めている間に届いたメッセージです（メッセージキューから渡した）。'];
+/** 待つ者が起こした回の字の印（人の入力の時刻の控え（input-time.ts）が、メッセージで起きた回を見分ける。不等号・アンパサンド・引用符を入れない。REWAIT_SIGN の注）。 */
+export const WAKE_SIGN = '手を止めている間に届いたメッセージです';
+const WAKE_HEAD = [`roster: ${WAKE_SIGN}（メッセージキューから渡した）。`];
 
 /** ms 待つ。止める合図が来たら、待たずに返る。眠りが先に終わったら、合図の listener を外す（待つ命令は TICK_MS ごとに呼ぶので、残すと溜まる）。 */
 export async function pause(ctx: Pick<Context, 'sleep'>, ms: number, signal: AbortSignal): Promise<void> {
@@ -473,6 +509,12 @@ const REWAIT_FILE_MAX_AGE_MS = 86_400_000;
  * 不等号・アンパサンド・引用符（`<`・`>`・`&`・`"`・`'`）を入れない（Claude Code が hook に渡す時に包み、これらの字を替えるので、本物では合わなくなる。試験では気づけない）。
  */
 export const REWAIT_SIGN = '待ち直します（メッセージではありません。届いた物はありません）';
+/**
+ * 人の入力でない回の字の印（input-time.ts）: 待つ者が起こした回・待ち直しの回・裏の命令の終わりの知らせ。
+ * 裏の命令の知らせは、Claude Code が `<task-notification>` の札で包んで渡す。札の不等号は、hook に渡る時に替わりうる（REWAIT_SIGN の注）ので、
+ * 不等号を除いた札の名だけで見る（替わっても残る字。人が入力にこの語を書いた回は控えないが、【answer】の時刻が付かないだけで済む。PR #655 の review-8）。
+ */
+const NOT_HUMAN_SIGNS = [WAKE_SIGN, REWAIT_SIGN, 'task-notification'] as const;
 /** 待ち直しの記録の file（届いた記録とは分ける。メッセージではないため）。 */
 export const REWAIT_FILE = 'mail-rewait.jsonl';
 /** 名ごとに限りを替える file（試し用。秒の数を 1 つ書く）。 */
@@ -643,7 +685,7 @@ export function mailGuard(ctx: Context, stdin: string, command: string): Verdict
   if (!sendsMessage(command)) return { allow: true };
   const input = hookInput(stdin);
   if (input.agent_id !== undefined) {
-    return { allow: false, reason: '送る命令（roster ask・report・notify・answer・dismiss・assign・member・page put）は、subagent でなくメンバーが打ちます。subagent は、送る中身をメンバーに返してください（メンバーが、届いたメッセージを読んだうえで打つ）。' };
+    return { allow: false, reason: '送る命令（roster ask・report・notify・answer・dismiss・assign・member・page put・other-tpm）は、subagent でなくメンバーが打ちます。subagent は、送る中身をメンバーに返してください（メンバーが、届いたメッセージを読んだうえで打つ）。' };
   }
   const name = ownName(ctx);
   if (name === undefined || input.tool_use_id === undefined) return { allow: true };
@@ -685,8 +727,10 @@ function ended(ctx: Context, known: Set<string>, how: EndedHow, m: Stored): stri
   ctx.state.append(ENDED_FILE, { at: ctx.now().toISOString(), id: m.id, to: m.to, how } satisfies EndedLine);
   const sent = sentFrom(m);
   const deliveries = deliveredLines(ctx).filter(l => l.id === m.id && l.when !== 'output').length;
-  copyMessageRecord(ctx, sent, { state: ENDED[how].state, via: ENDED[how].via, ...(deliveries === 0 ? {} : { deliveries }) });
-  return `${ENDED[how].label}: 【${sent.heading}】${sent.from} → ${sent.recipient?.key ?? m.to}（${sent.at} に送った。id ${m.id}。${ENDED[how].why}。要る中身なら、送り直す）`;
+  copyMessageRecord(ctx, sent, { state: ENDED[how].state, via: ENDED[how].via, ...(deliveries === 0 ? {} : { deliveries }) }, recordProject(ctx, m));
+  // ほかの project の TPM メンバーが置いた物は、送り直すのは相手（相手の roster other-tpm が、届かなかった事を出す）。
+  const resend = fromOtherProject(ctx, m) ? '相手の TPM メンバーが送った物。送り直すのは相手' : '要る中身なら、送り直す';
+  return `${ENDED[how].label}: 【${sent.heading}】${sent.from} → ${sent.recipient?.key ?? m.to}（${sent.at} に送った。id ${m.id}。${ENDED[how].why}。${resend}）`;
 }
 
 /** 名簿の行の、配りの受け手の名。作れない組（長い）なら undefined。 */
@@ -700,7 +744,7 @@ function nameOfRole(role: Pick<RoleRecord, 'key' | 'launch'>): Recipient | undef
 }
 
 /** 置かれてから、送った記録に無いのを「抜け」と見るまでの間（ミリ秒。送る命令は、置いたすぐ後に記録を書く）。 */
-const UNLOGGED_AFTER_MS = 60_000;
+export const UNLOGGED_AFTER_MS = 60_000;
 
 /**
  * 配りの口の 1 通から、送った記録の行を作り直す（置く時に持たせた行。messages.ts の deliver の SENT_LABEL）。
@@ -717,6 +761,15 @@ function unlogged(m: Stored): Sent | undefined {
     return undefined;
   }
 }
+
+/** ほかの project の TPM メンバーが置いた物か（roster other-tpm。欄 other-project が、自分の space でない）。 */
+export const fromOtherProject = (ctx: Pick<Context, 'state'>, m: Pick<Stored, 'labels'>): boolean => {
+  const space = m.labels?.[OTHER_PROJECT_LABEL];
+  return space !== undefined && space !== basename(ctx.state.dir);
+};
+
+/** 置き場の記録を持つ project: ほかの project の TPM メンバーが置いた物なら、送った側の project（無ければ undefined で、自分の project）。 */
+const recordProject = (ctx: Pick<Context, 'state'>, m: Pick<Stored, 'labels'>): string | undefined => fromOtherProject(ctx, m) ? m.labels?.[OTHER_PROJECT_LABEL] : undefined;
 
 /**
  * TPM メンバーの側の片付け（TPM メンバーが名乗る時と、送る命令を打つ時に呼ぶ）。命令の結果に出す行を返す。
@@ -755,7 +808,8 @@ export async function tidyMail(ctx: Context, options: { sweep: boolean }): Promi
       for (const m of await room.record(since)) {
         if (Date.parse(m.at) + MAILROOM_LIMITS.undeliveredTtlMs <= now && !outstanding.has(m.id) && !handed.has(m.id)) keep('expired', m);
         // 置かれたのに、送った記録（log.jsonl）に無い物: 置いた直後に送る命令が落ちた。置いた物が持つ行から足す。
-        const lost = logged.has(m.id) || Date.parse(m.at) + UNLOGGED_AFTER_MS > now ? undefined : unlogged(m);
+        // ほかの project の TPM メンバーが置いた物（欄 other-project が自分の space でない）は、相手が送った物なので足さない（送った記録は相手の log.jsonl にある）。
+        const lost = logged.has(m.id) || Date.parse(m.at) + UNLOGGED_AFTER_MS > now || fromOtherProject(ctx, m) ? undefined : unlogged(m);
         if (lost !== undefined) {
           ctx.state.append('log.jsonl', lost);
           logged.add(m.id);

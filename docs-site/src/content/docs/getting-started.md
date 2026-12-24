@@ -28,7 +28,7 @@ npm install -g corepack && corepack enable && nodenv rehash   # pnpm を出す�
    git clone https://github.com/uraitakahito/castlist.git
    git clone https://github.com/uraitakahito/artifact-shelf.git
    git clone https://github.com/uraitakahito/pagetray.git
-   git clone https://github.com/uraitakahito/callboard.git
+   git clone https://github.com/uraitakahito/lightboard.git
    ```
 
    動かすのは roster の clone だけ。ほかの 4 つは、build も起動もしない（container は、5 の `roster setup` が公開の image から作る）。clone しておくのは、各 repo の `.claude/roles/config.jsonc` にある、共有の container を守る宣言を roster が読むため（[設定の「直下の folder の設定」](/configuration/#直下の-folder-の設定)）。

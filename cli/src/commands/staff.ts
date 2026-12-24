@@ -15,6 +15,8 @@ import { addReview, leadReviews, openReviews, parsePullName, patchReview, pullKe
 import { isAlive, isRepoMember, readRole, staffKey, subjectOf, writeRole, type RoleRecord } from '../roster.ts';
 import { resolveSettings, type SettingsLayer } from '../settings.ts';
 import { skillSetDir, TpmError } from '../skill-sets.ts';
+import { carriesReviewNote, insideJiraFence, readsIssueCopy } from '../tracker/outside.ts';
+import { copyIssue } from './issue.ts';
 import { besidePort, issueCopy, launch, NotStartedError, roleDefaults } from './launch.ts';
 import { notAuditor, notRepeatToPeer, oneLine, record, recordLaunchAsk, sender, showWait, toPeer, wait } from './messages.ts';
 import { putPage } from './page.ts';
@@ -22,6 +24,7 @@ import { pageOwner } from './reply.ts';
 import { markBrief, markVerdict } from './review-marks.ts';
 import { isPageUrl, pageKey } from './store.ts';
 import { assertOwnPr } from '../own-pr.ts';
+import { restartStaff, type Restart } from './codex-stopped.ts';
 import { checkoutPull, ensurePlace, parsePull, placeDir } from '../review-place.ts';
 import { pruneReview } from '../review-run.ts';
 import { ownSession, reviewWork, sendWork } from './work.ts';
@@ -249,6 +252,26 @@ function codexLimitNote(ctx: Pick<Context, 'env' | 'now'>): { switched: boolean,
 }
 
 /**
+ * 起きているレビューのメンバーの課題の写しを置き直す（Codex CLI で動くメンバーだけ。課題を写しで読むので、頼みのたびに新しくする。tracker/outside.ts）。
+ * 名簿の行の写しの URL を替える（書くのは呼んだ側）。課題が読めなければ、前の写しのままにして 1 行返す（頼みは止めない）。
+ * 写しを作らずに起こしたメンバー（--no-issue-copy）と、囲いの中から頼む時（読めるのは写しだけ）は、何もしない。
+ */
+async function refreshIssueCopy(ctx: Context, member: RoleRecord): Promise<string[]> {
+  const key = member.issue ?? member.subject;
+  if (!readsIssueCopy(member) || insideJiraFence(ctx.env) || key === undefined || member.subject === undefined || member.issueCopySkipped !== undefined) return [];
+  try {
+    const url = await copyIssue(ctx, key, member.subject);
+    if (url === undefined) return [];
+    member.issuePage = url;
+    return [`課題の写しを置き直した: ${url}`];
+  }
+  catch (e) {
+    // どの誤りも受ける（acli が JSON でない物を返した・写しを書けない、も）。ここで投げると、足した頼みが送られないまま残り、打ち直しが止まる。
+    return [`課題の写しを新しくできなかった（${(e as Error).message.split('\n')[0] ?? ''}）。前の写しのまま頼んだ`];
+  }
+}
+
+/**
  * Staff Engineer メンバーを起こす: 頼みから依頼書を作って置き、名簿の行（Key は `<課題の Key>.staff`）を書き、居場所を作る。
  * 題（`レビュー <課題の Key>: <見る物>`）と説明（見てほしい所）は頼みから作り、色は役割の表から付く。
  * 課題のメンバーの roster ask review（Staff Engineer メンバーが居ない時）と、TPM メンバーの roster assign --role staff-engineer（起こし直し）が使う。
@@ -376,7 +399,9 @@ export async function askReview(ctx: Context, options: AskReviewOptions): Promis
   if (isRepoMember(self)) return [...await askLeadReview(ctx, self, urls.map(fields), focus), ...notMine];
   const subject = staffSubject(ctx, self.key);
   const member = readRole(ctx, staffKey(self.key));
-  const alive = member?.address !== undefined && isAlive(ctx, member.address);
+  // 居る Codex CLI のメンバーが枠切れで止まっている（Stop の hook が立たず、頼みを受け取れない）か、Codex の枠が 80% 以上で渡した頼みが残っていなければ、閉じて起こし直す（t-a7ub。codex-stopped.ts）。
+  const restart: Restart = member?.address !== undefined && isAlive(ctx, member.address) ? await restartStaff(ctx, member, self.key) : { closed: false, lines: [] };
+  const alive = member?.address !== undefined && !restart.closed && isAlive(ctx, member.address);
   // 前の頼みで、Staff Engineer メンバーに渡したがまだ返っていない物（メンバーが居る時は、その後ろに積む）と、まだ渡していない物（前の流れで TPM メンバーに送られたまま、振られていない頼み。一緒に渡す）。
   const open = openReviews(ctx, self.key);
   const before = open.filter(r => r.brief !== undefined);
@@ -391,6 +416,8 @@ export async function askReview(ctx: Context, options: AskReviewOptions): Promis
   if (member !== undefined && alive) {
     let url: string;
     let asked: { note: string, id: string };
+    // Codex CLI で動くメンバーは、課題を写しで読む。頼みのたびに置き直す（読めなくても、頼みは止めない）。
+    const copied = await refreshIssueCopy(ctx, member);
     try {
       url = await putStaffBrief(ctx, subject, asks);
       asked = await toPeer(ctx, self, member, 'ask-review', askBody(url, asks, urls, focus, options.light, before));
@@ -407,7 +434,7 @@ export async function askReview(ctx: Context, options: AskReviewOptions): Promis
     member.brief = url;
     writeRole(ctx, member);
     // Staff Engineer メンバーの題は、返っていない頼みをみな数える（新しい頼みと +<残りの数>）。
-    out = [asked.note, ...relabelStaff(ctx, member, self.key, [...before, ...asks]), ...await markBrief(ctx, url, asks, previous), ...place];
+    out = [asked.note, ...relabelStaff(ctx, member, self.key, [...before, ...asks]), ...await markBrief(ctx, url, asks, previous), ...place, ...copied];
   }
   else {
     try {
@@ -417,17 +444,22 @@ export async function askReview(ctx: Context, options: AskReviewOptions): Promis
         again: member !== undefined,
         castlistHint: ['この 1 行は自分で打たない。roster ask tpm で、castlist が止まっていることを TPM メンバーに知らせ、起きた後にもう 1 度 roster ask review を打ってください。'],
       });
-      out.push(...place);
+      out.unshift(...restart.lines);
+      out.push(...await restart.tell?.('roster ask review が閉じて起こし直した') ?? [], ...place);
     }
     catch (e) {
       // 居場所を作った後の失敗（名乗らなかった など）は、頼みを残す（依頼書は名簿の行で渡してある）。その前に止まった回は、頼みを取り消す（打ち直せる）。
+      // 止まったメンバーを閉じた後の失敗は、起こせなかったことを台帳に書いて知らせる（起こした事にしない）。
+      const told = await restart.tell?.(`roster ask review が閉じたが、起こし直せなかった（${(e instanceof Error ? e.message : String(e)).split('\n')[0] ?? ''}）。roster close ${staffKey(self.key)} → roster assign ${self.key} --role staff-engineer で起こし直す`).catch(() => []) ?? [];
       const made = readRole(ctx, staffKey(self.key))?.address;
       const spawned = made !== undefined && made !== member?.address;
       if (!(e instanceof NotStartedError) && !spawned) {
         remove();
+        // 止まったメンバーを閉じた後に起こせなかった時は、閉じたことも出す（次の roster ask review が起こす）。
+        if (restart.closed && e instanceof TpmError) throw new TpmError([...restart.lines, ...told, e.message].join('\n'));
         throw e;
       }
-      const message = e instanceof Error ? e.message : String(e);
+      const message = [...restart.lines, ...told, e instanceof Error ? e.message : String(e)].join('\n');
       throw new TpmError(`${message}\n頼み ${reviews.map(r => `#${r.n}`).join(' ')} は残してあります。Staff Engineer メンバーが名乗らないことを、roster ask tpm で TPM メンバーに知らせてください（TPM メンバーが、残った居場所を roster close ${staffKey(self.key)} で閉じてから起こし直す）。`);
     }
   }
@@ -601,13 +633,18 @@ export async function reportReview(ctx: Context, options: ReviewOptions): Promis
   const body = `${options.url} 判定: ${label}（${verdict}）／一言: ${options.summary}／頼み: ${asks.map(r => `#${r.n}`).join(' ')}${unseenNote === undefined ? '' : `／${unseenNote}`}`;
   // 相手の居場所と 2 度送りを、課題に記録を書く前に見る。
   await notRepeatToPeer(ctx, self, owner, 'review', body);
-  const recorded = record(ctx, self, { kind: 'レビュー', role: ROLES[self.role].label, summary: oneLine(`${label}: ${options.summary}`), links: [{ label: 'レビュー', url: options.url }], points: [] });
+  // Codex CLI で動くメンバーは、囲いの中から Jira の道具を呼ばない: 記録「レビュー」を書かず、送れた判定の頼みに carry を付ける
+  // （頼んだメンバーの次の記録に、判定とレビューのページの行が載る。tracker/outside.ts・commands/messages.ts の record）。
+  const carry = carriesReviewNote(ctx, self.issue);
+  const recorded = carry
+    ? [`Jira の記録: 頼んだメンバーの次の記録に、判定とレビューのページの行が載る（${self.issue ?? ''}。Codex CLI で動くメンバーは acli を呼ばない）`]
+    : record(ctx, self, { kind: 'レビュー', role: ROLES[self.role].label, summary: oneLine(`${label}: ${options.summary}`), links: [{ label: 'レビュー', url: options.url }], points: [] });
   // 返事の先は、頼みを渡したメッセージ（頼みの記録の ask。前の版の頼みには無い）。頼みの記録は、渡した後に読み直す（ask は渡した時に書かれる）。
   const { note: sent } = await toPeer(ctx, self, owner, 'review', body, readReviews(ctx).find(r => r.n === named.n)?.ask);
   const reviewedAt = ctx.now().toISOString();
   for (const r of asks) {
     const h = seen.get(r.n);
-    patchReview(ctx, r.n, { verdict, page: options.url, summary: options.summary, reviewedAt, ...(h === undefined || typeof h === 'string' ? {} : h) });
+    patchReview(ctx, r.n, { verdict, page: options.url, summary: options.summary, reviewedAt, ...(h === undefined || typeof h === 'string' ? {} : h), ...(carry && self.issue !== undefined ? { carry: self.issue } : {}) });
   }
   // castlist の仕事の表へ、頼み 1 つに 1 行（castlist を設定した時だけ。送れなくても止めない）。
   const all = readReviews(ctx);

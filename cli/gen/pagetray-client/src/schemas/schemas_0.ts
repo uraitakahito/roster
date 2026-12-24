@@ -27,6 +27,8 @@ const _aI = "actorIssuer";
 const _aR = "actorRef";
 const _c = "client";
 const _cA = "createdAt";
+const _cB = "causeBy";
+const _cI = "causeId";
 const _co = "count";
 const _d = "deliveries";
 const _dA = "deliveredAt";
@@ -50,11 +52,14 @@ const _n = "name";
 const _nT = "nextToken";
 const _no = "note";
 const _p = "projects";
+const _pIA = "pmInputAt";
 const _pa = "path";
 const _pr = "project";
 const _q = "q";
 const _r = "ref";
-const _rA = "resolvedAt";
+const _rA = "relayedAt";
+const _rAe = "resolvedAt";
+const _rI = "routeId";
 const _rT = "replyTo";
 const _s = "smithy.ts.sdk.synthetic.ai.pagetray";
 const _sA = "sentAt";
@@ -68,6 +73,7 @@ const _st = "status";
 const _sta = "states";
 const _stat = "state";
 const _t = "to";
+const _tP = "toProject";
 const _te = "text";
 const _uA = "updatedAt";
 const _v = "value";
@@ -162,8 +168,8 @@ export var GetMessageFacetsOutput$: StaticStructureSchema = [3, n2, _GMFO,
 ];
 export var ListMessagesInput$: StaticStructureSchema = [3, n2, _LMI,
   0,
-  [_pr, _ke, _t, _f, _stat, _h, _q, _so, _mR, _nT],
-  [[0, { [_hQ]: _pr }], [0, { [_hQ]: _ke }], [0, { [_hQ]: _t }], [0, { [_hQ]: _f }], [0, { [_hQ]: _stat }], [0, { [_hQ]: _h }], [0, { [_hQ]: _q }], [0, { [_hQ]: _so }], [1, { [_hQ]: _mR }], [0, { [_hQ]: _nT }]]
+  [_pr, _ke, _t, _f, _stat, _h, _q, _so, _mR, _nT, _rI],
+  [[0, { [_hQ]: _pr }], [0, { [_hQ]: _ke }], [0, { [_hQ]: _t }], [0, { [_hQ]: _f }], [0, { [_hQ]: _stat }], [0, { [_hQ]: _h }], [0, { [_hQ]: _q }], [0, { [_hQ]: _so }], [1, { [_hQ]: _mR }], [0, { [_hQ]: _nT }], [0, { [_hQ]: _rI }]]
 ];
 export var ListMessagesOutput$: StaticStructureSchema = [3, n2, _LMO,
   0,
@@ -172,22 +178,22 @@ export var ListMessagesOutput$: StaticStructureSchema = [3, n2, _LMO,
 ];
 export var Message$: StaticStructureSchema = [3, n2, _M,
   0,
-  [_pr, _i, _h, _f, _t, _te, _sA, _stat, _cA, _uA, _ke, _dA, _vi, _d, _rT, _sen],
-  [0, 0, 0, 0, 0, 0, 5, 0, 5, 5, 0, 5, 0, 1, 0, () => Sender$], 10
+  [_pr, _i, _h, _f, _t, _te, _sA, _stat, _cA, _uA, _ke, _dA, _vi, _d, _rT, _sen, _tP, _rI, _cI, _cB, _rA, _pIA],
+  [0, 0, 0, 0, 0, 0, 5, 0, 5, 5, 0, 5, 0, 1, 0, () => Sender$, 0, 0, 0, 0, 5, 5], 10
 ];
 export var PutMessageInput$: StaticStructureSchema = [3, n2, _PMI,
   0,
-  [_pr, _i, _h, _f, _t, _te, _sA, _stat, _aI, _aR, _ke, _dA, _vi, _d, _rT, _sI, _sR],
-  [[0, 1], [0, 1], 0, 0, 0, 0, 5, 0, [0, { [_hQ]: _aI }], [0, { [_hQ]: _aR }], 0, 5, 0, 1, 0, [0, { [_hQ]: _sI }], [0, { [_hQ]: _sR }]], 8
+  [_pr, _i, _h, _f, _t, _te, _sA, _stat, _aI, _aR, _ke, _dA, _vi, _d, _rT, _sI, _sR, _tP, _rI, _cI, _cB, _rA, _pIA],
+  [[0, 1], [0, 1], 0, 0, 0, 0, 5, 0, [0, { [_hQ]: _aI }], [0, { [_hQ]: _aR }], 0, 5, 0, 1, 0, [0, { [_hQ]: _sI }], [0, { [_hQ]: _sR }], 0, 0, 0, 0, 5, 5], 8
 ];
 export var PutMessageOutput$: StaticStructureSchema = [3, n2, _PMO,
   0,
-  [_pr, _i, _h, _f, _t, _te, _sA, _stat, _cA, _uA, _st, _ke, _dA, _vi, _d, _rT, _sen],
-  [0, 0, 0, 0, 0, 0, 5, 0, 5, 5, [1, 32], 0, 5, 0, 1, 0, () => Sender$], 11
+  [_pr, _i, _h, _f, _t, _te, _sA, _stat, _cA, _uA, _st, _ke, _dA, _vi, _d, _rT, _sen, _tP, _rI, _cI, _cB, _rA, _pIA],
+  [0, 0, 0, 0, 0, 0, 5, 0, 5, 5, [1, 32], 0, 5, 0, 1, 0, () => Sender$, 0, 0, 0, 0, 5, 5], 11
 ];
 export var Sender$: StaticStructureSchema = [3, n2, _S,
   0,
-  [_is, _r, _rA, _ses],
+  [_is, _r, _rAe, _ses],
   [0, 0, 5, () => SessionSummary$], 2
 ];
 export var ValidationExceptionField$: StaticStructureSchema = [3, n1, _VEF,

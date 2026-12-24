@@ -38,11 +38,13 @@ import { memberAdd, memberBrief, memberClose, memberDismiss, memberNotify } from
 import { setup } from './commands/setup.ts';
 import { GAP_MINUTES, time } from './commands/time.ts';
 import { imageDigest } from './commands/image.ts';
+import { heavyCancel, heavyEnd, heavyList, heavyPermit } from './commands/heavy.ts';
 import { assign, close, newKey, roles, type AssignOptions } from './commands/tpm-side.ts';
 import { push, PUSH_EXIT } from './commands/push.ts';
 import { findPushFlaky } from './commands/flaky.ts';
 import { MAX_MINUTES, WATCH_MINUTES, watchGithub, watchMain, watchPr, watchTag, type WatchResult } from './commands/watch.ts';
 import { composeSkillSets, readConfigSources, skippedWarnings } from './config.ts';
+import { waitSendsSettled } from './wait-send.ts';
 import { createContext, mailroomsClosed, type Context } from './context.ts';
 import { exec } from './exec.ts';
 import { commandOf, writeOf, type Verdict } from './guard.ts';
@@ -170,11 +172,13 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
     .option('--mcp <名...>', '許したメンバーにだけ渡す MCP の server（設定の mcp 欄で optIn の物）。名簿に残り、起こし直しでも続く')
     .option('--no-mcp', '名簿の MCP の許し（--mcp）を外す（用語の直しが済んだメンバーを別の課題に移す時）')
     .option('--wait <秒>', '起こしたメンバーの roster hello を待つ秒（0 なら待たない）', '90')
-    .action(async (key: string, { issueCopy, members, ...options }: Omit<AssignOptions, 'wait' | 'role' | 'noIssueCopy' | 'members'> & { wait: string, role: string, issueCopy: true | string, members?: string }) => {
+    .option('--for <id>', '元の頼み（この依頼書を出す元になった頼み）の id を名指す（道の記録。Product Manager の答えから出た依頼書など。命令は時刻では付けない）')
+    .option('--no-cause', '使われていない問いが 1 つの時に、命令がそれを元の頼みに付けるのをやめる（どの問いからも出ていない依頼書）')
+    .action(async (key: string, { issueCopy, members, cause, ...options }: Omit<AssignOptions, 'wait' | 'role' | 'noIssueCopy' | 'members' | 'noCause'> & { wait: string, role: string, issueCopy: true | string, members?: string, cause: boolean }) => {
       if (!(ROLE_NAMES as string[]).includes(options.role)) throw new TpmError(`--role は ${ROLE_NAMES.join('・')} のどれかにしてください`);
-      // commander は --no-issue-copy <訳> を issueCopy（既定 true・付けたら訳の字）にする。
+      // commander は --no-issue-copy <訳> を issueCopy（既定 true・付けたら訳の字）にする。--no-cause も同じ（cause の既定は true）。
       const skip = issueCopy === true ? {} : { noIssueCopy: issueCopy };
-      print(await assign(createContext(), key, { ...options, ...skip, ...(members === undefined ? {} : { members: Number(members) }), role: options.role as RoleName, wait: Number(options.wait) }));
+      print(await assign(createContext(), key, { ...options, ...skip, ...(cause ? {} : { noCause: true }), ...(members === undefined ? {} : { members: Number(members) }), role: options.role as RoleName, wait: Number(options.wait) }));
     });
   program.command('close <key>').description('メンバーの居場所を閉じ、名簿から消す').action(async (key: string) => print(await close(createContext(), key)));
   const member = program.command('member').description('Tech Lead メンバーが、自分の課題の repo のメンバーを起こす・依頼書と知らせを送る・片付けさせる・閉じる');
@@ -276,7 +280,7 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
     });
   registerIncident(program, print);
   registerAudit(program, print, readStdin);
-  program.command('setup').description('新しい環境で、Product Manager が project の folder で 1 度打つ準備（container system・DNS の domain box・castlist・NATS・artifact-shelf・pagetray・callboard の無い物だけを順に作り、名でつながるかを確かめる。sudo は box が無い時の 1 行だけ。終了コード: 0 みな在る・1 止まった・10 --check で作る物がある）')
+  program.command('setup').description('新しい環境で、Product Manager が project の folder で 1 度打つ準備（container system・DNS の domain box・castlist・NATS・artifact-shelf・pagetray・lightboard（画面のサーバー）の無い物だけを順に作り、名でつながるかを確かめる。sudo は box が無い時の 1 行だけ。終了コード: 0 みな在る・1 止まった・10 --check で作る物がある）')
     .option('--check', '見るだけ（読むだけの命令しか打たない。メンバーからも打てる）')
     .action(async (o: { check?: boolean }) => {
       const r = await setup(createContext(), { check: o.check === true });
@@ -298,6 +302,23 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
       process.exitCode = r.code;
     });
 
+  const heavy = program.command('heavy').description('重い試しの許し（roster を動かす環境に 1 つの記録を、鍵の中で読み書きする。同時に 1 人）');
+  heavy.command('permit <key>').description('DevOps Engineer メンバーが、メンバーの重い試しを許す行を書く（時刻の重なる許しが在れば書かない。先の枠も約束できる。終了コード: 0 許した／10 待たせる／1 書けない）')
+    .requiredOption('--what <何を>', '何を流すか（1 行）')
+    .requiredOption('--minutes <分>', '許す長さ（分。1〜60）')
+    .option('--start <始まり>', '先の枠を約束する時の、枠の始まり（UTC。例 2026-12-23T14:00:00Z。無ければ今から）')
+    .action((key: string, options: { what: string, minutes: string, start?: string }) => {
+      const r = heavyPermit(createContext(), key, { ...options, minutes: Number(options.minutes) });
+      print(r.lines);
+      process.exitCode = r.code;
+    });
+  heavy.command('list').description('過ぎていない許しと、今の 1 分の load を出す（読むだけ）').action(() => print(heavyList(createContext())));
+  heavy.command('end <key>').description('DevOps Engineer メンバーが、メンバーの許しの行を消す（流すメンバーが早く止めた時。Key と始まりの両方が合う、始まった枠だけ）')
+    .requiredOption('--from <始まり>', '消す枠の始まり（UTC。許した時に命令が出し、答えと「止めた」の知らせに添えられた時刻）')
+    .action((key: string, options: { from: string }) => print(heavyEnd(createContext(), key, options)));
+  heavy.command('cancel <key>').description('DevOps Engineer メンバーが、約束した先の枠を取り消す（Key と始まりの両方が合う、始まる前の枠だけ）')
+    .requiredOption('--from <始まり>', '取り消す枠の始まり（UTC。約束した時に命令が出した時刻）')
+    .action((key: string, options: { from: string }) => print(heavyCancel(createContext(), key, options)));
   const infra = program.command('infra').description('インフラの環境の宣言と承認');
   infra.command('list').description('環境・手続き・承認を出す').action(() => print(infraList(createContext())));
   infra.command('approve <env>').description('TPM メンバーが、Product Manager の承認を時間付きで書く')
@@ -532,6 +553,7 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
           process.stderr.write(`roster mail wait: ${(e as Error).message}\n`);
         }
         await messageRecordsSettled();
+        await waitSendsSettled();
         await mailroomsClosed();
         process.exit(0);
       }
@@ -549,6 +571,7 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
           process.stderr.write(`roster mail wait: ${(e as Error).message}\n`);
         }
         await messageRecordsSettled();
+        await waitSendsSettled();
         await mailroomsClosed();
         // sh が読む 1 行は、書き終えてから終わる（pipe への書き込みは、書き切る前に process が終わると欠ける）。
         const line = step.stdout;
@@ -568,6 +591,7 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
         process.stderr.write(`roster mail wait: ${(e as Error).message}\n`);
       }
       await messageRecordsSettled();
+      await waitSendsSettled();
       await mailroomsClosed();
       // exit 2 は、渡す本文がある時だけ。本文を書き終えてから終わる（待ちの timer が残るので、自分で終わる）。
       const text = result.code === 2 ? result.stderr : undefined;
@@ -680,7 +704,7 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
   const repeat = (value: string, previous: string[] | undefined): string[] => [...previous ?? [], value];
   castlist.command('find').description('セッションを探す（GET /api/sessions。条件は AND。行ごとに相関図のパネルの URL を出す）')
     .option('--label <鍵:値>', 'そのラベルを持つ（何度でも。tpm.key:<Key>・tpm.role:<役割>・tpm.project:<folder> など）', repeat)
-    .option('--binding <種類:値>', 'その付随する id を、--at の時（無ければ今）に最後に受けた者（herdr.terminal.ref:herdr:ai-95 など）')
+    .option('--binding <種類:値>', 'その付随する id を、--at の時（無ければ今）に最後に受けた者（herdr.terminal.ref:herdr:ai_ai-95 など）')
     .option('--at <時刻>', '--binding の時刻')
     .option('--active-from <時刻>', '居た間が、この時刻から後に掛かる')
     .option('--active-to <時刻>', '居た間が、この時刻までに掛かる')
@@ -759,8 +783,9 @@ export async function runProgram(argv: string[], program: Command = buildProgram
     failed = true;
   }
   finally {
-    // 止まる前に送った物の、置き場への写しを待つ（process.exit も、ほかの誤りで落ちる時も、途中の写しを切る）。
+    // 止まる前に送った物の、置き場への写しと、castlist への待ちの送り（替えた時から 1 秒まで）を待つ（process.exit も、ほかの誤りで落ちる時も、途中の写しを切る）。
     await messageRecordsSettled();
+    await waitSendsSettled();
     // 配りの口（NATS との繋ぎ）を閉じる。取り置いたままの物は返る。
     await mailroomsClosed();
   }

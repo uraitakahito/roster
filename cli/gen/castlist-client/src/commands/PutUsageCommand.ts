@@ -82,6 +82,7 @@ export interface PutUsageCommandOutput extends PutUsageOutput, __MetadataBearer 
  *     },
  *   ],
  *   sentAt: new Date("TIMESTAMP"), // required
+ *   effort: "STRING_VALUE",
  * };
  * const command = new PutUsageCommand(input);
  * const response = await client.send(command);
@@ -121,6 +122,7 @@ export interface PutUsageCommandOutput extends PutUsageOutput, __MetadataBearer 
  * //   status: Number("int"), // required
  * //   totalInputTokens: Number("long"),
  * //   sessionId: "STRING_VALUE", // required
+ * //   effort: "STRING_VALUE",
  * // };
  *
  * ```

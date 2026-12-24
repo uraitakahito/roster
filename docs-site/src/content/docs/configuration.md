@@ -23,6 +23,7 @@ TPM（Technical Program Manager）メンバーを起こした folder（project�
 | `castlist` | セッションの台帳（castlist）の URL（`http://127.0.0.1:<port>` か `http://localhost:<port>`）。project の folder の設定だけが効く（下の「[セッションの台帳（castlist）](#セッションの台帳castlist任意)」） | castlist に何も送らない |
 | `castlist-frame` | castlist が frame（`GET /api/frames/usage`。castlist 5.1.0 から）に足す設定。`glossary-url`・`links`・`agent-docs-url`。roster が castlist を作る 1 行に `-e` で渡す。project の folder の設定だけが効く（下の「[castlist の frame に足す設定](#castlist-の-frame-に足す設定castlist-frame任意)」） | `-e` を付けない（castlist は、用語集の link・値からの link・agent type の解説を frame に書かない） |
 | `four-keys` | 開発の Four Keys（four-keys）の URL（同じ形）。project の folder の設定だけが効く（下の「[開発の Four Keys（four-keys）](#開発の-four-keysfour-keys任意)」） | 起こし直しを送らない |
+| `board` | 画面のサーバー（`roster setup` が作る lightboard）を作る 1 行に渡す値。`exchanges-since`・`four-keys-url`・`actions-stopwatch-url`。project の folder の設定だけが効く（下の「[画面のサーバーに渡す値](#画面のサーバーに渡す値board任意)」） | 返事の先を付け始めた時刻は作る時刻・任意の聞く先は渡さない |
 | `software-engineer`・`tech-lead`・`devops-engineer`・`staff-engineer`・`auditor` | 起こすメンバーの `model`・`effort`・`permissionMode`・`compactWindow`（自動の圧縮の窓。200000 以上の整数を、字か数で書く。下の「[model などの既定の環境変数](#model-などの既定の環境変数任意)」）。メンバーを動かす CLI の `cli`（`claude` か `codex`）と、Codex の時だけ読む `codexModel`・`codexEffort`（下の「[メンバーを動かす CLI](#メンバーを動かす-clicli任意)」） | [環境変数](#model-などの既定の環境変数任意)、それも無ければ既定（Software Engineer メンバーと Tech Lead メンバーは Opus 5.5・medium、DevOps Engineer メンバーは Opus 5.5・low、Staff Engineer メンバーは Opus 5.5・high、Auditor は Fable 5.2・high、どれも `bypassPermissions`。`compactWindow` はどのメンバーも空で、窓を渡さない） |
 
 ```jsonc
@@ -103,7 +104,7 @@ ai/                               ← ここで roster start（設定は任意�
 どの値がどの設定から来たかは、TPM メンバーの `roster hello` が出す。上の図の folder で起こすと、次のように出る（直下に設定のある folder が無ければ、`設定: <file>` と `課題管理: …・連携: …` の 2 行と「文書の食い違い」の行。設定の file が無いための値には「（既定）」が付く）。
 
 ```text
-TPM メンバーの宛先: workspace:1
+TPM メンバーの宛先: herdr:t3
 設定（この folder と直下の folder を合わせた物）:
 - この folder  /path/to/ai/.claude/roles/config.jsonc（無い）
 - roster  課題管理: jira・infra: pagetray
@@ -132,6 +133,8 @@ infra: pagetray（roster）（手続きは roster infra list）
 記録を書く先は Key の形で決まる: `AI-12` の形は、`jira` を宣言した設定が（project の folder か直下の folder に）1 つでもあれば Jira。`gh-12` の形は、`github` を宣言した設定の folder の repo。宣言した設定が無い道具の Key に `roster assign --issue` を付けると、読んだ設定を並べて止まる。
 
 課題の中身（題・状態・本文・コメント）は、どのメンバーも `roster issue view <Key>` で読む。読むだけで記録を書かないので、`tracker` によらず Key の形で道具を選ぶ（どの設定も宣言していない道具の Key でも、`AI-12` は acli、`gh-12` は gh で読む。`github` を宣言した設定が無ければ、`gh` は project の folder で打つ）。`roster hello` は、メンバーの Key が読める形なら `課題の中身: roster issue view <Key>` の行を返す。
+
+Codex CLI で動くメンバー（今はレビューのメンバーだけ）は、囲いの中から acli を呼ばない（acli は時々、自分の設定の file を書き直そうとし、そこは囲いの書ける先の外に在る）。Jira の課題の `roster issue view` は、頼む側が囲いの外で読んで置いた写し（状態の folder の `issue-copies/`。`roster ask review` が頼みのたびに置き直す）を、読んだ時刻を添えて出す。判定を返す `roster report review` は、課題への記録「レビュー」を書かず、頼んだメンバーが次に書く記録の中に `レビュー（<判定>）: <レビューのページの URL>` の行が載る。分かれ道は `cli/src/tracker/outside.ts` にまとめてある。
 
 `roster assign` は、Key（`--issue` があればそれ）が読める形なら、振るたびに課題を読んで写しのページ（`<Key>/issue-<番号>.html`）を置き、URL を名簿に書いて、メンバーの `roster hello` と【brief】に `課題の写し: <URL>` として渡す。読めなければメンバーを起こさずに止まる。`--no-issue-copy "<訳>"` を付けると写しを作らずに振り、訳をメンバーに渡す。
 
@@ -204,7 +207,7 @@ container の命令の `--name`・`-v` の値に、変数（`$N`・`${N}`）・�
 }
 ```
 
-- path では選ばず、宣言した確かめを毎回みな流す（この repo と castlist・callboard・pagetray の CI は、どれも `pull_request` に paths の絞りが無く、どの PR でも流れる。path で選ぶと CI より狭くなる）。
+- path では選ばず、宣言した確かめを毎回みな流す（この repo と castlist・pagetray・artifact-shelf・lightboard の CI は、どれも `pull_request` に paths の絞りが無く、どの PR でも流れる。path で選ぶと CI より狭くなる）。
 - 入れるのは、CI の中で手元で速く流せる物（型・lint・fmt・docs と字の検査・速い試験）。e2e・image の build・別の OS の job は CI に任せる。長さは、一時の worktree で、作ったばかりの木と 2 回目で測って決める（2026-11-28 t-fcp8: roster は合わせて 40 秒ほど、Rust の repo は clippy の初めの build を入れて 15〜30 秒ほど）。
 - 欄の形が違えば、`roster push` は流さずに断る（どこが違うかを出す）。
 
@@ -278,7 +281,7 @@ TPM メンバーと、roster が起こすメンバーみなに、MCP の server 
 - **課題ごとに名指す**: レビューのメンバー（Staff Engineer メンバー）は、TPM メンバーが `roster review cli <課題の Key> codex|claude` で課題ごとに名指せる（[決まり](/protocol/#staff-engineer-メンバー)）。決まる順は、名指し → 設定の `staff-engineer.cli` → `claude`。名指しは、次に Staff Engineer メンバーを起こす時から効く（動いているメンバーは替えない）。落ちた課題のメンバーを起こし直しても、名指しは残る。`roster close` で課題のメンバーを閉じると、名簿の行と一緒に消える（続けるなら打ち直す）。
 - **Codex の置き場**: Codex で起こすには、起こす命令を打つ session（`roster assign` なら TPM メンバー、`roster ask review` なら課題のメンバー）の環境に `CODEX_HOME`（Codex の置き場の folder）が要り、その下に login の印（`auth.json`）が要る（roster は在るかだけを見て、中は読まない）。どちらかが無ければ、メンバーを起こさずに Product Manager の手を 1 行で出して止まる（`CODEX_HOME` が無い時に、Codex の既定の `~/.codex` へ黙って落ちない）。roster の命令が連携の道具の core を起こす時も、`CODEX_HOME` は core へ渡す（決まりの「どの core か」）。
 - **この版で Codex で起こせるのは、Staff Engineer メンバーだけ**（役割の手順書を Codex CLI に読み替える表を持つ役割だけ。[決まり](/protocol/#codex-cli-のメンバーの-hook)）。ほかの役割の欄に `cli: "codex"` を書くと、その役割のメンバーを起こす命令が、起こさずに止まる（「Codex で起こせるのは Staff Engineer メンバーだけです」）。Claude Code のメンバーの動きは変わらない。
-- **Codex の使った量と上限**: Codex CLI のメンバーの使った量（トークンの数）は、Claude Code と同じに castlist へ送る（額は 0。月ぎめの契約なので値段の表に載せない）。Codex の 5 時間の枠か 1 週の枠が 80% 以上（戻る時刻が先）なら、Staff Engineer メンバーを起こす命令は、その回を Claude Code で起こして 1 行で知らせる。動いているメンバーの枠が尽きたら（100% 以上）、台帳に書いて TPM メンバーに知らせる（[決まり](/protocol/#codex-cli-のメンバーの-hook)）。設定する欄は無い。
+- **Codex の使った量と上限**: Codex CLI のメンバーの使った量（トークンの数）は、Claude Code と同じに castlist へ送る（額は OpenAI の API の値段で直した目安。Claude Code の額と同じく、契約で払う額ではない）。Codex の 5 時間の枠か 1 週の枠が 80% 以上（戻る時刻が先）なら、Staff Engineer メンバーを起こす命令は、その回を Claude Code で起こして 1 行で知らせる。動いているメンバーの枠が尽きたら（100% 以上か、Codex が枠で turn を断った時）、台帳に書いて TPM メンバーに知らせる。枠切れで止まったレビューのメンバー（Codex は誤りの turn で手を止めた時の hook を呼ばない）は、TPM メンバーの側の命令と `roster ask review` が見つけて、Claude Code で起こし直す（[決まり](/protocol/#codex-cli-のメンバーの-hook)）。設定する欄は無い。
 
 ## model などの既定の環境変数（任意）
 
@@ -339,10 +342,11 @@ export ROSTER_EFFORT=medium
 | 環境変数 | 決める物 | 無いとき |
 |---|---|---|
 | `ROSTER_CASTLIST_URL` | castlist の URL（`http://127.0.0.1:<port>` か `http://localhost:<port>`） | 設定の `castlist`。それも無ければ、castlist に何も送らない |
-| `ROSTER_CALLBOARD_URL` | 画面のサーバー（callboard）の URL（同じ形）。`roster castlist …` と `roster incident timeline` が出す、セッションのパネル（相関図）の URL の頭になる（roster は callboard に何も送らない） | `http://127.0.0.1:8803` |
+| `ROSTER_CALLBOARD_URL` | 画面のサーバー（lightboard。変数の名は前の画面のサーバー callboard の名のまま）の URL（同じ形）。`roster castlist …` と `roster incident timeline` が出す、セッションのパネル（相関図）の URL の頭になる（roster は画面のサーバーに何も送らない） | `http://127.0.0.1:8803` |
 
 - `roster` は castlist に、castlist 1.0.0 からの API（`/api/…`）で送る。送るのは、定義から生成した client（[開発](/development/#生成した-clientcastlistpagetray-の定義から)）。
 - `roster report review`・`roster report done`・`roster report merged`・`roster report incident` は、仕事の出来事を castlist の仕事の表（castlist 3.1.0 から）にも送る。送れなかった行は状態の folder の `work/pending.jsonc` に控えて後で送り直し、castlist が断った行は `work-refused.jsonl` に残す（[メンバーのあいだの決まり](/protocol/#仕事の出来事)）。
+- 状態 wait の字（待ち）も、替えるたびに castlist の待ちの表（castlist 6.2.0 から）に送る。字は秘密の決まった形を伏せてから送るが、走査が見つけるのは決まった形だけで、形の決まっていない秘密は見つけない（[メンバーのあいだの決まり](/protocol/#待ち)）。
 - session の登録のラベルに、`$CLAUDE_CODE_AUTO_COMPACT_WINDOW` が空でなければ、その値を `tpm.compact-window` として付ける。
 - session の登録のラベルに、`tpm.code-mode` を付ける（`$CLAUDE_CODE_EXPERIMENTAL_CODE_MODE` がちょうど `1` なら `on`、ほかは `off`。roster は `1` しか渡さない。利用者が自分の settings に `true` などで書いた会話は、Claude Code が Code Mode と読んでも `off` に残る）。
 - **ツールの呼びの計測**（castlist 3.2.0 から。AI-60）: castlist を設定した時だけ、`roster run-role` が起こすメンバーの Claude Code に、OTLP の logs を castlist の `POST /v1/logs` へ送らせる。付けるのは `CLAUDE_CODE_ENABLE_TELEMETRY=1`・`OTEL_LOGS_EXPORTER=otlp`・`OTEL_EXPORTER_OTLP_LOGS_PROTOCOL=http/json`・`OTEL_EXPORTER_OTLP_LOGS_ENDPOINT=<castlist>/v1/logs`・`OTEL_METRICS_EXPORTER=none`・`OTEL_TRACES_EXPORTER=none` で、起こす環境と `--settings` の `env` の両方に書く（`--settings` の `env` が環境より先に効くため）。会話の中身・命令・ツールの引数を送る旗（`OTEL_LOG_USER_PROMPTS` など 6 つ）は `0`、beta の計測（`ENABLE_BETA_TRACING_DETAILED` など）と、利用者の settings の `env` から混ざりうるほかの送り先・header・属性（`OTEL_EXPORTER_OTLP_ENDPOINT`・`OTEL_EXPORTER_OTLP_HEADERS`・`OTEL_EXPORTER_OTLP_LOGS_HEADERS`・`OTEL_RESOURCE_ATTRIBUTES`）は空にして、利用者の環境や settings に何があっても送らない（Claude Code 2.1.340 で、空の字が header と属性を消すことを確かめた）。起こす環境から、ほかの `OTEL_*` は外す。castlist は受けた出来事のうちツールの名・model の名・数だけを残す（[castlist の API](https://uraitakahito.github.io/castlist/api.html)）。メンバーの Bash の子の process には、`OTEL_*` は渡らない（Claude Code が外す）。castlist を設定していない project では何も付けない。
@@ -382,7 +386,33 @@ castlist 5.1.0 から、castlist は使用量・出来事・仕事の表を、�
 - 欄はどれも任意で、書いた欄だけを渡す。知らない欄・形の違う値（URL でない字・object でない `links`）は、設定を読む時に誤りで止まる。値の細かい形（path の有無・`https` だけか）は castlist が起きる時に見て、合わなければ castlist が起きない（`roster castlist upgrade` は、写しで試す段で落ちて、本物に触らずに断る）。
 - 渡す所は 2 つ: `roster setup` が作る castlist・`roster castlist upgrade` が作り直す castlist（[運用](/operations/#castlist-の版を上げる)）。`-e` は image の参照の前に並ぶ。
 - 直下の folder の設定に書いた値は読まない（`castlist` と同じ）。
-- **値を替えた時**: 動いている castlist には効かない（環境変数は container を作る時に決まる）。次に `roster castlist upgrade` が作り直す時に、設定の値になる（今の container と値が違えば、命令が名を出す）。版を上げずに値だけを替える命令は無いので、すぐ替えるなら、Product Manager が castlist を止めて消し、`roster setup --check` の出す 1 行で作り直す（data は volume に残る）。
+- **値を替えた時**: 動いている castlist には効かない（環境変数は container を作る時に決まる）。次に `roster castlist upgrade` が作り直す時に、設定の値になる（今の container と値が違えば、命令が名を出す）。版を上げずに値だけを替える命令は無いので、すぐ替えるなら、Product Manager が castlist を止めて消し、`roster setup` で作り直す（data は volume に残る。`roster setup --check` は、状態と、打つ 1 行（`roster setup`）を出し、container を作る行は出さない）。
+
+## 画面のサーバーに渡す値（board）（任意）
+
+`roster setup` が画面のサーバー（今は lightboard。[運用](/operations/#新しい環境の準備roster-setup)の段 7）を作る時に、1 行に `-e` で渡す値。書かなければ、今までどおり作る（t-5f7p）。
+
+```jsonc
+{
+  "board": {
+    "exchanges-since": "2026-11-28T08:21:46Z",
+    "four-keys-url": "http://four-keys.box:8080",
+    "actions-stopwatch-url": "http://actions-stopwatch.box:8809",
+  },
+}
+```
+
+| 欄 | 渡す環境変数 | 中身 |
+|---|---|---|
+| `exchanges-since` | `<頭>_EXCHANGES_SINCE` | 返事の先を付け始めた時刻（秒までの UTC。`2026-11-28T08:21:46Z` の形。暦に無い日・24 時は、画面のサーバーが起きる時に断るので、設定を読む時に止める）。書かなければ作る時刻（新しい環境には前の頼みが無いため）。前から動いている環境で作り直す時に、値が作る時刻に戻ると、それより前の、返事の無い頼みが課題の一覧の返事待ちに出なくなるので、その環境の値を書く（[運用](/operations/#画面のサーバーlightboard)の「返事の先を付け始めた時刻」） |
+| `four-keys-url` | `<頭>_FOUR_KEYS_URL` | four-keys の聞く先（`http://<名>.box:<port>`。口は 1〜65535 で省かない。読むのは画面のサーバーの container なので、container の名で引く URL を書く。host の `127.0.0.1` は container の中では container 自身） |
+| `actions-stopwatch-url` | `<頭>_ACTIONS_STOPWATCH_URL` | actions-stopwatch の聞く先（同じ形） |
+
+- `<頭>` は画面のサーバーの環境変数の頭で、今の lightboard では `LIGHTBOARD`（`cli/src/board.ts` の表の `envPrefix`）。
+- 任意の聞く先の 2 つは、書いた物を lightboard に渡す（入口の確かめ（段 9）は `/api/home` の必ず要る 3 つを 1 つずつ見るので、任意の 2 つが通っても、必ず要る物の落ちを見逃さない）。
+- 知らない欄・形の違う値は、設定を読む時に誤りで止まる。
+- 直下の folder の設定に書いた値は読まない（`castlist` と同じ）。
+- **値を替えた時**: 動いている画面のサーバーには効かない（環境変数は container を作る時に決まる）。次に `roster setup` が作る時に効く。版を上げる時の 1 行は、今の container の `-e` を写すので、この値ではなく、その環境の値になる。
 
 ## 開発の Four Keys（four-keys）（任意）
 

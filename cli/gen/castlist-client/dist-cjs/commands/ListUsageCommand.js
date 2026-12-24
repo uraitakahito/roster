@@ -8,10 +8,10 @@ const schemas_0_1 = require("../schemas/schemas_0");
  * - `from`・`to` は、区間の終わりの時刻（`toAt`）の窓（`from <= toAt < to`。始めは含み、終わりは含まない）。どちらも要る。
  *   `to - from` は 31 日まで（越えれば 400）。受けた時刻（`receivedAt`）とは比べない。
  * - `label` は `鍵:値`（ListSessions の `label` と同じ）。重ねれば、どれも持つセッションの行。`sessionId` は、そのセッションの行。
- * - `sessions` は、この頁の行に出てきたセッションを 1 度ずつ（行に初めて出た順）。
+ * - `sessions` は、このページの行に出てきたセッションを 1 度ずつ（行に初めて出た順）。
  * - 同じセッション・同じ時・同じ種類の行は、2 つ以上在りうる。読む側は、数（`apiRequestCount`・トークンの数・web の検索と取得の回数・`costMicroUsd`・
  *   `buckets` の段ごとの数）を足し、`peakTotalInputTokens` は大きい方を取る。
- * - 頁は受けた順で後ろから続ける（辿る間に行が足されても、元の組に穴も重なりも出ない）。`nextToken` はこの検索の答えの物を渡す（違えば 400）。
+ * - ページは受けた順で後ろから続ける（辿る間に行が足されても、元の組に穴も重なりも出ない）。`nextToken` はこの検索の答えの物を渡す（違えば 400）。
  * @example
  * Use a bare-bones client and the command you need to make an API call.
  * ```javascript
@@ -70,6 +70,7 @@ const schemas_0_1 = require("../schemas/schemas_0");
  * //       clockSkew: true || false, // required
  * //       totalInputTokens: Number("long"),
  * //       sessionId: "STRING_VALUE", // required
+ * //       effort: "STRING_VALUE",
  * //     },
  * //   ],
  * //   nextToken: "STRING_VALUE",
@@ -80,6 +81,7 @@ const schemas_0_1 = require("../schemas/schemas_0");
  * //       labels: { // Labels // required
  * //         "<keys>": "STRING_VALUE",
  * //       },
+ * //       cli: "STRING_VALUE",
  * //     },
  * //   ],
  * // };

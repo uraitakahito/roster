@@ -27,7 +27,7 @@ export interface ListEventsCommandOutput extends ListEventsOutput, __MetadataBea
  * - `type` は重ねれば、どれかの種類（OR）。`session` はそのセッションの出来事。`from`・`to` は受けた時刻（`receivedAt`）の窓（両端を含む）。
  * - `reason`・`source` は `detail` の同じ名の欄が、その字と等しい出来事。
  * - `skewed` は時刻ずれの行。true だけを受ける（false は 400）。
- * - 頁は受けた順で後ろから続ける（辿る間に行が足されても、元の組に穴も重なりも出ない）。`nextToken` はこの検索の答えの物を渡す（違えば 400）。
+ * - ページは受けた順で後ろから続ける（辿る間に行が足されても、元の組に穴も重なりも出ない）。`nextToken` はこの検索の答えの物を渡す（違えば 400）。
  * @example
  * Use a bare-bones client and the command you need to make an API call.
  * ```javascript

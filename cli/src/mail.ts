@@ -352,7 +352,7 @@ export interface DeliveredLine {
 }
 
 /** 渡した記録を読む。 */
-export const deliveredLines = (ctx: Context): DeliveredLine[] => ctx.state.lines<DeliveredLine>(DELIVERED_FILE);
+export const deliveredLines = (ctx: Pick<Context, 'state'>): DeliveredLine[] => ctx.state.lines<DeliveredLine>(DELIVERED_FILE);
 
 /**
  * 渡した記録に 1 行足して返す。何度目か（nth）は、同じ受け手・同じ id の、hook が渡した行（output でない行）の数から出す（output の行は 0）。

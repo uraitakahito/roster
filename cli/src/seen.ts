@@ -1,6 +1,8 @@
 // 受け手がメッセージを見た時刻を決める口。送る前の検査（dismiss・続きの assign）・依頼書の数え・時系列は、みなこれを使う。
 // 「見たか」を所ごとに別の決め方で決めると、同じメッセージが所によって見た・見ていないになる（台帳 #110・#129）。
+import { basename } from 'node:path';
 import type { Context } from './context.ts';
+import { projectStateOf } from './incidents.ts';
 import { deliveredLines } from './mail.ts';
 
 /**
@@ -60,6 +62,11 @@ export interface SentRef {
   delivered?: boolean
   /** 運んだ道。NATS で運んだ行は nats、メンバーを起こす時の依頼書で渡した頼みの行は launch（無い行は、前の版で連携の道具（cmux）が運んだ古い行）。 */
   carrier?: 'nats' | 'launch'
+  /**
+   * ほかの project の TPM メンバーとの間の行（roster other-tpm）: 受けた側の project の状態の folder の名。
+   * 渡した記録は受けた側の folder にあるので、自分の project でなければ、その folder の渡した記録で引く。
+   */
+  otherProject?: string
 }
 
 /** 送った記録の行 1 つの、受け手が見た時刻。undefined はまだ見ていない（検査用）か、分からない（記録用）。 */
@@ -100,15 +107,29 @@ export function seenTimes(ctx: Context, options: { live: boolean }): SeenAt {
     return m;
   };
   const returned = returnedIds(ctx);
-  const handed = new Map<string, Seen>();
-  for (const l of deliveredLines(ctx)) {
-    const seen: Seen = { at: l.at, by: l.when === 'output' ? 'shown' : 'delivered' };
-    handed.set(l.id, earliest([handed.get(l.id), seen]) ?? seen);
-  }
+  /** 渡した記録の、id ごとのいちばん早い時刻（状態の folder ごとに 1 度だけ読む）。 */
+  const handedIn = (state: Pick<Context, 'state'>): Map<string, Seen> => {
+    const handed = new Map<string, Seen>();
+    for (const l of deliveredLines(state)) {
+      const seen: Seen = { at: l.at, by: l.when === 'output' ? 'shown' : 'delivered' };
+      handed.set(l.id, earliest([handed.get(l.id), seen]) ?? seen);
+    }
+    return handed;
+  };
+  const own = basename(ctx.state.dir);
+  const handed = new Map<string, Map<string, Seen>>([[own, handedIn(ctx)]]);
+  const handedOf = (space: string): Map<string, Seen> => {
+    let m = handed.get(space);
+    if (m === undefined) {
+      m = handedIn({ state: projectStateOf(ctx, space) });
+      handed.set(space, m);
+    }
+    return m;
+  };
   return (sent) => {
     // 届け違いで返した物は、配られていても・同じ居場所で見せていても、宛先のメンバーは見ていない。
     if (returned.has(sent.id)) return undefined;
-    if (sent.carrier === 'nats') return handed.get(sent.id);
+    if (sent.carrier === 'nats') return handedOf(sent.otherProject ?? own).get(sent.id);
     const at = delivered.get(sent.id);
     const s = shownTo(sent.to);
     // 前の版の delivered:true は、道具の配った時刻が無い時だけ使う（同じ配りの写しで、道具の時刻の方が確か）。

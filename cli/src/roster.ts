@@ -75,6 +75,8 @@ export interface TpmRecord {
   address: string
   /** 名乗った居場所の印（口が環境変数から読む物。herdr は `<session>/<terminal の番号>`）。後の命令が、同じ居場所に居るかを道具に聞かずに照らす。前の版で名乗った記録には無い。 */
   seat?: string
+  /** 名乗った TPM メンバーの project の folder（realpath）。ほかの project の TPM メンバーが、送り手の題（tpmShownTitle）を引くのに読む（roster other-tpm）。前の版で名乗った記録には無い。 */
+  project?: string
 }
 
 const KEY = /^[A-Za-z0-9][A-Za-z0-9#._/-]*$/;

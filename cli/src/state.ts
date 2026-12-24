@@ -3,8 +3,9 @@
 // 1 件 1 ファイルは .jsonc（config.jsonc と同じ parseJsonc で読む）、足していく記録は 1 行 1 件の .jsonl。
 import { appendFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { parseJsonc } from './jsonc.ts';
+import { spaceToken } from './mailroom/types.ts';
 import { TpmError } from './skill-sets.ts';
 import { envName, envOf } from './env.ts';
 import { shellQuote } from './shell.ts';
@@ -86,6 +87,35 @@ export function projectStateDirsIn(base: string): string[] {
     .map(e => join(base, e.name))
     .filter(d => existsSync(join(d, 'tpm.jsonc')) || existsSync(join(d, 'roles')))
     .sort();
+}
+
+/** ほかの project を名指す名の形（project の folder の名か、状態の folder の名）。 */
+const PROJECT_NAME = /^[A-Za-z0-9._-]{1,128}$/;
+
+/**
+ * 名で名指したほかの project の状態の folder（TPM メンバーどうしの送り: roster other-tpm）。own は自分の状態の folder で、その隣の folder から探す。
+ * 名は project の folder の名（`web-capture`）か、状態の folder の名そのもの（`-Users-me-projects-web-capture`）。
+ * 状態の folder の名が名と同じか `-<名>` で終わり、TPM メンバーが名乗った（tpm.jsonc を持つ）物が 1 つだけの時に返す。
+ * 当たる物が無い・2 つ以上・自分の project の時は、送らずに止める（取り違えて別の TPM メンバーへ送らない）。
+ */
+export function otherProjectState(name: string, own: string): string {
+  if (!PROJECT_NAME.test(name)) throw new TpmError(`project の名に使えない字があります（英数字と . _ - を 128 字まで）: ${name}`);
+  const base = dirname(own);
+  const found = projectStateDirsIn(base)
+    .filter(d => existsSync(join(d, 'tpm.jsonc')))
+    .filter((d) => {
+      const folder = d.slice(base.length + 1);
+      return folder === name || folder.endsWith(`-${name}`);
+    });
+  const exact = found.filter(d => d.slice(base.length + 1) === name);
+  const hits = exact.length === 1 ? exact : found;
+  const [hit] = hits;
+  if (hit === undefined) throw new TpmError(`project「${name}」が見つかりません（${base} の下に、名が ${name} か -${name} で終わり、TPM メンバーが名乗った状態の folder がありません）。送っていません`);
+  if (hits.length > 1) throw new TpmError(`project「${name}」に当たる状態の folder が ${String(hits.length)} つあります。状態の folder の名をそのまま書いてください: ${hits.map(d => d.slice(base.length + 1)).join('・')}。送っていません`);
+  if (realOf(hit) === realOf(own)) throw new TpmError(`project「${name}」は自分の project です。自分の project のメンバーへは、今までの命令で送ってください。送っていません`);
+  // 箱の名は space の字を直して作るので、直した字が自分と同じ folder は、自分の箱に置くことになる（名が . と _ だけ違う 2 つの folder）。
+  if (spaceToken(basename(hit)) === spaceToken(basename(own))) throw new TpmError(`project「${name}」の状態の folder（${basename(hit)}）は、配りの口の名が自分の project と同じになります（名が . と _ だけ違う）。送っていません`);
+  return hit;
 }
 
 /** 状態の folder の中のファイルを、folder からの相対の名前で読み書きする。 */

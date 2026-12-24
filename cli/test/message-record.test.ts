@@ -75,6 +75,8 @@ describe('送った記録を置き場に写す', () => {
       text: '【notify】A で進める',
       sentAt: NOW,
       state: 'waiting',
+      // 返事の先の無い知らせは道に入らない（route.ts。pagetray 4.2.0 から）。
+      causeBy: 'outside',
       createdAt: expect.any(String) as string,
       updatedAt: expect.any(String) as string,
     }]);
@@ -193,6 +195,14 @@ describe('送り手・受け手の名と、返事の先の形', () => {
     const w = await started();
     for (const [id, replyTo] of [['r-1', 'm-0'], ['r-2', '..'], ['r-3', '.'], ['r-4', 'a b']] as const) copyMessageRecord(w.tpm, line({ id, replyTo }));
     expect((await records(w.store)).map(r => [r.id, r.replyTo])).toEqual([['r-1', 'm-0'], ['r-2', undefined], ['r-3', undefined], ['r-4', undefined]]);
+  });
+
+  test('ほかの project の TPM メンバーへ送った行は、宛先の project（toProject）を写す。ほかの行と、形の合わない名は付けない', async () => {
+    const w = await started();
+    for (const [id, otherProject] of [['o-1', '-Users-me-projects-web-capture'], ['o-2', undefined], ['o-3', 'a b'], ['o-4', '..']] as const) {
+      copyMessageRecord(w.tpm, line({ id, ...(otherProject === undefined ? {} : { otherProject }) }));
+    }
+    expect((await records(w.store)).map(r => [r.id, r.toProject])).toEqual([['o-1', '-Users-me-projects-web-capture'], ['o-2', undefined], ['o-3', undefined], ['o-4', undefined]]);
   });
 });
 

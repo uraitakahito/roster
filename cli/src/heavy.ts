@@ -1,0 +1,207 @@
+// 重い試しの許しの記録（roster を動かす環境に 1 つ: 状態の folder の親の load-permits.md。台帳の folder ledger/ の隣）。
+// 許しは「同時に 1 人」。前は DevOps Engineer メンバーが「読む → 空きを判じる → 行を書く」を手でしていて、読むのと書くのの間に鍵が無く、
+// project ごとに DevOps Engineer メンバーが居ると、2 人が同じ時に空きと読んで 2 人とも許しえた（t-u523）。
+// ここでは、鍵（隣の load-permits.lock）を取ってから読み・確かめ・書きを 1 手でする。file の名と行の形は、手で書いていた時のまま。
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import type { Context } from './context.ts';
+import { alive, dropLock, lockHolder, newLockOwner, tryTakeLock } from './owned-lock.ts';
+import { TpmError } from './skill-sets.ts';
+
+/** 許しの記録の file の名。 */
+export const PERMITS_FILE = 'load-permits.md';
+/** 読み書きの間だけ持つ鍵の名（記録の隣の folder。owned-lock.ts）。 */
+export const PERMITS_LOCK = 'load-permits.lock';
+/** 許しの長さの上限（分）。protocol.md の「許しは長くても 60 分」。 */
+export const MAX_MINUTES = 60;
+/** 先の枠を約束できる長さ（時間）。日や年を打ち違えた始まりを断る。 */
+export const MAX_AHEAD_HOURS = 24;
+/** 鍵が空くのを待つ長さ（ms）。鍵を持つのは読み書きの間だけなので、ふつうはすぐ空く。 */
+export const LOCK_WAIT_MS = 5000;
+/** 鍵を取り直す間（ms）。 */
+const LOCK_STEP_MS = 20;
+/** 記録の頭に置く 1 行（手で読む人に、書く道を知らせる）。 */
+export const PERMITS_HEAD = '<!-- 重い試しの許しの記録。roster heavy permit・end・cancel が書く。手で書き足さない（2 人が同じ時に許しうる。t-u523） -->';
+
+/** 許しの 1 行。時刻は UTC の ISO 8601。 */
+export interface Permit {
+  /** 枠の始まり（流してよくなる時刻。--start が無ければ許した時刻と同じ）。 */
+  from: string
+  /** いつまで。 */
+  until: string
+  /** 許した DevOps Engineer メンバーの project の名。 */
+  project: string
+  /** 流すメンバーの Key。 */
+  key: string
+  /** 何を流すか。 */
+  what: string
+}
+
+/** 記録の file を置く folder: 状態の folder の親（本番は ~/.local/state/roster）。$ROSTER_STATE を一時の folder にした試験は、記録も鍵も一時の folder に閉じる。 */
+export const permitsDir = (ctx: Pick<Context, 'state'>): string => dirname(ctx.state.dir);
+
+/** 行の形: `- <始まり> 〜 <いつまで> | <project> | <Key> | <何を>`。 */
+const ROW = /^- (\S+) 〜 (\S+) \| (.*?) \| (.*?) \| (.*)$/;
+
+/** 許しを記録の 1 行にする。 */
+export const permitRow = (p: Permit): string => `- ${p.from} 〜 ${p.until} | ${p.project} | ${p.key} | ${p.what}`;
+
+/** 秒までの UTC の時刻（`2026-12-23T13:41:00Z`。手で書いていた行と同じ形）。 */
+const stamp = (date: Date): string => `${date.toISOString().slice(0, 19)}Z`;
+
+/** 記録と引数で受ける時刻の形: UTC を明示した ISO 8601（`2026-12-23T13:41:00Z`。秒の小数は在ってよい）。 */
+const UTC_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/;
+
+/**
+ * UTC を明示した、実在する時刻の字を ms にする。違えば undefined。
+ * `Z` の無い字は受けない: Date がその環境の時刻帯で読み、JST では 9 時間早い時刻になって、効いている許しを過ぎたと読み違える。
+ * 実在しない日時（2 月 30 日など）も受けない（Date は次の月へ繰り上げて読む）。
+ */
+export function utcTime(text: string): number | undefined {
+  if (!UTC_TIME.test(text)) return undefined;
+  const ms = Date.parse(text);
+  return Number.isNaN(ms) || new Date(ms).toISOString().slice(0, 19) !== text.slice(0, 19) ? undefined : ms;
+}
+
+/** 許しがまだ効いているか（いつまでが過ぎていない）。 */
+export const permitOpen = (p: Permit, now: Date): boolean => Date.parse(p.until) > now.getTime();
+
+/** 枠がもう始まったか（始まりが今か、今より前）。 */
+export const permitStarted = (p: Permit, now: Date): boolean => Date.parse(p.from) <= now.getTime();
+
+/**
+ * 記録を読む。permits は読めた行、bad は `- ` で始まるのに形の違う行（時刻が UTC の形でない・実在しない・いつまでが始まりより後でない行も）。file が無ければどちらも空。
+ * `- ` で始まらない行（頭の 1 行・空の行）は読み飛ばす。
+ */
+export function readPermits(dir: string): { permits: Permit[], bad: string[] } {
+  let text: string;
+  try {
+    text = readFileSync(join(dir, PERMITS_FILE), 'utf8');
+  }
+  catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return { permits: [], bad: [] };
+    throw e;
+  }
+  const permits: Permit[] = [];
+  const bad: string[] = [];
+  for (const line of text.split('\n').map(l => l.trimEnd())) {
+    if (!line.startsWith('- ')) continue;
+    const [, from, until, project, key, what] = ROW.exec(line) ?? [];
+    const [start, end] = [utcTime(from ?? ''), utcTime(until ?? '')];
+    if (from === undefined || until === undefined || project === undefined || key === undefined || what === undefined || start === undefined || end === undefined || end <= start) bad.push(line);
+    else permits.push({ from, until, project: project.trim(), key: key.trim(), what: what.trim() });
+  }
+  return { permits, bad };
+}
+
+/** 記録を書き直す。書きかけを読ませないように、隣に書いてから名を替える。 */
+function writePermits(dir: string, permits: Permit[]): void {
+  const file = join(dir, PERMITS_FILE);
+  const tmp = `${file}.${process.pid}.tmp`;
+  writeFileSync(tmp, `${[PERMITS_HEAD, ...permits.map(permitRow)].join('\n')}\n`);
+  renameSync(tmp, file);
+}
+
+/**
+ * 記録の鍵を取って run を動かし、手放す。持ち主の process がもう居ない鍵は取り直す。
+ * 居る間は少し待って取り直す。取り直すたびに、その前に上限を見る: 初めの 1 回で取れず、waitMs を過ぎたら、
+ * 鍵が空いていても run を動かさずに止まる（待つ間に空いた鍵・持ち主の居ない鍵を片付けた後も同じ）。
+ */
+export function withPermitsLock<T>(dir: string, run: () => T, waitMs = LOCK_WAIT_MS): T {
+  mkdirSync(dir, { recursive: true });
+  const lock = join(dir, PERMITS_LOCK);
+  const owner = newLockOwner();
+  const deadline = Date.now() + waitMs;
+  let holder = 'ほかの命令が持っていた';
+  for (let tries = 0; ; tries++) {
+    if (tries > 0 && Date.now() >= deadline) throw new TpmError(`許しの記録の鍵（${lock}）を、${waitMs} ms の内に取れませんでした（${holder}）。何も書いていません。少し待って、同じ命令を打ち直してください`);
+    if (tryTakeLock(lock, owner, String(process.pid))) break;
+    const held = lockHolder(lock);
+    // 今消えた・空（持ち主が手放す途中）なら、すぐ取り直す。
+    if (held === undefined) continue;
+    const pid = Number(held.text);
+    holder = `pid ${held.text} が持っていた。何度打っても止まるなら、ps -p ${held.text} で roster の命令かを確かめる`;
+    // 持ち主の process がもう居ない鍵は、見た印だけを消して取り直す。
+    if (!Number.isInteger(pid) || !alive(pid)) dropLock(lock, held.owner);
+    else Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Math.max(0, Math.min(LOCK_STEP_MS, deadline - Date.now())));
+  }
+  try {
+    return run();
+  }
+  finally {
+    dropLock(lock, owner);
+  }
+}
+
+/** 読めない行が在れば、何も書かずに止まる（空きと読み違えない）。 */
+function requireReadable(dir: string, bad: string[]): void {
+  if (bad.length > 0) throw new TpmError(`許しの記録（${join(dir, PERMITS_FILE)}）に読めない行があります。何も書いていません。行を「- <始まり（UTC）> 〜 <いつまで（UTC）> | <project> | <メンバーの Key> | <何を>」の形に直すか消してから、打ち直してください:\n${bad.join('\n')}`);
+}
+
+/** 始まり（ms）から length（ms）の枠と、時刻の重なる許し。端が接するだけ（前の枠のいつまでと、次の枠の始まりが同じ）なら重ならない。 */
+const overlapping = (permits: Permit[], start: number, length: number): Permit[] =>
+  permits.filter(p => Date.parse(p.from) < start + length && Date.parse(p.until) > start);
+
+/**
+ * start（ms）から後で、length（ms）の枠がどの許しとも重ならない、いちばん早い始まり。空くのは、どれかの許しが終わる時だけなので、いつまでを順に試す。
+ * 行に書く時刻は秒までなので、秒に切り上げる（手で書いた行のいつまでに小数が在ると、切り捨てた始まりはまた重なる）。
+ */
+function nextFree(permits: Permit[], start: number, length: number): number {
+  const ends = permits.map(p => Math.ceil(Date.parse(p.until) / 1000) * 1000).filter(t => t > start).sort((a, b) => a - b);
+  return ends.find(t => overlapping(permits, t, length).length === 0) ?? start;
+}
+
+/** 許しを頼んだ結果。given は書いた許し、busy は時刻の重なる許しが在って書かなかった（holding がその行、free は同じ長さの枠が空く、いちばん早い始まり）。 */
+export type PermitResult = { kind: 'given', permit: Permit } | { kind: 'busy', holding: Permit[], free: string };
+
+/**
+ * 鍵の中で、start（ms。無ければ今）から minutes 分の枠が、過ぎていないどの許しとも重ならなければ 1 行書く（過ぎた行は消し、始まりの順に並べる）。
+ * 重なれば何も書かずに busy を返す。同じ時に何人が打っても、重なる枠で given が返るのは 1 人だけ。
+ * 今より前の start は断る: 消した枠と同じ始まりで許し直せると、打ち直した end が後の許しを消しうる（removePermit）。
+ */
+export function givePermit(dir: string, ask: { project: string, key: string, what: string, minutes: number, start?: number }, now: () => Date, waitMs = LOCK_WAIT_MS): PermitResult {
+  return withPermitsLock(dir, () => {
+    const { permits, bad } = readPermits(dir);
+    requireReadable(dir, bad);
+    // 時刻は鍵の中で読む（鍵を待った後の今で、空きと長さを決める）。
+    const at = now();
+    // 行の時刻は秒までなので、秒に揃えてから比べる。
+    const second = Math.floor(at.getTime() / 1000) * 1000;
+    const start = ask.start === undefined ? second : Math.floor(ask.start / 1000) * 1000;
+    if (start < second) throw new TpmError(`--start（${stamp(new Date(start))}）が今（${stamp(at)}）より前です。何も書いていません。今から流すなら --start を外してください`);
+    if (start > second + MAX_AHEAD_HOURS * 3600_000) throw new TpmError(`--start（${stamp(new Date(start))}）が今（${stamp(at)}）から ${MAX_AHEAD_HOURS} 時間より先です。何も書いていません。日付を確かめてください`);
+    const length = ask.minutes * 60_000;
+    const live = permits.filter(p => permitOpen(p, at));
+    const holding = overlapping(live, start, length);
+    if (holding.length > 0) return { kind: 'busy', holding, free: stamp(new Date(nextFree(live, start, length))) };
+    const permit: Permit = { from: stamp(new Date(start)), until: stamp(new Date(start + length)), project: ask.project, key: ask.key, what: ask.what };
+    writePermits(dir, [...live, permit].sort((a, b) => Date.parse(a.from) - Date.parse(b.from)));
+    return { kind: 'given', permit };
+  }, waitMs);
+}
+
+/** 消し方。end は始まった枠（流すメンバーが早く止めた時）、cancel は始まる前の枠（約束の取り消し）。 */
+export type Removal = 'end' | 'cancel';
+
+/**
+ * 鍵の中で、Key と始まりの両方が合い、消し方に合う行を消す（end は始まった枠だけ、cancel は始まる前の枠だけ）。消した行を返す。
+ * 合う行が無ければ、記録を書き替えない（過ぎた行は、次の permit が消す）。
+ * Key だけでは消さない: 遅れて届いた「止めた」の知らせで、同じ Key の後の許し（同じメンバーの次の枠・別の project の同じ Key）を消すと、
+ * その後の頼みが通って重い試しが重なる。いつまででも名指さない: 早く消した後に許し直した枠は、前の枠と同じいつまでになりうる。
+ * 始まりは枠ごとに違うので、これが枠を名指す（枠は重ならず、始まった後に消した枠の始まりは今より前なので、許し直しても同じにならない）。
+ * 消し方を分けるのは、始まる前に取り消した枠を、同じ Key・同じ始まりで約束し直せるため: 分けないと、遅れた取り消しの打ち直しが、
+ * 始まった後の（流している最中の）枠を消し、別の頼みが通って重なる。分ければ、消えうるのは始まる前の枠だけで、流すメンバーが始まりの時刻に
+ * roster heavy list で自分の枠を見て気づく。
+ */
+export function removePermit(dir: string, removal: Removal, slot: { key: string, from: number }, now: () => Date, waitMs = LOCK_WAIT_MS): Permit[] {
+  return withPermitsLock(dir, () => {
+    const { permits, bad } = readPermits(dir);
+    requireReadable(dir, bad);
+    const at = now();
+    const live = permits.filter(p => permitOpen(p, at));
+    const hit = (p: Permit): boolean => p.key === slot.key && utcTime(p.from) === slot.from && permitStarted(p, at) === (removal === 'end');
+    const removed = live.filter(hit);
+    if (removed.length > 0) writePermits(dir, live.filter(p => !hit(p)));
+    return removed;
+  }, waitMs);
+}

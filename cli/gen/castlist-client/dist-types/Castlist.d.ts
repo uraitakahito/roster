@@ -20,6 +20,7 @@ import { type PutLinkCommandInput, type PutLinkCommandOutput } from "./commands/
 import { type PutRequestIntervalCommandInput, type PutRequestIntervalCommandOutput } from "./commands/PutRequestIntervalCommand";
 import { type PutSettingCommandInput, type PutSettingCommandOutput } from "./commands/PutSettingCommand";
 import { type PutUsageCommandInput, type PutUsageCommandOutput } from "./commands/PutUsageCommand";
+import { type PutWaitCommandInput, type PutWaitCommandOutput } from "./commands/PutWaitCommand";
 import { type PutWorkCommandInput, type PutWorkCommandOutput } from "./commands/PutWorkCommand";
 import { type RegisterSessionCommandInput, type RegisterSessionCommandOutput } from "./commands/RegisterSessionCommand";
 import { type ResolveSessionsCommandInput, type ResolveSessionsCommandOutput } from "./commands/ResolveSessionsCommand";
@@ -156,6 +157,12 @@ export interface Castlist {
     putUsage(args: PutUsageCommandInput, options?: CastlistRequestOptions): Promise<PutUsageCommandOutput>;
     putUsage(args: PutUsageCommandInput, cb: (err: any, data?: PutUsageCommandOutput) => void): void;
     putUsage(args: PutUsageCommandInput, options: CastlistRequestOptions, cb: (err: any, data?: PutUsageCommandOutput) => void): void;
+    /**
+     * @see {@link PutWaitCommand}
+     */
+    putWait(args: PutWaitCommandInput, options?: CastlistRequestOptions): Promise<PutWaitCommandOutput>;
+    putWait(args: PutWaitCommandInput, cb: (err: any, data?: PutWaitCommandOutput) => void): void;
+    putWait(args: PutWaitCommandInput, options: CastlistRequestOptions, cb: (err: any, data?: PutWaitCommandOutput) => void): void;
     /**
      * @see {@link PutWorkCommand}
      */

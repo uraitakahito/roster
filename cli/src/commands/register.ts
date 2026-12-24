@@ -6,6 +6,7 @@ import { TpmError } from '../skill-sets.ts';
 import { INCIDENT_TYPES } from '../incidents.ts';
 import { VERDICTS } from '../reviews.ts';
 import { findFlakyMerged } from './flaky.ts';
+import { otherTpmAsk, otherTpmList, otherTpmNotify, otherTpmSwitch } from './other-tpm.ts';
 import { answer, askDevops, askLead, askPm, askTpm, dismiss, DONE_KINDS, doneKind, notify, reportAudit, reportDecided, reportDependabot, reportDocFix, reportDone, reportEnd, reportIncident, reportMerged, show, wait } from './messages.ts';
 import { askReview, reportReview } from './staff.ts';
 
@@ -134,7 +135,41 @@ export function registerMessages(program: Command, print: (lines: string[]) => v
   program.command('notify <key> <text>').description('TPM メンバーが【notify】を送る（返事は要らない）。相手に、まだ応えていない問いが 1 つあれば、それを返事の先にする')
     .option('--reply-to <id>', '返事の先のメッセージの id（まだ応えていない問いがいくつもある時に、名指す）')
     .option('--no-reply', '問いへの返事でない（返事の先を付けない）')
-    .action(async (key: string, text: string, options: { replyTo?: string, reply: boolean }) => print(await notify(createContext(), key, { text, ...(options.replyTo === undefined ? {} : { replyTo: options.replyTo }), ...(options.reply ? {} : { noReply: true }) })));
+    .option('--for <id>', '元の頼み（この送りを出す元になった頼み）の id を名指す（道の記録。Product Manager の答えから出た送りなど。知らせでは、命令は元の頼みを選ばず、時刻でも付けない）')
+    .action(async (key: string, text: string, options: { replyTo?: string, reply: boolean, for?: string }) => print(await notify(createContext(), key, {
+      text,
+      ...(options.replyTo === undefined ? {} : { replyTo: options.replyTo }),
+      ...(options.reply ? {} : { noReply: true }),
+      ...(options.for === undefined ? {} : { cause: { for: options.for } }),
+    })));
+  const other = program.command('other-tpm').description('TPM メンバーが、ほかの project の TPM メンバーへじかに送る（相手からの物は仲間の知らせで、Product Manager の決定・承認の代わりにならない）');
+  other.command('ask <project> <text>').description('【ask-other-tpm】問い・頼みを送る（返事を待つ）。project は相手の project の folder の名')
+    .requiredOption('--waiting-for <what>', '何を待つか（状態に出す）')
+    .option('--key <key>', '関わる課題の Key（時系列のページに載る。無ければ TPM メンバーの Key）')
+    .option('--pm-answer <id>', 'Product Manager の決定を伝える時: その決定を写した【answer】の id（--pm-quote と一緒に）')
+    .option('--pm-quote <text>', 'Product Manager の決定を伝える時: その【answer】の「」の中の字（まるごと）')
+    .option('--for <id>', '元の頼み（この送りを出す元になった頼み）の id を名指す（道の記録。Product Manager の答えから出た送りなど。命令は時刻では付けない）')
+    .action(async (project: string, text: string, options: { waitingFor: string, key?: string, pmAnswer?: string, pmQuote?: string, for?: string }) => print(await otherTpmAsk(createContext(), project, { text, ...options })));
+  other.command('notify <project> <text>').description('【notify-other-tpm】知らせ・問いへの答えを送る（返事は要らない）。相手から来た、まだ答えていない【ask-other-tpm】が 1 つあれば、それを返事の先にする')
+    .option('--reply-to <id>', '答える【ask-other-tpm】の id（まだ答えていない問いがいくつもある時に、名指す）')
+    .option('--no-reply', '問いへの答えでない（返事の先を付けない）')
+    .option('--escalated', '2 人で決まらず、Product Manager に上げた事の知らせ（調整役を足す目安に数える）', false)
+    .option('--key <key>', '関わる課題の Key（時系列のページに載る。無ければ TPM メンバーの Key）')
+    .option('--pm-answer <id>', 'Product Manager の決定を伝える時: その決定を写した【answer】の id（--pm-quote と一緒に）')
+    .option('--pm-quote <text>', 'Product Manager の決定を伝える時: その【answer】の「」の中の字（まるごと）')
+    .option('--for <id>', '元の頼み（この送りを出す元になった頼み）の id を名指す（道の記録。Product Manager の答えから出た送りなど。命令は時刻では付けない）')
+    .action(async (project: string, text: string, options: { replyTo?: string, reply: boolean, escalated: boolean, key?: string, pmAnswer?: string, pmQuote?: string, for?: string }) => {
+      const { reply, ...rest } = options;
+      print(await otherTpmNotify(createContext(), project, { text, ...rest, ...(reply ? {} : { noReply: true }) }));
+    });
+  other.command('list [project]').description('ほかの project の TPM メンバーとのやりとり（止めの印・この 1 時間の数・答えの無い問い・届かなかった物・直近・2 週の数え）を出す')
+    .action(async (project: string | undefined) => print(await otherTpmList(createContext(), project)));
+  other.command('off <project>').description('Product Manager の言葉で、その project の TPM メンバーとの間の送りを、両向きとも止める')
+    .requiredOption('--pm <words>', 'Product Manager の言葉（原文のまま）')
+    .action((project: string, options: { pm: string }) => print(otherTpmSwitch(createContext(), project, false, options.pm)));
+  other.command('on <project>').description('Product Manager の言葉で、止めた送りを戻す（命令が線で止めた時も、戻すのはこれだけ）')
+    .requiredOption('--pm <words>', 'Product Manager の言葉（原文のまま）')
+    .action((project: string, options: { pm: string }) => print(otherTpmSwitch(createContext(), project, true, options.pm)));
   program.command('dismiss <key>').description('TPM メンバーが【dismiss】を送る')
     .option('--handover', 'メンバーの交代のため（メンバーは課題を閉じない）', false)
     .option('--supersede', '済んでいない依頼書・まだ見ていないメッセージを取り消して送る（本文に「取り消す: …」と載る）', false)
