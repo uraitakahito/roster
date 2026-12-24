@@ -20,7 +20,7 @@ const repo = join(import.meta.dirname, '..', '..');
 /** 試験用の roster の repo（版の file だけを写す）。worktree なら .git を file にする。 */
 function fakeRoot(worktree = false): string {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'roster-setup-root-')));
-  for (const name of ['castlist', 'artifact-shelf', 'pagetray', 'callboard', 'nats']) copyFileSync(join(repo, `.${name}-version`), join(root, `.${name}-version`));
+  for (const name of ['castlist', 'artifact-shelf', 'pagetray', 'lightboard', 'nats']) copyFileSync(join(repo, `.${name}-version`), join(root, `.${name}-version`));
   if (worktree) writeFileSync(join(root, '.git'), 'gitdir: /x/.git/worktrees/y\n');
   else mkdirSync(join(root, '.git'));
   return root;
@@ -31,15 +31,18 @@ const box = (name: string, state: 'running' | 'stopped', reference: string, addr
 const noContainer = (name: string): ExecResult => ({ status: 1, stdout: '', stderr: `Error: container not found: ${name}` });
 const noVolume = (name: string): ExecResult => ({ status: 1, stdout: '', stderr: `Error: volume not found: ${name}` });
 
-const CONTAINERS = ['castlist.box', 'castlist', 'roster-nats', 'artifact-shelf.box', 'pagetray.box', 'pagetray', 'callboard'];
+const CONTAINERS = ['castlist.box', 'castlist', 'roster-nats', 'artifact-shelf.box', 'pagetray.box', 'pagetray', 'lightboard'];
 const VOLUMES = ['castlist-data-v1', 'roster-nats-data', 'artifact-shelf-data-v1', 'pagetray-data-v2'];
 const REFS: Record<string, string> = {
   'castlist.box': 'ghcr.io/uraitakahito/castlist:v6.2.0',
   'roster-nats': 'nats:2.15.3',
   'artifact-shelf.box': 'ghcr.io/uraitakahito/artifact-shelf:v2.1.1',
   'pagetray.box': 'ghcr.io/uraitakahito/pagetray:v4.0.2',
-  'callboard': 'ghcr.io/uraitakahito/callboard:v6.1.0',
+  'lightboard': 'ghcr.io/uraitakahito/lightboard:v1.0.0',
 };
+
+/** lightboard の入口（/api/home）の答え。states は上流の id → 状態（書かない上流は up）。 */
+const home = (states: Record<string, string> = {}): string => JSON.stringify({ services: ['castlist', 'artifact-shelf', 'pagetray', 'four-keys', 'actions-stopwatch'].map(id => ({ id, status: { state: states[id] ?? 'up' } })) });
 
 /** roster を動かす環境の様子。containers は名 → 状態（無い名は、無い）。 */
 interface Machine {
@@ -55,7 +58,7 @@ interface Machine {
 const PRESENT: Machine = {
   system: 'running',
   domains: ['box', 'waggle'],
-  containers: { 'castlist.box': 'running', 'roster-nats': 'running', 'artifact-shelf.box': 'running', 'pagetray.box': 'running', 'callboard': 'running' },
+  containers: { 'castlist.box': 'running', 'roster-nats': 'running', 'artifact-shelf.box': 'running', 'pagetray.box': 'running', 'lightboard': 'running' },
   volumes: VOLUMES,
 };
 
@@ -95,8 +98,8 @@ function fakes(answer = 'y', web = true): Fakes {
     },
     get: url => Promise.resolve(!web
       ? undefined
-      : url.endsWith(':8803/')
-        ? { status: 200, body: '<p>つながっています 版 2.2.2</p><p>つながっています 版 1.0.0</p><p>つながっています 版 3.0.0</p>' }
+      : url.endsWith(':8803/api/home')
+        ? { status: 200, body: home() }
         : { status: 200, body: '{"status":"ok"}' }),
     reach: () => Promise.resolve(web),
     nats: () => Promise.resolve(web ? undefined : 'つながらない'),
@@ -143,12 +146,12 @@ describe('roster setup: 今の環境（みな在って動いている）', () =>
 
   test('版が違う物は「版が違う」と出すだけで、上げない', async () => {
     const { w, ctx } = setupWorld(PRESENT);
-    w.answers.set('container inspect callboard', box('callboard', 'running', 'ghcr.io/uraitakahito/callboard:v1.9.0'));
+    w.answers.set('container inspect lightboard', box('lightboard', 'running', 'ghcr.io/uraitakahito/lightboard:v0.9.0'));
     const r = await setup(ctx, { check: false }, fakes());
     expect(r.status).toBe(0);
     expect(changes(w)).toEqual([]);
-    expect(w.printed).toContain('    注: 版が違う（今 v1.9.0・roster は v6.1.0）。下の「版を上げる手順」の 1');
-    expect(w.printed).toContain('  1. callboard  v1.9.0 → v6.1.0');
+    expect(w.printed).toContain('    注: 版が違う（今 v0.9.0・roster は v1.0.0）。下の「版を上げる手順」の 1');
+    expect(w.printed).toContain('  1. lightboard  v0.9.0 → v1.0.0');
   });
 
   test('digest で名指して動いている物（tag の無い参照）も、同じ版と読む', async () => {
@@ -172,7 +175,7 @@ describe('roster setup: 今の環境（みな在って動いている）', () =>
   });
 
   test('--check は、写して打つ roster setup の 1 行を先頭に出し、段は名と状態だけを並べる（個々の命令を出さない。t-5x4n・t-8xwt）', async () => {
-    const { w, ctx } = setupWorld({ ...PRESENT, containers: { ...PRESENT.containers, 'castlist.box': 'stopped', 'callboard': 'stopped' } });
+    const { w, ctx } = setupWorld({ ...PRESENT, containers: { ...PRESENT.containers, 'castlist.box': 'stopped', 'lightboard': 'stopped' } });
     const r = await setup(ctx, { check: true }, fakes());
     expect(r.status).toBe(10);
     expect(r.lines.at(-1)).toBe('動いている物の確かめは通りました。止まっている・無い物は、roster setup が起こした後に確かめる');
@@ -192,16 +195,16 @@ describe('roster setup: 今の環境（みな在って動いている）', () =>
     const r = await setup(ctx, { check: true }, fakes());
     expect(r.status).toBe(10);
     expect(w.printed[0]).toBe(`作る・起こす物があります。この folder（${ctx.project}）で次の 1 行を写して打ってください。一覧を見せて [y/N] を 1 度聞き、y で順に作り・起こします（下の物を 1 つずつ打たなくてよい）:`);
-    expect(w.printed).toContain('7. callboard（画面）: 無い（作る）');
+    expect(w.printed).toContain('7. lightboard（画面）: 無い（作る）');
     expect(w.printed.some(l => l.includes('container run'))).toBe(false);
   });
 
   test('止めた手が infra.jsonl の最後なら、止めた時刻とメンバーを注に添える（後で起こした物・落ちた手は見ない）', async () => {
-    const { w, ctx } = setupWorld({ ...PRESENT, containers: { ...PRESENT.containers, 'roster-nats': 'stopped', 'pagetray.box': 'stopped', 'callboard': 'stopped' } });
+    const { w, ctx } = setupWorld({ ...PRESENT, containers: { ...PRESENT.containers, 'roster-nats': 'stopped', 'pagetray.box': 'stopped', 'lightboard': 'stopped' } });
     const at = '2026-12-06T01:23:49.030Z';
-    // callboard: DevOps Engineer メンバーが止めたのが最後（注を付ける）。前の版の字の command も読む。
-    ctx.state.append('infra.jsonl', { at: '2026-12-05T00:00:00.000Z', env: 'callboard', role: 'devops-engineer', key: 'devops', command: 'container start callboard', status: 0 });
-    ctx.state.append('infra.jsonl', { at, env: 'callboard', role: 'devops-engineer', key: 'devops', command: ['container', 'stop', 'callboard'], status: 0 });
+    // lightboard: DevOps Engineer メンバーが止めたのが最後（注を付ける）。前の版の字の command も読む。
+    ctx.state.append('infra.jsonl', { at: '2026-12-05T00:00:00.000Z', env: 'lightboard', role: 'devops-engineer', key: 'devops', command: 'container start lightboard', status: 0 });
+    ctx.state.append('infra.jsonl', { at, env: 'lightboard', role: 'devops-engineer', key: 'devops', command: ['container', 'stop', 'lightboard'], status: 0 });
     // pagetray: 止めた後に起こした（注を付けない）。
     ctx.state.append('infra.jsonl', { at, env: 'pagetray', role: 'devops-engineer', key: 'devops', command: ['container', 'stop', 'pagetray.box'], status: 0 });
     ctx.state.append('infra.jsonl', { at: '2026-12-06T02:00:00.000Z', env: 'pagetray', via: 'setup', command: ['container', 'start', 'pagetray.box'], status: 0 });
@@ -212,8 +215,8 @@ describe('roster setup: 今の環境（みな在って動いている）', () =>
     const two = (n: number): string => String(n).padStart(2, '0');
     const when = `${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`;
     const out = w.printed;
-    const callboard = out.indexOf('7. callboard（画面）: 止まっている（起こす）');
-    expect(out.slice(callboard + 1, callboard + 2)).toEqual([
+    const lightboard = out.indexOf('7. lightboard（画面）: 止まっている（起こす）');
+    expect(out.slice(lightboard + 1, lightboard + 2)).toEqual([
       `    注: ${when} に DevOps Engineer メンバーが止めた（手入れかもしれない。TPM メンバーに聞いてから起こすのがよい）`,
     ]);
     expect(out.filter(l => l.includes('手入れ'))).toHaveLength(1);
@@ -221,23 +224,23 @@ describe('roster setup: 今の環境（みな在って動いている）', () =>
 
   test('注の付いた物がある時は、y で一緒に起こすことを終わりの文と [y/N] の問いに添える（review-1 の指摘 2）', async () => {
     const at = '2026-12-06T01:23:49.030Z';
-    const check = setupWorld({ ...PRESENT, containers: { ...PRESENT.containers, callboard: 'stopped' } });
-    check.ctx.state.append('infra.jsonl', { at, env: 'callboard', role: 'devops-engineer', key: 'devops', command: ['container', 'stop', 'callboard'], status: 0 });
+    const check = setupWorld({ ...PRESENT, containers: { ...PRESENT.containers, lightboard: 'stopped' } });
+    check.ctx.state.append('infra.jsonl', { at, env: 'lightboard', role: 'devops-engineer', key: 'devops', command: ['container', 'stop', 'lightboard'], status: 0 });
     await setup(check.ctx, { check: true }, fakes());
     expect(check.w.printed.slice(2, 3)).toEqual(['「注: … が止めた」の付いた物も、y で一緒に起こします。先に TPM メンバーに聞いてから打ってください']);
-    const run = setupWorld({ ...PRESENT, containers: { ...PRESENT.containers, callboard: 'stopped' } });
-    run.ctx.state.append('infra.jsonl', { at, env: 'callboard', role: 'devops-engineer', key: 'devops', command: ['container', 'stop', 'callboard'], status: 0 });
+    const run = setupWorld({ ...PRESENT, containers: { ...PRESENT.containers, lightboard: 'stopped' } });
+    run.ctx.state.append('infra.jsonl', { at, env: 'lightboard', role: 'devops-engineer', key: 'devops', command: ['container', 'stop', 'lightboard'], status: 0 });
     const f = fakes('');
     await setup(run.ctx, { check: false }, f);
     expect(f.asked).toEqual(['上の「y で打つ」を順に打ちますか（「注: … が止めた」の付いた物も起こす） [y/N] ']);
   });
 
   test('止めた後の読むだけの手は注を消さない。path の付いた container も読み、役の無い記録・読めない時刻・崩れた行でも落ちない（review-1 の指摘 3・5・6）', async () => {
-    const { w, ctx } = setupWorld({ ...PRESENT, containers: { ...PRESENT.containers, 'roster-nats': 'stopped', 'callboard': 'stopped' } });
+    const { w, ctx } = setupWorld({ ...PRESENT, containers: { ...PRESENT.containers, 'roster-nats': 'stopped', 'lightboard': 'stopped' } });
     ctx.state.append('infra.jsonl', { at: 'いつか', env: 'nats', command: ['/usr/local/bin/container', 'stop', 'roster-nats'], status: 0 });
-    ctx.state.append('infra.jsonl', { at: '2026-12-06T01:23:49.030Z', env: 'callboard', role: 'devops-engineer', command: ['container', 'stop', 'callboard'], status: 0 });
-    ctx.state.append('infra.jsonl', { at: '2026-12-06T01:24:00.000Z', env: 'callboard', role: 'devops-engineer', command: ['container', 'logs', 'callboard'], status: 0 });
-    ctx.state.append('infra.jsonl', { at: '2026-12-06T01:25:00.000Z', env: 'callboard', role: 'constructor', status: 0 });
+    ctx.state.append('infra.jsonl', { at: '2026-12-06T01:23:49.030Z', env: 'lightboard', role: 'devops-engineer', command: ['container', 'stop', 'lightboard'], status: 0 });
+    ctx.state.append('infra.jsonl', { at: '2026-12-06T01:24:00.000Z', env: 'lightboard', role: 'devops-engineer', command: ['container', 'logs', 'lightboard'], status: 0 });
+    ctx.state.append('infra.jsonl', { at: '2026-12-06T01:25:00.000Z', env: 'lightboard', role: 'constructor', status: 0 });
     const r = await setup(ctx, { check: true }, fakes());
     expect(r.status).toBe(10);
     const text = w.printed.join('\n');
@@ -246,7 +249,7 @@ describe('roster setup: 今の環境（みな在って動いている）', () =>
   });
 
   test('infra.jsonl に JSON でない行があっても、--check は落ちない', async () => {
-    const { ctx } = setupWorld({ ...PRESENT, containers: { ...PRESENT.containers, callboard: 'stopped' } });
+    const { ctx } = setupWorld({ ...PRESENT, containers: { ...PRESENT.containers, lightboard: 'stopped' } });
     mkdirSync(ctx.state.dir, { recursive: true });
     writeFileSync(join(ctx.state.dir, 'infra.jsonl'), '{"at":"2026-12-06T01:23:49.030Z","command":["container","stop"\n');
     const r = await setup(ctx, { check: true }, fakes());
@@ -255,13 +258,13 @@ describe('roster setup: 今の環境（みな在って動いている）', () =>
 
   test('版を上げる手順が出ている時は、終わりの文に「この 1 行では打たない」を添える（review-1 の指摘 1）', async () => {
     const { ctx, w } = setupWorld({ ...PRESENT, containers: { ...PRESENT.containers, 'castlist.box': 'stopped' } });
-    w.answers.set('container inspect callboard', box('callboard', 'running', 'ghcr.io/uraitakahito/callboard:v1.9.0'));
+    w.answers.set('container inspect lightboard', box('lightboard', 'running', 'ghcr.io/uraitakahito/lightboard:v0.9.0'));
     await setup(ctx, { check: true }, fakes());
     expect(w.printed.slice(2, 3)).toEqual(['下の「版を上げる手順」は、この 1 行では打ちません（手順の「打つ人」が打つ）']);
   });
 
   test('前の名の container だけが在れば「在る」と読み、新しい名で作らない（止まっていれば前の名で起こす）', async () => {
-    const { w, ctx } = setupWorld({ ...PRESENT, containers: { 'castlist': 'stopped', 'roster-nats': 'running', 'artifact-shelf.box': 'running', 'pagetray.box': 'running', 'callboard': 'running' } });
+    const { w, ctx } = setupWorld({ ...PRESENT, containers: { 'castlist': 'stopped', 'roster-nats': 'running', 'artifact-shelf.box': 'running', 'pagetray.box': 'running', 'lightboard': 'running' } });
     const r = await setup(ctx, { check: false }, fakes());
     expect(r.status).toBe(0);
     expect(changes(w)).toEqual(['container start castlist']);
@@ -285,7 +288,7 @@ describe('roster setup: 新しい環境', () => {
     expect(w.printed.join('\n')).toContain('管理者のパスワードを聞きます');
   });
 
-  test('みな無い: 順に作り（image は版と digest で名指す）、NATS・artifact-shelf・pagetray・callboard の手を via: setup で infra.jsonl に残す', async () => {
+  test('みな無い: 順に作り（image は版と digest で名指す）、NATS・artifact-shelf・pagetray・lightboard の手を via: setup で infra.jsonl に残す', async () => {
     const { w, ctx } = setupWorld({ system: 'running', domains: [] });
     const f = fakes();
     const r = await setup(ctx, { check: false }, f);
@@ -301,11 +304,11 @@ describe('roster setup: 新しい環境', () => {
       `container run -d --name artifact-shelf.box -p 127.0.0.1:8801:8080 -p 127.0.0.1:8800:8080 -v artifact-shelf-data-v1:/data -m 200M -c 1 -e ARTIFACT_SHELF_CASTLIST_URL=http://castlist.box:8080 ${img('artifact-shelf')}`,
       'container volume create pagetray-data-v2',
       `container run -d --name pagetray.box -p 127.0.0.1:8806:8080 -v pagetray-data-v2:/data -m 200M -c 1 -e PAGETRAY_CASTLIST_URL=http://castlist.box:8080 ${img('pagetray')}`,
-      `container run -d --name callboard -p 127.0.0.1:8803:8080 -m 200M -c 1 -e CALLBOARD_CASTLIST_URL=http://castlist.box:8080 -e CALLBOARD_ARTIFACT_SHELF_URL=http://artifact-shelf.box:8080 -e CALLBOARD_PAGETRAY_URL=http://pagetray.box:8080 -e CALLBOARD_EXCHANGES_SINCE=2026-11-20T12:00:00Z ${img('callboard')}`,
+      `container run -d --name lightboard -p 127.0.0.1:8803:8080 -m 200M -c 1 -e LIGHTBOARD_CASTLIST_URL=http://castlist.box:8080 -e LIGHTBOARD_ARTIFACT_SHELF_URL=http://artifact-shelf.box:8080 -e LIGHTBOARD_PAGETRAY_URL=http://pagetray.box:8080 -e LIGHTBOARD_EXCHANGES_SINCE=2026-11-20T12:00:00Z ${img('lightboard')}`,
     ]);
-    for (const n of ['castlist', 'artifact-shelf', 'pagetray', 'callboard', 'nats'] as const) expect(img(n)).toMatch(/:[0-9v.]+@sha256:[0-9a-f]{64}$/);
+    for (const n of ['castlist', 'artifact-shelf', 'pagetray', 'lightboard', 'nats'] as const) expect(img(n)).toMatch(/:[0-9v.]+@sha256:[0-9a-f]{64}$/);
     const records = infraLines(ctx);
-    expect(records.map(l => l.env)).toEqual(['nats', 'nats', 'artifact-shelf', 'artifact-shelf', 'pagetray', 'pagetray', 'callboard']);
+    expect(records.map(l => l.env)).toEqual(['nats', 'nats', 'artifact-shelf', 'artifact-shelf', 'pagetray', 'pagetray', 'lightboard']);
     expect(records.every(l => l.via === 'setup' && l.status === 0 && l.role === undefined)).toBe(true);
     expect(r.lines.at(-1)).toBe('準備ができました。TPM メンバーを起こせます（roster start）');
   });
@@ -360,19 +363,19 @@ describe('roster setup: 新しい環境', () => {
   });
 
   test('container system が止まっていて、起こした後が起こすだけなら、聞き直さずに続けて起こす（y は 1 度。t-8xwt）', async () => {
-    const { ctx, w, f } = systemStopped({ ...PRESENT, containers: { 'castlist.box': 'stopped', 'roster-nats': 'stopped', 'artifact-shelf.box': 'stopped', 'pagetray.box': 'stopped', 'callboard': 'stopped' } });
+    const { ctx, w, f } = systemStopped({ ...PRESENT, containers: { 'castlist.box': 'stopped', 'roster-nats': 'stopped', 'artifact-shelf.box': 'stopped', 'pagetray.box': 'stopped', 'lightboard': 'stopped' } });
     const r = await setup(ctx, { check: false }, f);
     expect(f.asked).toHaveLength(1);
     expect(w.printed).toContain('2〜8: container system が止まっている間は見られない。y なら、container system を起こしてから見て、止まっている物を続けて起こす（作る物・管理者のパスワードの要る物・「止めた」の注の物・「止まる」が見つかった時だけ、もう 1 度聞く）');
     expect(w.printed).toContain('起こすだけなので、聞き直さずに続けます');
     expect(f.ttyCalls).toEqual([['container', 'system', 'start']]);
-    expect(changes(w)).toEqual(['castlist.box', 'roster-nats', 'artifact-shelf.box', 'pagetray.box', 'callboard'].map(n => `container start ${n}`));
+    expect(changes(w)).toEqual(['castlist.box', 'roster-nats', 'artifact-shelf.box', 'pagetray.box', 'lightboard'].map(n => `container start ${n}`));
     expect(r.status).toBe(0);
   });
 
   test('container system が止まっていて、起こした後に「止めた」の注の物があれば、もう 1 度聞く（N なら起こさない）', async () => {
-    const { ctx, w, f } = systemStopped({ ...PRESENT, containers: { ...PRESENT.containers, callboard: 'stopped' } });
-    ctx.state.append('infra.jsonl', { at: '2026-12-06T01:23:49.030Z', env: 'callboard', role: 'devops-engineer', key: 'devops', command: ['container', 'stop', 'callboard'], status: 0 });
+    const { ctx, w, f } = systemStopped({ ...PRESENT, containers: { ...PRESENT.containers, lightboard: 'stopped' } });
+    ctx.state.append('infra.jsonl', { at: '2026-12-06T01:23:49.030Z', env: 'lightboard', role: 'devops-engineer', key: 'devops', command: ['container', 'stop', 'lightboard'], status: 0 });
     let n = 0;
     f.ask = (q) => {
       f.asked.push(q);
@@ -447,20 +450,21 @@ describe('roster setup: 新しい環境', () => {
     expect(w.printed.join('\n')).toContain('Apple Container を入れてから');
   });
 
-  test('確かめで callboard の入口が「つながっています」を 3 つ出さなければ 1（名で引けていない）', async () => {
+  test('確かめで lightboard の入口（/api/home）の必ず要る 1 つが up でなければ 1（名で引けていない）。行に up でない物を出す', async () => {
     const { ctx } = setupWorld(PRESENT);
     const f = fakes();
-    // castlist と pagetray には届くが、artifact-shelf に届かない（分けた後の入口は 3 節）。
-    f.get = url => Promise.resolve(url.endsWith(':8803/') ? { status: 200, body: '<p>つながっています</p><p>届きません</p><p>つながっています</p>' } : { status: 200, body: '{}' });
+    // castlist と pagetray には届くが、artifact-shelf に届かない。
+    f.get = url => Promise.resolve(url.endsWith(':8803/api/home') ? { status: 200, body: home({ 'artifact-shelf': 'down' }) } : { status: 200, body: '{}' });
     const r = await setup(ctx, { check: false }, f);
     expect(r.status).toBe(1);
+    expect(r.lines).toContain('    通らない: lightboard の入口（castlist・artifact-shelf・pagetray に、container の名でつながるか）（http://127.0.0.1:8803/api/home・状態 200・up でない: artifact-shelf（down）・見たい物: /api/home の castlist・artifact-shelf・pagetray がみな up）');
     expect(r.lines.join('\n')).toContain('DNS の domain box');
   });
 });
 
 describe('roster setup: まだ分けていない環境（AI-59 の review-11）', () => {
   test('pagetray.box が 2.x で在り artifact-shelf.box が無ければ、何も作らずに止める（8801・8800 が重なるため）', async () => {
-    const { w, ctx } = setupWorld({ ...PRESENT, containers: { 'castlist.box': 'running', 'roster-nats': 'running', 'pagetray.box': 'running', 'callboard': 'running' }, volumes: ['castlist-data-v1', 'roster-nats-data'] });
+    const { w, ctx } = setupWorld({ ...PRESENT, containers: { 'castlist.box': 'running', 'roster-nats': 'running', 'pagetray.box': 'running', 'lightboard': 'running' }, volumes: ['castlist-data-v1', 'roster-nats-data'] });
     w.answers.set('container inspect pagetray.box', box('pagetray.box', 'running', 'ghcr.io/uraitakahito/pagetray:v2.1.1'));
     const r = await setup(ctx, { check: false }, fakes());
     expect(r.status).toBe(1);
@@ -469,7 +473,7 @@ describe('roster setup: まだ分けていない環境（AI-59 の review-11）'
   });
 
   test('前の名 pagetray の container が 2.x でも止める（review-16）', async () => {
-    const { w, ctx } = setupWorld({ ...PRESENT, containers: { 'castlist.box': 'running', 'roster-nats': 'running', 'pagetray': 'running', 'callboard': 'running' }, volumes: ['castlist-data-v1', 'roster-nats-data'] });
+    const { w, ctx } = setupWorld({ ...PRESENT, containers: { 'castlist.box': 'running', 'roster-nats': 'running', 'pagetray': 'running', 'lightboard': 'running' }, volumes: ['castlist-data-v1', 'roster-nats-data'] });
     w.answers.set('container inspect pagetray', box('pagetray', 'running', 'ghcr.io/uraitakahito/pagetray:v2.0.0'));
     const r = await setup(ctx, { check: false }, fakes());
     expect(r.status).toBe(1);
@@ -478,7 +482,7 @@ describe('roster setup: まだ分けていない環境（AI-59 の review-11）'
   });
 
   test('pagetray.box が 3.0.0 なら、分けた後なので artifact-shelf.box を作る', async () => {
-    const { w, ctx } = setupWorld({ ...PRESENT, containers: { 'castlist.box': 'running', 'roster-nats': 'running', 'pagetray.box': 'running', 'callboard': 'running' } });
+    const { w, ctx } = setupWorld({ ...PRESENT, containers: { 'castlist.box': 'running', 'roster-nats': 'running', 'pagetray.box': 'running', 'lightboard': 'running' } });
     const r = await setup(ctx, { check: true }, fakes());
     expect(r.status).toBe(10);
     expect(w.printed).toContain('5. artifact-shelf（ページの置き場）: 無い（作る）');
@@ -486,22 +490,51 @@ describe('roster setup: まだ分けていない環境（AI-59 の review-11）'
   });
 });
 
-describe('roster setup: 分ける前の callboard（AI-59 の review-11）', () => {
-  test('入口が 2 節ともつながっていて 3 つに足りない時は、DNS でなく CALLBOARD_ARTIFACT_SHELF_URL の無い callboard と案内する', async () => {
+describe('roster setup: lightboard の入口の上流（t-5f7p の P3）', () => {
+  test('必ず要る 1 つが down なら、任意の 2 つが up でも止める（数で数えない。review-1 の指摘 4）', async () => {
     const { ctx } = setupWorld(PRESENT);
     const f = fakes();
-    f.get = url => Promise.resolve(url.endsWith(':8803/') ? { status: 200, body: '<p>つながっています 版 2.2.2</p><p>つながっています 版 2.1.1</p>' } : { status: 200, body: '{}' });
+    f.get = url => Promise.resolve(url.endsWith(':8803/api/home') ? { status: 200, body: home({ pagetray: 'down' }) } : { status: 200, body: '{}' });
+    const r = await setup(ctx, { check: true }, f);
+    expect(r.status).toBe(1);
+    expect(r.lines.join('\n')).toContain('・up でない: pagetray（down）・');
+  });
+
+  test('任意の 2 つ（four-keys・actions-stopwatch）は unset・down でも通す', async () => {
+    const { ctx } = setupWorld(PRESENT);
+    const f = fakes();
+    f.get = url => Promise.resolve(url.endsWith(':8803/api/home') ? { status: 200, body: home({ 'four-keys': 'unset', 'actions-stopwatch': 'down' }) } : { status: 200, body: '{}' });
+    expect((await setup(ctx, { check: true }, f)).status).toBe(0);
+  });
+
+  test('/api/home が 404（8803 番を callboard が持ったまま）なら、DNS でなく 8803 番の container を見るよう案内する', async () => {
+    const { ctx } = setupWorld(PRESENT);
+    const f = fakes();
+    f.get = url => Promise.resolve(url.endsWith(':8803/api/home') ? { status: 404, body: '' } : { status: 200, body: '{}' });
     const r = await setup(ctx, { check: true }, f);
     expect(r.status).toBe(1);
     const text = r.lines.join('\n');
-    expect(text).toContain('CALLBOARD_ARTIFACT_SHELF_URL が無い');
+    expect(text).toContain('（http://127.0.0.1:8803/api/home・状態 404・見たい物: ');
+    expect(text).toContain('container list で 8803 番の container を見る');
     expect(text).not.toContain('DNS の domain box');
+  });
+
+  test('答えが /api/home の形でなければ止め、そう添える（callboard の分ける前の案内は出さない）', async () => {
+    const { ctx } = setupWorld(PRESENT);
+    const f = fakes();
+    f.get = url => Promise.resolve(url.endsWith(':8803/api/home') ? { status: 200, body: '<p>つながっています</p><p>つながっています</p>' } : { status: 200, body: '{}' });
+    const r = await setup(ctx, { check: true }, f);
+    expect(r.status).toBe(1);
+    const text = r.lines.join('\n');
+    expect(text).toContain('・答えが /api/home の形でない・');
+    expect(text).not.toContain('CALLBOARD_ARTIFACT_SHELF_URL');
+    expect(text).toContain('DNS の domain box');
   });
 });
 
 describe('roster setup: 前の名と、確かめの URL・[y/N] の読み（review-5）', () => {
   test('前の名の castlist の後ろで artifact-shelf を作る時は、作る前に止める（前の名は DNS で引けず、作ってもつながらない）', async () => {
-    const { w, ctx } = setupWorld({ ...PRESENT, containers: { 'castlist': 'running', 'roster-nats': 'running', 'callboard': 'running' }, volumes: VOLUMES });
+    const { w, ctx } = setupWorld({ ...PRESENT, containers: { 'castlist': 'running', 'roster-nats': 'running', 'lightboard': 'running' }, volumes: VOLUMES });
     const r = await setup(ctx, { check: false }, fakes());
     expect(r.status).toBe(1);
     expect(w.printed.join('\n')).toContain('今は前の名 castlist で動かしている（前の名は DNS で引けない）ので、作ってもつながらない');
@@ -509,7 +542,7 @@ describe('roster setup: 前の名と、確かめの URL・[y/N] の読み（revi
   });
 
   test('前の名 pagetray の container（ページも持っていた 2.x）は、メッセージの記録の段の「在る」と読まない（AI-59）', async () => {
-    const { w, ctx } = setupWorld({ ...PRESENT, containers: { 'castlist.box': 'running', 'roster-nats': 'running', 'artifact-shelf.box': 'running', 'pagetray': 'running', 'callboard': 'running' } });
+    const { w, ctx } = setupWorld({ ...PRESENT, containers: { 'castlist.box': 'running', 'roster-nats': 'running', 'artifact-shelf.box': 'running', 'pagetray': 'running', 'lightboard': 'running' } });
     const r = await setup(ctx, { check: true }, fakes());
     expect(r.status).toBe(10);
     expect(w.printed).toContain('6. pagetray（メッセージの記録）: 無い（作る）');
@@ -517,9 +550,9 @@ describe('roster setup: 前の名と、確かめの URL・[y/N] の読み（revi
   });
 
   test('前の名が在って確かめが通らない時は、案内で前の名を先に挙げる', async () => {
-    const { ctx } = setupWorld({ ...PRESENT, containers: { 'castlist': 'running', 'roster-nats': 'running', 'artifact-shelf.box': 'running', 'pagetray.box': 'running', 'callboard': 'running' } });
+    const { ctx } = setupWorld({ ...PRESENT, containers: { 'castlist': 'running', 'roster-nats': 'running', 'artifact-shelf.box': 'running', 'pagetray.box': 'running', 'lightboard': 'running' } });
     const f = fakes();
-    f.get = url => Promise.resolve(url.endsWith(':8803/') ? { status: 200, body: '<p>届きません</p><p>つながっています</p><p>つながっています</p>' } : { status: 200, body: '{}' });
+    f.get = url => Promise.resolve(url.endsWith(':8803/api/home') ? { status: 200, body: home({ castlist: 'down' }) } : { status: 200, body: '{}' });
     const r = await setup(ctx, { check: false }, f);
     expect(r.status).toBe(1);
     expect(r.lines.join('\n')).toContain('前の名（castlist）で動かしている container がある');
@@ -531,10 +564,10 @@ describe('roster setup: 前の名と、確かめの URL・[y/N] の読み（revi
     const f = fakes();
     f.get = (url) => {
       seen.push(url);
-      return Promise.resolve(url.endsWith(':9803/') ? { status: 200, body: 'つながっています つながっています つながっています' } : { status: 200, body: '{}' });
+      return Promise.resolve(url.endsWith(':9803/api/home') ? { status: 200, body: home() } : { status: 200, body: '{}' });
     };
     expect((await setup(ctx, { check: true }, f)).status).toBe(0);
-    expect(seen).toEqual(['http://127.0.0.1:8802/healthz', 'http://127.0.0.1:9801/healthz', 'http://127.0.0.1:9806/healthz', 'http://127.0.0.1:9803/']);
+    expect(seen).toEqual(['http://127.0.0.1:8802/healthz', 'http://127.0.0.1:9801/healthz', 'http://127.0.0.1:9806/healthz', 'http://127.0.0.1:9803/api/home']);
   });
 
   test('[y/N] で入力が終わった（Ctrl-D）時は N と読む（何も打たない）', async () => {
@@ -551,7 +584,7 @@ describe('roster setup: 前の名と、確かめの URL・[y/N] の読み（revi
 });
 
 describe('roster setup: --check で止まった物があっても、動いている物を確かめる（t-53kq の案 A）', () => {
-  test('止まっている物と、それに依る callboard の入口は「確かめていない」と出し、動いている物は確かめる。終了コードは 10 のまま', async () => {
+  test('止まっている物と、それに依る lightboard の入口は「確かめていない」と出し、動いている物は確かめる。終了コードは 10 のまま', async () => {
     const { w, ctx } = setupWorld({ ...PRESENT, containers: { ...PRESENT.containers, 'pagetray.box': 'stopped' } });
     const seen: string[] = [];
     const f = fakes();
@@ -568,7 +601,7 @@ describe('roster setup: --check で止まった物があっても、動いてい
         '    通った: NATS の JetStream（nats://127.0.0.1:4222・答えた）',
         '    通った: artifact-shelf の /healthz（http://127.0.0.1:8801/healthz・状態 200）',
         '    確かめていない: pagetray の /healthz（pagetray が止まっている。roster setup が起こした後に確かめる）',
-        '    確かめていない: callboard の入口（pagetray が止まっている。roster setup が起こした後に確かめる）',
+        '    確かめていない: lightboard の入口（pagetray が止まっている。roster setup が起こした後に確かめる）',
         '動いている物の確かめは通りました。止まっている・無い物は、roster setup が起こした後に確かめる',
       ],
       status: 10,
@@ -582,11 +615,11 @@ describe('roster setup: --check で止まった物があっても、動いてい
     const { ctx } = setupWorld({ ...PRESENT, containers: { 'castlist.box': 'running', 'roster-nats': 'running', 'artifact-shelf.box': 'running', 'pagetray.box': 'running' } });
     const r = await setup(ctx, { check: true }, fakes());
     expect(r.status).toBe(10);
-    expect(r.lines).toContain('    確かめていない: callboard の入口（callboard が無い。roster setup が起こした後に確かめる）');
+    expect(r.lines).toContain('    確かめていない: lightboard の入口（lightboard が無い。roster setup が起こした後に確かめる）');
   });
 
   test('動いている物の確かめが落ちたら「通らない」と案内を出す（終了コードは 10 のまま）', async () => {
-    const { ctx } = setupWorld({ ...PRESENT, containers: { ...PRESENT.containers, callboard: 'stopped' } });
+    const { ctx } = setupWorld({ ...PRESENT, containers: { ...PRESENT.containers, lightboard: 'stopped' } });
     const f = fakes();
     f.get = url => Promise.resolve(url.endsWith(':8801/healthz') ? undefined : { status: 200, body: '{}' });
     const r = await setup(ctx, { check: true }, f);
@@ -601,11 +634,11 @@ describe('roster setup: --check で止まった物があっても、動いてい
     const { ctx } = setupWorld({ ...PRESENT, domains: ['waggle'] });
     const f = fakes();
     const get = f.get;
-    f.get = url => url.endsWith(':8803/') ? Promise.reject(new Error('聞いてはいけない')) : get(url);
+    f.get = url => url.endsWith(':8803/api/home') ? Promise.reject(new Error('聞いてはいけない')) : get(url);
     const r = await setup(ctx, { check: true }, f);
     expect(r.status).toBe(10);
     expect(r.lines[0]).toBe('9. 確かめ（動いている物だけ。止まっている・無い物は、roster setup が起こした後に確かめる）:');
-    expect(r.lines).toContain('    確かめていない: callboard の入口（DNS の domain box が無い。roster setup が起こした後に確かめる）');
+    expect(r.lines).toContain('    確かめていない: lightboard の入口（DNS の domain box が無い。roster setup が起こした後に確かめる）');
     expect(r.lines.at(-1)).toBe('動いている物の確かめは通りました。止まっている・無い物は、roster setup が起こした後に確かめる');
   });
 });
@@ -639,7 +672,7 @@ describe('roster setup: NATS の確かめ（t-53kq）', () => {
     expect(r.lines.join('\n')).not.toContain('secret');
   });
 
-  test('答えなければ聞き直し、それでも答えなければ「通らない」と、NATS の案内だけを出す（callboard の DNS の案内は出さない）', async () => {
+  test('答えなければ聞き直し、それでも答えなければ「通らない」と、NATS の案内だけを出す（lightboard の DNS の案内は出さない）', async () => {
     const { w, ctx } = setupWorld(PRESENT);
     let asked = 0;
     const f = fakes();
@@ -663,7 +696,7 @@ describe('roster setup: NATS の確かめ（t-53kq）', () => {
     const r = await setup(ctx, { check: true }, f);
     expect(r.status).toBe(10);
     expect(r.lines).toContain('    確かめていない: NATS の JetStream（NATS が止まっている。roster setup が起こした後に確かめる）');
-    expect(r.lines).toContain('    通った: callboard の入口（castlist・artifact-shelf・pagetray に、container の名でつながるか）（http://127.0.0.1:8803/・状態 200）');
+    expect(r.lines).toContain('    通った: lightboard の入口（castlist・artifact-shelf・pagetray に、container の名でつながるか）（http://127.0.0.1:8803/api/home・状態 200）');
   });
 });
 
@@ -692,17 +725,25 @@ describe('roster setup: 起こし方が運用の docs の 1 行と同じ', () =>
     });
     expect(ours.join(' ')).toBe(doc);
   });
+
+  test('lightboard（設定の board に、この環境の 3 つの値を書いた時。t-5f7p の P3）', () => {
+    const made = setupWorld(PRESENT, { config: { castlist: CASTLIST, board: { 'exchanges-since': '2026-11-28T08:21:46Z', 'four-keys-url': 'http://four-keys.box:8080', 'actions-stopwatch-url': 'http://actions-stopwatch.box:8809' } } });
+    const ours = serviceRuns(made.ctx, CASTLIST).lightboard.map(w => w.replace(/:[^:@/]+@sha256:[0-9a-f]+$/, ':<版>@sha256:<digest>'));
+    const doc = docRun('lightboard');
+    expect(doc).toContain('-p 127.0.0.1:8803:8080');
+    expect(ours.join(' ')).toBe(doc);
+  });
 });
 
 describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
-  const PINS: Array<[string, PinnedName]> = [['castlist.box', 'castlist'], ['roster-nats', 'nats'], ['artifact-shelf.box', 'artifact-shelf'], ['pagetray.box', 'pagetray'], ['callboard', 'callboard']];
+  const PINS: Array<[string, PinnedName]> = [['castlist.box', 'castlist'], ['roster-nats', 'nats'], ['artifact-shelf.box', 'artifact-shelf'], ['pagetray.box', 'pagetray'], ['lightboard', 'lightboard']];
   /** 環境変数も持つ container（roster を動かす環境の Apple Container 1.7.1 の inspect の形。2026-12-06）。 */
   const running = (name: string, reference: string, env: string[]): ExecResult => ok(JSON.stringify([{ configuration: { id: name, image: { reference }, initProcess: { environment: env } }, id: name, status: { state: 'running' } }]));
   /** image inspect の形（variants の config に Env と Labels）。 */
   const image = (version: string | undefined, env: string[]): ExecResult => ok(JSON.stringify([{ id: 'x', variants: [{ config: { config: { Env: env, Labels: version === undefined ? {} : { 'org.opencontainers.image.version': version } } } }] }]));
   const PATH = 'PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin';
   const CASTLIST_REF = 'ghcr.io/uraitakahito/castlist@sha256:4891fe4835ff0573cec8c3767f8c539d45fa0bc7608230eb01f2c9c51490055e';
-  const CALLBOARD_ENV = ['CALLBOARD_ARTIFACT_SHELF_URL=http://artifact-shelf.box:8080', 'CALLBOARD_LISTEN=0.0.0.0:8080', 'CALLBOARD_CASTLIST_URL=http://castlist.box:8080', 'CALLBOARD_PAGETRAY_URL=http://pagetray.box:8080', PATH, 'CALLBOARD_EXCHANGES_SINCE=2026-11-28T08:21:46Z', 'CALLBOARD_FOUR_KEYS_URL=http://four-keys.box:8080'];
+  const LIGHTBOARD_ENV = ['LIGHTBOARD_ARTIFACT_SHELF_URL=http://artifact-shelf.box:8080', 'LIGHTBOARD_LISTEN=0.0.0.0:8080', 'LIGHTBOARD_CASTLIST_URL=http://castlist.box:8080', 'LIGHTBOARD_PAGETRAY_URL=http://pagetray.box:8080', PATH, 'LIGHTBOARD_EXCHANGES_SINCE=2026-11-28T08:21:46Z', 'LIGHTBOARD_FOUR_KEYS_URL=http://four-keys.box:8080'];
 
   /** みな版の file と同じ版で動いている環境。 */
   function pinnedWorld(): { w: World, ctx: Context } {
@@ -711,49 +752,49 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
     return made;
   }
 
-  /** Product Manager の画面の 2 件（castlist は digest だけの 2.3.1・callboard は v3.2.0 で four-keys の -e を足してある）。 */
+  /** Product Manager の画面の 2 件（castlist は digest だけの 2.3.1・lightboard は v0.9.0 で four-keys の -e を足してある）。 */
   function screenWorld(): { w: World, ctx: Context } {
     const made = pinnedWorld();
     made.w.answers.set('container inspect castlist.box', running('castlist.box', CASTLIST_REF, ['CASTLIST_DB=/data/castlist.db', PATH, 'CASTLIST_LISTEN=0.0.0.0:8080']));
     made.w.answers.set(`container image inspect ${CASTLIST_REF}`, image('2.3.1', [PATH, 'CASTLIST_DB=/data/castlist.db', 'CASTLIST_LISTEN=0.0.0.0:8080']));
-    made.w.answers.set('container inspect callboard', running('callboard', 'ghcr.io/uraitakahito/callboard:v3.2.0', CALLBOARD_ENV));
-    made.w.answers.set('container image inspect ghcr.io/uraitakahito/callboard:v3.2.0', image('3.2.0', [PATH, 'CALLBOARD_LISTEN=0.0.0.0:8080']));
+    made.w.answers.set('container inspect lightboard', running('lightboard', 'ghcr.io/uraitakahito/lightboard:v0.9.0', LIGHTBOARD_ENV));
+    made.w.answers.set('container image inspect ghcr.io/uraitakahito/lightboard:v0.9.0', image('0.9.0', [PATH, 'LIGHTBOARD_LISTEN=0.0.0.0:8080']));
     return made;
   }
 
   /** 出力の image の参照を名に替える（版を上げても試験の字を替えずに済む所だけ）。 */
   const masked = (ctx: Context, lines: string[]): string[] => lines.map(l => PINS.reduce((acc, [, pin]) => acc.replaceAll(pinnedImage(ctx.root, pin), `<${pin} の image>`), l));
 
-  test('画面の 2 件: 注に手順の番号を付け、callboard を先・castlist を後に、打つ命令を上から順に出す（何も打たない）', async () => {
+  test('画面の 2 件: 注に手順の番号を付け、lightboard を先・castlist を後に、打つ命令を上から順に出す（何も打たない）', async () => {
     const { w, ctx } = screenWorld();
     const r = await setup(ctx, { check: true }, fakes());
     expect(r.status).toBe(0);
     expect(changes(w)).toEqual([]);
     const out = masked(ctx, w.printed);
     expect(out).toContain('    注: 版が違う（今 v2.3.1・roster は v6.2.0）。下の「版を上げる手順」の 2');
-    expect(out).toContain('    注: 版が違う（今 v3.2.0・roster は v6.1.0）。下の「版を上げる手順」の 1');
+    expect(out).toContain('    注: 版が違う（今 v0.9.0・roster は v1.0.0）。下の「版を上げる手順」の 1');
     const from = out.indexOf('版を上げる手順（この命令は上げない。上から順に。打つ前に、手順の頁と CHANGELOG を見る）:');
     expect(out.slice(from)).toEqual([
       '版を上げる手順（この命令は上げない。上から順に。打つ前に、手順の頁と CHANGELOG を見る）:',
-      '  1. callboard  v3.2.0 → v6.1.0',
-      '     打つ人: DevOps Engineer メンバー（container の行の頭に roster infra run callboard -- を付けて打つ。TPM メンバーに頼む）',
-      '     手順: https://uraitakahito.github.io/roster/operations/ の「画面のサーバー（callboard）」の「版を上げる」',
+      '  1. lightboard  v0.9.0 → v1.0.0',
+      '     打つ人: DevOps Engineer メンバー（container の行の頭に roster infra run lightboard -- を付けて打つ。TPM メンバーに頼む）',
+      '     手順: https://uraitakahito.github.io/roster/operations/ の「画面のサーバー（lightboard）」の「版を上げる」',
       '     取る（digest で名指すので、合わなければ落ちる）:',
-      '       container image pull <callboard の image>',
+      '       container image pull <lightboard の image>',
       '     data は無いので、写しは要らない',
       '     作り直す（-e は今の container から写した）:',
-      '       container stop callboard',
-      '       container rm callboard',
-      '       container run -d --name callboard -p 127.0.0.1:8803:8080 -m 200M -c 1 -e CALLBOARD_CASTLIST_URL=http://castlist.box:8080 -e CALLBOARD_ARTIFACT_SHELF_URL=http://artifact-shelf.box:8080 -e CALLBOARD_PAGETRAY_URL=http://pagetray.box:8080 -e CALLBOARD_EXCHANGES_SINCE=2026-11-28T08:21:46Z -e CALLBOARD_FOUR_KEYS_URL=http://four-keys.box:8080 <callboard の image>',
+      '       container stop lightboard',
+      '       container rm lightboard',
+      '       container run -d --name lightboard -p 127.0.0.1:8803:8080 -m 200M -c 1 -e LIGHTBOARD_CASTLIST_URL=http://castlist.box:8080 -e LIGHTBOARD_ARTIFACT_SHELF_URL=http://artifact-shelf.box:8080 -e LIGHTBOARD_PAGETRAY_URL=http://pagetray.box:8080 -e LIGHTBOARD_EXCHANGES_SINCE=2026-11-28T08:21:46Z -e LIGHTBOARD_FOUR_KEYS_URL=http://four-keys.box:8080 <lightboard の image>',
       '     確かめる:',
       '       roster setup --check',
-      '     通らない時: 前の版（ghcr.io/uraitakahito/callboard:v3.2.0）を image にして、同じ 1 行で起こし直す',
+      '     通らない時: 前の版（ghcr.io/uraitakahito/lightboard:v0.9.0）を image にして、同じ 1 行で起こし直す',
       '  2. castlist  v2.3.1 → v6.2.0',
       '     打つ人: DevOps Engineer メンバー（roster castlist upgrade。TPM メンバーに頼む）',
       '     手順: https://uraitakahito.github.io/roster/operations/ の「セッションの台帳（castlist）」の「castlist の版を上げる」',
-      '     先に: callboard を v4.1.0 以上・hexascope を v0.20.0 以上にしてから（3.0.0 は使用量の前の名を外す）。callboard は上の 1',
+      '     先に: callboard を v4.1.0 以上・hexascope を v0.20.0 以上にしてから（3.0.0 は使用量の前の名を外す）',
       '       hexascope は roster setup が見ない。今の版は curl -s http://127.0.0.1:8804/healthz の version で見る',
-      '     先に: callboard を v5.1.0 以上・artifact-shelf を v1.1.0 以上・pagetray を v3.1.0 以上・hexascope を v0.30.0 以上にしてから（5.0.0 は 4.1.0 で非推奨にした前の名の操作と欄を消す）。callboard は上の 1',
+      '     先に: callboard を v5.1.0 以上・artifact-shelf を v1.1.0 以上・pagetray を v3.1.0 以上・hexascope を v0.30.0 以上にしてから（5.0.0 は 4.1.0 で非推奨にした前の名の操作と欄を消す）',
       '     先に: heptascope を v0.35.0 以上にしてから（6.0.0 は frame の受け渡しの名を heptascope/1 に替える。0.34.x までの hexascope はその frame を断り、データが出ない）',
       '       heptascope は roster setup が見ない。今の版は curl -s http://127.0.0.1:8804/healthz の version で見る',
       '     打つ（写し・写しでの試し・作り直し・名を待つ・確かめは命令がする。先に --dry-run で下見し、20（移行がある）なら、出た 1 行の手続き（環境 castlist-migrate）の後に --migrate を付けて打つ）:',
@@ -855,6 +896,16 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
     expect(w.printed.join('\n')).not.toMatch(/dig \+short @\d/);
   });
 
+  test('先に上げる読む側が同じ回で上がるなら、その番号を添える（画面のサーバーが callboard でなくなった後も、pagetray で見る）', async () => {
+    const { w, ctx } = pinnedWorld();
+    w.answers.set('container inspect castlist.box', box('castlist.box', 'running', 'ghcr.io/uraitakahito/castlist:v4.1.1'));
+    w.answers.set('container inspect pagetray.box', box('pagetray.box', 'running', 'ghcr.io/uraitakahito/pagetray:v3.0.0'));
+    await setup(ctx, { check: true }, fakes());
+    const out = w.printed.join('\n');
+    expect(out).toMatch(/ {2}1\. pagetray {2}v3\.0\.0 → /);
+    expect(out).toContain('（5.0.0 は 4.1.0 で非推奨にした前の名の操作と欄を消す）。pagetray は上の 1\n');
+  });
+
   test('4.1.1 からの上げは、5.0.0 の読む側の先の上げと戻せない移行 0009 を言い、写しで先に試す。4.1.0 の直後の替えは言わない（t-2gjz）', async () => {
     const { w, ctx } = pinnedWorld();
     w.answers.set('container inspect castlist.box', box('castlist.box', 'running', 'ghcr.io/uraitakahito/castlist:v4.1.1'));
@@ -905,10 +956,10 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
 
   test('写して打つ 1 行は、語ごとに引用符を付ける（-e の値に空白・; があっても割れない）', async () => {
     const { w, ctx } = screenWorld();
-    w.answers.set('container inspect callboard', running('callboard', 'ghcr.io/uraitakahito/callboard:v3.2.0', [...CALLBOARD_ENV, 'CALLBOARD_X=has space', 'CALLBOARD_Y=x;rm -rf ~']));
+    w.answers.set('container inspect lightboard', running('lightboard', 'ghcr.io/uraitakahito/lightboard:v0.9.0', [...LIGHTBOARD_ENV, 'LIGHTBOARD_X=has space', 'LIGHTBOARD_Y=x;rm -rf ~']));
     await setup(ctx, { check: true }, fakes());
-    const run = masked(ctx, w.printed).find(l => l.startsWith('       container run -d --name callboard '));
-    expect(run).toContain(`-e 'CALLBOARD_X=has space' -e 'CALLBOARD_Y=x;rm -rf ~' <callboard の image>`);
+    const run = masked(ctx, w.printed).find(l => l.startsWith('       container run -d --name lightboard '));
+    expect(run).toContain(`-e 'LIGHTBOARD_X=has space' -e 'LIGHTBOARD_Y=x;rm -rf ~' <lightboard の image>`);
   });
 
   test('版の file より新しい版で動いている物には、下げる手順を出さず、roster の checkout が古いと出す', async () => {
@@ -1064,7 +1115,7 @@ describe('roster setup: 設定が宣言した container（段 8。t-cqm7）', ()
     expect(r.status).toBe(10);
     expect(changes(w)).toEqual([]);
     const at = w.printed.indexOf('8. 設定が宣言した container（heptascope）: 止まっている（起こす）');
-    expect(at).toBeGreaterThan(w.printed.indexOf('7. callboard（画面）: 在る（動いている）'));
+    expect(at).toBeGreaterThan(w.printed.indexOf('7. lightboard（画面）: 在る（動いている）'));
     expect(w.printed[0]).toMatch(/^起こす物があります/);
     const asked = declaredWorld({ ...RUNNING, heptascope: 'stopped' });
     await setup(asked.ctx, { check: false }, fakes(''));
@@ -1073,7 +1124,7 @@ describe('roster setup: 設定が宣言した container（段 8。t-cqm7）', ()
   });
 
   test('--check で 11 個がみな止まっていれば、先頭に 1 行、段は名と状態だけ（authzdesk は起こす名を添える。材料の B。t-8xwt）', async () => {
-    const m: Machine = { ...PRESENT, containers: { 'castlist.box': 'stopped', 'roster-nats': 'stopped', 'artifact-shelf.box': 'stopped', 'pagetray.box': 'stopped', 'callboard': 'stopped' } };
+    const m: Machine = { ...PRESENT, containers: { 'castlist.box': 'stopped', 'roster-nats': 'stopped', 'artifact-shelf.box': 'stopped', 'pagetray.box': 'stopped', 'lightboard': 'stopped' } };
     const { w, ctx } = declaredWorld({ 'heptascope': 'stopped', 'authzdesk-pg.box': 'stopped', 'authzdesk-openfga.box': 'stopped', 'authzdesk.box': 'stopped' }, { m });
     const r = await setup(ctx, { check: true }, fakes());
     // みな止まっていれば、どれも確かめない（t-53kq の案 A）。
@@ -1084,7 +1135,7 @@ describe('roster setup: 設定が宣言した container（段 8。t-cqm7）', ()
         '    確かめていない: NATS の JetStream（NATS が止まっている。roster setup が起こした後に確かめる）',
         '    確かめていない: artifact-shelf の /healthz（artifact-shelf が止まっている。roster setup が起こした後に確かめる）',
         '    確かめていない: pagetray の /healthz（pagetray が止まっている。roster setup が起こした後に確かめる）',
-        '    確かめていない: callboard の入口（castlist が止まっている・artifact-shelf が止まっている・pagetray が止まっている・callboard が止まっている。roster setup が起こした後に確かめる）',
+        '    確かめていない: lightboard の入口（castlist が止まっている・artifact-shelf が止まっている・pagetray が止まっている・lightboard が止まっている。roster setup が起こした後に確かめる）',
         '    確かめていない: authzdesk（止まっている。roster setup が起こした後に確かめる）',
         '    確かめていない: heptascope（止まっている。roster setup が起こした後に確かめる）',
         '動いている物がありません。roster setup が起こした後に確かめる',
@@ -1102,7 +1153,7 @@ describe('roster setup: 設定が宣言した container（段 8。t-cqm7）', ()
       '4. NATS（メンバーどうしのメッセージ）: 止まっている（起こす）',
       '5. artifact-shelf（ページの置き場）: 止まっている（起こす）',
       '6. pagetray（メッセージの記録）: 止まっている（起こす）',
-      '7. callboard（画面）: 止まっている（起こす）',
+      '7. lightboard（画面）: 止まっている（起こす）',
       '8. 設定が宣言した container（authzdesk）: 止まっている（起こす: authzdesk-pg.box・authzdesk-openfga.box・authzdesk.box）',
       '8. 設定が宣言した container（heptascope）: 止まっている（起こす）',
     ]);
@@ -1235,17 +1286,17 @@ describe('roster setup: 設定が宣言した container（段 8。t-cqm7）', ()
   test('段 3〜7 の名と、前の環境の名は、段 8 で 2 度起こさず注を出す（review-2 の提案 4）', async () => {
     const { w, ctx } = declaredWorld({ ...RUNNING, heptascope: 'stopped' });
     const c = withInfra(ctx, {
-      heptascope: { guard: 'tpm', match: ['--name heptascope', '--name callboard'], start: ['callboard', 'heptascope'] },
+      heptascope: { guard: 'tpm', match: ['--name heptascope', '--name lightboard'], start: ['lightboard', 'heptascope'] },
       zzz: { guard: 'tpm', match: ['--name heptascope'], start: ['heptascope'] },
     });
     const r = await setup(c, { check: false }, fakes(''));
     expect(r.status).toBe(1);
     const text = w.printed.join('\n');
-    expect(text).toContain('    注: callboard は 段 7 で見るので、ここでは起こさない');
+    expect(text).toContain('    注: lightboard は 段 7 で見るので、ここでは起こさない');
     expect(text).toContain('8. 設定が宣言した container（zzz）: 起こす物が無い（上の注）');
     expect(text).toContain('    注: heptascope は 環境 heptascope で見るので、ここでは起こさない');
     expect(text.match(/y で打つ: container start heptascope/g)).toHaveLength(1);
-    expect(text).not.toContain('y で打つ: container start callboard');
+    expect(text).not.toContain('y で打つ: container start lightboard');
   });
 
   describe('版の注（t-cqm7）', () => {

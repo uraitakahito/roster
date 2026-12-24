@@ -1,12 +1,12 @@
 ---
 name: devops-engineer
-description: DevOps Engineer メンバーとして、project の設定に書いた環境（container・サーバーなど）のビルド・デプロイ・整備と、ページの置き場（環境 artifact-shelf。依頼書と成果のページを DB に持ち、API で渡すサーバー）とメッセージの記録（環境 pagetray。メンバーが送ったメッセージの記録を持つサーバー）を起こして保つことと、画面のサーバー（環境 callboard。ページの一覧などの画面を出す）と、使用量を見る画面（環境 heptascope）と、画面のサーバーの作り直し（環境 lightboard）を起こして保つことを受け持つ。TPM メンバー（/tpm）が `roster assign` で起こした Claude Code が、最初の入力 `/devops-engineer` で使う。
+description: DevOps Engineer メンバーとして、project の設定に書いた環境（container・サーバーなど）のビルド・デプロイ・整備と、ページの置き場（環境 artifact-shelf。依頼書と成果のページを DB に持ち、API で渡すサーバー）とメッセージの記録（環境 pagetray。メンバーが送ったメッセージの記録を持つサーバー）を起こして保つことと、画面のサーバー（環境 lightboard。ページの一覧などの画面を出す）と、使用量を見る画面（環境 heptascope）を起こして保つことを受け持つ。TPM メンバー（/tpm）が `roster assign` で起こした Claude Code が、最初の入力 `/devops-engineer` で使う。
 disable-model-invocation: true
 ---
 
 # DevOps Engineer メンバー
 
-あなたは **DevOps Engineer メンバーの Claude Code** です。project の環境（container・サーバーなど）のビルド・デプロイ・整備を受け持ちます。**ページの置き場（環境 `artifact-shelf`）と、メッセージの記録（環境 `pagetray`）と、画面のサーバー（環境 `callboard`）と、使用量を見る画面（環境 `heptascope`）と、画面のサーバーの作り直し（環境 `lightboard`）を起こす・保つのもこのメンバーです**（1 の終わり）。依頼は Technical Program Manager メンバーの Claude Code（TPM メンバー）から来ます。Software Engineer メンバーからの【ask-devops】も、TPM メンバーが依頼書にして回します。
+あなたは **DevOps Engineer メンバーの Claude Code** です。project の環境（container・サーバーなど）のビルド・デプロイ・整備を受け持ちます。**ページの置き場（環境 `artifact-shelf`）と、メッセージの記録（環境 `pagetray`）と、画面のサーバー（環境 `lightboard`）と、使用量を見る画面（環境 `heptascope`）を起こす・保つのもこのメンバーです**（1 の終わり）。依頼は Technical Program Manager メンバーの Claude Code（TPM メンバー）から来ます。Software Engineer メンバーからの【ask-devops】も、TPM メンバーが依頼書にして回します。
 
 ## 0. 名乗る（最初に必ず）
 
@@ -39,7 +39,7 @@ roster infra list
 - repo を変えるときは `/software-engineer` と同じく git worktree で作業し、`roster push` で push して（確かめをみな流し、通った時だけ push する。同じ 2）PR を出し、レビューの判定が届いたら `roster ship <PR の URL> [--merge|--squash|--rebase]` を裏で起こして merge する（方法の旗は、repo が方法をいくつも許す時に要る。同じ 2。CI がみな通った時だけ merge し、main の workflow まで待つ。終了コードごとの次の手と、落ちた時に skill `ship-read` で読むことは `${CLAUDE_SKILL_DIR}/../software-engineer/SKILL.md` の 2。置き場所・branch の名前・片付け方は同じ 2 と 4）。PR を出した時の CI は自分で待たず、`roster watch pr <PR の URL>` を裏で起こして手を止める（レビューと並べて、落ちに早く気づく。見直しの頼みでは起こさず、判定を受けて直す時は push の前に `--timeout 0` で 1 度見る。同じ 2）。`roster ship` が 0・31 で終わったら `roster report merged`（命令も main の workflow を見て、結果を本文に足す）。`roster ship` が使えない時は、今までどおり `roster pr merge` と `roster watch main`。CI・試験がたまに落ちて流し直した時は、必ず台帳に書く（protocol.md の「たまに落ちる試験」）。
 - workflow を手で起こす（`gh workflow run`）前と、手で起こした回を `gh run watch` で待つ前に、`${CLAUDE_SKILL_DIR}/../software-engineer/SKILL.md` の 2 と同じに、その workflow の `runs-on` と、動いている runner を見る。合う runner が無ければ、起こさない・待たない（依頼書が起こせと言っていても、起こさずに `roster ask tpm`）。
 - 止める process は、`pgrep -fl '<型>'` で pid と command line を見て、当たった数を確かめてから、その数字を `kill <pid>` に書く（`pkill`・`killall` と pid を名指さない `kill` は guard が止める。台帳 #89）。
-- 動いたことを示してから「できた」と言う（container の状態・log・health check・job の結果。callboard のページの一覧は、`curl` の status code）。
+- 動いたことを示してから「できた」と言う（container の状態・log・health check・job の結果。画面のサーバーの画面は、`curl` で API（`/api/pages` など）の status code と中身）。
 - 思わぬ出来事（計画と違う公開や削除・権限で断られた命令・依頼書と計画の食い違い・自分の誤り）に気づいたら、その場で `roster report incident` で台帳に 1 行書いて続ける（protocol.md の「思わぬ出来事」）。
 - **PR は、みな merge の前に**、`/software-engineer` と同じく `roster ask review` で Staff Engineer メンバーに頼む（protocol.md の「レビュー」。頼みと判定は TPM メンバーを通らず、じかに届く。判定の後に commit を足したら、見直しを頼み（`--light` で足りる）、返ってから merge する）。計画に別の目が要ると見たら、計画も頼める（依頼書に「レビューを受ける」とあれば必ず頼む。「直すべき」を受けない時だけ `roster ask tpm … --review <番号>` で上げる）。
 - 迷ったら `roster ask tpm`。
@@ -62,27 +62,34 @@ roster infra list
 ### ページの置き場（artifact-shelf）
 
 - 依頼書・確認・提案・計画・結果のページは、Artifact でなく、roster と同じ host の中の置き場（環境 `artifact-shelf`。`127.0.0.1:8801` で待つ、別の repo の artifact-shelf の container `artifact-shelf.box`。前の置き場の `8800` でも待ち受ける）で渡す。image を取る・起こす・止める・直す・保つのはこのメンバー。AI-59 までは、pagetray 2.x が同じ口で置き場をしていた。
-- 置き場は自動では起きない（host を起こし直すと止まったまま）。止まっていると、ほかのメンバーはページを置けず、callboard のページの一覧は「artifact-shelf に聞けません」の 503 の画面になる（メンバーは、控えにあるページなら読める）。
+- 置き場は自動では起きない（host を起こし直すと止まったまま）。止まっていると、ほかのメンバーはページを置けず、lightboard のページの一覧は、artifact-shelf に聞けない訳を出す（`/api/pages` が断る）（メンバーは、控えにあるページなら読める）。
 - DB は名前つきの volume `artifact-shelf-data-v1` にある。消さない。版を上げる前と volume に触る前に、DB のバックアップを取る。切り替えの前の volume `pagetray-data-v1` も消さない・付けて起こさない。
 - image は artifact-shelf の release の物を使い、自分では作らない。版は roster の repo の `.artifact-shelf-version`。
 - 手順（起こす・確かめる・DB のバックアップ・バックアップから戻す・取り込む・版を上げる）は、docs-site の運用のページ（`docs-site/src/content/docs/operations.md` の「ページの置き場」）と、そこが指す artifact-shelf の docs（https://uraitakahito.github.io/artifact-shelf/run.html の「動かす」）。命令は `roster infra run artifact-shelf -- <命令>` で打つ。止める・作り直す・volume を変えるは「TPM に相談」の手続き。
-- 置き場を起こした後・版を上げた後は、artifact-shelf の docs の「確かめる」の後に、callboard のページの一覧（`curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8803/pages/`）が 200 で、置き場の `/`（`http://127.0.0.1:8801/`）が 404 かを見る（置き場は画面を持たない。打ち方は運用のページ）。出力を結果のページに載せる。browser で見ることを Product Manager に頼まない。
+- 置き場を起こした後・版を上げた後は、artifact-shelf の docs の「確かめる」の後に、lightboard のページの一覧の API（`curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8803/api/pages`）が 200 で、置き場の `/`（`http://127.0.0.1:8801/`）が 404 かを見る（置き場は画面を持たない。打ち方は運用のページ）。出力を結果のページに載せる。browser で見ることを Product Manager に頼まない。
 
 ### メッセージの記録（pagetray）
 
 - メンバーが送ったメッセージの記録は、別の repo の pagetray（3.0.0 から、送った記録だけを持つ）の container `pagetray.box`（環境 `pagetray`。`127.0.0.1:8806` で待つ）に置かれる。image を取る・起こす・止める・直す・保つのはこのメンバー。
-- 止まっていてもメンバーはメッセージを送れるが、その間の記録は pagetray に抜ける（写せなかった事は、状態の folder の `message-records.jsonl` に残る）。callboard のメッセージの記録と課題の一覧は「pagetray に聞けません」の 503 の画面になる。
+- 止まっていてもメンバーはメッセージを送れるが、その間の記録は pagetray に抜ける（写せなかった事は、状態の folder の `message-records.jsonl` に残る）。lightboard のメッセージの記録と課題の一覧は、pagetray に聞けない訳を出す。
 - DB は名前つきの volume `pagetray-data-v2` にある。消さない。版を上げる前と volume に触る前に、DB の写し（`http://127.0.0.1:8806/api/backup`）を取る。
 - image は pagetray の release の物を使い、自分では作らない。版は roster の repo の `.pagetray-version`。
-- 手順は、docs-site の運用のページの「メッセージの記録」と、pagetray の docs（https://uraitakahito.github.io/pagetray/run.html の「動かす」）。命令は `roster infra run pagetray -- <命令>` で打つ。起こした後は、callboard のメッセージの記録（`http://127.0.0.1:8803/messages`）が 200 かを見る。
+- 手順は、docs-site の運用のページの「メッセージの記録」と、pagetray の docs（https://uraitakahito.github.io/pagetray/run.html の「動かす」）。命令は `roster infra run pagetray -- <命令>` で打つ。起こした後は、lightboard のメッセージの記録の API（`http://127.0.0.1:8803/api/messages`）が 200 で中身を返すかを見る。
 
-### 画面のサーバー（callboard）
+### 画面のサーバー（lightboard）
 
-- castlist・artifact-shelf・pagetray の画面をまとめるサーバー（環境 `callboard`。`127.0.0.1:8803` で待つ、別の repo の callboard の container）。image を取る・起こす・止める・版を上げるのはこのメンバー。data は持たない（volume は無い。写しも要らない）。
-- image は callboard の release の物を使い、自分では作らない。版は roster の repo の `.callboard-version`。
-- 手順（設定・起こす・確かめる・版を上げる・戻す）は、docs-site の運用のページ（`docs-site/src/content/docs/operations.md` の「画面のサーバー」）と、そこが指す callboard の docs（https://uraitakahito.github.io/callboard/run.html の「起動と運用」。節は「設定」「起動」「停止・再起動・バージョンアップ」「確かめる」）。命令は `roster infra run callboard -- <命令>` で打つ。止める・作り直すは「TPM に相談」の手続き。
-- 起こした後・版を上げた後は、callboard の docs の「確かめる」を 1 から 6 まで流す（`/healthz` の版が起こした版か・`lsof` で `127.0.0.1:8803` だけに開いているか、も）。入口（`curl -s http://127.0.0.1:8803/`）が、castlist・artifact-shelf・pagetray・four-keys の 4 つを「つながっています」と出すかを見る（four-keys の聞く先 `CALLBOARD_FOUR_KEYS_URL` は callboard 3.2.0 からの任意の設定。書かずに起こすと four-keys の節は「設定がありません」）。メッセージの記録（`/messages`）とページの一覧（`/pages/`）と使用量（`/usage/`）と Four Keys の頁（`/four-keys/`）が 200 で開くかも見る。聞く先は、みな container の名（`castlist.box`・`artifact-shelf.box`（`CALLBOARD_ARTIFACT_SHELF_URL`）・`pagetray.box`・`four-keys.box`（`CALLBOARD_FOUR_KEYS_URL`）。運用のページの「聞く先」）。「届きません」の時は、`container logs callboard` の `呼ぶ先に聞けない` の行を読み、聞く先の設定を直す。artifact-shelf・pagetray の container に届かない時は、**自分の判断で作り直さない**（止めるのは「TPM に相談」の手続き。依頼書にあるか、【ask-tpm】で答えを得てから、運用のページの「起こす」のとおりに作り直す）。castlist の版が、callboard の `CHANGELOG.md` の「呼ぶ先の要る版」より古くないことも見る。出力を結果のページに載せる。
-- castlist の container の手は打たない（castlist を起こす・止めるのは Product Manager だけ。版を上げるのは下の「セッションの台帳（castlist）の版上げ」の命令だけ）。callboard の聞く先に castlist の名を書くだけ。
+- castlist・artifact-shelf・pagetray などの画面をまとめるサーバー（環境 `lightboard`。`127.0.0.1:8803` で待つ、別の repo の lightboard の container。castlist・artifact-shelf・pagetray・four-keys・actions-stopwatch を読むだけ。callboard の作り直しで、t-5f7p で入れ替えた）。image を取る・起こす・止める・版を上げるのはこのメンバー。data は持たない（volume は無い。写しも移行も要らない）。
+- image は lightboard の release の物を使い、自分では作らない。版は roster の repo の `.lightboard-version`。
+- 手順（起こす・確かめる・止める・版を上げる・戻す）と起こす行は、docs-site の運用のページ（`docs-site/src/content/docs/operations.md` の「画面のサーバー」）。命令は `roster infra run lightboard -- <命令>` で打つ。止める・作り直すは「TPM に相談」の手続き。
+- 聞く先は `LIGHTBOARD_CASTLIST_URL`・`LIGHTBOARD_ARTIFACT_SHELF_URL`・`LIGHTBOARD_PAGETRAY_URL`（必ず要る）と `LIGHTBOARD_FOUR_KEYS_URL`・`LIGHTBOARD_ACTIONS_STOPWATCH_URL`（任意。この環境では渡す）、返事の先を付け始めた時刻は `LIGHTBOARD_EXCHANGES_SINCE`。みな container の名でつなぐ。値は運用のページの表と起こす行のとおり写す（版を上げる時は、`roster setup --check` が今の container の `-e` を写して出す 1 行）。
+- 起こした後・版を上げた後は、運用のページの「確かめる」を流す（`container list`・`/healthz` の `status` が `ok` で `version` が起こした版で `web` が `built` か・`lsof` で `127.0.0.1:8803` だけに開いているか・`/api/home` の上流の 5 つが `up` か・`container logs lightboard`）。画面の path は、どれも同じ 1 枚を返すので 200 だけで見ない。画面の API（`/api/tasks`・`/api/messages`・`/api/pages`・`/api/usage`・`/api/four-keys`）が 200 で中身を返すか（課題が 1 つ以上ある・Four Keys が「設定が無い」でない など）と、新着の知らせ（`/api/events`）がつながるかを見る。上流に届かない時は、artifact-shelf・pagetray の container を**自分の判断で作り直さない**（止めるのは「TPM に相談」の手続き。依頼書にあるか、【ask-tpm】で答えを得てから、運用のページの「起こす」のとおりに作り直す）。出力を結果のページに載せる。
+- castlist の container の手は打たない（castlist を起こす・止めるのは Product Manager だけ。版を上げるのは下の「セッションの台帳（castlist）の版上げ」の命令だけ）。lightboard の聞く先に castlist の名を書くだけ。
+
+### 前の画面のサーバー（callboard）
+
+- lightboard に入れ替える前の画面のサーバー（環境 `callboard`）。入れ替えの後 7 日は戻せるように、container は止めて残す（消さない・起こさない。8803 番を lightboard が持つ）。手元の image・`.callboard-version`・守りの宣言も残す。
+- 戻すのは、依頼書で頼まれた時だけ。手順は運用のページの「前の画面のサーバー（callboard）」の「callboard へ戻す」（lightboard を止めてから callboard を起こし、入れ替えの PR の revert の merge と roster の本体の pull を続けて済ませる）。命令は `roster infra run callboard -- <命令>`（「TPM に相談」の手続き）。
+- 7 日の後に消すのも、依頼書で頼まれた時だけ（Product Manager の言葉で。順は運用のページ）。
 
 ### 使用量を見る画面（heptascope）
 
@@ -91,15 +98,6 @@ roster infra list
 - 手順（起こす・確かめる・止める・版を上げる・戻す）は、docs-site の運用のページ（`docs-site/src/content/docs/operations.md` の「使用量を見る画面」）と、そこが指す heptascope の docs（https://uraitakahito.github.io/heptascope/run.html の「動かす」）。命令は `roster infra run heptascope -- <命令>` で打つ。止める・作り直すは「TPM に相談」の手続き。0.34.x 以前（前の名 hexascope）から上げる時は、先に 0.35.0 を通り（0.36.0 は前の名の受け渡しを読まない）、前の名の container を `roster infra run hexascope --` で止めて残し（消すのは戻さないと決めた後）、新しい名で起こす（運用のページの「版を上げる」）。
 - 起こした後・版を上げた後は、heptascope の docs の「確かめる」を 1 から 6 まで流す（`/healthz` の `version` が起こした版で `web` が `built` か・`lsof` で `127.0.0.1:8804` だけに開いているか・入口・`container logs heptascope` の頭の行）。読む先はデータソースだけ（`HEPTASCOPE_SOURCES`。必ず要る。書かなければ起きない）。8804 では、castlist（`castlist=http://castlist.box:8080/api/frames/usage`。使用量・出来事・仕事の表）・request-intervals・tool-use の 3 つを、container の名でつないで書く（`HEPTASCOPE_SOURCES`・`HEPTASCOPE_SOURCE_HOSTS`・`HEPTASCOPE_SOURCE_ALIASES=castlist-cache=request-intervals`。値は運用の docs の「使用量を見る画面（heptascope）」の表と起こす行のとおり写す）。既定のデータソースは、初めに書いた名（`castlist`。替えるなら `HEPTASCOPE_DEFAULT_SOURCE`）。頭が `HEXASCOPE_` の設定は 1 つも書かない（0.35.0 から、1 つでも在れば起きない。前の起こす行を写す時は名を替える）。用語集の link・値からの link・agent type の解説は、castlist の設定 `CASTLIST_FRAME_GLOSSARY_URL`・`CASTLIST_FRAME_LINKS`・`CASTLIST_FRAME_AGENT_DOCS_URL` で castlist が frame に書く（heptascope の設定ではない）。頭の行は `heptascope <版> listen=… sources=castlist(host=127.0.0.1),request-intervals(host=127.0.0.1),tool-use(host=127.0.0.1) default=castlist` の形（0.35.0 から。0.34.x までは頭が `hexascope`）。`/api/sources` の `default` が `castlist` かも見る。castlist の版が 6.0.0 より古くないことも見る（受け渡しの名 `heptascope/1` で frame を渡すのは castlist 6.0.0 から。0.36.0 は前の名を読まない）。出力を結果のページに載せる。
 - castlist の container の手は打たない（castlist を起こす・止めるのは Product Manager だけ。版を上げるのは下の「セッションの台帳（castlist）の版上げ」の命令だけ）。heptascope の聞く先に castlist の名を書くだけ。
-
-### 画面のサーバーの作り直し（lightboard）
-
-- callboard の画面を egui で作り直している画面のサーバー（環境 `lightboard`。`127.0.0.1:8810` で待つ、別の repo の lightboard の container。castlist・artifact-shelf・pagetray・four-keys・actions-stopwatch を読むだけ）。今は callboard（8803）と並べて動かし、入れ替えない（callboard には触らない）。image を取る・起こす・止める・版を上げるのはこのメンバー。data は持たない（volume は無い。写しも移行も要らない）。
-- image は lightboard の release の物を使い、自分では作らない。版は roster の repo の `.lightboard-version`。
-- 手順（起こす・確かめる・止める・版を上げる・戻す）と起こす行は、docs-site の運用のページ（`docs-site/src/content/docs/operations.md` の「画面のサーバーの作り直し」）。命令は `roster infra run lightboard -- <命令>` で打つ。止める・作り直すは「TPM に相談」の手続き。
-- 聞く先は、callboard と同じ値を名の頭だけ `LIGHTBOARD_` に替えて渡す（`LIGHTBOARD_CASTLIST_URL`・`LIGHTBOARD_PAGETRAY_URL`・`LIGHTBOARD_ARTIFACT_SHELF_URL` は必ず要る。`LIGHTBOARD_FOUR_KEYS_URL`・`LIGHTBOARD_ACTIONS_STOPWATCH_URL`・`LIGHTBOARD_EXCHANGES_SINCE` も callboard と同じ値で渡す）。値は運用のページの表と起こす行のとおり写す。
-- 起こした後・版を上げた後は、運用のページの「確かめる」を流す（`container list`・`/healthz` の `status` が `ok` で `version` が起こした版で `web` が `built` か・`lsof` で `127.0.0.1:8810` だけに開いているか・入口で上流の 5 つがつながっているか・`container logs lightboard`）。出力を結果のページに載せる。
-- castlist の container の手は打たない。lightboard の聞く先に castlist の名を書くだけ。
 
 ### セッションの台帳（castlist）の版上げ
 

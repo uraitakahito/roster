@@ -84,7 +84,7 @@
     {
       "id": "ctr_board",
       "type": "external",
-      "label": "callboard",
+      "label": "lightboard",
       "sublabel": "画面",
       "pos": [
         580,

@@ -1,5 +1,6 @@
 // 画面のサーバー（roster setup の段 7 が作って起こす container）の表。名・口・聞く先の環境変数の頭・入口の確かめ方を 1 か所に置く。
-// 今は callboard。lightboard（callboard の作り直し）へ入れ替える日に、BOARD を BOARDS.lightboard に替える（t-5f7p の計画の P3）。
+// 今は lightboard（callboard の作り直し。t-5f7p の P3 で BOARD を BOARDS.callboard から替えた）。
+// callboard の行は、入れ替えの後 7 日は戻せるように残す（戻すのは P3 の revert。7 日の後の片付けで外す）。
 // 口は 8803 番を引き継ぐので、roster が出す画面の URL（castlist.ts の callboardUrl・$ROSTER_CALLBOARD_URL）は替えない。
 import type { PinnedName } from './images.ts';
 
@@ -17,6 +18,10 @@ export interface Entrance {
   want: string
   /** 答えが通るか。 */
   pass: (r: EntranceAnswer) => boolean
+  /** 通らない時に、段 9 の行の「状態」と番号の後ろに足す字（どの上流がつながらないか）。 */
+  detail?: (r: EntranceAnswer) => string | undefined
+  /** 通らない時の案内（在れば、前の名・DNS の案内の代わりに出す）。 */
+  hint?: (r: EntranceAnswer) => string | undefined
 }
 
 /** 画面のサーバー 1 つ。 */
@@ -35,19 +40,30 @@ export interface Board {
 /** 入口で必ずつながっていてほしい上流（lightboard の /api/home の id）。 */
 const REQUIRED = ['castlist', 'artifact-shelf', 'pagetray'] as const;
 
-/** lightboard の /api/home の答えで、必ず要る上流がみな up か（four-keys・actions-stopwatch は見ない。unset も down も通す）。 */
-export function homeUp(body: string): boolean {
+/**
+ * lightboard の /api/home の答えで、必ず要る上流のうち up でない物（`pagetray（down）`・`castlist（無い）` の形）。
+ * four-keys・actions-stopwatch は見ない（unset も down も通す）。答えの形が違えば undefined。
+ */
+export function homeNotUp(body: string): string[] | undefined {
   let home: unknown;
   try {
     home = JSON.parse(body);
   }
   catch {
-    return false;
+    return undefined;
   }
   const services = (home as { services?: unknown } | null)?.services;
-  if (!Array.isArray(services)) return false;
+  if (!Array.isArray(services)) return undefined;
   const state = (id: string): unknown => (services.find(s => (s as { id?: unknown } | null)?.id === id) as { status?: { state?: unknown } } | undefined)?.status?.state;
-  return REQUIRED.every(id => state(id) === 'up');
+  return REQUIRED.flatMap((id) => {
+    const now = state(id);
+    return now === 'up' ? [] : [`${id}（${typeof now === 'string' ? now : '無い'}）`];
+  });
+}
+
+/** lightboard の /api/home の答えで、必ず要る上流がみな up か（homeNotUp が空）。 */
+export function homeUp(body: string): boolean {
+  return homeNotUp(body)?.length === 0;
 }
 
 /** 画面のサーバーの表（名 → 行）。 */
@@ -63,6 +79,10 @@ export const BOARDS = {
       want: '「つながっています」が 3 つ（castlist・artifact-shelf・pagetray）',
       /** 200 で、「つながっています」が 3 つ以上。 */
       pass: r => r.status === 200 && (r.body.match(/つながっています/g) ?? []).length >= 3,
+      /** 入口が 2 節（castlist・pagetray）とも「つながっています」で「届きません」が無いのは、CALLBOARD_ARTIFACT_SHELF_URL の無い（分ける前に作った）callboard（AI-59 の review-11）。 */
+      hint: r => r.status === 200 && (r.body.match(/つながっています/g) ?? []).length === 2 && !r.body.includes('届きません')
+        ? 'callboard の入口が 2 節だけで、どちらもつながっている。callboard に CALLBOARD_ARTIFACT_SHELF_URL が無い（分ける前に作った物）見込みが高い。運用の「画面のサーバー」の「聞く先」のとおりに作り直す'
+        : undefined,
     },
     optional: false,
   },
@@ -76,10 +96,20 @@ export const BOARDS = {
       want: '/api/home の castlist・artifact-shelf・pagetray がみな up',
       /** 200 で、必ず要る 3 つがみな up（homeUp）。 */
       pass: r => r.status === 200 && homeUp(r.body),
+      /** 通らない時に、up でない上流（homeNotUp）か、答えの形が違う事を添える。 */
+      detail: (r) => {
+        if (r.status !== 200) return undefined;
+        const notUp = homeNotUp(r.body);
+        return notUp === undefined ? '答えが /api/home の形でない' : notUp.length === 0 ? undefined : `up でない: ${notUp.join('・')}`;
+      },
+      /** /api/home が 404 なのは、口を lightboard でない物（入れ替えの前の callboard など）が持っている時（t-5f7p の P3。callboard は /api/home を持たない）。 */
+      hint: r => r.status === 404
+        ? 'lightboard の入口（/api/home）が 404。8803 番を lightboard でない物（前の画面のサーバー callboard など）が持っている見込みが高い。container list で 8803 番の container を見る'
+        : undefined,
     },
     optional: true,
   },
 } as const satisfies Record<string, Board>;
 
 /** 今の画面のサーバー。 */
-export const BOARD = BOARDS.callboard;
+export const BOARD = BOARDS.lightboard;

@@ -123,7 +123,7 @@ Auditor（監査のメンバー。居場所の題 `Audit` で Product Manager �
 | `efficiency`（効率性） | 権限が足りず人の手が要った・同じことを 2 度した・長く待たされた |
 
 - メンバーは `roster report incident "<起きた事実>" --type <種類>`（TPM メンバーに【incident】が行く）。**自分の誤りも書く。**
-- 障害（置き場が 503 を返す・callboard が落ちた など）も、今までどおり台帳に書く（TPM メンバーに知らせが行く）。それが four-keys の数える repo の、手元で動いている版の障害なら、**加えて** `four-keys incident open <repo> "<何が起きたか>（台帳 #<番号>）"` で記す（four-keys の変更障害率と復元時間に入る。four-keys の docs の「CLI」）。閉じるのは、直した版を起こしたメンバー（DevOps Engineer メンバー）か TPM メンバーで、直した版が動いたのを見てから `four-keys incident close <番号> --version <直した版>`。project の設定に `four-keys` が無い・`four-keys` の CLI が入っていない時は、台帳だけに書く。
+- 障害（置き場が 503 を返す・画面のサーバー lightboard が落ちた など）も、今までどおり台帳に書く（TPM メンバーに知らせが行く）。それが four-keys の数える repo の、手元で動いている版の障害なら、**加えて** `four-keys incident open <repo> "<何が起きたか>（台帳 #<番号>）"` で記す（four-keys の変更障害率と復元時間に入る。four-keys の docs の「CLI」）。閉じるのは、直した版を起こしたメンバー（DevOps Engineer メンバー）か TPM メンバーで、直した版が動いたのを見てから `four-keys incident close <番号> --version <直した版>`。project の設定に `four-keys` が無い・`four-keys` の CLI が入っていない時は、台帳だけに書く。
 - 台帳は roster を動かす環境に 1 つ（どの project のメンバーも同じ台帳に書く。件は project の欄を持つ）。`roster incident review` は既定で自分の project の件だけ、`--all-projects` でみな。扱いを決めるのは、件の project の TPM メンバーと Auditor。台帳に書く命令が「台帳を 1 つの folder に移しています」「台帳を戻しています」で断られたら、何も書かれていないので、出た文のとおり待って打ち直す。
 - session の権限で断られた命令は、`--tag 権限` を付けて書く。別の書き方で通そうとしない。
 - 製品の repo の CI・試験がたまに落ちた（揺れた）時も台帳に書く（下の「たまに落ちる試験」）。
@@ -237,16 +237,16 @@ Auditor（監査のメンバー。居場所の題 `Audit` で Product Manager �
 - 置く: `roster page put <file> --kind <brief|confirm|proposal|plan|result|review|audit|finding|issue>`（`review` は Staff Engineer メンバーのレビューのページ。`audit` は監査のまとめ、`finding` は勧告ごとの詳細で、どちらも Auditor が置く）。メンバーの Key は今の課題の Key。TPM メンバーは `--key <Key>` を付ける。出た `URL:` を、`roster assign --brief`・`roster ask pm --url`・`roster report done --url` に書く。番号は置き場が決める。同じ種類を置き直すと次の番号になり、前の版は残る。置いたメンバーの役割と居場所の宛先も、置き場が覚える。
 - 読む: `roster page path <URL>` で file の path にして Read tool で読む（roster を動かす環境の控えの path。控えに無ければ置き場から取る。前の置き場の `8800` の URL も読める）。レビューで読む時は `--review` を付ける（図の SVG を下書きの字に替えた写しの path が 1 行目に、元のページの path が次に出る）。
 - 時系列のページ（種類は `timeline`）は、`roster incident timeline` が state の記録から作って置く（下の「思わぬ出来事」）。手では置かない。
-- 探す: `roster page list`（今の project の新しい順）。`--key <Key>`・`--role <役割>`・`--workspace <宛先>`・`--kind <種類>`・`--q <語>`・`--reply <waiting|answered>`（返事の状態）・`--on <pm|review|tpm>`（`--reply` の待ちの相手。既定は Product Manager）で絞り、`--json` で記録を出す。Product Manager は、ページの一覧（callboard の `http://127.0.0.1:8803/pages/`）で同じように絞って見る。
-- 開く: ページは自動では開かない（`roster ask pm`・`roster report done` も開かない）。Product Manager は、ページの一覧（callboard の `http://127.0.0.1:8803/pages/`）を 1 つ開いておき、新着の印で気づいて読む。その場で開いて人に見せる時だけ `roster show <URL>`。
-- 返事の状態: Product Manager の返事が要るページ（確認のページ）には、置き場が「返事待ち」「答えた」の状態を持つ。**メンバーは手で書かない。**`roster ask pm` が、送った確認のページを返事待ちにし、TPM メンバーの `roster answer` が答えたにする。Product Manager は、callboard のページの一覧の「返事待ち N 件」と行の印で、返事が要るページを見分ける。
+- 探す: `roster page list`（今の project の新しい順）。`--key <Key>`・`--role <役割>`・`--workspace <宛先>`・`--kind <種類>`・`--q <語>`・`--reply <waiting|answered>`（返事の状態）・`--on <pm|review|tpm>`（`--reply` の待ちの相手。既定は Product Manager）で絞り、`--json` で記録を出す。Product Manager は、ページの一覧（lightboard の `http://127.0.0.1:8803/pages/`）で同じように絞って見る。
+- 開く: ページは自動では開かない（`roster ask pm`・`roster report done` も開かない）。Product Manager は、ページの一覧（lightboard の `http://127.0.0.1:8803/pages/`）を 1 つ開いておき、新着の印で気づいて読む。その場で開いて人に見せる時だけ `roster show <URL>`。
+- 返事の状態: Product Manager の返事が要るページ（確認のページ）には、置き場が「返事待ち」「答えた」の状態を持つ。**メンバーは手で書かない。**`roster ask pm` が、送った確認のページを返事待ちにし、TPM メンバーの `roster answer` が答えたにする。Product Manager は、lightboard のページの一覧の「返事待ち N 件」と行の印で、返事が要るページを見分ける。
   - 置いただけの確認のページには印が付かない。`roster ask pm` で送って初めて返事待ちになる。
   - 前の確認を置き換える確認（計画を直して「進むか」を聞き直すなど）は、`roster ask pm --supersede <古い確認の URL>` で送る。送った後、古い確認の返事待ちが外れる（同じ Key の返事待ちの確認だけを受け、別の Key・答え済み・送っていない確認は送る前に断る）。
   - `roster answer` は、その Key の返事待ちのページが 1 枚なら、それを答えたにする。2 枚以上ある時は、送る前に止まって URL を並べるので、どのページへの答えかを `--url <確認の URL>`（何度でも）で書くか、みなへの答えなら `--all` を付けて打ち直す。
   - 置き場が応えない時は、印は付かないが、メッセージは送られる（`置き場の印: 付けていない` と出る）。`roster ask devops` で知らせる（TPM メンバーは、DevOps Engineer メンバーに振る）。
   - 手で直すのは TPM メンバーだけ: `roster page reply <URL>… --waiting|--answered`。`roster answer` を通らずに済んだ確認（取り下げた・次の依頼書で答えた）を答えたにする時と、置き場が応えない間に送った確認を返事待ちにする時に使う。`roster dismiss` は、その Key に返事待ちのページが残っていれば URL を出す。メンバーは `roster ask tpm` で頼む。
 - レビューの印: 置き場は、返事待ちの相手も持つ（Product Manager・レビューのメンバー・TPM メンバー）。**メンバーは手で書かない。**命令が書き、Product Manager の「返事待ち N 件」と `roster answer` の数には入らない。置き場に写すのは、判定の語・見た物の URL・時刻だけ（見てほしい所・判定の一言は写さない）。
-  - `roster ask review`（と、メンバーの起こし直し）が、レビューの依頼書に見る物を書いて「レビュー待ち」にする（置き換えた前の依頼書の待ちは外す）。`roster report review` が、レビューのページに判定と見た物を書き、依頼書を「レビュー済み」にする。callboard のページの一覧は、行に判定の印と「見た物:」の link を、見られたページの行に「レビュー: review-N 判定」を出す。
+  - `roster ask review`（と、メンバーの起こし直し）が、レビューの依頼書に見る物を書いて「レビュー待ち」にする（置き換えた前の依頼書の待ちは外す）。`roster report review` が、レビューのページに判定と見た物を書き、依頼書を「レビュー済み」にする。lightboard のページの一覧は、行に判定の印と「見た物:」の link を、見られたページの行に「レビュー: review-N 判定」を出す。
   - `roster ask tpm --review <番号>` が、レビューのページを「上げた」（TPM メンバーの返事待ち）にする。TPM メンバーは、決めたら `roster page reply <レビューのページの URL> --answered --on tpm` で「決まった」にする。今の上げた件は `roster page list --reply waiting --on tpm`。
   - 手で直す時（置き場が応えない間に送った頼みなど）は、`roster page reply` に `--on review` か `--on tpm` を付ける（付けないと Product Manager の返事待ちになる）。
 - 消す: **消してよいのは TPM メンバーだけ**（戻せない。Auditor が置いたページは、Product Manager の言葉を添えなければ TPM メンバーも消せない。上の「監査」）。試しに置いた・置き間違えたページは、メンバーは自分で消さず、`roster ask tpm` で URL と訳を送って頼む（メンバーの居場所からの `roster page delete` と、置き場に消す要求を直に送る `curl`、置き場の CLI の `artifact-shelf page delete`（前の名の `pagetray page delete` も）は止まる）。TPM メンバーは `roster page delete <URL>…`（Key ごとなら `--key <Key>`、project ごとなら `--project <名>`。その Key・project の file も一緒に消える）で消す物を見て、`--yes` を付けて消す。控えの file も消える。消したページの URL は 410 を返し、その番号は 2 度使われない。

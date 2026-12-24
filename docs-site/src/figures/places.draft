@@ -8,7 +8,7 @@
 箱 mac.state: state | 台帳・記録 | 良
 箱 ctr.nats: NATS | メッセージ | 中
 箱 ctr.cast: castlist | セッション | 今
-箱 ctr.board: callboard | 画面 | 今
+箱 ctr.board: lightboard | 画面 | 今
 箱 ctr.shelf: artifact-shelf | ページ | 今
 箱 ctr.tray: pagetray | 記録 | 今
 箱 gh.pr: PR と CI | | 今 | @0,1
