@@ -91,6 +91,15 @@ export interface UsageRow {
   cacheWrite1hCostMicroUsd: number
   peakTotalInputTokens: number
   buckets: Bucket[]
+  /**
+   * 長い入力の割増（castlist 6.4.0 から。t-6pqc）: 長い入力の値段で数えた API リクエストの数と、割増で余分になった額
+   * （{@link longExtraCostMicroUsd} の和）。値段の表に在る model の行だけに在り（割増の無い model は 0 と 0）、表に無い model の行には無い
+   * （境が在るかも分からないので、「分からない」を欄無しで表す）。前の版の roster が控えた行にも無い。
+   */
+  longRequestCount?: number
+  longExtraCostMicroUsd?: number
+  /** その model の長い入力の境（値段の表の long.from）。境の在る model の行だけ。 */
+  longThresholdTokens?: number
 }
 
 /** トークンの 5 つの欄の値段（100 万トークンあたりのドル）。 */
@@ -158,14 +167,31 @@ export function costMicroUsd(request: ApiRequest, prices: readonly Price[] = PRI
   return exact === undefined ? 0 : Math.round(exact.reduce((a, b) => a + b, 0));
 }
 
+/** API リクエストが、長い入力の値段で数えるリクエストか（total input tokens が値段の表の long.from を越える）。表に無い model・境の無い model は false。 */
+export function isLongInput(request: ApiRequest, prices: readonly Price[] = PRICES): boolean {
+  const p = priceOf(request.model, request.at, prices);
+  return p?.long !== undefined && totalInputTokensOf(request) > p.long.from;
+}
+
+/**
+ * 長い入力の割増で余分になった額（100 万分の 1 ドルの整数）: {@link costMicroUsd}（割増の値段）から、同じリクエストを長い入力でない値段・
+ * 同じ速いの倍で数えた額（丸めた物）を引いた物。長い入力の分だけで、速いの倍の分は入らない。長い入力でないリクエストは 0。
+ * どの欄も長い入力の値段が高いので、0 以上で、リクエストの額を越えない。
+ */
+export function longExtraCostMicroUsd(request: ApiRequest, prices: readonly Price[] = PRICES): number {
+  if (!isLongInput(request, prices)) return 0;
+  const short = exactParts(request, prices, { short: true });
+  return costMicroUsd(request, prices) - Math.round(short!.reduce((a, b) => a + b, 0));
+}
+
 /**
  * API リクエストの 5 つの欄の額（100 万分の 1 ドルの小数。{@link COST_PARTS} の順）。割増（長い入力の値段・速いリクエストの倍）を当てた後の物。
- * 値段の表に無い model は undefined。
+ * short なら、長い入力の値段を当てない（速いの倍は当てる。{@link longExtraCostMicroUsd} の比べ）。値段の表に無い model は undefined。
  */
-function exactParts(request: ApiRequest, prices: readonly Price[]): number[] | undefined {
+function exactParts(request: ApiRequest, prices: readonly Price[], { short = false }: { short?: boolean } = {}): number[] | undefined {
   const p = priceOf(request.model, request.at, prices);
   if (p === undefined) return undefined;
-  const rates: Rates = p.long !== undefined && totalInputTokensOf(request) > p.long.from ? p.long : p;
+  const rates: Rates = !short && p.long !== undefined && totalInputTokensOf(request) > p.long.from ? p.long : p;
   const times = request.speed === 'fast' ? p.fastTimes ?? 1 : 1;
   // 値段は「100 万トークンあたりのドル」なので、トークン × 値段が、そのまま 100 万分の 1 ドル。
   return [
@@ -351,6 +377,8 @@ export function toRows(requests: readonly ApiRequest[], prices: readonly Price[]
     const key = [at.slice(0, SLOT_CHARS), request.model, request.effort ?? '', request.agent ?? '', request.speed, request.serviceTier].join('\u0000');
     let group = groups.get(key);
     if (group === undefined) {
+      // 行の区間は同じ UTC の日の内なので、行の初めのリクエストの値段が、行のどのリクエストにも効く（priceOf は日で引く）。
+      const price = priceOf(request.model, at, prices);
       group = {
         row: {
           fromAt: at,
@@ -376,6 +404,8 @@ export function toRows(requests: readonly ApiRequest[], prices: readonly Price[]
           cacheWrite1hCostMicroUsd: 0,
           peakTotalInputTokens: 0,
           buckets: [],
+          ...(price === undefined ? {} : { longRequestCount: 0, longExtraCostMicroUsd: 0 }),
+          ...(price?.long === undefined ? {} : { longThresholdTokens: price.long.from }),
         },
         buckets: new Map(),
       };
@@ -398,6 +428,10 @@ export function toRows(requests: readonly ApiRequest[], prices: readonly Price[]
     const parts = costParts(request, prices);
     for (const name of COST_PARTS) row[name] += parts[name];
     row.peakTotalInputTokens = Math.max(row.peakTotalInputTokens, total);
+    if (row.longRequestCount !== undefined && isLongInput(request, prices)) {
+      row.longRequestCount += 1;
+      row.longExtraCostMicroUsd! += longExtraCostMicroUsd(request, prices);
+    }
     const n = bucketOf(total);
     const bucket = group.buckets.get(n) ?? { bucket: n, apiRequestCount: 0, costMicroUsd: 0 };
     bucket.apiRequestCount += 1;
@@ -413,6 +447,8 @@ export function toRows(requests: readonly ApiRequest[], prices: readonly Price[]
  * 同じセッションの行を足し合わせる時の決まり（castlist の数の表を読む側の決まり）: 数は足し、いちばん長い値は大きい方を取り、段は番号ごとに足す。
  * 区間は、いちばん早い始めと、いちばん遅い終わり。種類（model など）は見ない（呼ぶ側が、足したい行だけを渡す）。行が無ければ undefined。
  * 額の内訳は、みな内訳を持つ時だけ足す（castlist 2.3.0 より前に送った行は持たない。1 つでも無ければ、和にも内訳は無い）。
+ * 長い入力の割増の数と余分の額も、みな持つ時だけ足し、境は、みな同じ境を持つ時だけ残す（castlist 6.4.0 より前の行・値段の表に無い model の行は持たない）。
+ * 割増の足し方は castlist の docs（api.md）の読む側の決まりの写しで、今は読む所が無い（突き合わせ（usage-check）は数と額だけを比べる。t-6pqc）。
  */
 export function sumRows(rows: readonly StoredRow[]): (Omit<StoredRow, 'model' | 'effort' | 'agent' | 'speed' | 'serviceTier'>) | undefined {
   const [first] = rows;
@@ -434,6 +470,10 @@ export function sumRows(rows: readonly StoredRow[]): (Omit<StoredRow, 'model' | 
   };
   const parts: CostParts = { inputCostMicroUsd: 0, outputCostMicroUsd: 0, cacheReadCostMicroUsd: 0, cacheWrite5mCostMicroUsd: 0, cacheWrite1hCostMicroUsd: 0 };
   let split = true;
+  // 長い入力の割増も、みな持つ時だけ足す（前の行・値段の表に無い model の行は持たない）。境は、みな同じ境を持つ時だけ残す。
+  const long = { longRequestCount: 0, longExtraCostMicroUsd: 0 };
+  let counted = true;
+  const thresholds = new Set(rows.map(r => r.longThresholdTokens));
   for (const row of rows) {
     if (row.fromAt < total.fromAt) total.fromAt = row.fromAt;
     if (row.toAt > total.toAt) total.toAt = row.toAt;
@@ -451,6 +491,11 @@ export function sumRows(rows: readonly StoredRow[]): (Omit<StoredRow, 'model' | 
       if (part === undefined) split = false;
       else parts[name] += part;
     }
+    if (row.longRequestCount === undefined || row.longExtraCostMicroUsd === undefined) counted = false;
+    else {
+      long.longRequestCount += row.longRequestCount;
+      long.longExtraCostMicroUsd += row.longExtraCostMicroUsd;
+    }
     total.peakTotalInputTokens = Math.max(total.peakTotalInputTokens, row.peakTotalInputTokens);
     for (const b of row.buckets) {
       const sum = buckets.get(b.bucket) ?? { bucket: b.bucket, apiRequestCount: 0, costMicroUsd: 0 };
@@ -459,7 +504,14 @@ export function sumRows(rows: readonly StoredRow[]): (Omit<StoredRow, 'model' | 
       buckets.set(b.bucket, sum);
     }
   }
-  return { ...total, ...(split ? parts : {}), buckets: [...buckets.values()].sort((a, b) => a.bucket - b.bucket) };
+  const [threshold] = thresholds;
+  return {
+    ...total,
+    ...(split ? parts : {}),
+    buckets: [...buckets.values()].sort((a, b) => a.bucket - b.bucket),
+    ...(counted ? long : {}),
+    ...(counted && thresholds.size === 1 && threshold !== undefined ? { longThresholdTokens: threshold } : {}),
+  };
 }
 
 /**

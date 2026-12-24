@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { BUCKET_WIDTH, COST_PARTS, LAST_BUCKET, bucketOf, totalInputTokensOf, costMicroUsd, costParts, priceOf, readRequests, sumRows, toRows, unpricedModels, withNewNames, type Price, type StoredRow, type ApiRequest } from '../src/usage.ts';
+import { BUCKET_WIDTH, COST_PARTS, LAST_BUCKET, bucketOf, totalInputTokensOf, costMicroUsd, costParts, isLongInput, longExtraCostMicroUsd, priceOf, readRequests, sumRows, toRows, unpricedModels, withNewNames, type Price, type StoredRow, type ApiRequest } from '../src/usage.ts';
 
 /** 写しの assistant の行（見本）。usage は、要る欄だけ上書きする。 */
 function line(id: string, at: string, usage: Record<string, unknown> = {}, extra: Record<string, unknown> = {}): string {
@@ -276,6 +276,56 @@ describe('額の内訳', () => {
   });
 });
 
+describe('長い入力の割増（castlist 6.4.0 の欄。t-6pqc）', () => {
+  test('境は「越えたら」: Haiku 5.5 は 100,000 ちょうどまで割増でなく、100,001 から割増。余分は 5 倍の額 − 1 倍の額', () => {
+    const at = request({ model: 'claude-haiku-5-5', inputTokens: 100_000 });
+    const over = request({ model: 'claude-haiku-5-5', inputTokens: 100_001 });
+    expect(isLongInput(at)).toBe(false);
+    expect(longExtraCostMicroUsd(at)).toBe(0);
+    expect(isLongInput(over)).toBe(true);
+    expect(longExtraCostMicroUsd(over)).toBe(Math.round(5 * 100_001 * 0.1) - Math.round(100_001 * 0.1));
+  });
+
+  test('gpt-6.3-astra は 272,000 ちょうどまで割増でなく、272,001 から。余分は欄ごとの Long の値段 − Short の値段（出力も入る）', () => {
+    const base = { model: 'gpt-6.3-astra', inputTokens: 100_000, outputTokens: 1_000_000, cacheReadTokens: 100_000, cacheWrite5mTokens: 72_000 };
+    expect(isLongInput(request(base))).toBe(false);
+    const over = request({ ...base, inputTokens: 100_001 });
+    expect(isLongInput(over)).toBe(true);
+    const long = Math.round(100_001 * 16 + 1_000_000 * 60 + 100_000 * 0.8 + 72_000 * 20);
+    const short = Math.round(100_001 * 8 + 1_000_000 * 40 + 100_000 * 0.4 + 72_000 * 10);
+    expect(longExtraCostMicroUsd(over)).toBe(long - short);
+    expect(costMicroUsd(over)).toBe(long);
+  });
+
+  test('速いリクエストは、同じ速いの倍で比べる（余分に速いの分を混ぜない）', () => {
+    const prices: Price[] = [{ model: 'x-long-fast', from: '2026-01-01', input: 1, output: 1, cacheRead: 1, cacheWrite5m: 1, cacheWrite1h: 1, long: { from: 10, input: 3, output: 3, cacheRead: 3, cacheWrite5m: 3, cacheWrite1h: 3 }, fastTimes: 2 }];
+    const fast = request({ model: 'x-long-fast', speed: 'fast', inputTokens: 11 });
+    // 割増の額は 11 × 3 × 2 = 66、比べる額は 11 × 1 × 2 = 22（速いの倍は両方に掛ける）。
+    expect(costMicroUsd(fast, prices)).toBe(66);
+    expect(longExtraCostMicroUsd(fast, prices)).toBe(44);
+  });
+
+  test('行は、割増の数・余分の額の和・境を持つ。割増の無い model は 0 と 0 で境は無く、値段の表に無い model の行には欄が無い', () => {
+    const rows = toRows([
+      request({ id: 'a', model: 'claude-haiku-5-5', inputTokens: 50_000 }),
+      request({ id: 'b', model: 'claude-haiku-5-5', inputTokens: 150_000 }),
+      request({ id: 'c', model: 'claude-haiku-5-5', cacheReadTokens: 200_000, outputTokens: 10 }),
+      request({ id: 'd', model: 'claude-opus-5-5', inputTokens: 500_000 }),
+      request({ id: 'e', model: 'claude-unknown-9', inputTokens: 500_000 }),
+      request({ id: 'f', model: 'gpt-6.3-astra', inputTokens: 200_000 }),
+    ]);
+    const of = (model: string) => rows.find(r => r.model === model)!;
+    const haiku = of('claude-haiku-5-5');
+    const extra = [request({ model: 'claude-haiku-5-5', inputTokens: 150_000 }), request({ model: 'claude-haiku-5-5', cacheReadTokens: 200_000, outputTokens: 10 })].map(r => longExtraCostMicroUsd(r)).reduce((a, b) => a + b, 0);
+    expect(haiku).toMatchObject({ apiRequestCount: 3, longRequestCount: 2, longExtraCostMicroUsd: extra, longThresholdTokens: 100_000 });
+    expect(haiku.longExtraCostMicroUsd).toBeLessThanOrEqual(haiku.costMicroUsd);
+    expect(of('claude-opus-5-5')).toMatchObject({ longRequestCount: 0, longExtraCostMicroUsd: 0 });
+    expect(of('claude-opus-5-5')).not.toHaveProperty('longThresholdTokens');
+    for (const field of ['longRequestCount', 'longExtraCostMicroUsd', 'longThresholdTokens']) expect(of('claude-unknown-9')).not.toHaveProperty(field);
+    expect(of('gpt-6.3-astra')).toMatchObject({ longRequestCount: 0, longExtraCostMicroUsd: 0, longThresholdTokens: 272_000 });
+  });
+});
+
 describe('total input tokens と段', () => {
   test('total input tokens は、入力 + cache の読み + cache の書き', () => {
     expect(totalInputTokensOf(request({ inputTokens: 1, outputTokens: 100, cacheReadTokens: 2, cacheWrite5mTokens: 3, cacheWrite1hTokens: 4 }))).toBe(10);
@@ -377,6 +427,17 @@ describe('toRows: 時計の 10 分の枠と種類ごとに 1 行', () => {
 });
 
 describe('sumRows: 読む側の決まり', () => {
+  test('長い入力の割増は、みな持つ時だけ足し、境はみな同じ時だけ残す（前の行・値段の表に無い model の行が混ざれば無い）', () => {
+    const [haiku] = toRows([request({ model: 'claude-haiku-5-5', inputTokens: 150_000 })]);
+    const [opus] = toRows([request({ inputTokens: 1_000 })]);
+    const [unknown] = toRows([request({ model: 'claude-unknown-9', inputTokens: 1_000 })]);
+    expect(sumRows([haiku!, haiku!])).toMatchObject({ longRequestCount: 2, longExtraCostMicroUsd: 2 * haiku!.longExtraCostMicroUsd!, longThresholdTokens: 100_000 });
+    const mixed = sumRows([haiku!, opus!]);
+    expect(mixed).toMatchObject({ longRequestCount: 1, longExtraCostMicroUsd: haiku!.longExtraCostMicroUsd });
+    expect(mixed).not.toHaveProperty('longThresholdTokens');
+    for (const field of ['longRequestCount', 'longExtraCostMicroUsd', 'longThresholdTokens']) expect(sumRows([haiku!, unknown!])).not.toHaveProperty(field);
+  });
+
   test('同じ 10 分の枠を 2 回に分けて送った行は、数を足し、いちばん長い値は大きい方を取る', () => {
     const requests = [
       request({ id: 'a', at: '2026-11-27T01:05:00.000Z', inputTokens: 300_000, outputTokens: 10 }),
