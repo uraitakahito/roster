@@ -65,6 +65,11 @@ export interface Context {
    * 試験は、試験用の口（mailroom/memory.ts）を返す物に替える。
    */
   mailroom: () => Promise<Mailroom>
+  /**
+   * ほかの project（space は、その project の状態の folder の名）の配りの口。TPM メンバーどうしの送り（roster other-tpm）だけが使い、相手の箱の TPM メンバーの受け手に置く。
+   * space ごとに 1 度だけ作る。自分の space を名指したら {@link mailroom} と同じ口を返す。試験は、2 つの project の口をつないだ物に替える。
+   */
+  mailroomOf: (space: string) => Promise<Mailroom>
   /** process を見る・止める口（名乗りが効いているか・待つ命令を止める。試験で替える）。 */
   procs: Procs
   /** 命令の結果に、返す行のほかに出す字（送る前の検査が、通す時に本文を出す。試験で替える）。 */
@@ -121,6 +126,12 @@ export function createContext(env: NodeJS.ProcessEnv = process.env, cwd: string 
   // 課題管理への書き込みは tracker.jsonl に残す。
   const tracker = new RecordedTracker(new RoutedTracker(config.trackers, exec, () => jiraTracker(exec, env, state)), state, actor(env));
   let room: Promise<Mailroom> | undefined;
+  const others = new Map<string, Promise<Mailroom>>();
+  const natsUrl = envOf(env, 'NATS_URL') || DEFAULT_NATS_URL;
+  const mailroom = (): Promise<Mailroom> => room ??= openMailroom(natsUrl, basename(state.dir)).catch((e: unknown) => {
+    room = undefined;
+    throw e;
+  });
   return {
     project,
     config,
@@ -135,10 +146,16 @@ export function createContext(env: NodeJS.ProcessEnv = process.env, cwd: string 
     now: () => new Date(),
     clients: { castlist: url => castlistClient(url), artifactShelf: url => artifactShelfClient(url), pagetray: url => pagetrayClient(url), fourKeys: url => fourKeysClient(url) },
     // 作るのに失敗した時（NATS の client を読めない）は、失敗を覚えたままにしない（次に呼ばれた時に、作り直す）。
-    mailroom: () => room ??= openMailroom(envOf(env, 'NATS_URL') || DEFAULT_NATS_URL, basename(state.dir)).catch((e: unknown) => {
-      room = undefined;
-      throw e;
-    }),
+    mailroom,
+    mailroomOf: (space) => {
+      if (space === basename(state.dir)) return mailroom();
+      const opened = others.get(space) ?? openMailroom(natsUrl, space).catch((e: unknown) => {
+        others.delete(space);
+        throw e;
+      });
+      others.set(space, opened);
+      return opened;
+    },
     procs: realProcs,
     print: lines => console.log(lines.join('\n')),
   };

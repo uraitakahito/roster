@@ -1,7 +1,7 @@
 // 決まりの命令の試験の足場: file の連携を使う project と、TPM メンバー・メンバーそれぞれの周りを作る。
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { FILE_TYPES, type FileRecord } from '../src/commands/file.ts';
 import type { PageRecord } from '../src/commands/page.ts';
 import { artifactShelfClient, DEFAULT_PAGES_URL, pagetrayClient } from '../src/commands/store.ts';
@@ -15,6 +15,7 @@ import type { Display, Runtime } from '../src/transport/types.ts';
 import { recipientName, recordDelivered, type ProcInfo, type Procs } from '../src/mail.ts';
 import { allRoles } from '../src/roster.ts';
 import { MemoryMailroom, MemoryPostOffice } from '../src/mailroom/memory.ts';
+import { TpmError } from '../src/skill-sets.ts';
 import type { Stored } from '../src/mailroom/types.ts';
 
 /** 課題の概要の節（40 字以上）のある依頼書。world が置き場に置く。 */
@@ -470,6 +471,8 @@ export interface World {
   hold: (to: string) => void
   /** hold をやめ、残っていた物を、受け手が hook で受け取った事にする。at は渡した時刻（無ければ今）。 */
   release: (to: string, at?: string) => Promise<void>
+  /** ほかの project（space は状態の folder の名）の預かる側をつなぐ（TPM メンバーどうしの送りの試験。mailroomOf がその口を返す）。 */
+  connect: (space: string, office: MemoryPostOffice) => void
   /** 命令を通さずに、その受け手宛ての 1 通を配りの口に置く（from は送り手の題）。置いた id を返す。 */
   send: (to: string, from: string, text: string) => Promise<{ id: string }>
 }
@@ -577,6 +580,8 @@ export function world(config: Record<string, unknown> = {}, env: NodeJS.ProcessE
   // 受け手のメンバーの hook に当たる口。置かれた物を取り置き、渡した記録を書いて「渡せた」と返す。
   const mailroom = new MemoryMailroom(office);
   const held = new Set<string>();
+  // ほかの project の預かる側（space → 預かる側）。TPM メンバーどうしの送りの試験が、2 つの World をつなぐ。
+  const connected = new Map<string, MemoryPostOffice>();
   const handOver = async (ctx: Context, box: string, when?: string): Promise<void> => {
     for (;;) {
       const taken = await mailroom.take(box, { max: 20, chars: Number.MAX_SAFE_INTEGER });
@@ -603,6 +608,12 @@ export function world(config: Record<string, unknown> = {}, env: NodeJS.ProcessE
         return Promise.resolve();
       },
       mailroom: () => Promise.resolve(room),
+      // ほかの project の口: connect でつないだ space だけ（その預かる側を見る口）。自分の space は自分の口。
+      mailroomOf: (space) => {
+        if (space === basename(ctx.state.dir)) return Promise.resolve(room);
+        const other = connected.get(space);
+        return other === undefined ? Promise.reject(new TpmError(`試験: project ${space} の口をつないでいません（World の connect）`)) : Promise.resolve(new MemoryMailroom(other));
+      },
       procs,
       print: lines => void printed.push(...lines),
     };
@@ -643,6 +654,7 @@ export function world(config: Record<string, unknown> = {}, env: NodeJS.ProcessE
       await (await tpm.mailroom()).put({ id, from, to: boxOf(to), text });
       return { id };
     },
+    connect: (space, other) => void connected.set(space, other),
     release: async (to, when) => {
       held.delete(to);
       await handOver(tpm, boxOf(to), when);
