@@ -174,7 +174,7 @@ project の folder と、集める folder（`folders`。無ければ直下の fo
 
 here-document の本文（置き換えの外）・命令の引数・commit の文・探す字の中は見ない。だから PR の本文・`git commit -F - <<'EOF'` の文・`grep`・`git grep`・`sed` の型・python の here-document に環境の名を書いても止まらない。そのかわり、字を命令として動かす道のうち、上に挙げた物のほかは通る（here-document や pipe で shell に流す `bash <<'X'`・`cat x | sh`・here-string・`bash -s`・`source /dev/stdin`、file に書いて動かす、`watch`・`su -c`・`env -S`・`trap`・`git rebase -x`・`git -c alias`・`tmux`・`sed e`・`npx -c`、`GIT_EDITOR`・`GIT_PAGER`・`GIT_SSH_COMMAND`、python・node・perl・awk・osascript に包む、`./up.sh --name db` のような包みの script の旗、stdin で `ssh` に渡す字、変数や alias を命令にする、など）。守りは、うっかり打つ手を止める物で、わざと包む手は止めきれない。
 
-自ずと動く file（`~/.zshenv`・`.git/hooks`）に書く命令も通る（次の命令から動く。Write の道具では前から通る）。広すぎると読むだけの命令も止まり、狭すぎるとすり抜けるので、その環境を変える命令の頭を書く。名の一部で当てていた項目（`ssh staging` が `ssh staging-01` に当たるなど）は、語で当てると当たらない（前は字の含みで止まったが、t-wdgr から通る）。前方一致で当てたい語には `*` を付ける（`ssh staging*`。2026-11-27 t-7j37 で、語で当てる形に替えた。台帳 #253）。
+自ずと動く file（`~/.zshenv`・`.git/hooks`）に書く命令も通る（次の命令から動く。Write のツールでは前から通る）。広すぎると読むだけの命令も止まり、狭すぎるとすり抜けるので、その環境を変える命令の頭を書く。名の一部で当てていた項目（`ssh staging` が `ssh staging-01` に当たるなど）は、語で当てると当たらない（前は字の含みで止まったが、t-wdgr から通る）。前方一致で当てたい語には `*` を付ける（`ssh staging*`。2026-11-27 t-7j37 で、語で当てる形に替えた。台帳 #253）。
 
 名を書かずに的を選ぶ命令も当てる（2026-11-27 t-9tac）。環境の名は、名を宣言する項目（`--name db`・`--name=db`・`-v db-data*`）から引き、終わりの語がその名の項目（`container stop db`・`container volume rm db-data*`）の、名の前の語を動詞（`container stop`）と読む。命令の中に動詞の語が続けて並び（間に挟まってよいのは旗とその値だけ）、その後ろの的（旗と `-s`・`-t` などの値を除いた語）が、無い（xargs で渡す・`-a` だけ）か、字で書いた名（英数字・`_`・`.`・`-`）でない語（`$(…)`・変数・glob・`{}`・`%`）を含むか、`--all` があれば、その環境に触るとみなす（`container stop --all`・`container rm -f $(container ls -q)`・`… | xargs container rm`）。名を宣言しない環境と、終わりの語が名でない項目（`container builder stop`）からは動詞を引かないので、`container volume inspect $V` のような読むだけの命令は止まらない。名を取らない命令（`container system stop`・`container prune`・`container volume prune`）は、項目に書いて当てる（roster の設定の `container-system`）。
 
@@ -221,7 +221,7 @@ TPM メンバーと、roster が起こすメンバーみなに、MCP の server 
     "openmetadata": {
       "url": "http://127.0.0.1:8808/mcp", // host は 127.0.0.1 か localhost の http（path は書ける）
       "headersHelper": "bin/om-mcp-headers", // この repo の root からの path（.. で外へ出ない）
-      "deny": ["create_entity", "patch_entity"], // 止める道具の名（mcp__<名>__ を付けずに）
+      "deny": ["create_entity", "patch_entity"], // 止めるツールの名（mcp__<名>__ を付けずに）
       "doc": "docs/src/mcp.md", // 設定の仕方の頁（つながらない時の警告に出す。任意）
     },
   },
@@ -230,8 +230,8 @@ TPM メンバーと、roster が起こすメンバーみなに、MCP の server 
 
 - **渡し方**: `roster run-role`（メンバーを起こす命令）と `roster start` が、起こすたびに合わせた設定を読み、状態の folder の `mcp/<Key>.jsonc`（TPM メンバーは `mcp/tpm.jsonc`。中身は JSON。`.json` にすると、roster の命令が起こる時に `.jsonc` へ名を替え、メンバーが読む前に消える）に Claude Code の MCP の設定（`type: "http"`・`url`・`headersHelper` の絶対の path）を書いて、`claude` に `--mcp-config <file>` を付ける。名簿には持たせないので、設定を直せば、前に振ったメンバーも次に起こす時から効く。**動いているメンバーは、閉じるまで前の設定のまま**（MCP を外したい時も同じ）。宣言が無ければ旗を付けない（今までのメンバーと同じ）。
 - **token**: `headersHelper` は、Claude Code がつなぐ時（session の始まり・つなぎ直し）に shell で動かす命令で、`{"Authorization": "Bearer …"}` のような字の値の JSON の object を stdout に出す。token は file から読んで stdout にだけ出し、repo・設定・引数・stderr に書かない（つながらない時の警告は stderr の頭の 1 行を写すので、roster は `Bearer` の後・JWT の形・40 字以上の英数字の並びを伏せてから写す）。
-- **止める**: `deny` の道具は、`--settings`（guard の hook）の `permissions.deny` に `mcp__<名>__<道具>` として足す。`bypassPermissions` のメンバーでも、道具の一覧から消える。server の側の権限（つなぐ token の持ち主の役）と合わせて守る。server の版上げで道具の名が変わると、名で止める `deny` は外れるので、版上げの時に見直す。
-- **つながらない時**: `roster start`（Product Manager の terminal で強めて出す）と `roster hello`（TPM メンバー・メンバーの名乗りの頭）が、宣言した server に `headersHelper` の header で MCP の `initialize` を送り（読むだけ。道具は呼ばない。`headersHelper` は 10 秒・server は 5 秒まで待つ）、つながらない物を警告の枠で出す。止めはしない（その居場所で `mcp__<名>__*` が使えないだけ）。
+- **止める**: `deny` のツールは、`--settings`（guard の hook）の `permissions.deny` に `mcp__<名>__<ツール>` として足す。`bypassPermissions` のメンバーでも、ツールの一覧から消える。server の側の権限（つなぐ token の持ち主の役）と合わせて守る。server の版上げでツールの名が変わると、名で止める `deny` は外れるので、版上げの時に見直す。
+- **つながらない時**: `roster start`（Product Manager の terminal で強めて出す）と `roster hello`（TPM メンバー・メンバーの名乗りの頭）が、宣言した server に `headersHelper` の header で MCP の `initialize` を送り（読むだけ。ツールは呼ばない。`headersHelper` は 10 秒・server は 5 秒まで待つ）、つながらない物を警告の枠で出す。止めはしない（その居場所で `mcp__<名>__*` が使えないだけ）。
 
 ```text
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -349,7 +349,7 @@ export ROSTER_EFFORT=medium
 - 状態 wait の字（待ち）も、替えるたびに castlist の待ちの表（castlist 6.2.0 から）に送る。字は秘密の決まった形を伏せてから送るが、走査が見つけるのは決まった形だけで、形の決まっていない秘密は見つけない（[メンバーのあいだの決まり](/protocol/#待ち)）。
 - session の登録のラベルに、`$CLAUDE_CODE_AUTO_COMPACT_WINDOW` が空でなければ、その値を `tpm.compact-window` として付ける。
 - session の登録のラベルに、`tpm.code-mode` を付ける（`$CLAUDE_CODE_EXPERIMENTAL_CODE_MODE` がちょうど `1` なら `on`、ほかは `off`。roster は `1` しか渡さない。利用者が自分の settings に `true` などで書いた会話は、Claude Code が Code Mode と読んでも `off` に残る）。
-- **道具の呼びの計測**（castlist 3.2.0 から。AI-60）: castlist を設定した時だけ、`roster run-role` が起こすメンバーの Claude Code に、OTLP の logs を castlist の `POST /v1/logs` へ送らせる。付けるのは `CLAUDE_CODE_ENABLE_TELEMETRY=1`・`OTEL_LOGS_EXPORTER=otlp`・`OTEL_EXPORTER_OTLP_LOGS_PROTOCOL=http/json`・`OTEL_EXPORTER_OTLP_LOGS_ENDPOINT=<castlist>/v1/logs`・`OTEL_METRICS_EXPORTER=none`・`OTEL_TRACES_EXPORTER=none` で、起こす環境と `--settings` の `env` の両方に書く（`--settings` の `env` が環境より先に効くため）。会話の中身・命令・道具の引数を送る旗（`OTEL_LOG_USER_PROMPTS` など 6 つ）は `0`、beta の計測（`ENABLE_BETA_TRACING_DETAILED` など）と、利用者の settings の `env` から混ざりうるほかの送り先・header・属性（`OTEL_EXPORTER_OTLP_ENDPOINT`・`OTEL_EXPORTER_OTLP_HEADERS`・`OTEL_EXPORTER_OTLP_LOGS_HEADERS`・`OTEL_RESOURCE_ATTRIBUTES`）は空にして、利用者の環境や settings に何があっても送らない（Claude Code 2.1.340 で、空の字が header と属性を消すことを確かめた）。起こす環境から、ほかの `OTEL_*` は外す。castlist は受けた出来事のうち道具の名・model の名・数だけを残す（[castlist の API](https://uraitakahito.github.io/castlist/api.html)）。メンバーの Bash の子の process には、`OTEL_*` は渡らない（Claude Code が外す）。castlist を設定していない project では何も付けない。
+- **ツールの呼びの計測**（castlist 3.2.0 から。AI-60）: castlist を設定した時だけ、`roster run-role` が起こすメンバーの Claude Code に、OTLP の logs を castlist の `POST /v1/logs` へ送らせる。付けるのは `CLAUDE_CODE_ENABLE_TELEMETRY=1`・`OTEL_LOGS_EXPORTER=otlp`・`OTEL_EXPORTER_OTLP_LOGS_PROTOCOL=http/json`・`OTEL_EXPORTER_OTLP_LOGS_ENDPOINT=<castlist>/v1/logs`・`OTEL_METRICS_EXPORTER=none`・`OTEL_TRACES_EXPORTER=none` で、起こす環境と `--settings` の `env` の両方に書く（`--settings` の `env` が環境より先に効くため）。会話の中身・命令・ツールの引数を送る旗（`OTEL_LOG_USER_PROMPTS` など 6 つ）は `0`、beta の計測（`ENABLE_BETA_TRACING_DETAILED` など）と、利用者の settings の `env` から混ざりうるほかの送り先・header・属性（`OTEL_EXPORTER_OTLP_ENDPOINT`・`OTEL_EXPORTER_OTLP_HEADERS`・`OTEL_EXPORTER_OTLP_LOGS_HEADERS`・`OTEL_RESOURCE_ATTRIBUTES`）は空にして、利用者の環境や settings に何があっても送らない（Claude Code 2.1.340 で、空の字が header と属性を消すことを確かめた）。起こす環境から、ほかの `OTEL_*` は外す。castlist は受けた出来事のうちツールの名・model の名・数だけを残す（[castlist の API](https://uraitakahito.github.io/castlist/api.html)）。メンバーの Bash の子の process には、`OTEL_*` は渡らない（Claude Code が外す）。castlist を設定していない project では何も付けない。
 - **Code Mode で起こす**: `roster assign <Key> … --code-mode` で振ったメンバーだけを、`CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1` で起こす（名簿の `codeMode` に残る）。動いているメンバーには効かない（`roster assign` が 1 行で知らせ、名簿も替えない）。Code Mode にするなら、閉じてから `--code-mode` を付けて振り直す。`--code-mode` を付けずに振り直したメンバーは、ふだんの形で起きる（前の振りから続かない。前のメンバーが Code Mode だった時は、`roster assign` が「外して起こした」の 1 行を出す）。Staff Engineer メンバーには付けられない（`roster assign --role staff-engineer --code-mode` は断る）。`claude -p` では Code Mode は効かない。
 - 起こす前（`roster start`・`roster assign`・`roster audit start`・`roster hello`）に `/healthz` を見て、castlist が応えなければ起こさずに止まる（[運用](/operations/#セッションの台帳castlist)）。
 - 送る物はどれも 1 度だけ送り（送り直さない）、書く要求と監査の検索は 6 秒まで、`/healthz` は 1 秒まで待つ。`AWS_MAX_ATTEMPTS` などの `AWS_*` の環境変数と `~/.aws/config` は読まない。
