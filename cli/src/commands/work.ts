@@ -13,10 +13,10 @@
 // - work-refused.jsonl: castlist が、ほかの訳（形の誤り・同じ id で違う本文など）で断った行と、諦めた行。送り直しても通らないので、控えから外してここに残す。
 // - work/live-since.jsonc: 初めて送れた時刻（後で、この時刻より前の出来事を記録から送り足す時の境）。
 import { createHash } from 'node:crypto';
-import { linkSync, mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import type { Context } from '../context.ts';
 import { castlistUrl, issuerOf, launchSession, putWork, type Reply, type WorkInput } from '../castlist.ts';
+import { dropFileLock, takeFileLockAsync, type FileLockOptions } from '../file-lock.ts';
 import { parsePullName, readReviews, sameTarget, type Review } from '../reviews.ts';
 import type { Party } from '../party.ts';
 import { currentSessionRef } from '../session.ts';
@@ -99,74 +99,20 @@ export function ownSession(ctx: Pick<Context, 'env'>): string | undefined {
 /** 控えの行の一覧。 */
 export const readPendingWork = (ctx: Pick<Context, 'state'>): PendingWork[] => ctx.state.read<{ items?: PendingWork[] }>(WORK_PENDING_FILE)?.items ?? [];
 
-/** 少し待つ（鍵を待つ間。ほかの処理を止めないよう、非同期で待つ）。 */
-const pause = (ms: number): Promise<void> => new Promise(resolve => setTimeout(resolve, ms));
+/** 鍵の決め（取った時刻と今は、ctx の時計で読む）。 */
+const lockOptions = (ctx: Pick<Context, 'now'>): FileLockOptions => {
+  const now = ctx.now();
+  return { staleMs: LOCK_STALE_MS, at: now.toISOString(), now: now.getTime(), busy: `${WORK_PENDING_FILE} の鍵（${WORK_LOCK_FILE}）が取れない` };
+};
 
-/** 鍵の file の、今の中身と印（中身の字・inode・書いた時刻）。無ければ undefined。 */
-function lockSeen(file: string): { text: string, ino: number, mtimeMs: number } | undefined {
-  try {
-    const s = statSync(file);
-    return { text: readFileSync(file, 'utf8'), ino: s.ino, mtimeMs: s.mtimeMs };
-  }
-  catch {
-    return undefined;
-  }
-}
-
-/**
- * 鍵が、取った process が落ちて残した物か。中身の時刻（at）が古い物。中身が空・読めない物（書いている途中かもしれない）は、取られているとみなし、
- * file の書いた時刻が古い時だけ残った物とみなす。
- */
-function staleLock(seen: { text: string, mtimeMs: number }, now: number): boolean {
-  try {
-    const at = (JSON.parse(seen.text) as { at?: unknown }).at;
-    if (typeof at === 'string' && !Number.isNaN(Date.parse(at))) return now - Date.parse(at) >= LOCK_STALE_MS;
-  }
-  catch {
-    // 空・読めない: 下の書いた時刻で決める。
-  }
-  return Date.now() - seen.mtimeMs >= LOCK_STALE_MS;
-}
-
-/**
- * 控えの鍵を取る。鍵は、隣に書き終えた file を link で置く（在れば失敗するので 1 人だけが取れ、中身の無い鍵は生まれない）。
- * 残った鍵は、消す前に読み直し、中身と印が見た時と同じ時だけ消す（その間に別の process が取り直した鍵を消さない）。取れれば、鍵の中身を返す。
- */
+/** 控えの鍵を取る（作りは file-lock.ts。残った鍵を外すのは、一度に 1 つの process だけ）。取れれば、鍵の中身を返す。 */
 export async function takeLock(ctx: Pick<Context, 'state' | 'now'>): Promise<string> {
-  const file = join(ctx.state.dir, WORK_LOCK_FILE);
-  mkdirSync(dirname(file), { recursive: true });
-  const text = JSON.stringify({ at: ctx.now().toISOString(), pid: process.pid, token: createHash('sha256').update(`${process.pid}-${Date.now()}-${Math.random()}`).digest('hex').slice(0, 16) });
-  const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
-  writeFileSync(tmp, text);
-  const started = Date.now();
-  try {
-    for (;;) {
-      try {
-        linkSync(tmp, file);
-        return text;
-      }
-      catch (e) {
-        if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
-      }
-      const seen = lockSeen(file);
-      if (seen !== undefined && staleLock(seen, ctx.now().getTime())) {
-        const again = lockSeen(file);
-        if (again !== undefined && again.text === seen.text && again.ino === seen.ino && again.mtimeMs === seen.mtimeMs) unlinkSync(file);
-        continue;
-      }
-      if (Date.now() - started > LOCK_WAIT_MS) throw new Error(`${WORK_PENDING_FILE} の鍵（${WORK_LOCK_FILE}）が取れない`);
-      await pause(50);
-    }
-  }
-  finally {
-    unlinkSync(tmp);
-  }
+  return (await takeFileLockAsync(join(ctx.state.dir, WORK_LOCK_FILE), LOCK_WAIT_MS, lockOptions(ctx))).text;
 }
 
 /** 取った鍵を外す（中身が自分の物の時だけ）。 */
 export function dropLock(ctx: Pick<Context, 'state'>, text: string): void {
-  const file = join(ctx.state.dir, WORK_LOCK_FILE);
-  if (lockSeen(file)?.text === text) unlinkSync(file);
+  dropFileLock({ file: join(ctx.state.dir, WORK_LOCK_FILE), text });
 }
 
 /** 控えの鍵を取って、控えを書き替える（同時に送るメンバーが、互いの行を消さないように）。鍵が取れなければ誤り（呼ぶ側が呑む）。 */

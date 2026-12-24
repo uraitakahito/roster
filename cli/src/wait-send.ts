@@ -18,10 +18,10 @@
 //   wait/pending.lock.reclaim: 残った鍵を外す権利（一度に 1 つの process だけが外す）。
 // - wait-refused.jsonl: castlist が断った（400・409）待ちの id と答えの番号だけ（字は書かない）。
 import { randomUUID } from 'node:crypto';
-import { linkSync, mkdirSync, readFileSync, renameSync, rmdirSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import type { Context } from './context.ts';
 import { castlistUrl, putWaitRow, type CastlistWaitKind, type Reply } from './castlist.ts';
+import { dropFileLock, takeFileLock, type HeldLock } from './file-lock.ts';
 import { maskSecrets } from './secrets.ts';
 import { currentSessionRef } from './session.ts';
 import { WAIT } from './protocol.ts';
@@ -79,116 +79,19 @@ export function waitText(text: string): string | undefined {
   return cut === '' ? undefined : cut;
 }
 
-/** 少し待つ（鍵を待つ間。状態を替える所は同期なので、同期で待つ）。 */
-const pauseSync = (ms: number): void => {
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-};
-
-/** 鍵の file の、今の中身と印。無ければ undefined。 */
-function lockSeen(file: string): { text: string, ino: number, mtimeMs: number } | undefined {
-  try {
-    const s = statSync(file);
-    return { text: readFileSync(file, 'utf8'), ino: s.ino, mtimeMs: s.mtimeMs };
-  }
-  catch {
-    return undefined;
-  }
-}
-
-/** 鍵が、取った process が落ちて残した物か（中身の時刻か、読めなければ書いた時刻が古い）。 */
-function staleLock(seen: { text: string, mtimeMs: number }): boolean {
-  try {
-    const at = (JSON.parse(seen.text) as { at?: unknown }).at;
-    if (typeof at === 'number') return Date.now() - at >= LOCK_STALE_MS;
-  }
-  catch {
-    // 空・読めない: 書いた時刻で決める。
-  }
-  return Date.now() - seen.mtimeMs >= LOCK_STALE_MS;
-}
-
-/** 取った鍵（file の path と、自分の鍵の中身）。 */
-export interface Held {
-  /** 鍵の file の path。 */
-  file: string
-  /** 自分が置いた鍵の中身（外す時に、自分の物かを見る）。 */
-  text: string
-}
-
 /**
- * 残った鍵を外す。外すのは、一度に 1 つの process だけ（隣の folder `<鍵>.reclaim` を mkdir で取った物）で、取った後に鍵を読み直し、
- * 見た時と中身と印が同じ時だけ消す（2 つの process が同じ残った鍵を見て、片方が消して取り直した新しい鍵を、もう片方が消さないように）。
- * 外す権利を取れた時だけ true（呼ぶ側はすぐ取り直す）。取れない時は false（呼ぶ側は締めを見て少し待つ）。
- * 権利の folder が LOCK_STALE_MS より古ければ、外す途中で落ちた process の物とみなし、自分だけの名へ rename で移してから消す
- * （同じ古い folder を 2 つの process が消しあう誤りを防ぐ）。その回は外さず、次の回に mkdir から取り直す。
- * 残る稀な競合: 古いと見た後に、ほかが古い folder を片付けて新しい権利を取ると、その新しい folder を移しうる（権利を持ったまま落ちた
- * process があり、その 30 秒後に 2 つ以上が同時に古いと見た時だけ。害は、送りが 1 回抜けるか、残った鍵の外し合いに戻るだけ。review-17）。
+ * 待ちの鍵を取る（作りは file-lock.ts。commands/work.ts の鍵と同じ: 書き終えた file を link で置き、残った鍵を外すのは一度に 1 つの process だけ）。
+ * 同期のまま待ち、waitMs の内に取れなければ誤り（呼ぶ側が扱う）。
  */
-function reclaim(file: string, seen: { text: string, ino: number, mtimeMs: number }): boolean {
-  const guard = `${file}.reclaim`;
-  try {
-    mkdirSync(guard);
-  }
-  catch (e) {
-    if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
-    try {
-      if (Date.now() - statSync(guard).mtimeMs >= LOCK_STALE_MS) {
-        const moved = `${guard}.${process.pid}.${randomUUID()}.gone`;
-        renameSync(guard, moved);
-        rmdirSync(moved);
-      }
-    }
-    catch {
-      // ほかの process が先に移した・権利を持つ process が今消した: 次の回に見直す。
-    }
-    return false;
-  }
-  try {
-    const again = lockSeen(file);
-    if (again !== undefined && again.text === seen.text && again.ino === seen.ino && again.mtimeMs === seen.mtimeMs) unlinkSync(file);
-  }
-  finally {
-    rmdirSync(guard);
-  }
-  return true;
-}
-
-/**
- * 鍵を取る（commands/work.ts の鍵と同じ作り: 書き終えた file を link で置く。在れば取れないので 1 人だけが取れ、中身の無い鍵は生まれない）。
- * waitMs の内に取れなければ誤り（呼ぶ側が扱う）。残った鍵は、外す権利を一度に 1 つの process だけが取って外す（reclaim）。
- */
-export function takeWaitLock(ctx: Pick<Context, 'state'>, waitMs: number): Held {
-  const file = join(ctx.state.dir, WAIT_LOCK_FILE);
-  mkdirSync(dirname(file), { recursive: true });
-  const text = JSON.stringify({ at: Date.now(), pid: process.pid, token: randomUUID() });
-  const tmp = `${file}.${process.pid}.${randomUUID()}.tmp`;
-  writeFileSync(tmp, text);
-  const until = Date.now() + Math.max(0, waitMs);
-  try {
-    for (;;) {
-      try {
-        linkSync(tmp, file);
-        return { file, text };
-      }
-      catch (e) {
-        if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
-      }
-      const seen = lockSeen(file);
-      // 外せた時だけすぐ取り直す。外す権利をほかが持つ時は、下の締めの判じと待ちへ進む（権利の folder が残っても回り続けない）。
-      if (seen !== undefined && staleLock(seen) && reclaim(file, seen)) continue;
-      if (Date.now() >= until) throw new Error('wait lock busy');
-      pauseSync(Math.min(20, Math.max(1, until - Date.now())));
-    }
-  }
-  finally {
-    unlinkSync(tmp);
-  }
+export function takeWaitLock(ctx: Pick<Context, 'state'>, waitMs: number): HeldLock {
+  const now = Date.now();
+  return takeFileLock(join(ctx.state.dir, WAIT_LOCK_FILE), waitMs, { staleMs: LOCK_STALE_MS, at: now, now, busy: 'wait lock busy' });
 }
 
 /** 取った鍵を外す（中身が自分の物の時だけ）。 */
-export function dropWaitLock(held: Held): void {
-  if (lockSeen(held.file)?.text === held.text) unlinkSync(held.file);
-}
+export const dropWaitLock = (held: HeldLock): void => {
+  dropFileLock(held);
+};
 
 /** 鍵を取って fn をする。取れなければ誤り。 */
 function withLock<T>(ctx: Pick<Context, 'state'>, waitMs: number, fn: () => T): T {
@@ -243,7 +146,7 @@ export function queueWait(ctx: Context, change: { text: string, hand: boolean, a
     writeLocal();
     return undefined;
   }
-  let held: Held;
+  let held: HeldLock;
   try {
     held = takeWaitLock(ctx, Math.min(LOCK_WAIT_MS, deadline - Date.now()));
   }
