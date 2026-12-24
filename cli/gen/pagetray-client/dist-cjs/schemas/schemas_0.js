@@ -30,6 +30,8 @@ const _aI = "actorIssuer";
 const _aR = "actorRef";
 const _c = "client";
 const _cA = "createdAt";
+const _cB = "causeBy";
+const _cI = "causeId";
 const _co = "count";
 const _d = "deliveries";
 const _dA = "deliveredAt";
@@ -53,11 +55,14 @@ const _n = "name";
 const _nT = "nextToken";
 const _no = "note";
 const _p = "projects";
+const _pIA = "pmInputAt";
 const _pa = "path";
 const _pr = "project";
 const _q = "q";
 const _r = "ref";
-const _rA = "resolvedAt";
+const _rA = "relayedAt";
+const _rAe = "resolvedAt";
+const _rI = "routeId";
 const _rT = "replyTo";
 const _s = "smithy.ts.sdk.synthetic.ai.pagetray";
 const _sA = "sentAt";
@@ -162,8 +167,8 @@ exports.GetMessageFacetsOutput$ = [3, n2, _GMFO,
 ];
 exports.ListMessagesInput$ = [3, n2, _LMI,
     0,
-    [_pr, _ke, _t, _f, _stat, _h, _q, _so, _mR, _nT],
-    [[0, { [_hQ]: _pr }], [0, { [_hQ]: _ke }], [0, { [_hQ]: _t }], [0, { [_hQ]: _f }], [0, { [_hQ]: _stat }], [0, { [_hQ]: _h }], [0, { [_hQ]: _q }], [0, { [_hQ]: _so }], [1, { [_hQ]: _mR }], [0, { [_hQ]: _nT }]]
+    [_pr, _ke, _t, _f, _stat, _h, _q, _so, _mR, _nT, _rI],
+    [[0, { [_hQ]: _pr }], [0, { [_hQ]: _ke }], [0, { [_hQ]: _t }], [0, { [_hQ]: _f }], [0, { [_hQ]: _stat }], [0, { [_hQ]: _h }], [0, { [_hQ]: _q }], [0, { [_hQ]: _so }], [1, { [_hQ]: _mR }], [0, { [_hQ]: _nT }], [0, { [_hQ]: _rI }]]
 ];
 exports.ListMessagesOutput$ = [3, n2, _LMO,
     0,
@@ -172,22 +177,22 @@ exports.ListMessagesOutput$ = [3, n2, _LMO,
 ];
 exports.Message$ = [3, n2, _M,
     0,
-    [_pr, _i, _h, _f, _t, _te, _sA, _stat, _cA, _uA, _ke, _dA, _vi, _d, _rT, _sen, _tP],
-    [0, 0, 0, 0, 0, 0, 5, 0, 5, 5, 0, 5, 0, 1, 0, () => exports.Sender$, 0], 10
+    [_pr, _i, _h, _f, _t, _te, _sA, _stat, _cA, _uA, _ke, _dA, _vi, _d, _rT, _sen, _tP, _rI, _cI, _cB, _rA, _pIA],
+    [0, 0, 0, 0, 0, 0, 5, 0, 5, 5, 0, 5, 0, 1, 0, () => exports.Sender$, 0, 0, 0, 0, 5, 5], 10
 ];
 exports.PutMessageInput$ = [3, n2, _PMI,
     0,
-    [_pr, _i, _h, _f, _t, _te, _sA, _stat, _aI, _aR, _ke, _dA, _vi, _d, _rT, _sI, _sR, _tP],
-    [[0, 1], [0, 1], 0, 0, 0, 0, 5, 0, [0, { [_hQ]: _aI }], [0, { [_hQ]: _aR }], 0, 5, 0, 1, 0, [0, { [_hQ]: _sI }], [0, { [_hQ]: _sR }], 0], 8
+    [_pr, _i, _h, _f, _t, _te, _sA, _stat, _aI, _aR, _ke, _dA, _vi, _d, _rT, _sI, _sR, _tP, _rI, _cI, _cB, _rA, _pIA],
+    [[0, 1], [0, 1], 0, 0, 0, 0, 5, 0, [0, { [_hQ]: _aI }], [0, { [_hQ]: _aR }], 0, 5, 0, 1, 0, [0, { [_hQ]: _sI }], [0, { [_hQ]: _sR }], 0, 0, 0, 0, 5, 5], 8
 ];
 exports.PutMessageOutput$ = [3, n2, _PMO,
     0,
-    [_pr, _i, _h, _f, _t, _te, _sA, _stat, _cA, _uA, _st, _ke, _dA, _vi, _d, _rT, _sen, _tP],
-    [0, 0, 0, 0, 0, 0, 5, 0, 5, 5, [1, 32], 0, 5, 0, 1, 0, () => exports.Sender$, 0], 11
+    [_pr, _i, _h, _f, _t, _te, _sA, _stat, _cA, _uA, _st, _ke, _dA, _vi, _d, _rT, _sen, _tP, _rI, _cI, _cB, _rA, _pIA],
+    [0, 0, 0, 0, 0, 0, 5, 0, 5, 5, [1, 32], 0, 5, 0, 1, 0, () => exports.Sender$, 0, 0, 0, 0, 5, 5], 11
 ];
 exports.Sender$ = [3, n2, _S,
     0,
-    [_is, _r, _rA, _ses],
+    [_is, _r, _rAe, _ses],
     [0, 0, 5, () => exports.SessionSummary$], 2
 ];
 exports.ValidationExceptionField$ = [3, n1, _VEF,

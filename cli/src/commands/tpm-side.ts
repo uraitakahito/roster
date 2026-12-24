@@ -29,7 +29,8 @@ import { issueCopy, launch, roleDefaults } from './launch.ts';
 import { clearMember, tidyMail } from './mail.ts';
 import { reviveStoppedStaff } from './codex-stopped.ts';
 import { pushLaunch, tidyUsage } from './usage.ts';
-import { assertRead, assertSettled, brief, issueCopyLine, recordLaunchAsk } from './messages.ts';
+import { assertRead, assertSettled, brief, briefCause, issueCopyLine, recordLaunchAsk } from './messages.ts';
+import { chooseCause, openCauses, type CauseFlags } from './route.ts';
 import { pageFolder } from './page.ts';
 import { markBrief } from './review-marks.ts';
 import { launchStaff, markBriefed, markDelivered, putStaffBrief, relabelStaff, STAFF, staffSubject } from './staff.ts';
@@ -210,6 +211,10 @@ export interface AssignOptions {
   mcp?: string[] | false
   /** 起こしたメンバーの roster hello を待つ秒。0 なら待たない。 */
   wait: number
+  /** 依頼書の元の頼みの id を名指す（--for。route.ts の chooseCause）。 */
+  for?: string
+  /** 命令が使われていない問いを選んで元の頼みにするのをやめる（--no-cause）。 */
+  noCause?: boolean
 }
 
 /**
@@ -281,6 +286,8 @@ async function assignMember(ctx: Context, subjectKey: string, options: AssignOpt
     await assertRead(ctx, `${existing.key} のメンバー`, existing.title);
     const choice = options.supersede === true ? 'supersede' : options.after === true ? 'after' : undefined;
     const settled = assertSettled(ctx, existing, 'assign', choice);
+    // 依頼書の元の頼み（route.ts）も、写しを置く前に決める（選べずに止まる回に、写しだけが増えないように）。Staff Engineer メンバーへの頼みは決めない。
+    const caused = subject === undefined ? briefCause(ctx, existing, causeFlags(options), choice === 'supersede') : undefined;
     // 続きのときも写しを作り直す（コメントが増えているため）。
     Object.assign(existing, await issueCopy(ctx, existing.issue ?? subjectKey, subjectKey, options.noIssueCopy));
     // メンバーの数の上限は、続きの依頼書でも替えられる（Product Manager が少なくしたい時に下げる。戻すなら 5）。名簿には、下の brief が書く。
@@ -297,7 +304,7 @@ async function assignMember(ctx: Context, subjectKey: string, options: AssignOpt
     else if (options.mcp !== undefined) existing.mcp = [...new Set([...existing.mcp ?? [], ...options.mcp])];
     // 送る前の検査を通ってから、頼みを依頼書にする（止まった回に、渡した事にしない）。
     const url = subject === undefined ? options.brief ?? '' : await putStaffBrief(ctx, subject, asks);
-    const sent = await brief(ctx, existing, url, options.note, settled === undefined || choice === undefined ? undefined : { text: settled, choice });
+    const sent = await brief(ctx, existing, url, options.note, settled === undefined || choice === undefined ? undefined : { text: settled, choice }, TPM_TITLE, caused);
     const previous = markBriefed(ctx, asks, url);
     markDelivered(ctx, asks, existing);
     // 続きの【brief】でも、課題がまだ To Do なら進行中にする（入れる前から進んでいる課題も、ここで揃う）。Staff Engineer メンバーは替えない。
@@ -322,6 +329,8 @@ async function assignMember(ctx: Context, subjectKey: string, options: AssignOpt
   }
   // 新しいメンバー（交代を含む）は背景を知らないので、依頼書に課題の概要の節を求める。続きの【brief】には求めない。
   if (options.brief !== undefined) await assertSummary(ctx, key, options.brief);
+  // 依頼書の元の頼み（route.ts）。選べない（使われていない問いが 2 つ以上）なら、写しを置く前・起こす前に止める。
+  const caused = options.brief === undefined || subject !== undefined ? { lines: [] } : chooseCause(ctx, causeFlags(options), () => openCauses(ctx, options.role === 'devops-engineer'));
   const issue = options.issue;
   const cwd = options.cwd ?? ctx.project;
   const defaults = roleDefaults(ctx, options.role, cwd);
@@ -360,11 +369,17 @@ async function assignMember(ctx: Context, subjectKey: string, options: AssignOpt
   const codeModeOff = existing?.codeMode === true && options.codeMode !== true ? ['Code Mode: 外して起こした（前のメンバーは Code Mode だった。続けるなら、閉じてから --code-mode で振り直す）'] : [];
   const more = [...(issue === undefined ? [] : [`課題の記録: ${recordingTo(ctx, issue)}`]), ...(mcp === undefined || mcp.length === 0 ? [] : [`書く MCP: ${mcp.join('・')}（許した。このメンバーにだけ渡す）`]), ...codeModeOff, ...(prs === undefined ? [] : [`依頼書の ${prs}（roster hello で渡す）`]), ...skew];
   // 起こす時に渡した依頼書を、送った記録に残す（最初の【done】の返事の先になる）。
-  const spawned = briefUrl === undefined ? undefined : (member: RoleRecord): void => void recordLaunchAsk(ctx, 'brief', member.key, TPM_TITLE, member, [briefUrl, issueCopyLine(member)].filter(v => v !== undefined).join(' '));
+  const spawned = briefUrl === undefined ? undefined : (member: RoleRecord): void => void recordLaunchAsk(ctx, 'brief', member.key, TPM_TITLE, member, [briefUrl, issueCopyLine(member)].filter(v => v !== undefined).join(' '), undefined, undefined, caused.route);
   const launched = await launch(ctx, record, existing !== undefined, options.wait, more, currentSessionRef(ctx.env), undefined, spawned);
   // 名乗ったメンバーの課題を進行中にする（名乗らずに止まれば launch が投げるので、替えない。--wait 0 なら起こした後に替える）。
-  return [...launched, ...startIssue(ctx, issue)];
+  return [...launched, ...caused.lines, ...startIssue(ctx, issue)];
 }
+
+/** assign の旗の、元の頼みの決め（route.ts）。 */
+const causeFlags = (options: Pick<AssignOptions, 'for' | 'noCause'>): CauseFlags => ({
+  ...(options.for === undefined ? {} : { for: options.for }),
+  ...(options.noCause === true ? { noCause: true } : {}),
+});
 
 /** 終わった居場所の残りを片付けたか。片付けを持たない口・表に無い頭の口（外した道具で起こした古い行）は、何もしない。 */
 function clearEnded(ctx: Context, address: string): boolean {

@@ -42,6 +42,7 @@ TPM（Technical Program Manager）メンバーが書く依頼書には、その�
 | `approvals/<環境>.jsonc` | Product Manager の承認と期限 |
 | `log.jsonl`・`infra.jsonl` | 送ったメッセージ（時刻・Key・見出し・本文・返事の先・送り手と届くメンバー。前の版の行には、送った後 2 秒の内に届いたかの `delivered` もある。今の版は書かず、運んだ道 `carrier: "nats"` と受け手の名を書く。メンバーを起こす時の依頼書で渡した頼みの行は、`carrier: "launch"` と印 `launch: true` を持つ（メッセージとしては送っていない。下の「返事の先」）。見た時刻は `cli/src/seen.ts` の口が、手元の渡した記録 `delivered.jsonl` から引く。運んだ道の無い古い行は、`deliveries.jsonl`・`shown/`・`returned.jsonl` から引く）と、`roster infra run` で打った命令の記録 |
 | `message-records.jsonl` | 送った記録を置き場に写せなかった回と、送り手を付けずに置いた回（時刻・メッセージの id・訳の短い字。後の回には `placed` の欄が付く。下の「[ページの置き場](#ページの置き場)」の「送った記録の写し」）。写せた時は書かない。1 度も写しそこねていない project には無い |
+| `pm-relayed.jsonl`・`pm-input.jsonc` | TPM メンバーの居場所だけ（下の「[道（元の頼み）](#道元の頼み)」）。`pm-relayed.jsonl` は【ask-pm】を Product Manager に伝えた時刻（id ごとに初めの 1 行。`roster wait pm` が書く）、`pm-input.jsonc` は人の入力の最後の時刻だけ（入力の字は持たない。人の入力の hook が書く）。`roster answer` が読み、【answer】の `pmInputAt` を決める |
 | `deliveries.jsonl` | 前の版の記録（もう増えない。読むだけ）。前の版で cmux が運んだメッセージの、送った・届いた・読んだ時刻の写し。見た時刻の口が、古い行（運んだ道の無い行）の届いた時刻に使う。同じ id の行は後ろが新しい。前の版を使っていない project には無い |
 | `tracker.jsonl` | `roster` が課題管理に書いた物（コメント・進行中・済み）。時刻・打ったメンバー・課題・記録の種類・通ったか。課題管理の履歴は人もメンバーも同じ account なので、`roster` の手かどうかはここで見分ける |
 | `guard.jsonl`・`gate.jsonl` | guard が止めた命令（頭の 300 字と訳。設定が読めず「guard が命令を見られません」で止めた回も、状態の folder が在れば入る）と、入口の検査が送る・置くのを止めた回（読んでいないメッセージ・merge していない PR・読めない PR・main の workflow がまだ動いている PR・main の workflow を読めない PR・同じメッセージの 2 度送り・TPM メンバーが送って済んでいない物・前の監査の文脈が残ったまま始めようとした監査）。`guard.jsonl` の `kind` の付いた行は止めた回でない: `kind: "folder-skipped"` は、設定の `folders` に書いた folder を、設定が無いので読み飛ばした記録（初めて見た時に 1 行。folder と探した file。[設定](/configuration/)。t-3sew） |
@@ -337,6 +338,33 @@ TPM メンバーの居場所の題は、頭に project の folder の名が付�
 - 頼みが記録に無い時（前の版で起こしたメンバー・記録の抜け）は、返事の先を付けずに送る（送るのを止めない）。
 - 片道の知らせ（【merged】【doc-fix】【incident】など）は、返事の先を持たない。
 - **メンバーを起こす時の頼みの行**: 新しいメンバーへの最初の依頼書と、Staff Engineer メンバーを起こす時のレビューの頼みは、メッセージとしては送らない（起こす時の依頼書で渡す）。メンバーを起こす命令（`roster assign`・`roster member add`・`roster ask review`）は、居場所を作った直後に、その頼みを送った記録に、印（`launch: true`・`carrier: "launch"`）の付いた行として残す（配りの口には置かない。置き場には `carried` の記録として写る）。その返事（最初の【done】・最初の【review】）にも返事の先が付く。Staff Engineer メンバーは、依頼書 1 つに 1 行（判定は依頼書ごとに 1 通で返る）で、行の id を頼みの記録の `ask` に書く。返っていない頼みのままメンバーを起こし直した時は、新しい行が、元の【ask-review】を返事の先に持ち（頼みが、前の頼みを閉じる）、判定は新しい行に返る。行の送り手は、TPM メンバーが起こし直した時も、頼んだ課題のメンバー。印の行は、依頼書の数えに積まない: 最初の依頼書は名簿の `firstBrief` で 1 つだけ数え、印の行からは id だけを借りる。「まだ見ていない物」と 2 度送りの検査にも数えない。行を書けなくても、メンバーは起こし、書けなかった事を命令の結果に 1 行出す。
+
+
+### 道（元の頼み）
+
+1 つの頼みから出たメッセージを、ほかのメンバーとほかの project まで 1 つの「道」としてつなぐ（t-2wz9）。返事の先（上）は 1 往復しかつながないので、【ask-devops】から DevOps Engineer メンバーへの依頼書、Product Manager の答えから出たほかの project への頼みなどが、途中で切れていた。送った行（`log.jsonl`）と置き場の記録（pagetray 4.2.0 から）に、3 つの欄を持つ（`cli/src/commands/route.ts`）。
+
+| 欄 | 中身 |
+|---|---|
+| `routeId` | 道の id。道を開いた頼みの id |
+| `causeId` | 元の頼みの id（命令が選んだか、名指した時だけ） |
+| `causeBy` | どう決めたか: `opened`（道を開いた）・`reply`（返事。返事の先の道に入る）・`named`（`--for` で名指した）・`picked`（命令が選んだ）・`outside`（道に入らない） |
+
+- **頼みは道を開く**: 【ask-pm】【ask-tpm】【ask-devops】【ask-other-tpm】【ask-review】【ask-lead】と、元の頼みも返事の先も無い【brief】（起こす時の頼みの行も）。`routeId` は自分の id。
+- **返事は、返事の先の道に入る**（`reply`）: 返事の先の行の `routeId` を写す。返事の先が道に入らない物なら、返事も入らない。返事の先が道の欄の無い前の版の行なら、`causeBy` だけを書く（道を推さない）。
+- **ほかは道に入らない**（`outside`。`routeId`・`causeId` を持たない）: 返事の先の無い【notify】（`--no-reply`）・【merged】【doc-fix】【incident】・名乗りなど。置き場も、`outside` に `routeId`・`causeId` を置く書き込みを 400 で断る。
+- **命令が選ぶのは、取り違えようの無い時だけ**（`picked`。依頼書だけ）: TPM メンバーが返事の先の無い依頼書を DevOps Engineer メンバーに送る時は【ask-devops】、自分のメンバーに送る時は、ほかの project の TPM メンバーから来た【ask-other-tpm】（相手の `log.jsonl` を読む）が候補。候補は、まだ開いていて元の頼みに使われていない問い: 道の欄を持つ行（この版の後に送った物）で、送ってから 24 時間の内（`CAUSE_WINDOW_MS`）、どの行の返事の先にもなっておらず、送った後にその Key へ【dismiss】が出ていない物。候補が 1 つなら付けて 1 行出し、2 つ以上なら送らずに止めて並べる（課題の写しのページを置く前・メンバーを起こす前に止める）。`--for <id>` で名指すか、`--no-cause` で選ばずに送る（`roster assign`）。**知らせ（【notify】）では選ばない**（どの知らせが相手の頼みを中へ回す物かを、命令は決められない）。
+- **名指す**（`named`）: `--for <id>`（`roster assign`・`roster notify`・`roster other-tpm ask`・`roster other-tpm notify`。知らせを道に入れるのは、これだけ）。自分の送った行か、相手の TPM メンバーから来た行を受け、その行の道に入る。Product Manager の答えから出たほかの project への頼みは、こうして答えの道に入れる。**時刻の近さや本文では付けない**（名指さない頼みは、新しい道を開く）。
+- 道は合わさない（1 つの送りは 1 つの道だけ）。ほかの project をまたぐ時は、置く物の送った行の写し（`sent` の label）が道の欄を運び、受けた側は相手の `log.jsonl` から道を引く。
+- 欄を書けない時（前の版の pagetray）も、送るのは止めない。4.1.0 の pagetray は知らない欄を読み飛ばす。
+
+**伝えた時刻と人の入力の時刻**
+
+Product Manager が答えるまでの長さを、命令が測れるようにする（t-2wz9）。
+
+- **伝えた時刻**（`relayedAt`）: TPM メンバーが `roster wait pm`（`--hand` は除く）を打った時に、まだ開いている【ask-pm】（上の候補と同じ数え方で、期限は 7 日。`RELAY_WINDOW_MS`。前の版の行は数えない）が 1 つなら、その時刻を状態の folder の `pm-relayed.jsonl` に控え、置き場のその【ask-pm】の記録に書き足す。初めの 1 度だけ（置き場も、あとの値で替えない）。0 か 2 つ以上なら書かない。メンバーの `roster wait pm` では書かない。
+- **人の入力の時刻**（`pmInputAt`）: 人の入力の hook（UserPromptSubmit の `roster mail prompt`）が、**TPM メンバーの居場所でだけ・最後の時刻だけ**を状態の folder の `pm-input.jsonc` に控える（入力の字は控えない。`cli/src/commands/input-time.ts`）。待つ者が起こした回（「手を止めている間に届いたメッセージです」）・待ち直しの回・裏の命令の終わりの知らせ（札 `task-notification`。札の不等号は hook に渡る時に替わりうるので、名だけで見る）・subagent の中では控えない（人の入力でない）。`roster answer` は、答えた【ask-pm】を伝えた時刻（無ければ送った時刻）より後の時刻なら、【answer】の行と置き場の記録の `pmInputAt` に書く。合う時刻が無ければ書かない。
+- hook はどのメンバーも使うので、控えに落ちても、入力とメッセージの渡しを止めない（誤りを呑み、【answer】に時刻が付かないだけ）。
 
 ## 入口の検査
 

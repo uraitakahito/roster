@@ -75,6 +75,8 @@ describe('送った記録を置き場に写す', () => {
       text: '【notify】A で進める',
       sentAt: NOW,
       state: 'waiting',
+      // 返事の先の無い知らせは道に入らない（route.ts。pagetray 4.2.0 から）。
+      causeBy: 'outside',
       createdAt: expect.any(String) as string,
       updatedAt: expect.any(String) as string,
     }]);

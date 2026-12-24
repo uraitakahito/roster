@@ -12,6 +12,7 @@ import { otherProjectState, projectStateDirsIn, State } from '../state.ts';
 import { tidyMail, UNLOGGED_AFTER_MS } from './mail.ts';
 import { copyMessageRecord } from './message-record.ts';
 import { assertRead, OTHER_PROJECT_LABEL, SENT_LABEL, toOtherTpm, wait, type Sent } from './messages.ts';
+import { chooseCause, replyRoute } from './route.ts';
 import { tpmShownTitle } from './tpm-side.ts';
 import { incidentWork, sendWork } from './work.ts';
 
@@ -279,15 +280,19 @@ export interface OtherAskOptions {
   key?: string
   pmAnswer?: string
   pmQuote?: string
+  /** 元の頼みの id（--for。Product Manager の答えから出た頼みなど。時刻では付けない。route.ts）。 */
+  for?: string
 }
 
 /** 【ask-other-tpm】ほかの project の TPM メンバーへ、問い・頼みを送る（返事を待つ）。 */
 export async function otherTpmAsk(ctx: Context, project: string, options: OtherAskOptions): Promise<string[]> {
   if (options.waitingFor.trim() === '') throw new TpmError('--waiting-for に、何を待つかを書いてください。送っていません');
   const pm = pmLines(ctx, options.pmAnswer, options.pmQuote);
+  // 名指した元の頼みの道に入る（無ければ、この頼みが道を開く。ほかの project の TPM メンバーは、送った行の道の id で同じ道に返す）。
+  const caused = chooseCause(ctx, options.for === undefined ? {} : { for: options.for });
   const peer = await prepare(ctx, 'roster other-tpm ask', project, options.text);
-  const sent = await toOtherTpm(ctx, 'ask-other-tpm', options.key ?? 'tpm', tpmShownTitle(ctx.project), peer.record.address, compose(ctx, 'ask', options.text, pm), peer.space);
-  return [...sentLines(ctx, peer, sent), ...wait(ctx, 'tpm', `${peer.name} の TPM メンバー: ${options.waitingFor}`)];
+  const sent = await toOtherTpm(ctx, 'ask-other-tpm', options.key ?? 'tpm', tpmShownTitle(ctx.project), peer.record.address, compose(ctx, 'ask', options.text, pm), peer.space, undefined, caused.route === undefined ? {} : { route: caused.route });
+  return [...caused.lines, ...sentLines(ctx, peer, sent), ...wait(ctx, 'tpm', `${peer.name} の TPM メンバー: ${options.waitingFor}`)];
 }
 
 /** roster other-tpm notify の旗。 */
@@ -299,13 +304,15 @@ export interface OtherNotifyOptions {
   key?: string
   pmAnswer?: string
   pmQuote?: string
+  /** 元の頼みの id（--for。route.ts）。 */
+  for?: string
 }
 
 /**
  * 返事の先を決める。名指した id は、相手から来た、まだ答えていない【ask-other-tpm】だけを受ける（知らせへの返事・2 度目の答えは断る）。
  * 名指さず、相手から来たまだ答えていない問いが 1 つなら、それ。2 つ以上なら止めて並べる。0 なら付けない（知らせ）。
  */
-function replyOf(ctx: Context, peer: Peer, options: OtherNotifyOptions): { replyTo?: string, note?: string } {
+function replyOf(ctx: Context, peer: Peer, options: OtherNotifyOptions): { replyTo?: string, note?: string, target?: Sent } {
   if (options.replyTo !== undefined && options.noReply === true) throw new TpmError('--reply-to と --no-reply は一緒に書けません。送っていません');
   if (options.noReply === true) return {};
   const { mine, theirs } = exchanged(ctx, peer);
@@ -317,7 +324,7 @@ function replyOf(ctx: Context, peer: Peer, options: OtherNotifyOptions): { reply
     if (target === undefined) throw new TpmError(`--reply-to の ${id} は、${peer.name} の TPM メンバーとの間のメッセージにありません。送っていません`);
     if (target.heading !== 'ask-other-tpm' || !theirs.includes(target)) throw new TpmError(`--reply-to の ${id} は、${peer.name} の TPM メンバーから来た【ask-other-tpm】ではありません。知らせ（【notify-other-tpm】）や自分の送った物には返せません（回り続けを止めるため）。送っていません`);
     if (answered.has(id)) throw new TpmError(`【ask-other-tpm】${id} には、もう答えています（答えは 1 通まで）。足すことがあれば、新しい問い（roster other-tpm ask）か、--no-reply の知らせにしてください。送っていません`);
-    return { replyTo: id };
+    return { replyTo: id, target };
   }
   const open = asks.filter(a => !answered.has(a.id));
   const [one] = open;
@@ -325,7 +332,7 @@ function replyOf(ctx: Context, peer: Peer, options: OtherNotifyOptions): { reply
   if (open.length > 1) {
     throw new TpmError([`${peer.name} の TPM メンバーから来て、まだ答えていない【ask-other-tpm】が ${String(open.length)} つあります。--reply-to <id> で名指すか、問いへの答えでなければ --no-reply を付けて打ち直してください。送っていません`, ...open.map(a => `- ${a.id}（${a.at}）${firstLine(a.text)}`)].join('\n'));
   }
-  return { replyTo: one.id, note: `返事の先: ${peer.name} の TPM メンバーの【ask-other-tpm】${one.id}（${one.at}）` };
+  return { replyTo: one.id, target: one, note: `返事の先: ${peer.name} の TPM メンバーの【ask-other-tpm】${one.id}（${one.at}）` };
 }
 
 /** 本文の、重みの行の次の 1 行（問いの見出しに出す）。 */
@@ -336,9 +343,12 @@ export async function otherTpmNotify(ctx: Context, project: string, options: Oth
   const pm = pmLines(ctx, options.pmAnswer, options.pmQuote);
   const peer = await prepare(ctx, 'roster other-tpm notify', project, options.text);
   const reply = replyOf(ctx, peer, options);
-  const extra = { ...(reply.replyTo === undefined ? { noReply: true as const } : {}), ...(options.escalated === true ? { escalated: true as const } : {}) };
+  // 道: 名指せばその道。答えなら、相手の頼みの道（相手の log.jsonl の行の道の id）に入る。どちらでもない知らせは、道に入らない（既定）。
+  const caused = chooseCause(ctx, options.for === undefined ? {} : { for: options.for });
+  const route = caused.route ?? (reply.target === undefined ? undefined : replyRoute(reply.target));
+  const extra = { ...(reply.replyTo === undefined ? { noReply: true as const } : {}), ...(options.escalated === true ? { escalated: true as const } : {}), ...(route === undefined ? {} : { route }) };
   const sent = await toOtherTpm(ctx, 'notify-other-tpm', options.key ?? 'tpm', tpmShownTitle(ctx.project), peer.record.address, compose(ctx, 'notify', options.text, pm), peer.space, reply.replyTo, extra);
-  return [...(reply.note === undefined ? [] : [reply.note]), ...sentLines(ctx, peer, sent)];
+  return [...(reply.note === undefined ? [] : [reply.note]), ...caused.lines, ...sentLines(ctx, peer, sent)];
 }
 
 /** 止める・戻す（Product Manager の言葉を添える）。 */

@@ -21,7 +21,9 @@ import { tidyMail } from './mail.ts';
 import { tidyUsage } from './usage.ts';
 import { incidentWork, messageWork, sendWork } from './work.ts';
 import { reviveStoppedStaff } from './codex-stopped.ts';
-import { copyMessageRecord } from './message-record.ts';
+import { copyMessageRecord, copyRelayed } from './message-record.ts';
+import { inputTimeBetween } from './input-time.ts';
+import { chooseCause, defaultRoute, markRelayed, openCauses, relayedAt, routeFields, type CauseBy, type CauseFlags, type Caused, type Route } from './route.ts';
 import { closeIssue } from './issue.ts';
 import { markEscalated } from './review-marks.ts';
 import { pageKey } from './store.ts';
@@ -99,6 +101,17 @@ export interface Sent {
   /** 【notify-other-tpm】の行だけ: 2 人で決まらず、Product Manager に上げた事の知らせ（--escalated）。調整役を足す目安の数え（roster other-tpm list）。 */
   escalated?: true
   /**
+   * 道の id（t-2wz9。道を開いた頼みの id）。送る命令が書き、置き場の routeId に写す（pagetray 4.2.0 から。前の版の置き場は読み捨てる）。
+   * 前の版の行と、道の欄の無い前の行への返事には無い。
+   */
+  routeId?: string
+  /** 元の頼みの id（この送りを出す元になった頼み。名指した・命令が選んだ時だけ）。置き場の causeId。 */
+  causeId?: string
+  /** 道への入り方（route.ts の CauseBy）。置き場の causeBy。前の版の行には無い。 */
+  causeBy?: CauseBy
+  /** 【answer】の行だけ: answer の前の、TPM メンバーの居場所への最後の人の入力の時刻（ISO。input-time.ts）。置き場の pmInputAt。合う時刻が無ければ無い。 */
+  pmInputAt?: string
+  /**
    * 受け手の待つ者が切れていた時の、送り手に出す 1 行（`waiterNotice` が作る）。送る命令の結果にだけ載せ、記録（log.jsonl・置き場）には書かない。
    */
   notice?: string
@@ -173,10 +186,9 @@ const queueDownNext = (ctx: Pick<Context, 'env'>): string => envOf(ctx.env, 'KEY
  * メッセージを配りの口（NATS）に置き、作った id を返す。長すぎる本文は置かずに誤り。配りの口が誤りなら、置けていないとして止まる（queueDown）。
  * labels は、送った側の記録の欄（deliver の注）。
  */
-async function post(ctx: Context, box: Recipient, from: string, text: string, replyTo: string | undefined, labels: Record<string, string>, space?: string): Promise<string> {
+async function post(ctx: Context, id: string, box: Recipient, from: string, text: string, replyTo: string | undefined, labels: Record<string, string>, space?: string): Promise<string> {
   const length = text.length;
   if (length > NATS_TEXT_MAX) throw new TpmError(`本文が長すぎます（${length} 字。メッセージキューで送れるのは ${NATS_TEXT_MAX} 字まで）。長い本文はページに書いて（roster page put）、URL を送ってください。送っていません`);
-  const id = randomUUID();
   try {
     await (await (space === undefined ? ctx.mailroom() : ctx.mailroomOf(space))).put({ id, from, to: box, text, ...(replyTo === undefined ? {} : { replyTo }), labels });
   }
@@ -210,7 +222,7 @@ async function assertReachable(ctx: Context, party: Party): Promise<void> {
  * 置く物には、送った側の記録の欄（Key・見出し・送り手と受け手の Key・送った時刻）を持たせる（commands/mail.ts の sentFrom が読む）。
  * to は、記録の行に残す居場所の宛先（運ぶのには使わない）。
  */
-async function deliver(ctx: Context, id: HeadingId, key: string, from: string, to: string, body: string, recipient: Party, replyTo?: string, extra: Pick<Sent, 'settle' | 'peer' | 'briefs' | 'noReply'> = {}): Promise<string> {
+async function deliver(ctx: Context, id: HeadingId, key: string, from: string, to: string, body: string, recipient: Party, replyTo?: string, extra: SentExtra = {}): Promise<string> {
   return sentNote(await deliverSent(ctx, id, key, from, to, body, recipient, replyTo, extra));
 }
 
@@ -218,14 +230,23 @@ async function deliver(ctx: Context, id: HeadingId, key: string, from: string, t
 const sentNote = (sent: Sent): string => `送った: 【${sent.heading}】→ ${sent.to}（${SENT_NOTE}）${sent.notice === undefined ? '' : `\n${sent.notice}`}`;
 
 /**
+ * 送る行に足す欄。route は、名指し・選びで決めた道（無ければ、返事の先と見出しから決める。route.ts の defaultRoute）。
+ */
+export type SentExtra = Pick<Sent, 'settle' | 'peer' | 'briefs' | 'noReply' | 'otherProject' | 'escalated' | 'pmInputAt'> & { route?: Route };
+
+/**
  * {@link deliver} と同じに送り、送った記録の行を返す（送った id を、頼みの記録に書く所が使う）。
  * 置いた後に、受け手の待つ者が切れていないかを見て（{@link waiterNotice}）、切れていれば返す行の notice に載せる。
  * plain は、送る命令の中から送る知らせ（待つ者が切れた【incident】）の印: 2 度送りの検査と、待つ者を見る所を通さない（入れ子に止まらないため）。
  */
-async function deliverSent(ctx: Context, id: HeadingId, key: string, from: string, to: string, body: string, recipient: Party, replyTo?: string, extra: Pick<Sent, 'settle' | 'peer' | 'briefs' | 'noReply' | 'otherProject' | 'escalated'> = {}, plain = false): Promise<Sent> {
+async function deliverSent(ctx: Context, id: HeadingId, key: string, from: string, to: string, body: string, recipient: Party, replyTo?: string, extra: SentExtra = {}, plain = false): Promise<Sent> {
   if (!plain) await assertNotRepeat(ctx, id, from, to, body, replyTo);
   const text = message(id, body);
   const box = recipientName(recipient);
+  // id は置く前に作る（道を開く頼みは、自分の id が道の id。置く物の送った行にも道の欄を持たせ、受け手の書き足しと相手の project の返事が同じ道を引く）。
+  const messageId = randomUUID();
+  const { route, ...rest } = extra;
+  const routed = routeFields(route ?? defaultRoute(() => ctx.state.lines<Sent>('log.jsonl'), id, messageId, replyTo));
   // 置く物に、置き場の記録に要る欄を持たせる（受け手の側が、この session の log.jsonl を読まずに、同じ値の記録を書き足せるように。
   // 受け手が待っていると、こちらが log.jsonl に書く前に、受け手の書き足しが置き場に先に着くことがある）。
   const at = ctx.now().toISOString();
@@ -236,7 +257,8 @@ async function deliverSent(ctx: Context, id: HeadingId, key: string, from: strin
     from,
     to,
     ...(replyTo === undefined ? {} : { replyTo }),
-    ...extra,
+    ...rest,
+    ...routed,
     sender: selfParty(ctx.env),
     recipient,
     carrier: 'nats',
@@ -247,7 +269,7 @@ async function deliverSent(ctx: Context, id: HeadingId, key: string, from: strin
   // ほかの project の TPM メンバーへ送る物は、相手の space の箱に置き、送った側の space を欄 other-project に持たせる。
   const other: Record<string, string> = extra.otherProject === undefined ? {} : { [OTHER_PROJECT_LABEL]: basename(ctx.state.dir) };
   const labels = { key, heading: id, from: selfParty(ctx.env).key, at, to: recipient.key, [SENT_LABEL]: JSON.stringify(line), ...other };
-  const sentId = await post(ctx, box, from, text, replyTo, labels, extra.otherProject);
+  const sentId = await post(ctx, messageId, box, from, text, replyTo, labels, extra.otherProject);
   const sent: Sent = { ...line, text, id: sentId };
   ctx.state.append('log.jsonl', sent);
   copyMessageRecord(ctx, sent);
@@ -335,7 +357,8 @@ async function noticeGone(ctx: Context, box: Recipient, recipient: Party, gone: 
  * （送り手の名 from と、送り手のメンバー sender を食い違わせない）。
  * replyTo は、この行が閉じる前の頼み（返っていない頼みのままメンバーを起こし直した時の、元の【ask-review】）。
  */
-export function recordLaunchAsk(ctx: Context, id: 'brief' | 'ask-review', key: string, from: string, member: RoleRecord, body: string, asker?: RoleRecord, replyTo?: string): string {
+export function recordLaunchAsk(ctx: Context, id: 'brief' | 'ask-review', key: string, from: string, member: RoleRecord, body: string, asker?: RoleRecord, replyTo?: string, route?: Route): string {
+  const messageId = randomUUID();
   const sent: Sent = {
     at: ctx.now().toISOString(),
     key,
@@ -348,8 +371,9 @@ export function recordLaunchAsk(ctx: Context, id: 'brief' | 'ask-review', key: s
     recipient: partyOf(member),
     carrier: 'launch',
     launch: true,
+    ...routeFields(route ?? defaultRoute(() => ctx.state.lines<Sent>('log.jsonl'), id, messageId, replyTo)),
     text: message(id, body),
-    id: randomUUID(),
+    id: messageId,
   };
   ctx.state.append('log.jsonl', sent);
   copyMessageRecord(ctx, sent);
@@ -416,7 +440,7 @@ function workspaceOf(ctx: Context, role: RoleRecord): string {
  * 仕事を振る者（TPM メンバー。repo のメンバーには、その Tech Lead メンバー）からメンバーへ。居場所が無ければ止まる。
  * from は送り手の名（TPM メンバーの題か、Tech Lead メンバーの名簿の題）。記録の行の Key は、どちらも受け手の Key（依頼書の数えが、受け手の Key の行を読む）。
  */
-async function toRole(ctx: Context, role: RoleRecord, id: HeadingId, body: string, replyTo?: string, extra: Pick<Sent, 'settle' | 'noReply'> = {}, from: string = TPM_TITLE): Promise<string> {
+async function toRole(ctx: Context, role: RoleRecord, id: HeadingId, body: string, replyTo?: string, extra: Pick<SentExtra, 'settle' | 'noReply' | 'route' | 'pmInputAt'> = {}, from: string = TPM_TITLE): Promise<string> {
   // 渡せない物・期限切れを記録し、命令の結果に 1 通につき 1 度だけ出す（TPM メンバーの session だけ。メンバーの session では何もしない）。
   const ended = await tidyMail(ctx, { sweep: false });
   if (ended.length > 0) ctx.print(ended);
@@ -454,7 +478,7 @@ export async function toPeer(ctx: Context, self: RoleRecord, peer: RoleRecord, i
  * TPM メンバーが、ほかの project の TPM メンバーへじかに（roster other-tpm）。space は相手の project の状態の folder の名、to は相手の TPM メンバーの居場所の宛先。
  * 相手の space の箱の、TPM メンバーの受け手に置き、送った記録は自分の log.jsonl にだけ書く。送った記録の行を返す。
  */
-export async function toOtherTpm(ctx: Context, id: 'ask-other-tpm' | 'notify-other-tpm', key: string, from: string, to: string, body: string, space: string, replyTo?: string, extra: Pick<Sent, 'noReply' | 'escalated'> = {}): Promise<Sent> {
+export async function toOtherTpm(ctx: Context, id: 'ask-other-tpm' | 'notify-other-tpm', key: string, from: string, to: string, body: string, space: string, replyTo?: string, extra: Pick<SentExtra, 'noReply' | 'escalated' | 'route'> = {}): Promise<Sent> {
   return deliverSent(ctx, id, key, from, to, body, { key: TPM_PARTY }, replyTo, { ...extra, otherProject: space });
 }
 
@@ -989,7 +1013,9 @@ export function wait(ctx: Context, kind: WaitKind, what: string, options: { hand
   const record: WaitRecord = { kind, text, at: ctx.now().toISOString() };
   if (options.hand !== true) {
     ctx.state.write(waitFile(address), record);
-    return [`状態: ${text}`];
+    // TPM メンバーが Product Manager の答えを待つ: 開いた【ask-pm】が 1 つなら、伝えた時刻を書く（route.ts。メンバーの wait pm では書かない）。
+    const relayed = kind === 'pm' && selfParty(ctx.env).key === TPM_PARTY ? markRelayed(ctx, (sent, at) => copyRelayed(ctx, sent, at)) : [];
+    return [`状態: ${text}`, ...relayed];
   }
   const asked = before?.kind === 'pm' && before.hand !== undefined
     // 移す前の --hand の番号は、移した時に振り直した project では was の番号（AI-61）。
@@ -1568,8 +1594,19 @@ export async function reportDecided(ctx: Context, options: DecidedOptions): Prom
 
 // ---- TPM メンバーが打つ ----
 
+/**
+ * TPM メンバーの依頼書の元の頼み（route.ts）。返事の先（取り消す依頼書か、まだ応えていない問いが 1 つ）が無い時だけ、使われていない問いから選ぶ。
+ * 選べなければ投げる。課題の写しのページを置く前に呼ぶ（止まった回に写しだけが増えないように。PR #655 の review-8）。
+ */
+export function briefCause(ctx: Context, role: RoleRecord, flags: CauseFlags, supersede: boolean): Caused {
+  const replyTo = supersede
+    ? unsettled(ctx, role, workspaceOf(ctx, role)).briefs.find(b => b.id !== undefined)?.id
+    : askReply(ctx, role, 'tpm', false).replyTo;
+  return chooseCause(ctx, flags, replyTo === undefined ? () => openCauses(ctx, role.role === 'devops-engineer') : undefined);
+}
+
 /** 動いているメンバーに、新しい依頼書を送る。 */
-export async function brief(ctx: Context, role: RoleRecord, url: string, note?: string, settled?: { text: string, choice: SettleChoice }, from: string = TPM_TITLE): Promise<string[]> {
+export async function brief(ctx: Context, role: RoleRecord, url: string, note?: string, settled?: { text: string, choice: SettleChoice }, from: string = TPM_TITLE, caused: Caused = { lines: [] }): Promise<string[]> {
   await assertRead(ctx, `${role.key} のメンバー`, role.title);
   // 依頼書と一言の中の PR の今の状態を足す（R24 の (b)。Staff Engineer メンバーの依頼書は、レビューの頼みから命令が作るので見ない）。
   const prs = role.role === 'staff-engineer' ? undefined : await briefPrNow(ctx, url, note);
@@ -1578,14 +1615,16 @@ export async function brief(ctx: Context, role: RoleRecord, url: string, note?: 
   const superseded = settled?.choice === 'supersede' ? unsettled(ctx, role, workspaceOf(ctx, role)).briefs.find(b => b.id !== undefined)?.id : undefined;
   // 取り消す依頼書が無ければ、そのメンバーのまだ応えていない問いが 1 つの時、それを返事の先にする（仕事を振る者は、問いに次の依頼書で応えることがある）。
   const asked: AskReply = superseded === undefined ? askReply(ctx, role, from === TPM_TITLE ? 'tpm' : 'lead', false) : { lines: [] };
-  const sent = await toRole(ctx, role, 'brief', body, superseded ?? asked.replyTo, { settle: settled?.choice ?? 'none' }, from);
+  const replyTo = superseded ?? asked.replyTo;
+  // 元の頼み（caused）は、TPM メンバーの依頼書の時に、呼ぶ所が写しの前に決めて渡す（briefCause）。渡らなければ（Staff Engineer メンバー・Tech Lead メンバーの依頼書）決めない。
+  const sent = await toRole(ctx, role, 'brief', body, replyTo, { settle: settled?.choice ?? 'none', ...(caused.route === undefined ? {} : { route: caused.route }) }, from);
   role.brief = url;
   delete role.dismissed;
   // 起こした時の依頼書の PR の状態は、もう古い（roster hello が出すのは最初の依頼書の物）。
   delete role.prNow;
   writeRole(ctx, role);
   // 問いを返事の先にした時は、【notify】と同じに、付けたことを出す（黙って付けない）。
-  return [sent, ...asked.lines, ...prLines(prs)];
+  return [sent, ...asked.lines, ...caused.lines, ...prLines(prs)];
 }
 
 /** 課題の写しの一言（【brief】とメンバーの roster hello）。写しも、作らなかった訳も無ければ undefined。 */
@@ -1652,10 +1691,23 @@ export async function answer(ctx: Context, key: string, options: AnswerOptions):
   const body = withPrNow('answer', options.text, prs);
   const recorded = record(ctx, role, { kind: '決定', role: 'TPM', summary: oneLine(options.text), links: [], points: [] });
   // 返事の先は、旗が無ければ、答えた確認を送った【ask-pm】（いくつもあれば、いちばん古い物）。
-  const sent = await toRole(ctx, role, 'answer', body, options.replyTo ?? askedPm(ctx, key, pages));
+  const replyTo = options.replyTo ?? askedPm(ctx, key, pages);
+  const pmInputAt = answeredInput(ctx, replyTo);
+  const sent = await toRole(ctx, role, 'answer', body, replyTo, pmInputAt === undefined ? {} : { pmInputAt });
   const marks: string[] = [];
   for (const url of pages) marks.push(...await replyLine(ctx, url, 'answered'));
   return [...recorded, sent, ...prLines(prs), ...marks];
+}
+
+/**
+ * 【answer】の行の pmInputAt: 答えた【ask-pm】を伝えた時刻（控えが無ければ、送った時刻）より後の、TPM メンバーの居場所への最後の人の入力（input-time.ts）。
+ * 返事の先が【ask-pm】でない・合う時刻が無ければ undefined（書かない）。
+ */
+function answeredInput(ctx: Context, replyTo: string | undefined): string | undefined {
+  if (replyTo === undefined) return undefined;
+  const asked = ctx.state.lines<Sent>('log.jsonl').find(l => l.id === replyTo);
+  if (asked?.heading !== 'ask-pm') return undefined;
+  return inputTimeBetween(ctx, relayedAt(ctx, asked.id) ?? asked.at, ctx.now().toISOString());
 }
 
 /** 問いに応える者（仕事を振る者）: TPM メンバーか、repo のメンバーの Tech Lead メンバー。 */
@@ -1714,6 +1766,8 @@ export interface NotifyOptions {
   replyTo?: string
   /** 問いへの返事でない（返事の先を付けない）。 */
   noReply?: boolean
+  /** TPM メンバーの【notify】だけ: 元の頼みの名指し（--for）。route.ts。 */
+  cause?: Pick<CauseFlags, 'for'>
 }
 
 /**
@@ -1726,8 +1780,12 @@ async function sendNotify(ctx: Context, role: RoleRecord, options: NotifyOptions
   const reply: AskReply = options.replyTo !== undefined
     ? { replyTo: options.replyTo, lines: [] }
     : options.noReply === true ? { lines: [] } : askReply(ctx, role, by, true);
+  // TPM メンバーの知らせの元の頼みは、名指した時だけ（--for。route.ts）。命令は知らせでは選ばない: どの知らせが相手の頼みを中へ回す物かを決められず、
+  // 関わりの無い知らせが問いの道に入りうる（PR #655 の review-8）。
+  const caused = by === 'tpm' && options.cause !== undefined ? chooseCause(ctx, options.cause) : { lines: [] };
   const prs = prNow(ctx, options.text);
-  return [await toRole(ctx, role, 'notify', withPrNow('notify', options.text, prs), reply.replyTo, options.noReply === true ? { noReply: true } : {}, from), ...reply.lines, ...prLines(prs)];
+  const extra = { ...(options.noReply === true ? { noReply: true as const } : {}), ...(caused.route === undefined ? {} : { route: caused.route }) };
+  return [await toRole(ctx, role, 'notify', withPrNow('notify', options.text, prs), reply.replyTo, extra, from), ...reply.lines, ...caused.lines, ...prLines(prs)];
 }
 
 /** 本文に、PR の今の状態の行（pr-now.ts）を足す。 */

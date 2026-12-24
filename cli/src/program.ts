@@ -172,11 +172,13 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
     .option('--mcp <名...>', '許したメンバーにだけ渡す MCP の server（設定の mcp 欄で optIn の物）。名簿に残り、起こし直しでも続く')
     .option('--no-mcp', '名簿の MCP の許し（--mcp）を外す（用語の直しが済んだメンバーを別の課題に移す時）')
     .option('--wait <秒>', '起こしたメンバーの roster hello を待つ秒（0 なら待たない）', '90')
-    .action(async (key: string, { issueCopy, members, ...options }: Omit<AssignOptions, 'wait' | 'role' | 'noIssueCopy' | 'members'> & { wait: string, role: string, issueCopy: true | string, members?: string }) => {
+    .option('--for <id>', '元の頼み（この依頼書を出す元になった頼み）の id を名指す（道の記録。Product Manager の答えから出た依頼書など。命令は時刻では付けない）')
+    .option('--no-cause', '使われていない問いが 1 つの時に、命令がそれを元の頼みに付けるのをやめる（どの問いからも出ていない依頼書）')
+    .action(async (key: string, { issueCopy, members, cause, ...options }: Omit<AssignOptions, 'wait' | 'role' | 'noIssueCopy' | 'members' | 'noCause'> & { wait: string, role: string, issueCopy: true | string, members?: string, cause: boolean }) => {
       if (!(ROLE_NAMES as string[]).includes(options.role)) throw new TpmError(`--role は ${ROLE_NAMES.join('・')} のどれかにしてください`);
-      // commander は --no-issue-copy <訳> を issueCopy（既定 true・付けたら訳の字）にする。
+      // commander は --no-issue-copy <訳> を issueCopy（既定 true・付けたら訳の字）にする。--no-cause も同じ（cause の既定は true）。
       const skip = issueCopy === true ? {} : { noIssueCopy: issueCopy };
-      print(await assign(createContext(), key, { ...options, ...skip, ...(members === undefined ? {} : { members: Number(members) }), role: options.role as RoleName, wait: Number(options.wait) }));
+      print(await assign(createContext(), key, { ...options, ...skip, ...(cause ? {} : { noCause: true }), ...(members === undefined ? {} : { members: Number(members) }), role: options.role as RoleName, wait: Number(options.wait) }));
     });
   program.command('close <key>').description('メンバーの居場所を閉じ、名簿から消す').action(async (key: string) => print(await close(createContext(), key)));
   const member = program.command('member').description('Tech Lead メンバーが、自分の課題の repo のメンバーを起こす・依頼書と知らせを送る・片付けさせる・閉じる');

@@ -40,7 +40,7 @@ castlist v6.2.0 model/model/common.smithy 2f4365ed17ceaf400b2227b6a5dfa917d79c6d
 castlist v6.2.0 model/model/castlist.smithy 5ecbb8eea6ac81d0962dee9a064cda3872157f2d10a8e90265c9c5c637e85830 ai.castlist#Castlist
 castlist v6.2.0 model/model/sessions.smithy 028e4f822964e28cf8e4cf52ebcbf241ace1320b3dcf9e493d16e6c9681f5da3
 artifact-shelf v2.0.1 model/model/artifact-shelf.smithy 2cc63ecd370c4c0a6902271c8a9be7e3dfed1924cec1cf4882f8f21e7b411c74 ai.artifactshelf#ArtifactShelf
-pagetray v4.1.0 model/model/pagetray.smithy e875006f647f254453e3b6576e67d5f40d82710ff7ba9d09e93aa3a131b54966 ai.pagetray#Pagetray
+pagetray v4.2.0 model/model/pagetray.smithy 710acfa16fd68c750386453ccdbaa1ca38053ac3417c8035ab11e4e7ed1732a0 ai.pagetray#Pagetray
 four-keys v0.2.1 model/model/four-keys.smithy 4de73e403582c7ca24d9a6bdeea57d1c731cb1f4d25eefa884656f0662cb38d5 dev.fourkeys#FourKeys
 "
 MIN_AGE_SECONDS=$((2 * 24 * 60 * 60))
