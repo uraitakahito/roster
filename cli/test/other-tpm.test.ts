@@ -63,7 +63,7 @@ describe('roster other-tpm ask', () => {
 
   test('本文に照らしの行と紛れる字（「照らし」の後ろの : か ：）があれば断る', async () => {
     const { a, b } = await pair();
-    for (const text of ['照らした: 答え済み', '照らしました：PM が決めた', '決定の照らし:無し']) {
+    for (const text of ['照らした: 答え済み', '照らしました：PM が決めた', '決定の照らし:無し', '照らした : 空白', '照 らした: 空白', '照\u200Bらした: ゼロ幅', '照らした＜:＞'.replace('＜:＞', '︓')]) {
       await expect(otherTpmAsk(a.tpm, 'web-capture', { text, waitingFor: 'y' })).rejects.toThrow(/照らしの行は命令が足す/);
     }
     expect(boxed(b)).toEqual([]);
@@ -149,6 +149,16 @@ describe('roster other-tpm notify の返事の先と回り続けの止め', () =
     expect(boxed(a).at(-1)).toMatch(/問い/);
   });
 
+  test('list の止めに当たった数は、相手の project の台帳の件も数える', async () => {
+    const { a, b } = await pair();
+    for (let i = 0; i < OTHER_TPM_LIMIT; i++) {
+      b.tpm.state.append('log.jsonl', { at: b.tpm.now().toISOString(), key: 'tpm', heading: 'notify-other-tpm', from: 'x', to: 'file:tpm', text: `【notify-other-tpm】${String(i)}`, id: `b${String(i)}`, otherProject: space(a) } satisfies Sent);
+    }
+    // 相手（web-capture）の側が止めた。件は相手の project の台帳に入る。
+    await expect(otherTpmAsk(b.tpm, 'ai', { text: 'x', waitingFor: 'x' })).rejects.toThrow(/送りを止めました/);
+    expect((await otherTpmList(a.tpm, 'web-capture')).join('\n')).toMatch(new RegExp(`${String(OTHER_TPM_LIMIT)} 通の止めに当たった 1`));
+  });
+
   test('off は両向きを止め、--pm の言葉が要る', async () => {
     const { a, b } = await pair();
     expect(() => otherTpmSwitch(a.tpm, 'web-capture', false, ' ')).toThrow(/Product Manager の言葉/);
@@ -181,11 +191,16 @@ describe('受けた側の記録', () => {
     const id = log(a).at(-1)?.id ?? '';
     b.tpm.state.append(ENDED_FILE, { at: '2026-11-21T12:00:00.000Z', id, to: 'tpm', how: 'expired' });
     a.pass(31_000);
-    const out = await otherTpmNotify(a.tpm, 'web-capture', { text: '知らせ', noReply: true });
-    expect(out.join('\n')).toMatch(new RegExp(`届かなかった: 【ask-other-tpm】.*id ${id}。届かないまま期限で消えた`));
-    // 2 度目の命令では出さない。list はいつも出す。
-    a.pass(31_000);
-    expect((await otherTpmNotify(a.tpm, 'web-capture', { text: '知らせ 2', noReply: true })).join('\n')).not.toMatch(/届かなかった/);
+    // 1 度しか出さない行は、集めたその場で出す（命令が後で止まっても消えない）。ここでは、相手の物がまだ渡っていないので止まる形で見る。
+    await otherTpmNotify(b.tpm, 'ai', { text: '先に来る物', noReply: true }).catch(() => undefined);
+    await otherTpmNotify(b.tpm, 'ai', { text: '先に来る物', noReply: true });
+    a.printed.length = 0;
+    await expect(otherTpmNotify(a.tpm, 'web-capture', { text: '知らせ', noReply: true })).rejects.toThrow(/まだ読んでいないメッセージ/);
+    expect(a.printed.join('\n')).toMatch(new RegExp(`届かなかった: 【ask-other-tpm】.*id ${id}。届かないまま期限で消えた`));
+    // 打ち直しでは出さない（1 度だけ）。list はいつも出す。
+    a.printed.length = 0;
+    await otherTpmNotify(a.tpm, 'web-capture', { text: '知らせ', noReply: true });
+    expect(a.printed.join('\n')).not.toMatch(/届かなかった/);
     expect((await otherTpmList(a.tpm, 'web-capture')).join('\n')).toMatch(/届かなかった/);
   });
 

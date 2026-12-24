@@ -702,7 +702,7 @@ function nameOfRole(role: Pick<RoleRecord, 'key' | 'launch'>): Recipient | undef
 }
 
 /** 置かれてから、送った記録に無いのを「抜け」と見るまでの間（ミリ秒。送る命令は、置いたすぐ後に記録を書く）。 */
-const UNLOGGED_AFTER_MS = 60_000;
+export const UNLOGGED_AFTER_MS = 60_000;
 
 /**
  * 配りの口の 1 通から、送った記録の行を作り直す（置く時に持たせた行。messages.ts の deliver の SENT_LABEL）。

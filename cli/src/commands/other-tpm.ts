@@ -4,12 +4,12 @@
 // 相手の TPM メンバーからの物は仲間の知らせで、Product Manager の決定・承認の代わりにはならない（命令が本文の頭に書く）。
 import { basename, dirname } from 'node:path';
 import type { Context } from '../context.ts';
-import { addIncident, ownIncidents } from '../incidents.ts';
+import { addIncident, projectName, readIncidents } from '../incidents.ts';
 import { ENDED_FILE, type EndedLine } from '../mail.ts';
 import { isAlive, requireTpm, requireTpmSide, type TpmRecord } from '../roster.ts';
 import { TpmError } from '../skill-sets.ts';
 import { otherProjectState, projectStateDirsIn, State } from '../state.ts';
-import { tidyMail } from './mail.ts';
+import { tidyMail, UNLOGGED_AFTER_MS } from './mail.ts';
 import { copyMessageRecord } from './message-record.ts';
 import { assertRead, OTHER_PROJECT_LABEL, SENT_LABEL, toOtherTpm, wait, type Sent } from './messages.ts';
 import { tpmShownTitle } from './tpm-side.ts';
@@ -137,7 +137,8 @@ function recentCount(ctx: Context, peer: Peer): number {
 /** 本文に、命令の足す照らしの行と紛れる字があれば断る。 */
 function assertBody(text: string): void {
   if (text.trim() === '') throw new TpmError('本文を書いてください。送っていません');
-  if (CHECK_WORDS.test(text)) throw new TpmError('本文に「照らし」と「:」の続く字があります。照らしの行は命令が足すので、本文には書かないでください（Product Manager の決定を伝えるなら --pm-answer と --pm-quote）。送っていません');
+  // 字の形を揃え（NFKC）、空白とゼロ幅の字を除いてから見る（「照らした :」「照 らした:」・ゼロ幅の字を挟んで、すり抜けさせない）。
+  if (CHECK_WORDS.test(text.normalize('NFKC').replaceAll(/[\s\u200B-\u200D\u2060\uFEFF]/gu, ''))) throw new TpmError('本文に「照らし」と「:」の続く字があります。照らしの行は命令が足すので、本文には書かないでください（Product Manager の決定を伝えるなら --pm-answer と --pm-quote）。送っていません');
 }
 
 /** 「」の外の組の中の字を、みな返す（「」の中の「」は、外の組の中の字に入る）。 */
@@ -221,9 +222,16 @@ function undelivered(ctx: Context, peer: Peer, all = false): string[] {
  * （受けた側の片付けは、相手の物を足さないので、送った側が足す）。足した行を返す。
  */
 async function recoverLost(ctx: Context, peer: Peer): Promise<string[]> {
+  // 相手の箱の記録は、前に読んだ所から読む（相手の project のメンバーの物もみな入るので、毎回 2 週分を読まない。tidyMail の期限切れの判じと同じ形）。
+  // 置いて UNLOGGED_AFTER_MS より新しい物は足さないので、その分を重ねて読む。
+  const readFile = `other-tpm/record-read-${peer.space}.jsonc`;
+  const now = ctx.now().getTime();
+  const last = ctx.state.read<{ at: string }>(readFile)?.at;
+  const from = Math.max(now - COUNT_WINDOW_MS, last === undefined ? 0 : Date.parse(last) - 2 * UNLOGGED_AFTER_MS);
   let stored;
   try {
-    stored = await (await ctx.mailroomOf(peer.space)).record(new Date(ctx.now().getTime() - COUNT_WINDOW_MS));
+    stored = await (await ctx.mailroomOf(peer.space)).record(new Date(from));
+    ctx.state.write(readFile, { at: new Date(now).toISOString() });
   }
   catch {
     return [];
@@ -231,7 +239,7 @@ async function recoverLost(ctx: Context, peer: Peer): Promise<string[]> {
   const logged = new Set(ctx.state.lines<Sent>('log.jsonl').map(l => l.id));
   const out: string[] = [];
   for (const m of stored) {
-    if (m.labels?.[OTHER_PROJECT_LABEL] !== ownSpace(ctx) || logged.has(m.id) || Date.parse(m.at) + 60_000 > ctx.now().getTime()) continue;
+    if (m.labels?.[OTHER_PROJECT_LABEL] !== ownSpace(ctx) || logged.has(m.id) || Date.parse(m.at) + UNLOGGED_AFTER_MS > now) continue;
     const raw = m.labels[SENT_LABEL];
     if (raw === undefined) continue;
     try {
@@ -249,17 +257,19 @@ async function recoverLost(ctx: Context, peer: Peer): Promise<string[]> {
 }
 
 /** 送る前に揃える物（両方の命令で同じ）。 */
-async function prepare(ctx: Context, command: string, project: string, text: string): Promise<{ peer: Peer, lines: string[] }> {
+async function prepare(ctx: Context, command: string, project: string, text: string): Promise<Peer> {
   requireTpmSide(ctx, command);
   requireTpm(ctx);
   const peer = peerOf(ctx, project);
   assertBody(text);
   assertOpen(ctx, peer);
   await assertUnderLimit(ctx, peer);
-  const lines = [...await tidyMail(ctx, { sweep: false }), ...await recoverLost(ctx, peer), ...undelivered(ctx, peer)];
+  // 1 度しか出さない行（片付け・抜けの足し・届かなかった）は、集めたその場で出す（この後で命令が止まっても消えない。toRole と同じ）。
+  const once = [...await tidyMail(ctx, { sweep: false }), ...await recoverLost(ctx, peer), ...undelivered(ctx, peer)];
+  if (once.length > 0) ctx.print(once);
   // 送る前の検査: 相手の TPM メンバーから来て、まだ渡っていない物で止まる（自分の project のメンバーからの物では止めない）。
   await assertRead(ctx, `${peer.name} の TPM メンバー`, peer.title);
-  return { peer, lines };
+  return peer;
 }
 
 /** roster other-tpm ask の旗。 */
@@ -275,9 +285,9 @@ export interface OtherAskOptions {
 export async function otherTpmAsk(ctx: Context, project: string, options: OtherAskOptions): Promise<string[]> {
   if (options.waitingFor.trim() === '') throw new TpmError('--waiting-for に、何を待つかを書いてください。送っていません');
   const pm = pmLines(ctx, options.pmAnswer, options.pmQuote);
-  const { peer, lines } = await prepare(ctx, 'roster other-tpm ask', project, options.text);
+  const peer = await prepare(ctx, 'roster other-tpm ask', project, options.text);
   const sent = await toOtherTpm(ctx, 'ask-other-tpm', options.key ?? 'tpm', tpmShownTitle(ctx.project), peer.record.address, compose(ctx, 'ask', options.text, pm), peer.space);
-  return [...lines, ...sentLines(ctx, peer, sent), ...wait(ctx, 'tpm', `${peer.name} の TPM メンバー: ${options.waitingFor}`)];
+  return [...sentLines(ctx, peer, sent), ...wait(ctx, 'tpm', `${peer.name} の TPM メンバー: ${options.waitingFor}`)];
 }
 
 /** roster other-tpm notify の旗。 */
@@ -324,11 +334,11 @@ const firstLine = (text: string): string => (text.split('\n')[1] ?? '').slice(0,
 /** 【notify-other-tpm】ほかの project の TPM メンバーへ、知らせ・問いへの答えを送る（返事は要らない）。 */
 export async function otherTpmNotify(ctx: Context, project: string, options: OtherNotifyOptions): Promise<string[]> {
   const pm = pmLines(ctx, options.pmAnswer, options.pmQuote);
-  const { peer, lines } = await prepare(ctx, 'roster other-tpm notify', project, options.text);
+  const peer = await prepare(ctx, 'roster other-tpm notify', project, options.text);
   const reply = replyOf(ctx, peer, options);
   const extra = { ...(reply.replyTo === undefined ? { noReply: true as const } : {}), ...(options.escalated === true ? { escalated: true as const } : {}) };
   const sent = await toOtherTpm(ctx, 'notify-other-tpm', options.key ?? 'tpm', tpmShownTitle(ctx.project), peer.record.address, compose(ctx, 'notify', options.text, pm), peer.space, reply.replyTo, extra);
-  return [...lines, ...(reply.note === undefined ? [] : [reply.note]), ...sentLines(ctx, peer, sent)];
+  return [...(reply.note === undefined ? [] : [reply.note]), ...sentLines(ctx, peer, sent)];
 }
 
 /** 止める・戻す（Product Manager の言葉を添える）。 */
@@ -399,7 +409,10 @@ export async function otherTpmList(ctx: Context, project?: string): Promise<stri
     const escalated = inWindow.filter(l => l.escalated === true).length;
     // 答えの無い問いが 4 時間を越えた数（止めてあった間は、止めに当たった数に入るので数えない）。
     const longWait = open.filter(({ l }) => Date.parse(l.at) > since && now - Date.parse(l.at) > LONG_WAIT_MS && mark === undefined).length;
-    const stops = ownIncidents(ctx).filter(i => i.tags.includes(OTHER_TPM_TAG) && Date.parse(i.at) > since && i.text.startsWith(`${peer.name} の TPM メンバーとの間で`)).length;
+    // 止めの件は、止めた側の project の台帳に入る。こちらが止めた件と、相手が止めた件（相手の project の件で、こちらを名指す物）を合わせて数える。
+    const me = basename(ctx.project);
+    const stops = readIncidents(ctx).filter(i => i.tags.includes(OTHER_TPM_TAG) && Date.parse(i.at) > since
+      && ((i.project === projectName(ctx) && i.text.startsWith(`${peer.name} の TPM メンバーとの間で`)) || (i.project === peer.space && i.text.startsWith(`${me} の TPM メンバーとの間で`)))).length;
     out.push(`2 週の数え: 送り ${String(inWindow.length)} 通・Product Manager に上げた ${String(escalated)}・答えの無い問いが 4 時間を越えた ${String(longWait)}・${OTHER_TPM_LIMIT} 通の止めに当たった ${String(stops)}（台帳の tag ${OTHER_TPM_TAG}）`);
   }
   return out;
