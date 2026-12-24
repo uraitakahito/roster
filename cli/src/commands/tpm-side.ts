@@ -29,7 +29,7 @@ import { issueCopy, launch, roleDefaults } from './launch.ts';
 import { clearMember, tidyMail } from './mail.ts';
 import { reviveStoppedStaff } from './codex-stopped.ts';
 import { pushLaunch, tidyUsage } from './usage.ts';
-import { assertRead, assertSettled, brief, issueCopyLine, recordLaunchAsk } from './messages.ts';
+import { assertRead, assertSettled, brief, briefCause, issueCopyLine, recordLaunchAsk } from './messages.ts';
 import { chooseCause, openCauses, type CauseFlags } from './route.ts';
 import { pageFolder } from './page.ts';
 import { markBrief } from './review-marks.ts';
@@ -286,6 +286,8 @@ async function assignMember(ctx: Context, subjectKey: string, options: AssignOpt
     await assertRead(ctx, `${existing.key} のメンバー`, existing.title);
     const choice = options.supersede === true ? 'supersede' : options.after === true ? 'after' : undefined;
     const settled = assertSettled(ctx, existing, 'assign', choice);
+    // 依頼書の元の頼み（route.ts）も、写しを置く前に決める（選べずに止まる回に、写しだけが増えないように）。Staff Engineer メンバーへの頼みは決めない。
+    const caused = subject === undefined ? briefCause(ctx, existing, causeFlags(options), choice === 'supersede') : undefined;
     // 続きのときも写しを作り直す（コメントが増えているため）。
     Object.assign(existing, await issueCopy(ctx, existing.issue ?? subjectKey, subjectKey, options.noIssueCopy));
     // メンバーの数の上限は、続きの依頼書でも替えられる（Product Manager が少なくしたい時に下げる。戻すなら 5）。名簿には、下の brief が書く。
@@ -302,7 +304,7 @@ async function assignMember(ctx: Context, subjectKey: string, options: AssignOpt
     else if (options.mcp !== undefined) existing.mcp = [...new Set([...existing.mcp ?? [], ...options.mcp])];
     // 送る前の検査を通ってから、頼みを依頼書にする（止まった回に、渡した事にしない）。
     const url = subject === undefined ? options.brief ?? '' : await putStaffBrief(ctx, subject, asks);
-    const sent = await brief(ctx, existing, url, options.note, settled === undefined || choice === undefined ? undefined : { text: settled, choice }, TPM_TITLE, subject === undefined ? causeFlags(options) : undefined);
+    const sent = await brief(ctx, existing, url, options.note, settled === undefined || choice === undefined ? undefined : { text: settled, choice }, TPM_TITLE, caused);
     const previous = markBriefed(ctx, asks, url);
     markDelivered(ctx, asks, existing);
     // 続きの【brief】でも、課題がまだ To Do なら進行中にする（入れる前から進んでいる課題も、ここで揃う）。Staff Engineer メンバーは替えない。
@@ -327,6 +329,8 @@ async function assignMember(ctx: Context, subjectKey: string, options: AssignOpt
   }
   // 新しいメンバー（交代を含む）は背景を知らないので、依頼書に課題の概要の節を求める。続きの【brief】には求めない。
   if (options.brief !== undefined) await assertSummary(ctx, key, options.brief);
+  // 依頼書の元の頼み（route.ts）。選べない（使われていない問いが 2 つ以上）なら、写しを置く前・起こす前に止める。
+  const caused = options.brief === undefined || subject !== undefined ? { lines: [] } : chooseCause(ctx, causeFlags(options), () => openCauses(ctx, options.role === 'devops-engineer'));
   const issue = options.issue;
   const cwd = options.cwd ?? ctx.project;
   const defaults = roleDefaults(ctx, options.role, cwd);
@@ -364,8 +368,6 @@ async function assignMember(ctx: Context, subjectKey: string, options: AssignOpt
   // 前のメンバーが Code Mode で、今度は付けずに起こす時は、外れたことを出す（同じ課題の途中で on と off が混ざるのに、打った TPM メンバーが気づけるように。AI-60 の review-6）。
   const codeModeOff = existing?.codeMode === true && options.codeMode !== true ? ['Code Mode: 外して起こした（前のメンバーは Code Mode だった。続けるなら、閉じてから --code-mode で振り直す）'] : [];
   const more = [...(issue === undefined ? [] : [`課題の記録: ${recordingTo(ctx, issue)}`]), ...(mcp === undefined || mcp.length === 0 ? [] : [`書く MCP: ${mcp.join('・')}（許した。このメンバーにだけ渡す）`]), ...codeModeOff, ...(prs === undefined ? [] : [`依頼書の ${prs}（roster hello で渡す）`]), ...skew];
-  // 依頼書の元の頼み（route.ts）。選べない（使われていない問いが 2 つ以上）なら、起こす前に止める。
-  const caused = briefUrl === undefined ? { lines: [] } : chooseCause(ctx, causeFlags(options), () => openCauses(ctx, options.role === 'devops-engineer'));
   // 起こす時に渡した依頼書を、送った記録に残す（最初の【done】の返事の先になる）。
   const spawned = briefUrl === undefined ? undefined : (member: RoleRecord): void => void recordLaunchAsk(ctx, 'brief', member.key, TPM_TITLE, member, [briefUrl, issueCopyLine(member)].filter(v => v !== undefined).join(' '), undefined, undefined, caused.route);
   const launched = await launch(ctx, record, existing !== undefined, options.wait, more, currentSessionRef(ctx.env), undefined, spawned);

@@ -135,13 +135,12 @@ export function registerMessages(program: Command, print: (lines: string[]) => v
   program.command('notify <key> <text>').description('TPM メンバーが【notify】を送る（返事は要らない）。相手に、まだ応えていない問いが 1 つあれば、それを返事の先にする')
     .option('--reply-to <id>', '返事の先のメッセージの id（まだ応えていない問いがいくつもある時に、名指す）')
     .option('--no-reply', '問いへの返事でない（返事の先を付けない）')
-    .option('--for <id>', '元の頼み（この送りを出す元になった頼み）の id を名指す（道の記録。Product Manager の答えから出た送りなど。命令は時刻では付けない）')
-    .option('--no-cause', '使われていない問いが 1 つの時に、命令がそれを元の頼みに付けるのをやめる（どの問いからも出ていない送り）')
-    .action(async (key: string, text: string, options: { replyTo?: string, reply: boolean, for?: string, cause: boolean }) => print(await notify(createContext(), key, {
+    .option('--for <id>', '元の頼み（この送りを出す元になった頼み）の id を名指す（道の記録。Product Manager の答えから出た送りなど。知らせでは、命令は元の頼みを選ばず、時刻でも付けない）')
+    .action(async (key: string, text: string, options: { replyTo?: string, reply: boolean, for?: string }) => print(await notify(createContext(), key, {
       text,
       ...(options.replyTo === undefined ? {} : { replyTo: options.replyTo }),
       ...(options.reply ? {} : { noReply: true }),
-      cause: { ...(options.for === undefined ? {} : { for: options.for }), ...(options.cause ? {} : { noCause: true }) },
+      ...(options.for === undefined ? {} : { cause: { for: options.for } }),
     })));
   const other = program.command('other-tpm').description('TPM メンバーが、ほかの project の TPM メンバーへじかに送る（相手からの物は仲間の知らせで、Product Manager の決定・承認の代わりにならない）');
   other.command('ask <project> <text>').description('【ask-other-tpm】問い・頼みを送る（返事を待つ）。project は相手の project の folder の名')

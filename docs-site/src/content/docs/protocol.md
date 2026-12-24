@@ -353,8 +353,8 @@ TPM メンバーの居場所の題は、頭に project の folder の名が付�
 - **頼みは道を開く**: 【ask-pm】【ask-tpm】【ask-devops】【ask-other-tpm】【ask-review】【ask-lead】と、元の頼みも返事の先も無い【brief】（起こす時の頼みの行も）。`routeId` は自分の id。
 - **返事は、返事の先の道に入る**（`reply`）: 返事の先の行の `routeId` を写す。返事の先が道に入らない物なら、返事も入らない。返事の先が道の欄の無い前の版の行なら、`causeBy` だけを書く（道を推さない）。
 - **ほかは道に入らない**（`outside`。`routeId`・`causeId` を持たない）: 返事の先の無い【notify】（`--no-reply`）・【merged】【doc-fix】【incident】・名乗りなど。置き場も、`outside` に `routeId`・`causeId` を置く書き込みを 400 で断る。
-- **命令が選ぶのは、取り違えようの無い時だけ**（`picked`）: TPM メンバーが返事の先の無い依頼書を DevOps Engineer メンバーに送る時は、まだ応えていない・まだ元の頼みに使われていない【ask-devops】。TPM メンバーが返事の先の無い依頼書・知らせを自分のメンバーに送る時は、ほかの project の TPM メンバーから来た、まだ答えていない・使われていない【ask-other-tpm】（相手の `log.jsonl` を読む）。候補が 1 つなら付けて 1 行出し、2 つ以上なら送らずに止めて並べる。`--for <id>` で名指すか、`--no-cause` で選ばずに送る（`roster assign`・`roster notify`）。
-- **名指す**（`named`）: `--for <id>`（`roster assign`・`roster notify`・`roster other-tpm ask`・`roster other-tpm notify`）。自分の送った行か、相手の TPM メンバーから来た行を受け、その行の道に入る。Product Manager の答えから出たほかの project への頼みは、こうして答えの道に入れる。**時刻の近さや本文では付けない**（名指さない頼みは、新しい道を開く）。
+- **命令が選ぶのは、取り違えようの無い時だけ**（`picked`。依頼書だけ）: TPM メンバーが返事の先の無い依頼書を DevOps Engineer メンバーに送る時は【ask-devops】、自分のメンバーに送る時は、ほかの project の TPM メンバーから来た【ask-other-tpm】（相手の `log.jsonl` を読む）が候補。候補は、まだ開いていて元の頼みに使われていない問い: 道の欄を持つ行（この版の後に送った物）で、送ってから 24 時間の内（`CAUSE_WINDOW_MS`）、どの行の返事の先にもなっておらず、送った後にその Key へ【dismiss】が出ていない物。候補が 1 つなら付けて 1 行出し、2 つ以上なら送らずに止めて並べる（課題の写しのページを置く前・メンバーを起こす前に止める）。`--for <id>` で名指すか、`--no-cause` で選ばずに送る（`roster assign`）。**知らせ（【notify】）では選ばない**（どの知らせが相手の頼みを中へ回す物かを、命令は決められない）。
+- **名指す**（`named`）: `--for <id>`（`roster assign`・`roster notify`・`roster other-tpm ask`・`roster other-tpm notify`。知らせを道に入れるのは、これだけ）。自分の送った行か、相手の TPM メンバーから来た行を受け、その行の道に入る。Product Manager の答えから出たほかの project への頼みは、こうして答えの道に入れる。**時刻の近さや本文では付けない**（名指さない頼みは、新しい道を開く）。
 - 道は合わさない（1 つの送りは 1 つの道だけ）。ほかの project をまたぐ時は、置く物の送った行の写し（`sent` の label）が道の欄を運び、受けた側は相手の `log.jsonl` から道を引く。
 - 欄を書けない時（前の版の pagetray）も、送るのは止めない。4.1.0 の pagetray は知らない欄を読み飛ばす。
 
@@ -362,8 +362,8 @@ TPM メンバーの居場所の題は、頭に project の folder の名が付�
 
 Product Manager が答えるまでの長さを、命令が測れるようにする（t-2wz9）。
 
-- **伝えた時刻**（`relayedAt`）: TPM メンバーが `roster wait pm`（`--hand` は除く）を打った時に、まだ答えていない【ask-pm】が 1 つなら、その時刻を状態の folder の `pm-relayed.jsonl` に控え、置き場のその【ask-pm】の記録に書き足す。初めの 1 度だけ（置き場も、あとの値で替えない）。0 か 2 つ以上なら書かない。メンバーの `roster wait pm` では書かない。
-- **人の入力の時刻**（`pmInputAt`）: 人の入力の hook（UserPromptSubmit の `roster mail prompt`）が、**TPM メンバーの居場所でだけ・最後の時刻だけ**を状態の folder の `pm-input.jsonc` に控える（入力の字は控えない。`cli/src/commands/input-time.ts`）。待つ者が起こした回（「手を止めている間に届いたメッセージです」）・待ち直しの回・裏の命令の終わりの知らせ（`<task-notification>`）・subagent の中では控えない（人の入力でない）。`roster answer` は、答えた【ask-pm】を伝えた時刻（無ければ送った時刻）より後の時刻なら、【answer】の行と置き場の記録の `pmInputAt` に書く。合う時刻が無ければ書かない。
+- **伝えた時刻**（`relayedAt`）: TPM メンバーが `roster wait pm`（`--hand` は除く）を打った時に、まだ開いている【ask-pm】（上の候補と同じ数え方で、期限は 7 日。`RELAY_WINDOW_MS`。前の版の行は数えない）が 1 つなら、その時刻を状態の folder の `pm-relayed.jsonl` に控え、置き場のその【ask-pm】の記録に書き足す。初めの 1 度だけ（置き場も、あとの値で替えない）。0 か 2 つ以上なら書かない。メンバーの `roster wait pm` では書かない。
+- **人の入力の時刻**（`pmInputAt`）: 人の入力の hook（UserPromptSubmit の `roster mail prompt`）が、**TPM メンバーの居場所でだけ・最後の時刻だけ**を状態の folder の `pm-input.jsonc` に控える（入力の字は控えない。`cli/src/commands/input-time.ts`）。待つ者が起こした回（「手を止めている間に届いたメッセージです」）・待ち直しの回・裏の命令の終わりの知らせ（札 `task-notification`。札の不等号は hook に渡る時に替わりうるので、名だけで見る）・subagent の中では控えない（人の入力でない）。`roster answer` は、答えた【ask-pm】を伝えた時刻（無ければ送った時刻）より後の時刻なら、【answer】の行と置き場の記録の `pmInputAt` に書く。合う時刻が無ければ書かない。
 - hook はどのメンバーも使うので、控えに落ちても、入力とメッセージの渡しを止めない（誤りを呑み、【answer】に時刻が付かないだけ）。
 
 ## 入口の検査

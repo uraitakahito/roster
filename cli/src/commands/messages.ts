@@ -23,7 +23,7 @@ import { incidentWork, messageWork, sendWork } from './work.ts';
 import { reviveStoppedStaff } from './codex-stopped.ts';
 import { copyMessageRecord, copyRelayed } from './message-record.ts';
 import { inputTimeBetween } from './input-time.ts';
-import { chooseCause, defaultRoute, markRelayed, openCauses, relayedAt, routeFields, type CauseBy, type CauseFlags, type Route } from './route.ts';
+import { chooseCause, defaultRoute, markRelayed, openCauses, relayedAt, routeFields, type CauseBy, type CauseFlags, type Caused, type Route } from './route.ts';
 import { closeIssue } from './issue.ts';
 import { markEscalated } from './review-marks.ts';
 import { pageKey } from './store.ts';
@@ -1595,7 +1595,18 @@ export async function reportDecided(ctx: Context, options: DecidedOptions): Prom
 // ---- TPM メンバーが打つ ----
 
 /** 動いているメンバーに、新しい依頼書を送る。 */
-export async function brief(ctx: Context, role: RoleRecord, url: string, note?: string, settled?: { text: string, choice: SettleChoice }, from: string = TPM_TITLE, cause?: CauseFlags): Promise<string[]> {
+/**
+ * TPM メンバーの依頼書の元の頼み（route.ts）。返事の先（取り消す依頼書か、まだ応えていない問いが 1 つ）が無い時だけ、使われていない問いから選ぶ。
+ * 選べなければ投げる。課題の写しのページを置く前に呼ぶ（止まった回に写しだけが増えないように。PR #655 の review-8）。
+ */
+export function briefCause(ctx: Context, role: RoleRecord, flags: CauseFlags, supersede: boolean): Caused {
+  const replyTo = supersede
+    ? unsettled(ctx, role, workspaceOf(ctx, role)).briefs.find(b => b.id !== undefined)?.id
+    : askReply(ctx, role, 'tpm', false).replyTo;
+  return chooseCause(ctx, flags, replyTo === undefined ? () => openCauses(ctx, role.role === 'devops-engineer') : undefined);
+}
+
+export async function brief(ctx: Context, role: RoleRecord, url: string, note?: string, settled?: { text: string, choice: SettleChoice }, from: string = TPM_TITLE, caused: Caused = { lines: [] }): Promise<string[]> {
   await assertRead(ctx, `${role.key} のメンバー`, role.title);
   // 依頼書と一言の中の PR の今の状態を足す（R24 の (b)。Staff Engineer メンバーの依頼書は、レビューの頼みから命令が作るので見ない）。
   const prs = role.role === 'staff-engineer' ? undefined : await briefPrNow(ctx, url, note);
@@ -1605,8 +1616,7 @@ export async function brief(ctx: Context, role: RoleRecord, url: string, note?: 
   // 取り消す依頼書が無ければ、そのメンバーのまだ応えていない問いが 1 つの時、それを返事の先にする（仕事を振る者は、問いに次の依頼書で応えることがある）。
   const asked: AskReply = superseded === undefined ? askReply(ctx, role, from === TPM_TITLE ? 'tpm' : 'lead', false) : { lines: [] };
   const replyTo = superseded ?? asked.replyTo;
-  // TPM メンバーの依頼書の元の頼み（route.ts）。返事の先が無い時だけ、使われていない問いから選ぶ。cause が無い（Staff Engineer メンバー・Tech Lead メンバーの依頼書）なら決めない。
-  const caused = cause === undefined ? { lines: [] } : chooseCause(ctx, cause, replyTo === undefined ? () => openCauses(ctx, role.role === 'devops-engineer') : undefined);
+  // 元の頼み（caused）は、TPM メンバーの依頼書の時に、呼ぶ所が写しの前に決めて渡す（briefCause）。渡らなければ（Staff Engineer メンバー・Tech Lead メンバーの依頼書）決めない。
   const sent = await toRole(ctx, role, 'brief', body, replyTo, { settle: settled?.choice ?? 'none', ...(caused.route === undefined ? {} : { route: caused.route }) }, from);
   role.brief = url;
   delete role.dismissed;
@@ -1756,8 +1766,8 @@ export interface NotifyOptions {
   replyTo?: string
   /** 問いへの返事でない（返事の先を付けない）。 */
   noReply?: boolean
-  /** TPM メンバーの【notify】だけ: 元の頼みの名指し（--for）と、選ばない（--no-cause）。route.ts。 */
-  cause?: CauseFlags
+  /** TPM メンバーの【notify】だけ: 元の頼みの名指し（--for）。route.ts。 */
+  cause?: Pick<CauseFlags, 'for'>
 }
 
 /**
@@ -1770,9 +1780,9 @@ async function sendNotify(ctx: Context, role: RoleRecord, options: NotifyOptions
   const reply: AskReply = options.replyTo !== undefined
     ? { replyTo: options.replyTo, lines: [] }
     : options.noReply === true ? { lines: [] } : askReply(ctx, role, by, true);
-  // TPM メンバーの知らせの元の頼み（route.ts）。返事の先が無い時だけ、相手の TPM メンバーから来た使われていない頼みから選ぶ（中へ回す送り）。
-  // 【ask-devops】は候補にしない（DevOps Engineer メンバーへ回すのは依頼書。知らせで選ぶと、無関係の知らせに付きうる）。
-  const caused = by === 'tpm' ? chooseCause(ctx, options.cause ?? {}, reply.replyTo === undefined ? () => openCauses(ctx, false) : undefined) : { lines: [] };
+  // TPM メンバーの知らせの元の頼みは、名指した時だけ（--for。route.ts）。命令は知らせでは選ばない: どの知らせが相手の頼みを中へ回す物かを決められず、
+  // 関わりの無い知らせが問いの道に入りうる（PR #655 の review-8）。
+  const caused = by === 'tpm' && options.cause !== undefined ? chooseCause(ctx, options.cause) : { lines: [] };
   const prs = prNow(ctx, options.text);
   const extra = { ...(options.noReply === true ? { noReply: true as const } : {}), ...(caused.route === undefined ? {} : { route: caused.route }) };
   return [await toRole(ctx, role, 'notify', withPrNow('notify', options.text, prs), reply.replyTo, extra, from), ...reply.lines, ...caused.lines, ...prLines(prs)];

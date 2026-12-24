@@ -90,18 +90,36 @@ const firstLine = (l: Sent): string => (l.text.slice(l.heading.length + 2).split
 /** 元の id として、もう使われた id（自分の project の送った行の causeId）。 */
 const usedCauses = (log: Sent[]): Set<string> => new Set(log.flatMap(l => l.causeId ?? []));
 
+/** 元の頼みに選ぶ問いの期限（送ってから。古い問いは、応えずに済んだ物が多く、数えると止まりが続く。PR #655 の review-8）。 */
+export const CAUSE_WINDOW_MS = 24 * 60 * 60 * 1000;
+/** 伝えた時刻を書く【ask-pm】の期限（Product Manager の答えは数日かかることがあるので、問いより長い）。 */
+export const RELAY_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+
 /**
- * 選ぶ候補: まだ応えておらず（どの行の返事の先にもなっていない）、元の id としてまだ使われていない問い。
- * devops は、自分の project の【ask-devops】も候補にする（DevOps Engineer メンバーへの依頼書の時）。ほかの project の TPM メンバーから来た【ask-other-tpm】は、
- * 自分の project のメンバーへ回す送り（【brief】【notify】）のどれでも候補にする（相手の TPM メンバーが中へ回す送り）。
+ * まだ開いている問いか: この版の後に送った行（道の欄 causeBy を持つ。前の版の行は、応えたかを記録から決められない）で、期限の内にあり、
+ * どの行の返事の先にもなっておらず、送った後にそのメンバーへ【dismiss】が出ていない（片付けた課題の問いは閉じた物と読む）。
  */
-export function openCauses(ctx: Pick<Context, 'state'>, devops: boolean): Sent[] {
+function stillOpen(log: Sent[], now: number, windowMs: number): (row: Sent) => boolean {
+  const replied = new Set(log.flatMap(l => l.replyTo ?? []));
+  const dismissed = log.filter(l => l.heading === 'dismiss');
+  return row => row.causeBy !== undefined
+    && now - Date.parse(row.at) <= windowMs
+    && !replied.has(row.id)
+    && !dismissed.some(d => d.key === row.key && d.at > row.at);
+}
+
+/**
+ * 選ぶ候補: まだ開いていて（{@link stillOpen}。期限は {@link CAUSE_WINDOW_MS}）、元の id としてまだ使われていない問い。
+ * devops は、自分の project の【ask-devops】を候補にする（DevOps Engineer メンバーへの依頼書の時）。ほかの project の TPM メンバーから来た【ask-other-tpm】は、
+ * 自分の project のメンバーへ回す依頼書の候補にする（相手の TPM メンバーが中へ回す送り。知らせは、どの知らせが中へ回す物かを命令が決められないので選ばない）。
+ */
+export function openCauses(ctx: Pick<Context, 'state' | 'now'>, devops: boolean): Sent[] {
   const log = ctx.state.lines<Sent>('log.jsonl');
   const used = usedCauses(log);
-  const replied = new Set(log.flatMap(l => l.replyTo ?? []));
+  const open = stillOpen(log, ctx.now().getTime(), CAUSE_WINDOW_MS);
   const mine = devops ? log.filter(l => l.heading === 'ask-devops' && l.launch !== true) : [];
   const theirs = peerAsksToUs(ctx).filter(l => l.heading === 'ask-other-tpm');
-  return [...mine, ...theirs].filter(l => !replied.has(l.id) && !used.has(l.id)).sort((a, b) => a.at.localeCompare(b.at));
+  return [...mine, ...theirs].filter(l => open(l) && !used.has(l.id)).sort((a, b) => a.at.localeCompare(b.at));
 }
 
 /**
@@ -151,14 +169,14 @@ export interface Relayed {
 export const relayedAt = (ctx: Pick<Context, 'state'>, id: string): string | undefined => ctx.state.lines<Relayed>(RELAYED_FILE).find(l => l.id === id)?.at;
 
 /**
- * TPM メンバーが roster wait pm（Product Manager に手の操作を頼む --hand の回は除く）を打った時: まだ答えていない【ask-pm】が 1 つで、まだ伝えた時刻が無ければ、
+ * TPM メンバーが roster wait pm（Product Manager に手の操作を頼む --hand の回は除く）を打った時: まだ開いている【ask-pm】（{@link stillOpen}。期限は {@link RELAY_WINDOW_MS}）が 1 つで、まだ伝えた時刻が無ければ、
  * 今を伝えた時刻として控え、置き場のその行に relayedAt を書き足す（copyRelayed。待たない）。結果に出す行を返す。
  * 0 か 2 つ以上なら、どれを伝えたか分からないので書かない（推さない）。
  */
 export function markRelayed(ctx: Pick<Context, 'state' | 'now'>, copy: (sent: Sent, at: string) => void): string[] {
   const log = ctx.state.lines<Sent>('log.jsonl');
-  const replied = new Set(log.flatMap(l => l.replyTo ?? []));
-  const open = log.filter(l => l.heading === 'ask-pm' && !replied.has(l.id));
+  const isOpen = stillOpen(log, ctx.now().getTime(), RELAY_WINDOW_MS);
+  const open = log.filter(l => l.heading === 'ask-pm' && isOpen(l));
   const [only] = open;
   if (only === undefined || open.length > 1 || relayedAt(ctx, only.id) !== undefined) return [];
   const at = ctx.now().toISOString();

@@ -509,8 +509,12 @@ const REWAIT_FILE_MAX_AGE_MS = 86_400_000;
  * 不等号・アンパサンド・引用符（`<`・`>`・`&`・`"`・`'`）を入れない（Claude Code が hook に渡す時に包み、これらの字を替えるので、本物では合わなくなる。試験では気づけない）。
  */
 export const REWAIT_SIGN = '待ち直します（メッセージではありません。届いた物はありません）';
-/** 人の入力でない回の字の印（input-time.ts）: 待つ者が起こした回・待ち直しの回・裏の命令の終わりの知らせ（Claude Code が回を始める時の字の頭）。 */
-const NOT_HUMAN_SIGNS = [WAKE_SIGN, REWAIT_SIGN, '<task-notification>'] as const;
+/**
+ * 人の入力でない回の字の印（input-time.ts）: 待つ者が起こした回・待ち直しの回・裏の命令の終わりの知らせ。
+ * 裏の命令の知らせは、Claude Code が `<task-notification>` の札で包んで渡す。札の不等号は、hook に渡る時に替わりうる（REWAIT_SIGN の注）ので、
+ * 不等号を除いた札の名だけで見る（替わっても残る字。人が入力にこの語を書いた回は控えないが、【answer】の時刻が付かないだけで済む。PR #655 の review-8）。
+ */
+const NOT_HUMAN_SIGNS = [WAKE_SIGN, REWAIT_SIGN, 'task-notification'] as const;
 /** 待ち直しの記録の file（届いた記録とは分ける。メッセージではないため）。 */
 export const REWAIT_FILE = 'mail-rewait.jsonl';
 /** 名ごとに限りを替える file（試し用。秒の数を 1 つ書く）。 */

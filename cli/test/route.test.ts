@@ -11,7 +11,7 @@ import { answer, askDevops, askPm, askTpm, dismiss, notify, reportEnd, wait, typ
 import { otherTpmAsk, otherTpmNotify } from '../src/commands/other-tpm.ts';
 import { pagePut } from '../src/commands/page.ts';
 import { hello } from '../src/commands/role-side.ts';
-import { RELAYED_FILE, type Relayed } from '../src/commands/route.ts';
+import { CAUSE_WINDOW_MS, RELAYED_FILE, type Relayed } from '../src/commands/route.ts';
 import { assign } from '../src/commands/tpm-side.ts';
 import type { Context } from '../src/context.ts';
 import type { HeadingId } from '../src/protocol.ts';
@@ -138,6 +138,35 @@ describe('DevOps Engineer メンバーへの依頼書の元の頼み（使われ
     expect(routeOf(brief)).toEqual({ routeId: brief.id, causeBy: 'opened' });
   });
 
+  test('古い問いは候補にしない: 道の欄の無い前の版の行・24 時間より前の行・送った後に【dismiss】の出た Key の行', async () => {
+    const w = await started();
+    await askDevops(w.se, { what: '前の版の頼み', why: '古い', urgent: false });
+    const legacy = last(w, 'ask-devops');
+    writeFileSync(join(w.tpm.state.dir, 'log.jsonl'), log(w).map(l => l.id === legacy.id ? { ...l, routeId: undefined, causeBy: undefined } : l).map(l => `${JSON.stringify(l)}\n`).join(''));
+    w.pass(31_000);
+    await askDevops(w.se, { what: '昨日の頼み', why: '古い', urgent: false });
+    w.pass(CAUSE_WINDOW_MS + 60_000);
+    const options = { role: 'devops-engineer' as const, title: '起こす', brief: BRIEF, wait: 0 };
+    await assign(w.tpm, DEVOPS, options);
+    expect(last(w, 'brief', true).causeBy).toBe('opened');
+    // 片付けた課題の問い。
+    const v = await started();
+    await askDevops(v.se, { what: '片付けた課題の頼み', why: '古い', urgent: false });
+    await dismiss(v.tpm, KEY, { handover: false, supersede: true });
+    await assign(v.tpm, DEVOPS, options);
+    expect(last(v, 'brief', true).causeBy).toBe('opened');
+  });
+
+  test('選べずに止まる時は、課題の写しのページを置かない', async () => {
+    const w = await started();
+    await askDevops(w.se, { what: 'A', why: 'a', urgent: false });
+    w.pass(31_000);
+    await askDevops(w.se, { what: 'B', why: 'b', urgent: false });
+    const before = w.asked().length;
+    await expect(assign(w.tpm, 'AI-9', { role: 'devops-engineer', title: '起こす', brief: BRIEF, wait: 0 })).rejects.toThrow(/使われていない問いが 2 つ/);
+    expect(w.asked().slice(before)).toEqual([]);
+  });
+
   test('ほかの役割のメンバーへの依頼書・知らせは、【ask-devops】を選ばない', async () => {
     const w = await started();
     await askDevops(w.se, { what: '置き場を起こす', why: '置けない', urgent: false });
@@ -167,6 +196,20 @@ describe('【ask-pm】の伝えた時刻と、【answer】の人の入力の時�
     await answer(w.tpm, KEY, { text: '「案 A で」', urls: [url] });
     const answered = last(w, 'answer');
     expect(answered).toMatchObject({ replyTo: asked.id, routeId: asked.id, causeBy: 'reply', pmInputAt: input });
+  });
+
+  test('道の欄の無い前の版の【ask-pm】は、開いた数に入れない', async () => {
+    const w = await started();
+    const old = await w.confirm();
+    await askPm(w.se, { url: old, items: ['前の版'], waitingFor: '前' });
+    const legacy = last(w, 'ask-pm');
+    writeFileSync(join(w.tpm.state.dir, 'log.jsonl'), log(w).map(l => l.id === legacy.id ? { ...l, routeId: undefined, causeBy: undefined } : l).map(l => `${JSON.stringify(l)}\n`).join(''));
+    w.pass(60_000);
+    const url = await w.confirm();
+    await askPm(w.se, { url, items: ['案'], waitingFor: '案' });
+    const asked = last(w, 'ask-pm');
+    wait(w.tpm, 'pm', '案');
+    expect(w.tpm.state.lines<Relayed>(RELAYED_FILE).map(l => l.id)).toEqual([asked.id]);
   });
 
   test('伝えた時刻より前の入力は付けない。メンバーの wait pm・手の頼みの wait pm・開いた【ask-pm】が 2 つの時は控えない', async () => {
@@ -227,7 +270,7 @@ describe('人の入力の時刻の控え（hook）', () => {
     const se = w.se;
     await mailPrompt(se, JSON.stringify({ prompt: 'メンバーの居場所の入力' }));
     expect(se.state.read(INPUT_TIME_FILE)).toBeUndefined();
-    for (const prompt of [`roster: ${WAKE_SIGN}（メッセージキューから渡した）。`, `待つ命令が 23 時間続いたので、${REWAIT_SIGN}`, '<task-notification>\n<task-id>b1</task-id>']) {
+    for (const prompt of [`roster: ${WAKE_SIGN}（メッセージキューから渡した）。`, `待つ命令が 23 時間続いたので、${REWAIT_SIGN}`, '<task-notification>\n<task-id>b1</task-id>', '&lt;task-notification&gt;\n&lt;task-id&gt;b2&lt;/task-id&gt;']) {
       await mailPrompt(w.tpm, JSON.stringify({ prompt }));
       expect(w.tpm.state.read(INPUT_TIME_FILE), prompt).toBeUndefined();
     }
@@ -276,13 +319,16 @@ describe('ほかの project をまたぐ道', () => {
     await otherTpmAsk(a.tpm, 'web-capture', { text: '案 A の用意を', waitingFor: '用意', for: answered.id });
     const ask = last(a, 'ask-other-tpm');
     expect(routeOf(ask)).toEqual({ routeId: asked.id, causeId: answered.id, causeBy: 'named' });
-    // 相手の TPM メンバーが、自分のメンバーへ回す（使われていない【ask-other-tpm】が 1 つなので、命令が選ぶ）。
-    const out = await notify(b.tpm, KEY, { text: 'ai から用意の頼み', noReply: true });
-    expect(out.join('\n')).toContain(`（id ${ask.id}）を命令が選んだ`);
-    expect(routeOf(last(b, 'notify'))).toEqual({ routeId: asked.id, causeId: ask.id, causeBy: 'picked' });
-    // 使った頼みは、次の知らせでは選ばない。
-    await notify(b.tpm, KEY, { text: '別の知らせ', noReply: true });
+    // 知らせでは、命令は選ばない（--no-reply の知らせは道に入らない）。
+    await notify(b.tpm, KEY, { text: '関わりの無い知らせ', noReply: true });
     expect(routeOf(last(b, 'notify'))).toEqual({ causeBy: 'outside' });
+    // 相手の TPM メンバーが、自分のメンバーへ依頼書で回す（使われていない【ask-other-tpm】が 1 つなので、命令が選ぶ）。
+    const out = await assign(b.tpm, KEY, { role: 'software-engineer', brief: BRIEF.replace('brief-1', 'brief-2'), wait: 0, after: true });
+    expect(out.join('\n')).toContain(`（id ${ask.id}）を命令が選んだ`);
+    expect(routeOf(last(b, 'brief'))).toEqual({ routeId: asked.id, causeId: ask.id, causeBy: 'picked' });
+    // 知らせを道に入れるのは、名指した時だけ。
+    await notify(b.tpm, KEY, { text: '用意を急ぐ', noReply: true, cause: { for: ask.id } });
+    expect(routeOf(last(b, 'notify'))).toEqual({ routeId: asked.id, causeId: ask.id, causeBy: 'named' });
     // 相手の頼みを読んでから答える（初めの 1 度は、読んでいない物を出して止まる）。
     await otherTpmNotify(b.tpm, 'ai', { text: '用意できた' }).catch(() => undefined);
     await otherTpmNotify(b.tpm, 'ai', { text: '用意できた' });
