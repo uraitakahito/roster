@@ -120,8 +120,11 @@ export async function reviveStoppedStaff(ctx: Context, options: { wait?: number,
 
 /** restartStaff の答え。closed は、閉じたか。lines は、命令の出力に出す行。tell は、止まったメンバーを閉じた時だけ在る: 起こした結果（after）を見てから、台帳に書いて TPM メンバーに【incident】を送る。 */
 export interface Restart {
+  /** 閉じたか。 */
   closed: boolean
+  /** 命令の出力に出す行。 */
   lines: string[]
+  /** 止まったメンバーを閉じた時だけ在る: 起こした結果（after）を台帳の文に足して書き、TPM メンバーに【incident】を送る。出す行を返す。 */
   tell?: (after: string) => Promise<string[]>
 }
 
