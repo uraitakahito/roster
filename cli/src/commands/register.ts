@@ -135,14 +135,22 @@ export function registerMessages(program: Command, print: (lines: string[]) => v
   program.command('notify <key> <text>').description('TPM メンバーが【notify】を送る（返事は要らない）。相手に、まだ応えていない問いが 1 つあれば、それを返事の先にする')
     .option('--reply-to <id>', '返事の先のメッセージの id（まだ応えていない問いがいくつもある時に、名指す）')
     .option('--no-reply', '問いへの返事でない（返事の先を付けない）')
-    .action(async (key: string, text: string, options: { replyTo?: string, reply: boolean }) => print(await notify(createContext(), key, { text, ...(options.replyTo === undefined ? {} : { replyTo: options.replyTo }), ...(options.reply ? {} : { noReply: true }) })));
+    .option('--for <id>', '元の頼み（この送りを出す元になった頼み）の id を名指す（道の記録。Product Manager の答えから出た送りなど。命令は時刻では付けない）')
+    .option('--no-cause', '使われていない問いが 1 つの時に、命令がそれを元の頼みに付けるのをやめる（どの問いからも出ていない送り）')
+    .action(async (key: string, text: string, options: { replyTo?: string, reply: boolean, for?: string, cause: boolean }) => print(await notify(createContext(), key, {
+      text,
+      ...(options.replyTo === undefined ? {} : { replyTo: options.replyTo }),
+      ...(options.reply ? {} : { noReply: true }),
+      cause: { ...(options.for === undefined ? {} : { for: options.for }), ...(options.cause ? {} : { noCause: true }) },
+    })));
   const other = program.command('other-tpm').description('TPM メンバーが、ほかの project の TPM メンバーへじかに送る（相手からの物は仲間の知らせで、Product Manager の決定・承認の代わりにならない）');
   other.command('ask <project> <text>').description('【ask-other-tpm】問い・頼みを送る（返事を待つ）。project は相手の project の folder の名')
     .requiredOption('--waiting-for <what>', '何を待つか（状態に出す）')
     .option('--key <key>', '関わる課題の Key（時系列のページに載る。無ければ TPM メンバーの Key）')
     .option('--pm-answer <id>', 'Product Manager の決定を伝える時: その決定を写した【answer】の id（--pm-quote と一緒に）')
     .option('--pm-quote <text>', 'Product Manager の決定を伝える時: その【answer】の「」の中の字（まるごと）')
-    .action(async (project: string, text: string, options: { waitingFor: string, key?: string, pmAnswer?: string, pmQuote?: string }) => print(await otherTpmAsk(createContext(), project, { text, ...options })));
+    .option('--for <id>', '元の頼み（この送りを出す元になった頼み）の id を名指す（道の記録。Product Manager の答えから出た送りなど。命令は時刻では付けない）')
+    .action(async (project: string, text: string, options: { waitingFor: string, key?: string, pmAnswer?: string, pmQuote?: string, for?: string }) => print(await otherTpmAsk(createContext(), project, { text, ...options })));
   other.command('notify <project> <text>').description('【notify-other-tpm】知らせ・問いへの答えを送る（返事は要らない）。相手から来た、まだ答えていない【ask-other-tpm】が 1 つあれば、それを返事の先にする')
     .option('--reply-to <id>', '答える【ask-other-tpm】の id（まだ答えていない問いがいくつもある時に、名指す）')
     .option('--no-reply', '問いへの答えでない（返事の先を付けない）')
@@ -150,7 +158,8 @@ export function registerMessages(program: Command, print: (lines: string[]) => v
     .option('--key <key>', '関わる課題の Key（時系列のページに載る。無ければ TPM メンバーの Key）')
     .option('--pm-answer <id>', 'Product Manager の決定を伝える時: その決定を写した【answer】の id（--pm-quote と一緒に）')
     .option('--pm-quote <text>', 'Product Manager の決定を伝える時: その【answer】の「」の中の字（まるごと）')
-    .action(async (project: string, text: string, options: { replyTo?: string, reply: boolean, escalated: boolean, key?: string, pmAnswer?: string, pmQuote?: string }) => {
+    .option('--for <id>', '元の頼み（この送りを出す元になった頼み）の id を名指す（道の記録。Product Manager の答えから出た送りなど。命令は時刻では付けない）')
+    .action(async (project: string, text: string, options: { replyTo?: string, reply: boolean, escalated: boolean, key?: string, pmAnswer?: string, pmQuote?: string, for?: string }) => {
       const { reply, ...rest } = options;
       print(await otherTpmNotify(createContext(), project, { text, ...rest, ...(reply ? {} : { noReply: true }) }));
     });

@@ -35,6 +35,9 @@ export interface MessageProgress {
   deliveries?: number
 }
 
+/** 道の入り方の字（置き場の MessageRouteCause。route.ts の CauseBy）。 */
+const CAUSE_BY: ReadonlySet<string> = new Set(['opened', 'reply', 'named', 'picked', 'outside']);
+
 /** 置き場が受けるメッセージの id の形（返事の先の id も同じ）。 */
 const MESSAGE_ID = /^[A-Za-z0-9._-]{1,128}$/;
 /** 置き場が受ける Key の形。 */
@@ -70,17 +73,21 @@ function refusal(r: Reply): string {
  * 送り手の組の無い前の版の行は居場所の題、届くメンバーの分からない行は宛先の字に落とす。どちらも PARTY_MAX 字までに切り、空なら写さない。
  * id の形が置き場の決まりに合わない時は、字を替えずに、写さない。Key・返事の先は、形が合う時だけ付ける。
  * ほかの project の TPM メンバーへ送った行（otherProject。相手の状態の folder の名）は、宛先の project（toProject。pagetray 4.1.0 から）にも写す（形が合う時だけ）。
+ * 道の欄（routeId・causeId・causeBy・pmInputAt。pagetray 4.2.0 から）も、形が合う時だけ写す。4.2.0 より前の置き場は、知らない欄を読み捨てる（置けて、欄だけが無い）。
+ * outside の行に道の id は書かない（置き場が 400 で断る。route.ts もそう作るが、前の版の行の写し直しで混ざらないよう、ここでも外す）。
+ * relayedAt は、【ask-pm】の行に後から書き足す時だけ（{@link copyRelayed}）。
  * 送り手の付随する id は、ページを置く時と同じ（store.ts の sender）。それを置き場が castlist に聞けない（503）・castlist に登録が無いと断った（400 の /sessionRef）時は、
  * 付随する id を外して 1 度だけ置き直す（送り手が空の記録になる）。
  * progress があれば、送った後の進みの書き足し（状態と、届いた時刻・道・回数を足す）。送った側の書き込みではないので、送り手の付随する id は付けない。
  */
-async function put(ctx: Context, sent: Sent, progress?: MessageProgress, project = basename(ctx.state.dir)): Promise<Pick<MessageRecordNote, 'reason' | 'placed'> | undefined> {
+async function put(ctx: Context, sent: Sent, progress?: MessageProgress, project = basename(ctx.state.dir), relayedAt?: string): Promise<Pick<MessageRecordNote, 'reason' | 'placed'> | undefined> {
   if (!fits(MESSAGE_ID, sent.id)) return { reason: 'id の形が、置き場の決まりに合わない（写していない）' };
   const from = cut(sent.sender?.key ?? sent.from, PARTY_MAX);
   const to = cut(sent.recipient?.key ?? sent.to, PARTY_MAX);
   if (from === '' || to === '') return { reason: '送り手か受け手の名が空（写していない）' };
   try {
-    const senderIds = progress === undefined ? sender(ctx) : {};
+    // 送った後の書き足し（進み・伝えた時刻）は、送った側の書き込みではないので、送り手の付随する id を付けない。
+    const senderIds = progress === undefined && relayedAt === undefined ? sender(ctx) : {};
     const send = (ids: Record<string, string>): Promise<Reply> => pagesRequest(ctx, {
       op: 'PutMessage',
       query: new URLSearchParams({ project, id: sent.id, ...ids }),
@@ -97,6 +104,9 @@ async function put(ctx: Context, sent: Sent, progress?: MessageProgress, project
         ...(progress?.deliveries === undefined ? {} : { deliveries: progress.deliveries }),
         ...(sent.replyTo !== undefined && fits(MESSAGE_ID, sent.replyTo) ? { replyTo: sent.replyTo } : {}),
         ...(sent.otherProject !== undefined && fits(MESSAGE_KEY, sent.otherProject) ? { toProject: sent.otherProject } : {}),
+        ...routeOf(sent),
+        ...(sent.pmInputAt === undefined ? {} : { pmInputAt: new Date(sent.pmInputAt) }),
+        ...(relayedAt === undefined ? {} : { relayedAt: new Date(relayedAt) }),
       },
     });
     const placed = (r: Reply): boolean => r.code === '201' || r.code === '200';
@@ -113,6 +123,17 @@ async function put(ctx: Context, sent: Sent, progress?: MessageProgress, project
   }
 }
 
+/** 置き場に写す道の欄（形の合う物だけ。outside の行には道の id を付けない）。 */
+function routeOf(sent: Sent): { routeId?: string, causeId?: string, causeBy?: string } {
+  const by = sent.causeBy !== undefined && CAUSE_BY.has(sent.causeBy) ? sent.causeBy : undefined;
+  if (by === 'outside') return { causeBy: by };
+  return {
+    ...(sent.routeId !== undefined && fits(MESSAGE_ID, sent.routeId) ? { routeId: sent.routeId } : {}),
+    ...(sent.causeId !== undefined && fits(MESSAGE_ID, sent.causeId) ? { causeId: sent.causeId } : {}),
+    ...(by === undefined ? {} : { causeBy: by }),
+  };
+}
+
 /** 始めて、まだ済んでいない写し。 */
 const pending = new Set<Promise<void>>();
 
@@ -124,13 +145,26 @@ const pending = new Set<Promise<void>>();
  * 受けた側が書き足す時に、送った側の project を渡す（無ければ自分の project。同じ id の記録を 2 つの project に分けない）。
  */
 export function copyMessageRecord(ctx: Context, sent: Sent, progress?: MessageProgress, project?: string): void {
-  const copying = put(ctx, sent, progress, project)
+  track(ctx, sent, put(ctx, sent, progress, project));
+}
+
+/** 始めた写しを、済むまで pending に持つ。残す物があれば（写せなかった・送り手を付けずに置いた）写しの記録に 1 行残す（それも書けなければ、何もしない）。 */
+function track(ctx: Context, sent: Sent, putting: Promise<Pick<MessageRecordNote, 'reason' | 'placed'> | undefined>): void {
+  const copying = putting
     .then((note) => {
       if (note !== undefined) ctx.state.append(MESSAGE_RECORDS_FILE, { at: ctx.now().toISOString(), id: sent.id, ...note, reason: cut(note.reason, REASON_MAX) } satisfies MessageRecordNote);
     })
     .catch(() => undefined)
     .finally(() => pending.delete(copying));
   pending.add(copying);
+}
+
+/**
+ * 【ask-pm】の行に、TPM メンバーが Product Manager に伝えた時刻（relayedAt。pagetray 4.2.0 から）を書き足し始める（待たない。{@link copyMessageRecord} と同じ）。
+ * 状態は送った時のまま（waiting か carried。置き場は弱い状態に戻さないので、届いた記録を替えない）。送り手の付随する id は付けない。
+ */
+export function copyRelayed(ctx: Context, sent: Sent, at: string): void {
+  track(ctx, sent, put(ctx, sent, undefined, undefined, at));
 }
 
 /** 始めた写しがみな済む（置けた・写しの記録に残した）のを待つ。命令の終わりと、試験が呼ぶ。誤りは投げない。 */

@@ -183,6 +183,9 @@ const MILESTONES: Partial<Record<PinnedName, Milestone[]>> = {
   pagetray: [{
     version: '4.1.0',
     irreversible: '4.1.0 は起きる時に移行 0005（メッセージの記録に列 to_project を足すだけ）を当てる。当てた後は、前の版で同じ volume を開けない（戻すのは写しからだけ。写しの後に置かれた記録は失われる）',
+  }, {
+    version: '4.2.0',
+    irreversible: '4.2.0 は起きる時に移行 0006（メッセージの記録に道の列 5 つと索引 messages_route を足すだけ）を当てる。当てた後は、前の版で同じ volume を開けない（戻すのは写しからだけ。写しの後に置かれた記録は失われる）',
   }],
 };
 

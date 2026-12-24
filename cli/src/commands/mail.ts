@@ -13,6 +13,7 @@ import { selfParty } from '../party.ts';
 import { copyMessageRecord } from './message-record.ts';
 import { GONE_WAITER_TAG, OTHER_PROJECT_LABEL, sendFoundIncident, SENT_LABEL, type Sent } from './messages.ts';
 import { runCodex } from '../codex.ts';
+import { recordInputTime } from './input-time.ts';
 import { addIncident, ledgerBlocked, writeIncident } from '../incidents.ts';
 
 /** hook の入力（stdin の JSON）のうち、読む欄。 */
@@ -134,10 +135,11 @@ const headingOf = (text: string): string => /^【([^】]+)】/.exec(text)?.[1] ?
  * 欄の無い物は、本文と宛名から作る（Key は空。置き場には Key 無しで写る）。
  * ほかの project の TPM メンバーが置いた物（roster other-tpm）は、送った行（SENT_LABEL）の otherProject（宛先の project）も写す
  * （送った側の写しが落ちても、受けた側の書き足しで置き場の toProject が埋まる。読めない行なら付けない）。
+ * 道の欄（routeId・causeId・causeBy。t-2wz9）も、送った行から写す（受けた側の書き足しが先に着いても、同じ道の記録になる）。
  */
 export function sentFrom(m: Stored): Sent {
   const l = m.labels ?? {};
-  const otherProject = sentOtherProject(m);
+  const { otherProject, routeId, causeId, causeBy } = sentLine(m);
   return {
     at: l.at ?? m.at,
     key: l.key ?? '',
@@ -148,6 +150,9 @@ export function sentFrom(m: Stored): Sent {
     id: m.id,
     ...(m.replyTo === undefined ? {} : { replyTo: m.replyTo }),
     ...(otherProject === undefined ? {} : { otherProject }),
+    ...(routeId === undefined ? {} : { routeId }),
+    ...(causeId === undefined ? {} : { causeId }),
+    ...(causeBy === undefined ? {} : { causeBy }),
     ...(l.from === undefined ? {} : { sender: { key: l.from } }),
     ...(l.to === undefined ? {} : { recipient: { key: l.to } }),
     carrier: 'nats',
@@ -155,17 +160,22 @@ export function sentFrom(m: Stored): Sent {
   };
 }
 
-/** 送った行（SENT_LABEL）の otherProject。行が無い・読めない・字でなければ undefined。 */
-function sentOtherProject(m: Stored): string | undefined {
+/** 送った行（SENT_LABEL）の、受けた側が写す欄（otherProject と道の欄）。行が無い・読めない時は空。字でない欄は除く（causeBy の字の形は、置き場に写す所が見る）。 */
+function sentLine(m: Stored): Pick<Sent, 'otherProject' | 'routeId' | 'causeId' | 'causeBy'> {
   const raw = m.labels?.[SENT_LABEL];
-  if (raw === undefined) return undefined;
+  if (raw === undefined) return {};
+  let line: Record<string, unknown>;
   try {
-    const value = (JSON.parse(raw) as { otherProject?: unknown }).otherProject;
-    return typeof value === 'string' ? value : undefined;
+    const parsed = JSON.parse(raw) as unknown;
+    if (typeof parsed !== 'object' || parsed === null) return {};
+    line = parsed as Record<string, unknown>;
   }
   catch {
-    return undefined;
+    return {};
   }
+  const text = (name: string): string | undefined => typeof line[name] === 'string' ? line[name] : undefined;
+  const fields = { otherProject: text('otherProject'), routeId: text('routeId'), causeId: text('causeId'), causeBy: text('causeBy') as Sent['causeBy'] };
+  return Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined));
 }
 
 /**
@@ -221,6 +231,13 @@ export async function mailGate(ctx: Context, stdin: string): Promise<string | un
 export async function mailPrompt(ctx: Context, stdin: string): Promise<string | undefined> {
   const input = hookInput(stdin);
   if (input.agent_id !== undefined) return undefined;
+  // TPM メンバーの居場所なら、人の入力の時刻を控える（input-time.ts）。落ちても、この後の渡しを止めない。
+  try {
+    recordInputTime(ctx, input.prompt, NOT_HUMAN_SIGNS);
+  }
+  catch {
+    // 控えられなくても、入力と配りは続ける（【answer】に時刻が付かないだけ）。
+  }
   const name = ownName(ctx);
   if (name === undefined) return undefined;
   stopWaiter(ctx, name);
@@ -262,7 +279,9 @@ const CLAIM_TRIES = 10;
 const CLAIM_PAUSE_MS = 500;
 
 /** 手を止めている session を起こす時に、本文の頭に添える行。 */
-const WAKE_HEAD = ['roster: 手を止めている間に届いたメッセージです（メッセージキューから渡した）。'];
+/** 待つ者が起こした回の字の印（人の入力の時刻の控え（input-time.ts）が、メッセージで起きた回を見分ける。不等号・アンパサンド・引用符を入れない。REWAIT_SIGN の注）。 */
+export const WAKE_SIGN = '手を止めている間に届いたメッセージです';
+const WAKE_HEAD = [`roster: ${WAKE_SIGN}（メッセージキューから渡した）。`];
 
 /** ms 待つ。止める合図が来たら、待たずに返る。眠りが先に終わったら、合図の listener を外す（待つ命令は TICK_MS ごとに呼ぶので、残すと溜まる）。 */
 export async function pause(ctx: Pick<Context, 'sleep'>, ms: number, signal: AbortSignal): Promise<void> {
@@ -490,6 +509,8 @@ const REWAIT_FILE_MAX_AGE_MS = 86_400_000;
  * 不等号・アンパサンド・引用符（`<`・`>`・`&`・`"`・`'`）を入れない（Claude Code が hook に渡す時に包み、これらの字を替えるので、本物では合わなくなる。試験では気づけない）。
  */
 export const REWAIT_SIGN = '待ち直します（メッセージではありません。届いた物はありません）';
+/** 人の入力でない回の字の印（input-time.ts）: 待つ者が起こした回・待ち直しの回・裏の命令の終わりの知らせ（Claude Code が回を始める時の字の頭）。 */
+const NOT_HUMAN_SIGNS = [WAKE_SIGN, REWAIT_SIGN, '<task-notification>'] as const;
 /** 待ち直しの記録の file（届いた記録とは分ける。メッセージではないため）。 */
 export const REWAIT_FILE = 'mail-rewait.jsonl';
 /** 名ごとに限りを替える file（試し用。秒の数を 1 つ書く）。 */
