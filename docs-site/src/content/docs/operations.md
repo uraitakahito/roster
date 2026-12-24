@@ -553,6 +553,9 @@ AI の使用量（トークンと額）を、見る人が選んだ項目で見�
   ```
 
   `-p` には必ず `127.0.0.1:` を書く（`-p 8804:8080` と書くと LAN に開く）。
+- **額の既知の欠け**: 次の 2 つは、額 0 のまま castlist に残る（行は書き替えないので、直さない。Product Manager の決定 2026-12-24、t-c45t）。この期間を含めて合計する時は、額が少なく出る。
+  - Codex CLI の会話の 62 行（2026-12-23〜12-24。値段の表に Codex の model を載せていなかった。API の値段で直すと $59.3）。
+  - `claude-opus-5-6` の 283 行（2026-12-23 15:00〜19:41Z。値段の表に無かった。直すと約 $458。t-8sad で表に足した）。
 - **起こす順**: castlist より先に起こしてもよい（聞けない間は、画面に「（データソースの名）に届きません」と訳を出す）。
 - **確かめる**: heptascope の docs の「[確かめる](https://uraitakahito.github.io/heptascope/run.html#確かめる)」を、1 から 6 まで流す（`/healthz` の `version` が起こした版（`.heptascope-version` の `@` の前）で `web` が `built` か・`127.0.0.1:8804` だけに開いているか・入口の画面・記録の頭の行）。castlist の版が 6.0.0 より古くないことも見る。記録の頭の行は `heptascope <版> listen=… sources=castlist(host=127.0.0.1),request-intervals(host=127.0.0.1),tool-use(host=127.0.0.1) default=castlist` の形（0.35.0 から。0.32.0〜0.34.x は頭が `hexascope`。`sources=` はデータソースの名と、送る `Host` を替えた印で、聞く先は出さない。`default=` は既定のデータソースの名）。`/api/sources` の `default` が `castlist` で、項が上の 3 つかも見る。
 - **止まっている時**: 使用量の画面が開けないだけで、メンバーの仕事と castlist は止まらない（heptascope は castlist を読むだけ）。止めるのは `roster infra run heptascope -- container stop heptascope`（「TPM に相談」の手続き）。host を起こし直すと止まったままになる。Product Manager が `roster setup` を打てば、ほかの container と一緒に y 1 つで起こし、`/healthz` も確かめる（heptascope の repo の宣言の `start`・`healthz`。[段 8](#設定が宣言した-container段-8)）。メンバーが起こす時は、DevOps Engineer メンバーが `roster infra run heptascope -- container start heptascope` で起こし、「確かめる」をする。

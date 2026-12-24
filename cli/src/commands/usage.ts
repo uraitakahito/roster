@@ -122,7 +122,7 @@ export interface UsageState {
   gapFrom?: Record<string, number>
   /** 送るリクエストの間隔と cache の行。 */
   gapPending?: PendingGap[]
-  /** 値段の表に無い model と、額を 0 と数えた初めの API リクエストの時刻（Claude Code の会話だけ。取り込みが鍵の中で足す。知らせるのは {@link tellUnpriced}）。 */
+  /** 値段の表に無い model と、額を 0 と数えた初めの API リクエストの時刻（Claude Code と Codex CLI の会話。取り込みが鍵の中で足す。知らせるのは {@link tellUnpriced}）。 */
   unpriced?: Record<string, string>
 }
 
@@ -641,8 +641,8 @@ async function pushRound(ctx: Context, url: string, record: UsageSessionRecord, 
     round.state = next;
     return rest();
   }
-  // Codex CLI の model は値段の表に載せない（額は 0 と決めてある）ので、控えるのは Claude Code の会話の分だけ。
-  const unpriced = record.cli === 'codex' ? state.unpriced : addUnpriced(state.unpriced, requests);
+  // 値段の表に無い model は、Claude Code と Codex CLI のどちらの会話でも控える（t-c45t。前は Codex を外していたので、Codex の額が黙って 0 で入った）。
+  const unpriced = addUnpriced(state.unpriced, requests);
   round.state = {
     ...state,
     ...gapFields,
@@ -1022,8 +1022,7 @@ export async function usageCheck(ctx: Context, options: { from?: string, to?: st
       }
       requests = requests.filter(r => inWindow(r.at));
     }
-    // Codex CLI の model は値段の表に載せない（月ぎめなので、額は 0 と決めてある）。知らせるのは Claude Code の会話の分だけ。
-    if (record.cli !== 'codex') for (const model of unpricedModels(requests)) unpriced.add(model);
+    for (const model of unpricedModels(requests)) unpriced.add(model);
     const stored = await storedRows(ctx, url, record.id, from, to);
     if (!Array.isArray(stored)) {
       if (stored.kind === 'refused') return [`castlist（${url}）が断りました（${stored.code}: ${stored.error}）`];

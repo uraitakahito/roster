@@ -818,15 +818,15 @@ describe('突き合わせ（roster castlist usage-check）', () => {
 describe('Codex CLI の会話（会話の記録 rollout から数える。AI-82）', () => {
   const THREAD = '0199aaaa-0000-7000-8000-000000000009';
   /** rollout の、使った量の行（見本）。 */
-  const codexLine = (response: string, at: string): string => `${JSON.stringify({
+  const codexLine = (response: string, at: string, model = 'gpt-6.3-astra'): string => `${JSON.stringify({
     timestamp: at,
     ordinal: 1,
     type: 'token_usage_record',
-    payload: { thread_id: THREAD, turn_id: 'turn-1', response_id: response, model: 'gpt-x', usage: { input_tokens: 1000, cached_input_tokens: 600, cache_write_input_tokens: 100, output_tokens: 50, reasoning_output_tokens: 20, total_tokens: 1050 } },
+    payload: { thread_id: THREAD, turn_id: 'turn-1', response_id: response, model, usage: { input_tokens: 1000, cached_input_tokens: 600, cache_write_input_tokens: 100, output_tokens: 50, reasoning_output_tokens: 20, total_tokens: 1050 } },
   })}\n`;
   /** rollout の、turn の初めの行（見本）。 */
   const turnLine = (turn: string, effort: string): string =>
-    `${JSON.stringify({ timestamp: '2026-11-20T10:00:00.000Z', type: 'turn_context', payload: { turn_id: turn, model: 'gpt-x', effort } })}\n`;
+    `${JSON.stringify({ timestamp: '2026-11-20T10:00:00.000Z', type: 'turn_context', payload: { turn_id: turn, model: 'gpt-6.3-astra', effort } })}\n`;
   /** 枠の行（使った量ではないので数えない）。 */
   const limit = `${JSON.stringify({ timestamp: '2026-11-20T10:05:01.000Z', type: 'event_msg', payload: { type: 'token_count', rate_limits: { primary: { used_percent: 2, window_minutes: 300, resets_at: 1795190000 } } } })}\n`;
 
@@ -842,7 +842,7 @@ describe('Codex CLI の会話（会話の記録 rollout から数える。AI-82�
   /** Codex CLI のメンバーの hook の周り（会話の id の変数は無い。Claude Code の置き場も無い）。 */
   const hookOf = (se: Context, home: string): Context => withEnv(se, { CLAUDE_CODE_SESSION_ID: undefined, CLAUDE_CONFIG_DIR: undefined, CODEX_HOME: home });
 
-  test('始まりの hook が rollout の path を控え、終わりの hook が、送り手 codex.session・額 0 の行で castlist へ送る。2 度目は増えた分だけ', async () => {
+  test('始まりの hook が rollout の path を控え、終わりの hook が、送り手 codex.session・API の定価の額の行で castlist へ送る。2 度目は増えた分だけ', async () => {
     const { se } = await launched();
     const { dir, rollout } = codexHome();
     const hook = hookOf(se, dir);
@@ -856,7 +856,7 @@ describe('Codex CLI の会話（会話の記録 rollout から数える。AI-82�
     expect(sent[0]?.path).toMatch(new RegExp(`^/api/usage/u-[0-9a-f]{8}-${THREAD}-1$`));
     expect(sent[0]?.body).toMatchObject({
       by: `codex.session:${THREAD}`,
-      model: 'gpt-x',
+      model: 'gpt-6.3-astra',
       speed: 'standard',
       serviceTier: 'standard',
       apiRequestCount: 2,
@@ -865,7 +865,8 @@ describe('Codex CLI の会話（会話の記録 rollout から数える。AI-82�
       cacheReadTokens: 1200,
       cacheWrite5mTokens: 200,
       cacheWrite1hTokens: 0,
-      costMicroUsd: 0,
+      // gpt-6.3-astra の Short の値段: 入力 600 × 8 + 出力 100 × 40 + cache の読み 1200 × 0.4 + 書き 200 × 10（30 分の値段を 5 分の欄に当てる）。
+      costMicroUsd: 4800 + 4000 + 480 + 2000,
     });
     expect(sent[0]?.body).not.toHaveProperty('agent');
     expect(readUsageState(hook, THREAD)).toMatchObject({ n: 1, ids: ['r1', 'r2'] });
@@ -932,17 +933,17 @@ describe('Codex CLI の会話（会話の記録 rollout から数える。AI-82�
     expect(events.map(r => [(r.body as { type: string }).type, (r.body as { detail: unknown }).detail])).toEqual([['compacted', {}]]);
   });
 
-  test('突き合わせ（usage-check）は、Codex の会話を Codex の読み手で数え、値段の表に無い model と知らせない', async () => {
+  test('突き合わせ（usage-check）は、Codex の会話を Codex の読み手で数え、値段の表に無い model を Claude Code の会話と同じに名指す（t-c45t）', async () => {
     const { tpm, se } = await launched();
     const { dir, rollout } = codexHome();
     const hook = hookOf(se, dir);
-    writeFileSync(rollout, codexLine('r1', '2026-11-20T10:05:00.000Z') + codexLine('r2', '2026-11-20T11:05:00.000Z'));
+    writeFileSync(rollout, codexLine('r1', '2026-11-20T10:05:00.000Z', 'gpt-x') + codexLine('r2', '2026-11-20T11:05:00.000Z', 'gpt-x'));
     await sessionStart(hook, startInput('startup', THREAD, rollout), 'codex');
     await pushUsage(hook, fake.url, THREAD);
     const out = await usageCheck({ ...tpm, now: () => new Date('2026-11-20T13:00:00.000Z') }, {});
     expect(out[1]).toMatch(/^セッション: 1（記録から直に数えた: 2 リクエスト・0\.00 ドル／castlist の行の合計: 2 リクエスト・0\.00 ドル）$/);
     expect(out.at(-1)).toBe('合った: どのセッションも、API リクエストの数と額が一致');
-    expect(out.join('\n')).not.toContain('gpt-x');
+    expect(out).toContain('値段の表に無い model（額を 0 で数えた）: gpt-x');
   });
 
   describe('会話の記録が読めなかった時に、台帳で知らせる', () => {
@@ -990,7 +991,7 @@ describe('Codex CLI の会話（会話の記録 rollout から数える。AI-82�
       const { tpm, se } = await launched();
       const { dir, rollout } = codexHome();
       const hook = hookOf(se, dir);
-      const zero = `${JSON.stringify({ timestamp: '2026-11-20T10:05:00.000Z', ordinal: 1, type: 'token_usage_record', payload: { turn_id: 'turn-1', response_id: 'r1', model: 'gpt-x', usage: { input_tokens: 0, cached_input_tokens: 0, output_tokens: 0 } } })}\n`;
+      const zero = `${JSON.stringify({ timestamp: '2026-11-20T10:05:00.000Z', ordinal: 1, type: 'token_usage_record', payload: { turn_id: 'turn-1', response_id: 'r1', model: 'gpt-6.3-astra', usage: { input_tokens: 0, cached_input_tokens: 0, output_tokens: 0 } } })}\n`;
       writeFileSync(rollout, zero + limit + other('2026-11-20T10:05:02.000Z') + done('2026-11-20T10:05:03.000Z') + done('2026-11-20T10:06:03.000Z') + done('2026-11-20T10:07:03.000Z'));
       await sessionStart(hook, startInput('startup', THREAD, rollout), 'codex');
       const puts = mark();
