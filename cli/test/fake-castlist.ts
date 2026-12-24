@@ -25,7 +25,8 @@ export interface FakeCastlist {
   /** 試験が castlist に直に書く（下ごしらえ）。答えの本文を返す。記録には入れない。 */
   send: (method: 'POST' | 'PUT', path: string, body: unknown) => Promise<Record<string, unknown>>
   /** 要求ごとに先に呼ぶ関数（試験が置き、終われば undefined に戻す）。 */
-  intercept: ((seen: NextSeen) => NextAnswer | 'drop' | undefined) | undefined
+  /** 'drop' はすぐ切る。'hang' は答えず繋いだまま（stop か、client の時間切れまで）。 */
+  intercept: ((seen: NextSeen) => NextAnswer | 'drop' | 'hang' | undefined) | undefined
   stop: () => Promise<void>
 }
 
@@ -661,6 +662,7 @@ export async function startCastlist(now = '2026-11-20T12:00:00.000Z'): Promise<F
         req.socket.destroy();
         return;
       }
+      if (over === 'hang') return;
       if (over !== undefined) {
         write(res, over);
         return;

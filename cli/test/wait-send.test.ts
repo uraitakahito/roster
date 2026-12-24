@@ -1,8 +1,9 @@
 // 状態 wait の字（待ち）を、castlist の待ちの表（PutWait。castlist 6.2.0 から）へ送る（t-5f7p の plan-7 の 5）。偽の castlist（fake-castlist.ts）を使い、
 // 本物の castlist には触らない。字の扱い（秘密の形を伏せる・home を縮める・制御文字・256 字）・番号・控え・送り直し・答えの分け方を見る。
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { afterAll, afterEach, beforeAll, describe, expect, test } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
 import { sessionStart } from '../src/commands/castlist.ts';
 import { wait } from '../src/commands/messages.ts';
 import { hello } from '../src/commands/role-side.ts';
@@ -314,5 +315,107 @@ describe('鍵', () => {
     expect(new Set(rows.map(r => r.n)).size).toBe(2);
     const last = [...rows].sort((x, y) => Number(y.n) - Number(x.n))[0];
     expect(last?.text).toBe(se.state.read<{ wait: string }>(statusFile('file:1'))?.wait);
+  });
+});
+
+describe('review-15 の直し', () => {
+  test('手元の状態の file を書けなければ、命令は誤りで止まり、番号を進めず、送らず、鍵を残さない（指摘 1）', async () => {
+    const { se } = await launched();
+    const seqFile = waitSeqFile(`claude.session:${SID}`);
+    const before = se.state.read<{ n: number }>(seqFile)?.n;
+    // 状態の file の在り処を folder にして、書けなくする。
+    const status = join(se.state.dir, statusFile('file:1'));
+    rmSync(status, { force: true });
+    mkdirSync(status, { recursive: true });
+    const puts = mark();
+    expect(() => wait(se, 'work', '書けない')).toThrow();
+    await waitSendsSettled();
+    expect(puts()).toEqual([]);
+    expect(se.state.read<{ n: number }>(seqFile)?.n).toBe(before);
+    expect(existsSync(join(se.state.dir, WAIT_LOCK_FILE))).toBe(false);
+  });
+  test('別の process が 4 つ、同じ残った鍵から同時に鍵を取り合っても、番号は重ならず欠けない（指摘 2）', async () => {
+    const { se } = await launched();
+    const lock = join(se.state.dir, WAIT_LOCK_FILE);
+    mkdirSync(dirname(lock), { recursive: true });
+    writeFileSync(lock, JSON.stringify({ at: Date.now() - 60 * 1000, pid: 1, token: 'stale' }));
+    const out = join(se.state.dir, 'wait', 'taken.txt');
+    const worker = join(import.meta.dirname, 'fixtures', 'wait-lock-worker.ts');
+    const runs = Array.from({ length: 4 }, () => new Promise<number>((resolve) => {
+      const child = spawn(process.execPath, [worker, se.state.dir, '25', out], { stdio: 'ignore' });
+      child.on('exit', code => resolve(code ?? 1));
+    }));
+    expect(await Promise.all(runs)).toEqual([0, 0, 0, 0]);
+    const taken = readFileSync(out, 'utf8').trim().split('\n').map(Number);
+    expect(taken).toHaveLength(100);
+    expect([...taken].sort((a, b) => a - b)).toEqual(Array.from({ length: 100 }, (_, i) => i + 1));
+    expect(existsSync(lock)).toBe(false);
+  }, 30_000);
+  test('castlist が答えずに繋いだままでも、替えた時から 1 秒ほどで命令が終わり、控えを残す（指摘 3）', async () => {
+    const { se } = await launched();
+    fake.intercept = r => r.path.startsWith('/api/waits/') ? 'hang' : undefined;
+    const started = Date.now();
+    await change(se, 'work', '答えない');
+    expect(Date.now() - started).toBeLessThan(1500);
+    expect(readPendingWaits(se).map(i => i.text)).toEqual(['作業中: 答えない']);
+  });
+  test('答えを受けた時に鍵が塞がっていても、締めの残りまでしか待たず、控えはそのまま（同じ id の送り直しで済む。指摘 3）', async () => {
+    const { se } = await launched();
+    const lock = join(se.state.dir, WAIT_LOCK_FILE);
+    fake.intercept = (r) => {
+      if (!r.path.startsWith('/api/waits/')) return undefined;
+      // 答える前に、ほかの process が鍵を取った形にする（新しい鍵なので外さない）。
+      writeFileSync(lock, JSON.stringify({ at: Date.now(), pid: 1, token: 'busy' }));
+      return { status: 201, body: {} };
+    };
+    const started = Date.now();
+    await change(se, 'work', '鍵が塞がる');
+    expect(Date.now() - started).toBeLessThan(1500);
+    expect(readPendingWaits(se).map(i => i.text)).toEqual(['作業中: 鍵が塞がる']);
+    fake.intercept = undefined;
+    // 塞いだ鍵を外してから送り直す。
+    unlinkSync(lock);
+    expect(await flushWaits(se, fake.url)).toMatchObject({ sent: 1, kept: 0 });
+  });
+  test('片付けは控えを並べて送る: 1 つが答えなくても、ほかの session の分は届き、全体は締めの内に終わる（指摘 4）', async () => {
+    const { tpm, se } = await launched();
+    fake.intercept = r => r.path.startsWith('/api/waits/') ? 'drop' : undefined;
+    await change(se, 'work', 'メンバーの分');
+    await change(tpm, 'work', 'TPM の分');
+    expect(readPendingWaits(se)).toHaveLength(2);
+    fake.intercept = r => r.path.startsWith('/api/waits/') && (r.body as { by?: string } | undefined)?.by === `claude.session:${SID}` ? 'hang' : undefined;
+    const started = Date.now();
+    const flushed = await flushWaits(tpm, fake.url, 1000);
+    expect(Date.now() - started).toBeLessThan(1500);
+    expect(flushed).toMatchObject({ sent: 1, kept: 1 });
+    expect(readPendingWaits(se).map(i => i.text)).toEqual(['作業中: メンバーの分']);
+  });
+  test('AI の CLI の外（会話の id が無い）の片付けは、残った控えを送り直さない（指摘 5）', async () => {
+    const { se } = await launched();
+    fake.intercept = r => r.path.startsWith('/api/waits/') ? 'drop' : undefined;
+    await change(se, 'work', '残る');
+    fake.intercept = undefined;
+    const outside: Context = { ...se, env: Object.fromEntries(Object.entries(se.env).filter(([k]) => k !== 'CLAUDE_CODE_SESSION_ID')) };
+    const puts = mark();
+    expect(await flushWaits(outside, fake.url)).toEqual({ sent: 0, kept: 1, refused: 0, expired: 0 });
+    expect(puts()).toEqual([]);
+  });
+  test('控えが壊れていても、stderr には処理の名だけを出し、控えの字を出さない（指摘 6）', async () => {
+    const { se } = await launched();
+    writeFileSync(join(se.state.dir, WAIT_PENDING_FILE), '{"items": [{"text": "秘密めいた字 broken');
+    const errors: string[] = [];
+    const spy = vi.spyOn(process.stderr, 'write').mockImplementation((chunk: string | Uint8Array) => {
+      errors.push(String(chunk));
+      return true;
+    });
+    try {
+      await change(se, 'work', '控えが壊れている');
+    }
+    finally {
+      spy.mockRestore();
+    }
+    expect(se.state.read<{ wait: string }>(statusFile('file:1'))?.wait).toBe('作業中: 控えが壊れている');
+    expect(errors.join('')).toContain('roster: castlist へ送る待ち: 控えを書けないので送らない');
+    expect(errors.join('')).not.toContain('秘密めいた字');
   });
 });

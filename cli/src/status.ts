@@ -4,7 +4,7 @@
 import type { Context } from './context.ts';
 import { allRoles, type TpmRecord } from './roster.ts';
 import type { View } from './transport/types.ts';
-import { queueWait, startWaitSend } from './wait-send.ts';
+import { INLINE_MS, queueWait, startWaitSend } from './wait-send.ts';
 
 /** 宛先を file の名にする（宛先の : などを替える）。 */
 export const addressName = (address: string): string => address.replaceAll(/[^A-Za-z0-9._-]/g, '-');
@@ -49,14 +49,17 @@ export function presentLines(ctx: Context, address: string, view: View): string[
  * 自分の状態 wait の字を state に持ち、居場所にも見せ、castlist の待ちの表へも送り始める（wait-send.ts。t-5f7p）。address は自分の宛先。
  * 先に state に書く: 名簿は state から読むので、道具に見せられなくても、名簿の字は正しい。castlist へ送る時は、書くのと待ちの番号を採るのを 1 つの鍵の中でする。
  * 見せるのは飾りなので、見せられなくても命令を止めず、結果に 1 行出す。送りも命令を止めない（命令の終わりで、替えた時から 1 秒まで待つ）。
+ * 手元の状態の file を書けなければ、今までどおり誤りを投げる。
  * hand は、Product Manager の手を待つ回（`roster wait pm --hand`）。
  */
 export function putWait(ctx: Context, address: string, text: string, options: { hand?: boolean } = {}): void {
+  // castlist への送りの締め（替えた時から INLINE_MS）は、ここで決める。鍵を待つ・見せる・送る・控えを書き直すのは、みなその残りを使う。
+  const deadline = Date.now() + INLINE_MS;
   const at = ctx.now();
-  const queued = queueWait(ctx, { text, hand: options.hand === true, at }, () => ctx.state.write(statusFile(address), { wait: text, at: at.toISOString() } satisfies ShownStatus));
+  const queued = queueWait(ctx, { text, hand: options.hand === true, at }, deadline, () => ctx.state.write(statusFile(address), { wait: text, at: at.toISOString() } satisfies ShownStatus));
   const failed = present(ctx, address, { wait: text });
   if (failed !== undefined) ctx.print([`居場所に状態（${text}）を見せられなかった（名簿には出る）: ${failed}`]);
-  if (queued !== undefined) startWaitSend(ctx, queued);
+  if (queued !== undefined) startWaitSend(ctx, queued, deadline);
 }
 
 /** 居場所を作った時・閉じた時に、その宛先の状態と `roster wait` の記録を消す（宛先が同じ字で使い回されても、前の字を名簿に出さず、前の記録を継がない）。 */

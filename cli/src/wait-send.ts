@@ -15,9 +15,10 @@
 // - wait/seq/<会話の id>.jsonc: セッションごとの、最後に採った番号（n）。控えを消した後も残す（別の process が同じ n を採ると、
 //   castlist の unique(session_id, n) に当たり、新しい待ちが 409 で捨てられるため）。
 // - wait/pending.lock: 控えと番号の鍵。状態の file を書くのと番号を採るのを、この鍵の中でする（手元の新しさと n の順を揃える）。
+//   wait/pending.lock.reclaim: 残った鍵を外す権利（一度に 1 つの process だけが外す）。
 // - wait-refused.jsonl: castlist が断った（400・409）待ちの id と答えの番号だけ（字は書かない）。
 import { randomUUID } from 'node:crypto';
-import { linkSync, mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { linkSync, mkdirSync, readFileSync, rmdirSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { Context } from './context.ts';
 import { castlistUrl, putWaitRow, type CastlistWaitKind, type Reply } from './castlist.ts';
@@ -106,44 +107,90 @@ function staleLock(seen: { text: string, mtimeMs: number }): boolean {
   return Date.now() - seen.mtimeMs >= LOCK_STALE_MS;
 }
 
+/** 取った鍵（file の path と、自分の鍵の中身）。 */
+export interface Held {
+  /** 鍵の file の path。 */
+  file: string
+  /** 自分が置いた鍵の中身（外す時に、自分の物かを見る）。 */
+  text: string
+}
+
 /**
- * 鍵を取って fn をする（commands/work.ts の鍵と同じ作り: 書き終えた file を link で置き、残った鍵は印が同じ時だけ消す）。
- * LOCK_WAIT_MS の内に取れなければ誤り（呼ぶ側が呑む）。
+ * 残った鍵を外す。外すのは、一度に 1 つの process だけ（隣の folder `<鍵>.reclaim` を mkdir で取った物）で、取った後に鍵を読み直し、
+ * 見た時と中身と印が同じ時だけ消す（2 つの process が同じ残った鍵を見て、片方が消して取り直した新しい鍵を、もう片方が消さないように）。
+ * 外す権利の folder が LOCK_STALE_MS より古ければ、外す途中で落ちた process の物とみなして消す。
  */
-function withLock<T>(ctx: Pick<Context, 'state'>, fn: () => T): T {
+function reclaim(file: string, seen: { text: string, ino: number, mtimeMs: number }): void {
+  const guard = `${file}.reclaim`;
+  try {
+    mkdirSync(guard);
+  }
+  catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
+    try {
+      if (Date.now() - statSync(guard).mtimeMs >= LOCK_STALE_MS) rmdirSync(guard);
+    }
+    catch {
+      // 外す権利を持つ process が今消した: 次の回に見直す。
+    }
+    return;
+  }
+  try {
+    const again = lockSeen(file);
+    if (again !== undefined && again.text === seen.text && again.ino === seen.ino && again.mtimeMs === seen.mtimeMs) unlinkSync(file);
+  }
+  finally {
+    rmdirSync(guard);
+  }
+}
+
+/**
+ * 鍵を取る（commands/work.ts の鍵と同じ作り: 書き終えた file を link で置く。在れば取れないので 1 人だけが取れ、中身の無い鍵は生まれない）。
+ * waitMs の内に取れなければ誤り（呼ぶ側が扱う）。残った鍵は、外す権利を一度に 1 つの process だけが取って外す（reclaim）。
+ */
+export function takeWaitLock(ctx: Pick<Context, 'state'>, waitMs: number): Held {
   const file = join(ctx.state.dir, WAIT_LOCK_FILE);
   mkdirSync(dirname(file), { recursive: true });
   const text = JSON.stringify({ at: Date.now(), pid: process.pid, token: randomUUID() });
   const tmp = `${file}.${process.pid}.${randomUUID()}.tmp`;
   writeFileSync(tmp, text);
-  const started = Date.now();
+  const until = Date.now() + Math.max(0, waitMs);
   try {
     for (;;) {
       try {
         linkSync(tmp, file);
-        break;
+        return { file, text };
       }
       catch (e) {
         if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
       }
       const seen = lockSeen(file);
       if (seen !== undefined && staleLock(seen)) {
-        const again = lockSeen(file);
-        if (again !== undefined && again.text === seen.text && again.ino === seen.ino && again.mtimeMs === seen.mtimeMs) unlinkSync(file);
+        reclaim(file, seen);
         continue;
       }
-      if (Date.now() - started > LOCK_WAIT_MS) throw new Error(`${WAIT_PENDING_FILE} の鍵（${WAIT_LOCK_FILE}）が取れない`);
-      pauseSync(20);
+      if (Date.now() >= until) throw new Error('wait lock busy');
+      pauseSync(Math.min(20, Math.max(1, until - Date.now())));
     }
   }
   finally {
     unlinkSync(tmp);
   }
+}
+
+/** 取った鍵を外す（中身が自分の物の時だけ）。 */
+export function dropWaitLock(held: Held): void {
+  if (lockSeen(held.file)?.text === held.text) unlinkSync(held.file);
+}
+
+/** 鍵を取って fn をする。取れなければ誤り。 */
+function withLock<T>(ctx: Pick<Context, 'state'>, waitMs: number, fn: () => T): T {
+  const held = takeWaitLock(ctx, waitMs);
   try {
     return fn();
   }
   finally {
-    if (lockSeen(file)?.text === text) unlinkSync(file);
+    dropWaitLock(held);
   }
 }
 
@@ -171,23 +218,36 @@ function target(ctx: Context): { url: string, by: string } | undefined {
 }
 
 /**
- * 待ちの替わりを控えに書く。writeLocal（手元の状態の file を書く）は、送る時は鍵の中で、送らない時と鍵が取れない時はそのまま、
- * 必ず 1 度だけ呼ぶ。送る待ちを返す（送らなければ undefined）。
+ * 送る側の警告を stderr に出す。出すのは処理の名と id だけ（誤りの文には、壊れた控えの字の断片が入りうるので出さない）。
  */
-export function queueWait(ctx: Context, change: { text: string, hand: boolean, at: Date }, writeLocal: () => void): PendingWait | undefined {
+const warn = (what: string, id?: string): void => {
+  process.stderr.write(`roster: castlist へ送る待ち: ${what}${id === undefined ? '' : `（${id}）`}\n`);
+};
+
+/**
+ * 待ちの替わりを控えに書く。writeLocal（手元の状態の file を書く）は、送る時は鍵の中で、送らない時と鍵が取れない時は鍵の外で、1 度だけ呼ぶ。
+ * writeLocal の誤りは呼ぶ側へ投げる（手元の状態を書けないのに、命令を通さない）。手元を書けた後に控えを書けなければ、送らずに続ける。
+ * deadline は、替えた時に決めた締め（Date.now() の値）。鍵を待つのも、その残りまで（LOCK_WAIT_MS より長くは待たない）。
+ * 送る待ちを返す（送らなければ undefined）。
+ */
+export function queueWait(ctx: Context, change: { text: string, hand: boolean, at: Date }, deadline: number, writeLocal: () => void): PendingWait | undefined {
   const to = target(ctx);
-  let wrote = false;
-  const local = (): void => {
-    wrote = true;
-    writeLocal();
-  };
   if (to === undefined) {
-    local();
+    writeLocal();
+    return undefined;
+  }
+  let held: Held;
+  try {
+    held = takeWaitLock(ctx, Math.min(LOCK_WAIT_MS, deadline - Date.now()));
+  }
+  catch {
+    writeLocal();
+    warn('鍵が取れないので送らない（手元の状態は書いた）');
     return undefined;
   }
   try {
-    return withLock(ctx, () => {
-      local();
+    writeLocal();
+    try {
       const seqFile = waitSeqFile(to.by);
       const n = (ctx.state.read<{ n?: number }>(seqFile)?.n ?? 0) + 1;
       ctx.state.write(seqFile, { n });
@@ -196,48 +256,56 @@ export function queueWait(ctx: Context, change: { text: string, hand: boolean, a
       const item: PendingWait = { id: randomUUID(), by: to.by, n, kind: waitKindOf(change.text), ...(text === undefined ? {} : { text }), hand: change.hand, changedAt: at, sentAt: at };
       writePending(ctx, [...readPendingWaits(ctx).filter(i => i.by !== to.by), item]);
       return item;
-    });
+    }
+    catch {
+      warn('控えを書けないので送らない（手元の状態は書いた）');
+      return undefined;
+    }
   }
-  catch (e) {
-    if (!wrote) local();
-    process.stderr.write(`roster: castlist へ送る待ちを控えられなかった（手元の状態は書いた）: ${(e as Error).message}\n`);
-    return undefined;
+  finally {
+    dropWaitLock(held);
   }
 }
 
-/** 送り 1 つの結果。sent は送れた（200・201）、kept は控えに残す、refused は断られた（控えから外す）。stop は、続けて送っても通らない。 */
-type Outcome = { kind: 'sent' } | { kind: 'kept', stop: boolean } | { kind: 'refused', code: number };
+/** 送り 1 つの結果。sent は送れた（200・201）、kept は控えに残す、refused は断られた（控えから外す）。 */
+type Outcome = { kind: 'sent' } | { kind: 'kept' } | { kind: 'refused', code: number };
 
 /** castlist が断った訳が、by のセッションを引けない（ref-not-found）か（commands/work.ts と同じ見方）。 */
 const refNotFound = (error: string): boolean => error.includes('鍵の付随する id に無い') || error.includes('is not among the key bindings');
 
-/** 答えを結果にする。 */
+/** 答えを結果にする。応えない・混んでいる・待ちの口を持たない版（404。6.1.x まで）・中の失敗（5xx）・by を引けない 400 は残す。 */
 function outcomeOf(reply: Reply): Outcome {
   if (reply.kind === 'ok') return { kind: 'sent' };
-  if (reply.kind === 'down' || reply.kind === 'busy') return { kind: 'kept', stop: true };
-  // 待ちの口を持たない版（6.1.x まで）: castlist の版が上がるまで残す。
-  if (reply.code === 404) return { kind: 'kept', stop: true };
-  // by のセッションを、まだ castlist が知らない（登録の前に送った）: 後で通りうるので残す。
-  if (reply.code === 400 && refNotFound(reply.error)) return { kind: 'kept', stop: false };
-  if (reply.code >= 500) return { kind: 'kept', stop: false };
+  if (reply.kind === 'down' || reply.kind === 'busy') return { kind: 'kept' };
+  if (reply.code === 404 || reply.code >= 500) return { kind: 'kept' };
+  if (reply.code === 400 && refNotFound(reply.error)) return { kind: 'kept' };
   return { kind: 'refused', code: reply.code };
 }
 
-/** 待ち 1 つを送る。wait はミリ秒。 */
-async function sendOne(ctx: Context, url: string, item: PendingWait, wait: number): Promise<Outcome> {
-  if (wait <= 0) return { kind: 'kept', stop: true };
+/** 待ち 1 つを、締めまでの残りの時間で送る。 */
+async function sendOne(ctx: Context, url: string, item: PendingWait, deadline: number): Promise<Outcome> {
+  const wait = deadline - Date.now();
+  if (wait <= 0) return { kind: 'kept' };
   const { id, sentAt, changedAt, ...rest } = item;
   return outcomeOf(await putWaitRow(ctx, url, id, { ...rest, changedAt: new Date(changedAt) }, new Date(sentAt), wait / 1000));
 }
 
-/** 送った結果を控えに書く: 送れた・断られた待ちを外す（同じ id の物だけ。その間に替わった新しい待ちは残す）。断られた物は id と番号だけ残す。 */
-function settle(ctx: Context, results: { item: PendingWait, outcome: Outcome }[]): void {
+/**
+ * 送った結果を控えに書く: 送れた・断られた待ちを外す（同じ id の物だけ。その間に替わった新しい待ちは残す）。断られた物は id と番号だけ残す。
+ * 鍵を待つのは締めの残りまで。取れなければ控えはそのまま（同じ id の送り直しは 200 で済む）。
+ */
+function settle(ctx: Context, results: { item: PendingWait, outcome: Outcome }[], deadline: number): void {
   for (const { item, outcome } of results) {
     if (outcome.kind === 'refused') ctx.state.append(WAIT_REFUSED_FILE, { at: ctx.now().toISOString(), id: item.id, n: item.n, code: outcome.code });
   }
   const done = new Set(results.filter(r => r.outcome.kind !== 'kept').map(r => r.item.id));
   if (done.size === 0) return;
-  withLock(ctx, () => writePending(ctx, readPendingWaits(ctx).filter(i => !done.has(i.id))));
+  try {
+    withLock(ctx, Math.min(LOCK_WAIT_MS, deadline - Date.now()), () => writePending(ctx, readPendingWaits(ctx).filter(i => !done.has(i.id))));
+  }
+  catch {
+    warn('締めまでに控えを書き直せなかった（次の送り直しで済ませる）');
+  }
 }
 
 /** 始めて、まだ済んでいない送り。 */
@@ -245,19 +313,20 @@ const sending = new Set<Promise<void>>();
 /** この process が送っている途中の待ちの id（片付けの送り直しが、同じ物を並べて送らないように）。 */
 const inFlight = new Set<string>();
 
-/** 控えた待ちを送り始める（待たない。命令のほかの手と並べる）。済むのを待つのは {@link waitSendsSettled}。どの誤りも呑む。 */
-export function startWaitSend(ctx: Context, item: PendingWait): void {
+/**
+ * 控えた待ちを送り始める（待たない。命令のほかの手と並べる）。deadline は、替えた時に決めた締め。送りも控えの書き直しも、その残りの時間だけ使う。
+ * 済むのを待つのは {@link waitSendsSettled}。どの誤りも呑む。
+ */
+export function startWaitSend(ctx: Context, item: PendingWait, deadline: number): void {
   const to = target(ctx);
   if (to === undefined) return;
-  const deadline = Date.now() + INLINE_MS;
   inFlight.add(item.id);
   const run = (async (): Promise<void> => {
     try {
-      const outcome = await sendOne(ctx, to.url, item, deadline - Date.now());
-      settle(ctx, [{ item, outcome }]);
+      settle(ctx, [{ item, outcome: await sendOne(ctx, to.url, item, deadline) }], deadline);
     }
-    catch (e) {
-      process.stderr.write(`roster: castlist への待ちの送り（${item.id}）: ${(e as Error).message}\n`);
+    catch {
+      warn('送りに落ちた', item.id);
     }
   })().finally(() => {
     inFlight.delete(item.id);
@@ -266,7 +335,7 @@ export function startWaitSend(ctx: Context, item: PendingWait): void {
   sending.add(run);
 }
 
-/** 始めた送りがみな済むのを待つ（どれも替えた時から INLINE_MS で切れる）。命令の終わりと、試験が呼ぶ。誤りは投げない。 */
+/** 始めた送りがみな済むのを待つ（どれも替えた時に決めた締めで切れる）。命令の終わりと、試験が呼ぶ。誤りは投げない。 */
 export async function waitSendsSettled(): Promise<void> {
   while (sending.size > 0) await Promise.all(sending);
 }
@@ -280,24 +349,29 @@ export interface FlushedWaits {
 }
 
 /**
- * 控えに残った待ちを、同じ id と同じ本文で送り直す（TPM メンバーの側の片付けから）。替えてから MAX_AGE_MS を過ぎた物は送らずに消す。
- * この process が送っている途中の物（同じ命令の中で替えた待ち）は送らない。castlist が応えない・古い版なら、そこでやめる。budgetMs を過ぎたら、残りは次の回。
+ * 控えに残った待ちを、同じ id と同じ本文で、並べて送り直す（TPM メンバーの側の片付けから）。替えてから MAX_AGE_MS を過ぎた物は送らずに消す。
+ * 締めは入口で決め、期限切れの書き直し・送り・控えの書き直しが、みなその残りを使う（全体で budgetMs まで）。
+ * AI の CLI の外（会話の id が無い）では送らない（新しい待ちを送らない時と揃える）。この process が送っている途中の物も送らない。
  */
 export async function flushWaits(ctx: Context, url: string, budgetMs: number = WAIT_BUDGET_MS): Promise<FlushedWaits> {
+  const none: FlushedWaits = { sent: 0, kept: readPendingWaits(ctx).length, refused: 0, expired: 0 };
+  if (currentSessionRef(ctx.env) === undefined) return none;
+  const deadline = Date.now() + budgetMs;
   const now = ctx.now().getTime();
   const old = readPendingWaits(ctx).filter(i => now - Date.parse(i.changedAt) >= MAX_AGE_MS);
   if (old.length > 0) {
     const gone = new Set(old.map(i => i.id));
-    withLock(ctx, () => writePending(ctx, readPendingWaits(ctx).filter(i => !gone.has(i.id))));
+    try {
+      withLock(ctx, Math.min(LOCK_WAIT_MS, deadline - Date.now()), () => writePending(ctx, readPendingWaits(ctx).filter(i => !gone.has(i.id))));
+    }
+    catch {
+      warn('期限の過ぎた控えを消せなかった（次の回に消す）');
+      return none;
+    }
   }
-  const deadline = Date.now() + budgetMs;
-  const results: { item: PendingWait, outcome: Outcome }[] = [];
-  for (const item of readPendingWaits(ctx).filter(i => !inFlight.has(i.id))) {
-    const outcome = await sendOne(ctx, url, item, deadline - Date.now());
-    results.push({ item, outcome });
-    if (outcome.kind === 'kept' && outcome.stop) break;
-  }
-  settle(ctx, results);
+  const items = readPendingWaits(ctx).filter(i => !inFlight.has(i.id));
+  const results = await Promise.all(items.map(async item => ({ item, outcome: await sendOne(ctx, url, item, deadline).catch((): Outcome => ({ kind: 'kept' })) })));
+  settle(ctx, results, deadline);
   return {
     sent: results.filter(r => r.outcome.kind === 'sent').length,
     kept: readPendingWaits(ctx).length,
