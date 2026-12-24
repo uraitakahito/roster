@@ -248,6 +248,20 @@ describe('記録と時系列（段 3）', () => {
     expect(seenTimes(a.tpm, { live: false })(ask ?? { id: '', at: '', to: '' })?.by).toBe('delivered');
   });
 
+  test('送った側の写しが落ちても、受けた側の届いたの書き足しが宛先の project（toProject）を書く', async () => {
+    const { a, b } = await pair();
+    a.store.messageError = 503;
+    await otherTpmAsk(a.tpm, 'web-capture', { text: '頼み', waitingFor: 'x', key: 't-77wz' });
+    const ask = log(a).at(-1);
+    await messageRecordsSettled();
+    expect(a.store.messages.size).toBe(0);
+    b.pass(5_000);
+    claim(b, b.tpm, 100);
+    await mailPrompt(b.tpm, '{}');
+    await messageRecordsSettled();
+    expect(b.store.messages.get(`${space(a)}/${ask?.id ?? ''}`)).toMatchObject({ heading: 'ask-other-tpm', state: 'delivered', toProject: space(b) });
+  });
+
   test('時系列は、相手から来た行と届いた時刻を並べ、行き違いの印を付けない', async () => {
     const { a, b } = await pair();
     await otherTpmAsk(a.tpm, 'web-capture', { text: '頼み', waitingFor: 'x', key: 't-77wz' });

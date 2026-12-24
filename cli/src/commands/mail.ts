@@ -132,9 +132,12 @@ const headingOf = (text: string): string => /^【([^】]+)】/.exec(text)?.[1] ?
  * 送り手が持たせた欄（labels: Key・見出し・送り手と受け手の Key・送った時刻。messages.ts の deliver）から作る。
  * だから、送り手の写しと受け手の書き足しの、どちらが置き場に先に着いても、同じ値の記録になる（置き場は、初めに置いた値を保つ）。
  * 欄の無い物は、本文と宛名から作る（Key は空。置き場には Key 無しで写る）。
+ * ほかの project の TPM メンバーが置いた物（roster other-tpm）は、送った行（SENT_LABEL）の otherProject（宛先の project）も写す
+ * （送った側の写しが落ちても、受けた側の書き足しで置き場の toProject が埋まる。読めない行なら付けない）。
  */
 export function sentFrom(m: Stored): Sent {
   const l = m.labels ?? {};
+  const otherProject = sentOtherProject(m);
   return {
     at: l.at ?? m.at,
     key: l.key ?? '',
@@ -144,11 +147,25 @@ export function sentFrom(m: Stored): Sent {
     text: m.text,
     id: m.id,
     ...(m.replyTo === undefined ? {} : { replyTo: m.replyTo }),
+    ...(otherProject === undefined ? {} : { otherProject }),
     ...(l.from === undefined ? {} : { sender: { key: l.from } }),
     ...(l.to === undefined ? {} : { recipient: { key: l.to } }),
     carrier: 'nats',
     box: m.to,
   };
+}
+
+/** 送った行（SENT_LABEL）の otherProject。行が無い・読めない・字でなければ undefined。 */
+function sentOtherProject(m: Stored): string | undefined {
+  const raw = m.labels?.[SENT_LABEL];
+  if (raw === undefined) return undefined;
+  try {
+    const value = (JSON.parse(raw) as { otherProject?: unknown }).otherProject;
+    return typeof value === 'string' ? value : undefined;
+  }
+  catch {
+    return undefined;
+  }
 }
 
 /**

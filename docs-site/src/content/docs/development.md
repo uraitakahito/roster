@@ -177,7 +177,7 @@ roster は、Codex CLI の会話の記録（rollout）の行の形に頼って�
 
 ## 生成した client（castlist・pagetray の定義から）
 
-castlist・artifact-shelf・pagetray の API は、それぞれの repo の Smithy の定義（`model/`）に書いてある。roster が呼ぶ TypeScript の client は、その定義から smithy-typescript で生成し、`cli/gen/<repo>-client/` に入れる（AI-36）。今は castlist の client（`cli/gen/castlist-client/`）と artifact-shelf の client（`cli/gen/artifact-shelf-client/`）と pagetray の client（`cli/gen/pagetray-client/`）で、`cli/gen/gen.sh` の `DEFS` に書いた release の tag の定義から作る（今は castlist が `v6.1.0`、artifact-shelf が `v2.0.1`、pagetray が `v4.0.1`）。roster は、castlist・置き場・メッセージの記録に送る物をみな、これで送る（置き場の本文を取る curl だけが外）。
+castlist・artifact-shelf・pagetray の API は、それぞれの repo の Smithy の定義（`model/`）に書いてある。roster が呼ぶ TypeScript の client は、その定義から smithy-typescript で生成し、`cli/gen/<repo>-client/` に入れる（AI-36）。今は castlist の client（`cli/gen/castlist-client/`）と artifact-shelf の client（`cli/gen/artifact-shelf-client/`）と pagetray の client（`cli/gen/pagetray-client/`）で、`cli/gen/gen.sh` の `DEFS` に書いた release の tag の定義から作る（今は castlist が `v6.2.0`、artifact-shelf が `v2.0.1`、pagetray が `v4.1.0`）。roster は、castlist・置き場・メッセージの記録に送る物をみな、これで送る（置き場の本文を取る curl だけが外）。
 
 ```sh
 cd cli
