@@ -18,12 +18,15 @@ export interface FakeCastlist {
   url: string
   /** 受けた要求（受けた順）。intercept が答えた物は入らない。 */
   requests: () => CastlistSeen[]
+  /** 足した待ちの行（受けた順。PutWait）。 */
+  waits: () => Record<string, unknown>[]
   /** /healthz が返す castlist の時刻。書いた物の受けた時刻（receivedAt）にもなる。 */
   setNow: (iso: string) => void
   /** 試験が castlist に直に書く（下ごしらえ）。答えの本文を返す。記録には入れない。 */
   send: (method: 'POST' | 'PUT', path: string, body: unknown) => Promise<Record<string, unknown>>
   /** 要求ごとに先に呼ぶ関数（試験が置き、終われば undefined に戻す）。 */
-  intercept: ((seen: NextSeen) => NextAnswer | 'drop' | undefined) | undefined
+  /** 'drop' はすぐ切る。'hang' は答えず繋いだまま（stop か、client の時間切れまで）。 */
+  intercept: ((seen: NextSeen) => NextAnswer | 'drop' | 'hang' | undefined) | undefined
   stop: () => Promise<void>
 }
 
@@ -72,6 +75,7 @@ class Ledger {
   private settings: Setting[] = [];
   private usage: Record<string, unknown>[] = [];
   private work: Record<string, unknown>[] = [];
+  private waits: Record<string, unknown>[] = [];
   private requestIntervals: Record<string, unknown>[] = [];
 
   constructor(now: string) {
@@ -116,6 +120,8 @@ class Ledger {
     if (method === 'PUT' && usage !== null) return this.putUsage(decodeURIComponent(usage[1] ?? ''), body, seen.text);
     const work = /^\/api\/work\/(.+)$/.exec(path);
     if (method === 'PUT' && work !== null) return this.putWork(decodeURIComponent(work[1] ?? ''), body, seen.text);
+    const waitPath = /^\/api\/waits\/(.+)$/.exec(path);
+    if (method === 'PUT' && waitPath !== null) return this.putWait(decodeURIComponent(waitPath[1] ?? ''), body, seen.text);
     // 4.0.0 の名（前の /api/cache-gaps/ は、本物と同じく知らない道で 404）。
     const interval = /^\/api\/request-intervals\/(.+)$/.exec(path);
     if (method === 'PUT' && interval !== null) return this.putRequestInterval(decodeURIComponent(interval[1] ?? ''), body, seen.text);
@@ -226,6 +232,47 @@ class Ledger {
     this.usage.push(added);
     this.puts.set(key, text);
     return { status: 201, body: without(added, 'seq') };
+  }
+
+  /**
+   * 待ちの 1 行（PutWait。6.2.0 から）。本物と同じ順に見る: 欄の形（400。生成した層）→ 同じ id（同じ本文は 200・違えば 409）→ by を引く（400）
+   * → 同じセッションの同じ n が別の id で在れば 409 → 201。
+   */
+  private putWait(id: string, b: Record<string, unknown>, raw: string | undefined): NextAnswer {
+    if (!['work', 'pm', 'tpm', 'review', 'lead', 'other'].includes(textOf(b.kind))) bad('kind が決まりの外');
+    if (typeof b.n !== 'number' || !Number.isInteger(b.n) || b.n < 1) bad('n は 1 以上の整数');
+    if (typeof b.hand !== 'boolean') bad('hand が要る');
+    if (b.changedAt === undefined || b.sentAt === undefined) bad('changedAt と sentAt が要る');
+    if (b.text !== undefined) {
+      const text = textOf(b.text);
+      const length = Array.from(text).length;
+      // eslint-disable-next-line no-control-regex
+      if (length < 1 || length > 256 || /[\u0000-\u001F\u007F-\u009F]/.test(text)) bad('text は制御文字の無い 1〜256 字');
+    }
+    const key = `wait ${id}`;
+    if (this.puts.has(key)) {
+      if (this.puts.get(key) !== raw) throw new Refusal(409, 'Conflict', '同じ id の待ちが、違う中身で既にある');
+      return { status: 200, body: without(this.waits.find(r => r.id === id) ?? {}, 'seq') };
+    }
+    const issuer = textOf(b.issuer);
+    const sessionId = this.keys.get(`${issuer} ${String(b.by)}`) ?? bad(`by のセッション（${String(b.by)}）が、出し手 ${issuer} の鍵の付随する id に無い`);
+    if (this.waits.some(w => w.sessionId === sessionId && w.n === b.n)) throw new Refusal(409, 'Conflict', `セッション ${String(b.by)} の待ちの番号 ${String(b.n)} は、別の id で既にある`);
+    const iso = (v: unknown): string => typeof v === 'number' ? new Date(v * 1000).toISOString() : new Date(String(v)).toISOString();
+    const rest = Object.fromEntries(Object.entries(b).filter(([k]) => k !== 'by'));
+    const added = { seq: this.seq += 1, id, sessionId, ...rest, changedAt: iso(b.changedAt), sentAt: iso(b.sentAt), receivedAt: this.now, clockSkew: false };
+    this.waits.push(added);
+    this.puts.set(key, raw);
+    return { status: 201, body: without(added, 'seq') };
+  }
+
+  /** セッションの最後の待ち（n のいちばん大きい行。本物の include=wait と同じ決め方）。無ければ undefined。 */
+  lastWait(sessionId: string): Record<string, unknown> | undefined {
+    return this.waits.filter(w => w.sessionId === sessionId).sort((a, b) => Number(b.n) - Number(a.n))[0];
+  }
+
+  /** 足した待ちの行（受けた順）。 */
+  waitRows(): Record<string, unknown>[] {
+    return this.waits.map(w => without(w, 'seq'));
   }
 
   /**
@@ -582,6 +629,7 @@ export async function startCastlist(now = '2026-11-20T12:00:00.000Z'): Promise<F
   const fake: FakeCastlist = {
     url: '',
     requests: () => [...log],
+    waits: () => ledger.waitRows(),
     setNow: (iso) => {
       ledger.now = iso;
     },
@@ -614,6 +662,7 @@ export async function startCastlist(now = '2026-11-20T12:00:00.000Z'): Promise<F
         req.socket.destroy();
         return;
       }
+      if (over === 'hang') return;
       if (over !== undefined) {
         write(res, over);
         return;

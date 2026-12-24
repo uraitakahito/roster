@@ -37,6 +37,7 @@
 //   MAX_ATTEMPTS（仕事の出来事と同じ 24）に達した行は諦めて、断った行の記録（usage-refused.jsonl・cache-gap-refused.jsonl）に reason: expired と本文を付けて移す。
 // - 回の初めから 5xx が 3 行続いたら、まだ 5xx を受けていない行を 1 つ確かめに送り、それも 5xx（か確かめの行が無い）なら、その session の取り込みだけをやめる
 //   （控えは今のまま・回数も数えない。片付けは次のセッションへ進む）。
+import { flushWaits, WAIT_BUDGET_MS } from '../wait-send.ts';
 import { closeSync, existsSync, fstatSync, openSync, readdirSync, readFileSync, readSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { homedir } from 'node:os';
@@ -816,6 +817,8 @@ export async function tidyUsage(ctx: Context, options: { force?: boolean } = {})
     if (swept.stopped !== 'down' && swept.stopped !== 'busy') await flushWork(ctx, url, WORK_BUDGET_MS).catch(() => undefined);
     // 子が送れなかった圧縮の出来事（commands/compacted.ts）も送り直す（同じ id・本文・時刻）。
     if (swept.stopped !== 'down' && swept.stopped !== 'busy') await flushCompactions(ctx, url).catch(() => undefined);
+    // 送れずに控えた待ち（wait-send.ts。t-5f7p）も送り直す（同じ id・本文。替えてから 24 時間を過ぎた物は送らずに消す）。
+    if (swept.stopped !== 'down' && swept.stopped !== 'busy') await flushWaits(ctx, url, WAIT_BUDGET_MS).catch(() => undefined);
     const at = ctx.now().toISOString();
     // みな回った・古い版の castlist（上がるまで何度聞いても同じ）: 1 時間待つ。
     if (swept.done || swept.stopped === 'old') ctx.state.write(CHECK_FILE, { at } satisfies UsageCheck);

@@ -36,10 +36,13 @@ afterAll(async () => {
   await fake.stop();
 });
 
-/** この後に偽の castlist が受けた要求のうち、書く要求（GET 以外）。 */
+/**
+ * この後に偽の castlist が受けた要求のうち、書く要求（GET 以外）。待ち（/api/waits/）は数えない: 下ごしらえの命令が状態を替えた時の送りは
+ * 裏で進み（wait-send.ts）、記録から送り足す命令の後に届くことがある。送り足す命令は待ちを送らない。
+ */
 function writes(): () => CastlistSeen[] {
   const since = fake.requests().length;
-  return () => fake.requests().slice(since).filter(r => r.method !== 'GET');
+  return () => fake.requests().slice(since).filter(r => r.method !== 'GET' && !r.path.startsWith('/api/waits/'));
 }
 
 const startInput = (sid: string): string =>

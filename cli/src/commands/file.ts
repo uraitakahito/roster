@@ -5,6 +5,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import type { Context } from '../context.ts';
+import { SECRETS } from '../secrets.ts';
 import { TpmError } from '../skill-sets.ts';
 import { roleOf } from './infra.ts';
 import type { PageRecord } from './page.ts';
@@ -57,17 +58,6 @@ const MAX_FILE = 16 * 1024 * 1024;
 const STEM = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 /** 置き場の file の名（`<語>-<番号>.<拡張子>`。番号は頭に 0 の無い 1 以上）。 */
 const STORED = /^([a-z0-9][a-z0-9_-]{0,63})-([1-9]\d*)\.([a-z0-9]+)$/;
-
-/** 字の file の中の、秘密の形（token・鍵の頭）。artifact-shelf の ci/strings-deny.txt と揃える。 */
-const SECRETS = [
-  /\bgh[pousr]_[A-Za-z0-9]{30,}/,
-  /\bgithub_pat_[A-Za-z0-9_]{20,}/,
-  /\bsk-[A-Za-z0-9_-]{20,}/,
-  /\bAKIA[0-9A-Z]{16}\b/,
-  /\bxox[bp]-[A-Za-z0-9-]{10,}/,
-  /-----BEGIN [A-Z ]*PRIVATE KEY-----/,
-  /\bATATT[A-Za-z0-9_=-]{20,}/,
-];
 
 /** 置き場の file の名（`<語>-<番号>.<拡張子>`）を分ける。形でないか、受けない拡張子なら undefined。 */
 export function parseStoredName(name: string): { stem: string, n: string, ext: string } | undefined {

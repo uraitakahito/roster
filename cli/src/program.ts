@@ -44,6 +44,7 @@ import { push, PUSH_EXIT } from './commands/push.ts';
 import { findPushFlaky } from './commands/flaky.ts';
 import { MAX_MINUTES, WATCH_MINUTES, watchGithub, watchMain, watchPr, watchTag, type WatchResult } from './commands/watch.ts';
 import { composeSkillSets, readConfigSources, skippedWarnings } from './config.ts';
+import { waitSendsSettled } from './wait-send.ts';
 import { createContext, mailroomsClosed, type Context } from './context.ts';
 import { exec } from './exec.ts';
 import { commandOf, writeOf, type Verdict } from './guard.ts';
@@ -550,6 +551,7 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
           process.stderr.write(`roster mail wait: ${(e as Error).message}\n`);
         }
         await messageRecordsSettled();
+        await waitSendsSettled();
         await mailroomsClosed();
         process.exit(0);
       }
@@ -567,6 +569,7 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
           process.stderr.write(`roster mail wait: ${(e as Error).message}\n`);
         }
         await messageRecordsSettled();
+        await waitSendsSettled();
         await mailroomsClosed();
         // sh が読む 1 行は、書き終えてから終わる（pipe への書き込みは、書き切る前に process が終わると欠ける）。
         const line = step.stdout;
@@ -586,6 +589,7 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
         process.stderr.write(`roster mail wait: ${(e as Error).message}\n`);
       }
       await messageRecordsSettled();
+      await waitSendsSettled();
       await mailroomsClosed();
       // exit 2 は、渡す本文がある時だけ。本文を書き終えてから終わる（待ちの timer が残るので、自分で終わる）。
       const text = result.code === 2 ? result.stderr : undefined;
@@ -777,8 +781,9 @@ export async function runProgram(argv: string[], program: Command = buildProgram
     failed = true;
   }
   finally {
-    // 止まる前に送った物の、置き場への写しを待つ（process.exit も、ほかの誤りで落ちる時も、途中の写しを切る）。
+    // 止まる前に送った物の、置き場への写しと、castlist への待ちの送り（替えた時から 1 秒まで）を待つ（process.exit も、ほかの誤りで落ちる時も、途中の写しを切る）。
     await messageRecordsSettled();
+    await waitSendsSettled();
     // 配りの口（NATS との繋ぎ）を閉じる。取り置いたままの物は返る。
     await mailroomsClosed();
   }
