@@ -88,7 +88,7 @@ roster infra list
 ### 前の画面のサーバー（callboard）
 
 - lightboard に入れ替える前の画面のサーバー（環境 `callboard`）。入れ替えの後 7 日は戻せるように、container は止めて残す（消さない・起こさない。8803 番を lightboard が持つ）。手元の image・`.callboard-version`・守りの宣言も残す。
-- 戻すのは、依頼書で頼まれた時だけ。手順は運用のページの「前の画面のサーバー（callboard）」の「callboard へ戻す」（lightboard を止めてから callboard を起こし、入れ替えの PR の revert の merge と roster の本体の pull を続けて済ませる）。命令は `roster infra run callboard -- <命令>`（「TPM に相談」の手続き）。
+- 戻すのは、依頼書で頼まれた時だけ。手順は運用のページの「前の画面のサーバー（callboard）」の「callboard へ戻す」（lightboard を止め、8803 番が空いたのを見てから callboard を起こす。入れ替えの PR の revert の merge と roster の本体の pull の後に、lightboard を 8810 番に作り直す）。命令は `roster infra run callboard -- <命令>`（「TPM に相談」の手続き）。
 - 7 日の後に消すのも、依頼書で頼まれた時だけ（Product Manager の言葉で。順は運用のページ）。
 
 ### 使用量を見る画面（heptascope）

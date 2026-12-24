@@ -1283,6 +1283,25 @@ describe('roster setup: 設定が宣言した container（段 8。t-cqm7）', ()
     expect(changes(w)).toEqual(['container start heptascope']);
   });
 
+  test('lightboard の宣言が守りだけ（lightboard #58 の形。start・healthz・version が無い）なら、段 8 に行が出ず、段 9 も 8810 番を見ない', async () => {
+    const { w, ctx } = declaredWorld(RUNNING);
+    const seen: string[] = [];
+    const f = fakes();
+    const get = f.get;
+    f.get = (url) => {
+      seen.push(url);
+      return get(url);
+    };
+    const c = withInfra(ctx, { lightboard: { guard: 'tpm', match: ['--name lightboard', 'container start lightboard', 'container stop lightboard', 'container kill lightboard', 'container delete lightboard', 'container rm lightboard'] } });
+    const r = await setup(c, { check: true }, f);
+    expect(r.status).toBe(0);
+    const text = w.printed.join('\n');
+    expect(text).toContain('7. lightboard（画面）: 在る（動いている）');
+    expect(text).not.toContain('設定が宣言した container（lightboard）');
+    expect(r.lines).toContain('    通った: lightboard の入口（castlist・artifact-shelf・pagetray に、container の名でつながるか）（http://127.0.0.1:8803/api/home・状態 200）');
+    expect(seen.filter(u => u.includes(':8810'))).toEqual([]);
+  });
+
   test('段 3〜7 の名と、前の環境の名は、段 8 で 2 度起こさず注を出す（review-2 の提案 4）', async () => {
     const { w, ctx } = declaredWorld({ ...RUNNING, heptascope: 'stopped' });
     const c = withInfra(ctx, {
