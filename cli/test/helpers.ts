@@ -61,6 +61,8 @@ export interface MessageRecord {
   via?: string
   deliveries?: number
   replyTo?: string
+  /** 宛先の project（pagetray 4.1.0 から。ほかの project の受け手へ送った物）。 */
+  toProject?: string
   createdAt: string
   updatedAt: string
   /** 送り手の付随する id（「送った側」の書き込みに付いていた時だけ）。 */
@@ -161,7 +163,7 @@ export class FakeStore {
 
   /**
    * PutMessage（本文は記録の欄）。初めての id は作る（201）。もうある id は書き足す（200）: 状態は強い時だけ替え、deliveries は大きい方、
-   * deliveredAt は初めの時刻、via は状態を替えた時か今が空の時だけ。key・heading・from・to・text・sentAt・replyTo は初めの値を保つ（形は書き足す時も見る）。
+   * deliveredAt は初めの時刻、via は状態を替えた時か今が空の時だけ。key・heading・from・to・text・sentAt・replyTo は初めの値を保つ（形は書き足す時も見る）。toProject は、まだ空なら入れる。
    * 送り手は「送った側」の書き込み（waiting・carried）の物だけを castlist に聞いて残す（もう入っていれば替えない）。
    */
   private putMessage(q: URLSearchParams, [project = '', id = '']: string[], body: Record<string, unknown>): NextAnswer {
@@ -170,7 +172,7 @@ export class FakeStore {
     // 時刻は UTC・ミリ秒まで（細かい時刻は 400）。
     const time = (name: string): string | undefined => /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{1,3})?Z$/.test(text(name) ?? '') && !Number.isNaN(Date.parse(text(name) ?? '')) ? new Date(text(name) ?? '').toISOString() : undefined;
     const bad = (path: string): NextAnswer => failed(400, '引数が決まりに合わない', [{ path, message: '決まりに合わない' }]);
-    const [key, heading, from, to, content, state, via, replyTo] = ['key', 'heading', 'from', 'to', 'text', 'state', 'via', 'replyTo'].map(text);
+    const [key, heading, from, to, content, state, via, replyTo, toProject] = ['key', 'heading', 'from', 'to', 'text', 'state', 'via', 'replyTo', 'toProject'].map(text);
     const sentAt = time('sentAt');
     const deliveries = typeof body.deliveries === 'number' ? body.deliveries : undefined;
     const length = (v: string): number => [...v].length;
@@ -187,6 +189,7 @@ export class FakeStore {
     if (via !== undefined && !/^[a-z][a-z0-9-]{0,31}$/.test(via)) return bad('/via');
     if (body.deliveries !== undefined && (deliveries === undefined || !Number.isInteger(deliveries) || deliveries < 1)) return bad('/deliveries');
     if (replyTo !== undefined && !isMessageId(replyTo)) return bad('/replyTo');
+    if (toProject !== undefined && !isSegment(toProject)) return bad('/toProject');
     // 送り手は「送った側」の書き込みだけ castlist に聞く。ほかは、組（片方だけは 400）だけを見る。
     const sending = STATE_RANK[state] === 0;
     if (q.has('sessionIssuer') !== q.has('sessionRef')) return failed(400, 'sessionIssuer と sessionRef は両方書くか、両方書かない', [{ path: '/sessionIssuer', message: '両方書くか、両方書かない' }]);
@@ -212,6 +215,7 @@ export class FakeStore {
         ...(via === undefined ? {} : { via }),
         ...(deliveries === undefined ? {} : { deliveries }),
         ...(replyTo === undefined ? {} : { replyTo }),
+        ...(toProject === undefined ? {} : { toProject }),
         createdAt: now,
         updatedAt: now,
         ...(sender === undefined ? {} : { sender }),
@@ -225,6 +229,7 @@ export class FakeStore {
     if (deliveries !== undefined) had.deliveries = Math.max(had.deliveries ?? 0, deliveries);
     if (deliveredAt !== undefined) had.deliveredAt ??= deliveredAt;
     if (sender !== undefined) had.sender ??= sender;
+    if (toProject !== undefined) had.toProject ??= toProject;
     had.updatedAt = now;
     return { status: 200, body: had };
   }

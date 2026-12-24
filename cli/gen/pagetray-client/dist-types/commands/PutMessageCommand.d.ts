@@ -33,6 +33,7 @@ declare const PutMessageCommand_base: {
  *   - `deliveredAt` は、まだ無い時だけ入れる（初めの時刻を保つ）。
  * - `key`・`heading`・`from`・`to`・`text`・`sentAt`・`replyTo` は、初めに置いた値を保つ（違う値が来ても変えず、
  *   誤りにもしない）。形は、書き足す時も見る。
+ * - `toProject` は、記録がまだ空なら入れ、もう入っていれば替えない（前の版の呼び手の書き込みが先に届いても、後で埋まる）。
  * - 送り手として残すのは、「送った側」の書き込み（`state` が `waiting` か `carried`）の物だけ。その書き込みに付随する id
  *   （`sessionIssuer`・`sessionRef`）があれば、castlist に聞き（書く前に。1 秒・送り直さない）、登録の無い送り手は 400、聞けなければ 503
  *   （どちらも何も替えない）。記録の送り手がまだ空なら入れ、もう入っていれば替えない。ほかの `state` の書き込みは、
@@ -65,6 +66,7 @@ declare const PutMessageCommand_base: {
  *   replyTo: "STRING_VALUE",
  *   sessionIssuer: "STRING_VALUE",
  *   sessionRef: "STRING_VALUE",
+ *   toProject: "STRING_VALUE",
  * };
  * const command = new PutMessageCommand(input);
  * const response = await client.send(command);
@@ -95,6 +97,7 @@ declare const PutMessageCommand_base: {
  * //     },
  * //   },
  * //   status: Number("int"), // required
+ * //   toProject: "STRING_VALUE",
  * // };
  *
  * ```

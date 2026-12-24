@@ -71,6 +71,7 @@ const _st = "status";
 const _sta = "states";
 const _stat = "state";
 const _t = "to";
+const _tP = "toProject";
 const _te = "text";
 const _uA = "updatedAt";
 const _v = "value";
@@ -171,18 +172,18 @@ exports.ListMessagesOutput$ = [3, n2, _LMO,
 ];
 exports.Message$ = [3, n2, _M,
     0,
-    [_pr, _i, _h, _f, _t, _te, _sA, _stat, _cA, _uA, _ke, _dA, _vi, _d, _rT, _sen],
-    [0, 0, 0, 0, 0, 0, 5, 0, 5, 5, 0, 5, 0, 1, 0, () => exports.Sender$], 10
+    [_pr, _i, _h, _f, _t, _te, _sA, _stat, _cA, _uA, _ke, _dA, _vi, _d, _rT, _sen, _tP],
+    [0, 0, 0, 0, 0, 0, 5, 0, 5, 5, 0, 5, 0, 1, 0, () => exports.Sender$, 0], 10
 ];
 exports.PutMessageInput$ = [3, n2, _PMI,
     0,
-    [_pr, _i, _h, _f, _t, _te, _sA, _stat, _aI, _aR, _ke, _dA, _vi, _d, _rT, _sI, _sR],
-    [[0, 1], [0, 1], 0, 0, 0, 0, 5, 0, [0, { [_hQ]: _aI }], [0, { [_hQ]: _aR }], 0, 5, 0, 1, 0, [0, { [_hQ]: _sI }], [0, { [_hQ]: _sR }]], 8
+    [_pr, _i, _h, _f, _t, _te, _sA, _stat, _aI, _aR, _ke, _dA, _vi, _d, _rT, _sI, _sR, _tP],
+    [[0, 1], [0, 1], 0, 0, 0, 0, 5, 0, [0, { [_hQ]: _aI }], [0, { [_hQ]: _aR }], 0, 5, 0, 1, 0, [0, { [_hQ]: _sI }], [0, { [_hQ]: _sR }], 0], 8
 ];
 exports.PutMessageOutput$ = [3, n2, _PMO,
     0,
-    [_pr, _i, _h, _f, _t, _te, _sA, _stat, _cA, _uA, _st, _ke, _dA, _vi, _d, _rT, _sen],
-    [0, 0, 0, 0, 0, 0, 5, 0, 5, 5, [1, 32], 0, 5, 0, 1, 0, () => exports.Sender$], 11
+    [_pr, _i, _h, _f, _t, _te, _sA, _stat, _cA, _uA, _st, _ke, _dA, _vi, _d, _rT, _sen, _tP],
+    [0, 0, 0, 0, 0, 0, 5, 0, 5, 5, [1, 32], 0, 5, 0, 1, 0, () => exports.Sender$, 0], 11
 ];
 exports.Sender$ = [3, n2, _S,
     0,

@@ -37,7 +37,7 @@ const REFS: Record<string, string> = {
   'castlist.box': 'ghcr.io/uraitakahito/castlist:v6.3.0',
   'roster-nats': 'nats:2.15.3',
   'artifact-shelf.box': 'ghcr.io/uraitakahito/artifact-shelf:v2.1.1',
-  'pagetray.box': 'ghcr.io/uraitakahito/pagetray:v4.0.2',
+  'pagetray.box': 'ghcr.io/uraitakahito/pagetray:v4.1.0',
   'lightboard': 'ghcr.io/uraitakahito/lightboard:v1.2.0',
 };
 
@@ -865,20 +865,28 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
     expect(out.some(l => l.startsWith('     作り直す'))).toBe(true);
   });
 
-  test('知らせる版を越えない版上げは、読む側の先の上げ・戻せない移行・直後の替えを言わず、setup の段の順に並べる', async () => {
+  test('知らせる版を越えない版上げは、読む側の先の上げ・戻せない移行・直後の替えを言わない', async () => {
     const { w, ctx } = pinnedWorld();
-    // 今も 6.3.0（label）だが digest が違う castlist と、古い pagetray。
+    // 今も 6.3.0（label）だが digest が違う castlist（知らせる版を越えない）。
     const ref = 'ghcr.io/uraitakahito/castlist@sha256:0000000000000000000000000000000000000000000000000000000000000000';
     w.answers.set('container inspect castlist.box', running('castlist.box', ref, []));
     w.answers.set(`container image inspect ${ref}`, image('6.3.0', []));
-    w.answers.set('container inspect pagetray.box', box('pagetray.box', 'running', 'ghcr.io/uraitakahito/pagetray:v2.9.0'));
-    w.answers.set('container network inspect default', { status: 0, stdout: JSON.stringify([{ id: 'default', status: { ipv4Gateway: '192.168.70.1' } }]), stderr: '' });
     await setup(ctx, { check: true }, fakes());
     const out = w.printed.join('\n');
     expect(out).toContain(`    注: 版が違う（今 v6.3.0（digest が違う: ${ref}）・roster は v6.3.0）。下の「版を上げる手順」の 1`);
     expect(out).toContain(`  1. castlist  v6.3.0（digest が違う: ${ref}） → v6.3.0`);
-    expect(out).toContain('  2. pagetray  v2.9.0 → v4.0.2');
     expect(out).not.toMatch(/先に:|戻せない:|直後に:/);
+  });
+
+  test('pagetray の 4.1.0 を越える版上げは、戻せない移行（0005）を言い、setup の段の順に並べる', async () => {
+    const { w, ctx } = pinnedWorld();
+    w.answers.set('container inspect pagetray.box', box('pagetray.box', 'running', 'ghcr.io/uraitakahito/pagetray:v4.0.2'));
+    w.answers.set('container network inspect default', { status: 0, stdout: JSON.stringify([{ id: 'default', status: { ipv4Gateway: '192.168.70.1' } }]), stderr: '' });
+    await setup(ctx, { check: true }, fakes());
+    const out = w.printed.join('\n');
+    expect(out).toContain('  1. pagetray  v4.0.2 → v4.1.0');
+    expect(out).toMatch(/戻せない: 4\.1\.0 は起きる時に移行 0005/);
+    expect(out).not.toMatch(/先に:|直後に:/);
     // 写しは置き場の folder（700）に 600 で作る（t-9z75）。
     expect(out).toContain('mkdir -p -m 700 ~/pagetray-backups');
     expect(out).toContain('B=~/pagetray-backups/pagetray-$(date +%Y%m%d-%H%M).db');

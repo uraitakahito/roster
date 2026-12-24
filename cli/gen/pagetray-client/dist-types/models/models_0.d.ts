@@ -172,7 +172,7 @@ export interface ListMessagesInput {
      */
     sort?: string | undefined;
     /**
-     * 1 頁の数（既定 100）。
+     * 1 ページの数（既定 100）。
      * @public
      */
     maxResults?: number | undefined;
@@ -294,6 +294,11 @@ export interface Message {
      * @public
      */
     sender?: Sender | undefined;
+    /**
+     * 宛先の project の名（ほかの project の受け手へ送った物）。書いて置いた時だけ。
+     * @public
+     */
+    toProject?: string | undefined;
 }
 /**
  * @public
@@ -301,7 +306,7 @@ export interface Message {
 export interface ListMessagesOutput {
     messages: Message[] | undefined;
     /**
-     * 次の頁の印。終わりなら無い。
+     * 次のページの印。終わりなら無い。
      * @public
      */
     nextToken?: string | undefined;
@@ -399,6 +404,11 @@ export interface PutMessageInput {
      * @public
      */
     sessionRef?: string | undefined;
+    /**
+     * 宛先の project の名（ほかの project の受け手へ送った物だけ）。`key` と同じ形（`.`・`..` は置けない。server が 400）。
+     * @public
+     */
+    toProject?: string | undefined;
 }
 /**
  * メッセージの記録の欄。
@@ -491,4 +501,9 @@ export interface PutMessageOutput {
      * @public
      */
     status: number | undefined;
+    /**
+     * 宛先の project の名（ほかの project の受け手へ送った物）。書いて置いた時だけ。
+     * @public
+     */
+    toProject?: string | undefined;
 }

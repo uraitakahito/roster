@@ -48,6 +48,19 @@ describe('roster other-tpm ask', () => {
     expect(a.office.log.some(m => m.text.startsWith('【ask-other-tpm】'))).toBe(false);
   });
 
+  test('置き場の記録には、宛先の project（toProject。相手の状態の folder の名）を写す。答えの【notify-other-tpm】も同じ', async () => {
+    const { a, b } = await pair();
+    await otherTpmAsk(a.tpm, 'web-capture', { text: '用意の頼み', waitingFor: '用意' });
+    await messageRecordsSettled();
+    const ask = log(a).at(-1);
+    expect(a.store.messages.get(`${space(a)}/${ask?.id ?? ''}`)).toMatchObject({ heading: 'ask-other-tpm', to: 'tpm', toProject: space(b) });
+    await otherTpmNotify(b.tpm, 'ai', { text: '用意できた' }).catch(() => undefined);
+    await otherTpmNotify(b.tpm, 'ai', { text: '用意できた' });
+    await messageRecordsSettled();
+    const answer = log(b).at(-1);
+    expect(b.store.messages.get(`${space(b)}/${answer?.id ?? ''}`)).toMatchObject({ heading: 'notify-other-tpm', replyTo: ask?.id, toProject: space(a) });
+  });
+
   test('--key を付ければ、その Key で書く', async () => {
     const { a } = await pair();
     await otherTpmAsk(a.tpm, 'web-capture', { text: '頼み', waitingFor: '答え', key: 't-77wz' });
@@ -233,6 +246,20 @@ describe('記録と時系列（段 3）', () => {
     await messageRecordsSettled();
     expect(b.store.messagePuts.map(r => r.path)).toEqual([`/api/projects/${space(a)}/messages/${ask?.id ?? ''}`]);
     expect(seenTimes(a.tpm, { live: false })(ask ?? { id: '', at: '', to: '' })?.by).toBe('delivered');
+  });
+
+  test('送った側の写しが落ちても、受けた側の届いたの書き足しが宛先の project（toProject）を書く', async () => {
+    const { a, b } = await pair();
+    a.store.messageError = 503;
+    await otherTpmAsk(a.tpm, 'web-capture', { text: '頼み', waitingFor: 'x', key: 't-77wz' });
+    const ask = log(a).at(-1);
+    await messageRecordsSettled();
+    expect(a.store.messages.size).toBe(0);
+    b.pass(5_000);
+    claim(b, b.tpm, 100);
+    await mailPrompt(b.tpm, '{}');
+    await messageRecordsSettled();
+    expect(b.store.messages.get(`${space(a)}/${ask?.id ?? ''}`)).toMatchObject({ heading: 'ask-other-tpm', state: 'delivered', toProject: space(b) });
   });
 
   test('時系列は、相手から来た行と届いた時刻を並べ、行き違いの印を付けない', async () => {
