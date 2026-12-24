@@ -1,4 +1,4 @@
-// セッション（Claude Code の session 1 つ）の「トークンの使用量」を、session の記録（写し。JSONL）から数える、純な関数。
+// セッション（Claude Code か Codex CLI の会話 1 つ）の「トークンの使用量」を、会話の記録（Claude Code の写し・Codex CLI の rollout。JSONL）から数える、純な関数（Codex CLI の会話の記録を読むのは codex-usage.ts）。
 //
 // castlist の数の表（PutUsage）へ送る行を作る。1 行は、セッション 1 つの、時計の 10 分の枠（UTC。{@link SLOT_CHARS}）の内の、同じ種類の API リクエストのまとめ。
 // 枠は UTC の時の内に収まる（castlist が受けるのは、区間が同じ UTC の時の内の行）。読む側（callboard）は、この枠で 10 分ごとの額を出す。
@@ -93,22 +93,26 @@ export interface UsageRow {
   buckets: Bucket[]
 }
 
-/**
- * model 1 つの値段（100 万トークンあたりのドル）。from は、この値段が効き始める日（ISO の日付。UTC）。
- * longFrom を越える total input tokens の API リクエストは、どの数にも longTimes を掛ける（Haiku 5.5 の、長い入力の割増）。
- * 速い API リクエスト（`speed` が `fast`）は、どの数にも fastTimes を掛ける（無ければ 1 倍）。
- */
-export interface Price {
-  /** model の名の頭（`claude-opus-5-5` など。日付の付いた名にも当たる）。 */
-  model: string
-  from: string
+/** トークンの 5 つの欄の値段（100 万トークンあたりのドル）。 */
+export interface Rates {
   input: number
   output: number
   cacheRead: number
   cacheWrite5m: number
   cacheWrite1h: number
-  longFrom?: number
-  longTimes?: number
+}
+
+/**
+ * model 1 つの値段（100 万トークンあたりのドル）。from は、この値段が効き始める日（ISO の日付。UTC）。
+ * long は長い入力の値段: total input tokens（{@link totalInputTokensOf}）が long.from を越える API リクエストは、5 つの欄のどれも long の値段で数える
+ * （Haiku 5.5 はどの欄も 5 倍。gpt-6.3-astra は入力・cache が 2 倍で出力が 1.5 倍と、欄で倍が違うので、倍でなく値段で持つ）。
+ * 速い API リクエスト（`speed` が `fast`）は、どの数にも fastTimes を掛ける（無ければ 1 倍。長い入力の値段にも掛ける）。
+ */
+export interface Price extends Rates {
+  /** model の名の頭（`claude-opus-5-5` など。日付の付いた名にも当たる）。 */
+  model: string
+  from: string
+  long?: Rates & { from: number }
   fastTimes?: number
 }
 
@@ -116,8 +120,12 @@ export interface Price {
  * 値段の表。値段が替わったら、前の行は消さずに、新しい from の行を足す（前の日の額が変わらないように）。
  * 入力と出力と cache の読みは、Anthropic の値段の表（2026-11 の時点。Opus 5.6 と Sonnet 5.6 は 2026-12-24 に https://platform.claude.com/docs/en/about-claude/pricing で読んだ）。
  * cache の書きは、入力の 1.25 倍（5 分）と 2 倍（1 時間）。
+ * Codex CLI の model（gpt-6.3-astra）は、OpenAI の API の値段の表（Standard。2026-12-24 に https://developers.openai.com/api/docs/pricing で読んだ）。
+ * - 入力 272,000 トークン（cached を含む）までは Short、越える API リクエストは、どの欄も Long の値段（"Above 272,000 input tokens, Long rates apply to all input and output tokens in that request."）。
+ * - cache の書きは 30 分（$10）と 12 時間（$20）。Codex の読み手（codex-usage.ts）は書きを 5 分の欄（cacheWrite5m）にだけ入れ、rollout から 12 時間の書きを見分けられないので、5 分の欄に 30 分の値段を当てる。
+ * - rollout に Fast・Batch の区分の欄が無いので、Standard の値段を当てる（Codex の読み手は speed も service tier も standard で送る）。
  * 速い API リクエストは、Opus 5.6・Opus 5.5・Fable 5.2 が 2 倍（入力と出力の値段の表。cache の分にも同じ倍を掛ける見立て）。
- * 表に無い model のリクエストは額を 0 で送るので、取り込みが TPM メンバーの側の片付けで台帳に知らせる（commands/usage.ts の tellUnpriced）。
+ * 表に無い model のリクエストは額を 0 で送るので、取り込みが TPM メンバーの側の片付けで台帳に知らせる（commands/usage.ts の tellUnpriced。Claude Code と Codex CLI のどちらの会話も）。
  * web の検索の値段（回数で付く）と、Claude Code が裏で送る API リクエスト（写しに出ない）は入らないので、Claude Code 自身の額より少し小さく出る。
  * 定額の契約で払う額ではなく、使った量を API の値段に直した目安。
  */
@@ -127,7 +135,8 @@ export const PRICES: readonly Price[] = [
   { model: 'claude-opus-5-5', from: '2026-01-01', input: 4, output: 20, cacheRead: 0.2, cacheWrite5m: 5, cacheWrite1h: 8, fastTimes: 2 },
   { model: 'claude-sonnet-5-6', from: '2026-01-01', input: 2, output: 10, cacheRead: 0.1, cacheWrite5m: 2.5, cacheWrite1h: 4 },
   { model: 'claude-sonnet-5-5', from: '2026-01-01', input: 2, output: 10, cacheRead: 0.1, cacheWrite5m: 2.5, cacheWrite1h: 4 },
-  { model: 'claude-haiku-5-5', from: '2026-01-01', input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite5m: 0.125, cacheWrite1h: 0.2, longFrom: 100_000, longTimes: 5 },
+  { model: 'claude-haiku-5-5', from: '2026-01-01', input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite5m: 0.125, cacheWrite1h: 0.2, long: { from: 100_000, input: 0.5, output: 2.5, cacheRead: 0.05, cacheWrite5m: 0.625, cacheWrite1h: 1 } },
+  { model: 'gpt-6.3-astra', from: '2026-01-01', input: 8, output: 40, cacheRead: 0.4, cacheWrite5m: 10, cacheWrite1h: 20, long: { from: 272_000, input: 16, output: 60, cacheRead: 0.8, cacheWrite5m: 20, cacheWrite1h: 40 } },
 ];
 
 /** その model の、その時刻（UTC の日付）に効いている値段。表に無い model は undefined（額は 0 で数え、トークンの数は残す。{@link unpricedModels} で知らせる）。 */
@@ -145,18 +154,27 @@ export function totalInputTokensOf(request: ApiRequest): number {
 
 /** API リクエストの額（100 万分の 1 ドルの整数）。リクエストごとに丸めるので、行の額は、リクエストの額の和にぴったり合う。 */
 export function costMicroUsd(request: ApiRequest, prices: readonly Price[] = PRICES): number {
+  const exact = exactParts(request, prices);
+  return exact === undefined ? 0 : Math.round(exact.reduce((a, b) => a + b, 0));
+}
+
+/**
+ * API リクエストの 5 つの欄の額（100 万分の 1 ドルの小数。{@link COST_PARTS} の順）。割増（長い入力の値段・速いリクエストの倍）を当てた後の物。
+ * 値段の表に無い model は undefined。
+ */
+function exactParts(request: ApiRequest, prices: readonly Price[]): number[] | undefined {
   const p = priceOf(request.model, request.at, prices);
-  if (p === undefined) return 0;
-  const long = p.longFrom !== undefined && totalInputTokensOf(request) > p.longFrom ? p.longTimes ?? 1 : 1;
-  const times = long * (request.speed === 'fast' ? p.fastTimes ?? 1 : 1);
+  if (p === undefined) return undefined;
+  const rates: Rates = p.long !== undefined && totalInputTokensOf(request) > p.long.from ? p.long : p;
+  const times = request.speed === 'fast' ? p.fastTimes ?? 1 : 1;
   // 値段は「100 万トークンあたりのドル」なので、トークン × 値段が、そのまま 100 万分の 1 ドル。
-  return Math.round(times * (
-    request.inputTokens * p.input
-    + request.outputTokens * p.output
-    + request.cacheReadTokens * p.cacheRead
-    + request.cacheWrite5mTokens * p.cacheWrite5m
-    + request.cacheWrite1hTokens * p.cacheWrite1h
-  ));
+  return [
+    request.inputTokens * rates.input,
+    request.outputTokens * rates.output,
+    request.cacheReadTokens * rates.cacheRead,
+    request.cacheWrite5mTokens * rates.cacheWrite5m,
+    request.cacheWrite1hTokens * rates.cacheWrite1h,
+  ].map(x => x * times);
 }
 
 /** castlist から読んだ行。額の内訳は、castlist 2.3.0 より前に送った行には無い。 */
@@ -175,17 +193,8 @@ export type CostParts = Record<typeof COST_PARTS[number], number>;
  */
 export function costParts(request: ApiRequest, prices: readonly Price[] = PRICES): CostParts {
   const parts: CostParts = { inputCostMicroUsd: 0, outputCostMicroUsd: 0, cacheReadCostMicroUsd: 0, cacheWrite5mCostMicroUsd: 0, cacheWrite1hCostMicroUsd: 0 };
-  const p = priceOf(request.model, request.at, prices);
-  if (p === undefined) return parts;
-  const long = p.longFrom !== undefined && totalInputTokensOf(request) > p.longFrom ? p.longTimes ?? 1 : 1;
-  const times = long * (request.speed === 'fast' ? p.fastTimes ?? 1 : 1);
-  const exact = [
-    request.inputTokens * p.input,
-    request.outputTokens * p.output,
-    request.cacheReadTokens * p.cacheRead,
-    request.cacheWrite5mTokens * p.cacheWrite5m,
-    request.cacheWrite1hTokens * p.cacheWrite1h,
-  ].map(x => x * times);
+  const exact = exactParts(request, prices);
+  if (exact === undefined) return parts;
   const floors = exact.map(Math.floor);
   let left = costMicroUsd(request, prices) - floors.reduce((a, b) => a + b, 0);
   const order = exact.map((x, i) => i).sort((a, b) => (exact[b]! - floors[b]!) - (exact[a]! - floors[a]!) || a - b);
