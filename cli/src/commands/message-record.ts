@@ -73,7 +73,7 @@ function refusal(r: Reply): string {
  * 付随する id を外して 1 度だけ置き直す（送り手が空の記録になる）。
  * progress があれば、送った後の進みの書き足し（状態と、届いた時刻・道・回数を足す）。送った側の書き込みではないので、送り手の付随する id は付けない。
  */
-async function put(ctx: Context, sent: Sent, progress?: MessageProgress): Promise<Pick<MessageRecordNote, 'reason' | 'placed'> | undefined> {
+async function put(ctx: Context, sent: Sent, progress?: MessageProgress, project = basename(ctx.state.dir)): Promise<Pick<MessageRecordNote, 'reason' | 'placed'> | undefined> {
   if (!fits(MESSAGE_ID, sent.id)) return { reason: 'id の形が、置き場の決まりに合わない（写していない）' };
   const from = cut(sent.sender?.key ?? sent.from, PARTY_MAX);
   const to = cut(sent.recipient?.key ?? sent.to, PARTY_MAX);
@@ -82,7 +82,7 @@ async function put(ctx: Context, sent: Sent, progress?: MessageProgress): Promis
     const senderIds = progress === undefined ? sender(ctx) : {};
     const send = (ids: Record<string, string>): Promise<Reply> => pagesRequest(ctx, {
       op: 'PutMessage',
-      query: new URLSearchParams({ project: basename(ctx.state.dir), id: sent.id, ...ids }),
+      query: new URLSearchParams({ project, id: sent.id, ...ids }),
       message: {
         ...(fits(MESSAGE_KEY, sent.key) ? { key: sent.key } : {}),
         heading: sent.heading,
@@ -118,9 +118,11 @@ const pending = new Set<Promise<void>>();
  * 送った記録 1 行を、置き場に写し始める（待たない。送りを止めない・遅らせない）。
  * 写せなかった時と、送り手を付けずに置いた時だけ、MESSAGE_RECORDS_FILE に 1 行残す（それも書けなければ、何もしない）。済むのを待つのは {@link messageRecordsSettled}。
  * progress は、送った後の進み（届いた・渡せない・期限切れ）を書き足す時に渡す。
+ * project は、記録を持つ project（送った側の状態の folder の名）。ほかの project の TPM メンバーが送った物（roster other-tpm）の進みを、
+ * 受けた側が書き足す時に、送った側の project を渡す（無ければ自分の project。同じ id の記録を 2 つの project に分けない）。
  */
-export function copyMessageRecord(ctx: Context, sent: Sent, progress?: MessageProgress): void {
-  const copying = put(ctx, sent, progress)
+export function copyMessageRecord(ctx: Context, sent: Sent, progress?: MessageProgress, project?: string): void {
+  const copying = put(ctx, sent, progress, project)
     .then((note) => {
       if (note !== undefined) ctx.state.append(MESSAGE_RECORDS_FILE, { at: ctx.now().toISOString(), id: sent.id, ...note, reason: cut(note.reason, REASON_MAX) } satisfies MessageRecordNote);
     })
