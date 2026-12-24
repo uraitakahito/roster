@@ -69,6 +69,7 @@ function refusal(r: Reply): string {
  * 送り手・受け手の名は、メンバーの Key（TPM メンバーは tpm）。置き場の記録の名は初めの値から替わらないので、替わる居場所の題でなく Key で書く。
  * 送り手の組の無い前の版の行は居場所の題、届くメンバーの分からない行は宛先の字に落とす。どちらも PARTY_MAX 字までに切り、空なら写さない。
  * id の形が置き場の決まりに合わない時は、字を替えずに、写さない。Key・返事の先は、形が合う時だけ付ける。
+ * ほかの project の TPM メンバーへ送った行（otherProject。相手の状態の folder の名）は、宛先の project（toProject。pagetray 4.1.0 から）にも写す（形が合う時だけ）。
  * 送り手の付随する id は、ページを置く時と同じ（store.ts の sender）。それを置き場が castlist に聞けない（503）・castlist に登録が無いと断った（400 の /sessionRef）時は、
  * 付随する id を外して 1 度だけ置き直す（送り手が空の記録になる）。
  * progress があれば、送った後の進みの書き足し（状態と、届いた時刻・道・回数を足す）。送った側の書き込みではないので、送り手の付随する id は付けない。
@@ -95,6 +96,7 @@ async function put(ctx: Context, sent: Sent, progress?: MessageProgress, project
         ...(progress?.via === undefined ? {} : { via: progress.via }),
         ...(progress?.deliveries === undefined ? {} : { deliveries: progress.deliveries }),
         ...(sent.replyTo !== undefined && fits(MESSAGE_ID, sent.replyTo) ? { replyTo: sent.replyTo } : {}),
+        ...(sent.otherProject !== undefined && fits(MESSAGE_KEY, sent.otherProject) ? { toProject: sent.otherProject } : {}),
       },
     });
     const placed = (r: Reply): boolean => r.code === '201' || r.code === '200';

@@ -48,6 +48,19 @@ describe('roster other-tpm ask', () => {
     expect(a.office.log.some(m => m.text.startsWith('【ask-other-tpm】'))).toBe(false);
   });
 
+  test('置き場の記録には、宛先の project（toProject。相手の状態の folder の名）を写す。答えの【notify-other-tpm】も同じ', async () => {
+    const { a, b } = await pair();
+    await otherTpmAsk(a.tpm, 'web-capture', { text: '用意の頼み', waitingFor: '用意' });
+    await messageRecordsSettled();
+    const ask = log(a).at(-1);
+    expect(a.store.messages.get(`${space(a)}/${ask?.id ?? ''}`)).toMatchObject({ heading: 'ask-other-tpm', to: 'tpm', toProject: space(b) });
+    await otherTpmNotify(b.tpm, 'ai', { text: '用意できた' }).catch(() => undefined);
+    await otherTpmNotify(b.tpm, 'ai', { text: '用意できた' });
+    await messageRecordsSettled();
+    const answer = log(b).at(-1);
+    expect(b.store.messages.get(`${space(b)}/${answer?.id ?? ''}`)).toMatchObject({ heading: 'notify-other-tpm', replyTo: ask?.id, toProject: space(a) });
+  });
+
   test('--key を付ければ、その Key で書く', async () => {
     const { a } = await pair();
     await otherTpmAsk(a.tpm, 'web-capture', { text: '頼み', waitingFor: '答え', key: 't-77wz' });

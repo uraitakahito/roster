@@ -430,7 +430,7 @@ project（例: ai と web-capture）ごとに TPM メンバーが 1 人ずつ居
 
 - `<project>` は相手の project の folder の名（`web-capture`）。状態の folder（`~/.local/state/roster/<space>`）の隣を見て、名が同じか `-<project>` で終わり、TPM メンバーが名乗った（`tpm.jsonc` の在る）物が 1 つだけの時に送る（`cli/src/state.ts` の `otherProjectState`）。自分の project・2 つ以上に当たる名・配りの口の名（英数字と `_`・`-` のほかの字を `_` に直した字）が自分と同じになる folder は止める。
 - 相手の space の箱の、TPM メンバーの受け手（宛名は `roster.<相手の space>.msg.<TPM メンバーの受け手の名>`）に置く（`Context.mailroomOf`）。受ける側の hook・待つ命令は今のまま渡す。送り手の名は `<project>｜Technical Program Manager`（`tpmShownTitle`）で、相手の送る前の検査は、この名で「相手の TPM メンバーから来て、まだ渡っていない物」を見る。名を引くため、TPM メンバーは名乗る時に `tpm.jsonc` に project の folder（`project`）を書く。書いていない前の版の相手には送らずに止める（起こし直して名乗ってもらう）。
-- 送った記録（`log.jsonl` の行）は送った側にだけ書く（欄 `otherProject` に相手の space）。置く物には、送った側の space を欄 `other-project` に持たせる。受けた側の片付けは、この欄で相手の物を見分け、自分の送った記録に足さない（送った直後に命令が落ちて書けなかった物は、送った側の次の `roster other-tpm` が相手の箱の記録から足す）。
+- 送った記録（`log.jsonl` の行）は送った側にだけ書く（欄 `otherProject` に相手の space）。置く物には、送った側の space を欄 `other-project` に持たせる。メッセージの記録（pagetray）には、相手の space を宛先の project の欄 `toProject` に写す（pagetray 4.1.0 から。lightboard が TPM どうしの往復の相手を出すのに使う）。受けた側の片付けは、この欄で相手の物を見分け、自分の送った記録に足さない（送った直後に命令が落ちて書けなかった物は、送った側の次の `roster other-tpm` が相手の箱の記録から足す）。
 - 置き場の記録（pagetray）は、送った側の project の記録 1 つ。受けた側の「届いた」「期限切れ」の書き足しも、送った側の project に書く。見た時刻は、受けた側の project の渡した記録（`delivered.jsonl`）で引く（`cli/src/seen.ts`）。
 - 時系列のページ（`roster incident timeline`）は、相手が送った行を相手の `log.jsonl` から拾って並べ、「ほかの project（…）の TPM メンバーから／へ」と添える。行き違いの探しには入れない（相手の project の記録は Key で拾い切れず、同じ Key の自分の project のメンバーとのやりとりを、相手の物に数えてしまう）。
 - 受けた側で届かずに終わった物は、受けた側の片付けが「相手の TPM メンバーが送った物。送り直すのは相手」と出し、送った側の次の命令と `roster other-tpm list` が「届かなかった」と出す。

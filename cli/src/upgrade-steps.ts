@@ -180,6 +180,10 @@ const MILESTONES: Partial<Record<PinnedName, Milestone[]>> = {
     version: '6.2.0',
     irreversible: '6.2.0 は起きる時に移行 0011（待ちの表 waits を足すだけ）を当てる。当てた後は、前の版で同じ volume を開けない（戻すのは写しからだけ）',
   }],
+  pagetray: [{
+    version: '4.1.0',
+    irreversible: '4.1.0 は起きる時に移行 0005（メッセージの記録に列 to_project を足すだけ）を当てる。当てた後は、前の版で同じ volume を開けない（戻すのは写しからだけ。写しの後に置かれた記録は失われる）',
+  }],
 };
 
 /** `1.2.3` の比べ（頭の v は外す。数でない所は 0 と読む）。 */
