@@ -48,7 +48,7 @@ workflow のどの job にも、時間の上限（`timeout-minutes`）を付け�
 | `cli/src/guard.ts` | guard |
 | `cli/src/usage.ts` | セッションの「トークンの使用量」を、Claude Code の session の記録から数える純な関数（回を読む・値段の表・時計の 10 分の枠と種類ごとの行にまとめる）。castlist の数の表へ送る行の形を作る。file も castlist も触らない。写しを読んで castlist へ送る取り込み・片付け・突き合わせは `cli/src/commands/usage.ts`（[決まりの実装](/protocol/#トークンの使用量)） |
 | `cli/src/run-role.ts` | 連携の道具がメンバーの居場所で動かす `roster run-role`（名簿を読んで claude を起こす。名簿の行の `cli` が `codex` なら、同じ file の `runCodexRole` が codex を起こす） |
-| `cli/src/codex-usage.ts` | Codex CLI の会話の記録（rollout）の読み手（AI-82）: 使った量の行を `cli/src/usage.ts` と同じ形（API リクエスト）にする純な関数・枠（5 時間と 1 週）の行の読みと判じ（80% で Claude Code に替える・100% 以上か Codex が枠で断った時に尽きた）・置き場から rollout を探す所。枠が尽きた時に台帳に書く hook の命令は `cli/src/commands/codex-limit.ts`（[決まりの実装](/protocol/#codex-cli-のメンバーの-hook)） |
+| `cli/src/codex-usage.ts` | Codex CLI の会話の記録（rollout）の読み手（AI-82）: 使った量の行を `cli/src/usage.ts` と同じ形（API リクエスト）にする純な関数・枠（5 時間と 1 週）の行の読みと判じ（80% で Claude Code に替える・100% 以上か Codex が枠で断った時に尽きた）・置き場から rollout を探す所。枠が尽きた時に台帳に書く hook の命令は `cli/src/commands/codex-limit.ts`、枠切れで止まった Staff Engineer メンバーを外から見つけて起こし直す所は `cli/src/commands/codex-stopped.ts`（[決まりの実装](/protocol/#codex-cli-のメンバーの-hook)） |
 | `cli/src/codex.ts` | Codex CLI でメンバーを起こす時の決め（AI-82）: どの CLI で起こすか・起こす前の置き場の確かめ・codex を呼ぶ引数（`codexCall`・`codexArgs`）・hook の束を書く所・役割の手順書を Codex CLI に読み替える表（`CODEX_SKILL_SWAPS`）と、手順書・指示の file（`AGENTS.md`）を書く所・hook が動いた印。codex の process を起こすのは `runCodex` だけで、どの呼びにも、いつも切る機能の旗（`CODEX_OFF`）が頭に付く（[決まりの実装](/protocol/#codex-cli-のメンバーの-hook)） |
 
 - **メンバーの種類を足す**: `cli/src/protocol.ts` の `ROLES` に足し、名の略（`cli/src/castlist.ts`）を書く。skill は `skill-sets/<名前>/.claude/skills/<役割>/SKILL.md`。合わせる物は、次の 3 つに分かれる。

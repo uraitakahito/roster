@@ -24,6 +24,7 @@ import { pageOwner } from './reply.ts';
 import { markBrief, markVerdict } from './review-marks.ts';
 import { isPageUrl, pageKey } from './store.ts';
 import { assertOwnPr } from '../own-pr.ts';
+import { restartStaff } from './codex-stopped.ts';
 import { checkoutPull, ensurePlace, parsePull, placeDir } from '../review-place.ts';
 import { pruneReview } from '../review-run.ts';
 import { ownSession, reviewWork, sendWork } from './work.ts';
@@ -398,7 +399,9 @@ export async function askReview(ctx: Context, options: AskReviewOptions): Promis
   if (isRepoMember(self)) return [...await askLeadReview(ctx, self, urls.map(fields), focus), ...notMine];
   const subject = staffSubject(ctx, self.key);
   const member = readRole(ctx, staffKey(self.key));
-  const alive = member?.address !== undefined && isAlive(ctx, member.address);
+  // 居る Codex CLI のメンバーが枠切れで止まっている（Stop の hook が立たず、頼みを受け取れない）か、Codex の枠が 80% 以上で渡した頼みが残っていなければ、閉じて起こし直す（t-a7ub。codex-stopped.ts）。
+  const restart = member?.address !== undefined && isAlive(ctx, member.address) ? await restartStaff(ctx, member, self.key) : { closed: false, lines: [] };
+  const alive = member?.address !== undefined && !restart.closed && isAlive(ctx, member.address);
   // 前の頼みで、Staff Engineer メンバーに渡したがまだ返っていない物（メンバーが居る時は、その後ろに積む）と、まだ渡していない物（前の流れで TPM メンバーに送られたまま、振られていない頼み。一緒に渡す）。
   const open = openReviews(ctx, self.key);
   const before = open.filter(r => r.brief !== undefined);
@@ -441,6 +444,7 @@ export async function askReview(ctx: Context, options: AskReviewOptions): Promis
         again: member !== undefined,
         castlistHint: ['この 1 行は自分で打たない。roster ask tpm で、castlist が止まっていることを TPM メンバーに知らせ、起きた後にもう 1 度 roster ask review を打ってください。'],
       });
+      out.unshift(...restart.lines);
       out.push(...place);
     }
     catch (e) {
@@ -449,9 +453,11 @@ export async function askReview(ctx: Context, options: AskReviewOptions): Promis
       const spawned = made !== undefined && made !== member?.address;
       if (!(e instanceof NotStartedError) && !spawned) {
         remove();
+        // 止まったメンバーを閉じた後に起こせなかった時は、閉じたことも出す（次の roster ask review が起こす）。
+        if (restart.closed && e instanceof TpmError) throw new TpmError([...restart.lines, e.message].join('\n'));
         throw e;
       }
-      const message = e instanceof Error ? e.message : String(e);
+      const message = [...restart.lines, e instanceof Error ? e.message : String(e)].join('\n');
       throw new TpmError(`${message}\n頼み ${reviews.map(r => `#${r.n}`).join(' ')} は残してあります。Staff Engineer メンバーが名乗らないことを、roster ask tpm で TPM メンバーに知らせてください（TPM メンバーが、残った居場所を roster close ${staffKey(self.key)} で閉じてから起こし直す）。`);
     }
   }

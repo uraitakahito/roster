@@ -70,6 +70,12 @@ const launchFile = (launch: string): string => `launches/${safe(launch)}.jsonc`;
 /** 控えた session。無ければ undefined。 */
 export const readSession = (ctx: Context, sid: string): SessionRecord | undefined => ctx.state.read<SessionRecord>(sessionFile(sid));
 
+/** 起こし 1 回（名簿の行の launch）の、いちばん新しい session の控え（/clear の後は、後の session）。控えが無ければ undefined。 */
+export function lastSessionOf(ctx: Context, launch: string): SessionRecord | undefined {
+  const sid = ctx.state.read<LaunchRecord>(launchFile(launch))?.sessions.at(-1);
+  return sid === undefined ? undefined : readSession(ctx, sid);
+}
+
 /** hook の標準入力（JSON の物）。読めなければ空。 */
 function hookInput(stdin: string): Record<string, unknown> {
   try {
