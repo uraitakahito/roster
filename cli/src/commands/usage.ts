@@ -42,6 +42,7 @@ import { closeSync, existsSync, fstatSync, openSync, readdirSync, readFileSync, 
 import { createHash } from 'node:crypto';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { dropFileLock, tryFileLock, type HeldLock } from '../file-lock.ts';
 import type { Context } from '../context.ts';
 import { castlistUrl, issuerOf, listUsage, putRequestInterval, putUsage, claudeSessionRef, type Reply, type RequestIntervalInput, type UsageInput } from '../castlist.ts';
 import { findRollout, readCodexRequests, type CodexReading, type CodexTurn, type UnreadReason } from '../codex-usage.ts';
@@ -284,12 +285,13 @@ export async function pushUsage(ctx: Context, url: string, sid: string, wait?: (
   const record = ctx.state.read<UsageSessionRecord>(`sessions/${safe(sid)}.jsonc`);
   if (record === undefined) return { kind: 'none' };
   // セッションごとの鍵（セッションの hook と TPM メンバーの片付けが、同じセッションを同時に読んで、同じリクエストを 2 度送らないため）。取れなければ、そのセッションは飛ばす。
-  if (!takeLock(ctx, sid)) return { kind: 'none' };
+  const held = takeLock(ctx, sid);
+  if (held === undefined) return { kind: 'none' };
   try {
     return await pushLocked(ctx, url, record, wait);
   }
   finally {
-    ctx.state.remove(lockFile(sid));
+    dropFileLock(held);
   }
 }
 
@@ -298,14 +300,12 @@ export const lockFile = (sid: string): string => `usage/${safe(sid)}.lock`;
 /** 鍵を、取った process が落ちて残した物とみなすまでの長さ（ミリ秒）。 */
 const LOCK_STALE_MS = 10 * 60 * 1000;
 
-/** セッションの鍵を取る。残った鍵（LOCK_STALE_MS より古い）は、取り直す。 */
-export function takeLock(ctx: Pick<Context, 'state' | 'now'>, sid: string): boolean {
-  const now = ctx.now();
-  if (ctx.state.create(lockFile(sid), { at: now.toISOString(), pid: process.pid })) return true;
-  const held = ctx.state.read<{ at?: string }>(lockFile(sid))?.at;
-  if (held === undefined || now.getTime() - Date.parse(held) < LOCK_STALE_MS) return false;
-  ctx.state.remove(lockFile(sid));
-  return ctx.state.create(lockFile(sid), { at: now.toISOString(), pid: process.pid });
+/**
+ * セッションの鍵を取る（待たない）。ほかの process が持っていれば undefined（呼ぶ側は、そのセッションを飛ばす）。
+ * 残った鍵（LOCK_STALE_MS より古い）は、外して取り直す（外すのは一度に 1 つの process だけ。{@link tryFileLock}）。外すのは {@link dropFileLock} で、自分の鍵の時だけ。
+ */
+export function takeLock(ctx: Pick<Context, 'state' | 'now'>, sid: string): HeldLock | undefined {
+  return tryFileLock(join(ctx.state.dir, lockFile(sid)), { staleMs: LOCK_STALE_MS, at: ctx.now().toISOString(), now: () => ctx.now().getTime() });
 }
 
 /**
@@ -671,7 +671,8 @@ function addUnpriced(had: Record<string, string> | undefined, requests: readonly
  */
 export async function tellUnpriced(ctx: Context): Promise<string[]> {
   if (ledgerBlocked(ctx) !== undefined) return [];
-  if (!takeLock(ctx, UNPRICED_LOCK)) return [];
+  const held = takeLock(ctx, UNPRICED_LOCK);
+  if (held === undefined) return [];
   let incident: ReturnType<typeof addIncident> | undefined;
   try {
     const told = new Set(ctx.state.read<{ models: string[] }>(UNPRICED_TOLD_FILE)?.models ?? []);
@@ -702,7 +703,7 @@ export async function tellUnpriced(ctx: Context): Promise<string[]> {
     ctx.state.write(UNPRICED_TOLD_FILE, { models: [...told, ...models].sort() });
   }
   finally {
-    ctx.state.remove(lockFile(UNPRICED_LOCK));
+    dropFileLock(held);
   }
   // 仕事の出来事は、鍵を外した後に送る（castlist が答えない回に、鍵を持ったまま待たない）。
   await sendWork(ctx, incidentWork(ctx, incident));
@@ -892,7 +893,7 @@ function markText(reason: MarkReason, hits: { name: string, n: number }[]): stri
  */
 export async function tellCodexMarks(ctx: Context): Promise<string[]> {
   if (ledgerBlocked(ctx) !== undefined) return [];
-  const locked: string[] = [];
+  const locked: HeldLock[] = [];
   const found = new Map<MarkReason, { sid: string, name: string, n: number }[]>();
   const lines: string[] = [];
   const works: PendingWork[] = [];
@@ -904,8 +905,10 @@ export async function tellCodexMarks(ctx: Context): Promise<string[]> {
         if (record?.cli !== 'codex') continue;
         const sid = record.session;
         // 鍵を取る前に見る（当たらないセッションの鍵は取らない）。当たったら、鍵の中で読み直す。
-        if (untold(readUsageState(ctx, sid), record.modelUnreadable === true).size === 0 || !takeLock(ctx, sid)) continue;
-        locked.push(sid);
+        if (untold(readUsageState(ctx, sid), record.modelUnreadable === true).size === 0) continue;
+        const held = takeLock(ctx, sid);
+        if (held === undefined) continue;
+        locked.push(held);
         for (const [reason, n] of untold(readUsageState(ctx, sid), record.modelUnreadable === true)) found.set(reason, [...found.get(reason) ?? [], { sid, name: record.name, n }]);
       }
       catch {
@@ -925,7 +928,7 @@ export async function tellCodexMarks(ctx: Context): Promise<string[]> {
     }
   }
   finally {
-    for (const sid of locked) ctx.state.remove(lockFile(sid));
+    for (const held of locked) dropFileLock(held);
     // 仕事の出来事は、鍵を外した後に、書けた件をまとめて 1 度で送る（castlist が答えない回に、鍵を持ったまま訳の数だけ待たない。途中で書けずに終わった回も、書けた件は送る）。
     await sendWork(ctx, works);
   }

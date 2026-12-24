@@ -20,9 +20,10 @@
 import type { Context } from '../context.ts';
 import { castlistUrl, putRequestInterval, type Reply } from '../castlist.ts';
 import { readGaps, type GapRow } from '../cache-gaps.ts';
+import { dropFileLock } from '../file-lock.ts';
 import { TpmError } from '../skill-sets.ts';
 import { readRequests } from '../usage.ts';
-import { agentFiles, countedIds, GAP_REFUSED_FILE, gapBodyOf, lockFile, readFrom, readUsageState, sweepOrder, takeLock, transcriptOf, writeUsageState, type UsageSessionRecord } from './usage.ts';
+import { agentFiles, countedIds, GAP_REFUSED_FILE, gapBodyOf, readFrom, readUsageState, sweepOrder, takeLock, transcriptOf, writeUsageState, type UsageSessionRecord } from './usage.ts';
 
 /** 送り足した行の送り手の時刻の控え。 */
 export const CACHE_BACKFILL_FILE = 'cache-gaps/backfill.jsonc';
@@ -99,12 +100,13 @@ function borders(ctx: Context, record: UsageSessionRecord, paths: string[], writ
     return { from, bordered };
   };
   if (!write) return fill();
-  if (!takeLock(ctx, record.session)) return undefined;
+  const held = takeLock(ctx, record.session);
+  if (held === undefined) return undefined;
   try {
     return fill();
   }
   finally {
-    ctx.state.remove(lockFile(record.session));
+    dropFileLock(held);
   }
 }
 
