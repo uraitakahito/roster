@@ -316,6 +316,28 @@ export async function putWork(ctx: Sender, url: string, id: string, body: WorkIn
   return viaNext(ctx, url, (client, api, options) => client.send(new api.PutWorkCommand({ workId: id, issuer, ...body, sentAt }), options), rowOf, Math.min(wait, REQUEST_TIMEOUT));
 }
 
+/** 待ちの種類（castlist の WaitKind。roster の `roster wait` の種類と、ほかの字の `other`）。 */
+export type CastlistWaitKind = 'work' | 'pm' | 'tpm' | 'review' | 'lead' | 'other';
+
+/** 待ちの 1 行の本文（欄の名は castlist の PutWait の名。issuer は putWaitRow が足す）。text は、種類だけの待ちなら無い。 */
+export interface WaitInput {
+  by: string
+  n: number
+  kind: CastlistWaitKind
+  text?: string
+  hand: boolean
+  changedAt: Date
+}
+
+/**
+ * 待ちの 1 行を、決めた id で足す（PutWait。castlist 6.2.0 から。t-5f7p）。同じ id で同じ本文は 200・違えば 409、
+ * 同じセッションの同じ n が別の id で在れば 409（refused）。wait は秒（1 より短くてよい）。
+ */
+export async function putWaitRow(ctx: Sender, url: string, id: string, body: WaitInput, sentAt: Date, wait: number = REQUEST_TIMEOUT): Promise<Reply> {
+  const issuer = issuerOf(ctx);
+  return viaNext(ctx, url, (client, api, options) => client.send(new api.PutWaitCommand({ waitId: id, issuer, ...body, sentAt }), options), rowOf, Math.min(wait, REQUEST_TIMEOUT));
+}
+
 /**
  * リクエストの間隔と cache の 1 行の本文（欄の名は castlist の PutRequestInterval の名。issuer は putRequestInterval が足す）。
  * roster の控えの行（cache-gaps.ts の GapRow）は前の名 gapMs のままで、送る時に intervalMs へ写す（commands/usage.ts の gapBodyOf）。

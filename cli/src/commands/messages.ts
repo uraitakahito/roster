@@ -957,7 +957,7 @@ export function wait(ctx: Context, kind: WaitKind, what: string, options: { hand
   // 台帳に書く回は、状態を替える前に、台帳が使えるかを見る（使えなければ何も書かずに止める。AI-61）。
   if (options.hand === true) requireLedger(ctx);
   const text = WAIT[kind](what);
-  const address = showWait(ctx, text);
+  const address = showWait(ctx, text, { hand: options.hand === true });
   const before = ctx.state.read<WaitRecord>(waitFile(address));
   const record: WaitRecord = { kind, text, at: ctx.now().toISOString() };
   if (options.hand !== true) {
@@ -1081,9 +1081,9 @@ export async function sendFoundIncident(ctx: Context, incident: Incident, counts
 }
 
 /** 状態 wait の字を出し（居場所に見せ、state にも持つ）、移りを waits.jsonl に残す。自分の宛先を返す。 */
-export function showWait(ctx: Context, text: string): string {
+export function showWait(ctx: Context, text: string, options: { hand?: boolean } = {}): string {
   const address = ownAddress(ctx);
-  putWait(ctx, address, text);
+  putWait(ctx, address, text, options);
   recordWait(ctx, address, text);
   return address;
 }
