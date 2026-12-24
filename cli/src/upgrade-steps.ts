@@ -183,6 +183,9 @@ const MILESTONES: Partial<Record<PinnedName, Milestone[]>> = {
   }, {
     version: '6.1.0',
     irreversible: '6.1.0 は起きる時に移行 0010（セッションに列 cli、使用量に列 effort_id を足すだけ）を当てる。当てた後は、前の版で同じ volume を開けない（戻すのは写しからだけ）',
+  }, {
+    version: '6.2.0',
+    irreversible: '6.2.0 は起きる時に移行 0011（待ちの表 waits を足すだけ）を当てる。当てた後は、前の版で同じ volume を開けない（戻すのは写しからだけ）',
   }],
 };
 

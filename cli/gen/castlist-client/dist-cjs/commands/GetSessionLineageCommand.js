@@ -49,6 +49,14 @@ const schemas_0_1 = require("../schemas/schemas_0");
  * //       effort: "STRING_VALUE",
  * //       url: "STRING_VALUE", // required
  * //       cli: "STRING_VALUE",
+ * //       wait: { // SessionWait
+ * //         kind: "STRING_VALUE", // required
+ * //         text: "STRING_VALUE",
+ * //         hand: true || false, // required
+ * //         changedAt: new Date("TIMESTAMP"), // required
+ * //         skewed: true || false, // required
+ * //       },
+ * //       lastActiveAt: new Date("TIMESTAMP"),
  * //     },
  * //   ],
  * //   edges: [ // Links // required

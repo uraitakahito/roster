@@ -94,6 +94,7 @@ import type {
 } from "./commands/PutRequestIntervalCommand";
 import type { PutSettingCommandInput, PutSettingCommandOutput } from "./commands/PutSettingCommand";
 import type { PutUsageCommandInput, PutUsageCommandOutput } from "./commands/PutUsageCommand";
+import type { PutWaitCommandInput, PutWaitCommandOutput } from "./commands/PutWaitCommand";
 import type { PutWorkCommandInput, PutWorkCommandOutput } from "./commands/PutWorkCommand";
 import type { RegisterSessionCommandInput, RegisterSessionCommandOutput } from "./commands/RegisterSessionCommand";
 import type { ResolveSessionsCommandInput, ResolveSessionsCommandOutput } from "./commands/ResolveSessionsCommand";
@@ -132,6 +133,7 @@ export type ServiceInputTypes =
   | PutRequestIntervalCommandInput
   | PutSettingCommandInput
   | PutUsageCommandInput
+  | PutWaitCommandInput
   | PutWorkCommandInput
   | RegisterSessionCommandInput
   | ResolveSessionsCommandInput;
@@ -160,6 +162,7 @@ export type ServiceOutputTypes =
   | PutRequestIntervalCommandOutput
   | PutSettingCommandOutput
   | PutUsageCommandOutput
+  | PutWaitCommandOutput
   | PutWorkCommandOutput
   | RegisterSessionCommandOutput
   | ResolveSessionsCommandOutput;

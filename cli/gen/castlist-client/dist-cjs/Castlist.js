@@ -24,6 +24,7 @@ const PutLinkCommand_1 = require("./commands/PutLinkCommand");
 const PutRequestIntervalCommand_1 = require("./commands/PutRequestIntervalCommand");
 const PutSettingCommand_1 = require("./commands/PutSettingCommand");
 const PutUsageCommand_1 = require("./commands/PutUsageCommand");
+const PutWaitCommand_1 = require("./commands/PutWaitCommand");
 const PutWorkCommand_1 = require("./commands/PutWorkCommand");
 const RegisterSessionCommand_1 = require("./commands/RegisterSessionCommand");
 const ResolveSessionsCommand_1 = require("./commands/ResolveSessionsCommand");
@@ -53,6 +54,7 @@ const commands = {
     PutRequestIntervalCommand: PutRequestIntervalCommand_1.PutRequestIntervalCommand,
     PutSettingCommand: PutSettingCommand_1.PutSettingCommand,
     PutUsageCommand: PutUsageCommand_1.PutUsageCommand,
+    PutWaitCommand: PutWaitCommand_1.PutWaitCommand,
     PutWorkCommand: PutWorkCommand_1.PutWorkCommand,
     RegisterSessionCommand: RegisterSessionCommand_1.RegisterSessionCommand,
     ResolveSessionsCommand: ResolveSessionsCommand_1.ResolveSessionsCommand,

@@ -29,8 +29,8 @@ declare const ListWorkCommand_base: {
  *   `to - from` は 31 日まで（越えれば 400）。受けた時刻（`receivedAt`）とは比べない。
  * - `label` は `鍵:値`（ListSessions の `label` と同じ）。重ねれば、どれも持つセッションの行。`sessionId` は、そのセッションの行。
  *   `kind` は、その種類の行。
- * - `sessions` は、この頁の行に出てきたセッションを 1 度ずつ（行に初めて出た順）。
- * - 頁は受けた順で後ろから続ける（辿る間に行が足されても、元の組に穴も重なりも出ない）。`nextToken` はこの検索の答えの物を渡す（違えば 400）。
+ * - `sessions` は、このページの行に出てきたセッションを 1 度ずつ（行に初めて出た順）。
+ * - ページは受けた順で後ろから続ける（辿る間に行が足されても、元の組に穴も重なりも出ない）。`nextToken` はこの検索の答えの物を渡す（違えば 400）。
  * @example
  * Use a bare-bones client and the command you need to make an API call.
  * ```javascript
