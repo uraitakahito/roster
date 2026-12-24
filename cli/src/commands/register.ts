@@ -26,7 +26,7 @@ export function registerMessages(program: Command, print: (lines: string[]) => v
   ask.command('tpm <text>').description('【ask-tpm】困っていること・試したこと・案とお勧め')
     .requiredOption('--waiting-for <何を>', '状態に出す、待っている物')
     .option('--reply-to <id>', '返事の先のメッセージの id')
-    .option('--review <番号>', 'レビューの判定（直すべき など）を受けずに上げる時の、頼みの番号（roster review list で見る）。レビューのページの URL が本文に付く')
+    .option('--review <番号>', 'レビューの判定（Needs changes など）を受けずに上げる時の、頼みの番号（roster review list で見る）。レビューのページの URL が本文に付く')
     .action(async (text: string, options: { waitingFor: string, replyTo?: string, review?: string }) => {
       const { review, ...rest } = options;
       if (review !== undefined && !/^[1-9]\d*$/.test(review)) throw new TpmError('--review は、レビューの頼みの番号（1 以上の数）にしてください');

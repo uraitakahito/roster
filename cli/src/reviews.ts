@@ -3,12 +3,15 @@
 // 台帳と同じく、メッセージの字を持つので、roster を動かす環境の外には写さない。
 import type { Context } from './context.ts';
 
-/** 判定（`roster report review --verdict` の語）と、ページ・記録に書く字。 */
+/**
+ * 判定（`roster report review --verdict` の語）と、ページ・記録・メッセージに書く字。字は日本語の文の中でも英語のまま書く（lightboard の画面の字と同じ。t-bdvq）。
+ * 前の字は よい・気になる所あり・直すべき・見られなかった（2026-12-25 まで。それまでに送ったメッセージと記録には前の字が残る）。
+ */
 export const VERDICTS = {
-  'approve': 'よい',
-  'concerns': '気になる所あり',
-  'reject': '直すべき',
-  'not-assessed': '見られなかった',
+  'approve': 'Approved',
+  'concerns': 'Concerns',
+  'reject': 'Needs changes',
+  'not-assessed': 'Not assessed',
 } as const;
 /** 判定の語。 */
 export type Verdict = keyof typeof VERDICTS;
@@ -63,7 +66,7 @@ export interface Review {
   headFrom?: 'checkout' | 'asked'
   /** 軽い見方でよい頼み（roster ask review --light。版上げ・CHANGELOG・文書・lock だけの差分）。 */
   light?: boolean
-  /** 「直すべき」を受けずに進めると TPM メンバーが決めた時の記録（roster review allow）。 */
+  /** 「Needs changes」を受けずに進めると TPM メンバーが決めた時の記録（roster review allow）。 */
   allowed?: Allowed
   /**
    * 課題への記録「レビュー」を書かずに返した判定（Codex CLI で動くメンバーは、囲いの中から Jira の道具を呼ばない。tracker/outside.ts）。
@@ -177,7 +180,7 @@ export function latestReview(reviews: Review[], key: string): Review | undefined
   return reviews.filter(r => pullKey(r.url) === key).reduce<Review | undefined>((a, b) => (a === undefined || b.n > a.n ? b : a), undefined);
 }
 
-/** 判定の短い字（`#12 よい（見た 1a2b3c4）`）。判定がまだなら「判定待ち」。 */
+/** 判定の短い字（`#12 Approved（見た 1a2b3c4）`）。判定がまだなら「判定待ち」。 */
 export function reviewNote(r: Review): string {
   const verdict = r.verdict === undefined ? '判定待ち' : VERDICTS[r.verdict];
   return `#${r.n} ${verdict}${r.head === undefined ? '' : `（見た ${r.head.slice(0, 7)}）`}${r.allowed === undefined ? '' : '・TPM メンバーが進めると決めた'}`;

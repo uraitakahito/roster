@@ -123,7 +123,7 @@ repo のメンバーの `roster ask review` は、あなたに【ask-review】�
    - 判定の意味は protocol.md の「レビュー」の表。指摘は、所・何が・なぜ・お勧めの直し方を書く。
    - 判定は、頼んだメンバーへじかに届く。**返していない頼みがいくつもある時は、どの頼みへの判定かを `--review <番号>` で名指す**（番号は【ask-review】の `頼み: #<番号>`。名指さなければ、命令が頼みを並べて止まる）。結果の「届けた先」で、メンバーと見る物を確かめる。溜まった頼みは `roster review list --key <課題の Key>` で見る。
 - **レビューでは直さない。**直すのは、頼んだメンバー。取り決めの方が誤りなら、取り決めを直して（3）、関わるメンバーに知らせる。
-- repo のメンバーが「直すべき」を受けない時は、そのメンバーが TPM メンバーに上げる（`roster ask tpm --review <番号>`）。
+- repo のメンバーが「Needs changes」を受けない時は、そのメンバーが TPM メンバーに上げる（`roster ask tpm --review <番号>`）。
 - repo のメンバーの PR を merge するのは、そのメンバー（`roster ship`）。あなたは merge しない。
 - **見た commit**: PR の判定には、命令が見た commit を書く。Tech Lead メンバーが repo のメンバーの PR を見た時は（Tech Lead メンバーの checkout は数えない。数えるのは Staff Engineer メンバーの checkout だけ）、判定の時の head が頼んだ時の head と同じ時だけ、それを見た commit にする。見ている間に repo のメンバーが push したら、見た commit は書かれず（【review】に「merge の前に見直しが要る」と載る）、repo のメンバーは見直しを頼み直す。
 - 見直しの依頼書には、前の頼みの番号と見た commit が載る。前に見た commit からの差分を見る。

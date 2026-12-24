@@ -7,7 +7,7 @@
 注: 居なければ起こす。居れば【ask-review】
 線 st -> se: 【review】
 注: roster report review。レビューのページと判定。課題のメンバーは、受けてから指摘を確かめて扱う
-区切り: 「直すべき」を受けない時だけ
+区切り: 「Needs changes」を受けない時だけ
 線 se -> prog: 【ask-tpm】
 注: roster ask tpm --review <番号>
 線 prog -> se: 決めて返す

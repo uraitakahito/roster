@@ -41,7 +41,7 @@ roster infra list
 - 止める process は、`pgrep -fl '<型>'` で pid と command line を見て、当たった数を確かめてから、その数字を `kill <pid>` に書く（`pkill`・`killall` と pid を名指さない `kill` は guard が止める。台帳 #89）。
 - 動いたことを示してから「できた」と言う（container の状態・log・health check・job の結果。画面のサーバーの画面は、`curl` で API（`/api/pages` など）の status code と中身）。
 - 思わぬ出来事（計画と違う公開や削除・権限で断られた命令・依頼書と計画の食い違い・自分の誤り）に気づいたら、その場で `roster report incident` で台帳に 1 行書いて続ける（protocol.md の「思わぬ出来事」）。
-- **PR は、みな merge の前に**、`/software-engineer` と同じく `roster ask review` で Staff Engineer メンバーに頼む（protocol.md の「レビュー」。頼みと判定は TPM メンバーを通らず、じかに届く。判定の後に commit を足したら、見直しを頼み（`--light` で足りる）、返ってから merge する）。計画に別の目が要ると見たら、計画も頼める（依頼書に「レビューを受ける」とあれば必ず頼む。「直すべき」を受けない時だけ `roster ask tpm … --review <番号>` で上げる）。
+- **PR は、みな merge の前に**、`/software-engineer` と同じく `roster ask review` で Staff Engineer メンバーに頼む（protocol.md の「レビュー」。頼みと判定は TPM メンバーを通らず、じかに届く。判定の後に commit を足したら、見直しを頼み（`--light` で足りる）、返ってから merge する）。計画に別の目が要ると見たら、計画も頼める（依頼書に「レビューを受ける」とあれば必ず頼む。「Needs changes」を受けない時だけ `roster ask tpm … --review <番号>` で上げる）。
 - 迷ったら `roster ask tpm`。
 
 ### roster を動かす環境の負荷（重い試しの許し）

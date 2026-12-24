@@ -363,7 +363,7 @@ describe('merge の後の main の workflow を、命令が見て本文に足す
     w.tpm.state.write('reviews/2.jsonc', { n: 2, url: `${PR}/files`, verdict: 'approve', head: '1a2b3c4d5e6f', ...review });
     w.tpm.state.write('reviews/3.jsonc', { n: 3, url: 'https://github.com/o/r/pull/8', verdict: 'concerns', ...review });
     await send(w);
-    expect(texts(w, 'file:tpm')[0]).toMatch(/／main: workflow 2 つ通った／レビュー: #2 よい（見た 1a2b3c4）$/);
+    expect(texts(w, 'file:tpm')[0]).toMatch(/／main: workflow 2 つ通った／レビュー: #2 Approved（見た 1a2b3c4）$/);
   });
 
   test.each(senders)('%s: まだ動いている間は送らずに止まり、roster watch main を勧め、止まった記録を書く', async (_, send) => {

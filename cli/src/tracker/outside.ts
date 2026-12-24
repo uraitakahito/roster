@@ -73,7 +73,7 @@ export class FencedJira implements Tracker {
   view(key: string): TrackerIssue {
     const copy = readIssueCopy(this.state, key);
     if (copy === undefined) {
-      throw new TpmError(`${key} の課題の写しがありません（${NO_WRITE}。写しは、レビューを頼む側が頼みのたびに置きます）。この課題の中身が要るなら、判定「見られなかった」で返すか、roster ask tpm で頼んでください`);
+      throw new TpmError(`${key} の課題の写しがありません（${NO_WRITE}。写しは、レビューを頼む側が頼みのたびに置きます）。この課題の中身が要るなら、判定「Not assessed」で返すか、roster ask tpm で頼んでください`);
     }
     return { ...copy.issue, copiedAt: copy.at };
   }

@@ -121,7 +121,7 @@ function staffBriefPage(subject: RoleRecord, asks: Review[], previous: Map<numbe
 export async function putStaffBrief(ctx: Context, subject: RoleRecord, asks: Review[]): Promise<string> {
   const previous = previousReviews(ctx, asks);
   const changes = new Map<number, ChangesSince>();
-  // PR の repo ごとの、文書の食い違いの扱い（挙げるだけの repo の PR に混ざった依頼の外の文書の直しを、レビューが「直すべき」で止めるため。t-z82k）。
+  // PR の repo ごとの、文書の食い違いの扱い（挙げるだけの repo の PR に混ざった依頼の外の文書の直しを、レビューが「Needs changes」で止めるため。t-z82k）。
   const mismatch = new Map<number, string>();
   for (const ask of asks) {
     const pull = parsePullName(ask.url);
@@ -630,7 +630,7 @@ export async function reportReview(ctx: Context, options: ReviewOptions): Promis
   const owner = readRole(ctx, asker);
   if (owner === undefined) throw new TpmError(`${asker} のメンバーが名簿にいません。送っていません・記録も書いていません。roster ask tpm で TPM メンバーに知らせてください（レビューのページ: ${options.url}）`);
   const label = VERDICTS[verdict];
-  const body = `${options.url} 判定: ${label}（${verdict}）／一言: ${options.summary}／頼み: ${asks.map(r => `#${r.n}`).join(' ')}${unseenNote === undefined ? '' : `／${unseenNote}`}`;
+  const body = `${options.url} 判定: ${label}／一言: ${options.summary}／頼み: ${asks.map(r => `#${r.n}`).join(' ')}${unseenNote === undefined ? '' : `／${unseenNote}`}`;
   // 相手の居場所と 2 度送りを、課題に記録を書く前に見る。
   await notRepeatToPeer(ctx, self, owner, 'review', body);
   // Codex CLI で動くメンバーは、囲いの中から Jira の道具を呼ばない: 記録「レビュー」を書かず、送れた判定の頼みに carry を付ける
