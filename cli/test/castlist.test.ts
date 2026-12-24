@@ -283,7 +283,7 @@ describe('castlist を設定していない時の警告', () => {
     const file = join(w.project, '.claude', 'roles', 'config.jsonc');
     rmSync(file);
     const { alert } = await startTpm(withConfig(w.tpm));
-    expect(alert).toContain(`  ${file} が無いので、この project のメンバーは castlist に何も送りません（callboard の相関図に出ません）。`);
+    expect(alert).toContain(`  ${file} が無いので、この project のメンバーは castlist に何も送りません（画面のサーバーの相関図に出ません）。`);
     expect(alert).toContain('  作って書く 1 行: { "castlist": "http://127.0.0.1:8802" }');
   });
 

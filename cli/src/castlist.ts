@@ -62,12 +62,13 @@ export function castlistUrl(ctx: Pick<Context, 'env' | 'config'>): string | unde
   return url.replace(/\/+$/, '');
 }
 
-/** 画面のサーバー（callboard）の URL の既定（callboard の docs の「動かす」の port）。 */
+/** 画面のサーバー（lightboard。board.ts）の URL の既定（8803 番。callboard から引き継いだ口）。 */
 export const CALLBOARD_URL = 'http://127.0.0.1:8803';
 
 /**
- * 画面のサーバー（callboard）の URL（末尾の / は落とす）。セッションのパネル（相関図）などの画面は、castlist でなく callboard にある
- * （castlist は 2.0.0 から画面を持たない）。$ROSTER_CALLBOARD_URL、無ければ既定。roster は callboard に何も送らない（人に見せる URL を組むだけ）。
+ * 画面のサーバー（lightboard）の URL（末尾の / は落とす）。セッションのパネル（相関図）などの画面は、castlist でなく画面のサーバーにある
+ * （castlist は 2.0.0 から画面を持たない）。$ROSTER_CALLBOARD_URL（前の画面のサーバーの名のまま。替えると使う側の設定が切れる）、無ければ既定。
+ * roster は画面のサーバーに何も送らない（人に見せる URL を組むだけ）。
  */
 export function callboardUrl(ctx: Pick<Context, 'env'>): string {
   const url = envOf(ctx.env, 'CALLBOARD_URL') ?? CALLBOARD_URL;
@@ -93,8 +94,8 @@ export function missingCastlistWarning(ctx: Pick<Context, 'env' | 'config'>): st
     RULE,
     '⚠ 警告: castlist（セッションの台帳）を設定していません',
     own?.exists === true
-      ? `  ${own.file} に castlist の行が無いので、この project のメンバーは castlist に何も送りません（callboard の相関図に出ません）。`
-      : `  ${own?.file ?? '.claude/roles/config.jsonc'} が無いので、この project のメンバーは castlist に何も送りません（callboard の相関図に出ません）。`,
+      ? `  ${own.file} に castlist の行が無いので、この project のメンバーは castlist に何も送りません（画面のサーバーの相関図に出ません）。`
+      : `  ${own?.file ?? '.claude/roles/config.jsonc'} が無いので、この project のメンバーは castlist に何も送りません（画面のサーバーの相関図に出ません）。`,
     own?.exists === true ? `  足す 1 行: "castlist": "${SUGGESTED_URL}"` : `  作って書く 1 行: { "castlist": "${SUGGESTED_URL}" }`,
     ...(unread.length === 0 ? [] : [`  （直下の folder の設定に castlist がありますが、読みません: ${unread.join('・')}）`]),
     '  （足すかは Product Manager が決める。メンバーは何もしなくてよい。TPM メンバーが伝える）',

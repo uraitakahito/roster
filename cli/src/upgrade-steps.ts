@@ -123,15 +123,15 @@ const RECIPES: Record<PinnedName, Recipe> = {
     restore: current => `${rerun(current)}（移行が足された版なら、取った写しから戻す。同じ頁）`,
   },
   'callboard': {
-    docs: `${DOCS}/roster/operations/ の「画面のサーバー（callboard）」の「版を上げる」`,
+    docs: `${DOCS}/roster/operations/ の「前の画面のサーバー（callboard）」の「版を上げる」`,
     who: devops('callboard'),
     backup: () => 'data は無いので、写しは要らない',
     dns: false,
     restore: rerun,
   },
-  // callboard の作り直し（t-5f7p）。今は 8810 番で並べて動かす（setup の段 8 が宣言から起こす）。入れ替えの後は、段 7 が作る画面のサーバー（board.ts）。
+  // 画面のサーバー（t-5f7p の P3 で callboard から入れ替えた。setup の段 7 が作る。board.ts）。callboard の行は、戻す 7 日の間は残す。
   'lightboard': {
-    docs: `${DOCS}/roster/operations/ の「画面のサーバーの作り直し（lightboard）」の「版を上げる」`,
+    docs: `${DOCS}/roster/operations/ の「画面のサーバー（lightboard）」の「版を上げる」`,
     who: devops('lightboard'),
     backup: () => 'data は無いので、写しは要らない',
     dns: false,

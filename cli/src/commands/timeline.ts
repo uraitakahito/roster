@@ -273,7 +273,7 @@ export async function incidentTimeline(ctx: Context, target: string, options: { 
   const sessions = castlist === undefined ? undefined : await sessionCells(ctx, castlist, events);
   if (castlist !== undefined) {
     const failed = sessions?.failed === undefined ? '' : `聞けなかった行がある: ${sessions.failed}`;
-    lead.push(`セッションの欄は、castlist（${castlist}）に、その時刻にそのメンバー（課題のメンバーは課題の Key、TPM メンバーは tpm）を務めていたセッションを聞いた答え（名は、画面のサーバー callboard の相関図のパネルへの link）。${failed}`);
+    lead.push(`セッションの欄は、castlist（${castlist}）に、その時刻にそのメンバー（課題のメンバーは課題の Key、TPM メンバーは tpm）を務めていたセッションを聞いた答え（名は、画面のサーバー lightboard の相関図のパネルへの link）。${failed}`);
   }
   const { url } = await putPage(ctx, { text: render(title, lead, events, sessions?.cells) }, 'timeline', key);
   if (incident !== undefined) writeIncident(ctx, { ...incident, timeline: url });

@@ -23,7 +23,7 @@ TPM（Technical Program Manager）メンバーを起こした folder（project�
 | `castlist` | セッションの台帳（castlist）の URL（`http://127.0.0.1:<port>` か `http://localhost:<port>`）。project の folder の設定だけが効く（下の「[セッションの台帳（castlist）](#セッションの台帳castlist任意)」） | castlist に何も送らない |
 | `castlist-frame` | castlist が frame（`GET /api/frames/usage`。castlist 5.1.0 から）に足す設定。`glossary-url`・`links`・`agent-docs-url`。roster が castlist を作る 1 行に `-e` で渡す。project の folder の設定だけが効く（下の「[castlist の frame に足す設定](#castlist-の-frame-に足す設定castlist-frame任意)」） | `-e` を付けない（castlist は、用語集の link・値からの link・agent type の解説を frame に書かない） |
 | `four-keys` | 開発の Four Keys（four-keys）の URL（同じ形）。project の folder の設定だけが効く（下の「[開発の Four Keys（four-keys）](#開発の-four-keysfour-keys任意)」） | 起こし直しを送らない |
-| `board` | 画面のサーバー（`roster setup` が作る callboard）を作る 1 行に渡す値。`exchanges-since`・`four-keys-url`・`actions-stopwatch-url`。project の folder の設定だけが効く（下の「[画面のサーバーに渡す値](#画面のサーバーに渡す値board任意)」） | 返事の先を付け始めた時刻は作る時刻・任意の聞く先は渡さない |
+| `board` | 画面のサーバー（`roster setup` が作る lightboard）を作る 1 行に渡す値。`exchanges-since`・`four-keys-url`・`actions-stopwatch-url`。project の folder の設定だけが効く（下の「[画面のサーバーに渡す値](#画面のサーバーに渡す値board任意)」） | 返事の先を付け始めた時刻は作る時刻・任意の聞く先は渡さない |
 | `software-engineer`・`tech-lead`・`devops-engineer`・`staff-engineer`・`auditor` | 起こすメンバーの `model`・`effort`・`permissionMode`・`compactWindow`（自動の圧縮の窓。200000 以上の整数を、字か数で書く。下の「[model などの既定の環境変数](#model-などの既定の環境変数任意)」）。メンバーを動かす CLI の `cli`（`claude` か `codex`）と、Codex の時だけ読む `codexModel`・`codexEffort`（下の「[メンバーを動かす CLI](#メンバーを動かす-clicli任意)」） | [環境変数](#model-などの既定の環境変数任意)、それも無ければ既定（Software Engineer メンバーと Tech Lead メンバーは Opus 5.5・medium、DevOps Engineer メンバーは Opus 5.5・low、Staff Engineer メンバーは Opus 5.5・high、Auditor は Fable 5.2・high、どれも `bypassPermissions`。`compactWindow` はどのメンバーも空で、窓を渡さない） |
 
 ```jsonc
@@ -342,7 +342,7 @@ export ROSTER_EFFORT=medium
 | 環境変数 | 決める物 | 無いとき |
 |---|---|---|
 | `ROSTER_CASTLIST_URL` | castlist の URL（`http://127.0.0.1:<port>` か `http://localhost:<port>`） | 設定の `castlist`。それも無ければ、castlist に何も送らない |
-| `ROSTER_CALLBOARD_URL` | 画面のサーバー（callboard）の URL（同じ形）。`roster castlist …` と `roster incident timeline` が出す、セッションのパネル（相関図）の URL の頭になる（roster は callboard に何も送らない） | `http://127.0.0.1:8803` |
+| `ROSTER_CALLBOARD_URL` | 画面のサーバー（lightboard。変数の名は前の画面のサーバー callboard の名のまま）の URL（同じ形）。`roster castlist …` と `roster incident timeline` が出す、セッションのパネル（相関図）の URL の頭になる（roster は画面のサーバーに何も送らない） | `http://127.0.0.1:8803` |
 
 - `roster` は castlist に、castlist 1.0.0 からの API（`/api/…`）で送る。送るのは、定義から生成した client（[開発](/development/#生成した-clientcastlistpagetray-の定義から)）。
 - `roster report review`・`roster report done`・`roster report merged`・`roster report incident` は、仕事の出来事を castlist の仕事の表（castlist 3.1.0 から）にも送る。送れなかった行は状態の folder の `work/pending.jsonc` に控えて後で送り直し、castlist が断った行は `work-refused.jsonl` に残す（[メンバーのあいだの決まり](/protocol/#仕事の出来事)）。
@@ -390,7 +390,7 @@ castlist 5.1.0 から、castlist は使用量・出来事・仕事の表を、�
 
 ## 画面のサーバーに渡す値（board）（任意）
 
-`roster setup` が画面のサーバー（今は callboard。[運用](/operations/#新しい環境の準備roster-setup)の段 7）を作る時に、1 行に `-e` で渡す値。書かなければ、今までどおり作る（t-5f7p）。
+`roster setup` が画面のサーバー（今は lightboard。[運用](/operations/#新しい環境の準備roster-setup)の段 7）を作る時に、1 行に `-e` で渡す値。書かなければ、今までどおり作る（t-5f7p）。
 
 ```jsonc
 {
@@ -404,11 +404,12 @@ castlist 5.1.0 から、castlist は使用量・出来事・仕事の表を、�
 
 | 欄 | 渡す環境変数 | 中身 |
 |---|---|---|
-| `exchanges-since` | `CALLBOARD_EXCHANGES_SINCE` | 返事の先を付け始めた時刻（秒までの UTC。`2026-11-28T08:21:46Z` の形。暦に無い日・24 時は、画面のサーバーが起きる時に断るので、設定を読む時に止める）。書かなければ作る時刻（新しい環境には前の頼みが無いため）。前から動いている環境で作り直す時に、値が作る時刻に戻ると、それより前の、返事の無い頼みが課題の一覧の返事待ちに出なくなるので、その環境の値を書く（[運用](/operations/#画面のサーバーcallboard)の「返事の先を付け始めた時刻」） |
+| `exchanges-since` | `<頭>_EXCHANGES_SINCE` | 返事の先を付け始めた時刻（秒までの UTC。`2026-11-28T08:21:46Z` の形。暦に無い日・24 時は、画面のサーバーが起きる時に断るので、設定を読む時に止める）。書かなければ作る時刻（新しい環境には前の頼みが無いため）。前から動いている環境で作り直す時に、値が作る時刻に戻ると、それより前の、返事の無い頼みが課題の一覧の返事待ちに出なくなるので、その環境の値を書く（[運用](/operations/#画面のサーバーlightboard)の「返事の先を付け始めた時刻」） |
 | `four-keys-url` | `<頭>_FOUR_KEYS_URL` | four-keys の聞く先（`http://<名>.box:<port>`。口は 1〜65535 で省かない。読むのは画面のサーバーの container なので、container の名で引く URL を書く。host の `127.0.0.1` は container の中では container 自身） |
 | `actions-stopwatch-url` | `<頭>_ACTIONS_STOPWATCH_URL` | actions-stopwatch の聞く先（同じ形） |
 
-- 任意の聞く先の 2 つは、callboard には渡さない。callboard の入口の確かめ（段 9）は「つながっています」の数で見るので、任意の 2 つが通ると、必ず要る 1 つが落ちても数が揃ってしまうため。callboard の作り直しの lightboard を段 7 に入れた後（入口を `/api/home` で 1 つずつ見る）に渡す（`cli/src/board.ts` の表の `optional`）。
+- `<頭>` は画面のサーバーの環境変数の頭で、今の lightboard では `LIGHTBOARD`（`cli/src/board.ts` の表の `envPrefix`）。
+- 任意の聞く先の 2 つは、lightboard には渡す（入口の確かめ（段 9）は `/api/home` の必ず要る 3 つを 1 つずつ見るので、任意の 2 つが通っても、必ず要る物の落ちを見逃さない）。前の画面のサーバー callboard には渡さない（入口を「つながっています」の数で見るので、任意の 2 つが通ると、必ず要る 1 つが落ちても数が揃ってしまうため。`cli/src/board.ts` の表の `optional`）。
 - 知らない欄・形の違う値は、設定を読む時に誤りで止まる。
 - 直下の folder の設定に書いた値は読まない（`castlist` と同じ）。
 - **値を替えた時**: 動いている画面のサーバーには効かない（環境変数は container を作る時に決まる）。次に `roster setup` が作る時に効く。版を上げる時の 1 行は、今の container の `-e` を写すので、この値ではなく、その環境の値になる。

@@ -1,7 +1,7 @@
 // セッション（Claude Code か Codex CLI の会話 1 つ）の「トークンの使用量」を、会話の記録（Claude Code の写し・Codex CLI の rollout。JSONL）から数える、純な関数（Codex CLI の会話の記録を読むのは codex-usage.ts）。
 //
 // castlist の数の表（PutUsage）へ送る行を作る。1 行は、セッション 1 つの、時計の 10 分の枠（UTC。{@link SLOT_CHARS}）の内の、同じ種類の API リクエストのまとめ。
-// 枠は UTC の時の内に収まる（castlist が受けるのは、区間が同じ UTC の時の内の行）。読む側（callboard）は、この枠で 10 分ごとの額を出す。
+// 枠は UTC の時の内に収まる（castlist が受けるのは、区間が同じ UTC の時の内の行）。読む側（画面のサーバー）は、この枠で 10 分ごとの額を出す。
 // 「同じ種類」は、model・effort・main か subagent か（subagent ならその種類）・速さの種類（speed）・service tier が同じ物。
 //
 // ここは file も castlist も触らない（読むのは渡された行の字だけ）。読んで送るのは、取り込みの側。

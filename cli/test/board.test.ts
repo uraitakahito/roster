@@ -1,10 +1,10 @@
 // 画面のサーバーの表（board.ts）と、それを作る 1 行（setup.ts の boardRun）と、設定の board の欄（t-5f7p の P1）。
-// 段 7 の今の行（callboard）の動きは setup.test.ts の試験が見る。ここでは、入れ替えの日に選ぶ lightboard の行も見る。
+// 段 7 の今の行（lightboard。P3 で入れ替えた）の動きは setup.test.ts の試験が見る。ここでは、戻す 7 日の間に残す callboard の行も見る。
 import { copyFileSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { BOARD, BOARDS, homeUp } from '../src/board.ts';
+import { BOARD, BOARDS, homeNotUp, homeUp, type Board } from '../src/board.ts';
 import { boardRun } from '../src/commands/setup.ts';
 import { readRolesConfig, type BoardSettings } from '../src/config.ts';
 import type { Context } from '../src/context.ts';
@@ -37,8 +37,8 @@ const ALL = { 'exchanges-since': '2026-11-28T08:21:46Z', 'four-keys-url': 'http:
 const SET: BoardSettings = { exchangesSince: '2026-11-28T08:21:46Z', fourKeysUrl: 'http://four-keys.box:8080', actionsStopwatchUrl: 'http://actions-stopwatch.box:8809' };
 
 describe('画面のサーバーの表', () => {
-  test('今の行は callboard（入れ替えの日まで。8803 番）', () => {
-    expect(BOARD).toBe(BOARDS.callboard);
+  test('今の行は lightboard（t-5f7p の P3 で callboard から入れ替えた。8803 番を引き継ぐ）', () => {
+    expect(BOARD).toBe(BOARDS.lightboard);
     expect(BOARDS.callboard.port).toBe('8803');
     expect(BOARDS.lightboard.port).toBe('8803');
   });
@@ -68,6 +68,24 @@ describe('入口の確かめ', () => {
   test('lightboard: 必ず要る 1 つが落ち、任意の 2 つが通る時は止める（数で数えない。review-1 の指摘 4）', () => {
     expect(homeUp(home({ ...UP, 'pagetray': 'down', 'four-keys': 'up', 'actions-stopwatch': 'up' }))).toBe(false);
     expect(homeUp(home({ 'castlist': 'up', 'pagetray': 'up', 'four-keys': 'up', 'actions-stopwatch': 'up' }))).toBe(false);
+  });
+
+  test('lightboard: 通らない時の行の字に、up でない上流を出す（任意の 2 つは出さない）', () => {
+    const detail = (BOARDS.lightboard as Board).entrance.detail;
+    expect(detail?.({ status: 200, body: home({ 'castlist': 'up', 'artifact-shelf': 'down', 'four-keys': 'down' }) })).toBe('up でない: artifact-shelf（down）・pagetray（無い）');
+    expect(detail?.({ status: 200, body: '<canvas></canvas>' })).toBe('答えが /api/home の形でない');
+    expect(detail?.({ status: 503, body: '' })).toBeUndefined();
+    expect(homeNotUp(home(UP))).toEqual([]);
+    const hint = (BOARDS.lightboard as Board).entrance.hint;
+    expect(hint?.({ status: 404, body: '' })).toContain('8803 番を lightboard でない物');
+    expect(hint?.({ status: 200, body: home({ ...UP, pagetray: 'down' }) })).toBeUndefined();
+  });
+
+  test('callboard: 入口が 2 節ともつながっていて「届きません」が無ければ、分ける前の callboard と案内する（AI-59 の review-11）', () => {
+    const hint = (BOARDS.callboard as Board).entrance.hint;
+    expect(hint?.({ status: 200, body: page(2) })).toContain('CALLBOARD_ARTIFACT_SHELF_URL が無い');
+    expect(hint?.({ status: 200, body: `${page(2)}<p>届きません</p>` })).toBeUndefined();
+    expect(hint?.({ status: 200, body: page(1) })).toBeUndefined();
   });
 
   test.each([

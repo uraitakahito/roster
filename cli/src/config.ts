@@ -99,7 +99,7 @@ export interface CastlistFrame {
 }
 
 /**
- * 画面のサーバー（roster setup の段 7 が作る callboard。board.ts）を作る 1 行に渡す値。書いた欄だけ（t-5f7p）。
+ * 画面のサーバー（roster setup の段 7 が作る lightboard。board.ts）を作る 1 行に渡す値。書いた欄だけ（t-5f7p）。
  * 書かなければ、返事の先を付け始めた時刻は作る時刻になり、任意の聞く先は渡さない。
  */
 export interface BoardSettings {

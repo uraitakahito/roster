@@ -45,7 +45,7 @@
     // 裸の「pagetray-data」は書かない（頭が旗でない項目は、命令のどの位置の語にも当たるので、grep pagetray-data のような読む命令まで止めるため）。
     "pagetray": {
       "guard": "tpm",
-      // container の名は pagetray.box（pagetray 1.2.0 から。同じ network の callboard が、DNS の domain box で名で引く。AI-32）。
+      // container の名は pagetray.box（pagetray 1.2.0 から。同じ network の画面のサーバー（lightboard）が、DNS の domain box で名で引く。AI-32）。
       // 前の名 pagetray の項目も残す（前の名で動かしている間と、前の名で起こし直す試みを止めるため）。
       "match": [
         "--name pagetray.box",
