@@ -132,7 +132,7 @@ function staleLock(seen: { text: string, mtimeMs: number }, now: number): boolea
  * 控えの鍵を取る。鍵は、隣に書き終えた file を link で置く（在れば失敗するので 1 人だけが取れ、中身の無い鍵は生まれない）。
  * 残った鍵は、消す前に読み直し、中身と印が見た時と同じ時だけ消す（その間に別の process が取り直した鍵を消さない）。取れれば、鍵の中身を返す。
  */
-async function takeLock(ctx: Pick<Context, 'state' | 'now'>): Promise<string> {
+export async function takeLock(ctx: Pick<Context, 'state' | 'now'>): Promise<string> {
   const file = join(ctx.state.dir, WORK_LOCK_FILE);
   mkdirSync(dirname(file), { recursive: true });
   const text = JSON.stringify({ at: ctx.now().toISOString(), pid: process.pid, token: createHash('sha256').update(`${process.pid}-${Date.now()}-${Math.random()}`).digest('hex').slice(0, 16) });
@@ -164,7 +164,7 @@ async function takeLock(ctx: Pick<Context, 'state' | 'now'>): Promise<string> {
 }
 
 /** 取った鍵を外す（中身が自分の物の時だけ）。 */
-function dropLock(ctx: Pick<Context, 'state'>, text: string): void {
+export function dropLock(ctx: Pick<Context, 'state'>, text: string): void {
   const file = join(ctx.state.dir, WORK_LOCK_FILE);
   if (lockSeen(file)?.text === text) unlinkSync(file);
 }
