@@ -34,12 +34,14 @@ declare const PutMessageCommand_base: {
  * - `key`・`heading`・`from`・`to`・`text`・`sentAt`・`replyTo` は、初めに置いた値を保つ（違う値が来ても変えず、
  *   誤りにもしない）。形は、書き足す時も見る。
  * - `toProject` は、記録がまだ空なら入れ、もう入っていれば替えない（前の版の呼び手の書き込みが先に届いても、後で埋まる）。
+ *   道の欄（`routeId`・`causeId`・`causeBy`・`relayedAt`・`pmInputAt`。4.2.0 から）も同じ（`relayedAt` は、送った後の書き足しで入る）。
+ * - 書き足しを合わせた記録の `causeBy` が `outside` なのに `routeId` か `causeId` があれば 400（何も替えない。別々の書き込みで揃っても同じ）。
  * - 送り手として残すのは、「送った側」の書き込み（`state` が `waiting` か `carried`）の物だけ。その書き込みに付随する id
  *   （`sessionIssuer`・`sessionRef`）があれば、castlist に聞き（書く前に。1 秒・送り直さない）、登録の無い送り手は 400、聞けなければ 503
  *   （どちらも何も替えない）。記録の送り手がまだ空なら入れ、もう入っていれば替えない。ほかの `state` の書き込みは、
  *   付随する id が付いていても castlist に聞かず、送り手として残さない（組と形は見る。片方だけは 400）。
  * - 送り手の古い名（`actorIssuer`・`actorRef`）は、4.0.0 から 1 つでもあれば 400 で断る（何も替えない）。
- * - 時刻（`sentAt`・`deliveredAt`）は UTC・ミリ秒まで（細かい時刻は 400）。
+ * - 時刻（`sentAt`・`deliveredAt`・`relayedAt`・`pmInputAt`）は UTC・ミリ秒まで（細かい時刻は 400）。
  * @example
  * Use a bare-bones client and the command you need to make an API call.
  * ```javascript
@@ -67,6 +69,11 @@ declare const PutMessageCommand_base: {
  *   sessionIssuer: "STRING_VALUE",
  *   sessionRef: "STRING_VALUE",
  *   toProject: "STRING_VALUE",
+ *   routeId: "STRING_VALUE",
+ *   causeId: "STRING_VALUE",
+ *   causeBy: "STRING_VALUE",
+ *   relayedAt: new Date("TIMESTAMP"),
+ *   pmInputAt: new Date("TIMESTAMP"),
  * };
  * const command = new PutMessageCommand(input);
  * const response = await client.send(command);
@@ -98,6 +105,11 @@ declare const PutMessageCommand_base: {
  * //   },
  * //   status: Number("int"), // required
  * //   toProject: "STRING_VALUE",
+ * //   routeId: "STRING_VALUE",
+ * //   causeId: "STRING_VALUE",
+ * //   causeBy: "STRING_VALUE",
+ * //   relayedAt: new Date("TIMESTAMP"),
+ * //   pmInputAt: new Date("TIMESTAMP"),
  * // };
  *
  * ```

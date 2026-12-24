@@ -6,6 +6,7 @@ import { basename, join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { INPUT_TIME_FILE, inputTimeBetween, recordInputTime } from '../src/commands/input-time.ts';
 import { mailPrompt, REWAIT_SIGN, WAKE_SIGN } from '../src/commands/mail.ts';
+import { messageRecordsSettled } from '../src/commands/message-record.ts';
 import { answer, askDevops, askPm, askTpm, dismiss, notify, reportEnd, wait, type Sent } from '../src/commands/messages.ts';
 import { otherTpmAsk, otherTpmNotify } from '../src/commands/other-tpm.ts';
 import { pagePut } from '../src/commands/page.ts';
@@ -184,6 +185,39 @@ describe('【ask-pm】の伝えた時刻と、【answer】の人の入力の時�
     expect(w.tpm.state.lines(RELAYED_FILE)).toEqual([]);
     await answer(w.tpm, KEY, { text: '「案 A で」', urls: [url] });
     expect(last(w, 'answer').pmInputAt).toBeUndefined();
+  });
+});
+
+describe('置き場の記録（pagetray 4.2.0）', () => {
+  test('道の欄・伝えた時刻・人の入力の時刻を写す。伝えた時刻は後から書き足し、初めの値が勝つ', async () => {
+    const w = await started();
+    const url = await w.confirm();
+    await askPm(w.se, { url, items: ['案'], waitingFor: '案' });
+    const asked = last(w, 'ask-pm');
+    w.pass(60_000);
+    const relayedAt = w.tpm.now().toISOString();
+    wait(w.tpm, 'pm', '案');
+    w.pass(60_000);
+    const input = w.tpm.now().toISOString();
+    await mailPrompt(w.tpm, JSON.stringify({ prompt: '案 A で' }));
+    await answer(w.tpm, KEY, { text: '「案 A で」', urls: [url] });
+    const answered = last(w, 'answer');
+    await messageRecordsSettled();
+    const record = (id: string): unknown => w.store.messages.get(`${basename(w.tpm.state.dir)}/${id}`);
+    expect(record(asked.id)).toMatchObject({ routeId: asked.id, causeBy: 'opened', relayedAt });
+    expect(record(answered.id)).toMatchObject({ routeId: asked.id, causeBy: 'reply', replyTo: asked.id, pmInputAt: input });
+    // 道で集める読み口（偽の置き場も routeId で絞る）。
+    expect([...w.store.messages.values()].filter(m => m.routeId === asked.id).map(m => m.id)).toEqual([asked.id, answered.id]);
+  });
+
+  test('道に入らない送りは causeBy だけを写す（道の id を写さない）', async () => {
+    const w = await started();
+    await notify(w.tpm, KEY, { text: '知らせ', noReply: true });
+    const sent = last(w, 'notify');
+    await messageRecordsSettled();
+    const record = w.store.messages.get(`${basename(w.tpm.state.dir)}/${sent.id}`);
+    expect(record?.causeBy).toBe('outside');
+    expect(record?.routeId).toBeUndefined();
   });
 });
 

@@ -63,6 +63,12 @@ export interface MessageRecord {
   replyTo?: string
   /** 宛先の project（pagetray 4.1.0 から。ほかの project の受け手へ送った物）。 */
   toProject?: string
+  /** 道の欄（pagetray 4.2.0 から。roster の route.ts）。 */
+  routeId?: string
+  causeId?: string
+  causeBy?: string
+  relayedAt?: string
+  pmInputAt?: string
   createdAt: string
   updatedAt: string
   /** 送り手の付随する id（「送った側」の書き込みに付いていた時だけ）。 */
@@ -172,7 +178,7 @@ export class FakeStore {
     // 時刻は UTC・ミリ秒まで（細かい時刻は 400）。
     const time = (name: string): string | undefined => /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{1,3})?Z$/.test(text(name) ?? '') && !Number.isNaN(Date.parse(text(name) ?? '')) ? new Date(text(name) ?? '').toISOString() : undefined;
     const bad = (path: string): NextAnswer => failed(400, '引数が決まりに合わない', [{ path, message: '決まりに合わない' }]);
-    const [key, heading, from, to, content, state, via, replyTo, toProject] = ['key', 'heading', 'from', 'to', 'text', 'state', 'via', 'replyTo', 'toProject'].map(text);
+    const [key, heading, from, to, content, state, via, replyTo, toProject, routeId, causeId, causeBy] = ['key', 'heading', 'from', 'to', 'text', 'state', 'via', 'replyTo', 'toProject', 'routeId', 'causeId', 'causeBy'].map(text);
     const sentAt = time('sentAt');
     const deliveries = typeof body.deliveries === 'number' ? body.deliveries : undefined;
     const length = (v: string): number => [...v].length;
@@ -190,6 +196,13 @@ export class FakeStore {
     if (body.deliveries !== undefined && (deliveries === undefined || !Number.isInteger(deliveries) || deliveries < 1)) return bad('/deliveries');
     if (replyTo !== undefined && !isMessageId(replyTo)) return bad('/replyTo');
     if (toProject !== undefined && !isSegment(toProject)) return bad('/toProject');
+    if (routeId !== undefined && !isMessageId(routeId)) return bad('/routeId');
+    if (causeId !== undefined && !isMessageId(causeId)) return bad('/causeId');
+    if (causeBy !== undefined && !/^(opened|reply|named|picked|outside)$/.test(causeBy)) return bad('/causeBy');
+    if (body.relayedAt !== undefined && time('relayedAt') === undefined) return bad('/relayedAt');
+    if (body.pmInputAt !== undefined && time('pmInputAt') === undefined) return bad('/pmInputAt');
+    const [relayedAt, pmInputAt] = [time('relayedAt'), time('pmInputAt')];
+    if (causeBy === 'outside' && (routeId !== undefined || causeId !== undefined)) return failed(400, 'causeBy が outside の時は、routeId と causeId を置けない', [{ path: '/causeBy', message: 'route-outside' }]);
     // 送り手は「送った側」の書き込みだけ castlist に聞く。ほかは、組（片方だけは 400）だけを見る。
     const sending = STATE_RANK[state] === 0;
     if (q.has('sessionIssuer') !== q.has('sessionRef')) return failed(400, 'sessionIssuer と sessionRef は両方書くか、両方書かない', [{ path: '/sessionIssuer', message: '両方書くか、両方書かない' }]);
@@ -216,6 +229,11 @@ export class FakeStore {
         ...(deliveries === undefined ? {} : { deliveries }),
         ...(replyTo === undefined ? {} : { replyTo }),
         ...(toProject === undefined ? {} : { toProject }),
+        ...(routeId === undefined ? {} : { routeId }),
+        ...(causeId === undefined ? {} : { causeId }),
+        ...(causeBy === undefined ? {} : { causeBy }),
+        ...(relayedAt === undefined ? {} : { relayedAt }),
+        ...(pmInputAt === undefined ? {} : { pmInputAt }),
         createdAt: now,
         updatedAt: now,
         ...(sender === undefined ? {} : { sender }),
@@ -230,6 +248,14 @@ export class FakeStore {
     if (deliveredAt !== undefined) had.deliveredAt ??= deliveredAt;
     if (sender !== undefined) had.sender ??= sender;
     if (toProject !== undefined) had.toProject ??= toProject;
+    // 道の欄も、まだ空なら入れる（初めの値が勝つ）。合わせた記録が「outside なのに道の id を持つ」なら断る（pagetray 4.2.0 の route_fits）。
+    const merged = { routeId: had.routeId ?? routeId, causeId: had.causeId ?? causeId, causeBy: had.causeBy ?? causeBy };
+    if (merged.causeBy === 'outside' && (merged.routeId !== undefined || merged.causeId !== undefined)) return failed(400, 'causeBy が outside の時は、routeId と causeId を置けない', [{ path: '/causeBy', message: 'route-outside' }]);
+    if (routeId !== undefined) had.routeId ??= routeId;
+    if (causeId !== undefined) had.causeId ??= causeId;
+    if (causeBy !== undefined) had.causeBy ??= causeBy;
+    if (relayedAt !== undefined) had.relayedAt ??= relayedAt;
+    if (pmInputAt !== undefined) had.pmInputAt ??= pmInputAt;
     had.updatedAt = now;
     return { status: 200, body: had };
   }
@@ -238,7 +264,7 @@ export class FakeStore {
   private listMessages(q: URLSearchParams): NextAnswer {
     const word = (q.get('q') ?? '').trim();
     const found = [...this.messages.values()].map((r, i) => ({ r, i }))
-      .filter(({ r }) => (['project', 'key', 'to', 'from', 'state', 'heading'] as const).every(f => !q.has(f) || q.get(f) === r[f]))
+      .filter(({ r }) => (['project', 'key', 'to', 'from', 'state', 'heading', 'routeId'] as const).every(f => !q.has(f) || q.get(f) === r[f]))
       .filter(({ r }) => word === '' || [r.text, r.from, r.to].some(v => v.includes(word)))
       .sort((a, b) => (q.get('sort') === 'sentAt' ? 1 : -1) * (a.r.sentAt.localeCompare(b.r.sentAt) || a.i - b.i))
       .map(({ r }) => r);
