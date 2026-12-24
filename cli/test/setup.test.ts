@@ -38,7 +38,7 @@ const REFS: Record<string, string> = {
   'roster-nats': 'nats:2.15.3',
   'artifact-shelf.box': 'ghcr.io/uraitakahito/artifact-shelf:v2.1.1',
   'pagetray.box': 'ghcr.io/uraitakahito/pagetray:v4.2.0',
-  'lightboard': 'ghcr.io/uraitakahito/lightboard:v1.8.0',
+  'lightboard': 'ghcr.io/uraitakahito/lightboard:v1.9.0',
 };
 
 /** lightboard の入口（/api/home）の答え。states は上流の id → 状態（書かない上流は up）。 */
@@ -150,8 +150,8 @@ describe('roster setup: 今の環境（みな在って動いている）', () =>
     const r = await setup(ctx, { check: false }, fakes());
     expect(r.status).toBe(0);
     expect(changes(w)).toEqual([]);
-    expect(w.printed).toContain('    注: 版が違う（今 v0.9.0・roster は v1.8.0）。下の「版を上げる手順」の 1');
-    expect(w.printed).toContain('  1. lightboard  v0.9.0 → v1.8.0');
+    expect(w.printed).toContain('    注: 版が違う（今 v0.9.0・roster は v1.9.0）。下の「版を上げる手順」の 1');
+    expect(w.printed).toContain('  1. lightboard  v0.9.0 → v1.9.0');
   });
 
   test('digest で名指して動いている物（tag の無い参照）も、同じ版と読む', async () => {
@@ -772,11 +772,11 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
     expect(changes(w)).toEqual([]);
     const out = masked(ctx, w.printed);
     expect(out).toContain('    注: 版が違う（今 v2.3.1・roster は v6.4.0）。下の「版を上げる手順」の 2');
-    expect(out).toContain('    注: 版が違う（今 v0.9.0・roster は v1.8.0）。下の「版を上げる手順」の 1');
+    expect(out).toContain('    注: 版が違う（今 v0.9.0・roster は v1.9.0）。下の「版を上げる手順」の 1');
     const from = out.indexOf('版を上げる手順（この命令は上げない。上から順に。打つ前に、手順の頁と CHANGELOG を見る）:');
     expect(out.slice(from)).toEqual([
       '版を上げる手順（この命令は上げない。上から順に。打つ前に、手順の頁と CHANGELOG を見る）:',
-      '  1. lightboard  v0.9.0 → v1.8.0',
+      '  1. lightboard  v0.9.0 → v1.9.0',
       '     打つ人: DevOps Engineer メンバー（container の行の頭に roster infra run lightboard -- を付けて打つ。TPM メンバーに頼む）',
       '     手順: https://uraitakahito.github.io/roster/operations/ の「画面のサーバー（lightboard）」の「版を上げる」',
       '     取る（digest で名指すので、合わなければ落ちる）:',
