@@ -179,6 +179,9 @@ const MILESTONES: Partial<Record<PinnedName, Milestone[]>> = {
   }, {
     version: '6.2.0',
     irreversible: '6.2.0 は起きる時に移行 0011（待ちの表 waits を足すだけ）を当てる。当てた後は、前の版で同じ volume を開けない（戻すのは写しからだけ）',
+  }, {
+    version: '6.4.0',
+    irreversible: '6.4.0 は起きる時に移行 0012（使用量に長い入力の割増の列 3 つを足すだけ）を当てる。当てた後は、前の版で同じ volume を開けない（戻すのは写しからだけ）',
   }],
   pagetray: [{
     version: '4.1.0',

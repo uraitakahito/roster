@@ -91,6 +91,9 @@ declare const ListUsageCommand_base: {
  * //       totalInputTokens: Number("long"),
  * //       sessionId: "STRING_VALUE", // required
  * //       effort: "STRING_VALUE",
+ * //       longRequestCount: Number("long"),
+ * //       longExtraCostMicroUsd: Number("long"),
+ * //       longThresholdTokens: Number("long"),
  * //     },
  * //   ],
  * //   nextToken: "STRING_VALUE",

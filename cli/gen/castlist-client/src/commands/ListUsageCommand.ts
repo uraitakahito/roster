@@ -90,6 +90,9 @@ export interface ListUsageCommandOutput extends ListUsageOutput, __MetadataBeare
  * //       totalInputTokens: Number("long"),
  * //       sessionId: "STRING_VALUE", // required
  * //       effort: "STRING_VALUE",
+ * //       longRequestCount: Number("long"),
+ * //       longExtraCostMicroUsd: Number("long"),
+ * //       longThresholdTokens: Number("long"),
  * //     },
  * //   ],
  * //   nextToken: "STRING_VALUE",

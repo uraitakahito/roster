@@ -71,6 +71,9 @@ const schemas_0_1 = require("../schemas/schemas_0");
  * //       totalInputTokens: Number("long"),
  * //       sessionId: "STRING_VALUE", // required
  * //       effort: "STRING_VALUE",
+ * //       longRequestCount: Number("long"),
+ * //       longExtraCostMicroUsd: Number("long"),
+ * //       longThresholdTokens: Number("long"),
  * //     },
  * //   ],
  * //   nextToken: "STRING_VALUE",
