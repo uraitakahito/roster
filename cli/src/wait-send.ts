@@ -120,7 +120,9 @@ export interface Held {
  * 見た時と中身と印が同じ時だけ消す（2 つの process が同じ残った鍵を見て、片方が消して取り直した新しい鍵を、もう片方が消さないように）。
  * 外す権利を取れた時だけ true（呼ぶ側はすぐ取り直す）。取れない時は false（呼ぶ側は締めを見て少し待つ）。
  * 権利の folder が LOCK_STALE_MS より古ければ、外す途中で落ちた process の物とみなし、自分だけの名へ rename で移してから消す
- * （rename は 1 つの process だけが通るので、ほかが取り直した新しい folder を消さない）。その回は外さず、次の回に mkdir から取り直す。
+ * （同じ古い folder を 2 つの process が消しあう誤りを防ぐ）。その回は外さず、次の回に mkdir から取り直す。
+ * 残る稀な競合: 古いと見た後に、ほかが古い folder を片付けて新しい権利を取ると、その新しい folder を移しうる（権利を持ったまま落ちた
+ * process があり、その 30 秒後に 2 つ以上が同時に古いと見た時だけ。害は、送りが 1 回抜けるか、残った鍵の外し合いに戻るだけ。review-17）。
  */
 function reclaim(file: string, seen: { text: string, ino: number, mtimeMs: number }): boolean {
   const guard = `${file}.reclaim`;
