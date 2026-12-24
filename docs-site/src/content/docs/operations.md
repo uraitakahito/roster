@@ -5,7 +5,7 @@ description: この repo を別の folder へ移す手順、Node の version の
 
 ## 課題の時間の分け（roster time）
 
-課題に時間がかかった時に、何に使われたか（メンバーの手が動いていたのか・誰かの答えを待っていたのか・仕組み全体が止まっていたのか）を、記録から数で出す。メンバーを増やして縮んだか（[分けた課題](#分けた課題tech-lead-メンバーと-repo-のメンバー)）を、後から確かめるのにも使う。読むだけの命令で、どのメンバーも打てるので、TPM（Technical Program Manager）メンバーに聞けばよい。
+課題に時間がかかった時に、何に使われたか（メンバーの手が動いていたのか・誰かの答えを待っていたのか・仕組み全体が止まっていたのか）を、メンバーの状態の記録から集計して表示する。1 つの課題を複数のメンバーで分担した時（[分けた課題](#分けた課題tech-lead-メンバーと-repo-のメンバー)）に、かかる時間が短くなったかを、後から確かめるのにも使える。読むだけの命令で、どのメンバーも打てるので、TPM（Technical Program Manager）メンバーに聞けばよい。
 
 ```sh
 roster time AI-36            # 始めから終わりまで・どれかのメンバーが作業中だった時間・長い空き・メンバーごとの時間
@@ -24,7 +24,7 @@ roster time AI-36 --gap 30   # 長い空きとみなす長さ（分。既定は 
 公開の image の digest・tag の在る無し・大きさを、registry（ghcr.io・ECR Public・Docker Hub）から読む。版上げの PR とそのレビューで、release の本文の digest が registry の今の値と同じかを照らす時に使う。読むだけの命令で、どのメンバーも打てる（監査 4 の R27 (b)）。
 
 ```sh
-roster image digest ghcr.io/uraitakahito/castlist:v6.2.0                # digest・platform・大きさ（index なら platform ごとの digest）
+roster image digest ghcr.io/uraitakahito/castlist:v6.4.0                # digest・platform・大きさ（index なら platform ごとの digest）
 roster image digest nats:2.15.3@sha256:<digest>                          # tag が今その digest を指しているか
 ```
 
@@ -335,7 +335,7 @@ cd </your/workspace>
 
 **設定の `castlist-frame`**（[設定](/configuration/#castlist-の-frame-に足す設定castlist-frame任意)。HEXASCOPE-9）: 命令は、写しで試す container にも、作り直す container にも、設定の値を `-e` で渡し、出力に「渡す設定（-e。設定の castlist-frame）: <名>」を出す（値は出さない。今の container と値が違う名は「今の container と値が違う」と添える）。今の container が同じ名の `-e` を持っていても断らない（設定の値に替わる）。設定に書いていない `CASTLIST_FRAME_…` が今の container に在る時は、作り直すと消えるので断る（設定に書けば通る）。確かめが落ちて戻す時は、設定の今の値でなく、前の container の値で作り直す。値の形が合わなければ、写しで試す段で castlist が起きず、本物に触らずに 1 で断る。
 
-命令は数分かかる（pull は 10 分まで）。**Bash の道具の `run_in_background` で起こし、終わった知らせの終了コードで結果を見る**（前で打つと、道具の時間切れの 2 分で殺されうる）。殺された時は、入れ替えの前なら何も変えずに 1、新しい版を起こす前なら前の版で作り直して 10、起こした後なら移行が無ければ前の版で作り直して 10・移行があれば戻せない印を書いて 11、確かめが通った後（名を待つ間）なら上げた版を残して 12 で終える。受けるのは、同期で待つ container の命令（pull は 10 分まで、ほかは 2 分まで）が返った後で、`SIGKILL` は受けられない。
+命令は数分かかる（pull は 10 分まで）。**Bash のツールの `run_in_background` で起こし、終わった知らせの終了コードで結果を見る**（前で打つと、ツールの時間切れの 2 分で殺されうる）。殺された時は、入れ替えの前なら何も変えずに 1、新しい版を起こす前なら前の版で作り直して 10、起こした後なら移行が無ければ前の版で作り直して 10・移行があれば戻せない印を書いて 11、確かめが通った後（名を待つ間）なら上げた版を残して 12 で終える。受けるのは、同期で待つ container の命令（pull は 10 分まで、ほかは 2 分まで）が返った後で、`SIGKILL` は受けられない。
 
 印と lock は、打った project の状態の folder に置く。castlist は roster を動かす環境に 1 つなので、castlist を使う project が同じ環境に 2 つ以上になったら、印と lock を project の外へ移す（今は roster の 1 つだけ）。
 
@@ -502,7 +502,7 @@ castlist（セッションの台帳）と artifact-shelf（ページの置き場
 |---|---|
 | image | `ghcr.io/uraitakahito/lightboard:<版>`。版と digest は、この repo の `.lightboard-version`（`v<版>@<digest>`） |
 | container | `lightboard`（`127.0.0.1:8803` → 中の 8080。メモリは Apple Container の下限の 200 MiB、CPU は 1） |
-| URL | `http://127.0.0.1:8803/`（入口。上流ごとに、つながっているか）。画面の path は callboard と同じ: 相関図（`/graph/network`。`?session=<id>` でセッションのパネル）・メッセージの記録（`/messages`）・課題の一覧と課題の筋（`/messages/tasks`・`/messages/tasks/<Key>`）・ページの一覧（`/pages/`）・使用量（`/usage/`）・Four Keys（`/four-keys/`）。現況（`/board`）は callboard に無かった画面。どの path にも同じ 1 枚（WebAssembly の画面）を返し、画面が API（`/api/home`・`/api/tasks`・`/api/messages`・`/api/pages`・`/api/usage`・`/api/four-keys`・`/api/network/…`・新着の知らせ `/api/events`）を読む。`/healthz` は生きているかと版を返す（上流には聞かない）。ページの本文と file の中身は、artifact-shelf（8801）が持ち、browser が artifact-shelf から直に読む |
+| URL | `http://127.0.0.1:8803/`（入口。上流ごとに、つながっているか）。画面の path は callboard と同じ: 相関図（`/graph/network`。`?session=<id>` でセッションのパネル）・メッセージの記録（`/messages`）・課題の一覧と課題の筋（`/messages/tasks`・`/messages/tasks/<Key>`）・ページの一覧（`/pages/`）・使用量（`/usage/`）・Four Keys（`/four-keys/`）。現況（`/board`）と設定（`/settings/sound`・`/settings/look`。上の帯の右の端の歯車で開く。音と、言葉と見た目。`/settings` は音の画面へ送る。lightboard 1.7.0 から）は callboard に無かった画面。どの path にも同じ 1 枚（WebAssembly の画面）を返し、画面が API（`/api/home`・`/api/tasks`・`/api/messages`・`/api/pages`・`/api/usage`・`/api/four-keys`・`/api/network/…`・新着の知らせ `/api/events`）を読む。`/healthz` は生きているかと版を返す（上流には聞かない）。ページの本文と file の中身は、artifact-shelf（8801）が持ち、browser が artifact-shelf から直に読む |
 | 聞く先 | `LIGHTBOARD_CASTLIST_URL=http://castlist.box:8080`・`LIGHTBOARD_ARTIFACT_SHELF_URL=http://artifact-shelf.box:8080`・`LIGHTBOARD_PAGETRAY_URL=http://pagetray.box:8080`（この 3 つは必ず要る）・`LIGHTBOARD_FOUR_KEYS_URL=http://four-keys.box:8080`・`LIGHTBOARD_ACTIONS_STOPWATCH_URL=http://actions-stopwatch.box:8809`（この 2 つは**任意**で、この環境では書く。書かなければ、Four Keys の画面と相関図の CI の帯が出ないだけ）。名と中身は callboard の `CALLBOARD_…` と揃えてある。みな container の名でつなぐ（Apple Container の DNS は、domain `box` の付いた名だけを答える。container の中の `127.0.0.1` は container 自身なので、host の port には届かない） |
 | 返事の先を付け始めた時刻 | `LIGHTBOARD_EXCHANGES_SINCE=2026-11-28T08:21:46Z`（起こす時に、聞く先と一緒に渡す）。roster が、命令で引ける返事（依頼書・片付け・レビュー・確認への返事と、問いが 1 つの時の【notify】）に返事の先（`replyTo`）を付けるようになった時刻（#295・#297・#298 のうち最後の #298 を、この環境の本体の checkout に入れた時刻。その後も、頼みが記録に無い時・問いが 2 つ以上で名指さなかった時などは、返事の先が付かない）。課題の一覧（`/messages/tasks`）と課題の筋（`/messages/tasks/<Key>`）が、それより前に送った頼みを、返事が無くても返事待ちにしない。渡さなくても起きるが、前の頼みがみな返事待ちに見える。ほかの環境で動かす時は、その環境で roster を #298 より新しくした時刻にする（callboard の `CALLBOARD_EXCHANGES_SINCE` と同じ値・同じ訳） |
 | link の頭 | `LIGHTBOARD_ARTIFACT_SHELF_LINK_URL`・`LIGHTBOARD_HEPTASCOPE_LINK_URL`・`LIGHTBOARD_AUTHZDESK_LINK_URL`。既定（`http://127.0.0.1:8801`・`8804`・`8805`）のままでよいので渡さない |
@@ -549,7 +549,7 @@ AI の使用量（トークンと額）を、見る人が選んだ項目で見�
 | agent type の解説 | heptascope の設定ではない（0.34.0 から）。castlist の設定 `CASTLIST_FRAME_AGENT_DOCS_URL=https://uraitakahito.github.io/roster/agents.json`（この repo の docs の頁「[agent type](/agents/)」が出す JSON。書く所は [設定](/configuration/#castlist-の-frame-に足す設定castlist-frame任意)の `agent-docs-url`）で、castlist が JSON を読み、frame の agent type の列に値ごとの要約と節への link を添える。画面は、それを点の吹き出しと右の盤に出す。castlist に書かなければ解説を出さないだけ |
 | 用語集の link | heptascope の設定ではない（0.32.0 から）。castlist の設定 `CASTLIST_FRAME_GLOSSARY_URL=http://127.0.0.1:8808`（用語集の道具（OpenMetadata）の口）で、castlist が frame の列の `term` を `<URL>/glossary/<項>` で書き、画面の左右の盤の、項目の名の横の ℹ を押した枠に link が出る（右の盤は 0.32.3 から。前は値の下に出た）。開くのは見る人のブラウザなので、container の名でなく host の口で書く。OpenMetadata が起きていない環境では書かない（書くと、開けない link が出る） |
 | 値からの link | heptascope の設定ではない（0.32.0 から）。castlist の設定 `CASTLIST_FRAME_LINKS={"key":[{"url":"http://127.0.0.1:8803/messages/tasks/{key}","label":{"ja":"メッセージの記録","en":"Messages"}}]}` で、castlist が課題の列 `key`（使用量の表と仕事の表）に link の型を書き、選んだ点の右の盤の課題の値の下に「メッセージの記録 ↗」が出て、押すと lightboard の課題の筋が新しい tab で開く（t-qppj）。課題の無い点（「（無し）」）には出ない。開くのは見る人のブラウザなので、lightboard の host の口で書く。行き先（lightboard の path）は heptascope に書かない（heptascope は行き先を知らない汎用の作り） |
-| データソース | `HEPTASCOPE_SOURCES`（0.32.0 から必ず要る。書かなければ、訳を出して起きない。受け渡しの frame を返すデータソースを `名=http://<host>:<port>/<path>` で `,` で並べる）。8804 では `HEPTASCOPE_SOURCES=castlist=http://castlist.box:8080/api/frames/usage,request-intervals=http://castlist.box:8080/api/frames/request-intervals,tool-use=http://castlist.box:8080/api/frames/tool-use` を書く（`castlist` は使用量・出来事・仕事の 3 つの表。castlist 5.1.0 から。`request-intervals` はリクエストの間隔と cache（AI-75）、`tool-use` はメンバーの道具の呼びとリクエストをセッションと 1 時間ごとに束ねた物（AI-60）。どちらも castlist 4.0.0 からの frame の口）。castlist の frame の口は `Host` が `127.0.0.1`・`localhost` でないリクエストを断るので、`HEPTASCOPE_SOURCE_HOSTS=castlist=127.0.0.1,request-intervals=127.0.0.1,tool-use=127.0.0.1` も書く（つなぐ先は替わらない）。前の名で開いた画面の URL も通るように、`HEPTASCOPE_SOURCE_ALIASES=castlist-cache=request-intervals` も書く（前の名 = 今の名）。画面の左の盤の頭に、データソースの切り替えが、書いた順に出る |
+| データソース | `HEPTASCOPE_SOURCES`（0.32.0 から必ず要る。書かなければ、訳を出して起きない。受け渡しの frame を返すデータソースを `名=http://<host>:<port>/<path>` で `,` で並べる）。8804 では `HEPTASCOPE_SOURCES=castlist=http://castlist.box:8080/api/frames/usage,request-intervals=http://castlist.box:8080/api/frames/request-intervals,tool-use=http://castlist.box:8080/api/frames/tool-use` を書く（`castlist` は使用量・出来事・仕事の 3 つの表。castlist 5.1.0 から。`request-intervals` はリクエストの間隔と cache（AI-75）、`tool-use` はメンバーのツールの呼びとリクエストをセッションと 1 時間ごとに束ねた物（AI-60）。どちらも castlist 4.0.0 からの frame の口）。castlist の frame の口は `Host` が `127.0.0.1`・`localhost` でないリクエストを断るので、`HEPTASCOPE_SOURCE_HOSTS=castlist=127.0.0.1,request-intervals=127.0.0.1,tool-use=127.0.0.1` も書く（つなぐ先は替わらない）。前の名で開いた画面の URL も通るように、`HEPTASCOPE_SOURCE_ALIASES=castlist-cache=request-intervals` も書く（前の名 = 今の名）。画面の左の盤の頭に、データソースの切り替えが、書いた順に出る |
 | 既定のデータソース | `HEPTASCOPE_DEFAULT_SOURCE`（0.32.0 から。任意）。`source` の無い問いを回す先で、画面が初めに開く物。書かなければ `HEPTASCOPE_SOURCES` に初めに書いた名（8804 では `castlist`）なので、8804 では書かない。`castlist` を初めに書いておけば、前の URL（`#source` の無い物・`#source=castlist`）はそのまま開く |
 | four-keys | 0.17.0 から読まない（four-keys の表示をやめた。t-uh32） |
 | 待ち受け | `HEPTASCOPE_LISTEN`（container の中。既定は `0.0.0.0:8080`。ふだんは渡さない） |

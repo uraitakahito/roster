@@ -277,6 +277,10 @@ export interface UsageInput {
   /** 区間で最大の total input tokens（castlist 3.0.0 から要る欄。前の名は maxContext）。 */
   peakTotalInputTokens: number
   buckets: { bucket: number, apiRequestCount: number, costMicroUsd: number }[]
+  /** 長い入力の割増の数・余分の額・境（castlist 6.4.0 から。値段の表に無い model の行と、前の版の roster が控えた行には無い）。 */
+  longRequestCount?: number
+  longExtraCostMicroUsd?: number
+  longThresholdTokens?: number
 }
 
 /**

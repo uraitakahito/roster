@@ -259,6 +259,61 @@ describe('CLI の名と effort（castlist 6.1.0。AI-82）', () => {
   });
 });
 
+describe('長い入力の割増（castlist 6.4.0。t-6pqc）', () => {
+  test('値段の表に在る model の行は、割増の数・余分の額（割増の無い model は 0 と 0）と、境の在る model は境を送る。表に無い model の行は欄を送らない', async () => {
+    const { se, transcript } = await launched();
+    await sessionStart(se, startInput('startup', SID, transcript));
+    writeFileSync(transcript, [
+      // total input tokens 120,100（100,000 を越える）: 割増の値段で 6,075、割増でない値段で 1,215。
+      line('m1', '2026-11-20T10:05:00.000Z', { cache_read_input_tokens: 120_000 }, 'claude-haiku-5-5'),
+      line('m2', '2026-11-20T10:06:00.000Z', {}, 'claude-haiku-5-5'),
+      line('m3', '2026-11-20T10:07:00.000Z'),
+      line('m4', '2026-11-20T10:08:00.000Z', {}, 'claude-unpriced-9'),
+    ].join(''));
+    const puts = mark();
+    expect(await pushUsage(se, fake.url, SID)).toEqual({ kind: 'ok', sent: 3 });
+    type Body = { model: string, apiRequestCount: number, costMicroUsd: number, longRequestCount?: number, longExtraCostMicroUsd?: number, longThresholdTokens?: number };
+    const bodies = new Map(puts().map(r => [(r.body as Body).model, r.body as Body]));
+    expect(puts().map(r => r.status)).toEqual([201, 201, 201]);
+    expect(bodies.get('claude-haiku-5-5')).toMatchObject({ apiRequestCount: 2, costMicroUsd: 6_100, longRequestCount: 1, longExtraCostMicroUsd: 4_860, longThresholdTokens: 100_000 });
+    expect(bodies.get('claude-opus-5-5')).toMatchObject({ longRequestCount: 0, longExtraCostMicroUsd: 0 });
+    expect(bodies.get('claude-opus-5-5')).not.toHaveProperty('longThresholdTokens');
+    const unpriced = bodies.get('claude-unpriced-9')!;
+    for (const key of ['longRequestCount', 'longExtraCostMicroUsd', 'longThresholdTokens']) expect(unpriced).not.toHaveProperty(key);
+  });
+
+  test('割増を送る前の roster が控えた行（pending）は、値段の表に在る model でも欄を足さずに送り直し、先に受けた castlist は 200 で済む（欄を足すと 409）', async () => {
+    const { se, transcript } = await launched();
+    await sessionStart(se, startInput('startup', SID, transcript));
+    writeFileSync(transcript, line('m1', '2026-11-20T10:05:00.000Z', { cache_read_input_tokens: 120_000 }, 'claude-haiku-5-5') + line('m2', '2026-11-20T11:05:00.000Z', {}, 'claude-haiku-5-5'));
+    let n = 0;
+    // 1 行目は castlist に届き、2 行目で落ちる。
+    fake.intercept = seen => seen.path.startsWith('/api/usage/') && (n += 1) === 2 ? 'drop' : undefined;
+    expect(await pushUsage(se, fake.url, SID)).toEqual({ kind: 'down' });
+    fake.intercept = undefined;
+    // 控えを、前の版の roster が書いた形（割増の欄が無い）に書き替え、1 行目は前の版が送った本文で castlist に在る形にする（別の id で送っておく）。
+    const state = readUsageState(se, SID);
+    const pending = state.pending!;
+    expect(pending.rows.every(r => 'longRequestCount' in r.row)).toBe(true);
+    const old = pending.rows.map((r, i) => {
+      const row: Record<string, unknown> = { ...r.row };
+      for (const key of ['longRequestCount', 'longExtraCostMicroUsd', 'longThresholdTokens']) delete row[key];
+      return { ...r, ...(i === 0 ? { id: `${r.id}-old` } : {}), row };
+    });
+    se.state.write(`usage/${SID}.jsonc`, { ...state, pending: { ...pending, rows: old } });
+    expect(JSON.stringify(readUsageState(se, SID))).not.toContain('longRequestCount');
+    const later: Context = { ...se, now: () => new Date('2026-11-20T13:00:00.000Z') };
+    const first = mark();
+    expect(await pushUsage(later, fake.url, SID)).toEqual({ kind: 'ok', sent: 2 });
+    for (const r of first()) expect(r.body).not.toHaveProperty('longRequestCount');
+    // 同じ控えを、もう 1 度送り直すと、先に受けた castlist は 200（本文が同じ）。
+    se.state.write(`usage/${SID}.jsonc`, { ...state, pending: { ...pending, rows: old } });
+    const again = mark();
+    expect(await pushUsage(later, fake.url, SID)).toEqual({ kind: 'ok', sent: 2 });
+    expect(again().map(r => r.status)).toEqual([200, 200]);
+  });
+});
+
 describe('送りの途中で落ちた時', () => {
   test('castlist が応えない時は、送る行を控えに残し、次の回に、同じ id・同じ本文で送り直す（その間に写しが伸びていても）', async () => {
     const { se, transcript } = await launched();
