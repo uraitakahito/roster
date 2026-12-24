@@ -162,7 +162,7 @@ async function handOver(ctx: Context, room: Mailroom, name: Recipient, when: Del
   for (const m of batch) {
     const line = recordDelivered(ctx, m.id, name, when, lines, input.session_id);
     // 置き場の記録にも写す（待たない。写せなくても止めない）。
-    copyMessageRecord(ctx, sentFrom(m), { state: 'delivered', deliveredAt: line.at, via: when, deliveries: line.nth });
+    copyMessageRecord(ctx, sentFrom(m), { state: 'delivered', deliveredAt: line.at, via: when, deliveries: line.nth }, recordProject(ctx, m));
   }
   await room.done(batch).catch(() => undefined);
   // メッセージを渡した: 続けて空いた待ち直しの数えを消す（待ち直しの節）。
@@ -685,7 +685,7 @@ function ended(ctx: Context, known: Set<string>, how: EndedHow, m: Stored): stri
   ctx.state.append(ENDED_FILE, { at: ctx.now().toISOString(), id: m.id, to: m.to, how } satisfies EndedLine);
   const sent = sentFrom(m);
   const deliveries = deliveredLines(ctx).filter(l => l.id === m.id && l.when !== 'output').length;
-  copyMessageRecord(ctx, sent, { state: ENDED[how].state, via: ENDED[how].via, ...(deliveries === 0 ? {} : { deliveries }) });
+  copyMessageRecord(ctx, sent, { state: ENDED[how].state, via: ENDED[how].via, ...(deliveries === 0 ? {} : { deliveries }) }, recordProject(ctx, m));
   // ほかの project の TPM メンバーが置いた物は、送り直すのは相手（相手の roster other-tpm が、届かなかった事を出す）。
   const resend = fromOtherProject(ctx, m) ? '相手の TPM メンバーが送った物。送り直すのは相手' : '要る中身なら、送り直す';
   return `${ENDED[how].label}: 【${sent.heading}】${sent.from} → ${sent.recipient?.key ?? m.to}（${sent.at} に送った。id ${m.id}。${ENDED[how].why}。${resend}）`;
@@ -725,6 +725,9 @@ export const fromOtherProject = (ctx: Pick<Context, 'state'>, m: Pick<Stored, 'l
   const space = m.labels?.[OTHER_PROJECT_LABEL];
   return space !== undefined && space !== basename(ctx.state.dir);
 };
+
+/** 置き場の記録を持つ project: ほかの project の TPM メンバーが置いた物なら、送った側の project（無ければ undefined で、自分の project）。 */
+const recordProject = (ctx: Pick<Context, 'state'>, m: Pick<Stored, 'labels'>): string | undefined => fromOtherProject(ctx, m) ? m.labels?.[OTHER_PROJECT_LABEL] : undefined;
 
 /**
  * TPM メンバーの側の片付け（TPM メンバーが名乗る時と、送る命令を打つ時に呼ぶ）。命令の結果に出す行を返す。

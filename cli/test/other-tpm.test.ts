@@ -1,15 +1,19 @@
-import { mkdtempSync, realpathSync } from 'node:fs';
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { tidyMail } from '../src/commands/mail.ts';
+import { mailPrompt, tidyMail } from '../src/commands/mail.ts';
+import { messageRecordsSettled } from '../src/commands/message-record.ts';
+import { collect } from '../src/commands/timeline.ts';
 import type { Sent } from '../src/commands/messages.ts';
 import { otherTpmAsk, otherTpmList, otherTpmNotify, otherTpmSwitch, OTHER_TPM_LIMIT, outerQuotes } from '../src/commands/other-tpm.ts';
 import { hello } from '../src/commands/role-side.ts';
 import { readIncidents } from '../src/incidents.ts';
 import { ENDED_FILE } from '../src/mail.ts';
 import type { TpmRecord } from '../src/roster.ts';
+import { seenTimes } from '../src/seen.ts';
 import { world, type World } from './helpers.ts';
+import { claim } from './mail-helpers.ts';
 
 /** 状態の folder が隣どうしの 2 つの project（ai・web-capture）。配りの口をつなぎ、どちらの TPM メンバーも名乗る。 */
 async function pair(): Promise<{ a: World, b: World }> {
@@ -214,5 +218,66 @@ describe('受けた側の記録', () => {
     expect(out).toMatch(/答えの無い問い: 1\n- こちらから（相手が答える）/);
     expect(out).toMatch(/Product Manager に上げた 1/);
     expect(out).toMatch(/［Product Manager に上げた］/);
+  });
+});
+
+describe('記録と時系列（段 3）', () => {
+  test('受けた側の届いたの書き足しは、送った側の project の記録に書く。送った側の見た時刻は、受けた側の渡した記録で引く', async () => {
+    const { a, b } = await pair();
+    await otherTpmAsk(a.tpm, 'web-capture', { text: '頼み', waitingFor: 'x', key: 't-77wz' });
+    const ask = log(a).at(-1);
+    await messageRecordsSettled();
+    b.pass(5_000);
+    claim(b, b.tpm, 100);
+    await mailPrompt(b.tpm, '{}');
+    await messageRecordsSettled();
+    expect(b.store.messagePuts.map(r => r.path)).toEqual([`/api/projects/${space(a)}/messages/${ask?.id ?? ''}`]);
+    expect(seenTimes(a.tpm, { live: false })(ask ?? { id: '', at: '', to: '' })?.by).toBe('delivered');
+  });
+
+  test('時系列は、相手から来た行と届いた時刻を並べ、行き違いの印を付けない', async () => {
+    const { a, b } = await pair();
+    await otherTpmAsk(a.tpm, 'web-capture', { text: '頼み', waitingFor: 'x', key: 't-77wz' });
+    // 届く前に、自分の project の TPM メンバーが同じ Key で送った物があっても、行き違いに数えない。
+    a.pass(1_000);
+    a.tpm.state.append('log.jsonl', { at: a.tpm.now().toISOString(), key: 't-77wz', heading: 'ask-tpm', from: 'SWE', to: 'file:tpm', text: '【ask-tpm】x', id: 'own-1', carrier: 'nats' } satisfies Sent);
+    b.pass(5_000);
+    claim(b, b.tpm, 100);
+    await mailPrompt(b.tpm, '{}');
+    b.pass(31_000);
+    await otherTpmNotify(b.tpm, 'ai', { text: '答え', key: 't-77wz' });
+    const events = collect(a.tpm, 't-77wz');
+    const asked = events.find(e => e.what.startsWith('【ask-other-tpm】'));
+    expect(asked?.notes.join('\n')).toMatch(/届いた: .*ほかの project（.*web-capture）の TPM メンバーへ/s);
+    expect(asked?.notes.some(n => n.startsWith('行き違い'))).toBe(false);
+    const answered = events.find(e => e.what.startsWith('【notify-other-tpm】'));
+    expect(answered).toMatchObject({ who: 'web-capture｜Technical Program Manager' });
+    expect(answered?.member).toBeUndefined();
+    expect(answered?.notes.join('\n')).toMatch(/ほかの project（.*web-capture）の TPM メンバーから/);
+  });
+});
+
+describe('2 つの folder の記録で決まる物', () => {
+  test(`${String(OTHER_TPM_LIMIT)} 通の数えは、相手の folder の送った記録も合わせる`, async () => {
+    const { a, b } = await pair();
+    const half = OTHER_TPM_LIMIT / 2;
+    const line = (w: World, other: World, i: number): Sent => ({ at: w.tpm.now().toISOString(), key: 'tpm', heading: 'notify-other-tpm', from: 'x', to: 'file:tpm', text: `【notify-other-tpm】${String(i)}`, id: `${space(w)}-${String(i)}`, otherProject: space(other) });
+    for (let i = 0; i < half; i++) a.tpm.state.append('log.jsonl', line(a, b, i));
+    for (let i = 0; i < half; i++) b.tpm.state.append('log.jsonl', line(b, a, i));
+    await expect(otherTpmAsk(a.tpm, 'web-capture', { text: '問い', waitingFor: 'x' })).rejects.toThrow(new RegExp(`この 1 時間に ${String(OTHER_TPM_LIMIT)} 通`));
+  });
+
+  test('送った直後に命令が落ちて log.jsonl に書けなかった物は、送った側の次の命令が相手の箱の記録から足す', async () => {
+    const { a, b } = await pair();
+    await otherTpmAsk(a.tpm, 'web-capture', { text: '頼み', waitingFor: 'x' });
+    const sent = log(a).at(-1);
+    // log.jsonl の行が無い（置いた直後に落ちた）形にする。
+    rmSync(join(a.tpm.state.dir, 'log.jsonl'));
+    a.pass(2 * 60_000);
+    const out = (await otherTpmList(a.tpm, 'web-capture')).join('\n');
+    expect(out).toMatch(new RegExp(`送った記録の抜けを足した: 【ask-other-tpm】→ web-capture の TPM メンバー（.*id ${sent?.id ?? ''}）`));
+    expect(log(a)).toEqual([expect.objectContaining({ id: sent?.id, heading: 'ask-other-tpm', otherProject: space(b), recovered: true })]);
+    // 2 度は足さない。
+    expect((await otherTpmList(a.tpm, 'web-capture')).join('\n')).not.toMatch(/抜けを足した/);
   });
 });
