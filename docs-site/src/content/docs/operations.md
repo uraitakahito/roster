@@ -562,7 +562,7 @@ roster infra run pagetray -- container run --rm -v message-records-data-v1:/new:
 roster infra run pagetray -- container start pagetray.box
 ```
 
-続けて、lightboard を、7 と同じ形で鍵だけを前の鍵（`LIGHTBOARD_PAGETRAY_URL=http://pagetray.box:8080`）に戻して作り直し、切り替えの PR を merge していたら revert する。5.0.0 は移行を足していないので、4.2.x の image で開ける。
+続けて、lightboard を、7 と同じ形で鍵だけを前の鍵（`LIGHTBOARD_PAGETRAY_URL=http://pagetray.box:8080`）に戻して作り直し、切り替えの PR を merge していたら revert する。5.0.0 は移行を足していないので、写し戻した DB も 4.2.x の image で開ける（前の版が 4.2.x の時。この環境は 4.2.0。それより古い版なら、5.0.0 が当てた移行の入った DB は開けないので、写し戻さずに前の volume のまま起こす）。
 
 project の境（どの記録が project ごとに分かれ、どれを越えて読めるか。AI-61）:
 
