@@ -298,7 +298,7 @@ export interface Heading {
 /** 見出しの表。鍵は見出しの名（【ask-tpm】など）で、命令の中での呼び名と同じ。 */
 export const HEADINGS = {
   'ask-tpm': { from: 'role', turn: 'request' },
-  'ask-pm': { from: 'role', record: '確認', turn: 'request' },
+  'ask-ceo': { from: 'role', record: '確認', turn: 'request' },
   'ask-devops': { from: 'role', turn: 'request' },
   // 課題のメンバーが、計画や PR のレビューを頼む。Staff Engineer メンバーへじかに届く（居なければ、命令が起こして依頼書で渡す）。
   'ask-review': { from: 'role', peer: true, turn: 'request' },
@@ -321,7 +321,7 @@ export const HEADINGS = {
   'not-yet': { from: 'role', turn: 'oneway' },
   'recreated': { from: 'role', turn: 'oneway' },
   'brief': { from: 'tpm', turn: 'request' },
-  'answer': { from: 'tpm', record: '決定', turn: { answers: ['ask-pm'] } },
+  'answer': { from: 'tpm', record: '決定', turn: { answers: ['ask-ceo'] } },
   'notify': { from: 'tpm', turn: { answers: ['ask-tpm', 'ask-devops', 'ask-lead'], optional: true } },
   'dismiss': { from: 'tpm', turn: 'request' },
   // TPM メンバーが、ほかの project の TPM メンバーへじかに送る（roster other-tpm）。問い（返事を待つ）と、知らせ・問いへの答え。
@@ -341,7 +341,7 @@ export const WAIT = {
   /** 自分が動いている。 */
   work: (what: string) => `作業中: ${what}`,
   /** Product Manager の答えを待つ。 */
-  pm: (what: string) => `回答待ち(PM): ${what}`,
+  ceo: (what: string) => `回答待ち(CEO): ${what}`,
   /** TPM メンバーの答えを待つ。 */
   tpm: (what: string) => `回答待ち(TPM): ${what}`,
   /** レビューの相手を待つ（課題のメンバーは判定を、Staff Engineer メンバーは次の頼みを）。 */

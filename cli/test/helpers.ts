@@ -68,7 +68,8 @@ export interface MessageRecord {
   causeId?: string
   causeBy?: string
   relayedAt?: string
-  pmInputAt?: string
+  /** 答えた時刻の見立て（message-records 5.1.0 の名。前の名 pmInputAt でも受ける）。 */
+  ceoInputAt?: string
   createdAt: string
   updatedAt: string
   /** 送り手の付随する id（「送った側」の書き込みに付いていた時だけ）。 */
@@ -200,8 +201,8 @@ export class FakeStore {
     if (causeId !== undefined && !isMessageId(causeId)) return bad('/causeId');
     if (causeBy !== undefined && !/^(opened|reply|named|picked|outside)$/.test(causeBy)) return bad('/causeBy');
     if (body.relayedAt !== undefined && time('relayedAt') === undefined) return bad('/relayedAt');
-    if (body.pmInputAt !== undefined && time('pmInputAt') === undefined) return bad('/pmInputAt');
-    const [relayedAt, pmInputAt] = [time('relayedAt'), time('pmInputAt')];
+    for (const name of ['ceoInputAt', 'pmInputAt'] as const) if (body[name] !== undefined && time(name) === undefined) return bad(`/${name}`);
+    const [relayedAt, ceoInputAt] = [time('relayedAt'), time('ceoInputAt') ?? time('pmInputAt')];
     if (causeBy === 'outside' && (routeId !== undefined || causeId !== undefined)) return failed(400, 'causeBy が outside の時は、routeId と causeId を置けない', [{ path: '/causeBy', message: 'route-outside' }]);
     // 送り手は「送った側」の書き込みだけ castlist に聞く。ほかは、組（片方だけは 400）だけを見る。
     const sending = STATE_RANK[state] === 0;
@@ -233,7 +234,7 @@ export class FakeStore {
         ...(causeId === undefined ? {} : { causeId }),
         ...(causeBy === undefined ? {} : { causeBy }),
         ...(relayedAt === undefined ? {} : { relayedAt }),
-        ...(pmInputAt === undefined ? {} : { pmInputAt }),
+        ...(ceoInputAt === undefined ? {} : { ceoInputAt }),
         createdAt: now,
         updatedAt: now,
         ...(sender === undefined ? {} : { sender }),
@@ -255,7 +256,7 @@ export class FakeStore {
     if (causeId !== undefined) had.causeId ??= causeId;
     if (causeBy !== undefined) had.causeBy ??= causeBy;
     if (relayedAt !== undefined) had.relayedAt ??= relayedAt;
-    if (pmInputAt !== undefined) had.pmInputAt ??= pmInputAt;
+    if (ceoInputAt !== undefined) had.ceoInputAt ??= ceoInputAt;
     had.updatedAt = now;
     return { status: 200, body: had };
   }

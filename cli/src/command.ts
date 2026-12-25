@@ -1,6 +1,6 @@
 // 利用者が写して打つ 1 行（cd と claude の命令）を組む。
 import { join } from 'node:path';
-import { busyMessage, castlistUrl, downMessage, missingCastlistWarning, PM_REF, registerPm, requireUp } from './castlist.ts';
+import { busyMessage, castlistUrl, downMessage, missingCastlistWarning, CEO_REF, registerCeo, requireUp } from './castlist.ts';
 import type { Context } from './context.ts';
 import { guardSettings } from './guard.ts';
 import { mcpWarning, probeAll, memberServers } from './mcp.ts';
@@ -60,13 +60,13 @@ export async function startTpm(ctx: Context, lookup: SourceLookup = { kind: 'non
   const done = 'TPM メンバーは起こしていません（起こす 1 行も出していません）。';
   const after = ['打ってから、もう 1 度 roster start を打ってください。'];
   const warnings = await requireUp(ctx, done, after);
-  const registered = await registerPm(ctx, url);
+  const registered = await registerCeo(ctx, url);
   if (registered.kind === 'busy') throw new TpmError(busyMessage(url, done));
   if (registered.kind === 'down') throw new TpmError(downMessage(ctx, url, done, after));
   if (registered.kind === 'refused') throw new TpmError(`castlist（${url}）が Product Manager の登録を断りました（${registered.code}: ${registered.error}）`);
   const launch = [
     `${envName('LAUNCH')}="$(uuidgen)"`,
-    `${envName('LAUNCHED_BY')}=${shellQuote(PM_REF)}`,
+    `${envName('LAUNCHED_BY')}=${shellQuote(CEO_REF)}`,
     `${envName('LAUNCH_MODEL')}=${shellQuote(settings.model)}`,
     `${envName('LAUNCH_EFFORT')}=${shellQuote(settings.effort)}`,
     `${envName('LAUNCH_FRESH')}=1`,

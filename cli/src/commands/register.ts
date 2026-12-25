@@ -9,7 +9,7 @@ import { findFlakyMerged } from './flaky.ts';
 import { otherTpmAsk, otherTpmList, otherTpmNotify, otherTpmSwitch } from './other-tpm.ts';
 import { answer, askDevops, askLead, askPm, askTpm, dismiss, DONE_KINDS, doneKind, notify, reportAudit, reportDecided, reportDependabot, reportDocFix, reportDone, reportEnd, reportIncident, reportMerged, show, wait } from './messages.ts';
 import { askReview, reportReview } from './staff.ts';
-import { formerOption, formerWaitKind } from '../renamed.ts';
+import { currentWaitKind, renamedOption } from '../renamed.ts';
 
 const collect = (value: string, all: string[]): string[] => [...all, value];
 
@@ -18,8 +18,8 @@ const hidden = (flags: string): Option => new Option(flags).hideHelp();
 
 /** Product Manager の決定の照らしの旗（--pm-answer・--pm-quote と、隠した新しい名 --ceo-answer・--ceo-quote）を 1 つにする。 */
 const pmProof = <T extends { pmAnswer?: string, pmQuote?: string, ceoAnswer?: string, ceoQuote?: string }>({ ceoAnswer, ceoQuote, ...rest }: T): Omit<T, 'ceoAnswer' | 'ceoQuote'> => {
-  const pmAnswer = formerOption('--pm-answer', '--ceo-answer', rest.pmAnswer, ceoAnswer);
-  const pmQuote = formerOption('--pm-quote', '--ceo-quote', rest.pmQuote, ceoQuote);
+  const pmAnswer = renamedOption('--ceo-answer', '--pm-answer', ceoAnswer, rest.pmAnswer);
+  const pmQuote = renamedOption('--ceo-quote', '--pm-quote', ceoQuote, rest.pmQuote);
   return { ...rest, ...(pmAnswer === undefined ? {} : { pmAnswer }), ...(pmQuote === undefined ? {} : { pmQuote }) };
 };
 
@@ -29,7 +29,7 @@ export function registerMessages(program: Command, print: (lines: string[]) => v
     .option('--hand', '（wait pm）Product Manager に手の操作（画面の操作・! の 1 行）を頼んだ。頼んだ手を台帳に数える', false)
     .action((name: string, what: string, options: { hand: boolean }) => {
       // 新しい名の kind（ceo）は、help に出さずに前の名（pm）と同じに動く（書く状態の字も前のまま。t-pdu8）。
-      const kind = formerWaitKind(name);
+      const kind = currentWaitKind(name);
       if (!(kind in WAIT)) throw new TpmError(`kind は ${Object.keys(WAIT).join('・')} のどれかにしてください`);
       print(wait(createContext(), kind as WaitKind, what, options));
     });
@@ -183,7 +183,7 @@ export function registerMessages(program: Command, print: (lines: string[]) => v
   other.command('list [project]').description('ほかの project の TPM メンバーとのやりとり（止めの印・この 1 時間の数・答えの無い問い・届かなかった物・直近・2 週の数え）を出す')
     .action(async (project: string | undefined) => print(await otherTpmList(createContext(), project)));
   // --pm は隠した新しい名 --ceo でも書ける（どちらも無ければ、otherTpmSwitch が --pm を求めて断る。t-pdu8）。
-  const words = (options: { pm?: string, ceo?: string }): string => formerOption('--pm', '--ceo', options.pm, options.ceo) ?? '';
+  const words = (options: { pm?: string, ceo?: string }): string => renamedOption('--ceo', '--pm', options.ceo, options.pm) ?? '';
   other.command('off <project>').description('Product Manager の言葉で、その project の TPM メンバーとの間の送りを、両向きとも止める')
     .option('--pm <words>', 'Product Manager の言葉（原文のまま。必ず書く）').addOption(hidden('--ceo <words>'))
     .action((project: string, options: { pm?: string, ceo?: string }) => print(otherTpmSwitch(createContext(), project, false, words(options))));

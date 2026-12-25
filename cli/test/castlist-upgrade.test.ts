@@ -28,7 +28,7 @@ const GATEWAY = '192.168.70.1';
 const TRY_PORT = 18999;
 const INFRA = {
   'castlist-upgrade': { guard: 'tpm', match: ['roster castlist upgrade'] },
-  'castlist-migrate': { guard: 'pm', match: ['roster castlist upgrade --migrate'] },
+  'castlist-migrate': { guard: 'ceo', match: ['roster castlist upgrade --migrate'] },
 };
 
 const ok = (stdout: string): ExecResult => ({ status: 0, stdout, stderr: '' });
@@ -329,7 +329,7 @@ describe.skipIf(noSqlite)('roster castlist upgrade: 移行のある版上げ', (
   });
 
   test('castlist-migrate が PM だけか宣言が無ければ、--dry-run の 20 は相談を勧めず、手続きを見るよう言う（t-2ysq）', async () => {
-    for (const infra of [{ ...INFRA, 'castlist-migrate': { guard: 'pm-only', match: ['roster castlist upgrade --migrate'] } }, { 'castlist-upgrade': INFRA['castlist-upgrade'] }]) {
+    for (const infra of [{ ...INFRA, 'castlist-migrate': { guard: 'ceo-only', match: ['roster castlist upgrade --migrate'] } }, { 'castlist-upgrade': INFRA['castlist-upgrade'] }]) {
       const { ctx, deps } = rig({ migration: true }, { config: { castlist: CASTLIST, infra } });
       const r = await castlistUpgrade(ctx, { dryRun: true }, deps);
       expect(r.status).toBe(UPGRADE_EXIT.needsApproval);

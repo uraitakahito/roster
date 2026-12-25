@@ -24,7 +24,7 @@ export interface Route {
 }
 
 /** 元の頼みが無ければ道を開く見出し（頼みと依頼書）。ほかの見出しは、返事の先が無ければ道に入らない。 */
-const OPENERS: ReadonlySet<string> = new Set(['ask-pm', 'ask-tpm', 'ask-devops', 'ask-other-tpm', 'ask-review', 'ask-lead', 'brief']);
+const OPENERS: ReadonlySet<string> = new Set(['ask-ceo', 'ask-tpm', 'ask-devops', 'ask-other-tpm', 'ask-review', 'ask-lead', 'brief']);
 
 /** 送る行に足す欄（Sent の routeId・causeId・causeBy）。 */
 export const routeFields = (route: Route): Pick<Sent, 'routeId' | 'causeId' | 'causeBy'> => ({
@@ -155,8 +155,8 @@ export function chooseCause(ctx: Pick<Context, 'state'>, flags: CauseFlags, cand
   return { route: follow(only, 'picked', only.id), lines: [`元の頼み: 【${only.heading}】${firstLine(only)}（id ${only.id}）を命令が選んだ（違えば、次から --for か --no-cause）`] };
 }
 
-/** 伝えた時刻の控え（状態の folder の中。【ask-pm】の id ごとに初めの 1 行）。読むのは新しい名 ceo-relayed.jsonl の行も（t-pdu8）。 */
-export const RELAYED_FILE = 'pm-relayed.jsonl';
+/** 伝えた時刻の控え（状態の folder の中。【ask-ceo】の id ごとに初めの 1 行）。読むのは前の名 pm-relayed.jsonl の行も（t-pdu8）。 */
+export const RELAYED_FILE = 'ceo-relayed.jsonl';
 
 /** 伝えた時刻の控えの 1 行。 */
 export interface Relayed {
@@ -177,11 +177,11 @@ export const relayedAt = (ctx: Pick<Context, 'state'>, id: string): string | und
 export function markRelayed(ctx: Pick<Context, 'state' | 'now'>, copy: (sent: Sent, at: string) => void): string[] {
   const log = sentLog(ctx.state);
   const isOpen = stillOpen(log, ctx.now().getTime(), RELAY_WINDOW_MS);
-  const open = log.filter(l => l.heading === 'ask-pm' && isOpen(l));
+  const open = log.filter(l => l.heading === 'ask-ceo' && isOpen(l));
   const [only] = open;
   if (only === undefined || open.length > 1 || relayedAt(ctx, only.id) !== undefined) return [];
   const at = ctx.now().toISOString();
   ctx.state.append(RELAYED_FILE, { id: only.id, at } satisfies Relayed);
   copy(only, at);
-  return [`伝えた時刻: 【ask-pm】${firstLine(only)}（id ${only.id}）に ${at} を書いた`];
+  return [`伝えた時刻: 【ask-ceo】${firstLine(only)}（id ${only.id}）に ${at} を書いた`];
 }

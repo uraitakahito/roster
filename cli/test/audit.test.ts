@@ -138,7 +138,7 @@ describe('Auditor の roster hello', () => {
       'TPM メンバーの宛先: file:tpm',
       '自分の宛先: file:1',
     ]);
-    expect(w.wire.status('file:1')).toEqual({ model: 'Fable 5.2 · high', wait: '回答待ち(PM): /audit' });
+    expect(w.wire.status('file:1')).toEqual({ model: 'Fable 5.2 · high', wait: '回答待ち(CEO): /audit' });
   });
 
   test('Product Manager が手で起こした居場所でも、名乗る時に題と色を付ける', async () => {
@@ -171,11 +171,11 @@ describe('監査の 1 周（始める → 報告 → 決定）', () => {
     ]);
     expect(await reportAudit(w.auditor, { url: SUMMARY, summary: '権限の件は仕組みが止めていない', items: ['R1 をするか', 'R2 を受け入れるか'] })).toEqual([
       '送った: 【audit】→ file:tpm（相手の手が空いた時に届く。送り直さない）',
-      '状態: 回答待ち(PM): 監査の報告',
+      '状態: 回答待ち(CEO): 監査の報告',
       'この居場所に、要点と決めてほしいことを書いて、Product Manager の答えを待つ',
     ]);
     expect(w.posted('tpm').at(-1)).toMatchObject({ from: 'Audit', text: `【audit】${SUMMARY} 要点: 権限の件は仕組みが止めていない／決めてほしいこと: (1) R1 をするか (2) R2 を受け入れるか（写し。Product Manager には Audit の居場所でじかに報告した。伝え直さなくてよい）` });
-    expect(await reportDecided(w.auditor, { url: SUMMARY, adopted: ['R1'], accepted: ['R2'], later: [] })).toEqual(['送った: 【decided】→ file:tpm（相手の手が空いた時に届く。送り直さない）', '状態: 回答待ち(PM): 次の /audit']);
+    expect(await reportDecided(w.auditor, { url: SUMMARY, adopted: ['R1'], accepted: ['R2'], later: [] })).toEqual(['送った: 【decided】→ file:tpm（相手の手が空いた時に届く。送り直さない）', '状態: 回答待ち(CEO): 次の /audit']);
     expect(w.posted('tpm').at(-1)?.text).toBe(`【decided】${SUMMARY} する: R1／受け入れる: R2`);
     expect(readAudits(w.tpm).map(e => e.kind)).toEqual(['start', 'fresh', 'begin', 'report', 'decided']);
     expect(readAudits(w.tpm).at(-2)).toMatchObject({ kind: 'report', url: SUMMARY, items: ['R1 をするか', 'R2 を受け入れるか'], copied: true });

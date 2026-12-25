@@ -95,7 +95,7 @@ const castlistCalls = (w: World) => w.calls.filter(c => c.cmd === 'container' ||
 const tpmWorkspace = (w: World): Context => withEnv(w.tpm, {
   CLAUDE_CODE_SESSION_ID: tpmSid,
   ROSTER_LAUNCH: 'launch-tpm',
-  ROSTER_LAUNCHED_BY: 'tpm.person:product-manager',
+  ROSTER_LAUNCHED_BY: 'tpm.person:ceo',
   ROSTER_LAUNCH_MODEL: 'claude-opus-5-5',
   ROSTER_LAUNCH_EFFORT: 'medium',
   ROSTER_LAUNCH_FRESH: '1',
@@ -415,10 +415,10 @@ describe('roster start', () => {
     expect(requests[0]?.headers).not.toHaveProperty('origin');
     const posts = requests.filter(r => r.path === '/api/sessions');
     expect(posts).toHaveLength(2);
-    expect(posts[0]?.body).toMatchObject({ kind: 'human', namePrefix: 'product-manager', bindings: [{ type: 'tpm.person', value: 'product-manager' }], sentAt: SENT_AT });
+    expect(posts[0]?.body).toMatchObject({ kind: 'human', namePrefix: 'ceo', bindings: [{ type: 'tpm.person', value: 'ceo' }], sentAt: SENT_AT });
     expect(posts[0]?.body?.issuer).toBe(castlistIssuer(w.tpm.state.dir));
     expect(posts.map(p => p.status)).toEqual([201, 200]);
-    for (const part of ['ROSTER_LAUNCH="$(uuidgen)"', 'ROSTER_LAUNCHED_BY=tpm.person:product-manager', 'ROSTER_LAUNCH_MODEL=claude-opus-5-5', 'ROSTER_LAUNCH_EFFORT=medium', 'ROSTER_LAUNCH_FRESH=1']) expect(line).toContain(` ${part} `);
+    for (const part of ['ROSTER_LAUNCH="$(uuidgen)"', 'ROSTER_LAUNCHED_BY=tpm.person:ceo', 'ROSTER_LAUNCH_MODEL=claude-opus-5-5', 'ROSTER_LAUNCH_EFFORT=medium', 'ROSTER_LAUNCH_FRESH=1']) expect(line).toContain(` ${part} `);
     expect(line).toMatch(/ claude --model claude-opus-5-5 --effort medium /);
   });
 
@@ -498,7 +498,7 @@ describe('session-start', () => {
     expect(record.launchedBy).toBe(`claude.session:${tpmSid}`);
     const tpmPost = got().find(r => r.path === '/api/sessions' && r.body?.kind === 'ai');
     expect(tpmPost?.body).toMatchObject({ namePrefix: 'project-tpm', labels: { 'tpm.project': w.project, 'tpm.launch': 'launch-tpm', 'tpm.role': 'tpm' }, bindings: [{ type: 'claude.session', value: tpmSid }], settings: { model: 'claude-opus-5-5', effort: 'medium' } });
-    expect(got().find(r => r.path.startsWith('/api/links/'))?.body).toMatchObject({ type: 'launched', from: 'tpm.person:product-manager', to: `claude.session:${tpmSid}` });
+    expect(got().find(r => r.path.startsWith('/api/links/'))?.body).toMatchObject({ type: 'launched', from: 'tpm.person:ceo', to: `claude.session:${tpmSid}` });
 
     const se = member(w, 't-x7k2', SID);
     // 自分の居場所の口が、居場所の id を持つ口（herdr の口の形）。
@@ -964,7 +964,7 @@ describe('メンバーを起こす環境変数', () => {
     const w = world({ castlist: fake.url });
     await startTpm(w.tpm);
     await auditStart(w.tpm, { wait: 0 });
-    expect(requireRole(w.tpm, 'audit')).toMatchObject({ launchedBy: 'tpm.person:product-manager' });
+    expect(requireRole(w.tpm, 'audit')).toMatchObject({ launchedBy: 'tpm.person:ceo' });
   });
 });
 

@@ -312,7 +312,7 @@ async function upgradeLocked(ctx: Context, options: { dryRun?: boolean, migrate?
     const approval = s.approvals[MIGRATE_ENV];
     const may = migrateEnv === undefined ? { allow: false, reason: `環境 ${MIGRATE_ENV} がありません` } : judgeEnv(MIGRATE_ENV, migrateEnv, s.who, approval, ctx.now());
     if (!may.allow) return { lines: [...lines, `断った（何も変えていない）: ${may.reason}`], status: UPGRADE_EXIT.needsApproval };
-    if (migrateEnv?.guard === 'pm' && !noteCovers(approval?.note, to, added)) {
+    if (migrateEnv?.guard === 'ceo' && !noteCovers(approval?.note, to, added)) {
       return { lines: [...lines, `断った（何も変えていない）: 承認の note（${approval?.note ?? '無し'}）に、版と移行の番号（${note}）がみな語として入っていません。TPM メンバーに承認を書き直してもらってください`], status: UPGRADE_EXIT.needsApproval };
     }
   }
@@ -324,7 +324,7 @@ async function upgradeLocked(ctx: Context, options: { dryRun?: boolean, migrate?
 
 /** 移行がある時に出す、次の手の 1 行（環境 castlist-migrate の手続きで替える。t-2ysq）。 */
 export function migrateAsk(guard: InfraEnv['guard'] | undefined, note: string): string {
-  if (guard === 'pm') return `移行があります。Product Manager の承認を TPM メンバーに頼み（roster infra approve ${MIGRATE_ENV} --minutes 60 --note "${note}"）、承認の後に roster castlist upgrade --migrate を打ってください`;
+  if (guard === 'ceo') return `移行があります。Product Manager の承認を TPM メンバーに頼み（roster infra approve ${MIGRATE_ENV} --minutes 60 --note "${note}"）、承認の後に roster castlist upgrade --migrate を打ってください`;
   if (guard === 'tpm' || guard === 'free') return `移行があります（${note}。当てた後は前の版へ戻せない。戻すのは写しから）。版と移行の番号を TPM メンバーに返して相談し、答えの後に roster castlist upgrade --migrate を打ってください`;
   // PM だけ・宣言が無い時は、--migrate が通らないので、相談を勧めない。
   return `移行があります（${note}）。環境 ${MIGRATE_ENV} の手続き（roster infra list）を見て、TPM メンバーに返してください`;

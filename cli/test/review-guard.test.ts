@@ -192,7 +192,7 @@ describe('どのメンバーの guard も Monitor の命令を見る（台帳 #4
 
   // castlist は Product Manager だけの環境（volume は消えると戻らない）。Monitor で打っても、Bash と同じに止める（t-xdmv）。guard の判じだけを見る（本物の命令は動かさない）。
   test.each([undefined, ...ROLE_NAMES])('%s のメンバーで、Monitor の castlist の命令を Bash と同じに止める', async (role) => {
-    const castlist = { guard: 'pm-only', match: ['--name castlist.box', 'container stop castlist.box', 'container volume delete castlist-data*', 'container volume rm castlist-data*', '-v castlist-data*'] };
+    const castlist = { guard: 'ceo-only', match: ['--name castlist.box', 'container stop castlist.box', 'container volume delete castlist-data*', 'container volume rm castlist-data*', '-v castlist-data*'] };
     const w = world({ infra: { castlist } });
     const member = role === undefined ? w.tpm : { ...w.role('t-x7k2', 'file:2'), env: { ROSTER_KEY: 't-x7k2', ROSTER_ROLE: role } };
     const bash = (command: string) => JSON.stringify({ tool_name: 'Bash', tool_input: { command } });

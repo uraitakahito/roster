@@ -17,7 +17,7 @@ import { presentLines, putWait } from '../status.ts';
 import { numberOf } from './incident.ts';
 import { roleOf } from './infra.ts';
 import { launch } from './launch.ts';
-import { PM_REF, requireUp } from '../castlist.ts';
+import { CEO_REF, requireUp } from '../castlist.ts';
 import { envOf } from '../env.ts';
 
 /** core の skill セットの中の file（skill と、監査の手順・規程）。 */
@@ -63,7 +63,7 @@ export async function auditStart(ctx: Context, options: StartOptions): Promise<s
   };
   // castlist を設定していれば、起きているかを見る（止まっていれば、メンバーを起こさずに止まる）。
   const skew = await requireUp(ctx, 'Auditor は起こしていません。', ['打ってから、もう 1 度 roster audit start を打ってください。']);
-  const lines = await launch(ctx, record, existing !== undefined, options.wait, ['この居場所で /audit（定期の監査）か /audit <件の番号…>（臨時の監査）を呼ぶ。2 度目からは、先に /clear を打つ', ...skew], PM_REF);
+  const lines = await launch(ctx, record, existing !== undefined, options.wait, ['この居場所で /audit（定期の監査）か /audit <件の番号…>（臨時の監査）を呼ぶ。2 度目からは、先に /clear を打つ', ...skew], CEO_REF);
   appendAudit(ctx, { kind: 'start', address: record.address ?? '' });
   return lines;
 }
@@ -95,7 +95,7 @@ export function auditorHello(ctx: Context, record: RoleRecord): string[] {
   record.helloAt = ctx.now().toISOString();
   // Product Manager が手で起こした居場所でも、居場所の題が名簿の題と同じになるように、題をここで付ける（色も同じく付け直す）。
   const painted = presentLines(ctx, record.address, { title: record.title, color: ROLES[record.role].color, mark: ROLES[record.role].mark, model: modelStatus(record.model, record.effort) });
-  putWait(ctx, record.address, WAIT.pm('/audit'));
+  putWait(ctx, record.address, WAIT.ceo('/audit'));
   writeRole(ctx, record);
   return [
     `役割: ${ROLES[record.role].label}`,

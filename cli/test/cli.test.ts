@@ -306,7 +306,7 @@ describe('命令の一覧', () => {
     const wait = (kind: string) => spawnSync(entry, ['wait', kind, '案'], at);
     const [waitPm, waitCeo, waitOther] = [wait('pm'), wait('ceo'), wait('boss')];
     expect([waitCeo.status, waitCeo.stderr]).toEqual([waitPm.status, waitPm.stderr]);
-    expect(waitOther.stderr).toMatch(/kind は work・pm・tpm・review・lead のどれか/);
+    expect(waitOther.stderr).toMatch(/kind は work・ceo・tpm・review・lead のどれか/);
   });
 
   test('命令は roster member、旗は --members だけ（前の名 roster seat・--seats は受けない。t-2gjz）', () => {

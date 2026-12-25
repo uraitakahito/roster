@@ -58,9 +58,9 @@ describe('状態 wait を state に持つ', () => {
     const down = { self: fail, alive: fail, list: fail, read: fail, present: fail };
     expect(wait(withPort(se, down), 'work', '実装')).toEqual(['状態: 作業中: 実装']);
     expect(w.printed.at(-1)).toContain('居場所に状態（作業中: 実装）を見せられなかった');
-    expect(wait(withPort(w.tpm, down), 'pm', '答え')).toEqual(['状態: 回答待ち(PM): 答え']);
-    expect(w.printed.at(-1)).toContain('居場所に状態（回答待ち(PM): 答え）を見せられなかった');
-    expect(shownWait(w.tpm, 'file:tpm')).toBe('回答待ち(PM): 答え');
+    expect(wait(withPort(w.tpm, down), 'ceo', '答え')).toEqual(['状態: 回答待ち(CEO): 答え']);
+    expect(w.printed.at(-1)).toContain('居場所に状態（回答待ち(CEO): 答え）を見せられなかった');
+    expect(shownWait(w.tpm, 'file:tpm')).toBe('回答待ち(CEO): 答え');
   });
 
   test('TPM メンバーの居場所かは、名乗りで覚えた居場所の印で照らす。印の無い前の版の記録だけ、道具に聞く', async () => {
@@ -172,7 +172,7 @@ describe('状態と roster wait の記録の片付け', () => {
     const se = w.role('t-x7k2', 'file:1');
     await hello(se);
     wait(se, 'work', '実装');
-    wait(w.tpm, 'pm', '答え');
+    wait(w.tpm, 'ceo', '答え');
     // 閉じる時に消し損ねた物と、外した道具（cmux）の宛先の物。
     for (const address of ['workspace:12', 'workspace:13', 'file:9']) w.tpm.state.write(waitFile(address), { kind: 'work', text: '前', at: NOW });
     w.tpm.state.write(statusFile('workspace:12'), { wait: '作業中: 前', at: NOW });

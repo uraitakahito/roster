@@ -124,15 +124,15 @@ describe('課題への記録（GitHub の Issue）', () => {
     expect(tools[0]?.args.slice(0, 2)).toEqual(['issue', 'view']);
     expect(tools.every(c => c.cmd === 'gh' && c.options?.cwd === w.project)).toBe(true);
     expect(out).toContain('課題を閉じた: gh-12');
-    expect(texts(w, 'file:tpm')[0]).toBe('【ask-pm】https://claude.ai/artifact/c1 項目: (1) 案の選択 (2) 切り替えの単位');
+    expect(texts(w, 'file:tpm')[0]).toBe('【ask-ceo】https://claude.ai/artifact/c1 項目: (1) 案の選択 (2) 切り替えの単位');
     expect(texts(w, 'file:1')[0]).toBe('【answer】(1) 案 A (2) project ごと\n細かい事は依頼書に');
   });
 
-  test('【ask-pm】は状態を回答待ち(PM) にする。確認のページは開かない（Product Manager は画面のサーバーのページの一覧で見る）', async () => {
+  test('【ask-ceo】は状態を回答待ち(CEO) にする。確認のページは開かない（Product Manager は画面のサーバーのページの一覧で見る）', async () => {
     const w = await started();
     await askPm(w.se, { url: 'https://claude.ai/artifact/c1', items: ['案の選択'], waitingFor: '案の選択' });
     expect(w.tpm.state.lines('file-transport/shown.jsonl')).toEqual([]);
-    expect(waitOf(w, 'file:1')).toBe('回答待ち(PM): 案の選択');
+    expect(waitOf(w, 'file:1')).toBe('回答待ち(CEO): 案の選択');
     await expect(askPm(w.se, { url: 'u', items: [], waitingFor: 'x' })).rejects.toThrow(/--item/);
   });
 
@@ -578,7 +578,7 @@ describe('入口の検査: 同じメッセージの 2 度送り', () => {
     ]) {
       await send();
       const before = comments();
-      await expect(async () => await send()).rejects.toThrow(/^同じ【(ask-pm|doc-fix|answer|dismiss)】を/);
+      await expect(async () => await send()).rejects.toThrow(/^同じ【(ask-ceo|doc-fix|answer|dismiss)】を/);
       expect(comments()).toBe(before);
     }
     await expect(reportEnd(w.se, { prs: [], removed: [], left: 'なし' })).rejects.toThrow(/^同じ【end】を/);

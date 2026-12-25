@@ -585,7 +585,7 @@ describe('置き場のレビューの印', () => {
     expect(record(w, 'review-1')).toMatchObject({ waits_on: 'tpm', verdict: 'reject' });
     expect((await pageList(w.tpm, { key: 'AI-8', reply: 'waiting', on: 'tpm' }))[0]).toMatch(/review-1\.html/);
     // 相手を違えて外そうとすると止まり、何も替えない
-    await expect(pageReply(w.tpm, [page], { answered: true })).rejects.toThrow(/--on pm の相手の返事を待っていません/);
+    await expect(pageReply(w.tpm, [page], { answered: true })).rejects.toThrow(/--on ceo の相手の返事を待っていません/);
     expect(await pageReply(w.tpm, [page], { answered: true, on: 'tpm' })).toEqual([`決まったにした: ${page}`]);
     expect(record(w, 'review-1')?.answered_at).toBeDefined();
   });

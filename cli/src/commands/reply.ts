@@ -7,24 +7,24 @@ import type { Context } from '../context.ts';
 import { TpmError } from '../skill-sets.ts';
 import type { PageRecord } from './page.ts';
 import { inStore, pageKey, pagesRequest, pagesUrl, reason } from './store.ts';
-import { formerValue } from '../renamed.ts';
+import { currentValue } from '../renamed.ts';
 
 /** 返事の状態。置き場の API の `state`・`reply` の値と同じ名。 */
 export type ReplyState = 'waiting' | 'answered';
 
 /** 待ちの相手。置き場の API の `on` の値と同じ名。pm は Product Manager（書かない時と同じ）。 */
-export type Party = 'pm' | 'review' | 'tpm';
+export type Party = 'ceo' | 'review' | 'tpm';
 /** 待ちの相手の名を読む。違えば undefined。 */
-export const party = (value: string): Party | undefined => (['pm', 'review', 'tpm'] as const).find(p => p === formerValue(value));
+export const party = (value: string): Party | undefined => (['ceo', 'review', 'tpm'] as const).find(p => p === currentValue(value));
 
 /** 状態の、人が読む名（待ちの相手ごと。画面のサーバーのページの一覧の印と同じ字）。 */
 export const REPLY_LABELS: Record<Party, Record<ReplyState, string>> = {
-  pm: { waiting: '返事待ち', answered: '答えた' },
+  ceo: { waiting: '返事待ち', answered: '答えた' },
   review: { waiting: 'レビュー待ち', answered: 'レビュー済み' },
   tpm: { waiting: '上げた', answered: '決まった' },
 };
 /** Product Manager の返事の状態の、人が読む名。 */
-export const REPLY_LABEL = REPLY_LABELS.pm;
+export const REPLY_LABEL = REPLY_LABELS.ceo;
 
 /** 置き場の中のページの path（`<project>/<Key>/<種類>-<番号>.html`）の形。 */
 const PAGE_PATH = /^([^/]+)\/([^/]+)\/([a-z][a-z0-9-]{0,31})-([1-9]\d*)\.html$/;
@@ -60,10 +60,10 @@ export function pageParts(ctx: Context, url: string): { project: string, key: st
 }
 
 /** ページ 1 枚の返事の状態を書く（SetReplyState。待ちの相手が Product Manager なら on を書かない）。書けない訳は、止まらずに返す。 */
-export async function setReply(ctx: Context, url: string, state: ReplyState, on: Party = 'pm'): Promise<ReplyResult> {
+export async function setReply(ctx: Context, url: string, state: ReplyState, on: Party = 'ceo'): Promise<ReplyResult> {
   const parts = pageParts(ctx, url);
   if (parts === undefined) return 'foreign';
-  const query = new URLSearchParams({ ...parts, state, ...(on === 'pm' ? {} : { on }) });
+  const query = new URLSearchParams({ ...parts, state, ...(on === 'ceo' ? {} : { on }) });
   const r = await pagesRequest(ctx, { op: 'SetReplyState', query });
   if (r.code === '000') return 'down';
   if (r.code === '200') return 'done';
@@ -74,8 +74,8 @@ export async function setReply(ctx: Context, url: string, state: ReplyState, on:
 }
 
 /** 記録が、その相手の、その状態か。返事を求めていないページは、どちらでもない。 */
-export function inState(page: PageRecord, state: ReplyState, on: Party = 'pm'): boolean {
-  if (formerValue(page.waits_on ?? 'pm') !== on) return false;
+export function inState(page: PageRecord, state: ReplyState, on: Party = 'ceo'): boolean {
+  if (currentValue(page.waits_on ?? 'ceo') !== on) return false;
   return state === 'answered' ? page.answered_at !== undefined : page.asked_at !== undefined && page.answered_at === undefined;
 }
 
@@ -96,19 +96,19 @@ export async function waitingUrls(ctx: Context, key: string): Promise<string[] |
  */
 export async function waitingByParty(ctx: Context, key: string): Promise<Record<Party, string[]> | undefined> {
   const of = async (on: Party): Promise<string[] | undefined> => {
-    const query = new URLSearchParams({ project: basename(ctx.state.dir), key: pageKey(key), reply: 'waiting', ...(on === 'pm' ? {} : { on }), sort: 'created_at', limit: '1000' });
+    const query = new URLSearchParams({ project: basename(ctx.state.dir), key: pageKey(key), reply: 'waiting', ...(on === 'ceo' ? {} : { on }), sort: 'created_at', limit: '1000' });
     const r = await pagesRequest(ctx, { op: 'ListPages', query });
     if (r.code !== '200') return undefined;
     return (JSON.parse(r.body) as { pages: PageRecord[] }).pages.filter(p => inState(p, 'waiting', on)).map(p => `${pagesUrl(ctx.env)}${p.path}`);
   };
-  const pm = await of('pm');
-  if (pm === undefined) return undefined;
-  return { pm, review: await of('review') ?? [], tpm: await of('tpm') ?? [] };
+  const ceo = await of('ceo');
+  if (ceo === undefined) return undefined;
+  return { ceo, review: await of('review') ?? [], tpm: await of('tpm') ?? [] };
 }
 
 /** 返事待ちのページの、相手ごとの言い方（roster dismiss が並べる時の字）。 */
 export const WAITING_PAGES: Record<Party, string> = {
-  pm: '返事待ちのページ',
+  ceo: '返事待ちのページ',
   review: 'レビュー待ちの依頼書',
   tpm: '上げた（TPM メンバーが決めていない）レビューのページ',
 };
@@ -117,10 +117,10 @@ export const WAITING_PAGES: Record<Party, string> = {
  * メッセージを送る命令（ask pm・answer・ask review・report review・ask tpm --review）が、状態を書いた結果を 1 行で出す。書けなくても止まらない。
  * done は、書けた時の行（既定は「（状態の名）にした」）。on は待ちの相手。
  */
-export async function replyLine(ctx: Context, url: string, state: ReplyState, done?: string, on: Party = 'pm'): Promise<string[]> {
+export async function replyLine(ctx: Context, url: string, state: ReplyState, done?: string, on: Party = 'ceo'): Promise<string[]> {
   const result = await setReply(ctx, url, state, on);
   if (result === 'done') return [`置き場の印: ${done ?? `${REPLY_LABELS[on][state]}にした`} ${url}`];
-  return markFailure(url, result, `roster page reply ${url} --${state}${on === 'pm' ? '' : ` --on ${on}`}`);
+  return markFailure(url, result, `roster page reply ${url} --${state}${on === 'ceo' ? '' : ` --on ${on}`}`);
 }
 
 /**

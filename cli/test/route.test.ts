@@ -181,12 +181,12 @@ describe('【ask-pm】の伝えた時刻と、【answer】の人の入力の時�
     const w = await started();
     const url = await w.confirm();
     await askPm(w.se, { url, items: ['案'], waitingFor: '案' });
-    const asked = last(w, 'ask-pm');
+    const asked = last(w, 'ask-ceo');
     w.pass(60_000);
     const relayedAt = w.tpm.now().toISOString();
-    expect(wait(w.tpm, 'pm', '案').at(-1)).toMatch(new RegExp(`^伝えた時刻: 【ask-pm】.+（id ${asked.id}）に ${relayedAt.replaceAll('.', '\\.')} を書いた$`));
+    expect(wait(w.tpm, 'ceo', '案').at(-1)).toMatch(new RegExp(`^伝えた時刻: 【ask-ceo】.+（id ${asked.id}）に ${relayedAt.replaceAll('.', '\\.')} を書いた$`));
     w.pass(60_000);
-    expect(wait(w.tpm, 'pm', '案')).toEqual(['状態: 回答待ち(PM): 案']);
+    expect(wait(w.tpm, 'ceo', '案')).toEqual(['状態: 回答待ち(CEO): 案']);
     expect(w.tpm.state.lines<Relayed>(RELAYED_FILE)).toEqual([{ id: asked.id, at: relayedAt }]);
     // Product Manager が TPM メンバーの居場所で答えた。
     w.pass(60_000);
@@ -195,39 +195,39 @@ describe('【ask-pm】の伝えた時刻と、【answer】の人の入力の時�
     w.pass(30_000);
     await answer(w.tpm, KEY, { text: '「案 A で」', urls: [url] });
     const answered = last(w, 'answer');
-    expect(answered).toMatchObject({ replyTo: asked.id, routeId: asked.id, causeBy: 'reply', pmInputAt: input });
+    expect(answered).toMatchObject({ replyTo: asked.id, routeId: asked.id, causeBy: 'reply', ceoInputAt: input });
   });
 
-  test('新しい名【ask-ceo】の行（C2 の roster が書く形）も【ask-pm】と同じに読む: 伝えた時刻・answer の返事の先と道・人の入力の時刻（t-pdu8）', async () => {
+  test('前の名【ask-pm】の行（C2 より前の roster が書いた形）も【ask-ceo】と同じに読む: 伝えた時刻・answer の返事の先と道・人の入力の時刻（t-pdu8）', async () => {
     const w = await started();
     const url = await w.confirm();
     await askPm(w.se, { url, items: ['案'], waitingFor: '案' });
-    const asked = last(w, 'ask-pm');
-    // C2 の roster が書く見出しと本文の頭に替える（C1 の roster は書かない）。
-    writeFileSync(join(w.tpm.state.dir, 'log.jsonl'), log(w).map(l => l.id === asked.id ? { ...l, heading: 'ask-ceo', text: l.text.replace('【ask-pm】', '【ask-ceo】') } : l).map(l => `${JSON.stringify(l)}\n`).join(''));
+    const asked = last(w, 'ask-ceo');
+    // C2 より前の roster が書いた見出しと本文の頭に替える。
+    writeFileSync(join(w.tpm.state.dir, 'log.jsonl'), log(w).map(l => l.id === asked.id ? { ...l, heading: 'ask-pm', text: l.text.replace('【ask-ceo】', '【ask-pm】') } : l).map(l => `${JSON.stringify(l)}\n`).join(''));
     w.pass(60_000);
-    expect(wait(w.tpm, 'pm', '案').at(-1)).toMatch(new RegExp(`^伝えた時刻: 【ask-pm】.+（id ${asked.id}）に `));
+    expect(wait(w.tpm, 'ceo', '案').at(-1)).toMatch(new RegExp(`^伝えた時刻: 【ask-ceo】.+（id ${asked.id}）に `));
     w.pass(60_000);
     const input = w.tpm.now().toISOString();
     await mailPrompt(w.tpm, JSON.stringify({ prompt: '案 A で' }));
     w.pass(30_000);
     await answer(w.tpm, KEY, { text: '「案 A で」', urls: [url] });
-    expect(last(w, 'answer')).toMatchObject({ replyTo: asked.id, routeId: asked.id, causeBy: 'reply', pmInputAt: input });
-    // 命令が書いた行は前の名のまま（新しい名の行は、試験が替えた 1 行だけ）。
-    expect(log(w).filter(l => /ceo/.test(l.heading) || 'ceoInputAt' in l).map(l => l.id)).toEqual([asked.id]);
+    expect(last(w, 'answer')).toMatchObject({ replyTo: asked.id, routeId: asked.id, causeBy: 'reply', ceoInputAt: input });
+    // 命令が書いた行は新しい名（前の名の行は、試験が替えた 1 行だけ）。
+    expect(log(w).filter(l => /-pm$/.test(l.heading) || 'pmInputAt' in l).map(l => l.id)).toEqual([asked.id]);
   });
 
   test('道の欄の無い前の版の【ask-pm】は、開いた数に入れない', async () => {
     const w = await started();
     const old = await w.confirm();
     await askPm(w.se, { url: old, items: ['前の版'], waitingFor: '前' });
-    const legacy = last(w, 'ask-pm');
+    const legacy = last(w, 'ask-ceo');
     writeFileSync(join(w.tpm.state.dir, 'log.jsonl'), log(w).map(l => l.id === legacy.id ? { ...l, routeId: undefined, causeBy: undefined } : l).map(l => `${JSON.stringify(l)}\n`).join(''));
     w.pass(60_000);
     const url = await w.confirm();
     await askPm(w.se, { url, items: ['案'], waitingFor: '案' });
-    const asked = last(w, 'ask-pm');
-    wait(w.tpm, 'pm', '案');
+    const asked = last(w, 'ask-ceo');
+    wait(w.tpm, 'ceo', '案');
     expect(w.tpm.state.lines<Relayed>(RELAYED_FILE).map(l => l.id)).toEqual([asked.id]);
   });
 
@@ -237,16 +237,16 @@ describe('【ask-pm】の伝えた時刻と、【answer】の人の入力の時�
     w.pass(60_000);
     const url = await w.confirm();
     await askPm(w.se, { url, items: ['案'], waitingFor: '案' });
-    wait(w.se, 'pm', '案');
-    wait(w.tpm, 'pm', 'castlist を起こす', { hand: true });
+    wait(w.se, 'ceo', '案');
+    wait(w.tpm, 'ceo', 'castlist を起こす', { hand: true });
     expect(w.tpm.state.lines(RELAYED_FILE)).toEqual([]);
     w.pass(60_000);
     const other = await w.confirm();
     await askPm(w.se, { url: other, items: ['別'], waitingFor: '別' });
-    wait(w.tpm, 'pm', '2 つ');
+    wait(w.tpm, 'ceo', '2 つ');
     expect(w.tpm.state.lines(RELAYED_FILE)).toEqual([]);
     await answer(w.tpm, KEY, { text: '「案 A で」', urls: [url] });
-    expect(last(w, 'answer').pmInputAt).toBeUndefined();
+    expect(last(w, 'answer').ceoInputAt).toBeUndefined();
   });
 });
 
@@ -255,10 +255,10 @@ describe('置き場の記録（pagetray 4.2.0）', () => {
     const w = await started();
     const url = await w.confirm();
     await askPm(w.se, { url, items: ['案'], waitingFor: '案' });
-    const asked = last(w, 'ask-pm');
+    const asked = last(w, 'ask-ceo');
     w.pass(60_000);
     const relayedAt = w.tpm.now().toISOString();
-    wait(w.tpm, 'pm', '案');
+    wait(w.tpm, 'ceo', '案');
     w.pass(60_000);
     const input = w.tpm.now().toISOString();
     await mailPrompt(w.tpm, JSON.stringify({ prompt: '案 A で' }));
@@ -267,7 +267,7 @@ describe('置き場の記録（pagetray 4.2.0）', () => {
     await messageRecordsSettled();
     const record = (id: string): unknown => w.store.messages.get(`${basename(w.tpm.state.dir)}/${id}`);
     expect(record(asked.id)).toMatchObject({ routeId: asked.id, causeBy: 'opened', relayedAt });
-    expect(record(answered.id)).toMatchObject({ routeId: asked.id, causeBy: 'reply', replyTo: asked.id, pmInputAt: input });
+    expect(record(answered.id)).toMatchObject({ routeId: asked.id, causeBy: 'reply', replyTo: asked.id, ceoInputAt: input });
     // 道で集める読み口（偽の置き場も routeId で絞る）。
     expect([...w.store.messages.values()].filter(m => m.routeId === asked.id).map(m => m.id)).toEqual([asked.id, answered.id]);
   });
@@ -332,7 +332,7 @@ describe('ほかの project をまたぐ道', () => {
     const { a, b } = await pair();
     const url = await a.confirm();
     await askPm(a.se, { url, items: ['案'], waitingFor: '案' });
-    const asked = last(a, 'ask-pm');
+    const asked = last(a, 'ask-ceo');
     await answer(a.tpm, KEY, { text: '「案 A で」', urls: [url] });
     const answered = last(a, 'answer');
     await otherTpmAsk(a.tpm, 'web-capture', { text: '案 A の用意を', waitingFor: '用意', for: answered.id });

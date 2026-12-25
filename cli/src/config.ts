@@ -7,7 +7,7 @@ import { composeMcp, mcpField, type McpServer } from './mcp.ts';
 import { CLIS, type CliChoice, type RoleName, type RoleSettings } from './protocol.ts';
 import { shellQuote } from './shell.ts';
 import { readConfig, readSkillSets, TpmError } from './skill-sets.ts';
-import { formerUnknown } from './renamed.ts';
+import { currentUnknown } from './renamed.ts';
 
 /** 課題管理の道具。none は「記録を書かない」。 */
 export const TRACKERS = ['jira', 'github', 'none'] as const;
@@ -34,7 +34,7 @@ export type MessageRoute = typeof MESSAGE_ROUTES[number];
  * pm-only: Product Manager だけ（どのメンバーも、承認があっても打てない。Product Manager が自分の terminal で直に打つ）。
  * 並びは緩い順で、設定を合わせる時は後ろ（厳しい方）を取る。
  */
-export const GUARDS = ['free', 'tpm', 'pm', 'pm-only'] as const;
+export const GUARDS = ['free', 'tpm', 'ceo', 'ceo-only'] as const;
 /** 環境の手続きの名前。 */
 export type Guard = typeof GUARDS[number];
 
@@ -83,7 +83,7 @@ export interface InfraEnv {
 }
 
 /** 持ち主の欄が判じに効く手続き（自由と PM だけは、持ち主に依らず決まる。t-sgnw）。 */
-export const OWNER_GUARDS: readonly Guard[] = ['tpm', 'pm'];
+export const OWNER_GUARDS: readonly Guard[] = ['tpm', 'ceo'];
 
 /** 持ち主の欄に書ける字（project の folder の名。state.ts の PROJECT_NAME と同じ形）。 */
 const OWNER_NAME = /^[A-Za-z0-9._-]{1,128}$/;
@@ -427,7 +427,7 @@ function infraField(value: unknown, configFile: string): Record<string, InfraEnv
     if (e.guard === undefined) throw new TpmError(`${configFile} の infra.${name}.guard がありません（${GUARDS.join('・')}）`);
     infra[name] = {
       // 新しい名の手続き（ceo・ceo-only）は前の名に寄せて読む（C2 で設定を書き換える。t-pdu8）。
-      guard: oneOf(formerUnknown(e.guard), GUARDS, 'free', `infra.${name}.guard`, configFile),
+      guard: oneOf(currentUnknown(e.guard), GUARDS, 'free', `infra.${name}.guard`, configFile),
       match: match as string[],
       ...startFields(e, name, configFile),
       ...ownerField(e, name, configFile),

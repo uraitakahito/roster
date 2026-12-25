@@ -49,8 +49,8 @@ describe('splitCommands', () => {
 const infra: Record<string, InfraEnv> = {
   'apple-container': { guard: 'free', match: ['container '] },
   'windmill': { guard: 'tpm', match: ['wmill '] },
-  'aws-staging': { guard: 'pm', match: ['aws ', 'ssh staging'] },
-  'castlist': { guard: 'pm-only', match: ['container stop castlist'] },
+  'aws-staging': { guard: 'ceo', match: ['aws ', 'ssh staging'] },
+  'castlist': { guard: 'ceo-only', match: ['container stop castlist'] },
 };
 const now = new Date('2026-11-20T12:00:00.000Z');
 const open: Approval = { until: '2026-11-20T12:30:00.000Z' };
@@ -140,7 +140,7 @@ describe('touched: 命令の語で当てる（t-7j37。台帳 #253）', () => {
   // 4 つの repo の設定と同じ形（* の項目は、今の項目と並べて足した物）。
   const real: Record<string, InfraEnv> = {
     callboard: { guard: 'tpm', match: ['--name callboard', 'container stop callboard', 'container rm callboard', '--name=callboard'] },
-    castlist: { guard: 'pm-only', match: ['--name castlist.box', 'container stop castlist.box', 'container volume delete castlist-data', 'container volume rm castlist-data', '-v castlist-data', 'container volume delete castlist-data*', 'container volume rm castlist-data*', '-v castlist-data*'] },
+    castlist: { guard: 'ceo-only', match: ['--name castlist.box', 'container stop castlist.box', 'container volume delete castlist-data', 'container volume rm castlist-data', '-v castlist-data', 'container volume delete castlist-data*', 'container volume rm castlist-data*', '-v castlist-data*'] },
     pagetray: { guard: 'tpm', match: ['--name pagetray', 'container stop pagetray', 'container volume rm pagetray-data', '-v pagetray-data', 'container volume rm pagetray-data*', '-v pagetray-data*'] },
   };
   const hit = (command: string): string[] => touched(command, real);
@@ -222,7 +222,7 @@ describe('touched: 命令の語で当てる（t-7j37。台帳 #253）', () => {
 describe('touched: 名を書かずに的を選ぶ命令（t-9tac）', () => {
   const real: Record<string, InfraEnv> = {
     callboard: { guard: 'tpm', match: ['--name callboard', 'container start callboard', 'container stop callboard', 'container kill callboard', 'container rm callboard'] },
-    castlist: { guard: 'pm-only', match: ['--name castlist.box', 'container stop castlist.box', 'container delete castlist.box', 'container volume delete castlist-data*', 'container v rm castlist-data*', '-v castlist-data*'] },
+    castlist: { guard: 'ceo-only', match: ['--name castlist.box', 'container stop castlist.box', 'container delete castlist.box', 'container volume delete castlist-data*', 'container v rm castlist-data*', '-v castlist-data*'] },
     builder: { guard: 'tpm', match: ['--name buildkit', 'container builder start', 'container builder stop', 'container stop buildkit'] },
   };
   const hit = (command: string): string[] => touched(command, real);
@@ -329,7 +329,7 @@ describe('環境の手続き', () => {
   test('roster castlist upgrade は DevOps Engineer メンバーだけ、--migrate は加えて PM の承認の期限の中だけ（t-gbh2）', () => {
     const upgrade: Record<string, InfraEnv> = {
       'castlist-upgrade': { guard: 'tpm', match: ['roster castlist upgrade'] },
-      'castlist-migrate': { guard: 'pm', match: ['roster castlist upgrade --migrate'] },
+      'castlist-migrate': { guard: 'ceo', match: ['roster castlist upgrade --migrate'] },
     };
     const judgeUpgrade = (command: string, role: RoleName | undefined, approval?: Approval) =>
       judge({ command, role, project: 'ai', config: { infra: upgrade, trackers: { jira: [], github: [] } }, approvals: { 'castlist-migrate': approval }, now }).allow;
@@ -1561,7 +1561,7 @@ describe('この repo の設定の、名を書かない命令と container-syste
     judge({ command, role, project: 'ai', config: { infra: own, trackers: { jira: [], github: [] } }, approvals: {}, now }).allow;
 
   test('container-system の手続きは PM だけ', () => {
-    expect(own['container-system']?.guard).toBe('pm-only');
+    expect(own['container-system']?.guard).toBe('ceo-only');
   });
 
   test.each([
@@ -1699,7 +1699,7 @@ describe('名を = で繋ぐ形と、volume の長い旗（t-vp6r。台帳 #291�
     const castlist = readRolesConfig(sibling('castlist')).infra;
     const judgeCastlist = judgeIn(castlist);
     test('手続きは PM だけ', () => {
-      expect(castlist.castlist?.guard).toBe('pm-only');
+      expect(castlist.castlist?.guard).toBe('ceo-only');
     });
     test.each([
       'container run -d --name=castlist.box -p 127.0.0.1:8802:8080 --volume castlist-data-v1:/data ghcr.io/uraitakahito/castlist:v2.0.0',
@@ -1951,7 +1951,7 @@ describe('宣言に無い動詞で、環境の名を的にする命令（t-d37r�
   // 項目を整えた後の castlist の宣言の形（隣の repo の本体が無い CI でも流す）。
   const castlistInfra: Record<string, InfraEnv> = {
     castlist: {
-      guard: 'pm-only',
+      guard: 'ceo-only',
       match: ['--name castlist.box', 'container start castlist.box', 'container stop castlist.box', 'container rm castlist.box', '--name castlist', 'container stop castlist', 'container volume delete castlist-data*', 'container volume rm castlist-data*', '-v castlist-data*', 'container v rm castlist-data*'],
     },
   };
@@ -2110,7 +2110,7 @@ describe('宣言に無い動詞で、環境の名を的にする命令（t-d37r�
 // 項目の別の書き方（--name=X・--volume X）を、そろえて読む（t-d37r）。これで、前の guard のために並べた --name=X・--volume X の項目を外せる。
 // t-d37r では字の含みでも見て、container の語の無い包み（./up.sh）の旗にも当てていた。t-wdgr から、頭が旗の項目は container の命令にだけ当てる。
 describe('項目の別の書き方（t-d37r・t-wdgr）', () => {
-  const infra: Record<string, InfraEnv> = { castlist: { guard: 'pm-only', match: ['--name castlist.box', '-v castlist-data*'] } };
+  const infra: Record<string, InfraEnv> = { castlist: { guard: 'ceo-only', match: ['--name castlist.box', '-v castlist-data*'] } };
   const allow = (command: string) => judge({ command, role: 'software-engineer', project: 'ai', config: { infra, trackers: { jira: [], github: [] } }, approvals: {}, now }).allow;
   test.each([
     'container run -d --name=castlist.box img',
@@ -2136,7 +2136,7 @@ describe('項目の別の書き方（t-d37r・t-wdgr）', () => {
 describe('設定の項目を外しても、止まる形が変わらない（t-d37r）', () => {
   const before: Record<string, InfraEnv> = {
     castlist: {
-      guard: 'pm-only',
+      guard: 'ceo-only',
       match: ['--name castlist.box', '--name=castlist.box', '--name=castlist', 'container start castlist.box', 'container stop castlist.box', 'container kill castlist.box', 'container delete castlist.box', 'container rm castlist.box', '--name castlist', 'container start castlist', 'container stop castlist', 'container kill castlist', 'container delete castlist', 'container rm castlist', 'container volume delete castlist-data', 'container volume rm castlist-data', '-v castlist-data', 'container volume delete castlist-data*', 'container volume rm castlist-data*', '-v castlist-data*', '--volume castlist-data', '--volume castlist-data*', 'container v delete castlist-data*', 'container v rm castlist-data*'],
     },
     callboard: {
@@ -2146,7 +2146,7 @@ describe('設定の項目を外しても、止まる形が変わらない（t-d3
   };
   const after: Record<string, InfraEnv> = {
     castlist: {
-      guard: 'pm-only',
+      guard: 'ceo-only',
       match: ['--name castlist.box', 'container start castlist.box', 'container stop castlist.box', 'container kill castlist.box', 'container delete castlist.box', 'container rm castlist.box', '--name castlist', 'container start castlist', 'container stop castlist', 'container kill castlist', 'container delete castlist', 'container rm castlist', 'container volume delete castlist-data*', 'container volume rm castlist-data*', '-v castlist-data*', 'container v delete castlist-data*', 'container v rm castlist-data*'],
     },
     callboard: {
@@ -2243,7 +2243,7 @@ describe('字の含みを効かせていた形（t-y67q・t-wdgr）', () => {
   const K = 'container volume rm castlist-data-v1';
   const envs: Record<string, InfraEnv> = {
     callboard: { guard: 'tpm', match: ['--name callboard', 'container start callboard', 'container stop callboard', 'container rm callboard'] },
-    castlist: { guard: 'pm-only', match: ['--name castlist.box', 'container stop castlist.box', 'container rm castlist.box', 'container volume rm castlist-data*', '-v castlist-data*'] },
+    castlist: { guard: 'ceo-only', match: ['--name castlist.box', 'container stop castlist.box', 'container rm castlist.box', 'container volume rm castlist-data*', '-v castlist-data*'] },
     pagetray: { guard: 'tpm', match: ['--name pagetray.box', 'container stop pagetray.box', 'container volume rm pagetray-data*', '-v pagetray-data*'] },
     builder: { guard: 'tpm', match: ['--name buildkit', 'container builder start', 'container builder stop'] },
   };
@@ -2436,7 +2436,7 @@ describe('字の含みを効かせていた形（t-y67q・t-wdgr）', () => {
 describe('命令の位置の語で当てる（t-wdgr）', () => {
   const envs: Record<string, InfraEnv> = {
     'callboard': { guard: 'tpm', match: ['--name callboard', 'container start callboard', 'container stop callboard', 'container rm callboard'] },
-    'castlist': { guard: 'pm-only', match: ['--name castlist.box', 'container stop castlist.box', 'container rm castlist.box', 'container volume rm castlist-data*', '-v castlist-data*'] },
+    'castlist': { guard: 'ceo-only', match: ['--name castlist.box', 'container stop castlist.box', 'container rm castlist.box', 'container volume rm castlist-data*', '-v castlist-data*'] },
     'castlist-upgrade': { guard: 'tpm', match: ['roster castlist upgrade'] },
     'pagetray': { guard: 'tpm', match: ['--name pagetray.box', 'container stop pagetray.box', 'container volume rm pagetray-data*', '-v pagetray-data*'] },
     'authzdesk': { guard: 'tpm', match: ['container start authzdesk*'] },
@@ -2709,7 +2709,7 @@ describe('環境の持ち主（t-sgnw の段 1: 断らずに記録する）', ()
   const shared = {
     hepta: { guard: 'tpm', match: ['--name fake-hepta', 'container stop fake-hepta', 'container delete fake-hepta'], owner: 'ai' },
     kit: { guard: 'tpm', match: ['--name fake-kit', 'container builder stop', 'container stop fake-kit'], owner: 'ai' },
-    ledger: { guard: 'pm-only', match: ['container stop fake-ledger'], owner: 'ai' },
+    ledger: { guard: 'ceo-only', match: ['container stop fake-ledger'], owner: 'ai' },
     mine: { guard: 'tpm', match: ['container stop fake-mine'] },
   };
   const pair = () => {

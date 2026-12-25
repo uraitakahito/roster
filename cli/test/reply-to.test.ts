@@ -71,7 +71,7 @@ function launchRow(w: World, id: string, url: string = BRIEF): void {
 describe('見出しの表の役（turn）', () => {
   test('返事の見出しは、返事の先の見出しを表に持つ。どれも頼みの見出し', () => {
     const answers = Object.fromEntries(Object.entries(HEADINGS).flatMap(([id, h]) => typeof h.turn === 'object' ? [[id, [...h.turn.answers]]] : []));
-    expect(answers).toEqual({ 'done': ['brief'], 'end': ['dismiss'], 'review': ['ask-review'], 'answer': ['ask-pm'], 'notify': ['ask-tpm', 'ask-devops', 'ask-lead'], 'notify-other-tpm': ['ask-other-tpm'] });
+    expect(answers).toEqual({ 'done': ['brief'], 'end': ['dismiss'], 'review': ['ask-review'], 'answer': ['ask-ceo'], 'notify': ['ask-tpm', 'ask-devops', 'ask-lead'], 'notify-other-tpm': ['ask-other-tpm'] });
     const turns: Record<string, unknown> = Object.fromEntries(Object.entries(HEADINGS).map(([id, h]) => [id, h.turn]));
     for (const asked of Object.values(answers).flat()) expect(turns[asked]).toBe('request');
   });
@@ -228,13 +228,13 @@ describe('頼みが前の頼みを閉じる時も、先を付ける', () => {
     expect(b3?.replyTo).toBe(idOf(b2));
   });
 
-  test('【answer】は、答えた確認を送った【ask-pm】を先にする。置き換える【ask-pm】（--supersede）は、置き換えた【ask-pm】を先にする', async () => {
+  test('【answer】は、答えた確認を送った【ask-ceo】を先にする。置き換える【ask-ceo】（--supersede）は、置き換えた【ask-ceo】を先にする', async () => {
     const w = await started();
     const c1 = await w.put(w.se, 'confirm');
     await askPm(w.se, { url: c1, items: ['案の選択'], waitingFor: '案' });
     const c2 = await w.put(w.se, 'confirm');
     await askPm(w.se, { url: c2, items: ['案の選択（直した）'], waitingFor: '案', supersede: [c1] });
-    const [first, second] = rows(w, 'ask-pm');
+    const [first, second] = rows(w, 'ask-ceo');
     expect(first?.replyTo).toBeUndefined();
     expect(second?.replyTo).toBe(idOf(first));
     await answer(w.tpm, KEY, { text: 'A で' });

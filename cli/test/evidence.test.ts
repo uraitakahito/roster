@@ -86,13 +86,13 @@ describe('wait の移り（waits.jsonl）', () => {
     const w = await started();
     wait(w.se, 'work', '実装');
     await reportDone(w.se, { kind: 'result', summary: 's', remaining: 'なし', decisions: 'なし', points: [] });
-    wait(w.tpm, 'pm', '指示');
+    wait(w.tpm, 'ceo', '指示');
     expect(w.tpm.state.lines<WaitChange>('waits.jsonl').map(l => [l.by, l.address, l.text])).toEqual([
       // メンバーの名乗り（roster hello）の状態も残す（roster time が、名乗りから数え始める）。
       ['t-x7k2', 'file:1', '作業中: 依頼書を読む'],
       ['t-x7k2', 'file:1', '作業中: 実装'],
       ['t-x7k2', 'file:1', '回答待ち(TPM): 次の依頼'],
-      ['tpm', 'file:tpm', '回答待ち(PM): 指示'],
+      ['tpm', 'file:tpm', '回答待ち(CEO): 指示'],
     ]);
   });
 });

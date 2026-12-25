@@ -24,7 +24,7 @@ const OLD = 'ghcr.io/uraitakahito/castlist:v4.1.0';
 const repo = join(import.meta.dirname, '..', '..');
 const INFRA = {
   'castlist-upgrade': { guard: 'tpm', match: ['roster castlist upgrade'] },
-  'castlist-migrate': { guard: 'pm', match: ['roster castlist upgrade --migrate'] },
+  'castlist-migrate': { guard: 'ceo', match: ['roster castlist upgrade --migrate'] },
 };
 
 const freePort = (): Promise<number> => new Promise((resolve, reject) => {

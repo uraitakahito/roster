@@ -16,7 +16,7 @@ import { returnedIds, seenTimes, type Seen } from '../seen.ts';
 import { memberSessionsAt, sessionUrl } from './castlist-read.ts';
 import { putPage } from './page.ts';
 import { roleOf } from './infra.ts';
-import { formerHeading, sentLog } from '../renamed.ts';
+import { currentHeading, sentLog } from '../renamed.ts';
 
 /** 件の前後を拾う分の既定。 */
 export const DEFAULT_MINUTES = 30;
@@ -91,8 +91,8 @@ function seenNote(m: Sent, seen: Seen | undefined, returned: Set<string>): strin
 
 /** 見出しの向き（メンバーから・TPM メンバーから）。知らない見出しは undefined。 */
 const direction = (heading: string): 'role' | 'tpm' | undefined => {
-  const former = formerHeading(heading);
-  return Object.hasOwn(HEADINGS, former) ? HEADINGS[former as HeadingId].from : undefined;
+  const current = currentHeading(heading);
+  return Object.hasOwn(HEADINGS, current) ? HEADINGS[current as HeadingId].from : undefined;
 };
 
 /** じかのやりとりの相手の Key（課題のメンバー ⇄ その課題の Staff Engineer メンバー）。 */

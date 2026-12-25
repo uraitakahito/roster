@@ -325,7 +325,7 @@ describe('返事の状態（SetReplyState）と返事待ちの一覧（ListPages
 
   test('ほかの相手を待っている（409 の Conflict）・無いページ（404 の NotFound）は、今と同じ訳', async () => {
     const conflict = setup(r => r.path.endsWith('/reply') ? { status: 409, type: 'Conflict', body: 'そのページは、on の相手の返事を待っていない' } : undefined);
-    expect(await thrown(() => pageReply(conflict.tpm, [url(conflict)], { answered: true }))).toMatch(/^そのページは、--on pm の相手の返事を待っていません/);
+    expect(await thrown(() => pageReply(conflict.tpm, [url(conflict)], { answered: true }))).toMatch(/^そのページは、--on ceo の相手の返事を待っていません/);
     const missing = setup(r => r.path.endsWith('/reply') ? { status: 404, type: 'NotFound', body: 'そのページは無い' } : undefined);
     expect(await thrown(() => pageReply(missing.tpm, [url(missing)], { answered: true }))).toBe(`そのページは置き場にありません: ${url(missing)}`);
   });

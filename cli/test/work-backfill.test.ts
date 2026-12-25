@@ -168,7 +168,7 @@ describe('roster castlist work-backfill', () => {
     incident(tpm, 3, { source: 'remaining', type: undefined });
     incident(tpm, 4, { project: 'other-project' });
     incident(tpm, 5, { source: 'watch' });
-    incident(tpm, 6, { source: 'pm-hand' });
+    incident(tpm, 6, { source: 'ceo-hand' });
     const puts = writes();
     const r = await workBackfill(tpm, { yes: true });
     expect(r.counts.incident.time).toBe(1);

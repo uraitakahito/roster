@@ -21,7 +21,7 @@ const WORK = '作業中';
 /** Staff Engineer メンバーが、次の頼みを待つ間の名（課題のメンバーが判定を待つ「レビュー待ち」と分ける）。 */
 const NEXT_ASK = '次の頼み待ち';
 /** 状態の種類（WAIT の字の頭）と、出す名。 */
-const NAMES: Record<WaitKind, string> = { work: WORK, pm: 'PM 待ち', tpm: 'TPM 待ち', lead: 'Lead 待ち', review: 'レビュー待ち' };
+const NAMES: Record<WaitKind, string> = { work: WORK, ceo: 'CEO 待ち', tpm: 'TPM 待ち', lead: 'Lead 待ち', review: 'レビュー待ち' };
 /** 名を出す順（決まった名。ほかの名は、出てきた順に後ろへ）。 */
 const ORDER = [...Object.values(NAMES), NEXT_ASK];
 

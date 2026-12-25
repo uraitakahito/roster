@@ -244,7 +244,7 @@ export interface PageListOptions {
 
 /** `--on` の値を読む。無ければ Product Manager。 */
 function partyOption(value: string | undefined): Party {
-  if (value === undefined) return 'pm';
+  if (value === undefined) return 'ceo';
   const on = party(value);
   if (on === undefined) throw new TpmError('--on は pm（Product Manager）・review（レビューのメンバー）・tpm（TPM メンバー）のどれかにしてください');
   return on;
@@ -269,7 +269,7 @@ export async function pageList(ctx: Context, options: PageListOptions): Promise<
   if (options.on !== undefined && reply === undefined) throw new TpmError('--on は --reply と一緒に付けてください（待ちの相手で、返事の状態を絞る）');
   const on = partyOption(options.on);
   if (reply !== undefined) query.set('reply', reply);
-  if (on !== 'pm') query.set('on', on);
+  if (on !== 'ceo') query.set('on', on);
   const r = await pagesRequest(ctx, { op: 'ListPages', query });
   if (r.code === '000') throw down(ctx, '');
   if (r.code !== '200') throw new TpmError(`置き場が一覧を返しませんでした（${r.code}）: ${reason(r.body)}`);
@@ -439,7 +439,7 @@ export async function pageDelete(ctx: Context, urls: string[], options: PageDele
     for (const local of target.local) removeLocal(dir, local);
     removed.push(gone);
   }
-  for (const p of audits) appendAudit(ctx, { kind: 'page-deleted', url: `${pagesUrl(ctx.env)}${p.path}`, by: actor(ctx.env).by, pm: options.pm ?? '' });
+  for (const p of audits) appendAudit(ctx, { kind: 'page-deleted', url: `${pagesUrl(ctx.env)}${p.path}`, by: actor(ctx.env).by, ceo: options.pm ?? '' });
   const [gonePages, goneFiles] = [removed.flatMap(g => g.pages), removed.flatMap(g => g.files)];
   return [
     `消した: ${gonePages.length} 枚（控えも消した）`,

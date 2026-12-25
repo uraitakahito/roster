@@ -27,8 +27,8 @@ export const CASTLIST_VOLUME = 'castlist-data-v1';
 /** castlist の docs（動かし方）。 */
 export const CASTLIST_DOCS = 'https://uraitakahito.github.io/castlist/';
 
-/** Product Manager のセッションの鍵の付随する id。 */
-export const PM_REF = 'tpm.person:product-manager';
+/** CEO のセッションの鍵の付随する id（C2 より前は tpm.person:product-manager。castlist には前の鍵のセッションが残る）。 */
+export const CEO_REF = 'tpm.person:ceo';
 
 /** 送り手の時計と castlist の時計の差の上限（ミリ秒）。超えたら、台帳に挙げるよう 1 行出す。 */
 const MAX_SKEW_MS = 2000;
@@ -323,7 +323,7 @@ export async function putWork(ctx: Sender, url: string, id: string, body: WorkIn
 
 /** 待ちの種類（castlist の WaitKind。roster の `roster wait` の種類と、ほかの字の `other`）。 */
 // ceo は型だけ（castlist 6.5.0 から受ける値。C1 の roster は送らない: waitKindOf は pm を返す。t-pdu8）。
-export type CastlistWaitKind = 'work' | 'pm' | 'ceo' | 'tpm' | 'review' | 'lead' | 'other';
+export type CastlistWaitKind = 'work' | 'ceo' | 'tpm' | 'review' | 'lead' | 'other';
 
 /** 待ちの 1 行の本文（欄の名は castlist の PutWait の名。issuer は putWaitRow が足す）。text は、種類だけの待ちなら無い。 */
 export interface WaitInput {
@@ -592,9 +592,9 @@ export const issuerOf = (ctx: Pick<Context, 'state'>): string => castlistIssuer(
 export const claudeSessionRef = (sid: string): string => sessionRef({ cli: 'claude', id: sid });
 
 /** 人の Product Manager を登録する（roster start。鍵が同じなので何度打っても同じセッション）。 */
-export async function registerPm(ctx: Context, url: string): Promise<Reply> {
-  const [type = '', value = ''] = PM_REF.split(':');
-  return registerSession(ctx, url, { kind: 'human', namePrefix: 'product-manager', labels: { 'tpm.project': ctx.project }, bindings: [{ type, value }] });
+export async function registerCeo(ctx: Context, url: string): Promise<Reply> {
+  const [type = '', value = ''] = CEO_REF.split(':');
+  return registerSession(ctx, url, { kind: 'human', namePrefix: 'ceo', labels: { 'tpm.project': ctx.project }, bindings: [{ type, value }] });
 }
 
 /** この session のメンバー: 名の接頭辞・役割・Key。 */

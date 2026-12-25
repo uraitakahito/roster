@@ -613,7 +613,7 @@ describe('roster page delete', () => {
     // Auditor のページが入っていなければ、今までどおり消せる。
     expect((await pageDelete(s.tpm, [s.url('t-x7k2', 'plan-1.html')], { yes: true }))[0]).toBe('消した: 1 枚（控えも消した）');
     expect(await pageDelete(s.tpm, [audit(1)], { yes: true, pm: '秘密が写っていたので消して' })).toEqual(['消した: 1 枚（控えも消した）', `- ${audit(1)}`]);
-    expect(readAudits(s.tpm)).toEqual([{ at: '2026-11-20T12:00:00.000Z', kind: 'page-deleted', url: audit(1), by: 'tpm', pm: '秘密が写っていたので消して' }]);
+    expect(readAudits(s.tpm)).toEqual([{ at: '2026-11-20T12:00:00.000Z', kind: 'page-deleted', url: audit(1), by: 'tpm', ceo: '秘密が写っていたので消して' }]);
     await expect(pagePath(s.tpm, audit(2))).resolves.toBeDefined();
   });
 

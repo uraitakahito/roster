@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
 import type * as Castlist from '../gen/castlist-client/dist-types/index.js';
-import { castlistClient, castlistIssuer, launchSession, memberPrefix, projectPrefix, registerPm } from '../src/castlist.ts';
+import { castlistClient, castlistIssuer, launchSession, memberPrefix, projectPrefix, registerCeo } from '../src/castlist.ts';
 import { TpmError } from '../src/skill-sets.ts';
 import { askingJapanese, withoutAwsMiddleware } from '../src/clients.ts';
 import { castlistGuard, readSession, sessionStart } from '../src/commands/castlist.ts';
@@ -62,7 +62,7 @@ function nextMember(answer?: (seen: Seen) => Answer | undefined, env: NodeJS.Pro
 /** 起こしの印（roster start の 1 行が付ける環境変数）。 */
 const LAUNCH = {
   ROSTER_LAUNCH: 'launch-tpm',
-  ROSTER_LAUNCHED_BY: 'tpm.person:product-manager',
+  ROSTER_LAUNCHED_BY: 'tpm.person:ceo',
   ROSTER_LAUNCH_MODEL: 'claude-opus-5-5',
   ROSTER_LAUNCH_EFFORT: 'medium',
   ROSTER_LAUNCH_FRESH: '1',
@@ -129,7 +129,7 @@ describe('castlist の client を作る所（castlistClient）', () => {
 
   test('castlist が止まっていれば（つながらない）、登録の答えは down', async () => {
     const w = world({ castlist: dead });
-    expect(await registerPm(w.tpm, dead)).toEqual({ kind: 'down' });
+    expect(await registerCeo(w.tpm, dead)).toEqual({ kind: 'down' });
   });
 
   test('生成した client は使う時だけ読む（castlist の命令の module を読んだだけでは読まない）', () => {
@@ -164,7 +164,7 @@ describe('castlist の client の守り（review-33）', () => {
     try {
       const w = world({ castlist: url });
       const started = Date.now();
-      expect(await registerPm(w.tpm, url)).toEqual({ kind: 'down' });
+      expect(await registerCeo(w.tpm, url)).toEqual({ kind: 'down' });
       expect(Date.now() - started).toBeLessThan(7500);
     }
     finally {
@@ -175,16 +175,16 @@ describe('castlist の client の守り（review-33）', () => {
 
   test('2xx の答えの本文を読めなければ、断られた（refused）でなく、読めない答えとして down', async () => {
     const { ctx } = nextMember(() => ({ status: 201, raw: 'not json' }));
-    expect(await registerPm(ctx, dead)).toEqual({ kind: 'down' });
+    expect(await registerCeo(ctx, dead)).toEqual({ kind: 'down' });
   });
 
   test.each([
     ['session が無い', {}],
-    ['session.id が空', { session: { id: '', name: 'product-manager.1', kind: 'human' } }],
+    ['session.id が空', { session: { id: '', name: 'ceo.1', kind: 'human' } }],
     ['session.name が空', { session: { id: SESSION, name: '', kind: 'human' } }],
   ])('登録の答えに %s（生成した client は空や undefined で埋める）は、既定の値で進めず、読めない答えとして down', async (_name, body) => {
     const { ctx } = nextMember(seen => seen.path === '/api/sessions' ? { status: 201, body: { ...body, created: true } } : undefined);
-    expect(await registerPm(ctx, dead)).toEqual({ kind: 'down' });
+    expect(await registerCeo(ctx, dead)).toEqual({ kind: 'down' });
   });
 
   test('生成した client を読めなければ、pnpm install --frozen-lockfile を打つよう言う誤りで止まる（guard はこれを 2 で止める）', async () => {
@@ -193,7 +193,7 @@ describe('castlist の client の守り（review-33）', () => {
       throw new Error('Cannot find module \'@smithy/core\'');
     };
     const member: Context = { ...ctx, clients: { ...ctx.clients, castlist: unreadable } };
-    await expect(registerPm(member, dead)).rejects.toThrow(/生成した castlist の client を読めません.*pnpm install --frozen-lockfile/s);
+    await expect(registerCeo(member, dead)).rejects.toThrow(/生成した castlist の client を読めません.*pnpm install --frozen-lockfile/s);
   });
 
   test('送る物のある guard は、生成した client を読めなければ、素通りさせずに止める（install を言う訳で）', async () => {
@@ -211,7 +211,7 @@ describe('castlist の client の守り（review-33）', () => {
     const { ctx } = nextMember();
     const renamed = () => withoutAwsMiddleware({ middlewareStack: { remove: () => false } }) as never;
     const member: Context = { ...ctx, clients: { ...ctx.clients, castlist: renamed } };
-    const message = await registerPm(member, dead).then(() => '', (e: unknown) => (e as Error).message);
+    const message = await registerCeo(member, dead).then(() => '', (e: unknown) => (e as Error).message);
     expect(message).toMatch(/^生成した client から recursionDetectionMiddleware を外せない（@aws-sdk\/core の名が替わった。/);
     expect(message).not.toMatch(/pnpm install/);
   });
@@ -240,7 +240,7 @@ describe('castlist の client の守り（review-33）', () => {
     vi.stubEnv('AWS_LAMBDA_FUNCTION_NAME', 'f');
     vi.stubEnv('_X_AMZN_TRACE_ID', 'Root=1-00000000-000000000000000000000000');
     const { ctx, seen } = nextMember();
-    expect((await registerPm(ctx, dead)).kind).toBe('ok');
+    expect((await registerCeo(ctx, dead)).kind).toBe('ok');
     expect(seen.length).toBe(1);
     expect(Object.keys(seen[0]?.headers ?? {}).map(k => k.toLowerCase())).not.toContain('x-amzn-trace-id');
   });
@@ -291,7 +291,7 @@ describe('書く道', () => {
     expect(register?.body).not.toHaveProperty('name_prefix');
     expect(register?.body).not.toHaveProperty('sent_at');
     expect(entered?.body).toMatchObject({ issuer, by: `claude.session:${SID}`, type: 'entered', detail: {} });
-    expect(link?.body).toMatchObject({ issuer, type: 'launched', from: 'tpm.person:product-manager', to: `claude.session:${SID}` });
+    expect(link?.body).toMatchObject({ issuer, type: 'launched', from: 'tpm.person:ceo', to: `claude.session:${SID}` });
     for (const s of seen) {
       expect(sentAtOk(s.body)).toBe(true);
       expect(s.headers['content-type']).toBe('application/json');
@@ -315,13 +315,13 @@ describe('書く道', () => {
 
   test('Product Manager の登録（roster start）も RegisterSession で送り、答えは id・名・種類・created', async () => {
     const { ctx, seen } = nextMember();
-    expect(await registerPm(ctx, dead)).toEqual({
+    expect(await registerCeo(ctx, dead)).toEqual({
       kind: 'ok',
       code: 201,
-      body: { id: SESSION, name: 'product-manager.1', kind: 'human', created: true },
-      text: JSON.stringify({ id: SESSION, name: 'product-manager.1', kind: 'human', created: true }),
+      body: { id: SESSION, name: 'ceo.1', kind: 'human', created: true },
+      text: JSON.stringify({ id: SESSION, name: 'ceo.1', kind: 'human', created: true }),
     });
-    expect(seen[0]?.body).toMatchObject({ kind: 'human', namePrefix: 'product-manager', labels: { 'tpm.project': ctx.project }, bindings: [{ type: 'tpm.person', value: 'product-manager' }] });
+    expect(seen[0]?.body).toMatchObject({ kind: 'human', namePrefix: 'ceo', labels: { 'tpm.project': ctx.project }, bindings: [{ type: 'tpm.person', value: 'ceo' }] });
   });
 
   test('503（Unavailable）は busy: guard は混んでいると言って止める（送り直さない）', async () => {

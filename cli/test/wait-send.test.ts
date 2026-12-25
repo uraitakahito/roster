@@ -63,7 +63,7 @@ function member(w: World, key: string, address: string, sid: string): Context {
 async function launched(config: Record<string, unknown> = { castlist: fake.url }): Promise<{ w: World, tpm: Context, se: Context }> {
   const w = world(config);
   await startTpm(w.tpm);
-  const tpm = withEnv(w.tpm, { CLAUDE_CODE_SESSION_ID: tpmSid, ROSTER_LAUNCH: 'launch-tpm', ROSTER_LAUNCHED_BY: 'tpm.person:product-manager' });
+  const tpm = withEnv(w.tpm, { CLAUDE_CODE_SESSION_ID: tpmSid, ROSTER_LAUNCH: 'launch-tpm', ROSTER_LAUNCHED_BY: 'tpm.person:ceo' });
   await sessionStart(tpm, startInput(tpmSid));
   await hello(tpm);
   await assign(tpm, 't-x7k2', SE);
@@ -110,7 +110,7 @@ describe('送る字（waitText）', () => {
   });
   test('種類は字の頭から引き、ほかの字は other', () => {
     expect(waitKindOf('作業中: x')).toBe('work');
-    expect(waitKindOf('回答待ち(PM): x')).toBe('pm');
+    expect(waitKindOf('回答待ち(CEO): x')).toBe('ceo');
     expect(waitKindOf('回答待ち(TPM): x')).toBe('tpm');
     expect(waitKindOf('回答待ち(レビュー): x')).toBe('review');
     expect(waitKindOf('回答待ち(Lead): x')).toBe('lead');
@@ -136,9 +136,9 @@ describe('送る', () => {
   test('wait pm --hand は手待ち、wait pm はそうでない', async () => {
     const { se } = await launched();
     const puts = mark();
-    await change(se, 'pm', 'acli の login', { hand: true });
-    await change(se, 'pm', '答え');
-    expect(puts().map(r => [bodyOf(r).kind, bodyOf(r).hand])).toEqual([['pm', true], ['pm', false]]);
+    await change(se, 'ceo', 'acli の login', { hand: true });
+    await change(se, 'ceo', '答え');
+    expect(puts().map(r => [bodyOf(r).kind, bodyOf(r).hand])).toEqual([['ceo', true], ['ceo', false]]);
   });
   test('番号は session ごとに 1 つずつ増え、控えを消した後も続く', async () => {
     const { se } = await launched();
@@ -153,7 +153,7 @@ describe('送る', () => {
   test('TPM メンバーの名乗り（hello）も、その session の待ちとして送る', async () => {
     const w = world({ castlist: fake.url });
     await startTpm(w.tpm);
-    const tpm = withEnv(w.tpm, { CLAUDE_CODE_SESSION_ID: tpmSid, ROSTER_LAUNCH: 'launch-again', ROSTER_LAUNCHED_BY: 'tpm.person:product-manager' });
+    const tpm = withEnv(w.tpm, { CLAUDE_CODE_SESSION_ID: tpmSid, ROSTER_LAUNCH: 'launch-again', ROSTER_LAUNCHED_BY: 'tpm.person:ceo' });
     await sessionStart(tpm, startInput(tpmSid));
     const puts = mark();
     await hello(tpm);

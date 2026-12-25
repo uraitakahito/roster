@@ -15,7 +15,7 @@ import { assertRead, OTHER_PROJECT_LABEL, SENT_LABEL, toOtherTpm, wait, type Sen
 import { chooseCause, replyRoute } from './route.ts';
 import { recordedPaneTitle } from './tpm-side.ts';
 import { incidentWork, sendWork } from './work.ts';
-import { formerPmField, formerValue, sentLog } from '../renamed.ts';
+import { ceoField, currentValue, sentLog } from '../renamed.ts';
 
 /** 2 人の間で、1 時間に送ってよい数（両向きを合わせて）。越える 1 通を断り、送りを止める（off の印を立てる）。Product Manager の決め（12-24）。 */
 export const OTHER_TPM_LIMIT = 20;
@@ -37,10 +37,10 @@ const CHECK_WORDS = /照らし[^\s:：]{0,4}[:：]/u;
 /** 2 人の間の送りを止める印（相手の space ごと）。自分と相手の両方の状態の folder に書き、どちらかに在れば断る。 */
 interface OffMark {
   at: string
-  /** pm は Product Manager の言葉で止めた、limit は 1 時間の数を越えて命令が止めた。 */
-  by: 'pm' | 'limit'
-  /** Product Manager の言葉（by が pm の時）。 */
-  pm?: string
+  /** ceo は Product Manager の言葉で止めた、limit は 1 時間の数を越えて命令が止めた。 */
+  by: 'ceo' | 'limit'
+  /** Product Manager の言葉（by が ceo の時）。 */
+  ceo?: string
   /** 印を書いた側の space。 */
   from: string
 }
@@ -90,8 +90,8 @@ const offFile = (space: string): string => `other-tpm/off-${space}.jsonc`;
 /** 2 人の間の止めの印。自分の側か相手の側のどちらかに在れば、その印。 */
 function offMark(ctx: Context, peer: Peer): OffMark | undefined {
   const mark = ctx.state.read<OffMark>(offFile(peer.space)) ?? peer.state.read<OffMark>(offFile(ownSpace(ctx)));
-  // 新しい名（by: 'ceo'・欄 ceo）は前の名に寄せる（相手の project の roster が書いた印も読む。t-pdu8）。
-  return mark === undefined ? undefined : { ...formerPmField(mark), by: formerValue(mark.by) as OffMark['by'] };
+  // 前の名（by: 'pm'・欄 pm）は新しい名に寄せる（C2 より前の印と、相手の project の前の roster が書いた印も読む。t-pdu8）。
+  return mark === undefined ? undefined : { ...ceoField(mark), by: currentValue(mark.by) as OffMark['by'] };
 }
 
 /** 止めの印を、両方の状態の folder に書く。 */
@@ -101,8 +101,8 @@ function writeOff(ctx: Context, peer: Peer, mark: OffMark): void {
 }
 
 /** 止めの訳の字。 */
-const offWhy = (mark: OffMark): string => mark.by === 'pm'
-  ? `${mark.at} に Product Manager の言葉で止めた: 「${mark.pm ?? ''}」`
+const offWhy = (mark: OffMark): string => mark.by === 'ceo'
+  ? `${mark.at} に Product Manager の言葉で止めた: 「${mark.ceo ?? ''}」`
   : `${mark.at} に、1 時間に ${OTHER_TPM_LIMIT} 通を越えたので命令が止めた`;
 
 /** 止めてあれば断る。 */
@@ -369,11 +369,11 @@ export function otherTpmSwitch(ctx: Context, project: string, on: boolean, pm: s
     const at = { at: ctx.now().toISOString() };
     ctx.state.write(onFile(peer.space), at);
     peer.state.write(onFile(ownSpace(ctx)), at);
-    ctx.state.append('other-tpm/switches.jsonl', { at: ctx.now().toISOString(), peer: peer.space, on: true, pm });
+    ctx.state.append('other-tpm/switches.jsonl', { at: ctx.now().toISOString(), peer: peer.space, on: true, ceo: pm });
     return [was === undefined ? `${peer.name} の TPM メンバーとの間の送りは、止めてありませんでした（そのまま）` : `${peer.name} の TPM メンバーとの間の送りを戻しました（止めていた訳: ${offWhy(was)}）`];
   }
-  writeOff(ctx, peer, { at: ctx.now().toISOString(), by: 'pm', pm, from: ownSpace(ctx) });
-  ctx.state.append('other-tpm/switches.jsonl', { at: ctx.now().toISOString(), peer: peer.space, on: false, pm });
+  writeOff(ctx, peer, { at: ctx.now().toISOString(), by: 'ceo', ceo: pm, from: ownSpace(ctx) });
+  ctx.state.append('other-tpm/switches.jsonl', { at: ctx.now().toISOString(), peer: peer.space, on: false, ceo: pm });
   return [`${peer.name} の TPM メンバーとの間の送りを、両向きとも止めました。戻すのは roster other-tpm on ${peer.name} --pm "<Product Manager の言葉>"。箱に残った物は、今のまま渡ります`];
 }
 

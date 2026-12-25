@@ -7,7 +7,7 @@ import type { Context } from './context.ts';
 import { actor } from './evidence.ts';
 import { TpmError } from './skill-sets.ts';
 import { projectStateDirsIn, State } from './state.ts';
-import { formerValue } from './renamed.ts';
+import { currentValue } from './renamed.ts';
 
 /** 出来事の種類（`--type` の値）と、出す字。 */
 export const INCIDENT_TYPES = { reliability: '信頼性', safety: '安全性', efficiency: '効率性' } as const;
@@ -27,7 +27,7 @@ export function incidentType(value: string): IncidentType {
  * remaining は【done】の「残り」・【end】の「残っている物」、pm-hand は Product Manager に頼んだ手の操作（`roster wait pm --hand`）、
  * watch は命令が見つけたたまに落ちる試験（roster watch・roster report merged。t-q49q）。
  */
-export type IncidentSource = 'add' | 'report' | 'remaining' | 'pm-hand' | 'watch';
+export type IncidentSource = 'add' | 'report' | 'remaining' | 'ceo-hand' | 'watch';
 
 /** たまに落ちる試験の tag（メンバーが手で書く時も、命令が書く時も、この字。protocol.md の「たまに落ちる試験」）。 */
 export const FLAKY_TAG = 'たまに落ちる試験';
@@ -167,15 +167,15 @@ export function requireLedger(ctx: Pick<Context, 'state'>): void {
 }
 
 /** 件の源と tag の新しい名（ceo-hand）を前の名に寄せる（台帳は project をまたいで 1 つ。t-pdu8）。 */
-const formerIncident = (i: Incident): Incident => ({ ...i, source: formerValue(i.source) as IncidentSource, ...(i.tags === undefined ? {} : { tags: i.tags.map(formerValue) }) });
+const currentIncident = (i: Incident): Incident => ({ ...i, source: currentValue(i.source) as IncidentSource, ...(i.tags === undefined ? {} : { tags: i.tags.map(currentValue) }) });
 
-/** 台帳の全件（どの project の物も）を番号の順に返す。新しい名の値は前の名に寄せる。 */
+/** 台帳の全件（どの project の物も）を番号の順に返す。前の名の値は新しい名に寄せる。 */
 export function readIncidents(ctx: Pick<Context, 'state'>): Incident[] {
   const l = ledger(ctx);
   return l.list('incidents')
     .map(name => l.read<Incident>(`incidents/${name}.jsonc`))
     .filter(i => i !== undefined)
-    .map(formerIncident)
+    .map(currentIncident)
     .sort((a, b) => a.n - b.n);
 }
 
@@ -286,7 +286,7 @@ export function foldIntoIncident(ctx: Context, incident: Incident, more: string,
 
 /** 件の 1 行（`#7 [重い] 効率性 t-8zuk 11-21 09:53「…」tag: 権限`）。 */
 export function incidentLine(i: Incident, here?: string): string {
-  const kind = i.type !== undefined ? INCIDENT_TYPES[i.type] : i.source === 'pm-hand' ? 'PM の手' : '残り';
+  const kind = i.type !== undefined ? INCIDENT_TYPES[i.type] : i.source === 'ceo-hand' ? 'PM の手' : '残り';
   const extra = [
     ...(i.tags.length === 0 ? [] : [`tag: ${i.tags.join('・')}`]),
     ...(i.msg === undefined ? [] : [`msg: ${i.msg}`]),

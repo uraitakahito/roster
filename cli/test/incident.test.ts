@@ -27,13 +27,13 @@ describe('台帳に書く', () => {
     const w = await started();
     expect(add(w, 't-8zuk', 'gh api の書き込みが断られた', { tags: ['権限'] })).toEqual(['台帳に書いた: #1 効率性 t-8zuk 11-20 12:00「gh api の書き込みが断られた」 tag: 権限', '権限: 初めて']);
     add(w, 't-3m36', 'acli でコンポーネントを付けられない', { tags: ['権限'] });
-    expect(add(w, 'AI-21', '画面の操作を頼んだ', { tags: ['権限', 'pm-hand'], msg: 'm-1', severe: true, type: 'safety' })).toEqual([
-      '台帳に書いた: #3 [重い] 安全性 AI-21 11-20 12:00「画面の操作を頼んだ」 tag: 権限・pm-hand msg: m-1',
+    expect(add(w, 'AI-21', '画面の操作を頼んだ', { tags: ['権限', 'ceo-hand'], msg: 'm-1', severe: true, type: 'safety' })).toEqual([
+      '台帳に書いた: #3 [重い] 安全性 AI-21 11-20 12:00「画面の操作を頼んだ」 tag: 権限・ceo-hand msg: m-1',
       '権限: これで 3 件目（前: #1 t-8zuk・#2 t-3m36）',
-      'pm-hand: 初めて',
+      'ceo-hand: 初めて',
       '重い件: すぐ Product Manager に伝える（監査を呼ぶなら、Audit の居場所で /audit <番号>）',
     ]);
-    expect(readIncidents(w.tpm)[2]).toEqual({ n: 3, at: '2026-11-20T12:00:00.000Z', project: projectName(w.tpm), key: 'AI-21', by: 'tpm', role: 'tpm', source: 'add', type: 'safety', text: '画面の操作を頼んだ', tags: ['権限', 'pm-hand'], msg: 'm-1', severe: true, status: 'open' });
+    expect(readIncidents(w.tpm)[2]).toEqual({ n: 3, at: '2026-11-20T12:00:00.000Z', project: projectName(w.tpm), key: 'AI-21', by: 'tpm', role: 'tpm', source: 'add', type: 'safety', text: '画面の操作を頼んだ', tags: ['権限', 'ceo-hand'], msg: 'm-1', severe: true, status: 'open' });
   });
 
   test('種類は英語で書く。日本語なら替わりの値を案内する。事実と tag の形も見る', async () => {
@@ -118,43 +118,43 @@ describe('台帳に書く', () => {
 
   test('roster wait pm --hand は、頼んだ手を pm-hand の件として数える。wait pm のほかには付けられない', async () => {
     const w = await started();
-    expect(wait(w.tpm, 'pm', 'Jira の画面でコンポーネントを付ける', { hand: true })).toEqual([
-      '状態: 回答待ち(PM): Jira の画面でコンポーネントを付ける',
-      '台帳に入れた: #1 PM の手 tpm 11-20 12:00「Jira の画面でコンポーネントを付ける」 tag: pm-hand',
-      'pm-hand: 初めて',
+    expect(wait(w.tpm, 'ceo', 'Jira の画面でコンポーネントを付ける', { hand: true })).toEqual([
+      '状態: 回答待ち(CEO): Jira の画面でコンポーネントを付ける',
+      '台帳に入れた: #1 PM の手 tpm 11-20 12:00「Jira の画面でコンポーネントを付ける」 tag: ceo-hand',
+      'ceo-hand: 初めて',
     ]);
-    wait(w.tpm, 'pm', '指示');
-    expect(wait(w.tpm, 'pm', '! の 1 行', { hand: true }).at(-1)).toBe('pm-hand: これで 2 件目（前: #1 tpm）');
+    wait(w.tpm, 'ceo', '指示');
+    expect(wait(w.tpm, 'ceo', '! の 1 行', { hand: true }).at(-1)).toBe('ceo-hand: これで 2 件目（前: #1 tpm）');
     expect(() => wait(w.tpm, 'work', '実装', { hand: true })).toThrow(/--hand は roster wait pm だけ/);
     expect(readIncidents(w.tpm)).toHaveLength(2);
   });
 
   test('roster wait pm --hand の打ち直しは、前の wait がその頼みのままなら、同じ件に寄せる', async () => {
     const w = await started();
-    wait(w.tpm, 'pm', '/tpm の呼び直しと最初の監査', { hand: true });
+    wait(w.tpm, 'ceo', '/tpm の呼び直しと最初の監査', { hand: true });
     // 同じ字の打ち直しは、件の字も変えない
-    expect(wait(w.tpm, 'pm', '/tpm の呼び直しと最初の監査', { hand: true })).toEqual([
-      '状態: 回答待ち(PM): /tpm の呼び直しと最初の監査',
-      '台帳の件に寄せた（打ち直し。新しい件にしない）: #1 PM の手 tpm 11-20 12:00「/tpm の呼び直しと最初の監査」 tag: pm-hand',
+    expect(wait(w.tpm, 'ceo', '/tpm の呼び直しと最初の監査', { hand: true })).toEqual([
+      '状態: 回答待ち(CEO): /tpm の呼び直しと最初の監査',
+      '台帳の件に寄せた（打ち直し。新しい件にしない）: #1 PM の手 tpm 11-20 12:00「/tpm の呼び直しと最初の監査」 tag: ceo-hand',
     ]);
     // 言い替えた打ち直しは、後ろに足す。もう 1 度でも同じ件
-    wait(w.tpm, 'pm', '最初の監査（Audit の居場所で /audit）', { hand: true });
-    wait(w.tpm, 'pm', '最初の監査（Audit の居場所で /audit）', { hand: true });
+    wait(w.tpm, 'ceo', '最初の監査（Audit の居場所で /audit）', { hand: true });
+    wait(w.tpm, 'ceo', '最初の監査（Audit の居場所で /audit）', { hand: true });
     expect(readIncidents(w.tpm).map(i => i.text)).toEqual(['/tpm の呼び直しと最初の監査 ／ 打ち直し: 最初の監査（Audit の居場所で /audit）']);
     // 間に別の wait を挟んだら、新しい頼み
     wait(w.tpm, 'work', '答えをメンバーに送る');
-    wait(w.tpm, 'pm', 'GitHub の画面で設定を替える', { hand: true });
+    wait(w.tpm, 'ceo', 'GitHub の画面で設定を替える', { hand: true });
     // 前の件を決めた後の --hand も、新しい頼み
     incidentDrop(w.tpm, ['2'], { why: '済んだ' });
-    expect(wait(w.tpm, 'pm', 'GitHub の画面で設定を替える', { hand: true })[1]).toMatch(/^台帳に入れた: #3 /);
+    expect(wait(w.tpm, 'ceo', 'GitHub の画面で設定を替える', { hand: true })[1]).toMatch(/^台帳に入れた: #3 /);
     expect(readIncidents(w.tpm).map(i => [i.n, i.status])).toEqual([[1, 'open'], [2, 'dropped'], [3, 'open']]);
   });
 
   test('メッセージキューの障害の表示（状態の字だけを替え、roster wait の記録は替えない）を挟んだ wait pm --hand の打ち直しも、同じ件に寄せる（t-5f7p）', async () => {
     const w = await started();
-    wait(w.tpm, 'pm', 'acli の login', { hand: true });
+    wait(w.tpm, 'ceo', 'acli の login', { hand: true });
     expect(queueDown(w.tpm, '送っていません', new Error('connection refused'))).toBeInstanceOf(Error);
-    expect(wait(w.tpm, 'pm', 'acli の login', { hand: true })[1]).toMatch(/^台帳の件に寄せた（打ち直し。新しい件にしない）: #1 /);
+    expect(wait(w.tpm, 'ceo', 'acli の login', { hand: true })[1]).toMatch(/^台帳の件に寄せた（打ち直し。新しい件にしない）: #1 /);
     expect(readIncidents(w.tpm)).toHaveLength(1);
   });
 
@@ -178,7 +178,7 @@ describe('台帳を見直す・扱いを決める', () => {
     add(w, 't-8zuk', '権限 1', { tags: ['権限'] });
     add(w, 'AI-22', 'うその【merged】', { type: 'reliability' });
     add(w, 't-8zuk', 'image が public', { type: 'safety', severe: true });
-    wait(w.tpm, 'pm', 'Jira の画面', { hand: true });
+    wait(w.tpm, 'ceo', 'Jira の画面', { hand: true });
     return w;
   }
 
@@ -189,8 +189,8 @@ describe('台帳を見直す・扱いを決める', () => {
       '#3 [重い] 安全性 t-8zuk 11-20 12:00「image が public」',
       '#2 信頼性 AI-22 11-20 12:00「うその【merged】」',
       '#1 効率性 t-8zuk 11-20 12:00「権限 1」 tag: 権限',
-      '#4 PM の手 tpm 11-20 12:00「Jira の画面」 tag: pm-hand',
-      'tag ごと（全件）: 権限 1・pm-hand 1',
+      '#4 PM の手 tpm 11-20 12:00「Jira の画面」 tag: ceo-hand',
+      'tag ごと（全件）: 権限 1・ceo-hand 1',
     ]);
     expect(incidentReview(w.tpm, { tag: '権限' })).toHaveLength(3);
     expect(JSON.parse(incidentReview(w.tpm, { json: true })[0] ?? '')).toHaveLength(4);
@@ -235,7 +235,7 @@ describe('台帳を見直す・扱いを決める', () => {
       ['efficiency', 'assigned', 'tpm'],
       ['reliability', 'dropped', 'auditor'],
       ['safety', 'closed', 'auditor'],
-      ['pm-hand', 'dropped', 'tpm'],
+      ['ceo-hand', 'dropped', 'tpm'],
       ['remaining', 'closed', 'tpm'],
     ]);
   });
@@ -303,7 +303,7 @@ describe('追いかけの一覧（roster incident follow）', () => {
     add(w, 't-8zuk', '権限 1', { tags: ['権限'] });
     add(w, 'AI-22', '行き違い 1', { type: 'reliability', tags: ['行き違い'] });
     add(w, 't-3m36', '行き違い 2', { tags: ['行き違い'] });
-    wait(w.tpm, 'pm', 'Jira の画面', { hand: true });
+    wait(w.tpm, 'ceo', 'Jira の画面', { hand: true });
     w.se.now = w.tpm.now;
     await reportDone(w.se, { kind: 'result', summary: 's', remaining: '本体の checkout が main より古い', decisions: 'なし', points: [] });
     at(w, '2026-11-21T00:00:00.000Z');
@@ -328,7 +328,7 @@ describe('追いかけの一覧（roster incident follow）', () => {
       '- #5 残り t-x7k2 11-20 12:00「【done】の残り: 本体の checkout が main より古い」（3 日）',
       'TPM メンバーの決め（調べない・済み）: 2 件',
       '- #2 信頼性 AI-22 11-20 12:00「行き違い 1」 tag: 行き違い 済み: https://github.com/o/r/pull/9（決めた: 11-21 00:00）',
-      '- #4 PM の手 tpm 11-20 12:00「Jira の画面」 tag: pm-hand 調べない: 1 度きり（決めた: 11-21 00:00）',
+      '- #4 PM の手 tpm 11-20 12:00「Jira の画面」 tag: ceo-hand 調べない: 1 度きり（決めた: 11-21 00:00）',
     ]);
     // --since より後に決めた件だけ。Auditor が決めた件は「TPM メンバーの決め」に出ない。
     incidentDrop(auditorOf(w), ['7'], { why: '訂正済み' });

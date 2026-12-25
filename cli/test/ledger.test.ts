@@ -100,7 +100,7 @@ describe('移す前（済みの印が無く、古い台帳に件がある）', (
     const before = ['log.jsonl', 'tracker.jsonl', 'waits.jsonl'].map(f => w.tpm.state.lines(f).length);
     const posted = w.posted('tpm').length;
     await expect(reportDone(se, { kind: 'result', summary: 's', remaining: '残りがある', decisions: 'なし', points: [] })).rejects.toThrow(NOT_MIGRATED);
-    expect(() => wait(se, 'pm', '画面の操作', { hand: true })).toThrow(NOT_MIGRATED);
+    expect(() => wait(se, 'ceo', '画面の操作', { hand: true })).toThrow(NOT_MIGRATED);
     await expect(reportIncident(se, { text: 'x', type: 'safety', tags: [], severe: false })).rejects.toThrow(NOT_MIGRATED);
     expect(['log.jsonl', 'tracker.jsonl', 'waits.jsonl'].map(f => w.tpm.state.lines(f).length)).toEqual(before);
     expect(w.posted('tpm').length).toBe(posted);
@@ -323,7 +323,7 @@ describe('移した後の見え方と扱い', () => {
     const address = webTpm.ports.launch.runtime.self();
     web.write(`waits/${address.replaceAll(/[^A-Za-z0-9._-]/g, '-')}.jsonc`, { kind: 'pm', text: '回答待ち(PM): 画面の操作', at: 'x', hand: 3 });
     migrate(w.tpm);
-    expect(wait(webTpm, 'pm', '画面の操作', { hand: true })[1]).toMatch(/^台帳の件に寄せた（打ち直し。新しい件にしない）: #6 /);
+    expect(wait(webTpm, 'ceo', '画面の操作', { hand: true })[1]).toMatch(/^台帳の件に寄せた（打ち直し。新しい件にしない）: #6 /);
   });
 
   test('扱いを決めるのは、件の project の TPM メンバーか Auditor だけ', async () => {

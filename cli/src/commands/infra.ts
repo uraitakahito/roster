@@ -21,7 +21,7 @@ import { agentTypeOf, FIGURE_FIXER, judgeFigureFixer } from '../figure/fixer-gua
 import { judgeShipReader, SHIP_READER } from '../ship/reader-guard.ts';
 import { judgeForkAgent } from '../fork-agent-guard.ts';
 
-const GUARD_LABEL = { 'free': '自由', 'tpm': 'TPM に相談（DevOps Engineer メンバーだけ）', 'pm': 'PM の承認（DevOps Engineer メンバーだけ）', 'pm-only': 'PM だけ（どのメンバーも打てない）' } as const;
+const GUARD_LABEL = { 'free': '自由', 'tpm': 'TPM に相談（DevOps Engineer メンバーだけ）', 'ceo': 'PM の承認（DevOps Engineer メンバーだけ）', 'ceo-only': 'PM だけ（どのメンバーも打てない）' } as const;
 
 /** 打ったメンバー。$ROSTER_ROLE が無ければ、TPM メンバーか、roster が起こしていない session。 */
 export function roleOf(env: NodeJS.ProcessEnv): RoleName | undefined {
@@ -118,7 +118,7 @@ export function infraList(ctx: Context): string[] {
     const env = requireEnv(ctx, name);
     const approval = approvals[name];
     const open = approval !== undefined && ctx.now().getTime() < Date.parse(approval.until);
-    const state = env.guard !== 'pm' ? '' : open ? `  承認あり（${approval.until} まで${approval.note ? `・${approval.note}` : ''}）` : '  承認なし';
+    const state = env.guard !== 'ceo' ? '' : open ? `  承認あり（${approval.until} まで${approval.note ? `・${approval.note}` : ''}）` : '  承認なし';
     // 直下の folder の設定の宣言なら、どの設定かを添える。
     const from = (env.from ?? []).some(f => f !== OWN_LABEL) ? `  宣言: ${(env.from ?? []).join('・')}` : '';
     return `- ${name}  ${GUARD_LABEL[env.guard]}${state}${ownerText(ctx, name, hits)}  match: ${env.match.map(m => JSON.stringify(m)).join(' ')}${from}`;
@@ -129,8 +129,8 @@ export function infraList(ctx: Context): string[] {
 export function infraApprove(ctx: Context, name: string, options: { minutes: number, note?: string }): string[] {
   requireApprover(ctx, 'roster infra approve');
   const guardOf = requireEnv(ctx, name).guard;
-  if (guardOf === 'pm-only') throw new TpmError(`環境 ${name} の手は Product Manager だけのものなので、承認を書いてもメンバーは打てません（Product Manager が自分の terminal で直に打つ）`);
-  if (guardOf !== 'pm') throw new TpmError(`環境 ${name} の手続きは「PM の承認」ではないので、承認は要りません`);
+  if (guardOf === 'ceo-only') throw new TpmError(`環境 ${name} の手は Product Manager だけのものなので、承認を書いてもメンバーは打てません（Product Manager が自分の terminal で直に打つ）`);
+  if (guardOf !== 'ceo') throw new TpmError(`環境 ${name} の手続きは「PM の承認」ではないので、承認は要りません`);
   if (!Number.isFinite(options.minutes) || options.minutes <= 0) throw new TpmError('--minutes は 1 以上の数にしてください');
   const until = new Date(ctx.now().getTime() + options.minutes * 60_000).toISOString();
   writeApproval(ctx.state, name, { until, ...(options.note === undefined ? {} : { note: options.note }) });

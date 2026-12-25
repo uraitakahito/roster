@@ -62,7 +62,7 @@ import { mcpCheckLines, probeAll } from './mcp.ts';
 import { TpmError } from './skill-sets.ts';
 import { explain } from './verbose.ts';
 import { withEnv } from './env.ts';
-import { formerOption } from './renamed.ts';
+import { renamedOption } from './renamed.ts';
 
 /** この file は <repo>/cli/src/program.ts にある。 */
 const root = join(import.meta.dirname, '..', '..');
@@ -387,7 +387,7 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
     // 新しい名（C2 で表に出す名）。help に出さず、--pm と同じに動く（記録の欄も pm のまま。t-pdu8）。
     .addOption(new Option('--ceo <言葉>').hideHelp())
     .action(async (urls: string[], { ceo, ...options }: PageDeleteOptions & { ceo?: string }) => {
-      const pm = formerOption('--pm', '--ceo', options.pm, ceo);
+      const pm = renamedOption('--ceo', '--pm', ceo, options.pm);
       print(await pageDelete(createContext(), urls, { ...options, ...(pm === undefined ? {} : { pm }) }));
     });
   page.command('import').description('控えの folder にあって置き場に無いページと file を、同じ番号で置き場に入れる（切り替えと、DB を失った後）')

@@ -1168,7 +1168,7 @@ const ownerReason = (name: string, env: InfraEnv, owner: string, who: Who): stri
 export function judgeEnv(name: string, env: InfraEnv, who: Who, approval: Approval | undefined, now: Date): Verdict {
   const { role } = who;
   if (env.guard === 'free') return { allow: true };
-  if (env.guard === 'pm-only') {
+  if (env.guard === 'ceo-only') {
     return { allow: false, reason: `環境 ${envLabel(name, env)} の手は Product Manager だけのものです（どのメンバーも、承認があっても打てない）。Product Manager が自分の terminal で直に打ちます。打ってほしい 1 行と訳を確認のページに書き（roster page put）、roster ask pm で送ってください。` };
   }
   if (role !== INFRA_ROLE) {

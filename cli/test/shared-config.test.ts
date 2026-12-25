@@ -106,7 +106,7 @@ describe('copyPlan と writeCopy', () => {
     write(project, { infra: { nats: { guard: 'free', match: ['a', 'mine'] }, box: decl('box') } });
     const plan = copyPlan(ctxOf(), lookup())!;
     expect(Object.keys(plan.edit.add).sort()).toEqual(SHARED_INFRA.filter(n => n !== 'nats').sort());
-    expect(plan.edit.merge).toEqual({ nats: { guard: 'pm', match: ['b'] } });
+    expect(plan.edit.merge).toEqual({ nats: { guard: 'ceo', match: ['b'] } });
     expect(plan.edit.castlist).toBe(CASTLIST);
     expect(copyLines(plan).join('\n')).toContain('合わせる名（match の項目を足し、手続きは厳しい方）: nats');
   });
@@ -122,7 +122,7 @@ describe('copyPlan と writeCopy', () => {
     write(project, { castlist: CASTLIST, infra: owned(allShared({ nats: undefined })) });
     write(join(project, 'repo'), { infra: { nats: decl('nats', 'free', ['a']) } });
     const plan = copyPlan(ctxOf(), lookup())!;
-    expect(plan.edit).toEqual({ add: { nats: { guard: 'pm', match: ['a', 'b'] } }, merge: {} });
+    expect(plan.edit).toEqual({ add: { nats: { guard: 'ceo', match: ['a', 'b'] } }, merge: {} });
   });
 
   test('書くと、足りない名が消え、mode と元の欄とコメントが残る。一時の file は残らない', () => {
@@ -189,7 +189,7 @@ describe('持ち主の写し（t-sgnw）', () => {
     expect(plan.edit.add.nats).toEqual({ ...decl('nats'), owner: 'engineering' });
     expect(plan.edit.add.heptascope).toEqual({ ...decl('heptascope'), owner: 'engineering' });
     expect(plan.edit.add.review).toEqual(decl('review', 'free'));
-    expect(plan.edit.add.castlist).toEqual(decl('castlist', 'pm-only'));
+    expect(plan.edit.add.castlist).toEqual(decl('castlist', 'ceo-only'));
     expect(Object.keys(plan.edit.add)).not.toContain('four-keys');
     expect(copyLines(plan).join('\n')).toContain('持ち主: engineering');
   });
@@ -229,9 +229,9 @@ describe('持ち主の写し（t-sgnw）', () => {
   test('写す先が PM だけに厳しくした名にも、写す元の手続きで持ち主を書き、書いた後は古いと見ない（review-7 の指摘 1）', () => {
     write(project, { infra: { ...owned(allShared({ review: decl('review', 'free'), castlist: decl('castlist', 'pm-only'), heptascope: decl('heptascope') })), nats: decl('nats', 'pm-only') } });
     const plan = copyPlan(ctxOf(), lookup())!;
-    expect(plan.edit).toEqual({ add: {}, merge: { nats: { guard: 'pm-only', match: [], owner: 'engineering' } } });
+    expect(plan.edit).toEqual({ add: {}, merge: { nats: { guard: 'ceo-only', match: [], owner: 'engineering' } } });
     expect(writeCopy(project, plan, new Date(2026, 11, 26))).toMatchObject({ ok: true });
-    expect(composeRolesConfig(project).infra.nats).toMatchObject({ guard: 'pm-only', owner: 'engineering' });
+    expect(composeRolesConfig(project).infra.nats).toMatchObject({ guard: 'ceo-only', owner: 'engineering' });
     expect(copyPlan(ctxOf(), lookup())).toBeUndefined();
   });
 
@@ -257,7 +257,7 @@ describe('sharedInfraWarning', () => {
     expect(sharedInfraWarning(config({}), { kind: 'unreadable', file: '/x/config.jsonc', reason: '壊れている' }).join('\n')).toContain('写す元を読めません（/x/config.jsonc: 壊れている）');
   });
   test('写す元が在れば、古い名も挙げ、w を案内する', () => {
-    const source = { dir: '/s', file: '/s/.claude/roles/config.jsonc', castlist: CASTLIST, infra: allShared({ nats: decl('nats', 'pm') }) as Record<string, InfraEnv> };
+    const source = { dir: '/s', file: '/s/.claude/roles/config.jsonc', castlist: CASTLIST, infra: allShared({ nats: decl('nats', 'ceo') }) as Record<string, InfraEnv> };
     const lines = sharedInfraWarning(config(allShared()), { kind: 'found', source }).join('\n');
     expect(lines).toContain('古い名（写す元より match の項目が足りないか、手続きが弱いか、持ち主が写す元と違う）: nats');
     expect(lines).toContain('w を押すと');

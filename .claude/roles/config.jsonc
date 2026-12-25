@@ -124,13 +124,13 @@
         "container delete roster-review*",
       ],
     },
-    // container の仕組みそのものと、名を取らずにまとめて消す命令（t-9tac）。どれも、castlist（pm-only）の container か volume に届き得る:
+    // container の仕組みそのものと、名を取らずにまとめて消す命令（t-9tac）。どれも、castlist（ceo-only）の container か volume に届き得る:
     // system stop は仕組みごと止め、prune は止めてある container を、volume prune は container の無い volume（作り直しの間の castlist-data-v1 など）を消す。
-    // castlist より緩くできないので pm-only。s・v・n は system・volume・network の略。
+    // castlist より緩くできないので ceo-only。s・v・n は system・volume・network の略。
     // --all・-a・$(…)・xargs で名を書かずに選ぶ stop・kill・rm・volume rm は、guard が、名を書いた項目の動詞から引いて当てる（ここには書かない）。
     // 名を宣言しないこの環境の項目は、語が続けて並ぶ時だけ当たる（間は旗とその値だけ）。container image prune・container exec x make clean は当たらない。
     "container-system": {
-      "guard": "pm-only",
+      "guard": "ceo-only",
       "match": [
         "container system stop",
         "container s stop",
