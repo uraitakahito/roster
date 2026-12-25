@@ -29,7 +29,7 @@ describe('hello（TPM メンバー）', () => {
   test('$ROSTER_KEY が無ければ TPM メンバーとして名乗る: 宛先を状態に書き、状態を出し、名簿を出す', async () => {
     const w = world();
     expect(await hello(w.tpm)).toEqual([...missingCastlistWarning(w.tpm), 'TPM メンバーの宛先: file:tpm', `設定: ${w.project}/.claude/roles/config.jsonc`, '課題管理: none（既定）・連携: file', '文書の食い違い: みな挙げるだけ（既定）', '名簿: メンバーはいない']);
-    expect(w.tpm.state.read('tpm.jsonc')).toEqual({ address: 'file:tpm', seat: 'file:tpm', project: w.tpm.project });
+    expect(w.tpm.state.read('tpm.jsonc')).toEqual({ address: 'file:tpm', seat: 'file:tpm', project: w.tpm.project, title: `${basename(w.tpm.project)}｜Technical Program Manager` });
     expect(w.wire.status('file:tpm')).toEqual({ model: 'Opus 5.5 · medium', wait: '作業中: 起動' });
   });
 
@@ -99,6 +99,27 @@ describe('居場所の色', () => {
     expect(w.wire.look('file:1')?.color).toBe('Green');
   });
 
+  test('設定の欄 tpm-title が director なら、題の尻を Director of Engineering にし、名乗りの記録にも書く。設定の行にも出す。差出人の名は変えない（t-sgnw）', async () => {
+    const w = world({ 'tpm-title': 'director' }, {}, {}, { name: 'engineering' });
+    const painted: [string, View][] = [];
+    const out = await hello(painting(w.tpm, (address, view) => painted.push([address, view])));
+    expect(painted[0]?.[1].title).toBe('engineering｜Director of Engineering');
+    expect(w.tpm.state.read<{ title?: string }>('tpm.jsonc')?.title).toBe('engineering｜Director of Engineering');
+    expect(out.join('\n')).toContain('TPM の題: Director of Engineering');
+    expect(tpmShownTitle('/somewhere/engineering', 'director')).toBe('engineering｜Director of Engineering');
+    expect(tpmShownTitle('/somewhere/engineering', 'tpm')).toBe('engineering｜Technical Program Manager');
+    expect(TPM_TITLE).toBe('Technical Program Manager');
+  });
+
+  test('tpm-title は project の folder の設定だけを読む。直下の folder の値は読まず、そう出す。形が違えば設定の誤り', async () => {
+    const w = world({}, {}, { repo: { 'tpm-title': 'director' } });
+    const painted: [string, View][] = [];
+    const out = await hello(painting(w.tpm, (address, view) => painted.push([address, view])));
+    expect(painted[0]?.[1].title).toBe(`${basename(w.tpm.project)}｜Technical Program Manager`);
+    expect(out.join('\n')).toContain('TPM の題: Director of Engineering（読まない。題はこの folder の設定で決まる）');
+    expect(() => world({ 'tpm-title': 'boss' })).toThrow(/tpm-title は tpm・director のどれか/);
+  });
+
   test('TPM メンバーは、名乗る時に自分の居場所に題・色・model を見せる。題の頭に project の folder の名を出す（差出人の名は変えない）。見せられなくても名乗りは止めず、1 行で知らせる', async () => {
     const w = world();
     const painted: [string, View][] = [];
@@ -106,12 +127,13 @@ describe('居場所の色', () => {
     expect(painted[0]).toEqual(['file:tpm', { title: `${basename(w.tpm.project)}｜Technical Program Manager`, color: 'Amber', mark: '📋', model: 'Opus 5.5 · medium' }]);
     expect(tpmShownTitle('/somewhere/web-capture')).toBe('web-capture｜Technical Program Manager');
     expect(TPM_TITLE).toBe('Technical Program Manager');
+    expect(w.tpm.state.read<{ title?: string }>('tpm.jsonc')?.title).toBe(`${basename(w.tpm.project)}｜Technical Program Manager`);
     const out = await hello(painting(w.tpm, () => {
       throw new Error('unknown color');
     }));
     expect(out).toContain('居場所に見せられなかった（題・色・印・状態 model。命令は続けた）: unknown color');
     // 名乗った宛先と居場所の印を覚える（後の命令は、道具に聞かずに照らす）。
-    expect(w.tpm.state.read('tpm.jsonc')).toEqual({ address: 'file:tpm', seat: 'file:tpm', project: w.tpm.project });
+    expect(w.tpm.state.read('tpm.jsonc')).toEqual({ address: 'file:tpm', seat: 'file:tpm', project: w.tpm.project, title: `${basename(w.tpm.project)}｜Technical Program Manager` });
   });
 });
 

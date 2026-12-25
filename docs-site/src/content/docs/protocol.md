@@ -272,7 +272,7 @@ Auditor が、件の記録に残っている物（Key・役割・時刻）で ca
 
 どの居場所も、役割ごとの印（絵文字）を 1 つ持つ。Herdr.app の space の名の頭に印が出て（`🛠 SWE AI-95: …`）、題を読まずに役割が分かる。印は役割の表（`cli/src/protocol.ts` の `ROLES` の `mark`。TPM メンバーは `TPM_MARK`）にある。
 
-TPM メンバーの居場所の題は、頭に project の folder の名が付く（`📋 ai｜Technical Program Manager`。`cli/src/commands/tpm-side.ts` の `tpmShownTitle`）。project をいくつも動かすと、居場所の一覧に TPM メンバーが並ぶので、どの project の TPM メンバーかを題で見分ける（一覧は題の尻を切るので、名は頭に置く）。足すのは居場所に見せる字だけで、メッセージの差出人の名（`TPM_TITLE`）と宛先は変わらない。効くのは、TPM メンバーが次に名乗った時（`roster hello`）から。
+TPM メンバーの居場所の題は、頭に project の folder の名が付く（`📋 ai｜Technical Program Manager`。`cli/src/commands/tpm-side.ts` の `tpmShownTitle`）。project をいくつも動かすと、居場所の一覧に TPM メンバーが並ぶので、どの project の TPM メンバーかを題で見分ける（一覧は題の尻を切るので、名は頭に置く）。設定の欄 `tpm-title` が `director` の project では、尻が `Director of Engineering` になる（`📋 engineering｜Director of Engineering`。[設定](/configuration/)。2026-12-25 t-sgnw）。足すのは居場所に見せる字だけで、メッセージの差出人の名（`TPM_TITLE`）と宛先は変わらない。効くのは、TPM メンバーが次に名乗った時（`roster hello`）から。
 
 | 役割 | 印 |
 |---|---|
@@ -457,7 +457,7 @@ project（例: ai と web-capture）ごとに TPM メンバーが 1 人ずつ居
 **届け方**
 
 - `<project>` は相手の project の folder の名（`web-capture`）。状態の folder（`~/.local/state/roster/<space>`）の隣を見て、名が同じか `-<project>` で終わり、TPM メンバーが名乗った（`tpm.jsonc` の在る）物が 1 つだけの時に送る（`cli/src/state.ts` の `otherProjectState`）。自分の project・2 つ以上に当たる名・配りの口の名（英数字と `_`・`-` のほかの字を `_` に直した字）が自分と同じになる folder は止める。
-- 相手の space の箱の、TPM メンバーの受け手（宛名は `roster.<相手の space>.msg.<TPM メンバーの受け手の名>`）に置く（`Context.mailroomOf`）。受ける側の hook・待つ命令は今のまま渡す。送り手の名は `<project>｜Technical Program Manager`（`tpmShownTitle`）で、相手の送る前の検査は、この名で「相手の TPM メンバーから来て、まだ渡っていない物」を見る。名を引くため、TPM メンバーは名乗る時に `tpm.jsonc` に project の folder（`project`）を書く。書いていない前の版の相手には送らずに止める（起こし直して名乗ってもらう）。
+- 相手の space の箱の、TPM メンバーの受け手（宛名は `roster.<相手の space>.msg.<TPM メンバーの受け手の名>`）に置く（`Context.mailroomOf`）。受ける側の hook・待つ命令は今のまま渡す。送り手の名は、送り手が名乗った時の題（`<project>｜Technical Program Manager`。`tpm-title` が `director` なら `<project>｜Director of Engineering`。`tpmShownTitle`）で、相手の送る前の検査は、この名で「相手の TPM メンバーから来て、まだ渡っていない物」を見る。名を引くため、TPM メンバーは名乗る時に `tpm.jsonc` に project の folder（`project`）と題（`title`。前の版の記録に無ければ `project` から既定の題を組む）を書く。送り手と受け手はどちらもこの題を読むので、`tpm-title` を替えても、送り手が次に名乗るまで名は揃う。書いていない前の版の相手には送らずに止める（起こし直して名乗ってもらう）。
 - 送った記録（`log.jsonl` の行）は送った側にだけ書く（欄 `otherProject` に相手の space）。置く物には、送った側の space を欄 `other-project` に持たせる。受けた側の片付けは、この欄で相手の物を見分け、自分の送った記録に足さない（送った直後に命令が落ちて書けなかった物は、送った側の次の `roster other-tpm` が相手の箱の記録から足す）。
 - 置き場の記録（message-records）は、送った側の project の記録 1 つ。受けた側の「届いた」「期限切れ」の書き足しも、送った側の project に書く。記録の宛先の project の欄 `toProject`（pagetray 4.1.0 から）には、受けた側の space（送った行の `otherProject`）を、送った側の写しと受けた側の書き足しの両方が書く（送った側の写しが落ちても埋まる。lightboard が TPM どうしの往復の相手を出すのに使う）。見た時刻は、受けた側の project の渡した記録（`delivered.jsonl`）で引く（`cli/src/seen.ts`）。
 - 時系列のページ（`roster incident timeline`）は、相手が送った行を相手の `log.jsonl` から拾って並べ、「ほかの project（…）の TPM メンバーから／へ」と添える。行き違いの探しには入れない（相手の project の記録は Key で拾い切れず、同じ Key の自分の project のメンバーとのやりとりを、相手の物に数えてしまう）。

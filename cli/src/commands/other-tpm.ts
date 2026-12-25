@@ -13,7 +13,7 @@ import { tidyMail, UNLOGGED_AFTER_MS } from './mail.ts';
 import { copyMessageRecord } from './message-record.ts';
 import { assertRead, OTHER_PROJECT_LABEL, SENT_LABEL, toOtherTpm, wait, type Sent } from './messages.ts';
 import { chooseCause, replyRoute } from './route.ts';
-import { tpmShownTitle } from './tpm-side.ts';
+import { recordedTpmTitle } from './tpm-side.ts';
 import { incidentWork, sendWork } from './work.ts';
 import { formerPmField, formerValue, sentLog } from '../renamed.ts';
 
@@ -61,6 +61,9 @@ interface Peer {
 /** 自分の space。 */
 const ownSpace = (ctx: Context): string => basename(ctx.state.dir);
 
+/** 送り手の名: 自分が名乗った時の題（相手が自分の tpm.jsonc から引く名と同じ。t-sgnw）。 */
+const ownTitle = (ctx: Context): string => recordedTpmTitle({ title: ctx.state.read<TpmRecord>('tpm.jsonc')?.title, project: ctx.project });
+
 /** 名で名指した相手の TPM メンバー。相手が今の版で名乗っていなければ（tpm.jsonc に project が無い）止める。 */
 function peerOf(ctx: Context, project: string): Peer {
   const state = new State(otherProjectState(project, ctx.state.dir));
@@ -68,7 +71,7 @@ function peerOf(ctx: Context, project: string): Peer {
   if (record?.project === undefined) {
     throw new TpmError(`project「${project}」の TPM メンバーが、今の版の roster で名乗っていません（状態の folder の tpm.jsonc に project が無い）。相手の TPM メンバーが起こし直して roster hello を打ってから、送ってください。送っていません`);
   }
-  return { state, space: basename(state.dir), record, title: tpmShownTitle(record.project), name: basename(record.project) };
+  return { state, space: basename(state.dir), record, title: recordedTpmTitle({ ...record, project: record.project }), name: basename(record.project) };
 }
 
 /** 時刻の順に並べる。 */
@@ -294,7 +297,7 @@ export async function otherTpmAsk(ctx: Context, project: string, options: OtherA
   // 名指した元の頼みの道に入る（無ければ、この頼みが道を開く。ほかの project の TPM メンバーは、送った行の道の id で同じ道に返す）。
   const caused = chooseCause(ctx, options.for === undefined ? {} : { for: options.for });
   const peer = await prepare(ctx, 'roster other-tpm ask', project, options.text);
-  const sent = await toOtherTpm(ctx, 'ask-other-tpm', options.key ?? 'tpm', tpmShownTitle(ctx.project), peer.record.address, compose(ctx, 'ask', options.text, pm), peer.space, undefined, caused.route === undefined ? {} : { route: caused.route });
+  const sent = await toOtherTpm(ctx, 'ask-other-tpm', options.key ?? 'tpm', ownTitle(ctx), peer.record.address, compose(ctx, 'ask', options.text, pm), peer.space, undefined, caused.route === undefined ? {} : { route: caused.route });
   return [...caused.lines, ...sentLines(ctx, peer, sent), ...wait(ctx, 'tpm', `${peer.name} の TPM メンバー: ${options.waitingFor}`)];
 }
 
@@ -350,7 +353,7 @@ export async function otherTpmNotify(ctx: Context, project: string, options: Oth
   const caused = chooseCause(ctx, options.for === undefined ? {} : { for: options.for });
   const route = caused.route ?? (reply.target === undefined ? undefined : replyRoute(reply.target));
   const extra = { ...(reply.replyTo === undefined ? { noReply: true as const } : {}), ...(options.escalated === true ? { escalated: true as const } : {}), ...(route === undefined ? {} : { route }) };
-  const sent = await toOtherTpm(ctx, 'notify-other-tpm', options.key ?? 'tpm', tpmShownTitle(ctx.project), peer.record.address, compose(ctx, 'notify', options.text, pm), peer.space, reply.replyTo, extra);
+  const sent = await toOtherTpm(ctx, 'notify-other-tpm', options.key ?? 'tpm', ownTitle(ctx), peer.record.address, compose(ctx, 'notify', options.text, pm), peer.space, reply.replyTo, extra);
   return [...(reply.note === undefined ? [] : [reply.note]), ...caused.lines, ...sentLines(ctx, peer, sent)];
 }
 

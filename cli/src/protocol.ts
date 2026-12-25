@@ -4,6 +4,8 @@ import type { NoteKind } from './tracker/types.ts';
 
 /** TPM メンバーの居場所の題（メッセージの差出人にも使う）。 */
 export const TPM_TITLE = 'Technical Program Manager';
+/** 設定の欄 tpm-title が director の project で、TPM の席の居場所に見せる題（t-sgnw。差出人の名は TPM_TITLE のまま）。 */
+export const DIRECTOR_TITLE = 'Director of Engineering';
 
 /**
  * roster の命令の一覧。skill と docs が書いた `roster <命令>` が在るかを docs-site/scripts/check-refs.mjs がこれで見る
