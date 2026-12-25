@@ -139,7 +139,7 @@ const RECIPES: Record<PinnedName, Recipe> = {
     backup: () => 'data は無いので、写しは要らない',
     dns: false,
     restore: rerun,
-    // メッセージの記録の前の鍵（AI-110）。作り直す 1 行は新しい鍵 LIGHTBOARD_MESSAGE_RECORDS_URL を渡すので、前の鍵は写さない。
+    // メッセージの記録の前の鍵（AI-110）。作り直す 1 行は新しい鍵 LIGHTBOARD_MESSAGE_RECORDS_URL を渡すので、前の鍵は写さない（lightboard 1.12.0 から前の鍵は読まない）。
     retired: ['LIGHTBOARD_PAGETRAY_URL'],
   },
 };
