@@ -6,7 +6,7 @@ import { hello } from '../src/commands/role-side.ts';
 import { assign } from '../src/commands/tpm-side.ts';
 import type { Exec, ExecResult } from '../src/exec.ts';
 import { jobRefOf, lookFlaky, rerunning } from '../src/flaky.ts';
-import { FLAKY_TAG, readIncidents, writeIncident } from '../src/incidents.ts';
+import { FLAKY_TAG, readIncidents, readIncidentsAsWritten, writeIncident } from '../src/incidents.ts';
 import { parsePr, type PrRef } from '../src/watch.ts';
 import { BRIEF, world, type World } from './helpers.ts';
 
@@ -268,6 +268,18 @@ describe('見つけた揺れを台帳に書き、TPM メンバーに送る', () 
     expect(readIncidents(w.tpm)).toHaveLength(1);
     expect(readIncidents(w.tpm)[0]?.unsent).toBeUndefined();
     expect(w.posted('tpm')).toHaveLength(posted + 1);
+  });
+
+  test('送り直して unsent を消す時、ほかの欄は書いたままの値で残す（C2 より前の値 pm-hand を寄せた値で書き戻さない。t-pdu8）', async () => {
+    const w = await started();
+    flakyRuns(w);
+    await findFlaky({ ...w.se, mailroom: () => Promise.reject(new Error('nats down')) }, PR, 'pr');
+    const [written] = readIncidentsAsWritten(w.tpm);
+    writeIncident(w.tpm, { ...written!, tags: [...written!.tags, 'pm-hand'] });
+    expect(await findFlaky(w.se, PR, 'pr')).toEqual(['たまに落ちる試験: 台帳の #1 を、TPM メンバーに送り直した']);
+    const [after] = readIncidentsAsWritten(w.tpm);
+    expect(after?.unsent).toBeUndefined();
+    expect(after?.tags).toEqual([...written!.tags, 'pm-hand']);
   });
 
   test('送れなかった件は、別の commit を探す時（PR の head の後に merge の commit を見る、ふつうの流れ）にも送り直す', async () => {

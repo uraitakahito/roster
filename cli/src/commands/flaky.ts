@@ -3,7 +3,7 @@
 import type { Context } from '../context.ts';
 import { envOf } from '../env.ts';
 import { lookFlaky, prSha, type FlakyFind, type FlakyWhere } from '../flaky.ts';
-import { addIncident, FLAKY_TAG, ledgerBlocked, ownIncidents, readIncidents, writeIncident, type FlakyMark, type Incident } from '../incidents.ts';
+import { addIncident, FLAKY_TAG, ledgerBlocked, ownIncidents, readIncidents, updateIncident, writeIncident, type FlakyMark, type Incident } from '../incidents.ts';
 import { parsePr, type PrRef } from '../watch.ts';
 import { PUSH_LOG, type PushRecord } from './push.ts';
 import { sendFoundIncident } from './messages.ts';
@@ -55,11 +55,13 @@ function countLine(before: Incident[]): string {
   return `この job で ${before.length + 1} 件目（前: ${before.map(i => `#${i.n} ${i.status === 'assigned' && i.to !== undefined ? `振った ${i.to}` : i.status === 'open' ? '未決' : i.status}`).join('・')}）`;
 }
 
-/** 送れた件の unsent の印を消して書く。 */
+/** 送れた件の unsent の印を消して書く（ほかの欄は書いたままの値で残す。t-pdu8）。 */
 function markSent(ctx: Context, incident: Incident): void {
-  const sent: Incident = { ...incident };
-  delete sent.unsent;
-  writeIncident(ctx, sent);
+  updateIncident(ctx, incident.n, (written) => {
+    const sent: Incident = { ...written };
+    delete sent.unsent;
+    return sent;
+  });
 }
 
 /**

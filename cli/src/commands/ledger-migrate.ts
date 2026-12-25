@@ -9,7 +9,7 @@ import { basename, join } from 'node:path';
 import type { Command } from 'commander';
 import { createContext, type Context } from '../context.ts';
 import { actor } from '../evidence.ts';
-import { legacyLedgers, ledger, ledgerDir, projectName, projectStateOf, readIncidents, readMark, RETIRED, type Incident, type LedgerMark } from '../incidents.ts';
+import { legacyLedgers, ledger, ledgerDir, projectName, projectStateOf, readIncidentsAsWritten, readMark, RETIRED, type Incident, type LedgerMark } from '../incidents.ts';
 import { TpmError } from '../skill-sets.ts';
 import { State } from '../state.ts';
 import { roleOf } from './infra.ts';
@@ -177,7 +177,8 @@ export function migrate(ctx: Context, options: MigrateOptions = {}): string[] {
     }
   }
   // 突き合わせ: 書いた件を読み戻して元の中身と比べ、古い folder を読み直して、移しの最中に増えた・替わった件が無いかを見る。
-  const written = readIncidents(ctx);
+  // 元の file の hash と比べるので、書いたままの値で読む（前の名の値を寄せると、前の値の件が合わなくなる。t-pdu8）。
+  const written = readIncidentsAsWritten(ctx);
   const wrong = rows.filter((row) => {
     const back = written.find(i => i.n === row.n);
     return back === undefined || hashOf(legacyOf(back, row.source.incident.n)) !== row.source.hash;
@@ -347,7 +348,8 @@ export function migrateUndo(ctx: Context): string[] {
   l.write(MARK, current);
   const back: string[] = [];
   const table: string[] = [];
-  for (const incident of readIncidents(ctx)) {
+  // 古い folder へ書き戻すので、書いたままの値で読む（寄せた値を書き戻さない。t-pdu8）。
+  for (const incident of readIncidentsAsWritten(ctx)) {
     const origin = incident.was ?? (incident.project === mark.keep ? { project: incident.project, n: incident.n } : undefined);
     const known = origin === undefined ? undefined : mark.hashes[keyOf(origin.project, origin.n)];
     if (origin !== undefined && known !== undefined) {
