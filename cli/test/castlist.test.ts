@@ -515,7 +515,8 @@ describe('session-start', () => {
       issuer: castlistIssuer(w.tpm.state.dir),
       kind: 'ai',
       namePrefix: 't-x7k2-swe',
-      labels: { 'tpm.project': w.project, 'tpm.org': basename(w.tpm.state.dir), 'tpm.launch': record.launch, 'tpm.key': 't-x7k2', 'tpm.role': 'software-engineer', 'tpm.code-mode': 'off' },
+      // tpm.boss は名簿の行の boss（振った TPM メンバーの行の Key。t-rjfm）。
+      labels: { 'tpm.project': w.project, 'tpm.org': basename(w.tpm.state.dir), 'tpm.launch': record.launch, 'tpm.key': 't-x7k2', 'tpm.role': 'software-engineer', 'tpm.boss': 'tpm', 'tpm.code-mode': 'off' },
       bindings: [{ type: 'claude.session', value: SID }, { type: 'herdr.terminal.ref', value: 'herdr:t-x7k2' }, { type: 'herdr.terminal.uuid', value: 'main/t7' }],
       sentAt: SENT_AT,
       settings: { model: record.model, effort: record.effort },
@@ -1443,16 +1444,30 @@ describe('roster start の w（警告の後に待ち、書いてから起こす�
 });
 
 describe('TPM 側の行の名の接頭辞（t-wr54）', () => {
-  test('組織の中の Director と部下の TPM は、班の名と役で名を作り、重ならない。名簿の Key も印に残す', () => {
-    const of = (env: NodeJS.ProcessEnv, project: string) => memberOf({ env, project } as Context);
+  test('組織の中の Director と部下の TPM は、班の名と役で名を作り、重ならない。名簿の Key も印に残し、名簿の行の boss も持つ（t-rjfm）', () => {
+    // 名簿の行（boss の無い前の版の行は、boss を持たない）。
+    const rows: Record<string, { boss?: string }> = { 'roles/director.jsonc': { boss: 'ceo' }, 'roles/tpm_ai.jsonc': { boss: 'director' }, 'roles/tpm_web-capture.jsonc': {} };
+    const state = { read: (file: string) => rows[file] };
+    const of = (env: NodeJS.ProcessEnv, project: string) => memberOf({ env, project, state } as unknown as Context);
     const director = of({ ROSTER_KEY: 'director', ROSTER_ROLE: 'director' }, '/p/engineering');
     const ai = of({ ROSTER_KEY: 'tpm/ai', ROSTER_ROLE: 'tpm' }, '/p/ai');
     const web = of({ ROSTER_KEY: 'tpm/web-capture', ROSTER_ROLE: 'tpm' }, '/p/web-capture');
     expect([director, ai, web]).toEqual([
-      { prefix: 'engineering-director', role: 'director', key: 'director' },
-      { prefix: 'ai-tpm', role: 'tpm', key: 'tpm/ai' },
+      { prefix: 'engineering-director', role: 'director', key: 'director', boss: 'ceo' },
+      { prefix: 'ai-tpm', role: 'tpm', key: 'tpm/ai', boss: 'director' },
       { prefix: 'web-capture-tpm', role: 'tpm', key: 'tpm/web-capture' },
     ]);
     expect(new Set([director, ai, web].map(m => m.prefix)).size).toBe(3);
+  });
+
+  test('Staff Engineer メンバーと Auditor も、名簿の行の boss をそのまま持つ（画面の上下にどう使うかは lightboard が決める。t-rjfm）', () => {
+    const rows: Record<string, object> = {
+      'roles/t-x7k2.staff.jsonc': { key: 't-x7k2.staff', role: 'staff-engineer', subject: 't-x7k2', boss: 'tpm/ai' },
+      'roles/audit.jsonc': { key: 'audit', role: 'auditor', boss: 'ceo' },
+    };
+    const state = { read: (file: string) => rows[file] };
+    const of = (env: NodeJS.ProcessEnv) => memberOf({ env, project: '/p/ai', state } as unknown as Context);
+    expect(of({ ROSTER_KEY: 't-x7k2.staff', ROSTER_ROLE: 'staff-engineer' })).toMatchObject({ role: 'staff-engineer', key: 't-x7k2.staff', subject: 't-x7k2', boss: 'tpm/ai' });
+    expect(of({ ROSTER_KEY: 'audit', ROSTER_ROLE: 'auditor' })).toMatchObject({ role: 'auditor', key: 'audit', boss: 'ceo' });
   });
 });

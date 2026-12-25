@@ -347,7 +347,7 @@ describe('repo のメンバーの後始末', () => {
 
   test('台帳での名はメンバーごと（<課題の Key>-<名>-swe）。親の課題の Key を subject に持つ', async () => {
     const w = await tracked();
-    expect(memberOf(w.member)).toEqual({ prefix: 'gh-12-pagetray-swe', role: 'software-engineer', key: 'gh-12.pagetray', subject: 'gh-12' });
-    expect(memberOf(w.lead)).toEqual({ prefix: 'gh-12-lead', role: 'tech-lead', key: 'gh-12' });
+    expect(memberOf(w.member)).toEqual({ prefix: 'gh-12-pagetray-swe', role: 'software-engineer', key: 'gh-12.pagetray', subject: 'gh-12', boss: 'gh-12' });
+    expect(memberOf(w.lead)).toEqual({ prefix: 'gh-12-lead', role: 'tech-lead', key: 'gh-12', boss: 'tpm' });
   });
 });

@@ -335,8 +335,8 @@ describe('castlist の名', () => {
   test('接頭辞は <課題の Key>-staff。ラベルの Key は名簿の Key（メンバーを 1 人に決めるため）', async () => {
     expect(memberPrefix('AI-8', 'staff-engineer')).toBe('ai-8-staff');
     const w = await reviewed();
-    expect(memberOf(w.staff)).toEqual({ prefix: 'ai-8-staff', role: 'staff-engineer', key: 'AI-8.staff', subject: 'AI-8' });
-    expect(memberOf({ ...w.se, env: { ...w.se.env, ROSTER_ROLE: 'software-engineer' } })).toEqual({ prefix: 'ai-8-swe', role: 'software-engineer', key: 'AI-8' });
+    expect(memberOf(w.staff)).toEqual({ prefix: 'ai-8-staff', role: 'staff-engineer', key: 'AI-8.staff', subject: 'AI-8', boss: 'tpm' });
+    expect(memberOf({ ...w.se, env: { ...w.se.env, ROSTER_ROLE: 'software-engineer' } })).toEqual({ prefix: 'ai-8-swe', role: 'software-engineer', key: 'AI-8', boss: 'tpm' });
   });
 });
 
