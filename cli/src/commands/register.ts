@@ -6,7 +6,7 @@ import { TpmError } from '../skill-sets.ts';
 import { INCIDENT_TYPES } from '../incidents.ts';
 import { VERDICTS } from '../reviews.ts';
 import { findFlakyMerged } from './flaky.ts';
-import { otherTpmAsk, otherTpmList, otherTpmNotify, otherTpmSwitch } from './other-tpm.ts';
+import { askDirector, directorAnswer, instruct, otherTpmAsk, otherTpmList, otherTpmNotify, otherTpmSwitch, reportDirector } from './other-tpm.ts';
 import { answer, askDevops, askCeo, askLead, askTpm, dismiss, DONE_KINDS, doneKind, notify, reportAudit, reportDecided, reportDependabot, reportDocFix, reportDone, reportEnd, reportIncident, reportMerged, show, wait } from './messages.ts';
 import { askReview, reportReview } from './staff.ts';
 import { currentWaitKind, formerNameUsed, renamedOption } from '../renamed.ts';
@@ -75,6 +75,18 @@ export function registerMessages(program: Command, print: (lines: string[]) => v
   ask.command('lead <text>').description('【ask-lead】repo のメンバーが、Tech Lead メンバーに問いを送る（答えは【notify】で来る）')
     .requiredOption('--waiting-for <何を>', '状態に出す、待っている物')
     .action(async (text: string, options: { waitingFor: string }) => print(await askLead(createContext(), { text, ...options })));
+  // 上の project の TPM メンバー（Director）との道（t-pdu8 の C2-D）。宛先は設定の欄 director の project。照らしの旗は新しい名だけ（前の名を持たない新しい命令）。
+  ask.command('director [text]').description('【ask-director】TPM メンバーが、上の project の TPM メンバー（Director）に頼む・問う（返事を待つ。答えは【director-notify】で来る）。宛先は設定の欄 director')
+    .requiredOption('--waiting-for <what>', '何を待つか（状態に出す）')
+    .option('--relay <id>', 'CEO への確認（メンバーの【ask-ceo】）を取り次ぐ: その id。命令が、確認のページの URL・項目・メンバーの Key を本文に写す（本文は添える字だけでよい）')
+    .option('--key <key>', '関わる課題の Key（無ければ TPM メンバーの Key。--relay の時は元の【ask-ceo】の Key）')
+    .option('--ceo-answer <id>', 'CEO の決定を伝える時: その決定を写した【answer】の id（--ceo-quote と一緒に）')
+    .option('--ceo-quote <text>', 'CEO の決定を伝える時: その【answer】の「」の中の字（まるごと）')
+    .option('--for <id>', '元の頼み（この送りを出す元になった頼み）の id を名指す（道の記録。--relay の時は、名指さなければ取り次ぐ【ask-ceo】の道）')
+    .action(async (text: string | undefined, options: { waitingFor: string, relay?: string, key?: string, ceoAnswer?: string, ceoQuote?: string, for?: string }) => {
+      if ((text ?? '').trim() === '' && options.relay === undefined) throw new TpmError('本文を書いてください（--relay の時だけ省ける）。送っていません');
+      print(await askDirector(createContext(), { text: text ?? '', ...options }));
+    });
   ask.command('review').description('【ask-review】計画・提案のページか PR のレビューを頼む（Staff Engineer メンバーへじかに届く。居なければ起こす。レビューは助言）')
     .requiredOption('--url <URL>', '見る物（置き場のページか PR の URL）。PR なら繰り返せる（PR ごとに頼み 1 件。依頼書と【ask-review】は 1 つ）', collect, [] as string[])
     .option('--focus <見てほしい所>', '特に見てほしい所')
@@ -83,6 +95,17 @@ export function registerMessages(program: Command, print: (lines: string[]) => v
     .action(async (options: { url: string[], focus?: string, light: boolean, notMine?: string }) => print(await askReview(createContext(), options)));
 
   const report = program.command('report').description('メンバーが TPM メンバーに知らせる');
+  report.command('director <text>').description('【report-director】TPM メンバーが、上の project の TPM メンバー（Director）へ、【instruct】への答え・知らせを送る（返事は要らない）。答えていない【instruct】が 1 つあれば、それを返事の先にする')
+    .option('--reply-to <id>', '答える【instruct】の id（まだ答えていない指示・問いがいくつもある時に、名指す）')
+    .option('--no-reply', '答えでない知らせ（返事の先を付けない）')
+    .option('--key <key>', '関わる課題の Key（無ければ TPM メンバーの Key）')
+    .option('--ceo-answer <id>', 'CEO の決定を伝える時: その決定を写した【answer】の id（--ceo-quote と一緒に）')
+    .option('--ceo-quote <text>', 'CEO の決定を伝える時: その【answer】の「」の中の字（まるごと）')
+    .option('--for <id>', '元の頼み（この送りを出す元になった頼み）の id を名指す（道の記録）')
+    .action(async (text: string, options: { replyTo?: string, reply: boolean, key?: string, ceoAnswer?: string, ceoQuote?: string, for?: string }) => {
+      const { reply, ...rest } = options;
+      print(await reportDirector(createContext(), { text, ...rest, ...(reply ? {} : { noReply: true }) }));
+    });
   report.command('merged').description('【merged】自分の PR を 1 本 merge した（PR が merge 済みでなければ送らない）')
     .requiredOption('--pr <URL>').requiredOption('--note <一言>')
     .option('--unchecked <訳>', 'PR が merge 済みかを gh で確かめずに送る（gh で読めない PR。確かめた方法を書く）')
@@ -158,11 +181,22 @@ export function registerMessages(program: Command, print: (lines: string[]) => v
       .action(async (text: string, options: { title?: string }) => print(await reportDependabot(createContext(), id, { text, ...options })));
   }
 
-  program.command('answer <key> <text>').description('TPM メンバーが【answer】を返す（課題に「決定」の記録も書き、置き場の返事待ちのページを答えたにする）')
+  program.command('answer <key> [text]').description('TPM メンバーが【answer】を返す（課題に「決定」の記録も書き、置き場の返事待ちのページを答えたにする）')
     .option('--reply-to <id>', '返事の先のメッセージの id')
     .option('--url <URL>', '答えた確認のページ（何度でも。その Key の返事待ちが 2 枚以上ある時に、どれへの答えかを書く）', collect, [] as string[])
     .option('--all', 'その Key の返事待ちのページの、みなへの答え')
-    .action(async (key: string, text: string, options: { replyTo?: string, url: string[], all?: boolean }) => print(await answer(createContext(), key, { text, urls: options.url, ...(options.replyTo === undefined ? {} : { replyTo: options.replyTo }), ...(options.all ? { all: true } : {}) })));
+    .option('--from-director <id>', 'Director の【director-notify】（取り次いだ CEO への確認への答え）を写す: その id。命令が「」の中の原文・確認のページ・返事の先を引く（本文・--url・--reply-to・--all は書かない）')
+    .action(async (key: string, text: string | undefined, options: { replyTo?: string, url: string[], all?: boolean, fromDirector?: string }) => {
+      if (options.fromDirector !== undefined) {
+        if (text !== undefined || options.replyTo !== undefined || options.url.length > 0 || options.all === true) throw new TpmError('--from-director の時は、本文・--url・--reply-to・--all を書かないでください（命令が Director の知らせから引く。2 つの字がずれないように）。答えは送っていません');
+        const ctx = createContext();
+        const from = directorAnswer(ctx, key, options.fromDirector);
+        print(await answer(ctx, key, { text: from.text, urls: [from.url], replyTo: from.replyTo, fromDirector: from.fromDirector }));
+        return;
+      }
+      if (text === undefined || text.trim() === '') throw new TpmError('答えの本文を書いてください（Director の知らせを写すなら --from-director <id>）。答えは送っていません');
+      print(await answer(createContext(), key, { text, urls: options.url, ...(options.replyTo === undefined ? {} : { replyTo: options.replyTo }), ...(options.all ? { all: true } : {}) }));
+    });
   program.command('notify <key> <text>').description('TPM メンバーが【notify】を送る（返事は要らない）。相手に、まだ応えていない問いが 1 つあれば、それを返事の先にする')
     .option('--reply-to <id>', '返事の先のメッセージの id（まだ応えていない問いがいくつもある時に、名指す）')
     .option('--no-reply', '問いへの返事でない（返事の先を付けない）')
@@ -199,20 +233,39 @@ export function registerMessages(program: Command, print: (lines: string[]) => v
       const { reply, ...rest } = ceoProof(ctx, options);
       print(await otherTpmNotify(ctx, project, { text, ...rest, ...(reply ? {} : { noReply: true }) }));
     });
-  other.command('list [project]').description('ほかの project の TPM メンバーとのやりとり（止めの印・この 1 時間の数・答えの無い問い・届かなかった物・直近・2 週の数え）を出す')
-    .action(async (project: string | undefined) => print(await otherTpmList(createContext(), project)));
+  // 見る・止める・戻すは、仲間の道と Director との道を 1 組で（roster cross-project）。前の名 roster other-tpm list|on|off は、help に出さない別名で残す（C4 で外す。t-pdu8 の C2-D）。
   // --ceo は隠した前の名 --pm でも書ける（どちらも無ければ、otherTpmSwitch が --ceo を求めて断る。t-pdu8）。
-  const switchTo = (project: string, on: boolean, options: { pm?: string, ceo?: string }): string[] => {
+  const switchTo = (project: string, on: boolean, options: { pm?: string, ceo?: string }, name: string): string[] => {
     const ctx = createContext();
     const words = renamedFlag(ctx, '--ceo', '--pm', options.ceo, options.pm) ?? '';
-    return otherTpmSwitch(ctx, project, on, words);
+    return otherTpmSwitch(ctx, project, on, words, name);
   };
-  other.command('off <project>').description('CEO の言葉で、その project の TPM メンバーとの間の送りを、両向きとも止める')
-    .option('--ceo <words>', 'CEO の言葉（原文のまま。必ず書く）').addOption(hidden('--pm <words>'))
-    .action((project: string, options: { pm?: string, ceo?: string }) => print(switchTo(project, false, options)));
-  other.command('on <project>').description('CEO の言葉で、止めた送りを戻す（命令が線で止めた時も、戻すのはこれだけ）')
-    .option('--ceo <words>', 'CEO の言葉（原文のまま。必ず書く）').addOption(hidden('--pm <words>'))
-    .action((project: string, options: { pm?: string, ceo?: string }) => print(switchTo(project, true, options)));
+  const viewers = (group: Command, name: string, hide: boolean): void => {
+    const opts = { hidden: hide };
+    group.command('list [project]', opts).description('ほかの project の TPM メンバーとのやりとり（仲間の道と Director との道を 1 組で。止めの印・この 1 時間の数・続けての往復・答えの無い頼み・届かなかった物・直近・2 週の数え）を出す')
+      .action(async (project: string | undefined) => print(await otherTpmList(createContext(), project, name)));
+    group.command('off <project>', opts).description('CEO の言葉で、その project の TPM メンバーとの間の送り（仲間の道と Director との道）を、両向きとも止める')
+      .option('--ceo <words>', 'CEO の言葉（原文のまま。必ず書く）').addOption(hidden('--pm <words>'))
+      .action((project: string, options: { ceo?: string, pm?: string }) => print(switchTo(project, false, options, name)));
+    group.command('on <project>', opts).description('CEO の言葉で、止めた送りを戻す（命令が線で止めた時も、戻すのはこれだけ）')
+      .option('--ceo <words>', 'CEO の言葉（原文のまま。必ず書く）').addOption(hidden('--pm <words>'))
+      .action((project: string, options: { ceo?: string, pm?: string }) => print(switchTo(project, true, options, name)));
+  };
+  viewers(other, 'roster other-tpm', true);
+  viewers(program.command('cross-project').description('TPM メンバーが、ほかの project の TPM メンバーとの道（仲間の道 other-tpm と Director との道）を見る・止める・戻す'), 'roster cross-project', false);
+  program.command('instruct <project> <text>').description('上の project の TPM メンバー（Director）が、下の project の TPM メンバーへ送る。--waiting-for 在りは【instruct】（指示・問い。返事を待つ。答えは【report-director】で来る）、無しは【director-notify】（【ask-director】への答え・知らせ）')
+    .option('--waiting-for <what>', '指示・問いで、何を待つか（状態に出す）。無ければ答え・知らせ')
+    .option('--question', '（--waiting-for と一緒に）指示でなく問い。頭の字を「問い。指示ではない」にする', false)
+    .option('--reply-to <id>', '（答え）答える【ask-director】の id（まだ答えていない頼みがいくつもある時に、名指す）')
+    .option('--no-reply', '（--waiting-for 無し）答えでない知らせ（返事の先を付けない）')
+    .option('--key <key>', '関わる課題の Key（無ければ TPM メンバーの Key）')
+    .option('--ceo-answer <id>', 'CEO の決定を伝える時: その決定を写した【answer】の id（--ceo-quote と一緒に）')
+    .option('--ceo-quote <text>', 'CEO の決定を伝える時: その【answer】の「」の中の字（まるごと）')
+    .option('--for <id>', '元の頼み（この送りを出す元になった頼み）の id を名指す（道の記録）')
+    .action(async (project: string, text: string, options: { waitingFor?: string, question: boolean, replyTo?: string, reply: boolean, key?: string, ceoAnswer?: string, ceoQuote?: string, for?: string }) => {
+      const { reply, question, ...rest } = options;
+      print(await instruct(createContext(), project, { text, ...rest, ...(question ? { question: true } : {}), ...(reply ? {} : { noReply: true }) }));
+    });
   program.command('dismiss <key>').description('TPM メンバーが【dismiss】を送る')
     .option('--handover', 'メンバーの交代のため（メンバーは課題を閉じない）', false)
     .option('--supersede', '済んでいない依頼書・まだ見ていないメッセージを取り消して送る（本文に「取り消す: …」と載る）', false)

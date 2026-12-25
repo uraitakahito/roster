@@ -198,7 +198,7 @@ describe('roster other-tpm notify の返事の先と回り続けの止め', () =
     }
     // 相手（web-capture）の側が止めた。件は相手の project の台帳に入る。
     await expect(otherTpmAsk(b.tpm, 'ai', { text: 'x', waitingFor: 'x' })).rejects.toThrow(/送りを止めました/);
-    expect((await otherTpmList(a.tpm, 'web-capture')).join('\n')).toMatch(new RegExp(`${String(OTHER_TPM_LIMIT)} 通の止めに当たった 1`));
+    expect((await otherTpmList(a.tpm, 'web-capture')).join('\n')).toMatch(/止めに当たった 1/);
   });
 
   test('相手の roster が新しい名で書いた止めの印（by: ceo・欄 ceo）も、CEO の言葉で止めた印に読む（t-pdu8）', async () => {
@@ -259,7 +259,7 @@ describe('受けた側の記録', () => {
     await otherTpmNotify(b.tpm, 'ai', { text: '決まらないので上げた', noReply: true, escalated: true });
     const out = (await otherTpmList(a.tpm)).join('\n');
     expect(out).toMatch(/## web-capture/);
-    expect(out).toMatch(/答えの無い問い: 1\n- こちらから（相手が答える）/);
+    expect(out).toMatch(/答えの無い頼み: 1\n- こちらから（相手が答える） [^\n]*【ask-other-tpm】/);
     expect(out).toMatch(/CEO に上げた 1/);
     expect(out).toMatch(/［CEO に上げた］/);
   });

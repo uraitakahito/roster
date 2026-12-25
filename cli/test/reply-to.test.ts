@@ -71,7 +71,7 @@ function launchRow(w: World, id: string, url: string = BRIEF): void {
 describe('見出しの表の役（turn）', () => {
   test('返事の見出しは、返事の先の見出しを表に持つ。どれも頼みの見出し', () => {
     const answers = Object.fromEntries(Object.entries(HEADINGS).flatMap(([id, h]) => typeof h.turn === 'object' ? [[id, [...h.turn.answers]]] : []));
-    expect(answers).toEqual({ 'done': ['brief'], 'end': ['dismiss'], 'review': ['ask-review'], 'answer': ['ask-ceo'], 'notify': ['ask-tpm', 'ask-devops', 'ask-lead'], 'notify-other-tpm': ['ask-other-tpm'] });
+    expect(answers).toEqual({ 'done': ['brief'], 'end': ['dismiss'], 'review': ['ask-review'], 'answer': ['ask-ceo'], 'notify': ['ask-tpm', 'ask-devops', 'ask-lead'], 'notify-other-tpm': ['ask-other-tpm'], 'report-director': ['instruct'], 'director-notify': ['ask-director'] });
     const turns: Record<string, unknown> = Object.fromEntries(Object.entries(HEADINGS).map(([id, h]) => [id, h.turn]));
     for (const asked of Object.values(answers).flat()) expect(turns[asked]).toBe('request');
   });

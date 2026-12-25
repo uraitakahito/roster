@@ -565,9 +565,9 @@ function killsByPattern(words: string[]): boolean {
 }
 
 /** roster の、メッセージを送る命令と、ページを置く命令（送る前の検査を通る物）。 */
-const SENDS = /^roster (?:(?:ask|report|notify|answer|dismiss|assign|member)\b|page put\b|other-tpm (?:ask|notify)\b)/;
+const SENDS = /^roster (?:(?:ask|report|notify|answer|dismiss|assign|member|instruct)\b|page put\b|other-tpm (?:ask|notify)\b)/;
 
-/** 命令の中に、roster の送る命令（ask・report・notify・answer・dismiss・assign・member・page put・other-tpm ask・other-tpm notify）があるか。単純な命令の頭だけを見る。 */
+/** 命令の中に、roster の送る命令（ask・report・notify・answer・dismiss・assign・member・instruct・page put・other-tpm ask・other-tpm notify）があるか。単純な命令の頭だけを見る。 */
 export const sendsMessage = (command: string): boolean => splitCommands(command).some(words => SENDS.test(words.join(' ')));
 
 /** 命令の字のどこかにこれを書くと、道具の直打ちとページ・file を消す命令を通す（roster 自身の開発と試しのため。止めた訳は頭に書くよう勧める。環境の手続きと、読むだけのメンバーの守りと、Auditor を起こす命令と、pattern で process に合図を送る命令と、メンバーの素の git push と、Chrome の直起こしと、merge の直打ちと、判定の守りを外す命令には効かない）。 */
@@ -1162,7 +1162,7 @@ export function foreignOwner(env: InfraEnv, who: Who): string | undefined {
 
 /** 持ち主でない project の DevOps Engineer メンバーの手を断る訳（段 3）。 */
 const ownerReason = (name: string, env: InfraEnv, owner: string, who: Who): string =>
-  `環境 ${envLabel(name, env)} の持ち主は ${owner} の project です。${who.project} の DevOps Engineer メンバーは打てません。roster ask tpm で ${who.project} の TPM メンバーに頼んでください（TPM メンバーが roster other-tpm ask ${owner} で、持ち主の TPM メンバーに頼みます）。`;
+  `環境 ${envLabel(name, env)} の持ち主は ${owner} の project です。${who.project} の DevOps Engineer メンバーは打てません。roster ask tpm で ${who.project} の TPM メンバーに頼んでください（TPM メンバーが、持ち主が上の project（Director）なら roster ask director で、ほかなら roster other-tpm ask ${owner} で、持ち主の TPM メンバーに頼みます）。`;
 
 /** 環境 1 つについて、このメンバーが今、変えてよいか。 */
 export function judgeEnv(name: string, env: InfraEnv, who: Who, approval: Approval | undefined, now: Date): Verdict {
