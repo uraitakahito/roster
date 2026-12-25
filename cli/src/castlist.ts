@@ -322,7 +322,8 @@ export async function putWork(ctx: Sender, url: string, id: string, body: WorkIn
 }
 
 /** 待ちの種類（castlist の WaitKind。roster の `roster wait` の種類と、ほかの字の `other`）。 */
-export type CastlistWaitKind = 'work' | 'pm' | 'tpm' | 'review' | 'lead' | 'other';
+// ceo は型だけ（castlist 6.5.0 から受ける値。C1 の roster は送らない: waitKindOf は pm を返す。t-pdu8）。
+export type CastlistWaitKind = 'work' | 'pm' | 'ceo' | 'tpm' | 'review' | 'lead' | 'other';
 
 /** 待ちの 1 行の本文（欄の名は castlist の PutWait の名。issuer は putWaitRow が足す）。text は、種類だけの待ちなら無い。 */
 export interface WaitInput {

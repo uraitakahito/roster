@@ -36,6 +36,7 @@ import { envOf } from '../env.ts';
 import { claimNamed, deliveredLines, endedLines, gateFile, goneWaiter, markPassed, noticedFile, ownName, passedIds, recipientName, recordDelivered, type Claim, type GateMark, type GoneWaiter, type NoticedMark } from '../mail.ts';
 import { MAILROOM_LIMITS, type Counts, type Recipient, type Stored } from '../mailroom/types.ts';
 import { selfParty, TPM_PARTY, type Party } from '../party.ts';
+import { sentLog } from '../renamed.ts';
 
 export { selfParty, TPM_PARTY, type Party } from '../party.ts';
 
@@ -145,7 +146,7 @@ async function assertNotRepeat(ctx: Context, id: HeadingId, from: string, to: st
   // 返事の先を名指さずに呼んだ時（送る前の検査。返事の先は、送る所で命令が引く）は、返事の先を問わずに比べる:
   // 命令が引いた返事の先は、1 度目が頼みを済ませると 2 度目には違う物になるので、比べると 2 度送りを見逃す。
   // メンバーを起こす時の頼みの行（launch）は、送った物ではないので比べない（起こした直後に、同じ依頼書を【brief】で送り直せる）。
-  const same = ctx.state.lines<Sent>('log.jsonl').findLast(l => l.launch !== true && l.from === from && l.to === to && sameText(l.text) && (replyTo === undefined || l.replyTo === replyTo));
+  const same = sentLog(ctx.state).findLast(l => l.launch !== true && l.from === from && l.to === to && sameText(l.text) && (replyTo === undefined || l.replyTo === replyTo));
   if (same === undefined || Date.parse(same.at) < since) return;
   recordGateStop(ctx, 'repeat', same.id);
   throw new TpmError(`同じ【${id}】を、${same.at} にもう送っています（id ${same.id}）。2 度目は送っていません。\n打ち直しを ; や || で 1 行に続けて書いていないか確かめてください。もう 1 度送る必要があれば、${REPEAT_SECONDS} 秒待つか、中身を変えて打つ。`);
@@ -246,7 +247,7 @@ async function deliverSent(ctx: Context, id: HeadingId, key: string, from: strin
   // id は置く前に作る（道を開く頼みは、自分の id が道の id。置く物の送った行にも道の欄を持たせ、受け手の書き足しと相手の project の返事が同じ道を引く）。
   const messageId = randomUUID();
   const { route, ...rest } = extra;
-  const routed = routeFields(route ?? defaultRoute(() => ctx.state.lines<Sent>('log.jsonl'), id, messageId, replyTo));
+  const routed = routeFields(route ?? defaultRoute(() => sentLog(ctx.state), id, messageId, replyTo));
   // 置く物に、置き場の記録に要る欄を持たせる（受け手の側が、この session の log.jsonl を読まずに、同じ値の記録を書き足せるように。
   // 受け手が待っていると、こちらが log.jsonl に書く前に、受け手の書き足しが置き場に先に着くことがある）。
   const at = ctx.now().toISOString();
@@ -371,7 +372,7 @@ export function recordLaunchAsk(ctx: Context, id: 'brief' | 'ask-review', key: s
     recipient: partyOf(member),
     carrier: 'launch',
     launch: true,
-    ...routeFields(route ?? defaultRoute(() => ctx.state.lines<Sent>('log.jsonl'), id, messageId, replyTo)),
+    ...routeFields(route ?? defaultRoute(() => sentLog(ctx.state), id, messageId, replyTo)),
     text: message(id, body),
     id: messageId,
   };
@@ -853,7 +854,7 @@ const fromAssigner = (role: RoleRecord): (l: Sent) => boolean => isRepoMember(ro
  * どちらも、見たかを見た時刻の口で決める（配られていなくても、送る前の検査や roster inbox で見せた物は見た。台帳 #110）。
  */
 function unsettled(ctx: Context, role: RoleRecord, address: string, headings?: HeadingId[]): { unseen: Sent[], briefs: OpenBrief[] } {
-  const log = ctx.state.lines<Sent>('log.jsonl');
+  const log = sentLog(ctx.state);
   const seenAt = seenTimes(ctx, { live: true });
   const assigned = fromAssigner(role);
   // 起こす時の頼みの行（launch）は、送った物ではないので数えない（起きたかは、名乗りで見る）。
@@ -1337,7 +1338,7 @@ function quietly<T>(f: () => T): T | undefined {
 /** メンバー（自分）に渡されていて、【done】が返っていない依頼書。見たかは、TPM メンバーの検査（unsettled）と同じ見た時刻の口で決める。 */
 export function ownOpenBriefs(ctx: Context, self: RoleRecord): OpenBrief[] {
   const address = self.address ?? ownAddress(ctx);
-  return openBriefs(self, address, ctx.state.lines<Sent>('log.jsonl'), seenTimes(ctx, { live: true }));
+  return openBriefs(self, address, sentLog(ctx.state), seenTimes(ctx, { live: true }));
 }
 
 /**
@@ -1463,7 +1464,7 @@ function lastDismiss(ctx: Context, self: RoleRecord): string | undefined {
   // 【dismiss】を受けていないメンバー（【dismiss】を待たずに終える役割・【dismiss】の後に【brief】で戻されたメンバー）は、前の【dismiss】を先にしない。
   if (self.dismissed === undefined) return undefined;
   const assigned = fromAssigner(self);
-  return byTime(ctx.state.lines<Sent>('log.jsonl')).findLast(l => l.heading === 'dismiss' && l.key === self.key && assigned(l) && (self.address === undefined || l.to === self.address))?.id;
+  return byTime(sentLog(ctx.state)).findLast(l => l.heading === 'dismiss' && l.key === self.key && assigned(l) && (self.address === undefined || l.to === self.address))?.id;
 }
 
 /** 送った時刻の順（同じ時刻は file の順のまま）。後から足した行（commands/mail.ts の tidyMail）は file の末尾に入るので、file の順では引かない。 */
@@ -1665,8 +1666,8 @@ async function answeredPages(ctx: Context, key: string, options: AnswerOptions):
   return waiting;
 }
 
-/** 【ask-pm】の行の、確認のページの URL（本文の頭）。 */
-const askPmUrl = (l: Pick<Sent, 'text'>): string => l.text.slice('【ask-pm】'.length).split(/\s/)[0] ?? '';
+/** 【ask-pm】の行の、確認のページの URL（本文の頭。見出しの字の長さで切らない: C2 からの新しい名【ask-ceo】の行も同じに読む。t-pdu8）。 */
+export const askPmUrl = (l: Pick<Sent, 'text'>): string => l.text.slice(l.text.indexOf('】') + 1).split(/\s/)[0] ?? '';
 
 /**
  * その Key のメンバーが、urls の確認のページを送った【ask-pm】の id（【answer】と、置き換える【ask-pm】の返事の先）。無ければ undefined。
@@ -1674,7 +1675,7 @@ const askPmUrl = (l: Pick<Sent, 'text'>): string => l.text.slice('【ask-pm】'.
  */
 function askedPm(ctx: Context, key: string, urls: string[]): string | undefined {
   if (urls.length === 0) return undefined;
-  const asked = byTime(ctx.state.lines<Sent>('log.jsonl')).filter(l => l.heading === 'ask-pm' && l.key === key);
+  const asked = byTime(sentLog(ctx.state)).filter(l => l.heading === 'ask-pm' && l.key === key);
   const latest = urls.flatMap(u => asked.findLast(l => samePage(ctx, askPmUrl(l), u)) ?? []);
   return byTime(latest)[0]?.id;
 }
@@ -1705,7 +1706,7 @@ export async function answer(ctx: Context, key: string, options: AnswerOptions):
  */
 function answeredInput(ctx: Context, replyTo: string | undefined): string | undefined {
   if (replyTo === undefined) return undefined;
-  const asked = ctx.state.lines<Sent>('log.jsonl').find(l => l.id === replyTo);
+  const asked = sentLog(ctx.state).find(l => l.id === replyTo);
   if (asked?.heading !== 'ask-pm') return undefined;
   return inputTimeBetween(ctx, relayedAt(ctx, asked.id) ?? asked.at, ctx.now().toISOString());
 }
@@ -1723,7 +1724,7 @@ const ASKS: Record<Answerer, HeadingId[]> = { tpm: ['ask-tpm', 'ask-devops'], le
  * 返事の先を付ける前の問いや、先無しで応え済みの問いを、溜めない。
  */
 function openAsks(ctx: Context, role: RoleRecord, by: Answerer): Sent[] {
-  const log = byTime(ctx.state.lines<Sent>('log.jsonl'));
+  const log = byTime(sentLog(ctx.state));
   // Tech Lead メンバーの送りは、送り手のメンバーで見る（fromAssigner）。TPM メンバーの送りは、送り手の題で見る（repo のメンバーの【ask-tpm】にも、TPM メンバーが答える）。
   const answerer: (l: Sent) => boolean = by === 'lead' ? fromAssigner(role) : l => l.from === TPM_TITLE;
   const last = log.findLast(l => l.launch !== true && l.replyTo === undefined && l.noReply !== true && l.key === role.key && answerer(l) && (role.address === undefined || l.to === role.address))?.at ?? '';

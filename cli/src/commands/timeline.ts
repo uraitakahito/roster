@@ -16,6 +16,7 @@ import { returnedIds, seenTimes, type Seen } from '../seen.ts';
 import { memberSessionsAt, sessionUrl } from './castlist-read.ts';
 import { putPage } from './page.ts';
 import { roleOf } from './infra.ts';
+import { formerHeading, sentLog } from '../renamed.ts';
 
 /** 件の前後を拾う分の既定。 */
 export const DEFAULT_MINUTES = 30;
@@ -89,7 +90,10 @@ function seenNote(m: Sent, seen: Seen | undefined, returned: Set<string>): strin
 }
 
 /** 見出しの向き（メンバーから・TPM メンバーから）。知らない見出しは undefined。 */
-const direction = (heading: string): 'role' | 'tpm' | undefined => Object.hasOwn(HEADINGS, heading) ? HEADINGS[heading as HeadingId].from : undefined;
+const direction = (heading: string): 'role' | 'tpm' | undefined => {
+  const former = formerHeading(heading);
+  return Object.hasOwn(HEADINGS, former) ? HEADINGS[former as HeadingId].from : undefined;
+};
 
 /** じかのやりとりの相手の Key（課題のメンバー ⇄ その課題の Staff Engineer メンバー）。 */
 const counterpart = (key: string): string => isStaffKey(key) ? subjectOfStaffKey(key) : staffKey(key);
@@ -114,8 +118,8 @@ export function collect(ctx: Context, key: string, window?: { from: string, to: 
   const own = basename(ctx.state.dir);
   const received = projectStateDirsIn(dirname(ctx.state.dir))
     .filter(d => basename(d) !== own)
-    .flatMap(d => new State(d).lines<Sent>('log.jsonl').filter(l => l.otherProject === own && mine(l.key)).map(l => ({ ...l, from_project: basename(d) })));
-  const messages = [...ctx.state.lines<Sent>('log.jsonl').filter(l => mine(l.key)), ...received];
+    .flatMap(d => sentLog(new State(d)).filter(l => l.otherProject === own && mine(l.key)).map(l => ({ ...l, from_project: basename(d) })));
+  const messages: (Sent & { from_project?: string })[] = [...sentLog(ctx.state).filter(l => mine(l.key)), ...received];
   const events: TimelineEvent[] = messages.map((m) => {
     const seen = seenAt(m);
     const arrived = seen?.at;
@@ -271,7 +275,7 @@ export async function incidentTimeline(ctx: Context, target: string, options: { 
     key = incident.key;
     // 件の記録は、件の project の状態の folder にある（ほかの project の件なら、その folder を読む。ページは今の居場所の project に置く）。
     const home = incident.project === projectName(ctx) ? ctx : { ...ctx, state: projectStateOf(ctx, incident.project) };
-    const trigger = incident.msg === undefined ? undefined : home.state.lines<Sent>('log.jsonl').find(l => l.id === incident?.msg);
+    const trigger = incident.msg === undefined ? undefined : sentLog(home.state).find(l => l.id === incident?.msg);
     const center = Date.parse(trigger?.at ?? incident.at);
     const window = { from: trigger === undefined ? '' : new Date(center - minutes * 60_000).toISOString(), to: new Date(center + minutes * 60_000).toISOString() };
     events = collect(home, key, window, incident.msg);

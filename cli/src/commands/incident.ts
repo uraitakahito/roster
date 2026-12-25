@@ -13,6 +13,7 @@ import { TpmError } from '../skill-sets.ts';
 import { roleOf } from './infra.ts';
 import { DEFAULT_MINUTES, incidentTimeline } from './timeline.ts';
 import { envOf } from '../env.ts';
+import { sentLog } from '../renamed.ts';
 
 /** 台帳に roster incident add で書くのは TPM メンバーだけ（メンバーと Auditor は【incident】で書く）。 */
 const requireAdder = (ctx: Context): void => requireTpmSide(ctx, 'roster incident add', 'roster incident add で書くのは TPM メンバーです。メンバーは roster report incident "<起きた事実>" --type <種類> で書いてください');
@@ -221,7 +222,7 @@ export function incidentFollow(ctx: Context, options: FollowOptions = {}): strin
   const now = ctx.now();
   // 振り先の今は、件の project の名簿と log で見る（ほかの project の件の振り先は、その project の名簿に居る）。
   const at = (project: string): Context => project === projectName(ctx) ? ctx : { ...ctx, state: projectStateOf(ctx, project) };
-  const logOf = (project: string): Sent[] => at(project).state.lines<Sent>('log.jsonl');
+  const logOf = (project: string): Sent[] => sentLog(at(project).state);
   const section = (title: string, lines: string[]): string[] => lines.length === 0 ? [`${title}: 無い`] : [`${title}: ${lines.length} 件`, ...lines.map(l => `- ${l}`)];
   return [
     ...section('振ったまま', f.assigned.map(a => `${incidentLine(a.incident, projectName(ctx))}（${age(a.incident.decidedAt ?? a.incident.at, now)}前に振った。振り先: ${whereabouts(at(a.incident.project), a.to, logOf(a.incident.project))}）`)),

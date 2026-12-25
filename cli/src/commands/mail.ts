@@ -15,6 +15,7 @@ import { GONE_WAITER_TAG, OTHER_PROJECT_LABEL, sendFoundIncident, SENT_LABEL, ty
 import { runCodex } from '../codex.ts';
 import { recordInputTime } from './input-time.ts';
 import { addIncident, ledgerBlocked, writeIncident } from '../incidents.ts';
+import { sentLog } from '../renamed.ts';
 
 /** hook の入力（stdin の JSON）のうち、読む欄。 */
 export interface HookInput {
@@ -804,7 +805,7 @@ export async function tidyMail(ctx: Context, options: { sweep: boolean }): Promi
       // 命令の結果に見せた物（output。渡す hook を持たない session に、検査か roster inbox が出した）も、受け手は読んでいるので、期限切れに数えない
       // （「要る中身なら、送り直す」と勧めると、読んで扱った物を 2 度送ることになる）。
       const handed = new Set(deliveredLines(ctx).map(l => l.id));
-      const logged = new Set(ctx.state.lines<Sent>('log.jsonl').map(l => l.id));
+      const logged = new Set(sentLog(ctx.state).map(l => l.id));
       for (const m of await room.record(since)) {
         if (Date.parse(m.at) + MAILROOM_LIMITS.undeliveredTtlMs <= now && !outstanding.has(m.id) && !handed.has(m.id)) keep('expired', m);
         // 置かれたのに、送った記録（log.jsonl）に無い物: 置いた直後に送る命令が落ちた。置いた物が持つ行から足す。
@@ -936,7 +937,7 @@ export async function mailLeft(ctx: Context): Promise<string[]> {
       nameOfRole(selfParty(ctx.env)),
       ...allRoles(ctx).map(nameOfRole),
       ...allClaims(ctx).map(c => c.name),
-      ...ctx.state.lines<Sent>('log.jsonl').map(l => l.box),
+      ...sentLog(ctx.state).map(l => l.box),
     ]);
     const out: string[] = [];
     for (const name of [...names].filter(n => n !== undefined).sort()) {

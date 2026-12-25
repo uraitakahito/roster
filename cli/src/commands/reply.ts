@@ -7,6 +7,7 @@ import type { Context } from '../context.ts';
 import { TpmError } from '../skill-sets.ts';
 import type { PageRecord } from './page.ts';
 import { inStore, pageKey, pagesRequest, pagesUrl, reason } from './store.ts';
+import { formerValue } from '../renamed.ts';
 
 /** 返事の状態。置き場の API の `state`・`reply` の値と同じ名。 */
 export type ReplyState = 'waiting' | 'answered';
@@ -14,7 +15,7 @@ export type ReplyState = 'waiting' | 'answered';
 /** 待ちの相手。置き場の API の `on` の値と同じ名。pm は Product Manager（書かない時と同じ）。 */
 export type Party = 'pm' | 'review' | 'tpm';
 /** 待ちの相手の名を読む。違えば undefined。 */
-export const party = (value: string): Party | undefined => (['pm', 'review', 'tpm'] as const).find(p => p === value);
+export const party = (value: string): Party | undefined => (['pm', 'review', 'tpm'] as const).find(p => p === formerValue(value));
 
 /** 状態の、人が読む名（待ちの相手ごと。画面のサーバーのページの一覧の印と同じ字）。 */
 export const REPLY_LABELS: Record<Party, Record<ReplyState, string>> = {
@@ -74,7 +75,7 @@ export async function setReply(ctx: Context, url: string, state: ReplyState, on:
 
 /** 記録が、その相手の、その状態か。返事を求めていないページは、どちらでもない。 */
 export function inState(page: PageRecord, state: ReplyState, on: Party = 'pm'): boolean {
-  if ((page.waits_on ?? 'pm') !== on) return false;
+  if (formerValue(page.waits_on ?? 'pm') !== on) return false;
   return state === 'answered' ? page.answered_at !== undefined : page.asked_at !== undefined && page.answered_at === undefined;
 }
 

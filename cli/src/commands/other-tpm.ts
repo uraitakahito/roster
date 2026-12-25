@@ -15,6 +15,7 @@ import { assertRead, OTHER_PROJECT_LABEL, SENT_LABEL, toOtherTpm, wait, type Sen
 import { chooseCause, replyRoute } from './route.ts';
 import { tpmShownTitle } from './tpm-side.ts';
 import { incidentWork, sendWork } from './work.ts';
+import { formerPmField, formerValue, sentLog } from '../renamed.ts';
 
 /** 2 人の間で、1 時間に送ってよい数（両向きを合わせて）。越える 1 通を断り、送りを止める（off の印を立てる）。Product Manager の決め（12-24）。 */
 export const OTHER_TPM_LIMIT = 20;
@@ -75,8 +76,8 @@ const byTime = (lines: Sent[]): Sent[] => [...lines].sort((a, b) => a.at.localeC
 
 /** 2 人の間で行き来した物（自分が相手へ送った行と、相手が自分へ送った行）。 */
 function exchanged(ctx: Context, peer: Peer): { mine: Sent[], theirs: Sent[] } {
-  const mine = ctx.state.lines<Sent>('log.jsonl').filter(l => l.otherProject === peer.space);
-  const theirs = peer.state.lines<Sent>('log.jsonl').filter(l => l.otherProject === ownSpace(ctx));
+  const mine = sentLog(ctx.state).filter(l => l.otherProject === peer.space);
+  const theirs = sentLog(peer.state).filter(l => l.otherProject === ownSpace(ctx));
   return { mine, theirs };
 }
 
@@ -85,7 +86,9 @@ const offFile = (space: string): string => `other-tpm/off-${space}.jsonc`;
 
 /** 2 人の間の止めの印。自分の側か相手の側のどちらかに在れば、その印。 */
 function offMark(ctx: Context, peer: Peer): OffMark | undefined {
-  return ctx.state.read<OffMark>(offFile(peer.space)) ?? peer.state.read<OffMark>(offFile(ownSpace(ctx)));
+  const mark = ctx.state.read<OffMark>(offFile(peer.space)) ?? peer.state.read<OffMark>(offFile(ownSpace(ctx)));
+  // 新しい名（by: 'ceo'・欄 ceo）は前の名に寄せる（相手の project の roster が書いた印も読む。t-pdu8）。
+  return mark === undefined ? undefined : { ...formerPmField(mark), by: formerValue(mark.by) as OffMark['by'] };
 }
 
 /** 止めの印を、両方の状態の folder に書く。 */
@@ -169,7 +172,7 @@ export function outerQuotes(text: string): string[] {
 function pmLines(ctx: Context, answer: string | undefined, quote: string | undefined): string[] {
   if (answer === undefined && quote === undefined) return ['Product Manager の決定の照らし: 無し'];
   if (answer === undefined || quote === undefined) throw new TpmError('--pm-answer と --pm-quote は一緒に書いてください。送っていません');
-  const line = ctx.state.lines<Sent>('log.jsonl').find(l => l.id === answer);
+  const line = sentLog(ctx.state).find(l => l.id === answer);
   if (line?.heading !== 'answer') throw new TpmError(`--pm-answer の ${answer} は、この project の送った記録の【answer】ではありません。送っていません`);
   if (!outerQuotes(line.text).includes(quote)) throw new TpmError(`--pm-quote の字が、【answer】${answer} の「」の中の字とまるごと合いません（部分の一致は受けない。「」の中を、そのまま写してください）。送っていません`);
   return [`「${quote}」`, `照らした: 送り手の TPM メンバーの記録と合う（【answer】${answer}・${line.at}）`];
@@ -237,7 +240,7 @@ async function recoverLost(ctx: Context, peer: Peer): Promise<string[]> {
   catch {
     return [];
   }
-  const logged = new Set(ctx.state.lines<Sent>('log.jsonl').map(l => l.id));
+  const logged = new Set(sentLog(ctx.state).map(l => l.id));
   const out: string[] = [];
   for (const m of stored) {
     if (m.labels?.[OTHER_PROJECT_LABEL] !== ownSpace(ctx) || logged.has(m.id) || Date.parse(m.at) + UNLOGGED_AFTER_MS > now) continue;

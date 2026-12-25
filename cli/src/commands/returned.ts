@@ -6,7 +6,8 @@
 import type { Context } from '../context.ts';
 import { requireTpmSide } from '../roster.ts';
 import { TpmError } from '../skill-sets.ts';
-import { TPM_PARTY, type Party, type Sent } from './messages.ts';
+import { TPM_PARTY, type Party } from './messages.ts';
+import { sentLog } from '../renamed.ts';
 
 /** メンバーの見せ方（t-8b6j のメンバー・TPM メンバー）と起こし。 */
 const who = (p: Party): string => `${p.key === TPM_PARTY ? 'TPM メンバー' : `${p.key} のメンバー`}${p.launch === undefined ? '' : `（起こし ${p.launch.slice(0, 8)}…）`}`;
@@ -14,7 +15,7 @@ const who = (p: Party): string => `${p.key === TPM_PARTY ? 'TPM メンバー' : 
 /** 返った物（届け違い）の全文を、送った記録から出す（TPM メンバーが打つ。読むだけ）。 */
 export function showReturned(ctx: Context, id: string): string[] {
   requireTpmSide(ctx, 'roster returned show');
-  const s = ctx.state.lines<Sent>('log.jsonl').findLast(l => l.id === id || l.id.startsWith(id));
+  const s = sentLog(ctx.state).findLast(l => l.id === id || l.id.startsWith(id));
   if (s === undefined) throw new TpmError(`送った記録に ${id} がありません`);
   return [
     `id: ${s.id}`,

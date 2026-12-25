@@ -7,6 +7,7 @@ import type { Context } from './context.ts';
 import { actor } from './evidence.ts';
 import { TpmError } from './skill-sets.ts';
 import { projectStateDirsIn, State } from './state.ts';
+import { formerValue } from './renamed.ts';
 
 /** 出来事の種類（`--type` の値）と、出す字。 */
 export const INCIDENT_TYPES = { reliability: '信頼性', safety: '安全性', efficiency: '効率性' } as const;
@@ -165,12 +166,16 @@ export function requireLedger(ctx: Pick<Context, 'state'>): void {
   if (blocked !== undefined) throw new TpmError(blocked);
 }
 
-/** 台帳の全件（どの project の物も）を番号の順に返す。 */
+/** 件の源と tag の新しい名（ceo-hand）を前の名に寄せる（台帳は project をまたいで 1 つ。t-pdu8）。 */
+const formerIncident = (i: Incident): Incident => ({ ...i, source: formerValue(i.source) as IncidentSource, ...(i.tags === undefined ? {} : { tags: i.tags.map(formerValue) }) });
+
+/** 台帳の全件（どの project の物も）を番号の順に返す。新しい名の値は前の名に寄せる。 */
 export function readIncidents(ctx: Pick<Context, 'state'>): Incident[] {
   const l = ledger(ctx);
   return l.list('incidents')
     .map(name => l.read<Incident>(`incidents/${name}.jsonc`))
     .filter(i => i !== undefined)
+    .map(formerIncident)
     .sort((a, b) => a.n - b.n);
 }
 

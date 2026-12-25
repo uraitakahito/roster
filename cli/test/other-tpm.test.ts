@@ -176,6 +176,12 @@ describe('roster other-tpm notify の返事の先と回り続けの止め', () =
     expect((await otherTpmList(a.tpm, 'web-capture')).join('\n')).toMatch(new RegExp(`${String(OTHER_TPM_LIMIT)} 通の止めに当たった 1`));
   });
 
+  test('相手の roster が新しい名で書いた止めの印（by: ceo・欄 ceo）も、Product Manager の言葉で止めた印に読む（t-pdu8）', async () => {
+    const { a, b } = await pair();
+    b.tpm.state.write(`other-tpm/off-${space(a)}.jsonc`, { at: '2026-12-25T00:00:00.000Z', by: 'ceo', ceo: '止めて', from: space(b) });
+    await expect(otherTpmNotify(a.tpm, 'web-capture', { text: 'x' })).rejects.toThrow(/Product Manager の言葉で止めた: 「止めて」/);
+  });
+
   test('off は両向きを止め、--pm の言葉が要る', async () => {
     const { a, b } = await pair();
     expect(() => otherTpmSwitch(a.tpm, 'web-capture', false, ' ')).toThrow(/Product Manager の言葉/);
