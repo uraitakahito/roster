@@ -779,12 +779,27 @@ castlist と pagetray は、1.0.0 で API も DB も替えた（AI-36 の切り�
 
 | 命令 | guard |
 |---|---|
-| `container build …`・`container builder status`・`container logs buildkit` | 止めない（どのメンバーも打つ） |
+| `container build …`（下の旗の無い物）・`container builder status`・`container logs buildkit` | 止めない（どのメンバーも打つ） |
 | `container builder start`・`stop`・`delete`・`rm`、container の名を名指す `container stop`・`kill`・`delete`・`rm buildkit`、`--name buildkit`・`--name=buildkit` | DevOps Engineer メンバーだけ。`roster infra run builder -- <命令>` で打つ |
+| builder を作り直す旗（`-c`・`--cpus`・`-m`・`--memory`・`--ssh`・`--dns`・`--dns-domain`・`--dns-option`・`--dns-search`・`--debug`）か、頭の代入の `NO_COLOR=`・`BUILDKIT_COLORS=` を付けた `container build` | DevOps Engineer メンバーだけ（`cli/src/guard-builder.ts`。2026-12-25 t-tcje）。値は見ない |
 
-- `container build` は、builder が止まっていれば自分で起こす（Apple Container 1.7.1）。だからメンバーは `container builder start` を打たない。host を起こし直した後も、初めの build が起こす。
-- **メンバーは `container build` に `-c`（`--cpus`）・`-m`（`--memory`）・`--ssh`・`--dns`・`--dns-domain`・`--dns-search`・`--dns-option` を付けない。**build も `container builder start` も、動いている builder の CPU・メモリ・DNS・ssh の転送が頼んだ物と違うと、builder を止めて消し、作り直す（ほかのメンバーの build が落ちる）。guard の `match` は環境の名の付いた命令に当てるので、名の無いこの旗の付いた build は止められない。builder の大きさや DNS を変える要があれば、`roster ask devops` で頼む。今の builder は既定の CPU 2・メモリ 2048 MB。
-- 起こし直す（中から名前が引けないなど）のは DevOps Engineer メンバーで、先に【ask-tpm】で何が止まるか（その間の build）を送る。`roster infra run builder -- container builder stop` の後に `roster infra run builder -- container builder start`。旗を付けずに起こすと既定の大きさになる。
+- `container build` は、builder が止まっていれば自分で起こす（Apple Container 1.8.0）。だからメンバーは `container builder start` を打たない。host を起こし直した後も、初めの build が起こす。
+- **作り直す条件**（Apple Container 1.8.0 の `Sources/ContainerBuild/Builder+Start.swift` の `start()`。`container build` も `container builder start` も、打つたびにこれを通る）: 動いている builder（止めてある builder も）と、この打ち方の次のどれか 1 つでも違えば、builder を止めて消し、作り直す。作り直すと BuildKit の cache（builder の container の中にある）が消え、並んで走るほかのメンバーの build が落ちる。
+
+  | 比べる物 | この打ち方の値の出どころ |
+  |---|---|
+  | CPU・メモリ | 旗 `-c`・`-m`。無ければ container の設定の `[build] cpus`・`memory`（バイトにして比べるので、`4096M` と `4096mb` は同じ） |
+  | ssh の転送 | 旗 `--ssh default`（`SSH_AUTH_SOCK` が在る時だけ転送する）。転送して起きた builder は、旗の無い build で作り直される |
+  | DNS | 旗 `--dns`・`--dns-domain`・`--dns-option`・`--dns-search`。無ければ設定の `[container]` の DNS |
+  | debug | 旗 `--debug`。無ければ設定の `[build] debug` |
+  | 色の環境変数 | `NO_COLOR`・`BUILDKIT_COLORS`（打った process の環境の物） |
+  | builder の image | 設定の `[build] image`（container の版上げで替わる。版上げの後の初めの build は、作り直しを避けられない） |
+
+- **builder の大きさが決まる所**: container の設定の `[build]`（`memory = "4096mb"`・`cpus = 2`。2026-12-25 に 2048 MB から上げた）。file は 2 つで、CLI は打つたびに、appRoot の写し（`container system start` の時だけ `~/.config/container/config.toml` を写した物）と、install の folder の `/opt/homebrew/etc/container/config.toml` をこの順に読む（先が勝つ）。2 つに同じ中身を置くので、仕組みを起こし直した後も値は変わらない。今の値は `container system property list` の `[build]` で、今の builder の大きさは `container inspect buildkit` で見る。
+- **同じ値に保つ物**: container-compose（1.3.1）は、build のたびに `--cpus`（service の `deploy.resources.limits.cpus`、無ければ 2）と `--memory`（`deploy.resources.limits.memory`、無ければ 2048MB）を必ず渡す（`mem_limit` は build に使わない）。compose の build は compose の process の中で動くので、guard には見えない。だから compose で build する service には、設定と同じ値を `deploy.resources.limits.memory` に書く（web-capture の capture-ledger の `x-build-deploy` の 4096MB と、chromium-server-docker の chromium）。値の無い compose の file（設定を上げる前に切った branch の物など）で build すると、2048 MB に作り直す。
+- **メンバーは `container build` に上の旗と環境変数を付けない。** guard が DevOps Engineer メンバーのほかを止め、訳に「外して打つ」を出す。同じ値の旗は作り直さないが、旗を外した build と同じ働きなので、値は見ずに止める（同じ値かを読むには、上の設定の file 2 つの重なりと大きさの字の読みを guard に写す要があり、写しがずれると作り直す旗を通す）。すり抜ける物: 束ねた短い旗（`-m4g`）・export した環境変数と、親から継いだ環境変数・script・npm の script・compose の中の build。builder の大きさ・ssh の転送・DNS を変える要があれば、`roster ask devops` で頼む。
+- **大きさを変える時**（DevOps Engineer メンバー）: 先に【ask-tpm】で、build の無い窓を決めてもらう（ほかの project の compose の値も替える要があるため）。窓の中で、設定の file 2 つと compose の値を続けて揃える（片方だけを替えて build が流れると、旗の無い build と compose の build が交互に作り直す）。その後、`container inspect buildkit` の `startedDate` を控え、旗の無い build と compose の build を 1 度ずつ流して、どちらの後も `startedDate` が同じで、新しい大きさであることを見る。
+- 起こし直す（中から名前が引けないなど）のは DevOps Engineer メンバーで、先に【ask-tpm】で何が止まるか（その間の build）を送る。`roster infra run builder -- container builder stop` の後に `roster infra run builder -- container builder start`。旗を付けずに起こすと設定の大きさになる。
 
 ## 重い試しの許し（roster heavy）
 

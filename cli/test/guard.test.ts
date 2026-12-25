@@ -7,6 +7,7 @@ import { describe, expect, test, vi } from 'vitest';
 import { guard, infraApprove, infraList, infraRevoke, infraRun } from '../src/commands/infra.ts';
 import { readRolesConfig, type ConfigSource, type InfraEnv } from '../src/config.ts';
 import { codexHooks, commandOf, guardSettings, judge, hitsWords, judgeMcp, judgeWrite, touched, writeOf, type Approval } from '../src/guard.ts';
+import { builderRebuild } from '../src/guard-builder.ts';
 import type { RoleName } from '../src/protocol.ts';
 import { scanCommand, splitCommands, splitCommandsMarked, SUBSTITUTED } from '../src/shell.ts';
 import { world } from './helpers.ts';
@@ -1495,6 +1496,56 @@ describe('この repo の設定の builder（手元で image を build する bu
   ])('%s は、どのメンバーも通す', (command) => {
     expect(judgeOwn(command, 'software-engineer')).toBe(true);
     expect(judgeOwn(command, undefined)).toBe(true);
+  });
+
+  // builder を作り直す build（t-tcje。container 1.8.0 の Builder+Start.swift の start() が比べる物）。
+  const rebuilds: [command: string, word: string][] = [
+    ['container build -m 4096M -t x .', '-m'],
+    ['container build -t x -c 4 .', '-c'],
+    ['container build --memory 8g .', '--memory'],
+    ['container build --memory=8g .', '--memory'],
+    ['container build --cpus=4 .', '--cpus'],
+    ['container build -m=4g .', '-m'],
+    ['container build --ssh default .', '--ssh'],
+    ['container build --dns 1.1.1.1 .', '--dns'],
+    ['container build --dns-search example.com .', '--dns-search'],
+    ['container build --dns-domain x --dns-option ndots:1 .', '--dns-domain'],
+    ['container build --debug .', '--debug'],
+    ['container --debug build .', '--debug'],
+    ['/opt/homebrew/bin/container build -m 4g .', '-m'],
+    ['cd /w && timeout 600 container build -m 4g .', '-m'],
+    ['sh -c "container build -c 4 ."', '-c'],
+    ['NO_COLOR=1 container build -t x .', 'NO_COLOR'],
+    ['env BUILDKIT_COLORS=run=green container build .', 'BUILDKIT_COLORS'],
+  ];
+
+  test.each(rebuilds)('%s は builder を作り直すので、DevOps Engineer メンバーのほかは止める（%s）', (command, word) => {
+    expect(builderRebuild(command)).toBe(word);
+    for (const role of ['software-engineer', 'sustaining-engineer', 'staff-engineer', undefined] as const) {
+      const verdict = judge({ command, role, config: { infra: own, trackers: { jira: [], github: [] } }, approvals: {}, now });
+      expect(verdict.allow).toBe(false);
+      if (!verdict.allow) expect(verdict.reason).toContain(`${word} は、動いている builder（buildkit）の物と違えば`);
+    }
+    expect(judgeOwn(command, 'devops-engineer')).toBe(true);
+  });
+
+  test.each([
+    'container build -t x .',
+    'container build --no-cache --pull -f Containerfile --platform linux/arm64 -t x --build-arg A=-m .',
+    'container build -t x . -- -m',
+    'container run -m 4g -c 2 --rm x',
+    'container builder status',
+    'echo container build -m 4g',
+    'git commit -m "container build -m 4g"',
+    'grep -rn "container build -c" docs',
+    'FOO=1 container build .',
+  ])('%s は builder を作り直さないので通す', (command) => {
+    expect(builderRebuild(command)).toBeUndefined();
+    expect(judgeOwn(command, 'software-engineer')).toBe(true);
+  });
+
+  test('環境 builder を宣言しない設定では止めない', () => {
+    expect(judge({ command: 'container build -m 4g .', role: 'software-engineer', config: { infra: {}, trackers: { jira: [], github: [] } }, approvals: {}, now }).allow).toBe(true);
   });
 });
 
