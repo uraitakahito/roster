@@ -556,25 +556,18 @@ describe('置き場のページを消す curl', () => {
   });
 });
 
-describe('置き場の CLI（pagetray）の消す命令', () => {
+describe('置き場の CLI（artifact-shelf・message-records）の消す命令', () => {
   const url = 'http://127.0.0.1:8801/p/t-x/plan-1.html';
   test('メンバーの page delete と api の DELETE は止め、TPM メンバーに頼むよう言う', () => {
     for (const command of [
-      `pagetray page delete ${url} --yes`,
-      `pagetray page delete ${url}`,
-      'pagetray page delete --project p --key t-x --yes',
-      `pagetray --url http://127.0.0.1:8801 page delete ${url} --yes`,
-      `~/.local/bin/pagetray page delete ${url} --yes`,
-      `cd /w && pagetray page delete ${url} --yes | cat`,
-      'pagetray api -X DELETE /api/pages -f project=p',
-      'pagetray api /api/pages -XDELETE -f project=p',
-      'pagetray api --method delete /api/pages -f project=p',
-      'pagetray api --method=DELETE /api/pages -f project=p',
-      'pagetray file delete http://127.0.0.1:8801/p/t-x/files/screen-1.png --yes',
-      'pagetray file delete --project p --key t-x --yes',
-      'pagetray api -X DELETE /api/files -f project=p',
       // AI-59: ページと file の置き場の CLI は artifact-shelf になった。
       `artifact-shelf page delete ${url} --yes`,
+      `artifact-shelf page delete ${url}`,
+      `artifact-shelf --url http://127.0.0.1:8801 page delete ${url} --yes`,
+      `cd /w && artifact-shelf page delete ${url} --yes | cat`,
+      'artifact-shelf api /api/pages -XDELETE -f project=p',
+      'artifact-shelf api --method delete /api/pages -f project=p',
+      'artifact-shelf file delete http://127.0.0.1:8801/p/t-x/files/screen-1.png --yes',
       `~/.local/bin/artifact-shelf page delete ${url} --yes`,
       'artifact-shelf file delete --project p --key t-x --yes',
       'artifact-shelf api -X DELETE /api/pages -f project=p',
@@ -590,20 +583,17 @@ describe('置き場の CLI（pagetray）の消す命令', () => {
   });
 
   test('TPM メンバー・読む命令と置く命令・命令でない字・ROSTER_RAW=1 は通す', () => {
-    expect(ask(`pagetray page delete ${url} --yes`).allow).toBe(true);
     expect(ask(`artifact-shelf page delete ${url} --yes`).allow).toBe(true);
     for (const command of [
-      'pagetray page list --key t-x',
-      `pagetray page view ${url}`,
-      'pagetray page put x.html --project p --key t-x --kind plan',
-      'pagetray api /api/pages -f project=p',
-      'pagetray api -X POST /api/pages --input x.html -f project=p',
-      'pagetray status',
-      'pagetray file list --key t-x',
-      'pagetray file put screen.png --project p --key t-x --reviewed',
-      `echo "pagetray page delete ${url} --yes"`,
-      'git commit -m "docs: pagetray page delete の使い方"',
-      `ROSTER_RAW=1 pagetray page delete ${url} --yes`,
+      `artifact-shelf page view ${url}`,
+      'artifact-shelf page put x.html --project p --key t-x --kind plan',
+      'artifact-shelf api -X POST /api/pages --input x.html -f project=p',
+      'artifact-shelf file list --key t-x',
+      `echo "artifact-shelf page delete ${url} --yes"`,
+      'git commit -m "docs: artifact-shelf page delete の使い方"',
+      `ROSTER_RAW=1 artifact-shelf page delete ${url} --yes`,
+      // AI-110 の片付けで、前の名 pagetray の CLI の項目は外した（roster を動かす環境から CLI も外した）。
+      `pagetray page delete ${url} --yes`,
       'artifact-shelf page list --key t-x',
       'artifact-shelf file put screen.png --project p --key t-x --reviewed',
       'artifact-shelf api /api/pages -f project=p',
@@ -1591,38 +1581,32 @@ describe('この repo の設定の、名を書かない命令と container-syste
     expect(judgeOwn(command, 'devops-engineer')).toBe(/^container v (?:rm|delete) /.test(command));
   });
 
-  // pagetray の container の名は pagetray.box（pagetray 1.2.0 から。同じ network の callboard が名で引く。AI-32）。
-  // 新しい名の命令を、宣言に名指しで書く（前の名の項目も残す。前の名で動かしている間と、前の名で起こし直す試みを止めるため）。
-  test.each(['--name pagetray.box', 'container start pagetray.box', 'container stop pagetray.box', 'container kill pagetray.box', 'container delete pagetray.box', 'container rm pagetray.box'])(
-    'pagetray の宣言に %s がある（前の名の項目も残る）',
+  // メッセージの記録の container の名は message-records.box（同じ network の lightboard が名で引く。AI-32・AI-110）。
+  // 命令を、宣言に名指しで書く。前の名 pagetray.box・pagetray の項目は、AI-110 の片付けで container を消して外した。
+  test.each(['--name message-records.box', 'container start message-records.box', 'container stop message-records.box', 'container kill message-records.box', 'container delete message-records.box', 'container rm message-records.box'])(
+    'pagetray の環境の宣言に %s がある（前の名の項目は無い）',
     (entry) => {
       expect(own.pagetray?.match).toContain(entry);
-      expect(own.pagetray?.match).toContain(entry.replace('pagetray.box', 'pagetray'));
-      // AI-110: 新しい名 message-records.box の項目も並べる（前の名を外すのは片付けの段）。
-      expect(own.pagetray?.match).toContain(entry.replace('pagetray.box', 'message-records.box'));
+      expect(own.pagetray?.match).not.toContain(entry.replace('message-records.box', 'pagetray.box'));
+      expect(own.pagetray?.match).not.toContain(entry.replace('message-records.box', 'pagetray'));
     },
   );
 
   test.each([
-    'container stop pagetray.box',
-    'container rm -f pagetray.box',
-    'container run -d --name pagetray.box -p 127.0.0.1:8801:8080 -v pagetray-data-v1:/data ghcr.io/uraitakahito/pagetray:v1.2.0',
-    'sudo -u root container kill pagetray.box',
-    // 名を = で繋ぎ、volume を長い旗で付ける（か、付けない）形（review-18）。
-    'container run -d --name=pagetray.box --volume pagetray-data-v1:/data ghcr.io/uraitakahito/pagetray:v1.2.0',
-    'container run -d --name=pagetray.box ghcr.io/uraitakahito/pagetray:v1.2.0',
-    'container run -d --name=pagetray -p 127.0.0.1:8801:8080 ghcr.io/uraitakahito/pagetray:v1.2.0',
-    'container run --rm --volume pagetray-data-v1:/data docker.io/library/rust:1.100.0-alpine sh',
-    // 前の名（付け直す時に、止めて消す）。
-    'container stop pagetray',
-    'container delete pagetray',
-    // t-9tac で足した、volume の略の v。
-    'container v rm pagetray-data-v1',
-    'container v delete pagetray-data-v1',
-    // AI-110: 5.0.0 で名を message-records に替える。新しい名の container・volume も、前の名と同じ環境で守る。
+    // AI-110: 5.0.0 で名を message-records に替えた。container は message-records.box。
     'container run -d --name message-records.box -p 127.0.0.1:8806:8080 -v message-records-data-v1:/data ghcr.io/uraitakahito/message-records:v5.0.0',
     'container stop message-records.box',
     'container rm -f message-records.box',
+    'sudo -u root container kill message-records.box',
+    // 名を = で繋ぎ、volume を長い旗で付ける（か、付けない）形（review-18）。
+    'container run -d --name=message-records.box --volume message-records-data-v1:/data ghcr.io/uraitakahito/message-records:v5.0.0',
+    'container run -d --name=message-records.box ghcr.io/uraitakahito/message-records:v5.0.0',
+    // 前の volume（pagetray-data-v2 は入れ替えの前の DB、pagetray-data-v1 は AI-59 の前の控え）は、消すまで守る。
+    'container run --rm --volume pagetray-data-v1:/data docker.io/library/rust:1.100.0-alpine sh',
+    'container run -d --name=x --volume pagetray-data-v2:/data ghcr.io/uraitakahito/pagetray:v4.2.0',
+    // t-9tac で足した、volume の略の v。
+    'container v rm pagetray-data-v1',
+    'container v delete pagetray-data-v1',
     'container run --rm -v pagetray-data-v2:/old:ro -v message-records-data-v1:/new docker.io/library/rust:1.100.0-alpine sh',
     'container volume rm message-records-data-v1',
     'container v delete message-records-data-v1',
@@ -1740,23 +1724,23 @@ describe('名を = で繋ぐ形と、volume の長い旗（t-vp6r。台帳 #291�
     });
   });
 
-  describe.skipIf(common === '' || !existsSync(sibling('pagetray')))('pagetray の repo の宣言（TPM に相談。隣の repo の本体の checkout が無い時は飛ぶ）', () => {
-    const judgePagetray = judgeIn(readRolesConfig(sibling('pagetray')).infra);
+  // AI-110 で repo の名を pagetray から message-records に替えた（隣の folder も同じ名）。
+  describe.skipIf(common === '' || !existsSync(sibling('message-records')))('message-records の repo の宣言（TPM に相談。隣の repo の本体の checkout が無い時は飛ぶ）', () => {
+    const judgeMessageRecords = judgeIn(readRolesConfig(sibling('message-records')).infra);
     test.each([
-      'container run -d --name=pagetray.box --volume pagetray-data-v1:/data ghcr.io/uraitakahito/pagetray:v1.2.0',
-      'container run -d --name=pagetray.box ghcr.io/uraitakahito/pagetray:v1.2.0',
-      'container run -d --name=pagetray -p 127.0.0.1:8801:8080 ghcr.io/uraitakahito/pagetray:v1.2.0',
-      'container run --rm --volume pagetray-data-v1:/data docker.io/library/rust:1.100.0-alpine sh',
-      'container rm -f pagetray.box',
+      'container run -d --name=message-records.box --volume message-records-data-v1:/data ghcr.io/uraitakahito/message-records:v5.0.0',
+      'container run -d --name=message-records.box ghcr.io/uraitakahito/message-records:v5.0.0',
+      'container run --rm --volume pagetray-data-v2:/data docker.io/library/rust:1.100.0-alpine sh',
+      'container rm -f message-records.box',
     ])('%s は、ほかのメンバーを止め、DevOps Engineer メンバーは通す', (command) => {
-      expect(judgePagetray(command, 'software-engineer')).toBe(false);
-      expect(judgePagetray(command, 'devops-engineer')).toBe(true);
+      expect(judgeMessageRecords(command, 'software-engineer')).toBe(false);
+      expect(judgeMessageRecords(command, 'devops-engineer')).toBe(true);
     });
     test.each([
       'container run --rm --name=mytest --volume mytest-data:/data docker.io/library/alpine:3.22 sh',
-      'container logs pagetray.box',
+      'container logs message-records.box',
     ])('%s は、どのメンバーも通す', (command) => {
-      expect(judgePagetray(command, 'software-engineer')).toBe(true);
+      expect(judgeMessageRecords(command, 'software-engineer')).toBe(true);
     });
   });
 });
@@ -1939,16 +1923,21 @@ describe('旗の書き方をそろえて読む（t-ta2b。台帳 #300）', () =>
     });
   });
 
-  describe.skipIf(!hasSibling('pagetray'))('pagetray の repo の宣言（TPM に相談。隣の repo の本体の checkout が無い時は飛ぶ）', () => {
-    const judgePagetray = allowIn(readRolesConfig(sibling('pagetray')).infra);
-    const toPagetray = (command: string): string => command.replaceAll('castlist-data-v1', 'pagetray-data-v1').replaceAll('castlist.box', 'pagetray.box').replaceAll('castlist.{', 'pagetray.{').replaceAll('castlist$(', 'pagetray$(')
-      .replaceAll('castlist-$S', 'pagetray-$S').replaceAll('cast"$X"', 'page"$X"').replaceAll('ghcr.io/uraitakahito/castlist:v2.0.0', 'ghcr.io/uraitakahito/pagetray:v1.2.0');
-    test.each(castlistStops.map(toPagetray))('%s は、ほかのメンバーを止め、DevOps Engineer メンバーは通す', (command) => {
-      expect(judgePagetray(command, 'software-engineer')).toBe(false);
-      expect(judgePagetray(command, 'devops-engineer')).toBe(true);
+  describe.skipIf(!hasSibling('message-records'))('message-records の repo の宣言（TPM に相談。隣の repo の本体の checkout が無い時は飛ぶ）', () => {
+    const judgeMessageRecords = allowIn(readRolesConfig(sibling('message-records')).infra);
+    const toMessageRecords = (command: string): string => command.replaceAll('castlist-data-v1', 'message-records-data-v1').replaceAll('castlist.box', 'message-records.box').replaceAll('castlist.{', 'message-records.{').replaceAll('castlist$(', 'message-records$(')
+      .replaceAll('castlist-$S', 'message-records-$S').replaceAll('cast"$X"', 'mess"$X"').replaceAll('ghcr.io/uraitakahito/castlist:v2.0.0', 'ghcr.io/uraitakahito/message-records:v5.0.0');
+    test.each(castlistStops.map(toMessageRecords))('%s は、ほかのメンバーを止め、DevOps Engineer メンバーは通す', (command) => {
+      expect(judgeMessageRecords(command, 'software-engineer')).toBe(false);
+      expect(judgeMessageRecords(command, 'devops-engineer')).toBe(true);
     });
-    test.each(castlistPasses.map(c => c.replaceAll('castlist', 'pagetray')))('%s は、どのメンバーも通す', (command) => {
-      expect(judgePagetray(command, 'software-engineer')).toBe(true);
+    // 前の volume pagetray-data-v2（戻す道）も、同じ旗の書き方の表で当てる（review-19 の提案 4）。
+    test.each(castlistStops.map(toMessageRecords).map(c => c.replaceAll('message-records-data-v1', 'pagetray-data-v2')).filter(c => c.includes('pagetray-data-v2')))('%s（前の volume）は、ほかのメンバーを止め、DevOps Engineer メンバーは通す', (command) => {
+      expect(judgeMessageRecords(command, 'software-engineer')).toBe(false);
+      expect(judgeMessageRecords(command, 'devops-engineer')).toBe(true);
+    });
+    test.each(castlistPasses.map(c => c.replaceAll('castlist', 'message-records')))('%s は、どのメンバーも通す', (command) => {
+      expect(judgeMessageRecords(command, 'software-engineer')).toBe(true);
     });
   });
 });
@@ -2086,17 +2075,17 @@ describe('宣言に無い動詞で、環境の名を的にする命令（t-d37r�
 
   test('TPM に相談の環境は、DevOps Engineer メンバーだけが打てる', () => {
     const judgeOwn = allowIn(readRolesConfig(join(import.meta.dirname, '..', '..', '.claude', 'roles', 'config.jsonc')).infra);
-    for (const command of ['container exec pagetray.box sh', 'container cp roster-nats:/data/x .', 'container exec buildkit sh', 'container volume create pagetray-data-v2']) {
+    for (const command of ['container exec message-records.box sh', 'container cp roster-nats:/data/x .', 'container exec buildkit sh', 'container volume create pagetray-data-v2']) {
       expect(judgeOwn(command, 'software-engineer')).toBe(false);
       expect(judgeOwn(command, 'devops-engineer')).toBe(true);
     }
-    for (const command of ['container logs pagetray.box', 'container stats --no-stream pagetray.box', 'container exec mytest sh']) {
+    for (const command of ['container logs message-records.box', 'container stats --no-stream message-records.box', 'container exec mytest sh']) {
       expect(judgeOwn(command, 'software-engineer')).toBe(true);
     }
   });
 
   // 隣の repo の本物の宣言。
-  const toPagetray = (command: string): string => command.replaceAll('castlist-data-v1', 'pagetray-data-v1').replaceAll('castlist.box', 'pagetray.box').replaceAll('exec castlist sh', 'exec pagetray sh');
+  const toMessageRecords = (command: string): string => command.replaceAll('castlist-data-v1', 'message-records-data-v1').replaceAll('castlist.box', 'message-records.box').replaceAll('exec castlist sh', 'exec message-records.box sh');
   describe.skipIf(!hasSibling('castlist'))('castlist の repo の宣言', () => {
     const allowReal = allowIn(readRolesConfig(sibling('castlist')).infra);
     test.each(verbStops)('%s は止める', (command) => {
@@ -2106,13 +2095,13 @@ describe('宣言に無い動詞で、環境の名を的にする命令（t-d37r�
       expect(allowReal(command, 'software-engineer')).toBe(true);
     });
   });
-  describe.skipIf(!hasSibling('pagetray'))('pagetray の repo の宣言', () => {
-    const allowReal = allowIn(readRolesConfig(sibling('pagetray')).infra);
-    test.each(verbStops.map(toPagetray))('%s は、ほかのメンバーを止め、DevOps Engineer メンバーは通す', (command) => {
+  describe.skipIf(!hasSibling('message-records'))('message-records の repo の宣言', () => {
+    const allowReal = allowIn(readRolesConfig(sibling('message-records')).infra);
+    test.each(verbStops.map(toMessageRecords))('%s は、ほかのメンバーを止め、DevOps Engineer メンバーは通す', (command) => {
       expect(allowReal(command, 'software-engineer')).toBe(false);
       expect(allowReal(command, 'devops-engineer')).toBe(true);
     });
-    test.each(verbPasses.map(toPagetray))('%s は通す', (command) => {
+    test.each(verbPasses.map(toMessageRecords))('%s は通す', (command) => {
       expect(allowReal(command, 'software-engineer')).toBe(true);
     });
   });
@@ -2206,6 +2195,7 @@ describe('設定の項目を外しても、止まる形が変わらない（t-d3
   });
 
   // この repo の設定（pagetray・nats・builder）。外した後は本物の file を読む。
+  // 前の container の名（pagetray.box・pagetray）は、AI-110 の片付けで宣言から外したので、名だけで当てる形はここで比べない。
   const beforeOwn: Record<string, InfraEnv> = {
     pagetray: {
       guard: 'tpm',
@@ -2224,7 +2214,6 @@ describe('設定の項目を外しても、止まる形が変わらない（t-d3
   const afterOwn = Object.fromEntries(Object.keys(beforeOwn).map(name => [name, own[name] as InfraEnv]));
   test.each([
     'container run -d --name=pagetray.box --volume pagetray-data-v1:/data x',
-    'container run -d --name=pagetray x',
     'container run -d --name=roster-nats --volume roster-nats-data:/data x',
     'container run -d --name=buildkit x',
     'container volume rm pagetray-data',

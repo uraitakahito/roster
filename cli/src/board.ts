@@ -35,15 +35,13 @@ export interface Board {
 }
 
 /**
- * 入口で必ずつながっていてほしい上流（lightboard の /api/home の id）。1 つの上流に id が 2 つある物は、前に在る方を見る。
- * メッセージの記録の置き場は、名を pagetray から message-records に替える間（AI-110）、lightboard の版によって、どちらの id でも答える。
- * 前の名の id は、AI-110 の片付け（段 7）で外す。
+ * 入口で必ずつながっていてほしい上流（lightboard の /api/home の id）。
+ * メッセージの記録の置き場の前の id pagetray は、AI-110 の片付けで外した（固めた lightboard v1.11.0 は message-records で答える）。
  */
-const REQUIRED: readonly (readonly string[])[] = [['castlist'], ['artifact-shelf'], ['message-records', 'pagetray']];
+const REQUIRED = ['castlist', 'artifact-shelf', 'message-records'] as const;
 
 /**
- * lightboard の /api/home の答えで、必ず要る上流のうち up でない物（`pagetray（down）`・`castlist（無い）` の形。
- * id が 2 つある上流が、どちらの id でも無ければ `message-records か pagetray（無い）`）。
+ * lightboard の /api/home の答えで、必ず要る上流のうち up でない物（`message-records（down）`・`castlist（無い）` の形）。
  * four-keys・actions-stopwatch は見ない（unset も down も通す）。答えの形が違えば undefined。
  */
 export function homeNotUp(body: string): string[] | undefined {
@@ -57,9 +55,7 @@ export function homeNotUp(body: string): string[] | undefined {
   const services = (home as { services?: unknown } | null)?.services;
   if (!Array.isArray(services)) return undefined;
   const service = (id: string): { status?: { state?: unknown } } | undefined => services.find(s => (s as { id?: unknown } | null)?.id === id) as { status?: { state?: unknown } } | undefined;
-  return REQUIRED.flatMap((ids) => {
-    const id = ids.find(one => service(one) !== undefined);
-    if (id === undefined) return [`${ids.join(' か ')}（無い）`];
+  return REQUIRED.flatMap((id) => {
     const now = service(id)?.status?.state;
     return now === 'up' ? [] : [`${id}（${typeof now === 'string' ? now : '無い'}）`];
   });
