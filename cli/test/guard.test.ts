@@ -2771,7 +2771,7 @@ describe('環境の持ち主（t-sgnw の段 3: 持ち主でない DevOps を断
     expect(reason).toContain('代わりに打つ 1 行: roster ask tpm "環境 hepta（持ち主 ai）で <打ちたい命令> を打ってほしい。なぜ: <訳>" --waiting-for "持ち主の DevOps の手"');
     expect(reason).toContain('roster ask director');
     expect(reason).toContain('roster other-tpm ask ai');
-    expect(reason).toContain('CEO に頼みます');
+    expect(reason).toContain('Director を起こす手だけを CEO に頼みます');
     expect(await stopped(web, 'container exec fake-kit buildctl du')).toContain('環境 kit の持ち主は ai');
     expect(await stopped(web, 'container stop --all')).toContain('の持ち主は ai');
     expect(() => infraRun(devops(web), 'kit', ['container', 'builder', 'stop'])).toThrow(/環境 kit の持ち主は ai の project です/);
