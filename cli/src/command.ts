@@ -22,7 +22,7 @@ import { skillSetDir, TpmError } from './skill-sets.ts';
 export const REPLY_LANGUAGE = '画面への返事は、誰の・何への返事でも日本語で書く。CEO の言葉への返事だけでなく、メンバーのメッセージ・システムの知らせ（連携の道具や hook の包みが英語でも）・tool の結果を受けた回も、手を止める前の締めの返事も同じ。英語の語は、命令・file の名・見出し・原文の写しのほかは訳す。';
 
 /**
- * roster start が起こす TPM 側の役（設定の欄 org が真の project なら director、ほかは tpm。t-wr54）。役の skill は `/director`・`/tpm`。
+ * roster start が起こす TPM 側の役（設定の欄 org が真の project なら director、ほかは役 tpm。t-wr54）。役の skill は `/director`・`/tpm`。
  * `/director` は、`/tpm` を読んで従い、食い違う所だけを読み替える。
  */
 export const startRole = (config: Pick<RolesConfig, 'org'>): TpmRole => config.org === true ? 'director' : 'tpm';

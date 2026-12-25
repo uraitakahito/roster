@@ -188,8 +188,10 @@ export function repoMemberKeys(ctx: Context, lead: string): string[] {
 
 /** 組織の上の TPM 側の行（boss が CEO の行。Director か、Director の無い組織の TPM メンバー）。無ければ undefined。 */
 export function topTpm(ctx: Pick<Context, 'state'>): RoleRecord | undefined {
+  // 設定を替えた後や試しの行が残っても、名乗りの新しい行を選ぶ（並びで選ばない。review-5 の指摘 3）。
+  const newest = (rows: RoleRecord[]): RoleRecord | undefined => [...rows].sort((a, b) => (b.helloAt ?? '').localeCompare(a.helloAt ?? ''))[0];
   const tpms = allRoles(ctx).filter(r => isTpmRole(r.role));
-  return tpms.find(r => r.boss === CEO_BOSS) ?? tpms[0];
+  return newest(tpms.filter(r => r.boss === CEO_BOSS)) ?? newest(tpms);
 }
 
 /**
@@ -226,10 +228,10 @@ export function requireTpmSide(ctx: Context, command: string, message?: string):
   throw new TpmError(message ?? `${command} は TPM メンバーの命令です。メンバーの session（${key}）からは打てません。TPM メンバーに頼むことは、roster ask tpm で送ってください`);
 }
 
-/** 自分の名簿の行。メンバーは起こされるときに $ROSTER_KEY を渡される。 */
+/** 自分の名簿の行（メンバーだけ）。メンバーは起こされるときに $ROSTER_KEY を渡される。TPM 側の行（役 tpm・director）は、メンバーの命令を打たない。 */
 export function requireSelf(ctx: Context): RoleRecord {
-  const key = rowKeyOf(ctx.env);
-  if (!key) throw new TpmError('$ROSTER_KEY がありません（この命令は、roster assign で起こされたメンバーが打つ）');
+  const key = keyOf(ctx.env);
+  if (!key) throw new TpmError(rowKeyOf(ctx.env) === undefined ? '$ROSTER_KEY がありません（この命令は、roster assign で起こされたメンバーが打つ）' : 'この命令はメンバーが打ちます（TPM メンバー・Director は打たない。思わぬ出来事は roster incident add で台帳に書く）');
   return requireRole(ctx, key);
 }
 
@@ -252,8 +254,25 @@ export function isAlive(ctx: Context, address: string): boolean {
  * （道具が答えなくても、roster wait などが通るように）。どちらにも無い時（名乗る前の TPM メンバーなど）だけ、自分の居る道具（Ports の here）に聞く。
  */
 export function ownAddress(ctx: Context): string {
+  return ownRowAddress(ctx) ?? ctx.ports.here(ctx.env).runtime.self();
+}
+
+/**
+ * 名簿の行に控えた自分の宛先。TPM 側の行は、名乗った時の居場所の印（seat）と、この session の印を照らし、違えば undefined
+ * （起こし直した TPM が名乗る前に、前の居場所の宛先を自分と読まない。前の tpmSeat と同じ。review-5 の指摘 6）。
+ */
+function ownRowAddress(ctx: Context): string | undefined {
   const key = rowKeyOf(ctx.env);
-  return (key === undefined ? undefined : readRole(ctx, key)?.address) ?? ctx.ports.here(ctx.env).runtime.self();
+  const row = key === undefined ? undefined : readRole(ctx, key);
+  if (row?.address === undefined) return undefined;
+  if (!isTpmRole(row.role) || row.seat === undefined) return row.address;
+  try {
+    const seat = ctx.ports.of(row.address).runtime.seat(ctx.env);
+    return seat === undefined || seat === row.seat ? row.address : undefined;
+  }
+  catch {
+    return undefined;
+  }
 }
 
 /**
@@ -263,8 +282,7 @@ export function ownAddress(ctx: Context): string {
  * （設定の既定を別の道具に替えた後も、前の道具で起こしたメンバーの分が動くように）。
  */
 export function ownPort(ctx: Context): Port | undefined {
-  const key = rowKeyOf(ctx.env);
-  const address = key === undefined ? undefined : readRole(ctx, key)?.address;
+  const address = ownRowAddress(ctx);
   if (address === undefined) return ctx.ports.here(ctx.env);
   try {
     return ctx.ports.of(address);

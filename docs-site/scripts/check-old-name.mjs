@@ -105,14 +105,10 @@ const INNER = [
   /(?<=^name: )tpm$/g,
   /(?<=_HOME\/)tpm(?=\/)/g,
   /(?<=`)tpm(?=`（道具の名を roster に替えた後も)/g,
-  // 役 tpm（名簿の TPM 側の行の役と Key。t-wr54）: 「TPM メンバー（tpm）」「ほかは tpm」
-  /(?<=TPM メンバー（)tpm(?=）)/g,
-  /(?<=director、ほかは )tpm(?=。)/g,
+  // 役 tpm（名簿の TPM 側の行の役と Key。t-wr54）: 「役 tpm」「名簿の tpm」「ROSTER_KEY=tpm」の書き方だけを外す（文は、この形に寄せて書く）
   /(?<=役 `?)tpm(?![\w-])/g,
   /(?<=ROSTER_(?:KEY|ROLE)=)tpm(?![\w-])/g,
   /(?<=名簿の )tpm(?![\w-])/g,
-  /(?<=`)tpm(?=` か `director`)/g,
-  /(?<= と )tpm(?=（t-wr54）)/g,
 ];
 
 /** code（.ts・.mjs・.js）にだけ掛ける内の名: 識別子（w.tpm・const tpm・tpm: Context）と、引用符で囲んだ値（役割の鍵・待ちの相手）。 */

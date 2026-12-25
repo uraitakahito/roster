@@ -4,17 +4,17 @@ import { basename, join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { missingCastlistWarning } from '../src/castlist.ts';
 import { hello, inboxNow } from '../src/commands/role-side.ts';
-import { assertRead } from '../src/commands/messages.ts';
+import { askTpm, assertRead } from '../src/commands/messages.ts';
 import { assign, close, configLines, newKey, recordingTo, roles, tpmShownTitle } from '../src/commands/tpm-side.ts';
 import { createContext, type Context } from '../src/context.ts';
 import { buildCommand } from '../src/command.ts';
 import { isTpmRole, memberModelStatus, modelLabel, modelStatus, ROLES, TPM_COLOR, TPM_TITLE } from '../src/protocol.ts';
-import { readRole, requireRole, writeRole } from '../src/roster.ts';
+import { readRole, requireRole, topTpm, writeRole } from '../src/roster.ts';
 import { claudeArgs, roleEnv } from '../src/run-role.ts';
 import { shownWait } from '../src/status.ts';
 import { TpmError } from '../src/skill-sets.ts';
 import type { View } from '../src/transport/types.ts';
-import { BRIEF, withPort, world } from './helpers.ts';
+import { BRIEF, withPort, world, writeTpmRow } from './helpers.ts';
 
 const SE = { role: 'software-engineer', title: '計画と実装', brief: BRIEF, wait: 0 } as const;
 
@@ -851,5 +851,38 @@ describe('memberModelStatus', () => {
   test('Codex CLI の行は、名簿の model を出さず、渡す model・effort か「置き場の既定の model」を出す（AI-82）', () => {
     expect(memberModelStatus({ ...settings, cli: 'codex' })).toBe('Codex CLI · 置き場の既定の model');
     expect(memberModelStatus({ ...settings, cli: 'codex', codexModel: 'gpt-x', codexEffort: 'low' })).toBe('Codex CLI · gpt-x · low');
+  });
+});
+
+describe('TPM 側の行の扱い（t-wr54 の review-5）', () => {
+  test('TPM 側の行はメンバーの命令を打てない（自分の箱へ送らない）', async () => {
+    const w = world();
+    await hello(w.tpm);
+    await expect(askTpm(w.tpm, { text: '問い', waitingFor: '答え' })).rejects.toThrow('この命令はメンバーが打ちます');
+    expect(w.posted('file:tpm')).toEqual([]);
+  });
+
+  test('roster assign は、TPM 側の行の Key（tpm・director と、行が TPM 側の役の Key）を断る', async () => {
+    const w = world();
+    await hello(w.tpm);
+    await expect(assign(w.tpm, 'tpm', { role: 'software-engineer', brief: BRIEF, wait: 0 })).rejects.toThrow('TPM 側の行（TPM メンバー・Director）の Key');
+    await expect(assign(w.tpm, 'director', { role: 'software-engineer', brief: BRIEF, wait: 0 })).rejects.toThrow('TPM 側の行（TPM メンバー・Director）の Key');
+    expect(readRole(w.tpm, 'tpm')?.role).toBe('tpm');
+  });
+
+  test('roster close は、居場所の在る TPM 側の行を断り、居場所の無い TPM 側の行は名簿から消す', async () => {
+    const w = world();
+    await hello(w.tpm);
+    await expect(close(w.tpm, 'tpm')).rejects.toThrow('居場所が在ります');
+    writeTpmRow(w.tpm, 'file:gone', { key: 'director', role: 'director', title: '前の Director' });
+    expect(await close(w.tpm, 'director')).toEqual(['名簿から消した: 前の Director（TPM 側の行。居場所はもう無かった）']);
+    expect(readRole(w.tpm, 'director')).toBeUndefined();
+  });
+
+  test('組織の上の TPM 側の行は、名乗りの新しい行を選ぶ（並びで選ばない）', () => {
+    const w = world();
+    writeTpmRow(w.tpm, 'file:old', { key: 'director', role: 'director', helloAt: '2026-11-01T00:00:00.000Z' });
+    writeTpmRow(w.tpm, 'file:new', { helloAt: '2026-11-20T00:00:00.000Z' });
+    expect(topTpm(w.tpm)?.address).toBe('file:new');
   });
 });

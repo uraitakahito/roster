@@ -428,7 +428,7 @@ function directorPeer(ctx: Context, command: string): Peer {
 function subordinatePeer(ctx: Context, project: string): Peer {
   const peer = peerOf(ctx, project);
   if (peerDirector(peer) !== ownName(ctx)) {
-    throw new TpmError(`${peer.name} の TPM メンバーは、名乗った時の設定の欄 director で、この project（${ownName(ctx)}）を上の project に名指していません（名指しているのは ${peerDirector(peer) ?? '無し'}）。roster instruct は、上の project の TPM メンバー（Director）だけが打てます。仲間の TPM メンバーには roster other-tpm ask|notify。相手が設定を替えたばかりなら、相手が roster hello で名乗り直してから。送っていません`);
+    throw new TpmError(`${peer.name} の TPM メンバーは、名乗った時の設定の欄 director で、この project（${ownName(ctx)}）を上の project に名指していません（名指しているのは ${peerDirector(peer) ?? '無し'}）。roster instruct は、上の project の TPM メンバー（Director）だけが打てます。部下の TPM メンバーどうしは、Director を通します（roster ask director）。送っていません`);
   }
   return peer;
 }

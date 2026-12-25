@@ -9,7 +9,7 @@ import { currentSessionRef } from '../session.ts';
 import { describeTrackers, OWN_LABEL, skippedWarnings, sourceLabel, type ConfigSource } from '../config.ts';
 import type { Context } from '../context.ts';
 import { envOf, legacyEnvNotice } from '../env.ts';
-import { AUDIT_KEY, DIRECTOR_TITLE, isTpmRole, modelStatus, ROLES, TPM_COLOR, TPM_MARK, TPM_TITLE, WAIT, type RoleName, type TpmRole } from '../protocol.ts';
+import { AUDIT_KEY, DIRECTOR_TITLE, isTpmRole, modelStatus, TPM_ROLES, ROLES, TPM_COLOR, TPM_MARK, TPM_TITLE, WAIT, type RoleName, type TpmRole } from '../protocol.ts';
 import { lastAuditLine } from '../audits.ts';
 import { assertCliReady, cliFor } from '../codex.ts';
 import { openLine } from '../incidents.ts';
@@ -19,6 +19,7 @@ import { removePlace } from '../review-place.ts';
 import { reviewStop } from '../review-run.ts';
 import { allRoles, assertKey, isAlive, isRepoMember, isStaffKey, LOCAL_KEY, MAX_REPO_MEMBERS, readRole, removeRole, repoMembers, requireTpmSide, staffKey, subjectOfStaffKey, writeRole, CEO_BOSS, type RoleRecord } from '../roster.ts';
 import { readSkillSets, skillSetDir, TpmError } from '../skill-sets.ts';
+import { tpmKey } from '../command.ts';
 import { rowKeyOf, tpmRoleOf } from '../self.ts';
 import { forgetStatus, presentLines, putWait, shownWait, sweepStatus } from '../status.ts';
 import { route } from '../tracker/routed.ts';
@@ -290,6 +291,8 @@ async function assignMember(ctx: Context, subjectKey: string, options: AssignOpt
   if (!Number.isFinite(options.wait) || options.wait < 0) throw new TpmError('--wait は 0 以上の数にしてください（0 なら待たない）');
   // Auditor は TPM メンバーの回し方も見るので、TPM メンバーの手では起こさない・依頼書も送らない。
   if (options.role === 'auditor' || subjectKey === AUDIT_KEY) throw new TpmError('Auditor（Key audit）は、CEO が roster audit start で起こします。roster assign では起こせません・依頼書も送れません');
+  // TPM 側の行の Key（名簿の tpm・director と、行が TPM 側の役の Key）は、居場所が死んでいても上書きしない（review-5 の指摘 2）。
+  if (TPM_ROLES.some(r => tpmKey(r) === subjectKey) || isTpmRole(readRole(ctx, subjectKey)?.role)) throw new TpmError(`${subjectKey} は TPM 側の行（TPM メンバー・Director）の Key です。roster assign では使えません。別の Key で振ってください`);
   if (isStaffKey(subjectKey)) throw new TpmError(`${subjectKey} は Staff Engineer メンバーの Key です。メンバーを起こす・依頼書を送るのは roster assign <課題の Key> --role staff-engineer`);
   // repo のメンバー（Tech Lead メンバーが起こす）は、名簿の行で見分ける（Key の形では見ない。点を含む課題の Key を断らないため）。
   const row = readRole(ctx, subjectKey);
@@ -478,7 +481,12 @@ function closeReviewPlace(ctx: Context, key: string): string[] {
 export async function close(ctx: Context, key: string): Promise<string[]> {
   requireTpmSide(ctx, 'roster close');
   const record = readRole(ctx, key);
-  if (isTpmRole(record?.role)) throw new TpmError(`${key} は TPM 側の行（TPM メンバー・Director）です。roster close では閉じません（居場所を閉じるのは CEO）`);
+  // TPM 側の行は、居場所が無い時だけ名簿から消せる（設定を替えた後や試しの行の片付け。review-5 の指摘 3）。居る行は閉じない（閉じるのは CEO）。
+  if (record !== undefined && isTpmRole(record.role)) {
+    if (record.address !== undefined && isAlive(ctx, record.address)) throw new TpmError(`${key} は TPM 側の行（TPM メンバー・Director）で、居場所が在ります。roster close では閉じません（居場所を閉じるのは CEO）`);
+    removeRole(ctx, key);
+    return [`名簿から消した: ${record.title}（TPM 側の行。居場所はもう無かった）`];
+  }
   if (record === undefined) throw new TpmError(`名簿にメンバーがいません: ${key}`);
   if (record.role === 'auditor') throw new TpmError('Auditor は、CEO が起こし、閉じます。roster close では閉じられません（居場所が消えていたら、CEO が roster audit start で起こし直す）');
   return await closeWithChildren(ctx, record);

@@ -18,7 +18,7 @@ describe('buildCommand', () => {
     expect(buildCommand('/w', '/r', [], {})).toBe(`cd /w && ${head('/r')} --add-dir /r/skill-sets/core -- /tpm`);
   });
 
-  test('役が director なら最初の入力は /director で、Key と役も director。無い時は /tpm と tpm（t-wr54）', () => {
+  test('役が director なら最初の入力は /director で、Key と役も director。無い時は /tpm と役 tpm（t-wr54）', () => {
     const director = buildCommand('/w', '/r', [], {}, [], { deny: [] }, 'director');
     expect(director.endsWith('--add-dir /r/skill-sets/core -- /director')).toBe(true);
     expect(director).toContain(' ROSTER_KEY=director ROSTER_ROLE=director ');

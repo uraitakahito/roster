@@ -207,7 +207,7 @@ export const TPM_SETTINGS: RoleSettings = { model: 'claude-opus-5-5', effort: 'm
 /** Auditor の課題の Key（Auditor は project に 1 人だけ）。 */
 export const AUDIT_KEY = 'audit';
 
-/** メンバーの種類。TPM メンバー（tpm）と Director（director）も名簿の行で、roster start が起こす（t-wr54）。 */
+/** メンバーの種類。TPM メンバー（役 tpm）と Director（役 director）も名簿の行で、roster start が起こす（t-wr54）。 */
 export const ROLES = {
   'tpm': {
     label: 'Technical Program Manager',

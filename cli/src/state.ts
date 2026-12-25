@@ -71,8 +71,12 @@ function isLink(path: string): boolean {
   }
 }
 
-/** 状態の base の印: project の状態の folder（roles/ を持つ子の folder）が 1 つでも在る。 */
-const hasProjectState = (base: string): boolean => projectStateDirsIn(base).length > 0;
+/**
+ * 状態の base の印: project の状態の folder（roles/ を持つ子の folder）か、前の版の TPM メンバーの記録（tpm.jsonc）を持つ子の folder が 1 つでも在る。
+ * 道具の名を替える前の在り処を知らせる判じに使う（前の版の在り処には roles/ の無い folder もある。review-5 の指摘 8）。
+ */
+const hasProjectState = (base: string): boolean => projectStateDirsIn(base).length > 0
+  || (existsSync(base) && readdirSync(base, { withFileTypes: true }).some(e => e.isDirectory() && existsSync(join(base, e.name, 'tpm.jsonc'))));
 
 /** 状態の base の下にある project の状態の folder（roles/ がある物）。無ければ空。 */
 export function projectStateDirs(env: NodeJS.ProcessEnv = process.env): string[] {

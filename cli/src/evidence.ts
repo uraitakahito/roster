@@ -5,10 +5,10 @@ import { existsSync, realpathSync } from 'node:fs';
 import type { Context } from './context.ts';
 import { envOf } from './env.ts';
 import { State, stateDir } from './state.ts';
-import { keyOf, selfOf } from './self.ts';
+import { rowKeyOf, selfOf } from './self.ts';
 
 /** 記録に書く「誰が」: メンバーは課題の Key と役割、TPM メンバー（と roster が起こしていない session）は tpm。 */
-export const actor = (env: NodeJS.ProcessEnv): { by: string, role: string } => ({ by: keyOf(env) || 'tpm', role: selfOf(env).roleText || 'tpm' });
+export const actor = (env: NodeJS.ProcessEnv): { by: string, role: string } => ({ by: rowKeyOf(env) || 'tpm', role: selfOf(env).roleText || 'tpm' });
 
 /** guard が止めた命令に残す字の長さ（here-document などの長い命令を丸ごと残さない）。 */
 const COMMAND_LIMIT = 300;
