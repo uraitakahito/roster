@@ -436,7 +436,7 @@ pagetray の 0.8.x から 1.0.0 へは、API と移行の SQL がみな替わり
 
 ### 秘密を上げてしまった時
 
-メンバーが token などの写った file を上げてしまったら、TPM メンバーが `roster file delete <URL> --yes` で消す（[メンバーのあいだの決まり](/protocol/#ページの置き場)）。置き場の DB からは消えるが、**前に取った DB のバックアップ（`~/artifact-shelf-backups/` の物・2026-12 より前に home の直下に取った `~/artifact-shelf-*.db`・切り替えの前の `~/pagetray-*.db`）と、切り替えの前の volume `pagetray-data-v1` には残る**。消した後に新しくバックアップを取り、古いバックアップを消す（`pagetray-data-v1` を消すかは、TPM メンバーを通して Product Manager に聞く）。その token は、漏れた物として取り消す（作り直す）。
+メンバーが token などの写った file を上げてしまったら、TPM メンバーが `roster file delete <URL> --yes` で消す（[メンバーのあいだの決まり](/protocol/#ページの置き場)）。置き場の DB からは消えるが、**前に取った DB のバックアップ（`~/artifact-shelf-backups/` の物・2026-12 より前に home の直下に取った `~/artifact-shelf-*.db`・切り替えの前の `~/pagetray-*.db`）には残る**（切り替えの前の volume `pagetray-data-v1` は 2026-12-03 に消した）。消した後に新しくバックアップを取り、古いバックアップを消す。その token は、漏れた物として取り消す（作り直す）。
 
 ### ほかの project で使う
 
