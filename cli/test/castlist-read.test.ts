@@ -3,7 +3,7 @@
 // 引数の写し方と --json の形は castlist-next-read.test.ts（決まった答えを返す偽の handler）が見る。ここは、状態のある castlist に通しで聞いた時の出し方を見る。
 import { spawn } from 'node:child_process';
 import { realpathSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 import { CALLBOARD_URL, castlistIssuer, CEO_REF } from '../src/castlist.ts';
 import { sessionStart } from '../src/commands/castlist.ts';
@@ -377,10 +377,10 @@ describe('roster incident timeline のセッションの欄', () => {
 
   test('行ごとに、その時刻にそのメンバーを務めていた castlist のセッションを、相関図のパネルへの link で出す', async () => {
     const w = world({ castlist: fake.url });
-    const labels = { 'tpm.project': w.project, 'tpm.key': 't-tl01', 'tpm.role': 'software-engineer' };
+    const labels = { 'tpm.project': w.project, 'tpm.org': basename(w.tpm.state.dir), 'tpm.key': 't-tl01', 'tpm.role': 'software-engineer' };
     const before = await seed(w, 't-tl01-swe', labels, '2026-11-20T11:59:00.000Z', '2026-11-20T12:01:30.000Z');
     const after = await seed(w, 't-tl01-swe', labels, '2026-11-20T12:01:40.000Z');
-    const tpm = await seed(w, 'project-tpm', { 'tpm.project': w.project, 'tpm.role': 'tpm' }, '2026-11-20T11:00:00.000Z');
+    const tpm = await seed(w, 'project-tpm', { 'tpm.project': w.project, 'tpm.org': basename(w.tpm.state.dir), 'tpm.key': 'tpm', 'tpm.role': 'tpm' }, '2026-11-20T11:00:00.000Z');
     records(w);
     const since = mark();
     expect((await incidentTimeline(w.tpm, 't-tl01'))[0]).toMatch(/^時系列を置いた（5 行）/);

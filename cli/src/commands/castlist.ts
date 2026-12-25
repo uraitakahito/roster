@@ -6,6 +6,7 @@
 // 番号は、送れた時だけ進める（届かなかった物は、次に同じ id で送り直す）。
 // 落ちて終わりを送れなかった session は、hello・roles・assign が居場所の一覧と突き合わせ、推しの幕引き（detail.inferred）を送る（sweep）。
 // 居場所の id と一覧は、自分の居場所の口（roster.ts の ownPort）が持つ時だけ使う（今は herdr の口だけ）。
+import { basename } from 'node:path';
 import { createHash } from 'node:crypto';
 import type { Context } from '../context.ts';
 import { busyMessage, castlistUrl, downMessage, issuerOf, missingCastlistWarning, modelOf, putRecord, registerSession, requireUp, memberOf, type RecordInput, type Reply } from '../castlist.ts';
@@ -164,6 +165,8 @@ async function enter(ctx: Context, url: string, sid: string, source: Source, rev
     namePrefix: member.prefix,
     labels: {
       'tpm.project': ctx.project,
+      // 組織（状態の folder の名）。組織の中の班をまたいで引く時に使う（Director の時系列など。t-wr54）。
+      'tpm.org': basename(ctx.state.dir),
       ...(launch === undefined ? {} : { 'tpm.launch': launch }),
       ...(member.key === undefined ? {} : { 'tpm.key': member.key }),
       // Staff Engineer メンバーと、Tech Lead メンバーが起こした repo のメンバーは、親の課題の Key でも引けるようにする（tpm.key はメンバーを 1 人に決める名簿の Key）。

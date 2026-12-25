@@ -3,12 +3,12 @@
 import { spawnSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
 import { copyPlan, SHARED_INFRA, type SourceLookup } from '../src/shared-config.ts';
 import { waitAndCopy, type LaunchWait } from '../src/start-copy.ts';
 import type { LaunchChoice } from '../src/start-launch.ts';
-import { castlistFrameEnv, castlistIssuer, castlistRunArgs, CASTLIST_VOLUME, downMessage, emphasize, keySession, memberPrefix, pmStartLines, RESTORE_DOCS, upgradeNotice } from '../src/castlist.ts';
+import { castlistFrameEnv, castlistIssuer, castlistRunArgs, CASTLIST_VOLUME, downMessage, emphasize, keySession, memberOf, memberPrefix, pmStartLines, RESTORE_DOCS, upgradeNotice } from '../src/castlist.ts';
 import { pinnedImage, readPinned } from '../src/images.ts';
 import { auditStart } from '../src/commands/audit.ts';
 import { reviewList } from '../src/commands/review.ts';
@@ -515,7 +515,7 @@ describe('session-start', () => {
       issuer: castlistIssuer(w.tpm.state.dir),
       kind: 'ai',
       namePrefix: 't-x7k2-swe',
-      labels: { 'tpm.project': w.project, 'tpm.launch': record.launch, 'tpm.key': 't-x7k2', 'tpm.role': 'software-engineer', 'tpm.code-mode': 'off' },
+      labels: { 'tpm.project': w.project, 'tpm.org': basename(w.tpm.state.dir), 'tpm.launch': record.launch, 'tpm.key': 't-x7k2', 'tpm.role': 'software-engineer', 'tpm.code-mode': 'off' },
       bindings: [{ type: 'claude.session', value: SID }, { type: 'herdr.terminal.ref', value: 'herdr:t-x7k2' }, { type: 'herdr.terminal.uuid', value: 'main/t7' }],
       sentAt: SENT_AT,
       settings: { model: record.model, effort: record.effort },
@@ -1439,5 +1439,20 @@ describe('roster start の w（警告の後に待ち、書いてから起こす�
     const same = await waiting(fake.url, ['write'], () => []);
     expect(await waitAndCopy(same.o)).not.toBe('cancel');
     expect(same.asked).toEqual([true]);
+  });
+});
+
+describe('TPM 側の行の名の接頭辞（t-wr54）', () => {
+  test('組織の中の Director と部下の TPM は、班の名と役で名を作り、重ならない。名簿の Key も印に残す', () => {
+    const of = (env: NodeJS.ProcessEnv, project: string) => memberOf({ env, project } as Context);
+    const director = of({ ROSTER_KEY: 'director', ROSTER_ROLE: 'director' }, '/p/engineering');
+    const ai = of({ ROSTER_KEY: 'tpm/ai', ROSTER_ROLE: 'tpm' }, '/p/ai');
+    const web = of({ ROSTER_KEY: 'tpm/web-capture', ROSTER_ROLE: 'tpm' }, '/p/web-capture');
+    expect([director, ai, web]).toEqual([
+      { prefix: 'engineering-director', role: 'director', key: 'director' },
+      { prefix: 'ai-tpm', role: 'tpm', key: 'tpm/ai' },
+      { prefix: 'web-capture-tpm', role: 'tpm', key: 'tpm/web-capture' },
+    ]);
+    expect(new Set([director, ai, web].map(m => m.prefix)).size).toBe(3);
   });
 });

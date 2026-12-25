@@ -5,7 +5,7 @@ import { isFolderSkipped, type FolderSkipped } from '../config-folders.ts';
 import { callboardUrl, castlistUrl } from '../castlist.ts';
 import type { Context } from '../context.ts';
 import type { GateStop, GuardStop, WaitChange } from '../evidence.ts';
-import { incidentLine, incidentNumber, oldNumber, projectName, projectStateOf, readIncidents, requireIncident, requireLedger, writeIncident, type Incident } from '../incidents.ts';
+import { incidentLine, incidentNumber, oldNumber, projectName, projectStateOf, readIncidents, recordsKept, retiredRecords, requireIncident, requireLedger, writeIncident, type Incident } from '../incidents.ts';
 import { HEADINGS, type HeadingId } from '../protocol.ts';
 import { isStaffKey, repoMemberKeys, staffKey, subjectOfStaffKey } from '../roster.ts';
 import { TpmError } from '../skill-sets.ts';
@@ -258,6 +258,8 @@ export async function incidentTimeline(ctx: Context, target: string, options: { 
   else {
     incident = requireIncident(ctx, Number(n));
     key = incident.key;
+    // 移しで前の状態の folder を退けた件は、記録が無い（t-wr54）。時系列は作らず、そう出す。
+    if (!recordsKept(ctx, incident.project)) return [`台帳 #${incident.n}: ${retiredRecords(incident.project)}。時系列は作っていません`];
     // 件の記録は、件の project の状態の folder にある（ほかの project の件なら、その folder を読む。ページは今の居場所の project に置く）。
     const home = incident.project === projectName(ctx) ? ctx : { ...ctx, state: projectStateOf(ctx, incident.project) };
     const trigger = incident.msg === undefined ? undefined : sentLog(home.state).find(l => l.id === incident?.msg);

@@ -4,7 +4,7 @@
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { beforeAll, describe, expect, test } from 'vitest';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { CALLBOARD_URL, callboardUrl, castlistClient, requireUp } from '../src/castlist.ts';
 import { castlistEvents, castlistFind, castlistLineage, castlistSettings, castlistShow, memberSessionsAt } from '../src/commands/castlist-read.ts';
 import { castlistHello } from '../src/commands/castlist.ts';
@@ -292,7 +292,7 @@ describe('roster incident timeline のセッションの欄（memberSessionsAt�
     const { ctx, seen } = nextWorld();
     const answer = await memberSessionsAt(ctx, url, 't-1', '2026-11-20T12:00:10.000Z');
     expect(answer.kind === 'ok' && answer.body.sessions.map(a => a.name)).toEqual(['t-1-swe.1', 'pm.1']);
-    expect(seen[0]?.query).toEqual({ label: [`tpm.project:${ctx.project}`, 'tpm.key:t-1'], activeFrom: '2026-11-20T12:00:10Z', activeTo: '2026-11-20T12:00:10Z' });
+    expect(seen[0]?.query).toEqual({ label: [`tpm.org:${basename(ctx.state.dir)}`, 'tpm.key:t-1'], activeFrom: '2026-11-20T12:00:10Z', activeTo: '2026-11-20T12:00:10Z' });
   });
 });
 

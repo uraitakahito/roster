@@ -402,9 +402,9 @@ export function serviceRuns(ctx: Pick<Context, 'root' | 'now' | 'config' | 'proj
 export const STOPWATCH_VIEW_LINK = 'http://127.0.0.1:8820';
 
 /**
- * 画面の組織の段の上に立つ project の folder の名（lightboard の `<頭>_DIRECTOR_PROJECT`）。打った project の設定の欄 director
- * （上司の Director の project）、無ければ設定の欄 title が director の project 自身の名。どちらも無ければ undefined（渡さない。
- * lightboard は組織の段を描かないだけ）。lightboard は folder の最後の段で project を名指すので、folder の名をそのまま渡す。
+ * 画面の組織の段の上に立つ project の folder の名（lightboard の `<頭>_DIRECTOR_PROJECT`）。組織の名（設定の欄 org が真の project の folder の名。
+ * roster setup は CEO の terminal で打つので、周りの project は組織の project になる。t-wr54）。班の設定から打った時は、その欄 director（組織の名）。
+ * どちらも無ければ undefined（渡さない。lightboard は組織の段を描かないだけ）。lightboard は folder の最後の段で project を名指すので、folder の名をそのまま渡す。
  */
 export function directorProject(ctx: Pick<Context, 'config' | 'project'>): string | undefined {
   if (ctx.config.director !== undefined) return ctx.config.director;

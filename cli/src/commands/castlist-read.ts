@@ -4,6 +4,7 @@
 // 答えは 1 件 1 行の字にし、セッションには相関図のパネルの URL（<画面のサーバー>/graph/network?session=<id>）を添える。--json は、前の API の形に直した castlist の答えを出す。
 // castlist が断った（400・404）ら訳をそのまま、止まっていれば「castlist に聞けない」の 1 行で止まる。
 // castlist には名で引く道が無いので、名（t-23zs-swe.1 など）は、この project の roster が登録して控えた物（状態の folder の sessions/）から id にする。
+import { basename } from 'node:path';
 import { callboardUrl, castlistUrl } from '../castlist.ts';
 import { query, type Params, type Query } from '../castlist-query.ts';
 import type { Context } from '../context.ts';
@@ -312,13 +313,13 @@ export async function castlistSettings(ctx: Context, options: SettingsOptions): 
 }
 
 /**
- * 時刻 at に、メンバー member（課題のメンバーは課題の Key、TPM メンバーは tpm）を務めていたセッション（roster incident timeline のセッションの欄）。
- * この project のラベル（tpm.project と、tpm.key か tpm.role=tpm）で、居た間がその時刻に掛かる者を聞く。
+ * 時刻 at に、メンバー member（名簿の Key。TPM 側の行も名簿の tpm・director・`tpm/<班>`）を務めていたセッション（roster incident timeline のセッションの欄）。
+ * この組織のラベル（tpm.org と tpm.key）で、居た間がその時刻に掛かる者を聞く（組織の中の班をまたいで引く。t-wr54）。
  */
 export async function memberSessionsAt(ctx: Context, url: string, member: string, at: string): Promise<Answer<{ sessions: SessionItem[] }>> {
   return await ask(ctx, url, { op: 'ListSessions', params: [
-    ['label', `tpm.project:${ctx.project}`],
-    ['label', member === 'tpm' ? 'tpm.role:tpm' : `tpm.key:${member}`],
+    ['label', `tpm.org:${basename(ctx.state.dir)}`],
+    ['label', `tpm.key:${member}`],
     ['active_from', at],
     ['active_to', at],
   ] });
