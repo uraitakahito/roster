@@ -145,6 +145,15 @@ describe('止め（2 人の間の数え。組織の 1 つの log.jsonl の上で
     await expect(read(() => instruct(director, 'tpm/ai', { text: '戻った', noReply: true }))).resolves.toBeDefined();
   });
 
+  test('CEO の答えの写し（copy の印の【director-notify】）は、1 時間の数えに入れない（PR 3 の review-8 の提案 2）', async () => {
+    const { director } = await org();
+    const now = director.now().getTime();
+    for (let i = 0; i < OTHER_TPM_LIMIT; i += 1) {
+      director.state.append('log.jsonl', { at: new Date(now - 30 * 60_000 + i * 1000).toISOString(), key: 't-ab12', heading: 'director-notify', from: 'director', to: 'file:ai', text: '【director-notify】写し', id: `c${String(i)}`, sender: { key: 'director' }, recipient: { key: 'tpm/ai' }, noReply: true, copy: true });
+    }
+    await expect(read(() => instruct(director, 'tpm/ai', { text: '写しの後の指示', waitingFor: 'y' }))).resolves.toBeDefined();
+  });
+
   test(`すぐ応えた送りが両向き合わせて ${String(STREAK_LIMIT)} 回続くと止める`, async () => {
     const { director } = await org();
     const now = director.now().getTime();
