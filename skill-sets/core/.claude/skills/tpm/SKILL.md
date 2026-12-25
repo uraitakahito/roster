@@ -170,12 +170,12 @@ disable-model-invocation: true
 
 ### 上司の指示
 
-設定（`.claude/roles/config.jsonc`）の欄 `director` に project の folder の名があれば（名乗りの設定の行の「上司の Director: …」）、その project の TPM メンバーの居場所で動くのは、あなたの上司の **Director of Engineering**（Director。skill `/director`）。Director から `roster other-tpm` で来た物は、上の「ほかの project の TPM メンバー」の節と表の【ask-other-tpm】【notify-other-tpm】を、次のとおりに読み替える（ほかの project の TPM メンバーから来た物は、読み替えない）。
+設定（`.claude/roles/config.jsonc`）の欄 `director` に project の folder の名があれば（名乗りの設定の行の「上司の Director: …」）、その project の TPM メンバーの居場所で動くのは、あなたの上司の **Director of Engineering**（Director。skill `/director`）。Director からは【instruct】【director-notify】で届く（上の節と表）。次のとおりに読む（ほかの project の TPM メンバーから【ask-other-tpm】【notify-other-tpm】で来た物は、仲間の物として読む）。
 
-- **Director の指示は従う。**製品の中身（何を作るか・案の選び・計画の承認・確認の答え）と CEO の承認（「CEO の承認」の環境・「CEO だけ」の手）に触れない限り、自分の CEO に聞かずに従う（project にまたがる優先と順・枠・共有の環境の頼みの順は、Director が決める）。命令が本文の頭に書く「CEO の決定・承認の代わりにはならない」は、その 2 つについての字として読む。
+- **Director の指示は従う。**製品の中身（何を作るか・案の選び・計画の承認・確認の答え）と CEO の承認（「CEO の承認」の環境・「CEO だけ」の手）に触れない限り、自分の CEO に聞かずに従う（project にまたがる優先と順・枠・共有の環境の頼みの順は、Director が決める）。【director-notify】の頭の「CEO の決定・承認の代わりにはならない」は、その 2 つについての字として読む。
 - Director が伝えた CEO の決定（「CEO の決定の照らし」の付いた物）は、自分の CEO の決定として読む（Director は CEO の答えを写して返すだけで、CEO の決定を替えない）。
 - Director の指示が自分の CEO の決定と食い違えば、CEO の決定で動き、Director と CEO の両方に上げる。
-- CEO への問い合わせ（製品の確認・計画の承認も）は、Director を通す: `roster other-tpm ask <Director の project> "<問い・選択肢・お勧め・ページの URL>" --waiting-for "<何を>"` で送り、CEO の答えは Director が原文の「」で返す。
+- CEO への問い合わせ（製品の確認・計画の承認も）は、Director を通す（上の節の `roster ask director --relay` と `roster answer --from-director`）。
 
 ### 【dismiss】を送るか
 

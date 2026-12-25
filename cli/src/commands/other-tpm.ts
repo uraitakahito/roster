@@ -147,7 +147,7 @@ async function assertUnderLimit(ctx: Context, peer: Peer, quick: boolean): Promi
   const run = streakOf(ctx, peer);
   if (run.length + 1 < STREAK_LIMIT) return;
   const listed = run.map(l => `${l.id}（${l.at}）`).join('・');
-  await stop(ctx, peer, 'streak', `相手からの物にすぐ応えた送りが、この送りで ${STREAK_LIMIT} 回続く（人の手もほかの受け取りも挟まない。続いた送り: ${listed}）`, `相手からの物にすぐ応えた送りが、この送りで ${STREAK_LIMIT} 回続きます（線は ${STREAK_LIMIT} 回。人の手もほかの受け取りも挟んでいない）`);
+  await stop(ctx, peer, 'streak', `相手からの物にすぐ応えた送りが、この送りで ${STREAK_LIMIT} 回続く（人の手もほかの受け取りも挟まない。続いた送り: ${listed}・この送り（送っていない））`, `相手からの物にすぐ応えた送りが、この送りで ${STREAK_LIMIT} 回続きます（線は ${STREAK_LIMIT} 回。人の手もほかの受け取りも挟んでいない）`);
 }
 
 /** 戻した（on）記録の file。止めの印は消えるので、数えの起点はこちらに残す（両方の状態の folder に書く）。 */
@@ -208,8 +208,11 @@ function longestStreak(lines: Sent[]): number {
  */
 function quickReply(ctx: Context, peer: Peer): boolean {
   const me = recipientName({ key: TPM_PARTY });
-  const last = deliveredLines(ctx).filter(l => l.to === me).at(-1);
+  // 渡し直し（nth が 2 以上）は数えない: 前に渡った古い物が、後の受け取り（メンバーの【done】など）の上に来て、すぐ応えた送りに見えないように。
+  const last = deliveredLines(ctx).filter(l => l.to === me && l.nth <= 1).at(-1);
   if (last === undefined) return false;
+  // 人の入力の回に一緒に渡った物（when が prompt）への送りは、人の手を挟んだ送り（入力の時刻は渡すより先に控えるので、時刻では比べられない）。
+  if (last.when === 'prompt') return false;
   if (!exchanged(ctx, peer).theirs.some(l => l.id === last.id)) return false;
   const input = readRenamed<InputTime>(ctx.state, INPUT_TIME_FILE)?.at;
   return typeof input !== 'string' || !(Date.parse(input) > Date.parse(last.at));
@@ -559,6 +562,8 @@ export interface AskDirectorOptions extends OtherAskOptions {
 export async function askDirector(ctx: Context, options: AskDirectorOptions): Promise<string[]> {
   const command = 'roster ask director';
   if (options.relay === undefined) return sendAsk(ctx, 'up', command, () => directorPeer(ctx, command), options);
+  // 取り次ぎの元を引く前に、TPM メンバーの命令である事を見る（メンバーが --relay 付きで打っても、先に役の断りを出す）。
+  requireTpmSide(ctx, command);
   const relay = relayOf(ctx, options.relay, options.key);
   const text = options.text.trim() === '' ? relay.line : `${relay.line}\n${options.text}`;
   return sendAsk(ctx, 'up', command, () => directorPeer(ctx, command), { ...options, text, key: relay.key });

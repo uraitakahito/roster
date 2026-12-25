@@ -12,9 +12,11 @@ import { hello } from '../src/commands/role-side.ts';
 import { assign } from '../src/commands/tpm-side.ts';
 import type { Context } from '../src/context.ts';
 import { readIncidents } from '../src/incidents.ts';
+import { buildProgram } from '../src/program.ts';
 import { HEADINGS } from '../src/protocol.ts';
 import type { TpmRecord } from '../src/roster.ts';
 import { BRIEF, world, type World } from './helpers.ts';
+import { claim } from './mail-helpers.ts';
 
 const TPM = { model: 'claude-opus-5-5', effort: 'medium' };
 const KEY = 'AI-8';
@@ -79,6 +81,11 @@ describe('roster ask director', () => {
   test('メンバーは打てない', async () => {
     const { ai } = await org();
     await expect(askDirector(ai.role('t-x', 'file:x'), { text: 'x', waitingFor: 'y' })).rejects.toThrow(/TPM メンバーの命令です/);
+  });
+
+  test('メンバーが --relay 付きで打っても、取り次ぎの元の誤りより先に、TPM メンバーの命令である事で断る', async () => {
+    const { ai } = await org();
+    await expect(askDirector(ai.role('t-x', 'file:x'), { text: '', waitingFor: 'y', relay: 'nope' })).rejects.toThrow(/TPM メンバーの命令です/);
   });
 
   test('名乗る時に、設定の欄 director を名乗りの記録（tpm.jsonc）に書く。欄の無い project には書かない', async () => {
@@ -229,6 +236,48 @@ describe('止め（仲間の道と Director との道を 1 つの数えで）', 
     expect((await otherTpmList(ai.tpm, 'engineering')).join('\n')).toMatch(/続けての往復: 今 1 回/);
   });
 
+  test('人の入力の回に一緒に渡った物（when が prompt）への送りは、すぐ応えた送りでない（入力の時刻は渡すより先に控える）', async () => {
+    const { eng, ai } = await org();
+    await instruct(eng.tpm, 'ai', { text: '指示', waitingFor: 'x' });
+    tick(eng, ai);
+    // CEO が打った回に、相手の物が一緒に渡る（渡す hook を持つ session と名乗った事にする）。
+    claim(ai, ai.tpm, 300);
+    await mailPrompt(ai.tpm, JSON.stringify({ prompt: '見ておいて' }));
+    const last = ai.tpm.state.lines<{ when: string, to: string }>('delivered.jsonl').at(-1);
+    expect(last?.when).toBe('prompt');
+    tick(eng, ai);
+    await reportDirector(ai.tpm, { text: '受けた' });
+    expect(log(ai).at(-1)?.quick).toBeUndefined();
+  });
+
+  test('渡し直し（nth が 2 以上）は、最後に渡された物に数えない（後の受け取りの上に、相手の古い物が来ても、すぐ応えた送りでない）', async () => {
+    const { eng, ai } = await org();
+    await instruct(eng.tpm, 'ai', { text: '指示', waitingFor: 'x' });
+    await gate(() => reportDirector(ai.tpm, { text: '受けた' }));
+    const peerMsg = log(eng).at(-1)?.id ?? '';
+    tick(eng, ai, 1_000);
+    ai.tpm.state.append('delivered.jsonl', { at: ai.tpm.now().toISOString(), id: 'member-done', to: 'tpm', when: 'wake', nth: 1 });
+    tick(eng, ai, 1_000);
+    ai.tpm.state.append('delivered.jsonl', { at: ai.tpm.now().toISOString(), id: peerMsg, to: 'tpm', when: 'wake', nth: 2 });
+    tick(eng, ai);
+    await reportDirector(ai.tpm, { text: '受けた' });
+    expect(log(ai).at(-1)?.quick).toBeUndefined();
+  });
+
+  test('止めた時の台帳の字は、続いた送りの後に「この送り（送っていない）」を足す', async () => {
+    const { eng, ai } = await org();
+    await askDirector(ai.tpm, { text: '頼み 0', waitingFor: 'x' });
+    let to: World = eng;
+    for (let n = 1; n < STREAK_LIMIT; n++) {
+      tick(eng, ai);
+      await read(() => to === eng ? instruct(eng.tpm, 'ai', { text: `問い返し ${String(n)}`, noReply: true }) : askDirector(ai.tpm, { text: `頼み ${String(n)}`, waitingFor: 'x' }));
+      to = to === eng ? ai : eng;
+    }
+    tick(eng, ai);
+    await expect(read(() => to === eng ? instruct(eng.tpm, 'ai', { text: 'x', noReply: true }) : askDirector(ai.tpm, { text: 'x', waitingFor: 'x' }))).rejects.toThrow(/回続きます/);
+    expect(readIncidents(to.tpm).at(-1)?.text).toMatch(/続いた送り: [^）]+）(?:・[^）]+）){4}・この送り（送っていない））/);
+  });
+
   test('1 時間の線は、仲間の道と Director との道を合わせて 40 通', async () => {
     const { eng, ai } = await org();
     for (let n = 0; n < 40; n++) {
@@ -309,5 +358,23 @@ describe('CEO への確認の取り次ぎ', () => {
   test('本文の取り出し（bodyOf）は、頭の字・照らしの行・終わりの字を除く', () => {
     expect(bodyOf('【x】（頭）\n本文 1\n本文 2\nCEO の決定の照らし: 無し\n---\n終わり')).toBe('本文 1\n本文 2');
     expect(bodyOf('【x】（頭）\n本文\n「原文」\n照らした: 合う\n---\n終わり')).toBe('本文');
+  });
+});
+
+describe('命令の木の断り（register.ts の action。送る前・状態を読む前に断る）', () => {
+  const run = (...args: string[]): Promise<unknown> => buildProgram(() => '').exitOverride().parseAsync(['node', 'roster', ...args]);
+
+  test('answer --from-director は、本文・--url・--reply-to・--all と一緒に書けば断る', async () => {
+    for (const extra of [['本文'], ['--url', 'http://x/confirm-1.html'], ['--reply-to', 'abc'], ['--all']]) {
+      await expect(run('answer', KEY, '--from-director', 'n1', ...extra), extra.join(' ')).rejects.toThrow(/--from-director の時は、本文・--url・--reply-to・--all を書かないでください/);
+    }
+  });
+
+  test('answer は、本文も --from-director も無ければ断る', async () => {
+    await expect(run('answer', KEY)).rejects.toThrow(/答えの本文を書いてください（Director の知らせを写すなら --from-director <id>）/);
+  });
+
+  test('ask director は、本文も --relay も無ければ断る', async () => {
+    await expect(run('ask', 'director', '--waiting-for', 'x')).rejects.toThrow(/本文を書いてください（--relay の時だけ省ける）/);
   });
 });
