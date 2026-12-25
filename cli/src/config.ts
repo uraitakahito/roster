@@ -47,8 +47,9 @@ export const DOC_MISMATCH = ['fix', 'report'] as const;
 export type DocMismatch = typeof DOC_MISMATCH[number];
 
 /**
- * その project の TPM メンバーの居場所の題（設定の欄 title。t-sgnw の段 2 の題だけ）。default: Technical Program Manager（既定）／director: Director of Engineering。
- * 替わるのは居場所の題と、ほかの project の TPM に見せる送り手の名だけ（tpm-side.ts の tpmShownTitle）。メッセージの差出人の名（TPM_TITLE）・skill・命令は替えない。
+ * その project の TPM メンバーの居場所の題（設定の欄 title。t-sgnw の段 2 の題）。default: Technical Program Manager（既定）／director: Director of Engineering。
+ * 替わるのは居場所の題・ほかの project の TPM に見せる送り手の名（tpm-side.ts の tpmShownTitle）と、roster start が起こす skill（director なら /director。
+ * command.ts の tpmSkill。t-pdu8 の C2）。メッセージの差出人の名（TPM_TITLE）・命令・打てる者の判じは替えない。
  */
 export const PANE_TITLES = ['default', 'director'] as const;
 /** TPM メンバーの居場所の題の名前。 */
@@ -156,6 +157,8 @@ export interface FileConfig {
   onDocMismatch?: DocMismatch
   /** TPM メンバーの居場所の題（書いた時だけ）。設定の欄の名は `title`。 */
   paneTitle?: PaneTitle
+  /** 上司の Director の project の folder の名（書いた時だけ）。設定の欄の名は `director`。 */
+  director?: string
 }
 
 /** 集めた設定の file 1 つ。 */
@@ -201,6 +204,11 @@ export interface RolesConfig {
   messages?: MessageRoute
   /** TPM メンバーの居場所の題（project の folder の設定に書いた時だけ。無ければ default）。 */
   paneTitle?: PaneTitle
+  /**
+   * 上司の Director の project の folder の名（project の folder の設定に書いた時だけ。t-pdu8 の C2）。この TPM メンバーは、その project の
+   * TPM メンバー（Director）の指示を上司の指示として読む（tpm/SKILL.md の「上司の指示」）。C2 では読んで名乗りに出すだけで、命令の判じには使わない。
+   */
+  director?: string
   /** 集めた設定（project の folder 自身が先頭、次に直下の folder を名前の順）。 */
   sources: ConfigSource[]
   /** project の folder の設定に書いた folders（書いた順・重ねを除いた物）。欄が無ければ undefined（直下を探した）。 */
@@ -266,7 +274,17 @@ function fileConfig(config: Record<string, unknown>, configFile: string): FileCo
     ...messagesField(config.messages, configFile),
     ...(config['on-doc-mismatch'] === undefined ? {} : { onDocMismatch: oneOf(config['on-doc-mismatch'], DOC_MISMATCH, 'report', 'on-doc-mismatch', configFile) }),
     ...(config['title'] === undefined ? {} : { paneTitle: oneOf(config['title'], PANE_TITLES, 'default', 'title', configFile) }),
+    ...directorField(config.director, configFile),
   };
+}
+
+/** director の欄: 上司の Director の project の folder の名（`engineering` など。/ と空白を含まない 1 語）。 */
+function directorField(value: unknown, configFile: string): Pick<FileConfig, 'director'> {
+  if (value === undefined) return {};
+  if (typeof value !== 'string' || !/^[^/\\\s]+$/.test(value) || value === '.' || value === '..') {
+    throw new TpmError(`${configFile} の director は、上司の Director の project の folder の名（engineering など。/ と空白を含まない 1 語）にしてください`);
+  }
+  return { director: value };
 }
 
 /** transport の欄。無ければ herdr。前の版の cmux は、外した事を伝える誤りにする。 */
@@ -658,6 +676,7 @@ export function composeRolesConfig(project: string, ownFile?: string): RolesConf
     ...(own.config.board === undefined ? {} : { board: own.config.board }),
     ...(own.config.messages === undefined ? {} : { messages: own.config.messages }),
     ...(own.config.paneTitle === undefined ? {} : { paneTitle: own.config.paneTitle }),
+    ...(own.config.director === undefined ? {} : { director: own.config.director }),
     sources,
     ...(folders === undefined ? {} : { folders }),
     skipped,

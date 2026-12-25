@@ -120,6 +120,18 @@ describe('居場所の色', () => {
     expect(() => world({ title: 'boss' })).toThrow(/title は default・director のどれか/);
   });
 
+  test('設定の欄 director を読み、名乗りの設定の行に出す。直下の folder の値は読まない。形が違えば設定の誤り（t-pdu8 の C2）', async () => {
+    const w = world({ title: 'director', director: 'engineering' });
+    expect(w.tpm.config.director).toBe('engineering');
+    expect((await hello(w.tpm)).join('\n')).toContain('上司の Director: engineering の project の TPM メンバー（director。');
+    const sub = world({}, {}, { repo: { director: 'engineering' } });
+    expect(sub.tpm.config.director).toBeUndefined();
+    expect((await hello(sub.tpm)).join('\n')).toContain('上司の Director: engineering（読まない。この folder の設定で決まる）');
+    for (const bad of [3, '', 'a/b', 'two words', '..', ['engineering']]) {
+      expect(() => world({ director: bad }), String(bad)).toThrow(/director は、上司の Director の project の folder の名/);
+    }
+  });
+
   test('TPM メンバーは、名乗る時に自分の居場所に題・色・model を見せる。題の頭に project の folder の名を出す（差出人の名は変えない）。見せられなくても名乗りは止めず、1 行で知らせる', async () => {
     const w = world();
     const painted: [string, View][] = [];

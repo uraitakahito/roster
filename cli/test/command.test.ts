@@ -18,6 +18,12 @@ describe('buildCommand', () => {
     expect(buildCommand('/w', '/r', [], {})).toBe(`cd /w && ${head('/r')} --add-dir /r/skill-sets/core -- /tpm`);
   });
 
+  test('設定の欄 title が director なら最初の入力は /director、default と無い時は /tpm（t-pdu8 の C2）', () => {
+    expect(buildCommand('/w', '/r', [], {}, [], { deny: [] }, 'director').endsWith('--add-dir /r/skill-sets/core -- /director')).toBe(true);
+    expect(buildCommand('/w', '/r', [], {}, [], { deny: [] }, 'default').endsWith('--add-dir /r/skill-sets/core -- /tpm')).toBe(true);
+    expect(buildCommand('/w', '/r', [], {}, [], { deny: [] }, undefined).endsWith('--add-dir /r/skill-sets/core -- /tpm')).toBe(true);
+  });
+
   test('追加の skill セットを --add-dir に足しても、最初の入力は /tpm のまま', () => {
     expect(buildCommand('/w', '/r', ['dependabot', 'x'], {})).toBe(
       `cd /w && ${head('/r')} --add-dir /r/skill-sets/core /r/skill-sets/dependabot /r/skill-sets/x -- /tpm`,

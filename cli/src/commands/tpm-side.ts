@@ -95,6 +95,7 @@ function sourceSummary(ctx: Context, source: ConfigSource): string {
     ...(source.config.onDocMismatch === undefined ? [] : [`食い違い: ${DOC_MISMATCH_LABEL[source.config.onDocMismatch]}`]),
     // TPM メンバーの居場所の題は project の folder の設定で 1 つ。直下の folder の値は読まない。
     ...(source.name === '' || source.config.paneTitle === undefined ? [] : [`TPM の題: ${titleName(source.config.paneTitle)}（読まない。題はこの folder の設定で決まる）`]),
+    ...(source.name === '' || source.config.director === undefined ? [] : [`上司の Director: ${source.config.director}（読まない。この folder の設定で決まる）`]),
     ...(roles.length === 0 ? [] : [`メンバーの既定: ${roles.join('・')}`]),
     // 連携は project の folder の設定で 1 つ。直下の folder に違う値があっても読まない。
     ...(source.name !== '' && source.written.includes('transport') && source.config.transport !== ctx.config.transport ? [`連携: ${source.config.transport}（読まない。連携はこの folder の設定で決まる）`] : []),
@@ -112,7 +113,11 @@ export function configLines(ctx: Context): string[] {
   if (own === undefined) return [];
   const transportLine = `連携: ${orDefault(own, 'transport', transport)}`;
   // TPM メンバーの居場所の題は、書いた時だけ出す（t-sgnw）。
-  const title = ctx.config.paneTitle === undefined ? [] : [`TPM の題: ${titleName(ctx.config.paneTitle)}（title）`];
+  const title = [
+    ...(ctx.config.paneTitle === undefined ? [] : [`TPM の題: ${titleName(ctx.config.paneTitle)}（title）`]),
+    // 上司の Director の project（t-pdu8 の C2）。読んで出すだけ（命令の判じには使わない）。
+    ...(ctx.config.director === undefined ? [] : [`上司の Director: ${ctx.config.director} の project の TPM メンバー（director。指示は tpm/SKILL.md の「上司の指示」で読む）`]),
+  ];
   if (folders.length === 0) {
     return [`設定: ${own.file}${own.exists ? '' : '（無いので既定）'}`, `課題管理: ${orDefault(own, 'tracker', own.config.tracker)}・${transportLine}`, ...title, ...docMismatchLines(ctx.config)];
   }

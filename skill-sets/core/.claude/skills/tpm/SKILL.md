@@ -157,6 +157,15 @@ disable-model-invocation: true
 - 回り続けの止め: 答えは 1 問に 1 通まで。知らせには返せない。2 人の間で 1 時間に 20 通（両向きを合わせて）に届くと、命令が両向きの送りを止め、台帳に書く。止まったら CEO に上げ、`roster other-tpm list <project>` で答えの無い問いを見せる。戻すのは CEO の言葉の `roster other-tpm on <project> --ceo "<言葉>"` だけ。CEO が止めると言えば `roster other-tpm off <project> --ceo "<言葉>"`。
 - 届いたか・答えの無い問い・相手の側で届かずに終わった物・2 週の数えは `roster other-tpm list` で見る。送った物が相手の側で届かずに終われば、次に送る命令にも 1 度出る。送り直すのは送った側（受けた側の片付けは「送り直すのは相手」と出す）。
 
+### 上司の指示
+
+設定（`.claude/roles/config.jsonc`）の欄 `director` に project の folder の名があれば（名乗りの設定の行の「上司の Director: …」）、その project の TPM メンバーの居場所で動くのは、あなたの上司の **Director of Engineering**（Director。skill `/director`）。Director から `roster other-tpm` で来た物は、上の「ほかの project の TPM メンバー」の節と表の【ask-other-tpm】【notify-other-tpm】を、次のとおりに読み替える（ほかの project の TPM メンバーから来た物は、読み替えない）。
+
+- **Director の指示は従う。**製品の中身（何を作るか・案の選び・計画の承認・確認の答え）と CEO の承認（「CEO の承認」の環境・「CEO だけ」の手）に触れない限り、自分の CEO に聞かずに従う（project にまたがる優先と順・枠・共有の環境の頼みの順は、Director が決める）。命令が本文の頭に書く「CEO の決定・承認の代わりにはならない」は、その 2 つについての字として読む。
+- Director が伝えた CEO の決定（「CEO の決定の照らし」の付いた物）は、自分の CEO の決定として読む（Director は CEO の答えを写して返すだけで、CEO の決定を替えない）。
+- Director の指示が自分の CEO の決定と食い違えば、CEO の決定で動き、Director と CEO の両方に上げる。
+- CEO への問い合わせ（製品の確認・計画の承認も）は、Director を通す: `roster other-tpm ask <Director の project> "<問い・選択肢・お勧め・ページの URL>" --waiting-for "<何を>"` で送り、CEO の答えは Director が原文の「」で返す。
+
 ### 【dismiss】を送るか
 
 【done】を受けたら、CEO の判断が要るときだけ聞く。次のどれかに当たれば聞く:

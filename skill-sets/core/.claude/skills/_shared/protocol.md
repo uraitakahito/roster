@@ -214,7 +214,7 @@ Auditor（監査のメンバー。居場所の題 `Audit` で CEO が起こす�
 
 | 形 | 誰と誰 | どの道 |
 |---|---|---|
-| 縦に任せる | CEO → TPM メンバー → メンバー（分けた課題では、Tech Lead メンバー → repo のメンバーが続く） | 依頼書と【brief】。成果は【done】で戻る。段を飛ばさない（メンバーは CEO に直接聞かない。TPM メンバーは repo を調べず、実装しない。repo のメンバーは、Tech Lead メンバーを飛ばして CEO への確認を送らない） |
+| 縦に任せる | CEO → TPM メンバー → メンバー（分けた課題では、Tech Lead メンバー → repo のメンバーが続く。設定の欄 `director` を書いた project では、CEO と TPM メンバーの間に Director（上の project の TPM メンバーの居場所。skill `/director`）が入り、TPM メンバーと Director の間は `roster other-tpm`） | 依頼書と【brief】。成果は【done】で戻る。段を飛ばさない（メンバーは CEO に直接聞かない。TPM メンバーは repo を調べず、実装しない。repo のメンバーは、Tech Lead メンバーを飛ばして CEO への確認を送らない） |
 | 横に相談する | 課題のメンバー ⇄ その課題の Staff Engineer メンバー（repo のメンバーのレビューは、Tech Lead メンバーが見る） | 【ask-review】と【review】が、TPM メンバーを通らずじかに届く。答えは助言で、相手を縛らない（上の「レビュー」） |
 | 食い違いを上げる | 課題のメンバー → TPM メンバー →（要れば）CEO | 助言を受けない時は自分で決めず、`roster ask tpm --review <番号>` で上げる。決まるまで、ぶつかる所は進めない |
 

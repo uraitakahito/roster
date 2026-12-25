@@ -4,6 +4,8 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { codexSkillPath } from '../codex.ts';
+import { tpmSkill } from '../command.ts';
+import type { PaneTitle } from '../config.ts';
 import { createContext, type Context } from '../context.ts';
 import { envOf } from '../env.ts';
 import { branchPrefixes } from '../own-pr.ts';
@@ -20,15 +22,20 @@ export const PR_TIMEOUT_MS = 5000;
 /** この file は <repo>/cli/src/commands/after-compact.ts にある。 */
 const ROOT = join(import.meta.dirname, '..', '..', '..');
 
-/** 役割の skill の名（TPM メンバーは tpm。Auditor は audit）。 */
-const skillName = (role: RoleName | undefined): string => role === undefined ? 'tpm' : ROLES[role].prompt.slice(1).split(' ')[0] ?? role;
+/**
+ * 役割の skill の名（Auditor は audit）。TPM メンバーは `/tpm` で、設定の欄 title が director なら `/director` と `/tpm` の 2 つ
+ * （`/director` は `/tpm` を読んで従う。roster start が起こす skill と同じ判じ: command.ts の tpmSkill。t-pdu8 の C2）。
+ */
+const skillNames = (role: RoleName | undefined, title: PaneTitle | undefined): string[] => {
+  if (role !== undefined) return [ROLES[role].prompt.slice(1).split(' ')[0] ?? role];
+  return tpmSkill(title) === 'director' ? ['director', 'tpm'] : ['tpm'];
+};
 
 /** 読み直す file（役割の SKILL.md と _shared/protocol.md）。SKILL.md は core と足した skill セットから探し、無ければ core の path を出す。 */
-function rereadPaths(root: string, skillSets: string[], role: RoleName | undefined): string[] {
+function rereadPaths(root: string, skillSets: string[], role: RoleName | undefined, title?: PaneTitle): string[] {
   const core = join(skillSetDir(root, 'core'), '.claude', 'skills');
-  const name = skillName(role);
-  const skill = ['core', ...skillSets].map(s => join(skillSetDir(root, s), '.claude', 'skills', name, 'SKILL.md')).find(p => existsSync(p)) ?? join(core, name, 'SKILL.md');
-  return [skill, join(core, '_shared', 'protocol.md')];
+  const skills = skillNames(role, title).map(name => ['core', ...skillSets].map(s => join(skillSetDir(root, s), '.claude', 'skills', name, 'SKILL.md')).find(p => existsSync(p)) ?? join(core, name, 'SKILL.md'));
+  return [...skills, join(core, '_shared', 'protocol.md')];
 }
 
 /** 頭の行（どのメンバーでも、TPM メンバーでも出す）。tool は、読む道具の名（Claude Code は Read。Codex CLI は shell の cat）。 */
@@ -96,7 +103,7 @@ export function afterCompact(make: () => Context = () => createContext(), option
   catch (e) {
     return [...header(rereadPaths(ROOT, [], roleOf(env))), `名簿を読めなかった: ${(e as Error).message}`];
   }
-  const paths = (role: RoleName | undefined): string[] => header(rereadPaths(ctx.root, ctx.skillSets, role));
+  const paths = (role: RoleName | undefined): string[] => header(rereadPaths(ctx.root, ctx.skillSets, role, ctx.config.paneTitle));
   const key = envOf(ctx.env, 'KEY');
   if (key === undefined) return paths(roleOf(ctx.env));
   try {
