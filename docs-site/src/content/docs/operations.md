@@ -555,14 +555,14 @@ roster infra run pagetray -- container run -d --name message-records.box \
 8. DevOps Engineer メンバーが済みを知らせ、切り替えの PR のメンバーが、すぐ merge して、この repo の本体の checkout を `git pull --ff-only` する。その後に `roster setup --check` が通ること（段 6 が `message-records.box` を「在る」と読む）。
 9. 確かめる: 新しく送ったメッセージが lightboard の `http://127.0.0.1:8803/messages` に出る。止まった長さ（3 と 5 の時刻の差）と、抜けた記録（project ごとの状態の folder の、前の名 `message-records.jsonl` と新しい名 `message-record-failures.jsonl` の、3 から 8 の間の行。merge の前は前の名に書かれる）を書き留める。
 
-**戻す**（5 から後で駄目な時）: `roster infra run pagetray -- container stop message-records.box` で止め、5 の後に新しい DB に入った記録も戻すなら、前の volume に残った `-wal`・`-shm` を先に消してから逆向きに写す（残すと、写した DB と合わない WAL を SQLite が当て、DB を壊しうる。戻さなければ、前の volume は 3 で止めた時のまま）:
+**戻す**（5 から後で駄目な時）: `roster infra run pagetray -- container stop message-records.box` で止め、5 の後に新しい DB に入った記録も戻すなら、前の volume に残った `-wal`・`-shm` を先に消してから逆向きに写す（残すと、写した DB と合わない WAL を SQLite が当て、DB を壊しうる。戻さなければ、前の volume は 3 で止めた時のまま）。写し戻した DB を前の image で開けるのは、前の版が 4.2.x の時だけ（5.0.0 は移行を足していない。この環境は 4.2.0）。それより古い版なら、5.0.0 が当てた移行の入った DB は開けないので、写し戻さずに 2 行目だけを打ち、前の volume のまま起こす:
 
 ```sh
 roster infra run pagetray -- container run --rm -v message-records-data-v1:/new:ro -v pagetray-data-v2:/old docker.io/library/rust:1.100.0-alpine sh -c 'rm -f /old/pages.db-wal /old/pages.db-shm && for s in "" -wal -shm; do [ ! -e "/new/message-records.db$s" ] || cp "/new/message-records.db$s" "/old/pages.db$s"; done; ls -l /old'
 roster infra run pagetray -- container start pagetray.box
 ```
 
-続けて、lightboard を、7 と同じ形で鍵だけを前の鍵（`LIGHTBOARD_PAGETRAY_URL=http://pagetray.box:8080`）に戻して作り直し、切り替えの PR を merge していたら revert する。5.0.0 は移行を足していないので、写し戻した DB も 4.2.x の image で開ける（前の版が 4.2.x の時。この環境は 4.2.0。それより古い版なら、5.0.0 が当てた移行の入った DB は開けないので、写し戻さずに前の volume のまま起こす）。
+続けて、lightboard を、7 と同じ形で鍵だけを前の鍵（`LIGHTBOARD_PAGETRAY_URL=http://pagetray.box:8080`）に戻して作り直し、切り替えの PR を merge していたら revert する。
 
 project の境（どの記録が project ごとに分かれ、どれを越えて読めるか。AI-61）:
 
