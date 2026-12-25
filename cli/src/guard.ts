@@ -1,5 +1,5 @@
 // guard: メンバーが使う道具を、実行の前に見て、通すか止めるかを決める（Claude Code の PreToolUse hook から呼ばれる）。
-// 止めるのは次の (1)〜(10)（ほかに、guard() が秘密の file・agent type ごとの守り・castlist・メッセージの分を見る。commands/infra.ts）。(1) project の設定（infra。直下の folder の設定の宣言も合わせる）に書いた環境に触る命令で、手続きが許さない物（「TPM に相談」は DevOps Engineer メンバーなら通す。相談は人の手順。持ち主の欄（t-sgnw）は段 1 では記録だけ）。
+// 止めるのは次の (1)〜(10)（ほかに、guard() が秘密の file・agent type ごとの守り・castlist・メッセージの分を見る。commands/infra.ts）。(1) project の設定（infra。直下の folder の設定の宣言も合わせる）に書いた環境に触る命令で、手続きが許さない物（「TPM に相談」は DevOps Engineer メンバーなら通す。相談は人の手順。持ち主の欄（t-sgnw）が在れば、持ち主でない project の DevOps Engineer メンバーは断る）。
 // (2) 連携と課題管理の道具の直打ち（roster を通さないと、記録と状態が抜ける）。
 // (3) メンバーが置き場のページと file を消す命令: 消す要求を直に送る curl と、置き場の CLI（artifact-shelf と message-records）の消す命令
 //     （消してよいのは TPM メンバーだけ。roster page delete・roster file delete もメンバーからは止まる）。
@@ -1146,10 +1146,11 @@ export interface Who {
 }
 
 /**
- * 持ち主でない project の DevOps Engineer メンバーの手を断るか（t-sgnw）。段 1 は断らず、hook と roster infra run が owner-guard.jsonl に記録するだけ。
- * 段 3 で true にする（計画 plan-3 の 3-3 の条件が揃ってから）。
+ * 持ち主でない project の DevOps Engineer メンバーの手を断るか（t-sgnw）。
+ * 段 1（false）は断らず、hook と roster infra run が owner-guard.jsonl に記録するだけだった。段 3 で true にした（plan-3 の 3-3 の条件を、2026-12-25 の記録と作り物で見た。t-sgnw の brief-34）。
+ * 戻すなら false に戻す PR を出す（記録する形に戻る）。
  */
-export const OWNER_REFUSES = false;
+export const OWNER_REFUSES = true;
 
 /**
  * 持ち主でない project の DevOps Engineer メンバーの手か。そうなら持ち主の名を返す（ほかは undefined）。
@@ -1162,7 +1163,10 @@ export function foreignOwner(env: InfraEnv, who: Who): string | undefined {
 
 /** 持ち主でない project の DevOps Engineer メンバーの手を断る訳（段 3）。 */
 const ownerReason = (name: string, env: InfraEnv, owner: string, who: Who): string =>
-  `環境 ${envLabel(name, env)} の持ち主は ${owner} の project です。${who.project} の DevOps Engineer メンバーは打てません。roster ask tpm で ${who.project} の TPM メンバーに頼んでください（TPM メンバーが、持ち主が上の project（Director）なら roster ask director で、ほかなら roster other-tpm ask ${owner} で、持ち主の TPM メンバーに頼みます）。`;
+  `環境 ${envLabel(name, env)} の持ち主は ${owner} の project です。${who.project} の DevOps Engineer メンバーは打てません。`
+  + `代わりに打つ 1 行: roster ask tpm "環境 ${name}（持ち主 ${owner}）で <打ちたい命令> を打ってほしい。なぜ: <訳>" --waiting-for "持ち主の DevOps の手"。`
+  + `${who.project} の TPM メンバーが、持ち主が上の project（Director）なら roster ask director で、ほかなら roster other-tpm ask ${owner} で、持ち主の TPM メンバーに頼みます。`
+  + `急ぐのに持ち主の TPM メンバー（Director）か DevOps Engineer メンバーが居ない時も、よその DevOps は打たず、TPM メンバーが CEO に頼みます（CEO が ${owner} の folder で TPM メンバーを起こすか、自分の terminal で直に打つ）。`;
 
 /** 環境 1 つについて、このメンバーが今、変えてよいか。 */
 export function judgeEnv(name: string, env: InfraEnv, who: Who, approval: Approval | undefined, now: Date): Verdict {
@@ -1200,7 +1204,7 @@ const DEEP_HINT = `（sh -c・eval・ssh に渡す字を、${MAX_DEPTH} 重よ�
 /** 止めた訳に添える字（当たり方ごと）。 */
 const HINTS: Record<Touch, string> = { named: '', unnamed: UNNAMED_HINT, variable: VARIABLE_HINT, verb: VERB_HINT, deep: DEEP_HINT };
 
-/** 命令が触る環境のうち、持ち主でない project の DevOps Engineer メンバーの手になる物（環境の名と持ち主。段 1 の記録に使う。t-sgnw）。持ち主の欄が 1 つも無ければ、当たりを探さない。 */
+/** 命令が触る環境のうち、持ち主でない project の DevOps Engineer メンバーの手になる物（環境の名と持ち主。段 1 の記録に使った。断る形（OWNER_REFUSES）では judge が断るので、記録は書かない。t-sgnw）。持ち主の欄が 1 つも無ければ、当たりを探さない。 */
 export function foreignTouches(asked: Pick<Asked, 'command' | 'role' | 'project' | 'config'>): { env: string, owner: string }[] {
   const who = { role: asked.role, project: asked.project };
   const owned = Object.entries(asked.config.infra).filter(([, env]) => foreignOwner(env, who) !== undefined);

@@ -448,7 +448,7 @@ pagetray の 0.8.x から 1.0.0 へは、API と移行の SQL がみな替わり
 
 `heptascope`・`actions-stopwatch`・`four-keys`・`openmetadata`・`authzdesk`・`stopwatch-view`
 
-**持ち主**（t-sgnw）: 写す時、手続きが「TPM メンバーに相談」「CEO の承認」の名には、写す元の宣言の `owner`（持ち主の project。共有の環境なら engineering）を写す（写す元の宣言に `owner` が無ければ書かない。手続きは写す元の物で見るので、写す先が「CEO だけ」に厳しくした名にも持ち主を書く。2026-12-25 t-sgnw の plan-13）。持ち主でない project の DevOps Engineer メンバーがその環境に手を打つと、guard が記録する（今は段 1 で、断らずに `owner-guard.jsonl` に書くだけ。[設定](/configuration/#環境の持ち主)）。写しの持ち主が写す元と違えば、`roster start` は古い名として警告し、`w` で写す元の宣言の持ち主に書き替える。
+**持ち主**（t-sgnw）: 写す時、手続きが「TPM メンバーに相談」「CEO の承認」の名には、写す元の宣言の `owner`（持ち主の project。共有の環境なら engineering）を写す（写す元の宣言に `owner` が無ければ書かない。手続きは写す元の物で見るので、写す先が「CEO だけ」に厳しくした名にも持ち主を書く。2026-12-25 t-sgnw の plan-13）。持ち主でない project の DevOps Engineer メンバーがその環境に手を打つと、guard が断る（2026-12-25 の段 3 から。前の段 1 は断らずに `owner-guard.jsonl` に書くだけだった。[設定](/configuration/#環境の持ち主)）。写しの持ち主が写す元と違えば、`roster start` は古い名として警告し、`w` で写す元の宣言の持ち主に書き替える。
 
 - **`roster start` で写す**: 宣言が足りない・古い project で `roster start` を打つと、警告の下に「w で書く物」が出る。`w` と Enter で、写す元（roster の repo の上の、台帳の宛先と 10 名の宣言を持つ folder）の宣言を project の folder の設定に書いてから起こす（[設定](/configuration/#環境の手続き)）。写すのは守り（`guard` と `match`）だけで、起こし方（`start`・`healthz`・`version`）は写さない。写した宣言は守りであると同時に、その project から共有の物の手続き（`roster infra run`・`roster castlist upgrade`）を使えるようにもする（手で写した時と同じ。承認はその project の物）。
 - **手で写す**: 写す元が見つからない・読めない時は、写す元の folder で `roster infra list` を打ち、上の 10 名（と在れば写す名）の `guard` と `match` を写し、その 2 つの手続きの名には `owner` も書く。設定の `folders` に共有の物の repo の folder を書けば、その宣言は写さなくても読む（[設定](/configuration/#直下の-folder-の設定)）。
