@@ -17,8 +17,12 @@ import { hello } from '../src/commands/role-side.ts';
 import { assign } from '../src/commands/tpm-side.ts';
 import type { Context } from '../src/context.ts';
 import { exec } from '../src/exec.ts';
-import { ASSIGNABLE_ROLES } from '../src/protocol.ts';
+import { isTpmRole, ROLE_NAMES } from '../src/protocol.ts';
+
 import { BRIEF, world, writeTpmRow } from './helpers.ts';
+
+/** メンバーの役（TPM 側の役は Key を持っても TPM と読むので、--key で置く。下の試験）。 */
+const MEMBER_ROLES = ROLE_NAMES.filter(r => !isTpmRole(r));
 import { markBrief, markEscalated, markVerdict } from '../src/commands/review-marks.ts';
 import { artifactShelfClient, messageRecordsClient } from '../src/commands/store.ts';
 import type { Review } from '../src/reviews.ts';
@@ -51,12 +55,12 @@ describe.skipIf(URL === '')('cli と置き場のつなぎ', () => {
   test('どの役割も、どの種類も置けて、役割と種類で探せて、置き場から読み戻せる', async () => {
     const s = setup();
     // メンバーの役ごと（TPM 側の役は Key を持っても TPM と読むので、--key で置く。下の試験）。
-    for (const role of ASSIGNABLE_ROLES) {
+    for (const role of MEMBER_ROLES) {
       const ctx = s.real(s.w.role('K-1', 'file:1'), { ROSTER_ROLE: role });
       for (const kind of PAGE_KINDS) {
         const text = `<!doctype html><title>${role} の ${kind}</title><p>つなぎの試験 ${role} ${kind}</p>`;
         const url = await s.put(ctx, kind, text);
-        expect(url).toBe(`${URL}/${s.project}/K-1/${kind}-${ASSIGNABLE_ROLES.indexOf(role) + 1}.html`);
+        expect(url).toBe(`${URL}/${s.project}/K-1/${kind}-${MEMBER_ROLES.indexOf(role) + 1}.html`);
         // 控えを消すと、置き場から取り直す。中身は置いた物と同じ。
         const [path = ''] = await pagePath(ctx, url);
         rmSync(path);
@@ -66,7 +70,7 @@ describe.skipIf(URL === '')('cli と置き場のつなぎ', () => {
       expect(mine.map(p => p.kind).sort()).toEqual([...PAGE_KINDS].sort());
       expect(mine.every(p => p.role === role && p.title.startsWith(`${role} の `))).toBe(true);
     }
-    for (const kind of PAGE_KINDS) expect(await s.list(s.tpm, { kind })).toHaveLength(ASSIGNABLE_ROLES.length);
+    for (const kind of PAGE_KINDS) expect(await s.list(s.tpm, { kind })).toHaveLength(MEMBER_ROLES.length);
   });
 
   test('TPM メンバーが置くと役割は tpm。居場所・Key・語で絞れ、時刻の順に並ぶ', async () => {
