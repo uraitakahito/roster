@@ -9,7 +9,7 @@ const schemas_0_1 = require("../schemas/schemas_0");
  *   （どの語も含む物。大小を問わない。記号はただの字）。3 字に満たない語があれば、`q` 全体を題と本文の字で探す（大小を分ける）。
  * - `reply` は返事の状態（`waiting`・`answered`）で、`on` はその待ちの相手（既定 `pm`。`reply` と一緒にだけ書く）。
  * - `session` は送り手の castlist のセッションの id（castlist の答えの無い送り手のページには当たらない）。1.x の古い名 `actor` は、2.0.0 から、あれば 400 で断る。
- * - 頁は `createdAt` と行の順で続ける（同じ時刻の行が頁の境に並んでも、抜けず重ならない）。
+ * - ページは `createdAt` と行の順で続ける（同じ時刻の行がページの境に並んでも、抜けず重ならない）。
  *   `nextToken` は同じ `sort` の答えの物を渡す（違えば 400。ほかの条件は見ない）。
  * @example
  * Use a bare-bones client and the command you need to make an API call.

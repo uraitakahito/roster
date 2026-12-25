@@ -154,7 +154,7 @@ export interface AddReviewMarksOutput {
      */
     answeredAt?: Date | undefined;
     /**
-     * 誰の返事を待つか（`review`・`tpm`）。Product Manager を待つ・返事を求めていないページには無い。
+     * 誰の返事を待つか（`review`・`tpm`）。CEO を待つ・返事を求めていないページには無い。
      * @public
      */
     waitsOn?: string | undefined;
@@ -205,12 +205,12 @@ export interface CreateFileInput {
      */
     name: string | undefined;
     /**
-     * 置いた担当の役割。要る（無ければ server が 400）。
+     * 置いたメンバーの役割。要る（無ければ server が 400）。
      * @public
      */
     role?: string | undefined;
     /**
-     * 置いた担当の workspace の ID（無ければ空）。
+     * 置いたメンバーの workspace の ID（無ければ空）。
      * @public
      */
     workspace?: string | undefined;
@@ -360,12 +360,12 @@ export interface CreatePageInput {
      */
     kind: string | undefined;
     /**
-     * 置いた担当の役割。
+     * 置いたメンバーの役割。
      * @public
      */
     role: string | undefined;
     /**
-     * 置いた担当の workspace の ID（無ければ空）。
+     * 置いたメンバーの workspace の ID（無ければ空）。
      * @public
      */
     workspace?: string | undefined;
@@ -634,12 +634,12 @@ export interface FacetCount {
  */
 export interface GetPageFacetsOutput {
     /**
-     * Product Manager の返事待ちのページの数。
+     * CEO の返事待ちのページの数。
      * @public
      */
     waiting: number | undefined;
     /**
-     * Product Manager が答えたページの数。
+     * CEO が答えたページの数。
      * @public
      */
     answered: number | undefined;
@@ -649,7 +649,7 @@ export interface GetPageFacetsOutput {
      */
     reviewWaiting: number | undefined;
     /**
-     * TPM 担当に上げて、まだ決まっていないページ（レビューのページ）の数。
+     * TPM メンバーに上げて、まだ決まっていないページ（レビューのページ）の数。
      * @public
      */
     escalated: number | undefined;
@@ -724,7 +724,7 @@ export interface ListFilesInput {
      */
     sort?: string | undefined;
     /**
-     * 1 頁の数（既定 100）。
+     * 1 ページの数（既定 100）。
      * @public
      */
     maxResults?: number | undefined;
@@ -823,7 +823,7 @@ export interface File {
 export interface ListFilesOutput {
     files: File[] | undefined;
     /**
-     * 次の頁の印。終わりなら無い。
+     * 次のページの印。終わりなら無い。
      * @public
      */
     nextToken?: string | undefined;
@@ -883,7 +883,7 @@ export interface ListPagesInput {
      */
     sort?: string | undefined;
     /**
-     * 1 頁の数（既定 100）。
+     * 1 ページの数（既定 100）。
      * @public
      */
     maxResults?: number | undefined;
@@ -976,7 +976,7 @@ export interface Page {
      */
     answeredAt?: Date | undefined;
     /**
-     * 誰の返事を待つか（`review`・`tpm`）。Product Manager を待つ・返事を求めていないページには無い。
+     * 誰の返事を待つか（`review`・`tpm`）。CEO を待つ・返事を求めていないページには無い。
      * @public
      */
     waitsOn?: string | undefined;
@@ -997,7 +997,7 @@ export interface Page {
 export interface ListPagesOutput {
     pages: Page[] | undefined;
     /**
-     * 次の頁の印。終わりなら無い。
+     * 次のページの印。終わりなら無い。
      * @public
      */
     nextToken?: string | undefined;
@@ -1145,7 +1145,7 @@ export interface SetReplyStateOutput {
      */
     answeredAt?: Date | undefined;
     /**
-     * 誰の返事を待つか（`review`・`tpm`）。Product Manager を待つ・返事を求めていないページには無い。
+     * 誰の返事を待つか（`review`・`tpm`）。CEO を待つ・返事を求めていないページには無い。
      * @public
      */
     waitsOn?: string | undefined;

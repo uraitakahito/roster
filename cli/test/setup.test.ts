@@ -37,7 +37,7 @@ const VOLUMES = ['castlist-data-v1', 'roster-nats-data', 'artifact-shelf-data-v1
 const REFS: Record<string, string> = {
   'castlist.box': 'ghcr.io/uraitakahito/castlist:v6.5.0',
   'roster-nats': 'nats:2.15.3',
-  'artifact-shelf.box': 'ghcr.io/uraitakahito/artifact-shelf:v2.1.1',
+  'artifact-shelf.box': 'ghcr.io/uraitakahito/artifact-shelf:v2.2.0',
   'message-records.box': 'ghcr.io/uraitakahito/message-records:v5.1.0',
   'pagetray.box': 'ghcr.io/uraitakahito/pagetray:v4.2.0',
   'lightboard': 'ghcr.io/uraitakahito/lightboard:v1.11.0',

@@ -39,7 +39,7 @@ DEFS="
 castlist v6.5.0 model/model/common.smithy dfd55562ccdbad04c4d84f4507160e69057101785c8a76b0d9ccd27affd07d31
 castlist v6.5.0 model/model/castlist.smithy fbd52d14cc81f5f95f1fa1d264dad0ae1e7db60de7e726c51ecb271305f24380 ai.castlist#Castlist
 castlist v6.5.0 model/model/sessions.smithy 90cee3d4d104360fd187b60dc7b6ea0cbb1325a1d4d50932d0bbaa96fabfb993
-artifact-shelf v2.0.1 model/model/artifact-shelf.smithy 2cc63ecd370c4c0a6902271c8a9be7e3dfed1924cec1cf4882f8f21e7b411c74 ai.artifactshelf#ArtifactShelf
+artifact-shelf v2.2.0 model/model/artifact-shelf.smithy 04c9a961fc37ba806040fa6a4df4871e70e62edcf43fd09c692461bea2e5bb2e ai.artifactshelf#ArtifactShelf
 message-records v5.1.0 model/model/message-records.smithy b87c44b5061f7487a1f053cacd9cb285aea021f0ff610423bcfea9d7b20d5e2b ai.messagerecords#MessageRecords
 four-keys v0.2.1 model/model/four-keys.smithy 4de73e403582c7ca24d9a6bdeea57d1c731cb1f4d25eefa884656f0662cb38d5 dev.fourkeys#FourKeys
 "
