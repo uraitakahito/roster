@@ -115,14 +115,14 @@ describe('roster after-compact', () => {
     expect(w.calls).toEqual([]);
   });
 
-  test('メンバーでない Claude Code の session（$ROSTER_KEY が無い。TPM メンバー）は、TPM メンバーの skill と決まりの path だけ', () => {
+  test('TPM メンバー（役 tpm の行）は、TPM メンバーの skill と決まりの path だけ', () => {
     const w = world();
     expect(afterCompact(() => w.tpm)).toEqual(['文脈を圧縮した。続ける前に、次を Read で読み直す:', `- ${join(skills, 'tpm', 'SKILL.md')}`, `- ${protocol}`]);
     expect(w.calls).toEqual([]);
   });
 
-  test('設定の欄 title が director の TPM メンバーは、skills/director と skills/tpm の SKILL.md と決まりの path（t-pdu8 の C2）', () => {
-    const w = world({ title: 'director' });
+  test('組織（設定の欄 org が真）の Director は、skills/director と skills/tpm の SKILL.md と決まりの path（t-pdu8 の C2・t-wr54）', () => {
+    const w = world({ org: true });
     expect(afterCompact(() => w.tpm)).toEqual(['文脈を圧縮した。続ける前に、次を Read で読み直す:', `- ${join(skills, 'director', 'SKILL.md')}`, `- ${join(skills, 'tpm', 'SKILL.md')}`, `- ${protocol}`]);
   });
 

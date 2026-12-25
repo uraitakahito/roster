@@ -39,7 +39,7 @@ const log = (w: World): Sent[] => w.tpm.state.lines<Sent>('log.jsonl').filter(l 
 describe('送りの記録に、送り手と届くメンバーを書く', () => {
   test('TPM メンバー → メンバーは名簿の Key と起こし、メンバー → TPM メンバーは tpm。箱は、届くメンバーの受け手の名（起こした回が入る）', async () => {
     const w = await morning();
-    expect(log(w)[0]).toMatchObject({ sender: { key: 'tpm', launch: 'L0' }, recipient: { key: 't-8b6j', launch: 'L1' }, carrier: 'nats', box: 't-8b6j__L1' });
+    expect(log(w)[0]).toMatchObject({ sender: { key: 'tpm' }, recipient: { key: 't-8b6j', launch: 'L1' }, carrier: 'nats', box: 't-8b6j__L1' });
     await w.release('file:1');
     await askTpm(as(w.role('t-8b6j', 'file:1'), { ROSTER_LAUNCH: 'L1' }), { text: '聞きたい', waitingFor: '答え' });
     expect(log(w).at(-1)).toMatchObject({ sender: { key: 't-8b6j', launch: 'L1' }, recipient: { key: 'tpm' }, carrier: 'nats', box: 'tpm' });

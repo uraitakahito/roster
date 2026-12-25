@@ -97,6 +97,9 @@ async function rig(): Promise<Rig> {
     ROSTER_FOUR_KEYS_URL: closed,
     ROSTER_CALLBOARD_URL: closed,
     ROSTER_PROJECT: project,
+    // TPM メンバーの居場所は、roster start と同じく名簿の Key と役を持つ（t-wr54）。メンバーには roster run-role が自分の物を渡す。
+    ROSTER_KEY: 'tpm',
+    ROSTER_ROLE: 'tpm',
     FAKE_CLAUDE_REPORT: join(base, 'fake-claude.json'),
     PATH: `${stub}:${process.env.PATH ?? ''}`,
   };

@@ -188,6 +188,6 @@ describe('Tech Lead メンバーから下へ（roster member brief・notify・di
     const w = await split();
     await expect(memberBrief(w.lead, 'castlist', { brief: BRIEF2 })).rejects.toThrow(/^AI-36\.castlist のメンバーが名簿にいません/);
     await expect(memberNotify(w.member, 'pagetray', { text: 'x' })).rejects.toThrow(/^roster member notify は Tech Lead メンバーが打ちます/);
-    await expect(memberDismiss(w.tpm, 'pagetray', {})).rejects.toThrow(/\$ROSTER_KEY がありません/);
+    await expect(memberDismiss(w.tpm, 'pagetray', {})).rejects.toThrow(/^roster member dismiss は Tech Lead メンバーが打ちます/);
   });
 });

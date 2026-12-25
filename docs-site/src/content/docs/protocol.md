@@ -37,8 +37,7 @@ TPM（Technical Program Manager）メンバーが書く依頼書には、その�
 
 | ファイル | 中身 |
 |---|---|
-| `tpm.jsonc` | TPM メンバーの宛先と、居場所の印（`seat`。herdr では `<HC_SESSION>/<HC_TERMINAL_ID>`）。メンバーはメッセージを送るたびに宛先を読むので、TPM メンバーを起こし直してもメンバーに知らせ直さなくてよい。印は、打った session が TPM メンバーの居場所かを、連携の道具に聞かずに照らすのに使う（印の無い前の版の記録は、道具に聞く。次に名乗ると印が入る） |
-| `roles/<Key>.jsonc` | 名簿。課題の Key → 役割・居場所の宛先・依頼書・課題管理の課題。Staff Engineer メンバーは、課題のメンバーと並べるために名簿の Key を `<課題の Key>.staff` にし、見ている課題の Key を `subject` に持つ。Tech Lead メンバーが起こした repo のメンバーは、名簿の Key が `<課題の Key>.<名>` で、Tech Lead メンバーの課題の Key を `subject` に持つ（下の「[Tech Lead メンバーと repo のメンバー](#tech-lead-メンバーと-repo-のメンバー)」）。Tech Lead メンバーの行は、TPM メンバーが下げた repo のメンバーの数の上限 `members`（1〜5）を持つことがある（無ければ 5） |
+| `roles/<Key>.jsonc` | 名簿。課題の Key → 役割・居場所の宛先・依頼書・課題管理の課題。TPM メンバーと Director も名簿の行で、Key と役は、名簿の tpm（役 `tpm`）か director（役 `director`）。名乗る時に、宛先・居場所の印（`seat`。herdr では `<HC_SESSION>/<HC_TERMINAL_ID>`）・名乗った時刻・班（`team`）・上（`boss`。`ceo`）を書く。メンバーはメッセージを送るたびに TPM 側の行の宛先を読むので、TPM メンバーを起こし直してもメンバーに知らせ直さなくてよい（前の `tpm.jsonc` は t-wr54 で無くした）。Staff Engineer メンバーは、課題のメンバーと並べるために名簿の Key を `<課題の Key>.staff` にし、見ている課題の Key を `subject` に持つ。Tech Lead メンバーが起こした repo のメンバーは、名簿の Key が `<課題の Key>.<名>` で、Tech Lead メンバーの課題の Key を `subject` に持つ（下の「[Tech Lead メンバーと repo のメンバー](#tech-lead-メンバーと-repo-のメンバー)」）。Tech Lead メンバーの行は、TPM メンバーが下げた repo のメンバーの数の上限 `members`（1〜5）を持つことがある（無ければ 5） |
 | `repo-members.jsonl` | Tech Lead メンバーが起こした repo のメンバーの控え（時刻・Tech Lead メンバーの課題の Key・repo のメンバーの名簿の Key）。`roster member add` が足し、メンバーを閉じても消さない。出来事の時系列が、閉じたメンバーの記録を親の課題にまとめるのに読む。前の名 `repo-seats.jsonl` だけがあれば、初めて読む時に roster がこの名へ移し、stderr に 1 行出す |
 | `reviews/<番号>.jsonc` | レビューの頼み 1 件（下の「Staff Engineer メンバー」。repo のメンバーの頼みは、見る者 `reviewer` が `tech-lead`）。課題の Key・見る物・頼んだメンバーと時刻・渡した依頼書・判定・レビューのページ・返った時刻・TPM メンバーに上げた時刻。レビューを 1 度も頼んでいない project には無い |
 | `approvals/<環境>.jsonc` | CEO の承認と期限 |
@@ -74,7 +73,7 @@ TPM（Technical Program Manager）メンバーが書く依頼書には、その�
 
 - `roster page put <file> --kind <種類>` が、file を置き場に送り、URL（`<置き場の URL>/<状態の folder の名>/<Key>/<種類>-<番号>.html`）を出す。置いたメンバーの役割（`$ROSTER_ROLE`。TPM メンバーは `tpm`）と居場所の宛先も、一緒に置き場に入る。同じ中身を、roster を動かす環境の控えの folder（`<控えの folder>/<状態の folder の名>/<Key>/<種類>-<番号>.html`）にも写す。種類は `brief`・`confirm`・`proposal`・`plan`・`result`・`review`（Staff Engineer メンバーのレビュー）・`issue`（課題の写し。ふだんは `roster assign` が置く）・`timeline`（時系列。`roster incident timeline` が置く）・`audit`（監査のまとめ。思わぬ出来事の原因と改善案）・`finding`（監査の勧告ごとの詳細。`audit` と同じく Auditor が Key `audit` の folder に置く）。Key はメンバーなら今の課題の Key（Staff Engineer メンバーは、見ている課題の Key）、TPM メンバーは `--key` で書く。課題の Key の `#` と `/`（Dependabot の PR の `<repo>#<PR>` など）は、置き場の folder の名に使えないので `_` に替える（`roster#330` → `roster_330`。`cli/src/commands/store.ts` の `pageKey`。`roster page list`・`roster file list`・`roster page delete` の `--key`・返事待ちの引き・URL の Key との照らし（`report review`・`ask ceo --supersede`）も同じに替える。置き場の記録・URL の Key と、lightboard の Key の画面の `key=` は替えた字（`key=roster_330`）。状態の folder の記録（`file-secret.jsonl` など）は元の Key のまま。t-jdcu）。番号は置き場が決める（同じ Key・同じ種類の次の番号。多くのメンバーが同時に置いても重ならない。消したページの番号も使わない）。置いたページの本文を書き換えるエンドポイントは無い（置き直すと次の番号。置いた後に変わるのは、下の返事の状態だけ）。
 - **レビューのページの「見た人」の行**: `roster page put --kind review` は、file の初めの「見た人:」の行に、時刻に替わっていない字（`$`（`$(…)`・変数）・`` ` ``・ひな形の `<時刻>`）が残っていれば、置き場に頼む前に止まる（`cli/src/commands/page.ts` の `assertSeenByFilled`）。file を書くツールは shell の命令を解かないので、`$(date '+%F %R %Z')` と書くと字のまま載り、置いたページは書き換えられないため（2026-12-23 の t-a7aj の review-2）。見るのはこの行だけで、本文の code の例に書いた `$(…)`・本文が同じ字を引いた行と、ほかの種類のページは止めない。
-- project は `$ROSTER_PROJECT`、無ければ今いる folder。`.claude/roles/config.jsonc` も TPM メンバーが起きた印（状態の folder の `tpm.jsonc`）も無い folder（scratchpad など）から `roster page put` を打つと、置き場に頼む前に止まる（その folder の名が別の project として置かれるのを防ぐ）。project の folder で打つか、`$ROSTER_PROJECT` を付ける。
+- project は `$ROSTER_PROJECT`、無ければ今いる folder。`.claude/roles/config.jsonc` も TPM メンバーが起きた印（名簿の TPM 側の行）も無い folder（scratchpad など）から `roster page put` を打つと、置き場に頼む前に止まる（その folder の名が別の project として置かれるのを防ぐ）。project の folder で打つか、`$ROSTER_PROJECT` を付ける。
 - 置き場が応えなければ、ページは置けない。控えにあるページは読める。`roster ask devops` で起こすよう頼む。
 - **送り手**: castlist の設定（[下](#セッションの台帳castlist)）があり、打った会話の id（Claude Code は `$CLAUDE_CODE_SESSION_ID`、Codex CLI は `$CODEX_THREAD_ID`）がある時、`roster page put`・`roster file put`（と、`roster assign` の課題の写し・`roster incident timeline` の時系列）は、置く要求の引数に送り手の付随する id（`session_issuer` は session を登録する時と同じ issuer、`session_ref` は `claude.session:<session の id>`。Codex CLI の会話なら `codex.session:<会話の id>`。artifact-shelf 1.1.0・pagetray 3.1.0 の名。前の名 `actor_issuer`・`actor_ref` は送らない）を付ける。置き場は、受けたその時に castlist に送り手を聞き、記録の `sender` に残す（lightboard のページの一覧に送り手の名が出る）。どちらかが無ければ付けず、今までどおり置く。`roster page import` も付けない（置いたメンバーはわからない）。置き場が断った時は、ページも file も置かれておらず、`roster` は送り直さない。
   - `503`（置き場が castlist に聞けない）: 「castlist に送り手を聞けませんでした」と出て止まる。castlist が起きてから打ち直す。castlist が起きているのに続く時は、`roster report incident` で台帳に挙げる（置き場から castlist に届いていない。[運用](/operations/#起こす)）。
@@ -274,7 +273,7 @@ Auditor が、件の記録に残っている物（Key・役割・時刻）で ca
 
 どの居場所も、役割ごとの印（絵文字）を 1 つ持つ。Herdr.app の space の名の頭に印が出て（`🛠 SWE AI-95: …`）、題を読まずに役割が分かる。印は役割の表（`cli/src/protocol.ts` の `ROLES` の `mark`。TPM メンバーは `TPM_MARK`）にある。
 
-TPM メンバーの居場所の題は、頭に project の folder の名が付く（`📋 ai｜Technical Program Manager`。`cli/src/commands/tpm-side.ts` の `tpmShownTitle`）。project をいくつも動かすと、居場所の一覧に TPM メンバーが並ぶので、どの project の TPM メンバーかを題で見分ける（一覧は題の尻を切るので、名は頭に置く）。設定の欄 `title` が `director` の project では、尻が `Director of Engineering` になる（`📋 engineering｜Director of Engineering`。[設定](/configuration/)。2026-12-25 t-sgnw）。替わるのは居場所に見せる字と、`roster start` が起こす skill（`/director`。次の `roster start` から）で、メッセージの差出人の名（`TPM_TITLE`）と宛先は変わらない。字が効くのは、TPM メンバーが次に名乗った時（`roster hello`）から。
+TPM メンバーの居場所の題は、頭に project の folder の名が付く（`📋 ai｜Technical Program Manager`。`cli/src/commands/tpm-side.ts` の `tpmShownTitle`）。project をいくつも動かすと、居場所の一覧に TPM メンバーが並ぶので、どの project の TPM メンバーかを題で見分ける（一覧は題の尻を切るので、名は頭に置く）。設定の欄 `org` が真の project（組織）では、`roster start` が Director（役 `director`）を起こし、尻が `Director of Engineering` になる（`📋 engineering｜Director of Engineering`。[設定](/configuration/)。2026-12-25 t-sgnw。欄は t-wr54 で `title` から `org` に替えた）。替わるのは居場所に見せる字と、`roster start` が起こす skill（`/director`）と名簿の行の Key（`director`）で、メッセージの差出人の名（`TPM_TITLE`）は変わらない。
 
 | 役割 | 印 |
 |---|---|
@@ -333,7 +332,6 @@ TPM メンバーの居場所の題は、頭に project の folder の名が付�
 | 前の確認を置き換える【ask-ceo】（`--supersede`） | 【ask-ceo】 | 置き換えた確認を送った【ask-ceo】 |
 | 仕事を振る者の【notify】 | 【ask-tpm】【ask-devops】（Tech Lead メンバーは【ask-lead】） | 相手のメンバーの、まだ応えていない問いが 1 つなら、それ（付けたことを結果に 1 行出す）。`--reply-to` があれば旗、`--no-reply` なら付けない。問いが 2 つ以上なら、送らずに止まって問いを並べる |
 | 仕事を振る者の【brief】【dismiss】 | 同じ | 相手のメンバーの、まだ応えていない問いが 1 つなら、それ（付けたことを結果に 1 行出す。取り消す依頼書があれば、そちらが勝つ）。2 つ以上なら付けずに送る（止めない） |
-| 【notify-other-tpm】（ほかの project の TPM メンバーへ） | 【ask-other-tpm】 | 相手の TPM メンバーから来た、まだ答えていない問いが 1 つなら、それ（下の「ほかの project の TPM メンバーへ送る道」）。`--reply-to` は相手から来た【ask-other-tpm】だけを受け、1 問に 1 通まで。知らせ・自分の送った物には返せない。2 つ以上なら止める |
 
 - **まだ応えていない問い**: そのメンバー（今の居場所）が送った問いのうち、返事の先に指されておらず、仕事を振る者が「広く応えうる送り」をそのメンバーへ最後に送った時より後の物。広く応えうる送りは、返事の先を持たない【notify】【brief】【dismiss】【answer】（返事の先を付ける前の版の返事も、ここに入る。前の問いを溜めない）。返事の先を名指した送りは、指した問いだけを閉じる（ほかの問いは残り、次の【notify】が返事の先にする）。`--no-reply` の知らせは、行に印（`noReply: true`）を残し、どの問いも閉じない。先を名指さない【notify】は、返事の先を引く前に、同じ本文の 2 度送りを見る。【notify】が 2 つ以上の問いで止まった回は、`gate.jsonl` に種類 `asks` で残る。
 - 返事の先は 1 つしか書けない（置き場の欄が 1 つ）。1 通でいくつもの頼みを閉じる時（`--briefs` に 2 つ以上・`roster answer --all`）は、いちばん古い 1 つだけを指す。
@@ -352,11 +350,11 @@ TPM メンバーの居場所の題は、頭に project の folder の名が付�
 | `causeId` | 元の頼みの id（命令が選んだか、名指した時だけ） |
 | `causeBy` | どう決めたか: `opened`（道を開いた）・`reply`（返事。返事の先の道に入る）・`named`（`--for` で名指した）・`picked`（命令が選んだ）・`outside`（道に入らない） |
 
-- **頼みは道を開く**: 【ask-ceo】【ask-tpm】【ask-devops】【ask-other-tpm】【ask-review】【ask-lead】と、元の頼みも返事の先も無い【brief】（起こす時の頼みの行も）。`routeId` は自分の id。
+- **頼みは道を開く**: 【ask-ceo】【ask-tpm】【ask-devops】【ask-director】【instruct】【ask-review】【ask-lead】と、元の頼みも返事の先も無い【brief】（起こす時の頼みの行も）。`routeId` は自分の id。
 - **返事は、返事の先の道に入る**（`reply`）: 返事の先の行の `routeId` を写す。返事の先が道に入らない物なら、返事も入らない。返事の先が道の欄の無い前の版の行なら、`causeBy` だけを書く（道を推さない）。
 - **ほかは道に入らない**（`outside`。`routeId`・`causeId` を持たない）: 返事の先の無い【notify】（`--no-reply`）・【merged】【doc-fix】【incident】・名乗りなど。置き場も、`outside` に `routeId`・`causeId` を置く書き込みを 400 で断る。
-- **命令が選ぶのは、取り違えようの無い時だけ**（`picked`。依頼書だけ）: TPM メンバーが返事の先の無い依頼書を DevOps Engineer メンバーに送る時は【ask-devops】、自分のメンバーに送る時は、ほかの project の TPM メンバーから来た【ask-other-tpm】（相手の `log.jsonl` を読む）が候補。候補は、まだ開いていて元の頼みに使われていない問い: 道の欄を持つ行（この版の後に送った物）で、送ってから 24 時間の内（`CAUSE_WINDOW_MS`）、どの行の返事の先にもなっておらず、送った後にその Key へ【dismiss】が出ていない物。候補が 1 つなら付けて 1 行出し、2 つ以上なら送らずに止めて並べる（課題の写しのページを置く前・メンバーを起こす前に止める）。`--for <id>` で名指すか、`--no-cause` で選ばずに送る（`roster assign`）。**知らせ（【notify】）では選ばない**（どの知らせが相手の頼みを中へ回す物かを、命令は決められない）。
-- **名指す**（`named`）: `--for <id>`（`roster assign`・`roster notify`・`roster other-tpm ask`・`roster other-tpm notify`。知らせを道に入れるのは、これだけ）。自分の送った行か、相手の TPM メンバーから来た行を受け、その行の道に入る。CEO の答えから出たほかの project への頼みは、こうして答えの道に入れる。**時刻の近さや本文では付けない**（名指さない頼みは、新しい道を開く）。
+- **命令が選ぶのは、取り違えようの無い時だけ**（`picked`。依頼書だけ）: TPM メンバーが返事の先の無い依頼書を DevOps Engineer メンバーに送る時は【ask-devops】、自分のメンバーに送る時は、ほかの project の TPM メンバー（Director・部下の TPM メンバー）から来た【ask-director】【instruct】（相手の `log.jsonl` を読む）が候補。候補は、まだ開いていて元の頼みに使われていない問い: 道の欄を持つ行（この版の後に送った物）で、送ってから 24 時間の内（`CAUSE_WINDOW_MS`）、どの行の返事の先にもなっておらず、送った後にその Key へ【dismiss】が出ていない物。候補が 1 つなら付けて 1 行出し、2 つ以上なら送らずに止めて並べる（課題の写しのページを置く前・メンバーを起こす前に止める）。`--for <id>` で名指すか、`--no-cause` で選ばずに送る（`roster assign`）。**知らせ（【notify】）では選ばない**（どの知らせが相手の頼みを中へ回す物かを、命令は決められない）。
+- **名指す**（`named`）: `--for <id>`（`roster assign`・`roster notify`・`roster ask director`・`roster instruct`。知らせを道に入れるのは、これだけ）。自分の送った行か、相手の TPM メンバーから来た行を受け、その行の道に入る。CEO の答えから出たほかの project への頼みは、こうして答えの道に入れる。**時刻の近さや本文では付けない**（名指さない頼みは、新しい道を開く）。
 - 道は合わさない（1 つの送りは 1 つの道だけ）。ほかの project をまたぐ時は、置く物の送った行の写し（`sent` の label）が道の欄を運び、受けた側は相手の `log.jsonl` から道を引く。
 - 欄を書けない時（前の版の pagetray）も、送るのは止めない。4.1.0 の pagetray は知らない欄を読み飛ばす。
 
@@ -449,18 +447,13 @@ CEO が答えるまでの長さを、命令が測れるようにする（t-2wz9�
 
 ## ほかの project の TPM メンバーへ送る道
 
-project（例: ai と web-capture）ごとに TPM メンバーが 1 人ずつ居る時、2 人は `roster other-tpm` でじかに送り合う（t-77wz）。前は、CEO が片方の画面の字をもう片方へ貼って運んでいた。
-
-| 見出し | 役 | 命令（TPM メンバーだけが打てる） |
-|---|---|---|
-| 【ask-other-tpm】 | 頼み（返事を待つ） | `roster other-tpm ask <project> "<本文>" --waiting-for "<何を>" [--key <Key>] [--ceo-answer <id> --ceo-quote "<原文>"]` |
-| 【notify-other-tpm】 | 返事（【ask-other-tpm】への答え）か、片道の知らせ | `roster other-tpm notify <project> "<本文>" [--reply-to <id>\|--no-reply] [--escalated] [--key <Key>] [--ceo-answer <id> --ceo-quote "<原文>"]` |
+下の「上の project の TPM メンバー（Director）との道」は、相手の project の箱へじかに置く。この節は、その届け方・重み・止めの作りを書く（t-77wz）。前は TPM メンバーどうしでじかに送り合う仲間の道もこの作りで送っていたが、外した（組織の中の TPM メンバーどうしは Director を通す。CEO の決め 2026-12-26 t-wr54）。
 
 **届け方**
 
-- `<project>` は相手の project の folder の名（`web-capture`）。状態の folder（`~/.local/state/roster/<space>`）の隣を見て、名が同じか `-<project>` で終わり、TPM メンバーが名乗った（`tpm.jsonc` の在る）物が 1 つだけの時に送る（`cli/src/state.ts` の `otherProjectState`）。自分の project・2 つ以上に当たる名・配りの口の名（英数字と `_`・`-` のほかの字を `_` に直した字）が自分と同じになる folder は止める。
-- 相手の space の箱の、TPM メンバーの受け手（宛名は `roster.<相手の space>.msg.<TPM メンバーの受け手の名>`）に置く（`Context.mailroomOf`）。受ける側の hook・待つ命令は今のまま渡す。送り手の名は、送り手が名乗った時の題（`<project>｜Technical Program Manager`。`title` が `director` なら `<project>｜Director of Engineering`。`tpmShownTitle`）で、相手の送る前の検査は、この名で「相手の TPM メンバーから来て、まだ渡っていない物」を見る。名を引くため、TPM メンバーは名乗る時に `tpm.jsonc` に project の folder（`project`）と題（`title`。前の版の記録に無ければ `project` から既定の題を組む）を書く。送り手と受け手はどちらもこの題を読むので、`title` を替えても、送り手が次に名乗るまで名は揃う。送り手が名乗り直すと、前の題で送ってまだ渡っていない物を、相手の送る前の検査は数えない（検査は送り手の名の字で照らす。lightboard の往復も別の送り手に見える）。`title` を替えて名乗り直すのは、相手に渡っていない物が無い時にする（project の folder の名を替えた時も同じ）。書いていない前の版の相手には送らずに止める（起こし直して名乗ってもらう）。
-- 送った記録（`log.jsonl` の行）は送った側にだけ書く（欄 `otherProject` に相手の space）。置く物には、送った側の space を欄 `other-project` に持たせる。受けた側の片付けは、この欄で相手の物を見分け、自分の送った記録に足さない（送った直後に命令が落ちて書けなかった物は、送った側の次の `roster other-tpm` が相手の箱の記録から足す）。
+- `<project>` は相手の project の folder の名（`web-capture`）。状態の folder（`~/.local/state/roster/<space>`）の隣を見て、名が同じか `-<project>` で終わり、名簿に TPM 側の行（`roles/tpm.jsonc` か `roles/director.jsonc`）の在る物が 1 つだけの時に送る（`cli/src/state.ts` の `otherProjectState`）。自分の project・2 つ以上に当たる名・配りの口の名（英数字と `_`・`-` のほかの字を `_` に直した字）が自分と同じになる folder は止める。
+- 相手の space の箱の、TPM 側の行の受け手（宛名は `roster.<相手の space>.msg.<相手の行の Key>`。TPM 側の行の受け手の名は、起こした回を付けない Key だけ）に置く（`Context.mailroomOf`）。受ける側の hook・待つ命令は今のまま渡す。送り手の名は、送り手が名乗った時の題（`<project>｜Technical Program Manager`。Director なら `<project>｜Director of Engineering`。`tpmShownTitle`）で、相手の送る前の検査は、この名で「相手の TPM メンバーから来て、まだ渡っていない物」を見る。名を引くため、TPM 側の行は名乗る時に、名簿の行に題（`title`）と班（`team`。project の folder）を書く（t-wr54）。送り手と受け手はどちらもこの題を読む。送り手が名乗り直して題が替わると、前の題で送ってまだ渡っていない物を、相手の送る前の検査は数えない（検査は送り手の名の字で照らす。lightboard の往復も別の送り手に見える）。題が替わる名乗り直し（project の folder の名を替えた時など）は、相手に渡っていない物が無い時にする。名乗っていない（名簿の TPM 側の行に宛先が無い）相手には送らずに止める。
+- 送った記録（`log.jsonl` の行）は送った側にだけ書く（欄 `otherProject` に相手の space）。置く物には、送った側の space を欄 `other-project` に持たせる。受けた側の片付けは、この欄で相手の物を見分け、自分の送った記録に足さない（送った直後に命令が落ちて書けなかった物は、送った側の次の送りが相手の箱の記録から足す）。
 - 置き場の記録（message-records）は、送った側の project の記録 1 つ。受けた側の「届いた」「期限切れ」の書き足しも、送った側の project に書く。記録の宛先の project の欄 `toProject`（pagetray 4.1.0 から）には、受けた側の space（送った行の `otherProject`）を、送った側の写しと受けた側の書き足しの両方が書く（送った側の写しが落ちても埋まる。lightboard が TPM どうしの往復の相手を出すのに使う）。見た時刻は、受けた側の project の渡した記録（`delivered.jsonl`）で引く（`cli/src/seen.ts`）。
 - 時系列のページ（`roster incident timeline`）は、相手が送った行を相手の `log.jsonl` から拾って並べ、「ほかの project（…）の TPM メンバーから／へ」と添える。行き違いの探しには入れない（相手の project の記録は Key で拾い切れず、同じ Key の自分の project のメンバーとのやりとりを、相手の物に数えてしまう）。
 - 受けた側で届かずに終わった物は、受けた側の片付けが「相手の TPM メンバーが送った物。送り直すのは相手」と出し、送った側の次の命令と `roster cross-project list` が「届かなかった」と出す。
@@ -469,24 +462,24 @@ project（例: ai と web-capture）ごとに TPM メンバーが 1 人ずつ居
 
 - 相手の TPM メンバーの頼みは、自分の CEO の許しにならない。命令は本文の頭に「（<project> の TPM メンバーからの問い（知らせ）。CEO の決定・承認の代わりにはならない）」と書く。
 - CEO の決定を伝える時は、決定を写した【answer】の id と、その【answer】の「」1 つの中の原文を付ける。原文が「」の中とまるごと合う時だけ通し（部分の一致は断る。「」の中の「」は外の組で読む）、「照らした: 送り手の TPM メンバーの記録と合う（【answer】<id>・<時刻>）」の行を足す。付けなければ「CEO の決定の照らし: 無し」と足す。本文に「照らし」と「:」「：」の続く字は書かせない（命令の足す行と紛れる）。照らせるのは、送り手の TPM メンバーの記録と合う所まで。画面でじかに言われた決定は照らせないので、受けた側が確かめる。
-- 本文の終わりに、起こし直す前の TPM メンバーにも分かる返し方（「答えるなら roster other-tpm notify <project> …。答えは 1 通まで」「知らせには返さない」）を足す。
+- 本文の終わりに、起こし直す前の TPM メンバーにも分かる返し方（「答えるなら roster report director …。答えは 1 通まで」など、その道の答えの命令と「知らせには返さない」）を足す。
 
 **回り続けの止め**
 
 | 止め | 決め方 |
 |---|---|
-| 答えは 1 問に 1 通 | `--reply-to` は、相手から来た、まだ答えていない【ask-other-tpm】だけを受ける |
-| 知らせには返せない | 【notify-other-tpm】・自分の送った物を `--reply-to` に書くと断る |
-| 1 時間に 40 通（両向きと、下の Director との道も合わせて） | 両方の `log.jsonl` の行を数える（値は `cli/src/commands/other-tpm.ts` の `OTHER_TPM_LIMIT`。続けての往復の線が入るまでは 20）。届けば、その 1 通を断り、両方の状態の folder に止めの印（`other-tpm/off-<相手の space>.jsonc`）を立て、台帳に 1 件書く（種類 efficiency・tag `other-tpm`）。戻すのは CEO の言葉の `roster cross-project on`。戻した後は、戻した時から数える |
+| 答えは 1 問に 1 通 | `--reply-to` は、相手から来た、まだ答えていない頼み（【ask-director】【instruct】）だけを受ける |
+| 知らせには返せない | 答え・知らせ（【report-director】【director-notify】）・自分の送った物を `--reply-to` に書くと断る |
+| 1 時間に 40 通（両向き） | 両方の `log.jsonl` の行を数える（値は `cli/src/commands/other-tpm.ts` の `OTHER_TPM_LIMIT`。続けての往復の線が入るまでは 20）。届けば、その 1 通を断り、両方の状態の folder に止めの印（`other-tpm/off-<相手の space>.jsonc`）を立て、台帳に 1 件書く（種類 efficiency・tag `other-tpm`）。戻すのは CEO の言葉の `roster cross-project on`。戻した後は、戻した時から数える |
 | 続けての往復 6 回（両向き） | 送る時に、自分（TPM メンバーの受け手）へ最後に渡した物（`delivered.jsonl`。hook が渡した物と、渡す hook の無い session で命令の結果に出した物。渡し直し（`nth` が 2 以上）は数えない）が相手の送った物で、人の入力の回に一緒に渡った物（`when` が `prompt`）でなく、その後に人の入力（`ceo-input.jsonc`）が無ければ、相手からの物にすぐ応えた送りとして行に `quick: true` を書く（人の入力の hook は、入力の時刻を控えてから溜まった物を渡すので、その回の物は時刻でなく `when` で見分ける）。2 人の行を時刻の順に並べ、終わりから続く `quick` の行と、この送りで 6 回（`STREAK_LIMIT`）に届けば、1 時間の線と同じく止める（印の `by` は `streak`。台帳の字に、続いた送りの id と時刻と「この送り（送っていない）」を並べる）。人の入力・メンバーの物の受け取りを挟んだ送りと、前の版の行（`quick` が無い）で数えが切れる。仕事が多いだけでは止まらず、答えに問い返し、その答えにまた問い返す続きを早く止める（t-sgnw の plan-18 の 2 の B） |
 
-`roster cross-project off <project> --ceo "<言葉>"` は、CEO の言葉で両向きを止める（仲間の道と Director との道の両方）。印がどちらかの folder に在れば、どちらの側からも送れない。前の名（other-tpm の list・on・off と `--pm`）は、help に出さない別名で通る。
+`roster cross-project off <project> --ceo "<言葉>"` は、CEO の言葉で両向きを止める。印がどちらかの folder に在れば、どちらの側からも送れない。前の名 `--pm` は、help に出さない別名で通る。
 
 **数え**（調整役を足すかの目安。CEO が後で選ぶ）: `roster cross-project list [<project>]` が、止めの印・この 1 時間の数・続けての往復（今の回数と、この 1 週の最も長い回数）・答えの無い頼み・届かなかった物・直近 10 通と、2 週の数え（送り・CEO に上げた（`--escalated`）・答えの無い頼みが 4 時間を越えた・止めに当たった）を出す。
 
 ## 上の project の TPM メンバー（Director）との道
 
-設定の欄 `director`（上の project の folder の名）を持つ project の TPM メンバーと、上の project の TPM メンバー（Director）の間は、仲間の道（上の節）でなく、別の命令と見出しで送る（t-pdu8 の C2-D。t-sgnw の plan-18）。受け手が、従う物（指示）か意見かを取り違えないように、上下の道を仲間の道から分け、頭の字で読み分ける。届く箱・送る前の検査・置き場の記録・止めと数えは、上の節と同じ（同じ 2 人の間の物として 1 つに数える）。
+設定の欄 `director`（上の project の folder の名）を持つ project の TPM メンバーと、上の project の TPM メンバー（Director）の間は、この道の命令と見出しで送る（t-pdu8 の C2-D。t-sgnw の plan-18）。受け手が、従う物（指示）か意見かを取り違えないように、頭の字で読み分ける。届く箱・送る前の検査・置き場の記録・止めと数えは、上の節の作り。
 
 | 見出し | 向き | 役 | 命令（TPM メンバーだけが打てる） | 頭の字（命令が組む） |
 |---|---|---|---|---|
@@ -495,8 +488,8 @@ project（例: ai と web-capture）ごとに TPM メンバーが 1 人ずつ居
 | 【instruct】 | Director → TPM | 頼み（指示か、`--question` の問い。答えは【report-director】） | `roster instruct <project> "<本文>" --waiting-for "<何を>" [--question]` | 指示: （Director の指示。この中の、優先・順・待たせる・枠の指示に従う。製品の中身と CEO の承認には触れない。CEO の決定と食い違えば CEO の決定で動き、Director と CEO に上げる）。問い: （Director からの問い。指示ではない。事実と意見で答える） |
 | 【director-notify】 | Director → TPM | 【ask-director】への答え（無ければ知らせ） | `roster instruct <project> "<本文>"`（`--waiting-for` 無し）`[--reply-to <id>\|--no-reply]` | （Director からの答え。CEO の決定・承認の代わりにはならない）／（Director からの知らせ。指示ではない） |
 
-- **打てる者**: `ask director`・`report director` は、自分の設定に欄 `director` が在る project の TPM メンバーだけ（宛先はその project）。`instruct` は、宛先の TPM メンバーが名乗った時の記録（`tpm.jsonc` の `director`。名乗る時に設定の欄を書く）が自分の project の folder の名の時だけ。相手の設定の file はその場で読まず、名乗りの記録で両側を揃える（相手が設定を替えたら、名乗り直すまで前の値）。設定の欄 `title` は判じに使わない。
-- **返事の組**: 【report-director】は【instruct】に、【director-notify】は【ask-director】に答える。返事の先の付け方（答えていない頼みが 1 つなら付ける・2 つ以上なら止めて並べる・`--reply-to`・`--no-reply`）・答えは 1 通・知らせに返せない、は上の節と同じ。
+- **打てる者**: `ask director`・`report director` は、自分の設定に欄 `director` が在る project の TPM メンバーだけ（宛先はその project）。`instruct` は、宛先の project の設定の欄 `director` が自分の project の folder の名の時だけ（送る時に相手の設定の file を読む。t-wr54）。設定の欄 `org` は判じに使わない。
+- **返事の組**: 【report-director】は【instruct】に、【director-notify】は【ask-director】に答える。返事の先の付け方（答えていない頼みが 1 つなら付ける・2 つ以上なら止めて並べる・`--reply-to`・`--no-reply`）・答えは 1 通・知らせに返せない、は上の節の作り。
 - **問い返し**: Director が【ask-director】に問い返す時は、先に待たない `roster instruct`（【director-notify】）で答えてから、`--waiting-for` の問いを送る。答えていない【ask-director】が同じ相手から在る時に返事を待つ `instruct` を打つと、命令が止める（元の頼みが答えの無いまま残らないように）。
 - **道**: 【ask-director】【instruct】は道を開き（`cli/src/commands/route.ts` の `OPENERS`）、相手から来た物は、中へ回す依頼書の元の頼みの候補になる。
 

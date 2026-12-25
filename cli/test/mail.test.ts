@@ -8,6 +8,7 @@ import { mailClaim, mailRelease } from '../src/commands/mail.ts';
 import { notify, type Sent } from '../src/commands/messages.ts';
 import { composeRolesConfig, readRolesConfig } from '../src/config.ts';
 import { guardSettings } from '../src/guard.ts';
+import { partyOf, selfParty } from '../src/party.ts';
 import { claimOf, claudePid, ownClaim, readClaim, recipientName, waiterFile } from '../src/mail.ts';
 import { claudeArgs } from '../src/run-role.ts';
 import type { RoleRecord } from '../src/roster.ts';
@@ -58,9 +59,12 @@ describe('受け手の名', () => {
     expect(recipientName({ key: 't-1', launch: '5F0C2B8E-1111-4222-8333-444455556666' })).toBe('t-1__5F0C2B8E-1111-4222-8333-444455556666');
   });
 
-  test('TPM メンバーだけは、起こした回を付けない（起こし直した TPM メンバーが、前の TPM メンバー宛ての物を受け取る）', () => {
-    expect(recipientName({ key: 'tpm', launch: '5F0C2B8E-1111-4222-8333-444455556666' })).toBe('tpm');
-    expect(recipientName({ key: 'tpm', launch: 'L2' })).toBe(recipientName({ key: 'tpm' }));
+  test('TPM 側の行（TPM メンバー・Director）の組は、起こした回を付けない（起こし直した TPM メンバーが、前の回宛ての物を受け取る。t-wr54）', () => {
+    expect(recipientName(partyOf({ key: 'tpm', role: 'tpm', launch: '5F0C2B8E-1111-4222-8333-444455556666' }))).toBe('tpm');
+    expect(recipientName(partyOf({ key: 'director', role: 'director', launch: 'L2' }))).toBe('director');
+    expect(selfParty({ ROSTER_KEY: 'director', ROSTER_ROLE: 'director', ROSTER_LAUNCH: 'L2' })).toEqual({ key: 'director' });
+    expect(selfParty({ ROSTER_KEY: 't-1', ROSTER_ROLE: 'software-engineer', ROSTER_LAUNCH: 'L2' })).toEqual({ key: 't-1', launch: 'L2' });
+    expect(recipientName(partyOf({ key: 't-1', role: 'software-engineer', launch: 'L2' }))).toBe('t-1__L2');
   });
 
   test('違う組は、同じ名にならない。64 字を超える組は誤り', () => {
@@ -208,8 +212,8 @@ describe('名乗り（roster mail claim・release）', () => {
     const again = { ...w.tpm, env: { ...w.tpm.env, ROSTER_LAUNCH: 'L2', CLAUDE_PID: '300' } };
     w.procs.add(4242, 300, 'node');
     mailClaim(again, JSON.stringify({ session_id: 's-t2' }));
-    expect(readClaim(w.tpm, 'tpm')).toMatchObject({ party: { key: 'tpm', launch: 'L2' }, session: 's-t2', pid: 300 });
-    expect(claimOf(w.tpm, { key: 'tpm', launch: 'L1' })?.pid).toBe(300);
+    expect(readClaim(w.tpm, 'tpm')).toMatchObject({ party: { key: 'tpm' }, session: 's-t2', pid: 300 });
+    expect(claimOf(w.tpm, selfParty(w.tpm.env))?.pid).toBe(300);
     // 前の session の終わりの hook は、新しい session の名乗りを消さない。
     mailRelease(w.tpm, JSON.stringify({ session_id: 's-t' }));
     expect(readClaim(w.tpm, 'tpm')?.session).toBe('s-t2');

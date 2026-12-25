@@ -12,7 +12,7 @@ import { CLIS } from '../protocol.ts';
 import { isAlive, isRepoMember, isStaffKey, readRole, repoMemberKeys, requireRole, staffKey, subjectOfStaffKey, writeRole } from '../roster.ts';
 import { TpmError } from '../skill-sets.ts';
 import { sentLog } from '../renamed.ts';
-import { keyOf, selfOf } from '../self.ts';
+import { hasMemberRole, keyOf } from '../self.ts';
 
 /** 時刻の字（ISO）を、月日と時分にする。 */
 const short = (iso: string): string => iso.slice(5, 16).replace('T', ' ');
@@ -76,7 +76,7 @@ export function openReviewLines(ctx: Context, key: string): string[] {
  * 「Needs changes」でも通す（見た commit の確かめは残る）。打てるのは役割の無い session（TPM メンバー・CEO の terminal）だけ。
  */
 export async function reviewAllow(ctx: Context, n: number, options: { note: string, url?: string }): Promise<string[]> {
-  if (selfOf(ctx.env).roleText) throw new TpmError('roster review allow は、役割の無い session（TPM メンバー・CEO の terminal）だけが打ちます。メンバーは roster ask tpm --review <番号> で TPM メンバーに上げてください');
+  if (hasMemberRole(ctx.env)) throw new TpmError('roster review allow は、役割の無い session（TPM メンバー・CEO の terminal）だけが打ちます。メンバーは roster ask tpm --review <番号> で TPM メンバーに上げてください');
   const review = readReviews(ctx).find(r => r.n === n);
   if (review === undefined) throw new TpmError(`レビューの頼み #${n} はありません（roster review list で見る）`);
   if (review.verdict !== 'reject') throw new TpmError(`レビュー #${n} の判定は「${review.verdict === undefined ? 'まだ' : VERDICTS[review.verdict]}」です。roster review allow が受けるのは「Needs changes」だけです`);
@@ -101,7 +101,7 @@ export async function reviewAllow(ctx: Context, n: number, options: { note: stri
  * 打てるのは役割の無い session（TPM メンバー・CEO の terminal）だけ（どの課題で Codex を使うかは、CEO が決める）。
  */
 export function reviewCli(ctx: Context, key: string, cli: string): string[] {
-  if (selfOf(ctx.env).roleText) throw new TpmError('roster review cli は、役割の無い session（TPM メンバー・CEO の terminal）だけが打ちます。メンバーは roster ask tpm で TPM メンバーに頼んでください');
+  if (hasMemberRole(ctx.env)) throw new TpmError('roster review cli は、役割の無い session（TPM メンバー・CEO の terminal）だけが打ちます。メンバーは roster ask tpm で TPM メンバーに頼んでください');
   const named = CLIS.find(c => c === cli);
   if (named === undefined) throw new TpmError(`CLI は ${CLIS.join('・')} のどれかにしてください（${cli}）`);
   if (isStaffKey(key)) throw new TpmError(`課題の Key を書いてください（${subjectOfStaffKey(key)}）。名指しは、課題のメンバーの行に書きます`);

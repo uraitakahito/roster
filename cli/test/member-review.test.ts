@@ -15,6 +15,7 @@ import type { Context } from '../src/context.ts';
 import { DELIVERED_FILE, type DeliveredLine } from '../src/mail.ts';
 import { readReviews } from '../src/reviews.ts';
 import { allRoles, readRole, writeRole } from '../src/roster.ts';
+import { isTpmRole } from '../src/protocol.ts';
 import { BRIEF, staffRoot, world, type World } from './helpers.ts';
 
 const PR1 = 'https://github.com/o/pagetray/pull/7';
@@ -52,7 +53,7 @@ describe('repo のメンバーの roster ask review', () => {
     const [sent] = w.texts('file:1');
     expect(sent).toMatch(/^【ask-review】\S+\/AI-36\/brief-\d+\.html 頼み: #1 https:\/\/github\.com\/o\/pagetray\/pull\/7 見てほしい所: 境の取り決めどおりか$/);
     expect(readReviews(w.tpm)).toMatchObject([{ n: 1, key: 'AI-36.pagetray', url: PR1, reviewer: 'tech-lead' }]);
-    expect(allRoles(w.tpm).map(r => r.key).sort()).toEqual(['AI-36', 'AI-36.castlist', 'AI-36.pagetray']);
+    expect(allRoles(w.tpm).filter(r => !isTpmRole(r.role)).map(r => r.key).sort()).toEqual(['AI-36', 'AI-36.castlist', 'AI-36.pagetray']);
     expect(w.wire.list()).toHaveLength(3);
   });
 

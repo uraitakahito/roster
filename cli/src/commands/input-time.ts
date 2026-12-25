@@ -4,11 +4,14 @@
 // この hook は、待つ者がメッセージで起こした回（asyncRewake）・待ち直しの回・裏の命令の終わりの知らせの回にも動くので、その回は控えない（人の入力ではない）。
 // 控えに落ちても、入力と配りを止めない（呼ぶ所が誤りを呑む）。
 import type { Context } from '../context.ts';
-import { TPM_PARTY, selfParty } from '../party.ts';
-import { readRenamed } from '../renamed.ts';
+import { selfParty } from '../party.ts';
+import { isMemberSession } from '../self.ts';
 
-/** 控えの file（状態の folder の中。TPM メンバーは project に 1 人）。無ければ前の名 pm-input.jsonc を読む（t-pdu8）。 */
-export const INPUT_TIME_FILE = 'ceo-input.jsonc';
+/** 控えの file（状態の folder の中。TPM 側の行ごとに 1 つ。t-wr54）。key は TPM 側の行の Key。 */
+export const inputTimeFile = (key: string): string => `ceo-input/${key.replaceAll(/[^A-Za-z0-9._-]/g, '_')}.jsonc`;
+
+/** この session の控えの file（TPM 側の行の Key。roster が起こしていない session は TPM_PARTY）。 */
+export const ownInputTimeFile = (env: NodeJS.ProcessEnv): string => inputTimeFile(selfParty(env).key);
 
 /** 控えの中身: 最後の人の入力の時刻だけ。 */
 export interface InputTime {
@@ -24,16 +27,16 @@ export function isHumanPrompt(prompt: string | undefined, signs: readonly string
   return !signs.some(sign => text.includes(sign));
 }
 
-/** 人の入力の時刻を控える（TPM メンバーの居場所だけ。ほかのメンバーでは何もしない）。 */
+/** 人の入力の時刻を控える（TPM 側の行の居場所だけ。メンバーでは何もしない）。 */
 export function recordInputTime(ctx: Pick<Context, 'env' | 'state' | 'now'>, prompt: string | undefined, signs: readonly string[]): void {
-  if (selfParty(ctx.env).key !== TPM_PARTY) return;
+  if (isMemberSession(ctx.env)) return;
   if (!isHumanPrompt(prompt, signs)) return;
-  ctx.state.write(INPUT_TIME_FILE, { at: ctx.now().toISOString() } satisfies InputTime);
+  ctx.state.write(ownInputTimeFile(ctx.env), { at: ctx.now().toISOString() } satisfies InputTime);
 }
 
 /** 控えた最後の人の入力の時刻（after より後・before 以前の時だけ。無い・合わなければ undefined）。 */
-export function inputTimeBetween(ctx: Pick<Context, 'state'>, after: string, before: string): string | undefined {
-  const at = readRenamed<InputTime>(ctx.state, INPUT_TIME_FILE)?.at;
+export function inputTimeBetween(ctx: Pick<Context, 'state' | 'env'>, after: string, before: string): string | undefined {
+  const at = ctx.state.read<InputTime>(ownInputTimeFile(ctx.env))?.at;
   if (typeof at !== 'string') return undefined;
   const t = Date.parse(at);
   return Number.isFinite(t) && t > Date.parse(after) && t <= Date.parse(before) ? at : undefined;

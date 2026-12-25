@@ -71,21 +71,25 @@ function isLink(path: string): boolean {
   }
 }
 
-/** 状態の base の印: project の状態の folder（tpm.jsonc か roles/ を持つ子の folder）が 1 つでも在る。 */
-const hasProjectState = (base: string): boolean => projectStateDirsIn(base).length > 0;
+/**
+ * 状態の base の印: project の状態の folder（roles/ を持つ子の folder）か、前の版の TPM メンバーの記録（tpm.jsonc）を持つ子の folder が 1 つでも在る。
+ * 道具の名を替える前の在り処を知らせる判じに使う（前の版の在り処には roles/ の無い folder もある。review-5 の指摘 8）。
+ */
+const hasProjectState = (base: string): boolean => projectStateDirsIn(base).length > 0
+  || (existsSync(base) && readdirSync(base, { withFileTypes: true }).some(e => e.isDirectory() && existsSync(join(base, e.name, 'tpm.jsonc'))));
 
-/** 状態の base の下にある project の状態の folder（tpm.jsonc か roles/ がある物）。無ければ空。 */
+/** 状態の base の下にある project の状態の folder（roles/ がある物）。無ければ空。 */
 export function projectStateDirs(env: NodeJS.ProcessEnv = process.env): string[] {
   return projectStateDirsIn(stateBase(env));
 }
 
-/** base の下の project の状態の folder（tpm.jsonc か roles/ がある物）。base が無ければ空。 */
+/** base の下の project の状態の folder（roles/ がある物）。base が無ければ空。 */
 export function projectStateDirsIn(base: string): string[] {
   if (!existsSync(base)) return [];
   return readdirSync(base, { withFileTypes: true })
     .filter(e => e.isDirectory())
     .map(e => join(base, e.name))
-    .filter(d => existsSync(join(d, 'tpm.jsonc')) || existsSync(join(d, 'roles')))
+    .filter(d => existsSync(join(d, 'roles')))
     .sort();
 }
 
@@ -95,14 +99,14 @@ const PROJECT_NAME = /^[A-Za-z0-9._-]{1,128}$/;
 /**
  * 名で名指したほかの project の状態の folder（TPM メンバーどうしの送り: roster other-tpm）。own は自分の状態の folder で、その隣の folder から探す。
  * 名は project の folder の名（`web-capture`）か、状態の folder の名そのもの（`-Users-me-projects-web-capture`）。
- * 状態の folder の名が名と同じか `-<名>` で終わり、TPM メンバーが名乗った（tpm.jsonc を持つ）物が 1 つだけの時に返す。
+ * 状態の folder の名が名と同じか `-<名>` で終わり、TPM 側の行（名簿の tpm・director）を持つ物が 1 つだけの時に返す。
  * 当たる物が無い・2 つ以上・自分の project の時は、送らずに止める（取り違えて別の TPM メンバーへ送らない）。
  */
 export function otherProjectState(name: string, own: string): string {
   if (!PROJECT_NAME.test(name)) throw new TpmError(`project の名に使えない字があります（英数字と . _ - を 128 字まで）: ${name}`);
   const base = dirname(own);
   const found = projectStateDirsIn(base)
-    .filter(d => existsSync(join(d, 'tpm.jsonc')))
+    .filter(d => existsSync(join(d, 'roles', 'tpm.jsonc')) || existsSync(join(d, 'roles', 'director.jsonc')))
     .filter((d) => {
       const folder = d.slice(base.length + 1);
       return folder === name || folder.endsWith(`-${name}`);

@@ -4,11 +4,11 @@ import { existsSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Context } from './context.ts';
 import { recordGateStop } from './evidence.ts';
-import type { Cli, RoleName, RoleSettings } from './protocol.ts';
+import { isTpmRole, type Cli, type RoleName, type RoleSettings } from './protocol.ts';
 import { TpmError } from './skill-sets.ts';
 import { NoPort } from './transport/ports.ts';
 import type { Port } from './transport/types.ts';
-import { keyOf } from './self.ts';
+import { keyOf, rowKeyOf } from './self.ts';
 
 /** 名簿の 1 行（`roles/` の 1 ファイル）。メンバー 1 人の役割・居場所・受けている依頼書。compactWindow（RoleSettings）は省ける欄で、前の版で書いた行には無い。 */
 export interface RoleRecord extends RoleSettings {
@@ -68,23 +68,19 @@ export interface RoleRecord extends RoleSettings {
    * Tech Lead メンバーだけ: TPM メンバーが下げた、起こしてよい repo のメンバーの数の上限（roster assign --role tech-lead --members。1〜MAX_REPO_MEMBERS）。無ければ MAX_REPO_MEMBERS。
    */
   members?: number
+  /**
+   * 行が属する班（project の folder の realpath。t-wr54）。設定・課題管理・infra の持ち主は、この班の物を読む。
+   * roster start と roster assign が書く。前の版の行には無い（無ければ組織の project）。
+   */
+  team?: string
+  /** じかの上の行の Key（ceo なら CEO の直下。roster start が ceo、roster assign が打った行の Key を書く。t-wr54）。前の版の行には無い。 */
+  boss?: string
+  /** TPM 側の行だけ: 名乗った居場所の印（口が環境変数から読む物。herdr は `<session>/<terminal の番号>`）。 */
+  seat?: string
 }
 
-/** TPM メンバーの宛先（tpm.jsonc）。メンバーはメッセージを送るたびにここを読むので、TPM メンバーを起こし直しても知らせ直さなくてよい。 */
-export interface TpmRecord {
-  address: string
-  /** 名乗った居場所の印（口が環境変数から読む物。herdr は `<session>/<terminal の番号>`）。後の命令が、同じ居場所に居るかを道具に聞かずに照らす。前の版で名乗った記録には無い。 */
-  seat?: string
-  /** 名乗った TPM メンバーの project の folder（realpath）。ほかの project の TPM メンバーが、送り手の題（tpmShownTitle）を引くのに読む（roster other-tpm）。前の版で名乗った記録には無い。 */
-  project?: string
-  /** 名乗った時に居場所に見せた題（tpmShownTitle。設定の欄 title で替わる）。ほかの project の TPM メンバーが送り手の名を引くのに読む。前の版で名乗った記録には無い（project から既定の題を組む）。 */
-  title?: string
-  /**
-   * 名乗った時の設定の欄 director（上の project の folder の名）。上の project の TPM メンバー（Director）が roster instruct を打てるかを、
-   * 相手の設定の file を読まずに、この名乗りの記録で判じる（t-pdu8 の C2-D）。欄が無い・前の版で名乗った記録には無い。
-   */
-  director?: string
-}
+/** CEO の直下の行の boss の値。 */
+export const CEO_BOSS = 'ceo';
 
 const KEY = /^[A-Za-z0-9][A-Za-z0-9#._/-]*$/;
 
@@ -136,7 +132,7 @@ export const writeRole = (ctx: Context, record: RoleRecord): void => ctx.state.w
 export const removeRole = (ctx: Context, key: string): void => ctx.state.remove(fileOf(key));
 
 /** 名簿の全員。 */
-export function allRoles(ctx: Context): RoleRecord[] {
+export function allRoles(ctx: Pick<Context, 'state'>): RoleRecord[] {
   return ctx.state.list('roles').map(name => ctx.state.read<RoleRecord>(`roles/${name}.jsonc`)).filter(r => r !== undefined);
 }
 
@@ -190,11 +186,34 @@ export function repoMemberKeys(ctx: Context, lead: string): string[] {
   return [...new Set([...ctx.state.lines<RepoMemberLine>(REPO_MEMBERS).filter(l => l.lead === lead).map(l => l.key), ...repoMembers(ctx, lead).map(r => r.key)])];
 }
 
-/** TPM メンバーの宛先を読む。`roster hello` の前なら止める。 */
-export function requireTpm(ctx: Context): TpmRecord {
-  const tpm = ctx.state.read<TpmRecord>('tpm.jsonc');
-  if (tpm === undefined) throw new TpmError('TPM メンバーの宛先がありません（TPM メンバーが roster hello を打つ）');
-  return tpm;
+/** 組織の上の TPM 側の行（boss が CEO の行。Director か、Director の無い組織の TPM メンバー）。無ければ undefined。 */
+export function topTpm(ctx: Pick<Context, 'state'>): RoleRecord | undefined {
+  // 設定を替えた後や試しの行が残っても、名乗りの新しい行を選ぶ（並びで選ばない。review-5 の指摘 3）。
+  const newest = (rows: RoleRecord[]): RoleRecord | undefined => [...rows].sort((a, b) => (b.helloAt ?? '').localeCompare(a.helloAt ?? ''))[0];
+  const tpms = allRoles(ctx).filter(r => isTpmRole(r.role));
+  return newest(tpms.filter(r => r.boss === CEO_BOSS)) ?? newest(tpms);
+}
+
+/**
+ * 行の班の TPM 側の行: boss をたどって最初の TPM 側の行（TPM 側の行なら自分）。たどれない行（boss の無い前の版の行・行の無い session）は、組織の上の TPM 側の行。
+ * 無ければ undefined。
+ */
+export function teamTpmOf(ctx: Context, record?: Pick<RoleRecord, 'key' | 'role' | 'boss'>): RoleRecord | undefined {
+  const seen = new Set<string>();
+  let at: Pick<RoleRecord, 'key' | 'role' | 'boss'> | undefined = record;
+  while (at !== undefined && !seen.has(at.key)) {
+    if (isTpmRole(at.role)) return readRole(ctx, at.key);
+    seen.add(at.key);
+    at = at.boss === undefined || at.boss === CEO_BOSS ? undefined : readRole(ctx, at.boss);
+  }
+  return topTpm(ctx);
+}
+
+/** 班の TPM メンバーの宛先（名乗った TPM 側の行）。名乗る前なら止める。 */
+export function requireTpm(ctx: Context, record?: Pick<RoleRecord, 'key' | 'role' | 'boss'>): RoleRecord & { address: string } {
+  const tpm = teamTpmOf(ctx, record);
+  if (tpm?.address === undefined) throw new TpmError('TPM メンバーの宛先がありません（CEO が roster start で TPM メンバーを起こし、TPM メンバーが roster hello を打つ）');
+  return tpm as RoleRecord & { address: string };
 }
 
 /**
@@ -209,10 +228,10 @@ export function requireTpmSide(ctx: Context, command: string, message?: string):
   throw new TpmError(message ?? `${command} は TPM メンバーの命令です。メンバーの session（${key}）からは打てません。TPM メンバーに頼むことは、roster ask tpm で送ってください`);
 }
 
-/** 自分の名簿の行。メンバーは起こされるときに $ROSTER_KEY を渡される。 */
+/** 自分の名簿の行（メンバーだけ）。メンバーは起こされるときに $ROSTER_KEY を渡される。TPM 側の行（役 tpm・director）は、メンバーの命令を打たない。 */
 export function requireSelf(ctx: Context): RoleRecord {
   const key = keyOf(ctx.env);
-  if (!key) throw new TpmError('$ROSTER_KEY がありません（この命令は、roster assign で起こされたメンバーが打つ）');
+  if (!key) throw new TpmError(rowKeyOf(ctx.env) === undefined ? '$ROSTER_KEY がありません（この命令は、roster assign で起こされたメンバーが打つ）' : 'この命令はメンバーが打ちます（TPM メンバー・Director は打たない。思わぬ出来事は roster incident add で台帳に書く）');
   return requireRole(ctx, key);
 }
 
@@ -231,18 +250,25 @@ export function isAlive(ctx: Context, address: string): boolean {
 }
 
 /**
- * この session が、名乗った TPM メンバーの居場所に居れば、その宛先。
- * 名乗った時の居場所の印（tpm.jsonc の seat）と、環境変数の印を照らす（道具には聞かない）。印を照らせない時（前の版で名乗った記録・環境変数に印が無い）だけ、道具に聞く。
+ * 自分の居場所の宛先。名簿の行の宛先（メンバーは起こした時、TPM 側は名乗った時に書く）を読み、道具には聞かない
+ * （道具が答えなくても、roster wait などが通るように）。どちらにも無い時（名乗る前の TPM メンバーなど）だけ、自分の居る道具（Ports の here）に聞く。
  */
-export function tpmSeat(ctx: Context): string | undefined {
-  const tpm = ctx.state.read<TpmRecord>('tpm.jsonc');
-  if (tpm === undefined) return undefined;
+export function ownAddress(ctx: Context): string {
+  return ownRowAddress(ctx) ?? ctx.ports.here(ctx.env).runtime.self();
+}
+
+/**
+ * 名簿の行に控えた自分の宛先。TPM 側の行は、名乗った時の居場所の印（seat）と、この session の印を照らし、違えば undefined
+ * （起こし直した TPM が名乗る前に、前の居場所の宛先を自分と読まない。前の tpmSeat と同じ。review-5 の指摘 6）。
+ */
+function ownRowAddress(ctx: Context): string | undefined {
+  const key = rowKeyOf(ctx.env);
+  const row = key === undefined ? undefined : readRole(ctx, key);
+  if (row?.address === undefined) return undefined;
+  if (!isTpmRole(row.role) || row.seat === undefined) return row.address;
   try {
-    const runtime = ctx.ports.of(tpm.address).runtime;
-    // 印を照らせない時（前の版の記録・この session の環境に印が無い）は、道具に聞く。
-    const seat = tpm.seat === undefined ? undefined : runtime.seat(ctx.env);
-    const same = seat === undefined ? runtime.self() === tpm.address : seat === tpm.seat;
-    return same ? tpm.address : undefined;
+    const seat = ctx.ports.of(row.address).runtime.seat(ctx.env);
+    return seat === undefined || seat === row.seat ? row.address : undefined;
   }
   catch {
     return undefined;
@@ -250,23 +276,13 @@ export function tpmSeat(ctx: Context): string | undefined {
 }
 
 /**
- * 自分の居場所の宛先。メンバーは名簿の宛先（起こした時に書いてある）、TPM メンバーは名乗った宛先（tpm.jsonc）を読み、道具には聞かない
- * （道具が答えなくても、roster wait などが通るように）。どちらにも無い時（名乗る前の TPM メンバーなど）だけ、自分の居る道具（Ports の here）に聞く。
- */
-export function ownAddress(ctx: Context): string {
-  const key = keyOf(ctx.env);
-  return (key ? readRole(ctx, key)?.address : tpmSeat(ctx)) ?? ctx.ports.here(ctx.env).runtime.self();
-}
-
-/**
- * 自分の居場所の口。控えた宛先（メンバーは名簿、ほかは tpm.jsonc）の頭で選び、道具には聞かない。
+ * 自分の居場所の口。名簿の行の宛先の頭で選び、道具には聞かない。
  * 宛先がまだ無ければ（名乗る前の TPM メンバーなど）、この process が居る居場所の口（環境変数の印で選ぶ。Ports の here）。頭の口が表に無ければ undefined。
  * 道具ごとに違う所（セッションの台帳に登録する id・落ちた session の突き合わせ）は、設定の transport でなく、この口が持つかで決める
  * （設定の既定を別の道具に替えた後も、前の道具で起こしたメンバーの分が動くように）。
  */
 export function ownPort(ctx: Context): Port | undefined {
-  const key = keyOf(ctx.env);
-  const address = key ? readRole(ctx, key)?.address : tpmSeat(ctx);
+  const address = ownRowAddress(ctx);
   if (address === undefined) return ctx.ports.here(ctx.env);
   try {
     return ctx.ports.of(address);

@@ -45,8 +45,6 @@ export const COMMANDS = [
   'report recreated',
   'answer',
   'notify',
-  'other-tpm ask',
-  'other-tpm notify',
   'ask director',
   'report director',
   'instruct',
@@ -209,8 +207,28 @@ export const TPM_SETTINGS: RoleSettings = { model: 'claude-opus-5-5', effort: 'm
 /** Auditor の課題の Key（Auditor は project に 1 人だけ）。 */
 export const AUDIT_KEY = 'audit';
 
-/** メンバーの種類（TPM メンバーは別。TPM_TITLE・TPM_SETTINGS）。 */
+/** メンバーの種類。TPM メンバー（役 tpm）と Director（役 director）も名簿の行で、roster start が起こす（t-wr54）。 */
 export const ROLES = {
+  'tpm': {
+    label: 'Technical Program Manager',
+    prompt: '/tpm',
+    defaults: TPM_SETTINGS,
+    /** 居場所の題は、名乗る時に project の folder の名を頭に付けて作る（tpm-side.ts の tpmShownTitle）。 */
+    title: () => 'Technical Program Manager',
+    color: TPM_COLOR,
+    mark: TPM_MARK,
+    endsWithoutDismiss: false,
+  },
+  'director': {
+    label: 'Director of Engineering',
+    prompt: '/director',
+    defaults: TPM_SETTINGS,
+    /** 居場所の題は、名乗る時に project の folder の名を頭に付けて作る（tpm-side.ts の tpmShownTitle）。 */
+    title: () => 'Director of Engineering',
+    color: TPM_COLOR,
+    mark: TPM_MARK,
+    endsWithoutDismiss: false,
+  },
   'software-engineer': {
     label: 'Software Engineer',
     prompt: '/software-engineer',
@@ -280,6 +298,15 @@ export const ROLES = {
 export type RoleName = keyof typeof ROLES;
 /** メンバーの種類の名前の一覧。 */
 export const ROLE_NAMES = Object.keys(ROLES) as RoleName[];
+
+/** TPM 側の役（TPM メンバーと Director）。名簿の行だが、メンバーの命令でなく TPM メンバーの命令を打つ。 */
+export const TPM_ROLES = ['tpm', 'director'] as const;
+/** TPM 側の役の名前。 */
+export type TpmRole = typeof TPM_ROLES[number];
+/** TPM 側の役か。 */
+export const isTpmRole = (role: string | undefined): role is TpmRole => (TPM_ROLES as readonly string[]).includes(role ?? '');
+/** roster assign --role に書ける役（TPM 側の役は roster start が起こす）。 */
+export const ASSIGNABLE_ROLES = ROLE_NAMES.filter(r => !isTpmRole(r));
 
 /**
  * 見出し 1 つ。from は送る側、record は課題に書く記録の種類（書かなければ無し）。

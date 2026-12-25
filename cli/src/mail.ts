@@ -6,7 +6,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import type { Context } from './context.ts';
 import type { Recipient } from './mailroom/types.ts';
-import { selfParty, TPM_PARTY, type Party } from './party.ts';
+import { selfParty, type Party } from './party.ts';
 import { CLIS } from './protocol.ts';
 import { TpmError } from './skill-sets.ts';
 
@@ -22,11 +22,11 @@ const encode = (part: string): string =>
 /**
  * メンバーの組（Key と起こした回）から、配りの受け手の名を作る。違う組は、同じ名にならない
  * （節の中の `_` の後ろは必ず 16 進 2 桁なので、`__` は Key と起こした回の境にしか出ない）。64 字を超える組は誤り。
- * TPM メンバーだけは、起こした回を付けず、Key だけから作る: TPM メンバーは project に 1 つで、起こし直した TPM メンバーが、
- * 前の TPM メンバー宛てで届いていなかった物を受け取る。前の session と今の session は、名乗りの pid と始まった時刻で見分ける。
+ * 起こした回の無い組（TPM 側の行。party.ts の partyOf・selfParty）は、Key だけから作る: 起こし直した TPM メンバーが、
+ * 前の回に宛てて届いていなかった物を受け取る。前の session と今の session は、名乗りの pid と始まった時刻で見分ける。
  */
 export function recipientName(party: Party): Recipient {
-  const name = party.launch === undefined || party.key === TPM_PARTY ? encode(party.key) : `${encode(party.key)}__${encode(party.launch)}`;
+  const name = party.launch === undefined ? encode(party.key) : `${encode(party.key)}__${encode(party.launch)}`;
   if (name === '' || name.length > NAME_MAX) throw new TpmError(`受け手の名が作れません（${NAME_MAX} 字まで。Key と起こしの id が長い）: ${party.key}`);
   return name;
 }

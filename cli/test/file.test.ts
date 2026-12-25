@@ -7,7 +7,7 @@ import { fileDelete, fileList, filePath, filePut, uploadName } from '../src/comm
 import { pagePath, pagePut } from '../src/commands/page.ts';
 import type { Context } from '../src/context.ts';
 import { writeRole } from '../src/roster.ts';
-import { world } from './helpers.ts';
+import { world, writeTpmRow } from './helpers.ts';
 
 const BASE = 'http://127.0.0.1:8801';
 /** PNG の頭の 8 byte と、少しの中身。 */
@@ -24,7 +24,7 @@ function setup() {
   const role = wire(w.role('t-x7k2', 'file:1'), { ROSTER_ROLE: 'software-engineer' });
   const tpm = wire(w.tpm);
   writeRole(tpm, { key: 't-x7k2', role: 'software-engineer', title: 'SWE t-x7k2', cwd: w.project, addDirs: [], model: 'm', effort: 'e', permissionMode: 'p', address: 'file:1' });
-  tpm.state.write('tpm.jsonc', { address: 'file:tpm' });
+  writeTpmRow(tpm, 'file:tpm');
   const project = basename(w.tpm.state.dir);
   /** 元の file を一時の folder に書く。 */
   const source = (name: string, body: Buffer | string): string => {

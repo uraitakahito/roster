@@ -24,18 +24,20 @@ describe('$ROSTER_KEY・$ROSTER_ROLE を読む所は src/self.ts だけ（eslint
     (await eslint.lintText(text, { filePath: join(import.meta.dirname, '..', file) }))
       .flatMap(r => r.messages.filter(m => m.ruleId === 'no-restricted-syntax').map(m => m.message));
 
-  test('ほかの file で envOf(…, KEY|ROLE) と ROSTER_KEY・ROSTER_ROLE の欄を読むと止める', async () => {
+  test('ほかの file で envOf(…, KEY|ROLE)・envName(KEY|ROLE)・ROSTER_KEY・ROSTER_ROLE の欄（分ける書き方も）を読むと止める', async () => {
     const text = [
-      'import { envOf } from \'./env.ts\';',
+      'import { envName, envOf } from \'./env.ts\';',
       'export const k = envOf(process.env, \'KEY\');',
       'export const r = envOf(process.env, \'ROLE\');',
       'export const a = process.env.ROSTER_KEY;',
       'export const b = process.env[\'ROSTER_ROLE\'];',
+      'export const c = process.env[envName(\'KEY\')];',
+      'export const { ROSTER_ROLE: d } = process.env;',
       'export const p = envOf(process.env, \'PROJECT\');',
       '',
     ].join('\n');
     // 型の検査（projectService）は在る file しか読まないので、在る file の名で字を見せる。
-    expect(await lint(text, 'src/party.ts')).toHaveLength(4);
+    expect(await lint(text, 'src/party.ts')).toHaveLength(6);
   }, 60_000);
 
   test('src/self.ts では止めない', async () => {

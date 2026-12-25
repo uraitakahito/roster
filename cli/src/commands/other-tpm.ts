@@ -8,18 +8,19 @@ import { basename, dirname } from 'node:path';
 import type { Context } from '../context.ts';
 import { addIncident, projectName, readIncidents } from '../incidents.ts';
 import { deliveredLines, ENDED_FILE, recipientName, type EndedLine } from '../mail.ts';
-import { TPM_PARTY } from '../party.ts';
-import { isAlive, requireTpm, requireTpmSide, type TpmRecord } from '../roster.ts';
+import { partyOf, selfParty } from '../party.ts';
+import { isAlive, requireTpm, requireTpmSide, topTpm, type RoleRecord } from '../roster.ts';
+import { readRolesConfig, rolesConfigFile } from '../config.ts';
 import { TpmError } from '../skill-sets.ts';
 import { otherProjectState, projectStateDirsIn, State } from '../state.ts';
-import { INPUT_TIME_FILE, type InputTime } from './input-time.ts';
+import { ownInputTimeFile, type InputTime } from './input-time.ts';
 import { tidyMail, UNLOGGED_AFTER_MS } from './mail.ts';
 import { copyMessageRecord } from './message-record.ts';
 import { askCeoUrl, assertRead, OTHER_PROJECT_LABEL, SENT_LABEL, toOtherTpm, wait, type CrossHeading, type Sent } from './messages.ts';
 import { chooseCause, peerAsksToUs, replyRoute } from './route.ts';
 import { recordedPaneTitle } from './tpm-side.ts';
 import { incidentWork, sendWork } from './work.ts';
-import { ceoField, currentValue, readRenamed, sentLog } from '../renamed.ts';
+import { ceoField, currentValue, sentLog } from '../renamed.ts';
 
 /**
  * 2 人の間で、1 時間に送ってよい数（両向きと、仲間の道・Director との道をみな合わせて）。越える 1 通を断り、送りを止める（off の印を立てる）。
@@ -62,7 +63,8 @@ interface Peer {
   state: State
   /** 相手の space（状態の folder の名）。 */
   space: string
-  record: TpmRecord
+  /** 相手の TPM 側の行（名簿の tpm・director）。 */
+  record: RoleRecord & { project: string, address: string }
   /** 相手の送り手の題（`web-capture｜Technical Program Manager`）。送る前の検査の絞りに使う。 */
   title: string
   /** 相手の project の folder の名（行に出す呼び名。相手がこちらを名指す時の名にもなる）。 */
@@ -72,17 +74,28 @@ interface Peer {
 /** 自分の space。 */
 const ownSpace = (ctx: Context): string => basename(ctx.state.dir);
 
-/** 送り手の名: 自分が名乗った時の題（相手が自分の tpm.jsonc から引く名と同じ。t-sgnw）。 */
-const ownTitle = (ctx: Context): string => recordedPaneTitle({ title: ctx.state.read<TpmRecord>('tpm.jsonc')?.title, project: ctx.project });
+/** 送り手の名: 自分が名乗った時の題（相手が自分の名簿の行から引く名と同じ。t-sgnw）。 */
+const ownTitle = (ctx: Context): string => recordedPaneTitle({ title: topTpm(ctx)?.title, project: ctx.project });
 
-/** 名で名指した相手の TPM メンバー。相手が今の版で名乗っていなければ（tpm.jsonc に project が無い）止める。 */
+/** 名で名指した相手の TPM 側の行（その project の名簿の上の TPM 側の行）。名乗っていなければ（宛先が無い）止める。 */
 function peerOf(ctx: Context, project: string): Peer {
   const state = new State(otherProjectState(project, ctx.state.dir));
-  const record = state.read<TpmRecord>('tpm.jsonc');
-  if (record?.project === undefined) {
-    throw new TpmError(`project「${project}」の TPM メンバーが、今の版の roster で名乗っていません（状態の folder の tpm.jsonc に project が無い）。相手の TPM メンバーが起こし直して roster hello を打ってから、送ってください。送っていません`);
+  const top = topTpm({ state });
+  if (top?.address === undefined) {
+    throw new TpmError(`project「${project}」の TPM メンバーが名乗っていません（名簿の TPM 側の行に宛先が無い）。相手の TPM メンバーが roster hello を打ってから、送ってください。送っていません`);
   }
-  return { state, space: basename(state.dir), record, title: recordedPaneTitle({ ...record, project: record.project }), name: basename(record.project) };
+  const record = { ...top, address: top.address, project: top.team ?? top.cwd };
+  return { state, space: basename(state.dir), record, title: recordedPaneTitle(record), name: basename(record.project) };
+}
+
+/** 相手の project の設定の欄 director（上の project の folder の名）。読めなければ undefined。 */
+function peerDirector(peer: Peer): string | undefined {
+  try {
+    return readRolesConfig(rolesConfigFile(peer.record.project)).director;
+  }
+  catch {
+    return undefined;
+  }
 }
 
 /** 時刻の順に並べる。 */
@@ -207,14 +220,14 @@ function longestStreak(lines: Sent[]): number {
  * 人の入力やメンバーの物（ほかの受け取り）を挟めば、すぐ応えた送りでない。
  */
 function quickReply(ctx: Context, peer: Peer): boolean {
-  const me = recipientName({ key: TPM_PARTY });
+  const me = recipientName(selfParty(ctx.env));
   // 渡し直し（nth が 2 以上）は数えない: 前に渡った古い物が、後の受け取り（メンバーの【done】など）の上に来て、すぐ応えた送りに見えないように。
   const last = deliveredLines(ctx).filter(l => l.to === me && l.nth <= 1).at(-1);
   if (last === undefined) return false;
   // 人の入力の回に一緒に渡った物（when が prompt）への送りは、人の手を挟んだ送り（入力の時刻は渡すより先に控えるので、時刻では比べられない）。
   if (last.when === 'prompt') return false;
   if (!exchanged(ctx, peer).theirs.some(l => l.id === last.id)) return false;
-  const input = readRenamed<InputTime>(ctx.state, INPUT_TIME_FILE)?.at;
+  const input = ctx.state.read<InputTime>(ownInputTimeFile(ctx.env))?.at;
   return typeof input !== 'string' || !(Date.parse(input) > Date.parse(last.at));
 }
 
@@ -404,18 +417,18 @@ const ownName = (ctx: Context): string => basename(ctx.project);
 /** 上の project の TPM メンバー（Director）。自分の設定に欄 director が無ければ断る（roster ask director・report director）。 */
 function directorPeer(ctx: Context, command: string): Peer {
   const director = ctx.config.director;
-  if (director === undefined) throw new TpmError(`この project の設定（.claude/roles/config.jsonc）に、上の project を名指す欄 director がありません。${command} は、上の project を持つ project の TPM メンバーだけが打てます。ほかの project の TPM メンバーには roster other-tpm ask|notify。送っていません`);
+  if (director === undefined) throw new TpmError(`この project の設定（.claude/roles/config.jsonc）に、上の project を名指す欄 director がありません。${command} は、上の project を持つ project の TPM メンバーだけが打てます。組織の中のほかの TPM メンバーへは、Director を通す（仲間の道 roster other-tpm は外した）。送っていません`);
   return peerOf(ctx, director);
 }
 
 /**
- * 下の project の TPM メンバー（roster instruct の宛先）。相手が名乗った時の記録（tpm.jsonc）の director が自分の project の名でなければ断る
+ * 下の project の TPM メンバー（roster instruct の宛先）。相手の project の設定の欄 director が自分の project の名でなければ断る
  * （相手の設定の file はその場で読まない: 名乗りの記録で両側を揃える。設定の欄 title は判じに使わない）。
  */
 function subordinatePeer(ctx: Context, project: string): Peer {
   const peer = peerOf(ctx, project);
-  if (peer.record.director !== ownName(ctx)) {
-    throw new TpmError(`${peer.name} の TPM メンバーは、名乗った時の設定の欄 director で、この project（${ownName(ctx)}）を上の project に名指していません（名指しているのは ${peer.record.director ?? '無し'}）。roster instruct は、上の project の TPM メンバー（Director）だけが打てます。仲間の TPM メンバーには roster other-tpm ask|notify。相手が設定を替えたばかりなら、相手が roster hello で名乗り直してから。送っていません`);
+  if (peerDirector(peer) !== ownName(ctx)) {
+    throw new TpmError(`${peer.name} の TPM メンバーは、名乗った時の設定の欄 director で、この project（${ownName(ctx)}）を上の project に名指していません（名指しているのは ${peerDirector(peer) ?? '無し'}）。roster instruct は、上の project の TPM メンバー（Director）だけが打てます。部下の TPM メンバーどうしは、Director を通します（roster ask director）。送っていません`);
   }
   return peer;
 }
@@ -460,13 +473,8 @@ async function sendAsk(ctx: Context, lane: Lane, command: string, resolve: () =>
   if (lane === 'down') assertAnsweredFirst(ctx, peer);
   const heading = LANES[lane].ask;
   const extra = { ...(caused.route === undefined ? {} : { route: caused.route }), ...(options.relay === undefined ? {} : { relay: options.relay }), ...(quick ? { quick: true as const } : {}) };
-  const sent = await toOtherTpm(ctx, heading, options.key ?? 'tpm', ownTitle(ctx), peer.record.address, compose(ctx, heading, options.question === true ? 'question' : 'ask', options.text, pm), peer.space, undefined, extra);
+  const sent = await toOtherTpm(ctx, heading, options.key ?? 'tpm', ownTitle(ctx), peer.record.address, partyOf(peer.record), compose(ctx, heading, options.question === true ? 'question' : 'ask', options.text, pm), peer.space, undefined, extra);
   return [...caused.lines, ...sentLines(ctx, peer, sent), ...wait(ctx, 'tpm', `${peer.name} の TPM メンバー: ${options.waitingFor}`)];
-}
-
-/** 【ask-other-tpm】ほかの project の TPM メンバーへ、問い・頼みを送る（返事を待つ）。 */
-export async function otherTpmAsk(ctx: Context, project: string, options: OtherAskOptions): Promise<string[]> {
-  return sendAsk(ctx, 'peer', 'roster other-tpm ask', () => peerOf(ctx, project), options);
 }
 
 /** roster other-tpm notify・report director・instruct（--waiting-for 無し）の旗。 */
@@ -532,13 +540,8 @@ async function sendNotify(ctx: Context, lane: Lane, command: string, resolve: ()
     ...(quick ? { quick: true as const } : {}),
   };
   const kind = reply.replyTo === undefined ? 'notify' : 'answer';
-  const sent = await toOtherTpm(ctx, heading, options.key ?? 'tpm', ownTitle(ctx), peer.record.address, compose(ctx, heading, kind, options.text, pm), peer.space, reply.replyTo, extra);
+  const sent = await toOtherTpm(ctx, heading, options.key ?? 'tpm', ownTitle(ctx), peer.record.address, partyOf(peer.record), compose(ctx, heading, kind, options.text, pm), peer.space, reply.replyTo, extra);
   return [...(reply.note === undefined ? [] : [reply.note]), ...caused.lines, ...sentLines(ctx, peer, sent)];
-}
-
-/** 【notify-other-tpm】ほかの project の TPM メンバーへ、知らせ・問いへの答えを送る（返事は要らない）。 */
-export async function otherTpmNotify(ctx: Context, project: string, options: OtherNotifyOptions): Promise<string[]> {
-  return sendNotify(ctx, 'peer', 'roster other-tpm notify', () => peerOf(ctx, project), options);
 }
 
 /**
@@ -660,7 +663,7 @@ export async function otherTpmList(ctx: Context, project?: string, command = 'ro
     const all = byTime([...mine, ...theirs]);
     const mark = offMark(ctx, peer);
     const recent = recentCount(ctx, peer);
-    const role = peer.record.director === ownName(ctx) ? '・下の project' : ctx.config.director === peer.name ? '・上の project（Director）' : '';
+    const role = peerDirector(peer) === ownName(ctx) ? '・下の project' : ctx.config.director === peer.name ? '・上の project（Director）' : '';
     out.push(`## ${peer.name}（状態の folder ${peer.space}・${peer.record.address}${role}）`);
     out.push(`送り: ${mark === undefined ? '通す' : `止めてある（${offWhy(mark)}）`}・この 1 時間 ${String(recent)} 通（線 ${OTHER_TPM_LIMIT} 通）`);
     const weekly = all.filter(l => Date.parse(l.at) > now - STREAK_WINDOW_MS);

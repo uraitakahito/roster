@@ -85,7 +85,7 @@ describe('rosterHome（古い在り処 state/tpm）', () => {
     expect(() => rosterHome(state.dir, marked)).toThrow(/別の folder です（割れている）/);
   });
 
-  test('stateBase の印は project の状態の folder（tpm.jsonc か roles/）', () => {
+  test('stateBase の印は project の状態の folder（roles/）', () => {
     mkdirSync(join(state.dir, 'tpm', 'other-tool'), { recursive: true });
     expect(stateDir('/w', { XDG_STATE_HOME: state.dir })).toBe(join(state.dir, 'roster', '-w'));
     mkdirSync(join(state.dir, 'tpm', '-p', 'roles'), { recursive: true });
@@ -179,12 +179,12 @@ describe('migrateLegacyJson', () => {
   });
 });
 
-describe('otherProjectState（TPM メンバーどうしの送りの相手の project）', () => {
-  /** base の下に、名乗った（tpm.jsonc を持つ）状態の folder を作る。 */
+describe('otherProjectState（Director との道の相手の project）', () => {
+  /** base の下に、TPM 側の行（名簿の tpm）を持つ状態の folder を作る（t-wr54）。 */
   const made = (...names: string[]): string[] => names.map((n) => {
     const d = join(state.dir, n);
-    mkdirSync(d, { recursive: true });
-    writeFileSync(join(d, 'tpm.jsonc'), '{"address":"file:tpm"}');
+    mkdirSync(join(d, 'roles'), { recursive: true });
+    writeFileSync(join(d, 'roles', 'tpm.jsonc'), '{"key":"tpm","role":"tpm","address":"file:tpm"}');
     return d;
   });
 

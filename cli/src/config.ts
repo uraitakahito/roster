@@ -46,15 +46,6 @@ export const DOC_MISMATCH = ['fix', 'report'] as const;
 /** 文書の食い違いの扱いの名前。 */
 export type DocMismatch = typeof DOC_MISMATCH[number];
 
-/**
- * その project の TPM メンバーの居場所の題（設定の欄 title。t-sgnw の段 2 の題）。default: Technical Program Manager（既定）／director: Director of Engineering。
- * 替わるのは居場所の題・ほかの project の TPM に見せる送り手の名（tpm-side.ts の tpmShownTitle）と、roster start が起こす skill（director なら /director。
- * command.ts の tpmSkill。t-pdu8 の C2）。メッセージの差出人の名（TPM_TITLE）・命令・打てる者の判じは替えない。
- */
-export const PANE_TITLES = ['default', 'director'] as const;
-/** TPM メンバーの居場所の題の名前。 */
-export type PaneTitle = typeof PANE_TITLES[number];
-
 /** インフラの環境 1 つ。match のどれかを含む命令が、この環境に触る命令。 */
 export interface InfraEnv {
   guard: Guard
@@ -155,8 +146,8 @@ export interface FileConfig {
   messages?: MessageRoute
   /** 文書の食い違いの扱い（書いた時だけ）。設定の欄の名は `on-doc-mismatch`。 */
   onDocMismatch?: DocMismatch
-  /** TPM メンバーの居場所の題（書いた時だけ）。設定の欄の名は `title`。 */
-  paneTitle?: PaneTitle
+  /** 組織の印（書いた時だけ。t-wr54）。真の project で起こす TPM 側の行は Director（役 director）。設定の欄の名は `org`。 */
+  org?: boolean
   /** 上司の Director の project の folder の名（書いた時だけ）。設定の欄の名は `director`。 */
   director?: string
 }
@@ -202,8 +193,8 @@ export interface RolesConfig {
   board?: BoardSettings
   /** メッセージを配る道（project の folder の設定に書いた時だけ。書いても書かなくても、いつも NATS で配る）。 */
   messages?: MessageRoute
-  /** TPM メンバーの居場所の題（project の folder の設定に書いた時だけ。無ければ default）。 */
-  paneTitle?: PaneTitle
+  /** 組織の印（project の folder の設定に書いた時だけ）。真なら、roster start が起こす TPM 側の行は Director（役 director）。 */
+  org?: boolean
   /**
    * 上司の Director の project の folder の名（project の folder の設定に書いた時だけ。t-pdu8 の C2）。この TPM メンバーは、その project の
    * TPM メンバー（Director）の指示を上司の指示として読む（tpm/SKILL.md の「上司の指示」）。C2 では読んで名乗りに出すだけで、命令の判じには使わない。
@@ -273,9 +264,17 @@ function fileConfig(config: Record<string, unknown>, configFile: string): FileCo
     ...boardField(config.board, configFile),
     ...messagesField(config.messages, configFile),
     ...(config['on-doc-mismatch'] === undefined ? {} : { onDocMismatch: oneOf(config['on-doc-mismatch'], DOC_MISMATCH, 'report', 'on-doc-mismatch', configFile) }),
-    ...(config['title'] === undefined ? {} : { paneTitle: oneOf(config['title'], PANE_TITLES, 'default', 'title', configFile) }),
+    ...orgField(config.org, config['title'], configFile),
     ...directorField(config.director, configFile),
   };
+}
+
+/** org の欄: 組織の印（真偽）。前の欄 title は読まず、org に書き替えるよう止める（t-wr54）。 */
+function orgField(value: unknown, title: unknown, configFile: string): Pick<FileConfig, 'org'> {
+  if (title !== undefined) throw new TpmError(`${configFile} の title は外しました。Director を起こす project（組織）なら "org": true に書き替え、ほかの project なら消してください（t-wr54）`);
+  if (value === undefined) return {};
+  if (typeof value !== 'boolean') throw new TpmError(`${configFile} の org は true か false にしてください（true の project で起こす TPM メンバーは Director）`);
+  return { org: value };
 }
 
 /** director の欄: 上司の Director の project の folder の名（`engineering` など。持ち主の欄と同じ形: 英数字・`.`・`_`・`-`）。 */
@@ -675,7 +674,7 @@ export function composeRolesConfig(project: string, ownFile?: string): RolesConf
     ...(own.config.fourKeys === undefined ? {} : { fourKeys: own.config.fourKeys }),
     ...(own.config.board === undefined ? {} : { board: own.config.board }),
     ...(own.config.messages === undefined ? {} : { messages: own.config.messages }),
-    ...(own.config.paneTitle === undefined ? {} : { paneTitle: own.config.paneTitle }),
+    ...(own.config.org === undefined ? {} : { org: own.config.org }),
     ...(own.config.director === undefined ? {} : { director: own.config.director }),
     sources,
     ...(folders === undefined ? {} : { folders }),

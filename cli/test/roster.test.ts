@@ -4,17 +4,17 @@ import { basename, join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { missingCastlistWarning } from '../src/castlist.ts';
 import { hello, inboxNow } from '../src/commands/role-side.ts';
-import { assertRead } from '../src/commands/messages.ts';
+import { askTpm, assertRead } from '../src/commands/messages.ts';
 import { assign, close, configLines, newKey, recordingTo, roles, tpmShownTitle } from '../src/commands/tpm-side.ts';
 import { createContext, type Context } from '../src/context.ts';
 import { buildCommand } from '../src/command.ts';
-import { memberModelStatus, modelLabel, modelStatus, ROLES, TPM_COLOR, TPM_TITLE } from '../src/protocol.ts';
-import { readRole, requireRole, writeRole } from '../src/roster.ts';
+import { isTpmRole, memberModelStatus, modelLabel, modelStatus, ROLES, TPM_COLOR, TPM_TITLE } from '../src/protocol.ts';
+import { readRole, requireRole, topTpm, writeRole } from '../src/roster.ts';
 import { claudeArgs, roleEnv } from '../src/run-role.ts';
 import { shownWait } from '../src/status.ts';
 import { TpmError } from '../src/skill-sets.ts';
 import type { View } from '../src/transport/types.ts';
-import { BRIEF, withPort, world } from './helpers.ts';
+import { BRIEF, withPort, world, writeTpmRow } from './helpers.ts';
 
 const SE = { role: 'software-engineer', title: '計画と実装', brief: BRIEF, wait: 0 } as const;
 
@@ -26,11 +26,17 @@ const GATE = [{ matcher: 'Bash', hooks: [{ type: 'command', command: '/r/cli/bin
 const MAIL_HOOKS = { PostToolUse: GATE, PostToolUseFailure: GATE, Stop: [{ hooks: [WAITING] }], UserPromptSubmit: [{ hooks: [{ type: 'command', command: '/r/cli/bin/roster mail prompt' }] }] };
 
 describe('hello（TPM メンバー）', () => {
-  test('$ROSTER_KEY が無ければ TPM メンバーとして名乗る: 宛先を状態に書き、状態を出し、名簿を出す', async () => {
+  test('役 tpm の行として名乗る: 宛先を名簿の行に書き、状態を出し、名簿を出す（自分の行は出さない。t-wr54）', async () => {
     const w = world();
     expect(await hello(w.tpm)).toEqual([...missingCastlistWarning(w.tpm), 'TPM メンバーの宛先: file:tpm', `設定: ${w.project}/.claude/roles/config.jsonc`, '課題管理: none（既定）・連携: file', '文書の食い違い: みな挙げるだけ（既定）', '名簿: メンバーはいない']);
-    expect(w.tpm.state.read('tpm.jsonc')).toEqual({ address: 'file:tpm', seat: 'file:tpm', project: w.tpm.project, title: `${basename(w.tpm.project)}｜Technical Program Manager` });
+    expect(readRole(w.tpm, 'tpm')).toMatchObject({ key: 'tpm', role: 'tpm', address: 'file:tpm', seat: 'file:tpm', cwd: w.tpm.project, team: w.tpm.project, boss: 'ceo', title: `${basename(w.tpm.project)}｜Technical Program Manager` });
+    expect(w.tpm.state.read('tpm.jsonc')).toBeUndefined();
     expect(w.wire.status('file:tpm')).toEqual({ model: 'Opus 5.5 · medium', wait: '作業中: 起動' });
+  });
+
+  test('Key と役 tpm・director の無い session は、TPM メンバーとして名乗れない（roster start で起こす。t-wr54）', async () => {
+    const w = world({}, { ROSTER_KEY: '', ROSTER_ROLE: '' });
+    await expect(hello(w.tpm)).rejects.toThrow('TPM メンバーは roster start で起こします');
   });
 
   test('状態の model・effort は、同じ環境変数で roster start が出す 1 行と揃う', async () => {
@@ -64,7 +70,9 @@ const painting = (tpm: Context, present: (address: string, view: View) => void):
 
 describe('居場所の色', () => {
   test('どの役割も色を持ち、TPM メンバーとも互いとも違う。選んだ居場所の地の青と紛れる色は使わない', () => {
-    const colors = [TPM_COLOR, ...Object.values(ROLES).map(r => r.color)];
+    // TPM 側の役（tpm・director）は TPM メンバーの色（ROLES の頭の 2 つ）。メンバーの役は、互いと TPM メンバーと違う。
+    expect([ROLES.tpm.color, ROLES.director.color]).toEqual([TPM_COLOR, TPM_COLOR]);
+    const colors = [TPM_COLOR, ...Object.entries(ROLES).filter(([name]) => !isTpmRole(name)).map(([, r]) => r.color)];
     expect(colors).toEqual(['Amber', 'Green', 'Red', 'Orange', 'Magenta', 'Purple', 'Olive']);
     expect(new Set(colors).size).toBe(colors.length);
     for (const blue of ['Blue', 'Navy', 'Indigo', 'Aqua', 'Teal', 'Charcoal']) expect(colors).not.toContain(blue);
@@ -99,29 +107,30 @@ describe('居場所の色', () => {
     expect(w.wire.look('file:1')?.color).toBe('Green');
   });
 
-  test('設定の欄 title が director なら、題の尻を Director of Engineering にし、名乗りの記録にも書く。設定の行にも出す。差出人の名は変えない（t-sgnw）', async () => {
-    const w = world({ title: 'director' }, {}, {}, { name: 'engineering' });
+  test('組織（設定の欄 org が真）の Director は、題の尻を Director of Engineering にし、名簿の行にも書く。設定の行にも出す。差出人の名は変えない（t-sgnw・t-wr54）', async () => {
+    const w = world({ org: true }, {}, {}, { name: 'engineering' });
     const painted: [string, View][] = [];
     const out = await hello(painting(w.tpm, (address, view) => painted.push([address, view])));
     expect(painted[0]?.[1].title).toBe('engineering｜Director of Engineering');
-    expect(w.tpm.state.read<{ title?: string }>('tpm.jsonc')?.title).toBe('engineering｜Director of Engineering');
-    expect(out.join('\n')).toContain('TPM の題: Director of Engineering');
+    expect(readRole(w.tpm, 'director')).toMatchObject({ role: 'director', title: 'engineering｜Director of Engineering' });
+    expect(out.join('\n')).toContain('組織: はい（roster start が Director を起こす）（org）');
     expect(tpmShownTitle('/somewhere/engineering', 'director')).toBe('engineering｜Director of Engineering');
-    expect(tpmShownTitle('/somewhere/engineering', 'default')).toBe('engineering｜Technical Program Manager');
+    expect(tpmShownTitle('/somewhere/engineering', 'tpm')).toBe('engineering｜Technical Program Manager');
     expect(TPM_TITLE).toBe('Technical Program Manager');
   });
 
-  test('title は project の folder の設定だけを読む。直下の folder の値は読まず、そう出す。形が違えば設定の誤り', async () => {
-    const w = world({}, {}, { repo: { title: 'director' } });
+  test('org は project の folder の設定だけを読む。直下の folder の値は読まず、そう出す。形が違えば設定の誤り。前の欄 title は止める（t-wr54）', async () => {
+    const w = world({}, {}, { repo: { org: true } });
     const painted: [string, View][] = [];
     const out = await hello(painting(w.tpm, (address, view) => painted.push([address, view])));
     expect(painted[0]?.[1].title).toBe(`${basename(w.tpm.project)}｜Technical Program Manager`);
-    expect(out.join('\n')).toContain('TPM の題: Director of Engineering（読まない。題はこの folder の設定で決まる）');
-    expect(() => world({ title: 'boss' })).toThrow(/title は default・director のどれか/);
+    expect(out.join('\n')).toContain('組織: はい（読まない。組織はこの folder の設定で決まる）');
+    expect(() => world({ org: 'yes' })).toThrow(/org は true か false/);
+    expect(() => world({ title: 'director' })).toThrow(/title は外しました/);
   });
 
   test('設定の欄 director を読み、名乗りの設定の行に出す。直下の folder の値は読まない。形が違えば設定の誤り（t-pdu8 の C2）', async () => {
-    const w = world({ title: 'director', director: 'engineering' });
+    const w = world({ director: 'engineering' });
     expect(w.tpm.config.director).toBe('engineering');
     expect((await hello(w.tpm)).join('\n')).toContain('上司の Director: engineering の project の TPM メンバー（director。');
     const sub = world({}, {}, { repo: { director: 'engineering' } });
@@ -139,13 +148,13 @@ describe('居場所の色', () => {
     expect(painted[0]).toEqual(['file:tpm', { title: `${basename(w.tpm.project)}｜Technical Program Manager`, color: 'Amber', mark: '📋', model: 'Opus 5.5 · medium' }]);
     expect(tpmShownTitle('/somewhere/web-capture')).toBe('web-capture｜Technical Program Manager');
     expect(TPM_TITLE).toBe('Technical Program Manager');
-    expect(w.tpm.state.read<{ title?: string }>('tpm.jsonc')?.title).toBe(`${basename(w.tpm.project)}｜Technical Program Manager`);
+    expect(readRole(w.tpm, 'tpm')?.title).toBe(`${basename(w.tpm.project)}｜Technical Program Manager`);
     const out = await hello(painting(w.tpm, () => {
       throw new Error('unknown color');
     }));
     expect(out).toContain('居場所に見せられなかった（題・色・印・状態 model。命令は続けた）: unknown color');
     // 名乗った宛先と居場所の印を覚える（後の命令は、道具に聞かずに照らす）。
-    expect(w.tpm.state.read('tpm.jsonc')).toEqual({ address: 'file:tpm', seat: 'file:tpm', project: w.tpm.project, title: `${basename(w.tpm.project)}｜Technical Program Manager` });
+    expect(readRole(w.tpm, 'tpm')).toMatchObject({ address: 'file:tpm', seat: 'file:tpm', title: `${basename(w.tpm.project)}｜Technical Program Manager` });
   });
 });
 
@@ -463,21 +472,22 @@ describe('inbox', () => {
     expect(await inboxNow(w.tpm)).toEqual(['まだ届いていないメッセージは無い']);
     w.hold('tpm');
     await w.send('tpm', 'Technical Program Manager', '【brief】u');
-    // TPM メンバーが名乗る前（roster のメンバーでない Claude Code の session）は、出すだけ（見せたとは覚えない）。
+    // roster が起こしていない Claude Code の session（Key が無い。受け手は TPM の名）は、出すだけ（見せたとは覚えない）。
+    const outsider = { ...w.tpm, env: { ...w.tpm.env, ROSTER_KEY: '', ROSTER_ROLE: '' } };
     const peeked = ['--- Technical Program Manager（id m1）', '【brief】u', '--- ここまで（出しただけ。届いたとは記録していない。hook が、この後で渡す）'];
-    expect(await inboxNow(w.tpm)).toEqual(peeked);
-    expect(await inboxNow(w.tpm)).toEqual(peeked);
+    expect(await inboxNow(outsider)).toEqual(peeked);
+    expect(await inboxNow(outsider)).toEqual(peeked);
     // 名乗った TPM メンバーの居場所（渡す hook は持たない）では、出して、見せたと覚える。
     await hello(w.tpm, { model: 'claude-opus-5-5', effort: 'medium' });
     expect(await inboxNow(w.tpm)).toEqual(['--- Technical Program Manager（id m1）', '【brief】u', '--- ここまで']);
     expect(await inboxNow(w.tpm)).toEqual(['まだ届いていないメッセージは無い']);
   });
 
-  test('roster のメンバーでない Claude Code の session（TPM メンバーが名乗っていない居場所）では、送る前の検査をしない（TPM メンバー宛ての物に、見せたの印を付けない）', async () => {
+  test('roster が起こしていない Claude Code の session（Key が無い）では、送る前の検査をしない（TPM メンバー宛ての物に、見せたの印を付けない）', async () => {
     const w = world();
     w.hold('tpm');
     await w.send('tpm', 'SWE t-a3b4: x', '【ask-tpm】読んでほしい事');
-    await assertRead(w.tpm, '相手');
+    await assertRead({ ...w.tpm, env: { ...w.tpm.env, ROSTER_KEY: '', ROSTER_ROLE: '' } }, '相手');
     expect(w.tpm.state.lines('delivered.jsonl')).toEqual([]);
     // 名乗った TPM メンバーの居場所では、本文を出して 1 度止まる。
     await hello(w.tpm, { model: 'claude-opus-5-5', effort: 'medium' });
@@ -841,5 +851,38 @@ describe('memberModelStatus', () => {
   test('Codex CLI の行は、名簿の model を出さず、渡す model・effort か「置き場の既定の model」を出す（AI-82）', () => {
     expect(memberModelStatus({ ...settings, cli: 'codex' })).toBe('Codex CLI · 置き場の既定の model');
     expect(memberModelStatus({ ...settings, cli: 'codex', codexModel: 'gpt-x', codexEffort: 'low' })).toBe('Codex CLI · gpt-x · low');
+  });
+});
+
+describe('TPM 側の行の扱い（t-wr54 の review-5）', () => {
+  test('TPM 側の行はメンバーの命令を打てない（自分の箱へ送らない）', async () => {
+    const w = world();
+    await hello(w.tpm);
+    await expect(askTpm(w.tpm, { text: '問い', waitingFor: '答え' })).rejects.toThrow('この命令はメンバーが打ちます');
+    expect(w.posted('file:tpm')).toEqual([]);
+  });
+
+  test('roster assign は、TPM 側の行の Key（tpm・director と、行が TPM 側の役の Key）を断る', async () => {
+    const w = world();
+    await hello(w.tpm);
+    await expect(assign(w.tpm, 'tpm', { role: 'software-engineer', brief: BRIEF, wait: 0 })).rejects.toThrow('TPM 側の行（TPM メンバー・Director）の Key');
+    await expect(assign(w.tpm, 'director', { role: 'software-engineer', brief: BRIEF, wait: 0 })).rejects.toThrow('TPM 側の行（TPM メンバー・Director）の Key');
+    expect(readRole(w.tpm, 'tpm')?.role).toBe('tpm');
+  });
+
+  test('roster close は、居場所の在る TPM 側の行を断り、居場所の無い TPM 側の行は名簿から消す', async () => {
+    const w = world();
+    await hello(w.tpm);
+    await expect(close(w.tpm, 'tpm')).rejects.toThrow('居場所が在ります');
+    writeTpmRow(w.tpm, 'file:gone', { key: 'director', role: 'director', title: '前の Director' });
+    expect(await close(w.tpm, 'director')).toEqual(['名簿から消した: 前の Director（TPM 側の行。居場所はもう無かった）']);
+    expect(readRole(w.tpm, 'director')).toBeUndefined();
+  });
+
+  test('組織の上の TPM 側の行は、名乗りの新しい行を選ぶ（並びで選ばない）', () => {
+    const w = world();
+    writeTpmRow(w.tpm, 'file:old', { key: 'director', role: 'director', helloAt: '2026-11-01T00:00:00.000Z' });
+    writeTpmRow(w.tpm, 'file:new', { helloAt: '2026-11-20T00:00:00.000Z' });
+    expect(topTpm(w.tpm)?.address).toBe('file:new');
   });
 });

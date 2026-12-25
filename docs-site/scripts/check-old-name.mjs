@@ -49,6 +49,8 @@ const PEERS = [
   "staff-engineer",
   "sustaining-engineer",
   "auditor",
+  // TPM 側の役（名簿の行の役 tpm・director。t-wr54）
+  "director",
 ].join("|");
 
 /** 内の名。当てる前に字から外す（どの file にも掛ける）。 */
@@ -103,6 +105,10 @@ const INNER = [
   /(?<=^name: )tpm$/g,
   /(?<=_HOME\/)tpm(?=\/)/g,
   /(?<=`)tpm(?=`（道具の名を roster に替えた後も)/g,
+  // 役 tpm（名簿の TPM 側の行の役と Key。t-wr54）: 「役 tpm」「名簿の tpm」「ROSTER_KEY=tpm」の書き方だけを外す（文は、この形に寄せて書く）
+  /(?<=役 `?)tpm(?![\w-])/g,
+  /(?<=ROSTER_(?:KEY|ROLE)=)tpm(?![\w-])/g,
+  /(?<=名簿の )tpm(?![\w-])/g,
 ];
 
 /** code（.ts・.mjs・.js）にだけ掛ける内の名: 識別子（w.tpm・const tpm・tpm: Context）と、引用符で囲んだ値（役割の鍵・待ちの相手）。 */
@@ -110,13 +116,14 @@ const CODE_INNER = [
   /\.tpm(?![\w-])/g,
   /(?<![\w-])tpm(?=\s*[;)\]}?!]|\s*,\s*(?:[a-z]\w*[,)]|'|\{|$)|\s*=(?!=)|\s*\(|:\s*(?:Context|Party|string|undefined|w\b|[a-z]\w*\(|\{|\[|'|\())/g,
   /(?<=(?:const|let|function|\(|\{|,)\s*)tpm(?![\w-])/g,
+  /(?<![\w-])tpm(?= as )/g,
   // 引用符の 'tpm'。道具を呼ぶ形（exec・spawn・which の引数・入口の path・命令の木の名）は外さない
   /(?<!(?:\bbin'?|exec\w*\(|spawn\w*\(|which\(|\.name\()\s*,?\s*)(['"])tpm\1(?!\s*,\s*\[)/g,
 ];
 const CODE = /\.(?:ts|mjs|js)$/;
-/** 環境変数の古い名（TPM_KEY など）。TPM メンバーを指すコードの名（TPM_TITLE・TPM_COLOR・TPM_MARK・TPM_SETTINGS・TPM_PARTY）は当てない。 */
+/** 環境変数の古い名（TPM_KEY など）。TPM メンバーを指すコードの名（TPM_TITLE・TPM_COLOR・TPM_MARK・TPM_SETTINGS・TPM_PARTY・TPM_ROLES）は当てない。 */
 const OLD_ENV =
-  /(?<![A-Za-z0-9_])TPM_(?!(?:TITLE|COLOR|MARK|SETTINGS|PARTY)(?![A-Z0-9_]))[A-Z][A-Z0-9_]*/;
+  /(?<![A-Za-z0-9_])TPM_(?!(?:TITLE|COLOR|MARK|SETTINGS|PARTY|ROLES)(?![A-Z0-9_]))[A-Z][A-Z0-9_]*/;
 /** 環境変数の古い名を、わざと書く file（古い名が残っていると知らせる所・その試験・移り方の docs）。 */
 const OLD_ENV_FILES = new Set([
   "cli/src/env.ts",

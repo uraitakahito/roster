@@ -4,11 +4,11 @@ import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { INPUT_TIME_FILE, inputTimeBetween, recordInputTime } from '../src/commands/input-time.ts';
+import { inputTimeBetween, ownInputTimeFile, recordInputTime } from '../src/commands/input-time.ts';
 import { mailPrompt, REWAIT_SIGN, WAKE_SIGN } from '../src/commands/mail.ts';
 import { messageRecordsSettled } from '../src/commands/message-record.ts';
 import { answer, askDevops, askCeo, askTpm, dismiss, notify, reportEnd, wait, type Sent } from '../src/commands/messages.ts';
-import { otherTpmAsk, otherTpmNotify } from '../src/commands/other-tpm.ts';
+import { askDirector, instruct } from '../src/commands/other-tpm.ts';
 import { pagePut } from '../src/commands/page.ts';
 import { hello } from '../src/commands/role-side.ts';
 import { CAUSE_WINDOW_MS, RELAYED_FILE, type Relayed } from '../src/commands/route.ts';
@@ -288,21 +288,22 @@ describe('人の入力の時刻の控え（hook）', () => {
     const w = await started();
     const se = w.se;
     await mailPrompt(se, JSON.stringify({ prompt: 'メンバーの居場所の入力' }));
-    expect(se.state.read(INPUT_TIME_FILE)).toBeUndefined();
+    expect(se.state.read(ownInputTimeFile(se.env))).toBeUndefined();
+    expect(se.state.list('ceo-input')).toEqual([]);
     for (const prompt of [`roster: ${WAKE_SIGN}（メッセージキューから渡した）。`, `待つ命令が 23 時間続いたので、${REWAIT_SIGN}`, '<task-notification>\n<task-id>b1</task-id>', '&lt;task-notification&gt;\n&lt;task-id&gt;b2&lt;/task-id&gt;']) {
       await mailPrompt(w.tpm, JSON.stringify({ prompt }));
-      expect(w.tpm.state.read(INPUT_TIME_FILE), prompt).toBeUndefined();
+      expect(w.tpm.state.read(ownInputTimeFile(w.tpm.env)), prompt).toBeUndefined();
     }
     const at = w.tpm.now().toISOString();
     await mailPrompt(w.tpm, JSON.stringify({ prompt: '秘密の字は控えない' }));
-    expect(w.tpm.state.read(INPUT_TIME_FILE)).toEqual({ at });
+    expect(w.tpm.state.read(ownInputTimeFile(w.tpm.env))).toEqual({ at });
   });
 
   test('控えに落ちても、入力の前に届いていたメッセージは渡す', async () => {
     const w = await started(world({ messages: 'nats' }, {}, {}, { handOver: false }));
     claim(w, w.tpm, 300);
     // 控えの file の所に folder を置き、書けなくする。
-    mkdirSync(join(w.tpm.state.dir, INPUT_TIME_FILE), { recursive: true });
+    mkdirSync(join(w.tpm.state.dir, ownInputTimeFile(w.tpm.env)), { recursive: true });
     expect(() => recordInputTime(w.tpm, '入力', [])).toThrow();
     await askTpm(w.se, { text: '届いていた問い', waitingFor: '答え' });
     expect(await mailPrompt(w.tpm, JSON.stringify({ prompt: '入力' }))).toContain('届いていた問い');
@@ -310,7 +311,7 @@ describe('人の入力の時刻の控え（hook）', () => {
 
   test('控えた時刻は、間の内の時だけ返す', () => {
     const w = world();
-    w.tpm.state.write(INPUT_TIME_FILE, { at: '2026-11-20T12:00:00.000Z' });
+    w.tpm.state.write(ownInputTimeFile(w.tpm.env), { at: '2026-11-20T12:00:00.000Z' });
     expect(inputTimeBetween(w.tpm, '2026-11-20T11:00:00.000Z', '2026-11-20T13:00:00.000Z')).toBe('2026-11-20T12:00:00.000Z');
     expect(inputTimeBetween(w.tpm, '2026-11-20T12:00:00.000Z', '2026-11-20T13:00:00.000Z')).toBeUndefined();
     expect(inputTimeBetween(w.tpm, '2026-11-20T11:00:00.000Z', '2026-11-20T11:30:00.000Z')).toBeUndefined();
@@ -318,11 +319,11 @@ describe('人の入力の時刻の控え（hook）', () => {
 });
 
 describe('ほかの project をまたぐ道', () => {
-  /** 状態の folder が隣どうしの 2 つの project（ai・web-capture）。 */
+  /** 状態の folder が隣どうしの 2 つの project（ai と、その上の組織の engineering。仲間の道 other-tpm は外したので、Director との道で見る。t-wr54）。 */
   async function pair(): Promise<{ a: Started, b: Started }> {
     const home = realpathSync(mkdtempSync(join(tmpdir(), 'roster-route-pair-')));
-    const wa = world({}, {}, {}, { name: 'ai', stateHome: home });
-    const wb = world({}, {}, {}, { name: 'web-capture', stateHome: home });
+    const wa = world({ director: 'engineering' }, {}, {}, { name: 'ai', stateHome: home });
+    const wb = world({ org: true }, {}, {}, { name: 'engineering', stateHome: home });
     wa.connect(basename(wb.tpm.state.dir), wb.office);
     wb.connect(basename(wa.tpm.state.dir), wa.office);
     return { a: await started(wa), b: await started(wb) };
@@ -335,23 +336,22 @@ describe('ほかの project をまたぐ道', () => {
     const asked = last(a, 'ask-ceo');
     await answer(a.tpm, KEY, { text: '「案 A で」', urls: [url] });
     const answered = last(a, 'answer');
-    await otherTpmAsk(a.tpm, 'web-capture', { text: '案 A の用意を', waitingFor: '用意', for: answered.id });
-    const ask = last(a, 'ask-other-tpm');
+    await askDirector(a.tpm, { text: '案 A の用意を', waitingFor: '用意', for: answered.id });
+    const ask = last(a, 'ask-director');
     expect(routeOf(ask)).toEqual({ routeId: asked.id, causeId: answered.id, causeBy: 'named' });
     // 知らせでは、命令は選ばない（--no-reply の知らせは道に入らない）。
     await notify(b.tpm, KEY, { text: '関わりの無い知らせ', noReply: true });
     expect(routeOf(last(b, 'notify'))).toEqual({ causeBy: 'outside' });
-    // 相手の TPM メンバーが、自分のメンバーへ依頼書で回す（使われていない【ask-other-tpm】が 1 つなので、命令が選ぶ）。
+    // 相手の TPM メンバーが、自分のメンバーへ依頼書で回す（使われていない【ask-director】が 1 つなので、命令が選ぶ）。
     const out = await assign(b.tpm, KEY, { role: 'software-engineer', brief: BRIEF.replace('brief-1', 'brief-2'), wait: 0, after: true });
     expect(out.join('\n')).toContain(`（id ${ask.id}）を命令が選んだ`);
     expect(routeOf(last(b, 'brief'))).toEqual({ routeId: asked.id, causeId: ask.id, causeBy: 'picked' });
     // 知らせを道に入れるのは、名指した時だけ。
     await notify(b.tpm, KEY, { text: '用意を急ぐ', noReply: true, cause: { for: ask.id } });
     expect(routeOf(last(b, 'notify'))).toEqual({ routeId: asked.id, causeId: ask.id, causeBy: 'named' });
-    // 相手の頼みを読んでから答える（初めの 1 度は、読んでいない物を出して止まる）。
-    await otherTpmNotify(b.tpm, 'ai', { text: '用意できた' }).catch(() => undefined);
-    await otherTpmNotify(b.tpm, 'ai', { text: '用意できた' });
-    expect(routeOf(last(b, 'notify-other-tpm'))).toEqual({ routeId: asked.id, causeBy: 'reply' });
+    // 相手の頼みを読んでから答える（読んでいない物が在れば 1 度止まるので、その時は打ち直す）。
+    await instruct(b.tpm, 'ai', { text: '用意できた' }).catch(async () => instruct(b.tpm, 'ai', { text: '用意できた' }));
+    expect(routeOf(last(b, 'director-notify'))).toEqual({ routeId: asked.id, causeBy: 'reply' });
   });
 
   test('名指さない頼みは、時刻が近くても答えの道に入らない（新しい道を開く）', async () => {
@@ -359,8 +359,8 @@ describe('ほかの project をまたぐ道', () => {
     const url = await a.confirm();
     await askCeo(a.se, { url, items: ['案'], waitingFor: '案' });
     await answer(a.tpm, KEY, { text: '「案 A で」', urls: [url] });
-    await otherTpmAsk(a.tpm, 'web-capture', { text: '用意を', waitingFor: '用意' });
-    const ask = last(a, 'ask-other-tpm');
+    await askDirector(a.tpm, { text: '用意を', waitingFor: '用意' });
+    const ask = last(a, 'ask-director');
     expect(routeOf(ask)).toEqual({ routeId: ask.id, causeBy: 'opened' });
   });
 });
