@@ -91,14 +91,16 @@ operation GetHealth {
 /// - `key`・`heading`・`from`・`to`・`text`・`sentAt`・`replyTo` は、初めに置いた値を保つ（違う値が来ても変えず、
 ///   誤りにもしない）。形は、書き足す時も見る。
 /// - `toProject` は、記録がまだ空なら入れ、もう入っていれば替えない（前の版の呼び手の書き込みが先に届いても、後で埋まる）。
-///   道の欄（`routeId`・`causeId`・`causeBy`・`relayedAt`・`pmInputAt`。4.2.0 から）も同じ（`relayedAt` は、送った後の書き足しで入る）。
+///   道の欄（`routeId`・`causeId`・`causeBy`・`relayedAt`・`ceoInputAt`。4.2.0 から。`ceoInputAt` の前の名は `pmInputAt`）も同じ（`relayedAt` は、送った後の書き足しで入る）。
+/// - 答えた時刻は、5.1.0 から `ceoInputAt` と前の名 `pmInputAt` のどちらでも受ける（片方ならそれ・両方が同じ時刻ならそれ・
+///   違えば 400 で何も替えない）。答えと記録では、両方の名に同じ値を載せる（前の名は C4 で外す）。
 /// - 書き足しを合わせた記録の `causeBy` が `outside` なのに `routeId` か `causeId` があれば 400（何も替えない。別々の書き込みで揃っても同じ）。
 /// - 送り手として残すのは、「送った側」の書き込み（`state` が `waiting` か `carried`）の物だけ。その書き込みに付随する id
 ///   （`sessionIssuer`・`sessionRef`）があれば、castlist に聞き（書く前に。1 秒・送り直さない）、登録の無い送り手は 400、聞けなければ 503
 ///   （どちらも何も替えない）。記録の送り手がまだ空なら入れ、もう入っていれば替えない。ほかの `state` の書き込みは、
 ///   付随する id が付いていても castlist に聞かず、送り手として残さない（組と形は見る。片方だけは 400）。
 /// - 送り手の古い名（`actorIssuer`・`actorRef`）は、4.0.0 から 1 つでもあれば 400 で断る（何も替えない）。
-/// - 時刻（`sentAt`・`deliveredAt`・`relayedAt`・`pmInputAt`）は UTC・ミリ秒まで（細かい時刻は 400）。
+/// - 時刻（`sentAt`・`deliveredAt`・`relayedAt`・`ceoInputAt`・`pmInputAt`）は UTC・ミリ秒まで（細かい時刻は 400）。
 @idempotent
 @http(method: "PUT", uri: "/api/projects/{project}/messages/{id}")
 @httpRequestTests([
@@ -288,11 +290,15 @@ operation PutMessage {
         /// 道への入り方。記録がまだ空なら入れる。`outside` の記録は `routeId`・`causeId` を持てない（合わせた記録で見る。server が 400）。
         causeBy: MessageRouteCause
 
-        /// `ask-pm` の行だけ: TPM が Product Manager に伝えた時刻（UTC・ミリ秒まで）。記録がまだ空なら入れる（後から書き足す）。
+        /// `ask-ceo`（前の名 `ask-pm`。同じ物）の行だけ: TPM が CEO に伝えた時刻（UTC・ミリ秒まで）。記録がまだ空なら入れる（後から書き足す）。
         relayedAt: DateTime
 
-        /// `answer` の行だけ: answer の前の、TPM の居場所への最後の人の入力の時刻（UTC・ミリ秒まで）。記録がまだ空なら入れる。
+        /// `ceoInputAt` の前の名（同じ物。5.0.x までの呼び手のため。C4 で外す）。
         pmInputAt: DateTime
+
+        /// `answer` の行だけ: answer の前の、TPM の居場所への最後の人の入力の時刻（UTC・ミリ秒まで。5.1.0 から）。記録がまだ空なら入れる。
+        /// `pmInputAt` と両方を書くなら同じ時刻にする（違えば 400）。
+        ceoInputAt: DateTime
     }
 
     output := with [MessageFields] {
@@ -313,11 +319,14 @@ operation PutMessage {
         /// 道への入り方。書いて置いた時だけ。
         causeBy: MessageRouteCause
 
-        /// `ask-pm` の行だけ: TPM が Product Manager に伝えた時刻（UTC・ミリ秒まで）。書いて置いた時だけ。
+        /// `ask-ceo`（前の名 `ask-pm`。同じ物）の行だけ: TPM が CEO に伝えた時刻（UTC・ミリ秒まで）。書いて置いた時だけ。
         relayedAt: DateTime
 
-        /// `answer` の行だけ: answer の前の、TPM の居場所への最後の人の入力の時刻（UTC・ミリ秒まで）。書いて置いた時だけ。
+        /// `ceoInputAt` の前の名（同じ値を載せる。5.0.x までの呼び手のため。C4 で外す）。
         pmInputAt: DateTime
+
+        /// `answer` の行だけ: answer の前の、TPM の居場所への最後の人の入力の時刻（UTC・ミリ秒まで。5.1.0 から）。書いて置いた時だけ。
+        ceoInputAt: DateTime
     }
 
     errors: [
@@ -647,11 +656,14 @@ structure Message with [MessageFields] {
     /// 道への入り方。書いて置いた時だけ。
     causeBy: MessageRouteCause
 
-    /// `ask-pm` の行だけ: TPM が Product Manager に伝えた時刻。書いて置いた時だけ。
+    /// `ask-ceo`（前の名 `ask-pm`。同じ物）の行だけ: TPM が CEO に伝えた時刻。書いて置いた時だけ。
     relayedAt: DateTime
 
-    /// `answer` の行だけ: answer の前の、TPM の居場所への最後の人の入力の時刻。書いて置いた時だけ。
+    /// `ceoInputAt` の前の名（同じ値を載せる。5.0.x までの呼び手のため。C4 で外す）。
     pmInputAt: DateTime
+
+    /// `answer` の行だけ: answer の前の、TPM の居場所への最後の人の入力の時刻。書いて置いた時だけ（5.1.0 から）。
+    ceoInputAt: DateTime
 }
 
 list Messages {

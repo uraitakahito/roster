@@ -84,6 +84,7 @@ export interface ListMessagesCommandOutput extends ListMessagesOutput, __Metadat
  * //       causeBy: "STRING_VALUE",
  * //       relayedAt: new Date("TIMESTAMP"),
  * //       pmInputAt: new Date("TIMESTAMP"),
+ * //       ceoInputAt: new Date("TIMESTAMP"),
  * //     },
  * //   ],
  * //   nextToken: "STRING_VALUE",

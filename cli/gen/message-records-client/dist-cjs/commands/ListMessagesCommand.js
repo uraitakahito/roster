@@ -65,6 +65,7 @@ const schemas_0_1 = require("../schemas/schemas_0");
  * //       causeBy: "STRING_VALUE",
  * //       relayedAt: new Date("TIMESTAMP"),
  * //       pmInputAt: new Date("TIMESTAMP"),
+ * //       ceoInputAt: new Date("TIMESTAMP"),
  * //     },
  * //   ],
  * //   nextToken: "STRING_VALUE",

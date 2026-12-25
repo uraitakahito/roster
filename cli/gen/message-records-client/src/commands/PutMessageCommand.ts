@@ -33,14 +33,16 @@ export interface PutMessageCommandOutput extends PutMessageOutput, __MetadataBea
  * - `key`・`heading`・`from`・`to`・`text`・`sentAt`・`replyTo` は、初めに置いた値を保つ（違う値が来ても変えず、
  *   誤りにもしない）。形は、書き足す時も見る。
  * - `toProject` は、記録がまだ空なら入れ、もう入っていれば替えない（前の版の呼び手の書き込みが先に届いても、後で埋まる）。
- *   道の欄（`routeId`・`causeId`・`causeBy`・`relayedAt`・`pmInputAt`。4.2.0 から）も同じ（`relayedAt` は、送った後の書き足しで入る）。
+ *   道の欄（`routeId`・`causeId`・`causeBy`・`relayedAt`・`ceoInputAt`。4.2.0 から。`ceoInputAt` の前の名は `pmInputAt`）も同じ（`relayedAt` は、送った後の書き足しで入る）。
+ * - 答えた時刻は、5.1.0 から `ceoInputAt` と前の名 `pmInputAt` のどちらでも受ける（片方ならそれ・両方が同じ時刻ならそれ・
+ *   違えば 400 で何も替えない）。答えと記録では、両方の名に同じ値を載せる（前の名は C4 で外す）。
  * - 書き足しを合わせた記録の `causeBy` が `outside` なのに `routeId` か `causeId` があれば 400（何も替えない。別々の書き込みで揃っても同じ）。
  * - 送り手として残すのは、「送った側」の書き込み（`state` が `waiting` か `carried`）の物だけ。その書き込みに付随する id
  *   （`sessionIssuer`・`sessionRef`）があれば、castlist に聞き（書く前に。1 秒・送り直さない）、登録の無い送り手は 400、聞けなければ 503
  *   （どちらも何も替えない）。記録の送り手がまだ空なら入れ、もう入っていれば替えない。ほかの `state` の書き込みは、
  *   付随する id が付いていても castlist に聞かず、送り手として残さない（組と形は見る。片方だけは 400）。
  * - 送り手の古い名（`actorIssuer`・`actorRef`）は、4.0.0 から 1 つでもあれば 400 で断る（何も替えない）。
- * - 時刻（`sentAt`・`deliveredAt`・`relayedAt`・`pmInputAt`）は UTC・ミリ秒まで（細かい時刻は 400）。
+ * - 時刻（`sentAt`・`deliveredAt`・`relayedAt`・`ceoInputAt`・`pmInputAt`）は UTC・ミリ秒まで（細かい時刻は 400）。
  * @example
  * Use a bare-bones client and the command you need to make an API call.
  * ```javascript
@@ -73,6 +75,7 @@ export interface PutMessageCommandOutput extends PutMessageOutput, __MetadataBea
  *   causeBy: "STRING_VALUE",
  *   relayedAt: new Date("TIMESTAMP"),
  *   pmInputAt: new Date("TIMESTAMP"),
+ *   ceoInputAt: new Date("TIMESTAMP"),
  * };
  * const command = new PutMessageCommand(input);
  * const response = await client.send(command);
@@ -109,6 +112,7 @@ export interface PutMessageCommandOutput extends PutMessageOutput, __MetadataBea
  * //   causeBy: "STRING_VALUE",
  * //   relayedAt: new Date("TIMESTAMP"),
  * //   pmInputAt: new Date("TIMESTAMP"),
+ * //   ceoInputAt: new Date("TIMESTAMP"),
  * // };
  *
  * ```
