@@ -8,8 +8,8 @@ import { actor } from './evidence.ts';
 import type { State } from './state.ts';
 import { TpmError } from './skill-sets.ts';
 
-/** 状態の folder の中の、控えの file の名。 */
-export const CONFIG_FOLDERS_FILE = 'config-folders.jsonc';
+/** 状態の folder の中の、控えの file の名（班ごと。班の project の folder の path から作る。組織の状態の folder に班がいくつも入るため。t-wr54）。 */
+export const configFoldersFile = (team: string): string => `config-folders/${team.replaceAll(/[^A-Za-z0-9._-]/g, '-')}.jsonc`;
 
 /** 控えの中身。どちらも folders に書いた path。 */
 interface ConfigFoldersMemo {
@@ -40,9 +40,9 @@ const same = (a: string[], b: string[]): boolean => a.length === b.length && a.e
 const names = (value: unknown): string[] => Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : [];
 
 /** 控えを読む。無い・読めない・形が違う時は、無い時と同じに扱う（控えの誤りで、みなの命令を止めない）。 */
-function readMemo(state: State): ConfigFoldersMemo {
+function readMemo(state: State, file: string): ConfigFoldersMemo {
   try {
-    const memo = state.read<unknown>(CONFIG_FOLDERS_FILE);
+    const memo = state.read<unknown>(file);
     const o = typeof memo === 'object' && memo !== null ? memo as Record<string, unknown> : {};
     return { read: sorted(names(o.read)), logged: sorted(names(o.logged)) };
   }
@@ -72,13 +72,14 @@ function quietly(what: string, write: () => void): void {
  */
 export function settleConfigFolders(config: Pick<RolesConfig, 'folders' | 'skipped' | 'sources'>, state: State, env: NodeJS.ProcessEnv, now: Date = new Date()): void {
   if (!existsSync(state.dir)) return;
+  const project = config.sources[0]?.dir ?? '.';
+  const file = configFoldersFile(project);
   if (config.folders === undefined) {
-    if (existsSync(join(state.dir, CONFIG_FOLDERS_FILE))) quietly('folders の控え', () => state.remove(CONFIG_FOLDERS_FILE));
+    if (existsSync(join(state.dir, file))) quietly('folders の控え', () => state.remove(file));
     return;
   }
-  const project = config.sources[0]?.dir ?? '.';
   const key = (name: string): string => relative(project, resolve(project, name));
-  const before = readMemo(state);
+  const before = readMemo(state, file);
   const vanished = config.skipped.filter(s => before.read.includes(key(s.name)));
   if (vanished.length > 0) {
     const own = config.sources[0]?.file ?? '.claude/roles/config.jsonc';
@@ -94,5 +95,5 @@ export function settleConfigFolders(config: Pick<RolesConfig, 'folders' | 'skipp
     read: sorted([...before.read, ...config.sources.slice(1).map(s => key(s.name))].filter(n => named.has(n))),
     logged: sorted([...before.logged.filter(n => skippedKeys.includes(n)), ...fresh.map(s => key(s.name))]),
   };
-  if (!same(before.read, after.read) || !same(before.logged, after.logged)) quietly('folders の控え', () => state.write(CONFIG_FOLDERS_FILE, after));
+  if (!same(before.read, after.read) || !same(before.logged, after.logged)) quietly('folders の控え', () => state.write(file, after));
 }

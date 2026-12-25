@@ -10,7 +10,7 @@ import { recordGateStop } from '../evidence.ts';
 import { ledgerBlocked, readIncidents, requireIncident } from '../incidents.ts';
 import { assertCliReady, cliFor } from '../codex.ts';
 import { AUDIT_KEY, modelStatus, ROLES, WAIT } from '../protocol.ts';
-import { isAlive, readRole, topTpm, writeRole, type RoleRecord } from '../roster.ts';
+import { CEO_BOSS, isAlive, readRole, topTpm, writeRole, type RoleRecord } from '../roster.ts';
 import { resolveSettings } from '../settings.ts';
 import { skillSetDir, TpmError } from '../skill-sets.ts';
 import { presentLines, putWait } from '../status.ts';
@@ -57,6 +57,9 @@ export async function auditStart(ctx: Context, options: StartOptions): Promise<s
     role: 'auditor',
     title: ROLES.auditor.title(),
     cwd: ctx.project,
+    // Auditor は CEO の直下で、組織の project の班（t-wr54）。写しと決定は、組織の上の TPM 側の行（Director）へ届く。
+    team: ctx.project,
+    boss: CEO_BOSS,
     addDirs: ['core', ...ctx.skillSets].map(s => skillSetDir(ctx.root, s)),
     ...resolveSettings('auditor', { flags: options, config: ctx.config.roles.auditor, env: ctx.env }),
   };

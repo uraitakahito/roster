@@ -2,10 +2,9 @@
 // 道は、1 つの頼みと、そこから出た次の頼み・返事のまとまり。送る命令が、送る行（log.jsonl の Sent）に道の欄を書き、置き場に写す（message-record.ts）。
 // 画面（lightboard）が、道の id でメッセージを集め、通った段を描く。往復・持ち手・長さは画面が組む（ここでは組まない）。
 // 時刻の近さや本文で元の頼みを推さない（推すとうその道になる）。命令が自分で付けるのは、取り違えようの無い時だけ（返事の先・使われていない問いが 1 つ）。
-import { basename, dirname } from 'node:path';
 import type { Context } from '../context.ts';
 import { TpmError } from '../skill-sets.ts';
-import { projectStateDirsIn, State } from '../state.ts';
+import { rowKeyOf } from '../self.ts';
 import type { Sent } from './messages.ts';
 import { linesRenamed, sentLog } from '../renamed.ts';
 
@@ -24,7 +23,7 @@ export interface Route {
 }
 
 /** 元の頼みが無ければ道を開く見出し（頼みと依頼書）。ほかの見出しは、返事の先が無ければ道に入らない。 */
-const OPENERS: ReadonlySet<string> = new Set(['ask-ceo', 'ask-tpm', 'ask-devops', 'ask-other-tpm', 'ask-director', 'instruct', 'ask-review', 'ask-lead', 'brief']);
+const OPENERS: ReadonlySet<string> = new Set(['ask-ceo', 'ask-tpm', 'ask-devops', 'ask-director', 'instruct', 'ask-review', 'ask-lead', 'brief']);
 
 /** 送る行に足す欄（Sent の routeId・causeId・causeBy）。 */
 export const routeFields = (route: Route): Pick<Sent, 'routeId' | 'causeId' | 'causeBy'> => ({
@@ -44,7 +43,7 @@ function follow(parent: Sent | undefined, by: CauseBy, causeId?: string): Route 
 
 /**
  * 名指しも選びも無い送りの道: 返事の先があれば、その道に入る（reply）。無ければ、頼み・依頼書は道を開き（opened。道の id は自分の id）、ほかは道に入らない（outside）。
- * log は、返事の先を探す行（自分の project の log.jsonl。ほかの project の頼みへの返事は、呼ぶ側が {@link replyRoute} で渡す）。
+ * log は、返事の先を探す行（組織の log.jsonl。Director との道の答えは、呼ぶ側が {@link replyRoute} で渡す）。
  */
 export function defaultRoute(log: () => Sent[], heading: string, id: string, replyTo?: string): Route {
   if (replyTo !== undefined) return follow(log().find(l => l.id === replyTo), 'reply');
@@ -52,24 +51,8 @@ export function defaultRoute(log: () => Sent[], heading: string, id: string, rep
   return { causeBy: 'outside' };
 }
 
-/** 見つかった前の行への返事の道（ほかの project の頼みへの返事。前の行は相手の log.jsonl にある）。 */
+/** 見つかった前の行への返事の道（Director との道の答え）。 */
 export const replyRoute = (parent: Sent): Route => follow(parent, 'reply');
-
-/** 自分の space（状態の folder の名）。 */
-const ownSpace = (ctx: Pick<Context, 'state'>): string => basename(ctx.state.dir);
-
-/** ほかの project の TPM メンバーが、自分の project へ送った行（相手の log.jsonl の、宛先の project が自分の物）。読めない folder は飛ばす。 */
-export function peerAsksToUs(ctx: Pick<Context, 'state'>): Sent[] {
-  const own = ownSpace(ctx);
-  return projectStateDirsIn(dirname(ctx.state.dir)).filter(d => basename(d) !== own).flatMap((d) => {
-    try {
-      return sentLog(new State(d)).filter(l => l.otherProject === own);
-    }
-    catch {
-      return [];
-    }
-  });
-}
 
 /** --for と --no-cause（TPM メンバーの送る命令の旗）。 */
 export interface CauseFlags {
@@ -109,34 +92,35 @@ function stillOpen(log: Sent[], now: number, windowMs: number): (row: Sent) => b
     && !dismissed.some(d => d.key === row.key && d.at > row.at);
 }
 
-/** ほかの project の TPM メンバーから来て、中へ回す依頼書の候補にする頼み（仲間の【ask-other-tpm】と、Director との道の【ask-director】【instruct】。t-pdu8 の C2-D）。 */
-const PEER_ASKS: ReadonlySet<string> = new Set(['ask-other-tpm', 'ask-director', 'instruct']);
+/** Director との道で自分へ来て、中へ回す依頼書の候補にする頼み（【ask-director】【instruct】。t-pdu8 の C2-D）。 */
+const PEER_ASKS: ReadonlySet<string> = new Set(['ask-director', 'instruct']);
 
 /**
  * 選ぶ候補: まだ開いていて（下の stillOpen。期限は {@link CAUSE_WINDOW_MS}）、元の id としてまだ使われていない問い。
- * devops は、自分の project の【ask-devops】を候補にする（DevOps Engineer メンバーへの依頼書の時）。ほかの project の TPM メンバーから来た頼み（PEER_ASKS）は、
+ * devops は、自分の project の【ask-devops】を候補にする（DevOps Engineer メンバーへの依頼書の時）。Director との道で自分へ来た頼み（PEER_ASKS）は、
  * 自分の project のメンバーへ回す依頼書の候補にする（相手の TPM メンバーが中へ回す送り。知らせは、どの知らせが中へ回す物かを命令が決められないので選ばない）。
  */
-export function openCauses(ctx: Pick<Context, 'state' | 'now'>, devops: boolean): Sent[] {
+export function openCauses(ctx: Pick<Context, 'state' | 'now' | 'env'>, devops: boolean): Sent[] {
   const log = sentLog(ctx.state);
   const used = usedCauses(log);
   const open = stillOpen(log, ctx.now().getTime(), CAUSE_WINDOW_MS);
   const mine = devops ? log.filter(l => l.heading === 'ask-devops' && l.launch !== true) : [];
-  const theirs = peerAsksToUs(ctx).filter(l => PEER_ASKS.has(l.heading));
+  const me = rowKeyOf(ctx.env);
+  const theirs = log.filter(l => PEER_ASKS.has(l.heading) && me !== undefined && l.recipient?.key === me);
   return [...mine, ...theirs].filter(l => open(l) && !used.has(l.id)).sort((a, b) => a.at.localeCompare(b.at));
 }
 
 /**
- * TPM メンバーの送り（【brief】【notify】【ask-other-tpm】【notify-other-tpm】）の元の頼みを決める。
- * --for なら、その id の行（自分の project の送った行か、ほかの project の TPM メンバーから来た行）の道に入る（named）。見つからなければ止める（送っていない）。
+ * TPM メンバーの送り（【brief】【notify】と Director との道）の元の頼みを決める。
+ * --for なら、その id の行（組織の送った行）の道に入る（named）。見つからなければ止める（送っていない）。
  * --no-cause なら選ばない。candidates が渡れば、使われていない問いが 1 つの時だけ、それを付けて 1 行出す（picked）。2 つ以上なら止めて並べる（取り違えない）。
  */
 export function chooseCause(ctx: Pick<Context, 'state'>, flags: CauseFlags, candidates?: () => Sent[]): Caused {
   if (flags.for !== undefined && flags.noCause === true) throw new TpmError('--for と --no-cause は、どちらか 1 つにしてください。送っていません');
   if (flags.for !== undefined) {
     const id = flags.for;
-    const parent = sentLog(ctx.state).find(l => l.id === id) ?? peerAsksToUs(ctx).find(l => l.id === id);
-    if (parent === undefined) throw new TpmError(`--for の ${id} は、送った記録（log.jsonl）にも、ほかの project の TPM メンバーから来た物にもありません。id を確かめて打ち直してください。送っていません`);
+    const parent = sentLog(ctx.state).find(l => l.id === id);
+    if (parent === undefined) throw new TpmError(`--for の ${id} は、送った記録（log.jsonl）にありません。id を確かめて打ち直してください。送っていません`);
     // 道を開いた頼み（道の欄の無い前の版の行も）は、その id が道の id（前の版の頼みは、みな元の頼みの無い頼み）。
     const route = parent.routeId === undefined && parent.causeBy === undefined && OPENERS.has(parent.heading) && parent.replyTo === undefined
       ? { routeId: parent.id, causeId: id, causeBy: 'named' as const }

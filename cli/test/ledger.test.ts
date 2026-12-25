@@ -150,7 +150,8 @@ describe('roster incident migrate', () => {
     const staff = { ...w.tpm, env: { ...w.tpm.env, ROSTER_KEY: 't-x7k2.staff', ROSTER_ROLE: 'staff-engineer' } };
     expect(() => migrate(staff)).toThrow(/TPM メンバー・CEO・Software Engineer メンバーです/);
     const se = { ...w.tpm, env: { ...w.tpm.env, ROSTER_KEY: 't-x7k2', ROSTER_ROLE: 'software-engineer' } };
-    expect(migrate(se, { dryRun: true })[0]).toBe(`移す件: 5（${projectName(w.tpm)} 3・-Users-me-projects-web-capture 2）`);
+    // 並びは状態の folder の名の順（組織の folder は org- で始まるので、- で始まる前の folder より後ろ。t-wr54）。
+    expect(migrate(se, { dryRun: true })[0]).toBe(`移す件: 5（-Users-me-projects-web-capture 2・${projectName(w.tpm)} 3）`);
   });
 
   test('鍵がある時は止まる。--reset は移しが書いた file と鍵だけを消す（手で足した件は残る）。動いている移しは片付けない', async () => {

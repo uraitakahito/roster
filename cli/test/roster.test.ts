@@ -120,11 +120,12 @@ describe('居場所の色', () => {
   });
 
   test('org は project の folder の設定だけを読む。直下の folder の値は読まず、そう出す。形が違えば設定の誤り。前の欄 title は止める（t-wr54）', async () => {
-    const w = world({}, {}, { repo: { org: true } });
+    // 直下に org が真の folder があると、組織の見つけ方がそれを組織に選ぶ（org.ts）ので、読まないことは偽の値で見る。
+    const w = world({}, {}, { repo: { org: false } });
     const painted: [string, View][] = [];
     const out = await hello(painting(w.tpm, (address, view) => painted.push([address, view])));
     expect(painted[0]?.[1].title).toBe(`${basename(w.tpm.project)}｜Technical Program Manager`);
-    expect(out.join('\n')).toContain('組織: はい（読まない。組織はこの folder の設定で決まる）');
+    expect(out.join('\n')).toContain('組織: いいえ（読まない。組織はこの folder の設定で決まる）');
     expect(() => world({ org: 'yes' })).toThrow(/org は true か false/);
     expect(() => world({ title: 'director' })).toThrow(/title は外しました/);
   });
@@ -183,6 +184,9 @@ describe('assign', () => {
       brief: BRIEF,
       firstBrief: BRIEF,
       address: 'file:1',
+      // 班は打った TPM メンバーの班、上は打った TPM メンバー（t-wr54）。
+      team: w.project,
+      boss: 'tpm',
     });
     expect(w.wire.command('file:1')).toBe(`${w.tpm.root}/cli/bin/roster run-role t-x7k2 --project ${w.project} --state ${w.tpm.state.dir}`);
     expect(w.wire.list()).toEqual([{ address: 'file:1', title: 'SWE t-x7k2: 計画と実装' }]);

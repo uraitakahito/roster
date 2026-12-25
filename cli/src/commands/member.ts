@@ -92,6 +92,9 @@ export async function memberAdd(ctx: Context, name: string, options: MemberAddOp
     key,
     subject: self.key,
     role: MEMBER_ROLE,
+    // repo のメンバーの上は、起こした Tech Lead メンバー。班は Tech Lead メンバーの班（t-wr54）。
+    boss: self.key,
+    ...(self.team === undefined ? {} : { team: self.team }),
     title: ROLES[MEMBER_ROLE].title(`${self.key} ${name}`, options.title ?? '課題'),
     cwd,
     addDirs: ['core', ...ctx.skillSets].map(s => skillSetDir(ctx.root, s)),

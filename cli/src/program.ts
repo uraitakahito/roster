@@ -46,6 +46,7 @@ import { MAX_MINUTES, WATCH_MINUTES, watchGithub, watchMain, watchPr, watchTag, 
 import { composeSkillSets, readConfigSources, skippedWarnings } from './config.ts';
 import { waitSendsSettled } from './wait-send.ts';
 import { createContext, mailroomsClosed, type Context } from './context.ts';
+import { findOrg } from './org.ts';
 import { exec } from './exec.ts';
 import { commandOf, writeOf, type Verdict } from './guard.ts';
 import { recordUnreadableGuardStop } from './evidence.ts';
@@ -106,7 +107,10 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
     .option('-v, --verbose', '読んだ config・追加の skill セット・skill セットごとの skill を stderr に出す')
     .option('--print', '起こさずに、起こす 1 行を stdout に出す（別の terminal で打つ・中身を見る時）')
     .action(async (folder: string | undefined, options: { verbose?: boolean, print?: boolean }) => {
-      const dir = resolveFolder(folder ?? process.cwd());
+      // どこで打っても、組織（設定の欄 org が真の project。無ければ打った folder）で TPM 側の行を起こす（org.ts。t-wr54）。
+      const given = resolveFolder(folder ?? process.cwd());
+      const dir = findOrg(given);
+      if (dir !== given) process.stderr.write(`roster: 組織の project ${dir} で起こします（${given} から探した。設定の欄 org が真の project）\n`);
       const sources = readConfigSources(dir);
       const skillSets = composeSkillSets(sources, root);
       if (options.verbose) {
@@ -121,7 +125,7 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
         if (absent.length > 0) process.stderr.write(`roster: 在れば写す名（shared-config.ts の OPTIONAL_SHARED_INFRA）のうち、写す元に無いので写さない名: ${absent.join('・')}\n`);
       }
       // メンバーの居場所の中で打っても、そのメンバーの project と状態の folder を受け継がない（設定と状態は、渡した folder の物）。
-      const contextOf = (): Context => createContext(withEnv(process.env, { PROJECT: dir, STATE: undefined }), dir);
+      const contextOf = (): Context => createContext(withEnv(process.env, { PROJECT: dir, STATE: undefined, KEY: undefined, ROLE: undefined }), dir);
       let ctx = contextOf();
       let start = await startTpm(ctx, lookup);
       const plan = copyPlan(ctx, lookup);
@@ -179,7 +183,7 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
     .option('--for <id>', '元の頼み（この依頼書を出す元になった頼み）の id を名指す（道の記録。CEO の答えから出た依頼書など。命令は時刻では付けない）')
     .option('--no-cause', '使われていない問いが 1 つの時に、命令がそれを元の頼みに付けるのをやめる（どの問いからも出ていない依頼書）')
     .action(async (key: string, { issueCopy, members, cause, ...options }: Omit<AssignOptions, 'wait' | 'role' | 'noIssueCopy' | 'members' | 'noCause'> & { wait: string, role: string, issueCopy: true | string, members?: string, cause: boolean }) => {
-      if (!(ASSIGNABLE_ROLES as string[]).includes(options.role)) throw new TpmError(`--role は ${ASSIGNABLE_ROLES.join('・')} のどれかにしてください（TPM メンバーと Director は roster start が起こす）`);
+      if (!(ASSIGNABLE_ROLES as string[]).includes(options.role)) throw new TpmError(`--role は ${ASSIGNABLE_ROLES.join('・')} のどれかにしてください（Director は roster start が起こす。tpm は Director だけ）`);
       // commander は --no-issue-copy <訳> を issueCopy（既定 true・付けたら訳の字）にする。--no-cause も同じ（cause の既定は true）。
       const skip = issueCopy === true ? {} : { noIssueCopy: issueCopy };
       print(await assign(createContext(), key, { ...options, ...skip, ...(cause ? {} : { noCause: true }), ...(members === undefined ? {} : { members: Number(members) }), role: options.role as RoleName, wait: Number(options.wait) }));
@@ -328,8 +332,11 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
   infra.command('approve <env>').description('TPM メンバーが、CEO の承認を時間付きで書く')
     .requiredOption('--minutes <分>', '承認が効く分')
     .option('--note <一言>', '何の承認か')
-    .action((name: string, options: { minutes: string, note?: string }) => print(infraApprove(createContext(), name, { ...options, minutes: Number(options.minutes) })));
-  infra.command('revoke <env>').description('TPM メンバーが承認を消す').action((name: string) => print(infraRevoke(createContext(), name)));
+    .option('--team <班>', '承認を書く班（班の project の folder の名。Director と CEO の terminal だけがほかの班を名指せる。無ければ自分の班）')
+    .action((name: string, options: { minutes: string, note?: string, team?: string }) => print(infraApprove(createContext(), name, { ...options, minutes: Number(options.minutes) })));
+  infra.command('revoke <env>').description('TPM メンバーが承認を消す')
+    .option('--team <班>', '承認を消す班（無ければ自分の班）')
+    .action((name: string, options: { team?: string }) => print(infraRevoke(createContext(), name, options)));
   infra.command('run <env> <command...>').description('環境を名指して命令を打ち、記録を残す（roster infra run <env> -- <命令>）')
     .action(async (name: string, command: string[]) => {
       const ctx = createContext();

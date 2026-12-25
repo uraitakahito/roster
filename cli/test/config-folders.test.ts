@@ -4,10 +4,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { composeRolesConfig } from '../src/config.ts';
-import { CONFIG_FOLDERS_FILE, settleConfigFolders } from '../src/config-folders.ts';
+import { configFoldersFile, settleConfigFolders } from '../src/config-folders.ts';
 import { createContext } from '../src/context.ts';
 import { withoutRosterEnv } from '../src/env.ts';
-import { State, stateDir } from '../src/state.ts';
+import { State } from '../src/state.ts';
+import { orgStateDir } from '../src/org.ts';
 import { infraList } from '../src/commands/infra.ts';
 import { hello } from '../src/commands/role-side.ts';
 import { assign } from '../src/commands/tpm-side.ts';
@@ -33,7 +34,7 @@ const put = (name: string, body: object | null): void => {
   else writeFileSync(file, JSON.stringify(body));
 };
 
-const state = (): State => new State(stateDir(project, env));
+const state = (): State => new State(orgStateDir(project, env));
 const guardLines = (): Record<string, unknown>[] => state().lines<Record<string, unknown>>('guard.jsonl');
 
 beforeEach(() => {
@@ -43,7 +44,7 @@ beforeEach(() => {
   env = { XDG_STATE_HOME: xdg, ROSTER_KEY: 't-x1', ROSTER_ROLE: 'software-engineer' };
   put('', { transport: 'file', folders: ['web', '../glossary'] });
   put('web', { tracker: 'github' });
-  mkdirSync(stateDir(project, env), { recursive: true });
+  mkdirSync(orgStateDir(project, env), { recursive: true });
 });
 
 describe('settleConfigFolders（folders に書いた folder の控え。t-3sew）', () => {
@@ -52,12 +53,12 @@ describe('settleConfigFolders（folders に書いた folder の控え。t-3sew�
     settleConfigFolders(composeRolesConfig(project), state(), env, at);
     settleConfigFolders(composeRolesConfig(project), state(), env, at);
     expect(guardLines()).toEqual([{ at: at.toISOString(), by: 't-x1', role: 'software-engineer', kind: 'folder-skipped', folder: '../glossary', file: join(base, 'glossary', '.claude', 'roles', 'config.jsonc') }]);
-    expect(state().read(CONFIG_FOLDERS_FILE)).toEqual({ read: ['web'], logged: ['../glossary'] });
+    expect(state().read(configFoldersFile(project))).toEqual({ read: ['web'], logged: ['../glossary'] });
     // 設定が入ると、読めた folder になり、書いた印は外れる。
     mkdirSync(join(base, 'glossary'), { recursive: true });
     put('../glossary', {});
     settleConfigFolders(composeRolesConfig(project), state(), env, at);
-    expect(state().read(CONFIG_FOLDERS_FILE)).toEqual({ read: ['../glossary', 'web'], logged: [] });
+    expect(state().read(configFoldersFile(project))).toEqual({ read: ['../glossary', 'web'], logged: [] });
     expect(guardLines()).toHaveLength(1);
   });
 
@@ -69,7 +70,7 @@ describe('settleConfigFolders（folders に書いた folder の控え。t-3sew�
     expect(() => createContext({ ...withoutRosterEnv(process.env), ...env }, project)).toThrow(/前は設定を読めたのに/);
     put('', { transport: 'file', folders: ['../glossary'] });
     settleConfigFolders(composeRolesConfig(project), state(), env);
-    expect(state().read(CONFIG_FOLDERS_FILE)).toEqual({ read: [], logged: ['../glossary'] });
+    expect(state().read(configFoldersFile(project))).toEqual({ read: [], logged: ['../glossary'] });
     // 外した後にまた書けば、まだ読めていない folder として読み飛ばす。
     put('', { transport: 'file', folders: ['../glossary', 'web'] });
     expect(() => settleConfigFolders(composeRolesConfig(project), state(), env)).not.toThrow();
@@ -77,12 +78,14 @@ describe('settleConfigFolders（folders に書いた folder の控え。t-3sew�
 
   test('控えが読めない・形が違う時は、無い時と同じに扱って止めない（書き直す）', () => {
     for (const broken of ['{ "read": ', '{"read": 5, "logged": "x"}', '[1, 2]']) {
-      writeFileSync(join(stateDir(project, env), CONFIG_FOLDERS_FILE), broken);
+      mkdirSync(join(orgStateDir(project, env), 'config-folders'), { recursive: true });
+      writeFileSync(join(orgStateDir(project, env), configFoldersFile(project)), broken);
       expect(() => settleConfigFolders(composeRolesConfig(project), state(), env), broken).not.toThrow();
-      expect(state().read(CONFIG_FOLDERS_FILE), broken).toEqual({ read: ['web'], logged: ['../glossary'] });
+      expect(state().read(configFoldersFile(project)), broken).toEqual({ read: ['web'], logged: ['../glossary'] });
     }
     // 本物の guard も、壊れた控えでは止めない。
-    writeFileSync(join(stateDir(project, env), CONFIG_FOLDERS_FILE), '{ "read": ');
+    mkdirSync(join(orgStateDir(project, env), 'config-folders'), { recursive: true });
+    writeFileSync(join(orgStateDir(project, env), configFoldersFile(project)), '{ "read": ');
     const r = spawnSync(bin, ['guard'], { cwd: project, env: { ...withoutRosterEnv(process.env), ...env, ROSTER_PROJECT: project }, encoding: 'utf8', input: JSON.stringify({ tool_name: 'Bash', tool_input: { command: 'ls' } }) });
     expect([r.status, r.stderr]).toEqual([0, '']);
   });
@@ -91,7 +94,7 @@ describe('settleConfigFolders（folders に書いた folder の控え。t-3sew�
     settleConfigFolders(composeRolesConfig(project), state(), env);
     put('', { transport: 'file' });
     settleConfigFolders(composeRolesConfig(project), state(), env);
-    expect(state().read(CONFIG_FOLDERS_FILE)).toBeUndefined();
+    expect(state().read(configFoldersFile(project))).toBeUndefined();
     put('web', null);
     put('', { transport: 'file', folders: ['web'] });
     expect(() => settleConfigFolders(composeRolesConfig(project), state(), env)).not.toThrow();
@@ -106,11 +109,11 @@ describe('settleConfigFolders（folders に書いた folder の控え。t-3sew�
 
   test('folders の欄が無い時と、状態の folder がまだ無い時は、何もしない（状態の folder を作らない）', () => {
     const fresh = { ...env, XDG_STATE_HOME: join(base, 'other-xdg') };
-    settleConfigFolders(composeRolesConfig(project), new State(stateDir(project, fresh)), fresh);
+    settleConfigFolders(composeRolesConfig(project), new State(orgStateDir(project, fresh)), fresh);
     expect(existsSync(join(base, 'other-xdg'))).toBe(false);
     put('', { transport: 'file' });
     settleConfigFolders(composeRolesConfig(project), state(), env);
-    expect(state().read(CONFIG_FOLDERS_FILE)).toBeUndefined();
+    expect(state().read(configFoldersFile(project))).toBeUndefined();
   });
 
   describe('folders に書いた folder の名を替える（古い名に link を挟む。t-c9pw）', () => {
@@ -140,7 +143,7 @@ describe('settleConfigFolders（folders に書いた folder の控え。t-3sew�
       settles('../new');
       rmSync(join(base, 'old'));
       settles('../new');
-      expect(state().read(CONFIG_FOLDERS_FILE)).toEqual({ read: ['../new'], logged: [] });
+      expect(state().read(configFoldersFile(project))).toEqual({ read: ['../new'], logged: [] });
       // 戻し
       renameSync(join(base, 'new'), join(base, 'old'));
       symlinkSync('old', join(base, 'new'));
@@ -149,7 +152,7 @@ describe('settleConfigFolders（folders に書いた folder の控え。t-3sew�
       settles('../old');
       rmSync(join(base, 'new'));
       settles('../old');
-      expect(state().read(CONFIG_FOLDERS_FILE)).toEqual({ read: ['../old'], logged: [] });
+      expect(state().read(configFoldersFile(project))).toEqual({ read: ['../old'], logged: [] });
     });
 
     test('行きの link を消す前から戻す（link を消す → 移し戻して新しい名に link → 設定を戻す → link を消す）。どの時点でも止めない', () => {
@@ -167,7 +170,7 @@ describe('settleConfigFolders（folders に書いた folder の控え。t-3sew�
       settles('../old');
       rmSync(join(base, 'new'));
       settles('../old');
-      expect(state().read(CONFIG_FOLDERS_FILE)).toEqual({ read: ['../old'], logged: [] });
+      expect(state().read(configFoldersFile(project))).toEqual({ read: ['../old'], logged: [] });
     });
 
     test('link を挟まずに移すと、設定を替えるまで止める', () => {
@@ -212,7 +215,7 @@ describe('roster guard（hook の命令。t-3sew）', () => {
     const other = join(base, 'other-xdg');
     expect(guard('ls', { XDG_STATE_HOME: other }).status).toBe(2);
     expect(existsSync(join(other, 'roster'))).toBe(false);
-    expect(readFileSync(join(stateDir(project, env), 'guard.jsonl'), 'utf8').trim().split('\n')).toHaveLength(1);
+    expect(readFileSync(join(orgStateDir(project, env), 'guard.jsonl'), 'utf8').trim().split('\n')).toHaveLength(1);
   });
 });
 

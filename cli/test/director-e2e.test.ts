@@ -1,0 +1,92 @@
+// 組織の通しの流れ（t-wr54 の PR 3）: 上の folder に engineering（org）・ai・web-capture（director: engineering）を置き、
+// ai で打った roster start が組織で Director を起こす形 → Director が部下の TPM メンバーを起こす → 部下がメンバーを振る →
+// メンバーの報告は部下へ・【ask-ceo】は Director へ・部下の ask director は Director へ → Auditor の決定の宛先は Director →
+// ほかの班の TPM メンバーは、ai の行を閉じられない。roster の process は起こさない（試験の口で流す）。
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { describe, expect, test } from 'vitest';
+import { buildCommand, startRole } from '../src/command.ts';
+import { askDirector } from '../src/commands/director-route.ts';
+import { askCeo, reportDone, type Sent } from '../src/commands/messages.ts';
+import { pagePut } from '../src/commands/page.ts';
+import { hello } from '../src/commands/role-side.ts';
+import { assign, close } from '../src/commands/tpm-side.ts';
+import { composeRolesConfig } from '../src/config.ts';
+import { findOrg } from '../src/org.ts';
+import { readRole, teamTpmOf, writeRole } from '../src/roster.ts';
+import { BRIEF, world, type World } from './helpers.ts';
+
+const TPM = { model: 'claude-opus-5-5', effort: 'medium' };
+
+/** 組織の folder と、その隣の班の folder（設定の欄 director が engineering）を作る。 */
+function org(): { w: World, ai: string, web: string } {
+  const w = world({ org: true }, {}, {}, { name: 'engineering' });
+  const team = (name: string): string => {
+    const dir = join(dirname(w.project), name);
+    mkdirSync(join(dir, '.claude', 'roles'), { recursive: true });
+    writeFileSync(join(dir, '.claude', 'roles', 'config.jsonc'), JSON.stringify({ director: 'engineering', transport: 'file' }));
+    return dir;
+  };
+  return { w, ai: team('ai'), web: team('web-capture') };
+}
+
+const sent = (w: World): Sent[] => w.tpm.state.lines<Sent>('log.jsonl');
+/** 受け手（名簿の Key）に置かれた物の見出し。 */
+const headingsTo = (w: World, key: string): string[] => sent(w).filter(l => l.recipient?.key === key).map(l => l.heading);
+
+describe('組織の通しの流れ', () => {
+  test('ai で打った roster start は、組織 engineering で Director を起こす 1 行になる', () => {
+    const { w, ai } = org();
+    const dir = findOrg(ai);
+    expect(dir).toBe(w.project);
+    const role = startRole(composeRolesConfig(dir));
+    expect(role).toBe('director');
+    const line = buildCommand(dir, w.tpm.root, [], {}, [], { deny: [] }, role);
+    expect(line).toContain('ROSTER_KEY=director');
+    expect(line).toContain('ROSTER_ROLE=director');
+    expect(line.endsWith(' -- /director')).toBe(true);
+  });
+
+  test('Director → 部下の TPM メンバー → メンバー。送りは班の TPM へ、【ask-ceo】と ask director は Director へ', async () => {
+    const { w, ai, web } = org();
+    await hello(w.tpm, TPM);
+    // 部下の TPM メンバーは Director だけが、tpm/<班> の Key と --cwd の班で起こす。
+    await expect(assign(w.tpm, 'tpm/x', { role: 'tpm', cwd: ai, wait: 0 })).rejects.toThrow(/Key は tpm\/ai/);
+    await assign(w.tpm, 'tpm/ai', { role: 'tpm', cwd: ai, wait: 0 });
+    expect(readRole(w.tpm, 'tpm/ai')).toMatchObject({ role: 'tpm', team: ai, boss: 'director', cwd: ai });
+    expect(w.wire.command('file:1')).toContain(`run-role tpm/ai --project ${ai}`);
+    const sub = w.role('tpm/ai', 'file:1', { ROSTER_ROLE: 'tpm', ROSTER_PROJECT: ai });
+    await hello(sub, TPM);
+    expect(sub.project).toBe(ai);
+    expect(sub.config.director).toBe('engineering');
+    expect(readRole(w.tpm, 'tpm/ai')).toMatchObject({ address: 'file:1', team: ai, boss: 'director' });
+    // 部下の TPM メンバーは、部下の TPM メンバーを起こせない。
+    await expect(assign(sub, 'tpm/web-capture', { role: 'tpm', cwd: web, wait: 0 })).rejects.toThrow(/Director だけ/);
+    // 部下の TPM メンバーがメンバーを振る: メンバーの班は ai、上は tpm/ai。
+    await assign(sub, 't-ab12', { role: 'software-engineer', brief: BRIEF, wait: 0 });
+    expect(readRole(w.tpm, 't-ab12')).toMatchObject({ team: ai, boss: 'tpm/ai' });
+    const se = w.role('t-ab12', 'file:2', { ROSTER_ROLE: 'software-engineer' });
+    await hello(se);
+    expect(se.project).toBe(ai);
+    await reportDone(se, { kind: 'result', summary: '済んだ', remaining: 'なし', decisions: 'なし', points: [] });
+    expect(headingsTo(w, 'tpm/ai')).toContain('done');
+    // 【ask-ceo】は、CEO と話す組織の上の TPM 側の行（Director）へ。
+    const html = join(w.project, 'c.html');
+    writeFileSync(html, '<title>確認</title>');
+    const url = (await pagePut(se, html, { kind: 'confirm' })).find(l => l.startsWith('URL: '))?.slice(5) ?? '';
+    w.pass(31_000);
+    await askCeo(se, { url, items: ['案'], waitingFor: '案' });
+    expect(sent(w).at(-1)).toMatchObject({ heading: 'ask-ceo', recipient: { key: 'director' } });
+    // 部下の ask director は Director へ。
+    w.pass(31_000);
+    await askDirector(sub, { text: '共有の環境の順を', waitingFor: '順' }).catch(async () => askDirector(sub, { text: '共有の環境の順を', waitingFor: '順' }));
+    expect(sent(w).at(-1)).toMatchObject({ heading: 'ask-director', recipient: { key: 'director' } });
+    // Auditor（CEO の直下の行）の写しと決定は、組織の上の TPM 側の行（Director）へ。
+    writeRole(w.tpm, { key: 'audit', role: 'auditor', title: 'Audit', cwd: w.project, team: w.project, boss: 'ceo', addDirs: [], model: 'm', effort: 'e', permissionMode: 'p' });
+    expect(teamTpmOf(w.tpm, readRole(w.tpm, 'audit'))?.key).toBe('director');
+    // ほかの班の TPM メンバーは、ai の行を閉じられない。Director は閉じられる。
+    writeRole(w.tpm, { key: 'tpm/web-capture', role: 'tpm', title: 'web-capture｜TPM', cwd: web, team: web, boss: 'director', addDirs: [], model: 'm', effort: 'e', permissionMode: 'p', address: 'file:9' });
+    const webTpm = w.role('tpm/web-capture', 'file:9', { ROSTER_ROLE: 'tpm', ROSTER_PROJECT: web });
+    await expect(close(webTpm, 't-ab12')).rejects.toThrow(/ほかの班（ai）の行です/);
+  });
+});

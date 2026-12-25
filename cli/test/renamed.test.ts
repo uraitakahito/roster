@@ -137,7 +137,7 @@ describe('命令と旗の別名', () => {
   });
 
   test('--pm・--pm-answer・--pm-quote は help に出さず、--ceo・--ceo-answer・--ceo-quote を出す', () => {
-    for (const path of [['cross-project', 'off'], ['cross-project', 'on'], ['page', 'delete']]) {
+    for (const path of [['page', 'delete']]) {
       const c = sub(...path);
       expect(c.helpInformation(), path.join(' ')).not.toMatch(/--pm\b/);
       expect(c.helpInformation(), path.join(' ')).toMatch(/--ceo\b/);
@@ -156,9 +156,10 @@ describe('命令と旗の別名', () => {
     expect(typeof written[0]?.by).toBe('string');
   });
 
-  test('仲間の道 other-tpm（と前の名の別名 list・off・on）は外した。表の名は cross-project（t-wr54）', () => {
+  test('仲間の道 other-tpm と cross-project は外した。Director との道は director-route（t-wr54）', () => {
     expect(program.commands.find(c => c.name() === 'other-tpm')).toBeUndefined();
-    for (const name of ['list', 'off', 'on']) expect(sub('cross-project', name).name()).toBe(name);
+    expect(program.commands.find(c => c.name() === 'cross-project')).toBeUndefined();
+    for (const name of ['list', 'off', 'on']) expect(sub('director-route', name).name()).toBe(name);
   });
 
   test('新しい名と前の名の旗に違う値を書けば断る。どちらか 1 つなら、その値', () => {

@@ -2,13 +2,14 @@
 // 命令が自分で付けるのは、取り違えようの無い時だけ（返事の先・使われていない問いが 1 つ）。時刻の近さや本文では付けない。
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { inputTimeBetween, ownInputTimeFile, recordInputTime } from '../src/commands/input-time.ts';
 import { mailPrompt, REWAIT_SIGN, WAKE_SIGN } from '../src/commands/mail.ts';
 import { messageRecordsSettled } from '../src/commands/message-record.ts';
 import { answer, askDevops, askCeo, askTpm, dismiss, notify, reportEnd, wait, type Sent } from '../src/commands/messages.ts';
-import { askDirector, instruct } from '../src/commands/other-tpm.ts';
+import { askDirector, instruct } from '../src/commands/director-route.ts';
+import { writeRole } from '../src/roster.ts';
 import { pagePut } from '../src/commands/page.ts';
 import { hello } from '../src/commands/role-side.ts';
 import { CAUSE_WINDOW_MS, RELAYED_FILE, type Relayed } from '../src/commands/route.ts';
@@ -318,48 +319,45 @@ describe('人の入力の時刻の控え（hook）', () => {
   });
 });
 
-describe('ほかの project をまたぐ道', () => {
-  /** 状態の folder が隣どうしの 2 つの project（ai と、その上の組織の engineering。仲間の道 other-tpm は外したので、Director との道で見る。t-wr54）。 */
-  async function pair(): Promise<{ a: Started, b: Started }> {
-    const home = realpathSync(mkdtempSync(join(tmpdir(), 'roster-route-pair-')));
-    const wa = world({ director: 'engineering' }, {}, {}, { name: 'ai', stateHome: home });
-    const wb = world({ org: true }, {}, {}, { name: 'engineering', stateHome: home });
-    wa.connect(basename(wb.tpm.state.dir), wb.office);
-    wb.connect(basename(wa.tpm.state.dir), wa.office);
-    return { a: await started(wa), b: await started(wb) };
+describe('Director との道（組織の中）', () => {
+  /** 組織 engineering（Director が w.tpm）に、AI-8 の Software Engineer メンバーと、隣の ai の部下の TPM メンバー tpm/ai が名乗った世界（t-wr54）。 */
+  async function org(): Promise<{ a: Started, ai: Context }> {
+    const a = await started(world({ org: true }, {}, {}, { name: 'engineering' }));
+    const aiDir = join(dirname(a.project), 'ai');
+    mkdirSync(join(aiDir, '.claude', 'roles'), { recursive: true });
+    writeFileSync(join(aiDir, '.claude', 'roles', 'config.jsonc'), JSON.stringify({ director: 'engineering', transport: 'file' }));
+    writeRole(a.tpm, { key: 'tpm/ai', role: 'tpm', title: 'ai｜Technical Program Manager', cwd: aiDir, team: aiDir, boss: 'director', addDirs: [], model: 'm', effort: 'e', permissionMode: 'p' });
+    const ai = a.role('tpm/ai', 'file:ai', { ROSTER_ROLE: 'tpm', ROSTER_PROJECT: aiDir });
+    await hello(ai, TPM);
+    return { a, ai };
   }
 
   test('答えから出た頼みは --for で名指した時だけ答えの道に入り、相手の答えも同じ道に入る', async () => {
-    const { a, b } = await pair();
+    const { a, ai } = await org();
     const url = await a.confirm();
     await askCeo(a.se, { url, items: ['案'], waitingFor: '案' });
     const asked = last(a, 'ask-ceo');
     await answer(a.tpm, KEY, { text: '「案 A で」', urls: [url] });
     const answered = last(a, 'answer');
-    await askDirector(a.tpm, { text: '案 A の用意を', waitingFor: '用意', for: answered.id });
+    await askDirector(ai, { text: '案 A の用意を', waitingFor: '用意', for: answered.id });
     const ask = last(a, 'ask-director');
     expect(routeOf(ask)).toEqual({ routeId: asked.id, causeId: answered.id, causeBy: 'named' });
-    // 知らせでは、命令は選ばない（--no-reply の知らせは道に入らない）。
-    await notify(b.tpm, KEY, { text: '関わりの無い知らせ', noReply: true });
-    expect(routeOf(last(b, 'notify'))).toEqual({ causeBy: 'outside' });
-    // 相手の TPM メンバーが、自分のメンバーへ依頼書で回す（使われていない【ask-director】が 1 つなので、命令が選ぶ）。
-    const out = await assign(b.tpm, KEY, { role: 'software-engineer', brief: BRIEF.replace('brief-1', 'brief-2'), wait: 0, after: true });
+    // Director が、自分のメンバーへ依頼書で回す（使われていない【ask-director】が 1 つなので、命令が選ぶ）。
+    a.pass(31_000);
+    const out = await assign(a.tpm, KEY, { role: 'software-engineer', brief: BRIEF.replace('brief-1', 'brief-2'), wait: 0, after: true });
     expect(out.join('\n')).toContain(`（id ${ask.id}）を命令が選んだ`);
-    expect(routeOf(last(b, 'brief'))).toEqual({ routeId: asked.id, causeId: ask.id, causeBy: 'picked' });
-    // 知らせを道に入れるのは、名指した時だけ。
-    await notify(b.tpm, KEY, { text: '用意を急ぐ', noReply: true, cause: { for: ask.id } });
-    expect(routeOf(last(b, 'notify'))).toEqual({ routeId: asked.id, causeId: ask.id, causeBy: 'named' });
+    expect(routeOf(last(a, 'brief'))).toEqual({ routeId: asked.id, causeId: ask.id, causeBy: 'picked' });
     // 相手の頼みを読んでから答える（読んでいない物が在れば 1 度止まるので、その時は打ち直す）。
-    await instruct(b.tpm, 'ai', { text: '用意できた' }).catch(async () => instruct(b.tpm, 'ai', { text: '用意できた' }));
-    expect(routeOf(last(b, 'director-notify'))).toEqual({ routeId: asked.id, causeBy: 'reply' });
+    await instruct(a.tpm, 'tpm/ai', { text: '用意できた' }).catch(async () => instruct(a.tpm, 'tpm/ai', { text: '用意できた' }));
+    expect(routeOf(last(a, 'director-notify'))).toEqual({ routeId: asked.id, causeBy: 'reply' });
   });
 
   test('名指さない頼みは、時刻が近くても答えの道に入らない（新しい道を開く）', async () => {
-    const { a } = await pair();
+    const { a, ai } = await org();
     const url = await a.confirm();
     await askCeo(a.se, { url, items: ['案'], waitingFor: '案' });
     await answer(a.tpm, KEY, { text: '「案 A で」', urls: [url] });
-    await askDirector(a.tpm, { text: '用意を', waitingFor: '用意' });
+    await askDirector(ai, { text: '用意を', waitingFor: '用意' });
     const ask = last(a, 'ask-director');
     expect(routeOf(ask)).toEqual({ routeId: ask.id, causeBy: 'opened' });
   });

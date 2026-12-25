@@ -1360,7 +1360,7 @@ describe('roster infra と roster guard', () => {
   test('承認を書くと通り、消すと止まる', async () => {
     const w = world({ infra });
     expect((await guard(devops(w), hook('aws s3 ls'))).allow).toBe(false);
-    expect(infraApprove(w.tpm, 'aws-staging', { minutes: 30, note: 'deploy' })).toEqual(['承認を書いた: aws-staging（2026-11-20T12:30:00.000Z まで）']);
+    expect(infraApprove(w.tpm, 'aws-staging', { minutes: 30, note: 'deploy' })).toEqual(['承認を書いた: aws-staging（班 project・2026-11-20T12:30:00.000Z まで）']);
     expect((await guard(devops(w), hook('aws s3 ls'))).allow).toBe(true);
     expect((await guard(w.role('t-x7k2', 'file:2'), hook('aws s3 ls'))).allow).toBe(false);
     expect(infraList(w.tpm)).toEqual([

@@ -65,9 +65,11 @@ export async function launch(ctx: Context, record: RoleRecord, again: boolean, w
     if (launchedBy !== undefined) record.launchedBy = launchedBy;
   }
   writeRole(ctx, record);
-  const command = [join(ctx.root, 'cli', 'bin', 'roster'), 'run-role', record.key, '--project', ctx.project, '--state', realpathSync(ctx.state.dir)].map(shellQuote).join(' ');
+  // 起こしたメンバーの project は、行の班（部下の TPM メンバーは --cwd の班。ほかは打った者の班。t-wr54）。状態の folder は組織の物。
+  const project = record.team ?? ctx.project;
+  const command = [join(ctx.root, 'cli', 'bin', 'roster'), 'run-role', record.key, '--project', project, '--state', realpathSync(ctx.state.dir)].map(shellQuote).join(' ');
   try {
-    record.address = port.runtime.launch({ title: record.title, name: record.key, project: ctx.project, cwd: record.cwd, command, ...(description === undefined ? {} : { description }) });
+    record.address = port.runtime.launch({ title: record.title, name: record.key, project, cwd: record.cwd, command, ...(description === undefined ? {} : { description }) });
   }
   catch (e) {
     if (e instanceof NameTaken) throw new NameTaken(`${e.message}\n起こす前に書いた、宛先の無い ${record.key} の行が名簿に残ることがあります（roster roles に「消えた」と出る）。今の名簿の行と、居場所の持ち主を確かめてください`);
