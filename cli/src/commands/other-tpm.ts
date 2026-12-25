@@ -13,7 +13,7 @@ import { tidyMail, UNLOGGED_AFTER_MS } from './mail.ts';
 import { copyMessageRecord } from './message-record.ts';
 import { assertRead, OTHER_PROJECT_LABEL, SENT_LABEL, toOtherTpm, wait, type Sent } from './messages.ts';
 import { chooseCause, replyRoute } from './route.ts';
-import { recordedTpmTitle } from './tpm-side.ts';
+import { recordedPaneTitle } from './tpm-side.ts';
 import { incidentWork, sendWork } from './work.ts';
 import { formerPmField, formerValue, sentLog } from '../renamed.ts';
 
@@ -62,7 +62,7 @@ interface Peer {
 const ownSpace = (ctx: Context): string => basename(ctx.state.dir);
 
 /** 送り手の名: 自分が名乗った時の題（相手が自分の tpm.jsonc から引く名と同じ。t-sgnw）。 */
-const ownTitle = (ctx: Context): string => recordedTpmTitle({ title: ctx.state.read<TpmRecord>('tpm.jsonc')?.title, project: ctx.project });
+const ownTitle = (ctx: Context): string => recordedPaneTitle({ title: ctx.state.read<TpmRecord>('tpm.jsonc')?.title, project: ctx.project });
 
 /** 名で名指した相手の TPM メンバー。相手が今の版で名乗っていなければ（tpm.jsonc に project が無い）止める。 */
 function peerOf(ctx: Context, project: string): Peer {
@@ -71,7 +71,7 @@ function peerOf(ctx: Context, project: string): Peer {
   if (record?.project === undefined) {
     throw new TpmError(`project「${project}」の TPM メンバーが、今の版の roster で名乗っていません（状態の folder の tpm.jsonc に project が無い）。相手の TPM メンバーが起こし直して roster hello を打ってから、送ってください。送っていません`);
   }
-  return { state, space: basename(state.dir), record, title: recordedTpmTitle({ ...record, project: record.project }), name: basename(record.project) };
+  return { state, space: basename(state.dir), record, title: recordedPaneTitle({ ...record, project: record.project }), name: basename(record.project) };
 }
 
 /** 時刻の順に並べる。 */

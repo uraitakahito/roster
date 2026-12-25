@@ -6,7 +6,7 @@ import { basename } from 'node:path';
 import { assertSummary, briefPrNow } from '../brief.ts';
 import { requireUp } from '../castlist.ts';
 import { currentSessionRef } from '../session.ts';
-import { describeTrackers, OWN_LABEL, skippedWarnings, sourceLabel, type ConfigSource, type TpmTitle } from '../config.ts';
+import { describeTrackers, OWN_LABEL, skippedWarnings, sourceLabel, type ConfigSource, type PaneTitle } from '../config.ts';
 import type { Context } from '../context.ts';
 import { legacyEnvNotice } from '../env.ts';
 import { AUDIT_KEY, DIRECTOR_TITLE, modelStatus, ROLES, TPM_COLOR, TPM_MARK, TPM_TITLE, WAIT, type RoleName } from '../protocol.ts';
@@ -38,19 +38,19 @@ import { launchStaff, markBriefed, markDelivered, putStaffBrief, relabelStaff, S
 /**
  * TPM メンバーの居場所に見せる題（`<project の folder の名>｜Technical Program Manager`）。
  * project をいくつも動かすと、居場所の一覧に TPM メンバーが並ぶので、頭に project の名を出して見分ける（一覧は題の尻を切るので、名は頭に置く。t-kt2v）。
- * 設定の欄 tpm-title が director なら、尻を Director of Engineering にする（t-sgnw）。
+ * 設定の欄 title が director なら、尻を Director of Engineering にする（t-sgnw）。
  * 見せる字だけに足す: メッセージの差出人の名（TPM_TITLE）と宛先は変えない。
  */
-export const tpmShownTitle = (project: string, title: TpmTitle = 'tpm'): string => `${basename(project)}｜${titleName(title)}`;
+export const tpmShownTitle = (project: string, title: PaneTitle = 'default'): string => `${basename(project)}｜${titleName(title)}`;
 
-/** 設定の欄 tpm-title の値の、見せる字。 */
-const titleName = (title: TpmTitle): string => title === 'director' ? DIRECTOR_TITLE : TPM_TITLE;
+/** 設定の欄 title の値の、見せる字。 */
+const titleName = (title: PaneTitle): string => title === 'director' ? DIRECTOR_TITLE : TPM_TITLE;
 
 /**
  * 名乗った TPM メンバーの題（名乗った時に tpm.jsonc に書いた物。前の版で名乗った記録には無いので、project から既定の題を組む）。
  * roster other-tpm の送り手の名と、相手から来た物を探す名は、どちらもこれで引く（両方が相手の名乗りの時の題を読むので、設定を替えても次の roster hello まで揃う）。
  */
-export const recordedTpmTitle = (record: { project: string, title?: string }): string => record.title ?? tpmShownTitle(record.project);
+export const recordedPaneTitle = (record: { project: string, title?: string }): string => record.title ?? tpmShownTitle(record.project);
 
 /**
  * TPM メンバーが名乗る（$ROSTER_KEY の無い roster hello）: 居場所の題と状態を出し、自分の宛先を状態に書く。続けて名簿を出す。
@@ -66,7 +66,7 @@ export async function tpmHello(ctx: Context, options: { model?: string, effort?:
   const address = runtime.self();
   const seat = runtime.seat(ctx.env);
   // 題・色も、名乗る時に自分で付ける。
-  const title = tpmShownTitle(ctx.project, ctx.config.tpmTitle);
+  const title = tpmShownTitle(ctx.project, ctx.config.paneTitle);
   const painted = presentLines(ctx, address, { title, color: TPM_COLOR, mark: TPM_MARK, model: modelStatus(settings.model, settings.effort) });
   putWait(ctx, address, WAIT.work('起動'));
   ctx.state.write('tpm.jsonc', { address, ...(seat === undefined ? {} : { seat }), project: ctx.project, title } satisfies TpmRecord);
@@ -94,7 +94,7 @@ function sourceSummary(ctx: Context, source: ConfigSource): string {
     ...(skillSets.length === 0 ? [] : [`skill-sets: ${skillSets.join('・')}`]),
     ...(source.config.onDocMismatch === undefined ? [] : [`食い違い: ${DOC_MISMATCH_LABEL[source.config.onDocMismatch]}`]),
     // TPM メンバーの居場所の題は project の folder の設定で 1 つ。直下の folder の値は読まない。
-    ...(source.name === '' || source.config.tpmTitle === undefined ? [] : [`TPM の題: ${titleName(source.config.tpmTitle)}（読まない。題はこの folder の設定で決まる）`]),
+    ...(source.name === '' || source.config.paneTitle === undefined ? [] : [`TPM の題: ${titleName(source.config.paneTitle)}（読まない。題はこの folder の設定で決まる）`]),
     ...(roles.length === 0 ? [] : [`メンバーの既定: ${roles.join('・')}`]),
     // 連携は project の folder の設定で 1 つ。直下の folder に違う値があっても読まない。
     ...(source.name !== '' && source.written.includes('transport') && source.config.transport !== ctx.config.transport ? [`連携: ${source.config.transport}（読まない。連携はこの folder の設定で決まる）`] : []),
@@ -112,7 +112,7 @@ export function configLines(ctx: Context): string[] {
   if (own === undefined) return [];
   const transportLine = `連携: ${orDefault(own, 'transport', transport)}`;
   // TPM メンバーの居場所の題は、書いた時だけ出す（t-sgnw）。
-  const title = ctx.config.tpmTitle === undefined ? [] : [`TPM の題: ${titleName(ctx.config.tpmTitle)}（tpm-title）`];
+  const title = ctx.config.paneTitle === undefined ? [] : [`TPM の題: ${titleName(ctx.config.paneTitle)}（title）`];
   if (folders.length === 0) {
     return [`設定: ${own.file}${own.exists ? '' : '（無いので既定）'}`, `課題管理: ${orDefault(own, 'tracker', own.config.tracker)}・${transportLine}`, ...title, ...docMismatchLines(ctx.config)];
   }

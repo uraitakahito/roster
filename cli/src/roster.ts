@@ -77,7 +77,7 @@ export interface TpmRecord {
   seat?: string
   /** 名乗った TPM メンバーの project の folder（realpath）。ほかの project の TPM メンバーが、送り手の題（tpmShownTitle）を引くのに読む（roster other-tpm）。前の版で名乗った記録には無い。 */
   project?: string
-  /** 名乗った時に居場所に見せた題（tpmShownTitle。設定の欄 tpm-title で替わる）。ほかの project の TPM メンバーが送り手の名を引くのに読む。前の版で名乗った記録には無い（project から既定の題を組む）。 */
+  /** 名乗った時に居場所に見せた題（tpmShownTitle。設定の欄 title で替わる）。ほかの project の TPM メンバーが送り手の名を引くのに読む。前の版で名乗った記録には無い（project から既定の題を組む）。 */
   title?: string
 }
 

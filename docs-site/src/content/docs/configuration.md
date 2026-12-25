@@ -19,7 +19,7 @@ TPM（Technical Program Manager）メンバーを起こした folder（project�
 | `skill-sets` | core のほかに加える、追加の skill セットの名前の配列 | core だけ |
 | `folders` | 設定を集める folder（project の folder からの path）の配列。書くと、直下を探さずに書いた folder だけを集める。`[]` なら集めない | 直下の folder のうち、設定がある物を全部集める |
 | `on-doc-mismatch` | 文書やコメントの食い違いを見つけた時に、メンバーが直すか。`fix`（直して PR を出し、merge して【doc-fix】で知らせる）・`report`（直さず、成果のページの「見つけた食い違い」に挙げる。`roster report doc-fix` は断り、台帳に書く）。repo ごとに決まる（下の「[直下の folder の設定](#直下の-folder-の設定)」の合わせ方）。メンバーの `roster hello` の「文書の食い違い」の行と、レビューの依頼書に出る | `report` |
-| `tpm-title` | その project の TPM メンバーの居場所の題の尻。`tpm`（`Technical Program Manager`）・`director`（`Director of Engineering`。2 つの project の TPM メンバーの上に置く TPM メンバーの project で書く。2026-12-25 t-sgnw）。替わるのは居場所の題と、`roster other-tpm` で相手に見せる送り手の名だけ（メッセージの差出人の名・skill・命令は替わらない）。効くのは次の `roster hello` から | `tpm` |
+| `title` | その project の TPM メンバーの居場所の題の尻。`default`（`Technical Program Manager`）・`director`（`Director of Engineering`。2 つの project の TPM メンバーの上に置く TPM メンバーの project で書く。2026-12-25 t-sgnw）。替わるのは居場所の題と、`roster other-tpm` で相手に見せる送り手の名だけ（メッセージの差出人の名・skill・命令は替わらない）。効くのは次の `roster hello` から | `default` |
 | `push` | `roster push` が push の前に流す確かめの一覧（`checks`）。repo の設定に書き、push する commit の物を読む（下の「[push の前の確かめ](#push-の前の確かめpush)」） | `roster push` は断る（`--no-checks "<訳>"` を付けた時だけ確かめ無しで push） |
 | `castlist` | セッションの台帳（castlist）の URL（`http://127.0.0.1:<port>` か `http://localhost:<port>`）。project の folder の設定だけが効く（下の「[セッションの台帳（castlist）](#セッションの台帳castlist任意)」） | castlist に何も送らない |
 | `castlist-frame` | castlist が frame（`GET /api/frames/usage`。castlist 5.1.0 から）に足す設定。`glossary-url`・`links`・`agent-docs-url`。roster が castlist を作る 1 行に `-e` で渡す。project の folder の設定だけが効く（下の「[castlist の frame に足す設定](#castlist-の-frame-に足す設定castlist-frame任意)」） | `-e` を付けない（castlist は、用語集の link・値からの link・agent type の解説を frame に書かない） |
@@ -101,7 +101,7 @@ ai/                               ← ここで roster start（設定は任意�
 | `on-doc-mismatch` | 合わせない。PR の repo（`origin` が同じ folder）の設定 > project の folder の設定 > 既定 `report` の順に、先に値がある物を使う（厳しい方ではない）。どの folder の `origin` にも当たらない repo（集めていない repo・fork の PR）と、設定の無いために読み飛ばした folder の repo は、project の folder の値。repo の `fix` が、project の folder に書いた `report` を覆う時は、`roster hello` に ⚠ の行が出る |
 | `transport` | project の folder の設定だけ（直下の folder の値は読まない） |
 | `messages` | project の folder の設定だけ（直下の folder の値は読まない） |
-| `tpm-title` | project の folder の設定だけ（直下の folder の値は読まず、`roster hello` の設定の行に「読まない」と出す） |
+| `title` | project の folder の設定だけ（直下の folder の値は読まず、`roster hello` の設定の行に「読まない」と出す） |
 
 どの値がどの設定から来たかは、TPM メンバーの `roster hello` が出す。上の図の folder で起こすと、次のように出る（直下に設定のある folder が無ければ、`設定: <file>` と `課題管理: …・連携: …` の 2 行と「文書の食い違い」の行。設定の file が無いための値には「（既定）」が付く）。
 

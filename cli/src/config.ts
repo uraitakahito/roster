@@ -47,12 +47,12 @@ export const DOC_MISMATCH = ['fix', 'report'] as const;
 export type DocMismatch = typeof DOC_MISMATCH[number];
 
 /**
- * その project の TPM メンバーの居場所の題（設定の欄 tpm-title。t-sgnw の段 2 の題だけ）。tpm: Technical Program Manager（既定）／director: Director of Engineering。
+ * その project の TPM メンバーの居場所の題（設定の欄 title。t-sgnw の段 2 の題だけ）。default: Technical Program Manager（既定）／director: Director of Engineering。
  * 替わるのは居場所の題と、ほかの project の TPM に見せる送り手の名だけ（tpm-side.ts の tpmShownTitle）。メッセージの差出人の名（TPM_TITLE）・skill・命令は替えない。
  */
-export const TPM_TITLES = ['tpm', 'director'] as const;
+export const PANE_TITLES = ['default', 'director'] as const;
 /** TPM メンバーの居場所の題の名前。 */
-export type TpmTitle = typeof TPM_TITLES[number];
+export type PaneTitle = typeof PANE_TITLES[number];
 
 /** インフラの環境 1 つ。match のどれかを含む命令が、この環境に触る命令。 */
 export interface InfraEnv {
@@ -154,8 +154,8 @@ export interface FileConfig {
   messages?: MessageRoute
   /** 文書の食い違いの扱い（書いた時だけ）。設定の欄の名は `on-doc-mismatch`。 */
   onDocMismatch?: DocMismatch
-  /** TPM メンバーの居場所の題（書いた時だけ）。設定の欄の名は `tpm-title`。 */
-  tpmTitle?: TpmTitle
+  /** TPM メンバーの居場所の題（書いた時だけ）。設定の欄の名は `title`。 */
+  paneTitle?: PaneTitle
 }
 
 /** 集めた設定の file 1 つ。 */
@@ -199,8 +199,8 @@ export interface RolesConfig {
   board?: BoardSettings
   /** メッセージを配る道（project の folder の設定に書いた時だけ。書いても書かなくても、いつも NATS で配る）。 */
   messages?: MessageRoute
-  /** TPM メンバーの居場所の題（project の folder の設定に書いた時だけ。無ければ tpm）。 */
-  tpmTitle?: TpmTitle
+  /** TPM メンバーの居場所の題（project の folder の設定に書いた時だけ。無ければ default）。 */
+  paneTitle?: PaneTitle
   /** 集めた設定（project の folder 自身が先頭、次に直下の folder を名前の順）。 */
   sources: ConfigSource[]
   /** project の folder の設定に書いた folders（書いた順・重ねを除いた物）。欄が無ければ undefined（直下を探した）。 */
@@ -265,7 +265,7 @@ function fileConfig(config: Record<string, unknown>, configFile: string): FileCo
     ...boardField(config.board, configFile),
     ...messagesField(config.messages, configFile),
     ...(config['on-doc-mismatch'] === undefined ? {} : { onDocMismatch: oneOf(config['on-doc-mismatch'], DOC_MISMATCH, 'report', 'on-doc-mismatch', configFile) }),
-    ...(config['tpm-title'] === undefined ? {} : { tpmTitle: oneOf(config['tpm-title'], TPM_TITLES, 'tpm', 'tpm-title', configFile) }),
+    ...(config['title'] === undefined ? {} : { paneTitle: oneOf(config['title'], PANE_TITLES, 'default', 'title', configFile) }),
   };
 }
 
@@ -657,7 +657,7 @@ export function composeRolesConfig(project: string, ownFile?: string): RolesConf
     ...(own.config.fourKeys === undefined ? {} : { fourKeys: own.config.fourKeys }),
     ...(own.config.board === undefined ? {} : { board: own.config.board }),
     ...(own.config.messages === undefined ? {} : { messages: own.config.messages }),
-    ...(own.config.tpmTitle === undefined ? {} : { tpmTitle: own.config.tpmTitle }),
+    ...(own.config.paneTitle === undefined ? {} : { paneTitle: own.config.paneTitle }),
     sources,
     ...(folders === undefined ? {} : { folders }),
     skipped,

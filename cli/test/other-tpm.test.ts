@@ -48,9 +48,9 @@ describe('roster other-tpm ask', () => {
     expect(a.office.log.some(m => m.text.startsWith('【ask-other-tpm】'))).toBe(false);
   });
 
-  test('送り手の名は、名乗った時の題（tpm-title が director の project なら Director of Engineering）。相手から来た物を探す名も同じ（t-sgnw）', async () => {
+  test('送り手の名は、名乗った時の題（title が director の project なら Director of Engineering）。相手から来た物を探す名も同じ（t-sgnw）', async () => {
     const home = realpathSync(mkdtempSync(join(tmpdir(), 'roster-pair-')));
-    const a = world({ 'tpm-title': 'director' }, {}, {}, { name: 'engineering', stateHome: home });
+    const a = world({ title: 'director' }, {}, {}, { name: 'engineering', stateHome: home });
     const b = world({}, {}, {}, { name: 'ai', stateHome: home });
     a.connect(space(b), b.office);
     b.connect(space(a), a.office);
