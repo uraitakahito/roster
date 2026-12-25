@@ -129,7 +129,7 @@ disable-model-invocation: true
 | 【doc-fix】【merged】 | 「受け取った」だけの返事は送らない。PR が merge 済みかは、メンバーの命令が送る前に見ている。「merge と main の workflow は確かめていない: <訳>」（【end】は「merge は確かめていない: <訳>」）と付いていたら、CEO に伝える前に自分で確かめる |
 | 【done】 | 成果のページを読み（CEO に伝える時は、下の「CEO に出す時」。`roster page path <URL>`。本文の「済ませた依頼書: brief-2・brief-3」は、メンバーが `--briefs` で名指して 1 通で済ませた依頼書）、下の「【dismiss】を送るか」で決める。成果のページに「見つけた食い違い」（挙げるだけの repo で見つけた物）があれば、件数とページの URL を CEO への報告に添える（聞くことにはしない）。聞かなくてよければ `roster dismiss <Key>`。聞くなら CEO に URL を伝え（その場で開いて見せる時だけ `roster show <URL>`）、「続きをこのメンバーに頼むか、この課題を終えるか」を聞き、続けるなら新しい依頼書（3 の 1 のとおり書く）を `roster assign <Key> … --brief <URL>` で同じメンバーに、終えるなら `roster dismiss <Key>` |
 | 【end】 | （【dismiss】の返事として来る）報告を CEO に伝え（聞かずに片付けたなら、そう添える。写す事は下の「CEO に出す時」）、`roster close <Key>` で閉じる（その課題の Staff Engineer メンバーと、Tech Lead メンバーが起こした repo のメンバーが残っていれば、一緒に閉じる）。本文に `課題を閉じられなかった: <課題の Key>（<訳>）` と載っていたら、課題管理の課題はまだ済みになっていない: 認証切れなら、本文の「認証を … で確かめ」に出た道具（acli か gh）の login を CEO に頼み（`roster wait ceo "acli の login" --hand` など）、済んだら `roster issue close <課題の Key>` で打ち直す。遷移が無い（状態の名が違う）なら、CEO に課題管理の画面で済みにしてもらう。どちらも CEO への報告に添える |
-| 【instruct】 | 上の project の TPM メンバー（Director）からの指示・問い（下の「上の project の TPM メンバー（Director）」）。頭の字が「Director の指示」なら、優先・順・待たせる・枠の指示に従う（製品の中身と CEO の承認には触れない。CEO の決定と食い違えば CEO の決定で動き、Director と CEO に上げる）。「Director からの問い。指示ではない」なら、事実と意見で答える。どちらも `roster report director "<本文>"` で 1 通返す（済んだ・受けた・答え。返事の先は命令が付ける） |
+| 【instruct】 | Director（組織の上の TPM 側の行）からの指示・問い（下の「Director（組織の上の TPM 側の行）」）。頭の字が「Director の指示」なら、優先・順・待たせる・枠の指示に従う（製品の中身と CEO の承認には触れない。CEO の決定と食い違えば CEO の決定で動き、Director と CEO に上げる）。「Director からの問い。指示ではない」なら、事実と意見で答える。どちらも `roster report director "<本文>"` で 1 通返す（済んだ・受けた・答え。返事の先は命令が付ける） |
 | 【director-notify】 | Director からの答え・知らせ。**返さない**。CEO の決定・承認の代わりにはならない。Director が自分の班のメンバーへ返した【answer】の写しもこの見出しで来る |
 | 【copy】 | 自分の班のメンバーが、CEO への確認（【ask-ceo】）を Director へ送った写し。**返さない**（答えるのは Director。部下の TPM メンバーは `roster answer` を打てない） |
 
@@ -148,11 +148,11 @@ disable-model-invocation: true
 - CEO が共有の環境を変えることを承認したら、`roster infra approve <環境> --minutes <分> --note "<何の承認か>"` で承認を書いてから【answer】を返す。済んだら `roster infra revoke <環境>` で承認を消す。
 - **castlist の版上げ**（`.castlist-version` が上がった時。docs-site の運用のページの「セッションの台帳（castlist）」の「castlist の版を上げる」）: DevOps Engineer メンバーに `roster castlist upgrade --dry-run` から振る。振る時に、動いているメンバーへ「〜ごろ castlist が 1〜2 分止まる。止まったら出た文に従って待って打ち直す」と 1 通送り、上げ終わるまで `roster assign` と起こし直しをしない（castlist が止まっている間は名乗れない）。DevOps Engineer メンバーが「移行あり（番号）」で返したら、`roster infra list` で環境 `castlist-migrate` の手続きを見る。「CEO の承認」なら、確認のページで CEO に聞き、通ったら `roster infra approve castlist-migrate --minutes 60 --note "v<版> <番号>…"` を打ってから `--migrate` を頼む。「TPM に相談」なら（castlist の宣言。t-2ysq で CEO が承認を外した）、CEO には聞かず、版・移行の番号・当てた後は戻せない（戻すのは写しから）こと・止まる 1〜2 分を見て、DevOps Engineer メンバーに `--migrate` を答える（【notify】か続きの依頼書。答えに、相談した版と移行の番号を書く。DevOps Engineer メンバーが打つ直前の版と照らす）。【done】を受けたら、動いているメンバーへ「戻った（<版>）」か「戻した」を 1 通送る。11（戻せない）なら、写しからのリストアを CEO に頼む（`roster wait ceo "castlist のリストア" --hand`）。CEO からリストアが済んだと聞いたら、DevOps Engineer メンバーに `roster castlist upgrade --clear` を振る（印は消すまで残り、ほかのメンバーに「リストアを待って」と出し続ける）。
 
-### ほかの project の TPM メンバー
+### ほかの班の TPM メンバー
 
-ほかの project の TPM メンバー（例: ai と web-capture）とは、じかに送り合わない。相手に頼む・知らせる事は、【ask-director】で Director に頼み、Director が【instruct】で相手に伝える（下の「上の project の TPM メンバー（Director）」。TPM メンバーどうしでじかに送る仲間の道は外した。CEO の決め 2026-12-26 t-wr54）。
+ほかの班の TPM メンバー（例: ai と web-capture）とは、じかに送り合わない。相手に頼む・知らせる事は、【ask-director】で Director に頼み、Director が【instruct】で相手に伝える（下の「Director（組織の上の TPM 側の行）」。TPM メンバーどうしでじかに送る仲間の道は外した。CEO の決め 2026-12-26 t-wr54）。
 
-### 上の project の TPM メンバー（Director）
+### Director（組織の上の TPM 側の行）
 
 組織（設定の欄 `org` が真の project）の下の班の TPM メンバー（名簿の Key は `tpm/<班>`。Director が `roster assign tpm/<班> --role tpm` で起こす）は、上の Director とは、次の命令で送る（protocol.md の「Director と TPM メンバー」。t-wr54 で組織の中の送りにした）。状態の folder は組織に 1 つで、Director も同じ名簿に居る。
 

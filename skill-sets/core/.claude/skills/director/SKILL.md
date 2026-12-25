@@ -15,6 +15,8 @@ disable-model-invocation: true
 - CEO → Director → TPM メンバー（部下の班ごとに 1 人。名簿の Key は `tpm/<班>`）→ メンバー。Auditor は CEO の直下（Director は Auditor を起こさない・指示しない。写しと決定は Director に届く）。
 - この project が組織（設定の欄 `org` が真）。Director・部下の TPM メンバー・そのメンバーは、組織の状態の folder 1 つを使う（t-wr54）。部下の班は、設定の欄 `director` にこの project の folder の名を書いた project。
 - **部下の TPM メンバーは Director が起こす**: `roster assign tpm/<班> --role tpm --cwd <班の project の folder>`（Key は班の folder の名から。起こした後の指示は `roster instruct`）。落ちた部下は、`roster roles` で見て同じ命令で起こし直す。閉じるのは `roster close tpm/<班>`（その班のメンバーが名簿に残っている間は断る。先に班の課題を閉じる）。CEO は TPM メンバーを起こさない。
+- **監査の写しと決定**: Auditor（組織に 1 人。CEO が `roster audit start` で起こす）の写し（【audit】）と CEO の決定（【decided】）は、Director に届く。【audit】は伝え直さない。【decided】の「する」の勧告は、受け持つ班の部下の TPM メンバーへ `roster instruct <部下の Key> "<勧告と、詳細の URL>" --waiting-for "<何を>"` で渡し、部下が課題にして振り、`roster incident assign <番号>… --to <振り先の Key>` で件に結ぶ（班の無い勧告・組織にまたがる勧告は、Director が自分の班で振る）。
+- 部下の TPM メンバーは、ほかの班の行に TPM 側の命令（`close`・`dismiss`・`notify`・`review allow`・`assign`・`infra approve`）を打てない（命令が断る）。ほかの班のことは【ask-director】で Director に来るので、Director が振るか、相手の部下へ【instruct】で伝える。
 - CEO への確認（【ask-ceo】）は、メンバーからも Director へじかに届く（CEO「Director 経由で正しい」2026-12-25）。Director が CEO に聞き、`roster answer <Key> "<CEO の原文>"` で、確認を送ったメンバーへ返す（`roster answer` を打てるのは Director だけ）。班の TPM メンバーには、確認は【copy】で、答えは【director-notify】で、命令が写しを送る。
 
 ## Director が決める

@@ -88,6 +88,8 @@ Auditor（監査のメンバー。居場所の題 `Audit` で CEO が起こす�
 
 部下の TPM メンバーどうし（例: ai と web-capture）は、じかに送り合わない。頼みは【ask-director】で Director に送り、Director が【instruct】で相手に伝える（下の「Director と TPM メンバー」。TPM メンバーどうしでじかに送る仲間の道は外した。CEO の決め 2026-12-26 t-wr54）。
 
+名簿は組織に 1 つ。`roster assign` は、名簿に在る別の班の Key を部下の TPM メンバーから断るが、別の班が置いたページの folder は照らさない。GitHub の Issue（`gh-` の Key）を課題管理にする班が 2 つ以上になると Key が重なりうるので、今は github の班が無い間だけ足りる前提（t-wr54）。
+
 ### Director と TPM メンバー（組織の中の道。TPM 側の行だけ）
 
 組織（設定の欄 `org` が真の project）の Director と、その下の班の TPM メンバー（名簿の Key は `tpm/<班>`、行の `boss` が Director）の間は、この 4 つの見出しで送る（t-pdu8 の C2-D。t-wr54 で組織の中の送りにした）。頭の字で、指示・問い・答え・知らせを読み分ける。
@@ -223,7 +225,7 @@ Auditor（監査のメンバー。居場所の題 `Audit` で CEO が起こす�
 
 | 形 | 誰と誰 | どの道 |
 |---|---|---|
-| 縦に任せる | CEO → TPM メンバー → メンバー（分けた課題では、Tech Lead メンバー → repo のメンバーが続く。設定の欄 `director` を書いた project では、CEO と TPM メンバーの間に Director（上の project の TPM メンバーの居場所。skill `/director`）が入り、TPM メンバーと Director の間は【ask-director】【instruct】などの Director との道） | 依頼書と【brief】。成果は【done】で戻る。段を飛ばさない（メンバーは CEO に直接聞かない。TPM メンバーは repo を調べず、実装しない。repo のメンバーは、Tech Lead メンバーを飛ばして CEO への確認を送らない） |
+| 縦に任せる | CEO → TPM メンバー → メンバー（分けた課題では、Tech Lead メンバー → repo のメンバーが続く。組織（設定の欄 `org` が真の project）では、CEO と班の TPM メンバーの間に Director（組織の上の TPM 側の行。skill `/director`）が入り、班の TPM メンバーと Director の間は【ask-director】【instruct】などの Director との道） | 依頼書と【brief】。成果は【done】で戻る。段を飛ばさない（メンバーは CEO に直接聞かない。TPM メンバーは repo を調べず、実装しない。repo のメンバーは、Tech Lead メンバーを飛ばして CEO への確認を送らない） |
 | 横に相談する | 課題のメンバー ⇄ その課題の Staff Engineer メンバー（repo のメンバーのレビューは、Tech Lead メンバーが見る） | 【ask-review】と【review】が、TPM メンバーを通らずじかに届く。答えは助言で、相手を縛らない（上の「レビュー」） |
 | 食い違いを上げる | 課題のメンバー → TPM メンバー →（要れば）CEO | 助言を受けない時は自分で決めず、`roster ask tpm --review <番号>` で上げる。決まるまで、ぶつかる所は進めない |
 

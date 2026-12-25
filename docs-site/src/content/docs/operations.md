@@ -224,7 +224,7 @@ cd <TPM メンバーを起こした folder>
 <roster の置き場所>/cli/bin/roster audit start
 ```
 
-- Herdr.app に `Audit` の居場所ができ、Auditor が名乗って待つ。Auditor は project に 1 人で、もうあれば「その居場所で `/clear` を打ってから、`/audit` を呼んでください」と断る。
+- Herdr.app に `Audit` の居場所ができ、Auditor が名乗って待つ。Auditor は組織に 1 人（どこで打っても、組織で起こす）で、もうあれば「その居場所で `/clear` を打ってから、`/audit` を呼んでください」と断る。
 - この命令は CEO が自分の手で打つ。TPM メンバーとほかのメンバーが打つと guard が止める。
 - model などを替えるなら `--model`・`--effort` を付けるか、`.claude/roles/config.jsonc` の `auditor` に書く（[設定](/configuration/)）。既定は Fable 5.2・high。
 
@@ -758,6 +758,27 @@ NATS の release を見て、`.nats-version` を新しい版と digest にする
 - **送り**: 成果・merge の知らせ・【end】・問いは行の `boss` へ、思わぬ出来事・共有の環境の頼み・TPM メンバーへの相談は班の TPM メンバー（`boss` をたどった最初の TPM 側の行）へ届く。【ask-ceo】は、メンバーからも、組織の上の TPM 側の行（Director）へ届き、班の TPM メンバーには【copy】の写しが行く。`roster answer` を打てるのは Director だけで、答えは班の TPM メンバーへ【director-notify】の写しが行く（返事は要らない）。課題の記録の先は、Director の設定の課題管理で決まる（班にだけ書いた課題管理は、組織の設定の `folders` に班の repo を入れて読ませる）。
 - **片付けと、ほかの班の行**: 名簿全体に掛かる片付け（届かない物・期限切れ・名簿に無い受け手の掃除・状態の字・トークンの数の取り込み）は Director だけがする。止まった Codex の Staff の起こし直しは、部下の TPM メンバーは自分の班の Staff だけ。部下の TPM メンバーの `close`・`dismiss`・`notify`・`review allow`・`assign` は、自分の班の行にだけ打てる（Director はどの行にも打てる）。
 - **班ごとの file**: folders の控え（`config-folders/<班>.jsonc`）と CEO の承認（`approvals/<班>/<環境>.jsonc`）は班ごと（班の名は、班の project の folder の path 全体から作る）。`roster infra approve|revoke` は `--team <班>` で班を名指す（Director と CEO の terminal だけがほかの班を名指せる。部下の TPM メンバーは自分の班だけ）。
+
+- **名簿の Key の重なり**: 組織の名簿は 1 つなので、`roster assign` は、名簿に在る別の班の Key を部下の TPM メンバーから断る。別の班が置いたページの folder は照らさない（ページの folder からは、どの班の物か引けない）。そのため、GitHub の Issue（`gh-` の Key。repo の番号）を課題管理にする班が 2 つ以上になると、閉じた後に同じ Key が別の班で使われ、ページの folder が混ざりうる。今は github の班が無い間だけ足りる前提（t-wr54）。
+
+### 移しの手順（t-wr54）
+
+project ごとの状態の folder から、組織の状態の folder へ移す時の手順。前の記録は移さずに退ける（CEO の言葉「データや挙動は後方互換性を担保する必要はありません」）。
+
+1. **merge の仕方**: 動いている組みの前提（`tpm.jsonc`）を消す PR（t-wr54 の PR 2〜5）は、積んだ branch で作ってレビューを受け、移しの日にまとめて merge する。その日は、roster の repo へのほかの merge を止める。roster の repo は merge した branch を消さないので、次の形で順に merge する。
+   - 方法は `--merge`（merge commit。積んだ PR の head が替わらず、レビューの判定がそのまま効く）。
+   - 前の PR の merge の後、次の PR を merge する前に `gh pr edit <番号> --base main` で base を付け替える（head は替わらない）。
+   - merge のたびに、`git merge-base --is-ancestor <その PR の head> origin/main` で、main がその PR の head を含むことを見る。
+   - merge するのは、移しの前の組みの Software Engineer メンバー（TPM メンバーが居るまま）。本体は pull しない（GitHub での merge は、本体を pull するまで動いている組みに効かない）。
+2. **居場所を閉じる**: TPM メンバーが動いている課題を【dismiss】で閉じ、CEO が TPM メンバー・Director・Auditor の居場所を閉じる。
+3. **本体を pull**: CEO の terminal で `git -C <roster の repo> pull --ff-only`。
+4. **前の状態の folder を退ける**: CEO の terminal で、`~/.local/state/roster/` の下の project の状態の folder（`tpm.jsonc` か `roles/` を持つ物）を、日付の付いた `retired-<日付>/` へ動かす。前の監査の記録もここに入り、捨てる。`ledger/`（台帳）と `load-permits.md` は動かさない。
+5. **設定を替える**: 組織の project（engineering）の設定の欄 `title` を `"org": true` に替える。`roster start` の `w` で上の folder（`~/projects`）に書かれた設定があれば消す。班の設定の `director` は今のまま。
+6. **組み直す**: CEO がどこかで `roster start` を打つ（組織の Director が名乗る）。Director が `roster assign tpm/<班> --role tpm --cwd <班の folder>` で部下の TPM メンバーを起こし、`roster roles` に状態の字つきで出るのを見る。CEO が `roster audit start` を打ち、「前の監査は無い」と出るのを見る。
+7. **画面**: lightboard の作り直し（渡す値の `DIRECTOR_PROJECT` など）は、Director が共通の DevOps Engineer メンバーに振る（環境 `lightboard` は「TPM に相談」）。前の space の NATS の stream と、前の project のページは残す（新しい組みは読まない）。
+8. **片付け**: 新しい組みで 1 つの課題を最後まで流してから、`retired-<日付>/` を消す。
+
+**戻し方**: 新しい組みの居場所をみな閉じ、PR 2〜5 を revert して本体を pull する。`retired-<日付>/` の folder を元の名に戻し、組織の設定を `title: "director"` に戻して、今までどおり CEO が project ごとに `roster start` を打つ。組織の状態の folder は `org-` で始まる名なので、前の folder とぶつからない。
 
 ## Director との道
 
