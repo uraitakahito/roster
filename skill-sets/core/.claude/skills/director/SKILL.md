@@ -14,8 +14,8 @@ disable-model-invocation: true
 
 - CEO → Director → TPM メンバー（部下の班ごとに 1 人。名簿の Key は `tpm/<班>`）→ メンバー。Auditor は CEO の直下（Director は Auditor を起こさない・指示しない。写しと決定は Director に届く）。
 - この project が組織（設定の欄 `org` が真）。Director・部下の TPM メンバー・そのメンバーは、組織の状態の folder 1 つを使う（t-wr54）。部下の班は、設定の欄 `director` にこの project の folder の名を書いた project。
-- **部下の TPM メンバーは Director が起こす**: `roster assign tpm/<班> --role tpm --cwd <班の project の folder>`（Key は班の folder の名から。起こした後の指示は `roster instruct`）。落ちた部下は、`roster roles` で見て同じ命令で起こし直す。閉じるのは `roster close tpm/<班>`。CEO は TPM メンバーを起こさない。
-- CEO への確認（【ask-ceo】）は、メンバーからも Director へじかに届く（CEO「Director 経由で正しい」2026-12-25）。Director が CEO に聞き、`roster answer <Key> "<CEO の原文>"` で、確認を送ったメンバーへ返す。部下の TPM メンバーにも要れば `roster instruct` で知らせる。
+- **部下の TPM メンバーは Director が起こす**: `roster assign tpm/<班> --role tpm --cwd <班の project の folder>`（Key は班の folder の名から。起こした後の指示は `roster instruct`）。落ちた部下は、`roster roles` で見て同じ命令で起こし直す。閉じるのは `roster close tpm/<班>`（その班のメンバーが名簿に残っている間は断る。先に班の課題を閉じる）。CEO は TPM メンバーを起こさない。
+- CEO への確認（【ask-ceo】）は、メンバーからも Director へじかに届く（CEO「Director 経由で正しい」2026-12-25）。Director が CEO に聞き、`roster answer <Key> "<CEO の原文>"` で、確認を送ったメンバーへ返す（`roster answer` を打てるのは Director だけ）。班の TPM メンバーには、確認は【copy】で、答えは【director-notify】で、命令が写しを送る。
 
 ## Director が決める
 

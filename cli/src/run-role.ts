@@ -57,7 +57,8 @@ export function roleEnv(record: RoleRecord, project: string, state: string, root
     : { LAUNCH: record.launch, LAUNCHED_BY: record.launchedBy, LAUNCH_MODEL: record.model, LAUNCH_EFFORT: record.effort, LAUNCH_FRESH: '1' };
   return {
     ...withEnv(env, { ...launch, PROJECT: project, STATE: state, KEY: record.key, ROLE: record.role }),
-    ARTIFACT_SHELF_NO_DELETE: '1',
+    // 消す命令を何もせずに止めるのはメンバーだけ（TPM 側の行はページを消せる。review-7 の指摘 2）。
+    ARTIFACT_SHELF_NO_DELETE: isTpmRole(record.role) ? undefined : '1',
     ARTIFACT_SHELF_LANG: ASK_LANGUAGE,
     MESSAGE_RECORDS_LANG: ASK_LANGUAGE,
     PATH: `${join(root, 'cli', 'bin')}:${env.PATH ?? ''}`,

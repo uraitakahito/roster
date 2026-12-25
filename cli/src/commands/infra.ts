@@ -104,7 +104,7 @@ export function infraList(ctx: Context): string[] {
   // folders に書いたのに設定が無いので読み飛ばした folder（その folder の宣言は入っていない。t-3sew）。
   const skipped = skippedWarnings(ctx.config);
   if (names.length === 0) return [...skipped, '環境の宣言は無い（設定の infra に書く）'];
-  const approvals = readApprovals(ctx.state, ctx.config.infra, basename(ctx.project));
+  const approvals = readApprovals(ctx.state, ctx.config.infra, ctx.project);
   // 持ち主がこの project の環境への、ほかの project の手（断る前の段 1 の間の記録）。
   const hits = ownerHitsFor(ctx, basename(ctx.project));
   const hitLines = hits.length === 0 ? [] : [`持ち主がこの project（${basename(ctx.project)}）の環境への、ほかの project の DevOps の手（断る前の段 1 の間の記録。${OWNER_GUARD_LOG}）: ${hits.length} 件`, ...hits.map(h => `  ${h.at}  ${h.env}  ${h.project}  ${h.key ?? '-'}  ${h.via}  ${h.command}`)];
@@ -141,7 +141,7 @@ export function infraApprove(ctx: Context, name: string, options: { minutes: num
   if (guardOf !== 'ceo') throw new TpmError(`環境 ${name} の手続きは「CEO の承認」ではないので、承認は要りません`);
   if (!Number.isFinite(options.minutes) || options.minutes <= 0) throw new TpmError('--minutes は 1 以上の数にしてください');
   const until = new Date(ctx.now().getTime() + options.minutes * 60_000).toISOString();
-  writeApproval(ctx.state, basename(ctx.project), name, { until, ...(options.note === undefined ? {} : { note: options.note }) });
+  writeApproval(ctx.state, ctx.project, name, { until, ...(options.note === undefined ? {} : { note: options.note }) });
   return [`承認を書いた: ${name}（班 ${basename(ctx.project)}・${until} まで）`];
 }
 
@@ -150,7 +150,7 @@ export function infraRevoke(ctx: Context, name: string, options: { team?: string
   requireApprover(ctx, 'roster infra revoke');
   ctx = approveTeam(ctx, options.team, 'roster infra revoke');
   requireEnv(ctx, name);
-  removeApproval(ctx.state, basename(ctx.project), name);
+  removeApproval(ctx.state, ctx.project, name);
   return [`承認を消した: ${name}`];
 }
 
@@ -162,7 +162,7 @@ export function infraRun(ctx: Context, name: string, command: string[]): { lines
   const env = requireEnv(ctx, name);
   if (command.length === 0) throw new TpmError('-- の後に、打つ命令を書いてください');
   const who = whoOf(ctx);
-  const verdict = judgeEnv(name, env, who, readApprovals(ctx.state, ctx.config.infra, basename(ctx.project))[name], ctx.now());
+  const verdict = judgeEnv(name, env, who, readApprovals(ctx.state, ctx.config.infra, ctx.project)[name], ctx.now());
   if (!verdict.allow) throw new TpmError(verdict.reason);
   const owner = foreignOwner(env, who);
   if (owner !== undefined) recordOwnerHits(ctx, [{ env: name, owner }], command.join(' '), 'infra run');
@@ -249,7 +249,7 @@ export async function guard(ctx: Context, stdin: string, cli?: Cli): Promise<Ver
   catch {
     // 印の file が読めない時などは、見送る。
   }
-  const asked = { command, ...whoOf(ctx), config: ctx.config, approvals: readApprovals(ctx.state, ctx.config.infra, basename(ctx.project)), now: ctx.now() };
+  const asked = { command, ...whoOf(ctx), config: ctx.config, approvals: readApprovals(ctx.state, ctx.config.infra, ctx.project), now: ctx.now() };
   const verdict = judge(asked);
   // 段 1 の間は、持ち主でない project の DevOps Engineer メンバーの手を通して記録した（t-sgnw）。断る形では judge が断るので、ここには来ない。
   if (verdict.allow) recordOwnerHits(ctx, foreignTouches(asked), command, 'guard');

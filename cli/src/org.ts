@@ -43,6 +43,7 @@ function orgAt(dir: string): string | undefined {
 
 /**
  * 起こした folder から組織の project を探す: 自分 → 設定の director の欄が名指す兄弟 → 直下にちょうど 1 つ → 上の folder で同じを見る（home とその上は見ない）。
+ * 設定が在り、欄 org も director も無い folder（独り立ちの project）では、上へたどらない（組織に入れない。review-7 の指摘 8）。
  * 見つからなければ、起こした folder が組織（Director の無い設定。TPM メンバー 1 人の組織）。
  */
 export function findOrg(dir: string, home: string = homedir()): string {
@@ -51,8 +52,16 @@ export function findOrg(dir: string, home: string = homedir()): string {
   for (let at = start; ; at = dirname(at)) {
     const found = orgAt(at);
     if (found !== undefined) return found;
+    if (standsAlone(at)) return start;
     if (at === top || dirname(at) === at || !at.startsWith(`${top}/`)) return start;
   }
+}
+
+/** 設定が在り、欄 org も director も無い folder（上の組織に入らない、独り立ちの project）。 */
+function standsAlone(dir: string): boolean {
+  if (!existsSync(rolesConfigFile(dir))) return false;
+  const config = configOf(dir);
+  return config !== undefined && config.org !== true && config.director === undefined;
 }
 
 /** 組織の状態の folder の名の頭（project の folder ごとの前の状態の folder と、名と配りの口の名がぶつからないように）。 */

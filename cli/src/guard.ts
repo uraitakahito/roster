@@ -1296,10 +1296,10 @@ export function judge(asked: Asked): Verdict {
 }
 
 /**
- * 承認の file（班ごと: `approvals/<班>/<環境>.jsonc`。班は班の project の folder の名）。組織の状態の folder に班がいくつも入るので、
+ * 承認の file（班ごと: `approvals/<班>/<環境>.jsonc`。班は班の project の folder の path 全体から作る名。config-folders と同じ。review-7 の指摘 9）。組織の状態の folder に班がいくつも入るので、
  * ある班に出た CEO の承認が、同じ名の環境で、ほかの班にも効かないように分ける（t-wr54）。
  */
-const approvalFile = (team: string, name: string): string => `approvals/${team.replaceAll(/[^A-Za-z0-9._-]/g, '_')}/${name}.jsonc`;
+const approvalFile = (team: string, name: string): string => `approvals/${team.replaceAll(/[^A-Za-z0-9._-]/g, '-')}/${name}.jsonc`;
 
 /** 設定にある環境ごとの、班の承認を読む。承認が無い環境は undefined。 */
 export function readApprovals(state: State, infra: Record<string, InfraEnv>, team: string): Record<string, Approval | undefined> {

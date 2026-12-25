@@ -7,7 +7,7 @@ import type { Context } from '../context.ts';
 import { addIncident, readIncidents } from '../incidents.ts';
 import { deliveredLines, ENDED_FILE, recipientName, type EndedLine } from '../mail.ts';
 import { partyOf, selfParty } from '../party.ts';
-import { allRoles, CEO_BOSS, isAlive, readRole, requireRole, requireTpmSide, type RoleRecord } from '../roster.ts';
+import { allRoles, CEO_BOSS, isAlive, readRole, requireRole, requireTpmSide, sweepsOrg, type RoleRecord } from '../roster.ts';
 import { rowKeyOf, tpmRoleOf } from '../self.ts';
 import { TpmError } from '../skill-sets.ts';
 import { ownInputTimeFile, type InputTime } from './input-time.ts';
@@ -304,7 +304,8 @@ async function prepare(ctx: Context, self: RoleRecord, peer: Peer, text: string)
   assertOpen(ctx, self.key, peer);
   const quick = quickReply(ctx, self.key, peer);
   await assertUnderLimit(ctx, self.key, peer, quick);
-  const once = [...await tidyMail(ctx, { sweep: false }), ...undelivered(ctx, self.key, peer)];
+  // 組織の片付けは、組織の上の TPM 側の行だけがする（review-7 の指摘 5）。
+  const once = [...(sweepsOrg(ctx) ? await tidyMail(ctx, { sweep: false }) : []), ...undelivered(ctx, self.key, peer)];
   if (once.length > 0) ctx.print(once);
   // 送る前の検査: 相手から来て、まだ渡っていない物で止まる。
   await assertRead(ctx, peer.name, peer.record.title);

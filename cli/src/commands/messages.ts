@@ -394,7 +394,32 @@ async function toTpm(ctx: Context, self: RoleRecord, id: HeadingId, body: string
 async function toCeoTpm(ctx: Context, self: RoleRecord, id: HeadingId, body: string, replyTo?: string): Promise<string> {
   const tpm = topTpm(ctx);
   if (tpm?.address === undefined) throw new TpmError('CEO と話す TPM メンバーの宛先がありません（CEO が roster start で起こし、名乗る）。送っていません');
-  return deliver(ctx, id, self.key, self.title, tpm.address, body, partyOf(tpm), replyTo);
+  const sent = await deliver(ctx, id, self.key, self.title, tpm.address, body, partyOf(tpm), replyTo);
+  // 課題を受け持つ班の TPM メンバー（Director でない時）にも、【copy】で写す（CEO への問いを知るため。review-7 の指摘 6）。
+  const team = teamTpmOf(ctx, self);
+  if (team === undefined || team.key === tpm.key || team.address === undefined) return sent;
+  try {
+    await deliver(ctx, 'copy', self.key, self.title, team.address, `CEO への確認（【${id}】）を Director に送った写し（返事は要らない）:\n${body}`, partyOf(team));
+    return `${sent}\n写し: 【copy】→ ${team.key}（班の TPM メンバー）`;
+  }
+  catch (e) {
+    return `${sent}\n写しを ${team.key} へ送れなかった（${reasonOf(e)}）`;
+  }
+}
+
+/**
+ * Director の【answer】の写しを、答えた行の班の TPM メンバー（Director でない時）へ、返事の要らない【director-notify】で送る（review-7 の指摘 6）。出す行。
+ */
+async function copyAnswer(ctx: Context, member: RoleRecord, text: string): Promise<string[]> {
+  const team = teamTpmOf(ctx, member);
+  if (team === undefined || team.role !== 'tpm' || team.key === rowKeyOf(ctx.env) || team.key === member.key || team.address === undefined) return [];
+  try {
+    await toRole(ctx, team, 'director-notify', `CEO の答え（【answer】${member.key} へ）の写し:\n${text}`, undefined, { noReply: true });
+    return [`写し: 【director-notify】→ ${team.key}（班の TPM メンバー）`];
+  }
+  catch (e) {
+    return [`写しを ${team.key} へ送れなかった（${reasonOf(e)}）`];
+  }
 }
 
 /**
@@ -1701,6 +1726,8 @@ function askedPm(ctx: Context, key: string, urls: string[]): string | undefined 
 /** CEO の答えを返す。課題があれば、返す前に「決定」の記録を書く。返した後、置き場の返事待ちのページを答えたにする。 */
 export async function answer(ctx: Context, key: string, options: AnswerOptions): Promise<string[]> {
   requireTpmSide(ctx, 'roster answer');
+  // CEO と話すのは組織の上の TPM 側の行だけ（【ask-ceo】もそこへ届く）。部下の TPM メンバーは答えない（review-7 の指摘 1）。
+  if (!sweepsOrg(ctx)) throw new TpmError('roster answer は、CEO と話す組織の上の TPM 側の行（Director）が打ちます。部下の TPM メンバーは、CEO に決めてほしい事を roster ask director で頼んでください。答えは送っていません');
   const role = await receiver(ctx, key);
   if (role.address !== undefined) await assertNotRepeat(ctx, 'answer', TPM_TITLE, role.address, options.text, options.replyTo);
   const pages = await answeredPages(ctx, key, options);
@@ -1708,6 +1735,8 @@ export async function answer(ctx: Context, key: string, options: AnswerOptions):
   // PR の今の行は記録を書く前に読む（足すと長すぎる時に、記録だけ書いて止まらないように）。
   const prs = prNow(ctx, options.text);
   const body = withPrNow('answer', options.text, prs);
+  // 課題の記録の先は、打った Director の周り（その班の設定の課題管理）で決まる。前提: 組織の課題管理の道具は Key の形で記録の先を選ぶので、
+  // 班ごとに違う課題管理（班の設定にだけ書いた github など）は、組織の設定の folders に班の repo を入れて読ませる（review-7 の指摘 7。的の行の班の設定から組む形は、まだ作っていない）。
   const recorded = record(ctx, role, { kind: '決定', role: 'TPM', summary: oneLine(options.text), links: [], points: [] });
   // 返事の先は、旗が無ければ、答えた確認を送った【ask-ceo】（いくつもあれば、いちばん古い物）。
   const replyTo = options.replyTo ?? askedPm(ctx, key, pages);
@@ -1716,7 +1745,7 @@ export async function answer(ctx: Context, key: string, options: AnswerOptions):
   const sent = await toRole(ctx, role, 'answer', body, replyTo, extra);
   const marks: string[] = [];
   for (const url of pages) marks.push(...await replyLine(ctx, url, 'answered'));
-  return [...recorded, sent, ...prLines(prs), ...marks];
+  return [...recorded, sent, ...await copyAnswer(ctx, role, options.text), ...prLines(prs), ...marks];
 }
 
 /**

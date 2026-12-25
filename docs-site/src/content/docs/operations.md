@@ -753,11 +753,11 @@ NATS の release を見て、`.nats-version` を新しい版と digest にする
 いくつもの project を、Director が 1 つの組織にまとめて受け持つ形（t-wr54）。組織は設定の欄 `org` が真の project（engineering）で、班は設定の欄 `director` が組織を名指す project（ai・web-capture）。
 
 - **状態の folder は組織に 1 つ**（`~/.local/state/roster/org-<組織の project の path>`）。Director・部下の TPM メンバー・そのメンバー・Staff Engineer メンバー・Auditor が、みなこれを使う。班の区切りは名簿の行の `team`（班の project の folder）と `boss`（じかの上の Key）で持ち、設定・課題管理・infra の持ち主は、行の `team` の設定を読む。`$ROSTER_STATE` の無い命令（CEO の terminal）は、打った folder から組織を探して選ぶ。
-- **組織の見つけ方**（`cli/src/org.ts`）: 打った folder から、自分 → 設定の `director` の欄が名指す兄弟 → 直下にちょうど 1 つ → 上の folder（home まで）の順に、`org` が真の設定を探す。見つからなければ、打った folder が組織（Director の無い設定。TPM メンバー 1 人の組織）。
-- **起こし方**: CEO は、どこで `roster start` を打っても組織で Director（`org` が無ければ TPM メンバー）を起こす。部下の TPM メンバーは、Director が `roster assign tpm/<班> --role tpm --cwd <班の folder>` で起こす（Key は `tpm/<班の folder の名>`。班の設定の `director` が組織を名指す時だけ）。居場所の中からの素の `roster start` は guard が止める。Auditor は、CEO がどこで `roster audit start` を打っても組織で起き、写しと決定は Director へ届く。
-- **送り**: 成果・merge の知らせ・【end】・問いは行の `boss` へ、思わぬ出来事・共有の環境の頼み・TPM メンバーへの相談は班の TPM メンバー（`boss` をたどった最初の TPM 側の行）へ届く。【ask-ceo】は、メンバーからも、組織の上の TPM 側の行（Director）へ届く。
+- **組織の見つけ方**（`cli/src/org.ts`）: 打った folder から、自分 → 設定の `director` の欄が名指す兄弟 → 直下にちょうど 1 つ → 上の folder（home まで）の順に、`org` が真の設定を探す。設定が在り、`org` も `director` も無い folder（独り立ちの project。repo の設定だけの folder も）では、上へたどらない。見つからなければ、打った folder が組織（Director の無い設定。TPM メンバー 1 人の組織）。
+- **起こし方**: CEO は、組織の folder か班の folder で `roster start` を打つと、組織で Director（`org` が無ければ TPM メンバー）を起こす。部下の TPM メンバーは、Director が `roster assign tpm/<班> --role tpm --cwd <班の folder>` で起こす（Key は `tpm/<班の folder の名>`。班の設定の `director` が組織を名指す時だけ。落ちた部下も同じ命令で起こし直す）。閉じるのは `roster close tpm/<班>` で、その班のメンバーが名簿に残っている間は断る（先に班の課題を閉じる）。居場所の中からの素の `roster start` は guard が止める。Auditor は、CEO がどこで `roster audit start` を打っても組織で起き、写しと決定は Director へ届く。
+- **送り**: 成果・merge の知らせ・【end】・問いは行の `boss` へ、思わぬ出来事・共有の環境の頼み・TPM メンバーへの相談は班の TPM メンバー（`boss` をたどった最初の TPM 側の行）へ届く。【ask-ceo】は、メンバーからも、組織の上の TPM 側の行（Director）へ届き、班の TPM メンバーには【copy】の写しが行く。`roster answer` を打てるのは Director だけで、答えは班の TPM メンバーへ【director-notify】の写しが行く（返事は要らない）。課題の記録の先は、Director の設定の課題管理で決まる（班にだけ書いた課題管理は、組織の設定の `folders` に班の repo を入れて読ませる）。
 - **片付けと、ほかの班の行**: 名簿全体に掛かる片付け（届かない物・期限切れ・名簿に無い受け手の掃除・状態の字・トークンの数の取り込み）は Director だけがする。止まった Codex の Staff の起こし直しは、部下の TPM メンバーは自分の班の Staff だけ。部下の TPM メンバーの `close`・`dismiss`・`notify`・`review allow`・`assign` は、自分の班の行にだけ打てる（Director はどの行にも打てる）。
-- **班ごとの file**: folders の控え（`config-folders/<班>.jsonc`）と CEO の承認（`approvals/<班>/<環境>.jsonc`）は班ごと。`roster infra approve|revoke` は `--team <班>` で班を名指す（Director と CEO の terminal だけがほかの班を名指せる。部下の TPM メンバーは自分の班だけ）。
+- **班ごとの file**: folders の控え（`config-folders/<班>.jsonc`）と CEO の承認（`approvals/<班>/<環境>.jsonc`）は班ごと（班の名は、班の project の folder の path 全体から作る）。`roster infra approve|revoke` は `--team <班>` で班を名指す（Director と CEO の terminal だけがほかの班を名指せる。部下の TPM メンバーは自分の班だけ）。
 
 ## Director との道
 

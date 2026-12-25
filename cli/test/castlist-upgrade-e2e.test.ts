@@ -6,7 +6,7 @@
 import { mkdtempSync, readdirSync, realpathSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
-import { basename, join } from 'node:path';
+import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { readUpgradeMark } from '../src/castlist.ts';
 import { BACKUP_DIR, castlistUpgrade, realDeps, UPGRADE_EXIT } from '../src/commands/castlist-upgrade.ts';
@@ -77,7 +77,7 @@ describe.skipIf(!ON)('roster castlist upgrade の通しの試し（ROSTER_E2E_CA
         // 移行がある版: 承認の 1 行の note で承認を書き、--migrate で当てる。
         const note = /--note "([^"]+)"/.exec(dry.lines.join('\n'))?.[1];
         expect(note).toBeDefined();
-        writeApproval(ctx.state, basename(ctx.project), 'castlist-migrate', { until: new Date(Date.now() + 3_600_000).toISOString(), note: note ?? '' });
+        writeApproval(ctx.state, ctx.project, 'castlist-migrate', { until: new Date(Date.now() + 3_600_000).toISOString(), note: note ?? '' });
         up = await castlistUpgrade(ctx, { migrate: true }, realDeps, target);
       }
       else {

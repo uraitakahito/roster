@@ -312,7 +312,10 @@ async function assignMember(ctx: Context, subjectKey: string, options: AssignOpt
   // Auditor は TPM メンバーの回し方も見るので、TPM メンバーの手では起こさない・依頼書も送らない。
   if (options.role === 'auditor' || subjectKey === AUDIT_KEY) throw new TpmError('Auditor（Key audit）は、CEO が roster audit start で起こします。roster assign では起こせません・依頼書も送れません');
   // TPM 側の行の Key（名簿の tpm・director と、行が TPM 側の役の Key）は、居場所が死んでいても上書きしない（review-5 の指摘 2）。
-  if (TPM_ROLES.some(r => tpmKey(r) === subjectKey) || isTpmRole(readRole(ctx, subjectKey)?.role)) throw new TpmError(`${subjectKey} は TPM 側の行（TPM メンバー・Director）の Key です。roster assign では使えません。別の Key で振ってください`);
+  // ただし、打った Director を boss に持つ部下の TPM メンバーの行（役 tpm）は、--role tpm で起こし直せる（落ちた部下の起こし直し。review-7 の指摘 3）。
+  const had = readRole(ctx, subjectKey);
+  const relaunch = options.role === 'tpm' && had?.role === 'tpm' && had.boss !== undefined && had.boss === rowKeyOf(ctx.env);
+  if (!relaunch && (TPM_ROLES.some(r => tpmKey(r) === subjectKey) || isTpmRole(had?.role))) throw new TpmError(`${subjectKey} は TPM 側の行（TPM メンバー・Director）の Key です。roster assign では使えません。別の Key で振ってください`);
   if (isStaffKey(subjectKey)) throw new TpmError(`${subjectKey} は Staff Engineer メンバーの Key です。メンバーを起こす・依頼書を送るのは roster assign <課題の Key> --role staff-engineer`);
   // repo のメンバー（Tech Lead メンバーが起こす）は、名簿の行で見分ける（Key の形では見ない。点を含む課題の Key を断らないため）。
   const row = readRole(ctx, subjectKey);
@@ -520,6 +523,9 @@ export async function close(ctx: Context, key: string): Promise<string[]> {
   }
   assertOwnTeam(ctx, record, 'roster close');
   if (record === undefined) throw new TpmError(`名簿にメンバーがいません: ${key}`);
+  // 部下の TPM メンバーを閉じる前に、その班の課題を閉じる（メンバーの上が居なくなり、送りの宛先が組織の上へ落ちないように。review-7 の指摘 4）。
+  const under = isTpmRole(record.role) ? allRoles(ctx).filter(r => r.boss === record.key) : [];
+  if (under.length > 0) throw new TpmError(`${key} の下に、まだメンバーが居ます（${under.map(r => r.key).join('・')}）。先にその課題を閉じてから（${key} が roster dismiss と roster close で片付ける）、${key} を閉じてください`);
   if (record.role === 'auditor') throw new TpmError('Auditor は、CEO が起こし、閉じます。roster close では閉じられません（居場所が消えていたら、CEO が roster audit start で起こし直す）');
   return await closeWithChildren(ctx, record);
 }

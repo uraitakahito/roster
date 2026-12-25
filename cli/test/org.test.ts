@@ -25,6 +25,7 @@ describe('findOrg', () => {
     'projects/engineering': { org: true },
     'projects/ai': { director: 'engineering' },
     'projects/ai/roster': {},
+    'projects/ai/docs': undefined,
     'projects/web-capture': { director: 'engineering' },
     'projects/hello-rust': undefined,
     'solo': {},
@@ -35,7 +36,8 @@ describe('findOrg', () => {
     { name: '自分の設定の org が真', from: 'projects/engineering', org: 'projects/engineering' },
     { name: '設定の director の欄が名指す兄弟', from: 'projects/ai', org: 'projects/engineering' },
     { name: '直下にちょうど 1 つ（~/projects で打った）', from: 'projects', org: 'projects/engineering' },
-    { name: '上へたどる（~/projects/ai/roster で打った。上の ai の director から engineering）', from: 'projects/ai/roster', org: 'projects/engineering' },
+    { name: '設定の無い folder（ai の下の docs）から上へたどる（上の ai の director から engineering）', from: 'projects/ai/docs', org: 'projects/engineering' },
+    { name: '設定が在り、org も director も無い folder（独り立ちの repo の ai/roster）は、上へたどらない', from: 'projects/ai/roster', org: 'projects/ai/roster' },
     { name: '設定の無い folder からも上へたどる', from: 'projects/hello-rust', org: 'projects/engineering' },
     { name: '見つからなければ、打った folder が組織（Director の無い設定）', from: 'solo', org: 'solo' },
   ])('$name', ({ from, org }) => {

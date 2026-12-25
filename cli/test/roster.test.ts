@@ -838,6 +838,14 @@ describe('run-role', () => {
       PATH: '/r/cli/bin:/usr/bin',
     });
   });
+
+  test('部下の TPM メンバー（役 tpm）には、置き場の CLI の消しの止めを渡さない（TPM 側はページを消せる。review-7 の指摘 2）', () => {
+    const w = world();
+    writeTpmRow(w.tpm, 'file:9', { key: 'tpm/ai', boss: 'director' });
+    const env = roleEnv(requireRole(w.tpm, 'tpm/ai'), '/p', '/s', '/r', { PATH: '/usr/bin', ARTIFACT_SHELF_NO_DELETE: '1' });
+    expect(env.ARTIFACT_SHELF_NO_DELETE).toBeUndefined();
+    expect(env).toMatchObject({ ROSTER_KEY: 'tpm/ai', ROSTER_ROLE: 'tpm' });
+  });
 });
 
 describe('modelLabel', () => {

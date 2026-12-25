@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { buildCommand, startRole } from '../src/command.ts';
 import { askDirector } from '../src/commands/director-route.ts';
-import { askCeo, reportDone, type Sent } from '../src/commands/messages.ts';
+import { answer, askCeo, reportDone, type Sent } from '../src/commands/messages.ts';
 import { pagePut } from '../src/commands/page.ts';
 import { hello } from '../src/commands/role-side.ts';
 import { assign, close } from '../src/commands/tpm-side.ts';
@@ -76,7 +76,7 @@ describe('組織の通しの流れ', () => {
     const url = (await pagePut(se, html, { kind: 'confirm' })).find(l => l.startsWith('URL: '))?.slice(5) ?? '';
     w.pass(31_000);
     await askCeo(se, { url, items: ['案'], waitingFor: '案' });
-    expect(sent(w).at(-1)).toMatchObject({ heading: 'ask-ceo', recipient: { key: 'director' } });
+    expect(sent(w).filter(l => l.heading === 'ask-ceo').at(-1)).toMatchObject({ recipient: { key: 'director' } });
     // 部下の ask director は Director へ。
     w.pass(31_000);
     await askDirector(sub, { text: '共有の環境の順を', waitingFor: '順' }).catch(async () => askDirector(sub, { text: '共有の環境の順を', waitingFor: '順' }));
@@ -88,5 +88,39 @@ describe('組織の通しの流れ', () => {
     writeRole(w.tpm, { key: 'tpm/web-capture', role: 'tpm', title: 'web-capture｜TPM', cwd: web, team: web, boss: 'director', addDirs: [], model: 'm', effort: 'e', permissionMode: 'p', address: 'file:9' });
     const webTpm = w.role('tpm/web-capture', 'file:9', { ROSTER_ROLE: 'tpm', ROSTER_PROJECT: web });
     await expect(close(webTpm, 't-ab12')).rejects.toThrow(/ほかの班（ai）の行です/);
+  });
+
+  test('部下の TPM メンバーの答え・写し・起こし直し・閉じる順（review-7）', async () => {
+    const { w, ai } = org();
+    await hello(w.tpm, TPM);
+    await assign(w.tpm, 'tpm/ai', { role: 'tpm', cwd: ai, wait: 0 });
+    const sub = w.role('tpm/ai', 'file:1', { ROSTER_ROLE: 'tpm', ROSTER_PROJECT: ai });
+    await hello(sub, TPM);
+    await assign(sub, 't-ab12', { role: 'software-engineer', brief: BRIEF, wait: 0 });
+    const se = w.role('t-ab12', 'file:2', { ROSTER_ROLE: 'software-engineer' });
+    await hello(se);
+    // 【ask-ceo】は Director へ届き、班の TPM メンバーへ【copy】の写しが行く（指摘 6）。
+    const html = join(w.project, 'c.html');
+    writeFileSync(html, '<title>確認</title>');
+    const url = (await pagePut(se, html, { kind: 'confirm' })).find(l => l.startsWith('URL: '))?.slice(5) ?? '';
+    w.pass(31_000);
+    const asked = await askCeo(se, { url, items: ['案'], waitingFor: '案' });
+    expect(asked.join('\n')).toContain('写し: 【copy】→ tpm/ai');
+    expect(sent(w).filter(l => l.heading === 'copy').at(-1)).toMatchObject({ recipient: { key: 'tpm/ai' }, sender: { key: 't-ab12' } });
+    // 部下の TPM メンバーは roster answer を打てない（CEO と話すのは Director。指摘 1）。
+    await expect(answer(sub, 't-ab12', { text: '「案 A」', urls: [url] })).rejects.toThrow(/CEO と話す組織の上の TPM 側の行/);
+    // Director の答えは、班の TPM メンバーへ【director-notify】で写る（指摘 6）。
+    w.pass(31_000);
+    const out = await answer(w.tpm, 't-ab12', { text: '「案 A」', urls: [url] });
+    expect(out.join('\n')).toContain('写し: 【director-notify】→ tpm/ai');
+    expect(sent(w).filter(l => l.heading === 'director-notify').at(-1)).toMatchObject({ recipient: { key: 'tpm/ai' }, noReply: true });
+    // 下にメンバーの居る部下の TPM メンバーは閉じられない（指摘 4）。
+    await expect(close(w.tpm, 'tpm/ai')).rejects.toThrow(/下に、まだメンバーが居ます（t-ab12）/);
+    // 部下の TPM メンバーが落ちても、Director は同じ assign で起こし直せる（指摘 3）。動いている間は断る。
+    await expect(assign(w.tpm, 'tpm/ai', { role: 'tpm', cwd: ai, wait: 0 })).rejects.toThrow(/もう動いています/);
+    w.tpm.ports.of('file:1').runtime.stop('file:1');
+    await assign(w.tpm, 'tpm/ai', { role: 'tpm', cwd: ai, wait: 0 });
+    expect(readRole(w.tpm, 'tpm/ai')).toMatchObject({ role: 'tpm', team: ai, boss: 'director' });
+    expect(readRole(w.tpm, 'tpm/ai')?.address).not.toBe('file:1');
   });
 });

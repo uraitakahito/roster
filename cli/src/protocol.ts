@@ -350,6 +350,8 @@ export const HEADINGS = {
   'merge-request': { from: 'role', turn: 'oneway' },
   'not-yet': { from: 'role', turn: 'oneway' },
   'recreated': { from: 'role', turn: 'oneway' },
+  // メンバーが CEO への確認（【ask-ceo】。組織の上の Director へ届く）を送った時に、自分の班の TPM メンバーへ送る写し（返事は要らない。t-wr54 の review-7 の指摘 6）。
+  'copy': { from: 'role', turn: 'oneway' },
   'brief': { from: 'tpm', turn: 'request' },
   'answer': { from: 'tpm', record: '決定', turn: { answers: ['ask-ceo'] } },
   'notify': { from: 'tpm', turn: { answers: ['ask-tpm', 'ask-devops', 'ask-lead'], optional: true } },
