@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { castlistUrl } from './castlist.ts';
-import { composeRolesConfig, GUARDS, readRolesConfig, rolesConfigFile, strictest, type InfraEnv } from './config.ts';
+import { composeRolesConfig, GUARDS, OWNER_GUARDS, readRolesConfig, rolesConfigFile, strictest, type InfraEnv } from './config.ts';
 import type { Context } from './context.ts';
 import { editRolesConfig, type ConfigEdit, type InfraDecl } from './jsonc-edit.ts';
 import { parseJsonc } from './jsonc.ts';
@@ -15,6 +15,29 @@ import { parseJsonc } from './jsonc.ts';
  * setup が作らない物（builder・review・container-system・castlist の版上げと移行）の足し忘れは、roster start --verbose が extraSharedNames で挙げる。
  */
 export const SHARED_INFRA = ['castlist', 'castlist-upgrade', 'castlist-migrate', 'nats', 'artifact-shelf', 'pagetray', 'lightboard', 'builder', 'review', 'container-system'] as const;
+
+/**
+ * 在れば写す共有の物の名（t-sgnw）。写す元の folders の repo の宣言から来る、持ち主の決まった環境。SHARED_INFRA と違い、無くても写す元を探すのを止めない
+ * （ai の小さい repo 1 つが無い・名が替わるだけで、基盤の写しがみな止まらないように。t-sgnw の review-3 の指摘 2）。写す元に無い名は roster start --verbose が出す。
+ */
+export const OPTIONAL_SHARED_INFRA = ['heptascope', 'actions-stopwatch', 'four-keys', 'openmetadata', 'authzdesk', 'stopwatch-view'] as const;
+
+/** 写す名: 基盤の名と、在れば写す名のうち写す元に在る物。 */
+const copiedNames = (source: Record<string, InfraEnv> | undefined): string[] =>
+  [...SHARED_INFRA, ...OPTIONAL_SHARED_INFRA.filter(name => source?.[name] !== undefined)];
+
+/** 在れば写す名のうち、写す元に無い物（roster start --verbose が出す）。 */
+export const absentOptionalNames = (source: CopySource): string[] => OPTIONAL_SHARED_INFRA.filter(name => source.infra[name] === undefined);
+
+/**
+ * 写しに書く持ち主（t-sgnw）: 写す元の folder の名。写す先が写す元そのもの（ai の folder で roster start を打った時）なら書かない（ai の DevOps が自分の環境に断られないように）。
+ */
+export const copyOwner = (project: string, source: CopySource): string | undefined =>
+  resolve(project) === resolve(source.dir) ? undefined : basename(source.dir);
+
+/** 写す宣言の持ち主: 持ち主が効く手続き（TPM に相談・PM の承認）の環境だけ。 */
+const wantOwner = (env: InfraEnv, owner: string | undefined): string | undefined =>
+  owner !== undefined && OWNER_GUARDS.includes(env.guard) ? owner : undefined;
 
 /** 共有の物を宣言する repo の folder の名（--verbose が、一覧に無い名を挙げる時に見る）。 */
 const SHARED_REPOS = ['roster', 'artifact-shelf', 'castlist', 'lightboard', 'message-records'];
@@ -73,20 +96,27 @@ export function extraSharedNames(source: CopySource): string[] {
     .map(([name]) => name);
 }
 
-/** 足りない名（宣言が無い）と古い名（写す元の match の項目が無いか、手続きが写す元より弱い）。 */
+/** 足りない名（宣言が無い）と古い名（写す元の match の項目が無いか、手続きが写す元より弱いか、持ち主が写す元の名と違う）。 */
 export interface SharedGaps {
   missing: string[]
   stale: string[]
 }
 
-/** 合わせた設定の infra を、共有の物の一覧と写す元（無ければ名だけ）に照らす。 */
-export function sharedGaps(infra: Record<string, InfraEnv>, source?: Record<string, InfraEnv>): SharedGaps {
-  const missing = SHARED_INFRA.filter(name => infra[name] === undefined);
-  const stale = SHARED_INFRA.filter((name) => {
+/**
+ * 合わせた設定の infra を、共有の物の一覧と写す元（無ければ名だけ）に照らす。owner は写しに書く持ち主（copyOwner。写す元そのものなら undefined）。
+ * 持ち主は、合わせた設定の欄（project の folder 自身の設定の物だけ。config.ts の composeRolesConfig）と比べる。lightboard・heptascope のように
+ * repo の宣言で名が在っても、自身の設定に持ち主が無ければ古いと見て、写しを足す（t-sgnw の review-4 の提案 1）。
+ */
+export function sharedGaps(infra: Record<string, InfraEnv>, source?: Record<string, InfraEnv>, owner?: string): SharedGaps {
+  const names = copiedNames(source);
+  const missing = names.filter(name => infra[name] === undefined);
+  const stale = names.filter((name) => {
     const now = infra[name];
     const want = source?.[name];
     if (now === undefined || want === undefined) return false;
-    return want.match.some(m => !now.match.includes(m)) || GUARDS.indexOf(now.guard) < GUARDS.indexOf(want.guard);
+    const ownerWanted = wantOwner(want, owner);
+    return want.match.some(m => !now.match.includes(m)) || GUARDS.indexOf(now.guard) < GUARDS.indexOf(want.guard)
+      || (ownerWanted !== undefined && now.owner !== ownerWanted);
   });
   return { missing, stale };
 }
@@ -94,6 +124,8 @@ export function sharedGaps(infra: Record<string, InfraEnv>, source?: Record<stri
 /** w で書く物。 */
 export interface CopyPlan {
   source: CopySource
+  /** 写しに書く持ち主（copyOwner。写す元そのものなら無い）。 */
+  owner?: string
   /** 書く file（project の folder の設定。symlink なら書く時に link の先を引く）。 */
   file: string
   edit: ConfigEdit
@@ -110,18 +142,22 @@ export function copyPlan(ctx: Pick<Context, 'env' | 'config' | 'project'>, looku
   const { source } = lookup;
   const own = ctx.config.sources[0];
   const ownInfra = own?.config.infra ?? {};
-  const { missing, stale } = sharedGaps(ctx.config.infra, source.infra);
+  const owner = copyOwner(ctx.project, source);
+  const { missing, stale } = sharedGaps(ctx.config.infra, source.infra, owner);
   const add: Record<string, InfraDecl> = {};
   const merge: Record<string, InfraDecl> = {};
   for (const name of [...missing, ...stale]) {
     const want = source.infra[name]!;
     const had = ownInfra[name];
-    if (had === undefined) add[name] = { guard: want.guard, match: [...want.match] };
-    else merge[name] = { guard: strictest(had.guard, want.guard), match: want.match.filter(m => !had.match.includes(m)) };
+    const guard = had === undefined ? want.guard : strictest(had.guard, want.guard);
+    const ownerOf = wantOwner({ ...want, guard }, owner);
+    const withOwner = ownerOf === undefined ? {} : { owner: ownerOf };
+    if (had === undefined) add[name] = { guard, match: [...want.match], ...withOwner };
+    else merge[name] = { guard, match: want.match.filter(m => !had.match.includes(m)), ...withOwner };
   }
   const castlist = castlistUrl(ctx) === undefined ? source.castlist : undefined;
   if (castlist === undefined && Object.keys(add).length === 0 && Object.keys(merge).length === 0) return undefined;
-  return { source, file: own?.file ?? rolesConfigFile(ctx.project), edit: { ...(castlist === undefined ? {} : { castlist }), add, merge } };
+  return { source, ...(owner === undefined ? {} : { owner }), file: own?.file ?? rolesConfigFile(ctx.project), edit: { ...(castlist === undefined ? {} : { castlist }), add, merge } };
 }
 
 const RULE = '━'.repeat(40);
@@ -132,8 +168,10 @@ const MANUAL = '写す元の folder で roster infra list を打ち、共有の�
  * 宣言が無いと、共有の物を止める命令を guard が止めない（ほかの project で TPM メンバーを起こした時に起きる。AI-61）。
  * 写す元を読めない時・見つからない時は、名が無いことだけで出し、手で写す手順を添える。
  */
-export function sharedInfraWarning(ctx: Pick<Context, 'config'>, lookup: SourceLookup): string[] {
-  const { missing, stale } = sharedGaps(ctx.config.infra, lookup.kind === 'found' ? lookup.source.infra : undefined);
+export function sharedInfraWarning(ctx: Pick<Context, 'config' | 'project'>, lookup: SourceLookup): string[] {
+  const { missing, stale } = lookup.kind === 'found'
+    ? sharedGaps(ctx.config.infra, lookup.source.infra, copyOwner(ctx.project, lookup.source))
+    : sharedGaps(ctx.config.infra);
   if (missing.length === 0 && stale.length === 0) return [];
   const own = ctx.config.sources[0]?.file ?? '.claude/roles/config.jsonc';
   const how = lookup.kind === 'found'
@@ -145,7 +183,7 @@ export function sharedInfraWarning(ctx: Pick<Context, 'config'>, lookup: SourceL
     RULE,
     '⚠ 警告: この project の設定に、共有の物の守り（infra の宣言）が足りません',
     ...(missing.length === 0 ? [] : [`  無い名: ${missing.join('・')}`]),
-    ...(stale.length === 0 ? [] : [`  古い名（写す元より match の項目が足りないか、手続きが弱い）: ${stale.join('・')}`]),
+    ...(stale.length === 0 ? [] : [`  古い名（写す元より match の項目が足りないか、手続きが弱いか、持ち主が写す元と違う）: ${stale.join('・')}`]),
     `  ${own} と、集める folder（folders。無ければ直下）の設定を合わせても足りないので、`,
     '  共有の台帳・NATS・ページの置き場・画面のサーバー・builder などを止める命令を、guard が止めません。',
     how,
@@ -164,6 +202,7 @@ export function copyLines(plan: CopyPlan): string[] {
     ...(plan.edit.castlist === undefined ? [] : [`  castlist の宛先: ${plan.edit.castlist}（書いた後は、この台帳が起きていないと起こせません。roster start も台帳が起きるまで止まる）`]),
     ...(add.length === 0 ? [] : [`  足す名: ${add.join('・')}`]),
     ...(merge.length === 0 ? [] : [`  合わせる名（match の項目を足し、手続きは厳しい方）: ${merge.join('・')}`]),
+    ...(plan.owner === undefined ? [] : [`  持ち主: ${plan.owner}（TPM に相談・PM の承認の名に書く。持ち主でない project の DevOps の手は、guard が見る）`]),
   ];
 }
 
@@ -185,7 +224,8 @@ function damage(before: Record<string, unknown>, after: Record<string, unknown>)
     const next = now[name];
     if (next === undefined) return `infra.${name} が消える`;
     for (const key of Object.keys(env)) {
-      if (key === 'guard') continue;
+      // 手続きは厳しい方へ、持ち主は写す元の名へ書き替える（t-sgnw）。
+      if (key === 'guard' || key === 'owner') continue;
       if (key === 'match') {
         if (!(env.match as string[]).every(m => (next.match as string[]).includes(m))) return `infra.${name}.match の項目が消える`;
       }
@@ -226,7 +266,7 @@ export function writeCopy(project: string, plan: CopyPlan, now: Date): CopyWritt
     writeFileSync(tmp, text, { mode });
     chmodSync(tmp, mode);
     const config = composeRolesConfig(project, tmp);
-    const left = sharedGaps(config.infra, plan.source.infra);
+    const left = sharedGaps(config.infra, plan.source.infra, plan.owner);
     if (left.missing.length > 0 || left.stale.length > 0) throw new Error(`書いた後も足りない名が残る: ${[...left.missing, ...left.stale].join('・')}`);
     if (plan.edit.castlist !== undefined && config.castlist === undefined) throw new Error('書いた後も castlist の宛先が読めない');
     const broken = damage(readObject(original), readObject(text));

@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest';
 import { judge } from '../src/guard.ts';
 import { chromeLaunch, chromeSuggestion } from '../src/guard-chrome.ts';
 
-const ask = (command: string) => judge({ command, role: 'software-engineer', config: { infra: {}, trackers: { jira: [], github: [] } }, approvals: {}, now: new Date('2026-11-28T00:00:00Z') });
+const ask = (command: string) => judge({ command, role: 'software-engineer', project: 'ai', config: { infra: {}, trackers: { jira: [], github: [] } }, approvals: {}, now: new Date('2026-11-28T00:00:00Z') });
 
 const CHROME = '"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"';
 const TESTING = '"$HOME/.cache/puppeteer/chrome/mac_arm-156.0.8078.47/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing"';

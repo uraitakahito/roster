@@ -67,6 +67,15 @@ describe('editRolesConfig（コメントと並びを残して書き足す。t-c3
     expect(parseJsonc(out)).toEqual({ infra: { queue: { guard: 'tpm', match: ['a', 'b'] } } });
   });
 
+  test('持ち主: 足す名は match の後ろに書き、合わせる名は無ければ足し、在れば値を替える（同じなら替えない。t-sgnw）', () => {
+    const added = editRolesConfig('{ "infra": {} }', { add: { queue: { ...queue, owner: 'ai' } }, merge: {} }, NOTE);
+    expect(parseJsonc(added)).toEqual({ infra: { queue: { ...queue, owner: 'ai' } } });
+    const text = '{\n  "infra": {\n    "queue": { "guard": "tpm", "match": ["stop fake-queue"] }, // 写した\n    "box": { "guard": "tpm", "match": ["stop fake-box"], "owner": "web" }\n  }\n}\n';
+    const out = editRolesConfig(text, { add: {}, merge: { queue: { guard: 'tpm', match: [], owner: 'ai' }, box: { guard: 'tpm', match: [], owner: 'ai' } } }, NOTE);
+    expect(out).toBe('{\n  "infra": {\n    "queue": { "guard": "tpm", "match": ["stop fake-queue"], "owner": "ai" }, // 写した\n    "box": { "guard": "tpm", "match": ["stop fake-box"], "owner": "ai" }\n  }\n}\n');
+    expect(editRolesConfig(out, { add: {}, merge: { box: { guard: 'tpm', match: [], owner: 'ai' } } }, NOTE)).toBe(out);
+  });
+
   test('同じ回に足すのと合わせるのを両方できる', () => {
     const text = '{\n  "infra": {\n    "queue": { "guard": "free", "match": ["a"] }\n  }\n}\n';
     const out = editRolesConfig(text, { add: { tray: { guard: 'tpm', match: ['p'] } }, merge: { queue: { guard: 'tpm', match: ['b'] } } }, NOTE);

@@ -1,5 +1,5 @@
 // guard: メンバーが使う道具を、実行の前に見て、通すか止めるかを決める（Claude Code の PreToolUse hook から呼ばれる）。
-// 止めるのは次の (1)〜(10)（ほかに、guard() が秘密の file・agent type ごとの守り・castlist・メッセージの分を見る。commands/infra.ts）。(1) project の設定（infra。直下の folder の設定の宣言も合わせる）に書いた環境に触る命令で、手続きを踏んでいない物。
+// 止めるのは次の (1)〜(10)（ほかに、guard() が秘密の file・agent type ごとの守り・castlist・メッセージの分を見る。commands/infra.ts）。(1) project の設定（infra。直下の folder の設定の宣言も合わせる）に書いた環境に触る命令で、手続きが許さない物（「TPM に相談」は DevOps Engineer メンバーなら通す。相談は人の手順。持ち主の欄（t-sgnw）は段 1 では記録だけ）。
 // (2) 連携と課題管理の道具の直打ち（roster を通さないと、記録と状態が抜ける）。
 // (3) メンバーが置き場のページと file を消す命令: 消す要求を直に送る curl と、置き場の CLI（artifact-shelf。前の名の pagetray と、その新しい名の message-records も）の消す命令
 //     （消してよいのは TPM メンバーだけ。roster page delete・roster file delete もメンバーからは止まる）。
@@ -25,7 +25,7 @@
 // どれも字で見るので、防げるのは「うっかり」まで。script に包んだ命令や、shell の redirect での書き込みはすり抜ける。確実な守りは、メンバーに渡す権限の方で行う。
 import { existsSync, realpathSync } from 'node:fs';
 import { basename, dirname, join, resolve, sep } from 'node:path';
-import { envLabel, type InfraEnv, type RolesConfig } from './config.ts';
+import { envLabel, OWNER_GUARDS, type InfraEnv, type RolesConfig } from './config.ts';
 import { chromeLaunch, chromeReason } from './guard-chrome.ts';
 import type { RoleName } from './protocol.ts';
 import { rawCommands, scanCommand, SHELLS, shellQuote, splitCommands, splitCommandsMarked, SUBSTITUTED } from './shell.ts';
@@ -573,6 +573,8 @@ export interface Asked {
   command: string
   /** 打ったメンバー。TPM メンバーと、roster が起こしていない session は undefined。 */
   role: RoleName | undefined
+  /** 打った project の folder の名（basename($ROSTER_PROJECT)。持ち主の欄と比べる。t-sgnw）。 */
+  project: string
   config: Pick<RolesConfig, 'infra' | 'trackers'>
   /** 環境の名前 → 承認。 */
   approvals: Record<string, Approval | undefined>
@@ -1110,8 +1112,34 @@ function touchOf(command: string, env: InfraEnv): Touch | undefined {
   return items.some(variable) ? 'variable' : undefined;
 }
 
+/** 手を打つ者: 役と、打った project の folder の名（持ち主の欄と比べる。t-sgnw）。 */
+export interface Who {
+  role: RoleName | undefined
+  project: string
+}
+
+/**
+ * 持ち主でない project の DevOps Engineer メンバーの手を断るか（t-sgnw）。段 1 は断らず、hook と roster infra run が owner-guard.jsonl に記録するだけ。
+ * 段 3 で true にする（計画 plan-3 の 3-3 の条件が揃ってから）。
+ */
+export const OWNER_REFUSES = false;
+
+/**
+ * 持ち主でない project の DevOps Engineer メンバーの手か。そうなら持ち主の名を返す（ほかは undefined）。
+ * 見るのは、持ち主の欄のある「TPM に相談」「PM の承認」の環境だけ（DevOps でない手は、持ち主に依らず judgeEnv が断る）。
+ */
+export function foreignOwner(env: InfraEnv, who: Who): string | undefined {
+  if (who.role !== INFRA_ROLE || env.owner === undefined || !OWNER_GUARDS.includes(env.guard)) return undefined;
+  return env.owner === who.project ? undefined : env.owner;
+}
+
+/** 持ち主でない project の DevOps Engineer メンバーの手を断る訳（段 3）。 */
+const ownerReason = (name: string, env: InfraEnv, owner: string, who: Who): string =>
+  `環境 ${envLabel(name, env)} の持ち主は ${owner} の project です。${who.project} の DevOps Engineer メンバーは打てません。roster ask tpm で ${who.project} の TPM メンバーに頼んでください（TPM メンバーが roster other-tpm ask ${owner} で、持ち主の TPM メンバーに頼みます）。`;
+
 /** 環境 1 つについて、このメンバーが今、変えてよいか。 */
-export function judgeEnv(name: string, env: InfraEnv, role: RoleName | undefined, approval: Approval | undefined, now: Date): Verdict {
+export function judgeEnv(name: string, env: InfraEnv, who: Who, approval: Approval | undefined, now: Date): Verdict {
+  const { role } = who;
   if (env.guard === 'free') return { allow: true };
   if (env.guard === 'pm-only') {
     return { allow: false, reason: `環境 ${envLabel(name, env)} の手は Product Manager だけのものです（どのメンバーも、承認があっても打てない）。Product Manager が自分の terminal で直に打ちます。打ってほしい 1 行と訳を確認のページに書き（roster page put）、roster ask pm で送ってください。` };
@@ -1119,6 +1147,8 @@ export function judgeEnv(name: string, env: InfraEnv, role: RoleName | undefined
   if (role !== INFRA_ROLE) {
     return { allow: false, reason: `環境 ${envLabel(name, env)} を変えてよいのは DevOps Engineer メンバーだけです。roster ask devops --what … --why … で TPM メンバーに頼んでください。` };
   }
+  const owner = foreignOwner(env, who);
+  if (OWNER_REFUSES && owner !== undefined) return { allow: false, reason: ownerReason(name, env, owner, who) };
   if (env.guard === 'tpm') return { allow: true };
   if (approval !== undefined && now.getTime() < Date.parse(approval.until)) return { allow: true };
   const expired = approval === undefined ? '' : `（承認は ${approval.until} で切れた）`;
@@ -1143,12 +1173,20 @@ const DEEP_HINT = `（sh -c・eval・ssh に渡す字を、${MAX_DEPTH} 重よ�
 /** 止めた訳に添える字（当たり方ごと）。 */
 const HINTS: Record<Touch, string> = { named: '', unnamed: UNNAMED_HINT, variable: VARIABLE_HINT, verb: VERB_HINT, deep: DEEP_HINT };
 
+/** 命令が触る環境のうち、持ち主でない project の DevOps Engineer メンバーの手になる物（環境の名と持ち主。段 1 の記録に使う。t-sgnw）。持ち主の欄が 1 つも無ければ、当たりを探さない。 */
+export function foreignTouches(asked: Pick<Asked, 'command' | 'role' | 'project' | 'config'>): { env: string, owner: string }[] {
+  const who = { role: asked.role, project: asked.project };
+  const owned = Object.entries(asked.config.infra).filter(([, env]) => foreignOwner(env, who) !== undefined);
+  if (owned.length === 0) return [];
+  return touched(asked.command, Object.fromEntries(owned)).map(env => ({ env, owner: asked.config.infra[env]!.owner! }));
+}
+
 /** 命令を通すか。環境の手続きを先に見て、次に道具の直打ちを見る。 */
 export function judge(asked: Asked): Verdict {
   for (const name of touched(asked.command, asked.config.infra)) {
     const env = asked.config.infra[name];
     if (env === undefined) continue;
-    const verdict = judgeEnv(name, env, asked.role, asked.approvals[name], asked.now);
+    const verdict = judgeEnv(name, env, { role: asked.role, project: asked.project }, asked.approvals[name], asked.now);
     if (!verdict.allow) return { allow: false, reason: `${verdict.reason}${HINTS[touchOf(asked.command, env) ?? 'named']}` };
   }
   const commands = splitCommands(asked.command);

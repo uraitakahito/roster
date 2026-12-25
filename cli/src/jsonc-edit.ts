@@ -5,10 +5,12 @@ import type { Guard } from './config.ts';
 import { blankJsonc, parseJsonc, stringEnd } from './jsonc.ts';
 import { TpmError } from './skill-sets.ts';
 
-/** 書く宣言 1 つ（守りの欄だけ）。 */
+/** 書く宣言 1 つ（守りの欄と、持ち主の欄。t-sgnw）。 */
 export interface InfraDecl {
   guard: Guard
   match: string[]
+  /** 持ち主の project の folder の名（merge では、在れば値を替え、無ければ match の後ろに足す）。 */
+  owner?: string
 }
 
 /** 書き足す中身。 */
@@ -92,7 +94,7 @@ interface Entry {
 }
 
 const declText = (name: string, d: InfraDecl): string =>
-  `${JSON.stringify(name)}: { "guard": ${JSON.stringify(d.guard)}, "match": [${d.match.map(m => JSON.stringify(m)).join(', ')}] }`;
+  `${JSON.stringify(name)}: { "guard": ${JSON.stringify(d.guard)}, "match": [${d.match.map(m => JSON.stringify(m)).join(', ')}]${d.owner === undefined ? '' : `, "owner": ${JSON.stringify(d.owner)}`} }`;
 
 /** text の位置 i の行の頭の位置。 */
 const lineStartOf = (text: string, i: number): number => text.lastIndexOf('\n', i - 1) + 1;
@@ -169,6 +171,12 @@ function editLf(text: string, edit: ConfigEdit, note: string): string {
       const lastItem = match.items.at(-1);
       const items = d.match.map(m => JSON.stringify(m)).join(', ');
       if (d.match.length > 0) inserts.push(lastItem === undefined ? { at: match.close!, text: items } : { at: lastItem.end, text: `, ${items}` });
+      // 持ち主: 在れば値を替え（同じなら替えない）、無ければ match の配列の後ろに足す（t-sgnw）。
+      if (d.owner !== undefined) {
+        const owner = env?.members?.find(m => m.key === 'owner')?.value;
+        if (owner === undefined) inserts.push({ at: match.end, text: `, "owner": ${JSON.stringify(d.owner)}` });
+        else if (JSON.parse(both.slice(owner.start, owner.end)) !== d.owner) inserts.push({ at: owner.start, end: owner.end, text: JSON.stringify(d.owner) });
+      }
     }
   }
   if (top.length > 0) inserts.push(...insertMembers(base, comments, root, top, note));
