@@ -268,7 +268,7 @@ describe('共有の物の一覧の漏れ', () => {
   test('roster setup が作る物は、みな SHARED_INFRA に在る', () => {
     const dir = realpathSync(mkdtempSync(join(tmpdir(), 'roster-shared-setup-')));
     const root = join(import.meta.dirname, '..', '..');
-    const runs = serviceRuns({ root, now: () => new Date(), config: composeRolesConfig(dir) }, CASTLIST);
+    const runs = serviceRuns({ root, now: () => new Date(), project: dir, config: composeRolesConfig(dir) }, CASTLIST);
     // メッセージの記録の環境の名は、前の名の物を片付けるまで pagetray のまま（AI-110）。
     const envOf = (name: string): string => name === 'message-records' ? 'pagetray' : name;
     expect(Object.keys(runs).map(envOf).filter(name => !(SHARED_INFRA as readonly string[]).includes(name))).toEqual([]);

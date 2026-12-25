@@ -382,7 +382,7 @@ const isWorktree = (root: string): boolean => {
  * 段 3〜6 の container を作って起こす命令の語。運用の docs の「起こす」と同じ形（docs の 1 行と同じかは、試験 setup.test.ts が docs の字を読んで当てる）。
  * castlist は castlist.ts の castlistRunArgs（roster castlist upgrade と同じ在り処）。
  */
-export function serviceRuns(ctx: Pick<Context, 'root' | 'now' | 'config'>, url: string): Record<'castlist' | 'nats' | 'artifact-shelf' | 'message-records' | typeof BOARD.name, string[]> {
+export function serviceRuns(ctx: Pick<Context, 'root' | 'now' | 'config' | 'project'>, url: string): Record<'castlist' | 'nats' | 'artifact-shelf' | 'message-records' | typeof BOARD.name, string[]> {
   return {
     'castlist': castlistRunArgs(ctx, url),
     'nats': ['container', 'run', '-d', '--name', 'roster-nats', '-p', '127.0.0.1:4222:4222', '-v', 'roster-nats-data:/data', '-v', `${join(ctx.root, 'nats')}:/etc/nats:ro`, pinnedImage(ctx.root, 'nats'), '-c', '/etc/nats/nats-server.conf'],
@@ -401,18 +401,30 @@ export function serviceRuns(ctx: Pick<Context, 'root' | 'now' | 'config'>, url: 
 export const STOPWATCH_VIEW_LINK = 'http://127.0.0.1:8820';
 
 /**
+ * 画面の組織の段の上に立つ project の folder の名（lightboard の `<頭>_DIRECTOR_PROJECT`）。打った project の設定の欄 director
+ * （上司の Director の project）、無ければ設定の欄 title が director の project 自身の名。どちらも無ければ undefined（渡さない。
+ * lightboard は組織の段を描かないだけ）。lightboard は folder の最後の段で project を名指すので、folder の名をそのまま渡す。
+ */
+export function directorProject(ctx: Pick<Context, 'config' | 'project'>): string | undefined {
+  if (ctx.config.director !== undefined) return ctx.config.director;
+  return ctx.config.paneTitle === 'director' ? basename(ctx.project) : undefined;
+}
+
+/**
  * 画面のサーバー（段 7）を作る 1 行。名・口・環境変数の頭は board.ts の表の行（段 7 は BOARD）、渡す値は設定の board（t-5f7p）。
  * 返事の先を付け始めた時刻は、設定に無ければ作る時刻（新しい環境には前の頼みが無いので、作る時刻でよい。plan-4 の気になる所）。
  * 任意の聞く先（four-keys・actions-stopwatch）は、設定に書いた物だけを渡す。
  * 上の帯の stopwatch-view の link の頭は、いつも渡す（STOPWATCH_VIEW_LINK）。
+ * 組織の段の上に立つ project（lightboard 1.13.0 の `<頭>_DIRECTOR_PROJECT`。t-pdu8）は、引ける時だけ渡す（directorProject）。
  */
-export function boardRun(ctx: Pick<Context, 'root' | 'now' | 'config'>, board: Board): string[] {
+export function boardRun(ctx: Pick<Context, 'root' | 'now' | 'config' | 'project'>, board: Board): string[] {
   const env = (name: string, value: string): string[] => ['-e', `${board.envPrefix}_${name}=${value}`];
   const set = ctx.config.board ?? {};
   const optional = [
     ...(set.fourKeysUrl === undefined ? [] : env('FOUR_KEYS_URL', set.fourKeysUrl)),
     ...(set.actionsStopwatchUrl === undefined ? [] : env('ACTIONS_STOPWATCH_URL', set.actionsStopwatchUrl)),
   ];
+  const director = directorProject(ctx);
   const upstream = [
     ...env('CASTLIST_URL', `http://${CASTLIST_CONTAINER}:8080`),
     ...env('ARTIFACT_SHELF_URL', 'http://artifact-shelf.box:8080'),
@@ -420,6 +432,7 @@ export function boardRun(ctx: Pick<Context, 'root' | 'now' | 'config'>, board: B
     ...optional,
     ...env('STOPWATCH_VIEW_LINK_URL', STOPWATCH_VIEW_LINK),
     ...env('EXCHANGES_SINCE', set.exchangesSince ?? ctx.now().toISOString().replace(/\.\d+Z$/, 'Z')),
+    ...(director === undefined ? [] : env('DIRECTOR_PROJECT', director)),
   ];
   return ['container', 'run', '-d', '--name', board.name, '-p', `127.0.0.1:${board.port}:8080`, '-m', '200M', '-c', '1', ...upstream, pinnedImage(ctx.root, board.name)];
 }
