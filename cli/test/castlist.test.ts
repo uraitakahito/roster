@@ -1458,6 +1458,8 @@ describe('TPM 側の行の名の接頭辞（t-wr54）', () => {
       { prefix: 'web-capture-tpm', role: 'tpm', key: 'tpm/web-capture' },
     ]);
     expect(new Set([director, ai, web].map(m => m.prefix)).size).toBe(3);
+    // 名簿の行の無い session（$ROSTER_KEY の無い、CEO の terminal など）は、行を読まず boss も持たない。
+    expect(of({}, '/p/x')).not.toHaveProperty('boss');
   });
 
   test('Staff Engineer メンバーと Auditor も、名簿の行の boss をそのまま持つ（画面の上下にどう使うかは lightboard が決める。t-rjfm）', () => {
