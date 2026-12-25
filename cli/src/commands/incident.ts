@@ -10,17 +10,16 @@ import { registerMigrate } from './ledger-migrate.ts';
 import { TPM_TITLE } from '../protocol.ts';
 import { assertKey, isAlive, readRole, requireTpmSide } from '../roster.ts';
 import { TpmError } from '../skill-sets.ts';
-import { roleOf } from './infra.ts';
 import { DEFAULT_MINUTES, incidentTimeline } from './timeline.ts';
-import { envOf } from '../env.ts';
 import { sentLog } from '../renamed.ts';
+import { keyOf, roleOf } from '../self.ts';
 
 /** 台帳に roster incident add で書くのは TPM メンバーだけ（メンバーと Auditor は【incident】で書く）。 */
 const requireAdder = (ctx: Context): void => requireTpmSide(ctx, 'roster incident add', 'roster incident add で書くのは TPM メンバーです。メンバーは roster report incident "<起きた事実>" --type <種類> で書いてください');
 
 /** 台帳を見直す・扱いを決める・追いかけるのは、TPM メンバーと Auditor（ほかのメンバーは書くだけ）。 */
 function requireLedgerSide(ctx: Context): void {
-  if (envOf(ctx.env, 'KEY') && roleOf(ctx.env) !== 'auditor') {
+  if (keyOf(ctx.env) && roleOf(ctx.env) !== 'auditor') {
     throw new TpmError('台帳を見直す・扱いを決めるのは TPM メンバーと Auditor です。メンバーは roster report incident "<起きた事実>" --type <種類> で書いてください');
   }
 }

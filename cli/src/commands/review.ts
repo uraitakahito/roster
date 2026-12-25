@@ -4,7 +4,6 @@
 import type { Command } from 'commander';
 import { createContext, type Context } from '../context.ts';
 import { patchReview, readReviews, recordHead, sameTarget, VERDICTS, type Review, type Verdict } from '../reviews.ts';
-import { envOf } from '../env.ts';
 import { actor } from '../evidence.ts';
 import { markAllowed } from './review-marks.ts';
 import { checkoutPull, removePlace, reviewGit } from '../review-place.ts';
@@ -13,6 +12,7 @@ import { CLIS } from '../protocol.ts';
 import { isAlive, isRepoMember, isStaffKey, readRole, repoMemberKeys, requireRole, staffKey, subjectOfStaffKey, writeRole } from '../roster.ts';
 import { TpmError } from '../skill-sets.ts';
 import { sentLog } from '../renamed.ts';
+import { keyOf, selfOf } from '../self.ts';
 
 /** 時刻の字（ISO）を、月日と時分にする。 */
 const short = (iso: string): string => iso.slice(5, 16).replace('T', ' ');
@@ -76,7 +76,7 @@ export function openReviewLines(ctx: Context, key: string): string[] {
  * 「Needs changes」でも通す（見た commit の確かめは残る）。打てるのは役割の無い session（TPM メンバー・CEO の terminal）だけ。
  */
 export async function reviewAllow(ctx: Context, n: number, options: { note: string, url?: string }): Promise<string[]> {
-  if (envOf(ctx.env, 'ROLE')) throw new TpmError('roster review allow は、役割の無い session（TPM メンバー・CEO の terminal）だけが打ちます。メンバーは roster ask tpm --review <番号> で TPM メンバーに上げてください');
+  if (selfOf(ctx.env).roleText) throw new TpmError('roster review allow は、役割の無い session（TPM メンバー・CEO の terminal）だけが打ちます。メンバーは roster ask tpm --review <番号> で TPM メンバーに上げてください');
   const review = readReviews(ctx).find(r => r.n === n);
   if (review === undefined) throw new TpmError(`レビューの頼み #${n} はありません（roster review list で見る）`);
   if (review.verdict !== 'reject') throw new TpmError(`レビュー #${n} の判定は「${review.verdict === undefined ? 'まだ' : VERDICTS[review.verdict]}」です。roster review allow が受けるのは「Needs changes」だけです`);
@@ -101,7 +101,7 @@ export async function reviewAllow(ctx: Context, n: number, options: { note: stri
  * 打てるのは役割の無い session（TPM メンバー・CEO の terminal）だけ（どの課題で Codex を使うかは、CEO が決める）。
  */
 export function reviewCli(ctx: Context, key: string, cli: string): string[] {
-  if (envOf(ctx.env, 'ROLE')) throw new TpmError('roster review cli は、役割の無い session（TPM メンバー・CEO の terminal）だけが打ちます。メンバーは roster ask tpm で TPM メンバーに頼んでください');
+  if (selfOf(ctx.env).roleText) throw new TpmError('roster review cli は、役割の無い session（TPM メンバー・CEO の terminal）だけが打ちます。メンバーは roster ask tpm で TPM メンバーに頼んでください');
   const named = CLIS.find(c => c === cli);
   if (named === undefined) throw new TpmError(`CLI は ${CLIS.join('・')} のどれかにしてください（${cli}）`);
   if (isStaffKey(key)) throw new TpmError(`課題の Key を書いてください（${subjectOfStaffKey(key)}）。名指しは、課題のメンバーの行に書きます`);
@@ -127,7 +127,7 @@ export function reviewCli(ctx: Context, key: string, cli: string): string[] {
 export function reviewCheckout(ctx: Context, url: string): string[] {
   const key = placeKey(ctx);
   const { tree, head } = checkoutPull(ctx, key, url);
-  const self = envOf(ctx.env, 'KEY') ?? '';
+  const self = keyOf(ctx.env) ?? '';
   if (isStaffKey(self)) recordHead(ctx, key, url, head, self);
   return [`PR の head を出した: ${tree}（${head.slice(0, 7)}）`];
 }
@@ -217,7 +217,7 @@ function imageOption(value: string | undefined): ReviewImage | undefined {
 
 /** 打ったメンバーの、レビューの場所の Key（Staff Engineer メンバーなら、見ている課題の Key）。 */
 function placeKey(ctx: Context): string {
-  const key = envOf(ctx.env, 'KEY');
+  const key = keyOf(ctx.env);
   if (key === undefined) throw new TpmError('レビューの場所は、課題のメンバーと Staff Engineer メンバーから使います（$ROSTER_KEY がありません）');
   return isStaffKey(key) ? subjectOfStaffKey(key) : key;
 }

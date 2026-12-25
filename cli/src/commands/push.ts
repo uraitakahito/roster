@@ -9,8 +9,8 @@ import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readdirSync
 import { isAbsolute, join, normalize } from 'node:path';
 import type { Context } from '../context.ts';
 import { originRepo } from '../doc-mismatch.ts';
-import { envOf } from '../env.ts';
 import { parseJsonc } from '../jsonc.ts';
+import { keyOf, selfOf } from '../self.ts';
 
 /** 終了コード（roster watch に合わせる）。 */
 export const PUSH_EXIT = { pushed: 0, error: 1, pushFailed: 2, failed: 10 } as const;
@@ -488,8 +488,8 @@ function repoName(ctx: Context, root: string): string {
 /** roster push の本体。 */
 export function push(ctx: Context, options: PushOptions): PushResult {
   const at = ctx.now();
-  const key = envOf(ctx.env, 'KEY');
-  const role = envOf(ctx.env, 'ROLE');
+  const key = keyOf(ctx.env);
+  const role = selfOf(ctx.env).roleText;
   const root = gitLine(ctx, options.cwd, ['rev-parse', '--show-toplevel']);
   const base = { at: at.toISOString(), ...(key === undefined ? {} : { key }), ...(role === undefined ? {} : { role }) };
   const finish = (record: Omit<PushRecord, 'at' | 'key' | 'role'>, lines: string[]): PushResult => {

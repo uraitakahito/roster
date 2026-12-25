@@ -15,8 +15,8 @@ import type { TrackerWrite } from '../tracker/recorded.ts';
 import { returnedIds, seenTimes, type Seen } from '../seen.ts';
 import { memberSessionsAt, sessionUrl } from './castlist-read.ts';
 import { putPage } from './page.ts';
-import { roleOf } from './infra.ts';
 import { currentHeading, sentLog } from '../renamed.ts';
+import { roleOf } from '../self.ts';
 
 /** 件の前後を拾う分の既定。 */
 export const DEFAULT_MINUTES = 30;

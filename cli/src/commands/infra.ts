@@ -6,7 +6,7 @@ import { projectStateDirsIn, State } from '../state.ts';
 import type { Context } from '../context.ts';
 import { recordGuardStop, recordReviewGuardHit } from '../evidence.ts';
 import { commandOf, foreignOwner, foreignTouches, judge, judgeEnv, judgeMcp, judgeWrite, OWNER_REFUSES, readApprovals, removeApproval, writeApproval, writeOf, type Verdict, type Who } from '../guard.ts';
-import { ROLE_NAMES, type Cli, type RoleName } from '../protocol.ts';
+import { type Cli } from '../protocol.ts';
 import { markCodexHook } from '../codex.ts';
 import { requireTpmSide } from '../roster.ts';
 import { TpmError } from '../skill-sets.ts';
@@ -15,19 +15,13 @@ import { mailGuard, settleWaiter } from './mail.ts';
 import { pagesDir } from './store.ts';
 import { ledgerDir } from '../incidents.ts';
 import { checkReviewCommand } from '../review-guard.ts';
-import { envOf } from '../env.ts';
 import { DEPENDABOT_SCANNER, judgeDependabotScanner } from '../dependabot/scanner-guard.ts';
 import { agentTypeOf, FIGURE_FIXER, judgeFigureFixer } from '../figure/fixer-guard.ts';
 import { judgeShipReader, SHIP_READER } from '../ship/reader-guard.ts';
 import { judgeForkAgent } from '../fork-agent-guard.ts';
+import { keyOf, roleOf } from '../self.ts';
 
 const GUARD_LABEL = { 'free': '自由', 'tpm': 'TPM に相談（DevOps Engineer メンバーだけ）', 'ceo': 'CEO の承認（DevOps Engineer メンバーだけ）', 'ceo-only': 'CEO だけ（どのメンバーも打てない）' } as const;
-
-/** 打ったメンバー。$ROSTER_ROLE が無ければ、TPM メンバーか、roster が起こしていない session。 */
-export function roleOf(env: NodeJS.ProcessEnv): RoleName | undefined {
-  const role = envOf(env, 'ROLE');
-  return (ROLE_NAMES as string[]).includes(role ?? '') ? role as RoleName : undefined;
-}
 
 /** 手を打つ者: 役と、打った project の folder の名（持ち主の欄と比べる。t-sgnw）。 */
 export const whoOf = (ctx: Pick<Context, 'env' | 'project'>): Who => ({ role: roleOf(ctx.env), project: basename(ctx.project) });
@@ -54,7 +48,7 @@ function recordOwnerHits(ctx: Context, hits: { env: string, owner: string }[], c
   try {
     const at = ctx.now().toISOString();
     for (const { env, owner } of hits) {
-      const line: OwnerHit = { at, env, owner, project: basename(ctx.project), role: roleOf(ctx.env), key: envOf(ctx.env, 'KEY'), command, via };
+      const line: OwnerHit = { at, env, owner, project: basename(ctx.project), role: roleOf(ctx.env), key: keyOf(ctx.env), command, via };
       ctx.state.append(OWNER_GUARD_LOG, line);
     }
   }
@@ -160,7 +154,7 @@ export function infraRun(ctx: Context, name: string, command: string[]): { lines
   const [cmd = '', ...args] = command;
   const r = ctx.exec(cmd, args);
   const at = ctx.now().toISOString();
-  ctx.state.append('infra.jsonl', { at, env: name, role: roleOf(ctx.env), key: envOf(ctx.env, 'KEY'), command, status: r.status });
+  ctx.state.append('infra.jsonl', { at, env: name, role: roleOf(ctx.env), key: keyOf(ctx.env), command, status: r.status });
   return { lines: [r.stdout.trimEnd(), r.stderr.trimEnd()].filter(l => l !== ''), status: r.status, at };
 }
 

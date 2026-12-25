@@ -7,7 +7,7 @@ import { givePermit, MAX_MINUTES, permitOpen, permitRow, PERMITS_FILE, permitsDi
 import { assertKey } from '../roster.ts';
 import { shellQuote } from '../shell.ts';
 import { TpmError } from '../skill-sets.ts';
-import { roleOf } from './infra.ts';
+import { roleOf } from '../self.ts';
 
 /** 待たせた時（時刻の重なる許しが在って、書かなかった）の終了コード。 */
 export const HEAVY_BUSY = 10;

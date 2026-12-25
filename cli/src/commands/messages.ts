@@ -32,11 +32,11 @@ import { lookMain, namedList, parsePr } from '../watch.ts';
 import { briefPrNow } from '../brief.ts';
 import { prNow, PR_NOW_HEAD } from '../pr-now.ts';
 import { returnedIds, seenTimes, type SeenAt } from '../seen.ts';
-import { envOf } from '../env.ts';
 import { claimNamed, deliveredLines, endedLines, gateFile, goneWaiter, markPassed, noticedFile, ownName, passedIds, recipientName, recordDelivered, type Claim, type GateMark, type GoneWaiter, type NoticedMark } from '../mail.ts';
 import { MAILROOM_LIMITS, type Counts, type Recipient, type Stored } from '../mailroom/types.ts';
 import { selfParty, TPM_PARTY, type Party } from '../party.ts';
 import { currentWaitKind, sentLog } from '../renamed.ts';
+import { keyOf } from '../self.ts';
 
 export { selfParty, TPM_PARTY, type Party } from '../party.ts';
 
@@ -191,7 +191,7 @@ export function queueDown(ctx: Context, not: string, e: unknown): QueueDownError
  * メッセージキューが応えない時に、次にする事の字。メンバー（$ROSTER_KEY がある）は、TPM メンバーにも送れず、CEO にじかに聞かない決まりなので、
  * 止まった事を返答に書く（決まりの文の「メッセージキューが応えない時」と同じ）。TPM メンバーは、CEO に確かめる。
  */
-const queueDownNext = (ctx: Pick<Context, 'env'>): string => envOf(ctx.env, 'KEY')
+const queueDownNext = (ctx: Pick<Context, 'env'>): string => keyOf(ctx.env)
   ? 'TPM メンバーにも送れないので、止まった事を返答に書き（メッセージキュー（NATS）が動いているかは、CEO が確かめる）'
   : 'メッセージキュー（NATS）が動いているかを CEO に確かめ';
 
@@ -566,7 +566,7 @@ export async function assertRead(ctx: Context, who: string, from?: string, actio
  * メンバーでない Claude Code の session（人の terminal など）が印を付けると、TPM メンバーが読まないまま、その物が「見せた」になる。
  */
 export function isMember(ctx: Context): boolean {
-  if (envOf(ctx.env, 'KEY')) return true;
+  if (keyOf(ctx.env)) return true;
   return tpmSeat(ctx) !== undefined;
 }
 
@@ -1041,7 +1041,7 @@ export function wait(ctx: Context, kind: WaitKind, what: string, options: { hand
     ctx.state.write(waitFile(address), { ...record, hand: folded.n });
     return [`状態: ${text}`, `台帳の件に寄せた（打ち直し。新しい件にしない）: ${incidentLine(folded)}`];
   }
-  const incident = addIncident(ctx, { key: envOf(ctx.env, 'KEY') || 'tpm', source: 'ceo-hand', text: what, tags: [CEO_HAND] });
+  const incident = addIncident(ctx, { key: keyOf(ctx.env) || 'tpm', source: 'ceo-hand', text: what, tags: [CEO_HAND] });
   ctx.state.write(waitFile(address), { ...record, hand: incident.n });
   return [`状態: ${text}`, `台帳に入れた: ${incidentLine(incident)}`, ...tagLines(ctx, incident)];
 }

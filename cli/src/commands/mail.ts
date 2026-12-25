@@ -16,6 +16,7 @@ import { runCodex } from '../codex.ts';
 import { recordInputTime } from './input-time.ts';
 import { addIncident, ledgerBlocked, writeIncident } from '../incidents.ts';
 import { sentLog } from '../renamed.ts';
+import { keyOf } from '../self.ts';
 
 /** hook の入力（stdin の JSON）のうち、読む欄。 */
 export interface HookInput {
@@ -783,7 +784,7 @@ const recordProject = (ctx: Pick<Context, 'state'>, m: Pick<Stored, 'labels'>): 
  * どの行も、1 通につき 1 度だけ出る。配りの口が誤りの時は、何も出さずに終わる（呼んだ命令を止めない）。
  */
 export async function tidyMail(ctx: Context, options: { sweep: boolean }): Promise<string[]> {
-  if (envOf(ctx.env, 'KEY') !== undefined) return [];
+  if (keyOf(ctx.env) !== undefined) return [];
   const out: string[] = [];
   try {
     const room = await ctx.mailroom();
@@ -882,7 +883,7 @@ export async function mailQueue(ctx: Context, stdin: string, text: string, queue
   const what = failed === undefined
     ? `会話の列に字を積んだが、${QUEUE_WAIT_MS / 1000} 秒の内に回が始まらなかった（回が長いと立つことがある。字は列に残っている。メンバーが次に動く時に渡る）`
     : `会話の列に字を積めなかった（${failed}）。渡す字は、メンバーに渡っていない`;
-  const incident = addIncident(ctx, { key: envOf(ctx.env, 'KEY') ?? '', source: 'watch', type: 'reliability', tags: [GONE_WAITER_TAG], text: `Codex CLI のメンバー ${name} を、待つ者が起こせなかった: ${what}` });
+  const incident = addIncident(ctx, { key: keyOf(ctx.env) ?? '', source: 'watch', type: 'reliability', tags: [GONE_WAITER_TAG], text: `Codex CLI のメンバー ${name} を、待つ者が起こせなかった: ${what}` });
   if (!await sendFoundIncident(ctx, incident, [])) writeIncident(ctx, { ...incident, unsent: true });
   return false;
 }

@@ -4,11 +4,11 @@
 // roster pr merge は CI を見ない（judgeMerge は判定と head だけ）ので、「CI がみな通った」をここで確かめてから merge する。
 // merge したかは、gh pr merge の終了コードでなく、PR の state（MERGED）で決める（5xx で落ちても merge 済みのことがあり、merge queue では 0 でも OPEN のまま）。
 import type { Context } from '../context.ts';
-import { envOf } from '../env.ts';
 import { TpmError } from '../skill-sets.ts';
 import { githubDown, span } from '../watch.ts';
 import { mergedLines, prepareMerge, runMerge, type MergeMethod, type MergePlan } from './pr.ts';
 import { assertNotTooLong, SPENT_LINE, WATCH_EXIT, WATCH_LOG, WATCH_MINUTES, watchMain, watchPr, type WatchOptions, type WatchRecord, type WatchResult } from './watch.ts';
+import { keyOf, selfOf } from '../self.ts';
 
 /**
  * roster ship の終了コード。merge した後の終わり方は 0・11・12・21・31 だけ、merge していない終わり方は 1・10・20・30 だけ、
@@ -171,8 +171,8 @@ export async function ship(ctx: Context, url: string, options: ShipOptions = {})
   const watchOptions = (minutes: number, again?: string): WatchOptions => ({ timeout: Math.max(0, minutes), ...(again === undefined ? {} : { again }), ...notMine });
   const finish = (code: number, lines: string[], merged: boolean | undefined, cause?: Cause): WatchResult => {
     const seconds = Math.round((ctx.now().getTime() - start) / 1000);
-    const key = envOf(ctx.env, 'KEY');
-    const role = envOf(ctx.env, 'ROLE');
+    const key = keyOf(ctx.env);
+    const role = selfOf(ctx.env).roleText;
     const record: WatchRecord = {
       at: new Date(start).toISOString(),
       kind: 'ship',

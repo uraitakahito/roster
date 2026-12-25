@@ -7,8 +7,8 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { checkChromeArgs, chromeArgs, DEVTOOLS_PORT_FILE, flagValue, normalizeChromeArgs, readDevToolsPort, readListeningPort, resolveChrome } from '../chrome.ts';
 import type { Context } from '../context.ts';
-import { envOf } from '../env.ts';
 import { TpmError } from '../skill-sets.ts';
+import { keyOf } from '../self.ts';
 
 /** 起こした・止めた記録の file（state の中）。 */
 export const CHROME_RECORD = 'chrome.jsonl';
@@ -129,7 +129,7 @@ function prepare(ctx: Context, args: string[], options: ChromeOptions, ops: Chro
   }
   // 旗は、一時の folder を作る前に見る（断った時に folder を残さない。review-3 の指摘 5）。
   checkChromeArgs({ ...launch, profile: tmpdir() });
-  const key = (envOf(ctx.env, 'KEY') ?? 'x').replaceAll(/[^A-Za-z0-9.-]/g, '-');
+  const key = (keyOf(ctx.env) ?? 'x').replaceAll(/[^A-Za-z0-9.-]/g, '-');
   const profile = mkdtempSync(join(tmpdir(), `roster-chrome-${key}-`));
   return { exe, profile, own: true, full: chromeArgs({ ...launch, profile }) };
 }
@@ -224,7 +224,7 @@ export async function chromeStart(ctx: Context, args: string[], options: ChromeO
     await tidyUp(ctx, ops, profile, own);
     throw new TpmError([`Chrome（pid ${pid}）が CDP の口を開きませんでした（10 秒）。止めて片付けました。log の終わり:`, ...tail.map(l => `  ${l}`)].join('\n'));
   }
-  ctx.state.append(CHROME_RECORD, { event: 'start', at: new Date(since).toISOString(), pid, key: envOf(ctx.env, 'KEY'), exe, profile, ownProfile: own, log, port } satisfies ChromeRecord);
+  ctx.state.append(CHROME_RECORD, { event: 'start', at: new Date(since).toISOString(), pid, key: keyOf(ctx.env), exe, profile, ownProfile: own, log, port } satisfies ChromeRecord);
   return [
     `起こした: pid ${pid}（${exe}）`,
     `CDP: http://127.0.0.1:${port}`,
@@ -236,7 +236,7 @@ export async function chromeStart(ctx: Context, args: string[], options: ChromeO
 
 /** roster chrome list: 自分の Key が start で起こし、まだ動いている物（Key が無ければ、みな）。 */
 export function chromeList(ctx: Context, ops: ChromeOps = realChromeOps): string[] {
-  const key = envOf(ctx.env, 'KEY');
+  const key = keyOf(ctx.env);
   const alive = aliveStarts(records(ctx), ops).filter(r => key === undefined || r.key === key);
   if (alive.length === 0) return ['動いている Chrome は無い'];
   return alive.map(r => `pid ${r.pid}  CDP http://127.0.0.1:${r.port}  ${r.at}  profile ${r.profile}${key === undefined ? `  Key ${r.key ?? '-'}` : ''}`);

@@ -10,12 +10,11 @@ import { reviewCopy } from '../figure/review-copy.ts';
 import { TpmError } from '../skill-sets.ts';
 import { readRole } from '../roster.ts';
 import { copyRefs, fileImport, findFiles, removeFiles, type FileRecord } from './file.ts';
-import { roleOf } from './infra.ts';
 import { assertRead } from './messages.ts';
 import { inState, isStorePage, party, REPLY_LABELS, setReply, type Party, type ReplyState } from './reply.ts';
 import { compareStored, down, fetchTo, inStore, KEY, localPath, pageKey, pagesDir, pagesRequest, pagesUrl, PROJECT, reason, removeLocal, requireKey, requirePageKey, selfAddress, sender, senderRefused, writeCopy } from './store.ts';
-import { envOf } from '../env.ts';
 import { formerNameUsed } from '../renamed.ts';
+import { keyOf, roleOf } from '../self.ts';
 
 /**
  * ページの種類。file の名の頭になる（`<種類>-<番号>.html`）。置き場は名の一覧を持たないので、種類を足すのはここだけ。
@@ -103,7 +102,7 @@ export function assertSeenByFilled(html: string): void {
  * メンバーは、自分宛ての物（TPM メンバーと、レビューの相手から）を見る。TPM メンバーは、--key のメンバーから来た物だけを見る（名簿に無い Key なら見ない）。
  */
 async function assertReadBeforePut(ctx: Context, keyOption?: string): Promise<void> {
-  if (envOf(ctx.env, 'KEY')) {
+  if (keyOf(ctx.env)) {
     await assertRead(ctx, '相手', undefined, 'put');
     return;
   }

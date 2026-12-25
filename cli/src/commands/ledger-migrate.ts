@@ -12,7 +12,7 @@ import { actor } from '../evidence.ts';
 import { legacyLedgers, ledger, ledgerDir, projectName, projectStateOf, readIncidentsAsWritten, readMark, RETIRED, type Incident, type LedgerMark } from '../incidents.ts';
 import { TpmError } from '../skill-sets.ts';
 import { State } from '../state.ts';
-import { roleOf } from './infra.ts';
+import { roleOf } from '../self.ts';
 
 const LOCK = 'migrating.lock';
 const MARK = 'migrated.jsonc';

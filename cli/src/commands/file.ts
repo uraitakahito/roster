@@ -7,9 +7,9 @@ import { basename, join } from 'node:path';
 import type { Context } from '../context.ts';
 import { SECRETS } from '../secrets.ts';
 import { TpmError } from '../skill-sets.ts';
-import { roleOf } from './infra.ts';
 import type { PageRecord } from './page.ts';
 import { compareStored, down, fetchTo, inStore, KEY, localPath, pageKey, pagesDir, pagesRequest, pagesUrl, PROJECT, reason, removeLocal, requireKey, selfAddress, sender, senderRefused, writeCopy } from './store.ts';
+import { roleOf } from '../self.ts';
 
 /** 置き場が返す、file 1 つの記録（中身は入らない）。 */
 export interface FileRecord {
