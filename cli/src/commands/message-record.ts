@@ -159,6 +159,15 @@ export function recopyMessageRecord(ctx: Context, sent: Sent, progress?: Message
   track(ctx, sent, put(ctx, sent, progress, undefined, undefined, true));
 }
 
+/**
+ * 写せなかった物を、1 通打ち直して済むのを待ち、写せなかった訳を返す（置けたら undefined。投げない）。写しの記録の file には書かない
+ * （roster mail recopy が、名指した folder の file を書かずに打つため）。
+ */
+export async function recopyNow(ctx: Context, sent: Sent, progress?: MessageProgress): Promise<string | undefined> {
+  const note = await put(ctx, sent, progress, undefined, undefined, true);
+  return note === undefined || note.placed !== undefined ? undefined : note.reason;
+}
+
 /** 始めた写しを、済むまで pending に持つ。残す物があれば（写せなかった・送り手を付けずに置いた）写しの記録に 1 行残す（それも書けなければ、何もしない）。 */
 function track(ctx: Context, sent: Sent, putting: Promise<Pick<MessageRecordNote, 'reason' | 'placed'> | undefined>): void {
   const copying = putting

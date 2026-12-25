@@ -1,13 +1,13 @@
 // 置き場に写せなかった物の打ち直し（commands/mail.ts の recopyRecords・roster mail recopy。t-w6aq）。
 // 届いた印の写しが 1 度落ちると、置き場の記録が「まだ届いていない」（waiting）のまま残り、lightboard の未着の欄に何週も出ていた。
-import { cpSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { close } from '../src/commands/tpm-side.ts';
 import { mailPrompt, mailRecopy, tidyMail } from '../src/commands/mail.ts';
 import { MESSAGE_RECORD_FAILURES_FILE, messageRecordsSettled, OLD_MESSAGE_RECORD_FAILURES_FILE, type MessageRecordNote } from '../src/commands/message-record.ts';
-import { notify } from '../src/commands/messages.ts';
+import { notify, TPM_PARTY } from '../src/commands/messages.ts';
 import { hello } from '../src/commands/role-side.ts';
 import type { World } from './helpers.ts';
 import { claim, natsWorld, TPM } from './mail-helpers.ts';
@@ -90,7 +90,7 @@ describe('置き場に写せなかった物の打ち直し', () => {
     expect(w.store.messagePuts).toHaveLength(retried);
   });
 
-  test('roster mail recopy --state: ほかの状態の folder の物（前の名の写しの記録も）を、その folder の名の project に置く。メンバーからは打てない', async () => {
+  test('roster mail recopy --state: 名指した folder の物（前の名の写しの記録も）を、その folder の名の project に置く。--dry-run は一覧だけ。folder の file は書かない', async () => {
     const w = await natsWorld();
     claim(w, w.se, 200);
     await notify(w.tpm, 't-x7k2', { text: '届く物' });
@@ -100,10 +100,23 @@ describe('置き場に写せなかった物の打ち直し', () => {
     const other = join(mkdtempSync(join(tmpdir(), 'roster-recopy-')), '-Users-me-projects-old');
     cpSync(w.tpm.state.dir, other, { recursive: true });
     writeFileSync(join(other, OLD_MESSAGE_RECORD_FAILURES_FILE), `${JSON.stringify({ at: '2026-11-20T12:00:01.000Z', id, reason: '404 置き場が、この roster の呼ぶ操作を持たない' })}\n`);
-    expect(await mailRecopy(w.tpm, { state: other })).toEqual([`写しを打ち直した: 1 通（${other}。また写せなかった物は ${MESSAGE_RECORD_FAILURES_FILE} に残り、次の片付けで打ち直す）`]);
+    const before = readdirSync(other, { recursive: true }).length;
+    const line = `- ${id} 【notify】${TPM_PARTY} → t-x7k2（2026-11-20T12:00:00.000Z に送った）: delivered（prompt・2026-11-20T12:00:00.000Z）`;
+    const puts = w.store.messagePuts.length;
+    expect(await mailRecopy(w.tpm, { state: other, dryRun: true })).toEqual(['打ち直す物: 1 通（project -Users-me-projects-old。--dry-run なので打っていない）', line]);
+    expect(w.store.messagePuts).toHaveLength(puts);
+    // 置き場が応えない時は、結果の行に訳を出し、folder には書かない。
+    w.store.down = true;
+    expect(await mailRecopy(w.se, { state: other })).toEqual(['打ち直した: 1 通（project -Users-me-projects-old）', `${line} → 写せなかった（置き場が応えない）`]);
+    w.store.down = false;
+    expect(await mailRecopy(w.se, { state: other })).toEqual(['打ち直した: 1 通（project -Users-me-projects-old）', `${line} → 置いた`]);
     const moved = [...w.store.messages.values()].find(r => r.id === id && r.project === basename(other));
-    expect(moved).toMatchObject({ state: 'delivered', via: 'prompt' });
-    await expect(mailRecopy(w.se, {})).rejects.toThrow(/roster mail recopy/);
+    expect(moved).toMatchObject({ state: 'delivered', via: 'prompt', deliveries: 1 });
+    expect(moved).not.toHaveProperty('sessionRef');
+    expect(readdirSync(other, { recursive: true })).toHaveLength(before);
     await expect(mailRecopy(w.tpm, { state: join(other, 'none') })).rejects.toThrow(/がありません/);
+    // --id で絞る。無い id を名指せば、打たずに止まる。
+    expect(await mailRecopy(w.tpm, { state: other, id: [id], dryRun: true })).toEqual(['打ち直す物: 1 通（project -Users-me-projects-old。--dry-run なので打っていない）', line]);
+    await expect(mailRecopy(w.tpm, { state: other, id: [id, 'no-such'] })).rejects.toThrow(/no-such/);
   });
 });

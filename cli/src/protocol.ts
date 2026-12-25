@@ -130,7 +130,6 @@ export const COMMANDS = [
   'mail wait',
   'mail prompt',
   'mail left',
-  'mail recopy',
   'four-keys backfill',
   'castlist upgrade',
   'castlist session-start',

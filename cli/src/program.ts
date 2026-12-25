@@ -618,9 +618,12 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
     });
   mail.command('left').description('（TPM メンバーが打つ）メッセージキュー（NATS）に残っている物を、受け手ごとに出す（読むだけ）')
     .action(async () => print(await mailLeft(createContext())));
-  mail.command('recopy').description('（TPM メンバーが打つ）メッセージの記録（message-records）に写せなかった物を、手元の記録から作り直して今すぐ打ち直す（片付けも 1 時間に 1 度打ち直す）')
-    .option('--state <folder>', 'ほかの状態の folder（退いた project の folder など）の物を打ち直す。記録は、その folder の名の project に置く')
-    .action(async (options: { state?: string }) => print(await mailRecopy(createContext(), options)));
+  // help に出さない（退いた project の folder の記録を 1 度だけ打ち直す道。今の folder は片付けが打ち直す。t-w6aq）。
+  mail.command('recopy', { hidden: true }).description('メッセージの記録（message-records）に写せなかった物を、名指した状態の folder の手元の記録から作り直して打ち直す')
+    .requiredOption('--state <folder>', '状態の folder（退いた project の folder など）。記録は、その folder の名の project に置く')
+    .option('--dry-run', '打つ物の一覧を出すだけ')
+    .option('--id <id...>', '打つ物を、名指した id（メッセージの id）に絞る')
+    .action(async (options: { state: string, dryRun?: boolean, id?: string[] }) => print(await mailRecopy(createContext(), options)));
   const fourKeys = program.command('four-keys').description('開発の Four Keys（four-keys）: 起こし直しを送る（infra run と setup が送る。four-keys を設定していなければ何もしない）');
   fourKeys.command('backfill').description('infra.jsonl の過去の起こし直しを four-keys に送る（生きた送りと同じ id なので、2 度打っても 1 件）')
     .option('--dry-run', '送らずに、送る物を並べる')
