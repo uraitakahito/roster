@@ -748,14 +748,25 @@ roster を動かす環境に NATS の CLI（`nats`。[nats-io/natscli](https://g
 
 NATS の release を見て、`.nats-version` を新しい版と digest にする PR を出す（つなぎの試験 `nats-e2e` が、その image に向けて通る）。`nats-e2e` は、同じ digest の image を ECR Public（`public.ecr.aws/docker/library/nats`）から取る。まだ載っていない digest だと image を取る段で落ちるので、載るのを待って流し直す。merge の後に、container を新しい版で作り直す（volume はそのまま付ける）。
 
-## Director との道（ほかの project の TPM メンバーへ送る道）
+## 組織と班
 
-上の project の TPM メンバー（Director）と部下の project の TPM メンバーが、CEO の貼り付けなしに送り合う道（決まりは[決まりの仕組み](/protocol/)の「ほかの project の TPM メンバーへ送る道」と「上の project の TPM メンバー（Director）との道」）。部下の TPM メンバーどうしでじかに送る仲間の道は外した（Director を通す。CEO の決め 2026-12-26 t-wr54）。使うには、両方の TPM 側の行が名乗っている事（名簿の行に宛先が在る）が要る。
+いくつもの project を、Director が 1 つの組織にまとめて受け持つ形（t-wr54）。組織は設定の欄 `org` が真の project（engineering）で、班は設定の欄 `director` が組織を名指す project（ai・web-capture）。
 
-- **すぐ止める**: CEO が止めると言ったら、どちらかの TPM メンバーが `roster cross-project off <相手の project> --ceo "<言葉>"` を打つ。両方の状態の folder に印を立て、両向きの送りを断る。箱に残った物は、今のまま渡る（害は無い）。
-- **命令が止めた時**: 2 人の間で 1 時間に 40 通に届くか、相手からの物にすぐ応えた送りが両向きで 6 回続くと、命令が同じ印を立て、台帳に 1 件書く（tag `other-tpm`）。TPM メンバーは CEO に上げ、`roster cross-project list <相手の project>` で答えの無い頼みと続けての往復を見せる。
-- **戻す**: `roster cross-project on <相手の project> --ceo "<CEO の言葉>"`。命令が止めた時も、戻すのはこれだけ（戻した時から数え直す）。止めた・戻した記録は `other-tpm/switches.jsonl` に残る。
-- **見る**: メッセージの記録の画面（lightboard の `/messages`）には、送った側の project の記録として出る（見出しは【ask-director】【report-director】【instruct】【director-notify】。画面の名は lightboard 1.13.0 から。宛先の project は、記録の `toProject`（pagetray 4.1.0 から）に在る）。返事は返した側の project の記録に載るが、課題の一覧・課題 1 つの画面・相関図の課題のパネルでは、返事の先の頼みの課題にも入り、その頼みを閉じる（lightboard 1.2.0 から）。受けた側が渡した時刻は、同じ記録の「届いた」に書き足される。2 人の間の今は `roster cross-project list`、件の前後は `roster incident timeline`（相手の行も並ぶ）。
+- **状態の folder は組織に 1 つ**（`~/.local/state/roster/org-<組織の project の path>`）。Director・部下の TPM メンバー・そのメンバー・Staff Engineer メンバー・Auditor が、みなこれを使う。班の区切りは名簿の行の `team`（班の project の folder）と `boss`（じかの上の Key）で持ち、設定・課題管理・infra の持ち主は、行の `team` の設定を読む。`$ROSTER_STATE` の無い命令（CEO の terminal）は、打った folder から組織を探して選ぶ。
+- **組織の見つけ方**（`cli/src/org.ts`）: 打った folder から、自分 → 設定の `director` の欄が名指す兄弟 → 直下にちょうど 1 つ → 上の folder（home まで）の順に、`org` が真の設定を探す。設定が在っても `org` も `director` も無い folder（repo の push の設定だけの folder など）は、上へたどる（どこで打っても組織の Director が起きる）。見つからなければ、打った folder が組織（Director の無い設定。TPM メンバー 1 人の組織）。
+- **起こし方**: CEO は、組織の folder か班の folder で `roster start` を打つと、組織で Director（`org` が無ければ TPM メンバー）を起こす。部下の TPM メンバーは、Director が `roster assign tpm/<班> --role tpm --cwd <班の folder>` で起こす（Key は `tpm/<班の folder の名>`。班の設定の `director` が組織を名指す時だけ。落ちた部下も同じ命令で起こし直す）。閉じるのは `roster close tpm/<班>` で、その班のメンバーが名簿に残っている間は断る（先に班の課題を閉じる）。居場所の中からの素の `roster start` は guard が止める。Auditor は、CEO がどこで `roster audit start` を打っても組織で起き、写しと決定は Director へ届く。
+- **送り**: 成果・merge の知らせ・【end】・問いは行の `boss` へ、思わぬ出来事・共有の環境の頼み・TPM メンバーへの相談は班の TPM メンバー（`boss` をたどった最初の TPM 側の行）へ届く。【ask-ceo】は、メンバーからも、組織の上の TPM 側の行（Director）へ届き、班の TPM メンバーには【copy】の写しが行く。`roster answer` を打てるのは Director だけで、答えは班の TPM メンバーへ【director-notify】の写しが行く（返事は要らない）。課題の記録の先は、Director の設定の課題管理で決まる（班にだけ書いた課題管理は、組織の設定の `folders` に班の repo を入れて読ませる）。
+- **片付けと、ほかの班の行**: 名簿全体に掛かる片付け（届かない物・期限切れ・名簿に無い受け手の掃除・状態の字・トークンの数の取り込み）は Director だけがする。止まった Codex の Staff の起こし直しは、部下の TPM メンバーは自分の班の Staff だけ。部下の TPM メンバーの `close`・`dismiss`・`notify`・`review allow`・`assign` は、自分の班の行にだけ打てる（Director はどの行にも打てる）。
+- **班ごとの file**: folders の控え（`config-folders/<班>.jsonc`）と CEO の承認（`approvals/<班>/<環境>.jsonc`）は班ごと（班の名は、班の project の folder の path 全体から作る）。`roster infra approve|revoke` は `--team <班>` で班を名指す（Director と CEO の terminal だけがほかの班を名指せる。部下の TPM メンバーは自分の班だけ）。
+
+## Director との道
+
+Director と部下の TPM メンバーが送り合う道（決まりは[決まりの仕組み](/protocol/)の「Director と部下の TPM メンバーの道」）。部下の TPM メンバーどうしでじかに送る道は無い（Director を通す。CEO の決め 2026-12-26 t-wr54）。使うには、両方の TPM 側の行が名乗っている事（名簿の行に宛先が在る）が要る。
+
+- **すぐ止める**: CEO が止めると言ったら、どちらかが `roster director-route off <相手の Key> --ceo "<言葉>"` を打つ。両向きの送りを断る。箱に残った物は、今のまま渡る（害は無い）。
+- **命令が止めた時**: 2 人の間で 1 時間に 40 通に届くか、相手からの物にすぐ応えた送りが両向きで 6 回続くと、命令が止めの印を立て、台帳に 1 件書く（tag `other-tpm`）。CEO に上げ、`roster director-route list <相手の Key>` で答えの無い頼みと続けての往復を見せる。
+- **戻す**: `roster director-route on <相手の Key> --ceo "<CEO の言葉>"`。命令が止めた時も、戻すのはこれだけ（戻した時から数え直す）。止めた・戻した記録は `director-route/switches.jsonl` に残る。
+- **見る**: メッセージの記録の画面（lightboard の `/messages`）には、組織の記録として出る（見出しは【ask-director】【report-director】【instruct】【director-notify】）。2 人の間の今は `roster director-route list`、件の前後は `roster incident timeline`。
 
 ## 1.0.0 への切り替え（済み）
 

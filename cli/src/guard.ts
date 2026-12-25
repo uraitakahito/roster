@@ -511,6 +511,8 @@ function pushesDefault(command: string): string[] | undefined {
 
 /** Auditor を起こす命令。CEO が自分の手で打つ物なので、TPM メンバーとメンバーが道具として打つのは止める。 */
 const AUDIT_START = /^roster audit start\b/;
+/** TPM 側の行を起こす命令（CEO が自分の terminal で打つ。部下の TPM メンバーは Director が roster assign --role tpm で起こす。t-wr54）。 */
+const ROSTER_START = /^roster start\b/;
 
 /**
  * 新しい環境の準備の命令（roster setup）か。CEO が自分の terminal で打つ物（sudo の手を含む）なので、どのメンバーからも止める（--check だけの時は通す）。
@@ -565,9 +567,9 @@ function killsByPattern(words: string[]): boolean {
 }
 
 /** roster の、メッセージを送る命令と、ページを置く命令（送る前の検査を通る物）。 */
-const SENDS = /^roster (?:(?:ask|report|notify|answer|dismiss|assign|member|instruct)\b|page put\b|other-tpm (?:ask|notify)\b)/;
+const SENDS = /^roster (?:(?:ask|report|notify|answer|dismiss|assign|member|instruct)\b|page put\b)/;
 
-/** 命令の中に、roster の送る命令（ask・report・notify・answer・dismiss・assign・member・instruct・page put・other-tpm ask・other-tpm notify）があるか。単純な命令の頭だけを見る。 */
+/** 命令の中に、roster の送る命令（ask・report・notify・answer・dismiss・assign・member・instruct・page put）があるか。単純な命令の頭だけを見る。 */
 export const sendsMessage = (command: string): boolean => splitCommands(command).some(words => SENDS.test(words.join(' ')));
 
 /** 命令の字のどこかにこれを書くと、道具の直打ちとページ・file を消す命令を通す（roster 自身の開発と試しのため。止めた訳は頭に書くよう勧める。環境の手続きと、読むだけのメンバーの守りと、Auditor を起こす命令と、pattern で process に合図を送る命令と、メンバーの素の git push と、Chrome の直起こしと、merge の直打ちと、判定の守りを外す命令には効かない）。 */
@@ -1231,6 +1233,9 @@ export function judge(asked: Asked): Verdict {
     if (!verdict.allow) return { allow: false, reason: `${verdict.reason}${builderRebuildHint(rebuild)}` };
   }
   const commands = splitCommands(asked.command);
+  if (commands.some(words => ROSTER_START.test(words.join(' ')))) {
+    return { allow: false, reason: 'roster start は、CEO が自分の terminal で打ちます（組織の Director か TPM メンバーを起こす）。部下の TPM メンバーは、Director が roster assign tpm/<班> --role tpm --cwd <班の folder> で起こします。' };
+  }
   if (commands.some(words => AUDIT_START.test(words.join(' ')))) {
     return { allow: false, reason: 'Auditor を起こすのは CEO です。roster audit start は、CEO が自分の手で打ちます（Auditor は TPM メンバーの回し方も見るので、TPM メンバーとメンバーは起こさない）。' };
   }
@@ -1290,21 +1295,25 @@ export function judge(asked: Asked): Verdict {
   return { allow: true };
 }
 
-const approvalFile = (name: string): string => `approvals/${name}.jsonc`;
+/**
+ * 承認の file（班ごと: `approvals/<班>/<環境>.jsonc`。班は班の project の folder の path 全体から作る名。config-folders と同じ。review-7 の指摘 9）。組織の状態の folder に班がいくつも入るので、
+ * ある班に出た CEO の承認が、同じ名の環境で、ほかの班にも効かないように分ける（t-wr54）。
+ */
+const approvalFile = (team: string, name: string): string => `approvals/${team.replaceAll(/[^A-Za-z0-9._-]/g, '-')}/${name}.jsonc`;
 
-/** 設定にある環境ごとの承認を読む。承認が無い環境は undefined。 */
-export function readApprovals(state: State, infra: Record<string, InfraEnv>): Record<string, Approval | undefined> {
-  return Object.fromEntries(Object.keys(infra).map(name => [name, state.read<Approval>(approvalFile(name))]));
+/** 設定にある環境ごとの、班の承認を読む。承認が無い環境は undefined。 */
+export function readApprovals(state: State, infra: Record<string, InfraEnv>, team: string): Record<string, Approval | undefined> {
+  return Object.fromEntries(Object.keys(infra).map(name => [name, state.read<Approval>(approvalFile(team, name))]));
 }
 
-/** 環境の承認を書く（`roster infra approve`）。 */
-export function writeApproval(state: State, name: string, approval: Approval): void {
-  state.write(approvalFile(name), approval);
+/** 班の環境の承認を書く（`roster infra approve`）。 */
+export function writeApproval(state: State, team: string, name: string, approval: Approval): void {
+  state.write(approvalFile(team, name), approval);
 }
 
-/** 環境の承認を消す（`roster infra revoke`）。 */
-export function removeApproval(state: State, name: string): void {
-  state.remove(approvalFile(name));
+/** 班の環境の承認を消す（`roster infra revoke`）。 */
+export function removeApproval(state: State, team: string, name: string): void {
+  state.remove(approvalFile(team, name));
 }
 
 /** shell の命令を動かす道具（Monitor も入力の command を shell で動かす。t-n4j9 の段 0）。 */

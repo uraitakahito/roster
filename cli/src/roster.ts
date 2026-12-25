@@ -1,14 +1,14 @@
 // 名簿: 課題の Key → メンバー（どの役割で・どこで動き・どの依頼書を受けているか）。状態の folder の roles/ に 1 人 1 ファイル。
 // 名簿は「Key → 宛先」を覚えるだけで、動いているかは毎回、連携の道具に聞く（名簿だけを信じない）。
 import { existsSync, renameSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import type { Context } from './context.ts';
 import { recordGateStop } from './evidence.ts';
 import { isTpmRole, type Cli, type RoleName, type RoleSettings } from './protocol.ts';
 import { TpmError } from './skill-sets.ts';
 import { NoPort } from './transport/ports.ts';
 import type { Port } from './transport/types.ts';
-import { keyOf, rowKeyOf } from './self.ts';
+import { keyOf, rowKeyOf, tpmRoleOf } from './self.ts';
 
 /** 名簿の 1 行（`roles/` の 1 ファイル）。メンバー 1 人の役割・居場所・受けている依頼書。compactWindow（RoleSettings）は省ける欄で、前の版で書いた行には無い。 */
 export interface RoleRecord extends RoleSettings {
@@ -209,6 +209,28 @@ export function teamTpmOf(ctx: Context, record?: Pick<RoleRecord, 'key' | 'role'
   return topTpm(ctx);
 }
 
+/**
+ * 部下の TPM メンバー（役 tpm）が打つ TPM 側の命令は、的の行が自分の班の時だけ通す（t-wr54 の決め事 11）。Director と、行の無い session（CEO の terminal）は、どの行にも打てる。
+ * 行の班が無い（前の版の行）時は通す。
+ */
+export function assertOwnTeam(ctx: Context, record: Pick<RoleRecord, 'key' | 'team'> | undefined, command: string): void {
+  if (record?.team === undefined || tpmRoleOf(ctx.env) !== 'tpm') return;
+  if (resolve(record.team) === resolve(ctx.project)) return;
+  recordGateStop(ctx, 'tpm-only', command);
+  throw new TpmError(`${command} ${record.key}: ${record.key} は、ほかの班（${basename(record.team)}）の行です。部下の TPM メンバーは、自分の班（${basename(ctx.project)}）の行にだけ打てます。ほかの班のことは roster ask director で Director に頼んでください`);
+}
+
+/**
+ * この session が組織の片付けをする者か（t-wr54 の決め事 11）: boss が CEO の TPM 側の行（Director か、Director の無い組織の TPM メンバー）か、行の無い session（CEO の terminal）。
+ * 部下の TPM メンバーとメンバーは片付けない（名簿全体に掛かる片付けを 2 人が競らないように）。
+ */
+export function sweepsOrg(ctx: Context): boolean {
+  const key = rowKeyOf(ctx.env);
+  if (key === undefined) return true;
+  const row = readRole(ctx, key);
+  return row !== undefined && isTpmRole(row.role) && (row.boss === undefined || row.boss === CEO_BOSS);
+}
+
 /** 班の TPM メンバーの宛先（名乗った TPM 側の行）。名乗る前なら止める。 */
 export function requireTpm(ctx: Context, record?: Pick<RoleRecord, 'key' | 'role' | 'boss'>): RoleRecord & { address: string } {
   const tpm = teamTpmOf(ctx, record);
@@ -267,8 +289,11 @@ function ownRowAddress(ctx: Context): string | undefined {
   if (row?.address === undefined) return undefined;
   if (!isTpmRole(row.role) || row.seat === undefined) return row.address;
   try {
-    const seat = ctx.ports.of(row.address).runtime.seat(ctx.env);
-    return seat === undefined || seat === row.seat ? row.address : undefined;
+    const runtime = ctx.ports.of(row.address).runtime;
+    const seat = runtime.seat(ctx.env);
+    // この session の環境に印が無い時は、前の tpmSeat と同じく道具に聞いて照らす（印が無いのを、同じ居場所と読まない）。
+    const same = seat === undefined ? runtime.self() === row.address : seat === row.seat;
+    return same ? row.address : undefined;
   }
   catch {
     return undefined;

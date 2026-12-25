@@ -2,7 +2,7 @@
 // どれも hook の入力（stdin の JSON）を読み、Claude Code の作業を誤りで止めない（program.ts が、どの誤りでも exit 0 にする）。
 // メンバーが中で起こした subagent（入力に agent_id がある）の中では、何もしない。
 import { readFileSync, statSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { join } from 'node:path';
 import type { Context } from '../context.ts';
 import { sendsMessage, type Verdict } from '../guard.ts';
 import { allClaims, claimNamed, claudePid, deliveredKey, deliveredLines, effective, ENDED_FILE, endedLines, recipientName, removeClaim as dropClaim, type EndedHow, type EndedLine, guardedKeys, markGuarded, gateFile, lineCount, markEnded, noticedFile, ownName, readClaim, recordDelivered, removeClaim, stopWaiter, waiterFile, writeClaim, type DeliveredWhen, type GateMark, type WaiterMark } from '../mail.ts';
@@ -11,7 +11,7 @@ import { allRoles, requireTpmSide, type RoleRecord } from '../roster.ts';
 import { envOf } from '../env.ts';
 import { partyOf, selfParty, type Party } from '../party.ts';
 import { copyMessageRecord } from './message-record.ts';
-import { GONE_WAITER_TAG, OTHER_PROJECT_LABEL, sendFoundIncident, SENT_LABEL, type Sent } from './messages.ts';
+import { GONE_WAITER_TAG, sendFoundIncident, SENT_LABEL, type Sent } from './messages.ts';
 import { runCodex } from '../codex.ts';
 import { recordInputTime } from './input-time.ts';
 import { addIncident, ledgerBlocked, writeIncident } from '../incidents.ts';
@@ -135,13 +135,11 @@ const headingOf = (text: string): string => /^【([^】]+)】/.exec(text)?.[1] ?
  * 送り手が持たせた欄（labels: Key・見出し・送り手と受け手の Key・送った時刻。messages.ts の deliver）から作る。
  * だから、送り手の写しと受け手の書き足しの、どちらが置き場に先に着いても、同じ値の記録になる（置き場は、初めに置いた値を保つ）。
  * 欄の無い物は、本文と宛名から作る（Key は空。置き場には Key 無しで写る）。
- * ほかの project の TPM メンバーが置いた物（roster other-tpm）は、送った行（SENT_LABEL）の otherProject（宛先の project）も写す
- * （送った側の写しが落ちても、受けた側の書き足しで置き場の toProject が埋まる。読めない行なら付けない）。
  * 道の欄（routeId・causeId・causeBy。t-2wz9）も、送った行から写す（受けた側の書き足しが先に着いても、同じ道の記録になる）。
  */
 export function sentFrom(m: Stored): Sent {
   const l = m.labels ?? {};
-  const { otherProject, routeId, causeId, causeBy } = sentLine(m);
+  const { routeId, causeId, causeBy } = sentLine(m);
   return {
     at: l.at ?? m.at,
     key: l.key ?? '',
@@ -151,7 +149,6 @@ export function sentFrom(m: Stored): Sent {
     text: m.text,
     id: m.id,
     ...(m.replyTo === undefined ? {} : { replyTo: m.replyTo }),
-    ...(otherProject === undefined ? {} : { otherProject }),
     ...(routeId === undefined ? {} : { routeId }),
     ...(causeId === undefined ? {} : { causeId }),
     ...(causeBy === undefined ? {} : { causeBy }),
@@ -162,8 +159,8 @@ export function sentFrom(m: Stored): Sent {
   };
 }
 
-/** 送った行（SENT_LABEL）の、受けた側が写す欄（otherProject と道の欄）。行が無い・読めない時は空。字でない欄は除く（causeBy の字の形は、置き場に写す所が見る）。 */
-function sentLine(m: Stored): Pick<Sent, 'otherProject' | 'routeId' | 'causeId' | 'causeBy'> {
+/** 送った行（SENT_LABEL）の、受けた側が写す欄（道の欄）。行が無い・読めない時は空。字でない欄は除く（causeBy の字の形は、置き場に写す所が見る）。 */
+function sentLine(m: Stored): Pick<Sent, 'routeId' | 'causeId' | 'causeBy'> {
   const raw = m.labels?.[SENT_LABEL];
   if (raw === undefined) return {};
   let line: Record<string, unknown>;
@@ -176,7 +173,7 @@ function sentLine(m: Stored): Pick<Sent, 'otherProject' | 'routeId' | 'causeId' 
     return {};
   }
   const text = (name: string): string | undefined => typeof line[name] === 'string' ? line[name] : undefined;
-  const fields = { otherProject: text('otherProject'), routeId: text('routeId'), causeId: text('causeId'), causeBy: text('causeBy') as Sent['causeBy'] };
+  const fields = { routeId: text('routeId'), causeId: text('causeId'), causeBy: text('causeBy') as Sent['causeBy'] };
   return Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined));
 }
 
@@ -191,7 +188,7 @@ async function handOver(ctx: Context, room: Mailroom, name: Recipient, when: Del
   for (const m of batch) {
     const line = recordDelivered(ctx, m.id, name, when, lines, input.session_id);
     // 置き場の記録にも写す（待たない。写せなくても止めない）。
-    copyMessageRecord(ctx, sentFrom(m), { state: 'delivered', deliveredAt: line.at, via: when, deliveries: line.nth }, recordProject(ctx, m));
+    copyMessageRecord(ctx, sentFrom(m), { state: 'delivered', deliveredAt: line.at, via: when, deliveries: line.nth });
   }
   await room.done(batch).catch(() => undefined);
   // メッセージを渡した: 続けて空いた待ち直しの数えを消す（待ち直しの節）。
@@ -729,9 +726,9 @@ function ended(ctx: Context, known: Set<string>, how: EndedHow, m: Stored): stri
   ctx.state.append(ENDED_FILE, { at: ctx.now().toISOString(), id: m.id, to: m.to, how } satisfies EndedLine);
   const sent = sentFrom(m);
   const deliveries = deliveredLines(ctx).filter(l => l.id === m.id && l.when !== 'output').length;
-  copyMessageRecord(ctx, sent, { state: ENDED[how].state, via: ENDED[how].via, ...(deliveries === 0 ? {} : { deliveries }) }, recordProject(ctx, m));
+  copyMessageRecord(ctx, sent, { state: ENDED[how].state, via: ENDED[how].via, ...(deliveries === 0 ? {} : { deliveries }) });
   // ほかの project の TPM メンバーが置いた物は、送り直すのは相手（相手の roster other-tpm が、届かなかった事を出す）。
-  const resend = fromOtherProject(ctx, m) ? '相手の TPM メンバーが送った物。送り直すのは相手' : '要る中身なら、送り直す';
+  const resend = '要る中身なら、送り直す';
   return `${ENDED[how].label}: 【${sent.heading}】${sent.from} → ${sent.recipient?.key ?? m.to}（${sent.at} に送った。id ${m.id}。${ENDED[how].why}。${resend}）`;
 }
 
@@ -763,15 +760,6 @@ function unlogged(m: Stored): Sent | undefined {
     return undefined;
   }
 }
-
-/** ほかの project の TPM メンバーが置いた物か（roster other-tpm。欄 other-project が、自分の space でない）。 */
-export const fromOtherProject = (ctx: Pick<Context, 'state'>, m: Pick<Stored, 'labels'>): boolean => {
-  const space = m.labels?.[OTHER_PROJECT_LABEL];
-  return space !== undefined && space !== basename(ctx.state.dir);
-};
-
-/** 置き場の記録を持つ project: ほかの project の TPM メンバーが置いた物なら、送った側の project（無ければ undefined で、自分の project）。 */
-const recordProject = (ctx: Pick<Context, 'state'>, m: Pick<Stored, 'labels'>): string | undefined => fromOtherProject(ctx, m) ? m.labels?.[OTHER_PROJECT_LABEL] : undefined;
 
 /**
  * TPM メンバーの側の片付け（TPM メンバーが名乗る時と、送る命令を打つ時に呼ぶ）。命令の結果に出す行を返す。
@@ -811,7 +799,7 @@ export async function tidyMail(ctx: Context, options: { sweep: boolean }): Promi
         if (Date.parse(m.at) + MAILROOM_LIMITS.undeliveredTtlMs <= now && !outstanding.has(m.id) && !handed.has(m.id)) keep('expired', m);
         // 置かれたのに、送った記録（log.jsonl）に無い物: 置いた直後に送る命令が落ちた。置いた物が持つ行から足す。
         // ほかの project の TPM メンバーが置いた物（欄 other-project が自分の space でない）は、相手が送った物なので足さない（送った記録は相手の log.jsonl にある）。
-        const lost = logged.has(m.id) || Date.parse(m.at) + UNLOGGED_AFTER_MS > now || fromOtherProject(ctx, m) ? undefined : unlogged(m);
+        const lost = logged.has(m.id) || Date.parse(m.at) + UNLOGGED_AFTER_MS > now ? undefined : unlogged(m);
         if (lost !== undefined) {
           ctx.state.append('log.jsonl', lost);
           logged.add(m.id);

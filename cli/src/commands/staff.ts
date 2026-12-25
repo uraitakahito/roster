@@ -12,7 +12,7 @@ import type { Context } from '../context.ts';
 import { docMismatchFor, ruleText } from '../doc-mismatch.ts';
 import { ROLES, WAIT, type RoleName } from '../protocol.ts';
 import { addReview, leadReviews, openReviews, parsePullName, patchReview, pullKey, readHead, readReviews, recordHead, removeReview, reviewLabel, sameTarget, VERDICTS, type Review, type Verdict } from '../reviews.ts';
-import { isAlive, isRepoMember, readRole, staffKey, subjectOf, writeRole, type RoleRecord } from '../roster.ts';
+import { isAlive, teamTpmOf, isRepoMember, readRole, staffKey, subjectOf, writeRole, type RoleRecord } from '../roster.ts';
 import { resolveSettings, type SettingsLayer } from '../settings.ts';
 import { skillSetDir, TpmError } from '../skill-sets.ts';
 import { carriesReviewNote, insideJiraFence, readsIssueCopy } from '../tracker/outside.ts';
@@ -306,6 +306,9 @@ export async function launchStaff(ctx: Context, subject: RoleRecord, asks: Revie
     title: ROLES[STAFF].title(subject.key, label.target),
     cwd,
     addDirs: ['core', ...ctx.skillSets].map(s => skillSetDir(ctx.root, s)),
+    // 見ている課題のメンバーの班で、上はその班の TPM 側の行（ask tpm が班の TPM メンバーへ行く。t-wr54）。
+    ...(subject.team === undefined ? {} : { team: subject.team }),
+    ...(teamTpmOf(ctx, subject)?.key === undefined ? {} : { boss: teamTpmOf(ctx, subject)?.key }),
     ...settings,
     // Codex で起こす時だけ、名簿の行に書く（roster run-role が、この欄で codex を起こす。Claude Code の行は今までと同じ）。
     ...(cli === 'codex' ? codexChoice(defaults) : {}),

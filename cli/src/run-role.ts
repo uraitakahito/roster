@@ -5,7 +5,8 @@ import { join } from 'node:path';
 import { codexArgs, codexMcpNames, runCodex, versionWarning, writeCodexHooks, writeCodexSkill } from './codex.ts';
 import { guardSettings } from './guard.ts';
 import { mcpDenies, memberServers, writeMcpConfig } from './mcp.ts';
-import { ROLES } from './protocol.ts';
+import { isTpmRole, ROLES } from './protocol.ts';
+import { REPLY_LANGUAGE } from './command.ts';
 import type { RoleRecord } from './roster.ts';
 import type { RolesConfig } from './config.ts';
 import type { State } from './state.ts';
@@ -21,7 +22,9 @@ import { ASK_LANGUAGE, type EnvName, LAUNCH_ENV, withEnv } from './env.ts';
 export function claudeArgs(record: RoleRecord, root: string, mcp: MemberMcp = { deny: [] }, castlist?: string): string[] {
   return [
     '--settings',
-    guardSettings(join(root, 'cli', 'bin', 'roster'), record.role, mcp.deny, castlist === undefined ? undefined : telemetrySettingsEnv(castlist)),
+    // TPM 側の行（Director が起こす部下の TPM メンバー）は、roster start の 1 行と同じく、役の無い guard の hook と返事の言葉の 1 文で起こす（t-wr54）。
+    guardSettings(join(root, 'cli', 'bin', 'roster'), isTpmRole(record.role) ? undefined : record.role, mcp.deny, castlist === undefined ? undefined : telemetrySettingsEnv(castlist)),
+    ...(isTpmRole(record.role) ? ['--append-system-prompt', REPLY_LANGUAGE] : []),
     '--model',
     record.model,
     '--effort',
@@ -54,7 +57,8 @@ export function roleEnv(record: RoleRecord, project: string, state: string, root
     : { LAUNCH: record.launch, LAUNCHED_BY: record.launchedBy, LAUNCH_MODEL: record.model, LAUNCH_EFFORT: record.effort, LAUNCH_FRESH: '1' };
   return {
     ...withEnv(env, { ...launch, PROJECT: project, STATE: state, KEY: record.key, ROLE: record.role }),
-    ARTIFACT_SHELF_NO_DELETE: '1',
+    // 消す命令を何もせずに止めるのはメンバーだけ（TPM 側の行はページを消せる。review-7 の指摘 2）。
+    ARTIFACT_SHELF_NO_DELETE: isTpmRole(record.role) ? undefined : '1',
     ARTIFACT_SHELF_LANG: ASK_LANGUAGE,
     MESSAGE_RECORDS_LANG: ASK_LANGUAGE,
     PATH: `${join(root, 'cli', 'bin')}:${env.PATH ?? ''}`,

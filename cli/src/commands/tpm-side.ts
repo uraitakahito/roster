@@ -1,12 +1,12 @@
 // TPM メンバーが打つ命令: 名乗る（tpmHello。roster hello から呼ばれる）・名簿を見る（roles）・Key を作る（newKey）・課題をメンバーに振る（assign）・閉じる（close）。
 import { randomInt } from 'node:crypto';
 import { docMismatchLines, DOC_MISMATCH_LABEL } from '../doc-mismatch.ts';
-import { existsSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 import { basename } from 'node:path';
 import { assertSummary, briefPrNow } from '../brief.ts';
 import { requireUp } from '../castlist.ts';
 import { currentSessionRef } from '../session.ts';
-import { describeTrackers, OWN_LABEL, skippedWarnings, sourceLabel, type ConfigSource } from '../config.ts';
+import { composeSkillSets, describeTrackers, OWN_LABEL, readConfigSources, readRolesConfig, rolesConfigFile, skippedWarnings, sourceLabel, type ConfigSource } from '../config.ts';
 import type { Context } from '../context.ts';
 import { envOf, legacyEnvNotice } from '../env.ts';
 import { AUDIT_KEY, DIRECTOR_TITLE, isTpmRole, modelStatus, TPM_ROLES, ROLES, TPM_COLOR, TPM_MARK, TPM_TITLE, WAIT, type RoleName, type TpmRole } from '../protocol.ts';
@@ -17,7 +17,7 @@ import { openReviews } from '../reviews.ts';
 import { resolveSettings } from '../settings.ts';
 import { removePlace } from '../review-place.ts';
 import { reviewStop } from '../review-run.ts';
-import { allRoles, assertKey, isAlive, isRepoMember, isStaffKey, LOCAL_KEY, MAX_REPO_MEMBERS, readRole, removeRole, repoMembers, requireTpmSide, staffKey, subjectOfStaffKey, writeRole, CEO_BOSS, type RoleRecord } from '../roster.ts';
+import { allRoles, assertKey, assertOwnTeam, sweepsOrg, topTpm, isAlive, isRepoMember, isStaffKey, LOCAL_KEY, MAX_REPO_MEMBERS, readRole, removeRole, repoMembers, requireTpmSide, staffKey, subjectOfStaffKey, writeRole, CEO_BOSS, type RoleRecord } from '../roster.ts';
 import { readSkillSets, skillSetDir, TpmError } from '../skill-sets.ts';
 import { tpmKey } from '../command.ts';
 import { rowKeyOf, tpmRoleOf } from '../self.ts';
@@ -88,9 +88,11 @@ export async function tpmHello(ctx: Context, options: { model?: string, effort?:
   } satisfies RoleRecord);
   const legacy = legacyEnvNotice(ctx.env).map(line => `${line}（CEO に伝える）`);
   // 渡せない物・期限切れを記録して出し、名簿に無い受け手の取り口を掃く。
-  const mail = [...await tidyMail(ctx, { sweep: true }), ...sweepStatus(ctx)];
+  // 組織の片付けは、組織の上の TPM 側の行だけがする（部下の TPM メンバーと競らないように。t-wr54 の決め事 11）。
+  const sweeps = sweepsOrg(ctx);
+  const mail = sweeps ? [...await tidyMail(ctx, { sweep: true }), ...sweepStatus(ctx)] : [];
   // まだ送っていないセッションのトークンの数を、castlist へ取り込む（1 時間に 1 度。誤りでも止めない）。Codex CLI の会話の記録の読めない所を台帳に書いたら、その行を出す。
-  const usage = await tidyUsage(ctx);
+  const usage = sweeps ? await tidyUsage(ctx) : [];
   // Codex の枠切れで止まったレビューのメンバーを起こし直す（t-a7ub）。
   const revived = await reviveStoppedStaff(ctx);
   return [...greeting, `TPM メンバーの宛先: ${address}`, ...painted, ...configLines(ctx), ...legacy, ...mail, ...usage, ...revived, ...await roles(ctx)];
@@ -284,6 +286,24 @@ function assertMcpOptIn(ctx: Context, role: RoleName, names: string[]): void {
   }
 }
 
+/**
+ * 部下の TPM メンバー（`roster assign tpm/<班> --role tpm --cwd <班の folder>`）の班の folder。打てるのは Director だけで、
+ * 班の folder の設定の欄 director が組織（Director の班の folder の名）を名指し、Key が `tpm/<班の folder の名>` の時だけ通す（t-wr54）。
+ */
+function subordinateTeam(ctx: Context, key: string, options: Pick<AssignOptions, 'cwd' | 'brief'>): string {
+  if (tpmRoleOf(ctx.env) !== 'director') throw new TpmError('部下の TPM メンバー（--role tpm）を起こせるのは Director だけです');
+  if (options.cwd === undefined) throw new TpmError('部下の TPM メンバーは --cwd <班の project の folder> を付けて起こします');
+  if (!existsSync(options.cwd)) throw new TpmError(`--cwd の folder がありません: ${options.cwd}`);
+  const team = realpathSync(options.cwd);
+  const org = basename(ctx.project);
+  const named = readRolesConfig(rolesConfigFile(team)).director;
+  if (named !== org) throw new TpmError(`${team} の設定の欄 director が、この組織（${org}）を名指していません（${named ?? '無し'}）。部下の班の設定に "director": "${org}" を書いてから起こしてください`);
+  const want = `tpm/${basename(team)}`;
+  if (key !== want) throw new TpmError(`部下の TPM メンバーの Key は ${want} にしてください（班の folder の名から作る）: ${key}`);
+  if (options.brief !== undefined) throw new TpmError('部下の TPM メンバーには依頼書を渡しません。起こした後に roster instruct で指示を送ってください');
+  return team;
+}
+
 /** roster assign の本体（上の assign が、終わりに落ちた session の突き合わせを足す）。 */
 async function assignMember(ctx: Context, subjectKey: string, options: AssignOptions): Promise<string[]> {
   requireTpmSide(ctx, 'roster assign');
@@ -292,7 +312,10 @@ async function assignMember(ctx: Context, subjectKey: string, options: AssignOpt
   // Auditor は TPM メンバーの回し方も見るので、TPM メンバーの手では起こさない・依頼書も送らない。
   if (options.role === 'auditor' || subjectKey === AUDIT_KEY) throw new TpmError('Auditor（Key audit）は、CEO が roster audit start で起こします。roster assign では起こせません・依頼書も送れません');
   // TPM 側の行の Key（名簿の tpm・director と、行が TPM 側の役の Key）は、居場所が死んでいても上書きしない（review-5 の指摘 2）。
-  if (TPM_ROLES.some(r => tpmKey(r) === subjectKey) || isTpmRole(readRole(ctx, subjectKey)?.role)) throw new TpmError(`${subjectKey} は TPM 側の行（TPM メンバー・Director）の Key です。roster assign では使えません。別の Key で振ってください`);
+  // ただし、打った Director を boss に持つ部下の TPM メンバーの行（役 tpm）は、--role tpm で起こし直せる（落ちた部下の起こし直し。review-7 の指摘 3）。
+  const had = readRole(ctx, subjectKey);
+  const relaunch = options.role === 'tpm' && had?.role === 'tpm' && had.boss !== undefined && had.boss === rowKeyOf(ctx.env);
+  if (!relaunch && (TPM_ROLES.some(r => tpmKey(r) === subjectKey) || isTpmRole(had?.role))) throw new TpmError(`${subjectKey} は TPM 側の行（TPM メンバー・Director）の Key です。roster assign では使えません。別の Key で振ってください`);
   if (isStaffKey(subjectKey)) throw new TpmError(`${subjectKey} は Staff Engineer メンバーの Key です。メンバーを起こす・依頼書を送るのは roster assign <課題の Key> --role staff-engineer`);
   // repo のメンバー（Tech Lead メンバーが起こす）は、名簿の行で見分ける（Key の形では見ない。点を含む課題の Key を断らないため）。
   const row = readRole(ctx, subjectKey);
@@ -302,11 +325,16 @@ async function assignMember(ctx: Context, subjectKey: string, options: AssignOpt
     if (!Number.isInteger(options.members) || options.members < 1 || options.members > MAX_REPO_MEMBERS) throw new TpmError(`--members は 1〜${MAX_REPO_MEMBERS} の整数にしてください（repo のメンバーの数の上限を下げる時だけ付ける。無ければ ${MAX_REPO_MEMBERS}。戻すなら --members ${MAX_REPO_MEMBERS}）`);
   }
   if (options.mcp !== undefined && options.mcp !== false) assertMcpOptIn(ctx, options.role, options.mcp);
+  // 部下の TPM メンバー（--role tpm）は Director だけが起こす（t-wr54）。
+  const sub = options.role === 'tpm' ? subordinateTeam(ctx, subjectKey, options) : undefined;
   const subject = options.role === STAFF ? staffSubject(ctx, subjectKey) : undefined;
   // 名簿の Key。Staff Engineer メンバーだけ、課題の Key と違う。
   const key = subject === undefined ? subjectKey : staffKey(subjectKey);
   const existing = readRole(ctx, key);
+  // 部下の TPM メンバーは、自分の班の行にだけ打てる（決め事 11）。ほかの班の Key と重なる時も、ここで断る（決め事 12）。
+  assertOwnTeam(ctx, existing, 'roster assign');
   const alive = existing?.address !== undefined && isAlive(ctx, existing.address);
+  if (sub !== undefined && existing !== undefined && alive) throw new TpmError(`${key} の TPM メンバーはもう動いています（${existing.address}）。指示は roster instruct ${key} で送ってください`);
   // Staff に渡す頼み: まだ依頼書にしていない物。メンバーが居ない時（消えたら、起こし直して渡し直す）と、前の依頼書を取り消す時（--supersede）は、依頼書にしたが返っていない物も。
   const asks = subject === undefined ? [] : openReviews(ctx, subjectKey).filter(r => r.brief === undefined || !alive || options.supersede === true);
   if (subject !== undefined) {
@@ -375,14 +403,14 @@ async function assignMember(ctx: Context, subjectKey: string, options: AssignOpt
   // 依頼書の元の頼み（route.ts）。選べない（使われていない問いが 2 つ以上）なら、写しを置く前・起こす前に止める。
   const caused = options.brief === undefined || subject !== undefined ? { lines: [] } : chooseCause(ctx, causeFlags(options), () => openCauses(ctx, options.role === 'devops-engineer'));
   const issue = options.issue;
-  const cwd = options.cwd ?? ctx.project;
+  const cwd = sub ?? options.cwd ?? ctx.project;
   const defaults = roleDefaults(ctx, options.role, cwd);
   const settings = resolveSettings(options.role, { flags: options, config: defaults, env: ctx.env });
   assertCliReady(cliFor(defaults), options.role, ctx.env);
   // castlist を設定していれば、起きているかを、写しを置く前に見る（止まっていれば、メンバーを起こさずに止まる）。
   const skew = await requireUp(ctx, 'メンバーは起こしていません。', castlistHint);
   // 居場所を作る前に読む（読めなければ、メンバーを起こさずに止まる）。
-  const copy = await issueCopy(ctx, issue ?? subjectKey, subjectKey, options.noIssueCopy);
+  const copy = sub === undefined ? await issueCopy(ctx, issue ?? subjectKey, subjectKey, options.noIssueCopy) : {};
   const briefUrl = options.brief;
   // 依頼書の中の PR の今の状態（R24 の (b)）。新しいメンバーにはメッセージが無いので、名簿の行に残し、roster hello が出す。
   const prs = briefUrl === undefined ? undefined : await briefPrNow(ctx, briefUrl);
@@ -393,9 +421,13 @@ async function assignMember(ctx: Context, subjectKey: string, options: AssignOpt
   const record: RoleRecord = {
     key,
     role: options.role,
-    title: ROLES[options.role].title(subjectKey, options.title ?? '課題'),
+    title: sub === undefined ? ROLES[options.role].title(subjectKey, options.title ?? '課題') : tpmShownTitle(sub, 'tpm'),
     cwd,
-    addDirs: ['core', ...ctx.skillSets].map(s => skillSetDir(ctx.root, s)),
+    // 部下の TPM メンバーの skill セットは、その班の設定の物（t-wr54）。
+    addDirs: ['core', ...(sub === undefined ? ctx.skillSets : composeSkillSets(readConfigSources(sub), ctx.root))].map(s => skillSetDir(ctx.root, s)),
+    // 行の班と上（t-wr54）: 部下の TPM メンバーは --cwd の班、ほかは打った者の班。上は打った行（行の無い CEO の terminal なら組織の上の TPM 側の行）。
+    team: sub ?? ctx.project,
+    boss: rowKeyOf(ctx.env) ?? topTpm(ctx)?.key ?? CEO_BOSS,
     ...settings,
     ...(options.codeMode === true ? { codeMode: true } : {}),
     ...(briefUrl === undefined ? {} : { brief: briefUrl, firstBrief: briefUrl }),
@@ -481,13 +513,19 @@ function closeReviewPlace(ctx: Context, key: string): string[] {
 export async function close(ctx: Context, key: string): Promise<string[]> {
   requireTpmSide(ctx, 'roster close');
   const record = readRole(ctx, key);
-  // TPM 側の行は、居場所が無い時だけ名簿から消せる（設定を替えた後や試しの行の片付け。review-5 の指摘 3）。居る行は閉じない（閉じるのは CEO）。
-  if (record !== undefined && isTpmRole(record.role)) {
-    if (record.address !== undefined && isAlive(ctx, record.address)) throw new TpmError(`${key} は TPM 側の行（TPM メンバー・Director）で、居場所が在ります。roster close では閉じません（居場所を閉じるのは CEO）`);
+  // TPM 側の行（t-wr54）: Director は部下の TPM メンバー（役 tpm・boss が Director）を閉じられる。ほかの TPM 側の行は、
+  // 居場所が無い時だけ名簿から消せる（設定を替えた後や試しの行の片付け。review-5 の指摘 3）。居る行は閉じない（閉じるのは CEO）。
+  const subordinate = record?.role === 'tpm' && record.boss !== CEO_BOSS && tpmRoleOf(ctx.env) === 'director';
+  if (record !== undefined && isTpmRole(record.role) && !subordinate) {
+    if (record.address !== undefined && isAlive(ctx, record.address)) throw new TpmError(`${key} は TPM 側の行（TPM メンバー・Director）で、居場所が在ります。roster close で閉じられるのは、Director が部下の TPM メンバーを閉じる時だけです（ほかは CEO が居場所を閉じる）`);
     removeRole(ctx, key);
     return [`名簿から消した: ${record.title}（TPM 側の行。居場所はもう無かった）`];
   }
+  assertOwnTeam(ctx, record, 'roster close');
   if (record === undefined) throw new TpmError(`名簿にメンバーがいません: ${key}`);
+  // 部下の TPM メンバーを閉じる前に、その班の課題を閉じる（メンバーの上が居なくなり、送りの宛先が組織の上へ落ちないように。review-7 の指摘 4）。
+  const under = isTpmRole(record.role) ? allRoles(ctx).filter(r => r.boss === record.key) : [];
+  if (under.length > 0) throw new TpmError(`${key} の下に、まだメンバーが居ます（${under.map(r => r.key).join('・')}）。先にその課題を閉じてから（${key} が roster dismiss と roster close で片付ける）、${key} を閉じてください`);
   if (record.role === 'auditor') throw new TpmError('Auditor は、CEO が起こし、閉じます。roster close では閉じられません（居場所が消えていたら、CEO が roster audit start で起こし直す）');
   return await closeWithChildren(ctx, record);
 }

@@ -20,7 +20,7 @@ TPM（Technical Program Manager）メンバーを起こした folder（project�
 | `folders` | 設定を集める folder（project の folder からの path）の配列。書くと、直下を探さずに書いた folder だけを集める。`[]` なら集めない | 直下の folder のうち、設定がある物を全部集める |
 | `on-doc-mismatch` | 文書やコメントの食い違いを見つけた時に、メンバーが直すか。`fix`（直して PR を出し、merge して【doc-fix】で知らせる）・`report`（直さず、成果のページの「見つけた食い違い」に挙げる。`roster report doc-fix` は断り、台帳に書く）。repo ごとに決まる（下の「[直下の folder の設定](#直下の-folder-の設定)」の合わせ方）。メンバーの `roster hello` の「文書の食い違い」の行と、レビューの依頼書に出る | `report` |
 | `org` | 組織の印（`true`・`false`）。`true` の project で `roster start` を打つと、TPM メンバーでなく Director（役 `director`。名簿の Key `director`。skill `/director`。TPM メンバーの skill `/tpm` を読んで従い、食い違う所だけを読み替える）が起きる。居場所の題の尻が `Director of Engineering` になる。前の欄 `title` は t-wr54 で外した（書いてあると止まるので、`title: "director"` は `org: true` に書き替え、ほかは消す）。メッセージの差出人の名は替わらず、打てる者の判じにも使わない。効くのは次の `roster start` から | 無し |
-| `director` | 上司の Director の project の folder の名（`"director": "engineering"` など。英数字・`.`・`_`・`-`）。書いた project の TPM メンバーは、その project の TPM メンバー（Director）の指示を、TPM メンバーの skill の「上司の指示」で読む。`roster hello` の設定の行に「上司の Director: …」と出す（2026-12-25 t-pdu8 の C2）。この欄の在る project の TPM メンバーだけが `roster ask director`・`roster report director` を打て（宛先はこの project）、上の project の TPM メンバーの `roster instruct` は、宛先の project のこの欄がその project を名指す時だけ通る（送る時に設定の file を読む。t-pdu8 の C2-D・t-wr54。protocol の「上の project の TPM メンバー（Director）との道」）。名乗りの設定の行は、次の `roster hello` から替わる | 無し |
+| `director` | 上司の Director の組織の project の folder の名（`"director": "engineering"` など。英数字・`.`・`_`・`-`）。書いた project は、その組織の班になる: その folder で `roster start` を打つと組織で Director が起き（組織の見つけ方。[運用](/operations/#組織と班)）、Director が `roster assign tpm/<班> --role tpm --cwd <この folder>` でこの班の TPM メンバーを起こせるのは、この欄が組織を名指す時だけ（t-wr54）。`roster hello` の設定の行に「上司の Director: …」と出す | 無し |
 | `push` | `roster push` が push の前に流す確かめの一覧（`checks`）。repo の設定に書き、push する commit の物を読む（下の「[push の前の確かめ](#push-の前の確かめpush)」） | `roster push` は断る（`--no-checks "<訳>"` を付けた時だけ確かめ無しで push） |
 | `castlist` | セッションの台帳（castlist）の URL（`http://127.0.0.1:<port>` か `http://localhost:<port>`）。project の folder の設定だけが効く（下の「[セッションの台帳（castlist）](#セッションの台帳castlist任意)」） | castlist に何も送らない |
 | `castlist-frame` | castlist が frame（`GET /api/frames/usage`。castlist 5.1.0 から）に足す設定。`glossary-url`・`links`・`agent-docs-url`。roster が castlist を作る 1 行に `-e` で渡す。project の folder の設定だけが効く（下の「[castlist の frame に足す設定](#castlist-の-frame-に足す設定castlist-frame任意)」） | `-e` を付けない（castlist は、用語集の link・値からの link・agent type の解説を frame に書かない） |
@@ -167,7 +167,7 @@ project の folder と、集める folder（`folders`。無ければ直下の fo
 
 ### 環境の持ち主
 
-`owner` には、その環境の持ち主の project の folder の名（`roster cross-project list <project>` に書く名と同じ字。英数字・`.`・`_`・`-` の 1〜128 字）を書く（2026-12-25 t-sgnw）。写す元（ai）の設定には手で書き、ほかの project の設定へは `roster start` が写しに書く（[運用の「ほかの project で使う」](/operations/#ほかの-project-で使う)）。
+`owner` には、その環境の持ち主の project の folder の名（班の名。英数字・`.`・`_`・`-` の 1〜128 字）を書く（2026-12-25 t-sgnw）。写す元（ai）の設定には手で書き、ほかの project の設定へは `roster start` が写しに書く（[運用の「ほかの project で使う」](/operations/#ほかの-project-で使う)）。
 
 - 読むのは、project の folder 自身の設定の欄だけ。集める folder（repo）の宣言に書いてあっても読まず、`roster infra list` が「読まない」と添える（repo の 1 行で持ち主が黙って替わらないように）。
 - 効くのは、手続きが「TPM メンバーに相談」「CEO の承認」の環境だけ。`free`・`ceo-only` に書いても判じに使わず、`roster infra list` が「この手続きでは効かない」と添える。

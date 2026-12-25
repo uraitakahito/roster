@@ -1,5 +1,5 @@
 // 命令が動くときの周り: どの project の設定と状態を使い、どの道具の adapter を使うか。
-import { realpathSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import type { ArtifactShelfClient } from '../gen/artifact-shelf-client/dist-types/index.js';
 import type { CastlistClient } from '../gen/castlist-client/dist-types/index.js';
@@ -14,7 +14,10 @@ import { actor } from './evidence.ts';
 import { exec as realExec, type Exec } from './exec.ts';
 import { realProcs, type Procs } from './mail.ts';
 import type { Mailroom } from './mailroom/types.ts';
-import { migrateLegacyJson, State, stateDir } from './state.ts';
+import { migrateLegacyJson, State } from './state.ts';
+import { findOrg, orgStateDir } from './org.ts';
+import type { RoleRecord } from './roster.ts';
+import { rowKeyOf } from './self.ts';
 import { jiraTracker } from './tracker/outside.ts';
 import { RecordedTracker } from './tracker/recorded.ts';
 import { RoutedTracker } from './tracker/routed.ts';
@@ -65,11 +68,6 @@ export interface Context {
    * 試験は、試験用の口（mailroom/memory.ts）を返す物に替える。
    */
   mailroom: () => Promise<Mailroom>
-  /**
-   * ほかの project（space は、その project の状態の folder の名）の配りの口。TPM メンバーどうしの送り（roster other-tpm）だけが使い、相手の箱の TPM メンバーの受け手に置く。
-   * space ごとに 1 度だけ作る。自分の space を名指したら {@link mailroom} と同じ口を返す。試験は、2 つの project の口をつないだ物に替える。
-   */
-  mailroomOf: (space: string) => Promise<Mailroom>
   /** process を見る・止める口（名乗りが効いているか・待つ命令を止める。試験で替える）。 */
   procs: Procs
   /** 命令の結果に、返す行のほかに出す字（送る前の検査が、通す時に本文を出す。試験で替える）。 */
@@ -105,15 +103,22 @@ const sleep = (ms: number): Promise<void> => new Promise((resolve) => {
 });
 
 /**
- * 周りを組む。project は $ROSTER_PROJECT（メンバーは起こされるときに渡される）、無ければ今いる folder。
+ * 周りを組む（t-wr54 の PR 3）。状態の folder は組織に 1 つ: $ROSTER_STATE（起こされたメンバーは、起こした側と同じ folder を受け取る）、
+ * 無ければ $ROSTER_PROJECT か今いる folder から組織を探して選ぶ（org.ts。CEO の terminal の命令・roster が起こしていない session）。
+ * project（設定・課題管理・infra の持ち主を読む班）は、自分の名簿の行の team。行が無ければ $ROSTER_PROJECT、それも無ければ組織の project。
  * file の連携での自分の宛先は $ROSTER_ADDRESS（無ければ file:tpm）。
  */
 export function createContext(env: NodeJS.ProcessEnv = process.env, cwd: string = process.cwd(), exec: Exec = realExec): Context {
   assertNoLegacyWorkspace(env);
-  const project = realpathSync(envOf(env, 'PROJECT') || cwd);
+  const given = envOf(env, 'PROJECT');
+  const here = realpathSync(given || cwd);
+  const org = envOf(env, 'STATE') ? undefined : findOrg(here);
+  const state = new State(orgStateDir(org ?? here, env));
+  const key = rowKeyOf(env);
+  const team = key === undefined ? undefined : state.read<Pick<RoleRecord, 'team'>>(`roles/${key.replaceAll(/[^A-Za-z0-9._-]/g, '_')}.jsonc`)?.team;
+  const project = team !== undefined && existsSync(team) ? realpathSync(team) : given ? here : org ?? here;
   const root = join(import.meta.dirname, '..', '..');
   const config = composeRolesConfig(project);
-  const state = new State(stateDir(project, env));
   migrateLegacyJson(state.dir);
   // folders に書いた folder の控え: 前に読めた設定が消えたら止め、初めての読み飛ばしを guard.jsonl に残す（t-3sew）。
   settleConfigFolders(config, state, env);
@@ -126,7 +131,6 @@ export function createContext(env: NodeJS.ProcessEnv = process.env, cwd: string 
   // 課題管理への書き込みは tracker.jsonl に残す。
   const tracker = new RecordedTracker(new RoutedTracker(config.trackers, exec, () => jiraTracker(exec, env, state)), state, actor(env));
   let room: Promise<Mailroom> | undefined;
-  const others = new Map<string, Promise<Mailroom>>();
   const natsUrl = envOf(env, 'NATS_URL') || DEFAULT_NATS_URL;
   const mailroom = (): Promise<Mailroom> => room ??= openMailroom(natsUrl, basename(state.dir)).catch((e: unknown) => {
     room = undefined;
@@ -147,15 +151,6 @@ export function createContext(env: NodeJS.ProcessEnv = process.env, cwd: string 
     clients: { castlist: url => castlistClient(url), artifactShelf: url => artifactShelfClient(url), messageRecords: url => messageRecordsClient(url), fourKeys: url => fourKeysClient(url) },
     // 作るのに失敗した時（NATS の client を読めない）は、失敗を覚えたままにしない（次に呼ばれた時に、作り直す）。
     mailroom,
-    mailroomOf: (space) => {
-      if (space === basename(state.dir)) return mailroom();
-      const opened = others.get(space) ?? openMailroom(natsUrl, space).catch((e: unknown) => {
-        others.delete(space);
-        throw e;
-      });
-      others.set(space, opened);
-      return opened;
-    },
     procs: realProcs,
     print: lines => console.log(lines.join('\n')),
   };

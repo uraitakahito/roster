@@ -15,7 +15,8 @@ import { sendFoundIncident } from './messages.ts';
 import { ASK_REVIEW_WAIT, launchStaff, STAFF, staffSubject } from './staff.ts';
 import { closeMember } from './tpm-side.ts';
 import { incidentWork, sendWork } from './work.ts';
-import { keyOf } from '../self.ts';
+import { keyOf, tpmRoleOf } from '../self.ts';
+import { resolve } from 'node:path';
 
 /** 止まったと知らせた印（状態の folder の下。会話の id ごと）。同じ会話で 2 度起こし直さない・2 度書かないため。 */
 const stoppedMark = (sid: string): string => `codex-stopped/${sid.replaceAll(/[^A-Za-z0-9._-]/g, '_')}.jsonc`;
@@ -80,7 +81,9 @@ export async function reviveStoppedStaff(ctx: Context, options: { wait?: number,
   const lines: string[] = [];
   let members: RoleRecord[];
   try {
-    members = allRoles(ctx).filter(r => r.role === STAFF && r.cli === 'codex' && r.subject !== undefined && r.address !== undefined && r.key !== options.except);
+    // 部下の TPM メンバーは自分の班の Staff だけ、Director は組織のみなを起こし直す（t-wr54 の決め事 11）。
+    const own = tpmRoleOf(ctx.env) === 'tpm' ? resolve(ctx.project) : undefined;
+    members = allRoles(ctx).filter(r => r.role === STAFF && r.cli === 'codex' && r.subject !== undefined && r.address !== undefined && r.key !== options.except && (own === undefined || r.team === undefined || resolve(r.team) === own));
   }
   catch {
     return [];

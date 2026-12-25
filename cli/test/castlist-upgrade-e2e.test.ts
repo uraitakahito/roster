@@ -77,7 +77,7 @@ describe.skipIf(!ON)('roster castlist upgrade の通しの試し（ROSTER_E2E_CA
         // 移行がある版: 承認の 1 行の note で承認を書き、--migrate で当てる。
         const note = /--note "([^"]+)"/.exec(dry.lines.join('\n'))?.[1];
         expect(note).toBeDefined();
-        writeApproval(ctx.state, 'castlist-migrate', { until: new Date(Date.now() + 3_600_000).toISOString(), note: note ?? '' });
+        writeApproval(ctx.state, ctx.project, 'castlist-migrate', { until: new Date(Date.now() + 3_600_000).toISOString(), note: note ?? '' });
         up = await castlistUpgrade(ctx, { migrate: true }, realDeps, target);
       }
       else {

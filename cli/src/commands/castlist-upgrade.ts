@@ -198,7 +198,7 @@ export async function castlistUpgrade(ctx: Context, options: { dryRun?: boolean,
   if (url === undefined) return refuse('castlist の設定（castlist の URL）がありません');
   const upgradeEnv = ctx.config.infra[UPGRADE_ENV];
   if (upgradeEnv === undefined) return refuse(`設定の infra に環境 ${UPGRADE_ENV} がありません（roster infra list で見る）`);
-  const approvals = readApprovals(ctx.state, ctx.config.infra);
+  const approvals = readApprovals(ctx.state, ctx.config.infra, ctx.project);
   const who = whoOf(ctx);
   const role = who.role;
   const may = judgeEnv(UPGRADE_ENV, upgradeEnv, who, approvals[UPGRADE_ENV], ctx.now());
@@ -561,7 +561,7 @@ export async function castlistUpgradeClear(ctx: Context, deps: UpgradeDeps = rea
   if (url === undefined) return refuse('castlist の設定（castlist の URL）がありません');
   const upgradeEnv = ctx.config.infra[UPGRADE_ENV];
   if (upgradeEnv === undefined) return refuse(`設定の infra に環境 ${UPGRADE_ENV} がありません（roster infra list で見る）`);
-  const may = judgeEnv(UPGRADE_ENV, upgradeEnv, whoOf(ctx), readApprovals(ctx.state, ctx.config.infra)[UPGRADE_ENV], ctx.now());
+  const may = judgeEnv(UPGRADE_ENV, upgradeEnv, whoOf(ctx), readApprovals(ctx.state, ctx.config.infra, ctx.project)[UPGRADE_ENV], ctx.now());
   if (!may.allow) return refuse(may.reason);
   if (readUpgradeMark(ctx) === undefined) return { lines: ['版上げの印はありません'], status: UPGRADE_EXIT.done };
   if (!await healthy(deps, url, undefined)) return refuse(`castlist（${url}）の /healthz が 200 を返しません。リストアして起きてから打ち直してください`);

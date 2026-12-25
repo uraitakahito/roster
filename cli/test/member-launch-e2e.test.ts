@@ -17,7 +17,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 import { withoutRosterEnv } from '../src/env.ts';
-import { stateDir } from '../src/state.ts';
+import { orgStateDir } from '../src/org.ts';
 import { PROCESS_TIMEOUT } from './limits.ts';
 
 // 本物の cli/bin/roster（名乗り・assign）と、偽の claude（sh と node）と、その hook の roster を起こして終わりを待つ。試験ごとの限りは、下の MEMBER_LAUNCH_TIMEOUT。
@@ -104,7 +104,7 @@ async function rig(): Promise<Rig> {
     PATH: `${stub}:${process.env.PATH ?? ''}`,
   };
   // 実の形の状態の folder: 古い名の .json を置き、名替えが実際に起きる形にする（名簿の外の file にする）。
-  const state = stateDir(project, env);
+  const state = orgStateDir(project, env);
   mkdirSync(state, { recursive: true });
   writeFileSync(join(state, 'legacy.json'), '{}\n');
   return { base, project, state, env };

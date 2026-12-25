@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { TpmError } from '../src/skill-sets.ts';
-import { migrateLegacyJson, otherProjectState, rosterHome, State, stateDir } from '../src/state.ts';
+import { migrateLegacyJson, rosterHome, State, stateDir } from '../src/state.ts';
 
 let state: State;
 
@@ -176,51 +176,5 @@ describe('migrateLegacyJson', () => {
     put('tpm.jsonc', '{}');
     migrateLegacyJson(state.dir);
     expect(files()).toEqual(['tpm.jsonc']);
-  });
-});
-
-describe('otherProjectState（Director との道の相手の project）', () => {
-  /** base の下に、TPM 側の行（名簿の tpm）を持つ状態の folder を作る（t-wr54）。 */
-  const made = (...names: string[]): string[] => names.map((n) => {
-    const d = join(state.dir, n);
-    mkdirSync(join(d, 'roles'), { recursive: true });
-    writeFileSync(join(d, 'roles', 'tpm.jsonc'), '{"key":"tpm","role":"tpm","address":"file:tpm"}');
-    return d;
-  });
-
-  test('project の folder の名で、-<名> で終わる状態の folder を 1 つ引く', () => {
-    const [own, other] = made('-Users-me-projects-ai', '-Users-me-projects-web-capture');
-    expect(otherProjectState('web-capture', own ?? '')).toBe(other);
-    expect(otherProjectState('ai', other ?? '')).toBe(own);
-  });
-
-  test('状態の folder の名そのものでも引ける。名がそのまま合う物を、-<名> で終わる物より先に取る', () => {
-    const [own, a, b] = made('-Users-me-ai', '-Users-me-x-capture', 'capture');
-    expect(otherProjectState('-Users-me-x-capture', own ?? '')).toBe(a);
-    expect(otherProjectState('capture', own ?? '')).toBe(b);
-  });
-
-  test('当たる物が無い・名乗っていない folder は止める（送っていない）', () => {
-    const [own] = made('-Users-me-ai');
-    mkdirSync(join(state.dir, '-Users-me-web'), { recursive: true });
-    mkdirSync(join(state.dir, '-Users-me-web', 'roles'));
-    expect(() => otherProjectState('web', own ?? '')).toThrow(/project「web」が見つかりません.*送っていません/);
-  });
-
-  test('2 つ以上に当たれば、状態の folder の名を並べて止める', () => {
-    const [own] = made('-Users-me-ai', '-Users-me-a-web', '-Users-me-b-web');
-    expect(() => otherProjectState('web', own ?? '')).toThrow(/2 つあります.*-Users-me-a-web・-Users-me-b-web/);
-  });
-
-  test('自分の project・使えない字は止める', () => {
-    const [own] = made('-Users-me-ai');
-    expect(() => otherProjectState('ai', own ?? '')).toThrow(/自分の project です/);
-    expect(() => otherProjectState('../x', own ?? '')).toThrow(TpmError);
-  });
-
-  test('配りの口の名（. を _ に直した字）が自分と同じになる folder は止める', () => {
-    const [own] = made('-Users-me-a_b');
-    made('-Users-me-a.b');
-    expect(() => otherProjectState('-Users-me-a.b', own ?? '')).toThrow(/配りの口の名が自分の project と同じ/);
   });
 });

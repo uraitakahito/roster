@@ -10,7 +10,7 @@ import { docMismatchFor, ruleText } from '../doc-mismatch.ts';
 import { recordGateStop, recordWait } from '../evidence.ts';
 import { addIncident, foldIntoIncident, incidentLine, incidentType, INCIDENT_TYPES, ownIncidents, requireLedger, tagLines, type Incident } from '../incidents.ts';
 import { AUDIT_KEY, isTpmRole, message, ROLES, TPM_TITLE, WAIT, WAIT_CLOSE, WAIT_NEXT_BRIEF, WAIT_NEXT_BRIEF_LEAD, WAIT_MEMBER_CLOSE, type HeadingId, type WaitKind } from '../protocol.ts';
-import { isAlive, isRepoMember, ownAddress, readRole, repoMembers, requireRole, requireSelf, requireTpm, requireTpmSide, teamTpmOf, writeRole, type RoleRecord } from '../roster.ts';
+import { assertOwnTeam, sweepsOrg, topTpm, isAlive, isRepoMember, ownAddress, readRole, repoMembers, requireRole, requireSelf, requireTpm, requireTpmSide, teamTpmOf, writeRole, type RoleRecord } from '../roster.ts';
 import { carriedReviews, clearCarry, latestReview, patchReview, pullKey, readReviews, reviewNote, VERDICTS } from '../reviews.ts';
 import { assertOwnPr } from '../own-pr.ts';
 import { TpmError } from '../skill-sets.ts';
@@ -94,21 +94,10 @@ export interface Sent {
   /** 【done】の行だけ: メンバーが --briefs で名指して済ませた依頼書の URL（渡された時の字のまま）。無ければ、見ていた依頼書のいちばん古い 1 つを済ませる。 */
   briefs?: string[]
   /**
-   * ほかの project の TPM メンバーへ送った行（roster other-tpm）: 相手の project の状態の folder の名（配りの口の space）。
-   * 送った側の log.jsonl にだけ書く。置く物の欄 other-project には、送った側の space を持たせる（受けた側の片付けが、相手の物と見分ける）。
-   */
-  otherProject?: string
-  /** 【ask-director】の行だけ: Director に取り次いだ、元の【ask-ceo】の id（--relay）。roster answer --from-director が、元の確認を引く。 */
-  relay?: string
-  /**
-   * ほかの project の TPM メンバーへ送った行だけ: 相手から渡された物にすぐ応えた送り（送る前に自分へ最後に渡された物が相手からの物で、その後に人の入力が無い）。
-   * 続けての往復の数え（other-tpm.ts の streakOf）。前の版の行には無い（すぐ応えた送りでないと読む）。
+   * Director との道の行だけ: 相手から渡された物にすぐ応えた送り（送る前に自分へ最後に渡された物が相手からの物で、その後に人の入力が無い）。
+   * 続けての往復の数え（director-route.ts の streakOf）。前の版の行には無い（すぐ応えた送りでないと読む）。
    */
   quick?: true
-  /** 【answer】の行だけ: Director の【director-notify】を写した答え（roster answer --from-director）の、その知らせの id。CEO の言葉とは照らしていない。 */
-  fromDirector?: string
-  /** 【notify-other-tpm】の行だけ: 2 人で決まらず、CEO に上げた事の知らせ（--escalated）。調整役を足す目安の数え（roster other-tpm list）。 */
-  escalated?: true
   /**
    * 道の id（t-2wz9。道を開いた頼みの id）。送る命令が書き、置き場の routeId に写す（pagetray 4.2.0 から。前の版の置き場は読み捨てる）。
    * 前の版の行と、道の欄の無い前の行への返事には無い。
@@ -126,14 +115,11 @@ export interface Sent {
   notice?: string
 }
 
-/** ほかの project の TPM メンバーとの間の見出し（仲間の道 other-tpm と、Director との道。t-pdu8 の C2-D）。 */
-export type CrossHeading = 'ask-other-tpm' | 'notify-other-tpm' | 'ask-director' | 'report-director' | 'instruct' | 'director-notify';
+/** Director と部下の TPM メンバーの道の見出し（t-pdu8 の C2-D。t-wr54 で組織の中の送りにした）。 */
+export type RouteHeading = 'ask-director' | 'report-director' | 'instruct' | 'director-notify';
 
 /** 置く物に持たせる、送った記録の行（本文と id のほか。JSON の字）の欄の名。 */
 export const SENT_LABEL = 'sent';
-
-/** ほかの project の TPM メンバーへ置いた物（roster other-tpm）に持たせる、送った側の space の欄の名。受けた側の片付けが、自分の送った記録に足さない印。 */
-export const OTHER_PROJECT_LABEL = 'other-project';
 
 /** 同じメッセージの 2 度送りとみなす間（秒）。 */
 const REPEAT_SECONDS = 30;
@@ -198,11 +184,11 @@ const queueDownNext = (ctx: Pick<Context, 'env'>): string => keyOf(ctx.env)
  * メッセージを配りの口（NATS）に置き、作った id を返す。長すぎる本文は置かずに誤り。配りの口が誤りなら、置けていないとして止まる（queueDown）。
  * labels は、送った側の記録の欄（deliver の注）。
  */
-async function post(ctx: Context, id: string, box: Recipient, from: string, text: string, replyTo: string | undefined, labels: Record<string, string>, space?: string): Promise<string> {
+async function post(ctx: Context, id: string, box: Recipient, from: string, text: string, replyTo: string | undefined, labels: Record<string, string>): Promise<string> {
   const length = text.length;
   if (length > NATS_TEXT_MAX) throw new TpmError(`本文が長すぎます（${length} 字。メッセージキューで送れるのは ${NATS_TEXT_MAX} 字まで）。長い本文はページに書いて（roster page put）、URL を送ってください。送っていません`);
   try {
-    await (await (space === undefined ? ctx.mailroom() : ctx.mailroomOf(space))).put({ id, from, to: box, text, ...(replyTo === undefined ? {} : { replyTo }), labels });
+    await (await ctx.mailroom()).put({ id, from, to: box, text, ...(replyTo === undefined ? {} : { replyTo }), labels });
   }
   catch (e) {
     throw queueDown(ctx, '送っていません', e);
@@ -244,7 +230,7 @@ const sentNote = (sent: Sent): string => `送った: 【${sent.heading}】→ ${
 /**
  * 送る行に足す欄。route は、名指し・選びで決めた道（無ければ、返事の先と見出しから決める。route.ts の defaultRoute）。
  */
-export type SentExtra = Pick<Sent, 'settle' | 'peer' | 'briefs' | 'noReply' | 'otherProject' | 'escalated' | 'ceoInputAt' | 'relay' | 'quick' | 'fromDirector'> & { route?: Route };
+export type SentExtra = Pick<Sent, 'settle' | 'peer' | 'briefs' | 'noReply' | 'ceoInputAt' | 'quick'> & { route?: Route };
 
 /**
  * {@link deliver} と同じに送り、送った記録の行を返す（送った id を、頼みの記録に書く所が使う）。
@@ -278,15 +264,12 @@ async function deliverSent(ctx: Context, id: HeadingId, key: string, from: strin
   };
   // 送った記録の行（本文と id のほか）も持たせる: 置いた直後にこの命令が落ちて log.jsonl に書けなかった時に、
   // TPM メンバーの側の片付け（commands/mail.ts の tidyMail）が、同じ行を足せるように。
-  // ほかの project の TPM メンバーへ送る物は、相手の space の箱に置き、送った側の space を欄 other-project に持たせる。
-  const other: Record<string, string> = extra.otherProject === undefined ? {} : { [OTHER_PROJECT_LABEL]: basename(ctx.state.dir) };
-  const labels = { key, heading: id, from: selfParty(ctx.env).key, at, to: recipient.key, [SENT_LABEL]: JSON.stringify(line), ...other };
-  const sentId = await post(ctx, messageId, box, from, text, replyTo, labels, extra.otherProject);
+  const labels = { key, heading: id, from: selfParty(ctx.env).key, at, to: recipient.key, [SENT_LABEL]: JSON.stringify(line) };
+  const sentId = await post(ctx, messageId, box, from, text, replyTo, labels);
   const sent: Sent = { ...line, text, id: sentId };
   ctx.state.append('log.jsonl', sent);
   copyMessageRecord(ctx, sent);
-  // 待つ者の印は相手の project の状態の folder にあるので、ここでは見ない（roster other-tpm が、相手の居場所が在るかを見る）。
-  if (plain || extra.otherProject !== undefined) return sent;
+  if (plain) return sent;
   const notice = await waiterNotice(ctx, box, recipient, id);
   return notice === undefined ? sent : { ...sent, notice };
 }
@@ -405,6 +388,41 @@ async function toTpm(ctx: Context, self: RoleRecord, id: HeadingId, body: string
 }
 
 /**
+ * CEO と話す TPM 側の行へ（【ask-ceo】。t-wr54 の決め事 9）: 組織の上の TPM 側の行（boss が CEO の行。Director か、Director の無い組織の TPM メンバー）。
+ * メンバーも部下の TPM メンバーも、CEO への確認はここへ送る（Director が CEO に聞き、roster answer で、確認を送ったメンバーへじかに返す）。
+ */
+async function toCeoTpm(ctx: Context, self: RoleRecord, id: HeadingId, body: string, replyTo?: string): Promise<string> {
+  const tpm = topTpm(ctx);
+  if (tpm?.address === undefined) throw new TpmError('CEO と話す TPM メンバーの宛先がありません（CEO が roster start で起こし、名乗る）。送っていません');
+  const sent = await deliver(ctx, id, self.key, self.title, tpm.address, body, partyOf(tpm), replyTo);
+  // 課題を受け持つ班の TPM メンバー（Director でない時）にも、【copy】で写す（CEO への問いを知るため。review-7 の指摘 6）。
+  const team = teamTpmOf(ctx, self);
+  if (team === undefined || team.key === tpm.key || team.address === undefined) return sent;
+  try {
+    await deliver(ctx, 'copy', self.key, self.title, team.address, `CEO への確認（【${id}】）を Director に送った写し（返事は要らない）:\n${body}`, partyOf(team));
+    return `${sent}\n写し: 【copy】→ ${team.key}（班の TPM メンバー）`;
+  }
+  catch (e) {
+    return `${sent}\n写しを ${team.key} へ送れなかった（${reasonOf(e)}）`;
+  }
+}
+
+/**
+ * Director の【answer】の写しを、答えた行の班の TPM メンバー（Director でない時）へ、返事の要らない【director-notify】で送る（review-7 の指摘 6）。出す行。
+ */
+async function copyAnswer(ctx: Context, member: RoleRecord, text: string): Promise<string[]> {
+  const team = teamTpmOf(ctx, member);
+  if (team === undefined || team.role !== 'tpm' || team.key === rowKeyOf(ctx.env) || team.key === member.key || team.address === undefined) return [];
+  try {
+    await toRole(ctx, team, 'director-notify', `CEO の答え（【answer】${member.key} へ）の写し:\n${text}`, undefined, { noReply: true });
+    return [`写し: 【director-notify】→ ${team.key}（班の TPM メンバー）`];
+  }
+  catch (e) {
+    return [`写しを ${team.key} へ送れなかった（${reasonOf(e)}）`];
+  }
+}
+
+/**
  * 上へ送る先（自分に仕事を振った者）。repo のメンバー（Tech Lead メンバーが起こす）は親の課題の Tech Lead メンバー、ほかのメンバーは TPM メンバー。
  * 成果（【done】）・merge の知らせ（【merged】【doc-fix】）・片付けの終わり（【end】）・問い（【ask-lead】）は、ここへ送る。
  * 思わぬ出来事・共有の環境の頼み・TPM メンバーへの相談は、どのメンバーも TPM メンバーへ送る（toTpm）。
@@ -462,13 +480,15 @@ function workspaceOf(ctx: Context, role: RoleRecord): string {
  * 仕事を振る者（TPM メンバー。repo のメンバーには、その Tech Lead メンバー）からメンバーへ。居場所が無ければ止まる。
  * from は送り手の名（TPM メンバーの題か、Tech Lead メンバーの名簿の題）。記録の行の Key は、どちらも受け手の Key（依頼書の数えが、受け手の Key の行を読む）。
  */
-async function toRole(ctx: Context, role: RoleRecord, id: HeadingId, body: string, replyTo?: string, extra: Pick<SentExtra, 'settle' | 'noReply' | 'route' | 'ceoInputAt' | 'fromDirector'> = {}, from: string = TPM_TITLE): Promise<string> {
+async function toRole(ctx: Context, role: RoleRecord, id: HeadingId, body: string, replyTo?: string, extra: Pick<SentExtra, 'settle' | 'noReply' | 'route' | 'ceoInputAt'> = {}, from: string = TPM_TITLE): Promise<string> {
   // 渡せない物・期限切れを記録し、命令の結果に 1 通につき 1 度だけ出す（TPM メンバーの session だけ。メンバーの session では何もしない）。
-  const ended = await tidyMail(ctx, { sweep: false });
+  // 組織の片付けは、組織の上の TPM 側の行だけがする（部下の TPM メンバーと競らないように。t-wr54 の決め事 11）。
+  const sweeps = sweepsOrg(ctx);
+  const ended = sweeps ? await tidyMail(ctx, { sweep: false }) : [];
   if (ended.length > 0) ctx.print(ended);
   // まだ送っていないセッションのトークンの数を、castlist へ取り込む（1 時間に 1 度。TPM メンバーの session だけ。誤りでも止めない）。
   // Codex CLI の会話の記録の読めない所を台帳に書いたら、その行を出す。
-  const usage = await tidyUsage(ctx);
+  const usage = sweeps ? await tidyUsage(ctx) : [];
   if (usage.length > 0) ctx.print(usage);
   const sent = await deliver(ctx, id, role.key, from, workspaceOf(ctx, role), body, partyOf(role), replyTo, extra);
   // Codex の枠切れで止まったレビューのメンバーを起こし直す（TPM メンバーの session だけ。t-a7ub）。受け手は飛ばす: 送った直後に閉じると、送った物が消え、
@@ -497,11 +517,11 @@ export async function toPeer(ctx: Context, self: RoleRecord, peer: RoleRecord, i
 }
 
 /**
- * TPM 側の行が、ほかの project の TPM 側の行へじかに（Director との道）。space は相手の project の状態の folder の名、to は相手の居場所の宛先、
- * recipient は相手の組（相手の TPM 側の行。Director なら director）。相手の space の箱の、その受け手に置き、送った記録は自分の log.jsonl にだけ書く。送った記録の行を返す。
+ * Director と部下の TPM メンバーの道（director-route.ts）: 組織の箱の、相手の TPM 側の行の受け手に置く。to は相手の居場所の宛先、
+ * recipient は相手の組。送った記録の行を返す。
  */
-export async function toOtherTpm(ctx: Context, id: CrossHeading, key: string, from: string, to: string, recipient: Party, body: string, space: string, replyTo?: string, extra: Pick<SentExtra, 'noReply' | 'escalated' | 'route' | 'relay' | 'quick'> = {}): Promise<Sent> {
-  return deliverSent(ctx, id, key, from, to, body, recipient, replyTo, { ...extra, otherProject: space });
+export async function toDirectorRoute(ctx: Context, id: RouteHeading, key: string, from: string, to: string, recipient: Party, body: string, replyTo?: string, extra: Pick<SentExtra, 'noReply' | 'route' | 'quick'> = {}): Promise<Sent> {
+  return deliverSent(ctx, id, key, from, to, body, recipient, replyTo, extra);
 }
 
 /** メンバーがメンバーへじかに送る物の 2 度送りを見る（課題に記録を書く前に呼ぶ。相手の宛先で数える）。配りの口に置けるかも確かめる。 */
@@ -1243,7 +1263,7 @@ export async function askCeo(ctx: Context, options: { url: string, items: string
     points: options.items,
   });
   // 前の確認を置き換える時は、置き換えた【ask-ceo】を返事の先にする（頼みが、前の頼みを閉じる）。
-  const sent = await toTpm(ctx, self, 'ask-ceo', body, askedPm(ctx, self.key, supersede));
+  const sent = await toCeoTpm(ctx, self, 'ask-ceo', body, askedPm(ctx, self.key, supersede));
   // 置き場の確認のページを返事待ちにする（CEO が、画面のサーバーのページの一覧の印と件数で気づく）。書けなくても、送った事は変わらない。
   // 置き換えた古い確認は、返事待ちから外す（残すと、答える要の無いページが「返事待ち」に出続ける）。
   const marks = await replyLine(ctx, options.url, 'waiting');
@@ -1666,11 +1686,6 @@ export interface AnswerOptions {
   urls?: string[]
   /** その Key の返事待ちのページの、みなへの答え。 */
   all?: boolean
-  /**
-   * Director の【director-notify】を写した答え（roster answer --from-director。other-tpm.ts の directorAnswer が本文・URL・返事の先を引く）: その知らせの id。
-   * 行に fromDirector を持たせ、ceoInputAt は書かない（CEO はこの居場所に打たないので、ここの人の入力の時刻は CEO の答えの時刻でない）。
-   */
-  fromDirector?: string
 }
 
 /**
@@ -1711,6 +1726,8 @@ function askedPm(ctx: Context, key: string, urls: string[]): string | undefined 
 /** CEO の答えを返す。課題があれば、返す前に「決定」の記録を書く。返した後、置き場の返事待ちのページを答えたにする。 */
 export async function answer(ctx: Context, key: string, options: AnswerOptions): Promise<string[]> {
   requireTpmSide(ctx, 'roster answer');
+  // CEO と話すのは組織の上の TPM 側の行だけ（【ask-ceo】もそこへ届く）。部下の TPM メンバーは答えない（review-7 の指摘 1）。
+  if (!sweepsOrg(ctx)) throw new TpmError('roster answer は、CEO と話す組織の上の TPM 側の行（Director）が打ちます。部下の TPM メンバーは、CEO に決めてほしい事を roster ask director で頼んでください。答えは送っていません');
   const role = await receiver(ctx, key);
   if (role.address !== undefined) await assertNotRepeat(ctx, 'answer', TPM_TITLE, role.address, options.text, options.replyTo);
   const pages = await answeredPages(ctx, key, options);
@@ -1718,15 +1735,17 @@ export async function answer(ctx: Context, key: string, options: AnswerOptions):
   // PR の今の行は記録を書く前に読む（足すと長すぎる時に、記録だけ書いて止まらないように）。
   const prs = prNow(ctx, options.text);
   const body = withPrNow('answer', options.text, prs);
+  // 課題の記録の先は、打った Director の周り（その班の設定の課題管理）で決まる。前提: 組織の課題管理の道具は Key の形で記録の先を選ぶので、
+  // 班ごとに違う課題管理（班の設定にだけ書いた github など）は、組織の設定の folders に班の repo を入れて読ませる（review-7 の指摘 7。的の行の班の設定から組む形は、まだ作っていない）。
   const recorded = record(ctx, role, { kind: '決定', role: 'TPM', summary: oneLine(options.text), links: [], points: [] });
   // 返事の先は、旗が無ければ、答えた確認を送った【ask-ceo】（いくつもあれば、いちばん古い物）。
   const replyTo = options.replyTo ?? askedPm(ctx, key, pages);
-  const ceoInputAt = options.fromDirector === undefined ? answeredInput(ctx, replyTo) : undefined;
-  const extra = options.fromDirector === undefined ? (ceoInputAt === undefined ? {} : { ceoInputAt }) : { fromDirector: options.fromDirector };
+  const ceoInputAt = answeredInput(ctx, replyTo);
+  const extra = ceoInputAt === undefined ? {} : { ceoInputAt };
   const sent = await toRole(ctx, role, 'answer', body, replyTo, extra);
   const marks: string[] = [];
   for (const url of pages) marks.push(...await replyLine(ctx, url, 'answered'));
-  return [...recorded, sent, ...prLines(prs), ...marks];
+  return [...recorded, sent, ...await copyAnswer(ctx, role, options.text), ...prLines(prs), ...marks];
 }
 
 /**
@@ -1849,6 +1868,7 @@ function prLines(prs: string | undefined): string[] {
  */
 export async function notify(ctx: Context, key: string, options: NotifyOptions): Promise<string[]> {
   requireTpmSide(ctx, 'roster notify');
+  assertOwnTeam(ctx, readRole(ctx, key), 'roster notify');
   return sendNotify(ctx, await receiver(ctx, key), options, 'tpm', TPM_TITLE);
 }
 
@@ -1864,7 +1884,8 @@ export async function notifyMember(ctx: Context, lead: RoleRecord, member: RoleR
 export async function dismiss(ctx: Context, key: string, options: { handover: boolean, supersede?: boolean }): Promise<string[]> {
   requireTpmSide(ctx, 'roster dismiss');
   if (readRole(ctx, key)?.role === 'auditor') throw new TpmError('Auditor に【dismiss】は送れません（Auditor は、CEO が起こし、閉じる）');
-  if (isTpmRole(readRole(ctx, key)?.role)) throw new TpmError(`${key} は TPM 側の行（TPM メンバー・Director）です。【dismiss】は送れません`);
+  if (isTpmRole(readRole(ctx, key)?.role)) throw new TpmError(`${key} は TPM 側の行（TPM メンバー・Director）です。【dismiss】は送れません（部下の TPM メンバーへの指示は roster instruct、閉じるのは roster close）`);
+  assertOwnTeam(ctx, readRole(ctx, key), 'roster dismiss');
   // Staff Engineer メンバーは worktree も PR も持たないので、片付けのやりとり（【dismiss】と【end】）は要らない。
   if (readRole(ctx, key)?.role === 'staff-engineer') throw new TpmError(`Staff Engineer メンバーに【dismiss】は送りません。roster close ${key} で閉じます（課題のメンバーを roster close で閉じる時にも、一緒に閉じる）`);
   const member = readRole(ctx, key);

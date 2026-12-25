@@ -9,7 +9,7 @@ import { assign, close, configLines, newKey, recordingTo, roles, tpmShownTitle }
 import { createContext, type Context } from '../src/context.ts';
 import { buildCommand } from '../src/command.ts';
 import { isTpmRole, memberModelStatus, modelLabel, modelStatus, ROLES, TPM_COLOR, TPM_TITLE } from '../src/protocol.ts';
-import { readRole, requireRole, topTpm, writeRole } from '../src/roster.ts';
+import { ownAddress, readRole, requireRole, topTpm, writeRole } from '../src/roster.ts';
 import { claudeArgs, roleEnv } from '../src/run-role.ts';
 import { shownWait } from '../src/status.ts';
 import { TpmError } from '../src/skill-sets.ts';
@@ -120,11 +120,12 @@ describe('居場所の色', () => {
   });
 
   test('org は project の folder の設定だけを読む。直下の folder の値は読まず、そう出す。形が違えば設定の誤り。前の欄 title は止める（t-wr54）', async () => {
-    const w = world({}, {}, { repo: { org: true } });
+    // 直下に org が真の folder があると、組織の見つけ方がそれを組織に選ぶ（org.ts）ので、読まないことは偽の値で見る。
+    const w = world({}, {}, { repo: { org: false } });
     const painted: [string, View][] = [];
     const out = await hello(painting(w.tpm, (address, view) => painted.push([address, view])));
     expect(painted[0]?.[1].title).toBe(`${basename(w.tpm.project)}｜Technical Program Manager`);
-    expect(out.join('\n')).toContain('組織: はい（読まない。組織はこの folder の設定で決まる）');
+    expect(out.join('\n')).toContain('組織: いいえ（読まない。組織はこの folder の設定で決まる）');
     expect(() => world({ org: 'yes' })).toThrow(/org は true か false/);
     expect(() => world({ title: 'director' })).toThrow(/title は外しました/);
   });
@@ -183,6 +184,9 @@ describe('assign', () => {
       brief: BRIEF,
       firstBrief: BRIEF,
       address: 'file:1',
+      // 班は打った TPM メンバーの班、上は打った TPM メンバー（t-wr54）。
+      team: w.project,
+      boss: 'tpm',
     });
     expect(w.wire.command('file:1')).toBe(`${w.tpm.root}/cli/bin/roster run-role t-x7k2 --project ${w.project} --state ${w.tpm.state.dir}`);
     expect(w.wire.list()).toEqual([{ address: 'file:1', title: 'SWE t-x7k2: 計画と実装' }]);
@@ -834,6 +838,14 @@ describe('run-role', () => {
       PATH: '/r/cli/bin:/usr/bin',
     });
   });
+
+  test('部下の TPM メンバー（役 tpm）には、置き場の CLI の消しの止めを渡さない（TPM 側はページを消せる。review-7 の指摘 2）', () => {
+    const w = world();
+    writeTpmRow(w.tpm, 'file:9', { key: 'tpm/ai', boss: 'director' });
+    const env = roleEnv(requireRole(w.tpm, 'tpm/ai'), '/p', '/s', '/r', { PATH: '/usr/bin', ARTIFACT_SHELF_NO_DELETE: '1' });
+    expect(env.ARTIFACT_SHELF_NO_DELETE).toBeUndefined();
+    expect(env).toMatchObject({ ROSTER_KEY: 'tpm/ai', ROSTER_ROLE: 'tpm' });
+  });
 });
 
 describe('modelLabel', () => {
@@ -884,5 +896,19 @@ describe('TPM 側の行の扱い（t-wr54 の review-5）', () => {
     writeTpmRow(w.tpm, 'file:old', { key: 'director', role: 'director', helloAt: '2026-11-01T00:00:00.000Z' });
     writeTpmRow(w.tpm, 'file:new', { helloAt: '2026-11-20T00:00:00.000Z' });
     expect(topTpm(w.tpm)?.address).toBe('file:new');
+  });
+});
+
+describe('自分の宛先（ownAddress。TPM 側の行の居場所の印の照らし）', () => {
+  test('名乗った居場所の印と違う session は、名簿の宛先を自分と読まず、居る道具に聞く', async () => {
+    const w = world();
+    await hello(w.tpm);
+    expect(ownAddress(w.tpm)).toBe('file:tpm');
+    // 起こし直した TPM が名乗る前（別の居場所の印）: 前の居場所の宛先を自分と読まない。
+    const other = { ...w.tpm, env: { ...w.tpm.env, ROSTER_ADDRESS: 'file:other' } };
+    expect(ownAddress(withPort(other, { seat: () => 'file:other', self: () => 'file:other' }))).toBe('file:other');
+    // この session の環境に印が無い時は、道具に聞いた宛先で照らす（前の tpmSeat と同じ）。
+    expect(ownAddress(withPort(w.tpm, { seat: () => undefined, self: () => 'file:tpm' }))).toBe('file:tpm');
+    expect(ownAddress(withPort(w.tpm, { seat: () => undefined, self: () => 'file:elsewhere' }))).toBe('file:elsewhere');
   });
 });

@@ -4,7 +4,8 @@
 import { existsSync, realpathSync } from 'node:fs';
 import type { Context } from './context.ts';
 import { envOf } from './env.ts';
-import { State, stateDir } from './state.ts';
+import { State } from './state.ts';
+import { findOrg, orgStateDir } from './org.ts';
 import { rowKeyOf, selfOf } from './self.ts';
 
 /** 記録に書く「誰が」: メンバーは課題の Key と役割、TPM メンバー（と roster が起こしていない session）は tpm。 */
@@ -35,7 +36,8 @@ export function recordGuardStop(ctx: Context, command: string, reason: string): 
  */
 export function recordUnreadableGuardStop(env: NodeJS.ProcessEnv, cwd: string, command: string, reason: string, now: Date = new Date()): void {
   try {
-    const dir = stateDir(realpathSync(envOf(env, 'PROJECT') || cwd), env);
+    const here = realpathSync(envOf(env, 'PROJECT') || cwd);
+    const dir = orgStateDir(envOf(env, 'STATE') ? here : findOrg(here), env);
     if (!existsSync(dir)) return;
     new State(dir).append('guard.jsonl', { at: now.toISOString(), ...actor(env), command: command.slice(0, COMMAND_LIMIT), reason } satisfies GuardStop);
   }

@@ -48,9 +48,9 @@ export const COMMANDS = [
   'ask director',
   'report director',
   'instruct',
-  'cross-project list',
-  'cross-project off',
-  'cross-project on',
+  'director-route list',
+  'director-route off',
+  'director-route on',
   'dismiss',
   'review list',
   'review checkout',
@@ -305,8 +305,8 @@ export const TPM_ROLES = ['tpm', 'director'] as const;
 export type TpmRole = typeof TPM_ROLES[number];
 /** TPM 側の役か。 */
 export const isTpmRole = (role: string | undefined): role is TpmRole => (TPM_ROLES as readonly string[]).includes(role ?? '');
-/** roster assign --role に書ける役（TPM 側の役は roster start が起こす）。 */
-export const ASSIGNABLE_ROLES = ROLE_NAMES.filter(r => !isTpmRole(r));
+/** roster assign --role に書ける役（director は roster start が起こす。tpm は Director だけが起こせる。t-wr54）。 */
+export const ASSIGNABLE_ROLES = ROLE_NAMES.filter(r => r !== 'director');
 
 /**
  * 見出し 1 つ。from は送る側、record は課題に書く記録の種類（書かなければ無し）。
@@ -350,15 +350,13 @@ export const HEADINGS = {
   'merge-request': { from: 'role', turn: 'oneway' },
   'not-yet': { from: 'role', turn: 'oneway' },
   'recreated': { from: 'role', turn: 'oneway' },
+  // メンバーが CEO への確認（【ask-ceo】。組織の上の Director へ届く）を送った時に、自分の班の TPM メンバーへ送る写し（返事は要らない。t-wr54 の review-7 の指摘 6）。
+  'copy': { from: 'role', turn: 'oneway' },
   'brief': { from: 'tpm', turn: 'request' },
   'answer': { from: 'tpm', record: '決定', turn: { answers: ['ask-ceo'] } },
   'notify': { from: 'tpm', turn: { answers: ['ask-tpm', 'ask-devops', 'ask-lead'], optional: true } },
   'dismiss': { from: 'tpm', turn: 'request' },
-  // TPM メンバーが、ほかの project の TPM メンバーへじかに送る（roster other-tpm）。問い（返事を待つ）と、知らせ・問いへの答え。
-  // peer は付けない: peer は「メンバーからメンバーへ（レビューの頼みと判定）」の印で、時系列が送り手と受け手の Key の組で相手を探す。TPM メンバーどうしは、両方の Key が同じ TPM メンバーの Key になる。
-  'ask-other-tpm': { from: 'tpm', turn: 'request' },
-  'notify-other-tpm': { from: 'tpm', turn: { answers: ['ask-other-tpm'], optional: true } },
-  // TPM メンバーと、上の project の TPM メンバー（Director）の間の道（t-pdu8 の C2-D。t-sgnw の plan-18 の 1）。仲間の道（other-tpm）と同じ箱に置き、同じ数えと止めを持つ。
+  // 部下の TPM メンバーと、上の Director の間の道（t-pdu8 の C2-D。t-sgnw の plan-18 の 1。t-wr54 で組織の中の送りにした）。
   // ask-director は TPM から Director への頼み（答えは director-notify）、report-director は instruct への答え（無ければ知らせ）。
   // instruct は Director から TPM への指示・問い（返事を待つ。答えは report-director）、director-notify は ask-director への答え（無ければ知らせ）。
   'ask-director': { from: 'tpm', turn: 'request' },

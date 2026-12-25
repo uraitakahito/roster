@@ -9,7 +9,7 @@ import { markAllowed } from './review-marks.ts';
 import { checkoutPull, removePlace, reviewGit } from '../review-place.ts';
 import { ensureImage, pruneReview, REVIEW_IMAGES, reviewRun, reviewServe, reviewStop, type ReviewImage, type RunOptions } from '../review-run.ts';
 import { CLIS } from '../protocol.ts';
-import { isAlive, isRepoMember, isStaffKey, readRole, repoMemberKeys, requireRole, staffKey, subjectOfStaffKey, writeRole } from '../roster.ts';
+import { assertOwnTeam, isAlive, isRepoMember, isStaffKey, readRole, repoMemberKeys, requireRole, staffKey, subjectOfStaffKey, writeRole } from '../roster.ts';
 import { TpmError } from '../skill-sets.ts';
 import { sentLog } from '../renamed.ts';
 import { hasMemberRole, keyOf } from '../self.ts';
@@ -81,6 +81,8 @@ export async function reviewAllow(ctx: Context, n: number, options: { note: stri
   if (review === undefined) throw new TpmError(`レビューの頼み #${n} はありません（roster review list で見る）`);
   if (review.verdict !== 'reject') throw new TpmError(`レビュー #${n} の判定は「${review.verdict === undefined ? 'まだ' : VERDICTS[review.verdict]}」です。roster review allow が受けるのは「Needs changes」だけです`);
   if (review.escalatedAt === undefined) throw new TpmError(`レビュー #${n} は、TPM メンバーに上げられていません。受けるのは、メンバーが roster ask tpm --review ${n} で上げた頼みだけです`);
+  // 部下の TPM メンバーは、自分の班のメンバーの頼みだけを決める（t-wr54 の決め事 11）。
+  assertOwnTeam(ctx, readRole(ctx, review.key), 'roster review allow');
   if (review.allowed !== undefined) throw new TpmError(`レビュー #${n} は、もう進めると決めてあります（${review.allowed.by}・${review.allowed.at}: ${review.allowed.note}）。書き替えていません`);
   // roster pr merge は、いちばん新しい頼みだけで判じる。古い頼みに書いても効かないので断る。
   const latest = readReviews(ctx).filter(r => sameTarget(r.url, review.url)).at(-1);
