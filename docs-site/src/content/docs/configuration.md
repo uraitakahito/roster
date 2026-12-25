@@ -409,6 +409,7 @@ castlist 5.1.0 から、castlist は使用量・出来事・仕事の表を、�
 | `actions-stopwatch-url` | `<頭>_ACTIONS_STOPWATCH_URL` | actions-stopwatch の聞く先（同じ形） |
 
 - `<頭>` は画面のサーバーの環境変数の頭で、今の lightboard では `LIGHTBOARD`（`cli/src/board.ts` の表の `envPrefix`）。
+- 上の帯から stopwatch-view を開く link の頭（`<頭>_STOPWATCH_VIEW_LINK_URL=http://127.0.0.1:8820`。lightboard 1.10.0 から）は、この欄に無く、いつも渡す（heptascope・authzdesk の link と同じく、入れていない環境でも出る。[運用](/operations/#画面のサーバーlightboard)の「link の頭」）。
 - 任意の聞く先の 2 つは、書いた物を lightboard に渡す（入口の確かめ（段 9）は `/api/home` の必ず要る 3 つを 1 つずつ見るので、任意の 2 つが通っても、必ず要る物の落ちを見逃さない）。
 - 知らない欄・形の違う値は、設定を読む時に誤りで止まる。
 - 直下の folder の設定に書いた値は読まない（`castlist` と同じ）。

@@ -401,9 +401,18 @@ export function serviceRuns(ctx: Pick<Context, 'root' | 'now' | 'config'>, url: 
 }
 
 /**
+ * 上の帯から stopwatch-view（CI の待ちと長さの画面）を開く link の頭（lightboard 1.10.0 の `<頭>_STOPWATCH_VIEW_LINK_URL`。t-qfuc）。
+ * heptascope（8804）・authzdesk（8805）の link は lightboard が既定の口を持ち、入れていない環境でもいつも出る。stopwatch-view だけは
+ * lightboard が既定を持たず、渡さないと link が出ないので、ほかの link に揃えて、いつも stopwatch-view の口（8820）を渡す。
+ * 作る 1 行に在るので、版を上げる手順（upgrade-steps.ts の carryEnv）も、今の container に無くてもこの値を足す。
+ */
+export const STOPWATCH_VIEW_LINK = 'http://127.0.0.1:8820';
+
+/**
  * 画面のサーバー（段 7）を作る 1 行。名・口・環境変数の頭は board.ts の表の行（段 7 は BOARD）、渡す値は設定の board（t-5f7p）。
  * 返事の先を付け始めた時刻は、設定に無ければ作る時刻（新しい環境には前の頼みが無いので、作る時刻でよい。plan-4 の気になる所）。
  * 任意の聞く先（four-keys・actions-stopwatch）は、設定に書いた物だけを渡す。
+ * 上の帯の stopwatch-view の link の頭は、いつも渡す（STOPWATCH_VIEW_LINK）。
  */
 export function boardRun(ctx: Pick<Context, 'root' | 'now' | 'config'>, board: Board): string[] {
   const env = (name: string, value: string): string[] => ['-e', `${board.envPrefix}_${name}=${value}`];
@@ -417,6 +426,7 @@ export function boardRun(ctx: Pick<Context, 'root' | 'now' | 'config'>, board: B
     ...env('ARTIFACT_SHELF_URL', 'http://artifact-shelf.box:8080'),
     ...env('PAGETRAY_URL', 'http://pagetray.box:8080'),
     ...optional,
+    ...env('STOPWATCH_VIEW_LINK_URL', STOPWATCH_VIEW_LINK),
     ...env('EXCHANGES_SINCE', set.exchangesSince ?? ctx.now().toISOString().replace(/\.\d+Z$/, 'Z')),
   ];
   return ['container', 'run', '-d', '--name', board.name, '-p', `127.0.0.1:${board.port}:8080`, '-m', '200M', '-c', '1', ...upstream, pinnedImage(ctx.root, board.name)];
