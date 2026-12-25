@@ -93,7 +93,7 @@ function sourceSummary(ctx: Context, source: ConfigSource): string {
     ...(Object.keys(source.config.infra).length === 0 ? [] : [`infra: ${Object.keys(source.config.infra).join('・')}`]),
     ...(skillSets.length === 0 ? [] : [`skill-sets: ${skillSets.join('・')}`]),
     ...(source.config.onDocMismatch === undefined ? [] : [`食い違い: ${DOC_MISMATCH_LABEL[source.config.onDocMismatch]}`]),
-    // TPM の席の題は project の folder の設定で 1 つ。直下の folder の値は読まない。
+    // TPM メンバーの居場所の題は project の folder の設定で 1 つ。直下の folder の値は読まない。
     ...(source.name === '' || source.config.tpmTitle === undefined ? [] : [`TPM の題: ${titleName(source.config.tpmTitle)}（読まない。題はこの folder の設定で決まる）`]),
     ...(roles.length === 0 ? [] : [`メンバーの既定: ${roles.join('・')}`]),
     // 連携は project の folder の設定で 1 つ。直下の folder に違う値があっても読まない。
@@ -111,7 +111,7 @@ export function configLines(ctx: Context): string[] {
   const [own, ...folders] = sources;
   if (own === undefined) return [];
   const transportLine = `連携: ${orDefault(own, 'transport', transport)}`;
-  // TPM の席の題は、書いた時だけ出す（t-sgnw）。
+  // TPM メンバーの居場所の題は、書いた時だけ出す（t-sgnw）。
   const title = ctx.config.tpmTitle === undefined ? [] : [`TPM の題: ${titleName(ctx.config.tpmTitle)}（tpm-title）`];
   if (folders.length === 0) {
     return [`設定: ${own.file}${own.exists ? '' : '（無いので既定）'}`, `課題管理: ${orDefault(own, 'tracker', own.config.tracker)}・${transportLine}`, ...title, ...docMismatchLines(ctx.config)];
