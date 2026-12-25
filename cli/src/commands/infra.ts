@@ -1,10 +1,11 @@
 // roster infra …: インフラの環境の宣言と承認を見る・書く。roster guard: hook から呼ばれる guard。
 import { touchesProtected } from '../mcp.ts';
-import { dirname } from 'node:path';
-import { OWN_LABEL, skippedWarnings } from '../config.ts';
+import { basename, dirname } from 'node:path';
+import { OWN_LABEL, OWNER_GUARDS, skippedWarnings } from '../config.ts';
+import { projectStateDirsIn, State } from '../state.ts';
 import type { Context } from '../context.ts';
 import { recordGuardStop, recordReviewGuardHit } from '../evidence.ts';
-import { commandOf, judge, judgeEnv, judgeMcp, judgeWrite, readApprovals, removeApproval, writeApproval, writeOf, type Verdict } from '../guard.ts';
+import { commandOf, foreignOwner, foreignTouches, judge, judgeEnv, judgeMcp, judgeWrite, OWNER_REFUSES, readApprovals, removeApproval, writeApproval, writeOf, type Verdict, type Who } from '../guard.ts';
 import { ROLE_NAMES, type Cli, type RoleName } from '../protocol.ts';
 import { markCodexHook } from '../codex.ts';
 import { requireTpmSide } from '../roster.ts';
@@ -28,6 +29,72 @@ export function roleOf(env: NodeJS.ProcessEnv): RoleName | undefined {
   return (ROLE_NAMES as string[]).includes(role ?? '') ? role as RoleName : undefined;
 }
 
+/** 手を打つ者: 役と、打った project の folder の名（持ち主の欄と比べる。t-sgnw）。 */
+export const whoOf = (ctx: Pick<Context, 'env' | 'project'>): Who => ({ role: roleOf(ctx.env), project: basename(ctx.project) });
+
+/** 持ち主でない手の記録（段 1。打った project の状態の folder に書く。t-sgnw）。 */
+export const OWNER_GUARD_LOG = 'owner-guard.jsonl';
+
+/** 持ち主でない手の記録 1 行。 */
+export interface OwnerHit {
+  at: string
+  env: string
+  owner: string
+  project: string
+  role: string | undefined
+  key: string | undefined
+  command: string
+  /** 当たった所: hook（guard）か roster infra run。 */
+  via: 'guard' | 'infra run'
+}
+
+/** 持ち主でない手を記録する（段 1 は断らないので、ここで残す）。書けなくても命令は止めない。 */
+function recordOwnerHits(ctx: Context, hits: { env: string, owner: string }[], command: string, via: OwnerHit['via']): void {
+  if (OWNER_REFUSES || hits.length === 0) return;
+  try {
+    const at = ctx.now().toISOString();
+    for (const { env, owner } of hits) {
+      const line: OwnerHit = { at, env, owner, project: basename(ctx.project), role: roleOf(ctx.env), key: envOf(ctx.env, 'KEY'), command, via };
+      ctx.state.append(OWNER_GUARD_LOG, line);
+    }
+  }
+  catch (e) {
+    process.stderr.write(`roster: ${OWNER_GUARD_LOG} に書けませんでした（命令は通します）: ${e instanceof Error ? e.message : String(e)}\n`);
+  }
+}
+
+/** 同じ手を hook と roster infra run の両方で記録した時に 1 件と数える長さ。 */
+const SAME_HAND_MS = 5_000;
+
+/**
+ * 持ち主が owner の環境への、持ち主でない手の記録を、どの project の状態の folder からも読む（roster infra list が出す）。
+ * hook と roster infra run の両方で当たった 1 つの手は、同じ Key・同じ環境・5 秒の内なら 1 件に数える。
+ */
+export function ownerHitsFor(ctx: Pick<Context, 'state'>, owner: string): OwnerHit[] {
+  const lines = projectStateDirsIn(dirname(ctx.state.dir))
+    .flatMap(dir => new State(dir).lines<OwnerHit>(OWNER_GUARD_LOG))
+    .filter(h => h.owner === owner)
+    .sort((a, b) => a.at.localeCompare(b.at));
+  const kept: OwnerHit[] = [];
+  for (const h of lines) {
+    const same = kept.some(k => k.project === h.project && k.key === h.key && k.env === h.env && Math.abs(Date.parse(h.at) - Date.parse(k.at)) <= SAME_HAND_MS);
+    if (!same) kept.push(h);
+  }
+  return kept;
+}
+
+/** 一覧の 1 行に添える持ち主の字。 */
+function ownerText(ctx: Context, name: string, hits: OwnerHit[]): string {
+  const env = ctx.config.infra[name]!;
+  const ignored = (env.ownerIgnored ?? []).map(i => `（${i.from} の宣言の持ち主 ${i.owner} は読まない）`).join('');
+  if (env.owner === undefined) return ignored === '' ? '' : `  持ち主: 欄なし（この project の DevOps が打てる）${ignored}`;
+  const inert = OWNER_GUARDS.includes(env.guard) ? '' : '（この手続きでは効かない）';
+  const mine = hits.filter(h => h.env === name);
+  const last = mine.at(-1);
+  const seen = last === undefined ? '' : `  持ち主でない手: ${mine.length} 件（最後 ${last.at}・${last.project}）`;
+  return `  持ち主: ${env.owner}${inert}${ignored}${seen}`;
+}
+
 function requireEnv(ctx: Context, name: string) {
   const env = ctx.config.infra[name];
   if (env === undefined) throw new TpmError(`設定の infra に環境がありません: ${name}（roster infra list で見る）`);
@@ -44,6 +111,9 @@ export function infraList(ctx: Context): string[] {
   const skipped = skippedWarnings(ctx.config);
   if (names.length === 0) return [...skipped, '環境の宣言は無い（設定の infra に書く）'];
   const approvals = readApprovals(ctx.state, ctx.config.infra);
+  // 持ち主がこの project の環境への、ほかの project の手（段 1 の記録）。
+  const hits = ownerHitsFor(ctx, basename(ctx.project));
+  const hitLines = hits.length === 0 ? [] : [`持ち主がこの project（${basename(ctx.project)}）の環境への、ほかの project の DevOps の手（段 1 の記録。${OWNER_GUARD_LOG}）: ${hits.length} 件`, ...hits.map(h => `  ${h.at}  ${h.env}  ${h.project}  ${h.key ?? '-'}  ${h.via}  ${h.command}`)];
   return [...skipped, ...names.map((name) => {
     const env = requireEnv(ctx, name);
     const approval = approvals[name];
@@ -51,8 +121,8 @@ export function infraList(ctx: Context): string[] {
     const state = env.guard !== 'pm' ? '' : open ? `  承認あり（${approval.until} まで${approval.note ? `・${approval.note}` : ''}）` : '  承認なし';
     // 直下の folder の設定の宣言なら、どの設定かを添える。
     const from = (env.from ?? []).some(f => f !== OWN_LABEL) ? `  宣言: ${(env.from ?? []).join('・')}` : '';
-    return `- ${name}  ${GUARD_LABEL[env.guard]}${state}  match: ${env.match.map(m => JSON.stringify(m)).join(' ')}${from}`;
-  })];
+    return `- ${name}  ${GUARD_LABEL[env.guard]}${state}${ownerText(ctx, name, hits)}  match: ${env.match.map(m => JSON.stringify(m)).join(' ')}${from}`;
+  }), ...hitLines];
 }
 
 /** 「PM の承認」の環境に、minutes 分だけ効く承認を書く（`roster infra approve`）。TPM メンバーだけが打てる。 */
@@ -82,8 +152,11 @@ export function infraRevoke(ctx: Context, name: string): string[] {
 export function infraRun(ctx: Context, name: string, command: string[]): { lines: string[], status: number, at: string } {
   const env = requireEnv(ctx, name);
   if (command.length === 0) throw new TpmError('-- の後に、打つ命令を書いてください');
-  const verdict = judgeEnv(name, env, roleOf(ctx.env), readApprovals(ctx.state, ctx.config.infra)[name], ctx.now());
+  const who = whoOf(ctx);
+  const verdict = judgeEnv(name, env, who, readApprovals(ctx.state, ctx.config.infra)[name], ctx.now());
   if (!verdict.allow) throw new TpmError(verdict.reason);
+  const owner = foreignOwner(env, who);
+  if (owner !== undefined) recordOwnerHits(ctx, [{ env: name, owner }], command.join(' '), 'infra run');
   const [cmd = '', ...args] = command;
   const r = ctx.exec(cmd, args);
   const at = ctx.now().toISOString();
@@ -167,7 +240,10 @@ export async function guard(ctx: Context, stdin: string, cli?: Cli): Promise<Ver
   catch {
     // 印の file が読めない時などは、見送る。
   }
-  const verdict = judge({ command, role: roleOf(ctx.env), config: ctx.config, approvals: readApprovals(ctx.state, ctx.config.infra), now: ctx.now() });
+  const asked = { command, ...whoOf(ctx), config: ctx.config, approvals: readApprovals(ctx.state, ctx.config.infra), now: ctx.now() };
+  const verdict = judge(asked);
+  // 段 1: 持ち主でない project の DevOps Engineer メンバーの手は、通して記録する（t-sgnw）。
+  if (verdict.allow) recordOwnerHits(ctx, foreignTouches(asked), command, 'guard');
   const castlist = verdict.allow ? await castlistGuard(ctx, stdin, cli) : verdict;
   // subagent の中からの送る命令と、同じ返答の中で渡した物がある時の送る命令（mail.ts の mailGuard）。
   const mail = castlist.allow ? mailGuard(ctx, stdin, command) : castlist;

@@ -56,7 +56,7 @@ import { ledgerDir } from './incidents.ts';
 import { pagesDir } from './commands/store.ts';
 import { resolveSettings } from './settings.ts';
 import { askLaunch, handOver, shouldRun, startFd } from './start-launch.ts';
-import { copyPlan, extraSharedNames, findCopySource } from './shared-config.ts';
+import { absentOptionalNames, copyPlan, extraSharedNames, findCopySource } from './shared-config.ts';
 import { type TpmStart, waitAndCopy } from './start-copy.ts';
 import { mcpCheckLines, probeAll } from './mcp.ts';
 import { TpmError } from './skill-sets.ts';
@@ -115,6 +115,8 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
       if (options.verbose && lookup.kind === 'found') {
         const extra = extraSharedNames(lookup.source);
         if (extra.length > 0) process.stderr.write(`roster: 写す元にあって、共有の物の一覧（shared-config.ts の SHARED_INFRA）に無い名（共有の物の repo の設定から）: ${extra.join('・')}\n`);
+        const absent = absentOptionalNames(lookup.source);
+        if (absent.length > 0) process.stderr.write(`roster: 在れば写す名（shared-config.ts の OPTIONAL_SHARED_INFRA）のうち、写す元に無いので写さない名: ${absent.join('・')}\n`);
       }
       // メンバーの居場所の中で打っても、そのメンバーの project と状態の folder を受け継がない（設定と状態は、渡した folder の物）。
       const contextOf = (): Context => createContext(withEnv(process.env, { PROJECT: dir, STATE: undefined }), dir);

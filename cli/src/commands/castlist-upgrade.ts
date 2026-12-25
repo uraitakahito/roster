@@ -25,7 +25,7 @@ import { judgeEnv, readApprovals } from '../guard.ts';
 import { pinnedImage, readPinned, sameImage } from '../images.ts';
 import { alive, dropLock, lockHolder, newLockOwner, tryTakeLock } from '../owned-lock.ts';
 import { extraEnv, tagVersion } from '../upgrade-steps.ts';
-import { roleOf } from './infra.ts';
+import { roleOf, whoOf } from './infra.ts';
 import { dnsAddress, inspectContainer, inspectImage } from './setup.ts';
 
 /** 終了コード。needsApproval（20）は、移行があって先へ進めない時（--migrate が無い・環境の手続きを満たさない）。 */
@@ -199,8 +199,9 @@ export async function castlistUpgrade(ctx: Context, options: { dryRun?: boolean,
   const upgradeEnv = ctx.config.infra[UPGRADE_ENV];
   if (upgradeEnv === undefined) return refuse(`設定の infra に環境 ${UPGRADE_ENV} がありません（roster infra list で見る）`);
   const approvals = readApprovals(ctx.state, ctx.config.infra);
-  const role = roleOf(ctx.env);
-  const may = judgeEnv(UPGRADE_ENV, upgradeEnv, role, approvals[UPGRADE_ENV], ctx.now());
+  const who = whoOf(ctx);
+  const role = who.role;
+  const may = judgeEnv(UPGRADE_ENV, upgradeEnv, who, approvals[UPGRADE_ENV], ctx.now());
   if (!may.allow) return refuse(may.reason);
   const migrateEnv = ctx.config.infra[MIGRATE_ENV];
   if (options.migrate === true && migrateEnv === undefined) return refuse(`設定の infra に環境 ${MIGRATE_ENV} がありません（--migrate は、その環境の承認で移行を通す）`);
@@ -212,7 +213,7 @@ export async function castlistUpgrade(ctx: Context, options: { dryRun?: boolean,
   const owner = newLockOwner();
   if (!takeLock(lock, owner)) return refuse('ほかの roster castlist upgrade が動いています');
   try {
-    return await upgradeLocked(ctx, options, deps, { url, name: at?.name ?? CASTLIST_CONTAINER, volume: at?.volume, role, lines, refuse, approvals });
+    return await upgradeLocked(ctx, options, deps, { url, name: at?.name ?? CASTLIST_CONTAINER, volume: at?.volume, role, who, lines, refuse, approvals });
   }
   finally {
     dropLock(lock, owner);
@@ -235,6 +236,8 @@ interface Shared {
   name: string
   volume: string | undefined
   role: ReturnType<typeof roleOf>
+  /** 役と打った project（判じに渡す。役と同じ所から取る。t-sgnw の review-3 の指摘 5）。 */
+  who: ReturnType<typeof whoOf>
   lines: string[]
   refuse: (why: string) => UpgradeResult
   approvals: ReturnType<typeof readApprovals>
@@ -307,7 +310,7 @@ async function upgradeLocked(ctx: Context, options: { dryRun?: boolean, migrate?
     if (options.dryRun === true) return { lines: [...lines, ask], status: UPGRADE_EXIT.needsApproval };
     if (options.migrate !== true) return { lines: [...lines, `断った（何も変えていない）: ${ask}`], status: UPGRADE_EXIT.needsApproval };
     const approval = s.approvals[MIGRATE_ENV];
-    const may = migrateEnv === undefined ? { allow: false, reason: `環境 ${MIGRATE_ENV} がありません` } : judgeEnv(MIGRATE_ENV, migrateEnv, s.role, approval, ctx.now());
+    const may = migrateEnv === undefined ? { allow: false, reason: `環境 ${MIGRATE_ENV} がありません` } : judgeEnv(MIGRATE_ENV, migrateEnv, s.who, approval, ctx.now());
     if (!may.allow) return { lines: [...lines, `断った（何も変えていない）: ${may.reason}`], status: UPGRADE_EXIT.needsApproval };
     if (migrateEnv?.guard === 'pm' && !noteCovers(approval?.note, to, added)) {
       return { lines: [...lines, `断った（何も変えていない）: 承認の note（${approval?.note ?? '無し'}）に、版と移行の番号（${note}）がみな語として入っていません。TPM メンバーに承認を書き直してもらってください`], status: UPGRADE_EXIT.needsApproval };
@@ -558,7 +561,7 @@ export async function castlistUpgradeClear(ctx: Context, deps: UpgradeDeps = rea
   if (url === undefined) return refuse('castlist の設定（castlist の URL）がありません');
   const upgradeEnv = ctx.config.infra[UPGRADE_ENV];
   if (upgradeEnv === undefined) return refuse(`設定の infra に環境 ${UPGRADE_ENV} がありません（roster infra list で見る）`);
-  const may = judgeEnv(UPGRADE_ENV, upgradeEnv, roleOf(ctx.env), readApprovals(ctx.state, ctx.config.infra)[UPGRADE_ENV], ctx.now());
+  const may = judgeEnv(UPGRADE_ENV, upgradeEnv, whoOf(ctx), readApprovals(ctx.state, ctx.config.infra)[UPGRADE_ENV], ctx.now());
   if (!may.allow) return refuse(may.reason);
   if (readUpgradeMark(ctx) === undefined) return { lines: ['版上げの印はありません'], status: UPGRADE_EXIT.done };
   if (!await healthy(deps, url, undefined)) return refuse(`castlist（${url}）の /healthz が 200 を返しません。リストアして起きてから打ち直してください`);

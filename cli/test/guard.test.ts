@@ -58,7 +58,7 @@ const expired: Approval = { until: '2026-11-20T11:59:59.000Z' };
 /** github を宣言した設定（guard は、1 つでもあるかだけを見る）。 */
 const githubSource: ConfigSource = { name: 'web', dir: '/w/web', file: '/w/web/.claude/roles/config.jsonc', exists: true, written: ['tracker'], config: { tracker: 'github', transport: 'herdr', infra: {}, mcp: {}, roles: {} } };
 const ask = (command: string, role?: RoleName, approval?: Approval, tracker: 'none' | 'github' = 'none') =>
-  judge({ command, role, config: { infra, trackers: { jira: [], github: tracker === 'github' ? [githubSource] : [] } }, approvals: { 'aws-staging': approval, 'castlist': approval }, now });
+  judge({ command, role, project: 'ai', config: { infra, trackers: { jira: [], github: tracker === 'github' ? [githubSource] : [] } }, approvals: { 'aws-staging': approval, 'castlist': approval }, now });
 
 describe('scanCommand（t-y67q）', () => {
   test.each<[string, boolean]>([
@@ -287,10 +287,10 @@ describe('touched: 名を書かずに的を選ぶ命令（t-9tac）', () => {
   });
 
   test('名を書かない命令を止めた訳には、名を書いて打つ案内が付く', () => {
-    const verdict = judge({ command: 'container stop --all', role: 'software-engineer', config: { infra: real, trackers: { jira: [], github: [] } }, approvals: {}, now: new Date() });
+    const verdict = judge({ command: 'container stop --all', role: 'software-engineer', project: 'ai', config: { infra: real, trackers: { jira: [], github: [] } }, approvals: {}, now: new Date() });
     expect(verdict.allow).toBe(false);
     if (!verdict.allow) expect(verdict.reason).toContain('名を書いて打って');
-    const named = judge({ command: 'container stop callboard', role: 'software-engineer', config: { infra: real, trackers: { jira: [], github: [] } }, approvals: {}, now: new Date() });
+    const named = judge({ command: 'container stop callboard', role: 'software-engineer', project: 'ai', config: { infra: real, trackers: { jira: [], github: [] } }, approvals: {}, now: new Date() });
     if (!named.allow) expect(named.reason).not.toContain('名を書いて打って');
   });
 });
@@ -332,7 +332,7 @@ describe('環境の手続き', () => {
       'castlist-migrate': { guard: 'pm', match: ['roster castlist upgrade --migrate'] },
     };
     const judgeUpgrade = (command: string, role: RoleName | undefined, approval?: Approval) =>
-      judge({ command, role, config: { infra: upgrade, trackers: { jira: [], github: [] } }, approvals: { 'castlist-migrate': approval }, now }).allow;
+      judge({ command, role, project: 'ai', config: { infra: upgrade, trackers: { jira: [], github: [] } }, approvals: { 'castlist-migrate': approval }, now }).allow;
     expect(judgeUpgrade('roster castlist upgrade --dry-run', 'devops-engineer')).toBe(true);
     expect(judgeUpgrade('roster castlist upgrade', 'devops-engineer')).toBe(true);
     expect(judgeUpgrade('roster castlist upgrade --clear', 'devops-engineer')).toBe(true);
@@ -1449,7 +1449,7 @@ describe('直下の folder の設定の infra', () => {
 describe('この repo の設定の builder（手元で image を build する buildkit の container）', () => {
   const own = readRolesConfig(join(import.meta.dirname, '..', '..', '.claude', 'roles', 'config.jsonc')).infra;
   const judgeOwn = (command: string, role: RoleName | undefined) =>
-    judge({ command, role, config: { infra: own, trackers: { jira: [], github: [] } }, approvals: {}, now }).allow;
+    judge({ command, role, project: 'ai', config: { infra: own, trackers: { jira: [], github: [] } }, approvals: {}, now }).allow;
   const stops = [
     'container builder start',
     'container builder start -c 4 -m 4G',
@@ -1519,7 +1519,7 @@ describe('この repo の設定の builder（手元で image を build する bu
 
   test.each(rebuilds)('%s は builder を作り直すので、DevOps Engineer メンバーのほかは止める（%s）', (command, word) => {
     for (const role of ['software-engineer', 'sustaining-engineer', 'staff-engineer', undefined] as const) {
-      const verdict = judge({ command, role, config: { infra: own, trackers: { jira: [], github: [] } }, approvals: {}, now });
+      const verdict = judge({ command, role, project: 'ai', config: { infra: own, trackers: { jira: [], github: [] } }, approvals: {}, now });
       expect(verdict.allow).toBe(false);
       if (!verdict.allow) expect(verdict.reason).toContain(`${word} は、動いている builder（buildkit）の物と違えば`);
     }
@@ -1551,14 +1551,14 @@ describe('この repo の設定の builder（手元で image を build する bu
   });
 
   test('環境 builder を宣言しない設定では止めない', () => {
-    expect(judge({ command: 'container build -m 4g .', role: 'software-engineer', config: { infra: {}, trackers: { jira: [], github: [] } }, approvals: {}, now }).allow).toBe(true);
+    expect(judge({ command: 'container build -m 4g .', role: 'software-engineer', project: 'ai', config: { infra: {}, trackers: { jira: [], github: [] } }, approvals: {}, now }).allow).toBe(true);
   });
 });
 
 describe('この repo の設定の、名を書かない命令と container-system（t-9tac）', () => {
   const own = readRolesConfig(join(import.meta.dirname, '..', '..', '.claude', 'roles', 'config.jsonc')).infra;
   const judgeOwn = (command: string, role: RoleName | undefined) =>
-    judge({ command, role, config: { infra: own, trackers: { jira: [], github: [] } }, approvals: {}, now }).allow;
+    judge({ command, role, project: 'ai', config: { infra: own, trackers: { jira: [], github: [] } }, approvals: {}, now }).allow;
 
   test('container-system の手続きは PM だけ', () => {
     expect(own['container-system']?.guard).toBe('pm-only');
@@ -1674,7 +1674,7 @@ const hasSibling = (repo: string): boolean => common !== '' && existsSync(siblin
 // pagetray の宣言は PR #256（review-18）で塞いだ。同じ形を、nats・builder と、隣の repo（castlist・pagetray）の宣言にも足す。
 describe('名を = で繋ぐ形と、volume の長い旗（t-vp6r。台帳 #291）', () => {
   const judgeIn = (infra: Record<string, InfraEnv>) => (command: string, role: RoleName | undefined) =>
-    judge({ command, role, config: { infra, trackers: { jira: [], github: [] } }, approvals: {}, now }).allow;
+    judge({ command, role, project: 'ai', config: { infra, trackers: { jira: [], github: [] } }, approvals: {}, now }).allow;
   const judgeOwn = judgeIn(readRolesConfig(join(import.meta.dirname, '..', '..', '.claude', 'roles', 'config.jsonc')).infra);
 
   test.each([
@@ -1750,7 +1750,7 @@ describe('名を = で繋ぐ形と、volume の長い旗（t-vp6r。台帳 #291�
 // 名と volume を変数・置き換えで渡す形は、値の分からない所を何でも当たるとみなす。宣言の項目は足さない。
 describe('旗の書き方をそろえて読む（t-ta2b。台帳 #300）', () => {
   const judgeIn = (infra: Record<string, InfraEnv>) => (command: string, role: RoleName | undefined) =>
-    judge({ command, role, config: { infra, trackers: { jira: [], github: [] } }, approvals: {}, now });
+    judge({ command, role, project: 'ai', config: { infra, trackers: { jira: [], github: [] } }, approvals: {}, now });
   const allowIn = (infra: Record<string, InfraEnv>) => (command: string, role: RoleName | undefined) => judgeIn(infra)(command, role).allow;
   const own = readRolesConfig(join(import.meta.dirname, '..', '..', '.claude', 'roles', 'config.jsonc')).infra;
   const judgeOwn = allowIn(own);
@@ -1946,7 +1946,7 @@ describe('旗の書き方をそろえて読む（t-ta2b。台帳 #300）', () =>
 // 名は、名を宣言する項目（--name X・-v X）から引く。読むだけの動詞（logs・inspect・stats・ls と volume の inspect・ls）は通す。
 describe('宣言に無い動詞で、環境の名を的にする命令（t-d37r。台帳 #312）', () => {
   const judgeIn = (infra: Record<string, InfraEnv>) => (command: string, role: RoleName | undefined) =>
-    judge({ command, role, config: { infra, trackers: { jira: [], github: [] } }, approvals: {}, now });
+    judge({ command, role, project: 'ai', config: { infra, trackers: { jira: [], github: [] } }, approvals: {}, now });
   const allowIn = (infra: Record<string, InfraEnv>) => (command: string, role: RoleName | undefined) => judgeIn(infra)(command, role).allow;
   // 項目を整えた後の castlist の宣言の形（隣の repo の本体が無い CI でも流す）。
   const castlistInfra: Record<string, InfraEnv> = {
@@ -2111,7 +2111,7 @@ describe('宣言に無い動詞で、環境の名を的にする命令（t-d37r�
 // t-d37r では字の含みでも見て、container の語の無い包み（./up.sh）の旗にも当てていた。t-wdgr から、頭が旗の項目は container の命令にだけ当てる。
 describe('項目の別の書き方（t-d37r・t-wdgr）', () => {
   const infra: Record<string, InfraEnv> = { castlist: { guard: 'pm-only', match: ['--name castlist.box', '-v castlist-data*'] } };
-  const allow = (command: string) => judge({ command, role: 'software-engineer', config: { infra, trackers: { jira: [], github: [] } }, approvals: {}, now }).allow;
+  const allow = (command: string) => judge({ command, role: 'software-engineer', project: 'ai', config: { infra, trackers: { jira: [], github: [] } }, approvals: {}, now }).allow;
   test.each([
     'container run -d --name=castlist.box img',
     'container run --rm --volume castlist-data-v1:/data img',
@@ -2511,7 +2511,7 @@ describe('命令の位置の語で当てる（t-wdgr）', () => {
   test('5 重より深く包んだ命令は、どの環境にも触るとみなし、訳に案内が付く', () => {
     const deep = 'sh -c "sh -c \'sh -c \\"sh -c \\\\\\"sh -c container\\\\ stop\\\\ callboard\\\\\\"\\"\'"';
     expect(hit(deep)).toEqual(Object.keys(envs));
-    const verdict = judge({ command: deep, role: 'software-engineer', config: { infra: envs, trackers: { jira: [], github: [] } }, approvals: {}, now });
+    const verdict = judge({ command: deep, role: 'software-engineer', project: 'ai', config: { infra: envs, trackers: { jira: [], github: [] } }, approvals: {}, now });
     expect(verdict.allow).toBe(false);
     if (!verdict.allow) expect(verdict.reason).toContain('重より深く包んだ命令は');
   });
@@ -2700,5 +2700,98 @@ describe('Codex CLI の hook と道具（AI-82）', () => {
     expect(judgeMcp(mcp, 'software-engineer')).toEqual({ allow: true });
     expect(judgeMcp(mcp, undefined)).toEqual({ allow: true });
     expect(judgeMcp(JSON.stringify({ tool_name: 'Bash', tool_input: { command: 'ls' } }), 'staff-engineer')).toBeUndefined();
+  });
+});
+
+describe('環境の持ち主（t-sgnw の段 1: 断らずに記録する）', () => {
+  const hook = (command: string): string => JSON.stringify({ tool_name: 'Bash', tool_input: { command } });
+  // match の字は作り物（試験の字が、共有の物を止める命令に見えないように）。
+  const shared = {
+    hepta: { guard: 'tpm', match: ['--name fake-hepta', 'container stop fake-hepta', 'container delete fake-hepta'], owner: 'ai' },
+    kit: { guard: 'tpm', match: ['--name fake-kit', 'container builder stop', 'container stop fake-kit'], owner: 'ai' },
+    ledger: { guard: 'pm-only', match: ['container stop fake-ledger'], owner: 'ai' },
+    mine: { guard: 'tpm', match: ['container stop fake-mine'] },
+  };
+  const pair = () => {
+    const stateHome = realpathSync(mkdtempSync(join(tmpdir(), 'roster-owner-state-')));
+    const web = world({ infra: shared }, {}, {}, { name: 'web-capture', stateHome });
+    const ai = world({ infra: Object.fromEntries(Object.entries(shared).map(([k, v]) => [k, { guard: v.guard, match: v.match }])) }, {}, {}, { name: 'ai', stateHome });
+    // 状態の folder を、ほかの project の物として読めるようにする（projectStateDirsIn は roles の folder を見る）。
+    for (const w of [web, ai]) mkdirSync(join(w.tpm.state.dir, 'roles'), { recursive: true });
+    return { web, ai };
+  };
+  const devops = (w: ReturnType<typeof world>) => ({ ...w.role('devops', 'file:1'), env: { ...w.role('devops', 'file:1').env, ROSTER_KEY: 'devops', ROSTER_ROLE: 'devops-engineer' } });
+  const hits = (w: ReturnType<typeof world>) => w.tpm.state.lines<{ env: string, owner: string, project: string, via: string, command: string }>('owner-guard.jsonl')
+    .map(h => [h.env, h.owner, h.project, h.via, h.command]);
+
+  test('持ち主の欄は project の folder 自身の設定だけを読み、repo の宣言の欄は読まずに知らせる', () => {
+    const w = world({ infra: { kit: shared.kit } }, {}, { lightboard: { infra: { hepta: { ...shared.hepta, owner: 'web-capture' } } } }, { name: 'ai' });
+    expect(w.tpm.config.infra.kit?.owner).toBe('ai');
+    expect(w.tpm.config.infra.hepta?.owner).toBeUndefined();
+    expect(w.tpm.config.infra.hepta?.ownerIgnored).toEqual([{ owner: 'web-capture', from: 'lightboard' }]);
+    const list = infraList(w.tpm);
+    expect(list.find(l => l.startsWith('- hepta '))).toContain('持ち主: 欄なし（この project の DevOps が打てる）（lightboard の宣言の持ち主 web-capture は読まない）');
+    expect(list.find(l => l.startsWith('- kit '))).toContain('持ち主: ai');
+  });
+
+  test('写しと repo の宣言が合わさっても、持ち主は自身の設定の物（lightboard・heptascope の形）', () => {
+    const w = world({ infra: { hepta: { guard: 'tpm', match: ['container stop fake-hepta'], owner: 'ai' } } }, {}, { hepta: { infra: { hepta: { guard: 'tpm', match: ['--name fake-hepta'] } } } }, { name: 'web-capture' });
+    expect(w.tpm.config.infra.hepta).toMatchObject({ owner: 'ai', match: ['container stop fake-hepta', '--name fake-hepta'] });
+  });
+
+  test('持ち主の欄の形が違えば、ほかの欄と同じく設定の誤りにする。自由・PM だけの欄は、効かないと出すだけ', () => {
+    expect(() => world({ infra: { kit: { ...shared.kit, owner: 'a/b' } } })).toThrow(/infra\.kit\.owner は、持ち主の project の folder の名/);
+    const w = world({ infra: { ledger: shared.ledger } }, {}, {}, { name: 'ai' });
+    expect(infraList(w.tpm)[0]).toContain('持ち主: ai（この手続きでは効かない）');
+  });
+
+  test('builder を作り直す container build も、環境 builder の持ち主でない手として記録する（judge と同じ見方。t-tcje）', async () => {
+    const stateHome = realpathSync(mkdtempSync(join(tmpdir(), 'roster-owner-state-')));
+    const builder = { guard: 'tpm', match: ['--name fake-builder', 'container builder stop'], owner: 'ai' };
+    const web = world({ infra: { builder } }, {}, {}, { name: 'web-capture', stateHome });
+    mkdirSync(join(web.tpm.state.dir, 'roles'), { recursive: true });
+    expect((await guard(devops(web), hook('container build -t x .'))).allow).toBe(true);
+    expect((await guard(devops(web), hook('container build -m 4g -t x .'))).allow).toBe(true);
+    expect(hits(web)).toEqual([['builder', 'ai', 'web-capture', 'guard', 'container build -m 4g -t x .']]);
+  });
+
+  test('持ち主でない project の DevOps の手は、通して記録する（hook と infra run）。持ち主の DevOps・ほかの役は記録しない', async () => {
+    const { web, ai } = pair();
+    expect((await guard(devops(web), hook('container stop fake-hepta'))).allow).toBe(true);
+    expect((await guard(devops(web), hook('container exec fake-kit buildctl du'))).allow).toBe(true);
+    expect((await guard(devops(web), hook('container stop --all'))).allow).toBe(true);
+    expect((await guard(devops(web), hook('container logs fake-hepta'))).allow).toBe(true);
+    expect((await guard(devops(web), hook('container build -t x .'))).allow).toBe(true);
+    expect((await guard(devops(web), hook('container stop fake-mine'))).allow).toBe(true);
+    expect(infraRun(devops(web), 'kit', ['container', 'builder', 'stop']).status).toBe(0);
+    expect(hits(web)).toEqual([
+      ['hepta', 'ai', 'web-capture', 'guard', 'container stop fake-hepta'],
+      ['kit', 'ai', 'web-capture', 'guard', 'container exec fake-kit buildctl du'],
+      ['hepta', 'ai', 'web-capture', 'guard', 'container stop --all'],
+      ['kit', 'ai', 'web-capture', 'guard', 'container stop --all'],
+      ['kit', 'ai', 'web-capture', 'infra run', 'container builder stop'],
+    ]);
+    // 持ち主の project の DevOps（ai の設定には欄が無い）と、DevOps でないメンバー（今どおり断る）は記録しない。
+    expect((await guard(devops(ai), hook('container stop fake-hepta'))).allow).toBe(true);
+    expect((await guard({ ...web.role('t-x7k2', 'file:2'), env: { ...web.role('t-x7k2', 'file:2').env, ROSTER_KEY: 't-x7k2', ROSTER_ROLE: 'software-engineer' } }, hook('container stop fake-hepta'))).allow).toBe(false);
+    expect(hits(ai)).toEqual([]);
+    expect(hits(web)).toHaveLength(5);
+  });
+
+  test('持ち主の project の roster infra list が、ほかの project の手を数える。hook と infra run で当たった 1 つの手は 1 件', async () => {
+    const { web, ai } = pair();
+    expect((await guard(devops(web), hook('roster infra run kit -- container builder stop'))).allow).toBe(true);
+    expect(infraRun(devops(web), 'kit', ['container', 'builder', 'stop']).status).toBe(0);
+    const list = infraList(ai.tpm);
+    expect(list).toContain('持ち主がこの project（ai）の環境への、ほかの project の DevOps の手（段 1 の記録。owner-guard.jsonl）: 1 件');
+    expect(infraList(web.tpm).find(l => l.startsWith('- kit '))).toContain('持ち主: ai');
+    expect(list.some(l => l.includes('持ち主でない手'))).toBe(false);
+  });
+
+  test('roster castlist upgrade の命令の字も、hook で当たって記録される', async () => {
+    const stateHome = realpathSync(mkdtempSync(join(tmpdir(), 'roster-owner-state-')));
+    const web = world({ infra: { 'castlist-upgrade': { guard: 'tpm', match: ['roster castlist upgrade'], owner: 'ai' } } }, {}, {}, { name: 'web-capture', stateHome });
+    expect((await guard(devops(web), hook('roster castlist upgrade --dry-run'))).allow).toBe(true);
+    expect(hits(web)).toEqual([['castlist-upgrade', 'ai', 'web-capture', 'guard', 'roster castlist upgrade --dry-run']]);
   });
 });

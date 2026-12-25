@@ -49,7 +49,7 @@ let n = 0;
 /** castlist も infra も設定していない folder で roster start が stderr に出す警告（1 行ずつ「roster: 」を頭に付ける）。 */
 const startWarnings = (dir: string): string => {
   const config = composeRolesConfig(dir);
-  return [...missingCastlistWarning({ env: {}, config }), ...sharedInfraWarning({ config }, { kind: 'none' })].map(l => `roster: ${l}\n`).join('');
+  return [...missingCastlistWarning({ env: {}, config }), ...sharedInfraWarning({ config, project: dir }, { kind: 'none' })].map(l => `roster: ${l}\n`).join('');
 };
 
 const folder = (text: string | null): string => {

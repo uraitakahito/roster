@@ -161,6 +161,14 @@ project の folder と、集める folder（`folders`。無ければ直下の fo
 | `pm` | ほかの人・ほかのチーム | DevOps Engineer メンバーだけ | Product Manager の承認（TPM メンバーが `roster infra approve <環境> --minutes <分>` で承認を書く） |
 | `pm-only` | Product Manager が自分の手に取っておく物（起こす・止める・data を消すなど） | どのメンバーも打てない（TPM メンバー・DevOps Engineer メンバー・Auditor も。`roster infra run` も止まり、`roster infra approve` も書けない） | Product Manager が自分の terminal で直に打つ。メンバーは、打ってほしい 1 行を確認のページに書いて `roster ask pm` で送る |
 
+### 環境の持ち主
+
+`owner` には、その環境の持ち主の project の folder の名（`roster other-tpm ask <project>` に書く名と同じ字。英数字・`.`・`_`・`-` の 1〜128 字）を書く（2026-12-25 t-sgnw）。写す元（ai）の設定には手で書き、ほかの project の設定へは `roster start` が写しに書く（[運用の「ほかの project で使う」](/operations/#ほかの-project-で使う)）。
+
+- 読むのは、project の folder 自身の設定の欄だけ。集める folder（repo）の宣言に書いてあっても読まず、`roster infra list` が「読まない」と添える（repo の 1 行で持ち主が黙って替わらないように）。
+- 効くのは、手続きが「TPM メンバーに相談」「Product Manager の承認」の環境だけ。`free`・`pm-only` に書いても判じに使わず、`roster infra list` が「この手続きでは効かない」と添える。
+- 持ち主が在り、打った DevOps Engineer メンバーの project（`$ROSTER_PROJECT` の folder の名）と違う手は、guard と `roster infra run` が、打った project の状態の folder の `owner-guard.jsonl` に 1 行書く（今は段 1 で、断らない）。持ち主の project の `roster infra list` が、ほかの project の手を数えて出す（hook と `roster infra run` の両方で当たった 1 つの手は 1 件）。欄の無い環境は、今までどおり持ち主を見ない。
+
 `match` は命令の位置の語で当てる（`cli/src/guard.ts` の `touched`）。命令を単純な命令に分け、項目の頭が旗（`--name db`・`-v db-data*`）なら、container の命令（下）の語に、その語の並びがどこかに続けて現れれば当たる（`./up.sh --name db`・`grep -v db-data` には当てない）。頭が旗でない（`aws `・`ssh staging`・`container stop db`）なら、語のどこかに頭の語があり、残りの語がその後に順に現れれば当たる（間に旗や値、`sudo -u root`・`timeout 60` のような前置きが挟まってもよい）。ただし、名を宣言しない環境（`--name`・`--name=`・`-v` の項目の無い環境）の項目は、語が続けて並ぶ時だけ当たる（頭の語の前の前置きのほか、間に挟まってよいのは旗とその値だけ。`container exec x make clean` は `container clean` に当たらない。2026-11-27 t-9tac）。`make lint deploy` のように別の語が挟まる形も止めたいなら、その形の項目を足す。語は丸ごと一致で、末尾が `*` の語だけ前方一致（`db-data*` は `db-data-v1:/data` に当たる。`*` は語の末尾にだけ書ける）。
 
 当てるのは、命令の位置の語だけ（2026-12-20 t-wdgr。監査 4 の R22 (a)。前は、語で当たらなくても命令の字全体に項目の字が含まれれば止めていた）。見る単純な命令は、次の物。手続きに依らず、どの環境も同じ当て方（`pm-only` の環境も）。

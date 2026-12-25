@@ -64,7 +64,20 @@ export interface InfraEnv {
   version?: DeclaredVersion
   /** 宣言した設定の呼び名（合わせた設定でだけ付く。sourceLabel の字）。 */
   from?: string[]
+  /**
+   * 持ち主の project の folder の名（roster other-tpm に書く名と同じ字。t-sgnw）。持ち主でない project の DevOps Engineer メンバーの手を、guard が見る（OWNER_GUARDS の手続きだけ）。
+   * 合わせた設定では、project の folder 自身の設定（roster start が写しを書く file）の欄だけが入る。
+   */
+  owner?: string
+  /** 集めた folder（repo）の宣言に書いてあって、読まなかった持ち主（合わせた設定でだけ付く。roster infra list が知らせる）。 */
+  ownerIgnored?: { owner: string, from: string }[]
 }
+
+/** 持ち主の欄が判じに効く手続き（自由と PM だけは、持ち主に依らず決まる。t-sgnw）。 */
+export const OWNER_GUARDS: readonly Guard[] = ['tpm', 'pm'];
+
+/** 持ち主の欄に書ける字（project の folder の名。state.ts の PROJECT_NAME と同じ形）。 */
+const OWNER_NAME = /^[A-Za-z0-9._-]{1,128}$/;
 
 /** container が受け付けたかの見方（infra の環境の ready の欄。t-gc23）。host から container の番地の port を見る。 */
 export interface ReadyProbe {
@@ -402,6 +415,7 @@ function infraField(value: unknown, configFile: string): Record<string, InfraEnv
       guard: oneOf(e.guard, GUARDS, 'free', `infra.${name}.guard`, configFile),
       match: match as string[],
       ...startFields(e, name, configFile),
+      ...ownerField(e, name, configFile),
     };
   }
   return infra;
@@ -424,6 +438,15 @@ export function localHealthz(url: string): boolean {
   catch {
     return false;
   }
+}
+
+/** 環境の宣言の owner（持ち主の project の folder の名。t-sgnw）を読む。書かなければ何も返さない。 */
+function ownerField(e: Record<string, unknown>, name: string, configFile: string): Pick<InfraEnv, 'owner'> {
+  if (e.owner === undefined) return {};
+  if (typeof e.owner !== 'string' || !OWNER_NAME.test(e.owner)) {
+    throw new TpmError(`${configFile} の infra.${name}.owner は、持ち主の project の folder の名（英数字・. _ - の 1〜128 字。roster other-tpm に書く名）にしてください`);
+  }
+  return { owner: e.owner };
 }
 
 /** 環境の宣言の start と、start と一緒にだけ書ける欄（healthz・healthzSeconds・ready・version）を読む（t-cqm7・t-gc23）。書かなければ何も返さない。守りの内かは roster setup が見る（InfraEnv.start の注）。 */
@@ -578,15 +601,22 @@ export function composeRolesConfig(project: string, ownFile?: string): RolesConf
   if (own === undefined) throw new TpmError(`設定を読めません: ${project}`);
   const infra: Record<string, InfraEnv> = {};
   for (const s of sources) {
-    for (const [name, env] of Object.entries(s.config.infra)) {
+    const own = s === sources[0];
+    for (const [name, declared] of Object.entries(s.config.infra)) {
       const had = infra[name];
+      // 持ち主は project の folder 自身の設定の欄だけを読む。集めた folder（repo）の欄は読まず、知らせるために控える（repo の 1 行で持ち主が黙って替わらないように。t-sgnw の review-3 の指摘 1）。
+      const env: InfraEnv = { ...declared };
+      delete env.owner;
+      const owner = own ? declared.owner : had?.owner;
+      const ignored = [...had?.ownerIgnored ?? [], ...(own || declared.owner === undefined ? [] : [{ owner: declared.owner, from: sourceLabel(s) }])];
+      const ownerParts = { ...(owner === undefined ? {} : { owner }), ...(ignored.length === 0 ? {} : { ownerIgnored: ignored }) };
       // start は集めた順に足して重ねを除き、healthz（healthzSeconds と組）・version と、ready の名ごとの見方は先に書いた物。version には宣言した設定の folder を持たせる（t-cqm7）。
       const start = [...new Set([...had?.start ?? [], ...env.start ?? []])];
       const { healthz, healthzSeconds } = had?.healthz === undefined ? env : had;
       const ready = { ...env.ready, ...had?.ready };
       const version = had?.version ?? (env.version === undefined ? undefined : { ...env.version, repo: s.dir });
       infra[name] = had === undefined
-        ? { ...env, ...(version === undefined ? {} : { version }), from: [sourceLabel(s)] }
+        ? { ...env, ...(version === undefined ? {} : { version }), ...ownerParts, from: [sourceLabel(s)] }
         : {
             guard: strictest(had.guard, env.guard),
             match: [...new Set([...had.match, ...env.match])],
@@ -595,6 +625,7 @@ export function composeRolesConfig(project: string, ownFile?: string): RolesConf
             ...(healthzSeconds === undefined ? {} : { healthzSeconds }),
             ...(Object.keys(ready).length === 0 ? {} : { ready }),
             ...(version === undefined ? {} : { version }),
+            ...ownerParts,
             from: [...had.from ?? [], sourceLabel(s)],
           };
     }
