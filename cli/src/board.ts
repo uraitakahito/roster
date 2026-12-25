@@ -36,7 +36,7 @@ export interface Board {
 
 /**
  * 入口で必ずつながっていてほしい上流（lightboard の /api/home の id）。
- * メッセージの記録の置き場の前の id pagetray は、AI-110 の片付けで外した（固めた lightboard v1.11.0 は message-records で答える）。
+ * メッセージの記録の置き場の前の id pagetray は、AI-110 の片付けで外した（lightboard は v1.11.0 から message-records で答える）。
  */
 const REQUIRED = ['castlist', 'artifact-shelf', 'message-records'] as const;
 
