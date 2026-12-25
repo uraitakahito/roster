@@ -81,7 +81,7 @@ cd </your/workspace> # TPM メンバーを起こした folder
 /foo/bar/roster/cli/bin/roster audit start   # Herdr.app の窓で作った terminal で打つ
 ```
 
-- Herdr.app に `Audit` の居場所ができ、Auditor が名乗って待つ。Auditor は project に 1 人。もうあれば、起こさずに「その居場所で `/clear` を打ってから、`/audit` を呼んでください」と返す。
+- Herdr.app に `Audit` の居場所ができ、Auditor が名乗って待つ。Auditor は組織に 1 人（どこで打っても、組織の Director の project で起こす）。もうあれば、起こさずに「その居場所で `/clear` を打ってから、`/audit` を呼んでください」と返す。
 - TPM メンバーとほかのメンバーの居場所からは打てない（命令と guard が止める）。
 - 既定の model は Fable 5.2・effort は high。替えるなら `--model`・`--effort` を付けるか、`.claude/roles/config.jsonc` の `auditor` に書く。
 

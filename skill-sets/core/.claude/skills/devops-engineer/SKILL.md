@@ -35,7 +35,7 @@ roster infra list
   - **CEO だけ**（CEO が自分の手に取っておく。起こす・止める・data を消すなど）: DevOps Engineer メンバーも打てない（`roster infra run` も止まる）。打ってほしい 1 行と訳を確認のページに書き、`roster ask ceo` で送る。CEO が自分の terminal で打つ。
   - 設定に書かれていない環境でも、並べて動いているメンバーやほかの人が困りそうなら、先に `roster ask tpm`。
   - 誰も困らない操作（新しい物を足す・読むだけ）は確かめずに進める。
-  - **持ち主が自分の project でない環境**（`roster infra list` の「持ち主: <project>」が、自分の project の folder の名でない）は打たない（guard が断る。protocol.md の「共有の環境」の持ち主）。頼まれたら、打ち方を探さず `roster ask tpm` で自分の TPM メンバーに返す。
+  - **持ち主が自分の班でない環境**（`roster infra list` の「持ち主: <project>」が、自分の班（名簿の行の `team`）の project の folder の名でない）は打たない（guard が断る。protocol.md の「共有の環境」の持ち主）。頼まれたら、打ち方を探さず `roster ask tpm` で自分の TPM メンバーに返す。
 - 承認の下で環境を変える命令は `roster infra run <環境> -- <命令>` で打つ（打った記録が残る）。
 - repo を変えるときは `/software-engineer` と同じく git worktree で作業し、`roster push` で push して（確かめをみな流し、通った時だけ push する。同じ 2）PR を出し、レビューの判定が届いたら `roster ship <PR の URL> [--merge|--squash|--rebase]` を裏で起こして merge する（方法の旗は、repo が方法をいくつも許す時に要る。同じ 2。CI がみな通った時だけ merge し、main の workflow まで待つ。終了コードごとの次の手と、落ちた時に skill `ship-read` で読むことは `${CLAUDE_SKILL_DIR}/../software-engineer/SKILL.md` の 2。置き場所・branch の名前・片付け方は同じ 2 と 4）。PR を出した時の CI は自分で待たず、`roster watch pr <PR の URL>` を裏で起こして手を止める（レビューと並べて、落ちに早く気づく。見直しの頼みでは起こさず、判定を受けて直す時は push の前に `--timeout 0` で 1 度見る。同じ 2）。`roster ship` が 0・31 で終わったら `roster report merged`（命令も main の workflow を見て、結果を本文に足す）。`roster ship` が使えない時は、今までどおり `roster pr merge` と `roster watch main`。CI・試験がたまに落ちて流し直した時は、必ず台帳に書く（protocol.md の「たまに落ちる試験」）。
 - workflow を手で起こす（`gh workflow run`）前と、手で起こした回を `gh run watch` で待つ前に、`${CLAUDE_SKILL_DIR}/../software-engineer/SKILL.md` の 2 と同じに、その workflow の `runs-on` と、動いている runner を見る。合う runner が無ければ、起こさない・待たない（依頼書が起こせと言っていても、起こさずに `roster ask tpm`）。

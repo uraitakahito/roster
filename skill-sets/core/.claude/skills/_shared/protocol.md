@@ -33,6 +33,7 @@ CEO の前の名は Product Manager（PM）。2026-12-25 の名の替え（t-pdu
 |---|---|---|
 | 【ask-tpm】 | TPM メンバーに決めてほしいことがある（レビューの判定を受けずに上げる時は、`--review <頼みの番号>` を付ける。下の「レビュー」） | `roster ask tpm "<困っていること・試したこと・案とお勧め>" --waiting-for "<何を>" [--review <番号>]` |
 | 【ask-ceo】 | CEO に決めてほしいこと・頼むことを確認のページに書いて置いた（下の「CEO に確かめる」） | `roster ask ceo --url <URL> --item "<項目の題>" … --waiting-for "<何を>" [--supersede <置き換える古い確認の URL>…]` |
+| 【copy】 | （送らない。命令が送る）メンバーの【ask-ceo】が Director へ届いた時の、班の TPM メンバーへの写し。返事は要らない（t-wr54） | `roster ask ceo` が自分で送る |
 | 【ask-devops】 | 共有の環境で DevOps Engineer メンバーの手が要る（下の「共有の環境」） | `roster ask devops --what "<何を>" --why "<なぜ>" [--urgent]` |
 | 【doc-fix】 | 文書やコメントの食い違いを直した PR を merge した（直すの repo だけ。挙げるだけの repo では命令が断り、台帳に書く） | `roster report doc-fix --pr <URL> --note "<一言>" [--unchecked "<訳>"]` |
 | 【incident】 | 思わぬ出来事（信頼性・安全性・効率性が落ちた）に気づいた（下の「思わぬ出来事」） | `roster report incident "<起きた事実>" --type <reliability\|safety\|efficiency> [--tag <tag>] [--severe]` |
@@ -87,6 +88,8 @@ Auditor（監査のメンバー。居場所の題 `Audit` で CEO が起こす�
 ### TPM メンバーどうし（TPM メンバーだけ）
 
 部下の TPM メンバーどうし（例: ai と web-capture）は、じかに送り合わない。頼みは【ask-director】で Director に送り、Director が【instruct】で相手に伝える（下の「Director と TPM メンバー」。TPM メンバーどうしでじかに送る仲間の道は外した。CEO の決め 2026-12-26 t-wr54）。
+
+名簿は組織に 1 つ。`roster assign` は、名簿に在る別の班の Key を部下の TPM メンバーから断るが、別の班が置いたページの folder は照らさない。GitHub の Issue（`gh-` の Key）を課題管理にする班が 2 つ以上になると Key が重なりうるので、今は github の班が無い間だけ足りる前提（t-wr54）。
 
 ### Director と TPM メンバー（組織の中の道。TPM 側の行だけ）
 
@@ -223,7 +226,7 @@ Auditor（監査のメンバー。居場所の題 `Audit` で CEO が起こす�
 
 | 形 | 誰と誰 | どの道 |
 |---|---|---|
-| 縦に任せる | CEO → TPM メンバー → メンバー（分けた課題では、Tech Lead メンバー → repo のメンバーが続く。設定の欄 `director` を書いた project では、CEO と TPM メンバーの間に Director（上の project の TPM メンバーの居場所。skill `/director`）が入り、TPM メンバーと Director の間は【ask-director】【instruct】などの Director との道） | 依頼書と【brief】。成果は【done】で戻る。段を飛ばさない（メンバーは CEO に直接聞かない。TPM メンバーは repo を調べず、実装しない。repo のメンバーは、Tech Lead メンバーを飛ばして CEO への確認を送らない） |
+| 縦に任せる | CEO → TPM メンバー → メンバー（分けた課題では、Tech Lead メンバー → repo のメンバーが続く。組織（設定の欄 `org` が真の project）では、CEO と班の TPM メンバーの間に Director（組織の上の TPM 側の行。skill `/director`）が入り、班の TPM メンバーと Director の間は【ask-director】【instruct】などの Director との道） | 依頼書と【brief】。成果は【done】で戻る。段を飛ばさない（メンバーは CEO に直接聞かない。TPM メンバーは repo を調べず、実装しない。repo のメンバーは、Tech Lead メンバーを飛ばして CEO への確認を送らない） |
 | 横に相談する | 課題のメンバー ⇄ その課題の Staff Engineer メンバー（repo のメンバーのレビューは、Tech Lead メンバーが見る） | 【ask-review】と【review】が、TPM メンバーを通らずじかに届く。答えは助言で、相手を縛らない（上の「レビュー」） |
 | 食い違いを上げる | 課題のメンバー → TPM メンバー →（要れば）CEO | 助言を受けない時は自分で決めず、`roster ask tpm --review <番号>` で上げる。決まるまで、ぶつかる所は進めない |
 
