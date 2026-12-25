@@ -774,11 +774,11 @@ project ごとの状態の folder から、組織の状態の folder へ移す�
 3. **本体を pull**: CEO の terminal で `git -C <roster の repo> pull --ff-only`。
 4. **前の状態の folder を退ける**: CEO の terminal で、`~/.local/state/roster/` の下の project の状態の folder（`tpm.jsonc` か `roles/` を持つ物）を、日付の付いた `retired-<日付>/` へ動かす。前の監査の記録もここに入り、捨てる。`ledger/`（台帳）と `load-permits.md` は動かさない。
 5. **設定を替える**: 組織の project（engineering）の設定の欄 `title` を `"org": true` に替える。`roster start` の `w` で上の folder（`~/projects`）に書かれた設定があれば消す。班の設定の `director` は今のまま。
-6. **組み直す**: CEO がどこかで `roster start` を打つ（組織の Director が名乗る）。Director が `roster assign tpm/<班> --role tpm --cwd <班の folder>` で部下の TPM メンバーを起こし、`roster roles` に状態の字つきで出るのを見る。CEO が `roster audit start` を打ち、「前の監査は無い」と出るのを見る。
-7. **画面**: lightboard の作り直し（渡す値の `DIRECTOR_PROJECT` など）は、Director が共通の DevOps Engineer メンバーに振る（環境 `lightboard` は「TPM に相談」）。前の space の NATS の stream と、前の project のページは残す（新しい組みは読まない）。
+6. **組み直す**: Director の居場所の `~/projects/engineering/CLAUDE.md`（repo の外）の起こし方の行（`roster assign devops … --cwd ~/projects/ai` など）を、組織の形に直しておく。CEO がどこかで `roster start` を打つ（組織の Director が名乗る）。Director が `roster assign tpm/<班> --role tpm --cwd <班の folder>` で部下の TPM メンバーを起こし、`roster roles` に状態の字つきで出るのを見る。CEO が `roster audit start` を打ち、「前の監査は無い」と出るのを見る。
+7. **画面**: lightboard 1.13.0 は役 `director` の行を TPM と見ないので、移した後は組織の段・TPM の並び・TPM 宛ての数えが崩れる（t-wr54 の PR 4 の調べ）。移しの日の前に、役 `director` を扱う lightboard の版を出して作り直すか、直した版が出るまで崩れるのを受けるかを決めておく（CEO の答え待ち）。作り直し（渡す値の `DIRECTOR_PROJECT` など）は、Director が共通の DevOps Engineer メンバーに振る（環境 `lightboard` は「TPM に相談」）。前の space の NATS の stream と、前の project のページは残す（新しい組みは読まない）。
 8. **片付け**: 新しい組みで 1 つの課題を最後まで流してから、`retired-<日付>/` を消す。
 
-**戻し方**: 新しい組みの居場所をみな閉じ、PR 2〜5 を revert して本体を pull する。`retired-<日付>/` の folder を元の名に戻し、組織の設定を `title: "director"` に戻して、今までどおり CEO が project ごとに `roster start` を打つ。組織の状態の folder は `org-` で始まる名なので、前の folder とぶつからない。
+**戻し方**: 新しい組みの居場所をみな閉じ、PR 5→4→3→2 の merge commit を `git revert -m 1 <merge commit>` で戻して（merge commit なので `-m 1` が要る）本体を pull する。`retired-<日付>/` の folder を元の名に戻し、組織の設定を `title: "director"` に戻して、今までどおり CEO が project ごとに `roster start` を打つ。組織の状態の folder は `org-` で始まる名なので、前の folder とぶつからない。
 
 ## Director との道
 
