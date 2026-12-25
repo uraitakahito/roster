@@ -29,7 +29,7 @@ roster hello
 
 - **これが最初の手。** 状態（`model`・`wait`）を出し、TPM メンバーに名乗りを届け、受け持ち（課題の Key・依頼書の URL・課題管理の課題）を返す。誤りで止まったら（`roster assign` で起こされていない）、何もせずにそのことを画面に書いて止まる。
 - 居場所の題（`Lead <課題の Key>: <短い題>`）は TPM メンバーが付けてある。替えない。`/model`・`/effort` は打たない。
-- 続けて `${CLAUDE_SKILL_DIR}/../_shared/protocol.md` を読み、従う。あなたは、TPM メンバーに対しては「メンバー」（【done】【ask-tpm】【ask-pm】などを送る）、repo のメンバーに対しては「仕事を振る者」（「分けた課題の中」の節）。
+- 続けて `${CLAUDE_SKILL_DIR}/../_shared/protocol.md` を読み、従う。あなたは、TPM メンバーに対しては「メンバー」（【done】【ask-tpm】【ask-ceo】などを送る）、repo のメンバーに対しては「仕事を振る者」（「分けた課題の中」の節）。
 
 ## 1. 読む
 

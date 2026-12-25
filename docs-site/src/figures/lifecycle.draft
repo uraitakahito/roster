@@ -7,7 +7,7 @@
 線 prog -> se: roster assign（起こす）
 線 se -> prog: roster hello（名乗る）
 区切り: 迷ったとき・決めてほしいとき
-線 se -> prog: 【ask-tpm】【ask-pm】
+線 se -> prog: 【ask-tpm】【ask-ceo】
 線 prog -> pm: 確かめる
 線 prog -> se: 【answer】
 区切り終わり

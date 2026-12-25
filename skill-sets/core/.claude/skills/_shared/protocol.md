@@ -14,7 +14,7 @@ TPM メンバー（`/tpm`）・Software Engineer メンバー（`/software-engin
 - **「待つ命令が … 続いたので、待ち直します（メッセージではありません…）」で起こされたら**、道具を使わず、命令も打たず（`roster wait` も）、「待ち直します」とだけ返して手を止める。待つ命令は Claude Code に 24 時間で打ち切られるので、その前に入れ替えるための起こし方で、手を止めると新しい待つ命令が立つ（t-569v）。
 - **送った行の下に「⚠ … から手を止めていますが、起こす待つ者が居ません。人が入力するまで届きません（送り直さない）」と出たら**、送り直さない（メッセージは置かれていて、相手が次に入力した時に渡る）。命令が台帳に書き、TPM メンバーに知らせる（t-569v）。急ぐ中身なら、`roster ask tpm` で TPM メンバーに伝える。
 - **打ち直しは、止まったのを見てから別の回に打つ。**`;` や `||` で 1 行に続けて書かない（止まらなかった時にも 2 度目が動く）。同じメッセージを 30 秒の内に 2 度送ろうとすると、命令は 2 度目を送らずに止まる。
-- 届いたメッセージには id が付いている。**返事の先（どのメッセージへの返事か）は、命令が自分で付ける**: 【done】は済ませる依頼書、【end】は受けた【dismiss】、【review】は頼み（【ask-review】）、【answer】は答えた確認の【ask-pm】。メンバーは何も足さない。TPM メンバー（Tech Lead メンバー）の【notify】は、相手のメンバーにまだ応えていない問い（【ask-tpm】【ask-devops】。repo のメンバーの【ask-lead】）が 1 つあれば、それを返事の先にし、付けたことを 1 行出す（【brief】【dismiss】も同じ: 問いが 1 つなら、それを返事の先にして 1 行出す。メンバーから見ると、問いに次の依頼書や片付けの指示で応えたことになる）。問いへの返事でない知らせは `--no-reply` を付ける（問いは、まだ応えていない物として残る）。問いが 2 つ以上あると、【notify】は送らずに止まって問いを並べるので、`--reply-to <id>` で名指すか `--no-reply` を付けて打ち直す（名指して答えた後も、残りの問いは数えたままで、次の【notify】が返事の先にする）。問いでないメッセージ（【incident】など）への返事は、今までどおり `--reply-to <id>` で名指す。
+- 届いたメッセージには id が付いている。**返事の先（どのメッセージへの返事か）は、命令が自分で付ける**: 【done】は済ませる依頼書、【end】は受けた【dismiss】、【review】は頼み（【ask-review】）、【answer】は答えた確認の【ask-ceo】。メンバーは何も足さない。TPM メンバー（Tech Lead メンバー）の【notify】は、相手のメンバーにまだ応えていない問い（【ask-tpm】【ask-devops】。repo のメンバーの【ask-lead】）が 1 つあれば、それを返事の先にし、付けたことを 1 行出す（【brief】【dismiss】も同じ: 問いが 1 つなら、それを返事の先にして 1 行出す。メンバーから見ると、問いに次の依頼書や片付けの指示で応えたことになる）。問いへの返事でない知らせは `--no-reply` を付ける（問いは、まだ応えていない物として残る）。問いが 2 つ以上あると、【notify】は送らずに止まって問いを並べるので、`--reply-to <id>` で名指すか `--no-reply` を付けて打ち直す（名指して答えた後も、残りの問いは数えたままで、次の【notify】が返事の先にする）。問いでないメッセージ（【incident】など）への返事は、今までどおり `--reply-to <id>` で名指す。
 - **道（元の頼み）**: 送る命令は、送った行に、どの頼みから出た送りか（道）も自分で書く（t-2wz9）。頼みは道を開き、返事は返事の先の道に入り、返事の先の無い知らせ・【merged】【incident】などは道に入らない。メンバーは何も足さない。TPM メンバーだけ、依頼書で命令が元の頼みを選べない時（使われていない頼みが 2 つ以上）に `--for <id>` か `--no-cause` を付け、頼みを回す知らせには `--for <id>` を付ける（`/tpm`）。時刻の近さや本文では付けない。TPM メンバーの居場所の hook は、Product Manager が答えた時刻を測るため、人の入力の時刻だけを控える（字は控えない。メッセージで起きた回は控えない）。細かい決まりは docs の「[道（元の頼み）](https://uraitakahito.github.io/roster/protocol/#道元の頼み)」。
 - 【notify】【answer】【brief】の終わりの `PR の今（roster が <時刻> に gh で読んだ）: …` の行は、本文（【brief】は依頼書のページも）にある PR の URL の今の状態を、命令が送る時に GitHub から読んで足した物（TPM メンバー・Tech Lead メンバーの言葉ではない）。本文の言う状態と食い違えば、この行が新しい。`読めなかった`・`読んでいない` の PR は、使う前に自分で `gh pr view` で見る。`roster hello` の `依頼書の PR の今` の行も同じ。
 - 宛先は書かない。メンバーのメッセージは TPM メンバーへ行き、TPM メンバーは課題の Key でメンバーを名指す。**レビューの頼みと判定だけは、TPM メンバーを通らない**: 命令が、課題のメンバーと、その課題の Staff Engineer メンバーの間を、じかに届ける（下の「レビュー」）。**分けた課題の中**（Tech Lead メンバーと、その repo のメンバーの間）も、TPM メンバーを通らない（下の「分けた課題の中」）。
@@ -30,7 +30,7 @@ TPM メンバー（`/tpm`）・Software Engineer メンバー（`/software-engin
 | 見出し | いつ | 命令 |
 |---|---|---|
 | 【ask-tpm】 | TPM メンバーに決めてほしいことがある（レビューの判定を受けずに上げる時は、`--review <頼みの番号>` を付ける。下の「レビュー」） | `roster ask tpm "<困っていること・試したこと・案とお勧め>" --waiting-for "<何を>" [--review <番号>]` |
-| 【ask-pm】 | Product Manager に決めてほしいこと・頼むことを確認のページに書いて置いた（下の「Product Manager に確かめる」） | `roster ask pm --url <URL> --item "<項目の題>" … --waiting-for "<何を>" [--supersede <置き換える古い確認の URL>…]` |
+| 【ask-ceo】 | Product Manager に決めてほしいこと・頼むことを確認のページに書いて置いた（下の「Product Manager に確かめる」） | `roster ask pm --url <URL> --item "<項目の題>" … --waiting-for "<何を>" [--supersede <置き換える古い確認の URL>…]` |
 | 【ask-devops】 | 共有の環境で DevOps Engineer メンバーの手が要る（下の「共有の環境」） | `roster ask devops --what "<何を>" --why "<なぜ>" [--urgent]` |
 | 【doc-fix】 | 文書やコメントの食い違いを直した PR を merge した（直すの repo だけ。挙げるだけの repo では命令が断り、台帳に書く） | `roster report doc-fix --pr <URL> --note "<一言>" [--unchecked "<訳>"]` |
 | 【incident】 | 思わぬ出来事（信頼性・安全性・効率性が落ちた）に気づいた（下の「思わぬ出来事」） | `roster report incident "<起きた事実>" --type <reliability\|safety\|efficiency> [--tag <tag>] [--severe]` |
@@ -38,14 +38,14 @@ TPM メンバー（`/tpm`）・Software Engineer メンバー（`/software-engin
 | 【done】 | 依頼書の成果（提案・計画・結果・監査のページ）を置いた（1 通で依頼書いくつかを済ませたら、`--briefs` でみな名指す） | `roster report done --url <URL> --kind <proposal\|plan\|result\|audit> --summary "<要点>" --remaining "<残り>" --decisions "<決めてほしいこと>" [--briefs <brief-2,brief-3>]` |
 | 【end】 | 【dismiss】を受けて片付けた（Sustaining Engineer メンバーは PR を merge した後） | `roster report end --url <URL> --pr <URL> … --removed <worktree> … --left "<残っている物>"` |
 
-- 【done】の「残り」は、依頼の外で直すとよい物・やらなかった物・merge していない PR。「決めてほしいこと」は、【ask-pm】で送った項目の題。どちらも無ければ「なし」と書く（書かないと送れない）。TPM メンバーはこの 2 つで【dismiss】を送るかを決める。
+- 【done】の「残り」は、依頼の外で直すとよい物・やらなかった物・merge していない PR。「決めてほしいこと」は、【ask-ceo】で送った項目の題。どちらも無ければ「なし」と書く（書かないと送れない）。TPM メンバーはこの 2 つで【dismiss】を送るかを決める。
   - **直すのを勧める残り（「直すとよい」「直すなら N を勧める」）には、1 つずつ「確かめた: <方法>」（開いた file と行・打った命令・見た PR）か「確かめていない」を添える。**レビューの提案や前のメンバーの結果から写した物も同じで、写しただけなら「確かめていない」。結果のページに「残り」を書く時も同じ書き方にする。書かないと、確かめていない勧めが確かめた事と同じ顔で Product Manager に届き、「お勧めで」の答えがそれに付く（2026-12-16 の t-rb62。レビューの提案を確かめずに残りに載せて勧め、PR を作ってから閉じた。台帳 #1503）。
 - 【end】の「残っている物」は、計画から外れた物・残した物で直した方がよい物。無ければ「なし」。
 - 【merged】【doc-fix】と【end】の `--pr` は、命令が送る前に PR が merge 済みか（`gh pr view` の state が `MERGED`）を見る。merge していなければ送らずに止まるので、merge を確かめてから打ち直す。`gh` で読めない PR だけ、自分で確かめた方法を `--unchecked "<訳>"` に書いて送る（訳はメッセージに載る）。【merged】【doc-fix】は、merge の後の main の workflow も命令が見る（下の「待つ・見張る」）。
 
 Dependabot の PR だけで使う見出し（【merge-request】【not-yet】【recreated】）は `/sustaining-engineer` と `/dependabot-triage` に書いてある。【returned】は前の版の見出しで、今は誰も送らない（古い記録に残っているだけ）。
 
-Staff Engineer メンバーは、【done】【end】【merged】【doc-fix】【ask-pm】【ask-review】を送らない（命令が断る）。成果は、下の【review】で課題のメンバーへじかに返す。
+Staff Engineer メンバーは、【done】【end】【merged】【doc-fix】【ask-ceo】【ask-review】を送らない（命令が断る）。成果は、下の【review】で課題のメンバーへじかに返す。
 
 ### メンバーからメンバーへ（レビュー。TPM メンバーを通らない）
 
@@ -62,14 +62,14 @@ Staff Engineer メンバーは、【done】【end】【merged】【doc-fix】【
 
 | 見出し | 誰から誰へ | いつ | 命令 |
 |---|---|---|---|
-| 【ask-lead】 | repo のメンバー → Tech Lead メンバー | Tech Lead メンバーに聞きたいこと・決めてほしいことがある（Product Manager に決めてほしいことも、これで送る。repo のメンバーは【ask-pm】を送れない） | `roster ask lead "<問い・試したこと・案>" --waiting-for "<何を>"` |
+| 【ask-lead】 | repo のメンバー → Tech Lead メンバー | Tech Lead メンバーに聞きたいこと・決めてほしいことがある（Product Manager に決めてほしいことも、これで送る。repo のメンバーは【ask-ceo】を送れない） | `roster ask lead "<問い・試したこと・案>" --waiting-for "<何を>"` |
 | 【brief】【notify】【dismiss】 | Tech Lead メンバー → repo のメンバー | 次の依頼書・知らせと問いへの答え・片付けの指示（中身は、下の「TPM メンバーから」と同じ） | `roster member brief <名> --brief <URL> [--supersede\|--after]`・`roster member notify <名> "<本文>" [--reply-to <id>\|--no-reply]`・`roster member dismiss <名> [--supersede]` |
 
 - repo のメンバーの【done】【merged】【doc-fix】【end】は、命令が Tech Lead メンバーへ届ける（命令は同じ。宛先を書かない）。【incident】【ask-devops】【ask-tpm】は、repo のメンバーからも TPM メンバーへ届く（Tech Lead メンバーが応えない時の相談は【ask-tpm】）。
 - repo のメンバーの【ask-review】は、Staff Engineer メンバーでなく、Tech Lead メンバーへ届く（命令は同じ `roster ask review`）。Tech Lead メンバーは、Staff Engineer メンバーと同じ `roster report review` で返す（返していない頼みがいくつもある時は、`--review <番号>` で名指す）。Tech Lead メンバー自身の計画と PR は、Staff Engineer メンバーが見る。
 - repo のメンバーを起こすのは `roster member add <名> --brief <URL>`、片付けの終わったメンバーを閉じるのは `roster member close <名>`（どちらも Tech Lead メンバー）。
 
-Auditor（監査のメンバー。居場所の題 `Audit` で Product Manager が起こす）だけが使う見出しは 2 つ。【audit】は、Product Manager へじかに出した監査の報告の写し（`roster report audit`）。【decided】は、Product Manager の決定（`roster report decided`）。Auditor は、【done】【end】【merged】【doc-fix】【ask-pm】【ask-review】を送らない（下の「監査」）。
+Auditor（監査のメンバー。居場所の題 `Audit` で Product Manager が起こす）だけが使う見出しは 2 つ。【audit】は、Product Manager へじかに出した監査の報告の写し（`roster report audit`）。【decided】は、Product Manager の決定（`roster report decided`）。Auditor は、【done】【end】【merged】【doc-fix】【ask-ceo】【ask-review】を送らない（下の「監査」）。
 
 ### TPM メンバーから
 
@@ -292,11 +292,11 @@ Auditor（監査のメンバー。居場所の題 `Audit` で Product Manager �
 
 ## Product Manager に確かめる
 
-文書やコメントの食い違い**以外**で Product Manager に決めてほしいことは、確認のページに書いて【ask-pm】で送る。課題管理の課題があってもなくても同じ。
+文書やコメントの食い違い**以外**で Product Manager に決めてほしいことは、確認のページに書いて【ask-ceo】で送る。課題管理の課題があってもなくても同じ。
 
 1. 確認のページを HTML の file に書く。項目ごとに、背景・選択肢・お勧めとその訳を書き、選択肢を表に、選ぶ時の問い（Product Manager が答えれば決まる物）を図にする（図は上の「ページ」の図の項）。
 2. `roster page put <file> --kind confirm` で置く（上の「ページ」）。
-3. 出た URL で `roster ask pm --url <URL> --item "<項目の題>" … --waiting-for "<何を>"` を打つ。TPM メンバーに【ask-pm】が行き、状態が `回答待ち(PM): <何を>` になり、置き場の確認のページが返事待ちになる（上の「ページ」の返事の状態）。**前の確認（まだ返事待ちの物）を置き換えるなら、必ず `--supersede <古い確認の URL>` で名指す**（何度でも）。名指した確認の返事待ちが外れる。名指さないと、答える要の無い確認が Product Manager の画面の「返事待ち」に残り続ける（2026-11-22 の t-23zs の confirm-14）。
+3. 出た URL で `roster ask pm --url <URL> --item "<項目の題>" … --waiting-for "<何を>"` を打つ。TPM メンバーに【ask-ceo】が行き、状態が `回答待ち(PM): <何を>` になり、置き場の確認のページが返事待ちになる（上の「ページ」の返事の状態）。**前の確認（まだ返事待ちの物）を置き換えるなら、必ず `--supersede <古い確認の URL>` で名指す**（何度でも）。名指した確認の返事待ちが外れる。名指さないと、答える要の無い確認が Product Manager の画面の「返事待ち」に残り続ける（2026-11-22 の t-23zs の confirm-14）。
 4. 答えは【answer】で来る。
 
 ## 文書の食い違い
@@ -325,8 +325,8 @@ Auditor（監査のメンバー。居場所の題 `Audit` で Product Manager �
 |---|---|---|---|
 | 自由 | 自分だけ | どのメンバーも | 無し |
 | TPM に相談 | 並べて動いているほかのメンバー | DevOps Engineer メンバーだけ | 【ask-tpm】で何が止まるかとお勧めを送り、答えを待つ |
-| PM の承認 | ほかの人・ほかのチーム | DevOps Engineer メンバーだけ | 【ask-pm】で承認を取る。承認は時間を限って効く |
-| PM だけ | Product Manager が自分の手に取っておく物 | どのメンバーも打てない（TPM メンバー・DevOps Engineer メンバーも。承認も書けない） | 打ってほしい 1 行と訳を確認のページに書き、【ask-pm】で送る。Product Manager が自分の terminal で直に打つ |
+| PM の承認 | ほかの人・ほかのチーム | DevOps Engineer メンバーだけ | 【ask-ceo】で承認を取る。承認は時間を限って効く |
+| PM だけ | Product Manager が自分の手に取っておく物 | どのメンバーも打てない（TPM メンバー・DevOps Engineer メンバーも。承認も書けない） | 打ってほしい 1 行と訳を確認のページに書き、【ask-ceo】で送る。Product Manager が自分の terminal で直に打つ |
 
 - 自分が変えてよくない環境は、自分では変えず【ask-devops】で TPM メンバーに送る。
 - guard が実行の前に止めるのは、変えてよいメンバーでない手（「TPM に相談」「PM の承認」で DevOps Engineer メンバーでない手）・承認の無い「PM の承認」の手・「PM だけ」の手。「TPM に相談」の【ask-tpm】は、DevOps Engineer メンバーが自分で踏む手順で、guard は相談したかを見ない（DevOps Engineer メンバーの手は通す）。止まったら、出た文のとおりに頼む（別の書き方で通そうとしない）。
