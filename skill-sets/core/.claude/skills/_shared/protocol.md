@@ -88,21 +88,21 @@ Auditor（監査のメンバー。居場所の題 `Audit` で CEO が起こす�
 
 部下の TPM メンバーどうし（例: ai と web-capture）は、じかに送り合わない。頼みは【ask-director】で Director に送り、Director が【instruct】で相手に伝える（下の「Director と TPM メンバー」。TPM メンバーどうしでじかに送る仲間の道は外した。CEO の決め 2026-12-26 t-wr54）。
 
-### Director と TPM メンバー（上の project との道。TPM メンバーだけ）
+### Director と TPM メンバー（組織の中の道。TPM 側の行だけ）
 
-設定の欄 `director`（上の project の folder の名）を持つ project の TPM メンバーと、その上の project の TPM メンバー（Director）の間は、この 4 つの見出しで送る（t-pdu8 の C2-D）。頭の字で、指示・問い・答え・知らせを読み分ける。
+組織（設定の欄 `org` が真の project）の Director と、その下の班の TPM メンバー（名簿の Key は `tpm/<班>`、行の `boss` が Director）の間は、この 4 つの見出しで送る（t-pdu8 の C2-D。t-wr54 で組織の中の送りにした）。頭の字で、指示・問い・答え・知らせを読み分ける。
 
 | 見出し | 向き | いつ | 命令 |
 |---|---|---|---|
-| 【ask-director】 | TPM → Director | Director に頼む・問う（返事を待つ。CEO への確認の取り次ぎも） | `roster ask director "<本文>" --waiting-for "<何を>" [--relay <【ask-ceo】の id>]` |
+| 【ask-director】 | TPM → Director | Director に頼む・問う（返事を待つ） | `roster ask director "<本文>" --waiting-for "<何を>"` |
 | 【report-director】 | TPM → Director | 【instruct】に答える（済んだ・受けた・問いへの答えを 1 通）・知らせる | `roster report director "<本文>" [--reply-to <id>\|--no-reply]` |
-| 【instruct】 | Director → TPM | 指示する・問う（返事を待つ。問いは `--question`） | `roster instruct <project> "<本文>" --waiting-for "<何を>" [--question]` |
-| 【director-notify】 | Director → TPM | 【ask-director】に答える・知らせる（返事は要らない） | `roster instruct <project> "<本文>"`（`--waiting-for` 無し） |
+| 【instruct】 | Director → TPM | 指示する・問う（返事を待つ。問いは `--question`） | `roster instruct <部下の Key> "<本文>" --waiting-for "<何を>" [--question]` |
+| 【director-notify】 | Director → TPM | 【ask-director】に答える・知らせる（返事は要らない） | `roster instruct <部下の Key> "<本文>"`（`--waiting-for` 無し） |
 
 - 【instruct】の指示は、優先・順・待たせる・枠の指示に従う。製品の中身と CEO の承認には触れない。CEO の決定と食い違えば CEO の決定で動き、Director と CEO に上げる（命令が頭の字に書く）。問い（`--question`）は指示ではない。
-- Director の答え・知らせ（【director-notify】）は、CEO の決定・承認の代わりにはならない。CEO の答えを運ぶのは、取り次ぎ（`--relay`）への答えで、受けた TPM メンバーが `roster answer <Key> --from-director <id>` で写す（`/tpm` の「上の project の TPM メンバー（Director）」）。
-- 打てるのは TPM メンバーだけ。`ask director`・`report director` は設定の欄 `director` の在る project だけ、`instruct` は宛先の project の設定の欄 `director` が自分の project の時だけ（違えば命令が断る）。
-- **止め**: 2 人の間で 1 時間に 40 通（両向き）に届くか、相手から渡された物にすぐ応えた送り（その間に人の入力もほかの受け取りも無い送り）が両向きで 6 回続くと、命令が両向きを止めて台帳に書く。戻すのは CEO の言葉（`roster cross-project on <project> --ceo "<言葉>"`）。見るのは `roster cross-project list`。
+- Director の答え・知らせ（【director-notify】）は、CEO の決定・承認の代わりにはならない。CEO への確認（【ask-ceo】）は、メンバーからも、組織の上の Director へじかに届き、Director が `roster answer <Key>` で確認を送ったメンバーへ返す（前の取り次ぎ `--relay`・`--from-director` は外した。t-wr54）。
+- 打てるのは TPM 側の行だけ。`ask director`・`report director` は行の `boss` が Director の部下の TPM メンバーだけ、`instruct` は Director だけで、宛先は自分を `boss` に持つ部下だけ（違えば命令が断る）。
+- **止め**: 2 人の間で 1 時間に 40 通（両向き）に届くか、相手から渡された物にすぐ応えた送り（その間に人の入力もほかの受け取りも無い送り）が両向きで 6 回続くと、命令が両向きを止めて台帳に書く。戻すのは CEO の言葉（`roster director-route on <相手の Key> --ceo "<言葉>"`）。見るのは `roster director-route list`。
 
 ## 状態
 
@@ -182,7 +182,7 @@ Auditor（監査のメンバー。居場所の題 `Audit` で CEO が起こす�
 - **始めるのは、いつも CEO。** CEO が `roster audit start` で Auditor を起こし、その居場所で `/audit`（定期の監査。目安は週 1）か `/audit <件の番号…>`（臨時の監査）を呼ぶ。自動では始まらない。
 - **報告は CEO へじかに。** Auditor は監査のページ（まとめ 1 枚と、勧告ごとの詳細。`audit.md` の「監査のページの書き方」）を置き、`Audit` の居場所で CEO に報告する。TPM メンバーには写し（【audit】）が行く。CEO はその居場所で答え、Auditor が決定を TPM メンバーに渡す（【decided】）。
 - **TPM メンバー**は、【audit】を伝え直さない。【decided】の「する」の勧告を、いつもの課題としてメンバーに振り、`roster incident assign <番号>… --to <振り先の Key>` で件に結ぶ。Auditor からの【ask-tpm】（事実の確かめ）には、知っていることを答える。
-- **Auditor は、1 つの project（今は ai）でだけ起こす**（台帳は roster を動かす環境に 1 つなので、どの project の件もそこで見る。2 つの project で起こすと、同じ件の扱いを 2 人が決めうる）。
+- **Auditor は組織に 1 人**: CEO がどこで `roster audit start` を打っても、組織（Director の project）で起き、写し（【audit】）と決定（【decided】）は Director へ届く（台帳は roster を動かす環境に 1 つなので、どの班の件もそこで見る。t-wr54）。
 - **TPM メンバーとほかのメンバーは、監査を止めない・範囲を狭めない。** Auditor を起こさない・閉じない（`roster audit start` を打つのは CEO。`roster assign`・`roster dismiss`・`roster close` は、このメンバーを断る）。Auditor の置いたページを消さない（消す訳があれば、CEO の言葉を `roster page delete … --ceo "<言葉>"` に添える。記録に残る）。
 - **Auditor は直さない・決めない。** repo・設定・環境を変えず、PR を出さず、課題を振らず、課題管理に書かない（書き込みと `git`・`gh` の変える命令は guard が止める）。どの改善をするか・受け入れるかは CEO が決める。
 - Auditor に、依頼書・【dismiss】・【end】は無い。Auditor は CEO が閉じる。

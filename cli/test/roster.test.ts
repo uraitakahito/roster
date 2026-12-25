@@ -9,7 +9,7 @@ import { assign, close, configLines, newKey, recordingTo, roles, tpmShownTitle }
 import { createContext, type Context } from '../src/context.ts';
 import { buildCommand } from '../src/command.ts';
 import { isTpmRole, memberModelStatus, modelLabel, modelStatus, ROLES, TPM_COLOR, TPM_TITLE } from '../src/protocol.ts';
-import { readRole, requireRole, topTpm, writeRole } from '../src/roster.ts';
+import { ownAddress, readRole, requireRole, topTpm, writeRole } from '../src/roster.ts';
 import { claudeArgs, roleEnv } from '../src/run-role.ts';
 import { shownWait } from '../src/status.ts';
 import { TpmError } from '../src/skill-sets.ts';
@@ -888,5 +888,19 @@ describe('TPM 側の行の扱い（t-wr54 の review-5）', () => {
     writeTpmRow(w.tpm, 'file:old', { key: 'director', role: 'director', helloAt: '2026-11-01T00:00:00.000Z' });
     writeTpmRow(w.tpm, 'file:new', { helloAt: '2026-11-20T00:00:00.000Z' });
     expect(topTpm(w.tpm)?.address).toBe('file:new');
+  });
+});
+
+describe('自分の宛先（ownAddress。TPM 側の行の居場所の印の照らし）', () => {
+  test('名乗った居場所の印と違う session は、名簿の宛先を自分と読まず、居る道具に聞く', async () => {
+    const w = world();
+    await hello(w.tpm);
+    expect(ownAddress(w.tpm)).toBe('file:tpm');
+    // 起こし直した TPM が名乗る前（別の居場所の印）: 前の居場所の宛先を自分と読まない。
+    const other = { ...w.tpm, env: { ...w.tpm.env, ROSTER_ADDRESS: 'file:other' } };
+    expect(ownAddress(withPort(other, { seat: () => 'file:other', self: () => 'file:other' }))).toBe('file:other');
+    // この session の環境に印が無い時は、道具に聞いた宛先で照らす（前の tpmSeat と同じ）。
+    expect(ownAddress(withPort(w.tpm, { seat: () => undefined, self: () => 'file:tpm' }))).toBe('file:tpm');
+    expect(ownAddress(withPort(w.tpm, { seat: () => undefined, self: () => 'file:elsewhere' }))).toBe('file:elsewhere');
   });
 });

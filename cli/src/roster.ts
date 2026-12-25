@@ -289,8 +289,11 @@ function ownRowAddress(ctx: Context): string | undefined {
   if (row?.address === undefined) return undefined;
   if (!isTpmRole(row.role) || row.seat === undefined) return row.address;
   try {
-    const seat = ctx.ports.of(row.address).runtime.seat(ctx.env);
-    return seat === undefined || seat === row.seat ? row.address : undefined;
+    const runtime = ctx.ports.of(row.address).runtime;
+    const seat = runtime.seat(ctx.env);
+    // この session の環境に印が無い時は、前の tpmSeat と同じく道具に聞いて照らす（印が無いのを、同じ居場所と読まない）。
+    const same = seat === undefined ? runtime.self() === row.address : seat === row.seat;
+    return same ? row.address : undefined;
   }
   catch {
     return undefined;

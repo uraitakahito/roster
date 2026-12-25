@@ -109,6 +109,11 @@ const INNER = [
   /(?<=役 `?)tpm(?![\w-])/g,
   /(?<=ROSTER_(?:KEY|ROLE)=)tpm(?![\w-])/g,
   /(?<=名簿の )tpm(?![\w-])/g,
+  // 部下の TPM メンバーの Key（tpm/<班>・tpm/ai）と、それを起こす --role tpm・「tpm は Director だけ」（t-wr54 の PR 3）
+  /(?<![\w./-])tpm(?=\/(?:<|\$\{|[a-z]))/g,
+  /(?<![\w./-])tpm(?=\\\/[a-z])/g,
+  /(?<=--role )tpm(?![\w-])/g,
+  /(?<=。)tpm(?= は Director)/g,
 ];
 
 /** code（.ts・.mjs・.js）にだけ掛ける内の名: 識別子（w.tpm・const tpm・tpm: Context）と、引用符で囲んだ値（役割の鍵・待ちの相手）。 */

@@ -7,8 +7,8 @@ import type { Context } from '../context.ts';
 import { addIncident, readIncidents } from '../incidents.ts';
 import { deliveredLines, ENDED_FILE, recipientName, type EndedLine } from '../mail.ts';
 import { partyOf, selfParty } from '../party.ts';
-import { allRoles, CEO_BOSS, isAlive, readRole, requireSelf, requireTpmSide, type RoleRecord } from '../roster.ts';
-import { tpmRoleOf } from '../self.ts';
+import { allRoles, CEO_BOSS, isAlive, readRole, requireRole, requireTpmSide, type RoleRecord } from '../roster.ts';
+import { rowKeyOf, tpmRoleOf } from '../self.ts';
 import { TpmError } from '../skill-sets.ts';
 import { ownInputTimeFile, type InputTime } from './input-time.ts';
 import { tidyMail } from './mail.ts';
@@ -58,8 +58,9 @@ interface Peer {
 /** 自分の名簿の行（TPM 側の行だけが打てる）。 */
 function selfRow(ctx: Context, command: string): RoleRecord {
   requireTpmSide(ctx, command);
-  if (tpmRoleOf(ctx.env) === undefined) throw new TpmError(`${command} は、名簿の TPM 側の行（Director か部下の TPM メンバー）が打ちます`);
-  return requireSelf(ctx);
+  const key = rowKeyOf(ctx.env);
+  if (tpmRoleOf(ctx.env) === undefined || key === undefined) throw new TpmError(`${command} は、名簿の TPM 側の行（Director か部下の TPM メンバー）が打ちます`);
+  return requireRole(ctx, key);
 }
 
 /** 名簿の行を道の相手にする（名乗っていなければ止める）。 */
