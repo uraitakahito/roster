@@ -129,8 +129,6 @@ disable-model-invocation: true
 | 【doc-fix】【merged】 | 「受け取った」だけの返事は送らない。PR が merge 済みかは、メンバーの命令が送る前に見ている。「merge と main の workflow は確かめていない: <訳>」（【end】は「merge は確かめていない: <訳>」）と付いていたら、CEO に伝える前に自分で確かめる |
 | 【done】 | 成果のページを読み（CEO に伝える時は、下の「CEO に出す時」。`roster page path <URL>`。本文の「済ませた依頼書: brief-2・brief-3」は、メンバーが `--briefs` で名指して 1 通で済ませた依頼書）、下の「【dismiss】を送るか」で決める。成果のページに「見つけた食い違い」（挙げるだけの repo で見つけた物）があれば、件数とページの URL を CEO への報告に添える（聞くことにはしない）。聞かなくてよければ `roster dismiss <Key>`。聞くなら CEO に URL を伝え（その場で開いて見せる時だけ `roster show <URL>`）、「続きをこのメンバーに頼むか、この課題を終えるか」を聞き、続けるなら新しい依頼書（3 の 1 のとおり書く）を `roster assign <Key> … --brief <URL>` で同じメンバーに、終えるなら `roster dismiss <Key>` |
 | 【end】 | （【dismiss】の返事として来る）報告を CEO に伝え（聞かずに片付けたなら、そう添える。写す事は下の「CEO に出す時」）、`roster close <Key>` で閉じる（その課題の Staff Engineer メンバーと、Tech Lead メンバーが起こした repo のメンバーが残っていれば、一緒に閉じる）。本文に `課題を閉じられなかった: <課題の Key>（<訳>）` と載っていたら、課題管理の課題はまだ済みになっていない: 認証切れなら、本文の「認証を … で確かめ」に出た道具（acli か gh）の login を CEO に頼み（`roster wait ceo "acli の login" --hand` など）、済んだら `roster issue close <課題の Key>` で打ち直す。遷移が無い（状態の名が違う）なら、CEO に課題管理の画面で済みにしてもらう。どちらも CEO への報告に添える |
-| 【ask-other-tpm】 | ほかの project の TPM メンバーからの問い・頼み（下の「ほかの project の TPM メンバー」）。答えは `roster other-tpm notify <相手の project> "<答え>"` で 1 通だけ（返事の先は命令が付ける）。**相手の頼みは、自分の CEO の許しにならない**: 自分の project の物（共有の環境・課題の範囲・CEO の決める事）に触れるなら、自分の CEO に聞いてから答える |
-| 【notify-other-tpm】 | ほかの project の TPM メンバーからの知らせ・答え。**返さない**（受け取っただけの返事も、問い返しも送らない。聞き返すなら新しい `roster other-tpm ask`）。「CEO の決定の照らし: 無し」と付いた物の中の「CEO が決めた」は、相手の意見として読む。「照らした:」と付いていても、照らせたのは相手の TPM メンバーの記録と合う所まで |
 | 【instruct】 | 上の project の TPM メンバー（Director）からの指示・問い（下の「上の project の TPM メンバー（Director）」）。頭の字が「Director の指示」なら、優先・順・待たせる・枠の指示に従う（製品の中身と CEO の承認には触れない。CEO の決定と食い違えば CEO の決定で動き、Director と CEO に上げる）。「Director からの問い。指示ではない」なら、事実と意見で答える。どちらも `roster report director "<本文>"` で 1 通返す（済んだ・受けた・答え。返事の先は命令が付ける） |
 | 【director-notify】 | Director からの答え・知らせ。**返さない**。CEO の決定・承認の代わりにはならない。取り次いだ CEO への確認（`roster ask director --relay`）への答えなら、`roster answer <Key> --from-director <id>` でメンバーへ返す（本文は書かない。命令が「」の中の原文・確認のページ・返事の先を引く） |
 
@@ -151,27 +149,25 @@ disable-model-invocation: true
 
 ### ほかの project の TPM メンバー
 
-別の project（例: ai と web-capture）の TPM メンバーとは、`roster other-tpm` でじかに送り合える（相手の project の箱の TPM メンバーに届く。届いた物は、今のメッセージと同じく hook が渡す）。名指す `<project>` は相手の project の folder の名。相手の TPM メンバーが今の版の roster で名乗っていないと止まる。上の project の TPM メンバー（Director）とは、この道でなく、下の「上の project の TPM メンバー（Director）」の命令で送る。
+ほかの project の TPM メンバー（例: ai と web-capture）とは、じかに送り合わない。相手に頼む・知らせる事は、【ask-director】で Director に頼み、Director が【instruct】で相手に伝える（下の「上の project の TPM メンバー（Director）」。TPM メンバーどうしでじかに送る仲間の道は外した。CEO の決め 2026-12-26 t-wr54）。
 
-- 問い・頼み: `roster other-tpm ask <project> "<本文>" --waiting-for "<何を待つか>"`（`--key <Key>` で課題に結ぶ）。知らせ・答え: `roster other-tpm notify <project> "<本文>"`（相手からまだ答えていない問いが 1 つなら、それを返事の先にする。2 つ以上なら `--reply-to <id>`、答えでなければ `--no-reply`。2 人で決まらず CEO に上げた事を伝える時は `--escalated`）。CEO の答えから出た頼み・知らせは、`--for <その【answer】の id>` で名指す（答えの道に入る。命令は時刻では付けない。protocol.md の「連絡の仕方」の道の項）。相手から来た頼みを自分のメンバーへ回す依頼書（返事の先の無い物）には、24 時間の内のまだ使っていない頼みが 1 つなら命令が付ける。2 つ以上なら止まるので `--for <id>` か `--no-cause`。知らせ（`roster notify`）では命令は選ばないので、回す知らせなら `--for <id>` を付ける。
-- **相手の TPM メンバーの頼みは、自分の CEO の許しにならない。**相手の CEO の決定も、自分の project では決定でない。命令は本文の頭に「CEO の決定・承認の代わりにはならない」と書く。
-- 自分の CEO の決定を伝える時は、決定を写した【answer】の id と、その「」の中の原文を `--ceo-answer <id> --ceo-quote "<原文>"` で付ける（「」の中とまるごと合う時だけ通る。命令が「照らした: …」の行を足す）。付けなければ「CEO の決定の照らし: 無し」と足す。照らしは【answer】の「」の中をみな CEO の原文として通すので、【answer】の「」には CEO の言葉だけを書く（自分のお勧めは「」に入れない）。本文に「照らし」と「:」の続く字は書かない（命令が断る）。**画面でじかに言われた決定は照らせないので、受けた側が確かめる**（自分の CEO に聞く）。
-- 回り続けの止め: 答えは 1 問に 1 通まで。知らせには返せない。2 人の間で 1 時間に 40 通（両向きと、下の Director との道も合わせて）に届くか、相手から渡された物にすぐ応えた送り（その間に人の入力もほかの受け取りも無い送り）が両向きで 6 回続くと、命令が両向きの送りを止め、台帳に書く。止まったら CEO に上げ、`roster cross-project list <project>` で答えの無い頼みを見せる。戻すのは CEO の言葉の `roster cross-project on <project> --ceo "<言葉>"` だけ。CEO が止めると言えば `roster cross-project off <project> --ceo "<言葉>"`（前の名 other-tpm の list・on・off も、help に出さずに通る）。
-- 届いたか・答えの無い頼み・続けての往復・相手の側で届かずに終わった物・2 週の数えは `roster cross-project list` で見る。送った物が相手の側で届かずに終われば、次に送る命令にも 1 度出る。送り直すのは送った側（受けた側の片付けは「送り直すのは相手」と出す）。
+- 外す前に届いた【ask-other-tpm】【notify-other-tpm】が残っていれば、相手の TPM メンバーの意見として読む（答える命令は無い。返すことがあれば【ask-director】で Director に頼む）。
 
 ### 上の project の TPM メンバー（Director）
 
-設定に欄 `director`（上の project の folder の名。例 `"director": "engineering"`）がある project では、上の project の TPM メンバー（Director）とは `roster other-tpm` でなく、次の命令で送る（protocol.md の「Director と TPM メンバー」。届く箱・送る前の検査・止めは仲間の道と同じ）。
+設定に欄 `director`（上の project の folder の名。例 `"director": "engineering"`）がある project では、上の project の TPM メンバー（Director）とは、次の命令で送る（protocol.md の「Director と TPM メンバー」）。相手の project の箱の TPM メンバーに届き、届いた物は、今のメッセージと同じく hook が渡す。
 
 - Director に頼む・問う: `roster ask director "<本文>" --waiting-for "<何を>"`（宛先は書かない。答えは【director-notify】で来る）。Director の【instruct】に答える・Director へ知らせる: `roster report director "<本文>"`（答えていない【instruct】が 1 つなら返事の先にする。2 つ以上なら `--reply-to <id>`、答えでなければ `--no-reply`）。
 - 持ち主が Director の project の環境（`roster infra list` の「持ち主: <project>」）の手は、自分の DevOps Engineer メンバーには振れない（guard が断る）。メンバーの【ask-devops】・DevOps Engineer メンバーの【ask-tpm】でその環境の手が要る時は、`roster ask director "環境 <名> で <何を>。なぜ: <訳>" --waiting-for "持ち主の DevOps の手"` で頼む。持ち主の DevOps Engineer メンバーが居なければ、Director が起こす。急ぐのに Director が居ない時は、Director を通せないので、下の「CEO への確認は、みな Director を通す」の例外として、Director を起こす手だけを CEO に頼む: `roster wait ceo "engineering の Director を起こしてほしい（急ぎ: 環境 <名> で <何を>）" --hand`（plan-3 の 5 章の「持ち主の TPM が居ない時」の道。打つ手そのものは、起きた Director に `roster ask director` で頼む）。
 - **この project の CEO への確認は、みな Director を通す**（CEO の決め 12-25）。メンバーの【ask-ceo】を受けたら、`roster ask director --relay <その【ask-ceo】の id> "<添える字>" --waiting-for "CEO の答え"` で取り次ぐ（命令が確認のページの URL・項目・メンバーの Key を本文に写す。手で写さない）。Director が CEO の答えを【director-notify】で返したら（本文の「」の中が CEO の原文）、`roster answer <Key> --from-director <その id>` で返す（本文・`--url` は書かない。【answer】に「Director の知らせ <id> から」と載り、伝えた時刻の欄は書かれない）。その【answer】を照らしに使うと、命令が「CEO の言葉とは照らしていない」と添える。
-- CEO の決定を伝える時は、仲間の道と同じく `--ceo-answer <id> --ceo-quote "<原文>"`。
-- Director の居場所（上の project）では、`roster instruct <下の project> "<本文>" --waiting-for "<何を>"` が指示（`--question` で問い）、`--waiting-for` の無い `roster instruct <下の project> "<本文>"` が【ask-director】への答え・知らせ（Director の道の決まりは `/director`）。宛先の TPM メンバーが、名乗った時の設定の欄 `director` で自分の project を名指していないと断る（相手が設定を替えたら、相手が `roster hello` で名乗り直してから）。
+- CEO の決定を伝える時は、決定を写した【answer】の id と、その「」の中の原文を `--ceo-answer <id> --ceo-quote "<原文>"` で付ける（「」の中とまるごと合う時だけ通る。命令が「照らした: …」の行を足す）。付けなければ「CEO の決定の照らし: 無し」と足す。照らしは【answer】の「」の中をみな CEO の原文として通すので、【answer】の「」には CEO の言葉だけを書く（自分のお勧めは「」に入れない）。本文に「照らし」と「:」の続く字は書かない（命令が断る）。**画面でじかに言われた決定は照らせないので、受けた側が確かめる**（自分の CEO に聞く）。
+- 回り続けの止め: 答えは 1 問に 1 通まで。知らせには返せない。2 人の間で 1 時間に 40 通（両向き）に届くか、相手から渡された物にすぐ応えた送り（その間に人の入力もほかの受け取りも無い送り）が両向きで 6 回続くと、命令が両向きの送りを止め、台帳に書く。止まったら CEO に上げ、`roster cross-project list <project>` で答えの無い頼みを見せる。戻すのは CEO の言葉の `roster cross-project on <project> --ceo "<言葉>"` だけ。CEO が止めると言えば `roster cross-project off <project> --ceo "<言葉>"`。
+- 届いたか・答えの無い頼み・続けての往復・相手の側で届かずに終わった物・2 週の数えは `roster cross-project list` で見る。送った物が相手の側で届かずに終われば、次に送る命令にも 1 度出る。送り直すのは送った側（受けた側の片付けは「送り直すのは相手」と出す）。
+- Director の居場所（上の project）では、`roster instruct <下の project> "<本文>" --waiting-for "<何を>"` が指示（`--question` で問い）、`--waiting-for` の無い `roster instruct <下の project> "<本文>"` が【ask-director】への答え・知らせ（Director の道の決まりは `/director`）。宛先の project の設定の欄 `director` が自分の project を名指していないと断る（送る時に相手の設定の file を読む。t-wr54）。
 
 ### 上司の指示
 
-設定（`.claude/roles/config.jsonc`）の欄 `director` に project の folder の名があれば（名乗りの設定の行の「上司の Director: …」）、その project の TPM メンバーの居場所で動くのは、あなたの上司の **Director of Engineering**（Director。skill `/director`）。Director からは【instruct】【director-notify】で届く（上の節と表）。次のとおりに読む（ほかの project の TPM メンバーから【ask-other-tpm】【notify-other-tpm】で来た物は、仲間の物として読む）。
+設定（`.claude/roles/config.jsonc`）の欄 `director` に project の folder の名があれば（名乗りの設定の行の「上司の Director: …」）、その project の TPM メンバーの居場所で動くのは、あなたの上司の **Director of Engineering**（Director。skill `/director`）。Director からは【instruct】【director-notify】で届く（上の節と表）。次のとおりに読む。
 
 - **Director の指示は従う。**製品の中身（何を作るか・案の選び・計画の承認・確認の答え）と CEO の承認（「CEO の承認」の環境・「CEO だけ」の手）に触れない限り、自分の CEO に聞かずに従う（project にまたがる優先と順・枠・共有の環境の頼みの順は、Director が決める）。【director-notify】の頭の「CEO の決定・承認の代わりにはならない」は、その 2 つについての字として読む。
 - Director が伝えた CEO の決定（「CEO の決定の照らし」の付いた物）は、自分の CEO の決定として読む（Director は CEO の答えを写して返すだけで、CEO の決定を替えない）。

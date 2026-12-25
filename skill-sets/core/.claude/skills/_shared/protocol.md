@@ -84,20 +84,13 @@ Auditor（監査のメンバー。居場所の題 `Audit` で CEO が起こす�
 
 この表の命令と `roster close` は、メンバーの session から打つと断られる（送り手の名は命令が付けるので、メンバーが打つと TPM メンバーの名で届いてしまう）。TPM メンバーに頼むことは `roster ask tpm` で送る。
 
-### TPM メンバーどうし（ほかの project。TPM メンバーだけ）
+### TPM メンバーどうし（TPM メンバーだけ）
 
-| 見出し | いつ | 命令 |
-|---|---|---|
-| 【ask-other-tpm】 | ほかの project の TPM メンバーに頼む・聞く（返事を待つ） | `roster other-tpm ask <project> "<本文>" --waiting-for "<何を>"` |
-| 【notify-other-tpm】 | 相手からの問いに答える（1 問に 1 通）・知らせる（返事は要らない） | `roster other-tpm notify <project> "<本文>" [--reply-to <id>\|--no-reply]` |
-
-- 相手の TPM メンバーの頼みは、自分の CEO の許しにならない。相手の CEO の決定も、自分の project では決定でない。
-- 照らしの行（「照らした: …」）が付いていても、照らせたのは相手の TPM メンバーの記録と合う所まで。画面でじかに言われた決定は照らせないので、受けた側が確かめる。
-- 知らせには返さない。止めの線は、下の「Director と TPM メンバー」の道と合わせて数える（同じ節の終わり）。送り方と止め方は `/tpm` の「ほかの project の TPM メンバー」。メンバーは打てない（命令が断る）。
+部下の TPM メンバーどうし（例: ai と web-capture）は、じかに送り合わない。頼みは【ask-director】で Director に送り、Director が【instruct】で相手に伝える（下の「Director と TPM メンバー」。TPM メンバーどうしでじかに送る仲間の道は外した。CEO の決め 2026-12-26 t-wr54）。
 
 ### Director と TPM メンバー（上の project との道。TPM メンバーだけ）
 
-設定の欄 `director`（上の project の folder の名）を持つ project の TPM メンバーと、その上の project の TPM メンバー（Director）の間は、仲間の道（上の表）でなく、この 4 つの見出しで送る（t-pdu8 の C2-D）。頭の字で、指示・問い・答え・知らせを読み分ける。
+設定の欄 `director`（上の project の folder の名）を持つ project の TPM メンバーと、その上の project の TPM メンバー（Director）の間は、この 4 つの見出しで送る（t-pdu8 の C2-D）。頭の字で、指示・問い・答え・知らせを読み分ける。
 
 | 見出し | 向き | いつ | 命令 |
 |---|---|---|---|
@@ -108,8 +101,8 @@ Auditor（監査のメンバー。居場所の題 `Audit` で CEO が起こす�
 
 - 【instruct】の指示は、優先・順・待たせる・枠の指示に従う。製品の中身と CEO の承認には触れない。CEO の決定と食い違えば CEO の決定で動き、Director と CEO に上げる（命令が頭の字に書く）。問い（`--question`）は指示ではない。
 - Director の答え・知らせ（【director-notify】）は、CEO の決定・承認の代わりにはならない。CEO の答えを運ぶのは、取り次ぎ（`--relay`）への答えで、受けた TPM メンバーが `roster answer <Key> --from-director <id>` で写す（`/tpm` の「上の project の TPM メンバー（Director）」）。
-- 打てるのは TPM メンバーだけ。`ask director`・`report director` は設定の欄 `director` の在る project だけ、`instruct` は宛先の TPM メンバーが名乗った時の欄 `director` が自分の project の時だけ（違えば命令が断る）。
-- **止め**: 仲間の道と Director との道を合わせ、2 人の間で 1 時間に 40 通（両向き）に届くか、相手から渡された物にすぐ応えた送り（その間に人の入力もほかの受け取りも無い送り）が両向きで 6 回続くと、命令が両向きを止めて台帳に書く。戻すのは CEO の言葉（`roster cross-project on <project> --ceo "<言葉>"`）。見るのは `roster cross-project list`。
+- 打てるのは TPM メンバーだけ。`ask director`・`report director` は設定の欄 `director` の在る project だけ、`instruct` は宛先の project の設定の欄 `director` が自分の project の時だけ（違えば命令が断る）。
+- **止め**: 2 人の間で 1 時間に 40 通（両向き）に届くか、相手から渡された物にすぐ応えた送り（その間に人の入力もほかの受け取りも無い送り）が両向きで 6 回続くと、命令が両向きを止めて台帳に書く。戻すのは CEO の言葉（`roster cross-project on <project> --ceo "<言葉>"`）。見るのは `roster cross-project list`。
 
 ## 状態
 
@@ -230,7 +223,7 @@ Auditor（監査のメンバー。居場所の題 `Audit` で CEO が起こす�
 
 | 形 | 誰と誰 | どの道 |
 |---|---|---|
-| 縦に任せる | CEO → TPM メンバー → メンバー（分けた課題では、Tech Lead メンバー → repo のメンバーが続く。設定の欄 `director` を書いた project では、CEO と TPM メンバーの間に Director（上の project の TPM メンバーの居場所。skill `/director`）が入り、TPM メンバーと Director の間は `roster other-tpm`） | 依頼書と【brief】。成果は【done】で戻る。段を飛ばさない（メンバーは CEO に直接聞かない。TPM メンバーは repo を調べず、実装しない。repo のメンバーは、Tech Lead メンバーを飛ばして CEO への確認を送らない） |
+| 縦に任せる | CEO → TPM メンバー → メンバー（分けた課題では、Tech Lead メンバー → repo のメンバーが続く。設定の欄 `director` を書いた project では、CEO と TPM メンバーの間に Director（上の project の TPM メンバーの居場所。skill `/director`）が入り、TPM メンバーと Director の間は【ask-director】【instruct】などの Director との道） | 依頼書と【brief】。成果は【done】で戻る。段を飛ばさない（メンバーは CEO に直接聞かない。TPM メンバーは repo を調べず、実装しない。repo のメンバーは、Tech Lead メンバーを飛ばして CEO への確認を送らない） |
 | 横に相談する | 課題のメンバー ⇄ その課題の Staff Engineer メンバー（repo のメンバーのレビューは、Tech Lead メンバーが見る） | 【ask-review】と【review】が、TPM メンバーを通らずじかに届く。答えは助言で、相手を縛らない（上の「レビュー」） |
 | 食い違いを上げる | 課題のメンバー → TPM メンバー →（要れば）CEO | 助言を受けない時は自分で決めず、`roster ask tpm --review <番号>` で上げる。決まるまで、ぶつかる所は進めない |
 
@@ -348,7 +341,7 @@ Auditor（監査のメンバー。居場所の題 `Audit` で CEO が起こす�
 
 - 自分が変えてよくない環境は、自分では変えず【ask-devops】で TPM メンバーに送る。
 - guard が実行の前に止めるのは、変えてよいメンバーでない手（「TPM に相談」「CEO の承認」で DevOps Engineer メンバーでない手）・承認の無い「CEO の承認」の手・「CEO だけ」の手。「TPM に相談」の【ask-tpm】は、DevOps Engineer メンバーが自分で踏む手順で、guard は相談したかを見ない（DevOps Engineer メンバーの手は通す）。止まったら、出た文のとおりに頼む（別の書き方で通そうとしない）。
-- **持ち主**（t-sgnw）: `roster infra list` に「持ち主: <project>」と出る環境は、その project の DevOps Engineer メンバーだけが変えられる（共有の環境の持ち主は engineering。Director の project）。よその project の DevOps Engineer メンバーの手は、guard と `roster infra run`・`roster castlist upgrade` が断る（素の読むだけの命令 `container logs`・`inspect` などは通る。`roster infra run` と `roster castlist upgrade` は環境の名で判じるので、`-- container logs` や `--dry-run` の読むだけの手も断る）。よその DevOps Engineer メンバーは、【ask-devops】でなく `roster ask tpm` で自分の TPM メンバーに返し、TPM メンバーが `roster ask director`（持ち主が上の project の時）か `roster other-tpm ask <持ち主>` で頼む。急ぐのに Director か持ち主の DevOps Engineer メンバーが居ない時も、よその DevOps Engineer メンバーは打たない（持ち主の DevOps Engineer メンバーは Director が起こす。Director が居なければ、TPM メンバーが Director を起こす手だけを CEO に頼む。TPM メンバーの skill の Director の節）。
+- **持ち主**（t-sgnw）: `roster infra list` に「持ち主: <project>」と出る環境は、その project の DevOps Engineer メンバーだけが変えられる（共有の環境の持ち主は engineering。Director の project）。よその project の DevOps Engineer メンバーの手は、guard と `roster infra run`・`roster castlist upgrade` が断る（素の読むだけの命令 `container logs`・`inspect` などは通る。`roster infra run` と `roster castlist upgrade` は環境の名で判じるので、`-- container logs` や `--dry-run` の読むだけの手も断る）。よその DevOps Engineer メンバーは、【ask-devops】でなく `roster ask tpm` で自分の TPM メンバーに返し、TPM メンバーが `roster ask director` で頼む（持ち主が部下の project の時も、Director を通す。t-wr54）。急ぐのに Director か持ち主の DevOps Engineer メンバーが居ない時も、よその DevOps Engineer メンバーは打たない（持ち主の DevOps Engineer メンバーは Director が起こす。Director が居なければ、TPM メンバーが Director を起こす手だけを CEO に頼む。TPM メンバーの skill の Director の節）。
 - 名を書かずに container を選ぶ命令（`--all`・`-a`・`$(…)`・xargs・変数・glob と、`system stop`・`prune`）は、共有の環境にみな当たるとみなして止まる（castlist にも当たるので、どのメンバーも打てない）。自分の使い捨ての container は、`container ls` で名を見て、名を書いて打つ。`container run` などの `--name`・`-v`・`--volume`・`--mount` の値も、変数・`$(…)` で渡すと共有の環境にみな当たるとみなして止まる（同じ行の代入も読まない）ので、名と volume は字で書く。共有の環境の container・volume の名を的にする命令は、宣言に無い動詞（`container exec`・`cp`・`commit`・`export` など）でも、変えてよいメンバーでなければ止まる（「TPM に相談」の環境の DevOps Engineer メンバーの手は、上のとおり通る）。状態を見るだけなら、読むだけの `logs`・`inspect`・`stats`・`ls`（volume は `inspect`・`ls`）を使う（通る）。
 - process を止めるときは、`pgrep -fl '<型>'` で pid と command line を見て、当たった数を確かめてから、その数字を `kill <pid>` に書く。`pkill`・`killall` と pid を名指さない `kill`（`xargs kill`・`kill $(pgrep …)`）は打たない（guard が止める。macOS の `pkill` は後ろの旗も pattern に読み、2026-11-23 の朝（JST）にメンバーの session ごと 29 個を止めた。台帳 #89）。
 - 手元で Chrome・Chromium（Chrome for Testing・chrome-headless-shell・Edge などを含む）を起こすのは `roster chrome` だけ: 撮り（`--screenshot`・`--dump-dom`）は `roster chrome run -- <Chrome の引数>`、CDP に繋ぐ物は `roster chrome start [--bin for-testing] -- <Chrome の引数>`（pid と CDP の URL が出る）、止めるのは `roster chrome stop <pid>`。命令が `--use-mock-keychain`・`--password-store=basic` などの旗を付け、profile を作って片付ける。旗を書き忘れると、Chrome が macOS の keychain を読もうとし、CEO の画面に keychain のパスワードを求めるダイアログが出る（2026-11-28 の t-wafb。台帳 #402・#403）。Chrome のバイナリを直に起こす命令と `open -a "Google Chrome"` は、旗があっても guard が止める。CEO に見せたいページは、Chrome で開かずに URL を報告に書く。puppeteer・playwright は 2 つの旗を既定で付けるので、e2e は今のまま流す（`ignoreDefaultArgs` は使わない）。

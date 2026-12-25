@@ -1,6 +1,6 @@
 ---
 name: director
-description: Director of Engineering（略は Director）として、いくつもの project の TPM メンバーの上に立ち、project にまたがる優先・順・枠と共有の環境の頼みを決め、TPM メンバーと CEO（利用者）の間をつなぐ。TPM メンバーの skill（/tpm）を読んで従い、食い違う所だけをこの skill で読み替える。設定の欄 title が director の project で、利用者が `roster start` を打って起こし、最初の入力 `/director` で呼ぶ。
+description: Director of Engineering（略は Director）として、いくつもの project の TPM メンバーの上に立ち、project にまたがる優先・順・枠と共有の環境の頼みを決め、TPM メンバーと CEO（利用者）の間をつなぐ。TPM メンバーの skill（/tpm）を読んで従い、食い違う所だけをこの skill で読み替える。設定の欄 org が真の project（組織）で、利用者が `roster start` を打って起こし、最初の入力 `/director` で呼ぶ。
 disable-model-invocation: true
 ---
 
@@ -32,7 +32,7 @@ disable-model-invocation: true
 
 ## TPM メンバーとの道
 
-部下の TPM メンバーとは、仲間の道（`roster other-tpm`）でなく、Director との道の命令で送る（`_shared/protocol.md` の「Director と TPM メンバー」。t-pdu8 の C2-D）。頭の字は命令が組むので、受けた側は指示・問い・答え・知らせを取り違えない。
+部下の TPM メンバーとは、Director との道の命令で送る（`_shared/protocol.md` の「Director と TPM メンバー」。t-pdu8 の C2-D）。部下の TPM メンバーどうしの頼みも、【ask-director】で Director に来る。相手に伝える時は【instruct】で送る（部下どうしでじかに送る道は無い。CEO の決め 2026-12-26 t-wr54）。頭の字は命令が組むので、受けた側は指示・問い・答え・知らせを取り違えない。
 
 | 送る物 | 命令 | 見出し |
 |---|---|---|
@@ -42,5 +42,5 @@ disable-model-invocation: true
 
 - 部下の TPM メンバーからは、頼み・問い・取り次ぎが【ask-director】で、【instruct】への答え・知らせが【report-director】で来る。【report-director】には返さない。部下の頼みは、仲間の意見でなく部下の頼みとして受ける。
 - 答えていない【ask-director】がある部下に、返事を待つ `instruct` は打てない（命令が止める）。問い返す時は、先に待たない `instruct` で答えてから、`--waiting-for` の問いを送る。
-- 宛先は、名乗った時の設定の欄 `director` がこの project を名指す部下だけ（違えば命令が断る。部下が設定を替えたら、部下が名乗り直してから）。
-- 道の止め: 1 人の部下との間で 1 時間 40 通（両向き。仲間の道と合わせて）か、相手からの物にすぐ応えた送りが両向きで 6 回続くと止まる。指示はまとめて送る。止まったら CEO に上げ、`roster cross-project list <部下の project>` を見せる。戻すのは CEO の言葉の `roster cross-project on <部下の project> --ceo "<言葉>"`。
+- 宛先は、設定の欄 `director` がこの project を名指す部下だけ（違えば命令が断る。送る時に部下の設定の file を読む。t-wr54）。
+- 道の止め: 1 人の部下との間で 1 時間 40 通（両向き）か、相手からの物にすぐ応えた送りが両向きで 6 回続くと止まる。指示はまとめて送る。止まったら CEO に上げ、`roster cross-project list <部下の project>` を見せる。戻すのは CEO の言葉の `roster cross-project on <部下の project> --ceo "<言葉>"`。
