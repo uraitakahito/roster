@@ -61,7 +61,7 @@ export interface PendingWait {
 
 /**
  * 状態の字の頭（protocol.ts の WAIT）から、待ちの種類を引く。どれでもなければ other（メッセージキューの障害の字など）。
- * 新しい名の頭（回答待ち(CEO)）は前の種類 pm に読み、送る値は前のまま（C1 で ceo を送ると castlist 6.4.0 が断る。t-pdu8）。
+ * 前の名の頭（回答待ち(PM)）は新しい種類 ceo に読む（t-pdu8）。
  */
 export const waitKindOf = (text: string): CastlistWaitKind => waitKindOfText(text) ?? 'other';
 

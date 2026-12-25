@@ -321,9 +321,12 @@ export async function putWork(ctx: Sender, url: string, id: string, body: WorkIn
   return viaNext(ctx, url, (client, api, options) => client.send(new api.PutWorkCommand({ workId: id, issuer, ...body, sentAt }), options), rowOf, Math.min(wait, REQUEST_TIMEOUT));
 }
 
-/** 待ちの種類（castlist の WaitKind。roster の `roster wait` の種類と、ほかの字の `other`）。 */
-// ceo は型だけ（castlist 6.5.0 から受ける値。C1 の roster は送らない: waitKindOf は pm を返す。t-pdu8）。
-export type CastlistWaitKind = 'work' | 'ceo' | 'tpm' | 'review' | 'lead' | 'other';
+/**
+ * 待ちの種類（castlist の WaitKind。roster の `roster wait` の種類と、ほかの字の `other`）。
+ * pm は前の名で、新しく送る待ちには使わない（waitKindOf は ceo を返す）。C2 より前に控え（wait/pending.jsonc）に積んだ待ちを、
+ * 積んだ時の値のまま送り直すためだけに残す（castlist は同じ id に違う本文を 409 で断り、6.5.0 は pm も受ける。t-pdu8）。
+ */
+export type CastlistWaitKind = 'work' | 'ceo' | 'pm' | 'tpm' | 'review' | 'lead' | 'other';
 
 /** 待ちの 1 行の本文（欄の名は castlist の PutWait の名。issuer は putWaitRow が足す）。text は、種類だけの待ちなら無い。 */
 export interface WaitInput {

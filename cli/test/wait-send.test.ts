@@ -207,6 +207,19 @@ describe('答えの分け方と控え', () => {
     expect(again.n).toBe(kept?.n);
     expect([Date.parse(String(again.changedAt)), Date.parse(String(again.sentAt))]).toEqual([Date.parse(kept?.changedAt ?? ''), Date.parse(kept?.sentAt ?? '')]);
   });
+  test('C2 より前に控えに積んだ前の値（kind pm）の待ちは、積んだ時の値のまま送り直す（同じ id に違う本文を送らない。t-pdu8）', async () => {
+    const { se } = await launched();
+    const puts = mark();
+    fake.intercept = r => r.path.startsWith('/api/waits/') ? 'drop' : undefined;
+    await change(se, 'ceo', '前の控え');
+    const [kept] = readPendingWaits(se);
+    expect(kept).toMatchObject({ kind: 'ceo', text: '回答待ち(CEO): 前の控え' });
+    // C1 の roster が積んだ形に替える。
+    se.state.write(WAIT_PENDING_FILE, { items: [{ ...kept, kind: 'pm', text: '回答待ち(PM): 前の控え' }] });
+    fake.intercept = undefined;
+    expect(await flushWaits(se, fake.url)).toMatchObject({ sent: 1, kept: 0, refused: 0 });
+    expect(bodyOf(puts().at(-1) as CastlistSeen)).toMatchObject({ kind: 'pm', text: '回答待ち(PM): 前の控え' });
+  });
   test('同じ id の送り直しは 200 で済む（前の送りが届いていて、答えだけが消えた時）', async () => {
     const { se } = await launched();
     let first = true;
