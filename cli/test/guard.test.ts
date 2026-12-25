@@ -1931,6 +1931,11 @@ describe('旗の書き方をそろえて読む（t-ta2b。台帳 #300）', () =>
       expect(judgeMessageRecords(command, 'software-engineer')).toBe(false);
       expect(judgeMessageRecords(command, 'devops-engineer')).toBe(true);
     });
+    // 前の volume pagetray-data-v2（戻す道）も、同じ旗の書き方の表で当てる（review-19 の提案 4）。
+    test.each(castlistStops.map(toMessageRecords).map(c => c.replaceAll('message-records-data-v1', 'pagetray-data-v2')).filter(c => c.includes('pagetray-data-v2')))('%s（前の volume）は、ほかのメンバーを止め、DevOps Engineer メンバーは通す', (command) => {
+      expect(judgeMessageRecords(command, 'software-engineer')).toBe(false);
+      expect(judgeMessageRecords(command, 'devops-engineer')).toBe(true);
+    });
     test.each(castlistPasses.map(c => c.replaceAll('castlist', 'message-records')))('%s は、どのメンバーも通す', (command) => {
       expect(judgeMessageRecords(command, 'software-engineer')).toBe(true);
     });

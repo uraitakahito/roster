@@ -37,11 +37,11 @@
     // 前の volume pagetray-data-v2 は戻す道に残すので、pagetray-data* の守りは残す。環境の名は、前の名の volume を消すまで pagetray のまま
     // （message-records の repo の宣言と同じ名で合わせる）。
     // ページの置き場は artifact-shelf（環境 artifact-shelf。その repo の .claude/roles/config.jsonc が宣言する）。
-    // 止めると送った記録がメッセージの記録に抜け、volume を消すと記録が消える。pagetray-data* は、入れ替えの前の DB の volume pagetray-data-v2（戻す道）と、
-    // AI-59 の切り替えの前の DB の控え pagetray-data-v1（ページも入っている）も守る。
+    // 止めると送った記録がメッセージの記録に抜け、volume を消すと記録が消える。pagetray-data* は、入れ替えの前の DB の volume pagetray-data-v2（戻す道）も守る
+    // （AI-59 の切り替えの前の DB の控え pagetray-data-v1 は、2026-12-03 に消した）。
     // 起こし方は docs-site の運用のページの「メッセージの記録（message-records）」と、message-records の docs の「動かす」（https://uraitakahito.github.io/message-records/run.html）。
     // guard の当て方は docs-site の設定のページの「環境の手続き」。要るところだけ:
-    // - 項目は命令の語で当て、末尾に * の語は前方一致（pagetray-data* は volume の pagetray-data-v1 と -v の値 pagetray-data-v1:/data に当たる）。
+    // - 項目は命令の語で当て、末尾に * の語は前方一致（pagetray-data* は volume の pagetray-data-v2 と -v の値 pagetray-data-v2:/data に当たる）。
     //   container の命令の旗はそろえてから当てるので、--name=…・--volume …・--mount …,source=… も、--name …・-v … の項目で当たる。
     //   当てるのは命令の位置の語だけ（t-wdgr。2026-12-20 から。前は、語で当たらなくても、命令の字に項目の字が含まれれば止めていた）。
     // - 名を宣言した container（--name の項目）と volume（-v の項目）を的にする container の命令は、ここに書いていない動詞
