@@ -33,6 +33,7 @@ CEO の前の名は Product Manager（PM）。2026-12-25 の名の替え（t-pdu
 |---|---|---|
 | 【ask-tpm】 | TPM メンバーに決めてほしいことがある（レビューの判定を受けずに上げる時は、`--review <頼みの番号>` を付ける。下の「レビュー」） | `roster ask tpm "<困っていること・試したこと・案とお勧め>" --waiting-for "<何を>" [--review <番号>]` |
 | 【ask-ceo】 | CEO に決めてほしいこと・頼むことを確認のページに書いて置いた（下の「CEO に確かめる」） | `roster ask ceo --url <URL> --item "<項目の題>" … --waiting-for "<何を>" [--supersede <置き換える古い確認の URL>…]` |
+| 【copy】 | （送らない。命令が送る）メンバーの【ask-ceo】が Director へ届いた時の、班の TPM メンバーへの写し。返事は要らない（t-wr54） | `roster ask ceo` が自分で送る |
 | 【ask-devops】 | 共有の環境で DevOps Engineer メンバーの手が要る（下の「共有の環境」） | `roster ask devops --what "<何を>" --why "<なぜ>" [--urgent]` |
 | 【doc-fix】 | 文書やコメントの食い違いを直した PR を merge した（直すの repo だけ。挙げるだけの repo では命令が断り、台帳に書く） | `roster report doc-fix --pr <URL> --note "<一言>" [--unchecked "<訳>"]` |
 | 【incident】 | 思わぬ出来事（信頼性・安全性・効率性が落ちた）に気づいた（下の「思わぬ出来事」） | `roster report incident "<起きた事実>" --type <reliability\|safety\|efficiency> [--tag <tag>] [--severe]` |
