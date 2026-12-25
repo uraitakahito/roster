@@ -37,7 +37,7 @@ declare const CreateFileCommand_base: {
  * 書けば（取り込み）その番号で置き、置いた・消した番号なら 409（何も替えない）。
  * 送り手は CreatePage と同じ（castlist には、ほかの検査（400・415）の後に聞く）。
  * `role` は、いつも要る（無ければ 400）。browser の中のページからは置けない（守りの層が `Origin` の付いた要求を断る）。
- * 画面（callboard）の form から上げた file は、callboard が `Origin` を付けずに、役割 `product-manager` で置く。
+ * 画面（lightboard）の form から上げた file は、lightboard が `Origin` を付けずに、役割 `product-manager` で置く。
  * @example
  * Use a bare-bones client and the command you need to make an API call.
  * ```javascript
