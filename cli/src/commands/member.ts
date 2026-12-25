@@ -10,6 +10,7 @@ import type { Context } from '../context.ts';
 import { assertCliReady, cliFor } from '../codex.ts';
 import { ROLES, type RoleName } from '../protocol.ts';
 import { isAlive, isRepoMember, MAX_REPO_MEMBERS, noteRepoMember, readRole, repoMemberKey, repoMembers, requireSelf, type RoleRecord } from '../roster.ts';
+import { isMemberSession } from '../self.ts';
 import { resolveSettings } from '../settings.ts';
 import { skillSetDir, TpmError } from '../skill-sets.ts';
 import { besidePort, launch, roleDefaults } from './launch.ts';
@@ -27,6 +28,7 @@ const MEMBER_NAME = /^[a-z0-9][a-z0-9-]*$/;
 
 /** Tech Lead メンバーだけが打つ命令の、自分の名簿の行。ほかの session からは止める。 */
 function requireLead(ctx: Context, command: string): RoleRecord {
+  if (!isMemberSession(ctx.env)) throw new TpmError(`${command} は Tech Lead メンバーが打ちます（自分の課題の repo のメンバーだけ）。TPM メンバーの session からは打てません`);
   const self = requireSelf(ctx);
   if (self.role !== 'tech-lead') throw new TpmError(`${command} は Tech Lead メンバーが打ちます（自分の課題の repo のメンバーだけ）。${ROLES[self.role].label} メンバーの session（${self.key}）からは打てません`);
   return self;
