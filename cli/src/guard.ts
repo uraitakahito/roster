@@ -1205,7 +1205,10 @@ export function foreignTouches(asked: Pick<Asked, 'command' | 'role' | 'project'
   const who = { role: asked.role, project: asked.project };
   const owned = Object.entries(asked.config.infra).filter(([, env]) => foreignOwner(env, who) !== undefined);
   if (owned.length === 0) return [];
-  return touched(asked.command, Object.fromEntries(owned)).map(env => ({ env, owner: asked.config.infra[env]!.owner! }));
+  const hits = touched(asked.command, Object.fromEntries(owned));
+  // builder を作り直す container build も、judge と同じく環境 builder の手とみなす（名の無い命令なので touched では当たらない。t-tcje）。
+  if (owned.some(([name]) => name === BUILDER_ENV) && !hits.includes(BUILDER_ENV) && rebuildsBuilder(asked.command) !== undefined) hits.push(BUILDER_ENV);
+  return hits.map(env => ({ env, owner: asked.config.infra[env]!.owner! }));
 }
 
 /** 命令を通すか。環境の手続きを先に見て、次に道具の直打ちを見る。 */
@@ -1220,7 +1223,7 @@ export function judge(asked: Asked): Verdict {
   const builder = asked.config.infra[BUILDER_ENV];
   const rebuild = builder === undefined ? undefined : rebuildsBuilder(asked.command);
   if (builder !== undefined && rebuild !== undefined) {
-    const verdict = judgeEnv(BUILDER_ENV, builder, asked.role, asked.approvals[BUILDER_ENV], asked.now);
+    const verdict = judgeEnv(BUILDER_ENV, builder, { role: asked.role, project: asked.project }, asked.approvals[BUILDER_ENV], asked.now);
     if (!verdict.allow) return { allow: false, reason: `${verdict.reason}${builderRebuildHint(rebuild)}` };
   }
   const commands = splitCommands(asked.command);

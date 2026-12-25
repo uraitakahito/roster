@@ -30,14 +30,16 @@ const copiedNames = (source: Record<string, InfraEnv> | undefined): string[] =>
 export const absentOptionalNames = (source: CopySource): string[] => OPTIONAL_SHARED_INFRA.filter(name => source.infra[name] === undefined);
 
 /**
- * 写しに書く持ち主（t-sgnw）: 写す元の folder の名。写す先が写す元そのもの（ai の folder で roster start を打った時）なら書かない（ai の DevOps が自分の環境に断られないように）。
+ * 写しに書く持ち主（t-sgnw の plan-13）: 写す元の宣言の owner（共有の環境の持ち主は engineering で、写す元の ai とは別の folder）。
+ * 持ち主が効く手続き（TPM に相談・PM の承認）の環境だけに書く。手続きは写す元の物で決める（写す先が厳しくした手続きでは決めない。
+ * 決め方が sharedGaps と copyPlan で割れると、写す先が PM だけに厳しくした環境で、w が書かないのに古いと見続ける。review-7 の指摘 1）。
  */
-export const copyOwner = (project: string, source: CopySource): string | undefined =>
-  resolve(project) === resolve(source.dir) ? undefined : basename(source.dir);
+const wantOwner = (want: InfraEnv): string | undefined =>
+  want.owner !== undefined && OWNER_GUARDS.includes(want.guard) ? want.owner : undefined;
 
-/** 写す宣言の持ち主: 持ち主が効く手続き（TPM に相談・PM の承認）の環境だけ。 */
-const wantOwner = (env: InfraEnv, owner: string | undefined): string | undefined =>
-  owner !== undefined && OWNER_GUARDS.includes(env.guard) ? owner : undefined;
+/** w で写しに書く持ち主（重ねを除き、名の順）。 */
+const ownersOf = (decls: Record<string, InfraDecl>): string[] =>
+  [...new Set(Object.values(decls).flatMap(d => d.owner === undefined ? [] : [d.owner]))].sort();
 
 /** 共有の物を宣言する repo の folder の名（--verbose が、一覧に無い名を挙げる時に見る）。 */
 const SHARED_REPOS = ['roster', 'artifact-shelf', 'castlist', 'lightboard', 'message-records'];
@@ -96,25 +98,25 @@ export function extraSharedNames(source: CopySource): string[] {
     .map(([name]) => name);
 }
 
-/** 足りない名（宣言が無い）と古い名（写す元の match の項目が無いか、手続きが写す元より弱いか、持ち主が写す元の名と違う）。 */
+/** 足りない名（宣言が無い）と古い名（写す元の match の項目が無いか、手続きが写す元より弱いか、持ち主が写す元の宣言の owner と違う）。 */
 export interface SharedGaps {
   missing: string[]
   stale: string[]
 }
 
 /**
- * 合わせた設定の infra を、共有の物の一覧と写す元（無ければ名だけ）に照らす。owner は写しに書く持ち主（copyOwner。写す元そのものなら undefined）。
+ * 合わせた設定の infra を、共有の物の一覧と写す元（無ければ名だけ）に照らす。持ち主は、写す元の宣言の owner（wantOwner）。
  * 持ち主は、合わせた設定の欄（project の folder 自身の設定の物だけ。config.ts の composeRolesConfig）と比べる。lightboard・heptascope のように
  * repo の宣言で名が在っても、自身の設定に持ち主が無ければ古いと見て、写しを足す（t-sgnw の review-4 の提案 1）。
  */
-export function sharedGaps(infra: Record<string, InfraEnv>, source?: Record<string, InfraEnv>, owner?: string): SharedGaps {
+export function sharedGaps(infra: Record<string, InfraEnv>, source?: Record<string, InfraEnv>): SharedGaps {
   const names = copiedNames(source);
   const missing = names.filter(name => infra[name] === undefined);
   const stale = names.filter((name) => {
     const now = infra[name];
     const want = source?.[name];
     if (now === undefined || want === undefined) return false;
-    const ownerWanted = wantOwner(want, owner);
+    const ownerWanted = wantOwner(want);
     return want.match.some(m => !now.match.includes(m)) || GUARDS.indexOf(now.guard) < GUARDS.indexOf(want.guard)
       || (ownerWanted !== undefined && now.owner !== ownerWanted);
   });
@@ -124,8 +126,8 @@ export function sharedGaps(infra: Record<string, InfraEnv>, source?: Record<stri
 /** w で書く物。 */
 export interface CopyPlan {
   source: CopySource
-  /** 写しに書く持ち主（copyOwner。写す元そのものなら無い）。 */
-  owner?: string
+  /** 写しに書く持ち主（写す元の宣言の owner。書く物に無ければ空）。 */
+  owners: string[]
   /** 書く file（project の folder の設定。symlink なら書く時に link の先を引く）。 */
   file: string
   edit: ConfigEdit
@@ -142,22 +144,21 @@ export function copyPlan(ctx: Pick<Context, 'env' | 'config' | 'project'>, looku
   const { source } = lookup;
   const own = ctx.config.sources[0];
   const ownInfra = own?.config.infra ?? {};
-  const owner = copyOwner(ctx.project, source);
-  const { missing, stale } = sharedGaps(ctx.config.infra, source.infra, owner);
+  const { missing, stale } = sharedGaps(ctx.config.infra, source.infra);
   const add: Record<string, InfraDecl> = {};
   const merge: Record<string, InfraDecl> = {};
   for (const name of [...missing, ...stale]) {
     const want = source.infra[name]!;
     const had = ownInfra[name];
     const guard = had === undefined ? want.guard : strictest(had.guard, want.guard);
-    const ownerOf = wantOwner({ ...want, guard }, owner);
+    const ownerOf = wantOwner(want);
     const withOwner = ownerOf === undefined ? {} : { owner: ownerOf };
     if (had === undefined) add[name] = { guard, match: [...want.match], ...withOwner };
     else merge[name] = { guard, match: want.match.filter(m => !had.match.includes(m)), ...withOwner };
   }
   const castlist = castlistUrl(ctx) === undefined ? source.castlist : undefined;
   if (castlist === undefined && Object.keys(add).length === 0 && Object.keys(merge).length === 0) return undefined;
-  return { source, ...(owner === undefined ? {} : { owner }), file: own?.file ?? rolesConfigFile(ctx.project), edit: { ...(castlist === undefined ? {} : { castlist }), add, merge } };
+  return { source, owners: ownersOf({ ...add, ...merge }), file: own?.file ?? rolesConfigFile(ctx.project), edit: { ...(castlist === undefined ? {} : { castlist }), add, merge } };
 }
 
 const RULE = '━'.repeat(40);
@@ -170,7 +171,7 @@ const MANUAL = '写す元の folder で roster infra list を打ち、共有の�
  */
 export function sharedInfraWarning(ctx: Pick<Context, 'config' | 'project'>, lookup: SourceLookup): string[] {
   const { missing, stale } = lookup.kind === 'found'
-    ? sharedGaps(ctx.config.infra, lookup.source.infra, copyOwner(ctx.project, lookup.source))
+    ? sharedGaps(ctx.config.infra, lookup.source.infra)
     : sharedGaps(ctx.config.infra);
   if (missing.length === 0 && stale.length === 0) return [];
   const own = ctx.config.sources[0]?.file ?? '.claude/roles/config.jsonc';
@@ -202,7 +203,7 @@ export function copyLines(plan: CopyPlan): string[] {
     ...(plan.edit.castlist === undefined ? [] : [`  castlist の宛先: ${plan.edit.castlist}（書いた後は、この台帳が起きていないと起こせません。roster start も台帳が起きるまで止まる）`]),
     ...(add.length === 0 ? [] : [`  足す名: ${add.join('・')}`]),
     ...(merge.length === 0 ? [] : [`  合わせる名（match の項目を足し、手続きは厳しい方）: ${merge.join('・')}`]),
-    ...(plan.owner === undefined ? [] : [`  持ち主: ${plan.owner}（TPM に相談・PM の承認の名に書く。持ち主でない project の DevOps の手は、guard が見る）`]),
+    ...(plan.owners.length === 0 ? [] : [`  持ち主: ${plan.owners.join('・')}（TPM に相談・PM の承認の名に書く。持ち主でない project の DevOps の手は、guard が見る）`]),
   ];
 }
 
@@ -224,7 +225,7 @@ function damage(before: Record<string, unknown>, after: Record<string, unknown>)
     const next = now[name];
     if (next === undefined) return `infra.${name} が消える`;
     for (const key of Object.keys(env)) {
-      // 手続きは厳しい方へ、持ち主は写す元の名へ書き替える（t-sgnw）。
+      // 手続きは厳しい方へ、持ち主は写す元の宣言の owner へ書き替える（t-sgnw）。
       if (key === 'guard' || key === 'owner') continue;
       if (key === 'match') {
         if (!(env.match as string[]).every(m => (next.match as string[]).includes(m))) return `infra.${name}.match の項目が消える`;
@@ -266,7 +267,7 @@ export function writeCopy(project: string, plan: CopyPlan, now: Date): CopyWritt
     writeFileSync(tmp, text, { mode });
     chmodSync(tmp, mode);
     const config = composeRolesConfig(project, tmp);
-    const left = sharedGaps(config.infra, plan.source.infra, plan.owner);
+    const left = sharedGaps(config.infra, plan.source.infra);
     if (left.missing.length > 0 || left.stale.length > 0) throw new Error(`書いた後も足りない名が残る: ${[...left.missing, ...left.stale].join('・')}`);
     if (plan.edit.castlist !== undefined && config.castlist === undefined) throw new Error('書いた後も castlist の宛先が読めない');
     const broken = damage(readObject(original), readObject(text));

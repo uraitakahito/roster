@@ -163,7 +163,7 @@ project の folder と、集める folder（`folders`。無ければ直下の fo
 
 ### 環境の持ち主
 
-`owner` には、その環境の持ち主の project の folder の名（`roster other-tpm ask <project>` に書く名と同じ字。英数字・`.`・`_`・`-` の 1〜128 字）を書く（2026-12-25 t-sgnw）。ふつうは手で書かず、`roster start` が写しに書く（[運用の「ほかの project で使う」](/operations/#ほかの-project-で使う)）。
+`owner` には、その環境の持ち主の project の folder の名（`roster other-tpm ask <project>` に書く名と同じ字。英数字・`.`・`_`・`-` の 1〜128 字）を書く（2026-12-25 t-sgnw）。写す元（ai）の設定には手で書き、ほかの project の設定へは `roster start` が写しに書く（[運用の「ほかの project で使う」](/operations/#ほかの-project-で使う)）。
 
 - 読むのは、project の folder 自身の設定の欄だけ。集める folder（repo）の宣言に書いてあっても読まず、`roster infra list` が「読まない」と添える（repo の 1 行で持ち主が黙って替わらないように）。
 - 効くのは、手続きが「TPM メンバーに相談」「Product Manager の承認」の環境だけ。`free`・`pm-only` に書いても判じに使わず、`roster infra list` が「この手続きでは効かない」と添える。

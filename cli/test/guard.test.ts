@@ -1529,7 +1529,7 @@ describe('この repo の設定の builder（手元で image を build する bu
 
   test.each(rebuilds)('%s は builder を作り直すので、DevOps Engineer メンバーのほかは止める（%s）', (command, word) => {
     for (const role of ['software-engineer', 'sustaining-engineer', 'staff-engineer', undefined] as const) {
-      const verdict = judge({ command, role, config: { infra: own, trackers: { jira: [], github: [] } }, approvals: {}, now });
+      const verdict = judge({ command, role, project: 'ai', config: { infra: own, trackers: { jira: [], github: [] } }, approvals: {}, now });
       expect(verdict.allow).toBe(false);
       if (!verdict.allow) expect(verdict.reason).toContain(`${word} は、動いている builder（buildkit）の物と違えば`);
     }
@@ -1561,7 +1561,7 @@ describe('この repo の設定の builder（手元で image を build する bu
   });
 
   test('環境 builder を宣言しない設定では止めない', () => {
-    expect(judge({ command: 'container build -m 4g .', role: 'software-engineer', config: { infra: {}, trackers: { jira: [], github: [] } }, approvals: {}, now }).allow).toBe(true);
+    expect(judge({ command: 'container build -m 4g .', role: 'software-engineer', project: 'ai', config: { infra: {}, trackers: { jira: [], github: [] } }, approvals: {}, now }).allow).toBe(true);
   });
 });
 
@@ -2754,6 +2754,16 @@ describe('環境の持ち主（t-sgnw の段 1: 断らずに記録する）', ()
     expect(() => world({ infra: { kit: { ...shared.kit, owner: 'a/b' } } })).toThrow(/infra\.kit\.owner は、持ち主の project の folder の名/);
     const w = world({ infra: { ledger: shared.ledger } }, {}, {}, { name: 'ai' });
     expect(infraList(w.tpm)[0]).toContain('持ち主: ai（この手続きでは効かない）');
+  });
+
+  test('builder を作り直す container build も、環境 builder の持ち主でない手として記録する（judge と同じ見方。t-tcje）', async () => {
+    const stateHome = realpathSync(mkdtempSync(join(tmpdir(), 'roster-owner-state-')));
+    const builder = { guard: 'tpm', match: ['--name fake-builder', 'container builder stop'], owner: 'ai' };
+    const web = world({ infra: { builder } }, {}, {}, { name: 'web-capture', stateHome });
+    mkdirSync(join(web.tpm.state.dir, 'roles'), { recursive: true });
+    expect((await guard(devops(web), hook('container build -t x .'))).allow).toBe(true);
+    expect((await guard(devops(web), hook('container build -m 4g -t x .'))).allow).toBe(true);
+    expect(hits(web)).toEqual([['builder', 'ai', 'web-capture', 'guard', 'container build -m 4g -t x .']]);
   });
 
   test('持ち主でない project の DevOps の手は、通して記録する（hook と infra run）。持ち主の DevOps・ほかの役は記録しない', async () => {
