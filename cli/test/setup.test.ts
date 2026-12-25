@@ -457,7 +457,7 @@ describe('roster setup: 新しい環境', () => {
     f.get = url => Promise.resolve(url.endsWith(':8803/api/home') ? { status: 200, body: home({ 'artifact-shelf': 'down' }) } : { status: 200, body: '{}' });
     const r = await setup(ctx, { check: false }, f);
     expect(r.status).toBe(1);
-    expect(r.lines).toContain('    通らない: lightboard の入口（castlist・artifact-shelf・pagetray に、container の名でつながるか）（http://127.0.0.1:8803/api/home・状態 200・up でない: artifact-shelf（down）・見たい物: /api/home の castlist・artifact-shelf・pagetray がみな up）');
+    expect(r.lines).toContain('    通らない: lightboard の入口（castlist・artifact-shelf・pagetray に、container の名でつながるか）（http://127.0.0.1:8803/api/home・状態 200・up でない: artifact-shelf（down）・見たい物: /api/home の castlist・artifact-shelf・message-records（前の名 pagetray）がみな up）');
     expect(r.lines.join('\n')).toContain('DNS の domain box');
   });
 });
