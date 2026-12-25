@@ -107,9 +107,9 @@ describe('送った記録を置き場に写す', () => {
     expect((await records(w.store)).at(-1)).toMatchObject({ id: sent?.id, key: 't-x7k2', heading: 'ask-review', from: 't-x7k2', to: 't-x7k2.staff', text: sent?.text, state: 'waiting' });
   });
 
-  test('写しは $ROSTER_MESSAGES_URL の pagetray に送る（無ければ 127.0.0.1:8806）。ページは $ROSTER_PAGES_URL のまま（AI-59）', async () => {
+  test('写しは $ROSTER_MESSAGES_URL の message-records に送る（無ければ 127.0.0.1:8806）。ページは $ROSTER_PAGES_URL のまま（AI-59）', async () => {
     const w = await started();
-    // 送った先を、client ごとに控える（メッセージの記録は pagetray の client、ページは artifact-shelf の client）。
+    // 送った先を、client ごとに控える（メッセージの記録は message-records の client、ページは artifact-shelf の client）。
     const bases: string[] = [];
     const shelves: string[] = [];
     const watched = (ctx: Context, env: NodeJS.ProcessEnv): Context => ({

@@ -717,7 +717,7 @@ describe('置き場の既定', () => {
     expect(pagesDir({ ROSTER_PAGES_DIR: '/p' })).toBe('/p');
     expect(pagesDir({ XDG_DATA_HOME: '/d' })).toBe('/d/roster/pages');
     expect(pagesUrl({})).toBe(BASE);
-    // 送った記録の写しの先は pagetray（127.0.0.1:8806）。ページの置き場（artifact-shelf）の URL には倣わない（AI-59）。
+    // 送った記録の写しの先は message-records（127.0.0.1:8806）。ページの置き場（artifact-shelf）の URL には倣わない（AI-59）。
     expect(messagesUrl({})).toBe('http://127.0.0.1:8806');
     expect(messagesUrl({ ROSTER_PAGES_URL: 'http://127.0.0.1:9000/' })).toBe('http://127.0.0.1:8806');
     expect(messagesUrl({ ROSTER_MESSAGES_URL: 'http://127.0.0.1:9006/' })).toBe('http://127.0.0.1:9006');

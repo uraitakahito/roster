@@ -84,7 +84,7 @@ const isSegment = (v: string): boolean => /^[A-Za-z0-9._-]{1,255}$/.test(v) && v
 const isMessageId = (v: string): boolean => /^[A-Za-z0-9._-]{1,128}$/.test(v);
 
 /**
- * 偽の置き場: 生成した pagetray の client が送る新しい API（restJson1）の要求と、本文を取る curl（GET /<project>/<Key>/…）を受け、本物（pagetray 1.1.0）と同じ決まりで答える。
+ * 偽の置き場: 生成した client が送る新しい API（restJson1）の要求と、本文を取る curl（GET /<project>/<Key>/…）を受け、本物（pagetray 1.1.0）と同じ決まりで答える。
  * 番号は種類ごとに今の最大＋1（消した番号も数える）、名指した番号が使われているか消した番号なら 409。消した URL は 410。本物との揃いは、CI のつなぎの段が見る。
  * file（/api/projects/<project>/keys/<Key>/files・/api/files）も同じ決まり。番号は名と拡張子ごと。world は client（{@link FakeStore.client}）を Context に差し込む。
  * メッセージの記録（PutMessage・ListMessages）は、初めての id は 201・もうある id は 200 の書き足し（状態は前へだけ進む）。
@@ -120,7 +120,7 @@ export class FakeStore {
   /** true の間、メッセージの記録の操作を持たない（pagetray 1.0.2 までの置き場。知らない道の 404 を返す）。 */
   noMessages = false;
   /**
-   * 送り手（sessionIssuer・sessionRef）を書いた置く要求に、castlist が何と答えたことにするか（pagetray の「送り手」）。
+   * 送り手（sessionIssuer・sessionRef）を書いた置く要求に、castlist が何と答えたことにするか（artifact-shelf・message-records の「送り手」）。
    * known は登録のあるセッション（置く）、unregistered は登録が無い（400 の fieldList に /sessionRef）、unreachable は castlist に聞けない（503）。どちらも何も置かない。
    */
   sender: 'known' | 'unregistered' | 'unreachable' = 'known';
@@ -133,7 +133,7 @@ export class FakeStore {
   /** 生成した client に差し込む偽の HTTP の handler。 */
   private readonly handler = nextHandler(seen => this.answer(seen)).handler;
 
-  /** この置き場に送る、生成した pagetray の client（Context の clients.messageRecords。メッセージの記録）。偽の置き場は、ページと file とメッセージの記録を 1 つで持つ。 */
+  /** この置き場に送る、生成した message-records の client（Context の clients.messageRecords。メッセージの記録）。偽の置き場は、ページと file とメッセージの記録を 1 つで持つ。 */
   client = (url: string): ReturnType<typeof messageRecordsClient> => messageRecordsClient(url, this.handler);
   /** この置き場に送る、生成した artifact-shelf の client（Context の clients.artifactShelf。ページと file）。 */
   shelfClient = (url: string): ReturnType<typeof artifactShelfClient> => artifactShelfClient(url, this.handler);

@@ -1,6 +1,6 @@
 // cli と本物の castlist（セッションの台帳）のつなぎの試験。$ROSTER_E2E_CASTLIST_URL に動いている castlist の URL がある時だけ流す
 // （CI の message-records-e2e.yml の e2e の job。手元では docs-site の開発のページの「生成した client」の「つなぎの試験（新しい API）」）。
-// castlist にも pagetray にも、いつも生成した client（新しい API）で送る。
+// castlist にも置き場（artifact-shelf）にも、いつも生成した client（新しい API）で送る。
 // $ROSTER_E2E_PAGES_URL もあれば、その置き場（この castlist に送り手を聞く物）に、送り手の付いたページと file を置く。
 // ほかの試験は偽の castlist・偽の HTTP で流すので、API の形（道・欄の名・誤りの型）のずれはここで見つける。
 import { randomUUID } from 'node:crypto';
@@ -25,7 +25,6 @@ vi.setConfig({ testTimeout: PROCESS_TIMEOUT });
 
 const CASTLIST = process.env.ROSTER_E2E_CASTLIST_URL ?? '';
 const PAGES = process.env.ROSTER_E2E_PAGES_URL ?? '';
-/** 置き場に新しい API で送るか（設定の api の pagetray を next にする）。 */
 /** PNG の頭の 8 byte と、少しの中身。 */
 const PNG = Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.from('つなぎの試験の図')]);
 
@@ -113,7 +112,7 @@ describe.skipIf(CASTLIST === '')('cli と castlist のつなぎ', () => {
   });
 });
 
-describe.skipIf(CASTLIST === '' || PAGES === '')('cli と castlist と pagetray のつなぎ（送り手）', () => {
+describe.skipIf(CASTLIST === '' || PAGES === '')('cli と castlist と置き場のつなぎ（送り手）', () => {
   test('登録した session の送り手を付けてページと file を置くと、置き場が castlist に聞いて、セッションの id と名を残す', async () => {
     const s = setup();
     const sid = randomUUID();
