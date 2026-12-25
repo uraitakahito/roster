@@ -45,7 +45,6 @@ describe('見出しと送った記録', () => {
     expect(log[0]?.text).toBe('【ask-ceo】http://x/confirm-1.html');
   });
 
-
   test('【ask-pm】の行の確認の URL は、前の名・新しい名の頭のどちらからも同じに引く（字の長さで切らない）', () => {
     expect(askPmUrl({ text: '【ask-pm】http://x/confirm-1.html\n項目: 案' })).toBe('http://x/confirm-1.html');
     expect(askPmUrl({ text: '【ask-ceo】http://x/confirm-1.html\n項目: 案' })).toBe('http://x/confirm-1.html');
