@@ -2703,7 +2703,7 @@ describe('Codex CLI の hook と道具（AI-82）', () => {
   });
 });
 
-describe('環境の持ち主（t-sgnw の段 1: 断らずに記録する）', () => {
+describe('環境の持ち主（t-sgnw の段 3: 持ち主でない DevOps を断る）', () => {
   const hook = (command: string): string => JSON.stringify({ tool_name: 'Bash', tool_input: { command } });
   // match の字は作り物（試験の字が、共有の物を止める命令に見えないように）。
   const shared = {
@@ -2745,53 +2745,62 @@ describe('環境の持ち主（t-sgnw の段 1: 断らずに記録する）', ()
     expect(infraList(w.tpm)[0]).toContain('持ち主: ai（この手続きでは効かない）');
   });
 
-  test('builder を作り直す container build も、環境 builder の持ち主でない手として記録する（judge と同じ見方。t-tcje）', async () => {
+  const stopped = async (w: ReturnType<typeof world>, command: string): Promise<string> => {
+    const v = await guard(devops(w), hook(command));
+    return v.allow ? '' : v.reason;
+  };
+
+  test('builder を作り直す container build は、持ち主でない DevOps なら断る。ふつうの build と、DevOps でないメンバーの build は今どおり（台帳 #2206 の形）', async () => {
     const stateHome = realpathSync(mkdtempSync(join(tmpdir(), 'roster-owner-state-')));
     const builder = { guard: 'tpm', match: ['--name fake-builder', 'container builder stop'], owner: 'ai' };
     const web = world({ infra: { builder } }, {}, {}, { name: 'web-capture', stateHome });
     mkdirSync(join(web.tpm.state.dir, 'roles'), { recursive: true });
     expect((await guard(devops(web), hook('container build -t x .'))).allow).toBe(true);
-    expect((await guard(devops(web), hook('container build -m 4g -t x .'))).allow).toBe(true);
-    expect(hits(web)).toEqual([['builder', 'ai', 'web-capture', 'guard', 'container build -m 4g -t x .']]);
+    expect(await stopped(web, 'container build -m 4g -t x .')).toContain('環境 builder の持ち主は ai の project です');
+    expect(await stopped(web, 'container builder stop')).toContain('環境 builder の持ち主は ai の project です');
+    const swe = { ...web.role('t-x7k2', 'file:2'), env: { ...web.role('t-x7k2', 'file:2').env, ROSTER_KEY: 't-x7k2', ROSTER_ROLE: 'software-engineer' } };
+    expect((await guard(swe, hook('container build -t x .'))).allow).toBe(true);
+    expect((await guard(swe, hook('container run --rm --name t-x7k2-try alpine true'))).allow).toBe(true);
+    expect(hits(web)).toEqual([]);
   });
 
-  test('持ち主でない project の DevOps の手は、通して記録する（hook と infra run）。持ち主の DevOps・ほかの役は記録しない', async () => {
+  test('持ち主でない project の DevOps の手は断る（hook と infra run）。読むだけの手・持ち主の DevOps・欄の無い環境は通す。記録は書かない', async () => {
     const { web, ai } = pair();
-    expect((await guard(devops(web), hook('container stop fake-hepta'))).allow).toBe(true);
-    expect((await guard(devops(web), hook('container exec fake-kit buildctl du'))).allow).toBe(true);
-    expect((await guard(devops(web), hook('container stop --all'))).allow).toBe(true);
+    const reason = await stopped(web, 'container stop fake-hepta');
+    expect(reason).toContain('環境 hepta の持ち主は ai の project です。web-capture の DevOps Engineer メンバーは打てません。');
+    expect(reason).toContain('代わりに打つ 1 行: roster ask tpm "環境 hepta（持ち主 ai）で <打ちたい命令> を打ってほしい。なぜ: <訳>" --waiting-for "持ち主の DevOps の手"');
+    expect(reason).toContain('roster ask director');
+    expect(reason).toContain('roster other-tpm ask ai');
+    expect(reason).toContain('Director を起こす手だけを CEO に頼みます');
+    expect(await stopped(web, 'container exec fake-kit buildctl du')).toContain('環境 kit の持ち主は ai');
+    expect(await stopped(web, 'container stop --all')).toContain('の持ち主は ai');
+    expect(() => infraRun(devops(web), 'kit', ['container', 'builder', 'stop'])).toThrow(/環境 kit の持ち主は ai の project です/);
+    // 読むだけの手・欄の無い環境・持ち主を見ない手続き（自由）は通す。
     expect((await guard(devops(web), hook('container logs fake-hepta'))).allow).toBe(true);
-    expect((await guard(devops(web), hook('container build -t x .'))).allow).toBe(true);
+    expect((await guard(devops(web), hook('container inspect fake-kit'))).allow).toBe(true);
     expect((await guard(devops(web), hook('container stop fake-mine'))).allow).toBe(true);
-    expect(infraRun(devops(web), 'kit', ['container', 'builder', 'stop']).status).toBe(0);
-    expect(hits(web)).toEqual([
-      ['hepta', 'ai', 'web-capture', 'guard', 'container stop fake-hepta'],
-      ['kit', 'ai', 'web-capture', 'guard', 'container exec fake-kit buildctl du'],
-      ['hepta', 'ai', 'web-capture', 'guard', 'container stop --all'],
-      ['kit', 'ai', 'web-capture', 'guard', 'container stop --all'],
-      ['kit', 'ai', 'web-capture', 'infra run', 'container builder stop'],
-    ]);
-    // 持ち主の project の DevOps（ai の設定には欄が無い）と、DevOps でないメンバー（今どおり断る）は記録しない。
+    // 持ち主の project の DevOps（ai の設定には欄が無い）は通す。DevOps でないメンバーは、今どおり手続きで断る（持ち主の訳ではない）。
     expect((await guard(devops(ai), hook('container stop fake-hepta'))).allow).toBe(true);
-    expect((await guard({ ...web.role('t-x7k2', 'file:2'), env: { ...web.role('t-x7k2', 'file:2').env, ROSTER_KEY: 't-x7k2', ROSTER_ROLE: 'software-engineer' } }, hook('container stop fake-hepta'))).allow).toBe(false);
+    expect(infraRun(devops(ai), 'kit', ['container', 'builder', 'stop']).status).toBe(0);
+    const swe = await guard({ ...web.role('t-x7k2', 'file:2'), env: { ...web.role('t-x7k2', 'file:2').env, ROSTER_KEY: 't-x7k2', ROSTER_ROLE: 'software-engineer' } }, hook('container stop fake-hepta'));
+    expect(swe.allow).toBe(false);
+    expect(swe.allow ? '' : swe.reason).toContain('DevOps Engineer メンバーだけです');
+    expect(hits(web)).toEqual([]);
     expect(hits(ai)).toEqual([]);
-    expect(hits(web)).toHaveLength(5);
   });
 
-  test('持ち主の project の roster infra list が、ほかの project の手を数える。hook と infra run で当たった 1 つの手は 1 件', async () => {
+  test('持ち主の project の roster infra list は、断る前（段 1）の間の記録を今も数える', () => {
     const { web, ai } = pair();
-    expect((await guard(devops(web), hook('roster infra run kit -- container builder stop'))).allow).toBe(true);
-    expect(infraRun(devops(web), 'kit', ['container', 'builder', 'stop']).status).toBe(0);
+    web.tpm.state.append('owner-guard.jsonl', { at: '2026-12-25T05:44:50.000Z', env: 'kit', owner: 'ai', project: 'web-capture', role: 'devops-engineer', key: 'devops', command: 'container builder stop', via: 'infra run' });
     const list = infraList(ai.tpm);
-    expect(list).toContain('持ち主がこの project（ai）の環境への、ほかの project の DevOps の手（段 1 の記録。owner-guard.jsonl）: 1 件');
+    expect(list).toContain('持ち主がこの project（ai）の環境への、ほかの project の DevOps の手（断る前の段 1 の間の記録。owner-guard.jsonl）: 1 件');
     expect(infraList(web.tpm).find(l => l.startsWith('- kit '))).toContain('持ち主: ai');
-    expect(list.some(l => l.includes('持ち主でない手'))).toBe(false);
   });
 
-  test('roster castlist upgrade の命令の字も、hook で当たって記録される', async () => {
+  test('roster castlist upgrade の命令も、持ち主でない DevOps なら hook で断る', async () => {
     const stateHome = realpathSync(mkdtempSync(join(tmpdir(), 'roster-owner-state-')));
     const web = world({ infra: { 'castlist-upgrade': { guard: 'tpm', match: ['roster castlist upgrade'], owner: 'ai' } } }, {}, {}, { name: 'web-capture', stateHome });
-    expect((await guard(devops(web), hook('roster castlist upgrade --dry-run'))).allow).toBe(true);
-    expect(hits(web)).toEqual([['castlist-upgrade', 'ai', 'web-capture', 'guard', 'roster castlist upgrade --dry-run']]);
+    expect(await stopped(web, 'roster castlist upgrade')).toContain('環境 castlist-upgrade の持ち主は ai の project です');
+    expect(hits(web)).toEqual([]);
   });
 });

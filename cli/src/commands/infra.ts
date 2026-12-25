@@ -32,7 +32,7 @@ export function roleOf(env: NodeJS.ProcessEnv): RoleName | undefined {
 /** 手を打つ者: 役と、打った project の folder の名（持ち主の欄と比べる。t-sgnw）。 */
 export const whoOf = (ctx: Pick<Context, 'env' | 'project'>): Who => ({ role: roleOf(ctx.env), project: basename(ctx.project) });
 
-/** 持ち主でない手の記録（段 1。打った project の状態の folder に書く。t-sgnw）。 */
+/** 持ち主でない手の記録（段 1 の間だけ書いた。打った project の状態の folder。断る形では書かない。t-sgnw）。 */
 export const OWNER_GUARD_LOG = 'owner-guard.jsonl';
 
 /** 持ち主でない手の記録 1 行。 */
@@ -48,7 +48,7 @@ export interface OwnerHit {
   via: 'guard' | 'infra run'
 }
 
-/** 持ち主でない手を記録する（段 1 は断らないので、ここで残す）。書けなくても命令は止めない。 */
+/** 持ち主でない手を記録する（段 1 は断らないので、ここで残した。断る形（OWNER_REFUSES）では何もしない）。書けなくても命令は止めない。 */
 function recordOwnerHits(ctx: Context, hits: { env: string, owner: string }[], command: string, via: OwnerHit['via']): void {
   if (OWNER_REFUSES || hits.length === 0) return;
   try {
@@ -111,9 +111,9 @@ export function infraList(ctx: Context): string[] {
   const skipped = skippedWarnings(ctx.config);
   if (names.length === 0) return [...skipped, '環境の宣言は無い（設定の infra に書く）'];
   const approvals = readApprovals(ctx.state, ctx.config.infra);
-  // 持ち主がこの project の環境への、ほかの project の手（段 1 の記録）。
+  // 持ち主がこの project の環境への、ほかの project の手（断る前の段 1 の間の記録）。
   const hits = ownerHitsFor(ctx, basename(ctx.project));
-  const hitLines = hits.length === 0 ? [] : [`持ち主がこの project（${basename(ctx.project)}）の環境への、ほかの project の DevOps の手（段 1 の記録。${OWNER_GUARD_LOG}）: ${hits.length} 件`, ...hits.map(h => `  ${h.at}  ${h.env}  ${h.project}  ${h.key ?? '-'}  ${h.via}  ${h.command}`)];
+  const hitLines = hits.length === 0 ? [] : [`持ち主がこの project（${basename(ctx.project)}）の環境への、ほかの project の DevOps の手（断る前の段 1 の間の記録。${OWNER_GUARD_LOG}）: ${hits.length} 件`, ...hits.map(h => `  ${h.at}  ${h.env}  ${h.project}  ${h.key ?? '-'}  ${h.via}  ${h.command}`)];
   return [...skipped, ...names.map((name) => {
     const env = requireEnv(ctx, name);
     const approval = approvals[name];
@@ -242,7 +242,7 @@ export async function guard(ctx: Context, stdin: string, cli?: Cli): Promise<Ver
   }
   const asked = { command, ...whoOf(ctx), config: ctx.config, approvals: readApprovals(ctx.state, ctx.config.infra), now: ctx.now() };
   const verdict = judge(asked);
-  // 段 1: 持ち主でない project の DevOps Engineer メンバーの手は、通して記録する（t-sgnw）。
+  // 段 1 の間は、持ち主でない project の DevOps Engineer メンバーの手を通して記録した（t-sgnw）。断る形では judge が断るので、ここには来ない。
   if (verdict.allow) recordOwnerHits(ctx, foreignTouches(asked), command, 'guard');
   const castlist = verdict.allow ? await castlistGuard(ctx, stdin, cli) : verdict;
   // subagent の中からの送る命令と、同じ返答の中で渡した物がある時の送る命令（mail.ts の mailGuard）。

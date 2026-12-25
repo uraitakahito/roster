@@ -506,6 +506,18 @@ describe.skipIf(noSqlite)('roster castlist upgrade: 断る（castlist.box に触
     expect(w.calls).toEqual([]);
   });
 
+  test('環境 castlist-upgrade の持ち主でない project の DevOps なら、版上げも --clear も断る（t-sgnw の段 3）', async () => {
+    const config = { castlist: CASTLIST, infra: { ...INFRA, 'castlist-upgrade': { ...INFRA['castlist-upgrade'], owner: 'someone-else' } } };
+    const { ctx, deps, w } = rig({}, { config });
+    const r = await castlistUpgrade(ctx, {}, deps);
+    expect(r.status).toBe(UPGRADE_EXIT.refused);
+    expect(r.lines.at(-1)).toContain('環境 castlist-upgrade の持ち主は someone-else の project です');
+    const clear = await castlistUpgradeClear(ctx, deps);
+    expect(clear.status).toBe(UPGRADE_EXIT.refused);
+    expect(clear.lines.at(-1)).toContain('環境 castlist-upgrade の持ち主は someone-else の project です');
+    expect(w.calls).toEqual([]);
+  });
+
   test('設定に環境 castlist-upgrade が無ければ断る。--migrate は castlist-migrate も要る', async () => {
     const none = rig({}, { config: { castlist: CASTLIST } });
     expect((await castlistUpgrade(none.ctx, {}, none.deps)).lines.at(-1)).toContain('環境 castlist-upgrade がありません');
