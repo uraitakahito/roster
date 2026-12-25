@@ -1,6 +1,6 @@
-// cli と本物の置き場（artifact-shelf）とメッセージの記録（pagetray）のつなぎの試験。$ROSTER_E2E_PAGES_URL に動いている artifact-shelf の URL がある時だけ流す
+// cli と本物の置き場（artifact-shelf）とメッセージの記録（message-records）のつなぎの試験。$ROSTER_E2E_PAGES_URL に動いている artifact-shelf の URL がある時だけ流す
 // （CI の message-records-e2e.yml。手元では docs-site の開発のページの「artifact-shelf と message-records とのつなぎ」）。
-// 送った記録は $ROSTER_E2E_MESSAGES_URL の pagetray に送る（無ければ $ROSTER_E2E_PAGES_URL。1 つの口で両方を持つ pagetray 2.x に向けて流す時）。
+// 送った記録は $ROSTER_E2E_MESSAGES_URL の message-records に送る（無ければ $ROSTER_E2E_PAGES_URL。1 つの口で両方を持つ pagetray 2.x に向けて流す時）。
 // ほかの試験は偽の置き場（helpers.ts の FakeStore）で流すので、API の形（URL・引数の名・JSON の欄）のずれはここで見つける。
 // 置き場には、いつも生成した client で新しい API（pagetray 1.0.0 から。送った記録は 1.1.0 から）に送る。置き場は file・返事・レビューの印・送った記録をみな持つので、版で試験を選ばない。
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
@@ -47,7 +47,7 @@ function setup() {
   return { w, dir, real, put, list, project: basename(w.tpm.state.dir), tpm: real(w.tpm) };
 }
 
-describe.skipIf(URL === '')('cli と pagetray のつなぎ', () => {
+describe.skipIf(URL === '')('cli と置き場のつなぎ', () => {
   test('どの役割も、どの種類も置けて、役割と種類で探せて、置き場から読み戻せる', async () => {
     const s = setup();
     for (const role of ROLE_NAMES) {
@@ -138,7 +138,7 @@ describe.skipIf(URL === '')('cli と pagetray のつなぎ', () => {
   });
 });
 
-describe.skipIf(URL === '')('cli と pagetray のつなぎ（file）', () => {
+describe.skipIf(URL === '')('cli と置き場のつなぎ（file）', () => {
   /** 図を書いて上げ、URL を返す。 */
   async function upload(s: ReturnType<typeof setup>, ctx: Context, name: string, body: Buffer | string = PNG, key?: string): Promise<string> {
     const src = join(s.dir, `src-${name}`);
@@ -235,7 +235,7 @@ describe.skipIf(URL === '')('cli と pagetray のつなぎ（file）', () => {
   });
 });
 
-describe.skipIf(URL === '')('cli と pagetray のつなぎ（レビューの印）', () => {
+describe.skipIf(URL === '')('cli と置き場のつなぎ（レビューの印）', () => {
   test('依頼書にレビュー待ちと見る物、レビューのページに判定と見た物、上げた件の待ち。Product Manager の返事待ちには入らない', async () => {
     const s = setup();
     const se = s.real(s.w.role('K-30', 'file:1'), { ROSTER_ROLE: 'software-engineer' });
@@ -266,7 +266,7 @@ describe.skipIf(URL === '')('cli と pagetray のつなぎ（レビューの印�
   });
 });
 
-describe.skipIf(URL === '')('cli と pagetray のつなぎ（送った記録）', () => {
+describe.skipIf(URL === '')('cli とメッセージの記録のつなぎ（送った記録）', () => {
   test('送ると、送った記録が waiting で置かれ、ListMessages で読める。前の版の行は carried で、長い本文は切る。同じ id をもう 1 度置いても 1 件のまま', async () => {
     const s = setup();
     // 名乗りと起こしは偽の置き場で済ませ（状態の folder は同じ）、送る所だけを本物の置き場に向ける。
