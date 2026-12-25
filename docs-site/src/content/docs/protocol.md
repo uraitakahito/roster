@@ -93,7 +93,7 @@ TPM（Technical Program Manager）メンバーが書く依頼書には、その�
 
 図: 確認のページは、置いただけでは印が無い。`roster ask pm` で送ると返事待ちになり、一覧の「返事待ち N 件」に入る。`roster answer` で答えたになり、待ちが終わる。返事待ちの間に、新しい確認が `--supersede` で置き換えると、答えが無くても待ちが外れる（印は同じ「答えた」）。
 
-- **送った記録の写し**: `roster` は、メッセージを送るたびに、送った記録（`log.jsonl` の 1 行）を、メッセージの記録のサーバー（pagetray。3.0.0 から送った記録だけを持つ。`http://127.0.0.1:8806`。[運用](/operations/#メッセージの記録pagetray)）にも 1 件置く（ページの置き場とは別。AI-59 までは、同じ置き場が両方を持っていた）。Product Manager は、メッセージの記録の画面（lightboard の `http://127.0.0.1:8803/messages`）で、誰が誰に何を送ったかを見る。写すのは、Key・見出し・送り手の名と受け手の名（下）・本文（8,000 字を超える時は、頭の 7,990 字に「…（長いので切った）」を付ける）・送った時刻・返事の先の id。castlist の設定と session の id があれば、ページを置く時と同じ送り手の付随する id も付ける。
+- **送った記録の写し**: `roster` は、メッセージを送るたびに、送った記録（`log.jsonl` の 1 行）を、メッセージの記録のサーバー（message-records。前の名 pagetray の 3.0.0 から送った記録だけを持つ。`http://127.0.0.1:8806`。[運用](/operations/#メッセージの記録message-records)）にも 1 件置く（ページの置き場とは別。AI-59 までは、同じ置き場が両方を持っていた）。Product Manager は、メッセージの記録の画面（lightboard の `http://127.0.0.1:8803/messages`）で、誰が誰に何を送ったかを見る。写すのは、Key・見出し・送り手の名と受け手の名（下）・本文（8,000 字を超える時は、頭の 7,990 字に「…（長いので切った）」を付ける）・送った時刻・返事の先の id。castlist の設定と session の id があれば、ページを置く時と同じ送り手の付随する id も付ける。
   - 置き場の記録の送り手・受け手の名（`from`・`to`）は、メンバーの Key（人が読む名。TPM メンバーは `tpm`）。配りの受け手の名（Key と起こした回の組。下の「[メッセージを NATS で配る道](#メッセージを-nats-で配る道)」）とは別。置き場は初めの値から替えないので、替わる居場所の題では書かない（送り手の組の無い前の版の行だけ居場所の題、届くメンバーの分からない行は宛先の字。200 字を超える名は切る）。
   - 状態は、送った時は `waiting`（届くのを待っている）。受け手の hook が渡すと `delivered`、届かないまま終わると `undeliverable`・`expired` になる（下の「[メッセージを NATS で配る道](#メッセージを-nats-で配る道)」）。`carried`（ほかの道具で運んだ）は、メンバーを起こす時の依頼書で渡した頼みの行（下の「[返事の先](#返事の先)」）と、前の版で cmux が運んだ行の状態で、届いたかは置き場に書いていない。
   - **写せなくても、送りは止めない**。置き場が応えない・古い版・形の誤りのどれでも、送った事と `log.jsonl` は変わらず、命令の出力にも何も出ない。写せなかった事だけが、状態の folder の `message-records.jsonl` に 1 行残る。後から写し直す命令は無い。
@@ -142,7 +142,7 @@ TPM（Technical Program Manager）メンバーが書く依頼書には、その�
   - 控えに居場所を書く時は、読み直した控えに居場所だけを足す（その間に session の hook が書いた物を消さない）。
   - 気づけないのは、Claude Code だけが落ちて居場所が残った時。castlist では稼働中のまま残る。
   - 誤って閉じうるのは、生きている session の復元された居場所で、別の pane から roster の起こした session が始まった時（その session を `superseded` で閉じる）。生きていれば、次の Bash か `roster hello` で再登場して戻る。
-- **ページと file の送り手**: castlist の設定があれば、`roster page put`・`roster file put` が、置き場に送り手（session の付随する id）を付けて置き、置き場が castlist に聞いて記録に残す（[ページの置き場](#ページの置き場)の「送り手」。置き場の側の設定は [運用](/operations/#起こす) の `PAGETRAY_CASTLIST_URL`）。roster は castlist に何も送らない。
+- **ページと file の送り手**: castlist の設定があれば、`roster page put`・`roster file put` が、置き場に送り手（session の付随する id）を付けて置き、置き場が castlist に聞いて記録に残す（[ページの置き場](#ページの置き場)の「送り手」。置き場の側の設定は [運用](/operations/#起こす) の `ARTIFACT_SHELF_CASTLIST_URL`）。roster は castlist に何も送らない。
 - **時計**: 起こす前に見る `/healthz` の時刻と host の時計が 2 秒より離れていれば、`roster report incident` で台帳に挙げるよう 1 行出す（止めない。`roster start` は stderr に出す）。
 
 ### トークンの使用量
@@ -459,7 +459,7 @@ project（例: ai と web-capture）ごとに TPM メンバーが 1 人ずつ居
 - `<project>` は相手の project の folder の名（`web-capture`）。状態の folder（`~/.local/state/roster/<space>`）の隣を見て、名が同じか `-<project>` で終わり、TPM メンバーが名乗った（`tpm.jsonc` の在る）物が 1 つだけの時に送る（`cli/src/state.ts` の `otherProjectState`）。自分の project・2 つ以上に当たる名・配りの口の名（英数字と `_`・`-` のほかの字を `_` に直した字）が自分と同じになる folder は止める。
 - 相手の space の箱の、TPM メンバーの受け手（宛名は `roster.<相手の space>.msg.<TPM メンバーの受け手の名>`）に置く（`Context.mailroomOf`）。受ける側の hook・待つ命令は今のまま渡す。送り手の名は `<project>｜Technical Program Manager`（`tpmShownTitle`）で、相手の送る前の検査は、この名で「相手の TPM メンバーから来て、まだ渡っていない物」を見る。名を引くため、TPM メンバーは名乗る時に `tpm.jsonc` に project の folder（`project`）を書く。書いていない前の版の相手には送らずに止める（起こし直して名乗ってもらう）。
 - 送った記録（`log.jsonl` の行）は送った側にだけ書く（欄 `otherProject` に相手の space）。置く物には、送った側の space を欄 `other-project` に持たせる。受けた側の片付けは、この欄で相手の物を見分け、自分の送った記録に足さない（送った直後に命令が落ちて書けなかった物は、送った側の次の `roster other-tpm` が相手の箱の記録から足す）。
-- 置き場の記録（pagetray）は、送った側の project の記録 1 つ。受けた側の「届いた」「期限切れ」の書き足しも、送った側の project に書く。記録の宛先の project の欄 `toProject`（pagetray 4.1.0 から）には、受けた側の space（送った行の `otherProject`）を、送った側の写しと受けた側の書き足しの両方が書く（送った側の写しが落ちても埋まる。lightboard が TPM どうしの往復の相手を出すのに使う）。見た時刻は、受けた側の project の渡した記録（`delivered.jsonl`）で引く（`cli/src/seen.ts`）。
+- 置き場の記録（message-records）は、送った側の project の記録 1 つ。受けた側の「届いた」「期限切れ」の書き足しも、送った側の project に書く。記録の宛先の project の欄 `toProject`（pagetray 4.1.0 から）には、受けた側の space（送った行の `otherProject`）を、送った側の写しと受けた側の書き足しの両方が書く（送った側の写しが落ちても埋まる。lightboard が TPM どうしの往復の相手を出すのに使う）。見た時刻は、受けた側の project の渡した記録（`delivered.jsonl`）で引く（`cli/src/seen.ts`）。
 - 時系列のページ（`roster incident timeline`）は、相手が送った行を相手の `log.jsonl` から拾って並べ、「ほかの project（…）の TPM メンバーから／へ」と添える。行き違いの探しには入れない（相手の project の記録は Key で拾い切れず、同じ Key の自分の project のメンバーとのやりとりを、相手の物に数えてしまう）。
 - 受けた側で届かずに終わった物は、受けた側の片付けが「相手の TPM メンバーが送った物。送り直すのは相手」と出し、送った側の次の命令と `roster other-tpm list` が「届かなかった」と出す。
 
@@ -564,7 +564,7 @@ Auditor（役割 `auditor`。題は `Audit`、課題の Key は `audit`。skill 
 | 命令 | 打つ人 | すること |
 |---|---|---|
 | `roster audit start` | Product Manager | 名簿に Auditor の行を書き、居場所を作って、名乗るまで待つ（`--model`・`--effort`・`--permission-mode`・`--compact-window`・`--wait`）。Auditor は project に 1 人で、もうあれば断る。居場所が消えていれば起こし直す。skill `/audit` が無ければ断る |
-| `roster setup` | Product Manager | 新しい環境で、project の folder で 1 度打つ準備。container system・DNS の domain `box`・castlist・NATS・artifact-shelf・pagetray・lightboard（画面のサーバー）の無い物だけを順に作り、名でつながるかを確かめる（[運用](/operations/#新しい環境の準備roster-setup)）。`--check` は見るだけで、どのメンバーからも打てる |
+| `roster setup` | Product Manager | 新しい環境で、project の folder で 1 度打つ準備。container system・DNS の domain `box`・castlist・NATS・artifact-shelf・message-records・lightboard（画面のサーバー）の無い物だけを順に作り、名でつながるかを確かめる（[運用](/operations/#新しい環境の準備roster-setup)）。`--check` は見るだけで、どのメンバーからも打てる |
 | `roster hello` | Auditor | 居場所の題を `Audit` にし、印（🧾）を付け直し、状態を出し、監査の規程・手順の path と、前の監査・答えの出ていない報告を返す。TPM メンバーが起きていなくても名乗れる |
 | `roster audit begin [番号…]` | Auditor | 監査を始める（番号があれば、その件の臨時の監査）。**前の報告の後に新しい文脈になっていなければ、始めずに止まる**（`gate.jsonl` に `stale-context`）。通れば、監査の材料（規程・手順・前の監査・答えの出ていない報告・この監査が何回目か（前の報告の数＋1。詳細のページの頭書きの「監査 N」）・台帳の件数）を返す |
 | `roster audit fresh` | Auditor の hook | メンバーを起こした時（`startup`）と `/clear` の時（`clear`）に、新しい文脈の印を書く。続きから開いた時（`resume`）と文脈を要約した時（`compact`）は書かない |

@@ -93,7 +93,7 @@ interface Rig {
 /** 試験用の roster の repo（版の file だけ）。 */
 function fakeRoot(): string {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'roster-upgrade-root-')));
-  for (const name of ['castlist', 'artifact-shelf', 'pagetray', 'nats']) copyFileSync(join(repo, `.${name}-version`), join(root, `.${name}-version`));
+  for (const name of ['castlist', 'artifact-shelf', 'message-records', 'nats']) copyFileSync(join(repo, `.${name}-version`), join(root, `.${name}-version`));
   mkdirSync(join(root, '.git'));
   return root;
 }

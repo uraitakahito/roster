@@ -3,7 +3,7 @@
   // 課題の記録は Jira（acli が login している site。今は future-gadget-laboratory.atlassian.net の AI）に書く。
   "tracker": "jira",
   // roster push が、push の前に流す確かめ（書き方は docs-site の設定のページの「push」）。CI（test.yml の test・site.yml）の中で手元で速く流せる物。
-  // 読む所・効く時は docs-site の設定のページの「push の前の確かめ」。e2e（nats-e2e.yml・pagetray-e2e.yml）と生成の検査（test.yml の gen）は CI に任せる。
+  // 読む所・効く時は docs-site の設定のページの「push の前の確かめ」。e2e（nats-e2e.yml・message-records-e2e.yml）と生成の検査（test.yml の gen）は CI に任せる。
   // 長さ（2026-11-28 に一時の worktree で測った）: 型 2 秒・lint 5〜6 秒・doccheck 2 秒・試験 21 秒・docs の check 2〜4 秒・format 1 秒。
   "push": {
     "checks": [
@@ -36,8 +36,9 @@
     // pagetray は 5.0.0 で名を message-records に替える（AI-110）。入れ替えの間は、新しい名（message-records.box・message-records-data*）と
     // 前の名を並べて守る。環境の名は、前の名の物を片付けるまで pagetray のまま（pagetray の repo の宣言と同じ名で合わせる）。
     // ページの置き場は artifact-shelf（環境 artifact-shelf。その repo の .claude/roles/config.jsonc が宣言する）。
-    // 止めると送った記録が pagetray に抜け、volume を消すと記録が消える。pagetray-data* は、切り替えの前の DB の控え pagetray-data-v1（ページも入っている）も守る。
-    // 起こし方は docs-site の運用のページの「メッセージの記録（pagetray）」と、pagetray の docs の「動かす」（https://uraitakahito.github.io/pagetray/run.html）。
+    // 止めると送った記録がメッセージの記録に抜け、volume を消すと記録が消える。pagetray-data* は、入れ替えの前の DB の volume pagetray-data-v2（戻す道）と、
+    // AI-59 の切り替えの前の DB の控え pagetray-data-v1（ページも入っている）も守る。
+    // 起こし方は docs-site の運用のページの「メッセージの記録（message-records）」と、message-records の docs の「動かす」（https://uraitakahito.github.io/message-records/run.html）。
     // guard の当て方は docs-site の設定のページの「環境の手続き」。要るところだけ:
     // - 項目は命令の語で当て、末尾に * の語は前方一致（pagetray-data* は volume の pagetray-data-v1 と -v の値 pagetray-data-v1:/data に当たる）。
     //   container の命令の旗はそろえてから当てるので、--name=…・--volume …・--mount …,source=… も、--name …・-v … の項目で当たる。

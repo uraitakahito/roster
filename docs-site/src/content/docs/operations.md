@@ -1,6 +1,6 @@
 ---
 title: 運用
-description: この repo を別の folder へ移す手順、Node の version の上げ方、依存が増えた PR を merge した後の手、セッションの台帳（castlist）が止まった時、ページの置き場（artifact-shelf）とメッセージの記録（pagetray）の起こし方と保ち方、画面のサーバー（lightboard）の起こし方、使用量を見る画面（heptascope）の起こし方、メッセージキュー（NATS）の起こし方と止まった時、手元の builder（buildkit）の守り、レビュー（Staff Engineer メンバー）と監査（Auditor）の運び、課題の時間の分け（roster time）、image の digest を registry で読む（roster image digest）、CI と GitHub の見張り（roster watch）、push の前の確かめ（roster push）、メンバーが落ちた後の調べ方
+description: この repo を別の folder へ移す手順、Node の version の上げ方、依存が増えた PR を merge した後の手、セッションの台帳（castlist）が止まった時、ページの置き場（artifact-shelf）とメッセージの記録（message-records）の起こし方と保ち方、画面のサーバー（lightboard）の起こし方、使用量を見る画面（heptascope）の起こし方、メッセージキュー（NATS）の起こし方と止まった時、手元の builder（buildkit）の守り、レビュー（Staff Engineer メンバー）と監査（Auditor）の運び、課題の時間の分け（roster time）、image の digest を registry で読む（roster image digest）、CI と GitHub の見張り（roster watch）、push の前の確かめ（roster push）、メンバーが落ちた後の調べ方
 ---
 
 ## 課題の時間の分け（roster time）
@@ -75,7 +75,7 @@ roster watch pr <PR の URL> --timeout 0  # 今の様子を 1 回見て、待た
   | 読めない | — | 5xx などは「まだ」（聞き直し、長さを過ぎたら 20。`roster report merged` は送らずに止まる）、権限などは見張れない（1。`roster ship` は 12）。ほかに落ちた回が在れば、「取り消し・訳を読めない」と並べて落ち |
 
   `watch pr` では、取り消された check は前から落ちなので終了コードは変わらず、上限で切れた物に「時間の上限 20m0s で切れた」と書く（読めなければ「取り消し」のまま）。
-- `watch tag` は、tag の commit の sha を引き（注釈付きの tag も commit の sha になる）、`gh run list --branch <tag> --event push` の回のうち、その sha の物だけを、`watch main` と同じ判じ方で見る（workflow ごとに、いちばん新しい回・取り消しは訳で分ける・みな終わるまで待つ）。sha で絞るのは、消して別の commit に打ち直した tag の古い回を数えないため（同じ commit に打ち直すと、前の回も同じ sha なので見る。出した tag は打ち直さないのが release の決まり）。軽い tag には時刻が無いので、回が無い間は見張りを始めてから 2 分、回が在る間はいちばん古い回が作られてから 2 分を、回がまだ作られきっていないと見る。tag で動く workflow の無い repo の tag は、打った直後と見分けられないので、`--timeout 0` では 20（回がまだ作られていない）、既定の長さでは 5 分待って 30 で終わる。castlist・pagetray・artifact-shelf は、`v*` の tag の push で `release`（image を作って置く）と `docs` が動く（release は 3〜5 分）。lightboard は `release` だけが動く。
+- `watch tag` は、tag の commit の sha を引き（注釈付きの tag も commit の sha になる）、`gh run list --branch <tag> --event push` の回のうち、その sha の物だけを、`watch main` と同じ判じ方で見る（workflow ごとに、いちばん新しい回・取り消しは訳で分ける・みな終わるまで待つ）。sha で絞るのは、消して別の commit に打ち直した tag の古い回を数えないため（同じ commit に打ち直すと、前の回も同じ sha なので見る。出した tag は打ち直さないのが release の決まり）。軽い tag には時刻が無いので、回が無い間は見張りを始めてから 2 分、回が在る間はいちばん古い回が作られてから 2 分を、回がまだ作られきっていないと見る。tag で動く workflow の無い repo の tag は、打った直後と見分けられないので、`--timeout 0` では 20（回がまだ作られていない）、既定の長さでは 5 分待って 30 で終わる。castlist・message-records・artifact-shelf は、`v*` の tag の push で `release`（image を作って置く）と `docs` が動く（release は 3〜5 分）。lightboard は `release` だけが動く。
 - `watch github` は、続けて 2 度応えたら「戻った」とする（戻りかけの揺れで起こさない）。`--repo` があればその repo を読めるかで、無ければ API が応えるかで見る。GitHub の障害は一部だけのことが多いので、落ちた手に近い repo を `--repo` で名指す（API が応えても、merge・push・Actions がまだ落ちていることはある。「戻った」の後に打ち直した命令がまた落ちたら、もう 1 度見張る）。上限（rate limit）に当たった時も、見張りは止まらずに聞き直す。
 - 聞く間は 20 秒から始め、長く待つほど空ける（長くて 60 秒）。GitHub が応えない間も、`watch pr`・`watch main`・`watch tag` は止まらずに聞き直す。途中の様子は出さない（メンバーが読む字を増やさないため）。
 - **たまに落ちる試験を拾う**（t-q49q）: `watch pr` と `watch main` が 0（通った）で終わった時、同じ commit の GitHub Actions の回に、前の試みで落ちて流し直しで通った job が無いかを見る（`cli/src/flaky.ts`）。在れば台帳に書き（種類 `reliability`・tag「たまに落ちる試験」・`source: "watch"`）、TPM メンバーへ【incident】を送って、行に「台帳に書いた（#N）。手で書かなくてよい」と出す。見つけ方と書き方は [決まりの記録の台帳](/protocol/#台帳)。探せなかった時（GitHub が応えない）は 1 行出すだけで、終了コードは変えない。`--timeout 0` と、読むだけのメンバー（Staff Engineer メンバー・Auditor）の見張りでは探さない。
@@ -254,7 +254,7 @@ cd <TPM メンバーを起こした folder>
 
 ## 新しい環境の準備（roster setup）
 
-新しい環境で初めて roster を動かす時に、Product Manager が 1 度打つ命令。container system・DNS の domain `box`・castlist・NATS・artifact-shelf・pagetray・lightboard（画面のサーバー）のうち、無い物だけを順に作り、最後に lightboard の入口で、container どうしが名でつながるかを確かめる（t-85wv）。
+新しい環境で初めて roster を動かす時に、Product Manager が 1 度打つ命令。container system・DNS の domain `box`・castlist・NATS・artifact-shelf・message-records・lightboard（画面のサーバー）のうち、無い物だけを順に作り、最後に lightboard の入口で、container どうしが名でつながるかを確かめる（t-85wv）。
 
 ```sh
 cd </your/workspace>                       # TPM メンバーを起こす project の folder（.claude/roles/config.jsonc に castlist の設定がある folder）
@@ -262,14 +262,14 @@ cd </your/workspace>                       # TPM メンバーを起こす projec
 </foo/bar/roster>/cli/bin/roster setup           # 一覧を見せ、[y/N] で y なら、無い物を順に作る
 ```
 
-- **前に要る物**（この命令は作らない）: Apple Container を入れる（installer。管理者のパスワードを聞かれる）・project の folder を作り、その直下に repo（roster・castlist・artifact-shelf・pagetray・lightboard）を clone する・project の folder の設定に `castlist` を書く・Node と pnpm と roster の `pnpm install`。打つ命令は[はじめるの「新しい環境での準備」](/getting-started/#新しい環境での準備)。
-- **--check の出し方**: 作る・起こす物があれば、先頭に写して打つ 1 行（`roster setup`）を出し、段は名と状態だけを並べる（個々の命令は出さない。`--check` の無い `roster setup` が、`[y/N]` の前に「y で打つ: …」の行で見せる。t-8xwt）。続けて、段 9 の確かめを動いている物だけで流す（t-53kq）。止まっている・無い物と、それに依る確かめ（lightboard の入口は castlist・artifact-shelf・pagetray・lightboard のどれかが止まっているか、DNS の domain box が無ければ）は、聞かずに「確かめていない: <名>（<物> が止まっている。roster setup が起こした後に確かめる）」と出す。段 8 の、無い物のある環境は「確かめていない: <環境>（setup が起こさない環境。上の段 8 の注）」と出す。画面のサーバー・DNS・前の名の案内は、入口を確かめて通らない時だけ出す。動いている物が「通らない」なら、起こしても直らない障害なので、起こす前に分かる。container system が止まっている時は、どれも見られないので確かめを出さない。
-- **段**: 0 Apple Container が在るか → 1 `container system start`（止まっていれば。初めては kernel を入れるか端末で聞かれることがある）→ 2 `sudo container system dns create box`（無ければ）→ 3 castlist → 4 NATS → 5 artifact-shelf（ページの置き場）→ 6 pagetray（メッセージの記録）→ 7 lightboard（画面のサーバー。`cli/src/board.ts` の行）→ 8 設定が宣言した container（下の「設定が宣言した container」）→ 9 確かめ（castlist・artifact-shelf・pagetray の `/healthz`、NATS の JetStream が答えるか、lightboard の入口（`/api/home`）で castlist・artifact-shelf・pagetray の 3 つがみな `up` か、段 8 の環境の `healthz` と container の様子）。後の段は前の段に依るので、ある段が落ちたら、後の段はしない（段 7 までのどれかが「止まる」時は、段 8 も見ない）。container system が止まっている間は 2〜8 を見られないので、1 度目の y で container system を起こしてから 2〜8 を見て、起こすだけ（`container start`）なら聞き直さずに続けて起こす。作る物・管理者のパスワードの要る物・「止めた」の注の物・「止まる」が見つかった時だけ、もう 1 度聞く（t-8xwt）。
+- **前に要る物**（この命令は作らない）: Apple Container を入れる（installer。管理者のパスワードを聞かれる）・project の folder を作り、その直下に repo（roster・castlist・artifact-shelf・message-records・lightboard）を clone する・project の folder の設定に `castlist` を書く・Node と pnpm と roster の `pnpm install`。打つ命令は[はじめるの「新しい環境での準備」](/getting-started/#新しい環境での準備)。
+- **--check の出し方**: 作る・起こす物があれば、先頭に写して打つ 1 行（`roster setup`）を出し、段は名と状態だけを並べる（個々の命令は出さない。`--check` の無い `roster setup` が、`[y/N]` の前に「y で打つ: …」の行で見せる。t-8xwt）。続けて、段 9 の確かめを動いている物だけで流す（t-53kq）。止まっている・無い物と、それに依る確かめ（lightboard の入口は castlist・artifact-shelf・message-records・lightboard のどれかが止まっているか、DNS の domain box が無ければ）は、聞かずに「確かめていない: <名>（<物> が止まっている。roster setup が起こした後に確かめる）」と出す。段 8 の、無い物のある環境は「確かめていない: <環境>（setup が起こさない環境。上の段 8 の注）」と出す。画面のサーバー・DNS・前の名の案内は、入口を確かめて通らない時だけ出す。動いている物が「通らない」なら、起こしても直らない障害なので、起こす前に分かる。container system が止まっている時は、どれも見られないので確かめを出さない。
+- **段**: 0 Apple Container が在るか → 1 `container system start`（止まっていれば。初めては kernel を入れるか端末で聞かれることがある）→ 2 `sudo container system dns create box`（無ければ）→ 3 castlist → 4 NATS → 5 artifact-shelf（ページの置き場）→ 6 message-records（メッセージの記録）→ 7 lightboard（画面のサーバー。`cli/src/board.ts` の行）→ 8 設定が宣言した container（下の「設定が宣言した container」）→ 9 確かめ（castlist・artifact-shelf・message-records の `/healthz`、NATS の JetStream が答えるか、lightboard の入口（`/api/home`）で castlist・artifact-shelf・message-records の 3 つがみな `up` か、段 8 の環境の `healthz` と container の様子）。後の段は前の段に依るので、ある段が落ちたら、後の段はしない（段 7 までのどれかが「止まる」時は、段 8 も見ない）。container system が止まっている間は 2〜8 を見られないので、1 度目の y で container system を起こしてから 2〜8 を見て、起こすだけ（`container start`）なら聞き直さずに続けて起こす。作る物・管理者のパスワードの要る物・「止めた」の注の物・「止まる」が見つかった時だけ、もう 1 度聞く（t-8xwt）。
 - **管理者の権限**: `sudo` で打つのは、段 2 の固定の 1 行だけ（box が無い時だけ）。shell を通さず、端末をそのまま渡して打つので、パスワードは sudo が聞く（roster は読まない・渡さない）。
-- **作るだけ**: 止める・消す・作り直す・版を上げることはしない。在る物は飛ばす。前の名の container（`castlist`）も「在る」と読む。前の名 `pagetray` の container は、ページも持っていた 2.x の物なので、段 6 の「在る」と読まない（AI-59）。止まっている物は「止まっている（起こす）」と分けて出す（NATS・artifact-shelf・pagetray・lightboard は、この project の状態の folder の `infra.jsonl` で、その container を名指した最後の起こす・止める手（読むだけの `logs`・`inspect` などは見ない）が止める手（`container stop`・`kill`）なら、止めた時刻とメンバーを注に添える。DevOps Engineer メンバーが手入れで止めたかもしれないため。記録の無い止まり・後で起こした物には注を付けない。読むのはこの project の記録だけなので、ほかの project のメンバーが止めた物には注が付かない。t-5x4n。[y/N] の既定は N）。版が版の file と違う物は、行に「版が違う」と出し、一覧の後に「版を上げる手順」を上げる順に出す（打つ人・公開の docs の頁・写し・pull・作り直す 1 行・名が引けるまでの待ち・確かめ・戻し方。作り直す 1 行の `-e` は今の container から写す。castlist 3.0.0 を越える時は、読む側（callboard・hexascope）を先に上げることと、戻せない移行 0004 も添える。t-q6sq）。この命令は上げない（上げるのは DevOps Engineer メンバー。castlist は `roster castlist upgrade` で、その命令が断る時だけ Product Manager の手。手順は、castlist の docs の「[版を上げる](https://uraitakahito.github.io/castlist/run.html)」と、この頁のそれぞれの節）。
+- **作るだけ**: 止める・消す・作り直す・版を上げることはしない。在る物は飛ばす。前の名の container（`castlist` と、4.x の `pagetray.box`）も「在る」と読む（`pagetray.box` の版を上げる手順は、運用の「[pagetray.box から入れ替える](#pagetraybox-から入れ替えるai-1101-度だけ)」を指す。AI-110）。1.2.0 より前の名 `pagetray` の container は、ページも持っていた 2.x の物なので、段 6 の「在る」と読まない（AI-59）。止まっている物は「止まっている（起こす）」と分けて出す（NATS・artifact-shelf・message-records・lightboard は、この project の状態の folder の `infra.jsonl` で、その container を名指した最後の起こす・止める手（読むだけの `logs`・`inspect` などは見ない）が止める手（`container stop`・`kill`）なら、止めた時刻とメンバーを注に添える。DevOps Engineer メンバーが手入れで止めたかもしれないため。記録の無い止まり・後で起こした物には注を付けない。読むのはこの project の記録だけなので、ほかの project のメンバーが止めた物には注が付かない。t-5x4n。[y/N] の既定は N）。版が版の file と違う物は、行に「版が違う」と出し、一覧の後に「版を上げる手順」を上げる順に出す（打つ人・公開の docs の頁・写し・pull・作り直す 1 行・名が引けるまでの待ち・確かめ・戻し方。作り直す 1 行の `-e` は今の container から写す。castlist 3.0.0 を越える時は、読む側（callboard・hexascope）を先に上げることと、戻せない移行 0004 も添える。t-q6sq）。この命令は上げない（上げるのは DevOps Engineer メンバー。castlist は `roster castlist upgrade` で、その命令が断る時だけ Product Manager の手。手順は、castlist の docs の「[版を上げる](https://uraitakahito.github.io/castlist/run.html)」と、この頁のそれぞれの節）。
 - **image** は、版の file（`.castlist-version` など）の版と digest を並べた参照（`<image>:<tag>@sha256:…`）で起こす。digest が合わなければ、取りに行って落ちる。
 - **打てる所**: Product Manager の terminal だけ。Claude Code の中（`CLAUDECODE`）・Codex CLI の中（`CODEX_THREAD_ID`）・メンバー（`ROSTER_KEY`・`ROSTER_ROLE`）・標準入力が端末でない時は、命令が断る。guard も、どのメンバーからも止める（`--check` だけの時は通す。[メンバーのあいだの決まり](/protocol/#guard)）。project でない folder で打つと、何も作らずに断る（記録の在り処と castlist の port が、打った folder で決まるため）。
-- **手続きの外の道**: NATS・artifact-shelf・pagetray・lightboard と、段 8 の環境（heptascope・authzdesk・four-keys など）は「TPM に相談」の環境で、ふだんは DevOps Engineer メンバーが `roster infra run` で打つ。新しく roster を動かす環境には、まだメンバーが居ないので、この命令が、無い物を作る（止まっている物を起こす。段 8 は起こすだけ）時だけ直に打つ。打った 1 行は、状態の folder の `infra.jsonl` に、`via: "setup"` を付けて残す（DevOps Engineer メンバーが後で読める）。castlist は Product Manager の物なので残さない。
+- **手続きの外の道**: NATS・artifact-shelf・message-records・lightboard と、段 8 の環境（heptascope・authzdesk・four-keys など）は「TPM に相談」の環境で、ふだんは DevOps Engineer メンバーが `roster infra run` で打つ。新しく roster を動かす環境には、まだメンバーが居ないので、この命令が、無い物を作る（止まっている物を起こす。段 8 は起こすだけ）時だけ直に打つ。打った 1 行は、状態の folder の `infra.jsonl` に、`via: "setup"` を付けて残す（DevOps Engineer メンバーが後で読める）。castlist は Product Manager の物なので残さない。
 - **途中で落ちた時**: 落ちた 1 行と出力の終わりを出し、後の手を打たずに 1 で終わる。直してから、もう 1 度打つ（済んだ手は在るので飛ばす）。
 - **worktree**: NATS は roster の `nats/` を mount するので、roster の worktree から打つと、NATS を作る段で断る（worktree を消すと設定を失うため）。本体の checkout の `cli/bin/roster` で打つ。
 - **NATS の確かめ**: roster が使う URL（`$ROSTER_NATS_URL`。既定 `nats://127.0.0.1:4222`）に繋ぎ、JetStream の API（`$JS.API.INFO`）に 1 度聞いて、答えれば「通った」（t-53kq）。roster はメッセージを JetStream の箱に預けるので、繋がるだけでは「使える」と言えない。読むだけで、箱（stream）も取り口（consumer）も作らない。1 回の問いは 2 秒で打ち切り、ほかの確かめと同じく 1 秒おきに 10 回まで聞き直す。行は `通った: NATS の JetStream（nats://127.0.0.1:4222・答えた）`（URL に利用者名とパスワードがあれば、行からは消す）、通らない時は訳（`つながらない`・`JetStream が答えない（…）`）を出し、[メッセージキュー（NATS）](#メッセージキューnats)の log を見る案内を添える。
@@ -294,7 +294,7 @@ castlist などの 5 つのほかに、project の設定が集めた `infra` の
 
 ### 止まった時（PC の再起動の後など）
 
-castlist・NATS・artifact-shelf・pagetray・lightboard と、設定が宣言した container（heptascope・authzdesk・four-keys など。[段 8](#設定が宣言した-container段-8)）が止まった時も、同じ `roster setup` を 1 度打てば、止まっている物をまとめて起こす（Apple Container には起き直しの決まりが無く、PC を起こし直すと container は止まったまま）。止まっている物を 1 つずつ写して打たなくてよい。
+castlist・NATS・artifact-shelf・message-records・lightboard と、設定が宣言した container（heptascope・authzdesk・four-keys など。[段 8](#設定が宣言した-container段-8)）が止まった時も、同じ `roster setup` を 1 度打てば、止まっている物をまとめて起こす（Apple Container には起き直しの決まりが無く、PC を起こし直すと container は止まったまま）。止まっている物を 1 つずつ写して打たなくてよい。
 
 ```sh
 cd </your/workspace>
@@ -357,9 +357,9 @@ cd </your/workspace>
 
 ## ページの置き場（artifact-shelf）
 
-依頼書と成果のページを置く、roster と同じ host の中だけの置き場。メンバーが `roster page put` で置いたページと `roster file put` で上げた file を DB に持ち、API で渡すサーバー（別の repo の [artifact-shelf](https://github.com/uraitakahito/artifact-shelf)。この repo とのつなぎは [開発](/development/#artifact-shelfページの置き場と-pagetrayメッセージの記録とのつなぎ)）を、Apple Container（`container` CLI）で動かす。`127.0.0.1` だけで待ち受け、LAN にもインターネットにも開かない。起こす・止める・直すのは DevOps Engineer メンバーで、命令は `roster infra run artifact-shelf -- <命令>` で打つ（artifact-shelf の repo の `.claude/roles/config.jsonc` が、環境 `artifact-shelf` を「TPM に相談」の手続きで宣言している）。
+依頼書と成果のページを置く、roster と同じ host の中だけの置き場。メンバーが `roster page put` で置いたページと `roster file put` で上げた file を DB に持ち、API で渡すサーバー（別の repo の [artifact-shelf](https://github.com/uraitakahito/artifact-shelf)。この repo とのつなぎは [開発](/development/#artifact-shelfページの置き場と-message-recordsメッセージの記録とのつなぎ)）を、Apple Container（`container` CLI）で動かす。`127.0.0.1` だけで待ち受け、LAN にもインターネットにも開かない。起こす・止める・直すのは DevOps Engineer メンバーで、命令は `roster infra run artifact-shelf -- <命令>` で打つ（artifact-shelf の repo の `.claude/roles/config.jsonc` が、環境 `artifact-shelf` を「TPM に相談」の手続きで宣言している）。
 
-AI-59（2026-12）までは、pagetray 2.x が同じ口（8801・8800）でページとメッセージの記録の両方を持っていた。切り替えで、ページと file は artifact-shelf に、メッセージの記録は pagetray 3.0.0（[メッセージの記録](#メッセージの記録pagetray)）に分けた。前の volume `pagetray-data-v1` は、切り替えの前の DB の控えとして残してある（読むだけ。付けて起こさない）。置いたページの URL（`http://127.0.0.1:8801/…`・`http://127.0.0.1:8800/…`）は、切り替えの前と同じ。
+AI-59（2026-12）までは、pagetray 2.x が同じ口（8801・8800）でページとメッセージの記録の両方を持っていた。切り替えで、ページと file は artifact-shelf に、メッセージの記録は pagetray 3.0.0（[メッセージの記録](#メッセージの記録message-records)）に分けた。前の volume `pagetray-data-v1` は、切り替えの前の DB の控えとして残してある（読むだけ。付けて起こさない）。置いたページの URL（`http://127.0.0.1:8801/…`・`http://127.0.0.1:8800/…`）は、切り替えの前と同じ。
 
 | 物 | 値 |
 |---|---|
@@ -425,14 +425,14 @@ roster page import
 
 ### 版を上げる
 
-artifact-shelf の新しい版が出て、この repo の `.artifact-shelf-version` が上がった時（上げ方は [開発](/development/#artifact-shelfページの置き場と-pagetrayメッセージの記録とのつなぎ)の「artifact-shelf・pagetray を上げる時」）。
+artifact-shelf の新しい版が出て、この repo の `.artifact-shelf-version` が上がった時（上げ方は [開発](/development/#artifact-shelfページの置き場と-message-recordsメッセージの記録とのつなぎ)の「artifact-shelf・message-records を上げる時」）。
 
 1. artifact-shelf の `CHANGELOG.md` で、API の版が変わるか・移行の SQL が足されるかを見る。
 2. 【ask-tpm】で止める時を決める。
 3. artifact-shelf の docs の「[版を上げる](https://uraitakahito.github.io/artifact-shelf/run.html#版を上げる)」のとおりに、DB のバックアップを取り、container を作り直して、確かめる（volume はそのまま付く）。確かめた後に、上の「起こす」のとおり lightboard のページの一覧を見る。
 4. `roster page`・`roster file` などが「置き場が、この roster の呼ぶ操作を持たない」と言って止まる時は、置き場が `.artifact-shelf-version` より古い版で動いている。`.artifact-shelf-version` の版で起こし直す。
 
-pagetray の 0.8.x から 1.0.0 へは、API と移行の SQL がみな替わり volume も替わったので、この手順でなく、pagetray の docs の「[release を出す](https://uraitakahito.github.io/pagetray/release.html)」の「切り替え」でした（済み。切り替えの前の volume は 2026-11-26 に消したので、1.0.0 より前には戻せない）。pagetray 2.x から artifact-shelf と pagetray 3.0.0 へ分けたのも、この手順でなく、AI-59 の切り替えでした（済み）。
+pagetray の 0.8.x から 1.0.0 へは、API と移行の SQL がみな替わり volume も替わったので、この手順でなく、pagetray の docs の「release を出す」の「切り替え」でした（その節は message-records 5.0.0 の docs から外した）（済み。切り替えの前の volume は 2026-11-26 に消したので、1.0.0 より前には戻せない）。pagetray 2.x から artifact-shelf と pagetray 3.0.0 へ分けたのも、この手順でなく、AI-59 の切り替えでした（済み）。
 
 ### 秘密を上げてしまった時
 
@@ -448,43 +448,121 @@ pagetray の 0.8.x から 1.0.0 へは、API と移行の SQL がみな替わり
 - **手で写す**: 写す元が見つからない・読めない時は、写す元の folder で `roster infra list` を打ち、上の 10 名の `guard` と `match` を写す。設定の `folders` に共有の物の repo の folder を書けば、その宣言は写さなくても読む（[設定](/configuration/#直下の-folder-の設定)）。
 - 共有の物を足した時は、`SHARED_INFRA` にも足す（`roster setup` が作る物は、試験が照らす。作らない物の足し忘れは、`roster start --verbose` が「一覧に無い名」として挙げる）。
 
-## メッセージの記録（pagetray）
+## メッセージの記録（message-records）
 
-メンバーが送ったメッセージの記録を持つ、roster と同じ host の中だけのサーバー（別の repo の [pagetray](https://github.com/uraitakahito/pagetray)。3.0.0 から、メッセージの記録だけを持つ。AI-59）。`roster` は、メッセージを送るたびに、送った記録を `PutMessage` で置く（[メンバーのあいだの決まり](/protocol/#ページの置き場)の「送った記録の写し」）。メッセージの記録の画面と課題の一覧は lightboard にある（[画面のサーバー](#画面のサーバーlightboard)）。`127.0.0.1` だけで待ち受ける。起こす・止める・直すのは DevOps Engineer メンバーで、命令は `roster infra run pagetray -- <命令>` で打つ（この repo と pagetray の repo の `.claude/roles/config.jsonc` が、環境 `pagetray` を「TPM に相談」の手続きで宣言している）。
+メンバーが送ったメッセージの記録を持つ、roster と同じ host の中だけのサーバー（別の repo の [message-records](https://github.com/uraitakahito/message-records)。4.x までの名は pagetray で、5.0.0 から名を替えた（AI-110）。3.0.0 から、メッセージの記録だけを持つ。AI-59）。`roster` は、メッセージを送るたびに、送った記録を `PutMessage` で置く（[メンバーのあいだの決まり](/protocol/#ページの置き場)の「送った記録の写し」）。メッセージの記録の画面と課題の一覧は lightboard にある（[画面のサーバー](#画面のサーバーlightboard)）。`127.0.0.1` だけで待ち受ける。起こす・止める・直すのは DevOps Engineer メンバーで、命令は `roster infra run pagetray -- <命令>` で打つ（この repo と message-records の repo の `.claude/roles/config.jsonc` が、環境 `pagetray` を「TPM に相談」の手続きで宣言している。環境の名は、前の名の container と CLI を片付けるまで pagetray のまま）。
 
 | 物 | 値 |
 |---|---|
-| image | `ghcr.io/uraitakahito/pagetray:<版>`。版と digest は、この repo の `.pagetray-version`（`v<版>@<digest>`） |
-| container | `pagetray.box`（同じ network の lightboard が、この名で届く。`127.0.0.1:8806` → 中の 8080。メモリは Apple Container の下限の 200 MiB、CPU は 1） |
+| image | `ghcr.io/uraitakahito/message-records:<版>`。版と digest は、この repo の `.message-records-version`（`v<版>@<digest>`）。前の image `ghcr.io/uraitakahito/pagetray` は消さない（前の版へ戻す道） |
+| container | `message-records.box`（同じ network の lightboard が、この名で届く。`127.0.0.1:8806` → 中の 8080。メモリは Apple Container の下限の 200 MiB、CPU は 1） |
 | URL | `http://127.0.0.1:8806`。roster が送る先は `ROSTER_MESSAGES_URL`（無ければ `http://127.0.0.1:8806`。[設定](/configuration/)）。ページの置き場の `ROSTER_PAGES_URL` には倣わない |
-| DB | 名前つきの volume `pagetray-data-v2`（中の `/data/pages.db`）。切り替えの前の `pagetray-data-v1` は付けない（付けて起こすと、3.0.0 の移行がページと file の表を消す） |
+| DB | 名前つきの volume `message-records-data-v1`（中の `/data/message-records.db`）。4.x の `pagetray-data-v2`（中の `/data/pages.db`）は、入れ替えの後も消さずに残す（戻す道）。AI-59 の切り替えの前の `pagetray-data-v1` は付けない（付けて起こすと、3.0.0 の移行がページと file の表を消す） |
 
-**手順は、pagetray の docs の「[動かす](https://uraitakahito.github.io/pagetray/run.html)」にある**。そこの命令のうち、container と volume に触る物は、頭に `roster infra run pagetray --` を付けて打つ。
+**手順は、message-records の docs の「[動かす](https://uraitakahito.github.io/message-records/run.html)」にある**。そこの命令のうち、container と volume に触る物は、頭に `roster infra run pagetray --` を付けて打つ。
 
 ### 起こす
 
 ```sh
-container image pull ghcr.io/uraitakahito/pagetray:<版>
-container volume create pagetray-data-v2     # 初めての時だけ
-roster infra run pagetray -- container run -d --name pagetray.box \
+container image pull ghcr.io/uraitakahito/message-records:<版>
+container volume create message-records-data-v1     # 初めての時だけ
+roster infra run pagetray -- container run -d --name message-records.box \
   -p 127.0.0.1:8806:8080 \
-  -v pagetray-data-v2:/data \
+  -v message-records-data-v1:/data \
   -m 200M -c 1 \
-  -e PAGETRAY_CASTLIST_URL=http://castlist.box:8080 \
-  ghcr.io/uraitakahito/pagetray:<版>
+  -e MESSAGE_RECORDS_CASTLIST_URL=http://castlist.box:8080 \
+  ghcr.io/uraitakahito/message-records:<版>
 ```
 
-- `<版>` は `.pagetray-version` の `@` の前（`v4.0.2` など）。pull した image の digest が `@` の後ろと同じかを見る。
+- `<版>` は `.message-records-version` の `@` の前（`v5.0.0` など）。pull した image の digest が `@` の後ろと同じかを見る。
 - 新しい環境では、`roster setup` が同じ形で作る。上の 1 行を替える時は、`cli/src/commands/setup.ts` の `serviceRuns` も替える（試験 `cli/test/setup.test.ts` が当てる）。
-- `PAGETRAY_CASTLIST_URL` は、送り手を castlist に聞く先（ページの置き場の `ARTIFACT_SHELF_CASTLIST_URL` と同じ形）。
-- 起こしたら、pagetray の docs の「[確かめる](https://uraitakahito.github.io/pagetray/run.html#確かめる)」をし、lightboard のメッセージの記録（`http://127.0.0.1:8803/messages`）が開き、`/api/messages` が中身を返すことを見る。
+- `MESSAGE_RECORDS_CASTLIST_URL` は、送り手を castlist に聞く先（ページの置き場の `ARTIFACT_SHELF_CASTLIST_URL` と同じ形）。5.0.0 は前の名の環境変数（`PAGETRAY_*`）が付いていると起きずに止まる。
+- 起こしたら、message-records の docs の「[確かめる](https://uraitakahito.github.io/message-records/run.html#確かめる)」をし、lightboard のメッセージの記録（`http://127.0.0.1:8803/messages`）が開き、`/api/messages` が中身を返すことを見る。
 
 ### 止まっている時・写し・版を上げる
 
-- 止まっている間も、メンバーはメッセージを送れる（送る命令は、記録を写せなくても止まらない）。写せなかった事は、状態の folder の `message-records.jsonl` に 1 行残る（写し直しはしないので、止まっていた間の記録は pagetray に抜ける）。lightboard のメッセージの記録と課題の一覧は、pagetray に聞けない訳を出す。止めるのは `roster infra run pagetray -- container stop pagetray.box`。
-- host を起こし直すと止まったままになる。Product Manager が `roster setup` を打てば、ほかの container と一緒に y 1 つで起こす（[止まった時](#止まった時pc-の再起動の後など)）。メンバーが 1 つだけ起こす時は、DevOps Engineer メンバーが `roster infra run pagetray -- container start pagetray.box` を打つ。
-- volume（`pagetray-data-v2`）は消さない。**DB の写し**は、版を上げる前と volume に触る前に取る。置き場は `~/pagetray-backups/`（無ければ 700 で作る）で、file は作る時から 600（`mkdir -p -m 700 ~/pagetray-backups && (umask 077 && curl -fsS -o ~/pagetray-backups/pagetray-$(date +%Y%m%d-%H%M).db http://127.0.0.1:8806/api/backup)`。手順は pagetray の docs の「[DB の写しを取る](https://uraitakahito.github.io/pagetray/run.html#db-の写しを取る)」）。
-- 版を上げるのは、この repo の `.pagetray-version` が上がった時。pagetray の docs の「[版を上げる](https://uraitakahito.github.io/pagetray/run.html#版を上げる)」のとおりにする（止める時は、先に【ask-tpm】）。
+- 止まっている間も、メンバーはメッセージを送れる（送る命令は、記録を写せなくても止まらない）。写せなかった事は、状態の folder の `message-record-failures.jsonl` に 1 行残る（写し直しはしないので、止まっていた間の記録はメッセージの記録に抜ける。AI-110 までの名は `message-records.jsonl` で、前の file は残すだけ）。lightboard のメッセージの記録と課題の一覧は、message-records に聞けない訳を出す。止めるのは `roster infra run pagetray -- container stop message-records.box`。
+- host を起こし直すと止まったままになる。Product Manager が `roster setup` を打てば、ほかの container と一緒に y 1 つで起こす（[止まった時](#止まった時pc-の再起動の後など)）。メンバーが 1 つだけ起こす時は、DevOps Engineer メンバーが `roster infra run pagetray -- container start message-records.box` を打つ。
+- volume（`message-records-data-v1`）は消さない。**DB の写し**は、版を上げる前と volume に触る前に取る。置き場は `~/message-records-backups/`（無ければ 700 で作る）で、file は作る時から 600（`mkdir -p -m 700 ~/message-records-backups && (umask 077 && curl -fsS -o ~/message-records-backups/message-records-$(date +%Y%m%d-%H%M).db http://127.0.0.1:8806/api/backup)`。手順は message-records の docs の「[DB の写しを取る](https://uraitakahito.github.io/message-records/run.html#db-の写しを取る)」）。前の名の写しの置き場 `~/pagetray-backups/` は消さない。
+- 版を上げるのは、この repo の `.message-records-version` が上がった時。message-records の docs の「[版を上げる](https://uraitakahito.github.io/message-records/run.html#版を上げる)」のとおりにする（止める時は、先に【ask-tpm】）。
+
+### pagetray.box から入れ替える（AI-110。1 度だけ）
+
+4.x の `pagetray.box`（volume `pagetray-data-v2`）で動いている環境を、5.0.0 の `message-records.box` に入れ替える手順。DB を新しい volume に写すので、`roster setup --check` の「版を上げる手順」の作り直しの 1 行では上げない（`roster setup --check` も、この節を指す）。前の container と volume は消さず、戻す道に残す（消すのは前の container だけで、1 日ほど動きを見た後の片付け）。止まるのは 3 から 5 の間で、前の 2 回から十数秒と見る（その間に送ったメッセージは届くが、記録の写しが残らない）。message-records の docs の「[5.0.0 に上げる](https://uraitakahito.github.io/message-records/run.html#500-に上げるpagetray-から改名した版)」を、この環境の名と値で 1 行ずつにした物。
+
+打つのは DevOps Engineer メンバーで、時刻は TPM メンバーが決める（動いているメンバーの少ない時）。先に見ること:
+
+- lightboard（8803）が、新しい鍵 `LIGHTBOARD_MESSAGE_RECORDS_URL` を読む版で動いている（`curl -s http://127.0.0.1:8803/healthz` の `version` が、この repo の `.lightboard-version` の版）。
+- この repo の切り替えの PR（`.message-records-version` を足した物）が、レビューを通り CI が通って、merge を待っている（merge は 7 の直後。setup の確かめが新しい名を見るため）。
+- four-keys に image の名 `uraitakahito/message-records` が足してある（無いと、5 の起こしを four-keys が断る）。
+
+1. 取って、digest を照らす:
+
+   ```sh
+   roster image digest ghcr.io/uraitakahito/message-records:v5.0.0@sha256:69cda4a156317aa194c9ac64fac08703dea896e58722a0320a7d6f9463b48ed0
+   container image pull ghcr.io/uraitakahito/message-records:v5.0.0@sha256:69cda4a156317aa194c9ac64fac08703dea896e58722a0320a7d6f9463b48ed0
+   container image pull docker.io/library/rust:1.100.0-alpine
+   ```
+
+2. 動いている間に写しを取り、件数を控える（戻すための控え）:
+
+   ```sh
+   mkdir -p -m 700 ~/pagetray-backups
+   B=~/pagetray-backups/pagetray-$(date +%Y%m%d-%H%M)-before-rename.db
+   (umask 077 && curl -fsS -o "$B" http://127.0.0.1:8806/api/backup) && sqlite3 "$B" 'select count(*) from messages'
+   ```
+
+3. 前の container を止める（消さない。ここから止まり始める。時刻を控える）:
+
+   ```sh
+   date -u +%Y-%m-%dT%H:%M:%SZ
+   roster infra run pagetray -- container stop pagetray.box
+   ```
+
+4. 新しい volume を作り、前の volume を読むだけ（`:ro`）で付けて、DB と、在れば `-wal`・`-shm` も、同じ名替えで写す（`-wal` を置き去りにすると、その中の書き込みが新しい DB から外れる）:
+
+   ```sh
+   roster infra run pagetray -- container volume create message-records-data-v1
+   roster infra run pagetray -- container run --rm -v pagetray-data-v2:/old:ro -v message-records-data-v1:/new docker.io/library/rust:1.100.0-alpine sh -c 'for s in "" -wal -shm; do [ ! -e "/old/pages.db$s" ] || cp "/old/pages.db$s" "/new/message-records.db$s"; done; ls -l /new'
+   ```
+
+5. 新しい container を起こし、答えるまで待つ（答えたら止まりが終わる。時刻を控える）:
+
+   ```sh
+   roster infra run pagetray -- container run -d --name message-records.box -p 127.0.0.1:8806:8080 -v message-records-data-v1:/data -m 200M -c 1 -e MESSAGE_RECORDS_CASTLIST_URL=http://castlist.box:8080 ghcr.io/uraitakahito/message-records:v5.0.0@sha256:69cda4a156317aa194c9ac64fac08703dea896e58722a0320a7d6f9463b48ed0
+   until curl -fsS http://127.0.0.1:8806/healthz; do sleep 0.5; done; echo; date -u +%Y-%m-%dT%H:%M:%SZ
+   ```
+
+   `/healthz` の `version` が `5.0.0` であること。`roster infra run` の出力に `roster: four-keys` の行（four-keys が起こしを受けなかった・溜めた）が無いこと。
+
+6. 写しをもう 1 つ取り、件数が 2 の控え以上かを見る（2 は動いている間に取ったので、2 と 3 の間に置かれた記録の分だけ多くなりうる。少なければ WAL を写し漏らしている。下の「戻す」）:
+
+   ```sh
+   mkdir -p -m 700 ~/message-records-backups
+   B=~/message-records-backups/message-records-$(date +%Y%m%d-%H%M)-after-rename.db
+   (umask 077 && curl -fsS -o "$B" http://127.0.0.1:8806/api/backup) && sqlite3 "$B" 'select count(*) from messages'
+   ```
+
+7. lightboard を新しい鍵で作り直す。先に `container inspect lightboard` で今の `-e` を見て、[画面のサーバー](#画面のサーバーlightboard)の「起こす」の 1 行と値の違う物は、今の値にする。替えるのは鍵 1 つだけ（`LIGHTBOARD_PAGETRAY_URL=http://pagetray.box:8080` を `LIGHTBOARD_MESSAGE_RECORDS_URL=http://message-records.box:8080` に）:
+
+   ```sh
+   roster infra run lightboard -- container stop lightboard
+   roster infra run lightboard -- container rm lightboard
+   ```
+
+   続けて、画面のサーバーの「起こす」の 1 行を打ち、`curl -s http://127.0.0.1:8803/api/home` の `message-records` が `up` であることを見る。
+
+8. DevOps Engineer メンバーが済みを知らせ、切り替えの PR のメンバーが、すぐ merge して、この repo の本体の checkout を `git pull --ff-only` する。その後に `roster setup --check` が通ること（段 6 が `message-records.box` を「在る」と読む）。
+9. 確かめる: 新しく送ったメッセージが lightboard の `http://127.0.0.1:8803/messages` に出る。止まった長さ（3 と 5 の時刻の差）と、抜けた記録（project ごとの状態の folder の、前の名 `message-records.jsonl` と新しい名 `message-record-failures.jsonl` の、3 から 8 の間の行。merge の前は前の名に書かれる）を書き留める。
+
+**戻す**（5 から後で駄目な時）: `roster infra run pagetray -- container stop message-records.box` で止め、5 の後に新しい DB に入った記録も戻すなら、前の volume に残った `-wal`・`-shm` を先に消してから逆向きに写す（残すと、写した DB と合わない WAL を SQLite が当て、DB を壊しうる。戻さなければ、前の volume は 3 で止めた時のまま）。写し戻した DB を前の image で開けるのは、前の版が 4.2.x の時だけ（5.0.0 は移行を足していない。この環境は 4.2.0）。それより古い版なら、5.0.0 が当てた移行の入った DB は開けないので、写し戻さずに 2 行目だけを打ち、前の volume のまま起こす:
+
+```sh
+roster infra run pagetray -- container run --rm -v message-records-data-v1:/new:ro -v pagetray-data-v2:/old docker.io/library/rust:1.100.0-alpine sh -c 'rm -f /old/pages.db-wal /old/pages.db-shm && for s in "" -wal -shm; do [ ! -e "/new/message-records.db$s" ] || cp "/new/message-records.db$s" "/old/pages.db$s"; done; ls -l /old'
+roster infra run pagetray -- container start pagetray.box
+```
+
+続けて、lightboard を、7 と同じ形で鍵だけを前の鍵（`LIGHTBOARD_PAGETRAY_URL=http://pagetray.box:8080`）に戻して作り直し、切り替えの PR を merge していたら revert する。
 
 project の境（どの記録が project ごとに分かれ、どれを越えて読めるか。AI-61）:
 
@@ -496,14 +574,14 @@ project の境（どの記録が project ごとに分かれ、どれを越えて
 
 ## 画面のサーバー（lightboard）
 
-castlist（セッションの台帳）と artifact-shelf（ページの置き場）と pagetray（メッセージの記録）などの記録を、1 つの画面にまとめるサーバー（別の repo の [lightboard](https://github.com/uraitakahito/lightboard)。Rust・WebAssembly・egui。callboard の作り直しで、web-capture の t-dex3 が作った。t-5f7p で 2026-12-24 に callboard（deprecated）から入れ替え、この repo の一覧と `.callboard-version` から callboard を外した。callboard の container・手元の image・守りの宣言は、t-5f7p の片付けの順で消す（宣言が効くうちに `roster infra run callboard --` で container を消し、その後に project の folder の設定の `folders` から callboard を外す。先に外すと `roster infra run callboard` が断る））。castlist・artifact-shelf・pagetray・four-keys・actions-stopwatch の記録を API で読み、画面に渡す。data は持たない（DB も volume も無い）。画面の URL の port（8803）と path は callboard から引き継いだので、前の URL も link もそのまま開く。Apple Container（`container` CLI）で動かし、`127.0.0.1` だけで待ち受ける。起こす・止める・版を上げるのは DevOps Engineer メンバーで、命令は `roster infra run lightboard -- <命令>` で打つ（lightboard の repo の `.claude/roles/config.jsonc` が、環境 `lightboard` を「TPM に相談」の手続きで宣言している。手元の本体は `../web-capture/lightboard` で、project の folder の設定の `folders` が名指す。[設定](/configuration/#直下の-folder-の設定)の「直下の folder の設定」）。
+castlist（セッションの台帳）と artifact-shelf（ページの置き場）と message-records（メッセージの記録）などの記録を、1 つの画面にまとめるサーバー（別の repo の [lightboard](https://github.com/uraitakahito/lightboard)。Rust・WebAssembly・egui。callboard の作り直しで、web-capture の t-dex3 が作った。t-5f7p で 2026-12-24 に callboard（deprecated）から入れ替え、この repo の一覧と `.callboard-version` から callboard を外した。callboard の container・手元の image・守りの宣言は、t-5f7p の片付けの順で消す（宣言が効くうちに `roster infra run callboard --` で container を消し、その後に project の folder の設定の `folders` から callboard を外す。先に外すと `roster infra run callboard` が断る））。castlist・artifact-shelf・message-records・four-keys・actions-stopwatch の記録を API で読み、画面に渡す。data は持たない（DB も volume も無い）。画面の URL の port（8803）と path は callboard から引き継いだので、前の URL も link もそのまま開く。Apple Container（`container` CLI）で動かし、`127.0.0.1` だけで待ち受ける。起こす・止める・版を上げるのは DevOps Engineer メンバーで、命令は `roster infra run lightboard -- <命令>` で打つ（lightboard の repo の `.claude/roles/config.jsonc` が、環境 `lightboard` を「TPM に相談」の手続きで宣言している。手元の本体は `../web-capture/lightboard` で、project の folder の設定の `folders` が名指す。[設定](/configuration/#直下の-folder-の設定)の「直下の folder の設定」）。
 
 | 物 | 値 |
 |---|---|
 | image | `ghcr.io/uraitakahito/lightboard:<版>`。版と digest は、この repo の `.lightboard-version`（`v<版>@<digest>`） |
 | container | `lightboard`（`127.0.0.1:8803` → 中の 8080。メモリは Apple Container の下限の 200 MiB、CPU は 1） |
 | URL | `http://127.0.0.1:8803/`（入口。上流ごとに、つながっているか）。画面の path は callboard と同じ: 相関図（`/graph/network`。`?session=<id>` でセッションのパネル）・メッセージの記録（`/messages`）・課題の一覧と課題の筋（`/messages/tasks`・`/messages/tasks/<Key>`）・ページの一覧（`/pages/`）・使用量（`/usage/`）・Four Keys（`/four-keys/`）。現況（`/board`）と設定（`/settings/sound`・`/settings/look`・`/settings/board`・`/settings/saved`・`/settings/about`。上の帯の右の端の歯車で開く。音・言葉と見た目・現況・覚えている物・この画面について。`/settings` は音の画面へ送る。lightboard 1.7.0 から、後ろの 3 つは 1.10.0 から）は callboard に無かった画面。どの path にも同じ 1 枚（WebAssembly の画面）を返し、画面が API（`/api/home`・`/api/tasks`・`/api/messages`・`/api/pages`・`/api/usage`・`/api/four-keys`・`/api/network/…`・新着の知らせ `/api/events`）を読む。`/healthz` は生きているかと版を返す（上流には聞かない）。ページの本文と file の中身は、artifact-shelf（8801）が持ち、browser が artifact-shelf から直に読む |
-| 聞く先 | `LIGHTBOARD_CASTLIST_URL=http://castlist.box:8080`・`LIGHTBOARD_ARTIFACT_SHELF_URL=http://artifact-shelf.box:8080`・`LIGHTBOARD_PAGETRAY_URL=http://pagetray.box:8080`（この 3 つは必ず要る）・`LIGHTBOARD_FOUR_KEYS_URL=http://four-keys.box:8080`・`LIGHTBOARD_ACTIONS_STOPWATCH_URL=http://actions-stopwatch.box:8809`（この 2 つは**任意**で、この環境では書く。書かなければ、Four Keys の画面と相関図の CI の帯が出ないだけ）。名と中身は callboard の `CALLBOARD_…` と揃えてある。みな container の名でつなぐ（Apple Container の DNS は、domain `box` の付いた名だけを答える。container の中の `127.0.0.1` は container 自身なので、host の port には届かない） |
+| 聞く先 | `LIGHTBOARD_CASTLIST_URL=http://castlist.box:8080`・`LIGHTBOARD_ARTIFACT_SHELF_URL=http://artifact-shelf.box:8080`・`LIGHTBOARD_MESSAGE_RECORDS_URL=http://message-records.box:8080`（この 3 つは必ず要る。メッセージの記録の鍵は、AI-110 の入れ替えまで前の名の `LIGHTBOARD_PAGETRAY_URL=http://pagetray.box:8080` だった。新しい鍵を読むのは `.lightboard-version` の版から）・`LIGHTBOARD_FOUR_KEYS_URL=http://four-keys.box:8080`・`LIGHTBOARD_ACTIONS_STOPWATCH_URL=http://actions-stopwatch.box:8809`（この 2 つは**任意**で、この環境では書く。書かなければ、Four Keys の画面と相関図の CI の帯が出ないだけ）。名と中身は callboard の `CALLBOARD_…` と揃えてある。みな container の名でつなぐ（Apple Container の DNS は、domain `box` の付いた名だけを答える。container の中の `127.0.0.1` は container 自身なので、host の port には届かない） |
 | 返事の先を付け始めた時刻 | `LIGHTBOARD_EXCHANGES_SINCE=2026-11-28T08:21:46Z`（起こす時に、聞く先と一緒に渡す）。roster が、命令で引ける返事（依頼書・片付け・レビュー・確認への返事と、問いが 1 つの時の【notify】）に返事の先（`replyTo`）を付けるようになった時刻（#295・#297・#298 のうち最後の #298 を、この環境の本体の checkout に入れた時刻。その後も、頼みが記録に無い時・問いが 2 つ以上で名指さなかった時などは、返事の先が付かない）。課題の一覧（`/messages/tasks`）と課題の筋（`/messages/tasks/<Key>`）が、それより前に送った頼みを、返事が無くても返事待ちにしない。渡さなくても起きるが、前の頼みがみな返事待ちに見える。ほかの環境で動かす時は、その環境で roster を #298 より新しくした時刻にする（callboard の `CALLBOARD_EXCHANGES_SINCE` と同じ値・同じ訳） |
 | link の頭 | `LIGHTBOARD_ARTIFACT_SHELF_LINK_URL`・`LIGHTBOARD_HEPTASCOPE_LINK_URL`・`LIGHTBOARD_AUTHZDESK_LINK_URL`。既定（`http://127.0.0.1:8801`・`8804`・`8805`）のままでよいので渡さない（heptascope・authzdesk の link は、入れていない環境でもいつも上の帯に出る）。`LIGHTBOARD_STOPWATCH_VIEW_LINK_URL=http://127.0.0.1:8820`（上の帯から stopwatch-view を開く頭。lightboard 1.10.0 から）は lightboard が既定を持たず、渡さないと link が出ないので、ほかの link に揃えていつも渡す（`cli/src/commands/setup.ts` の `STOPWATCH_VIEW_LINK`） |
 | 待ち受け | `LIGHTBOARD_LISTEN`（container の中。既定は `0.0.0.0:8080`。ふだんは渡さない） |
@@ -520,7 +598,7 @@ castlist（セッションの台帳）と artifact-shelf（ページの置き場
     -m 200M -c 1 \
     -e LIGHTBOARD_CASTLIST_URL=http://castlist.box:8080 \
     -e LIGHTBOARD_ARTIFACT_SHELF_URL=http://artifact-shelf.box:8080 \
-    -e LIGHTBOARD_PAGETRAY_URL=http://pagetray.box:8080 \
+    -e LIGHTBOARD_MESSAGE_RECORDS_URL=http://message-records.box:8080 \
     -e LIGHTBOARD_FOUR_KEYS_URL=http://four-keys.box:8080 \
     -e LIGHTBOARD_ACTIONS_STOPWATCH_URL=http://actions-stopwatch.box:8809 \
     -e LIGHTBOARD_STOPWATCH_VIEW_LINK_URL=http://127.0.0.1:8820 \
@@ -530,7 +608,7 @@ castlist（セッションの台帳）と artifact-shelf（ページの置き場
 
   `-p` には必ず `127.0.0.1:` を書く（`-p 8803:8080` と書くと LAN に開く）。この 1 行は、設定の [`board`](/configuration/#画面のサーバーに渡す値board任意) に上の 3 つの値を書いた時に `roster setup` が作る 1 行と同じ（試験 `cli/test/setup.test.ts` が照らす）。
 - **起こす順**: 上流より先に起こしてもよい（聞けない間は、入口に届かない訳を出す）。
-- **新しい環境では**: [新しい環境の準備](#新しい環境の準備roster-setup)（`roster setup`）の段 7 が、上の 1 行の形で作る（名・口・環境変数の頭・入口の確かめ方は `cli/src/board.ts` の表の行）。`LIGHTBOARD_EXCHANGES_SINCE` は、設定の `board` の `exchanges-since` に書いた時刻、無ければ作った時刻（新しい環境には前の頼みが無いため。前から動いている環境で作り直すなら、上の表の値を書く）。`LIGHTBOARD_FOUR_KEYS_URL`・`LIGHTBOARD_ACTIONS_STOPWATCH_URL` は、設定の `four-keys-url`・`actions-stopwatch-url` に書いた時だけ渡す（新しい環境には four-keys・actions-stopwatch がまだ無いことがあるため。起こしたら、設定に書いて作り直す）。版を上げる時の 1 行は、`roster setup --check` が今の container の `-e` を写して出す（上の表の値でなく、その環境の値になる。作る 1 行に在って今の container に無い `-e`〔1.10.0 より前で作った container の `LIGHTBOARD_STOPWATCH_VIEW_LINK_URL` など〕は、作る 1 行の値で足す）。段 9 の入口の確かめは `/api/home` を読み、castlist・artifact-shelf・pagetray の 3 つがみな `up` かを 1 つずつ見る（four-keys・actions-stopwatch は `unset`・`down` でも通す。通らない時は、行に `up` でない上流を出す）。
+- **新しい環境では**: [新しい環境の準備](#新しい環境の準備roster-setup)（`roster setup`）の段 7 が、上の 1 行の形で作る（名・口・環境変数の頭・入口の確かめ方は `cli/src/board.ts` の表の行）。`LIGHTBOARD_EXCHANGES_SINCE` は、設定の `board` の `exchanges-since` に書いた時刻、無ければ作った時刻（新しい環境には前の頼みが無いため。前から動いている環境で作り直すなら、上の表の値を書く）。`LIGHTBOARD_FOUR_KEYS_URL`・`LIGHTBOARD_ACTIONS_STOPWATCH_URL` は、設定の `four-keys-url`・`actions-stopwatch-url` に書いた時だけ渡す（新しい環境には four-keys・actions-stopwatch がまだ無いことがあるため。起こしたら、設定に書いて作り直す）。版を上げる時の 1 行は、`roster setup --check` が今の container の `-e` を写して出す（上の表の値でなく、その環境の値になる。前の名の鍵 `LIGHTBOARD_PAGETRAY_URL` は写さない。AI-110。作る 1 行に在って今の container に無い `-e`〔1.10.0 より前で作った container の `LIGHTBOARD_STOPWATCH_VIEW_LINK_URL` など〕は、作る 1 行の値で足す）。段 9 の入口の確かめは `/api/home` を読み、castlist・artifact-shelf・message-records（lightboard の前の版では id が pagetray。どちらでも受ける）の 3 つがみな `up` かを 1 つずつ見る（four-keys・actions-stopwatch は `unset`・`down` でも通す。通らない時は、行に `up` でない上流を出す）。
 - **確かめる**: `container list` で動いていること。`curl -s http://127.0.0.1:8803/healthz` の `status` が `ok`、`version` が起こした版（`.lightboard-version` の `@` の前の `v` を除いた物）、`web` が `built` であること。`lsof -nP -iTCP:8803 -sTCP:LISTEN` で `127.0.0.1:8803` だけに開いていること。`curl -s http://127.0.0.1:8803/api/home` で上流の 5 つがみな `up` であること（four-keys・actions-stopwatch を渡さずに起こした環境では、その 2 つは `unset`）。画面の path は、どれも同じ 1 枚を返して 200 になるので、200 だけで見ない: 画面の API（`/api/tasks`・`/api/messages`・`/api/pages`・`/api/usage`・`/api/four-keys`）が 200 で中身を返すこと（課題が 1 つ以上ある・Four Keys が「設定が無い」でない など。上流の一部が落ちても 200 を返す API がある）。新着の知らせ（`/api/events`）がつながること。画面（使用量・Four Keys・メッセージ・課題の一覧・ページ・相関図・現況）が開き、ざっと中身が出ていること。`container logs lightboard` に誤りの行が無いこと。
 - **止まっている時**: 画面が開けないだけで、メンバーの仕事（ページを置く・メッセージを送る・セッションの登録）は止まらない（lightboard は上流を読むだけ）。castlist と artifact-shelf は画面を持たない（castlist は 2.0.0 から）ので、セッションの画面（相関図。セッションのパネルも）とページの一覧は、lightboard が止まっている間は見られない。`roster castlist …`・`roster page list` の命令（読むだけ）と、置いたページの URL（8801）は、そのまま使える。止めるのは `roster infra run lightboard -- container stop lightboard`（「TPM に相談」の手続き）。host を起こし直すと止まったままになる。Product Manager が `roster setup` を打てば、段 7 が y 1 つで起こし、段 9 で入口も確かめる。メンバーが起こす時は、DevOps Engineer メンバーが `roster infra run lightboard -- container start lightboard` で起こし、「確かめる」をする。
 - **版を上げる**: lightboard の新しい版が出て、この repo の `.lightboard-version` が上がった時（上げ方は [開発](/development/#lightboard画面のサーバーとのつなぎ)の「lightboard を上げる時」）。lightboard の `CHANGELOG.md` の上流の要る版を見て、上流がその版より古ければ、先にそちらを上げる（castlist を上げるのは DevOps Engineer メンバーで、`roster castlist upgrade`。[castlist の版を上げる](#castlist-の版を上げる)）。その後、`roster setup --check` が出す 1 行で、container を消して、新しい版で起こし直す（data が無いので、写しも移行も要らない）。
@@ -671,7 +749,7 @@ NATS の release を見て、`.nats-version` を新しい版と digest にする
 
 ## 1.0.0 への切り替え（済み）
 
-castlist と pagetray は、1.0.0 で API も DB も替えた（AI-36 の切り替え。castlist は `castlist-data-v1`、pagetray は `pagetray-data-v1` の volume で動いた。AI-59 の後は、[ページの置き場](#ページの置き場artifact-shelf)と[メッセージの記録](#メッセージの記録pagetray)）。切り替えの前の volume（`castlist-data`・`pagetray-data`）は 2026-11-26 に消したので、1.0.0 より前の版には戻せない。この repo の roster も、1.0.0 からの API だけを話す。
+castlist と pagetray は、1.0.0 で API も DB も替えた（AI-36 の切り替え。castlist は `castlist-data-v1`、pagetray は `pagetray-data-v1` の volume で動いた。AI-59 の後は、[ページの置き場](#ページの置き場artifact-shelf)と[メッセージの記録](#メッセージの記録message-records)）。切り替えの前の volume（`castlist-data`・`pagetray-data`）は 2026-11-26 に消したので、1.0.0 より前の版には戻せない。この repo の roster も、1.0.0 からの API だけを話す。
 
 ## 図を描く道具（Archify）
 
@@ -813,10 +891,10 @@ done
 container list --all
 /usr/bin/log show --start "2026-11-23 05:33:00" --end "2026-11-23 06:10:00" --style compact \
   --predicate 'process == "launchd" AND (eventMessage CONTAINS "exited due to" OR eventMessage CONTAINS "Successfully spawned")' \
-  | grep 'container-runtime-linux\.\(artifact-shelf\|pagetray\|castlist\)'
+  | grep 'container-runtime-linux\.\(artifact-shelf\|message-records\|pagetray\|castlist\)'
 ```
 
 - `container list --all` の `STARTED` は、最後に起きた時刻（UTC）だけ。その後にもう 1 度起こし直すと書き替わる（今朝の castlist.box は 05:36:49 に起き直したが、06:05 に版を上げて起こし直したので、`STARTED` は 06:05 の物になっていた）。
 - 止まった時刻と、それまでの起き直しの時刻は、2 つ目の命令の行（launchd の `exited due to` と `Successfully spawned`）に残る。今朝は、pagetray・castlist.box とも 05:34:13 に止まり、05:36:49（castlist.box）と 05:39:05（pagetray）に起き直していた。
 - container の exit code と、起こし直す前の `container logs` は残らない（container の CLI の上流の issue #2402）。container の中の process がきれいに止まったのか、VM ごと切られたのかは、ここからは分からない。
-- それは、道具が自分で残す記録で分かる（pagetray は 0.7.0 から、castlist は 0.3.0 から。artifact-shelf も同じ形）。`curl -s http://127.0.0.1:8801/api/logs`（artifact-shelf。pagetray は `curl -s http://127.0.0.1:8806/api/logs`、castlist は `curl -s http://127.0.0.1:8802/api/logs`）が、終わり方の印と、起こし直す前の時刻つきの行を返す。起きるたびに出る `previous: …` の行が、前回の終わり方（きれいに止まった・panic・誤りで終わった・停止の印なし）。「停止の印なし」は、合図も来ずに切られたことまでで、VM ごと切られた・SIGKILL・メモリ不足のどれかは見分けない（誰が止めたかも、道具からは見えない。上の host の側の記録を合わせて読む）。読み方は artifact-shelf の docs の「[落ちた後に調べる](https://uraitakahito.github.io/artifact-shelf/run.html)」・pagetray の docs の「[落ちた後に調べる](https://uraitakahito.github.io/pagetray/run.html)」と、castlist の docs の「[落ちた後に調べる](https://uraitakahito.github.io/castlist/run.html)」。
+- それは、道具が自分で残す記録で分かる（pagetray は 0.7.0 から、castlist は 0.3.0 から。artifact-shelf も同じ形）。`curl -s http://127.0.0.1:8801/api/logs`（artifact-shelf。message-records は `curl -s http://127.0.0.1:8806/api/logs`、castlist は `curl -s http://127.0.0.1:8802/api/logs`）が、終わり方の印と、起こし直す前の時刻つきの行を返す。起きるたびに出る `previous: …` の行が、前回の終わり方（きれいに止まった・panic・誤りで終わった・停止の印なし）。「停止の印なし」は、合図も来ずに切られたことまでで、VM ごと切られた・SIGKILL・メモリ不足のどれかは見分けない（誰が止めたかも、道具からは見えない。上の host の側の記録を合わせて読む）。読み方は artifact-shelf の docs の「[落ちた後に調べる](https://uraitakahito.github.io/artifact-shelf/run.html)」・message-records の docs の「[落ちた後に調べる](https://uraitakahito.github.io/message-records/run.html)」と、castlist の docs の「[落ちた後に調べる](https://uraitakahito.github.io/castlist/run.html)」。

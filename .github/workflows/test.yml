@@ -86,7 +86,7 @@ jobs:
       - name: 入れた物を 1 byte 替えると --check が落ちる
         run: |
           for f in gen/castlist-client/dist-cjs/index.js gen/castlist-client/src/index.ts gen/model/castlist/castlist.smithy \
-                   gen/pagetray-client/dist-cjs/index.js gen/pagetray-client/src/index.ts gen/model/pagetray/pagetray.smithy; do
+                   gen/message-records-client/dist-cjs/index.js gen/message-records-client/src/index.ts gen/model/message-records/message-records.smithy; do
             case "$f" in
               *.smithy) want="の物と違う" ;;
               *) want="が定義と合わない" ;;

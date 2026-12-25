@@ -38,9 +38,9 @@ export function claudeArgs(record: RoleRecord, root: string, mcp: MemberMcp = { 
 
 /**
  * メンバーに渡す環境変数。メンバーの roster は、これで project（設定）・状態の folder・自分の Key を知る。PATH の頭に roster の folder を足す。
- * PAGETRAY_NO_DELETE は、置き場の CLI（pagetray）に「消す命令は何もせずに止まれ」と伝える（消してよいのは TPM メンバーだけ。guard と二重に守る）。
- * PAGETRAY_LANG は、置き場の CLI の言語を日本語に決める（pagetray 2.1.0 から、CLI は言語の環境が無いと英語で出す。メンバーは日本語で読む。AI-48）。
- * AI-59 で置き場の CLI は artifact-shelf になったので、同じ 2 つを ARTIFACT_SHELF_NO_DELETE・ARTIFACT_SHELF_LANG の名でも渡す。
+ * ARTIFACT_SHELF_NO_DELETE は、置き場の CLI（artifact-shelf）に「消す命令は何もせずに止まれ」と伝える（消してよいのは TPM メンバーだけ。guard と二重に守る）。
+ * ARTIFACT_SHELF_LANG・MESSAGE_RECORDS_LANG は、置き場とメッセージの記録の CLI の言語を日本語に決める（CLI は言語の環境が無いと英語で出す。メンバーは日本語で読む。AI-48）。
+ * メッセージの記録（message-records。前の名 pagetray）は消す操作を持たないので、消すのを止める変数は渡さない（前の PAGETRAY_NO_DELETE・PAGETRAY_LANG は AI-110 でやめた）。
  * 名簿に起こしの id（castlist を設定した時に roster assign・roster audit start が書く）があれば、起こしの印（LAUNCH_ENV）を渡す:
  * 起こしの id・起こした者・頼んだ model と effort（claude の --model・--effort と同じ値）・起こしたばかりの印。受け継いだ印（TPM メンバーの ROSTER_*）は渡さない。
  * 自動の圧縮の窓（CLAUDE_CODE_AUTO_COMPACT_WINDOW）は、名簿の compactWindow があればその値を渡す。無ければ、受け継いだ値も渡さない
@@ -54,10 +54,9 @@ export function roleEnv(record: RoleRecord, project: string, state: string, root
     : { LAUNCH: record.launch, LAUNCHED_BY: record.launchedBy, LAUNCH_MODEL: record.model, LAUNCH_EFFORT: record.effort, LAUNCH_FRESH: '1' };
   return {
     ...withEnv(env, { ...launch, PROJECT: project, STATE: state, KEY: record.key, ROLE: record.role }),
-    PAGETRAY_NO_DELETE: '1',
-    PAGETRAY_LANG: ASK_LANGUAGE,
     ARTIFACT_SHELF_NO_DELETE: '1',
     ARTIFACT_SHELF_LANG: ASK_LANGUAGE,
+    MESSAGE_RECORDS_LANG: ASK_LANGUAGE,
     PATH: `${join(root, 'cli', 'bin')}:${env.PATH ?? ''}`,
     // 自動の圧縮の窓は、起こした側（TPM メンバーの terminal）の物を受け継がず、名簿の値（roster assign などが resolveSettings で決めた物）だけを渡す（t-ytmq）。
     CLAUDE_CODE_AUTO_COMPACT_WINDOW: record.compactWindow,

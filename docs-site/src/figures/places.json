@@ -112,7 +112,7 @@
     {
       "id": "ctr_tray",
       "type": "external",
-      "label": "pagetray",
+      "label": "message-records",
       "sublabel": "記録",
       "pos": [
         580,

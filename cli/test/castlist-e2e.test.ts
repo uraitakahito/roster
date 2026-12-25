@@ -1,5 +1,5 @@
 // cli と本物の castlist（セッションの台帳）のつなぎの試験。$ROSTER_E2E_CASTLIST_URL に動いている castlist の URL がある時だけ流す
-// （CI の pagetray-e2e.yml の next の job。手元では docs-site の開発のページの「生成した client」の「つなぎの試験（新しい API）」）。
+// （CI の message-records-e2e.yml の e2e の job。手元では docs-site の開発のページの「生成した client」の「つなぎの試験（新しい API）」）。
 // castlist にも pagetray にも、いつも生成した client（新しい API）で送る。
 // $ROSTER_E2E_PAGES_URL もあれば、その置き場（この castlist に送り手を聞く物）に、送り手の付いたページと file を置く。
 // ほかの試験は偽の castlist・偽の HTTP で流すので、API の形（道・欄の名・誤りの型）のずれはここで見つける。
@@ -15,7 +15,7 @@ import { fileList, filePut } from '../src/commands/file.ts';
 import { pageList, pagePut } from '../src/commands/page.ts';
 import { startTpm } from '../src/command.ts';
 import type { Context } from '../src/context.ts';
-import { artifactShelfClient, pagetrayClient } from '../src/commands/store.ts';
+import { artifactShelfClient, messageRecordsClient } from '../src/commands/store.ts';
 import { exec } from '../src/exec.ts';
 import { world } from './helpers.ts';
 import { PROCESS_TIMEOUT } from './limits.ts';
@@ -33,7 +33,7 @@ const PNG = Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.from('
 function setup() {
   const w = world({ castlist: CASTLIST });
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'roster-e2e-castlist-')));
-  const real = (ctx: Context, env: NodeJS.ProcessEnv = {}): Context => ({ ...ctx, exec, clients: { ...ctx.clients, artifactShelf: url => artifactShelfClient(url), pagetray: url => pagetrayClient(url) }, now: () => new Date(), env: { ...ctx.env, ...(PAGES === '' ? {} : { ROSTER_PAGES_URL: PAGES }), ROSTER_PAGES_DIR: dir, ...env } });
+  const real = (ctx: Context, env: NodeJS.ProcessEnv = {}): Context => ({ ...ctx, exec, clients: { ...ctx.clients, artifactShelf: url => artifactShelfClient(url), messageRecords: url => messageRecordsClient(url) }, now: () => new Date(), env: { ...ctx.env, ...(PAGES === '' ? {} : { ROSTER_PAGES_URL: PAGES }), ROSTER_PAGES_DIR: dir, ...env } });
   return { w, dir, real, tpm: real(w.tpm) };
 }
 

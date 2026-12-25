@@ -12,6 +12,7 @@ import type { Context } from '../src/context.ts';
 import type { ExecResult } from '../src/exec.ts';
 import { startedOf } from '../src/four-keys.ts';
 import { pinnedImage, type PinnedName } from '../src/images.ts';
+import { carryEnv } from '../src/upgrade-steps.ts';
 import { world, type World } from './helpers.ts';
 
 const CASTLIST = 'http://127.0.0.1:8802';
@@ -20,7 +21,7 @@ const repo = join(import.meta.dirname, '..', '..');
 /** 試験用の roster の repo（版の file だけを写す）。worktree なら .git を file にする。 */
 function fakeRoot(worktree = false): string {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'roster-setup-root-')));
-  for (const name of ['castlist', 'artifact-shelf', 'pagetray', 'lightboard', 'nats']) copyFileSync(join(repo, `.${name}-version`), join(root, `.${name}-version`));
+  for (const name of ['castlist', 'artifact-shelf', 'message-records', 'lightboard', 'nats']) copyFileSync(join(repo, `.${name}-version`), join(root, `.${name}-version`));
   if (worktree) writeFileSync(join(root, '.git'), 'gitdir: /x/.git/worktrees/y\n');
   else mkdirSync(join(root, '.git'));
   return root;
@@ -31,18 +32,19 @@ const box = (name: string, state: 'running' | 'stopped', reference: string, addr
 const noContainer = (name: string): ExecResult => ({ status: 1, stdout: '', stderr: `Error: container not found: ${name}` });
 const noVolume = (name: string): ExecResult => ({ status: 1, stdout: '', stderr: `Error: volume not found: ${name}` });
 
-const CONTAINERS = ['castlist.box', 'castlist', 'roster-nats', 'artifact-shelf.box', 'pagetray.box', 'pagetray', 'lightboard'];
-const VOLUMES = ['castlist-data-v1', 'roster-nats-data', 'artifact-shelf-data-v1', 'pagetray-data-v2'];
+const CONTAINERS = ['castlist.box', 'castlist', 'roster-nats', 'artifact-shelf.box', 'message-records.box', 'pagetray.box', 'pagetray', 'lightboard'];
+const VOLUMES = ['castlist-data-v1', 'roster-nats-data', 'artifact-shelf-data-v1', 'message-records-data-v1'];
 const REFS: Record<string, string> = {
   'castlist.box': 'ghcr.io/uraitakahito/castlist:v6.4.0',
   'roster-nats': 'nats:2.15.3',
   'artifact-shelf.box': 'ghcr.io/uraitakahito/artifact-shelf:v2.1.1',
+  'message-records.box': 'ghcr.io/uraitakahito/message-records:v5.0.0',
   'pagetray.box': 'ghcr.io/uraitakahito/pagetray:v4.2.0',
   'lightboard': 'ghcr.io/uraitakahito/lightboard:v1.11.0',
 };
 
 /** lightboard の入口（/api/home）の答え。states は上流の id → 状態（書かない上流は up）。 */
-const home = (states: Record<string, string> = {}): string => JSON.stringify({ services: ['castlist', 'artifact-shelf', 'pagetray', 'four-keys', 'actions-stopwatch'].map(id => ({ id, status: { state: states[id] ?? 'up' } })) });
+const home = (states: Record<string, string> = {}): string => JSON.stringify({ services: ['castlist', 'artifact-shelf', 'message-records', 'four-keys', 'actions-stopwatch'].map(id => ({ id, status: { state: states[id] ?? 'up' } })) });
 
 /** roster を動かす環境の様子。containers は名 → 状態（無い名は、無い）。 */
 interface Machine {
@@ -58,7 +60,7 @@ interface Machine {
 const PRESENT: Machine = {
   system: 'running',
   domains: ['box', 'waggle'],
-  containers: { 'castlist.box': 'running', 'roster-nats': 'running', 'artifact-shelf.box': 'running', 'pagetray.box': 'running', 'lightboard': 'running' },
+  containers: { 'castlist.box': 'running', 'roster-nats': 'running', 'artifact-shelf.box': 'running', 'message-records.box': 'running', 'lightboard': 'running' },
   volumes: VOLUMES,
 };
 
@@ -191,7 +193,7 @@ describe('roster setup: 今の環境（みな在って動いている）', () =>
   });
 
   test('--check で作る物があれば、先頭の文は「作る・起こす」と言う', async () => {
-    const { w, ctx } = setupWorld({ ...PRESENT, containers: { 'castlist.box': 'running', 'roster-nats': 'running', 'artifact-shelf.box': 'running', 'pagetray.box': 'running' } });
+    const { w, ctx } = setupWorld({ ...PRESENT, containers: { 'castlist.box': 'running', 'roster-nats': 'running', 'artifact-shelf.box': 'running', 'message-records.box': 'running' } });
     const r = await setup(ctx, { check: true }, fakes());
     expect(r.status).toBe(10);
     expect(w.printed[0]).toBe(`作る・起こす物があります。この folder（${ctx.project}）で次の 1 行を写して打ってください。一覧を見せて [y/N] を 1 度聞き、y で順に作り・起こします（下の物を 1 つずつ打たなくてよい）:`);
@@ -200,7 +202,7 @@ describe('roster setup: 今の環境（みな在って動いている）', () =>
   });
 
   test('止めた手が infra.jsonl の最後なら、止めた時刻とメンバーを注に添える（後で起こした物・落ちた手は見ない）', async () => {
-    const { w, ctx } = setupWorld({ ...PRESENT, containers: { ...PRESENT.containers, 'roster-nats': 'stopped', 'pagetray.box': 'stopped', 'lightboard': 'stopped' } });
+    const { w, ctx } = setupWorld({ ...PRESENT, containers: { ...PRESENT.containers, 'roster-nats': 'stopped', 'message-records.box': 'stopped', 'lightboard': 'stopped' } });
     const at = '2026-12-06T01:23:49.030Z';
     // lightboard: DevOps Engineer メンバーが止めたのが最後（注を付ける）。前の版の字の command も読む。
     ctx.state.append('infra.jsonl', { at: '2026-12-05T00:00:00.000Z', env: 'lightboard', role: 'devops-engineer', key: 'devops', command: 'container start lightboard', status: 0 });
@@ -264,7 +266,7 @@ describe('roster setup: 今の環境（みな在って動いている）', () =>
   });
 
   test('前の名の container だけが在れば「在る」と読み、新しい名で作らない（止まっていれば前の名で起こす）', async () => {
-    const { w, ctx } = setupWorld({ ...PRESENT, containers: { 'castlist': 'stopped', 'roster-nats': 'running', 'artifact-shelf.box': 'running', 'pagetray.box': 'running', 'lightboard': 'running' } });
+    const { w, ctx } = setupWorld({ ...PRESENT, containers: { 'castlist': 'stopped', 'roster-nats': 'running', 'artifact-shelf.box': 'running', 'message-records.box': 'running', 'lightboard': 'running' } });
     const r = await setup(ctx, { check: false }, fakes());
     expect(r.status).toBe(0);
     expect(changes(w)).toEqual(['container start castlist']);
@@ -288,7 +290,7 @@ describe('roster setup: 新しい環境', () => {
     expect(w.printed.join('\n')).toContain('管理者のパスワードを聞きます');
   });
 
-  test('みな無い: 順に作り（image は版と digest で名指す）、NATS・artifact-shelf・pagetray・lightboard の手を via: setup で infra.jsonl に残す', async () => {
+  test('みな無い: 順に作り（image は版と digest で名指す）、NATS・artifact-shelf・message-records・lightboard の手を via: setup で infra.jsonl に残す', async () => {
     const { w, ctx } = setupWorld({ system: 'running', domains: [] });
     const f = fakes();
     const r = await setup(ctx, { check: false }, f);
@@ -302,11 +304,11 @@ describe('roster setup: 新しい環境', () => {
       `container run -d --name roster-nats -p 127.0.0.1:4222:4222 -v roster-nats-data:/data -v ${join(ctx.root, 'nats')}:/etc/nats:ro ${img('nats')} -c /etc/nats/nats-server.conf`,
       'container volume create artifact-shelf-data-v1',
       `container run -d --name artifact-shelf.box -p 127.0.0.1:8801:8080 -p 127.0.0.1:8800:8080 -v artifact-shelf-data-v1:/data -m 200M -c 1 -e ARTIFACT_SHELF_CASTLIST_URL=http://castlist.box:8080 ${img('artifact-shelf')}`,
-      'container volume create pagetray-data-v2',
-      `container run -d --name pagetray.box -p 127.0.0.1:8806:8080 -v pagetray-data-v2:/data -m 200M -c 1 -e PAGETRAY_CASTLIST_URL=http://castlist.box:8080 ${img('pagetray')}`,
-      `container run -d --name lightboard -p 127.0.0.1:8803:8080 -m 200M -c 1 -e LIGHTBOARD_CASTLIST_URL=http://castlist.box:8080 -e LIGHTBOARD_ARTIFACT_SHELF_URL=http://artifact-shelf.box:8080 -e LIGHTBOARD_PAGETRAY_URL=http://pagetray.box:8080 -e LIGHTBOARD_STOPWATCH_VIEW_LINK_URL=http://127.0.0.1:8820 -e LIGHTBOARD_EXCHANGES_SINCE=2026-11-20T12:00:00Z ${img('lightboard')}`,
+      'container volume create message-records-data-v1',
+      `container run -d --name message-records.box -p 127.0.0.1:8806:8080 -v message-records-data-v1:/data -m 200M -c 1 -e MESSAGE_RECORDS_CASTLIST_URL=http://castlist.box:8080 ${img('message-records')}`,
+      `container run -d --name lightboard -p 127.0.0.1:8803:8080 -m 200M -c 1 -e LIGHTBOARD_CASTLIST_URL=http://castlist.box:8080 -e LIGHTBOARD_ARTIFACT_SHELF_URL=http://artifact-shelf.box:8080 -e LIGHTBOARD_MESSAGE_RECORDS_URL=http://message-records.box:8080 -e LIGHTBOARD_STOPWATCH_VIEW_LINK_URL=http://127.0.0.1:8820 -e LIGHTBOARD_EXCHANGES_SINCE=2026-11-20T12:00:00Z ${img('lightboard')}`,
     ]);
-    for (const n of ['castlist', 'artifact-shelf', 'pagetray', 'lightboard', 'nats'] as const) expect(img(n)).toMatch(/:[0-9v.]+@sha256:[0-9a-f]{64}$/);
+    for (const n of ['castlist', 'artifact-shelf', 'message-records', 'lightboard', 'nats'] as const) expect(img(n)).toMatch(/:[0-9v.]+@sha256:[0-9a-f]{64}$/);
     const records = infraLines(ctx);
     expect(records.map(l => l.env)).toEqual(['nats', 'nats', 'artifact-shelf', 'artifact-shelf', 'pagetray', 'pagetray', 'lightboard']);
     expect(records.every(l => l.via === 'setup' && l.status === 0 && l.role === undefined)).toBe(true);
@@ -363,13 +365,13 @@ describe('roster setup: 新しい環境', () => {
   });
 
   test('container system が止まっていて、起こした後が起こすだけなら、聞き直さずに続けて起こす（y は 1 度。t-8xwt）', async () => {
-    const { ctx, w, f } = systemStopped({ ...PRESENT, containers: { 'castlist.box': 'stopped', 'roster-nats': 'stopped', 'artifact-shelf.box': 'stopped', 'pagetray.box': 'stopped', 'lightboard': 'stopped' } });
+    const { ctx, w, f } = systemStopped({ ...PRESENT, containers: { 'castlist.box': 'stopped', 'roster-nats': 'stopped', 'artifact-shelf.box': 'stopped', 'message-records.box': 'stopped', 'lightboard': 'stopped' } });
     const r = await setup(ctx, { check: false }, f);
     expect(f.asked).toHaveLength(1);
     expect(w.printed).toContain('2〜8: container system が止まっている間は見られない。y なら、container system を起こしてから見て、止まっている物を続けて起こす（作る物・管理者のパスワードの要る物・「止めた」の注の物・「止まる」が見つかった時だけ、もう 1 度聞く）');
     expect(w.printed).toContain('起こすだけなので、聞き直さずに続けます');
     expect(f.ttyCalls).toEqual([['container', 'system', 'start']]);
-    expect(changes(w)).toEqual(['castlist.box', 'roster-nats', 'artifact-shelf.box', 'pagetray.box', 'lightboard'].map(n => `container start ${n}`));
+    expect(changes(w)).toEqual(['castlist.box', 'roster-nats', 'artifact-shelf.box', 'message-records.box', 'lightboard'].map(n => `container start ${n}`));
     expect(r.status).toBe(0);
   });
 
@@ -412,7 +414,7 @@ describe('roster setup: 新しい環境', () => {
     expect(r.lines.at(-1)).toContain('済んだ手は在るので飛ばします');
     const made = changes(w);
     expect(made.at(-1)).toBe('container volume create roster-nats-data');
-    expect(made.some(c => c.includes('artifact-shelf') || c.includes('pagetray'))).toBe(false);
+    expect(made.some(c => c.includes('artifact-shelf') || c.includes('message-records'))).toBe(false);
     expect(infraLines(ctx).map(l => [l.env, l.status])).toEqual([['nats', 1]]);
   });
 
@@ -453,7 +455,7 @@ describe('roster setup: 新しい環境', () => {
   test('確かめで lightboard の入口（/api/home）の必ず要る 1 つが up でなければ 1（名で引けていない）。行に up でない物を出す', async () => {
     const { ctx } = setupWorld(PRESENT);
     const f = fakes();
-    // castlist と pagetray には届くが、artifact-shelf に届かない。
+    // castlist と message-records には届くが、artifact-shelf に届かない。
     f.get = url => Promise.resolve(url.endsWith(':8803/api/home') ? { status: 200, body: home({ 'artifact-shelf': 'down' }) } : { status: 200, body: '{}' });
     const r = await setup(ctx, { check: false }, f);
     expect(r.status).toBe(1);
@@ -494,10 +496,10 @@ describe('roster setup: lightboard の入口の上流（t-5f7p の P3）', () =>
   test('必ず要る 1 つが down なら、任意の 2 つが up でも止める（数で数えない。review-1 の指摘 4）', async () => {
     const { ctx } = setupWorld(PRESENT);
     const f = fakes();
-    f.get = url => Promise.resolve(url.endsWith(':8803/api/home') ? { status: 200, body: home({ pagetray: 'down' }) } : { status: 200, body: '{}' });
+    f.get = url => Promise.resolve(url.endsWith(':8803/api/home') ? { status: 200, body: home({ 'message-records': 'down' }) } : { status: 200, body: '{}' });
     const r = await setup(ctx, { check: true }, f);
     expect(r.status).toBe(1);
-    expect(r.lines.join('\n')).toContain('・up でない: pagetray（down）・');
+    expect(r.lines.join('\n')).toContain('・up でない: message-records（down）・');
   });
 
   test('任意の 2 つ（four-keys・actions-stopwatch）は unset・down でも通す', async () => {
@@ -545,12 +547,12 @@ describe('roster setup: 前の名と、確かめの URL・[y/N] の読み（revi
     const { w, ctx } = setupWorld({ ...PRESENT, containers: { 'castlist.box': 'running', 'roster-nats': 'running', 'artifact-shelf.box': 'running', 'pagetray': 'running', 'lightboard': 'running' } });
     const r = await setup(ctx, { check: true }, fakes());
     expect(r.status).toBe(10);
-    expect(w.printed).toContain('6. pagetray（メッセージの記録）: 無い（作る）');
+    expect(w.printed).toContain('6. message-records（メッセージの記録）: 無い（作る）');
     expect(w.printed.join('\n')).not.toContain('前の名 pagetray');
   });
 
   test('前の名が在って確かめが通らない時は、案内で前の名を先に挙げる', async () => {
-    const { ctx } = setupWorld({ ...PRESENT, containers: { 'castlist': 'running', 'roster-nats': 'running', 'artifact-shelf.box': 'running', 'pagetray.box': 'running', 'lightboard': 'running' } });
+    const { ctx } = setupWorld({ ...PRESENT, containers: { 'castlist': 'running', 'roster-nats': 'running', 'artifact-shelf.box': 'running', 'message-records.box': 'running', 'lightboard': 'running' } });
     const f = fakes();
     f.get = url => Promise.resolve(url.endsWith(':8803/api/home') ? { status: 200, body: home({ castlist: 'down' }) } : { status: 200, body: '{}' });
     const r = await setup(ctx, { check: false }, f);
@@ -585,7 +587,7 @@ describe('roster setup: 前の名と、確かめの URL・[y/N] の読み（revi
 
 describe('roster setup: --check で止まった物があっても、動いている物を確かめる（t-53kq の案 A）', () => {
   test('止まっている物と、それに依る lightboard の入口は「確かめていない」と出し、動いている物は確かめる。終了コードは 10 のまま', async () => {
-    const { w, ctx } = setupWorld({ ...PRESENT, containers: { ...PRESENT.containers, 'pagetray.box': 'stopped' } });
+    const { w, ctx } = setupWorld({ ...PRESENT, containers: { ...PRESENT.containers, 'message-records.box': 'stopped' } });
     const seen: string[] = [];
     const f = fakes();
     const get = f.get;
@@ -600,8 +602,8 @@ describe('roster setup: --check で止まった物があっても、動いてい
         '    通った: castlist の /healthz（http://127.0.0.1:8802/healthz・状態 200）',
         '    通った: NATS の JetStream（nats://127.0.0.1:4222・答えた）',
         '    通った: artifact-shelf の /healthz（http://127.0.0.1:8801/healthz・状態 200）',
-        '    確かめていない: pagetray の /healthz（pagetray が止まっている。roster setup が起こした後に確かめる）',
-        '    確かめていない: lightboard の入口（pagetray が止まっている。roster setup が起こした後に確かめる）',
+        '    確かめていない: message-records の /healthz（message-records が止まっている。roster setup が起こした後に確かめる）',
+        '    確かめていない: lightboard の入口（message-records が止まっている。roster setup が起こした後に確かめる）',
         '動いている物の確かめは通りました。止まっている・無い物は、roster setup が起こした後に確かめる',
       ],
       status: 10,
@@ -612,7 +614,7 @@ describe('roster setup: --check で止まった物があっても、動いてい
   });
 
   test('無い物は「無い」と添える', async () => {
-    const { ctx } = setupWorld({ ...PRESENT, containers: { 'castlist.box': 'running', 'roster-nats': 'running', 'artifact-shelf.box': 'running', 'pagetray.box': 'running' } });
+    const { ctx } = setupWorld({ ...PRESENT, containers: { 'castlist.box': 'running', 'roster-nats': 'running', 'artifact-shelf.box': 'running', 'message-records.box': 'running' } });
     const r = await setup(ctx, { check: true }, fakes());
     expect(r.status).toBe(10);
     expect(r.lines).toContain('    確かめていない: lightboard の入口（lightboard が無い。roster setup が起こした後に確かめる）');
@@ -714,7 +716,7 @@ describe('roster setup: 起こし方が運用の docs の 1 行と同じ', () =>
   test.each([
     ['castlist', 'castlist.box', ['127.0.0.1:8802:8080', '127.0.0.1:<port>:8080']],
     ['artifact-shelf', 'artifact-shelf.box', []],
-    ['pagetray', 'pagetray.box', []],
+    ['message-records', 'message-records.box', []],
     ['nats', 'roster-nats', [`${join(ctx.root, 'nats')}:/etc/nats:ro`, '<この repo の checkout>/nats:/etc/nats:ro']],
   ] as const)('%s', (key, name, swap) => {
     const doc = docRun(name);
@@ -736,7 +738,7 @@ describe('roster setup: 起こし方が運用の docs の 1 行と同じ', () =>
 });
 
 describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
-  const PINS: Array<[string, PinnedName]> = [['castlist.box', 'castlist'], ['roster-nats', 'nats'], ['artifact-shelf.box', 'artifact-shelf'], ['pagetray.box', 'pagetray'], ['lightboard', 'lightboard']];
+  const PINS: Array<[string, PinnedName]> = [['castlist.box', 'castlist'], ['roster-nats', 'nats'], ['artifact-shelf.box', 'artifact-shelf'], ['message-records.box', 'message-records'], ['lightboard', 'lightboard']];
   /** 環境変数も持つ container（roster を動かす環境の Apple Container 1.7.1 の inspect の形。2026-12-06）。 */
   const running = (name: string, reference: string, env: string[]): ExecResult => ok(JSON.stringify([{ configuration: { id: name, image: { reference }, initProcess: { environment: env } }, id: name, status: { state: 'running' } }]));
   /** image inspect の形（variants の config に Env と Labels）。 */
@@ -785,7 +787,7 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
       '     作り直す（-e は今の container から写した）:',
       '       container stop lightboard',
       '       container rm lightboard',
-      '       container run -d --name lightboard -p 127.0.0.1:8803:8080 -m 200M -c 1 -e LIGHTBOARD_CASTLIST_URL=http://castlist.box:8080 -e LIGHTBOARD_ARTIFACT_SHELF_URL=http://artifact-shelf.box:8080 -e LIGHTBOARD_PAGETRAY_URL=http://pagetray.box:8080 -e LIGHTBOARD_STOPWATCH_VIEW_LINK_URL=http://127.0.0.1:8820 -e LIGHTBOARD_EXCHANGES_SINCE=2026-11-28T08:21:46Z -e LIGHTBOARD_FOUR_KEYS_URL=http://four-keys.box:8080 <lightboard の image>',
+      '       container run -d --name lightboard -p 127.0.0.1:8803:8080 -m 200M -c 1 -e LIGHTBOARD_CASTLIST_URL=http://castlist.box:8080 -e LIGHTBOARD_ARTIFACT_SHELF_URL=http://artifact-shelf.box:8080 -e LIGHTBOARD_MESSAGE_RECORDS_URL=http://message-records.box:8080 -e LIGHTBOARD_STOPWATCH_VIEW_LINK_URL=http://127.0.0.1:8820 -e LIGHTBOARD_EXCHANGES_SINCE=2026-11-28T08:21:46Z -e LIGHTBOARD_FOUR_KEYS_URL=http://four-keys.box:8080 <lightboard の image>',
       '     確かめる:',
       '       roster setup --check',
       '     通らない時: 前の版（ghcr.io/uraitakahito/lightboard:v0.9.0）を image にして、同じ 1 行で起こし直す',
@@ -794,7 +796,7 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
       '     手順: https://uraitakahito.github.io/roster/operations/ の「セッションの台帳（castlist）」の「castlist の版を上げる」',
       '     先に: callboard を v4.1.0 以上・hexascope を v0.20.0 以上にしてから（3.0.0 は使用量の前の名を外す）',
       '       hexascope は roster setup が見ない。今の版は curl -s http://127.0.0.1:8804/healthz の version で見る',
-      '     先に: callboard を v5.1.0 以上・artifact-shelf を v1.1.0 以上・pagetray を v3.1.0 以上・hexascope を v0.30.0 以上にしてから（5.0.0 は 4.1.0 で非推奨にした前の名の操作と欄を消す）',
+      '     先に: callboard を v5.1.0 以上・artifact-shelf を v1.1.0 以上・message-records（前の名 pagetray）を v3.1.0 以上・hexascope を v0.30.0 以上にしてから（5.0.0 は 4.1.0 で非推奨にした前の名の操作と欄を消す）',
       '     先に: heptascope を v0.35.0 以上にしてから（6.0.0 は frame の受け渡しの名を heptascope/1 に替える。0.34.x までの hexascope はその frame を断り、データが出ない）',
       '       heptascope は roster setup が見ない。今の版は curl -s http://127.0.0.1:8804/healthz の version で見る',
       '     打つ（写し・写しでの試し・作り直し・名を待つ・確かめは命令がする。先に --dry-run で下見し、20（移行がある）なら、出た 1 行の手続き（環境 castlist-migrate）の後に --migrate を付けて打つ）:',
@@ -879,41 +881,56 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
     expect(out).not.toMatch(/先に:|戻せない:|直後に:/);
   });
 
-  test('pagetray の 4.1.0・4.2.0 を越える版上げは、戻せない移行（0005・0006）を言い、setup の段の順に並べる', async () => {
+  test('前の名 pagetray.box（4.x）は「在る」と読み、版を上げる手順は運用の頁の入れ替えだけを指す（作り直しの 1 行を出さない。AI-110）', async () => {
     const { w, ctx } = pinnedWorld();
-    w.answers.set('container inspect pagetray.box', box('pagetray.box', 'running', 'ghcr.io/uraitakahito/pagetray:v4.0.2'));
-    w.answers.set('container network inspect default', { status: 0, stdout: JSON.stringify([{ id: 'default', status: { ipv4Gateway: '192.168.70.1' } }]), stderr: '' });
-    await setup(ctx, { check: true }, fakes());
-    const out = w.printed.join('\n');
-    expect(out).toContain('  1. pagetray  v4.0.2 → v4.2.0');
-    expect(out).toMatch(/戻せない: 4\.1\.0 は起きる時に移行 0005/);
-    expect(out).toMatch(/戻せない: 4\.2\.0 は起きる時に移行 0006/);
-    expect(out).not.toMatch(/先に:|直後に:/);
-    // 写しは置き場の folder（700）に 600 で作る（t-9z75）。
-    expect(out).toContain('mkdir -p -m 700 ~/pagetray-backups');
-    expect(out).toContain('B=~/pagetray-backups/pagetray-$(date +%Y%m%d-%H%M).db');
-    expect(out).toContain('(umask 077 && curl -fsS -o "$B" http://127.0.0.1:8806/api/backup)');
-    expect(out).toContain('       dig +short @192.168.70.1 pagetray.box');
+    w.answers.set('container inspect message-records.box', noContainer('message-records.box'));
+    w.answers.set('container inspect pagetray.box', box('pagetray.box', 'running', 'ghcr.io/uraitakahito/pagetray:v4.2.0'));
+    const r = await setup(ctx, { check: true }, fakes());
+    expect(changes(w)).toEqual([]);
+    expect(r.status).toBe(0);
+    const out = w.printed;
+    expect(out).toContain('6. message-records（メッセージの記録）: 在る（動いている）');
+    expect(out).toContain('    注: 前の名 pagetray.box で動かしている。次に版を上げる時に、名を message-records.box にして起こし直す');
+    const from = out.indexOf('  1. message-records  v4.2.0 → v5.0.0');
+    expect(out.slice(from, from + 4)).toEqual([
+      '  1. message-records  v4.2.0 → v5.0.0',
+      '     打つ人: DevOps Engineer メンバー（container の行の頭に roster infra run pagetray -- を付けて打つ。TPM メンバーに頼む）',
+      '     手順: https://uraitakahito.github.io/roster/operations/ の「メッセージの記録（message-records）」の「pagetray.box から入れ替える」',
+      '     前の名 pagetray.box（volume pagetray-data-v2）から、DB を新しい volume message-records-data-v1 に写して入れ替える（5.0.0 は前の名の環境変数があると起きず、DB の file の名も替わる）。作り直しの 1 行では上げない。前の container と volume は消さない（戻す道）',
+    ]);
+    expect(out.join('\n')).not.toMatch(/container (stop|rm) pagetray\.box|container run -d --name message-records\.box/);
+  });
+
+  test('前の名の鍵（LIGHTBOARD_PAGETRAY_URL）は、lightboard を作り直す 1 行に写さない（新しい鍵だけを渡す。AI-110）', () => {
+    const { ctx } = pinnedWorld();
+    const run = serviceRuns(ctx, CASTLIST).lightboard;
+    const image = pinnedImage(ctx.root, 'lightboard');
+    const { argv } = carryEnv(run, image, { name: 'lightboard', reference: 'ghcr.io/uraitakahito/lightboard:v1.8.0', env: LIGHTBOARD_ENV, imageEnv: [PATH, 'LIGHTBOARD_LISTEN=0.0.0.0:8080'] }, [], ['LIGHTBOARD_PAGETRAY_URL']);
+    expect(argv).toContain('LIGHTBOARD_MESSAGE_RECORDS_URL=http://message-records.box:8080');
+    expect(argv.join(' ')).not.toContain('PAGETRAY');
+    // 前の鍵のほかに足した -e（four-keys）は、今までどおり写す。
+    expect(argv).toContain('LIGHTBOARD_FOUR_KEYS_URL=http://four-keys.box:8080');
   });
 
   test('DNS の番地が引けなければ、古い番地を出さず、訳と、番地の見方を出す（t-6kws）', async () => {
     const { w, ctx } = pinnedWorld();
-    w.answers.set('container inspect pagetray.box', box('pagetray.box', 'running', 'ghcr.io/uraitakahito/pagetray:v2.9.0'));
+    w.answers.set('container inspect artifact-shelf.box', box('artifact-shelf.box', 'running', 'ghcr.io/uraitakahito/artifact-shelf:v1.0.0'));
     w.answers.set('container network inspect default', { status: 1, stdout: '', stderr: 'Error: XPC connection error' });
     await setup(ctx, { check: true }, fakes());
     expect(w.printed).toContain('       DNS の番地が引けない（container network inspect default: Error: XPC connection error）。container network inspect default の status.ipv4Gateway を <番地> に入れて打つ:');
-    expect(w.printed).toContain('       dig +short @<番地> pagetray.box');
+    expect(w.printed).toContain('       dig +short @<番地> artifact-shelf.box');
     expect(w.printed.join('\n')).not.toMatch(/dig \+short @\d/);
   });
 
-  test('先に上げる読む側が同じ回で上がるなら、その番号を添える（画面のサーバーが callboard でなくなった後も、pagetray で見る）', async () => {
+  test('先に上げる読む側が同じ回で上がるなら、その番号を添える（画面のサーバーが callboard でなくなった後も、メッセージの記録で見る）', async () => {
     const { w, ctx } = pinnedWorld();
     w.answers.set('container inspect castlist.box', box('castlist.box', 'running', 'ghcr.io/uraitakahito/castlist:v4.1.1'));
+    w.answers.set('container inspect message-records.box', noContainer('message-records.box'));
     w.answers.set('container inspect pagetray.box', box('pagetray.box', 'running', 'ghcr.io/uraitakahito/pagetray:v3.0.0'));
     await setup(ctx, { check: true }, fakes());
     const out = w.printed.join('\n');
-    expect(out).toMatch(/ {2}1\. pagetray {2}v3\.0\.0 → /);
-    expect(out).toContain('（5.0.0 は 4.1.0 で非推奨にした前の名の操作と欄を消す）。pagetray は上の 1\n');
+    expect(out).toMatch(/ {2}1\. message-records {2}v3\.0\.0 → /);
+    expect(out).toContain('（5.0.0 は 4.1.0 で非推奨にした前の名の操作と欄を消す）。message-records は上の 1\n');
   });
 
   test('4.1.1 からの上げは、5.0.0 の読む側の先の上げと戻せない移行 0009 を言い、写しで先に試す。4.1.0 の直後の替えは言わない（t-2gjz）', async () => {
@@ -922,7 +939,7 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
     await setup(ctx, { check: true }, fakes());
     const out = w.printed.join('\n');
     expect(out).toContain('  1. castlist  v4.1.1 → v6.4.0');
-    expect(out).toContain('     先に: callboard を v5.1.0 以上・artifact-shelf を v1.1.0 以上・pagetray を v3.1.0 以上・hexascope を v0.30.0 以上にしてから（5.0.0 は 4.1.0 で非推奨にした前の名の操作と欄を消す）\n');
+    expect(out).toContain('     先に: callboard を v5.1.0 以上・artifact-shelf を v1.1.0 以上・message-records（前の名 pagetray）を v3.1.0 以上・hexascope を v0.30.0 以上にしてから（5.0.0 は 4.1.0 で非推奨にした前の名の操作と欄を消す）\n');
     expect(out).toContain('       hexascope は roster setup が見ない。今の版は curl -s http://127.0.0.1:8804/healthz の version で見る');
     expect(out).toContain('     先に試す: ');
     expect(out).toContain('       ↑ 戻せない: 5.0.0 は起きる時に移行 0009（表と列の名をセッションの名に替える）を当てる。');
@@ -999,10 +1016,10 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
 
   test('止まっていて版が違う物は、写しの前に今の版のまま起こす 1 行を出す', async () => {
     const { w, ctx } = pinnedWorld();
-    w.answers.set('container inspect pagetray.box', box('pagetray.box', 'stopped', 'ghcr.io/uraitakahito/pagetray:v2.9.0'));
+    w.answers.set('container inspect artifact-shelf.box', box('artifact-shelf.box', 'stopped', 'ghcr.io/uraitakahito/artifact-shelf:v1.0.0'));
     await setup(ctx, { check: true }, fakes());
     const out = w.printed;
-    const start = out.indexOf('       container start pagetray.box');
+    const start = out.indexOf('       container start artifact-shelf.box');
     expect(out[start - 1]).toBe('     今は止まっているので、写しを取るために、先に今の版のまま起こす:');
     expect(out[start + 1]).toBe('     写しを取る（落ちたら、先へ進まない）:');
   });
@@ -1135,7 +1152,7 @@ describe('roster setup: 設定が宣言した container（段 8。t-cqm7）', ()
   });
 
   test('--check で 11 個がみな止まっていれば、先頭に 1 行、段は名と状態だけ（authzdesk は起こす名を添える。材料の B。t-8xwt）', async () => {
-    const m: Machine = { ...PRESENT, containers: { 'castlist.box': 'stopped', 'roster-nats': 'stopped', 'artifact-shelf.box': 'stopped', 'pagetray.box': 'stopped', 'lightboard': 'stopped' } };
+    const m: Machine = { ...PRESENT, containers: { 'castlist.box': 'stopped', 'roster-nats': 'stopped', 'artifact-shelf.box': 'stopped', 'message-records.box': 'stopped', 'lightboard': 'stopped' } };
     const { w, ctx } = declaredWorld({ 'heptascope': 'stopped', 'authzdesk-pg.box': 'stopped', 'authzdesk-openfga.box': 'stopped', 'authzdesk.box': 'stopped' }, { m });
     const r = await setup(ctx, { check: true }, fakes());
     // みな止まっていれば、どれも確かめない（t-53kq の案 A）。
@@ -1145,8 +1162,8 @@ describe('roster setup: 設定が宣言した container（段 8。t-cqm7）', ()
         '    確かめていない: castlist の /healthz（castlist が止まっている。roster setup が起こした後に確かめる）',
         '    確かめていない: NATS の JetStream（NATS が止まっている。roster setup が起こした後に確かめる）',
         '    確かめていない: artifact-shelf の /healthz（artifact-shelf が止まっている。roster setup が起こした後に確かめる）',
-        '    確かめていない: pagetray の /healthz（pagetray が止まっている。roster setup が起こした後に確かめる）',
-        '    確かめていない: lightboard の入口（castlist が止まっている・artifact-shelf が止まっている・pagetray が止まっている・lightboard が止まっている。roster setup が起こした後に確かめる）',
+        '    確かめていない: message-records の /healthz（message-records が止まっている。roster setup が起こした後に確かめる）',
+        '    確かめていない: lightboard の入口（castlist が止まっている・artifact-shelf が止まっている・message-records が止まっている・lightboard が止まっている。roster setup が起こした後に確かめる）',
         '    確かめていない: authzdesk（止まっている。roster setup が起こした後に確かめる）',
         '    確かめていない: heptascope（止まっている。roster setup が起こした後に確かめる）',
         '動いている物がありません。roster setup が起こした後に確かめる',
@@ -1163,7 +1180,7 @@ describe('roster setup: 設定が宣言した container（段 8。t-cqm7）', ()
       '3. castlist（セッションの台帳）: 止まっている（起こす）',
       '4. NATS（メンバーどうしのメッセージ）: 止まっている（起こす）',
       '5. artifact-shelf（ページの置き場）: 止まっている（起こす）',
-      '6. pagetray（メッセージの記録）: 止まっている（起こす）',
+      '6. message-records（メッセージの記録）: 止まっている（起こす）',
       '7. lightboard（画面）: 止まっている（起こす）',
       '8. 設定が宣言した container（authzdesk）: 止まっている（起こす: authzdesk-pg.box・authzdesk-openfga.box・authzdesk.box）',
       '8. 設定が宣言した container（heptascope）: 止まっている（起こす）',
