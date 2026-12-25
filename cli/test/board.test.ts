@@ -91,15 +91,17 @@ describe('画面のサーバーを作る 1 行', () => {
       LIGHTBOARD_PAGETRAY_URL: 'http://pagetray.box:8080',
       LIGHTBOARD_FOUR_KEYS_URL: 'http://four-keys.box:8080',
       LIGHTBOARD_ACTIONS_STOPWATCH_URL: 'http://actions-stopwatch.box:8809',
+      LIGHTBOARD_STOPWATCH_VIEW_LINK_URL: 'http://127.0.0.1:8820',
       LIGHTBOARD_EXCHANGES_SINCE: '2026-11-28T08:21:46Z',
     });
     expect(argv.at(-1)).toMatch(/^ghcr\.io\/uraitakahito\/lightboard:v[^@]+@sha256:[0-9a-f]{64}$/);
   });
 
-  test('lightboard: 設定に無い任意の聞く先は渡さない', () => {
+  test('lightboard: 設定に無い任意の聞く先は渡さない（stopwatch-view の link の頭は、設定に依らずいつも渡す）', () => {
     const e = envs(boardRun(ctxWith({ fourKeysUrl: 'http://four-keys.box:8080' }), BOARDS.lightboard));
     expect(e.LIGHTBOARD_FOUR_KEYS_URL).toBe('http://four-keys.box:8080');
     expect(e).not.toHaveProperty('LIGHTBOARD_ACTIONS_STOPWATCH_URL');
+    expect(e.LIGHTBOARD_STOPWATCH_VIEW_LINK_URL).toBe('http://127.0.0.1:8820');
     expect(e.LIGHTBOARD_EXCHANGES_SINCE).toBe('2026-12-24T01:02:03Z');
   });
 });
