@@ -173,7 +173,7 @@ disable-model-invocation: true
 
 ## 5. 起こし直し
 
-この skill を直した後の新しい文は、次に `/tpm` を呼ぶか、`roster start` で起こし直すまで届かない（skill の本文は呼んだときに読まれる）。`roster` の命令は、main を pull すれば次から新しいコードで動く。
+この skill を直した後の新しい文は、次に `/tpm` を呼ぶか、`roster start` で起こし直すまで届かない（skill の本文は呼んだときに読まれる）。`roster` の命令は、main を pull すれば、次に実行した時から変更が反映される。
 
 ## 6. 監査
 
