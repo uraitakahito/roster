@@ -117,7 +117,7 @@ export async function markEscalated(ctx: Context, page: string): Promise<string[
   return await replyMark(ctx, page, 'waiting', 'tpm', '上げた（TPM メンバーの返事待ち）にした');
 }
 
-/** TPM メンバーが「直すべき」を受けずに進めると決めた時（roster review allow）: レビューのページの「上げた」を「決まった」にする（roster page reply --answered --on tpm と同じ）。 */
+/** TPM メンバーが「Needs changes」を受けずに進めると決めた時（roster review allow）: レビューのページの「上げた」を「決まった」にする（roster page reply --answered --on tpm と同じ）。 */
 export async function markAllowed(ctx: Context, page: string): Promise<string[]> {
   return await replyMark(ctx, page, 'answered', 'tpm', '決まったにした');
 }

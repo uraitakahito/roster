@@ -28,7 +28,7 @@ const AGAIN = '見直しを頼んでください（直しや rebase だけなら
 
 /**
  * merge してよいかを判じる（gh を打たない）。PR が開いていて draft でなく、その PR（pullKey で揃える）のいちばん新しい頼みの判定が
- * 「よい」か「気になる所あり」（「直すべき」でも roster review allow の記録があれば）で、レビューのメンバーが見た commit が今の head と同じ時だけ通す。
+ * 「Approved」か「Concerns」（「Needs changes」でも roster review allow の記録があれば）で、レビューのメンバーが見た commit が今の head と同じ時だけ通す。
  */
 export function judgeMerge(reviews: Review[], url: string, pr: PrView): MergeJudge {
   const no = (why: string): MergeJudge => ({ ok: false, why: `${why}。merge していません` });
@@ -95,7 +95,7 @@ export interface MergePlan {
  * gh pr view で読んだ PR を judgeMerge で判じる・merge の方法。通らなければ TpmError。roster pr merge と roster ship が使う。
  */
 export function prepareMerge(ctx: Context, url: string, options: { method?: MergeMethod, notMine?: string }, command = 'roster pr merge'): MergePlan {
-  // 見る者（Staff Engineer メンバー）と Auditor は merge しない（自分で「よい」を返して merge できないように）。
+  // 見る者（Staff Engineer メンバー）と Auditor は merge しない（自分で「Approved」を返して merge できないように）。
   const role = envOf(ctx.env, 'ROLE');
   if (role === 'staff-engineer' || role === 'auditor') throw new TpmError(`${role === 'auditor' ? 'Auditor' : 'Staff Engineer メンバー'}は ${command} を打ちません（merge は PR を出したメンバーがする）`);
   const pull = parsePullName(url);

@@ -316,7 +316,7 @@ describe('roster report review', () => {
       expect.stringMatching(/^置き場の印: レビュー済みにした http:\/\/127\.0\.0\.1:8801\/.+\/AI-8\/brief-1\.html$/) as string,
       '状態: 回答待ち(レビュー): 次の頼み',
     ]);
-    expect(w.posted('file:1').at(-1)).toMatchObject({ from: 'レビュー AI-8: 計画 plan-1', text: `【review】${page} 判定: 気になる所あり（concerns）／一言: Key の形に抜けが 1 つ／頼み: #1` });
+    expect(w.posted('file:1').at(-1)).toMatchObject({ from: 'レビュー AI-8: 計画 plan-1', text: `【review】${page} 判定: Concerns／一言: Key の形に抜けが 1 つ／頼み: #1` });
     expect(texts(w, 'file:tpm')).toEqual([]);
     expect(readReviews(w.tpm)[0]).toMatchObject({ n: 1, verdict: 'concerns', page, summary: 'Key の形に抜けが 1 つ', reviewedAt: '2026-11-20T12:07:00.000Z' });
     expect(w.wire.status('file:2')?.wait).toBe('回答待ち(レビュー): 次の頼み');
@@ -429,26 +429,26 @@ describe('roster ask tpm --review（判定を受けずに上げる）', () => {
       `置き場の印: 上げた（TPM メンバーの返事待ち）にした ${page}`,
       '状態: 回答待ち(TPM): レビューの食い違い',
     ]);
-    expect(texts(w, 'file:tpm')).toEqual([`【ask-tpm】レビュー #1（判定: 直すべき。${page}）を受けない: 指摘 1 は依頼書の範囲の外。お勧め: 直さない`]);
+    expect(texts(w, 'file:tpm')).toEqual([`【ask-tpm】レビュー #1（判定: Needs changes。${page}）を受けない: 指摘 1 は依頼書の範囲の外。お勧め: 直さない`]);
     expect(readReviews(w.tpm)[0]).toMatchObject({ n: 1, verdict: 'reject', escalatedAt: '2026-11-20T12:15:00.000Z' });
     // 2 度目に上げても、最初に上げた時刻を残す
     w.se.now = () => new Date('2026-11-20T12:40:00.000Z');
     await askTpm(w.se, { text: '訳を足す', waitingFor: 'レビューの食い違い', review: 1 });
     expect(readReviews(w.tpm)[0]?.escalatedAt).toBe('2026-11-20T12:15:00.000Z');
     expect(reviewList(w.tpm, { key: 'AI-8' })).toEqual([
-      `#1  AI-8  直すべき・TPM メンバーに上げた  ${w.plan}  11-20 12:00 に頼んだ・7 分で返った  ${page}`,
-      '頼み 1 件: よい 0・気になる所あり 0・直すべき 1・見られなかった 0・まだ 0・TPM メンバーに上げた 1',
+      `#1  AI-8  Needs changes・TPM メンバーに上げた  ${w.plan}  11-20 12:00 に頼んだ・7 分で返った  ${page}`,
+      '頼み 1 件: Approved 0・Concerns 0・Needs changes 1・Not assessed 0・まだ 0・TPM メンバーに上げた 1',
     ]);
   });
 
-  test('自分の課題の、「直すべき」が返った頼みの番号だけを受ける', async () => {
+  test('自分の課題の、「Needs changes」が返った頼みの番号だけを受ける', async () => {
     const w = await asked();
     await expect(askTpm(w.se, { text: 'x', waitingFor: 'a', review: 1 })).rejects.toThrow(/レビュー #1 は、まだ判定が返っていません。送っていません/);
     await expect(askTpm(w.se, { text: 'x', waitingFor: 'a', review: 9 })).rejects.toThrow(/--review は、自分の課題（AI-8）のレビューの頼みの番号にしてください/);
     w.tpm.state.write('reviews/2.jsonc', { n: 2, key: 't-a3b4', url: PR, by: 'SWE t-a3b4', askedAt: '2026-11-20T11:59:00.000Z', verdict: 'reject', page: 'http://127.0.0.1:8801/p/t-a3b4/review-1.html' });
     await expect(askTpm(w.se, { text: 'x', waitingFor: 'a', review: 2 })).rejects.toThrow(/--review は、自分の課題（AI-8）のレビューの頼みの番号にしてください/);
     await reportReview(w.staff, { url: await w.put(w.staff, 'review'), verdict: 'concerns', summary: '気になる' });
-    await expect(askTpm(w.se, { text: 'x', waitingFor: 'a', review: 1 })).rejects.toThrow(/レビュー #1 の判定は「気になる所あり」です。--review で上げるのは「直すべき」を受けない時だけです/);
+    await expect(askTpm(w.se, { text: 'x', waitingFor: 'a', review: 1 })).rejects.toThrow(/レビュー #1 の判定は「Concerns」です。--review で上げるのは「Needs changes」を受けない時だけです/);
     expect(texts(w, 'file:tpm')).toEqual([]);
   });
 });
@@ -462,9 +462,9 @@ describe('roster review list', () => {
     w.se.now = () => new Date('2026-11-20T12:10:00.000Z');
     await askReview(w.se, { url: PR });
     expect(reviewList(w.tpm, {})).toEqual([
-      `#1  AI-8  気になる所あり  ${w.plan}  11-20 12:00 に頼んだ・7 分で返った  ${page}`,
+      `#1  AI-8  Concerns  ${w.plan}  11-20 12:00 に頼んだ・7 分で返った  ${page}`,
       `#2  AI-8  まだ（Staff Engineer メンバーが見ている）  ${PR}  11-20 12:10 に頼んだ`,
-      '頼み 2 件: よい 0・気になる所あり 1・直すべき 0・見られなかった 0・まだ 1・TPM メンバーに上げた 0',
+      '頼み 2 件: Approved 0・Concerns 1・Needs changes 0・Not assessed 0・まだ 1・TPM メンバーに上げた 0',
       '結果の【done】を出した課題 0 件のうち、レビューを頼んでいない課題: 0 件',
     ]);
     expect(reviewList(w.tpm, { key: 'AI-9' })).toEqual(['AI-9 のレビューの頼みは無い']);
@@ -842,7 +842,7 @@ describe('見た commit・まとめた頼み・軽い見方・review allow（t-p
     at(w.staff, '12:20');
     const first = await verdictOf(w, 'reject', 3);
     expect(first.at(-1)).toBe('同じ依頼書の頼みが、あと 1 件返っていません（#2。roster report review --review <番号>）');
-    expect(texts(w, 'file:1').at(-1)).toMatch(/判定: 直すべき（reject）／一言: 見た／頼み: #3$/);
+    expect(texts(w, 'file:1').at(-1)).toMatch(/判定: Needs changes／一言: 見た／頼み: #3$/);
     // 依頼書のレビュー待ちは、残りを返すまで外さない
     expect(first.some(l => l.startsWith('置き場の印: レビュー済みにした'))).toBe(false);
     at(w.staff, '12:30');
@@ -862,7 +862,7 @@ describe('見た commit・まとめた頼み・軽い見方・review allow（t-p
     const again = readReviews(w.tpm)[2];
     expect(again).toMatchObject({ n: 3, askedHead: H2, light: true });
     const html = readFileSync((await pagePath(w.tpm, again?.brief ?? ''))[0] ?? '', 'utf8');
-    expect(html).toContain(`見直し: 前の頼み #2（気になる所あり・見た 1a2b3c4。前の判定からの差分を見る（roster review checkout で出してから）: <code>roster review git --repo r -- diff ${H1}..refs/remotes/pull/7</code>）`);
+    expect(html).toContain(`見直し: 前の頼み #2（Concerns・見た 1a2b3c4。前の判定からの差分を見る（roster review checkout で出してから）: <code>roster review git --repo r -- diff ${H1}..refs/remotes/pull/7</code>）`);
     // compare が読めない（偽の gh の既定は {}）時は、差の数を載せない
     expect(html).not.toContain('GitHub の compare');
   });
@@ -903,7 +903,7 @@ describe('見た commit・まとめた頼み・軽い見方・review allow（t-p
     expect(both).toContain('roster watch pr <PR の URL> --timeout 0');
   });
 
-  test('前の頼みが別の課題の Key でも、前の判定が「見られなかった」でも、見直しとみなす（t-rx6q）', async () => {
+  test('前の頼みが別の課題の Key でも、前の判定が「Not assessed」でも、見直しとみなす（t-rx6q）', async () => {
     const w = await prAsked();
     await verdictOf(w, 'not-assessed');
     patchReview(w.tpm, 2, { key: 'AI-9' });
@@ -965,7 +965,7 @@ describe('見た commit・まとめた頼み・軽い見方・review allow（t-p
     }
   });
 
-  test('review allow: 役割の無い session から、上げた「直すべき」だけを受け、allowed を書いてページを「決まった」にする', async () => {
+  test('review allow: 役割の無い session から、上げた「Needs changes」だけを受け、allowed を書いてページを「決まった」にする', async () => {
     const w = await asked();
     const page = await w.put(w.staff, 'review');
     await reportReview(w.staff, { url: page, verdict: 'approve', summary: 'よい' });
@@ -978,14 +978,14 @@ describe('見た commit・まとめた頼み・軽い見方・review allow（t-p
     await reportReview(w.staff, { url: rejected, verdict: 'reject', summary: '依頼と違う' });
     // 役割の有るメンバーからは打てない
     await expect(reviewAllow(w.se, 2, { note: '進める' })).rejects.toThrow(/役割の無い session（TPM メンバー・Product Manager の terminal）だけが打ちます/);
-    // 「直すべき」でない頼み・上げていない頼みは受けない
-    await expect(reviewAllow(w.tpm, 1, { note: '進める' })).rejects.toThrow('レビュー #1 の判定は「よい」です。roster review allow が受けるのは「直すべき」だけです');
+    // 「Needs changes」でない頼み・上げていない頼みは受けない
+    await expect(reviewAllow(w.tpm, 1, { note: '進める' })).rejects.toThrow('レビュー #1 の判定は「Approved」です。roster review allow が受けるのは「Needs changes」だけです');
     await expect(reviewAllow(w.tpm, 2, { note: '進める' })).rejects.toThrow(/レビュー #2 は、TPM メンバーに上げられていません/);
     at(w.se, '12:25');
     await askTpm(w.se, { text: '範囲の外', waitingFor: 'レビューの食い違い', review: 2 });
     at(w.tpm, '12:30');
     expect(await reviewAllow(w.tpm, 2, { note: '指摘は範囲の外。次の課題で直す', url: w.plan })).toEqual([
-      `レビュー #2 の「直すべき」を受けずに進めると書いた（${PR}）。merge は roster pr merge で打つ（見た commit の後に commit が入れば止まる）`,
+      `レビュー #2 の「Needs changes」を受けずに進めると書いた（${PR}）。merge は roster pr merge で打つ（見た commit の後に commit が入れば止まる）`,
       `置き場の印: 決まったにした ${rejected}`,
     ]);
     expect(readReviews(w.tpm)[1]?.allowed).toEqual({ by: 'tpm', at: '2026-11-20T12:30:00.000Z', note: '指摘は範囲の外。次の課題で直す', page: w.plan });

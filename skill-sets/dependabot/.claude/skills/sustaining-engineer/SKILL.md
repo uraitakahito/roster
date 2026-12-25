@@ -78,7 +78,7 @@ node "${CLAUDE_SKILL_DIR}/../../../../../cli/src/release-age.ts" <config.owner>/
 
 CI が全部緑で、2 の判定が 0 のとき:
 
-1. レビューを頼む: `roster ask review --url <PR の URL> --light`（protocol.md の「レビュー」。Dependabot の PR もみな頼む）。判定（【review】）が届くまで待つ。「直すべき」「見られなかった」なら、protocol.md の「レビュー」の表のとおりに扱う。
+1. レビューを頼む: `roster ask review --url <PR の URL> --light`（protocol.md の「レビュー」。Dependabot の PR もみな頼む）。判定（【review】）が届くまで待つ。「Needs changes」「Not assessed」なら、protocol.md の「レビュー」の表のとおりに扱う。
 2. merge を頼む（判定の頼みの番号と判定を書く）:
 
 ```sh

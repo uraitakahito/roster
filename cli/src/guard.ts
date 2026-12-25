@@ -1184,7 +1184,7 @@ export function judge(asked: Asked): Verdict {
   }
   // (10) 判定の守りを外す命令（役割の有るメンバーだけ。役割は hook の process の物で見るので、命令の前の ROSTER_ROLE= では外れない）。
   if (asked.role !== undefined && commands.some(allowsReview)) {
-    return { allow: false, reason: 'roster review allow は、役割の無い session（TPM メンバー・Product Manager の terminal）だけが打ちます。上げた「直すべき」は、roster ask tpm --review <番号> で TPM メンバーに上げてください。' };
+    return { allow: false, reason: 'roster review allow は、役割の無い session（TPM メンバー・Product Manager の terminal）だけが打ちます。上げた「Needs changes」は、roster ask tpm --review <番号> で TPM メンバーに上げてください。' };
   }
   if (asked.role !== undefined && spoofsWorkspace(asked.command)) {
     return { allow: false, reason: '役割と Key はメンバーの物を使ってください。roster の命令は役割と Key を環境変数（ROSTER_ROLE・ROSTER_KEY）で見分けるので、命令の前の ROSTER_ROLE=・ROSTER_KEY=・env -u・env -i と、export・unset で替えると、メンバーの物でない役割と Key で動きます。' };

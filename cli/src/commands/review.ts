@@ -1,6 +1,6 @@
 // roster review list: レビューの頼みと判定を、数で読む（reviews.ts の記録）。読むだけなので、どのメンバーも打てる。
 // roster review cli: 課題ごとに、レビューのメンバーを起こす CLI（Codex CLI か Claude Code）を名指す（役割の無い session だけ。AI-82）。
-// roster review allow: メンバーが上げた「直すべき」を、TPM メンバーが受けずに進めると決めた時に書く（役割の無い session だけ）。
+// roster review allow: メンバーが上げた「Needs changes」を、TPM メンバーが受けずに進めると決めた時に書く（役割の無い session だけ）。
 import type { Command } from 'commander';
 import { createContext, type Context } from '../context.ts';
 import { patchReview, readReviews, recordHead, sameTarget, VERDICTS, type Review, type Verdict } from '../reviews.ts';
@@ -70,15 +70,15 @@ export function openReviewLines(ctx: Context, key: string): string[] {
 }
 
 /**
- * メンバーが roster ask tpm --review で上げた「直すべき」を、TPM メンバーが受けずに進めると決めた事を、頼みの記録（allowed）に書き、
+ * メンバーが roster ask tpm --review で上げた「Needs changes」を、TPM メンバーが受けずに進めると決めた事を、頼みの記録（allowed）に書き、
  * レビューのページの「上げた」を「決まった」にする（roster page reply --answered --on tpm と同じ）。roster pr merge は、これがあれば
- * 「直すべき」でも通す（見た commit の確かめは残る）。打てるのは役割の無い session（TPM メンバー・Product Manager の terminal）だけ。
+ * 「Needs changes」でも通す（見た commit の確かめは残る）。打てるのは役割の無い session（TPM メンバー・Product Manager の terminal）だけ。
  */
 export async function reviewAllow(ctx: Context, n: number, options: { note: string, url?: string }): Promise<string[]> {
   if (envOf(ctx.env, 'ROLE')) throw new TpmError('roster review allow は、役割の無い session（TPM メンバー・Product Manager の terminal）だけが打ちます。メンバーは roster ask tpm --review <番号> で TPM メンバーに上げてください');
   const review = readReviews(ctx).find(r => r.n === n);
   if (review === undefined) throw new TpmError(`レビューの頼み #${n} はありません（roster review list で見る）`);
-  if (review.verdict !== 'reject') throw new TpmError(`レビュー #${n} の判定は「${review.verdict === undefined ? 'まだ' : VERDICTS[review.verdict]}」です。roster review allow が受けるのは「直すべき」だけです`);
+  if (review.verdict !== 'reject') throw new TpmError(`レビュー #${n} の判定は「${review.verdict === undefined ? 'まだ' : VERDICTS[review.verdict]}」です。roster review allow が受けるのは「Needs changes」だけです`);
   if (review.escalatedAt === undefined) throw new TpmError(`レビュー #${n} は、TPM メンバーに上げられていません。受けるのは、メンバーが roster ask tpm --review ${n} で上げた頼みだけです`);
   if (review.allowed !== undefined) throw new TpmError(`レビュー #${n} は、もう進めると決めてあります（${review.allowed.by}・${review.allowed.at}: ${review.allowed.note}）。書き替えていません`);
   // roster pr merge は、いちばん新しい頼みだけで判じる。古い頼みに書いても効かないので断る。
@@ -89,7 +89,7 @@ export async function reviewAllow(ctx: Context, n: number, options: { note: stri
   const at = ctx.now().toISOString();
   patchReview(ctx, n, { allowed: { by: actor(ctx.env).by, at, note, ...(options.url === undefined ? {} : { page: options.url }) } });
   return [
-    `レビュー #${n} の「直すべき」を受けずに進めると書いた（${review.url}）。merge は roster pr merge で打つ（見た commit の後に commit が入れば止まる）`,
+    `レビュー #${n} の「Needs changes」を受けずに進めると書いた（${review.url}）。merge は roster pr merge で打つ（見た commit の後に commit が入れば止まる）`,
     ...(review.page === undefined ? [] : await markAllowed(ctx, review.page)),
   ];
 }
@@ -137,7 +137,7 @@ export function registerReview(program: Command, print: (lines: string[]) => voi
   review.command('list').description('頼みごとの行と、合わせた数（頼んだ回数・判定ごとの数・レビューを頼んでいない課題）')
     .option('--key <Key>', 'その課題の頼みだけ')
     .action((options: { key?: string }) => print(reviewList(createContext(), options)));
-  review.command('allow <番号>').description('（役割の無い session）メンバーが上げた「直すべき」を、受けずに進めると決めた事を書き、レビューのページを「決まった」にする（roster pr merge が通す）')
+  review.command('allow <番号>').description('（役割の無い session）メンバーが上げた「Needs changes」を、受けずに進めると決めた事を書き、レビューのページを「決まった」にする（roster pr merge が通す）')
     .requiredOption('--note <決めたこと>', '決めたこと')
     .option('--url <ページ>', '決めたことを書いたページ')
     .action(async (n: string, options: { note: string, url?: string }) => {

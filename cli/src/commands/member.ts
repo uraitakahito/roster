@@ -184,7 +184,7 @@ export async function memberClose(ctx: Context, name: string): Promise<string[]>
   const alive = member.address !== undefined && isAlive(ctx, member.address);
   if (alive && !hasEnded(ctx, member)) throw new TpmError(`${key} のメンバーは、まだ片付けの終わり（【end】）を送っていません。閉じていません。roster member dismiss ${name} で片付けの指示を送り、【end】を受けてから閉じてください`);
   // そのメンバーが頼んで、まだ返っていないレビュー。居るメンバーは、返してから閉じる。居場所の無いメンバーの頼みは、返す相手が居ないので取り下げる
-  // （判定「見られなかった」と訳を書く。残すと、誰も返せない頼みが、数と置き場の印に残り続ける）。
+  // （判定「Not assessed」と訳を書く。残すと、誰も返せない頼みが、数と置き場の印に残り続ける）。
   const pending = openReviews(ctx, key);
   if (alive && pending.length > 0) throw new TpmError(`${key} のメンバーが頼んだレビューが、まだ返っていません（${pending.map(r => `#${r.n}`).join('・')}）。閉じていません。roster report review で返してから閉じてください`);
   const reviewedAt = ctx.now().toISOString();

@@ -187,19 +187,21 @@ Auditor（監査のメンバー。居場所の題 `Audit` で Product Manager �
 
 | 判定 | 意味 | 課題のメンバーのすること |
 |---|---|---|
-| よい（`approve`） | このまま進めてよい | 進む |
-| 気になる所あり（`concerns`） | 直した方がよい所がある | 指摘ごとに、直す・直さない（訳）を決めて進む |
-| 直すべき（`reject`） | このまま進めると害がある | 直して、見直しを頼む（もう 1 度 `roster ask review`）。受けないなら、自分で決めずに TPM メンバーに上げる（下） |
-| 見られなかった（`not-assessed`） | 材料が足りない・読めない | 足りない物を足して、頼み直す |
+| Approved（`approve`） | 問題なし。このまま進めてよい | 進む |
+| Concerns（`concerns`） | 気になる所あり。直した方がよい所がある | 指摘ごとに、直す・直さない（訳）を決めて進む |
+| Needs changes（`reject`） | 直しが要る。このまま進めると害がある | 直して、見直しを頼む（もう 1 度 `roster ask review`）。受けないなら、自分で決めずに TPM メンバーに上げる（下） |
+| Not assessed（`not-assessed`） | 判じられない。材料が足りない・読めない | 足りない物を足して、頼み直す |
+
+- 判定の字は、日本語の文の中でも英語のまま書く（メッセージ・課題の記録・lightboard の画面も同じ字）。前の字は「よい」「気になる所あり」「直すべき」「見られなかった」（2026-12-25 まで。それまでのメッセージ・記録・ページには前の字が残る）。
 
 - **レビューは助言で、課題のメンバーを縛らない。** 受けるか・直すかは課題のメンバーが決める。
-- **意見がぶつかった時だけ、TPM メンバーに上げる。** 課題のメンバーが「直すべき」を受けない時は、自分で決めず、`roster ask tpm "<受けない訳・案とお勧め>" --waiting-for "<何を>" --review <頼みの番号>` で上げる（TPM メンバーは判定を受け取っていないので、命令がレビューのページの URL を本文に足し、上げたことを頼みの記録に残す。`--review` が受けるのは、自分の課題の、判定が「直すべき」の頼みだけ）。決まるまで、その PR は merge しない。TPM メンバーは、依頼書と Product Manager の言葉で決まる物は自分で決め、範囲・優先・設計の好みは Product Manager に聞く。レビューのメンバーに伝えることがあれば、TPM メンバーが `roster notify <課題の Key>.staff` で伝える（repo のメンバーの頼みなら、見たのは Tech Lead メンバーなので `roster notify <課題の Key>`）。
-- **Staff Engineer メンバーは、直さない・決めない。** repo・PR・ページを変えず、merge もしない（書き込みと `git`・`gh` の変える命令は guard が止める）。merge するのは、今までどおり課題のメンバー。**じかに届くのは、頼みと判定だけ。**そのほかのこと（見る物が読めない・依頼書が足りない）を、課題のメンバーにじかに聞く道は無い: 判定「見られなかった」で返すか、`roster ask tpm` で TPM メンバーに送る。
-- **分けた課題では**: repo のメンバーの計画と PR は、その課題の Tech Lead メンバーが見る（repo のメンバーの `roster ask review` が、Tech Lead メンバーへじかに届く。Staff Engineer メンバーは起こさない）。Tech Lead メンバーは、自分の計画と境の取り決めに照らして見て、Staff Engineer メンバーと同じ `roster report review` で返す（返していない頼みがいくつもある時は、`--review <番号>` で名指して返す）。Tech Lead メンバーも、レビューでは直さない（直すのは頼んだメンバー。merge するのも頼んだメンバー）。Tech Lead メンバー自身の計画と PR は、Staff Engineer メンバーが見る。「直すべき」を受けない時に TPM メンバーへ上げるのは、どちらも同じ。
+- **意見がぶつかった時だけ、TPM メンバーに上げる。** 課題のメンバーが「Needs changes」を受けない時は、自分で決めず、`roster ask tpm "<受けない訳・案とお勧め>" --waiting-for "<何を>" --review <頼みの番号>` で上げる（TPM メンバーは判定を受け取っていないので、命令がレビューのページの URL を本文に足し、上げたことを頼みの記録に残す。`--review` が受けるのは、自分の課題の、判定が「Needs changes」の頼みだけ）。決まるまで、その PR は merge しない。TPM メンバーは、依頼書と Product Manager の言葉で決まる物は自分で決め、範囲・優先・設計の好みは Product Manager に聞く。レビューのメンバーに伝えることがあれば、TPM メンバーが `roster notify <課題の Key>.staff` で伝える（repo のメンバーの頼みなら、見たのは Tech Lead メンバーなので `roster notify <課題の Key>`）。
+- **Staff Engineer メンバーは、直さない・決めない。** repo・PR・ページを変えず、merge もしない（書き込みと `git`・`gh` の変える命令は guard が止める）。merge するのは、今までどおり課題のメンバー。**じかに届くのは、頼みと判定だけ。**そのほかのこと（見る物が読めない・依頼書が足りない）を、課題のメンバーにじかに聞く道は無い: 判定「Not assessed」で返すか、`roster ask tpm` で TPM メンバーに送る。
+- **分けた課題では**: repo のメンバーの計画と PR は、その課題の Tech Lead メンバーが見る（repo のメンバーの `roster ask review` が、Tech Lead メンバーへじかに届く。Staff Engineer メンバーは起こさない）。Tech Lead メンバーは、自分の計画と境の取り決めに照らして見て、Staff Engineer メンバーと同じ `roster report review` で返す（返していない頼みがいくつもある時は、`--review <番号>` で名指して返す）。Tech Lead メンバーも、レビューでは直さない（直すのは頼んだメンバー。merge するのも頼んだメンバー）。Tech Lead メンバー自身の計画と PR は、Staff Engineer メンバーが見る。「Needs changes」を受けない時に TPM メンバーへ上げるのは、どちらも同じ。
 - **いつ頼むか**: **PR は、みな merge の前に頼む**（文書の食い違いだけを直す PR・Dependabot の PR も。例外は無い）。計画・提案は、置く前に、課題のメンバーが要ると見たら頼む（設計の判断がある・戻しにくい・広く触る、など）。**依頼書に「レビューを受ける」とあれば、計画・提案も必ず頼む。**
-- **merge は `roster pr merge <PR の URL> [--merge|--squash|--rebase]` か `roster ship <PR の URL> [--merge|--squash|--rebase]` で打つ**（ほかの道で merge しない。方法の旗は、repo が方法を 1 つだけ許すなら要らない。いくつも許す repo と、許す方法を読めない時は要り、無いと merge せずに 1 で終わる。`roster ship` は、PR の CI がみな通った時だけ、同じ確かめをしてから merge し、main の workflow を待つ）。命令は、その PR のいちばん新しい判定が「よい」「気になる所あり」（「直すべき」は TPM メンバーが `roster review allow` で通した時だけ）で、レビューのメンバーが見た commit が今の head と同じ時だけ merge する。判定が届くまで merge しない。**判定の後に commit を足したら（直し・rebase も）、見直しを頼み、返ってから merge する**（直しや rebase だけなら `--light` で足りる。依頼書に、前に見た commit からの差分を見る 1 行が載る）。
+- **merge は `roster pr merge <PR の URL> [--merge|--squash|--rebase]` か `roster ship <PR の URL> [--merge|--squash|--rebase]` で打つ**（ほかの道で merge しない。方法の旗は、repo が方法を 1 つだけ許すなら要らない。いくつも許す repo と、許す方法を読めない時は要り、無いと merge せずに 1 で終わる。`roster ship` は、PR の CI がみな通った時だけ、同じ確かめをしてから merge し、main の workflow を待つ）。命令は、その PR のいちばん新しい判定が「Approved」「Concerns」（「Needs changes」は TPM メンバーが `roster review allow` で通した時だけ）で、レビューのメンバーが見た commit が今の head と同じ時だけ merge する。判定が届くまで merge しない。**判定の後に commit を足したら（直し・rebase も）、見直しを頼み、返ってから merge する**（直しや rebase だけなら `--light` で足りる。依頼書に、前に見た commit からの差分を見る 1 行が載る）。
 - **まとめて頼む・軽く頼む**: 同じ時に出した PR は、`--url` をいくつも書いて 1 度に頼める（PR だけ。ページと混ぜない。頼みは PR ごとに 1 件で、判定も PR ごとに返ることがある）。版上げ・CHANGELOG・文書・lock だけの差分は、`--light` で軽い見方を頼める。
-- **上げた「直すべき」が決まったら**: TPM メンバー（か Product Manager）が `roster review allow <頼みの番号> --note "<決めたこと>"` で記録し（受けずに進めると決めた時）、レビューのページの「上げた」も「決まった」になる。その後に、課題のメンバーが `roster pr merge` で merge する。
+- **上げた「Needs changes」が決まったら**: TPM メンバー（か Product Manager）が `roster review allow <頼みの番号> --note "<決めたこと>"` で記録し（受けずに進めると決めた時）、レビューのページの「上げた」も「決まった」になる。その後に、課題のメンバーが `roster pr merge` で merge する。
 - **残す**: 課題のメンバーは、成果のページ（計画・結果）に「レビュー: 誰が・判定・どう扱ったか」を必ず書く（レビューのページの URL を添える）。計画・提案で頼まなかった時は「レビュー: 無し」と書く。【merged】【doc-fix】の本文には、命令がその PR の頼みの番号・判定を載せる。TPM メンバーと Product Manager は、メッセージを受けなくても、この行・課題の記録・置き場のレビューのページ・`roster review list` でレビューを見られる。
 - 頼んだ回数・判定・TPM メンバーに上げた数は、命令が記録する。`roster review list [--key <Key>]` で読める（この記録も、roster を動かす環境の外に写さない）。
 - **メンバーを起こす・閉じる**: 起こすのは `roster ask review`（課題のメンバーの命令）。Staff Engineer メンバーの model と effort は、設定（`.claude/roles/config.jsonc` の `staff-engineer`）で決まる。Staff Engineer メンバーを動かす CLI（Claude Code か Codex CLI）は、TPM メンバーが `roster review cli <課題の Key> codex|claude` で課題ごとに名指せる（無ければ設定の `staff-engineer.cli`、それも無ければ Claude Code。メンバーは打てない。Codex の置き場が揃っていなければ、起こさずに止まる。Codex の 5 時間の枠か 1 週の枠が 80% 以上なら、その回は Claude Code で起こし、起こした命令の出力に 1 行で出る）。起こしたメンバーが名乗らない時は、課題のメンバーが `roster ask tpm` で知らせる。Codex CLI のメンバーが枠切れ（`usage_limit_exceeded`）で止まった時は、TPM メンバーの側の命令（名乗る時・メンバーへ送った後）と次の `roster ask review` が見つけて、Claude Code で起こし直す（Codex は誤りの turn で手を止めた時の hook を呼ばないので、メンバーからは知らせが来ない。台帳に書かれる）。`roster ask review` は、Codex の枠が 80% 以上で渡した頼みが残っていない時も、居る Codex のメンバーを閉じて Claude Code で起こし直す。返っていない頼みがあるのにメンバーが落ちた時は、次の `roster ask review` が起こし直す（TPM メンバーも起こし直せる: 居場所が残っていれば `roster close <課題の Key>.staff` で閉じてから、`roster assign <課題の Key> --role staff-engineer`）。Staff Engineer メンバーは、TPM メンバーが課題のメンバーを `roster close` で閉じる時に、一緒に閉じる（先に閉じるなら、TPM メンバーが `roster close <課題の Key>.staff`。課題のメンバーは `roster ask tpm` で頼む）。Staff Engineer メンバーに【dismiss】は送らず、Staff Engineer メンバーは【end】を返さない。
@@ -224,7 +226,7 @@ Auditor（監査のメンバー。居場所の題 `Audit` で Product Manager �
 - `roster hello` が `課題の中身:` の行を返したら、依頼書と一緒に読む。依頼書に Jira や GitHub の URL しか無くても、まずこれで読む。
 - 読めなければ、出た誤りのとおりに Key と道具の認証を確かめる。認証が無ければ `roster ask tpm` で、Product Manager に login を頼むことを送る。
 - `t-` の Key には課題管理の課題が無い。中身は依頼書にある。
-- **Codex CLI で動くメンバー**の `roster issue view` は、Jira の課題では道具（acli）を呼ばず、頼む側が囲いの外で読んで置いた写しを出す（1 行目に `写し: <読んだ時刻> に読んだ物`。今の中身ではない）。写しは、レビューを頼むたびに置き直される。写しの無い Key は読めない（要るなら、判定「見られなかった」で返すか `roster ask tpm`）。GitHub の Issue は、今までどおり読む。
+- **Codex CLI で動くメンバー**の `roster issue view` は、Jira の課題では道具（acli）を呼ばず、頼む側が囲いの外で読んで置いた写しを出す（1 行目に `写し: <読んだ時刻> に読んだ物`。今の中身ではない）。写しは、レビューを頼むたびに置き直される。写しの無い Key は読めない（要るなら、判定「Not assessed」で返すか `roster ask tpm`）。GitHub の Issue は、今までどおり読む。
 - 課題の写し: Key が読める形なら、`roster assign` が振るたびに課題を読み、写しのページ（`issue-<番号>.html`）を置く。`roster hello` と【brief】が `課題の写し: <URL>` を返したら、依頼書と一緒に読む（振ったときの中身。新しい中身は `roster issue view`）。読めないまま振られたら `課題の写し: 無し（<訳>）` と出る。
 
 ### Jira の課題の欄を書く
@@ -304,7 +306,7 @@ Auditor（監査のメンバー。居場所の題 `Audit` で Product Manager �
 | メンバー | すること |
 |---|---|
 | TPM メンバー | 自分で直さない。直すの repo の物は、課題として Software Engineer メンバーに回す（`/tpm` の 2）。挙げるだけの repo の物は、【done】に挙がった物を Product Manager への知らせに添えるだけ（Product Manager が直せと言った時だけ回す） |
-| Staff Engineer メンバー | **直さない。**レビューのページの指摘に挙げる。直すのは、課題のメンバー。挙げるだけの repo の PR（依頼書の「文書の食い違い」の行で分かる）に、依頼に無い文書やコメントの直しが混ざっていたら「直すべき」で挙げる（下の「作業の一部」に当たる物は除く） |
+| Staff Engineer メンバー | **直さない。**レビューのページの指摘に挙げる。直すのは、課題のメンバー。挙げるだけの repo の PR（依頼書の「文書の食い違い」の行で分かる）に、依頼に無い文書やコメントの直しが混ざっていたら「Needs changes」で挙げる（下の「作業の一部」に当たる物は除く） |
 | Software Engineer メンバー・Tech Lead メンバー・DevOps Engineer メンバー・Sustaining Engineer メンバー | **直すの repo**: お勧めの直し方で直し、PR をレビュー（`roster ask review`。`--light` で足りる）と merge（`roster pr merge`）まで自分で進める（Product Manager の確認は要らない）。worktree で作業し、PR の題か本文に課題の Key を入れる。merge したら【doc-fix】で知らせ、成果のページにも一覧で載せる。**挙げるだけの repo**: 直さず、成果のページの「見つけた食い違い」の節に、file・今の文・コードの実際・お勧めの直し方を挙げ、【done】の要点に件数を書く |
 | Auditor | **直さない。**監査のページの「見つけた食い違い」に、file・今の文・コードの実際・お勧めの直し方を挙げる。Product Manager が通せば、TPM メンバーが課題にして振る |
 

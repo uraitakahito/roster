@@ -155,7 +155,7 @@ describe('Codex CLI で動くメンバーが判定を返す（roster report revi
     expect(out[0]).toMatch(/^Jira の記録: 頼んだメンバーの次の記録に、判定とレビューのページの行が載る（AI-8。/);
     expect(out[1]).toContain('送った: 【review】');
     expect(w.acli()).toHaveLength(before);
-    expect(w.posted('file:1').at(-1)?.text).toContain('判定: 気になる所あり（concerns）');
+    expect(w.posted('file:1').at(-1)?.text).toContain('判定: Concerns');
     expect(readReviews(w.tpm)[0]).toMatchObject({ verdict: 'concerns', page, carry: 'AI-8' });
     expect(w.tpm.state.lines<{ kind?: string }>('tracker.jsonl').filter(l => l.kind === 'レビュー')).toHaveLength(0);
   });
@@ -187,7 +187,7 @@ describe('頼んだメンバーの次の記録に、判定の行が載る', () =
     const out = await reportDone(se, { ...done, url: await w.put(se, 'plan') });
     expect(out.join('\n')).toContain('記録を書いた: AI-8【計画】（レビューの判定 1 件を載せた）');
     expect(notes).toHaveLength(1);
-    expect(notes[0]?.links.at(-1)).toEqual({ label: 'レビュー（よい）', url: page });
+    expect(notes[0]?.links.at(-1)).toEqual({ label: 'レビュー（Approved）', url: page });
     expect(readReviews(w.tpm)[0]?.carry).toBeUndefined();
     await assign({ ...w.tpm }, 'AI-8', { role: 'software-engineer', title: '計画と実装', brief: BRIEF, wait: 0, issue: 'AI-8' });
     await reportDone(se, { ...done, kind: 'result' as const, url: await w.put(se, 'result') });
@@ -208,7 +208,7 @@ describe('頼んだメンバーの次の記録に、判定の行が載る', () =
     await expect(reportDone({ ...w.se, tracker: failing }, { ...done, url })).rejects.toThrow('acli が落ちた');
     expect(readReviews(w.tpm)[0]?.carry).toBe('AI-8');
     await reportDone({ ...w.se, tracker }, { ...done, url });
-    expect(notes[0]?.links.at(-1)).toEqual({ label: 'レビュー（直すべき）', url: page });
+    expect(notes[0]?.links.at(-1)).toEqual({ label: 'レビュー（Needs changes）', url: page });
   });
 
   test('TPM メンバーの「決定」と、別の課題への記録には載せず、印も消さない。頼んだメンバーの次の「確認」で初めて載る', async () => {
@@ -225,7 +225,7 @@ describe('頼んだメンバーの次の記録に、判定の行が載る', () =
     expect(readReviews(w.tpm)[0]?.carry).toBe('AI-8');
     const out = record({ ...w.se, tracker }, role, { kind: '確認', role: 'Software Engineer', summary: '聞く', links: [], points: [] });
     expect(out).toEqual(['記録を書いた: AI-8【確認】（レビューの判定 1 件を載せた）']);
-    expect(notes.at(-1)?.links).toEqual([{ label: 'レビュー（よい）', url: page }]);
+    expect(notes.at(-1)?.links).toEqual([{ label: 'レビュー（Approved）', url: page }]);
     expect(readReviews(w.tpm)[0]?.carry).toBeUndefined();
   });
 

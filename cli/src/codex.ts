@@ -62,7 +62,7 @@ export const CODEX_SKILL_SWAPS: Partial<Record<RoleName, [string, string][]>> = 
     // Codex CLI の囲い（workspace-write）の中では、container を起こせない（0.179.0 の同じ囲いで `container ls` が止まる）。試しは無しと決めて、ページに書かせる。
     [
       '手元の Bash では流さない（段 1b からは guard が止める）。',
-      '手元の shell では流さない（段 1b からは guard が止める）。**Codex CLI の囲いの中では container を起こせないので、`roster review run`・`roster review serve` は動かない。試しはせず（打って確かめ直さない）、レビューのページの「試したこと」に「無し（Codex CLI では試せない）」、「見ていない所」に「動かして確かめていない」と書く。動かさないと判じられない物は、判定を「見られなかった」にする**。',
+      '手元の shell では流さない（段 1b からは guard が止める）。**Codex CLI の囲いの中では container を起こせないので、`roster review run`・`roster review serve` は動かない。試しはせず（打って確かめ直さない）、レビューのページの「試したこと」に「無し（Codex CLI では試せない）」、「見ていない所」に「動かして確かめていない」と書く。動かさないと判じられない物は、判定を「Not assessed」にする**。',
     ],
     // 差分のバグ探しは、Claude Code の /code-review・/security-review でなく、自分で差分を読む（ほかの agent は起こせない）。
     [
