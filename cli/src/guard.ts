@@ -1071,6 +1071,28 @@ function envCommands(command: string, depth = 0): string[][] | undefined {
   return [...commands, ...opened];
 }
 
+/**
+ * 命令の中の container build が、builder を作り直しうる旗か環境変数を持てば、その語（guard-builder.ts。t-tcje）。
+ * 開き方は環境の当て方と同じ envCommands（sh -c・eval・ssh・here-document の本文の置き換えも。深すぎれば、touchOf が先にどの環境にも当てる）。
+ * 命令の名は、頭の代入と前置きの命令を辿った位置（walkPrefix。`timeout 600 container …`・`sudo -u x container …` も読み、`mkdir container build -m 755` は読まない）。
+ * `roster infra run <環境> -- <命令>` の後ろも、命令として読む（infraRun は名指した環境の手続きだけを見て動かすため）。
+ */
+function rebuildsBuilder(command: string): string | undefined {
+  const inWords = (words: string[]): string | undefined => {
+    const { at } = walkPrefix(words);
+    if (baseName(words[at]) === 'roster' && words[at + 1] === 'infra' && words[at + 2] === 'run') {
+      const dash = words.indexOf('--', at + 3);
+      return dash === -1 ? undefined : inWords(words.slice(dash + 1));
+    }
+    return builderRebuild(words, at);
+  };
+  for (const words of envCommands(command) ?? []) {
+    const hit = inWords(words.map(unmark));
+    if (hit !== undefined) return hit;
+  }
+  return undefined;
+}
+
 /** 命令が環境に触る当たり方。触らなければ undefined。 */
 function touchOf(command: string, env: InfraEnv): Touch | undefined {
   const opened = envCommands(command);
@@ -1158,7 +1180,7 @@ export function judge(asked: Asked): Verdict {
   }
   // builder を作り直す旗か環境変数を付けた container build も、環境 builder の手続きで判じる（名の無い命令なので match の語では当たらない。guard-builder.ts。t-tcje）。
   const builder = asked.config.infra[BUILDER_ENV];
-  const rebuild = builder === undefined ? undefined : builderRebuild(asked.command);
+  const rebuild = builder === undefined ? undefined : rebuildsBuilder(asked.command);
   if (builder !== undefined && rebuild !== undefined) {
     const verdict = judgeEnv(BUILDER_ENV, builder, asked.role, asked.approvals[BUILDER_ENV], asked.now);
     if (!verdict.allow) return { allow: false, reason: `${verdict.reason}${builderRebuildHint(rebuild)}` };

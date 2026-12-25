@@ -7,7 +7,6 @@ import { describe, expect, test, vi } from 'vitest';
 import { guard, infraApprove, infraList, infraRevoke, infraRun } from '../src/commands/infra.ts';
 import { readRolesConfig, type ConfigSource, type InfraEnv } from '../src/config.ts';
 import { codexHooks, commandOf, guardSettings, judge, hitsWords, judgeMcp, judgeWrite, touched, writeOf, type Approval } from '../src/guard.ts';
-import { builderRebuild } from '../src/guard-builder.ts';
 import type { RoleName } from '../src/protocol.ts';
 import { scanCommand, splitCommands, splitCommandsMarked, SUBSTITUTED } from '../src/shell.ts';
 import { world } from './helpers.ts';
@@ -1517,10 +1516,18 @@ describe('この repo の設定の builder（手元で image を build する bu
     ['sh -c "container build -c 4 ."', '-c'],
     ['NO_COLOR=1 container build -t x .', 'NO_COLOR'],
     ['env BUILDKIT_COLORS=run=green container build .', 'BUILDKIT_COLORS'],
+    // review-1: 環境の当て方と同じ開き方（指摘 2）・sh -c の中の代入（指摘 3）・束ねた短い旗・前置きの後ろ（指摘 4）・roster infra run の後ろ（指摘 1）。
+    ['cat <<EOF\n$(container build -m 4g .)\nEOF', '-m'],
+    ['fish -c \'container build -m 4g .\'', '-m'],
+    ['eval \'container build --cpus 4 .\'', '--cpus'],
+    ['sh -c \'NO_COLOR=1 container build -t x .\'', 'NO_COLOR'],
+    ['container build -qm 4g .', '-m'],
+    ['container build -m4g .', '-m'],
+    ['sudo -u git container build -m 4g .', '-m'],
+    ['roster infra run review -- container build -m 8g .', '-m'],
   ];
 
   test.each(rebuilds)('%s は builder を作り直すので、DevOps Engineer メンバーのほかは止める（%s）', (command, word) => {
-    expect(builderRebuild(command)).toBe(word);
     for (const role of ['software-engineer', 'sustaining-engineer', 'staff-engineer', undefined] as const) {
       const verdict = judge({ command, role, config: { infra: own, trackers: { jira: [], github: [] } }, approvals: {}, now });
       expect(verdict.allow).toBe(false);
@@ -1539,9 +1546,18 @@ describe('この repo の設定の builder（手元で image を build する bu
     'git commit -m "container build -m 4g"',
     'grep -rn "container build -c" docs',
     'FOO=1 container build .',
+    'mkdir -p container build -m 755',
+    'tail -n 5 container build -c 3',
+    'ls container build --debug',
+    'roster infra run review -- container build -t x .',
+    // ssh の先の build は、宛先の host の builder を使う（手元の builder は作り直さない）。
+    'ssh staging \'container build -m 4g .\'',
   ])('%s は builder を作り直さないので通す', (command) => {
-    expect(builderRebuild(command)).toBeUndefined();
     expect(judgeOwn(command, 'software-engineer')).toBe(true);
+  });
+
+  test('roster infra run builder -- の後ろの旗の付いた build は、DevOps Engineer メンバーなら通す', () => {
+    expect(judgeOwn('roster infra run builder -- container build -m 8g .', 'devops-engineer')).toBe(true);
   });
 
   test('環境 builder を宣言しない設定では止めない', () => {
