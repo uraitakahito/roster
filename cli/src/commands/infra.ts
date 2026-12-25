@@ -19,7 +19,7 @@ import { DEPENDABOT_SCANNER, judgeDependabotScanner } from '../dependabot/scanne
 import { agentTypeOf, FIGURE_FIXER, judgeFigureFixer } from '../figure/fixer-guard.ts';
 import { judgeShipReader, SHIP_READER } from '../ship/reader-guard.ts';
 import { judgeForkAgent } from '../fork-agent-guard.ts';
-import { keyOf, roleOf, tpmRoleOf } from '../self.ts';
+import { roleOf, rowKeyOf, tpmRoleOf } from '../self.ts';
 
 const GUARD_LABEL = { 'free': '自由', 'tpm': 'TPM に相談（DevOps Engineer メンバーだけ）', 'ceo': 'CEO の承認（DevOps Engineer メンバーだけ）', 'ceo-only': 'CEO だけ（どのメンバーも打てない）' } as const;
 
@@ -48,7 +48,7 @@ function recordOwnerHits(ctx: Context, hits: { env: string, owner: string }[], c
   try {
     const at = ctx.now().toISOString();
     for (const { env, owner } of hits) {
-      const line: OwnerHit = { at, env, owner, project: basename(ctx.project), role: roleOf(ctx.env), key: keyOf(ctx.env), command, via };
+      const line: OwnerHit = { at, env, owner, project: basename(ctx.project), role: roleOf(ctx.env), key: rowKeyOf(ctx.env), command, via };
       ctx.state.append(OWNER_GUARD_LOG, line);
     }
   }
@@ -169,7 +169,7 @@ export function infraRun(ctx: Context, name: string, command: string[]): { lines
   const [cmd = '', ...args] = command;
   const r = ctx.exec(cmd, args);
   const at = ctx.now().toISOString();
-  ctx.state.append('infra.jsonl', { at, env: name, role: roleOf(ctx.env), key: keyOf(ctx.env), command, status: r.status });
+  ctx.state.append('infra.jsonl', { at, env: name, role: roleOf(ctx.env), key: rowKeyOf(ctx.env), command, status: r.status });
   return { lines: [r.stdout.trimEnd(), r.stderr.trimEnd()].filter(l => l !== ''), status: r.status, at };
 }
 

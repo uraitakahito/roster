@@ -1072,7 +1072,7 @@ export function wait(ctx: Context, kind: WaitKind, what: string, options: { hand
     ctx.state.write(waitFile(address), { ...record, hand: folded.n });
     return [`状態: ${text}`, `台帳の件に寄せた（打ち直し。新しい件にしない）: ${incidentLine(folded)}`];
   }
-  const incident = addIncident(ctx, { key: keyOf(ctx.env) || 'tpm', source: 'ceo-hand', text: what, tags: [CEO_HAND] });
+  const incident = addIncident(ctx, { key: rowKeyOf(ctx.env) || 'tpm', source: 'ceo-hand', text: what, tags: [CEO_HAND] });
   ctx.state.write(waitFile(address), { ...record, hand: incident.n });
   return [`状態: ${text}`, `台帳に入れた: ${incidentLine(incident)}`, ...tagLines(ctx, incident)];
 }
