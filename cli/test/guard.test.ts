@@ -579,6 +579,9 @@ describe('置き場の CLI（pagetray）の消す命令', () => {
       'artifact-shelf file delete --project p --key t-x --yes',
       'artifact-shelf api -X DELETE /api/pages -f project=p',
       'artifact-shelf api --method=delete /api/files -f project=p',
+      // AI-110: pagetray は 5.0.0 で名を message-records に替えた。新しい名の CLI の DELETE も止める。
+      'message-records api -X DELETE /api/messages -f project=p',
+      '~/.local/bin/message-records api --method=delete /api/messages',
     ]) {
       const verdict = ask(command, 'software-engineer');
       expect(verdict.allow, command).toBe(false);
@@ -604,6 +607,8 @@ describe('置き場の CLI（pagetray）の消す命令', () => {
       'artifact-shelf page list --key t-x',
       'artifact-shelf file put screen.png --project p --key t-x --reviewed',
       'artifact-shelf api /api/pages -f project=p',
+      'message-records api /api/messages -f project=p',
+      'message-records status',
     ]) expect(ask(command, 'software-engineer').allow, command).toBe(true);
   });
 });
@@ -1526,6 +1531,8 @@ describe('この repo の設定の、名を書かない命令と container-syste
     (entry) => {
       expect(own.pagetray?.match).toContain(entry);
       expect(own.pagetray?.match).toContain(entry.replace('pagetray.box', 'pagetray'));
+      // AI-110: 新しい名 message-records.box の項目も並べる（前の名を外すのは片付けの段）。
+      expect(own.pagetray?.match).toContain(entry.replace('pagetray.box', 'message-records.box'));
     },
   );
 
@@ -1545,6 +1552,13 @@ describe('この repo の設定の、名を書かない命令と container-syste
     // t-9tac で足した、volume の略の v。
     'container v rm pagetray-data-v1',
     'container v delete pagetray-data-v1',
+    // AI-110: 5.0.0 で名を message-records に替える。新しい名の container・volume も、前の名と同じ環境で守る。
+    'container run -d --name message-records.box -p 127.0.0.1:8806:8080 -v message-records-data-v1:/data ghcr.io/uraitakahito/message-records:v5.0.0',
+    'container stop message-records.box',
+    'container rm -f message-records.box',
+    'container run --rm -v pagetray-data-v2:/old:ro -v message-records-data-v1:/new docker.io/library/rust:1.100.0-alpine sh',
+    'container volume rm message-records-data-v1',
+    'container v delete message-records-data-v1',
   ])('%s は、ほかのメンバーを止め、DevOps Engineer メンバーは通す（TPM に相談）', (command) => {
     expect(judgeOwn(command, 'software-engineer')).toBe(false);
     expect(judgeOwn(command, 'devops-engineer')).toBe(true);

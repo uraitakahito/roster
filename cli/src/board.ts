@@ -9,7 +9,7 @@ export interface EntranceAnswer {
   body: string
 }
 
-/** 入口の確かめ。画面のサーバーが、castlist・artifact-shelf・pagetray に container の名でつながるかを見る（setup が作る環境は、この 3 つだけ）。 */
+/** 入口の確かめ。画面のサーバーが、castlist・artifact-shelf・メッセージの記録の置き場（message-records。前の名 pagetray）に container の名でつながるかを見る（setup が作る環境は、この 3 つだけ）。 */
 export interface Entrance {
   /** 画面の URL の頭からの path。 */
   path: string
@@ -34,11 +34,16 @@ export interface Board {
   entrance: Entrance
 }
 
-/** 入口で必ずつながっていてほしい上流（lightboard の /api/home の id）。 */
-const REQUIRED = ['castlist', 'artifact-shelf', 'pagetray'] as const;
+/**
+ * 入口で必ずつながっていてほしい上流（lightboard の /api/home の id）。1 つの上流に id が 2 つある物は、前に在る方を見る。
+ * メッセージの記録の置き場は、名を pagetray から message-records に替える間（AI-110）、lightboard の版によって、どちらの id でも答える。
+ * 前の名の id は、AI-110 の片付け（段 7）で外す。
+ */
+const REQUIRED: readonly (readonly string[])[] = [['castlist'], ['artifact-shelf'], ['message-records', 'pagetray']];
 
 /**
- * lightboard の /api/home の答えで、必ず要る上流のうち up でない物（`pagetray（down）`・`castlist（無い）` の形）。
+ * lightboard の /api/home の答えで、必ず要る上流のうち up でない物（`pagetray（down）`・`castlist（無い）` の形。
+ * id が 2 つある上流が、どちらの id でも無ければ `message-records か pagetray（無い）`）。
  * four-keys・actions-stopwatch は見ない（unset も down も通す）。答えの形が違えば undefined。
  */
 export function homeNotUp(body: string): string[] | undefined {
@@ -51,9 +56,11 @@ export function homeNotUp(body: string): string[] | undefined {
   }
   const services = (home as { services?: unknown } | null)?.services;
   if (!Array.isArray(services)) return undefined;
-  const state = (id: string): unknown => (services.find(s => (s as { id?: unknown } | null)?.id === id) as { status?: { state?: unknown } } | undefined)?.status?.state;
-  return REQUIRED.flatMap((id) => {
-    const now = state(id);
+  const service = (id: string): { status?: { state?: unknown } } | undefined => services.find(s => (s as { id?: unknown } | null)?.id === id) as { status?: { state?: unknown } } | undefined;
+  return REQUIRED.flatMap((ids) => {
+    const id = ids.find(one => service(one) !== undefined);
+    if (id === undefined) return [`${ids.join(' か ')}（無い）`];
+    const now = service(id)?.status?.state;
     return now === 'up' ? [] : [`${id}（${typeof now === 'string' ? now : '無い'}）`];
   });
 }
@@ -72,7 +79,7 @@ export const BOARDS = {
     // 入口は canvas なので、JSON の /api/home を読み、必ず要る 3 つを 1 つずつ見る（/healthz は上流に聞かないので、名でつながるかを見られない）。
     entrance: {
       path: '/api/home',
-      want: '/api/home の castlist・artifact-shelf・pagetray がみな up',
+      want: '/api/home の castlist・artifact-shelf・message-records（前の名 pagetray）がみな up',
       /** 200 で、必ず要る 3 つがみな up（homeUp）。 */
       pass: r => r.status === 200 && homeUp(r.body),
       /** 通らない時に、up でない上流（homeNotUp）か、答えの形が違う事を添える。 */

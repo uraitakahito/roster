@@ -33,6 +33,8 @@
   },
   "infra": {
     // メッセージの記録（別の repo の pagetray の image で動かす container と、DB を置く volume）。pagetray は 3.0.0 から送った記録だけを持つ（AI-59）。
+    // pagetray は 5.0.0 で名を message-records に替える（AI-110）。入れ替えの間は、新しい名（message-records.box・message-records-data*）と
+    // 前の名を並べて守る。環境の名は、前の名の物を片付けるまで pagetray のまま（pagetray の repo の宣言と同じ名で合わせる）。
     // ページの置き場は artifact-shelf（環境 artifact-shelf。その repo の .claude/roles/config.jsonc が宣言する）。
     // 止めると送った記録が pagetray に抜け、volume を消すと記録が消える。pagetray-data* は、切り替えの前の DB の控え pagetray-data-v1（ページも入っている）も守る。
     // 起こし方は docs-site の運用のページの「メッセージの記録（pagetray）」と、pagetray の docs の「動かす」（https://uraitakahito.github.io/pagetray/run.html）。
@@ -48,6 +50,12 @@
       // container の名は pagetray.box（pagetray 1.2.0 から。同じ network の画面のサーバー（lightboard）が、DNS の domain box で名で引く。AI-32）。
       // 前の名 pagetray の項目も残す（前の名で動かしている間と、前の名で起こし直す試みを止めるため）。
       "match": [
+        "--name message-records.box",
+        "container start message-records.box",
+        "container stop message-records.box",
+        "container kill message-records.box",
+        "container delete message-records.box",
+        "container rm message-records.box",
         "--name pagetray.box",
         "container start pagetray.box",
         "container stop pagetray.box",
@@ -60,10 +68,15 @@
         "container kill pagetray",
         "container delete pagetray",
         "container rm pagetray",
+        "container volume delete message-records-data*",
+        "container volume rm message-records-data*",
         "container volume delete pagetray-data*",
         "container volume rm pagetray-data*",
+        "-v message-records-data*",
         "-v pagetray-data*",
         // volume の略の v（container v rm …）。語が volume と違うので、略の形も並べる（t-9tac）。
+        "container v delete message-records-data*",
+        "container v rm message-records-data*",
         "container v delete pagetray-data*",
         "container v rm pagetray-data*",
       ],
