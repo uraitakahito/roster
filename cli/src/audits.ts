@@ -2,6 +2,7 @@
 // 「前の報告の後に、新しい文脈で始めたか」の検査と、「前の監査から何日か」の 1 行と、答えの出ていない報告を、ここから読む。
 // 中身には報告の要点が入るので、ほかの記録と同じく、roster を動かす環境の外には写さない。
 import type { Context } from './context.ts';
+import { formerPmField } from './renamed.ts';
 
 /**
  * 記録の 1 行。start はメンバーを起こした、fresh は新しい文脈になった（メンバーを起こした・/clear した。hook が書く）、begin は監査を始めた、
@@ -21,8 +22,8 @@ export type AuditReport = Extract<AuditEvent, { kind: 'report' }>;
 /** 記録に足す物（時刻は命令が書く）。 */
 export type NewAuditEvent = AuditEvent extends infer E ? E extends AuditEvent ? Omit<E, 'at'> : never : never;
 
-/** 記録を書いた順に読む。まだ無ければ空（Auditor を 1 度も起こしていない project）。 */
-export const readAudits = (ctx: Context): AuditEvent[] => ctx.state.lines<AuditEvent>('audits.jsonl');
+/** 記録を書いた順に読む。まだ無ければ空（Auditor を 1 度も起こしていない project）。page-deleted の新しい名の欄 ceo は pm に寄せる（t-pdu8）。 */
+export const readAudits = (ctx: Context): AuditEvent[] => ctx.state.lines<AuditEvent>('audits.jsonl').map(e => e.kind === 'page-deleted' ? formerPmField(e) : e);
 
 /** 記録に 1 行足す。 */
 export function appendAudit(ctx: Context, event: NewAuditEvent): void {

@@ -21,6 +21,7 @@ import { dropFileLock, takeFileLockAsync, type FileLockOptions } from '../file-l
 import { parsePullName, readReviews, sameTarget, type Review } from '../reviews.ts';
 import type { Party } from '../party.ts';
 import { currentSessionRef } from '../session.ts';
+import { sentLog } from '../renamed.ts';
 
 /** 送る行の控え。 */
 export const WORK_PENDING_FILE = 'work/pending.jsonc';
@@ -83,7 +84,7 @@ export function workReads(ctx: Context): WorkReads {
   let log: ReturnType<WorkReads['log']> | undefined;
   return {
     reviews: () => reviews ??= readReviews(ctx),
-    log: () => log ??= ctx.state.lines('log.jsonl'),
+    log: () => log ??= sentLog(ctx.state),
   };
 }
 

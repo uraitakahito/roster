@@ -7,6 +7,7 @@ import type { Context } from '../context.ts';
 import { TpmError } from '../skill-sets.ts';
 import { projectStateDirsIn, State } from '../state.ts';
 import type { Sent } from './messages.ts';
+import { linesRenamed, sentLog } from '../renamed.ts';
 
 /**
  * 道への入り方（置き場の causeBy と同じ字）。
@@ -62,7 +63,7 @@ export function peerAsksToUs(ctx: Pick<Context, 'state'>): Sent[] {
   const own = ownSpace(ctx);
   return projectStateDirsIn(dirname(ctx.state.dir)).filter(d => basename(d) !== own).flatMap((d) => {
     try {
-      return new State(d).lines<Sent>('log.jsonl').filter(l => l.otherProject === own);
+      return sentLog(new State(d)).filter(l => l.otherProject === own);
     }
     catch {
       return [];
@@ -114,7 +115,7 @@ function stillOpen(log: Sent[], now: number, windowMs: number): (row: Sent) => b
  * 自分の project のメンバーへ回す依頼書の候補にする（相手の TPM メンバーが中へ回す送り。知らせは、どの知らせが中へ回す物かを命令が決められないので選ばない）。
  */
 export function openCauses(ctx: Pick<Context, 'state' | 'now'>, devops: boolean): Sent[] {
-  const log = ctx.state.lines<Sent>('log.jsonl');
+  const log = sentLog(ctx.state);
   const used = usedCauses(log);
   const open = stillOpen(log, ctx.now().getTime(), CAUSE_WINDOW_MS);
   const mine = devops ? log.filter(l => l.heading === 'ask-devops' && l.launch !== true) : [];
@@ -131,7 +132,7 @@ export function chooseCause(ctx: Pick<Context, 'state'>, flags: CauseFlags, cand
   if (flags.for !== undefined && flags.noCause === true) throw new TpmError('--for と --no-cause は、どちらか 1 つにしてください。送っていません');
   if (flags.for !== undefined) {
     const id = flags.for;
-    const parent = ctx.state.lines<Sent>('log.jsonl').find(l => l.id === id) ?? peerAsksToUs(ctx).find(l => l.id === id);
+    const parent = sentLog(ctx.state).find(l => l.id === id) ?? peerAsksToUs(ctx).find(l => l.id === id);
     if (parent === undefined) throw new TpmError(`--for の ${id} は、送った記録（log.jsonl）にも、ほかの project の TPM メンバーから来た物にもありません。id を確かめて打ち直してください。送っていません`);
     // 道を開いた頼み（道の欄の無い前の版の行も）は、その id が道の id（前の版の頼みは、みな元の頼みの無い頼み）。
     const route = parent.routeId === undefined && parent.causeBy === undefined && OPENERS.has(parent.heading) && parent.replyTo === undefined
@@ -154,7 +155,7 @@ export function chooseCause(ctx: Pick<Context, 'state'>, flags: CauseFlags, cand
   return { route: follow(only, 'picked', only.id), lines: [`元の頼み: 【${only.heading}】${firstLine(only)}（id ${only.id}）を命令が選んだ（違えば、次から --for か --no-cause）`] };
 }
 
-/** 伝えた時刻の控え（状態の folder の中。【ask-pm】の id ごとに初めの 1 行）。 */
+/** 伝えた時刻の控え（状態の folder の中。【ask-pm】の id ごとに初めの 1 行）。読むのは新しい名 ceo-relayed.jsonl の行も（t-pdu8）。 */
 export const RELAYED_FILE = 'pm-relayed.jsonl';
 
 /** 伝えた時刻の控えの 1 行。 */
@@ -165,8 +166,8 @@ export interface Relayed {
   at: string
 }
 
-/** 【ask-pm】を伝えた時刻（控えの初めの 1 行）。控えが無ければ undefined。 */
-export const relayedAt = (ctx: Pick<Context, 'state'>, id: string): string | undefined => ctx.state.lines<Relayed>(RELAYED_FILE).find(l => l.id === id)?.at;
+/** 【ask-pm】を伝えた時刻（控えの初めの 1 行。前の名の file の行を先に読む）。控えが無ければ undefined。 */
+export const relayedAt = (ctx: Pick<Context, 'state'>, id: string): string | undefined => linesRenamed<Relayed>(ctx.state, RELAYED_FILE).find(l => l.id === id)?.at;
 
 /**
  * TPM メンバーが roster wait pm（Product Manager に手の操作を頼む --hand の回は除く）を打った時: まだ開いている【ask-pm】（stillOpen。期限は {@link RELAY_WINDOW_MS}）が 1 つで、まだ伝えた時刻が無ければ、
@@ -174,7 +175,7 @@ export const relayedAt = (ctx: Pick<Context, 'state'>, id: string): string | und
  * 0 か 2 つ以上なら、どれを伝えたか分からないので書かない（推さない）。
  */
 export function markRelayed(ctx: Pick<Context, 'state' | 'now'>, copy: (sent: Sent, at: string) => void): string[] {
-  const log = ctx.state.lines<Sent>('log.jsonl');
+  const log = sentLog(ctx.state);
   const isOpen = stillOpen(log, ctx.now().getTime(), RELAY_WINDOW_MS);
   const open = log.filter(l => l.heading === 'ask-pm' && isOpen(l));
   const [only] = open;

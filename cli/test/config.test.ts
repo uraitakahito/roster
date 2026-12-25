@@ -326,6 +326,14 @@ describe('composeRolesConfig', () => {
     expect(infra.app?.version).toEqual({ container: 'app', docs: 'https://a.test/', repo: join(project, 'a') });
   });
 
+  test('手続きの新しい名 ceo・ceo-only は、前の名 pm・pm-only と同じに読む（C2 で設定を書き換える。t-pdu8）', () => {
+    const { infra } = composeRolesConfig(tree({
+      '': { infra: { a: { guard: 'ceo', match: ['container stop a'] }, b: { guard: 'ceo-only', match: ['container rm b'] }, castlist: { guard: 'tpm', match: ['container stop castlist'] } } },
+      'castlist': { infra: { castlist: { guard: 'ceo-only', match: ['container rm castlist'] } } },
+    }));
+    expect([infra.a?.guard, infra.b?.guard, infra.castlist?.guard]).toEqual(['pm', 'pm-only', 'pm-only']);
+  });
+
   test('PM だけ（pm-only）は、いちばん厳しい手続きとして合わせる', () => {
     const { infra } = composeRolesConfig(tree({
       '': { infra: { castlist: { guard: 'pm', match: ['container stop castlist'] } } },

@@ -12,6 +12,7 @@ import { ensureImage, pruneReview, REVIEW_IMAGES, reviewRun, reviewServe, review
 import { CLIS } from '../protocol.ts';
 import { isAlive, isRepoMember, isStaffKey, readRole, repoMemberKeys, requireRole, staffKey, subjectOfStaffKey, writeRole } from '../roster.ts';
 import { TpmError } from '../skill-sets.ts';
+import { sentLog } from '../renamed.ts';
 
 /** 時刻の字（ISO）を、月日と時分にする。 */
 const short = (iso: string): string => iso.slice(5, 16).replace('T', ' ');
@@ -38,7 +39,7 @@ function line(ctx: Context, r: Review): string {
 
 /** since より後に、結果のページ（result-N.html）を載せた【done】を出した課題の Key。 */
 function resultKeys(ctx: Context, since: string): string[] {
-  const done = ctx.state.lines<{ at: string, key: string, heading: string, text: string }>('log.jsonl').filter(l => l.at >= since && l.heading === 'done' && /\/result-[1-9]\d*\.html/.test(l.text));
+  const done = sentLog(ctx.state).filter(l => l.at >= since && l.heading === 'done' && /\/result-[1-9]\d*\.html/.test(l.text));
   return [...new Set(done.map(l => l.key))];
 }
 

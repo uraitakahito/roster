@@ -8,9 +8,10 @@
 import { isFolderSkipped, type FolderSkipped } from '../config-folders.ts';
 import type { Context } from '../context.ts';
 import type { GateStop, GuardStop, WaitChange } from '../evidence.ts';
-import { ROLES, WAIT, type RoleName, type WaitKind } from '../protocol.ts';
+import { ROLES, type RoleName, type WaitKind } from '../protocol.ts';
 import { repoMemberKeys, staffKey } from '../roster.ts';
 import { TpmError } from '../skill-sets.ts';
+import { sentLog, waitKindOfText } from '../renamed.ts';
 
 /** 長い空きとみなす長さの既定（分）。 */
 export const GAP_MINUTES = 60;
@@ -23,14 +24,13 @@ const NEXT_ASK = '次の頼み待ち';
 const NAMES: Record<WaitKind, string> = { work: WORK, pm: 'PM 待ち', tpm: 'TPM 待ち', lead: 'Lead 待ち', review: 'レビュー待ち' };
 /** 名を出す順（決まった名。ほかの名は、出てきた順に後ろへ）。 */
 const ORDER = [...Object.values(NAMES), NEXT_ASK];
-const PREFIXES = (Object.keys(WAIT) as WaitKind[]).map(kind => [kind, WAIT[kind]('')] as const);
 
 /**
  * 状態の字から、種類の名を引く。決まった頭（`作業中: ` など）はその名。Staff Engineer メンバーの `回答待ち(レビュー)` は、次の頼み待ち。
  * どれにも当たらない字（メッセージキューが応えません・メッセージキューの写しが遅れています）は、`:` の前の字をそのまま名にする。
  */
 function nameOf(text: string, role: string): string {
-  const kind = PREFIXES.find(([, prefix]) => text.startsWith(prefix))?.[0];
+  const kind = waitKindOfText(text);
   if (kind === undefined) return text.split(/[:：]/)[0]?.trim() || 'ほか';
   return kind === 'review' && role === 'staff-engineer' ? NEXT_ASK : NAMES[kind];
 }
@@ -69,14 +69,6 @@ interface MemberTime {
   spans: Map<string, Span[]>
 }
 
-/** 送った記録の行（読む欄だけ）。 */
-interface SentLine {
-  at: string
-  key?: string
-  heading?: string
-  sender?: { key: string }
-}
-
 /** 課題の最後の記録（時刻と、何の記録か）。 */
 interface Mark {
   at: number
@@ -97,7 +89,7 @@ export function time(ctx: Context, key: string, options: { gapMinutes?: number }
   const waits = ctx.state.lines<WaitChange>('waits.jsonl').filter(l => mine(l.by)).sort((a, b) => a.at.localeCompare(b.at));
   if (waits.length === 0) return [`${key} の状態の記録がありません（waits.jsonl。roster hello・roster wait・送る命令が書く）`];
   // どのメンバーの記録も動かなかった間を見るための、記録の時刻（状態の移り・送ったメッセージ・検査や guard が止めた回）。
-  const sent = ctx.state.lines<SentLine>('log.jsonl').filter(l => mine(l.key));
+  const sent = sentLog(ctx.state).filter(l => mine(l.key));
   const marks: Mark[] = [
     ...waits.map(l => ({ at: Date.parse(l.at), what: `状態の移り（${l.by}）` })),
     ...sent.map(l => ({ at: Date.parse(l.at), what: `メッセージ【${l.heading ?? ''}】（${l.key ?? ''}）` })),

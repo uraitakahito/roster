@@ -24,7 +24,7 @@ import { castlistUrl, putWaitRow, type CastlistWaitKind, type Reply } from './ca
 import { dropFileLock, takeFileLock, type HeldLock } from './file-lock.ts';
 import { maskSecrets } from './secrets.ts';
 import { currentSessionRef } from './session.ts';
-import { WAIT } from './protocol.ts';
+import { waitKindOfText } from './renamed.ts';
 
 /** 送る待ちの控え。 */
 export const WAIT_PENDING_FILE = 'wait/pending.jsonc';
@@ -59,13 +59,11 @@ export interface PendingWait {
   sentAt: string
 }
 
-/** 状態の字の頭（protocol.ts の WAIT）から、待ちの種類を引く。どれでもなければ other（メッセージキューの障害の字など）。 */
-export function waitKindOf(text: string): CastlistWaitKind {
-  for (const kind of Object.keys(WAIT) as (keyof typeof WAIT)[]) {
-    if (text.startsWith(WAIT[kind](''))) return kind;
-  }
-  return 'other';
-}
+/**
+ * 状態の字の頭（protocol.ts の WAIT）から、待ちの種類を引く。どれでもなければ other（メッセージキューの障害の字など）。
+ * 新しい名の頭（回答待ち(CEO)）は前の種類 pm に読み、送る値は前のまま（C1 で ceo を送ると castlist 6.4.0 が断る。t-pdu8）。
+ */
+export const waitKindOf = (text: string): CastlistWaitKind => waitKindOfText(text) ?? 'other';
 
 /** 手元の home の path（`/Users/名/`・`/home/名/`）を `~/` に縮める。 */
 const shortenHome = (text: string): string => text.replaceAll(/\/(?:Users|home)\/[^/\s]+(?=\/|$|\s)/g, '~');

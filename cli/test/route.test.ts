@@ -198,6 +198,25 @@ describe('【ask-pm】の伝えた時刻と、【answer】の人の入力の時�
     expect(answered).toMatchObject({ replyTo: asked.id, routeId: asked.id, causeBy: 'reply', pmInputAt: input });
   });
 
+  test('新しい名【ask-ceo】の行（C2 の roster が書く形）も【ask-pm】と同じに読む: 伝えた時刻・answer の返事の先と道・人の入力の時刻（t-pdu8）', async () => {
+    const w = await started();
+    const url = await w.confirm();
+    await askPm(w.se, { url, items: ['案'], waitingFor: '案' });
+    const asked = last(w, 'ask-pm');
+    // C2 の roster が書く見出しと本文の頭に替える（C1 の roster は書かない）。
+    writeFileSync(join(w.tpm.state.dir, 'log.jsonl'), log(w).map(l => l.id === asked.id ? { ...l, heading: 'ask-ceo', text: l.text.replace('【ask-pm】', '【ask-ceo】') } : l).map(l => `${JSON.stringify(l)}\n`).join(''));
+    w.pass(60_000);
+    expect(wait(w.tpm, 'pm', '案').at(-1)).toMatch(new RegExp(`^伝えた時刻: 【ask-pm】.+（id ${asked.id}）に `));
+    w.pass(60_000);
+    const input = w.tpm.now().toISOString();
+    await mailPrompt(w.tpm, JSON.stringify({ prompt: '案 A で' }));
+    w.pass(30_000);
+    await answer(w.tpm, KEY, { text: '「案 A で」', urls: [url] });
+    expect(last(w, 'answer')).toMatchObject({ replyTo: asked.id, routeId: asked.id, causeBy: 'reply', pmInputAt: input });
+    // 命令が書いた行は前の名のまま（新しい名の行は、試験が替えた 1 行だけ）。
+    expect(log(w).filter(l => /ceo/.test(l.heading) || 'ceoInputAt' in l).map(l => l.id)).toEqual([asked.id]);
+  });
+
   test('道の欄の無い前の版の【ask-pm】は、開いた数に入れない', async () => {
     const w = await started();
     const old = await w.confirm();

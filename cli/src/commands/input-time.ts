@@ -5,8 +5,9 @@
 // 控えに落ちても、入力と配りを止めない（呼ぶ所が誤りを呑む）。
 import type { Context } from '../context.ts';
 import { TPM_PARTY, selfParty } from '../party.ts';
+import { readRenamed } from '../renamed.ts';
 
-/** 控えの file（状態の folder の中。TPM メンバーは project に 1 人）。 */
+/** 控えの file（状態の folder の中。TPM メンバーは project に 1 人）。読むのは、新しい名 ceo-input.jsonc が在ればそれ（t-pdu8）。 */
 export const INPUT_TIME_FILE = 'pm-input.jsonc';
 
 /** 控えの中身: 最後の人の入力の時刻だけ。 */
@@ -32,7 +33,7 @@ export function recordInputTime(ctx: Pick<Context, 'env' | 'state' | 'now'>, pro
 
 /** 控えた最後の人の入力の時刻（after より後・before 以前の時だけ。無い・合わなければ undefined）。 */
 export function inputTimeBetween(ctx: Pick<Context, 'state'>, after: string, before: string): string | undefined {
-  const at = ctx.state.read<InputTime>(INPUT_TIME_FILE)?.at;
+  const at = readRenamed<InputTime>(ctx.state, INPUT_TIME_FILE)?.at;
   if (typeof at !== 'string') return undefined;
   const t = Date.parse(at);
   return Number.isFinite(t) && t > Date.parse(after) && t <= Date.parse(before) ? at : undefined;

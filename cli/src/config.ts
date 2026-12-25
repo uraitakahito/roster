@@ -7,6 +7,7 @@ import { composeMcp, mcpField, type McpServer } from './mcp.ts';
 import { CLIS, type CliChoice, type RoleName, type RoleSettings } from './protocol.ts';
 import { shellQuote } from './shell.ts';
 import { readConfig, readSkillSets, TpmError } from './skill-sets.ts';
+import { formerUnknown } from './renamed.ts';
 
 /** 課題管理の道具。none は「記録を書かない」。 */
 export const TRACKERS = ['jira', 'github', 'none'] as const;
@@ -412,7 +413,8 @@ function infraField(value: unknown, configFile: string): Record<string, InfraEnv
     if (star !== undefined) throw new TpmError(`${configFile} の infra.${name}.match の * は、語の末尾にだけ書けます（前方一致の印。* だけの語も書けません）: ${star}`);
     if (e.guard === undefined) throw new TpmError(`${configFile} の infra.${name}.guard がありません（${GUARDS.join('・')}）`);
     infra[name] = {
-      guard: oneOf(e.guard, GUARDS, 'free', `infra.${name}.guard`, configFile),
+      // 新しい名の手続き（ceo・ceo-only）は前の名に寄せて読む（C2 で設定を書き換える。t-pdu8）。
+      guard: oneOf(formerUnknown(e.guard), GUARDS, 'free', `infra.${name}.guard`, configFile),
       match: match as string[],
       ...startFields(e, name, configFile),
       ...ownerField(e, name, configFile),

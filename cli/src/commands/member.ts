@@ -13,10 +13,11 @@ import { isAlive, isRepoMember, MAX_REPO_MEMBERS, noteRepoMember, readRole, repo
 import { resolveSettings } from '../settings.ts';
 import { skillSetDir, TpmError } from '../skill-sets.ts';
 import { besidePort, launch, roleDefaults } from './launch.ts';
-import { assertRead, assertSettled, brief, dismissMember, issueCopyLine, notifyMember, recordLaunchAsk, type NotifyOptions, type Sent } from './messages.ts';
+import { assertRead, assertSettled, brief, dismissMember, issueCopyLine, notifyMember, recordLaunchAsk, type NotifyOptions } from './messages.ts';
 import { openReviews, patchReview } from '../reviews.ts';
 import { markWithdrawn } from './review-marks.ts';
 import { closeWithChildren } from './tpm-side.ts';
+import { sentLog } from '../renamed.ts';
 
 /** repo のメンバーの役割。 */
 const MEMBER_ROLE: RoleName = 'software-engineer';
@@ -169,7 +170,7 @@ export async function memberDismiss(ctx: Context, name: string, options: { super
  */
 const hasEnded = (ctx: Context, member: RoleRecord): boolean => {
   const since = member.helloAt;
-  return since !== undefined && ctx.state.lines<Sent>('log.jsonl').some(l => l.key === member.key && l.heading === 'end' && l.at >= since);
+  return since !== undefined && sentLog(ctx.state).some(l => l.key === member.key && l.heading === 'end' && l.at >= since);
 };
 
 /**
