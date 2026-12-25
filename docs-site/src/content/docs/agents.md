@@ -3,7 +3,7 @@ title: agent type
 description: main（メンバーの主の会話）と subagent の agent type の名と、その意味
 ---
 
-**agent type** は、subagent（AI の agent が、仕事の一部を任せるために自分の会話の中で起こす子の agent）の種類の名。1 つずつの子は subagent、メンバーの主の会話は main と書く。roster の「メンバー」（英語の名は member）・「役割」（Software Engineer など）・「セッション」（Claude Code か Codex CLI の会話 1 つ）は agent type ではない。使用量の行では、メンバーの主の会話の回は `main`（roster と castlist が付ける名）、メンバーの中で起こした subagent の回は、その agent type（`Explore`・`figure-fixer` など）で分かれる。
+**agent type** は、subagent（AI の agent が、仕事の一部を任せるために自分の会話の中で起こす子の agent）の種類の名。1 つずつの子は subagent、メンバーの主の会話は main と書く。roster の「メンバー」・「役割」（Software Engineer など）・「セッション」（Claude Code か Codex CLI の会話 1 つ）は agent type ではない。使用量の行では、メンバーの主の会話の回は `main`（roster と castlist が付ける名）、メンバーの中で起こした subagent の回は、その agent type（`Explore`・`figure-fixer` など）で分かれる。
 
 Claude Code では、Agent tool と `context: fork` の skill が subagent を起こし、agent type は hooks の入力の `agent_type` と、写しの隣の `*.meta.json` の `agentType` に出る。下の節に並ぶ subagent の種類は、どれも Claude Code で動くメンバーの物。Codex CLI で動くメンバーは、roster が subagent を起こす道を切っている（[Codex CLI のメンバーの hook](/protocol/#codex-cli-のメンバーの-hook)）ので、使用量は `main` だけになる。
 
