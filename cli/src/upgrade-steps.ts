@@ -353,7 +353,7 @@ function handSteps(lines: string[], recipe: HandRecipe, t: Target, image: string
   lines.push(`       ${argv.map(shellQuote).join(' ')}`);
   for (const m of marks) if (m.irreversible !== undefined) lines.push(`       ↑ 戻せない: ${m.irreversible}`);
   if (recipe.dns) {
-    lines.push(`     待つ（ほかの container から名で引けるまで。1 分ほど。container list の ${t.name} の IP が出るまで打ち直す）:`);
+    lines.push(`     待つ（ほかの container から名で引けるまで。1 分ほど、長くて 3 分。container list の ${t.name} の IP が出るまで 10 秒ほどおきに打ち直す。3 分を過ぎても版は戻さず、roster ask tpm）:`);
     const address = dns();
     if (address.kind === 'ok') lines.push(`       dig +short @${address.value} ${t.name}`);
     else {

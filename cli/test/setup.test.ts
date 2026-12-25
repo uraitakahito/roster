@@ -895,6 +895,8 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
     expect(w.printed).toContain('       DNS の番地が引けない（container network inspect default: Error: XPC connection error）。container network inspect default の status.ipv4Gateway を <番地> に入れて打つ:');
     expect(w.printed).toContain('       dig +short @<番地> artifact-shelf.box');
     expect(w.printed.join('\n')).not.toMatch(/dig \+short @\d/);
+    // 待つ長さの限り（3 分）と、過ぎた時の手（版は戻さず聞く。castlist-upgrade の確かめと同じ形。t-pdu8）。
+    expect(w.printed).toContain('     待つ（ほかの container から名で引けるまで。1 分ほど、長くて 3 分。container list の artifact-shelf.box の IP が出るまで 10 秒ほどおきに打ち直す。3 分を過ぎても版は戻さず、roster ask tpm）:');
   });
 
   test('先に上げる読む側が同じ回で上がるなら、その番号を添える（画面のサーバーが callboard でなくなった後も、メッセージの記録で見る）', async () => {
