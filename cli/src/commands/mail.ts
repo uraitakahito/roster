@@ -785,7 +785,7 @@ function recopies(ctx: Context, seen: Record<string, number>): { plan: Recopy[],
 }
 
 /**
- * 片付けの打ち直し: 前の回より後の写しの記録の行の物を、打ち直し始め（{@link recopies}）、どこまで見たかを覚える（t-w6aq）。
+ * 片付けの打ち直し: 前の回より後の写しの記録の行の物を、打ち直し始め（recopies）、どこまで見たかを覚える（t-w6aq）。
  * 打ち直した数を返す（済むのは命令の終わり。また写せなければ写しの記録に新しい行が残り、次の回に拾われる）。
  */
 export function recopyRecords(ctx: Context): number {
