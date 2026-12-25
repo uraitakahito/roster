@@ -30,8 +30,8 @@ export type MessageRoute = typeof MESSAGE_ROUTES[number];
 /**
  * 環境の手続き（変える前に要ること）。触ると誰が困るかで決める。
  * free: 自分だけ（どのメンバーも断りなく）／tpm: 並べて動くメンバー（DevOps Engineer メンバーだけ・TPM に相談）／
- * pm: ほかの人（DevOps Engineer メンバーだけ・CEO の承認が要る）／
- * pm-only: CEO だけ（どのメンバーも、承認があっても打てない。CEO が自分の terminal で直に打つ）。
+ * ceo: ほかの人（DevOps Engineer メンバーだけ・CEO の承認が要る）／
+ * ceo-only: CEO だけ（どのメンバーも、承認があっても打てない。CEO が自分の terminal で直に打つ）。
  * 並びは緩い順で、設定を合わせる時は後ろ（厳しい方）を取る。
  */
 export const GUARDS = ['free', 'tpm', 'ceo', 'ceo-only'] as const;
@@ -278,11 +278,11 @@ function fileConfig(config: Record<string, unknown>, configFile: string): FileCo
   };
 }
 
-/** director の欄: 上司の Director の project の folder の名（`engineering` など。/ と空白を含まない 1 語）。 */
+/** director の欄: 上司の Director の project の folder の名（`engineering` など。持ち主の欄と同じ形: 英数字・`.`・`_`・`-`）。 */
 function directorField(value: unknown, configFile: string): Pick<FileConfig, 'director'> {
   if (value === undefined) return {};
-  if (typeof value !== 'string' || !/^[^/\\\s]+$/.test(value) || value === '.' || value === '..') {
-    throw new TpmError(`${configFile} の director は、上司の Director の project の folder の名（engineering など。/ と空白を含まない 1 語）にしてください`);
+  if (typeof value !== 'string' || !OWNER_NAME.test(value) || value === '.' || value === '..') {
+    throw new TpmError(`${configFile} の director は、上司の Director の project の folder の名（engineering など。英数字・.・_・- の 128 字まで）にしてください`);
   }
   return { director: value };
 }

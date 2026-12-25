@@ -20,7 +20,7 @@ TPM（Technical Program Manager）メンバーを起こした folder（project�
 | `folders` | 設定を集める folder（project の folder からの path）の配列。書くと、直下を探さずに書いた folder だけを集める。`[]` なら集めない | 直下の folder のうち、設定がある物を全部集める |
 | `on-doc-mismatch` | 文書やコメントの食い違いを見つけた時に、メンバーが直すか。`fix`（直して PR を出し、merge して【doc-fix】で知らせる）・`report`（直さず、成果のページの「見つけた食い違い」に挙げる。`roster report doc-fix` は断り、台帳に書く）。repo ごとに決まる（下の「[直下の folder の設定](#直下の-folder-の設定)」の合わせ方）。メンバーの `roster hello` の「文書の食い違い」の行と、レビューの依頼書に出る | `report` |
 | `title` | その project の TPM メンバーの居場所の題の尻。`default`（`Technical Program Manager`）・`director`（`Director of Engineering`。2 つの project の TPM メンバーの上に置く TPM メンバーの project で書く。2026-12-25 t-sgnw）。替わるのは居場所の題・`roster other-tpm` で相手に見せる送り手の名と、`roster start` が起こす skill（`director` なら `/director`。TPM メンバーの skill `/tpm` を読んで従い、食い違う所だけを読み替える。文脈を圧縮した後の読み直しにも 2 つの skill が出る。2026-12-25 t-pdu8 の C2）。メッセージの差出人の名・命令は替わらず、打てる者の判じにも使わない。題が効くのは次の `roster hello` から、skill は次の `roster start` から | `default` |
-| `director` | 上司の Director の project の folder の名（`"director": "engineering"` など。`/` と空白を含まない 1 語）。書いた project の TPM メンバーは、その project の TPM メンバー（Director）の指示を、TPM メンバーの skill の「上司の指示」で読む。`roster hello` の設定の行に「上司の Director: …」と出す。今は読んで出すだけで、命令の判じには使わない（2026-12-25 t-pdu8 の C2） | 無し |
+| `director` | 上司の Director の project の folder の名（`"director": "engineering"` など。英数字・`.`・`_`・`-`）。書いた project の TPM メンバーは、その project の TPM メンバー（Director）の指示を、TPM メンバーの skill の「上司の指示」で読む。`roster hello` の設定の行に「上司の Director: …」と出す。今は読んで出すだけで、命令の判じには使わない（2026-12-25 t-pdu8 の C2） | 無し |
 | `push` | `roster push` が push の前に流す確かめの一覧（`checks`）。repo の設定に書き、push する commit の物を読む（下の「[push の前の確かめ](#push-の前の確かめpush)」） | `roster push` は断る（`--no-checks "<訳>"` を付けた時だけ確かめ無しで push） |
 | `castlist` | セッションの台帳（castlist）の URL（`http://127.0.0.1:<port>` か `http://localhost:<port>`）。project の folder の設定だけが効く（下の「[セッションの台帳（castlist）](#セッションの台帳castlist任意)」） | castlist に何も送らない |
 | `castlist-frame` | castlist が frame（`GET /api/frames/usage`。castlist 5.1.0 から）に足す設定。`glossary-url`・`links`・`agent-docs-url`。roster が castlist を作る 1 行に `-e` で渡す。project の folder の設定だけが効く（下の「[castlist の frame に足す設定](#castlist-の-frame-に足す設定castlist-frame任意)」） | `-e` を付けない（castlist は、用語集の link・値からの link・agent type の解説を frame に書かない） |
@@ -41,7 +41,7 @@ TPM（Technical Program Manager）メンバーを起こした folder（project�
     /* staging はほかのチームも使うので、
        CEO の承認が要る */
     "aws-staging": {
-      "guard": "pm",
+      "guard": "ceo",
       "match": ["aws ", "ssh staging"],
     },
   },
@@ -95,7 +95,7 @@ ai/                               ← ここで roster start（設定は任意�
 | 欄 | 合わせ方 |
 |---|---|
 | `tracker` | 道具ごとに、宣言した設定を覚える（`none` は足さない）。記録を書く先は、課題の Key の形で選ぶ（下の「[課題の Key](#課題の-key)」）。`gh-12` の記録は、`github` を宣言した folder の repo の Issue に書く（`gh` をその folder で打つ）。`github` を宣言した設定が 2 つ以上あると、`gh-` の Key がどの repo の Issue かが決まらないので止まる（`folders` で 1 つに絞る） |
-| `infra` | 環境の名前ごとに合わせる。同じ名前がいくつもの設定にあれば、`match` は足し、`guard` は厳しい方（厳しい順に pm-only・pm・tpm・free）にする。`start` は集めた順に足して重ねを除き、`healthz`（`healthzSeconds` と組で）と `version` は先に書いた物、`ready` は名ごとに先に書いた物を使う（合わせた後に `start` の最後になった名と、roster の段かほかの環境が先に起こす名の `ready` は使わない）（`version` の tag は、それを書いた設定の folder の repo から読む）。どこで打った命令にも効く。`roster infra list` と guard が止めた文に、宣言した設定が出る |
+| `infra` | 環境の名前ごとに合わせる。同じ名前がいくつもの設定にあれば、`match` は足し、`guard` は厳しい方（厳しい順に ceo-only・ceo・tpm・free）にする。`start` は集めた順に足して重ねを除き、`healthz`（`healthzSeconds` と組で）と `version` は先に書いた物、`ready` は名ごとに先に書いた物を使う（合わせた後に `start` の最後になった名と、roster の段かほかの環境が先に起こす名の `ready` は使わない）（`version` の tag は、それを書いた設定の folder の repo から読む）。どこで打った命令にも効く。`roster infra list` と guard が止めた文に、宣言した設定が出る |
 | `mcp` | 名ごとに合わせる。同じ名は `deny` を足し（止める方へ寄せる）、`url`・`headersHelper` が違えば止まる。`headersHelper` と `doc` は、宣言した設定の repo の root からの path なので、別の repo の同じ path は違う file になる |
 | `skill-sets` | 全部を足す（project の folder が先、次に直下の folder を名前の順。重なりは除く）。TPM メンバー（`roster start`）にも、起こすメンバーにも効く |
 | `software-engineer`・`tech-lead`・`devops-engineer`・`staff-engineer`・`auditor` | 合わせない。**メンバーを起こす folder**（`roster assign --cwd`）の設定 > project の folder の設定 の順に、欄ごとに先に値がある物を使う。Auditor は project の folder で起きるので、project の folder の設定だけ。`--cwd` の folder が別の project でも、効くのはこの欄だけで、ページ・台帳・記録は起こした TPM メンバーの project に入る（[運用の「project の境」](/operations/#ほかの-project-で使う)） |
@@ -152,7 +152,7 @@ Codex CLI で動くメンバー（今はレビューのメンバーだけ）は�
 
 ### 環境の手続き
 
-`guard` には手続き（その環境を変える前に要ること。変えると誰が困るかで決める）を書く。guard（`roster guard`）が実行の前に止めるのは、変えてよいメンバーでない手・承認の無い `pm` の手・`pm-only` の手（[メンバーのあいだの決まり](/protocol/#guard)）。下の表の「TPM メンバーに相談」は DevOps Engineer メンバーが自分で踏む手順で、guard は相談したかを見ない（DevOps Engineer メンバーの手は通す）。
+`guard` には手続き（その環境を変える前に要ること。変えると誰が困るかで決める）を書く。guard（`roster guard`）が実行の前に止めるのは、変えてよいメンバーでない手・承認の無い `ceo` の手・`ceo-only` の手（[メンバーのあいだの決まり](/protocol/#guard)）。C2（2026-12-25）より前の値 `pm`・`pm-only` も、同じ手続き（`ceo`・`ceo-only`）として読む。下の表の「TPM メンバーに相談」は DevOps Engineer メンバーが自分で踏む手順で、guard は相談したかを見ない（DevOps Engineer メンバーの手は通す）。
 
 project の folder と、集める folder（`folders`。無ければ直下の folder）の設定を合わせても、共有の物（roster を動かす環境に 1 つの台帳・NATS・ページの置き場・画面のサーバー・builder など 10 名。[運用の「ほかの project で使う」](/operations/#ほかの-project-で使う)）の宣言が足りないか古いと、`roster start` が警告の枠を出す（止めはしない）。宣言が無い project では、共有の環境を止める命令を guard が止めないため（ほかの project で TPM メンバーを起こした時に起きる。AI-61）。古いとは、写す元（下）の宣言の `match` の項目が欠けているか、`guard` が写す元より弱いこと。`roster hello` は、この警告を出さない（t-c36s）。
 
@@ -162,20 +162,20 @@ project の folder と、集める folder（`folders`。無ければ直下の fo
 |---|---|---|---|
 | `free` | 自分だけ | どのメンバーも | 無し |
 | `tpm` | 並べて動いているほかのメンバー | DevOps Engineer メンバーだけ | TPM メンバーに相談 |
-| `pm` | ほかの人・ほかのチーム | DevOps Engineer メンバーだけ | CEO の承認（TPM メンバーが `roster infra approve <環境> --minutes <分>` で承認を書く） |
-| `pm-only` | CEO が自分の手に取っておく物（起こす・止める・data を消すなど） | どのメンバーも打てない（TPM メンバー・DevOps Engineer メンバー・Auditor も。`roster infra run` も止まり、`roster infra approve` も書けない） | CEO が自分の terminal で直に打つ。メンバーは、打ってほしい 1 行を確認のページに書いて `roster ask ceo` で送る |
+| `ceo` | ほかの人・ほかのチーム | DevOps Engineer メンバーだけ | CEO の承認（TPM メンバーが `roster infra approve <環境> --minutes <分>` で承認を書く） |
+| `ceo-only` | CEO が自分の手に取っておく物（起こす・止める・data を消すなど） | どのメンバーも打てない（TPM メンバー・DevOps Engineer メンバー・Auditor も。`roster infra run` も止まり、`roster infra approve` も書けない） | CEO が自分の terminal で直に打つ。メンバーは、打ってほしい 1 行を確認のページに書いて `roster ask ceo` で送る |
 
 ### 環境の持ち主
 
 `owner` には、その環境の持ち主の project の folder の名（`roster other-tpm ask <project>` に書く名と同じ字。英数字・`.`・`_`・`-` の 1〜128 字）を書く（2026-12-25 t-sgnw）。写す元（ai）の設定には手で書き、ほかの project の設定へは `roster start` が写しに書く（[運用の「ほかの project で使う」](/operations/#ほかの-project-で使う)）。
 
 - 読むのは、project の folder 自身の設定の欄だけ。集める folder（repo）の宣言に書いてあっても読まず、`roster infra list` が「読まない」と添える（repo の 1 行で持ち主が黙って替わらないように）。
-- 効くのは、手続きが「TPM メンバーに相談」「CEO の承認」の環境だけ。`free`・`pm-only` に書いても判じに使わず、`roster infra list` が「この手続きでは効かない」と添える。
+- 効くのは、手続きが「TPM メンバーに相談」「CEO の承認」の環境だけ。`free`・`ceo-only` に書いても判じに使わず、`roster infra list` が「この手続きでは効かない」と添える。
 - 持ち主が在り、打った DevOps Engineer メンバーの project（`$ROSTER_PROJECT` の folder の名）と違う手は、guard と `roster infra run` が、打った project の状態の folder の `owner-guard.jsonl` に 1 行書く（今は段 1 で、断らない）。持ち主の project の `roster infra list` が、ほかの project の手を数えて出す（hook と `roster infra run` の両方で当たった 1 つの手は 1 件）。欄の無い環境は、今までどおり持ち主を見ない。
 
 `match` は命令の位置の語で当てる（`cli/src/guard.ts` の `touched`）。命令を単純な命令に分け、項目の頭が旗（`--name db`・`-v db-data*`）なら、container の命令（下）の語に、その語の並びがどこかに続けて現れれば当たる（`./up.sh --name db`・`grep -v db-data` には当てない）。頭が旗でない（`aws `・`ssh staging`・`container stop db`）なら、語のどこかに頭の語があり、残りの語がその後に順に現れれば当たる（間に旗や値、`sudo -u root`・`timeout 60` のような前置きが挟まってもよい）。ただし、名を宣言しない環境（`--name`・`--name=`・`-v` の項目の無い環境）の項目は、語が続けて並ぶ時だけ当たる（頭の語の前の前置きのほか、間に挟まってよいのは旗とその値だけ。`container exec x make clean` は `container clean` に当たらない。2026-11-27 t-9tac）。`make lint deploy` のように別の語が挟まる形も止めたいなら、その形の項目を足す。語は丸ごと一致で、末尾が `*` の語だけ前方一致（`db-data*` は `db-data-v1:/data` に当たる。`*` は語の末尾にだけ書ける）。
 
-当てるのは、命令の位置の語だけ（2026-12-20 t-wdgr。監査 4 の R22 (a)。前は、語で当たらなくても命令の字全体に項目の字が含まれれば止めていた）。見る単純な命令は、次の物。手続きに依らず、どの環境も同じ当て方（`pm-only` の環境も）。
+当てるのは、命令の位置の語だけ（2026-12-20 t-wdgr。監査 4 の R22 (a)。前は、語で当たらなくても命令の字全体に項目の字が含まれれば止めていた）。見る単純な命令は、次の物。手続きに依らず、どの環境も同じ当て方（`ceo-only` の環境も）。
 
 - 命令の字の単純な命令（`;`・`&&`・`|`・括弧・`if` などの中も）と、命令の置き換え（`$(…)`・backtick）の中の命令。前置き（`sudo`・`timeout`・`env`・`nohup`・`xargs`・`find -exec`・`command`・`builtin`・`exec` など）の後ろも、path の付いた名（`/usr/local/bin/roster`）も、名で見る。
 - `eval` と、shell（`sh`・`bash`・`zsh`・`dash`・`ksh`・`fish`・`csh`・`tcsh`、名が変数か置き換えの `"$SHELL" -c`・`$(command -v bash) -c` も）の `-c` に渡す字（`-c --`・`-c -e` の形も。`--login`・`--norc` などの長い旗と `--rcfile x`・`--init-file x` の後ろも、fish の `--command`・`--command=` も）。

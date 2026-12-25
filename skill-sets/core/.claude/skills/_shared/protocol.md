@@ -253,7 +253,7 @@ Auditor（監査のメンバー。居場所の題 `Audit` で CEO が起こす�
 - 置く: `roster page put <file> --kind <brief|confirm|proposal|plan|result|review|audit|finding|issue>`（`review` は Staff Engineer メンバーのレビューのページ。`audit` は監査のまとめ、`finding` は勧告ごとの詳細で、どちらも Auditor が置く）。メンバーの Key は今の課題の Key。TPM メンバーは `--key <Key>` を付ける。出た `URL:` を、`roster assign --brief`・`roster ask ceo --url`・`roster report done --url` に書く。番号は置き場が決める。同じ種類を置き直すと次の番号になり、前の版は残る。置いたメンバーの役割と居場所の宛先も、置き場が覚える。
 - 読む: `roster page path <URL>` で file の path にして Read tool で読む（roster を動かす環境の控えの path。控えに無ければ置き場から取る。前の置き場の `8800` の URL も読める）。レビューで読む時は `--review` を付ける（図の SVG を下書きの字に替えた写しの path が 1 行目に、元のページの path が次に出る）。
 - 時系列のページ（種類は `timeline`）は、`roster incident timeline` が state の記録から作って置く（下の「思わぬ出来事」）。手では置かない。
-- 探す: `roster page list`（今の project の新しい順）。`--key <Key>`・`--role <役割>`・`--workspace <宛先>`・`--kind <種類>`・`--q <語>`・`--reply <waiting|answered>`（返事の状態）・`--on <pm|review|tpm>`（`--reply` の待ちの相手。既定は CEO）で絞り、`--json` で記録を出す。CEO は、ページの一覧（lightboard の `http://127.0.0.1:8803/pages/`）で同じように絞って見る。
+- 探す: `roster page list`（今の project の新しい順）。`--key <Key>`・`--role <役割>`・`--workspace <宛先>`・`--kind <種類>`・`--q <語>`・`--reply <waiting|answered>`（返事の状態）・`--on <ceo|review|tpm>`（`--reply` の待ちの相手。既定は CEO）で絞り、`--json` で記録を出す。CEO は、ページの一覧（lightboard の `http://127.0.0.1:8803/pages/`）で同じように絞って見る。
 - 開く: ページは自動では開かない（`roster ask ceo`・`roster report done` も開かない）。CEO は、ページの一覧（lightboard の `http://127.0.0.1:8803/pages/`）を 1 つ開いておき、新着の印で気づいて読む。その場で開いて人に見せる時だけ `roster show <URL>`。
 - 返事の状態: CEO の返事が要るページ（確認のページ）には、置き場が「返事待ち」「答えた」の状態を持つ。**メンバーは手で書かない。**`roster ask ceo` が、送った確認のページを返事待ちにし、TPM メンバーの `roster answer` が答えたにする。CEO は、lightboard のページの一覧の「返事待ち N 件」と行の印で、返事が要るページを見分ける。
   - 置いただけの確認のページには印が付かない。`roster ask ceo` で送って初めて返事待ちになる。

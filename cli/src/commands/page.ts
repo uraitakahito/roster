@@ -243,8 +243,10 @@ export interface PageListOptions {
   json?: boolean
 }
 
-/** `--on` に前の名（pm）が書かれた時に、出力の頭に出す 1 行（記録にも 1 行足す。t-pdu8）。 */
-const formerOn = (ctx: Context, value: string | undefined): string[] => value === 'pm' ? [formerNameUsed(ctx, '--on pm', '--on ceo')] : [];
+/** `--on` に前の名（pm）が書かれた時に、記録に 1 行足し、stderr に 1 行出す（命令の頭で打つ。t-pdu8）。 */
+const formerOn = (ctx: Context, value: string | undefined): void => {
+  if (value === 'pm') formerNameUsed(ctx, '--on pm', '--on ceo');
+};
 
 /** `--on` の値を読む。無ければ CEO。 */
 function partyOption(value: string | undefined): Party {
@@ -262,6 +264,7 @@ function replyState(value: string): ReplyState {
 
 /** 置き場のページを絞って探す。既定は、今の project の新しい順。--json は記録の配列（url を足した物）を出す。 */
 export async function pageList(ctx: Context, options: PageListOptions): Promise<string[]> {
+  formerOn(ctx, options.on);
   const query = new URLSearchParams({ limit: options.limit ?? '50' });
   if (!options.allProjects) query.set('project', basename(ctx.state.dir));
   for (const name of ['key', 'role', 'workspace', 'kind', 'q'] as const) {
@@ -282,9 +285,8 @@ export async function pageList(ctx: Context, options: PageListOptions): Promise<
     .filter(p => reply === undefined || inState(p, reply, on))
     .map(p => ({ ...p, url: `${pagesUrl(ctx.env)}${p.path}` }));
   if (options.json) return [JSON.stringify(pages, null, 2)];
-  const note = formerOn(ctx, options.on);
-  if (pages.length === 0) return [...note, '合うページは無い'];
-  return [...note, ...pages.map(p => [p.created_at, p.key, `${p.kind}-${p.n}`, p.role, p.workspace === '' ? '-' : p.workspace, p.url, p.title].join('  '))];
+  if (pages.length === 0) return ['合うページは無い'];
+  return pages.map(p => [p.created_at, p.key, `${p.kind}-${p.n}`, p.role, p.workspace === '' ? '-' : p.workspace, p.url, p.title].join('  '));
 }
 
 /**
@@ -292,6 +294,7 @@ export async function pageList(ctx: Context, options: PageListOptions): Promise<
  * 使うのは、roster answer を通らずに済んだ確認（取り下げた・次の依頼書で答えた）と、置き場が応えない間に送った確認。
  */
 export async function pageReply(ctx: Context, urls: string[], options: { waiting?: boolean, answered?: boolean, on?: string }): Promise<string[]> {
+  formerOn(ctx, options.on);
   if (roleOf(ctx.env) !== undefined) throw new TpmError('ページの返事の状態を手で直せるのは TPM メンバーだけです。直すページの URL と訳を、roster ask tpm で TPM メンバーに送って頼んでください');
   if (options.waiting === options.answered) throw new TpmError('--waiting（返事待ちにする）か --answered（答えたにする）の、どちらか 1 つを付けてください');
   if (urls.length === 0) throw new TpmError('ページの URL を 1 つ以上書いてください');
@@ -300,7 +303,7 @@ export async function pageReply(ctx: Context, urls: string[], options: { waiting
   // 書く前に、みな置き場のページの URL かを見る（途中まで書いて止まらないように）。
   const foreign = urls.find(url => !isStorePage(ctx, url));
   if (foreign !== undefined) throw new TpmError(`置き場（${pagesUrl(ctx.env)}）のページの URL ではありません: ${foreign}`);
-  const lines: string[] = formerOn(ctx, options.on);
+  const lines: string[] = [];
   for (const url of urls) {
     const result = await setReply(ctx, url, state, on);
     if (result === 'done') {

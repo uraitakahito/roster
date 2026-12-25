@@ -127,7 +127,7 @@ describe('居場所の色', () => {
     const sub = world({}, {}, { repo: { director: 'engineering' } });
     expect(sub.tpm.config.director).toBeUndefined();
     expect((await hello(sub.tpm)).join('\n')).toContain('上司の Director: engineering（読まない。この folder の設定で決まる）');
-    for (const bad of [3, '', 'a/b', 'two words', '..', ['engineering']]) {
+    for (const bad of [3, '', 'a/b', 'two words', '..', 'エンジニア', 'a:b', ['engineering']]) {
       expect(() => world({ director: bad }), String(bad)).toThrow(/director は、上司の Director の project の folder の名/);
     }
   });

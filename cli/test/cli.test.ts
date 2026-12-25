@@ -1,6 +1,6 @@
 // cli/src/cli.ts を cli/bin/roster（sh）経由で動かす。
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Command } from 'commander';
@@ -14,6 +14,7 @@ import { shellQuote } from '../src/shell.ts';
 import { COMMANDS } from '../src/protocol.ts';
 import { TpmError } from '../src/skill-sets.ts';
 import { withoutRosterEnv } from '../src/env.ts';
+import { FORMER_NAMES_FILE, formerNameLine } from '../src/renamed.ts';
 import { PROCESS_TIMEOUT } from './limits.ts';
 
 // bin/roster を実の process で起こすので、重い時は CPU の順番待ちで 5 秒を越える。限りは limits.ts（AI-68）。
@@ -300,12 +301,20 @@ describe('命令の一覧', () => {
     // 空の folder で打つので、どちらも Key の無さで止まる。前の名が今の名と同じ所まで通ることだけを見る。
     const at = { cwd: folder(null), encoding: 'utf8' as const, env: { ...withoutRosterEnv(process.env), XDG_STATE_HOME: join(scratch, 'xdg-state'), ROSTER_STATE: mkdirp(join(scratch, 'state')) } };
     const ask = (name: string) => spawnSync(entry, ['ask', name, '--url', 'http://127.0.0.1:8801/p/k/confirm-1.html', '--item', '案', '--waiting-for', '案'], at);
+    // 前の名は、命令の本体より先に stderr に 1 行を出し、記録（former-names.jsonl）に 1 行足す（本体が落ちても出る）。今の名では出さない。
+    const recorded = (): number => {
+      const file = join(at.env.ROSTER_STATE, FORMER_NAMES_FILE);
+      return existsSync(file) ? readFileSync(file, 'utf8').trim().split('\n').length : 0;
+    };
     const [pm, ceo] = [ask('pm'), ask('ceo')];
     expect(ceo.stderr).not.toContain('unknown command');
-    expect([ceo.status, ceo.stderr]).toEqual([pm.status, pm.stderr]);
+    expect(ceo.stderr).not.toContain('前の名');
+    expect([pm.status, pm.stderr]).toEqual([ceo.status, `${formerNameLine('roster ask pm', 'roster ask ceo')}\n${ceo.stderr}`]);
+    expect(recorded()).toBe(1);
     const wait = (kind: string) => spawnSync(entry, ['wait', kind, '案'], at);
     const [waitPm, waitCeo, waitOther] = [wait('pm'), wait('ceo'), wait('boss')];
-    expect([waitCeo.status, waitCeo.stderr]).toEqual([waitPm.status, waitPm.stderr]);
+    expect([waitPm.status, waitPm.stderr]).toEqual([waitCeo.status, `${formerNameLine('roster wait pm', 'roster wait ceo')}\n${waitCeo.stderr}`]);
+    expect(recorded()).toBe(2);
     expect(waitOther.stderr).toMatch(/kind は work・ceo・tpm・review・lead のどれか/);
   });
 

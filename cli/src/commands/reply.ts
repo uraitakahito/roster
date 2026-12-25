@@ -12,7 +12,7 @@ import { currentValue } from '../renamed.ts';
 /** 返事の状態。置き場の API の `state`・`reply` の値と同じ名。 */
 export type ReplyState = 'waiting' | 'answered';
 
-/** 待ちの相手。置き場の API の `on` の値と同じ名。pm は CEO（書かない時と同じ）。 */
+/** 待ちの相手。置き場の API の `on` の値と同じ名。ceo は CEO（書かない時と同じ。前の値 pm も ceo に読む）。 */
 export type Party = 'ceo' | 'review' | 'tpm';
 /** 待ちの相手の名を読む。違えば undefined。 */
 export const party = (value: string): Party | undefined => (['ceo', 'review', 'tpm'] as const).find(p => p === currentValue(value));

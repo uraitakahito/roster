@@ -388,9 +388,9 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
     .addOption(new Option('--pm <言葉>').hideHelp())
     .action(async (urls: string[], { pm, ...options }: PageDeleteOptions & { pm?: string }) => {
       const ctx = createContext();
+      if (pm !== undefined) formerNameUsed(ctx, '--pm', '--ceo');
       const ceo = renamedOption('--ceo', '--pm', options.ceo, pm);
-      const note = pm === undefined ? [] : [formerNameUsed(ctx, '--pm', '--ceo')];
-      print([...note, ...await pageDelete(ctx, urls, { ...options, ...(ceo === undefined ? {} : { ceo }) })]);
+      print(await pageDelete(ctx, urls, { ...options, ...(ceo === undefined ? {} : { ceo }) }));
     });
   page.command('import').description('控えの folder にあって置き場に無いページと file を、同じ番号で置き場に入れる（切り替えと、DB を失った後）')
     .action(async () => print(await pageImport(createContext())));

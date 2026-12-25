@@ -44,7 +44,7 @@ TPM（Technical Program Manager）メンバーが書く依頼書には、その�
 | `approvals/<環境>.jsonc` | CEO の承認と期限 |
 | `log.jsonl`・`infra.jsonl` | 送ったメッセージ（時刻・Key・見出し・本文・返事の先・送り手と届くメンバー。前の版の行には、送った後 2 秒の内に届いたかの `delivered` もある。今の版は書かず、運んだ道 `carrier: "nats"` と受け手の名を書く。メンバーを起こす時の依頼書で渡した頼みの行は、`carrier: "launch"` と印 `launch: true` を持つ（メッセージとしては送っていない。下の「返事の先」）。見た時刻は `cli/src/seen.ts` の口が、手元の渡した記録 `delivered.jsonl` から引く。運んだ道の無い古い行は、`deliveries.jsonl`・`shown/`・`returned.jsonl` から引く）と、`roster infra run` で打った命令の記録 |
 | `message-records.jsonl` | 送った記録を置き場に写せなかった回と、送り手を付けずに置いた回（時刻・メッセージの id・訳の短い字。後の回には `placed` の欄が付く。下の「[ページの置き場](#ページの置き場)」の「送った記録の写し」）。写せた時は書かない。1 度も写しそこねていない project には無い |
-| `pm-relayed.jsonl`・`pm-input.jsonc` | TPM メンバーの居場所だけ（下の「[道（元の頼み）](#道元の頼み)」）。`pm-relayed.jsonl` は【ask-ceo】を CEO に伝えた時刻（id ごとに初めの 1 行。`roster wait ceo` が書く）、`pm-input.jsonc` は人の入力の最後の時刻だけ（入力の字は持たない。人の入力の hook が書く）。`roster answer` が読み、【answer】の `pmInputAt` を決める |
+| `ceo-relayed.jsonl`・`ceo-input.jsonc` | TPM メンバーの居場所だけ（下の「[道（元の頼み）](#道元の頼み)」）。`ceo-relayed.jsonl` は【ask-ceo】を CEO に伝えた時刻（id ごとに初めの 1 行。`roster wait ceo` が書く）、`ceo-input.jsonc` は人の入力の最後の時刻だけ（入力の字は持たない。人の入力の hook が書く）。`roster answer` が読み、【answer】の `ceoInputAt` を決める。C2（2026-12-25）より前の名の file（`pm-relayed.jsonl`・`pm-input.jsonc`）も読む |
 | `deliveries.jsonl` | 前の版の記録（もう増えない。読むだけ）。前の版で cmux が運んだメッセージの、送った・届いた・読んだ時刻の写し。見た時刻の口が、古い行（運んだ道の無い行）の届いた時刻に使う。同じ id の行は後ろが新しい。前の版を使っていない project には無い |
 | `tracker.jsonl` | `roster` が課題管理に書いた物（コメント・進行中・済み）。時刻・打ったメンバー・課題・記録の種類・通ったか。課題管理の履歴は人もメンバーも同じ account なので、`roster` の手かどうかはここで見分ける |
 | `guard.jsonl`・`gate.jsonl` | guard が止めた命令（頭の 300 字と訳。設定が読めず「guard が命令を見られません」で止めた回も、状態の folder が在れば入る）と、入口の検査が送る・置くのを止めた回（読んでいないメッセージ・merge していない PR・読めない PR・main の workflow がまだ動いている PR・main の workflow を読めない PR・同じメッセージの 2 度送り・TPM メンバーが送って済んでいない物・前の監査の文脈が残ったまま始めようとした監査）。`guard.jsonl` の `kind` の付いた行は止めた回でない: `kind: "folder-skipped"` は、設定の `folders` に書いた folder を、設定が無いので読み飛ばした記録（初めて見た時に 1 行。folder と探した file。[設定](/configuration/)。t-3sew） |
@@ -123,7 +123,7 @@ TPM（Technical Program Manager）メンバーが書く依頼書には、その�
 
 | いつ | 送る物 |
 |---|---|
-| `roster start` | `/healthz` を見て、CEO を人のセッション（鍵 `tpm.person:product-manager`・名の接頭辞 `product-manager`）として登録する（何度打っても同じセッション）。起こす claude に、起こしの印（下）を付ける |
+| `roster start` | `/healthz` を見て、CEO を人のセッション（鍵 `tpm.person:ceo`・名の接頭辞 `ceo`。C2 より前は `tpm.person:product-manager` で、castlist に前の鍵のセッションが残る）として登録する（何度打っても同じセッション）。起こす claude に、起こしの印（下）を付ける |
 | session の始まり（SessionStart の hook の `roster castlist session-start`） | session を登録する（鍵は `claude.session:<session の id>`。Codex CLI の会話は `codex.session:<会話の id>`。登録には、session を動かす CLI の名（`cli`。`claude` か `codex`）も載せる。castlist 6.1.0 から持ち、前の版は読み飛ばす。AI-82。自分の居場所が herdr なら、付随する id `herdr.terminal.uuid`（`<HC_SESSION>/<HC_TERMINAL_ID>`）と、hc が答えれば `herdr.terminal.ref`（今の宛先）も付ける。自分の居場所は、名簿に控えた自分の宛先の頭で見る。設定の `transport` の名では決めない）。ラベルは `tpm.project`・`tpm.launch`・`tpm.key`（メンバーだけ。名簿の Key）・`tpm.role`（TPM メンバーは `tpm`）・`tpm.subject`（Staff Engineer メンバーだけ。見ている課題の Key。`tpm.key` は `<課題の Key>.staff` で、名の接頭辞は `<課題の Key>-staff`）・`tpm.compact-window`（session の `$CLAUDE_CODE_AUTO_COMPACT_WINDOW` が空でない時だけ。その値）。続けて、source ごとに: 起こした（startup）→ 登場（`entered`）と、起こした者からの線（`launched`）／続きから開いた（resume）→ 再登場（`reentered`）／要約した（compact）→ 要約（`compacted`。Claude Code の session では hook の中で送らず、[下](#トークンの使用量)の「圧縮の出来事」のとおり子が送る）／`/clear` → 新しい session の登場（`entered`・`detail.source` が `clear`）と、同じ起こしの前の session からの継ぐ線（`continued`）／fork → 分身（`forked`）と継ぐ線 |
 | session の終わり（SessionEnd の hook の `roster castlist session-end`） | `/clear` なら交代（`cleared`）、ほかは退場（`exited`）。訳は `detail.reason`。続けて、その session のトークンの使用量を送る（[下](#トークンの使用量)） |
 | Bash・Monitor の前（`roster guard`） | まだ登録していない session を登録する。推しの幕引き（下）で居ないにした session が打てば、生きていたので、今の居場所で登録し直して番号つきの再登場（`reentered`・`detail.source` が `guard`）を送る（退場・交代・`roster close` の後は送らない）。hook の入力の effort と、写し（transcript）の最後の model（`<synthetic>` は飛ばす）が、前に送った物と違えば「見た」model と effort（`source: observed`）を送る。写しから model を読めなければ（写しの形が変わった）、session に 1 度だけ model 不明（`model_unreadable`）を送る（止めない）。Codex CLI の session は、hook の入力に effort が無いので、会話の記録（rollout）の今の turn の初めの行（`turn_context`）から model と effort を読んで、同じように送る（行の turn の id が hook の入力の `turn_id` と違えば、まだ書かれていないとみなして送らない。同じ turn の 2 度目の命令でも違えば、id の作りが変わったとみなす。会話の記録が無い・行に model か effort が無い・turn の id が合わないままの時は、model 不明を訳（`detail.reason`）つきで送る。AI-82） |
@@ -223,7 +223,7 @@ roster の控えの file と欄の名（`gapLast`・`gapFrom`・`gapPending`・�
   - `roster castlist usage` は、送り直した結果（通った・断られた・残りと、そのうち `by` を引けないレビューの数）を 1 行で出す。
 - **初めて送れた時刻**: `work/live-since.jsonc` に 1 度だけ書く（この時刻より前の出来事を、後で記録から送り足す時の境）。
 - **送り足し**: 生きた送りより前（`work/live-since.jsonc` の時刻より前）に起きた出来事は、`roster castlist work-backfill [--dry-run] [--until <時刻>] [--yes]` が、この project の状態の folder の記録から 1 度だけ送る（コードは `cli/src/commands/work-backfill.ts`。記録は読むだけ）。本当に送るのは `--yes` を付けた時だけ。`--dry-run` も `--yes` も無ければ、`--dry-run` と同じ数を出して、送らずに終了コード 2 で止める。
-  - 読む物: 判定の在る頼み（`reviews/<番号>.jsonc`。時刻は判定の時刻）・送った記録（`log.jsonl`）の【done】【merged】の行（merged の `target` は本文の初めの語。生きた送りと同じく、PR と読めれば URL に揃え、読めなければ付けない）・台帳のこの project の件のうちメンバーが書いた物（`source` が `report`。`add`・`remaining`・`pm-hand`・`watch` は送らない）。id と本文は生きた送りと同じ作り（同じ関数で組む）。
+  - 読む物: 判定の在る頼み（`reviews/<番号>.jsonc`。時刻は判定の時刻）・送った記録（`log.jsonl`）の【done】【merged】の行（merged の `target` は本文の初めの語。生きた送りと同じく、PR と読めれば URL に揃え、読めなければ付けない）・台帳のこの project の件のうちメンバーが書いた物（`source` が `report`。`add`・`remaining`・`ceo-hand`（前の値 `pm-hand` も）・`watch` は送らない）。id と本文は生きた送りと同じ作り（同じ関数で組む）。
   - 生きた送りが諦めた行（`work-refused.jsonl` の `reason` が `unresolved` か `expired`）も、同じ id で送り直す（境の後に起きた物も）。記録から組み、控えた `by` が在ればそれで送る。出力に、送り直す数と記録に見当たらない数を別に出す。送り直す数は、下の外す物を除いた後の数。
   - 境: `work/live-since.jsonc` の時刻より前に起きた物だけ（その時刻と後は、生きた送りが送った）。まだ無ければ（生きた送りが 1 度も通っていない）、`--until` で境を渡さない限り断る（`--dry-run` は今を境にして、そう出す）。両方あれば早い方。
   - `by` の引き方: (1) 起こしの id が分かる物は、ラベル `tpm.launch` でその時刻に稼働していたセッション。レビューは生きた送りと同じ引き方（頼んだメンバーの session の上の箇条）。【done】【merged】は行の送り手の起こしと、行の時刻。(2) 起こしの id が無い物（前の版の行と台帳の件）だけ、ラベル `tpm.project` と `tpm.key`（台帳の件は書いたメンバーの Key と、`tpm.role` の役割も。TPM メンバーは `tpm.role:tpm`）で、その時刻に稼働していたセッション。ちょうど 1 人でなければ送らない（2 人以上は「決まらない」、0 人は「見つからない」）。頼みの記録に `askerSession` が在れば、それを使う（出力では「記録の session」）。
@@ -237,7 +237,7 @@ roster の控えの file と欄の名（`gapLast`・`gapFrom`・`gapPending`・�
 状態 wait の字（待ち。`roster wait` などが替える）を、castlist の待ちの表に 1 行ずつ残す（castlist 6.2.0 から。castlist の側は API の `PutWait` と、読む側の `ListSessions` の `include=wait`。コードは `cli/src/wait-send.ts`。t-5f7p）。lightboard の現況が、メンバーごとの待ちの字と止まっている時間を出すため。
 
 - **送る所**: 状態の字を替える所（`cli/src/status.ts` の `putWait`。`roster wait`・メッセージを送る命令の待ち・名乗り・メッセージキューの障害の表示）がみな送る。手元の file の書き方は替えない。
-- **中身**: `by` は打った会話（`$CLAUDE_CODE_SESSION_ID`。Codex CLI は `$CODEX_THREAD_ID`）、`issuer` は登録と同じ。`kind` は字の頭から引き（`作業中`→`work`・`回答待ち(CEO)`→`pm` など。ほかの字は `other`）、`hand` は `roster wait ceo --hand` の回だけ真。`n` はセッションごとの通し番号で、castlist は `n` のいちばん大きい待ちを最後の待ちとする。
+- **中身**: `by` は打った会話（`$CLAUDE_CODE_SESSION_ID`。Codex CLI は `$CODEX_THREAD_ID`）、`issuer` は登録と同じ。`kind` は字の頭から引き（`作業中`→`work`・`回答待ち(CEO)`→`ceo` など。C2 より前に控えに積んだ待ちは、積んだ時の `pm` のまま送り直す。ほかの字は `other`）、`hand` は `roster wait ceo --hand` の回だけ真。`n` はセッションごとの通し番号で、castlist は `n` のいちばん大きい待ちを最後の待ちとする。
 - **字の扱い**（CEO の答え: 字ごと入れ、走査で伏せる）: 秘密の決まった形（字の file を置き場に上げる前の走査と同じ形。`cli/src/secrets.ts`）を `[伏せた]` に替え、手元の home の path を `~/` に縮め、制御文字を空白にし、Unicode の字の数で 256 字に切る。字が残らなければ、種類だけを送る。**走査が見つけるのは鍵の決まった形だけで、人が打った任意のパスワードや、形の決まっていない秘密は見つけない**（待ちの字に秘密を書かない）。castlist の台帳は足すだけなので、入れた字は消せず、castlist を読める者がみな読める。
 - **送らない時**: castlist を設定していない project と、AI の CLI の外（会話の id が無い）では、控えも書かず送らない。
 - **命令を遅らせない**: 締め（替えた時から 1 秒）を替えた時に決め、控えを書いた後、送りを命令のほかの手と並べて始める。鍵を待つ・答えを待つ・控えを書き直すのは、みなその締めの残りまで。間に合わなければ控えを残して終わる。
@@ -274,7 +274,7 @@ Auditor が、件の記録に残っている物（Key・役割・時刻）で ca
 
 どの居場所も、役割ごとの印（絵文字）を 1 つ持つ。Herdr.app の space の名の頭に印が出て（`🛠 SWE AI-95: …`）、題を読まずに役割が分かる。印は役割の表（`cli/src/protocol.ts` の `ROLES` の `mark`。TPM メンバーは `TPM_MARK`）にある。
 
-TPM メンバーの居場所の題は、頭に project の folder の名が付く（`📋 ai｜Technical Program Manager`。`cli/src/commands/tpm-side.ts` の `tpmShownTitle`）。project をいくつも動かすと、居場所の一覧に TPM メンバーが並ぶので、どの project の TPM メンバーかを題で見分ける（一覧は題の尻を切るので、名は頭に置く）。設定の欄 `title` が `director` の project では、尻が `Director of Engineering` になる（`📋 engineering｜Director of Engineering`。[設定](/configuration/)。2026-12-25 t-sgnw）。足すのは居場所に見せる字だけで、メッセージの差出人の名（`TPM_TITLE`）と宛先は変わらない。効くのは、TPM メンバーが次に名乗った時（`roster hello`）から。
+TPM メンバーの居場所の題は、頭に project の folder の名が付く（`📋 ai｜Technical Program Manager`。`cli/src/commands/tpm-side.ts` の `tpmShownTitle`）。project をいくつも動かすと、居場所の一覧に TPM メンバーが並ぶので、どの project の TPM メンバーかを題で見分ける（一覧は題の尻を切るので、名は頭に置く）。設定の欄 `title` が `director` の project では、尻が `Director of Engineering` になる（`📋 engineering｜Director of Engineering`。[設定](/configuration/)。2026-12-25 t-sgnw）。替わるのは居場所に見せる字と、`roster start` が起こす skill（`/director`。次の `roster start` から）で、メッセージの差出人の名（`TPM_TITLE`）と宛先は変わらない。字が効くのは、TPM メンバーが次に名乗った時（`roster hello`）から。
 
 | 役割 | 印 |
 |---|---|
@@ -364,8 +364,8 @@ TPM メンバーの居場所の題は、頭に project の folder の名が付�
 
 CEO が答えるまでの長さを、命令が測れるようにする（t-2wz9）。
 
-- **伝えた時刻**（`relayedAt`）: TPM メンバーが `roster wait ceo`（`--hand` は除く）を打った時に、まだ開いている【ask-ceo】（上の候補と同じ数え方で、期限は 7 日。`RELAY_WINDOW_MS`。前の版の行は数えない）が 1 つなら、その時刻を状態の folder の `pm-relayed.jsonl` に控え、置き場のその【ask-ceo】の記録に書き足す。初めの 1 度だけ（置き場も、あとの値で替えない）。0 か 2 つ以上なら書かない。メンバーの `roster wait ceo` では書かない。
-- **人の入力の時刻**（`pmInputAt`）: 人の入力の hook（UserPromptSubmit の `roster mail prompt`）が、**TPM メンバーの居場所でだけ・最後の時刻だけ**を状態の folder の `pm-input.jsonc` に控える（入力の字は控えない。`cli/src/commands/input-time.ts`）。待つ者が起こした回（「手を止めている間に届いたメッセージです」）・待ち直しの回・裏の命令の終わりの知らせ（札 `task-notification`。札の不等号は hook に渡る時に替わりうるので、名だけで見る）・subagent の中では控えない（人の入力でない）。`roster answer` は、答えた【ask-ceo】を伝えた時刻（無ければ送った時刻）より後の時刻なら、【answer】の行と置き場の記録の `pmInputAt` に書く。合う時刻が無ければ書かない。
+- **伝えた時刻**（`relayedAt`）: TPM メンバーが `roster wait ceo`（`--hand` は除く）を打った時に、まだ開いている【ask-ceo】（上の候補と同じ数え方で、期限は 7 日。`RELAY_WINDOW_MS`。前の版の行は数えない）が 1 つなら、その時刻を状態の folder の `ceo-relayed.jsonl` に控え、置き場のその【ask-ceo】の記録に書き足す。初めの 1 度だけ（置き場も、あとの値で替えない）。0 か 2 つ以上なら書かない。メンバーの `roster wait ceo` では書かない。
+- **人の入力の時刻**（`ceoInputAt`）: 人の入力の hook（UserPromptSubmit の `roster mail prompt`）が、**TPM メンバーの居場所でだけ・最後の時刻だけ**を状態の folder の `ceo-input.jsonc` に控える（入力の字は控えない。`cli/src/commands/input-time.ts`）。待つ者が起こした回（「手を止めている間に届いたメッセージです」）・待ち直しの回・裏の命令の終わりの知らせ（札 `task-notification`。札の不等号は hook に渡る時に替わりうるので、名だけで見る）・subagent の中では控えない（人の入力でない）。`roster answer` は、答えた【ask-ceo】を伝えた時刻（無ければ送った時刻）より後の時刻なら、【answer】の行と置き場の記録の `ceoInputAt` に書く。合う時刻が無ければ書かない。
 - hook はどのメンバーも使うので、控えに落ちても、入力とメッセージの渡しを止めない（誤りを呑み、【answer】に時刻が付かないだけ）。
 
 ## 入口の検査

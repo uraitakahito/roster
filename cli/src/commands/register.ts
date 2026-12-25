@@ -18,18 +18,17 @@ const collect = (value: string, all: string[]): string[] => [...all, value];
 const hidden = (flags: string): Option => new Option(flags).hideHelp();
 
 /**
- * 今の名の旗と、隠した前の名の旗の値を 1 つにする。前の名が打たれていれば、記録に 1 行足し、出力の頭に出す 1 行を notes に足す（t-pdu8）。
+ * 今の名の旗と、隠した前の名の旗の値を 1 つにする。前の名が打たれていれば、記録に 1 行足し、stderr に 1 行出す（t-pdu8）。
  */
-function renamedFlag(ctx: Context, notes: string[], current: string, former: string, value: string | undefined, formerValue: string | undefined): string | undefined {
-  const merged = renamedOption(current, former, value, formerValue);
-  if (formerValue !== undefined) notes.push(formerNameUsed(ctx, former, current));
-  return merged;
+function renamedFlag(ctx: Context, current: string, former: string, value: string | undefined, formerValue: string | undefined): string | undefined {
+  if (formerValue !== undefined) formerNameUsed(ctx, former, current);
+  return renamedOption(current, former, value, formerValue);
 }
 
 /** CEO の決定の照らしの旗（--ceo-answer・--ceo-quote と、隠した前の名 --pm-answer・--pm-quote）を 1 つにする。 */
-const ceoProof = <T extends { ceoAnswer?: string, ceoQuote?: string, pmAnswer?: string, pmQuote?: string }>(ctx: Context, notes: string[], { pmAnswer, pmQuote, ...rest }: T): Omit<T, 'pmAnswer' | 'pmQuote'> => {
-  const ceoAnswer = renamedFlag(ctx, notes, '--ceo-answer', '--pm-answer', rest.ceoAnswer, pmAnswer);
-  const ceoQuote = renamedFlag(ctx, notes, '--ceo-quote', '--pm-quote', rest.ceoQuote, pmQuote);
+const ceoProof = <T extends { ceoAnswer?: string, ceoQuote?: string, pmAnswer?: string, pmQuote?: string }>(ctx: Context, { pmAnswer, pmQuote, ...rest }: T): Omit<T, 'pmAnswer' | 'pmQuote'> => {
+  const ceoAnswer = renamedFlag(ctx, '--ceo-answer', '--pm-answer', rest.ceoAnswer, pmAnswer);
+  const ceoQuote = renamedFlag(ctx, '--ceo-quote', '--pm-quote', rest.ceoQuote, pmQuote);
   return { ...rest, ...(ceoAnswer === undefined ? {} : { ceoAnswer }), ...(ceoQuote === undefined ? {} : { ceoQuote }) };
 };
 
@@ -42,8 +41,8 @@ export function registerMessages(program: Command, print: (lines: string[]) => v
       const kind = currentWaitKind(name);
       if (!(kind in WAIT)) throw new TpmError(`kind は ${Object.keys(WAIT).join('・')} のどれかにしてください`);
       const ctx = createContext();
-      const note = kind === name ? [] : [formerNameUsed(ctx, `roster wait ${name}`, `roster wait ${kind}`)];
-      print([...note, ...wait(ctx, kind as WaitKind, what, options)]);
+      if (kind !== name) formerNameUsed(ctx, `roster wait ${name}`, `roster wait ${kind}`);
+      print(wait(ctx, kind as WaitKind, what, options));
     });
   program.command('show <url>').description('URL を自分の居場所で開いて人に見せる').action((url: string) => print(show(createContext(), url)));
 
@@ -64,8 +63,8 @@ export function registerMessages(program: Command, print: (lines: string[]) => v
     .option('--supersede <URL>', 'この確認で置き換える古い確認（同じ Key の返事待ち。繰り返せる）。送った後、その返事待ちの印を外す', collect, [] as string[])
     .action(async (options: { url: string, item: string[], waitingFor: string, supersede: string[] }) => {
       const ctx = createContext();
-      const note = hidden ? [formerNameUsed(ctx, `roster ask ${name}`, 'roster ask ceo')] : [];
-      print([...note, ...await askCeo(ctx, { url: options.url, items: options.item, waitingFor: options.waitingFor, supersede: options.supersede })]);
+      if (hidden) formerNameUsed(ctx, `roster ask ${name}`, 'roster ask ceo');
+      print(await askCeo(ctx, { url: options.url, items: options.item, waitingFor: options.waitingFor, supersede: options.supersede }));
     });
   askCeoCommand('ceo', false);
   // 前の名（C2 より前の名）。help に出さない別名で、今の名と同じに動く（送る見出しは【ask-ceo】。t-pdu8）。
@@ -184,9 +183,7 @@ export function registerMessages(program: Command, print: (lines: string[]) => v
     .option('--for <id>', '元の頼み（この送りを出す元になった頼み）の id を名指す（道の記録。CEO の答えから出た送りなど。命令は時刻では付けない）')
     .action(async (project: string, text: string, options: { waitingFor: string, key?: string, pmAnswer?: string, pmQuote?: string, ceoAnswer?: string, ceoQuote?: string, for?: string }) => {
       const ctx = createContext();
-      const notes: string[] = [];
-      const sent = await otherTpmAsk(ctx, project, { text, ...ceoProof(ctx, notes, options) });
-      print([...notes, ...sent]);
+      print(await otherTpmAsk(ctx, project, { text, ...ceoProof(ctx, options) }));
     });
   other.command('notify <project> <text>').description('【notify-other-tpm】知らせ・問いへの答えを送る（返事は要らない）。相手から来た、まだ答えていない【ask-other-tpm】が 1 つあれば、それを返事の先にする')
     .option('--reply-to <id>', '答える【ask-other-tpm】の id（まだ答えていない問いがいくつもある時に、名指す）')
@@ -199,19 +196,16 @@ export function registerMessages(program: Command, print: (lines: string[]) => v
     .option('--for <id>', '元の頼み（この送りを出す元になった頼み）の id を名指す（道の記録。CEO の答えから出た送りなど。命令は時刻では付けない）')
     .action(async (project: string, text: string, options: { replyTo?: string, reply: boolean, escalated: boolean, key?: string, pmAnswer?: string, pmQuote?: string, ceoAnswer?: string, ceoQuote?: string, for?: string }) => {
       const ctx = createContext();
-      const notes: string[] = [];
-      const { reply, ...rest } = ceoProof(ctx, notes, options);
-      const sent = await otherTpmNotify(ctx, project, { text, ...rest, ...(reply ? {} : { noReply: true }) });
-      print([...notes, ...sent]);
+      const { reply, ...rest } = ceoProof(ctx, options);
+      print(await otherTpmNotify(ctx, project, { text, ...rest, ...(reply ? {} : { noReply: true }) }));
     });
   other.command('list [project]').description('ほかの project の TPM メンバーとのやりとり（止めの印・この 1 時間の数・答えの無い問い・届かなかった物・直近・2 週の数え）を出す')
     .action(async (project: string | undefined) => print(await otherTpmList(createContext(), project)));
   // --ceo は隠した前の名 --pm でも書ける（どちらも無ければ、otherTpmSwitch が --ceo を求めて断る。t-pdu8）。
   const switchTo = (project: string, on: boolean, options: { pm?: string, ceo?: string }): string[] => {
     const ctx = createContext();
-    const notes: string[] = [];
-    const words = renamedFlag(ctx, notes, '--ceo', '--pm', options.ceo, options.pm) ?? '';
-    return [...notes, ...otherTpmSwitch(ctx, project, on, words)];
+    const words = renamedFlag(ctx, '--ceo', '--pm', options.ceo, options.pm) ?? '';
+    return otherTpmSwitch(ctx, project, on, words);
   };
   other.command('off <project>').description('CEO の言葉で、その project の TPM メンバーとの間の送りを、両向きとも止める')
     .option('--ceo <words>', 'CEO の言葉（原文のまま。必ず書く）').addOption(hidden('--pm <words>'))

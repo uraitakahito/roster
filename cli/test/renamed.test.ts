@@ -146,8 +146,9 @@ describe('命令と旗の別名', () => {
 
   test('前の名が使われたら、1 行を返し、former-names.jsonl に 1 行足す（設定の値は記録しない）', () => {
     const w = world();
-    const line = formerNameUsed(w.tpm, 'roster ask pm', 'roster ask ceo');
-    expect(line).toBe('前の名 roster ask pm で打たれました。今の名は roster ask ceo です（動きは同じ）');
+    const out: string[] = [];
+    formerNameUsed(w.tpm, 'roster ask pm', 'roster ask ceo', line => out.push(line));
+    expect(out).toEqual(['roster: 前の名 roster ask pm で打たれました。今の名は roster ask ceo です（動きは同じ）']);
     const written = w.tpm.state.lines<Record<string, unknown>>(FORMER_NAMES_FILE);
     expect(written).toHaveLength(1);
     expect(written[0]).toMatchObject({ used: 'roster ask pm', current: 'roster ask ceo' });

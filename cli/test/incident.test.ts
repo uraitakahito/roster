@@ -5,7 +5,7 @@ import { incidentAdd, incidentAssign, incidentClose, incidentDrop, incidentFollo
 import { dismiss, queueDown, reportDone, reportEnd, reportIncident, wait } from '../src/commands/messages.ts';
 import { hello } from '../src/commands/role-side.ts';
 import { assign, roles } from '../src/commands/tpm-side.ts';
-import { addIncident, incidentType, ledger, ledgerDir, projectName, readIncidents } from '../src/incidents.ts';
+import { addIncident, incidentType, ledger, ledgerDir, projectName, readIncidents, readIncidentsAsWritten, writeIncident, type Incident } from '../src/incidents.ts';
 import { State } from '../src/state.ts';
 import { BRIEF, world, type World } from './helpers.ts';
 
@@ -116,7 +116,18 @@ describe('台帳に書く', () => {
     ]);
   });
 
-  test('roster wait ceo --hand は、頼んだ手を pm-hand の件として数える。wait pm のほかには付けられない', async () => {
+  test('C2 より前の値（pm-hand）の件に tag を付けても、CEO の手と出し、今の値 ceo-hand の件と同じ tag として数える（書いた値は替えない。t-pdu8）', async () => {
+    const w = await started();
+    wait(w.tpm, 'ceo', 'Jira の画面', { hand: true });
+    const old = addIncident(w.tpm, { key: 'tpm', source: 'ceo-hand', text: '前の手', type: undefined, tags: ['ceo-hand'] });
+    writeIncident(w.tpm, { ...old, source: 'pm-hand' as Incident['source'], tags: ['pm-hand'] });
+    const out = incidentTag(w.tpm, String(old.n), ['権限']);
+    expect(out[0]).toMatch(new RegExp(`^tag を付けた: #${old.n} CEO の手 tpm `));
+    expect(out).toContain(`ceo-hand: これで 2 件目（前: #1 tpm）`);
+    expect(readIncidentsAsWritten(w.tpm).find(i => i.n === old.n)).toMatchObject({ source: 'pm-hand', tags: ['pm-hand', '権限'] });
+  });
+
+  test('roster wait ceo --hand は、頼んだ手を ceo-hand の件として数える。wait ceo のほかには付けられない', async () => {
     const w = await started();
     expect(wait(w.tpm, 'ceo', 'Jira の画面でコンポーネントを付ける', { hand: true })).toEqual([
       '状態: 回答待ち(CEO): Jira の画面でコンポーネントを付ける',

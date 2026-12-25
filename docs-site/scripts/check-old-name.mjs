@@ -35,6 +35,8 @@ const COMMAND_WORDS = [
 
 /** 並べた値の中の tpm を内の名とみなす時に、隣に在るはずの値（役割・待ちの相手・手続き・状態の種類）。 */
 const PEERS = [
+  "ceo",
+  "ceo-only",
   "pm",
   "review",
   "work",
@@ -246,6 +248,7 @@ const MUST_PASS = [
   ["a.ts", "function painting(tpm: Context)・{ tpm: { turn: 'pm-wait' } }"],
   ["a.md", "待ちの相手（pm・review・tpm。既定は pm）"],
   ["a.md", "--on <pm|review|tpm>"],
+  ["a.md", 'roster wait <work|ceo|tpm> "<何を>"'],
   ["a.md", "（メンバーは課題の Key、TPM メンバーは tpm）"],
   ["a.md", "（メンバーは課題の Key、TPM メンバーは `tpm`）"],
   ["a.md", "tpm.role=tpm・role:tpm"],

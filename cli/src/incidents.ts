@@ -24,7 +24,7 @@ export function incidentType(value: string): IncidentType {
 
 /**
  * 件がどこから入ったか。add は TPM メンバーが書いた、report はメンバーが書いた（【incident】）、
- * remaining は【done】の「残り」・【end】の「残っている物」、pm-hand は CEO に頼んだ手の操作（`roster wait ceo --hand`）、
+ * remaining は【done】の「残り」・【end】の「残っている物」、ceo-hand は CEO に頼んだ手の操作（`roster wait ceo --hand`。C2 より前の件は前の値 pm-hand）、
  * watch は命令が見つけたたまに落ちる試験（roster watch・roster report merged。t-q49q）。
  */
 export type IncidentSource = 'add' | 'report' | 'remaining' | 'ceo-hand' | 'watch';
@@ -65,7 +65,7 @@ export interface Incident {
   by: string
   role: string
   source: IncidentSource
-  /** remaining と pm-hand は種類を書かなくてよい。 */
+  /** remaining と ceo-hand は種類を書かなくてよい。 */
   type?: IncidentType
   /** 起きた事実。 */
   text: string
@@ -297,8 +297,9 @@ export function foldIntoIncident(ctx: Context, incident: Incident, more: string,
   return updateIncident(ctx, incident.n, written => ({ ...written, text: `${written.text} ／ ${more}` }));
 }
 
-/** 件の 1 行（`#7 [重い] 効率性 t-8zuk 11-21 09:53「…」tag: 権限`）。 */
-export function incidentLine(i: Incident, here?: string): string {
+/** 件の 1 行（`#7 [重い] 効率性 t-8zuk 11-21 09:53「…」tag: 権限`）。寄せない読みの件も、前の値（pm-hand）を今の値に寄せて出す（t-pdu8）。 */
+export function incidentLine(written: Incident, here?: string): string {
+  const i = currentIncident(written);
   const kind = i.type !== undefined ? INCIDENT_TYPES[i.type] : i.source === 'ceo-hand' ? 'CEO の手' : '残り';
   const extra = [
     ...(i.tags.length === 0 ? [] : [`tag: ${i.tags.join('・')}`]),
@@ -316,8 +317,9 @@ export function earlierWithTag(ctx: Context, incident: Incident, tag: string): I
   return readIncidents(ctx).filter(i => i.n !== incident.n && i.tags.includes(tag));
 }
 
-/** tag ごとの件数の行（`権限: これで 4 件目（前: #2 t-8zuk・#4 t-3m36）`）。tag が無ければ空。 */
-export function tagLines(ctx: Context, incident: Incident): string[] {
+/** tag ごとの件数の行（`権限: これで 4 件目（前: #2 t-8zuk・#4 t-3m36）`）。tag が無ければ空。寄せない読みの件も、tag を今の値に寄せて数える（t-pdu8）。 */
+export function tagLines(ctx: Context, written: Incident): string[] {
+  const incident = currentIncident(written);
   return incident.tags.map((tag) => {
     const before = earlierWithTag(ctx, incident, tag);
     return before.length === 0 ? `${tag}: 初めて` : `${tag}: これで ${before.length + 1} 件目（前: ${before.map(i => `#${i.n} ${i.key}`).join('・')}）`;

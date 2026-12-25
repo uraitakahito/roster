@@ -84,14 +84,18 @@ export function linesRenamed<T>(state: Pick<State, 'lines'>, file: keyof typeof 
 /** 前の名（命令・旗・値）が使われた記録の file（状態の folder の中。1 行 1 回）。C4 で前の名をやめる時を決める材料（plan-13 の C4）。 */
 export const FORMER_NAMES_FILE = 'former-names.jsonl';
 
+/** 前の名が使われた時に stderr に出す 1 行。 */
+export const formerNameLine = (used: string, current: string): string => `roster: 前の名 ${used} で打たれました。今の名は ${current} です（動きは同じ）`;
+
 /**
- * 前の名が使われた: 記録に 1 行足し、出力の頭に出す 1 行を返す（動きは替えない）。used・current は打たれた名と今の名（`roster ask pm`・`--pm` など）。
+ * 前の名が使われた: 命令の本体より先に、記録に 1 行足し、stderr に 1 行出す（本体が落ちても今の名が見える。動きは替えない）。
+ * used・current は打たれた名と今の名（`roster ask pm`・`--pm` など）。write は試験が替える。
  * 設定の値（pm・pm-only）は、命令が読むたびに当たるので、ここには書かない（C4 の前に設定の file を探す）。
  */
-export function formerNameUsed(ctx: Pick<Context, 'state' | 'env' | 'now'>, used: string, current: string): string {
+export function formerNameUsed(ctx: Pick<Context, 'state' | 'env' | 'now'>, used: string, current: string, write: (line: string) => void = line => process.stderr.write(`${line}\n`)): void {
   const session = currentSessionRef(ctx.env);
   ctx.state.append(FORMER_NAMES_FILE, { at: ctx.now().toISOString(), used, current, ...actor(ctx.env), ...(session === undefined ? {} : { session }) });
-  return `前の名 ${used} で打たれました。今の名は ${current} です（動きは同じ）`;
+  write(formerNameLine(used, current));
 }
 
 /** 旗の新しい名の値と、隠した前の名の値を 1 つにする（両方を書いて値が違えば断る）。 */

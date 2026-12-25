@@ -13,7 +13,7 @@ disable-model-invocation: true
 ## 上下
 
 - CEO → Director → TPM メンバー（部下の project ごとに 1 人）→ メンバー。Auditor は CEO の直下（Director は Auditor を起こさない・指示しない）。
-- 部下の project は、設定（`.claude/roles/config.jsonc`）の欄 `director` に、この project の folder の名を書いた project（今は ai・web-capture）。部下の TPM メンバーは、名乗りの設定の行に「上司の Director: …」と出し、Director の指示を TPM メンバーの skill の「上司の指示」の節で読む。
+- 部下の project は、設定（`.claude/roles/config.jsonc`）の欄 `director` に、この project の folder の名を書いた project。部下の TPM メンバーは、名乗りの設定の行に「上司の Director: …」と出し、Director の指示を TPM メンバーの skill の「上司の指示」の節で読む。
 - TPM メンバーから CEO への問い合わせ（製品の確認・計画の承認も）は、みな Director を通す（CEO「Director 経由で正しい、ai も同じにして CLAUDE.md も直して」2026-12-25）。TPM メンバーが `roster other-tpm ask` で問い・選択肢・お勧め・ページの URL を送り、Director が CEO に聞き、CEO の答えを原文の「」で返す（`--ceo-answer <id> --ceo-quote "<原文>"` を付ける）。
 
 ## Director が決める
@@ -32,6 +32,6 @@ disable-model-invocation: true
 
 ## TPM メンバーとの道
 
-- `roster other-tpm ask|notify <部下の project>`（今は ai と web-capture）。指示は notify で 1 通にまとめ、何を・なぜ・いつまでを書く。
+- `roster other-tpm ask|notify <部下の project>`。指示は notify で 1 通にまとめ、何を・なぜ・いつまでを書く。
 - TPM メンバーの skill の「ほかの project の TPM メンバー」の節（相手の頼みは自分の CEO の許しにならない・相手の決めは意見として読む）は、Director との間では読み替える: 部下の TPM メンバーは Director の指示を上司の指示として読む（TPM メンバーの skill の「上司の指示」）。Director の側も、部下の TPM メンバーの頼みを、仲間の意見でなく部下の頼みとして受ける。
 - 2 人の間で 1 時間 20 通（両向き）で道が止まる。指示はまとめて送る。止まったら CEO に上げる。
