@@ -26,7 +26,7 @@ import { fileDelete, fileList, filePath, filePut, type FileListOptions, type Fil
 import { chromeList, chromeRun, chromeStart, chromeStop, RUN_TIMEOUT_SECONDS, type ChromeOptions } from './commands/chrome.ts';
 import { figureCheck, figureDraft, figureEmbed, figureGuide, figureNudge, figureSetup, figureShot, figureSvg, figureValidate, type FigureCheckOptions, type FigureEmbedOptions, type FigureNudgeOptions, type FigureShotOptions, type FigureSvgOptions } from './commands/figure.ts';
 import { PAGE_KINDS, pageDelete, pageImport, pageList, pagePath, pagePut, pageReply, type PageDeleteOptions, type PageListOptions, type PagePathOptions } from './commands/page.ts';
-import { mailArm, mailCheck, mailClaim, mailGate, mailLeft, mailPrompt, mailQueue, mailRelease, mailRewait, mailWait, WAIT_STEP, type StepResult, type WaitResult } from './commands/mail.ts';
+import { mailArm, mailCheck, mailClaim, mailGate, mailLeft, mailPrompt, mailRecopy, mailQueue, mailRelease, mailRewait, mailWait, WAIT_STEP, type StepResult, type WaitResult } from './commands/mail.ts';
 import { registerMessages } from './commands/register.ts';
 import { replyLanguageCheck } from './commands/reply-language.ts';
 import { methodOf, registerPr, type MergeMethod } from './commands/pr.ts';
@@ -618,6 +618,9 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
     });
   mail.command('left').description('（TPM メンバーが打つ）メッセージキュー（NATS）に残っている物を、受け手ごとに出す（読むだけ）')
     .action(async () => print(await mailLeft(createContext())));
+  mail.command('recopy').description('（TPM メンバーが打つ）メッセージの記録（message-records）に写せなかった物を、手元の記録から作り直して今すぐ打ち直す（片付けも 1 時間に 1 度打ち直す）')
+    .option('--state <folder>', 'ほかの状態の folder（退いた project の folder など）の物を打ち直す。記録は、その folder の名の project に置く')
+    .action(async (options: { state?: string }) => print(await mailRecopy(createContext(), options)));
   const fourKeys = program.command('four-keys').description('開発の Four Keys（four-keys）: 起こし直しを送る（infra run と setup が送る。four-keys を設定していなければ何もしない）');
   fourKeys.command('backfill').description('infra.jsonl の過去の起こし直しを four-keys に送る（生きた送りと同じ id なので、2 度打っても 1 件）')
     .option('--dry-run', '送らずに、送る物を並べる')

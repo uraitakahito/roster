@@ -1,6 +1,7 @@
 // 送った記録（log.jsonl の 1 行）を、メッセージの記録（message-records。前の名 pagetray の 3.0.0 から送った記録だけを持つ。先は store.ts の messagesUrl）に写す（PutMessage）。
 // CEO が、メッセージの記録の画面（画面のサーバーの http://127.0.0.1:8803/messages）で「誰が誰に何を送ったか」を見るための物。
-// 写せなくても、送りは止めない: 誤りは投げず、画面にも出さない。写せなかった事だけを、状態の folder の message-record-failures.jsonl に 1 行残す（写せた時は残さない。AI-110 までの名は message-records.jsonl。サーバーの名と取り違えないように替えた。前の file は残すだけで、読む命令は無い）。
+// 写せなくても、送りは止めない: 誤りは投げず、画面にも出さない。写せなかった事だけを、状態の folder の message-record-failures.jsonl に 1 行残す（写せた時は残さない。AI-110 までの名は message-records.jsonl。サーバーの名と取り違えないように替えた。前の file も、写しの打ち直し（commands/mail.ts の recopyRecords）が読む）。
+// 残った行は、TPM メンバーの側の片付けが、手元の記録から作り直して打ち直す（1 度写せないと、届いたのに「まだ届いていない」のまま残っていた。t-w6aq）。
 // 送る命令（messages.ts の deliver）は、写しを待たずに始め、命令の終わり（program.ts の runProgram）で済むのを待つ（送りを止めない・遅らせないため）。
 import { basename } from 'node:path';
 import type { Context } from '../context.ts';
@@ -9,6 +10,8 @@ import { pagesRequest, reason, sender, type Reply } from './store.ts';
 
 /** 写しの記録の file（状態の folder の中）。 */
 export const MESSAGE_RECORD_FAILURES_FILE = 'message-record-failures.jsonl';
+/** AI-110 までの、写しの記録の file の名（前の版が書いた行を、打ち直しが読む）。 */
+export const OLD_MESSAGE_RECORD_FAILURES_FILE = 'message-records.jsonl';
 
 /** 写しの記録の 1 行: 写せなかった回と、送り手を付けずに置いた回。 */
 export interface MessageRecordNote {
@@ -78,15 +81,16 @@ function refusal(r: Reply): string {
  * 送り手の付随する id は、ページを置く時と同じ（store.ts の sender）。それを置き場が castlist に聞けない（503）・castlist に登録が無いと断った（400 の /sessionRef）時は、
  * 付随する id を外して 1 度だけ置き直す（送り手が空の記録になる）。
  * progress があれば、送った後の進みの書き足し（状態と、届いた時刻・道・回数を足す）。送った側の書き込みではないので、送り手の付随する id は付けない。
+ * recopy は、写せなかった物の打ち直し（TPM メンバーの側が打つので、送り手の付随する id は付けない）。
  */
-async function put(ctx: Context, sent: Sent, progress?: MessageProgress, project = basename(ctx.state.dir), relayedAt?: string): Promise<Pick<MessageRecordNote, 'reason' | 'placed'> | undefined> {
+async function put(ctx: Context, sent: Sent, progress?: MessageProgress, project = basename(ctx.state.dir), relayedAt?: string, recopy = false): Promise<Pick<MessageRecordNote, 'reason' | 'placed'> | undefined> {
   if (!fits(MESSAGE_ID, sent.id)) return { reason: 'id の形が、置き場の決まりに合わない（写していない）' };
   const from = cut(sent.sender?.key ?? sent.from, PARTY_MAX);
   const to = cut(sent.recipient?.key ?? sent.to, PARTY_MAX);
   if (from === '' || to === '') return { reason: '送り手か受け手の名が空（写していない）' };
   try {
-    // 送った後の書き足し（進み・伝えた時刻）は、送った側の書き込みではないので、送り手の付随する id を付けない。
-    const senderIds = progress === undefined && relayedAt === undefined ? sender(ctx) : {};
+    // 送った後の書き足し（進み・伝えた時刻）と打ち直し（{@link recopyMessageRecord}）は、送った側の書き込みではないので、送り手の付随する id を付けない。
+    const senderIds = progress === undefined && relayedAt === undefined && !recopy ? sender(ctx) : {};
     const send = (ids: Record<string, string>): Promise<Reply> => pagesRequest(ctx, {
       op: 'PutMessage',
       query: new URLSearchParams({ project, id: sent.id, ...ids }),
@@ -144,6 +148,15 @@ const pending = new Set<Promise<void>>();
  */
 export function copyMessageRecord(ctx: Context, sent: Sent, progress?: MessageProgress, project?: string): void {
   track(ctx, sent, put(ctx, sent, progress, project));
+}
+
+/**
+ * 写せなかった物を、手元の記録から作り直して打ち直し始める（待たない。{@link copyMessageRecord} と同じ。t-w6aq）。
+ * 置き場は状態を前へだけ進め、初めの値を保つので、同じ物を何度打ち直しても害は無い。送り手の付随する id は付けない（打つのは TPM メンバーの側）。
+ * また写せなければ、写しの記録に新しい行が残り、次の打ち直しで拾われる。
+ */
+export function recopyMessageRecord(ctx: Context, sent: Sent, progress?: MessageProgress): void {
+  track(ctx, sent, put(ctx, sent, progress, undefined, undefined, true));
 }
 
 /** 始めた写しを、済むまで pending に持つ。残す物があれば（写せなかった・送り手を付けずに置いた）写しの記録に 1 行残す（それも書けなければ、何もしない）。 */
