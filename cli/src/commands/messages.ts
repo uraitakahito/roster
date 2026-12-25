@@ -9,8 +9,8 @@ import type { Context } from '../context.ts';
 import { docMismatchFor, ruleText } from '../doc-mismatch.ts';
 import { recordGateStop, recordWait } from '../evidence.ts';
 import { addIncident, foldIntoIncident, incidentLine, incidentType, INCIDENT_TYPES, ownIncidents, requireLedger, tagLines, type Incident } from '../incidents.ts';
-import { AUDIT_KEY, message, ROLES, TPM_TITLE, WAIT, WAIT_CLOSE, WAIT_NEXT_BRIEF, WAIT_NEXT_BRIEF_LEAD, WAIT_MEMBER_CLOSE, type HeadingId, type WaitKind } from '../protocol.ts';
-import { isAlive, isRepoMember, ownAddress, readRole, repoMembers, requireRole, requireSelf, requireTpm, requireTpmSide, tpmSeat, writeRole, type RoleRecord, type TpmRecord } from '../roster.ts';
+import { AUDIT_KEY, isTpmRole, message, ROLES, TPM_TITLE, WAIT, WAIT_CLOSE, WAIT_NEXT_BRIEF, WAIT_NEXT_BRIEF_LEAD, WAIT_MEMBER_CLOSE, type HeadingId, type WaitKind } from '../protocol.ts';
+import { isAlive, isRepoMember, ownAddress, readRole, repoMembers, requireRole, requireSelf, requireTpm, requireTpmSide, teamTpmOf, writeRole, type RoleRecord } from '../roster.ts';
 import { carriedReviews, clearCarry, latestReview, patchReview, pullKey, readReviews, reviewNote, VERDICTS } from '../reviews.ts';
 import { assertOwnPr } from '../own-pr.ts';
 import { TpmError } from '../skill-sets.ts';
@@ -34,9 +34,9 @@ import { prNow, PR_NOW_HEAD } from '../pr-now.ts';
 import { returnedIds, seenTimes, type SeenAt } from '../seen.ts';
 import { claimNamed, deliveredLines, endedLines, gateFile, goneWaiter, markPassed, noticedFile, ownName, passedIds, recipientName, recordDelivered, type Claim, type GateMark, type GoneWaiter, type NoticedMark } from '../mail.ts';
 import { MAILROOM_LIMITS, type Counts, type Recipient, type Stored } from '../mailroom/types.ts';
-import { selfParty, TPM_PARTY, type Party } from '../party.ts';
+import { partyOf, selfParty, TPM_PARTY, type Party } from '../party.ts';
 import { currentWaitKind, sentLog } from '../renamed.ts';
-import { keyOf } from '../self.ts';
+import { isMemberSession, keyOf, rowKeyOf } from '../self.ts';
 
 export { selfParty, TPM_PARTY, type Party } from '../party.ts';
 
@@ -44,7 +44,6 @@ export { selfParty, TPM_PARTY, type Party } from '../party.ts';
 const SUMMARY_LIMIT = 80;
 
 /** 名簿の行のメンバー。 */
-const partyOf = (role: RoleRecord): Party => ({ key: role.key, ...(role.launch === undefined ? {} : { launch: role.launch }) });
 
 /** 送った命令の出力に添える一言。届いたかは送る時には見ない（相手が手を動かしている間は届かず、空いたら届く）。 */
 export const SENT_NOTE = '相手の手が空いた時に届く。送り直さない';
@@ -168,7 +167,7 @@ async function assertNotRepeat(ctx: Context, id: HeadingId, from: string, to: st
 const END_TAIL = '／';
 
 /** メンバーが TPM メンバーへ送る物の 2 度送りを見る（課題に記録を書く前に呼ぶ）。 */
-const notRepeatToTpm = async (ctx: Context, self: RoleRecord, id: HeadingId, body: string): Promise<void> => assertNotRepeat(ctx, id, self.title, requireTpm(ctx).address, body);
+const notRepeatToTpm = async (ctx: Context, self: RoleRecord, id: HeadingId, body: string): Promise<void> => assertNotRepeat(ctx, id, self.title, requireTpm(ctx, self).address, body);
 
 /**
  * NATS で送れる本文の長さ（字。JavaScript の字の長さ＝UTF-16 で数える。hook が 1 度に渡す字の上限（commands/mail.ts の CONTEXT_MAX）と
@@ -319,7 +318,7 @@ async function waiterNotice(ctx: Context, box: Recipient, recipient: Party, head
     return `⚠ 待つ者を見られなかった（${reasonOf(e)}）`;
   }
   if (gone === undefined) return undefined;
-  const head = `⚠ ${whoOf(recipient)}は ${shortTime(gone.since)} から手を止めていますが、起こす待つ者が居ません。人が入力するまで届きません（送り直さない）。`;
+  const head = `⚠ ${whoOf(ctx, recipient)}は ${shortTime(gone.since)} から手を止めていますが、起こす待つ者が居ません。人が入力するまで届きません（送り直さない）。`;
   const hint = '問いや権限の画面で止まっていることもあります（CEO に、画面を見て、問いなら答える・空いていれば 1 行送る、と頼む）';
   let told: string;
   try {
@@ -331,9 +330,14 @@ async function waiterNotice(ctx: Context, box: Recipient, recipient: Party, head
   return `${head}${told}${hint}`;
 }
 
-/** 行に出す受け手の呼び名（TPM メンバーは、組の Key でなく「TPM メンバー」）。続く字との間の空白も付ける（Key の後だけ）。 */
-function whoOf(recipient: Party): string {
-  return recipient.key === TPM_PARTY ? 'TPM メンバー' : `${recipient.key} `;
+/** 受け手が TPM 側の行（TPM メンバー・Director）か。roster が起こしていない session の組（TPM_PARTY）も TPM 側と読む。 */
+function isTpmParty(ctx: Context, recipient: Party): boolean {
+  return recipient.key === TPM_PARTY || isTpmRole(readRole(ctx, recipient.key)?.role);
+}
+
+/** 行に出す受け手の呼び名（TPM 側は、組の Key でなく「TPM メンバー」）。続く字との間の空白も付ける（Key の後だけ）。 */
+function whoOf(ctx: Context, recipient: Party): string {
+  return isTpmParty(ctx, recipient) ? 'TPM メンバー' : `${recipient.key} `;
 }
 
 /** 切れた待つ者を、台帳に書き、要れば TPM メンバーに知らせる（同じ印は 1 度だけ）。送り手に出す行の中ほどの字を返す。 */
@@ -341,9 +345,9 @@ async function noticeGone(ctx: Context, box: Recipient, recipient: Party, gone: 
   const { mark } = gone;
   const noticed = ctx.state.read<NoticedMark>(noticedFile(box));
   if (noticed?.pid === mark.pid && noticed.started === mark.started) return `知らせ済み（台帳 #${noticed.n}）。`;
-  const fromTpm = selfParty(ctx.env).key === TPM_PARTY;
-  const toTpmSelf = recipient.key === TPM_PARTY;
-  const text = `${whoOf(recipient)}の待つ者が切れていた（${shortTime(gone.since)} から手を止めている。印の pid ${mark.pid}）。【${heading}】を送った時に命令が見つけた。人が入力するまで、メッセージは渡らない`;
+  const fromTpm = !isMemberSession(ctx.env);
+  const toTpmSelf = isTpmParty(ctx, recipient);
+  const text = `${whoOf(ctx, recipient)}の待つ者が切れていた（${shortTime(gone.since)} から手を止めている。印の pid ${mark.pid}）。【${heading}】を送った時に命令が見つけた。人が入力するまで、メッセージは渡らない`;
   const incident = addIncident(ctx, { key: recipient.key, source: 'report', type: 'reliability', tags: [GONE_WAITER_TAG], text });
   ctx.state.write(noticedFile(box), { pid: mark.pid, started: mark.started, at: ctx.now().toISOString(), n: incident.n } satisfies NoticedMark);
   // castlist の仕事の表へは、台帳に書いたら必ず送る（reportIncident と同じ。中で呑む。t-569v review-8 の指摘 3）。
@@ -353,7 +357,8 @@ async function noticeGone(ctx: Context, box: Recipient, recipient: Party, gone: 
   const self = requireSelf(ctx);
   const counts = tagLines(ctx, incident);
   try {
-    await deliverSent(ctx, 'incident', self.key, self.title, requireTpm(ctx).address, incidentBody(incident, counts), { key: TPM_PARTY }, undefined, {}, true);
+    const tpm = requireTpm(ctx, self);
+    await deliverSent(ctx, 'incident', self.key, self.title, tpm.address, incidentBody(incident, counts), partyOf(tpm), undefined, {}, true);
   }
   catch (e) {
     return `台帳に書いたが（#${incident.n}）、TPM メンバーへの知らせに落ちた（${reasonOf(e)}）。`;
@@ -393,9 +398,10 @@ export function recordLaunchAsk(ctx: Context, id: 'brief' | 'ask-review', key: s
   return sent.id;
 }
 
-/** メンバーから TPM メンバーへ。 */
+/** メンバーから班の TPM メンバーへ（boss をたどって最初の TPM 側の行。repo のメンバーと Staff Engineer メンバーも班の TPM メンバーへ）。 */
 async function toTpm(ctx: Context, self: RoleRecord, id: HeadingId, body: string, replyTo?: string, extra: Pick<Sent, 'briefs'> = {}): Promise<string> {
-  return deliver(ctx, id, self.key, self.title, requireTpm(ctx).address, body, { key: TPM_PARTY }, replyTo, extra);
+  const tpm = requireTpm(ctx, self);
+  return deliver(ctx, id, self.key, self.title, tpm.address, body, partyOf(tpm), replyTo, extra);
 }
 
 /**
@@ -413,7 +419,10 @@ interface Boss {
 }
 
 function bossOf(ctx: Context, self: RoleRecord): Boss {
-  if (!isRepoMember(self)) return { address: requireTpm(ctx).address, party: { key: TPM_PARTY } };
+  if (!isRepoMember(self)) {
+    const tpm = requireTpm(ctx, self);
+    return { address: tpm.address, party: partyOf(tpm) };
+  }
   const lead = self.subject === undefined ? undefined : readRole(ctx, self.subject);
   const address = lead?.address;
   if (lead === undefined || address === undefined || !isAlive(ctx, address)) {
@@ -488,11 +497,11 @@ export async function toPeer(ctx: Context, self: RoleRecord, peer: RoleRecord, i
 }
 
 /**
- * TPM メンバーが、ほかの project の TPM メンバーへじかに（roster other-tpm）。space は相手の project の状態の folder の名、to は相手の TPM メンバーの居場所の宛先。
- * 相手の space の箱の、TPM メンバーの受け手に置き、送った記録は自分の log.jsonl にだけ書く。送った記録の行を返す。
+ * TPM 側の行が、ほかの project の TPM 側の行へじかに（Director との道）。space は相手の project の状態の folder の名、to は相手の居場所の宛先、
+ * recipient は相手の組（相手の TPM 側の行。Director なら director）。相手の space の箱の、その受け手に置き、送った記録は自分の log.jsonl にだけ書く。送った記録の行を返す。
  */
-export async function toOtherTpm(ctx: Context, id: CrossHeading, key: string, from: string, to: string, body: string, space: string, replyTo?: string, extra: Pick<SentExtra, 'noReply' | 'escalated' | 'route' | 'relay' | 'quick'> = {}): Promise<Sent> {
-  return deliverSent(ctx, id, key, from, to, body, { key: TPM_PARTY }, replyTo, { ...extra, otherProject: space });
+export async function toOtherTpm(ctx: Context, id: CrossHeading, key: string, from: string, to: string, recipient: Party, body: string, space: string, replyTo?: string, extra: Pick<SentExtra, 'noReply' | 'escalated' | 'route' | 'relay' | 'quick'> = {}): Promise<Sent> {
+  return deliverSent(ctx, id, key, from, to, body, recipient, replyTo, { ...extra, otherProject: space });
 }
 
 /** メンバーがメンバーへじかに送る物の 2 度送りを見る（課題に記録を書く前に呼ぶ。相手の宛先で数える）。配りの口に置けるかも確かめる。 */
@@ -561,13 +570,12 @@ export async function assertRead(ctx: Context, who: string, from?: string, actio
 }
 
 /**
- * この session が、roster のメンバーか: roster が起こしたメンバー（$ROSTER_KEY がある）か、TPM メンバーが名乗った居場所（tpm.jsonc の宛先が自分）。
+ * この session が、roster のメンバーか: roster が起こした名簿の行（メンバーも TPM 側も $ROSTER_KEY がある）。
  * 名乗りが効いていない時に「見せた」の印を付けてよいのは、メンバーの session だけ。$ROSTER_KEY の無い session は、みな TPM メンバーの受け手の名になるので、
  * メンバーでない Claude Code の session（人の terminal など）が印を付けると、TPM メンバーが読まないまま、その物が「見せた」になる。
  */
 export function isMember(ctx: Context): boolean {
-  if (keyOf(ctx.env)) return true;
-  return tpmSeat(ctx) !== undefined;
+  return rowKeyOf(ctx.env) !== undefined;
 }
 
 /**
@@ -734,7 +742,8 @@ async function assertHandedOver(ctx: Context, claim: Claim, who: string, from: s
 export async function sender(ctx: Context): Promise<RoleRecord> {
   const self = requireSelf(ctx);
   await assertRead(ctx, '相手');
-  await assertReachable(ctx, { key: TPM_PARTY });
+  const tpm = teamTpmOf(ctx, self);
+  await assertReachable(ctx, tpm === undefined ? { key: TPM_PARTY } : partyOf(tpm));
   return self;
 }
 
@@ -762,8 +771,8 @@ async function auditor(ctx: Context, command: string): Promise<RoleRecord> {
  * TPM メンバーの居場所が今あれば、その宛先。TPM メンバーが名乗っていない・居場所が無ければ undefined。
  * 一覧でなく、宛先を名指して見る（道具に聞くのは 1 つで済む）。
  */
-function tpmWorkspace(ctx: Context): string | undefined {
-  const address = ctx.state.read<TpmRecord>('tpm.jsonc')?.address;
+function tpmWorkspace(ctx: Context, self?: RoleRecord): string | undefined {
+  const address = teamTpmOf(ctx, self)?.address;
   return address !== undefined && quietly(() => isAlive(ctx, address)) === true ? address : undefined;
 }
 
@@ -1029,7 +1038,7 @@ export function wait(ctx: Context, kind: WaitKind, what: string, options: { hand
   if (options.hand !== true) {
     ctx.state.write(waitFile(address), record);
     // TPM メンバーが CEO の答えを待つ: 開いた【ask-ceo】が 1 つなら、伝えた時刻を書く（route.ts。メンバーの wait ceo では書かない）。
-    const relayed = kind === 'ceo' && selfParty(ctx.env).key === TPM_PARTY ? markRelayed(ctx, (sent, at) => copyRelayed(ctx, sent, at)) : [];
+    const relayed = kind === 'ceo' && !isMemberSession(ctx.env) ? markRelayed(ctx, (sent, at) => copyRelayed(ctx, sent, at)) : [];
     return [`状態: ${text}`, ...relayed];
   }
   const asked = before?.kind === 'ceo' && before.hand !== undefined
@@ -1855,6 +1864,7 @@ export async function notifyMember(ctx: Context, lead: RoleRecord, member: RoleR
 export async function dismiss(ctx: Context, key: string, options: { handover: boolean, supersede?: boolean }): Promise<string[]> {
   requireTpmSide(ctx, 'roster dismiss');
   if (readRole(ctx, key)?.role === 'auditor') throw new TpmError('Auditor に【dismiss】は送れません（Auditor は、CEO が起こし、閉じる）');
+  if (isTpmRole(readRole(ctx, key)?.role)) throw new TpmError(`${key} は TPM 側の行（TPM メンバー・Director）です。【dismiss】は送れません`);
   // Staff Engineer メンバーは worktree も PR も持たないので、片付けのやりとり（【dismiss】と【end】）は要らない。
   if (readRole(ctx, key)?.role === 'staff-engineer') throw new TpmError(`Staff Engineer メンバーに【dismiss】は送りません。roster close ${key} で閉じます（課題のメンバーを roster close で閉じる時にも、一緒に閉じる）`);
   const member = readRole(ctx, key);

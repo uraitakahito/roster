@@ -11,7 +11,7 @@ import type { Context } from '../src/context.ts';
 import { writeRole } from '../src/roster.ts';
 import { sourceBlock } from '../src/figure/review-copy.ts';
 import { State } from '../src/state.ts';
-import { world } from './helpers.ts';
+import { world, writeTpmRow } from './helpers.ts';
 
 const BASE = 'http://127.0.0.1:8801';
 const HTML = '<title>試し</title><p>日本語</p>';
@@ -26,7 +26,7 @@ function setup() {
   const role = wire(w.role('t-x7k2', 'file:1'), { ROSTER_ROLE: 'software-engineer' });
   const tpm = wire(w.tpm);
   writeRole(tpm, { key: 't-x7k2', role: 'software-engineer', title: 'SWE t-x7k2', cwd: w.project, addDirs: [], model: 'm', effort: 'e', permissionMode: 'p', address: 'file:1' });
-  tpm.state.write('tpm.jsonc', { address: 'file:tpm' });
+  writeTpmRow(tpm, 'file:tpm');
   const project = basename(w.tpm.state.dir);
   const html = join(dir, '..', `${basename(dir)}-src.html`);
   writeFileSync(html, HTML);
@@ -182,7 +182,7 @@ describe('roster page put', () => {
     await expect(pagePut(stray, s.html, { kind: 'brief', key: 't-x7k2' })).rejects.toThrow('$ROSTER_PROJECT');
     expect(s.curls()).toEqual([]);
     // TPM メンバーが起きた印があれば、設定の file が無くても置ける（設定を書く前の project）。
-    stray.state.write('tpm.jsonc', { address: 'file:tpm' });
+    writeTpmRow(stray, 'file:tpm');
     expect((await pagePut(stray, s.html, { kind: 'brief', key: 't-x7k2' }))[1]).toContain('/brief-1.html');
   });
 

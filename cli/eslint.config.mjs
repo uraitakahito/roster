@@ -52,6 +52,16 @@ export default defineConfig(
           selector: "MemberExpression[property.name=/^ROSTER_(KEY|ROLE)$/], MemberExpression[property.value=/^ROSTER_(KEY|ROLE)$/]",
           message: '$ROSTER_KEY・$ROSTER_ROLE は src/self.ts の selfOf・keyOf・roleOf で読む',
         },
+        // 名を作る envName('KEY'|'ROLE')（env[envName('KEY')] で読む書き方）と、分ける書き方（const { ROSTER_KEY } = env）も止める。
+        // 渡す側（roster start の 1 行・Codex の環境）は、行の上の eslint-disable-next-line で外す（PR 1 の review-4）。
+        {
+          selector: "CallExpression[callee.name='envName'][arguments.0.value=/^(KEY|ROLE)$/]",
+          message: '$ROSTER_KEY・$ROSTER_ROLE は src/self.ts の selfOf・keyOf・roleOf で読む（渡す側は行の上で外す）',
+        },
+        {
+          selector: "Property[key.name=/^ROSTER_(KEY|ROLE)$/], Property[key.value=/^ROSTER_(KEY|ROLE)$/]",
+          message: '$ROSTER_KEY・$ROSTER_ROLE は src/self.ts の selfOf・keyOf・roleOf で読む',
+        },
       ],
     },
   },

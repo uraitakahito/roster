@@ -4,6 +4,7 @@ import { hello } from '../src/commands/role-side.ts';
 import { assign, close, roles, tpmShownTitle } from '../src/commands/tpm-side.ts';
 import type { ShownStatus } from '../src/status.ts';
 import { putWait, shownWait, statusFile, waitFile } from '../src/status.ts';
+import { readRole } from '../src/roster.ts';
 import { BRIEF, withPort, world } from './helpers.ts';
 
 const SE = { role: 'software-engineer', title: '計画と実装', brief: BRIEF, wait: 0 } as const;
@@ -63,19 +64,15 @@ describe('状態 wait を state に持つ', () => {
     expect(shownWait(w.tpm, 'file:tpm')).toBe('回答待ち(CEO): 答え');
   });
 
-  test('TPM メンバーの居場所かは、名乗りで覚えた居場所の印で照らす。印の無い前の版の記録だけ、道具に聞く', async () => {
+  test('TPM メンバーの居場所かは、名簿の行の Key で決める。名乗りは名簿の行に宛先と居場所の印を書く（t-wr54）', async () => {
     const w = world();
     await hello(w.tpm);
-    expect(w.tpm.state.read('tpm.jsonc')).toEqual({ address: 'file:tpm', seat: 'file:tpm', project: w.tpm.project, title: tpmShownTitle(w.tpm.project) });
-    expect(isMember(withPort(w.tpm, { self: fail }))).toBe(true);
-    expect(isMember(withPort(w.tpm, { seat: () => 'file:9' }))).toBe(false);
-    // この session の環境に印が無い時は、前の道（道具に聞く）に戻る。
-    expect(isMember(withPort(w.tpm, { seat: () => undefined }))).toBe(true);
-    expect(isMember(withPort(w.tpm, { seat: () => undefined, self: () => 'file:9' }))).toBe(false);
-    w.tpm.state.write('tpm.jsonc', { address: 'file:tpm' });
+    expect(readRole(w.tpm, 'tpm')).toMatchObject({ role: 'tpm', address: 'file:tpm', seat: 'file:tpm', team: w.tpm.project, boss: 'ceo', title: tpmShownTitle(w.tpm.project) });
     expect(isMember(w.tpm)).toBe(true);
-    expect(isMember(withPort(w.tpm, { self: () => 'file:9' }))).toBe(false);
-    expect(isMember(withPort(w.tpm, { self: fail }))).toBe(false);
+    // 道具が答えなくても、名簿の行の Key で決める（道具に聞かない）。
+    expect(isMember(withPort(w.tpm, { self: fail }))).toBe(true);
+    // roster が起こしていない session（Key が無い）は、メンバーでない。
+    expect(isMember({ ...w.tpm, env: { ...w.tpm.env, ROSTER_KEY: '', ROSTER_ROLE: '' } })).toBe(false);
   });
 
   test('名乗り・roster wait・送る命令の後の待ちが、どれも state に入る', async () => {

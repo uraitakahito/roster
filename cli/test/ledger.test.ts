@@ -18,12 +18,12 @@ import { BRIEF, world, type World } from './helpers.ts';
 const legacy = (n: number, at: string, key = 't-old', more: Record<string, unknown> = {}): Record<string, unknown> =>
   ({ n, at, key, by: key, role: 'software-engineer', source: 'report', type: 'reliability', text: `件 ${n}`, tags: [], severe: false, status: 'open', ...more });
 
-/** 台帳の隣に、ほかの project の状態の folder を作る（tpm.jsonc を置いて project と数えさせる）。 */
+/** 台帳の隣に、ほかの project の状態の folder を作る（TPM 側の行を置いて project と数えさせる）。 */
 function otherProject(ctx: Context, name: string): State {
   const dir = join(dirname(ctx.state.dir), name);
   mkdirSync(dir, { recursive: true });
   const state = new State(dir);
-  state.write('tpm.jsonc', { address: 'file:other' });
+  state.write('roles/tpm.jsonc', { key: 'tpm', role: 'tpm' });
   return state;
 }
 

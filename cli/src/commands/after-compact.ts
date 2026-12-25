@@ -4,8 +4,6 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { codexSkillPath } from '../codex.ts';
-import { tpmSkill } from '../command.ts';
-import type { PaneTitle } from '../config.ts';
 import { createContext, type Context } from '../context.ts';
 import { branchPrefixes } from '../own-pr.ts';
 import { ROLES, type RoleName } from '../protocol.ts';
@@ -13,7 +11,7 @@ import { isStaffKey, readRole, subjectOfStaffKey, type RoleRecord } from '../ros
 import { skillSetDir } from '../skill-sets.ts';
 import { ownOpenBriefs } from './messages.ts';
 import { openReviewLines } from './review.ts';
-import { keyOf, roleOf } from '../self.ts';
+import { keyOf, selfOf } from '../self.ts';
 
 /** 開いた PR を探す gh を待つ上限（ミリ秒）。hook が圧縮の後の続きを長く待たせないため（review-12 の提案 3）。 */
 export const PR_TIMEOUT_MS = 5000;
@@ -22,18 +20,19 @@ export const PR_TIMEOUT_MS = 5000;
 const ROOT = join(import.meta.dirname, '..', '..', '..');
 
 /**
- * 役割の skill の名（Auditor は audit）。TPM メンバーは `/tpm` で、設定の欄 title が director なら `/director` と `/tpm` の 2 つ
- * （`/director` は `/tpm` を読んで従う。roster start が起こす skill と同じ判じ: command.ts の tpmSkill。t-pdu8 の C2）。
+ * 役割の skill の名（Auditor は audit）。Director は `/director` と `/tpm` の 2 つ（`/director` は `/tpm` を読んで従う。t-pdu8 の C2）。
+ * 役の無い session（roster が起こしていない）は `/tpm`。
  */
-const skillNames = (role: RoleName | undefined, title: PaneTitle | undefined): string[] => {
-  if (role !== undefined) return [ROLES[role].prompt.slice(1).split(' ')[0] ?? role];
-  return tpmSkill(title) === 'director' ? ['director', 'tpm'] : ['tpm'];
+const skillNames = (role: RoleName | undefined): string[] => {
+  if (role === 'director') return ['director', 'tpm'];
+  if (role === undefined) return ['tpm'];
+  return [ROLES[role].prompt.slice(1).split(' ')[0] ?? role];
 };
 
 /** 読み直す file（役割の SKILL.md と _shared/protocol.md）。SKILL.md は core と足した skill セットから探し、無ければ core の path を出す。 */
-function rereadPaths(root: string, skillSets: string[], role: RoleName | undefined, title?: PaneTitle): string[] {
+function rereadPaths(root: string, skillSets: string[], role: RoleName | undefined): string[] {
   const core = join(skillSetDir(root, 'core'), '.claude', 'skills');
-  const skills = skillNames(role, title).map(name => ['core', ...skillSets].map(s => join(skillSetDir(root, s), '.claude', 'skills', name, 'SKILL.md')).find(p => existsSync(p)) ?? join(core, name, 'SKILL.md'));
+  const skills = skillNames(role).map(name => ['core', ...skillSets].map(s => join(skillSetDir(root, s), '.claude', 'skills', name, 'SKILL.md')).find(p => existsSync(p)) ?? join(core, name, 'SKILL.md'));
   return [...skills, join(core, '_shared', 'protocol.md')];
 }
 
@@ -100,19 +99,19 @@ export function afterCompact(make: () => Context = () => createContext(), option
     ctx = make();
   }
   catch (e) {
-    return [...header(rereadPaths(ROOT, [], roleOf(env))), `名簿を読めなかった: ${(e as Error).message}`];
+    return [...header(rereadPaths(ROOT, [], selfOf(env).role)), `名簿を読めなかった: ${(e as Error).message}`];
   }
-  const paths = (role: RoleName | undefined): string[] => header(rereadPaths(ctx.root, ctx.skillSets, role, ctx.config.paneTitle));
+  const paths = (role: RoleName | undefined): string[] => header(rereadPaths(ctx.root, ctx.skillSets, role));
   const key = keyOf(ctx.env);
-  if (key === undefined) return paths(roleOf(ctx.env));
+  if (key === undefined) return paths(selfOf(ctx.env).role);
   try {
     // 役割は名簿の行で決める（無ければ $ROSTER_ROLE）。
     const record = readRole(ctx, key);
-    if (record === undefined) return [...paths(roleOf(ctx.env)), `受け持ち: ${key}（名簿に居ない）`];
+    if (record === undefined) return [...paths(selfOf(ctx.env).role), `受け持ち: ${key}（名簿に居ない）`];
     const head = record.cli === 'codex' ? codexHeader(record, rereadPaths(ctx.root, ctx.skillSets, record.role)) : paths(record.role);
     return [...head, ...memberLines(ctx, record, options.prTimeoutMs ?? PR_TIMEOUT_MS)];
   }
   catch (e) {
-    return [...paths(roleOf(ctx.env)), `受け持ちを読めなかった: ${(e as Error).message}`];
+    return [...paths(selfOf(ctx.env).role), `受け持ちを読めなかった: ${(e as Error).message}`];
   }
 }

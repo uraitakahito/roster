@@ -2,7 +2,9 @@
 import { join } from 'node:path';
 import { busyMessage, castlistUrl, downMessage, missingCastlistWarning, CEO_REF, registerCeo, requireUp } from './castlist.ts';
 import type { Context } from './context.ts';
-import type { PaneTitle } from './config.ts';
+import type { RolesConfig } from './config.ts';
+import { TPM_PARTY } from './party.ts';
+import type { TpmRole } from './protocol.ts';
 import { guardSettings } from './guard.ts';
 import { mcpWarning, probeAll, memberServers } from './mcp.ts';
 import { memberMcp, type MemberMcp } from './run-role.ts';
@@ -20,16 +22,19 @@ import { skillSetDir, TpmError } from './skill-sets.ts';
 export const REPLY_LANGUAGE = '画面への返事は、誰の・何への返事でも日本語で書く。CEO の言葉への返事だけでなく、メンバーのメッセージ・システムの知らせ（連携の道具や hook の包みが英語でも）・tool の結果を受けた回も、手を止める前の締めの返事も同じ。英語の語は、命令・file の名・見出し・原文の写しのほかは訳す。';
 
 /**
- * TPM メンバーの居場所で起こす skill の名（設定の欄 title が director なら `/director`、ほかは `/tpm`）。after-compact の読み直しも同じ判じ（t-pdu8 の C2）。
+ * roster start が起こす TPM 側の役（設定の欄 org が真の project なら director、ほかは tpm。t-wr54）。役の skill は `/director`・`/tpm`。
  * `/director` は、`/tpm` を読んで従い、食い違う所だけを読み替える。
  */
-export const tpmSkill = (title: PaneTitle | undefined): 'director' | 'tpm' => title === 'director' ? 'director' : 'tpm';
+export const startRole = (config: Pick<RolesConfig, 'org'>): TpmRole => config.org === true ? 'director' : 'tpm';
+
+/** TPM 側の行の名簿の Key（Director は director、Director の無い組織の TPM メンバーは tpm）。 */
+export const tpmKey = (role: TpmRole): string => role === 'director' ? 'director' : TPM_PARTY;
 
 /**
  * dir に移って TPM メンバーの claude を起こす 1 行を返す。model などは env から resolveSettings('tpm', …) で決める。
  * env に書いてある ROSTER_MODEL などは、1 行の頭（PATH の隣）に写す。`ROSTER_MODEL=… roster start` と 1 回だけ付けた値も、
  * TPM メンバーの環境に入り、roster hello の状態と roster assign で起こすメンバーに効く（profile で export したときと揃う）。
- * core と追加の skill セットを --add-dir で足し、最初の入力は /tpm（title が director なら /director。tpmSkill）。--settings で guard（roster guard）の hook を付ける。
+ * core と追加の skill セットを --add-dir で足し、最初の入力は役の skill（/tpm か /director）。$ROSTER_KEY・$ROSTER_ROLE に TPM 側の行の Key と役を渡す（名乗りで名簿の行になる。t-wr54）。--settings で guard（roster guard）の hook を付ける。
  * TPM メンバーが roster を名前だけで打てるように、PATH の頭に roster の folder を足す（メンバーには roster run-role が同じことをする）。
  * ARTIFACT_SHELF_LANG=ja・MESSAGE_RECORDS_LANG=ja も足す（置き場とメッセージの記録の CLI の言語。メンバーには roster run-role が同じ物を渡す。AI-48）。
  * --add-dir は後ろの語もまとめて folder として読むので、最初の入力の前に -- を置く。
@@ -37,12 +42,13 @@ export const tpmSkill = (title: PaneTitle | undefined): 'director' | 'tpm' => ti
  * launch は、1 行の頭に足す起こしの印（startTpm が castlist を設定した時に渡す。字のまま足す）。
  * mcp は、設定の mcp 欄から組んだ物（メンバーと同じ。run-role.ts の memberMcp）。file があれば --mcp-config を、deny を settings に足す。--add-dir の前に置く。
  */
-export function buildCommand(dir: string, root: string, skillSets: string[], env: NodeJS.ProcessEnv, launch: string[] = [], mcp: MemberMcp = { deny: [] }, title?: PaneTitle): string {
+export function buildCommand(dir: string, root: string, skillSets: string[], env: NodeJS.ProcessEnv, launch: string[] = [], mcp: MemberMcp = { deny: [] }, role: TpmRole = 'tpm'): string {
   const settings = resolveSettings('tpm', { env });
   const addDirs = ['core', ...skillSets].map(s => skillSetDir(root, s));
   const bin = join(root, 'cli', 'bin');
-  const claude = ['claude', '--model', settings.model, '--effort', settings.effort, '--permission-mode', settings.permissionMode, '--settings', guardSettings(join(bin, 'roster'), undefined, mcp.deny), ...(mcp.file === undefined ? [] : ['--mcp-config', mcp.file]), '--append-system-prompt', REPLY_LANGUAGE, '--add-dir', ...addDirs, '--', `/${tpmSkill(title)}`];
-  const assigns = [`PATH=${shellQuote(bin)}:"$PATH"`, `ARTIFACT_SHELF_LANG=${ASK_LANGUAGE}`, `MESSAGE_RECORDS_LANG=${ASK_LANGUAGE}`, ...presentSettingsEnv(env).map(([name, value]) => `${name}=${shellQuote(value)}`), ...launch];
+  const claude = ['claude', '--model', settings.model, '--effort', settings.effort, '--permission-mode', settings.permissionMode, '--settings', guardSettings(join(bin, 'roster'), undefined, mcp.deny), ...(mcp.file === undefined ? [] : ['--mcp-config', mcp.file]), '--append-system-prompt', REPLY_LANGUAGE, '--add-dir', ...addDirs, '--', `/${role}`];
+  // eslint-disable-next-line no-restricted-syntax -- roster start の 1 行で TPM 側の行の Key と役を渡す（読むのではない）
+  const assigns = [`PATH=${shellQuote(bin)}:"$PATH"`, `${envName('KEY')}=${shellQuote(tpmKey(role))}`, `${envName('ROLE')}=${role}`, `ARTIFACT_SHELF_LANG=${ASK_LANGUAGE}`, `MESSAGE_RECORDS_LANG=${ASK_LANGUAGE}`, ...presentSettingsEnv(env).map(([name, value]) => `${name}=${shellQuote(value)}`), ...launch];
   return `cd ${shellQuote(dir)} && ${assigns.join(' ')} ${claude.map(shellQuote).join(' ')}`;
 }
 
@@ -62,7 +68,7 @@ export async function startTpm(ctx: Context, lookup: SourceLookup = { kind: 'non
   const withMcp = async (): Promise<{ mcp: string[], tpmMcp: MemberMcp }> => ({ mcp: mcpWarning(ctx.config.mcp, await probeAll(memberServers(ctx.config.mcp).servers, ctx.env)), tpmMcp: memberMcp(ctx.config, ctx.state, 'tpm') });
   if (url === undefined) {
     const { mcp, tpmMcp } = await withMcp();
-    return { warnings: [], alert: missingCastlistWarning(ctx), infra: sharedInfraWarning(ctx, lookup), mcp, line: buildCommand(ctx.project, ctx.root, ctx.skillSets, ctx.env, [], tpmMcp, ctx.config.paneTitle) };
+    return { warnings: [], alert: missingCastlistWarning(ctx), infra: sharedInfraWarning(ctx, lookup), mcp, line: buildCommand(ctx.project, ctx.root, ctx.skillSets, ctx.env, [], tpmMcp, startRole(ctx.config)) };
   }
   const done = 'TPM メンバーは起こしていません（起こす 1 行も出していません）。';
   const after = ['打ってから、もう 1 度 roster start を打ってください。'];
@@ -79,5 +85,5 @@ export async function startTpm(ctx: Context, lookup: SourceLookup = { kind: 'non
     `${envName('LAUNCH_FRESH')}=1`,
   ];
   const { mcp, tpmMcp } = await withMcp();
-  return { warnings, alert: [], infra: sharedInfraWarning(ctx, lookup), mcp, line: buildCommand(ctx.project, ctx.root, ctx.skillSets, ctx.env, launch, tpmMcp, ctx.config.paneTitle) };
+  return { warnings, alert: [], infra: sharedInfraWarning(ctx, lookup), mcp, line: buildCommand(ctx.project, ctx.root, ctx.skillSets, ctx.env, launch, tpmMcp, startRole(ctx.config)) };
 }

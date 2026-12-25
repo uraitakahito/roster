@@ -21,7 +21,7 @@ import { pinnedImage } from './images.ts';
 import { alive } from './owned-lock.ts';
 import { shellQuote } from './shell.ts';
 import { SESSION_TYPES, sessionRef } from './session.ts';
-import { selfOf } from './self.ts';
+import { keyOf, roleOf } from './self.ts';
 
 /** castlist の volume（1.0.0 から）。 */
 export const CASTLIST_VOLUME = 'castlist-data-v1';
@@ -44,6 +44,8 @@ const ISSUER_LIMIT = 64;
 
 /** 役割の、名の接頭辞に使う略。 */
 const ROLE_ABBREV = {
+  'tpm': 'tpm',
+  'director': 'director',
   'software-engineer': 'swe',
   'tech-lead': 'lead',
   'devops-engineer': 'devops',
@@ -619,7 +621,8 @@ export interface Member {
  * $ROSTER_KEY が無ければ TPM メンバー（castlist の hook と guard は、roster が起こした session にしか付かない）。
  */
 export function memberOf(ctx: Context): Member {
-  const { key, role: fromEnv } = selfOf(ctx.env);
+  const key = keyOf(ctx.env);
+  const fromEnv = roleOf(ctx.env);
   const record = key === undefined ? undefined : readRole(ctx, key);
   const role = key === undefined ? undefined : record?.role ?? fromEnv;
   if (role === 'auditor') return { prefix: projectPrefix(ctx.project, 'audit'), role, ...(key === undefined ? {} : { key }) };

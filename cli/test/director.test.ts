@@ -6,7 +6,7 @@ import { basename, join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { mailPrompt } from '../src/commands/mail.ts';
 import { answer, askCeo, type Sent } from '../src/commands/messages.ts';
-import { askDirector, bodyOf, directorAnswer, instruct, otherTpmList, otherTpmNotify, otherTpmSwitch, reportDirector, STREAK_LIMIT } from '../src/commands/other-tpm.ts';
+import { askDirector, bodyOf, directorAnswer, instruct, otherTpmList, otherTpmSwitch, reportDirector, STREAK_LIMIT } from '../src/commands/other-tpm.ts';
 import { pagePut } from '../src/commands/page.ts';
 import { hello } from '../src/commands/role-side.ts';
 import { assign } from '../src/commands/tpm-side.ts';
@@ -14,17 +14,19 @@ import type { Context } from '../src/context.ts';
 import { readIncidents } from '../src/incidents.ts';
 import { buildProgram } from '../src/program.ts';
 import { HEADINGS } from '../src/protocol.ts';
-import type { TpmRecord } from '../src/roster.ts';
+import { readRole } from '../src/roster.ts';
+import { recipientName } from '../src/mail.ts';
+import { selfParty } from '../src/party.ts';
 import { BRIEF, world, type World } from './helpers.ts';
 import { claim } from './mail-helpers.ts';
 
 const TPM = { model: 'claude-opus-5-5', effort: 'medium' };
 const KEY = 'AI-8';
 
-/** engineering（title: director。上の project）と ai（director: engineering。下の project）。配りの口をつなぎ、どちらの TPM メンバーも名乗る。 */
+/** engineering（org。上の project の Director）と ai（director: engineering。下の project）。配りの口をつなぎ、どちらの TPM メンバーも名乗る。 */
 async function org(): Promise<{ eng: World, ai: World }> {
   const home = realpathSync(mkdtempSync(join(tmpdir(), 'roster-org-')));
-  const eng = world({ title: 'director' }, {}, {}, { name: 'engineering', stateHome: home });
+  const eng = world({ org: true }, {}, {}, { name: 'engineering', stateHome: home });
   const ai = world({ director: 'engineering' }, {}, {}, { name: 'ai', stateHome: home });
   eng.connect(space(ai), ai.office);
   ai.connect(space(eng), eng.office);
@@ -40,8 +42,8 @@ const tick = (a: World, b: World, ms = 31_000): void => {
   b.pass(ms);
 };
 const log = (w: World): Sent[] => w.tpm.state.lines<Sent>('log.jsonl');
-/** 箱の、TPM メンバーの受け手に置かれた物。 */
-const boxed = (w: World): string[] => w.office.log.filter(m => m.to === 'tpm').map(m => m.text);
+/** 箱の、その project の TPM 側の行（Director は director、TPM メンバーは tpm）の受け手に置かれた物。 */
+const boxed = (w: World): string[] => w.office.log.filter(m => m.to === recipientName(selfParty(w.tpm.env))).map(m => m.text);
 /** 送る前の検査が、まだ渡っていない物で 1 度止まる（渡す hook の無い session では本文を出し、渡した事になる）。止まらなければ、そのまま送る。 */
 async function read<T>(send: () => Promise<T>): Promise<T> {
   try {
@@ -72,9 +74,9 @@ describe('roster ask director', () => {
     expect(log(ai).at(-1)).toMatchObject({ heading: 'ask-director', otherProject: space(eng), routeId: log(ai).at(-1)?.id, causeBy: 'opened' });
   });
 
-  test('設定に欄 director が無い project では断る（ほかの TPM メンバーには other-tpm）', async () => {
+  test('設定に欄 director が無い project では断る（ほかの TPM メンバーへは Director を通す）', async () => {
     const { eng } = await org();
-    await expect(askDirector(eng.tpm, { text: 'x', waitingFor: 'y' })).rejects.toThrow(/欄 director がありません.*roster other-tpm ask/);
+    await expect(askDirector(eng.tpm, { text: 'x', waitingFor: 'y' })).rejects.toThrow(/欄 director がありません.*Director を通す/);
     await expect(reportDirector(eng.tpm, { text: 'x' })).rejects.toThrow(/欄 director がありません/);
   });
 
@@ -88,10 +90,11 @@ describe('roster ask director', () => {
     await expect(askDirector(ai.role('t-x', 'file:x'), { text: '', waitingFor: 'y', relay: 'nope' })).rejects.toThrow(/TPM メンバーの命令です/);
   });
 
-  test('名乗る時に、設定の欄 director を名乗りの記録（tpm.jsonc）に書く。欄の無い project には書かない', async () => {
+  test('名乗ると、組織の project は役 director の行、下の project は役 tpm の行になる（t-wr54）', async () => {
     const { eng, ai } = await org();
-    expect(ai.tpm.state.read<TpmRecord>('tpm.jsonc')?.director).toBe('engineering');
-    expect(eng.tpm.state.read<TpmRecord>('tpm.jsonc')?.director).toBeUndefined();
+    expect(readRole(eng.tpm, 'director')).toMatchObject({ role: 'director', boss: 'ceo', title: 'engineering｜Director of Engineering' });
+    expect(readRole(ai.tpm, 'tpm')).toMatchObject({ role: 'tpm', boss: 'ceo', title: 'ai｜Technical Program Manager' });
+    expect(ai.tpm.config.director).toBe('engineering');
   });
 });
 
@@ -126,13 +129,12 @@ describe('roster instruct', () => {
     expect(boxed(ai).at(-1)).toMatch(/^【director-notify】（Director からの知らせ。指示ではない）\n/);
   });
 
-  test('宛先が名乗りの記録で自分を上の project に名指していなければ断る（相手の設定の file は読まない・title は使わない）', async () => {
+  test('宛先の project の設定の欄 director が自分を上の project に名指していなければ断る（t-wr54）', async () => {
     const { eng, ai } = await org();
     // 下の project から打つ（ai を名指す project は無い）。
     await expect(instruct(ai.tpm, 'engineering', { text: 'x', waitingFor: 'y' })).rejects.toThrow(/名指していません（名指しているのは 無し）/);
-    // 相手が名乗り直す前は、前の記録の値で判じる。
-    const record = ai.tpm.state.read<TpmRecord>('tpm.jsonc');
-    ai.tpm.state.write('tpm.jsonc', { ...record, director: 'other' });
+    // 相手の設定の欄 director を替えれば、その値で判じる。
+    writeFileSync(join(ai.project, '.claude', 'roles', 'config.jsonc'), JSON.stringify({ transport: 'file', director: 'other' }));
     await expect(instruct(eng.tpm, 'ai', { text: 'x', waitingFor: 'y' })).rejects.toThrow(/名指しているのは other/);
     expect(boxed(ai)).toEqual([]);
   });
@@ -174,7 +176,7 @@ describe('roster instruct', () => {
   });
 });
 
-describe('止め（仲間の道と Director との道を 1 つの数えで）', () => {
+describe('止め（Director との道の数え）', () => {
   /** 相手から来てまだ渡っていない物を、送る前の検査で渡す（1 度止まって本文を出す。渡した行が delivered.jsonl に入る）。止まらなければ送ってしまうので、止まる事を見る。 */
   const gate = async (send: () => Promise<unknown>): Promise<void> => {
     await expect(send()).rejects.toThrow(/まだ読んでいないメッセージ/);
@@ -201,8 +203,9 @@ describe('止め（仲間の道と Director との道を 1 つの数えで）', 
     const incident = readIncidents(to.tpm).at(-1);
     expect(incident?.text).toMatch(/続いた送り: .+（20/);
     expect(incident?.tags).toContain('other-tpm');
-    // 止めの印は両方に立つ: 相手からも、仲間の道（other-tpm）でも送れない。
-    await expect(otherTpmNotify(other.tpm, to === eng ? 'engineering' : 'ai', { text: 'x', noReply: true })).rejects.toThrow(/止めてあります（.+すぐ応えた送りが 6 回続いたので命令が止めた）/);
+    // 止めの印は両方に立つ: 相手からも送れない。
+    const fromOther = other === eng ? instruct(eng.tpm, 'ai', { text: 'x', noReply: true }) : reportDirector(ai.tpm, { text: 'x', noReply: true });
+    await expect(fromOther).rejects.toThrow(/止めてあります（.+すぐ応えた送りが 6 回続いたので命令が止めた）/);
     expect((await otherTpmList(ai.tpm, 'engineering')).join('\n')).toMatch(/続けての往復: 今 5 回・この 1 週の最も長い 5 回（線 6 回）/);
     otherTpmSwitch(ai.tpm, 'engineering', true, '戻して');
     // 戻した後は、戻した時から数える。
@@ -278,7 +281,7 @@ describe('止め（仲間の道と Director との道を 1 つの数えで）', 
     expect(readIncidents(to.tpm).at(-1)?.text).toMatch(/続いた送り: [^）]+）(?:・[^）]+）){4}・この送り（送っていない））/);
   });
 
-  test('1 時間の線は、仲間の道と Director との道を合わせて 40 通', async () => {
+  test('1 時間の線は、前の仲間の道の行も合わせて 40 通', async () => {
     const { eng, ai } = await org();
     for (let n = 0; n < 40; n++) {
       ai.tpm.state.append('log.jsonl', { at: ai.tpm.now().toISOString(), key: 'tpm', heading: n % 2 === 0 ? 'ask-director' : 'notify-other-tpm', from: 'x', to: 'y', text: 'x', id: `old-${String(n)}`, otherProject: space(eng) } satisfies Sent);

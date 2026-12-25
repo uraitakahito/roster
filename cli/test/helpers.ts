@@ -12,8 +12,10 @@ import { reportDone } from '../src/commands/messages.ts';
 import { hello } from '../src/commands/role-side.ts';
 import { FileTransport } from '../src/transport/file.ts';
 import type { Display, Runtime } from '../src/transport/types.ts';
+import { selfParty } from '../src/party.ts';
 import { recipientName, recordDelivered, type ProcInfo, type Procs } from '../src/mail.ts';
-import { allRoles } from '../src/roster.ts';
+import { isTpmRole } from '../src/protocol.ts';
+import { allRoles, CEO_BOSS, writeRole, type RoleRecord } from '../src/roster.ts';
 import { MemoryMailroom, MemoryPostOffice } from '../src/mailroom/memory.ts';
 import { TpmError } from '../src/skill-sets.ts';
 import type { Stored } from '../src/mailroom/types.ts';
@@ -655,11 +657,13 @@ export function world(config: Record<string, unknown> = {}, env: NodeJS.ProcessE
     };
     return ctx;
   };
-  const tpm = at(env);
+  // TPM 側の居場所は、roster start と同じく名簿の Key と役を持つ（設定の org が真なら Director。t-wr54）。env に Key があればそれ。
+  const tpmRole = config['org'] === true ? 'director' : 'tpm';
+  const tpm = at({ ROSTER_KEY: tpmRole, ROSTER_ROLE: tpmRole, ...env });
   // 居場所の宛先（file:…）から、その居場所のメンバーの受け手の名を引く。宛先でなければ、受け手の名としてそのまま返す。
   const boxOf = (to: string): string => {
     if (!to.startsWith('file:')) return to;
-    if (to === tpm.ports.launch.runtime.self()) return 'tpm';
+    if (to === tpm.ports.launch.runtime.self()) return recipientName(selfParty(tpm.env));
     const member = allRoles(tpm).find(r => r.address === to);
     return member === undefined ? to : recipientName({ key: member.key, ...(member.launch === undefined ? {} : { launch: member.launch }) });
   };
@@ -713,3 +717,11 @@ export function staffRoot(): string {
   writeFileSync(join(root, 'skill-sets', 'core', '.claude', 'skills', 'staff-engineer', 'SKILL.md'), '# Staff Engineer メンバー\n');
   return root;
 }
+
+/** TPM 側の行を名簿に書く（名乗った TPM メンバーの代わり。前の tpm.jsonc の代わり。t-wr54）。 */
+export function writeTpmRow(ctx: Pick<Context, 'state' | 'project'>, address: string, more: Partial<RoleRecord> = {}): void {
+  writeRole(ctx as Context, { key: 'tpm', role: 'tpm', title: 'TPM', cwd: ctx.project, team: ctx.project, boss: CEO_BOSS, addDirs: [], model: 'm', effort: 'e', permissionMode: 'p', address, ...more });
+}
+
+/** 名簿のメンバーの行（TPM 側の行を除く。t-wr54）。 */
+export const members = (w: Pick<World, 'tpm'>): RoleRecord[] => allRoles(w.tpm).filter(r => !isTpmRole(r.role));

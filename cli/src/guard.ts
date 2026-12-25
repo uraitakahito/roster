@@ -1165,7 +1165,7 @@ export function foreignOwner(env: InfraEnv, who: Who): string | undefined {
 const ownerReason = (name: string, env: InfraEnv, owner: string, who: Who): string =>
   `環境 ${envLabel(name, env)} の持ち主は ${owner} の project です。${who.project} の DevOps Engineer メンバーは打てません。`
   + `代わりに打つ 1 行: roster ask tpm "環境 ${name}（持ち主 ${owner}）で <打ちたい命令> を打ってほしい。なぜ: <訳>" --waiting-for "持ち主の DevOps の手"。`
-  + `${who.project} の TPM メンバーが、持ち主が上の project（Director）なら roster ask director で、ほかなら roster other-tpm ask ${owner} で、持ち主の TPM メンバーに頼みます。`
+  + `${who.project} の TPM メンバーが、roster ask director で Director に頼みます（持ち主が Director でなければ、Director が持ち主の TPM メンバーに伝える）。`
   + `急ぐのに持ち主の TPM メンバー（Director）か DevOps Engineer メンバーが居ない時も、よその DevOps は打ちません（持ち主の DevOps は Director が起こし、Director が居なければ、TPM メンバーが Director を起こす手だけを CEO に頼みます。TPM メンバーの skill の Director の節）。`;
 
 /** 環境 1 つについて、このメンバーが今、変えてよいか。 */

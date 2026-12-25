@@ -49,7 +49,7 @@ import { createContext, mailroomsClosed, type Context } from './context.ts';
 import { exec } from './exec.ts';
 import { commandOf, writeOf, type Verdict } from './guard.ts';
 import { recordUnreadableGuardStop } from './evidence.ts';
-import { CLIS, ROLE_NAMES, type Cli, type RoleName } from './protocol.ts';
+import { ASSIGNABLE_ROLES, CLIS, type Cli, type RoleName } from './protocol.ts';
 import { requireRole } from './roster.ts';
 import { runRole, memberMcp } from './run-role.ts';
 import { ledgerDir } from './incidents.ts';
@@ -158,7 +158,7 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
   program.command('key').description('課題管理の課題が無い課題の Key（t- と 4 文字）を、使われていない物から作って出す')
     .action(() => console.log(newKey(createContext())));
   program.command('assign <key>').description('課題をメンバーに振る（動いていれば【brief】を送る。いなければ起こし、名乗るまで待つ）')
-    .requiredOption('--role <role>', ROLE_NAMES.join('・'))
+    .requiredOption('--role <role>', ASSIGNABLE_ROLES.join('・'))
     .option('--title <短い題>', '居場所の題に付ける短い題')
     .option('--brief <URL>', '依頼書の URL')
     .option('--issue <課題>', '課題管理の課題の Key')
@@ -179,7 +179,7 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
     .option('--for <id>', '元の頼み（この依頼書を出す元になった頼み）の id を名指す（道の記録。CEO の答えから出た依頼書など。命令は時刻では付けない）')
     .option('--no-cause', '使われていない問いが 1 つの時に、命令がそれを元の頼みに付けるのをやめる（どの問いからも出ていない依頼書）')
     .action(async (key: string, { issueCopy, members, cause, ...options }: Omit<AssignOptions, 'wait' | 'role' | 'noIssueCopy' | 'members' | 'noCause'> & { wait: string, role: string, issueCopy: true | string, members?: string, cause: boolean }) => {
-      if (!(ROLE_NAMES as string[]).includes(options.role)) throw new TpmError(`--role は ${ROLE_NAMES.join('・')} のどれかにしてください`);
+      if (!(ASSIGNABLE_ROLES as string[]).includes(options.role)) throw new TpmError(`--role は ${ASSIGNABLE_ROLES.join('・')} のどれかにしてください（TPM メンバーと Director は roster start が起こす）`);
       // commander は --no-issue-copy <訳> を issueCopy（既定 true・付けたら訳の字）にする。--no-cause も同じ（cause の既定は true）。
       const skip = issueCopy === true ? {} : { noIssueCopy: issueCopy };
       print(await assign(createContext(), key, { ...options, ...skip, ...(cause ? {} : { noCause: true }), ...(members === undefined ? {} : { members: Number(members) }), role: options.role as RoleName, wait: Number(options.wait) }));

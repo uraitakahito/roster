@@ -10,7 +10,7 @@ import { recordGateStop } from '../evidence.ts';
 import { ledgerBlocked, readIncidents, requireIncident } from '../incidents.ts';
 import { assertCliReady, cliFor } from '../codex.ts';
 import { AUDIT_KEY, modelStatus, ROLES, WAIT } from '../protocol.ts';
-import { isAlive, readRole, writeRole, type RoleRecord, type TpmRecord } from '../roster.ts';
+import { isAlive, readRole, topTpm, writeRole, type RoleRecord } from '../roster.ts';
 import { resolveSettings } from '../settings.ts';
 import { skillSetDir, TpmError } from '../skill-sets.ts';
 import { presentLines, putWait } from '../status.ts';
@@ -101,7 +101,7 @@ export function auditorHello(ctx: Context, record: RoleRecord): string[] {
     `課題の Key: ${record.key}`,
     ...painted,
     ...materials(ctx, readAudits(ctx)),
-    `TPM メンバーの宛先: ${ctx.state.read<TpmRecord>('tpm.jsonc')?.address ?? '無い（TPM メンバーが起きていない）'}`,
+    `TPM メンバーの宛先: ${topTpm(ctx)?.address ?? '無い（TPM メンバーが起きていない）'}`,
     `自分の宛先: ${record.address}`,
   ];
 }

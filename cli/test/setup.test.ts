@@ -109,7 +109,8 @@ function fakes(answer = 'y', web = true): Fakes {
 }
 
 function setupWorld(m: Machine, options: { worktree?: boolean, config?: Record<string, unknown>, env?: NodeJS.ProcessEnv } = {}): { w: World, ctx: Context } {
-  const w = world(options.config ?? { castlist: CASTLIST }, options.env ?? {});
+  // roster setup は CEO の terminal で打つ（roster が起こした TPM 側の居場所でない: Key も役も無い）。
+  const w = world(options.config ?? { castlist: CASTLIST }, { ROSTER_KEY: '', ROSTER_ROLE: '', ...options.env });
   machine(w, m);
   return { w, ctx: { ...w.tpm, root: fakeRoot(options.worktree) } };
 }

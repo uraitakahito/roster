@@ -8,8 +8,8 @@ import { memberAdd, memberClose } from '../src/commands/member.ts';
 import { collect } from '../src/commands/timeline.ts';
 import { assign, close, roles } from '../src/commands/tpm-side.ts';
 import { sendsMessage } from '../src/guard.ts';
-import { allRoles, readRole, repoMemberKeys, repoMembers, writeRole } from '../src/roster.ts';
-import { BRIEF, world, type World } from './helpers.ts';
+import { readRole, repoMemberKeys, repoMembers, writeRole } from '../src/roster.ts';
+import { BRIEF, members, world, type World } from './helpers.ts';
 
 const ADD = { brief: BRIEF, wait: 0 } as const;
 
@@ -132,8 +132,8 @@ describe('roster member add（Tech Lead メンバーが repo のメンバーを�
     await expect(memberAdd(w.lead, 'Page Tray', ADD)).rejects.toThrow(/repo のメンバーの名は、英小文字・数字・- だけ/);
     await expect(memberAdd(w.lead, 'staff', ADD)).rejects.toThrow(/repo のメンバーの名 staff は使えません/);
     await expect(memberAdd(w.role('AI-36.pagetray', 'file:2'), 'x', ADD)).rejects.toThrow(/^roster member add は Tech Lead メンバーが打ちます.*Software Engineer メンバーの session（AI-36\.pagetray）/);
-    await expect(memberAdd(w.tpm, 'x', ADD)).rejects.toThrow(/\$ROSTER_KEY がありません/);
-    expect(allRoles(w.tpm).map(r => r.key).sort()).toEqual(['AI-36', 'AI-36.pagetray']);
+    await expect(memberAdd(w.tpm, 'x', ADD)).rejects.toThrow(/^roster member add は Tech Lead メンバーが打ちます/);
+    expect(members(w).map(r => r.key).sort()).toEqual(['AI-36', 'AI-36.pagetray']);
   });
 
   test('--members は --role tech-lead だけ・1〜5 の整数', async () => {
@@ -228,7 +228,7 @@ describe('repo のメンバーと、TPM メンバーの命令', () => {
     await memberAdd(w.lead, 'castlist', ADD);
     const out = await close(w.tpm, 'AI-36');
     expect(out).toEqual(['閉じた: Lead AI-36: 3 つの repo（file:1）', '閉じた: SWE AI-36 castlist: 課題（file:3）', '閉じた: SWE AI-36 pagetray: 課題（file:2）']);
-    expect(allRoles(w.tpm)).toEqual([]);
+    expect(members(w)).toEqual([]);
     expect(w.wire.list()).toEqual([]);
   });
 });
@@ -263,7 +263,7 @@ describe('roster member close（Tech Lead メンバーが repo のメンバー�
     writeRole(w.tpm, { ...member, key: 'AI-36.pagetray.staff', subject: 'AI-36.pagetray', role: 'staff-engineer', title: 'レビュー AI-36.pagetray: PR #1', address: 'file:9' });
     w.wire.stop('file:2');
     expect(await memberClose(w.lead, 'pagetray')).toEqual(['閉じた: SWE AI-36 pagetray: 課題（居場所はもう無かった）', '閉じた: レビュー AI-36.pagetray: PR #1（居場所はもう無かった）']);
-    expect(allRoles(w.tpm).map(r => r.key)).toEqual(['AI-36']);
+    expect(members(w).map(r => r.key)).toEqual(['AI-36']);
   });
 
   test('【end】を送ったメンバーは閉じる', async () => {

@@ -103,11 +103,11 @@ describe('画面のサーバーを作る 1 行', () => {
     expect(argv.at(-1)).toMatch(/^ghcr\.io\/uraitakahito\/lightboard:v[^@]+@sha256:[0-9a-f]{64}$/);
   });
 
-  test('lightboard: 組織の段の上に立つ project は、設定の欄 director か、title が director の project 自身の名を渡す。どちらも無ければ渡さない（lightboard 1.13.0。t-pdu8）', () => {
+  test('lightboard: 組織の段の上に立つ project は、設定の欄 director か、org が真の project 自身の名を渡す。どちらも無ければ渡さない（lightboard 1.13.0。t-pdu8）', () => {
     expect(envs(boardRun(ctxWith(SET, { director: 'engineering' }), BOARDS.lightboard)).LIGHTBOARD_DIRECTOR_PROJECT).toBe('engineering');
-    expect(envs(boardRun(ctxWith(SET, { paneTitle: 'director' }, '/w/engineering'), BOARDS.lightboard)).LIGHTBOARD_DIRECTOR_PROJECT).toBe('engineering');
-    expect(envs(boardRun(ctxWith(SET, { director: 'hq', paneTitle: 'director' }, '/w/engineering'), BOARDS.lightboard)).LIGHTBOARD_DIRECTOR_PROJECT).toBe('hq');
-    expect(envs(boardRun(ctxWith(SET, { paneTitle: 'default' }), BOARDS.lightboard))).not.toHaveProperty('LIGHTBOARD_DIRECTOR_PROJECT');
+    expect(envs(boardRun(ctxWith(SET, { org: true }, '/w/engineering'), BOARDS.lightboard)).LIGHTBOARD_DIRECTOR_PROJECT).toBe('engineering');
+    expect(envs(boardRun(ctxWith(SET, { director: 'hq', org: true }, '/w/engineering'), BOARDS.lightboard)).LIGHTBOARD_DIRECTOR_PROJECT).toBe('hq');
+    expect(envs(boardRun(ctxWith(SET, { org: false }), BOARDS.lightboard))).not.toHaveProperty('LIGHTBOARD_DIRECTOR_PROJECT');
   });
 
   test('lightboard: 設定に無い任意の聞く先は渡さない（stopwatch-view の link の頭は、設定に依らずいつも渡す）', () => {

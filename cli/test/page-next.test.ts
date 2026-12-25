@@ -17,7 +17,7 @@ import { artifactShelfClient } from '../src/commands/store.ts';
 import type { Context } from '../src/context.ts';
 import { writeRole } from '../src/roster.ts';
 import { nextHandler, type NextAnswer, type NextSeen } from './next-fake.ts';
-import { world, type World } from './helpers.ts';
+import { world, writeTpmRow, type World } from './helpers.ts';
 
 const BASE = 'http://127.0.0.1:8801';
 const HTML = '<title>試し</title><p>日本語</p>';
@@ -51,7 +51,7 @@ function setup(answer: (seen: NextSeen) => NextAnswer | undefined = () => undefi
   const role = wire(w.role('t-x7k2', 'file:1'), { ROSTER_ROLE: 'software-engineer' });
   const tpm = wire(w.tpm);
   writeRole(tpm, { key: 't-x7k2', role: 'software-engineer', title: 'SWE t-x7k2', cwd: w.project, addDirs: [], model: 'm', effort: 'e', permissionMode: 'p', address: 'file:1' });
-  tpm.state.write('tpm.jsonc', { address: 'file:tpm' });
+  writeTpmRow(tpm, 'file:tpm');
   const project = basename(w.tpm.state.dir);
   const html = join(dir, '..', `${basename(dir)}-src.html`);
   writeFileSync(html, HTML);

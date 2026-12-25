@@ -162,6 +162,7 @@ const SIFTED = /KEY|SECRET|TOKEN/i;
  */
 export function siftedBack(key: string, env: NodeJS.ProcessEnv): Record<string, string> {
   const kept = ENV_NAMES.map(envName).filter(name => SIFTED.test(name)).flatMap(name => (env[name] ? [[name, env[name]] as const] : []));
+  // eslint-disable-next-line no-restricted-syntax -- Codex のメンバーに渡す環境を作る（読むのではない）
   return { ...Object.fromEntries(kept), [envName('KEY')]: key };
 }
 

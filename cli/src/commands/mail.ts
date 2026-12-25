@@ -9,7 +9,7 @@ import { allClaims, claimNamed, claudePid, deliveredKey, deliveredLines, effecti
 import { MAILROOM_LIMITS, type Beacon, type Mailroom, type Recipient, type Stored, type TakeLimit, type Taken } from '../mailroom/types.ts';
 import { allRoles, requireTpmSide, type RoleRecord } from '../roster.ts';
 import { envOf } from '../env.ts';
-import { selfParty } from '../party.ts';
+import { partyOf, selfParty, type Party } from '../party.ts';
 import { copyMessageRecord } from './message-record.ts';
 import { GONE_WAITER_TAG, OTHER_PROJECT_LABEL, sendFoundIncident, SENT_LABEL, type Sent } from './messages.ts';
 import { runCodex } from '../codex.ts';
@@ -735,10 +735,10 @@ function ended(ctx: Context, known: Set<string>, how: EndedHow, m: Stored): stri
   return `${ENDED[how].label}: 【${sent.heading}】${sent.from} → ${sent.recipient?.key ?? m.to}（${sent.at} に送った。id ${m.id}。${ENDED[how].why}。${resend}）`;
 }
 
-/** 名簿の行の、配りの受け手の名。作れない組（長い）なら undefined。 */
-function nameOfRole(role: Pick<RoleRecord, 'key' | 'launch'>): Recipient | undefined {
+/** 名簿の行（か組）の、配りの受け手の名。作れない組（長い）なら undefined。 */
+function nameOfRole(role: Pick<RoleRecord, 'key' | 'role' | 'launch'> | Party): Recipient | undefined {
   try {
-    return recipientName({ key: role.key, ...(role.launch === undefined ? {} : { launch: role.launch }) });
+    return recipientName('role' in role ? partyOf(role) : role);
   }
   catch {
     return undefined;

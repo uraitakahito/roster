@@ -2,7 +2,7 @@
 // 名簿（roster roles）はここから読み、道具（herdr など）からは読み返さない。道具には見せるだけ（AI-95 の段 1）。
 // `waits/<宛先>.jsonc`（roster wait の命令の記録。打った種類・時刻と、手の操作を数えた件の番号）とは別の物: こちらは、どの命令が出した字でも、今見せている 1 つを持つ。
 import type { Context } from './context.ts';
-import { allRoles, type TpmRecord } from './roster.ts';
+import { allRoles } from './roster.ts';
 import type { View } from './transport/types.ts';
 import { INLINE_MS, queueWait, startWaitSend } from './wait-send.ts';
 
@@ -73,7 +73,7 @@ export function forgetStatus(ctx: Context, address: string): void {
  * 閉じる時に消し損ねた物（居場所が先に無くなったメンバー・外した道具の宛先）が貯まらないように。結果に出す行を返す（消した物が無ければ空）。
  */
 export function sweepStatus(ctx: Context): string[] {
-  const addresses = [ctx.state.read<TpmRecord>('tpm.jsonc')?.address, ...allRoles(ctx).map(r => r.address)].filter(a => a !== undefined);
+  const addresses = allRoles(ctx).map(r => r.address).filter(a => a !== undefined);
   const kept = new Set(addresses.map(addressName));
   const count = (folder: string): number => {
     const gone = ctx.state.list(folder).filter(name => !kept.has(name));

@@ -12,7 +12,7 @@ import type * as ArtifactShelf from '../../gen/artifact-shelf-client/dist-types/
 import type * as MessageRecords from '../../gen/message-records-client/dist-types/index.js';
 import { artifactShelfApi, askingJapanese, clientConfig, messageRecordsApi, sendOnce, toSnake, withoutAwsMiddleware, type Sent } from '../clients.ts';
 import type { Context } from '../context.ts';
-import type { RoleRecord, TpmRecord } from '../roster.ts';
+import { topTpm } from '../roster.ts';
 import { castlistUrl, issuerOf, upgradeNotice } from '../castlist.ts';
 import { currentSessionRef } from '../session.ts';
 import { rolesConfigFile } from '../config.ts';
@@ -20,7 +20,7 @@ import { readRole, subjectOf } from '../roster.ts';
 import { TpmError } from '../skill-sets.ts';
 import { envOf } from '../env.ts';
 import { rosterHome } from '../state.ts';
-import { keyOf } from '../self.ts';
+import { keyOf, rowKeyOf } from '../self.ts';
 
 /** 置き場（artifact-shelf。ページと file）の URL の既定（container の port の publish の 127.0.0.1:8801）。 */
 export const DEFAULT_PAGES_URL = 'http://127.0.0.1:8801';
@@ -294,11 +294,10 @@ export function senderRefused(ctx: Context, query: URLSearchParams, reply: Pick<
   return undefined;
 }
 
-/** 自分の居場所の宛先（メンバーは名簿、TPM メンバーは tpm.jsonc）。わからなければ空。 */
+/** 自分の居場所の宛先（名簿の行。メンバーも TPM 側も）。わからなければ空。 */
 export function selfAddress(ctx: Context): string {
-  const own = keyOf(ctx.env);
-  const record: RoleRecord | TpmRecord | undefined = own ? readRole(ctx, own) : ctx.state.read<TpmRecord>('tpm.jsonc');
-  const address = record?.address ?? '';
+  const own = rowKeyOf(ctx.env);
+  const address = (own === undefined ? undefined : readRole(ctx, own)?.address) ?? '';
   return WORKSPACE.test(address) ? address : '';
 }
 
@@ -308,7 +307,7 @@ export function selfAddress(ctx: Context): string {
  * 返すのは課題の Key（元の字）。置き場に送る時は pageKey で folder の名にする。
  */
 export function requireKey(ctx: Context, keyOption?: string): string {
-  if (!existsSync(rolesConfigFile(ctx.project)) && ctx.state.read('tpm.jsonc') === undefined) {
+  if (!existsSync(rolesConfigFile(ctx.project)) && topTpm(ctx) === undefined) {
     throw new TpmError(`roster を使う project の folder ではありません: ${ctx.project}（.claude/roles/config.jsonc も、TPM メンバーが起きた印も無い）。project の folder で打つか、$ROSTER_PROJECT に project の path を付けてください`);
   }
   // Staff Engineer メンバー（名簿の Key は <課題の Key>.staff）は、見ている課題の Key の folder に置く。

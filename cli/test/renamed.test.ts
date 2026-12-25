@@ -4,7 +4,7 @@ import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'n
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
-import { inputTimeBetween, INPUT_TIME_FILE } from '../src/commands/input-time.ts';
+import { inputTimeBetween, inputTimeFile } from '../src/commands/input-time.ts';
 import { askCeoUrl } from '../src/commands/messages.ts';
 import { inState, party } from '../src/commands/reply.ts';
 import { relayedAt, RELAYED_FILE } from '../src/commands/route.ts';
@@ -110,12 +110,13 @@ describe('台帳・監査・file の名', () => {
     expect(relayedAt(w.tpm, 'b')).toBe('2026-12-25T00:06:00.000Z');
   });
 
-  test('人の入力の時刻は、新しい名 ceo-input.jsonc に書き、それが在ればそれ、無ければ前の名を読む', () => {
+  test('人の入力の時刻は、TPM 側の行ごとの ceo-input/<Key>.jsonc に書いて読む。前の名 pm-input.jsonc・ceo-input.jsonc は読まない（t-wr54）', () => {
     const w = world();
-    expect(INPUT_TIME_FILE).toBe('ceo-input.jsonc');
+    expect(inputTimeFile('tpm')).toBe('ceo-input/tpm.jsonc');
     w.tpm.state.write('pm-input.jsonc', { at: '2026-12-25T00:01:00.000Z' });
-    expect(inputTimeBetween(w.tpm, '2026-12-25T00:00:00.000Z', '2026-12-25T01:00:00.000Z')).toBe('2026-12-25T00:01:00.000Z');
-    w.tpm.state.write('ceo-input.jsonc', { at: '2026-12-25T00:02:00.000Z' });
+    w.tpm.state.write('ceo-input.jsonc', { at: '2026-12-25T00:01:00.000Z' });
+    expect(inputTimeBetween(w.tpm, '2026-12-25T00:00:00.000Z', '2026-12-25T01:00:00.000Z')).toBeUndefined();
+    w.tpm.state.write(inputTimeFile('tpm'), { at: '2026-12-25T00:02:00.000Z' });
     expect(inputTimeBetween(w.tpm, '2026-12-25T00:00:00.000Z', '2026-12-25T01:00:00.000Z')).toBe('2026-12-25T00:02:00.000Z');
   });
 });
@@ -136,7 +137,7 @@ describe('命令と旗の別名', () => {
   });
 
   test('--pm・--pm-answer・--pm-quote は help に出さず、--ceo・--ceo-answer・--ceo-quote を出す', () => {
-    for (const path of [['other-tpm', 'ask'], ['other-tpm', 'notify'], ['cross-project', 'off'], ['cross-project', 'on'], ['page', 'delete']]) {
+    for (const path of [['cross-project', 'off'], ['cross-project', 'on'], ['page', 'delete']]) {
       const c = sub(...path);
       expect(c.helpInformation(), path.join(' ')).not.toMatch(/--pm\b/);
       expect(c.helpInformation(), path.join(' ')).toMatch(/--ceo\b/);
@@ -155,9 +156,9 @@ describe('命令と旗の別名', () => {
     expect(typeof written[0]?.by).toBe('string');
   });
 
-  test('前の名の other-tpm list・off・on は help に出さない別名（表の名は cross-project。t-pdu8 の C2-D）', () => {
-    expect(sub('other-tpm').helpInformation()).not.toMatch(/^\s+(?:list|off|on)\b/m);
-    for (const name of ['list', 'off', 'on']) expect(sub('other-tpm', name).name()).toBe(name);
+  test('仲間の道 other-tpm（と前の名の別名 list・off・on）は外した。表の名は cross-project（t-wr54）', () => {
+    expect(program.commands.find(c => c.name() === 'other-tpm')).toBeUndefined();
+    for (const name of ['list', 'off', 'on']) expect(sub('cross-project', name).name()).toBe(name);
   });
 
   test('新しい名と前の名の旗に違う値を書けば断る。どちらか 1 つなら、その値', () => {
