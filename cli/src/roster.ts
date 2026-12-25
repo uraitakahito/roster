@@ -8,7 +8,7 @@ import type { Cli, RoleName, RoleSettings } from './protocol.ts';
 import { TpmError } from './skill-sets.ts';
 import { NoPort } from './transport/ports.ts';
 import type { Port } from './transport/types.ts';
-import { envOf } from './env.ts';
+import { keyOf } from './self.ts';
 
 /** 名簿の 1 行（`roles/` の 1 ファイル）。メンバー 1 人の役割・居場所・受けている依頼書。compactWindow（RoleSettings）は省ける欄で、前の版で書いた行には無い。 */
 export interface RoleRecord extends RoleSettings {
@@ -203,7 +203,7 @@ export function requireTpm(ctx: Context): TpmRecord {
  * message は、命令ごとの断りの字（無ければ、roster ask tpm で頼むよう言う字）。
  */
 export function requireTpmSide(ctx: Context, command: string, message?: string): void {
-  const key = envOf(ctx.env, 'KEY');
+  const key = keyOf(ctx.env);
   if (!key) return;
   recordGateStop(ctx, 'tpm-only', command);
   throw new TpmError(message ?? `${command} は TPM メンバーの命令です。メンバーの session（${key}）からは打てません。TPM メンバーに頼むことは、roster ask tpm で送ってください`);
@@ -211,7 +211,7 @@ export function requireTpmSide(ctx: Context, command: string, message?: string):
 
 /** 自分の名簿の行。メンバーは起こされるときに $ROSTER_KEY を渡される。 */
 export function requireSelf(ctx: Context): RoleRecord {
-  const key = envOf(ctx.env, 'KEY');
+  const key = keyOf(ctx.env);
   if (!key) throw new TpmError('$ROSTER_KEY がありません（この命令は、roster assign で起こされたメンバーが打つ）');
   return requireRole(ctx, key);
 }
@@ -254,7 +254,7 @@ export function tpmSeat(ctx: Context): string | undefined {
  * （道具が答えなくても、roster wait などが通るように）。どちらにも無い時（名乗る前の TPM メンバーなど）だけ、自分の居る道具（Ports の here）に聞く。
  */
 export function ownAddress(ctx: Context): string {
-  const key = envOf(ctx.env, 'KEY');
+  const key = keyOf(ctx.env);
   return (key ? readRole(ctx, key)?.address : tpmSeat(ctx)) ?? ctx.ports.here(ctx.env).runtime.self();
 }
 
@@ -265,7 +265,7 @@ export function ownAddress(ctx: Context): string {
  * （設定の既定を別の道具に替えた後も、前の道具で起こしたメンバーの分が動くように）。
  */
 export function ownPort(ctx: Context): Port | undefined {
-  const key = envOf(ctx.env, 'KEY');
+  const key = keyOf(ctx.env);
   const address = key ? readRole(ctx, key)?.address : tpmSeat(ctx);
   if (address === undefined) return ctx.ports.here(ctx.env);
   try {

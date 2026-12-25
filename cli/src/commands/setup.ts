@@ -33,6 +33,7 @@ import { CLI_NAMES, insideCli } from '../session.ts';
 import { shellQuote } from '../shell.ts';
 import { TpmError } from '../skill-sets.ts';
 import { compare, tagVersion, upgradeSteps, versionNote as upgradeNote, type Running, type Target } from '../upgrade-steps.ts';
+import { keyOf, selfOf } from '../self.ts';
 
 /** 外の物とのつなぎ（試験で替える）。 */
 export interface SetupDeps {
@@ -921,7 +922,7 @@ function requirePmTerminal(ctx: Context, deps: SetupDeps): void {
   const tail = '。roster setup は、CEO が自分の terminal で打ちます（見るだけなら roster setup --check）。何も作っていません';
   const inside = insideCli(ctx.env);
   if (inside !== undefined) throw new TpmError(`${CLI_NAMES[inside]} の中からは打てません（TPM メンバーもメンバーも）${tail}`);
-  if (envOf(ctx.env, 'KEY') !== undefined || envOf(ctx.env, 'ROLE') !== undefined) throw new TpmError(`メンバーからは打てません${tail}`);
+  if (keyOf(ctx.env) !== undefined || selfOf(ctx.env).roleText !== undefined) throw new TpmError(`メンバーからは打てません${tail}`);
   if (!deps.isTty()) throw new TpmError(`標準入力が端末でない時は打てません${tail}`);
 }
 

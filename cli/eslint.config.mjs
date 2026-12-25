@@ -37,6 +37,25 @@ export default defineConfig(
     },
   },
 
+  // この session の Key と役（$ROSTER_KEY・$ROSTER_ROLE）は src/self.ts だけで読む（t-wr54）。ほかの file は self.ts の
+  // selfOf・keyOf・roleOf を使う。読む所を 1 つにして、判じを替える時に漏れが出ないようにする。
+  {
+    files: ['src/**/*.ts'],
+    ignores: ['src/self.ts'],
+    rules: {
+      'no-restricted-syntax': ['error',
+        {
+          selector: "CallExpression[callee.name='envOf'][arguments.1.value=/^(KEY|ROLE)$/]",
+          message: '$ROSTER_KEY・$ROSTER_ROLE は src/self.ts の selfOf・keyOf・roleOf で読む',
+        },
+        {
+          selector: "MemberExpression[property.name=/^ROSTER_(KEY|ROLE)$/], MemberExpression[property.value=/^ROSTER_(KEY|ROLE)$/]",
+          message: '$ROSTER_KEY・$ROSTER_ROLE は src/self.ts の selfOf・keyOf・roleOf で読む',
+        },
+      ],
+    },
+  },
+
   // /** */ のコメントが TSDoc の形かを見る。字の中の <…> や @ は HTML や TSDoc の tag と読まれるので、`…` で囲む。
   {
     files: ['src/**/*.ts'],

@@ -2,11 +2,11 @@
 // PR を作った直後に番号を書き違えて、別の課題の PR（merge 済みの物も）にレビューを頼み・見張りを起こす誤りが続いたため（台帳 #759・#808・#848・#849・#868）。
 // 判じるのは judgeOwnPr（gh を打たない）。PR を読めない時（gh が応えない・branch の名が返らない）は止めない（頼みと見張りを、GitHub の揺れで止めない）。
 import type { Context } from './context.ts';
-import { envOf } from './env.ts';
 import type { RoleName } from './protocol.ts';
 import { parsePullName, type PullName } from './reviews.ts';
 import { readRole } from './roster.ts';
 import { TpmError } from './skill-sets.ts';
+import { keyOf } from './self.ts';
 
 /** 確かめるメンバー（PR を出すメンバー）。TPM メンバー・Staff Engineer メンバー・Auditor は、正しく別のメンバーの PR を名指すので見ない。 */
 const OWNERS: ReadonlySet<RoleName> = new Set(['software-engineer', 'tech-lead', 'devops-engineer', 'sustaining-engineer']);
@@ -111,7 +111,7 @@ function candidates(ctx: Context, actor: PrActor, pull: PullName): OwnPrView[] {
 
 /** 打ったメンバー（名簿の Key と役）。メンバーでなければ（TPM メンバー・CEO の手元）undefined。 */
 export function prActor(ctx: Context): PrActor | undefined {
-  const key = envOf(ctx.env, 'KEY');
+  const key = keyOf(ctx.env);
   if (key === undefined) return undefined;
   const role = readRole(ctx, key)?.role;
   return role === undefined ? undefined : { key, role };

@@ -46,7 +46,6 @@ import { dropFileLock, tryFileLock, type HeldLock } from '../file-lock.ts';
 import type { Context } from '../context.ts';
 import { castlistUrl, issuerOf, listUsage, putRequestInterval, putUsage, claudeSessionRef, type Reply, type RequestIntervalInput, type UsageInput } from '../castlist.ts';
 import { findRollout, readCodexRequests, type CodexReading, type CodexTurn, type UnreadReason } from '../codex-usage.ts';
-import { envOf } from '../env.ts';
 import { addIncident, ledgerBlocked } from '../incidents.ts';
 import { TPM_PARTY } from '../party.ts';
 import type { Cli } from '../protocol.ts';
@@ -57,6 +56,7 @@ import { flushWork, incidentWork, MAX_ATTEMPTS, sendWork, WORK_BUDGET_MS } from 
 import { flushCompactions } from './compacted.ts';
 import { readRequests, sumRows, toRows, unpricedModels, withNewNames, type ApiRequest, type StoredRow, type UsageRow } from '../usage.ts';
 import { readGaps, type FileLast, type GapRow } from '../cache-gaps.ts';
+import { keyOf } from '../self.ts';
 
 /** セッションの控え（`sessions/<session の id>.jsonc`）のうち、取り込みが読む欄。 */
 export interface UsageSessionRecord {
@@ -805,7 +805,7 @@ export async function sweepUsage(ctx: Context, url: string, budgetMs: number, fr
  * 書いた件の知らせの行を返す。
  */
 export async function tidyUsage(ctx: Context, options: { force?: boolean } = {}): Promise<string[]> {
-  if (envOf(ctx.env, 'KEY') !== undefined) return [];
+  if (keyOf(ctx.env) !== undefined) return [];
   let url: string | undefined;
   let checked: UsageCheck | undefined;
   try {

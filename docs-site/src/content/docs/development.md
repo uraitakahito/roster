@@ -24,6 +24,8 @@ workflow のどの job にも、時間の上限（`timeout-minutes`）を付け�
 
 試験の時間の限りは、止まった試験を見つけるための物で、既定は 5 秒。実の process（git・`cli/bin/roster`・node・sh・Chrome）を起こして終わりを待つ試験を 1 つでも持つ file は、頭で `vi.setConfig({ testTimeout: PROCESS_TIMEOUT })`（30 秒）を打ち、何の process を起こすかを注に書く。本物の Chrome を起こす試験は、試験ごとに `CHROME_TIMEOUT`（180 秒）にする（`cli/test/limits.ts`。負荷が高い時、CPU の順番待ちだけで 5 秒を越えて落ちた。AI-68）。process を起こす試験を持たない file には打たない（5 秒を越えたら、試験かコードの誤りを探す）。試験の中でわざと待つ（間を空けて試し直す・切れるのを待つ）試験は、待つ長さに合わせた限りを試験ごとに書く（`cli/test/page-next.test.ts` の 20 秒など）。`PROCESS_TIMEOUT` を打った file では、試験ごとの限りをそれより短くしない。
 
+この session が誰か（roster が起こした時に渡す `$ROSTER_KEY`・`$ROSTER_ROLE`）は、`cli/src/self.ts` だけで読む。ほかの file は `selfOf`・`keyOf`・`roleOf` を使う（`cli/eslint.config.mjs` の `no-restricted-syntax` が、ほかの file で `envOf(…, 'KEY'|'ROLE')` と `ROSTER_KEY`・`ROSTER_ROLE` の欄を読む行を止める）。読む所を 1 つにして、判じを替える時に漏れが出ないようにするため（t-wr54）。
+
 `cli/src/` のコメントの決まり:
 
 - export した関数・型・class・定数と method には、`/** */` で一言を書く（何か・何を返すか）。`pnpm run doccheck` が抜けを止める（設定は `cli/typedoc.json`）。interface の欄には、名前で分からない物にだけ書く。

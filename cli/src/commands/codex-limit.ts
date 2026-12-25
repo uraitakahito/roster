@@ -3,12 +3,12 @@
 import { memberOf } from '../castlist.ts';
 import { limitName, limitOver, limitReadOfFile, limitText, rolloutOf, USAGE_LIMIT_EXCEEDED, type CodexLimit } from '../codex-usage.ts';
 import type { Context } from '../context.ts';
-import { envOf } from '../env.ts';
 import { addIncident, ledgerBlocked, writeIncident } from '../incidents.ts';
 import { openReviews } from '../reviews.ts';
 import { staffKey } from '../roster.ts';
 import { hookInput } from './mail.ts';
 import { sendFoundIncident } from './messages.ts';
+import { keyOf } from '../self.ts';
 
 /** 戻る時刻の揺れとみなす幅（秒）。同じ枠でも、行ごとに戻る時刻が少し揺れる。これを超えて遅い時だけ、戻る時刻が延びたとみなす。 */
 const SAME_RESET_SECONDS = 600;
@@ -65,7 +65,7 @@ export async function codexLimit(ctx: Context, stdin: string): Promise<boolean> 
   if (told !== undefined && told.resetsAt * 1000 > now.getTime() && limit.resetsAt <= told.resetsAt + SAME_RESET_SECONDS) return false;
   if (ledgerBlocked(ctx) !== undefined) return false;
   ctx.state.write(LIMIT_MARK, { resetsAt: limit.resetsAt, at: now.toISOString() } satisfies LimitMark);
-  const key = envOf(ctx.env, 'KEY') ?? '';
+  const key = keyOf(ctx.env) ?? '';
   const member = memberOf(ctx);
   const incident = addIncident(ctx, { key, source: 'watch', type: 'efficiency', text: `${key} の ${member.role} の Codex CLI で、${limitName(limit)}が尽きた: ${limitText(limit)}${note}${staffNote(ctx, member)}` });
   if (!await sendFoundIncident(ctx, incident, [])) writeIncident(ctx, { ...incident, unsent: true });

@@ -19,14 +19,14 @@ import {
 } from '../castlist.ts';
 import type { InfraEnv } from '../config.ts';
 import type { Context } from '../context.ts';
-import { envOf } from '../env.ts';
 import { sendStarted, startedOf, type Started } from '../four-keys.ts';
 import { judgeEnv, readApprovals } from '../guard.ts';
 import { pinnedImage, readPinned, sameImage } from '../images.ts';
 import { alive, dropLock, lockHolder, newLockOwner, tryTakeLock } from '../owned-lock.ts';
 import { extraEnv, tagVersion } from '../upgrade-steps.ts';
-import { roleOf, whoOf } from './infra.ts';
+import { whoOf } from './infra.ts';
 import { dnsAddress, inspectContainer, inspectImage } from './setup.ts';
+import { keyOf, type roleOf } from '../self.ts';
 
 /** 終了コード。needsApproval（20）は、移行があって先へ進めない時（--migrate が無い・環境の手続きを満たさない）。 */
 export const UPGRADE_EXIT = { done: 0, refused: 1, rolledBack: 10, stuck: 11, dns: 12, needsApproval: 20 } as const;
@@ -411,7 +411,7 @@ async function replace(ctx: Context, deps: UpgradeDeps, s: Shared, p: Plan): Pro
     const r = ctx.exec('container', args, { timeout: 120_000 });
     const at = ctx.now().toISOString();
     const command = ['container', ...args];
-    ctx.state.append('infra.jsonl', { at, env: UPGRADE_ENV, role: s.role, key: envOf(ctx.env, 'KEY'), command, status: r.status, from: p.from, to: p.to, migrations: p.added.map(pad) });
+    ctx.state.append('infra.jsonl', { at, env: UPGRADE_ENV, role: s.role, key: keyOf(ctx.env), command, status: r.status, from: p.from, to: p.to, migrations: p.added.map(pad) });
     const one = startedOf({ at, env: UPGRADE_ENV, command, status: r.status });
     if (one !== undefined) started.push(one);
     if (r.status !== 0) lines.push(`${command.join(' ')} が落ちました: ${(r.stderr || r.stdout).trim()}`);

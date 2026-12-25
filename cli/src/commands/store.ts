@@ -20,6 +20,7 @@ import { readRole, subjectOf } from '../roster.ts';
 import { TpmError } from '../skill-sets.ts';
 import { envOf } from '../env.ts';
 import { rosterHome } from '../state.ts';
+import { keyOf } from '../self.ts';
 
 /** 置き場（artifact-shelf。ページと file）の URL の既定（container の port の publish の 127.0.0.1:8801）。 */
 export const DEFAULT_PAGES_URL = 'http://127.0.0.1:8801';
@@ -295,7 +296,7 @@ export function senderRefused(ctx: Context, query: URLSearchParams, reply: Pick<
 
 /** 自分の居場所の宛先（メンバーは名簿、TPM メンバーは tpm.jsonc）。わからなければ空。 */
 export function selfAddress(ctx: Context): string {
-  const own = envOf(ctx.env, 'KEY');
+  const own = keyOf(ctx.env);
   const record: RoleRecord | TpmRecord | undefined = own ? readRole(ctx, own) : ctx.state.read<TpmRecord>('tpm.jsonc');
   const address = record?.address ?? '';
   return WORKSPACE.test(address) ? address : '';
@@ -311,7 +312,7 @@ export function requireKey(ctx: Context, keyOption?: string): string {
     throw new TpmError(`roster を使う project の folder ではありません: ${ctx.project}（.claude/roles/config.jsonc も、TPM メンバーが起きた印も無い）。project の folder で打つか、$ROSTER_PROJECT に project の path を付けてください`);
   }
   // Staff Engineer メンバー（名簿の Key は <課題の Key>.staff）は、見ている課題の Key の folder に置く。
-  const own = envOf(ctx.env, 'KEY');
+  const own = keyOf(ctx.env);
   const key = keyOption ?? (own === undefined ? undefined : subjectOf(readRole(ctx, own) ?? { key: own }));
   if (!key) throw new TpmError('課題の Key がわかりません。TPM メンバーは --key <Key> を付けてください');
   requirePageKey(key);

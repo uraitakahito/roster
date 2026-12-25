@@ -18,7 +18,7 @@ import { cacheBackfill } from './commands/cache-backfill.ts';
 import { showReturned } from './commands/returned.ts';
 import { castlistEvents, castlistFind, castlistLineage, castlistSettings, castlistShow, type EventsOptions, type FindOptions, type JsonOption, type LineageOptions, type SettingsOptions } from './commands/castlist-read.ts';
 import { registerIncident } from './commands/incident.ts';
-import { guard, infraApprove, infraList, infraRevoke, infraRun, roleOf } from './commands/infra.ts';
+import { guard, infraApprove, infraList, infraRevoke, infraRun } from './commands/infra.ts';
 import { backfill, sendStarted, startedOf } from './four-keys.ts';
 import { issueClose, issueStart, issueView, type IssueStartOptions } from './commands/issue.ts';
 import { messageRecordsSettled } from './commands/message-record.ts';
@@ -63,6 +63,7 @@ import { TpmError } from './skill-sets.ts';
 import { explain } from './verbose.ts';
 import { withEnv } from './env.ts';
 import { formerNameUsed, renamedOption } from './renamed.ts';
+import { roleOf } from './self.ts';
 
 /** この file は <repo>/cli/src/program.ts にある。 */
 const root = join(import.meta.dirname, '..', '..');

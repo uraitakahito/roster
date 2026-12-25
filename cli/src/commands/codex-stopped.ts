@@ -6,7 +6,6 @@
 // 見る時: TPM メンバーの側の命令（名乗る時・メンバーへ送る時。reviveStoppedStaff）と、課題のメンバーの roster ask review（居るメンバーへ渡す前。staff.ts）。
 import { latestLimit, limitName, limitOver, limitReadOfFile, limitText, rolloutOf, USAGE_LIMIT_EXCEEDED, type CodexLimit } from '../codex-usage.ts';
 import type { Context } from '../context.ts';
-import { envOf } from '../env.ts';
 import { addIncident, ledgerBlocked } from '../incidents.ts';
 import { openReviews, type Review } from '../reviews.ts';
 import { allRoles, isAlive, readRole, type RoleRecord } from '../roster.ts';
@@ -16,6 +15,7 @@ import { sendFoundIncident } from './messages.ts';
 import { ASK_REVIEW_WAIT, launchStaff, STAFF, staffSubject } from './staff.ts';
 import { closeMember } from './tpm-side.ts';
 import { incidentWork, sendWork } from './work.ts';
+import { keyOf } from '../self.ts';
 
 /** 止まったと知らせた印（状態の folder の下。会話の id ごと）。同じ会話で 2 度起こし直さない・2 度書かないため。 */
 const stoppedMark = (sid: string): string => `codex-stopped/${sid.replaceAll(/[^A-Za-z0-9._-]/g, '_')}.jsonc`;
@@ -76,7 +76,7 @@ export const staffAsks = (ctx: Context, subject: string): Review[] => openReview
  */
 export async function reviveStoppedStaff(ctx: Context, options: { wait?: number, except?: string } = {}): Promise<string[]> {
   const wait = options.wait ?? ASK_REVIEW_WAIT;
-  if (envOf(ctx.env, 'KEY') !== undefined) return [];
+  if (keyOf(ctx.env) !== undefined) return [];
   const lines: string[] = [];
   let members: RoleRecord[];
   try {

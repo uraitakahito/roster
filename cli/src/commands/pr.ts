@@ -3,10 +3,10 @@
 import { mkdirSync } from 'node:fs';
 import type { Command } from 'commander';
 import { createContext, type Context } from '../context.ts';
-import { envOf } from '../env.ts';
 import { assertOwnPr } from '../own-pr.ts';
 import { latestReview, parsePullName, pullKey, readReviews, reviewNote, VERDICTS, type Review } from '../reviews.ts';
 import { TpmError } from '../skill-sets.ts';
+import { selfOf } from '../self.ts';
 
 /** merge の方法（gh pr merge の旗の名）。 */
 export const MERGE_METHODS = ['merge', 'squash', 'rebase'] as const;
@@ -96,7 +96,7 @@ export interface MergePlan {
  */
 export function prepareMerge(ctx: Context, url: string, options: { method?: MergeMethod, notMine?: string }, command = 'roster pr merge'): MergePlan {
   // 見る者（Staff Engineer メンバー）と Auditor は merge しない（自分で「Approved」を返して merge できないように）。
-  const role = envOf(ctx.env, 'ROLE');
+  const role = selfOf(ctx.env).roleText;
   if (role === 'staff-engineer' || role === 'auditor') throw new TpmError(`${role === 'auditor' ? 'Auditor' : 'Staff Engineer メンバー'}は ${command} を打ちません（merge は PR を出したメンバーがする）`);
   const pull = parsePullName(url);
   if (pull === undefined) throw new TpmError(`github.com の PR の URL（https://github.com/<owner>/<repo>/pull/<番号>）か <owner>/<repo>#<番号> にしてください: ${url}`);

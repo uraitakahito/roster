@@ -15,10 +15,9 @@ import { resolveSettings } from '../settings.ts';
 import { skillSetDir, TpmError } from '../skill-sets.ts';
 import { presentLines, putWait } from '../status.ts';
 import { numberOf } from './incident.ts';
-import { roleOf } from './infra.ts';
 import { launch } from './launch.ts';
 import { CEO_REF, requireUp } from '../castlist.ts';
-import { envOf } from '../env.ts';
+import { keyOf, roleOf } from '../self.ts';
 
 /** core の skill セットの中の file（skill と、監査の手順・規程）。 */
 const coreSkill = (ctx: Context, ...path: string[]): string => join(skillSetDir(ctx.root, 'core'), '.claude', 'skills', ...path);
@@ -43,7 +42,7 @@ export interface StartOptions {
  * メンバーの居場所からは打てない。TPM メンバーとメンバーが道具として打つのは、guard が止める。
  */
 export async function auditStart(ctx: Context, options: StartOptions): Promise<string[]> {
-  if (envOf(ctx.env, 'KEY')) throw new TpmError('Auditor を起こすのは CEO です。メンバーの居場所からは起こせません');
+  if (keyOf(ctx.env)) throw new TpmError('Auditor を起こすのは CEO です。メンバーの居場所からは起こせません');
   if (!Number.isFinite(options.wait) || options.wait < 0) throw new TpmError('--wait は 0 以上の数にしてください（0 なら待たない）');
   // skill が無いまま起こすと、最初の入力が Unknown command になる。
   const skill = coreSkill(ctx, 'audit', 'SKILL.md');

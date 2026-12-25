@@ -2,13 +2,13 @@
 // メンバーは、この命令を裏で起こして手を止める（Claude Code の Bash の「裏で動かす」。命令が終わると、Claude Code がメンバーを起こし、終了コードを渡す）。
 // 出す字は短くする（結果の 1〜数行だけ。途中の様子は出さない）。通ったかは、終了コードで分かる。
 import type { Context } from '../context.ts';
-import { envOf } from '../env.ts';
 import { assertOwnPr } from '../own-pr.ts';
 import { TpmError } from '../skill-sets.ts';
 import { badTag, lookChecks, lookGithub, lookHead, lookMain, lookTag, markCut, namedList, parsePr, span, type Look, type PrRef } from '../watch.ts';
 import { rerunning } from '../flaky.ts';
 import { EPISODE_GAP_MS, lookStranded, RESCUE_LIMIT, rerunStranded, type Stranded } from '../rescue.ts';
 import { findFlaky, findsFlaky, recordFound } from './flaky.ts';
+import { keyOf, selfOf } from '../self.ts';
 
 /**
  * 見張りの終了コード。使い方の誤りは commander が 2、決まりの誤り（TpmError）は 1 で終わるので、結果はそれと重ならない数にする。
@@ -163,8 +163,8 @@ async function watch(ctx: Context, loop: Loop, options: WatchOptions): Promise<W
     const seconds = (ctx.now().getTime() - start) / 1000;
     const base = report(loop, look, timedOut, seconds);
     const result = { ...base, lines: [...base.lines, ...notes] };
-    const key = envOf(ctx.env, 'KEY');
-    const role = envOf(ctx.env, 'ROLE');
+    const key = keyOf(ctx.env);
+    const role = selfOf(ctx.env).roleText;
     const record: WatchRecord = {
       at: new Date(start).toISOString(),
       kind: loop.kind,

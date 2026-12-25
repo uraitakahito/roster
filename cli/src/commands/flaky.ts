@@ -1,20 +1,20 @@
 // たまに落ちる試験を、命令が見つけて台帳に書き、TPM メンバーに知らせる（t-q49q。protocol.md の「たまに落ちる試験」）。
 // 探すのは、見張り（roster watch pr・main）と roster report merged が「通った」と判じた時だけ。探す手が落ちても、見張りの結果は変えない。
 import type { Context } from '../context.ts';
-import { envOf } from '../env.ts';
 import { lookFlaky, prSha, type FlakyFind, type FlakyWhere } from '../flaky.ts';
 import { addIncident, FLAKY_TAG, ledgerBlocked, ownIncidents, readIncidents, updateIncident, writeIncident, type FlakyMark, type Incident } from '../incidents.ts';
 import { parsePr, type PrRef } from '../watch.ts';
 import { PUSH_LOG, type PushRecord } from './push.ts';
 import { sendFoundIncident } from './messages.ts';
+import { keyOf, selfOf } from '../self.ts';
 
 /** 揺れを探さない役割: 読むだけのメンバー（レビューのメンバー・Auditor。見張りは読むために打つ。メンバーの名で件を立てない）。 */
 const NOT_FINDERS = new Set(['staff-engineer', 'auditor']);
 
 /** この session で揺れを探すか: メンバーの session（$ROSTER_KEY がある）で、読むだけのメンバーでない時だけ。 */
 export function findsFlaky(ctx: Context): boolean {
-  const key = envOf(ctx.env, 'KEY');
-  const role = envOf(ctx.env, 'ROLE');
+  const key = keyOf(ctx.env);
+  const role = selfOf(ctx.env).roleText;
   return key !== undefined && key !== '' && !NOT_FINDERS.has(role ?? '');
 }
 
@@ -88,7 +88,7 @@ async function resendUnsent(ctx: Context): Promise<string[]> {
 export async function recordFound(ctx: Context, founds: Found[]): Promise<string[]> {
   const blocked = ledgerBlocked(ctx);
   if (blocked !== undefined) return [`たまに落ちる試験を台帳に書けなかった: ${blocked}`];
-  const key = envOf(ctx.env, 'KEY') ?? '';
+  const key = keyOf(ctx.env) ?? '';
   const lines = await resendUnsent(ctx);
   for (const { mark, text } of founds) {
     if (readIncidents(ctx).some(i => sameFlaky(i, mark))) continue;

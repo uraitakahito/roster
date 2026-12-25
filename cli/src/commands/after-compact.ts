@@ -7,14 +7,13 @@ import { codexSkillPath } from '../codex.ts';
 import { tpmSkill } from '../command.ts';
 import type { PaneTitle } from '../config.ts';
 import { createContext, type Context } from '../context.ts';
-import { envOf } from '../env.ts';
 import { branchPrefixes } from '../own-pr.ts';
 import { ROLES, type RoleName } from '../protocol.ts';
 import { isStaffKey, readRole, subjectOfStaffKey, type RoleRecord } from '../roster.ts';
 import { skillSetDir } from '../skill-sets.ts';
 import { ownOpenBriefs } from './messages.ts';
-import { roleOf } from './infra.ts';
 import { openReviewLines } from './review.ts';
+import { keyOf, roleOf } from '../self.ts';
 
 /** 開いた PR を探す gh を待つ上限（ミリ秒）。hook が圧縮の後の続きを長く待たせないため（review-12 の提案 3）。 */
 export const PR_TIMEOUT_MS = 5000;
@@ -104,7 +103,7 @@ export function afterCompact(make: () => Context = () => createContext(), option
     return [...header(rereadPaths(ROOT, [], roleOf(env))), `名簿を読めなかった: ${(e as Error).message}`];
   }
   const paths = (role: RoleName | undefined): string[] => header(rereadPaths(ctx.root, ctx.skillSets, role, ctx.config.paneTitle));
-  const key = envOf(ctx.env, 'KEY');
+  const key = keyOf(ctx.env);
   if (key === undefined) return paths(roleOf(ctx.env));
   try {
     // 役割は名簿の行で決める（無ければ $ROSTER_ROLE）。

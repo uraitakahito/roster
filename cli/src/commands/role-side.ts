@@ -11,13 +11,13 @@ import { docMismatchLines } from '../doc-mismatch.ts';
 import { issueTracker } from './issue.ts';
 import { issueCopyLine, queueDown, isMember, showUnread, showWait } from './messages.ts';
 import { recordingTo, tpmHello } from './tpm-side.ts';
-import { envOf } from '../env.ts';
 import { codexHookSeen } from '../codex.ts';
 import { currentSession } from '../session.ts';
 import { claimNamed, ownName } from '../mail.ts';
 import { peekInbox } from './mail.ts';
 import { leadReviews } from '../reviews.ts';
 import { presentLines } from '../status.ts';
+import { keyOf } from '../self.ts';
 
 /**
  * Codex CLI のメンバーは、guard の hook が動いた印（codexHookSeen）が在る会話からだけ名乗れる。無ければ名乗らずに止まる
@@ -38,7 +38,7 @@ function assertCodexHooked(ctx: Context, record: RoleRecord): void {
  * 設定の mcp 欄で宣言した MCP の server につながらなければ、その警告の枠も頭に出す（mcp.ts の mcpWarning。名乗りは止めない）。
  */
 export async function hello(ctx: Context, options: { model?: string, effort?: string } = {}): Promise<string[]> {
-  if (!envOf(ctx.env, 'KEY')) return await tpmHello(ctx, options);
+  if (!keyOf(ctx.env)) return await tpmHello(ctx, options);
   if (options.model !== undefined || options.effort !== undefined) {
     throw new TpmError('--model・--effort は TPM メンバーが名乗るときだけ使う（メンバーの model と effort は roster assign が決める）');
   }
