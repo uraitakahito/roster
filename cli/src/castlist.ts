@@ -615,6 +615,8 @@ export interface Member {
   key?: string
   /** 親の課題の Key（Staff Engineer メンバーと、Tech Lead メンバーが起こした repo のメンバーだけ）。 */
   subject?: string
+  /** 名簿の行の boss（じかの上の行の Key か ceo。t-wr54）。行が無い・boss の無い前の版の行は無い。画面（lightboard）が組織の上下を描くのに使う（t-rjfm）。 */
+  boss?: string
 }
 
 /**
@@ -628,17 +630,20 @@ export function memberOf(ctx: Context): Member {
   const fromEnv = roleOf(ctx.env);
   const record = key === undefined ? undefined : readRole(ctx, key);
   const role = key === undefined ? undefined : record?.role ?? fromEnv;
-  if (role === 'auditor') return { prefix: projectPrefix(ctx.project, 'audit'), role, ...(key === undefined ? {} : { key }) };
+  const boss = record?.boss;
+  if (role === 'auditor') return { prefix: projectPrefix(ctx.project, 'audit'), role, ...(key === undefined ? {} : { key }), ...(boss === undefined ? {} : { boss }) };
   if (key !== undefined && role !== undefined) {
     const subject = record?.subject;
     // repo のメンバーは、名簿の Key（<課題の Key>.<名>）から作る（課題の Key から作ると、同じ課題の repo のメンバーがみな同じ名になる）。
     const from = record !== undefined && isRepoMember(record) ? key : subject ?? key;
-    return { prefix: memberPrefix(from, role), role, key, ...(subject === undefined ? {} : { subject }) };
+    return { prefix: memberPrefix(from, role), role, key, ...(subject === undefined ? {} : { subject }), ...(boss === undefined ? {} : { boss }) };
   }
   // TPM 側の行（役 tpm・director）は、班の名と役で名を作り、名簿の Key も印に残す（組織に TPM 側の行がいくつも在るので、Key で引く。t-wr54）。
   const tpmRole = tpmRoleOf(ctx.env) ?? 'tpm';
   const row = rowKeyOf(ctx.env);
-  return { prefix: projectPrefix(ctx.project, tpmRole), role: tpmRole, ...(row === undefined ? {} : { key: row }) };
+  // TPM 側の行の boss は、名簿の行から読む（Director は ceo、部下の TPM メンバーは Director の Key）。
+  const tpmBoss = row === undefined ? undefined : readRole(ctx, row)?.boss;
+  return { prefix: projectPrefix(ctx.project, tpmRole), role: tpmRole, ...(row === undefined ? {} : { key: row }), ...(tpmBoss === undefined ? {} : { boss: tpmBoss }) };
 }
 
 /** 写しから読んだ model。none は、まだ答えの行が無い。 */

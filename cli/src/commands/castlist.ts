@@ -172,6 +172,8 @@ async function enter(ctx: Context, url: string, sid: string, source: Source, rev
       // Staff Engineer メンバーと、Tech Lead メンバーが起こした repo のメンバーは、親の課題の Key でも引けるようにする（tpm.key はメンバーを 1 人に決める名簿の Key）。
       ...(member.subject === undefined ? {} : { 'tpm.subject': member.subject }),
       'tpm.role': member.role,
+      // 名簿の行の boss（送りの上。画面の lightboard が、組織の上下を描くのに使う。t-rjfm）。行が無い・boss の無い前の版の行には付けない。
+      ...(member.boss === undefined ? {} : { 'tpm.boss': member.boss }),
       ...(compactWindow === undefined ? {} : { 'tpm.compact-window': compactWindow }),
       'tpm.code-mode': codeMode,
     },
