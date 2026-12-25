@@ -1,9 +1,9 @@
 題: メンバーを起こす道
 帯 human: 人
-帯 bypm: Product Manager が起こす
+帯 bypm: CEO が起こす
 帯 bytpm: TPM が起こす
 帯 byrole: メンバーが起こす
-箱 human.pm: Product Manager | 人 | 今 | @2
+箱 human.pm: CEO | 人 | 今 | @2
 箱 bypm.prog: Technical Program Manager | /tpm | 今 | @1
 箱 bypm.au: Auditor | /audit | 今 | @3
 箱 bytpm.se: Software Engineer | /software-engineer | 今 | @0

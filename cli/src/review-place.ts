@@ -99,7 +99,7 @@ export const safeGitArgs = (git: string, tree: string, args: string[]): string[]
 
 /**
  * GitHub と話す git（clone と、origin からの fetch）にだけ付ける資格の旗（t-a7aj）。github.com の https に限って、機械の helper
- * （macOS の osxkeychain など。Product Manager の画面にキーチェーンのダイアログを出しうる）を空の値で切り、gh の login の資格を使わせる。
+ * （macOS の osxkeychain など。CEO の画面にキーチェーンのダイアログを出しうる）を空の値で切り、gh の login の資格を使わせる。
  * private の repo は、資格が無いと `could not read Username for 'https://github.com'` で落ちる（台帳の tag review-clone-https）。
  * 旗は git の命令の前（`git -c … clone`）に置く。`git clone -c …` は新しい clone の設定に書き残すので使わない（clone の git の folder は
  * container が読める）。token は helper が git に返すだけで、引数・設定・URL には載らない。git の側の問いも止める（credential.interactive）。
@@ -139,7 +139,7 @@ const authFail = (stderr: string): 'no-cred' | 'not-readable' | undefined => NO_
 /** 資格に関わる落ちに足す、何を確かめるかの文（落ちが別の訳なら空）。 */
 export function authHint(stderr: string): string {
   const kind = authFail(stderr);
-  if (kind === 'no-cred') return '\nGitHub の資格を得られませんでした。roster は、この session の gh の login の資格で取り寄せます。gh auth status で、github.com に login しているかを確かめてください（login していなければ、Product Manager に gh auth login を頼む）';
+  if (kind === 'no-cred') return '\nGitHub の資格を得られませんでした。roster は、この session の gh の login の資格で取り寄せます。gh auth status で、github.com に login しているかを確かめてください（login していなければ、CEO に gh auth login を頼む）';
   if (kind === 'not-readable') return '\nGitHub が、この repo を読ませませんでした。訳は、上の誤りの字からは決められません。repo の名（owner と repo）が合っているか・この session の gh の account がこの repo を読めるか（gh auth status と gh repo view <owner>/<repo>）を確かめてください';
   return '';
 }

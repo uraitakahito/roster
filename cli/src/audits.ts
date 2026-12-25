@@ -6,7 +6,7 @@ import { ceoField } from './renamed.ts';
 
 /**
  * 記録の 1 行。start はメンバーを起こした、fresh は新しい文脈になった（メンバーを起こした・/clear した。hook が書く）、begin は監査を始めた、
- * report は Product Manager へ報告した、decided は Product Manager の決定を TPM メンバーに渡した、page-deleted は Auditor の置いたページを消した。
+ * report は CEO へ報告した、decided は CEO の決定を TPM メンバーに渡した、page-deleted は Auditor の置いたページを消した。
  */
 export type AuditEvent =
   | { kind: 'start', at: string, address: string }
@@ -57,13 +57,13 @@ export const AUDIT_DAYS = 7;
 
 /**
  * TPM メンバーの名簿の終わりに出す「前の監査」の 1 行。Auditor を 1 度も起こしていない project では出さない。
- * 出すだけで、何も起こさない（監査を始めるのは、いつも Product Manager）。
+ * 出すだけで、何も起こさない（監査を始めるのは、いつも CEO）。
  */
 export function lastAuditLine(ctx: Context): string[] {
   const events = readAudits(ctx);
   if (events.length === 0) return [];
   const last = lastReport(events);
-  if (last === undefined) return ['前の監査: まだ無い（目安は週 1。Product Manager が Audit の居場所で /audit を呼ぶ）'];
+  if (last === undefined) return ['前の監査: まだ無い（目安は週 1。CEO が Audit の居場所で /audit を呼ぶ）'];
   const days = daysSince(last.at, ctx.now());
-  return [`前の監査: ${last.at.slice(0, 10)}（${days} 日前。目安は週 1${days >= AUDIT_DAYS ? '。目安を過ぎているので、Product Manager に一言伝える' : ''}）`];
+  return [`前の監査: ${last.at.slice(0, 10)}（${days} 日前。目安は週 1${days >= AUDIT_DAYS ? '。目安を過ぎているので、CEO に一言伝える' : ''}）`];
 }

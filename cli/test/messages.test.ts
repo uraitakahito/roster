@@ -78,7 +78,7 @@ describe('1 つの課題の 1 周（課題管理なし）', () => {
     ]);
     expect(await roles(w.tpm)).toEqual(['名簿: メンバーはいない']);
     // 外へ打つ命令は無く（課題管理には何も書かない）、置き場に頼むのは【dismiss】の時に返事待ちのページを、待ちの相手ごとに聞く物だけ。
-    // Product Manager の分・レビュー待ち・上げた件の順。
+    // CEO の分・レビュー待ち・上げた件の順。
     expect(w.calls).toEqual([]);
     expect(w.store.requests.map(r => [r.method, r.path, r.query.reply, r.query.on])).toEqual([['GET', '/api/pages', 'waiting', undefined], ['GET', '/api/pages', 'waiting', 'review'], ['GET', '/api/pages', 'waiting', 'tpm']]);
     // 送ったメッセージは log.jsonl に残る（頭の【brief】は、メンバーを起こす時に渡した依頼書の行。メッセージとしては送っていない）
@@ -112,7 +112,7 @@ describe('課題への記録（GitHub の Issue）', () => {
     const out = await reportEnd(w.se, { url: OUT, prs: [PR], removed: [], left: 'なし' });
 
     expect(bodies(w)).toEqual([
-      '【確認】Software Engineer: Product Manager に確かめる（2 項）\n\n確認: https://claude.ai/artifact/c1\n\n案の選択\n\n切り替えの単位',
+      '【確認】Software Engineer: CEO に確かめる（2 項）\n\n確認: https://claude.ai/artifact/c1\n\n案の選択\n\n切り替えの単位',
       '【決定】TPM: (1) 案 A (2) project ごと',
       `【文書の修正】Software Engineer: ひな形の surface を workspace に直した\n\nPR（merge 済み）: ${PR}`,
       `【提案】Software Engineer: 3 案を比べた\n\n提案: ${OUT}\n\nお勧めは案 A`,
@@ -128,7 +128,7 @@ describe('課題への記録（GitHub の Issue）', () => {
     expect(texts(w, 'file:1')[0]).toBe('【answer】(1) 案 A (2) project ごと\n細かい事は依頼書に');
   });
 
-  test('【ask-ceo】は状態を回答待ち(CEO) にする。確認のページは開かない（Product Manager は画面のサーバーのページの一覧で見る）', async () => {
+  test('【ask-ceo】は状態を回答待ち(CEO) にする。確認のページは開かない（CEO は画面のサーバーのページの一覧で見る）', async () => {
     const w = await started();
     await askCeo(w.se, { url: 'https://claude.ai/artifact/c1', items: ['案の選択'], waitingFor: '案の選択' });
     expect(w.tpm.state.lines('file-transport/shown.jsonl')).toEqual([]);
@@ -616,7 +616,7 @@ describe('入口の検査: TPM メンバーが送って済んでいない物（d
       `【brief】${B4}`,
       `--- 【done】が返っていない依頼書: brief-4（${B4}）`,
       '--- ここまで',
-      'この依頼書・メッセージをどうするかを Product Manager に確かめてください。取り消すなら --supersede を付けて打ち直す（本文に「取り消す: …」と載る）。',
+      'この依頼書・メッセージをどうするかを CEO に確かめてください。取り消すなら --supersede を付けて打ち直す（本文に「取り消す: …」と載る）。',
     ].join('\n'));
     // 止まった回は送らず、名簿も変えない。gate.jsonl に残す
     expect(texts(w, 'file:1')).toHaveLength(sent);

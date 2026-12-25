@@ -11,8 +11,8 @@ set -eu
 caller_path=${PATH-}
 cli=$(CDPATH='' cd -- "$(dirname -- "$(readlink -f -- "$0")")/.." && pwd)
 if [ ! -d "$cli/node_modules" ]; then
-  # この時は guard も起きず、メンバーの Bash はみな止まるので、入れるのは Product Manager が自分の terminal で打つ。
-  echo "roster: $cli/node_modules がありません。Product Manager が自分の terminal で cd $cli && pnpm install --frozen-lockfile を打ってください（メンバーの Bash は、入れるまで guard が止める）" >&2
+  # この時は guard も起きず、メンバーの Bash はみな止まるので、入れるのは CEO が自分の terminal で打つ。
+  echo "roster: $cli/node_modules がありません。CEO が自分の terminal で cd $cli && pnpm install --frozen-lockfile を打ってください（メンバーの Bash は、入れるまで guard が止める）" >&2
   exit 2
 fi
 # PATH が macOS の既定（/usr/bin:/bin:/usr/sbin:/sbin）だけで呼ばれた時のため、node（nodenv の shim）を自分で見つける。

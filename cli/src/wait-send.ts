@@ -3,7 +3,7 @@
 // castlist を設定していない project と、AI の CLI の外（人が terminal で打った時。会話の id が無い）では、控えも書かず送らない。
 // 送れなくても、呼んだ命令は止めない。命令を長く止めないよう、待つのは替えた時から INLINE_MS まで。
 //
-// 字の扱い（Product Manager の答え A。字ごと入れ、走査で伏せる）: 秘密の決まった形を伏せ、手元の home の path を ~/ に縮め、
+// 字の扱い（CEO の答え A。字ごと入れ、走査で伏せる）: 秘密の決まった形を伏せ、手元の home の path を ~/ に縮め、
 // 制御文字を空白にし、Unicode の字の数で 256 字に切る（castlist の Text の決まり）。castlist の台帳は足すだけなので、入れた字は消せない。
 // 走査が見つけるのは鍵の決まった形（commands/file.ts の SECRETS）だけで、人が打った任意のパスワードや形の決まっていない秘密は見つけない。
 //
@@ -61,7 +61,7 @@ export interface PendingWait {
 
 /**
  * 状態の字の頭（protocol.ts の WAIT）から、待ちの種類を引く。どれでもなければ other（メッセージキューの障害の字など）。
- * 前の名の頭（回答待ち(PM)）は新しい種類 ceo に読む（t-pdu8）。
+ * 前の名の頭（回答待ち(CEO)）は新しい種類 ceo に読む（t-pdu8）。
  */
 export const waitKindOf = (text: string): CastlistWaitKind => waitKindOfText(text) ?? 'other';
 

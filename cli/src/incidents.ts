@@ -24,7 +24,7 @@ export function incidentType(value: string): IncidentType {
 
 /**
  * 件がどこから入ったか。add は TPM メンバーが書いた、report はメンバーが書いた（【incident】）、
- * remaining は【done】の「残り」・【end】の「残っている物」、pm-hand は Product Manager に頼んだ手の操作（`roster wait ceo --hand`）、
+ * remaining は【done】の「残り」・【end】の「残っている物」、pm-hand は CEO に頼んだ手の操作（`roster wait ceo --hand`）、
  * watch は命令が見つけたたまに落ちる試験（roster watch・roster report merged。t-q49q）。
  */
 export type IncidentSource = 'add' | 'report' | 'remaining' | 'ceo-hand' | 'watch';
@@ -299,7 +299,7 @@ export function foldIntoIncident(ctx: Context, incident: Incident, more: string,
 
 /** 件の 1 行（`#7 [重い] 効率性 t-8zuk 11-21 09:53「…」tag: 権限`）。 */
 export function incidentLine(i: Incident, here?: string): string {
-  const kind = i.type !== undefined ? INCIDENT_TYPES[i.type] : i.source === 'ceo-hand' ? 'PM の手' : '残り';
+  const kind = i.type !== undefined ? INCIDENT_TYPES[i.type] : i.source === 'ceo-hand' ? 'CEO の手' : '残り';
   const extra = [
     ...(i.tags.length === 0 ? [] : [`tag: ${i.tags.join('・')}`]),
     ...(i.msg === undefined ? [] : [`msg: ${i.msg}`]),

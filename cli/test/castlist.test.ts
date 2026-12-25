@@ -109,7 +109,7 @@ function member(w: World, key: string, sid: string, extra: NodeJS.ProcessEnv = {
   return { ...base, env: { ...env, CLAUDE_CODE_SESSION_ID: sid, ...extra } };
 }
 
-/** castlist を設定した世界で、roster start（PM の登録）・TPM メンバーの登場・メンバー 1 人の assign までを済ませる。 */
+/** castlist を設定した世界で、roster start（CEO の登録）・TPM メンバーの登場・メンバー 1 人の assign までを済ませる。 */
 async function launched(config: Record<string, unknown> = {}): Promise<{ w: World, tpm: Context, record: RoleRecord }> {
   const w = world({ castlist: fake.url, ...config });
   await startTpm(w.tpm);
@@ -275,7 +275,7 @@ describe('castlist を設定していない時の警告', () => {
     expect(alert).toContain(HEAD);
     expect(alert.join('\n')).toContain(join(w.project, '.claude', 'roles', 'config.jsonc'));
     expect(alert).toContain('  足す 1 行: "castlist": "http://127.0.0.1:8802"');
-    expect(alert).toContain('  （足すかは Product Manager が決める。メンバーは何もしなくてよい。TPM メンバーが伝える）');
+    expect(alert).toContain('  （足すかは CEO が決める。メンバーは何もしなくてよい。TPM メンバーが伝える）');
   });
 
   test('設定の file が無い project では、作って書くよう言い分ける', async () => {
@@ -327,10 +327,10 @@ describe('castlist を設定していない時の警告', () => {
 });
 
 describe('castlist が止まっている時', () => {
-  /** Product Manager が打つ 1 行（project の folder へ移って roster setup。t-8xwt）。 */
+  /** CEO が打つ 1 行（project の folder へ移って roster setup。t-8xwt）。 */
   const SETUP_LINE = /^cd \S+ && \S+\/cli\/bin\/roster setup$/m;
 
-  test('roster start は 1 行を出さず、Product Manager が打つ roster setup の 1 行を出す（container を見に行かない。t-8xwt）', async () => {
+  test('roster start は 1 行を出さず、CEO が打つ roster setup の 1 行を出す（container を見に行かない。t-8xwt）', async () => {
     const w = world({ castlist: dead });
     let message = '';
     try {
@@ -340,7 +340,7 @@ describe('castlist が止まっている時', () => {
       message = (e as Error).message;
     }
     const lines = message.split('\n');
-    expect(lines[0]).toContain('castlist を起こすのは Product Manager です');
+    expect(lines[0]).toContain('castlist を起こすのは CEO です');
     expect(lines).toContain(`cd ${w.tpm.project} && ${join(w.tpm.root, 'cli', 'bin', 'roster')} setup`);
     expect(message).not.toContain('container ');
     expect(message).not.toContain('claude --model');
@@ -404,7 +404,7 @@ describe('時計', () => {
 });
 
 describe('roster start', () => {
-  test('/healthz を見て、Product Manager を人のセッションとして登録する（2 度目も同じセッション）。1 行に起こした印の環境変数を付ける', async () => {
+  test('/healthz を見て、CEO を人のセッションとして登録する（2 度目も同じセッション）。1 行に起こした印の環境変数を付ける', async () => {
     const w = world({ castlist: fake.url });
     const got = mark();
     const { line } = await startTpm(w.tpm);
@@ -960,7 +960,7 @@ describe('メンバーを起こす環境変数', () => {
     for (const name of names) expect(env).not.toHaveProperty(`ROSTER_${name}`);
   });
 
-  test('roster audit start の起こした者は Product Manager', async () => {
+  test('roster audit start の起こした者は CEO', async () => {
     const w = world({ castlist: fake.url });
     await startTpm(w.tpm);
     await auditStart(w.tpm, { wait: 0 });
@@ -1255,32 +1255,32 @@ describe('castlist の版上げの印（t-gbh2）', () => {
   const url = 'http://127.0.0.1:8802';
   const mark = { startedAt: '2026-11-20T12:00:00.000Z', until: '2026-11-20T12:05:00.000Z', from: 'v4.1.0', to: 'v4.1.1' };
 
-  test('印が無ければ、今までどおり Product Manager の 1 行を出す', () => {
+  test('印が無ければ、今までどおり CEO の 1 行を出す', () => {
     const w = world();
     expect(upgradeNotice(w.tpm)).toBeUndefined();
-    expect(downMessage(w.tpm, url, '名乗っていません。')).toContain('castlist を起こすのは Product Manager です');
+    expect(downMessage(w.tpm, url, '名乗っていません。')).toContain('castlist を起こすのは CEO です');
   });
 
   test('入れ替えの間は、1 行の代わりに版上げを待つよう言う。見込みを過ぎた印は読まない', () => {
     const w = world();
     w.tpm.state.write('castlist-upgrade.json', mark);
-    const text = downMessage(w.tpm, url, '名乗っていません。', ['この 1 行を Product Manager に渡し、起きたら打ち直してください。']);
+    const text = downMessage(w.tpm, url, '名乗っていません。', ['この 1 行を CEO に渡し、起きたら打ち直してください。']);
     expect(text).toBe(`castlist（${url}）が応えません。名乗っていません。DevOps Engineer メンバーが castlist の版を上げています（v4.1.0 → v4.1.1。見込み 2026-11-20T12:05:00.000Z）。待って打ち直してください`);
     w.tpm.state.write('castlist-upgrade.json', { ...mark, until: '2026-11-20T11:59:59.000Z' });
     expect(upgradeNotice(w.tpm)).toBeUndefined();
-    expect(downMessage(w.tpm, url, '')).toContain('castlist を起こすのは Product Manager です');
+    expect(downMessage(w.tpm, url, '')).toContain('castlist を起こすのは CEO です');
   });
 
-  test('戻せない印は、見込みを過ぎても読み、Product Manager のリストアと --clear を言う', () => {
+  test('戻せない印は、見込みを過ぎても読み、CEO のリストアと --clear を言う', () => {
     const w = world();
     w.tpm.state.write('castlist-upgrade.json', { ...mark, until: '2026-11-20T11:00:00.000Z', stuck: { backup: '/h/castlist-backup-x.db' } });
     const text = upgradeNotice(w.tpm) ?? '';
-    expect(text).toContain('戻せずに止まっています。Product Manager が写し（/h/castlist-backup-x.db）からリストアします');
+    expect(text).toContain('戻せずに止まっています。CEO が写し（/h/castlist-backup-x.db）からリストアします');
     expect(text).toContain(RESTORE_DOCS);
     expect(text).toContain('roster castlist upgrade --clear');
     // 印の消し忘れの後に別の訳で止まった時のため、今までの 1 行も添える（review-5 の提案 9）。
     const down = downMessage(w.tpm, url, '');
-    expect(down).toContain('リストアが済んだのに止まっているなら（印の消し忘れ）、Product Manager が自分の terminal で次の 1 行を打ちます:');
+    expect(down).toContain('リストアが済んだのに止まっているなら（印の消し忘れ）、CEO が自分の terminal で次の 1 行を打ちます:');
     expect(down.split('\n').length).toBeGreaterThan(2);
   });
 
@@ -1342,11 +1342,11 @@ describe('castlist が止まっている時の 1 行は roster setup（t-8xwt）
 
   test('container の命令でなく、project の folder へ移って roster setup を打つ 1 行を出す（container を見に行かない）', () => {
     const w = world({ castlist: url });
-    const text = downMessage(w.tpm, url, '名乗っていません。', ['この 1 行を Product Manager に渡し、起きたら打ち直してください。']);
+    const text = downMessage(w.tpm, url, '名乗っていません。', ['この 1 行を CEO に渡し、起きたら打ち直してください。']);
     expect(text.split('\n')).toEqual([
-      `castlist（${url}）が応えません。名乗っていません。castlist を起こすのは Product Manager です。Product Manager が自分の terminal で次の 1 行を打ちます（止まっている物の一覧を見せて [y/N] を聞き、y で castlist ほか止まっている物を順に起こす）:`,
+      `castlist（${url}）が応えません。名乗っていません。castlist を起こすのは CEO です。CEO が自分の terminal で次の 1 行を打ちます（止まっている物の一覧を見せて [y/N] を聞き、y で castlist ほか止まっている物を順に起こす）:`,
       `cd ${w.tpm.project} && ${join(w.tpm.root, 'cli', 'bin', 'roster')} setup`,
-      'この 1 行を Product Manager に渡し、起きたら打ち直してください。',
+      'この 1 行を CEO に渡し、起きたら打ち直してください。',
     ]);
     expect(w.calls.some(c => c.cmd === 'container')).toBe(false);
   });

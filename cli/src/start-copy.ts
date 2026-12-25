@@ -32,7 +32,7 @@ export interface LaunchWait {
 
 /**
  * 警告の後に待ち、起こす周りと 1 行を返す（やめたら cancel）。plan が在れば書く物を出し、w で書いてから startTpm を呼び直す
- * （castlist の宛先を書いたなら、台帳の確かめ・Product Manager の登録・起こしの印がその 1 行に付く）。呼び直しが投げたら、書いた file を出してから投げ直す。
+ * （castlist の宛先を書いたなら、台帳の確かめ・CEO の登録・起こしの印がその 1 行に付く）。呼び直しが投げたら、書いた file を出してから投げ直す。
  * 書けなければ訳を出し、w の無い問いで聞き直す。書いた後の警告に新しい行（台帳の時計のずれなど）があれば、出してもう 1 度待つ（review-3 の指摘 2）。
  */
 export async function waitAndCopy(o: LaunchWait): Promise<'cancel' | { ctx: Context, start: TpmStart }> {

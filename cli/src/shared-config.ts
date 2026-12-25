@@ -1,5 +1,5 @@
 // この PC の共有の物（台帳・メッセージの通り道・ページの置き場・画面のサーバー・builder など）の守りを、ほかの project の設定へ写す（t-c36s）。
-// roster start が、足りない・古い共有の宣言を警告し、Product Manager が w を押した時だけ、写す元（ふつうは ai の folder）の宣言をその project の設定に書き足す。
+// roster start が、足りない・古い共有の宣言を警告し、CEO が w を押した時だけ、写す元（ふつうは ai の folder）の宣言をその project の設定に書き足す。
 import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
@@ -31,8 +31,8 @@ export const absentOptionalNames = (source: CopySource): string[] => OPTIONAL_SH
 
 /**
  * 写しに書く持ち主（t-sgnw の plan-13）: 写す元の宣言の owner（共有の環境の持ち主は engineering で、写す元の ai とは別の folder）。
- * 持ち主が効く手続き（TPM に相談・PM の承認）の環境だけに書く。手続きは写す元の物で決める（写す先が厳しくした手続きでは決めない。
- * 決め方が sharedGaps と copyPlan で割れると、写す先が PM だけに厳しくした環境で、w が書かないのに古いと見続ける。review-7 の指摘 1）。
+ * 持ち主が効く手続き（TPM に相談・CEO の承認）の環境だけに書く。手続きは写す元の物で決める（写す先が厳しくした手続きでは決めない。
+ * 決め方が sharedGaps と copyPlan で割れると、写す先が CEO だけに厳しくした環境で、w が書かないのに古いと見続ける。review-7 の指摘 1）。
  */
 const wantOwner = (want: InfraEnv): string | undefined =>
   want.owner !== undefined && OWNER_GUARDS.includes(want.guard) ? want.owner : undefined;
@@ -188,7 +188,7 @@ export function sharedInfraWarning(ctx: Pick<Context, 'config' | 'project'>, loo
     `  ${own} と、集める folder（folders。無ければ直下）の設定を合わせても足りないので、`,
     '  共有の台帳・NATS・ページの置き場・画面のサーバー・builder などを止める命令を、guard が止めません。',
     how,
-    '  （写すかは Product Manager が決める。メンバーは何もしなくてよい。TPM メンバーが伝える）',
+    '  （写すかは CEO が決める。メンバーは何もしなくてよい。TPM メンバーが伝える）',
     RULE,
   ];
 }
@@ -203,7 +203,7 @@ export function copyLines(plan: CopyPlan): string[] {
     ...(plan.edit.castlist === undefined ? [] : [`  castlist の宛先: ${plan.edit.castlist}（書いた後は、この台帳が起きていないと起こせません。roster start も台帳が起きるまで止まる）`]),
     ...(add.length === 0 ? [] : [`  足す名: ${add.join('・')}`]),
     ...(merge.length === 0 ? [] : [`  合わせる名（match の項目を足し、手続きは厳しい方）: ${merge.join('・')}`]),
-    ...(plan.owners.length === 0 ? [] : [`  持ち主: ${plan.owners.join('・')}（TPM に相談・PM の承認の名に書く。持ち主でない project の DevOps の手は、guard が見る）`]),
+    ...(plan.owners.length === 0 ? [] : [`  持ち主: ${plan.owners.join('・')}（TPM に相談・CEO の承認の名に書く。持ち主でない project の DevOps の手は、guard が見る）`]),
   ];
 }
 

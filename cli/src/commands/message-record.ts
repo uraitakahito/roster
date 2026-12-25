@@ -1,5 +1,5 @@
 // 送った記録（log.jsonl の 1 行）を、メッセージの記録（message-records。前の名 pagetray の 3.0.0 から送った記録だけを持つ。先は store.ts の messagesUrl）に写す（PutMessage）。
-// Product Manager が、メッセージの記録の画面（画面のサーバーの http://127.0.0.1:8803/messages）で「誰が誰に何を送ったか」を見るための物。
+// CEO が、メッセージの記録の画面（画面のサーバーの http://127.0.0.1:8803/messages）で「誰が誰に何を送ったか」を見るための物。
 // 写せなくても、送りは止めない: 誤りは投げず、画面にも出さない。写せなかった事だけを、状態の folder の message-record-failures.jsonl に 1 行残す（写せた時は残さない。AI-110 までの名は message-records.jsonl。サーバーの名と取り違えないように替えた。前の file は残すだけで、読む命令は無い）。
 // 送る命令（messages.ts の deliver）は、写しを待たずに始め、命令の終わり（program.ts の runProgram）で済むのを待つ（送りを止めない・遅らせないため）。
 import { basename } from 'node:path';
@@ -160,7 +160,7 @@ function track(ctx: Context, sent: Sent, putting: Promise<Pick<MessageRecordNote
 }
 
 /**
- * 【ask-ceo】の行に、TPM メンバーが Product Manager に伝えた時刻（relayedAt。pagetray 4.2.0 から）を書き足し始める（待たない。{@link copyMessageRecord} と同じ）。
+ * 【ask-ceo】の行に、TPM メンバーが CEO に伝えた時刻（relayedAt。pagetray 4.2.0 から）を書き足し始める（待たない。{@link copyMessageRecord} と同じ）。
  * 状態は送った時のまま（waiting か carried。置き場は弱い状態に戻さないので、届いた記録を替えない）。送り手の付随する id は付けない。
  */
 export function copyRelayed(ctx: Context, sent: Sent, at: string): void {

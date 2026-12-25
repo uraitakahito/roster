@@ -12,7 +12,7 @@
     },
     {
       "id": "bypm",
-      "label": "Product Manager が起こす"
+      "label": "CEO が起こす"
     },
     {
       "id": "bytpm",
@@ -29,7 +29,7 @@
       "lane": "human",
       "col": 2,
       "type": "external",
-      "label": "Product Manager",
+      "label": "CEO",
       "sublabel": "人"
     },
     {

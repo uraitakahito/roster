@@ -31,7 +31,7 @@ describe('台帳に書く', () => {
       '台帳に書いた: #3 [重い] 安全性 AI-21 11-20 12:00「画面の操作を頼んだ」 tag: 権限・ceo-hand msg: m-1',
       '権限: これで 3 件目（前: #1 t-8zuk・#2 t-3m36）',
       'ceo-hand: 初めて',
-      '重い件: すぐ Product Manager に伝える（監査を呼ぶなら、Audit の居場所で /audit <番号>）',
+      '重い件: すぐ CEO に伝える（監査を呼ぶなら、Audit の居場所で /audit <番号>）',
     ]);
     expect(readIncidents(w.tpm)[2]).toEqual({ n: 3, at: '2026-11-20T12:00:00.000Z', project: projectName(w.tpm), key: 'AI-21', by: 'tpm', role: 'tpm', source: 'add', type: 'safety', text: '画面の操作を頼んだ', tags: ['権限', 'ceo-hand'], msg: 'm-1', severe: true, status: 'open' });
   });
@@ -120,7 +120,7 @@ describe('台帳に書く', () => {
     const w = await started();
     expect(wait(w.tpm, 'ceo', 'Jira の画面でコンポーネントを付ける', { hand: true })).toEqual([
       '状態: 回答待ち(CEO): Jira の画面でコンポーネントを付ける',
-      '台帳に入れた: #1 PM の手 tpm 11-20 12:00「Jira の画面でコンポーネントを付ける」 tag: ceo-hand',
+      '台帳に入れた: #1 CEO の手 tpm 11-20 12:00「Jira の画面でコンポーネントを付ける」 tag: ceo-hand',
       'ceo-hand: 初めて',
     ]);
     wait(w.tpm, 'ceo', '指示');
@@ -135,7 +135,7 @@ describe('台帳に書く', () => {
     // 同じ字の打ち直しは、件の字も変えない
     expect(wait(w.tpm, 'ceo', '/tpm の呼び直しと最初の監査', { hand: true })).toEqual([
       '状態: 回答待ち(CEO): /tpm の呼び直しと最初の監査',
-      '台帳の件に寄せた（打ち直し。新しい件にしない）: #1 PM の手 tpm 11-20 12:00「/tpm の呼び直しと最初の監査」 tag: ceo-hand',
+      '台帳の件に寄せた（打ち直し。新しい件にしない）: #1 CEO の手 tpm 11-20 12:00「/tpm の呼び直しと最初の監査」 tag: ceo-hand',
     ]);
     // 言い替えた打ち直しは、後ろに足す。もう 1 度でも同じ件
     wait(w.tpm, 'ceo', '最初の監査（Audit の居場所で /audit）', { hand: true });
@@ -189,7 +189,7 @@ describe('台帳を見直す・扱いを決める', () => {
       '#3 [重い] 安全性 t-8zuk 11-20 12:00「image が public」',
       '#2 信頼性 AI-22 11-20 12:00「うその【merged】」',
       '#1 効率性 t-8zuk 11-20 12:00「権限 1」 tag: 権限',
-      '#4 PM の手 tpm 11-20 12:00「Jira の画面」 tag: ceo-hand',
+      '#4 CEO の手 tpm 11-20 12:00「Jira の画面」 tag: ceo-hand',
       'tag ごと（全件）: 権限 1・ceo-hand 1',
     ]);
     expect(incidentReview(w.tpm, { tag: '権限' })).toHaveLength(3);
@@ -216,7 +216,7 @@ describe('台帳を見直す・扱いを決める', () => {
     ]);
   });
 
-  test('出来事（種類のある件）を「調べない」「済み」にできるのは Auditor だけ。「残り」と「PM の手」は TPM メンバーも決められる', async () => {
+  test('出来事（種類のある件）を「調べない」「済み」にできるのは Auditor だけ。「残り」と「CEO の手」は TPM メンバーも決められる', async () => {
     const w = await ledger();
     await reportDone(w.se, { kind: 'result', summary: 's', remaining: '古い image が残っている', decisions: 'なし', points: [] });
     expect(() => incidentDrop(w.tpm, ['1'], { why: '1 度きり' })).toThrow('出来事（種類のある件）を「調べない」にできるのは Auditor だけです: #1。どれも書き替えていません');
@@ -227,7 +227,7 @@ describe('台帳を見直す・扱いを決める', () => {
     // tag と振り先は、TPM メンバーも付けられる（通った改善を課題にして振った時）。
     incidentTag(w.tpm, '1', ['権限']);
     incidentAssign(w.tpm, ['1'], { to: 't-k4wd' });
-    incidentDrop(w.tpm, ['4'], { why: 'Product Manager が見送った' });
+    incidentDrop(w.tpm, ['4'], { why: 'CEO が見送った' });
     incidentClose(w.tpm, ['5'], { why: '消した' });
     incidentDrop(auditorOf(w), ['2'], { why: '訂正済み' });
     incidentClose(auditorOf(w), ['3'], { pr: 'https://github.com/o/r/pull/9' });
@@ -271,7 +271,7 @@ describe('台帳を見直す・扱いを決める', () => {
     expect(incidentReview(auditor)[0]).toBe('台帳: 未決 4');
     expect(incidentTag(auditor, '2', ['うその知らせ'])[0]).toMatch(/^tag を付けた: #2 /);
     incidentAssign(auditor, ['3'], { to: 'audit' });
-    incidentDrop(auditor, ['2'], { why: 'Product Manager が受け入れた（audit-1 の R2）' });
+    incidentDrop(auditor, ['2'], { why: 'CEO が受け入れた（audit-1 の R2）' });
     incidentClose(auditor, ['1'], { pr: 'https://github.com/o/r/pull/9' });
     incidentDrop(w.tpm, ['4'], { why: '1 度きり' });
     expect(readIncidents(w.tpm).map(i => [i.status, i.decidedBy])).toEqual([
@@ -324,11 +324,11 @@ describe('追いかけの一覧（roster incident follow）', () => {
       '- #6 安全性 t-x7k2 11-21 00:00「振る件」 振った: t-x7k2（2 日前に振った。振り先: 動いている・最後の【done】 11-20 12:00）',
       '済みの後の再発（tag）: 1 件',
       '- 行き違い: 済み 2 件（#2・#3）の後に 1 件（#7）',
-      '古い残り（未決の「残り」と「PM の手」。古い順）: 1 件',
+      '古い残り（未決の「残り」と「CEO の手」。古い順）: 1 件',
       '- #5 残り t-x7k2 11-20 12:00「【done】の残り: 本体の checkout が main より古い」（3 日）',
       'TPM メンバーの決め（調べない・済み）: 2 件',
       '- #2 信頼性 AI-22 11-20 12:00「行き違い 1」 tag: 行き違い 済み: https://github.com/o/r/pull/9（決めた: 11-21 00:00）',
-      '- #4 PM の手 tpm 11-20 12:00「Jira の画面」 tag: ceo-hand 調べない: 1 度きり（決めた: 11-21 00:00）',
+      '- #4 CEO の手 tpm 11-20 12:00「Jira の画面」 tag: ceo-hand 調べない: 1 度きり（決めた: 11-21 00:00）',
     ]);
     // --since より後に決めた件だけ。Auditor が決めた件は「TPM メンバーの決め」に出ない。
     incidentDrop(auditorOf(w), ['7'], { why: '訂正済み' });
@@ -343,7 +343,7 @@ describe('追いかけの一覧（roster incident follow）', () => {
   test('何も無ければ、段ごとに「無い」と出す。扱いは変えない', async () => {
     const w = await started();
     add(w, 't-8zuk', '権限 1', { tags: ['権限'] });
-    expect(incidentFollow(w.tpm)).toEqual(['振ったまま: 無い', '済みの後の再発（tag）: 無い', '古い残り（未決の「残り」と「PM の手」。古い順）: 無い', 'TPM メンバーの決め（調べない・済み）: 無い']);
+    expect(incidentFollow(w.tpm)).toEqual(['振ったまま: 無い', '済みの後の再発（tag）: 無い', '古い残り（未決の「残り」と「CEO の手」。古い順）: 無い', 'TPM メンバーの決め（調べない・済み）: 無い']);
     expect(readIncidents(w.tpm).map(i => i.status)).toEqual(['open']);
   });
 });

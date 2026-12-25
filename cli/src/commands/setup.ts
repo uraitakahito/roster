@@ -1,8 +1,8 @@
-// roster setup: 新しい環境で、Product Manager が 1 度打つ準備の命令（t-85wv の plan-4）。
+// roster setup: 新しい環境で、CEO が 1 度打つ準備の命令（t-85wv の plan-4）。
 // container system・DNS の domain box・castlist・NATS・artifact-shelf・message-records・画面のサーバー（lightboard。board.ts）の、無い物だけを順に作り、最後に画面のサーバーの入口で名でつながるかを確かめる。
 // 管理者の権限で動く道を狭くする決め（plan-4 の要 #0〜#6）:
 //   #0 打つのは TPM メンバーを起こす project の folder（config.jsonc と castlist の設定が無ければ、何も作らずに断る）。
-//   #1 打てるのは Product Manager の端末だけ（Claude Code の中・メンバー・端末でない時は、ここで断る。guard も止める: guard.ts の setupCall）。
+//   #1 打てるのは CEO の端末だけ（Claude Code の中・メンバー・端末でない時は、ここで断る。guard も止める: guard.ts の setupCall）。
 //   #2 sudo は `sudo container system dns create box` の固定の 1 行だけ。box が無い時だけ、shell を通さず端末をそのまま渡して打つ（パスワードは sudo が聞く）。
 //   #3 作る・起こすだけ。止める・消す・作り直す・版を上げるはしない。前の名の container も「在る」と読む。
 //   #4 先に一覧を見せ、[y/N]（既定は N）で聞く。container system を起こした後は、起こすだけ（container start）なら聞き直さない（t-8xwt）。
@@ -153,7 +153,7 @@ export const DNS_CREATE: readonly string[] = ['sudo', 'container', 'system', 'dn
 /** ページの置き場（artifact-shelf）・メッセージの記録（message-records。前の名 pagetray）の口。運用の docs の「起こす」と同じ。画面のサーバーの口は board.ts の BOARD。 */
 const SHELF_PORTS = ['8801', '8800'];
 const MESSAGE_RECORDS_PORT = '8806';
-/** --check の無い一覧の「打つ」の頭。y で、この命令が打つ物で、Product Manager が 1 つずつ写して打つ物ではない（t-5x4n・t-8xwt）。 */
+/** --check の無い一覧の「打つ」の頭。y で、この命令が打つ物で、CEO が 1 つずつ写して打つ物ではない（t-5x4n・t-8xwt）。 */
 const ACTION_HEAD = 'y で打つ';
 /** 途中で止まった時の、終わりの 1 行。 */
 const REST_UNDONE = '後の手は打っていません。直してから、もう 1 度 roster setup を打ってください（済んだ手は在るので飛ばします）';
@@ -209,7 +209,7 @@ export function stoppedNote(ctx: Pick<Context, 'state'>, name: string): string |
     .filter(l => l.status === 0 && basename(l.words[0] ?? '') === 'container' && LIFECYCLE.has(l.words[1] ?? '') && l.words.slice(2).includes(name))
     .at(-1);
   if (last === undefined || !STOPS.has(last.words[1] ?? '')) return undefined;
-  const who = last.role !== undefined && Object.hasOwn(ROLES, last.role) ? `${ROLES[last.role as keyof typeof ROLES].label} メンバー` : 'Product Manager か TPM メンバー';
+  const who = last.role !== undefined && Object.hasOwn(ROLES, last.role) ? `${ROLES[last.role as keyof typeof ROLES].label} メンバー` : 'CEO か TPM メンバー';
   return `${shortTime(last.at)} に ${who}が止めた（手入れかもしれない。TPM メンバーに聞いてから起こすのがよい）`;
 }
 
@@ -302,7 +302,7 @@ interface Service {
   legacy?: string
   volume?: string
   pinned: PinnedName
-  /** infra.jsonl に残す環境の名（castlist は Product Manager の物なので残さない）。 */
+  /** infra.jsonl に残す環境の名（castlist は CEO の物なので残さない）。 */
   env?: string
   /** 作る前に見ること（NATS の設定の在り処）。 */
   precheck?: () => string | undefined
@@ -903,9 +903,9 @@ function setupHint(ctx: Pick<Context, 'root' | 'project'>, seen: { creates: bool
   ];
 }
 
-/** #1: Product Manager の端末か。 */
+/** #1: CEO の端末か。 */
 function requirePmTerminal(ctx: Context, deps: SetupDeps): void {
-  const tail = '。roster setup は、Product Manager が自分の terminal で打ちます（見るだけなら roster setup --check）。何も作っていません';
+  const tail = '。roster setup は、CEO が自分の terminal で打ちます（見るだけなら roster setup --check）。何も作っていません';
   const inside = insideCli(ctx.env);
   if (inside !== undefined) throw new TpmError(`${CLI_NAMES[inside]} の中からは打てません（TPM メンバーもメンバーも）${tail}`);
   if (envOf(ctx.env, 'KEY') !== undefined || envOf(ctx.env, 'ROLE') !== undefined) throw new TpmError(`メンバーからは打てません${tail}`);

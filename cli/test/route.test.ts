@@ -1,4 +1,4 @@
-// メッセージの道（t-2wz9 の proposal-7。送る行の routeId・causeId・causeBy と、【ask-pm】の伝えた時刻・【answer】の人の入力の時刻）。
+// メッセージの道（t-2wz9 の proposal-7。送る行の routeId・causeId・causeBy と、【ask-ceo】の伝えた時刻・【answer】の人の入力の時刻）。
 // 命令が自分で付けるのは、取り違えようの無い時だけ（返事の先・使われていない問いが 1 つ）。時刻の近さや本文では付けない。
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -176,8 +176,8 @@ describe('DevOps Engineer メンバーへの依頼書の元の頼み（使われ
   });
 });
 
-describe('【ask-pm】の伝えた時刻と、【answer】の人の入力の時刻', () => {
-  test('TPM メンバーの wait pm は、開いた【ask-pm】が 1 つなら伝えた時刻を 1 度だけ控える。answer は、その後の人の入力の時刻を付ける', async () => {
+describe('【ask-ceo】の伝えた時刻と、【answer】の人の入力の時刻', () => {
+  test('TPM メンバーの wait ceo は、開いた【ask-ceo】が 1 つなら伝えた時刻を 1 度だけ控える。answer は、その後の人の入力の時刻を付ける', async () => {
     const w = await started();
     const url = await w.confirm();
     await askCeo(w.se, { url, items: ['案'], waitingFor: '案' });
@@ -188,7 +188,7 @@ describe('【ask-pm】の伝えた時刻と、【answer】の人の入力の時�
     w.pass(60_000);
     expect(wait(w.tpm, 'ceo', '案')).toEqual(['状態: 回答待ち(CEO): 案']);
     expect(w.tpm.state.lines<Relayed>(RELAYED_FILE)).toEqual([{ id: asked.id, at: relayedAt }]);
-    // Product Manager が TPM メンバーの居場所で答えた。
+    // CEO が TPM メンバーの居場所で答えた。
     w.pass(60_000);
     const input = w.tpm.now().toISOString();
     await mailPrompt(w.tpm, JSON.stringify({ prompt: '案 A で' }));
@@ -217,7 +217,7 @@ describe('【ask-pm】の伝えた時刻と、【answer】の人の入力の時�
     expect(log(w).filter(l => /-pm$/.test(l.heading) || 'pmInputAt' in l).map(l => l.id)).toEqual([asked.id]);
   });
 
-  test('道の欄の無い前の版の【ask-pm】は、開いた数に入れない', async () => {
+  test('道の欄の無い前の版の【ask-ceo】は、開いた数に入れない', async () => {
     const w = await started();
     const old = await w.confirm();
     await askCeo(w.se, { url: old, items: ['前の版'], waitingFor: '前' });
@@ -231,7 +231,7 @@ describe('【ask-pm】の伝えた時刻と、【answer】の人の入力の時�
     expect(w.tpm.state.lines<Relayed>(RELAYED_FILE).map(l => l.id)).toEqual([asked.id]);
   });
 
-  test('伝えた時刻より前の入力は付けない。メンバーの wait pm・手の頼みの wait pm・開いた【ask-pm】が 2 つの時は控えない', async () => {
+  test('伝えた時刻より前の入力は付けない。メンバーの wait ceo・手の頼みの wait ceo・開いた【ask-ceo】が 2 つの時は控えない', async () => {
     const w = await started();
     await mailPrompt(w.tpm, JSON.stringify({ prompt: '前の話' }));
     w.pass(60_000);

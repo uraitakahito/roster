@@ -93,7 +93,7 @@ const usedCauses = (log: Sent[]): Set<string> => new Set(log.flatMap(l => l.caus
 
 /** 元の頼みに選ぶ問いの期限（送ってから。古い問いは、応えずに済んだ物が多く、数えると止まりが続く。PR #655 の review-8）。 */
 export const CAUSE_WINDOW_MS = 24 * 60 * 60 * 1000;
-/** 伝えた時刻を書く【ask-ceo】の期限（Product Manager の答えは数日かかることがあるので、問いより長い）。 */
+/** 伝えた時刻を書く【ask-ceo】の期限（CEO の答えは数日かかることがあるので、問いより長い）。 */
 export const RELAY_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
 /**
@@ -162,7 +162,7 @@ export const RELAYED_FILE = 'ceo-relayed.jsonl';
 export interface Relayed {
   /** 【ask-ceo】の id。 */
   id: string
-  /** TPM メンバーが Product Manager に伝えた時刻（roster wait ceo を打った時刻）。 */
+  /** TPM メンバーが CEO に伝えた時刻（roster wait ceo を打った時刻）。 */
   at: string
 }
 
@@ -170,7 +170,7 @@ export interface Relayed {
 export const relayedAt = (ctx: Pick<Context, 'state'>, id: string): string | undefined => linesRenamed<Relayed>(ctx.state, RELAYED_FILE).find(l => l.id === id)?.at;
 
 /**
- * TPM メンバーが roster wait ceo（Product Manager に手の操作を頼む --hand の回は除く）を打った時: まだ開いている【ask-ceo】（stillOpen。期限は {@link RELAY_WINDOW_MS}）が 1 つで、まだ伝えた時刻が無ければ、
+ * TPM メンバーが roster wait ceo（CEO に手の操作を頼む --hand の回は除く）を打った時: まだ開いている【ask-ceo】（stillOpen。期限は {@link RELAY_WINDOW_MS}）が 1 つで、まだ伝えた時刻が無ければ、
  * 今を伝えた時刻として控え、置き場のその行に relayedAt を書き足す（copyRelayed。待たない）。結果に出す行を返す。
  * 0 か 2 つ以上なら、どれを伝えたか分からないので書かない（推さない）。
  */

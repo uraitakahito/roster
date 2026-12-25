@@ -494,7 +494,7 @@ export async function mailCheck(ctx: Context, stdin: string, waiter: number): Pr
 // Claude Code は、asyncRewake の hook にも timeout（guard.ts の 86400 秒）を効かせ、着いた hook を打ち切る（打ち切りではメンバーは起きない）。
 // 待つ者は、その前（REWAIT_SECONDS）に、何も来ていなければメンバーを 1 度起こし、決まった字を見せる。メンバーが 1 行返して手を止めると、Stop の hook が
 // 新しい待つ者を立てる（起こされた後と同じ道）。人の入力もメッセージも無いまま REWAIT_MAX 回続いたメンバーでは、待ち直しをやめる（閉じ忘れたメンバーが、
-// 1 日ごとに文脈をまるごと読み直し続けないように。PM の決め、t-569v confirm-2）。
+// 1 日ごとに文脈をまるごと読み直し続けないように。CEO の決め、t-569v confirm-2）。
 
 /** 待ち直すまでの長さ（秒。23 時間）。hook の timeout（86400 秒）より短くする。$ROSTER_MAIL_REWAIT_SECONDS で替えられる。 */
 export const REWAIT_SECONDS = 82_800;

@@ -334,7 +334,7 @@ describe('composeRolesConfig', () => {
     expect([infra.a?.guard, infra.b?.guard, infra.castlist?.guard]).toEqual(['ceo', 'ceo-only', 'ceo-only']);
   });
 
-  test('PM だけ（pm-only）は、いちばん厳しい手続きとして合わせる', () => {
+  test('CEO だけ（pm-only）は、いちばん厳しい手続きとして合わせる', () => {
     const { infra } = composeRolesConfig(tree({
       '': { infra: { castlist: { guard: 'ceo', match: ['container stop castlist'] } } },
       'castlist': { infra: { castlist: { guard: 'ceo-only', match: ['container rm castlist'] } } },

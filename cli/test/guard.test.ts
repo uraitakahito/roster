@@ -303,16 +303,16 @@ describe('環境の手続き', () => {
     ['TPM に相談は、DevOps Engineer メンバーだけ', 'wmill sync push', 'devops-engineer', undefined, true],
     ['TPM に相談を、Software Engineer メンバーが打つ', 'wmill sync push', 'software-engineer', undefined, false],
     ['TPM に相談を、TPM メンバーが打つ', 'wmill sync push', undefined, undefined, false],
-    ['PM の承認が無い', 'aws ecs update-service', 'devops-engineer', undefined, false],
-    ['PM の承認の期限の中', 'aws ecs update-service', 'devops-engineer', open, true],
-    ['PM の承認が切れた', 'aws ecs update-service', 'devops-engineer', expired, false],
+    ['CEO の承認が無い', 'aws ecs update-service', 'devops-engineer', undefined, false],
+    ['CEO の承認の期限の中', 'aws ecs update-service', 'devops-engineer', open, true],
+    ['CEO の承認が切れた', 'aws ecs update-service', 'devops-engineer', expired, false],
     ['承認があっても、DevOps Engineer メンバーでない', 'aws ecs update-service', 'software-engineer', open, false],
     ['2 つの環境に触るなら、どちらも満たす', 'container ls && aws s3 ls', 'devops-engineer', undefined, false],
-    ['PM だけを、Software Engineer メンバーが打つ', 'container stop castlist', 'software-engineer', undefined, false],
-    ['PM だけを、TPM メンバーが打つ', 'container stop castlist', undefined, undefined, false],
-    ['PM だけを、DevOps Engineer メンバーが打つ', 'container stop castlist', 'devops-engineer', undefined, false],
-    ['PM だけは、承認があっても DevOps Engineer メンバーが打てない', 'container stop castlist', 'devops-engineer', open, false],
-    ['PM だけを、Auditor が打つ', 'container stop castlist', 'auditor', undefined, false],
+    ['CEO だけを、Software Engineer メンバーが打つ', 'container stop castlist', 'software-engineer', undefined, false],
+    ['CEO だけを、TPM メンバーが打つ', 'container stop castlist', undefined, undefined, false],
+    ['CEO だけを、DevOps Engineer メンバーが打つ', 'container stop castlist', 'devops-engineer', undefined, false],
+    ['CEO だけは、承認があっても DevOps Engineer メンバーが打てない', 'container stop castlist', 'devops-engineer', open, false],
+    ['CEO だけを、Auditor が打つ', 'container stop castlist', 'auditor', undefined, false],
   ])('%s', (_, command, role, approval, allow) => {
     expect(ask(command, role, approval).allow).toBe(allow);
   });
@@ -321,12 +321,12 @@ describe('環境の手続き', () => {
     expect(ask('wmill sync push', 'software-engineer')).toEqual({ allow: false, reason: expect.stringContaining('roster ask devops') as string });
     expect(ask('aws s3 rm x', 'devops-engineer')).toEqual({ allow: false, reason: expect.stringContaining('roster infra approve aws-staging') as string });
     expect(ask('aws s3 rm x', 'devops-engineer', expired)).toEqual({ allow: false, reason: expect.stringContaining('承認は 2026-11-20T11:59:59.000Z で切れた') as string });
-    expect(ask('container stop castlist', 'devops-engineer')).toEqual({ allow: false, reason: expect.stringContaining('Product Manager が自分の terminal で') as string });
+    expect(ask('container stop castlist', 'devops-engineer')).toEqual({ allow: false, reason: expect.stringContaining('CEO が自分の terminal で') as string });
     expect(ask('container stop castlist', 'devops-engineer')).toEqual({ allow: false, reason: expect.stringContaining('roster ask ceo') as string });
   });
 
-  // castlist の repo の設定に足す 2 つ（t-gbh2 plan-3）。--migrate は 2 つの環境に当たるので、TPM に相談と PM の承認の両方を満たす。
-  test('roster castlist upgrade は DevOps Engineer メンバーだけ、--migrate は加えて PM の承認の期限の中だけ（t-gbh2）', () => {
+  // castlist の repo の設定に足す 2 つ（t-gbh2 plan-3）。--migrate は 2 つの環境に当たるので、TPM に相談と CEO の承認の両方を満たす。
+  test('roster castlist upgrade は DevOps Engineer メンバーだけ、--migrate は加えて CEO の承認の期限の中だけ（t-gbh2）', () => {
     const upgrade: Record<string, InfraEnv> = {
       'castlist-upgrade': { guard: 'tpm', match: ['roster castlist upgrade'] },
       'castlist-migrate': { guard: 'ceo', match: ['roster castlist upgrade --migrate'] },
@@ -658,7 +658,7 @@ describe('hook の入力と settings', () => {
 describe('Auditor を起こす命令', () => {
   test('TPM メンバーとメンバーが道具として打つ roster audit start は止める（ROSTER_RAW=1 も効かない）。ほかの roster audit は通す', () => {
     for (const role of [undefined, 'software-engineer', 'devops-engineer', 'auditor'] as const) {
-      expect(ask('roster audit start', role), String(role)).toEqual({ allow: false, reason: expect.stringContaining('Auditor を起こすのは Product Manager です') as string });
+      expect(ask('roster audit start', role), String(role)).toEqual({ allow: false, reason: expect.stringContaining('Auditor を起こすのは CEO です') as string });
     }
     for (const command of ['cd /w && /r/cli/bin/roster audit start --model claude-opus-5-5', 'ROSTER_RAW=1 roster audit start', 'sh -c "roster audit start"']) expect(ask(command).allow, command).toBe(false);
     for (const command of ['roster audit begin', 'roster audit begin 7 9', 'echo "roster audit start"', 'grep -rn "roster audit start" docs-site', 'roster roles']) expect(ask(command).allow, command).toBe(true);
@@ -668,7 +668,7 @@ describe('Auditor を起こす命令', () => {
 describe('新しい環境の準備の命令（roster setup。t-85wv）', () => {
   test('どのメンバーからも止める。包んだ形（前置きの旗の値・script・timeout・xargs・sh -c）も、語のどの位置でも当てて止める', () => {
     for (const role of [undefined, 'software-engineer', 'devops-engineer', 'staff-engineer', 'auditor'] as const) {
-      expect(ask('roster setup', role), String(role)).toEqual({ allow: false, reason: expect.stringContaining('Product Manager が自分の terminal で打ちます') as string });
+      expect(ask('roster setup', role), String(role)).toEqual({ allow: false, reason: expect.stringContaining('CEO が自分の terminal で打ちます') as string });
     }
     for (const command of [
       'cli/bin/roster setup',
@@ -875,7 +875,7 @@ describe('メンバーの素の git push（t-fcp8。監査 audit-2 の R15）', 
     expect(ask(command, 'software-engineer')).toEqual({ allow: true });
   });
 
-  test('役割の無い session（Product Manager の terminal・TPM メンバー）の push は、既定の branch を的にしなければ止めない', () => {
+  test('役割の無い session（CEO の terminal・TPM メンバー）の push は、既定の branch を的にしなければ止めない', () => {
     expect(ask('git push origin v1.2.3', undefined)).toEqual({ allow: true });
     expect(ask('pnpm run check; git push origin t-x/impl', undefined)).toEqual({ allow: true });
   });
@@ -1061,8 +1061,8 @@ describe('merge の直打ち（t-pq5v の段 3）', () => {
     expect(ask('gh alias set m \'pr merge\'', 'auditor')).toEqual({ allow: false, reason: MERGE_HINT });
   });
 
-  test('止めた訳は、TPM メンバーも同じで、Product Manager の terminal は止めないと言う', () => {
-    expect(ask('gh pr merge 1')).toEqual({ allow: false, reason: expect.stringMatching(/メンバーも TPM メンバーも同じ.*ROSTER_RAW=1 でも外れません。Product Manager の terminal（hook が無い）は止めません/) as string });
+  test('止めた訳は、TPM メンバーも同じで、CEO の terminal は止めないと言う', () => {
+    expect(ask('gh pr merge 1')).toEqual({ allow: false, reason: expect.stringMatching(/メンバーも TPM メンバーも同じ.*ROSTER_RAW=1 でも外れません。CEO の terminal（hook が無い）は止めません/) as string });
   });
 });
 
@@ -1366,34 +1366,34 @@ describe('roster infra と roster guard', () => {
     expect(infraList(w.tpm)).toEqual([
       '- apple-container  自由  match: "container "',
       '- windmill  TPM に相談（DevOps Engineer メンバーだけ）  match: "wmill "',
-      '- aws-staging  PM の承認（DevOps Engineer メンバーだけ）  承認あり（2026-11-20T12:30:00.000Z まで・deploy）  match: "aws " "ssh staging"',
-      '- castlist  PM だけ（どのメンバーも打てない）  match: "container stop castlist"',
+      '- aws-staging  CEO の承認（DevOps Engineer メンバーだけ）  承認あり（2026-11-20T12:30:00.000Z まで・deploy）  match: "aws " "ssh staging"',
+      '- castlist  CEO だけ（どのメンバーも打てない）  match: "container stop castlist"',
     ]);
     infraRevoke(w.tpm, 'aws-staging');
     expect((await guard(devops(w), hook('aws s3 ls'))).allow).toBe(false);
     expect(infraList(w.tpm)[2]).toContain('承認なし');
   });
 
-  test('承認を書けるのは TPM メンバーだけ。手続きが PM の承認の環境だけ', () => {
+  test('承認を書けるのは TPM メンバーだけ。手続きが CEO の承認の環境だけ', () => {
     const w = world({ infra });
     expect(() => infraApprove(devops(w), 'aws-staging', { minutes: 30 })).toThrow(/承認を書くのは TPM メンバー/);
     expect(() => infraApprove(w.tpm, 'windmill', { minutes: 30 })).toThrow(/承認は要りません/);
     expect(() => infraApprove(w.tpm, 'nope', { minutes: 30 })).toThrow(/環境がありません: nope/);
     expect(() => infraApprove(w.tpm, 'aws-staging', { minutes: 0 })).toThrow(/--minutes/);
-    expect(() => infraApprove(w.tpm, 'castlist', { minutes: 30 })).toThrow(/Product Manager だけ/);
+    expect(() => infraApprove(w.tpm, 'castlist', { minutes: 30 })).toThrow(/CEO だけ/);
   });
 
-  test('PM だけの環境は、infra run でも打てない（どのメンバーも）', () => {
+  test('CEO だけの環境は、infra run でも打てない（どのメンバーも）', () => {
     const w = world({ infra });
-    expect(() => infraRun(devops(w), 'castlist', ['container', 'stop', 'castlist'])).toThrow(/Product Manager が自分の terminal で/);
-    expect(() => infraRun(w.tpm, 'castlist', ['container', 'stop', 'castlist'])).toThrow(/Product Manager が自分の terminal で/);
+    expect(() => infraRun(devops(w), 'castlist', ['container', 'stop', 'castlist'])).toThrow(/CEO が自分の terminal で/);
+    expect(() => infraRun(w.tpm, 'castlist', ['container', 'stop', 'castlist'])).toThrow(/CEO が自分の terminal で/);
     expect(w.calls).toEqual([]);
     expect(w.tpm.state.lines('infra.jsonl')).toEqual([]);
   });
 
   test('infra run は手続きを見てから打ち、記録を残す', () => {
     const w = world({ infra });
-    expect(() => infraRun(devops(w), 'aws-staging', ['deploy.sh'])).toThrow(/Product Manager の承認が要ります/);
+    expect(() => infraRun(devops(w), 'aws-staging', ['deploy.sh'])).toThrow(/CEO の承認が要ります/);
     expect(w.calls).toEqual([]);
     infraApprove(w.tpm, 'aws-staging', { minutes: 30 });
     expect(infraRun(devops(w), 'aws-staging', ['deploy.sh', '--env', 'staging']).status).toBe(0);
@@ -1560,7 +1560,7 @@ describe('この repo の設定の、名を書かない命令と container-syste
   const judgeOwn = (command: string, role: RoleName | undefined) =>
     judge({ command, role, project: 'ai', config: { infra: own, trackers: { jira: [], github: [] } }, approvals: {}, now }).allow;
 
-  test('container-system の手続きは PM だけ', () => {
+  test('container-system の手続きは CEO だけ', () => {
     expect(own['container-system']?.guard).toBe('ceo-only');
   });
 
@@ -1695,10 +1695,10 @@ describe('名を = で繋ぐ形と、volume の長い旗（t-vp6r。台帳 #291�
     expect(judgeOwn(command, 'software-engineer')).toBe(true);
   });
 
-  describe.skipIf(common === '' || !existsSync(sibling('castlist')))('castlist の repo の宣言（PM だけ。隣の repo の本体の checkout が無い時は飛ぶ）', () => {
+  describe.skipIf(common === '' || !existsSync(sibling('castlist')))('castlist の repo の宣言（CEO だけ。隣の repo の本体の checkout が無い時は飛ぶ）', () => {
     const castlist = readRolesConfig(sibling('castlist')).infra;
     const judgeCastlist = judgeIn(castlist);
-    test('手続きは PM だけ', () => {
+    test('手続きは CEO だけ', () => {
       expect(castlist.castlist?.guard).toBe('ceo-only');
     });
     test.each([
@@ -1776,7 +1776,7 @@ describe('旗の書き方をそろえて読む（t-ta2b。台帳 #300）', () =>
     if (!named.allow) expect(named.reason).not.toContain('名を字で書いて');
   });
 
-  // 本物の宣言で止める形。castlist は PM だけなので、どのメンバーも止まる。
+  // 本物の宣言で止める形。castlist は CEO だけなので、どのメンバーも止まる。
   const castlistStops = [
     // (1) volume の長い旗を = で繋ぐ。
     'container run --rm --volume=castlist-data-v1:/data docker.io/library/alpine:3.22 sh',
@@ -1911,7 +1911,7 @@ describe('旗の書き方をそろえて読む（t-ta2b。台帳 #300）', () =>
     'grep -v "$X" file',
   ];
 
-  describe.skipIf(!hasSibling('castlist'))('castlist の repo の宣言（PM だけ。隣の repo の本体の checkout が無い時は飛ぶ）', () => {
+  describe.skipIf(!hasSibling('castlist'))('castlist の repo の宣言（CEO だけ。隣の repo の本体の checkout が無い時は飛ぶ）', () => {
     const judgeCastlist = allowIn(readRolesConfig(sibling('castlist')).infra);
     test.each(castlistStops)('%s は、どのメンバーも止める（DevOps Engineer メンバー・TPM メンバーも）', (command) => {
       expect(judgeCastlist(command, 'software-engineer')).toBe(false);
@@ -2058,7 +2058,7 @@ describe('宣言に無い動詞で、環境の名を的にする命令（t-d37r�
     'roster ask devops --what "container exec castlist.box sh" --why "x"',
   ];
 
-  test.each(verbStops)('%s は、どのメンバーも止める（castlist は PM だけ）', (command) => {
+  test.each(verbStops)('%s は、どのメンバーも止める（castlist は CEO だけ）', (command) => {
     expect(allowCastlist(command, 'software-engineer')).toBe(false);
     expect(allowCastlist(command, 'devops-engineer')).toBe(false);
     expect(allowCastlist(command, undefined)).toBe(false);
@@ -2316,7 +2316,7 @@ describe('字の含みを効かせていた形（t-y67q・t-wdgr）', () => {
     expect(stops(command)).toBe(true);
   });
 
-  // 通るようになった形（t-wdgr。監査 4 の R22 (a)、Product Manager が (a) を選んだ）。命令の位置の語でも、sh -c・eval・ssh に渡す字でもない。
+  // 通るようになった形（t-wdgr。監査 4 の R22 (a)、CEO が (a) を選んだ）。命令の位置の語でも、sh -c・eval・ssh に渡す字でもない。
   // plan-2 の「残る穴」の表のとおり。止めないことを、ここに見える形で残す。
   test.each<[string, string]>([
     ['bash の heredoc', `bash <<'EOF'\n${C}\nEOF`],
@@ -2422,7 +2422,7 @@ describe('字の含みを効かせていた形（t-y67q・t-wdgr）', () => {
     expect(stops(command)).toBe(false);
   });
 
-  // 弱くなる所（Product Manager が通した物。字で見る守りの限り）。止まらないことを、ここに見える形で残す。
+  // 弱くなる所（CEO が通した物。字で見る守りの限り）。止まらないことを、ここに見える形で残す。
   test.each<[string, string]>([
     ['python の呼び出しを言い換える（RUN_CALLS に無い）', `python3 - <<'EOF'\nimport importlib\ngetattr(importlib.import_module('o'+'s'), 'sys'+'tem')('${C}')\nEOF`],
     ['自ずと動く file に書く（次の命令から動く）', `echo '${C}' | tee -a ~/.zshenv`],
@@ -2739,7 +2739,7 @@ describe('環境の持ち主（t-sgnw の段 1: 断らずに記録する）', ()
     expect(w.tpm.config.infra.hepta).toMatchObject({ owner: 'ai', match: ['container stop fake-hepta', '--name fake-hepta'] });
   });
 
-  test('持ち主の欄の形が違えば、ほかの欄と同じく設定の誤りにする。自由・PM だけの欄は、効かないと出すだけ', () => {
+  test('持ち主の欄の形が違えば、ほかの欄と同じく設定の誤りにする。自由・CEO だけの欄は、効かないと出すだけ', () => {
     expect(() => world({ infra: { kit: { ...shared.kit, owner: 'a/b' } } })).toThrow(/infra\.kit\.owner は、持ち主の project の folder の名/);
     const w = world({ infra: { ledger: shared.ledger } }, {}, {}, { name: 'ai' });
     expect(infraList(w.tpm)[0]).toContain('持ち主: ai（この手続きでは効かない）');

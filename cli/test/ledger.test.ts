@@ -145,10 +145,10 @@ describe('roster incident migrate', () => {
     expect(incidentNumber(w.tpm, 'projects-web-capture#1')).toBe(5);
   });
 
-  test('打てるのは TPM メンバー・Product Manager・Software Engineer メンバー', async () => {
+  test('打てるのは TPM メンバー・CEO・Software Engineer メンバー', async () => {
     const { w } = await withLegacy();
     const staff = { ...w.tpm, env: { ...w.tpm.env, ROSTER_KEY: 't-x7k2.staff', ROSTER_ROLE: 'staff-engineer' } };
-    expect(() => migrate(staff)).toThrow(/TPM メンバー・Product Manager・Software Engineer メンバーです/);
+    expect(() => migrate(staff)).toThrow(/TPM メンバー・CEO・Software Engineer メンバーです/);
     const se = { ...w.tpm, env: { ...w.tpm.env, ROSTER_KEY: 't-x7k2', ROSTER_ROLE: 'software-engineer' } };
     expect(migrate(se, { dryRun: true })[0]).toBe(`移す件: 5（${projectName(w.tpm)} 3・-Users-me-projects-web-capture 2）`);
   });

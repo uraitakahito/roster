@@ -1,6 +1,6 @@
 種類: やりとり
 題: 課題の一生
-相手 pm: Product Manager | 今
+相手 pm: CEO | 今
 相手 prog: TPM メンバー | 新
 相手 se: Software Engineer | 今
 線 pm -> prog: 課題を頼む

@@ -53,7 +53,7 @@ export interface PageRecord {
   asked_at?: string
   /** 答えた時刻（roster answer）。まだ答えていなければ無い。 */
   answered_at?: string
-  /** 誰の返事を待つか（review・tpm）。Product Manager を待つページには無い。 */
+  /** 誰の返事を待つか（review・tpm）。CEO を待つページには無い。 */
   waits_on?: string
   /** レビューの判定（roster report review）。 */
   verdict?: string
@@ -378,7 +378,7 @@ export interface PageDeleteOptions {
   project?: string
   /** 一覧を見せるだけでなく、本当に消す。 */
   yes?: boolean
-  /** Auditor が置いたページを消す訳（Product Manager の言葉）。無ければ、Auditor のページは消せない。 */
+  /** Auditor が置いたページを消す訳（CEO の言葉）。無ければ、Auditor のページは消せない。 */
   ceo?: string
 }
 
@@ -397,7 +397,7 @@ interface DeleteTarget {
  * ページを消す（戻せない）。消してよいのは TPM メンバーだけ（メンバーの居場所から打つと止まる）。
  * URL を名指すか、--key（今の project か --project の、その Key のページみな）か、--project だけ（その project のページみな）。
  * --key・--project の時は、合う file も一緒に消す。
- * Auditor が置いたページは、Product Manager の言葉（--ceo）が無ければ消さない（消した事は audits.jsonl に残る）。
+ * Auditor が置いたページは、CEO の言葉（--ceo）が無ければ消さない（消した事は audits.jsonl に残る）。
  * まず消す物を一覧で出し、--yes を付けたときだけ置き場に頼む。置き場は番号を残すので、消した URL は 410 になり、同じ番号は 2 度使われない。
  * 消した後に、控えの file（Key・project ごとなら folder）も消す。
  */
@@ -425,7 +425,7 @@ export async function pageDelete(ctx: Context, urls: string[], options: PageDele
     throw new TpmError([
       `Auditor が置いたページが ${audits.length} 枚あります。消していません。`,
       ...audits.map(p => `${pagesUrl(ctx.env)}${p.path}  ${p.title}`),
-      '消す訳があれば、Product Manager に確かめ、その言葉を --ceo "<Product Manager の言葉>" に添えて打ち直してください（消した事は記録に残り、次の監査が見る）',
+      '消す訳があれば、CEO に確かめ、その言葉を --ceo "<CEO の言葉>" に添えて打ち直してください（消した事は記録に残り、次の監査が見る）',
     ].join('\n'));
   }
   if (!options.yes) {

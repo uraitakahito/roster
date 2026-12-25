@@ -246,7 +246,7 @@ describe('roster setup: 今の環境（みな在って動いている）', () =>
     const r = await setup(ctx, { check: true }, fakes());
     expect(r.status).toBe(10);
     const text = w.printed.join('\n');
-    expect(text).toContain('    注: いつか に Product Manager か TPM メンバーが止めた（手入れかもしれない。TPM メンバーに聞いてから起こすのがよい）');
+    expect(text).toContain('    注: いつか に CEO か TPM メンバーが止めた（手入れかもしれない。TPM メンバーに聞いてから起こすのがよい）');
     expect(text).toMatch(/ {4}注: \d\d-\d\d \d\d:\d\d に DevOps Engineer メンバーが止めた/);
   });
 
@@ -272,7 +272,7 @@ describe('roster setup: 今の環境（みな在って動いている）', () =>
     expect(changes(w)).toEqual(['container start castlist']);
     const text = w.printed.join('\n');
     expect(text).toContain('前の名 castlist で動かしている');
-    // castlist は Product Manager の物なので、infra.jsonl には残さない。
+    // castlist は CEO の物なので、infra.jsonl には残さない。
     expect(infraLines(ctx)).toEqual([]);
   });
 });
@@ -718,7 +718,7 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
     return made;
   }
 
-  /** Product Manager の画面の 2 件（castlist は digest だけの 2.3.1・lightboard は v0.9.0 で four-keys の -e を足してある）。 */
+  /** CEO の画面の 2 件（castlist は digest だけの 2.3.1・lightboard は v0.9.0 で four-keys の -e を足してある）。 */
   function screenWorld(): { w: World, ctx: Context } {
     const made = pinnedWorld();
     made.w.answers.set('container inspect castlist.box', running('castlist.box', CASTLIST_REF, ['CASTLIST_DB=/data/castlist.db', PATH, 'CASTLIST_LISTEN=0.0.0.0:8080']));
@@ -821,14 +821,14 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
     ['止まっている', { state: 'stopped' }, '止まっている'],
     ['image の既定でない -e がある', { env: ['CASTLIST_LOG=debug'] }, 'image の既定でない環境変数（CASTLIST_LOG）がある'],
     ['image の既定の環境変数が読めない', { imageUnread: true }, 'image の既定の環境変数が読めない'],
-  ] as const)('命令が断る castlist（%s）は、命令の 1 行でなく Product Manager の手の手順を出す（review-5 の指摘 2）', async (_, scene, why) => {
+  ] as const)('命令が断る castlist（%s）は、命令の 1 行でなく CEO の手の手順を出す（review-5 の指摘 2）', async (_, scene, why) => {
     const { w, ctx } = pinnedWorld();
     const env: string[] = 'env' in scene ? [...scene.env] : [];
     w.answers.set('container inspect castlist.box', 'state' in scene ? box('castlist.box', 'stopped', CASTLIST_REF) : running('castlist.box', CASTLIST_REF, env));
     w.answers.set(`container image inspect ${CASTLIST_REF}`, 'imageUnread' in scene ? { status: 1, stdout: '', stderr: 'Error: image not found' } : image('4.1.0', []));
     await setup(ctx, { check: true }, fakes());
     const out = w.printed;
-    expect(out).toContain(`     打つ人: Product Manager（自分の端末で打つ。メンバーは打てない）。${why}ので、roster castlist upgrade は断る`);
+    expect(out).toContain(`     打つ人: CEO（自分の端末で打つ。メンバーは打てない）。${why}ので、roster castlist upgrade は断る`);
     expect(out).not.toContain('       roster castlist upgrade');
     expect(out.some(l => l.startsWith('     作り直す'))).toBe(true);
   });
@@ -1014,13 +1014,13 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
     expect(w.printed).toContain('  1. castlist  v2.5.0 → v6.5.0');
   });
 
-  test('前の名で動かしている castlist は、前の名を止めて消し、新しい名で作る（命令は前の名を断るので、Product Manager の手の手順）', async () => {
+  test('前の名で動かしている castlist は、前の名を止めて消し、新しい名で作る（命令は前の名を断るので、CEO の手の手順）', async () => {
     const { w, ctx } = pinnedWorld();
     w.answers.set('container inspect castlist.box', noContainer('castlist.box'));
     w.answers.set('container inspect castlist', running('castlist', 'ghcr.io/uraitakahito/castlist:v2.5.0', []));
     await setup(ctx, { check: true }, fakes());
     const out = masked(ctx, w.printed);
-    expect(out).toContain('     打つ人: Product Manager（自分の端末で打つ。メンバーは打てない）。前の名 castlist で動いているので、roster castlist upgrade は断る');
+    expect(out).toContain('     打つ人: CEO（自分の端末で打つ。メンバーは打てない）。前の名 castlist で動いているので、roster castlist upgrade は断る');
     expect(out).not.toContain('       roster castlist upgrade');
     expect(out).toContain('       container stop castlist');
     expect(out).toContain('       container rm castlist');
@@ -1032,7 +1032,7 @@ describe('roster setup: 断る（何も作らない）', () => {
   test('Claude Code の中・Codex CLI の中・メンバー・端末でない時は断る（--check は通す）', async () => {
     for (const env of [{ CLAUDECODE: '1' }, { CODEX_THREAD_ID: 't-1' }, { ROSTER_KEY: 't-x' }, { ROSTER_ROLE: 'software-engineer' }]) {
       const { w, ctx } = setupWorld({ system: 'running', domains: [] }, { env });
-      await expect(setup(ctx, { check: false }, fakes()), JSON.stringify(env)).rejects.toThrow(/Product Manager が自分の terminal で打ちます/);
+      await expect(setup(ctx, { check: false }, fakes()), JSON.stringify(env)).rejects.toThrow(/CEO が自分の terminal で打ちます/);
       expect(w.calls).toEqual([]);
       expect((await setup(ctx, { check: true }, fakes())).status).toBe(10);
     }

@@ -53,8 +53,8 @@ describe('hello（TPM メンバー）', () => {
   test('古い名（TPM_MODEL など）は読まず、残っていれば知らせる。起こしの印の古い名は、起こし直すよう知らせる', async () => {
     const w = world({}, { TPM_MODEL: 'claude-fable-5-2', TPM_PAGES_URL: 'http://old', TPM_LAUNCH: 'x' });
     const lines = await hello(w.tpm);
-    expect(lines).toContain('環境変数の古い名は読みません。新しい名に替えてください: TPM_MODEL → ROSTER_MODEL・TPM_PAGES_URL → ROSTER_PAGES_URL（Product Manager に伝える）');
-    expect(lines).toContain('この TPM メンバーは、道具の名を替える前の roster start の 1 行で起きています（TPM_LAUNCH）。roster start で起こし直してください（Product Manager に伝える）');
+    expect(lines).toContain('環境変数の古い名は読みません。新しい名に替えてください: TPM_MODEL → ROSTER_MODEL・TPM_PAGES_URL → ROSTER_PAGES_URL（CEO に伝える）');
+    expect(lines).toContain('この TPM メンバーは、道具の名を替える前の roster start の 1 行で起きています（TPM_LAUNCH）。roster start で起こし直してください（CEO に伝える）');
     expect(w.wire.status('file:tpm')?.model).toBe('Opus 5.5 · medium');
   });
 });
@@ -140,8 +140,8 @@ describe('居場所の色', () => {
 describe('assign', () => {
   test('Auditor は、TPM メンバーの roster assign では起こせない（役割でも Key でも）', async () => {
     const w = world();
-    await expect(assign(w.tpm, 't-x7k2', { role: 'auditor', wait: 0 })).rejects.toThrow(/Auditor（Key audit）は、Product Manager が roster audit start で起こします/);
-    await expect(assign(w.tpm, 'audit', { ...SE })).rejects.toThrow(/Auditor（Key audit）は、Product Manager が roster audit start で起こします/);
+    await expect(assign(w.tpm, 't-x7k2', { role: 'auditor', wait: 0 })).rejects.toThrow(/Auditor（Key audit）は、CEO が roster audit start で起こします/);
+    await expect(assign(w.tpm, 'audit', { ...SE })).rejects.toThrow(/Auditor（Key audit）は、CEO が roster audit start で起こします/);
     expect(await roles(w.tpm)).toEqual(['名簿: メンバーはいない']);
     expect(w.wire.list()).toEqual([]);
   });
@@ -366,7 +366,7 @@ describe('設定の出どころ（roster hello・roster assign）', () => {
 
   test('宣言した設定が無い道具と、github の設定が 2 つ以上のときは、そう出す（止まらない）', () => {
     const lines = config(world({}, {}, { api: { tracker: 'github' }, web: { tracker: 'github' } }));
-    expect(lines[4]).toBe('課題管理: Jira の Key（AI-12 の形）→ 宣言した設定が無い（記録しない）／gh- の Key → 決まらない（github の設定が 2 つ以上: api・web。この folder の設定の folders で 1 つに絞る。Product Manager に伝える）／t- の Key → 記録しない');
+    expect(lines[4]).toBe('課題管理: Jira の Key（AI-12 の形）→ 宣言した設定が無い（記録しない）／gh- の Key → 決まらない（github の設定が 2 つ以上: api・web。この folder の設定の folders で 1 つに絞る。CEO に伝える）／t- の Key → 記録しない');
   });
 
   test('roster assign は、メンバーを起こした folder と課題の記録の先を出す', async () => {

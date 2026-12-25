@@ -13,7 +13,7 @@ const decl = (name: string, guard = 'tpm', match = [`stop fake-${name}`]) => ({ 
 const allShared = (over: Record<string, unknown> = {}): Record<string, unknown> =>
   ({ ...Object.fromEntries(SHARED_INFRA.map(name => [name, decl(name)])), ...over });
 
-/** 持ち主を入れた宣言（TPM に相談・PM の承認の名だけに書く。写す元の宣言と、写しの両方に使う）。 */
+/** 持ち主を入れた宣言（TPM に相談・CEO の承認の名だけに書く。写す元の宣言と、写しの両方に使う）。 */
 const owned = (infra: Record<string, unknown>, owner = 'engineering'): Record<string, unknown> =>
   Object.fromEntries(Object.entries(infra).map(([name, d]) => [name, d !== undefined && ['tpm', 'pm'].includes((d as { guard: string }).guard) ? { ...d, owner } : d]));
 
@@ -176,13 +176,13 @@ describe('持ち主の写し（t-sgnw）', () => {
 
   beforeEach(() => {
     ai = join(home, 'ai');
-    // 写す元: 基盤の 10 個と、在れば写す名のうち heptascope（自由と PM だけの名も混ぜる）。持ち主は engineering（写す元の ai とは別の folder。plan-13）。
+    // 写す元: 基盤の 10 個と、在れば写す名のうち heptascope（自由と CEO だけの名も混ぜる）。持ち主は engineering（写す元の ai とは別の folder。plan-13）。
     write(ai, { castlist: CASTLIST, infra: owned(allShared({ review: decl('review', 'free'), castlist: decl('castlist', 'pm-only'), heptascope: decl('heptascope') })) });
     mkdirSync(join(ai, 'roster'));
     project = join(home, 'work', 'web-capture');
   });
 
-  test('写す元の宣言の owner を、TPM に相談・PM の承認の名にだけ持ち主として書く。在れば写す名も写す', () => {
+  test('写す元の宣言の owner を、TPM に相談・CEO の承認の名にだけ持ち主として書く。在れば写す名も写す', () => {
     write(project, {});
     const plan = copyPlan(ctxOf(), lookup())!;
     expect(plan.owners).toEqual(['engineering']);
@@ -226,7 +226,7 @@ describe('持ち主の写し（t-sgnw）', () => {
     expect(copyLines(plan).join('\n')).not.toContain('持ち主:');
   });
 
-  test('写す先が PM だけに厳しくした名にも、写す元の手続きで持ち主を書き、書いた後は古いと見ない（review-7 の指摘 1）', () => {
+  test('写す先が CEO だけに厳しくした名にも、写す元の手続きで持ち主を書き、書いた後は古いと見ない（review-7 の指摘 1）', () => {
     write(project, { infra: { ...owned(allShared({ review: decl('review', 'free'), castlist: decl('castlist', 'pm-only'), heptascope: decl('heptascope') })), nats: decl('nats', 'pm-only') } });
     const plan = copyPlan(ctxOf(), lookup())!;
     expect(plan.edit).toEqual({ add: {}, merge: { nats: { guard: 'ceo-only', match: [], owner: 'engineering' } } });

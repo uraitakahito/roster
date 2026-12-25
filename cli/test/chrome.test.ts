@@ -67,13 +67,13 @@ describe('旗の組み（src/chrome.ts）', () => {
   test('profile が ~/Library/Application Support の下なら断る（symlink を通しても。まだ無い folder でも）', () => {
     const support = join(home, 'Library', 'Application Support');
     mkdirSync(join(support, 'Google', 'Chrome'), { recursive: true });
-    expect(() => chromeArgs({ args: [], profile: join(support, 'Google', 'Chrome') }, home)).toThrow('Product Manager のふだんのブラウザの profile');
-    expect(() => chromeArgs({ args: [], profile: join(support, 'Chromium', 'new') }, home)).toThrow('Product Manager のふだんのブラウザの profile');
+    expect(() => chromeArgs({ args: [], profile: join(support, 'Google', 'Chrome') }, home)).toThrow('CEO のふだんのブラウザの profile');
+    expect(() => chromeArgs({ args: [], profile: join(support, 'Chromium', 'new') }, home)).toThrow('CEO のふだんのブラウザの profile');
     const link = join(temp('link'), 'chrome');
     symlinkSync(join(support, 'Google'), link);
-    expect(() => chromeArgs({ args: [], profile: join(link, 'Chrome') }, home)).toThrow('Product Manager のふだんのブラウザの profile');
+    expect(() => chromeArgs({ args: [], profile: join(link, 'Chrome') }, home)).toThrow('CEO のふだんのブラウザの profile');
     // macOS の既定の file system は大小を分けない（review-3 の指摘 2）。
-    expect(() => chromeArgs({ args: [], profile: join(home, 'library', 'application support', 'Google', 'Chrome') }, home)).toThrow('Product Manager のふだんのブラウザの profile');
+    expect(() => chromeArgs({ args: [], profile: join(home, 'library', 'application support', 'Google', 'Chrome') }, home)).toThrow('CEO のふだんのブラウザの profile');
   });
 });
 

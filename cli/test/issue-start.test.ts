@@ -103,7 +103,7 @@ describe('roster assign が課題を進行中にする', () => {
     answerStatus(w, 'AI-8', { status: 1, stdout: '', stderr: 'unauthorized:\n please log in\n' });
     const out = await assign(w.tpm, 'AI-8', { ...SE, issue: 'AI-8' });
     expect(out[0]).toMatch(/^起こした: SWE AI-8/);
-    expect(out.at(-1)).toBe('課題を進行中にできませんでした: AI-8（acli jira workitem view AI-8 --fields status --json が失敗しました（1）: unauthorized: please log in）。認証は acli jira auth status で確かめ、切れていれば Product Manager に login を頼み、roster issue start AI-8 で打ち直してください');
+    expect(out.at(-1)).toBe('課題を進行中にできませんでした: AI-8（acli jira workitem view AI-8 --fields status --json が失敗しました（1）: unauthorized: please log in）。認証は acli jira auth status で確かめ、切れていれば CEO に login を頼み、roster issue start AI-8 で打ち直してください');
   });
 
   test('遷移が無い（transition が落ちる）時も、メンバーは起きて 1 行を出し、失敗を tracker.jsonl に残す', async () => {

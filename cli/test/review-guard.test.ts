@@ -190,7 +190,7 @@ describe('どのメンバーの guard も Monitor の命令を見る（台帳 #4
     expect((await guard(member, monitor('tail -f x.log'))).allow).toBe(true);
   });
 
-  // castlist は Product Manager だけの環境（volume は消えると戻らない）。Monitor で打っても、Bash と同じに止める（t-xdmv）。guard の判じだけを見る（本物の命令は動かさない）。
+  // castlist は CEO だけの環境（volume は消えると戻らない）。Monitor で打っても、Bash と同じに止める（t-xdmv）。guard の判じだけを見る（本物の命令は動かさない）。
   test.each([undefined, ...ROLE_NAMES])('%s のメンバーで、Monitor の castlist の命令を Bash と同じに止める', async (role) => {
     const castlist = { guard: 'ceo-only', match: ['--name castlist.box', 'container stop castlist.box', 'container volume delete castlist-data*', 'container volume rm castlist-data*', '-v castlist-data*'] };
     const w = world({ infra: { castlist } });

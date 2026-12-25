@@ -311,7 +311,7 @@ describe('返事の状態（SetReplyState）と返事待ちの一覧（ListPages
     return undefined;
   };
 
-  test('roster page reply --on review は、版を /healthz で見て、PUT …/pages/<番号>/reply に本文 {state, on} で送る。Product Manager の時は on を書かない', async () => {
+  test('roster page reply --on review は、版を /healthz で見て、PUT …/pages/<番号>/reply に本文 {state, on} で送る。CEO の時は on を書かない', async () => {
     const s = setup(replied);
     expect(await pageReply(s.tpm, [url(s)], { waiting: true, on: 'review' })).toEqual([`レビュー待ちにした: ${url(s)}`]);
     expect(s.seen.map(r => [r.method, r.path, r.body])).toEqual([

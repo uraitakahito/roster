@@ -40,7 +40,7 @@ function readIssue(ctx: Context, key: string): TrackerIssue {
   catch (e) {
     // 囲いの中の Jira は写しを読むだけで、道具の認証は関わらない（誤りの字が次の手を持つ）。
     if (!(e instanceof TpmError) || readsCopyOf(ctx, key)) throw e;
-    throw new TpmError(`${e.message}\nKey が正しいかと、認証を ${authCheck(ctx, key)} で確かめてください。認証が無ければ、roster ask tpm で Product Manager に login を頼んでください`);
+    throw new TpmError(`${e.message}\nKey が正しいかと、認証を ${authCheck(ctx, key)} で確かめてください。認証が無ければ、roster ask tpm で CEO に login を頼んでください`);
   }
 }
 
@@ -143,7 +143,7 @@ export function startIssue(ctx: Context, key: string | undefined, mode: 'assign'
     return line === undefined ? [] : [line];
   }
   catch (e) {
-    return [`課題を進行中にできませんでした: ${key}（${oneLine((e as Error).message)}）。認証は ${authCheck(ctx, key)} で確かめ、切れていれば Product Manager に login を頼み、roster issue start ${key} で打ち直してください`];
+    return [`課題を進行中にできませんでした: ${key}（${oneLine((e as Error).message)}）。認証は ${authCheck(ctx, key)} で確かめ、切れていれば CEO に login を頼み、roster issue start ${key} で打ち直してください`];
   }
 }
 
@@ -159,7 +159,7 @@ function owns(ctx: Context, key: string): boolean {
 
 /** 閉じるのを打ち直す手順（【end】の本文・roster issue close の行）。 */
 const closeRetry = (ctx: Context, key: string): string =>
-  `認証を ${authCheck(ctx, key)} で確かめ、切れていれば Product Manager に login を頼み、roster issue close ${key} で打ち直す`;
+  `認証を ${authCheck(ctx, key)} で確かめ、切れていれば CEO に login を頼み、roster issue close ${key} で打ち直す`;
 
 /** 課題を閉じた結果（closeIssue）。 */
 export interface CloseOutcome {
@@ -208,7 +208,7 @@ export function issueClose(ctx: Context, keys: string[]): string[] {
   if (outside.length > 0) throw new TpmError(`記録の先（設定の tracker）が無い課題です: ${outside.join('・')}。状態は替えていません`);
   return keys.map((key) => {
     const r = closeIssue(ctx, key);
-    return r.ok ? r.line : `${r.line}。${closeRetry(ctx, key)}（遷移が無いと出たら、Product Manager に課題管理の画面で済みにしてもらう）`;
+    return r.ok ? r.line : `${r.line}。${closeRetry(ctx, key)}（遷移が無いと出たら、CEO に課題管理の画面で済みにしてもらう）`;
   });
 }
 

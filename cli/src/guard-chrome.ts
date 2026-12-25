@@ -1,5 +1,5 @@
 // guard の (8): Chrome・Chromium のバイナリを Bash で直に起こす命令を、旗があっても止め、roster chrome を案内する（t-qx3r。台帳 #402・#403）。
-// 直に起こすと、旗を書き忘れた時に Chrome が macOS の keychain を読もうとし、Product Manager の画面にダイアログが出る。
+// 直に起こすと、旗を書き忘れた時に Chrome が macOS の keychain を読もうとし、CEO の画面にダイアログが出る。
 // 起こす道を roster chrome 1 つにし、旗は roster chrome が付ける。guard.ts とは別の file に置く（同じ時に guard を直す課題とぶつかりにくく）。
 // 見るのは Bash の字だけ。script・node の child_process の中から起こす Chrome は見えない（守りは「うっかり」まで）。
 import { CHROME_NAMES, flagValue, normalizeChromeArgs } from './chrome.ts';
@@ -244,7 +244,7 @@ export function chromeSuggestion(launch: Extract<ChromeLaunch, { kind: 'direct' 
 /** 止めた訳（guard の judge が返す）。 */
 export function chromeReason(launch: ChromeLaunch): string {
   if (launch.kind === 'open') {
-    return `open で Chrome を開く命令は止めます（${launch.target}）。Product Manager のふだんの Chrome（ふだんの profile）で開く形で、keychain のダイアログも出うるため（台帳 #402・#403）。Product Manager に見せたいページは、URL を報告に書いてください。自分で開いて見るなら、headless の roster chrome run を使ってください。`;
+    return `open で Chrome を開く命令は止めます（${launch.target}）。CEO のふだんの Chrome（ふだんの profile）で開く形で、keychain のダイアログも出うるため（台帳 #402・#403）。CEO に見せたいページは、URL を報告に書いてください。自分で開いて見るなら、headless の roster chrome run を使ってください。`;
   }
-  return `Chrome を直に起こす命令は止めます（${launch.tool}。旗を付けていても）。旗を書き忘れると、Chrome が macOS の keychain を読もうとし、Product Manager の画面にダイアログが出るため（台帳 #402・#403）。roster chrome で起こしてください（旗は roster chrome が付けます）: ${chromeSuggestion(launch)}。裏で起こして CDP に繋ぐなら roster chrome start、止めるのは roster chrome stop <pid>。`;
+  return `Chrome を直に起こす命令は止めます（${launch.tool}。旗を付けていても）。旗を書き忘れると、Chrome が macOS の keychain を読もうとし、CEO の画面にダイアログが出るため（台帳 #402・#403）。roster chrome で起こしてください（旗は roster chrome が付けます）: ${chromeSuggestion(launch)}。裏で起こして CDP に繋ぐなら roster chrome start、止めるのは roster chrome stop <pid>。`;
 }

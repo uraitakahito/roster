@@ -1,7 +1,7 @@
 ---
 name: dependabot-scan
 description: Dependabot の PR を集め、依存の version の公開からの時間と CI を判定して、表を 1 つ返す。誰も起こさず、知らせも送らない。
-when_to_use: /dependabot-triage の「1. 表を作る」から、Skill tool で呼ぶ。呼ばないのは、Product Manager が Dependabot の PR を見ると言っただけのとき（まず /dependabot-triage を呼ぶ）、TPM メンバーでないメンバーの居場所。
+when_to_use: /dependabot-triage の「1. 表を作る」から、Skill tool で呼ぶ。呼ばないのは、CEO が Dependabot の PR を見ると言っただけのとき（まず /dependabot-triage を呼ぶ）、TPM メンバーでないメンバーの居場所。
 user-invocable: false
 context: fork
 agent: dependabot-scanner
@@ -23,7 +23,7 @@ Read tool で読む:
 - `${CLAUDE_PROJECT_DIR}/.claude/dependabot/config.jsonc`（欄は `${CLAUDE_SKILL_DIR}/../../../../../docs-site/src/content/docs/configuration.md` の「`.claude/dependabot/config.jsonc`」の表。以下 `config.<欄>` と書く）
 - `${CLAUDE_PROJECT_DIR}/.claude/dependabot/rules.md`（この project の決まり。**この skill の手順より先に従う**）
 
-設定が読めなければ、表を作らず、`止まる: ` を頭に付けた 1 行だけを返す（訳は次のとおり。TPM メンバーがそのまま Product Manager に伝える）:
+設定が読めなければ、表を作らず、`止まる: ` を頭に付けた 1 行だけを返す（訳は次のとおり。TPM メンバーがそのまま CEO に伝える）:
 
 - 設定の folder が無い: `止まる: この project には .claude/dependabot/ の設定が無い`
 - 古い名前の `config.json` だけがある（読まない）: `止まる: config.jsonc に名前を替えてください（中身はそのままで読めます）。project の folder で mv .claude/dependabot/config.json .claude/dependabot/config.jsonc`

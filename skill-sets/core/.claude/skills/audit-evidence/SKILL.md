@@ -1,7 +1,7 @@
 ---
 name: audit-evidence
 description: 台帳の件 1 つについて、時系列のページと関わるページ・state の記録・git の記録を読み、起きた事実と、その証拠の在り処と字を返す。原因・勧告・扱いは出さない。
-when_to_use: Auditor の居場所で、/audit の「調べる」の段から、件ごとに Skill tool で呼ぶ（引数は件の番号 1 つ）。呼ばないのは、Auditor でないメンバーの居場所・/audit の見直しや追いかけや報告の段・Product Manager が件の扱いや原因を聞いたとき。
+when_to_use: Auditor の居場所で、/audit の「調べる」の段から、件ごとに Skill tool で呼ぶ（引数は件の番号 1 つ）。呼ばないのは、Auditor でないメンバーの居場所・/audit の見直しや追いかけや報告の段・CEO が件の扱いや原因を聞いたとき。
 argument-hint: "<件の番号>"
 user-invocable: false
 context: fork

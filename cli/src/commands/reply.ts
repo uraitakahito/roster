@@ -1,6 +1,6 @@
 // 置き場のページの、返事の状態（返事待ち・答えた）を書く・読む。
-// roster ask ceo が確認のページを返事待ちにし、roster answer が答えたにする。Product Manager は、ページの一覧（画面のサーバーの http://127.0.0.1:8803/pages/）の印と件数で、返事が要るページを見分ける。
-// 待ちの相手: レビューの依頼書はレビューのメンバーを、上げたレビューは TPM メンバーを待つ（review-marks.ts）。Product Manager の数には入らない。
+// roster ask ceo が確認のページを返事待ちにし、roster answer が答えたにする。CEO は、ページの一覧（画面のサーバーの http://127.0.0.1:8803/pages/）の印と件数で、返事が要るページを見分ける。
+// 待ちの相手: レビューの依頼書はレビューのメンバーを、上げたレビューは TPM メンバーを待つ（review-marks.ts）。CEO の数には入らない。
 // 状態を書けない時（置き場が止まっている）でも、メッセージを送る命令は止めない（印は付かないだけ）。
 import { basename } from 'node:path';
 import type { Context } from '../context.ts';
@@ -12,7 +12,7 @@ import { currentValue } from '../renamed.ts';
 /** 返事の状態。置き場の API の `state`・`reply` の値と同じ名。 */
 export type ReplyState = 'waiting' | 'answered';
 
-/** 待ちの相手。置き場の API の `on` の値と同じ名。pm は Product Manager（書かない時と同じ）。 */
+/** 待ちの相手。置き場の API の `on` の値と同じ名。pm は CEO（書かない時と同じ）。 */
 export type Party = 'ceo' | 'review' | 'tpm';
 /** 待ちの相手の名を読む。違えば undefined。 */
 export const party = (value: string): Party | undefined => (['ceo', 'review', 'tpm'] as const).find(p => p === currentValue(value));
@@ -23,7 +23,7 @@ export const REPLY_LABELS: Record<Party, Record<ReplyState, string>> = {
   review: { waiting: 'レビュー待ち', answered: 'レビュー済み' },
   tpm: { waiting: '上げた', answered: '決まった' },
 };
-/** Product Manager の返事の状態の、人が読む名。 */
+/** CEO の返事の状態の、人が読む名。 */
 export const REPLY_LABEL = REPLY_LABELS.ceo;
 
 /** 置き場の中のページの path（`<project>/<Key>/<種類>-<番号>.html`）の形。 */
@@ -59,7 +59,7 @@ export function pageParts(ctx: Context, url: string): { project: string, key: st
   return { project, key, kind, n };
 }
 
-/** ページ 1 枚の返事の状態を書く（SetReplyState。待ちの相手が Product Manager なら on を書かない）。書けない訳は、止まらずに返す。 */
+/** ページ 1 枚の返事の状態を書く（SetReplyState。待ちの相手が CEO なら on を書かない）。書けない訳は、止まらずに返す。 */
 export async function setReply(ctx: Context, url: string, state: ReplyState, on: Party = 'ceo'): Promise<ReplyResult> {
   const parts = pageParts(ctx, url);
   if (parts === undefined) return 'foreign';
@@ -80,8 +80,8 @@ export function inState(page: PageRecord, state: ReplyState, on: Party = 'ceo'):
 }
 
 /**
- * 今の project の、その Key の、Product Manager の返事待ちのページの URL（古い順）。置き場に聞けなければ undefined。
- * 置き場は、`on` の無い `reply` に Product Manager の分だけを返す（レビュー待ち・上げた件は入らない）。記録の欄でも絞る。
+ * 今の project の、その Key の、CEO の返事待ちのページの URL（古い順）。置き場に聞けなければ undefined。
+ * 置き場は、`on` の無い `reply` に CEO の分だけを返す（レビュー待ち・上げた件は入らない）。記録の欄でも絞る。
  */
 export async function waitingUrls(ctx: Context, key: string): Promise<string[] | undefined> {
   const query = new URLSearchParams({ project: basename(ctx.state.dir), key: pageKey(key), reply: 'waiting', sort: 'created_at', limit: '1000' });

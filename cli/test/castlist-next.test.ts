@@ -313,7 +313,7 @@ describe('書く道', () => {
     expect(readSession(ctx, SID)?.observed).toEqual({ model: 'claude-opus-5-5', effort: 'high' });
   });
 
-  test('Product Manager の登録（roster start）も RegisterSession で送り、答えは id・名・種類・created', async () => {
+  test('CEO の登録（roster start）も RegisterSession で送り、答えは id・名・種類・created', async () => {
     const { ctx, seen } = nextMember();
     expect(await registerCeo(ctx, dead)).toEqual({
       kind: 'ok',
@@ -332,7 +332,7 @@ describe('書く道', () => {
     expect(seen.length).toBe(1);
   });
 
-  test('つながらない（handler の誤り）は down: guard は Product Manager が打つ 1 行を添えて止める', async () => {
+  test('つながらない（handler の誤り）は down: guard は CEO が打つ 1 行を添えて止める', async () => {
     const { ctx } = nextMember(() => ({ throws: Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' }) }));
     const verdict = await castlistGuard(ctx, bashInput());
     expect(verdict.allow).toBe(false);

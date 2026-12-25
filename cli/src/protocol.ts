@@ -262,7 +262,7 @@ export const ROLES = {
   },
   'auditor': {
     label: 'Auditor',
-    /** 起きたら名乗って待つ。監査は Product Manager がその居場所で `/audit` を呼んで始める。 */
+    /** 起きたら名乗って待つ。監査は CEO がその居場所で `/audit` を呼んで始める。 */
     prompt: '/audit hello',
     defaults: { model: 'claude-fable-5-2', effort: 'high', permissionMode: 'bypassPermissions' },
     /** 居場所の題（`Audit`）。Auditor は 1 人だけなので、Key を付けない。 */
@@ -310,7 +310,7 @@ export const HEADINGS = {
   'end': { from: 'role', record: '結果', turn: { answers: ['dismiss'] } },
   // 課題管理には書かない（台帳の中身は、roster を動かす環境の外に出さない）。
   'incident': { from: 'role', turn: 'oneway' },
-  // Auditor だけが送る。audit は Product Manager へじかに出した報告の写し、decided は Product Manager の決定。
+  // Auditor だけが送る。audit は CEO へじかに出した報告の写し、decided は CEO の決定。
   'audit': { from: 'role', turn: 'oneway' },
   'decided': { from: 'role', turn: 'oneway' },
   // Staff Engineer メンバーだけが送る。レビューのページと判定。頼んだ課題のメンバーへじかに届く。
@@ -340,7 +340,7 @@ export const message = (id: HeadingId, body: string): string => `【${id}】${bo
 export const WAIT = {
   /** 自分が動いている。 */
   work: (what: string) => `作業中: ${what}`,
-  /** Product Manager の答えを待つ。 */
+  /** CEO の答えを待つ。 */
   ceo: (what: string) => `回答待ち(CEO): ${what}`,
   /** TPM メンバーの答えを待つ。 */
   tpm: (what: string) => `回答待ち(TPM): ${what}`,

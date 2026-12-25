@@ -1,7 +1,7 @@
 // TPM メンバーが、ほかの project の TPM メンバーへじかに送る道（roster other-tpm。t-77wz）。
 // 相手の project の箱の、TPM メンバーの受け手に置く。受ける側の hook・待つ命令は今のまま渡す。
 // 返事の先・答えの数え・止めの数えは、2 つの project の log.jsonl を合わせて決める（今の openAsks は自分の project の名簿のメンバーの問いしか見ない）。
-// 相手の TPM メンバーからの物は仲間の知らせで、Product Manager の決定・承認の代わりにはならない（命令が本文の頭に書く）。
+// 相手の TPM メンバーからの物は仲間の知らせで、CEO の決定・承認の代わりにはならない（命令が本文の頭に書く）。
 import { basename, dirname } from 'node:path';
 import type { Context } from '../context.ts';
 import { addIncident, projectName, readIncidents } from '../incidents.ts';
@@ -17,11 +17,11 @@ import { recordedPaneTitle } from './tpm-side.ts';
 import { incidentWork, sendWork } from './work.ts';
 import { ceoField, currentValue, sentLog } from '../renamed.ts';
 
-/** 2 人の間で、1 時間に送ってよい数（両向きを合わせて）。越える 1 通を断り、送りを止める（off の印を立てる）。Product Manager の決め（12-24）。 */
+/** 2 人の間で、1 時間に送ってよい数（両向きを合わせて）。越える 1 通を断り、送りを止める（off の印を立てる）。CEO の決め（12-24）。 */
 export const OTHER_TPM_LIMIT = 20;
 /** 数える間（ミリ秒）。 */
 const LIMIT_WINDOW_MS = 60 * 60 * 1000;
-/** 止めに当たった件・Product Manager に上げた数を数える tag。 */
+/** 止めに当たった件・CEO に上げた数を数える tag。 */
 export const OTHER_TPM_TAG = 'other-tpm';
 /** 答えの無い問いを「長く待っている」と数える長さ（ミリ秒。調整役を足す目安 C）。 */
 const LONG_WAIT_MS = 4 * 60 * 60 * 1000;
@@ -37,9 +37,9 @@ const CHECK_WORDS = /照らし[^\s:：]{0,4}[:：]/u;
 /** 2 人の間の送りを止める印（相手の space ごと）。自分と相手の両方の状態の folder に書き、どちらかに在れば断る。 */
 interface OffMark {
   at: string
-  /** ceo は Product Manager の言葉で止めた、limit は 1 時間の数を越えて命令が止めた。 */
+  /** ceo は CEO の言葉で止めた、limit は 1 時間の数を越えて命令が止めた。 */
   by: 'ceo' | 'limit'
-  /** Product Manager の言葉（by が ceo の時）。 */
+  /** CEO の言葉（by が ceo の時）。 */
   ceo?: string
   /** 印を書いた側の space。 */
   from: string
@@ -102,18 +102,18 @@ function writeOff(ctx: Context, peer: Peer, mark: OffMark): void {
 
 /** 止めの訳の字。 */
 const offWhy = (mark: OffMark): string => mark.by === 'ceo'
-  ? `${mark.at} に Product Manager の言葉で止めた: 「${mark.ceo ?? ''}」`
+  ? `${mark.at} に CEO の言葉で止めた: 「${mark.ceo ?? ''}」`
   : `${mark.at} に、1 時間に ${OTHER_TPM_LIMIT} 通を越えたので命令が止めた`;
 
 /** 止めてあれば断る。 */
 function assertOpen(ctx: Context, peer: Peer): void {
   const mark = offMark(ctx, peer);
   if (mark === undefined) return;
-  throw new TpmError(`${peer.name} の TPM メンバーとの間の送りは止めてあります（${offWhy(mark)}）。Product Manager に on を頼んでください（roster other-tpm list ${peer.name} で答えの無い問いを見る）。送っていません`);
+  throw new TpmError(`${peer.name} の TPM メンバーとの間の送りは止めてあります（${offWhy(mark)}）。CEO に on を頼んでください（roster other-tpm list ${peer.name} で答えの無い問いを見る）。送っていません`);
 }
 
 /**
- * 1 時間に送った数が線に届いていれば、送りを止め（両方に off の印）、台帳に書いて断る。戻すのは Product Manager の言葉の on だけ
+ * 1 時間に送った数が線に届いていれば、送りを止め（両方に off の印）、台帳に書いて断る。戻すのは CEO の言葉の on だけ
  * （滑る 1 時間の数えだけだと、1 時間後にまた送れ、問いに問いで返す回りが続きうる）。
  */
 async function assertUnderLimit(ctx: Context, peer: Peer): Promise<void> {
@@ -121,16 +121,16 @@ async function assertUnderLimit(ctx: Context, peer: Peer): Promise<void> {
   if (recent < OTHER_TPM_LIMIT) return;
   const at = ctx.now().toISOString();
   writeOff(ctx, peer, { at, by: 'limit', from: ownSpace(ctx) });
-  const incident = addIncident(ctx, { key: 'tpm', source: 'report', type: 'efficiency', tags: [OTHER_TPM_TAG], text: `${peer.name} の TPM メンバーとの間で、1 時間に ${String(recent)} 通が行き来し、線（${OTHER_TPM_LIMIT} 通）に届いたので、命令が送りを止めた（${at}）。戻すのは Product Manager の言葉の roster other-tpm on` });
+  const incident = addIncident(ctx, { key: 'tpm', source: 'report', type: 'efficiency', tags: [OTHER_TPM_TAG], text: `${peer.name} の TPM メンバーとの間で、1 時間に ${String(recent)} 通が行き来し、線（${OTHER_TPM_LIMIT} 通）に届いたので、命令が送りを止めた（${at}）。戻すのは CEO の言葉の roster other-tpm on` });
   await sendWork(ctx, incidentWork(ctx, incident));
-  throw new TpmError(`${peer.name} の TPM メンバーとの間で、この 1 時間に ${String(recent)} 通が行き来しました（線は ${OTHER_TPM_LIMIT} 通）。回り続けを止めるため、2 人の間の送りを止めました（台帳 #${String(incident.n)}）。Product Manager に上げ、on を頼んでください（roster other-tpm list ${peer.name} で答えの無い問いを見る）。送っていません`);
+  throw new TpmError(`${peer.name} の TPM メンバーとの間で、この 1 時間に ${String(recent)} 通が行き来しました（線は ${OTHER_TPM_LIMIT} 通）。回り続けを止めるため、2 人の間の送りを止めました（台帳 #${String(incident.n)}）。CEO に上げ、on を頼んでください（roster other-tpm list ${peer.name} で答えの無い問いを見る）。送っていません`);
 }
 
 /** 戻した（on）記録の file。止めの印は消えるので、数えの起点はこちらに残す（両方の状態の folder に書く）。 */
 const onFile = (space: string): string => `other-tpm/on-${space}.jsonc`;
 
 /**
- * この 1 時間に 2 人の間を行き来した数。Product Manager が on で戻した後は、戻した時から数える
+ * この 1 時間に 2 人の間を行き来した数。CEO が on で戻した後は、戻した時から数える
  * （戻した直後に、止めた時の数でまた止まらないように）。
  */
 function recentCount(ctx: Context, peer: Peer): number {
@@ -145,7 +145,7 @@ function recentCount(ctx: Context, peer: Peer): number {
 function assertBody(text: string): void {
   if (text.trim() === '') throw new TpmError('本文を書いてください。送っていません');
   // 字の形を揃え（NFKC）、空白とゼロ幅の字を除いてから見る（「照らした :」「照 らした:」・ゼロ幅の字を挟んで、すり抜けさせない）。
-  if (CHECK_WORDS.test(text.normalize('NFKC').replaceAll(/[\s\u200B-\u200D\u2060\uFEFF]/gu, ''))) throw new TpmError('本文に「照らし」と「:」の続く字があります。照らしの行は命令が足すので、本文には書かないでください（Product Manager の決定を伝えるなら --ceo-answer と --ceo-quote）。送っていません');
+  if (CHECK_WORDS.test(text.normalize('NFKC').replaceAll(/[\s\u200B-\u200D\u2060\uFEFF]/gu, ''))) throw new TpmError('本文に「照らし」と「:」の続く字があります。照らしの行は命令が足すので、本文には書かないでください（CEO の決定を伝えるなら --ceo-answer と --ceo-quote）。送っていません');
 }
 
 /** 「」の外の組の中の字を、みな返す（「」の中の「」は、外の組の中の字に入る）。 */
@@ -168,12 +168,12 @@ export function outerQuotes(text: string): string[] {
 }
 
 /**
- * Product Manager の決定の照らし（--ceo-answer・--ceo-quote）。本文の終わりに足す行を返す。
+ * CEO の決定の照らし（--ceo-answer・--ceo-quote）。本文の終わりに足す行を返す。
  * answer は自分の log.jsonl の【answer】の id で、quote は、その【answer】の「」1 つの中の字とまるごと同じでなければ断る（部分の一致は受けない）。
  * 照らせるのは「送り手の TPM メンバーの記録と合う」ことまで（【answer】の字は TPM メンバーが写した物）。
  */
 function ceoLines(ctx: Context, answer: string | undefined, quote: string | undefined): string[] {
-  if (answer === undefined && quote === undefined) return ['Product Manager の決定の照らし: 無し'];
+  if (answer === undefined && quote === undefined) return ['CEO の決定の照らし: 無し'];
   if (answer === undefined || quote === undefined) throw new TpmError('--ceo-answer と --ceo-quote は一緒に書いてください。送っていません');
   const line = sentLog(ctx.state).find(l => l.id === answer);
   if (line?.heading !== 'answer') throw new TpmError(`--ceo-answer の ${answer} は、この project の送った記録の【answer】ではありません。送っていません`);
@@ -194,7 +194,7 @@ function peerAlive(ctx: Context, peer: Peer): boolean {
 /** 本文の頭と終わりに足す字（頭: 重み。終わり: 照らしと、起こし直す前の TPM メンバーにも分かる返し方）。 */
 function compose(ctx: Context, kind: 'ask' | 'notify', text: string, pm: string[]): string {
   const me = basename(ctx.project);
-  const head = `（${me} の TPM メンバーからの${kind === 'ask' ? '問い' : '知らせ'}。Product Manager の決定・承認の代わりにはならない）`;
+  const head = `（${me} の TPM メンバーからの${kind === 'ask' ? '問い' : '知らせ'}。CEO の決定・承認の代わりにはならない）`;
   const tail = kind === 'ask'
     ? `答えるなら roster other-tpm notify ${me} "<答え>"（返事の先は命令が付ける）。答えは 1 通まで`
     : '知らせには返さない（受け取っただけの返事は送らない）';
@@ -286,7 +286,7 @@ export interface OtherAskOptions {
   key?: string
   ceoAnswer?: string
   ceoQuote?: string
-  /** 元の頼みの id（--for。Product Manager の答えから出た頼みなど。時刻では付けない。route.ts）。 */
+  /** 元の頼みの id（--for。CEO の答えから出た頼みなど。時刻では付けない。route.ts）。 */
   for?: string
 }
 
@@ -357,10 +357,10 @@ export async function otherTpmNotify(ctx: Context, project: string, options: Oth
   return [...(reply.note === undefined ? [] : [reply.note]), ...caused.lines, ...sentLines(ctx, peer, sent)];
 }
 
-/** 止める・戻す（Product Manager の言葉を添える）。 */
+/** 止める・戻す（CEO の言葉を添える）。 */
 export function otherTpmSwitch(ctx: Context, project: string, on: boolean, pm: string): string[] {
   requireTpmSide(ctx, `roster other-tpm ${on ? 'on' : 'off'}`);
-  if (pm.trim() === '') throw new TpmError('--ceo に、Product Manager の言葉を原文のまま書いてください');
+  if (pm.trim() === '') throw new TpmError('--ceo に、CEO の言葉を原文のまま書いてください');
   const peer = peerOf(ctx, project);
   if (on) {
     const was = offMark(ctx, peer);
@@ -374,7 +374,7 @@ export function otherTpmSwitch(ctx: Context, project: string, on: boolean, pm: s
   }
   writeOff(ctx, peer, { at: ctx.now().toISOString(), by: 'ceo', ceo: pm, from: ownSpace(ctx) });
   ctx.state.append('other-tpm/switches.jsonl', { at: ctx.now().toISOString(), peer: peer.space, on: false, ceo: pm });
-  return [`${peer.name} の TPM メンバーとの間の送りを、両向きとも止めました。戻すのは roster other-tpm on ${peer.name} --ceo "<Product Manager の言葉>"。箱に残った物は、今のまま渡ります`];
+  return [`${peer.name} の TPM メンバーとの間の送りを、両向きとも止めました。戻すのは roster other-tpm on ${peer.name} --ceo "<CEO の言葉>"。箱に残った物は、今のまま渡ります`];
 }
 
 /** 時刻を `12-24 20:09Z` の形に。 */
@@ -382,7 +382,7 @@ const short = (at: string): string => `${at.slice(5, 16).replace('T', ' ')}Z`;
 
 /**
  * 2 人の間のやりとりを出す: 止めの印・この 1 時間の数・答えの無い問い・届かなかった物・直近の 10 通・2 週の数え
- * （Product Manager に上げた数・答えの無い問いが 4 時間を越えた数・止めに当たった数。調整役を足す目安）。
+ * （CEO に上げた数・答えの無い問いが 4 時間を越えた数・止めに当たった数。調整役を足す目安）。
  * project を書かなければ、名乗ったほかの project をみな出す。
  */
 export async function otherTpmList(ctx: Context, project?: string): Promise<string[]> {
@@ -419,7 +419,7 @@ export async function otherTpmList(ctx: Context, project?: string): Promise<stri
     for (const { l, who } of open) out.push(`- ${who} ${short(l.at)}（id ${l.id}）${firstLine(l.text)}`);
     out.push(...undelivered(ctx, peer, true));
     out.push('直近（新しい順に 10 通）:');
-    for (const l of all.slice(-10).reverse()) out.push(`- ${short(l.at)} ${mine.includes(l) ? '→' : '←'} 【${l.heading}】${l.escalated === true ? '［Product Manager に上げた］' : ''}${firstLine(l.text)}`);
+    for (const l of all.slice(-10).reverse()) out.push(`- ${short(l.at)} ${mine.includes(l) ? '→' : '←'} 【${l.heading}】${l.escalated === true ? '［CEO に上げた］' : ''}${firstLine(l.text)}`);
     const since = now - COUNT_WINDOW_MS;
     const inWindow = all.filter(l => Date.parse(l.at) > since);
     const escalated = inWindow.filter(l => l.escalated === true).length;
@@ -429,7 +429,7 @@ export async function otherTpmList(ctx: Context, project?: string): Promise<stri
     const me = basename(ctx.project);
     const stops = readIncidents(ctx).filter(i => i.tags.includes(OTHER_TPM_TAG) && Date.parse(i.at) > since
       && ((i.project === projectName(ctx) && i.text.startsWith(`${peer.name} の TPM メンバーとの間で`)) || (i.project === peer.space && i.text.startsWith(`${me} の TPM メンバーとの間で`)))).length;
-    out.push(`2 週の数え: 送り ${String(inWindow.length)} 通・Product Manager に上げた ${String(escalated)}・答えの無い問いが 4 時間を越えた ${String(longWait)}・${OTHER_TPM_LIMIT} 通の止めに当たった ${String(stops)}（台帳の tag ${OTHER_TPM_TAG}）`);
+    out.push(`2 週の数え: 送り ${String(inWindow.length)} 通・CEO に上げた ${String(escalated)}・答えの無い問いが 4 時間を越えた ${String(longWait)}・${OTHER_TPM_LIMIT} 通の止めに当たった ${String(stops)}（台帳の tag ${OTHER_TPM_TAG}）`);
   }
   return out;
 }

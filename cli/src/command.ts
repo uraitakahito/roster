@@ -16,7 +16,7 @@ import { skillSetDir, TpmError } from './skill-sets.ts';
  * 手順書（tpm/SKILL.md の「返事の言葉」）と同じ文にする（command.test.ts が見る）。手順書の 1 行は会話の中に読まれるだけで、
  * 11-27 に直された後も締めの返事が英語に戻ったため（監査 audit-2 の R13・t-jen6）。
  */
-export const REPLY_LANGUAGE = '画面への返事は、誰の・何への返事でも日本語で書く。Product Manager の言葉への返事だけでなく、メンバーのメッセージ・システムの知らせ（連携の道具や hook の包みが英語でも）・tool の結果を受けた回も、手を止める前の締めの返事も同じ。英語の語は、命令・file の名・見出し・原文の写しのほかは訳す。';
+export const REPLY_LANGUAGE = '画面への返事は、誰の・何への返事でも日本語で書く。CEO の言葉への返事だけでなく、メンバーのメッセージ・システムの知らせ（連携の道具や hook の包みが英語でも）・tool の結果を受けた回も、手を止める前の締めの返事も同じ。英語の語は、命令・file の名・見出し・原文の写しのほかは訳す。';
 
 /**
  * dir に移って TPM メンバーの claude を起こす 1 行を返す。model などは env から resolveSettings('tpm', …) で決める。
@@ -41,8 +41,8 @@ export function buildCommand(dir: string, root: string, skillSets: string[], env
 
 /**
  * roster start: project（ctx.project）で TPM メンバーを起こす 1 行を返す。castlist を設定していなければ buildCommand の 1 行だけ。
- * 設定していれば、起きているかを見て（止まっていれば 1 行を出さずに、Product Manager が打つ 1 行を添えて止める）、Product Manager を人のセッションとして登録し、
- * 1 行の頭に起こしの印を付ける: 起こしの id（打つたびに uuidgen で作る）・起こした者（Product Manager）・頼んだ model と effort・起こしたばかりの印。
+ * 設定していれば、起きているかを見て（止まっていれば 1 行を出さずに、CEO が打つ 1 行を添えて止める）、CEO を人のセッションとして登録し、
+ * 1 行の頭に起こしの印を付ける: 起こしの id（打つたびに uuidgen で作る）・起こした者（CEO）・頼んだ model と effort・起こしたばかりの印。
  * warnings は、castlist の時計がずれている時の 1 行（標準出力の 1 行と分けて出す）。
  * alert は、castlist を設定していない時の警告の枠（強めて出す。missingCastlistWarning）。
  * infra は、共有の物の守り（infra の宣言）が足りない・古い時の警告の枠（強めて出す。shared-config.ts の sharedInfraWarning）。lookup は写す元を探した結果（roster start が探して渡す。既定は「見つからない」）。
@@ -63,7 +63,7 @@ export async function startTpm(ctx: Context, lookup: SourceLookup = { kind: 'non
   const registered = await registerCeo(ctx, url);
   if (registered.kind === 'busy') throw new TpmError(busyMessage(url, done));
   if (registered.kind === 'down') throw new TpmError(downMessage(ctx, url, done, after));
-  if (registered.kind === 'refused') throw new TpmError(`castlist（${url}）が Product Manager の登録を断りました（${registered.code}: ${registered.error}）`);
+  if (registered.kind === 'refused') throw new TpmError(`castlist（${url}）が CEO の登録を断りました（${registered.code}: ${registered.error}）`);
   const launch = [
     `${envName('LAUNCH')}="$(uuidgen)"`,
     `${envName('LAUNCHED_BY')}=${shellQuote(CEO_REF)}`,

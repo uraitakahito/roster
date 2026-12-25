@@ -11,7 +11,7 @@
 線 se -> prog: 【ask-tpm】
 注: roster ask tpm --review <番号>
 線 prog -> se: 決めて返す
-注: 受けずに進めるなら roster review allow。要れば Product Manager に聞く
+注: 受けずに進めるなら roster review allow。要れば CEO に聞く
 区切り終わり
 区切り: 課題のメンバー: roster pr merge
 区切り終わり

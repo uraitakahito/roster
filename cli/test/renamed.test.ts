@@ -1,4 +1,4 @@
-// Product Manager を CEO に替える名替えの段 C2（t-pdu8）: 書く値は新しい名（ceo）にし、C2 より前の記録の前の名の値を、読む入口で新しい名の値と同じに読む。
+// CEO を CEO に替える名替えの段 C2（t-pdu8）: 書く値は新しい名（ceo）にし、C2 より前の記録の前の名の値を、読む入口で新しい名の値と同じに読む。
 // 見出し・状態の字・返事の相手・設定の手続き・台帳の源・監査の欄・file の名の新旧と、前の名の字を書く所が無いことを見る（C1 の試験の向きを逆にした物）。
 import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';

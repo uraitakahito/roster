@@ -74,7 +74,7 @@ ROSTER_MODEL=claude-opus-5-5 ROSTER_EFFORT=medium /foo/bar/roster/cli/bin/roster
 
 ## Auditor を起こす
 
-監査（メンバーの仕組みが信頼でき、安全で、むだなく回っているかを見る）は、Auditor が `Audit` の居場所でする。Auditor は自動では起きない。Product Manager が自分の手で起こし、その居場所で監査を呼ぶ（目安は週 1）。
+監査（メンバーの仕組みが信頼でき、安全で、むだなく回っているかを見る）は、Auditor が `Audit` の居場所でする。Auditor は自動では起きない。CEO が自分の手で起こし、その居場所で監査を呼ぶ（目安は週 1）。
 
 ```sh
 cd </your/workspace> # TPM メンバーを起こした folder

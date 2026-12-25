@@ -1,13 +1,13 @@
 ---
 name: dependabot-triage
 description: Dependabot の PR を集め、依存の version の公開から 72 時間を判定し、対象の PR ごとに Sustaining Engineer メンバー（/sustaining-engineer）を起こす。merge と居場所を閉じるのも TPM メンバー。引数 `dry-run` なら判定の表を出すだけで誰も起こさない。設定は使う側の .claude/dependabot/ から読む。
-when_to_use: TPM メンバー（/tpm）の居場所で、Product Manager が Dependabot の PR を見る・振り分ける・まとめて片付けると言ったときに呼ぶ（例「Dependabot の PR を見て」「依存の更新の PR を振り分けて」「Dependabot を dry-run で」）。呼ばないのは、/tpm の起動のとき、Software Engineer・DevOps Engineer・Sustaining Engineer メンバーの居場所（PR 1 本の直しは /sustaining-engineer の仕事）、Dependabot の設定や仕組みを聞かれただけのとき。
+when_to_use: TPM メンバー（/tpm）の居場所で、CEO が Dependabot の PR を見る・振り分ける・まとめて片付けると言ったときに呼ぶ（例「Dependabot の PR を見て」「依存の更新の PR を振り分けて」「Dependabot を dry-run で」）。呼ばないのは、/tpm の起動のとき、Software Engineer・DevOps Engineer・Sustaining Engineer メンバーの居場所（PR 1 本の直しは /sustaining-engineer の仕事）、Dependabot の設定や仕組みを聞かれただけのとき。
 argument-hint: "[dry-run] [max=<n>]"
 ---
 
 # Dependabot の PR の振り分け（TPM メンバーが呼ぶ）
 
-呼ぶのは **Technical Program Manager メンバーの Claude Code（TPM メンバー）** で、Product Manager が言ったときです（`/tpm` の起動では呼ばない）。引数: `$ARGUMENTS`
+呼ぶのは **Technical Program Manager メンバーの Claude Code（TPM メンバー）** で、CEO が言ったときです（`/tpm` の起動では呼ばない）。引数: `$ARGUMENTS`
 
 - `dry-run`: 1・2 だけをして表を出し、誰も起こさない。
 - `max=<n>`: 同時に動かす Sustaining Engineer メンバーの数（既定は `config.maxConcurrent`）。
@@ -32,12 +32,12 @@ argument-hint: "[dry-run] [max=<n>]"
 
 Skill tool で `dependabot-scan` を呼ぶ（引数なし）。PR を集めて判定するのは、会話の外の助手（`context: fork`）で、この会話には表だけが返る（PR ごとの命令の出力で、この会話を埋めないため）。自分で `gh search` や `release-age.ts` を打たない。
 
-- 答えが `止まる: ` で始まったら、その訳を Product Manager に伝えて止まる。
-- 1 行目の本数と表の行の数が合わなければ、1 度だけ呼び直す。また合わなければ、そう Product Manager に伝えて止まる。
+- 答えが `止まる: ` で始まったら、その訳を CEO に伝えて止まる。
+- 1 行目の本数と表の行の数が合わなければ、1 度だけ呼び直す。また合わなければ、そう CEO に伝えて止まる。
 
 ## 2. 表を出す
 
-返った表を、そのまま Product Manager に出す（1 行目と注も）。列は次のとおりで、3 の並べ方が「CI」と「赤の check」を使う:
+返った表を、そのまま CEO に出す（1 行目と注も）。列は次のとおりで、3 の並べ方が「CI」と「赤の check」を使う:
 
 | 列 | 中身 |
 |---|---|
@@ -72,8 +72,8 @@ roster assign "<repo>#<PR>" --role sustaining-engineer --cwd <cwd> \
 
 - skill セットは、起こした folder の `.claude/roles/config.jsonc` の `skill-sets` に書いた物が足される（core と dependabot。protocol.md は core の skill セット、`/sustaining-engineer` は dependabot の skill セットにある）。
 - `roster assign` は、新しいメンバーが名乗るまで 90 秒待ち、結果を返す:
-  - 「信頼のダイアログで止まっていたので閉じた」: この roster の repo が信頼されていない（別の git の repo なので、信頼済みの folder の下に置いても信頼は及ばない）。出た folder で 1 度 Claude Code を対話で起こして信頼するよう Product Manager に頼む（`${CLAUDE_SKILL_DIR}/../../../../../docs-site/src/content/docs/getting-started.md` の「信頼のダイアログ」）。
-  - 「Unknown command」: `skill-sets` に `"dependabot"` が書かれていない。閉じてある。Product Manager に知らせる。
+  - 「信頼のダイアログで止まっていたので閉じた」: この roster の repo が信頼されていない（別の git の repo なので、信頼済みの folder の下に置いても信頼は及ばない）。出た folder で 1 度 Claude Code を対話で起こして信頼するよう CEO に頼む（`${CLAUDE_SKILL_DIR}/../../../../../docs-site/src/content/docs/getting-started.md` の「信頼のダイアログ」）。
+  - 「Unknown command」: `skill-sets` に `"dependabot"` が書かれていない。閉じてある。CEO に知らせる。
 - ほかの作業と順番がぶつかるとき（`rules.md` に書いてある物）は、起こすのを遅らせてよい。
 
 ## 4. 受ける
@@ -83,8 +83,8 @@ Sustaining Engineer メンバーから届くメッセージ:
 | 見出し | すること |
 |---|---|
 | 【merge-request】 | CI が落ちていないか（`gh pr checks`。まだ動いているだけなら、`roster ship` が待つ）、`release-age.ts` がまだ 0 か、差分が依頼のとおりか、本文のレビューの判定（`roster review list --key <Key>` でも見られる）を自分で見てから `roster ship <PR の URL> --<config.mergeMethod>` を裏で起こして手を止める（repo の作法が違えばそれに従う。CI がみな通った時だけ merge し、main の workflow まで待つ。判定が無い・見た後に head が変わった PR は命令が待たずに断るので、メンバーにレビューを頼み直させる）。0・31 で終わったら、merge の commit（`gh pr view <PR の URL> --json mergeCommit -q .mergeCommit.oid`）を `roster notify "<repo>#<PR>" "merge した: <commit>"` で返す。10（CI が落ちた。merge していない）なら skill `ship-read` で読み、メンバーに直させる。11（merge の後に main が落ちた）なら `ship-read` を `<PR の URL> main` で読む。12・21（merge した。main を見張れない・長さを過ぎた）は `roster watch main <PR の URL>` を待ってから、merge の commit を同じく `roster notify` で返す（あなたは `roster report merged` を打たない）。ほかの終了コード（1・13・20・30）の次の手は、出力の最後の行と `/software-engineer` の 2。ただし 30 で PR が main とぶつかっている（最後の行が main の取り込みの手）時は、自分で取り込まず、Sustaining Engineer メンバーに返す（下の「`@dependabot rebase` の注意」のとおり。人が commit を足すと Dependabot はもう rebase しない）。 |
-| 【ask-tpm】 | 答える（`roster notify`）。Product Manager の判断が要るなら、Product Manager に聞いてから答える。 |
-| 【ask-ceo】 | Product Manager に、確認のページの URL と項目を伝える（その場で開いて見せる時だけ `roster show <URL>`）。答えを `roster answer` で返す（置き場の返事待ちの確認のページが「答えた」になる）。 |
+| 【ask-tpm】 | 答える（`roster notify`）。CEO の判断が要るなら、CEO に聞いてから答える。 |
+| 【ask-ceo】 | CEO に、確認のページの URL と項目を伝える（その場で開いて見せる時だけ `roster show <URL>`）。答えを `roster answer` で返す（置き場の返事待ちの確認のページが「答えた」になる）。 |
 | 【not-yet】 | 時間の【not-yet】なら表の「待ち」に戻し、そのメンバーは 5 と同じに閉じる。`rebase に … 分応じない` の【not-yet】なら、もう一度待たせるか、worktree で `origin/main` を merge させるかを決めて返す。 |
 | 【recreated】 | group の PR が閉じて新しい番号で作り直された。表の行を新しい番号に替え、同じ Sustaining Engineer メンバーに新しい番号で続けさせる（居場所の題はメンバーが替える。名簿の Key は元の `<repo>#<旧>` のまま）。判定は変わらない。 |
 | 【end】 | 5 へ。 |
@@ -114,4 +114,4 @@ Key は起こしたときの番号（【recreated】の後も元の番号）。�
 
 ## 終わったら
 
-その回の結果（merge した PR・待ちの PR と eligibleAt・判定できない PR・閉じたメンバー）を Product Manager に短く伝える。
+その回の結果（merge した PR・待ちの PR と eligibleAt・判定できない PR・閉じたメンバー）を CEO に短く伝える。

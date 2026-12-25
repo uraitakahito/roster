@@ -5,7 +5,7 @@
 //     （消してよいのは TPM メンバーだけ。roster page delete・roster file delete もメンバーからは止まる）。
 // (4) 読むだけのメンバー（Auditor・Staff Engineer メンバー）が repo・設定・記録を変えること: project の folder・状態の folder・ページの控え・台帳とほかの project の状態の folder の下への書き込み（Edit・Write・NotebookEdit）と、
 //     git・gh の変える命令（どちらも見て勧めるだけで、直さない）。
-// (5) Auditor を起こす命令（roster audit start。起こすのは Product Manager）と、新しい環境の準備の命令（roster setup。--check のほか。打つのは Product Manager。t-85wv）。
+// (5) Auditor を起こす命令（roster audit start。起こすのは CEO）と、新しい環境の準備の命令（roster setup。--check のほか。打つのは CEO。t-85wv）。
 // (6) pattern で選んだ process に合図を送る命令（pkill・killall と、pid を名指さない kill。どのメンバーからも。台帳 #89・#92）。
 // (7) メンバーの素の git push（push は roster push で打つ。確かめをみな流し、通った時だけ push する。branch を消すだけの push は通す。t-fcp8・監査 audit-2 の R15）。
 // (8) Chrome・Chromium のバイナリを直に起こす命令と、open で Chrome を開く命令（旗があっても。起こすのは roster chrome。どのメンバーからも。台帳 #402・#403。guard-chrome.ts）。
@@ -46,7 +46,7 @@ const AUDIT_ROLE: RoleName = 'auditor';
 const READ_ONLY: Partial<Record<RoleName, { name: string, instead: string, how: string }>> = {
   'auditor': {
     name: 'Auditor ',
-    instead: '直すことは、監査のページの勧告に書いてください（直すのは、Product Manager が通した後に振られたメンバー）。',
+    instead: '直すことは、監査のページの勧告に書いてください（直すのは、CEO が通した後に振られたメンバー）。',
     how: '監査のページの file は一時の folder（$TMPDIR など）に書いて roster page put で置き、見つけた食い違いは監査のページに挙げてください。',
   },
   'staff-engineer': {
@@ -509,11 +509,11 @@ function pushesDefault(command: string): string[] | undefined {
   return undefined;
 }
 
-/** Auditor を起こす命令。Product Manager が自分の手で打つ物なので、TPM メンバーとメンバーが道具として打つのは止める。 */
+/** Auditor を起こす命令。CEO が自分の手で打つ物なので、TPM メンバーとメンバーが道具として打つのは止める。 */
 const AUDIT_START = /^roster audit start\b/;
 
 /**
- * 新しい環境の準備の命令（roster setup）か。Product Manager が自分の terminal で打つ物（sudo の手を含む）なので、どのメンバーからも止める（--check だけの時は通す）。
+ * 新しい環境の準備の命令（roster setup）か。CEO が自分の terminal で打つ物（sudo の手を含む）なので、どのメンバーからも止める（--check だけの時は通す）。
  * 頭の語だけでなく、単純な命令の語のどの位置でも「名が roster の語の直後の setup」を当てる（`env -u CLAUDECODE roster setup` は頭を CLAUDECODE と読み、
  * `script -q /dev/null roster setup`・`timeout 60 roster setup` は前置きの語の表に無いため。splitCommands は sh -c・eval の中も開く。t-85wv の review-1・review-2）。
  * roster の名は rosterScript で見る（`node …/src/cli.ts setup` も）。名が変数か置き換えの跡の語（`$R setup`・`"$(command -v roster)" setup`）の直後の setup も、
@@ -1153,7 +1153,7 @@ export const OWNER_REFUSES = false;
 
 /**
  * 持ち主でない project の DevOps Engineer メンバーの手か。そうなら持ち主の名を返す（ほかは undefined）。
- * 見るのは、持ち主の欄のある「TPM に相談」「PM の承認」の環境だけ（DevOps でない手は、持ち主に依らず judgeEnv が断る）。
+ * 見るのは、持ち主の欄のある「TPM に相談」「CEO の承認」の環境だけ（DevOps でない手は、持ち主に依らず judgeEnv が断る）。
  */
 export function foreignOwner(env: InfraEnv, who: Who): string | undefined {
   if (who.role !== INFRA_ROLE || env.owner === undefined || !OWNER_GUARDS.includes(env.guard)) return undefined;
@@ -1169,7 +1169,7 @@ export function judgeEnv(name: string, env: InfraEnv, who: Who, approval: Approv
   const { role } = who;
   if (env.guard === 'free') return { allow: true };
   if (env.guard === 'ceo-only') {
-    return { allow: false, reason: `環境 ${envLabel(name, env)} の手は Product Manager だけのものです（どのメンバーも、承認があっても打てない）。Product Manager が自分の terminal で直に打ちます。打ってほしい 1 行と訳を確認のページに書き（roster page put）、roster ask ceo で送ってください。` };
+    return { allow: false, reason: `環境 ${envLabel(name, env)} の手は CEO だけのものです（どのメンバーも、承認があっても打てない）。CEO が自分の terminal で直に打ちます。打ってほしい 1 行と訳を確認のページに書き（roster page put）、roster ask ceo で送ってください。` };
   }
   if (role !== INFRA_ROLE) {
     return { allow: false, reason: `環境 ${envLabel(name, env)} を変えてよいのは DevOps Engineer メンバーだけです。roster ask devops --what … --why … で TPM メンバーに頼んでください。` };
@@ -1181,7 +1181,7 @@ export function judgeEnv(name: string, env: InfraEnv, who: Who, approval: Approv
   const expired = approval === undefined ? '' : `（承認は ${approval.until} で切れた）`;
   return {
     allow: false,
-    reason: `環境 ${envLabel(name, env)} は、ほかの人と共有です。変えるには Product Manager の承認が要ります${expired}。何を・なぜ・何が止まるかを確認のページに書き（roster page put）、roster ask ceo で送ってください。承認されたら TPM メンバーが roster infra approve ${name} で承認を書きます。`,
+    reason: `環境 ${envLabel(name, env)} は、ほかの人と共有です。変えるには CEO の承認が要ります${expired}。何を・なぜ・何が止まるかを確認のページに書き（roster page put）、roster ask ceo で送ってください。承認されたら TPM メンバーが roster infra approve ${name} で承認を書きます。`,
   };
 }
 
@@ -1228,10 +1228,10 @@ export function judge(asked: Asked): Verdict {
   }
   const commands = splitCommands(asked.command);
   if (commands.some(words => AUDIT_START.test(words.join(' ')))) {
-    return { allow: false, reason: 'Auditor を起こすのは Product Manager です。roster audit start は、Product Manager が自分の手で打ちます（Auditor は TPM メンバーの回し方も見るので、TPM メンバーとメンバーは起こさない）。' };
+    return { allow: false, reason: 'Auditor を起こすのは CEO です。roster audit start は、CEO が自分の手で打ちます（Auditor は TPM メンバーの回し方も見るので、TPM メンバーとメンバーは起こさない）。' };
   }
   if (setupCall(asked.command)) {
-    return { allow: false, reason: 'roster setup（新しい環境の準備。sudo の手を含む）は、Product Manager が自分の terminal で打ちます。TPM メンバーとメンバーは打てません（包んで打つのも止めます）。見るだけなら roster setup --check。' };
+    return { allow: false, reason: 'roster setup（新しい環境の準備。sudo の手を含む）は、CEO が自分の terminal で打ちます。TPM メンバーとメンバーは打てません（包んで打つのも止めます）。見るだけなら roster setup --check。' };
   }
   // kill の的は、印の残った語で読む（`kill 1$(pgrep -f x)` の的を pid 1 と読まない。review-4 の指摘 4）。訳に出す字は、印を除く。
   const killer = splitCommandsMarked(asked.command).find(killsByPattern)?.map(word => word.replaceAll(SUBSTITUTED, ''));
@@ -1251,21 +1251,21 @@ export function judge(asked: Asked): Verdict {
   // (9) merge の直打ち（t-pq5v の段 3）。役割の有るメンバーも無い session（hook が付くのは TPM メンバーだけ）も止め、ROSTER_RAW=1 でも外さない。
   const merge = commands.map(words => mergesDirect(words, asked.command)).find(words => words !== undefined);
   if (merge !== undefined) {
-    return { allow: false, reason: `merge は roster pr merge で打ってください（レビューのいちばん新しい判定と、レビューのメンバーが見た commit を確かめてから merge します。CI を待ってから merge するなら roster ship）。止めたのは ${merge.slice(0, 3).join(' ')} です（gh pr merge・gh api の merge と既定の branch の ref への書き込み・GraphQL の merge・merge の別名を作る gh alias）。メンバーも TPM メンバーも同じで、${RAW} でも外れません。Product Manager の terminal（hook が無い）は止めません。` };
+    return { allow: false, reason: `merge は roster pr merge で打ってください（レビューのいちばん新しい判定と、レビューのメンバーが見た commit を確かめてから merge します。CI を待ってから merge するなら roster ship）。止めたのは ${merge.slice(0, 3).join(' ')} です（gh pr merge・gh api の merge と既定の branch の ref への書き込み・GraphQL の merge・merge の別名を作る gh alias）。メンバーも TPM メンバーも同じで、${RAW} でも外れません。CEO の terminal（hook が無い）は止めません。` };
   }
   // 役割の無い session（TPM メンバー）の、既定の branch を的にする素の git push も (9) に並べて止める（役割の有るメンバーは (7) が止める。review-9 の提案 4）。
   const toDefault = asked.role === undefined ? pushesDefault(asked.command) : undefined;
   if (toDefault !== undefined) {
-    return { allow: false, reason: `main へは PR と roster pr merge で入れてください（${toDefault.slice(0, 3).join(' ')}）。既定の branch（main・master）を的にする push（HEAD:main・+main・refs/heads/main・--all・--mirror も）と、送る branch を字で書かない push（git push・git push origin・HEAD・@。今の branch が main かを読めない）は、TPM メンバーでも止めます（${RAW} でも外れません）。ほかの branch へ字で名指す push（git push origin <branch>）と、branch を消す push は通します。Product Manager の terminal（hook が無い）は止めません。` };
+    return { allow: false, reason: `main へは PR と roster pr merge で入れてください（${toDefault.slice(0, 3).join(' ')}）。既定の branch（main・master）を的にする push（HEAD:main・+main・refs/heads/main・--all・--mirror も）と、送る branch を字で書かない push（git push・git push origin・HEAD・@。今の branch が main かを読めない）は、TPM メンバーでも止めます（${RAW} でも外れません）。ほかの branch へ字で名指す push（git push origin <branch>）と、branch を消す push は通します。CEO の terminal（hook が無い）は止めません。` };
   }
   // (10) 判定の守りを外す命令（役割の有るメンバーだけ。役割は hook の process の物で見るので、命令の前の ROSTER_ROLE= では外れない）。
   if (asked.role !== undefined && commands.some(allowsReview)) {
-    return { allow: false, reason: 'roster review allow は、役割の無い session（TPM メンバー・Product Manager の terminal）だけが打ちます。上げた「Needs changes」は、roster ask tpm --review <番号> で TPM メンバーに上げてください。' };
+    return { allow: false, reason: 'roster review allow は、役割の無い session（TPM メンバー・CEO の terminal）だけが打ちます。上げた「Needs changes」は、roster ask tpm --review <番号> で TPM メンバーに上げてください。' };
   }
   if (asked.role !== undefined && spoofsWorkspace(asked.command)) {
     return { allow: false, reason: '役割と Key はメンバーの物を使ってください。roster の命令は役割と Key を環境変数（ROSTER_ROLE・ROSTER_KEY）で見分けるので、命令の前の ROSTER_ROLE=・ROSTER_KEY=・env -u・env -i と、export・unset で替えると、メンバーの物でない役割と Key で動きます。' };
   }
-  // メンバーの push は roster push で（t-fcp8）。ROSTER_RAW=1 でも外さない（確かめを外す道にしない）。役割の無い session（Product Manager の terminal・TPM メンバー。TPM メンバーは repo を触らない）には効かない。
+  // メンバーの push は roster push で（t-fcp8）。ROSTER_RAW=1 でも外さない（確かめを外す道にしない）。役割の無い session（CEO の terminal・TPM メンバー。TPM メンバーは repo を触らない）には効かない。
   const bare = asked.role === undefined ? undefined : pushesBare(asked.command);
   if (bare !== undefined) {
     return { allow: false, reason: `push は roster push で打ってください（${bare.slice(0, 3).join(' ')}）。roster push は repo に宣言した確かめをみな流し、みな通った時だけ、確かめた commit を push します（Bash の run_in_background で起こして手を止め、終了コードで結果を見る: 0 push した・10 確かめが落ちた・1 断った・2 git fetch か git push が落ちた（fetch なら確かめは流していない））。release の tag は roster push --tag <tag>。branch を消す push（git push origin --delete <branch>）はそのまま打てます。` };

@@ -593,7 +593,7 @@ describe('roster page delete', () => {
     expect(s.store.pages.size).toBe(5);
   });
 
-  test('Auditor が置いたページは、Product Manager の言葉（--pm）が無ければ消せない。消した事は記録に残る', async () => {
+  test('Auditor が置いたページは、CEO の言葉（--pm）が無ければ消せない。消した事は記録に残る', async () => {
     const s = await placed();
     const auditor = { ...s.role, env: { ...s.role.env, ROSTER_KEY: 'audit', ROSTER_ROLE: 'auditor' } };
     await pagePut(auditor, s.html, { kind: 'audit' });

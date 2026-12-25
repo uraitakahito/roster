@@ -388,7 +388,7 @@ export class FakeStore {
     return { status: 200, body: wire(r) };
   }
 
-  /** ListPages（reply は on の相手の分だけ。on が無ければ Product Manager の分）。 */
+  /** ListPages（reply は on の相手の分だけ。on が無ければ CEO の分）。 */
   private listPages(q: URLSearchParams): NextAnswer {
     const found = [...this.pages.values()].map(p => p.record)
       .filter(r => (['project', 'key', 'kind', 'role', 'workspace'] as const).every(f => !q.has(f) || q.get(f) === r[f]))

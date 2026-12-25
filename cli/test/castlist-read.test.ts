@@ -202,7 +202,7 @@ describe('roster castlist show', () => {
     expect(text).toContain('exited');
     expect(text).toContain('claude-sonnet-5');
     expect(text).toContain('max');
-    // 線の要約: 誰に起こされたか（人の Product Manager まで上る）
+    // 線の要約: 誰に起こされたか（人の CEO まで上る）
     expect(text).toContain(`${tpm.name} → ${se.name}（launched`);
     expect(text).toContain(`${pm.name} → ${tpm.name}（launched`);
   });

@@ -30,8 +30,8 @@ export type MessageRoute = typeof MESSAGE_ROUTES[number];
 /**
  * 環境の手続き（変える前に要ること）。触ると誰が困るかで決める。
  * free: 自分だけ（どのメンバーも断りなく）／tpm: 並べて動くメンバー（DevOps Engineer メンバーだけ・TPM に相談）／
- * pm: ほかの人（DevOps Engineer メンバーだけ・Product Manager の承認が要る）／
- * pm-only: Product Manager だけ（どのメンバーも、承認があっても打てない。Product Manager が自分の terminal で直に打つ）。
+ * pm: ほかの人（DevOps Engineer メンバーだけ・CEO の承認が要る）／
+ * pm-only: CEO だけ（どのメンバーも、承認があっても打てない。CEO が自分の terminal で直に打つ）。
  * 並びは緩い順で、設定を合わせる時は後ろ（厳しい方）を取る。
  */
 export const GUARDS = ['free', 'tpm', 'ceo', 'ceo-only'] as const;
@@ -82,7 +82,7 @@ export interface InfraEnv {
   ownerIgnored?: { owner: string, from: string }[]
 }
 
-/** 持ち主の欄が判じに効く手続き（自由と PM だけは、持ち主に依らず決まる。t-sgnw）。 */
+/** 持ち主の欄が判じに効く手続き（自由と CEO だけは、持ち主に依らず決まる。t-sgnw）。 */
 export const OWNER_GUARDS: readonly Guard[] = ['tpm', 'ceo'];
 
 /** 持ち主の欄に書ける字（project の folder の名。state.ts の PROJECT_NAME と同じ形）。 */

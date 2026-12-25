@@ -36,13 +36,13 @@ async function started() {
 }
 
 describe('roster ask ceo と roster answer が、置き場のページの返事の状態を書く', () => {
-  test('レビュー待ち・上げた件（待ちの相手が Product Manager でない物）は、answer と --supersede の数に入らない', async () => {
+  test('レビュー待ち・上げた件（待ちの相手が CEO でない物）は、answer と --supersede の数に入らない', async () => {
     const s = await started();
     const url = await s.confirm('案を選ぶ');
     const other = await s.confirm('レビューの依頼書のつもり');
     expect(await pageReply(s.tpm, [other], { waiting: true, on: 'review' })).toEqual([`レビュー待ちにした: ${other}`]);
     await askCeo(s.se, { url, items: ['案の選択'], waitingFor: '案の選択' });
-    // Product Manager の返事待ちは 1 枚なので、--url が無くても答えられる
+    // CEO の返事待ちは 1 枚なので、--url が無くても答えられる
     expect(await answer(s.tpm, 't-x7k2', { text: '案 A' })).toEqual(['送った: 【answer】→ file:1（相手の手が空いた時に届く。送り直さない）', `置き場の印: 答えたにした ${url}`]);
     expect(s.state(2)).toBe('waiting');
     expect(await pageList(s.tpm, { reply: 'waiting', on: 'review' })).toHaveLength(1);

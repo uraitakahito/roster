@@ -36,7 +36,7 @@ const ceoProof = <T extends { ceoAnswer?: string, ceoQuote?: string, pmAnswer?: 
 /** やりとりの命令（状態を替える `wait`・人に見せる `show`・メッセージを送る `ask`・`report`・TPM メンバーの `answer`・`notify`・`dismiss`）を命令の木に足す。print は命令の出す行を書き出す。 */
 export function registerMessages(program: Command, print: (lines: string[]) => void): void {
   program.command('wait <kind> <what>').description(`状態 wait を替える（kind は ${Object.keys(WAIT).join('・')}）`)
-    .option('--hand', '（wait ceo）Product Manager に手の操作（画面の操作・! の 1 行）を頼んだ。頼んだ手を台帳に数える', false)
+    .option('--hand', '（wait ceo）CEO に手の操作（画面の操作・! の 1 行）を頼んだ。頼んだ手を台帳に数える', false)
     .action((name: string, what: string, options: { hand: boolean }) => {
       // 前の名の kind（pm）は、今の名（ceo）と同じに動く（書く状態の字は今の名。t-pdu8）。
       const kind = currentWaitKind(name);
@@ -128,12 +128,12 @@ export function registerMessages(program: Command, print: (lines: string[]) => v
     .option('--tag <tag>', '同じ種の出来事を数える印（繰り返せる。権限で断られた命令は 権限）', collect, [] as string[])
     .option('--severe', 'すぐ止めないと害が広がる', false)
     .action(async (text: string, options: { type: string, tag: string[], severe: boolean }) => print(await reportIncident(createContext(), { ...options, text, tags: options.tag })));
-  report.command('audit').description('【audit】（Auditor）監査のページを Product Manager へじかに報告した。記録を残し、TPM メンバーに写しを送る')
+  report.command('audit').description('【audit】（Auditor）監査のページを CEO へじかに報告した。記録を残し、TPM メンバーに写しを送る')
     .requiredOption('--url <URL>', '監査のまとめのページ（roster page put --kind audit で置いた URL）')
     .requiredOption('--summary <要点>')
-    .option('--item <題>', 'Product Manager に決めてほしい項目の題か、勧告の詳細のページ（--kind finding）の URL（繰り返せる。字が詳細の URL で始まれば、命令が題を頭に付ける）', collect, [] as string[])
+    .option('--item <題>', 'CEO に決めてほしい項目の題か、勧告の詳細のページ（--kind finding）の URL（繰り返せる。字が詳細の URL で始まれば、命令が題を頭に付ける）', collect, [] as string[])
     .action(async (options: { url: string, summary: string, item: string[] }) => print(await reportAudit(createContext(), { url: options.url, summary: options.summary, items: options.item })));
-  report.command('decided').description('【decided】（Auditor）Product Manager の決定を TPM メンバーに渡す')
+  report.command('decided').description('【decided】（Auditor）CEO の決定を TPM メンバーに渡す')
     .requiredOption('--url <URL>', '監査のまとめのページ（roster report audit の --url と同じ）')
     .option('--do <勧告の題>', 'する（TPM メンバーが課題にして振る。繰り返せる）。題か、勧告の詳細のページの URL で始まる字（題を頭に付ける。--accept・--later も）', collect, [] as string[])
     .option('--accept <勧告の題>', '受け入れる（直さない。繰り返せる）', collect, [] as string[])
@@ -167,21 +167,21 @@ export function registerMessages(program: Command, print: (lines: string[]) => v
   program.command('notify <key> <text>').description('TPM メンバーが【notify】を送る（返事は要らない）。相手に、まだ応えていない問いが 1 つあれば、それを返事の先にする')
     .option('--reply-to <id>', '返事の先のメッセージの id（まだ応えていない問いがいくつもある時に、名指す）')
     .option('--no-reply', '問いへの返事でない（返事の先を付けない）')
-    .option('--for <id>', '元の頼み（この送りを出す元になった頼み）の id を名指す（道の記録。Product Manager の答えから出た送りなど。知らせでは、命令は元の頼みを選ばず、時刻でも付けない）')
+    .option('--for <id>', '元の頼み（この送りを出す元になった頼み）の id を名指す（道の記録。CEO の答えから出た送りなど。知らせでは、命令は元の頼みを選ばず、時刻でも付けない）')
     .action(async (key: string, text: string, options: { replyTo?: string, reply: boolean, for?: string }) => print(await notify(createContext(), key, {
       text,
       ...(options.replyTo === undefined ? {} : { replyTo: options.replyTo }),
       ...(options.reply ? {} : { noReply: true }),
       ...(options.for === undefined ? {} : { cause: { for: options.for } }),
     })));
-  const other = program.command('other-tpm').description('TPM メンバーが、ほかの project の TPM メンバーへじかに送る（相手からの物は仲間の知らせで、Product Manager の決定・承認の代わりにならない）');
+  const other = program.command('other-tpm').description('TPM メンバーが、ほかの project の TPM メンバーへじかに送る（相手からの物は仲間の知らせで、CEO の決定・承認の代わりにならない）');
   other.command('ask <project> <text>').description('【ask-other-tpm】問い・頼みを送る（返事を待つ）。project は相手の project の folder の名')
     .requiredOption('--waiting-for <what>', '何を待つか（状態に出す）')
     .option('--key <key>', '関わる課題の Key（時系列のページに載る。無ければ TPM メンバーの Key）')
-    .option('--ceo-answer <id>', 'Product Manager の決定を伝える時: その決定を写した【answer】の id（--ceo-quote と一緒に）')
-    .option('--ceo-quote <text>', 'Product Manager の決定を伝える時: その【answer】の「」の中の字（まるごと）')
+    .option('--ceo-answer <id>', 'CEO の決定を伝える時: その決定を写した【answer】の id（--ceo-quote と一緒に）')
+    .option('--ceo-quote <text>', 'CEO の決定を伝える時: その【answer】の「」の中の字（まるごと）')
     .addOption(hidden('--pm-answer <id>')).addOption(hidden('--pm-quote <text>'))
-    .option('--for <id>', '元の頼み（この送りを出す元になった頼み）の id を名指す（道の記録。Product Manager の答えから出た送りなど。命令は時刻では付けない）')
+    .option('--for <id>', '元の頼み（この送りを出す元になった頼み）の id を名指す（道の記録。CEO の答えから出た送りなど。命令は時刻では付けない）')
     .action(async (project: string, text: string, options: { waitingFor: string, key?: string, pmAnswer?: string, pmQuote?: string, ceoAnswer?: string, ceoQuote?: string, for?: string }) => {
       const ctx = createContext();
       const notes: string[] = [];
@@ -191,12 +191,12 @@ export function registerMessages(program: Command, print: (lines: string[]) => v
   other.command('notify <project> <text>').description('【notify-other-tpm】知らせ・問いへの答えを送る（返事は要らない）。相手から来た、まだ答えていない【ask-other-tpm】が 1 つあれば、それを返事の先にする')
     .option('--reply-to <id>', '答える【ask-other-tpm】の id（まだ答えていない問いがいくつもある時に、名指す）')
     .option('--no-reply', '問いへの答えでない（返事の先を付けない）')
-    .option('--escalated', '2 人で決まらず、Product Manager に上げた事の知らせ（調整役を足す目安に数える）', false)
+    .option('--escalated', '2 人で決まらず、CEO に上げた事の知らせ（調整役を足す目安に数える）', false)
     .option('--key <key>', '関わる課題の Key（時系列のページに載る。無ければ TPM メンバーの Key）')
-    .option('--ceo-answer <id>', 'Product Manager の決定を伝える時: その決定を写した【answer】の id（--ceo-quote と一緒に）')
-    .option('--ceo-quote <text>', 'Product Manager の決定を伝える時: その【answer】の「」の中の字（まるごと）')
+    .option('--ceo-answer <id>', 'CEO の決定を伝える時: その決定を写した【answer】の id（--ceo-quote と一緒に）')
+    .option('--ceo-quote <text>', 'CEO の決定を伝える時: その【answer】の「」の中の字（まるごと）')
     .addOption(hidden('--pm-answer <id>')).addOption(hidden('--pm-quote <text>'))
-    .option('--for <id>', '元の頼み（この送りを出す元になった頼み）の id を名指す（道の記録。Product Manager の答えから出た送りなど。命令は時刻では付けない）')
+    .option('--for <id>', '元の頼み（この送りを出す元になった頼み）の id を名指す（道の記録。CEO の答えから出た送りなど。命令は時刻では付けない）')
     .action(async (project: string, text: string, options: { replyTo?: string, reply: boolean, escalated: boolean, key?: string, pmAnswer?: string, pmQuote?: string, ceoAnswer?: string, ceoQuote?: string, for?: string }) => {
       const ctx = createContext();
       const notes: string[] = [];
@@ -213,11 +213,11 @@ export function registerMessages(program: Command, print: (lines: string[]) => v
     const words = renamedFlag(ctx, notes, '--ceo', '--pm', options.ceo, options.pm) ?? '';
     return [...notes, ...otherTpmSwitch(ctx, project, on, words)];
   };
-  other.command('off <project>').description('Product Manager の言葉で、その project の TPM メンバーとの間の送りを、両向きとも止める')
-    .option('--ceo <words>', 'Product Manager の言葉（原文のまま。必ず書く）').addOption(hidden('--pm <words>'))
+  other.command('off <project>').description('CEO の言葉で、その project の TPM メンバーとの間の送りを、両向きとも止める')
+    .option('--ceo <words>', 'CEO の言葉（原文のまま。必ず書く）').addOption(hidden('--pm <words>'))
     .action((project: string, options: { pm?: string, ceo?: string }) => print(switchTo(project, false, options)));
-  other.command('on <project>').description('Product Manager の言葉で、止めた送りを戻す（命令が線で止めた時も、戻すのはこれだけ）')
-    .option('--ceo <words>', 'Product Manager の言葉（原文のまま。必ず書く）').addOption(hidden('--pm <words>'))
+  other.command('on <project>').description('CEO の言葉で、止めた送りを戻す（命令が線で止めた時も、戻すのはこれだけ）')
+    .option('--ceo <words>', 'CEO の言葉（原文のまま。必ず書く）').addOption(hidden('--pm <words>'))
     .action((project: string, options: { pm?: string, ceo?: string }) => print(switchTo(project, true, options)));
   program.command('dismiss <key>').description('TPM メンバーが【dismiss】を送る')
     .option('--handover', 'メンバーの交代のため（メンバーは課題を閉じない）', false)

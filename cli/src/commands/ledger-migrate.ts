@@ -84,11 +84,11 @@ function legacyOf(incident: Incident, n: number): Legacy {
   return { ...(rest as Legacy), n };
 }
 
-/** 移しを打てるのは、役割の無い session（TPM メンバー・Product Manager の terminal）と Software Engineer メンバー。 */
+/** 移しを打てるのは、役割の無い session（TPM メンバー・CEO の terminal）と Software Engineer メンバー。 */
 function requireMigrator(ctx: Context): void {
   const role = roleOf(ctx.env);
   if (role !== undefined && role !== 'software-engineer') {
-    throw new TpmError('台帳を移す（roster incident migrate）のは、TPM メンバー・Product Manager・Software Engineer メンバーです');
+    throw new TpmError('台帳を移す（roster incident migrate）のは、TPM メンバー・CEO・Software Engineer メンバーです');
   }
 }
 
@@ -387,7 +387,7 @@ export function migrateUndo(ctx: Context): string[] {
 
 /** `roster incident migrate` を命令の木に足す。 */
 export function registerMigrate(incident: Command, print: (lines: string[]) => void): void {
-  incident.command('migrate').description('project ごとの古い台帳を、roster を動かす環境に 1 つの台帳（ledger/）へ 1 度だけ移す（TPM メンバー・Product Manager・Software Engineer メンバー）')
+  incident.command('migrate').description('project ごとの古い台帳を、roster を動かす環境に 1 つの台帳（ledger/）へ 1 度だけ移す（TPM メンバー・CEO・Software Engineer メンバー）')
     .option('--keep <状態の folder の名>', '番号を残す project（既定は打った居場所の project）')
     .option('--dry-run', '書かずに、振る番号と件数だけを出す')
     .option('--check', '移した後に、古い folder に増えた件・替わった件が無いかを見る（読むだけ）')
