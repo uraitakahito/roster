@@ -148,7 +148,7 @@ Codex CLI で動くメンバー（今はレビューのメンバーだけ）は�
 
 ### 環境の手続き
 
-`guard` には手続き（その環境を変える前に要ること。変えると誰が困るかで決める）を書く。手続きを踏んでいない命令は、guard（`roster guard`）が実行の前に止める（[メンバーのあいだの決まり](/protocol/#guard)）。
+`guard` には手続き（その環境を変える前に要ること。変えると誰が困るかで決める）を書く。guard（`roster guard`）が実行の前に止めるのは、変えてよいメンバーでない手・承認の無い `pm` の手・`pm-only` の手（[メンバーのあいだの決まり](/protocol/#guard)）。下の表の「TPM メンバーに相談」は DevOps Engineer メンバーが自分で踏む手順で、guard は相談したかを見ない（DevOps Engineer メンバーの手は通す）。
 
 project の folder と、集める folder（`folders`。無ければ直下の folder）の設定を合わせても、共有の物（roster を動かす環境に 1 つの台帳・NATS・ページの置き場・画面のサーバー・builder など 10 名。[運用の「ほかの project で使う」](/operations/#ほかの-project-で使う)）の宣言が足りないか古いと、`roster start` が警告の枠を出す（止めはしない）。宣言が無い project では、共有の環境を止める命令を guard が止めないため（ほかの project で TPM メンバーを起こした時に起きる。AI-61）。古いとは、写す元（下）の宣言の `match` の項目が欠けているか、`guard` が写す元より弱いこと。`roster hello` は、この警告を出さない（t-c36s）。
 
