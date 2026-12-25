@@ -48,6 +48,31 @@ describe('roster other-tpm ask', () => {
     expect(a.office.log.some(m => m.text.startsWith('【ask-other-tpm】'))).toBe(false);
   });
 
+  test('送り手の名は、名乗った時の題（title が director の project なら Director of Engineering）。相手から来た物を探す名も同じ（t-sgnw）', async () => {
+    const home = realpathSync(mkdtempSync(join(tmpdir(), 'roster-pair-')));
+    const a = world({ title: 'director' }, {}, {}, { name: 'engineering', stateHome: home });
+    const b = world({}, {}, {}, { name: 'ai', stateHome: home });
+    a.connect(space(b), b.office);
+    b.connect(space(a), a.office);
+    await hello(a.tpm);
+    await hello(b.tpm);
+    await otherTpmAsk(a.tpm, 'ai', { text: '共有の環境の順を決めた', waitingFor: '受けたか' });
+    expect(b.office.log.at(-1)?.from).toBe('engineering｜Director of Engineering');
+    // 相手（ai）から送る前の検査は、まだ渡っていない Director からの物で止まる（名が揃っている）。
+    await expect(otherTpmNotify(b.tpm, 'engineering', { text: '受けた' })).rejects.toThrow(/engineering の TPM メンバーから、まだ読んでいないメッセージが 1 件/);
+  });
+
+  test('前の版で名乗った記録（題が無い）なら、送り手の名も、相手が探す名も、project から既定の題を組む（t-sgnw）', async () => {
+    const { a, b } = await pair();
+    const old: TpmRecord = { ...a.tpm.state.read<TpmRecord>('tpm.jsonc')! };
+    delete old.title;
+    a.tpm.state.write('tpm.jsonc', old);
+    await otherTpmAsk(a.tpm, 'web-capture', { text: '前の版の記録から', waitingFor: '受けたか' });
+    expect(b.office.log.at(-1)?.from).toBe('ai｜Technical Program Manager');
+    // 相手（web-capture）の送る前の検査も、a の記録の既定の題で、まだ渡っていない物を見る。
+    await expect(otherTpmNotify(b.tpm, 'ai', { text: '受けた' })).rejects.toThrow(/ai の TPM メンバーから、まだ読んでいないメッセージが 1 件/);
+  });
+
   test('置き場の記録には、宛先の project（toProject。相手の状態の folder の名）を写す。答えの【notify-other-tpm】も同じ', async () => {
     const { a, b } = await pair();
     await otherTpmAsk(a.tpm, 'web-capture', { text: '用意の頼み', waitingFor: '用意' });
