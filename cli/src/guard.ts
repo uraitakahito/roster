@@ -88,8 +88,8 @@ const DIRECT: [pattern: RegExp, instead: string][] = [
   // herdr（herdr-core の hc と、Herdr.app の herdr-app do）: 読むだけの命令のほかは、みな止める（居場所を起こす・閉じる・字を送る・label を替える・core を止める）。
   [HC_CHANGES, 'roster assign・roster close（TPM メンバー。メンバーは roster ask tpm で頼む）、roster ask …・roster report …、roster wait（読むだけの hc ls・get・read・wait・events・templates・schema・server status は通る。命令ごとの help は hc help <命令>）'],
   [/^herdr-app(?: -\S+)* do\b/, 'roster wait <work|pm|tpm> "<何を>"（居場所の題と待ちの字は、roster の命令が Herdr.app に写す）'],
-  [/^acli jira workitem (comment create|transition)\b/, 'roster report …・roster ask pm・roster answer（記録は命令が書く）'],
-  [/^gh issue (comment|close)\b/, 'roster report …・roster ask pm・roster answer（記録は命令が書く）'],
+  [/^acli jira workitem (comment create|transition)\b/, 'roster report …・roster ask ceo・roster answer（記録は命令が書く）'],
+  [/^gh issue (comment|close)\b/, 'roster report …・roster ask ceo・roster answer（記録は命令が書く）'],
 ];
 
 /** 置き場のページと file を消す要求（curl の DELETE）。 */
@@ -1169,7 +1169,7 @@ export function judgeEnv(name: string, env: InfraEnv, who: Who, approval: Approv
   const { role } = who;
   if (env.guard === 'free') return { allow: true };
   if (env.guard === 'ceo-only') {
-    return { allow: false, reason: `環境 ${envLabel(name, env)} の手は Product Manager だけのものです（どのメンバーも、承認があっても打てない）。Product Manager が自分の terminal で直に打ちます。打ってほしい 1 行と訳を確認のページに書き（roster page put）、roster ask pm で送ってください。` };
+    return { allow: false, reason: `環境 ${envLabel(name, env)} の手は Product Manager だけのものです（どのメンバーも、承認があっても打てない）。Product Manager が自分の terminal で直に打ちます。打ってほしい 1 行と訳を確認のページに書き（roster page put）、roster ask ceo で送ってください。` };
   }
   if (role !== INFRA_ROLE) {
     return { allow: false, reason: `環境 ${envLabel(name, env)} を変えてよいのは DevOps Engineer メンバーだけです。roster ask devops --what … --why … で TPM メンバーに頼んでください。` };
@@ -1181,7 +1181,7 @@ export function judgeEnv(name: string, env: InfraEnv, who: Who, approval: Approv
   const expired = approval === undefined ? '' : `（承認は ${approval.until} で切れた）`;
   return {
     allow: false,
-    reason: `環境 ${envLabel(name, env)} は、ほかの人と共有です。変えるには Product Manager の承認が要ります${expired}。何を・なぜ・何が止まるかを確認のページに書き（roster page put）、roster ask pm で送ってください。承認されたら TPM メンバーが roster infra approve ${name} で承認を書きます。`,
+    reason: `環境 ${envLabel(name, env)} は、ほかの人と共有です。変えるには Product Manager の承認が要ります${expired}。何を・なぜ・何が止まるかを確認のページに書き（roster page put）、roster ask ceo で送ってください。承認されたら TPM メンバーが roster infra approve ${name} で承認を書きます。`,
   };
 }
 

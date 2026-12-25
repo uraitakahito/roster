@@ -7,7 +7,7 @@ import { missingCastlistWarning } from '../src/castlist.ts';
 import { auditBegin, auditFresh, auditStart } from '../src/commands/audit.ts';
 import { incidentAdd } from '../src/commands/incident.ts';
 import { pagePut } from '../src/commands/page.ts';
-import { askPm, askTpm, dismiss, notify, reportAudit, reportDecided, reportDocFix, reportDone, reportEnd, reportIncident, reportMerged } from '../src/commands/messages.ts';
+import { askCeo, askTpm, dismiss, notify, reportAudit, reportDecided, reportDocFix, reportDone, reportEnd, reportIncident, reportMerged } from '../src/commands/messages.ts';
 import { hello } from '../src/commands/role-side.ts';
 import { assign, close, roles } from '../src/commands/tpm-side.ts';
 import type { Context } from '../src/context.ts';
@@ -311,7 +311,7 @@ describe('誰が打てるか', () => {
       ['roster report end', () => reportEnd(w.auditor, { prs: [], removed: [], left: 'なし' })],
       ['roster report merged', () => reportMerged(w.auditor, { pr: 'https://github.com/o/r/pull/7', note: 'x' })],
       ['roster report doc-fix', () => reportDocFix(w.auditor, { pr: 'https://github.com/o/r/pull/7', note: 'x' })],
-      ['roster ask pm', () => askPm(w.auditor, { url: PAGE, items: ['x'], waitingFor: 'x' })],
+      ['roster ask ceo', () => askCeo(w.auditor, { url: PAGE, items: ['x'], waitingFor: 'x' })],
     ] as const) await expect(async () => await run(), command).rejects.toThrow(`Auditor は ${command} を打ちません`);
     expect(w.posted('tpm')).toEqual([]);
     expect((await askTpm(w.auditor, { text: 'この件の依頼書の URL を教えてほしい', waitingFor: '依頼書の URL' }))[0]).toBe('送った: 【ask-tpm】→ file:tpm（相手の手が空いた時に届く。送り直さない）');

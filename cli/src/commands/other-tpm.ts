@@ -145,7 +145,7 @@ function recentCount(ctx: Context, peer: Peer): number {
 function assertBody(text: string): void {
   if (text.trim() === '') throw new TpmError('本文を書いてください。送っていません');
   // 字の形を揃え（NFKC）、空白とゼロ幅の字を除いてから見る（「照らした :」「照 らした:」・ゼロ幅の字を挟んで、すり抜けさせない）。
-  if (CHECK_WORDS.test(text.normalize('NFKC').replaceAll(/[\s\u200B-\u200D\u2060\uFEFF]/gu, ''))) throw new TpmError('本文に「照らし」と「:」の続く字があります。照らしの行は命令が足すので、本文には書かないでください（Product Manager の決定を伝えるなら --pm-answer と --pm-quote）。送っていません');
+  if (CHECK_WORDS.test(text.normalize('NFKC').replaceAll(/[\s\u200B-\u200D\u2060\uFEFF]/gu, ''))) throw new TpmError('本文に「照らし」と「:」の続く字があります。照らしの行は命令が足すので、本文には書かないでください（Product Manager の決定を伝えるなら --ceo-answer と --ceo-quote）。送っていません');
 }
 
 /** 「」の外の組の中の字を、みな返す（「」の中の「」は、外の組の中の字に入る）。 */
@@ -168,16 +168,16 @@ export function outerQuotes(text: string): string[] {
 }
 
 /**
- * Product Manager の決定の照らし（--pm-answer・--pm-quote）。本文の終わりに足す行を返す。
+ * Product Manager の決定の照らし（--ceo-answer・--ceo-quote）。本文の終わりに足す行を返す。
  * answer は自分の log.jsonl の【answer】の id で、quote は、その【answer】の「」1 つの中の字とまるごと同じでなければ断る（部分の一致は受けない）。
  * 照らせるのは「送り手の TPM メンバーの記録と合う」ことまで（【answer】の字は TPM メンバーが写した物）。
  */
-function pmLines(ctx: Context, answer: string | undefined, quote: string | undefined): string[] {
+function ceoLines(ctx: Context, answer: string | undefined, quote: string | undefined): string[] {
   if (answer === undefined && quote === undefined) return ['Product Manager の決定の照らし: 無し'];
-  if (answer === undefined || quote === undefined) throw new TpmError('--pm-answer と --pm-quote は一緒に書いてください。送っていません');
+  if (answer === undefined || quote === undefined) throw new TpmError('--ceo-answer と --ceo-quote は一緒に書いてください。送っていません');
   const line = sentLog(ctx.state).find(l => l.id === answer);
-  if (line?.heading !== 'answer') throw new TpmError(`--pm-answer の ${answer} は、この project の送った記録の【answer】ではありません。送っていません`);
-  if (!outerQuotes(line.text).includes(quote)) throw new TpmError(`--pm-quote の字が、【answer】${answer} の「」の中の字とまるごと合いません（部分の一致は受けない。「」の中を、そのまま写してください）。送っていません`);
+  if (line?.heading !== 'answer') throw new TpmError(`--ceo-answer の ${answer} は、この project の送った記録の【answer】ではありません。送っていません`);
+  if (!outerQuotes(line.text).includes(quote)) throw new TpmError(`--ceo-quote の字が、【answer】${answer} の「」の中の字とまるごと合いません（部分の一致は受けない。「」の中を、そのまま写してください）。送っていません`);
   return [`「${quote}」`, `照らした: 送り手の TPM メンバーの記録と合う（【answer】${answer}・${line.at}）`];
 }
 
@@ -284,8 +284,8 @@ export interface OtherAskOptions {
   text: string
   waitingFor: string
   key?: string
-  pmAnswer?: string
-  pmQuote?: string
+  ceoAnswer?: string
+  ceoQuote?: string
   /** 元の頼みの id（--for。Product Manager の答えから出た頼みなど。時刻では付けない。route.ts）。 */
   for?: string
 }
@@ -293,7 +293,7 @@ export interface OtherAskOptions {
 /** 【ask-other-tpm】ほかの project の TPM メンバーへ、問い・頼みを送る（返事を待つ）。 */
 export async function otherTpmAsk(ctx: Context, project: string, options: OtherAskOptions): Promise<string[]> {
   if (options.waitingFor.trim() === '') throw new TpmError('--waiting-for に、何を待つかを書いてください。送っていません');
-  const pm = pmLines(ctx, options.pmAnswer, options.pmQuote);
+  const pm = ceoLines(ctx, options.ceoAnswer, options.ceoQuote);
   // 名指した元の頼みの道に入る（無ければ、この頼みが道を開く。ほかの project の TPM メンバーは、送った行の道の id で同じ道に返す）。
   const caused = chooseCause(ctx, options.for === undefined ? {} : { for: options.for });
   const peer = await prepare(ctx, 'roster other-tpm ask', project, options.text);
@@ -308,8 +308,8 @@ export interface OtherNotifyOptions {
   noReply?: boolean
   escalated?: boolean
   key?: string
-  pmAnswer?: string
-  pmQuote?: string
+  ceoAnswer?: string
+  ceoQuote?: string
   /** 元の頼みの id（--for。route.ts）。 */
   for?: string
 }
@@ -346,7 +346,7 @@ const firstLine = (text: string): string => (text.split('\n')[1] ?? '').slice(0,
 
 /** 【notify-other-tpm】ほかの project の TPM メンバーへ、知らせ・問いへの答えを送る（返事は要らない）。 */
 export async function otherTpmNotify(ctx: Context, project: string, options: OtherNotifyOptions): Promise<string[]> {
-  const pm = pmLines(ctx, options.pmAnswer, options.pmQuote);
+  const pm = ceoLines(ctx, options.ceoAnswer, options.ceoQuote);
   const peer = await prepare(ctx, 'roster other-tpm notify', project, options.text);
   const reply = replyOf(ctx, peer, options);
   // 道: 名指せばその道。答えなら、相手の頼みの道（相手の log.jsonl の行の道の id）に入る。どちらでもない知らせは、道に入らない（既定）。
@@ -360,7 +360,7 @@ export async function otherTpmNotify(ctx: Context, project: string, options: Oth
 /** 止める・戻す（Product Manager の言葉を添える）。 */
 export function otherTpmSwitch(ctx: Context, project: string, on: boolean, pm: string): string[] {
   requireTpmSide(ctx, `roster other-tpm ${on ? 'on' : 'off'}`);
-  if (pm.trim() === '') throw new TpmError('--pm に、Product Manager の言葉を原文のまま書いてください');
+  if (pm.trim() === '') throw new TpmError('--ceo に、Product Manager の言葉を原文のまま書いてください');
   const peer = peerOf(ctx, project);
   if (on) {
     const was = offMark(ctx, peer);
@@ -374,7 +374,7 @@ export function otherTpmSwitch(ctx: Context, project: string, on: boolean, pm: s
   }
   writeOff(ctx, peer, { at: ctx.now().toISOString(), by: 'ceo', ceo: pm, from: ownSpace(ctx) });
   ctx.state.append('other-tpm/switches.jsonl', { at: ctx.now().toISOString(), peer: peer.space, on: false, ceo: pm });
-  return [`${peer.name} の TPM メンバーとの間の送りを、両向きとも止めました。戻すのは roster other-tpm on ${peer.name} --pm "<Product Manager の言葉>"。箱に残った物は、今のまま渡ります`];
+  return [`${peer.name} の TPM メンバーとの間の送りを、両向きとも止めました。戻すのは roster other-tpm on ${peer.name} --ceo "<Product Manager の言葉>"。箱に残った物は、今のまま渡ります`];
 }
 
 /** 時刻を `12-24 20:09Z` の形に。 */

@@ -161,7 +161,7 @@ project の folder と、集める folder（`folders`。無ければ直下の fo
 | `free` | 自分だけ | どのメンバーも | 無し |
 | `tpm` | 並べて動いているほかのメンバー | DevOps Engineer メンバーだけ | TPM メンバーに相談 |
 | `pm` | ほかの人・ほかのチーム | DevOps Engineer メンバーだけ | Product Manager の承認（TPM メンバーが `roster infra approve <環境> --minutes <分>` で承認を書く） |
-| `pm-only` | Product Manager が自分の手に取っておく物（起こす・止める・data を消すなど） | どのメンバーも打てない（TPM メンバー・DevOps Engineer メンバー・Auditor も。`roster infra run` も止まり、`roster infra approve` も書けない） | Product Manager が自分の terminal で直に打つ。メンバーは、打ってほしい 1 行を確認のページに書いて `roster ask pm` で送る |
+| `pm-only` | Product Manager が自分の手に取っておく物（起こす・止める・data を消すなど） | どのメンバーも打てない（TPM メンバー・DevOps Engineer メンバー・Auditor も。`roster infra run` も止まり、`roster infra approve` も書けない） | Product Manager が自分の terminal で直に打つ。メンバーは、打ってほしい 1 行を確認のページに書いて `roster ask ceo` で送る |
 
 ### 環境の持ち主
 

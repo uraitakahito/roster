@@ -1,5 +1,5 @@
 // 置き場のページの、返事の状態（返事待ち・答えた）を書く・読む。
-// roster ask pm が確認のページを返事待ちにし、roster answer が答えたにする。Product Manager は、ページの一覧（画面のサーバーの http://127.0.0.1:8803/pages/）の印と件数で、返事が要るページを見分ける。
+// roster ask ceo が確認のページを返事待ちにし、roster answer が答えたにする。Product Manager は、ページの一覧（画面のサーバーの http://127.0.0.1:8803/pages/）の印と件数で、返事が要るページを見分ける。
 // 待ちの相手: レビューの依頼書はレビューのメンバーを、上げたレビューは TPM メンバーを待つ（review-marks.ts）。Product Manager の数には入らない。
 // 状態を書けない時（置き場が止まっている）でも、メッセージを送る命令は止めない（印は付かないだけ）。
 import { basename } from 'node:path';
@@ -114,7 +114,7 @@ export const WAITING_PAGES: Record<Party, string> = {
 };
 
 /**
- * メッセージを送る命令（ask pm・answer・ask review・report review・ask tpm --review）が、状態を書いた結果を 1 行で出す。書けなくても止まらない。
+ * メッセージを送る命令（ask ceo・answer・ask review・report review・ask tpm --review）が、状態を書いた結果を 1 行で出す。書けなくても止まらない。
  * done は、書けた時の行（既定は「（状態の名）にした」）。on は待ちの相手。
  */
 export async function replyLine(ctx: Context, url: string, state: ReplyState, done?: string, on: Party = 'ceo'): Promise<string[]> {

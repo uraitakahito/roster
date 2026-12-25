@@ -75,7 +75,7 @@ function refusal(r: Reply): string {
  * ほかの project の TPM メンバーへ送った行（otherProject。相手の状態の folder の名）は、宛先の project（toProject。pagetray 4.1.0 から）にも写す（形が合う時だけ）。
  * 道の欄（routeId・causeId・causeBy・ceoInputAt。pagetray 4.2.0 から）も、形が合う時だけ写す。4.2.0 より前の置き場は、知らない欄を読み捨てる（置けて、欄だけが無い）。
  * outside の行に道の id は書かない（置き場が 400 で断る。route.ts もそう作るが、前の版の行の写し直しで混ざらないよう、ここでも外す）。
- * relayedAt は、【ask-pm】の行に後から書き足す時だけ（{@link copyRelayed}）。
+ * relayedAt は、【ask-ceo】の行に後から書き足す時だけ（{@link copyRelayed}）。
  * 送り手の付随する id は、ページを置く時と同じ（store.ts の sender）。それを置き場が castlist に聞けない（503）・castlist に登録が無いと断った（400 の /sessionRef）時は、
  * 付随する id を外して 1 度だけ置き直す（送り手が空の記録になる）。
  * progress があれば、送った後の進みの書き足し（状態と、届いた時刻・道・回数を足す）。送った側の書き込みではないので、送り手の付随する id は付けない。
@@ -160,7 +160,7 @@ function track(ctx: Context, sent: Sent, putting: Promise<Pick<MessageRecordNote
 }
 
 /**
- * 【ask-pm】の行に、TPM メンバーが Product Manager に伝えた時刻（relayedAt。pagetray 4.2.0 から）を書き足し始める（待たない。{@link copyMessageRecord} と同じ）。
+ * 【ask-ceo】の行に、TPM メンバーが Product Manager に伝えた時刻（relayedAt。pagetray 4.2.0 から）を書き足し始める（待たない。{@link copyMessageRecord} と同じ）。
  * 状態は送った時のまま（waiting か carried。置き場は弱い状態に戻さないので、届いた記録を替えない）。送り手の付随する id は付けない。
  */
 export function copyRelayed(ctx: Context, sent: Sent, at: string): void {

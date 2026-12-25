@@ -293,11 +293,11 @@ describe('命令の一覧', () => {
     expect(now.status).toBe(r.status);
   });
 
-  test('新しい名 ask ceo・wait ceo は、help に出さずに前の名 ask pm・wait pm と同じに動く（C1。t-pdu8）', () => {
+  test('前の名 ask pm・wait pm は、help に出さずに今の名 ask ceo・wait ceo と同じに動く（C2。t-pdu8）', () => {
     const help = spawnSync(entry, ['ask', '--help'], { cwd: scratch, encoding: 'utf8', env: env() });
-    expect(help.stdout).toMatch(/^ {2}pm /m);
-    expect(help.stdout).not.toMatch(/\bceo\b/);
-    // 空の folder で打つので、どちらも Key の無さで止まる。新しい名が前の名と同じ所まで通ることだけを見る。
+    expect(help.stdout).toMatch(/^ {2}ceo /m);
+    expect(help.stdout).not.toMatch(/\bpm\b/);
+    // 空の folder で打つので、どちらも Key の無さで止まる。前の名が今の名と同じ所まで通ることだけを見る。
     const at = { cwd: folder(null), encoding: 'utf8' as const, env: { ...withoutRosterEnv(process.env), XDG_STATE_HOME: join(scratch, 'xdg-state'), ROSTER_STATE: mkdirp(join(scratch, 'state')) } };
     const ask = (name: string) => spawnSync(entry, ['ask', name, '--url', 'http://127.0.0.1:8801/p/k/confirm-1.html', '--item', '案', '--waiting-for', '案'], at);
     const [pm, ceo] = [ask('pm'), ask('ceo')];

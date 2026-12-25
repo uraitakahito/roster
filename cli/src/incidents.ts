@@ -24,7 +24,7 @@ export function incidentType(value: string): IncidentType {
 
 /**
  * 件がどこから入ったか。add は TPM メンバーが書いた、report はメンバーが書いた（【incident】）、
- * remaining は【done】の「残り」・【end】の「残っている物」、pm-hand は Product Manager に頼んだ手の操作（`roster wait pm --hand`）、
+ * remaining は【done】の「残り」・【end】の「残っている物」、pm-hand は Product Manager に頼んだ手の操作（`roster wait ceo --hand`）、
  * watch は命令が見つけたたまに落ちる試験（roster watch・roster report merged。t-q49q）。
  */
 export type IncidentSource = 'add' | 'report' | 'remaining' | 'ceo-hand' | 'watch';
@@ -289,7 +289,7 @@ export function addIncident(ctx: Context, fields: NewIncident): Incident {
 }
 
 /**
- * 未決の件に、同じ中身の続き（【end】の「残っている物」・`roster wait pm --hand` の打ち直し）を寄せ、新しい件を作らない。
+ * 未決の件に、同じ中身の続き（【end】の「残っている物」・`roster wait ceo --hand` の打ち直し）を寄せ、新しい件を作らない。
  * 続きの字（body）が件の事実にもう入っていれば、足さない。寄せた後の件を返す。
  */
 export function foldIntoIncident(ctx: Context, incident: Incident, more: string, body: string): Incident {

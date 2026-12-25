@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, test, vi } from 'vitest';
 import { memberOf } from '../src/castlist.ts';
-import { askPm, dismiss, reportDone, reportEnd } from '../src/commands/messages.ts';
+import { askCeo, dismiss, reportDone, reportEnd } from '../src/commands/messages.ts';
 import { hello } from '../src/commands/role-side.ts';
 import { memberAdd, memberClose } from '../src/commands/member.ts';
 import { collect } from '../src/commands/timeline.ts';
@@ -321,9 +321,9 @@ describe('repo のメンバーの後始末', () => {
     ]);
   });
 
-  test('repo のメンバーは roster ask pm を打てない（確認は Tech Lead メンバーがまとめる）', async () => {
+  test('repo のメンバーは roster ask ceo を打てない（確認は Tech Lead メンバーがまとめる）', async () => {
     const w = await tracked();
-    await expect(askPm(w.member, { url: 'https://claude.ai/artifact/c1', items: ['案'], waitingFor: '案' })).rejects.toThrow(/^repo のメンバー（gh-12\.pagetray）は roster ask pm を打ちません.*roster ask lead で Tech Lead メンバー（gh-12）に送ってください/);
+    await expect(askCeo(w.member, { url: 'https://claude.ai/artifact/c1', items: ['案'], waitingFor: '案' })).rejects.toThrow(/^repo のメンバー（gh-12\.pagetray）は roster ask ceo を打ちません.*roster ask lead で Tech Lead メンバー（gh-12）に送ってください/);
     expect(bodies(w)).toEqual([]);
     expect(w.posted('file:tpm')).toEqual([]);
   });

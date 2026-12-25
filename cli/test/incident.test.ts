@@ -116,7 +116,7 @@ describe('台帳に書く', () => {
     ]);
   });
 
-  test('roster wait pm --hand は、頼んだ手を pm-hand の件として数える。wait pm のほかには付けられない', async () => {
+  test('roster wait ceo --hand は、頼んだ手を pm-hand の件として数える。wait pm のほかには付けられない', async () => {
     const w = await started();
     expect(wait(w.tpm, 'ceo', 'Jira の画面でコンポーネントを付ける', { hand: true })).toEqual([
       '状態: 回答待ち(CEO): Jira の画面でコンポーネントを付ける',
@@ -125,11 +125,11 @@ describe('台帳に書く', () => {
     ]);
     wait(w.tpm, 'ceo', '指示');
     expect(wait(w.tpm, 'ceo', '! の 1 行', { hand: true }).at(-1)).toBe('ceo-hand: これで 2 件目（前: #1 tpm）');
-    expect(() => wait(w.tpm, 'work', '実装', { hand: true })).toThrow(/--hand は roster wait pm だけ/);
+    expect(() => wait(w.tpm, 'work', '実装', { hand: true })).toThrow(/--hand は roster wait ceo だけ/);
     expect(readIncidents(w.tpm)).toHaveLength(2);
   });
 
-  test('roster wait pm --hand の打ち直しは、前の wait がその頼みのままなら、同じ件に寄せる', async () => {
+  test('roster wait ceo --hand の打ち直しは、前の wait がその頼みのままなら、同じ件に寄せる', async () => {
     const w = await started();
     wait(w.tpm, 'ceo', '/tpm の呼び直しと最初の監査', { hand: true });
     // 同じ字の打ち直しは、件の字も変えない

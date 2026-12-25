@@ -322,7 +322,7 @@ describe('環境の手続き', () => {
     expect(ask('aws s3 rm x', 'devops-engineer')).toEqual({ allow: false, reason: expect.stringContaining('roster infra approve aws-staging') as string });
     expect(ask('aws s3 rm x', 'devops-engineer', expired)).toEqual({ allow: false, reason: expect.stringContaining('承認は 2026-11-20T11:59:59.000Z で切れた') as string });
     expect(ask('container stop castlist', 'devops-engineer')).toEqual({ allow: false, reason: expect.stringContaining('Product Manager が自分の terminal で') as string });
-    expect(ask('container stop castlist', 'devops-engineer')).toEqual({ allow: false, reason: expect.stringContaining('roster ask pm') as string });
+    expect(ask('container stop castlist', 'devops-engineer')).toEqual({ allow: false, reason: expect.stringContaining('roster ask ceo') as string });
   });
 
   // castlist の repo の設定に足す 2 つ（t-gbh2 plan-3）。--migrate は 2 つの環境に当たるので、TPM に相談と PM の承認の両方を満たす。

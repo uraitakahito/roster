@@ -329,7 +329,7 @@ async function assignMember(ctx: Context, subjectKey: string, options: AssignOpt
   if (options.issue !== undefined && !ctx.tracker.owns(options.issue)) {
     throw new TpmError(`${options.issue} に記録を書く課題管理が、どの設定にもありません（読んだ設定: ${describeTrackers(ctx.config.sources)}）。記録するなら、その課題を扱う repo の .claude/roles/config.jsonc に "tracker"（jira・github）を書いてください`);
   }
-  const castlistHint = [`この 1 行を Product Manager に頼み、roster wait pm "castlist を起こす" --hand で待ってから、もう 1 度 roster assign を打ってください。`];
+  const castlistHint = [`この 1 行を Product Manager に頼み、roster wait ceo "castlist を起こす" --hand で待ってから、もう 1 度 roster assign を打ってください。`];
   // Staff Engineer メンバーの起こし直し（返っていない頼みがあるのにメンバーが落ちた時）。いつもは、課題のメンバーの roster ask review が起こす。
   if (subject !== undefined) {
     return await launchStaff(ctx, subject, asks, {

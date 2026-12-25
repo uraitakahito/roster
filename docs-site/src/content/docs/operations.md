@@ -312,7 +312,7 @@ cd </your/workspace>
 メンバーと Product Manager のセッションを残す、roster と同じ host の中だけのサーバー（別の repo の [castlist](https://uraitakahito.github.io/castlist/)。`roster` が何を送るかは [メンバーのあいだの決まり](/protocol/#セッションの台帳castlist)、つなぐ設定は [設定](/configuration/#セッションの台帳castlist任意)）。**起こす・止める・data の volume を消すのは Product Manager だけ**で、命令は Product Manager が自分の terminal で直に打つ（手順は castlist の docs の「[動かす](https://uraitakahito.github.io/castlist/run.html)」）。版を上げるのは DevOps Engineer メンバーで、`roster castlist upgrade` だけで打つ（下の「[castlist の版を上げる](#castlist-の版を上げる)」）。
 
 - castlist を設定した project で castlist が止まっていると、`roster start`・`roster assign`・`roster audit start`・`roster hello` は起こさず・名乗らずに止まり、打つ 1 行を出す。1 行は、project の folder へ移って `roster setup` を打つ形（`cd <project> && <roster>/cli/bin/roster setup`）で、container の命令は出さない。PC の起こし直しの後は castlist のほかも止まっているので、`roster setup` が一覧を見せて `[y/N]` を聞き、y で止まっている物をまとめて起こす（無ければ作る。前の名 `castlist` の container も起こす。[止まった時](#止まった時pc-の再起動の後など)。t-8xwt）。castlist が無い時に `roster setup` が作る 1 行は `container run -d --name castlist.box -p 127.0.0.1:<port>:8080 -v castlist-data-v1:/data -m 200M -c 1 ghcr.io/uraitakahito/castlist:<版>`（`<port>` は設定の URL の port、`<版>` は、この repo の `.castlist-version` の版と digest を並べた参照（`v2.2.2@sha256:…`）。digest で名指すので、digest の確かめが起こす手そのものになる。起こし方の在り処は `cli/src/castlist.ts` の `castlistRunArgs` 1 つで、`roster castlist upgrade` も同じ物を使う。設定に `castlist-frame` を書いていれば、image の前に `-e CASTLIST_FRAME_…=<値>` が並ぶ。[設定](/configuration/#castlist-の-frame-に足す設定castlist-frame任意)）。
-- メンバーの居場所では、guard が castlist に送る物のある shell の命令（Bash・Monitor）を止め、メンバーが TPM メンバーに 1 行を渡す。TPM メンバーは `roster wait pm "castlist を起こす" --hand` で Product Manager に頼む。
+- メンバーの居場所では、guard が castlist に送る物のある shell の命令（Bash・Monitor）を止め、メンバーが TPM メンバーに 1 行を渡す。TPM メンバーは `roster wait ceo "castlist を起こす" --hand` で Product Manager に頼む。
 - host を起こし直すと止まったままになる。project の folder で `roster setup` を打つ（container system から順に、止まっている物をまとめて起こす）。castlist だけを起こす 1 行は出さない。一覧に「止めた」の注の付いた物（手入れの途中かもしれない）があれば、y の前に TPM メンバーに聞く（y は注の物も起こす。t-8xwt）。
 - 止めている間の session の始まりと終わりは、castlist に残らない（hook は送らずに終わる）。起きた後の初めの Bash・Monitor の命令で、guard が登録する。
 - 監査では、Auditor が `roster castlist find`・`roster castlist show`・`roster castlist lineage`・`roster castlist events`・`roster castlist settings` でセッションを引く（読むだけ。[メンバーのあいだの決まり](/protocol/#監査の検索を読む)）。止まっている間は `castlist に聞けない` の 1 行で止まり、`roster incident timeline` はセッションの欄に「castlist に聞けない」と書いてページを置く。
@@ -751,9 +751,9 @@ NATS の release を見て、`.nats-version` を新しい版と digest にする
 
 2 つの project の TPM メンバーが、Product Manager の貼り付けなしに送り合う道（決まりは[決まりの仕組み](/protocol/)の「ほかの project の TPM メンバーへ送る道」）。使うには、両方の TPM メンバーが今の版で名乗っている事（`tpm.jsonc` に `project` が在る）が要る。版を上げた後は、2 人とも起こし直す。
 
-- **すぐ止める**: Product Manager が止めると言ったら、どちらかの TPM メンバーが `roster other-tpm off <相手の project> --pm "<言葉>"` を打つ。両方の状態の folder に印を立て、両向きの送りを断る。箱に残った物は、今のまま渡る（害は無い）。
+- **すぐ止める**: Product Manager が止めると言ったら、どちらかの TPM メンバーが `roster other-tpm off <相手の project> --ceo "<言葉>"` を打つ。両方の状態の folder に印を立て、両向きの送りを断る。箱に残った物は、今のまま渡る（害は無い）。
 - **命令が止めた時**: 2 人の間で 1 時間に 20 通に届くと、命令が同じ印を立て、台帳に 1 件書く（tag `other-tpm`）。TPM メンバーは Product Manager に上げ、`roster other-tpm list <相手の project>` で答えの無い問いを見せる。
-- **戻す**: `roster other-tpm on <相手の project> --pm "<Product Manager の言葉>"`。命令が止めた時も、戻すのはこれだけ（戻した時から数え直す）。止めた・戻した記録は `other-tpm/switches.jsonl` に残る。
+- **戻す**: `roster other-tpm on <相手の project> --ceo "<Product Manager の言葉>"`。命令が止めた時も、戻すのはこれだけ（戻した時から数え直す）。止めた・戻した記録は `other-tpm/switches.jsonl` に残る。
 - **見る**: メッセージの記録の画面（lightboard の `/messages`）には、送った側の project の記録として出る（見出しは【ask-other-tpm】【notify-other-tpm】で、画面の名は「ほかの TPM に頼む」「ほかの TPM への知らせ」。記録では送り手も受け手も TPM メンバーなので、画面は「`<送った側の project> の TPM → ほかの project の TPM`」と出す。宛先の project は、記録の `toProject`（pagetray 4.1.0 から）に在る）。返事は返した側の project の記録に載るが、課題の一覧・課題 1 つの画面・相関図の課題のパネルでは、返事の先の頼みの課題にも入り、その頼みを閉じる（lightboard 1.2.0 から）。受けた側が渡した時刻は、同じ記録の「届いた」に書き足される。2 人の間の今は `roster other-tpm list`、件の前後は `roster incident timeline`（相手の行も並ぶ）。
 - **作りを戻す**: すぐ止めるのは `off`。作りを戻すなら、段 4 → 段 3 → 段 2 の順に PR を revert する（段 1 は振る舞いを変えないので残してよい）。
 

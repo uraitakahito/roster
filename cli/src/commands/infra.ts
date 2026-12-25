@@ -102,7 +102,7 @@ function requireEnv(ctx: Context, name: string) {
 }
 
 /** 承認を書いてよいのは TPM メンバーだけ（Product Manager が決めた後に書く）。 */
-const requireApprover = (ctx: Context, command: string): void => requireTpmSide(ctx, command, '承認を書くのは TPM メンバーです（Product Manager が決めた後）。メンバーは roster ask pm で頼んでください');
+const requireApprover = (ctx: Context, command: string): void => requireTpmSide(ctx, command, '承認を書くのは TPM メンバーです（Product Manager が決めた後）。メンバーは roster ask ceo で頼んでください');
 
 /** 設定にある環境と手続き、「PM の承認」の環境なら今の承認を並べる（`roster infra list`）。 */
 export function infraList(ctx: Context): string[] {

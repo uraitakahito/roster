@@ -62,7 +62,7 @@ import { mcpCheckLines, probeAll } from './mcp.ts';
 import { TpmError } from './skill-sets.ts';
 import { explain } from './verbose.ts';
 import { withEnv } from './env.ts';
-import { renamedOption } from './renamed.ts';
+import { formerNameUsed, renamedOption } from './renamed.ts';
 
 /** この file は <repo>/cli/src/program.ts にある。 */
 const root = join(import.meta.dirname, '..', '..');
@@ -371,24 +371,26 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
     .option('--oldest', '古い順に出す')
     .option('--all-projects', 'ほかの project のページも出す')
     .option('--reply <状態>', '返事の状態で絞る（waiting は返事待ち、answered は答えた物）')
-    .option('--on <相手>', '--reply で絞る時の待ちの相手（pm＝既定・review はレビューのメンバー・tpm は TPM メンバー）')
+    .option('--on <相手>', '--reply で絞る時の待ちの相手（ceo＝既定・review はレビューのメンバー・tpm は TPM メンバー）')
     .option('--json', '記録を JSON で出す')
     .action(async (options: PageListOptions) => print(await pageList(createContext(), options)));
-  page.command('reply <urls...>').description('ページの返事の状態を手で直す（TPM メンバーだけ。いつもは roster ask pm と roster answer が書く）')
+  page.command('reply <urls...>').description('ページの返事の状態を手で直す（TPM メンバーだけ。いつもは roster ask ceo と roster answer が書く）')
     .option('--waiting', '返事待ちにする（既定は Product Manager の返事待ち）')
     .option('--answered', '答えたにする')
-    .option('--on <相手>', '待ちの相手（pm＝既定・review はレビューのメンバー・tpm は TPM メンバー。上げた件が決まったら --answered --on tpm）')
+    .option('--on <相手>', '待ちの相手（ceo＝既定・review はレビューのメンバー・tpm は TPM メンバー。上げた件が決まったら --answered --on tpm）')
     .action(async (urls: string[], options: { waiting?: boolean, answered?: boolean, on?: string }) => print(await pageReply(createContext(), urls, options)));
   page.command('delete [urls...]').description('ページを置き場と控えから消す（TPM メンバーだけ。戻せない。一覧を見せ、--yes で消す）')
     .option('--key <key>', 'この Key のページをみな消す')
     .option('--project <name>', 'この project（状態の folder の名）のページを消す。--key が無ければ project のページをみな消す（既定は今の project）')
     .option('--yes', '一覧を見せるだけでなく、本当に消す')
-    .option('--pm <言葉>', 'Auditor が置いたページを消す訳（Product Manager の言葉。記録に残る）')
-    // 新しい名（C2 で表に出す名）。help に出さず、--pm と同じに動く（記録の欄も pm のまま。t-pdu8）。
-    .addOption(new Option('--ceo <言葉>').hideHelp())
-    .action(async (urls: string[], { ceo, ...options }: PageDeleteOptions & { ceo?: string }) => {
-      const pm = renamedOption('--ceo', '--pm', ceo, options.pm);
-      print(await pageDelete(createContext(), urls, { ...options, ...(pm === undefined ? {} : { pm }) }));
+    .option('--ceo <言葉>', 'Auditor が置いたページを消す訳（Product Manager の言葉。記録に残る）')
+    // 前の名（C2 より前の名）。help に出さず、--ceo と同じに動く（t-pdu8）。
+    .addOption(new Option('--pm <言葉>').hideHelp())
+    .action(async (urls: string[], { pm, ...options }: PageDeleteOptions & { pm?: string }) => {
+      const ctx = createContext();
+      const ceo = renamedOption('--ceo', '--pm', options.ceo, pm);
+      const note = pm === undefined ? [] : [formerNameUsed(ctx, '--pm', '--ceo')];
+      print([...note, ...await pageDelete(ctx, urls, { ...options, ...(ceo === undefined ? {} : { ceo }) })]);
     });
   page.command('import').description('控えの folder にあって置き場に無いページと file を、同じ番号で置き場に入れる（切り替えと、DB を失った後）')
     .action(async () => print(await pageImport(createContext())));
@@ -800,7 +802,7 @@ export async function runProgram(argv: string[], program: Command = buildProgram
   if (failed) process.exit(1);
 }
 
-/** 命令の木を「ask pm」のような名前の並びにする（下に命令を持つ物は、下の命令だけを数える）。 */
+/** 命令の木を「ask ceo」のような名前の並びにする（下に命令を持つ物は、下の命令だけを数える）。 */
 export function commandPaths(command: Command, prefix: string[] = []): string[] {
   // help に出さない命令（前の名の別名）は数えない（COMMANDS は今の名だけ。docs が前の名を書けば check-refs が止める）。
   const shown = new Set(command.createHelp().visibleCommands(command));

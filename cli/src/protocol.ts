@@ -28,7 +28,7 @@ export const COMMANDS = [
   'wait',
   'show',
   'ask tpm',
-  'ask pm',
+  'ask ceo',
   'ask devops',
   'ask review',
   'ask lead',

@@ -15,6 +15,7 @@ import { assertRead } from './messages.ts';
 import { inState, isStorePage, party, REPLY_LABELS, setReply, type Party, type ReplyState } from './reply.ts';
 import { compareStored, down, fetchTo, inStore, KEY, localPath, pageKey, pagesDir, pagesRequest, pagesUrl, PROJECT, reason, removeLocal, requireKey, requirePageKey, selfAddress, sender, senderRefused, writeCopy } from './store.ts';
 import { envOf } from '../env.ts';
+import { formerNameUsed } from '../renamed.ts';
 
 /**
  * ページの種類。file の名の頭になる（`<種類>-<番号>.html`）。置き場は名の一覧を持たないので、種類を足すのはここだけ。
@@ -48,7 +49,7 @@ export interface PageRecord {
   size: number
   /** 置き場の中の path（`/<project>/<Key>/<種類>-<番号>.html`）。 */
   path: string
-  /** 返事待ちにした時刻（roster ask pm）。返事を求めていないページには無い。 */
+  /** 返事待ちにした時刻（roster ask ceo）。返事を求めていないページには無い。 */
   asked_at?: string
   /** 答えた時刻（roster answer）。まだ答えていなければ無い。 */
   answered_at?: string
@@ -237,16 +238,19 @@ export interface PageListOptions {
   allProjects?: boolean
   /** 返事の状態で絞る（waiting は返事待ち、answered は答えた物だけ）。 */
   reply?: string
-  /** --reply で絞る時の待ちの相手（pm・review・tpm。既定は pm）。 */
+  /** --reply で絞る時の待ちの相手（ceo・review・tpm。既定は ceo。前の名 pm も受ける）。 */
   on?: string
   json?: boolean
 }
 
-/** `--on` の値を読む。無ければ Product Manager。 */
+/** `--on` に前の名（pm）が書かれた時に、出力の頭に出す 1 行（記録にも 1 行足す。t-pdu8）。 */
+const formerOn = (ctx: Context, value: string | undefined): string[] => value === 'pm' ? [formerNameUsed(ctx, '--on pm', '--on ceo')] : [];
+
+/** `--on` の値を読む。無ければ CEO。 */
 function partyOption(value: string | undefined): Party {
   if (value === undefined) return 'ceo';
   const on = party(value);
-  if (on === undefined) throw new TpmError('--on は pm（Product Manager）・review（レビューのメンバー）・tpm（TPM メンバー）のどれかにしてください');
+  if (on === undefined) throw new TpmError('--on は ceo（CEO）・review（レビューのメンバー）・tpm（TPM メンバー）のどれかにしてください');
   return on;
 }
 
@@ -278,12 +282,13 @@ export async function pageList(ctx: Context, options: PageListOptions): Promise<
     .filter(p => reply === undefined || inState(p, reply, on))
     .map(p => ({ ...p, url: `${pagesUrl(ctx.env)}${p.path}` }));
   if (options.json) return [JSON.stringify(pages, null, 2)];
-  if (pages.length === 0) return ['合うページは無い'];
-  return pages.map(p => [p.created_at, p.key, `${p.kind}-${p.n}`, p.role, p.workspace === '' ? '-' : p.workspace, p.url, p.title].join('  '));
+  const note = formerOn(ctx, options.on);
+  if (pages.length === 0) return [...note, '合うページは無い'];
+  return [...note, ...pages.map(p => [p.created_at, p.key, `${p.kind}-${p.n}`, p.role, p.workspace === '' ? '-' : p.workspace, p.url, p.title].join('  '))];
 }
 
 /**
- * ページの返事の状態を、手で直す（TPM メンバーだけ）。いつもは roster ask pm が返事待ちに、roster answer が答えたにする。
+ * ページの返事の状態を、手で直す（TPM メンバーだけ）。いつもは roster ask ceo が返事待ちに、roster answer が答えたにする。
  * 使うのは、roster answer を通らずに済んだ確認（取り下げた・次の依頼書で答えた）と、置き場が応えない間に送った確認。
  */
 export async function pageReply(ctx: Context, urls: string[], options: { waiting?: boolean, answered?: boolean, on?: string }): Promise<string[]> {
@@ -295,7 +300,7 @@ export async function pageReply(ctx: Context, urls: string[], options: { waiting
   // 書く前に、みな置き場のページの URL かを見る（途中まで書いて止まらないように）。
   const foreign = urls.find(url => !isStorePage(ctx, url));
   if (foreign !== undefined) throw new TpmError(`置き場（${pagesUrl(ctx.env)}）のページの URL ではありません: ${foreign}`);
-  const lines: string[] = [];
+  const lines: string[] = formerOn(ctx, options.on);
   for (const url of urls) {
     const result = await setReply(ctx, url, state, on);
     if (result === 'done') {
@@ -374,7 +379,7 @@ export interface PageDeleteOptions {
   /** 一覧を見せるだけでなく、本当に消す。 */
   yes?: boolean
   /** Auditor が置いたページを消す訳（Product Manager の言葉）。無ければ、Auditor のページは消せない。 */
-  pm?: string
+  ceo?: string
 }
 
 /** 消す物 1 つ。置き場に頼む引数と、控えの中で消す物（file か folder）。 */
@@ -392,7 +397,7 @@ interface DeleteTarget {
  * ページを消す（戻せない）。消してよいのは TPM メンバーだけ（メンバーの居場所から打つと止まる）。
  * URL を名指すか、--key（今の project か --project の、その Key のページみな）か、--project だけ（その project のページみな）。
  * --key・--project の時は、合う file も一緒に消す。
- * Auditor が置いたページは、Product Manager の言葉（--pm）が無ければ消さない（消した事は audits.jsonl に残る）。
+ * Auditor が置いたページは、Product Manager の言葉（--ceo）が無ければ消さない（消した事は audits.jsonl に残る）。
  * まず消す物を一覧で出し、--yes を付けたときだけ置き場に頼む。置き場は番号を残すので、消した URL は 410 になり、同じ番号は 2 度使われない。
  * 消した後に、控えの file（Key・project ごとなら folder）も消す。
  */
@@ -416,11 +421,11 @@ export async function pageDelete(ctx: Context, urls: string[], options: PageDele
   if (pages.length === 0 && files.length === 0) return ['置き場に、消すページは無い'];
   // Auditor のページは、TPM メンバーの回し方も見る監査の報告。TPM メンバーの手だけでは消さない。
   const audits = pages.filter(p => p.role === 'auditor');
-  if (audits.length > 0 && (options.pm === undefined || options.pm.trim() === '')) {
+  if (audits.length > 0 && (options.ceo === undefined || options.ceo.trim() === '')) {
     throw new TpmError([
       `Auditor が置いたページが ${audits.length} 枚あります。消していません。`,
       ...audits.map(p => `${pagesUrl(ctx.env)}${p.path}  ${p.title}`),
-      '消す訳があれば、Product Manager に確かめ、その言葉を --pm "<Product Manager の言葉>" に添えて打ち直してください（消した事は記録に残り、次の監査が見る）',
+      '消す訳があれば、Product Manager に確かめ、その言葉を --ceo "<Product Manager の言葉>" に添えて打ち直してください（消した事は記録に残り、次の監査が見る）',
     ].join('\n'));
   }
   if (!options.yes) {
@@ -439,7 +444,7 @@ export async function pageDelete(ctx: Context, urls: string[], options: PageDele
     for (const local of target.local) removeLocal(dir, local);
     removed.push(gone);
   }
-  for (const p of audits) appendAudit(ctx, { kind: 'page-deleted', url: `${pagesUrl(ctx.env)}${p.path}`, by: actor(ctx.env).by, ceo: options.pm ?? '' });
+  for (const p of audits) appendAudit(ctx, { kind: 'page-deleted', url: `${pagesUrl(ctx.env)}${p.path}`, by: actor(ctx.env).by, ceo: options.ceo ?? '' });
   const [gonePages, goneFiles] = [removed.flatMap(g => g.pages), removed.flatMap(g => g.files)];
   return [
     `消した: ${gonePages.length} 枚（控えも消した）`,

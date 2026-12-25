@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { memberOf, memberPrefix } from '../src/castlist.ts';
-import { askPm, askTpm, dismiss, notify, reportDocFix, reportDone, reportEnd, reportIncident, reportMerged } from '../src/commands/messages.ts';
+import { askCeo, askTpm, dismiss, notify, reportDocFix, reportDone, reportEnd, reportIncident, reportMerged } from '../src/commands/messages.ts';
 import { pagePut } from '../src/commands/page.ts';
 import { reviewCli } from '../src/commands/review.ts';
 import { hello } from '../src/commands/role-side.ts';
@@ -299,7 +299,7 @@ describe('Staff が打たない命令', () => {
     await expect(reportEnd(w.staff, { prs: [], removed: [], left: 'なし' })).rejects.toThrow(no);
     await expect(reportMerged(w.staff, { pr: PR, note: 'x' })).rejects.toThrow(no);
     await expect(reportDocFix(w.staff, { pr: PR, note: 'x' })).rejects.toThrow(no);
-    await expect(askPm(w.staff, { url: 'http://127.0.0.1:8801/p/AI-8/confirm-1.html', items: ['x'], waitingFor: 'x' })).rejects.toThrow(no);
+    await expect(askCeo(w.staff, { url: 'http://127.0.0.1:8801/p/AI-8/confirm-1.html', items: ['x'], waitingFor: 'x' })).rejects.toThrow(no);
     // 課題管理（acli）には何も打っていない
     expect(w.calls.slice(before).filter(c => c.cmd === 'acli')).toEqual([]);
   });

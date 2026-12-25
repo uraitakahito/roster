@@ -92,7 +92,7 @@ TPM メンバーに【merge-request】が行き、状態が `回答待ち(TPM): 
 ## 5. 困ったら
 
 - 迷ったら `roster ask tpm "<何に困っているか・試したこと・案と推し>" --waiting-for "<何を>"`。
-- Product Manager の判断が要るときは、protocol.md の「Product Manager に確かめる」で `roster ask pm` を送る。
+- Product Manager の判断が要るときは、protocol.md の「Product Manager に確かめる」で `roster ask ceo` を送る。
 - 段の区切り（PR を出す前・merge を頼む前）に `roster inbox` で、まだ届いていないメッセージを見る。
 
 ## 6. 終わり

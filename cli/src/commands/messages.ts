@@ -992,20 +992,20 @@ export interface WaitRecord {
   kind: WaitKind
   text: string
   at: string
-  /** `roster wait pm --hand` の回だけ: 頼んだ手を数えた台帳の件の番号（打ち直しを同じ件に寄せるため）。 */
+  /** `roster wait ceo --hand` の回だけ: 頼んだ手を数えた台帳の件の番号（打ち直しを同じ件に寄せるため）。 */
   hand?: number
 }
 
-/** Product Manager に頼んだ手の操作の tag（`roster wait pm --hand`）。 */
+/** Product Manager に頼んだ手の操作の tag（`roster wait ceo --hand`）。 */
 export const CEO_HAND = 'ceo-hand';
 
 /**
- * 状態 wait を替え、打った時刻を記録する。hand は、Product Manager に手の操作を頼んで待つ回（wait pm だけ）。
+ * 状態 wait を替え、打った時刻を記録する。hand は、Product Manager に手の操作を頼んで待つ回（wait ceo だけ）。
  * 頼んだ手を台帳に数える（権限が足りず人の手が要った回数を、後から数で言えるように）。
  * 前の wait がまだ同じ頼み（--hand で数えた未決の件）のままなら、打ち直しとしてその件に寄せる（同じ頼みを 2 件に数えない）。
  */
 export function wait(ctx: Context, kind: WaitKind, what: string, options: { hand?: boolean } = {}): string[] {
-  if (options.hand === true && kind !== 'ceo') throw new TpmError('--hand は roster wait pm だけに付ける（Product Manager に手の操作を頼んだ回）');
+  if (options.hand === true && kind !== 'ceo') throw new TpmError('--hand は roster wait ceo だけに付ける（Product Manager に手の操作を頼んだ回）');
   // 台帳に書く回は、状態を替える前に、台帳が使えるかを見る（使えなければ何も書かずに止める。AI-61）。
   if (options.hand === true) requireLedger(ctx);
   const text = WAIT[kind](what);
@@ -1016,7 +1016,7 @@ export function wait(ctx: Context, kind: WaitKind, what: string, options: { hand
   const record: WaitRecord = { kind, text, at: ctx.now().toISOString() };
   if (options.hand !== true) {
     ctx.state.write(waitFile(address), record);
-    // TPM メンバーが Product Manager の答えを待つ: 開いた【ask-pm】が 1 つなら、伝えた時刻を書く（route.ts。メンバーの wait pm では書かない）。
+    // TPM メンバーが Product Manager の答えを待つ: 開いた【ask-ceo】が 1 つなら、伝えた時刻を書く（route.ts。メンバーの wait ceo では書かない）。
     const relayed = kind === 'ceo' && selfParty(ctx.env).key === TPM_PARTY ? markRelayed(ctx, (sent, at) => copyRelayed(ctx, sent, at)) : [];
     return [`状態: ${text}`, ...relayed];
   }
@@ -1190,7 +1190,7 @@ async function assertSupersede(ctx: Context, self: RoleRecord, url: string, supe
   const notWaiting = supersede.filter(old => !waiting.some(w => samePage(ctx, w, old)));
   if (notWaiting.length > 0) {
     throw new TpmError([
-      `--supersede: 返事待ちではありません（答え済みか、roster ask pm で送っていない）。何も送っていません:`,
+      `--supersede: 返事待ちではありません（答え済みか、roster ask ceo で送っていない）。何も送っていません:`,
       ...notWaiting,
       `今の ${self.key} の返事待ち: ${waiting.length === 0 ? '無し' : waiting.join(' ')}`,
     ].join('\n'));
@@ -1201,11 +1201,11 @@ async function assertSupersede(ctx: Context, self: RoleRecord, url: string, supe
  * Product Manager に決めてほしいことを書いた確認のページを、TPM メンバーに送る。ページは開かない（Product Manager は画面のサーバーのページの一覧で見る）。
  * supersede は、この確認で置き換える古い確認。送った後、その返事待ちの印を外す（答える要が無くなったため）。
  */
-export async function askPm(ctx: Context, options: { url: string, items: string[], waitingFor: string, supersede?: string[] }): Promise<string[]> {
+export async function askCeo(ctx: Context, options: { url: string, items: string[], waitingFor: string, supersede?: string[] }): Promise<string[]> {
   const self = await sender(ctx);
-  notAuditor(self, 'roster ask pm');
+  notAuditor(self, 'roster ask ceo');
   // repo のメンバーの確認は、Tech Lead メンバーがまとめて送る（Product Manager への確認が、メンバーごとにばらばらに届かないように）。
-  if (isRepoMember(self)) throw new TpmError(`repo のメンバー（${self.key}）は roster ask pm を打ちません。Product Manager に決めてほしいことは、roster ask lead で Tech Lead メンバー（${self.subject ?? ''}）に送ってください（Tech Lead メンバーが、まとめて確認にする）。送っていません`);
+  if (isRepoMember(self)) throw new TpmError(`repo のメンバー（${self.key}）は roster ask ceo を打ちません。Product Manager に決めてほしいことは、roster ask lead で Tech Lead メンバー（${self.subject ?? ''}）に送ってください（Tech Lead メンバーが、まとめて確認にする）。送っていません`);
   if (options.items.length === 0) throw new TpmError('--item で、決めてほしい項目の題を 1 つ以上書いてください');
   const supersede = options.supersede ?? [];
   const body = [
@@ -1221,7 +1221,7 @@ export async function askPm(ctx: Context, options: { url: string, items: string[
     links: [{ label: '確認', url: options.url }, ...supersede.map(url => ({ label: '置き換えた確認', url }))],
     points: options.items,
   });
-  // 前の確認を置き換える時は、置き換えた【ask-pm】を返事の先にする（頼みが、前の頼みを閉じる）。
+  // 前の確認を置き換える時は、置き換えた【ask-ceo】を返事の先にする（頼みが、前の頼みを閉じる）。
   const sent = await toTpm(ctx, self, 'ask-ceo', body, askedPm(ctx, self.key, supersede));
   // 置き場の確認のページを返事待ちにする（Product Manager が、画面のサーバーのページの一覧の印と件数で気づく）。書けなくても、送った事は変わらない。
   // 置き換えた古い確認は、返事待ちから外す（残すと、答える要の無いページが「返事待ち」に出続ける）。
@@ -1319,7 +1319,7 @@ export interface DoneOptions {
   summary: string
   /** 依頼の外で直すとよい物・やらなかった物・merge していない PR。無ければ「なし」。直すのを勧める物には「確かめた: 方法」か「確かめていない」を添える（命令は中身を見ない）。 */
   remaining?: string
-  /** 【ask-pm】で送った項目の題。無ければ「なし」。 */
+  /** 【ask-ceo】で送った項目の題。無ければ「なし」。 */
   decisions?: string
   points: string[]
   /** 1 通で済ませた依頼書（名か URL）。無ければ、見ていた依頼書のいちばん古い 1 つを済ませる。 */
@@ -1668,17 +1668,17 @@ async function answeredPages(ctx: Context, key: string, options: AnswerOptions):
   return waiting;
 }
 
-/** 【ask-pm】の行の、確認のページの URL（本文の頭。見出しの字の長さで切らない: C2 からの新しい名【ask-ceo】の行も同じに読む。t-pdu8）。 */
-export const askPmUrl = (l: Pick<Sent, 'text'>): string => l.text.slice(l.text.indexOf('】') + 1).split(/\s/)[0] ?? '';
+/** 【ask-ceo】の行の、確認のページの URL（本文の頭。見出しの字の長さで切らない: 見出しの前の名の行も同じに読む。t-pdu8）。 */
+export const askCeoUrl = (l: Pick<Sent, 'text'>): string => l.text.slice(l.text.indexOf('】') + 1).split(/\s/)[0] ?? '';
 
 /**
- * その Key のメンバーが、urls の確認のページを送った【ask-pm】の id（【answer】と、置き換える【ask-pm】の返事の先）。無ければ undefined。
+ * その Key のメンバーが、urls の確認のページを送った【ask-ceo】の id（【answer】と、置き換える【ask-ceo】の返事の先）。無ければ undefined。
  * 同じページを 2 度送っていれば新しい方（古い方は、答え済みかもしれない）。ページがいくつもあれば、そのうちいちばん古い物。
  */
 function askedPm(ctx: Context, key: string, urls: string[]): string | undefined {
   if (urls.length === 0) return undefined;
   const asked = byTime(sentLog(ctx.state)).filter(l => l.heading === 'ask-ceo' && l.key === key);
-  const latest = urls.flatMap(u => asked.findLast(l => samePage(ctx, askPmUrl(l), u)) ?? []);
+  const latest = urls.flatMap(u => asked.findLast(l => samePage(ctx, askCeoUrl(l), u)) ?? []);
   return byTime(latest)[0]?.id;
 }
 
@@ -1693,7 +1693,7 @@ export async function answer(ctx: Context, key: string, options: AnswerOptions):
   const prs = prNow(ctx, options.text);
   const body = withPrNow('answer', options.text, prs);
   const recorded = record(ctx, role, { kind: '決定', role: 'TPM', summary: oneLine(options.text), links: [], points: [] });
-  // 返事の先は、旗が無ければ、答えた確認を送った【ask-pm】（いくつもあれば、いちばん古い物）。
+  // 返事の先は、旗が無ければ、答えた確認を送った【ask-ceo】（いくつもあれば、いちばん古い物）。
   const replyTo = options.replyTo ?? askedPm(ctx, key, pages);
   const ceoInputAt = answeredInput(ctx, replyTo);
   const sent = await toRole(ctx, role, 'answer', body, replyTo, ceoInputAt === undefined ? {} : { ceoInputAt });
@@ -1703,8 +1703,8 @@ export async function answer(ctx: Context, key: string, options: AnswerOptions):
 }
 
 /**
- * 【answer】の行の ceoInputAt: 答えた【ask-pm】を伝えた時刻（控えが無ければ、送った時刻）より後の、TPM メンバーの居場所への最後の人の入力（input-time.ts）。
- * 返事の先が【ask-pm】でない・合う時刻が無ければ undefined（書かない）。
+ * 【answer】の行の ceoInputAt: 答えた【ask-ceo】を伝えた時刻（控えが無ければ、送った時刻）より後の、TPM メンバーの居場所への最後の人の入力（input-time.ts）。
+ * 返事の先が【ask-ceo】でない・合う時刻が無ければ undefined（書かない）。
  */
 function answeredInput(ctx: Context, replyTo: string | undefined): string | undefined {
   if (replyTo === undefined) return undefined;

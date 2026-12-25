@@ -5,14 +5,14 @@ import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
 import { inputTimeBetween, INPUT_TIME_FILE } from '../src/commands/input-time.ts';
-import { askPmUrl } from '../src/commands/messages.ts';
+import { askCeoUrl } from '../src/commands/messages.ts';
 import { inState, party } from '../src/commands/reply.ts';
 import { relayedAt, RELAYED_FILE } from '../src/commands/route.ts';
 import type { PageRecord } from '../src/commands/page.ts';
 import { appendAudit, readAudits } from '../src/audits.ts';
 import { ledgerDir, readIncidents } from '../src/incidents.ts';
 import { buildProgram, commandPaths } from '../src/program.ts';
-import { currentHeading, currentWaitKind, renamedOption, sentLog, waitKindOfText } from '../src/renamed.ts';
+import { currentHeading, currentWaitKind, FORMER_NAMES_FILE, formerNameUsed, renamedOption, sentLog, waitKindOfText } from '../src/renamed.ts';
 import { TpmError } from '../src/skill-sets.ts';
 import { waitKindOf } from '../src/wait-send.ts';
 import { world } from './helpers.ts';
@@ -46,9 +46,9 @@ describe('見出しと送った記録', () => {
   });
 
   test('【ask-pm】の行の確認の URL は、前の名・新しい名の頭のどちらからも同じに引く（字の長さで切らない）', () => {
-    expect(askPmUrl({ text: '【ask-pm】http://x/confirm-1.html\n項目: 案' })).toBe('http://x/confirm-1.html');
-    expect(askPmUrl({ text: '【ask-ceo】http://x/confirm-1.html\n項目: 案' })).toBe('http://x/confirm-1.html');
-    expect(askPmUrl({ text: '【ask-pm】 http://x/confirm-1.html' })).toBe('');
+    expect(askCeoUrl({ text: '【ask-pm】http://x/confirm-1.html\n項目: 案' })).toBe('http://x/confirm-1.html');
+    expect(askCeoUrl({ text: '【ask-ceo】http://x/confirm-1.html\n項目: 案' })).toBe('http://x/confirm-1.html');
+    expect(askCeoUrl({ text: '【ask-pm】 http://x/confirm-1.html' })).toBe('');
   });
 });
 
@@ -128,19 +128,30 @@ describe('命令と旗の別名', () => {
     return next;
   }, program);
 
-  test('ask ceo は、ask pm と同じ旗で在り、help と命令の一覧（COMMANDS と比べる commandPaths）には出ない', () => {
-    expect(commandPaths(program)).toContain('ask pm');
-    expect(commandPaths(program)).not.toContain('ask ceo');
-    expect(sub('ask', 'ceo').options.map(o => o.long)).toEqual(sub('ask', 'pm').options.map(o => o.long));
-    expect(sub('ask').helpInformation()).not.toMatch(/\bceo\b/);
+  test('ask pm は、ask ceo と同じ旗で在り、help と命令の一覧（COMMANDS と比べる commandPaths）には出ない', () => {
+    expect(commandPaths(program)).toContain('ask ceo');
+    expect(commandPaths(program)).not.toContain('ask pm');
+    expect(sub('ask', 'pm').options.map(o => o.long)).toEqual(sub('ask', 'ceo').options.map(o => o.long));
+    expect(sub('ask').helpInformation()).not.toMatch(/\bpm\b/);
   });
 
-  test('--ceo・--ceo-answer・--ceo-quote は help に出さない', () => {
+  test('--pm・--pm-answer・--pm-quote は help に出さず、--ceo・--ceo-answer・--ceo-quote を出す', () => {
     for (const path of [['other-tpm', 'ask'], ['other-tpm', 'notify'], ['other-tpm', 'off'], ['other-tpm', 'on'], ['page', 'delete']]) {
       const c = sub(...path);
-      expect(c.helpInformation(), path.join(' ')).not.toMatch(/--ceo/);
-      expect(c.options.some(o => o.long?.startsWith('--ceo') === true), path.join(' ')).toBe(true);
+      expect(c.helpInformation(), path.join(' ')).not.toMatch(/--pm\b/);
+      expect(c.helpInformation(), path.join(' ')).toMatch(/--ceo\b/);
+      expect(c.options.some(o => o.long?.startsWith('--pm') === true), path.join(' ')).toBe(true);
     }
+  });
+
+  test('前の名が使われたら、1 行を返し、former-names.jsonl に 1 行足す（設定の値は記録しない）', () => {
+    const w = world();
+    const line = formerNameUsed(w.tpm, 'roster ask pm', 'roster ask ceo');
+    expect(line).toBe('前の名 roster ask pm で打たれました。今の名は roster ask ceo です（動きは同じ）');
+    const written = w.tpm.state.lines<Record<string, unknown>>(FORMER_NAMES_FILE);
+    expect(written).toHaveLength(1);
+    expect(written[0]).toMatchObject({ used: 'roster ask pm', current: 'roster ask ceo' });
+    expect(typeof written[0]?.by).toBe('string');
   });
 
   test('新しい名と前の名の旗に違う値を書けば断る。どちらか 1 つなら、その値', () => {
@@ -168,7 +179,6 @@ describe('書く所が前の名の値を書かない', () => {
     // 当てるのは roster が書いていた値の字（ask-pm・pm-hand・pm-only・pmInputAt・回答待ち(PM)・file の名）。
     // 'pm' の 1 語は、命令の別名の宣言（commands/register.ts・program.ts）と見分けがつかないので、ここでは当てない（命令と旗の試験が見る）。
     const found = sources(SRC).filter(s => /ask-pm|pm-hand|(?<![\w-])pm-only|pmInputAt|\(PM\)|pm-relayed|pm-input/.test(s.code)).map(s => s.file).sort();
-    // register.ts は、help の字（【ask-pm】）を命令と旗の入れ替えの commit で替えるまで残る。
-    expect(found).toEqual(['commands/register.ts', 'renamed.ts']);
+    expect(found).toEqual(['renamed.ts']);
   });
 });

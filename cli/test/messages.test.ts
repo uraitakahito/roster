@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { answer, askDevops, askPm, askTpm, dismiss, DOC_FIX_REFUSED_TAG, doneKind, notify, reportDependabot, reportDocFix, reportDone, reportEnd, reportMerged, show, wait } from '../src/commands/messages.ts';
+import { answer, askDevops, askCeo, askTpm, dismiss, DOC_FIX_REFUSED_TAG, doneKind, notify, reportDependabot, reportDocFix, reportDone, reportEnd, reportMerged, show, wait } from '../src/commands/messages.ts';
 import { hello, inboxNow } from '../src/commands/role-side.ts';
 import { deliveredLines } from '../src/mail.ts';
 import { assign, close, roles } from '../src/commands/tpm-side.ts';
@@ -104,7 +104,7 @@ describe('課題への記録（GitHub の Issue）', () => {
 
   test('決まりの時に 1 件ずつ書き、【end】で課題を閉じる', async () => {
     const w = await started({ tracker: 'github', ...DOC_FIX }, 'gh-12');
-    await askPm(w.se, { url: 'https://claude.ai/artifact/c1', items: ['案の選択', '切り替えの単位'], waitingFor: '案と単位' });
+    await askCeo(w.se, { url: 'https://claude.ai/artifact/c1', items: ['案の選択', '切り替えの単位'], waitingFor: '案と単位' });
     await answer(w.tpm, 't-x7k2', { text: '(1) 案 A (2) project ごと\n細かい事は依頼書に' });
     await reportDocFix(w.se, { pr: PR, note: 'ひな形の surface を workspace に直した' });
     await reportDone(w.se, { url: OUT, kind: 'proposal', summary: '3 案を比べた', remaining: 'なし', decisions: '案の選択', points: ['お勧めは案 A'] });
@@ -130,10 +130,10 @@ describe('課題への記録（GitHub の Issue）', () => {
 
   test('【ask-ceo】は状態を回答待ち(CEO) にする。確認のページは開かない（Product Manager は画面のサーバーのページの一覧で見る）', async () => {
     const w = await started();
-    await askPm(w.se, { url: 'https://claude.ai/artifact/c1', items: ['案の選択'], waitingFor: '案の選択' });
+    await askCeo(w.se, { url: 'https://claude.ai/artifact/c1', items: ['案の選択'], waitingFor: '案の選択' });
     expect(w.tpm.state.lines('file-transport/shown.jsonl')).toEqual([]);
     expect(waitOf(w, 'file:1')).toBe('回答待ち(CEO): 案の選択');
-    await expect(askPm(w.se, { url: 'u', items: [], waitingFor: 'x' })).rejects.toThrow(/--item/);
+    await expect(askCeo(w.se, { url: 'u', items: [], waitingFor: 'x' })).rejects.toThrow(/--item/);
   });
 
   test('メンバーの交代の【dismiss】では、課題を閉じない', async () => {
@@ -571,7 +571,7 @@ describe('入口の検査: 同じメッセージの 2 度送り', () => {
     await finish(w, 't-x7k2', 'file:1');
     const comments = (): number => w.calls.filter(c => c.args[1] === 'comment').length;
     for (const send of [
-      () => askPm(w.se, { url: OUT, items: ['案'], waitingFor: '案' }),
+      () => askCeo(w.se, { url: OUT, items: ['案'], waitingFor: '案' }),
       () => reportDocFix(w.se, { pr: PR, note: '直した' }),
       () => answer(w.tpm, 't-x7k2', { text: '案 A' }),
       async () => (await dismiss(w.tpm, 't-x7k2', { handover: true }), reportEnd(w.se, { prs: [], removed: [], left: 'なし' })),

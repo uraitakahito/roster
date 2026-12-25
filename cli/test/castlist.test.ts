@@ -347,10 +347,10 @@ describe('castlist が止まっている時', () => {
     expect(w.calls.some(c => c.cmd === 'container')).toBe(false);
   });
 
-  test('roster assign はメンバーを起こさず、1 行と roster wait pm "castlist を起こす" --hand を出す', async () => {
+  test('roster assign はメンバーを起こさず、1 行と roster wait ceo "castlist を起こす" --hand を出す', async () => {
     const w = world({ castlist: dead });
     await hello(w.tpm);
-    await expect(assign(w.tpm, 't-x7k2', SE)).rejects.toThrow(/roster wait pm "castlist を起こす" --hand/);
+    await expect(assign(w.tpm, 't-x7k2', SE)).rejects.toThrow(/roster wait ceo "castlist を起こす" --hand/);
     await expect(assign(w.tpm, 't-x7k2', SE)).rejects.toThrow(SETUP_LINE);
     expect(w.wire.list()).toEqual([]);
     expect(readRole(w.tpm, 't-x7k2')).toBeUndefined();

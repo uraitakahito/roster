@@ -6,7 +6,7 @@ import { mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { answer, askDevops, askPm, askTpm, dismiss, notify, reportDone, reportEnd, reportIncident, reportMerged, type DoneOptions, type Sent } from '../src/commands/messages.ts';
+import { answer, askDevops, askCeo, askTpm, dismiss, notify, reportDone, reportEnd, reportIncident, reportMerged, type DoneOptions, type Sent } from '../src/commands/messages.ts';
 import { pagePut } from '../src/commands/page.ts';
 import { hello } from '../src/commands/role-side.ts';
 import { askReview, reportReview } from '../src/commands/staff.ts';
@@ -231,9 +231,9 @@ describe('頼みが前の頼みを閉じる時も、先を付ける', () => {
   test('【answer】は、答えた確認を送った【ask-ceo】を先にする。置き換える【ask-ceo】（--supersede）は、置き換えた【ask-ceo】を先にする', async () => {
     const w = await started();
     const c1 = await w.put(w.se, 'confirm');
-    await askPm(w.se, { url: c1, items: ['案の選択'], waitingFor: '案' });
+    await askCeo(w.se, { url: c1, items: ['案の選択'], waitingFor: '案' });
     const c2 = await w.put(w.se, 'confirm');
-    await askPm(w.se, { url: c2, items: ['案の選択（直した）'], waitingFor: '案', supersede: [c1] });
+    await askCeo(w.se, { url: c2, items: ['案の選択（直した）'], waitingFor: '案', supersede: [c1] });
     const [first, second] = rows(w, 'ask-ceo');
     expect(first?.replyTo).toBeUndefined();
     expect(second?.replyTo).toBe(idOf(first));
@@ -247,7 +247,7 @@ describe('頼みが前の頼みを閉じる時も、先を付ける', () => {
 
   test('確認のページが置き場に無い（返事待ちが引けない）【answer】は、先を持たずに送る（止めない）', async () => {
     const w = await started();
-    await askPm(w.se, { url: 'https://claude.ai/artifact/c1', items: ['案'], waitingFor: '案' });
+    await askCeo(w.se, { url: 'https://claude.ai/artifact/c1', items: ['案'], waitingFor: '案' });
     expect((await answer(w.tpm, KEY, { text: 'A で' })).at(-1)).toMatch(/^送った: 【answer】/);
     expect(last(w, 'answer')?.replyTo).toBeUndefined();
   });

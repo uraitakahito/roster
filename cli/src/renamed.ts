@@ -5,8 +5,11 @@
 // C4 で前の名を受けるのをやめても、過去の記録の値を読むため、この表は残す（plan-13 の C4）。
 // cli/src で前の名の値の字を持つのは、この file と、命令の別名の宣言（commands/register.ts・program.ts）だけ（試験が見る）。
 import type { Sent } from './commands/messages.ts';
+import type { Context } from './context.ts';
+import { actor } from './evidence.ts';
 import { WAIT, type HeadingId, type WaitKind } from './protocol.ts';
 import { TpmError } from './skill-sets.ts';
+import { currentSessionRef } from './session.ts';
 import type { State } from './state.ts';
 
 /** 見出しの前の名 → 新しい名。 */
@@ -76,6 +79,19 @@ export function readRenamed<T>(state: Pick<State, 'read'>, file: keyof typeof FI
 /** 1 行 1 件の file（.jsonl）を読む: 前の名の行を先に、新しい名の行を後に並べる（C2 の前に書いた行も読む）。 */
 export function linesRenamed<T>(state: Pick<State, 'lines'>, file: keyof typeof FILES_RENAMED): T[] {
   return [...state.lines<T>(FILES_RENAMED[file]), ...state.lines<T>(file)];
+}
+
+/** 前の名（命令・旗・値）が使われた記録の file（状態の folder の中。1 行 1 回）。C4 で前の名をやめる時を決める材料（plan-13 の C4）。 */
+export const FORMER_NAMES_FILE = 'former-names.jsonl';
+
+/**
+ * 前の名が使われた: 記録に 1 行足し、出力の頭に出す 1 行を返す（動きは替えない）。used・current は打たれた名と今の名（`roster ask pm`・`--pm` など）。
+ * 設定の値（pm・pm-only）は、命令が読むたびに当たるので、ここには書かない（C4 の前に設定の file を探す）。
+ */
+export function formerNameUsed(ctx: Pick<Context, 'state' | 'env' | 'now'>, used: string, current: string): string {
+  const session = currentSessionRef(ctx.env);
+  ctx.state.append(FORMER_NAMES_FILE, { at: ctx.now().toISOString(), used, current, ...actor(ctx.env), ...(session === undefined ? {} : { session }) });
+  return `前の名 ${used} で打たれました。今の名は ${current} です（動きは同じ）`;
 }
 
 /** 旗の新しい名の値と、隠した前の名の値を 1 つにする（両方を書いて値が違えば断る）。 */

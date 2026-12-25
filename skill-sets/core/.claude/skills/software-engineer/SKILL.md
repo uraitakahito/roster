@@ -76,7 +76,7 @@ roster hello
 - 画面の写しや PDF をページに付けるときは `roster file put <file> --reviewed` で上げ、ページから相対で参照する（protocol.md の「ページ」）。画像や PDF を上げる前に Read で見て、秘密が写っていないか確かめる。
 - 直した PR（文書の食い違いを含む）と、挙げるだけの repo で見つけた食い違い（「見つけた食い違い」の節）を、成果のページに載せる。
 - 計画と結果のページには、「レビュー: 誰が・判定・どう扱ったか」を書く（レビューのページの URL を添える。計画・提案で頼まなかった時は「レビュー: 無し」）。
-- 成果に Product Manager に決めてほしいことがあれば、ページに書くだけで済ませない。protocol.md の「Product Manager に確かめる」で `roster ask pm` も送る。前の確認（まだ返事待ちの物）を置き換えるなら、`--supersede <古い確認の URL>` で名指す。
+- 成果に Product Manager に決めてほしいことがあれば、ページに書くだけで済ませない。protocol.md の「Product Manager に確かめる」で `roster ask ceo` も送る。前の確認（まだ返事待ちの物）を置き換えるなら、`--supersede <古い確認の URL>` で名指す。
 - 置いたら、出た URL で `roster report done` を打つ:
   ```sh
   roster report done --url <成果の URL> --kind <proposal|plan|result> --summary "<要点>" --remaining "<残り>" --decisions "<決めてほしいこと>"
@@ -112,7 +112,7 @@ TPM メンバーから【dismiss】（この課題に続きは無い）が来た
 | 2. 進める | **自分の計画は、Tech Lead メンバーの計画と境の取り決めに従う。**触るのは、受け持ちの repo だけ。ほかの repo・共有の物（共有の環境・版の tag・ほかの repo の設定）は変えない。変える要があれば `roster ask lead` で頼む。取り決めの名や形が足りない・合わない時も、自分で決めずに `roster ask lead` |
 | レビュー | `roster ask review` は、Staff Engineer メンバーでなく、**Tech Lead メンバー**に届く（命令は同じ）。PR はみな頼む。依頼書に「レビューを受ける」とあれば、計画も必ず頼む。判定（【review】）は Tech Lead メンバーから届く。「Needs changes」を受けない時だけ、`roster ask tpm … --review <番号>` で TPM メンバーに上げる |
 | 迷ったら | `roster ask lead "<困っていること・試したこと・案とお勧め>" --waiting-for "<何を>"`（答えは【notify】で来る）。Tech Lead メンバーが無い・応えない時だけ `roster ask tpm` |
-| 3. 成果を出す | `roster report done`・`roster report merged`・`roster report doc-fix` は、命令が Tech Lead メンバーへ届ける（打ち方は同じ）。**`roster ask pm` は打てない**（命令が断る）。Product Manager に決めてほしいことは、ページに書いて `roster ask lead` で Tech Lead メンバーに送る（Tech Lead メンバーが、まとめて確認にする）。【done】の「決めてほしいこと」には、Tech Lead メンバーに送った項目の題を書く |
+| 3. 成果を出す | `roster report done`・`roster report merged`・`roster report doc-fix` は、命令が Tech Lead メンバーへ届ける（打ち方は同じ）。**`roster ask ceo` は打てない**（命令が断る）。Product Manager に決めてほしいことは、ページに書いて `roster ask lead` で Tech Lead メンバーに送る（Tech Lead メンバーが、まとめて確認にする）。【done】の「決めてほしいこと」には、Tech Lead メンバーに送った項目の題を書く |
 | 4・5. 終わり方 | 【dismiss】は Tech Lead メンバーから来る。worktree と branch を片付けて `roster report end` を返す（Tech Lead メンバーへ届く。**課題管理の課題は済みにならない**。済みにするのは Tech Lead メンバー）。あなたを閉じるのも Tech Lead メンバー |
 
 - 変わらない物: `roster report incident`（思わぬ出来事）・`roster ask devops`（共有の環境）は、今までどおり TPM メンバーへ届く。worktree の決まり・PR の出し方・merge の前後の確かめも同じ。

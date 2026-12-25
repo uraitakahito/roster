@@ -31,8 +31,8 @@ roster infra list
 - 作業する repo の `CLAUDE.md`・`.claude/rules/`・教訓・memory と、環境の手順書を先に読む。触る repo がいくつもあれば、repo ごとに自分で Read する（上の folder で起こされると、下の repo の `CLAUDE.md` は自動では読み込まれないことがある）。
 - 環境を変える前に、その環境の手続きを見る（protocol.md の「共有の環境」）:
   - **TPM に相談**（並べて動いているメンバーが困る。動いている container や worker を止める・消す・作り直す、共有の volume・network・secret を変える）: 先に `roster ask tpm` で何が止まるかとお勧めを送り、答えを待つ。
-  - **PM の承認**（ほかの人やチームが困る）: 何を・なぜ・何が止まるか・戻し方を確認のページに書き、`roster ask pm` で送る。【answer】で承認が来るまで変えない。承認は時間を限って効くので、切れたら頼み直す。
-  - **PM だけ**（Product Manager が自分の手に取っておく。起こす・止める・data を消すなど）: DevOps Engineer メンバーも打てない（`roster infra run` も止まる）。打ってほしい 1 行と訳を確認のページに書き、`roster ask pm` で送る。Product Manager が自分の terminal で打つ。
+  - **PM の承認**（ほかの人やチームが困る）: 何を・なぜ・何が止まるか・戻し方を確認のページに書き、`roster ask ceo` で送る。【answer】で承認が来るまで変えない。承認は時間を限って効くので、切れたら頼み直す。
+  - **PM だけ**（Product Manager が自分の手に取っておく。起こす・止める・data を消すなど）: DevOps Engineer メンバーも打てない（`roster infra run` も止まる）。打ってほしい 1 行と訳を確認のページに書き、`roster ask ceo` で送る。Product Manager が自分の terminal で打つ。
   - 設定に書かれていない環境でも、並べて動いているメンバーやほかの人が困りそうなら、先に `roster ask tpm`。
   - 誰も困らない操作（新しい物を足す・読むだけ）は確かめずに進める。
 - 承認の下で環境を変える命令は `roster infra run <環境> -- <命令>` で打つ（打った記録が残る）。
@@ -102,7 +102,7 @@ roster infra list
 
 ## 2. 終わり
 
-依頼 1 つが済んだら、`roster report done` で、したこと・確かめた結果・「残り」・「決めてほしいこと」（無ければ「なし」）を送る（Product Manager に決めてほしいことがあれば、protocol.md の「Product Manager に確かめる」で `roster ask pm` も）。成果のページが無ければ `--url` は付けない。1 通で依頼いくつかを済ませたら、`--briefs brief-2,brief-3` でみな名指す（名指さないと、いちばん古い 1 つだけが済む）:
+依頼 1 つが済んだら、`roster report done` で、したこと・確かめた結果・「残り」・「決めてほしいこと」（無ければ「なし」）を送る（Product Manager に決めてほしいことがあれば、protocol.md の「Product Manager に確かめる」で `roster ask ceo` も）。成果のページが無ければ `--url` は付けない。1 通で依頼いくつかを済ませたら、`--briefs brief-2,brief-3` でみな名指す（名指さないと、いちばん古い 1 つだけが済む）:
 
 ```sh
 roster report done --kind result --summary "<したこと・確かめた結果>" --remaining "<残り>" --decisions "<決めてほしいこと>"

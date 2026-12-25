@@ -42,7 +42,7 @@ TPM（Technical Program Manager）メンバーが書く依頼書には、その�
 | `approvals/<環境>.jsonc` | Product Manager の承認と期限 |
 | `log.jsonl`・`infra.jsonl` | 送ったメッセージ（時刻・Key・見出し・本文・返事の先・送り手と届くメンバー。前の版の行には、送った後 2 秒の内に届いたかの `delivered` もある。今の版は書かず、運んだ道 `carrier: "nats"` と受け手の名を書く。メンバーを起こす時の依頼書で渡した頼みの行は、`carrier: "launch"` と印 `launch: true` を持つ（メッセージとしては送っていない。下の「返事の先」）。見た時刻は `cli/src/seen.ts` の口が、手元の渡した記録 `delivered.jsonl` から引く。運んだ道の無い古い行は、`deliveries.jsonl`・`shown/`・`returned.jsonl` から引く）と、`roster infra run` で打った命令の記録 |
 | `message-records.jsonl` | 送った記録を置き場に写せなかった回と、送り手を付けずに置いた回（時刻・メッセージの id・訳の短い字。後の回には `placed` の欄が付く。下の「[ページの置き場](#ページの置き場)」の「送った記録の写し」）。写せた時は書かない。1 度も写しそこねていない project には無い |
-| `pm-relayed.jsonl`・`pm-input.jsonc` | TPM メンバーの居場所だけ（下の「[道（元の頼み）](#道元の頼み)」）。`pm-relayed.jsonl` は【ask-ceo】を Product Manager に伝えた時刻（id ごとに初めの 1 行。`roster wait pm` が書く）、`pm-input.jsonc` は人の入力の最後の時刻だけ（入力の字は持たない。人の入力の hook が書く）。`roster answer` が読み、【answer】の `pmInputAt` を決める |
+| `pm-relayed.jsonl`・`pm-input.jsonc` | TPM メンバーの居場所だけ（下の「[道（元の頼み）](#道元の頼み)」）。`pm-relayed.jsonl` は【ask-ceo】を Product Manager に伝えた時刻（id ごとに初めの 1 行。`roster wait ceo` が書く）、`pm-input.jsonc` は人の入力の最後の時刻だけ（入力の字は持たない。人の入力の hook が書く）。`roster answer` が読み、【answer】の `pmInputAt` を決める |
 | `deliveries.jsonl` | 前の版の記録（もう増えない。読むだけ）。前の版で cmux が運んだメッセージの、送った・届いた・読んだ時刻の写し。見た時刻の口が、古い行（運んだ道の無い行）の届いた時刻に使う。同じ id の行は後ろが新しい。前の版を使っていない project には無い |
 | `tracker.jsonl` | `roster` が課題管理に書いた物（コメント・進行中・済み）。時刻・打ったメンバー・課題・記録の種類・通ったか。課題管理の履歴は人もメンバーも同じ account なので、`roster` の手かどうかはここで見分ける |
 | `guard.jsonl`・`gate.jsonl` | guard が止めた命令（頭の 300 字と訳。設定が読めず「guard が命令を見られません」で止めた回も、状態の folder が在れば入る）と、入口の検査が送る・置くのを止めた回（読んでいないメッセージ・merge していない PR・読めない PR・main の workflow がまだ動いている PR・main の workflow を読めない PR・同じメッセージの 2 度送り・TPM メンバーが送って済んでいない物・前の監査の文脈が残ったまま始めようとした監査）。`guard.jsonl` の `kind` の付いた行は止めた回でない: `kind: "folder-skipped"` は、設定の `folders` に書いた folder を、設定が無いので読み飛ばした記録（初めて見た時に 1 行。folder と探した file。[設定](/configuration/)。t-3sew） |
@@ -70,7 +70,7 @@ TPM（Technical Program Manager）メンバーが書く依頼書には、その�
 
 依頼書・確認・提案・計画・結果の HTML を置く、roster と同じ host の中だけの置き場。ページを DB に持つサーバー（別の repo の artifact-shelf。AI-59 までは pagetray）の container が、`127.0.0.1` だけで待ち受ける（起こし方は [運用](/operations/#ページの置き場artifact-shelf)。起こす・止めるのは DevOps Engineer メンバー）。ページの一覧は画面のサーバー lightboard の画面（`http://127.0.0.1:8803/pages/`。Key の画面は `/pages/?project=<状態の folder の名>&key=<Key>`）で、Product Manager は、置いたメンバーの役割・居場所（workspace の ID）・Key・種類で絞り、時刻で並べ、題と本文を探して、選んだ 1 枚を同じ画面で読む。
 
-- `roster page put <file> --kind <種類>` が、file を置き場に送り、URL（`<置き場の URL>/<状態の folder の名>/<Key>/<種類>-<番号>.html`）を出す。置いたメンバーの役割（`$ROSTER_ROLE`。TPM メンバーは `tpm`）と居場所の宛先も、一緒に置き場に入る。同じ中身を、roster を動かす環境の控えの folder（`<控えの folder>/<状態の folder の名>/<Key>/<種類>-<番号>.html`）にも写す。種類は `brief`・`confirm`・`proposal`・`plan`・`result`・`review`（Staff Engineer メンバーのレビュー）・`issue`（課題の写し。ふだんは `roster assign` が置く）・`timeline`（時系列。`roster incident timeline` が置く）・`audit`（監査のまとめ。思わぬ出来事の原因と改善案）・`finding`（監査の勧告ごとの詳細。`audit` と同じく Auditor が Key `audit` の folder に置く）。Key はメンバーなら今の課題の Key（Staff Engineer メンバーは、見ている課題の Key）、TPM メンバーは `--key` で書く。課題の Key の `#` と `/`（Dependabot の PR の `<repo>#<PR>` など）は、置き場の folder の名に使えないので `_` に替える（`roster#330` → `roster_330`。`cli/src/commands/store.ts` の `pageKey`。`roster page list`・`roster file list`・`roster page delete` の `--key`・返事待ちの引き・URL の Key との照らし（`report review`・`ask pm --supersede`）も同じに替える。置き場の記録・URL の Key と、lightboard の Key の画面の `key=` は替えた字（`key=roster_330`）。状態の folder の記録（`file-secret.jsonl` など）は元の Key のまま。t-jdcu）。番号は置き場が決める（同じ Key・同じ種類の次の番号。多くのメンバーが同時に置いても重ならない。消したページの番号も使わない）。置いたページの本文を書き換えるエンドポイントは無い（置き直すと次の番号。置いた後に変わるのは、下の返事の状態だけ）。
+- `roster page put <file> --kind <種類>` が、file を置き場に送り、URL（`<置き場の URL>/<状態の folder の名>/<Key>/<種類>-<番号>.html`）を出す。置いたメンバーの役割（`$ROSTER_ROLE`。TPM メンバーは `tpm`）と居場所の宛先も、一緒に置き場に入る。同じ中身を、roster を動かす環境の控えの folder（`<控えの folder>/<状態の folder の名>/<Key>/<種類>-<番号>.html`）にも写す。種類は `brief`・`confirm`・`proposal`・`plan`・`result`・`review`（Staff Engineer メンバーのレビュー）・`issue`（課題の写し。ふだんは `roster assign` が置く）・`timeline`（時系列。`roster incident timeline` が置く）・`audit`（監査のまとめ。思わぬ出来事の原因と改善案）・`finding`（監査の勧告ごとの詳細。`audit` と同じく Auditor が Key `audit` の folder に置く）。Key はメンバーなら今の課題の Key（Staff Engineer メンバーは、見ている課題の Key）、TPM メンバーは `--key` で書く。課題の Key の `#` と `/`（Dependabot の PR の `<repo>#<PR>` など）は、置き場の folder の名に使えないので `_` に替える（`roster#330` → `roster_330`。`cli/src/commands/store.ts` の `pageKey`。`roster page list`・`roster file list`・`roster page delete` の `--key`・返事待ちの引き・URL の Key との照らし（`report review`・`ask ceo --supersede`）も同じに替える。置き場の記録・URL の Key と、lightboard の Key の画面の `key=` は替えた字（`key=roster_330`）。状態の folder の記録（`file-secret.jsonl` など）は元の Key のまま。t-jdcu）。番号は置き場が決める（同じ Key・同じ種類の次の番号。多くのメンバーが同時に置いても重ならない。消したページの番号も使わない）。置いたページの本文を書き換えるエンドポイントは無い（置き直すと次の番号。置いた後に変わるのは、下の返事の状態だけ）。
 - **レビューのページの「見た人」の行**: `roster page put --kind review` は、file の初めの「見た人:」の行に、時刻に替わっていない字（`$`（`$(…)`・変数）・`` ` ``・ひな形の `<時刻>`）が残っていれば、置き場に頼む前に止まる（`cli/src/commands/page.ts` の `assertSeenByFilled`）。file を書くツールは shell の命令を解かないので、`$(date '+%F %R %Z')` と書くと字のまま載り、置いたページは書き換えられないため（2026-12-23 の t-a7aj の review-2）。見るのはこの行だけで、本文の code の例に書いた `$(…)`・本文が同じ字を引いた行と、ほかの種類のページは止めない。
 - project は `$ROSTER_PROJECT`、無ければ今いる folder。`.claude/roles/config.jsonc` も TPM メンバーが起きた印（状態の folder の `tpm.jsonc`）も無い folder（scratchpad など）から `roster page put` を打つと、置き場に頼む前に止まる（その folder の名が別の project として置かれるのを防ぐ）。project の folder で打つか、`$ROSTER_PROJECT` を付ける。
 - 置き場が応えなければ、ページは置けない。控えにあるページは読める。`roster ask devops` で起こすよう頼む。
@@ -81,17 +81,17 @@ TPM（Technical Program Manager）メンバーが書く依頼書には、その�
 - `roster page path <URL> --review` は、レビューで読むための写しを作り、その path を 1 行目に出す。写しは、Archify で描いた図の SVG を、図のすぐ後ろに残してある下書きの字に替えた物（下書きの無い前のページの図は、図の中の字と線の端。手で描いた図は、10 KB を超える物だけ中の字にする）。図のほかは元のページと同じ。控えの同じ folder に `<種類>-<番号>.review.html` の名で書き、ページの控えを消す時に一緒に消す。元のページの path・替えた図の数・写しに無い物（図の形・位置など）も行で出す。字に替える図が無ければ、写しは作らず元のページの path を返す。Staff Engineer メンバーと Tech Lead メンバーがレビューで使う。
 - `roster page list` が、置き場のページを絞って探す（`--key`・`--role`・`--workspace`・`--kind`・`--q`・`--reply`。`--json` は記録の配列）。既定は今の project の新しい順 50 件で、`--all-projects` でほかの project も出す。
 - **返事の状態**: 置き場は、Product Manager の返事が要るページに「返事待ち」「答えた」の状態を持ち、lightboard のページの一覧は、操作の帯の「返事待ち N 件」・行の印・絞り込みの「返事」で出す。書くのは `roster` の命令で、メンバーは手で書かない。
-  - `roster ask pm --url <確認の URL>` が、【ask-ceo】を送った後に、そのページを返事待ちにする（置いただけの確認には印が付かない）。
-  - `roster ask pm --supersede <古い確認の URL>`（何度でも）が、この確認で置き換える古い確認の返事待ちを外す。受けるのは同じ Key の返事待ちの確認だけで、別の project・Key・答え済み・送っていない確認・送る確認そのものは、送る前に断る。【ask-ceo】の本文に「置き換える確認:」と URL が載る（log に残る）。置き場が応えない時は確かめずに送り、外せなかったことと `roster page reply <URL> --answered` の直し方を出す。
+  - `roster ask ceo --url <確認の URL>` が、【ask-ceo】を送った後に、そのページを返事待ちにする（置いただけの確認には印が付かない）。
+  - `roster ask ceo --supersede <古い確認の URL>`（何度でも）が、この確認で置き換える古い確認の返事待ちを外す。受けるのは同じ Key の返事待ちの確認だけで、別の project・Key・答え済み・送っていない確認・送る確認そのものは、送る前に断る。【ask-ceo】の本文に「置き換える確認:」と URL が載る（log に残る）。置き場が応えない時は確かめずに送り、外せなかったことと `roster page reply <URL> --answered` の直し方を出す。
   - `roster answer <Key> "<答え>"` が、【answer】を返した後に、その Key の返事待ちのページを答えたにする。返事待ちが 2 枚以上ある時は、送る前に止まって URL を並べる（別の確認まで答えたにしないため）。どのページへの答えかを `--url <確認の URL>`（何度でも）で書くか、みなへの答えなら `--all` を付ける。
   - `roster page reply <URL>… --waiting|--answered` が、状態を手で直す（TPM メンバーだけ）。`roster answer` を通らずに済んだ確認と、置き場が応えない間に送った確認に使う。`roster page list --reply waiting` が、今の返事待ちを並べる。`roster dismiss` は、その Key に返事待ちのページが残っていれば URL を出す（止めない）。
-  - 置き場が応えない時も、`roster ask pm`・`roster answer`・`roster dismiss` はメッセージを送り、`置き場の印: 付けていない` と訳を出す。`roster page reply` だけは誤りで止まる。
+  - 置き場が応えない時も、`roster ask ceo`・`roster answer`・`roster dismiss` はメッセージを送り、`置き場の印: 付けていない` と訳を出す。`roster page reply` だけは誤りで止まる。
   - 置き場が `.artifact-shelf-version` より古い版で、呼ぶ操作を持たない時は、置き場に頼む命令はどれも「置き場が、この roster の呼ぶ操作を持たない」で止まる（[運用](/operations/#版を上げる)の 4）。
-  - `roster ask pm` で送っていないページは、状態を持たない（印は付かない）。
+  - `roster ask ceo` で送っていないページは、状態を持たない（印は付かない）。
 
 <figure data-archify="reply"></figure>
 
-図: 確認のページは、置いただけでは印が無い。`roster ask pm` で送ると返事待ちになり、一覧の「返事待ち N 件」に入る。`roster answer` で答えたになり、待ちが終わる。返事待ちの間に、新しい確認が `--supersede` で置き換えると、答えが無くても待ちが外れる（印は同じ「答えた」）。
+図: 確認のページは、置いただけでは印が無い。`roster ask ceo` で送ると返事待ちになり、一覧の「返事待ち N 件」に入る。`roster answer` で答えたになり、待ちが終わる。返事待ちの間に、新しい確認が `--supersede` で置き換えると、答えが無くても待ちが外れる（印は同じ「答えた」）。
 
 - **送った記録の写し**: `roster` は、メッセージを送るたびに、送った記録（`log.jsonl` の 1 行）を、メッセージの記録のサーバー（message-records。前の名 pagetray の 3.0.0 から送った記録だけを持つ。`http://127.0.0.1:8806`。[運用](/operations/#メッセージの記録message-records)）にも 1 件置く（ページの置き場とは別。AI-59 までは、同じ置き場が両方を持っていた）。Product Manager は、メッセージの記録の画面（lightboard の `http://127.0.0.1:8803/messages`）で、誰が誰に何を送ったかを見る。写すのは、Key・見出し・送り手の名と受け手の名（下）・本文（8,000 字を超える時は、頭の 7,990 字に「…（長いので切った）」を付ける）・送った時刻・返事の先の id。castlist の設定と session の id があれば、ページを置く時と同じ送り手の付随する id も付ける。
   - 置き場の記録の送り手・受け手の名（`from`・`to`）は、メンバーの Key（人が読む名。TPM メンバーは `tpm`）。配りの受け手の名（Key と起こした回の組。下の「[メッセージを NATS で配る道](#メッセージを-nats-で配る道)」）とは別。置き場は初めの値から替えないので、替わる居場所の題では書かない（送り手の組の無い前の版の行だけ居場所の題、届くメンバーの分からない行は宛先の字。200 字を超える名は切る）。
@@ -103,9 +103,9 @@ TPM（Technical Program Manager）メンバーが書く依頼書には、その�
   - `roster ask review` と、Staff Engineer メンバーの起こし直し（`roster ask review`・`roster assign --role staff-engineer`）が、依頼書に見る物（置き場のページは path、PR は URL）を書いて「レビュー待ち」にする。起こし直しで置き換えた前の依頼書は、返っていない頼みがほかに無ければ待ちを外す。
   - `roster report review` が、レビューのページに判定と、済ませた頼みの見る物をみな書き、依頼書を「レビュー済み」にする。ページの一覧は、レビューの行に判定の印と「見た物:」の link、見られたページの行に「レビュー: review-N 判定」を出す。
   - `roster ask tpm --review <番号>` が、レビューのページを「上げた」（TPM メンバーの返事待ち）にする。TPM メンバーは、受けずに進めると決めたら `roster review allow <番号> --note "<決めたこと>"` で、直させると決めたら `roster page reply <URL> --answered --on tpm` で「決まった」にする。ページの一覧の操作の帯に「レビュー待ち N 件」「上げた N 件」が出る。
-  - 「返事待ち N 件」・`roster answer` の数・`roster ask pm --supersede` の確かめは、Product Manager の待ちだけを見る。`roster page list --reply waiting --on review|tpm` で、ほかの相手の待ちを並べる。`roster dismiss` は、残ったレビュー待ち・上げた件も、相手ごとに並べる。
+  - 「返事待ち N 件」・`roster answer` の数・`roster ask ceo --supersede` の確かめは、Product Manager の待ちだけを見る。`roster page list --reply waiting --on review|tpm` で、ほかの相手の待ちを並べる。`roster dismiss` は、残ったレビュー待ち・上げた件も、相手ごとに並べる。
 - `roster page import` が、控えの folder にあって置き場に無いページを、同じ番号・file の時刻で置き場に入れる（DB を失った後。何度打っても同じ結果）。置いたメンバーはわからないので、役割は依頼書と課題の写しだけ `roster`、ほかは `unknown` で入る。控えの `<Key>/files/` の file も同じ決まりで入れる（役割は `unknown`）。
-- `roster page delete` が、ページを置き場と控えの folder から消す（戻せない）。**消してよいのは TPM メンバーだけ**で、メンバーの居場所から打つと止まる。Auditor が置いたページ（置いたメンバーの役割が `auditor`）は、Product Manager の言葉を `--pm "<言葉>"` に添えなければ消せず、消した事は `audits.jsonl` に残る（メンバーは `roster ask tpm` で、消すページの URL と訳を送って頼む。置き場に消す要求を直に送る `curl` と、置き場の CLI の `artifact-shelf page delete` も guard が止める）。URL を名指すと 1 枚、`--key <Key>` でその Key のページみな、`--project <名>` だけで、その project（状態の folder の名）のページみなを消す（`--key`・`--project` は、合う file も一緒に消す）。まず消す物を一覧で出し、`--yes` を付けたときだけ消す。消したページの URL は `410` を返し、その番号は 2 度使われず、`roster page import` でも入らない。
+- `roster page delete` が、ページを置き場と控えの folder から消す（戻せない）。**消してよいのは TPM メンバーだけ**で、メンバーの居場所から打つと止まる。Auditor が置いたページ（置いたメンバーの役割が `auditor`）は、Product Manager の言葉を `--ceo "<言葉>"` に添えなければ消せず、消した事は `audits.jsonl` に残る（メンバーは `roster ask tpm` で、消すページの URL と訳を送って頼む。置き場に消す要求を直に送る `curl` と、置き場の CLI の `artifact-shelf page delete` も guard が止める）。URL を名指すと 1 枚、`--key <Key>` でその Key のページみな、`--project <名>` だけで、その project（状態の folder の名）のページみなを消す（`--key`・`--project` は、合う file も一緒に消す）。まず消す物を一覧で出し、`--yes` を付けたときだけ消す。消したページの URL は `410` を返し、その番号は 2 度使われず、`roster page import` でも入らない。
 - ページに付ける画像・PDF・字の file（png・jpg・jpeg・gif・webp・pdf・txt・log・md・csv・json。1 つ 16 MiB まで）は、`roster file` で置き場に上げる。URL は `<置き場の URL>/<状態の folder の名>/<Key>/files/<語>-<番号>.<拡張子>` で、ページからは相対で参照する（同じ Key なら `files/<語>-<番号>.<拡張子>`、別の Key なら `../<Key>/files/…`）。控えも同じ形（`<控えの folder>/<状態の folder の名>/<Key>/files/`）に写すので、置き場でも控えでも図が出る。
   - `roster file put <file>` が上げて、控えに写し、URL と `ページからの参照:` を出す。名は元の file の名から作る（小文字にし、英小文字・数字・`-`・`_` でない字を `-` にする。`--name <語>.<拡張子>` で替えられる）。番号は置き場が決め、同じ名で上げ直すと次の番号。
   - 上げた物は model にも人にも見えるので、画像と PDF は `--reviewed` が無いと止まる（Read tool で見て、token・鍵・個人の情報・ほかの人の画面・roster を動かす環境の path が写っていないか確かめてから付ける）。字の file は秘密の形（GitHub・AWS・Slack・Atlassian の token、`sk-` の鍵、秘密の鍵の頭など）を走査し、当たれば行の番号を出して止まる。わざと上げるなら `--allow-secret`（状態の folder の `file-secret.jsonl` に残る）。EXIF のある JPEG は、上げた上で位置情報の注意を出す。
@@ -133,7 +133,7 @@ TPM（Technical Program Manager）メンバーが書く依頼書には、その�
 - **起こしの印**（環境変数）: 起こす側が付け、hook が読む。`ROSTER_LAUNCH`（起こしの id。`roster start` は起こすたび（`--print` の 1 行は打つたび）に `uuidgen` で作り、`roster assign`・`roster audit start` は名簿の `launch` に書く）・`ROSTER_LAUNCHED_BY`（起こした者。`roster assign` は打った TPM メンバーの `claude.session:<$CLAUDE_CODE_SESSION_ID>`、`roster start` と `roster audit start` は Product Manager）・`ROSTER_LAUNCH_MODEL`・`ROSTER_LAUNCH_EFFORT`（claude の `--model`・`--effort` と同じ値）・`ROSTER_LAUNCH_FRESH=1`（起こしたばかりの印）。メンバーには `roster run-role` が名簿から付ける。`roster run-role` は、名簿の `compactWindow`（[設定](/configuration/#model-などの既定の環境変数任意)）があれば、それを `CLAUDE_CODE_AUTO_COMPACT_WINDOW` にして渡し、無ければ起こした側から受け継いだ値をメンバーに渡さない。
 - **頼んだ model と effort**（`requested`）は、起こしたばかりの process の初めの登録（startup か resume）でだけ送る。`/clear` の後の session は同じ環境変数を持つが、その間に `/model` で替えたかもしれないので送らない。どの起こしで送ったかは状態の folder の `launches/<起こしの id>.jsonc` に残す。
 - **id**: 出来事・線・model と effort の id は、issuer・session・種類（と、何度も起きる物は番号）で決める。送り直しても同じ id なので、castlist は 2 度足さない。番号は送れた時だけ進める。登録の答え（本当の id と名）は `sessions/<session の id>.jsonc` に控える。
-- **castlist が止まっている時**: `roster start`・`roster assign`・`roster audit start`・`roster hello` は、起こさず・名乗らずに止まり、Product Manager が自分の terminal で打つ 1 行を出す（project の folder へ移って `roster setup` を打つ 1 行。止まっている物の一覧を見せて `[y/N]` を聞き、y で castlist ほか止まっている物をまとめて起こす。castlist を起こすのは Product Manager だけ。t-8xwt）。`roster assign` は、TPM メンバーが `roster wait pm "castlist を起こす" --hand` で Product Manager に頼むよう添える。hook は何も送らずに終わり（Claude Code を止めない）、登録までは `roster guard` が shell の命令（Bash・Monitor）を同じ 1 行を添えて止める。登録した後も、送る物（見た model と effort など）があるのに止まっていれば止める。`roster close` は止めず、送れなかったと 1 行出す。
+- **castlist が止まっている時**: `roster start`・`roster assign`・`roster audit start`・`roster hello` は、起こさず・名乗らずに止まり、Product Manager が自分の terminal で打つ 1 行を出す（project の folder へ移って `roster setup` を打つ 1 行。止まっている物の一覧を見せて `[y/N]` を聞き、y で castlist ほか止まっている物をまとめて起こす。castlist を起こすのは Product Manager だけ。t-8xwt）。`roster assign` は、TPM メンバーが `roster wait ceo "castlist を起こす" --hand` で Product Manager に頼むよう添える。hook は何も送らずに終わり（Claude Code を止めない）、登録までは `roster guard` が shell の命令（Bash・Monitor）を同じ 1 行を添えて止める。登録した後も、送る物（見た model と effort など）があるのに止まっていれば止める。`roster close` は止めず、送れなかったと 1 行出す。
 - **推しの幕引き**: kill・クラッシュ・host の止まりで落ちた session は、終わりを送れない。そこで roster は、上の 3 つの命令のたびに、打ったメンバーの居場所の道具（今は herdr だけ）の居場所の一覧（`hc ls --json` の terminal。uuid は `<HC_SESSION>/<core の番号>`、ref は宛先）と、控えで「居る」ままの session を突き合わせ、次のどちらかなら幕引き（`closed`。`detail` は `{"inferred": true, "reason": …}`。id は番号つきで、`roster close` の幕引きと別）を送って、控えを居ないにする（出力に 1 行）。castlist はこれを点線の帯と「停止（推し）」で描く。
   - `workspace_gone`: その session の居場所の uuid が、一覧に無い。
   - `superseded`: uuid は残り ref が替わった（道具が起こし直され、居場所を同じ uuid で復元した）うえ、今の組（uuid と今の ref）に別の session が登録した。ref が替わっただけでは送らない（道具が、起こし直しの後に Claude の session を続けることがある）。ref も同じ組に 2 つ居ても、後先を決められないので送らない。
@@ -235,7 +235,7 @@ roster の控えの file と欄の名（`gapLast`・`gapFrom`・`gapPending`・�
 状態 wait の字（待ち。`roster wait` などが替える）を、castlist の待ちの表に 1 行ずつ残す（castlist 6.2.0 から。castlist の側は API の `PutWait` と、読む側の `ListSessions` の `include=wait`。コードは `cli/src/wait-send.ts`。t-5f7p）。lightboard の現況が、メンバーごとの待ちの字と止まっている時間を出すため。
 
 - **送る所**: 状態の字を替える所（`cli/src/status.ts` の `putWait`。`roster wait`・メッセージを送る命令の待ち・名乗り・メッセージキューの障害の表示）がみな送る。手元の file の書き方は替えない。
-- **中身**: `by` は打った会話（`$CLAUDE_CODE_SESSION_ID`。Codex CLI は `$CODEX_THREAD_ID`）、`issuer` は登録と同じ。`kind` は字の頭から引き（`作業中`→`work`・`回答待ち(PM)`→`pm` など。ほかの字は `other`）、`hand` は `roster wait pm --hand` の回だけ真。`n` はセッションごとの通し番号で、castlist は `n` のいちばん大きい待ちを最後の待ちとする。
+- **中身**: `by` は打った会話（`$CLAUDE_CODE_SESSION_ID`。Codex CLI は `$CODEX_THREAD_ID`）、`issuer` は登録と同じ。`kind` は字の頭から引き（`作業中`→`work`・`回答待ち(PM)`→`pm` など。ほかの字は `other`）、`hand` は `roster wait ceo --hand` の回だけ真。`n` はセッションごとの通し番号で、castlist は `n` のいちばん大きい待ちを最後の待ちとする。
 - **字の扱い**（Product Manager の答え: 字ごと入れ、走査で伏せる）: 秘密の決まった形（字の file を置き場に上げる前の走査と同じ形。`cli/src/secrets.ts`）を `[伏せた]` に替え、手元の home の path を `~/` に縮め、制御文字を空白にし、Unicode の字の数で 256 字に切る。字が残らなければ、種類だけを送る。**走査が見つけるのは鍵の決まった形だけで、人が打った任意のパスワードや、形の決まっていない秘密は見つけない**（待ちの字に秘密を書かない）。castlist の台帳は足すだけなので、入れた字は消せず、castlist を読める者がみな読める。
 - **送らない時**: castlist を設定していない project と、AI の CLI の外（会話の id が無い）では、控えも書かず送らない。
 - **命令を遅らせない**: 締め（替えた時から 1 秒）を替えた時に決め、控えを書いた後、送りを命令のほかの手と並べて始める。鍵を待つ・答えを待つ・控えを書き直すのは、みなその締めの残りまで。間に合わなければ控えを残して終わる。
@@ -266,7 +266,7 @@ Auditor が、件の記録に残っている物（Key・役割・時刻）で ca
 
 各メンバーの状態は `model` と `wait` の 2 つだけ。どちらも `roster roles` に出て、`wait` は連携の道具の表示（Herdr.app の tab の名）にも出る（`model` は herdr に出す先が無い）。`wait` は「今、誰が何を待っているか」を 1 つだけ出し、状況が変わるたびに上書きする（`roster wait` などのやりとりの命令が出す。字の形は `protocol.md` の「状態」）。
 
-`roster wait` は、打った種類と時刻を状態の folder の `waits/<宛先>.jsonc` にも書く。TPM メンバーは手が空くと `回答待ち(PM): 指示` のまま待つので、状態の字だけでは、メンバーのメッセージをひとりで片付けた回と見分けられない。だから TPM メンバーは、Product Manager に返して手を止める回は毎回 `roster wait pm` を打つ（`/tpm` の skill）。
+`roster wait` は、打った種類と時刻を状態の folder の `waits/<宛先>.jsonc` にも書く。TPM メンバーは手が空くと `回答待ち(PM): 指示` のまま待つので、状態の字だけでは、メンバーのメッセージをひとりで片付けた回と見分けられない。だから TPM メンバーは、Product Manager に返して手を止める回は毎回 `roster wait ceo` を打つ（`/tpm` の skill）。
 
 ### 居場所の印
 
@@ -362,7 +362,7 @@ TPM メンバーの居場所の題は、頭に project の folder の名が付�
 
 Product Manager が答えるまでの長さを、命令が測れるようにする（t-2wz9）。
 
-- **伝えた時刻**（`relayedAt`）: TPM メンバーが `roster wait pm`（`--hand` は除く）を打った時に、まだ開いている【ask-ceo】（上の候補と同じ数え方で、期限は 7 日。`RELAY_WINDOW_MS`。前の版の行は数えない）が 1 つなら、その時刻を状態の folder の `pm-relayed.jsonl` に控え、置き場のその【ask-ceo】の記録に書き足す。初めの 1 度だけ（置き場も、あとの値で替えない）。0 か 2 つ以上なら書かない。メンバーの `roster wait pm` では書かない。
+- **伝えた時刻**（`relayedAt`）: TPM メンバーが `roster wait ceo`（`--hand` は除く）を打った時に、まだ開いている【ask-ceo】（上の候補と同じ数え方で、期限は 7 日。`RELAY_WINDOW_MS`。前の版の行は数えない）が 1 つなら、その時刻を状態の folder の `pm-relayed.jsonl` に控え、置き場のその【ask-ceo】の記録に書き足す。初めの 1 度だけ（置き場も、あとの値で替えない）。0 か 2 つ以上なら書かない。メンバーの `roster wait ceo` では書かない。
 - **人の入力の時刻**（`pmInputAt`）: 人の入力の hook（UserPromptSubmit の `roster mail prompt`）が、**TPM メンバーの居場所でだけ・最後の時刻だけ**を状態の folder の `pm-input.jsonc` に控える（入力の字は控えない。`cli/src/commands/input-time.ts`）。待つ者が起こした回（「手を止めている間に届いたメッセージです」）・待ち直しの回・裏の命令の終わりの知らせ（札 `task-notification`。札の不等号は hook に渡る時に替わりうるので、名だけで見る）・subagent の中では控えない（人の入力でない）。`roster answer` は、答えた【ask-ceo】を伝えた時刻（無ければ送った時刻）より後の時刻なら、【answer】の行と置き場の記録の `pmInputAt` に書く。合う時刻が無ければ書かない。
 - hook はどのメンバーも使うので、控えに落ちても、入力とメッセージの渡しを止めない（誤りを呑み、【answer】に時刻が付かないだけ）。
 
@@ -451,8 +451,8 @@ project（例: ai と web-capture）ごとに TPM メンバーが 1 人ずつ居
 
 | 見出し | 役 | 命令（TPM メンバーだけが打てる） |
 |---|---|---|
-| 【ask-other-tpm】 | 頼み（返事を待つ） | `roster other-tpm ask <project> "<本文>" --waiting-for "<何を>" [--key <Key>] [--pm-answer <id> --pm-quote "<原文>"]` |
-| 【notify-other-tpm】 | 返事（【ask-other-tpm】への答え）か、片道の知らせ | `roster other-tpm notify <project> "<本文>" [--reply-to <id>\|--no-reply] [--escalated] [--key <Key>] [--pm-answer <id> --pm-quote "<原文>"]` |
+| 【ask-other-tpm】 | 頼み（返事を待つ） | `roster other-tpm ask <project> "<本文>" --waiting-for "<何を>" [--key <Key>] [--ceo-answer <id> --ceo-quote "<原文>"]` |
+| 【notify-other-tpm】 | 返事（【ask-other-tpm】への答え）か、片道の知らせ | `roster other-tpm notify <project> "<本文>" [--reply-to <id>\|--no-reply] [--escalated] [--key <Key>] [--ceo-answer <id> --ceo-quote "<原文>"]` |
 
 **届け方**
 
@@ -477,7 +477,7 @@ project（例: ai と web-capture）ごとに TPM メンバーが 1 人ずつ居
 | 知らせには返せない | 【notify-other-tpm】・自分の送った物を `--reply-to` に書くと断る |
 | 1 時間に 20 通（両向きを合わせて） | 両方の `log.jsonl` の行を数える（値は `cli/src/commands/other-tpm.ts` の `OTHER_TPM_LIMIT`）。届けば、その 1 通を断り、両方の状態の folder に止めの印（`other-tpm/off-<相手の space>.jsonc`）を立て、台帳に 1 件書く（種類 efficiency・tag `other-tpm`）。戻すのは Product Manager の言葉の `roster other-tpm on`。戻した後は、戻した時から数える |
 
-`roster other-tpm off <project> --pm "<言葉>"` は、Product Manager の言葉で両向きを止める。印がどちらかの folder に在れば、どちらの側からも送れない。
+`roster other-tpm off <project> --ceo "<言葉>"` は、Product Manager の言葉で両向きを止める。印がどちらかの folder に在れば、どちらの側からも送れない。
 
 **数え**（調整役を足すかの目安。Product Manager が後で選ぶ）: `roster other-tpm list [<project>]` が、止めの印・この 1 時間の数・答えの無い問い・届かなかった物・直近 10 通と、2 週の数え（送り・Product Manager に上げた（`--escalated`）・答えの無い問いが 4 時間を越えた・20 通の止めに当たった）を出す。
 
@@ -525,7 +525,7 @@ PR はみな、merge の前にレビューを受け、`roster pr merge`（か `r
 - **見え方**: TPM メンバーは【ask-review】【review】を受け取らない。課題の「レビュー」の記録（Jira の課題では、Codex CLI で動くメンバーは記録を書かず、頼んだメンバーの次の記録に判定の行が載る）・置き場のレビューのページ・`roster review list`・名簿（`roster roles`）・成果のページの「レビュー」の行で見える。メンバーを起こした者（castlist の起こした線）は、課題のメンバーの session になる。
 - **Staff Engineer メンバーの場所**（t-n4j9。監査 audit-2 の R14）: Staff Engineer メンバーは、課題ごとのレビューの場所（`${XDG_CACHE_HOME:-~/.cache}/roster/review/<project の path を - でつないだ名>/<課題の Key>/`。`$ROSTER_REVIEW_DIR` で根を替えられる）で起きる（project の folder の外。設定は今までどおり project の folder から読む）。`roster ask review` が、メンバーを起こす前（居れば送る前）に場所を作り、メンバーを起こす時は、見る物が PR なら `roster review checkout` と同じ形で head を出す（出せなくても頼みは止めない）。Staff Engineer メンバーが居る時は出し直さない（前の頼みを見ている途中で作業の木を替えない）。Staff Engineer メンバーが頼みに取りかかる時に `roster review checkout` を打つ。clone と取り直し（`roster review checkout`・`roster review git --main`・`roster ask review` が head を出す所）は `https://github.com/<owner>/<repo>.git` から取り、資格は、その session の gh の login の物を使う（t-a7aj）: github.com の https に限って機械の git の helper（macOS の osxkeychain など。キーチェーンのダイアログを出しうる）を切り、`gh auth git-credential` を helper にして、端末にも聞かせない（通信の跡を出す環境変数は渡さず、跡の字の伏せは入れたままにする）。旗は呼ぶたびに git の命令の前（`git -c … clone`）に渡し、clone の設定には書き残さない。private の repo を見るには、その session の gh が github.com に login していて、その account が repo を読める事が要る（足りなければ、`roster review checkout` と `roster review git --main` は、確かめる事（`gh auth status` など）を出して止まる。`roster ask review` は、同じ文を出して頼みを続ける。public の repo は、資格が無くても取れる）。subagent（`/code-review` の手など）も Staff Engineer メンバーの起きた folder で起きるので、PR の head を探して課題のメンバーの worktree へ行く訳が無い。場所は、Staff Engineer メンバーを `roster close` で閉じる時に（その課題の container を止めてから）消え、名簿に居ない課題の古い場所は、次の `roster ask review` が消す。Claude Code は、信頼していない folder で起こすと信頼のダイアログで止まるので、場所の根（`~/.cache/roster/review/`）を Product Manager が 1 度だけ信頼しておく（信頼は下の folder に及ぶ）。
 - Staff Engineer メンバーに掛かる守りは Auditor と同じ（下の「guard」）: project・状態・ページの控え・台帳とほかの project の状態の folder への書き込みと、`git`・`gh` の変える命令（`gh pr review`・`gh pr comment` も）を止める。レビューは、PR のコメントでなく、置き場のページで返す。
-- Staff Engineer メンバーからの `roster report done`・`end`・`merged`・`doc-fix`・`roster ask pm`・`roster ask review` は断る（【end】を打てると、レビューが済んだだけで課題が済みになる）。`roster ask tpm`・`roster report incident` は打てる。
+- Staff Engineer メンバーからの `roster report done`・`end`・`merged`・`doc-fix`・`roster ask ceo`・`roster ask review` は断る（【end】を打てると、レビューが済んだだけで課題が済みになる）。`roster ask tpm`・`roster report incident` は打てる。
 - TPM メンバーは、Staff Engineer メンバーを名簿の Key（`<課題の Key>.staff`）で名指す（`roster notify`・`roster close`。どちらも、メンバーの session からは断る）。`roster dismiss` は断る（片付ける worktree が無い）。課題のメンバーを `roster close` で閉じると、Staff Engineer メンバーも一緒に閉じる。
 - `roster hello` は、課題の Key と名簿の Key の両方を返す。`roster page put` は、課題の Key の folder に置く。`roster incident timeline <課題の Key>` は、Staff Engineer メンバーの行も集める。
 - 考えは、[Claude-Code-Game-Studios](https://github.com/Donchitos/Claude-Code-Game-Studios) の連携の決まり（横の相談は相手を縛らない・食い違いは上に上げる）と、レビューの形（書いた文脈から切り離す・判定を決まった語で返す・見られなかった時（Not assessed）を Approved と分ける）から借りた。字は写していない。
@@ -552,7 +552,7 @@ Tech Lead メンバー（役割 `tech-lead`。題は `Lead <課題の Key>: <短
 - **終わり方**: Tech Lead メンバーの【end】は、repo のメンバーが名簿に残っていれば断る（メンバーごとに `roster member dismiss` → 【end】 → `roster member close`）。
 - **課題管理の課題**: repo のメンバーの片付けの終わり（【end】）は、課題を済みにしない（「課題は閉じない」と出す）。済みにするのは、Tech Lead メンバーの【end】だけ。repo のメンバーが書く記録の 1 行目は、自分の名を添える（`【結果】Software Engineer（pagetray）: …`）。ほかのメンバーの記録の形は変わらない。
 - **レビュー**: repo のメンバーの `roster ask review` は、親の課題の Tech Lead メンバーへ【ask-review】をじかに送る（`cli/src/commands/staff.ts` の `askLeadReview`。頼みの記録の `reviewer` が `tech-lead`）。Staff Engineer メンバーは起こさず、Tech Lead メンバーが無ければ、頼まずに止まって `roster ask tpm` を案内する。Tech Lead メンバーは `roster report review` で返す: 自分の課題の repo のメンバーの頼み（頼みの記録の `lead` が自分の Key の物）を束ねて受け、判定は頼んだメンバーへ届く。返していない頼みがいくつもある時は、どの頼みへの判定かを `--review <番号>` で名指す（名指さなければ、頼みの番号・メンバー・見る物を並べて止まる。いくつものメンバーの頼みを、ほかの仕事の合間に見るので、取り違えを命令で止める）。結果に、届けたメンバーと見る物を出す。Staff Engineer メンバーと違う所は 5 つ: (a) 頼みは Tech Lead メンバーの依頼書の列に積まず、【review】は依頼書を済ませない（Tech Lead メンバーの【done】は TPM メンバーの依頼書だけを済ませる。頼みは `reviews/` の記録で数える）、(b) 頼みでレビューのメンバーの依頼書（名簿の `brief`）と題を書き替えない、(c) 判定の後に状態を替えない、(d) 返す頼みと相手を repo のメンバーの Key から引く、(e) レビューの依頼書の文（自分の計画と境の取り決めに照らす）。レビューの依頼書とレビューのページは、親の課題の folder に置かれる。Tech Lead メンバー自身の頼みと、分けない課題の頼みは、今までどおり Staff Engineer メンバーへ行く。【ask-review】は起こした回の受け箱へ届くので、落ちた Tech Lead メンバーを起こし直すと、前の回のメンバーに届いた頼みは今の回のメンバーに渡らない。そこで Tech Lead メンバーの `roster hello` は、返していない頼み（`lead` が自分の Key で、依頼書にした物）を `reviews/` の記録から引き直し、「返していないレビューの頼み: N 件」の下に番号・頼んだメンバー・見る物・依頼書の URL・見てほしい所を並べる（`cli/src/reviews.ts` の `leadReviews`。`roster report review` が返す頼みを引くのも同じ関数）。`roster review list` は、repo のメンバーの頼みに「Tech Lead メンバーが見ている」と出し（頼みは、依頼書を渡したメンバーの起こしの id（`launch`）を持つ。Tech Lead メンバーの今の id と違えば、前の回に渡した頼みとして「前の回の Tech Lead メンバーに渡した。今の回には roster hello が並べる」と出す。t-9tac）、`--key <課題の Key>` で、その課題の repo のメンバー（閉じたメンバーも）の頼みも出す。`roster member close` は、居るメンバーが頼んだレビューが返っていなければ閉じない。居場所の無いメンバーの返っていない頼みは、取り下げる（判定「Not assessed」と訳を書き、依頼書のレビュー待ちの印を外す）。出来事の時系列は、じかの物の行き違いを、送り手と受け手のメンバーの組で見る（前の版の行は、Key の形で見る）。
-- **Product Manager への確認**: repo のメンバーの `roster ask pm` は断る（`roster ask lead` で Tech Lead メンバーに送り、Tech Lead メンバーがまとめて確認にする）。
+- **Product Manager への確認**: repo のメンバーの `roster ask ceo` は断る（`roster ask lead` で Tech Lead メンバーに送り、Tech Lead メンバーがまとめて確認にする）。
 - **台帳での名**（castlist）: repo のメンバーの名の接頭辞は、名簿の Key から作る（`ai-36-pagetray-swe`。課題の Key から作ると、同じ課題の repo のメンバーがみな同じ名になる）。Tech Lead メンバーは `ai-36-lead`。ラベル `tpm.subject` に親の課題の Key が入る。
 - **出来事の時系列**: `roster incident timeline <課題の Key>` は、その課題の repo のメンバー（と、それに付いた Staff Engineer メンバー）の記録も集める。repo のメンバーは、`roster member add` が起こすたびに足す控え（状態の folder の `repo-members.jsonl`。メンバーを閉じても消さない）と今の名簿で見分ける（Key の頭では見ない。点を含む別の課題の Key を混ぜないため）。
 - guard は、`roster member` を送る命令と見る（subagent に打たせない守りが、これで見分ける。`cli/src/guard.ts` の `SENDS`）。
@@ -573,7 +573,7 @@ Auditor（役割 `auditor`。題は `Audit`、課題の Key は `audit`。skill 
 
 - `roster audit start` は、メンバーの居場所（`$ROSTER_KEY` がある）からは打てない。TPM メンバーとメンバーがツールとして打つのは guard が止める（下の「guard」）。Product Manager は、Herdr.app の窓で作った terminal で打つ。
 - TPM メンバーの `roster assign`（役割 `auditor`・Key `audit`）・`roster dismiss`・`roster close` は、Auditor を断る。`roster notify`・`roster answer` は通る（Auditor の【ask-tpm】への答え）。居場所が消えた Auditor は、`roster roles` に「起こし直すのは Product Manager」と出る。
-- Auditor からの `roster report done`・`end`・`merged`・`doc-fix`・`roster ask pm`・`roster ask review` は断る（成果は PR や【done】でなく、Product Manager へじかに出す）。`roster ask tpm`・`roster report incident` は打てる。
+- Auditor からの `roster report done`・`end`・`merged`・`doc-fix`・`roster ask ceo`・`roster ask review` は断る（成果は PR や【done】でなく、Product Manager へじかに出す）。`roster ask tpm`・`roster report incident` は打てる。
 - 新しい文脈の印は、Auditor の `--settings` に付けた SessionStart の hook が書く。前の監査の文脈が残ったまま次の監査を始めると、同じ Auditor が自分の前の勧告を自分で追いかけることになるので、`/clear` してから `/audit` を呼ぶ決まりを、この検査で守る。
 - TPM メンバーの `roster hello`・`roster roles` は、Auditor を 1 度でも起こした project では、終わりに「前の監査: 2026-11-22（8 日前。目安は週 1）」の 1 行を出す（7 日を過ぎたら「Product Manager に一言伝える」と添える）。出すだけで、何も起こさない。
 
@@ -582,7 +582,7 @@ Auditor（役割 `auditor`。題は `Audit`、課題の Key は `audit`。skill 
 思わぬ出来事を、気づいたメンバーがその場で 1 行書く置き場（いつ・何を書くかは `protocol.md` の「思わぬ出来事」「監査」と `/tpm` の「監査」）。コードは `cli/src/incidents.ts` と `cli/src/commands/incident.ts`。
 
 - **roster を動かす環境に 1 つ**: 状態の folder の親の `ledger/incidents/<番号>.jsonc`（本番は `~/.local/state/roster/ledger/`）。どの project のメンバーも同じ台帳に書き、件は `project`（件の project の状態の folder の名）を持つ。前は project ごとの状態の folder の `incidents/` にあり、ほかの project で起きた出来事が監査に出なかった（AI-61）。
-- 移しの前（済みの印 `ledger/migrated.jsonc` が無く、どれかの project の状態の folder の `incidents/` に件がある間。鍵が在れば「移しています。数分待つ」、鍵も無ければ「移しがまだ。TPM メンバーに知らせる」）と、戻している間（印が `undoing`）は、台帳に書く命令（`report incident`・`incident add`・`tag`・`assign`・`drop`・`close`・`timeline <番号>`、「なし」でない【done】の「残り」・【end】の「残っている物」、`wait pm --hand`）を、命令の入口で断る（課題管理・状態・送り・台帳のどれも書く前）。読む命令は、訳を 1 行出す。古い件の無い環境は、印無しで書ける。
+- 移しの前（済みの印 `ledger/migrated.jsonc` が無く、どれかの project の状態の folder の `incidents/` に件がある間。鍵が在れば「移しています。数分待つ」、鍵も無ければ「移しがまだ。TPM メンバーに知らせる」）と、戻している間（印が `undoing`）は、台帳に書く命令（`report incident`・`incident add`・`tag`・`assign`・`drop`・`close`・`timeline <番号>`、「なし」でない【done】の「残り」・【end】の「残っている物」、`wait ceo --hand`）を、命令の入口で断る（課題管理・状態・送り・台帳のどれも書く前）。読む命令は、訳を 1 行出す。古い件の無い環境は、印無しで書ける。
 - `roster incident review`・`follow` は、既定で自分の project の件だけを出し、`--all-projects` でみなを出す。Auditor は、付けなくてもみなを見る。TPM メンバーの名簿の「台帳: 未決 N 件」と、【done】の「残り」を寄せる先も、自分の project の件だけ。tag の「これで N 件目」は、みなの project を数える。
 - 扱いを決める（`tag`・`assign`・`drop`・`close`）のは、件の project の TPM メンバーか Auditor だけ。`timeline`・`follow` は、件の project の状態の folder の記録（`log.jsonl`・名簿など）を読み、ページは打ったメンバーの project に置く。
 - 番号を受ける命令は、移す前の番号（`web-capture#3`。project の名の全体か、その終わりの語）も受ける。
@@ -603,7 +603,7 @@ Auditor（役割 `auditor`。題は `Audit`、課題の Key は `audit`。skill 
 |---|---|---|
 | 気づいた出来事 | `roster incident add`・`roster report incident`（【incident】） | TPM メンバー・メンバー |
 | 【done】の「残り」・【end】の「残っている物」 | `roster report done`・`roster report end`（「なし」で始まらなければ入る。【end】は、同じ Key の未決の【done】の「残り」があれば、そのいちばん新しい件に寄せる） | メンバー |
-| Product Manager に頼んだ手の操作 | `roster wait pm "<何を>" --hand`（前の wait がその頼みのまま打ち直したら、前の件に寄せる） | TPM メンバー |
+| Product Manager に頼んだ手の操作 | `roster wait ceo "<何を>" --hand`（前の wait がその頼みのまま打ち直したら、前の件に寄せる） | TPM メンバー |
 
 - 番号は、今の最大＋1 から、無い番号の file を「在れば失敗」で作って決める（メンバーが同時に書いても、どの project のメンバーでも、同じ番号にならない）。
 - 種類（`--type`）は `reliability`・`safety`・`efficiency`。tag は任意で、書いた時に同じ tag の前の件数を返す（「権限: これで 4 件目」）。【incident】の本文にも、同じ件数の行を `／` で続けて載せる（TPM メンバーが、何件目かを見て振れるように。t-q49q）。
@@ -636,7 +636,7 @@ guard は、メンバーが打つ命令の文字列を、実行の前に調べ�
 
 | 何を止めるか | 例 | 誰に効くか | 代わりの手 |
 |---|---|---|---|
-| 手続きを踏まずに共有の環境に触る命令 | 設定の `infra` の `match` に当たる命令（共有の container を止める・消す） | 環境の手続きで決まる。「TPM に相談」「PM の承認」は DevOps Engineer メンバーだけ通し、「PM だけ」は誰も通さない | メンバーは `roster ask devops`。DevOps Engineer メンバーは、「PM の承認」の環境を確認のページと `roster ask pm` で取る（承認は TPM メンバーが `roster infra approve` で書く）。「PM だけ」の環境は、打ってほしい 1 行を確認のページに書いて `roster ask pm` |
+| 手続きを踏まずに共有の環境に触る命令 | 設定の `infra` の `match` に当たる命令（共有の container を止める・消す） | 環境の手続きで決まる。「TPM に相談」「PM の承認」は DevOps Engineer メンバーだけ通し、「PM だけ」は誰も通さない | メンバーは `roster ask devops`。DevOps Engineer メンバーは、「PM の承認」の環境を確認のページと `roster ask ceo` で取る（承認は TPM メンバーが `roster infra approve` で書く）。「PM だけ」の環境は、打ってほしい 1 行を確認のページに書いて `roster ask ceo` |
 | 連携と課題管理の道具の直打ち | `hc run`・`hc label`・`herdr-app do`・`acli` の記録と状態・`gh issue comment` | メンバー・TPM | `roster` の命令（`roster ask`・`roster report`・`roster wait` など。止めた文が挙げる） |
 | 置き場のページと file を消す命令 | 置き場への `curl -X DELETE`・`artifact-shelf` の消す命令 | メンバー | `roster ask tpm` で、消す URL と訳を送って頼む |
 | 読むだけのメンバーが repo・設定・記録を変えること | `git commit`・`gh pr comment`・project の folder への Edit | Staff Engineer メンバー・Auditor | レビューの指摘・監査の勧告に書く |
@@ -662,7 +662,7 @@ guard は、メンバーが打つ命令の文字列を、実行の前に調べ�
 
 1. 出た文（`roster guard: …`）を読む。何に当たったかと、代わりの手が書いてある。
 2. 道具の替えなら、文が挙げる代わりの手を打つ（`roster` の命令・`roster push`・`roster pr merge`・`roster chrome` の 1 行・`kill <pid>`）。
-3. 手続きか権限で止まったら、頼む。共有の環境は `roster ask devops`、ページと file を消すことと、レビューの判定を受けない時は `roster ask tpm`、Product Manager だけの手は、打ってほしい 1 行を確認のページに書いて `roster ask pm`。
+3. 手続きか権限で止まったら、頼む。共有の環境は `roster ask devops`、ページと file を消すことと、レビューの判定を受けない時は `roster ask tpm`、Product Manager だけの手は、打ってほしい 1 行を確認のページに書いて `roster ask ceo`。
 4. 命令でない文字列（`sh -c`・`eval` に渡した文・引用しない here-document の `$(…)` の中・守る file の名など）が当たっただけなら、文字列を file に移して打ち直す（下の「[文字列の調べ方](#文字列の調べ方)」の避け方）。
 5. どの命令も止まる時（castlist に送れない・guard が命令を見られない）は、出た文を返答に書いて手を止める。castlist が混んでいる（503）だけなら、少し待って打ち直す。
 

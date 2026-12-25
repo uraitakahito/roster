@@ -123,16 +123,16 @@ describe('Product Manager の決定の照らし', () => {
   test('【answer】の「」1 つの中とまるごと合えば、原文と照らした行を足す。短い決定も通る', async () => {
     const { a, b } = await pair();
     const id = answered(a, 'Product Manager（12-24、原文）:「お勧めで」');
-    await otherTpmNotify(a.tpm, 'web-capture', { text: '版上げは今夜', pmAnswer: id, pmQuote: 'お勧めで' });
+    await otherTpmNotify(a.tpm, 'web-capture', { text: '版上げは今夜', ceoAnswer: id, ceoQuote: 'お勧めで' });
     expect(boxed(b).at(-1)).toMatch(new RegExp(`版上げは今夜\\n「お勧めで」\\n照らした: 送り手の TPM メンバーの記録と合う（【answer】${id}・`));
   });
 
   test('部分の一致・違う id・片方だけは断る', async () => {
     const { a, b } = await pair();
     const id = answered(a, '「お勧めで」');
-    await expect(otherTpmNotify(a.tpm, 'web-capture', { text: 'x', pmAnswer: id, pmQuote: 'お勧め' })).rejects.toThrow(/まるごと合いません/);
-    await expect(otherTpmNotify(a.tpm, 'web-capture', { text: 'x', pmAnswer: 'nope', pmQuote: 'お勧めで' })).rejects.toThrow(/【answer】ではありません/);
-    await expect(otherTpmNotify(a.tpm, 'web-capture', { text: 'x', pmAnswer: id })).rejects.toThrow(/一緒に書いて/);
+    await expect(otherTpmNotify(a.tpm, 'web-capture', { text: 'x', ceoAnswer: id, ceoQuote: 'お勧め' })).rejects.toThrow(/まるごと合いません/);
+    await expect(otherTpmNotify(a.tpm, 'web-capture', { text: 'x', ceoAnswer: 'nope', ceoQuote: 'お勧めで' })).rejects.toThrow(/【answer】ではありません/);
+    await expect(otherTpmNotify(a.tpm, 'web-capture', { text: 'x', ceoAnswer: id })).rejects.toThrow(/一緒に書いて/);
     expect(boxed(b)).toEqual([]);
   });
 

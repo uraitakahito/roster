@@ -7,7 +7,7 @@ import { describe, expect, test } from 'vitest';
 import { INPUT_TIME_FILE, inputTimeBetween, recordInputTime } from '../src/commands/input-time.ts';
 import { mailPrompt, REWAIT_SIGN, WAKE_SIGN } from '../src/commands/mail.ts';
 import { messageRecordsSettled } from '../src/commands/message-record.ts';
-import { answer, askDevops, askPm, askTpm, dismiss, notify, reportEnd, wait, type Sent } from '../src/commands/messages.ts';
+import { answer, askDevops, askCeo, askTpm, dismiss, notify, reportEnd, wait, type Sent } from '../src/commands/messages.ts';
 import { otherTpmAsk, otherTpmNotify } from '../src/commands/other-tpm.ts';
 import { pagePut } from '../src/commands/page.ts';
 import { hello } from '../src/commands/role-side.ts';
@@ -180,7 +180,7 @@ describe('【ask-pm】の伝えた時刻と、【answer】の人の入力の時�
   test('TPM メンバーの wait pm は、開いた【ask-pm】が 1 つなら伝えた時刻を 1 度だけ控える。answer は、その後の人の入力の時刻を付ける', async () => {
     const w = await started();
     const url = await w.confirm();
-    await askPm(w.se, { url, items: ['案'], waitingFor: '案' });
+    await askCeo(w.se, { url, items: ['案'], waitingFor: '案' });
     const asked = last(w, 'ask-ceo');
     w.pass(60_000);
     const relayedAt = w.tpm.now().toISOString();
@@ -201,7 +201,7 @@ describe('【ask-pm】の伝えた時刻と、【answer】の人の入力の時�
   test('前の名【ask-pm】の行（C2 より前の roster が書いた形）も【ask-ceo】と同じに読む: 伝えた時刻・answer の返事の先と道・人の入力の時刻（t-pdu8）', async () => {
     const w = await started();
     const url = await w.confirm();
-    await askPm(w.se, { url, items: ['案'], waitingFor: '案' });
+    await askCeo(w.se, { url, items: ['案'], waitingFor: '案' });
     const asked = last(w, 'ask-ceo');
     // C2 より前の roster が書いた見出しと本文の頭に替える。
     writeFileSync(join(w.tpm.state.dir, 'log.jsonl'), log(w).map(l => l.id === asked.id ? { ...l, heading: 'ask-pm', text: l.text.replace('【ask-ceo】', '【ask-pm】') } : l).map(l => `${JSON.stringify(l)}\n`).join(''));
@@ -220,12 +220,12 @@ describe('【ask-pm】の伝えた時刻と、【answer】の人の入力の時�
   test('道の欄の無い前の版の【ask-pm】は、開いた数に入れない', async () => {
     const w = await started();
     const old = await w.confirm();
-    await askPm(w.se, { url: old, items: ['前の版'], waitingFor: '前' });
+    await askCeo(w.se, { url: old, items: ['前の版'], waitingFor: '前' });
     const legacy = last(w, 'ask-ceo');
     writeFileSync(join(w.tpm.state.dir, 'log.jsonl'), log(w).map(l => l.id === legacy.id ? { ...l, routeId: undefined, causeBy: undefined } : l).map(l => `${JSON.stringify(l)}\n`).join(''));
     w.pass(60_000);
     const url = await w.confirm();
-    await askPm(w.se, { url, items: ['案'], waitingFor: '案' });
+    await askCeo(w.se, { url, items: ['案'], waitingFor: '案' });
     const asked = last(w, 'ask-ceo');
     wait(w.tpm, 'ceo', '案');
     expect(w.tpm.state.lines<Relayed>(RELAYED_FILE).map(l => l.id)).toEqual([asked.id]);
@@ -236,13 +236,13 @@ describe('【ask-pm】の伝えた時刻と、【answer】の人の入力の時�
     await mailPrompt(w.tpm, JSON.stringify({ prompt: '前の話' }));
     w.pass(60_000);
     const url = await w.confirm();
-    await askPm(w.se, { url, items: ['案'], waitingFor: '案' });
+    await askCeo(w.se, { url, items: ['案'], waitingFor: '案' });
     wait(w.se, 'ceo', '案');
     wait(w.tpm, 'ceo', 'castlist を起こす', { hand: true });
     expect(w.tpm.state.lines(RELAYED_FILE)).toEqual([]);
     w.pass(60_000);
     const other = await w.confirm();
-    await askPm(w.se, { url: other, items: ['別'], waitingFor: '別' });
+    await askCeo(w.se, { url: other, items: ['別'], waitingFor: '別' });
     wait(w.tpm, 'ceo', '2 つ');
     expect(w.tpm.state.lines(RELAYED_FILE)).toEqual([]);
     await answer(w.tpm, KEY, { text: '「案 A で」', urls: [url] });
@@ -254,7 +254,7 @@ describe('置き場の記録（pagetray 4.2.0）', () => {
   test('道の欄・伝えた時刻・人の入力の時刻を写す。伝えた時刻は後から書き足し、初めの値が勝つ', async () => {
     const w = await started();
     const url = await w.confirm();
-    await askPm(w.se, { url, items: ['案'], waitingFor: '案' });
+    await askCeo(w.se, { url, items: ['案'], waitingFor: '案' });
     const asked = last(w, 'ask-ceo');
     w.pass(60_000);
     const relayedAt = w.tpm.now().toISOString();
@@ -331,7 +331,7 @@ describe('ほかの project をまたぐ道', () => {
   test('答えから出た頼みは --for で名指した時だけ答えの道に入り、相手の答えも同じ道に入る', async () => {
     const { a, b } = await pair();
     const url = await a.confirm();
-    await askPm(a.se, { url, items: ['案'], waitingFor: '案' });
+    await askCeo(a.se, { url, items: ['案'], waitingFor: '案' });
     const asked = last(a, 'ask-ceo');
     await answer(a.tpm, KEY, { text: '「案 A で」', urls: [url] });
     const answered = last(a, 'answer');
@@ -357,7 +357,7 @@ describe('ほかの project をまたぐ道', () => {
   test('名指さない頼みは、時刻が近くても答えの道に入らない（新しい道を開く）', async () => {
     const { a } = await pair();
     const url = await a.confirm();
-    await askPm(a.se, { url, items: ['案'], waitingFor: '案' });
+    await askCeo(a.se, { url, items: ['案'], waitingFor: '案' });
     await answer(a.tpm, KEY, { text: '「案 A で」', urls: [url] });
     await otherTpmAsk(a.tpm, 'web-capture', { text: '用意を', waitingFor: '用意' });
     const ask = last(a, 'ask-other-tpm');
