@@ -32,7 +32,7 @@ const box = (name: string, state: 'running' | 'stopped', reference: string, addr
 const noContainer = (name: string): ExecResult => ({ status: 1, stdout: '', stderr: `Error: container not found: ${name}` });
 const noVolume = (name: string): ExecResult => ({ status: 1, stdout: '', stderr: `Error: volume not found: ${name}` });
 
-const CONTAINERS = ['castlist.box', 'castlist', 'roster-nats', 'artifact-shelf.box', 'message-records.box', 'pagetray.box', 'pagetray', 'lightboard'];
+const CONTAINERS = ['castlist.box', 'castlist', 'roster-nats', 'artifact-shelf.box', 'message-records.box', 'pagetray.box', 'lightboard'];
 const VOLUMES = ['castlist-data-v1', 'roster-nats-data', 'artifact-shelf-data-v1', 'message-records-data-v1'];
 const REFS: Record<string, string> = {
   'castlist.box': 'ghcr.io/uraitakahito/castlist:v6.4.0',
@@ -464,34 +464,6 @@ describe('roster setup: 新しい環境', () => {
   });
 });
 
-describe('roster setup: まだ分けていない環境（AI-59 の review-11）', () => {
-  test('pagetray.box が 2.x で在り artifact-shelf.box が無ければ、何も作らずに止める（8801・8800 が重なるため）', async () => {
-    const { w, ctx } = setupWorld({ ...PRESENT, containers: { 'castlist.box': 'running', 'roster-nats': 'running', 'pagetray.box': 'running', 'lightboard': 'running' }, volumes: ['castlist-data-v1', 'roster-nats-data'] });
-    w.answers.set('container inspect pagetray.box', box('pagetray.box', 'running', 'ghcr.io/uraitakahito/pagetray:v2.1.1'));
-    const r = await setup(ctx, { check: false }, fakes());
-    expect(r.status).toBe(1);
-    expect(w.printed.join('\n')).toContain('roster を動かす環境は、まだ置き場を分けていない');
-    expect(changes(w)).toEqual([]);
-  });
-
-  test('前の名 pagetray の container が 2.x でも止める（review-16）', async () => {
-    const { w, ctx } = setupWorld({ ...PRESENT, containers: { 'castlist.box': 'running', 'roster-nats': 'running', 'pagetray': 'running', 'lightboard': 'running' }, volumes: ['castlist-data-v1', 'roster-nats-data'] });
-    w.answers.set('container inspect pagetray', box('pagetray', 'running', 'ghcr.io/uraitakahito/pagetray:v2.0.0'));
-    const r = await setup(ctx, { check: false }, fakes());
-    expect(r.status).toBe(1);
-    expect(w.printed.join('\n')).toContain('pagetray が ghcr.io/uraitakahito/pagetray:v2.0.0');
-    expect(changes(w)).toEqual([]);
-  });
-
-  test('pagetray.box が 3.0.0 なら、分けた後なので artifact-shelf.box を作る', async () => {
-    const { w, ctx } = setupWorld({ ...PRESENT, containers: { 'castlist.box': 'running', 'roster-nats': 'running', 'pagetray.box': 'running', 'lightboard': 'running' } });
-    const r = await setup(ctx, { check: true }, fakes());
-    expect(r.status).toBe(10);
-    expect(w.printed).toContain('5. artifact-shelf（ページの置き場）: 無い（作る）');
-    expect(w.printed.join('\n')).not.toContain('まだ置き場を分けていない');
-  });
-});
-
 describe('roster setup: lightboard の入口の上流（t-5f7p の P3）', () => {
   test('必ず要る 1 つが down なら、任意の 2 つが up でも止める（数で数えない。review-1 の指摘 4）', async () => {
     const { ctx } = setupWorld(PRESENT);
@@ -541,14 +513,6 @@ describe('roster setup: 前の名と、確かめの URL・[y/N] の読み（revi
     expect(r.status).toBe(1);
     expect(w.printed.join('\n')).toContain('今は前の名 castlist で動かしている（前の名は DNS で引けない）ので、作ってもつながらない');
     expect(changes(w)).toEqual([]);
-  });
-
-  test('前の名 pagetray の container（ページも持っていた 2.x）は、メッセージの記録の段の「在る」と読まない（AI-59）', async () => {
-    const { w, ctx } = setupWorld({ ...PRESENT, containers: { 'castlist.box': 'running', 'roster-nats': 'running', 'artifact-shelf.box': 'running', 'pagetray': 'running', 'lightboard': 'running' } });
-    const r = await setup(ctx, { check: true }, fakes());
-    expect(r.status).toBe(10);
-    expect(w.printed).toContain('6. message-records（メッセージの記録）: 無い（作る）');
-    expect(w.printed.join('\n')).not.toContain('前の名 pagetray');
   });
 
   test('前の名が在って確かめが通らない時は、案内で前の名を先に挙げる', async () => {

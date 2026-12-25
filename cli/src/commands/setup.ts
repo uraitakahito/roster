@@ -368,21 +368,6 @@ function serviceRow(ctx: Context, s: Service): Row {
   return row;
 }
 
-/**
- * roster を動かす環境が、まだ置き場を分けていないか（AI-59 の review-11）: pagetray.box が 2.x の image（ページと file も持ち、8801・8800 を使う）で在れば、artifact-shelf.box を同じ口で作っても起きない。
- * 版は image の参照の tag で見る（digest だけの参照は版が読めないので、止めない）。
- */
-function unsplit(ctx: Pick<Context, 'exec'>): string | undefined {
-  // .box の名に無ければ、前の名（pagetray 1.2.0 より前の名のまま上げた環境）も見る（review-16）。
-  const name = ['pagetray.box', 'pagetray'].find(n => inspectContainer(ctx, n).kind === 'ok');
-  if (name === undefined) return undefined;
-  const old = inspectContainer(ctx, name);
-  if (old.kind !== 'ok') return undefined;
-  const major = /:v(\d+)\./.exec(old.value.reference)?.[1];
-  if (major === undefined || Number(major) >= 3) return undefined;
-  return `${name} が ${old.value.reference}（ページと file も持つ 2.x。8801・8800 を使う）で在るので、artifact-shelf.box を作っても口が重なって起きない。roster を動かす環境は、まだ置き場を分けていない。先に artifact-shelf の docs の「pagetray の DB から移る」と、message-records（前の名 pagetray）の 4.2.0 までの docs の「3.0.0 に上げる」（https://github.com/uraitakahito/message-records/blob/v4.2.0/docs/src/run.md 。5.0.0 の docs からは外した）のとおりに分けてから（DevOps Engineer メンバー）、もう 1 度 roster setup を打ってください`;
-}
-
 /** roster の repo が git の worktree か（.git が file）。 */
 const isWorktree = (root: string): boolean => {
   try {
@@ -501,8 +486,6 @@ function coreNames(services: Service[]): Map<string, string> {
     taken.set(s.name, stage);
     if (s.legacy !== undefined) taken.set(s.legacy, stage);
   }
-  // 段 6 は、1.2.0 より前の名 pagetray（2.x）も見る（unsplit）。
-  taken.set('pagetray', '段 6');
   return taken;
 }
 
@@ -633,9 +616,8 @@ function survey(ctx: Context, url: string): { rows: Row[], deferred: boolean, le
       precheck: () => isWorktree(ctx.root) ? `roster を worktree（${ctx.root}）から動かしています。NATS は roster の nats/ の設定を mount するので、worktree を消すと設定を失います。roster の本体の checkout の cli/bin/roster で打ち直してください` : undefined,
       run: () => runs.nats,
     },
-    { key: 'artifact-shelf', title: '5. artifact-shelf（ページの置き場）', name: 'artifact-shelf.box', volume: 'artifact-shelf-data-v1', pinned: 'artifact-shelf', env: 'artifact-shelf', precheck: () => reaches(CASTLIST_CONTAINER)() ?? unsplit(ctx), run: () => runs['artifact-shelf'], base: pagesUrl(ctx.env) },
+    { key: 'artifact-shelf', title: '5. artifact-shelf（ページの置き場）', name: 'artifact-shelf.box', volume: 'artifact-shelf-data-v1', pinned: 'artifact-shelf', env: 'artifact-shelf', precheck: reaches(CASTLIST_CONTAINER), run: () => runs['artifact-shelf'], base: pagesUrl(ctx.env) },
     // message-records（4.x までの名 pagetray）は 3.0.0 からメッセージの記録だけを持つ（AI-59）。4.x の pagetray.box は前の名として「在る」と読む（入れ替えは運用の頁。AI-110）。
-    // 1.2.0 より前の名 pagetray の container は、ページも持っていた 2.x の物なので、この段の「在る」と読まない。
     { key: 'message-records', title: '6. message-records（メッセージの記録）', name: MESSAGE_RECORDS_CONTAINER, legacy: LEGACY_MESSAGE_RECORDS_CONTAINER, volume: MESSAGE_RECORDS_VOLUME, pinned: 'message-records', env: 'pagetray', precheck: reaches(CASTLIST_CONTAINER), run: () => runs['message-records'], base: messagesUrl(ctx.env) },
     { key: BOARD.name, title: `7. ${BOARD.name}（画面）`, name: BOARD.name, pinned: BOARD.name, env: BOARD.name, precheck: reaches(CASTLIST_CONTAINER, MESSAGE_RECORDS_CONTAINER), run: () => runs[BOARD.name] },
   ];

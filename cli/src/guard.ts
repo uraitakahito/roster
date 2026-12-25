@@ -1,7 +1,7 @@
 // guard: メンバーが使う道具を、実行の前に見て、通すか止めるかを決める（Claude Code の PreToolUse hook から呼ばれる）。
 // 止めるのは次の (1)〜(10)（ほかに、guard() が秘密の file・agent type ごとの守り・castlist・メッセージの分を見る。commands/infra.ts）。(1) project の設定（infra。直下の folder の設定の宣言も合わせる）に書いた環境に触る命令で、手続きが許さない物（「TPM に相談」は DevOps Engineer メンバーなら通す。相談は人の手順。持ち主の欄（t-sgnw）は段 1 では記録だけ）。
 // (2) 連携と課題管理の道具の直打ち（roster を通さないと、記録と状態が抜ける）。
-// (3) メンバーが置き場のページと file を消す命令: 消す要求を直に送る curl と、置き場の CLI（artifact-shelf。前の名の pagetray と、その新しい名の message-records も）の消す命令
+// (3) メンバーが置き場のページと file を消す命令: 消す要求を直に送る curl と、置き場の CLI（artifact-shelf と message-records）の消す命令
 //     （消してよいのは TPM メンバーだけ。roster page delete・roster file delete もメンバーからは止まる）。
 // (4) 読むだけのメンバー（Auditor・Staff Engineer メンバー）が repo・設定・記録を変えること: project の folder・状態の folder・ページの控え・台帳とほかの project の状態の folder の下への書き込み（Edit・Write・NotebookEdit）と、
 //     git・gh の変える命令（どちらも見て勧めるだけで、直さない）。
@@ -98,18 +98,18 @@ const REMOVE_PAGES = /^curl\b.*(?:-X ?|--request[ =])DELETE\b/;
 const REMOVE_ENDPOINTS = ['/api/pages', '/api/files'];
 
 /**
- * 置き場の CLI（artifact-shelf と、分ける前の pagetray。path で名指した物も）の、ページと file を消す命令: `<CLI> page delete`・`<CLI> file delete` と、
+ * 置き場の CLI（artifact-shelf と message-records。path で名指した物も）の、ページと file を消す命令: `<CLI> page delete`・`<CLI> file delete` と、
  * API を直に呼ぶ `<CLI> api` の DELETE（method は大文字でも小文字でも通るので、どちらも見る）。AI-59 で、ページと file は artifact-shelf に移った。
- * pagetray は 5.0.0 で名を message-records に替えた（AI-110）。新しい名の CLI にも、同じ形を当てる（前の名は AI-110 の片付けで外す）。
+ * 前の名 pagetray の CLI は、AI-110 の片付けで外した（roster を動かす環境から CLI を外し、5.0.0 で名を message-records に替えたため）。
  */
-const PAGETRAY_REMOVE = [
-  /^(?:\S*\/)?(?:pagetray|message-records|artifact-shelf)\b.*\b(?:page|file) delete\b/,
-  /^(?:\S*\/)?(?:pagetray|message-records|artifact-shelf)\b.*\bapi\b.*(?:-X ?|--method[ =])delete\b/i,
+const STORE_CLI_REMOVE = [
+  /^(?:\S*\/)?(?:message-records|artifact-shelf)\b.*\b(?:page|file) delete\b/,
+  /^(?:\S*\/)?(?:message-records|artifact-shelf)\b.*\bapi\b.*(?:-X ?|--method[ =])delete\b/i,
 ];
 
 /** 単純な命令の頭が、メンバーの打ってはいけない「置き場のページか file を消す命令」か。 */
 const removesPages = (head: string): boolean =>
-  (REMOVE_PAGES.test(head) && REMOVE_ENDPOINTS.some(endpoint => head.includes(endpoint))) || PAGETRAY_REMOVE.some(pattern => pattern.test(head));
+  (REMOVE_PAGES.test(head) && REMOVE_ENDPOINTS.some(endpoint => head.includes(endpoint))) || STORE_CLI_REMOVE.some(pattern => pattern.test(head));
 
 /** git の、命令の前に置く旗のうち、値を取る物（`git -C <folder> pull` の pull を命令と読むため）。 */
 const GIT_VALUE_FLAGS = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--exec-path']);
