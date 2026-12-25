@@ -748,8 +748,9 @@ export interface GetSessionLineageInput {
  */
 export interface SessionWait {
     /**
-     * 待ちの種類（6 種）: `work`（作業中）・`pm`（Product Manager の答え待ち）・`tpm`（TPM メンバーの答え待ち）・`review`（レビュー待ち）・
-     * `lead`（Tech Lead メンバーの答え待ち）・`other`（ほか。メッセージキューが応えない時の表示など）。
+     * 待ちの種類（7 種）: `work`（作業中）・`ceo`（CEO の答え待ち。6.5.0 から）・`pm`（`ceo` の前の名。同じ意味で受け続ける）・
+     * `tpm`（TPM メンバーの答え待ち）・`review`（レビュー待ち）・`lead`（Tech Lead メンバーの答え待ち）・`other`（ほか。メッセージキューが
+     * 応えない時の表示など）。castlist は送られた字をそのまま残して返し、`pm` を `ceo` に読み替えない。
      * @public
      */
     kind: string | undefined;
@@ -759,7 +760,7 @@ export interface SessionWait {
      */
     text?: string | undefined;
     /**
-     * Product Manager の手を待っているか。
+     * CEO の手を待っているか。
      * @public
      */
     hand: boolean | undefined;
@@ -862,7 +863,7 @@ export interface SessionRow {
      */
     effort?: string | undefined;
     /**
-     * セッションの盤（相関図で、そのセッションを選んだ画面）の path と query（`/graph/network?session=\{id\}`）。画面は callboard が出す（castlist は 2.0.0 から画面を持たない）。3.3.0 より前は、プロフィールの path（`/actors/\{id\}`）で、callboard 5.0.0 から同じ盤へ 308 で送られる。
+     * セッションの盤（相関図で、そのセッションを選んだ画面）の path と query（`/graph/network?session=\{id\}`）。画面は lightboard が出す（castlist は 2.0.0 から画面を持たない）。3.3.0 より前は、プロフィールの path（`/actors/\{id\}`）で、callboard 5.0.0 から同じ盤へ 308 で送られる。
      * @public
      */
     url: string | undefined;
@@ -2790,7 +2791,7 @@ export interface PutWaitInput {
      */
     n: number | undefined;
     /**
-     * 待ちの種類（`work`・`pm`・`tpm`・`review`・`lead`・`other`）。
+     * 待ちの種類（`work`・`pm`・`ceo`・`tpm`・`review`・`lead`・`other`。`ceo` は 6.5.0 から）。
      * @public
      */
     kind: string | undefined;
@@ -2800,7 +2801,7 @@ export interface PutWaitInput {
      */
     text?: string | undefined;
     /**
-     * Product Manager の手を待っているか。
+     * CEO の手を待っているか。
      * @public
      */
     hand: boolean | undefined;
@@ -2836,8 +2837,9 @@ export interface PutWaitOutput {
      */
     n: number | undefined;
     /**
-     * 待ちの種類（6 種）: `work`（作業中）・`pm`（Product Manager の答え待ち）・`tpm`（TPM メンバーの答え待ち）・`review`（レビュー待ち）・
-     * `lead`（Tech Lead メンバーの答え待ち）・`other`（ほか。メッセージキューが応えない時の表示など）。
+     * 待ちの種類（7 種）: `work`（作業中）・`ceo`（CEO の答え待ち。6.5.0 から）・`pm`（`ceo` の前の名。同じ意味で受け続ける）・
+     * `tpm`（TPM メンバーの答え待ち）・`review`（レビュー待ち）・`lead`（Tech Lead メンバーの答え待ち）・`other`（ほか。メッセージキューが
+     * 応えない時の表示など）。castlist は送られた字をそのまま残して返し、`pm` を `ceo` に読み替えない。
      * @public
      */
     kind: string | undefined;
@@ -3057,7 +3059,7 @@ export interface RequestedSettings {
  */
 export interface RegisterSessionInput {
     /**
-     * 出し手（tpm・pagetray など）。名の番号と鍵は、出し手ごとに分かれる。
+     * 出し手（tpm など）。名の番号と鍵は、出し手ごとに分かれる。
      * @public
      */
     issuer: string | undefined;
