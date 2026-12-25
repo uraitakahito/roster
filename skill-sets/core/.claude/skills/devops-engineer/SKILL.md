@@ -72,7 +72,7 @@ roster infra list
 ### メッセージの記録（message-records）
 
 - メンバーが送ったメッセージの記録は、別の repo の message-records（前の名 pagetray。3.0.0 から、送った記録だけを持つ）の container `message-records.box`（環境 `pagetray`。`127.0.0.1:8806` で待つ）に置かれる。image を取る・起こす・止める・直す・保つのはこのメンバー。
-- 止まっていてもメンバーはメッセージを送れるが、その間の記録は message-records に抜ける（写せなかった事は、状態の folder の `message-record-failures.jsonl` に残る）。lightboard のメッセージの記録と課題の一覧は、message-records に聞けない訳を出す。
+- 止まっていてもメンバーはメッセージを送れる。その間の記録は message-records にすぐには写らない（写せなかった事は、状態の folder の `message-record-failures.jsonl` に残り、戻った後に TPM メンバーの側の片付けが打ち直す。t-w6aq）。lightboard のメッセージの記録と課題の一覧は、message-records に聞けない訳を出す。
 - DB は名前つきの volume `message-records-data-v1` にある。消さない（5.0.0 に入れ替える前の volume `pagetray-data-v2` も、戻す道として消さない）。版を上げる前と volume に触る前に、DB の写し（`http://127.0.0.1:8806/api/backup`）を取る。
 - image は message-records の release の物を使い、自分では作らない。版は roster の repo の `.message-records-version`。
 - 手順は、docs-site の運用のページの「メッセージの記録」と、message-records の docs（https://uraitakahito.github.io/message-records/run.html の「動かす」）。命令は `roster infra run pagetray -- <命令>` で打つ。起こした後は、lightboard のメッセージの記録の API（`http://127.0.0.1:8803/api/messages`）が 200 で中身を返すかを見る。

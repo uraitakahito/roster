@@ -487,7 +487,7 @@ roster infra run pagetray -- container run -d --name message-records.box \
 
 ### 止まっている時・写し・版を上げる
 
-- 止まっている間も、メンバーはメッセージを送れる（送る命令は、記録を写せなくても止まらない）。写せなかった事は、状態の folder の `message-record-failures.jsonl` に 1 行残る（写し直しはしないので、止まっていた間の記録はメッセージの記録に抜ける。AI-110 までの名は `message-records.jsonl` で、前の file は残すだけ）。lightboard のメッセージの記録と課題の一覧は、message-records に聞けない訳を出す。止めるのは `roster infra run pagetray -- container stop message-records.box`。
+- 止まっている間も、メンバーはメッセージを送れる（送る命令は、記録を写せなくても止まらない）。写せなかった事は、状態の folder の `message-record-failures.jsonl` に 1 行残る（AI-110 までの名は `message-records.jsonl`）。残った行は、TPM メンバーの側の片付け（名乗る時と、送る命令の時に 1 時間に 1 度）が、手元の記録（送った記録・渡した記録・届かずに終わった記録）から作り直して打ち直すので、戻った後に記録が埋まり、届いた印も付く（t-w6aq。前は打ち直さず、届いた印の写しが落ちた物が「まだ届いていない」のまま残った）。lightboard のメッセージの記録と課題の一覧は、message-records に聞けない訳を出す。止めるのは `roster infra run pagetray -- container stop message-records.box`。
 - host を起こし直すと止まったままになる。CEO が `roster setup` を打てば、ほかの container と一緒に y 1 つで起こす（[止まった時](#止まった時pc-の再起動の後など)）。メンバーが 1 つだけ起こす時は、DevOps Engineer メンバーが `roster infra run pagetray -- container start message-records.box` を打つ。
 - volume（`message-records-data-v1`）は消さない。**DB の写し**は、版を上げる前と volume に触る前に取る。置き場は `~/message-records-backups/`（無ければ 700 で作る）で、file は作る時から 600（`mkdir -p -m 700 ~/message-records-backups && (umask 077 && curl -fsS -o ~/message-records-backups/message-records-$(date +%Y%m%d-%H%M).db http://127.0.0.1:8806/api/backup)`。手順は message-records の docs の「[DB の写しを取る](https://uraitakahito.github.io/message-records/run.html#db-の写しを取る)」）。前の名の写しの置き場 `~/pagetray-backups/` は消さない。
 - 版を上げるのは、この repo の `.message-records-version` が上がった時。message-records の docs の「[版を上げる](https://uraitakahito.github.io/message-records/run.html#版を上げる)」のとおりにする（止める時は、先に【ask-tpm】）。

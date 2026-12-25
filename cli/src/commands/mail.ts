@@ -1,8 +1,8 @@
 // roster mail …: メッセージを NATS JetStream で渡す hook の命令（どのメンバーにも、guard.ts の guardSettings が付ける）。
 // どれも hook の入力（stdin の JSON）を読み、Claude Code の作業を誤りで止めない（program.ts が、どの誤りでも exit 0 にする）。
 // メンバーが中で起こした subagent（入力に agent_id がある）の中では、何もしない。
-import { readFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { basename, join, resolve } from 'node:path';
 import type { Context } from '../context.ts';
 import { sendsMessage, type Verdict } from '../guard.ts';
 import { allClaims, claimNamed, claudePid, deliveredKey, deliveredLines, effective, ENDED_FILE, endedLines, recipientName, removeClaim as dropClaim, type EndedHow, type EndedLine, guardedKeys, markGuarded, gateFile, lineCount, markEnded, noticedFile, ownName, readClaim, recordDelivered, removeClaim, stopWaiter, waiterFile, writeClaim, type DeliveredWhen, type GateMark, type WaiterMark } from '../mail.ts';
@@ -10,13 +10,16 @@ import { MAILROOM_LIMITS, type Beacon, type Mailroom, type Recipient, type Store
 import { allRoles, requireTpmSide, type RoleRecord } from '../roster.ts';
 import { envOf } from '../env.ts';
 import { partyOf, selfParty, type Party } from '../party.ts';
-import { copyMessageRecord } from './message-record.ts';
+import { copyMessageRecord, MESSAGE_RECORD_FAILURES_FILE, OLD_MESSAGE_RECORD_FAILURES_FILE, recopyMessageRecord, recopyNow, type MessageProgress, type MessageRecordNote } from './message-record.ts';
 import { GONE_WAITER_TAG, sendFoundIncident, SENT_LABEL, type Sent } from './messages.ts';
 import { runCodex } from '../codex.ts';
 import { recordInputTime } from './input-time.ts';
 import { addIncident, ledgerBlocked, writeIncident } from '../incidents.ts';
 import { sentLog } from '../renamed.ts';
+import { relayedAt } from './route.ts';
 import { keyOf } from '../self.ts';
+import { TpmError } from '../skill-sets.ts';
+import { State } from '../state.ts';
 
 /** hook の入力（stdin の JSON）のうち、読む欄。 */
 export interface HookInput {
@@ -732,6 +735,101 @@ function ended(ctx: Context, known: Set<string>, how: EndedHow, m: Stored): stri
   return `${ENDED[how].label}: 【${sent.heading}】${sent.from} → ${sent.recipient?.key ?? m.to}（${sent.at} に送った。id ${m.id}。${ENDED[how].why}。${resend}）`;
 }
 
+/** 写しの打ち直しで、写しの記録の file のどの行まで見たかを覚える file。 */
+export const RECOPY_FILE = 'mail/record-recopy.jsonc';
+/** 片付けが写しを打ち直すまでの間（ミリ秒。置き場が止まっている間に、送る命令のたびに打ち直さない）。名乗る時は、いつも打ち直す。 */
+const RECOPY_EVERY_MS = 60 * 60 * 1000;
+
+/** 写しの打ち直しの覚え。seen は写しの記録の file ごとの、見終えた行の数（file は足すだけなので、行の数で次の行を見分ける）。checked は打ち直した時刻。 */
+interface RecopyMark {
+  seen: Record<string, number>
+  checked: string
+}
+
+/** 写しの記録の file（前の版の名の file も）。 */
+const FAILURE_FILES = [OLD_MESSAGE_RECORD_FAILURES_FILE, MESSAGE_RECORD_FAILURES_FILE];
+
+/**
+ * 手元の記録から、その 1 通の今の進みを作る（t-w6aq）。置き場の強さの順（delivered が、undeliverable・expired より強い）に合わせ、
+ * hook が渡した記録（output は届いたに数えない）があれば delivered（初めの渡しの時刻・道、回数は最大の nth）、無い時だけ届かずに終わった記録。
+ * 写しが 1 度も落ちなかった時と同じ記録にするため（渡した後に渡し直しの上限を超えた物も、置き場は delivered を保つ）。
+ * どちらも無ければ undefined（送った時の状態のまま打ち直す）。
+ */
+function progressOf(ctx: Context, id: string): MessageProgress | undefined {
+  const handed = deliveredLines(ctx).filter(l => l.id === id && l.when !== 'output');
+  const deliveries = handed.reduce((n, l) => Math.max(n, l.nth), 0);
+  const first = handed[0];
+  if (first !== undefined) return { state: 'delivered', deliveredAt: first.at, via: first.when, deliveries };
+  const end = endedLines(ctx).find(l => l.id === id);
+  return end === undefined ? undefined : { state: ENDED[end.how].state, via: ENDED[end.how].via };
+}
+
+/** 打ち直す 1 通: 送った記録の行と、手元の記録から作った今の進みと、CEO に伝えた時刻（【ask-ceo】で、手元に在る時だけ）。 */
+interface Recopy {
+  sent: Sent
+  progress?: MessageProgress
+  relayed?: string
+}
+
+/**
+ * 置き場に写せなかった物（写しの記録の行。前の版の名の file も）のうち、seen より後の行の物を、手元の記録（送った記録・渡した記録・届かずに終わった記録）から作り直す（t-w6aq）。
+ * 送り手を付けずに置けた行（placed）と、送った記録に無い id（ほかの project の TPM メンバーが送った物など）は除く。読むだけ。
+ */
+function recopies(ctx: Context, seen: Record<string, number>): { plan: Recopy[], lines: Record<string, number> } {
+  const ids = new Set<string>();
+  const lines: Record<string, number> = {};
+  for (const file of FAILURE_FILES) {
+    const notes = ctx.state.lines<MessageRecordNote>(file);
+    lines[file] = notes.length;
+    // 行の数で覚えるので、file が消された・短くなった時は、初めから見直す。
+    const from = (seen[file] ?? 0) <= notes.length ? (seen[file] ?? 0) : 0;
+    for (const n of notes.slice(from)) if (n.placed === undefined) ids.add(n.id);
+  }
+  const sent = new Map<string, Sent>();
+  if (ids.size > 0) for (const line of sentLog(ctx.state)) if (ids.has(line.id) && !sent.has(line.id)) sent.set(line.id, line);
+  return { plan: [...sent.values()].map(line => ({ sent: line, progress: progressOf(ctx, line.id), relayed: relayedAt(ctx, line.id) })), lines };
+}
+
+/**
+ * 片付けの打ち直し: 前の回より後の写しの記録の行の物を、打ち直し始め（recopies）、どこまで見たかを覚える（t-w6aq）。
+ * 打ち直した数を返す（済むのは命令の終わり。また写せなければ写しの記録に新しい行が残り、次の回に拾われる）。
+ */
+export function recopyRecords(ctx: Context): number {
+  const { plan, lines } = recopies(ctx, ctx.state.read<RecopyMark>(RECOPY_FILE)?.seen ?? {});
+  for (const { sent, progress, relayed } of plan) recopyMessageRecord(ctx, sent, progress, relayed);
+  ctx.state.write(RECOPY_FILE, { seen: lines, checked: ctx.now().toISOString() } satisfies RecopyMark);
+  return plan.length;
+}
+
+/** 片付けの時に、写しを打ち直す頃か（名乗る時はいつも。送る命令の時は RECOPY_EVERY_MS に 1 度）。 */
+function recopyDue(ctx: Context, sweep: boolean): boolean {
+  const checked = ctx.state.read<RecopyMark>(RECOPY_FILE)?.checked;
+  return sweep || checked === undefined || ctx.now().getTime() - Date.parse(checked) >= RECOPY_EVERY_MS;
+}
+
+/**
+ * roster mail recopy --state <folder> [--dry-run]（help に出さない。t-w6aq）: 名指した状態の folder（片付けの回らない、退いた project の folder）の、
+ * 置き場に写せなかった物を、みな打ち直す。読むのはその folder だけで、書くのは置き場だけ（folder の file は書かない。どこまで見たかも覚えないので、何度打っても同じ物を打つ）。
+ * 記録は、その folder の名の project に置く（送った時と同じ）。--dry-run は、打つ物の一覧を出すだけ。--id で、打つ物を名指した id に絞る。写せなかった物も、folder の写しの記録には書かず、結果の行に訳を出す。
+ */
+export async function mailRecopy(ctx: Context, options: { state: string, dryRun?: boolean, id?: string[] }): Promise<string[]> {
+  const folder = resolve(options.state);
+  if (!existsSync(folder)) throw new TpmError(`状態の folder ${folder} がありません`);
+  const target: Context = { ...ctx, state: new State(folder) };
+  const only = options.id === undefined ? undefined : new Set(options.id);
+  const plan = recopies(target, {}).plan.filter(({ sent }) => only?.has(sent.id) ?? true);
+  const missing = [...only ?? []].filter(id => !plan.some(({ sent }) => sent.id === id));
+  if (missing.length > 0) throw new TpmError(`写しの記録に無いか、送った記録に無い id です（打っていません）: ${missing.join('・')}`);
+  const listed = plan.map(({ sent, progress, relayed }) => {
+    const state = progress === undefined ? `送った時の状態（${sent.carrier === 'nats' ? 'waiting' : 'carried'}）` : `${progress.state}（${[progress.via, progress.deliveredAt].filter(v => v !== undefined).join('・')}）`;
+    return `- ${sent.id} 【${sent.heading}】${sent.sender?.key ?? sent.from} → ${sent.recipient?.key ?? sent.to}（${sent.at} に送った）: ${state}${relayed === undefined ? '' : `・CEO に伝えた ${relayed}`}`;
+  });
+  const where = `project ${basename(folder)}`;
+  if (options.dryRun === true) return [`打ち直す物: ${plan.length} 通（${where}。--dry-run なので打っていない）`, ...listed];
+  const results = await Promise.all(plan.map(({ sent, progress, relayed }) => recopyNow(target, sent, progress, relayed)));
+  return [`打ち直した: ${plan.length} 通（${where}）`, ...listed.map((line, i) => `${line} → ${results[i] === undefined ? '置いた' : `写せなかった（${results[i]}）`}`)];
+}
+
 /** 名簿の行（か組）の、配りの受け手の名。作れない組（長い）なら undefined。 */
 function nameOfRole(role: Pick<RoleRecord, 'key' | 'role' | 'launch'> | Party): Recipient | undefined {
   try {
@@ -769,11 +867,20 @@ function unlogged(m: Stored): Sent | undefined {
  * - 同じ時に、置かれたのに送った記録（log.jsonl）に無い物（置いた直後に送る命令が落ちた）を、置いた物が持つ行から足し、置き場にも写す。
  *   置かれてから UNLOGGED_AFTER_MS の内の物は、まだ書いている途中かもしれないので足さない。
  * - sweep（名乗る時）: 名簿に無く、名乗りも効いていない受け手の取り口を掃き、残っていた物を「期限切れ（メンバーを閉じた）」と記録する（N1）。
+ * - 置き場に写せなかった物を、手元の記録から作り直して打ち直す（{@link recopyRecords}。名乗る時はいつも、送る命令の時は 1 時間に 1 度。t-w6aq）。
  * どの行も、1 通につき 1 度だけ出る。配りの口が誤りの時は、何も出さずに終わる（呼んだ命令を止めない）。
  */
 export async function tidyMail(ctx: Context, options: { sweep: boolean }): Promise<string[]> {
   if (keyOf(ctx.env) !== undefined) return [];
   const out: string[] = [];
+  // 置き場に写せなかった物の打ち直し（配りの口が応えなくても打つので、下の try とは別に包む。t-w6aq）。
+  // 記録が読めない（壊れた行など）時も、呼んだ命令を止めない（次の回にまた見る）。
+  try {
+    if (recopyDue(ctx, options.sweep)) recopyRecords(ctx);
+  }
+  catch {
+    // 打ち直しを見送る。
+  }
   try {
     const room = await ctx.mailroom();
     const known = new Set(endedLines(ctx).map(l => l.id));
