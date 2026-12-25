@@ -89,7 +89,8 @@ const byTime = (lines: Sent[]): Sent[] => [...lines].sort((a, b) => a.at.localeC
 
 /** 2 人の間で行き来した物（組織の log.jsonl の、Director との道の見出しで、送り手と受け手が 2 人の物）。 */
 function exchanged(ctx: Context, me: string, peer: Peer): { mine: Sent[], theirs: Sent[] } {
-  const lines = sentLog(ctx.state).filter(l => ROUTE.has(l.heading));
+  // CEO の答えの写し（copy）は往復でないので数えない（review-8 の提案 2）。
+  const lines = sentLog(ctx.state).filter(l => ROUTE.has(l.heading) && l.copy !== true);
   return {
     mine: lines.filter(l => l.sender?.key === me && l.recipient?.key === peer.name),
     theirs: lines.filter(l => l.sender?.key === peer.name && l.recipient?.key === me),

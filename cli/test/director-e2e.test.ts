@@ -113,7 +113,7 @@ describe('組織の通しの流れ', () => {
     w.pass(31_000);
     const out = await answer(w.tpm, 't-ab12', { text: '「案 A」', urls: [url] });
     expect(out.join('\n')).toContain('写し: 【director-notify】→ tpm/ai');
-    expect(sent(w).filter(l => l.heading === 'director-notify').at(-1)).toMatchObject({ recipient: { key: 'tpm/ai' }, noReply: true });
+    expect(sent(w).filter(l => l.heading === 'director-notify').at(-1)).toMatchObject({ recipient: { key: 'tpm/ai' }, noReply: true, copy: true });
     // 下にメンバーの居る部下の TPM メンバーは閉じられない（指摘 4）。
     await expect(close(w.tpm, 'tpm/ai')).rejects.toThrow(/下に、まだメンバーが居ます（t-ab12）/);
     // 部下の TPM メンバーが落ちても、Director は同じ assign で起こし直せる（指摘 3）。動いている間は断る。

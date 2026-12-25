@@ -98,6 +98,8 @@ export interface Sent {
    * 続けての往復の数え（director-route.ts の streakOf）。前の版の行には無い（すぐ応えた送りでないと読む）。
    */
   quick?: true
+  /** CEO の答えの写し（Director の answer が班の TPM へ送る【director-notify】。t-wr54）。往復でないので、Director との道の止めの数えに入れない（director-route.ts の exchanged）。 */
+  copy?: true
   /**
    * 道の id（t-2wz9。道を開いた頼みの id）。送る命令が書き、置き場の routeId に写す（pagetray 4.2.0 から。前の版の置き場は読み捨てる）。
    * 前の版の行と、道の欄の無い前の行への返事には無い。
@@ -230,7 +232,7 @@ const sentNote = (sent: Sent): string => `送った: 【${sent.heading}】→ ${
 /**
  * 送る行に足す欄。route は、名指し・選びで決めた道（無ければ、返事の先と見出しから決める。route.ts の defaultRoute）。
  */
-export type SentExtra = Pick<Sent, 'settle' | 'peer' | 'briefs' | 'noReply' | 'ceoInputAt' | 'quick'> & { route?: Route };
+export type SentExtra = Pick<Sent, 'settle' | 'peer' | 'briefs' | 'noReply' | 'ceoInputAt' | 'quick' | 'copy'> & { route?: Route };
 
 /**
  * {@link deliver} と同じに送り、送った記録の行を返す（送った id を、頼みの記録に書く所が使う）。
@@ -414,7 +416,7 @@ async function copyAnswer(ctx: Context, member: RoleRecord, text: string): Promi
   const team = teamTpmOf(ctx, member);
   if (team === undefined || team.role !== 'tpm' || team.key === rowKeyOf(ctx.env) || team.key === member.key || team.address === undefined) return [];
   try {
-    await toRole(ctx, team, 'director-notify', `CEO の答え（【answer】${member.key} へ）の写し:\n${text}`, undefined, { noReply: true });
+    await toRole(ctx, team, 'director-notify', `CEO の答え（【answer】${member.key} へ）の写し:\n${text}`, undefined, { noReply: true, copy: true });
     return [`写し: 【director-notify】→ ${team.key}（班の TPM メンバー）`];
   }
   catch (e) {
@@ -480,7 +482,7 @@ function workspaceOf(ctx: Context, role: RoleRecord): string {
  * 仕事を振る者（TPM メンバー。repo のメンバーには、その Tech Lead メンバー）からメンバーへ。居場所が無ければ止まる。
  * from は送り手の名（TPM メンバーの題か、Tech Lead メンバーの名簿の題）。記録の行の Key は、どちらも受け手の Key（依頼書の数えが、受け手の Key の行を読む）。
  */
-async function toRole(ctx: Context, role: RoleRecord, id: HeadingId, body: string, replyTo?: string, extra: Pick<SentExtra, 'settle' | 'noReply' | 'route' | 'ceoInputAt'> = {}, from: string = TPM_TITLE): Promise<string> {
+async function toRole(ctx: Context, role: RoleRecord, id: HeadingId, body: string, replyTo?: string, extra: Pick<SentExtra, 'settle' | 'noReply' | 'route' | 'ceoInputAt' | 'copy'> = {}, from: string = TPM_TITLE): Promise<string> {
   // 渡せない物・期限切れを記録し、命令の結果に 1 通につき 1 度だけ出す（TPM メンバーの session だけ。メンバーの session では何もしない）。
   // 組織の片付けは、組織の上の TPM 側の行だけがする（部下の TPM メンバーと競らないように。t-wr54 の決め事 11）。
   const sweeps = sweepsOrg(ctx);
