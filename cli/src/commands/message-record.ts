@@ -153,18 +153,19 @@ export function copyMessageRecord(ctx: Context, sent: Sent, progress?: MessagePr
 /**
  * 写せなかった物を、手元の記録から作り直して打ち直し始める（待たない。{@link copyMessageRecord} と同じ。t-w6aq）。
  * 置き場は状態を前へだけ進め、初めの値を保つので、同じ物を何度打ち直しても害は無い。送り手の付随する id は付けない（打つのは TPM メンバーの側）。
+ * relayedAt は、【ask-ceo】を CEO に伝えた時刻（手元の記録に在れば。伝えた時刻の写しが落ちた物も戻す）。
  * また写せなければ、写しの記録に新しい行が残り、次の打ち直しで拾われる。
  */
-export function recopyMessageRecord(ctx: Context, sent: Sent, progress?: MessageProgress): void {
-  track(ctx, sent, put(ctx, sent, progress, undefined, undefined, true));
+export function recopyMessageRecord(ctx: Context, sent: Sent, progress?: MessageProgress, relayedAt?: string): void {
+  track(ctx, sent, put(ctx, sent, progress, undefined, relayedAt, true));
 }
 
 /**
  * 写せなかった物を、1 通打ち直して済むのを待ち、写せなかった訳を返す（置けたら undefined。投げない）。写しの記録の file には書かない
  * （roster mail recopy が、名指した folder の file を書かずに打つため）。
  */
-export async function recopyNow(ctx: Context, sent: Sent, progress?: MessageProgress): Promise<string | undefined> {
-  const note = await put(ctx, sent, progress, undefined, undefined, true);
+export async function recopyNow(ctx: Context, sent: Sent, progress?: MessageProgress, relayedAt?: string): Promise<string | undefined> {
+  const note = await put(ctx, sent, progress, undefined, relayedAt, true);
   return note === undefined || note.placed !== undefined ? undefined : note.reason;
 }
 
