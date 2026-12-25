@@ -70,7 +70,7 @@ export async function tpmHello(ctx: Context, options: { model?: string, effort?:
   const painted = presentLines(ctx, address, { title, color: TPM_COLOR, mark: TPM_MARK, model: modelStatus(settings.model, settings.effort) });
   putWait(ctx, address, WAIT.work('起動'));
   ctx.state.write('tpm.jsonc', { address, ...(seat === undefined ? {} : { seat }), project: ctx.project, title } satisfies TpmRecord);
-  const legacy = legacyEnvNotice(ctx.env).map(line => `${line}（Product Manager に伝える）`);
+  const legacy = legacyEnvNotice(ctx.env).map(line => `${line}（CEO に伝える）`);
   // 渡せない物・期限切れを記録して出し、名簿に無い受け手の取り口を掃く。
   const mail = [...await tidyMail(ctx, { sweep: true }), ...sweepStatus(ctx)];
   // まだ送っていないセッションのトークンの数を、castlist へ取り込む（1 時間に 1 度。誤りでも止めない）。Codex CLI の会話の記録の読めない所を台帳に書いたら、その行を出す。
@@ -95,6 +95,7 @@ function sourceSummary(ctx: Context, source: ConfigSource): string {
     ...(source.config.onDocMismatch === undefined ? [] : [`食い違い: ${DOC_MISMATCH_LABEL[source.config.onDocMismatch]}`]),
     // TPM メンバーの居場所の題は project の folder の設定で 1 つ。直下の folder の値は読まない。
     ...(source.name === '' || source.config.paneTitle === undefined ? [] : [`TPM の題: ${titleName(source.config.paneTitle)}（読まない。題はこの folder の設定で決まる）`]),
+    ...(source.name === '' || source.config.director === undefined ? [] : [`上司の Director: ${source.config.director}（読まない。この folder の設定で決まる）`]),
     ...(roles.length === 0 ? [] : [`メンバーの既定: ${roles.join('・')}`]),
     // 連携は project の folder の設定で 1 つ。直下の folder に違う値があっても読まない。
     ...(source.name !== '' && source.written.includes('transport') && source.config.transport !== ctx.config.transport ? [`連携: ${source.config.transport}（読まない。連携はこの folder の設定で決まる）`] : []),
@@ -112,13 +113,17 @@ export function configLines(ctx: Context): string[] {
   if (own === undefined) return [];
   const transportLine = `連携: ${orDefault(own, 'transport', transport)}`;
   // TPM メンバーの居場所の題は、書いた時だけ出す（t-sgnw）。
-  const title = ctx.config.paneTitle === undefined ? [] : [`TPM の題: ${titleName(ctx.config.paneTitle)}（title）`];
+  const title = [
+    ...(ctx.config.paneTitle === undefined ? [] : [`TPM の題: ${titleName(ctx.config.paneTitle)}（title）`]),
+    // 上司の Director の project（t-pdu8 の C2）。読んで出すだけ（命令の判じには使わない）。
+    ...(ctx.config.director === undefined ? [] : [`上司の Director: ${ctx.config.director} の project の TPM メンバー（director。指示は tpm/SKILL.md の「上司の指示」で読む）`]),
+  ];
   if (folders.length === 0) {
     return [`設定: ${own.file}${own.exists ? '' : '（無いので既定）'}`, `課題管理: ${orDefault(own, 'tracker', own.config.tracker)}・${transportLine}`, ...title, ...docMismatchLines(ctx.config)];
   }
   const declared = (found: ConfigSource[], tool: string): string => found.length === 0 ? '宣言した設定が無い（記録しない）' : `${tool}（${found.map(sourceLabel).join('・')}）`;
   const github = trackers.github.length > 1
-    ? `決まらない（github の設定が 2 つ以上: ${trackers.github.map(sourceLabel).join('・')}。この folder の設定の folders で 1 つに絞る。Product Manager に伝える）`
+    ? `決まらない（github の設定が 2 つ以上: ${trackers.github.map(sourceLabel).join('・')}。この folder の設定の folders で 1 つに絞る。CEO に伝える）`
     : declared(trackers.github, 'github');
   const envs = Object.entries(infra).map(([name, env]) => `${name}（${(env.from ?? []).join('・')}）`);
   return [
@@ -172,7 +177,7 @@ export async function roles(ctx: Context): Promise<string[]> {
     const unknown = alive ? undefined : down.get(tool);
     const wait = alive && r.address !== undefined ? shownWait(ctx, r.address) : undefined;
     const gone = r.role === 'auditor'
-      ? '消えた（居場所が無い。起こし直すのは Product Manager: roster audit start）'
+      ? '消えた（居場所が無い。起こし直すのは CEO: roster audit start）'
       : isRepoMember(r)
         ? `消えた（居場所が無い。${r.subject ?? ''} の Tech Lead メンバーが roster member add で起こし直すか、roster member close で名簿から消す）`
         : '消えた（居場所が無い。roster assign で起こし直すか、roster close で名簿から消す）';
@@ -265,7 +270,7 @@ async function assignMember(ctx: Context, subjectKey: string, options: AssignOpt
   assertKey(subjectKey);
   if (!Number.isFinite(options.wait) || options.wait < 0) throw new TpmError('--wait は 0 以上の数にしてください（0 なら待たない）');
   // Auditor は TPM メンバーの回し方も見るので、TPM メンバーの手では起こさない・依頼書も送らない。
-  if (options.role === 'auditor' || subjectKey === AUDIT_KEY) throw new TpmError('Auditor（Key audit）は、Product Manager が roster audit start で起こします。roster assign では起こせません・依頼書も送れません');
+  if (options.role === 'auditor' || subjectKey === AUDIT_KEY) throw new TpmError('Auditor（Key audit）は、CEO が roster audit start で起こします。roster assign では起こせません・依頼書も送れません');
   if (isStaffKey(subjectKey)) throw new TpmError(`${subjectKey} は Staff Engineer メンバーの Key です。メンバーを起こす・依頼書を送るのは roster assign <課題の Key> --role staff-engineer`);
   // repo のメンバー（Tech Lead メンバーが起こす）は、名簿の行で見分ける（Key の形では見ない。点を含む課題の Key を断らないため）。
   const row = readRole(ctx, subjectKey);
@@ -306,7 +311,7 @@ async function assignMember(ctx: Context, subjectKey: string, options: AssignOpt
     const caused = subject === undefined ? briefCause(ctx, existing, causeFlags(options), choice === 'supersede') : undefined;
     // 続きのときも写しを作り直す（コメントが増えているため）。
     Object.assign(existing, await issueCopy(ctx, existing.issue ?? subjectKey, subjectKey, options.noIssueCopy));
-    // メンバーの数の上限は、続きの依頼書でも替えられる（Product Manager が少なくしたい時に下げる。戻すなら 5）。名簿には、下の brief が書く。
+    // メンバーの数の上限は、続きの依頼書でも替えられる（CEO が少なくしたい時に下げる。戻すなら 5）。名簿には、下の brief が書く。
     if (options.members !== undefined) existing.members = options.members;
     // 許す MCP の server も、続きの依頼書で足せる。動いているメンバーには、起こし直すまで出ない。
     const mcpNote = options.mcp === undefined
@@ -329,7 +334,7 @@ async function assignMember(ctx: Context, subjectKey: string, options: AssignOpt
   if (options.issue !== undefined && !ctx.tracker.owns(options.issue)) {
     throw new TpmError(`${options.issue} に記録を書く課題管理が、どの設定にもありません（読んだ設定: ${describeTrackers(ctx.config.sources)}）。記録するなら、その課題を扱う repo の .claude/roles/config.jsonc に "tracker"（jira・github）を書いてください`);
   }
-  const castlistHint = [`この 1 行を Product Manager に頼み、roster wait pm "castlist を起こす" --hand で待ってから、もう 1 度 roster assign を打ってください。`];
+  const castlistHint = [`この 1 行を CEO に頼み、roster wait ceo "castlist を起こす" --hand で待ってから、もう 1 度 roster assign を打ってください。`];
   // Staff Engineer メンバーの起こし直し（返っていない頼みがあるのにメンバーが落ちた時）。いつもは、課題のメンバーの roster ask review が起こす。
   if (subject !== undefined) {
     return await launchStaff(ctx, subject, asks, {
@@ -455,7 +460,7 @@ export async function close(ctx: Context, key: string): Promise<string[]> {
   requireTpmSide(ctx, 'roster close');
   const record = readRole(ctx, key);
   if (record === undefined) throw new TpmError(`名簿にメンバーがいません: ${key}`);
-  if (record.role === 'auditor') throw new TpmError('Auditor は、Product Manager が起こし、閉じます。roster close では閉じられません（居場所が消えていたら、Product Manager が roster audit start で起こし直す）');
+  if (record.role === 'auditor') throw new TpmError('Auditor は、CEO が起こし、閉じます。roster close では閉じられません（居場所が消えていたら、CEO が roster audit start で起こし直す）');
   return await closeWithChildren(ctx, record);
 }
 

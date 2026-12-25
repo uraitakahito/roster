@@ -73,10 +73,10 @@ export function openReviewLines(ctx: Context, key: string): string[] {
 /**
  * メンバーが roster ask tpm --review で上げた「Needs changes」を、TPM メンバーが受けずに進めると決めた事を、頼みの記録（allowed）に書き、
  * レビューのページの「上げた」を「決まった」にする（roster page reply --answered --on tpm と同じ）。roster pr merge は、これがあれば
- * 「Needs changes」でも通す（見た commit の確かめは残る）。打てるのは役割の無い session（TPM メンバー・Product Manager の terminal）だけ。
+ * 「Needs changes」でも通す（見た commit の確かめは残る）。打てるのは役割の無い session（TPM メンバー・CEO の terminal）だけ。
  */
 export async function reviewAllow(ctx: Context, n: number, options: { note: string, url?: string }): Promise<string[]> {
-  if (envOf(ctx.env, 'ROLE')) throw new TpmError('roster review allow は、役割の無い session（TPM メンバー・Product Manager の terminal）だけが打ちます。メンバーは roster ask tpm --review <番号> で TPM メンバーに上げてください');
+  if (envOf(ctx.env, 'ROLE')) throw new TpmError('roster review allow は、役割の無い session（TPM メンバー・CEO の terminal）だけが打ちます。メンバーは roster ask tpm --review <番号> で TPM メンバーに上げてください');
   const review = readReviews(ctx).find(r => r.n === n);
   if (review === undefined) throw new TpmError(`レビューの頼み #${n} はありません（roster review list で見る）`);
   if (review.verdict !== 'reject') throw new TpmError(`レビュー #${n} の判定は「${review.verdict === undefined ? 'まだ' : VERDICTS[review.verdict]}」です。roster review allow が受けるのは「Needs changes」だけです`);
@@ -98,10 +98,10 @@ export async function reviewAllow(ctx: Context, n: number, options: { note: stri
 /**
  * roster review cli: その課題のレビューのメンバー（Staff Engineer メンバー）を起こす CLI を名指す（AI-82）。課題のメンバーの名簿の行（reviewCli）に書き、
  * 次に Staff Engineer メンバーを起こす時から効く（動いているメンバーは替えない）。名指しは設定の staff-engineer.cli に勝つ（claude と名指せば、設定が codex でも Claude Code）。
- * 打てるのは役割の無い session（TPM メンバー・Product Manager の terminal）だけ（どの課題で Codex を使うかは、Product Manager が決める）。
+ * 打てるのは役割の無い session（TPM メンバー・CEO の terminal）だけ（どの課題で Codex を使うかは、CEO が決める）。
  */
 export function reviewCli(ctx: Context, key: string, cli: string): string[] {
-  if (envOf(ctx.env, 'ROLE')) throw new TpmError('roster review cli は、役割の無い session（TPM メンバー・Product Manager の terminal）だけが打ちます。メンバーは roster ask tpm で TPM メンバーに頼んでください');
+  if (envOf(ctx.env, 'ROLE')) throw new TpmError('roster review cli は、役割の無い session（TPM メンバー・CEO の terminal）だけが打ちます。メンバーは roster ask tpm で TPM メンバーに頼んでください');
   const named = CLIS.find(c => c === cli);
   if (named === undefined) throw new TpmError(`CLI は ${CLIS.join('・')} のどれかにしてください（${cli}）`);
   if (isStaffKey(key)) throw new TpmError(`課題の Key を書いてください（${subjectOfStaffKey(key)}）。名指しは、課題のメンバーの行に書きます`);

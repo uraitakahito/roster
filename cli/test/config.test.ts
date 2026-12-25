@@ -35,12 +35,12 @@ describe('readRolesConfig', () => {
     const file = config(JSON.stringify({
       tracker: 'github',
       transport: 'file',
-      infra: { 'apple-container': { guard: 'free', match: ['container '] }, 'aws-staging': { guard: 'pm', match: ['aws ', 'ssh staging'] } },
+      infra: { 'apple-container': { guard: 'free', match: ['container '] }, 'aws-staging': { guard: 'ceo', match: ['aws ', 'ssh staging'] } },
     }));
     expect(readRolesConfig(file)).toEqual({
       tracker: 'github',
       transport: 'file',
-      infra: { 'apple-container': { guard: 'free', match: ['container '] }, 'aws-staging': { guard: 'pm', match: ['aws ', 'ssh staging'] } },
+      infra: { 'apple-container': { guard: 'free', match: ['container '] }, 'aws-staging': { guard: 'ceo', match: ['aws ', 'ssh staging'] } },
       mcp: {},
       roles: {},
     });
@@ -118,7 +118,7 @@ describe('readRolesConfig', () => {
     ['知らない連携', '{ "transport": "tmux" }', /transport は herdr・file/],
     ['配列の infra', '{ "infra": [] }', /infra は/],
     ['大文字の環境の名前', '{ "infra": { "AWS": { "guard": "pm", "match": ["aws "] } } }', /環境の名前は/],
-    ['知らない手続き', '{ "infra": { "x": { "guard": "open", "match": ["x "] } } }', /infra\.x\.guard は free・tpm・pm/],
+    ['知らない手続き', '{ "infra": { "x": { "guard": "open", "match": ["x "] } } }', /infra\.x\.guard は free・tpm・ceo/],
     ['手続きが無い', '{ "infra": { "x": { "match": ["x "] } } }', /infra\.x\.guard がありません/],
     ['match が無い', '{ "infra": { "x": { "guard": "pm" } } }', /infra\.x\.match は/],
     ['空の match', '{ "infra": { "x": { "guard": "pm", "match": [] } } }', /infra\.x\.match は/],
@@ -281,13 +281,13 @@ describe('composeRolesConfig', () => {
 
   test('infra は環境の名前ごとに合わせる。同じ名前は match を足し、厳しい方の手続きにする', () => {
     const { infra } = composeRolesConfig(tree({
-      '': { infra: { store: { guard: 'free', match: ['container stop store'] }, own: { guard: 'pm', match: ['aws '] } } },
+      '': { infra: { store: { guard: 'free', match: ['container stop store'] }, own: { guard: 'ceo', match: ['aws '] } } },
       'a': { infra: { store: { guard: 'tpm', match: ['container stop store', '--name store'] } } },
       'b': { infra: { 'store': { guard: 'free', match: ['container rm store'] }, 'b-only': { guard: 'free', match: ['b '] } } },
     }));
     expect(infra).toEqual({
       'store': { guard: 'tpm', match: ['container stop store', '--name store', 'container rm store'], from: ['この folder', 'a', 'b'] },
-      'own': { guard: 'pm', match: ['aws '], from: ['この folder'] },
+      'own': { guard: 'ceo', match: ['aws '], from: ['この folder'] },
       'b-only': { guard: 'free', match: ['b '], from: ['b'] },
     });
     expect(Object.entries(infra).map(([name, env]) => envLabel(name, env))).toEqual(['store（この folder・a・b の設定）', 'own', 'b-only（b の設定）']);
@@ -326,20 +326,20 @@ describe('composeRolesConfig', () => {
     expect(infra.app?.version).toEqual({ container: 'app', docs: 'https://a.test/', repo: join(project, 'a') });
   });
 
-  test('手続きの新しい名 ceo・ceo-only は、前の名 pm・pm-only と同じに読む（C2 で設定を書き換える。t-pdu8）', () => {
+  test('手続きの前の名 pm・pm-only は、新しい名 ceo・ceo-only と同じに読む（C2 より前の設定も読む。t-pdu8）', () => {
     const { infra } = composeRolesConfig(tree({
-      '': { infra: { a: { guard: 'ceo', match: ['container stop a'] }, b: { guard: 'ceo-only', match: ['container rm b'] }, castlist: { guard: 'tpm', match: ['container stop castlist'] } } },
-      'castlist': { infra: { castlist: { guard: 'ceo-only', match: ['container rm castlist'] } } },
-    }));
-    expect([infra.a?.guard, infra.b?.guard, infra.castlist?.guard]).toEqual(['pm', 'pm-only', 'pm-only']);
-  });
-
-  test('PM だけ（pm-only）は、いちばん厳しい手続きとして合わせる', () => {
-    const { infra } = composeRolesConfig(tree({
-      '': { infra: { castlist: { guard: 'pm', match: ['container stop castlist'] } } },
+      '': { infra: { a: { guard: 'pm', match: ['container stop a'] }, b: { guard: 'pm-only', match: ['container rm b'] }, castlist: { guard: 'tpm', match: ['container stop castlist'] } } },
       'castlist': { infra: { castlist: { guard: 'pm-only', match: ['container rm castlist'] } } },
     }));
-    expect(infra.castlist?.guard).toBe('pm-only');
+    expect([infra.a?.guard, infra.b?.guard, infra.castlist?.guard]).toEqual(['ceo', 'ceo-only', 'ceo-only']);
+  });
+
+  test('CEO だけ（pm-only）は、いちばん厳しい手続きとして合わせる', () => {
+    const { infra } = composeRolesConfig(tree({
+      '': { infra: { castlist: { guard: 'ceo', match: ['container stop castlist'] } } },
+      'castlist': { infra: { castlist: { guard: 'ceo-only', match: ['container rm castlist'] } } },
+    }));
+    expect(infra.castlist?.guard).toBe('ceo-only');
   });
 
   test('連携とメンバーの既定は、project の folder の設定だけ（直下の folder の値は読まない）', () => {

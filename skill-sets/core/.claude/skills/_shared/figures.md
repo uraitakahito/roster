@@ -33,15 +33,15 @@ figcaption{color:var(--mute);font-size:13px}
 
 ## 1. 選ぶ問いの木（確認・提案の選択肢）
 
-選択肢を、Product Manager が答えれば決まる問いの木にする。性質（手間・速さ・変える所など）を並べる比べは表に任せ、図には描かない（棒の長さで性質を並べる図は、表のくり返しになり、棒の向きも読む人が読み解く要がある。2026-11-23 t-uepv）。
+選択肢を、CEO が答えれば決まる問いの木にする。性質（手間・速さ・変える所など）を並べる比べは表に任せ、図には描かない（棒の長さで性質を並べる図は、表のくり返しになり、棒の向きも読む人が読み解く要がある。2026-11-23 t-uepv）。
 
-- 問いは Product Manager が答えられる物（先の予定・好み・許せる事）にする。技術の細かい差は書き手が答えて表に書く。
+- 問いは CEO が答えられる物（先の予定・好み・許せる事）にする。技術の細かい差は書き手が答えて表に書く。
 - 問いは 1〜2 つ。3 つ以上要るなら、選択肢を減らすか項目を分ける。
 - どの選択肢も、どこかの葉に置く。
 - 線の横に答え（「はい」「いいえ」か短い答え）を字で書く。
 - 書き手の見立ての道（線と葉の枠）を `--a` の太線にし、お勧めの葉に「（お勧め）」と書く。ほかの線は `--mute`、葉の枠は `--line`。`<figcaption>` に「見立て: <どう答えると見たか・訳>」を書く（SVG の字は折り返さないので、SVG の中に置かない）。
 - `<svg>` に `data-fig="tree"` を付ける（見直しで数えるため）。
-- Product Manager が答えて選びが決まる問いが無い項目（2 択で違いが 1 つ・違いが技術の差だけで書き手が決められる、など）は図を入れず、表の上に「図: 無し。<訳>」と 1 行書く。技術の問いを Product Manager に投げるために木を作らない。
+- CEO が答えて選びが決まる問いが無い項目（2 択で違いが 1 つ・違いが技術の差だけで書き手が決められる、など）は図を入れず、表の上に「図: 無し。<訳>」と 1 行書く。技術の問いを CEO に投げるために木を作らない。
 
 ```html
 <figure>
@@ -83,7 +83,7 @@ figcaption{color:var(--mute);font-size:13px}
     <rect x="10" y="20" width="150" height="46" rx="8" fill="none" stroke="var(--line)" stroke-width="2"/><text x="85" y="48" text-anchor="middle">決まりを読む</text>
     <rect x="200" y="20" width="150" height="46" rx="8" fill="none" stroke="var(--a)" stroke-width="2"/><text x="275" y="48" text-anchor="middle">図を描く</text>
     <rect x="390" y="20" width="150" height="46" rx="8" fill="none" stroke="var(--line)" stroke-width="2"/><text x="465" y="48" text-anchor="middle">roster page put</text>
-    <rect x="580" y="20" width="130" height="46" rx="8" fill="none" stroke="var(--line)" stroke-width="2"/><text x="645" y="48" text-anchor="middle">PM が読む</text>
+    <rect x="580" y="20" width="130" height="46" rx="8" fill="none" stroke="var(--line)" stroke-width="2"/><text x="645" y="48" text-anchor="middle">CEO が読む</text>
     <line x1="160" y1="43" x2="198" y2="43" stroke="var(--mute)" stroke-width="2" marker-end="url(#arrow)"/>
     <line x1="350" y1="43" x2="388" y2="43" stroke="var(--mute)" stroke-width="2" marker-end="url(#arrow)"/>
     <line x1="540" y1="43" x2="578" y2="43" stroke="var(--mute)" stroke-width="2" marker-end="url(#arrow)"/>

@@ -282,7 +282,7 @@ export async function sessionEnd(ctx: Context, stdin: string): Promise<void> {
 /** guard が castlist のために止める時の文。 */
 function stop(ctx: Context, url: string, sent: Exclude<Sent, 'ok'>, tool: string): Verdict {
   const done = `castlist に送れないので、${tool} を止めました。`;
-  return { allow: false, reason: sent === 'busy' ? busyMessage(url, done) : downMessage(ctx, url, done, ['この 1 行を Product Manager に渡し、起きたら打ち直してください。']) };
+  return { allow: false, reason: sent === 'busy' ? busyMessage(url, done) : downMessage(ctx, url, done, ['この 1 行を CEO に渡し、起きたら打ち直してください。']) };
 }
 
 /** Claude Code の hook の入力から見た model と effort: model は写しの最後の行から（modelOf）、effort は入力の `effort.level`。effort が無ければ、まだ（none）。 */

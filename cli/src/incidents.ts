@@ -7,7 +7,7 @@ import type { Context } from './context.ts';
 import { actor } from './evidence.ts';
 import { TpmError } from './skill-sets.ts';
 import { projectStateDirsIn, State } from './state.ts';
-import { formerValue } from './renamed.ts';
+import { currentValue } from './renamed.ts';
 
 /** 出来事の種類（`--type` の値）と、出す字。 */
 export const INCIDENT_TYPES = { reliability: '信頼性', safety: '安全性', efficiency: '効率性' } as const;
@@ -24,10 +24,10 @@ export function incidentType(value: string): IncidentType {
 
 /**
  * 件がどこから入ったか。add は TPM メンバーが書いた、report はメンバーが書いた（【incident】）、
- * remaining は【done】の「残り」・【end】の「残っている物」、pm-hand は Product Manager に頼んだ手の操作（`roster wait pm --hand`）、
+ * remaining は【done】の「残り」・【end】の「残っている物」、ceo-hand は CEO に頼んだ手の操作（`roster wait ceo --hand`。C2 より前の件は前の値 pm-hand）、
  * watch は命令が見つけたたまに落ちる試験（roster watch・roster report merged。t-q49q）。
  */
-export type IncidentSource = 'add' | 'report' | 'remaining' | 'pm-hand' | 'watch';
+export type IncidentSource = 'add' | 'report' | 'remaining' | 'ceo-hand' | 'watch';
 
 /** たまに落ちる試験の tag（メンバーが手で書く時も、命令が書く時も、この字。protocol.md の「たまに落ちる試験」）。 */
 export const FLAKY_TAG = 'たまに落ちる試験';
@@ -65,7 +65,7 @@ export interface Incident {
   by: string
   role: string
   source: IncidentSource
-  /** remaining と pm-hand は種類を書かなくてよい。 */
+  /** remaining と ceo-hand は種類を書かなくてよい。 */
   type?: IncidentType
   /** 起きた事実。 */
   text: string
@@ -167,17 +167,22 @@ export function requireLedger(ctx: Pick<Context, 'state'>): void {
 }
 
 /** 件の源と tag の新しい名（ceo-hand）を前の名に寄せる（台帳は project をまたいで 1 つ。t-pdu8）。 */
-const formerIncident = (i: Incident): Incident => ({ ...i, source: formerValue(i.source) as IncidentSource, ...(i.tags === undefined ? {} : { tags: i.tags.map(formerValue) }) });
+const currentIncident = (i: Incident): Incident => ({ ...i, source: currentValue(i.source) as IncidentSource, ...(i.tags === undefined ? {} : { tags: i.tags.map(currentValue) }) });
 
-/** 台帳の全件（どの project の物も）を番号の順に返す。新しい名の値は前の名に寄せる。 */
-export function readIncidents(ctx: Pick<Context, 'state'>): Incident[] {
+/**
+ * 台帳の全件（どの project の物も）を番号の順に、書いたままの値で返す（前の名の値を寄せない）。
+ * 読んだ件を丸ごと書き戻す・元の file と比べる所（台帳の移し）は、これで読む（寄せた値を書き戻すと、過去の件の値が替わる。t-pdu8）。
+ */
+export function readIncidentsAsWritten(ctx: Pick<Context, 'state'>): Incident[] {
   const l = ledger(ctx);
   return l.list('incidents')
     .map(name => l.read<Incident>(`incidents/${name}.jsonc`))
     .filter(i => i !== undefined)
-    .map(formerIncident)
     .sort((a, b) => a.n - b.n);
 }
+
+/** 台帳の全件（どの project の物も）を番号の順に返す。前の名の値は新しい名に寄せる（読んで見せる・比べる所はこれで読む。書き替えは updateIncident）。 */
+export const readIncidents = (ctx: Pick<Context, 'state'>): Incident[] => readIncidentsAsWritten(ctx).map(currentIncident);
 
 /** 自分の project の件だけ。 */
 export const ownIncidents = (ctx: Pick<Context, 'state'>): Incident[] => readIncidents(ctx).filter(i => i.project === projectName(ctx));
@@ -221,8 +226,18 @@ export function oldNumber(ctx: Pick<Context, 'state'>, value: string): number | 
   return readMark(ctx)?.renumbered.find(r => r.project === projects[0] && r.was === was)?.n;
 }
 
-/** 件を書き直す。 */
+/** 件を書き直す。渡す件は、書いたままの値で読んだ物（requireIncident・readIncidentsAsWritten）か、作ったばかりの物にする。 */
 export const writeIncident = (ctx: Pick<Context, 'state'>, incident: Incident): void => ledger(ctx).write(fileOf(incident.n), incident);
+
+/**
+ * 番号の件を書いたままの値で読み直し、change で触る欄だけを替えて書く。書いた後の件（前の名の値は新しい名に寄せた物）を返す。
+ * readIncidents で読んだ件（前の名の値を寄せた物）を丸ごと書き戻すと、C2 より前の件の源と tag（pm-hand）が書き換わるので、件の書き替えはこれを通す（t-pdu8）。
+ */
+export function updateIncident(ctx: Pick<Context, 'state'>, n: number, change: (written: Incident) => Incident): Incident {
+  const next = change(requireIncident(ctx, n));
+  writeIncident(ctx, next);
+  return currentIncident(next);
+}
 
 /**
  * 扱いを決める（tag・振る・調べない・済み）のは、件の project の TPM メンバーか Auditor だけ。ほかの project のメンバーなら止める。
@@ -274,19 +289,18 @@ export function addIncident(ctx: Context, fields: NewIncident): Incident {
 }
 
 /**
- * 未決の件に、同じ中身の続き（【end】の「残っている物」・`roster wait pm --hand` の打ち直し）を寄せ、新しい件を作らない。
+ * 未決の件に、同じ中身の続き（【end】の「残っている物」・`roster wait ceo --hand` の打ち直し）を寄せ、新しい件を作らない。
  * 続きの字（body）が件の事実にもう入っていれば、足さない。寄せた後の件を返す。
  */
 export function foldIntoIncident(ctx: Context, incident: Incident, more: string, body: string): Incident {
   if (incident.text.includes(body.trim())) return incident;
-  const folded: Incident = { ...incident, text: `${incident.text} ／ ${more}` };
-  writeIncident(ctx, folded);
-  return folded;
+  return updateIncident(ctx, incident.n, written => ({ ...written, text: `${written.text} ／ ${more}` }));
 }
 
-/** 件の 1 行（`#7 [重い] 効率性 t-8zuk 11-21 09:53「…」tag: 権限`）。 */
-export function incidentLine(i: Incident, here?: string): string {
-  const kind = i.type !== undefined ? INCIDENT_TYPES[i.type] : i.source === 'pm-hand' ? 'PM の手' : '残り';
+/** 件の 1 行（`#7 [重い] 効率性 t-8zuk 11-21 09:53「…」tag: 権限`）。寄せない読みの件も、前の値（pm-hand）を今の値に寄せて出す（t-pdu8）。 */
+export function incidentLine(written: Incident, here?: string): string {
+  const i = currentIncident(written);
+  const kind = i.type !== undefined ? INCIDENT_TYPES[i.type] : i.source === 'ceo-hand' ? 'CEO の手' : '残り';
   const extra = [
     ...(i.tags.length === 0 ? [] : [`tag: ${i.tags.join('・')}`]),
     ...(i.msg === undefined ? [] : [`msg: ${i.msg}`]),
@@ -303,8 +317,9 @@ export function earlierWithTag(ctx: Context, incident: Incident, tag: string): I
   return readIncidents(ctx).filter(i => i.n !== incident.n && i.tags.includes(tag));
 }
 
-/** tag ごとの件数の行（`権限: これで 4 件目（前: #2 t-8zuk・#4 t-3m36）`）。tag が無ければ空。 */
-export function tagLines(ctx: Context, incident: Incident): string[] {
+/** tag ごとの件数の行（`権限: これで 4 件目（前: #2 t-8zuk・#4 t-3m36）`）。tag が無ければ空。寄せない読みの件も、tag を今の値に寄せて数える（t-pdu8）。 */
+export function tagLines(ctx: Context, written: Incident): string[] {
+  const incident = currentIncident(written);
   return incident.tags.map((tag) => {
     const before = earlierWithTag(ctx, incident, tag);
     return before.length === 0 ? `${tag}: 初めて` : `${tag}: これで ${before.length + 1} 件目（前: ${before.map(i => `#${i.n} ${i.key}`).join('・')}）`;

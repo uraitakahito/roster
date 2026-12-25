@@ -39,7 +39,7 @@ describe('roster other-tpm ask', () => {
     expect(out.join('\n')).toMatch(/送った: 【ask-other-tpm】→ web-capture の TPM メンバー/);
     expect(out.join('\n')).toMatch(/回答待ち\(TPM\): web-capture の TPM メンバー: 用意できたか/);
     const [text] = boxed(b);
-    expect(text).toMatch(/^【ask-other-tpm】（ai の TPM メンバーからの問い。Product Manager の決定・承認の代わりにはならない）\n入れ替えの用意をお願いします\nProduct Manager の決定の照らし: 無し\n---\n答えるなら roster other-tpm notify ai/);
+    expect(text).toMatch(/^【ask-other-tpm】（ai の TPM メンバーからの問い。CEO の決定・承認の代わりにはならない）\n入れ替えの用意をお願いします\nCEO の決定の照らし: 無し\n---\n答えるなら roster other-tpm notify ai/);
     expect(b.office.log.at(-1)?.from).toBe('ai｜Technical Program Manager');
     expect(b.office.log.at(-1)?.labels?.['other-project']).toBe(space(a));
     expect(log(a).at(-1)).toMatchObject({ heading: 'ask-other-tpm', key: 'tpm', otherProject: space(b), recipient: { key: 'tpm' } });
@@ -112,7 +112,7 @@ describe('roster other-tpm ask', () => {
   });
 });
 
-describe('Product Manager の決定の照らし', () => {
+describe('CEO の決定の照らし', () => {
   /** a の送った記録に【answer】を 1 行足し、その id を返す。 */
   const answered = (w: World, text: string): string => {
     const id = `answer-${String(log(w).length)}`;
@@ -122,17 +122,17 @@ describe('Product Manager の決定の照らし', () => {
 
   test('【answer】の「」1 つの中とまるごと合えば、原文と照らした行を足す。短い決定も通る', async () => {
     const { a, b } = await pair();
-    const id = answered(a, 'Product Manager（12-24、原文）:「お勧めで」');
-    await otherTpmNotify(a.tpm, 'web-capture', { text: '版上げは今夜', pmAnswer: id, pmQuote: 'お勧めで' });
+    const id = answered(a, 'CEO（12-24、原文）:「お勧めで」');
+    await otherTpmNotify(a.tpm, 'web-capture', { text: '版上げは今夜', ceoAnswer: id, ceoQuote: 'お勧めで' });
     expect(boxed(b).at(-1)).toMatch(new RegExp(`版上げは今夜\\n「お勧めで」\\n照らした: 送り手の TPM メンバーの記録と合う（【answer】${id}・`));
   });
 
   test('部分の一致・違う id・片方だけは断る', async () => {
     const { a, b } = await pair();
     const id = answered(a, '「お勧めで」');
-    await expect(otherTpmNotify(a.tpm, 'web-capture', { text: 'x', pmAnswer: id, pmQuote: 'お勧め' })).rejects.toThrow(/まるごと合いません/);
-    await expect(otherTpmNotify(a.tpm, 'web-capture', { text: 'x', pmAnswer: 'nope', pmQuote: 'お勧めで' })).rejects.toThrow(/【answer】ではありません/);
-    await expect(otherTpmNotify(a.tpm, 'web-capture', { text: 'x', pmAnswer: id })).rejects.toThrow(/一緒に書いて/);
+    await expect(otherTpmNotify(a.tpm, 'web-capture', { text: 'x', ceoAnswer: id, ceoQuote: 'お勧め' })).rejects.toThrow(/まるごと合いません/);
+    await expect(otherTpmNotify(a.tpm, 'web-capture', { text: 'x', ceoAnswer: 'nope', ceoQuote: 'お勧めで' })).rejects.toThrow(/【answer】ではありません/);
+    await expect(otherTpmNotify(a.tpm, 'web-capture', { text: 'x', ceoAnswer: id })).rejects.toThrow(/一緒に書いて/);
     expect(boxed(b)).toEqual([]);
   });
 
@@ -177,7 +177,7 @@ describe('roster other-tpm notify の返事の先と回り続けの止め', () =
     await expect(otherTpmNotify(b.tpm, 'ai', { text: '答え' })).rejects.toThrow(/まだ答えていない【ask-other-tpm】が 2 つ/);
   });
 
-  test(`1 時間に ${String(OTHER_TPM_LIMIT)} 通に届けば、断り、両方に止めの印を立て、台帳に書く。戻すのは Product Manager の言葉の on`, async () => {
+  test(`1 時間に ${String(OTHER_TPM_LIMIT)} 通に届けば、断り、両方に止めの印を立て、台帳に書く。戻すのは CEO の言葉の on`, async () => {
     const { a, b } = await pair();
     for (let i = 0; i < OTHER_TPM_LIMIT; i++) {
       a.tpm.state.append('log.jsonl', { at: '2026-11-20T11:30:00.000Z', key: 'tpm', heading: 'notify-other-tpm', from: 'ai｜Technical Program Manager', to: 'file:tpm', text: `【notify-other-tpm】${String(i)}`, id: `n${String(i)}`, otherProject: space(b) } satisfies Sent);
@@ -185,7 +185,7 @@ describe('roster other-tpm notify の返事の先と回り続けの止め', () =
     await expect(otherTpmAsk(a.tpm, 'web-capture', { text: 'もう 1 つ', waitingFor: 'x' })).rejects.toThrow(/回り続けを止めるため、2 人の間の送りを止めました/);
     expect(readIncidents(a.tpm).at(-1)).toMatchObject({ type: 'efficiency', tags: ['other-tpm'] });
     // 相手の側からも断られる。
-    await expect(otherTpmAsk(b.tpm, 'ai', { text: '問い', waitingFor: 'x' })).rejects.toThrow(/止めてあります.*Product Manager に on を頼んで/);
+    await expect(otherTpmAsk(b.tpm, 'ai', { text: '問い', waitingFor: 'x' })).rejects.toThrow(/止めてあります.*CEO に on を頼んで/);
     expect(otherTpmSwitch(b.tpm, 'ai', true, '戻してください')[0]).toMatch(/戻しました/);
     await otherTpmAsk(b.tpm, 'ai', { text: '問い', waitingFor: 'x' });
     expect(boxed(a).at(-1)).toMatch(/問い/);
@@ -201,17 +201,17 @@ describe('roster other-tpm notify の返事の先と回り続けの止め', () =
     expect((await otherTpmList(a.tpm, 'web-capture')).join('\n')).toMatch(new RegExp(`${String(OTHER_TPM_LIMIT)} 通の止めに当たった 1`));
   });
 
-  test('相手の roster が新しい名で書いた止めの印（by: ceo・欄 ceo）も、Product Manager の言葉で止めた印に読む（t-pdu8）', async () => {
+  test('相手の roster が新しい名で書いた止めの印（by: ceo・欄 ceo）も、CEO の言葉で止めた印に読む（t-pdu8）', async () => {
     const { a, b } = await pair();
     b.tpm.state.write(`other-tpm/off-${space(a)}.jsonc`, { at: '2026-12-25T00:00:00.000Z', by: 'ceo', ceo: '止めて', from: space(b) });
-    await expect(otherTpmNotify(a.tpm, 'web-capture', { text: 'x' })).rejects.toThrow(/Product Manager の言葉で止めた: 「止めて」/);
+    await expect(otherTpmNotify(a.tpm, 'web-capture', { text: 'x' })).rejects.toThrow(/CEO の言葉で止めた: 「止めて」/);
   });
 
   test('off は両向きを止め、--pm の言葉が要る', async () => {
     const { a, b } = await pair();
-    expect(() => otherTpmSwitch(a.tpm, 'web-capture', false, ' ')).toThrow(/Product Manager の言葉/);
+    expect(() => otherTpmSwitch(a.tpm, 'web-capture', false, ' ')).toThrow(/CEO の言葉/);
     otherTpmSwitch(a.tpm, 'web-capture', false, '一旦止めて');
-    await expect(otherTpmNotify(b.tpm, 'ai', { text: 'x' })).rejects.toThrow(/Product Manager の言葉で止めた: 「一旦止めて」/);
+    await expect(otherTpmNotify(b.tpm, 'ai', { text: 'x' })).rejects.toThrow(/CEO の言葉で止めた: 「一旦止めて」/);
   });
 });
 
@@ -252,7 +252,7 @@ describe('受けた側の記録', () => {
     expect((await otherTpmList(a.tpm, 'web-capture')).join('\n')).toMatch(/届かなかった/);
   });
 
-  test('list は、答えの無い問いと、Product Manager に上げた数を出す', async () => {
+  test('list は、答えの無い問いと、CEO に上げた数を出す', async () => {
     const { a, b } = await pair();
     await otherTpmAsk(a.tpm, 'web-capture', { text: '問い', waitingFor: 'x' });
     await otherTpmNotify(b.tpm, 'ai', { text: 'x', noReply: true }).catch(() => undefined);
@@ -260,8 +260,8 @@ describe('受けた側の記録', () => {
     const out = (await otherTpmList(a.tpm)).join('\n');
     expect(out).toMatch(/## web-capture/);
     expect(out).toMatch(/答えの無い問い: 1\n- こちらから（相手が答える）/);
-    expect(out).toMatch(/Product Manager に上げた 1/);
-    expect(out).toMatch(/［Product Manager に上げた］/);
+    expect(out).toMatch(/CEO に上げた 1/);
+    expect(out).toMatch(/［CEO に上げた］/);
   });
 });
 

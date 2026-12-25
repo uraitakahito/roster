@@ -5,7 +5,7 @@ import { spawn } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
-import { CALLBOARD_URL, castlistIssuer, PM_REF } from '../src/castlist.ts';
+import { CALLBOARD_URL, castlistIssuer, CEO_REF } from '../src/castlist.ts';
 import { sessionStart } from '../src/commands/castlist.ts';
 import { castlistEvents, castlistFind, castlistLineage, castlistSettings, castlistShow } from '../src/commands/castlist-read.ts';
 import { incidentTimeline } from '../src/commands/timeline.ts';
@@ -202,7 +202,7 @@ describe('roster castlist show', () => {
     expect(text).toContain('exited');
     expect(text).toContain('claude-sonnet-5');
     expect(text).toContain('max');
-    // 線の要約: 誰に起こされたか（人の Product Manager まで上る）
+    // 線の要約: 誰に起こされたか（人の CEO まで上る）
     expect(text).toContain(`${tpm.name} → ${se.name}（launched`);
     expect(text).toContain(`${pm.name} → ${tpm.name}（launched`);
   });
@@ -211,7 +211,7 @@ describe('roster castlist show', () => {
     const w = world({ castlist: fake.url });
     await startTpm(w.tpm);
     const sid = 'cccccccc-0000-4000-8000-000000000001';
-    const tpm = { ...w.tpm, env: { ...w.tpm.env, ROSTER_LAUNCH: 'launch-show', ROSTER_LAUNCHED_BY: PM_REF, ROSTER_LAUNCH_MODEL: 'claude-opus-5-5', ROSTER_LAUNCH_EFFORT: 'medium', ROSTER_LAUNCH_FRESH: '1' } };
+    const tpm = { ...w.tpm, env: { ...w.tpm.env, ROSTER_LAUNCH: 'launch-show', ROSTER_LAUNCHED_BY: CEO_REF, ROSTER_LAUNCH_MODEL: 'claude-opus-5-5', ROSTER_LAUNCH_EFFORT: 'medium', ROSTER_LAUNCH_FRESH: '1' } };
     await sessionStart(tpm, JSON.stringify({ hook_event_name: 'SessionStart', session_id: sid, source: 'startup', transcript_path: '/nonexistent/t.jsonl' }));
     const record = w.tpm.state.read<{ id: string, name: string }>(`sessions/${sid}.jsonc`);
     expect(record?.name).toBe('project-tpm.1');
@@ -220,7 +220,7 @@ describe('roster castlist show', () => {
     expect(since()[0]?.path).toBe(`/api/sessions/${record?.id ?? ''}`);
     const text = out.join('\n');
     expect(text).toContain(sessionPage(record?.id ?? ''));
-    expect(text).toContain('product-manager.1 → project-tpm.1（launched');
+    expect(text).toContain('ceo.1 → project-tpm.1（launched');
     expect(text).toContain('claude-opus-5-5');
     const missing = await thrown(() => castlistShow(w.tpm, 'nobody.1', {}));
     expect(missing).toMatch(/^そのセッションは無い/);

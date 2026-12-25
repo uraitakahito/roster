@@ -1,5 +1,5 @@
 // メンバーが手元で起こす Chrome の旗の組み（roster chrome と roster figure shot が使う。台帳 #402・#403・#404）。
-// 旗が無いと、Chrome が macOS の keychain の「Chrome Safe Storage」などを読もうとし、Product Manager の画面に
+// 旗が無いと、Chrome が macOS の keychain の「Chrome Safe Storage」などを読もうとし、CEO の画面に
 // keychain のパスワードを求めるダイアログが出る。旗の組みと、使わせない旗の検査は、ここ 1 か所に置く。
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -9,7 +9,7 @@ import { TpmError } from './skill-sets.ts';
 /** keychain を読ませない旗。 */
 export const KEYCHAIN_SAFE_FLAGS = ['--use-mock-keychain', '--password-store=basic'] as const;
 
-/** いつも前に付ける旗（keychain の 2 つと、Product Manager の画面に出うる初めの画面・「既定のブラウザ」の問いを止める 2 つ）。 */
+/** いつも前に付ける旗（keychain の 2 つと、CEO の画面に出うる初めの画面・「既定のブラウザ」の問いを止める 2 つ）。 */
 export const ALWAYS_FLAGS = [...KEYCHAIN_SAFE_FLAGS, '--no-first-run', '--no-default-browser-check'] as const;
 
 /** Chrome の既定の在り処（$ROSTER_CHROME で替える）。 */
@@ -134,7 +134,7 @@ export interface ChromeLaunch {
 /**
  * メンバーの引数を見て、使わせない旗を断る。断る訳は TpmError。
  * - `--password-store=` の basic 以外の値（keychain を読む）。
- * - `--user-data-dir`・`--profile-directory`（profile は roster chrome の --profile で渡す。Product Manager のふだんの profile を指させないため）。
+ * - `--user-data-dir`・`--profile-directory`（profile は roster chrome の --profile で渡す。CEO のふだんの profile を指させないため）。
  * - `--remote-debugging-address` が loopback の外（CDP を host の外に開く）。
  * - `--headed` とメンバーの `--headless` が両方ある。
  * - `--remote-debugging-port` を、--port と別の値で書いた。
@@ -153,7 +153,7 @@ export function checkChromeArgs(launch: ChromeLaunch, home = homedir()): void {
   // macOS の既定の file system は大小を分けないので、小文字に揃えて比べる（review-3 の指摘 2）。
   const appSupport = realish(join(home, 'Library', 'Application Support')).toLowerCase();
   const profile = realish(launch.profile).toLowerCase();
-  if (profile === appSupport || profile.startsWith(`${appSupport}${sep}`)) throw new TpmError(`--profile が ${join(home, 'Library', 'Application Support')} の下です（Product Manager のふだんのブラウザの profile。keychain の鍵を読み、記録を変えるため）。別の folder を渡してください`);
+  if (profile === appSupport || profile.startsWith(`${appSupport}${sep}`)) throw new TpmError(`--profile が ${join(home, 'Library', 'Application Support')} の下です（CEO のふだんのブラウザの profile。keychain の鍵を読み、記録を変えるため）。別の folder を渡してください`);
 }
 
 /**

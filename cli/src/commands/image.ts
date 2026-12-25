@@ -1,6 +1,6 @@
 // roster image digest <ref>: 公開の image の digest・tag を registry から読む（監査 4 の R27 (b)。t-3zmn）。
 // registry（ghcr.io・ECR Public・Docker Hub）は、公開の image でも匿名の pull の token を Authorization に付けないと manifest を返さない。
-// その curl は Product Manager の設定の hook（curl-loopback-only）が止めるので、Product Manager が【decided】で名指した
+// その curl は CEO の設定の hook（curl-loopback-only）が止めるので、CEO が【decided】で名指した
 // docker manifest inspect で読む。docker には毎回作る設定の folder（--config）を渡し、keychain の鍵や login を使わせない
 // （docker が取るのは匿名の pull の token だけ。私有の image は読めずに断る）。読むだけで、pull も push もしない。
 // docker は roster の env を受け継ぎ、env の DOCKER_AUTH_CONFIG の鍵は --config の設定を回りうるので、それが立っていたら打たずに断る。

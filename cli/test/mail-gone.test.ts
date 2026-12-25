@@ -50,7 +50,7 @@ describe('送った後に、受け手の待つ者が切れていないかを見�
     const [head, notice] = (line ?? '').split('\n');
     expect(head).toBe('送った: 【notify】→ file:1（相手の手が空いた時に届く。送り直さない）');
     const incident = readIncidents(w.tpm).at(-1);
-    expect(notice).toBe(`⚠ t-x7k2 は 11-20 11:49Z から手を止めていますが、起こす待つ者が居ません。人が入力するまで届きません（送り直さない）。台帳に書きました（#${incident?.n}）。問いや権限の画面で止まっていることもあります（Product Manager に、画面を見て、問いなら答える・空いていれば 1 行送る、と頼む）`);
+    expect(notice).toBe(`⚠ t-x7k2 は 11-20 11:49Z から手を止めていますが、起こす待つ者が居ません。人が入力するまで届きません（送り直さない）。台帳に書きました（#${incident?.n}）。問いや権限の画面で止まっていることもあります（CEO に、画面を見て、問いなら答える・空いていれば 1 行送る、と頼む）`);
     expect(incident).toMatchObject({ key: 't-x7k2', type: 'reliability', tags: ['待つ者が切れた'], source: 'report' });
     expect(incident?.text).toContain('【notify】を送った時に命令が見つけた');
     // TPM メンバーには【incident】を送らない（送り手が TPM メンバー）。

@@ -131,7 +131,7 @@ function notStarted(ctx: Context, record: RoleRecord, waited: number): string {
   };
   if (/Adding a new directory|trust/i.test(screen)) {
     closeWorkspace();
-    return `${head}信頼のダイアログで止まっていたので、Yes は押さずに閉じました。${record.cwd} と ${ctx.root} で 1 度 Claude Code を対話で起こして信頼するよう、Product Manager に頼んでください。`;
+    return `${head}信頼のダイアログで止まっていたので、Yes は押さずに閉じました。${record.cwd} と ${ctx.root} で 1 度 Claude Code を対話で起こして信頼するよう、CEO に頼んでください。`;
   }
   if (/Unknown command/i.test(screen)) {
     closeWorkspace();

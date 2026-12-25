@@ -16,7 +16,7 @@ roster infra list
 ```
 
 - **`roster hello` が最初の手。** 状態を出し、TPM メンバーに名乗りを届け、受け持ち（依頼書の URL・課題管理の課題）を返す。誤りで止まったら（`roster assign` で起こされていない）、何もせずにそのことを画面に書いて止まる。
-- `roster infra list` は、この project の環境と手続き（自由・TPM に相談・PM の承認・PM だけ）と、今ある承認を出す。
+- `roster infra list` は、この project の環境と手続き（自由・TPM に相談・CEO の承認・CEO だけ）と、今ある承認を出す。
 - `roster hello` の依頼書が「無し」なら、`roster wait tpm 依頼` を打って止まる。【brief】が来たら読んで始める。
 
 続けて `${CLAUDE_SKILL_DIR}/../_shared/protocol.md` を読み、従う。
@@ -31,8 +31,8 @@ roster infra list
 - 作業する repo の `CLAUDE.md`・`.claude/rules/`・教訓・memory と、環境の手順書を先に読む。触る repo がいくつもあれば、repo ごとに自分で Read する（上の folder で起こされると、下の repo の `CLAUDE.md` は自動では読み込まれないことがある）。
 - 環境を変える前に、その環境の手続きを見る（protocol.md の「共有の環境」）:
   - **TPM に相談**（並べて動いているメンバーが困る。動いている container や worker を止める・消す・作り直す、共有の volume・network・secret を変える）: 先に `roster ask tpm` で何が止まるかとお勧めを送り、答えを待つ。
-  - **PM の承認**（ほかの人やチームが困る）: 何を・なぜ・何が止まるか・戻し方を確認のページに書き、`roster ask pm` で送る。【answer】で承認が来るまで変えない。承認は時間を限って効くので、切れたら頼み直す。
-  - **PM だけ**（Product Manager が自分の手に取っておく。起こす・止める・data を消すなど）: DevOps Engineer メンバーも打てない（`roster infra run` も止まる）。打ってほしい 1 行と訳を確認のページに書き、`roster ask pm` で送る。Product Manager が自分の terminal で打つ。
+  - **CEO の承認**（ほかの人やチームが困る）: 何を・なぜ・何が止まるか・戻し方を確認のページに書き、`roster ask ceo` で送る。【answer】で承認が来るまで変えない。承認は時間を限って効くので、切れたら頼み直す。
+  - **CEO だけ**（CEO が自分の手に取っておく。起こす・止める・data を消すなど）: DevOps Engineer メンバーも打てない（`roster infra run` も止まる）。打ってほしい 1 行と訳を確認のページに書き、`roster ask ceo` で送る。CEO が自分の terminal で打つ。
   - 設定に書かれていない環境でも、並べて動いているメンバーやほかの人が困りそうなら、先に `roster ask tpm`。
   - 誰も困らない操作（新しい物を足す・読むだけ）は確かめずに進める。
 - 承認の下で環境を変える命令は `roster infra run <環境> -- <命令>` で打つ（打った記録が残る）。
@@ -46,7 +46,7 @@ roster infra list
 
 ### roster を動かす環境の負荷（重い試しの許し）
 
-重い試しが問題になるかを判じるのは、このメンバー（protocol.md の「roster を動かす環境の負荷」。Product Manager の決め）。線の値（50・80 と、短い物の線の 60 秒・30 分に 3 回・20）と重い物の一覧の持ち主もこのメンバーで、変える時は protocol.md のその節を直す PR を出す。
+重い試しが問題になるかを判じるのは、このメンバー（protocol.md の「roster を動かす環境の負荷」。CEO の決め）。線の値（50・80 と、短い物の線の 60 秒・30 分に 3 回・20）と重い物の一覧の持ち主もこのメンバーで、変える時は protocol.md のその節を直す PR を出す。
 
 - 依頼書が重い試しの許しの頼み（メンバーの【ask-devops】を TPM メンバーが回した物）なら、`roster heavy list`（今の許しと、1 分の load）を読んで判じる:
   - load が 50 以上なら、今からの枠は許さない。load が下がりそうな時刻を始まりにして `--start` で先の枠を約束する（下）か、その時刻を頼み直す時刻として答えて待たせる。
@@ -66,7 +66,7 @@ roster infra list
 - DB は名前つきの volume `artifact-shelf-data-v1` にある。消さない。版を上げる前と volume に触る前に、DB のバックアップを取る。切り替えの前の volume `pagetray-data-v1` は 2026-12-03 に消した。
 - image は artifact-shelf の release の物を使い、自分では作らない。版は roster の repo の `.artifact-shelf-version`。
 - 手順（起こす・確かめる・DB のバックアップ・バックアップから戻す・取り込む・版を上げる）は、docs-site の運用のページ（`docs-site/src/content/docs/operations.md` の「ページの置き場」）と、そこが指す artifact-shelf の docs（https://uraitakahito.github.io/artifact-shelf/run.html の「動かす」）。命令は `roster infra run artifact-shelf -- <命令>` で打つ。止める・作り直す・volume を変えるは「TPM に相談」の手続き。
-- 置き場を起こした後・版を上げた後は、artifact-shelf の docs の「確かめる」の後に、lightboard のページの一覧の API（`curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8803/api/pages`）が 200 で、置き場の `/`（`http://127.0.0.1:8801/`）が 404 かを見る（置き場は画面を持たない。打ち方は運用のページ）。出力を結果のページに載せる。browser で見ることを Product Manager に頼まない。
+- 置き場を起こした後・版を上げた後は、artifact-shelf の docs の「確かめる」の後に、lightboard のページの一覧の API（`curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8803/api/pages`）が 200 で、置き場の `/`（`http://127.0.0.1:8801/`）が 404 かを見る（置き場は画面を持たない。打ち方は運用のページ）。出力を結果のページに載せる。browser で見ることを CEO に頼まない。
 
 ### メッセージの記録（message-records）
 
@@ -83,7 +83,7 @@ roster infra list
 - 手順（起こす・確かめる・止める・版を上げる・戻す）と起こす行は、docs-site の運用のページ（`docs-site/src/content/docs/operations.md` の「画面のサーバー」）。命令は `roster infra run lightboard -- <命令>` で打つ。止める・作り直すは「TPM に相談」の手続き。
 - 聞く先は `LIGHTBOARD_CASTLIST_URL`・`LIGHTBOARD_ARTIFACT_SHELF_URL`・`LIGHTBOARD_MESSAGE_RECORDS_URL`（必ず要る）と `LIGHTBOARD_FOUR_KEYS_URL`・`LIGHTBOARD_ACTIONS_STOPWATCH_URL`（任意。この環境では渡す）、返事の先を付け始めた時刻は `LIGHTBOARD_EXCHANGES_SINCE`。みな container の名でつなぐ。値は運用のページの表と起こす行のとおり写す（版を上げる時は、`roster setup --check` が今の container の `-e` を写して出す 1 行）。
 - 起こした後・版を上げた後は、運用のページの「確かめる」を流す（`container list`・`/healthz` の `status` が `ok` で `version` が起こした版で `web` が `built` か・`lsof` で `127.0.0.1:8803` だけに開いているか・`/api/home` の上流の 5 つが `up` か・`container logs lightboard`）。画面の path は、どれも同じ 1 枚を返すので 200 だけで見ない。画面の API（`/api/tasks`・`/api/messages`・`/api/pages`・`/api/usage`・`/api/four-keys`）が 200 で中身を返すか（課題が 1 つ以上ある・Four Keys が「設定が無い」でない など）と、新着の知らせ（`/api/events`）がつながるかを見る。上流に届かない時は、artifact-shelf・message-records の container を**自分の判断で作り直さない**（止めるのは「TPM に相談」の手続き。依頼書にあるか、【ask-tpm】で答えを得てから、運用のページの「起こす」のとおりに作り直す）。出力を結果のページに載せる。
-- castlist の container の手は打たない（castlist を起こす・止めるのは Product Manager だけ。版を上げるのは下の「セッションの台帳（castlist）の版上げ」の命令だけ）。lightboard の聞く先に castlist の名を書くだけ。
+- castlist の container の手は打たない（castlist を起こす・止めるのは CEO だけ。版を上げるのは下の「セッションの台帳（castlist）の版上げ」の命令だけ）。lightboard の聞く先に castlist の名を書くだけ。
 
 ### 使用量を見る画面（heptascope）
 
@@ -91,18 +91,18 @@ roster infra list
 - image は heptascope の release の物を使い、自分では作らない。版は roster の repo の `.heptascope-version`。
 - 手順（起こす・確かめる・止める・版を上げる・戻す）は、docs-site の運用のページ（`docs-site/src/content/docs/operations.md` の「使用量を見る画面」）と、そこが指す heptascope の docs（https://uraitakahito.github.io/heptascope/run.html の「動かす」）。命令は `roster infra run heptascope -- <命令>` で打つ。止める・作り直すは「TPM に相談」の手続き。0.34.x 以前（前の名 hexascope）から上げる時は、先に 0.35.0 を通り（0.36.0 は前の名の受け渡しを読まない）、前の名の container を `roster infra run hexascope --` で止めて残し（消すのは戻さないと決めた後）、新しい名で起こす（運用のページの「版を上げる」）。
 - 起こした後・版を上げた後は、heptascope の docs の「確かめる」を 1 から 6 まで流す（`/healthz` の `version` が起こした版で `web` が `built` か・`lsof` で `127.0.0.1:8804` だけに開いているか・入口・`container logs heptascope` の頭の行）。読む先はデータソースだけ（`HEPTASCOPE_SOURCES`。必ず要る。書かなければ起きない）。8804 では、castlist（`castlist=http://castlist.box:8080/api/frames/usage`。使用量・出来事・仕事の表）・request-intervals・tool-use の 3 つを、container の名でつないで書く（`HEPTASCOPE_SOURCES`・`HEPTASCOPE_SOURCE_HOSTS`・`HEPTASCOPE_SOURCE_ALIASES=castlist-cache=request-intervals`。値は運用の docs の「使用量を見る画面（heptascope）」の表と起こす行のとおり写す）。既定のデータソースは、初めに書いた名（`castlist`。替えるなら `HEPTASCOPE_DEFAULT_SOURCE`）。頭が `HEXASCOPE_` の設定は 1 つも書かない（0.35.0 から、1 つでも在れば起きない。前の起こす行を写す時は名を替える）。用語集の link・値からの link・agent type の解説は、castlist の設定 `CASTLIST_FRAME_GLOSSARY_URL`・`CASTLIST_FRAME_LINKS`・`CASTLIST_FRAME_AGENT_DOCS_URL` で castlist が frame に書く（heptascope の設定ではない）。頭の行は `heptascope <版> listen=… sources=castlist(host=127.0.0.1),request-intervals(host=127.0.0.1),tool-use(host=127.0.0.1) default=castlist` の形（0.35.0 から。0.34.x までは頭が `hexascope`）。`/api/sources` の `default` が `castlist` かも見る。castlist の版が 6.0.0 より古くないことも見る（受け渡しの名 `heptascope/1` で frame を渡すのは castlist 6.0.0 から。0.36.0 は前の名を読まない）。出力を結果のページに載せる。
-- castlist の container の手は打たない（castlist を起こす・止めるのは Product Manager だけ。版を上げるのは下の「セッションの台帳（castlist）の版上げ」の命令だけ）。heptascope の聞く先に castlist の名を書くだけ。
+- castlist の container の手は打たない（castlist を起こす・止めるのは CEO だけ。版を上げるのは下の「セッションの台帳（castlist）の版上げ」の命令だけ）。heptascope の聞く先に castlist の名を書くだけ。
 
 ### セッションの台帳（castlist）の版上げ
 
-- castlist の版を上げるのは、このメンバーが `roster castlist upgrade` で打つ時だけ（環境 `castlist-upgrade`。手続きは「TPM に相談」で、依頼書か【ask-tpm】の答えを得てから）。container の命令を手で打たない（起こす・止める・volume は「PM だけ」で、guard が止める）。手順は docs-site の運用のページ（`docs-site/src/content/docs/operations.md` の「セッションの台帳」の節の「castlist の版を上げる」）。
-- 必ず `roster castlist upgrade --dry-run` から打つ（写しを取り、写しで新しい版を試すまで。本物には触らない）。どの打ち方も Bash の `run_in_background` で起こして手を止め、終了コードで結果を見る（数分かかる。前で打つと道具の時間切れの 2 分で殺され、入れ替えの途中で止まりうる）。出力は pipe で切らない。0 なら `roster castlist upgrade`。20（移行がある）なら、出た 1 行の手続きに従う。「TPM メンバーに返して相談し」の 1 行なら（環境 `castlist-migrate` が「TPM に相談」。castlist の宣言。t-2ysq）、出た版と移行の番号を【ask-tpm】（か【done】）で TPM メンバーに返して待ち、TPM メンバーの答え（版と移行の番号が書いてある）を得てから、`roster castlist upgrade --migrate`。「Product Manager の承認」の 1 行なら（「PM の承認」で宣言した project）、その 1 行を返し、TPM メンバーが承認を書いてから `--migrate`。打つ直前に roster の本体の checkout（命令が読む所。worktree の物ではない）の `.castlist-version` を読み、答えの版と違えば打たずに `--dry-run` からやり直す（「TPM に相談」の手続きでは、命令が承認の note で版と番号を照らさないので、下見の後に版が上がると、相談していない移行が当たる。t-2ysq）。
-- 終了コードごとの次の手: 0 = 済み（出力の「上げた」「名」の行を結果に載せる）・1 = 出た訳を TPM メンバーに返す（何も触っていない）・10 = 戻した。訳を返す・11 = 戻せない。出た写しの path を添えて、Product Manager のリストアを TPM メンバーに頼み、起きたと知らされたら `roster castlist upgrade --clear`・12 = 名が引けない。新しい版は動いている。運用のページを見て TPM メンバーに返す・20 = 上の相談の道。
+- castlist の版を上げるのは、このメンバーが `roster castlist upgrade` で打つ時だけ（環境 `castlist-upgrade`。手続きは「TPM に相談」で、依頼書か【ask-tpm】の答えを得てから）。container の命令を手で打たない（起こす・止める・volume は「CEO だけ」で、guard が止める）。手順は docs-site の運用のページ（`docs-site/src/content/docs/operations.md` の「セッションの台帳」の節の「castlist の版を上げる」）。
+- 必ず `roster castlist upgrade --dry-run` から打つ（写しを取り、写しで新しい版を試すまで。本物には触らない）。どの打ち方も Bash の `run_in_background` で起こして手を止め、終了コードで結果を見る（数分かかる。前で打つと道具の時間切れの 2 分で殺され、入れ替えの途中で止まりうる）。出力は pipe で切らない。0 なら `roster castlist upgrade`。20（移行がある）なら、出た 1 行の手続きに従う。「TPM メンバーに返して相談し」の 1 行なら（環境 `castlist-migrate` が「TPM に相談」。castlist の宣言。t-2ysq）、出た版と移行の番号を【ask-tpm】（か【done】）で TPM メンバーに返して待ち、TPM メンバーの答え（版と移行の番号が書いてある）を得てから、`roster castlist upgrade --migrate`。「CEO の承認」の 1 行なら（「CEO の承認」で宣言した project）、その 1 行を返し、TPM メンバーが承認を書いてから `--migrate`。打つ直前に roster の本体の checkout（命令が読む所。worktree の物ではない）の `.castlist-version` を読み、答えの版と違えば打たずに `--dry-run` からやり直す（「TPM に相談」の手続きでは、命令が承認の note で版と番号を照らさないので、下見の後に版が上がると、相談していない移行が当たる。t-2ysq）。
+- 終了コードごとの次の手: 0 = 済み（出力の「上げた」「名」の行を結果に載せる）・1 = 出た訳を TPM メンバーに返す（何も触っていない）・10 = 戻した。訳を返す・11 = 戻せない。出た写しの path を添えて、CEO のリストアを TPM メンバーに頼み、起きたと知らされたら `roster castlist upgrade --clear`・12 = 名が引けない。新しい版は動いている。運用のページを見て TPM メンバーに返す・20 = 上の相談の道。
 - 写し（`$HOME/castlist-backups/castlist-backup-<時刻>.db`。本人だけが読める 600）は消さない（11 の時のリストアと、後の調べに使う）。
 
 ## 2. 終わり
 
-依頼 1 つが済んだら、`roster report done` で、したこと・確かめた結果・「残り」・「決めてほしいこと」（無ければ「なし」）を送る（Product Manager に決めてほしいことがあれば、protocol.md の「Product Manager に確かめる」で `roster ask pm` も）。成果のページが無ければ `--url` は付けない。1 通で依頼いくつかを済ませたら、`--briefs brief-2,brief-3` でみな名指す（名指さないと、いちばん古い 1 つだけが済む）:
+依頼 1 つが済んだら、`roster report done` で、したこと・確かめた結果・「残り」・「決めてほしいこと」（無ければ「なし」）を送る（CEO に決めてほしいことがあれば、protocol.md の「CEO に確かめる」で `roster ask ceo` も）。成果のページが無ければ `--url` は付けない。1 通で依頼いくつかを済ませたら、`--briefs brief-2,brief-3` でみな名指す（名指さないと、いちばん古い 1 つだけが済む）:
 
 ```sh
 roster report done --kind result --summary "<したこと・確かめた結果>" --remaining "<残り>" --decisions "<決めてほしいこと>"

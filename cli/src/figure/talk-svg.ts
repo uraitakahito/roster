@@ -10,7 +10,7 @@ const TALK_TOP = 56;
 const TALK_TAIL = 24;
 const TALK_FOOT = 16;
 
-/** 箱の title と印に Archify が足す英語（「PM · Sequence participant」）を外す。 */
+/** 箱の title と印に Archify が足す英語（「CEO · Sequence participant」）を外す。 */
 function plainTitles(svg: string): string {
   return svg.replace(/ · (?:Sequence participant|Lifecycle state)(<\/title>)/g, '$1').replace(/ data-node-context="[^"]*"/g, '');
 }

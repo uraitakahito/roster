@@ -22,11 +22,11 @@ describe('roster time', () => {
     waited(w.tpm, '10:30', 't-x7k2.staff', '作業中: 読む', 'staff-engineer');
     waited(w.tpm, '10:45', 't-x7k2.staff', '回答待ち(レビュー): 次の頼み', 'staff-engineer');
     waited(w.tpm, '10:45', 't-x7k2', '作業中: 実装');
-    waited(w.tpm, '11:15', 't-x7k2', '回答待ち(PM): 案の選択');
+    waited(w.tpm, '11:15', 't-x7k2', '回答待ち(CEO): 案の選択');
     waited(w.tpm, '11:45', 't-x7k2', '回答待ち(TPM): 次の依頼');
     // 別の課題と TPM メンバーの行は入らない。
     waited(w.tpm, '09:00', 't-0ther', '作業中: 別の課題');
-    waited(w.tpm, '12:30', 'tpm', '回答待ち(PM): 指示', 'tpm');
+    waited(w.tpm, '12:30', 'tpm', '回答待ち(CEO): 指示', 'tpm');
     w.tpm.state.append('log.jsonl', { at: at('12:00'), key: 't-x7k2', heading: 'notify', from: 'Technical Program Manager', to: 'file:1', text: '【notify】x', id: 'm1' });
     expect(time(w.tpm, 't-x7k2')).toEqual([
       't-x7k2 の時間の分け（2026-11-20T10:00Z 〜 2026-11-20T12:00Z。メンバー 2 人。最後の記録: メッセージ【notify】（t-x7k2））',
@@ -34,7 +34,7 @@ describe('roster time', () => {
       'どれかのメンバーが作業中: 1.3 時間（うち、長い空きに重なる分 0.0 時間。状態が作業中のまま、どのメンバーの記録も動かなかった間）',
       '長い空き（どのメンバーの記録も 60 分以上動かなかった間）: 0 回・合わせて 0.0 時間',
       'メンバーごと（状態は、次に替えるまで続いたとして数える。メンバーの分を足すと、始めから終わりまでより長くなる）:',
-      '- t-x7k2（Software Engineer）  作業中 1.0 時間・PM 待ち 0.5 時間・TPM 待ち 0.3 時間・レビュー待ち 0.3 時間',
+      '- t-x7k2（Software Engineer）  作業中 1.0 時間・CEO 待ち 0.5 時間・TPM 待ち 0.3 時間・レビュー待ち 0.3 時間',
       '- t-x7k2.staff（Staff Engineer）  作業中 0.3 時間・次の頼み待ち 1.3 時間',
     ]);
   });

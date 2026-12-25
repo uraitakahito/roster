@@ -3,7 +3,7 @@
 // Codex の時だけの分かれ道は、この file にまとめる。問いは 2 つ:
 // - 打った者が Codex か（insideJiraFence）: Jira の Key の読みを、囲いの外で読んで置いた写し（状態の folder）に替え、書き込みは断る。
 // - 頼む先のメンバーが Codex か（readsIssueCopy）: 頼む側が、頼みのたびに写しを置き直す。
-// 判定の記録「レビュー」は、囲いの中では書かず（carriesReviewNote）、頼んだメンバーの次の記録に行を載せる（Product Manager の決め。t-7ww4 の confirm-3 の案 A）。
+// 判定の記録「レビュー」は、囲いの中では書かず（carriesReviewNote）、頼んだメンバーの次の記録に行を載せる（CEO の決め。t-7ww4 の confirm-3 の案 A）。
 // GitHub の Issue（gh）は、そのまま。Codex でも acli を使えるようにする時は、insideJiraFence を false にすれば、今までの形に戻る。
 import type { Exec } from '../exec.ts';
 import type { RoleRecord } from '../roster.ts';

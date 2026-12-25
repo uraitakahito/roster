@@ -1,7 +1,7 @@
 // castlist（別の repo。127.0.0.1 で待つ、セッションの台帳のサーバー）への組み込み。API は castlist の Smithy の定義（cli/gen/model/castlist/castlist.smithy）。
-// セッションは Claude Code の session 1 つ（メンバー・TPM メンバー・Auditor）と、人の Product Manager。roster は、登録・出来事・線・model と effort を送る。
+// セッションは Claude Code の session 1 つ（メンバー・TPM メンバー・Auditor）と、人の CEO。roster は、登録・出来事・線・model と effort を送る。
 // 設定（config.jsonc の castlist か $ROSTER_CASTLIST_URL）が無ければ、どれも何もしない。
-// 送るのは生成した client（cli/gen/castlist-client/。castlist 1.0.0 の新しい API）。castlist を起こすのは Product Manager だけで、止まっていれば打つ 1 行を出す。
+// 送るのは生成した client（cli/gen/castlist-client/。castlist 1.0.0 の新しい API）。castlist を起こすのは CEO だけで、止まっていれば打つ 1 行を出す。
 // 書く物（登録・出来事・線・model と effort）は registerSession・putRecord、読む物（/healthz・セッション・線・監査の検索）は requireUp と castlist-query.ts の query が送る。
 // 答えは Reply の形にする（本文は前の API の形。呼ぶ側は替えない）。
 import type { HttpHandler } from '@smithy/core/protocols';
@@ -27,8 +27,8 @@ export const CASTLIST_VOLUME = 'castlist-data-v1';
 /** castlist の docs（動かし方）。 */
 export const CASTLIST_DOCS = 'https://uraitakahito.github.io/castlist/';
 
-/** Product Manager のセッションの鍵の付随する id。 */
-export const PM_REF = 'tpm.person:product-manager';
+/** CEO のセッションの鍵の付随する id（C2 より前は tpm.person:product-manager。castlist には前の鍵のセッションが残る）。 */
+export const CEO_REF = 'tpm.person:ceo';
 
 /** 送り手の時計と castlist の時計の差の上限（ミリ秒）。超えたら、台帳に挙げるよう 1 行出す。 */
 const MAX_SKEW_MS = 2000;
@@ -84,7 +84,7 @@ const RULE = '━'.repeat(40);
 /**
  * castlist を設定していない時に、roster start と roster hello が出す警告の枠（設定していれば空）。
  * 決め方は castlistUrl と同じ（送らない時にだけ出す）。設定の file が無ければ、作って書くよう言い分ける。
- * 足すのは Product Manager が決めることなので、どのメンバーの名乗りにも、誰が足すかを添える。直下の folder の設定にだけ castlist があれば、読まないことを名指す（project の folder の設定だけが効くため）。
+ * 足すのは CEO が決めることなので、どのメンバーの名乗りにも、誰が足すかを添える。直下の folder の設定にだけ castlist があれば、読まないことを名指す（project の folder の設定だけが効くため）。
  */
 export function missingCastlistWarning(ctx: Pick<Context, 'env' | 'config'>): string[] {
   if (castlistUrl(ctx) !== undefined) return [];
@@ -98,7 +98,7 @@ export function missingCastlistWarning(ctx: Pick<Context, 'env' | 'config'>): st
       : `  ${own?.file ?? '.claude/roles/config.jsonc'} が無いので、この project のメンバーは castlist に何も送りません（画面のサーバーの相関図に出ません）。`,
     own?.exists === true ? `  足す 1 行: "castlist": "${SUGGESTED_URL}"` : `  作って書く 1 行: { "castlist": "${SUGGESTED_URL}" }`,
     ...(unread.length === 0 ? [] : [`  （直下の folder の設定に castlist がありますが、読みません: ${unread.join('・')}）`]),
-    '  （足すかは Product Manager が決める。メンバーは何もしなくてよい。TPM メンバーが伝える）',
+    '  （足すかは CEO が決める。メンバーは何もしなくてよい。TPM メンバーが伝える）',
     RULE,
   ];
 }
@@ -149,7 +149,7 @@ export function castlistClient(url: string, requestHandler?: HttpHandler): Castl
 }
 
 /** NotFound でない 404（UnknownOperationException・誤りの型の無い 404）の訳: この roster の呼ぶ操作を持たない castlist（定義より古い版）が答えた物。 */
-const OUTDATED = 'castlist が、この roster の呼ぶ操作を持たない（castlist の版が、この roster の .castlist-version より古い。castlist の版を上げる。Product Manager に伝える）';
+const OUTDATED = 'castlist が、この roster の呼ぶ操作を持たない（castlist の版が、この roster の .castlist-version より古い。castlist の版を上げる。CEO に伝える）';
 
 /** castlist に送る要求の周り（状態の folder の issuer・時計・生成した client）。 */
 export type Sender = Pick<Context, 'state' | 'now' | 'clients'>;
@@ -321,9 +321,12 @@ export async function putWork(ctx: Sender, url: string, id: string, body: WorkIn
   return viaNext(ctx, url, (client, api, options) => client.send(new api.PutWorkCommand({ workId: id, issuer, ...body, sentAt }), options), rowOf, Math.min(wait, REQUEST_TIMEOUT));
 }
 
-/** 待ちの種類（castlist の WaitKind。roster の `roster wait` の種類と、ほかの字の `other`）。 */
-// ceo は型だけ（castlist 6.5.0 から受ける値。C1 の roster は送らない: waitKindOf は pm を返す。t-pdu8）。
-export type CastlistWaitKind = 'work' | 'pm' | 'ceo' | 'tpm' | 'review' | 'lead' | 'other';
+/**
+ * 待ちの種類（castlist の WaitKind。roster の `roster wait` の種類と、ほかの字の `other`）。
+ * pm は前の名で、新しく送る待ちには使わない（waitKindOf は ceo を返す）。C2 より前に控え（wait/pending.jsonc）に積んだ待ちを、
+ * 積んだ時の値のまま送り直すためだけに残す（castlist は同じ id に違う本文を 409 で断り、6.5.0 は pm も受ける。t-pdu8）。
+ */
+export type CastlistWaitKind = 'work' | 'ceo' | 'pm' | 'tpm' | 'review' | 'lead' | 'other';
 
 /** 待ちの 1 行の本文（欄の名は castlist の PutWait の名。issuer は putWaitRow が足す）。text は、種類だけの待ちなら無い。 */
 export interface WaitInput {
@@ -482,7 +485,7 @@ export function castlistRunArgs(ctx: Pick<Context, 'root' | 'config'>, url: stri
 }
 
 /**
- * castlist が止まっている時に、Product Manager が自分の terminal で打つ 1 行（t-8xwt）。
+ * castlist が止まっている時に、CEO が自分の terminal で打つ 1 行（t-8xwt）。
  * PC の起こし直しの後は castlist のほかも止まっているので、castlist だけを起こす 1 行でなく、roster setup を案内する
  * （一覧を見せて [y/N] を聞き、y で止まっている物をまとめて起こす。無い物は作り、前の名の container も起こす）。
  * どの folder の terminal から写しても打てるよう、project の folder へ移る cd を 1 行に含める。
@@ -504,7 +507,7 @@ export interface UpgradeMark {
   to: string
   /** 命令の process。在れば、生きている間だけ読む（見込みは出すだけ）。落ちて残った印は、pid が居ないので読まない。 */
   pid?: number
-  /** 戻せない（終了コード 11）。Product Manager が写しからリストアするまで、見込みで切らずに読む。 */
+  /** 戻せない（終了コード 11）。CEO が写しからリストアするまで、見込みで切らずに読む。 */
   stuck?: { backup: string }
 }
 
@@ -523,13 +526,13 @@ export function readUpgradeMark(ctx: Pick<Context, 'state'>): UpgradeMark | unde
 
 /**
  * 版上げの印から、castlist が止まっている時に出す文（印が無い・見込みを過ぎた印なら undefined）。
- * 入れ替えの間は「待って打ち直す」、戻せない時は Product Manager がリストアする文（container start の 1 行は出さない）。
+ * 入れ替えの間は「待って打ち直す」、戻せない時は CEO がリストアする文（container start の 1 行は出さない）。
  */
 export function upgradeNotice(ctx: Pick<Context, 'state' | 'now'>): string | undefined {
   const mark = readUpgradeMark(ctx);
   if (mark === undefined) return undefined;
   if (mark.stuck !== undefined) {
-    return `castlist の版上げ（${mark.from} → ${mark.to}）が戻せずに止まっています。Product Manager が写し（${mark.stuck.backup}）からリストアします（${RESTORE_DOCS}）。リストアの後に DevOps Engineer メンバーが roster castlist upgrade --clear で印を消します。それまで待ってください`;
+    return `castlist の版上げ（${mark.from} → ${mark.to}）が戻せずに止まっています。CEO が写し（${mark.stuck.backup}）からリストアします（${RESTORE_DOCS}）。リストアの後に DevOps Engineer メンバーが roster castlist upgrade --clear で印を消します。それまで待ってください`;
   }
   if (mark.pid !== undefined) {
     if (!alive(mark.pid)) return undefined;
@@ -543,7 +546,7 @@ export function upgradeNotice(ctx: Pick<Context, 'state' | 'now'>): string | und
 
 /**
  * castlist が止まっている時の文。done はしなかった事、after は 1 行の後に続ける行。打つ 1 行は、それだけで 1 行に置く。
- * 版上げの印がある間は、Product Manager の 1 行の代わりに印の文を出す（入れ替えの最中に、要らない手を打たせない）。
+ * 版上げの印がある間は、CEO の 1 行の代わりに印の文を出す（入れ替えの最中に、要らない手を打たせない）。
  */
 export function downMessage(ctx: Pick<Context, 'root' | 'project' | 'state' | 'now'>, url: string, done: string, after: string[] = []): string {
   const notice = upgradeNotice(ctx);
@@ -551,14 +554,14 @@ export function downMessage(ctx: Pick<Context, 'root' | 'project' | 'state' | 'n
     // 戻せない印は --clear でしか消えない。消し忘れの後に別の訳で止まった時のため、今までの 1 行も添える（review-5 の提案 9）。
     return [
       `castlist（${url}）が応えません。${done}${notice}`,
-      'リストアが済んだのに止まっているなら（印の消し忘れ）、Product Manager が自分の terminal で次の 1 行を打ちます:',
+      'リストアが済んだのに止まっているなら（印の消し忘れ）、CEO が自分の terminal で次の 1 行を打ちます:',
       ...pmStartLines(ctx),
       ...after,
     ].join('\n');
   }
   if (notice !== undefined) return `castlist（${url}）が応えません。${done}${notice}`;
   return [
-    `castlist（${url}）が応えません。${done}castlist を起こすのは Product Manager です。Product Manager が自分の terminal で次の 1 行を打ちます（止まっている物の一覧を見せて [y/N] を聞き、y で castlist ほか止まっている物を順に起こす）:`,
+    `castlist（${url}）が応えません。${done}castlist を起こすのは CEO です。CEO が自分の terminal で次の 1 行を打ちます（止まっている物の一覧を見せて [y/N] を聞き、y で castlist ほか止まっている物を順に起こす）:`,
     ...pmStartLines(ctx),
     ...after,
   ].join('\n');
@@ -569,7 +572,7 @@ export const busyMessage = (url: string, done: string): string => `castlist（${
 
 /**
  * 起こす前（roster start・roster assign・roster audit start・roster hello）に、castlist が起きているかを GetHealth（/healthz）で見る。設定が無ければ何もしない。
- * 止まっていれば、done（しなかった事）と Product Manager が打つ 1 行を添えて止める。起きていれば、時計の差が 2 秒を超える時だけ 1 行を返す（止めない）。
+ * 止まっていれば、done（しなかった事）と CEO が打つ 1 行を添えて止める。起きていれば、時計の差が 2 秒を超える時だけ 1 行を返す（止めない）。
  */
 export async function requireUp(ctx: Pick<Context, 'env' | 'config' | 'exec' | 'root' | 'project' | 'now' | 'clients' | 'state'>, done: string, after: string[] = []): Promise<string[]> {
   const url = castlistUrl(ctx);
@@ -591,10 +594,10 @@ export const issuerOf = (ctx: Pick<Context, 'state'>): string => castlistIssuer(
 /** Claude Code の session id を指す鍵の付随する id（`claude.session:<session の id>`）。Claude Code の写し（transcript）から読んだ id に使う。打った会話の物は currentSessionRef（session.ts）。 */
 export const claudeSessionRef = (sid: string): string => sessionRef({ cli: 'claude', id: sid });
 
-/** 人の Product Manager を登録する（roster start。鍵が同じなので何度打っても同じセッション）。 */
-export async function registerPm(ctx: Context, url: string): Promise<Reply> {
-  const [type = '', value = ''] = PM_REF.split(':');
-  return registerSession(ctx, url, { kind: 'human', namePrefix: 'product-manager', labels: { 'tpm.project': ctx.project }, bindings: [{ type, value }] });
+/** 人の CEO を登録する（roster start。鍵が同じなので何度打っても同じセッション）。 */
+export async function registerCeo(ctx: Context, url: string): Promise<Reply> {
+  const [type = '', value = ''] = CEO_REF.split(':');
+  return registerSession(ctx, url, { kind: 'human', namePrefix: 'ceo', labels: { 'tpm.project': ctx.project }, bindings: [{ type, value }] });
 }
 
 /** この session のメンバー: 名の接頭辞・役割・Key。 */

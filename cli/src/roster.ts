@@ -46,7 +46,7 @@ export interface RoleRecord extends RoleSettings {
   codeMode?: boolean
   /** 起こしの id（castlist を設定した時に、roster assign・roster audit start が起こすたびに作る UUID。roster run-role が $ROSTER_LAUNCH にする）。 */
   launch?: string
-  /** 起こした者の、castlist の鍵の付随する id（roster assign は打った TPM メンバーの `claude.session:…`、roster audit start は Product Manager）。 */
+  /** 起こした者の、castlist の鍵の付随する id（roster assign は打った TPM メンバーの `claude.session:…`、roster audit start は CEO）。 */
   launchedBy?: string
   /**
    * この課題のレビューのメンバーを起こす CLI（TPM メンバーの roster review cli <Key> codex|claude。課題のメンバーの行に書く。

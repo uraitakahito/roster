@@ -1,8 +1,8 @@
-// 置き場のページの返事の状態（返事待ち・答えた）: roster ask pm が返事待ちにし、roster answer が答えたにする。
+// 置き場のページの返事の状態（返事待ち・答えた）: roster ask ceo が返事待ちにし、roster answer が答えたにする。
 import { writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { answer, askPm, dismiss, reportDone } from '../src/commands/messages.ts';
+import { answer, askCeo, dismiss, reportDone } from '../src/commands/messages.ts';
 import { pageList, pagePut, pageReply } from '../src/commands/page.ts';
 import { hello } from '../src/commands/role-side.ts';
 import { assign } from '../src/commands/tpm-side.ts';
@@ -35,29 +35,29 @@ async function started() {
   return { w, se, tpm: w.tpm, confirm, state, texts, project };
 }
 
-describe('roster ask pm と roster answer が、置き場のページの返事の状態を書く', () => {
-  test('レビュー待ち・上げた件（待ちの相手が Product Manager でない物）は、answer と --supersede の数に入らない', async () => {
+describe('roster ask ceo と roster answer が、置き場のページの返事の状態を書く', () => {
+  test('レビュー待ち・上げた件（待ちの相手が CEO でない物）は、answer と --supersede の数に入らない', async () => {
     const s = await started();
     const url = await s.confirm('案を選ぶ');
     const other = await s.confirm('レビューの依頼書のつもり');
     expect(await pageReply(s.tpm, [other], { waiting: true, on: 'review' })).toEqual([`レビュー待ちにした: ${other}`]);
-    await askPm(s.se, { url, items: ['案の選択'], waitingFor: '案の選択' });
-    // Product Manager の返事待ちは 1 枚なので、--url が無くても答えられる
+    await askCeo(s.se, { url, items: ['案の選択'], waitingFor: '案の選択' });
+    // CEO の返事待ちは 1 枚なので、--url が無くても答えられる
     expect(await answer(s.tpm, 't-x7k2', { text: '案 A' })).toEqual(['送った: 【answer】→ file:1（相手の手が空いた時に届く。送り直さない）', `置き場の印: 答えたにした ${url}`]);
     expect(s.state(2)).toBe('waiting');
     expect(await pageList(s.tpm, { reply: 'waiting', on: 'review' })).toHaveLength(1);
     await expect(pageList(s.tpm, { on: 'review' })).rejects.toThrow(/--on は --reply と一緒に/);
-    await expect(pageList(s.tpm, { reply: 'waiting', on: 'staff' })).rejects.toThrow(/--on は pm/);
+    await expect(pageList(s.tpm, { reply: 'waiting', on: 'staff' })).rejects.toThrow(/--on は ceo/);
   });
 
   test('ask pm が確認のページを返事待ちにし、answer が答えたにする（--url は要らない）', async () => {
     const s = await started();
     const url = await s.confirm('案を選ぶ');
     expect(s.state(1)).toBe('none');
-    expect(await askPm(s.se, { url, items: ['案の選択'], waitingFor: '案の選択' })).toEqual([
-      '送った: 【ask-pm】→ file:tpm（相手の手が空いた時に届く。送り直さない）',
+    expect(await askCeo(s.se, { url, items: ['案の選択'], waitingFor: '案の選択' })).toEqual([
+      '送った: 【ask-ceo】→ file:tpm（相手の手が空いた時に届く。送り直さない）',
       `置き場の印: 返事待ちにした ${url}`,
-      '状態: 回答待ち(PM): 案の選択',
+      '状態: 回答待ち(CEO): 案の選択',
     ]);
     expect(s.state(1)).toBe('waiting');
     expect(await pageList(s.tpm, { reply: 'waiting' })).toHaveLength(1);
@@ -83,8 +83,8 @@ describe('roster ask pm と roster answer が、置き場のページの返事�
     const s = await started();
     const first = await s.confirm('案を選ぶ');
     const second = await s.confirm('計画の確認');
-    await askPm(s.se, { url: first, items: ['案の選択'], waitingFor: '案' });
-    await askPm(s.se, { url: second, items: ['計画の承認'], waitingFor: '計画' });
+    await askCeo(s.se, { url: first, items: ['案の選択'], waitingFor: '案' });
+    await askCeo(s.se, { url: second, items: ['計画の承認'], waitingFor: '計画' });
 
     await expect(answer(s.tpm, 't-x7k2', { text: '案 A' })).rejects.toThrow(new RegExp(`返事待ちのページが 2 枚あります。答えは送っていません[\\s\\S]*${first}\\n${second}\\n[\\s\\S]*--url`));
     expect(s.texts('file:1').filter(t => t.startsWith('【answer】'))).toEqual([]);
@@ -101,8 +101,8 @@ describe('roster ask pm と roster answer が、置き場のページの返事�
 
     const third = await s.confirm('3 つ目');
     const fourth = await s.confirm('4 つ目');
-    await askPm(s.se, { url: third, items: ['a'], waitingFor: 'a' });
-    await askPm(s.se, { url: fourth, items: ['b'], waitingFor: 'b' });
+    await askCeo(s.se, { url: third, items: ['a'], waitingFor: 'a' });
+    await askCeo(s.se, { url: fourth, items: ['b'], waitingFor: 'b' });
     expect((await answer(s.tpm, 't-x7k2', { text: 'どちらもお勧めのとおり', all: true })).slice(1)).toEqual([
       `置き場の印: 答えたにした ${third}`,
       `置き場の印: 答えたにした ${fourth}`,
@@ -113,9 +113,9 @@ describe('roster ask pm と roster answer が、置き場のページの返事�
   test('置き場の外の URL（前の形の確認）では、置き場に頼まず、行も足さない', async () => {
     const s = await started();
     const before = s.w.calls.length;
-    expect(await askPm(s.se, { url: 'https://claude.ai/artifact/c1', items: ['案の選択'], waitingFor: '案の選択' })).toEqual([
-      '送った: 【ask-pm】→ file:tpm（相手の手が空いた時に届く。送り直さない）',
-      '状態: 回答待ち(PM): 案の選択',
+    expect(await askCeo(s.se, { url: 'https://claude.ai/artifact/c1', items: ['案の選択'], waitingFor: '案の選択' })).toEqual([
+      '送った: 【ask-ceo】→ file:tpm（相手の手が空いた時に届く。送り直さない）',
+      '状態: 回答待ち(CEO): 案の選択',
     ]);
     expect(s.w.calls.length).toBe(before);
   });
@@ -126,9 +126,9 @@ describe('置き場が止まっていても、メッセージは送る', () => {
     const s = await started();
     const url = await s.confirm('案を選ぶ');
     s.w.store.down = true;
-    const out = await askPm(s.se, { url, items: ['案の選択'], waitingFor: '案の選択' });
+    const out = await askCeo(s.se, { url, items: ['案の選択'], waitingFor: '案の選択' });
     expect(out[1]).toMatch(new RegExp(`^置き場の印: 付けていない（置き場が応えない。[\\s\\S]*roster page reply ${url} --waiting`));
-    expect(s.texts('file:tpm').at(-1)).toMatch(/^【ask-pm】/);
+    expect(s.texts('file:tpm').at(-1)).toMatch(/^【ask-ceo】/);
     expect(await answer(s.tpm, 't-x7k2', { text: '案 A' })).toEqual(['送った: 【answer】→ file:1（相手の手が空いた時に届く。送り直さない）']);
     await expect(pageReply(s.tpm, [url], { waiting: true })).rejects.toThrow(/置き場（.*）が応えません。返事の状態は書いていません。/);
     await reportDone(s.se, { kind: 'result', summary: '済んだ', remaining: 'なし', decisions: 'なし', points: [] });
@@ -157,7 +157,7 @@ describe('roster page reply と roster dismiss', () => {
   test('dismiss は、返事待ちのまま残るページを知らせる（止めない）', async () => {
     const s = await started();
     const url = await s.confirm('案を選ぶ');
-    await askPm(s.se, { url, items: ['案の選択'], waitingFor: '案' });
+    await askCeo(s.se, { url, items: ['案の選択'], waitingFor: '案' });
     await reportDone(s.se, { kind: 'proposal', summary: '3 案', remaining: 'なし', decisions: '案の選択', points: [] });
     expect(await dismiss(s.tpm, 't-x7k2', { handover: false })).toEqual([
       '送った: 【dismiss】→ file:1（相手の手が空いた時に届く。送り直さない）',
@@ -168,25 +168,25 @@ describe('roster page reply と roster dismiss', () => {
   });
 });
 
-describe('roster ask pm --supersede: 置き換えた古い確認の印を外す', () => {
+describe('roster ask ceo --supersede: 置き換えた古い確認の印を外す', () => {
   test('新しい確認を返事待ちにし、名指した古い確認を答えたにする。置き換えはメッセージ（log）にも載る', async () => {
     const s = await started();
     const old = await s.confirm('plan-9 で進むか');
     const other = await s.confirm('名の言葉づかい');
     const next = await s.confirm('plan-10 で進むか');
-    await askPm(s.se, { url: old, items: ['plan-9 で進むか'], waitingFor: 'a' });
-    await askPm(s.se, { url: other, items: ['名'], waitingFor: 'b' });
+    await askCeo(s.se, { url: old, items: ['plan-9 で進むか'], waitingFor: 'a' });
+    await askCeo(s.se, { url: other, items: ['名'], waitingFor: 'b' });
 
-    expect(await askPm(s.se, { url: next, items: ['plan-10 で進むか'], waitingFor: '進むか', supersede: [old] })).toEqual([
-      '送った: 【ask-pm】→ file:tpm（相手の手が空いた時に届く。送り直さない）',
+    expect(await askCeo(s.se, { url: next, items: ['plan-10 で進むか'], waitingFor: '進むか', supersede: [old] })).toEqual([
+      '送った: 【ask-ceo】→ file:tpm（相手の手が空いた時に届く。送り直さない）',
       `置き場の印: 返事待ちにした ${next}`,
       `置き場の印: 置き換えたので返事待ちを外した ${old}`,
-      '状態: 回答待ち(PM): 進むか',
+      '状態: 回答待ち(CEO): 進むか',
     ]);
     // 名指さなかった確認は、同じ Key でも返事待ちのまま。
     expect([s.state(1), s.state(2), s.state(3)]).toEqual(['answered', 'waiting', 'waiting']);
-    expect(s.texts('file:tpm').at(-1)).toBe(`【ask-pm】${next} 項目: (1) plan-10 で進むか 置き換える確認: ${old}`);
-    const logged = s.w.tpm.state.lines<{ heading: string, text: string }>('log.jsonl').findLast(l => l.heading === 'ask-pm');
+    expect(s.texts('file:tpm').at(-1)).toBe(`【ask-ceo】${next} 項目: (1) plan-10 で進むか 置き換える確認: ${old}`);
+    const logged = s.w.tpm.state.lines<{ heading: string, text: string }>('log.jsonl').findLast(l => l.heading === 'ask-ceo');
     expect(logged?.text).toContain(`置き換える確認: ${old}`);
   });
 
@@ -195,10 +195,10 @@ describe('roster ask pm --supersede: 置き換えた古い確認の印を外す'
     const old = await s.confirm('古い');
     const notAsked = await s.confirm('送っていない');
     const next = await s.confirm('新しい');
-    await askPm(s.se, { url: old, items: ['a'], waitingFor: 'a' });
+    await askCeo(s.se, { url: old, items: ['a'], waitingFor: 'a' });
     await answer(s.tpm, 't-x7k2', { text: '答え' });
     const sent = s.texts('file:tpm').length;
-    const ask = (supersede: string[]) => askPm(s.se, { url: next, items: ['b'], waitingFor: 'b', supersede });
+    const ask = (supersede: string[]) => askCeo(s.se, { url: next, items: ['b'], waitingFor: 'b', supersede });
 
     await expect(ask([`${BASE}/${s.project}/t-other/confirm-1.html`])).rejects.toThrow(/t-x7k2 の確認だけを置き換えられます[\s\S]*t-other/);
     await expect(ask([old])).rejects.toThrow(/返事待ちではありません[\s\S]*confirm-1\.html/);
@@ -214,10 +214,10 @@ describe('roster ask pm --supersede: 置き換えた古い確認の印を外す'
     const s = await started();
     const old = await s.confirm('古い');
     const next = await s.confirm('新しい');
-    await askPm(s.se, { url: old, items: ['a'], waitingFor: 'a' });
+    await askCeo(s.se, { url: old, items: ['a'], waitingFor: 'a' });
     s.w.store.down = true;
-    const out = await askPm(s.se, { url: next, items: ['b'], waitingFor: 'b', supersede: [old] });
-    expect(out[0]).toBe('送った: 【ask-pm】→ file:tpm（相手の手が空いた時に届く。送り直さない）');
+    const out = await askCeo(s.se, { url: next, items: ['b'], waitingFor: 'b', supersede: [old] });
+    expect(out[0]).toBe('送った: 【ask-ceo】→ file:tpm（相手の手が空いた時に届く。送り直さない）');
     expect(out[2]).toMatch(new RegExp(`^置き場の印: 付けていない（置き場が応えない。[\\s\\S]*roster page reply ${old} --answered`));
   });
 });

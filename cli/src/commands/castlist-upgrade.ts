@@ -1,6 +1,6 @@
 // roster castlist upgrade: castlist の版を `.castlist-version` の版に上げる（t-gbh2 plan-3 の案 B）。打つのは DevOps Engineer メンバー（環境 castlist-upgrade。TPM に相談）。
 // 写しを取り、写しで新しい版を試してから、本物を作り直す。移行（_sqlx_migrations の増え）がある時は、--migrate と環境 castlist-migrate の手続き（castlist の宣言は TPM に相談。t-2ysq）が要る。
-// 終了コード: 0 = 上げた・上げる版が無い／1 = 断った（何も触っていない）／10 = 戻した／11 = 戻せない／12 = 名（DNS）が引けない／20 = 移行があるのに --migrate が無い（PM の承認の環境なら、承認が無い・note が合わない）。
+// 終了コード: 0 = 上げた・上げる版が無い／1 = 断った（何も触っていない）／10 = 戻した／11 = 戻せない／12 = 名（DNS）が引けない／20 = 移行があるのに --migrate が無い（CEO の承認の環境なら、承認が無い・note が合わない）。
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync, writeSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { homedir, tmpdir } from 'node:os';
@@ -33,7 +33,7 @@ export const UPGRADE_EXIT = { done: 0, refused: 1, rolledBack: 10, stuck: 11, dn
 
 /** 版上げを打つ環境（TPM に相談）。 */
 export const UPGRADE_ENV = 'castlist-upgrade';
-/** 移行を通す環境（castlist の宣言は TPM に相談。PM の承認で宣言した時は、承認の note に版と増えた移行の番号がみな要る）。 */
+/** 移行を通す環境（castlist の宣言は TPM に相談。CEO の承認で宣言した時は、承認の note に版と増えた移行の番号がみな要る）。 */
 export const MIGRATE_ENV = 'castlist-migrate';
 
 /** 写しで試す container の名。 */
@@ -161,7 +161,7 @@ export function noteCovers(note: string | undefined, to: string, added: number[]
 /** 時刻を file の名に使える字に。 */
 const stamp = (d: Date): string => d.toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
 
-/** 写しの置き場（home の下）。Product Manager が手で写しを取る時と同じ folder（t-9z75）。 */
+/** 写しの置き場（home の下）。CEO が手で写しを取る時と同じ folder（t-9z75）。 */
 export const BACKUP_DIR = 'castlist-backups';
 
 /**
@@ -206,7 +206,7 @@ export async function castlistUpgrade(ctx: Context, options: { dryRun?: boolean,
   const migrateEnv = ctx.config.infra[MIGRATE_ENV];
   if (options.migrate === true && migrateEnv === undefined) return refuse(`設定の infra に環境 ${MIGRATE_ENV} がありません（--migrate は、その環境の承認で移行を通す）`);
   const mark = readUpgradeMark(ctx);
-  if (mark?.stuck !== undefined) return refuse(`前の版上げ（${mark.from} → ${mark.to}）が戻せずに止まっています。Product Manager が写し（${mark.stuck.backup}）からリストアした後に roster castlist upgrade --clear で印を消してください（${RESTORE_DOCS}）`);
+  if (mark?.stuck !== undefined) return refuse(`前の版上げ（${mark.from} → ${mark.to}）が戻せずに止まっています。CEO が写し（${mark.stuck.backup}）からリストアした後に roster castlist upgrade --clear で印を消してください（${RESTORE_DOCS}）`);
 
   mkdirSync(ctx.state.dir, { recursive: true });
   const lock = join(ctx.state.dir, 'castlist-upgrade.lock');
@@ -254,7 +254,7 @@ async function upgradeLocked(ctx: Context, options: { dryRun?: boolean, migrate?
       : `container ${name} がありません`);
   }
   if (box.kind === 'unreadable') return refuse(box.why);
-  if (!box.value.running) return refuse(`container ${name} が動いていません（起こすのは Product Manager）`);
+  if (!box.value.running) return refuse(`container ${name} が動いていません（起こすのは CEO）`);
   const reference = box.value.reference;
   const to = readPinned(ctx.root, 'castlist').version;
   if (sameImage(ctx.root, 'castlist', reference)) return { lines: [...lines, `上げる版はありません（${name} はもう ${to}）`], status: UPGRADE_EXIT.done };
@@ -312,7 +312,7 @@ async function upgradeLocked(ctx: Context, options: { dryRun?: boolean, migrate?
     const approval = s.approvals[MIGRATE_ENV];
     const may = migrateEnv === undefined ? { allow: false, reason: `環境 ${MIGRATE_ENV} がありません` } : judgeEnv(MIGRATE_ENV, migrateEnv, s.who, approval, ctx.now());
     if (!may.allow) return { lines: [...lines, `断った（何も変えていない）: ${may.reason}`], status: UPGRADE_EXIT.needsApproval };
-    if (migrateEnv?.guard === 'pm' && !noteCovers(approval?.note, to, added)) {
+    if (migrateEnv?.guard === 'ceo' && !noteCovers(approval?.note, to, added)) {
       return { lines: [...lines, `断った（何も変えていない）: 承認の note（${approval?.note ?? '無し'}）に、版と移行の番号（${note}）がみな語として入っていません。TPM メンバーに承認を書き直してもらってください`], status: UPGRADE_EXIT.needsApproval };
     }
   }
@@ -324,9 +324,9 @@ async function upgradeLocked(ctx: Context, options: { dryRun?: boolean, migrate?
 
 /** 移行がある時に出す、次の手の 1 行（環境 castlist-migrate の手続きで替える。t-2ysq）。 */
 export function migrateAsk(guard: InfraEnv['guard'] | undefined, note: string): string {
-  if (guard === 'pm') return `移行があります。Product Manager の承認を TPM メンバーに頼み（roster infra approve ${MIGRATE_ENV} --minutes 60 --note "${note}"）、承認の後に roster castlist upgrade --migrate を打ってください`;
+  if (guard === 'ceo') return `移行があります。CEO の承認を TPM メンバーに頼み（roster infra approve ${MIGRATE_ENV} --minutes 60 --note "${note}"）、承認の後に roster castlist upgrade --migrate を打ってください`;
   if (guard === 'tpm' || guard === 'free') return `移行があります（${note}。当てた後は前の版へ戻せない。戻すのは写しから）。版と移行の番号を TPM メンバーに返して相談し、答えの後に roster castlist upgrade --migrate を打ってください`;
-  // PM だけ・宣言が無い時は、--migrate が通らないので、相談を勧めない。
+  // CEO だけ・宣言が無い時は、--migrate が通らないので、相談を勧めない。
   return `移行があります（${note}）。環境 ${MIGRATE_ENV} の手続き（roster infra list）を見て、TPM メンバーに返してください`;
 }
 
@@ -423,7 +423,7 @@ async function replace(ctx: Context, deps: UpgradeDeps, s: Shared, p: Plan): Pro
   const stuck = (): UpgradeResult => {
     keepMark = true;
     ctx.state.write(UPGRADE_MARK, { ...mark, stuck: { backup: p.backup } } satisfies UpgradeMark);
-    return { lines: [...lines, `戻せません。Product Manager に写し（${p.backup}）からのリストアを頼んでください（${RESTORE_DOCS}）。リストアの後に roster castlist upgrade --clear で印を消します`], status: UPGRADE_EXIT.stuck };
+    return { lines: [...lines, `戻せません。CEO に写し（${p.backup}）からのリストアを頼んでください（${RESTORE_DOCS}）。リストアの後に roster castlist upgrade --clear で印を消します`], status: UPGRADE_EXIT.stuck };
   };
   // 戻した container が前の版で起きたかを見る（起きなければ戻せない。review-5 の提案 7）。
   const settle = async (ok: boolean): Promise<UpgradeResult> => {
@@ -497,7 +497,7 @@ async function verify(ctx: Context, deps: UpgradeDeps, s: Shared, p: Plan, rollb
   const fail = async (why: string): Promise<UpgradeResult> => {
     lines.push(`上げた後の確かめが落ちました: ${why}`);
     if (p.added.length === 0) return await rollback();
-    // 移行が済んだかもしれない DB は前の版で読めないので戻さない。応えない container は止めて残す（PM がリストアする）。
+    // 移行が済んだかもしれない DB は前の版で読めないので戻さない。応えない container は止めて残す（CEO がリストアする）。
     ctx.exec('container', ['stop', name], { timeout: 120_000 });
     return stuck();
   };

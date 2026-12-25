@@ -329,7 +329,7 @@ describe('起きているか（GetHealth）と版', () => {
     expect((await requireUp(skewed.ctx, '何もしていません。'))[0]).toMatch(/^castlist の時計と、host の時計が 5 秒ずれています/);
   });
 
-  test('503 は混んでいる、つながらなければ止まっている（Product Manager が打つ 1 行は roster setup。t-8xwt）', async () => {
+  test('503 は混んでいる、つながらなければ止まっている（CEO が打つ 1 行は roster setup。t-8xwt）', async () => {
     const busy = nextWorld(() => ({ status: 503, type: 'Unavailable', body: '混んでいる' }));
     expect(await thrown(() => requireUp(busy.ctx, '名乗っていません。'))).toMatch(/混んでいます（503）。名乗っていません。/);
     const down = nextWorld(() => ({ throws: new Error('connect ECONNREFUSED') }));

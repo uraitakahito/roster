@@ -7,7 +7,7 @@ import { composeMcp, mcpField, type McpServer } from './mcp.ts';
 import { CLIS, type CliChoice, type RoleName, type RoleSettings } from './protocol.ts';
 import { shellQuote } from './shell.ts';
 import { readConfig, readSkillSets, TpmError } from './skill-sets.ts';
-import { formerUnknown } from './renamed.ts';
+import { currentUnknown } from './renamed.ts';
 
 /** 課題管理の道具。none は「記録を書かない」。 */
 export const TRACKERS = ['jira', 'github', 'none'] as const;
@@ -30,11 +30,11 @@ export type MessageRoute = typeof MESSAGE_ROUTES[number];
 /**
  * 環境の手続き（変える前に要ること）。触ると誰が困るかで決める。
  * free: 自分だけ（どのメンバーも断りなく）／tpm: 並べて動くメンバー（DevOps Engineer メンバーだけ・TPM に相談）／
- * pm: ほかの人（DevOps Engineer メンバーだけ・Product Manager の承認が要る）／
- * pm-only: Product Manager だけ（どのメンバーも、承認があっても打てない。Product Manager が自分の terminal で直に打つ）。
+ * ceo: ほかの人（DevOps Engineer メンバーだけ・CEO の承認が要る）／
+ * ceo-only: CEO だけ（どのメンバーも、承認があっても打てない。CEO が自分の terminal で直に打つ）。
  * 並びは緩い順で、設定を合わせる時は後ろ（厳しい方）を取る。
  */
-export const GUARDS = ['free', 'tpm', 'pm', 'pm-only'] as const;
+export const GUARDS = ['free', 'tpm', 'ceo', 'ceo-only'] as const;
 /** 環境の手続きの名前。 */
 export type Guard = typeof GUARDS[number];
 
@@ -47,8 +47,9 @@ export const DOC_MISMATCH = ['fix', 'report'] as const;
 export type DocMismatch = typeof DOC_MISMATCH[number];
 
 /**
- * その project の TPM メンバーの居場所の題（設定の欄 title。t-sgnw の段 2 の題だけ）。default: Technical Program Manager（既定）／director: Director of Engineering。
- * 替わるのは居場所の題と、ほかの project の TPM に見せる送り手の名だけ（tpm-side.ts の tpmShownTitle）。メッセージの差出人の名（TPM_TITLE）・skill・命令は替えない。
+ * その project の TPM メンバーの居場所の題（設定の欄 title。t-sgnw の段 2 の題）。default: Technical Program Manager（既定）／director: Director of Engineering。
+ * 替わるのは居場所の題・ほかの project の TPM に見せる送り手の名（tpm-side.ts の tpmShownTitle）と、roster start が起こす skill（director なら /director。
+ * command.ts の tpmSkill。t-pdu8 の C2）。メッセージの差出人の名（TPM_TITLE）・命令・打てる者の判じは替えない。
  */
 export const PANE_TITLES = ['default', 'director'] as const;
 /** TPM メンバーの居場所の題の名前。 */
@@ -82,8 +83,8 @@ export interface InfraEnv {
   ownerIgnored?: { owner: string, from: string }[]
 }
 
-/** 持ち主の欄が判じに効く手続き（自由と PM だけは、持ち主に依らず決まる。t-sgnw）。 */
-export const OWNER_GUARDS: readonly Guard[] = ['tpm', 'pm'];
+/** 持ち主の欄が判じに効く手続き（自由と CEO だけは、持ち主に依らず決まる。t-sgnw）。 */
+export const OWNER_GUARDS: readonly Guard[] = ['tpm', 'ceo'];
 
 /** 持ち主の欄に書ける字（project の folder の名。state.ts の PROJECT_NAME と同じ形）。 */
 const OWNER_NAME = /^[A-Za-z0-9._-]{1,128}$/;
@@ -156,6 +157,8 @@ export interface FileConfig {
   onDocMismatch?: DocMismatch
   /** TPM メンバーの居場所の題（書いた時だけ）。設定の欄の名は `title`。 */
   paneTitle?: PaneTitle
+  /** 上司の Director の project の folder の名（書いた時だけ）。設定の欄の名は `director`。 */
+  director?: string
 }
 
 /** 集めた設定の file 1 つ。 */
@@ -201,6 +204,11 @@ export interface RolesConfig {
   messages?: MessageRoute
   /** TPM メンバーの居場所の題（project の folder の設定に書いた時だけ。無ければ default）。 */
   paneTitle?: PaneTitle
+  /**
+   * 上司の Director の project の folder の名（project の folder の設定に書いた時だけ。t-pdu8 の C2）。この TPM メンバーは、その project の
+   * TPM メンバー（Director）の指示を上司の指示として読む（tpm/SKILL.md の「上司の指示」）。C2 では読んで名乗りに出すだけで、命令の判じには使わない。
+   */
+  director?: string
   /** 集めた設定（project の folder 自身が先頭、次に直下の folder を名前の順）。 */
   sources: ConfigSource[]
   /** project の folder の設定に書いた folders（書いた順・重ねを除いた物）。欄が無ければ undefined（直下を探した）。 */
@@ -266,7 +274,17 @@ function fileConfig(config: Record<string, unknown>, configFile: string): FileCo
     ...messagesField(config.messages, configFile),
     ...(config['on-doc-mismatch'] === undefined ? {} : { onDocMismatch: oneOf(config['on-doc-mismatch'], DOC_MISMATCH, 'report', 'on-doc-mismatch', configFile) }),
     ...(config['title'] === undefined ? {} : { paneTitle: oneOf(config['title'], PANE_TITLES, 'default', 'title', configFile) }),
+    ...directorField(config.director, configFile),
   };
+}
+
+/** director の欄: 上司の Director の project の folder の名（`engineering` など。持ち主の欄と同じ形: 英数字・`.`・`_`・`-`）。 */
+function directorField(value: unknown, configFile: string): Pick<FileConfig, 'director'> {
+  if (value === undefined) return {};
+  if (typeof value !== 'string' || !OWNER_NAME.test(value) || value === '.' || value === '..') {
+    throw new TpmError(`${configFile} の director は、上司の Director の project の folder の名（engineering など。英数字・.・_・- の 128 字まで）にしてください`);
+  }
+  return { director: value };
 }
 
 /** transport の欄。無ければ herdr。前の版の cmux は、外した事を伝える誤りにする。 */
@@ -427,7 +445,7 @@ function infraField(value: unknown, configFile: string): Record<string, InfraEnv
     if (e.guard === undefined) throw new TpmError(`${configFile} の infra.${name}.guard がありません（${GUARDS.join('・')}）`);
     infra[name] = {
       // 新しい名の手続き（ceo・ceo-only）は前の名に寄せて読む（C2 で設定を書き換える。t-pdu8）。
-      guard: oneOf(formerUnknown(e.guard), GUARDS, 'free', `infra.${name}.guard`, configFile),
+      guard: oneOf(currentUnknown(e.guard), GUARDS, 'free', `infra.${name}.guard`, configFile),
       match: match as string[],
       ...startFields(e, name, configFile),
       ...ownerField(e, name, configFile),
@@ -658,6 +676,7 @@ export function composeRolesConfig(project: string, ownFile?: string): RolesConf
     ...(own.config.board === undefined ? {} : { board: own.config.board }),
     ...(own.config.messages === undefined ? {} : { messages: own.config.messages }),
     ...(own.config.paneTitle === undefined ? {} : { paneTitle: own.config.paneTitle }),
+    ...(own.config.director === undefined ? {} : { director: own.config.director }),
     sources,
     ...(folders === undefined ? {} : { folders }),
     skipped,

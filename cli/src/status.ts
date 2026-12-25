@@ -50,7 +50,7 @@ export function presentLines(ctx: Context, address: string, view: View): string[
  * 先に state に書く: 名簿は state から読むので、道具に見せられなくても、名簿の字は正しい。castlist へ送る時は、書くのと待ちの番号を採るのを 1 つの鍵の中でする。
  * 見せるのは飾りなので、見せられなくても命令を止めず、結果に 1 行出す。送りも命令を止めない（命令の終わりで、替えた時から 1 秒まで待つ）。
  * 手元の状態の file を書けなければ、今までどおり誤りを投げる。
- * hand は、Product Manager の手を待つ回（`roster wait pm --hand`）。
+ * hand は、CEO の手を待つ回（`roster wait ceo --hand`）。
  */
 export function putWait(ctx: Context, address: string, text: string, options: { hand?: boolean } = {}): void {
   // castlist への送りの締め（替えた時から INLINE_MS）は、ここで決める。鍵を待つ・見せる・送る・控えを書き直すのは、みなその残りを使う。

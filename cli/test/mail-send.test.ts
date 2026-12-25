@@ -404,7 +404,7 @@ describe('メッセージキューが応えない時', () => {
       const se = down(w.se);
       await expect(askTpm(se, ask)).rejects.toThrow(/メッセージキューが応えません。送っていません/);
       const lines = log(w).length;
-      await expect(askDevops(se, devops)).rejects.toThrow(/^メッセージキューが応えません。送っていません（.*）。TPM メンバーにも送れないので、止まった事を返答に書き（メッセージキュー（NATS）が動いているかは、Product Manager が確かめる）、動いてから同じ命令を打ち直してください$/);
+      await expect(askDevops(se, devops)).rejects.toThrow(/^メッセージキューが応えません。送っていません（.*）。TPM メンバーにも送れないので、止まった事を返答に書き（メッセージキュー（NATS）が動いているかは、CEO が確かめる）、動いてから同じ命令を打ち直してください$/);
       expect(log(w)).toHaveLength(lines);
       expect(w.office.work).toEqual([]);
       expect(w.wire.status('file:1')?.wait).toBe('メッセージキューが応えません');
@@ -438,9 +438,9 @@ describe('メッセージキューが応えない時', () => {
     expect(log(w).some(l => l.heading === 'incident')).toBe(false);
   });
 
-  test('TPM メンバーが送る時の字は、Product Manager に確かめる', async () => {
+  test('TPM メンバーが送る時の字は、CEO に確かめる', async () => {
     const w = await natsWorld();
-    await expect(notify(down(w.tpm), 't-x7k2', { text: 'x' })).rejects.toThrow(/メッセージキュー（NATS）が動いているかを Product Manager に確かめ、動いてから同じ命令を打ち直してください$/);
+    await expect(notify(down(w.tpm), 't-x7k2', { text: 'x' })).rejects.toThrow(/メッセージキュー（NATS）が動いているかを CEO に確かめ、動いてから同じ命令を打ち直してください$/);
   });
 
   test('roster report incident: 検査は通り、置く所だけが応えない時も、台帳に書いて誤りにしない。応える時は、台帳に書いて送る', async () => {

@@ -53,7 +53,7 @@ export async function assertSummary(ctx: Context, key: string, url: string): Pro
     throw new TpmError([
       `依頼書（${url}）に課題の概要の節がありません。`,
       `振る前に課題を読み（Jira・GitHub の Issue の Key なら roster issue view <Key>）、依頼書に <section id="summary"> を書いてください（ひな形は tpm/brief-template.md の「課題の概要の節」）。`,
-      '課題が無い仕事（t- の Key）では、Product Manager の言葉から概要を書きます。',
+      '課題が無い仕事（t- の Key）では、CEO の言葉から概要を書きます。',
     ].join('\n'));
   }
   const length = [...text].length;

@@ -1,5 +1,5 @@
 // 送った記録（log.jsonl の 1 行）を、メッセージの記録（message-records。前の名 pagetray の 3.0.0 から送った記録だけを持つ。先は store.ts の messagesUrl）に写す（PutMessage）。
-// Product Manager が、メッセージの記録の画面（画面のサーバーの http://127.0.0.1:8803/messages）で「誰が誰に何を送ったか」を見るための物。
+// CEO が、メッセージの記録の画面（画面のサーバーの http://127.0.0.1:8803/messages）で「誰が誰に何を送ったか」を見るための物。
 // 写せなくても、送りは止めない: 誤りは投げず、画面にも出さない。写せなかった事だけを、状態の folder の message-record-failures.jsonl に 1 行残す（写せた時は残さない。AI-110 までの名は message-records.jsonl。サーバーの名と取り違えないように替えた。前の file は残すだけで、読む命令は無い）。
 // 送る命令（messages.ts の deliver）は、写しを待たずに始め、命令の終わり（program.ts の runProgram）で済むのを待つ（送りを止めない・遅らせないため）。
 import { basename } from 'node:path';
@@ -73,9 +73,9 @@ function refusal(r: Reply): string {
  * 送り手の組の無い前の版の行は居場所の題、届くメンバーの分からない行は宛先の字に落とす。どちらも PARTY_MAX 字までに切り、空なら写さない。
  * id の形が置き場の決まりに合わない時は、字を替えずに、写さない。Key・返事の先は、形が合う時だけ付ける。
  * ほかの project の TPM メンバーへ送った行（otherProject。相手の状態の folder の名）は、宛先の project（toProject。pagetray 4.1.0 から）にも写す（形が合う時だけ）。
- * 道の欄（routeId・causeId・causeBy・pmInputAt。pagetray 4.2.0 から）も、形が合う時だけ写す。4.2.0 より前の置き場は、知らない欄を読み捨てる（置けて、欄だけが無い）。
+ * 道の欄（routeId・causeId・causeBy・ceoInputAt。pagetray 4.2.0 から）も、形が合う時だけ写す。4.2.0 より前の置き場は、知らない欄を読み捨てる（置けて、欄だけが無い）。
  * outside の行に道の id は書かない（置き場が 400 で断る。route.ts もそう作るが、前の版の行の写し直しで混ざらないよう、ここでも外す）。
- * relayedAt は、【ask-pm】の行に後から書き足す時だけ（{@link copyRelayed}）。
+ * relayedAt は、【ask-ceo】の行に後から書き足す時だけ（{@link copyRelayed}）。
  * 送り手の付随する id は、ページを置く時と同じ（store.ts の sender）。それを置き場が castlist に聞けない（503）・castlist に登録が無いと断った（400 の /sessionRef）時は、
  * 付随する id を外して 1 度だけ置き直す（送り手が空の記録になる）。
  * progress があれば、送った後の進みの書き足し（状態と、届いた時刻・道・回数を足す）。送った側の書き込みではないので、送り手の付随する id は付けない。
@@ -105,7 +105,7 @@ async function put(ctx: Context, sent: Sent, progress?: MessageProgress, project
         ...(sent.replyTo !== undefined && fits(MESSAGE_ID, sent.replyTo) ? { replyTo: sent.replyTo } : {}),
         ...(sent.otherProject !== undefined && fits(MESSAGE_KEY, sent.otherProject) ? { toProject: sent.otherProject } : {}),
         ...routeOf(sent),
-        ...(sent.pmInputAt === undefined ? {} : { pmInputAt: new Date(sent.pmInputAt) }),
+        ...(sent.ceoInputAt === undefined ? {} : { ceoInputAt: new Date(sent.ceoInputAt) }),
         ...(relayedAt === undefined ? {} : { relayedAt: new Date(relayedAt) }),
       },
     });
@@ -160,7 +160,7 @@ function track(ctx: Context, sent: Sent, putting: Promise<Pick<MessageRecordNote
 }
 
 /**
- * 【ask-pm】の行に、TPM メンバーが Product Manager に伝えた時刻（relayedAt。pagetray 4.2.0 から）を書き足し始める（待たない。{@link copyMessageRecord} と同じ）。
+ * 【ask-ceo】の行に、TPM メンバーが CEO に伝えた時刻（relayedAt。pagetray 4.2.0 から）を書き足し始める（待たない。{@link copyMessageRecord} と同じ）。
  * 状態は送った時のまま（waiting か carried。置き場は弱い状態に戻さないので、届いた記録を替えない）。送り手の付随する id は付けない。
  */
 export function copyRelayed(ctx: Context, sent: Sent, at: string): void {

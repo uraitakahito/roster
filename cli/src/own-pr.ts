@@ -109,7 +109,7 @@ function candidates(ctx: Context, actor: PrActor, pull: PullName): OwnPrView[] {
   }
 }
 
-/** 打ったメンバー（名簿の Key と役）。メンバーでなければ（TPM メンバー・Product Manager の手元）undefined。 */
+/** 打ったメンバー（名簿の Key と役）。メンバーでなければ（TPM メンバー・CEO の手元）undefined。 */
 export function prActor(ctx: Context): PrActor | undefined {
   const key = envOf(ctx.env, 'KEY');
   if (key === undefined) return undefined;

@@ -36,7 +36,7 @@ describe('roster report end で課題を閉じるのが落ちた時', () => {
 
     const why = `acli jira workitem transition --key AI-8 --status 完了 --yes が失敗しました（1）: unauthorized: please log in`;
     expect(out).toContain(`課題を閉じられませんでした: AI-8（${why}）。【end】に載せたので、TPM メンバーが打ち直す（自分では打ち直さない）`);
-    expect(endsTo(w)).toEqual([`【end】成果: ${OUT}／merge した PR: なし／消した worktree: なし／残っている物: なし／課題を閉じられなかった: AI-8（${why}）。認証を acli jira auth status で確かめ、切れていれば Product Manager に login を頼み、roster issue close AI-8 で打ち直す`]);
+    expect(endsTo(w)).toEqual([`【end】成果: ${OUT}／merge した PR: なし／消した worktree: なし／残っている物: なし／課題を閉じられなかった: AI-8（${why}）。認証を acli jira auth status で確かめ、切れていれば CEO に login を頼み、roster issue close AI-8 で打ち直す`]);
     expect(out.at(-1)).toBe(`状態: ${WAIT_CLOSE}（居場所は自分で閉じない）`);
     // 結果のコメントは 1 度だけ書き、閉じられなかった事は tracker.jsonl に残る
     expect(results(w)).toHaveLength(1);
@@ -95,7 +95,7 @@ describe('roster issue close（TPM メンバーの打ち直し）', () => {
     w.answers.set('acli jira workitem transition --key AI-9 --status 完了 --yes', { status: 1, stdout: '', stderr: 'no transition' });
     expect(issueClose(w.tpm, ['AI-8', 'AI-9'])).toEqual([
       '課題を閉じた: AI-8',
-      '課題を閉じられませんでした: AI-9（acli jira workitem transition --key AI-9 --status 完了 --yes が失敗しました（1）: no transition）。認証を acli jira auth status で確かめ、切れていれば Product Manager に login を頼み、roster issue close AI-9 で打ち直す（遷移が無いと出たら、Product Manager に課題管理の画面で済みにしてもらう）',
+      '課題を閉じられませんでした: AI-9（acli jira workitem transition --key AI-9 --status 完了 --yes が失敗しました（1）: no transition）。認証を acli jira auth status で確かめ、切れていれば CEO に login を頼み、roster issue close AI-9 で打ち直す（遷移が無いと出たら、CEO に課題管理の画面で済みにしてもらう）',
     ]);
     expect(closes(w)).toMatchObject([{ issue: 'AI-8', by: 'tpm', ok: true }, { issue: 'AI-9', by: 'tpm', ok: false }]);
   });

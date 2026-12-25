@@ -28,7 +28,7 @@ export const COMMANDS = [
   'wait',
   'show',
   'ask tpm',
-  'ask pm',
+  'ask ceo',
   'ask devops',
   'ask review',
   'ask lead',
@@ -262,7 +262,7 @@ export const ROLES = {
   },
   'auditor': {
     label: 'Auditor',
-    /** 起きたら名乗って待つ。監査は Product Manager がその居場所で `/audit` を呼んで始める。 */
+    /** 起きたら名乗って待つ。監査は CEO がその居場所で `/audit` を呼んで始める。 */
     prompt: '/audit hello',
     defaults: { model: 'claude-fable-5-2', effort: 'high', permissionMode: 'bypassPermissions' },
     /** 居場所の題（`Audit`）。Auditor は 1 人だけなので、Key を付けない。 */
@@ -298,7 +298,7 @@ export interface Heading {
 /** 見出しの表。鍵は見出しの名（【ask-tpm】など）で、命令の中での呼び名と同じ。 */
 export const HEADINGS = {
   'ask-tpm': { from: 'role', turn: 'request' },
-  'ask-pm': { from: 'role', record: '確認', turn: 'request' },
+  'ask-ceo': { from: 'role', record: '確認', turn: 'request' },
   'ask-devops': { from: 'role', turn: 'request' },
   // 課題のメンバーが、計画や PR のレビューを頼む。Staff Engineer メンバーへじかに届く（居なければ、命令が起こして依頼書で渡す）。
   'ask-review': { from: 'role', peer: true, turn: 'request' },
@@ -310,7 +310,7 @@ export const HEADINGS = {
   'end': { from: 'role', record: '結果', turn: { answers: ['dismiss'] } },
   // 課題管理には書かない（台帳の中身は、roster を動かす環境の外に出さない）。
   'incident': { from: 'role', turn: 'oneway' },
-  // Auditor だけが送る。audit は Product Manager へじかに出した報告の写し、decided は Product Manager の決定。
+  // Auditor だけが送る。audit は CEO へじかに出した報告の写し、decided は CEO の決定。
   'audit': { from: 'role', turn: 'oneway' },
   'decided': { from: 'role', turn: 'oneway' },
   // Staff Engineer メンバーだけが送る。レビューのページと判定。頼んだ課題のメンバーへじかに届く。
@@ -321,7 +321,7 @@ export const HEADINGS = {
   'not-yet': { from: 'role', turn: 'oneway' },
   'recreated': { from: 'role', turn: 'oneway' },
   'brief': { from: 'tpm', turn: 'request' },
-  'answer': { from: 'tpm', record: '決定', turn: { answers: ['ask-pm'] } },
+  'answer': { from: 'tpm', record: '決定', turn: { answers: ['ask-ceo'] } },
   'notify': { from: 'tpm', turn: { answers: ['ask-tpm', 'ask-devops', 'ask-lead'], optional: true } },
   'dismiss': { from: 'tpm', turn: 'request' },
   // TPM メンバーが、ほかの project の TPM メンバーへじかに送る（roster other-tpm）。問い（返事を待つ）と、知らせ・問いへの答え。
@@ -340,8 +340,8 @@ export const message = (id: HeadingId, body: string): string => `【${id}】${bo
 export const WAIT = {
   /** 自分が動いている。 */
   work: (what: string) => `作業中: ${what}`,
-  /** Product Manager の答えを待つ。 */
-  pm: (what: string) => `回答待ち(PM): ${what}`,
+  /** CEO の答えを待つ。 */
+  ceo: (what: string) => `回答待ち(CEO): ${what}`,
   /** TPM メンバーの答えを待つ。 */
   tpm: (what: string) => `回答待ち(TPM): ${what}`,
   /** レビューの相手を待つ（課題のメンバーは判定を、Staff Engineer メンバーは次の頼みを）。 */

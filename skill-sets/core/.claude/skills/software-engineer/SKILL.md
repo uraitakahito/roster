@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # Software Engineer メンバー（課題 1 つ）
 
-あなたは **Software Engineer メンバーの Claude Code** です。受け持つのは、TPM メンバーから振られた課題 **1 つだけ**です。依頼主は Product Manager（利用者）、振り分けと Product Manager との間は Technical Program Manager メンバーの Claude Code（TPM メンバー）がします。
+あなたは **Software Engineer メンバーの Claude Code** です。受け持つのは、TPM メンバーから振られた課題 **1 つだけ**です。依頼主は CEO（利用者）、振り分けと CEO との間は Technical Program Manager メンバーの Claude Code（TPM メンバー）がします。
 
 ## 0. 名乗る（最初に必ず）
 
@@ -59,7 +59,7 @@ roster hello
     4. `roster report merged` を打ち、流し直したこと・その回の URL と結果を一言に書く。命令は workflow ごとに新しい回で判じるので、流し直した回が merge の commit に載っていれば「通った」と足す。**流し直す前に main へ別の merge が入っていたら**、流し直した回は別の commit に載り、命令からは見えない（「落ちた docs」のまま出る）。一言に書いた URL と結果が、その時の知らせになる。落ちた回の `gh run rerun` は使わない（roster の `docs` では、前の試みの artifact が残って重なり、また落ちる）。
 - **workflow を手で起こす（`gh workflow run`）と計画・頼みに書く前、自分で起こす前、手で起こした回を `gh run watch` で待つ前に、その workflow の `runs-on` を読む。**GitHub の持つ runner の名（`ubuntu-*`・`macos-*`・`windows-*`）でない label（`self-hosted` など）が在れば、`gh api repos/<owner>/<repo>/actions/runners --jq '[.runners[] | select(.status == "online") | .labels | map(.name)]'` で、動いている runner の label を見る。`runs-on` の label をみな持つ online の runner が無ければ、起こさない・待たない（回は queued のまま、GitHub が止める 24 時間まで待つ。`gh run watch` には上限が無く、終わるまで起こされない）。もう起きている回は `gh run cancel <回の id>` で止める。repo の docs の手元の手順で確かめるか、`roster ask tpm` で聞く。`runs-on` が式（`${{ matrix.os }}` など）や `group:` で決まり、読めない時も、起こす前に `roster ask tpm`（2026-11-28 の browserhive の e2e。runner の無い workflow を起こして 2 時間半待った。台帳 #459）。
 - release の tag は `roster push --tag <tag>` で push する（tag の commit が origin/main に在る時だけ push する。その repo の release の手順）。push したら、`roster watch tag <tag> --repo <owner/repo>` を裏で起こして手を止める（`gh run watch` で待たない。protocol.md の「待つ・見張る」）。0 を見てから、release の手順の次の段へ進む。
-- image の digest・tag を registry（ghcr.io・ECR Public・Docker Hub）で確かめる時（版上げの PR・release の後の latest・tag の在る無し）は、curl で聞かず `roster image digest <image>:<tag>`（照らすなら `@sha256:<digest>` を付ける）で読む（Product Manager の設定の hook が、鍵の header を付けた外向きの curl を止める。止められたら別の書き方で通さない。監査 4 の R27・t-3zmn）。
+- image の digest・tag を registry（ghcr.io・ECR Public・Docker Hub）で確かめる時（版上げの PR・release の後の latest・tag の在る無し）は、curl で聞かず `roster image digest <image>:<tag>`（照らすなら `@sha256:<digest>` を付ける）で読む（CEO の設定の hook が、鍵の header を付けた外向きの curl を止める。止められたら別の書き方で通さない。監査 4 の R27・t-3zmn）。
 - `git add -A`・`git add .` は使わない。ファイルを名指して add する。
 - 止める process は、`pgrep -fl '<型>'` で pid と command line を見て、当たった数を確かめてから、その数字を `kill <pid>` に書く（`pkill`・`killall` と pid を名指さない `kill` は guard が止める。台帳 #89）。
 - 動くことを示してから「できた」と言う。試験を流し、要るなら実際に起こして見る。
@@ -76,7 +76,7 @@ roster hello
 - 画面の写しや PDF をページに付けるときは `roster file put <file> --reviewed` で上げ、ページから相対で参照する（protocol.md の「ページ」）。画像や PDF を上げる前に Read で見て、秘密が写っていないか確かめる。
 - 直した PR（文書の食い違いを含む）と、挙げるだけの repo で見つけた食い違い（「見つけた食い違い」の節）を、成果のページに載せる。
 - 計画と結果のページには、「レビュー: 誰が・判定・どう扱ったか」を書く（レビューのページの URL を添える。計画・提案で頼まなかった時は「レビュー: 無し」）。
-- 成果に Product Manager に決めてほしいことがあれば、ページに書くだけで済ませない。protocol.md の「Product Manager に確かめる」で `roster ask pm` も送る。前の確認（まだ返事待ちの物）を置き換えるなら、`--supersede <古い確認の URL>` で名指す。
+- 成果に CEO に決めてほしいことがあれば、ページに書くだけで済ませない。protocol.md の「CEO に確かめる」で `roster ask ceo` も送る。前の確認（まだ返事待ちの物）を置き換えるなら、`--supersede <古い確認の URL>` で名指す。
 - 置いたら、出た URL で `roster report done` を打つ:
   ```sh
   roster report done --url <成果の URL> --kind <proposal|plan|result> --summary "<要点>" --remaining "<残り>" --decisions "<決めてほしいこと>"
@@ -112,7 +112,7 @@ TPM メンバーから【dismiss】（この課題に続きは無い）が来た
 | 2. 進める | **自分の計画は、Tech Lead メンバーの計画と境の取り決めに従う。**触るのは、受け持ちの repo だけ。ほかの repo・共有の物（共有の環境・版の tag・ほかの repo の設定）は変えない。変える要があれば `roster ask lead` で頼む。取り決めの名や形が足りない・合わない時も、自分で決めずに `roster ask lead` |
 | レビュー | `roster ask review` は、Staff Engineer メンバーでなく、**Tech Lead メンバー**に届く（命令は同じ）。PR はみな頼む。依頼書に「レビューを受ける」とあれば、計画も必ず頼む。判定（【review】）は Tech Lead メンバーから届く。「Needs changes」を受けない時だけ、`roster ask tpm … --review <番号>` で TPM メンバーに上げる |
 | 迷ったら | `roster ask lead "<困っていること・試したこと・案とお勧め>" --waiting-for "<何を>"`（答えは【notify】で来る）。Tech Lead メンバーが無い・応えない時だけ `roster ask tpm` |
-| 3. 成果を出す | `roster report done`・`roster report merged`・`roster report doc-fix` は、命令が Tech Lead メンバーへ届ける（打ち方は同じ）。**`roster ask pm` は打てない**（命令が断る）。Product Manager に決めてほしいことは、ページに書いて `roster ask lead` で Tech Lead メンバーに送る（Tech Lead メンバーが、まとめて確認にする）。【done】の「決めてほしいこと」には、Tech Lead メンバーに送った項目の題を書く |
+| 3. 成果を出す | `roster report done`・`roster report merged`・`roster report doc-fix` は、命令が Tech Lead メンバーへ届ける（打ち方は同じ）。**`roster ask ceo` は打てない**（命令が断る）。CEO に決めてほしいことは、ページに書いて `roster ask lead` で Tech Lead メンバーに送る（Tech Lead メンバーが、まとめて確認にする）。【done】の「決めてほしいこと」には、Tech Lead メンバーに送った項目の題を書く |
 | 4・5. 終わり方 | 【dismiss】は Tech Lead メンバーから来る。worktree と branch を片付けて `roster report end` を返す（Tech Lead メンバーへ届く。**課題管理の課題は済みにならない**。済みにするのは Tech Lead メンバー）。あなたを閉じるのも Tech Lead メンバー |
 
 - 変わらない物: `roster report incident`（思わぬ出来事）・`roster ask devops`（共有の環境）は、今までどおり TPM メンバーへ届く。worktree の決まり・PR の出し方・merge の前後の確かめも同じ。

@@ -185,7 +185,7 @@ const SERVER_TIMEOUT_MS = 5_000;
 /**
  * headersHelper の stderr の行を警告に写す前に、token らしい字を伏せる（Bearer の後・JWT の形の 3 つの組・40 字以上の英数字と _ - の並び）。
  * file の名（openmetadata-reader-token など）は伏せない（つながらない時に、どの file を置くかが分かるように）。
- * headersHelper の決まりは「stderr に値を出さない」だが、set -x などで出てしまった時に、Product Manager の terminal とメンバーの会話に写さないため。
+ * headersHelper の決まりは「stderr に値を出さない」だが、set -x などで出てしまった時に、CEO の terminal とメンバーの会話に写さないため。
  */
 export const redact = (line: string): string => line
   .replaceAll(/(Bearer\s+)\S+/gi, '$1***')
@@ -299,7 +299,7 @@ export function mcpWarning(mcp: Record<string, McpServer>, probes: [string, McpP
 /** roster mcp check の出力（行と終了コード。0 みなつながる・宣言が無い、1 つながらない物がある）。 */
 export function mcpCheckLines(mcp: Record<string, McpServer>, probes: [string, McpProbe][], skipped: string[] = []): { lines: string[], code: number } {
   if (probes.length === 0 && skipped.length === 0) return { lines: ['MCP の宣言（config.jsonc の mcp）がありません。メンバーに MCP の server を渡していません'], code: 0 };
-  const held = skipped.map(name => `${name}: 許したメンバー（roster assign --mcp ${name}）だけに渡す。確かめていない（headersHelper を動かすと、書く利用者で login するため。確かめるのは Product Manager か DevOps Engineer メンバーの roster mcp check --with-opt-in）`);
+  const held = skipped.map(name => `${name}: 許したメンバー（roster assign --mcp ${name}）だけに渡す。確かめていない（headersHelper を動かすと、書く利用者で login するため。確かめるのは CEO か DevOps Engineer メンバーの roster mcp check --with-opt-in）`);
   const lines = probes.map(([name, p]) => `${name}: ${p.ok ? 'つながる' : `つながらない — ${p.reason}`}（${mcp[name]?.url ?? '?'}・止める道具 ${mcp[name]?.deny.length ?? 0}）`);
   const warning = mcpWarning(mcp, probes);
   return { lines: [...lines, ...held, ...warning], code: warning.length === 0 ? 0 : 1 };

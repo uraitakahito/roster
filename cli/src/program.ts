@@ -62,7 +62,7 @@ import { mcpCheckLines, probeAll } from './mcp.ts';
 import { TpmError } from './skill-sets.ts';
 import { explain } from './verbose.ts';
 import { withEnv } from './env.ts';
-import { formerOption } from './renamed.ts';
+import { formerNameUsed, renamedOption } from './renamed.ts';
 
 /** この file は <repo>/cli/src/program.ts にある。 */
 const root = join(import.meta.dirname, '..', '..');
@@ -124,7 +124,7 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
       let ctx = contextOf();
       let start = await startTpm(ctx, lookup);
       const plan = copyPlan(ctx, lookup);
-      // castlist と infra を設定していない警告と、MCP につながらない警告は、Product Manager の terminal で目立つよう強める（起こすのは止めない）。
+      // castlist と infra を設定していない警告と、MCP につながらない警告は、CEO の terminal で目立つよう強める（起こすのは止めない）。
       const prefixed = (lines: string[]): string[] => lines.map(l => `roster: ${l}`);
       const shownOf = (c: Context, s: TpmStart): string[] =>
         [...emphasize(prefixed([...s.alert, ...s.infra, ...s.mcp, ...skippedWarnings(c.config)]), { isTTY: process.stderr.isTTY, env: process.env }), ...prefixed(s.warnings)];
@@ -175,7 +175,7 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
     .option('--mcp <名...>', '許したメンバーにだけ渡す MCP の server（設定の mcp 欄で optIn の物）。名簿に残り、起こし直しでも続く')
     .option('--no-mcp', '名簿の MCP の許し（--mcp）を外す（用語の直しが済んだメンバーを別の課題に移す時）')
     .option('--wait <秒>', '起こしたメンバーの roster hello を待つ秒（0 なら待たない）', '90')
-    .option('--for <id>', '元の頼み（この依頼書を出す元になった頼み）の id を名指す（道の記録。Product Manager の答えから出た依頼書など。命令は時刻では付けない）')
+    .option('--for <id>', '元の頼み（この依頼書を出す元になった頼み）の id を名指す（道の記録。CEO の答えから出た依頼書など。命令は時刻では付けない）')
     .option('--no-cause', '使われていない問いが 1 つの時に、命令がそれを元の頼みに付けるのをやめる（どの問いからも出ていない依頼書）')
     .action(async (key: string, { issueCopy, members, cause, ...options }: Omit<AssignOptions, 'wait' | 'role' | 'noIssueCopy' | 'members' | 'noCause'> & { wait: string, role: string, issueCopy: true | string, members?: string, cause: boolean }) => {
       if (!(ROLE_NAMES as string[]).includes(options.role)) throw new TpmError(`--role は ${ROLE_NAMES.join('・')} のどれかにしてください`);
@@ -283,7 +283,7 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
     });
   registerIncident(program, print);
   registerAudit(program, print, readStdin);
-  program.command('setup').description('新しい環境で、Product Manager が project の folder で 1 度打つ準備（container system・DNS の domain box・castlist・NATS・artifact-shelf・message-records・lightboard（画面のサーバー）の無い物だけを順に作り、名でつながるかを確かめる。sudo は box が無い時の 1 行だけ。終了コード: 0 みな在る・1 止まった・10 --check で作る物がある）')
+  program.command('setup').description('新しい環境で、CEO が project の folder で 1 度打つ準備（container system・DNS の domain box・castlist・NATS・artifact-shelf・message-records・lightboard（画面のサーバー）の無い物だけを順に作り、名でつながるかを確かめる。sudo は box が無い時の 1 行だけ。終了コード: 0 みな在る・1 止まった・10 --check で作る物がある）')
     .option('--check', '見るだけ（読むだけの命令しか打たない。メンバーからも打てる）')
     .action(async (o: { check?: boolean }) => {
       const r = await setup(createContext(), { check: o.check === true });
@@ -297,7 +297,7 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
     .action(async (o: { withOptIn?: boolean }) => {
       const ctx = createContext();
       const role = roleOf(ctx.env);
-      if (o.withOptIn === true && role !== undefined && role !== 'devops-engineer') throw new TpmError('--with-opt-in は、メンバーからは打てません（書く側の headersHelper が書く利用者で login するため）。確かめるのは Product Manager か DevOps Engineer メンバー');
+      if (o.withOptIn === true && role !== undefined && role !== 'devops-engineer') throw new TpmError('--with-opt-in は、メンバーからは打てません（書く側の headersHelper が書く利用者で login するため）。確かめるのは CEO か DevOps Engineer メンバー');
       const held = o.withOptIn === true ? [] : Object.keys(ctx.config.mcp).filter(name => ctx.config.mcp[name]?.optIn === true);
       const probed = Object.fromEntries(Object.entries(ctx.config.mcp).filter(([name]) => !held.includes(name)));
       const r = mcpCheckLines(ctx.config.mcp, await probeAll(probed, ctx.env), held);
@@ -324,7 +324,7 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
     .action((key: string, options: { from: string }) => print(heavyCancel(createContext(), key, options)));
   const infra = program.command('infra').description('インフラの環境の宣言と承認');
   infra.command('list').description('環境・手続き・承認を出す').action(() => print(infraList(createContext())));
-  infra.command('approve <env>').description('TPM メンバーが、Product Manager の承認を時間付きで書く')
+  infra.command('approve <env>').description('TPM メンバーが、CEO の承認を時間付きで書く')
     .requiredOption('--minutes <分>', '承認が効く分')
     .option('--note <一言>', '何の承認か')
     .action((name: string, options: { minutes: string, note?: string }) => print(infraApprove(createContext(), name, { ...options, minutes: Number(options.minutes) })));
@@ -371,24 +371,26 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
     .option('--oldest', '古い順に出す')
     .option('--all-projects', 'ほかの project のページも出す')
     .option('--reply <状態>', '返事の状態で絞る（waiting は返事待ち、answered は答えた物）')
-    .option('--on <相手>', '--reply で絞る時の待ちの相手（pm＝既定・review はレビューのメンバー・tpm は TPM メンバー）')
+    .option('--on <相手>', '--reply で絞る時の待ちの相手（ceo＝既定・review はレビューのメンバー・tpm は TPM メンバー）')
     .option('--json', '記録を JSON で出す')
     .action(async (options: PageListOptions) => print(await pageList(createContext(), options)));
-  page.command('reply <urls...>').description('ページの返事の状態を手で直す（TPM メンバーだけ。いつもは roster ask pm と roster answer が書く）')
-    .option('--waiting', '返事待ちにする（既定は Product Manager の返事待ち）')
+  page.command('reply <urls...>').description('ページの返事の状態を手で直す（TPM メンバーだけ。いつもは roster ask ceo と roster answer が書く）')
+    .option('--waiting', '返事待ちにする（既定は CEO の返事待ち）')
     .option('--answered', '答えたにする')
-    .option('--on <相手>', '待ちの相手（pm＝既定・review はレビューのメンバー・tpm は TPM メンバー。上げた件が決まったら --answered --on tpm）')
+    .option('--on <相手>', '待ちの相手（ceo＝既定・review はレビューのメンバー・tpm は TPM メンバー。上げた件が決まったら --answered --on tpm）')
     .action(async (urls: string[], options: { waiting?: boolean, answered?: boolean, on?: string }) => print(await pageReply(createContext(), urls, options)));
   page.command('delete [urls...]').description('ページを置き場と控えから消す（TPM メンバーだけ。戻せない。一覧を見せ、--yes で消す）')
     .option('--key <key>', 'この Key のページをみな消す')
     .option('--project <name>', 'この project（状態の folder の名）のページを消す。--key が無ければ project のページをみな消す（既定は今の project）')
     .option('--yes', '一覧を見せるだけでなく、本当に消す')
-    .option('--pm <言葉>', 'Auditor が置いたページを消す訳（Product Manager の言葉。記録に残る）')
-    // 新しい名（C2 で表に出す名）。help に出さず、--pm と同じに動く（記録の欄も pm のまま。t-pdu8）。
-    .addOption(new Option('--ceo <言葉>').hideHelp())
-    .action(async (urls: string[], { ceo, ...options }: PageDeleteOptions & { ceo?: string }) => {
-      const pm = formerOption('--pm', '--ceo', options.pm, ceo);
-      print(await pageDelete(createContext(), urls, { ...options, ...(pm === undefined ? {} : { pm }) }));
+    .option('--ceo <言葉>', 'Auditor が置いたページを消す訳（CEO の言葉。記録に残る）')
+    // 前の名（C2 より前の名）。help に出さず、--ceo と同じに動く（t-pdu8）。
+    .addOption(new Option('--pm <言葉>').hideHelp())
+    .action(async (urls: string[], { pm, ...options }: PageDeleteOptions & { pm?: string }) => {
+      const ctx = createContext();
+      if (pm !== undefined) formerNameUsed(ctx, '--pm', '--ceo');
+      const ceo = renamedOption('--ceo', '--pm', options.ceo, pm);
+      print(await pageDelete(ctx, urls, { ...options, ...(ceo === undefined ? {} : { ceo }) }));
     });
   page.command('import').description('控えの folder にあって置き場に無いページと file を、同じ番号で置き場に入れる（切り替えと、DB を失った後）')
     .action(async () => print(await pageImport(createContext())));
@@ -445,7 +447,7 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
 
   const chrome = program.command('chrome').description('手元で Chrome を起こす、ただ 1 つの道（keychain を読ませない旗をいつも付け、profile は roster が作って片付ける。Chrome のバイナリを直に起こすと guard が止める）');
   const bin = ['--bin <path>', '起こす Chrome（実行の file か .app の path。for-testing（for-testing@156）なら puppeteer の置いた Chrome for Testing。既定は $ROSTER_CHROME、無ければ Google Chrome）'] as const;
-  const headed = ['--headed', '窓を出す（headless にしない。窓は Product Manager の画面に出る）'] as const;
+  const headed = ['--headed', '窓を出す（headless にしない。窓は CEO の画面に出る）'] as const;
   const profile = ['--profile <dir>', '使う profile の folder（無ければ一時の folder を作り、終わりに消す）'] as const;
   /** 整数の旗を読む（範囲の外・数でなければ断る。review-3 の指摘 7）。 */
   const integer = (name: string, value: string, min: number, max: number): number => {
@@ -800,7 +802,7 @@ export async function runProgram(argv: string[], program: Command = buildProgram
   if (failed) process.exit(1);
 }
 
-/** 命令の木を「ask pm」のような名前の並びにする（下に命令を持つ物は、下の命令だけを数える）。 */
+/** 命令の木を「ask ceo」のような名前の並びにする（下に命令を持つ物は、下の命令だけを数える）。 */
 export function commandPaths(command: Command, prefix: string[] = []): string[] {
   // help に出さない命令（前の名の別名）は数えない（COMMANDS は今の名だけ。docs が前の名を書けば check-refs が止める）。
   const shown = new Set(command.createHelp().visibleCommands(command));

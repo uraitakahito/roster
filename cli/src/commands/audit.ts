@@ -1,5 +1,5 @@
-// roster audit …: Auditor を起こす（start。Product Manager が打つ）・監査を始める（begin。Auditor が打つ）・新しい文脈になった印を書く（fresh。hook が呼ぶ）。
-// Auditor は TPM メンバーの回し方も見るので、TPM メンバーの手を通さない: 起こすのも閉じるのも Product Manager で、roster assign・dismiss・close は Auditor を断る。
+// roster audit …: Auditor を起こす（start。CEO が打つ）・監査を始める（begin。Auditor が打つ）・新しい文脈になった印を書く（fresh。hook が呼ぶ）。
+// Auditor は TPM メンバーの回し方も見るので、TPM メンバーの手を通さない: 起こすのも閉じるのも CEO で、roster assign・dismiss・close は Auditor を断る。
 // 報告と決定の命令（roster report audit・roster report decided）は messages.ts にある。
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -17,7 +17,7 @@ import { presentLines, putWait } from '../status.ts';
 import { numberOf } from './incident.ts';
 import { roleOf } from './infra.ts';
 import { launch } from './launch.ts';
-import { PM_REF, requireUp } from '../castlist.ts';
+import { CEO_REF, requireUp } from '../castlist.ts';
 import { envOf } from '../env.ts';
 
 /** core の skill セットの中の file（skill と、監査の手順・規程）。 */
@@ -38,12 +38,12 @@ export interface StartOptions {
 }
 
 /**
- * Auditor を起こす（Product Manager が自分の手で打つ）。名簿に Auditor の行を書き、居場所を作って、名乗るまで待つ。
+ * Auditor を起こす（CEO が自分の手で打つ）。名簿に Auditor の行を書き、居場所を作って、名乗るまで待つ。
  * Auditor は project に 1 人。もうあれば断る（その居場所で /clear → /audit を呼ぶ）。居場所が消えていれば起こし直す。
  * メンバーの居場所からは打てない。TPM メンバーとメンバーが道具として打つのは、guard が止める。
  */
 export async function auditStart(ctx: Context, options: StartOptions): Promise<string[]> {
-  if (envOf(ctx.env, 'KEY')) throw new TpmError('Auditor を起こすのは Product Manager です。メンバーの居場所からは起こせません');
+  if (envOf(ctx.env, 'KEY')) throw new TpmError('Auditor を起こすのは CEO です。メンバーの居場所からは起こせません');
   if (!Number.isFinite(options.wait) || options.wait < 0) throw new TpmError('--wait は 0 以上の数にしてください（0 なら待たない）');
   // skill が無いまま起こすと、最初の入力が Unknown command になる。
   const skill = coreSkill(ctx, 'audit', 'SKILL.md');
@@ -63,7 +63,7 @@ export async function auditStart(ctx: Context, options: StartOptions): Promise<s
   };
   // castlist を設定していれば、起きているかを見る（止まっていれば、メンバーを起こさずに止まる）。
   const skew = await requireUp(ctx, 'Auditor は起こしていません。', ['打ってから、もう 1 度 roster audit start を打ってください。']);
-  const lines = await launch(ctx, record, existing !== undefined, options.wait, ['この居場所で /audit（定期の監査）か /audit <件の番号…>（臨時の監査）を呼ぶ。2 度目からは、先に /clear を打つ', ...skew], PM_REF);
+  const lines = await launch(ctx, record, existing !== undefined, options.wait, ['この居場所で /audit（定期の監査）か /audit <件の番号…>（臨時の監査）を呼ぶ。2 度目からは、先に /clear を打つ', ...skew], CEO_REF);
   appendAudit(ctx, { kind: 'start', address: record.address ?? '' });
   return lines;
 }
@@ -81,7 +81,7 @@ function materials(ctx: Context, events: AuditEvent[]): string[] {
     file('監査の規程', coreSkill(ctx, '_shared', 'audit-charter.md')),
     file('監査の手順', coreSkill(ctx, '_shared', 'audit.md')),
     last === undefined ? '前の監査: まだ無い（次が最初の監査）' : `前の監査: ${last.url}（${stamp(last.at)} に報告。${daysSince(last.at, ctx.now())} 日前）`,
-    ...pendingReports(events).map(r => `答えの出ていない報告: ${r.url}（${stamp(r.at)} に報告。決めてほしいこと: ${r.items.join('、') || 'なし'}）。Product Manager に聞き直す`),
+    ...pendingReports(events).map(r => `答えの出ていない報告: ${r.url}（${stamp(r.at)} に報告。決めてほしいこと: ${r.items.join('、') || 'なし'}）。CEO に聞き直す`),
   ];
 }
 
@@ -90,12 +90,12 @@ function materials(ctx: Context, events: AuditEvent[]): string[] {
  * TPM メンバーが起きていなくても名乗れる（Auditor は TPM メンバーに頼らない）。
  */
 export function auditorHello(ctx: Context, record: RoleRecord): string[] {
-  // Product Manager が手で起こした居場所のこともあるので、宛先は名乗る時に、自分の居る道具（環境変数の印で選ぶ）に聞く。
+  // CEO が手で起こした居場所のこともあるので、宛先は名乗る時に、自分の居る道具（環境変数の印で選ぶ）に聞く。
   record.address = ctx.ports.here(ctx.env).runtime.self();
   record.helloAt = ctx.now().toISOString();
-  // Product Manager が手で起こした居場所でも、居場所の題が名簿の題と同じになるように、題をここで付ける（色も同じく付け直す）。
+  // CEO が手で起こした居場所でも、居場所の題が名簿の題と同じになるように、題をここで付ける（色も同じく付け直す）。
   const painted = presentLines(ctx, record.address, { title: record.title, color: ROLES[record.role].color, mark: ROLES[record.role].mark, model: modelStatus(record.model, record.effort) });
-  putWait(ctx, record.address, WAIT.pm('/audit'));
+  putWait(ctx, record.address, WAIT.ceo('/audit'));
   writeRole(ctx, record);
   return [
     `役割: ${ROLES[record.role].label}`,
@@ -120,7 +120,7 @@ export function auditBegin(ctx: Context, numbers: string[]): string[] {
     throw new TpmError([
       `前の監査の報告（${stale.url}・${stamp(stale.at)}）の後に、/clear していません。監査は始めていません。`,
       '前の監査の文脈が残ったままだと、自分の前の勧告を自分で追いかけることになります。',
-      'Product Manager に「/clear を打ってから、もう 1 度 /audit を呼んでください」と頼んで、ここで止まってください。',
+      'CEO に「/clear を打ってから、もう 1 度 /audit を呼んでください」と頼んで、ここで止まってください。',
     ].join('\n'));
   }
   const blocked = ledgerBlocked(ctx);
@@ -135,7 +135,7 @@ export function auditBegin(ctx: Context, numbers: string[]): string[] {
     ...materials(ctx, events),
     // 詳細のページの頭書きの「監査 N」に書く番号。roster は回の番号を持たないので、前の報告の数から数える（置き直したまとめを報告し直すと、1 つ多く数える）。
     `この監査: ${events.filter(e => e.kind === 'report').length + 1} 回目（勧告の詳細のページの頭書きに「監査 N」と書く）`,
-    `台帳: 未決 ${open.length}（出来事 ${open.filter(i => i.type !== undefined).length}・残りと PM の手 ${open.filter(i => i.type === undefined).length}）・振った ${all.filter(i => i.status === 'assigned').length}`,
+    `台帳: 未決 ${open.length}（出来事 ${open.filter(i => i.type !== undefined).length}・残りと CEO の手 ${open.filter(i => i.type === undefined).length}）・振った ${all.filter(i => i.status === 'assigned').length}`,
     `見直す: roster incident review／追いかける: roster incident follow${last === undefined ? '' : ` --since ${last.at}`}`,
   ];
 }
@@ -152,8 +152,8 @@ export function auditFresh(ctx: Context, stdin: string): void {
 
 /** `roster audit` の命令を命令の木に足す。readStdin は hook の標準入力を読む。 */
 export function registerAudit(program: Command, print: (lines: string[]) => void, readStdin: () => string): void {
-  const audit = program.command('audit').description('Auditor（Product Manager が起こす）と、監査の始まり');
-  audit.command('start').description('Product Manager が Auditor を起こす（居場所を作り、名乗るまで待つ。Auditor は project に 1 人）')
+  const audit = program.command('audit').description('Auditor（CEO が起こす）と、監査の始まり');
+  audit.command('start').description('CEO が Auditor を起こす（居場所を作り、名乗るまで待つ。Auditor は project に 1 人）')
     .option('--model <model>', 'Auditor の model（既定は config.jsonc の auditor の欄・$ROSTER_MODEL・役割の既定の順）')
     .option('--effort <effort>', 'Auditor の effort（同じ順）')
     .option('--permission-mode <mode>', 'Auditor の permission mode（同じ順）')

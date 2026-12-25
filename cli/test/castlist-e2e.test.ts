@@ -8,7 +8,7 @@ import { mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, test, vi } from 'vitest';
-import { castlistIssuer, PM_REF, projectPrefix } from '../src/castlist.ts';
+import { castlistIssuer, CEO_REF, projectPrefix } from '../src/castlist.ts';
 import { castlistGuard, readSession, sessionEnd, sessionStart } from '../src/commands/castlist.ts';
 import { castlistEvents, castlistFind, castlistSettings, castlistShow } from '../src/commands/castlist-read.ts';
 import { fileList, filePut } from '../src/commands/file.ts';
@@ -40,7 +40,7 @@ function setup() {
 const launched = (s: ReturnType<typeof setup>, sid: string): Context => s.real(s.w.tpm, {
   CLAUDE_CODE_SESSION_ID: sid,
   ROSTER_LAUNCH: `launch-${sid.slice(0, 8)}`,
-  ROSTER_LAUNCHED_BY: PM_REF,
+  ROSTER_LAUNCHED_BY: CEO_REF,
   ROSTER_LAUNCH_MODEL: 'claude-opus-5-5',
   ROSTER_LAUNCH_EFFORT: 'medium',
   ROSTER_LAUNCH_FRESH: '1',
@@ -55,7 +55,7 @@ function transcript(dir: string, model: string): string {
   return file;
 }
 
-/** roster start（Product Manager の登録）と、TPM メンバーの session の登録。控えた session の記録を返す。 */
+/** roster start（CEO の登録）と、TPM メンバーの session の登録。控えた session の記録を返す。 */
 async function enter(s: ReturnType<typeof setup>, sid: string): Promise<{ ctx: Context, id: string, name: string }> {
   await startTpm(s.tpm);
   const ctx = launched(s, sid);
@@ -66,7 +66,7 @@ async function enter(s: ReturnType<typeof setup>, sid: string): Promise<{ ctx: C
 }
 
 describe.skipIf(CASTLIST === '')('cli と castlist のつなぎ', () => {
-  test('roster start と session の hook が、Product Manager と session を登録し、出来事・線・頼んだ model と effort を残す。guard が見た model と effort を送る', async () => {
+  test('roster start と session の hook が、CEO と session を登録し、出来事・線・頼んだ model と effort を残す。guard が見た model と effort を送る', async () => {
     const s = setup();
     const sid = randomUUID();
     const { ctx, id, name } = await enter(s, sid);
@@ -77,19 +77,19 @@ describe.skipIf(CASTLIST === '')('cli と castlist のつなぎ', () => {
     const bash = JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'ls' }, session_id: sid, transcript_path: transcript(s.dir, 'claude-sonnet-5'), effort: { level: 'high' } });
     expect(await castlistGuard(ctx, bash)).toEqual({ allow: true });
 
-    // find: この project のラベルで、Product Manager と TPM メンバーが引ける（今の道の形の --json）。
+    // find: この project のラベルで、CEO と TPM メンバーが引ける（今の道の形の --json）。
     const [text = ''] = await castlistFind(s.tpm, { label: [`tpm.project:${s.w.project}`], json: true });
     const found = JSON.parse(text) as { as_of: string, sessions: { id: string, name: string, kind: string, present: boolean }[], next: unknown };
-    expect(found.sessions.map(a => [a.name, a.kind]).sort()).toEqual([[name, 'ai'], ['product-manager.1', 'human']].sort());
+    expect(found.sessions.map(a => [a.name, a.kind]).sort()).toEqual([[name, 'ai'], ['ceo.1', 'human']].sort());
     expect(found.sessions.find(a => a.id === id)?.present).toBe(true);
 
-    // show: 名でも引け、今の状態・最新の model と effort・鍵・Product Manager からの線を出す。
+    // show: 名でも引け、今の状態・最新の model と effort・鍵・CEO からの線を出す。
     const shown = (await castlistShow(s.tpm, name, {})).join('\n');
     expect(shown).toContain(`id: ${id}`);
     expect(shown).toContain('今: 稼働中（entered');
     expect(shown).toContain('model と effort: claude-sonnet-5・high（observed');
     expect(shown).toContain(`claude.session:${sid}（鍵）`);
-    expect(shown).toContain(`product-manager.1 → ${name}（launched`);
+    expect(shown).toContain(`ceo.1 → ${name}（launched`);
 
     // events と settings: 登場の出来事、頼んだ物と見た物の 2 行、頼んだ物と違う見た物（mismatch）。
     const [events = ''] = await castlistEvents(s.tpm, { session: id, json: true });

@@ -9,7 +9,7 @@ import { reportDone, reportIncident, wait } from '../src/commands/messages.ts';
 import { hello } from '../src/commands/role-side.ts';
 import { assign } from '../src/commands/tpm-side.ts';
 import { incidentTimeline } from '../src/commands/timeline.ts';
-import { addIncident, incidentLine, incidentNumber, ledger, ledgerDir, MIGRATING, NOT_MIGRATED, openLine, projectName, readIncidents, readMark, UNDOING } from '../src/incidents.ts';
+import { addIncident, incidentLine, incidentNumber, ledger, ledgerDir, MIGRATING, NOT_MIGRATED, openLine, projectName, readIncidents, readIncidentsAsWritten, readMark, UNDOING } from '../src/incidents.ts';
 import { State } from '../src/state.ts';
 import type { Context } from '../src/context.ts';
 import { BRIEF, world, type World } from './helpers.ts';
@@ -100,7 +100,7 @@ describe('移す前（済みの印が無く、古い台帳に件がある）', (
     const before = ['log.jsonl', 'tracker.jsonl', 'waits.jsonl'].map(f => w.tpm.state.lines(f).length);
     const posted = w.posted('tpm').length;
     await expect(reportDone(se, { kind: 'result', summary: 's', remaining: '残りがある', decisions: 'なし', points: [] })).rejects.toThrow(NOT_MIGRATED);
-    expect(() => wait(se, 'pm', '画面の操作', { hand: true })).toThrow(NOT_MIGRATED);
+    expect(() => wait(se, 'ceo', '画面の操作', { hand: true })).toThrow(NOT_MIGRATED);
     await expect(reportIncident(se, { text: 'x', type: 'safety', tags: [], severe: false })).rejects.toThrow(NOT_MIGRATED);
     expect(['log.jsonl', 'tracker.jsonl', 'waits.jsonl'].map(f => w.tpm.state.lines(f).length)).toEqual(before);
     expect(w.posted('tpm').length).toBe(posted);
@@ -145,10 +145,10 @@ describe('roster incident migrate', () => {
     expect(incidentNumber(w.tpm, 'projects-web-capture#1')).toBe(5);
   });
 
-  test('打てるのは TPM メンバー・Product Manager・Software Engineer メンバー', async () => {
+  test('打てるのは TPM メンバー・CEO・Software Engineer メンバー', async () => {
     const { w } = await withLegacy();
     const staff = { ...w.tpm, env: { ...w.tpm.env, ROSTER_KEY: 't-x7k2.staff', ROSTER_ROLE: 'staff-engineer' } };
-    expect(() => migrate(staff)).toThrow(/TPM メンバー・Product Manager・Software Engineer メンバーです/);
+    expect(() => migrate(staff)).toThrow(/TPM メンバー・CEO・Software Engineer メンバーです/);
     const se = { ...w.tpm, env: { ...w.tpm.env, ROSTER_KEY: 't-x7k2', ROSTER_ROLE: 'software-engineer' } };
     expect(migrate(se, { dryRun: true })[0]).toBe(`移す件: 5（${projectName(w.tpm)} 3・-Users-me-projects-web-capture 2）`);
   });
@@ -323,7 +323,19 @@ describe('移した後の見え方と扱い', () => {
     const address = webTpm.ports.launch.runtime.self();
     web.write(`waits/${address.replaceAll(/[^A-Za-z0-9._-]/g, '-')}.jsonc`, { kind: 'pm', text: '回答待ち(PM): 画面の操作', at: 'x', hand: 3 });
     migrate(w.tpm);
-    expect(wait(webTpm, 'pm', '画面の操作', { hand: true })[1]).toMatch(/^台帳の件に寄せた（打ち直し。新しい件にしない）: #6 /);
+    expect(wait(webTpm, 'ceo', '画面の操作', { hand: true })[1]).toMatch(/^台帳の件に寄せた（打ち直し。新しい件にしない）: #6 /);
+    // 寄せても、C2 より前の件の源と tag は書いたままの値（pm-hand）で残る（寄せた値を書き戻さない。t-pdu8）。
+    expect(readIncidentsAsWritten(w.tpm).find(i => i.n === 6)).toMatchObject({ source: 'pm-hand', tags: ['pm-hand'] });
+    expect(readIncidents(w.tpm).find(i => i.n === 6)).toMatchObject({ source: 'ceo-hand', tags: ['ceo-hand'] });
+  });
+
+  test('移しの突き合わせと --undo の書き戻しは、C2 より前の値（pm-hand）の件を、書いたままの値で比べて書き戻す（t-pdu8）', async () => {
+    const { w, web } = await withLegacy();
+    web.write('incidents/1.jsonc', legacy(1, '2026-11-20T04:00:00.000Z', 'tpm', { source: 'pm-hand', type: undefined, tags: ['pm-hand'], text: '画面の操作' }));
+    expect(migrate(w.tpm).at(-1)).not.toMatch(/突き合わせが合いません/);
+    incidentTag(tpmOf(w.tpm, web), '-Users-me-projects-web-capture#1', ['権限']);
+    migrateUndo(w.tpm);
+    expect(web.read('incidents/1.jsonc')).toMatchObject({ n: 1, source: 'pm-hand', tags: ['pm-hand', '権限'] });
   });
 
   test('扱いを決めるのは、件の project の TPM メンバーか Auditor だけ', async () => {

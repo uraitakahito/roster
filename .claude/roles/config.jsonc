@@ -112,7 +112,7 @@
     },
     // レビューのメンバーが試験と build を流す、使い捨ての container と、その専用の network（t-n4j9 の段 3。roster review run・serve が名を字で書いて打つ）。
     // 名の頭は roster-review（container は roster-review-<Key>-<run|serve>-<時刻>、network は roster-review、image は roster-review-<node|rust>:<hash>）。
-    // 自分の課題の使い捨ての物なので、手続きは自由（Product Manager が 2026-11-28 に通した）。消すのは名を書いて 1 つずつ（prune・--all は使わない）。
+    // 自分の課題の使い捨ての物なので、手続きは自由（CEO が 2026-11-28 に通した）。消すのは名を書いて 1 つずつ（prune・--all は使わない）。
     "review": {
       "guard": "free",
       "match": [
@@ -124,13 +124,13 @@
         "container delete roster-review*",
       ],
     },
-    // container の仕組みそのものと、名を取らずにまとめて消す命令（t-9tac）。どれも、castlist（pm-only）の container か volume に届き得る:
+    // container の仕組みそのものと、名を取らずにまとめて消す命令（t-9tac）。どれも、castlist（ceo-only）の container か volume に届き得る:
     // system stop は仕組みごと止め、prune は止めてある container を、volume prune は container の無い volume（作り直しの間の castlist-data-v1 など）を消す。
-    // castlist より緩くできないので pm-only。s・v・n は system・volume・network の略。
+    // castlist より緩くできないので ceo-only。s・v・n は system・volume・network の略。
     // --all・-a・$(…)・xargs で名を書かずに選ぶ stop・kill・rm・volume rm は、guard が、名を書いた項目の動詞から引いて当てる（ここには書かない）。
     // 名を宣言しないこの環境の項目は、語が続けて並ぶ時だけ当たる（間は旗とその値だけ）。container image prune・container exec x make clean は当たらない。
     "container-system": {
-      "guard": "pm-only",
+      "guard": "ceo-only",
       "match": [
         "container system stop",
         "container s stop",

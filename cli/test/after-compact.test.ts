@@ -121,6 +121,11 @@ describe('roster after-compact', () => {
     expect(w.calls).toEqual([]);
   });
 
+  test('設定の欄 title が director の TPM メンバーは、skills/director と skills/tpm の SKILL.md と決まりの path（t-pdu8 の C2）', () => {
+    const w = world({ title: 'director' });
+    expect(afterCompact(() => w.tpm)).toEqual(['文脈を圧縮した。続ける前に、次を Read で読み直す:', `- ${join(skills, 'director', 'SKILL.md')}`, `- ${join(skills, 'tpm', 'SKILL.md')}`, `- ${protocol}`]);
+  });
+
   test('本物の bin/roster: メンバーでない Claude Code の session で打つと、頭の行を出して 0 で終わる', () => {
     const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'roster-after-compact-')));
     const r = spawnSync(join(cli, 'bin', 'roster'), ['after-compact'], { cwd: scratch, encoding: 'utf8', env: { ...withoutRosterEnv(process.env), XDG_STATE_HOME: join(scratch, 'state') } });

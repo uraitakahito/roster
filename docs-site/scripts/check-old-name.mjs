@@ -8,6 +8,10 @@
 // - TPM メンバーを指す値: roster ask tpm・roster wait tpm・--on tpm の 2 語目、引用符で囲んだ 'tpm'（役割の鍵・設定の "guard": "tpm"）
 // TPM メンバーは大文字なので、もとから当たらない。環境変数の古い名（TPM_KEY など。t-6ydg で ROSTER_* に替えた）は OLD_ENV で別に当てる。
 //
+// 利用者の役の前の名 Product Manager（2026-12-25 に CEO に替えた。t-pdu8 の C2）の残りも見る（OLD_CEO）。前の名を説明する 1 行
+// （「前の名は Product Manager」）と、前の値を読む所・その試験（OLD_CEO_FILES）は当てない。記録の値（列 pm_input_at・欄 pmInputAt・
+// 前の人の鍵 tpm.person:product-manager・OpenMetadata の利用者 pm）は小文字なので、もとから当たらない。
+//
 // 見るのは git が追跡する物と add 前の新しい物（check-wording.mjs と同じ数え方）。lockfile と、この file は見ない。
 // cli/gen/ の取った定義（model/）と生成した client（<repo>-client/）も見ない（castlist・artifact-shelf・message-records の release の tag の字で、roster では替えられない。AI-36）。
 import { execFileSync } from "node:child_process";
@@ -31,6 +35,8 @@ const COMMAND_WORDS = [
 
 /** 並べた値の中の tpm を内の名とみなす時に、隣に在るはずの値（役割・待ちの相手・手続き・状態の種類）。 */
 const PEERS = [
+  "ceo",
+  "ceo-only",
   "pm",
   "review",
   "work",
@@ -77,7 +83,7 @@ const INNER = [
     `(?<=(?:${PEERS})[ \\t]*[|・][ \\t]*)tpm(?![\\w-])|(?<![\\w-])tpm(?=[ \\t]*[|・][ \\t]*(?:${PEERS})(?![\\w-]))`,
     "g",
   ),
-  /(?<=PM の手 |前: #1 |役割は |）は )tpm(?![\w-])/g,
+  /(?<=(?:PM|CEO) の手 |前: #1 |役割は |）は )tpm(?![\w-])/g,
   /(?<=['"\s])tpm(?=: turn=)/g,
   /(?<![\w-])tpm(?=\.[`\s-]|\\\.)/g,
   /(?<=\\\/)tpm(?=\/)/g,
@@ -122,15 +128,49 @@ const OLD_ENV_FILES = new Set([
 ]);
 const OLD = /(?<![A-Za-z0-9_])tpm(?![A-Za-z0-9_])/;
 
+/** 利用者の役の前の名（字・命令・見出し・状態の字）。 */
+const OLD_CEO =
+  /Product Manager|roster[ \t]+(?:ask|wait)[ \t]+pm(?![\w-])|【ask-pm】|回答待ち\(PM\)/;
+/** 前の名を説明する字（当てる前に外す）。protocol.md の前の名の 1 行は、行ごと外す。 */
+const CEO_INNER = [
+  /^CEO の前の名は Product Manager（PM）。.*$/g,
+  /前の名は? ?(?:Product Manager|【ask-pm】)/g,
+];
+/** code にだけ掛ける内の名: 前の roster が書いた値を試験が置く字（'回答待ち(PM): …'・'【ask-pm】'）。 */
+const CODE_CEO_INNER = [/(['"`])(?:回答待ち\(PM\)|【ask-pm】)[^'"`\n]*\1/g];
+/** 前の名をわざと書く file（前の値・前の名の命令を読む所と、その試験）。 */
+const OLD_CEO_FILES = new Set([
+  "cli/src/renamed.ts",
+  "cli/test/renamed.test.ts",
+  "cli/test/cli.test.ts",
+  // 記録した Archify の出力（cli/test/fixtures/archify/sequence-light.svg）の字を引く試験
+  "cli/test/figure.test.ts",
+  "cli/test/figure-draft.test.ts",
+  "cli/test/figure-chrome.test.ts",
+]);
+/** 前の名を書いたまま残す物: 記録した Archify の出力（試験の fixture。描いた時の字のまま）。 */
+const OLD_CEO_DIRS = /^cli\/test\/fixtures\//;
+
 /** 1 つの file の字を見て、古い名が残る行を返す。 */
 export function checkOldName(file, text) {
   const rules = CODE.test(file) ? [...INNER, ...CODE_INNER] : INNER;
+  const ceoRules = CODE.test(file)
+    ? [...CEO_INNER, ...CODE_CEO_INNER]
+    : CEO_INNER;
+  const ceoChecked = !OLD_CEO_FILES.has(file) && !OLD_CEO_DIRS.test(file);
   const errors = [];
   text.split("\n").forEach((line, i) => {
     const rest = rules.reduce((s, re) => s.replace(re, ""), line);
     if (OLD.test(rest))
       errors.push(
         `${file}:${i + 1}: 道具の古い名 tpm がある（roster に替える。内の名なら check-old-name.mjs の INNER に足す）: ${line.trim()}`,
+      );
+    if (
+      ceoChecked &&
+      OLD_CEO.test(ceoRules.reduce((s, re) => s.replace(re, ""), line))
+    )
+      errors.push(
+        `${file}:${i + 1}: 利用者の役の前の名（Product Manager・roster ask pm など）がある（CEO・roster ask ceo に替える。前の名をわざと書く file なら check-old-name.mjs の OLD_CEO_FILES に足す）: ${line.trim()}`,
       );
     if (!OLD_ENV_FILES.has(file) && OLD_ENV.test(line))
       errors.push(
@@ -169,6 +209,12 @@ const MUST_HIT = [
   ["a.md", "export TPM_MODEL=claude-fable-5-2"],
   ["a.ts", "envOf(env, 'KEY') || env.TPM_KEY"],
   ["a.md", "`TPM_RAW=1` を付ける"],
+  ["a.md", "Product Manager に確かめる"],
+  ["a.md", "`roster ask pm --url <URL>`"],
+  ["a.md", "TPM メンバーに【ask-pm】が行き"],
+  ["a.md", '`roster wait pm "<何を>"`'],
+  ["a.md", "状態が `回答待ち(PM): <何を>` になり"],
+  ["a.ts", "expect(text).toBe('Product Manager に聞く')"],
 ];
 const MUST_PASS = [
   ["a.md", 'roster ask tpm "…"'],
@@ -182,6 +228,14 @@ const MUST_PASS = [
     "join(env.XDG_STATE_HOME || join(homedir(), '.local', 'state'), 'tpm')",
   ],
   ["a.md", "tpm.person:product-manager・tpm.key・tpm.role・tpm.<project>"],
+  ["a.md", "CEO の前の名は Product Manager（PM）。"],
+  ["a.md", "前の名 Product Manager の記録"],
+  ["a.md", "列 pm_input_at・欄 pmInputAt"],
+  ["a.md", "OpenMetadata の利用者 pm"],
+  ["cli/src/renamed.ts", "[['回答待ち(PM): ', 'ceo']]"],
+  ["a.ts", "{ kind: 'pm', text: '回答待ち(PM): 画面の操作' }"],
+  ["a.ts", "test('前の名【ask-pm】の行も同じに読む', …)"],
+  ["cli/test/fixtures/archify/a.svg", "要れば Product Manager に聞く"],
   ["a.ts", "`tpm.${key}`"],
   ["a.md", "最初の入力 /tpm"],
   ["a.md", "skills/tpm/SKILL.md"],
@@ -194,6 +248,7 @@ const MUST_PASS = [
   ["a.ts", "function painting(tpm: Context)・{ tpm: { turn: 'pm-wait' } }"],
   ["a.md", "待ちの相手（pm・review・tpm。既定は pm）"],
   ["a.md", "--on <pm|review|tpm>"],
+  ["a.md", 'roster wait <work|ceo|tpm> "<何を>"'],
   ["a.md", "（メンバーは課題の Key、TPM メンバーは tpm）"],
   ["a.md", "（メンバーは課題の Key、TPM メンバーは `tpm`）"],
   ["a.md", "tpm.role=tpm・role:tpm"],
@@ -234,6 +289,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     process.exit(1);
   }
   console.log(
-    `✓ check-old-name: ${files.length} file に道具の古い名 tpm は無い`,
+    `✓ check-old-name: ${files.length} file に道具の古い名 tpm と、利用者の役の前の名 Product Manager は無い`,
   );
 }

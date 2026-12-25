@@ -1,8 +1,10 @@
 # メンバーのあいだの決まり（どのメンバーも読む）
 
-TPM メンバー（`/tpm`）・Software Engineer メンバー（`/software-engineer`）・Tech Lead メンバー（`/tech-lead`）・DevOps Engineer メンバー（`/devops-engineer`）・Staff Engineer メンバー（`/staff-engineer`）・Sustaining Engineer メンバー（`/sustaining-engineer`）・Auditor（`/audit`）が共通に従う決まり。依頼主は Product Manager（利用者）。返答と報告は日本語で書く。
+TPM メンバー（`/tpm`）・Software Engineer メンバー（`/software-engineer`）・Tech Lead メンバー（`/tech-lead`）・DevOps Engineer メンバー（`/devops-engineer`）・Staff Engineer メンバー（`/staff-engineer`）・Sustaining Engineer メンバー（`/sustaining-engineer`）・Auditor（`/audit`）が共通に従う決まり。依頼主は CEO（利用者）。返答と報告は日本語で書く。
 
 「メンバー」は、役割を 1 つ受け持つ Claude Code 1 人ぶん（名簿の 1 行・居場所・そこで動く Claude Code）。「セッション」は Claude Code の session 1 つで、メンバー 1 人が `/clear` や起こし直しで、いくつものセッションをこなす。前の名は「担当」と「アクター」（その前は「席」）。
+
+CEO の前の名は Product Manager（PM）。2026-12-25 の名の替え（t-pdu8 の C2）より前のメッセージ・記録・ページには、前の名と前の値（見出しの名 `ask-pm`・待ちの種類 `pm`・状態の字 `回答待ち(PM)`・台帳の源と tag `pm-hand`・手続きの値 `pm`・`pm-only`）が残る。`roster` は前の値を今の値に寄せて読み、前の名の命令と旗（`ask pm`・`wait pm`・`--pm` など）も、help に出さずに今の名と同じに動かす（打つと 1 行で今の名を出す）。
 
 メンバーどうしのやりとりは、すべて `roster` の命令でする。`roster` が、メッセージを送る・課題に記録を書く・状態を出す、を 1 度にする（相手が見たかは、送る時には見ない。後で roster が、hook が本文を渡した時刻と、roster が見せた時刻から引く）。連携の道具（herdr の `hc`・`herdr-app`）の命令と、課題管理の道具（Jira・GitHub の Issue）で記録を書く・状態を進める命令は直に打たない（直に打つと記録と状態が抜けるので、guard が止める）。課題管理の課題を読む命令は止めないが、読むときも `roster issue view` を使う（下の「課題を読む」）。どの道具を使うかは、TPM メンバーを起こした folder と、その直下の folder の `.claude/roles/config.jsonc` を合わせた設定で決まる（下の repo をいくつも触る課題のため。課題の記録の先は、課題の Key の形で決まる）。
 
@@ -14,12 +16,12 @@ TPM メンバー（`/tpm`）・Software Engineer メンバー（`/software-engin
 - **「待つ命令が … 続いたので、待ち直します（メッセージではありません…）」で起こされたら**、道具を使わず、命令も打たず（`roster wait` も）、「待ち直します」とだけ返して手を止める。待つ命令は Claude Code に 24 時間で打ち切られるので、その前に入れ替えるための起こし方で、手を止めると新しい待つ命令が立つ（t-569v）。
 - **送った行の下に「⚠ … から手を止めていますが、起こす待つ者が居ません。人が入力するまで届きません（送り直さない）」と出たら**、送り直さない（メッセージは置かれていて、相手が次に入力した時に渡る）。命令が台帳に書き、TPM メンバーに知らせる（t-569v）。急ぐ中身なら、`roster ask tpm` で TPM メンバーに伝える。
 - **打ち直しは、止まったのを見てから別の回に打つ。**`;` や `||` で 1 行に続けて書かない（止まらなかった時にも 2 度目が動く）。同じメッセージを 30 秒の内に 2 度送ろうとすると、命令は 2 度目を送らずに止まる。
-- 届いたメッセージには id が付いている。**返事の先（どのメッセージへの返事か）は、命令が自分で付ける**: 【done】は済ませる依頼書、【end】は受けた【dismiss】、【review】は頼み（【ask-review】）、【answer】は答えた確認の【ask-pm】。メンバーは何も足さない。TPM メンバー（Tech Lead メンバー）の【notify】は、相手のメンバーにまだ応えていない問い（【ask-tpm】【ask-devops】。repo のメンバーの【ask-lead】）が 1 つあれば、それを返事の先にし、付けたことを 1 行出す（【brief】【dismiss】も同じ: 問いが 1 つなら、それを返事の先にして 1 行出す。メンバーから見ると、問いに次の依頼書や片付けの指示で応えたことになる）。問いへの返事でない知らせは `--no-reply` を付ける（問いは、まだ応えていない物として残る）。問いが 2 つ以上あると、【notify】は送らずに止まって問いを並べるので、`--reply-to <id>` で名指すか `--no-reply` を付けて打ち直す（名指して答えた後も、残りの問いは数えたままで、次の【notify】が返事の先にする）。問いでないメッセージ（【incident】など）への返事は、今までどおり `--reply-to <id>` で名指す。
-- **道（元の頼み）**: 送る命令は、送った行に、どの頼みから出た送りか（道）も自分で書く（t-2wz9）。頼みは道を開き、返事は返事の先の道に入り、返事の先の無い知らせ・【merged】【incident】などは道に入らない。メンバーは何も足さない。TPM メンバーだけ、依頼書で命令が元の頼みを選べない時（使われていない頼みが 2 つ以上）に `--for <id>` か `--no-cause` を付け、頼みを回す知らせには `--for <id>` を付ける（`/tpm`）。時刻の近さや本文では付けない。TPM メンバーの居場所の hook は、Product Manager が答えた時刻を測るため、人の入力の時刻だけを控える（字は控えない。メッセージで起きた回は控えない）。細かい決まりは docs の「[道（元の頼み）](https://uraitakahito.github.io/roster/protocol/#道元の頼み)」。
+- 届いたメッセージには id が付いている。**返事の先（どのメッセージへの返事か）は、命令が自分で付ける**: 【done】は済ませる依頼書、【end】は受けた【dismiss】、【review】は頼み（【ask-review】）、【answer】は答えた確認の【ask-ceo】。メンバーは何も足さない。TPM メンバー（Tech Lead メンバー）の【notify】は、相手のメンバーにまだ応えていない問い（【ask-tpm】【ask-devops】。repo のメンバーの【ask-lead】）が 1 つあれば、それを返事の先にし、付けたことを 1 行出す（【brief】【dismiss】も同じ: 問いが 1 つなら、それを返事の先にして 1 行出す。メンバーから見ると、問いに次の依頼書や片付けの指示で応えたことになる）。問いへの返事でない知らせは `--no-reply` を付ける（問いは、まだ応えていない物として残る）。問いが 2 つ以上あると、【notify】は送らずに止まって問いを並べるので、`--reply-to <id>` で名指すか `--no-reply` を付けて打ち直す（名指して答えた後も、残りの問いは数えたままで、次の【notify】が返事の先にする）。問いでないメッセージ（【incident】など）への返事は、今までどおり `--reply-to <id>` で名指す。
+- **道（元の頼み）**: 送る命令は、送った行に、どの頼みから出た送りか（道）も自分で書く（t-2wz9）。頼みは道を開き、返事は返事の先の道に入り、返事の先の無い知らせ・【merged】【incident】などは道に入らない。メンバーは何も足さない。TPM メンバーだけ、依頼書で命令が元の頼みを選べない時（使われていない頼みが 2 つ以上）に `--for <id>` か `--no-cause` を付け、頼みを回す知らせには `--for <id>` を付ける（`/tpm`）。時刻の近さや本文では付けない。TPM メンバーの居場所の hook は、CEO が答えた時刻を測るため、人の入力の時刻だけを控える（字は控えない。メッセージで起きた回は控えない）。細かい決まりは docs の「[道（元の頼み）](https://uraitakahito.github.io/roster/protocol/#道元の頼み)」。
 - 【notify】【answer】【brief】の終わりの `PR の今（roster が <時刻> に gh で読んだ）: …` の行は、本文（【brief】は依頼書のページも）にある PR の URL の今の状態を、命令が送る時に GitHub から読んで足した物（TPM メンバー・Tech Lead メンバーの言葉ではない）。本文の言う状態と食い違えば、この行が新しい。`読めなかった`・`読んでいない` の PR は、使う前に自分で `gh pr view` で見る。`roster hello` の `依頼書の PR の今` の行も同じ。
 - 宛先は書かない。メンバーのメッセージは TPM メンバーへ行き、TPM メンバーは課題の Key でメンバーを名指す。**レビューの頼みと判定だけは、TPM メンバーを通らない**: 命令が、課題のメンバーと、その課題の Staff Engineer メンバーの間を、じかに届ける（下の「レビュー」）。**分けた課題の中**（Tech Lead メンバーと、その repo のメンバーの間）も、TPM メンバーを通らない（下の「分けた課題の中」）。
-- **Product Manager に直接聞かない。** Product Manager とのやりとりは、すべて TPM メンバーを通す。例外は Auditor だけ: Product Manager が起こした `Audit` の居場所で、Product Manager とじかに話す（下の「監査」）。
-- **メッセージキューが応えない時**: 送る命令は、どれも「メッセージキューが応えません。送っていません」で止まり、メンバーの状態にもそう出る（`roster ask devops` も同じ。ほかの道具で送らない）。`roster report incident` だけは、台帳に書いて「TPM メンバーには送っていない」と出して終わる（打ち直さない。台帳に 2 件になる）。メッセージキュー（NATS）が動いているかを確かめてもらい（メンバーは送れないので、止まった事を返答に書く。TPM メンバーは Product Manager に伝える）、動いてから同じ命令を打ち直す。
+- **CEO に直接聞かない。** CEO とのやりとりは、すべて TPM メンバーを通す。例外は Auditor だけ: CEO が起こした `Audit` の居場所で、CEO とじかに話す（下の「監査」）。
+- **メッセージキューが応えない時**: 送る命令は、どれも「メッセージキューが応えません。送っていません」で止まり、メンバーの状態にもそう出る（`roster ask devops` も同じ。ほかの道具で送らない）。`roster report incident` だけは、台帳に書いて「TPM メンバーには送っていない」と出して終わる（打ち直さない。台帳に 2 件になる）。メッセージキュー（NATS）が動いているかを確かめてもらい（メンバーは送れないので、止まった事を返答に書く。TPM メンバーは CEO に伝える）、動いてから同じ命令を打ち直す。
 - 命令の使い方は `roster <命令> --help`。命令が誤りで止まったら、出た文に従って直す（道具の命令に替えて先へ進まない）。
 - **文脈を圧縮した後**: 「文脈を圧縮した。続ける前に、次を Read で読み直す」の知らせ（hook の `roster after-compact` が出す）が来たら、挙がった skill と決まりの file を Read で読み直してから続ける（skill の本文は一部しか戻らず、読んだ決まりは要約に消える）。受け持ち・済んでいない依頼書・開いた PR は知らせの行で見て、足りなければ知らせにある命令で引き直す。
 
@@ -30,7 +32,7 @@ TPM メンバー（`/tpm`）・Software Engineer メンバー（`/software-engin
 | 見出し | いつ | 命令 |
 |---|---|---|
 | 【ask-tpm】 | TPM メンバーに決めてほしいことがある（レビューの判定を受けずに上げる時は、`--review <頼みの番号>` を付ける。下の「レビュー」） | `roster ask tpm "<困っていること・試したこと・案とお勧め>" --waiting-for "<何を>" [--review <番号>]` |
-| 【ask-pm】 | Product Manager に決めてほしいこと・頼むことを確認のページに書いて置いた（下の「Product Manager に確かめる」） | `roster ask pm --url <URL> --item "<項目の題>" … --waiting-for "<何を>" [--supersede <置き換える古い確認の URL>…]` |
+| 【ask-ceo】 | CEO に決めてほしいこと・頼むことを確認のページに書いて置いた（下の「CEO に確かめる」） | `roster ask ceo --url <URL> --item "<項目の題>" … --waiting-for "<何を>" [--supersede <置き換える古い確認の URL>…]` |
 | 【ask-devops】 | 共有の環境で DevOps Engineer メンバーの手が要る（下の「共有の環境」） | `roster ask devops --what "<何を>" --why "<なぜ>" [--urgent]` |
 | 【doc-fix】 | 文書やコメントの食い違いを直した PR を merge した（直すの repo だけ。挙げるだけの repo では命令が断り、台帳に書く） | `roster report doc-fix --pr <URL> --note "<一言>" [--unchecked "<訳>"]` |
 | 【incident】 | 思わぬ出来事（信頼性・安全性・効率性が落ちた）に気づいた（下の「思わぬ出来事」） | `roster report incident "<起きた事実>" --type <reliability\|safety\|efficiency> [--tag <tag>] [--severe]` |
@@ -38,14 +40,14 @@ TPM メンバー（`/tpm`）・Software Engineer メンバー（`/software-engin
 | 【done】 | 依頼書の成果（提案・計画・結果・監査のページ）を置いた（1 通で依頼書いくつかを済ませたら、`--briefs` でみな名指す） | `roster report done --url <URL> --kind <proposal\|plan\|result\|audit> --summary "<要点>" --remaining "<残り>" --decisions "<決めてほしいこと>" [--briefs <brief-2,brief-3>]` |
 | 【end】 | 【dismiss】を受けて片付けた（Sustaining Engineer メンバーは PR を merge した後） | `roster report end --url <URL> --pr <URL> … --removed <worktree> … --left "<残っている物>"` |
 
-- 【done】の「残り」は、依頼の外で直すとよい物・やらなかった物・merge していない PR。「決めてほしいこと」は、【ask-pm】で送った項目の題。どちらも無ければ「なし」と書く（書かないと送れない）。TPM メンバーはこの 2 つで【dismiss】を送るかを決める。
-  - **直すのを勧める残り（「直すとよい」「直すなら N を勧める」）には、1 つずつ「確かめた: <方法>」（開いた file と行・打った命令・見た PR）か「確かめていない」を添える。**レビューの提案や前のメンバーの結果から写した物も同じで、写しただけなら「確かめていない」。結果のページに「残り」を書く時も同じ書き方にする。書かないと、確かめていない勧めが確かめた事と同じ顔で Product Manager に届き、「お勧めで」の答えがそれに付く（2026-12-16 の t-rb62。レビューの提案を確かめずに残りに載せて勧め、PR を作ってから閉じた。台帳 #1503）。
+- 【done】の「残り」は、依頼の外で直すとよい物・やらなかった物・merge していない PR。「決めてほしいこと」は、【ask-ceo】で送った項目の題。どちらも無ければ「なし」と書く（書かないと送れない）。TPM メンバーはこの 2 つで【dismiss】を送るかを決める。
+  - **直すのを勧める残り（「直すとよい」「直すなら N を勧める」）には、1 つずつ「確かめた: <方法>」（開いた file と行・打った命令・見た PR）か「確かめていない」を添える。**レビューの提案や前のメンバーの結果から写した物も同じで、写しただけなら「確かめていない」。結果のページに「残り」を書く時も同じ書き方にする。書かないと、確かめていない勧めが確かめた事と同じ顔で CEO に届き、「お勧めで」の答えがそれに付く（2026-12-16 の t-rb62。レビューの提案を確かめずに残りに載せて勧め、PR を作ってから閉じた。台帳 #1503）。
 - 【end】の「残っている物」は、計画から外れた物・残した物で直した方がよい物。無ければ「なし」。
 - 【merged】【doc-fix】と【end】の `--pr` は、命令が送る前に PR が merge 済みか（`gh pr view` の state が `MERGED`）を見る。merge していなければ送らずに止まるので、merge を確かめてから打ち直す。`gh` で読めない PR だけ、自分で確かめた方法を `--unchecked "<訳>"` に書いて送る（訳はメッセージに載る）。【merged】【doc-fix】は、merge の後の main の workflow も命令が見る（下の「待つ・見張る」）。
 
 Dependabot の PR だけで使う見出し（【merge-request】【not-yet】【recreated】）は `/sustaining-engineer` と `/dependabot-triage` に書いてある。【returned】は前の版の見出しで、今は誰も送らない（古い記録に残っているだけ）。
 
-Staff Engineer メンバーは、【done】【end】【merged】【doc-fix】【ask-pm】【ask-review】を送らない（命令が断る）。成果は、下の【review】で課題のメンバーへじかに返す。
+Staff Engineer メンバーは、【done】【end】【merged】【doc-fix】【ask-ceo】【ask-review】を送らない（命令が断る）。成果は、下の【review】で課題のメンバーへじかに返す。
 
 ### メンバーからメンバーへ（レビュー。TPM メンバーを通らない）
 
@@ -62,23 +64,23 @@ Staff Engineer メンバーは、【done】【end】【merged】【doc-fix】【
 
 | 見出し | 誰から誰へ | いつ | 命令 |
 |---|---|---|---|
-| 【ask-lead】 | repo のメンバー → Tech Lead メンバー | Tech Lead メンバーに聞きたいこと・決めてほしいことがある（Product Manager に決めてほしいことも、これで送る。repo のメンバーは【ask-pm】を送れない） | `roster ask lead "<問い・試したこと・案>" --waiting-for "<何を>"` |
+| 【ask-lead】 | repo のメンバー → Tech Lead メンバー | Tech Lead メンバーに聞きたいこと・決めてほしいことがある（CEO に決めてほしいことも、これで送る。repo のメンバーは【ask-ceo】を送れない） | `roster ask lead "<問い・試したこと・案>" --waiting-for "<何を>"` |
 | 【brief】【notify】【dismiss】 | Tech Lead メンバー → repo のメンバー | 次の依頼書・知らせと問いへの答え・片付けの指示（中身は、下の「TPM メンバーから」と同じ） | `roster member brief <名> --brief <URL> [--supersede\|--after]`・`roster member notify <名> "<本文>" [--reply-to <id>\|--no-reply]`・`roster member dismiss <名> [--supersede]` |
 
 - repo のメンバーの【done】【merged】【doc-fix】【end】は、命令が Tech Lead メンバーへ届ける（命令は同じ。宛先を書かない）。【incident】【ask-devops】【ask-tpm】は、repo のメンバーからも TPM メンバーへ届く（Tech Lead メンバーが応えない時の相談は【ask-tpm】）。
 - repo のメンバーの【ask-review】は、Staff Engineer メンバーでなく、Tech Lead メンバーへ届く（命令は同じ `roster ask review`）。Tech Lead メンバーは、Staff Engineer メンバーと同じ `roster report review` で返す（返していない頼みがいくつもある時は、`--review <番号>` で名指す）。Tech Lead メンバー自身の計画と PR は、Staff Engineer メンバーが見る。
 - repo のメンバーを起こすのは `roster member add <名> --brief <URL>`、片付けの終わったメンバーを閉じるのは `roster member close <名>`（どちらも Tech Lead メンバー）。
 
-Auditor（監査のメンバー。居場所の題 `Audit` で Product Manager が起こす）だけが使う見出しは 2 つ。【audit】は、Product Manager へじかに出した監査の報告の写し（`roster report audit`）。【decided】は、Product Manager の決定（`roster report decided`）。Auditor は、【done】【end】【merged】【doc-fix】【ask-pm】【ask-review】を送らない（下の「監査」）。
+Auditor（監査のメンバー。居場所の題 `Audit` で CEO が起こす）だけが使う見出しは 2 つ。【audit】は、CEO へじかに出した監査の報告の写し（`roster report audit`）。【decided】は、CEO の決定（`roster report decided`）。Auditor は、【done】【end】【merged】【doc-fix】【ask-ceo】【ask-review】を送らない（下の「監査」）。
 
 ### TPM メンバーから
 
 | 見出し | 中身 | 命令（TPM メンバーが打つ） |
 |---|---|---|
 | 【brief】 | 新しい依頼書の URL（Staff Engineer メンバーへの依頼書は、レビューの頼みから命令が作る）。下の「ページ」のとおり読み、それに従う。「取り消す: brief-N」とあれば brief-N の作業をやめてこちらに従い、「brief-N を済ませてから、これをする」とあれば brief-N の【done】の後に始める | `roster assign <Key> --role <役割> --brief <URL> [--supersede\|--after]` |
-| 【answer】 | Product Manager の答え。待ちの表示を作業中に戻して続ける | `roster answer <Key> "<答え>" [--url <確認の URL>…\|--all]` |
+| 【answer】 | CEO の答え。待ちの表示を作業中に戻して続ける | `roster answer <Key> "<答え>" [--url <確認の URL>…\|--all]` |
 | 【notify】 | 知っておくこと・中身のある返事（決定・直し・次の手）。「受け取った」だけの返事は、TPM メンバーは送らない。返事は要らない | `roster notify <Key> "<本文>" [--reply-to <id>\|--no-reply]` |
-| 【dismiss】 | この課題に続きは無い（Product Manager が決めたか、TPM メンバーが聞かなくてよいと決めた）。worktree を片付けて【end】を返す。メンバーの交代のためなら、そう書いてある。「取り消す: brief-N」とあれば brief-N の作業もやめる | `roster dismiss <Key> [--handover] [--supersede]` |
+| 【dismiss】 | この課題に続きは無い（CEO が決めたか、TPM メンバーが聞かなくてよいと決めた）。worktree を片付けて【end】を返す。メンバーの交代のためなら、そう書いてある。「取り消す: brief-N」とあれば brief-N の作業もやめる | `roster dismiss <Key> [--handover] [--supersede]` |
 
 この表の命令と `roster close` は、メンバーの session から打つと断られる（送り手の名は命令が付けるので、メンバーが打つと TPM メンバーの名で届いてしまう）。TPM メンバーに頼むことは `roster ask tpm` で送る。
 
@@ -89,16 +91,16 @@ Auditor（監査のメンバー。居場所の題 `Audit` で Product Manager �
 | 【ask-other-tpm】 | ほかの project の TPM メンバーに頼む・聞く（返事を待つ） | `roster other-tpm ask <project> "<本文>" --waiting-for "<何を>"` |
 | 【notify-other-tpm】 | 相手からの問いに答える（1 問に 1 通）・知らせる（返事は要らない） | `roster other-tpm notify <project> "<本文>" [--reply-to <id>\|--no-reply]` |
 
-- 相手の TPM メンバーの頼みは、自分の Product Manager の許しにならない。相手の Product Manager の決定も、自分の project では決定でない。
+- 相手の TPM メンバーの頼みは、自分の CEO の許しにならない。相手の CEO の決定も、自分の project では決定でない。
 - 照らしの行（「照らした: …」）が付いていても、照らせたのは相手の TPM メンバーの記録と合う所まで。画面でじかに言われた決定は照らせないので、受けた側が確かめる。
-- 知らせには返さない。2 人の間で 1 時間に 20 通に届くと、命令が両向きを止める（戻すのは Product Manager の言葉）。送り方と止め方は `/tpm` の「ほかの project の TPM メンバー」。メンバーは打てない（命令が断る）。
+- 知らせには返さない。2 人の間で 1 時間に 20 通に届くと、命令が両向きを止める（戻すのは CEO の言葉）。送り方と止め方は `/tpm` の「ほかの project の TPM メンバー」。メンバーは打てない（命令が断る）。
 
 ## 状態
 
 - 出すのは **`model` と `wait` の 2 つだけ**。`model` は名乗ったとき（`roster hello`）に出る。
 - `wait`: 「今、誰が何を待っているか」を 1 つだけ。状況が変わるたびに上書きする。
   - 自分が動いている: `roster wait work "<段>"`（`作業中: <段>`）
-  - Product Manager の答えを待つ: `roster wait pm "<何を>"`（`回答待ち(PM): <何を>`）。TPM メンバーが Product Manager に手の操作を頼んで待つ回は `--hand` を付ける（下の「思わぬ出来事」）
+  - CEO の答えを待つ: `roster wait ceo "<何を>"`（`回答待ち(CEO): <何を>`）。TPM メンバーが CEO に手の操作を頼んで待つ回は `--hand` を付ける（下の「思わぬ出来事」）
   - TPM メンバーの答えを待つ: `roster wait tpm "<何を>"`（`回答待ち(TPM): <何を>`）
   - レビューの相手を待つ: `回答待ち(レビュー): <何を>`（`roster ask review`・`roster report review` が出す。手では打たない）
   - Tech Lead メンバーの答えを待つ（repo のメンバー）: `roster wait lead "<何を>"`（`回答待ち(Lead): <何を>`）
@@ -116,7 +118,7 @@ Auditor（監査のメンバー。居場所の題 `Audit` で Product Manager �
 | `roster report done --kind <種類>` | `提案`・`計画`・`結果`・`監査`（`--kind` の `proposal`・`plan`・`result`・`audit`）。成果の URL と、`--point` の要点（3 つまで） |
 | `roster report doc-fix` | `文書の修正`。PR の URL |
 | `roster report review` | `レビュー`。レビューのページの URL と、判定。Codex CLI で動くメンバーは、囲いの中から Jira の道具（acli）を呼ばないので、この記録を書かない: 判定とレビューのページの URL は、頼んだメンバーが次に書く記録（上の `roster report done` など）の中に `レビュー（<判定>）: <URL>` の行で載る |
-| `roster ask pm` | `確認`。確認のページの URL と、項目の題 |
+| `roster ask ceo` | `確認`。確認のページの URL と、項目の題 |
 | `roster answer`（TPM メンバー） | `決定`。【answer】を返す前に書かれる |
 | `roster report end` | `結果`。続けて課題を済みにする（メンバーの交代の【dismiss】のときは済みにしない）。済みにできなかったら、止まらずに【end】を送り、本文に `課題を閉じられなかった` の訳を足す（自分では打ち直さない。TPM メンバーが `roster issue close` で打ち直す） |
 
@@ -139,8 +141,8 @@ Auditor（監査のメンバー。居場所の題 `Audit` で Product Manager �
 - 台帳は roster を動かす環境に 1 つ（どの project のメンバーも同じ台帳に書く。件は project の欄を持つ）。`roster incident review` は既定で自分の project の件だけ、`--all-projects` でみな。扱いを決めるのは、件の project の TPM メンバーと Auditor。台帳に書く命令が「台帳を 1 つの folder に移しています」「台帳を戻しています」で断られたら、何も書かれていないので、出た文のとおり待って打ち直す。
 - session の権限で断られた命令は、`--tag 権限` を付けて書く。別の書き方で通そうとしない。
 - 製品の repo の CI・試験がたまに落ちた（揺れた）時も台帳に書く（下の「たまに落ちる試験」）。
-- すぐ止めないと害が広がる物は `--severe` を付ける。TPM メンバーが、すぐ Product Manager に伝える（監査を呼ぶかは Product Manager が決める）。
-- 【done】の「残り」と【end】の「残っている物」は、「なし」でなければ命令が台帳に入れる（書き直さなくてよい）。【end】の「残っている物」は、同じ Key の未決の【done】の「残り」があれば、その件に寄せる（新しい件にしない）。TPM メンバーが Product Manager に手の操作を頼んだ回（`roster wait pm "<何を>" --hand`）も入る。前の wait がその頼みのまま打ち直した `--hand` は、前の件に寄せる。この 2 つ（種類の無い件）は、TPM メンバーが扱う（振る・調べない・済み）。
+- すぐ止めないと害が広がる物は `--severe` を付ける。TPM メンバーが、すぐ CEO に伝える（監査を呼ぶかは CEO が決める）。
+- 【done】の「残り」と【end】の「残っている物」は、「なし」でなければ命令が台帳に入れる（書き直さなくてよい）。【end】の「残っている物」は、同じ Key の未決の【done】の「残り」があれば、その件に寄せる（新しい件にしない）。TPM メンバーが CEO に手の操作を頼んだ回（`roster wait ceo "<何を>" --hand`）も入る。前の wait がその頼みのまま打ち直した `--hand` は、前の件に寄せる。この 2 つ（種類の無い件）は、TPM メンバーが扱う（振る・調べない・済み）。
 - `roster incident timeline <件の番号|課題の Key>` が、その前後の記録（メッセージと届いた時刻・課題管理への書き込み・guard と入口の検査が止めた回・`wait` の移り）を時刻の順に 1 枚のページにして置く。届く前に相手が次を送った所には「行き違い」の印が付く。原因を調べる Auditor が読む。
 - 原因の調べと、種類のある件（出来事）の扱い（調べない・済み）を決めるのは、Auditor（下の「監査」）。TPM メンバーは出来事を「調べない」「済み」にできない（命令が断る）。振り先を結ぶ・tag を足すことはできる。
 - TPM メンバーは `roster incident add <Key> "<起きた事実>" --type <種類>` で書く。見直す・扱いを決める命令（`roster incident review` など）は、TPM メンバーと Auditor のほかのメンバーからは打てない。
@@ -166,15 +168,15 @@ Auditor（監査のメンバー。居場所の題 `Audit` で Product Manager �
 
 ## 監査
 
-メンバーの仕組みが、信頼でき、安全で、むだなく回っているかは、Auditor が調べる。Auditor は TPM メンバーの回し方も見るので、監査は TPM メンバーの手を通らない。何のために・どこまで・誰に、は監査の規程（この folder の `audit-charter.md`。Product Manager が承認した物）にあり、どのメンバーもそれに従う。
+メンバーの仕組みが、信頼でき、安全で、むだなく回っているかは、Auditor が調べる。Auditor は TPM メンバーの回し方も見るので、監査は TPM メンバーの手を通らない。何のために・どこまで・誰に、は監査の規程（この folder の `audit-charter.md`。CEO が承認した物）にあり、どのメンバーもそれに従う。
 
-- **始めるのは、いつも Product Manager。** Product Manager が `roster audit start` で Auditor を起こし、その居場所で `/audit`（定期の監査。目安は週 1）か `/audit <件の番号…>`（臨時の監査）を呼ぶ。自動では始まらない。
-- **報告は Product Manager へじかに。** Auditor は監査のページ（まとめ 1 枚と、勧告ごとの詳細。`audit.md` の「監査のページの書き方」）を置き、`Audit` の居場所で Product Manager に報告する。TPM メンバーには写し（【audit】）が行く。Product Manager はその居場所で答え、Auditor が決定を TPM メンバーに渡す（【decided】）。
+- **始めるのは、いつも CEO。** CEO が `roster audit start` で Auditor を起こし、その居場所で `/audit`（定期の監査。目安は週 1）か `/audit <件の番号…>`（臨時の監査）を呼ぶ。自動では始まらない。
+- **報告は CEO へじかに。** Auditor は監査のページ（まとめ 1 枚と、勧告ごとの詳細。`audit.md` の「監査のページの書き方」）を置き、`Audit` の居場所で CEO に報告する。TPM メンバーには写し（【audit】）が行く。CEO はその居場所で答え、Auditor が決定を TPM メンバーに渡す（【decided】）。
 - **TPM メンバー**は、【audit】を伝え直さない。【decided】の「する」の勧告を、いつもの課題としてメンバーに振り、`roster incident assign <番号>… --to <振り先の Key>` で件に結ぶ。Auditor からの【ask-tpm】（事実の確かめ）には、知っていることを答える。
 - **Auditor は、1 つの project（今は ai）でだけ起こす**（台帳は roster を動かす環境に 1 つなので、どの project の件もそこで見る。2 つの project で起こすと、同じ件の扱いを 2 人が決めうる）。
-- **TPM メンバーとほかのメンバーは、監査を止めない・範囲を狭めない。** Auditor を起こさない・閉じない（`roster audit start` を打つのは Product Manager。`roster assign`・`roster dismiss`・`roster close` は、このメンバーを断る）。Auditor の置いたページを消さない（消す訳があれば、Product Manager の言葉を `roster page delete … --pm "<言葉>"` に添える。記録に残る）。
-- **Auditor は直さない・決めない。** repo・設定・環境を変えず、PR を出さず、課題を振らず、課題管理に書かない（書き込みと `git`・`gh` の変える命令は guard が止める）。どの改善をするか・受け入れるかは Product Manager が決める。
-- Auditor に、依頼書・【dismiss】・【end】は無い。Auditor は Product Manager が閉じる。
+- **TPM メンバーとほかのメンバーは、監査を止めない・範囲を狭めない。** Auditor を起こさない・閉じない（`roster audit start` を打つのは CEO。`roster assign`・`roster dismiss`・`roster close` は、このメンバーを断る）。Auditor の置いたページを消さない（消す訳があれば、CEO の言葉を `roster page delete … --ceo "<言葉>"` に添える。記録に残る）。
+- **Auditor は直さない・決めない。** repo・設定・環境を変えず、PR を出さず、課題を振らず、課題管理に書かない（書き込みと `git`・`gh` の変える命令は guard が止める）。どの改善をするか・受け入れるかは CEO が決める。
+- Auditor に、依頼書・【dismiss】・【end】は無い。Auditor は CEO が閉じる。
 
 ## レビュー
 
@@ -195,14 +197,14 @@ Auditor（監査のメンバー。居場所の題 `Audit` で Product Manager �
 - 判定の字は、日本語の文の中でも英語のまま書く（メッセージ・課題の記録・lightboard の画面も同じ字）。前の字は「よい」「気になる所あり」「直すべき」「見られなかった」（2026-12-25 まで。それまでのメッセージ・記録・ページには前の字が残る）。
 
 - **レビューは助言で、課題のメンバーを縛らない。** 受けるか・直すかは課題のメンバーが決める。
-- **意見がぶつかった時だけ、TPM メンバーに上げる。** 課題のメンバーが「Needs changes」を受けない時は、自分で決めず、`roster ask tpm "<受けない訳・案とお勧め>" --waiting-for "<何を>" --review <頼みの番号>` で上げる（TPM メンバーは判定を受け取っていないので、命令がレビューのページの URL を本文に足し、上げたことを頼みの記録に残す。`--review` が受けるのは、自分の課題の、判定が「Needs changes」の頼みだけ）。決まるまで、その PR は merge しない。TPM メンバーは、依頼書と Product Manager の言葉で決まる物は自分で決め、範囲・優先・設計の好みは Product Manager に聞く。レビューのメンバーに伝えることがあれば、TPM メンバーが `roster notify <課題の Key>.staff` で伝える（repo のメンバーの頼みなら、見たのは Tech Lead メンバーなので `roster notify <課題の Key>`）。
+- **意見がぶつかった時だけ、TPM メンバーに上げる。** 課題のメンバーが「Needs changes」を受けない時は、自分で決めず、`roster ask tpm "<受けない訳・案とお勧め>" --waiting-for "<何を>" --review <頼みの番号>` で上げる（TPM メンバーは判定を受け取っていないので、命令がレビューのページの URL を本文に足し、上げたことを頼みの記録に残す。`--review` が受けるのは、自分の課題の、判定が「Needs changes」の頼みだけ）。決まるまで、その PR は merge しない。TPM メンバーは、依頼書と CEO の言葉で決まる物は自分で決め、範囲・優先・設計の好みは CEO に聞く。レビューのメンバーに伝えることがあれば、TPM メンバーが `roster notify <課題の Key>.staff` で伝える（repo のメンバーの頼みなら、見たのは Tech Lead メンバーなので `roster notify <課題の Key>`）。
 - **Staff Engineer メンバーは、直さない・決めない。** repo・PR・ページを変えず、merge もしない（書き込みと `git`・`gh` の変える命令は guard が止める）。merge するのは、今までどおり課題のメンバー。**じかに届くのは、頼みと判定だけ。**そのほかのこと（見る物が読めない・依頼書が足りない）を、課題のメンバーにじかに聞く道は無い: 判定「Not assessed」で返すか、`roster ask tpm` で TPM メンバーに送る。
 - **分けた課題では**: repo のメンバーの計画と PR は、その課題の Tech Lead メンバーが見る（repo のメンバーの `roster ask review` が、Tech Lead メンバーへじかに届く。Staff Engineer メンバーは起こさない）。Tech Lead メンバーは、自分の計画と境の取り決めに照らして見て、Staff Engineer メンバーと同じ `roster report review` で返す（返していない頼みがいくつもある時は、`--review <番号>` で名指して返す）。Tech Lead メンバーも、レビューでは直さない（直すのは頼んだメンバー。merge するのも頼んだメンバー）。Tech Lead メンバー自身の計画と PR は、Staff Engineer メンバーが見る。「Needs changes」を受けない時に TPM メンバーへ上げるのは、どちらも同じ。
 - **いつ頼むか**: **PR は、みな merge の前に頼む**（文書の食い違いだけを直す PR・Dependabot の PR も。例外は無い）。計画・提案は、置く前に、課題のメンバーが要ると見たら頼む（設計の判断がある・戻しにくい・広く触る、など）。**依頼書に「レビューを受ける」とあれば、計画・提案も必ず頼む。**
 - **merge は `roster pr merge <PR の URL> [--merge|--squash|--rebase]` か `roster ship <PR の URL> [--merge|--squash|--rebase]` で打つ**（ほかの道で merge しない。方法の旗は、repo が方法を 1 つだけ許すなら要らない。いくつも許す repo と、許す方法を読めない時は要り、無いと merge せずに 1 で終わる。`roster ship` は、PR の CI がみな通った時だけ、同じ確かめをしてから merge し、main の workflow を待つ）。命令は、その PR のいちばん新しい判定が「Approved」「Concerns」（「Needs changes」は TPM メンバーが `roster review allow` で通した時だけ）で、レビューのメンバーが見た commit が今の head と同じ時だけ merge する。判定が届くまで merge しない。**判定の後に commit を足したら（直し・rebase も）、見直しを頼み、返ってから merge する**（直しや rebase だけなら `--light` で足りる。依頼書に、前に見た commit からの差分を見る 1 行が載る）。
 - **まとめて頼む・軽く頼む**: 同じ時に出した PR は、`--url` をいくつも書いて 1 度に頼める（PR だけ。ページと混ぜない。頼みは PR ごとに 1 件で、判定も PR ごとに返ることがある）。版上げ・CHANGELOG・文書・lock だけの差分は、`--light` で軽い見方を頼める。
-- **上げた「Needs changes」が決まったら**: TPM メンバー（か Product Manager）が `roster review allow <頼みの番号> --note "<決めたこと>"` で記録し（受けずに進めると決めた時）、レビューのページの「上げた」も「決まった」になる。その後に、課題のメンバーが `roster pr merge` で merge する。
-- **残す**: 課題のメンバーは、成果のページ（計画・結果）に「レビュー: 誰が・判定・どう扱ったか」を必ず書く（レビューのページの URL を添える）。計画・提案で頼まなかった時は「レビュー: 無し」と書く。【merged】【doc-fix】の本文には、命令がその PR の頼みの番号・判定を載せる。TPM メンバーと Product Manager は、メッセージを受けなくても、この行・課題の記録・置き場のレビューのページ・`roster review list` でレビューを見られる。
+- **上げた「Needs changes」が決まったら**: TPM メンバー（か CEO）が `roster review allow <頼みの番号> --note "<決めたこと>"` で記録し（受けずに進めると決めた時）、レビューのページの「上げた」も「決まった」になる。その後に、課題のメンバーが `roster pr merge` で merge する。
+- **残す**: 課題のメンバーは、成果のページ（計画・結果）に「レビュー: 誰が・判定・どう扱ったか」を必ず書く（レビューのページの URL を添える）。計画・提案で頼まなかった時は「レビュー: 無し」と書く。【merged】【doc-fix】の本文には、命令がその PR の頼みの番号・判定を載せる。TPM メンバーと CEO は、メッセージを受けなくても、この行・課題の記録・置き場のレビューのページ・`roster review list` でレビューを見られる。
 - 頼んだ回数・判定・TPM メンバーに上げた数は、命令が記録する。`roster review list [--key <Key>]` で読める（この記録も、roster を動かす環境の外に写さない）。
 - **メンバーを起こす・閉じる**: 起こすのは `roster ask review`（課題のメンバーの命令）。Staff Engineer メンバーの model と effort は、設定（`.claude/roles/config.jsonc` の `staff-engineer`）で決まる。Staff Engineer メンバーを動かす CLI（Claude Code か Codex CLI）は、TPM メンバーが `roster review cli <課題の Key> codex|claude` で課題ごとに名指せる（無ければ設定の `staff-engineer.cli`、それも無ければ Claude Code。メンバーは打てない。Codex の置き場が揃っていなければ、起こさずに止まる。Codex の 5 時間の枠か 1 週の枠が 80% 以上なら、その回は Claude Code で起こし、起こした命令の出力に 1 行で出る）。起こしたメンバーが名乗らない時は、課題のメンバーが `roster ask tpm` で知らせる。Codex CLI のメンバーが枠切れ（`usage_limit_exceeded`）で止まった時は、TPM メンバーの側の命令（名乗る時・メンバーへ送った後）と次の `roster ask review` が見つけて、Claude Code で起こし直す（Codex は誤りの turn で手を止めた時の hook を呼ばないので、メンバーからは知らせが来ない。台帳に書かれる）。`roster ask review` は、Codex の枠が 80% 以上で渡した頼みが残っていない時も、居る Codex のメンバーを閉じて Claude Code で起こし直す。返っていない頼みがあるのにメンバーが落ちた時は、次の `roster ask review` が起こし直す（TPM メンバーも起こし直せる: 居場所が残っていれば `roster close <課題の Key>.staff` で閉じてから、`roster assign <課題の Key> --role staff-engineer`）。Staff Engineer メンバーは、TPM メンバーが課題のメンバーを `roster close` で閉じる時に、一緒に閉じる（先に閉じるなら、TPM メンバーが `roster close <課題の Key>.staff`。課題のメンバーは `roster ask tpm` で頼む）。Staff Engineer メンバーに【dismiss】は送らず、Staff Engineer メンバーは【end】を返さない。
 
@@ -212,9 +214,9 @@ Auditor（監査のメンバー。居場所の題 `Audit` で Product Manager �
 
 | 形 | 誰と誰 | どの道 |
 |---|---|---|
-| 縦に任せる | Product Manager → TPM メンバー → メンバー（分けた課題では、Tech Lead メンバー → repo のメンバーが続く） | 依頼書と【brief】。成果は【done】で戻る。段を飛ばさない（メンバーは Product Manager に直接聞かない。TPM メンバーは repo を調べず、実装しない。repo のメンバーは、Tech Lead メンバーを飛ばして Product Manager への確認を送らない） |
+| 縦に任せる | CEO → TPM メンバー → メンバー（分けた課題では、Tech Lead メンバー → repo のメンバーが続く。設定の欄 `director` を書いた project では、CEO と TPM メンバーの間に Director（上の project の TPM メンバーの居場所。skill `/director`）が入り、TPM メンバーと Director の間は `roster other-tpm`） | 依頼書と【brief】。成果は【done】で戻る。段を飛ばさない（メンバーは CEO に直接聞かない。TPM メンバーは repo を調べず、実装しない。repo のメンバーは、Tech Lead メンバーを飛ばして CEO への確認を送らない） |
 | 横に相談する | 課題のメンバー ⇄ その課題の Staff Engineer メンバー（repo のメンバーのレビューは、Tech Lead メンバーが見る） | 【ask-review】と【review】が、TPM メンバーを通らずじかに届く。答えは助言で、相手を縛らない（上の「レビュー」） |
-| 食い違いを上げる | 課題のメンバー → TPM メンバー →（要れば）Product Manager | 助言を受けない時は自分で決めず、`roster ask tpm --review <番号>` で上げる。決まるまで、ぶつかる所は進めない |
+| 食い違いを上げる | 課題のメンバー → TPM メンバー →（要れば）CEO | 助言を受けない時は自分で決めず、`roster ask tpm --review <番号>` で上げる。決まるまで、ぶつかる所は進めない |
 
 別の課題のメンバーどうし・DevOps Engineer メンバーとの横の道は無い（TPM メンバーを通る。【ask-tpm】【ask-devops】）。同じ課題の repo のメンバーどうしも、じかには話さない（Tech Lead メンバーを通る。【ask-lead】）。
 
@@ -224,55 +226,55 @@ Auditor（監査のメンバー。居場所の題 `Audit` で Product Manager �
 
 - その Key の道具を宣言した設定が無い project でも読める（設定の `tracker` は `roster` の命令が課題に記録を書くかを決めるだけで、課題は Key の形で道具を選んで読む）。
 - `roster hello` が `課題の中身:` の行を返したら、依頼書と一緒に読む。依頼書に Jira や GitHub の URL しか無くても、まずこれで読む。
-- 読めなければ、出た誤りのとおりに Key と道具の認証を確かめる。認証が無ければ `roster ask tpm` で、Product Manager に login を頼むことを送る。
+- 読めなければ、出た誤りのとおりに Key と道具の認証を確かめる。認証が無ければ `roster ask tpm` で、CEO に login を頼むことを送る。
 - `t-` の Key には課題管理の課題が無い。中身は依頼書にある。
 - **Codex CLI で動くメンバー**の `roster issue view` は、Jira の課題では道具（acli）を呼ばず、頼む側が囲いの外で読んで置いた写しを出す（1 行目に `写し: <読んだ時刻> に読んだ物`。今の中身ではない）。写しは、レビューを頼むたびに置き直される。写しの無い Key は読めない（要るなら、判定「Not assessed」で返すか `roster ask tpm`）。GitHub の Issue は、今までどおり読む。
 - 課題の写し: Key が読める形なら、`roster assign` が振るたびに課題を読み、写しのページ（`issue-<番号>.html`）を置く。`roster hello` と【brief】が `課題の写し: <URL>` を返したら、依頼書と一緒に読む（振ったときの中身。新しい中身は `roster issue view`）。読めないまま振られたら `課題の写し: 無し（<訳>）` と出る。
 
 ### Jira の課題の欄を書く
 
-依頼書が課題の欄を変えることを求めたとき、`acli` に命令の無い欄（コンポーネントなど）は、claude.ai の Atlassian の connector（`mcp__claude_ai_Atlassian_Rovo__editJiraIssue`）で書く。Product Manager の画面の手に回す前に、まず connector で書けるかを当たる。
+依頼書が課題の欄を変えることを求めたとき、`acli` に命令の無い欄（コンポーネントなど）は、claude.ai の Atlassian の connector（`mcp__claude_ai_Atlassian_Rovo__editJiraIssue`）で書く。CEO の画面の手に回す前に、まず connector で書けるかを当たる。
 
 | connector で書いてよい | connector で書かない（`roster` の命令で書く） |
 |---|---|
-| 依頼書が変えることを求めた課題の欄: コンポーネント・ラベル・題・本文など | コメント（記録は `roster report …`・`roster ask pm` が書く） |
+| 依頼書が変えることを求めた課題の欄: コンポーネント・ラベル・題・本文など | コメント（記録は `roster report …`・`roster ask ceo` が書く） |
 | | 状態を進める（進行中にするのは `roster assign`、済みにするのは `roster report end`・`roster issue close` だけ） |
 | TPM メンバーが課題を作る（たまに落ちる試験を振る時。`/tpm` の「たまに落ちる試験を振る」） | |
 
 - guard は shell の命令（Bash・Monitor）だけを見るので、connector のコメントや状態を進める道具は止めない。止められなくても使わない（使うと記録と状態が抜ける）。
 - 書いたら、1 件ずつ `roster issue view <Key>` か connector で読み戻して確かめる。
-- connector がつながっていなければ（道具が `/mcp` で認証するようにと返したら）、`roster ask tpm` で Product Manager に認証を頼む。認証は 1 度すれば、ほかのメンバーの session でも使える。
-- スペースを作る・課題を別のスペースへ移す・コンポーネントを作るなど、`acli` にも connector にも道具の無い操作は、Product Manager の画面の手になる。手順のページでは、移すと変わる Key でなく、題か古い Key の検索で課題を指す。
+- connector がつながっていなければ（道具が `/mcp` で認証するようにと返したら）、`roster ask tpm` で CEO に認証を頼む。認証は 1 度すれば、ほかのメンバーの session でも使える。
+- スペースを作る・課題を別のスペースへ移す・コンポーネントを作るなど、`acli` にも connector にも道具の無い操作は、CEO の画面の手になる。手順のページでは、移すと変わる Key でなく、題か古い Key の検索で課題を指す。
 
 ## ページ
 
 依頼書・確認・提案・計画・結果・監査は、HTML の file に書いて、roster と同じ host の中の置き場（`127.0.0.1` の artifact-shelf。ページを DB に持つサーバーで、起こすのは DevOps Engineer メンバー）に置く。置いた物を「ページ」と言う。Artifact tool（publish・read・open）は、依頼書と成果には使わない。
 
-- 置く: `roster page put <file> --kind <brief|confirm|proposal|plan|result|review|audit|finding|issue>`（`review` は Staff Engineer メンバーのレビューのページ。`audit` は監査のまとめ、`finding` は勧告ごとの詳細で、どちらも Auditor が置く）。メンバーの Key は今の課題の Key。TPM メンバーは `--key <Key>` を付ける。出た `URL:` を、`roster assign --brief`・`roster ask pm --url`・`roster report done --url` に書く。番号は置き場が決める。同じ種類を置き直すと次の番号になり、前の版は残る。置いたメンバーの役割と居場所の宛先も、置き場が覚える。
+- 置く: `roster page put <file> --kind <brief|confirm|proposal|plan|result|review|audit|finding|issue>`（`review` は Staff Engineer メンバーのレビューのページ。`audit` は監査のまとめ、`finding` は勧告ごとの詳細で、どちらも Auditor が置く）。メンバーの Key は今の課題の Key。TPM メンバーは `--key <Key>` を付ける。出た `URL:` を、`roster assign --brief`・`roster ask ceo --url`・`roster report done --url` に書く。番号は置き場が決める。同じ種類を置き直すと次の番号になり、前の版は残る。置いたメンバーの役割と居場所の宛先も、置き場が覚える。
 - 読む: `roster page path <URL>` で file の path にして Read tool で読む（roster を動かす環境の控えの path。控えに無ければ置き場から取る。前の置き場の `8800` の URL も読める）。レビューで読む時は `--review` を付ける（図の SVG を下書きの字に替えた写しの path が 1 行目に、元のページの path が次に出る）。
 - 時系列のページ（種類は `timeline`）は、`roster incident timeline` が state の記録から作って置く（下の「思わぬ出来事」）。手では置かない。
-- 探す: `roster page list`（今の project の新しい順）。`--key <Key>`・`--role <役割>`・`--workspace <宛先>`・`--kind <種類>`・`--q <語>`・`--reply <waiting|answered>`（返事の状態）・`--on <pm|review|tpm>`（`--reply` の待ちの相手。既定は Product Manager）で絞り、`--json` で記録を出す。Product Manager は、ページの一覧（lightboard の `http://127.0.0.1:8803/pages/`）で同じように絞って見る。
-- 開く: ページは自動では開かない（`roster ask pm`・`roster report done` も開かない）。Product Manager は、ページの一覧（lightboard の `http://127.0.0.1:8803/pages/`）を 1 つ開いておき、新着の印で気づいて読む。その場で開いて人に見せる時だけ `roster show <URL>`。
-- 返事の状態: Product Manager の返事が要るページ（確認のページ）には、置き場が「返事待ち」「答えた」の状態を持つ。**メンバーは手で書かない。**`roster ask pm` が、送った確認のページを返事待ちにし、TPM メンバーの `roster answer` が答えたにする。Product Manager は、lightboard のページの一覧の「返事待ち N 件」と行の印で、返事が要るページを見分ける。
-  - 置いただけの確認のページには印が付かない。`roster ask pm` で送って初めて返事待ちになる。
-  - 前の確認を置き換える確認（計画を直して「進むか」を聞き直すなど）は、`roster ask pm --supersede <古い確認の URL>` で送る。送った後、古い確認の返事待ちが外れる（同じ Key の返事待ちの確認だけを受け、別の Key・答え済み・送っていない確認は送る前に断る）。
+- 探す: `roster page list`（今の project の新しい順）。`--key <Key>`・`--role <役割>`・`--workspace <宛先>`・`--kind <種類>`・`--q <語>`・`--reply <waiting|answered>`（返事の状態）・`--on <ceo|review|tpm>`（`--reply` の待ちの相手。既定は CEO）で絞り、`--json` で記録を出す。CEO は、ページの一覧（lightboard の `http://127.0.0.1:8803/pages/`）で同じように絞って見る。
+- 開く: ページは自動では開かない（`roster ask ceo`・`roster report done` も開かない）。CEO は、ページの一覧（lightboard の `http://127.0.0.1:8803/pages/`）を 1 つ開いておき、新着の印で気づいて読む。その場で開いて人に見せる時だけ `roster show <URL>`。
+- 返事の状態: CEO の返事が要るページ（確認のページ）には、置き場が「返事待ち」「答えた」の状態を持つ。**メンバーは手で書かない。**`roster ask ceo` が、送った確認のページを返事待ちにし、TPM メンバーの `roster answer` が答えたにする。CEO は、lightboard のページの一覧の「返事待ち N 件」と行の印で、返事が要るページを見分ける。
+  - 置いただけの確認のページには印が付かない。`roster ask ceo` で送って初めて返事待ちになる。
+  - 前の確認を置き換える確認（計画を直して「進むか」を聞き直すなど）は、`roster ask ceo --supersede <古い確認の URL>` で送る。送った後、古い確認の返事待ちが外れる（同じ Key の返事待ちの確認だけを受け、別の Key・答え済み・送っていない確認は送る前に断る）。
   - `roster answer` は、その Key の返事待ちのページが 1 枚なら、それを答えたにする。2 枚以上ある時は、送る前に止まって URL を並べるので、どのページへの答えかを `--url <確認の URL>`（何度でも）で書くか、みなへの答えなら `--all` を付けて打ち直す。
   - 置き場が応えない時は、印は付かないが、メッセージは送られる（`置き場の印: 付けていない` と出る）。`roster ask devops` で知らせる（TPM メンバーは、DevOps Engineer メンバーに振る）。
   - 手で直すのは TPM メンバーだけ: `roster page reply <URL>… --waiting|--answered`。`roster answer` を通らずに済んだ確認（取り下げた・次の依頼書で答えた）を答えたにする時と、置き場が応えない間に送った確認を返事待ちにする時に使う。`roster dismiss` は、その Key に返事待ちのページが残っていれば URL を出す。メンバーは `roster ask tpm` で頼む。
-- レビューの印: 置き場は、返事待ちの相手も持つ（Product Manager・レビューのメンバー・TPM メンバー）。**メンバーは手で書かない。**命令が書き、Product Manager の「返事待ち N 件」と `roster answer` の数には入らない。置き場に写すのは、判定の語・見た物の URL・時刻だけ（見てほしい所・判定の一言は写さない）。
+- レビューの印: 置き場は、返事待ちの相手も持つ（CEO・レビューのメンバー・TPM メンバー）。**メンバーは手で書かない。**命令が書き、CEO の「返事待ち N 件」と `roster answer` の数には入らない。置き場に写すのは、判定の語・見た物の URL・時刻だけ（見てほしい所・判定の一言は写さない）。
   - `roster ask review`（と、メンバーの起こし直し）が、レビューの依頼書に見る物を書いて「レビュー待ち」にする（置き換えた前の依頼書の待ちは外す）。`roster report review` が、レビューのページに判定と見た物を書き、依頼書を「レビュー済み」にする。lightboard のページの一覧は、行に判定の印と「見た物:」の link を、見られたページの行に「レビュー: review-N 判定」を出す。
   - `roster ask tpm --review <番号>` が、レビューのページを「上げた」（TPM メンバーの返事待ち）にする。TPM メンバーは、決めたら `roster page reply <レビューのページの URL> --answered --on tpm` で「決まった」にする。今の上げた件は `roster page list --reply waiting --on tpm`。
-  - 手で直す時（置き場が応えない間に送った頼みなど）は、`roster page reply` に `--on review` か `--on tpm` を付ける（付けないと Product Manager の返事待ちになる）。
-- 消す: **消してよいのは TPM メンバーだけ**（戻せない。Auditor が置いたページは、Product Manager の言葉を添えなければ TPM メンバーも消せない。上の「監査」）。試しに置いた・置き間違えたページは、メンバーは自分で消さず、`roster ask tpm` で URL と訳を送って頼む（メンバーの居場所からの `roster page delete` と、置き場に消す要求を直に送る `curl`、置き場の CLI の `artifact-shelf page delete` は止まる）。TPM メンバーは `roster page delete <URL>…`（Key ごとなら `--key <Key>`、project ごとなら `--project <名>`。その Key・project の file も一緒に消える）で消す物を見て、`--yes` を付けて消す。控えの file も消える。消したページの URL は 410 を返し、その番号は 2 度使われない。
+  - 手で直す時（置き場が応えない間に送った頼みなど）は、`roster page reply` に `--on review` か `--on tpm` を付ける（付けないと CEO の返事待ちになる）。
+- 消す: **消してよいのは TPM メンバーだけ**（戻せない。Auditor が置いたページは、CEO の言葉を添えなければ TPM メンバーも消せない。上の「監査」）。試しに置いた・置き間違えたページは、メンバーは自分で消さず、`roster ask tpm` で URL と訳を送って頼む（メンバーの居場所からの `roster page delete` と、置き場に消す要求を直に送る `curl`、置き場の CLI の `artifact-shelf page delete` は止まる）。TPM メンバーは `roster page delete <URL>…`（Key ごとなら `--key <Key>`、project ごとなら `--project <名>`。その Key・project の file も一緒に消える）で消す物を見て、`--yes` を付けて消す。控えの file も消える。消したページの URL は 410 を返し、その番号は 2 度使われない。
 - 送り手: project に castlist の設定があれば、`roster page put`・`roster file put` は、自分の session を指す付随する id を付けて置く（置き場が castlist に聞き、ページと file の記録に送り手として残す。メンバーは何も足さない）。置き場が断ると、ページも file も置かれていない（`roster` は送り直さない）。
   - 「castlist に送り手を聞けませんでした（503）」: 置き場が castlist に届かない。castlist が起きてから打ち直す（止まっていれば、下の「セッションの台帳」のとおり guard も止まる）。castlist が起きているのに続く時は、`roster report incident` で台帳に挙げる。
   - 「castlist に登録が無いと、置き場が答えました（400）」: この session が castlist にまだ無い。session は guard が Bash・Monitor の前に登録するので、打ち直す。続く時は `roster report incident` で台帳に挙げる。
 - 置き場が応えなければ、ページは置けない（`roster page put` が止まる。番号を置き場が決めるため）。控えにあるページは読める。`roster ask devops --what "置き場（artifact-shelf）を起こす" --why "<何が置けないか>"` で頼む。自分では container を起こさない。
-- 図: Product Manager が読むページには、下の図を入れる。描く図はページの中に inline の SVG で描く（file に上げない。字で描くので、画面の写しのような写り込みが無い）。file で上げるのは画面の写しだけ。ひな形と描き方は、この folder の `figures.md`。
+- 図: CEO が読むページには、下の図を入れる。描く図はページの中に inline の SVG で描く（file に上げない。字で描くので、画面の写しのような写り込みが無い）。file で上げるのは画面の写しだけ。ひな形と描き方は、この folder の `figures.md`。
 
   | ページ | 入れる図 |
   |---|---|
-  | 確認 | 項目ごとに、選ぶ問いの木を 1 つ（Product Manager が答えれば選択肢が決まる問いを 1〜2 つ並べ、書き手の見立ての道を色で示す）。性質の比べは表に任せる。Product Manager が答えて選びが決まる問いが無い項目（2 択で違いが 1 つ・違いが技術の差だけ、など）は図を入れず、訳を 1 行 |
+  | 確認 | 項目ごとに、選ぶ問いの木を 1 つ（CEO が答えれば選択肢が決まる問いを 1〜2 つ並べ、書き手の見立ての道を色で示す）。性質の比べは表に任せる。CEO が答えて選びが決まる問いが無い項目（2 択で違いが 1 つ・違いが技術の差だけ、など）は図を入れず、訳を 1 行 |
   | 提案 | 案を選ぶ問いの木（確認と同じ形）。案がどこに効くか・何を変えるかの図（Archify で描く。下の「図の種類」） |
   | 計画 | 今と後（前と後）か、段の流れ（どちらも Archify で描く。下の「図の種類」） |
   | 結果 | 変えた所の前と後（Archify で描く。下の「図の種類」）。画面を変えたなら、画面の写しを `roster file put` で上げる |
@@ -290,13 +292,13 @@ Auditor（監査のメンバー。居場所の題 `Audit` で Product Manager �
   - 消す: ページと同じく TPM メンバーだけ。メンバーは `roster ask tpm` で URL と訳を送って頼む（秘密を上げてしまった時は、すぐ）。TPM メンバーは `roster file delete <URL>…` で消す物と、それを参照しているページを見て、`--yes` を付けて消す。
   - 「置き場が、この roster の呼ぶ操作を持たない」と出たら（ページも file も同じ）、`roster ask devops` で置き場を `.artifact-shelf-version` の版で起こし直すよう頼む。
 
-## Product Manager に確かめる
+## CEO に確かめる
 
-文書やコメントの食い違い**以外**で Product Manager に決めてほしいことは、確認のページに書いて【ask-pm】で送る。課題管理の課題があってもなくても同じ。
+文書やコメントの食い違い**以外**で CEO に決めてほしいことは、確認のページに書いて【ask-ceo】で送る。課題管理の課題があってもなくても同じ。
 
-1. 確認のページを HTML の file に書く。項目ごとに、背景・選択肢・お勧めとその訳を書き、選択肢を表に、選ぶ時の問い（Product Manager が答えれば決まる物）を図にする（図は上の「ページ」の図の項）。
+1. 確認のページを HTML の file に書く。項目ごとに、背景・選択肢・お勧めとその訳を書き、選択肢を表に、選ぶ時の問い（CEO が答えれば決まる物）を図にする（図は上の「ページ」の図の項）。
 2. `roster page put <file> --kind confirm` で置く（上の「ページ」）。
-3. 出た URL で `roster ask pm --url <URL> --item "<項目の題>" … --waiting-for "<何を>"` を打つ。TPM メンバーに【ask-pm】が行き、状態が `回答待ち(PM): <何を>` になり、置き場の確認のページが返事待ちになる（上の「ページ」の返事の状態）。**前の確認（まだ返事待ちの物）を置き換えるなら、必ず `--supersede <古い確認の URL>` で名指す**（何度でも）。名指した確認の返事待ちが外れる。名指さないと、答える要の無い確認が Product Manager の画面の「返事待ち」に残り続ける（2026-11-22 の t-23zs の confirm-14）。
+3. 出た URL で `roster ask ceo --url <URL> --item "<項目の題>" … --waiting-for "<何を>"` を打つ。TPM メンバーに【ask-ceo】が行き、状態が `回答待ち(CEO): <何を>` になり、置き場の確認のページが返事待ちになる（上の「ページ」の返事の状態）。**前の確認（まだ返事待ちの物）を置き換えるなら、必ず `--supersede <古い確認の URL>` で名指す**（何度でも）。名指した確認の返事待ちが外れる。名指さないと、答える要の無い確認が CEO の画面の「返事待ち」に残り続ける（2026-11-22 の t-23zs の confirm-14）。
 4. 答えは【answer】で来る。
 
 ## 文書の食い違い
@@ -305,10 +307,10 @@ Auditor（監査のメンバー。居場所の題 `Audit` で Product Manager �
 
 | メンバー | すること |
 |---|---|
-| TPM メンバー | 自分で直さない。直すの repo の物は、課題として Software Engineer メンバーに回す（`/tpm` の 2）。挙げるだけの repo の物は、【done】に挙がった物を Product Manager への知らせに添えるだけ（Product Manager が直せと言った時だけ回す） |
+| TPM メンバー | 自分で直さない。直すの repo の物は、課題として Software Engineer メンバーに回す（`/tpm` の 2）。挙げるだけの repo の物は、【done】に挙がった物を CEO への知らせに添えるだけ（CEO が直せと言った時だけ回す） |
 | Staff Engineer メンバー | **直さない。**レビューのページの指摘に挙げる。直すのは、課題のメンバー。挙げるだけの repo の PR（依頼書の「文書の食い違い」の行で分かる）に、依頼に無い文書やコメントの直しが混ざっていたら「Needs changes」で挙げる（下の「作業の一部」に当たる物は除く） |
-| Software Engineer メンバー・Tech Lead メンバー・DevOps Engineer メンバー・Sustaining Engineer メンバー | **直すの repo**: お勧めの直し方で直し、PR をレビュー（`roster ask review`。`--light` で足りる）と merge（`roster pr merge`）まで自分で進める（Product Manager の確認は要らない）。worktree で作業し、PR の題か本文に課題の Key を入れる。merge したら【doc-fix】で知らせ、成果のページにも一覧で載せる。**挙げるだけの repo**: 直さず、成果のページの「見つけた食い違い」の節に、file・今の文・コードの実際・お勧めの直し方を挙げ、【done】の要点に件数を書く |
-| Auditor | **直さない。**監査のページの「見つけた食い違い」に、file・今の文・コードの実際・お勧めの直し方を挙げる。Product Manager が通せば、TPM メンバーが課題にして振る |
+| Software Engineer メンバー・Tech Lead メンバー・DevOps Engineer メンバー・Sustaining Engineer メンバー | **直すの repo**: お勧めの直し方で直し、PR をレビュー（`roster ask review`。`--light` で足りる）と merge（`roster pr merge`）まで自分で進める（CEO の確認は要らない）。worktree で作業し、PR の題か本文に課題の Key を入れる。merge したら【doc-fix】で知らせ、成果のページにも一覧で載せる。**挙げるだけの repo**: 直さず、成果のページの「見つけた食い違い」の節に、file・今の文・コードの実際・お勧めの直し方を挙げ、【done】の要点に件数を書く |
+| Auditor | **直さない。**監査のページの「見つけた食い違い」に、file・今の文・コードの実際・お勧めの直し方を挙げる。CEO が通せば、TPM メンバーが課題にして振る |
 
 作業の一部との境は、変更の前か後かで決まる。
 
@@ -325,20 +327,20 @@ Auditor（監査のメンバー。居場所の題 `Audit` で Product Manager �
 |---|---|---|---|
 | 自由 | 自分だけ | どのメンバーも | 無し |
 | TPM に相談 | 並べて動いているほかのメンバー | DevOps Engineer メンバーだけ | 【ask-tpm】で何が止まるかとお勧めを送り、答えを待つ |
-| PM の承認 | ほかの人・ほかのチーム | DevOps Engineer メンバーだけ | 【ask-pm】で承認を取る。承認は時間を限って効く |
-| PM だけ | Product Manager が自分の手に取っておく物 | どのメンバーも打てない（TPM メンバー・DevOps Engineer メンバーも。承認も書けない） | 打ってほしい 1 行と訳を確認のページに書き、【ask-pm】で送る。Product Manager が自分の terminal で直に打つ |
+| CEO の承認 | ほかの人・ほかのチーム | DevOps Engineer メンバーだけ | 【ask-ceo】で承認を取る。承認は時間を限って効く |
+| CEO だけ | CEO が自分の手に取っておく物 | どのメンバーも打てない（TPM メンバー・DevOps Engineer メンバーも。承認も書けない） | 打ってほしい 1 行と訳を確認のページに書き、【ask-ceo】で送る。CEO が自分の terminal で直に打つ |
 
 - 自分が変えてよくない環境は、自分では変えず【ask-devops】で TPM メンバーに送る。
-- guard が実行の前に止めるのは、変えてよいメンバーでない手（「TPM に相談」「PM の承認」で DevOps Engineer メンバーでない手）・承認の無い「PM の承認」の手・「PM だけ」の手。「TPM に相談」の【ask-tpm】は、DevOps Engineer メンバーが自分で踏む手順で、guard は相談したかを見ない（DevOps Engineer メンバーの手は通す）。止まったら、出た文のとおりに頼む（別の書き方で通そうとしない）。
+- guard が実行の前に止めるのは、変えてよいメンバーでない手（「TPM に相談」「CEO の承認」で DevOps Engineer メンバーでない手）・承認の無い「CEO の承認」の手・「CEO だけ」の手。「TPM に相談」の【ask-tpm】は、DevOps Engineer メンバーが自分で踏む手順で、guard は相談したかを見ない（DevOps Engineer メンバーの手は通す）。止まったら、出た文のとおりに頼む（別の書き方で通そうとしない）。
 - 名を書かずに container を選ぶ命令（`--all`・`-a`・`$(…)`・xargs・変数・glob と、`system stop`・`prune`）は、共有の環境にみな当たるとみなして止まる（castlist にも当たるので、どのメンバーも打てない）。自分の使い捨ての container は、`container ls` で名を見て、名を書いて打つ。`container run` などの `--name`・`-v`・`--volume`・`--mount` の値も、変数・`$(…)` で渡すと共有の環境にみな当たるとみなして止まる（同じ行の代入も読まない）ので、名と volume は字で書く。共有の環境の container・volume の名を的にする命令は、宣言に無い動詞（`container exec`・`cp`・`commit`・`export` など）でも、変えてよいメンバーでなければ止まる（「TPM に相談」の環境の DevOps Engineer メンバーの手は、上のとおり通る）。状態を見るだけなら、読むだけの `logs`・`inspect`・`stats`・`ls`（volume は `inspect`・`ls`）を使う（通る）。
 - process を止めるときは、`pgrep -fl '<型>'` で pid と command line を見て、当たった数を確かめてから、その数字を `kill <pid>` に書く。`pkill`・`killall` と pid を名指さない `kill`（`xargs kill`・`kill $(pgrep …)`）は打たない（guard が止める。macOS の `pkill` は後ろの旗も pattern に読み、2026-11-23 の朝（JST）にメンバーの session ごと 29 個を止めた。台帳 #89）。
-- 手元で Chrome・Chromium（Chrome for Testing・chrome-headless-shell・Edge などを含む）を起こすのは `roster chrome` だけ: 撮り（`--screenshot`・`--dump-dom`）は `roster chrome run -- <Chrome の引数>`、CDP に繋ぐ物は `roster chrome start [--bin for-testing] -- <Chrome の引数>`（pid と CDP の URL が出る）、止めるのは `roster chrome stop <pid>`。命令が `--use-mock-keychain`・`--password-store=basic` などの旗を付け、profile を作って片付ける。旗を書き忘れると、Chrome が macOS の keychain を読もうとし、Product Manager の画面に keychain のパスワードを求めるダイアログが出る（2026-11-28 の t-wafb。台帳 #402・#403）。Chrome のバイナリを直に起こす命令と `open -a "Google Chrome"` は、旗があっても guard が止める。Product Manager に見せたいページは、Chrome で開かずに URL を報告に書く。puppeteer・playwright は 2 つの旗を既定で付けるので、e2e は今のまま流す（`ignoreDefaultArgs` は使わない）。
+- 手元で Chrome・Chromium（Chrome for Testing・chrome-headless-shell・Edge などを含む）を起こすのは `roster chrome` だけ: 撮り（`--screenshot`・`--dump-dom`）は `roster chrome run -- <Chrome の引数>`、CDP に繋ぐ物は `roster chrome start [--bin for-testing] -- <Chrome の引数>`（pid と CDP の URL が出る）、止めるのは `roster chrome stop <pid>`。命令が `--use-mock-keychain`・`--password-store=basic` などの旗を付け、profile を作って片付ける。旗を書き忘れると、Chrome が macOS の keychain を読もうとし、CEO の画面に keychain のパスワードを求めるダイアログが出る（2026-11-28 の t-wafb。台帳 #402・#403）。Chrome のバイナリを直に起こす命令と `open -a "Google Chrome"` は、旗があっても guard が止める。CEO に見せたいページは、Chrome で開かずに URL を報告に書く。puppeteer・playwright は 2 つの旗を既定で付けるので、e2e は今のまま流す（`ignoreDefaultArgs` は使わない）。
 - 設定に書かれていない環境で、並べて動いているメンバーやほかの人が困りそうな物を変えるときも、先に【ask-tpm】を送る。
 - 手元で image を build する builder（環境 `builder`。container の名は `buildkit`）は、どのメンバーも使う。`container build` は旗を足さずにそのまま打つ（builder が止まっていれば build が起こす）。build に `-c`・`-m`（`--cpus`・`--memory`）・`--ssh`・`--dns…`・`--debug` と、頭の `NO_COLOR=`・`BUILDKIT_COLORS=` を付けない（動いている builder と違えば作り直し、cache が消え、ほかのメンバーの build が落ちる。guard が DevOps Engineer メンバーのほかを止める。t-tcje）。script・npm の script・compose の中の build は guard に見えないので、そこにも書かない。builder の CPU とメモリは container の設定の `[build]`（今は 4096 MB・CPU 2。置き場の file 2 つは docs-site の運用のページの「手元の builder」）で決まり、旗の無い build はその値を使う。container-compose で build する service には、同じ値を `deploy.resources.limits.memory` に書く（書かないと compose が 2048 MB を渡し、作り直す）。値を変える・旗が要る時は【ask-devops】（変えるのは DevOps Engineer メンバーで、設定の file 2 つと compose の値を、build の無い間に続けて揃える）。
 
 ### roster を動かす環境の負荷（重い試し）
 
-roster を動かす環境は 1 つで、どの project のメンバーもその上で動く。重い試しが重なると load が上がり、連携の道具（その時は cmux）が答えなくなって、みなのメンバーの命令（レビューの判定・頼み）が止まる（2026-12-03 の夜。4 人のメンバーが同時に負荷の試しを流し、その環境（10 コア）の load が 166 まで上がった。台帳 #885〜#892）。重い試しが問題になるかを判じるのは **DevOps Engineer メンバー**（Product Manager の決め。監査 3 の R20）。
+roster を動かす環境は 1 つで、どの project のメンバーもその上で動く。重い試しが重なると load が上がり、連携の道具（その時は cmux）が答えなくなって、みなのメンバーの命令（レビューの判定・頼み）が止まる（2026-12-03 の夜。4 人のメンバーが同時に負荷の試しを流し、その環境（10 コア）の load が 166 まで上がった。台帳 #885〜#892）。重い試しが問題になるかを判じるのは **DevOps Engineer メンバー**（CEO の決め。監査 3 の R20）。
 
 - **重い物**: 負荷をかける試し（空回しの process を足す など）・同じ試験や e2e を 3 回より多く続けて回す・試験の並べの数を上げて流す・重い build（Rust の release build・clippy の全体・image の build）。ふつうの `roster push` の確かめと、試験一式の 1 回は入れない（頼まずに流してよい。`roster push` の中で流れる確かめは、clippy や build でも頼まない）。
 - **重い物の線**（DevOps Engineer メンバーの決め。監査 4 の R20）:
@@ -384,12 +386,12 @@ GitHub の側が終わるのを待つ仕事（PR の CI・merge の後の main �
 
 project の設定に castlist（セッションの台帳）の URL があれば、`roster` が、自分の session の始まり・終わり・名乗り・model と effort を castlist に送る（hook と命令が送るので、メンバーは何も打たない）。
 
-- 設定が無ければ何も送らず、`roster start` と `roster hello` が「⚠ 警告: castlist（セッションの台帳）を設定していません」の枠を出す（止めない）。メンバーは何もしなくてよい（TPM メンバーが Product Manager に伝える）。
+- 設定が無ければ何も送らず、`roster start` と `roster hello` が「⚠ 警告: castlist（セッションの台帳）を設定していません」の枠を出す（止めない）。メンバーは何もしなくてよい（TPM メンバーが CEO に伝える）。
 
 - `roster report review`・`roster report done`・`roster report merged`・`roster report incident` は、castlist に仕事の出来事も 1 行送る（メンバーは何も足さない。castlist が止まっていても命令は止まらず、送れなかった物は TPM メンバーの側の片付けが後で送る）。
 - `roster hello` の出力の頭に `セッション: <名>`（`t-23zs-swe.1` など）が出る。結果のページや報告で自分を名指す時は、この名を使ってよい。
-- castlist が止まっていると、`roster hello` は名乗らずに止まり、guard は castlist に送る物（初めての登録・model と effort の変わり）がある時に shell の命令（Bash・Monitor）を止める（登録済みの session は止まらない）。どちらも、Product Manager が自分の terminal で打つ 1 行（project の folder へ移って `roster setup` を打つ 1 行。止まっている物をまとめて起こす）を出す。その 1 行は自分で打たない（castlist を起こすのは Product Manager だけ。guard も止める）。Bash・Monitor が止まると `roster` の命令も打てないので、TPM メンバーはその 1 行を返答に書いて Product Manager に頼み（打てれば `roster wait pm "castlist を起こす" --hand`）、メンバーはその 1 行を返答に書いて止まる（TPM メンバーの Bash も同じく止まるので、Product Manager が起こした後に、TPM メンバーが `roster notify` で打ち直すよう伝える）。起きたら、止まった命令を打ち直す。
-- **版上げの間**: DevOps Engineer メンバーが `roster castlist upgrade` で castlist の版を上げている間（1〜2 分）は、止まった命令が 1 行の代わりに「DevOps Engineer メンバーが castlist の版を上げています（<前> → <後>。<時刻> まで）。待って打ち直してください」と出す（置き場の `roster page put`・`roster file put` の 503 も）。その時は Product Manager に頼まず、待って打ち直す。「版上げ（…）が戻せずに止まっています」と出たら、Product Manager が写しからリストアするまで待つ（TPM メンバーが伝える）。
+- castlist が止まっていると、`roster hello` は名乗らずに止まり、guard は castlist に送る物（初めての登録・model と effort の変わり）がある時に shell の命令（Bash・Monitor）を止める（登録済みの session は止まらない）。どちらも、CEO が自分の terminal で打つ 1 行（project の folder へ移って `roster setup` を打つ 1 行。止まっている物をまとめて起こす）を出す。その 1 行は自分で打たない（castlist を起こすのは CEO だけ。guard も止める）。Bash・Monitor が止まると `roster` の命令も打てないので、TPM メンバーはその 1 行を返答に書いて CEO に頼み（打てれば `roster wait ceo "castlist を起こす" --hand`）、メンバーはその 1 行を返答に書いて止まる（TPM メンバーの Bash も同じく止まるので、CEO が起こした後に、TPM メンバーが `roster notify` で打ち直すよう伝える）。起きたら、止まった命令を打ち直す。
+- **版上げの間**: DevOps Engineer メンバーが `roster castlist upgrade` で castlist の版を上げている間（1〜2 分）は、止まった命令が 1 行の代わりに「DevOps Engineer メンバーが castlist の版を上げています（<前> → <後>。<時刻> まで）。待って打ち直してください」と出す（置き場の `roster page put`・`roster file put` の 503 も）。その時は CEO に頼まず、待って打ち直す。「版上げ（…）が戻せずに止まっています」と出たら、CEO が写しからリストアするまで待つ（TPM メンバーが伝える）。
 - castlist の時計がずれていると 1 行出る（止まらない）。出たら `roster report incident` で台帳に挙げる。
 
 ## 終わり方
@@ -399,4 +401,4 @@ project の設定に castlist（セッションの台帳）の URL があれば�
 - 分けた課題: repo のメンバーの【dismiss】は Tech Lead メンバーが送り、repo のメンバーの【end】は Tech Lead メンバーへ届く（課題管理の課題は済みにならない）。repo のメンバーは Tech Lead メンバーが `roster member close` で閉じる。Tech Lead メンバーは、repo のメンバーをみな閉じてから【end】を送る（残っていれば、命令が断る）。課題が済みになるのは、Tech Lead メンバーの【end】。
 - 自分で作った worktree と branch は、merge の後に消す（`git worktree list` に本体だけが残ること）。
 - Staff Engineer メンバーは、レビューを【review】で課題のメンバーへ返し、次の頼み（【ask-review】）を待つ。【done】も【end】も送らない。Staff Engineer メンバーは、TPM メンバーが課題のメンバーと一緒に閉じる（上の「レビュー」）。
-- Auditor は、Product Manager が起こし、閉じる。【done】も【end】も送らず、報告と決定の後は次の `/audit` を待つ。
+- Auditor は、CEO が起こし、閉じる。【done】も【end】も送らず、報告と決定の後は次の `/audit` を待つ。

@@ -236,7 +236,7 @@ describe.skipIf(URL === '')('cli と置き場のつなぎ（file）', () => {
 });
 
 describe.skipIf(URL === '')('cli と置き場のつなぎ（レビューの印）', () => {
-  test('依頼書にレビュー待ちと見る物、レビューのページに判定と見た物、上げた件の待ち。Product Manager の返事待ちには入らない', async () => {
+  test('依頼書にレビュー待ちと見る物、レビューのページに判定と見た物、上げた件の待ち。CEO の返事待ちには入らない', async () => {
     const s = setup();
     const se = s.real(s.w.role('K-30', 'file:1'), { ROSTER_ROLE: 'software-engineer' });
     const plan = await s.put(se, 'plan', '<title>計画</title>');

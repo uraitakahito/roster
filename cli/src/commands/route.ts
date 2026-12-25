@@ -24,7 +24,7 @@ export interface Route {
 }
 
 /** 元の頼みが無ければ道を開く見出し（頼みと依頼書）。ほかの見出しは、返事の先が無ければ道に入らない。 */
-const OPENERS: ReadonlySet<string> = new Set(['ask-pm', 'ask-tpm', 'ask-devops', 'ask-other-tpm', 'ask-review', 'ask-lead', 'brief']);
+const OPENERS: ReadonlySet<string> = new Set(['ask-ceo', 'ask-tpm', 'ask-devops', 'ask-other-tpm', 'ask-review', 'ask-lead', 'brief']);
 
 /** 送る行に足す欄（Sent の routeId・causeId・causeBy）。 */
 export const routeFields = (route: Route): Pick<Sent, 'routeId' | 'causeId' | 'causeBy'> => ({
@@ -93,7 +93,7 @@ const usedCauses = (log: Sent[]): Set<string> => new Set(log.flatMap(l => l.caus
 
 /** 元の頼みに選ぶ問いの期限（送ってから。古い問いは、応えずに済んだ物が多く、数えると止まりが続く。PR #655 の review-8）。 */
 export const CAUSE_WINDOW_MS = 24 * 60 * 60 * 1000;
-/** 伝えた時刻を書く【ask-pm】の期限（Product Manager の答えは数日かかることがあるので、問いより長い）。 */
+/** 伝えた時刻を書く【ask-ceo】の期限（CEO の答えは数日かかることがあるので、問いより長い）。 */
 export const RELAY_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
 /**
@@ -155,33 +155,33 @@ export function chooseCause(ctx: Pick<Context, 'state'>, flags: CauseFlags, cand
   return { route: follow(only, 'picked', only.id), lines: [`元の頼み: 【${only.heading}】${firstLine(only)}（id ${only.id}）を命令が選んだ（違えば、次から --for か --no-cause）`] };
 }
 
-/** 伝えた時刻の控え（状態の folder の中。【ask-pm】の id ごとに初めの 1 行）。読むのは新しい名 ceo-relayed.jsonl の行も（t-pdu8）。 */
-export const RELAYED_FILE = 'pm-relayed.jsonl';
+/** 伝えた時刻の控え（状態の folder の中。【ask-ceo】の id ごとに初めの 1 行）。読むのは前の名 pm-relayed.jsonl の行も（t-pdu8）。 */
+export const RELAYED_FILE = 'ceo-relayed.jsonl';
 
 /** 伝えた時刻の控えの 1 行。 */
 export interface Relayed {
-  /** 【ask-pm】の id。 */
+  /** 【ask-ceo】の id。 */
   id: string
-  /** TPM メンバーが Product Manager に伝えた時刻（roster wait pm を打った時刻）。 */
+  /** TPM メンバーが CEO に伝えた時刻（roster wait ceo を打った時刻）。 */
   at: string
 }
 
-/** 【ask-pm】を伝えた時刻（控えの初めの 1 行。前の名の file の行を先に読む）。控えが無ければ undefined。 */
+/** 【ask-ceo】を伝えた時刻（控えの初めの 1 行。前の名の file の行を先に読む）。控えが無ければ undefined。 */
 export const relayedAt = (ctx: Pick<Context, 'state'>, id: string): string | undefined => linesRenamed<Relayed>(ctx.state, RELAYED_FILE).find(l => l.id === id)?.at;
 
 /**
- * TPM メンバーが roster wait pm（Product Manager に手の操作を頼む --hand の回は除く）を打った時: まだ開いている【ask-pm】（stillOpen。期限は {@link RELAY_WINDOW_MS}）が 1 つで、まだ伝えた時刻が無ければ、
+ * TPM メンバーが roster wait ceo（CEO に手の操作を頼む --hand の回は除く）を打った時: まだ開いている【ask-ceo】（stillOpen。期限は {@link RELAY_WINDOW_MS}）が 1 つで、まだ伝えた時刻が無ければ、
  * 今を伝えた時刻として控え、置き場のその行に relayedAt を書き足す（copyRelayed。待たない）。結果に出す行を返す。
  * 0 か 2 つ以上なら、どれを伝えたか分からないので書かない（推さない）。
  */
 export function markRelayed(ctx: Pick<Context, 'state' | 'now'>, copy: (sent: Sent, at: string) => void): string[] {
   const log = sentLog(ctx.state);
   const isOpen = stillOpen(log, ctx.now().getTime(), RELAY_WINDOW_MS);
-  const open = log.filter(l => l.heading === 'ask-pm' && isOpen(l));
+  const open = log.filter(l => l.heading === 'ask-ceo' && isOpen(l));
   const [only] = open;
   if (only === undefined || open.length > 1 || relayedAt(ctx, only.id) !== undefined) return [];
   const at = ctx.now().toISOString();
   ctx.state.append(RELAYED_FILE, { id: only.id, at } satisfies Relayed);
   copy(only, at);
-  return [`伝えた時刻: 【ask-pm】${firstLine(only)}（id ${only.id}）に ${at} を書いた`];
+  return [`伝えた時刻: 【ask-ceo】${firstLine(only)}（id ${only.id}）に ${at} を書いた`];
 }

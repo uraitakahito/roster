@@ -536,7 +536,7 @@ describe('置き場のレビューの印', () => {
   /** 置き場の中の path（見た物に書く形）。 */
   const path = (w: World, url: string): string => url.replace('http://127.0.0.1:8801', '');
 
-  test('頼むと、依頼書に見る物を書いてレビュー待ちにする。Product Manager の返事待ちには入らない', async () => {
+  test('頼むと、依頼書に見る物を書いてレビュー待ちにする。CEO の返事待ちには入らない', async () => {
     const w = await asked();
     expect(record(w, 'brief-1')).toMatchObject({ waits_on: 'review', targets: [path(w, w.plan)] });
     expect(record(w, 'brief-1')?.asked_at).toBeDefined();
@@ -585,7 +585,7 @@ describe('置き場のレビューの印', () => {
     expect(record(w, 'review-1')).toMatchObject({ waits_on: 'tpm', verdict: 'reject' });
     expect((await pageList(w.tpm, { key: 'AI-8', reply: 'waiting', on: 'tpm' }))[0]).toMatch(/review-1\.html/);
     // 相手を違えて外そうとすると止まり、何も替えない
-    await expect(pageReply(w.tpm, [page], { answered: true })).rejects.toThrow(/--on pm の相手の返事を待っていません/);
+    await expect(pageReply(w.tpm, [page], { answered: true })).rejects.toThrow(/--on ceo の相手の返事を待っていません/);
     expect(await pageReply(w.tpm, [page], { answered: true, on: 'tpm' })).toEqual([`決まったにした: ${page}`]);
     expect(record(w, 'review-1')?.answered_at).toBeDefined();
   });
@@ -977,7 +977,7 @@ describe('見た commit・まとめた頼み・軽い見方・review allow（t-p
     const rejected = await w.put(w.staff, 'review');
     await reportReview(w.staff, { url: rejected, verdict: 'reject', summary: '依頼と違う' });
     // 役割の有るメンバーからは打てない
-    await expect(reviewAllow(w.se, 2, { note: '進める' })).rejects.toThrow(/役割の無い session（TPM メンバー・Product Manager の terminal）だけが打ちます/);
+    await expect(reviewAllow(w.se, 2, { note: '進める' })).rejects.toThrow(/役割の無い session（TPM メンバー・CEO の terminal）だけが打ちます/);
     // 「Needs changes」でない頼み・上げていない頼みは受けない
     await expect(reviewAllow(w.tpm, 1, { note: '進める' })).rejects.toThrow('レビュー #1 の判定は「Approved」です。roster review allow が受けるのは「Needs changes」だけです');
     await expect(reviewAllow(w.tpm, 2, { note: '進める' })).rejects.toThrow(/レビュー #2 は、TPM メンバーに上げられていません/);

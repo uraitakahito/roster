@@ -593,7 +593,7 @@ describe('roster page delete', () => {
     expect(s.store.pages.size).toBe(5);
   });
 
-  test('Auditor が置いたページは、Product Manager の言葉（--pm）が無ければ消せない。消した事は記録に残る', async () => {
+  test('Auditor が置いたページは、CEO の言葉（--pm）が無ければ消せない。消した事は記録に残る', async () => {
     const s = await placed();
     const auditor = { ...s.role, env: { ...s.role.env, ROSTER_KEY: 'audit', ROSTER_ROLE: 'auditor' } };
     await pagePut(auditor, s.html, { kind: 'audit' });
@@ -606,14 +606,14 @@ describe('roster page delete', () => {
       () => pageDelete(s.tpm, [audit(1)], {}),
       () => pageDelete(s.tpm, [], { key: 'audit', yes: true }),
       () => pageDelete(s.tpm, [], { project: s.project, yes: true }),
-      () => pageDelete(s.tpm, [audit(1)], { yes: true, pm: ' ' }),
+      () => pageDelete(s.tpm, [audit(1)], { yes: true, ceo: ' ' }),
     ]) await expect(run).rejects.toThrow(/Auditor が置いたページが \d 枚あります。消していません。/);
     expect(s.curls().filter(c => c.includes('DELETE'))).toHaveLength(before);
     expect(s.store.pages.size).toBe(7);
     // Auditor のページが入っていなければ、今までどおり消せる。
     expect((await pageDelete(s.tpm, [s.url('t-x7k2', 'plan-1.html')], { yes: true }))[0]).toBe('消した: 1 枚（控えも消した）');
-    expect(await pageDelete(s.tpm, [audit(1)], { yes: true, pm: '秘密が写っていたので消して' })).toEqual(['消した: 1 枚（控えも消した）', `- ${audit(1)}`]);
-    expect(readAudits(s.tpm)).toEqual([{ at: '2026-11-20T12:00:00.000Z', kind: 'page-deleted', url: audit(1), by: 'tpm', pm: '秘密が写っていたので消して' }]);
+    expect(await pageDelete(s.tpm, [audit(1)], { yes: true, ceo: '秘密が写っていたので消して' })).toEqual(['消した: 1 枚（控えも消した）', `- ${audit(1)}`]);
+    expect(readAudits(s.tpm)).toEqual([{ at: '2026-11-20T12:00:00.000Z', kind: 'page-deleted', url: audit(1), by: 'tpm', ceo: '秘密が写っていたので消して' }]);
     await expect(pagePath(s.tpm, audit(2))).resolves.toBeDefined();
   });
 

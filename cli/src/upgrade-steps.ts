@@ -65,7 +65,7 @@ interface CommandRecipe {
   command: string
   /** 打ち方の一言（下見と移行の承認）。 */
   how: string
-  /** 命令が断る時（前の名・止まっている・image の既定でない -e）の手の手順。打つのは Product Manager（refusedWhy）。 */
+  /** 命令が断る時（前の名・止まっている・image の既定でない -e）の手の手順。打つのは CEO（refusedWhy）。 */
   hand: HandRecipe
 }
 
@@ -89,7 +89,7 @@ const RECIPES: Record<PinnedName, Recipe> = {
     how: '写し・写しでの試し・作り直し・名を待つ・確かめは命令がする。先に --dry-run で下見し、20（移行がある）なら、出た 1 行の手続き（環境 castlist-migrate）の後に --migrate を付けて打つ',
     hand: {
       docs: `${DOCS}/castlist/run.html の「版を上げる」`,
-      who: 'Product Manager（自分の端末で打つ。メンバーは打てない）',
+      who: 'CEO（自分の端末で打つ。メンバーは打てない）',
       // curl が落ちたら sqlite3 を動かさない（無い file を、sqlite3 は空の DB として開く。review-1 の指摘 3）。
       // 数えるのは表 events（castlist の初めの移行 0001 から、どの版でも同じ名。castlist の手順の頁と同じ数え方）。
       // 名の替わる表（4.x までの actors が 5.0.0 から sessions）を名指すと、写しを取る今の版によっては落ちる（t-4qug）。
@@ -353,7 +353,7 @@ function handSteps(lines: string[], recipe: HandRecipe, t: Target, image: string
   lines.push(`       ${argv.map(shellQuote).join(' ')}`);
   for (const m of marks) if (m.irreversible !== undefined) lines.push(`       ↑ 戻せない: ${m.irreversible}`);
   if (recipe.dns) {
-    lines.push(`     待つ（ほかの container から名で引けるまで。1 分ほど。container list の ${t.name} の IP が出るまで打ち直す）:`);
+    lines.push(`     待つ（ほかの container から名で引けるまで。1 分ほど、長くて 3 分。container list の ${t.name} の IP が出るまで 10 秒ほどおきに打ち直す。3 分を過ぎても版は戻さず、roster ask tpm）:`);
     const address = dns();
     if (address.kind === 'ok') lines.push(`       dig +short @${address.value} ${t.name}`);
     else {

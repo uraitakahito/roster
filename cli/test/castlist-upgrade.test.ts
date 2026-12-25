@@ -28,7 +28,7 @@ const GATEWAY = '192.168.70.1';
 const TRY_PORT = 18999;
 const INFRA = {
   'castlist-upgrade': { guard: 'tpm', match: ['roster castlist upgrade'] },
-  'castlist-migrate': { guard: 'pm', match: ['roster castlist upgrade --migrate'] },
+  'castlist-migrate': { guard: 'ceo', match: ['roster castlist upgrade --migrate'] },
 };
 
 const ok = (stdout: string): ExecResult => ({ status: 0, stdout, stderr: '' });
@@ -328,8 +328,8 @@ describe.skipIf(noSqlite)('roster castlist upgrade: 移行のある版上げ', (
     expect(r.lines).toContain('上げた: castlist.box は v6.5.0（行 5・移行 0010 まで）');
   });
 
-  test('castlist-migrate が PM だけか宣言が無ければ、--dry-run の 20 は相談を勧めず、手続きを見るよう言う（t-2ysq）', async () => {
-    for (const infra of [{ ...INFRA, 'castlist-migrate': { guard: 'pm-only', match: ['roster castlist upgrade --migrate'] } }, { 'castlist-upgrade': INFRA['castlist-upgrade'] }]) {
+  test('castlist-migrate が CEO だけか宣言が無ければ、--dry-run の 20 は相談を勧めず、手続きを見るよう言う（t-2ysq）', async () => {
+    for (const infra of [{ ...INFRA, 'castlist-migrate': { guard: 'ceo-only', match: ['roster castlist upgrade --migrate'] } }, { 'castlist-upgrade': INFRA['castlist-upgrade'] }]) {
       const { ctx, deps } = rig({ migration: true }, { config: { castlist: CASTLIST, infra } });
       const r = await castlistUpgrade(ctx, { dryRun: true }, deps);
       expect(r.status).toBe(UPGRADE_EXIT.needsApproval);
@@ -358,7 +358,7 @@ describe.skipIf(noSqlite)('roster castlist upgrade: 移行のある版上げ', (
     const { ctx, deps, acts } = rig({ migration: true });
     const r = await castlistUpgrade(ctx, { migrate: true }, deps);
     expect(r.status).toBe(UPGRADE_EXIT.needsApproval);
-    expect(r.lines.at(-1)).toContain('Product Manager の承認が要ります');
+    expect(r.lines.at(-1)).toContain('CEO の承認が要ります');
     expect(touches(acts())).toEqual([]);
   });
 
@@ -385,10 +385,10 @@ describe.skipIf(noSqlite)('roster castlist upgrade: 移行のある版上げ', (
     writeApproval(ctx.state, 'castlist-migrate', { until: '2026-11-20T13:00:00Z', note: 'v6.5.0 0010' });
     const r = await castlistUpgrade(ctx, { migrate: true }, deps);
     expect(r.status).toBe(UPGRADE_EXIT.stuck);
-    expect(r.lines.at(-1)).toMatch(/^戻せません。Product Manager に写し（.+castlist-backup-20261120T120000Z\.db）からのリストアを頼んでください/);
+    expect(r.lines.at(-1)).toMatch(/^戻せません。CEO に写し（.+castlist-backup-20261120T120000Z\.db）からのリストアを頼んでください/);
     expect(touches(acts()).slice(-2)).toEqual([expect.stringMatching(/^run -d --name castlist\.box /), 'stop castlist.box']);
     expect(readUpgradeMark(ctx)?.stuck?.backup).toMatch(/castlist-backup-20261120T120000Z\.db$/);
-    expect(upgradeNotice(ctx)).toContain('Product Manager');
+    expect(upgradeNotice(ctx)).toContain('CEO');
     expect(upgradeNotice(ctx)).toContain(RESTORE_DOCS);
     const again = await castlistUpgrade(ctx, {}, deps);
     expect(again.status).toBe(UPGRADE_EXIT.refused);
@@ -535,7 +535,7 @@ describe.skipIf(noSqlite)('roster castlist upgrade: 断る（castlist.box に触
     expect(acts()).toEqual([]);
   });
 
-  test('止まっている castlist.box は断る（起こすのは Product Manager）', async () => {
+  test('止まっている castlist.box は断る（起こすのは CEO）', async () => {
     const { w, ctx, deps, acts } = rig();
     w.answers.set('container inspect castlist.box', running('castlist.box', OLD_REF, [PATH], 'stopped'));
     const r = await castlistUpgrade(ctx, {}, deps);

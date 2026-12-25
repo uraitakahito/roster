@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { answer, askDevops, askPm, askTpm, dismiss, DOC_FIX_REFUSED_TAG, doneKind, notify, reportDependabot, reportDocFix, reportDone, reportEnd, reportMerged, show, wait } from '../src/commands/messages.ts';
+import { answer, askDevops, askCeo, askTpm, dismiss, DOC_FIX_REFUSED_TAG, doneKind, notify, reportDependabot, reportDocFix, reportDone, reportEnd, reportMerged, show, wait } from '../src/commands/messages.ts';
 import { hello, inboxNow } from '../src/commands/role-side.ts';
 import { deliveredLines } from '../src/mail.ts';
 import { assign, close, roles } from '../src/commands/tpm-side.ts';
@@ -78,7 +78,7 @@ describe('1 つの課題の 1 周（課題管理なし）', () => {
     ]);
     expect(await roles(w.tpm)).toEqual(['名簿: メンバーはいない']);
     // 外へ打つ命令は無く（課題管理には何も書かない）、置き場に頼むのは【dismiss】の時に返事待ちのページを、待ちの相手ごとに聞く物だけ。
-    // Product Manager の分・レビュー待ち・上げた件の順。
+    // CEO の分・レビュー待ち・上げた件の順。
     expect(w.calls).toEqual([]);
     expect(w.store.requests.map(r => [r.method, r.path, r.query.reply, r.query.on])).toEqual([['GET', '/api/pages', 'waiting', undefined], ['GET', '/api/pages', 'waiting', 'review'], ['GET', '/api/pages', 'waiting', 'tpm']]);
     // 送ったメッセージは log.jsonl に残る（頭の【brief】は、メンバーを起こす時に渡した依頼書の行。メッセージとしては送っていない）
@@ -104,7 +104,7 @@ describe('課題への記録（GitHub の Issue）', () => {
 
   test('決まりの時に 1 件ずつ書き、【end】で課題を閉じる', async () => {
     const w = await started({ tracker: 'github', ...DOC_FIX }, 'gh-12');
-    await askPm(w.se, { url: 'https://claude.ai/artifact/c1', items: ['案の選択', '切り替えの単位'], waitingFor: '案と単位' });
+    await askCeo(w.se, { url: 'https://claude.ai/artifact/c1', items: ['案の選択', '切り替えの単位'], waitingFor: '案と単位' });
     await answer(w.tpm, 't-x7k2', { text: '(1) 案 A (2) project ごと\n細かい事は依頼書に' });
     await reportDocFix(w.se, { pr: PR, note: 'ひな形の surface を workspace に直した' });
     await reportDone(w.se, { url: OUT, kind: 'proposal', summary: '3 案を比べた', remaining: 'なし', decisions: '案の選択', points: ['お勧めは案 A'] });
@@ -112,7 +112,7 @@ describe('課題への記録（GitHub の Issue）', () => {
     const out = await reportEnd(w.se, { url: OUT, prs: [PR], removed: [], left: 'なし' });
 
     expect(bodies(w)).toEqual([
-      '【確認】Software Engineer: Product Manager に確かめる（2 項）\n\n確認: https://claude.ai/artifact/c1\n\n案の選択\n\n切り替えの単位',
+      '【確認】Software Engineer: CEO に確かめる（2 項）\n\n確認: https://claude.ai/artifact/c1\n\n案の選択\n\n切り替えの単位',
       '【決定】TPM: (1) 案 A (2) project ごと',
       `【文書の修正】Software Engineer: ひな形の surface を workspace に直した\n\nPR（merge 済み）: ${PR}`,
       `【提案】Software Engineer: 3 案を比べた\n\n提案: ${OUT}\n\nお勧めは案 A`,
@@ -124,16 +124,16 @@ describe('課題への記録（GitHub の Issue）', () => {
     expect(tools[0]?.args.slice(0, 2)).toEqual(['issue', 'view']);
     expect(tools.every(c => c.cmd === 'gh' && c.options?.cwd === w.project)).toBe(true);
     expect(out).toContain('課題を閉じた: gh-12');
-    expect(texts(w, 'file:tpm')[0]).toBe('【ask-pm】https://claude.ai/artifact/c1 項目: (1) 案の選択 (2) 切り替えの単位');
+    expect(texts(w, 'file:tpm')[0]).toBe('【ask-ceo】https://claude.ai/artifact/c1 項目: (1) 案の選択 (2) 切り替えの単位');
     expect(texts(w, 'file:1')[0]).toBe('【answer】(1) 案 A (2) project ごと\n細かい事は依頼書に');
   });
 
-  test('【ask-pm】は状態を回答待ち(PM) にする。確認のページは開かない（Product Manager は画面のサーバーのページの一覧で見る）', async () => {
+  test('【ask-ceo】は状態を回答待ち(CEO) にする。確認のページは開かない（CEO は画面のサーバーのページの一覧で見る）', async () => {
     const w = await started();
-    await askPm(w.se, { url: 'https://claude.ai/artifact/c1', items: ['案の選択'], waitingFor: '案の選択' });
+    await askCeo(w.se, { url: 'https://claude.ai/artifact/c1', items: ['案の選択'], waitingFor: '案の選択' });
     expect(w.tpm.state.lines('file-transport/shown.jsonl')).toEqual([]);
-    expect(waitOf(w, 'file:1')).toBe('回答待ち(PM): 案の選択');
-    await expect(askPm(w.se, { url: 'u', items: [], waitingFor: 'x' })).rejects.toThrow(/--item/);
+    expect(waitOf(w, 'file:1')).toBe('回答待ち(CEO): 案の選択');
+    await expect(askCeo(w.se, { url: 'u', items: [], waitingFor: 'x' })).rejects.toThrow(/--item/);
   });
 
   test('メンバーの交代の【dismiss】では、課題を閉じない', async () => {
@@ -571,14 +571,14 @@ describe('入口の検査: 同じメッセージの 2 度送り', () => {
     await finish(w, 't-x7k2', 'file:1');
     const comments = (): number => w.calls.filter(c => c.args[1] === 'comment').length;
     for (const send of [
-      () => askPm(w.se, { url: OUT, items: ['案'], waitingFor: '案' }),
+      () => askCeo(w.se, { url: OUT, items: ['案'], waitingFor: '案' }),
       () => reportDocFix(w.se, { pr: PR, note: '直した' }),
       () => answer(w.tpm, 't-x7k2', { text: '案 A' }),
       async () => (await dismiss(w.tpm, 't-x7k2', { handover: true }), reportEnd(w.se, { prs: [], removed: [], left: 'なし' })),
     ]) {
       await send();
       const before = comments();
-      await expect(async () => await send()).rejects.toThrow(/^同じ【(ask-pm|doc-fix|answer|dismiss)】を/);
+      await expect(async () => await send()).rejects.toThrow(/^同じ【(ask-ceo|doc-fix|answer|dismiss)】を/);
       expect(comments()).toBe(before);
     }
     await expect(reportEnd(w.se, { prs: [], removed: [], left: 'なし' })).rejects.toThrow(/^同じ【end】を/);
@@ -616,7 +616,7 @@ describe('入口の検査: TPM メンバーが送って済んでいない物（d
       `【brief】${B4}`,
       `--- 【done】が返っていない依頼書: brief-4（${B4}）`,
       '--- ここまで',
-      'この依頼書・メッセージをどうするかを Product Manager に確かめてください。取り消すなら --supersede を付けて打ち直す（本文に「取り消す: …」と載る）。',
+      'この依頼書・メッセージをどうするかを CEO に確かめてください。取り消すなら --supersede を付けて打ち直す（本文に「取り消す: …」と載る）。',
     ].join('\n'));
     // 止まった回は送らず、名簿も変えない。gate.jsonl に残す
     expect(texts(w, 'file:1')).toHaveLength(sent);

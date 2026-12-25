@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { memberOf, memberPrefix } from '../src/castlist.ts';
-import { askPm, askTpm, dismiss, notify, reportDocFix, reportDone, reportEnd, reportIncident, reportMerged } from '../src/commands/messages.ts';
+import { askCeo, askTpm, dismiss, notify, reportDocFix, reportDone, reportEnd, reportIncident, reportMerged } from '../src/commands/messages.ts';
 import { pagePut } from '../src/commands/page.ts';
 import { reviewCli } from '../src/commands/review.ts';
 import { hello } from '../src/commands/role-side.ts';
@@ -211,7 +211,7 @@ describe('roster assign --role staff-engineer', () => {
 
   test('roster review cli は、役割の無い session だけが打ち、課題のメンバーの行に書く。動いているレビューのメンバーは替えない（AI-82）', async () => {
     const w = await reviewed();
-    expect(() => reviewCli({ ...w.se, env: { ...w.se.env, ROSTER_ROLE: 'software-engineer' } }, 'AI-8', 'codex')).toThrow(/roster review cli は、役割の無い session（TPM メンバー・Product Manager の terminal）だけが打ちます/);
+    expect(() => reviewCli({ ...w.se, env: { ...w.se.env, ROSTER_ROLE: 'software-engineer' } }, 'AI-8', 'codex')).toThrow(/roster review cli は、役割の無い session（TPM メンバー・CEO の terminal）だけが打ちます/);
     expect(() => reviewCli(w.staff, 'AI-8', 'codex')).toThrow(/役割の無い session/);
     expect(() => reviewCli(w.tpm, 'AI-8', 'gpt')).toThrow('CLI は claude・codex のどれかにしてください（gpt）');
     expect(() => reviewCli(w.tpm, 'AI-8.staff', 'codex')).toThrow(/課題の Key を書いてください（AI-8）/);
@@ -291,7 +291,7 @@ describe('roster close', () => {
 });
 
 describe('Staff が打たない命令', () => {
-  test('【done】【end】【merged】【doc-fix】【ask-pm】は断る。課題も閉じない', async () => {
+  test('【done】【end】【merged】【doc-fix】【ask-ceo】は断る。課題も閉じない', async () => {
     const w = await reviewed({ tracker: 'jira' }, 'AI-8');
     const before = w.calls.length;
     const no = /Staff Engineer メンバーは roster .+ を打ちません。レビューの結果は roster report review で返してください/;
@@ -299,7 +299,7 @@ describe('Staff が打たない命令', () => {
     await expect(reportEnd(w.staff, { prs: [], removed: [], left: 'なし' })).rejects.toThrow(no);
     await expect(reportMerged(w.staff, { pr: PR, note: 'x' })).rejects.toThrow(no);
     await expect(reportDocFix(w.staff, { pr: PR, note: 'x' })).rejects.toThrow(no);
-    await expect(askPm(w.staff, { url: 'http://127.0.0.1:8801/p/AI-8/confirm-1.html', items: ['x'], waitingFor: 'x' })).rejects.toThrow(no);
+    await expect(askCeo(w.staff, { url: 'http://127.0.0.1:8801/p/AI-8/confirm-1.html', items: ['x'], waitingFor: 'x' })).rejects.toThrow(no);
     // 課題管理（acli）には何も打っていない
     expect(w.calls.slice(before).filter(c => c.cmd === 'acli')).toEqual([]);
   });

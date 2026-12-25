@@ -2,11 +2,11 @@
 // 「前の報告の後に、新しい文脈で始めたか」の検査と、「前の監査から何日か」の 1 行と、答えの出ていない報告を、ここから読む。
 // 中身には報告の要点が入るので、ほかの記録と同じく、roster を動かす環境の外には写さない。
 import type { Context } from './context.ts';
-import { formerPmField } from './renamed.ts';
+import { ceoField } from './renamed.ts';
 
 /**
  * 記録の 1 行。start はメンバーを起こした、fresh は新しい文脈になった（メンバーを起こした・/clear した。hook が書く）、begin は監査を始めた、
- * report は Product Manager へ報告した、decided は Product Manager の決定を TPM メンバーに渡した、page-deleted は Auditor の置いたページを消した。
+ * report は CEO へ報告した、decided は CEO の決定を TPM メンバーに渡した、page-deleted は Auditor の置いたページを消した。
  */
 export type AuditEvent =
   | { kind: 'start', at: string, address: string }
@@ -14,7 +14,7 @@ export type AuditEvent =
   | { kind: 'begin', at: string, incidents: number[] }
   | { kind: 'report', at: string, url: string, summary: string, items: string[], copied: boolean }
   | { kind: 'decided', at: string, url: string, adopted: string[], accepted: string[], later: string[] }
-  | { kind: 'page-deleted', at: string, url: string, by: string, pm: string };
+  | { kind: 'page-deleted', at: string, url: string, by: string, ceo: string };
 
 /** 報告の 1 行。 */
 export type AuditReport = Extract<AuditEvent, { kind: 'report' }>;
@@ -22,8 +22,8 @@ export type AuditReport = Extract<AuditEvent, { kind: 'report' }>;
 /** 記録に足す物（時刻は命令が書く）。 */
 export type NewAuditEvent = AuditEvent extends infer E ? E extends AuditEvent ? Omit<E, 'at'> : never : never;
 
-/** 記録を書いた順に読む。まだ無ければ空（Auditor を 1 度も起こしていない project）。page-deleted の新しい名の欄 ceo は pm に寄せる（t-pdu8）。 */
-export const readAudits = (ctx: Context): AuditEvent[] => ctx.state.lines<AuditEvent>('audits.jsonl').map(e => e.kind === 'page-deleted' ? formerPmField(e) : e);
+/** 記録を書いた順に読む。まだ無ければ空（Auditor を 1 度も起こしていない project）。page-deleted の前の名の欄 pm は ceo に寄せる（t-pdu8）。 */
+export const readAudits = (ctx: Context): AuditEvent[] => ctx.state.lines<AuditEvent>('audits.jsonl').map(e => e.kind === 'page-deleted' ? ceoField(e) : e);
 
 /** 記録に 1 行足す。 */
 export function appendAudit(ctx: Context, event: NewAuditEvent): void {
@@ -57,13 +57,13 @@ export const AUDIT_DAYS = 7;
 
 /**
  * TPM メンバーの名簿の終わりに出す「前の監査」の 1 行。Auditor を 1 度も起こしていない project では出さない。
- * 出すだけで、何も起こさない（監査を始めるのは、いつも Product Manager）。
+ * 出すだけで、何も起こさない（監査を始めるのは、いつも CEO）。
  */
 export function lastAuditLine(ctx: Context): string[] {
   const events = readAudits(ctx);
   if (events.length === 0) return [];
   const last = lastReport(events);
-  if (last === undefined) return ['前の監査: まだ無い（目安は週 1。Product Manager が Audit の居場所で /audit を呼ぶ）'];
+  if (last === undefined) return ['前の監査: まだ無い（目安は週 1。CEO が Audit の居場所で /audit を呼ぶ）'];
   const days = daysSince(last.at, ctx.now());
-  return [`前の監査: ${last.at.slice(0, 10)}（${days} 日前。目安は週 1${days >= AUDIT_DAYS ? '。目安を過ぎているので、Product Manager に一言伝える' : ''}）`];
+  return [`前の監査: ${last.at.slice(0, 10)}（${days} 日前。目安は週 1${days >= AUDIT_DAYS ? '。目安を過ぎているので、CEO に一言伝える' : ''}）`];
 }
