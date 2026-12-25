@@ -27,8 +27,8 @@ export interface PutWaitCommandOutput extends PutWaitOutput, __MetadataBearer {}
  * 同じ id で同じ本文なら 200（足さない）、同じ id で本文が違えば 409（前の行はそのまま）。同じ id かは、`by` を引くより先に見る。
  * - `n` はセッションごとの待ちの通し番号（送り手が採る。1 から）。セッションの最後の待ちは、`n` のいちばん大きい行（受けた順ではない）。
  *   送り直しで古い待ちが後から届いても、最後の待ちは前に戻らない。同じセッションの同じ `n` が別の id で在れば 409。
- * - `kind` は待ちの種類（`work`・`pm`・`tpm`・`review`・`lead`・`other`）。`text` は待ちの字で、種類だけを送る時は付けない。
- * - `hand` は Product Manager の手を待っているか。
+ * - `kind` は待ちの種類（`work`・`pm`・`ceo`・`tpm`・`review`・`lead`・`other`。`ceo` は 6.5.0 から）。`text` は待ちの字で、種類だけを送る時は付けない。
+ * - `hand` は CEO の手を待っているか。
  * - `changedAt` は送り手が待ちを替えた時刻（送り手の時計。ミリ秒まで残し、それより下は切る）。先の時刻でも断らない
  *   （送り直しは長く遅れて届くため）。受けた時刻より 5 分を越えて後の物は、読む時に `skewed` を立てる。
  * @example
