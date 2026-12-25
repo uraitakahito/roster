@@ -4,9 +4,9 @@ import { basename, join } from 'node:path';
 import type { ArtifactShelfClient } from '../gen/artifact-shelf-client/dist-types/index.js';
 import type { CastlistClient } from '../gen/castlist-client/dist-types/index.js';
 import type { FourKeysClient } from '../gen/four-keys-client/dist-types/index.js';
-import type { PagetrayClient } from '../gen/pagetray-client/dist-types/index.js';
+import type { MessageRecordsClient } from '../gen/message-records-client/dist-types/index.js';
 import { castlistClient } from './castlist.ts';
-import { artifactShelfClient, pagetrayClient } from './commands/store.ts';
+import { artifactShelfClient, messageRecordsClient } from './commands/store.ts';
 import { composeRolesConfig, composeSkillSets, type RolesConfig } from './config.ts';
 import { settleConfigFolders } from './config-folders.ts';
 import { fourKeysClient } from './four-keys.ts';
@@ -32,8 +32,8 @@ export interface Clients {
   castlist: (url: string) => CastlistClient
   /** 置き場（ページと file）の URL から、生成した artifact-shelf の client を作る（commands/store.ts の artifactShelfClient）。 */
   artifactShelf: (url: string) => ArtifactShelfClient
-  /** メッセージの記録の URL から、生成した pagetray の client を作る（commands/store.ts の pagetrayClient）。 */
-  pagetray: (url: string) => PagetrayClient
+  /** メッセージの記録の URL から、生成した message-records の client を作る（commands/store.ts の messageRecordsClient）。 */
+  messageRecords: (url: string) => MessageRecordsClient
   /** four-keys の URL から、生成した four-keys の client を作る（four-keys.ts の fourKeysClient）。 */
   fourKeys: (url: string) => FourKeysClient
 }
@@ -58,7 +58,7 @@ export interface Context {
   sleep: (ms: number) => Promise<void>
   /** 今の時刻（試験で替える）。 */
   now: () => Date
-  /** 生成した client を作る関数（castlist・artifact-shelf・pagetray に送る物は、みなこれで作った client で送る。試験は偽の HTTP を差し込む）。 */
+  /** 生成した client を作る関数（castlist・artifact-shelf・message-records に送る物は、みなこれで作った client で送る。試験は偽の HTTP を差し込む）。 */
   clients: Clients
   /**
    * 配りの口（NATS JetStream。メンバーどうしのメッセージは、いつもこれで運ぶ）。要る時に 1 度だけ作る（使わない命令は、NATS の client を読まない）。
@@ -144,7 +144,7 @@ export function createContext(env: NodeJS.ProcessEnv = process.env, cwd: string 
     skillSets: composeSkillSets(config.sources, root),
     sleep,
     now: () => new Date(),
-    clients: { castlist: url => castlistClient(url), artifactShelf: url => artifactShelfClient(url), pagetray: url => pagetrayClient(url), fourKeys: url => fourKeysClient(url) },
+    clients: { castlist: url => castlistClient(url), artifactShelf: url => artifactShelfClient(url), messageRecords: url => messageRecordsClient(url), fourKeys: url => fourKeysClient(url) },
     // 作るのに失敗した時（NATS の client を読めない）は、失敗を覚えたままにしない（次に呼ばれた時に、作り直す）。
     mailroom,
     mailroomOf: (space) => {

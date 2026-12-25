@@ -1,4 +1,4 @@
-// 外の container の image の版と digest。repo の一番上の版の file（`.castlist-version`・`.nats-version`・`.artifact-shelf-version`・`.pagetray-version`・`.lightboard-version`）が、ただ 1 つの在り処。
+// 外の container の image の版と digest。repo の一番上の版の file（`.castlist-version`・`.nats-version`・`.artifact-shelf-version`・`.message-records-version`・`.lightboard-version`）が、ただ 1 つの在り処。
 // 形は `v<版>@sha256:<digest>`。起こす 1 行は、tag と digest を並べた参照（`<image>:<tag>@sha256:…`）で書く: digest の確かめが起こす手そのものになり、版は目で読める。
 // Apple Container は、この参照で pull・run し、digest が合わなければ取りに行って落ちる（2026-12-03 t-85wv で、roster を動かす環境の 1.7.1 で確かめた）。
 import { readFileSync } from 'node:fs';
@@ -14,7 +14,7 @@ export interface Pinned {
 }
 
 /** 版の file の名（`.<名>-version`）を持つ image。 */
-export type PinnedName = 'castlist' | 'artifact-shelf' | 'pagetray' | 'lightboard' | 'nats';
+export type PinnedName = 'castlist' | 'artifact-shelf' | 'message-records' | 'lightboard' | 'nats';
 
 const FORM = /^(v[0-9][0-9A-Za-z.+-]*)@(sha256:[0-9a-f]{64})$/;
 
@@ -31,7 +31,7 @@ export function readPinned(root: string, name: PinnedName): Pinned {
 const REPOS: Record<PinnedName, string> = {
   'castlist': 'ghcr.io/uraitakahito/castlist',
   'artifact-shelf': 'ghcr.io/uraitakahito/artifact-shelf',
-  'pagetray': 'ghcr.io/uraitakahito/pagetray',
+  'message-records': 'ghcr.io/uraitakahito/message-records',
   'lightboard': 'ghcr.io/uraitakahito/lightboard',
   'nats': 'nats',
 };

@@ -27,7 +27,7 @@ npm install -g corepack && corepack enable && nodenv rehash   # pnpm を出す�
    git clone https://github.com/uraitakahito/roster.git
    git clone https://github.com/uraitakahito/castlist.git
    git clone https://github.com/uraitakahito/artifact-shelf.git
-   git clone https://github.com/uraitakahito/pagetray.git
+   git clone https://github.com/uraitakahito/message-records.git
    git clone https://github.com/uraitakahito/lightboard.git
    ```
 

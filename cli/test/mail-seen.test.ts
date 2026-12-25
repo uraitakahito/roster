@@ -1,7 +1,7 @@
 // NATS で運んだメッセージの「届いた時刻」（seen.ts）と、置き場の記録への書き足しの試験。
 import { describe, expect, test } from 'vitest';
 import { mailGate, mailPrompt, mailWait } from '../src/commands/mail.ts';
-import { copyMessageRecord, MESSAGE_RECORDS_FILE } from '../src/commands/message-record.ts';
+import { copyMessageRecord, MESSAGE_RECORD_FAILURES_FILE } from '../src/commands/message-record.ts';
 import { askTpm, dismiss, notify, reportDone, type Sent } from '../src/commands/messages.ts';
 import { assign } from '../src/commands/tpm-side.ts';
 import { recordDelivered } from '../src/mail.ts';
@@ -125,7 +125,7 @@ describe('置き場の記録への書き足し', () => {
     w.store.down = true;
     expect(await mailPrompt(w.role('t-x7k2', 'file:1'), '{}')).toContain('記録の無い 1 通');
     await messageRecordsSettled();
-    expect(w.tpm.state.lines<{ id: string, reason: string }>(MESSAGE_RECORDS_FILE).at(-1)).toMatchObject({ id: 'orphan-1' });
+    expect(w.tpm.state.lines<{ id: string, reason: string }>(MESSAGE_RECORD_FAILURES_FILE).at(-1)).toMatchObject({ id: 'orphan-1' });
     w.store.down = false;
     await notify(w.tpm, 't-x7k2', { text: '次の 1 通' }).catch(() => undefined);
     await (await w.tpm.mailroom()).put({ id: 'orphan-2', from: 'Technical Program Manager', to: 't-x7k2', text: '【notify】もう 1 通' });

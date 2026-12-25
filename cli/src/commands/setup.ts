@@ -1,5 +1,5 @@
 // roster setup: 新しい環境で、Product Manager が 1 度打つ準備の命令（t-85wv の plan-4）。
-// container system・DNS の domain box・castlist・NATS・artifact-shelf・pagetray・画面のサーバー（lightboard。board.ts）の、無い物だけを順に作り、最後に画面のサーバーの入口で名でつながるかを確かめる。
+// container system・DNS の domain box・castlist・NATS・artifact-shelf・message-records・画面のサーバー（lightboard。board.ts）の、無い物だけを順に作り、最後に画面のサーバーの入口で名でつながるかを確かめる。
 // 管理者の権限で動く道を狭くする決め（plan-4 の要 #0〜#6）:
 //   #0 打つのは TPM メンバーを起こす project の folder（config.jsonc と castlist の設定が無ければ、何も作らずに断る）。
 //   #1 打てるのは Product Manager の端末だけ（Claude Code の中・メンバー・端末でない時は、ここで断る。guard も止める: guard.ts の setupCall）。
@@ -7,7 +7,7 @@
 //   #3 作る・起こすだけ。止める・消す・作り直す・版を上げるはしない。前の名の container も「在る」と読む。
 //   #4 先に一覧を見せ、[y/N]（既定は N）で聞く。container system を起こした後は、起こすだけ（container start）なら聞き直さない（t-8xwt）。
 //   #5 image は版の file の版と digest で名指す（images.ts）。
-//   #6 NATS・artifact-shelf・pagetray・画面のサーバーを作る手と、設定が宣言した container（infra.<環境>.start。段 8。t-cqm7）を起こす手は、
+//   #6 NATS・artifact-shelf・message-records・画面のサーバーを作る手と、設定が宣言した container（infra.<環境>.start。段 8。t-cqm7）を起こす手は、
 //      手続き（roster infra run）の外の道。打った 1 行を infra.jsonl に、via: setup を付けて残す。
 // 段 8 は、project の設定が集めた infra の宣言のうち start を持つ環境（heptascope・authzdesk・four-keys など）を、止まっていれば起こすだけ（作らない・版を上げない）。
 //   起こすのは、guard の守りの内の名だけ（touched で見る）で、段 3〜7 と前の環境の名は除く。version を宣言した環境は、repo の release の tag と比べた注だけを出す。
@@ -141,11 +141,18 @@ interface Row {
   upgrade?: { target: Target, at: number }
 }
 
+/** メッセージの記録の container の名（AI-110 で pagetray.box から替えた）。 */
+export const MESSAGE_RECORDS_CONTAINER = 'message-records.box';
+/** メッセージの記録の volume の名（AI-110 で pagetray-data-v2 から替えた。中の DB は /data/message-records.db）。 */
+export const MESSAGE_RECORDS_VOLUME = 'message-records-data-v1';
+/** 4.x までの名（段 7 の片付けで外す）。在れば段 6 は「在る」と読み、版を上げる手順は運用の頁の入れ替えを指す。 */
+export const LEGACY_MESSAGE_RECORDS_CONTAINER = 'pagetray.box';
+
 /** 唯一の sudo の手（#2）。 */
 export const DNS_CREATE: readonly string[] = ['sudo', 'container', 'system', 'dns', 'create', 'box'];
-/** ページの置き場（artifact-shelf）・メッセージの記録（pagetray）の口。運用の docs の「起こす」と同じ。画面のサーバーの口は board.ts の BOARD。 */
+/** ページの置き場（artifact-shelf）・メッセージの記録（message-records。前の名 pagetray）の口。運用の docs の「起こす」と同じ。画面のサーバーの口は board.ts の BOARD。 */
 const SHELF_PORTS = ['8801', '8800'];
-const PAGETRAY_PORT = '8806';
+const MESSAGE_RECORDS_PORT = '8806';
 /** --check の無い一覧の「打つ」の頭。y で、この命令が打つ物で、Product Manager が 1 つずつ写して打つ物ではない（t-5x4n・t-8xwt）。 */
 const ACTION_HEAD = 'y で打つ';
 /** 途中で止まった時の、終わりの 1 行。 */
@@ -283,8 +290,8 @@ function inspectVolume(ctx: Pick<Context, 'exec'>, name: string): Probe<true> {
 }
 
 /** 段 2〜7 の物（段 9 の確かめが、どれが動いているかを見るのに使う名。dns は DNS の domain box）。 */
-type CoreKey = 'dns' | 'castlist' | 'nats' | 'artifact-shelf' | 'pagetray' | typeof BOARD.name;
-const CORE_LABEL: Record<CoreKey, string> = { 'dns': 'DNS の domain box', 'castlist': 'castlist', 'nats': 'NATS', 'artifact-shelf': 'artifact-shelf', 'pagetray': 'pagetray', [BOARD.name]: BOARD.name };
+type CoreKey = 'dns' | 'castlist' | 'nats' | 'artifact-shelf' | 'message-records' | typeof BOARD.name;
+const CORE_LABEL: Record<CoreKey, string> = { 'dns': 'DNS の domain box', 'castlist': 'castlist', 'nats': 'NATS', 'artifact-shelf': 'artifact-shelf', 'message-records': 'message-records', [BOARD.name]: BOARD.name };
 
 /** container 1 つの作り方。 */
 interface Service {
@@ -373,7 +380,7 @@ function unsplit(ctx: Pick<Context, 'exec'>): string | undefined {
   if (old.kind !== 'ok') return undefined;
   const major = /:v(\d+)\./.exec(old.value.reference)?.[1];
   if (major === undefined || Number(major) >= 3) return undefined;
-  return `${name} が ${old.value.reference}（ページと file も持つ 2.x。8801・8800 を使う）で在るので、artifact-shelf.box を作っても口が重なって起きない。roster を動かす環境は、まだ置き場を分けていない。先に artifact-shelf の docs の「pagetray の DB から移る」と pagetray の docs の「3.0.0 に上げる」のとおりに分けてから（DevOps Engineer メンバー）、もう 1 度 roster setup を打ってください`;
+  return `${name} が ${old.value.reference}（ページと file も持つ 2.x。8801・8800 を使う）で在るので、artifact-shelf.box を作っても口が重なって起きない。roster を動かす環境は、まだ置き場を分けていない。先に artifact-shelf の docs の「pagetray の DB から移る」と、message-records（前の名 pagetray）の 4.2.0 までの docs の「3.0.0 に上げる」（https://github.com/uraitakahito/message-records/blob/v4.2.0/docs/src/run.md 。5.0.0 の docs からは外した）のとおりに分けてから（DevOps Engineer メンバー）、もう 1 度 roster setup を打ってください`;
 }
 
 /** roster の repo が git の worktree か（.git が file）。 */
@@ -390,12 +397,12 @@ const isWorktree = (root: string): boolean => {
  * 段 3〜6 の container を作って起こす命令の語。運用の docs の「起こす」と同じ形（docs の 1 行と同じかは、試験 setup.test.ts が docs の字を読んで当てる）。
  * castlist は castlist.ts の castlistRunArgs（roster castlist upgrade と同じ在り処）。
  */
-export function serviceRuns(ctx: Pick<Context, 'root' | 'now' | 'config'>, url: string): Record<'castlist' | 'nats' | 'artifact-shelf' | 'pagetray' | typeof BOARD.name, string[]> {
+export function serviceRuns(ctx: Pick<Context, 'root' | 'now' | 'config'>, url: string): Record<'castlist' | 'nats' | 'artifact-shelf' | 'message-records' | typeof BOARD.name, string[]> {
   return {
     'castlist': castlistRunArgs(ctx, url),
     'nats': ['container', 'run', '-d', '--name', 'roster-nats', '-p', '127.0.0.1:4222:4222', '-v', 'roster-nats-data:/data', '-v', `${join(ctx.root, 'nats')}:/etc/nats:ro`, pinnedImage(ctx.root, 'nats'), '-c', '/etc/nats/nats-server.conf'],
     'artifact-shelf': ['container', 'run', '-d', '--name', 'artifact-shelf.box', ...SHELF_PORTS.flatMap(p => ['-p', `127.0.0.1:${p}:8080`]), '-v', 'artifact-shelf-data-v1:/data', '-m', '200M', '-c', '1', '-e', `ARTIFACT_SHELF_CASTLIST_URL=http://${CASTLIST_CONTAINER}:8080`, pinnedImage(ctx.root, 'artifact-shelf')],
-    'pagetray': ['container', 'run', '-d', '--name', 'pagetray.box', '-p', `127.0.0.1:${PAGETRAY_PORT}:8080`, '-v', 'pagetray-data-v2:/data', '-m', '200M', '-c', '1', '-e', `PAGETRAY_CASTLIST_URL=http://${CASTLIST_CONTAINER}:8080`, pinnedImage(ctx.root, 'pagetray')],
+    'message-records': ['container', 'run', '-d', '--name', MESSAGE_RECORDS_CONTAINER, '-p', `127.0.0.1:${MESSAGE_RECORDS_PORT}:8080`, '-v', `${MESSAGE_RECORDS_VOLUME}:/data`, '-m', '200M', '-c', '1', '-e', `MESSAGE_RECORDS_CASTLIST_URL=http://${CASTLIST_CONTAINER}:8080`, pinnedImage(ctx.root, 'message-records')],
     [BOARD.name]: boardRun(ctx, BOARD),
   };
 }
@@ -424,7 +431,7 @@ export function boardRun(ctx: Pick<Context, 'root' | 'now' | 'config'>, board: B
   const upstream = [
     ...env('CASTLIST_URL', `http://${CASTLIST_CONTAINER}:8080`),
     ...env('ARTIFACT_SHELF_URL', 'http://artifact-shelf.box:8080'),
-    ...env('PAGETRAY_URL', 'http://pagetray.box:8080'),
+    ...env('MESSAGE_RECORDS_URL', `http://${MESSAGE_RECORDS_CONTAINER}:8080`),
     ...optional,
     ...env('STOPWATCH_VIEW_LINK_URL', STOPWATCH_VIEW_LINK),
     ...env('EXCHANGES_SINCE', set.exchangesSince ?? ctx.now().toISOString().replace(/\.\d+Z$/, 'Z')),
@@ -494,7 +501,7 @@ function coreNames(services: Service[]): Map<string, string> {
     taken.set(s.name, stage);
     if (s.legacy !== undefined) taken.set(s.legacy, stage);
   }
-  // 段 6 は、前の名 pagetray（2.x）も見る（unsplit）。
+  // 段 6 は、1.2.0 より前の名 pagetray（2.x）も見る（unsplit）。
   taken.set('pagetray', '段 6');
   return taken;
 }
@@ -627,9 +634,10 @@ function survey(ctx: Context, url: string): { rows: Row[], deferred: boolean, le
       run: () => runs.nats,
     },
     { key: 'artifact-shelf', title: '5. artifact-shelf（ページの置き場）', name: 'artifact-shelf.box', volume: 'artifact-shelf-data-v1', pinned: 'artifact-shelf', env: 'artifact-shelf', precheck: () => reaches(CASTLIST_CONTAINER)() ?? unsplit(ctx), run: () => runs['artifact-shelf'], base: pagesUrl(ctx.env) },
-    // pagetray は 3.0.0 からメッセージの記録だけを持つ（AI-59）。前の名 pagetray の container は、ページも持っていた 2.x の物なので、この段の「在る」と読まない。
-    { key: 'pagetray', title: '6. pagetray（メッセージの記録）', name: 'pagetray.box', volume: 'pagetray-data-v2', pinned: 'pagetray', env: 'pagetray', precheck: reaches(CASTLIST_CONTAINER), run: () => runs.pagetray, base: messagesUrl(ctx.env) },
-    { key: BOARD.name, title: `7. ${BOARD.name}（画面）`, name: BOARD.name, pinned: BOARD.name, env: BOARD.name, precheck: reaches(CASTLIST_CONTAINER), run: () => runs[BOARD.name] },
+    // message-records（4.x までの名 pagetray）は 3.0.0 からメッセージの記録だけを持つ（AI-59）。4.x の pagetray.box は前の名として「在る」と読む（入れ替えは運用の頁。AI-110）。
+    // 1.2.0 より前の名 pagetray の container は、ページも持っていた 2.x の物なので、この段の「在る」と読まない。
+    { key: 'message-records', title: '6. message-records（メッセージの記録）', name: MESSAGE_RECORDS_CONTAINER, legacy: LEGACY_MESSAGE_RECORDS_CONTAINER, volume: MESSAGE_RECORDS_VOLUME, pinned: 'message-records', env: 'pagetray', precheck: reaches(CASTLIST_CONTAINER), run: () => runs['message-records'], base: messagesUrl(ctx.env) },
+    { key: BOARD.name, title: `7. ${BOARD.name}（画面）`, name: BOARD.name, pinned: BOARD.name, env: BOARD.name, precheck: reaches(CASTLIST_CONTAINER, MESSAGE_RECORDS_CONTAINER), run: () => runs[BOARD.name] },
   ];
   let blocked = false;
   const taken = coreNames(services);
@@ -788,7 +796,7 @@ async function verify(ctx: Context, deps: SetupDeps, url: string, legacy: string
   const natsShown = nats.replace(/\/\/[^/@]*@/g, '//');
   const castlist = new URL('/healthz', url).toString();
   const shelf = `${pagesUrl(ctx.env)}/healthz`;
-  const tray = `${messagesUrl(ctx.env)}/healthz`;
+  const records = `${messagesUrl(ctx.env)}/healthz`;
   const entranceUrl = `${callboardUrl(ctx)}${BOARD.entrance.path}`;
   const checks: Array<{ key: CoreKey, name: string, label?: string, url: string, needs: CoreKey[], look: () => Promise<Look>, want: string }> = [
     { key: 'castlist', name: 'castlist の /healthz', url: castlist, needs: ['castlist'], look: http(castlist, status200), want: '200' },
@@ -805,14 +813,14 @@ async function verify(ctx: Context, deps: SetupDeps, url: string, legacy: string
       want: 'JetStream が答える',
     },
     { key: 'artifact-shelf', name: 'artifact-shelf の /healthz', url: shelf, needs: ['artifact-shelf'], look: http(shelf, status200), want: '200' },
-    { key: 'pagetray', name: 'pagetray の /healthz', url: tray, needs: ['pagetray'], look: http(tray, status200), want: '200' },
+    { key: 'message-records', name: 'message-records の /healthz', url: records, needs: ['message-records'], look: http(records, status200), want: '200' },
     {
       key: BOARD.name,
       name: `${BOARD.name} の入口（castlist・artifact-shelf・message-records（前の名 pagetray）に、container の名でつながるか）`,
       label: `${BOARD.name} の入口`,
       url: entranceUrl,
       // 入口は 3 つに名でつなぐので、どれかが止まっている・DNS の domain box が無ければ確かめない（そのせいで「通らない」と出さない）。
-      needs: ['dns', 'castlist', 'artifact-shelf', 'pagetray', BOARD.name],
+      needs: ['dns', 'castlist', 'artifact-shelf', 'message-records', BOARD.name],
       look: http(entranceUrl, board.entrance.pass, board.entrance.detail),
       want: BOARD.entrance.want,
     },

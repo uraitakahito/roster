@@ -11,13 +11,13 @@ import { parseJsonc } from './jsonc.ts';
 
 /**
  * 共有の物の環境の名。roster start が写すのは、この名の宣言だけ（ほかの名は、その project だけの物）。
- * roster setup が作る物（castlist・nats・artifact-shelf・pagetray・lightboard）を漏らさないかは、試験（shared-config.test.ts）が setup の一覧と照らす。
+ * roster setup が作る物（castlist・nats・artifact-shelf・メッセージの記録（環境の名は前の名の pagetray のまま。AI-110）・lightboard）を漏らさないかは、試験（shared-config.test.ts）が setup の一覧と照らす。
  * setup が作らない物（builder・review・container-system・castlist の版上げと移行）の足し忘れは、roster start --verbose が extraSharedNames で挙げる。
  */
 export const SHARED_INFRA = ['castlist', 'castlist-upgrade', 'castlist-migrate', 'nats', 'artifact-shelf', 'pagetray', 'lightboard', 'builder', 'review', 'container-system'] as const;
 
 /** 共有の物を宣言する repo の folder の名（--verbose が、一覧に無い名を挙げる時に見る）。 */
-const SHARED_REPOS = ['roster', 'artifact-shelf', 'castlist', 'lightboard', 'pagetray'];
+const SHARED_REPOS = ['roster', 'artifact-shelf', 'castlist', 'lightboard', 'message-records'];
 
 /** 写す元: castlist の宛先と、共有の物の宣言をみな持つ folder。 */
 export interface CopySource {

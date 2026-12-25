@@ -1,4 +1,4 @@
-// 生成した client（cli/gen/castlist-client/・cli/gen/artifact-shelf-client/・cli/gen/pagetray-client/。cli/gen/gen.sh が作る）が、ESM の roster から読めて、答えを読めるか（AI-36）。
+// 生成した client（cli/gen/castlist-client/・cli/gen/artifact-shelf-client/・cli/gen/message-records-client/。cli/gen/gen.sh が作る）が、ESM の roster から読めて、答えを読めるか（AI-36）。
 // roster はまだ使わない（使う所は段 6c）。build した JS（dist-cjs/）を createRequire で読み、型は dist-types/ から取る（pnpm run typecheck が見る）。
 // 試験の server は 127.0.0.1 の空いた port の node の http サーバーで、決まりの形（restJson1）で答える。本物の castlist・pagetray には触らない。
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
@@ -7,7 +7,7 @@ import type { AddressInfo } from 'node:net';
 import { afterAll, describe, expect, test } from 'vitest';
 import type * as ArtifactShelf from '../gen/artifact-shelf-client/dist-types/index.js';
 import type * as Castlist from '../gen/castlist-client/dist-types/index.js';
-import type * as Pagetray from '../gen/pagetray-client/dist-types/index.js';
+import type * as MessageRecords from '../gen/message-records-client/dist-types/index.js';
 
 const load = createRequire(import.meta.url);
 
@@ -76,12 +76,12 @@ describe('castlist の client', async () => {
 });
 
 describe('pagetray の client（3.0.0 から、メッセージの記録だけ）', async () => {
-  const { GetHealthCommand, PagetrayClient, PutMessageCommand } = load('../gen/pagetray-client/dist-cjs/index.js') as typeof Pagetray;
+  const { GetHealthCommand, MessageRecordsClient, PutMessageCommand } = load('../gen/message-records-client/dist-cjs/index.js') as typeof MessageRecords;
   const { url, seen } = await serve((req, res) => {
     if (req.method === 'GET' && req.url === '/healthz') return json(res, 200, { status: 'ok', version: '3.0.0' });
     json(res, 201, { project: 'ai', id: 'm-1', key: 'AI-59', heading: 'notify', from: 'tpm', to: 'AI-59', text: '本文', sentAt: '2026-12-03T00:00:00Z', state: 'waiting' });
   });
-  const client = new PagetrayClient({ endpoint: url, maxAttempts: 1 });
+  const client = new MessageRecordsClient({ endpoint: url, maxAttempts: 1 });
   afterAll(() => client.destroy());
 
   test('GetHealth の答えを読む', async () => {

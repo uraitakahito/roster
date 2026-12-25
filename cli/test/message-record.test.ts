@@ -5,13 +5,13 @@ import { basename, join } from 'node:path';
 import { Command } from 'commander';
 import { describe, expect, test } from 'vitest';
 import { castlistIssuer } from '../src/castlist.ts';
-import { pagetrayApi } from '../src/clients.ts';
-import { copyMessageRecord, MESSAGE_RECORDS_FILE, messageRecordsSettled, type MessageRecordNote } from '../src/commands/message-record.ts';
+import { messageRecordsApi } from '../src/clients.ts';
+import { copyMessageRecord, MESSAGE_RECORD_FAILURES_FILE, messageRecordsSettled, type MessageRecordNote } from '../src/commands/message-record.ts';
 import { askTpm, notify, TPM_PARTY, type Sent } from '../src/commands/messages.ts';
 import { pagePut } from '../src/commands/page.ts';
 import { hello } from '../src/commands/role-side.ts';
 import { askReview } from '../src/commands/staff.ts';
-import { DEFAULT_MESSAGES_URL, DEFAULT_PAGES_URL, pagetrayClient } from '../src/commands/store.ts';
+import { DEFAULT_MESSAGES_URL, DEFAULT_PAGES_URL, messageRecordsClient } from '../src/commands/store.ts';
 import { assign } from '../src/commands/tpm-side.ts';
 import type { Context } from '../src/context.ts';
 import { runProgram } from '../src/program.ts';
@@ -35,7 +35,7 @@ async function started(): Promise<World & { se: Context, project: string }> {
   w.store.messages.clear();
   w.store.messagePuts.length = 0;
   rmSync(join(w.tpm.state.dir, 'log.jsonl'), { force: true });
-  rmSync(join(w.tpm.state.dir, MESSAGE_RECORDS_FILE), { force: true });
+  rmSync(join(w.tpm.state.dir, MESSAGE_RECORD_FAILURES_FILE), { force: true });
   return { ...w, tpm, se, project: basename(w.tpm.state.dir) };
 }
 
@@ -45,7 +45,7 @@ async function records(store: FakeStore): Promise<MessageRecord[]> {
   return [...store.messages.values()];
 }
 const log = (w: World): Sent[] => w.tpm.state.lines<Sent>('log.jsonl');
-const notes = (w: World): MessageRecordNote[] => w.tpm.state.lines<MessageRecordNote>(MESSAGE_RECORDS_FILE);
+const notes = (w: World): MessageRecordNote[] => w.tpm.state.lines<MessageRecordNote>(MESSAGE_RECORD_FAILURES_FILE);
 /** castlist の設定と session の id を足した周り（送り手の付随する id が付く）。 */
 const withSession = (ctx: Context): Context => ({ ...ctx, env: { ...ctx.env, ROSTER_CASTLIST_URL: 'http://127.0.0.1:8802', CLAUDE_CODE_SESSION_ID: 's-1' } });
 
@@ -83,7 +83,7 @@ describe('送った記録を置き場に写す', () => {
     expect(sent).toMatchObject({ heading: 'notify', at: NOW, recipient: { key: 't-x7k2' } });
     expect(w.store.messagePuts.map(r => [r.method, r.path, r.query.sessionIssuer, r.query.sessionRef])).toEqual([['PUT', `/api/projects/${w.project}/messages/${sent?.id ?? ''}`, undefined, undefined]]);
     // 写せた時は、写せなかった記録を残さない。
-    expect(existsSync(join(w.tpm.state.dir, MESSAGE_RECORDS_FILE))).toBe(false);
+    expect(existsSync(join(w.tpm.state.dir, MESSAGE_RECORD_FAILURES_FILE))).toBe(false);
   });
 
   test('メンバー → TPM メンバー: 送り手はメンバーの Key（居場所の題でない）、受け手は TPM メンバーの名（TPM_PARTY）。返事の先も写す', async () => {
@@ -117,9 +117,9 @@ describe('送った記録を置き場に写す', () => {
       env: { ...ctx.env, ...env },
       clients: {
         ...ctx.clients,
-        pagetray: (base: string) => {
+        messageRecords: (base: string) => {
           bases.push(base);
-          return ctx.clients.pagetray(base);
+          return ctx.clients.messageRecords(base);
         },
         artifactShelf: (base: string) => {
           shelves.push(base);
@@ -252,7 +252,7 @@ describe('写せなくても、送りは止めない', () => {
 
   test.each([
     ['置き場が応えない', (s: FakeStore) => { s.down = true; }, /^置き場が応えない$/],
-    ['pagetray が古い版か、先が pagetray でなく、操作を持たない（404）', (s: FakeStore) => { s.noMessages = true; }, /^404 メッセージの記録の先が、この roster の呼ぶ操作を持たない（\$ROSTER_MESSAGES_URL が pagetray を指していないか、pagetray の版が、この roster の .pagetray-version より古い）/],
+    ['message-records が古い版か、先が message-records でなく、操作を持たない（404）', (s: FakeStore) => { s.noMessages = true; }, /^404 メッセージの記録の先が、この roster の呼ぶ操作を持たない（\$ROSTER_MESSAGES_URL が message-records（前の名 pagetray）を指していないか、その版が、この roster の \.message-records-version より古い）/],
     ['置き場が castlist に聞けない（503）', (s: FakeStore) => { s.messageError = 503; }, /^503 castlist に送り手を聞けない$/],
     ['置き場が形の誤りで断る（400）', (s: FakeStore) => { s.messageError = 400; }, /^400 /],
   ])('%s: 今までどおり送り、log.jsonl に行があり、写せなかった記録が 1 行残る', async (_name, breakStore, reason) => {
@@ -270,7 +270,7 @@ describe('写せなくても、送りは止めない', () => {
   test('置き場が 2xx を返したのに答えを読めない時は、応えない時と分けて残す（置けたかは分からない）', async () => {
     const w = await started();
     const { handler } = nextHandler(() => ({ status: 200, raw: '<html>別の物</html>' }));
-    const tpm: Context = { ...w.tpm, clients: { ...w.tpm.clients, pagetray: url => pagetrayClient(url, handler) } };
+    const tpm: Context = { ...w.tpm, clients: { ...w.tpm.clients, messageRecords: url => messageRecordsClient(url, handler) } };
     expect(await notify(tpm, 't-x7k2', { text: 'A で進める' })).toEqual(SENT);
     await messageRecordsSettled();
     expect(notes(w)).toEqual([{ at: NOW, id: log(w)[0]?.id, reason: '置き場が 200 を返したが、答えを読めない（置けたかは分からない）' }]);
@@ -305,7 +305,7 @@ describe('偽の置き場のメッセージの記録（本物と同じ決まり�
 
   test('初めては 201、もうある id は 200 の書き足し: 状態は前へだけ進み、deliveries は大きい方、deliveredAt と本文は初めの値を保つ', async () => {
     const { store } = world();
-    const api = pagetrayApi();
+    const api = messageRecordsApi();
     const client = store.client(DEFAULT_PAGES_URL);
     const put = async (more: Record<string, unknown>) => client.send(new api.PutMessageCommand({ ...base, ...more }));
     expect((await put({})).status).toBe(201);

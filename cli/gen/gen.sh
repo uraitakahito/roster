@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 3 つの server（castlist・artifact-shelf・pagetray）の定義から、roster が呼ぶ TypeScript の client（cli/gen/<repo>-client/）を作り直す（AI-36）。
+# server（castlist・artifact-shelf・message-records・four-keys）の定義から、roster が呼ぶ TypeScript の client（cli/gen/<repo>-client/）を作り直す（AI-36）。
 # 生成した TS（src/）と、tsc で build した JS（dist-cjs/）と型（dist-types/）を repo に入れ、手で直さない。
 # roster は build 無しで動くので、ESM の roster からは dist-cjs/ を createRequire で読む（生成した TS は拡張子の無い import なので、
 # Node が型を消して直に動かす形は通らない）。
@@ -10,7 +10,7 @@
 # Smithy の CLI は JRE を同梱しているので、Java は要らない。
 # 生成器の版は cli/gen/smithy-build.json に書く。そこに名指した Maven の物は、公開から 2 日たっていなければ使わない
 # （pnpm の minimumReleaseAge に合わせた物。名指した物だけを見て、それが引く物は見ない）。
-# 作り方は pagetray の ci/gen.sh に倣う（Smithy の CLI の版と digest も同じ。cache の folder は roster 用に分ける）。
+# 作り方は message-records（前の名 pagetray）の ci/gen.sh に倣う（Smithy の CLI の版と digest も同じ。cache の folder は roster 用に分ける）。
 # 作るのは cli/gen/build（git は無視）。macOS の bash（3.2）でも動く書き方にする。
 set -euo pipefail
 
@@ -32,7 +32,7 @@ sha_for() {
 # （digest で中身を固めるのは同じ）。
 # 取った file は cli/gen/model/<repo>/ に置く。5 つ目の欄がある行ごとに、client を cli/gen/<repo>-client/ に作る。
 # 上げる・足す時は行を替えて gen.sh を流し、取った定義と作り直した client を同じ commit に入れる。
-# artifact-shelf（ai.artifactshelf。ページと file）と pagetray（ai.pagetray。3.0.0 からメッセージの記録だけ）の定義は ai.common を使うが、
+# artifact-shelf（ai.artifactshelf。ページと file）と message-records（ai.messagerecords。前の名 pagetray の 3.0.0 からメッセージの記録だけ）の定義は ai.common を使うが、
 # それは castlist の common.smithy を使う。AI-59 で 2 つに分けた。どちらの tag の model/castlist/ の写しも castlist v5.0.0 を固めた物で
 # （common.smithy は v5.1.0 と同じ）、v5.1.1・v5.2.0・v6.0.0・v6.1.0 とは doc の注 1 行（受けない要求の `Host` の書き方。t-3xtr）だけが、v6.2.0〜v6.4.0 とはそれと doc の注 2 行（「頁」を「ページ」に。t-wjd7）だけが違う。shape は同じなので、作る client は替わらない。
 DEFS="
@@ -40,11 +40,11 @@ castlist v6.4.0 model/model/common.smithy 2f4365ed17ceaf400b2227b6a5dfa917d79c6d
 castlist v6.4.0 model/model/castlist.smithy 944aba7c2131bc46bf855e074f0b0fa72031c61262164de1bffb9817f8330a07 ai.castlist#Castlist
 castlist v6.4.0 model/model/sessions.smithy 028e4f822964e28cf8e4cf52ebcbf241ace1320b3dcf9e493d16e6c9681f5da3
 artifact-shelf v2.0.1 model/model/artifact-shelf.smithy 2cc63ecd370c4c0a6902271c8a9be7e3dfed1924cec1cf4882f8f21e7b411c74 ai.artifactshelf#ArtifactShelf
-pagetray v4.2.0 model/model/pagetray.smithy 710acfa16fd68c750386453ccdbaa1ca38053ac3417c8035ab11e4e7ed1732a0 ai.pagetray#Pagetray
+message-records v5.0.0 model/model/message-records.smithy 3e2cc1e57aaad5beb58e2221d0ae153ec121bd35ddbc8875d0762a2d289fad86 ai.messagerecords#MessageRecords
 four-keys v0.2.1 model/model/four-keys.smithy 4de73e403582c7ca24d9a6bdeea57d1c731cb1f4d25eefa884656f0662cb38d5 dev.fourkeys#FourKeys
 "
 MIN_AGE_SECONDS=$((2 * 24 * 60 * 60))
-# つなぎの一時の失敗（github.com や Maven Central への時間切れ）は、少し待って送り直す（pagetray の ci/gen.sh と同じ）。
+# つなぎの一時の失敗（github.com や Maven Central への時間切れ）は、少し待って送り直す（message-records の ci/gen.sh と同じ）。
 # 送り直すのは時間切れ・429・5xx・つなぐ前の断り。404 などの書き違いは早く落とす（--retry-all-errors は使わない）。
 # 429（混んだ時の断り）は、送り直しの 25 秒ほどでは収まらないことがある。github.com の zip は、CI では認証を付けて取り
 # （下の 2 の fetch_smithy_cli）、Maven の物の pom の見出しは、429 を返さない Google のミラーに先に聞く（下の 3 の fetch_first）。

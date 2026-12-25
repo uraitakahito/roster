@@ -1,4 +1,4 @@
-// 生成した client（cli/gen/<server>-client/。server の Smithy の定義から作った restJson1 の client）の土台。castlist・artifact-shelf・pagetray には、これで送る。
+// 生成した client（cli/gen/<server>-client/。server の Smithy の定義から作った restJson1 の client）の土台。castlist・artifact-shelf・message-records には、これで送る。
 // 生成した client は、使う時だけ読む（module の頭で読まない。送る物の無い guard の起動を遅くしない）。build した JS（dist-cjs/）を createRequire で読み、型は dist-types/ から取る。
 import { createRequire } from 'node:module';
 import type { HttpHandler, HttpHandlerUserInput } from '@smithy/core/protocols';
@@ -6,7 +6,7 @@ import type { BuildMiddleware, Provider, UserAgent } from '@smithy/types';
 import type * as ArtifactShelf from '../gen/artifact-shelf-client/dist-types/index.js';
 import type * as Castlist from '../gen/castlist-client/dist-types/index.js';
 import type * as FourKeys from '../gen/four-keys-client/dist-types/index.js';
-import type * as Pagetray from '../gen/pagetray-client/dist-types/index.js';
+import type * as MessageRecords from '../gen/message-records-client/dist-types/index.js';
 import { ASK_LANGUAGE } from './env.ts';
 import { TpmError } from './skill-sets.ts';
 
@@ -18,8 +18,8 @@ export const castlistApi = (): typeof Castlist => load('../gen/castlist-client/d
 /** 生成した artifact-shelf の client の module。初めて呼んだ時に読む。 */
 export const artifactShelfApi = (): typeof ArtifactShelf => load('../gen/artifact-shelf-client/dist-cjs/index.js') as typeof ArtifactShelf;
 
-/** 生成した pagetray の client の module。初めて呼んだ時に読む。 */
-export const pagetrayApi = (): typeof Pagetray => load('../gen/pagetray-client/dist-cjs/index.js') as typeof Pagetray;
+/** 生成した message-records の client の module。初めて呼んだ時に読む。 */
+export const messageRecordsApi = (): typeof MessageRecords => load('../gen/message-records-client/dist-cjs/index.js') as typeof MessageRecords;
 
 /** 生成した four-keys の client の module。初めて呼んだ時に読む。 */
 export const fourKeysApi = (): typeof FourKeys => load('../gen/four-keys-client/dist-cjs/index.js') as typeof FourKeys;
@@ -87,7 +87,7 @@ export interface CanAddMiddleware {
 
 /**
  * 作った client が、どの頼みにも `Accept-Language: ja` を付けるようにする（AI-48）。
- * castlist・pagetray は、言語を付けない頼みに英語の誤りの文を返す（castlist 2.2.0・pagetray 2.1.0 から）。roster は誤りの文をメンバーにそのまま出し、
+ * castlist・message-records は、言語を付けない頼みに英語の誤りの文を返す（castlist 2.2.0・pagetray 2.1.0 から）。roster は誤りの文をメンバーにそのまま出し、
  * 1 か所（commands/store.ts の UNREGISTERED）は日本語の字で見分けるので、いつも日本語を頼む。client を作る所は、みなこれを通す（試験の偽の HTTP が、頭の無い頼みを断る）。
  */
 export function askingJapanese<T extends CanAddMiddleware>(client: T): T {
@@ -119,7 +119,7 @@ export interface Closable {
 
 /** {@link sendOnce} の、server ごとに違う所。 */
 export interface SendHow {
-  /** 訳に入れる server の名（castlist・artifact-shelf・pagetray）。 */
+  /** 訳に入れる server の名（castlist・artifact-shelf・message-records）。 */
   server: string
   /** 送る 1 回の全部（つなぐ・送る・答えの本文を読み終えるまで）の上限のミリ秒（curl の --max-time と同じ）。 */
   wait: number

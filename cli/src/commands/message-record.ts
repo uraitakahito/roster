@@ -1,6 +1,6 @@
-// 送った記録（log.jsonl の 1 行）を、メッセージの記録（pagetray。3.0.0 から送った記録だけを持つ。先は store.ts の messagesUrl）に写す（PutMessage）。
+// 送った記録（log.jsonl の 1 行）を、メッセージの記録（message-records。前の名 pagetray の 3.0.0 から送った記録だけを持つ。先は store.ts の messagesUrl）に写す（PutMessage）。
 // Product Manager が、メッセージの記録の画面（画面のサーバーの http://127.0.0.1:8803/messages）で「誰が誰に何を送ったか」を見るための物。
-// 写せなくても、送りは止めない: 誤りは投げず、画面にも出さない。写せなかった事だけを、状態の folder の message-records.jsonl に 1 行残す（写せた時は残さない）。
+// 写せなくても、送りは止めない: 誤りは投げず、画面にも出さない。写せなかった事だけを、状態の folder の message-record-failures.jsonl に 1 行残す（写せた時は残さない。AI-110 までの名は message-records.jsonl。サーバーの名と取り違えないように替えた。前の file は残すだけで、読む命令は無い）。
 // 送る命令（messages.ts の deliver）は、写しを待たずに始め、命令の終わり（program.ts の runProgram）で済むのを待つ（送りを止めない・遅らせないため）。
 import { basename } from 'node:path';
 import type { Context } from '../context.ts';
@@ -8,7 +8,7 @@ import type { Sent } from './messages.ts';
 import { pagesRequest, reason, sender, type Reply } from './store.ts';
 
 /** 写しの記録の file（状態の folder の中）。 */
-export const MESSAGE_RECORDS_FILE = 'message-records.jsonl';
+export const MESSAGE_RECORD_FAILURES_FILE = 'message-record-failures.jsonl';
 
 /** 写しの記録の 1 行: 写せなかった回と、送り手を付けずに置いた回。 */
 export interface MessageRecordNote {
@@ -139,7 +139,7 @@ const pending = new Set<Promise<void>>();
 
 /**
  * 送った記録 1 行を、置き場に写し始める（待たない。送りを止めない・遅らせない）。
- * 写せなかった時と、送り手を付けずに置いた時だけ、MESSAGE_RECORDS_FILE に 1 行残す（それも書けなければ、何もしない）。済むのを待つのは {@link messageRecordsSettled}。
+ * 写せなかった時と、送り手を付けずに置いた時だけ、MESSAGE_RECORD_FAILURES_FILE に 1 行残す（それも書けなければ、何もしない）。済むのを待つのは {@link messageRecordsSettled}。
  * progress は、送った後の進み（届いた・渡せない・期限切れ）を書き足す時に渡す。
  * project は、記録を持つ project（送った側の状態の folder の名）。ほかの project の TPM メンバーが送った物（roster other-tpm）の進みを、
  * 受けた側が書き足す時に、送った側の project を渡す（無ければ自分の project。同じ id の記録を 2 つの project に分けない）。
@@ -152,7 +152,7 @@ export function copyMessageRecord(ctx: Context, sent: Sent, progress?: MessagePr
 function track(ctx: Context, sent: Sent, putting: Promise<Pick<MessageRecordNote, 'reason' | 'placed'> | undefined>): void {
   const copying = putting
     .then((note) => {
-      if (note !== undefined) ctx.state.append(MESSAGE_RECORDS_FILE, { at: ctx.now().toISOString(), id: sent.id, ...note, reason: cut(note.reason, REASON_MAX) } satisfies MessageRecordNote);
+      if (note !== undefined) ctx.state.append(MESSAGE_RECORD_FAILURES_FILE, { at: ctx.now().toISOString(), id: sent.id, ...note, reason: cut(note.reason, REASON_MAX) } satisfies MessageRecordNote);
     })
     .catch(() => undefined)
     .finally(() => pending.delete(copying));

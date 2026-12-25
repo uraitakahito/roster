@@ -1,7 +1,7 @@
-// 置き場（別の repo の artifact-shelf。127.0.0.1 で待つ、ページと file を DB に持つサーバー）と、メッセージの記録（別の repo の pagetray 3.0.0 から。送った記録を持つ）に頼む足場と、roster を動かす環境の控えの folder。
+// 置き場（別の repo の artifact-shelf。127.0.0.1 で待つ、ページと file を DB に持つサーバー）と、メッセージの記録（別の repo の message-records。前の名 pagetray の 3.0.0 から。送った記録を持つ）に頼む足場と、roster を動かす環境の控えの folder。
 // roster page と roster file が使う。置き場は roster を動かす環境に 1 つで、project をまたいで同じなので、控えの folder と URL は設定（config.jsonc）でなく環境変数で替える。
-// 置き場を起こす・止めるのは DevOps Engineer メンバー（docs-site の運用のページの「ページの置き場（artifact-shelf）」と「メッセージの記録（pagetray）」）。
-// 置き場の API（ページと file を置く・探す・消す・返事の状態・レビューの印）は artifact-shelf の定義から、送った記録の写しは pagetray（3.0.0）の定義から生成した client で送る（pagesRequest。AI-59 の段 7 で 2 つに分けた）。
+// 置き場を起こす・止めるのは DevOps Engineer メンバー（docs-site の運用のページの「ページの置き場（artifact-shelf）」と「メッセージの記録（message-records）」）。
+// 置き場の API（ページと file を置く・探す・消す・返事の状態・レビューの印）は artifact-shelf の定義から、送った記録の写しは message-records の定義から生成した client で送る（pagesRequest。AI-59 の段 7 で 2 つに分けた）。
 // 答えは Reply の形（本文は記録を snake_case にした JSON の字・code は状態の数の字）にそろえ、呼ぶ側（page.ts）は替えない。
 // ページと file の本文は URL の手の道なので、fetchTo・compareStored は curl で取る（curl で打つのは、この 2 つだけ）。
 import type { HttpHandler } from '@smithy/core/protocols';
@@ -9,8 +9,8 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import type * as ArtifactShelf from '../../gen/artifact-shelf-client/dist-types/index.js';
-import type * as Pagetray from '../../gen/pagetray-client/dist-types/index.js';
-import { artifactShelfApi, askingJapanese, clientConfig, pagetrayApi, sendOnce, toSnake, withoutAwsMiddleware, type Sent } from '../clients.ts';
+import type * as MessageRecords from '../../gen/message-records-client/dist-types/index.js';
+import { artifactShelfApi, askingJapanese, clientConfig, messageRecordsApi, sendOnce, toSnake, withoutAwsMiddleware, type Sent } from '../clients.ts';
 import type { Context } from '../context.ts';
 import type { RoleRecord, TpmRecord } from '../roster.ts';
 import { castlistUrl, issuerOf, upgradeNotice } from '../castlist.ts';
@@ -23,7 +23,7 @@ import { rosterHome } from '../state.ts';
 
 /** 置き場（artifact-shelf。ページと file）の URL の既定（container の port の publish の 127.0.0.1:8801）。 */
 export const DEFAULT_PAGES_URL = 'http://127.0.0.1:8801';
-/** メッセージの記録（pagetray 3.0.0 から、メッセージだけを持つ）の URL の既定（127.0.0.1:8806。AI-59）。 */
+/** メッセージの記録（message-records。前の名 pagetray の 3.0.0 から、メッセージだけを持つ）の URL の既定（127.0.0.1:8806。AI-59）。 */
 export const DEFAULT_MESSAGES_URL = 'http://127.0.0.1:8806';
 /** 前の置き場（Nginx）の URL。前に置いたページの URL も、読む時は受ける。 */
 export const LEGACY_PAGES_URLS = ['http://127.0.0.1:8800'];
@@ -60,7 +60,7 @@ export function pagesUrl(env: NodeJS.ProcessEnv): string {
 
 /**
  * 送った記録の写し（PutMessage）を置く先の URL（末尾の / は落とす）。$ROSTER_MESSAGES_URL、無ければ既定。
- * AI-59 で、ページと file は artifact-shelf（8801）に、メッセージの記録は pagetray（8806）に分かれた。$ROSTER_PAGES_URL には倣わない（別のサーバー）。
+ * AI-59 で、ページと file は artifact-shelf（8801）に、メッセージの記録は pagetray（今の名 message-records。8806）に分かれた。$ROSTER_PAGES_URL には倣わない（別のサーバー）。
  */
 export function messagesUrl(env: NodeJS.ProcessEnv): string {
   return (envOf(env, 'MESSAGES_URL') || DEFAULT_MESSAGES_URL).replace(/\/+$/, '');
@@ -103,15 +103,15 @@ export function artifactShelfClient(url: string, requestHandler?: HttpHandler): 
 }
 
 /**
- * 生成した pagetray の client を作る（pagetray の client を作る所は、ここだけ）。作りは {@link artifactShelfClient} と同じ。
+ * 生成した message-records の client を作る（message-records の client を作る所は、ここだけ）。作りは {@link artifactShelfClient} と同じ。
  */
-export function pagetrayClient(url: string, requestHandler?: HttpHandler): Pagetray.PagetrayClient {
-  const { PagetrayClient } = pagetrayApi();
-  return askingJapanese(withoutAwsMiddleware(new PagetrayClient(clientConfig(url, Number(TIMEOUT) * 1000, requestHandler))));
+export function messageRecordsClient(url: string, requestHandler?: HttpHandler): MessageRecords.MessageRecordsClient {
+  const { MessageRecordsClient } = messageRecordsApi();
+  return askingJapanese(withoutAwsMiddleware(new MessageRecordsClient(clientConfig(url, Number(TIMEOUT) * 1000, requestHandler))));
 }
 
 /**
- * 新しい置き場が、castlist に登録の無い送り手を断る訳の頭（pagetray の docs/src/next.md の「送り手」）。
+ * 新しい置き場が、castlist に登録の無い送り手を断る訳の頭（message-records の docs/src/next.md の「送り手」）。
  * 日本語の字で見分ける: roster はいつも日本語を頼む（clients.ts の askingJapanese）ので、置き場の既定の言語が英語でも、この字で届く（AI-48）。
  */
 const UNREGISTERED = 'castlist に登録の無い送り手';
@@ -124,8 +124,8 @@ const unknownSender = (sent: { message: string, fields: string[] }): boolean => 
 
 /** NotFound でない 404（UnknownOperationException・誤りの型の無い 404）の訳: この roster の呼ぶ操作を持たない置き場（定義より古い版）が答えた物。 */
 const OUTDATED = '置き場が、この roster の呼ぶ操作を持たない（置き場（artifact-shelf）の版が、この roster の .artifact-shelf-version より古い。置き場の版を上げるよう roster ask devops で頼む）';
-/** 送った記録の写し（PutMessage）で同じ 404 が返った時の訳: 送った先が pagetray でない（$ROSTER_MESSAGES_URL の誤り）か、pagetray が古い。 */
-const OUTDATED_MESSAGES = 'メッセージの記録の先が、この roster の呼ぶ操作を持たない（$ROSTER_MESSAGES_URL が pagetray を指していないか、pagetray の版が、この roster の .pagetray-version より古い）';
+/** 送った記録の写し（PutMessage）で同じ 404 が返った時の訳: 送った先が message-records でない（$ROSTER_MESSAGES_URL の誤り）か、message-records が古い。 */
+const OUTDATED_MESSAGES = 'メッセージの記録の先が、この roster の呼ぶ操作を持たない（$ROSTER_MESSAGES_URL が message-records（前の名 pagetray）を指していないか、その版が、この roster の .message-records-version より古い）';
 
 /**
  * clients.ts の sendOnce の答えを Reply の形にする（本文は shape で JSON の形にした字、code は状態の数）。答えの無い物と、2xx なのに本文を読めない答えは 000（つながらない時と同じ）。
@@ -142,9 +142,9 @@ async function viaShelf<O extends { $metadata: { httpStatusCode?: number } }>(ct
   return replyOf(await sendOnce(() => ctx.clients.artifactShelf(pagesUrl(ctx.env)), (client, options) => send(client, artifactShelfApi(), options), { server: 'artifact-shelf', wait: Number(TIMEOUT) * 1000, outdated: OUTDATED }), shape);
 }
 
-/** 生成した pagetray の client で、メッセージの記録（$ROSTER_MESSAGES_URL）に 1 つ送る（送る命令を待たせないよう、MESSAGE_WAIT で切る）。 */
-async function viaPagetray<O extends { $metadata: { httpStatusCode?: number } }>(ctx: Context, send: (client: Pagetray.PagetrayClient, api: typeof Pagetray, options: { abortSignal: AbortSignal }) => Promise<O>, shape: (out: O) => unknown): Promise<Reply> {
-  return replyOf(await sendOnce(() => ctx.clients.pagetray(messagesUrl(ctx.env)), (client, options) => send(client, pagetrayApi(), options), { server: 'pagetray', wait: MESSAGE_WAIT, outdated: OUTDATED_MESSAGES }), shape);
+/** 生成した message-records の client で、メッセージの記録（$ROSTER_MESSAGES_URL）に 1 つ送る（送る命令を待たせないよう、MESSAGE_WAIT で切る）。 */
+async function viaMessageRecords<O extends { $metadata: { httpStatusCode?: number } }>(ctx: Context, send: (client: MessageRecords.MessageRecordsClient, api: typeof MessageRecords, options: { abortSignal: AbortSignal }) => Promise<O>, shape: (out: O) => unknown): Promise<Reply> {
+  return replyOf(await sendOnce(() => ctx.clients.messageRecords(messagesUrl(ctx.env)), (client, options) => send(client, messageRecordsApi(), options), { server: 'message-records', wait: MESSAGE_WAIT, outdated: OUTDATED_MESSAGES }), shape);
 }
 
 /**
@@ -167,7 +167,7 @@ export type PagesRequest =
   | { op: 'ListPages' | 'DeletePages' | 'ListFiles' | 'DeleteFiles' | 'SetReplyState', query: URLSearchParams }
   | { op: 'CreateFile', query: URLSearchParams, file: string, contentType: string }
   | { op: 'AddReviewMarks', query: URLSearchParams, marks: { verdict?: string, targets: string[] } }
-  | { op: 'PutMessage', query: URLSearchParams, message: Omit<Pagetray.PutMessageCommandInput, 'project' | 'id' | 'sessionIssuer' | 'sessionRef'> };
+  | { op: 'PutMessage', query: URLSearchParams, message: Omit<MessageRecords.PutMessageCommandInput, 'project' | 'id' | 'sessionIssuer' | 'sessionRef'> };
 
 /** 要求の引数の名 → 新しい API の名（ここに無い名は、どちらも同じ）。 */
 const RENAMED: Record<string, string> = { created_at: 'createdAt', session_issuer: 'sessionIssuer', session_ref: 'sessionRef' };
@@ -219,7 +219,7 @@ async function listAll(ctx: Context, op: 'ListPages' | 'ListFiles', query: URLSe
 }
 
 /**
- * 置き場の API に頼む（ページと file を置く・探す・消す・返事の状態とレビューの印を書く・送った記録を写す）。送った記録の写しは pagetray の、ほかは artifact-shelf の生成した client で送る。
+ * 置き場の API に頼む（ページと file を置く・探す・消す・返事の状態とレビューの印を書く・送った記録を写す）。送った記録の写しは message-records の、ほかは artifact-shelf の生成した client で送る。
  * 答えは Reply の形（記録は snake_case の欄の名。誤りは `{"error": …}` の本文）。
  */
 export async function pagesRequest(ctx: Context, request: PagesRequest): Promise<Reply> {
@@ -248,7 +248,7 @@ export async function pagesRequest(ctx: Context, request: PagesRequest): Promise
     case 'PutMessage': {
       const { message } = request;
       // 答えの記録は使わない（呼ぶ側は、置けたか（201・200）だけを見る）。
-      return viaPagetray(ctx, (client, api, options) => client.send(new api.PutMessageCommand({ ...input, ...message } as unknown as Pagetray.PutMessageCommandInput), options), () => ({}));
+      return viaMessageRecords(ctx, (client, api, options) => client.send(new api.PutMessageCommand({ ...input, ...message } as unknown as MessageRecords.PutMessageCommandInput), options), () => ({}));
     }
   }
 }

@@ -207,7 +207,7 @@ container の命令の `--name`・`-v` の値に、変数（`$N`・`${N}`）・�
 }
 ```
 
-- path では選ばず、宣言した確かめを毎回みな流す（この repo と castlist・pagetray・artifact-shelf・lightboard の CI は、どれも `pull_request` に paths の絞りが無く、どの PR でも流れる。path で選ぶと CI より狭くなる）。
+- path では選ばず、宣言した確かめを毎回みな流す（この repo と castlist・message-records・artifact-shelf・lightboard の CI は、どれも `pull_request` に paths の絞りが無く、どの PR でも流れる。path で選ぶと CI より狭くなる）。
 - 入れるのは、CI の中で手元で速く流せる物（型・lint・fmt・docs と字の検査・速い試験）。e2e・image の build・別の OS の job は CI に任せる。長さは、一時の worktree で、作ったばかりの木と 2 回目で測って決める（2026-11-28 t-fcp8: roster は合わせて 40 秒ほど、Rust の repo は clippy の初めの build を入れて 15〜30 秒ほど）。
 - 欄の形が違えば、`roster push` は流さずに断る（どこが違うかを出す）。
 
@@ -325,9 +325,9 @@ export ROSTER_EFFORT=medium
 |---|---|---|
 | `ROSTER_PAGES_DIR` | 控えの folder（置いた・読んだページと file を roster を動かす環境に写す所。前の置き場の folder と同じ） | `$XDG_DATA_HOME/roster/pages`（`$XDG_DATA_HOME` も無ければ `~/.local/share/roster/pages`） |
 | `ROSTER_PAGES_URL` | ページの置き場（artifact-shelf）の URL（container の port の publish と同じにする） | `http://127.0.0.1:8801` |
-| `ROSTER_MESSAGES_URL` | 送った記録の写し（PutMessage）を置く先、メッセージの記録のサーバー（pagetray 3.0.0 から）の URL。AI-59 で、ページと file は artifact-shelf（8801）に、メッセージの記録は pagetray（8806）に分かれた。`ROSTER_PAGES_URL` には倣わない | `http://127.0.0.1:8806` |
+| `ROSTER_MESSAGES_URL` | 送った記録の写し（PutMessage）を置く先、メッセージの記録のサーバー（message-records。前の名 pagetray の 3.0.0 から）の URL。AI-59 で、ページと file は artifact-shelf（8801）に、メッセージの記録は pagetray（今の名 message-records。8806）に分かれた。`ROSTER_PAGES_URL` には倣わない | `http://127.0.0.1:8806` |
 
-- `roster` は置き場（artifact-shelf）とメッセージの記録（pagetray）に、pagetray 1.0.0 からの API（`/api/…`。artifact-shelf は同じ道と JSON を引き継いだ）で頼む。頼むのは、定義から生成した client（[開発](/development/#生成した-clientcastlistpagetray-の定義から)）。ページの本文と file の中身だけは URL の手の道なので、curl で取る（`roster page path`・`roster file path`・取り込みの見比べ）。
+- `roster` は置き場（artifact-shelf）とメッセージの記録（message-records。前の名 pagetray）に、pagetray 1.0.0 からの API（`/api/…`。artifact-shelf は同じ道と JSON を引き継いだ）で頼む。頼むのは、定義から生成した client（[開発](/development/#生成した-clientcastlistmessage-records-の定義から)）。ページの本文と file の中身だけは URL の手の道なので、curl で取る（`roster page path`・`roster file path`・取り込みの見比べ）。
 - 置き場が応えなければ、頼む物の答えで「置き場が応えません」と出る。呼ぶ操作を持たない古い版の置き場（`NotFound` でない 404。`UnknownOperationException` か誤りの型の無い 404）なら「置き場が、この roster の呼ぶ操作を持たない」と出る（[運用](/operations/#版を上げる)）。
 - 頼む物はどれも 1 度だけ送り（送り直さない）、10 秒まで待つ。`AWS_MAX_ATTEMPTS` などの `AWS_*` の環境変数と `~/.aws/config` は読まない。
 
@@ -344,7 +344,7 @@ export ROSTER_EFFORT=medium
 | `ROSTER_CASTLIST_URL` | castlist の URL（`http://127.0.0.1:<port>` か `http://localhost:<port>`） | 設定の `castlist`。それも無ければ、castlist に何も送らない |
 | `ROSTER_CALLBOARD_URL` | 画面のサーバー（lightboard。変数の名は前の画面のサーバー callboard の名のまま）の URL（同じ形）。`roster castlist …` と `roster incident timeline` が出す、セッションのパネル（相関図）の URL の頭になる（roster は画面のサーバーに何も送らない） | `http://127.0.0.1:8803` |
 
-- `roster` は castlist に、castlist 1.0.0 からの API（`/api/…`）で送る。送るのは、定義から生成した client（[開発](/development/#生成した-clientcastlistpagetray-の定義から)）。
+- `roster` は castlist に、castlist 1.0.0 からの API（`/api/…`）で送る。送るのは、定義から生成した client（[開発](/development/#生成した-clientcastlistmessage-records-の定義から)）。
 - `roster report review`・`roster report done`・`roster report merged`・`roster report incident` は、仕事の出来事を castlist の仕事の表（castlist 3.1.0 から）にも送る。送れなかった行は状態の folder の `work/pending.jsonc` に控えて後で送り直し、castlist が断った行は `work-refused.jsonl` に残す（[メンバーのあいだの決まり](/protocol/#仕事の出来事)）。
 - 状態 wait の字（待ち）も、替えるたびに castlist の待ちの表（castlist 6.2.0 から）に送る。字は秘密の決まった形を伏せてから送るが、走査が見つけるのは決まった形だけで、形の決まっていない秘密は見つけない（[メンバーのあいだの決まり](/protocol/#待ち)）。
 - session の登録のラベルに、`$CLAUDE_CODE_AUTO_COMPACT_WINDOW` が空でなければ、その値を `tpm.compact-window` として付ける。

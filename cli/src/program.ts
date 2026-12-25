@@ -280,7 +280,7 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
     });
   registerIncident(program, print);
   registerAudit(program, print, readStdin);
-  program.command('setup').description('新しい環境で、Product Manager が project の folder で 1 度打つ準備（container system・DNS の domain box・castlist・NATS・artifact-shelf・pagetray・lightboard（画面のサーバー）の無い物だけを順に作り、名でつながるかを確かめる。sudo は box が無い時の 1 行だけ。終了コード: 0 みな在る・1 止まった・10 --check で作る物がある）')
+  program.command('setup').description('新しい環境で、Product Manager が project の folder で 1 度打つ準備（container system・DNS の domain box・castlist・NATS・artifact-shelf・message-records・lightboard（画面のサーバー）の無い物だけを順に作り、名でつながるかを確かめる。sudo は box が無い時の 1 行だけ。終了コード: 0 みな在る・1 止まった・10 --check で作る物がある）')
     .option('--check', '見るだけ（読むだけの命令しか打たない。メンバーからも打てる）')
     .action(async (o: { check?: boolean }) => {
       const r = await setup(createContext(), { check: o.check === true });

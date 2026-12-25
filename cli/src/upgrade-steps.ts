@@ -31,7 +31,7 @@ export interface Target {
   run: string[]
   /** roster が設定から値を決めて渡す -e の名（castlist の castlist-frame）。今の container が持っていても、命令は断らず、手順は設定の値を出す。 */
   given?: string[]
-  /** 頁の URL の頭（castlist・artifact-shelf・pagetray の /api/backup を呼ぶ所）。 */
+  /** 頁の URL の頭（castlist・artifact-shelf・message-records の /api/backup を呼ぶ所）。 */
   base?: string
 }
 
@@ -51,6 +51,10 @@ interface HandRecipe {
   restore: (current: string) => string
   /** 戻せない移行を越える時に、作り直す前に試すこと。 */
   trial?: string
+  /** 前の名の container から入れ替える時（volume も替わるので、作り直しの 1 行では上げない。手順の頁だけを指す。AI-110）。 */
+  moved?: { from: string, docs: string, why: string }
+  /** 今の container に在っても写さない -e の名（前の名の鍵。作り直す 1 行が新しい鍵を渡す。AI-110）。 */
+  retired?: string[]
 }
 
 /** 命令が上げる物（castlist。写し・写しでの試し・作り直し・名を待つ・確かめを roster castlist upgrade がする）。 */
@@ -115,12 +119,18 @@ const RECIPES: Record<PinnedName, Recipe> = {
     dns: true,
     restore: current => `${rerun(current)}（移行が足された版なら、取った写しから戻す。同じ頁）`,
   },
-  'pagetray': {
-    docs: `${DOCS}/pagetray/run.html の「版を上げる」`,
+  // メッセージの記録（4.x までの名 pagetray。AI-110 で 5.0.0 から名を替えた）。環境の名は、前の名の物を片付けるまで pagetray のまま。
+  'message-records': {
+    docs: `${DOCS}/message-records/run.html の「版を上げる」`,
     who: devops('pagetray'),
-    backup: base => ownBackup('pagetray', base ?? 'http://127.0.0.1:8806'),
+    backup: base => ownBackup('message-records', base ?? 'http://127.0.0.1:8806'),
     dns: true,
     restore: current => `${rerun(current)}（移行が足された版なら、取った写しから戻す。同じ頁）`,
+    moved: {
+      from: 'pagetray.box',
+      docs: `${DOCS}/roster/operations/ の「メッセージの記録（message-records）」の「pagetray.box から入れ替える」`,
+      why: '前の名 pagetray.box（volume pagetray-data-v2）から、DB を新しい volume message-records-data-v1 に写して入れ替える（5.0.0 は前の名の環境変数があると起きず、DB の file の名も替わる）。作り直しの 1 行では上げない。前の container と volume は消さない（戻す道）',
+    },
   },
   // 画面のサーバー（t-5f7p の P3 で callboard から入れ替えた。setup の段 7 が作る。board.ts）。
   'lightboard': {
@@ -129,6 +139,8 @@ const RECIPES: Record<PinnedName, Recipe> = {
     backup: () => 'data は無いので、写しは要らない',
     dns: false,
     restore: rerun,
+    // メッセージの記録の前の鍵（AI-110）。作り直す 1 行は新しい鍵 LIGHTBOARD_MESSAGE_RECORDS_URL を渡すので、前の鍵は写さない。
+    retired: ['LIGHTBOARD_PAGETRAY_URL'],
   },
 };
 
@@ -166,7 +178,7 @@ const MILESTONES: Partial<Record<PinnedName, Milestone[]>> = {
     after: `hexascope を v0.30.0 に、castlist の直後に替える（4.1.0 は道具の呼びとリクエストの間隔の frame の列を session に替えたので、それまで hexascope はこの 2 つの表を使用量と結べない。DevOps Engineer メンバーに頼む。${DOCS}/roster/operations/ の「使用量を見る画面（hexascope）」。roster setup は hexascope の版を上げない）`,
   }, {
     version: '5.0.0',
-    readers: 'callboard を v5.1.0 以上・artifact-shelf を v1.1.0 以上・pagetray を v3.1.0 以上・hexascope を v0.30.0 以上にしてから（5.0.0 は 4.1.0 で非推奨にした前の名の操作と欄を消す）',
+    readers: 'callboard を v5.1.0 以上・artifact-shelf を v1.1.0 以上・message-records（前の名 pagetray）を v3.1.0 以上・hexascope を v0.30.0 以上にしてから（5.0.0 は 4.1.0 で非推奨にした前の名の操作と欄を消す）',
     irreversible: '5.0.0 は起きる時に移行 0009（表と列の名をセッションの名に替える）を当てる。当てた後は、前の版で同じ volume を開けない（戻すのは写しからだけ）',
     check: 'hexascope は roster setup が見ない。今の版は curl -s http://127.0.0.1:8804/healthz の version で見る',
   }, {
@@ -182,13 +194,6 @@ const MILESTONES: Partial<Record<PinnedName, Milestone[]>> = {
   }, {
     version: '6.4.0',
     irreversible: '6.4.0 は起きる時に移行 0012（使用量に長い入力の割増の列 3 つを足すだけ）を当てる。当てた後は、前の版で同じ volume を開けない（戻すのは写しからだけ）',
-  }],
-  pagetray: [{
-    version: '4.1.0',
-    irreversible: '4.1.0 は起きる時に移行 0005（メッセージの記録に列 to_project を足すだけ）を当てる。当てた後は、前の版で同じ volume を開けない（戻すのは写しからだけ。写しの後に置かれた記録は失われる）',
-  }, {
-    version: '4.2.0',
-    irreversible: '4.2.0 は起きる時に移行 0006（メッセージの記録に道の列 5 つと索引 messages_route を足すだけ）を当てる。当てた後は、前の版で同じ volume を開けない（戻すのは写しからだけ。写しの後に置かれた記録は失われる）',
   }],
 };
 
@@ -224,8 +229,9 @@ const shownFrom = (root: string, t: Target): string => t.running.version === rea
 /**
  * 新しい名で作る 1 行の -e を、今の container の値にする（今の container が足した -e も写す）。
  * fixed は、設定が値を決める -e の名（castlist の castlist-frame）。その -e は、今の container の値に替えない（設定が勝つ）。
+ * retired は、今の container に在っても写さない -e の名（前の名の鍵。AI-110）。
  */
-export function carryEnv(run: string[], image: string, r: Running, fixed: string[] = []): { argv: string[], unread: boolean } {
+export function carryEnv(run: string[], image: string, r: Running, fixed: string[] = [], retired: string[] = []): { argv: string[], unread: boolean } {
   const current = new Map(r.env.filter(e => e.indexOf('=') > 0).map(e => [e.slice(0, e.indexOf('=')), e] as const));
   const argv = run.map((w, i) => {
     if (run[i - 1] !== '-e') return w;
@@ -235,7 +241,7 @@ export function carryEnv(run: string[], image: string, r: Running, fixed: string
   const given = new Set(run.filter((_, i) => run[i - 1] === '-e').map(w => w.slice(0, w.indexOf('='))));
   if (r.imageEnv === undefined) return { argv, unread: true };
   const defaults = new Set(r.imageEnv);
-  const extra = [...current.entries()].filter(([k, e]) => !given.has(k) && !defaults.has(e) && k !== 'PATH').flatMap(([, e]) => ['-e', e]);
+  const extra = [...current.entries()].filter(([k, e]) => !given.has(k) && !defaults.has(e) && k !== 'PATH' && !retired.includes(k)).flatMap(([, e]) => ['-e', e]);
   const at = argv.indexOf(image);
   return { argv: at < 0 ? [...argv, ...extra] : [...argv.slice(0, at), ...extra, ...argv.slice(at)], unread: false };
 }
@@ -283,9 +289,14 @@ export function upgradeSteps(root: string, targets: Target[], dns: () => Read<st
     // 命令が断る castlist（前の名・止まっている・既定でない -e）は、手の手順を出す（review-5 の指摘 2）。
     const why = 'command' in recipe ? refusedWhy(t) : undefined;
     const hand = 'command' in recipe && why !== undefined ? recipe.hand : recipe;
+    const moved = 'command' in hand || hand.moved?.from !== t.running.name ? undefined : hand.moved;
     lines.push(`  ${i + 1}. ${t.pinned}  ${shownFrom(root, t)} → ${pinned.version}`);
     lines.push(`     打つ人: ${hand.who}${why === undefined ? '' : `。${why}ので、roster castlist upgrade は断る`}`);
-    lines.push(`     手順: ${hand.docs}`);
+    lines.push(`     手順: ${moved?.docs ?? hand.docs}`);
+    if (moved !== undefined) {
+      lines.push(`     ${moved.why}`);
+      return;
+    }
     const checks = new Set<string>();
     for (const m of marks) {
       if (m.readers === undefined) continue;
@@ -312,7 +323,7 @@ export function upgradeSteps(root: string, targets: Target[], dns: () => Read<st
 
 /** 手で打つ物の手順（取る → 写し → 作り直す → 待つ → 確かめる）。 */
 function handSteps(lines: string[], recipe: HandRecipe, t: Target, image: string, marks: Milestone[], dns: () => Read<string>): void {
-  const { argv, unread } = carryEnv(t.run, image, t.running, t.given);
+  const { argv, unread } = carryEnv(t.run, image, t.running, t.given, recipe.retired);
   // 順は各物の docs の「版を上げる」と同じ: 取る（digest の確かめ）→ 写し → 作り直す → 待つ → 確かめる。
   lines.push('     取る（digest で名指すので、合わなければ落ちる）:');
   lines.push(`       container image pull ${image}`);

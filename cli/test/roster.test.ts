@@ -784,10 +784,9 @@ describe('run-role', () => {
       ROSTER_STATE: '/s',
       ROSTER_KEY: 't-x7k2',
       ROSTER_ROLE: 'software-engineer',
-      PAGETRAY_NO_DELETE: '1',
-      PAGETRAY_LANG: 'ja',
       ARTIFACT_SHELF_NO_DELETE: '1',
       ARTIFACT_SHELF_LANG: 'ja',
+      MESSAGE_RECORDS_LANG: 'ja',
       PATH: '/r/cli/bin:/usr/bin',
     });
   });

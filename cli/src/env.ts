@@ -97,7 +97,7 @@ export function legacyEnvNotice(env: NodeJS.ProcessEnv): string[] {
 export const withoutRosterEnv = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv => withEnv(env, Object.fromEntries(ENV_NAMES.map(name => [name, undefined])));
 
 /**
- * roster が、castlist・pagetray とその CLI に頼む言語（AI-48）。roster の出す文とメンバーが読む誤りの文は日本語なので、いつも日本語。
- * 頼みの頭（clients.ts の askingJapanese の Accept-Language）と、メンバーに渡す環境変数（PAGETRAY_LANG）に使う。
+ * roster が、castlist・message-records とその CLI に頼む言語（AI-48）。roster の出す文とメンバーが読む誤りの文は日本語なので、いつも日本語。
+ * 頼みの頭（clients.ts の askingJapanese の Accept-Language）と、メンバーに渡す環境変数（ARTIFACT_SHELF_LANG・MESSAGE_RECORDS_LANG）に使う。
  */
 export const ASK_LANGUAGE = 'ja';

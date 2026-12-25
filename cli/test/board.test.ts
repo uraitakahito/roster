@@ -98,7 +98,7 @@ describe('画面のサーバーを作る 1 行', () => {
     expect(envs(argv)).toEqual({
       LIGHTBOARD_CASTLIST_URL: 'http://castlist.box:8080',
       LIGHTBOARD_ARTIFACT_SHELF_URL: 'http://artifact-shelf.box:8080',
-      LIGHTBOARD_PAGETRAY_URL: 'http://pagetray.box:8080',
+      LIGHTBOARD_MESSAGE_RECORDS_URL: 'http://message-records.box:8080',
       LIGHTBOARD_FOUR_KEYS_URL: 'http://four-keys.box:8080',
       LIGHTBOARD_ACTIONS_STOPWATCH_URL: 'http://actions-stopwatch.box:8809',
       LIGHTBOARD_STOPWATCH_VIEW_LINK_URL: 'http://127.0.0.1:8820',
