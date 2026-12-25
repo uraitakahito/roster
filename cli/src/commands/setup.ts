@@ -798,7 +798,7 @@ async function verify(ctx: Context, deps: SetupDeps, url: string, legacy: string
     { key: 'pagetray', name: 'pagetray の /healthz', url: tray, needs: ['pagetray'], look: http(tray, status200), want: '200' },
     {
       key: BOARD.name,
-      name: `${BOARD.name} の入口（castlist・artifact-shelf・pagetray に、container の名でつながるか）`,
+      name: `${BOARD.name} の入口（castlist・artifact-shelf・message-records（前の名 pagetray）に、container の名でつながるか）`,
       label: `${BOARD.name} の入口`,
       url: entranceUrl,
       // 入口は 3 つに名でつなぐので、どれかが止まっている・DNS の domain box が無ければ確かめない（そのせいで「通らない」と出さない）。

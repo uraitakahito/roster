@@ -457,7 +457,7 @@ describe('roster setup: 新しい環境', () => {
     f.get = url => Promise.resolve(url.endsWith(':8803/api/home') ? { status: 200, body: home({ 'artifact-shelf': 'down' }) } : { status: 200, body: '{}' });
     const r = await setup(ctx, { check: false }, f);
     expect(r.status).toBe(1);
-    expect(r.lines).toContain('    通らない: lightboard の入口（castlist・artifact-shelf・pagetray に、container の名でつながるか）（http://127.0.0.1:8803/api/home・状態 200・up でない: artifact-shelf（down）・見たい物: /api/home の castlist・artifact-shelf・message-records（前の名 pagetray）がみな up）');
+    expect(r.lines).toContain('    通らない: lightboard の入口（castlist・artifact-shelf・message-records（前の名 pagetray）に、container の名でつながるか）（http://127.0.0.1:8803/api/home・状態 200・up でない: artifact-shelf（down）・見たい物: /api/home の castlist・artifact-shelf・message-records（前の名 pagetray）がみな up）');
     expect(r.lines.join('\n')).toContain('DNS の domain box');
   });
 });
@@ -696,7 +696,7 @@ describe('roster setup: NATS の確かめ（t-53kq）', () => {
     const r = await setup(ctx, { check: true }, f);
     expect(r.status).toBe(10);
     expect(r.lines).toContain('    確かめていない: NATS の JetStream（NATS が止まっている。roster setup が起こした後に確かめる）');
-    expect(r.lines).toContain('    通った: lightboard の入口（castlist・artifact-shelf・pagetray に、container の名でつながるか）（http://127.0.0.1:8803/api/home・状態 200）');
+    expect(r.lines).toContain('    通った: lightboard の入口（castlist・artifact-shelf・message-records（前の名 pagetray）に、container の名でつながるか）（http://127.0.0.1:8803/api/home・状態 200）');
   });
 });
 
@@ -1309,7 +1309,7 @@ describe('roster setup: 設定が宣言した container（段 8。t-cqm7）', ()
     const text = w.printed.join('\n');
     expect(text).toContain('7. lightboard（画面）: 在る（動いている）');
     expect(text).not.toContain('設定が宣言した container（lightboard）');
-    expect(r.lines).toContain('    通った: lightboard の入口（castlist・artifact-shelf・pagetray に、container の名でつながるか）（http://127.0.0.1:8803/api/home・状態 200）');
+    expect(r.lines).toContain('    通った: lightboard の入口（castlist・artifact-shelf・message-records（前の名 pagetray）に、container の名でつながるか）（http://127.0.0.1:8803/api/home・状態 200）');
     expect(seen.filter(u => u.includes(':8810'))).toEqual([]);
   });
 
