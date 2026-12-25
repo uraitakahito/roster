@@ -1496,6 +1496,73 @@ describe('この repo の設定の builder（手元で image を build する bu
     expect(judgeOwn(command, 'software-engineer')).toBe(true);
     expect(judgeOwn(command, undefined)).toBe(true);
   });
+
+  // builder を作り直す build（t-tcje。container 1.8.0 の Builder+Start.swift の start() が比べる物）。
+  const rebuilds: [command: string, word: string][] = [
+    ['container build -m 4096M -t x .', '-m'],
+    ['container build -t x -c 4 .', '-c'],
+    ['container build --memory 8g .', '--memory'],
+    ['container build --memory=8g .', '--memory'],
+    ['container build --cpus=4 .', '--cpus'],
+    ['container build -m=4g .', '-m'],
+    ['container build --ssh default .', '--ssh'],
+    ['container build --dns 1.1.1.1 .', '--dns'],
+    ['container build --dns-search example.com .', '--dns-search'],
+    ['container build --dns-domain x --dns-option ndots:1 .', '--dns-domain'],
+    ['container build --debug .', '--debug'],
+    ['container --debug build .', '--debug'],
+    ['/opt/homebrew/bin/container build -m 4g .', '-m'],
+    ['cd /w && timeout 600 container build -m 4g .', '-m'],
+    ['sh -c "container build -c 4 ."', '-c'],
+    ['NO_COLOR=1 container build -t x .', 'NO_COLOR'],
+    ['env BUILDKIT_COLORS=run=green container build .', 'BUILDKIT_COLORS'],
+    // review-1: 環境の当て方と同じ開き方（指摘 2）・sh -c の中の代入（指摘 3）・束ねた短い旗・前置きの後ろ（指摘 4）・roster infra run の後ろ（指摘 1）。
+    ['cat <<EOF\n$(container build -m 4g .)\nEOF', '-m'],
+    ['fish -c \'container build -m 4g .\'', '-m'],
+    ['eval \'container build --cpus 4 .\'', '--cpus'],
+    ['sh -c \'NO_COLOR=1 container build -t x .\'', 'NO_COLOR'],
+    ['container build -qm 4g .', '-m'],
+    ['container build -m4g .', '-m'],
+    ['sudo -u git container build -m 4g .', '-m'],
+    ['roster infra run review -- container build -m 8g .', '-m'],
+  ];
+
+  test.each(rebuilds)('%s は builder を作り直すので、DevOps Engineer メンバーのほかは止める（%s）', (command, word) => {
+    for (const role of ['software-engineer', 'sustaining-engineer', 'staff-engineer', undefined] as const) {
+      const verdict = judge({ command, role, config: { infra: own, trackers: { jira: [], github: [] } }, approvals: {}, now });
+      expect(verdict.allow).toBe(false);
+      if (!verdict.allow) expect(verdict.reason).toContain(`${word} は、動いている builder（buildkit）の物と違えば`);
+    }
+    expect(judgeOwn(command, 'devops-engineer')).toBe(true);
+  });
+
+  test.each([
+    'container build -t x .',
+    'container build --no-cache --pull -f Containerfile --platform linux/arm64 -t x --build-arg A=-m .',
+    'container build -t x . -- -m',
+    'container run -m 4g -c 2 --rm x',
+    'container builder status',
+    'echo container build -m 4g',
+    'git commit -m "container build -m 4g"',
+    'grep -rn "container build -c" docs',
+    'FOO=1 container build .',
+    'mkdir -p container build -m 755',
+    'tail -n 5 container build -c 3',
+    'ls container build --debug',
+    'roster infra run review -- container build -t x .',
+    // ssh の先の build は、宛先の host の builder を使う（手元の builder は作り直さない）。
+    'ssh staging \'container build -m 4g .\'',
+  ])('%s は builder を作り直さないので通す', (command) => {
+    expect(judgeOwn(command, 'software-engineer')).toBe(true);
+  });
+
+  test('roster infra run builder -- の後ろの旗の付いた build は、DevOps Engineer メンバーなら通す', () => {
+    expect(judgeOwn('roster infra run builder -- container build -m 8g .', 'devops-engineer')).toBe(true);
+  });
+
+  test('環境 builder を宣言しない設定では止めない', () => {
+    expect(judge({ command: 'container build -m 4g .', role: 'software-engineer', config: { infra: {}, trackers: { jira: [], github: [] } }, approvals: {}, now }).allow).toBe(true);
+  });
 });
 
 describe('この repo の設定の、名を書かない命令と container-system（t-9tac）', () => {

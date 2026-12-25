@@ -20,16 +20,21 @@
 // (1) は、命令を単純な命令に分けて match の語で当てる。sh -c（前置きの後ろも）・eval・ssh・gh codespace ssh・命令の置き換え（引用しない here-document の本文の中の物も）に渡す字は、
 //     命令として開いて同じく語で当てる。--name X のような旗の項目は container の命令にだけ当てる。here-document の本文・引用した引数・commit の文・探す字の中は見ない（t-wdgr。監査 4 の R22 (a)）。
 //     名を書かずに的を選ぶ命令・値を変数で渡す旗・宣言に無い動詞の止めは残る（touchOf）。
+//     環境 builder を宣言した設定では、builder を作り直す旗（-c・-m・--ssh・--dns…・--debug）か環境変数（NO_COLOR・BUILDKIT_COLORS）を付けた container build も、builder の手続きで判じる（guard-builder.ts。t-tcje）。
 // (2)〜(6)・(8) の shell の命令は、単純な命令に分け、その頭（実際に打つ道具の命令）だけを見る（(5) の roster setup と (7) は語の並びの中の roster・git も、(9)・(10) は gh・roster も見る。setupCall・pushesBare・mergesDirect）。
 // ROSTER_RAW=1（命令の字のどこでも）で外れるのは (2)・(3) だけ。ほかは外れない。commit の文・grep の型・here-document に道具の名が入っても止めない。
 // どれも字で見るので、防げるのは「うっかり」まで。script に包んだ命令や、shell の redirect での書き込みはすり抜ける。確実な守りは、メンバーに渡す権限の方で行う。
 import { existsSync, realpathSync } from 'node:fs';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import { envLabel, OWNER_GUARDS, type InfraEnv, type RolesConfig } from './config.ts';
+import { builderRebuild, builderRebuildHint } from './guard-builder.ts';
 import { chromeLaunch, chromeReason } from './guard-chrome.ts';
 import type { RoleName } from './protocol.ts';
 import { rawCommands, scanCommand, SHELLS, shellQuote, splitCommands, splitCommandsMarked, SUBSTITUTED } from './shell.ts';
 import type { State } from './state.ts';
+
+/** 手元の builder（buildkit）の環境の名（この repo の設定と、ほかの project へ写す SHARED_INFRA の名）。 */
+const BUILDER_ENV = 'builder';
 
 /** 環境を変えてよいメンバー。 */
 const INFRA_ROLE: RoleName = 'devops-engineer';
@@ -1068,6 +1073,28 @@ function envCommands(command: string, depth = 0): string[][] | undefined {
   return [...commands, ...opened];
 }
 
+/**
+ * 命令の中の container build が、builder を作り直しうる旗か環境変数を持てば、その語（guard-builder.ts。t-tcje）。
+ * 開き方は環境の当て方と同じ envCommands（sh -c・eval・ssh・here-document の本文の置き換えも。深すぎれば、touchOf が先にどの環境にも当てる）。
+ * 命令の名は、頭の代入と前置きの命令を辿った位置（walkPrefix。`timeout 600 container …`・`sudo -u x container …` も読み、`mkdir container build -m 755` は読まない）。
+ * `roster infra run <環境> -- <命令>` の後ろも、命令として読む（infraRun は名指した環境の手続きだけを見て動かすため）。
+ */
+function rebuildsBuilder(command: string): string | undefined {
+  const inWords = (words: string[]): string | undefined => {
+    const { at } = walkPrefix(words);
+    if (baseName(words[at]) === 'roster' && words[at + 1] === 'infra' && words[at + 2] === 'run') {
+      const dash = words.indexOf('--', at + 3);
+      return dash === -1 ? undefined : inWords(words.slice(dash + 1));
+    }
+    return builderRebuild(words, at);
+  };
+  for (const words of envCommands(command) ?? []) {
+    const hit = inWords(words.map(unmark));
+    if (hit !== undefined) return hit;
+  }
+  return undefined;
+}
+
 /** 命令が環境に触る当たり方。触らなければ undefined。 */
 function touchOf(command: string, env: InfraEnv): Touch | undefined {
   const opened = envCommands(command);
@@ -1188,6 +1215,13 @@ export function judge(asked: Asked): Verdict {
     if (env === undefined) continue;
     const verdict = judgeEnv(name, env, { role: asked.role, project: asked.project }, asked.approvals[name], asked.now);
     if (!verdict.allow) return { allow: false, reason: `${verdict.reason}${HINTS[touchOf(asked.command, env) ?? 'named']}` };
+  }
+  // builder を作り直す旗か環境変数を付けた container build も、環境 builder の手続きで判じる（名の無い命令なので match の語では当たらない。guard-builder.ts。t-tcje）。
+  const builder = asked.config.infra[BUILDER_ENV];
+  const rebuild = builder === undefined ? undefined : rebuildsBuilder(asked.command);
+  if (builder !== undefined && rebuild !== undefined) {
+    const verdict = judgeEnv(BUILDER_ENV, builder, asked.role, asked.approvals[BUILDER_ENV], asked.now);
+    if (!verdict.allow) return { allow: false, reason: `${verdict.reason}${builderRebuildHint(rebuild)}` };
   }
   const commands = splitCommands(asked.command);
   if (commands.some(words => AUDIT_START.test(words.join(' ')))) {
