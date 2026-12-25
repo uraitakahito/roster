@@ -85,6 +85,7 @@ declare const ListMessagesCommand_base: {
  * //       causeBy: "STRING_VALUE",
  * //       relayedAt: new Date("TIMESTAMP"),
  * //       pmInputAt: new Date("TIMESTAMP"),
+ * //       ceoInputAt: new Date("TIMESTAMP"),
  * //     },
  * //   ],
  * //   nextToken: "STRING_VALUE",

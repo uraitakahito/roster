@@ -373,16 +373,22 @@ export interface Message {
   causeBy?: string | undefined;
 
   /**
-   * `ask-pm` の行だけ: TPM が Product Manager に伝えた時刻。書いて置いた時だけ。
+   * `ask-ceo`（前の名 `ask-pm`。同じ物）の行だけ: TPM が CEO に伝えた時刻。書いて置いた時だけ。
    * @public
    */
   relayedAt?: Date | undefined;
 
   /**
-   * `answer` の行だけ: answer の前の、TPM の居場所への最後の人の入力の時刻。書いて置いた時だけ。
+   * `ceoInputAt` の前の名（同じ値を載せる。5.0.x までの呼び手のため。C4 で外す）。
    * @public
    */
   pmInputAt?: Date | undefined;
+
+  /**
+   * `answer` の行だけ: answer の前の、TPM の居場所への最後の人の入力の時刻。書いて置いた時だけ（5.1.0 から）。
+   * @public
+   */
+  ceoInputAt?: Date | undefined;
 }
 
 /**
@@ -532,16 +538,23 @@ export interface PutMessageInput {
   causeBy?: string | undefined;
 
   /**
-   * `ask-pm` の行だけ: TPM が Product Manager に伝えた時刻（UTC・ミリ秒まで）。記録がまだ空なら入れる（後から書き足す）。
+   * `ask-ceo`（前の名 `ask-pm`。同じ物）の行だけ: TPM が CEO に伝えた時刻（UTC・ミリ秒まで）。記録がまだ空なら入れる（後から書き足す）。
    * @public
    */
   relayedAt?: Date | undefined;
 
   /**
-   * `answer` の行だけ: answer の前の、TPM の居場所への最後の人の入力の時刻（UTC・ミリ秒まで）。記録がまだ空なら入れる。
+   * `ceoInputAt` の前の名（同じ物。5.0.x までの呼び手のため。C4 で外す）。
    * @public
    */
   pmInputAt?: Date | undefined;
+
+  /**
+   * `answer` の行だけ: answer の前の、TPM の居場所への最後の人の入力の時刻（UTC・ミリ秒まで。5.1.0 から）。記録がまだ空なら入れる。
+   * `pmInputAt` と両方を書くなら同じ時刻にする（違えば 400）。
+   * @public
+   */
+  ceoInputAt?: Date | undefined;
 }
 
 /**
@@ -677,14 +690,20 @@ export interface PutMessageOutput {
   causeBy?: string | undefined;
 
   /**
-   * `ask-pm` の行だけ: TPM が Product Manager に伝えた時刻（UTC・ミリ秒まで）。書いて置いた時だけ。
+   * `ask-ceo`（前の名 `ask-pm`。同じ物）の行だけ: TPM が CEO に伝えた時刻（UTC・ミリ秒まで）。書いて置いた時だけ。
    * @public
    */
   relayedAt?: Date | undefined;
 
   /**
-   * `answer` の行だけ: answer の前の、TPM の居場所への最後の人の入力の時刻（UTC・ミリ秒まで）。書いて置いた時だけ。
+   * `ceoInputAt` の前の名（同じ値を載せる。5.0.x までの呼び手のため。C4 で外す）。
    * @public
    */
   pmInputAt?: Date | undefined;
+
+  /**
+   * `answer` の行だけ: answer の前の、TPM の居場所への最後の人の入力の時刻（UTC・ミリ秒まで。5.1.0 から）。書いて置いた時だけ。
+   * @public
+   */
+  ceoInputAt?: Date | undefined;
 }

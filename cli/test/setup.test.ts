@@ -38,7 +38,7 @@ const REFS: Record<string, string> = {
   'castlist.box': 'ghcr.io/uraitakahito/castlist:v6.5.0',
   'roster-nats': 'nats:2.15.3',
   'artifact-shelf.box': 'ghcr.io/uraitakahito/artifact-shelf:v2.1.1',
-  'message-records.box': 'ghcr.io/uraitakahito/message-records:v5.0.0',
+  'message-records.box': 'ghcr.io/uraitakahito/message-records:v5.1.0',
   'pagetray.box': 'ghcr.io/uraitakahito/pagetray:v4.2.0',
   'lightboard': 'ghcr.io/uraitakahito/lightboard:v1.11.0',
 };
@@ -856,14 +856,24 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
     const out = w.printed;
     expect(out).toContain('6. message-records（メッセージの記録）: 在る（動いている）');
     expect(out).toContain('    注: 前の名 pagetray.box で動かしている。次に版を上げる時に、名を message-records.box にして起こし直す');
-    const from = out.indexOf('  1. message-records  v4.2.0 → v5.0.0');
+    const from = out.indexOf('  1. message-records  v4.2.0 → v5.1.0');
     expect(out.slice(from, from + 4)).toEqual([
-      '  1. message-records  v4.2.0 → v5.0.0',
+      '  1. message-records  v4.2.0 → v5.1.0',
       '     打つ人: DevOps Engineer メンバー（container の行の頭に roster infra run pagetray -- を付けて打つ。TPM メンバーに頼む）',
       '     手順: https://uraitakahito.github.io/roster/operations/ の「メッセージの記録（message-records）」の「pagetray.box から入れ替える」',
       '     前の名 pagetray.box（volume pagetray-data-v2）から、DB を新しい volume message-records-data-v1 に写して入れ替える（5.0.0 は前の名の環境変数があると起きず、DB の file の名も替わる）。作り直しの 1 行では上げない。前の container と volume は消さない（戻す道）',
     ]);
     expect(out.join('\n')).not.toMatch(/container (stop|rm) pagetray\.box|container run -d --name message-records\.box/);
+  });
+
+  test('message-records の 5.1.0 を越える版上げは、戻せない移行（0007）を言う（t-pdu8）', async () => {
+    const { w, ctx } = pinnedWorld();
+    w.answers.set('container inspect message-records.box', box('message-records.box', 'running', 'ghcr.io/uraitakahito/message-records:v5.0.0'));
+    await setup(ctx, { check: true }, fakes());
+    const out = w.printed.join('\n');
+    expect(out).toContain('  1. message-records  v5.0.0 → v5.1.0');
+    expect(out).toContain('       ↑ 戻せない: 5.1.0 は起きる時に移行 0007（列 pm_input_at の名を ceo_input_at に替えるだけ。値は動かさない）を当てる。当てた後は、前の版で同じ volume を開けない（戻すのは写しからだけ）');
+    expect(out).not.toMatch(/先に:|直後に:/);
   });
 
   test('前の名の鍵（LIGHTBOARD_PAGETRAY_URL）は、lightboard を作り直す 1 行に写さない（新しい鍵だけを渡す。AI-110）', () => {

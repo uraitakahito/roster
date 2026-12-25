@@ -158,7 +158,7 @@ interface Milestone {
 }
 
 const MILESTONES: Partial<Record<PinnedName, Milestone[]>> = {
-  castlist: [{
+  'castlist': [{
     version: '3.0.0',
     readers: 'callboard を v4.1.0 以上・hexascope を v0.20.0 以上にしてから（3.0.0 は使用量の前の名を外す）',
     irreversible: '3.0.0 は起きる時に移行 0004 を当てる。当てた後は、前の版で同じ volume を開けない（戻すのは写しからだけ）',
@@ -197,6 +197,10 @@ const MILESTONES: Partial<Record<PinnedName, Milestone[]>> = {
   }, {
     version: '6.5.0',
     irreversible: '6.5.0 は起きる時に移行 0013（待ちの表 waits を作り直して、種類の CHECK に新しい種類を足す。前の行はそのまま写す）を当てる。当てた後は、前の版で同じ volume を開けない（戻すのは写しからだけ）',
+  }],
+  'message-records': [{
+    version: '5.1.0',
+    irreversible: '5.1.0 は起きる時に移行 0007（列 pm_input_at の名を ceo_input_at に替えるだけ。値は動かさない）を当てる。当てた後は、前の版で同じ volume を開けない（戻すのは写しからだけ）',
   }],
 };
 

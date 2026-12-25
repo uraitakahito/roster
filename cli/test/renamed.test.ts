@@ -164,7 +164,8 @@ describe('書く所が新しい名の値を書かない', () => {
   }
 
   test('新しい名の字（ceo）を code に持つのは、寄せる表（renamed.ts）・命令の別名の宣言・castlist の待ちの種類の型だけ', () => {
-    const found = sources(SRC).filter(s => /\bceo|CEO\)/.test(s.code)).map(s => s.file).sort();
+    // 当てるのは roster が書きうる値の字（ceo・ceo-only・ask-ceo・ceoInputAt・回答待ち(CEO) など）。ほかの repo の DB の列の名（ceo_input_at）は当てない。
+    const found = sources(SRC).filter(s => /\bceo\b|ceoInputAt|CEO\)/.test(s.code)).map(s => s.file).sort();
     expect(found).toEqual(['castlist.ts', 'commands/register.ts', 'program.ts', 'renamed.ts']);
   });
 });
