@@ -752,10 +752,10 @@ NATS の release を見て、`.nats-version` を新しい版と digest にする
 
 2 つの project の TPM メンバーが、CEO の貼り付けなしに送り合う道（決まりは[決まりの仕組み](/protocol/)の「ほかの project の TPM メンバーへ送る道」）。使うには、両方の TPM メンバーが今の版で名乗っている事（`tpm.jsonc` に `project` が在る）が要る。版を上げた後は、2 人とも起こし直す。
 
-- **すぐ止める**: CEO が止めると言ったら、どちらかの TPM メンバーが `roster other-tpm off <相手の project> --ceo "<言葉>"` を打つ。両方の状態の folder に印を立て、両向きの送りを断る。箱に残った物は、今のまま渡る（害は無い）。
-- **命令が止めた時**: 2 人の間で 1 時間に 20 通に届くと、命令が同じ印を立て、台帳に 1 件書く（tag `other-tpm`）。TPM メンバーは CEO に上げ、`roster other-tpm list <相手の project>` で答えの無い問いを見せる。
-- **戻す**: `roster other-tpm on <相手の project> --ceo "<CEO の言葉>"`。命令が止めた時も、戻すのはこれだけ（戻した時から数え直す）。止めた・戻した記録は `other-tpm/switches.jsonl` に残る。
-- **見る**: メッセージの記録の画面（lightboard の `/messages`）には、送った側の project の記録として出る（見出しは【ask-other-tpm】【notify-other-tpm】で、画面の名は「ほかの TPM に頼む」「ほかの TPM への知らせ」。記録では送り手も受け手も TPM メンバーなので、画面は「`<送った側の project> の TPM → ほかの project の TPM`」と出す。宛先の project は、記録の `toProject`（pagetray 4.1.0 から）に在る）。返事は返した側の project の記録に載るが、課題の一覧・課題 1 つの画面・相関図の課題のパネルでは、返事の先の頼みの課題にも入り、その頼みを閉じる（lightboard 1.2.0 から）。受けた側が渡した時刻は、同じ記録の「届いた」に書き足される。2 人の間の今は `roster other-tpm list`、件の前後は `roster incident timeline`（相手の行も並ぶ）。
+- **すぐ止める**: CEO が止めると言ったら、どちらかの TPM メンバーが `roster cross-project off <相手の project> --ceo "<言葉>"` を打つ（仲間の道と Director との道の両方を止める）。両方の状態の folder に印を立て、両向きの送りを断る。箱に残った物は、今のまま渡る（害は無い）。
+- **命令が止めた時**: 2 人の間で 1 時間に 40 通に届くか、相手からの物にすぐ応えた送りが両向きで 6 回続くと、命令が同じ印を立て、台帳に 1 件書く（tag `other-tpm`）。TPM メンバーは CEO に上げ、`roster cross-project list <相手の project>` で答えの無い頼みと続けての往復を見せる。
+- **戻す**: `roster cross-project on <相手の project> --ceo "<CEO の言葉>"`。命令が止めた時も、戻すのはこれだけ（戻した時から数え直す）。止めた・戻した記録は `other-tpm/switches.jsonl` に残る。
+- **見る**: メッセージの記録の画面（lightboard の `/messages`）には、送った側の project の記録として出る（見出しは【ask-other-tpm】【notify-other-tpm】で、画面の名は「ほかの TPM に頼む」「ほかの TPM への知らせ」。記録では送り手も受け手も TPM メンバーなので、画面は「`<送った側の project> の TPM → ほかの project の TPM`」と出す。宛先の project は、記録の `toProject`（pagetray 4.1.0 から）に在る）。返事は返した側の project の記録に載るが、課題の一覧・課題 1 つの画面・相関図の課題のパネルでは、返事の先の頼みの課題にも入り、その頼みを閉じる（lightboard 1.2.0 から）。受けた側が渡した時刻は、同じ記録の「届いた」に書き足される。Director との道の見出し（【ask-director】【report-director】【instruct】【director-notify】）も、同じく送った側の project の記録に出る（画面の名は lightboard 1.13.0 から）。2 人の間の今は `roster cross-project list`、件の前後は `roster incident timeline`（相手の行も並ぶ）。
 - **作りを戻す**: すぐ止めるのは `off`。作りを戻すなら、段 4 → 段 3 → 段 2 の順に PR を revert する（段 1 は振る舞いを変えないので残してよい）。
 
 ## 1.0.0 への切り替え（済み）

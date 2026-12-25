@@ -99,6 +99,15 @@ export interface Sent {
    * 送った側の log.jsonl にだけ書く。置く物の欄 other-project には、送った側の space を持たせる（受けた側の片付けが、相手の物と見分ける）。
    */
   otherProject?: string
+  /** 【ask-director】の行だけ: Director に取り次いだ、元の【ask-ceo】の id（--relay）。roster answer --from-director が、元の確認を引く。 */
+  relay?: string
+  /**
+   * ほかの project の TPM メンバーへ送った行だけ: 相手から渡された物にすぐ応えた送り（送る前に自分へ最後に渡された物が相手からの物で、その後に人の入力が無い）。
+   * 続けての往復の数え（other-tpm.ts の streakOf）。前の版の行には無い（すぐ応えた送りでないと読む）。
+   */
+  quick?: true
+  /** 【answer】の行だけ: Director の【director-notify】を写した答え（roster answer --from-director）の、その知らせの id。CEO の言葉とは照らしていない。 */
+  fromDirector?: string
   /** 【notify-other-tpm】の行だけ: 2 人で決まらず、CEO に上げた事の知らせ（--escalated）。調整役を足す目安の数え（roster other-tpm list）。 */
   escalated?: true
   /**
@@ -117,6 +126,9 @@ export interface Sent {
    */
   notice?: string
 }
+
+/** ほかの project の TPM メンバーとの間の見出し（仲間の道 other-tpm と、Director との道。t-pdu8 の C2-D）。 */
+export type CrossHeading = 'ask-other-tpm' | 'notify-other-tpm' | 'ask-director' | 'report-director' | 'instruct' | 'director-notify';
 
 /** 置く物に持たせる、送った記録の行（本文と id のほか。JSON の字）の欄の名。 */
 export const SENT_LABEL = 'sent';
@@ -233,7 +245,7 @@ const sentNote = (sent: Sent): string => `送った: 【${sent.heading}】→ ${
 /**
  * 送る行に足す欄。route は、名指し・選びで決めた道（無ければ、返事の先と見出しから決める。route.ts の defaultRoute）。
  */
-export type SentExtra = Pick<Sent, 'settle' | 'peer' | 'briefs' | 'noReply' | 'otherProject' | 'escalated' | 'ceoInputAt'> & { route?: Route };
+export type SentExtra = Pick<Sent, 'settle' | 'peer' | 'briefs' | 'noReply' | 'otherProject' | 'escalated' | 'ceoInputAt' | 'relay' | 'quick' | 'fromDirector'> & { route?: Route };
 
 /**
  * {@link deliver} と同じに送り、送った記録の行を返す（送った id を、頼みの記録に書く所が使う）。
@@ -441,7 +453,7 @@ function workspaceOf(ctx: Context, role: RoleRecord): string {
  * 仕事を振る者（TPM メンバー。repo のメンバーには、その Tech Lead メンバー）からメンバーへ。居場所が無ければ止まる。
  * from は送り手の名（TPM メンバーの題か、Tech Lead メンバーの名簿の題）。記録の行の Key は、どちらも受け手の Key（依頼書の数えが、受け手の Key の行を読む）。
  */
-async function toRole(ctx: Context, role: RoleRecord, id: HeadingId, body: string, replyTo?: string, extra: Pick<SentExtra, 'settle' | 'noReply' | 'route' | 'ceoInputAt'> = {}, from: string = TPM_TITLE): Promise<string> {
+async function toRole(ctx: Context, role: RoleRecord, id: HeadingId, body: string, replyTo?: string, extra: Pick<SentExtra, 'settle' | 'noReply' | 'route' | 'ceoInputAt' | 'fromDirector'> = {}, from: string = TPM_TITLE): Promise<string> {
   // 渡せない物・期限切れを記録し、命令の結果に 1 通につき 1 度だけ出す（TPM メンバーの session だけ。メンバーの session では何もしない）。
   const ended = await tidyMail(ctx, { sweep: false });
   if (ended.length > 0) ctx.print(ended);
@@ -479,7 +491,7 @@ export async function toPeer(ctx: Context, self: RoleRecord, peer: RoleRecord, i
  * TPM メンバーが、ほかの project の TPM メンバーへじかに（roster other-tpm）。space は相手の project の状態の folder の名、to は相手の TPM メンバーの居場所の宛先。
  * 相手の space の箱の、TPM メンバーの受け手に置き、送った記録は自分の log.jsonl にだけ書く。送った記録の行を返す。
  */
-export async function toOtherTpm(ctx: Context, id: 'ask-other-tpm' | 'notify-other-tpm', key: string, from: string, to: string, body: string, space: string, replyTo?: string, extra: Pick<SentExtra, 'noReply' | 'escalated' | 'route'> = {}): Promise<Sent> {
+export async function toOtherTpm(ctx: Context, id: CrossHeading, key: string, from: string, to: string, body: string, space: string, replyTo?: string, extra: Pick<SentExtra, 'noReply' | 'escalated' | 'route' | 'relay' | 'quick'> = {}): Promise<Sent> {
   return deliverSent(ctx, id, key, from, to, body, { key: TPM_PARTY }, replyTo, { ...extra, otherProject: space });
 }
 
@@ -1645,6 +1657,11 @@ export interface AnswerOptions {
   urls?: string[]
   /** その Key の返事待ちのページの、みなへの答え。 */
   all?: boolean
+  /**
+   * Director の【director-notify】を写した答え（roster answer --from-director。other-tpm.ts の directorAnswer が本文・URL・返事の先を引く）: その知らせの id。
+   * 行に fromDirector を持たせ、ceoInputAt は書かない（CEO はこの居場所に打たないので、ここの人の入力の時刻は CEO の答えの時刻でない）。
+   */
+  fromDirector?: string
 }
 
 /**
@@ -1695,8 +1712,9 @@ export async function answer(ctx: Context, key: string, options: AnswerOptions):
   const recorded = record(ctx, role, { kind: '決定', role: 'TPM', summary: oneLine(options.text), links: [], points: [] });
   // 返事の先は、旗が無ければ、答えた確認を送った【ask-ceo】（いくつもあれば、いちばん古い物）。
   const replyTo = options.replyTo ?? askedPm(ctx, key, pages);
-  const ceoInputAt = answeredInput(ctx, replyTo);
-  const sent = await toRole(ctx, role, 'answer', body, replyTo, ceoInputAt === undefined ? {} : { ceoInputAt });
+  const ceoInputAt = options.fromDirector === undefined ? answeredInput(ctx, replyTo) : undefined;
+  const extra = options.fromDirector === undefined ? (ceoInputAt === undefined ? {} : { ceoInputAt }) : { fromDirector: options.fromDirector };
+  const sent = await toRole(ctx, role, 'answer', body, replyTo, extra);
   const marks: string[] = [];
   for (const url of pages) marks.push(...await replyLine(ctx, url, 'answered'));
   return [...recorded, sent, ...prLines(prs), ...marks];

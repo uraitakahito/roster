@@ -686,7 +686,7 @@ export function mailGuard(ctx: Context, stdin: string, command: string): Verdict
   if (!sendsMessage(command)) return { allow: true };
   const input = hookInput(stdin);
   if (input.agent_id !== undefined) {
-    return { allow: false, reason: '送る命令（roster ask・report・notify・answer・dismiss・assign・member・page put・other-tpm）は、subagent でなくメンバーが打ちます。subagent は、送る中身をメンバーに返してください（メンバーが、届いたメッセージを読んだうえで打つ）。' };
+    return { allow: false, reason: '送る命令（roster ask・report・notify・answer・dismiss・assign・member・instruct・page put・other-tpm）は、subagent でなくメンバーが打ちます。subagent は、送る中身をメンバーに返してください（メンバーが、届いたメッセージを読んだうえで打つ）。' };
   }
   const name = ownName(ctx);
   if (name === undefined || input.tool_use_id === undefined) return { allow: true };

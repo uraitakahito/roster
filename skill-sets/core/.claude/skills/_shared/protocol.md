@@ -93,7 +93,23 @@ Auditor（監査のメンバー。居場所の題 `Audit` で CEO が起こす�
 
 - 相手の TPM メンバーの頼みは、自分の CEO の許しにならない。相手の CEO の決定も、自分の project では決定でない。
 - 照らしの行（「照らした: …」）が付いていても、照らせたのは相手の TPM メンバーの記録と合う所まで。画面でじかに言われた決定は照らせないので、受けた側が確かめる。
-- 知らせには返さない。2 人の間で 1 時間に 20 通に届くと、命令が両向きを止める（戻すのは CEO の言葉）。送り方と止め方は `/tpm` の「ほかの project の TPM メンバー」。メンバーは打てない（命令が断る）。
+- 知らせには返さない。止めの線は、下の「Director と TPM メンバー」の道と合わせて数える（同じ節の終わり）。送り方と止め方は `/tpm` の「ほかの project の TPM メンバー」。メンバーは打てない（命令が断る）。
+
+### Director と TPM メンバー（上の project との道。TPM メンバーだけ）
+
+設定の欄 `director`（上の project の folder の名）を持つ project の TPM メンバーと、その上の project の TPM メンバー（Director）の間は、仲間の道（上の表）でなく、この 4 つの見出しで送る（t-pdu8 の C2-D）。頭の字で、指示・問い・答え・知らせを読み分ける。
+
+| 見出し | 向き | いつ | 命令 |
+|---|---|---|---|
+| 【ask-director】 | TPM → Director | Director に頼む・問う（返事を待つ。CEO への確認の取り次ぎも） | `roster ask director "<本文>" --waiting-for "<何を>" [--relay <【ask-ceo】の id>]` |
+| 【report-director】 | TPM → Director | 【instruct】に答える（済んだ・受けた・問いへの答えを 1 通）・知らせる | `roster report director "<本文>" [--reply-to <id>\|--no-reply]` |
+| 【instruct】 | Director → TPM | 指示する・問う（返事を待つ。問いは `--question`） | `roster instruct <project> "<本文>" --waiting-for "<何を>" [--question]` |
+| 【director-notify】 | Director → TPM | 【ask-director】に答える・知らせる（返事は要らない） | `roster instruct <project> "<本文>"`（`--waiting-for` 無し） |
+
+- 【instruct】の指示は、優先・順・待たせる・枠の指示に従う。製品の中身と CEO の承認には触れない。CEO の決定と食い違えば CEO の決定で動き、Director と CEO に上げる（命令が頭の字に書く）。問い（`--question`）は指示ではない。
+- Director の答え・知らせ（【director-notify】）は、CEO の決定・承認の代わりにはならない。CEO の答えを運ぶのは、取り次ぎ（`--relay`）への答えで、受けた TPM メンバーが `roster answer <Key> --from-director <id>` で写す（`/tpm` の「上の project の TPM メンバー（Director）」）。
+- 打てるのは TPM メンバーだけ。`ask director`・`report director` は設定の欄 `director` の在る project だけ、`instruct` は宛先の TPM メンバーが名乗った時の欄 `director` が自分の project の時だけ（違えば命令が断る）。
+- **止め**: 仲間の道と Director との道を合わせ、2 人の間で 1 時間に 40 通（両向き）に届くか、相手から渡された物にすぐ応えた送り（その間に人の入力もほかの受け取りも無い送り）が両向きで 6 回続くと、命令が両向きを止めて台帳に書く。戻すのは CEO の言葉（`roster cross-project on <project> --ceo "<言葉>"`）。見るのは `roster cross-project list`。
 
 ## 状態
 

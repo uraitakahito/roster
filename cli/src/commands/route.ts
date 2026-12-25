@@ -24,7 +24,7 @@ export interface Route {
 }
 
 /** 元の頼みが無ければ道を開く見出し（頼みと依頼書）。ほかの見出しは、返事の先が無ければ道に入らない。 */
-const OPENERS: ReadonlySet<string> = new Set(['ask-ceo', 'ask-tpm', 'ask-devops', 'ask-other-tpm', 'ask-review', 'ask-lead', 'brief']);
+const OPENERS: ReadonlySet<string> = new Set(['ask-ceo', 'ask-tpm', 'ask-devops', 'ask-other-tpm', 'ask-director', 'instruct', 'ask-review', 'ask-lead', 'brief']);
 
 /** 送る行に足す欄（Sent の routeId・causeId・causeBy）。 */
 export const routeFields = (route: Route): Pick<Sent, 'routeId' | 'causeId' | 'causeBy'> => ({
@@ -109,9 +109,12 @@ function stillOpen(log: Sent[], now: number, windowMs: number): (row: Sent) => b
     && !dismissed.some(d => d.key === row.key && d.at > row.at);
 }
 
+/** ほかの project の TPM メンバーから来て、中へ回す依頼書の候補にする頼み（仲間の【ask-other-tpm】と、Director との道の【ask-director】【instruct】。t-pdu8 の C2-D）。 */
+const PEER_ASKS: ReadonlySet<string> = new Set(['ask-other-tpm', 'ask-director', 'instruct']);
+
 /**
  * 選ぶ候補: まだ開いていて（下の stillOpen。期限は {@link CAUSE_WINDOW_MS}）、元の id としてまだ使われていない問い。
- * devops は、自分の project の【ask-devops】を候補にする（DevOps Engineer メンバーへの依頼書の時）。ほかの project の TPM メンバーから来た【ask-other-tpm】は、
+ * devops は、自分の project の【ask-devops】を候補にする（DevOps Engineer メンバーへの依頼書の時）。ほかの project の TPM メンバーから来た頼み（PEER_ASKS）は、
  * 自分の project のメンバーへ回す依頼書の候補にする（相手の TPM メンバーが中へ回す送り。知らせは、どの知らせが中へ回す物かを命令が決められないので選ばない）。
  */
 export function openCauses(ctx: Pick<Context, 'state' | 'now'>, devops: boolean): Sent[] {
@@ -119,7 +122,7 @@ export function openCauses(ctx: Pick<Context, 'state' | 'now'>, devops: boolean)
   const used = usedCauses(log);
   const open = stillOpen(log, ctx.now().getTime(), CAUSE_WINDOW_MS);
   const mine = devops ? log.filter(l => l.heading === 'ask-devops' && l.launch !== true) : [];
-  const theirs = peerAsksToUs(ctx).filter(l => l.heading === 'ask-other-tpm');
+  const theirs = peerAsksToUs(ctx).filter(l => PEER_ASKS.has(l.heading));
   return [...mine, ...theirs].filter(l => open(l) && !used.has(l.id)).sort((a, b) => a.at.localeCompare(b.at));
 }
 

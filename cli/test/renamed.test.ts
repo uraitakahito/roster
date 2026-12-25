@@ -136,7 +136,7 @@ describe('命令と旗の別名', () => {
   });
 
   test('--pm・--pm-answer・--pm-quote は help に出さず、--ceo・--ceo-answer・--ceo-quote を出す', () => {
-    for (const path of [['other-tpm', 'ask'], ['other-tpm', 'notify'], ['other-tpm', 'off'], ['other-tpm', 'on'], ['page', 'delete']]) {
+    for (const path of [['other-tpm', 'ask'], ['other-tpm', 'notify'], ['cross-project', 'off'], ['cross-project', 'on'], ['page', 'delete']]) {
       const c = sub(...path);
       expect(c.helpInformation(), path.join(' ')).not.toMatch(/--pm\b/);
       expect(c.helpInformation(), path.join(' ')).toMatch(/--ceo\b/);
@@ -153,6 +153,11 @@ describe('命令と旗の別名', () => {
     expect(written).toHaveLength(1);
     expect(written[0]).toMatchObject({ used: 'roster ask pm', current: 'roster ask ceo' });
     expect(typeof written[0]?.by).toBe('string');
+  });
+
+  test('前の名の other-tpm list・off・on は help に出さない別名（表の名は cross-project。t-pdu8 の C2-D）', () => {
+    expect(sub('other-tpm').helpInformation()).not.toMatch(/^\s+(?:list|off|on)\b/m);
+    for (const name of ['list', 'off', 'on']) expect(sub('other-tpm', name).name()).toBe(name);
   });
 
   test('新しい名と前の名の旗に違う値を書けば断る。どちらか 1 つなら、その値', () => {

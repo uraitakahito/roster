@@ -47,9 +47,12 @@ export const COMMANDS = [
   'notify',
   'other-tpm ask',
   'other-tpm notify',
-  'other-tpm list',
-  'other-tpm off',
-  'other-tpm on',
+  'ask director',
+  'report director',
+  'instruct',
+  'cross-project list',
+  'cross-project off',
+  'cross-project on',
   'dismiss',
   'review list',
   'review checkout',
@@ -328,6 +331,13 @@ export const HEADINGS = {
   // peer は付けない: peer は「メンバーからメンバーへ（レビューの頼みと判定）」の印で、時系列が送り手と受け手の Key の組で相手を探す。TPM メンバーどうしは、両方の Key が同じ TPM メンバーの Key になる。
   'ask-other-tpm': { from: 'tpm', turn: 'request' },
   'notify-other-tpm': { from: 'tpm', turn: { answers: ['ask-other-tpm'], optional: true } },
+  // TPM メンバーと、上の project の TPM メンバー（Director）の間の道（t-pdu8 の C2-D。t-sgnw の plan-18 の 1）。仲間の道（other-tpm）と同じ箱に置き、同じ数えと止めを持つ。
+  // ask-director は TPM から Director への頼み（答えは director-notify）、report-director は instruct への答え（無ければ知らせ）。
+  // instruct は Director から TPM への指示・問い（返事を待つ。答えは report-director）、director-notify は ask-director への答え（無ければ知らせ）。
+  'ask-director': { from: 'tpm', turn: 'request' },
+  'report-director': { from: 'tpm', turn: { answers: ['instruct'], optional: true } },
+  'instruct': { from: 'tpm', turn: 'request' },
+  'director-notify': { from: 'tpm', turn: { answers: ['ask-director'], optional: true } },
 } as const satisfies Record<string, Heading>;
 
 /** 見出しの名（`ask-tpm` など）。 */

@@ -79,6 +79,11 @@ export interface TpmRecord {
   project?: string
   /** 名乗った時に居場所に見せた題（tpmShownTitle。設定の欄 title で替わる）。ほかの project の TPM メンバーが送り手の名を引くのに読む。前の版で名乗った記録には無い（project から既定の題を組む）。 */
   title?: string
+  /**
+   * 名乗った時の設定の欄 director（上の project の folder の名）。上の project の TPM メンバー（Director）が roster instruct を打てるかを、
+   * 相手の設定の file を読まずに、この名乗りの記録で判じる（t-pdu8 の C2-D）。欄が無い・前の版で名乗った記録には無い。
+   */
+  director?: string
 }
 
 const KEY = /^[A-Za-z0-9][A-Za-z0-9#._/-]*$/;
