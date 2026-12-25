@@ -2,6 +2,7 @@
 // roster を動かす環境に 1 つ: 状態の folder の親（~/.local/state/roster）の ledger/incidents/<番号>.jsonc。どの project のメンバーも同じ台帳に書き、件は project の欄を持つ（AI-61）。
 // 前は project ごとの状態の folder の incidents/ にあった。roster incident migrate が 1 度だけ ledger/ に移す（ledger-migrate.ts）。
 // 書くのは事実だけ（何が起きたか）。原因は、後で監査のメンバーが調べる。中身は roster を動かす環境の外に写さない。
+import { existsSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import type { Context } from './context.ts';
 import { actor } from './evidence.ts';
@@ -57,6 +58,11 @@ export interface Incident {
   at: string
   /** 件の project の状態の folder の名（-Users-me-projects-ai など。basename(ctx.state.dir)）。件の記録は、台帳の隣のこの folder にある。 */
   project: string
+  /**
+   * 件を書いた行の班（project の folder の名。名簿の行の team。t-wr54）。組織に班がいくつもあると、project（組織の状態の folder）だけでは
+   * どの班の件かが分からないので足した。前の版の件には無い。
+   */
+  team?: string
   /** 移した時に番号が替わった件の、元の project と番号（roster incident migrate が書く）。 */
   was?: { project: string, n: number }
   /** 出来事のあった課題の Key（TPM メンバーの手の操作などは tpm）。 */
@@ -108,6 +114,15 @@ export const projectName = (ctx: Pick<Context, 'state'>): string => basename(ctx
 
 /** 件の project の状態の folder（台帳の隣）。 */
 export const projectStateOf = (ctx: Pick<Context, 'state'>, project: string): State => new State(join(dirname(ctx.state.dir), project));
+
+/**
+ * 件の記録が読めるか: 件の project の状態の folder が在るか（今の project の件は在る）。移しで前の状態の folder を退けた件は、記録が無い（t-wr54）。
+ * 時系列と追いかけは、無ければ「記録は退けた」と出す。
+ */
+export const recordsKept = (ctx: Pick<Context, 'state'>, project: string): boolean => project === projectName(ctx) || existsSync(projectStateOf(ctx, project).dir);
+
+/** 記録を退けた件の字（時系列と追いかけが出す）。 */
+export const retiredRecords = (project: string): string => `記録は退けた（件の状態の folder ${project} が無い。移しで退けた前の project の件）`;
 
 /** 移しの印（ledger/migrated.jsonc）。done は済み、undoing は戻している（書く命令を断る）。 */
 export interface LedgerMark {
@@ -270,6 +285,7 @@ export function addIncident(ctx: Context, fields: NewIncident): Incident {
   const base = {
     at: ctx.now().toISOString(),
     project: projectName(ctx),
+    team: basename(ctx.project),
     key: fields.key,
     ...actor(ctx.env),
     source: fields.source,

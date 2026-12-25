@@ -15,6 +15,7 @@
 // 控え（状態の folder）:
 // - work/backfill.jsonc: 送った行の送り手の時刻と本文（id ごと）。castlist は本文の写しに送り手の時刻も入れるので、打ち直す時は同じ時刻と同じ本文で送る
 //   （同じ本文なら 200。by の引き直しの結果が替わっても 409 にしない）。
+import { basename } from 'node:path';
 import type { Context } from '../context.ts';
 import { sessionsAt, castlistUrl, keySession, launchSession, listWorkIds, putWork, type Reply, type WorkKind } from '../castlist.ts';
 import { ownIncidents } from '../incidents.ts';
@@ -154,8 +155,8 @@ async function resolve(ctx: Context, url: string, reads: WorkReads, c: Candidate
     if (found.kind === 'found') return { path: 'launch', by: found.ref };
     return found.kind === 'none' ? { path: 'not-found' } : { down: found };
   }
-  // TPM メンバーはラベル tpm.key を持たない（役割のラベルで引く）。
-  const labels = [`tpm.project:${ctx.project}`, ...(c.who.key === 'tpm' ? ['tpm.role:tpm'] : [`tpm.key:${c.who.key}`, ...(c.who.role === undefined ? [] : [`tpm.role:${c.who.role}`])])];
+  // TPM 側の行もラベル tpm.key を持つ（名簿の Key。t-wr54）。組織のラベルで、班をまたいで引く。
+  const labels = [`tpm.org:${basename(ctx.state.dir)}`, `tpm.key:${c.who.key}`, ...(c.who.role === undefined ? [] : [`tpm.role:${c.who.role}`])];
   const listed = await sessionsAt(ctx, url, labels, at);
   if (listed.kind !== 'ok') return { down: listed };
   const [only, ...more] = listed.sessions;

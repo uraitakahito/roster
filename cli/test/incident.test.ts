@@ -1,5 +1,5 @@
 import { existsSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { describe, expect, test, vi } from 'vitest';
 import { incidentAdd, incidentAssign, incidentClose, incidentDrop, incidentFollow, incidentReview, incidentTag } from '../src/commands/incident.ts';
 import { dismiss, queueDown, reportDone, reportEnd, reportIncident, wait } from '../src/commands/messages.ts';
@@ -7,6 +7,7 @@ import { hello } from '../src/commands/role-side.ts';
 import { assign, roles } from '../src/commands/tpm-side.ts';
 import { addIncident, incidentType, ledger, ledgerDir, projectName, readIncidents, readIncidentsAsWritten, writeIncident, type Incident } from '../src/incidents.ts';
 import { State } from '../src/state.ts';
+import { incidentTimeline } from '../src/commands/timeline.ts';
 import { BRIEF, world, type World } from './helpers.ts';
 
 async function started(config: Record<string, unknown> = {}, issue?: string): Promise<World & { se: ReturnType<World['role']> }> {
@@ -33,7 +34,7 @@ describe('台帳に書く', () => {
       'ceo-hand: 初めて',
       '重い件: すぐ CEO に伝える（監査を呼ぶなら、Audit の居場所で /audit <番号>）',
     ]);
-    expect(readIncidents(w.tpm)[2]).toEqual({ n: 3, at: '2026-11-20T12:00:00.000Z', project: projectName(w.tpm), key: 'AI-21', by: 'tpm', role: 'tpm', source: 'add', type: 'safety', text: '画面の操作を頼んだ', tags: ['権限', 'ceo-hand'], msg: 'm-1', severe: true, status: 'open' });
+    expect(readIncidents(w.tpm)[2]).toEqual({ n: 3, at: '2026-11-20T12:00:00.000Z', project: projectName(w.tpm), team: basename(w.project), key: 'AI-21', by: 'tpm', role: 'tpm', source: 'add', type: 'safety', text: '画面の操作を頼んだ', tags: ['権限', 'ceo-hand'], msg: 'm-1', severe: true, status: 'open' });
   });
 
   test('種類は英語で書く。日本語なら替わりの値を案内する。事実と tag の形も見る', async () => {
@@ -356,5 +357,22 @@ describe('追いかけの一覧（roster incident follow）', () => {
     add(w, 't-8zuk', '権限 1', { tags: ['権限'] });
     expect(incidentFollow(w.tpm)).toEqual(['振ったまま: 無い', '済みの後の再発（tag）: 無い', '古い残り（未決の「残り」と「CEO の手」。古い順）: 無い', 'TPM メンバーの決め（調べない・済み）: 無い']);
     expect(readIncidents(w.tpm).map(i => i.status)).toEqual(['open']);
+  });
+});
+
+describe('移しで記録を退けた前の project の件（t-wr54）', () => {
+  test('時系列は作らず「記録は退けた」と出し、追いかけの振り先も同じに出す。新しい件には班を書く', async () => {
+    const w = world();
+    await hello(w.tpm);
+    const added = addIncident(w.tpm, { key: 't-old1', source: 'add', type: 'reliability', text: '前の件' });
+    incidentAssign(w.tpm, [String(added.n)], { to: 't-k4wd' });
+    // 前の版の件（班の欄が無い）で、件の project の状態の folder は移しで退けた。
+    const old: Incident = { ...readIncidents(w.tpm).find(i => i.n === added.n) ?? added, project: 'retired-project' };
+    delete old.team;
+    writeIncident(w.tpm, old);
+    const retired = '記録は退けた（件の状態の folder retired-project が無い。移しで退けた前の project の件）';
+    expect(await incidentTimeline(w.tpm, String(old.n))).toEqual([`台帳 #${old.n}: ${retired}。時系列は作っていません`]);
+    expect(incidentFollow(w.tpm, { allProjects: true }).join('\n')).toContain(`振り先: ${retired}`);
+    expect(addIncident(w.tpm, { key: 't-new1', source: 'add', type: 'reliability', text: '新しい件' }).team).toBe(basename(w.project));
   });
 });

@@ -21,7 +21,7 @@ import { pinnedImage } from './images.ts';
 import { alive } from './owned-lock.ts';
 import { shellQuote } from './shell.ts';
 import { SESSION_TYPES, sessionRef } from './session.ts';
-import { keyOf, roleOf } from './self.ts';
+import { keyOf, roleOf, rowKeyOf, tpmRoleOf } from './self.ts';
 
 /** castlist の volume（1.0.0 から）。 */
 export const CASTLIST_VOLUME = 'castlist-data-v1';
@@ -134,8 +134,11 @@ export function memberPrefix(key: string, role: RoleName): string {
   return fit(slug(key) || 'member', `-${ROLE_ABBREV[role]}`, PREFIX_LIMIT);
 }
 
-/** project に 1 人のメンバー（TPM メンバー・Auditor）の名の接頭辞（`<project の folder の名>-tpm` など）。 */
-export function projectPrefix(project: string, member: 'tpm' | 'audit'): string {
+/**
+ * 班に 1 人のメンバー（TPM メンバー・Director・Auditor）の名の接頭辞（`<班の folder の名>-tpm`・`engineering-director` など）。
+ * TPM 側の行の Key（`tpm/<班の folder の名>`）は組織の中で重ならないので、班の名と役から作る接頭辞も重ならない（t-wr54）。
+ */
+export function projectPrefix(project: string, member: 'tpm' | 'director' | 'audit'): string {
   return fit(slug(basename(project)) || 'project', `-${member}`, PREFIX_LIMIT);
 }
 
@@ -600,7 +603,7 @@ export const claudeSessionRef = (sid: string): string => sessionRef({ cli: 'clau
 /** 人の CEO を登録する（roster start。鍵が同じなので何度打っても同じセッション）。 */
 export async function registerCeo(ctx: Context, url: string): Promise<Reply> {
   const [type = '', value = ''] = CEO_REF.split(':');
-  return registerSession(ctx, url, { kind: 'human', namePrefix: 'ceo', labels: { 'tpm.project': ctx.project }, bindings: [{ type, value }] });
+  return registerSession(ctx, url, { kind: 'human', namePrefix: 'ceo', labels: { 'tpm.project': ctx.project, 'tpm.org': basename(ctx.state.dir) }, bindings: [{ type, value }] });
 }
 
 /** この session のメンバー: 名の接頭辞・役割・Key。 */
@@ -632,7 +635,10 @@ export function memberOf(ctx: Context): Member {
     const from = record !== undefined && isRepoMember(record) ? key : subject ?? key;
     return { prefix: memberPrefix(from, role), role, key, ...(subject === undefined ? {} : { subject }) };
   }
-  return { prefix: projectPrefix(ctx.project, 'tpm'), role: 'tpm' };
+  // TPM 側の行（役 tpm・director）は、班の名と役で名を作り、名簿の Key も印に残す（組織に TPM 側の行がいくつも在るので、Key で引く。t-wr54）。
+  const tpmRole = tpmRoleOf(ctx.env) ?? 'tpm';
+  const row = rowKeyOf(ctx.env);
+  return { prefix: projectPrefix(ctx.project, tpmRole), role: tpmRole, ...(row === undefined ? {} : { key: row }) };
 }
 
 /** 写しから読んだ model。none は、まだ答えの行が無い。 */
