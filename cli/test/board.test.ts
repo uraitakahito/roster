@@ -45,7 +45,7 @@ describe('画面のサーバーの表', () => {
 
 describe('入口の確かめ', () => {
   const home = (states: Record<string, string>): string => JSON.stringify({ services: Object.entries(states).map(([id, state]) => ({ id, status: { state, ...(state === 'up' ? { version: '1.0.0' } : {}) } })) });
-  const UP = { 'castlist': 'up', 'artifact-shelf': 'up', 'pagetray': 'up' };
+  const UP = { 'castlist': 'up', 'artifact-shelf': 'up', 'message-records': 'up' };
 
   test('lightboard: /api/home の必ず要る 3 つがみな up で通る（任意の 2 つは unset・down でも通す）', () => {
     const pass = BOARDS.lightboard.entrance.pass;
@@ -56,29 +56,25 @@ describe('入口の確かめ', () => {
   });
 
   test('lightboard: 必ず要る 1 つが落ち、任意の 2 つが通る時は止める（数で数えない。review-1 の指摘 4）', () => {
-    expect(homeUp(home({ ...UP, 'pagetray': 'down', 'four-keys': 'up', 'actions-stopwatch': 'up' }))).toBe(false);
-    expect(homeUp(home({ 'castlist': 'up', 'pagetray': 'up', 'four-keys': 'up', 'actions-stopwatch': 'up' }))).toBe(false);
+    expect(homeUp(home({ ...UP, 'message-records': 'down', 'four-keys': 'up', 'actions-stopwatch': 'up' }))).toBe(false);
+    expect(homeUp(home({ 'castlist': 'up', 'message-records': 'up', 'four-keys': 'up', 'actions-stopwatch': 'up' }))).toBe(false);
   });
 
-  test('lightboard: メッセージの記録の置き場は、新しい id message-records でも前の id pagetray でも受ける（AI-110 の名替えの間）', () => {
+  test('lightboard: メッセージの記録の置き場は id message-records だけを見る（前の id pagetray は AI-110 の片付けで外した）', () => {
     const rest = { 'castlist': 'up', 'artifact-shelf': 'up' };
-    expect(homeUp(home({ ...rest, 'message-records': 'up' }))).toBe(true);
     expect(homeNotUp(home({ ...rest, 'message-records': 'down' }))).toEqual(['message-records（down）']);
-    expect(homeNotUp(home({ ...UP, pagetray: 'down' }))).toEqual(['pagetray（down）']);
-    // 両方の id が在れば、新しい id を見る。
-    expect(homeNotUp(home({ ...UP, 'message-records': 'down' }))).toEqual(['message-records（down）']);
-    expect(homeUp(home({ ...UP, 'pagetray': 'down', 'message-records': 'up' }))).toBe(true);
+    expect(homeNotUp(home({ ...rest, pagetray: 'up' }))).toEqual(['message-records（無い）']);
   });
 
   test('lightboard: 通らない時の行の字に、up でない上流を出す（任意の 2 つは出さない）', () => {
     const detail = (BOARDS.lightboard as Board).entrance.detail;
-    expect(detail?.({ status: 200, body: home({ 'castlist': 'up', 'artifact-shelf': 'down', 'four-keys': 'down' }) })).toBe('up でない: artifact-shelf（down）・message-records か pagetray（無い）');
+    expect(detail?.({ status: 200, body: home({ 'castlist': 'up', 'artifact-shelf': 'down', 'four-keys': 'down' }) })).toBe('up でない: artifact-shelf（down）・message-records（無い）');
     expect(detail?.({ status: 200, body: '<canvas></canvas>' })).toBe('答えが /api/home の形でない');
     expect(detail?.({ status: 503, body: '' })).toBeUndefined();
     expect(homeNotUp(home(UP))).toEqual([]);
     const hint = (BOARDS.lightboard as Board).entrance.hint;
     expect(hint?.({ status: 404, body: '' })).toContain('8803 番を lightboard でない物');
-    expect(hint?.({ status: 200, body: home({ ...UP, pagetray: 'down' }) })).toBeUndefined();
+    expect(hint?.({ status: 200, body: home({ ...UP, 'message-records': 'down' }) })).toBeUndefined();
   });
 
   test.each([

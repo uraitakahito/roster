@@ -32,9 +32,10 @@
     ],
   },
   "infra": {
-    // メッセージの記録（別の repo の pagetray の image で動かす container と、DB を置く volume）。pagetray は 3.0.0 から送った記録だけを持つ（AI-59）。
-    // pagetray は 5.0.0 で名を message-records に替える（AI-110）。入れ替えの間は、新しい名（message-records.box・message-records-data*）と
-    // 前の名を並べて守る。環境の名は、前の名の物を片付けるまで pagetray のまま（pagetray の repo の宣言と同じ名で合わせる）。
+    // メッセージの記録（別の repo の message-records の image で動かす container と、DB を置く volume）。前の名 pagetray の 3.0.0 から送った記録だけを持つ（AI-59）。
+    // pagetray は 5.0.0 で名を message-records に替えた（AI-110）。前の container pagetray.box は片付けで消し、その項目も外した。
+    // 前の volume pagetray-data-v2 は戻す道に残すので、pagetray-data* の守りは残す。環境の名は、前の名の volume を消すまで pagetray のまま
+    // （message-records の repo の宣言と同じ名で合わせる）。
     // ページの置き場は artifact-shelf（環境 artifact-shelf。その repo の .claude/roles/config.jsonc が宣言する）。
     // 止めると送った記録がメッセージの記録に抜け、volume を消すと記録が消える。pagetray-data* は、入れ替えの前の DB の volume pagetray-data-v2（戻す道）と、
     // AI-59 の切り替えの前の DB の控え pagetray-data-v1（ページも入っている）も守る。
@@ -48,8 +49,7 @@
     // 裸の「pagetray-data」は書かない（頭が旗でない項目は、命令のどの位置の語にも当たるので、grep pagetray-data のような読む命令まで止めるため）。
     "pagetray": {
       "guard": "tpm",
-      // container の名は pagetray.box（pagetray 1.2.0 から。同じ network の画面のサーバー（lightboard）が、DNS の domain box で名で引く。AI-32）。
-      // 前の名 pagetray の項目も残す（前の名で動かしている間と、前の名で起こし直す試みを止めるため）。
+      // container の名は message-records.box（同じ network の画面のサーバー（lightboard）が、DNS の domain box で名で引く。AI-32・AI-110）。
       "match": [
         "--name message-records.box",
         "container start message-records.box",
@@ -57,18 +57,6 @@
         "container kill message-records.box",
         "container delete message-records.box",
         "container rm message-records.box",
-        "--name pagetray.box",
-        "container start pagetray.box",
-        "container stop pagetray.box",
-        "container kill pagetray.box",
-        "container delete pagetray.box",
-        "container rm pagetray.box",
-        "--name pagetray",
-        "container start pagetray",
-        "container stop pagetray",
-        "container kill pagetray",
-        "container delete pagetray",
-        "container rm pagetray",
         "container volume delete message-records-data*",
         "container volume rm message-records-data*",
         "container volume delete pagetray-data*",
