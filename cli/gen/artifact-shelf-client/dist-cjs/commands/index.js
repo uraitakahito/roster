@@ -23,6 +23,7 @@ __exportStar(require("./DeletePagesCommand"), exports);
 __exportStar(require("./GetFileRulesCommand"), exports);
 __exportStar(require("./GetHealthCommand"), exports);
 __exportStar(require("./GetPageFacetsCommand"), exports);
+__exportStar(require("./GetShrinkStatusCommand"), exports);
 __exportStar(require("./ListFilesCommand"), exports);
 __exportStar(require("./ListPagesCommand"), exports);
 __exportStar(require("./ListReviewsCommand"), exports);

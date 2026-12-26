@@ -74,6 +74,10 @@ export interface ListFilesCommandOutput extends ListFilesOutput, __MetadataBeare
  * //           kind: "STRING_VALUE", // required
  * //         },
  * //       },
+ * //       shrunkAt: new Date("TIMESTAMP"),
+ * //       originalSize: Number("long"),
+ * //       originalSha256: "STRING_VALUE",
+ * //       originalType: "STRING_VALUE",
  * //     },
  * //   ],
  * //   nextToken: "STRING_VALUE",

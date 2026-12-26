@@ -302,6 +302,32 @@ export interface CreateFileInput {
    * @public
    */
   sessionRef?: string | undefined;
+
+  /**
+   * 取り込みの時だけ: 置き場が縮めた file（名は `.png`・`.jpg`・`.jpeg`、中身は WebP）を、縮めた物のまま置く。
+   * `true` の時は、`Content-Type` が `image/webp` で中身の頭が WebP の物だけを受ける（ほかは 415）。返す時の `Content-Type` は
+   * `image/webp` で、縮めた印（`shrunkAt`）が付き、二度と縮めない。`false` か無ければ、今までどおり拡張子の種類で見る。
+   * @public
+   */
+  shrunk?: boolean | undefined;
+
+  /**
+   * `shrunk` の時だけ: 縮める前の byte の数（分かれば）。
+   * @public
+   */
+  originalSize?: number | undefined;
+
+  /**
+   * `shrunk` の時だけ: 縮める前の SHA-256（16 進の小文字。分かれば）。
+   * @public
+   */
+  originalSha256?: string | undefined;
+
+  /**
+   * `shrunk` の時だけ: 縮める前の `Content-Type`（`image/png` か `image/jpeg`。分かれば）。
+   * @public
+   */
+  originalType?: string | undefined;
 }
 
 /**
@@ -398,6 +424,31 @@ export interface CreateFileOutput {
    * @public
    */
   location: string | undefined;
+
+  /**
+   * 置き場が縮めた時刻（2.3.0 から。置いて日のたった png・jpg を WebP にした物だけ）。縮めた file の `type`・`size`・`sha256` は
+   * 縮めた物（`type` は `image/webp`）。名・拡張子・番号・URL は替わらない。
+   * @public
+   */
+  shrunkAt?: Date | undefined;
+
+  /**
+   * 縮めた file の、縮める前の byte の数（分かる物だけ）。
+   * @public
+   */
+  originalSize?: number | undefined;
+
+  /**
+   * 縮めた file の、縮める前の SHA-256（分かる物だけ）。
+   * @public
+   */
+  originalSha256?: string | undefined;
+
+  /**
+   * 縮めた file の、縮める前の `Content-Type`（分かる物だけ）。
+   * @public
+   */
+  originalType?: string | undefined;
 }
 
 /**
@@ -806,6 +857,130 @@ export interface GetPageFacetsOutput {
 /**
  * @public
  */
+export interface GetShrinkStatusInput {}
+
+/**
+ * 縮めの回 1 つの結果。
+ * @public
+ */
+export interface ShrinkRun {
+  /**
+   * 時刻（RFC 3339）。
+   * @public
+   */
+  startedAt: Date | undefined;
+
+  /**
+   * 時刻（RFC 3339）。
+   * @public
+   */
+  finishedAt: Date | undefined;
+
+  /**
+   * 縮めて差し替えた件数。
+   * @public
+   */
+  shrunk: number | undefined;
+
+  /**
+   * 減った byte の数。
+   * @public
+   */
+  savedBytes: number | undefined;
+
+  /**
+   * 縮めずに訳を残した件数（画素が多すぎる・動く png・縮めても小さくならない・子が 2 度落ちた）。
+   * @public
+   */
+  skipped: number | undefined;
+
+  /**
+   * 縮めの子が落ちた件数（1 度目は次の回で試し直す）。
+   * @public
+   */
+  failed: number | undefined;
+
+  /**
+   * 候補を見終える前に止めた訳（`time-limit`・`closing`・`db: …`）。見終えたら無い。
+   * @public
+   */
+  stopped?: string | undefined;
+}
+
+/**
+ * @public
+ */
+export interface GetShrinkStatusOutput {
+  /**
+   * 縮めるか（設定 `ARTIFACT_SHELF_SHRINK=off` なら false。false でも候補の数は答える）。
+   * @public
+   */
+  enabled: boolean | undefined;
+
+  /**
+   * 今、回が動いているか。
+   * @public
+   */
+  running: boolean | undefined;
+
+  /**
+   * 候補の大きさの合計がこれを越えると縮めを始める（byte）。
+   * @public
+   */
+  thresholdBytes: number | undefined;
+
+  /**
+   * WebP の質（1〜100）。
+   * @public
+   */
+  quality: number | undefined;
+
+  /**
+   * 置いてからこの日数を過ぎた png・jpg が候補。
+   * @public
+   */
+  ageDays: number | undefined;
+
+  /**
+   * 今の候補の件数。
+   * @public
+   */
+  pendingCount: number | undefined;
+
+  /**
+   * 今の候補の大きさの合計（byte）。
+   * @public
+   */
+  pendingBytes: number | undefined;
+
+  /**
+   * 縮めた file の数（これまでの全部）。
+   * @public
+   */
+  shrunkCount: number | undefined;
+
+  /**
+   * 縮めて減った byte の数（これまでの全部。元の大きさの分かる物だけ）。
+   * @public
+   */
+  savedBytes: number | undefined;
+
+  /**
+   * いちばん新しく縮めた時刻（縮めた物が無ければ無い）。
+   * @public
+   */
+  lastShrunkAt?: Date | undefined;
+
+  /**
+   * 置き場が起きてから終えた、いちばん新しい回（まだ無ければ無い）。
+   * @public
+   */
+  lastRun?: ShrinkRun | undefined;
+}
+
+/**
+ * @public
+ */
 export interface ListFilesInput {
   /**
    * URL の 1 段になる字（project・key）: 英数字と `.`・`_`・`-` で 255 字まで。
@@ -952,6 +1127,31 @@ export interface File {
    * @public
    */
   sender?: Sender | undefined;
+
+  /**
+   * 置き場が縮めた時刻（2.3.0 から。置いて日のたった png・jpg を WebP にした物だけ）。縮めた file の `type`・`size`・`sha256` は
+   * 縮めた物（`type` は `image/webp`）。名・拡張子・番号・URL は替わらない。
+   * @public
+   */
+  shrunkAt?: Date | undefined;
+
+  /**
+   * 縮めた file の、縮める前の byte の数（分かる物だけ）。
+   * @public
+   */
+  originalSize?: number | undefined;
+
+  /**
+   * 縮めた file の、縮める前の SHA-256（分かる物だけ）。
+   * @public
+   */
+  originalSha256?: string | undefined;
+
+  /**
+   * 縮めた file の、縮める前の `Content-Type`（分かる物だけ）。
+   * @public
+   */
+  originalType?: string | undefined;
 }
 
 /**

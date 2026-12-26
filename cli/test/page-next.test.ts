@@ -431,7 +431,7 @@ describe('file（CreateFile・ListFiles・DeleteFiles）', () => {
     mkdirSync(files, { recursive: true });
     writeFileSync(join(files, 'shot-1.png'), PNG);
     const out = await pageImport(s.tpm);
-    expect(out).toContain('file: 入れた: 1 個・もう入っていた: 0 個・消した file: 0 個・ぶつかった: 0 個');
+    expect(out).toContain('file: 入れた: 1 個・もう入っていた: 0 個・置き場で縮めてあった: 0 個・消した file: 0 個・ぶつかった: 0 個');
     expect(s.seen[0]?.query).toMatchObject({ name: 'shot.png', role: 'unknown', workspace: '', n: '1' });
     expect(typeof s.seen[0]?.query.createdAt).toBe('string');
   });

@@ -549,20 +549,45 @@ describe('roster page import', () => {
     }
     const lines = await pageImport(s.tpm);
     expect(lines.slice(4)).toEqual([
-      'file: 入れた: 2 個・もう入っていた: 0 個・消した file: 0 個・ぶつかった: 0 個',
+      'file: 入れた: 2 個・もう入っていた: 0 個・置き場で縮めてあった: 0 個・消した file: 0 個・ぶつかった: 0 個',
       `+ ${BASE}/-Users-me-projects-x/AI-14/files/log-1.txt`,
       `+ ${BASE}/-Users-me-projects-x/AI-14/files/shot-2.png`,
     ]);
     expect(s.store.files.get('/-Users-me-projects-x/AI-14/files/shot-2.png')?.record).toMatchObject({ n: 2, role: 'unknown', workspace: '', created_at: '2026-11-19T01:02:03.456Z', type: 'image/png' });
     expect(s.store.files.get('/-Users-me-projects-x/AI-14/files/log-1.txt')?.body.toString()).toBe('ログ');
-    expect((await pageImport(s.tpm)).at(-1)).toBe('file: 入れた: 0 個・もう入っていた: 2 個・消した file: 0 個・ぶつかった: 0 個');
+    expect((await pageImport(s.tpm)).at(-1)).toBe('file: 入れた: 0 個・もう入っていた: 2 個・置き場で縮めてあった: 0 個・消した file: 0 個・ぶつかった: 0 個');
     writeFileSync(join(s.folder, 'files', 'log-1.txt'), '別のログ');
     s.store.files.delete('/-Users-me-projects-x/AI-14/files/shot-2.png');
     s.store.removedFiles.add('/-Users-me-projects-x/AI-14/files/shot-2.png');
     expect((await pageImport(s.tpm)).slice(-2)).toEqual([
-      'file: 入れた: 0 個・もう入っていた: 0 個・消した file: 1 個・ぶつかった: 1 個',
+      'file: 入れた: 0 個・もう入っていた: 0 個・置き場で縮めてあった: 0 個・消した file: 1 個・ぶつかった: 1 個',
       `! 同じ番号に別の中身がある（入れていない。要るなら roster file put で上げ直す）: ${join(s.folder, 'files', 'log-1.txt')}`,
     ]);
+  });
+
+  test('置き場が縮めた file（artifact-shelf 2.3.0）: 縮めた印のある物は控えと比べずに飛ばし、控えの中身が WebP なら縮めた物として入れる', async () => {
+    const s = legacy();
+    mkdirSync(join(s.folder, 'files'));
+    const webp = Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(4), Buffer.from('WEBPVP8 '), Buffer.from('webp')]);
+    // 置き場では縮めてあり、控えは元の png（縮める前に取った物）。
+    writeFileSync(join(s.folder, 'files', 'old-1.png'), PNG);
+    s.store.files.set('/-Users-me-projects-x/AI-14/files/old-1.png', {
+      record: { project: '-Users-me-projects-x', key: 'AI-14', name: 'old', ext: 'png', n: 1, type: 'image/webp', size: webp.length, sha256: '0'.repeat(64), role: 'unknown', workspace: '', created_at: '2026-11-01T00:00:00.000Z', path: '/-Users-me-projects-x/AI-14/files/old-1.png', shrunk_at: '2026-11-20T00:00:00.000Z', original_size: PNG.length },
+      body: webp,
+    });
+    // 控えが縮めた後に取った物（中身が WebP）で、置き場には無い。
+    writeFileSync(join(s.folder, 'files', 'shot-1.png'), webp);
+    const lines = await pageImport(s.tpm);
+    expect(lines.slice(4)).toEqual([
+      'file: 入れた: 1 個・もう入っていた: 0 個・置き場で縮めてあった: 1 個・消した file: 0 個・ぶつかった: 0 個',
+      `+ ${BASE}/-Users-me-projects-x/AI-14/files/shot-1.png（縮めた物）`,
+    ]);
+    expect(s.store.files.get('/-Users-me-projects-x/AI-14/files/shot-1.png')?.record).toMatchObject({ n: 1, type: 'image/webp', shrunk_at: '2026-11-20T13:30:00.000Z' });
+    expect(s.store.posts.at(-1)?.get('shrunk')).toBe('true');
+    // 打ち直すと、どちらも縮めた物として飛ばす（中身を取って比べない）。
+    const asked = s.curls().length;
+    expect((await pageImport(s.tpm)).at(-1)).toBe('file: 入れた: 0 個・もう入っていた: 0 個・置き場で縮めてあった: 2 個・消した file: 0 個・ぶつかった: 0 個');
+    expect(s.curls().slice(asked).filter(r => r.startsWith('GET ') && r.includes('/files/'))).toEqual([]);
   });
 
   test('控えに file が無ければ、file のエンドポイントに聞かない', async () => {

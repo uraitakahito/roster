@@ -55,6 +55,10 @@ const schemas_0_1 = require("../schemas/schemas_0");
  * //           kind: "STRING_VALUE", // required
  * //         },
  * //       },
+ * //       shrunkAt: new Date("TIMESTAMP"),
+ * //       originalSize: Number("long"),
+ * //       originalSha256: "STRING_VALUE",
+ * //       originalType: "STRING_VALUE",
  * //     },
  * //   ],
  * //   nextToken: "STRING_VALUE",

@@ -39,7 +39,7 @@ DEFS="
 castlist v7.0.0 model/model/common.smithy dfd55562ccdbad04c4d84f4507160e69057101785c8a76b0d9ccd27affd07d31
 castlist v7.0.0 model/model/castlist.smithy bdcce0b21e0129eaa2bbee62dac119c84543300ca70c192b39953eab53b75e76 ai.castlist#Castlist
 castlist v7.0.0 model/model/sessions.smithy 90cee3d4d104360fd187b60dc7b6ea0cbb1325a1d4d50932d0bbaa96fabfb993
-artifact-shelf v2.2.0 model/model/artifact-shelf.smithy 04c9a961fc37ba806040fa6a4df4871e70e62edcf43fd09c692461bea2e5bb2e ai.artifactshelf#ArtifactShelf
+artifact-shelf v2.3.0 model/model/artifact-shelf.smithy 239ad934c91f9d0f4242d57870977213858cd6ebf5133f2fb6d228908755b313 ai.artifactshelf#ArtifactShelf
 message-records v5.1.0 model/model/message-records.smithy b87c44b5061f7487a1f053cacd9cb285aea021f0ff610423bcfea9d7b20d5e2b ai.messagerecords#MessageRecords
 four-keys v0.2.1 model/model/four-keys.smithy 4de73e403582c7ca24d9a6bdeea57d1c731cb1f4d25eefa884656f0662cb38d5 dev.fourkeys#FourKeys
 local-issues v0.2.0 model/model/local-issues.smithy 3acff881ba8c7d62fb41a2fd0cd006760e60ce63f8297960525575df524c0932 dev.localissues#LocalIssues

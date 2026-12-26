@@ -60,6 +60,10 @@ export interface CreateFileCommandOutput extends CreateFileOutput, __MetadataBea
  *   body: new Uint8Array(), // e.g. Buffer.from("") or new TextEncoder().encode("")   // required
  *   sessionIssuer: "STRING_VALUE",
  *   sessionRef: "STRING_VALUE",
+ *   shrunk: true || false,
+ *   originalSize: Number("long"),
+ *   originalSha256: "STRING_VALUE",
+ *   originalType: "STRING_VALUE",
  * };
  * const command = new CreateFileCommand(input);
  * const response = await client.send(command);
@@ -88,6 +92,10 @@ export interface CreateFileCommandOutput extends CreateFileOutput, __MetadataBea
  * //   },
  * //   url: "STRING_VALUE", // required
  * //   location: "STRING_VALUE", // required
+ * //   shrunkAt: new Date("TIMESTAMP"),
+ * //   originalSize: Number("long"),
+ * //   originalSha256: "STRING_VALUE",
+ * //   originalType: "STRING_VALUE",
  * // };
  *
  * ```

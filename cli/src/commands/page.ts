@@ -9,7 +9,7 @@ import { actor } from '../evidence.ts';
 import { reviewCopy } from '../figure/review-copy.ts';
 import { TpmError } from '../skill-sets.ts';
 import { readRole } from '../roster.ts';
-import { copyRefs, fileImport, findFiles, removeFiles, type FileRecord } from './file.ts';
+import { copyRefs, fileImport, findFiles, removeFiles, sizeText, type FileRecord } from './file.ts';
 import { assertRead } from './messages.ts';
 import { inState, isStorePage, party, REPLY_LABELS, setReply, type Party, type ReplyState } from './reply.ts';
 import { compareStored, down, fetchTo, inStore, KEY, localPath, pageKey, pagesDir, pagesRequest, pagesUrl, PROJECT, reason, removeLocal, requireKey, requirePageKey, selfAddress, sender, senderRefused, writeCopy } from './store.ts';
@@ -433,7 +433,7 @@ export async function pageDelete(ctx: Context, urls: string[], options: PageDele
   if (!options.yes) {
     return [
       ...pages.length > 0 ? [`消すページ（${pages.length} 枚。戻せない）:`, ...pages.map(p => `${pagesUrl(ctx.env)}${p.path}  ${p.title}`)] : [],
-      ...files.length > 0 ? [`消す file（${files.length} 個。戻せない）:`, ...files.map(f => `${pagesUrl(ctx.env)}${f.path}  ${f.size} byte`)] : [],
+      ...files.length > 0 ? [`消す file（${files.length} 個。戻せない）:`, ...files.map(f => `${pagesUrl(ctx.env)}${f.path}  ${sizeText(f)}`)] : [],
       '消すには、同じ命令に --yes を付けて打ってください',
     ];
   }

@@ -325,7 +325,15 @@ export class FakeStore {
     const [stem = '', ext = ''] = (q.get('name') ?? '').split('.');
     if (!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(stem) || body.length === 0) return failed(400, '引数が決まりに合わない', [{ path: '/name', message: '決まりに合わない' }]);
     const type = seen.headers['content-type'] ?? '';
-    if (!Object.hasOwn(FILE_TYPES, ext) || type.split(';')[0] !== FILE_TYPES[ext]?.split(';')[0]) return failed(415, '受けない種類');
+    // 縮めた物（artifact-shelf 2.3.0 の shrunk=true）: 名が png・jpg で、Content-Type が image/webp、中身の頭が WebP の物だけを受ける。
+    const shrunk = q.get('shrunk') === 'true';
+    const originals = ['originalSize', 'originalSha256', 'originalType'].filter(name => q.has(name));
+    if (!shrunk && originals.length > 0) return failed(400, 'originalSize・originalSha256・originalType は shrunk=true の時だけ書く');
+    if (shrunk) {
+      const webp = body.toString('latin1', 0, 4) === 'RIFF' && body.toString('latin1', 8, 12) === 'WEBP';
+      if (!['png', 'jpg', 'jpeg'].includes(ext) || type.split(';')[0] !== 'image/webp' || !webp) return failed(415, '受けない種類');
+    }
+    else if (!Object.hasOwn(FILE_TYPES, ext) || type.split(';')[0] !== FILE_TYPES[ext]?.split(';')[0]) return failed(415, '受けない種類');
     // castlist には、ほかの決まり（400・415）を見終えてから聞く。
     const refusal = this.senderRefusal(q);
     if (refusal !== undefined) return refusal;
@@ -340,13 +348,15 @@ export class FakeStore {
       name: stem,
       ext,
       n,
-      type: FILE_TYPES[ext] ?? '',
+      type: shrunk ? 'image/webp' : FILE_TYPES[ext] ?? '',
       size: body.length,
       sha256: '0'.repeat(64),
       role: q.get('role') ?? '',
       workspace: q.get('workspace') ?? '',
       created_at: FakeStore.createdAt(q, `2026-11-20T13:00:${String(this.files.size).padStart(2, '0')}.000Z`),
       path: `/${project}/${key}/files/${stem}-${n}.${ext}`,
+      // 置き場は、縮めた物の shrunkAt を置いた時刻にする。
+      ...shrunk ? { shrunk_at: '2026-11-20T13:30:00.000Z' } : {},
     };
     this.files.set(record.path, { record, body });
     const url = `${seen.origin ?? ''}${record.path}`;

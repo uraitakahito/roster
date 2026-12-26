@@ -179,7 +179,7 @@ function inputOf(query: URLSearchParams, skip: string[] = []): Record<string, un
   for (const [name, value] of query) {
     if (skip.includes(name)) continue;
     const to = RENAMED[name] ?? name;
-    input[to] = to === 'createdAt' ? new Date(value) : value;
+    input[to] = to === 'createdAt' ? new Date(value) : to === 'shrunk' ? value === 'true' : value;
   }
   return input;
 }

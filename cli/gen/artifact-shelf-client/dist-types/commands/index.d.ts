@@ -6,6 +6,7 @@ export * from "./DeletePagesCommand";
 export * from "./GetFileRulesCommand";
 export * from "./GetHealthCommand";
 export * from "./GetPageFacetsCommand";
+export * from "./GetShrinkStatusCommand";
 export * from "./ListFilesCommand";
 export * from "./ListPagesCommand";
 export * from "./ListReviewsCommand";

@@ -392,7 +392,7 @@ roster infra run artifact-shelf -- container run -d --name artifact-shelf.box \
   ghcr.io/uraitakahito/artifact-shelf:<版>
 ```
 
-- `<版>` は `.artifact-shelf-version` の `@` の前（`v2.2.3` など）。pull した image の digest が `@` の後ろと同じかを見る（見方は artifact-shelf の docs の「[起こす](https://uraitakahito.github.io/artifact-shelf/run.html#起こす)」）。
+- `<版>` は `.artifact-shelf-version` の `@` の前（`v2.3.0` など）。pull した image の digest が `@` の後ろと同じかを見る（見方は artifact-shelf の docs の「[起こす](https://uraitakahito.github.io/artifact-shelf/run.html#起こす)」）。
 - 新しい環境では、[新しい環境の準備](#新しい環境の準備roster-setup)（`roster setup`）が同じ形で作る。上の `container run` の 1 行を替える時は、`cli/src/commands/setup.ts` の `serviceRuns` も替える（試験 `cli/test/setup.test.ts` が、この 1 行と同じかを当てる）。
 - `-p` には必ず `127.0.0.1:` を書く。`-p 8801:8080` と書くと LAN に開く。
 - container の名は `artifact-shelf.box`。Apple Container の DNS は、domain `box` の付いた名だけを答えるので、画面のサーバー（lightboard）は、この名で置き場に届く。
@@ -428,6 +428,7 @@ roster page import
 - 置いたメンバーはわからないので、役割は依頼書と課題の写しだけ `roster`、ほかは `unknown`、居場所は空で入る（DB のバックアップから戻せば、これらも戻る）。
 - 「消したページ」と出た物は、置き場で消した番号（`roster page delete`）。控えにだけ残っていた物で、入れない。
 - 「ぶつかった」と出たページは、同じ番号に別の中身が置き場にある。入れていないので、要る物なら `roster page put` で置き直す。
+- 「置き場で縮めてあった」と出た file は、置き場が WebP に縮めた物（artifact-shelf 2.3.0 から。置いて 14 日を過ぎた png・jpg を、名のまま縮める）。控えの元の画像と中身が違うのは縮めたからなので、比べずに飛ばす。控えの中身が WebP の物（縮めた後に `roster file path` などで取った物）は、置き場に無ければ「縮めた物」として入れる（`+` の行に `（縮めた物）`）。控えの元の png・jpg を入れた物は、14 日を過ぎていれば置き場がまた縮める。
 
 ### 版を上げる
 
