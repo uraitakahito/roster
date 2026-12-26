@@ -62,14 +62,15 @@ describe('roster heavy hold（load が高くて待たせる時の答えの行。
     expect(() => heavyHold(ctx, 't-x7k2', { what: 'build', until: '2026-12-23T14:40:00Z' }, LOAD)).toThrow(/roster heavy hold は DevOps Engineer メンバーの命令です/);
   });
 
-  test('--until は UTC の形で今から 24 時間の内だけ、Key と --what は 1 行に収まる字だけを受ける', () => {
+  test('--until は UTC の形で今から 24 時間 60 分の内だけ（permit が 10 で出す空く時刻の上限）、Key と --what は 1 行に収まる字だけを受ける', () => {
     const { ctx } = setup();
     expect(() => heavyHold(ctx, 't-x7k2', { what: 'build', until: '14:40' }, LOAD)).toThrow(/--until に、頼み直してよくなる時刻を UTC の形/);
     expect(() => heavyHold(ctx, 't-x;rm', { what: 'build', until: '2026-12-23T14:40:00Z' }, LOAD)).toThrow(/課題の Key は英数字と/);
     expect(() => heavyHold(ctx, 't-x7k2', { what: 'a\nb', until: '2026-12-23T14:40:00Z' }, LOAD)).toThrow(/--what/);
-    // 今（2026-12-23T14:00Z）より前と、24 時間より先は断る（permit の --start と揃える。review-5 の提案 2）。
+    // 今（2026-12-23T14:00Z）より前と、24 時間 60 分より先は断る（review-5 の提案 2・review-6 の指摘 4）。
     expect(() => heavyHold(ctx, 't-x7k2', { what: 'build', until: '2026-12-23T13:59:59Z' }, LOAD)).toThrow(/より前です/);
-    expect(() => heavyHold(ctx, 't-x7k2', { what: 'build', until: '2026-12-24T14:00:01Z' }, LOAD)).toThrow(/24 時間より先です/);
+    expect(() => heavyHold(ctx, 't-x7k2', { what: 'build', until: '2026-12-24T15:00:01Z' }, LOAD)).toThrow(/24 時間 60 分より先です/);
+    expect(heavyHold(ctx, 't-x7k2', { what: 'build', until: '2026-12-24T15:00:00Z' }, LOAD)[0]).toMatch(/2026-12-24T15:00:00Z の後に/);
     expect(heavyHold(ctx, 't-x7k2', { what: 'build', until: NOW }, LOAD)[0]).toMatch(/2026-12-23T14:00:00Z の後に頼み直す/);
   });
 });

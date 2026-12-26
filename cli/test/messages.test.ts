@@ -252,7 +252,7 @@ describe('ほかのメッセージ', () => {
     expect(() => waitHeavy(w.se, ' ', { reason: 'queue', until: '2026-11-20T13:00:00Z' })).toThrow(/1 行で/);
     // 打ち違えた日付は断る（今は 2026-11-20T12:00Z。review-5 の提案 2）。
     expect(() => waitHeavy(w.se, 'e2e', { reason: 'queue', until: '2026-11-20T11:59:00Z' })).toThrow(/今（2026-11-20T12:00:00Z）より前です。もう頼み直してよい時刻なので/);
-    expect(() => waitHeavy(w.se, 'e2e', { reason: 'queue', until: '2026-11-21T12:00:01Z' })).toThrow(/24 時間より先です/);
+    expect(() => waitHeavy(w.se, 'e2e', { reason: 'queue', until: '2026-11-21T13:00:01Z' })).toThrow(/24 時間 60 分より先です/);
   });
 
   test('Dependabot の見出し。PR 1 本のメンバーは【dismiss】を待たずに終われる', async () => {
