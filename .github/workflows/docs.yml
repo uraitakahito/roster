@@ -7,6 +7,9 @@ name: docs
 # PR の検査は site.yml（deploy を持たない）が見る。
 # 公開し直すときは gh workflow run docs.yml --ref main。落ちた回の gh run rerun は使わない ——
 # 前の試みの artifact が残り、同じ名の artifact が 2 つになって deploy がまた落ちる。
+# ただし「Set up job」で action を取れずに落ちた回（runner の取り落とし。artifact を上げる前）は、
+# roster の見張り（roster ship・roster watch main）が gh run rerun --failed で流し直す（AI-124。docs-site の運用のページ）。
+# 見張りは、後の commit の docs の回が在れば流し直さない（古い commit の docs で、後の公開を上書きしないため）。
 
 on:
   push:
