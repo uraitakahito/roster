@@ -591,6 +591,10 @@ export function world(config: Record<string, unknown> = {}, env: NodeJS.ProcessE
   const mainRuns: { list: unknown[] | undefined, mergedAt?: string, error?: string } = { list: MAIN_RUNS_PASSED };
   const answers = new Map<string, ExecResult>();
   const origins = new Map<string, string>();
+  // GitHub の Issue を課題管理にした project は、記録を書く repo を origin で読む（書く前の当ての的と、gh issue comment -R。t-24xf）。作り物の repo を置く。
+  for (const [dir, body] of [[project, config], ...Object.entries(folders).map(([name, b]) => [join(project, name), b] as const)] as const) {
+    if ((body as { tracker?: unknown }).tracker === 'github') origins.set(dir, 'https://github.com/example-user/project.git');
+  }
   const exec: Exec = (cmd, args, options) => {
     // git remote get-url origin は、文書の食い違いの扱いを決める時に folder の repo を読む命令（calls には数えない。t-z82k）。
     if (cmd === 'git' && args.join(' ') === 'remote get-url origin') {
