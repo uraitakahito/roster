@@ -297,12 +297,12 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
     });
   const task = program.command('task').description('ローカルの課題（local-issues。CEO と AI だけが使う手元の課題の置き場）');
   task.command('allow-owners <names...>').description('出してよい GitHub の owner の一覧（外へ出す字を当てずに通す的）を置き換える（CEO が自分の terminal で打つ。残す名をみな打つ。container exec で local-issues.box の中の口へ送る。session からは guard が止める）')
-    .action((names: string[]) => {
+    .action(async (names: string[]) => {
       if (rowKeyOf(process.env) !== undefined || insideCli(process.env) !== undefined) {
         print(['断った: roster task allow-owners は、CEO が自分の terminal（Claude Code の外）で打ちます（守りを外す向きの変えを CEO の手に限るため）']);
         process.exit(1);
       }
-      const r = allowSet(createContext(), ownerNames(names));
+      const r = await allowSet(createContext(), ownerNames(names));
       print(r.lines);
       process.exit(r.code);
     });

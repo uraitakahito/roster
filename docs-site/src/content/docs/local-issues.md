@@ -18,12 +18,12 @@ description: roster task の命令（ローカルの課題を足す・読む・�
 | `roster task raise <番号>` | 先に始める物として上げる。`--reason <訳>` | CEO。session からは、CEO がそう言った時だけ、その言葉を `--ceo "<言葉>"` で写して打つ |
 | `roster task lower <番号>` | 上げた印を外す（上げた時の言葉も消えるので、下げた時の言葉は状態の folder の `local-issues-lowered.jsonl` に番号と一緒に残す） | CEO（`raise` と同じ） |
 | `roster task refresh [番号]` | 結んだ外の課題（Jira・GitHub）を読み、Key・URL・題・状態だけを写す。番号を書かなければ、みなの結びを写す | 誰でも（Codex CLI の囲いの中では断る） |
-| `roster task allow-owners <名…>` | 出してよい GitHub の owner の一覧（外へ出す字を当てずに通す的）を置き換える（残す名をみな打つ）。中で `container exec local-issues.box /local-issues-server allowed-owners set <名…>` を打ち（local-issues の host の口には書く操作が無い）、今の一覧と、足した名・外した名を出す | CEO の terminal だけ（Claude Code の外。session からは guard が止め、命令も断る） |
+| `roster task allow-owners <名…>` | 出してよい GitHub の owner の一覧（外へ出す字を当てずに通す的）を置き換える（残す名をみな打つ）。中で `container exec local-issues.box /local-issues-server allowed-owners set <名…>` を打ち（local-issues の host の口には書く操作が無い）、今の一覧と、足した名・外した名を出す | CEO の terminal だけ（Claude Code の外。session からは guard が止め、命令も断る。`local-issues.box` への `container exec` も、役割に依らず guard が止める） |
 | `roster task owners` | 出してよい owner の一覧と、最後に変えた時刻・道（`admin-socket` か、起こす時の初めの値 `LOCAL_ISSUES_ALLOWED_OWNERS`）を出す | 誰でも |
 
 - 書いた人は、名簿の Key（roster が起こした session）で残る。名簿の Key が無ければ、AI の CLI の中は `ai`、外（CEO の terminal）は `ceo`。
 - 打った値（状態・待ち・結びの種類）は、local-issues へ送る前に確かめ、違えば訳を出して止まる。
-- どの命令も、出してよい owner の一覧が空の時（どの repo へ出す字も当てる）と、一覧が CEO の `roster task allow-owners` でない道で変わった時（local-issues の「最後に変えた時刻」が、CEO が書けた時刻とも初めの値とも合わない。書けた時刻は状態の folder の `allowed-owners-ceo.json` に残す。名は残さない）に、頭に 1 行を出す。
+- どの命令も、出してよい owner の一覧が空の時（どの repo へ出す字も当てる）と、一覧が CEO の `roster task allow-owners` でない道で変わった時（local-issues の「最後に変えた時刻」が、CEO が書けた時刻とも初めの値とも合わない。書けた時刻は状態の folder の `allowed-owners-ceo.json` に残す。名は残さない）に、頭に 1 行を出す（CEO が一度書いた後に、DB が作り直されて初めの値の行が現れた時も）。時刻の file は守りではなく確かめの印（session からも書ける）。
 - local-issues が応えない時は、直し方を出して止まる（container が止まっていれば `roster ask tpm`。起こすのは DevOps の手）。
 
 ## 上げる・下げるは CEO の手

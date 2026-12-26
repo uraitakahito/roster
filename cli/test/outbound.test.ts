@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSyn
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
 import type { Context } from '../src/context.ts';
 import { exec, type Exec } from '../src/exec.ts';
@@ -170,7 +170,8 @@ function ctx(url: string, run: Exec = exec): Ctx {
   return {
     env: { ROSTER_LOCAL_ISSUES_URL: url },
     clients: { localIssues: (u: string) => localIssuesClient(u) } as Context['clients'],
-    state: new State(tmp('state')),
+    // 時刻の file は状態の folder の親に置くので、試験ごとに親も分ける（tmpdir を親にすると試験の間で混ざる）。
+    state: new State(join(tmp('state'), 'org')),
     now: () => new Date('2026-12-26T00:00:00.000Z'),
     exec: run,
   };
@@ -347,13 +348,14 @@ function fakeExec(answer: { before: string[], owners: string[], updatedAt: strin
 }
 
 describe('roster task allow-owners・owners', () => {
-  test('allow-owners は container exec で置き換え、今の一覧と足した・外した名を出し、書けた時刻を残す', () => {
+  test('allow-owners は container exec で置き換え、今の一覧と足した・外した名を出し、書けた時刻を残す', async () => {
+    const f = await started();
     const seen: string[][] = [];
-    const c = ctx('http://127.0.0.1:1', fakeExec({ before: ['example-user'], owners: ['example-org', 'sample2'], updatedAt: '2026-12-26T01:02:03.004Z' }, seen));
+    const c = ctx(f.url, fakeExec({ before: ['example-user'], owners: ['example-org', 'sample2'], updatedAt: '2026-12-26T01:02:03.004Z' }, seen));
     expect(ownerNames([' Example-Org, sample2 ', 'x'])).toEqual(['Example-Org', 'sample2', 'x']);
-    expect(allowSet(c, []).code).toBe(1);
+    expect((await allowSet(c, [])).code).toBe(1);
     expect(seen).toEqual([]);
-    const r = allowSet(c, ['Example-Org', 'sample2']);
+    const r = await allowSet(c, ['Example-Org', 'sample2']);
     expect(seen).toEqual([['container', 'exec', 'local-issues.box', '/local-issues-server', 'allowed-owners', 'set', 'Example-Org', 'sample2']]);
     expect(r).toEqual({ code: 0, lines: [
       '出してよい owner の一覧: example-org・sample2（2026-12-26T01:02:03.004Z に書いた）',
@@ -361,40 +363,84 @@ describe('roster task allow-owners・owners', () => {
       '外した: example-user（その repo へも当てる）',
     ] });
     expect(readAllowStamp(c)).toBe('2026-12-26T01:02:03.004Z');
-    expect(statSync(join(c.state.dir, ALLOW_STAMP)).mode & 0o777).toBe(0o600);
-    expect(readFileSync(join(c.state.dir, ALLOW_STAMP), 'utf8')).not.toMatch(/example/);
+    // 時刻の file は、組織の状態の folder の親に置く（CEO が組織の外で打っても同じ file。review-32 の提案 6）。
+    const path = join(dirname(c.state.dir), ALLOW_STAMP);
+    expect(statSync(path).mode & 0o777).toBe(0o600);
+    expect(readFileSync(path, 'utf8')).not.toMatch(/example/);
   });
 
-  test('allow-owners の exec が落ちたら断り、時刻を残さない', () => {
-    const c = ctx('http://127.0.0.1:1', fakeExec('fail', []));
-    const r = allowSet(c, ['example-user']);
-    expect(r.code).toBe(1);
-    expect(r.lines[0]).toMatch(/container exec local-issues.box が落ちた（終了 1: local-issues: .*つなげない）/);
+  test('exec が落ちたら一覧を読み直し、打った名になっていれば書けたとする。なっていなければ断り、時刻を残さない', async () => {
+    const f = await started();
+    f.allowed = ['example-user'];
+    f.updatedAt = '2026-12-26T00:00:00.000Z';
+    f.updatedBy = 'LOCAL_ISSUES_ALLOWED_OWNERS';
+    const c = ctx(f.url, fakeExec('fail', []));
+    const refused = await allowSet(c, ['example-org']);
+    expect(refused.code).toBe(1);
+    expect(refused.lines[0]).toMatch(/container exec local-issues.box が落ちた（終了 1: local-issues: .*つなげない）.*打った名にはなっていない/);
     expect(readAllowStamp(c)).toBeUndefined();
+    // exec は時間切れで落ちたが、server は書き終えていた（書く道は commit まで走る。review-32 の提案 4）。
+    const late: Exec = (cmd, args) => {
+      f.allowed = ['example-org'];
+      f.updatedAt = '2026-12-26T03:00:00.000Z';
+      f.updatedBy = 'admin-socket';
+      return fakeExec('fail', [])(cmd, args);
+    };
+    const written = await allowSet({ ...c, exec: late }, ['Example-Org']);
+    expect(written.code).toBe(0);
+    expect(written.lines[0]).toBe('出してよい owner の一覧: example-org（2026-12-26T03:00:00.000Z に書いた（exec の答えは読めなかったが、一覧を読み直して確かめた））');
+    expect(written.lines).toContain('外した: example-user（その repo へも当てる）');
+    expect(readAllowStamp(c)).toBe('2026-12-26T03:00:00.000Z');
   });
 
   test('owners は一覧と最後に変えた時刻・道を出し、CEO の時刻と合わない変えに 1 行を出す', async () => {
     const f = await started();
     const c = ctx(f.url);
     expect(await ownerStatus(c)).toEqual(['出してよい owner の一覧: （空）（まだ一度も入っていない）', expect.stringMatching(/一覧が空/)]);
-    // 初めの値（起こす時の環境変数）は、CEO の時刻が無くても 1 行を出さない。
+    // 初めの値（起こす時の環境変数）は、CEO の時刻が無ければ 1 行を出さない。
     f.allowed = ['example-user'];
     f.updatedAt = '2026-12-26T00:00:00.000Z';
     f.updatedBy = 'LOCAL_ISSUES_ALLOWED_OWNERS';
     expect(await ownerStatus(c)).toEqual(['出してよい owner の一覧: example-user（最後に変えた: 2026-12-26T00:00:00.000Z・LOCAL_ISSUES_ALLOWED_OWNERS）']);
     // CEO の allow-owners が書けた時刻と同じなら出さない（字の形が違っても同じ時刻）。
-    allowSet({ ...c, exec: fakeExec({ before: ['example-user'], owners: ['example-user', 'sample2'], updatedAt: '2026-12-26T01:00:00Z' }, []) }, ['example-user', 'sample2']);
+    await allowSet({ ...c, exec: fakeExec({ before: ['example-user'], owners: ['example-user', 'sample2'], updatedAt: '2026-12-26T01:00:00Z' }, []) }, ['example-user', 'sample2']);
     f.allowed = ['example-user', 'sample2'];
     f.updatedAt = '2026-12-26T01:00:00.000Z';
     f.updatedBy = 'admin-socket';
     expect(ownersNotice(c, { owners: f.allowed, updatedAt: f.updatedAt, updatedBy: f.updatedBy })).toEqual([]);
-    // CEO の時刻と合わない socket の変え（DevOps の exec・guard の外の道）は 1 行を出す。
+    // CEO の時刻と合わない socket の変え（guard の外の道）は 1 行を出す。
     f.updatedAt = '2026-12-26T02:00:00.000Z';
     expect((await ownerStatus(c)).join('\n')).toMatch(/CEO の roster task allow-owners でない道で 2026-12-26T02:00:00\.000Z に変わった/);
+    // CEO が書いた後に初めの値の行が現れた（DB が作り直された）時も 1 行を出す（review-32 の提案 3）。
+    f.updatedAt = '2026-12-26T04:00:00.000Z';
+    f.updatedBy = 'LOCAL_ISSUES_ALLOWED_OWNERS';
+    expect((await ownerStatus(c)).join('\n')).toMatch(/初めの値（LOCAL_ISSUES_ALLOWED_OWNERS）で 2026-12-26T04:00:00\.000Z に入り直した/);
   });
 
   test('応えない時の owners は、外へ出る命令が止まることを出す', async () => {
     const c = ctx(await deadUrl());
     expect((await ownerStatus(c))[0]).toMatch(/local-issues が応えない（その間、外へ出る命令はみな止まる/);
+  });
+});
+
+describe('push の分の止めない形（review-32 の提案 5）', () => {
+  test('TPM の素の push は、GitHub でない remote なら当てない', async () => {
+    const c = ctx(await deadUrl());
+    const dir = tmp('local');
+    execFileSync('git', ['init', '-q', '-b', 'main'], { cwd: dir });
+    execFileSync('git', ['remote', 'add', 'origin', '/srv/git/r.git'], { cwd: dir });
+    expect((await outboundGuard(c, 'git push origin x', dir, undefined)).allow).toBe(true);
+    expect((await outboundGuard(c, 'git push https://gitlab.example.com/o/r.git x', dir, undefined)).allow).toBe(true);
+    expect((await outboundGuard(c, 'git push https://github.com/o/r.git x', dir, undefined)).allow).toBe(false);
+  });
+
+  test('roster push で字を読めない時も、出してよい owner の repo なら止めない', async () => {
+    const f = await started();
+    f.allowed = ['example-user'];
+    const c = ctx(f.url);
+    const mine = repo('example-user/r');
+    const other = repo('example-org/r');
+    expect(await outboundPush(c, mine, 'f'.repeat(40))).toBeUndefined();
+    expect(await outboundPush(c, other, 'f'.repeat(40))).toMatch(/字を読めない/);
   });
 });

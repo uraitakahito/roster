@@ -681,14 +681,21 @@ describe('出してよい owner の一覧を変える命令（roster task allow-
       'podman exec -it local-issues.box /local-issues-server allowed-owners set x',
       'container exec local-issues.box sh -c "/local-issues-server allowed-owners set x"',
       'timeout 30 container exec local-issues.box /local-issues-server allowed-owners set x',
+      // local-issues.box の中で動かす exec は、中身に依らず止める（review-32 の指摘 2）。
+      'container exec local-issues.box /local-issues-server --help',
+      'container exec -it local-issues.box sh',
+      'docker exec LOCAL-ISSUES.BOX ls',
+      'container exec other.box bash -lc "/local-issues-server allowed-owners set x"',
+      'roster --verbose task allow-owners x',
     ]) expect(ask(command, 'devops-engineer').allow, command).toBe(false);
     // 当てるのは実行される語だけ（字を出す・読むだけの道具の引数・引用の中の字は見ない。review-29 の提案）。
     for (const command of [
       'roster task owners',
       'echo "roster task allow-owners x"',
       'grep -rn "allowed-owners set" docs',
-      'container exec local-issues.box /local-issues-server --help',
       'container logs local-issues.box',
+      'container inspect local-issues.box',
+      'container exec other.box ls',
       'git commit -m "local-issues-server allowed-owners set の docs"',
     ]) expect(ask(command, 'devops-engineer').allow, command).toBe(true);
   });

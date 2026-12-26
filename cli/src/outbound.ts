@@ -8,7 +8,7 @@
 // 応えないことと直し方（roster ask tpm。DevOps が local-issues.box を起こす）を出す。git commit は止めない（手元に書くだけで、外へ出るのは push の時）。
 // 止められない物: 言い替えて写した物・browser や curl で直に書く物・roster のメンバーでない Claude Code。
 import { mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
-import { isAbsolute, join, resolve } from 'node:path';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
 import type { Context } from './context.ts';
 import { originRepo } from './doc-mismatch.ts';
 import { ghApiMethod, ghWords, GIT_VALUE_FLAGS, gitCommand, TEXT_TOOLS, type Verdict } from './guard.ts';
@@ -250,6 +250,8 @@ function gitCall(words: string[], cwd: string, withPush: boolean): OutboundCall 
       break;
     }
     if (remote !== undefined && REMOTE_URL.test(remote)) {
+      // GitHub でない URL（ほかの host）へは、会社の GitHub の repo へ出ないので当てない（review-32 の提案 5 の b）。
+      if (!GITHUB_REMOTE.test(remote)) return undefined;
       const repo = repoOf(remote);
       return { kind: 'push', cwd: dir, files: [], ...(repo === undefined ? {} : { repo }) };
     }
@@ -268,13 +270,19 @@ export function chunks(text: string): string[] {
 
 // ---- CEO が一覧を変えた時刻（roster task allow-owners が残す。名は残さない） ----
 
-/** CEO の roster task allow-owners が書けた時刻の file（状態の folder の中。600）。 */
+/**
+ * CEO の roster task allow-owners が書けた時刻の file（600）。置き場は組織の状態の folder の親（台帳と同じく、組織に依らない所）: CEO が組織の外の
+ * folder で打っても、メンバーの roster task が同じ file を読むため（review-32 の提案 6）。session からも書けるので、守りではなく確かめの印。
+ */
 export const ALLOW_STAMP = 'allowed-owners-ceo.json';
+
+/** 時刻の file の path。 */
+const stampPath = (ctx: Pick<Context, 'state'>): string => join(dirname(ctx.state.dir), ALLOW_STAMP);
 
 /** CEO が書けた時刻（local-issues が返した updatedAt）を読む（無い・読めなければ undefined）。 */
 export function readAllowStamp(ctx: Pick<Context, 'state'>): string | undefined {
   try {
-    const parsed = JSON.parse(readFileSync(join(ctx.state.dir, ALLOW_STAMP), 'utf8')) as { at?: unknown };
+    const parsed = JSON.parse(readFileSync(stampPath(ctx), 'utf8')) as { at?: unknown };
     return typeof parsed.at === 'string' ? parsed.at : undefined;
   }
   catch {
@@ -284,8 +292,8 @@ export function readAllowStamp(ctx: Pick<Context, 'state'>): string | undefined 
 
 /** CEO が書けた時刻を残す（600。tmp に書いて置き換える）。 */
 export function writeAllowStamp(ctx: Pick<Context, 'state'>, at: string): void {
-  mkdirSync(ctx.state.dir, { recursive: true });
-  const path = join(ctx.state.dir, ALLOW_STAMP);
+  const path = stampPath(ctx);
+  mkdirSync(dirname(path), { recursive: true });
   const tmp = `${path}.${process.pid}.tmp`;
   writeFileSync(tmp, `${JSON.stringify({ at })}\n`, { mode: 0o600 });
   renameSync(tmp, path);
@@ -299,7 +307,8 @@ const sameTime = (a: string, b: string): boolean => Date.parse(a) === Date.parse
 
 /**
  * 守りの様子の 1 行（roster task の命令が出す。何も無ければ空）。一覧が空の時と、一覧が CEO の roster task allow-owners でない道で
- * 変わった時（最後に変えた時刻が、CEO の書けた時刻とも初めの値とも合わない）に出す。
+ * 変わった時に出す: 最後に変えた時刻が CEO の書けた時刻と合わない socket の変えと、CEO が一度書いた後に現れた初めの値の行
+ * （初めの値は行が無い時だけ入るので、DB が作り直された時。review-32 の提案 3）。
  */
 export function ownersNotice(ctx: Pick<Context, 'state'>, got: AllowedOwners | undefined): string[] {
   if (got === undefined) return [];
@@ -309,6 +318,9 @@ export function ownersNotice(ctx: Pick<Context, 'state'>, got: AllowedOwners | u
   const stamp = readAllowStamp(ctx);
   if (at !== undefined && got.updatedBy !== SEED_ACTOR && (stamp === undefined || !sameTime(stamp, at))) {
     lines.push(`注意: 出してよい owner の一覧が、CEO の roster task allow-owners でない道で ${at} に変わった。TPM メンバーに知らせる`);
+  }
+  if (at !== undefined && got.updatedBy === SEED_ACTOR && stamp !== undefined) {
+    lines.push(`注意: CEO が一覧を書いた後に、出してよい owner の一覧が起こす時の初めの値（${SEED_ACTOR}）で ${at} に入り直した（DB が作り直された見込み）。TPM メンバーに知らせる`);
   }
   return lines;
 }
@@ -355,6 +367,15 @@ function fileText(path: string): string | undefined {
   }
 }
 
+/** GitHub の remote の URL（`https://github.com/…`・`git@github.com:…`・`ssh://git@github.com/…`）。 */
+const GITHUB_REMOTE = /^(?:[a-z][a-z0-9+.-]*:\/\/(?:[^@/]+@)?|[^@/:\s]+@)?github\.com[:/]/i;
+
+/** folder の、remote の URL（無ければ undefined）。 */
+function remoteUrl(ctx: Pick<Context, 'exec'>, cwd: string, remote: string): string | undefined {
+  const r = ctx.exec('git', ['remote', 'get-url', remote], { cwd });
+  return r.status === 0 && r.stdout.trim() !== '' ? r.stdout.trim() : undefined;
+}
+
 /** folder の、remote の URL の owner/repo（小文字）。 */
 function remoteRepo(ctx: Pick<Context, 'exec'>, cwd: string, remote = 'origin'): string | undefined {
   const r = ctx.exec('git', ['remote', 'get-url', remote], { cwd });
@@ -396,7 +417,11 @@ const UNREADABLE = (files: string[], where: string): string =>
 export async function outboundGuard(ctx: Pick<Context, 'env' | 'clients' | 'exec'>, command: string, cwd: string, role: string | undefined): Promise<Verdict> {
   for (const call of outboundCalls(command, cwd, role === undefined)) {
     if (call.kind === 'push') {
-      const repo = repoOf(call.repo) ?? remoteRepo(ctx, call.cwd, call.remote ?? upstreamRemote(ctx, call.cwd));
+      // 的が URL なら、outboundCalls が GitHub の物だけを残した。remote の名なら、その URL が GitHub でない（手元の path・ほかの host）時は当てない
+      // （会社の GitHub の repo へ出ないため。review-32 の提案 5 の b）。
+      const url = call.repo === undefined ? remoteUrl(ctx, call.cwd, call.remote ?? upstreamRemote(ctx, call.cwd)) : undefined;
+      if (url !== undefined && !GITHUB_REMOTE.test(url)) continue;
+      const repo = call.repo ?? repoOf(url);
       const allowed = await allowedOwners(ctx);
       if (allowed === undefined) return { allow: false, reason: UNKNOWN(ctx, 'local-issues が応えない', `素の git push で ${repo ?? 'remote'} `) };
       const owner = repo?.split('/')[0];
@@ -452,6 +477,9 @@ export async function outboundPush(ctx: Pick<Context, 'env' | 'clients' | 'exec'
   if (repo === undefined) return undefined;
   const text = pushText(ctx, root, sha);
   if (text === undefined) {
+    // 出してよい owner の repo は local-issues が当てないので、字を読めなくても止めない（review-32 の提案 5 の a）。
+    const owner = repo.split('/')[0] ?? '';
+    if ((await allowedOwners(ctx))?.owners.some(o => o.toLowerCase() === owner) === true) return undefined;
     return `push する commit の字を読めない（git log が落ちた。origin の ref が古く、読む範囲が大きすぎる時など。git fetch origin の後に打ち直す）ので、${repo} へ出す字を当てられません`;
   }
   return refusalOf(ctx, text, repo, 'push する branch の名か、commit の文か、差分');

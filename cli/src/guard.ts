@@ -546,20 +546,31 @@ export function raisesTask(command: string): 'no-words' | 'spoof' | undefined {
   return calls.some(args => !args.some(w => w === '--ceo' || w.startsWith('--ceo='))) ? 'no-words' : undefined;
 }
 
+/** container の中で命令を動かす道具の語（`container exec`・`docker exec`・`podman exec`。`container e` などの略は container の道具が持たない）。 */
+const EXEC_TOOLS = new Set(['container', 'docker', 'podman']);
+
 /**
- * 出してよい owner の一覧を変える命令か（AI-119 brief-41。守りを外す向きの変えは CEO の terminal の手に限る）。役割に依らず止める（DevOps Engineer
- * メンバーも。環境の宣言は DevOps の container exec を通すので、ここで止める）。当てるのは実行される語だけ（字を出す・読むだけの道具の引数と、
- * 引用の中の字は見ない。review-29 の提案）: roster の命令の `task allow-owners`（前の名 `task set-owners` も）と、local-issues の server の
- * binary（`local-issues-server`・`/local-issues-server`）の `allowed-owners`（`container exec`・`docker exec`・`podman exec`・`sh -c` で包んだ形も）。
+ * 出してよい owner の一覧を変えうる命令か（AI-119 brief-41。守りを外す向きの変えは CEO の terminal の手に限る）。役割に依らず止める（DevOps Engineer
+ * メンバーも。DevOps の手続きに local-issues.box の中で動かす手は要らない。見るのは logs・inspect・/healthz）。当てるのは実行される語だけ
+ * （字を出す・読むだけの道具の引数と、引用の中の字は見ない。review-29 の提案）:
+ * - roster の命令の `task allow-owners`（前の名 `task set-owners` も。roster と task の間の旗も飛ばす）。
+ * - local-issues.box を的にする `container exec`・`docker exec`・`podman exec`（命令の中身に依らず。中の形を数え上げると、image が替わった時に穴になる。review-32 の指摘 2）。
+ * - local-issues の server の binary（`local-issues-server`・`/local-issues-server`）の `allowed-owners`。
+ * - 語の並びの途中の shell の `-c`・`-lc`・`-ec` など（頭の sh -c は splitCommands が開く）の中。
  */
 export function setsAllowedOwners(command: string): boolean {
   return [...splitCommandsMarked(command), ...scanCommand(command).marked].some((marked) => {
     const words = marked.map(w => w.replaceAll(SUBSTITUTED, ''));
     if (TEXT_TOOLS.has(baseName(words[0]))) return false;
-    return words.some((word, i) => (rosterScript(word) && words[i + 1] === 'task' && (words[i + 2] === 'allow-owners' || words[i + 2] === 'set-owners'))
-      || (baseName(word) === 'local-issues-server' && words[i + 1] === 'allowed-owners')
-      // 語の並びの途中の shell の -c（`container exec local-issues.box sh -c "…"`）の中も読む（頭の sh -c は splitCommands が開く）。
-      || (i > 0 && SHELLS.has(baseName(word)) && words[i + 1] === '-c' && setsAllowedOwners(words[i + 2] ?? '')));
+    return words.some((word, i) => {
+      if (rosterScript(word)) {
+        const rest = words.slice(i + 1).filter(w => !w.startsWith('-'));
+        if (rest[0] === 'task' && (rest[1] === 'allow-owners' || rest[1] === 'set-owners')) return true;
+      }
+      if (EXEC_TOOLS.has(baseName(word)) && words[i + 1] === 'exec' && words.slice(i + 2).some(w => /^local-issues\.box$/i.test(w))) return true;
+      if (baseName(word) === 'local-issues-server' && words[i + 1] === 'allowed-owners') return true;
+      return i > 0 && SHELLS.has(baseName(word)) && /^-[a-z]*c$/.test(words[i + 1] ?? '') && setsAllowedOwners(words[i + 2] ?? '');
+    });
   });
 }
 
@@ -1289,7 +1300,7 @@ export function judge(asked: Asked): Verdict {
     return { allow: false, reason: 'Auditor を起こすのは CEO です。roster audit start は、CEO が自分の手で打ちます（Auditor は TPM メンバーの回し方も見るので、TPM メンバーとメンバーは起こさない）。' };
   }
   if (setsAllowedOwners(asked.command)) {
-    return { allow: false, reason: '出してよい owner の一覧（外へ出す字を当てずに通す的）を変えるのは、CEO が自分の terminal で打つ roster task allow-owners だけです（守りを外す向きの変えを CEO の手に限るため。DevOps Engineer メンバーの container exec … local-issues-server allowed-owners も止めます）。一覧を見るだけなら roster task owners。' };
+    return { allow: false, reason: '出してよい owner の一覧（外へ出す字を当てずに通す的）を変えるのは、CEO が自分の terminal で打つ roster task allow-owners だけです（守りを外す向きの変えを CEO の手に限るため。local-issues.box の中で動かす container exec・docker exec・podman exec も、DevOps Engineer メンバーを含めて止めます。状態を見るのは container logs・inspect と /healthz）。一覧を見るだけなら roster task owners。' };
   }
   const raised = raisesTask(asked.command);
   if (raised !== undefined) {

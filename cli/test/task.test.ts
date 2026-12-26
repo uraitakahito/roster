@@ -140,7 +140,7 @@ function ctx(f: Fake, env: NodeJS.ProcessEnv = {}, calls: Call[] = []): Ctx {
   return {
     env: { ROSTER_LOCAL_ISSUES_URL: f.url, ...env },
     clients: { localIssues: (u: string) => localIssuesClient(u) } as Context['clients'],
-    state: new State(dir),
+    state: new State(join(dir, 'org')),
     now: () => new Date('2026-12-26T00:00:00.000Z'),
     exec: fakeExec(calls),
   };
