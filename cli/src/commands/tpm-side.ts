@@ -133,7 +133,7 @@ export function configLines(ctx: Context): string[] {
   // TPM メンバーの居場所の題は、書いた時だけ出す（t-sgnw）。
   const title = [
     ...(ctx.config.org === undefined ? [] : [`組織: ${ctx.config.org ? 'はい（roster start が Director を起こす）' : 'いいえ'}（org）`]),
-    // 上司の Director の project（t-pdu8 の C2）。読んで出すだけ（命令の判じには使わない）。
+    // 上司の Director の project（t-pdu8 の C2）。ここでは読んで出すだけ（組織を探す時と、部下の TPM を起こす時の判じには使う。config.ts の director の注釈）。
     ...(ctx.config.director === undefined ? [] : [`上司の Director: ${ctx.config.director} の project の TPM メンバー（director。指示は tpm/SKILL.md の「上司の指示」で読む）`]),
   ];
   if (folders.length === 0) {
