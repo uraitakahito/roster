@@ -1,12 +1,13 @@
 // 置き場のページの返事の状態（返事待ち・答えた）: roster ask ceo が返事待ちにし、roster answer が答えたにする。
 import { writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { answer, askCeo, dismiss, reportDone } from '../src/commands/messages.ts';
 import { pageList, pagePut, pageReply } from '../src/commands/page.ts';
 import { hello } from '../src/commands/role-side.ts';
 import { assign } from '../src/commands/tpm-side.ts';
 import type { Context } from '../src/context.ts';
+import type { Letter, Mailroom } from '../src/mailroom/types.ts';
 import { BRIEF, world, type World } from './helpers.ts';
 
 const BASE = 'http://127.0.0.1:8801';
@@ -103,7 +104,8 @@ describe('roster ask ceo と roster answer が、置き場のページの返事�
     const fourth = await s.confirm('4 つ目');
     await askCeo(s.se, { url: third, items: ['a'], waitingFor: 'a' });
     await askCeo(s.se, { url: fourth, items: ['b'], waitingFor: 'b' });
-    expect((await answer(s.tpm, 't-x7k2', { text: 'どちらもお勧めのとおり', all: true })).slice(1)).toEqual([
+    // 2 つ目の確認には、それを返事の先にした短い【answer】が続く（t-xs78。下の describe）。
+    expect((await answer(s.tpm, 't-x7k2', { text: 'どちらもお勧めのとおり', all: true })).slice(2)).toEqual([
       `置き場の印: 答えたにした ${third}`,
       `置き場の印: 答えたにした ${fourth}`,
     ]);
@@ -118,6 +120,92 @@ describe('roster ask ceo と roster answer が、置き場のページの返事�
       '状態: 回答待ち(CEO): 案の選択',
     ]);
     expect(s.w.calls.length).toBe(before);
+  });
+});
+
+describe('確認をいくつも答えた時、確認ごとの【ask-ceo】が閉じる（t-xs78）', () => {
+  /** 送った記録の行（読む欄だけ）。 */
+  interface Row { id: string, heading: string, replyTo?: string, text: string, to: string }
+  const rows = (s: Awaited<ReturnType<typeof started>>): Row[] => s.tpm.state.lines<Row>('log.jsonl');
+  /** lightboard と同じ見方の、開いた【ask-ceo】: どの行の返事の先にもなっていない物。 */
+  const openAsks = (all: { id: string, heading: string, replyTo?: string }[]): string[] => {
+    const replied = new Set(all.flatMap(l => l.replyTo ?? []));
+    return all.filter(l => l.heading === 'ask-ceo' && !replied.has(l.id)).map(l => l.id);
+  };
+
+  test.each(['--all', '--url を 2 つ'])('%s: 答えを載せた【answer】がいちばん古い問いを、短い【answer】が 2 つ目の問いを閉じる。置き場の記録でも閉じる', async (name) => {
+    const s = await started();
+    const first = await s.confirm('案を選ぶ');
+    const second = await s.confirm('札の字');
+    await askCeo(s.se, { url: first, items: ['案'], waitingFor: '案' });
+    await askCeo(s.se, { url: second, items: ['札'], waitingFor: '札' });
+    const [askFirst, askSecond] = rows(s).filter(l => l.heading === 'ask-ceo').map(l => l.id);
+
+    // --url は、答えたページの順でなく、問いを送った順に閉じる（印はページの順）。
+    const marked = name === '--all' ? [first, second] : [second, first];
+    const out = await answer(s.tpm, 't-x7k2', { text: 'どちらも案 2', ...(name === '--all' ? { all: true } : { urls: marked }) });
+    expect(out).toEqual([
+      '送った: 【answer】→ file:1（相手の手が空いた時に届く。送り直さない）',
+      '送った: 【answer】→ file:1（相手の手が空いた時に届く。送り直さない）',
+      ...marked.map(url => `置き場の印: 答えたにした ${url}`),
+    ]);
+    const answers = rows(s).filter(l => l.heading === 'answer');
+    expect(answers.map(l => l.replyTo)).toEqual([askFirst, askSecond]);
+    expect(answers[0]?.text).toBe('【answer】どちらも案 2');
+    expect(answers[1]?.text).toBe(`【answer】${second} への CEO の答えは、同じ時に送った【answer】（id ${answers[0]?.id ?? ''}）に載せたとおり（確認をまとめて答えた）`);
+    expect(s.texts('file:1').filter(t => t.startsWith('【answer】'))).toHaveLength(2);
+    expect(openAsks(rows(s))).toEqual([]);
+    // lightboard が読む数の元（message-records の送りの記録）でも、2 つとも返事の先に結ばれる。
+    await vi.waitFor(() => expect(openAsks([...s.w.store.messages.values()])).toEqual([]));
+    expect([s.state(1), s.state(2)]).toEqual(['answered', 'answered']);
+  });
+
+  test('短い【answer】の送りで落ちたら、印と写しを済ませてから、閉じていない問いと打ち直し方を並べて止まる', async () => {
+    const s = await started();
+    const first = await s.confirm('案を選ぶ');
+    const second = await s.confirm('札の字');
+    await askCeo(s.se, { url: first, items: ['案'], waitingFor: '案' });
+    await askCeo(s.se, { url: second, items: ['札'], waitingFor: '札' });
+    const [, askSecond] = rows(s).filter(l => l.heading === 'ask-ceo').map(l => l.id);
+    // 2 通目（短い【answer】）だけを、配りの口が落とす。
+    const flaky: Context = { ...s.tpm, mailroom: async () => {
+      const room = await s.tpm.mailroom();
+      return Object.assign(Object.create(room) as Mailroom, {
+        put: (letter: Letter) => letter.text.includes('への CEO の答えは') ? Promise.reject(new Error('timeout')) : room.put(letter),
+      });
+    } };
+    const error = await answer(flaky, 't-x7k2', { text: 'どちらも案 2', all: true }).then(() => undefined, (e: unknown) => e);
+    const [main] = rows(s).filter(l => l.heading === 'answer');
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message.split('\n')).toEqual([
+      expect.stringMatching(/^答えを載せた【answer】は送りました。確認ごとの問いを閉じる短い【answer】の送りで止まりました（メッセージキューが応えません）。$/),
+      '送れた物と済ませた物:',
+      '送った: 【answer】→ file:1（相手の手が空いた時に届く。送り直さない）',
+      `置き場の印: 答えたにした ${first}`,
+      `置き場の印: 答えたにした ${second}`,
+      'まだ閉じていない【ask-ceo】（1 つ。答えは届いているので、問いを結ぶだけ）:',
+      `--- ${second}（id ${askSecond ?? ''}）`,
+      `閉じる打ち直し方: 問いごとに roster answer t-x7k2 --url <確認の URL> --reply-to <id> "<確認の URL> への答えは【answer】${main?.id ?? ''} に載せたとおり"`,
+    ]);
+    expect([s.state(1), s.state(2)]).toEqual(['answered', 'answered']);
+    expect(openAsks(rows(s))).toEqual([askSecond]);
+  });
+
+  test('1 つだけ答える形と --reply-to の名指しは、今のとおり 1 通', async () => {
+    const s = await started();
+    const first = await s.confirm('案を選ぶ');
+    const second = await s.confirm('札の字');
+    await askCeo(s.se, { url: first, items: ['案'], waitingFor: '案' });
+    await askCeo(s.se, { url: second, items: ['札'], waitingFor: '札' });
+    const [askFirst, askSecond] = rows(s).filter(l => l.heading === 'ask-ceo').map(l => l.id);
+    await answer(s.tpm, 't-x7k2', { text: '案 2', urls: [second] });
+    expect(rows(s).filter(l => l.heading === 'answer').map(l => l.replyTo)).toEqual([askSecond]);
+    expect(openAsks(rows(s))).toEqual([askFirst]);
+    // --reply-to を名指せば、--all でも名指した 1 つだけ。
+    const third = await s.confirm('3 つ目');
+    await askCeo(s.se, { url: third, items: ['c'], waitingFor: 'c' });
+    await answer(s.tpm, 't-x7k2', { text: 'みなお勧めのとおり', all: true, replyTo: askFirst ?? '' });
+    expect(rows(s).filter(l => l.heading === 'answer').map(l => l.replyTo)).toEqual([askSecond, askFirst]);
   });
 });
 
