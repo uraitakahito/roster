@@ -1851,7 +1851,7 @@ function openAsks(ctx: Context, role: RoleRecord, by: Answerer): Sent[] {
 }
 
 /**
- * 応える者がそのメンバー（今の居場所）へ送った行か（{@link openAsks} と、答えが出ている印の {@link askLines} が同じ見分けを使う）。
+ * 応える者がそのメンバー（今の居場所）へ送った行か（{@link openAsks} と、印を添える {@link askLines} が同じ見分けを使う）。
  * Tech Lead メンバーの送りは、送り手のメンバーで見る（fromAssigner）。TPM メンバーの送りは、送り手の題で見る（repo のメンバーの【ask-tpm】にも、TPM メンバーが答える）。
  */
 function sentByAnswerer(role: RoleRecord, by: Answerer): (l: Sent) => boolean {
@@ -1886,9 +1886,11 @@ function askReply(ctx: Context, role: RoleRecord, by: Answerer, strict: boolean)
 }
 
 /**
- * 開いた問いを並べる行（止めの文と、--reply-to で送った後の残り）。問いごとに、その問いへの答えが既に出ている印があれば、下に添える（t-ga87）:
+ * 開いた問いを並べる行（止めの文と、--reply-to で送った後の残り）。問いごとに、答えが出ているかもしれない印があれば、下に添える（t-ga87）:
  * (1) 問いの後に、応える者がそのメンバーへ返事の先を付けずに送った【notify】（--no-reply・--keep-open。行の印 noReply）。答えを先無しで送った形（2026-12-26 の AI-119 の 13:57:01）。
+ *     中身は見ないので、関わりの無い知らせも拾う（#718 の後は、別の話と名指した --keep-open の知らせが多い）。答えと言い切らず、答えだった時だけ閉じるよう書く（review-3 の指摘 1）。
  * (2) 問いの道（routeId が問いの id）に返った【done】。DevOps Engineer メンバーなどの答えが、メンバーへ返されていない形（同じ日の CAPTURE-420 の 12:52:53）。
+ *     道を自分で開いた問い（返事の先を持たない頼み。【ask-devops】はいつもそう）だけに出る。返事の先を付けた問いは道の id が自分の id でないので、出ない（review-3 の提案 3）。
  * 印が無いと、並べた問いを答えの来ていない問いと読み、別の問いを名指して送り、問いが「答えを待つ」に残る（同じ日の 13:59:29 の止めの後の 13:59:40）。
  */
 function askLines(ctx: Context, role: RoleRecord, by: Answerer, open: Sent[]): string[] {
@@ -1899,8 +1901,8 @@ function askLines(ctx: Context, role: RoleRecord, by: Answerer, open: Sent[]): s
     const done = log.filter(l => l.heading === 'done' && l.routeId === ask.id);
     return [
       `--- ${ask.at} 【${ask.heading}】${oneLine(ask.text.slice(ask.heading.length + 2))}（id ${ask.id}）`,
-      ...notices.map(l => `    答えが出ている印: ${l.at} に、返事の先を付けずに知らせを送った（id ${l.id}）。この問いへの答えなら --reply-to ${ask.id} で閉じる`),
-      ...done.map(l => `    答えが出ている印: ${l.at} に、この問いの道へ【done】が返っている（id ${l.id}）。メンバーへ返したかを確かめ、返すなら --reply-to ${ask.id} で`),
+      ...notices.map(l => `    返事の先を付けずに送った知らせ: ${l.at}（id ${l.id}）。それがこの問いへの答えだったなら、--reply-to ${ask.id} で閉じる（関わりの無い知らせなら閉じない）`),
+      ...done.map(l => `    答えが道に返っている: ${l.at} に、この問いの道へ【done】が返った（id ${l.id}）。メンバーへ返したかを確かめ、返すなら --reply-to ${ask.id} で`),
     ];
   }), '--- ここまで'];
 }
