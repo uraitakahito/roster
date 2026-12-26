@@ -9,7 +9,7 @@ import { exec, type Exec } from '../src/exec.ts';
 import { authHint, checkoutPull, clonedRepos, ensurePlace, gitDir, mainGitDir, mainTree, placeDir, prunePlaces, PRUNE_AFTER_MS, REMOTE_GIT_CONFIG, remoteEnv, removePlace, reviewGit, workTree } from '../src/review-place.ts';
 import { PROCESS_TIMEOUT } from './limits.ts';
 
-// git を 1 つの試験に 90 回ほど起こすので、重い時は CPU の順番待ちで 5 秒を越える。限りは limits.ts（AI-68）。
+// git を 1 つの試験に 90 回ほど起こすので、環境が混んでいる時は CPU の順番待ちで 5 秒を越える。限りは limits.ts（AI-68）。
 vi.setConfig({ testTimeout: PROCESS_TIMEOUT });
 
 /** git を打つ（試しの repo を作る側。守りは付けない）。 */

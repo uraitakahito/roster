@@ -14,7 +14,7 @@ import { tidySvg, wrapText } from '../src/figure/tidy.ts';
 import { world } from './helpers.ts';
 import { PROCESS_TIMEOUT } from './limits.ts';
 
-// Chrome の shim を sh の process で起こす試験があるので、重い時は CPU の順番待ちで 5 秒を越えうる。限りは limits.ts（AI-68）。
+// Chrome の shim を sh の process で起こす試験があるので、環境が混んでいる時は CPU の順番待ちで 5 秒を越えうる。限りは limits.ts（AI-68）。
 vi.setConfig({ testTimeout: PROCESS_TIMEOUT });
 
 /** Archify v3.3.2 が出した workflow の SVG（明るい用）。埋め込みの字形・CSS・NOTICE の文は、試験のため短い置き字に縮めてある。 */

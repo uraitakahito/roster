@@ -1,9 +1,11 @@
-// roster heavy …: 重い試しの許しを、鍵の中で読み書きする（protocol.md の「roster を動かす環境の負荷」。中身は heavy.ts）。
-// 重い試しが問題になるか（load の線・重い物の一覧）を判じるのは DevOps Engineer メンバーで、命令は「同時に 1 人」だけを守る。
+// roster heavy …: CPU負荷が高い試し（前の名「重い試し」）の許しを、鍵の中で読み書きする（protocol.md の「roster を動かす環境の負荷」。中身は heavy.ts）。
+// CPU負荷が高い試しが問題になるか（load の線・一覧）を判じるのは DevOps Engineer メンバーで、命令は「同時に 1 人」だけを守る。
+// 答えの字（許す・順番待ち・環境が混んでいる）は命令が作り、DevOps Engineer メンバーはその「答え:」の行を写す（t-9eh8）。
 import { loadavg } from 'node:os';
 import { basename, join } from 'node:path';
 import type { Context } from '../context.ts';
-import { givePermit, MAX_MINUTES, permitOpen, permitRow, PERMITS_FILE, permitsDir, readPermits, type Removal, removePermit, utcTime } from '../heavy.ts';
+import { givePermit, LOAD_LIMIT, MAX_MINUTES, type Permit, permitOpen, permitRow, PERMITS_FILE, permitsDir, readPermits, type Removal, removePermit, utcTime } from '../heavy.ts';
+import { HEAVY_NO_CEO, HEAVY_TRIAL } from '../protocol.ts';
 import { assertKey } from '../roster.ts';
 import { shellQuote } from '../shell.ts';
 import { TpmError } from '../skill-sets.ts';
@@ -22,28 +24,70 @@ const loadLine = (load: Load): string => `今の load（1 分）: ${load().toFix
 
 /** 許しを書く・消すのは DevOps Engineer メンバーだけ（判じるのがそのメンバーなので）。 */
 function requireDevops(ctx: Context, command: string): void {
-  if (roleOf(ctx.env) !== 'devops-engineer') throw new TpmError(`${command} は DevOps Engineer メンバーの命令です（重い試しが問題になるかを判じるのは、そのメンバー）。重い試しの許しは roster ask devops で頼んでください。今の許しは roster heavy list で見られます`);
+  if (roleOf(ctx.env) !== 'devops-engineer') throw new TpmError(`${command} は DevOps Engineer メンバーの命令です（${HEAVY_TRIAL}が問題になるかを判じるのは、そのメンバー）。${HEAVY_TRIAL}の許しは roster ask devops --heavy で頼んでください。今の許しは roster heavy list で見られます`);
 }
 
 /**
- * 重い試しを許す行を書く（`roster heavy permit <Key> --what "<何を>" --minutes <分> [--start <始まり>]`）。DevOps Engineer メンバーだけが打てる。
+ * CPU負荷が高い試しを許す行を書く（`roster heavy permit <Key> --what "<何を>" --minutes <分> [--start <始まり>]`）。DevOps Engineer メンバーだけが打てる。
  * 枠（--start から --minutes 分。--start が無ければ今から）と時刻の重なる許しが無ければ書いて code 0、在れば書かずに code 10（待たせる）。
  * 先の枠も約束できる。同じ時に何人が打っても、重なる枠を書けるのは 1 人。
+ * 出力の頭は「答え:」の 1 行（DevOps Engineer メンバーが【done】の要点に写す。何が・いつまで・CEO の手の 3 つの欄。t-9eh8）。
  */
 export function heavyPermit(ctx: Context, key: string, options: { what: string, minutes: number, start?: string }, load: Load = realLoad): { lines: string[], code: number } {
   requireDevops(ctx, 'roster heavy permit');
   assertKey(key);
-  const what = options.what.trim();
-  if (what === '' || /[\r\n]/.test(what)) throw new TpmError('--what に、何を流すかを 1 行で書いてください');
+  const what = oneLine(options.what);
   if (!Number.isInteger(options.minutes) || options.minutes < 1 || options.minutes > MAX_MINUTES) throw new TpmError(`--minutes は 1〜${MAX_MINUTES} の整数にしてください（許しは長くても ${MAX_MINUTES} 分。越えるなら分けて頼んでもらう）`);
   const start = options.start === undefined ? undefined : utcTime(options.start);
   if (options.start !== undefined && start === undefined) throw new TpmError(`--start に、枠の始まりを UTC の形（例 2026-12-23T14:00:00Z）で書いてください: ${JSON.stringify(options.start)}`);
   const dir = permitsDir(ctx);
   const r = givePermit(dir, { project: basename(ctx.project), key, what, minutes: options.minutes, ...(start === undefined ? {} : { start }) }, ctx.now);
   if (r.kind === 'busy') {
-    return { lines: ['待たせる: 時刻の重なる許しが在る（何も書いていない）', ...r.holding.map(permitRow), `${options.minutes} 分の枠が空く、いちばん早い始まり: ${r.free}（約束するなら --start ${r.free}、しないなら頼み直す時刻として答える）`, loadLine(load)], code: HEAVY_BUSY };
+    return {
+      lines: [
+        `答え（約束しない時に写す）: 順番待ち（前の枠と重なる）: 前に ${r.holding.length} 件（${r.holding.map(holdingText).join('・')}）。${key} の ${HEAVY_TRIAL}（${what}）は ${r.free} の後に頼み直す。${HEAVY_NO_CEO}`,
+        '待たせる: 時刻の重なる許しが在る（何も書いていない）',
+        ...r.holding.map(permitRow),
+        `${options.minutes} 分の枠が空く、いちばん早い始まり: ${r.free}（約束するなら --start ${r.free} で打ち直し、出た「答え:」の行を写す。しないなら上の「答え」の行を写す）`,
+        loadLine(load),
+      ],
+      code: HEAVY_BUSY,
+    };
   }
-  return { lines: [`許した: ${key} の ${what}、${r.permit.from} から ${r.permit.until} まで（${options.minutes} 分）`, `枠の始まり: ${r.permit.from}（答えに添える。早く止めた時に消す 1 行: roster heavy end ${shellQuote(key)} --from ${r.permit.from}）`, `記録: ${join(dir, PERMITS_FILE)}`, loadLine(load)], code: 0 };
+  const ahead = Date.parse(r.permit.from) > ctx.now().getTime();
+  const answer = ahead
+    ? `答え: 許す（先の枠）: ${key} の ${HEAVY_TRIAL}（${what}）、${r.permit.from} から ${r.permit.until} まで（${options.minutes} 分）。始まりの時刻に roster heavy list で自分の枠と load（${LOAD_LIMIT} 未満）を見てから始める。${HEAVY_NO_CEO}`
+    : `答え: 許す: ${key} の ${HEAVY_TRIAL}（${what}）、${r.permit.from} から ${r.permit.until} まで（${options.minutes} 分）。${HEAVY_NO_CEO}`;
+  return { lines: [answer, `許した: ${key} の ${what}、${r.permit.from} から ${r.permit.until} まで（${options.minutes} 分）`, `枠の始まり: ${r.permit.from}（答えに添える。早く止めた時に消す 1 行: roster heavy end ${shellQuote(key)} --from ${r.permit.from}）`, `記録: ${join(dir, PERMITS_FILE)}`, loadLine(load)], code: 0 };
+}
+
+/** 「何を」を 1 行にする（空・改行入りは断る）。 */
+function oneLine(text: string): string {
+  const what = text.trim();
+  if (what === '' || /[\r\n]/.test(what)) throw new TpmError('--what に、何を流すかを 1 行で書いてください');
+  return what;
+}
+
+/** 重なる許しを、答えの字の 1 つにする（`<Key> の <何を>、<いつまで> まで`）。 */
+const holdingText = (p: Permit): string => `${p.key} の ${p.what}、${p.until} まで`;
+
+/**
+ * load が高くて待たせる時の答えの行を作る（`roster heavy hold <Key> --what "<何を>" --until <頼み直す時刻>`）。DevOps Engineer メンバーだけが打てる。
+ * 記録は書かない（待たせた頼みは積まない。メンバーが頼み直す）。待たせるかを判じるのは DevOps Engineer メンバーで、命令は今の load を添えるだけ:
+ * load が線の下でも断らず、そう 1 行添える（t-9eh8）。
+ */
+export function heavyHold(ctx: Context, key: string, options: { what: string, until: string }, load: Load = realLoad): string[] {
+  requireDevops(ctx, 'roster heavy hold');
+  assertKey(key);
+  const what = oneLine(options.what);
+  const until = utcTime(options.until);
+  if (until === undefined) throw new TpmError(`--until に、頼み直してよくなる時刻を UTC の形（例 2026-12-23T14:00:00Z）で書いてください: ${JSON.stringify(options.until)}`);
+  const now = load();
+  return [
+    `答え: 環境が混んでいる（load ${now.toFixed(2)}）: ${key} の ${HEAVY_TRIAL}（${what}）は ${new Date(until).toISOString().slice(0, 19)}Z の後に頼み直す。${HEAVY_NO_CEO}`,
+    ...(now < LOAD_LIMIT ? [`今の load は線（${LOAD_LIMIT}）の下（命令は判じない。待たせるかは DevOps Engineer メンバーが決める）`] : []),
+    '記録: 書いていない（待たせた頼みは積まない。メンバーが頼み直す）',
+  ];
 }
 
 /** 過ぎていない許しと、今の load を出す（`roster heavy list`）。読むだけで、誰でも打てる。 */

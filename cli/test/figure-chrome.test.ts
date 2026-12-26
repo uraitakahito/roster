@@ -1,6 +1,6 @@
 // 寸法の検査の script（src/figure/check.ts の CHECK_SCRIPT）を、本物の Chrome で流す試験。
 // Chrome の要る試験なので、CI（Chrome が無い）では飛ばし、Chrome のある手元でだけ流す。
-// 図 1 つに Chrome を 3 度起こすので、重い時は 60 秒を越えた。限りは limits.ts（AI-68）。
+// 図 1 つに Chrome を 3 度起こすので、環境が混んでいる時は 60 秒を越えた。限りは limits.ts（AI-68）。
 import { existsSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';

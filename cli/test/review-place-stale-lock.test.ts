@@ -7,7 +7,7 @@ import type { Context } from '../src/context.ts';
 import { ensurePlace, withRepoLock } from '../src/review-place.ts';
 import { PROCESS_TIMEOUT } from './limits.ts';
 
-// lock を持つ node の process を起こし、居なくなるのを待つので、重い時は CPU の順番待ちで 5 秒を越えうる。限りは limits.ts（AI-68）。
+// lock を持つ node の process を起こし、居なくなるのを待つので、環境が混んでいる時は CPU の順番待ちで 5 秒を越えうる。限りは limits.ts（AI-68）。
 vi.setConfig({ testTimeout: PROCESS_TIMEOUT });
 
 /** どの process にも当たらない pid（macOS の pid の上限 99998・Linux の pid_max 4194304 を越える）。切られた roster の pid に使う。 */

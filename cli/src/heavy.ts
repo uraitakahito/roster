@@ -1,4 +1,4 @@
-// 重い試しの許しの記録（roster を動かす環境に 1 つ: 状態の folder の親の load-permits.md。台帳の folder ledger/ の隣）。
+// CPU負荷が高い試し（前の名「重い試し」）の許しの記録（roster を動かす環境に 1 つ: 状態の folder の親の load-permits.md。台帳の folder ledger/ の隣）。
 // 許しは「同時に 1 人」。前は DevOps Engineer メンバーが「読む → 空きを判じる → 行を書く」を手でしていて、読むのと書くのの間に鍵が無く、
 // project ごとに DevOps Engineer メンバーが居ると、2 人が同じ時に空きと読んで 2 人とも許しえた（t-u523）。
 // ここでは、鍵（隣の load-permits.lock）を取ってから読み・確かめ・書きを 1 手でする。file の名と行の形は、手で書いていた時のまま。
@@ -14,6 +14,11 @@ export const PERMITS_FILE = 'load-permits.md';
 export const PERMITS_LOCK = 'load-permits.lock';
 /** 許しの長さの上限（分）。protocol.md の「許しは長くても 60 分」。 */
 export const MAX_MINUTES = 60;
+/**
+ * load の線（1 分の load average）。これ以上なら、今からの枠を許さない・始めない（protocol.md の「roster を動かす環境の負荷」の「load の線」）。
+ * 線の持ち主は DevOps Engineer メンバーで、命令は字に添えるだけで判じない。替える時は protocol.md と同じ PR で替える（t-9eh8）。
+ */
+export const LOAD_LIMIT = 50;
 /** 先の枠を約束できる長さ（時間）。日や年を打ち違えた始まりを断る。 */
 export const MAX_AHEAD_HOURS = 24;
 /** 鍵が空くのを待つ長さ（ms）。鍵を持つのは読み書きの間だけなので、ふつうはすぐ空く。 */
@@ -21,7 +26,7 @@ export const LOCK_WAIT_MS = 5000;
 /** 鍵を取り直す間（ms）。 */
 const LOCK_STEP_MS = 20;
 /** 記録の頭に置く 1 行（手で読む人に、書く道を知らせる）。 */
-export const PERMITS_HEAD = '<!-- 重い試しの許しの記録。roster heavy permit・end・cancel が書く。手で書き足さない（2 人が同じ時に許しうる。t-u523） -->';
+export const PERMITS_HEAD = '<!-- CPU負荷が高い試しの許しの記録。roster heavy permit・end・cancel が書く。手で書き足さない（2 人が同じ時に許しうる。t-u523） -->';
 
 /** 許しの 1 行。時刻は UTC の ISO 8601。 */
 export interface Permit {
@@ -187,7 +192,7 @@ export type Removal = 'end' | 'cancel';
  * 鍵の中で、Key と始まりの両方が合い、消し方に合う行を消す（end は始まった枠だけ、cancel は始まる前の枠だけ）。消した行を返す。
  * 合う行が無ければ、記録を書き替えない（過ぎた行は、次の permit が消す）。
  * Key だけでは消さない: 遅れて届いた「止めた」の知らせで、同じ Key の後の許し（同じメンバーの次の枠・別の project の同じ Key）を消すと、
- * その後の頼みが通って重い試しが重なる。いつまででも名指さない: 早く消した後に許し直した枠は、前の枠と同じいつまでになりうる。
+ * その後の頼みが通ってCPU負荷が高い試しが重なる。いつまででも名指さない: 早く消した後に許し直した枠は、前の枠と同じいつまでになりうる。
  * 始まりは枠ごとに違うので、これが枠を名指す（枠は重ならず、始まった後に消した枠の始まりは今より前なので、許し直しても同じにならない）。
  * 消し方を分けるのは、始まる前に取り消した枠を、同じ Key・同じ始まりで約束し直せるため: 分けないと、遅れた取り消しの打ち直しが、
  * 始まった後の（流している最中の）枠を消し、別の頼みが通って重なる。分ければ、消えうるのは始まる前の枠だけで、流すメンバーが始まりの時刻に

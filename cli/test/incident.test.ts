@@ -29,10 +29,10 @@ describe('台帳に書く', () => {
     expect(add(w, 't-8zuk', 'gh api の書き込みが断られた', { tags: ['権限'] })).toEqual(['台帳に書いた: #1 効率性 t-8zuk 11-20 12:00「gh api の書き込みが断られた」 tag: 権限', '権限: 初めて']);
     add(w, 't-3m36', 'acli でコンポーネントを付けられない', { tags: ['権限'] });
     expect(add(w, 'AI-21', '画面の操作を頼んだ', { tags: ['権限', 'ceo-hand'], msg: 'm-1', severe: true, type: 'safety' })).toEqual([
-      '台帳に書いた: #3 [重い] 安全性 AI-21 11-20 12:00「画面の操作を頼んだ」 tag: 権限・ceo-hand msg: m-1',
+      '台帳に書いた: #3 [深刻] 安全性 AI-21 11-20 12:00「画面の操作を頼んだ」 tag: 権限・ceo-hand msg: m-1',
       '権限: これで 3 件目（前: #1 t-8zuk・#2 t-3m36）',
       'ceo-hand: 初めて',
-      '重い件: すぐ CEO に伝える（監査を呼ぶなら、Audit の居場所で /audit <番号>）',
+      '深刻な件: すぐ CEO に伝える（CEO の手: 監査を呼ぶか決める。呼ぶなら、Audit の居場所で /audit <番号>）',
     ]);
     expect(readIncidents(w.tpm)[2]).toEqual({ n: 3, at: '2026-11-20T12:00:00.000Z', project: projectName(w.tpm), team: basename(w.project), key: 'AI-21', by: 'tpm', role: 'tpm', source: 'add', type: 'safety', text: '画面の操作を頼んだ', tags: ['権限', 'ceo-hand'], msg: 'm-1', severe: true, status: 'open' });
   });
@@ -57,7 +57,7 @@ describe('台帳に書く', () => {
     ]);
     expect(w.posted('tpm').at(-1)?.text).toBe('【incident】#1 信頼性: merge が断られたのに【merged】を送った');
     await reportIncident(w.se, { text: 'image が public だった', type: 'safety', tags: ['公開'], severe: true });
-    expect(w.posted('tpm').at(-1)?.text).toBe('【incident】#2 [重い] 安全性: image が public だった（tag: 公開）／公開: 初めて');
+    expect(w.posted('tpm').at(-1)?.text).toBe('【incident】#2 [深刻] 安全性: image が public だった（tag: 公開）／公開: 初めて');
     expect(readIncidents(w.tpm).map(i => [i.by, i.source])).toEqual([['t-x7k2', 'report'], ['t-x7k2', 'report']]);
     expect(w.calls.filter(c => c.args[1] === 'comment')).toHaveLength(comments);
     // 種類の誤りは、送る前の検査より先に見る（何も書かない）
@@ -194,11 +194,11 @@ describe('台帳を見直す・扱いを決める', () => {
     return w;
   }
 
-  test('review は未決の件を、重い物・種類の順に並べ、tag ごとの件数を出す', async () => {
+  test('review は未決の件を、深刻な物・種類の順に並べ、tag ごとの件数を出す', async () => {
     const w = await ledger();
     expect(incidentReview(w.tpm)).toEqual([
       '台帳: 未決 4',
-      '#3 [重い] 安全性 t-8zuk 11-20 12:00「image が public」',
+      '#3 [深刻] 安全性 t-8zuk 11-20 12:00「image が public」',
       '#2 信頼性 AI-22 11-20 12:00「うその【merged】」',
       '#1 効率性 t-8zuk 11-20 12:00「権限 1」 tag: 権限',
       '#4 CEO の手 tpm 11-20 12:00「Jira の画面」 tag: ceo-hand',
@@ -213,7 +213,7 @@ describe('台帳を見直す・扱いを決める', () => {
     const w = await ledger();
     expect(incidentTag(w.tpm, '#2', ['行き違い', '行き違い'])).toEqual(['tag を付けた: #2 信頼性 AI-22 11-20 12:00「うその【merged】」 tag: 行き違い', '行き違い: 初めて']);
     expect(incidentAssign(w.tpm, ['3', '#2'], { to: 't-k4wd' })).toEqual([
-      '振った: #3 [重い] 安全性 t-8zuk 11-20 12:00「image が public」 振った: t-k4wd',
+      '振った: #3 [深刻] 安全性 t-8zuk 11-20 12:00「image が public」 振った: t-k4wd',
       '振った: #2 信頼性 AI-22 11-20 12:00「うその【merged】」 tag: 行き違い 振った: t-k4wd',
     ]);
     incidentDrop(w.tpm, ['4'], { why: '1 度きり' });
@@ -298,7 +298,7 @@ describe('台帳を見直す・扱いを決める', () => {
 
   test('未決の件があれば、名簿の終わりに 1 行出す', async () => {
     const w = await ledger();
-    expect((await roles(w.tpm)).at(-1)).toBe('台帳: 未決 4 件（重い 1）。roster incident review で見る');
+    expect((await roles(w.tpm)).at(-1)).toBe('台帳: 未決 4 件（深刻 1）。roster incident review で見る');
     incidentDrop(auditorOf(w), ['1', '2', '3', '4'], { why: '試し' });
     expect((await roles(w.tpm)).at(-1)).toMatch(/^- t-x7k2/);
   });
