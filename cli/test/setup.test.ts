@@ -715,6 +715,9 @@ describe('roster setup: 起こし方が運用の docs の 1 行と同じ', () =>
   });
 });
 
+/** castlist 7.0.0 の直後の替え（heptascope v0.40.0。t-2kbj）。 */
+const AFTER_7_0_0 = '     通ったら直後に: heptascope を v0.40.0 に、castlist と間を空けずに続けて替える（7.0.0 は frame の列の欄 agg を aggregate に替える。heptascope 0.40.0 が先なら、castlist が 7.0.0 になるまで castlist のデータソースは読めない。castlist が先なら、heptascope が 0.40.0 になるまで、0.39.x は比・最大の列を違う値で出す。上げた後、開いている heptascope の画面は読み込み直す。DevOps Engineer メンバーに頼む。https://uraitakahito.github.io/roster/operations/ の「使用量を見る画面（heptascope）」。roster setup は heptascope の版を上げない）';
+
 describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
   const PINS: Array<[string, PinnedName]> = [['castlist.box', 'castlist'], ['roster-nats', 'nats'], ['artifact-shelf.box', 'artifact-shelf'], ['message-records.box', 'message-records'], ['lightboard', 'lightboard']];
   /** 環境変数も持つ container（roster を動かす環境の Apple Container 1.7.1 の inspect の形。2026-12-06）。 */
@@ -790,7 +793,7 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
       '       ↑ 戻せない: 6.5.0 は起きる時に移行 0013（待ちの表 waits を作り直して、種類の CHECK に新しい種類を足す。前の行はそのまま写す）を当てる。当てた後は、前の版で同じ volume を開けない（戻すのは写しからだけ）',
       '     通ったら直後に: hexascope を v0.29.0 と新しい設定（HEXASCOPE_SOURCES・HEXASCOPE_SOURCE_HOSTS の名を request-intervals に替え、HEXASCOPE_SOURCE_ALIASES=castlist-cache=request-intervals を足す）に、castlist の直後に替える（DevOps Engineer メンバーに頼む。https://uraitakahito.github.io/roster/operations/ の「使用量を見る画面（hexascope）」。roster setup は hexascope の版を上げない）',
       '     通ったら直後に: hexascope を v0.30.0 に、castlist の直後に替える（4.1.0 は道具の呼びとリクエストの間隔の frame の列を session に替えたので、それまで hexascope はこの 2 つの表を使用量と結べない。DevOps Engineer メンバーに頼む。https://uraitakahito.github.io/roster/operations/ の「使用量を見る画面（hexascope）」。roster setup は hexascope の版を上げない）',
-      '     通ったら直後に: heptascope を v0.40.0 に、castlist と間を空けずに続けて替える（7.0.0 は frame の列の欄 agg を aggregate に替える。heptascope 0.40.0 が先なら、castlist が 7.0.0 になるまで castlist のデータソースは読めない。castlist が先なら、heptascope が 0.40.0 になるまで、0.39.x は比・最大の列を違う値で出す。上げた後、開いている heptascope の画面は読み込み直す。DevOps Engineer メンバーに頼む。https://uraitakahito.github.io/roster/operations/ の「使用量を見る画面（heptascope）」。roster setup は heptascope の版を上げない）',
+      AFTER_7_0_0,
     ]);
   });
 
@@ -938,8 +941,8 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
     expect(out).toContain('       hexascope は roster setup が見ない。今の版は curl -s http://127.0.0.1:8804/healthz の version で見る');
     expect(out).toContain('     先に試す: ');
     expect(out).toContain('       ↑ 戻せない: 5.0.0 は起きる時に移行 0009（表と列の名をセッションの名に替える）を当てる。');
-    expect(out).not.toMatch(/hexascope を v0\.30\.0 に|0008|3\.0\.0 は/);
-    expect(out).toContain('     通ったら直後に: heptascope を v0.40.0 に、castlist と間を空けずに続けて替える');
+    expect(out).not.toMatch(/0008|3\.0\.0 は/);
+    expect(w.printed.filter(l => l.includes('直後に: '))).toEqual([AFTER_7_0_0]);
   });
 
   test('4.0.0 からの上げは、4.1.0 の直後の替え（hexascope v0.30.0）と 5.0.0 の先の上げ・戻せない移行を言い、4.0.0 の戻せない移行・直後の替えを言わない（t-8m4z・t-2gjz）', async () => {
@@ -968,7 +971,7 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
       '       ↑ 戻せない: 6.4.0 は起きる時に移行 0012（使用量に長い入力の割増の列 3 つを足すだけ）を当てる。当てた後は、前の版で同じ volume を開けない（戻すのは写しからだけ）',
       '       ↑ 戻せない: 6.5.0 は起きる時に移行 0013（待ちの表 waits を作り直して、種類の CHECK に新しい種類を足す。前の行はそのまま写す）を当てる。当てた後は、前の版で同じ volume を開けない（戻すのは写しからだけ）',
     ]);
-    expect(out.filter(l => l.includes('直後に: '))).toEqual(['     通ったら直後に: heptascope を v0.40.0 に、castlist と間を空けずに続けて替える（7.0.0 は frame の列の欄 agg を aggregate に替える。heptascope 0.40.0 が先なら、castlist が 7.0.0 になるまで castlist のデータソースは読めない。castlist が先なら、heptascope が 0.40.0 になるまで、0.39.x は比・最大の列を違う値で出す。上げた後、開いている heptascope の画面は読み込み直す。DevOps Engineer メンバーに頼む。https://uraitakahito.github.io/roster/operations/ の「使用量を見る画面（heptascope）」。roster setup は heptascope の版を上げない）']);
+    expect(out.filter(l => l.includes('直後に: '))).toEqual([AFTER_7_0_0]);
   });
 
   test('版をいくつも越えても、読む側の版の見方は 1 度だけ出す', async () => {
