@@ -149,19 +149,39 @@ describe('Tech Lead メンバーから下へ（roster member brief・notify・di
     expect(w.posted('file:2').at(-1)?.text).toBe(`【brief】${BRIEF2} 課題の写し: http://127.0.0.1:8801/p/AI-36/issue-9.html`);
   });
 
-  test('repo のメンバーのまだ応えていない【ask-lead】が 1 つなら、Tech Lead メンバーの【notify】がそれを返事の先にする。--no-reply の知らせは、問いを閉じない', async () => {
+  test('repo のメンバーのまだ応えていない【ask-lead】が 1 つなら、Tech Lead メンバーの【notify】がそれを返事の先にする。--no-reply は止まり、--keep-open の知らせは、問いを閉じない', async () => {
     const w = await split();
     const rows = (): { id: string, heading: string, replyTo?: string }[] => w.tpm.state.lines('log.jsonl');
     w.pass(60_000);
     await askLead(w.member, { text: '境の取り決めの欄の名は？', waitingFor: '欄の名' });
     const asked = rows().findLast(l => l.heading === 'ask-lead')?.id ?? 'no-ask';
     w.pass(60_000);
-    expect(await memberNotify(w.lead, 'pagetray', { text: '別の知らせ', noReply: true })).toEqual(['送った: 【notify】→ file:2（相手の手が空いた時に届く。送り直さない）']);
+    // 開いた問いのある相手への --no-reply は、問いを閉じずに送る形なので止まる（t-b6qd）。
+    await expect(memberNotify(w.lead, 'pagetray', { text: '別の知らせ', noReply: true })).rejects.toThrow('AI-36.pagetray のメンバーに、まだ応えていない問いが 1 つあります。--no-reply では、この問いも閉じずに送るので、送っていません。');
+    expect(rows().filter(l => l.heading === 'notify')).toHaveLength(0);
+    expect(await memberNotify(w.lead, 'pagetray', { text: '別の知らせ', keepOpen: true })).toEqual(['送った: 【notify】→ file:2（相手の手が空いた時に届く。送り直さない）']);
+    expect(rows().findLast(l => l.heading === 'notify')).toMatchObject({ noReply: true });
     expect(rows().findLast(l => l.heading === 'notify')?.replyTo).toBeUndefined();
     // repo のメンバーは問い直さなくてよい: 次の【notify】が、前の問いを返事の先にする。
     w.pass(60_000);
     expect(await memberNotify(w.lead, 'pagetray', { text: '欄の名は sessionRef' })).toEqual(['送った: 【notify】→ file:2（相手の手が空いた時に届く。送り直さない）', `返事の先: 【ask-lead】境の取り決めの欄の名は？（id ${asked}）を付けた`]);
     expect(rows().findLast(l => l.heading === 'notify')?.replyTo).toBe(asked);
+  });
+
+  test('Tech Lead メンバーの続きの【brief】も、まだ応えていない【ask-lead】が 2 つ以上なら止まり、member notify で閉じる打ち直しを出す。--keep-open なら送る（t-b6qd）', async () => {
+    const w = await split();
+    const rows = (): { heading: string, noReply?: true, replyTo?: string }[] => w.tpm.state.lines('log.jsonl');
+    await reportDone(w.member, DONE);
+    w.pass(60_000);
+    await askLead(w.member, { text: '1 つ目', waitingFor: '答え' });
+    w.pass(60_000);
+    await askLead(w.member, { text: '2 つ目', waitingFor: '答え' });
+    w.pass(60_000);
+    const before = rows().filter(l => l.heading === 'brief').length;
+    await expect(memberBrief(w.lead, 'pagetray', { brief: BRIEF2 })).rejects.toThrow('- 先に roster member notify pagetray "<答え>" --reply-to <id> で、問いを 1 つずつ閉じてから、同じ命令を打ち直す');
+    expect(rows().filter(l => l.heading === 'brief')).toHaveLength(before);
+    await memberBrief(w.lead, 'pagetray', { brief: BRIEF2, keepOpen: true });
+    expect(rows().findLast(l => l.heading === 'brief')).toMatchObject({ noReply: true });
   });
 
   test('メンバーを起こす時の依頼書は、印の行で残り（送り手は Tech Lead メンバー）、起こしたメンバーの最初の【done】がそれを先にする', async () => {

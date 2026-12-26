@@ -14,7 +14,7 @@ import { isMemberSession } from '../self.ts';
 import { resolveSettings } from '../settings.ts';
 import { skillSetDir, TpmError } from '../skill-sets.ts';
 import { besidePort, launch, roleDefaults } from './launch.ts';
-import { assertRead, assertSettled, brief, dismissMember, issueCopyLine, notifyMember, recordLaunchAsk, type NotifyOptions } from './messages.ts';
+import { assertBriefAsks, assertRead, assertSettled, brief, dismissMember, issueCopyLine, notifyMember, recordLaunchAsk, type NotifyOptions } from './messages.ts';
 import { openReviews, patchReview } from '../reviews.ts';
 import { markWithdrawn } from './review-marks.ts';
 import { closeWithChildren } from './tpm-side.ts';
@@ -136,6 +136,8 @@ export interface MemberBriefOptions {
   supersede?: boolean
   /** 済んでいない前の依頼書を済ませてから、これをさせる。 */
   after?: boolean
+  /** まだ応えていない問いを結ばずに（開いたまま）送る（t-b6qd）。 */
+  keepOpen?: boolean
 }
 
 /**
@@ -149,12 +151,14 @@ export async function memberBrief(ctx: Context, name: string, options: MemberBri
   await assertRead(ctx, `${member.key} のメンバー`, member.title);
   const choice = options.supersede === true ? 'supersede' : options.after === true ? 'after' : undefined;
   const settled = assertSettled(ctx, member, 'assign', choice, 'lead');
+  // 問いを結ばずに依頼書を送る形は、送る前に止める（t-b6qd。messages.ts の assertBriefAsks）。
+  assertBriefAsks(ctx, member, 'lead', choice === 'supersede', options.keepOpen === true, `roster member notify ${name}`);
   // 課題の写しは、Tech Lead メンバーが今持っている物を渡す（TPM メンバーの続きの依頼書で新しくなっていれば、新しい方。メンバーごとには作り直さない）。
   if (self.issuePage === undefined) delete member.issuePage;
   else member.issuePage = self.issuePage;
   if (self.issueCopySkipped === undefined) delete member.issueCopySkipped;
   else member.issueCopySkipped = self.issueCopySkipped;
-  return await brief(ctx, member, options.brief, options.note, settled === undefined || choice === undefined ? undefined : { text: settled, choice }, self.title);
+  return await brief(ctx, member, options.brief, options.note, settled === undefined || choice === undefined ? undefined : { text: settled, choice }, self.title, undefined, options.keepOpen === true);
 }
 
 /** Tech Lead メンバーが、repo のメンバーに、返事の要らないメッセージ（知らせ・【ask-lead】への答え）を送る（【notify】）。 */

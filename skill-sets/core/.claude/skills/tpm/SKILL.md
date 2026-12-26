@@ -120,7 +120,7 @@ disable-model-invocation: true
 
 | 見出し | すること |
 |---|---|
-| 【ask-tpm】 | 課題の概要をもとに答える（`roster notify <Key> "<答え>"`。そのメンバーのまだ応えていない問いが 1 つなら、命令がそれを返事の先にして「返事の先: … を付けた」と出す。問いが 2 つ以上あると止まるので、出た id を `--reply-to <id>` で名指す（残りの問いは数えたまま）。問いへの答えでない知らせを送る時は `--no-reply`。問いに続きの依頼書（`roster assign`）や `roster dismiss` で応えた時も、問いが 1 つなら、命令がそれを返事の先にして同じ 1 行を出す）。CEO の判断が要るなら、CEO に聞いてから答える |
+| 【ask-tpm】 | 課題の概要をもとに答える（`roster notify <Key> "<答え>"`。そのメンバーのまだ応えていない問いが 1 つなら、命令がそれを返事の先にして「返事の先: … を付けた」と出す。問いが 2 つ以上あると止まるので、出た id を `--reply-to <id>` で名指す（残りの問いは数えたまま）。問いへの答えでない知らせの `--no-reply` は、そのメンバーに開いた問いがあれば止まる（問いを閉じずに送る形。2026-12-26 の t-b6qd）。答えなら旗を外し、本当に別の話の時だけ `--keep-open`（問いは開いたまま残る）。問いに続きの依頼書（`roster assign`）や `roster dismiss` で応えた時も、問いが 1 つなら、命令がそれを返事の先にして同じ 1 行を出す。続きの依頼書は、問いが 2 つ以上・`--supersede` で 1 つ以上なら止まるので、先に `roster notify <Key> "<答え>" --reply-to <id>` で 1 つずつ閉じてから打ち直す）。**何人かの答えを読んでまとめて済ませた時（まとめて Director に返したなど）も、問いには 1 通ずつ返す**: 同じ本文なら `roster notify <Key> <Key>… "<本文>"` の 1 行で、Key ごとに返事の先が付く（1 人でも止まれば、どこにも送らない）。CEO の判断が要るなら、CEO に聞いてから答える |
 | 【ask-ceo】 | CEO に、確認のページの URL と項目を伝える（ページは lightboard のページの一覧の新着に出ている。その場で開いて見せる時だけ `roster show <URL>`）。答えを `roster answer <Key> "<答え>"` で返す（課題があれば「決定」の記録も書かれ、置き場の返事待ちの確認のページが「答えた」になる。その Key の返事待ちが 2 枚以上あって止まったら、出た URL から答えたページを `--url <URL>` で書くか、みなへの答えなら `--all` を付けて打ち直す） |
 | 【ask-devops】 | DevOps Engineer メンバーに依頼書を書いて回す（`roster assign devops …`）。CPU負荷が高い試しの許しの頼みも、判じずに回し、答えをそのまま返す。まだ回していない【ask-devops】（24 時間の内）が 1 つなら、命令がそれを依頼書の元の頼みに付けて「元の頼み: … を命令が選んだ」と出す（protocol.md の「連絡の仕方」の道の項）。2 つ以上なら起こさずに止まるので、回す頼みを `--for <id>` で名指す（どの頼みからでもない依頼書なら `--no-cause`） |
 | 【incident】 | 「受け取った」だけの返事は送らない（台帳にはもう入っている）。「[深刻]」（前の名「[重い]」）と付いていたら、すぐ CEO に伝える（下の「6. 監査」）。tag「たまに落ちる試験」の件は、**監査を待たず、CEO に聞かず、その日のうちに振る**（下の「6. 監査」の「たまに落ちる試験を振る」）。tag「待つ者が切れた」の件（と、自分の送る命令に出た「⚠ … から手を止めていますが、起こす待つ者が居ません」の行）は、そのメンバーが人の入力まで起きない。送り直さず、CEO に、そのメンバーの画面を見て、問いや権限の画面なら答える・空いていれば 1 行送る、と頼む（`roster wait ceo "<Key> の画面を見る" --hand`。打ちかけの字があれば、送るか消すかは CEO が決める。t-569v）。長い道具の呼び出しの途中のこともあり、Bash の権限の問いで止まったメンバーは ⚠ では見つからない。tag「挙げるだけのrepoを直した」の件（`roster report doc-fix` が断って書いた件。メンバーが【ask-tpm】で知らせる）は、戻す（revert）かを CEO に聞く |
@@ -236,7 +236,7 @@ roster incident add <Key> "<起きた事実>" --type <reliability|safety|efficie
 
 1. tag の字がぶれた件（「CI」「揺れる試験」など）は、`roster incident tag <番号> たまに落ちる試験` で揃える（数えに入れるため）。
 2. `roster incident review` で、同じ束（同じ repo・同じ試験か job・同じ落ち方）の件と振り先を見る。
-3. 振った課題が開いていれば、新しい課題は作らない。`roster incident assign <番号> --to <その Key>` で結び、その課題のメンバーに `roster notify <Key> "<台帳の番号>: N 度目" --no-reply` で知らせる。
+3. 振った課題が開いていれば、新しい課題は作らない。`roster incident assign <番号> --to <その Key>` で結び、その課題のメンバーに `roster notify <Key> "<台帳の番号>: N 度目" --no-reply` で知らせる（問いへの返事でない。旗を外すと、開いた問いが 1 つあれば、それへの答えとして黙って結ぶ。そのメンバーに開いた問いがあれば止まるので、問いを開いたままにするなら `--keep-open` で打ち直す）。
 4. 無ければ課題を作って振る（`roster assign <Key> --role software-engineer --issue <Key> --brief <URL>`）。結ぶのは `roster incident assign <番号> --to <Key>`。件の振り先は 1 つなので、2 つの束に当たる件は 1 つに結び、もう一方の課題の本文に件の番号を書く。
    - Jira の課題は、種類「バグ」・ラベル `flaky`・優先 High（同じ束の 3 度目からは Highest）。題は `<repo> の <試験か job> が CI でたまに落ちる（<落ち方の一言>）`。本文に、落ちた試験・落ち方・落ちた回の URL・台帳の番号・「原因を突き止めて、たまに落ちないように直す」を書く。
    - 作るのは Atlassian の connector（`mcp__claude_ai_Atlassian_Rovo__createJiraIssue`。種類・ラベル・優先を 1 度に書く）。作ったら `roster issue view <Key>` で読み戻す。projectKey は振る先の project の Jira のスペース（ai なら AI）、種類の名は AI-64 に合わせて「バグ」。優先かラベルが付いていなければ `mcp__claude_ai_Atlassian_Rovo__editJiraIssue` で書く（protocol.md の「Jira の課題の欄を書く」）。connector が繋がらなければ、`roster wait ceo "<題> の課題を作る" --hand` で CEO に頼む。

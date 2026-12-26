@@ -191,16 +191,23 @@ export function registerMessages(program: Command, print: (lines: string[]) => v
       if (text === undefined || text.trim() === '') throw new TpmError('答えの本文を書いてください。答えは送っていません');
       print(await answer(createContext(), key, { text, urls: options.url, ...(options.replyTo === undefined ? {} : { replyTo: options.replyTo }), ...(options.all ? { all: true } : {}) }));
     });
-  program.command('notify <key> <text>').description('TPM メンバーが【notify】を送る（返事は要らない）。相手に、まだ応えていない問いが 1 つあれば、それを返事の先にする')
-    .option('--reply-to <id>', '返事の先のメッセージの id（まだ応えていない問いがいくつもある時に、名指す）')
-    .option('--no-reply', '問いへの返事でない（返事の先を付けない）')
+  program.command('notify <key...>').usage('<key...> <text> [options]').description('TPM メンバーが【notify】を送る（返事は要らない）。相手に、まだ応えていない問いが 1 つあれば、それを返事の先にする。Key をいくつも書けば、終わりの 1 つを本文として、同じ本文を Key ごとに送る（みな確かめてから送り、1 つでも止まればどこにも送らない）')
+    .option('--reply-to <id>', '返事の先のメッセージの id（まだ応えていない問いがいくつもある時に、名指す。Key が 1 つの時だけ）')
+    .option('--no-reply', '問いへの返事でない（返事の先を付けない）。まだ応えていない問いがあれば、送らずに止まる')
+    .option('--keep-open', '問いへの返事でなく、まだ応えていない問いを開いたまま送る（本当に別の話の時だけ）')
     .option('--for <id>', '元の頼み（この送りを出す元になった頼み）の id を名指す（道の記録。CEO の答えから出た送りなど。知らせでは、命令は元の頼みを選ばず、時刻でも付けない）')
-    .action(async (key: string, text: string, options: { replyTo?: string, reply: boolean, for?: string }) => print(await notify(createContext(), key, {
-      text,
-      ...(options.replyTo === undefined ? {} : { replyTo: options.replyTo }),
-      ...(options.reply ? {} : { noReply: true }),
-      ...(options.for === undefined ? {} : { cause: { for: options.for } }),
-    })));
+    .action(async (args: string[], options: { replyTo?: string, reply: boolean, keepOpen?: boolean, for?: string }) => {
+      // commander の可変の引数は終わりにしか置けないので、終わりの 1 つを本文と読む（t-b6qd）。
+      const text = args.at(-1);
+      if (args.length < 2 || text === undefined) throw new TpmError('Key と本文を書いてください（roster notify <Key>… "<本文>"）。送っていません');
+      print(await notify(createContext(), args.slice(0, -1), {
+        text,
+        ...(options.replyTo === undefined ? {} : { replyTo: options.replyTo }),
+        ...(options.reply ? {} : { noReply: true }),
+        ...(options.keepOpen === true ? { keepOpen: true } : {}),
+        ...(options.for === undefined ? {} : { cause: { for: options.for } }),
+      }));
+    });
   // 見る・止める・戻すは、Director と部下の TPM メンバーの 2 人ごと（roster director-route。前の roster cross-project は t-wr54 で替えた）。
   const route = program.command('director-route').description('Director と部下の TPM メンバーの道を見る・止める・戻す（2 人ごと。戻すのは CEO の言葉）');
   route.command('list [key]').description('2 人の間のやりとり（止めの印・この 1 時間の数・続けての往復・答えの無い頼み・届かなかった物・直近・2 週の数え）を出す。Director は Key を書かなければ部下をみな出す')

@@ -85,8 +85,8 @@ roster member add <名> --brief <依頼書の URL> [--cwd <受け持つ repo の
 
 | すること | 命令 |
 |---|---|
-| 次の依頼書を送る | `roster member brief <名> --brief <URL> [--note "<一言>"]`。済んでいない前の依頼書があれば止まる。済ませてからさせるなら `--after`、取り消すなら `--supersede` |
-| 知らせる・問い（【ask-lead】）に答える | `roster member notify <名> "<本文>" [--reply-to <id>\|--no-reply]`（そのメンバーのまだ応えていない【ask-lead】が 1 つなら、命令がそれを返事の先にする。問いへの答えでない知らせは `--no-reply`。問いが 2 つ以上あると止まるので `--reply-to <id>` で名指す） |
+| 次の依頼書を送る | `roster member brief <名> --brief <URL> [--note "<一言>"]`。済んでいない前の依頼書があれば止まる。済ませてからさせるなら `--after`、取り消すなら `--supersede`。そのメンバーにまだ応えていない【ask-lead】が 2 つ以上（`--supersede` なら 1 つ以上）あっても止まるので、先に `roster member notify <名> "<答え>" --reply-to <id>` で 1 つずつ閉じてから打ち直す（本当に別の話の時だけ `--keep-open`） |
+| 知らせる・問い（【ask-lead】）に答える | `roster member notify <名> "<本文>" [--reply-to <id>\|--no-reply\|--keep-open]`（そのメンバーのまだ応えていない【ask-lead】が 1 つなら、命令がそれを返事の先にする。問いが 2 つ以上あると止まるので `--reply-to <id>` で名指す。問いへの答えでない知らせの `--no-reply` は、開いた問いがあれば止まる。本当に別の話の時だけ `--keep-open`（問いは開いたまま残る）） |
 | 片付けさせる | `roster member dismiss <名>`（下の 8） |
 
 - 「受け取った」だけの返事は送らない。返すのは、中身（答え・決定・次の手）がある時だけ。

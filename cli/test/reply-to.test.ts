@@ -348,13 +348,15 @@ describe('TPM メンバーの返事の先は、相手のまだ応えていない
     expect(last(w, 'notify')?.replyTo).toBeUndefined();
   });
 
-  test('--no-reply は付けない。--reply-to は名指した物。両方は止まる', async () => {
+  test('--keep-open は付けない。--reply-to は名指した物。2 つ以上の旗は止まる', async () => {
     const w = await started();
     const asked = await ask(w, '迷う');
-    expect(await tell(w, { text: '別の話', noReply: true })).toEqual([SENT]);
+    expect(await tell(w, { text: '別の話', keepOpen: true })).toEqual([SENT]);
     expect(last(w, 'notify')?.replyTo).toBeUndefined();
     await expect(tell(w, { text: 'x', replyTo: asked, noReply: true })).rejects.toThrow('--reply-to と --no-reply は、どちらか 1 つにしてください。送っていません');
-    // --no-reply の知らせは、行に印を残し、問いを閉じない: 次の【notify】が、前の問いを返事の先にする。
+    await expect(tell(w, { text: 'x', replyTo: asked, keepOpen: true })).rejects.toThrow('--reply-to と --keep-open は、どちらか 1 つにしてください。送っていません');
+    await expect(tell(w, { text: 'x', noReply: true, keepOpen: true })).rejects.toThrow('--no-reply と --keep-open は、どちらか 1 つにしてください。送っていません');
+    // --keep-open の知らせは、行に印を残し、問いを閉じない: 次の【notify】が、前の問いを返事の先にする。
     expect(last(w, 'notify')?.noReply).toBe(true);
     expect(await tell(w, { text: 'A で' })).toEqual([SENT, `返事の先: 【ask-tpm】迷う（id ${asked}）を付けた`]);
     expect(last(w, 'notify')?.replyTo).toBe(asked);
@@ -388,7 +390,7 @@ describe('TPM メンバーの返事の先は、相手のまだ応えていない
       `--- ${last(w, 'ask-tpm')?.at ?? ''} 【ask-tpm】1 つ目（id ${first}）`,
       `--- ${last(w, 'ask-devops')?.at ?? ''} 【ask-devops】何を: 置き場を起こす／なぜ: 置けない／急ぎ: いいえ（id ${second}）`,
       '--- ここまで',
-      'どの問いへの返事かを --reply-to <id> で名指すか、問いへの返事でなければ --no-reply を付けて、打ち直してください',
+      'どの問いへの返事かを --reply-to <id> で名指すか、問いへの返事でなく、問いを開いたまま送るなら --keep-open を付けて、打ち直してください',
     ].join('\n'));
     expect(rows(w, 'notify')).toHaveLength(sent);
     expect(w.tpm.state.lines<{ gate: string, detail: string }>('gate.jsonl').at(-1)).toMatchObject({ gate: 'asks', detail: `${KEY}: ${first} ${second}` });
@@ -406,18 +408,20 @@ describe('TPM メンバーの返事の先は、相手のまだ応えていない
     expect(rows(w, 'notify')).toHaveLength(1);
   });
 
-  test('問いに【brief】【dismiss】で応えた時も、それを返事の先にし、付けた事を結果に出す（取り消す依頼書の先が勝つ）。問いが 2 つ以上なら、付けずに送る（止めない）', async () => {
+  test('問いに【brief】【dismiss】で応えた時も、それを返事の先にし、付けた事を結果に出す（取り消す依頼書の先が勝つ）。【dismiss】は問いが 2 つ以上なら、付けずに送る（止めない）', async () => {
     const w = await started();
     await reportDone(w.se, { ...DONE, summary: '1 つ目' });
     const asked = await ask(w, '次は何をするか');
     tick(w);
     expect(await assign(w.tpm, KEY, { role: 'software-engineer', brief: B(2), wait: 0 })).toEqual(['送った: 【brief】→ file:1（相手の手が空いた時に届く。送り直さない）', `返事の先: 【ask-tpm】次は何をするか（id ${asked}）を付けた`]);
     expect(last(w, 'brief')?.replyTo).toBe(asked);
-    // 取り消す依頼書がある時は、取り消した依頼書が先（問いは、まだ応えていない物として残る）。
+    // 取り消す依頼書がある時は、取り消した依頼書が先（問いは、まだ応えていない物として残る）。問いがあると止まるので（t-b6qd）、--keep-open で送る。
     const kept = await ask(w, 'これでよいか');
     tick(w);
-    expect(await assign(w.tpm, KEY, { role: 'software-engineer', brief: B(3), wait: 0, supersede: true })).toEqual(['送った: 【brief】→ file:1（相手の手が空いた時に届く。送り直さない）']);
+    await expect(assign(w.tpm, KEY, { role: 'software-engineer', brief: B(3), wait: 0, supersede: true })).rejects.toThrow('--supersede の【brief】は、取り消す依頼書を返事の先にするので、問いを閉じません。送っていません。');
+    expect(await assign(w.tpm, KEY, { role: 'software-engineer', brief: B(3), wait: 0, supersede: true, keepOpen: true })).toEqual(['送った: 【brief】→ file:1（相手の手が空いた時に届く。送り直さない）']);
     expect(last(w, 'brief')?.replyTo).toBe(idOf(rows(w, 'brief')[0]));
+    expect(last(w, 'brief')?.noReply).toBe(true);
     // 残った問いは、片付けの指示が返事の先にする。
     tick(w);
     await reportDone(w.se, { ...DONE, summary: '3 つ目' });

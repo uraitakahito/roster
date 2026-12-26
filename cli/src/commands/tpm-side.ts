@@ -31,7 +31,7 @@ import { issueCopy, launch, roleDefaults } from './launch.ts';
 import { clearMember, tidyMail } from './mail.ts';
 import { reviveStoppedStaff } from './codex-stopped.ts';
 import { pushLaunch, tidyUsage } from './usage.ts';
-import { assertRead, assertSettled, brief, briefCause, issueCopyLine, recordLaunchAsk } from './messages.ts';
+import { assertBriefAsks, assertRead, assertSettled, brief, briefCause, issueCopyLine, recordLaunchAsk } from './messages.ts';
 import { chooseCause, openCauses, type CauseFlags } from './route.ts';
 import { pageFolder } from './page.ts';
 import { markBrief } from './review-marks.ts';
@@ -246,6 +246,8 @@ export interface AssignOptions {
   supersede?: boolean
   /** 続きの【brief】で、済んでいない前の依頼書を済ませてから、これをさせる。 */
   after?: boolean
+  /** 続きの【brief】で、メンバーのまだ応えていない問いを結ばずに（開いたまま）送る（t-b6qd）。 */
+  keepOpen?: boolean
   /** 課題の写しを作らずに振る訳（--no-issue-copy の訳）。 */
   noIssueCopy?: string
   /** Tech Lead メンバーが起こしてよい repo のメンバーの数の上限を下げる（--role tech-lead だけ。1〜MAX_REPO_MEMBERS）。 */
@@ -334,6 +336,8 @@ async function assignMember(ctx: Context, subjectKey: string, options: AssignOpt
   // 部下の TPM メンバーは、自分の班の行にだけ打てる（決め事 11）。ほかの班の Key と重なる時も、ここで断る（決め事 12）。
   assertOwnTeam(ctx, existing, 'roster assign');
   const alive = existing?.address !== undefined && isAlive(ctx, existing.address);
+  // --keep-open は、動いているメンバーへの続きの【brief】だけ（起こす時の依頼書は、問いへの返事にならない。Staff Engineer メンバーの依頼書は、レビューの頼みから作る）。
+  if (options.keepOpen === true && (!alive || subject !== undefined || sub !== undefined)) throw new TpmError('--keep-open は、動いているメンバーへの続きの【brief】だけに付けます（メンバーを起こす時・Staff Engineer メンバー・部下の TPM メンバーには付けない）。--keep-open を外して打ち直してください');
   if (sub !== undefined && existing !== undefined && alive) throw new TpmError(`${key} の TPM メンバーはもう動いています（${existing.address}）。指示は roster instruct ${key} で送ってください`);
   // Staff に渡す頼み: まだ依頼書にしていない物。メンバーが居ない時（消えたら、起こし直して渡し直す）と、前の依頼書を取り消す時（--supersede）は、依頼書にしたが返っていない物も。
   const asks = subject === undefined ? [] : openReviews(ctx, subjectKey).filter(r => r.brief === undefined || !alive || options.supersede === true);
@@ -357,8 +361,10 @@ async function assignMember(ctx: Context, subjectKey: string, options: AssignOpt
     await assertRead(ctx, `${existing.key} のメンバー`, existing.title);
     const choice = options.supersede === true ? 'supersede' : options.after === true ? 'after' : undefined;
     const settled = assertSettled(ctx, existing, 'assign', choice);
+    // 問いを結ばずに依頼書を送る形（問いが 2 つ以上・--supersede で 1 つ以上）も、写しを置く前に止める（t-b6qd）。Staff Engineer メンバーへの依頼書は見ない。
+    if (subject === undefined) assertBriefAsks(ctx, existing, 'tpm', choice === 'supersede', options.keepOpen === true, `roster notify ${existing.key}`);
     // 依頼書の元の頼み（route.ts）も、写しを置く前に決める（選べずに止まる回に、写しだけが増えないように）。Staff Engineer メンバーへの頼みは決めない。
-    const caused = subject === undefined ? briefCause(ctx, existing, causeFlags(options), choice === 'supersede') : undefined;
+    const caused = subject === undefined ? briefCause(ctx, existing, causeFlags(options), choice === 'supersede', options.keepOpen === true) : undefined;
     // 続きのときも写しを作り直す（コメントが増えているため）。
     Object.assign(existing, await issueCopy(ctx, existing.issue ?? subjectKey, subjectKey, options.noIssueCopy));
     // メンバーの数の上限は、続きの依頼書でも替えられる（CEO が少なくしたい時に下げる。戻すなら 5）。名簿には、下の brief が書く。
@@ -375,7 +381,7 @@ async function assignMember(ctx: Context, subjectKey: string, options: AssignOpt
     else if (options.mcp !== undefined) existing.mcp = [...new Set([...existing.mcp ?? [], ...options.mcp])];
     // 送る前の検査を通ってから、頼みを依頼書にする（止まった回に、渡した事にしない）。
     const url = subject === undefined ? options.brief ?? '' : await putStaffBrief(ctx, subject, asks);
-    const sent = await brief(ctx, existing, url, options.note, settled === undefined || choice === undefined ? undefined : { text: settled, choice }, TPM_TITLE, caused);
+    const sent = await brief(ctx, existing, url, options.note, settled === undefined || choice === undefined ? undefined : { text: settled, choice }, TPM_TITLE, caused, options.keepOpen === true);
     const previous = markBriefed(ctx, asks, url);
     markDelivered(ctx, asks, existing);
     // 続きの【brief】でも、課題がまだ To Do なら進行中にする（入れる前から進んでいる課題も、ここで揃う）。Staff Engineer メンバーは替えない。

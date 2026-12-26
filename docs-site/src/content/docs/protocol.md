@@ -330,10 +330,13 @@ TPM メンバーの居場所の題は、頭に project の folder の名が付�
 | 【answer】 | 【ask-ceo】 | 答えた確認のページを送った【ask-ceo】（いくつもあれば、いちばん古い物）。`--reply-to` があれば、旗が勝つ |
 | 前の依頼書を取り消す【brief】（`--supersede`） | 【brief】 | 取り消した依頼書（送った id の分かるいちばん古い物） |
 | 前の確認を置き換える【ask-ceo】（`--supersede`） | 【ask-ceo】 | 置き換えた確認を送った【ask-ceo】 |
-| 仕事を振る者の【notify】 | 【ask-tpm】【ask-devops】（Tech Lead メンバーは【ask-lead】） | 相手のメンバーの、まだ応えていない問いが 1 つなら、それ（付けたことを結果に 1 行出す）。`--reply-to` があれば旗、`--no-reply` なら付けない。問いが 2 つ以上なら、送らずに止まって問いを並べる |
-| 仕事を振る者の【brief】【dismiss】 | 同じ | 相手のメンバーの、まだ応えていない問いが 1 つなら、それ（付けたことを結果に 1 行出す。取り消す依頼書があれば、そちらが勝つ）。2 つ以上なら付けずに送る（止めない） |
+| 仕事を振る者の【notify】 | 【ask-tpm】【ask-devops】（Tech Lead メンバーは【ask-lead】） | 相手のメンバーの、まだ応えていない問いが 1 つなら、それ（付けたことを結果に 1 行出す）。`--reply-to` があれば旗、`--keep-open` なら付けない。`--no-reply` は、問いが無ければ付けずに送り、問いがあれば送らずに止まって問いを並べる。旗が無く問いが 2 つ以上なら、送らずに止まって問いを並べる |
+| 仕事を振る者の続きの【brief】 | 同じ | 相手のメンバーの、まだ応えていない問いが 1 つなら、それ（付けたことを結果に 1 行出す。取り消す依頼書があれば、そちらが勝つ）。問いが 2 つ以上・`--supersede` で 1 つ以上なら、送らずに止まって問いを並べる（問いを結ばずに依頼書を送る形。課題の写しを置く前に止める）。`--keep-open` なら付けずに送る。Staff Engineer メンバーへの依頼書は止めない（レビューの頼みから命令が作る） |
+| 仕事を振る者の【dismiss】 | 同じ | 相手のメンバーの、まだ応えていない問いが 1 つなら、それ（付けたことを結果に 1 行出す）。2 つ以上なら付けずに送る（止めない。メンバーの【end】が、送った頼みをみな閉じる） |
 
-- **まだ応えていない問い**: そのメンバー（今の居場所）が送った問いのうち、返事の先に指されておらず、仕事を振る者が「広く応えうる送り」をそのメンバーへ最後に送った時より後の物。広く応えうる送りは、返事の先を持たない【notify】【brief】【dismiss】【answer】（返事の先を付ける前の版の返事も、ここに入る。前の問いを溜めない）。返事の先を名指した送りは、指した問いだけを閉じる（ほかの問いは残り、次の【notify】が返事の先にする）。`--no-reply` の知らせは、行に印（`noReply: true`）を残し、どの問いも閉じない。先を名指さない【notify】は、返事の先を引く前に、同じ本文の 2 度送りを見る。【notify】が 2 つ以上の問いで止まった回は、`gate.jsonl` に種類 `asks` で残る。
+- **まだ応えていない問い**: そのメンバー（今の居場所）が送った問いのうち、返事の先に指されておらず、仕事を振る者が「広く応えうる送り」をそのメンバーへ最後に送った時より後の物。広く応えうる送りは、返事の先を持たない【notify】【brief】【dismiss】【answer】（返事の先を付ける前の版の返事も、ここに入る。前の問いを溜めない）。返事の先を名指した送りは、指した問いだけを閉じる（ほかの問いは残り、次の【notify】が返事の先にする）。`--no-reply`・`--keep-open` の【notify】と `--keep-open` の【brief】は、行に印（`noReply: true`）を残し、どの問いも閉じない（広く応えうる送りに入らない）。先を名指さない【notify】は、返事の先を引く前に、同じ本文の 2 度送りを見る。【notify】【brief】が問いで止まった回は、`gate.jsonl` に種類 `asks` で残る。
+- **問いを閉じずに送る形を止める**（t-b6qd）: 2026-12-26 に、TPM メンバーが、答えの問い（【ask-tpm】）を 1 つずつ持つ 4 人へ、同じ決めを `--no-reply` で送り、4 つの問いが閉じずに、lightboard に「答えを待つ: TPM に相談」が残った。今は、開いた問いのある相手への `--no-reply` の【notify】と、問いを結ばない続きの【brief】は止まり、止めの文が開いた問いと打ち直し方（旗を外す・`--reply-to <id>`・先に【notify】で閉じる・本当に別の話なら `--keep-open`）を出す。
+- **Key をいくつも書いた【notify】**: `roster notify <Key> <Key>… "<本文>"`（TPM メンバー。終わりの 1 つを本文と読む）は、同じ本文を Key ごとに送り、返事の先も Key ごとに上の決めで付ける。みな確かめてから送る: Key ごとに、名簿と組・送る前の検査・30 秒の 2 度送り・返事の先の決めを先に通し、1 つでも止まれば、どこにも送らずに Key ごとの訳を並べる。`--reply-to`・`--for` は Key が 1 つの時だけ（id はメンバーごと）。本文が名簿の Key と同じ字なら止める（本文の書き忘れ）。送る途中でメッセージキューが落ちた時は、送れた Key と送っていない Key を出す。
 - 返事の先は 1 つしか書けない（置き場の欄が 1 つ）。1 通でいくつもの頼みを閉じる時（`--briefs` に 2 つ以上・`roster answer --all`）は、いちばん古い 1 つだけを指す。
 - 頼みが記録に無い時（前の版で起こしたメンバー・記録の抜け）は、返事の先を付けずに送る（送るのを止めない）。
 - 片道の知らせ（【merged】【doc-fix】【incident】【note】など）は、返事の先を持たない。【note】（`roster report note`）は、メンバーが返事の要らない知らせを班の TPM メンバーへ送る見出しで、状態を替えず、課題に記録を書かない（repo のメンバーからも TPM メンバーへ。Auditor は打たない。t-9ncz）。lightboard は、`ask-` で始まらない見出しを片道として数えるので、待ちに入らない（見出しの名の訳は lightboard に無く、`note` の字のまま出る）。
@@ -352,7 +355,7 @@ TPM メンバーの居場所の題は、頭に project の folder の名が付�
 
 - **頼みは道を開く**: 【ask-ceo】【ask-tpm】【ask-devops】【ask-director】【instruct】【ask-review】【ask-lead】と、元の頼みも返事の先も無い【brief】（起こす時の頼みの行も）。`routeId` は自分の id。
 - **返事は、返事の先の道に入る**（`reply`）: 返事の先の行の `routeId` を写す。返事の先が道に入らない物なら、返事も入らない。返事の先が道の欄の無い前の版の行なら、`causeBy` だけを書く（道を推さない）。
-- **ほかは道に入らない**（`outside`。`routeId`・`causeId` を持たない）: 返事の先の無い【notify】（`--no-reply`）・【merged】【doc-fix】【incident】・名乗りなど。置き場も、`outside` に `routeId`・`causeId` を置く書き込みを 400 で断る。
+- **ほかは道に入らない**（`outside`。`routeId`・`causeId` を持たない）: 返事の先の無い【notify】（`--no-reply`・`--keep-open`）・【merged】【doc-fix】【incident】・名乗りなど。置き場も、`outside` に `routeId`・`causeId` を置く書き込みを 400 で断る。
 - **命令が選ぶのは、取り違えようの無い時だけ**（`picked`。依頼書だけ）: TPM メンバーが返事の先の無い依頼書を DevOps Engineer メンバーに送る時は【ask-devops】、自分のメンバーに送る時は、Director か部下の TPM メンバーから来た【ask-director】【instruct】（組織の `log.jsonl` を読む）が候補。候補は、まだ開いていて元の頼みに使われていない問い: 道の欄を持つ行（この版の後に送った物）で、送ってから 24 時間の内（`CAUSE_WINDOW_MS`）、どの行の返事の先にもなっておらず、送った後にその Key へ【dismiss】が出ていない物。候補が 1 つなら付けて 1 行出し、2 つ以上なら送らずに止めて並べる（課題の写しのページを置く前・メンバーを起こす前に止める）。`--for <id>` で名指すか、`--no-cause` で選ばずに送る（`roster assign`）。**知らせ（【notify】）では選ばない**（どの知らせが相手の頼みを中へ回す物かを、命令は決められない）。
 - **名指す**（`named`）: `--for <id>`（`roster assign`・`roster notify`・`roster ask director`・`roster instruct`。知らせを道に入れるのは、これだけ）。自分の送った行か、相手の TPM メンバーから来た行を受け、その行の道に入る。CEO の答えから出たほかの project への頼みは、こうして答えの道に入れる。**時刻の近さや本文では付けない**（名指さない頼みは、新しい道を開く）。
 - 道は合わさない（1 つの送りは 1 つの道だけ）。ほかの project をまたぐ時は、置く物の送った行の写し（`sent` の label）が道の欄を運び、受けた側は相手の `log.jsonl` から道を引く。
@@ -543,8 +546,8 @@ Tech Lead メンバー（役割 `tech-lead`。題は `Lead <課題の Key>: <短
 |---|---|---|
 | `roster assign <課題の Key> --role tech-lead [--members <数>]` | TPM メンバー | Tech Lead メンバーを起こす。`--members` は、起こしてよい repo のメンバーの数の上限を下げる時だけ付ける（1〜5。無ければ 5。名簿の行の `members` に書く。戻すなら `--members 5`。欄を消す旗は無い）。動いている Tech Lead メンバーへの続きの依頼書に付けると、上限を替える。落ちた Tech Lead メンバーの起こし直しで付けなければ、前の行の上限を受け継ぐ。`--role tech-lead` のほかに付けると断る |
 | `roster member add <名> --brief <依頼書の URL> [--cwd <repo の folder>] [--title <短い題>]` | Tech Lead メンバー | 名簿に `<課題の Key>.<名>` の行（役割 `software-engineer`・`subject` は課題の Key・課題管理の課題は Tech Lead メンバーと同じ）を書き、メンバーを起こして、名乗りを待つ。依頼書は名簿の行で渡す（課題の概要の節が要る）。課題の写しは、Tech Lead メンバーが受けた物（か、作らなかった訳）をそのまま渡し、メンバーごとに写し直さない。題は `SWE <課題の Key> <名>: <短い題>`。メンバーを起こす所は `roster assign` と同じ関数（`cli/src/commands/launch.ts` の `launch`）を通るので、hook・色・castlist への知らせは同じ |
-| `roster member brief <名> --brief <依頼書の URL> [--note <一言>] [--supersede\|--after]` | Tech Lead メンバー | 居る repo のメンバーに、次の依頼書を送る（【brief】）。済んでいない前の依頼書があれば止まり、`--supersede`（取り消す）か `--after`（済ませてから）で進む。TPM メンバーの続きの `roster assign` と同じ検査と数え |
-| `roster member notify <名> <本文> [--reply-to <id>\|--no-reply]` | Tech Lead メンバー | repo のメンバーに、知らせ・問いへの答えを送る（【notify】。返事の先は、上の「[返事の先](#返事の先)」） |
+| `roster member brief <名> --brief <依頼書の URL> [--note <一言>] [--supersede\|--after] [--keep-open]` | Tech Lead メンバー | 居る repo のメンバーに、次の依頼書を送る（【brief】）。済んでいない前の依頼書があれば止まり、`--supersede`（取り消す）か `--after`（済ませてから）で進む。まだ応えていない【ask-lead】が 2 つ以上（`--supersede` なら 1 つ以上）でも止まる（上の「返事の先」。`--keep-open` で問いを開いたまま送る）。TPM メンバーの続きの `roster assign` と同じ検査と数え |
+| `roster member notify <名> <本文> [--reply-to <id>\|--no-reply\|--keep-open]` | Tech Lead メンバー | repo のメンバーに、知らせ・問いへの答えを送る（【notify】。返事の先は、上の「[返事の先](#返事の先)」） |
 | `roster member dismiss <名> [--supersede]` | Tech Lead メンバー | repo のメンバーに、片付けの指示を送る（【dismiss】）。repo のメンバーは worktree を片付けて【end】を Tech Lead メンバーへ返す |
 | `roster member close <名>` | Tech Lead メンバー | 自分の課題の repo のメンバーを閉じ、名簿から消す。居場所の無いメンバーか、片付けの終わり（【end】）を送ったメンバーだけ（起こし直して、まだ名乗っていないメンバーは、前の回のメンバーの【end】では閉じない）。その repo のメンバーに付いた Staff Engineer メンバーが残っていれば、一緒に閉じる |
 | `roster ask lead <問い> --waiting-for <何を>` | repo のメンバー | Tech Lead メンバーに問いを送り（【ask-lead】）、状態を `回答待ち(Lead)` にする。repo のメンバーでないメンバーからは断る |
