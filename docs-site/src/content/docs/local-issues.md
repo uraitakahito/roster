@@ -23,8 +23,9 @@ description: roster task の命令（ローカルの課題を足す・読む・�
 
 - 書いた人は、名簿の Key（roster が起こした session）で残る。名簿の Key が無ければ、AI の CLI の中は `ai`、外（CEO の terminal）は `ceo`。
 - 打った値（状態・待ち・結びの種類）は、local-issues へ送る前に確かめ、違えば訳を出して止まる。
-- どの命令も、出してよい owner の一覧が空の時（どの repo へ出す字も当てる）と、一覧が CEO の `roster task allow-owners` でない道で変わった時（local-issues の「最後に変えた時刻」が、CEO が書けた時刻とも初めの値とも合わない。書けた時刻は状態の folder の `allowed-owners-ceo.json` に残す。名は残さない）に、頭に 1 行を出す（CEO が一度書いた後に、DB が作り直されて初めの値の行が現れた時も）。時刻の file は守りではなく確かめの印（session からも書ける）。
+- どの命令も、出してよい owner の一覧が空の時（どの repo へ出す字も当てる）と、一覧が CEO の `roster task allow-owners` でない道で変わった時（local-issues の「最後に変えた時刻」が CEO の書けた時刻と合わない socket の変え。書けた時刻は組織の状態の folder の親の `allowed-owners-ceo.json` に残す。名は残さない）に、頭に 1 行を出す（CEO が一度書いた後に、DB が作り直されて初めの値の行が現れた時も）。時刻の file は守りではなく確かめの印（session からも書ける）。
 - local-issues が応えない時は、直し方を出して止まる（container が止まっていれば `roster ask tpm`。起こすのは DevOps の手）。
+- CEO の terminal の PATH に `roster` が無い時（`zsh: command not found: roster`）は、roster の本体の folder の `cli/bin/roster` を絶対の道で打つ（例 `~/projects/ai/roster/cli/bin/roster task allow-owners <名…>`）。名だけで打つには `ln -sf <roster の本体の folder>/cli/bin/roster ~/.local/bin/roster` で symlink を張る（`~/.local/bin` が PATH に在る時。[運用](/operations/)）。
 
 ## 上げる・下げるは CEO の手
 
