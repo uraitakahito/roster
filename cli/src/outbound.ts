@@ -157,7 +157,7 @@ function ghCall(words: string[], cwd: string, command: string): OutboundCall | u
     }
     return { kind: 'send', cwd, files: [...files, ...(stdin ? stdinFiles(command, cwd) : [])], ...(repo === undefined ? {} : { repo }) };
   }
-  if (gh[1] === 'api' && ghApiMethod(gh.slice(2)) !== 'GET') {
+  if (gh[1] === 'api' && apiWrites(gh.slice(2))) {
     const args = gh.slice(2);
     const files: string[] = [];
     let stdin = false;
@@ -177,7 +177,7 @@ function ghCall(words: string[], cwd: string, command: string): OutboundCall | u
       }
     }
     const all = [...files, ...(stdin ? stdinFiles(command, cwd) : [])];
-    const path = args.find(a => !a.startsWith('-') && !/^[^=]+=/.test(a))?.replace(API_HOST, '').replace(/^\//, '');
+    const path = apiPath(args)?.replace(API_HOST, '').replace(/^\//, '');
     if (path === 'graphql') return { kind: 'anywhere', cwd, files: all };
     if (path !== undefined && /^gists(?:\/|$)/.test(path)) return { kind: 'gist', cwd, files: all };
     const named = path === undefined ? undefined : /^repos\/([^/]+\/[^/?]+)/.exec(path)?.[1];
@@ -185,6 +185,27 @@ function ghCall(words: string[], cwd: string, command: string): OutboundCall | u
     return { kind: 'send', cwd, files: all, ...(target === undefined ? {} : { repo: target }) };
   }
   return undefined;
+}
+
+/** gh api の、値を次の語に取る旗（path と読まない）。 */
+const API_VALUE_FLAGS = new Set(['-X', '--method', '-H', '--header', '-f', '--raw-field', '-F', '--field', '--input', '-q', '--jq', '-t', '--template', '--hostname', '--cache', '-p', '--preview']);
+
+/** gh api の引数の path（旗と、その値を飛ばした、始めの語）。 */
+function apiPath(args: readonly string[]): string | undefined {
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i] ?? '';
+    if (API_VALUE_FLAGS.has(a)) i += 1;
+    else if (!a.startsWith('-')) return a;
+  }
+  return undefined;
+}
+
+/** gh api が書くか（guard.ts の ghApiMethod に、つないだ形の欄の旗（`--field=…`・`-Fk=…`・`--input=…`）を足す）。 */
+function apiWrites(args: readonly string[]): boolean {
+  if (ghApiMethod([...args]) !== 'GET') return true;
+  // method を名指した（-X GET）なら、それに従う。名指さず、つないだ形の欄の旗があれば、gh は POST で送る。
+  const named = args.some(a => a === '-X' || a === '--method' || /^(?:-X|--method=)./.test(a));
+  return !named && args.some(a => /^(?:--field=|--raw-field=|--input=|-F.|-f.)/.test(a));
 }
 
 function gitCall(words: string[], cwd: string, withPush: boolean): OutboundCall | undefined {
@@ -207,7 +228,7 @@ function gitCall(words: string[], cwd: string, withPush: boolean): OutboundCall 
       };
       if (w === '--file' || w === '-F') named(sub.args[++i] ?? '');
       else if (w.startsWith('--file=')) named(w.slice('--file='.length));
-      else if (/^-[A-Za-z]+$/.test(w) && w.includes('F')) {
+      else if (/^-[A-Za-z]*F/.test(w)) {
         // 短い旗をつないだ形（-aF f・-aFf）。F の後ろに字があればそれが file、無ければ次の語。
         const after = w.slice(w.indexOf('F') + 1);
         named(after === '' ? (sub.args[++i] ?? '') : after);
