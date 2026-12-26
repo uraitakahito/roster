@@ -198,6 +198,9 @@ const MILESTONES: Partial<Record<PinnedName, Milestone[]>> = {
   }, {
     version: '6.5.0',
     irreversible: '6.5.0 は起きる時に移行 0013（待ちの表 waits を作り直して、種類の CHECK に新しい種類を足す。前の行はそのまま写す）を当てる。当てた後は、前の版で同じ volume を開けない（戻すのは写しからだけ）',
+  }, {
+    version: '7.0.0',
+    after: `heptascope を v0.40.0 に、castlist と間を空けずに続けて替える（7.0.0 は frame の列の欄 agg を aggregate に替える。heptascope 0.40.0 が先なら、castlist が 7.0.0 になるまで castlist のデータソースは読めない。castlist が先なら、heptascope が 0.40.0 になるまで、0.39.x は比・最大の列を違う値で出す。上げた後、開いている heptascope の画面は読み込み直す。DevOps Engineer メンバーに頼む。${DOCS}/roster/operations/ の「使用量を見る画面（heptascope）」。roster setup は heptascope の版を上げない）`,
   }],
   'message-records': [{
     version: '5.1.0',

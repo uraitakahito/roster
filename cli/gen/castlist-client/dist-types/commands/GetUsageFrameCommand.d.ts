@@ -84,7 +84,7 @@ declare const GetUsageFrameCommand_base: {
  * //       key: true || false,
  * //       entity: "STRING_VALUE",
  * //       hidden: true || false,
- * //       agg: "DOCUMENT_VALUE",
+ * //       aggregate: "DOCUMENT_VALUE",
  * //       decimals: "DOCUMENT_VALUE",
  * //       term: "STRING_VALUE",
  * //       links: [ // FrameLinks
