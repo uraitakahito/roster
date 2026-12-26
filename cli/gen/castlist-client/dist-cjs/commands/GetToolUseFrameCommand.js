@@ -11,7 +11,7 @@ const schemas_0_1 = require("../schemas/schemas_0");
  *   当たるセッションの無い出来事は捨て、数を `notes.unboundRows` に出す。
  * - 列は、時刻（1 時間の始め）・セッションの id（隠した列）・セッションの名・窓に出たセッションのラベルの鍵ごとの列（鍵の順）・
  *   本会話と subagent のリクエスト・ほかのリクエスト・道具の呼び・JavaScript の中の呼び・model がじかに出した呼び・REPL の
- *   回・出来なかった呼び・結果の大きさ（byte）・リクエストごとの呼び（`agg` の比。値は null）・JavaScript の中の呼びの割合（同じ）。
+ *   回・出来なかった呼び・結果の大きさ（byte）・リクエストごとの呼び（`aggregate` の比。値は null）・JavaScript の中の呼びの割合（同じ）。
  * - ページに分けない。答えが 3.5 MiB を越える所で古い方の行を切り、`truncated` を立てる（`truncatedBy` は `size`）。
  * @example
  * Use a bare-bones client and the command you need to make an API call.
@@ -60,7 +60,7 @@ const schemas_0_1 = require("../schemas/schemas_0");
  * //       key: true || false,
  * //       entity: "STRING_VALUE",
  * //       hidden: true || false,
- * //       agg: "DOCUMENT_VALUE",
+ * //       aggregate: "DOCUMENT_VALUE",
  * //       decimals: "DOCUMENT_VALUE",
  * //       term: "STRING_VALUE",
  * //       links: [ // FrameLinks

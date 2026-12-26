@@ -64,7 +64,7 @@ const schemas_0_1 = require("../schemas/schemas_0");
  * //       key: true || false,
  * //       entity: "STRING_VALUE",
  * //       hidden: true || false,
- * //       agg: "DOCUMENT_VALUE",
+ * //       aggregate: "DOCUMENT_VALUE",
  * //       decimals: "DOCUMENT_VALUE",
  * //       term: "STRING_VALUE",
  * //       links: [ // FrameLinks
