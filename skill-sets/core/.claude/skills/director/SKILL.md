@@ -26,6 +26,7 @@ disable-model-invocation: true
 - 共有の環境の頼みの順と、共通の DevOps Engineer メンバーへの依頼書（`roster assign devops --role devops-engineer`。班は Director の班）。共通の DevOps Engineer メンバーの起こし直し。
 - 組織の片付け（届かない物・期限切れ・名簿に無い受け手の掃除・状態の字・トークンの数の取り込み）は Director だけがする（命令が名乗りと送りのたびにする）。
 - 共有の環境の「TPM に相談」の手は、Director が決めて振る（CEO に聞かない）。
+- CPU負荷が高い試しの許しは、共通の DevOps Engineer メンバーが判じる（Director も判じない）。CEO に許し・待ちを伝える時は、protocol.md の「roster を動かす環境の負荷」の「CEO・Director に出す字の 3 つの欄」で書く（CEO の手は「要りません（判じるのは DevOps）」。語「重い」は使わない。t-9eh8）。
 
 ## Director が決めない（CEO に上げる）
 
