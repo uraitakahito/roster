@@ -9,7 +9,7 @@ const schemas_0_1 = require("../schemas/schemas_0");
  * - `from`・`to` は、リクエストの時刻（`at`）の窓（`from <= at < to`）。どちらも要る。`to - from` は 31 日まで（越えれば 400）。
  * - 1 行はリクエスト 1 つで、リクエストの時刻の順。列は、時刻・セッションの名・窓に出たセッションのラベルの鍵ごとの列（鍵の順）・model・agent
  *   （本会話は `main`）・結果（`hit`・`miss`・圧縮の直後の `after-compaction`）・間隔（分）・文脈の token・書いた token・外れの額（USD）・
- *   リクエストの数・外れの数・外れの割合（`agg` の比。値は null）。
+ *   リクエストの数・外れの数・外れの割合（`aggregate` の比。値は null）。
  * - ページに分けない。答えが 3.5 MiB を越える所で古い方の行を切り、`truncated` を立てる（`truncatedBy` は `size`）。
  * @example
  * Use a bare-bones client and the command you need to make an API call.
@@ -58,7 +58,7 @@ const schemas_0_1 = require("../schemas/schemas_0");
  * //       key: true || false,
  * //       entity: "STRING_VALUE",
  * //       hidden: true || false,
- * //       agg: "DOCUMENT_VALUE",
+ * //       aggregate: "DOCUMENT_VALUE",
  * //       decimals: "DOCUMENT_VALUE",
  * //       term: "STRING_VALUE",
  * //       links: [ // FrameLinks
