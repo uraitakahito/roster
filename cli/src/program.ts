@@ -41,7 +41,7 @@ import { imageDigest } from './commands/image.ts';
 import { heavyCancel, heavyEnd, heavyHold, heavyList, heavyPermit } from './commands/heavy.ts';
 import { assign, close, newKey, roles, type AssignOptions } from './commands/tpm-side.ts';
 import { push, PUSH_EXIT } from './commands/push.ts';
-import { pushOutbound } from './outbound.ts';
+import { outboundTagGate, pushOutbound } from './outbound.ts';
 import { ownerNames, ownerSet, ownerStatus } from './commands/task-owner.ts';
 import { createInterface } from 'node:readline/promises';
 import { findPushFlaky } from './commands/flaky.ts';
@@ -284,7 +284,7 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
       const noChecks = typeof options.checks === 'string' ? options.checks : undefined;
       const ctx = createContext();
       // push する commit の文と差分を、ローカルの課題に照らす（outbound.ts。AI-119 段 5。tag は main に在る commit なので当てない）。
-      const outbound = options.tag === undefined ? await pushOutbound(ctx, process.cwd()) : undefined;
+      const outbound = options.tag === undefined ? await pushOutbound(ctx, process.cwd()) : await outboundTagGate(ctx, process.cwd(), options.tag);
       const r = push(ctx, { cwd: process.cwd(), ...(options.tag === undefined ? {} : { tag: options.tag }), ...(options.forceWithLease === true ? { forceWithLease: true } : {}), ...(noChecks === undefined ? {} : { noChecks }), ...(outbound === undefined ? {} : { outbound }) });
       // push した時は、同じ commit の前の落ちと比べ、たまに落ちる試験を台帳に書く（終了コードは変えない。t-q49q）。
       print(r.lines);

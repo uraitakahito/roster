@@ -9,7 +9,7 @@ import { afterEach, describe, expect, test } from 'vitest';
 import type { Context } from '../src/context.ts';
 import { exec } from '../src/exec.ts';
 import { localIssuesClient } from '../src/local-issues.ts';
-import { chunks, CHUNK, OWNERS_CACHE, outboundCalls, outboundGuard, outboundPush, ownerHash, readOwnersCache, repoOf, writeOwnersCache } from '../src/outbound.ts';
+import { chunks, CHUNK, OWNERS_CACHE, outboundCalls, outboundGuard, outboundPush, outboundTag, ownerHash, ownersNotice, readOwnersCache, repoOf, writeOwnersCache } from '../src/outbound.ts';
 import { ownerNames, ownerSet, ownerStatus } from '../src/commands/task-owner.ts';
 import { State } from '../src/state.ts';
 import { deadUrl } from './next-fake.ts';
@@ -44,8 +44,36 @@ describe('外へ出す命令を読む', () => {
 
   test('素の git push は役割の無い session だけ。URL の的を読む', () => {
     expect(outboundCalls('git push origin x', '/x', false)).toEqual([]);
-    expect(outboundCalls('git push origin x', '/x', true)).toEqual([{ kind: 'push', cwd: '/x', files: [] }]);
+    expect(outboundCalls('git push origin x', '/x', true)).toEqual([{ kind: 'push', cwd: '/x', files: [], remote: 'origin' }]);
     expect(outboundCalls('git push https://github.com/Example-Org/r.git x', '/x', true)[0]?.repo).toBe('example-org/r');
+    expect(outboundCalls('git push git@github.com:Example-Org/r.git x', '/x', true)[0]?.repo).toBe('example-org/r');
+    // refspec は URL と読まない。remote の名は、その名の URL を引く（outboundGuard）。
+    expect(outboundCalls('git push origin HEAD:refs/heads/feat', '/x', true)).toEqual([{ kind: 'push', cwd: '/x', files: [], remote: 'origin' }]);
+    expect(outboundCalls('git push -o ci.skip upstream user/feat/x', '/x', true)).toEqual([{ kind: 'push', cwd: '/x', files: [], remote: 'upstream' }]);
+    expect(outboundCalls('git push', '/x', true)).toEqual([{ kind: 'push', cwd: '/x', files: [] }]);
+  });
+
+  test('字を出す gh の命令の並び（close --comment・merge・repo edit）と、前置きで包んだ形', () => {
+    expect(outboundCalls('gh pr close 3 -R o/r --comment x', '/x', false)[0]).toMatchObject({ kind: 'send', repo: 'o/r' });
+    expect(outboundCalls('gh issue close 3 -c x', '/x', false)[0]?.kind).toBe('send');
+    expect(outboundCalls('gh repo edit o/r --description x', '/x', false)[0]?.kind).toBe('send');
+    expect(outboundCalls('timeout 60 gh pr comment 1 -R o/r -b x', '/x', false)[0]).toMatchObject({ kind: 'send', repo: 'o/r' });
+    expect(outboundCalls('gh gist edit abc -a n.md', '/x', false)[0]).toMatchObject({ kind: 'gist', files: ['/x/n.md'] });
+  });
+
+  test('gh api の host の付いた path・gists・graphql', () => {
+    expect(outboundCalls('gh api -X POST https://api.github.com/repos/o/r/issues -f title=x', '/x', false)[0]).toMatchObject({ kind: 'send', repo: 'o/r' });
+    expect(outboundCalls('gh api gists -f description=x', '/x', false)[0]?.kind).toBe('gist');
+    expect(outboundCalls('gh api graphql -f query=mutation', '/x', false)[0]?.kind).toBe('anywhere');
+  });
+
+  test('つないだ旗と、標準入力に渡した file', () => {
+    expect(outboundCalls('gh api repos/o/r/issues --field=body=@a.md -Fx=@b.md --input=c.json', '/x', false)[0]?.files).toEqual(['/x/a.md', '/x/b.md', '/x/c.json']);
+    expect(outboundCalls('git commit -aF m.txt', '/x', false)[0]?.files).toEqual(['/x/m.txt']);
+    expect(outboundCalls('git commit -aFm.txt', '/x', false)[0]?.files).toEqual(['/x/m.txt']);
+    expect(outboundCalls('gh pr comment 1 -F - < notes.md', '/x', false)[0]?.files).toEqual(['/x/notes.md']);
+    expect(outboundCalls('cat /tmp/n.md | gh pr comment 1 --body-file -', '/x', false)[0]?.files).toEqual(['/tmp/n.md']);
+    expect(outboundCalls('git -c a.b=c -C repo commit -m x', '/x', false)[0]?.cwd).toBe('/x/repo');
   });
 
   test('字を出すだけの道具・読む命令は見ない', () => {
@@ -74,6 +102,8 @@ interface Fake {
   /** CheckOutbound に返す番号（的が会社の owner か gist の時だけ）。 */
   hits: string[]
   seen: { path: string, body: Record<string, unknown> }[]
+  /** この数の CheckOutbound から後は、答えずに接続を切る（応えない切れ）。 */
+  dropFrom?: number
   close: () => Promise<void>
 }
 
@@ -96,6 +126,11 @@ async function fake(): Promise<Fake> {
         return json({ owners: f.owners });
       }
       if (req.url === '/check-outbound') {
+        const n = f.seen.filter(s => s.path === 'POST /check-outbound').length;
+        if (f.dropFrom !== undefined && n >= f.dropFrom) {
+          req.socket.destroy();
+          return;
+        }
         const owner = typeof parsed.repo === 'string' ? parsed.repo.split('/')[0]?.toLowerCase() : undefined;
         const checked = parsed.gist === true || (owner !== undefined && f.owners.includes(owner));
         const text = String(parsed.text);
@@ -221,6 +256,27 @@ describe('guard の外へ出す字の分', () => {
     expect((await outboundGuard(c, 'gh gist create -', tmp('w'), 'software-engineer')).allow).toBe(false);
   });
 
+  test('長い字の後ろの切れが応えなくても、前の当たりは捨てない', async () => {
+    const f = await started();
+    f.owners = ['example-org'];
+    f.hits = ['local-3'];
+    f.dropFrom = 2;
+    const c = ctx(f.url);
+    const dir = tmp('w');
+    writeFileSync(join(dir, 'b.md'), `local-3 ${'x'.repeat(CHUNK * 2)}`);
+    const v = await outboundGuard(c, 'gh pr create -R example-org/r --body-file b.md', dir, 'software-engineer');
+    expect(!v.allow && v.reason).toMatch(/local-3/);
+  });
+
+  test('名指した file を読めない時は、会社の repo なら止め、ほかは通す', async () => {
+    const f = await started();
+    f.owners = ['example-org'];
+    const c = ctx(f.url);
+    const missing = await outboundGuard(c, 'cp a /tmp/none.md && gh pr comment 1 -R example-org/r -F /tmp/roster-outbound-none.md', tmp('w'), 'software-engineer');
+    expect(!missing.allow && missing.reason).toMatch(/読めない/);
+    expect((await outboundGuard(c, 'gh pr comment 1 -R sample2/r -F /tmp/roster-outbound-none.md', tmp('w'), 'software-engineer')).allow).toBe(true);
+  });
+
   test('役割の無い session の、会社の repo への素の git push を止める', async () => {
     const f = await started();
     f.owners = ['example-org'];
@@ -228,6 +284,11 @@ describe('guard の外へ出す字の分', () => {
     const company = repo('example-org/r');
     expect((await outboundGuard(c, 'git push origin x', company, undefined)).allow).toBe(false);
     expect((await outboundGuard(c, 'git push origin x', repo('sample2/r'), undefined)).allow).toBe(true);
+    // origin でない remote の名は、その remote の URL を引く。refspec を的と読まない。
+    const other = repo('sample2/r');
+    execFileSync('git', ['remote', 'add', 'upstream', 'https://github.com/example-org/r.git'], { cwd: other });
+    expect((await outboundGuard(c, 'git push upstream feat', other, undefined)).allow).toBe(false);
+    expect((await outboundGuard(c, 'git push origin HEAD:refs/heads/feat', company, undefined)).allow).toBe(false);
   });
 });
 
@@ -256,6 +317,27 @@ describe('roster push の分', () => {
     execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '-am', 'add'], { cwd: other, stdio: 'ignore' });
     expect(await outboundPush(c, other, head(other))).toBeUndefined();
   });
+
+  test('branch の名と、tag の名と注釈の文も当てる', async () => {
+    const f = await started();
+    f.owners = ['example-org'];
+    f.hits = ['local-7'];
+    const c = ctx(f.url);
+    const dir = repo('example-org/r');
+    const git = (...args: string[]): void => {
+      execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { cwd: dir, stdio: 'ignore' });
+    };
+    git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+    git('switch', '-q', '-c', 'local-7-fix');
+    writeFileSync(join(dir, 'a.txt'), 'b\n');
+    git('commit', '-q', '-am', 'change');
+    const sha = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: dir, encoding: 'utf8' }).trim();
+    expect(await outboundPush(c, dir, sha)).toMatch(/branch の名/);
+    git('tag', '-a', 'v1.0.0', '-m', 'see local-7');
+    expect(await outboundTag(c, dir, 'v1.0.0')).toMatch(/tag/);
+    git('tag', '-a', 'v1.0.1', '-m', 'ふつうの字');
+    expect(await outboundTag(c, dir, 'v1.0.1')).toBeUndefined();
+  });
 });
 
 describe('roster task set-owners・owners', () => {
@@ -273,9 +355,24 @@ describe('roster task set-owners・owners', () => {
     expect(status.join('')).not.toMatch(/example-org|sample2/);
   });
 
+  test('一覧が空・控えが無い時と、CEO の set-owners でなく減った時に 1 行を出す', async () => {
+    const f = await started();
+    const c = ctx(f.url);
+    expect(ownersNotice(c)[0]).toMatch(/未設定/);
+    await ownerSet(c, ['example-org', 'sample2']);
+    expect(ownersNotice(c)).toEqual([]);
+    // 口を直に書かれて減った（CEO の set-owners を通らない取り直し）。
+    f.owners = ['sample2'];
+    const status = await ownerStatus(c);
+    expect(status.join('\n')).toMatch(/前の控えより減った/);
+    // CEO が set-owners で入れ直せば消える。
+    await ownerSet(c, ['sample2']);
+    expect(ownersNotice(c)).toEqual([]);
+  });
+
   test('応えない時の status は控えを出す', async () => {
     const c = ctx(await deadUrl());
-    expect(await ownerStatus(c)).toEqual(['会社の owner: local-issues が応えず、控えも無い']);
+    expect((await ownerStatus(c))[0]).toBe('会社の owner: local-issues が応えず、控えも無い');
     mkdirSync(c.state.dir, { recursive: true });
     writeOwnersCache(c, ['example-org']);
     expect((await ownerStatus(c))[0]).toMatch(/控えは 1 つ/);
