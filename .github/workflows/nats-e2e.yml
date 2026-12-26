@@ -34,13 +34,18 @@ jobs:
           # 代入に分ける: echo の引数の $(…) が落ちても、bash -e は止まらない。
           image=$(.github/scripts/pull-image.sh "${refs%,}")
           echo "image=$image" >> "$GITHUB_OUTPUT"
-      - name: 取った image を起こす（127.0.0.1:4232）
+      - name: 取った image を起こす（127.0.0.1:4232。monitoring は 127.0.0.1:8232）
         env:
           # 取れた ref（どの registry から取ったか）。docker は、取った ref の名でしか digest の物を引けない。
           NATS_PULLED: ${{ steps.pull.outputs.image }}
         run: |
           version=$(cut -d@ -f1 .nats-version)
-          docker run -d --pull=never --name=e2e-nats -p 127.0.0.1:4232:4222 -v "$PWD/nats:/etc/nats:ro" "$NATS_PULLED" -c /etc/nats/nats-server.conf
+          # store（/data）は tmpfs に置く（AI-117）。設定の sync_interval: always で、置いた物の返りは disk への書き込みを待つ。
+          # runner の disk が 1 度止まると、返りの待ち（2 秒）を越えて試験が落ちうる（2026-12-25 の run 51828780462。
+          # この見立ては確かめていない）。file の store を使う所は変わらない。運用の container は名前つきの volume のまま。
+          # -m は monitoring の口: 時間切れで落ちた試験の後に、試験が server の様子（/varz・/jsz）を出す（mailroom-nats-e2e.test.ts）。
+          docker run -d --pull=never --name=e2e-nats -p 127.0.0.1:4232:4222 -p 127.0.0.1:8232:8222 --tmpfs /data \
+            -v "$PWD/nats:/etc/nats:ro" "$NATS_PULLED" -c /etc/nats/nats-server.conf -m 8222
           # 起きた物の版が、書いた版と同じか（起動の記録の Version の行。字のまま比べる）。
           for _ in $(seq 1 40); do docker logs e2e-nats 2>&1 | grep -q 'Server is ready' && break; sleep 0.5; done
           docker logs e2e-nats 2>&1 | grep -F "Version:  ${version#v}"
@@ -59,6 +64,7 @@ jobs:
         # $ROSTER_E2E_NATS_URL が無いと、この試験は飛ばされる（ふだんの pnpm test）。ここでは必ず渡す。
         env:
           ROSTER_E2E_NATS_URL: nats://127.0.0.1:4232
+          ROSTER_E2E_NATS_MONITOR_URL: http://127.0.0.1:8232
         run: pnpm exec vitest run test/mailroom-nats-e2e.test.ts
       - name: 起こした container の log を出す
         if: always()

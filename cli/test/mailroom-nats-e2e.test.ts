@@ -3,7 +3,7 @@
 import { jetstreamManager } from '@nats-io/jetstream';
 import { connect } from '@nats-io/transport-node';
 import { createServer, connect as tcp, type Socket } from 'node:net';
-import { describe, expect, test } from 'vitest';
+import { beforeEach, describe, expect, test } from 'vitest';
 import { mailroomContract, SHORT_LIMITS } from './mailroom-contract.ts';
 import { NatsMailroom } from '../src/mailroom/nats.ts';
 
@@ -13,8 +13,40 @@ const sleep = (ms: number): Promise<void> => new Promise((resolve) => {
 });
 /** 試験の回ごとに違う箱の名（前の回の箱と、段取りの値がぶつからないように）。 */
 const SPACE = `e2e-${process.pid}-${Date.now()}`;
+/** NATS の monitoring の口（CI の nats-e2e.yml が渡す）。無ければ、時間切れの時の様子を出さない。 */
+const MONITOR_URL = process.env.ROSTER_E2E_NATS_MONITOR_URL ?? '';
+
+/** 様子を聞く 1 回の待ち。hook の上限（vitest の hookTimeout。既定 10 秒）より十分に短くする。 */
+const DUMP_WAIT_MS = 4000;
+/**
+ * NATS に聞いて時間切れで落ちた試験の後に、その時の server の様子（/varz・/jsz）を出す（AI-117）。
+ * 2026-12-25 の run 51828780462 で、js.publish の返りが 1 度だけ 2 秒を越えて落ちたが、server の log には何も無く、
+ * 訳を決められなかった。次に起きた時に、server が何で止まっていたか（disk・stream の状態）を読めるようにする。
+ * 時間切れで落ちた時だけ出す（ふだんの log は増やさない）。拾うのは、NATS の時間切れ（TimeoutError）・それを包んだ誤り
+ * （「…が応えません: timeout」など。字に timeout を含む物）・上限の無い待ちが試験の上限を越えた物（TestTimeoutError）。
+ */
+async function dumpServerOnTimeout(errors: readonly { name?: string, message?: string }[]): Promise<void> {
+  const timedOut = errors.some(e => e.name === 'TimeoutError' || e.name === 'TestTimeoutError' || /timeout/i.test(e.message ?? ''));
+  if (MONITOR_URL === '' || !timedOut) return;
+  // 2 つを並べて聞き、どちらも DUMP_WAIT_MS で諦める（server が長く止まった回ほど、出したい物なので、hook の上限で切らせない）。
+  const at = new Date().toISOString();
+  const texts = await Promise.all(['/varz', '/jsz?streams=true&consumers=true'].map(async (path) => {
+    try {
+      const res = await fetch(`${MONITOR_URL}${path}`, { signal: AbortSignal.timeout(DUMP_WAIT_MS) });
+      return `[AI-117] 時間切れの後の NATS の ${path}（${at} に聞いた）: ${res.status}\n${await res.text()}`;
+    }
+    catch (e) {
+      return `[AI-117] 時間切れの後の NATS の ${path}（${at} に聞いた）: 読めなかった: ${e instanceof Error ? e.message : String(e)}`;
+    }
+  }));
+  for (const text of texts) console.error(text);
+}
 
 describe.skipIf(URL === '')('cli と NATS のつなぎ', () => {
+  beforeEach(({ onTestFailed }) => {
+    onTestFailed(({ task }) => dumpServerOnTimeout(task.result?.errors ?? []));
+  });
+
   mailroomContract('NATS JetStream', () => {
     const probe = new NatsMailroom(URL, SPACE, SHORT_LIMITS);
     return {
