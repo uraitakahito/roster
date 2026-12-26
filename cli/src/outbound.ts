@@ -250,8 +250,6 @@ function gitCall(words: string[], cwd: string, withPush: boolean): OutboundCall 
       break;
     }
     if (remote !== undefined && REMOTE_URL.test(remote)) {
-      // GitHub でない URL（ほかの host）へは、会社の GitHub の repo へ出ないので当てない（review-32 の提案 5 の b）。
-      if (!GITHUB_REMOTE.test(remote)) return undefined;
       const repo = repoOf(remote);
       return { kind: 'push', cwd: dir, files: [], ...(repo === undefined ? {} : { repo }) };
     }
@@ -367,8 +365,8 @@ function fileText(path: string): string | undefined {
   }
 }
 
-/** GitHub の remote の URL（`https://github.com/…`・`git@github.com:…`・`ssh://git@github.com/…`）。 */
-const GITHUB_REMOTE = /^(?:[a-z][a-z0-9+.-]*:\/\/(?:[^@/]+@)?|[^@/:\s]+@)?github\.com[:/]/i;
+/** 手元の path・file の remote（`/srv/git/r.git`・`../r`・`file:///…`）。網の URL（REMOTE_URL の形）でない物。 */
+const LOCAL_REMOTE = (url: string): boolean => /^file:\/\//i.test(url) || !REMOTE_URL.test(url);
 
 /** folder の、remote の URL（無ければ undefined）。 */
 function remoteUrl(ctx: Pick<Context, 'exec'>, cwd: string, remote: string): string | undefined {
@@ -417,10 +415,10 @@ const UNREADABLE = (files: string[], where: string): string =>
 export async function outboundGuard(ctx: Pick<Context, 'env' | 'clients' | 'exec'>, command: string, cwd: string, role: string | undefined): Promise<Verdict> {
   for (const call of outboundCalls(command, cwd, role === undefined)) {
     if (call.kind === 'push') {
-      // 的が URL なら、outboundCalls が GitHub の物だけを残した。remote の名なら、その URL が GitHub でない（手元の path・ほかの host）時は当てない
-      // （会社の GitHub の repo へ出ないため。review-32 の提案 5 の b）。
+      // remote の名の URL が手元の path・file の remote なら、網へ出ないので当てない（review-32 の提案 5 の b）。ほかの host は、GitHub Enterprise
+      // （*.ghe.com・自前の host）かを字で見分けられないので、みな当てる（閉じる側。review-33）。
       const url = call.repo === undefined ? remoteUrl(ctx, call.cwd, call.remote ?? upstreamRemote(ctx, call.cwd)) : undefined;
-      if (url !== undefined && !GITHUB_REMOTE.test(url)) continue;
+      if (url !== undefined && LOCAL_REMOTE(url)) continue;
       const repo = call.repo ?? repoOf(url);
       const allowed = await allowedOwners(ctx);
       if (allowed === undefined) return { allow: false, reason: UNKNOWN(ctx, 'local-issues が応えない', `素の git push で ${repo ?? 'remote'} `) };

@@ -424,13 +424,17 @@ describe('roster task allow-owners・owners', () => {
 });
 
 describe('push の分の止めない形（review-32 の提案 5）', () => {
-  test('TPM の素の push は、GitHub でない remote なら当てない', async () => {
+  test('TPM の素の push は、手元の path・file の remote なら当てない。網の host はみな当てる（review-33）', async () => {
     const c = ctx(await deadUrl());
     const dir = tmp('local');
     execFileSync('git', ['init', '-q', '-b', 'main'], { cwd: dir });
     execFileSync('git', ['remote', 'add', 'origin', '/srv/git/r.git'], { cwd: dir });
+    execFileSync('git', ['remote', 'add', 'file', 'file:///srv/git/r.git'], { cwd: dir });
+    execFileSync('git', ['remote', 'add', 'ghe', 'https://example-org.ghe.com/o/r.git'], { cwd: dir });
     expect((await outboundGuard(c, 'git push origin x', dir, undefined)).allow).toBe(true);
-    expect((await outboundGuard(c, 'git push https://gitlab.example.com/o/r.git x', dir, undefined)).allow).toBe(true);
+    expect((await outboundGuard(c, 'git push file x', dir, undefined)).allow).toBe(true);
+    expect((await outboundGuard(c, 'git push ghe x', dir, undefined)).allow).toBe(false);
+    expect((await outboundGuard(c, 'git push https://git.example.com/o/r.git x', dir, undefined)).allow).toBe(false);
     expect((await outboundGuard(c, 'git push https://github.com/o/r.git x', dir, undefined)).allow).toBe(false);
   });
 
