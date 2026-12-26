@@ -150,7 +150,7 @@ function must<T>(answer: Answer<T>): { body: T, text: string } {
 
 /**
  * セッションのパネルの URL（時系列の画面の `?session=<id>`）。画面は画面のサーバーにある（`board` は callboardUrl の値。castlist は 2.0.0 から画面を持たない）。
- * 期間は付けない（パネルが、そのセッションの登場から退場で窓を決める）。callboard 5.1.0 から引数は session（前の引数 actor は 308 で送られる）。
+ * 期間は付けない（パネルが、そのセッションの登場から退場で窓を決める）。callboard 5.1.0 から引数は session（前の引数 actor は、lightboard の時系列の画面では送られない）。
  */
 export const sessionUrl = (board: string, id: string): string => `${board}/timeline?session=${encodeURIComponent(id)}`;
 
