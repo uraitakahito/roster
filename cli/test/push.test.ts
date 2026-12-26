@@ -720,6 +720,20 @@ describe('重い確かめの重なりを待つ（t-7pju）', () => {
     expect(remoteSha(r, 'refs/heads/b')).toBeUndefined();
   });
 
+  test('前の確かめが落ちた後に待ちが上限を過ぎたら、落ちを捨てずに 10 で返し、流していない確かめの数を出す', () => {
+    const r = repo([{ name: 'one', run: FAIL }, { name: 'two', run: PASS }, { name: 'three', run: PASS }]);
+    const w = worldOf(r);
+    // one の前は空き、その後は vitest が 3 本のまま。
+    let calls = 0;
+    w.procs.list = () => (++calls === 1 ? [] : vitests(3));
+    const res = push(r.ctx, { cwd: r.work, waitSleep: ms => w.pass(ms) });
+    expect(res.code).toBe(PUSH_EXIT.failed);
+    expect(res.lines).toContain('残りの確かめ 2 つは、重い確かめの重なりを待つ上限を過ぎたので流していない');
+    expect(res.lines.at(-1)).toMatch(/^push していない: 確かめ 1 つが落ちた（one）/);
+    expect(res.lines.some(l => l.startsWith('push していない: 待ちの上限'))).toBe(false);
+    expect(r.records()[0]).toMatchObject({ result: 'failed', code: 10, checks: [{ name: 'one', code: 3 }], waited: { seconds: 3600 } });
+  });
+
   test('確かめを流さない push（宣言の無い repo の --no-checks）は待たない', () => {
     const r = repo();
     worldOf(r).procs.listed = vitests(5);

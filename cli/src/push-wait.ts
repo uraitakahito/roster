@@ -134,9 +134,11 @@ function span(ms: number): string {
   return s >= 60 ? `${Math.floor(s / 60)} 分${s % 60 === 0 ? '' : ` ${s % 60} 秒`}` : `${s} 秒`;
 }
 
-/** 今、待つ訳を見る。 */
-function look(deps: PushWaitDeps): Reason | undefined {
-  const count = countHeavy(deps.procs.list(), deps.procs.self);
+/** 今、待つ訳を見る。unread は、process を読めなかった（ps が答えない。数えは 0 本として流す）。 */
+function look(deps: PushWaitDeps, onUnread: () => void): Reason | undefined {
+  const rows = deps.procs.list();
+  if (rows === undefined) onUnread();
+  const count = countHeavy(rows ?? [], deps.procs.self);
   const parts: string[] = [];
   const signs: string[] = [];
   const over = (Object.keys(count) as HeavyKind[]).filter(k => count[k].length >= HEAVY_LIMIT[k]);
@@ -173,6 +175,8 @@ export class PushWait {
   /** 待てる残り（ms）。 */
   private budget = WAIT_LIMIT_MS;
   private extended = false;
+  /** ps が読めなかったと、もう出したか。 */
+  private unreadSaid = false;
   /** push 1 回で待った長さ（ms）。 */
   waitedMs = 0;
   /** 出した行（記録に残す）。 */
@@ -190,8 +194,20 @@ export class PushWait {
   }
 
   /** 次の確かめ（名）を流してよくなるまで待つ。 */
-  room(next: string): WaitResult {
-    let reason = look(this.deps);
+  room(next: string, timedOutBefore?: string): WaitResult {
+    // ps が読めない時は、待たずに流し、push 1 回に 1 度だけそう出す（黙って数えずに流すと、重なっても訳を追えない。review-3 の提案 3）。
+    // 待たない訳: ps が壊れたままだと、みなの push が止まる。許しの枠は見る。
+    const unread = (): void => {
+      if (this.unreadSaid) return;
+      this.unreadSaid = true;
+      this.say(`process を数えられなかった（ps が答えない）。vitest・cargo は数えずに、次の確かめ ${next} を流す（push を待たせる枠は見る）`);
+    };
+    const hint = timedOutBefore === undefined ? '' : `（前の確かめ ${timedOutBefore} は時間切れで止めた。止めきれなかった孫は親が替わるので、その残り物を数えていることがある。ps -p <pid> で見る）`;
+    const looked = (): Reason | undefined => {
+      const r = look(this.deps, unread);
+      return r === undefined || hint === '' || !r.text.startsWith('ほかの重い確かめ') ? r : { ...r, text: `${r.text}${hint}` };
+    };
+    let reason = looked();
     if (reason === undefined) return { kind: 'room', waitedMs: 0, lines: [] };
     const start = this.deps.now().getTime();
     let shown: string | undefined;
@@ -219,7 +235,7 @@ export class PushWait {
       this.deps.sleep(step);
       const after = this.deps.now().getTime();
       this.budget -= after - at;
-      const again = look(this.deps);
+      const again = looked();
       if (again === undefined) {
         const waited = after - start;
         this.waitedMs += waited;

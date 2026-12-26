@@ -583,15 +583,24 @@ export function push(ctx: Context, options: PushOptions): PushResult {
   if (checks !== undefined) {
     const logDir = join(ctx.state.dir, 'push', `${at.toISOString().replace(/[:.]/g, '-')}-${key ?? 'tpm'}`);
     mkdirSync(logDir, { recursive: true });
+    let waitedOut: { line: string, reason: string } | undefined;
     for (const check of checks) {
-      const room = gate.room(check.name);
+      // 前の確かめが時間切れなら、待つ行にそう添える（spawnSync は直の子だけを止めるので、孫の vitest・cargo は親が替わって残り、ほかの物と数えられる。review-3 の指摘 2）。
+      const last = results.at(-1);
+      const room = gate.room(check.name, last?.timedOut === true ? last.name : undefined);
       if (room.kind === 'timedOut') {
-        lines.push(room.lines.at(-1) as string);
-        return finish({ repo, target, sha, checks: results.map(brief), code: PUSH_EXIT.waitedOut, result: 'waited-out', reason: `待ちの上限を過ぎた: ${room.reason}`, ...waited(), ...configDiff }, lines);
+        waitedOut = { line: room.lines.at(-1) as string, reason: room.reason };
+        break;
       }
       const r = runCheck(root, logDir, check, ctx.now);
       results.push(r);
       lines.push(`${r.code === 0 ? '通った' : '落ちた'}: ${r.name}（終了コード ${r.code}・${secs(r.seconds)}）`);
+    }
+    // 待ちの上限を過ぎても、前の確かめの落ちが在れば、落ちを先に返す（10。打ち直しても同じ落ちで待つだけなので。review-3 の指摘 1）。
+    const skipped = waitedOut === undefined ? 0 : checks.length - results.length;
+    if (waitedOut !== undefined && results.every(r => r.code === 0)) {
+      lines.push(waitedOut.line);
+      return finish({ repo, target, sha, checks: results.map(brief), code: PUSH_EXIT.waitedOut, result: 'waited-out', reason: `待ちの上限を過ぎた: ${waitedOut.reason}`, ...waited(), ...configDiff }, lines);
     }
     const failed = results.filter(r => r.code !== 0);
     if (failed.length > 0) {
@@ -599,6 +608,7 @@ export function push(ctx: Context, options: PushOptions): PushResult {
       // 根で流す確かめ（site:check が docs-site の依存を使う、など）も拾うため、dir の直下の folder も見る（t-fcp8 の result-2）。
       const bare = [...new Set(checks.filter(c => failed.some(f => f.name === c.name)).flatMap(c => bareDeps(root, c.dir ?? '.')))];
       if (bare.length > 0) lines.push('', `注意: ${bare.join('・')} に node_modules が無い（作ったばかりの worktree なら、依存を入れてから打ち直す。入れ方は repo の設定の push の欄の注）`);
+      if (skipped > 0) lines.push('', `残りの確かめ ${skipped} つは、重い確かめの重なりを待つ上限を過ぎたので流していない`);
       lines.push('', `push していない: 確かめ ${failed.length} つが落ちた（${failed.map(r => r.name).join('・')}）。直して commit し、もう 1 度 roster push`);
       const records = results.map((r): PushCheckRecord => r.code === 0 ? brief(r) : failedRecord(r, checks.find(c => c.name === r.name), root));
       return finish({ repo, target, sha, checks: records, untrackedTests, code: PUSH_EXIT.failed, result: 'failed', ...waited(), ...configDiff }, lines);

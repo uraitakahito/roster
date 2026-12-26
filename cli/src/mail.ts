@@ -58,8 +58,8 @@ export interface Procs {
   info(pid: number): ProcInfo | undefined
   /** 終わるよう合図（SIGTERM）を送る。もう居なくても誤りにしない。 */
   stop(pid: number): void
-  /** みなの process（1 つの写し）。読めない時は空（roster push の待ち（push-wait.ts）が、重い確かめを数える）。 */
-  list(): ProcRow[]
+  /** みなの process（1 つの写し）。ps が落ちた・答えない時は undefined（roster push の待ち（push-wait.ts）が、重い確かめを数える。読めなかったと 1 行出す）。 */
+  list(): ProcRow[] | undefined
 }
 
 /** ps に 1 つ聞く。居ない・聞けない時は undefined。時刻の字が locale で替わらないように、LC_ALL=C で聞く。 */
@@ -96,7 +96,7 @@ export const realProcs: Procs = {
       out = execFileSync('ps', ['-axo', 'pid=,ppid=,args='], { encoding: 'utf8', env: { ...process.env, LC_ALL: 'C' }, stdio: ['ignore', 'pipe', 'ignore'], timeout: 5000, maxBuffer: 64 * 1024 * 1024 });
     }
     catch {
-      return [];
+      return undefined;
     }
     return out.split('\n').flatMap((line) => {
       const m = /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line);

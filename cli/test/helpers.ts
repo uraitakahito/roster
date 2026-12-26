@@ -556,10 +556,10 @@ export class FakeProcs implements Procs {
     this.alive.delete(pid);
   }
 
-  /** list() が返す process の並び（roster push の待ちの試験が入れる。既定は空で、push は待たない）。 */
-  listed: ProcRow[] = [];
+  /** list() が返す process の並び（roster push の待ちの試験が入れる。既定は空で、push は待たない。undefined は ps が読めない）。 */
+  listed: ProcRow[] | undefined = [];
 
-  list(): ProcRow[] {
+  list(): ProcRow[] | undefined {
     return this.listed;
   }
 }

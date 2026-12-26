@@ -228,4 +228,22 @@ describe('待つ輪', () => {
     expect(r.kind).toBe('room');
     expect(state.printed[0]).toContain('許しの記録の読めない行 1 つ');
   });
+
+  test('ps が読めない時は、push 1 回に 1 度だけそう出し、数えずに流す（枠は見る）', () => {
+    const { gate, state } = fake();
+    state.rows = undefined as unknown as ProcRow[];
+    expect(gate.room('one').kind).toBe('room');
+    expect(gate.room('two').kind).toBe('room');
+    expect(state.printed).toEqual(['process を数えられなかった（ps が答えない）。vitest・cargo は数えずに、次の確かめ one を流す（push を待たせる枠は見る）']);
+    expect(state.slept).toEqual([]);
+  });
+
+  test('前の確かめが時間切れなら、数えで待つ行に、その残り物かもしれないと添える', () => {
+    const { gate, state } = fake(vitests(2));
+    state.onSleep = () => {
+      state.rows = [];
+    };
+    gate.room('cli-test', 'cli-lint');
+    expect(state.printed[0]).toContain('vitest 2 本: pid 1000・1001）（前の確かめ cli-lint は時間切れで止めた。止めきれなかった孫は親が替わるので、その残り物を数えていることがある。ps -p <pid> で見る）。次の確かめ cli-test の前');
+  });
 });
