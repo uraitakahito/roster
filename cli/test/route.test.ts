@@ -7,9 +7,9 @@ import { describe, expect, test } from 'vitest';
 import { inputTimeBetween, ownInputTimeFile, recordInputTime } from '../src/commands/input-time.ts';
 import { mailPrompt, REWAIT_SIGN, WAKE_SIGN } from '../src/commands/mail.ts';
 import { messageRecordsSettled } from '../src/commands/message-record.ts';
-import { answer, askDevops, askCeo, askTpm, dismiss, notify, reportEnd, wait, type Sent } from '../src/commands/messages.ts';
+import { answer, askDevops, askCeo, askTpm, dismiss, notify, reportDone, reportEnd, wait, type Sent } from '../src/commands/messages.ts';
 import { askDirector, instruct } from '../src/commands/director-route.ts';
-import { writeRole } from '../src/roster.ts';
+import { requireRole, writeRole } from '../src/roster.ts';
 import { pagePut } from '../src/commands/page.ts';
 import { hello } from '../src/commands/role-side.ts';
 import { CAUSE_WINDOW_MS, RELAYED_FILE, type Relayed } from '../src/commands/route.ts';
@@ -137,6 +137,30 @@ describe('DevOps Engineer メンバーへの依頼書の元の頼み（使われ
     await assign(w.tpm, DEVOPS, { ...options, noCause: true });
     const brief = last(w, 'brief', true);
     expect(routeOf(brief)).toEqual({ routeId: brief.id, causeBy: 'opened' });
+  });
+
+  test('t-dpmf の形: --no-cause・--for で送った続きの【brief】も、【done】で済む（旗は道だけを決め、済んだかの数えを変えない）。名乗りを打ち直しても済んだまま', async () => {
+    const w = await started();
+    const options = { role: 'devops-engineer' as const, title: '置き場', wait: 0 };
+    await assign(w.tpm, DEVOPS, { ...options, brief: BRIEF, noCause: true });
+    writeRole(w.tpm, { ...requireRole(w.tpm, DEVOPS), launch: 'launch-devops' });
+    const devops = (): Context => ({ ...w.devops(), env: { ...w.devops().env, ROSTER_LAUNCH: 'launch-devops' } });
+    await hello(devops());
+    const done = async (summary: string): Promise<void> => void await reportDone(devops(), { kind: 'result', summary, remaining: 'なし', decisions: 'なし', points: [] });
+    await done('brief-1');
+    // --no-cause の続きの【brief】
+    await assign(w.tpm, DEVOPS, { ...options, brief: BRIEF.replace('brief-1', 'brief-2'), noCause: true });
+    await done('brief-2');
+    // --for で【ask-devops】を名指した続きの【brief】
+    await askDevops(w.se, { what: '画面を起こす', why: '見えない', urgent: false });
+    await assign(w.tpm, DEVOPS, { ...options, brief: BRIEF.replace('brief-1', 'brief-3'), for: last(w, 'ask-devops').id });
+    expect(last(w, 'brief').causeBy).toBe('named');
+    await done('brief-3');
+    // 名乗りを打ち直しても（2026-12-26 の DevOps）、前の【done】は数えたまま。続きの【brief】は、旗を付けずに送れる
+    w.pass(60_000);
+    await hello(devops());
+    await assign(w.tpm, DEVOPS, { ...options, brief: BRIEF.replace('brief-1', 'brief-4'), noCause: true });
+    expect(last(w, 'brief').settle).toBe('none');
   });
 
   test('古い問いは候補にしない: 道の欄の無い前の版の行・24 時間より前の行・送った後に【dismiss】の出た Key の行', async () => {

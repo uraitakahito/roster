@@ -5,7 +5,7 @@ import { WAIT } from '../src/protocol.ts';
 import { hello, inboxNow } from '../src/commands/role-side.ts';
 import { deliveredLines } from '../src/mail.ts';
 import { assign, close, roles } from '../src/commands/tpm-side.ts';
-import { requireRole } from '../src/roster.ts';
+import { requireRole, writeRole } from '../src/roster.ts';
 import { readIncidents } from '../src/incidents.ts';
 import { cancelledApi, jobUrl, runId, runUrl, type RunName } from './cancelled-runs.ts';
 import { BRIEF, finish, MAIN_PASSED, mainRun, REVIEW_NONE, world, type World } from './helpers.ts';
@@ -920,6 +920,45 @@ describe('入口の検査: TPM メンバーが送って済んでいない物（d
     await reportDone(w.se, { kind: 'result', summary: '2 つ目', remaining: 'なし', decisions: 'なし', points: [] });
     await expect(dismiss(w.tpm, 't-x7k2', { handover: false, supersede: true })).rejects.toThrow('t-x7k2 のメンバーに、済んでいない物はありません。--supersede を付けずに打ってください');
     await expect(assign(w.tpm, 't-x7k2', { role: 'software-engineer', brief: B5, wait: 0, after: true })).rejects.toThrow(/済んでいない物はありません。--after/);
+  });
+
+  test('t-dpmf の形: メンバーが roster hello を打ち直しても、その前の【done】で済んだ依頼書は済んだまま（名乗った時刻を上書きしない）', async () => {
+    const w = await started();
+    const first = requireRole(w.tpm, 't-x7k2').helloAt;
+    await reportDone(w.se, { kind: 'result', summary: 'brief-1', remaining: 'なし', decisions: 'なし', points: [] });
+    w.pass(60_000);
+    await hello(w.se);
+    expect(requireRole(w.tpm, 't-x7k2').helloAt).toBe(first);
+    expect(await assign(w.tpm, 't-x7k2', { role: 'software-engineer', brief: B4, wait: 0 })).toEqual(['送った: 【brief】→ file:1（相手の手が空いた時に届く。送り直さない）']);
+  });
+
+  test('t-dpmf の形: 起こしの id が行と名簿にあれば、名乗った時刻が後ろにずれた名簿の行でも、今のメンバーの【done】で済む（前の起こしの【done】では済まない）', async () => {
+    const w = await started();
+    // 2026-12-26 の DevOps の行と同じく、起こした時の依頼書の欄（firstBrief）は無い（その見た時刻も名乗った時刻から引くため、ここでは外す）
+    const row = { ...requireRole(w.tpm, 't-x7k2'), launch: 'launch-now' };
+    delete row.firstBrief;
+    writeRole(w.tpm, row);
+    const now = w.role('t-x7k2', 'file:1', { ROSTER_LAUNCH: 'launch-now' });
+    await assign(w.tpm, 't-x7k2', { role: 'software-engineer', brief: B4, wait: 0 });
+    // 前の起こし（launch-old）の【done】は、時刻が名乗りより後でも、今のメンバーの物に数えない
+    await reportDone(w.role('t-x7k2', 'file:1', { ROSTER_LAUNCH: 'launch-old' }), { kind: 'result', summary: '前の起こし', remaining: 'なし', decisions: 'なし', points: [] });
+    await expect(assign(w.tpm, 't-x7k2', { role: 'software-engineer', brief: B5, wait: 0 })).rejects.toThrow(/【done】が返っていない依頼書: brief-4/);
+    await reportDone(now, { kind: 'result', summary: 'brief-4', remaining: 'なし', decisions: 'なし', points: [] });
+    // 前の版の roster hello の打ち直しで、名乗った時刻が【done】より後に動いた名簿の行（2026-12-26 の DevOps の行）
+    w.pass(60_000);
+    writeRole(w.tpm, { ...requireRole(w.tpm, 't-x7k2'), helloAt: w.tpm.now().toISOString() });
+    expect(await assign(w.tpm, 't-x7k2', { role: 'software-engineer', brief: B5, wait: 0 })).toEqual(['送った: 【brief】→ file:1（相手の手が空いた時に届く。送り直さない）']);
+  });
+
+  test('t-dpmf の形: 済んでいない依頼書が多い時、--after・--supersede の本文には 5 件と残りの数だけを載せる', async () => {
+    const w = await started();
+    const b = (n: number): string => B4.replace('brief-4', `brief-${n}`);
+    for (const n of [2, 3, 4, 5, 6]) await assign(w.tpm, 't-x7k2', { role: 'software-engineer', brief: b(n), wait: 0, after: true });
+    expect(texts(w, 'file:1').at(-1)).toBe(`【brief】${b(6)} brief-1（${BRIEF}）・${[2, 3, 4, 5].map(n => `brief-${n}（${b(n)}）`).join('・')}を済ませてから、これをする`);
+    await assign(w.tpm, 't-x7k2', { role: 'software-engineer', brief: b(7), wait: 0, after: true });
+    expect(texts(w, 'file:1').at(-1)).toBe(`【brief】${b(7)} brief-1（${BRIEF}）・${[2, 3, 4, 5].map(n => `brief-${n}（${b(n)}）`).join('・')}・ほか 1 件（みなで 6 件）を済ませてから、これをする`);
+    await assign(w.tpm, 't-x7k2', { role: 'software-engineer', brief: b(8), wait: 0, supersede: true });
+    expect(texts(w, 'file:1').at(-1)).toBe(`【brief】${b(8)} 取り消す: brief-1（${BRIEF}）・${[2, 3, 4, 5].map(n => `brief-${n}（${b(n)}）`).join('・')}・ほか 2 件（みなで 7 件）`);
   });
 
   test('最初の依頼書（roster hello で受けた物）も、【done】が無ければ dismiss は止まり、あれば通る', async () => {
