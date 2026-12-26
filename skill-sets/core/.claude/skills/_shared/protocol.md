@@ -110,7 +110,7 @@ Auditor（監査のメンバー。居場所の題 `Audit` で CEO が起こす�
 - 返事の要らない知らせは、問い（【ask-director】・`--waiting-for` の【instruct】）で送らない。TPM メンバーは `roster report director "<本文>" --no-reply`、Director は `--waiting-for` を外した `roster instruct`（【director-notify】）で送る（本文に返事の要らない字があれば、問いの命令が断る。上の「TPM メンバーへ」の表の下）。
 - Director の答え・知らせ（【director-notify】）は、CEO の決定・承認の代わりにはならない。CEO への確認（【ask-ceo】）は、メンバーからも、組織の上の Director へじかに届き、Director が `roster answer <Key>` で確認を送ったメンバーへ返す（前の取り次ぎ `--relay`・`--from-director` は外した。t-wr54）。
 - 打てるのは TPM 側の行だけ。`ask director`・`report director` は行の `boss` が Director の部下の TPM メンバーだけ、`instruct` は Director だけで、宛先は自分を `boss` に持つ部下だけ（違えば命令が断る）。
-- **止め**: 2 人の間で 1 時間に 40 通（両向き）に届くか、相手から渡された物にすぐ応えた送り（その間に人の入力もほかの受け取りも無い送り）が両向きで 6 回続くと、命令が両向きを止めて台帳に書く。戻すのは CEO の言葉（`roster director-route on <相手の Key> --ceo "<言葉>"`）。見るのは `roster director-route list`。
+- **止め**: 止めるのは CEO の言葉だけ（`roster director-route off <相手の Key> --ceo "<言葉>"`。両向きを止める）。戻すのも CEO の言葉（`roster director-route on <相手の Key> --ceo "<言葉>"`）。命令が送りの数で止める決まりは無い（1 時間 40 通・往復 6 回の止めは CEO の決めで外した。2026-12-26 t-4nec）。答えの無い頼み・直近を見るのは `roster director-route list`。
 
 ## 状態
 

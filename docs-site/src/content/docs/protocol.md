@@ -478,14 +478,9 @@ CEO が答えるまでの長さを、命令が測れるようにする（t-2wz9�
 - CEO の決定を伝える時は、決定を写した【answer】の id と、その【answer】の「」1 つの中の原文を付ける。原文が「」の中とまるごと合う時だけ通し（部分の一致は断る）、「照らした: 組織の送った記録の【answer】と合う（<id>・<時刻>）」の行を足す。付けなければ「CEO の決定の照らし: 無し」と足す。本文に「照らし」と「:」「：」の続く字は書かせない。
 - 本文の終わりに、起こし直す前の TPM メンバーにも分かる返し方を足す。
 
-**回り続けの止め**（2 人ずつ。組織の 1 つの `log.jsonl` の上で数える）
+**止める・戻す・見る**（2 人ずつ）: `roster director-route off|on|list <Key>`。止めるのは CEO の言葉の off だけで、両向きの送りを断る（止めの印 `director-route/off-<2 人の Key の組>.jsonc`）。戻すのは CEO の言葉の on（off・on は `--ceo "<CEO の言葉>"` が要る。記録は `director-route/switches.jsonl`）。list は、止めの印・答えの無い頼み・届かなかった物・直近 10 通・2 週の送りの数を出す（Director は Key を書かなければ部下をみな出す）。
 
-| 止め | 決め方 |
-|---|---|
-| 1 時間に 40 通（両向き） | 2 人の行（見出し 4 つ）を数える（`OTHER_TPM_LIMIT`）。届けば、その 1 通を断り、止めの印（`director-route/off-<2 人の Key の組>.jsonc`）を立て、台帳に 1 件書く（種類 efficiency・tag `other-tpm`）。戻した後は、戻した時から数える |
-| 続けての往復 6 回（両向き） | 送る時に、自分へ最後に渡した物（`delivered.jsonl`。渡し直しは数えない）が相手の送った物で、人の入力の回に一緒に渡った物でなく、その後に人の入力（`ceo-input/<Key>.jsonc`）が無ければ、すぐ応えた送りとして行に `quick: true` を書く。2 人の行の終わりから続く `quick` の行と、この送りで 6 回（`STREAK_LIMIT`）に届けば止める |
-
-止める・戻す・見るは `roster director-route off|on|list <Key>`（off・on は `--ceo "<CEO の言葉>"` が要る。命令が止めた時も、戻すのは on だけ。記録は `director-route/switches.jsonl`）。list は、止めの印・この 1 時間の数・続けての往復・答えの無い頼み・届かなかった物・直近 10 通・2 週の数えを出す（Director は Key を書かなければ部下をみな出す）。
+前は、命令が数で止める決まり（1 時間に 40 通・すぐ応えた往復が 6 回続く）があった。CEO が要らないと決めたので外した（2026-12-26 t-4nec）。前の版で命令が立てた止めの印（`by` が `limit`・`streak`）は読まない。前の行の `quick: true` と、台帳の tag `other-tpm` の件は、記録として残る。
 
 **CEO への確認**: メンバーも部下の TPM メンバーも、CEO への確認（【ask-ceo】）は組織の上の TPM 側の行（Director）へ届く。Director が CEO に聞き、`roster answer <Key>` で、確認を送ったメンバーへじかに返す（前の取り次ぎ `--relay`・`--from-director` は外した。t-wr54）。
 
@@ -555,7 +550,7 @@ Tech Lead メンバー（役割 `tech-lead`。題は `Lead <課題の Key>: <短
 - **断る物**（`roster member add`）: Tech Lead メンバーでない Claude Code の session・名の形（英小文字・数字・`-`）・名 `staff`（Staff Engineer メンバーの Key とぶつかる）・もう居るメンバー・上限（名簿の `members`、無ければ 5。古い値が 5 を超えていても 5）を超える分。上限は、今の名簿に居る repo のメンバーで数える（落ちたメンバーを同じ名で起こし直すのは数えない）。
 - **TPM メンバーの命令**: `roster assign` と `roster dismiss` は、repo のメンバーを断る（名簿の行に親の課題があり、Staff Engineer メンバーでない行。Key の形では見ないので、点を含む課題の Key は今までどおり振れる）。`roster close <課題の Key>` は、残った repo のメンバーも一緒に閉じる。`roster roles` は、居場所の無い repo のメンバーに、Tech Lead メンバーの命令（`roster member add`・`roster member close`）を案内する（repo のメンバーを親の課題にまとめて出す並べ替えは、していない。名簿は Key の順なので、親の課題の次に並ぶ）。`roster assign` は、動いているメンバーと違う `--role` を受けると止まる（名簿は Key 1 つに 1 行なので、役割を替えたつもりの依頼書が今のメンバーに届く。役割を替えるなら、`roster dismiss <Key> --handover` → 【end】 → `roster close <Key>` の後に振る）。
 - **名乗り**: repo のメンバーの `roster hello` は、課題の Key（親の課題）・名簿の Key・Tech Lead メンバーの題を返す。ページは、親の課題の folder に置かれる。
-- **【copy】**（t-wr54）: メンバーの【ask-ceo】は組織の Director へじかに届き、命令が同じ時に、送ったメンバーの班の TPM メンバーへ【copy】（写し。返事は要らない）を送る。Director の【answer】も、班の TPM メンバーへ返事の要らない【director-notify】で写す（この写しは、Director との道の止めの数えに入れない）。
+- **【copy】**（t-wr54）: メンバーの【ask-ceo】は組織の Director へじかに届き、命令が同じ時に、送ったメンバーの班の TPM メンバーへ【copy】（写し。返事は要らない）を送る。Director の【answer】も、班の TPM メンバーへ返事の要らない【director-notify】で写す（この写しは、`director-route list` の数え・直近と、答えの組に入れない）。
 - **上へ送る先**: repo のメンバーの【done】【merged】【doc-fix】【end】は、TPM メンバーでなく、親の課題の Tech Lead メンバーへ届く（`cli/src/commands/messages.ts` の `bossOf`。送る関数・2 度送りの検査・箱へ置けるかの検査の 3 か所が、これで宛先を引く）。Tech Lead メンバーが無ければ、送らず・記録も書かずに止まり、`roster ask tpm` を案内する。【incident】【ask-devops】【ask-tpm】【note】は、repo のメンバーからも TPM メンバーへ届く。【done】の後の状態は `回答待ち(Lead): 次の依頼`、【end】の後は `回答待ち(Lead): メンバーを閉じる`。
 - **依頼書の数え**: repo のメンバーでは、「仕事を振る者が送った物」を、記録の行の送り手のメンバーの Key（`sender`）が親の課題の Key かで見分ける（Tech Lead メンバーの題は替わりうるので、題の字では見ない。`fromAssigner`）。Tech Lead メンバーが送る行の Key は、受け手の repo のメンバーの Key（TPM メンバーの送りと同じ）。ほかのメンバーは、今までどおり送り手の題が TPM メンバーの題かで見る。届かないまま終わった物（渡せない・期限切れ）を記録するのは、TPM メンバーの命令の片付けだけなので、Tech Lead メンバーの検査に「届かないまま終わった」と出るのは、その後。
 - **終わり方**: Tech Lead メンバーの【end】は、repo のメンバーが名簿に残っていれば断る（メンバーごとに `roster member dismiss` → 【end】 → `roster member close`）。

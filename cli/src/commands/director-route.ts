@@ -2,35 +2,19 @@
 // 組織の状態の folder は 1 つなので、送りは組織の箱の、相手の名簿の行の受け手に置く（ほかのメンバーへの送りと同じ口）。宛先は名簿の行の Key と boss で決める:
 // 部下の TPM メンバー（役 tpm）の上は boss の Director（役 director）で、Director は自分を boss に持つ部下の TPM メンバーへ送る。
 // 4 つの見出し（【ask-director】【report-director】【instruct】【director-notify】）と頭の字で、指示・問い・答え・知らせを読み分ける。
-// 2 人の間の止め（1 時間に OTHER_TPM_LIMIT 通・すぐ応えた送りが STREAK_LIMIT 回続く）は、組織の 1 つの log.jsonl の上で数え、戻すのは CEO の言葉の director-route on。
+// 2 人の間の送りを止めるのは、CEO の言葉の director-route off だけ（戻すのは on）。命令が数で止める決まり（1 時間 40 通・すぐ応えた往復 6 回）は外した（CEO の決め 12-26。t-4nec）。
 import type { Context } from '../context.ts';
-import { addIncident, readIncidents } from '../incidents.ts';
-import { deliveredLines, ENDED_FILE, recipientName, type EndedLine } from '../mail.ts';
-import { partyOf, selfParty } from '../party.ts';
+import { ENDED_FILE, type EndedLine } from '../mail.ts';
+import { partyOf } from '../party.ts';
 import { allRoles, CEO_BOSS, isAlive, readRole, requireRole, requireTpmSide, sweepsOrg, type RoleRecord } from '../roster.ts';
 import { rowKeyOf, tpmRoleOf } from '../self.ts';
 import { TpmError } from '../skill-sets.ts';
 import { refuseOneway } from '../oneway-words.ts';
-import { ownInputTimeFile, type InputTime } from './input-time.ts';
 import { tidyMail } from './mail.ts';
 import { assertRead, toDirectorRoute, wait, type RouteHeading, type Sent } from './messages.ts';
 import { chooseCause, replyRoute } from './route.ts';
-import { incidentWork, sendWork } from './work.ts';
 import { ceoField, currentValue, sentLog } from '../renamed.ts';
 
-/**
- * 2 人の間で、1 時間に送ってよい数（両向きと、みなの見出しを合わせて）。越える 1 通を断り、送りを止める（止めの印を立てる）。
- * 前は 20（12-24）。続けての往復の線（{@link STREAK_LIMIT}）が入ったので 40（CEO の決め 12-25。t-sgnw の plan-18 の 2 の B）。
- */
-export const OTHER_TPM_LIMIT = 40;
-/** 続けての往復の線: 相手から渡された物にすぐ応えた送り（Sent の quick）が、2 人の間で両向き合わせてこの数だけ続くと止める（CEO の決め 12-25）。 */
-export const STREAK_LIMIT = 6;
-/** list が続けての往復の最も長い数を数える間（ミリ秒。1 週）。 */
-const STREAK_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
-/** 1 時間の数を数える間（ミリ秒）。 */
-const LIMIT_WINDOW_MS = 60 * 60 * 1000;
-/** 止めに当たった件を数える tag。 */
-export const OTHER_TPM_TAG = 'other-tpm';
 /** list が数える間（ミリ秒。2 週）。 */
 const COUNT_WINDOW_MS = 14 * 24 * 60 * 60 * 1000;
 
@@ -40,12 +24,12 @@ const CHECK_WORDS = /照らし[^\s:：]{0,4}[:：]/u;
 /** Director との道の見出し。 */
 const ROUTE: ReadonlySet<string> = new Set(['ask-director', 'report-director', 'instruct', 'director-notify']);
 
-/** 2 人の間の送りを止める印。 */
+/** 2 人の間の送りを止める印（CEO の言葉の off が立てる）。 */
 interface OffMark {
   at: string
-  /** ceo は CEO の言葉で止めた、limit は 1 時間の数を越えて命令が止めた、streak は続けての往復の線に届いて命令が止めた。 */
-  by: 'ceo' | 'limit' | 'streak'
-  /** CEO の言葉（by が ceo の時）。 */
+  /** ceo は CEO の言葉で止めた。前の版の limit・streak（命令が数で止めた印）は、決まりを外したので読まない（offMark）。 */
+  by: 'ceo'
+  /** CEO の言葉。 */
   ceo?: string
 }
 
@@ -90,7 +74,7 @@ const byTime = (lines: Sent[]): Sent[] => [...lines].sort((a, b) => a.at.localeC
 
 /** 2 人の間で行き来した物（組織の log.jsonl の、Director との道の見出しで、送り手と受け手が 2 人の物）。 */
 function exchanged(ctx: Context, me: string, peer: Peer): { mine: Sent[], theirs: Sent[] } {
-  // CEO の答えの写し（copy）は往復でないので数えない（review-8 の提案 2）。
+  // CEO の答えの写し（copy）は往復でないので、list の数え・直近と、答えの組に入れない（review-8 の提案 2）。
   const lines = sentLog(ctx.state).filter(l => ROUTE.has(l.heading) && l.copy !== true);
   return {
     mine: lines.filter(l => l.sender?.key === me && l.recipient?.key === peer.name),
@@ -98,103 +82,30 @@ function exchanged(ctx: Context, me: string, peer: Peer): { mine: Sent[], theirs
   };
 }
 
-/** 2 人の組の名（Key の順に並べた組。止めの印と戻した記録の file の名）。 */
+/** 2 人の組の名（Key の順に並べた組。止めの印の file の名）。 */
 const pairOf = (a: string, b: string): string => [a, b].sort().join('+').replaceAll(/[^A-Za-z0-9.+-]/g, '_');
 
 /** 止めの印の file。 */
 const offFile = (me: string, peer: Peer): string => `director-route/off-${pairOf(me, peer.name)}.jsonc`;
 
-/** 戻した（on）記録の file。止めの印は消えるので、数えの起点はこちらに残す。 */
-const onFile = (me: string, peer: Peer): string => `director-route/on-${pairOf(me, peer.name)}.jsonc`;
-
-/** 2 人の間の止めの印。 */
+/**
+ * 2 人の間の止めの印。CEO の言葉で止めた印だけを読む: 前の版で命令が数で止めた印（by が limit・streak）は、
+ * 決まりを外したので無い物と読む（file は消さない。t-4nec の review-1 の指摘 2）。
+ */
 function offMark(ctx: Context, me: string, peer: Peer): OffMark | undefined {
-  const mark = ctx.state.read<OffMark>(offFile(me, peer));
-  return mark === undefined ? undefined : { ...ceoField(mark), by: currentValue(mark.by) as OffMark['by'] };
+  const mark = ctx.state.read<{ at: string, by: string, ceo?: string }>(offFile(me, peer));
+  if (mark === undefined || currentValue(mark.by) !== 'ceo') return undefined;
+  return { ...ceoField(mark), by: 'ceo' };
 }
 
 /** 止めの訳の字。 */
-function offWhy(mark: OffMark): string {
-  if (mark.by === 'ceo') return `${mark.at} に CEO の言葉で止めた: 「${mark.ceo ?? ''}」`;
-  if (mark.by === 'streak') return `${mark.at} に、相手からの物にすぐ応えた送りが ${STREAK_LIMIT} 回続いたので命令が止めた`;
-  return `${mark.at} に、1 時間に ${OTHER_TPM_LIMIT} 通を越えたので命令が止めた`;
-}
+const offWhy = (mark: OffMark): string => `${mark.at} に CEO の言葉で止めた: 「${mark.ceo ?? ''}」`;
 
 /** 止めてあれば断る。 */
 function assertOpen(ctx: Context, me: string, peer: Peer): void {
   const mark = offMark(ctx, me, peer);
   if (mark === undefined) return;
   throw new TpmError(`${peer.name} との間の送りは止めてあります（${offWhy(mark)}）。CEO に on を頼んでください（roster director-route list ${peer.name} で答えの無い頼みを見る）。送っていません`);
-}
-
-/** 線に届いた時: 送りを止め、台帳に書いて、断る訳を返す。戻すのは CEO の言葉の on だけ。 */
-async function stop(ctx: Context, me: string, peer: Peer, by: 'limit' | 'streak', ledger: string, why: string): Promise<never> {
-  const at = ctx.now().toISOString();
-  ctx.state.write(offFile(me, peer), { at, by } satisfies OffMark);
-  const incident = addIncident(ctx, { key: me, source: 'report', type: 'efficiency', tags: [OTHER_TPM_TAG], text: `${me} と ${peer.name} の間で、${ledger}ので、命令が送りを止めた（${at}）。戻すのは CEO の言葉の roster director-route on` });
-  await sendWork(ctx, incidentWork(ctx, incident));
-  throw new TpmError(`${peer.name} との間で、${why}。回り続けを止めるため、2 人の間の送りを止めました（台帳 #${String(incident.n)}）。CEO に上げ、on を頼んでください（roster director-route list ${peer.name} で答えの無い頼みを見る）。送っていません`);
-}
-
-/** 数えの起点: CEO が on で戻した時刻（無ければ 0）。 */
-function lastOn(ctx: Context, me: string, peer: Peer): number {
-  const at = ctx.state.read<{ at: string }>(onFile(me, peer))?.at;
-  return at === undefined ? 0 : Date.parse(at);
-}
-
-/** この 1 時間に 2 人の間を行き来した数（CEO が on で戻した後は、戻した時から数える）。 */
-function recentCount(ctx: Context, me: string, peer: Peer): number {
-  const { mine, theirs } = exchanged(ctx, me, peer);
-  const since = Math.max(ctx.now().getTime() - LIMIT_WINDOW_MS, lastOn(ctx, me, peer));
-  return [...mine, ...theirs].filter(l => Date.parse(l.at) > since).length;
-}
-
-/** 今続いている続けての往復: 2 人の行を時刻の順に並べ、終わりから続くすぐ応えた送り（on で戻した時より前は数えない）。 */
-function streakOf(ctx: Context, me: string, peer: Peer): Sent[] {
-  const { mine, theirs } = exchanged(ctx, me, peer);
-  const since = lastOn(ctx, me, peer);
-  const run: Sent[] = [];
-  for (const l of byTime([...mine, ...theirs]).filter(l => Date.parse(l.at) > since).reverse()) {
-    if (l.quick !== true) break;
-    run.unshift(l);
-  }
-  return run;
-}
-
-/** 間の内の、続けての往復の最も長い回数（list の測る手）。 */
-function longestStreak(lines: Sent[]): number {
-  let best = 0;
-  let run = 0;
-  for (const l of lines) {
-    run = l.quick === true ? run + 1 : 0;
-    best = Math.max(best, run);
-  }
-  return best;
-}
-
-/** 線に届いていれば、送りを止めて断る（{@link stop}）。 */
-async function assertUnderLimit(ctx: Context, me: string, peer: Peer, quick: boolean): Promise<void> {
-  const recent = recentCount(ctx, me, peer);
-  if (recent >= OTHER_TPM_LIMIT) {
-    await stop(ctx, me, peer, 'limit', `1 時間に ${String(recent)} 通が行き来し、線（${OTHER_TPM_LIMIT} 通）に届いた`, `この 1 時間に ${String(recent)} 通が行き来しました（線は ${OTHER_TPM_LIMIT} 通）`);
-  }
-  if (!quick) return;
-  const run = streakOf(ctx, me, peer);
-  if (run.length + 1 < STREAK_LIMIT) return;
-  const listed = run.map(l => `${l.id}（${l.at}）`).join('・');
-  await stop(ctx, me, peer, 'streak', `相手からの物にすぐ応えた送りが、この送りで ${STREAK_LIMIT} 回続く（続いた送り: ${listed}・この送り（送っていない））`, `相手からの物にすぐ応えた送りが、この送りで ${STREAK_LIMIT} 回続きます（線は ${STREAK_LIMIT} 回。人の手もほかの受け取りも挟んでいない）`);
-}
-
-/**
- * この送りが、相手から渡された物にすぐ応えた送りか: 自分へ最後に渡した物が相手の送った物で、渡した時より後に人の入力（input-time.ts の控え）が無い。
- */
-function quickReply(ctx: Context, me: string, peer: Peer): boolean {
-  const box = recipientName(selfParty(ctx.env));
-  const last = deliveredLines(ctx).filter(l => l.to === box && l.nth <= 1).at(-1);
-  if (last === undefined || last.when === 'prompt') return false;
-  if (!exchanged(ctx, me, peer).theirs.some(l => l.id === last.id)) return false;
-  const input = ctx.state.read<InputTime>(ownInputTimeFile(ctx.env))?.at;
-  return typeof input !== 'string' || !(Date.parse(input) > Date.parse(last.at));
 }
 
 /** 本文に、命令の足す照らしの行と紛れる字があれば断る。 */
@@ -300,18 +211,15 @@ function undelivered(ctx: Context, me: string, peer: Peer, all = false): string[
   return ended.map(l => `届かなかった: 【${mine.get(l.id)?.heading ?? '?'}】${mine.get(l.id)?.at ?? ''} に ${peer.name} へ送った物（id ${l.id}。${l.how === 'undeliverable' ? '渡し直しの上限を超えた' : '届かないまま期限で消えた'}）。要る中身なら、送り直す`);
 }
 
-/** 送る前に揃える物（どの命令でも同じ）。quick は、この送りが相手からの物にすぐ応えた送りか。 */
-async function prepare(ctx: Context, self: RoleRecord, peer: Peer, text: string): Promise<boolean> {
+/** 送る前に揃える物（どの命令でも同じ）。 */
+async function prepare(ctx: Context, self: RoleRecord, peer: Peer, text: string): Promise<void> {
   assertBody(text);
   assertOpen(ctx, self.key, peer);
-  const quick = quickReply(ctx, self.key, peer);
-  await assertUnderLimit(ctx, self.key, peer, quick);
   // 組織の片付けは、組織の上の TPM 側の行だけがする（review-7 の指摘 5）。
   const once = [...(sweepsOrg(ctx) ? await tidyMail(ctx, { sweep: false }) : []), ...undelivered(ctx, self.key, peer)];
   if (once.length > 0) ctx.print(once);
   // 送る前の検査: 相手から来て、まだ渡っていない物で止まる。
   await assertRead(ctx, peer.name, peer.record.title);
-  return quick;
 }
 
 /** 頼み・答え・知らせの見出しの組（上へ: 部下 → Director。下へ: Director → 部下）。 */
@@ -346,10 +254,10 @@ async function sendAsk(ctx: Context, self: RoleRecord, peer: Peer, lane: keyof t
   const checked = refuseOneway({ ...ONEWAY_ADVICE[lane], fields: [options.text, options.waitingFor], needsReply: options.needsReply });
   const proof = ceoLines(ctx, options.ceoAnswer, options.ceoQuote);
   const caused = chooseCause(ctx, options.for === undefined ? {} : { for: options.for });
-  const quick = await prepare(ctx, self, peer, options.text);
+  await prepare(ctx, self, peer, options.text);
   if (lane === 'down') assertAnsweredFirst(ctx, self.key, peer);
   const heading = LANES[lane].ask;
-  const extra = { ...(caused.route === undefined ? {} : { route: caused.route }), ...(quick ? { quick: true as const } : {}) };
+  const extra = caused.route === undefined ? {} : { route: caused.route };
   const sent = await toDirectorRoute(ctx, heading, options.key ?? self.key, self.title, peer.record.address, partyOf(peer.record), compose(heading, options.question === true ? 'question' : 'ask', self.key, options.text, proof), undefined, extra);
   return [...caused.lines, ...sentLines(ctx, peer, sent), ...checked, ...wait(ctx, 'tpm', `${peer.name}: ${options.waitingFor}`)];
 }
@@ -398,7 +306,7 @@ function replyOf(ctx: Context, me: string, peer: Peer, heading: RouteHeading, op
 /** 答え・知らせ（返事は要らない）を送る。 */
 async function sendNotify(ctx: Context, self: RoleRecord, peer: Peer, lane: keyof typeof LANES, options: RouteNotifyOptions): Promise<string[]> {
   const proof = ceoLines(ctx, options.ceoAnswer, options.ceoQuote);
-  const quick = await prepare(ctx, self, peer, options.text);
+  await prepare(ctx, self, peer, options.text);
   const heading = LANES[lane].notify;
   const reply = replyOf(ctx, self.key, peer, heading, options);
   const caused = chooseCause(ctx, options.for === undefined ? {} : { for: options.for });
@@ -406,7 +314,6 @@ async function sendNotify(ctx: Context, self: RoleRecord, peer: Peer, lane: keyo
   const extra = {
     ...(reply.replyTo === undefined ? { noReply: true as const } : {}),
     ...(route === undefined ? {} : { route }),
-    ...(quick ? { quick: true as const } : {}),
   };
   const kind = reply.replyTo === undefined ? 'notify' : 'answer';
   const sent = await toDirectorRoute(ctx, heading, options.key ?? self.key, self.title, peer.record.address, partyOf(peer.record), compose(heading, kind, self.key, options.text, proof), reply.replyTo, extra);
@@ -480,7 +387,6 @@ export function directorRouteSwitch(ctx: Context, key: string, on: boolean, ceo:
   if (on) {
     const was = offMark(ctx, self.key, peer);
     ctx.state.remove(offFile(self.key, peer));
-    ctx.state.write(onFile(self.key, peer), { at });
     return [was === undefined ? `${peer.name} との間の送りは、止めてありませんでした（そのまま）` : `${peer.name} との間の送りを戻しました（止めていた訳: ${offWhy(was)}）`];
   }
   ctx.state.write(offFile(self.key, peer), { at, by: 'ceo', ceo } satisfies OffMark);
@@ -491,7 +397,7 @@ export function directorRouteSwitch(ctx: Context, key: string, on: boolean, ceo:
 const short = (at: string): string => `${at.slice(5, 16).replace('T', ' ')}Z`;
 
 /**
- * 2 人の間のやりとりを出す: 止めの印・この 1 時間の数・続けての往復・答えの無い頼み・届かなかった物・直近の 10 通・2 週の数え。
+ * 2 人の間のやりとりを出す: 止めの印・答えの無い頼み・届かなかった物・直近の 10 通・2 週の数え。
  * Director は、名指さなければ部下の TPM メンバーをみな出す。部下の TPM メンバーは上の Director を出す。
  */
 export function directorRouteList(ctx: Context, key?: string): string[] {
@@ -508,9 +414,7 @@ export function directorRouteList(ctx: Context, key?: string): string[] {
     const all = byTime([...mine, ...theirs]);
     const mark = offMark(ctx, self.key, peer);
     out.push(`## ${peer.name}（${peer.record.address}・${peer.record.role === 'director' ? '上の Director' : '部下の TPM メンバー'}）`);
-    out.push(`送り: ${mark === undefined ? '通す' : `止めてある（${offWhy(mark)}）`}・この 1 時間 ${String(recentCount(ctx, self.key, peer))} 通（線 ${OTHER_TPM_LIMIT} 通）`);
-    const weekly = all.filter(l => Date.parse(l.at) > now - STREAK_WINDOW_MS);
-    out.push(`続けての往復: 今 ${String(streakOf(ctx, self.key, peer).length)} 回・この 1 週の最も長い ${String(longestStreak(weekly))} 回（線 ${STREAK_LIMIT} 回）`);
+    out.push(`送り: ${mark === undefined ? '通す' : `止めてある（${offWhy(mark)}）`}`);
     const unanswered = (asker: Sent[], answerer: Sent[]): Sent[] => {
       const answered = answeredIds(answerer);
       return asker.filter(l => Object.values(ANSWERS).includes(l.heading as RouteHeading) && !answered.has(l.id));
@@ -522,10 +426,7 @@ export function directorRouteList(ctx: Context, key?: string): string[] {
     out.push('直近（新しい順に 10 通）:');
     for (const l of all.slice(-10).reverse()) out.push(`- ${short(l.at)} ${mine.includes(l) ? '→' : '←'} 【${l.heading}】${firstLine(l.text)}`);
     const since = now - COUNT_WINDOW_MS;
-    const inWindow = all.filter(l => Date.parse(l.at) > since);
-    const stops = readIncidents(ctx).filter(i => i.tags.includes(OTHER_TPM_TAG) && Date.parse(i.at) > since
-      && (i.text.startsWith(`${self.key} と ${peer.name} の間で`) || i.text.startsWith(`${peer.name} と ${self.key} の間で`))).length;
-    out.push(`2 週の数え: 送り ${String(inWindow.length)} 通・止めに当たった ${String(stops)}（台帳の tag ${OTHER_TPM_TAG}）`);
+    out.push(`2 週の数え: 送り ${String(all.filter(l => Date.parse(l.at) > since).length)} 通`);
   }
   return out;
 }

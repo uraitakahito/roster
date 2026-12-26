@@ -1,9 +1,9 @@
 // Director と部下の TPM メンバーの道（t-pdu8 の C2-D。t-wr54 の PR 3 で組織の中の送りにした）:
-// roster ask director・report director・instruct と見出し 4 つ・頭の字・返事の組・2 人の間の止め（director-route）。
+// roster ask director・report director・instruct と見出し 4 つ・頭の字・返事の組・CEO の言葉の off・on と list（director-route）。
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { askDirector, bodyOf, directorRouteList, directorRouteSwitch, instruct, OTHER_TPM_LIMIT, reportDirector, STREAK_LIMIT } from '../src/commands/director-route.ts';
+import { askDirector, bodyOf, directorRouteList, directorRouteSwitch, instruct, reportDirector } from '../src/commands/director-route.ts';
 import type { Sent } from '../src/commands/messages.ts';
 import { hello } from '../src/commands/role-side.ts';
 import type { Context } from '../src/context.ts';
@@ -124,43 +124,61 @@ describe('roster instruct', () => {
   });
 });
 
-describe('止め（2 人の間の数え。組織の 1 つの log.jsonl の上で）', () => {
-  /** ai → director の行を、すぐ応えた送りとして記録に足す。 */
+describe('止め（CEO の言葉の off・on だけ。命令が数で止める決まりは外した。t-4nec）', () => {
+  /** ai → director の行を記録に足す（前の版の quick の欄も書ける）。 */
   const append = (ctx: Context, n: number, quick: boolean, at: (i: number) => string): Sent[] => Array.from({ length: n }, (_, i) => {
-    const line = { at: at(i), key: 'tpm/ai', heading: 'ask-director', from: 'ai', to: 'file:director', text: '【ask-director】x', id: `q${String(i)}`, sender: { key: 'tpm/ai' }, recipient: { key: 'director' }, ...(quick ? { quick: true as const } : {}) } as Sent;
+    const line = { at: at(i), key: 'tpm/ai', heading: 'report-director', from: 'ai', to: 'file:director', text: '【report-director】x', id: `q${String(i)}`, sender: { key: 'tpm/ai' }, recipient: { key: 'director' }, noReply: true, ...(quick ? { quick: true } : {}) } as Sent;
     ctx.state.append('log.jsonl', line);
     return line;
   });
 
-  test(`1 時間に ${String(OTHER_TPM_LIMIT)} 通で止め、台帳に書く。director-route on（CEO の言葉）で戻る`, async () => {
-    const { w, director } = await org();
+  test('1 時間に 41 通を越えても、すぐ応えた送りが続いても送れる。台帳に書かず、行に quick を書かない', async () => {
+    const { director } = await org();
     const now = director.now().getTime();
-    append(director, OTHER_TPM_LIMIT, false, i => new Date(now - 30 * 60_000 + i * 1000).toISOString());
-    await expect(instruct(director, 'tpm/ai', { text: '41 通目', waitingFor: 'y' })).rejects.toThrow(/この 1 時間に 40 通が行き来しました/);
-    expect(readIncidents(director).at(-1)?.text).toMatch(/^director と tpm\/ai の間で/);
-    await expect(instruct(director, 'tpm/ai', { text: 'もう 1 度', waitingFor: 'y' })).rejects.toThrow(/止めてあります/);
-    expect(directorRouteList(director, 'tpm/ai').join('\n')).toMatch(/送り: 止めてある/);
+    const lines = append(director, 45, true, i => new Date(now - 30 * 60_000 + i * 1000).toISOString());
+    // Director へ最後に渡った物が、部下の送った物（その後に人の入力が無い）: 前の版なら、すぐ応えた送りとして数えた。
+    recordDelivered(director, lines.at(-1)?.id ?? '', 'director', 'wake');
+    const before = readIncidents(director).length;
+    await expect(read(() => instruct(director, 'tpm/ai', { text: '46 通目', noReply: true }))).resolves.toBeDefined();
+    expect(readIncidents(director)).toHaveLength(before);
+    const sent = log(director).at(-1);
+    expect(sent?.heading).toBe('director-notify');
+    expect(sent).not.toHaveProperty('quick');
+  });
+
+  test('前の版で命令が数で止めた印（by: limit・streak）が残っていても、読まずに送る（review-1 の指摘 2）', async () => {
+    const { director, ai } = await org();
+    for (const by of ['limit', 'streak']) {
+      director.state.write('director-route/off-director+tpm_ai.jsonc', { at: director.now().toISOString(), by });
+      await expect(read(() => instruct(director, 'tpm/ai', { text: `${by} の印の後`, noReply: true }))).resolves.toBeDefined();
+      await expect(read(() => reportDirector(ai, { text: `${by} の印の後の知らせ`, noReply: true }))).resolves.toBeDefined();
+      expect(directorRouteList(director, 'tpm/ai').join('\n')).toMatch(/送り: 通す/);
+    }
+  });
+
+  test('CEO の言葉の off で両向きとも止まり、on で戻る', async () => {
+    const { w, director, ai } = await org();
+    expect(directorRouteSwitch(director, 'tpm/ai', false, '止めて')[0]).toMatch(/両向きとも止めました/);
+    await expect(instruct(director, 'tpm/ai', { text: '止めた後', noReply: true })).rejects.toThrow(/止めてあります（.*CEO の言葉で止めた: 「止めて」）/);
+    await expect(reportDirector(ai, { text: '止めた後', noReply: true })).rejects.toThrow(/止めてあります/);
+    expect(directorRouteList(director, 'tpm/ai').join('\n')).toMatch(/送り: 止めてある（.*CEO の言葉で止めた: 「止めて」）/);
     expect(directorRouteSwitch(director, 'tpm/ai', true, '戻してよい')[0]).toMatch(/送りを戻しました/);
     w.pass(1000);
     await expect(read(() => instruct(director, 'tpm/ai', { text: '戻った', noReply: true }))).resolves.toBeDefined();
   });
 
-  test('CEO の答えの写し（copy の印の【director-notify】）は、1 時間の数えに入れない（PR 3 の review-8 の提案 2）', async () => {
+  test('list は線の行を出さない。CEO の答えの写し（copy の印の【director-notify】）は、2 週の数えと直近に入れない（PR 3 の review-8 の提案 2）', async () => {
     const { director } = await org();
     const now = director.now().getTime();
-    for (let i = 0; i < OTHER_TPM_LIMIT; i += 1) {
-      director.state.append('log.jsonl', { at: new Date(now - 30 * 60_000 + i * 1000).toISOString(), key: 't-ab12', heading: 'director-notify', from: 'director', to: 'file:ai', text: '【director-notify】写し', id: `c${String(i)}`, sender: { key: 'director' }, recipient: { key: 'tpm/ai' }, noReply: true, copy: true });
+    append(director, 2, false, i => new Date(now - 30 * 60_000 + i * 1000).toISOString());
+    for (let i = 0; i < 3; i += 1) {
+      director.state.append('log.jsonl', { at: new Date(now - 20 * 60_000 + i * 1000).toISOString(), key: 't-ab12', heading: 'director-notify', from: 'director', to: 'file:ai', text: '【director-notify】写し', id: `c${String(i)}`, sender: { key: 'director' }, recipient: { key: 'tpm/ai' }, noReply: true, copy: true });
     }
-    await expect(read(() => instruct(director, 'tpm/ai', { text: '写しの後の指示', waitingFor: 'y' }))).resolves.toBeDefined();
-  });
-
-  test(`すぐ応えた送りが両向き合わせて ${String(STREAK_LIMIT)} 回続くと止める`, async () => {
-    const { director } = await org();
-    const now = director.now().getTime();
-    const lines = append(director, STREAK_LIMIT - 1, true, i => new Date(now - 10 * 60_000 + i * 1000).toISOString());
-    // Director へ最後に渡った物が、部下の送った物（その後に人の入力が無い）: この送りは、すぐ応えた送り。
-    recordDelivered(director, lines.at(-1)?.id ?? '', 'director', 'wake');
-    await expect(instruct(director, 'tpm/ai', { text: '6 回目', waitingFor: 'y' })).rejects.toThrow(new RegExp(`この送りで ${String(STREAK_LIMIT)} 回続きます`));
+    const out = directorRouteList(director, 'tpm/ai').join('\n');
+    expect(out).toMatch(/^送り: 通す$/m);
+    expect(out).toMatch(/^2 週の数え: 送り 2 通$/m);
+    expect(out).not.toMatch(/写し/);
+    expect(out).not.toMatch(/線|続けての往復|この 1 時間|other-tpm/);
   });
 });
 

@@ -31,7 +31,7 @@ disable-model-invocation: true
 ## Director が決めない（CEO に上げる）
 
 - 製品の中身（何を作るか・案の選び・計画の承認・確認の答え）。
-- 「CEO の承認」の環境（CEO に聞いてから `roster infra approve <環境> --team <班>`）・「CEO だけ」の手・`roster director-route on`（命令が止めた道を戻す）。
+- 「CEO の承認」の環境（CEO に聞いてから `roster infra approve <環境> --team <班>`）・「CEO だけ」の手・`roster director-route on`（CEO の言葉で止めた道を戻す）。
 - TPM メンバーが Director の指示を受けない時・Director の指示と CEO の決定が食い違う時（CEO の決定で動く）。
 
 ## TPM メンバーとの道
@@ -48,4 +48,4 @@ disable-model-invocation: true
 - 知らせに `--waiting-for` を付けない（本文に「返事は要らない」などの字があれば、`--waiting-for` の `instruct` は送らずに断る。protocol.md の「TPM メンバーへ」の表の下）。
 - 答えていない【ask-director】がある部下に、返事を待つ `instruct` は打てない（命令が止める）。問い返す時は、先に待たない `instruct` で答えてから、`--waiting-for` の問いを送る。
 - 宛先は、行の `boss` が自分の部下の TPM メンバーだけ（違えば命令が断る。t-wr54）。
-- 道の止め: 1 人の部下との間で 1 時間 40 通（両向き）か、相手からの物にすぐ応えた送りが両向きで 6 回続くと止まる。指示はまとめて送る。止まったら CEO に上げ、`roster director-route list <部下の Key>` を見せる。戻すのは CEO の言葉の `roster director-route on <部下の Key> --ceo "<言葉>"`。
+- 道の止め: 止めるのは CEO の言葉の `roster director-route off <部下の Key> --ceo "<言葉>"` だけで、戻すのも CEO の言葉の `roster director-route on <部下の Key> --ceo "<言葉>"`。命令が送りの数で止める決まりは無い（12-26 に外した。t-4nec）。答えの無い頼みは `roster director-route list <部下の Key>` で見る。

@@ -786,9 +786,8 @@ project ごとの状態の folder から、組織の状態の folder へ移す�
 Director と部下の TPM メンバーが送り合う道（決まりは[決まりの仕組み](/protocol/)の「Director と部下の TPM メンバーの道」）。部下の TPM メンバーどうしでじかに送る道は無い（Director を通す。CEO の決め 2026-12-26 t-wr54）。使うには、両方の TPM 側の行が名乗っている事（名簿の行に宛先が在る）が要る。
 
 - **すぐ止める**: CEO が止めると言ったら、どちらかが `roster director-route off <相手の Key> --ceo "<言葉>"` を打つ。両向きの送りを断る。箱に残った物は、今のまま渡る（害は無い）。
-- **命令が止めた時**: 2 人の間で 1 時間に 40 通に届くか、相手からの物にすぐ応えた送りが両向きで 6 回続くと、命令が止めの印を立て、台帳に 1 件書く（tag `other-tpm`）。CEO に上げ、`roster director-route list <相手の Key>` で答えの無い頼みと続けての往復を見せる。
-- **戻す**: `roster director-route on <相手の Key> --ceo "<CEO の言葉>"`。命令が止めた時も、戻すのはこれだけ（戻した時から数え直す）。止めた・戻した記録は `director-route/switches.jsonl` に残る。
-- **見る**: メッセージの記録の画面（lightboard の `/messages`）には、組織の記録として出る（見出しは【ask-director】【report-director】【instruct】【director-notify】）。2 人の間の今は `roster director-route list`、件の前後は `roster incident timeline`。
+- **戻す**: `roster director-route on <相手の Key> --ceo "<CEO の言葉>"`。止めた・戻した記録は `director-route/switches.jsonl` に残る。命令が送りの数で止める決まりは無い（1 時間 40 通・往復 6 回の止めは、CEO の決めで外した。2026-12-26 t-4nec）。
+- **見る**: メッセージの記録の画面（lightboard の `/messages`）には、組織の記録として出る（見出しは【ask-director】【report-director】【instruct】【director-notify】）。2 人の間の今（止めの印・答えの無い頼み・届かなかった物・直近）は `roster director-route list`、件の前後は `roster incident timeline`。
 
 ## 1.0.0 への切り替え（済み）
 

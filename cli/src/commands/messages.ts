@@ -98,12 +98,7 @@ export interface Sent {
   noReply?: true
   /** 【done】の行だけ: メンバーが --briefs で名指して済ませた依頼書の URL（渡された時の字のまま）。無ければ、見ていた依頼書のいちばん古い 1 つを済ませる。 */
   briefs?: string[]
-  /**
-   * Director との道の行だけ: 相手から渡された物にすぐ応えた送り（送る前に自分へ最後に渡された物が相手からの物で、その後に人の入力が無い）。
-   * 続けての往復の数え（director-route.ts の streakOf）。前の版の行には無い（すぐ応えた送りでないと読む）。
-   */
-  quick?: true
-  /** CEO の答えの写し（Director の answer が班の TPM へ送る【director-notify】。t-wr54）。往復でないので、Director との道の止めの数えに入れない（director-route.ts の exchanged）。 */
+  /** CEO の答えの写し（Director の answer が班の TPM へ送る【director-notify】。t-wr54）。往復でないので、director-route list の数え・直近と、答えの組に入れない（director-route.ts の exchanged）。 */
   copy?: true
   /**
    * 道の id（t-2wz9。道を開いた頼みの id）。送る命令が書き、置き場の routeId に写す（pagetray 4.2.0 から。前の版の置き場は読み捨てる）。
@@ -237,7 +232,7 @@ const sentNote = (sent: Sent): string => `送った: 【${sent.heading}】→ ${
 /**
  * 送る行に足す欄。route は、名指し・選びで決めた道（無ければ、返事の先と見出しから決める。route.ts の defaultRoute）。
  */
-export type SentExtra = Pick<Sent, 'settle' | 'peer' | 'briefs' | 'noReply' | 'ceoInputAt' | 'quick' | 'copy'> & { route?: Route };
+export type SentExtra = Pick<Sent, 'settle' | 'peer' | 'briefs' | 'noReply' | 'ceoInputAt' | 'copy'> & { route?: Route };
 
 /**
  * {@link deliver} と同じに送り、送った記録の行を返す（送った id を、頼みの記録に書く所が使う）。
@@ -527,7 +522,7 @@ export async function toPeer(ctx: Context, self: RoleRecord, peer: RoleRecord, i
  * Director と部下の TPM メンバーの道（director-route.ts）: 組織の箱の、相手の TPM 側の行の受け手に置く。to は相手の居場所の宛先、
  * recipient は相手の組。送った記録の行を返す。
  */
-export async function toDirectorRoute(ctx: Context, id: RouteHeading, key: string, from: string, to: string, recipient: Party, body: string, replyTo?: string, extra: Pick<SentExtra, 'noReply' | 'route' | 'quick'> = {}): Promise<Sent> {
+export async function toDirectorRoute(ctx: Context, id: RouteHeading, key: string, from: string, to: string, recipient: Party, body: string, replyTo?: string, extra: Pick<SentExtra, 'noReply' | 'route'> = {}): Promise<Sent> {
   return deliverSent(ctx, id, key, from, to, body, recipient, replyTo, extra);
 }
 

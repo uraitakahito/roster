@@ -162,7 +162,7 @@ disable-model-invocation: true
 - 持ち主が Director の班の環境（`roster infra list` の「持ち主: <班>」）の手は、自分の DevOps Engineer メンバーには振れない（guard が断る）。その環境の手が要る時は、`roster ask director "環境 <名> で <何を>。なぜ: <訳>" --waiting-for "持ち主の DevOps の手"` で頼む。
 - **CEO への確認は、Director が受け持つ**（CEO の決め 12-25）。メンバーの【ask-ceo】は、組織の Director へじかに届き、Director が CEO に聞いて `roster answer` でメンバーへ返す（取り次ぎは要らない。前の `--relay`・`--from-director` は外した。t-wr54）。自分の班のメンバーの確認は【copy】で、その答えは【director-notify】で写しが来る（どちらも返さない）。部下の TPM メンバーは `roster answer` を打てない。
 - CEO の決定を伝える時は、決定を写した【answer】の id と、その「」の中の原文を `--ceo-answer <id> --ceo-quote "<原文>"` で付ける（「」の中とまるごと合う時だけ通る。命令が「照らした: …」の行を足す）。付けなければ「CEO の決定の照らし: 無し」と足す。本文に「照らし」と「:」の続く字は書かない（命令が断る）。
-- 回り続けの止め: 答えは 1 問に 1 通まで。知らせには返せない。2 人の間で 1 時間に 40 通（両向き）に届くか、相手から渡された物にすぐ応えた送りが両向きで 6 回続くと、命令が両向きの送りを止め、台帳に書く。止まったら CEO に上げ、`roster director-route list` で答えの無い頼みを見せる。戻すのは CEO の言葉の `roster director-route on <相手の Key> --ceo "<言葉>"` だけ。CEO が止めると言えば `roster director-route off <相手の Key> --ceo "<言葉>"`。
+- 答えは 1 問に 1 通まで。知らせには返せない。CEO が止めると言えば `roster director-route off <相手の Key> --ceo "<言葉>"`（両向きの送りを止める）、戻すのは CEO の言葉の `roster director-route on <相手の Key> --ceo "<言葉>"`。命令が送りの数で止める決まりは無い（12-26 に外した。t-4nec）。答えの無い頼みは `roster director-route list` で見る。
 - Director の居場所では、`roster instruct <部下の Key> "<本文>" --waiting-for "<何を>"` が指示（`--question` で問い）、`--waiting-for` の無い `roster instruct <部下の Key> "<本文>"` が【ask-director】への答え・知らせ（Director の道の決まりは `/director`）。宛先は、行の `boss` が自分の部下の TPM メンバーだけ。
 
 ### 上司の指示
