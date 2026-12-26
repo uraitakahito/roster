@@ -41,6 +41,9 @@ import { imageDigest } from './commands/image.ts';
 import { heavyCancel, heavyEnd, heavyHold, heavyList, heavyPermit } from './commands/heavy.ts';
 import { assign, close, newKey, roles, type AssignOptions } from './commands/tpm-side.ts';
 import { push, PUSH_EXIT } from './commands/push.ts';
+import { pushOutbound } from './outbound.ts';
+import { ownerNames, ownerSet, ownerStatus } from './commands/task-owner.ts';
+import { createInterface } from 'node:readline/promises';
 import { findPushFlaky } from './commands/flaky.ts';
 import { MAX_MINUTES, WATCH_MINUTES, watchGithub, watchMain, watchPr, watchTag, type WatchResult } from './commands/watch.ts';
 import { composeSkillSets, readConfigSources, skippedWarnings } from './config.ts';
@@ -280,11 +283,32 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
     .action(async (options: { tag?: string, forceWithLease?: boolean, checks?: string | boolean }) => {
       const noChecks = typeof options.checks === 'string' ? options.checks : undefined;
       const ctx = createContext();
-      const r = push(ctx, { cwd: process.cwd(), ...(options.tag === undefined ? {} : { tag: options.tag }), ...(options.forceWithLease === true ? { forceWithLease: true } : {}), ...(noChecks === undefined ? {} : { noChecks }) });
+      // push する commit の文と差分を、ローカルの課題に照らす（outbound.ts。AI-119 段 5。tag は main に在る commit なので当てない）。
+      const outbound = options.tag === undefined ? await pushOutbound(ctx, process.cwd()) : undefined;
+      const r = push(ctx, { cwd: process.cwd(), ...(options.tag === undefined ? {} : { tag: options.tag }), ...(options.forceWithLease === true ? { forceWithLease: true } : {}), ...(noChecks === undefined ? {} : { noChecks }), ...(outbound === undefined ? {} : { outbound }) });
       // push した時は、同じ commit の前の落ちと比べ、たまに落ちる試験を台帳に書く（終了コードは変えない。t-q49q）。
       print(r.lines);
       if (r.code === PUSH_EXIT.pushed && r.record !== undefined) print(await findPushFlaky(ctx, r.record));
       process.exit(r.code);
+    });
+  const task = program.command('task').description('ローカルの課題（local-issues。CEO と AI だけが使う手元の課題の置き場）');
+  const owner = task.command('owner').description('会社の GitHub の owner の一覧（外へ出す字を、ローカルの課題に照らす的）');
+  owner.command('set').description('一覧を書き替える（CEO が自分の terminal で打つ。名は打った後に問いで受け、引数にも出力にも出さない。session からは guard が止める）')
+    .action(async () => {
+      if (process.stdin.isTTY !== true) {
+        print(['断った: roster task owner set は、CEO が自分の terminal で打ちます（名を AI に渡さないため、標準入力が terminal の時だけ受ける）']);
+        process.exit(1);
+      }
+      const rl = createInterface({ input: process.stdin, output: process.stderr });
+      const line = await rl.question('会社の GitHub の owner（空白か , で区切る。前の一覧は置き換わる）: ');
+      rl.close();
+      const r = await ownerSet(createContext(), ownerNames(line));
+      print(r.lines);
+      process.exit(r.code);
+    });
+  owner.command('status').description('一覧の数と控えの時刻を出す（名は出さない。誰でも打てる）')
+    .action(async () => {
+      print(await ownerStatus(createContext()));
     });
   registerIncident(program, print);
   registerAudit(program, print, readStdin);

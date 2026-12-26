@@ -136,7 +136,7 @@ const GH_REPO_FLAG = /^(?:-R|--repo)$/;
 const GH_REPO_JOINED = /^(?:-R.|--repo=)/;
 
 /** gh の命令の語から、repo を名指す旗（GH_REPO_FLAG）とその値を除く（`gh pr -R o/r checkout 1` を `gh pr checkout 1` と読む）。 */
-function ghWords(words: string[]): string[] {
+export function ghWords(words: string[]): string[] {
   const out: string[] = [];
   for (let i = 0; i < words.length; i += 1) {
     const word = words[i] ?? '';
@@ -149,7 +149,7 @@ function ghWords(words: string[]): string[] {
 const GH_API_WRITES = /^(?:-f|-F|--field|--raw-field|--input)$/;
 
 /** git の命令の語から、命令の名と、その後ろの引数を取り出す。命令が無ければ undefined。 */
-function gitCommand(words: string[]): { name: string, args: string[] } | undefined {
+export function gitCommand(words: string[]): { name: string, args: string[] } | undefined {
   let i = 1;
   while (i < words.length && (words[i] ?? '').startsWith('-')) i += GIT_VALUE_FLAGS.has(words[i] ?? '') ? 2 : 1;
   const name = words[i];
@@ -175,7 +175,7 @@ function changesRepo(words: string[]): boolean {
 }
 
 /** gh api の引数から、送る method（大文字）。旗が無ければ、欄を送る旗（GH_API_WRITES）があれば POST、無ければ GET（gh の既定）。 */
-function ghApiMethod(args: string[]): string {
+export function ghApiMethod(args: string[]): string {
   const method = args.findIndex(a => a === '-X' || a === '--method');
   const named = args.find(a => /^(?:-X|--method=)./.test(a))?.replace(/^(?:-X|--method=)/, '') ?? (method === -1 ? undefined : args[method + 1]);
   return named?.toUpperCase() ?? (args.some(a => GH_API_WRITES.test(a)) ? 'POST' : 'GET');
@@ -513,6 +513,8 @@ function pushesDefault(command: string): string[] | undefined {
 const AUDIT_START = /^roster audit start\b/;
 /** TPM 側の行を起こす命令（CEO が自分の terminal で打つ。部下の TPM メンバーは Director が roster assign --role tpm で起こす。t-wr54）。 */
 const ROSTER_START = /^roster start\b/;
+/** 会社の GitHub の owner の一覧を書き替える命令（CEO が自分の terminal で打つ。名を AI に渡さないため。AI-119 段 5）。 */
+const OWNER_SET = /^roster task owner set\b/;
 
 /**
  * 新しい環境の準備の命令（roster setup）か。CEO が自分の terminal で打つ物（sudo の手を含む）なので、どのメンバーからも止める（--check だけの時は通す）。
@@ -629,7 +631,7 @@ function inert(words: string[]): boolean {
  * gh の、本文を送るだけの命令（`gh <語> <語>` の 2 語）。通す側を要る物だけ並べる（alias・extension と、その別の名 cs・ext は、名が決まっていないので止める側には並べない。
  * review-4 の指摘 3）。
  */
-const GH_SENDS = /^gh (?:pr (?:create|comment|edit|review)|issue (?:create|comment|edit)|release (?:create|edit))$/;
+export const GH_SENDS = /^gh (?:pr (?:create|comment|edit|review)|issue (?:create|comment|edit)|release (?:create|edit))$/;
 
 /**
  * 宣言に無い動詞の当たり（verbTargets）で、container の命令と読まない単純な命令: inert のほか、字を出すだけの命令（cat・echo・printf）と、
@@ -643,7 +645,7 @@ function notContainerCommand(words: string[]): boolean {
 }
 
 /** 引数も入力も命令として動かさない道具（字を出す・読む・比べる・並べる・場所を移す）。push・merge・setup の守りが、語の並びの中の道具の名を読まない命令に使う。 */
-const TEXT_TOOLS = new Set(['cat', 'echo', 'printf', 'tee', 'head', 'tail', 'wc', 'sort', 'uniq', 'cut', 'tr', 'diff', 'ls', 'cd', 'pwd', 'mkdir', 'test', '[', 'true', 'false', 'date', 'jq', 'basename', 'dirname', 'realpath', 'grep', 'rg']);
+export const TEXT_TOOLS = new Set(['cat', 'echo', 'printf', 'tee', 'head', 'tail', 'wc', 'sort', 'uniq', 'cut', 'tr', 'diff', 'ls', 'cd', 'pwd', 'mkdir', 'test', '[', 'true', 'false', 'date', 'jq', 'basename', 'dirname', 'realpath', 'grep', 'rg']);
 /** 命令の頭の、飛ばしてよい shell の語（`for … do x; done` の do・done など）。 */
 const SHELL_WORDS = new Set(['{', '}', 'do', 'done', 'then', 'else', 'fi', '!']);
 /** 頭の代入（FOO=1）。 */
@@ -1238,6 +1240,9 @@ export function judge(asked: Asked): Verdict {
   }
   if (commands.some(words => AUDIT_START.test(words.join(' ')))) {
     return { allow: false, reason: 'Auditor を起こすのは CEO です。roster audit start は、CEO が自分の手で打ちます（Auditor は TPM メンバーの回し方も見るので、TPM メンバーとメンバーは起こさない）。' };
+  }
+  if (commands.some(words => OWNER_SET.test(words.join(' ')))) {
+    return { allow: false, reason: 'roster task owner set（会社の GitHub の owner の一覧）は、CEO が自分の terminal で打ちます。名を AI に渡さないためです。数を見るだけなら roster task owner status。' };
   }
   if (setupCall(asked.command)) {
     return { allow: false, reason: 'roster setup（新しい環境の準備。sudo の手を含む）は、CEO が自分の terminal で打ちます。TPM メンバーとメンバーは打てません（包んで打つのも止めます）。見るだけなら roster setup --check。' };

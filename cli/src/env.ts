@@ -23,6 +23,7 @@ export const ENV_NAMES = [
   'PAGES_DIR',
   'CASTLIST_URL',
   'FOUR_KEYS_URL',
+  'LOCAL_ISSUES_URL',
   'CALLBOARD_URL',
   'NATS_URL',
   'ADDRESS',

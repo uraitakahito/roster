@@ -4,12 +4,14 @@ import { basename, join } from 'node:path';
 import type { ArtifactShelfClient } from '../gen/artifact-shelf-client/dist-types/index.js';
 import type { CastlistClient } from '../gen/castlist-client/dist-types/index.js';
 import type { FourKeysClient } from '../gen/four-keys-client/dist-types/index.js';
+import type { LocalIssuesClient } from '../gen/local-issues-client/dist-types/index.js';
 import type { MessageRecordsClient } from '../gen/message-records-client/dist-types/index.js';
 import { castlistClient } from './castlist.ts';
 import { artifactShelfClient, messageRecordsClient } from './commands/store.ts';
 import { composeRolesConfig, composeSkillSets, type RolesConfig } from './config.ts';
 import { settleConfigFolders } from './config-folders.ts';
 import { fourKeysClient } from './four-keys.ts';
+import { localIssuesClient } from './local-issues.ts';
 import { actor } from './evidence.ts';
 import { exec as realExec, type Exec } from './exec.ts';
 import { realProcs, type Procs } from './mail.ts';
@@ -39,6 +41,8 @@ export interface Clients {
   messageRecords: (url: string) => MessageRecordsClient
   /** four-keys の URL から、生成した four-keys の client を作る（four-keys.ts の fourKeysClient）。 */
   fourKeys: (url: string) => FourKeysClient
+  /** local-issues の URL から、生成した local-issues の client を作る（local-issues.ts の localIssuesClient）。 */
+  localIssues: (url: string) => LocalIssuesClient
 }
 
 /** 命令が動くときの周り。命令はみなこれを受け取り、試験では偽物の道具を入れて組む。 */
@@ -148,7 +152,7 @@ export function createContext(env: NodeJS.ProcessEnv = process.env, cwd: string 
     skillSets: composeSkillSets(config.sources, root),
     sleep,
     now: () => new Date(),
-    clients: { castlist: url => castlistClient(url), artifactShelf: url => artifactShelfClient(url), messageRecords: url => messageRecordsClient(url), fourKeys: url => fourKeysClient(url) },
+    clients: { castlist: url => castlistClient(url), artifactShelf: url => artifactShelfClient(url), messageRecords: url => messageRecordsClient(url), fourKeys: url => fourKeysClient(url), localIssues: url => localIssuesClient(url) },
     // 作るのに失敗した時（NATS の client を読めない）は、失敗を覚えたままにしない（次に呼ばれた時に、作り直す）。
     mailroom,
     procs: realProcs,
