@@ -53,7 +53,7 @@ interface HandRecipe {
   trial?: string
   /** 前の名の container から入れ替える時（volume も替わるので、作り直しの 1 行では上げない。手順の頁だけを指す。AI-110）。 */
   moved?: { from: string, docs: string, why: string }
-  /** 今の container に在っても写さない -e の名（前の名の鍵。作り直す 1 行が新しい鍵を渡す。AI-110）。 */
+  /** 今の container に在っても写さない -e の名（前の名の鍵で、作り直す 1 行が新しい鍵を渡す物（AI-110）と、新しい版が読まなくなった物（AI-114））。 */
   retired?: string[]
 }
 
@@ -140,7 +140,8 @@ const RECIPES: Record<PinnedName, Recipe> = {
     dns: false,
     restore: rerun,
     // メッセージの記録の前の鍵（AI-110）。作り直す 1 行は新しい鍵 LIGHTBOARD_MESSAGE_RECORDS_URL を渡すので、前の鍵は写さない（lightboard 1.12.0 から前の鍵は読まない）。
-    retired: ['LIGHTBOARD_PAGETRAY_URL'],
+    // four-keys の聞く先（AI-114）。lightboard 1.17.0 で Four Keys の画面を four-keys-view に移し、この設定を読まなくなったので写さない（作る 1 行も渡さない）。
+    retired: ['LIGHTBOARD_PAGETRAY_URL', 'LIGHTBOARD_FOUR_KEYS_URL'],
   },
 };
 
@@ -236,7 +237,7 @@ const shownFrom = (root: string, t: Target): string => t.running.version === rea
 /**
  * 新しい名で作る 1 行の -e を、今の container の値にする（今の container が足した -e も写す）。
  * fixed は、設定が値を決める -e の名（castlist の castlist-frame）。その -e は、今の container の値に替えない（設定が勝つ）。
- * retired は、今の container に在っても写さない -e の名（前の名の鍵。AI-110）。
+ * retired は、今の container に在っても写さない -e の名（前の名の鍵（AI-110）と、新しい版が読まなくなった物（AI-114））。
  */
 export function carryEnv(run: string[], image: string, r: Running, fixed: string[] = [], retired: string[] = []): { argv: string[], unread: boolean } {
   const current = new Map(r.env.filter(e => e.indexOf('=') > 0).map(e => [e.slice(0, e.indexOf('=')), e] as const));

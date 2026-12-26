@@ -119,7 +119,7 @@ export interface CastlistFrame {
 export interface BoardSettings {
   /** 返事の先を付け始めた時刻（`exchanges-since`。`<頭>_EXCHANGES_SINCE`）。 */
   exchangesSince?: string
-  /** four-keys の聞く先（`four-keys-url`。container の名の URL。任意の聞く先を渡す画面のサーバーだけに渡す）。 */
+  /** four-keys の聞く先（`four-keys-url`。container の名の URL）。古い欄: 読んで受けるが、lightboard 1.17.0 から渡さない（AI-114。注は setup.ts の boardNotes）。 */
   fourKeysUrl?: string
   /** actions-stopwatch の聞く先（`actions-stopwatch-url`。同じ）。 */
   actionsStopwatchUrl?: string
@@ -346,10 +346,11 @@ function castlistFrameField(value: unknown, configFile: string): Pick<FileConfig
   };
 }
 
+// four-keys-url は古い欄（lightboard 1.17.0 から渡さない。AI-114）。消すと、設定と roster の版を揃えて替える順の縛りが出て戻しも難しくなるので、受ける。
 const BOARD_FIELDS = ['exchanges-since', 'four-keys-url', 'actions-stopwatch-url'];
 /** 秒までの UTC の時刻（画面のサーバーが受ける形）。 */
 const BOARD_SINCE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
-/** container の中から container の名で引く URL（`http://four-keys.box:8080` など。host の 127.0.0.1 は、container の中では container 自身）。口は要る（lightboard が起きる時に、口の無い・範囲の外の URL を断る）。 */
+/** container の中から container の名で引く URL（`http://actions-stopwatch.box:8809` など。host の 127.0.0.1 は、container の中では container 自身）。口は要る（lightboard が起きる時に、口の無い・範囲の外の URL を断る）。 */
 const BOARD_URL = /^http:\/\/[a-z0-9][a-z0-9.-]*\.box:(\d{1,5})$/;
 
 /** 暦に在る時刻か（Date.parse は 2 月 30 日・24 時を次へ繰り上げて通すので、UTC に戻して元の字と比べる。画面のサーバーは起きる時に、暦に無い時刻を断る。t-5f7p の review-8 の指摘 1）。 */

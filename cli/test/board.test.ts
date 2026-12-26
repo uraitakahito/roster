@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { BOARD, BOARDS, homeNotUp, homeUp, type Board } from '../src/board.ts';
-import { boardRun } from '../src/commands/setup.ts';
+import { boardNotes, boardRun } from '../src/commands/setup.ts';
 import { readRolesConfig, type BoardSettings } from '../src/config.ts';
 import type { Context } from '../src/context.ts';
 
@@ -47,17 +47,23 @@ describe('入口の確かめ', () => {
   const home = (states: Record<string, string>): string => JSON.stringify({ services: Object.entries(states).map(([id, state]) => ({ id, status: { state, ...(state === 'up' ? { version: '1.0.0' } : {}) } })) });
   const UP = { 'castlist': 'up', 'artifact-shelf': 'up', 'message-records': 'up' };
 
-  test('lightboard: /api/home の必ず要る 3 つがみな up で通る（任意の 2 つは unset・down でも通す）', () => {
+  test('lightboard: /api/home の必ず要る 3 つがみな up で通る（任意の actions-stopwatch は unset・down でも通す）', () => {
     const pass = BOARDS.lightboard.entrance.pass;
     expect(BOARDS.lightboard.entrance.path).toBe('/api/home');
-    expect(pass({ status: 200, body: home({ ...UP, 'four-keys': 'up', 'actions-stopwatch': 'up' }) })).toBe(true);
-    expect(pass({ status: 200, body: home({ ...UP, 'four-keys': 'unset', 'actions-stopwatch': 'down' }) })).toBe(true);
+    expect(pass({ status: 200, body: home({ ...UP, 'actions-stopwatch': 'up' }) })).toBe(true);
+    expect(pass({ status: 200, body: home({ ...UP, 'actions-stopwatch': 'unset' }) })).toBe(true);
+    expect(pass({ status: 200, body: home({ ...UP, 'actions-stopwatch': 'down' }) })).toBe(true);
     expect(pass({ status: 500, body: home(UP) })).toBe(false);
   });
 
-  test('lightboard: 必ず要る 1 つが落ち、任意の 2 つが通る時は止める（数で数えない。review-1 の指摘 4）', () => {
-    expect(homeUp(home({ ...UP, 'message-records': 'down', 'four-keys': 'up', 'actions-stopwatch': 'up' }))).toBe(false);
-    expect(homeUp(home({ 'castlist': 'up', 'message-records': 'up', 'four-keys': 'up', 'actions-stopwatch': 'up' }))).toBe(false);
+  test('lightboard: 必ず要る 1 つが落ち、任意の物が通る時は止める（数で数えない。review-1 の指摘 4）', () => {
+    expect(homeUp(home({ ...UP, 'message-records': 'down', 'actions-stopwatch': 'up' }))).toBe(false);
+    expect(homeUp(home({ 'castlist': 'up', 'message-records': 'up', 'actions-stopwatch': 'up', 'four-keys': 'up' }))).toBe(false);
+  });
+
+  test('lightboard: 上流が 4 つの答え（1.17.0）も、four-keys の入った 5 つの答え（1.16.1 まで）も、four-keys を見ずに通す（AI-114）', () => {
+    expect(homeUp(home({ ...UP, 'actions-stopwatch': 'up' }))).toBe(true);
+    expect(homeUp(home({ ...UP, 'four-keys': 'down', 'actions-stopwatch': 'up' }))).toBe(true);
   });
 
   test('lightboard: メッセージの記録の置き場は id message-records だけを見る（前の id pagetray は AI-110 の片付けで外した）', () => {
@@ -66,7 +72,7 @@ describe('入口の確かめ', () => {
     expect(homeNotUp(home({ ...rest, pagetray: 'up' }))).toEqual(['message-records（無い）']);
   });
 
-  test('lightboard: 通らない時の行の字に、up でない上流を出す（任意の 2 つは出さない）', () => {
+  test('lightboard: 通らない時の行の字に、up でない上流を出す（必ず要る物でない上流は出さない）', () => {
     const detail = (BOARDS.lightboard as Board).entrance.detail;
     expect(detail?.({ status: 200, body: home({ 'castlist': 'up', 'artifact-shelf': 'down', 'four-keys': 'down' }) })).toBe('up でない: artifact-shelf（down）・message-records（無い）');
     expect(detail?.({ status: 200, body: '<canvas></canvas>' })).toBe('答えが /api/home の形でない');
@@ -88,14 +94,13 @@ describe('入口の確かめ', () => {
 });
 
 describe('画面のサーバーを作る 1 行', () => {
-  test('lightboard: 名と頭を替え、設定の値をみな渡す（運用の docs の lightboard の起こす行と同じ値）', () => {
+  test('lightboard: 名と頭を替え、設定の値を渡す（four-keys-url は渡さない。運用の docs の lightboard の起こす行と同じ値）', () => {
     const argv = boardRun(ctxWith(SET), BOARDS.lightboard);
     expect(argv.slice(0, 11)).toEqual(['container', 'run', '-d', '--name', 'lightboard', '-p', '127.0.0.1:8803:8080', '-m', '200M', '-c', '1']);
     expect(envs(argv)).toEqual({
       LIGHTBOARD_CASTLIST_URL: 'http://castlist.box:8080',
       LIGHTBOARD_ARTIFACT_SHELF_URL: 'http://artifact-shelf.box:8080',
       LIGHTBOARD_MESSAGE_RECORDS_URL: 'http://message-records.box:8080',
-      LIGHTBOARD_FOUR_KEYS_URL: 'http://four-keys.box:8080',
       LIGHTBOARD_ACTIONS_STOPWATCH_URL: 'http://actions-stopwatch.box:8809',
       LIGHTBOARD_STOPWATCH_VIEW_LINK_URL: 'http://127.0.0.1:8820',
       LIGHTBOARD_FOUR_KEYS_VIEW_LINK_URL: 'http://127.0.0.1:8821',
@@ -112,12 +117,25 @@ describe('画面のサーバーを作る 1 行', () => {
   });
 
   test('lightboard: 設定に無い任意の聞く先は渡さない（stopwatch-view・four-keys-view の link の頭は、設定に依らずいつも渡す）', () => {
-    const e = envs(boardRun(ctxWith({ fourKeysUrl: 'http://four-keys.box:8080' }), BOARDS.lightboard));
-    expect(e.LIGHTBOARD_FOUR_KEYS_URL).toBe('http://four-keys.box:8080');
+    const e = envs(boardRun(ctxWith({}), BOARDS.lightboard));
     expect(e).not.toHaveProperty('LIGHTBOARD_ACTIONS_STOPWATCH_URL');
     expect(e.LIGHTBOARD_STOPWATCH_VIEW_LINK_URL).toBe('http://127.0.0.1:8820');
     expect(e.LIGHTBOARD_FOUR_KEYS_VIEW_LINK_URL).toBe('http://127.0.0.1:8821');
     expect(e.LIGHTBOARD_EXCHANGES_SINCE).toBe('2026-12-24T01:02:03Z');
+  });
+});
+
+describe('設定の board の古い欄 four-keys-url（AI-114）', () => {
+  test('読んで受けるが、lightboard には渡さない（lightboard 1.17.0 は LIGHTBOARD_FOUR_KEYS_URL を読まない）', () => {
+    const e = envs(boardRun(ctxWith({ fourKeysUrl: 'http://four-keys.box:8080' }), BOARDS.lightboard));
+    expect(e).not.toHaveProperty('LIGHTBOARD_FOUR_KEYS_URL');
+    expect(e.LIGHTBOARD_FOUR_KEYS_VIEW_LINK_URL).toBe('http://127.0.0.1:8821');
+  });
+
+  test('欄が在る時だけ、段 7 の行に古い欄の注を 1 行出す', () => {
+    expect(boardNotes({ board: { fourKeysUrl: 'http://four-keys.box:8080' } })).toEqual(['設定の board の four-keys-url は古い欄（lightboard 1.17.0 から渡さない。Four Keys の画面は four-keys-view に移した）。設定から消してよい']);
+    expect(boardNotes({ board: { actionsStopwatchUrl: 'http://actions-stopwatch.box:8809' } })).toEqual([]);
+    expect(boardNotes({})).toEqual([]);
   });
 });
 
