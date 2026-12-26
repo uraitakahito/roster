@@ -16,18 +16,31 @@ jobs:
     # 上限は step でなく job に付ける: step の上限は runner が数えるので、runner ごと固まると効かない。
     timeout-minutes: 10
     env:
-      # 運用で起こすのは Docker Hub の nats。CI では、同じ digest の物を ECR Public（Docker の公式の image の写し）から取る。
-      # GitHub の runner は、初めから共用の名（githubactions）で Docker Hub に login してあり、その login が断られると、
-      # こちらの使い方と関わりなく取れず、取り直しても通らない（AI-92。2026-12-16 の run 49899640090）。
-      NATS_IMAGE: public.ecr.aws/docker/library/nats
+      # 運用で起こすのは Docker Hub の nats。CI では、同じ digest の物を、書いた順に取れた所から取る（pull-image.sh）。
+      # どの registry も、こちらの使い方と関わりなく断り続けることがあり、取り直しても通らない:
+      # - Docker Hub: GitHub の runner は、初めから共用の名（githubactions）で login してあり、その login が断られる
+      #   （AI-92。2026-12-16 の run 49899640090）。だから最後に置く。
+      # - ECR Public（Docker の公式の image の写し）: 匿名で取る量の上限に、IP を分け合う runner が当たる
+      #   （toomanyrequests: Data limit exceeded。AI-117。2026-12-26 の run 51924228741 の 1 度目）。
+      # mirror.gcr.io は、Google が持つ Docker Hub の写し（login 無しで取れる）。
+      NATS_IMAGES: public.ecr.aws/docker/library/nats mirror.gcr.io/library/nats docker.io/library/nats
     steps:
       - uses: actions/checkout@v7
-      - name: image を、digest で取る（registry の一時の誤りは取り直す）
-        run: .github/scripts/pull-image.sh "$NATS_IMAGE@$(cut -d@ -f2 .nats-version)"
-      - name: 取った image を起こす（127.0.0.1:4232）
+      - name: image を、digest で取る（registry の一時の誤りは取り直し、断られたら写しの registry へ替える）
+        id: pull
         run: |
-          pinned=$(cat .nats-version); version=${pinned%%@*}; digest=${pinned#*@}
-          docker run -d --pull=never --name=e2e-nats -p 127.0.0.1:4232:4222 -v "$PWD/nats:/etc/nats:ro" "$NATS_IMAGE@$digest" -c /etc/nats/nats-server.conf
+          digest=$(cut -d@ -f2 .nats-version)
+          refs=$(for repo in $NATS_IMAGES; do printf '%s@%s,' "$repo" "$digest"; done)
+          # 代入に分ける: echo の引数の $(…) が落ちても、bash -e は止まらない。
+          image=$(.github/scripts/pull-image.sh "${refs%,}")
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+      - name: 取った image を起こす（127.0.0.1:4232）
+        env:
+          # 取れた ref（どの registry から取ったか）。docker は、取った ref の名でしか digest の物を引けない。
+          NATS_PULLED: ${{ steps.pull.outputs.image }}
+        run: |
+          version=$(cut -d@ -f1 .nats-version)
+          docker run -d --pull=never --name=e2e-nats -p 127.0.0.1:4232:4222 -v "$PWD/nats:/etc/nats:ro" "$NATS_PULLED" -c /etc/nats/nats-server.conf
           # 起きた物の版が、書いた版と同じか（起動の記録の Version の行。字のまま比べる）。
           for _ in $(seq 1 40); do docker logs e2e-nats 2>&1 | grep -q 'Server is ready' && break; sleep 0.5; done
           docker logs e2e-nats 2>&1 | grep -F "Version:  ${version#v}"

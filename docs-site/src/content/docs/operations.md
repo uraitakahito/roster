@@ -746,7 +746,7 @@ roster を動かす環境に NATS の CLI（`nats`。[nats-io/natscli](https://g
 
 ### 版を上げる
 
-NATS の release を見て、`.nats-version` を新しい版と digest にする PR を出す（つなぎの試験 `nats-e2e` が、その image に向けて通る）。`nats-e2e` は、同じ digest の image を ECR Public（`public.ecr.aws/docker/library/nats`）から取る。まだ載っていない digest だと image を取る段で落ちるので、載るのを待って流し直す。merge の後に、container を新しい版で作り直す（volume はそのまま付ける）。
+NATS の release を見て、`.nats-version` を新しい版と digest にする PR を出す（つなぎの試験 `nats-e2e` が、その image に向けて通る）。`nats-e2e` は、同じ digest の image を ECR Public（`public.ecr.aws/docker/library/nats`）・mirror.gcr.io・Docker Hub の順に試し、取れた所から取る（ECR Public にまだ載っていない digest でも、次の写しから取る）。3 つとも取れずに落ちたら、取る段の warning で registry ごとの訳を見る。merge の後に、container を新しい版で作り直す（volume はそのまま付ける）。
 
 ## 組織と班
 
