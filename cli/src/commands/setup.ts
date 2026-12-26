@@ -402,6 +402,13 @@ export function serviceRuns(ctx: Pick<Context, 'root' | 'now' | 'config' | 'proj
 export const STOPWATCH_VIEW_LINK = 'http://127.0.0.1:8820';
 
 /**
+ * 上の帯から four-keys-view（開発の Four Keys の画面）を開く link の頭（lightboard 1.16.1 の `<頭>_FOUR_KEYS_VIEW_LINK_URL`。AI-114）。
+ * stopwatch-view と同じく lightboard が既定を持たないので、いつも four-keys-view の口（8821）を渡す（STOPWATCH_VIEW_LINK と同じ訳）。
+ * lightboard は知らない設定の名を読まないので、前の版に渡しても害は無い。
+ */
+export const FOUR_KEYS_VIEW_LINK = 'http://127.0.0.1:8821';
+
+/**
  * 画面の組織の段の上に立つ project の folder の名（lightboard の `<頭>_DIRECTOR_PROJECT`）。組織の名（設定の欄 org が真の project の folder の名。
  * roster setup は CEO の terminal で打つので、周りの project は組織の project になる。t-wr54）。班の設定から打った時は、その欄 director（組織の名）。
  * どちらも無ければ undefined（渡さない。lightboard は組織の段を描かないだけ）。lightboard は folder の最後の段で project を名指すので、folder の名をそのまま渡す。
@@ -415,7 +422,7 @@ export function directorProject(ctx: Pick<Context, 'config' | 'project'>): strin
  * 画面のサーバー（段 7）を作る 1 行。名・口・環境変数の頭は board.ts の表の行（段 7 は BOARD）、渡す値は設定の board（t-5f7p）。
  * 返事の先を付け始めた時刻は、設定に無ければ作る時刻（新しい環境には前の頼みが無いので、作る時刻でよい。plan-4 の気になる所）。
  * 任意の聞く先（four-keys・actions-stopwatch）は、設定に書いた物だけを渡す。
- * 上の帯の stopwatch-view の link の頭は、いつも渡す（STOPWATCH_VIEW_LINK）。
+ * 上の帯の stopwatch-view・four-keys-view の link の頭は、いつも渡す（STOPWATCH_VIEW_LINK・FOUR_KEYS_VIEW_LINK）。
  * 組織の段の上に立つ project（lightboard 1.13.0 の `<頭>_DIRECTOR_PROJECT`。t-pdu8）は、引ける時だけ渡す（directorProject）。
  */
 export function boardRun(ctx: Pick<Context, 'root' | 'now' | 'config' | 'project'>, board: Board): string[] {
@@ -432,6 +439,7 @@ export function boardRun(ctx: Pick<Context, 'root' | 'now' | 'config' | 'project
     ...env('MESSAGE_RECORDS_URL', `http://${MESSAGE_RECORDS_CONTAINER}:8080`),
     ...optional,
     ...env('STOPWATCH_VIEW_LINK_URL', STOPWATCH_VIEW_LINK),
+    ...env('FOUR_KEYS_VIEW_LINK_URL', FOUR_KEYS_VIEW_LINK),
     ...env('EXCHANGES_SINCE', set.exchangesSince ?? ctx.now().toISOString().replace(/\.\d+Z$/, 'Z')),
     ...(director === undefined ? [] : env('DIRECTOR_PROJECT', director)),
   ];
