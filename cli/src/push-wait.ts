@@ -1,0 +1,232 @@
+// roster push の待ち（t-7pju）: 確かめを 1 つ流す直前ごとに、ほかの重い確かめ（vitest・cargo）の重なりを数え、
+// push を待たせる印の付いた他人の枠を見て、多ければ・在れば待つ。数えと push を同じ回に並べる人の手の誤り（台帳 #2571）を、命令で防ぐ。
+// 数えるのは「本」: 当たった process のうち、親をたどって同じ種の当たりが無い物（根）だけ。vitest の worker・cargo-clippy の下の cargo check・
+// rustup の proxy の下の toolchain の cargo は、1 本に畳む。この roster push の先祖と子孫（自分の確かめ）は数えない。
+// load の線（50・80）は判じない（判じるのは DevOps Engineer メンバー。protocol.md の「roster を動かす環境の負荷」）。
+import { permitOpen, type Permit, permitRow, permitStarted, readPermits } from './heavy.ts';
+import type { ProcRow, Procs } from './mail.ts';
+
+/** 数える種。 */
+export type HeavyKind = 'vitest' | 'cargo';
+
+/** 待つ本数の線（ほかの物がこの数以上なら待つ。種ごと。Director の決め「同時に 2 本まで」）。替える時は protocol.md と同じ PR で替える。 */
+export const HEAVY_LIMIT: Record<HeavyKind, number> = { vitest: 2, cargo: 2 };
+/** 数え直しの間（ms）。 */
+export const RECOUNT_MS = 30_000;
+/** push 1 回の待ちの上限（ms。待った長さを合わせて）。印の付いた枠のいつまでが先なら、1 度だけそこまで延ばす。 */
+export const WAIT_LIMIT_MS = 60 * 60_000;
+/** 訳が変わらない間に、待つ行を出し直す間（ms）。 */
+export const NOTE_EVERY_MS = 5 * 60_000;
+
+/** cargo の中で数える subcommand（build を伴う物。b・c・t・r・d は cargo の組み込みの略）。Director の決め（t-7pju の brief-4）。 */
+const CARGO_SUBCOMMANDS = new Set(['test', 'clippy', 'build', 'check', 'run', 'doc', 'bench', 'nextest', 'b', 'c', 't', 'r', 'd']);
+/** cargo の subcommand の前で値を取る旗（値も飛ばす）。 */
+const CARGO_VALUE_FLAGS = new Set(['--color', '--config', '-C', '-Z', '--manifest-path']);
+/** vitest を起こす包み（次の語が vitest なら、その process を vitest と数える。pnpm の sh -c vitest run・node …/vitest.mjs）。 */
+const VITEST_HOSTS = new Set(['node', 'sh', 'bash']);
+const VITEST_NAMES = new Set(['vitest', 'vitest.mjs']);
+
+/** 語の名（path の最後の節）。 */
+const nameOf = (word: string): string => word.slice(word.lastIndexOf('/') + 1);
+
+/**
+ * 引数の並び（ps の args=）が、数える重い確かめの process か。初めの語（と包みの次の語）だけを見る:
+ * 引数に vitest の字を持つだけの物（pgrep -fl vitest・rg vitest・until の輪・Claude Code の Bash の包みの zsh）や、
+ * path に字を含むだけの物（roster の試験の一時 folder roster-vitest-…）を数えない。
+ */
+export function heavyKind(args: string): HeavyKind | undefined {
+  const words = args.trim().split(/\s+/);
+  const head = nameOf(words[0] ?? '');
+  if (head === 'cargo' || head === 'cargo-clippy') {
+    for (let i = 1; i < words.length; i++) {
+      const w = words[i] as string;
+      if (w.startsWith('+')) continue;
+      if (w.startsWith('-')) {
+        if (CARGO_VALUE_FLAGS.has(w)) i++;
+        continue;
+      }
+      return CARGO_SUBCOMMANDS.has(w) ? 'cargo' : undefined;
+    }
+    return undefined;
+  }
+  if (VITEST_NAMES.has(head)) return 'vitest';
+  if (VITEST_HOSTS.has(head)) {
+    const next = words.slice(1).find(w => !w.startsWith('-'));
+    if (next !== undefined && (VITEST_NAMES.has(nameOf(next)) || next.includes('/node_modules/vitest/'))) return 'vitest';
+  }
+  return undefined;
+}
+
+/** 親をたどる段の上限（輪になった表で止まらないように）。 */
+const DEPTH_MAX = 64;
+
+/** 種ごとの、ほかの重い確かめの根の pid（自分の先祖と子孫は除く）。 */
+export type HeavyCount = Record<HeavyKind, number[]>;
+
+/** process の並びから、ほかの重い確かめを本で数える。self は自分（roster push）の pid。 */
+export function countHeavy(rows: ProcRow[], self: number): HeavyCount {
+  const parent = new Map(rows.map(r => [r.pid, r.ppid]));
+  const kind = new Map<number, HeavyKind>();
+  for (const r of rows) {
+    const k = heavyKind(r.args);
+    if (k !== undefined) kind.set(r.pid, k);
+  }
+  /** pid の先祖を近い順に（自分は入れない）。 */
+  const ancestors = (pid: number): number[] => {
+    const up: number[] = [];
+    let at = parent.get(pid);
+    while (at !== undefined && at > 0 && up.length < DEPTH_MAX && !up.includes(at)) {
+      up.push(at);
+      at = parent.get(at);
+    }
+    return up;
+  };
+  const mine = new Set([self, ...ancestors(self)]);
+  const count: HeavyCount = { vitest: [], cargo: [] };
+  for (const [pid, k] of kind) {
+    if (mine.has(pid)) continue;
+    const up = ancestors(pid);
+    // 自分の子孫（自分の確かめと、その止めきれなかった孫）。
+    if (up.includes(self)) continue;
+    // 根でない（上に同じ種の当たりが在る）。
+    if (up.some(a => kind.get(a) === k)) continue;
+    count[k].push(pid);
+  }
+  for (const k of Object.keys(count) as HeavyKind[]) count[k].sort((a, b) => a - b);
+  return count;
+}
+
+/** push を待たせる枠: 印が付き、始まっていて、いつまでが過ぎていない、自分でない Key の枠（Key がそのまま合う時だけ自分。Key の無い TPM メンバーには、みな他人の物）。 */
+export function holdingSlots(permits: Permit[], key: string | undefined, now: Date): Permit[] {
+  return permits.filter(p => p.holdsPushes === true && permitStarted(p, now) && permitOpen(p, now) && p.key !== key);
+}
+
+/** 待ちに要る物（push.ts が ctx から作る。試験は時計と眠りを替える）。 */
+export interface PushWaitDeps {
+  procs: Pick<Procs, 'self' | 'list'>
+  /** 許しの記録の folder（heavy.ts の permitsDir）。 */
+  permitsDir: string
+  /** 自分の Key（無ければ TPM メンバー）。 */
+  key: string | undefined
+  /** 今の時刻（試験で替える）。 */
+  now: () => Date
+  /** 手を止めて待つ（push は sync なので、sync に待つ）。 */
+  sleep: (ms: number) => void
+  /** 待つ行を、その場で 1 行ずつ出す。 */
+  print: (line: string) => void
+}
+
+/** 1 度見た、待つ訳（無ければ待たない）。 */
+interface Reason {
+  /** 待つ行の訳の字。 */
+  text: string
+  /** 訳が変わったかを比べる字（pid と枠）。 */
+  sign: string
+  /** 待たせている印の付いた枠のいつまでのうち、いちばん先（ms）。 */
+  slotUntil?: number
+}
+
+/** 時刻の字（秒まで・UTC）。 */
+const stamp = (ms: number): string => `${new Date(ms).toISOString().slice(0, 19)}Z`;
+/** 長さの字。 */
+function span(ms: number): string {
+  const s = Math.round(ms / 1000);
+  return s >= 60 ? `${Math.floor(s / 60)} 分${s % 60 === 0 ? '' : ` ${s % 60} 秒`}` : `${s} 秒`;
+}
+
+/** 今、待つ訳を見る。 */
+function look(deps: PushWaitDeps): Reason | undefined {
+  const count = countHeavy(deps.procs.list(), deps.procs.self);
+  const parts: string[] = [];
+  const signs: string[] = [];
+  const over = (Object.keys(count) as HeavyKind[]).filter(k => count[k].length >= HEAVY_LIMIT[k]);
+  if (over.length > 0) {
+    parts.push(`ほかの重い確かめ（${over.map(k => `${k} ${count[k].length} 本: pid ${count[k].join('・')}`).join('／')}）`);
+    signs.push(...over.map(k => `${k}:${count[k].join(',')}`));
+  }
+  const { permits, bad } = readPermits(deps.permitsDir);
+  const at = deps.now();
+  const slots = holdingSlots(permits, deps.key, at);
+  if (slots.length > 0) {
+    parts.push(`他人の枠（${slots.map(p => `${p.key} の「${p.what}」${p.from} 〜 ${p.until}`).join('・')}）`);
+    signs.push(...slots.map(permitRow));
+  }
+  // 読めない行は、空きと読まない（heavy permit と同じ扱い）。
+  if (bad.length > 0) {
+    parts.push(`許しの記録の読めない行 ${bad.length} つ（印の有無を読めない。DevOps Engineer メンバーが直すまで待つ）`);
+    signs.push(...bad);
+  }
+  if (parts.length === 0) return undefined;
+  const slotUntil = slots.length === 0 ? undefined : Math.max(...slots.map(p => Date.parse(p.until)));
+  return { text: parts.join('・'), sign: signs.join('|'), ...(slotUntil === undefined ? {} : { slotUntil }) };
+}
+
+/** 待った結果。room は空いた（待たなかったも）、timedOut は上限を過ぎた。lines は出した行（記録に残す）。 */
+export type WaitResult = { kind: 'room', waitedMs: number, lines: string[] } | { kind: 'timedOut', waitedMs: number, lines: string[], reason: string };
+
+/**
+ * push 1 回の待ち。確かめ 1 つの前ごとに room を呼ぶ。待ちの上限は、push 1 回で待った長さを合わせて WAIT_LIMIT_MS。
+ * 上限の時刻が、待たせている印の付いた枠のいつまでより前なら、1 度だけそのいつまでまで延ばす（60 分の枠の始まった直後の push が、
+ * 先に数で待っていても、枠の終わりの前に止まらないため。続けて置かれた次の枠の分は延ばさない。review-2 の提案 2）。
+ */
+export class PushWait {
+  /** 待てる残り（ms）。 */
+  private budget = WAIT_LIMIT_MS;
+  private extended = false;
+  /** push 1 回で待った長さ（ms）。 */
+  waitedMs = 0;
+  /** 出した行（記録に残す）。 */
+  readonly lines: string[] = [];
+
+  private readonly deps: PushWaitDeps;
+
+  constructor(deps: PushWaitDeps) {
+    this.deps = deps;
+  }
+
+  private say(line: string): void {
+    this.lines.push(line);
+    this.deps.print(line);
+  }
+
+  /** 次の確かめ（名）を流してよくなるまで待つ。 */
+  room(next: string): WaitResult {
+    let reason = look(this.deps);
+    if (reason === undefined) return { kind: 'room', waitedMs: 0, lines: [] };
+    const start = this.deps.now().getTime();
+    let shown: string | undefined;
+    let shownAt = 0;
+    for (;;) {
+      const at = this.deps.now().getTime();
+      if (reason.slotUntil !== undefined && !this.extended && reason.slotUntil > at + this.budget) {
+        this.budget = reason.slotUntil - at;
+        this.extended = true;
+      }
+      const left = this.budget;
+      if (left <= 0) {
+        const waited = at - start;
+        this.waitedMs += waited;
+        const line = `push していない: 待ちの上限を過ぎた（この push で ${span(this.waitedMs)}待った。待たせた物: ${reason.text}）。もう 1 度 roster push を裏で起こす。2 度続けば roster ask tpm で知らせる`;
+        this.lines.push(line);
+        return { kind: 'timedOut', waitedMs: waited, lines: [...this.lines], reason: reason.text };
+      }
+      if (reason.sign !== shown || at - shownAt >= NOTE_EVERY_MS) {
+        this.say(`待つ: ${reason.text}。次の確かめ ${next} の前。${RECOUNT_MS / 1000} 秒おきに数え直す（上限 ${stamp(at + left)}）`);
+        shown = reason.sign;
+        shownAt = at;
+      }
+      const step = Math.min(RECOUNT_MS, left);
+      this.deps.sleep(step);
+      const after = this.deps.now().getTime();
+      this.budget -= after - at;
+      const again = look(this.deps);
+      if (again === undefined) {
+        const waited = after - start;
+        this.waitedMs += waited;
+        this.say(`空いた: ${span(waited)}待った。${next} を流す`);
+        return { kind: 'room', waitedMs: waited, lines: [...this.lines] };
+      }
+      reason = again;
+    }
+  }
+}

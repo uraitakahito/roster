@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 import { gitReason, parsePushChecks, push, PUSH_EXIT, PUSH_LOG, pushRetryable, type PushRecord } from '../src/commands/push.ts';
 import type { Context } from '../src/context.ts';
 import { exec } from '../src/exec.ts';
-import { world } from './helpers.ts';
+import { type World, world } from './helpers.ts';
 import { PROCESS_TIMEOUT } from './limits.ts';
 
 // roster push の確かめと git（clone・commit・push）を実の process で流すので、環境が混んでいる時は CPU の順番待ちで 5 秒を越える。限りは limits.ts（AI-68）。
@@ -44,6 +44,8 @@ interface Repo {
   work: string
   ctx: Context
   records: () => PushRecord[]
+  /** 周り（時計を進める・process の並びを替える）。 */
+  w?: World
 }
 
 /** remote（bare）と、main に config を入れた clone。clone は branch b に居る。 */
@@ -66,7 +68,7 @@ function repo(checks?: unknown[]): Repo {
   sh(work, 'commit', '--quiet', '-am', 'change');
   const w = world();
   const ctx: Context = { ...w.role('t-x', 'file:swe'), exec };
-  return { remote, work, ctx, records: () => ctx.state.lines<PushRecord>(PUSH_LOG) };
+  return { remote, work, ctx, records: () => ctx.state.lines<PushRecord>(PUSH_LOG), w };
 }
 
 const remoteSha = (r: Repo, ref: string): string | undefined => {
@@ -680,5 +682,54 @@ describe('git の誤りの出力を読む（AI-74）', () => {
     expect(pushRetryable('ERROR: Permission to o/r.git denied to someone.\nfatal: Could not read from remote repository.\n')).toBe(false);
     expect(pushRetryable('fatal: Authentication failed for \'https://github.com/o/r.git/\'\n')).toBe(false);
     expect(pushRetryable(' ! [remote rejected] b -> b (refusing to allow an OAuth App to create or update workflow `.github/workflows/x.yml` without `workflow` scope)\n')).toBe(false);
+  });
+});
+
+describe('重い確かめの重なりを待つ（t-7pju）', () => {
+  const vitests = (n: number) => Array.from({ length: n }, (_, i) => ({ pid: 9000 + i, ppid: 1, args: 'vitest run' }));
+  const worldOf = (r: Repo): World => r.w as World;
+
+  test('ほかの vitest が 2 本の間は確かめを流さずに待ち、減ったら流して push する（待つ行はその場で出し、記録に残す）', () => {
+    const r = repo([{ name: 'one', run: PASS }, { name: 'two', run: PASS }]);
+    const w = worldOf(r);
+    w.procs.listed = vitests(2);
+    let slept = 0;
+    const res = push(r.ctx, {
+      cwd: r.work,
+      waitSleep: (ms) => {
+        w.pass(ms);
+        if (++slept === 2) w.procs.listed = vitests(1);
+      },
+    });
+    expect(res.code).toBe(PUSH_EXIT.pushed);
+    expect(w.printed[0]).toMatch(/^待つ: ほかの重い確かめ（vitest 2 本: pid 9000・9001）。次の確かめ one の前。/);
+    expect(w.printed[1]).toBe('空いた: 1 分待った。one を流す');
+    expect(res.lines.some(l => l.startsWith('待つ:'))).toBe(false);
+    expect(r.records()[0]).toMatchObject({ result: 'pushed', waited: { seconds: 60, lines: [w.printed[0], w.printed[1]] } });
+    expect(remoteSha(r, 'refs/heads/b')).toBe(sh(r.work, 'rev-parse', 'HEAD'));
+  });
+
+  test('待ちの上限を過ぎたら、push せずに 20 で終わる', () => {
+    const r = repo([{ name: 'one', run: PASS }, { name: 'two', run: PASS }]);
+    const w = worldOf(r);
+    w.procs.listed = vitests(3);
+    const res = push(r.ctx, { cwd: r.work, waitSleep: ms => w.pass(ms) });
+    expect(res.code).toBe(PUSH_EXIT.waitedOut);
+    expect(res.lines.at(-1)).toMatch(/^push していない: 待ちの上限を過ぎた（この push で 60 分待った。/);
+    expect(r.records()[0]).toMatchObject({ result: 'waited-out', code: 20, checks: [], waited: { seconds: 3600 } });
+    expect(remoteSha(r, 'refs/heads/b')).toBeUndefined();
+  });
+
+  test('確かめを流さない push（宣言の無い repo の --no-checks）は待たない', () => {
+    const r = repo();
+    worldOf(r).procs.listed = vitests(5);
+    const res = push(r.ctx, {
+      cwd: r.work,
+      noChecks: '試し',
+      waitSleep: () => {
+        throw new Error('待った');
+      },
+    });
+    expect(res.code).toBe(PUSH_EXIT.pushed);
   });
 });

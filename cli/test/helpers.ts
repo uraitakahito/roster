@@ -13,7 +13,7 @@ import { hello } from '../src/commands/role-side.ts';
 import { FileTransport } from '../src/transport/file.ts';
 import type { Display, Runtime } from '../src/transport/types.ts';
 import { selfParty } from '../src/party.ts';
-import { recipientName, recordDelivered, type ProcInfo, type Procs } from '../src/mail.ts';
+import { recipientName, recordDelivered, type ProcInfo, type ProcRow, type Procs } from '../src/mail.ts';
 import { isTpmRole } from '../src/protocol.ts';
 import { allRoles, CEO_BOSS, writeRole, type RoleRecord } from '../src/roster.ts';
 import { MemoryMailroom, MemoryPostOffice } from '../src/mailroom/memory.ts';
@@ -554,6 +554,13 @@ export class FakeProcs implements Procs {
   stop(pid: number): void {
     this.stopped.push(pid);
     this.alive.delete(pid);
+  }
+
+  /** list() が返す process の並び（roster push の待ちの試験が入れる。既定は空で、push は待たない）。 */
+  listed: ProcRow[] = [];
+
+  list(): ProcRow[] {
+    return this.listed;
   }
 }
 

@@ -4,7 +4,7 @@
 import { loadavg } from 'node:os';
 import { basename, join } from 'node:path';
 import type { Context } from '../context.ts';
-import { givePermit, LOAD_LIMIT, MAX_MINUTES, type Permit, permitOpen, permitRow, PERMITS_FILE, permitsDir, readPermits, type Removal, removePermit, retryTime, utcTime } from '../heavy.ts';
+import { givePermit, HOLDS_PUSHES_MARK, LOAD_LIMIT, MAX_MINUTES, type Permit, permitOpen, permitRow, PERMITS_FILE, permitsDir, readPermits, type Removal, removePermit, retryTime, utcTime } from '../heavy.ts';
 import { HEAVY_NO_CEO, HEAVY_TRIAL } from '../protocol.ts';
 import { assertKey } from '../roster.ts';
 import { shellQuote } from '../shell.ts';
@@ -33,7 +33,7 @@ function requireDevops(ctx: Context, command: string): void {
  * 先の枠も約束できる。同じ時に何人が打っても、重なる枠を書けるのは 1 人。
  * 出力の頭は「答え:」の 1 行（DevOps Engineer メンバーが【done】の要点に写す。何が・いつまで・CEO の手の 3 つの欄。t-9eh8）。
  */
-export function heavyPermit(ctx: Context, key: string, options: { what: string, minutes: number, start?: string }, load: Load = realLoad): { lines: string[], code: number } {
+export function heavyPermit(ctx: Context, key: string, options: { what: string, minutes: number, start?: string, holdsPushes?: boolean }, load: Load = realLoad): { lines: string[], code: number } {
   requireDevops(ctx, 'roster heavy permit');
   assertKey(key);
   const what = oneLine(options.what);
@@ -41,7 +41,8 @@ export function heavyPermit(ctx: Context, key: string, options: { what: string, 
   const start = options.start === undefined ? undefined : utcTime(options.start);
   if (options.start !== undefined && start === undefined) throw new TpmError(`--start に、枠の始まりを UTC の形（例 2026-12-23T14:00:00Z）で書いてください: ${JSON.stringify(options.start)}`);
   const dir = permitsDir(ctx);
-  const r = givePermit(dir, { project: basename(ctx.project), key, what, minutes: options.minutes, ...(start === undefined ? {} : { start }) }, ctx.now);
+  const holds = options.holdsPushes === true;
+  const r = givePermit(dir, { project: basename(ctx.project), key, what, minutes: options.minutes, ...(start === undefined ? {} : { start }), ...(holds ? { holdsPushes: true } : {}) }, ctx.now);
   if (r.kind === 'busy') {
     return {
       lines: [
@@ -55,16 +56,20 @@ export function heavyPermit(ctx: Context, key: string, options: { what: string, 
     };
   }
   const ahead = Date.parse(r.permit.from) > ctx.now().getTime();
+  // 印の付いた枠は、答えにもそう書く（流すメンバーが、早く終えたら知らせる枠だと分かるように）。
+  const mark = holds ? '。push を待たせる枠（早く終えたら「止めた」を知らせる）' : '';
   const answer = ahead
-    ? `答え: 許す（先の枠）: ${key} の ${HEAVY_TRIAL}（${what}）、${r.permit.from} から ${r.permit.until} まで（${options.minutes} 分）。始まりの時刻に roster heavy list で自分の枠と load（${LOAD_LIMIT} 未満）を見てから始める。${HEAVY_NO_CEO}`
-    : `答え: 許す: ${key} の ${HEAVY_TRIAL}（${what}）、${r.permit.from} から ${r.permit.until} まで（${options.minutes} 分）。${HEAVY_NO_CEO}`;
-  return { lines: [answer, `許した: ${key} の ${what}、${r.permit.from} から ${r.permit.until} まで（${options.minutes} 分）`, `枠の始まり: ${r.permit.from}（答えに添える。早く止めた時に消す 1 行: roster heavy end ${shellQuote(key)} --from ${r.permit.from}）`, `記録: ${join(dir, PERMITS_FILE)}`, loadLine(load)], code: 0 };
+    ? `答え: 許す（先の枠）: ${key} の ${HEAVY_TRIAL}（${what}）、${r.permit.from} から ${r.permit.until} まで（${options.minutes} 分）${mark}。始まりの時刻に roster heavy list で自分の枠と load（${LOAD_LIMIT} 未満）を見てから始める。${HEAVY_NO_CEO}`
+    : `答え: 許す: ${key} の ${HEAVY_TRIAL}（${what}）、${r.permit.from} から ${r.permit.until} まで（${options.minutes} 分）${mark}。${HEAVY_NO_CEO}`;
+  return { lines: [answer, `許した: ${key} の ${what}、${r.permit.from} から ${r.permit.until} まで（${options.minutes} 分）${holds ? `。push を待たせる印を付けた（枠の間、ほかのメンバーの roster push は確かめを流さずに待つ）` : ''}`, `枠の始まり: ${r.permit.from}（答えに添える。早く止めた時に消す 1 行: roster heavy end ${shellQuote(key)} --from ${r.permit.from}）`, `記録: ${join(dir, PERMITS_FILE)}`, loadLine(load)], code: 0 };
 }
 
 /** 「何を」を 1 行にする（空・改行入りは断る）。 */
 function oneLine(text: string): string {
   const what = text.trim();
   if (what === '' || /[\r\n]/.test(what)) throw new TpmError('--what に、何を流すかを 1 行で書いてください');
+  // 記録の行は ` | ` で欄を分け、終わりの `${HOLDS_PUSHES_MARK}` を push を待たせる印と読むので、字の中に ` | ` を入れない（うっかりの印・欄の読み違えを防ぐ。t-7pju の review-2）。
+  if (what.includes(' | ')) throw new TpmError(`--what に「 | 」（前後に空白の縦棒）を入れないでください（記録の行の欄の区切りと、push を待たせる印「${HOLDS_PUSHES_MARK.trim()}」の区切りに使う）。「・」か「/」に替えてください`);
   return what;
 }
 

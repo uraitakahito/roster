@@ -280,7 +280,7 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
       const method = methodOf(options);
       watched(await ship(createContext(), url, { ...(options.timeout === undefined ? {} : { timeout: Number(options.timeout) }), ...(method === undefined ? {} : { method }), ...(options.notMine === undefined ? {} : { notMine: options.notMine }) }));
     });
-  program.command('push').description('repo に宣言した確かめ（push する commit の .claude/roles/config.jsonc の push の欄。branch が一覧を変えていれば、main と分かれた所からの差を出す）をみな流し、みな通った時だけ、確かめた commit を origin の同じ名の branch へ push する（裏で起こして手を止める。終了コード: 0 push した・10 確かめが落ちた・1 断った・2 git fetch か git push が落ちた（fetch なら確かめは流していない））')
+  program.command('push').description('repo に宣言した確かめ（push する commit の .claude/roles/config.jsonc の push の欄。branch が一覧を変えていれば、main と分かれた所からの差を出す）をみな流し、みな通った時だけ、確かめた commit を origin の同じ名の branch へ push する。確かめ 1 つの前ごとに、ほかの vitest・cargo が 2 本以上か、push を待たせる印の付いた他人の枠が始まっていれば、30 秒おきに数え直して待つ（待つ行は 1 行ずつ出す。待ちは合わせて 60 分まで）（裏で起こして手を止める。終了コード: 0 push した・10 確かめが落ちた・1 断った・2 git fetch か git push が落ちた（fetch なら確かめは流していない）・20 待ちの上限を過ぎた（push していない。打ち直す））')
     .option('--tag <tag>', 'release の tag を push する（確かめは流さない。tag の commit が origin の既定の branch に在る時だけ）')
     .option('--force-with-lease', 'rebase した branch を、remote が動いていない時だけ上書きする（--force は受けない）')
     .option('--no-checks <訳>', 'push する commit に確かめの宣言が無い時に、確かめを流さずに push する訳（push する commit に宣言があれば断る。宣言が足される前に切った branch も断る。メンバーは自分で付けず、roster ask tpm で聞く）')
@@ -367,7 +367,8 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
     .requiredOption('--what <何を>', '何を流すか（1 行）')
     .requiredOption('--minutes <分>', '許す長さ（分。1〜60）')
     .option('--start <始まり>', '先の枠を約束する時の、枠の始まり（UTC。例 2026-12-23T14:00:00Z。無ければ今から）')
-    .action((key: string, options: { what: string, minutes: string, start?: string }) => {
+    .option('--holds-pushes', 'push を待たせる印を付ける（枠が始まってから終わるまで、ほかのメンバーの roster push は確かめを流さずに待つ。e2e 一式など、push を止めるべき枠に付ける。早く終えたら heavy end で消す）')
+    .action((key: string, options: { what: string, minutes: string, start?: string, holdsPushes?: boolean }) => {
       const r = heavyPermit(createContext(), key, { ...options, minutes: Number(options.minutes) });
       print(r.lines);
       process.exitCode = r.code;

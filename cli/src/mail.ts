@@ -39,6 +39,15 @@ export interface ProcInfo {
   command: string
 }
 
+/**
+ * みなの process の 1 行（Procs.list）。args は引数の並び（ps の args=。語の境は空白）で、ProcInfo の command（ps の comm=。動かした file の path）とは違う字なので、欄の名を分ける。
+ */
+export interface ProcRow {
+  pid: number
+  ppid: number
+  args: string
+}
+
 /** process を見る・止める口（試験で替える）。 */
 export interface Procs {
   /** この roster の process の pid。 */
@@ -49,6 +58,8 @@ export interface Procs {
   info(pid: number): ProcInfo | undefined
   /** 終わるよう合図（SIGTERM）を送る。もう居なくても誤りにしない。 */
   stop(pid: number): void
+  /** みなの process（1 つの写し）。読めない時は空（roster push の待ち（push-wait.ts）が、重い確かめを数える）。 */
+  list(): ProcRow[]
 }
 
 /** ps に 1 つ聞く。居ない・聞けない時は undefined。時刻の字が locale で替わらないように、LC_ALL=C で聞く。 */
@@ -78,6 +89,19 @@ export const realProcs: Procs = {
     catch {
       // もう居ない。
     }
+  },
+  list: () => {
+    let out: string;
+    try {
+      out = execFileSync('ps', ['-axo', 'pid=,ppid=,args='], { encoding: 'utf8', env: { ...process.env, LC_ALL: 'C' }, stdio: ['ignore', 'pipe', 'ignore'], timeout: 5000, maxBuffer: 64 * 1024 * 1024 });
+    }
+    catch {
+      return [];
+    }
+    return out.split('\n').flatMap((line) => {
+      const m = /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line);
+      return m === null ? [] : [{ pid: Number(m[1]), ppid: Number(m[2]), args: m[3] ?? '' }];
+    });
   },
 };
 

@@ -40,6 +40,11 @@ export interface Permit {
   key: string
   /** 何を流すか。 */
   what: string
+  /**
+   * push を待たせる印（t-7pju）。roster push は、印の付いた他人の始まった枠の間、確かめを流さずに待つ（push-wait.ts）。
+   * 印を付けるのは DevOps Engineer メンバーで、push を止めるべき枠（e2e 一式など）を許す時に `heavy permit --holds-pushes` で付ける。
+   */
+  holdsPushes?: true
 }
 
 /** 記録の file を置く folder: 状態の folder の親（本番は ~/.local/state/roster）。$ROSTER_STATE を一時の folder にした試験は、記録も鍵も一時の folder に閉じる。 */
@@ -48,8 +53,15 @@ export const permitsDir = (ctx: Pick<Context, 'state'>): string => dirname(ctx.s
 /** 行の形: `- <始まり> 〜 <いつまで> | <project> | <Key> | <何を>`。 */
 const ROW = /^- (\S+) 〜 (\S+) \| (.*?) \| (.*?) \| (.*)$/;
 
+/**
+ * push を待たせる印の、行の終わりの字（`- 始まり 〜 いつまで | project | Key | 何を | push を待たせる`）。
+ * 前の版の読み手は ROW の「何を」を終わりまで取るので、この字を「何を」の続きに読み、書き直す時もそのまま残す（行の形を崩さない）。
+ * うっかりの印を防ぐため、--what は ` | ` を含む字を断る（commands/heavy.ts の oneLine）。
+ */
+export const HOLDS_PUSHES_MARK = ' | push を待たせる';
+
 /** 許しを記録の 1 行にする。 */
-export const permitRow = (p: Permit): string => `- ${p.from} 〜 ${p.until} | ${p.project} | ${p.key} | ${p.what}`;
+export const permitRow = (p: Permit): string => `- ${p.from} 〜 ${p.until} | ${p.project} | ${p.key} | ${p.what}${p.holdsPushes === true ? HOLDS_PUSHES_MARK : ''}`;
 
 /** 秒までの UTC の時刻（`2026-12-23T13:41:00Z`。手で書いていた行と同じ形）。 */
 const stamp = (date: Date): string => `${date.toISOString().slice(0, 19)}Z`;
@@ -108,7 +120,10 @@ export function readPermits(dir: string): { permits: Permit[], bad: string[] } {
     const [, from, until, project, key, what] = ROW.exec(line) ?? [];
     const [start, end] = [utcTime(from ?? ''), utcTime(until ?? '')];
     if (from === undefined || until === undefined || project === undefined || key === undefined || what === undefined || start === undefined || end === undefined || end <= start) bad.push(line);
-    else permits.push({ from, until, project: project.trim(), key: key.trim(), what: what.trim() });
+    else {
+      const marked = what.endsWith(HOLDS_PUSHES_MARK);
+      permits.push({ from, until, project: project.trim(), key: key.trim(), what: (marked ? what.slice(0, -HOLDS_PUSHES_MARK.length) : what).trim(), ...(marked ? { holdsPushes: true as const } : {}) });
+    }
   }
   return { permits, bad };
 }
@@ -178,7 +193,7 @@ export type PermitResult = { kind: 'given', permit: Permit } | { kind: 'busy', h
  * 重なれば何も書かずに busy を返す。同じ時に何人が打っても、重なる枠で given が返るのは 1 人だけ。
  * 今より前の start は断る: 消した枠と同じ始まりで許し直せると、打ち直した end が後の許しを消しうる（removePermit）。
  */
-export function givePermit(dir: string, ask: { project: string, key: string, what: string, minutes: number, start?: number }, now: () => Date, waitMs = LOCK_WAIT_MS): PermitResult {
+export function givePermit(dir: string, ask: { project: string, key: string, what: string, minutes: number, start?: number, holdsPushes?: boolean }, now: () => Date, waitMs = LOCK_WAIT_MS): PermitResult {
   return withPermitsLock(dir, () => {
     const { permits, bad } = readPermits(dir);
     requireReadable(dir, bad);
@@ -193,7 +208,7 @@ export function givePermit(dir: string, ask: { project: string, key: string, wha
     const live = permits.filter(p => permitOpen(p, at));
     const holding = overlapping(live, start, length);
     if (holding.length > 0) return { kind: 'busy', holding, free: stamp(new Date(nextFree(live, start, length))) };
-    const permit: Permit = { from: stamp(new Date(start)), until: stamp(new Date(start + length)), project: ask.project, key: ask.key, what: ask.what };
+    const permit: Permit = { from: stamp(new Date(start)), until: stamp(new Date(start + length)), project: ask.project, key: ask.key, what: ask.what, ...(ask.holdsPushes === true ? { holdsPushes: true as const } : {}) };
     writePermits(dir, [...live, permit].sort((a, b) => Date.parse(a.from) - Date.parse(b.from)));
     return { kind: 'given', permit };
   }, waitMs);
