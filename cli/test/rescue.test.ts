@@ -287,11 +287,21 @@ describe('流し直す（rerunStranded）', () => {
 
   describe('同じ workflow・branch に後の回が在れば流し直さない（AI-124 の review-1 の指摘 1）', () => {
     const run = ok({ id: 42, name: 'docs', run_attempt: 1, status: 'completed', html_url: RUN_URL, head_sha: 'abc', workflow_id: 5, head_branch: 'main', created_at: '2026-12-26T18:16:02Z' });
-    const LIST = 'api repos/o/r/actions/workflows/5/runs?branch=main&per_page=1';
+    const LIST = 'api repos/o/r/actions/workflows/5/runs?branch=main&per_page=20';
     test('後に作られた回が在れば later（流し直さない）', () => {
-      const f = scripted({ 'api repos/o/r/actions/runs/42': [run], [LIST]: [ok({ workflow_runs: [{ id: 43, created_at: '2026-12-26T18:24:04Z', html_url: 'https://github.com/o/r/actions/runs/43' }] })] });
+      const f = scripted({ 'api repos/o/r/actions/runs/42': [run], [LIST]: [ok({ workflow_runs: [{ id: 43, created_at: '2026-12-26T18:24:04Z', head_sha: 'later5678', html_url: 'https://github.com/o/r/actions/runs/43' }] })] });
       expect(rerunStranded(f.exec, s)).toEqual({ state: 'later', url: 'https://github.com/o/r/actions/runs/43' });
       expect(f.asked.some(a => a.includes('rerun'))).toBe(false);
+    });
+    test('同じ commit の後の回（push と pull_request）・ほかの repo（fork）の head の回は数えず、流し直す（PR の review-2 の指摘 1）', () => {
+      const runs = [
+        { id: 44, created_at: '2026-12-26T18:16:05Z', head_sha: 'abc', html_url: 'https://github.com/o/r/actions/runs/44' },
+        { id: 45, created_at: '2026-12-26T18:17:00Z', head_sha: 'fork999', head_repository: { full_name: 'someone/r' } },
+        { id: 42, created_at: '2026-12-26T18:16:02Z', head_sha: 'abc' },
+      ];
+      const own = ok({ id: 42, name: 'docs', run_attempt: 1, status: 'completed', html_url: RUN_URL, head_sha: 'abc', workflow_id: 5, head_branch: 'main', created_at: '2026-12-26T18:16:02Z', head_repository: { full_name: 'o/r' } });
+      const f = scripted({ 'api repos/o/r/actions/runs/42': [own], [LIST]: [ok({ workflow_runs: runs })], 'run rerun 42 --failed --repo o/r': [text('')] });
+      expect(rerunStranded(f.exec, s)).toEqual({ state: 'rerun' });
     });
     test('いちばん新しい回がこの回なら流し直す。一覧を読めなければ待つ', () => {
       const f = scripted({ 'api repos/o/r/actions/runs/42': [run], [LIST]: [ok({ workflow_runs: [{ id: 42, created_at: '2026-12-26T18:16:02Z' }] })], 'run rerun 42 --failed --repo o/r': [text('')] });
@@ -629,13 +639,38 @@ describe('見張りが流し直す（roster watch pr・main・tag）', () => {
       'api repos/o/r/actions/runs/42/jobs?per_page=100': [ok({ jobs: [unfetchedJob(7, 1)] })],
       'api repos/o/r/check-runs/7/annotations': [NOTE_UNFETCHED],
       'api repos/o/r/actions/runs/42': [ok({ id: 42, name: 'docs', run_attempt: 1, status: 'completed', html_url: RUN_URL, head_sha: 'abc1234def', workflow_id: 5, head_branch: 'main', created_at: '2026-12-26T18:16:02Z' })],
-      'api repos/o/r/actions/workflows/5/runs?branch=main&per_page=1': [ok({ workflow_runs: [{ id: 43, created_at: '2026-12-26T18:24:04Z', html_url: 'https://github.com/o/r/actions/runs/43' }] })],
+      'api repos/o/r/actions/workflows/5/runs?branch=main&per_page=20': [ok({ workflow_runs: [{ id: 43, created_at: '2026-12-26T18:24:04Z', head_sha: 'later5678', html_url: 'https://github.com/o/r/actions/runs/43' }] })],
     });
     const r = await watchMain(s.ctx, PR);
     expect(r.code).toBe(WATCH_EXIT.failed);
     expect(s.asked.some(a => a.startsWith('gh run rerun'))).toBe(false);
-    expect(r.lines.some(l => l.startsWith(`外の障害で落ちたが、流し直さない: action の取り落とし: docs / deploy（${RUN_URL}/attempts/1）。後の回（https://github.com/o/r/actions/runs/43）が在るので流し直さない`))).toBe(true);
+    expect(r.lines.some(l => l.startsWith(`外の障害で落ちたが、流し直さない: action の取り落とし: docs / deploy（${RUN_URL}/attempts/1）。後の commit の回（https://github.com/o/r/actions/runs/43）が在るので流し直さない`))).toBe(true);
     expect(readIncidents(w.tpm)).toHaveLength(0);
+  });
+
+  test('watch main: 同じ見回りに、流し直す回と後の commit の回が在る回が並べば、流し直した回が通るまで見張り、残った回だけで 10 で終わる（PR の review-2 の指摘 2）', async () => {
+    const w = await started();
+    w.prs.set(PR, 'MERGED');
+    const RUN2 = 'https://github.com/o/r/actions/runs/52';
+    const docsFailed = { workflowName: 'docs', status: 'completed', conclusion: 'failure', event: 'push', createdAt: '2020-01-01T00:00:00Z', url: RUN2 };
+    const testFailed = { workflowName: 'test', status: 'completed', conclusion: 'failure', event: 'push', createdAt: '2020-01-01T00:00:00Z', url: RUN_URL };
+    const s = member(w.se, {
+      'run list --repo o/r --commit merge-sha --limit 100 --json workflowName,status,conclusion,event,createdAt,url': [ok([testFailed, docsFailed]), ok([{ ...testFailed, status: 'queued', conclusion: '' }, docsFailed]), ok([{ ...testFailed, conclusion: 'success' }, docsFailed])],
+      'api repos/o/r/actions/runs/42/jobs?per_page=100': [ok({ jobs: [unfetchedJob(7, 1, { name: 'cli', workflow_name: 'test' })] })],
+      'api repos/o/r/check-runs/7/annotations': [NOTE_UNFETCHED],
+      'api repos/o/r/actions/runs/42': [runJson(1)],
+      'run rerun 42 --failed --repo o/r': [text('')],
+      'api repos/o/r/actions/runs/52/jobs?per_page=100': [ok({ jobs: [unfetchedJob(9, 1, { run_id: 52 })] })],
+      'api repos/o/r/check-runs/9/annotations': [NOTE_UNFETCHED],
+      'api repos/o/r/actions/runs/52': [ok({ id: 52, name: 'docs', run_attempt: 1, status: 'completed', html_url: RUN2, head_sha: 'abc1234def', workflow_id: 5, head_branch: 'main', created_at: '2026-12-26T18:16:02Z' })],
+      'api repos/o/r/actions/workflows/5/runs?branch=main&per_page=20': [ok({ workflow_runs: [{ id: 53, created_at: '2026-12-26T18:24:04Z', head_sha: 'later5678', html_url: 'https://github.com/o/r/actions/runs/53' }] })],
+    });
+    const r = await watchMain(s.ctx, PR);
+    expect(r.code).toBe(WATCH_EXIT.failed);
+    expect(s.asked.filter(a => a.startsWith('gh run rerun'))).toEqual(['gh run rerun 42 --failed --repo o/r']);
+    // 流し直した test の回が通った後に、docs だけで終える。後の回の行は 1 度だけ。
+    expect(s.asked.filter(a => a.startsWith('gh run list')).length).toBe(3);
+    expect(r.lines.filter(l => l.startsWith('外の障害で落ちたが、流し直さない: '))).toHaveLength(1);
   });
 
   test('watch pr: 落ちの check（bucket fail）が action の取り落としなら流し直し、通るまで見張って 0 で終わる（review-1 の指摘 2）', async () => {

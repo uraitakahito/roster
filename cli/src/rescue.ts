@@ -88,6 +88,7 @@ interface ApiRun {
   workflow_id?: number
   head_branch?: string | null
   created_at?: string
+  head_repository?: { full_name?: string } | null
 }
 
 /** 落ちたとみなさない job の結び。 */
@@ -249,7 +250,7 @@ export function lookStranded(exec: Exec, repo: string, all: Named[], now: Date):
  * 流し直しの結果。
  * - rerun: 流し直した。
  * - busy: 回が終わっていない（ほかの見張りか人が流し直した）・回を読めない（GitHub が一時応えない）。流し直さずに待ち、次の回で見直す。
- * - later: 同じ workflow・同じ branch に、後に作られた回が在る（url）。流し直さない（AI-124 の review-1 の指摘 1）。
+ * - later: 同じ workflow・同じ branch に、後に作られた後の commit の回が在る（url）。流し直さない（AI-124）。
  * - refused: GitHub が流し直しを断った（訳は message）。
  */
 export type RerunResult = { state: 'rerun' } | { state: 'busy' } | { state: 'later', url: string } | { state: 'refused', message: string };
@@ -268,21 +269,30 @@ function busy(exec: Exec, s: Pick<Stranded, 'repo' | 'run'>): boolean | undefine
 }
 
 /**
- * 同じ workflow・同じ branch（tag）で、この回より後に作られた回（いちばん新しい物）を見る。在れば later（その URL）、無ければ none、読めなければ unread。
- * 古い回を流し直すと、後の回より後に終わりうる: docs の公開（concurrency の group pages・cancel-in-progress: false）では、後の commit の公開を、前の commit の公開で上書きする（AI-124 の review-1 の指摘 1）。
- * 後の回が在れば、後の回が後の commit で同じ workflow を流すので、流し直さない。回の答えに workflow・branch・作った時刻の欄が無ければ、見ずに無いとみなす（GitHub は欄を付けて返す）。
+ * 同じ workflow・同じ branch（tag）で、この回より後に作られた、後の commit の回を見る。在れば later（いちばん新しい物の URL）、無ければ none、読めなければ unread。
+ * 古い回を流し直すと、後の回より後に終わりうる: docs の公開（concurrency の group pages・cancel-in-progress: false）では、後の commit の公開を、前の commit の公開で上書きする（AI-124 の plan の review-1 の指摘 1）。
+ * 後の commit の回が在れば、その回が同じ workflow を流すので、流し直さない。同じ commit の回（push と pull_request の両方で動く workflow が、同じ commit に立てる回）と、
+ * ほかの repo（fork）の head の回は、置き換えにならないので数えない（PR の review-2 の指摘 1）。回の答えに workflow・branch・作った時刻・commit の欄が無ければ、見ずに無いとみなす（GitHub は欄を付けて返す）。
+ * 一覧は新しい順に LATER_SCAN 件まで見る（同じ commit の回が先に並んでも、後の commit の回を見落とさないため）。
  */
 function laterOf(exec: Exec, repo: string, run: ApiRun): { state: 'none' | 'unread' } | { state: 'later', url: string } {
-  if (run.workflow_id === undefined || (run.head_branch ?? '') === '' || run.created_at === undefined) return { state: 'none' };
-  const list = api<{ workflow_runs?: { id?: number, created_at?: string, html_url?: string }[] }>(exec, `repos/${repo}/actions/workflows/${run.workflow_id}/runs?branch=${encodeURIComponent(run.head_branch ?? '')}&per_page=1`);
+  const created = run.created_at;
+  if (run.workflow_id === undefined || (run.head_branch ?? '') === '' || created === undefined || (run.head_sha ?? '') === '') return { state: 'none' };
+  const list = api<{ workflow_runs?: ApiRun[] }>(exec, `repos/${repo}/actions/workflows/${run.workflow_id}/runs?branch=${encodeURIComponent(run.head_branch ?? '')}&per_page=${LATER_SCAN}`);
   if (list === undefined || !Array.isArray(list.workflow_runs)) return { state: 'unread' };
-  const last = list.workflow_runs[0];
-  if (last?.id === undefined || last.id === run.id || (last.created_at ?? '') <= run.created_at) return { state: 'none' };
-  return { state: 'later', url: last.html_url ?? `https://github.com/${repo}/actions/runs/${last.id}` };
+  const own = run.head_repository?.full_name;
+  const later = list.workflow_runs.find(r => r.id !== undefined && r.id !== run.id && (r.created_at ?? '') > created
+    && (r.head_sha ?? '') !== '' && r.head_sha !== run.head_sha
+    && (own === undefined || r.head_repository?.full_name === undefined || r.head_repository.full_name === own));
+  if (later?.id === undefined) return { state: 'none' };
+  return { state: 'later', url: later.html_url ?? `https://github.com/${repo}/actions/runs/${later.id}` };
 }
 
+/** laterOf が見る、同じ workflow・branch の新しい回の数。 */
+const LATER_SCAN = 20;
+
 /**
- * 回が終わっていて、ほかが流し直しておらず、同じ workflow・branch に後の回が無ければ、回の落ちた job を流し直す（`gh run rerun <回> --failed`。頼る job も GitHub が流す）。
+ * 回が終わっていて、ほかが流し直しておらず、同じ workflow・branch に後の commit の回が無ければ、回の落ちた job を流し直す（`gh run rerun <回> --failed`。頼る job も GitHub が流す）。
  * 落ちた job がみな外の障害と分かった回だけを渡す。1 つの回に取り消しが 2 つあっても、1 度で同じ試みにまとめて流す
  * （job ごとに --job で流すと、1 つ目で回が動き、2 つ目は次の試みに持ち越されて annotation が写らず、見分けられなくなる。review-2 の指摘 2）。
  */

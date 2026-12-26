@@ -192,7 +192,7 @@ describe('roster ship', () => {
       'api repos/o/r/actions/runs/42/jobs?per_page=100': ok({ jobs: [{ id: 7, name: 'deploy', run_id: 42, run_attempt: 1, status: 'completed', conclusion: 'failure', runner_name: 'GitHub Actions 1', steps: [{ name: 'Set up job', conclusion: 'failure' }], head_sha: H1, workflow_name: 'docs' }] }),
       'api repos/o/r/check-runs/7/annotations': ok([{ message: 'Failed to download archive \'https://codeload.github.com/a/b/tar.gz/0123\' after 3 attempts.' }]),
       'api repos/o/r/actions/runs/42': ok({ id: 42, name: 'docs', run_attempt: 1, status: 'completed', html_url: runUrl, head_sha: H1, workflow_id: 5, head_branch: 'main', created_at: '2026-11-27T12:00:00Z' }),
-      'api repos/o/r/actions/workflows/5/runs?branch=main&per_page=1': ok({ workflow_runs: [{ id: 43, created_at: '2026-11-27T12:03:00Z', html_url: 'https://github.com/o/r/actions/runs/43' }] }),
+      'api repos/o/r/actions/workflows/5/runs?branch=main&per_page=20': ok({ workflow_runs: [{ id: 43, created_at: '2026-11-27T12:03:00Z', head_sha: 'later5678', html_url: 'https://github.com/o/r/actions/runs/43' }] }),
     };
     const inner = s.ctx.exec;
     s.ctx.exec = (cmd, args, options) => answers[args.join(' ')] ?? inner(cmd, args, options);

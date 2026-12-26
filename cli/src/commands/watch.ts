@@ -298,6 +298,8 @@ function rescuer(ctx: Context, repo: string, options: WatchOptions): Rescue {
   const acts = findsFlaky(ctx) && options.timeout !== 0;
   /** この見張りが流し直した、回と試み（`<回>:<試み>`）。 */
   const reran = new Set<string>();
+  /** 後の commit の回が在るので流し直さないと出した回（行を見回りごとに重ねない）。 */
+  const left = new Set<number>();
   return async (look) => {
     const found = lookStranded(ctx.exec, repo, look.failed, ctx.now());
     if (found.state === 'none') return { wait: false, lines: [] };
@@ -307,18 +309,31 @@ function rescuer(ctx: Context, repo: string, options: WatchOptions): Rescue {
       return { wait: false, lines: [`${KIND_TEXT[spent.kind].spent}${spent.stranded} 度続いた: ${strandedName(spent)}。命令の流し直しは ${RESCUE_LIMIT} 度まで。手では流し直さず、外の障害として roster ask tpm で知らせる。TPM メンバーが打ち直すと決めるまで、roster ship も見張りも打ち直さない（protocol.md の「たまに落ちる試験」）`] };
     }
     const lines: string[] = [];
+    // 流し直した（か、流し直した回・ほかが流し直した回を待つ）回が在れば、見張り続ける。後の commit の回が在る回だけなら終える（PR の review-2 の指摘 2）。
+    let waiting = false;
     // 回ごとに 1 度だけ流す（同じ回の取り消しは、同じ試みにまとめて流す）。
     const byRun = new Map<number, Stranded[]>();
     for (const s of found.jobs) byRun.set(s.run, [...(byRun.get(s.run) ?? []), s]);
     for (const [run, jobs] of byRun) {
       const head = jobs[0] as Stranded;
       const attempt = Math.max(...jobs.map(j => j.attempt));
-      if (reran.has(`${run}:${attempt}`)) continue;
+      if (reran.has(`${run}:${attempt}`)) {
+        waiting = true;
+        continue;
+      }
       const r = rerunStranded(ctx.exec, head);
       const names = jobs.map(strandedName).join('・');
       if (r.state === 'refused') return { wait: false, lines: [...lines, `${kindsOf(jobs, t => t.noun)}を流し直せなかった: ${names}（${r.message}）`] };
-      if (r.state === 'busy') continue;
-      if (r.state === 'later') return { wait: false, lines: [...lines, `${LATER_LINE}${kindsOf(jobs, t => t.noun)}: ${names}。後の回（${r.url}）が在るので流し直さない（後の回が、後の commit で同じ workflow を流す。古い回を流し直すと、後の回の公開を前の commit で上書きしうる）。手でも流し直さない`] };
+      if (r.state === 'busy') {
+        waiting = true;
+        continue;
+      }
+      if (r.state === 'later') {
+        if (!left.has(run)) lines.push(`${LATER_LINE}${kindsOf(jobs, t => t.noun)}: ${names}。後の commit の回（${r.url}）が在るので流し直さない（その回が同じ workflow を流す。古い回を流し直すと、後の回の公開を前の commit で上書きしうる）。手でも流し直さない`);
+        left.add(run);
+        continue;
+      }
+      waiting = true;
       reran.add(`${run}:${attempt}`);
       lines.push(`${kindsOf(jobs, t => t.label)}: ${names} を流し直した（命令の流し直し ${Math.max(...jobs.map(j => j.stranded))} 度目・${RESCUE_LIMIT} 度まで）`);
       lines.push(...await recordFound(ctx, [{
@@ -326,7 +341,7 @@ function rescuer(ctx: Context, repo: string, options: WatchOptions): Rescue {
         text: `${head.repo} の ${head.workflow} / ${jobs.map(j => j.name).join('・')} が、${kindsOf(jobs, t => t.failed)}（${kindsOf(jobs, t => t.cause)}）。命令が流し直した（命令が見つけた）。${jobs.every(j => j.kind === 'stranded') ? '取り消された' : '落ちた'}回 ${head.url}`,
       }]).catch((e: unknown) => [`${kindsOf(jobs, t => t.noun)}を台帳に書けなかった: ${e instanceof Error ? e.message : String(e)}`]));
     }
-    return { wait: true, lines };
+    return { wait: waiting, lines };
   };
 }
 
