@@ -1,7 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.GetPageFacets$ = exports.GetHealth$ = exports.GetFileRules$ = exports.DeletePages$ = exports.DeleteFiles$ = exports.CreatePage$ = exports.CreateFile$ = exports.AddReviewMarks$ = exports.ValidationExceptionField$ = exports.SessionSummary$ = exports.SetReplyStateOutput$ = exports.SetReplyStateInput$ = exports.Sender$ = exports.ReviewOf$ = exports.Page$ = exports.ListReviewsOutput$ = exports.ListReviewsInput$ = exports.ListPagesOutput$ = exports.ListPagesInput$ = exports.ListFilesOutput$ = exports.ListFilesInput$ = exports.GetPageFacetsOutput$ = exports.GetPageFacetsInput$ = exports.GetHealthOutput$ = exports.GetHealthInput$ = exports.GetFileRulesOutput$ = exports.GetFileRulesInput$ = exports.FileType$ = exports.File$ = exports.FacetCount$ = exports.DeletePagesOutput$ = exports.DeletePagesInput$ = exports.DeleteFilesOutput$ = exports.DeleteFilesInput$ = exports.CreatePageOutput$ = exports.CreatePageInput$ = exports.CreateFileOutput$ = exports.CreateFileInput$ = exports.AddReviewMarksOutput$ = exports.AddReviewMarksInput$ = exports.errorTypeRegistries = exports.ValidationException$ = exports.Unavailable$ = exports.PayloadTooLarge$ = exports.NotFound$ = exports.InternalError$ = exports.Forbidden$ = exports.Conflict$ = exports.UnsupportedMediaType$ = exports.ArtifactShelfServiceException$ = void 0;
-exports.SetReplyState$ = exports.ListReviews$ = exports.ListPages$ = exports.ListFiles$ = void 0;
+exports.DeletePages$ = exports.DeleteFiles$ = exports.CreatePage$ = exports.CreateFile$ = exports.AddReviewMarks$ = exports.ValidationExceptionField$ = exports.SessionSummary$ = exports.ShrinkRun$ = exports.SetReplyStateOutput$ = exports.SetReplyStateInput$ = exports.Sender$ = exports.ReviewOf$ = exports.Page$ = exports.ListReviewsOutput$ = exports.ListReviewsInput$ = exports.ListPagesOutput$ = exports.ListPagesInput$ = exports.ListFilesOutput$ = exports.ListFilesInput$ = exports.GetShrinkStatusOutput$ = exports.GetShrinkStatusInput$ = exports.GetPageFacetsOutput$ = exports.GetPageFacetsInput$ = exports.GetHealthOutput$ = exports.GetHealthInput$ = exports.GetFileRulesOutput$ = exports.GetFileRulesInput$ = exports.FileType$ = exports.File$ = exports.FacetCount$ = exports.DeletePagesOutput$ = exports.DeletePagesInput$ = exports.DeleteFilesOutput$ = exports.DeleteFilesInput$ = exports.CreatePageOutput$ = exports.CreatePageInput$ = exports.CreateFileOutput$ = exports.CreateFileInput$ = exports.AddReviewMarksOutput$ = exports.AddReviewMarksInput$ = exports.errorTypeRegistries = exports.ValidationException$ = exports.Unavailable$ = exports.PayloadTooLarge$ = exports.NotFound$ = exports.InternalError$ = exports.Forbidden$ = exports.Conflict$ = exports.UnsupportedMediaType$ = exports.ArtifactShelfServiceException$ = void 0;
+exports.SetReplyState$ = exports.ListReviews$ = exports.ListPages$ = exports.ListFiles$ = exports.GetShrinkStatus$ = exports.GetPageFacets$ = exports.GetHealth$ = exports.GetFileRules$ = void 0;
 const _ARM = "AddReviewMarks";
 const _ARMI = "AddReviewMarksInput";
 const _ARMO = "AddReviewMarksOutput";
@@ -35,6 +35,9 @@ const _GHO = "GetHealthOutput";
 const _GPF = "GetPageFacets";
 const _GPFI = "GetPageFacetsInput";
 const _GPFO = "GetPageFacetsOutput";
+const _GSS = "GetShrinkStatus";
+const _GSSI = "GetShrinkStatusInput";
+const _GSSO = "GetShrinkStatusOutput";
 const _H = "Html";
 const _IE = "InternalError";
 const _L = "Location";
@@ -54,6 +57,7 @@ const _Pa = "Pages";
 const _RO = "ReviewOf";
 const _ROe = "ReviewsOf";
 const _S = "Sender";
+const _SR = "ShrinkRun";
 const _SRS = "SetReplyState";
 const _SRSI = "SetReplyStateInput";
 const _SRSO = "SetReplyStateOutput";
@@ -66,6 +70,7 @@ const _VEFL = "ValidationExceptionFieldList";
 const _a = "answered";
 const _aA = "askedAt";
 const _aAn = "answeredAt";
+const _aD = "ageDays";
 const _aI = "actorIssuer";
 const _aR = "actorRef";
 const _ac = "actor";
@@ -75,10 +80,13 @@ const _cA = "createdAt";
 const _cT = "contentType";
 const _co = "count";
 const _e = "error";
+const _en = "enabled";
 const _es = "escalated";
 const _ex = "ext";
 const _f = "files";
+const _fA = "finishedAt";
 const _fL = "fieldList";
+const _fa = "failed";
 const _h = "http";
 const _hE = "httpError";
 const _hH = "httpHeader";
@@ -90,6 +98,8 @@ const _ke = "keys";
 const _ki = "kind";
 const _kin = "kinds";
 const _l = "location";
+const _lR = "lastRun";
+const _lSA = "lastShrunkAt";
 const _lSQ = "legacySenderQueries";
 const _m = "message";
 const _mB = "maxBytes";
@@ -100,11 +110,17 @@ const _nT = "nextToken";
 const _na = "name";
 const _no = "note";
 const _o = "on";
+const _oS = "originalSize";
+const _oSr = "originalSha256";
+const _oT = "originalType";
 const _p = "project";
+const _pB = "pendingBytes";
+const _pC = "pendingCount";
 const _pa = "path";
 const _pag = "pages";
 const _pr = "projects";
-const _q = "q";
+const _q = "quality";
+const _q_ = "q";
 const _r = "role";
 const _rA = "resolvedAt";
 const _rW = "reviewWaiting";
@@ -113,19 +129,28 @@ const _ref = "ref";
 const _rep = "reply";
 const _rev = "reviews";
 const _ro = "roles";
+const _ru = "running";
 const _s = "smithy.ts.sdk.synthetic.ai.artifactshelf";
+const _sA = "shrunkAt";
+const _sAt = "startedAt";
+const _sB = "savedBytes";
+const _sC = "shrunkCount";
 const _sI = "sessionIssuer";
 const _sR = "sessionRef";
 const _se = "server";
 const _sen = "sender";
 const _send = "senders";
 const _ses = "session";
-const _sh = "sha256";
+const _sh = "shrunk";
+const _sha = "sha256";
 const _si = "size";
+const _sk = "skipped";
 const _so = "sort";
 const _st = "status";
 const _sta = "state";
+const _sto = "stopped";
 const _t = "text/html";
+const _tB = "thresholdBytes";
 const _ta = "targets";
 const _tar = "target";
 const _ti = "title";
@@ -226,13 +251,13 @@ exports.AddReviewMarksOutput$ = [3, n0, _ARMO,
 ];
 exports.CreateFileInput$ = [3, n0, _CFI,
     0,
-    [_p, _k, _na, _cT, _b, _r, _w, _n, _cA, _aI, _aR, _sI, _sR],
-    [[0, 1], [0, 1], [0, { [_hQ]: _na }], [0, { [_hH]: _CT }], [21, 16], [0, { [_hQ]: _r }], [0, { [_hQ]: _w }], [0, { [_hQ]: _n }], [5, { [_hQ]: _cA }], [0, { [_hQ]: _aI }], [0, { [_hQ]: _aR }], [0, { [_hQ]: _sI }], [0, { [_hQ]: _sR }]], 5
+    [_p, _k, _na, _cT, _b, _r, _w, _n, _cA, _aI, _aR, _sI, _sR, _sh, _oS, _oSr, _oT],
+    [[0, 1], [0, 1], [0, { [_hQ]: _na }], [0, { [_hH]: _CT }], [21, 16], [0, { [_hQ]: _r }], [0, { [_hQ]: _w }], [0, { [_hQ]: _n }], [5, { [_hQ]: _cA }], [0, { [_hQ]: _aI }], [0, { [_hQ]: _aR }], [0, { [_hQ]: _sI }], [0, { [_hQ]: _sR }], [2, { [_hQ]: _sh }], [1, { [_hQ]: _oS }], [0, { [_hQ]: _oSr }], [0, { [_hQ]: _oT }]], 5
 ];
 exports.CreateFileOutput$ = [3, n0, _CFO,
     0,
-    [_p, _k, _na, _ex, _n, _ty, _si, _sh, _r, _w, _cA, _pa, _u, _l, _sen],
-    [0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 5, 0, 0, [0, { [_hH]: _L }], () => exports.Sender$], 14
+    [_p, _k, _na, _ex, _n, _ty, _si, _sha, _r, _w, _cA, _pa, _u, _l, _sen, _sA, _oS, _oSr, _oT],
+    [0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 5, 0, 0, [0, { [_hH]: _L }], () => exports.Sender$, 5, 1, 0, 0], 14
 ];
 exports.CreatePageInput$ = [3, n0, _CPI,
     0,
@@ -271,8 +296,8 @@ exports.FacetCount$ = [3, n0, _FC,
 ];
 exports.File$ = [3, n0, _Fi,
     0,
-    [_p, _k, _na, _ex, _n, _ty, _si, _sh, _r, _w, _cA, _pa, _sen],
-    [0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 5, 0, () => exports.Sender$], 12
+    [_p, _k, _na, _ex, _n, _ty, _si, _sha, _r, _w, _cA, _pa, _sen, _sA, _oS, _oSr, _oT],
+    [0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 5, 0, () => exports.Sender$, 5, 1, 0, 0], 12
 ];
 exports.FileType$ = [3, n0, _FT,
     0,
@@ -309,10 +334,20 @@ exports.GetPageFacetsOutput$ = [3, n0, _GPFO,
     [_wa, _a, _rW, _es, _send, _ro, _wo, _kin, _ke, _pr, _ver],
     [1, 1, 1, 1, () => FacetCounts, () => FacetCounts, () => FacetCounts, () => FacetCounts, () => FacetCounts, () => FacetCounts, () => FacetCounts], 11
 ];
+exports.GetShrinkStatusInput$ = [3, n0, _GSSI,
+    0,
+    [],
+    []
+];
+exports.GetShrinkStatusOutput$ = [3, n0, _GSSO,
+    0,
+    [_en, _ru, _tB, _q, _aD, _pC, _pB, _sC, _sB, _lSA, _lR],
+    [2, 2, 1, 1, 1, 1, 1, 1, 1, 5, () => exports.ShrinkRun$], 9
+];
 exports.ListFilesInput$ = [3, n0, _LFI,
     0,
-    [_p, _k, _r, _w, _q, _so, _mR, _nT, _ses, _ac],
-    [[0, { [_hQ]: _p }], [0, { [_hQ]: _k }], [0, { [_hQ]: _r }], [0, { [_hQ]: _w }], [0, { [_hQ]: _q }], [0, { [_hQ]: _so }], [1, { [_hQ]: _mR }], [0, { [_hQ]: _nT }], [0, { [_hQ]: _ses }], [0, { [_hQ]: _ac }]]
+    [_p, _k, _r, _w, _q_, _so, _mR, _nT, _ses, _ac],
+    [[0, { [_hQ]: _p }], [0, { [_hQ]: _k }], [0, { [_hQ]: _r }], [0, { [_hQ]: _w }], [0, { [_hQ]: _q_ }], [0, { [_hQ]: _so }], [1, { [_hQ]: _mR }], [0, { [_hQ]: _nT }], [0, { [_hQ]: _ses }], [0, { [_hQ]: _ac }]]
 ];
 exports.ListFilesOutput$ = [3, n0, _LFO,
     0,
@@ -321,8 +356,8 @@ exports.ListFilesOutput$ = [3, n0, _LFO,
 ];
 exports.ListPagesInput$ = [3, n0, _LPI,
     0,
-    [_p, _k, _ki, _r, _w, _q, _rep, _o, _v, _so, _mR, _nT, _ses, _ac],
-    [[0, { [_hQ]: _p }], [0, { [_hQ]: _k }], [0, { [_hQ]: _ki }], [0, { [_hQ]: _r }], [0, { [_hQ]: _w }], [0, { [_hQ]: _q }], [0, { [_hQ]: _rep }], [0, { [_hQ]: _o }], [0, { [_hQ]: _v }], [0, { [_hQ]: _so }], [1, { [_hQ]: _mR }], [0, { [_hQ]: _nT }], [0, { [_hQ]: _ses }], [0, { [_hQ]: _ac }]]
+    [_p, _k, _ki, _r, _w, _q_, _rep, _o, _v, _so, _mR, _nT, _ses, _ac],
+    [[0, { [_hQ]: _p }], [0, { [_hQ]: _k }], [0, { [_hQ]: _ki }], [0, { [_hQ]: _r }], [0, { [_hQ]: _w }], [0, { [_hQ]: _q_ }], [0, { [_hQ]: _rep }], [0, { [_hQ]: _o }], [0, { [_hQ]: _v }], [0, { [_hQ]: _so }], [1, { [_hQ]: _mR }], [0, { [_hQ]: _nT }], [0, { [_hQ]: _ses }], [0, { [_hQ]: _ac }]]
 ];
 exports.ListPagesOutput$ = [3, n0, _LPO,
     0,
@@ -363,6 +398,11 @@ exports.SetReplyStateOutput$ = [3, n0, _SRSO,
     0,
     [_p, _k, _ki, _n, _ti, _r, _w, _cA, _si, _pa, _sen, _aA, _aAn, _wO, _v, _ta],
     [0, 0, 0, 0, 0, 0, 0, 5, 1, 0, () => exports.Sender$, 5, 5, 0, 0, 64 | 0], 10
+];
+exports.ShrinkRun$ = [3, n0, _SR,
+    0,
+    [_sAt, _fA, _sh, _sB, _sk, _fa, _sto],
+    [5, 5, 1, 1, 1, 1, 0], 6
 ];
 exports.SessionSummary$ = [3, n1, _SS,
     0,
@@ -418,6 +458,9 @@ exports.GetHealth$ = [9, n0, _GH,
 ];
 exports.GetPageFacets$ = [9, n0, _GPF,
     { [_h]: ["GET", "/api/pages/facets", 200] }, () => exports.GetPageFacetsInput$, () => exports.GetPageFacetsOutput$
+];
+exports.GetShrinkStatus$ = [9, n0, _GSS,
+    { [_h]: ["GET", "/api/shrink", 200] }, () => exports.GetShrinkStatusInput$, () => exports.GetShrinkStatusOutput$
 ];
 exports.ListFiles$ = [9, n0, _LF,
     { [_h]: ["GET", "/api/files", 200] }, () => exports.ListFilesInput$, () => exports.ListFilesOutput$

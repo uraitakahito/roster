@@ -34,6 +34,12 @@ export interface FileRecord {
   created_at: string
   /** 置き場の中の path（`/<project>/<Key>/files/<語>-<番号>.<拡張子>`）。 */
   path: string
+  /** 置き場が縮めた時刻（artifact-shelf 2.3.0 から。置き場は 14 日を過ぎた png・jpg を、名のまま WebP に縮める）。縮めていなければ無い。 */
+  shrunk_at?: string
+  /** 縮める前の大きさ・SHA-256・Content-Type（縮めた物で、分かる物だけ）。 */
+  original_size?: number
+  original_sha256?: string
+  original_type?: string
 }
 
 /** 置き場が受ける file の種類（拡張子 → 送る Content-Type）。artifact-shelf の定義（cli/gen/model/artifact-shelf/artifact-shelf.smithy の CreateFile）の一覧と揃える。 */
@@ -95,9 +101,26 @@ function hasExif(body: Buffer): boolean {
   return false;
 }
 
-/** 置き場に file を 1 つ送る。置けたら記録を、番号を名指して使われていたら 'taken' を返す。ほかは止まる（送り手を付けた要求の 503・422 は senderRefused の文）。 */
-async function postFile(ctx: Context, file: string, ext: string, query: URLSearchParams): Promise<FileRecord | 'taken'> {
-  const r = await pagesRequest(ctx, { op: 'CreateFile', query, file, contentType: FILE_TYPES[ext] ?? '' });
+/** 縮める物の拡張子（置き場は、名をそのままに中身を WebP にする）。 */
+const SHRINKABLE = new Set(['png', 'jpg', 'jpeg']);
+
+/** 置き場が縮めた後の中身か（名が png・jpg で、中身の頭が WebP の `RIFF….WEBP`）。置き場から取った控えは、縮めた後なら WebP になっている。 */
+export function isShrunkCopy(ext: string, body: Buffer): boolean {
+  return SHRINKABLE.has(ext) && body.length >= 12 && body.toString('latin1', 0, 4) === 'RIFF' && body.toString('latin1', 8, 12) === 'WEBP';
+}
+
+/** 縮めた file の大きさの字（`<大きさ> byte（縮めた。元 <元の大きさ> byte）`）。縮めていなければ大きさだけ。 */
+export function sizeText(f: FileRecord): string {
+  if (f.shrunk_at === undefined) return `${f.size} byte`;
+  return `${f.size} byte（縮めた。元 ${f.original_size === undefined ? '不明' : `${f.original_size} byte`}）`;
+}
+
+/**
+ * 置き場に file を 1 つ送る。置けたら記録を、番号を名指して使われていたら 'taken' を返す。ほかは止まる（送り手を付けた要求の 503・422 は senderRefused の文）。
+ * contentType は送る Content-Type（無ければ拡張子の種類。縮めた物を入れる時は image/webp）。
+ */
+async function postFile(ctx: Context, file: string, ext: string, query: URLSearchParams, contentType = FILE_TYPES[ext] ?? ''): Promise<FileRecord | 'taken'> {
+  const r = await pagesRequest(ctx, { op: 'CreateFile', query, file, contentType });
   if (r.code === '201') return JSON.parse(r.body) as FileRecord;
   if (r.code === '409') return 'taken';
   if (r.code === '000') throw down(ctx, 'file は上げていません（番号は置き場が決めます）。');
@@ -250,7 +273,7 @@ export async function fileList(ctx: Context, options: FileListOptions): Promise<
   const files = (await findFiles(ctx, query)).map(f => ({ ...f, url: `${pagesUrl(ctx.env)}${f.path}` }));
   if (options.json) return [JSON.stringify(files, null, 2)];
   if (files.length === 0) return ['合う file は無い'];
-  return files.map(f => [f.created_at, f.key, basename(f.path), f.role, f.workspace === '' ? '-' : f.workspace, f.url, `${f.size} byte`].join('  '));
+  return files.map(f => [f.created_at, f.key, basename(f.path), f.role, f.workspace === '' ? '-' : f.workspace, f.url, sizeText(f)].join('  '));
 }
 
 /** 置き場の file を消す（DeleteFiles。query は project と、key・name・n）。消した path を返す。 */
@@ -298,7 +321,7 @@ export async function fileDelete(ctx: Context, urls: string[], options: { yes?: 
     listed.push(...found.filter(f => f.path === t.storePath));
   }
   if (listed.length === 0) return ['置き場に、消す file は無い'];
-  const lines = listed.map(f => `${pagesUrl(ctx.env)}${f.path}  ${f.size} byte`);
+  const lines = listed.map(f => `${pagesUrl(ctx.env)}${f.path}  ${sizeText(f)}`);
   if (!options.yes) {
     const refs = await referrers(ctx, listed);
     return [
@@ -319,6 +342,8 @@ export async function fileDelete(ctx: Context, urls: string[], options: { yes?: 
 /**
  * 控えの folder の `<project>/<Key>/files/` にあって置き場に無い file を、同じ番号・file の時刻で置き場に入れる（`roster page import`）。
  * 消した file（置き場が 410 を返す番号）は入れない。上げたメンバーはわからないので、役割は unknown、居場所は空で入る。控えに file が無ければ置き場に聞かない。
+ * 置き場が縮めた file（artifact-shelf 2.3.0 から）: 置き場にあって縮めた印のある物は、控え（元の png・jpg のことが多い）と中身を比べずに飛ばす。
+ * 控えの中身が WebP なら（縮めた後に取った物）、置き場の「縮めた物」として入れる（`shrunk=true`・Content-Type は image/webp）。
  */
 export async function fileImport(ctx: Context): Promise<string[]> {
   const dir = pagesDir(ctx.env);
@@ -332,7 +357,14 @@ export async function fileImport(ctx: Context): Promise<string[]> {
   if (cached.length === 0) return [];
   const added: string[] = [];
   const conflicts: string[] = [];
-  const counts = { same: 0, removed: 0 };
+  const counts = { same: 0, removed: 0, shrunk: 0 };
+  /** 置き場の file の記録（project と Key ごとに 1 度だけ引く。縮めた印を見るため）。 */
+  const stored = new Map<string, Promise<Map<string, FileRecord>>>();
+  const storedOf = async (project: string, key: string): Promise<Map<string, FileRecord>> => {
+    const at = `${project}/${key}`;
+    if (!stored.has(at)) stored.set(at, findFiles(ctx, new URLSearchParams({ project, key, limit: '1000' })).then(found => new Map(found.map(r => [r.path, r]))));
+    return stored.get(at) ?? new Map();
+  };
   for (const f of cached) {
     const storePath = `/${f.project}/${f.key}/files/${f.name}`;
     const query = new URLSearchParams({
@@ -344,8 +376,14 @@ export async function fileImport(ctx: Context): Promise<string[]> {
       n: f.n,
       created_at: statSync(f.file).mtime.toISOString(),
     });
-    if (await postFile(ctx, f.file, f.ext, query) !== 'taken') {
-      added.push(storePath);
+    const shrunk = isShrunkCopy(f.ext, readFileSync(f.file));
+    if (shrunk) query.set('shrunk', 'true');
+    if (await postFile(ctx, f.file, f.ext, query, shrunk ? 'image/webp' : undefined) !== 'taken') {
+      added.push(shrunk ? `${storePath}（縮めた物）` : storePath);
+      continue;
+    }
+    if ((await storedOf(f.project, f.key)).get(storePath)?.shrunk_at !== undefined) {
+      counts.shrunk += 1;
       continue;
     }
     const seen = await compareStored(ctx, storePath, f.file);
@@ -353,7 +391,7 @@ export async function fileImport(ctx: Context): Promise<string[]> {
     else counts[seen] += 1;
   }
   return [
-    `file: 入れた: ${added.length} 個・もう入っていた: ${counts.same} 個・消した file: ${counts.removed} 個・ぶつかった: ${conflicts.length} 個`,
+    `file: 入れた: ${added.length} 個・もう入っていた: ${counts.same} 個・置き場で縮めてあった: ${counts.shrunk} 個・消した file: ${counts.removed} 個・ぶつかった: ${conflicts.length} 個`,
     ...added.map(path => `+ ${pagesUrl(ctx.env)}${path}`),
     ...conflicts.map(file => `! 同じ番号に別の中身がある（入れていない。要るなら roster file put で上げ直す）: ${file}`),
   ];

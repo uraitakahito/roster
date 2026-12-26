@@ -8,6 +8,7 @@ import { type DeletePagesCommandInput, type DeletePagesCommandOutput } from "./c
 import { type GetFileRulesCommandInput, type GetFileRulesCommandOutput } from "./commands/GetFileRulesCommand";
 import { type GetHealthCommandInput, type GetHealthCommandOutput } from "./commands/GetHealthCommand";
 import { type GetPageFacetsCommandInput, type GetPageFacetsCommandOutput } from "./commands/GetPageFacetsCommand";
+import { type GetShrinkStatusCommandInput, type GetShrinkStatusCommandOutput } from "./commands/GetShrinkStatusCommand";
 import { type ListFilesCommandInput, type ListFilesCommandOutput } from "./commands/ListFilesCommand";
 import { type ListPagesCommandInput, type ListPagesCommandOutput } from "./commands/ListPagesCommand";
 import { type ListReviewsCommandInput, type ListReviewsCommandOutput } from "./commands/ListReviewsCommand";
@@ -70,6 +71,13 @@ export interface ArtifactShelf {
     getPageFacets(args: GetPageFacetsCommandInput, options?: ArtifactShelfRequestOptions): Promise<GetPageFacetsCommandOutput>;
     getPageFacets(args: GetPageFacetsCommandInput, cb: (err: any, data?: GetPageFacetsCommandOutput) => void): void;
     getPageFacets(args: GetPageFacetsCommandInput, options: ArtifactShelfRequestOptions, cb: (err: any, data?: GetPageFacetsCommandOutput) => void): void;
+    /**
+     * @see {@link GetShrinkStatusCommand}
+     */
+    getShrinkStatus(): Promise<GetShrinkStatusCommandOutput>;
+    getShrinkStatus(args: GetShrinkStatusCommandInput, options?: ArtifactShelfRequestOptions): Promise<GetShrinkStatusCommandOutput>;
+    getShrinkStatus(args: GetShrinkStatusCommandInput, cb: (err: any, data?: GetShrinkStatusCommandOutput) => void): void;
+    getShrinkStatus(args: GetShrinkStatusCommandInput, options: ArtifactShelfRequestOptions, cb: (err: any, data?: GetShrinkStatusCommandOutput) => void): void;
     /**
      * @see {@link ListFilesCommand}
      */

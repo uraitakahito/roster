@@ -204,9 +204,26 @@ describe.skipIf(URL === '')('cli と置き場のつなぎ（file）', () => {
     mkdirSync(folder, { recursive: true });
     writeFileSync(join(folder, 'shot-3.png'), PNG);
     utimesSync(join(folder, 'shot-3.png'), new Date('2026-11-19T01:02:03.456Z'), new Date('2026-11-19T01:02:03.456Z'));
-    expect((await pageImport(s.tpm)).at(-2)).toBe('file: 入れた: 1 個・もう入っていた: 0 個・消した file: 0 個・ぶつかった: 0 個');
-    expect((await pageImport(s.tpm)).at(-1)).toBe('file: 入れた: 0 個・もう入っていた: 1 個・消した file: 0 個・ぶつかった: 0 個');
+    expect((await pageImport(s.tpm)).at(-2)).toBe('file: 入れた: 1 個・もう入っていた: 0 個・置き場で縮めてあった: 0 個・消した file: 0 個・ぶつかった: 0 個');
+    expect((await pageImport(s.tpm)).at(-1)).toBe('file: 入れた: 0 個・もう入っていた: 1 個・置き場で縮めてあった: 0 個・消した file: 0 個・ぶつかった: 0 個');
     expect((await files(s, { allProjects: true, key: 'K-9' })).filter(f => f.project === project).map(f => [f.n, f.role, f.created_at])).toEqual([[3, 'unknown', '2026-11-19T01:02:03.456Z']]);
+  });
+
+  test('控えの中身が WebP の png（置き場が縮めた後に取った物）は、縮めた物として取り込み、打ち直すと縮めてあった物として飛ばす（artifact-shelf 2.3.0）', async () => {
+    const s = setup();
+    const project = `${s.project}-shrunk`;
+    const folder = join(s.dir, project, 'K-10', 'files');
+    mkdirSync(folder, { recursive: true });
+    // 1×1 の可逆の WebP。
+    writeFileSync(join(folder, 'old-1.png'), Buffer.from('UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==', 'base64'));
+    expect((await pageImport(s.tpm)).filter(line => line.includes('old-1.png') || line.startsWith('file:'))).toEqual([
+      'file: 入れた: 1 個・もう入っていた: 0 個・置き場で縮めてあった: 0 個・消した file: 0 個・ぶつかった: 0 個',
+      `+ ${URL}/${project}/K-10/files/old-1.png（縮めた物）`,
+    ]);
+    expect((await pageImport(s.tpm)).at(-1)).toBe('file: 入れた: 0 個・もう入っていた: 0 個・置き場で縮めてあった: 1 個・消した file: 0 個・ぶつかった: 0 個');
+    const [record] = (await files(s, { allProjects: true, key: 'K-10' })).filter(f => f.project === project);
+    expect(record).toMatchObject({ type: 'image/webp', ext: 'png' });
+    expect(typeof record?.shrunk_at).toBe('string');
   });
 
   test('返事の状態: 返事待ちにして、絞って探せて、答えたにできる。消したページ・無いページには書けない', async () => {

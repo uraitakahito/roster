@@ -12,6 +12,7 @@ const DeletePagesCommand_1 = require("./commands/DeletePagesCommand");
 const GetFileRulesCommand_1 = require("./commands/GetFileRulesCommand");
 const GetHealthCommand_1 = require("./commands/GetHealthCommand");
 const GetPageFacetsCommand_1 = require("./commands/GetPageFacetsCommand");
+const GetShrinkStatusCommand_1 = require("./commands/GetShrinkStatusCommand");
 const ListFilesCommand_1 = require("./commands/ListFilesCommand");
 const ListPagesCommand_1 = require("./commands/ListPagesCommand");
 const ListReviewsCommand_1 = require("./commands/ListReviewsCommand");
@@ -27,6 +28,7 @@ const commands = {
     GetFileRulesCommand: GetFileRulesCommand_1.GetFileRulesCommand,
     GetHealthCommand: GetHealthCommand_1.GetHealthCommand,
     GetPageFacetsCommand: GetPageFacetsCommand_1.GetPageFacetsCommand,
+    GetShrinkStatusCommand: GetShrinkStatusCommand_1.GetShrinkStatusCommand,
     ListFilesCommand: ListFilesCommand_1.ListFilesCommand,
     ListPagesCommand: ListPagesCommand_1.ListPagesCommand,
     ListReviewsCommand: ListReviewsCommand_1.ListReviewsCommand,

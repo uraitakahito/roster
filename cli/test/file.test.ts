@@ -220,6 +220,20 @@ describe('roster file list', () => {
     await fileList(s.role, { q: 'c.txt', limit: '5', allProjects: true });
     expect(s.store.requests.at(-1)?.query).toEqual({ maxResults: '5', q: 'c.txt' });
   });
+
+  test('置き場が縮めた file は、縮めた大きさに印と元の大きさを添える（元の大きさが分からなければ「不明」）', async () => {
+    const s = setup();
+    await s.put(s.role, 'a.png');
+    await s.put(s.role, 'b.png');
+    const [a, b] = [...s.store.files.values()].map(f => f.record);
+    Object.assign(a ?? {}, { type: 'image/webp', size: 30, shrunk_at: '2026-12-27T00:00:00.000Z', original_size: 300 });
+    Object.assign(b ?? {}, { type: 'image/webp', size: 20, shrunk_at: '2026-12-27T00:00:00.000Z' });
+    const lines = await fileList(s.role, {});
+    expect(lines).toContainEqual(expect.stringMatching(/a-1\.png .* 30 byte（縮めた。元 300 byte）$/));
+    expect(lines).toContainEqual(expect.stringMatching(/b-1\.png .* 20 byte（縮めた。元 不明）$/));
+    const files = JSON.parse((await fileList(s.role, { json: true })).join('\n')) as Record<string, unknown>[];
+    expect(files).toContainEqual(expect.objectContaining({ name: 'a', shrunk_at: '2026-12-27T00:00:00.000Z', original_size: 300 }));
+  });
 });
 
 describe('roster file delete', () => {

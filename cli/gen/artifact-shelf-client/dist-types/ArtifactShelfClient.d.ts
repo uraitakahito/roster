@@ -13,6 +13,7 @@ import type { DeletePagesCommandInput, DeletePagesCommandOutput } from "./comman
 import type { GetFileRulesCommandInput, GetFileRulesCommandOutput } from "./commands/GetFileRulesCommand";
 import type { GetHealthCommandInput, GetHealthCommandOutput } from "./commands/GetHealthCommand";
 import type { GetPageFacetsCommandInput, GetPageFacetsCommandOutput } from "./commands/GetPageFacetsCommand";
+import type { GetShrinkStatusCommandInput, GetShrinkStatusCommandOutput } from "./commands/GetShrinkStatusCommand";
 import type { ListFilesCommandInput, ListFilesCommandOutput } from "./commands/ListFilesCommand";
 import type { ListPagesCommandInput, ListPagesCommandOutput } from "./commands/ListPagesCommand";
 import type { ListReviewsCommandInput, ListReviewsCommandOutput } from "./commands/ListReviewsCommand";
@@ -23,11 +24,11 @@ export { __Client };
 /**
  * @public
  */
-export type ServiceInputTypes = AddReviewMarksCommandInput | CreateFileCommandInput | CreatePageCommandInput | DeleteFilesCommandInput | DeletePagesCommandInput | GetFileRulesCommandInput | GetHealthCommandInput | GetPageFacetsCommandInput | ListFilesCommandInput | ListPagesCommandInput | ListReviewsCommandInput | SetReplyStateCommandInput;
+export type ServiceInputTypes = AddReviewMarksCommandInput | CreateFileCommandInput | CreatePageCommandInput | DeleteFilesCommandInput | DeletePagesCommandInput | GetFileRulesCommandInput | GetHealthCommandInput | GetPageFacetsCommandInput | GetShrinkStatusCommandInput | ListFilesCommandInput | ListPagesCommandInput | ListReviewsCommandInput | SetReplyStateCommandInput;
 /**
  * @public
  */
-export type ServiceOutputTypes = AddReviewMarksCommandOutput | CreateFileCommandOutput | CreatePageCommandOutput | DeleteFilesCommandOutput | DeletePagesCommandOutput | GetFileRulesCommandOutput | GetHealthCommandOutput | GetPageFacetsCommandOutput | ListFilesCommandOutput | ListPagesCommandOutput | ListReviewsCommandOutput | SetReplyStateCommandOutput;
+export type ServiceOutputTypes = AddReviewMarksCommandOutput | CreateFileCommandOutput | CreatePageCommandOutput | DeleteFilesCommandOutput | DeletePagesCommandOutput | GetFileRulesCommandOutput | GetHealthCommandOutput | GetPageFacetsCommandOutput | GetShrinkStatusCommandOutput | ListFilesCommandOutput | ListPagesCommandOutput | ListReviewsCommandOutput | SetReplyStateCommandOutput;
 /**
  * @public
  */

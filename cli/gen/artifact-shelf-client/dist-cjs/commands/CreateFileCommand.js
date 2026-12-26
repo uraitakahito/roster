@@ -34,6 +34,10 @@ const schemas_0_1 = require("../schemas/schemas_0");
  *   body: new Uint8Array(), // e.g. Buffer.from("") or new TextEncoder().encode("")   // required
  *   sessionIssuer: "STRING_VALUE",
  *   sessionRef: "STRING_VALUE",
+ *   shrunk: true || false,
+ *   originalSize: Number("long"),
+ *   originalSha256: "STRING_VALUE",
+ *   originalType: "STRING_VALUE",
  * };
  * const command = new CreateFileCommand(input);
  * const response = await client.send(command);
@@ -62,6 +66,10 @@ const schemas_0_1 = require("../schemas/schemas_0");
  * //   },
  * //   url: "STRING_VALUE", // required
  * //   location: "STRING_VALUE", // required
+ * //   shrunkAt: new Date("TIMESTAMP"),
+ * //   originalSize: Number("long"),
+ * //   originalSha256: "STRING_VALUE",
+ * //   originalType: "STRING_VALUE",
  * // };
  *
  * ```

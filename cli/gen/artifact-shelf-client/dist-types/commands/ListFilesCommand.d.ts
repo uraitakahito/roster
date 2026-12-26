@@ -75,6 +75,10 @@ declare const ListFilesCommand_base: {
  * //           kind: "STRING_VALUE", // required
  * //         },
  * //       },
+ * //       shrunkAt: new Date("TIMESTAMP"),
+ * //       originalSize: Number("long"),
+ * //       originalSha256: "STRING_VALUE",
+ * //       originalType: "STRING_VALUE",
  * //     },
  * //   ],
  * //   nextToken: "STRING_VALUE",

@@ -67,6 +67,7 @@ import type { DeletePagesCommandInput, DeletePagesCommandOutput } from "./comman
 import type { GetFileRulesCommandInput, GetFileRulesCommandOutput } from "./commands/GetFileRulesCommand";
 import type { GetHealthCommandInput, GetHealthCommandOutput } from "./commands/GetHealthCommand";
 import type { GetPageFacetsCommandInput, GetPageFacetsCommandOutput } from "./commands/GetPageFacetsCommand";
+import type { GetShrinkStatusCommandInput, GetShrinkStatusCommandOutput } from "./commands/GetShrinkStatusCommand";
 import type { ListFilesCommandInput, ListFilesCommandOutput } from "./commands/ListFilesCommand";
 import type { ListPagesCommandInput, ListPagesCommandOutput } from "./commands/ListPagesCommand";
 import type { ListReviewsCommandInput, ListReviewsCommandOutput } from "./commands/ListReviewsCommand";
@@ -94,6 +95,7 @@ export type ServiceInputTypes =
   | GetFileRulesCommandInput
   | GetHealthCommandInput
   | GetPageFacetsCommandInput
+  | GetShrinkStatusCommandInput
   | ListFilesCommandInput
   | ListPagesCommandInput
   | ListReviewsCommandInput
@@ -111,6 +113,7 @@ export type ServiceOutputTypes =
   | GetFileRulesCommandOutput
   | GetHealthCommandOutput
   | GetPageFacetsCommandOutput
+  | GetShrinkStatusCommandOutput
   | ListFilesCommandOutput
   | ListPagesCommandOutput
   | ListReviewsCommandOutput
