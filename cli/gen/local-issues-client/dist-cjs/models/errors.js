@@ -1,0 +1,140 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.NotFound = exports.Unavailable = exports.PayloadTooLarge = exports.InternalError = exports.Forbidden = exports.ValidationException = void 0;
+const LocalIssuesServiceException_1 = require("./LocalIssuesServiceException");
+/**
+ * A standard error for input validation failures.
+ * This should be thrown by services when a member of the input structure
+ * falls outside of the modeled or documented constraints.
+ * @public
+ */
+class ValidationException extends LocalIssuesServiceException_1.LocalIssuesServiceException {
+    static shapeId = "smithy.framework#ValidationException";
+    name = "ValidationException";
+    $fault = "client";
+    /**
+     * A list of specific failures encountered while validating the input.
+     * A member can appear in this list more than once if it failed to satisfy multiple constraints.
+     * @public
+     */
+    fieldList;
+    /**
+     * @internal
+     */
+    constructor(opts) {
+        super({
+            name: "ValidationException",
+            $fault: "client",
+            ...opts,
+        });
+        Object.setPrototypeOf(this, ValidationException.prototype);
+        this.fieldList = opts.fieldList;
+    }
+}
+exports.ValidationException = ValidationException;
+/**
+ * 受けない要求（`Host` が 127.0.0.1・localhost でない要求・browser の中のページからの書く要求）。どの操作の前でも効く。
+ * @public
+ */
+class Forbidden extends LocalIssuesServiceException_1.LocalIssuesServiceException {
+    static shapeId = "dev.localissues#Forbidden";
+    name = "Forbidden";
+    $fault = "client";
+    /**
+     * @internal
+     */
+    constructor(opts) {
+        super({
+            name: "Forbidden",
+            $fault: "client",
+            ...opts,
+        });
+        Object.setPrototypeOf(this, Forbidden.prototype);
+    }
+}
+exports.Forbidden = Forbidden;
+/**
+ * server の中で失敗した。訳は server の記録に書き、答えの `message` は決まった字にする。
+ * @public
+ */
+class InternalError extends LocalIssuesServiceException_1.LocalIssuesServiceException {
+    static shapeId = "dev.localissues#InternalError";
+    name = "InternalError";
+    $fault = "server";
+    /**
+     * @internal
+     */
+    constructor(opts) {
+        super({
+            name: "InternalError",
+            $fault: "server",
+            ...opts,
+        });
+        Object.setPrototypeOf(this, InternalError.prototype);
+    }
+}
+exports.InternalError = InternalError;
+/**
+ * 本文が上限より大きい。どの操作の前でも効く。
+ * @public
+ */
+class PayloadTooLarge extends LocalIssuesServiceException_1.LocalIssuesServiceException {
+    static shapeId = "dev.localissues#PayloadTooLarge";
+    name = "PayloadTooLarge";
+    $fault = "client";
+    /**
+     * @internal
+     */
+    constructor(opts) {
+        super({
+            name: "PayloadTooLarge",
+            $fault: "client",
+            ...opts,
+        });
+        Object.setPrototypeOf(this, PayloadTooLarge.prototype);
+    }
+}
+exports.PayloadTooLarge = PayloadTooLarge;
+/**
+ * 混んでいる・時間がかかりすぎた。少し待って送り直す。
+ * @public
+ */
+class Unavailable extends LocalIssuesServiceException_1.LocalIssuesServiceException {
+    static shapeId = "dev.localissues#Unavailable";
+    name = "Unavailable";
+    $fault = "server";
+    $retryable = {};
+    /**
+     * @internal
+     */
+    constructor(opts) {
+        super({
+            name: "Unavailable",
+            $fault: "server",
+            ...opts,
+        });
+        Object.setPrototypeOf(this, Unavailable.prototype);
+    }
+}
+exports.Unavailable = Unavailable;
+/**
+ * 名指した課題が無い。
+ * @public
+ */
+class NotFound extends LocalIssuesServiceException_1.LocalIssuesServiceException {
+    static shapeId = "dev.localissues#NotFound";
+    name = "NotFound";
+    $fault = "client";
+    /**
+     * @internal
+     */
+    constructor(opts) {
+        super({
+            name: "NotFound",
+            $fault: "client",
+            ...opts,
+        });
+        Object.setPrototypeOf(this, NotFound.prototype);
+    }
+}
+exports.NotFound = NotFound;

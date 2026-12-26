@@ -441,6 +441,14 @@ castlist 5.1.0 から、castlist は使用量・出来事・仕事の表を、�
 |---|---|---|
 | `ROSTER_FOUR_KEYS_URL` | four-keys の URL（`http://127.0.0.1:<port>` か `http://localhost:<port>`） | 設定の `four-keys`。それも無ければ、何も送らない |
 
+## ローカルの課題（local-issues）（任意）
+
+[local-issues](https://uraitakahito.github.io/local-issues/) は、CEO と AI だけが使う手元の課題の置き場（別の repo。AI-119）。roster は、外へ出す字の当て（[メンバーのあいだの決まり](/protocol/#守りごとの細目)の「ローカルの課題の字を外へ出す命令」）で local-issues の `CheckOutbound` を呼ぶ。設定の欄は無く、既定の口（`http://127.0.0.1:8811`。local-issues の container `local-issues.box` の host の口）を使う。
+
+| 環境変数 | 決める物 | 無いとき |
+|---|---|---|
+| `ROSTER_LOCAL_ISSUES_URL` | local-issues の URL（`http://127.0.0.1:<port>` か `http://localhost:<port>`。ほかの形なら、外へ出す命令を guard が止める） | `http://127.0.0.1:8811` |
+
 ## メッセージを配る道
 
 メンバーどうしのメッセージは、いつも NATS JetStream（[運用](/operations/#メッセージキューnats)）で配る。連携の道具（herdr）は、メッセージを運ばない。project ごとに選ぶ所は無い（roster を使う project では、NATS が動いていること）。

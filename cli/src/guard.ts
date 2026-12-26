@@ -111,8 +111,23 @@ const STORE_CLI_REMOVE = [
 const removesPages = (head: string): boolean =>
   (REMOVE_PAGES.test(head) && REMOVE_ENDPOINTS.some(endpoint => head.includes(endpoint))) || STORE_CLI_REMOVE.some(pattern => pattern.test(head));
 
+/**
+ * local-issues（手元の課題の置き場。AI-119）の口へ、GET でない要求を直に送る命令（curl・wget・httpie・xh）。口には認証が無いので、
+ * session から書くのは roster task の命令だけにする（会社の owner の一覧を空にすると、外へ出す字の守りがみな黙って開く。上げる・下げるは CEO の手）。
+ * 書く形: curl の GET・HEAD でない -X・--request と、本文を送る旗（-d・--data*・--json・-F・--form・-T・--upload-file）、wget の GET でない --method と --post-*・--body-*、
+ * httpie・xh の POST・PUT・PATCH・DELETE の語と、本文の `k=v`・`k:=v`・`@file`。
+ */
+const LOCAL_ISSUES_URL = /(?:127\.0\.0\.1|localhost):8811\b|\blocal-issues\.box\b/;
+const LOCAL_ISSUES_WRITES: [RegExp, RegExp][] = [
+  [/^curl\b/, /\s(?:-X ?|--request[ =])(?!GET\b|HEAD\b)[A-Za-z]+|\s(?:-d|--data(?:-[a-z]+)?|--json|-F|--form(?:-string)?|-T|--upload-file)(?:[ =]|\S)/],
+  [/^wget\b/, /\s--method[ =](?!GET\b|HEAD\b)[A-Za-z]+|\s--(?:post|body)-(?:data|file)\b/],
+  [/^(?:http|https|xh|xhs)\b/, /\s(?:POST|PUT|PATCH|DELETE)\b|\s[^\s=:]+(?::=|=|@)\S|\s@\S/],
+];
+const writesLocalIssues = (head: string): boolean =>
+  LOCAL_ISSUES_URL.test(head) && LOCAL_ISSUES_WRITES.some(([tool, write]) => tool.test(head) && write.test(` ${head.split(' ').slice(1).join(' ')}`));
+
 /** git の、命令の前に置く旗のうち、値を取る物（`git -C <folder> pull` の pull を命令と読むため）。 */
-const GIT_VALUE_FLAGS = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--exec-path']);
+export const GIT_VALUE_FLAGS = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--exec-path']);
 /** git の、repo か checkout を変える命令。 */
 const GIT_CHANGES = new Set(['add', 'am', 'apply', 'checkout', 'cherry-pick', 'clean', 'commit', 'merge', 'mv', 'pull', 'push', 'rebase', 'reset', 'restore', 'revert', 'rm', 'stash', 'switch']);
 /** git の、引数が読むだけの形なら通す命令と、通す引数（どれにも当たらない引数があれば、変える命令とみなす）。 */
@@ -136,7 +151,7 @@ const GH_REPO_FLAG = /^(?:-R|--repo)$/;
 const GH_REPO_JOINED = /^(?:-R.|--repo=)/;
 
 /** gh の命令の語から、repo を名指す旗（GH_REPO_FLAG）とその値を除く（`gh pr -R o/r checkout 1` を `gh pr checkout 1` と読む）。 */
-function ghWords(words: string[]): string[] {
+export function ghWords(words: string[]): string[] {
   const out: string[] = [];
   for (let i = 0; i < words.length; i += 1) {
     const word = words[i] ?? '';
@@ -149,7 +164,7 @@ function ghWords(words: string[]): string[] {
 const GH_API_WRITES = /^(?:-f|-F|--field|--raw-field|--input)$/;
 
 /** git の命令の語から、命令の名と、その後ろの引数を取り出す。命令が無ければ undefined。 */
-function gitCommand(words: string[]): { name: string, args: string[] } | undefined {
+export function gitCommand(words: string[]): { name: string, args: string[] } | undefined {
   let i = 1;
   while (i < words.length && (words[i] ?? '').startsWith('-')) i += GIT_VALUE_FLAGS.has(words[i] ?? '') ? 2 : 1;
   const name = words[i];
@@ -175,7 +190,7 @@ function changesRepo(words: string[]): boolean {
 }
 
 /** gh api の引数から、送る method（大文字）。旗が無ければ、欄を送る旗（GH_API_WRITES）があれば POST、無ければ GET（gh の既定）。 */
-function ghApiMethod(args: string[]): string {
+export function ghApiMethod(args: string[]): string {
   const method = args.findIndex(a => a === '-X' || a === '--method');
   const named = args.find(a => /^(?:-X|--method=)./.test(a))?.replace(/^(?:-X|--method=)/, '') ?? (method === -1 ? undefined : args[method + 1]);
   return named?.toUpperCase() ?? (args.some(a => GH_API_WRITES.test(a)) ? 'POST' : 'GET');
@@ -513,6 +528,8 @@ function pushesDefault(command: string): string[] | undefined {
 const AUDIT_START = /^roster audit start\b/;
 /** TPM 側の行を起こす命令（CEO が自分の terminal で打つ。部下の TPM メンバーは Director が roster assign --role tpm で起こす。t-wr54）。 */
 const ROSTER_START = /^roster start\b/;
+/** 会社の GitHub の owner の一覧を書き替える命令（CEO が自分の terminal で打つ。名を AI に渡さないため。AI-119 段 5）。 */
+const OWNER_SET = /^roster task set-owners\b/;
 
 /**
  * 新しい環境の準備の命令（roster setup）か。CEO が自分の terminal で打つ物（sudo の手を含む）なので、どのメンバーからも止める（--check だけの時は通す）。
@@ -629,7 +646,7 @@ function inert(words: string[]): boolean {
  * gh の、本文を送るだけの命令（`gh <語> <語>` の 2 語）。通す側を要る物だけ並べる（alias・extension と、その別の名 cs・ext は、名が決まっていないので止める側には並べない。
  * review-4 の指摘 3）。
  */
-const GH_SENDS = /^gh (?:pr (?:create|comment|edit|review)|issue (?:create|comment|edit)|release (?:create|edit))$/;
+export const GH_SENDS = /^gh (?:pr (?:create|comment|edit|review)|issue (?:create|comment|edit)|release (?:create|edit))$/;
 
 /**
  * 宣言に無い動詞の当たり（verbTargets）で、container の命令と読まない単純な命令: inert のほか、字を出すだけの命令（cat・echo・printf）と、
@@ -643,7 +660,7 @@ function notContainerCommand(words: string[]): boolean {
 }
 
 /** 引数も入力も命令として動かさない道具（字を出す・読む・比べる・並べる・場所を移す）。push・merge・setup の守りが、語の並びの中の道具の名を読まない命令に使う。 */
-const TEXT_TOOLS = new Set(['cat', 'echo', 'printf', 'tee', 'head', 'tail', 'wc', 'sort', 'uniq', 'cut', 'tr', 'diff', 'ls', 'cd', 'pwd', 'mkdir', 'test', '[', 'true', 'false', 'date', 'jq', 'basename', 'dirname', 'realpath', 'grep', 'rg']);
+export const TEXT_TOOLS = new Set(['cat', 'echo', 'printf', 'tee', 'head', 'tail', 'wc', 'sort', 'uniq', 'cut', 'tr', 'diff', 'ls', 'cd', 'pwd', 'mkdir', 'test', '[', 'true', 'false', 'date', 'jq', 'basename', 'dirname', 'realpath', 'grep', 'rg']);
 /** 命令の頭の、飛ばしてよい shell の語（`for … do x; done` の do・done など）。 */
 const SHELL_WORDS = new Set(['{', '}', 'do', 'done', 'then', 'else', 'fi', '!']);
 /** 頭の代入（FOO=1）。 */
@@ -1239,6 +1256,9 @@ export function judge(asked: Asked): Verdict {
   if (commands.some(words => AUDIT_START.test(words.join(' ')))) {
     return { allow: false, reason: 'Auditor を起こすのは CEO です。roster audit start は、CEO が自分の手で打ちます（Auditor は TPM メンバーの回し方も見るので、TPM メンバーとメンバーは起こさない）。' };
   }
+  if (commands.some(words => OWNER_SET.test(words.join(' ')))) {
+    return { allow: false, reason: 'roster task set-owners（会社の GitHub の owner の一覧）は、CEO が自分の terminal で打ちます。名を AI に渡さないためです。数を見るだけなら roster task owners。' };
+  }
   if (setupCall(asked.command)) {
     return { allow: false, reason: 'roster setup（新しい環境の準備。sudo の手を含む）は、CEO が自分の terminal で打ちます。TPM メンバーとメンバーは打てません（包んで打つのも止めます）。見るだけなら roster setup --check。' };
   }
@@ -1278,6 +1298,10 @@ export function judge(asked: Asked): Verdict {
   const bare = asked.role === undefined ? undefined : pushesBare(asked.command);
   if (bare !== undefined) {
     return { allow: false, reason: `push は roster push で打ってください（${bare.slice(0, 3).join(' ')}）。roster push は repo に宣言した確かめをみな流し、みな通った時だけ、確かめた commit を push します（Bash の run_in_background で起こして手を止め、終了コードで結果を見る: 0 push した・10 確かめが落ちた・1 断った・2 git fetch か git push が落ちた（fetch なら確かめは流していない））。release の tag は roster push --tag <tag>。branch を消す push（git push origin --delete <branch>）はそのまま打てます。` };
+  }
+  // (11) local-issues の口へ直に書く命令（AI-119 段 5）。役割の無い session（TPM メンバー）も止める。ROSTER_RAW=1 は効かない（守りを外す道にしない）。
+  if (commands.some(words => writesLocalIssues(words.join(' ')))) {
+    return { allow: false, reason: 'local-issues（手元の課題の置き場。127.0.0.1:8811・local-issues.box）へは、GET のほかの要求を直に送りません。課題を書くのは roster task の命令、会社の owner の一覧は CEO が自分の terminal で roster task set-owners を打ちます。読むだけ（GET）は通ります。' };
   }
   if (!asked.command.includes(RAW)) {
     const heads = commands.map(words => words.join(' '));

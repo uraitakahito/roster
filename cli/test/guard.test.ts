@@ -665,6 +665,42 @@ describe('Auditor を起こす命令', () => {
   });
 });
 
+describe('会社の owner の一覧を書き替える命令（roster task set-owners。AI-119）', () => {
+  test('TPM メンバーとメンバーからは止める。数を見るだけの status は通す', () => {
+    for (const role of [undefined, 'software-engineer', 'devops-engineer', 'staff-engineer'] as const) {
+      expect(ask('roster task set-owners', role), String(role)).toEqual({ allow: false, reason: expect.stringContaining('CEO が自分の terminal で打ちます') as string });
+    }
+    for (const command of ['cd /w && roster task set-owners', 'ROSTER_RAW=1 roster task set-owners', 'sh -c "roster task set-owners"']) expect(ask(command).allow, command).toBe(false);
+    for (const command of ['roster task owners', 'echo "roster task set-owners"']) expect(ask(command, 'software-engineer').allow, command).toBe(true);
+  });
+
+  test('local-issues の口へ GET でない要求を直に送る命令は、TPM メンバーとメンバーから止める（ROSTER_RAW=1 も効かない）。GET は通す', () => {
+    const writes = [
+      'curl -X PUT http://127.0.0.1:8811/settings/company-owners -d \'{"owners":[],"actor":"x"}\'',
+      'curl -X POST http://localhost:8811/issues/local-1/raise',
+      'curl --request=PATCH http://127.0.0.1:8811/issues/local-1',
+      'curl -fsS http://127.0.0.1:8811/issues --json \'{"title":"x"}\'',
+      'curl -F f=@x http://local-issues.box:8080/issues',
+      'ROSTER_RAW=1 curl -X DELETE http://127.0.0.1:8811/x',
+      'cd /w && curl -XPOST http://127.0.0.1:8811/check-outbound',
+      'wget --method=PUT http://127.0.0.1:8811/settings/company-owners',
+      'wget --post-data=x http://127.0.0.1:8811/issues',
+      'http PUT http://127.0.0.1:8811/settings/company-owners owners:=[] actor=x',
+    ];
+    for (const role of [undefined, 'software-engineer'] as const) {
+      for (const command of writes) expect(ask(command, role).allow, `${String(role)} ${command}`).toBe(false);
+    }
+    const reads = [
+      'curl -fsS http://127.0.0.1:8811/healthz',
+      'curl -s -X GET http://127.0.0.1:8811/issues',
+      'curl -fsS -o /tmp/b.db http://127.0.0.1:8811/api/backup',
+      'curl -X POST http://127.0.0.1:8801/api/pages',
+      'echo "curl -X PUT http://127.0.0.1:8811/x"',
+    ];
+    for (const command of reads) expect(ask(command, 'software-engineer').allow, command).toBe(true);
+  });
+});
+
 describe('新しい環境の準備の命令（roster setup。t-85wv）', () => {
   test('どのメンバーからも止める。包んだ形（前置きの旗の値・script・timeout・xargs・sh -c）も、語のどの位置でも当てて止める', () => {
     for (const role of [undefined, 'software-engineer', 'devops-engineer', 'staff-engineer', 'auditor'] as const) {

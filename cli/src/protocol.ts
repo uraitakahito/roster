@@ -133,6 +133,8 @@ export const COMMANDS = [
   'mail prompt',
   'mail left',
   'four-keys backfill',
+  'task set-owners',
+  'task owners',
   'castlist upgrade',
   'castlist session-start',
   'castlist session-end',

@@ -12,6 +12,7 @@ import { allRoles, requireTpmSide } from '../roster.ts';
 import { TpmError } from '../skill-sets.ts';
 import { castlistGuard } from './castlist.ts';
 import { mailGuard, settleWaiter } from './mail.ts';
+import { outboundGuard } from '../outbound.ts';
 import { pagesDir } from './store.ts';
 import { ledgerDir } from '../incidents.ts';
 import { checkReviewCommand } from '../review-guard.ts';
@@ -255,7 +256,9 @@ export async function guard(ctx: Context, stdin: string, cli?: Cli): Promise<Ver
   if (verdict.allow) recordOwnerHits(ctx, foreignTouches(asked), command, 'guard');
   const castlist = verdict.allow ? await castlistGuard(ctx, stdin, cli) : verdict;
   // subagent の中からの送る命令と、同じ返答の中で渡した物がある時の送る命令（mail.ts の mailGuard）。
-  const mail = castlist.allow ? mailGuard(ctx, stdin, command) : castlist;
+  const mailed = castlist.allow ? mailGuard(ctx, stdin, command) : castlist;
+  // 外へ出す字（gh の本文・gh api の書く method・gist・commit の文）を、ローカルの課題に照らす（outbound.ts。AI-119 段 5）。外へ出す命令が無ければ網に出ない。
+  const mail = mailed.allow ? await outboundGuard(ctx, command, cwdOf(stdin), roleOf(ctx.env)) : mailed;
   if (!mail.allow) recordGuardStop(ctx, command, mail.reason);
   else if (roleOf(ctx.env) === 'staff-engineer') {
     // 段 1a は止めない: 記録が書けなくても命令は通す（guard の命令は、guard() の中の例外を「止める」に替えるため。review-6 の指摘 3）。
@@ -267,6 +270,12 @@ export async function guard(ctx: Context, stdin: string, cli?: Cli): Promise<Ver
     }
   }
   return mail;
+}
+
+/** hook の入力の作業 folder（無ければ、この process の作業 folder）。 */
+function cwdOf(stdin: string): string {
+  const cwd = (JSON.parse(stdin) as { cwd?: unknown }).cwd;
+  return typeof cwd === 'string' && cwd !== '' ? cwd : process.cwd();
 }
 
 /** レビューのメンバーの命令を通す側の表に照らし、表に無い形があれば記録する（段 1a。止めない。t-n4j9）。 */

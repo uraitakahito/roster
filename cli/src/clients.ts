@@ -6,6 +6,7 @@ import type { BuildMiddleware, Provider, UserAgent } from '@smithy/types';
 import type * as ArtifactShelf from '../gen/artifact-shelf-client/dist-types/index.js';
 import type * as Castlist from '../gen/castlist-client/dist-types/index.js';
 import type * as FourKeys from '../gen/four-keys-client/dist-types/index.js';
+import type * as LocalIssues from '../gen/local-issues-client/dist-types/index.js';
 import type * as MessageRecords from '../gen/message-records-client/dist-types/index.js';
 import { ASK_LANGUAGE } from './env.ts';
 import { TpmError } from './skill-sets.ts';
@@ -23,6 +24,9 @@ export const messageRecordsApi = (): typeof MessageRecords => load('../gen/messa
 
 /** 生成した four-keys の client の module。初めて呼んだ時に読む。 */
 export const fourKeysApi = (): typeof FourKeys => load('../gen/four-keys-client/dist-cjs/index.js') as typeof FourKeys;
+
+/** 生成した local-issues の client の module。初めて呼んだ時に読む。 */
+export const localIssuesApi = (): typeof LocalIssues => load('../gen/local-issues-client/dist-cjs/index.js') as typeof LocalIssues;
 
 /** 生成した client を作る時に、必ず書く欄（clientConfig）。 */
 export interface ClientConfig {

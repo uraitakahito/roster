@@ -43,6 +43,11 @@ export interface PushOptions {
   noChecks?: string
   /** git push を打ち直す前に待つ長さ（ミリ秒。無ければ PUSH_RETRY_DELAY_MS。試験で 0 にする）。 */
   retryDelayMs?: number
+  /**
+   * 外へ出す字の当て（outbound.ts の pushOutbound・outboundTagGate。命令の入口が、push の前に非同期で当てた結果）。sha は当てた commit（tag では無し）、
+   * refusal は止める訳（通すなら無し）。当てた commit と push する commit が違えば断る（当てた後に commit を足した）。
+   */
+  outbound?: { sha?: string, refusal?: string }
 }
 
 /** 終了コードと、出す行。 */
@@ -513,6 +518,7 @@ export function push(ctx: Context, options: PushOptions): PushResult {
   }
 
   if (options.tag !== undefined && firstPush) return refuse(`tags/${options.tag}`, `origin に既定の branch（${main}）がまだ無い。release の tag は、main に merge した commit に打つ`);
+  if (options.tag !== undefined && options.outbound?.refusal !== undefined) return refuse(`tags/${options.tag}`, options.outbound.refusal);
   if (options.tag !== undefined) return pushTag(ctx, root, main, options.tag, refuse, finish, repo);
 
   const branch = gitLine(ctx, root, ['symbolic-ref', '--quiet', '--short', 'HEAD']);
@@ -527,6 +533,8 @@ export function push(ctx: Context, options: PushOptions): PushResult {
   if (changes !== '') return refuse(target, changesReason(ctx, root));
   const sha = gitLine(ctx, root, ['rev-parse', '--verify', '--quiet', 'HEAD']);
   if (sha === undefined) return refuse(target, 'HEAD に commit が無い');
+  if (options.outbound?.sha !== undefined && options.outbound.sha !== sha) return refuse(target, '外へ出す字を当てた後に HEAD が動いた。もう 1 度 roster push', sha);
+  if (options.outbound?.refusal !== undefined) return refuse(target, options.outbound.refusal, sha);
 
   const head = readChecks(ctx, root, sha, `push する commit（${sha.slice(0, 7)}）の ${CONFIG_PATH}`);
   if (head.kind === 'bad') return refuse(target, head.message, sha);
