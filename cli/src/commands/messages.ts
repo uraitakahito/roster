@@ -9,7 +9,7 @@ import type { Context } from '../context.ts';
 import { docMismatchFor, ruleText } from '../doc-mismatch.ts';
 import { recordGateStop, recordWait } from '../evidence.ts';
 import { addIncident, foldIntoIncident, incidentLine, incidentType, INCIDENT_TYPES, ownIncidents, requireLedger, tagLines, type Incident } from '../incidents.ts';
-import { MAX_MINUTES, utcTime } from '../heavy.ts';
+import { MAX_MINUTES, retryTime } from '../heavy.ts';
 import { AUDIT_KEY, HEAVY_NO_CEO, HEAVY_TRIAL, HEAVY_WAIT, isTpmRole, message, ROLES, TPM_TITLE, WAIT, WAIT_CLOSE, WAIT_NEXT_BRIEF, WAIT_NEXT_BRIEF_LEAD, WAIT_MEMBER_CLOSE, type HeadingId, type WaitKind } from '../protocol.ts';
 import { assertOwnTeam, sweepsOrg, topTpm, isAlive, isRepoMember, ownAddress, readRole, repoMembers, requireRole, requireSelf, requireTpm, requireTpmSide, teamTpmOf, writeRole, type RoleRecord } from '../roster.ts';
 import { carriedReviews, clearCarry, latestReview, patchReview, pullKey, readReviews, reviewNote, VERDICTS } from '../reviews.ts';
@@ -1314,8 +1314,7 @@ export async function askDevops(ctx: Context, options: AskDevopsOptions): Promis
 export function waitHeavy(ctx: Context, what: string, options: { reason: 'queue' | 'load', until: string }): string[] {
   const trial = what.trim();
   if (trial === '' || /[\r\n]/.test(trial)) throw new TpmError('何を流す頼みかを 1 行で書いてください');
-  const until = utcTime(options.until);
-  if (until === undefined) throw new TpmError(`--until に、頼み直してよくなる時刻を、答えに在った UTC の字のまま（例 2026-12-23T14:00:00Z）で書いてください: ${JSON.stringify(options.until)}`);
+  const until = retryTime(options.until, ctx.now());
   const text = `${HEAVY_WAIT[options.reason]}: ${trial}。${new Date(until).toISOString().slice(0, 19)}Z の後に頼み直す。${HEAVY_NO_CEO}`;
   const address = showWait(ctx, text);
   ctx.state.write(waitFile(address), { kind: 'heavy', text, at: ctx.now().toISOString() } satisfies WaitRecord);

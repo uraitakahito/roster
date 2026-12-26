@@ -395,7 +395,7 @@ export const HEAVY_NO_CEO = 'CEO の手: 要りません（判じるのは DevOp
 /**
  * CPU負荷が高い試しの許し待ちの、状態の字の頭（t-9eh8）。返事待ちは TPM メンバーの答え待ちなので `回答待ち(TPM): ` の後に付き、
  * 答えの後の待ち（順番待ち・環境が混んでいる）は誰の答えも待たないので頭に立つ（待ちの種類は other で送られる。castlist の種類は増やさない）。
- * lightboard（crates/core の許し待ちの解き）がこの頭を読んで印を出す。替える時は、lightboard の解きも揃える。
+ * lightboard がこの頭を読んで印を出す（crates/core の permit_wait。lightboard の t-9eh8 の PR で足す）。替える時は、lightboard の解きも揃える。
  */
 export const HEAVY_WAIT = {
   /** 頼んで、DevOps Engineer メンバーの答えを待つ。 */

@@ -68,6 +68,19 @@ export function utcTime(text: string): number | undefined {
   return Number.isNaN(ms) || new Date(ms).toISOString().slice(0, 19) !== text.slice(0, 19) ? undefined : ms;
 }
 
+/**
+ * 頼み直してよくなる時刻（`heavy hold`・`wait heavy` の `--until`）を読む。UTC の形でない・今より前・今から MAX_AHEAD_HOURS 時間より先は断る
+ * （打ち違えた日付が答え・状態の字に載らないように。`givePermit` の start の確かめと揃える。t-9eh8 の review-5）。
+ */
+export function retryTime(text: string, now: Date): number {
+  const until = utcTime(text);
+  if (until === undefined) throw new TpmError(`--until に、頼み直してよくなる時刻を UTC の形（例 2026-12-23T14:00:00Z）で書いてください: ${JSON.stringify(text)}`);
+  const second = Math.floor(now.getTime() / 1000) * 1000;
+  if (until < second) throw new TpmError(`--until（${text}）が今（${now.toISOString().slice(0, 19)}Z）より前です。もう頼み直してよい時刻なので、待たずに頼み直してください`);
+  if (until > second + MAX_AHEAD_HOURS * 3600_000) throw new TpmError(`--until（${text}）が今から ${MAX_AHEAD_HOURS} 時間より先です。日付を確かめてください`);
+  return until;
+}
+
 /** 許しがまだ効いているか（いつまでが過ぎていない）。 */
 export const permitOpen = (p: Permit, now: Date): boolean => Date.parse(p.until) > now.getTime();
 
