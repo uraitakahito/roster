@@ -45,6 +45,10 @@ export class RecordedTracker implements Tracker {
     return this.inner.view(key);
   }
 
+  githubDir(key: string): string | undefined {
+    return this.inner.githubDir?.(key);
+  }
+
   comment(key: string, note: Note): void {
     this.write({ issue: key, op: 'comment', kind: note.kind }, () => this.inner.comment(key, note));
   }

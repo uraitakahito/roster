@@ -242,7 +242,7 @@ TPM メンバーと、roster が起こすメンバーみなに、MCP の server 
 
 - **渡し方**: `roster run-role`（メンバーを起こす命令）と `roster start` が、起こすたびに合わせた設定を読み、状態の folder の `mcp/<Key>.jsonc`（TPM メンバーは `mcp/tpm.jsonc`。中身は JSON。`.json` にすると、roster の命令が起こる時に `.jsonc` へ名を替え、メンバーが読む前に消える）に Claude Code の MCP の設定（`type: "http"`・`url`・`headersHelper` の絶対の path）を書いて、`claude` に `--mcp-config <file>` を付ける。名簿には持たせないので、設定を直せば、前に振ったメンバーも次に起こす時から効く。**動いているメンバーは、閉じるまで前の設定のまま**（MCP を外したい時も同じ）。宣言が無ければ旗を付けない（今までのメンバーと同じ）。
 - **token**: `headersHelper` は、Claude Code がつなぐ時（session の始まり・つなぎ直し）に shell で動かす命令で、`{"Authorization": "Bearer …"}` のような字の値の JSON の object を stdout に出す。token は file から読んで stdout にだけ出し、repo・設定・引数・stderr に書かない（つながらない時の警告は stderr の頭の 1 行を写すので、roster は `Bearer` の後・JWT の形・40 字以上の英数字の並びを伏せてから写す）。
-- **止める**: `deny` のツールは、`--settings`（guard の hook）の `permissions.deny` に `mcp__<名>__<ツール>` として足す。`bypassPermissions` のメンバーでも、ツールの一覧から消える。server の側の権限（つなぐ token の持ち主の役）と合わせて守る。server の版上げでツールの名が変わると、名で止める `deny` は外れるので、版上げの時に見直す。
+- **止める**: `deny` のツールは、`--settings`（guard の hook）の `permissions.deny` に `mcp__<名>__<ツール>` として足す（roster がいつも書く `mcp__claude-in-chrome`・`RemoteTrigger`・`SendToProject`・`SendToProjectContext` と合わせる。[メンバーのあいだの決まり](/protocol/#guard-と一緒に付く-hook)）。`bypassPermissions` のメンバーでも、ツールの一覧から消える。server の側の権限（つなぐ token の持ち主の役）と合わせて守る。server の版上げでツールの名が変わると、名で止める `deny` は外れるので、版上げの時に見直す。
 - **つながらない時**: `roster start`（CEO の terminal で強めて出す）と `roster hello`（TPM メンバー・メンバーの名乗りの頭）が、宣言した server に `headersHelper` の header で MCP の `initialize` を送り（読むだけ。ツールは呼ばない。`headersHelper` は 10 秒・server は 5 秒まで待つ）、つながらない物を警告の枠で出す。止めはしない（その居場所で `mcp__<名>__*` が使えないだけ）。
 
 ```text
@@ -443,7 +443,7 @@ castlist 5.1.0 から、castlist は使用量・出来事・仕事の表を、�
 
 ## ローカルの課題（local-issues）（任意）
 
-[local-issues](https://uraitakahito.github.io/local-issues/) は、CEO と AI だけが使う手元の課題の置き場（別の repo。AI-119）。roster は、外へ出す字の当て（[メンバーのあいだの決まり](/protocol/#守りごとの細目)の「ローカルの課題の字を外へ出す命令」）で local-issues の `CheckOutbound` を呼ぶ。設定の欄は無く、既定の口（`http://127.0.0.1:8811`。local-issues の container `local-issues.box` の host の口）を使う。local-issues が応えない間は、外へ出る命令をみな止める（`git commit` と読むだけの命令は止めない）。出してよい owner の一覧を書く `roster task allow-owners` は、口でなく container の中の CLI を `container exec local-issues.box` で打つ（container の名は替えられない）。
+[local-issues](https://uraitakahito.github.io/local-issues/) は、CEO と AI だけが使う手元の課題の置き場（別の repo。AI-119）。roster は、外へ出す字の当て（[メンバーのあいだの決まり](/protocol/#守りごとの細目)の「ローカルの課題の字を外へ出す命令」。MCP の道具・字を外へ送る道具の入力と、GitHub の Issue へ書く記録も）で local-issues の `CheckOutbound` を呼ぶ。設定の `mcp` 欄で宣言した server の道具は当てない。設定の欄は無く、既定の口（`http://127.0.0.1:8811`。local-issues の container `local-issues.box` の host の口）を使う。local-issues が応えない間は、外へ出る命令をみな止める（`git commit` と読むだけの命令は止めない）。出してよい owner の一覧を書く `roster task allow-owners` は、口でなく container の中の CLI を `container exec local-issues.box` で打つ（container の名は替えられない）。
 
 | 環境変数 | 決める物 | 無いとき |
 |---|---|---|

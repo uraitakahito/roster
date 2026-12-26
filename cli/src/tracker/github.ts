@@ -61,6 +61,10 @@ export class GithubTracker implements Tracker {
     };
   }
 
+  githubDir(key: string): string | undefined {
+    return this.owns(key) ? this.project : undefined;
+  }
+
   comment(key: string, note: Note): void {
     this.run(['comment', this.number(key), '--body-file', '-'], noteToMarkdown(note));
   }

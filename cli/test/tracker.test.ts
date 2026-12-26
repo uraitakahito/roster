@@ -246,6 +246,14 @@ describe('route・RoutedTracker', () => {
     expect(calls.map(c => [c.cmd, c.options?.cwd])).toEqual([['gh', '/w/web'], ['acli', undefined], ['acli', undefined]]);
   });
 
+  test('githubDir は、GitHub の Issue の Key にだけ、gh を打つ folder を返す（記録を書く前の当ての的。t-24xf）', () => {
+    const { exec } = fake();
+    const tracker = new RoutedTracker({ jira: [jira], github: [web] }, exec);
+    expect(tracker.githubDir('gh-12')).toBe('/w/web');
+    expect(tracker.githubDir('AI-12')).toBeUndefined();
+    expect(new GithubTracker(exec, '/w').githubDir('AI-12')).toBeUndefined();
+  });
+
   test('宣言した設定が無い道具の Key は持たず、何も打たない', () => {
     const { exec, calls } = fake();
     const onlyJira = new RoutedTracker({ jira: [jira], github: [] }, exec);

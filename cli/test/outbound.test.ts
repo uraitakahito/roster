@@ -9,7 +9,8 @@ import { afterEach, describe, expect, test } from 'vitest';
 import type { Context } from '../src/context.ts';
 import { exec, type Exec } from '../src/exec.ts';
 import { localIssuesClient } from '../src/local-issues.ts';
-import { ALLOW_STAMP, chunks, CHUNK, outboundCalls, outboundGuard, outboundPush, outboundTag, ownersNotice, readAllowStamp, repoOf } from '../src/outbound.ts';
+import { ALLOW_STAMP, chunks, CHUNK, outboundCalls, outboundGuard, outboundPush, outboundRecord, outboundTag, ownersNotice, readAllowStamp, repoOf } from '../src/outbound.ts';
+import { inputTexts, outboundTool, outboundToolGuard, PASS_TOOLS } from '../src/outbound-tools.ts';
 import { allowSet, ownerNames, ownerStatus } from '../src/commands/task-owner.ts';
 import { State } from '../src/state.ts';
 import { deadUrl } from './next-fake.ts';
@@ -449,5 +450,84 @@ describe('push の分の止めない形（review-32 の提案 5）', () => {
     const other = repo('example-org/r');
     expect(await outboundPush(c, mine, 'f'.repeat(40))).toBeUndefined();
     expect(await outboundPush(c, other, 'f'.repeat(40))).toMatch(/字を読めない/);
+  });
+});
+
+describe('道具の入力の分（AI-119 の段 8・t-24xf）', () => {
+  const call = (tool: string, input: Record<string, unknown>): string => JSON.stringify({ tool_name: tool, tool_input: input });
+
+  test('当てる道具と通す道具を見分ける', () => {
+    // 通す: 確かめた道具（名で並べた物）と、設定の mcp 欄の server。
+    expect(outboundTool('mcp__claude_ai_Atlassian_Rovo__addOrEditJiraIssueComment', {}, [])).toBe(false);
+    expect(outboundTool('mcp__claude_ai_Claude_Docs__update', {}, [])).toBe(false);
+    expect(outboundTool('mcp__claude-artifacts__publish_version', {}, [])).toBe(false);
+    expect(outboundTool('mcp__openmetadata__search_metadata', {}, ['openmetadata'])).toBe(false);
+    // 当てる: 汎用の書く道具・Google の道具・Chrome の操作・一覧に無い道具（後で足される物も）。
+    expect(outboundTool('mcp__claude_ai_Atlassian_Rovo__executeWrite', {}, [])).toBe(true);
+    expect(outboundTool('mcp__claude_ai_Atlassian_Rovo__executeDestructive', {}, [])).toBe(true);
+    expect(outboundTool('mcp__claude_ai_Gmail__send_message', {}, [])).toBe(true);
+    expect(outboundTool('mcp__claude-in-chrome__computer', {}, [])).toBe(true);
+    expect(outboundTool('mcp__claude_ai_Claude_Docs__share_to_github', {}, [])).toBe(true);
+    expect(outboundTool('mcp__openmetadata-write__patch_entity', {}, ['openmetadata'])).toBe(true);
+    // shell・file の道具は、ここでは見ない（Bash は outboundGuard）。
+    expect(outboundTool('Bash', { command: 'gh pr create' }, [])).toBe(false);
+    expect(outboundTool('Write', {}, [])).toBe(false);
+    // Agent は remote の時だけ、Workflow は script に remote の isolation が在る時だけ。SendMessage と cloud へ送る道具はいつも。
+    expect(outboundTool('Agent', { prompt: 'x' }, [])).toBe(false);
+    expect(outboundTool('Agent', { prompt: 'x', isolation: 'remote' }, [])).toBe(true);
+    expect(outboundTool('Agent', { prompt: 'x', isolation: 'worktree' }, [])).toBe(false);
+    expect(outboundTool('Workflow', { script: 'agent(\'x\', { label: \'a\' })' }, [])).toBe(false);
+    expect(outboundTool('Workflow', { script: 'agent(\'x\', { isolation: \'remote\' })' }, [])).toBe(true);
+    expect(outboundTool('SendMessage', { to: 'a', message: 'x' }, [])).toBe(true);
+    expect(outboundTool('RemoteTrigger', {}, [])).toBe(true);
+    expect(outboundTool('SendToProject', {}, [])).toBe(true);
+    // 通す一覧は名で並べ、server まるごとは入れない。
+    expect([...PASS_TOOLS].every(t => /^mcp__[^_].*__[A-Za-z_]+$/.test(t))).toBe(true);
+  });
+
+  test('入れ子の入力の字をみな集める', () => {
+    expect(inputTexts({ a: 'x', b: [{ c: 'y' }, 1, true, null], d: { e: 'z' } })).toEqual(['x', 'y', 'z']);
+  });
+
+  test('当てる道具の入力に番号が在れば止め、無ければ通す。通す道具は網に出ない', async () => {
+    const f = await started();
+    f.allowed = ['example-user'];
+    f.hits = ['local-3'];
+    const c = ctx(f.url);
+    const typed = await outboundToolGuard(c, call('mcp__claude-in-chrome__computer', { action: 'type', text: 'see LOCAL-3' }), []);
+    expect(typed?.allow).toBe(false);
+    expect(typed?.allow === false && typed.reason).toMatch(/mcp__claude-in-chrome__computer の入力に、ローカルの課題（local-issues）の local-3（番号）/);
+    // 出してよい owner の一覧に依らず、的の分からない送り（gist の形）で当てる。
+    expect(f.seen.at(-1)?.body.gist).toBe(true);
+    expect((await outboundToolGuard(c, call('SendMessage', { to: 'sub', message: { text: ['local-3 の続き'] } }), []))?.allow).toBe(false);
+    expect((await outboundToolGuard(c, call('mcp__claude-in-chrome__computer', { action: 'type', text: 'ふつうの字' }), []))?.allow).toBe(true);
+    const before = f.seen.length;
+    expect(await outboundToolGuard(c, call('mcp__claude_ai_Atlassian_Rovo__addOrEditJiraIssueComment', { body: 'local-3' }), [])).toBeUndefined();
+    expect(await outboundToolGuard(c, call('Agent', { prompt: 'local-3' }), [])).toBeUndefined();
+    expect(f.seen.length).toBe(before);
+  });
+
+  test('local-issues が応えない時は、当てる道具を止め、訳と直し方を出す。通す道具は止めない', async () => {
+    const c = ctx(await deadUrl());
+    const v = await outboundToolGuard(c, call('mcp__claude_ai_Gmail__send_message', { body: 'x' }), []);
+    expect(v?.allow).toBe(false);
+    expect(v?.allow === false && v.reason).toMatch(/local-issues（127\.0\.0\.1:\d+）が応えないので止めた.*roster ask tpm/s);
+    expect(await outboundToolGuard(c, call('mcp__claude_ai_Atlassian_Rovo__getJiraIssue', { issueIdOrKey: 'AI-1' }), [])).toBeUndefined();
+  });
+});
+
+describe('GitHub の Issue へ書く記録の分（t-24xf）', () => {
+  test('出してよい owner でない repo の Issue へ、番号の在る記録を書く前に止める。出してよい owner の repo と当たらない字は通す', async () => {
+    const f = await started();
+    f.allowed = ['example-user'];
+    f.hits = ['local-3'];
+    const c = ctx(f.url);
+    expect(await outboundRecord(c, repo('example-org/r'), '【結果】SE: local-3 を直した')).toMatch(/GitHub の Issue へ書く記録に、ローカルの課題（local-issues）の local-3（番号） が在ります（的: example-org\/r）/);
+    expect(await outboundRecord(c, repo('example-user/r'), '【結果】SE: local-3 を直した')).toBeUndefined();
+    expect(await outboundRecord(c, repo('example-org/r'), '【結果】SE: 直した')).toBeUndefined();
+  });
+
+  test('local-issues が応えない時は、書く前に止める', async () => {
+    expect(await outboundRecord(ctx(await deadUrl()), repo('example-org/r'), '【結果】SE: 直した')).toMatch(/が応えないので止めた/);
   });
 });

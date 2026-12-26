@@ -1,5 +1,5 @@
 // guard: メンバーが使う道具を、実行の前に見て、通すか止めるかを決める（Claude Code の PreToolUse hook から呼ばれる）。
-// 止めるのは次の (1)〜(10)（ほかに、guard() が秘密の file・agent type ごとの守り・castlist・メッセージの分を見る。commands/infra.ts）。(1) project の設定（infra。直下の folder の設定の宣言も合わせる）に書いた環境に触る命令で、手続きが許さない物（「TPM に相談」は DevOps Engineer メンバーなら通す。相談は人の手順。持ち主の欄（t-sgnw）が在れば、持ち主でない project の DevOps Engineer メンバーは断る）。
+// 止めるのは次の (1)〜(12)（ほかに、guard() が秘密の file・agent type ごとの守り・castlist・メッセージの分を見る。commands/infra.ts）。(1) project の設定（infra。直下の folder の設定の宣言も合わせる）に書いた環境に触る命令で、手続きが許さない物（「TPM に相談」は DevOps Engineer メンバーなら通す。相談は人の手順。持ち主の欄（t-sgnw）が在れば、持ち主でない project の DevOps Engineer メンバーは断る）。
 // (2) 連携と課題管理の道具の直打ち（roster を通さないと、記録と状態が抜ける）。
 // (3) メンバーが置き場のページと file を消す命令: 消す要求を直に送る curl と、置き場の CLI（artifact-shelf と message-records）の消す命令
 //     （消してよいのは TPM メンバーだけ。roster page delete・roster file delete もメンバーからは止まる）。
@@ -17,6 +17,9 @@
 // (10) 役割の有るメンバーの、判定の守りを外す命令: roster review allow（役割の無い session だけが打つ）と、roster を動かす命令（node・sh・npx・pnpm exec で roster の script を動かす形も）での
 //      ROSTER_ROLE・ROSTER_KEY の替え（命令の前の代入・env -u・env -i・export・unset。xargs などの前置きの後ろの env も。t-vqhy）。
 //     役割は hook の process の物で見るので、命令の前の ROSTER_ROLE= では外れない（t-pq5v の段 3。review-2 の指摘 2・review-5 の提案 1）。
+// (11) local-issues の口へ直に書く命令（GET のほか。役割の無い session も。AI-119 段 5）。
+// (12) AI の CLI（claude・codex。npx・pnpm dlx などで package の名で打つ形も）を shell から起こす命令（読むだけの下の命令は通す）。起こした CLI は roster の hook の外で動き、
+//     外へ出す字の守りが効かない（役割に依らず。t-24xf。guard-cli.ts）。
 // (1) は、命令を単純な命令に分けて match の語で当てる。sh -c（前置きの後ろも）・eval・ssh・gh codespace ssh・命令の置き換え（引用しない here-document の本文の中の物も）に渡す字は、
 //     命令として開いて同じく語で当てる。--name X のような旗の項目は container の命令にだけ当てる。here-document の本文・引用した引数・commit の文・探す字の中は見ない（t-wdgr。監査 4 の R22 (a)）。
 //     名を書かずに的を選ぶ命令・値を変数で渡す旗・宣言に無い動詞の止めは残る（touchOf）。
@@ -29,6 +32,7 @@ import { basename, dirname, join, resolve, sep } from 'node:path';
 import { envLabel, OWNER_GUARDS, type InfraEnv, type RolesConfig } from './config.ts';
 import { builderRebuild, builderRebuildHint } from './guard-builder.ts';
 import { chromeLaunch, chromeReason } from './guard-chrome.ts';
+import { agentCliReason, launchesAgentCli } from './guard-cli.ts';
 import type { RoleName } from './protocol.ts';
 import { rawCommands, scanCommand, SHELLS, shellQuote, splitCommands, splitCommandsMarked, SUBSTITUTED } from './shell.ts';
 import type { State } from './state.ts';
@@ -1319,6 +1323,9 @@ export function judge(asked: Asked): Verdict {
   // (8) Chrome の直起こし（guard-chrome.ts。ROSTER_RAW=1 でも外れない）。
   const chrome = chromeLaunch(asked.command);
   if (chrome !== undefined) return { allow: false, reason: chromeReason(chrome) };
+  // (12) AI の CLI（claude・codex）を shell から起こす命令（guard-cli.ts。役割に依らず、ROSTER_RAW=1 でも外れない。t-24xf）。
+  const cli = launchesAgentCli(asked.command);
+  if (cli !== undefined) return { allow: false, reason: agentCliReason(cli) };
   const reader = readOnly(asked.role);
   if (reader !== undefined) {
     const change = commands.find(changesRepo);
@@ -1391,6 +1398,12 @@ export function removeApproval(state: State, team: string, name: string): void {
 
 /** shell の命令を動かす道具（Monitor も入力の command を shell で動かす。t-n4j9 の段 0）。 */
 export const SHELL_TOOLS = ['Bash', 'Monitor'] as const;
+/** cloud の session へ字を送る道具（メンバー・TPM メンバーには permissions.deny で渡さない。t-24xf）。 */
+export const CLOUD_SEND_TOOLS = ['RemoteTrigger', 'SendToProject', 'SendToProjectContext'] as const;
+/** shell の命令でなく、入力の字を外へ出す字として当てる道具（MCP の道具のほか。outbound-tools.ts。t-24xf）。hook の matcher に足す。 */
+export const OUTBOUND_TOOLS = ['SendMessage', 'Agent', 'Workflow', ...CLOUD_SEND_TOOLS] as const;
+/** メンバー・TPM メンバーに渡さない道具（permissions.deny）: CEO の login した Chrome を操る道具と、cloud の session へ字を送る道具（t-24xf）。 */
+export const MEMBER_DENY = ['mcp__claude-in-chrome', ...CLOUD_SEND_TOOLS] as const;
 
 /** hook の標準入力（PreToolUse）から、shell の命令を取り出す。SHELL_TOOLS でなければ undefined。 */
 export function commandOf(stdin: string): string | undefined {
@@ -1463,7 +1476,8 @@ export function judgeWrite(call: WriteCall, role: RoleName | undefined, roots: P
 
 /**
  * メンバーの claude に渡す settings（--settings）。道具の前に roster guard を呼ぶ hook。hook の命令は shell が読むので、path を引用する。
- * 見る道具は、shell の命令を動かす道具（SHELL_TOOLS: Bash・Monitor）。読むだけのメンバーだけ、file を書き替える道具（WRITE_TOOLS）も見る（ほかのメンバーでは、書くたびに hook を動かさない）。
+ * 見る道具は、shell の命令を動かす道具（SHELL_TOOLS: Bash・Monitor）と、MCP の道具・入力の字を外へ出す道具（OUTBOUND_TOOLS。入力をローカルの課題に照らす。t-24xf）。
+ * 読むだけのメンバーだけ、file を書き替える道具（WRITE_TOOLS）も見る（ほかのメンバーでは、書くたびに hook を動かさない）。
  * どのメンバーにも、session の始まりと終わりに castlist に送る hook（roster castlist session-start・session-end）を付ける。castlist を設定していなければ、その命令は何もしない。
  * Auditor には、session の始まりに roster audit fresh を呼ぶ hook も付ける。
  * どのメンバーにも、メッセージを NATS で渡す hook（roster mail …）を、その後ろに付ける:
@@ -1473,7 +1487,8 @@ export function judgeWrite(call: WriteCall, role: RoleName | undefined, roots: P
  * どのメンバーにも（TPM メンバーにも）、文脈を圧縮した時だけ（SessionStart の matcher compact）、読み直す物を出す hook（roster after-compact）を、別の項で付ける。
  * TPM メンバー（role を渡さない呼び出し。メンバーは run-role.ts が role を渡す）にだけ、手を止める時に返事の言葉を数える hook（roster reply-language check）を、待つ hook の後ろに付ける（t-jen6）。
  * `|| true` を付けるのは、cli/bin/roster が node を起こせない時に exit 2 で終わり、待たせる Stop の hook では「止める」と読まれて手を止めるたびに続けさせるため（review-6 の指摘 4）。
- * deny は、止める道具（設定の mcp 欄の deny から作った `mcp__<名>__<道具>`。mcp.ts の mcpDenies）。あれば permissions.deny に書く（hook と違い、bypassPermissions でも道具の一覧から消える）。
+ * deny は、止める道具（設定の mcp 欄の deny から作った `mcp__<名>__<道具>`。mcp.ts の mcpDenies）。MEMBER_DENY（Chrome を操る道具・cloud へ送る道具）と合わせて
+ * permissions.deny に書く（hook と違い、bypassPermissions でも道具の一覧から消える）。
  * env は、メンバーの計測の値（run-role.ts の telemetrySettingsEnv。castlist を設定したメンバーだけ）。あれば env に書く（利用者の settings の env より上で効く。AI-60）。
  */
 export function guardSettings(tpmBin: string, role?: RoleName, deny: string[] = [], env?: Record<string, string>): string {
@@ -1481,7 +1496,10 @@ export function guardSettings(tpmBin: string, role?: RoleName, deny: string[] = 
   // 待つ命令: 背景で動かし（async）、exit 2 で終わった時に stderr の字で session を起こさせる（asyncRewake）。待つのは長くて 1 日。
   const waiting = { type: 'command', async: true, asyncRewake: true, timeout: 86400, command: `${shellQuote(tpmBin)} mail wait` };
   // どのメンバーも、shell の命令を動かす道具（Bash・Monitor）を見る（Monitor で打った命令が guard を通らなかった。台帳 #416）。
-  const matcher = (readOnly(role) === undefined ? [...SHELL_TOOLS] : [...SHELL_TOOLS, ...WRITE_TOOLS]).join('|');
+  // MCP の道具と、入力の字を外へ出す道具（OUTBOUND_TOOLS）も見る（入力をローカルの課題に照らす。outbound-tools.ts。t-24xf）。
+  const matcher = [...SHELL_TOOLS, ...(readOnly(role) === undefined ? [] : WRITE_TOOLS), `${MCP_PREFIX}.*`, ...OUTBOUND_TOOLS].join('|');
+  // CEO の login した Chrome を操る道具と、cloud の session へ字を送る道具は、どのメンバーにも渡さない（MEMBER_DENY。t-24xf）。
+  const denied = [...new Set([...deny, ...MEMBER_DENY])];
   return JSON.stringify({
     hooks: {
       PreToolUse: [{ matcher, hooks: [hook('guard')] }],
@@ -1498,7 +1516,7 @@ export function guardSettings(tpmBin: string, role?: RoleName, deny: string[] = 
       Stop: [{ hooks: role === undefined ? [waiting, hook('reply-language check || true')] : [waiting] }],
       UserPromptSubmit: [{ hooks: [hook('mail prompt')] }],
     },
-    ...(deny.length === 0 ? {} : { permissions: { deny } }),
+    permissions: { deny: denied },
     ...(env === undefined ? {} : { env }),
   });
 }

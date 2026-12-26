@@ -251,11 +251,12 @@ describe('roster assign --role staff-engineer', () => {
     const args = claudeArgs({ key: 'AI-8.staff', subject: 'AI-8', role: 'staff-engineer', title: 'Staff AI-8', cwd: '/p', addDirs: ['/r/skill-sets/core'], ...ROLES['staff-engineer'].defaults }, '/r');
     expect(JSON.parse(args[1] ?? '')).toEqual({
       hooks: {
-        PreToolUse: [{ matcher: 'Bash|Monitor|Edit|Write|NotebookEdit', hooks: [{ type: 'command', command: '/r/cli/bin/roster guard' }] }],
+        PreToolUse: [{ matcher: 'Bash|Monitor|Edit|Write|NotebookEdit|mcp__.*|SendMessage|Agent|Workflow|RemoteTrigger|SendToProject|SendToProjectContext', hooks: [{ type: 'command', command: '/r/cli/bin/roster guard' }] }],
         SessionStart: [{ hooks: [{ type: 'command', command: '/r/cli/bin/roster castlist session-start' }, { type: 'command', command: '/r/cli/bin/roster mail claim' }, WAITING] }, AFTER_COMPACT],
         SessionEnd: [{ hooks: [{ type: 'command', command: '/r/cli/bin/roster castlist session-end' }, { type: 'command', command: '/r/cli/bin/roster mail release' }] }],
         ...MAIL_HOOKS,
       },
+      permissions: { deny: ['mcp__claude-in-chrome', 'RemoteTrigger', 'SendToProject', 'SendToProjectContext'] },
     });
     expect(args.slice(2, 8)).toEqual(['--model', 'claude-opus-5-5', '--effort', 'high', '--permission-mode', 'bypassPermissions']);
     expect(args.slice(-2)).toEqual(['--', '/staff-engineer']);

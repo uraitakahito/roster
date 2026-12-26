@@ -646,7 +646,7 @@ export async function reportReview(ctx: Context, options: ReviewOptions): Promis
   const carry = carriesReviewNote(ctx, self.issue);
   const recorded = carry
     ? [`Jira の記録: 頼んだメンバーの次の記録に、判定とレビューのページの行が載る（${self.issue ?? ''}。Codex CLI で動くメンバーは acli を呼ばない）`]
-    : record(ctx, self, { kind: 'レビュー', role: ROLES[self.role].label, summary: oneLine(`${label}: ${options.summary}`), links: [{ label: 'レビュー', url: options.url }], points: [] });
+    : await record(ctx, self, { kind: 'レビュー', role: ROLES[self.role].label, summary: oneLine(`${label}: ${options.summary}`), links: [{ label: 'レビュー', url: options.url }], points: [] });
   // 返事の先は、頼みを渡したメッセージ（頼みの記録の ask。前の版の頼みには無い）。頼みの記録は、渡した後に読み直す（ask は渡した時に書かれる）。
   const { note: sent } = await toPeer(ctx, self, owner, 'review', body, readReviews(ctx).find(r => r.n === named.n)?.ask);
   const reviewedAt = ctx.now().toISOString();
