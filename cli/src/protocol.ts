@@ -117,6 +117,7 @@ export const COMMANDS = [
   'chrome list',
   'chrome stop',
   'heavy permit',
+  'heavy hold',
   'heavy list',
   'heavy end',
   'heavy cancel',
