@@ -175,6 +175,7 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
     .option('--note <一言>', '【brief】に添える一言（メンバーが動いているとき）')
     .option('--supersede', '続きの【brief】で、済んでいない前の依頼書を取り消す（本文に「取り消す: …」と載る）')
     .option('--after', '続きの【brief】で、済んでいない前の依頼書を済ませてから、これをさせる（本文に載る）')
+    .option('--keep-open', '続きの【brief】で、まだ応えていない問いを結ばずに（開いたまま）依頼書を送る（問いが 2 つ以上・--supersede で 1 つ以上の時は、付けないと止まる。本当に別の話の時だけ）')
     .option('--no-issue-copy <訳>', '課題（Jira・GitHub の Issue の Key）の写しのページを作らずに振る。訳はメンバーに届く')
     .option('--members <数>', 'Tech Lead メンバーが起こしてよい repo のメンバーの数の上限を下げる（--role tech-lead だけ。1〜5。無ければ 5。戻すなら 5）')
     .option('--mcp <名...>', '許したメンバーにだけ渡す MCP の server（設定の mcp 欄で optIn の物）。名簿に残り、起こし直しでも続く')
@@ -202,11 +203,13 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
       .option('--note <一言>', '【brief】に添える一言')
       .option('--supersede', '済んでいない前の依頼書を取り消す（本文に「取り消す: …」と載る）')
       .option('--after', '済んでいない前の依頼書を済ませてから、これをさせる（本文に載る）')
-      .action(async (name: string, options: { brief: string, note?: string, supersede?: boolean, after?: boolean }) => print(await memberBrief(createContext(), name, options)));
+      .option('--keep-open', 'まだ応えていない問いを結ばずに（開いたまま）依頼書を送る（問いが 2 つ以上・--supersede で 1 つ以上の時は、付けないと止まる。本当に別の話の時だけ）')
+      .action(async (name: string, options: { brief: string, note?: string, supersede?: boolean, after?: boolean, keepOpen?: boolean }) => print(await memberBrief(createContext(), name, options)));
     member.command('notify <name> <text>').description('【notify】repo のメンバーに、知らせ・問いへの答えを送る（返事は要らない）。そのメンバーに、まだ応えていない【ask-lead】が 1 つあれば、それを返事の先にする')
       .option('--reply-to <id>', '返事の先のメッセージの id（まだ応えていない問いがいくつもある時に、名指す）')
-      .option('--no-reply', '問いへの返事でない（返事の先を付けない）')
-      .action(async (name: string, text: string, options: { replyTo?: string, reply: boolean }) => print(await memberNotify(createContext(), name, { text, ...(options.replyTo === undefined ? {} : { replyTo: options.replyTo }), ...(options.reply ? {} : { noReply: true }) })));
+      .option('--no-reply', '問いへの返事でない（返事の先を付けない）。まだ応えていない問いがあれば、送らずに止まる')
+      .option('--keep-open', '問いへの返事でなく、まだ応えていない問いを開いたまま送る（本当に別の話の時だけ）')
+      .action(async (name: string, text: string, options: { replyTo?: string, reply: boolean, keepOpen?: boolean }) => print(await memberNotify(createContext(), name, { text, ...(options.replyTo === undefined ? {} : { replyTo: options.replyTo }), ...(options.reply ? {} : { noReply: true }), ...(options.keepOpen === true ? { keepOpen: true } : {}) })));
     member.command('dismiss <name>').description('【dismiss】repo のメンバーに、片付けの指示を送る（受けたメンバーは【end】を返す。受けたら roster member close）')
       .option('--supersede', '済んでいない依頼書・まだ見ていないメッセージを取り消す')
       .action(async (name: string, options: { supersede?: boolean }) => print(await memberDismiss(createContext(), name, options)));

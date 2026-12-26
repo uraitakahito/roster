@@ -149,14 +149,18 @@ describe('Tech Lead メンバーから下へ（roster member brief・notify・di
     expect(w.posted('file:2').at(-1)?.text).toBe(`【brief】${BRIEF2} 課題の写し: http://127.0.0.1:8801/p/AI-36/issue-9.html`);
   });
 
-  test('repo のメンバーのまだ応えていない【ask-lead】が 1 つなら、Tech Lead メンバーの【notify】がそれを返事の先にする。--no-reply の知らせは、問いを閉じない', async () => {
+  test('repo のメンバーのまだ応えていない【ask-lead】が 1 つなら、Tech Lead メンバーの【notify】がそれを返事の先にする。--no-reply は止まり、--keep-open の知らせは、問いを閉じない', async () => {
     const w = await split();
     const rows = (): { id: string, heading: string, replyTo?: string }[] => w.tpm.state.lines('log.jsonl');
     w.pass(60_000);
     await askLead(w.member, { text: '境の取り決めの欄の名は？', waitingFor: '欄の名' });
     const asked = rows().findLast(l => l.heading === 'ask-lead')?.id ?? 'no-ask';
     w.pass(60_000);
-    expect(await memberNotify(w.lead, 'pagetray', { text: '別の知らせ', noReply: true })).toEqual(['送った: 【notify】→ file:2（相手の手が空いた時に届く。送り直さない）']);
+    // 開いた問いのある相手への --no-reply は、問いを閉じずに送る形なので止まる（t-b6qd）。
+    await expect(memberNotify(w.lead, 'pagetray', { text: '別の知らせ', noReply: true })).rejects.toThrow('AI-36.pagetray のメンバーに、まだ応えていない問いが 1 つあります。--no-reply では、この問いも閉じずに送るので、送っていません。');
+    expect(rows().filter(l => l.heading === 'notify')).toHaveLength(0);
+    expect(await memberNotify(w.lead, 'pagetray', { text: '別の知らせ', keepOpen: true })).toEqual(['送った: 【notify】→ file:2（相手の手が空いた時に届く。送り直さない）']);
+    expect(rows().findLast(l => l.heading === 'notify')).toMatchObject({ noReply: true });
     expect(rows().findLast(l => l.heading === 'notify')?.replyTo).toBeUndefined();
     // repo のメンバーは問い直さなくてよい: 次の【notify】が、前の問いを返事の先にする。
     w.pass(60_000);

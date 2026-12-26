@@ -91,7 +91,10 @@ export interface Sent {
   box?: Recipient
   /** 置いた直後に送る命令が落ちて書けなかった行を、TPM メンバーの側の片付けが、置いた物から足した行（commands/mail.ts の tidyMail）。 */
   recovered?: true
-  /** 【notify】の行だけ: 問いへの返事でない知らせ（--no-reply）。この行は、相手のまだ応えていない問いを閉じない（openAsks）。 */
+  /**
+   * 【notify】と【brief】の行だけ: 問いへの返事でない送り（notify の --no-reply・--keep-open、brief の --keep-open）。この行は、相手のまだ応えていない問いを閉じない（openAsks）。
+   * --keep-open は、問いを開いたまま送ると名指した印（t-b6qd）。--no-reply は、開いた問いが無い時だけ送る（あれば止まる）。
+   */
   noReply?: true
   /** 【done】の行だけ: メンバーが --briefs で名指して済ませた依頼書の URL（渡された時の字のまま）。無ければ、見ていた依頼書のいちばん古い 1 つを済ませる。 */
   briefs?: string[]
@@ -1710,15 +1713,19 @@ export async function reportDecided(ctx: Context, options: DecidedOptions): Prom
  * TPM メンバーの依頼書の元の頼み（route.ts）。返事の先（取り消す依頼書か、まだ応えていない問いが 1 つ）が無い時だけ、使われていない問いから選ぶ。
  * 選べなければ投げる。課題の写しのページを置く前に呼ぶ（止まった回に写しだけが増えないように。PR #655 の review-8）。
  */
-export function briefCause(ctx: Context, role: RoleRecord, flags: CauseFlags, supersede: boolean): Caused {
+export function briefCause(ctx: Context, role: RoleRecord, flags: CauseFlags, supersede: boolean, keepOpen = false): Caused {
   const replyTo = supersede
     ? unsettled(ctx, role, workspaceOf(ctx, role)).briefs.find(b => b.id !== undefined)?.id
-    : askReply(ctx, role, 'tpm', false).replyTo;
+    : keepOpen ? undefined : askReply(ctx, role, 'tpm', false).replyTo;
   return chooseCause(ctx, flags, replyTo === undefined ? () => openCauses(ctx, role.role === 'devops-engineer') : undefined);
 }
 
-/** 動いているメンバーに、新しい依頼書を送る。 */
-export async function brief(ctx: Context, role: RoleRecord, url: string, note?: string, settled?: { text: string, choice: SettleChoice }, from: string = TPM_TITLE, caused: Caused = { lines: [] }): Promise<string[]> {
+/**
+ * 動いているメンバーに、新しい依頼書を送る。keepOpen（--keep-open）は、まだ応えていない問いを返事の先にせず、行に noReply の印を書く
+ * （問いを開いたまま送る。印が無いと、openAsks がこの行を「広く応えうる送り」と見て、問いを応え済みと数える。t-b6qd の review-3）。
+ * 問いを結ばない送り方を止めるのは、呼ぶ所が写しを置く前に打つ assertBriefAsks。
+ */
+export async function brief(ctx: Context, role: RoleRecord, url: string, note?: string, settled?: { text: string, choice: SettleChoice }, from: string = TPM_TITLE, caused: Caused = { lines: [] }, keepOpen = false): Promise<string[]> {
   await assertRead(ctx, `${role.key} のメンバー`, role.title);
   // 依頼書と一言の中の PR の今の状態を足す（R24 の (b)。Staff Engineer メンバーの依頼書は、レビューの頼みから命令が作るので見ない）。
   const prs = role.role === 'staff-engineer' ? undefined : await briefPrNow(ctx, url, note);
@@ -1726,10 +1733,10 @@ export async function brief(ctx: Context, role: RoleRecord, url: string, note?: 
   // 前の依頼書を取り消す時は、取り消した依頼書（送った id の分かるいちばん古い物）を返事の先にする（頼みが、前の頼みを閉じる）。
   const superseded = settled?.choice === 'supersede' ? unsettled(ctx, role, workspaceOf(ctx, role)).briefs.find(b => b.id !== undefined)?.id : undefined;
   // 取り消す依頼書が無ければ、そのメンバーのまだ応えていない問いが 1 つの時、それを返事の先にする（仕事を振る者は、問いに次の依頼書で応えることがある）。
-  const asked: AskReply = superseded === undefined ? askReply(ctx, role, from === TPM_TITLE ? 'tpm' : 'lead', false) : { lines: [] };
+  const asked: AskReply = superseded === undefined && !keepOpen ? askReply(ctx, role, from === TPM_TITLE ? 'tpm' : 'lead', false) : { lines: [] };
   const replyTo = superseded ?? asked.replyTo;
   // 元の頼み（caused）は、TPM メンバーの依頼書の時に、呼ぶ所が写しの前に決めて渡す（briefCause）。渡らなければ（Staff Engineer メンバー・Tech Lead メンバーの依頼書）決めない。
-  const sent = await toRole(ctx, role, 'brief', body, replyTo, { settle: settled?.choice ?? 'none', ...(caused.route === undefined ? {} : { route: caused.route }) }, from);
+  const sent = await toRole(ctx, role, 'brief', body, replyTo, { settle: settled?.choice ?? 'none', ...(keepOpen ? { noReply: true as const } : {}), ...(caused.route === undefined ? {} : { route: caused.route }) }, from);
   role.brief = url;
   delete role.dismissed;
   // 起こした時の依頼書の PR の状態は、もう古い（roster hello が出すのは最初の依頼書の物）。
@@ -1859,7 +1866,7 @@ interface AskReply {
 /**
  * 仕事を振る者がメンバーへ送る物（【notify】【brief】【dismiss】）の返事の先を、そのメンバーのまだ応えていない問いから決める。
  * 問いが 1 つなら、それを返事の先にし、付けたことを結果に出す行を返す。無ければ付けない。2 つ以上の時、【notify】（strict）は、どの問いへの返事かを
- * 取り違えないよう、送らずに止まって問いを並べる（--reply-to か --no-reply で打ち直す）。【brief】【dismiss】は、付けずに送る（止めない）。
+ * 取り違えないよう、送らずに止まって問いを並べる（--reply-to か --keep-open で打ち直す）。【brief】【dismiss】は、付けずに送る（【brief】は、呼ぶ所が assertBriefAsks で先に止める）。
  */
 function askReply(ctx: Context, role: RoleRecord, by: Answerer, strict: boolean): AskReply {
   const open = openAsks(ctx, role, by);
@@ -1872,7 +1879,34 @@ function askReply(ctx: Context, role: RoleRecord, by: Answerer, strict: boolean)
     `${role.key} のメンバーの、まだ応えていない問いが ${open.length} つあります。送っていません。`,
     ...open.map(l => `--- ${l.at} 【${l.heading}】${oneLine(l.text.slice(l.heading.length + 2))}（id ${l.id}）`),
     '--- ここまで',
-    'どの問いへの返事かを --reply-to <id> で名指すか、問いへの返事でなければ --no-reply を付けて、打ち直してください（名指して答えた後も、残りの問いは数えたまま）',
+    'どの問いへの返事かを --reply-to <id> で名指すか、問いへの返事でなく、問いを開いたまま送るなら --keep-open を付けて、打ち直してください（名指して答えた後も、残りの問いは数えたまま）',
+  ].join('\n'));
+}
+
+/** 開いた問いを並べる行（止めの文の中）。 */
+function askLines(open: Sent[]): string[] {
+  return [...open.map(l => `--- ${l.at} 【${l.heading}】${oneLine(l.text.slice(l.heading.length + 2))}（id ${l.id}）`), '--- ここまで'];
+}
+
+/**
+ * 【brief】の送る前の止め（t-b6qd）: 問いを結ばずに依頼書を送る形を止める。止めるのは、まだ応えていない問いが 2 つ以上の時（返事の先は 1 つしか付かない）と、
+ * --supersede で 1 つ以上の時（取り消す依頼書を返事の先にするので、問いを 1 つも結ばない）。--keep-open なら止めない。
+ * 問いが残ると、lightboard はメンバーが新しい依頼書で働く間も「答えを待つ」を出す（roster の数えは、先無しの【brief】を広く応えうる送りと見るので、数えも食い違う）。
+ * 呼ぶ所（roster assign・roster member brief）が、課題の写しを置く前に打つ（止まった回に写しだけが増えないように）。notify は、問いに答える命令の打ち方（Key か名を入れた形）。
+ */
+export function assertBriefAsks(ctx: Context, role: RoleRecord, by: Answerer, supersede: boolean, keepOpen: boolean, notify: string): void {
+  if (keepOpen) return;
+  const open = openAsks(ctx, role, by);
+  if (supersede ? open.length === 0 : open.length < 2) return;
+  recordGateStop(ctx, 'asks', [`${role.key}:`, ...open.map(l => l.id)].join(' '));
+  throw new TpmError([
+    supersede
+      ? `${role.key} のメンバーに、まだ応えていない問いが ${open.length} つあります。--supersede の【brief】は、取り消す依頼書を返事の先にするので、問いを閉じません。送っていません。`
+      : `${role.key} のメンバーに、まだ応えていない問いが ${open.length} つあります。【brief】の返事の先は 1 つなので、問いが開いたまま残ります。送っていません。`,
+    ...askLines(open),
+    '打ち直し方（どれか 1 つ）:',
+    `- 先に ${notify} "<答え>" --reply-to <id> で、問いを 1 つずつ閉じてから、同じ命令を打ち直す`,
+    '- 本当に別の話で、問いを開いたまま依頼書を送るなら --keep-open（問いは「答えを待つ」のまま残る）',
   ].join('\n'));
 }
 
@@ -1881,28 +1915,57 @@ export interface NotifyOptions {
   text: string
   /** 返事の先を名指す。 */
   replyTo?: string
-  /** 問いへの返事でない（返事の先を付けない）。 */
+  /** 問いへの返事でない（返事の先を付けない）。開いた問いがあれば止まる（t-b6qd）。 */
   noReply?: boolean
+  /** 問いを開いたまま送る（返事の先を付けず、行に noReply の印を書く。t-b6qd）。 */
+  keepOpen?: boolean
   /** TPM メンバーの【notify】だけ: 元の頼みの名指し（--for）。route.ts。 */
   cause?: Pick<CauseFlags, 'for'>
 }
 
+/** 【notify】1 通の返事の先の決め（{@link decideNotify}）。noReply は行に印を書くか。 */
+interface NotifyReply extends AskReply {
+  noReply: boolean
+}
+
 /**
- * 【notify】を送る: 返事の先は、旗で名指した物。--no-reply なら付けず、行に印を残す（問いを閉じない）。どちらも無ければ、そのメンバーのまだ応えていない問い
- * （{@link askReply}）。旗で名指していない時は、返事の先を引く前に、同じ本文の 2 度送りを見る（命令が引いた返事の先は、1 度目と 2 度目で違いうる）。
+ * 【notify】1 通の、送る前の検査と返事の先の決め（送らない）。返事の先は、旗で名指した物。--keep-open なら付けず、行に印を残す（問いを閉じない）。
+ * --no-reply は、そのメンバーにまだ応えていない問いがあれば止まり（問いを閉じずに送る形。2026-12-26 の 12:53:16 の 4 通。t-b6qd）、無ければ --keep-open と同じ。
+ * どの旗も無ければ、そのメンバーのまだ応えていない問い（{@link askReply}）。旗で名指していない時は、返事の先を引く前に、同じ本文の 2 度送りを見る
+ * （命令が引いた返事の先は、1 度目と 2 度目で違いうる）。
  */
-async function sendNotify(ctx: Context, role: RoleRecord, options: NotifyOptions, by: Answerer, from: string): Promise<string[]> {
-  if (options.replyTo !== undefined && options.noReply === true) throw new TpmError('--reply-to と --no-reply は、どちらか 1 つにしてください。送っていません');
+async function decideNotify(ctx: Context, role: RoleRecord, options: NotifyOptions, by: Answerer, from: string): Promise<NotifyReply> {
+  const flags = [options.replyTo === undefined ? undefined : '--reply-to', options.noReply === true ? '--no-reply' : undefined, options.keepOpen === true ? '--keep-open' : undefined].filter(f => f !== undefined);
+  if (flags.length > 1) throw new TpmError(`${flags.join(' と ')} は、${flags.length === 2 ? 'どちらか' : 'どれか'} 1 つにしてください。送っていません`);
   if (options.replyTo === undefined && role.address !== undefined) await assertNotRepeat(ctx, 'notify', from, role.address, options.text);
-  const reply: AskReply = options.replyTo !== undefined
-    ? { replyTo: options.replyTo, lines: [] }
-    : options.noReply === true ? { lines: [] } : askReply(ctx, role, by, true);
-  // TPM メンバーの知らせの元の頼みは、名指した時だけ（--for。route.ts）。命令は知らせでは選ばない: どの知らせが相手の頼みを中へ回す物かを決められず、
-  // 関わりの無い知らせが問いの道に入りうる（PR #655 の review-8）。
-  const caused = by === 'tpm' && options.cause !== undefined ? chooseCause(ctx, options.cause) : { lines: [] };
+  if (options.replyTo !== undefined) return { replyTo: options.replyTo, lines: [], noReply: false };
+  if (options.keepOpen === true) return { lines: [], noReply: true };
+  if (options.noReply !== true) return { ...askReply(ctx, role, by, true), noReply: false };
+  const open = openAsks(ctx, role, by);
+  if (open.length === 0) return { lines: [], noReply: true };
+  recordGateStop(ctx, 'asks', [`${role.key}:`, ...open.map(l => l.id)].join(' '));
+  throw new TpmError([
+    `${role.key} のメンバーに、まだ応えていない問いが ${open.length} つあります。--no-reply では、${open.length === 1 ? 'この問い' : 'どの問い'}も閉じずに送るので、送っていません。`,
+    ...askLines(open),
+    '打ち直し方（どれか 1 つ）:',
+    open.length === 1
+      ? '- この問いへの返事なら、--no-reply を外す（問いが 1 つなら、命令が返事の先にする）か、--reply-to <id> で名指す'
+      : '- どれかの問いへの返事なら、--no-reply を外して --reply-to <id> で名指す（残りの問いは数えたまま）',
+    '- 本当に別の話で、問いを開いたまま送るなら --keep-open（問いは「答えを待つ」のまま残る）',
+  ].join('\n'));
+}
+
+/** 決めた返事の先で【notify】を送る（{@link decideNotify} の後）。caused は元の頼み（TPM メンバーの --for）、prs は PR の今の行。 */
+async function sendDecided(ctx: Context, role: RoleRecord, text: string, reply: NotifyReply, from: string, caused: Caused, prs: string | undefined): Promise<string[]> {
+  const extra = { ...(reply.noReply ? { noReply: true as const } : {}), ...(caused.route === undefined ? {} : { route: caused.route }) };
+  return [await toRole(ctx, role, 'notify', withPrNow('notify', text, prs), reply.replyTo, extra, from), ...reply.lines];
+}
+
+/** 【notify】を 1 通送る（Tech Lead メンバーの roster member notify）。決めは {@link decideNotify}。 */
+async function sendNotify(ctx: Context, role: RoleRecord, options: NotifyOptions, by: Answerer, from: string): Promise<string[]> {
+  const reply = await decideNotify(ctx, role, options, by, from);
   const prs = prNow(ctx, options.text);
-  const extra = { ...(options.noReply === true ? { noReply: true as const } : {}), ...(caused.route === undefined ? {} : { route: caused.route }) };
-  return [await toRole(ctx, role, 'notify', withPrNow('notify', options.text, prs), reply.replyTo, extra, from), ...reply.lines, ...caused.lines, ...prLines(prs)];
+  return [...await sendDecided(ctx, role, options.text, reply, from, { lines: [] }, prs), ...prLines(prs)];
 }
 
 /** 本文に、PR の今の状態の行（pr-now.ts）を足す。 */
@@ -1932,12 +1995,57 @@ function prLines(prs: string | undefined): string[] {
 
 /**
  * メンバーに、返事の要らないメッセージを送る（【notify】）。そのメンバーにまだ応えていない問い（【ask-tpm】【ask-devops】）が 1 つあれば、
- * それを返事の先にする（命令が付ける。問いへの返事でなければ --no-reply）。
+ * それを返事の先にする（命令が付ける。問いへの返事でなく、問いを開いたまま送るなら --keep-open）。
+ * Key をいくつも書けば、同じ本文を Key ごとに送り、返事の先も Key ごとに決める（まとめて上に返した後に、問いをみな閉じる 1 行。t-b6qd）。
+ * みな確かめてから送る: どれかの Key が送る前の検査・返事の先の決めで止まれば、どこにも送らずに、Key ごとの訳を並べて止まる
+ * （途中まで送った形を作らない。打ち直しで、送った Key に 2 度送りの止めが当たらないように）。
  */
-export async function notify(ctx: Context, key: string, options: NotifyOptions): Promise<string[]> {
+export async function notify(ctx: Context, keys: string | readonly string[], options: NotifyOptions): Promise<string[]> {
   requireTpmSide(ctx, 'roster notify');
-  assertOwnTeam(ctx, readRole(ctx, key), 'roster notify');
-  return sendNotify(ctx, await receiver(ctx, key), options, 'tpm', TPM_TITLE);
+  const list = typeof keys === 'string' ? [keys] : [...keys];
+  if (list.length === 0) throw new TpmError('送る先の Key を書いてください。送っていません');
+  const twice = list.filter((k, i) => list.indexOf(k) !== i);
+  if (twice.length > 0) throw new TpmError(`同じ Key が 2 度あります: ${[...new Set(twice)].join('・')}。送っていません`);
+  if (list.length > 1 && options.replyTo !== undefined) throw new TpmError('--reply-to は、Key が 1 つの時だけ書けます（問いの id はメンバーごと）。Key ごとに打つか、--reply-to を外して命令に決めさせてください。送っていません');
+  if (list.length > 1 && options.cause !== undefined) throw new TpmError('--for は、Key が 1 つの時だけ書けます（元の頼みはメンバーごと。ほかのメンバーへの知らせを、その頼みの道に入れない）。Key ごとに打ってください。送っていません');
+  // 終わりの引数を本文と読むので、本文を書き忘れると、終わりの Key が本文になる（roster notify AI-118 AI-119）。名簿の Key と同じ字の本文は止める。
+  if (readRole(ctx, options.text.trim()) !== undefined) throw new TpmError(`本文が名簿の Key（${options.text.trim()}）と同じです。本文を書き忘れていませんか（roster notify <Key>… "<本文>"。終わりの 1 つを本文と読む）。送っていません`);
+  const decided: { role: RoleRecord, reply: NotifyReply }[] = [];
+  const stops: string[] = [];
+  for (const key of list) {
+    try {
+      assertOwnTeam(ctx, readRole(ctx, key), 'roster notify');
+      const role = await receiver(ctx, key);
+      decided.push({ role, reply: await decideNotify(ctx, role, options, 'tpm', TPM_TITLE) });
+    } catch (e) {
+      if (list.length === 1 || !(e instanceof TpmError)) throw e;
+      stops.push(`[${key}] ${e.message}`);
+    }
+  }
+  if (stops.length > 0) {
+    throw new TpmError([
+      `どこにも送っていません（${list.length} 人のうち ${stops.length} 人で止まった。止まった Key の訳を読み、直してから、同じ命令を打ち直してください）。`,
+      ...stops,
+      // 塊の出口の --reply-to は、Key がいくつもの時には書けない（上で断る）。名指す Key は外して別に打つ。
+      'Key をいくつも書いた時の打ち直し方: 問いを --reply-to <id> で名指す Key は、この命令から外して roster notify <その Key> "<本文>" --reply-to <id> で別に打ち、残りの Key でこの命令を打ち直す（--keep-open・--no-reply を外す打ち直しは、Key をいくつも書いたままでよい）',
+    ].join('\n'));
+  }
+  // 元の頼みと PR の今は、本文で決まるので 1 度だけ引く。
+  const caused = options.cause === undefined ? { lines: [] } : chooseCause(ctx, options.cause);
+  const prs = prNow(ctx, options.text);
+  const out: string[] = [];
+  const sent: string[] = [];
+  for (const { role, reply } of decided) {
+    try {
+      out.push(...await sendDecided(ctx, role, options.text, reply, TPM_TITLE, caused, prs));
+      sent.push(role.key);
+    } catch (e) {
+      if (sent.length === 0) throw e;
+      const left = decided.map(d => d.role.key).filter(k => !sent.includes(k) && k !== role.key);
+      throw new TpmError([`${sent.join('・')} には送りました。${role.key} で止まりました（${e instanceof Error ? e.message : String(e)}）。`, left.length === 0 ? '' : `送っていない Key: ${left.join('・')}（直してから、その Key だけで打ち直す）`].filter(l => l !== '').join('\n'));
+    }
+  }
+  return [...out, ...caused.lines, ...prLines(prs)];
 }
 
 /**
