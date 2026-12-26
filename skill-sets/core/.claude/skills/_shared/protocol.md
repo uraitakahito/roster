@@ -319,6 +319,8 @@ Auditor（監査のメンバー。居場所の題 `Audit` で CEO が起こす�
 3. 出た URL で `roster ask ceo --url <URL> --item "<項目の題>" … --waiting-for "<何を>"` を打つ。TPM メンバーに【ask-ceo】が行き、状態が `回答待ち(CEO): <何を>` になり、置き場の確認のページが返事待ちになる（上の「ページ」の返事の状態）。**前の確認（まだ返事待ちの物）を置き換えるなら、必ず `--supersede <古い確認の URL>` で名指す**（何度でも）。名指した確認の返事待ちが外れる。名指さないと、答える要の無い確認が CEO の画面の「返事待ち」に残り続ける（2026-11-22 の t-23zs の confirm-14）。
 4. 答えは【answer】で来る。
 
+- **CEO に terminal で roster の命令を打ってもらう手順**（`roster task allow-owners`・`raise`・`roster setup` など）は、「Claude Code の外の terminal で打つ」と書き、PATH に `roster` が無い時の道（`realpath "$(command -v roster)"` で出た `…/cli/bin/roster` の絶対の道）を添える（CEO の terminal の PATH に roster が無いことがある。2026-12-27 の AI-119 confirm-6 で `command not found: roster` になった）。
+
 ## 文書の食い違い
 
 文書やコメントの食い違いを見つけた時にすることは、メンバーと repo で違う。**repo ごとに、`roster hello` の「文書の食い違い」の行に従う**（直す・挙げるだけ。設定の欄 `on-doc-mismatch` で決まり、書いていなければ挙げるだけ）。
