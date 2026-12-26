@@ -416,6 +416,13 @@ export const FOUR_KEYS_VIEW_LINK = 'http://127.0.0.1:8821';
 export const TOKEN_USAGE_VIEW_LINK = 'http://127.0.0.1:8822';
 
 /**
+ * 上の帯から local-issues-view（課題の結びを見る画面）を開く link の頭（lightboard 1.24.0 の `<頭>_LOCAL_ISSUES_VIEW_LINK_URL`。AI-121）。
+ * token-usage-view と同じく lightboard が既定を持たないので、いつも local-issues-view の口（8823）を渡す。
+ * lightboard は知らない設定の名を読まないので、前の版に渡しても害は無い。
+ */
+export const LOCAL_ISSUES_VIEW_LINK = 'http://127.0.0.1:8823';
+
+/**
  * 画面の組織の段の上に立つ project の folder の名（lightboard の `<頭>_DIRECTOR_PROJECT`）。組織の名（設定の欄 org が真の project の folder の名。
  * roster setup は CEO の terminal で打つので、周りの project は組織の project になる。t-wr54）。班の設定から打った時は、その欄 director（組織の名）。
  * どちらも無ければ undefined（渡さない。lightboard は組織の段を描かないだけ）。lightboard は folder の最後の段で project を名指すので、folder の名をそのまま渡す。
@@ -430,7 +437,7 @@ export function directorProject(ctx: Pick<Context, 'config' | 'project'>): strin
  * 返事の先を付け始めた時刻は、設定に無ければ作る時刻（新しい環境には前の頼みが無いので、作る時刻でよい。plan-4 の気になる所）。
  * 任意の聞く先（actions-stopwatch）は、設定に書いた物だけを渡す。four-keys の聞く先（設定の board の four-keys-url）は渡さない
  * （lightboard 1.17.0 で Four Keys の画面を four-keys-view に移し、設定を読まなくなった。AI-114。欄が在る時の注は boardNotes）。
- * 上の帯の stopwatch-view・four-keys-view・token-usage-view の link の頭は、いつも渡す（STOPWATCH_VIEW_LINK・FOUR_KEYS_VIEW_LINK・TOKEN_USAGE_VIEW_LINK）。
+ * 上の帯の stopwatch-view・four-keys-view・token-usage-view・local-issues-view の link の頭は、いつも渡す（STOPWATCH_VIEW_LINK・FOUR_KEYS_VIEW_LINK・TOKEN_USAGE_VIEW_LINK・LOCAL_ISSUES_VIEW_LINK）。
  * 組織の段の上に立つ project（lightboard 1.13.0 の `<頭>_DIRECTOR_PROJECT`。t-pdu8）は、引ける時だけ渡す（directorProject）。
  */
 export function boardRun(ctx: Pick<Context, 'root' | 'now' | 'config' | 'project'>, board: Board): string[] {
@@ -445,6 +452,7 @@ export function boardRun(ctx: Pick<Context, 'root' | 'now' | 'config' | 'project
     ...env('STOPWATCH_VIEW_LINK_URL', STOPWATCH_VIEW_LINK),
     ...env('FOUR_KEYS_VIEW_LINK_URL', FOUR_KEYS_VIEW_LINK),
     ...env('TOKEN_USAGE_VIEW_LINK_URL', TOKEN_USAGE_VIEW_LINK),
+    ...env('LOCAL_ISSUES_VIEW_LINK_URL', LOCAL_ISSUES_VIEW_LINK),
     ...env('EXCHANGES_SINCE', set.exchangesSince ?? ctx.now().toISOString().replace(/\.\d+Z$/, 'Z')),
     ...(director === undefined ? [] : env('DIRECTOR_PROJECT', director)),
   ];
