@@ -34,7 +34,7 @@ description: roster task の命令（ローカルの課題を足す・読む・�
 - 読むのは roster で、local-issues は外へつながない。Jira は `acli jira workitem view <Key> --fields summary,status --json`、GitHub は `gh api repos/<owner>/<repo>/issues/<番号>`（GET。PR も同じ道で読める）で読み、Key・URL・題・状態だけを local-issues の `PutExternalRef` に送る。本文とコメントは読まない・写さない。
 - 外の課題には書かない（記録・状態の書き込みの道を持たない）。
 - 読めない課題（無い Key・認証が無い）は `写せない:` の行で出して、ほかを続ける。
-- Codex CLI の囲いの中では、Jira の道具を呼べないので断る（[メンバーのあいだの決まり](/protocol/#課題を読む)）。Claude Code のメンバーか TPM メンバーに頼む。
+- Codex CLI の囲いの中では、Jira の道具（acli）を呼べないので断る（`roster issue view` が囲いの外の写しを読むのと同じ訳）。Claude Code のメンバーか TPM メンバーに頼む。
 
 ## 外へ出す字の守り
 

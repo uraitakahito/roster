@@ -61,7 +61,7 @@ async function fake(): Promise<Fake> {
       if (url.pathname === '/settings/company-owners') return json({ owners: f.owners });
       if (url.pathname === '/issues' && req.method === 'POST') {
         const at = now();
-        const i: Issue = { key: `local-${f.issues.length + 1}`, title: String(body.title), body: String(body.body ?? ''), status: String(body.status ?? 'todo'), createdAt: at, createdBy: String(body.actor), updatedAt: at, updatedBy: String(body.actor), links: [] };
+        const i: Issue = { key: `local-${f.issues.length + 1}`, title: String(body.title), body: typeof body.body === 'string' ? body.body : '', status: typeof body.status === 'string' ? body.status : 'todo', createdAt: at, createdBy: String(body.actor), updatedAt: at, updatedBy: String(body.actor), links: [] };
         f.issues.push(i);
         return json({ issue: withRefs(i) }, 201);
       }
@@ -70,7 +70,7 @@ async function fake(): Promise<Fake> {
         const raised = f.issues.filter(i => i.raised !== undefined).sort((a, b) => (b.raised?.at ?? '').localeCompare(a.raised?.at ?? ''));
         const rest = f.issues.filter(i => i.raised === undefined);
         const status = url.searchParams.get('status');
-        return json({ issues: [...raised, ...rest].filter(i => status === null || i.status === status).map(({ body: _, ...s }) => withRefs({ ...s, body: '' })) });
+        return json({ issues: [...raised, ...rest].filter(i => status === null || i.status === status).map(i => withRefs({ ...i, body: '' })) });
       }
       if (url.pathname === '/external-refs' && req.method === 'PUT') {
         const ref = { key: String(body.key), tool: String(body.key).includes('#') ? 'github' : 'jira', url: String(body.url), title: String(body.title), state: String(body.state), copiedAt: now() };
@@ -84,9 +84,9 @@ async function fake(): Promise<Fake> {
         touch(issue);
         return json({ issue: withRefs(issue) });
       }
-      if (one?.[2] === 'links') issue.links.push({ target: String(body.target), kind: String(body.kind) });
+      if (one?.[2] === 'links') issue.links.push({ target: String(body.target).includes('#') ? String(body.target).toLowerCase() : String(body.target), kind: String(body.kind) });
       if (one?.[2] === 'unlink') issue.links = issue.links.filter(l => !(l.target === body.target && l.kind === body.kind));
-      if (one?.[2] === 'raise') issue.raised = { at: now(), by: String(body.actor), words: String(body.words), ...(body.reason === undefined ? {} : { reason: String(body.reason) }) };
+      if (one?.[2] === 'raise') issue.raised = { at: now(), by: String(body.actor), words: String(body.words), ...(typeof body.reason === 'string' ? { reason: body.reason } : {}) };
       if (one?.[2] === 'lower') delete issue.raised;
       touch(issue);
       return json({ issue: withRefs(issue) });
@@ -116,7 +116,7 @@ type Call = { cmd: string, args: string[] };
 
 /** 作り物の gh と acli（読む命令だけを答える。ほかは落とす）。 */
 function fakeExec(calls: Call[]): Exec {
-  return ((cmd: string, args: string[]) => {
+  return (cmd: string, args: string[]) => {
     calls.push({ cmd, args });
     if (cmd === 'gh' && args[0] === 'api' && args[1] === 'repos/example-org/repo/issues/3') {
       return { status: 0, stdout: JSON.stringify({ title: '作り物の Issue', state: 'open', url: 'https://github.com/example-org/repo/issues/3' }), stderr: '' };
@@ -125,7 +125,7 @@ function fakeExec(calls: Call[]): Exec {
       return { status: 0, stdout: JSON.stringify({ key: 'EXAMPLE-1', self: 'https://example.atlassian.net/rest/api/3/issue/1', fields: { summary: '作り物の Jira', status: { name: 'To Do' }, description: '本文は写さない' } }), stderr: '' };
     }
     return { status: 1, stdout: '', stderr: 'not found' };
-  }) as Exec;
+  };
 }
 
 function ctx(f: Fake, env: NodeJS.ProcessEnv = {}, calls: Call[] = []): Ctx {

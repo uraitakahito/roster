@@ -14,13 +14,24 @@ import { insideCli } from '../session.ts';
 import { TpmError } from '../skill-sets.ts';
 import { insideJiraFence } from '../tracker/outside.ts';
 
-type Ctx = Pick<Context, 'env' | 'clients' | 'state' | 'now' | 'exec'>;
+/** roster task の命令が使う物。 */
+export type Ctx = Pick<Context, 'env' | 'clients' | 'state' | 'now' | 'exec'>;
 type Issue = LocalIssues.Issue | LocalIssues.IssueSummary;
 
 /** 状態の名（local-issues の字 → 出す字）。 */
 const STATUS: Record<string, string> = { todo: '未着手', in_progress: '進行中', waiting: '待ち', done: '済み' };
 /** 打つ字（短い形も受ける） → local-issues の字。 */
-const STATUS_IN: Record<string, string> = { 'todo': 'todo', '未着手': 'todo', 'in_progress': 'in_progress', 'doing': 'in_progress', '進行中': 'in_progress', 'waiting': 'waiting', '待ち': 'waiting', 'done': 'done', '済み': 'done' };
+const STATUS_IN: Record<string, string> = {
+  todo: 'todo',
+  未着手: 'todo',
+  in_progress: 'in_progress',
+  doing: 'in_progress',
+  進行中: 'in_progress',
+  waiting: 'waiting',
+  待ち: 'waiting',
+  done: 'done',
+  済み: 'done',
+};
 /** 結びの種類。 */
 const KINDS: Record<string, string> = { related: '関わる', part_of: '分けた一部', blocked_by: '待たされる' };
 
@@ -41,7 +52,9 @@ export function statusOf(text: string): string {
 async function call<O>(ctx: Ctx, what: string, send: (client: LocalIssues.LocalIssuesClient, api: typeof LocalIssues, options: { abortSignal: AbortSignal }) => Promise<O>): Promise<O> {
   const url = localIssuesUrl(ctx);
   const sent = await sendOnce(() => ctx.clients.localIssues(url), (client, options) => send(client, localIssuesApi(), options), {
-    server: 'local-issues', wait: LOCAL_ISSUES_TIMEOUT_MS, outdated: `local-issues が ${what} を持たない（local-issues の版が古い）`,
+    server: 'local-issues',
+    wait: LOCAL_ISSUES_TIMEOUT_MS,
+    outdated: `local-issues が ${what} を持たない（local-issues の版が古い）`,
   });
   if (sent.kind === 'ok') return sent.out;
   if (sent.kind === 'down') throw new TpmError(`local-issues（${url}）が応えません。container local-issues.box が動いているかを見て、止まっていれば roster ask tpm（DevOps の手）`);
@@ -83,6 +96,7 @@ function issueLines(i: LocalIssues.Issue): string[] {
   ];
 }
 
+/** roster task add の旗。 */
 export interface AddOptions {
   body?: string
   status?: string
@@ -96,6 +110,7 @@ function waitOf(text: string): { kind: string, minutes: number } {
   return { kind: m[1] ?? '', minutes: Number(m[2]) };
 }
 
+/** 課題を足す（番号は local-issues が採る）。 */
 export async function taskAdd(ctx: Ctx, title: string, options: AddOptions): Promise<string[]> {
   const head = await notice(ctx);
   const out = await call(ctx, 'CreateIssue', (c, api, o) => c.send(new api.CreateIssueCommand({
@@ -108,17 +123,20 @@ export async function taskAdd(ctx: Ctx, title: string, options: AddOptions): Pro
   return [...head, `足した: ${out.issue?.key ?? ''}  ${out.issue?.title ?? ''}`];
 }
 
+/** 課題 1 つを出す。 */
 export async function taskShow(ctx: Ctx, key: string): Promise<string[]> {
   const head = await notice(ctx);
   const out = await call(ctx, 'GetIssue', (c, api, o) => c.send(new api.GetIssueCommand({ key }), o));
   return [...head, ...(out.issue === undefined ? [] : issueLines(out.issue))];
 }
 
+/** roster task list の旗。 */
 export interface ListOptions {
   status?: string
   linkedTo?: string
 }
 
+/** 課題を並べる（順は local-issues の物）。 */
 export async function taskList(ctx: Ctx, options: ListOptions): Promise<string[]> {
   const head = await notice(ctx);
   const lines: string[] = [];
@@ -145,6 +163,7 @@ function kindOf(text: string | undefined): string {
   return k;
 }
 
+/** 課題をほかの課題に結ぶ。 */
 export async function taskLink(ctx: Ctx, key: string, target: string, kind: string | undefined): Promise<string[]> {
   const head = await notice(ctx);
   const out = await call(ctx, 'LinkIssue', (c, api, o) => c.send(new api.LinkIssueCommand({ key, target, kind: kindOf(kind), actor: actorOf(ctx.env) }), o));
@@ -152,12 +171,14 @@ export async function taskLink(ctx: Ctx, key: string, target: string, kind: stri
   return [...head, `結んだ: ${out.issue?.key ?? key} → ${target}（${KINDS[kindOf(kind)]}）`, ...hint];
 }
 
+/** 結びを外す。 */
 export async function taskUnlink(ctx: Ctx, key: string, target: string, kind: string | undefined): Promise<string[]> {
   const head = await notice(ctx);
   const out = await call(ctx, 'UnlinkIssue', (c, api, o) => c.send(new api.UnlinkIssueCommand({ key, target, kind: kindOf(kind), actor: actorOf(ctx.env) }), o));
   return [...head, `外した: ${out.issue?.key ?? key} → ${target}（${KINDS[kindOf(kind)]}）`];
 }
 
+/** 状態を替える。 */
 export async function taskStatus(ctx: Ctx, key: string, status: string): Promise<string[]> {
   const head = await notice(ctx);
   const out = await call(ctx, 'UpdateIssue', (c, api, o) => c.send(new api.UpdateIssueCommand({ key, status: statusOf(status), actor: actorOf(ctx.env) }), o));
@@ -172,15 +193,20 @@ function ceoWords(ctx: Pick<Context, 'env'>, ceo: string | undefined, what: stri
   return ceo?.trim() === '' ? undefined : ceo;
 }
 
+/** 上げる（CEO の手）。 */
 export async function taskRaise(ctx: Ctx, key: string, options: { ceo?: string, reason?: string }): Promise<string[]> {
   const words = ceoWords(ctx, options.ceo, '上げる（raise）');
   const head = await notice(ctx);
   const out = await call(ctx, 'RaiseIssue', (c, api, o) => c.send(new api.RaiseIssueCommand({
-    key, words: words ?? '（CEO が terminal で上げた）', actor: actorOf(ctx.env), ...(options.reason === undefined ? {} : { reason: options.reason }),
+    key,
+    words: words ?? '（CEO が terminal で上げた）',
+    actor: actorOf(ctx.env),
+    ...(options.reason === undefined ? {} : { reason: options.reason }),
   }), o));
   return [...head, `上げた: ${out.issue?.key ?? key}  ${out.issue?.title ?? ''}`];
 }
 
+/** 上げた印を外す（CEO の手）。 */
 export async function taskLower(ctx: Ctx, key: string, options: { ceo?: string }): Promise<string[]> {
   ceoWords(ctx, options.ceo, '下げる（lower）');
   const head = await notice(ctx);
