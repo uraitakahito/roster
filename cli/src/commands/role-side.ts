@@ -58,7 +58,9 @@ export async function hello(ctx: Context, options: { model?: string, effort?: st
   catch (e) {
     if (record.address === undefined) throw e;
   }
-  record.helloAt = ctx.now().toISOString();
+  // 名乗った時刻は、今の起こしで初めて名乗った時刻のまま（打ち直しで上書きしない）。上書きすると、それより前の【done】・問いを、
+  // 前のメンバーの物と読む（messages.ts の sentByThisMember。t-dpmf）。起こし直しは、名簿の行を新しく書くので、この欄も消える。
+  record.helloAt ??= ctx.now().toISOString();
   // 起こす時の塗り（launch）が落ちたメンバー・前から居るメンバーも、名乗れば役割の色になる。
   const painted = presentLines(ctx, record.address, { color: ROLES[record.role].color, mark: ROLES[record.role].mark, model: memberModelStatus(record) });
   // 直した宛先を名簿に書いてから、待ちを見せる（showWait は、名簿の宛先の状態に書く）。

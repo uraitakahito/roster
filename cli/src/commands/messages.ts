@@ -825,6 +825,7 @@ export interface OpenBrief {
  * - 【brief】は積む（--after で送った物も、旗を付けずに送った物も）。--supersede で送った物は、それより前を取り消してから積む。【dismiss】は全部を取り消す。
  * - Staff Engineer メンバーには、課題のメンバーがじかに送った【ask-review】（頭が依頼書の URL）も積む。
  * - 【done】は、その時刻までにメンバーが見ていた依頼書のうち、いちばん古い物を 1 つ済ませる（メンバーは積まれた順にこなす）。まだ見ていない依頼書の分には数えない（行き違いで出た、前の依頼書の分）。【end】は全部を済ませる。
+ * - 数える【done】【end】は、今のメンバーが送った物だけ（sentByThisMember。前の居場所の物は数えない）。
  * - メンバーが --briefs で名指した【done】は、名指した依頼書をみな済ませる（見た時刻は問わない。名指したことが見た証し。1 通で依頼書いくつかを済ませた時。台帳 #110）。
  * 見た時刻は、見た時刻の口（seen.ts の seenTimes）が決める: hook が渡した時刻と、roster inbox・送る前の検査が見せた時刻の早い方。
  * メンバーは hook が渡す前に roster inbox で読んで済ませることがあるので、届いた時刻だけでは【done】が依頼書より前に見える（台帳 #36）。
@@ -861,7 +862,7 @@ function openBriefs(role: RoleRecord, address: string, log: Sent[], seenAt: Seen
       const at = seen(l);
       open.push({ url: briefUrl(l), id: l.id, ...(at === undefined ? {} : { seen: at }) });
     }
-    else if (role.helloAt !== undefined && l.at >= role.helloAt) {
+    else if (sentByThisMember(role, l)) {
       // 前の居場所（メンバーの交代の前）が出した物は数えない。
       if (l.heading === 'end') open = [];
       // Staff Engineer メンバーは、依頼書 1 つの成果を【review】で返す（【done】は送らない）。
@@ -877,6 +878,19 @@ function openBriefs(role: RoleRecord, address: string, log: Sent[], seenAt: Seen
   }
   return open;
 }
+
+/**
+ * 記録の行が、名簿の行の今のメンバー（今の起こし）の送った物か。行と名簿の両方に起こしの id（launch）があれば、それが同じかで見る。
+ * どちらかに無ければ（castlist の無い project・前の版の行）、名乗った時刻（helloAt）より後に送った物とする。
+ * 時刻だけで見ると、同じメンバーが roster hello を打ち直した時（前の版は helloAt を上書きした）に、それより前の【done】を前のメンバーの物と読み、
+ * 済んだ依頼書が済んでいない物に積もる（2026-12-26 の DevOps。146 の依頼書が済まずに、続きの【brief】が止まった。t-dpmf）。
+ */
+const sentByThisMember = (role: RoleRecord, l: Sent): boolean => role.launch !== undefined && l.sender?.launch !== undefined
+  ? l.sender.launch === role.launch
+  : role.helloAt !== undefined && l.at >= role.helloAt;
+
+/** 本文に名を並べるのは、この数まで（残りは数だけ書く。並びが長いと、メッセージキューの本文の上限を越えて送れない。t-dpmf）。 */
+const SETTLE_NAMES_MAX = 5;
 
 /** 【brief】の行の、依頼書の URL（本文の頭）。 */
 // 依頼書の URL の後ろは、空白か、命令が足した PR の今の行の改行（一言の無い【brief】）。
@@ -922,7 +936,8 @@ export function assertSettled(ctx: Context, role: RoleRecord, command: 'dismiss'
   const names = [...briefs.map(b => `${briefName(b.url)}（${b.url}）`), ...late.map(l => `${what(l)}【${l.heading}】（${l.at} に送った。id ${l.id}）`)];
   if (choice !== undefined) {
     if (names.length === 0) throw new TpmError(`${role.key} のメンバーに、済んでいない物はありません。--${choice} を付けずに打ってください`);
-    return choice === 'supersede' ? `取り消す: ${names.join('・')}` : `${names.join('・')}を済ませてから、これをする`;
+    const shown = names.length <= SETTLE_NAMES_MAX ? names.join('・') : `${names.slice(0, SETTLE_NAMES_MAX).join('・')}・ほか ${names.length - SETTLE_NAMES_MAX} 件（みなで ${names.length} 件）`;
+    return choice === 'supersede' ? `取り消す: ${shown}` : `${shown}を済ませてから、これをする`;
   }
   if (unseen.length === 0 && briefs.length === 0) return undefined;
   recordGateStop(ctx, 'unsettled', [`${role.key}:`, ...unseen.map(l => l.id), ...briefs.map(b => b.url)].join(' '));
@@ -1847,7 +1862,7 @@ function openAsks(ctx: Context, role: RoleRecord, by: Answerer): Sent[] {
   const last = log.findLast(l => l.launch !== true && l.replyTo === undefined && l.noReply !== true && toMember(l))?.at ?? '';
   const replied = new Set(log.flatMap(l => l.replyTo ?? []));
   return log.filter(l => l.key === role.key && ASKS[by].includes(l.heading as HeadingId) && l.sender?.key === role.key
-    && l.at > last && (role.helloAt === undefined || l.at >= role.helloAt) && !replied.has(l.id));
+    && l.at > last && (role.helloAt === undefined || sentByThisMember(role, l)) && !replied.has(l.id));
 }
 
 /**
