@@ -242,6 +242,13 @@ describe('持ち主の写し（t-sgnw）', () => {
     expect(plan.edit.add['four-keys-view']).toEqual({ ...decl('four-keys-view'), owner: 'engineering' });
   });
 
+  test('写す元に token-usage-view の宣言が在れば、持ち主を付けて写す（AI-118）', () => {
+    write(ai, { castlist: CASTLIST, infra: owned(allShared({ 'review': decl('review', 'free'), 'castlist': decl('castlist', 'pm-only'), 'token-usage-view': decl('token-usage-view') })) });
+    write(project, {});
+    const plan = copyPlan(ctxOf(), lookup())!;
+    expect(plan.edit.add['token-usage-view']).toEqual({ ...decl('token-usage-view'), owner: 'engineering' });
+  });
+
   test('在れば写す名が写す元に無くても、基盤の 10 個は写る（review-3 の指摘 2）', () => {
     const r = lookup();
     expect(r.kind).toBe('found');
