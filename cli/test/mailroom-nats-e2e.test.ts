@@ -3,7 +3,7 @@
 import { jetstreamManager } from '@nats-io/jetstream';
 import { connect } from '@nats-io/transport-node';
 import { createServer, connect as tcp, type Socket } from 'node:net';
-import { describe, expect, test } from 'vitest';
+import { beforeEach, describe, expect, test } from 'vitest';
 import { mailroomContract, SHORT_LIMITS } from './mailroom-contract.ts';
 import { NatsMailroom } from '../src/mailroom/nats.ts';
 
@@ -13,8 +13,35 @@ const sleep = (ms: number): Promise<void> => new Promise((resolve) => {
 });
 /** 試験の回ごとに違う箱の名（前の回の箱と、段取りの値がぶつからないように）。 */
 const SPACE = `e2e-${process.pid}-${Date.now()}`;
+/** NATS の monitoring の口（CI の nats-e2e.yml が渡す）。無ければ、時間切れの時の様子を出さない。 */
+const MONITOR_URL = process.env.ROSTER_E2E_NATS_MONITOR_URL ?? '';
+
+/**
+ * NATS に聞いて時間切れで落ちた試験の後に、その時の server の様子（/varz・/jsz）を出す（AI-117）。
+ * 2026-12-25 の run 51828780462 で、js.publish の返りが 1 度だけ 2 秒を越えて落ちたが、server の log には何も無く、
+ * 訳を決められなかった。次に起きた時に、server が何で止まっていたか（disk・stream の状態）を読めるようにする。
+ * 時間切れで落ちた時だけ出す（ふだんの log は増やさない）。
+ */
+async function dumpServerOnTimeout(errors: readonly { name?: string, message?: string }[]): Promise<void> {
+  if (MONITOR_URL === '' || !errors.some(e => e.name === 'TimeoutError')) return;
+  for (const path of ['/varz', '/jsz?streams=true&consumers=true']) {
+    let text: string;
+    try {
+      const res = await fetch(`${MONITOR_URL}${path}`, { signal: AbortSignal.timeout(5000) });
+      text = `${res.status}\n${await res.text()}`;
+    }
+    catch (e) {
+      text = `読めなかった: ${e instanceof Error ? e.message : String(e)}`;
+    }
+    console.error(`[AI-117] 時間切れの後の NATS の ${path}（${new Date().toISOString()}）:\n${text}`);
+  }
+}
 
 describe.skipIf(URL === '')('cli と NATS のつなぎ', () => {
+  beforeEach(({ onTestFailed }) => {
+    onTestFailed(({ task }) => dumpServerOnTimeout(task.result?.errors ?? []));
+  });
+
   mailroomContract('NATS JetStream', () => {
     const probe = new NatsMailroom(URL, SPACE, SHORT_LIMITS);
     return {
