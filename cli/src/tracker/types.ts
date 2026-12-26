@@ -82,6 +82,12 @@ export interface Tracker {
   /** 課題に記録を 1 件書く。 */
   comment(key: string, note: Note): void
   /**
+   * 記録を GitHub の repo（会社の物でありうる）へ書く道具なら、書く先の repo（`owner/repo`。comment はこの repo へ `-R` で書く）。書く前に、記録の字を
+   * この repo を的にしてローカルの課題に照らす（commands/messages.ts の record。AI-119 の段 8・t-24xf）。GitHub へ書かない道具（Jira）は持たないか undefined。
+   * 書く先を読めない時は誤りにする（書かない）。
+   */
+  githubRepo?(key: string): string | undefined
+  /**
    * 課題を進行中にする。まだ始まっていない課題（Jira の To Do・未着手）だけを替え、進行中・済みの課題は替えない。
    * dryRun なら、状態を読むだけで替えない（替えるはずだったかを返す）。
    */

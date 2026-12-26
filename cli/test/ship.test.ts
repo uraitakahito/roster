@@ -161,6 +161,47 @@ describe('roster ship', () => {
     expect(r.lines.at(-1)).toBe('次: merge していない。runner が付かない取り消しを、見張りが 2 度流し直しても付かなかった（外の障害）。手では流し直さず、roster ask tpm で知らせる。TPM メンバーが打ち直すと決めるまで、roster ship も見張りも打ち直さない');
   });
 
+  test('action の取り落としを見張りが流し直しきって 10 で終わった時は、取り落としの字で roster ask tpm と出す（AI-124）', async () => {
+    const link = 'https://github.com/o/r/actions/runs/42/job/9';
+    const s = member({ checks: [ok([{ name: 'deploy', bucket: 'fail', link }])] });
+    const job = (id: number, attempt: number) => ({ id, name: 'deploy', run_id: 42, run_attempt: attempt, status: 'completed', conclusion: 'failure', runner_name: 'GitHub Actions 1', steps: [{ name: 'Set up job', conclusion: 'failure' }], head_sha: H1, workflow_name: 'docs' });
+    const note = ok([{ message: 'Failed to download archive \'https://codeload.github.com/a/b/tar.gz/0123\' after 3 attempts.' }]);
+    const answers: Record<string, ExecResult> = {
+      'api repos/o/r/actions/jobs/9 -q .run_attempt': text('3'),
+      'api repos/o/r/actions/runs/42 -q [.run_attempt, .status] | @tsv': text('3\tcompleted'),
+      'api repos/o/r/actions/jobs/9': ok(job(9, 3)),
+      'api repos/o/r/actions/runs/42': ok({ id: 42, name: 'docs', run_attempt: 3, status: 'completed', html_url: 'https://github.com/o/r/actions/runs/42', head_sha: H1 }),
+    };
+    for (const k of [1, 2, 3]) {
+      answers[`api repos/o/r/actions/runs/42/attempts/${k}/jobs?per_page=100`] = ok({ jobs: [job(6 + k, k)] });
+      answers[`api repos/o/r/check-runs/${6 + k}/annotations`] = note;
+    }
+    const inner = s.ctx.exec;
+    s.ctx.exec = (cmd, args, options) => answers[args.join(' ')] ?? inner(cmd, args, options);
+    const r = await go(s);
+    expect(r.code).toBe(SHIP_EXIT.failed);
+    expect(s.merges()).toEqual([]);
+    expect(r.lines.some(l => l.startsWith('action の取り落としが 3 度続いた'))).toBe(true);
+    expect(r.lines.at(-1)).toBe('次: merge していない。action の取り落としを、見張りが 2 度流し直しても取れなかった（外の障害）。手では流し直さず、roster ask tpm で知らせる。TPM メンバーが打ち直すと決めるまで、roster ship も見張りも打ち直さない');
+  });
+
+  test('外の障害で落ちた main の回に後の回が在れば、流し直さず 11 で、手でも流し直さない次の手を出す（AI-124）', async () => {
+    const runUrl = 'https://github.com/o/r/actions/runs/42';
+    const s = member({ runs: [ok([{ workflowName: 'docs', status: 'completed', conclusion: 'failure', event: 'push', createdAt: '2026-11-27T12:00:00Z', url: runUrl }])] });
+    const answers: Record<string, ExecResult> = {
+      'api repos/o/r/actions/runs/42/jobs?per_page=100': ok({ jobs: [{ id: 7, name: 'deploy', run_id: 42, run_attempt: 1, status: 'completed', conclusion: 'failure', runner_name: 'GitHub Actions 1', steps: [{ name: 'Set up job', conclusion: 'failure' }], head_sha: H1, workflow_name: 'docs' }] }),
+      'api repos/o/r/check-runs/7/annotations': ok([{ message: 'Failed to download archive \'https://codeload.github.com/a/b/tar.gz/0123\' after 3 attempts.' }]),
+      'api repos/o/r/actions/runs/42': ok({ id: 42, name: 'docs', run_attempt: 1, status: 'completed', html_url: runUrl, head_sha: H1, workflow_id: 5, head_branch: 'main', created_at: '2026-11-27T12:00:00Z' }),
+      'api repos/o/r/actions/workflows/5/runs?branch=main&per_page=20': ok({ workflow_runs: [{ id: 43, created_at: '2026-11-27T12:03:00Z', head_sha: 'later5678', html_url: 'https://github.com/o/r/actions/runs/43' }] }),
+    };
+    const inner = s.ctx.exec;
+    s.ctx.exec = (cmd, args, options) => answers[args.join(' ')] ?? inner(cmd, args, options);
+    const r = await go(s);
+    expect(r.code).toBe(SHIP_EXIT.mainFailed);
+    expect(r.lines.some(l => l.startsWith('外の障害で落ちたが、流し直さない: '))).toBe(true);
+    expect(r.lines.at(-1)).toBe('次: merge した。落ちた main の回は外の障害で、後の回が在るので流し直さない（上の行）。手でも流し直さず、後の回の URL と結果を一言に書いて roster report merged --pr https://github.com/o/r/pull/7');
+  });
+
   test('取り消し（cancel）だけでも 10 で merge せず、取り消しと書き分ける（#943 の形）', async () => {
     const s = member({ checks: [checks(1, 'pass', 'cancel')] });
     const r = await go(s);

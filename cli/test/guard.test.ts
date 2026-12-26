@@ -15,6 +15,8 @@ import { agentTypeOf, judgeFigureFixer } from '../src/figure/fixer-guard.ts';
 import { judgeShipReader } from '../src/ship/reader-guard.ts';
 import { judgeDependabotScanner } from '../src/dependabot/scanner-guard.ts';
 import { PROCESS_TIMEOUT } from './limits.ts';
+import { deadUrl } from './next-fake.ts';
+import { localIssuesClient } from '../src/local-issues.ts';
 
 // hook の命令として bin/roster を実の process で起こす試験があるので、環境が混んでいる時は CPU の順番待ちで 5 秒を越える。限りは limits.ts（AI-68）。
 vi.setConfig({ testTimeout: PROCESS_TIMEOUT });
@@ -612,7 +614,7 @@ describe('hook の入力と settings', () => {
   test('settings は Bash の前に roster guard を呼ぶ hook と、session の始まりと終わりに roster castlist を呼ぶ hook と、メッセージを渡す hook（roster mail …）と、圧縮の後に読み直す物を出す hook と、TPM メンバーの返事の言葉を数える hook', () => {
     const waiting = { type: 'command', async: true, asyncRewake: true, timeout: 86400, command: '/r/cli/bin/roster mail wait' };
     const gate = [{ matcher: 'Bash', hooks: [{ type: 'command', command: '/r/cli/bin/roster mail gate' }] }];
-    expect(JSON.parse(guardSettings('/r/cli/bin/roster'))).toEqual({ hooks: { PreToolUse: [{ matcher: 'Bash|Monitor', hooks: [{ type: 'command', command: '/r/cli/bin/roster guard' }] }], SessionStart: [{ hooks: [{ type: 'command', command: '/r/cli/bin/roster castlist session-start' }, { type: 'command', command: '/r/cli/bin/roster mail claim' }, waiting] }, { matcher: 'compact', hooks: [{ type: 'command', command: '/r/cli/bin/roster after-compact' }] }], SessionEnd: [{ hooks: [{ type: 'command', command: '/r/cli/bin/roster castlist session-end' }, { type: 'command', command: '/r/cli/bin/roster mail release' }] }], PostToolUse: gate, PostToolUseFailure: gate, Stop: [{ hooks: [waiting, { type: 'command', command: '/r/cli/bin/roster reply-language check || true' }] }], UserPromptSubmit: [{ hooks: [{ type: 'command', command: '/r/cli/bin/roster mail prompt' }] }] } });
+    expect(JSON.parse(guardSettings('/r/cli/bin/roster'))).toEqual({ hooks: { PreToolUse: [{ matcher: 'Bash|Monitor|mcp__.*|SendMessage|Agent|Workflow|RemoteTrigger|SendToProject|SendToProjectContext', hooks: [{ type: 'command', command: '/r/cli/bin/roster guard' }] }], SessionStart: [{ hooks: [{ type: 'command', command: '/r/cli/bin/roster castlist session-start' }, { type: 'command', command: '/r/cli/bin/roster mail claim' }, waiting] }, { matcher: 'compact', hooks: [{ type: 'command', command: '/r/cli/bin/roster after-compact' }] }], SessionEnd: [{ hooks: [{ type: 'command', command: '/r/cli/bin/roster castlist session-end' }, { type: 'command', command: '/r/cli/bin/roster mail release' }] }], PostToolUse: gate, PostToolUseFailure: gate, Stop: [{ hooks: [waiting, { type: 'command', command: '/r/cli/bin/roster reply-language check || true' }] }], UserPromptSubmit: [{ hooks: [{ type: 'command', command: '/r/cli/bin/roster mail prompt' }] }] }, permissions: { deny: ['mcp__claude-in-chrome', 'RemoteTrigger', 'SendToProject', 'SendToProjectContext'] } });
   });
 
   test('path に空白などがあれば、hook の命令の中で引用する', () => {
@@ -639,8 +641,8 @@ describe('hook の入力と settings', () => {
 
   test('Auditor の settings は、file を書き替える道具の前にも roster guard を呼ぶ', () => {
     const matcher = (role?: RoleName): string => (JSON.parse(guardSettings('/r/cli/bin/roster', role)) as { hooks: { PreToolUse: { matcher: string }[] } }).hooks.PreToolUse[0]?.matcher ?? '';
-    expect(matcher('auditor')).toBe('Bash|Monitor|Edit|Write|NotebookEdit');
-    expect(matcher('software-engineer')).toBe('Bash|Monitor');
+    expect(matcher('auditor')).toBe('Bash|Monitor|Edit|Write|NotebookEdit|mcp__.*|SendMessage|Agent|Workflow|RemoteTrigger|SendToProject|SendToProjectContext');
+    expect(matcher('software-engineer')).toBe('Bash|Monitor|mcp__.*|SendMessage|Agent|Workflow|RemoteTrigger|SendToProject|SendToProjectContext');
   });
 
   test('file を書き替える道具の、書く先を取り出す', () => {
@@ -1422,7 +1424,7 @@ describe('Staff Engineer メンバーは repo を変えない', () => {
 
   test('メンバーの settings は、file を書き替える道具の前にも roster guard を呼ぶ。audit fresh は Auditor だけ', () => {
     const settings = (role: RoleName) => JSON.parse(guardSettings('/r/cli/bin/roster', role)) as { hooks: { PreToolUse: { matcher: string }[], SessionStart: { hooks: { command: string }[] }[] } };
-    expect(settings('staff-engineer').hooks.PreToolUse[0]?.matcher).toBe('Bash|Monitor|Edit|Write|NotebookEdit');
+    expect(settings('staff-engineer').hooks.PreToolUse[0]?.matcher).toBe('Bash|Monitor|Edit|Write|NotebookEdit|mcp__.*|SendMessage|Agent|Workflow|RemoteTrigger|SendToProject|SendToProjectContext');
     expect(settings('staff-engineer').hooks.SessionStart[0]?.hooks.map(h => h.command)).toEqual(['/r/cli/bin/roster castlist session-start', '/r/cli/bin/roster mail claim', '/r/cli/bin/roster mail wait']);
     expect(settings('auditor').hooks.SessionStart[0]?.hooks.map(h => h.command)).toEqual(['/r/cli/bin/roster audit fresh', '/r/cli/bin/roster castlist session-start', '/r/cli/bin/roster mail claim', '/r/cli/bin/roster mail wait']);
   });
@@ -2775,6 +2777,26 @@ describe('Codex CLI の hook と道具（AI-82）', () => {
     expect(judgeMcp(mcp, 'software-engineer')).toEqual({ allow: true });
     expect(judgeMcp(mcp, undefined)).toEqual({ allow: true });
     expect(judgeMcp(JSON.stringify({ tool_name: 'Bash', tool_input: { command: 'ls' } }), 'staff-engineer')).toBeUndefined();
+  });
+
+  test('hook の入口: MCP の道具と外へ送る道具の入力を当てる（local-issues が応えなければ止める）。確かめた道具・設定の mcp 欄の server は通す。Codex CLI の読むだけの役割は先に丸ごと止める（t-24xf）', async () => {
+    const w = world({ mcp: { openmetadata: { url: 'http://127.0.0.1:1/mcp', headersHelper: 'bin/nope', doc: 'docs/mcp.md' } } });
+    // world の local-issues は「当たらない」と答える作り物なので、ここでは本物の client で応えない口へつなぐ。
+    const as = (role: RoleName) => ({ ...w.tpm, env: { ...w.tpm.env, ROSTER_ROLE: role, ROSTER_KEY: 'AI-8', ROSTER_LOCAL_ISSUES_URL: url }, clients: { ...w.tpm.clients, localIssues: (u: string) => localIssuesClient(u) } });
+    const url = await deadUrl();
+    const call = (tool: string, input: Record<string, unknown> = { text: 'x' }) => JSON.stringify({ tool_name: tool, tool_input: input });
+    const se = as('software-engineer');
+    for (const tool of ['mcp__claude_ai_Gmail__send_message', 'mcp__claude-in-chrome__computer', 'SendMessage', 'RemoteTrigger']) {
+      const v = await guard(se, call(tool));
+      expect(v.allow).toBe(false);
+      expect(v.allow === false && v.reason).toMatch(new RegExp(`が応えないので止めた（${tool.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} へ出す字を当てられない`));
+    }
+    expect(await guard(se, call('Agent', { prompt: 'x', isolation: 'remote' }))).toMatchObject({ allow: false });
+    for (const tool of ['mcp__claude_ai_Atlassian_Rovo__getJiraIssue', 'mcp__openmetadata__search_metadata', 'Agent']) {
+      expect(await guard(se, call(tool))).toEqual({ allow: true });
+    }
+    const staff = await guard(as('staff-engineer'), call('mcp__claude_ai_Gmail__send_message'), 'codex');
+    expect(staff.allow === false && staff.reason).toContain('MCP の道具（mcp__claude_ai_Gmail__send_message）を使いません');
   });
 });
 

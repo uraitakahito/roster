@@ -13,6 +13,7 @@ import { TpmError } from '../skill-sets.ts';
 import { castlistGuard } from './castlist.ts';
 import { mailGuard, settleWaiter } from './mail.ts';
 import { outboundGuard } from '../outbound.ts';
+import { outboundToolGuard } from '../outbound-tools.ts';
 import { pagesDir } from './store.ts';
 import { ledgerDir } from '../incidents.ts';
 import { checkReviewCommand } from '../review-guard.ts';
@@ -185,11 +186,21 @@ export async function guard(ctx: Context, stdin: string, cli?: Cli): Promise<Ver
     const sid = (JSON.parse(stdin) as { session_id?: unknown }).session_id;
     if (typeof sid === 'string' && sid !== '') markCodexHook(ctx.state, sid, ctx.now().toISOString());
   }
-  const mcp = judgeMcp(stdin, roleOf(ctx.env));
-  if (mcp !== undefined) {
-    if (!mcp.allow) recordGuardStop(ctx, (JSON.parse(stdin) as { tool_name: string }).tool_name, mcp.reason);
+  // 読むだけのメンバーが MCP の道具を使わない決まり（judgeMcp）は、今までどおり Codex CLI のメンバーにだけ当てる（Claude Code のメンバーの hook が
+  // MCP の道具を見るのは、t-24xf で入力を当てるため。決まりを広げない）。止める時は、入力の当てより先に止める。
+  const mcp = cli === 'codex' ? judgeMcp(stdin, roleOf(ctx.env)) : undefined;
+  if (mcp?.allow === false) {
+    recordGuardStop(ctx, (JSON.parse(stdin) as { tool_name: string }).tool_name, mcp.reason);
     return mcp;
   }
+  // MCP の道具と、入力の字を外へ出す道具（SendMessage・remote の Agent など）の入力を、ローカルの課題に照らす（outbound-tools.ts。t-24xf）。
+  // judgeMcp の allow の返りより前に置く（後ろでは、MCP の道具が当てに届かない）。
+  const tool = await outboundToolGuard(ctx, stdin, Object.keys(ctx.config.mcp));
+  if (tool !== undefined) {
+    if (!tool.allow) recordGuardStop(ctx, (JSON.parse(stdin) as { tool_name: string }).tool_name, tool.reason);
+    return tool;
+  }
+  if (mcp !== undefined) return mcp;
   const write = writeOf(stdin);
   if (write !== undefined) {
     const verdict = judgeWrite(write, roleOf(ctx.env), [

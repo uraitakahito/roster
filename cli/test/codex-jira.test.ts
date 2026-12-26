@@ -16,6 +16,8 @@ import { readReviews } from '../src/reviews.ts';
 import { requireRole, writeRole } from '../src/roster.ts';
 import type { Note, Tracker } from '../src/tracker/types.ts';
 import { BRIEF, staffRoot, world, type World } from './helpers.ts';
+import { deadUrl } from './next-fake.ts';
+import { localIssuesClient } from '../src/local-issues.ts';
 
 const TPM = { model: 'claude-opus-5-5', effort: 'medium' };
 const VIEW = 'acli jira workitem view AI-8 --fields summary,status,description,comment --json';
@@ -218,12 +220,12 @@ describe('頼んだメンバーの次の記録に、判定の行が載る', () =
     const { tracker, notes } = capture();
     const role = requireRole(w.tpm, 'AI-8');
     // TPM メンバーの「決定」は、受け手の名簿の行で書く。
-    record({ ...w.tpm, tracker }, role, { kind: '決定', role: 'TPM', summary: '決めた', links: [], points: [] });
+    await record({ ...w.tpm, tracker }, role, { kind: '決定', role: 'TPM', summary: '決めた', links: [], points: [] });
     // 同じメンバーが、別の課題に書く記録。
-    record({ ...w.se, tracker }, { ...role, issue: 'AI-9' }, { kind: '結果', role: 'Software Engineer', summary: '別の課題', links: [], points: [] });
+    await record({ ...w.se, tracker }, { ...role, issue: 'AI-9' }, { kind: '結果', role: 'Software Engineer', summary: '別の課題', links: [], points: [] });
     expect(notes.flatMap(n => n.links)).toEqual([]);
     expect(readReviews(w.tpm)[0]?.carry).toBe('AI-8');
-    const out = record({ ...w.se, tracker }, role, { kind: '確認', role: 'Software Engineer', summary: '聞く', links: [], points: [] });
+    const out = await record({ ...w.se, tracker }, role, { kind: '確認', role: 'Software Engineer', summary: '聞く', links: [], points: [] });
     expect(out).toEqual(['記録を書いた: AI-8【確認】（レビューの判定 1 件を載せた）']);
     expect(notes.at(-1)?.links).toEqual([{ label: 'レビュー（Approved）', url: page }]);
     expect(readReviews(w.tpm)[0]?.carry).toBeUndefined();
@@ -236,7 +238,7 @@ describe('頼んだメンバーの次の記録に、判定の行が載る', () =
     const state = Object.assign(Object.create(w.se.state) as Context['state'], { write: () => {
       throw new Error('書けない');
     } });
-    const out = record({ ...w.se, tracker, state }, requireRole(w.tpm, 'AI-8'), { kind: '結果', role: 'Software Engineer', summary: '済んだ', links: [], points: [] });
+    const out = await record({ ...w.se, tracker, state }, requireRole(w.tpm, 'AI-8'), { kind: '結果', role: 'Software Engineer', summary: '済んだ', links: [], points: [] });
     expect(notes).toHaveLength(1);
     expect(out[0]).toBe('記録を書いた: AI-8【結果】（レビューの判定 1 件を載せた）');
     expect(out[1]).toMatch(/^載せた印を消せなかった（頼み #1: 書けない）。同じ行が、次の記録にもう 1 度載る$/);
@@ -249,5 +251,24 @@ describe('頼んだメンバーの次の記録に、判定の行が載る', () =
     const { tracker, notes } = capture();
     await reportDone({ ...w.se, tracker }, { kind: 'plan', summary: '計画', remaining: 'なし', decisions: 'なし', points: [], url: await w.put(w.se, 'plan') });
     expect(notes[0]?.links.some(l => l.label.startsWith('レビュー（'))).toBe(false);
+  });
+});
+
+describe('GitHub の Issue へ書く記録は、書く前にローカルの課題に照らす（t-24xf）', () => {
+  test('local-issues が応えなければ、書かずに止める。GitHub へ書かない道具（githubRepo の無い物）は当てない', async () => {
+    const w = await asked('claude');
+    const role = requireRole(w.tpm, 'AI-8');
+    const note: Note = { kind: '結果', role: 'Software Engineer', summary: '済んだ', links: [], points: [] };
+    const { tracker, notes } = capture();
+    const down = { ...w.se, env: { ...w.se.env, ROSTER_LOCAL_ISSUES_URL: await deadUrl() }, clients: { ...w.se.clients, localIssues: (u: string) => localIssuesClient(u) } };
+    const github: Tracker = { ...tracker, githubRepo: () => 'example-org/r' };
+    await expect(record({ ...down, tracker: github }, role, note)).rejects.toThrow(/が応えないので止めた.*課題の記録を書いていません/s);
+    expect(notes).toHaveLength(0);
+    // Jira（githubRepo が無い）は、local-issues が応えなくても書く。
+    expect(await record({ ...down, tracker }, role, note)).toEqual(['記録を書いた: AI-8【結果】']);
+    expect(notes).toHaveLength(1);
+    // 作り物の local-issues（当たらない）なら、GitHub へも書く。
+    expect(await record({ ...w.se, tracker: github }, role, note)).toEqual(['記録を書いた: AI-8【結果】']);
+    expect(notes).toHaveLength(2);
   });
 });

@@ -402,7 +402,8 @@ const MATCHED = (keys: string[], where: string): string =>
   `外へ出す字に、ローカルの課題（local-issues）の ${keys.join('・')} が在ります（的: ${where}）。ローカルの課題の番号・題・中身を、会社の repo と gist へ写さないでください。字を除いてから打ち直します（protocol.md の「ローカルの課題」）。`;
 /** local-issues が応えない時の訳（直し方まで。protocol.md の「ローカルの課題の字を外へ写さない」）。 */
 export const DOWN_HOW = 'roster ask tpm で知らせる（DevOps Engineer メンバーが local-issues の本の「止める・起こし直す」で local-issues.box を起こす。local-issues の不具合で落ちた時は、まず前の版の image で起こし直す）。git commit と読むだけの命令は止めない';
-const UNKNOWN = (ctx: Pick<Context, 'env'>, reason: string, where: string): string =>
+/** local-issues が応えない・答えを読めない時の止める訳（where は的の字。後ろに「へ出す字を当てられない」が続く。道具の入力の分も使う。outbound-tools.ts）。 */
+export const unknownReason = (ctx: Pick<Context, 'env'>, reason: string, where: string): string =>
   `${reason.replace('local-issues が', `local-issues（${localIssuesHost(ctx)}）が`)}ので止めた（${where}へ出す字を当てられない。local-issues が応えない間は、外へ出る命令をみな止める）。直し方: ${DOWN_HOW}。`;
 
 /** 訳に出す local-issues の口（127.0.0.1:8811 の形）。 */
@@ -430,7 +431,7 @@ export async function outboundGuard(ctx: Pick<Context, 'env' | 'clients' | 'exec
       if (url !== undefined && LOCAL_REMOTE(url)) continue;
       const repo = call.repo ?? repoOf(url);
       const allowed = await allowedOwners(ctx);
-      if (allowed === undefined) return { allow: false, reason: UNKNOWN(ctx, 'local-issues が応えない', `素の git push で ${repo ?? 'remote'} `) };
+      if (allowed === undefined) return { allow: false, reason: unknownReason(ctx, 'local-issues が応えない', `素の git push で ${repo ?? 'remote'} `) };
       const owner = repo?.split('/')[0];
       if (owner === undefined || !allowed.owners.some(o => o.toLowerCase() === owner)) {
         return { allow: false, reason: `出してよい owner の repo でない（${repo ?? '的の分からない remote'}）へは、素の git push で送りません。roster push で打ちます（push する branch の名・commit の文・差分を、ローカルの課題に照らすため）。` };
@@ -447,7 +448,7 @@ export async function outboundGuard(ctx: Pick<Context, 'env' | 'clients' | 'exec
     // 応えない時も、git commit は止めない（手元に書くだけ。外へ出るのは push の時で、その時に roster push が当てる）。
     if (judged.kind === 'unknown') {
       if (call.kind === 'commit') continue;
-      return { allow: false, reason: UNKNOWN(ctx, judged.reason, where) };
+      return { allow: false, reason: unknownReason(ctx, judged.reason, where) };
     }
     // 名指した file を読めない時は、的が当てる物（出してよい owner の repo でない・gist）なら止める（空と読んで通さない）。
     const unreadable = bodies.filter(b => b.text === undefined).map(b => b.f);
@@ -471,7 +472,7 @@ async function refusalOf(ctx: Pick<Context, 'env' | 'clients'>, text: string, re
   if (text.trim() === '') return undefined;
   const judged = await judgeTarget(ctx, { text, repo });
   if (judged.kind === 'matched') return `${what}に、ローカルの課題（local-issues）の ${judged.keys.join('・')} が在ります（的: ${repo}）。字を除いて作り直してから打ち直します（protocol.md の「ローカルの課題」）`;
-  if (judged.kind === 'unknown') return UNKNOWN(ctx, judged.reason, `${repo} `).replace(/。$/, '');
+  if (judged.kind === 'unknown') return unknownReason(ctx, judged.reason, `${repo} `).replace(/。$/, '');
   return undefined;
 }
 
@@ -490,6 +491,18 @@ export async function outboundPush(ctx: Pick<Context, 'env' | 'clients' | 'exec'
     return `push する commit の字を読めない（git log が落ちた。origin の ref が古く、読む範囲が大きすぎる時など。git fetch origin の後に打ち直す）ので、${repo} へ出す字を当てられません`;
   }
   return refusalOf(ctx, text, repo, 'push する branch の名か、commit の文か、差分');
+}
+
+/**
+ * roster の命令が GitHub の Issue へ書く記録の分（commands/messages.ts の record。roster の中の gh は guard を通らない。AI-119 の段 8・t-24xf）。
+ * repo は書く先（tracker の githubRepo。comment も同じ repo へ -R で書く）。止めるなら訳を返す（通すなら undefined）。
+ */
+export async function outboundRecord(ctx: Pick<Context, 'env' | 'clients'>, repo: string, text: string): Promise<string | undefined> {
+  if (text.trim() === '') return undefined;
+  const judged = await judgeTarget(ctx, { text, repo });
+  if (judged.kind === 'matched') return `GitHub の Issue へ書く記録に、ローカルの課題（local-issues）の ${judged.keys.join('・')} が在ります（的: ${repo}）。字を除いてから打ち直します（protocol.md の「ローカルの課題」）`;
+  if (judged.kind === 'unknown') return unknownReason(ctx, judged.reason, `${repo} の Issue `).replace(/。$/, '');
+  return undefined;
 }
 
 /** roster push --tag の分: tag の名と注釈の文を当てる（commit は main に在る物なので当てない）。 */

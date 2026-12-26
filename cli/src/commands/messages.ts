@@ -15,6 +15,8 @@ import { assertOwnTeam, sweepsOrg, topTpm, isAlive, isRepoMember, ownAddress, re
 import { carriedReviews, clearCarry, latestReview, patchReview, pullKey, readReviews, reviewNote, VERDICTS } from '../reviews.ts';
 import { assertOwnPr } from '../own-pr.ts';
 import { TpmError } from '../skill-sets.ts';
+import { outboundRecord } from '../outbound.ts';
+import { noteToMarkdown } from '../tracker/github.ts';
 import { refuseOneway } from '../oneway-words.ts';
 import { present, putWait, waitFile } from '../status.ts';
 import { MAX_POINTS, type Note, type NoteKind, type NoteLink } from '../tracker/types.ts';
@@ -548,12 +550,17 @@ export const noteRole = (role: RoleRecord): string => isRepoMember(role) && role
  * TPM メンバーの「決定」（受け手の名簿の行で書く）と、レビューのメンバーの「レビュー」には足さず、carry も消さない。
  * 書けた後に carry を消せなくても、呼んだ命令は止めない（1 行出す。同じ行が次の記録にもう 1 度載る）。
  */
-export function record(ctx: Context, role: RoleRecord, note: Note): string[] {
+export async function record(ctx: Context, role: RoleRecord, note: Note): Promise<string[]> {
   if (role.issue === undefined || !ctx.tracker.owns(role.issue)) return [];
   if (note.kind !== '確認' && note.points.length > MAX_POINTS) throw new TpmError(`記録の要点は ${MAX_POINTS} つまでにしてください（中身はページに書く）`);
   const carried = note.kind === '決定' || note.kind === 'レビュー' ? [] : carriedReviews(ctx, role.key, role.issue);
   const lines = new Map(carried.flatMap(r => r.verdict === undefined || r.page === undefined ? [] : [[`${r.verdict} ${r.page}`, { label: `レビュー（${VERDICTS[r.verdict]}）`, url: r.page }] as const]));
-  ctx.tracker.comment(role.issue, lines.size === 0 ? note : { ...note, links: [...note.links, ...lines.values()] });
+  const written = lines.size === 0 ? note : { ...note, links: [...note.links, ...lines.values()] };
+  // GitHub の Issue へ書く記録は、書く前にローカルの課題に照らす（roster の中の gh は guard を通らないため。AI-119 の段 8・t-24xf）。
+  const repo = ctx.tracker.githubRepo?.(role.issue);
+  const refusal = repo === undefined ? undefined : await outboundRecord(ctx, repo, noteToMarkdown(written));
+  if (refusal !== undefined) throw new TpmError(`${refusal}。課題の記録を書いていません（メッセージも送っていません）`);
+  ctx.tracker.comment(role.issue, written);
   const kept: string[] = [];
   for (const r of carried) {
     try {
@@ -1293,7 +1300,7 @@ export async function askCeo(ctx: Context, options: { url: string, items: string
   ].join(' ');
   await notRepeatToTpm(ctx, self, 'ask-ceo', body);
   await assertSupersede(ctx, self, options.url, supersede);
-  const recorded = record(ctx, self, {
+  const recorded = await record(ctx, self, {
     kind: '確認',
     role: noteRole(self),
     summary: `CEO に確かめる（${options.items.length} 項）`,
@@ -1416,7 +1423,7 @@ export async function reportDocFix(ctx: Context, options: { pr: string, note: st
   const main = mainWorkflows(ctx, options.pr, options.unchecked);
   const body = `${options.pr}（merge 済み）${options.note}${main}${reviewSuffix(ctx, options.pr)}${checked}`;
   await notRepeatToBoss(ctx, self, 'doc-fix', body);
-  const recorded = record(ctx, self, { kind: '文書の修正', role: noteRole(self), summary: options.note, links: [{ label: 'PR（merge 済み）', url: options.pr }], points: [] });
+  const recorded = await record(ctx, self, { kind: '文書の修正', role: noteRole(self), summary: options.note, links: [{ label: 'PR（merge 済み）', url: options.pr }], points: [] });
   return [...recorded, await toBoss(ctx, self, 'doc-fix', body), ...own];
 }
 
@@ -1504,7 +1511,7 @@ export async function reportDone(ctx: Context, options: DoneOptions): Promise<st
   const named = naming ? namedBriefs(ctx, open, options.briefs ?? []) : undefined;
   const body = `${options.url === undefined ? '' : `${options.url} `}要点: ${options.summary}／残り: ${remaining}／決めてほしいこと: ${decisions}${named === undefined ? '' : `／済ませた依頼書: ${named.map(u => briefLabel(open, u)).join('・')}`}`;
   await notRepeatToBoss(ctx, self, 'done', body);
-  const recorded = record(ctx, self, {
+  const recorded = await record(ctx, self, {
     kind,
     role: noteRole(self),
     summary: oneLine(options.summary),
@@ -1557,7 +1564,7 @@ export async function reportEnd(ctx: Context, options: EndOptions): Promise<stri
     ...(options.url === undefined ? [] : [{ label: '成果', url: options.url }]),
     ...options.prs.map(pr => ({ label: 'PR（merge 済み）', url: pr })),
   ];
-  const out = record(ctx, self, { kind: '結果', role: noteRole(self), summary: `片付けた（残っている物: ${oneLine(left)}）`, links, points: [] });
+  const out = await record(ctx, self, { kind: '結果', role: noteRole(self), summary: `片付けた（残っている物: ${oneLine(left)}）`, links, points: [] });
   // 閉じられなかった事は【end】の本文に足す（止めると、結果のコメントだけが残って【end】が届かない）。
   let closeFailure: string | undefined;
   if (self.issue !== undefined && ctx.tracker.owns(self.issue)) {
@@ -1822,7 +1829,7 @@ export async function answer(ctx: Context, key: string, options: AnswerOptions):
   const body = withPrNow('answer', options.text, prs);
   // 課題の記録の先は、打った Director の周り（その班の設定の課題管理）で決まる。前提: 組織の課題管理の道具は Key の形で記録の先を選ぶので、
   // 班ごとに違う課題管理（班の設定にだけ書いた github など）は、組織の設定の folders に班の repo を入れて読ませる（review-7 の指摘 7。的の行の班の設定から組む形は、まだ作っていない）。
-  const recorded = record(ctx, role, { kind: '決定', role: 'TPM', summary: oneLine(options.text), links: [], points: [] });
+  const recorded = await record(ctx, role, { kind: '決定', role: 'TPM', summary: oneLine(options.text), links: [], points: [] });
   // 返事の先は、旗が無ければ、答えた確認を送った【ask-ceo】（いくつもあれば、いちばん古い物）。
   const replyTo = options.replyTo ?? askedPm(ctx, key, pages);
   const ceoInputAt = answeredInput(ctx, replyTo);
