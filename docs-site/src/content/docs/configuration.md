@@ -25,7 +25,7 @@ TPM（Technical Program Manager）メンバーを起こした folder（project�
 | `castlist` | セッションの台帳（castlist）の URL（`http://127.0.0.1:<port>` か `http://localhost:<port>`）。project の folder の設定だけが効く（下の「[セッションの台帳（castlist）](#セッションの台帳castlist任意)」） | castlist に何も送らない |
 | `castlist-frame` | castlist が frame（`GET /api/frames/usage`。castlist 5.1.0 から）に足す設定。`glossary-url`・`links`・`agent-docs-url`。roster が castlist を作る 1 行に `-e` で渡す。project の folder の設定だけが効く（下の「[castlist の frame に足す設定](#castlist-の-frame-に足す設定castlist-frame任意)」） | `-e` を付けない（castlist は、用語集の link・値からの link・agent type の解説を frame に書かない） |
 | `four-keys` | 開発の Four Keys（four-keys）の URL（同じ形）。project の folder の設定だけが効く（下の「[開発の Four Keys（four-keys）](#開発の-four-keysfour-keys任意)」） | 起こし直しを送らない |
-| `board` | 画面のサーバー（`roster setup` が作る lightboard）を作る 1 行に渡す値。`exchanges-since`・`four-keys-url`・`actions-stopwatch-url`。project の folder の設定だけが効く（下の「[画面のサーバーに渡す値](#画面のサーバーに渡す値board任意)」） | 返事の先を付け始めた時刻は作る時刻・任意の聞く先は渡さない |
+| `board` | 画面のサーバー（`roster setup` が作る lightboard）を作る 1 行に渡す値。`exchanges-since`・`actions-stopwatch-url`（`four-keys-url` は古い欄で、受けるが渡さない）。project の folder の設定だけが効く（下の「[画面のサーバーに渡す値](#画面のサーバーに渡す値board任意)」） | 返事の先を付け始めた時刻は作る時刻・任意の聞く先は渡さない |
 | `software-engineer`・`tech-lead`・`devops-engineer`・`staff-engineer`・`auditor` | 起こすメンバーの `model`・`effort`・`permissionMode`・`compactWindow`（自動の圧縮の窓。200000 以上の整数を、字か数で書く。下の「[model などの既定の環境変数](#model-などの既定の環境変数任意)」）。メンバーを動かす CLI の `cli`（`claude` か `codex`）と、Codex の時だけ読む `codexModel`・`codexEffort`（下の「[メンバーを動かす CLI](#メンバーを動かす-clicli任意)」） | [環境変数](#model-などの既定の環境変数任意)、それも無ければ既定（Software Engineer メンバーと Tech Lead メンバーは Opus 5.5・medium、DevOps Engineer メンバーは Opus 5.5・low、Staff Engineer メンバーは Opus 5.5・high、Auditor は Fable 5.2・high、どれも `bypassPermissions`。`compactWindow` はどのメンバーも空で、窓を渡さない） |
 
 ```jsonc
@@ -408,7 +408,6 @@ castlist 5.1.0 から、castlist は使用量・出来事・仕事の表を、�
 {
   "board": {
     "exchanges-since": "2026-11-28T08:21:46Z",
-    "four-keys-url": "http://four-keys.box:8080",
     "actions-stopwatch-url": "http://actions-stopwatch.box:8809",
   },
 }
@@ -417,12 +416,12 @@ castlist 5.1.0 から、castlist は使用量・出来事・仕事の表を、�
 | 欄 | 渡す環境変数 | 中身 |
 |---|---|---|
 | `exchanges-since` | `<頭>_EXCHANGES_SINCE` | 返事の先を付け始めた時刻（秒までの UTC。`2026-11-28T08:21:46Z` の形。暦に無い日・24 時は、画面のサーバーが起きる時に断るので、設定を読む時に止める）。書かなければ作る時刻（新しい環境には前の頼みが無いため）。前から動いている環境で作り直す時に、値が作る時刻に戻ると、それより前の、返事の無い頼みが課題の一覧の返事待ちに出なくなるので、その環境の値を書く（[運用](/operations/#画面のサーバーlightboard)の「返事の先を付け始めた時刻」） |
-| `four-keys-url` | `<頭>_FOUR_KEYS_URL` | four-keys の聞く先（`http://<名>.box:<port>`。口は 1〜65535 で省かない。読むのは画面のサーバーの container なので、container の名で引く URL を書く。host の `127.0.0.1` は container の中では container 自身） |
-| `actions-stopwatch-url` | `<頭>_ACTIONS_STOPWATCH_URL` | actions-stopwatch の聞く先（同じ形） |
+| `actions-stopwatch-url` | `<頭>_ACTIONS_STOPWATCH_URL` | actions-stopwatch の聞く先（`http://<名>.box:<port>`。口は 1〜65535 で省かない。読むのは画面のサーバーの container なので、container の名で引く URL を書く。host の `127.0.0.1` は container の中では container 自身） |
+| `four-keys-url` | 渡さない | **古い欄**。four-keys の聞く先（形は上と同じ）。lightboard 1.17.0 は Four Keys の画面を four-keys-view に移し、`<頭>_FOUR_KEYS_URL` を読まないので、roster は書いてあっても渡さない（AI-114）。欄は受け、形も今までどおり見て、`roster setup` が段 7 の行に古い欄の注を 1 行出す。誤りにしないのは、設定と roster の版を揃えて替える順の縛りを作らず、戻しも易しくするため。設定から消してよい |
 
 - `<頭>` は画面のサーバーの環境変数の頭で、今の lightboard では `LIGHTBOARD`（`cli/src/board.ts` の表の `envPrefix`）。
 - 上の帯から stopwatch-view を開く link の頭（`<頭>_STOPWATCH_VIEW_LINK_URL=http://127.0.0.1:8820`。lightboard 1.10.0 から）と four-keys-view を開く link の頭（`<頭>_FOUR_KEYS_VIEW_LINK_URL=http://127.0.0.1:8821`。lightboard 1.16.1 から）は、この欄に無く、いつも渡す（heptascope・authzdesk の link と同じく、入れていない環境でも出る。[運用](/operations/#画面のサーバーlightboard)の「link の頭」）。
-- 任意の聞く先の 2 つは、書いた物を lightboard に渡す（入口の確かめ（段 9）は `/api/home` の必ず要る 3 つを 1 つずつ見るので、任意の 2 つが通っても、必ず要る物の落ちを見逃さない）。
+- 任意の聞く先の actions-stopwatch は、書いた時だけ lightboard に渡す（入口の確かめ（段 9）は `/api/home` の必ず要る 3 つを 1 つずつ見るので、任意の物が通っても、必ず要る物の落ちを見逃さない）。
 - 知らない欄・形の違う値は、設定を読む時に誤りで止まる。
 - 直下の folder の設定に書いた値は読まない（`castlist` と同じ）。
 - **値を替えた時**: 動いている画面のサーバーには効かない（環境変数は container を作る時に決まる）。次に `roster setup` が作る時に効く。版を上げる時の 1 行は、今の container の `-e` を写すので、この値ではなく、その環境の値になる。

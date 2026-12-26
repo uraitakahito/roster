@@ -40,11 +40,11 @@ const REFS: Record<string, string> = {
   'artifact-shelf.box': 'ghcr.io/uraitakahito/artifact-shelf:v2.2.0',
   'message-records.box': 'ghcr.io/uraitakahito/message-records:v5.1.0',
   'pagetray.box': 'ghcr.io/uraitakahito/pagetray:v4.2.0',
-  'lightboard': 'ghcr.io/uraitakahito/lightboard:v1.16.1',
+  'lightboard': 'ghcr.io/uraitakahito/lightboard:v1.17.0',
 };
 
-/** lightboard の入口（/api/home）の答え。states は上流の id → 状態（書かない上流は up）。 */
-const home = (states: Record<string, string> = {}): string => JSON.stringify({ services: ['castlist', 'artifact-shelf', 'message-records', 'four-keys', 'actions-stopwatch'].map(id => ({ id, status: { state: states[id] ?? 'up' } })) });
+/** lightboard の入口（/api/home）の答え（1.17.0 の上流の 4 つ）。states は上流の id → 状態（書かない上流は up）。 */
+const home = (states: Record<string, string> = {}): string => JSON.stringify({ services: ['castlist', 'artifact-shelf', 'message-records', 'actions-stopwatch'].map(id => ({ id, status: { state: states[id] ?? 'up' } })) });
 
 /** roster を動かす環境の様子。containers は名 → 状態（無い名は、無い）。 */
 interface Machine {
@@ -153,8 +153,8 @@ describe('roster setup: 今の環境（みな在って動いている）', () =>
     const r = await setup(ctx, { check: false }, fakes());
     expect(r.status).toBe(0);
     expect(changes(w)).toEqual([]);
-    expect(w.printed).toContain('    注: 版が違う（今 v0.9.0・roster は v1.16.1）。下の「版を上げる手順」の 1');
-    expect(w.printed).toContain('  1. lightboard  v0.9.0 → v1.16.1');
+    expect(w.printed).toContain('    注: 版が違う（今 v0.9.0・roster は v1.17.0）。下の「版を上げる手順」の 1');
+    expect(w.printed).toContain('  1. lightboard  v0.9.0 → v1.17.0');
   });
 
   test('digest で名指して動いている物（tag の無い参照）も、同じ版と読む', async () => {
@@ -475,11 +475,24 @@ describe('roster setup: lightboard の入口の上流（t-5f7p の P3）', () =>
     expect(r.lines.join('\n')).toContain('・up でない: message-records（down）・');
   });
 
-  test('任意の 2 つ（four-keys・actions-stopwatch）は unset・down でも通す', async () => {
+  test('任意の actions-stopwatch は unset・down でも通す', async () => {
     const { ctx } = setupWorld(PRESENT);
-    const f = fakes();
-    f.get = url => Promise.resolve(url.endsWith(':8803/api/home') ? { status: 200, body: home({ 'four-keys': 'unset', 'actions-stopwatch': 'down' }) } : { status: 200, body: '{}' });
-    expect((await setup(ctx, { check: true }, f)).status).toBe(0);
+    for (const state of ['unset', 'down']) {
+      const f = fakes();
+      f.get = url => Promise.resolve(url.endsWith(':8803/api/home') ? { status: 200, body: home({ 'actions-stopwatch': state }) } : { status: 200, body: '{}' });
+      expect((await setup(ctx, { check: true }, f)).status, state).toBe(0);
+    }
+  });
+
+  test('設定の board に古い欄 four-keys-url が在れば、段 7 の行に注を 1 行出す。無ければ出さない（AI-114）', async () => {
+    const note = '    注: 設定の board の four-keys-url は古い欄（lightboard 1.17.0 から渡さない。Four Keys の画面は four-keys-view に移した）。設定から消してよい';
+    const old = setupWorld(PRESENT, { config: { castlist: CASTLIST, board: { 'four-keys-url': 'http://four-keys.box:8080' } } });
+    expect((await setup(old.ctx, { check: true }, fakes())).status).toBe(0);
+    const at = old.w.printed.findIndex(l => l.startsWith('7. lightboard'));
+    expect(old.w.printed.slice(at, at + 2)).toEqual(['7. lightboard（画面）: 在る（動いている）', note]);
+    const now = setupWorld(PRESENT, { config: { castlist: CASTLIST, board: { 'actions-stopwatch-url': 'http://actions-stopwatch.box:8809' } } });
+    await setup(now.ctx, { check: true }, fakes());
+    expect(now.w.printed.join('\n')).not.toContain('four-keys-url');
   });
 
   test('/api/home が 404（8803 番を callboard が持ったまま）なら、DNS でなく 8803 番の container を見るよう案内する', async () => {
@@ -693,7 +706,7 @@ describe('roster setup: 起こし方が運用の docs の 1 行と同じ', () =>
     expect(ours.join(' ')).toBe(doc);
   });
 
-  test('lightboard（設定の board に、この環境の 3 つの値を書いた時。t-5f7p の P3）', () => {
+  test('lightboard（設定の board に、この環境の値を書いた時。t-5f7p の P3。古い欄 four-keys-url は書いても渡さない。AI-114）', () => {
     const made = setupWorld(PRESENT, { config: { castlist: CASTLIST, director: 'engineering', board: { 'exchanges-since': '2026-11-28T08:21:46Z', 'four-keys-url': 'http://four-keys.box:8080', 'actions-stopwatch-url': 'http://actions-stopwatch.box:8809' } } });
     const ours = serviceRuns(made.ctx, CASTLIST).lightboard.map(w => w.replace(/:[^:@/]+@sha256:[0-9a-f]+$/, ':<版>@sha256:<digest>'));
     const doc = docRun('lightboard');
@@ -719,7 +732,7 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
     return made;
   }
 
-  /** CEO の画面の 2 件（castlist は digest だけの 2.3.1・lightboard は v0.9.0 で four-keys の -e を足してある）。 */
+  /** CEO の画面の 2 件（castlist は digest だけの 2.3.1・lightboard は v0.9.0 で、前に渡していた four-keys の -e が在る。写さない。AI-114）。 */
   function screenWorld(): { w: World, ctx: Context } {
     const made = pinnedWorld();
     made.w.answers.set('container inspect castlist.box', running('castlist.box', CASTLIST_REF, ['CASTLIST_DB=/data/castlist.db', PATH, 'CASTLIST_LISTEN=0.0.0.0:8080']));
@@ -739,11 +752,11 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
     expect(changes(w)).toEqual([]);
     const out = masked(ctx, w.printed);
     expect(out).toContain('    注: 版が違う（今 v2.3.1・roster は v6.5.0）。下の「版を上げる手順」の 2');
-    expect(out).toContain('    注: 版が違う（今 v0.9.0・roster は v1.16.1）。下の「版を上げる手順」の 1');
+    expect(out).toContain('    注: 版が違う（今 v0.9.0・roster は v1.17.0）。下の「版を上げる手順」の 1');
     const from = out.indexOf('版を上げる手順（この命令は上げない。上から順に。打つ前に、手順の頁と CHANGELOG を見る）:');
     expect(out.slice(from)).toEqual([
       '版を上げる手順（この命令は上げない。上から順に。打つ前に、手順の頁と CHANGELOG を見る）:',
-      '  1. lightboard  v0.9.0 → v1.16.1',
+      '  1. lightboard  v0.9.0 → v1.17.0',
       '     打つ人: DevOps Engineer メンバー（container の行の頭に roster infra run lightboard -- を付けて打つ。TPM メンバーに頼む）',
       '     手順: https://uraitakahito.github.io/roster/operations/ の「画面のサーバー（lightboard）」の「版を上げる」',
       '     取る（digest で名指すので、合わなければ落ちる）:',
@@ -752,7 +765,7 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
       '     作り直す（-e は今の container から写した）:',
       '       container stop lightboard',
       '       container rm lightboard',
-      '       container run -d --name lightboard -p 127.0.0.1:8803:8080 -m 200M -c 1 -e LIGHTBOARD_CASTLIST_URL=http://castlist.box:8080 -e LIGHTBOARD_ARTIFACT_SHELF_URL=http://artifact-shelf.box:8080 -e LIGHTBOARD_MESSAGE_RECORDS_URL=http://message-records.box:8080 -e LIGHTBOARD_STOPWATCH_VIEW_LINK_URL=http://127.0.0.1:8820 -e LIGHTBOARD_FOUR_KEYS_VIEW_LINK_URL=http://127.0.0.1:8821 -e LIGHTBOARD_EXCHANGES_SINCE=2026-11-28T08:21:46Z -e LIGHTBOARD_FOUR_KEYS_URL=http://four-keys.box:8080 <lightboard の image>',
+      '       container run -d --name lightboard -p 127.0.0.1:8803:8080 -m 200M -c 1 -e LIGHTBOARD_CASTLIST_URL=http://castlist.box:8080 -e LIGHTBOARD_ARTIFACT_SHELF_URL=http://artifact-shelf.box:8080 -e LIGHTBOARD_MESSAGE_RECORDS_URL=http://message-records.box:8080 -e LIGHTBOARD_STOPWATCH_VIEW_LINK_URL=http://127.0.0.1:8820 -e LIGHTBOARD_FOUR_KEYS_VIEW_LINK_URL=http://127.0.0.1:8821 -e LIGHTBOARD_EXCHANGES_SINCE=2026-11-28T08:21:46Z <lightboard の image>',
       '     確かめる:',
       '       roster setup --check',
       '     通らない時: 前の版（ghcr.io/uraitakahito/lightboard:v0.9.0）を image にして、同じ 1 行で起こし直す',
@@ -877,15 +890,17 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
     expect(out).not.toMatch(/先に:|直後に:/);
   });
 
-  test('前の名の鍵（LIGHTBOARD_PAGETRAY_URL）は、lightboard を作り直す 1 行に写さない（新しい鍵だけを渡す。AI-110）', () => {
+  test('前の名の鍵（LIGHTBOARD_PAGETRAY_URL。AI-110）と読まなくなった鍵（LIGHTBOARD_FOUR_KEYS_URL。AI-114）は、lightboard を作り直す 1 行に写さない', () => {
     const { ctx } = pinnedWorld();
     const run = serviceRuns(ctx, CASTLIST).lightboard;
     const image = pinnedImage(ctx.root, 'lightboard');
-    const { argv } = carryEnv(run, image, { name: 'lightboard', reference: 'ghcr.io/uraitakahito/lightboard:v1.8.0', env: LIGHTBOARD_ENV, imageEnv: [PATH, 'LIGHTBOARD_LISTEN=0.0.0.0:8080'] }, [], ['LIGHTBOARD_PAGETRAY_URL']);
+    const { argv } = carryEnv(run, image, { name: 'lightboard', reference: 'ghcr.io/uraitakahito/lightboard:v1.8.0', env: [...LIGHTBOARD_ENV, 'RUST_LOG=debug'], imageEnv: [PATH, 'LIGHTBOARD_LISTEN=0.0.0.0:8080'] }, [], ['LIGHTBOARD_PAGETRAY_URL', 'LIGHTBOARD_FOUR_KEYS_URL']);
     expect(argv).toContain('LIGHTBOARD_MESSAGE_RECORDS_URL=http://message-records.box:8080');
     expect(argv.join(' ')).not.toContain('PAGETRAY');
-    // 前の鍵のほかに足した -e（four-keys）は、今までどおり写す。
-    expect(argv).toContain('LIGHTBOARD_FOUR_KEYS_URL=http://four-keys.box:8080');
+    expect(argv.join(' ')).not.toContain('LIGHTBOARD_FOUR_KEYS_URL');
+    expect(argv).toContain('LIGHTBOARD_FOUR_KEYS_VIEW_LINK_URL=http://127.0.0.1:8821');
+    // retired のほかに足した -e は、今までどおり写す。
+    expect(argv).toContain('RUST_LOG=debug');
   });
 
   test('DNS の番地が引けなければ、古い番地を出さず、訳と、番地の見方を出す（t-6kws）', async () => {

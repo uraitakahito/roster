@@ -421,29 +421,36 @@ export function directorProject(ctx: Pick<Context, 'config' | 'project'>): strin
 /**
  * 画面のサーバー（段 7）を作る 1 行。名・口・環境変数の頭は board.ts の表の行（段 7 は BOARD）、渡す値は設定の board（t-5f7p）。
  * 返事の先を付け始めた時刻は、設定に無ければ作る時刻（新しい環境には前の頼みが無いので、作る時刻でよい。plan-4 の気になる所）。
- * 任意の聞く先（four-keys・actions-stopwatch）は、設定に書いた物だけを渡す。
+ * 任意の聞く先（actions-stopwatch）は、設定に書いた物だけを渡す。four-keys の聞く先（設定の board の four-keys-url）は渡さない
+ * （lightboard 1.17.0 で Four Keys の画面を four-keys-view に移し、設定を読まなくなった。AI-114。欄が在る時の注は boardNotes）。
  * 上の帯の stopwatch-view・four-keys-view の link の頭は、いつも渡す（STOPWATCH_VIEW_LINK・FOUR_KEYS_VIEW_LINK）。
  * 組織の段の上に立つ project（lightboard 1.13.0 の `<頭>_DIRECTOR_PROJECT`。t-pdu8）は、引ける時だけ渡す（directorProject）。
  */
 export function boardRun(ctx: Pick<Context, 'root' | 'now' | 'config' | 'project'>, board: Board): string[] {
   const env = (name: string, value: string): string[] => ['-e', `${board.envPrefix}_${name}=${value}`];
   const set = ctx.config.board ?? {};
-  const optional = [
-    ...(set.fourKeysUrl === undefined ? [] : env('FOUR_KEYS_URL', set.fourKeysUrl)),
-    ...(set.actionsStopwatchUrl === undefined ? [] : env('ACTIONS_STOPWATCH_URL', set.actionsStopwatchUrl)),
-  ];
   const director = directorProject(ctx);
   const upstream = [
     ...env('CASTLIST_URL', `http://${CASTLIST_CONTAINER}:8080`),
     ...env('ARTIFACT_SHELF_URL', 'http://artifact-shelf.box:8080'),
     ...env('MESSAGE_RECORDS_URL', `http://${MESSAGE_RECORDS_CONTAINER}:8080`),
-    ...optional,
+    ...(set.actionsStopwatchUrl === undefined ? [] : env('ACTIONS_STOPWATCH_URL', set.actionsStopwatchUrl)),
     ...env('STOPWATCH_VIEW_LINK_URL', STOPWATCH_VIEW_LINK),
     ...env('FOUR_KEYS_VIEW_LINK_URL', FOUR_KEYS_VIEW_LINK),
     ...env('EXCHANGES_SINCE', set.exchangesSince ?? ctx.now().toISOString().replace(/\.\d+Z$/, 'Z')),
     ...(director === undefined ? [] : env('DIRECTOR_PROJECT', director)),
   ];
   return ['container', 'run', '-d', '--name', board.name, '-p', `127.0.0.1:${board.port}:8080`, '-m', '200M', '-c', '1', ...upstream, pinnedImage(ctx.root, board.name)];
+}
+
+/**
+ * 段 7 の行に足す、設定の board の古い欄の注。four-keys-url は読んで受けるが、lightboard 1.17.0 から渡さない（AI-114）。
+ * 欄を誤りにしないのは、設定と roster の版を揃えて替える順の縛りを作らず、戻しも易しくするため。
+ */
+export function boardNotes(config: Pick<Context['config'], 'board'>): string[] {
+  return config.board?.fourKeysUrl === undefined
+    ? []
+    : ['設定の board の four-keys-url は古い欄（lightboard 1.17.0 から渡さない。Four Keys の画面は four-keys-view に移した）。設定から消してよい'];
 }
 
 /** 設定が宣言した、起こし直す container の環境 1 つ（段 8。t-cqm7）。 */
@@ -647,6 +654,7 @@ function survey(ctx: Context, url: string): { rows: Row[], deferred: boolean, le
   const taken = coreNames(services);
   for (const s of services) {
     const row = serviceRow(ctx, s);
+    if (s.key === BOARD.name) row.notes.push(...boardNotes(ctx.config));
     rows.push(row);
     if (row.legacy !== undefined) legacy.set(s.name, row.legacy);
     if (row.actions.length > 0) waiting.set(s.key, row.state.startsWith('無い') ? '無い' : '止まっている');

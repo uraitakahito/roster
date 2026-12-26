@@ -42,7 +42,8 @@ const REQUIRED = ['castlist', 'artifact-shelf', 'message-records'] as const;
 
 /**
  * lightboard の /api/home の答えで、必ず要る上流のうち up でない物（`message-records（down）`・`castlist（無い）` の形）。
- * four-keys・actions-stopwatch は見ない（unset も down も通す）。答えの形が違えば undefined。
+ * 任意の actions-stopwatch は見ない（unset も down も通す）。lightboard 1.17.0 の上流は 4 つ（必ず要る 3 つと actions-stopwatch）で、
+ * 1.16.1 までの four-keys も見ない（前の版が答えに入れても通す。AI-114）。答えの形が違えば undefined。
  */
 export function homeNotUp(body: string): string[] | undefined {
   let home: unknown;
