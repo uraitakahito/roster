@@ -7,11 +7,13 @@ import { INCIDENT_TYPES } from '../incidents.ts';
 import { VERDICTS } from '../reviews.ts';
 import { findFlakyMerged } from './flaky.ts';
 import { askDirector, directorRouteList, directorRouteSwitch, instruct, reportDirector } from './director-route.ts';
-import { answer, askDevops, type AskDevopsOptions, askCeo, askLead, askTpm, dismiss, DONE_KINDS, doneKind, notify, reportAudit, reportDecided, reportDependabot, reportDocFix, reportDone, reportEnd, reportIncident, reportMerged, show, wait, waitHeavy } from './messages.ts';
+import { answer, askDevops, type AskDevopsOptions, askCeo, askLead, askTpm, dismiss, DONE_KINDS, doneKind, notify, reportAudit, reportDecided, reportDependabot, reportDocFix, reportDone, reportEnd, reportIncident, reportMerged, reportNote, show, wait, waitHeavy } from './messages.ts';
 import { askReview, reportReview } from './staff.ts';
 import { currentWaitKind, formerNameUsed } from '../renamed.ts';
 
 const collect = (value: string, all: string[]): string[] => [...all, value];
+/** 問いの命令の --needs-reply の説明（oneway-words.ts。t-9ncz）。 */
+const NEEDS_REPLY_HELP = '本文に「返事は要らない」などの字が在っても、返事を待つ問いとして送る（字が引用や別の話の時。--no-reply（返事の先を付けない）とは別）';
 
 /** やりとりの命令（状態を替える `wait`・人に見せる `show`・メッセージを送る `ask`・`report`・TPM メンバーの `answer`・`notify`・`dismiss`）を命令の木に足す。print は命令の出す行を書き出す。 */
 export function registerMessages(program: Command, print: (lines: string[]) => void): void {
@@ -43,7 +45,8 @@ export function registerMessages(program: Command, print: (lines: string[]) => v
     .requiredOption('--waiting-for <何を>', '状態に出す、待っている物')
     .option('--reply-to <id>', '返事の先のメッセージの id')
     .option('--review <番号>', 'レビューの判定（Needs changes など）を受けずに上げる時の、頼みの番号（roster review list で見る）。レビューのページの URL が本文に付く')
-    .action(async (text: string, options: { waitingFor: string, replyTo?: string, review?: string }) => {
+    .option('--needs-reply', NEEDS_REPLY_HELP, false)
+    .action(async (text: string, options: { waitingFor: string, replyTo?: string, review?: string, needsReply: boolean }) => {
       const { review, ...rest } = options;
       if (review !== undefined && !/^[1-9]\d*$/.test(review)) throw new TpmError('--review は、レビューの頼みの番号（1 以上の数）にしてください');
       print(await askTpm(createContext(), { text, ...rest, ...(review === undefined ? {} : { review: Number(review) }) }));
@@ -53,10 +56,11 @@ export function registerMessages(program: Command, print: (lines: string[]) => v
     .requiredOption('--item <題>', '決めてほしい項目の題（繰り返せる）', collect, [] as string[])
     .requiredOption('--waiting-for <何を>', '状態に出す、待っている物')
     .option('--supersede <URL>', 'この確認で置き換える古い確認（同じ Key の返事待ち。繰り返せる）。送った後、その返事待ちの印を外す', collect, [] as string[])
-    .action(async (options: { url: string, item: string[], waitingFor: string, supersede: string[] }) => {
+    .option('--needs-reply', NEEDS_REPLY_HELP, false)
+    .action(async (options: { url: string, item: string[], waitingFor: string, supersede: string[], needsReply: boolean }) => {
       const ctx = createContext();
       if (hidden) formerNameUsed(ctx, `roster ask ${name}`, 'roster ask ceo');
-      print(await askCeo(ctx, { url: options.url, items: options.item, waitingFor: options.waitingFor, supersede: options.supersede }));
+      print(await askCeo(ctx, { url: options.url, items: options.item, waitingFor: options.waitingFor, supersede: options.supersede, needsReply: options.needsReply }));
     });
   askCeoCommand('ceo', false);
   // 前の名（C2 より前の名）。help に出さない別名で、今の名と同じに動く（送る見出しは【ask-ceo】。t-pdu8）。
@@ -67,10 +71,12 @@ export function registerMessages(program: Command, print: (lines: string[]) => v
     .option('--minutes <分>', '（--heavy）流す長さの見込み（1〜60 の分）')
     .option('--stops <止まる物>', '（--heavy）待つ間に止まる物（無ければ書かない。「無し」になる）')
     .requiredOption('--why <なぜ>').option('--urgent', '急ぎ', false)
+    .option('--needs-reply', NEEDS_REPLY_HELP, false)
     .action(async ({ minutes, ...options }: Omit<AskDevopsOptions, 'minutes'> & { minutes?: string }) => print(await askDevops(createContext(), { ...options, ...(minutes === undefined ? {} : { minutes: Number(minutes) }) })));
   ask.command('lead <text>').description('【ask-lead】repo のメンバーが、Tech Lead メンバーに問いを送る（答えは【notify】で来る）')
     .requiredOption('--waiting-for <何を>', '状態に出す、待っている物')
-    .action(async (text: string, options: { waitingFor: string }) => print(await askLead(createContext(), { text, ...options })));
+    .option('--needs-reply', NEEDS_REPLY_HELP, false)
+    .action(async (text: string, options: { waitingFor: string, needsReply: boolean }) => print(await askLead(createContext(), { text, ...options })));
   // 部下の TPM メンバーから、上の Director（名簿の行の boss）への道（t-pdu8 の C2-D。t-wr54 で組織の中の送りにした）。
   ask.command('director <text>').description('【ask-director】部下の TPM メンバーが、上の Director に頼む・問う（返事を待つ。答えは【director-notify】で来る）。宛先は名簿の行の boss')
     .requiredOption('--waiting-for <what>', '何を待つか（状態に出す）')
@@ -78,13 +84,15 @@ export function registerMessages(program: Command, print: (lines: string[]) => v
     .option('--ceo-answer <id>', 'CEO の決定を伝える時: その決定を写した【answer】の id（--ceo-quote と一緒に）')
     .option('--ceo-quote <text>', 'CEO の決定を伝える時: その【answer】の「」の中の字（まるごと）')
     .option('--for <id>', '元の頼み（この送りを出す元になった頼み）の id を名指す（道の記録）')
-    .action(async (text: string, options: { waitingFor: string, key?: string, ceoAnswer?: string, ceoQuote?: string, for?: string }) => print(await askDirector(createContext(), { text, ...options })));
+    .option('--needs-reply', NEEDS_REPLY_HELP, false)
+    .action(async (text: string, options: { waitingFor: string, key?: string, ceoAnswer?: string, ceoQuote?: string, for?: string, needsReply: boolean }) => print(await askDirector(createContext(), { text, ...options })));
   ask.command('review').description('【ask-review】計画・提案のページか PR のレビューを頼む（Staff Engineer メンバーへじかに届く。居なければ起こす。レビューは助言）')
     .requiredOption('--url <URL>', '見る物（置き場のページか PR の URL）。PR なら繰り返せる（PR ごとに頼み 1 件。依頼書と【ask-review】は 1 つ）', collect, [] as string[])
     .option('--focus <見てほしい所>', '特に見てほしい所')
     .option('--light', '軽い見方でよい（版上げ・CHANGELOG・文書・lock だけの差分）', false)
     .option('--not-mine <訳>', '自分の課題の物でない PR を、訳を書いて名指す（無ければ、PR の head の branch が <課題の Key>/ で始まらず題にも Key が無い PR と、開いていない PR は止める）')
-    .action(async (options: { url: string[], focus?: string, light: boolean, notMine?: string }) => print(await askReview(createContext(), options)));
+    .option('--needs-reply', NEEDS_REPLY_HELP, false)
+    .action(async (options: { url: string[], focus?: string, light: boolean, notMine?: string, needsReply: boolean }) => print(await askReview(createContext(), options)));
 
   const report = program.command('report').description('メンバーが TPM メンバーに知らせる');
   report.command('director <text>').description('【report-director】部下の TPM メンバーが、上の Director へ、【instruct】への答え・知らせを送る（返事は要らない）。答えていない【instruct】が 1 つあれば、それを返事の先にする')
@@ -98,6 +106,8 @@ export function registerMessages(program: Command, print: (lines: string[]) => v
       const { reply, ...rest } = options;
       print(await reportDirector(createContext(), { text, ...rest, ...(reply ? {} : { noReply: true }) }));
     });
+  report.command('note <text>').description('【note】返事の要らない知らせを、班の TPM メンバーへ送る（状態は替えない。repo のメンバーからも TPM メンバーへ。済んだ事は done・merged、思わぬ出来事は incident）')
+    .action(async (text: string) => print(await reportNote(createContext(), { text })));
   report.command('merged').description('【merged】自分の PR を 1 本 merge した（PR が merge 済みでなければ送らない）')
     .requiredOption('--pr <URL>').requiredOption('--note <一言>')
     .option('--unchecked <訳>', 'PR が merge 済みかを gh で確かめずに送る（gh で読めない PR。確かめた方法を書く）')
@@ -210,9 +220,11 @@ export function registerMessages(program: Command, print: (lines: string[]) => v
     .option('--ceo-answer <id>', 'CEO の決定を伝える時: その決定を写した【answer】の id（--ceo-quote と一緒に）')
     .option('--ceo-quote <text>', 'CEO の決定を伝える時: その【answer】の「」の中の字（まるごと）')
     .option('--for <id>', '元の頼み（この送りを出す元になった頼み）の id を名指す（道の記録）')
-    .action(async (target: string, text: string, options: { waitingFor?: string, question: boolean, replyTo?: string, reply: boolean, key?: string, ceoAnswer?: string, ceoQuote?: string, for?: string }) => {
-      const { reply, question, ...rest } = options;
-      print(await instruct(createContext(), target, { text, ...rest, ...(question ? { question: true } : {}), ...(reply ? {} : { noReply: true }) }));
+    .option('--needs-reply', `（--waiting-for と一緒に）${NEEDS_REPLY_HELP}`, false)
+    .action(async (target: string, text: string, options: { waitingFor?: string, question: boolean, replyTo?: string, reply: boolean, key?: string, ceoAnswer?: string, ceoQuote?: string, for?: string, needsReply: boolean }) => {
+      const { reply, question, needsReply, ...rest } = options;
+      if (needsReply && rest.waitingFor === undefined) throw new TpmError('--needs-reply は、返事を待つ --waiting-for と一緒に書きます。送っていません');
+      print(await instruct(createContext(), target, { text, ...rest, ...(question ? { question: true } : {}), ...(needsReply ? { needsReply: true } : {}), ...(reply ? {} : { noReply: true }) }));
     });
   program.command('dismiss <key>').description('TPM メンバーが【dismiss】を送る')
     .option('--handover', 'メンバーの交代のため（メンバーは課題を閉じない）', false)

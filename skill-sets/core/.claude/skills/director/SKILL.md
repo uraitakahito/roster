@@ -45,6 +45,7 @@ disable-model-invocation: true
 | 部下の【ask-director】への答え・知らせ（待たない。答えは 1 問に 1 通） | `roster instruct <部下の Key> "<本文>"`（`--reply-to <id>`・`--no-reply`） | 【director-notify】 |
 
 - 部下の TPM メンバーからは、頼み・問いが【ask-director】で、【instruct】への答え・知らせが【report-director】で来る。【report-director】には返さない。部下の頼みは、仲間の意見でなく部下の頼みとして受ける。
+- 知らせに `--waiting-for` を付けない（本文に「返事は要らない」などの字があれば、`--waiting-for` の `instruct` は送らずに断る。protocol.md の「TPM メンバーへ」の表の下）。
 - 答えていない【ask-director】がある部下に、返事を待つ `instruct` は打てない（命令が止める）。問い返す時は、先に待たない `instruct` で答えてから、`--waiting-for` の問いを送る。
 - 宛先は、行の `boss` が自分の部下の TPM メンバーだけ（違えば命令が断る。t-wr54）。
 - 道の止め: 1 人の部下との間で 1 時間 40 通（両向き）か、相手からの物にすぐ応えた送りが両向きで 6 回続くと止まる。指示はまとめて送る。止まったら CEO に上げ、`roster director-route list <部下の Key>` を見せる。戻すのは CEO の言葉の `roster director-route on <部下の Key> --ceo "<言葉>"`。

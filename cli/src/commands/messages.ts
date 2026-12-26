@@ -15,6 +15,7 @@ import { assertOwnTeam, sweepsOrg, topTpm, isAlive, isRepoMember, ownAddress, re
 import { carriedReviews, clearCarry, latestReview, patchReview, pullKey, readReviews, reviewNote, VERDICTS } from '../reviews.ts';
 import { assertOwnPr } from '../own-pr.ts';
 import { TpmError } from '../skill-sets.ts';
+import { refuseOneway } from '../oneway-words.ts';
 import { present, putWait, waitFile } from '../status.ts';
 import { MAX_POINTS, type Note, type NoteKind, type NoteLink } from '../tracker/types.ts';
 import { isStorePage, pageOwner, pageParts, replyLine, samePage, waitingByParty, waitingUrls, WAITING_PAGES } from './reply.ts';
@@ -1153,6 +1154,23 @@ export async function reportIncident(ctx: Context, options: IncidentOptions): Pr
   return [`台帳に書いた: ${incidentLine(incident)}`, ...counts, sent];
 }
 
+/** 問いの命令が、返事の要らない字で断った時に勧める、メンバーの待たない送り方（t-9ncz）。 */
+const NOTE_ADVICE = '返事の要らない知らせは roster report note "<本文>" で送ってください（【note】。TPM メンバーへ届き、状態は替えない）。済んだ事は roster report done・merged、思わぬ出来事は roster report incident で。';
+const LEAD_NOTE_ADVICE = '返事の要らない知らせは roster report note "<本文>" で送ってください（【note】は Tech Lead メンバーでなく TPM メンバーへ届く）。Tech Lead メンバーへの済んだ事は roster report done・merged で。';
+const DEVOPS_ADVICE = 'CPU負荷が高い試しを早く終えた時は、何も送りません（protocol.md の「roster を動かす環境の負荷」）。止めた知らせ（--what "止めた: …"）は、返事の要らない字を除いて --what のまま送ってください。ほかの知らせは roster report note "<本文>"（【note】）で。';
+
+/**
+ * 返事の要らない知らせを、班の TPM メンバーへ送る（【note】。t-9ncz）。状態は替えない（問いでないので、作業中のまま）。課題に記録は書かない。
+ * 宛先は【incident】【ask-tpm】と同じ班の TPM メンバー（repo のメンバーからも）。TPM 側の行は requireSelf が断り、Auditor はここで断る。
+ */
+export async function reportNote(ctx: Context, options: { text: string }): Promise<string[]> {
+  const self = requireSelf(ctx);
+  if (self.role === 'auditor') throw new TpmError('Auditor は roster report note を打ちません。監査の報告は roster report audit、CEO の決定は roster report decided で出してください');
+  if (options.text.trim() === '') throw new TpmError('知らせの本文を書いてください。送っていません');
+  await sender(ctx);
+  return [await toTpm(ctx, self, 'note', options.text)];
+}
+
 /**
  * 【incident】の本文: `#<番号>[ [深刻]] <種類>: <事実>（tag: a・b）`。counts（tag ごとの件数の行など）があれば、`／` で続ける
  * （「これで N 件目」を、打ったメンバーの画面だけでなく TPM メンバーにも見せる。t-q49q）。
@@ -1190,9 +1208,10 @@ export function showWait(ctx: Context, text: string, options: { hand?: boolean }
 }
 
 /** TPM メンバーに決めてほしいことを送り（【ask-tpm】）、状態を回答待ちにする。 */
-export async function askTpm(ctx: Context, options: { text: string, waitingFor: string, replyTo?: string, review?: number }): Promise<string[]> {
+export async function askTpm(ctx: Context, options: { text: string, waitingFor: string, replyTo?: string, review?: number, needsReply?: boolean }): Promise<string[]> {
+  const checked = refuseOneway({ command: 'roster ask tpm', heading: 'ask-tpm', fields: [options.text, options.waitingFor], advice: NOTE_ADVICE, needsReply: options.needsReply });
   const self = await sender(ctx);
-  if (options.review === undefined) return [await toTpm(ctx, self, 'ask-tpm', options.text, options.replyTo), ...wait(ctx, 'tpm', options.waitingFor)];
+  if (options.review === undefined) return [await toTpm(ctx, self, 'ask-tpm', options.text, options.replyTo), ...checked, ...wait(ctx, 'tpm', options.waitingFor)];
   // レビューの判定を受けずに上げる: TPM メンバーは判定を受け取っていないので、レビューのページの URL を本文に足し、上げたことを頼みの記録に残す。
   const review = readReviews(ctx).find(r => r.n === options.review);
   if (review === undefined || review.key !== self.key) throw new TpmError(`--review は、自分の課題（${self.key}）のレビューの頼みの番号にしてください（roster review list --key ${self.key} で見る）`);
@@ -1203,17 +1222,18 @@ export async function askTpm(ctx: Context, options: { text: string, waitingFor: 
   // 2 度目に上げても、最初に上げた時刻を残す。
   if (review.escalatedAt === undefined) patchReview(ctx, review.n, { escalatedAt: ctx.now().toISOString() });
   // 置き場のレビューのページを「上げた」にする（TPM メンバーが決めたら roster page reply --answered --on tpm で外す）。
-  return [sent, ...await markEscalated(ctx, review.page), ...wait(ctx, 'tpm', options.waitingFor)];
+  return [sent, ...checked, ...await markEscalated(ctx, review.page), ...wait(ctx, 'tpm', options.waitingFor)];
 }
 
 /**
  * repo のメンバーが、Tech Lead メンバーに問いを送り（【ask-lead】）、状態を回答待ち(Lead) にする。答えは【notify】で来る。
  * Tech Lead メンバーが無い時（落ちた・応えない）は、送らずに止まる（TPM メンバーへの相談は roster ask tpm）。
  */
-export async function askLead(ctx: Context, options: { text: string, waitingFor: string }): Promise<string[]> {
+export async function askLead(ctx: Context, options: { text: string, waitingFor: string, needsReply?: boolean }): Promise<string[]> {
+  const checked = refuseOneway({ command: 'roster ask lead', heading: 'ask-lead', fields: [options.text, options.waitingFor], advice: LEAD_NOTE_ADVICE, needsReply: options.needsReply });
   const self = await sender(ctx);
   if (!isRepoMember(self)) throw new TpmError('roster ask lead は、Tech Lead メンバーが起こした repo のメンバーが打ちます。ほかのメンバーは roster ask tpm で TPM メンバーに送ってください');
-  return [await toBoss(ctx, self, 'ask-lead', options.text), ...wait(ctx, 'lead', options.waitingFor)];
+  return [await toBoss(ctx, self, 'ask-lead', options.text), ...checked, ...wait(ctx, 'lead', options.waitingFor)];
 }
 
 /**
@@ -1246,7 +1266,8 @@ async function assertSupersede(ctx: Context, self: RoleRecord, url: string, supe
  * CEO に決めてほしいことを書いた確認のページを、TPM メンバーに送る。ページは開かない（CEO は画面のサーバーのページの一覧で見る）。
  * supersede は、この確認で置き換える古い確認。送った後、その返事待ちの印を外す（答える要が無くなったため）。
  */
-export async function askCeo(ctx: Context, options: { url: string, items: string[], waitingFor: string, supersede?: string[] }): Promise<string[]> {
+export async function askCeo(ctx: Context, options: { url: string, items: string[], waitingFor: string, supersede?: string[], needsReply?: boolean }): Promise<string[]> {
+  const checked = refuseOneway({ command: 'roster ask ceo', heading: 'ask-ceo', fields: [...options.items, options.waitingFor], advice: 'CEO の答えは必ず返ります。返事の要らない字を除いて送るか、知らせるだけなら確認でなく結果のページに書いてください。', needsReply: options.needsReply });
   const self = await sender(ctx);
   notAuditor(self, 'roster ask ceo');
   // repo のメンバーの確認は、Tech Lead メンバーがまとめて送る（CEO への確認が、メンバーごとにばらばらに届かないように）。
@@ -1272,7 +1293,7 @@ export async function askCeo(ctx: Context, options: { url: string, items: string
   // 置き換えた古い確認は、返事待ちから外す（残すと、答える要の無いページが「返事待ち」に出続ける）。
   const marks = await replyLine(ctx, options.url, 'waiting');
   for (const old of supersede) marks.push(...await replyLine(ctx, old, 'answered', '置き換えたので返事待ちを外した'));
-  return [...recorded, sent, ...marks, ...wait(ctx, 'ceo', options.waitingFor)];
+  return [...recorded, sent, ...checked, ...marks, ...wait(ctx, 'ceo', options.waitingFor)];
 }
 
 /** `roster ask devops` の旗。what か heavy のどちらか 1 つ。heavy（CPU負荷が高い試しの許しの頼み）は minutes が要る。 */
@@ -1283,6 +1304,8 @@ export interface AskDevopsOptions {
   stops?: string
   why: string
   urgent: boolean
+  /** 返事の要らない字の当たりを見ずに送る（--needs-reply。oneway-words.ts）。 */
+  needsReply?: boolean
 }
 
 /**
@@ -1291,11 +1314,12 @@ export interface AskDevopsOptions {
  */
 export async function askDevops(ctx: Context, options: AskDevopsOptions): Promise<string[]> {
   if ((options.what === undefined) === (options.heavy === undefined)) throw new TpmError('--what か --heavy のどちらか 1 つを書いてください（CPU負荷が高い試しの許しの頼みは --heavy）');
+  const checked = refuseOneway({ command: 'roster ask devops', heading: 'ask-devops', fields: [options.what, options.heavy, options.why], advice: DEVOPS_ADVICE, needsReply: options.needsReply });
   const urgent = `／急ぎ: ${options.urgent ? 'はい' : 'いいえ'}`;
   if (options.heavy === undefined) {
     if (options.minutes !== undefined || options.stops !== undefined) throw new TpmError('--minutes・--stops は --heavy（CPU負荷が高い試しの許しの頼み）に付けます');
     const self = await sender(ctx);
-    return [await toTpm(ctx, self, 'ask-devops', `何を: ${options.what}／なぜ: ${options.why}${urgent}`)];
+    return [await toTpm(ctx, self, 'ask-devops', `何を: ${options.what}／なぜ: ${options.why}${urgent}`), ...checked];
   }
   const heavy = options.heavy.trim();
   if (heavy === '' || /[\r\n]/.test(heavy)) throw new TpmError('--heavy に、何を流すかを 1 行で書いてください');
@@ -1304,7 +1328,7 @@ export async function askDevops(ctx: Context, options: AskDevopsOptions): Promis
   const stops = options.stops?.trim() || '無し';
   const self = await sender(ctx);
   const body = `何を: ${HEAVY_TRIAL}: ${heavy}／長さ: ${minutes} 分ほど／待つ間に止まる物: ${stops}／なぜ: ${options.why}${urgent}`;
-  return [await toTpm(ctx, self, 'ask-devops', body), ...wait(ctx, 'tpm', `${HEAVY_WAIT.asked}: ${heavy}。${HEAVY_NO_CEO}`)];
+  return [await toTpm(ctx, self, 'ask-devops', body), ...checked, ...wait(ctx, 'tpm', `${HEAVY_WAIT.asked}: ${heavy}。${HEAVY_NO_CEO}`)];
 }
 
 /**

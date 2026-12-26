@@ -68,7 +68,7 @@ roster hello
 - 思わぬ出来事（うその知らせ・行き違い・session の権限で断られた命令・計画と違う公開や削除・自分の誤り）に気づいたら、その場で `roster report incident` で台帳に 1 行書いて続ける（protocol.md の「思わぬ出来事」）。原因は調べなくてよい（調べるのは Auditor。protocol.md の「監査」）。CI・試験・`roster push` の確かめがたまに落ちて流し直した時も、必ず書く（protocol.md の「たまに落ちる試験」。tag は `たまに落ちる試験`）。
 - **レビュー**（protocol.md の「レビュー」）: **PR は、みな merge の前に**、`roster ask review --url <PR の URL> --focus "<見てほしい所>"` で Staff Engineer メンバーに頼む（同じ時に出した PR は `--url` を並べて 1 度に。版上げ・CHANGELOG・文書・lock だけなら `--light`）。計画・提案は、置く前に、別の目が要ると見たら（設計の判断がある・戻しにくい・広く触る）頼む。**依頼書に「レビューを受ける」とあれば、計画・提案も必ず頼む。**頼みは TPM メンバーを通らず、命令が Staff Engineer メンバーへじかに届ける（Staff Engineer メンバーが居なければ、命令が起こす。起こしたメンバーが名乗らなければ、`roster ask tpm` で知らせる）。判定は、Staff Engineer メンバーから【review】でじかに届く。レビューのページを読み、指摘を自分で確かめてから扱う（レビューは助言）。**「Needs changes」を受けない時だけ、自分で決めず、訳と案を付けて `roster ask tpm … --review <頼みの番号>` で TPM メンバーに上げる**（決まるまで、その PR は merge しない。TPM メンバーが `roster review allow` で通せば、`roster pr merge` が通る）。PR のレビューを頼んだら、判定が届くまで merge しない。**判定の後に commit を足したら（直し・rebase も）、見直しを頼み（`--light` で足りる）、返ってから merge する**（`roster pr merge` は、レビューのメンバーが見た commit と今の head が違えば断る）。
   - **判定を受けて直す時（「Needs changes」・直すと決めた「Concerns」）は、直しを push する前に `roster watch pr <PR の URL> --timeout 0` で 1 度だけ CI を見る**（`roster ship` を打たず、見直しの回は見張りも起こさないので、ほかに CI を見る手が無い。t-rx6q）。0・20・30 なら待たずに直しを push する（新しい head で CI がまた流れ、判定の後の `roster ship` が待つ。**20 でも `roster watch pr` を裏で起こさない**）。10 なら skill `ship-read` を `<PR の URL>` で呼んで落ちた所を読み、変えた所の落ちなら直しに含める。揺れ・取り消しなら流し直さない（push で CI がまた流れる。台帳に書くかは protocol.md の「たまに落ちる試験」）。
-- 迷ったら `roster ask tpm` で、困っていること・試したこと・案とお勧めを送る。
+- 迷ったら `roster ask tpm` で、困っていること・試したこと・案とお勧めを送る。返事の要らない知らせは、問いで送らず `roster report note "<本文>"`（【note】。protocol.md の「TPM メンバーへ」）。
 
 ## 3. 成果を出す
 
@@ -111,7 +111,7 @@ TPM メンバーから【dismiss】（この課題に続きは無い）が来た
 | 1. 読む | 依頼書のほかに、依頼書が挙げた**課題全体の計画**と **repo の境の取り決め**のページを読む。次の依頼書（【brief】）と片付けの指示（【dismiss】）は、Tech Lead メンバーから来る |
 | 2. 進める | **自分の計画は、Tech Lead メンバーの計画と境の取り決めに従う。**触るのは、受け持ちの repo だけ。ほかの repo・共有の物（共有の環境・版の tag・ほかの repo の設定）は変えない。変える要があれば `roster ask lead` で頼む。取り決めの名や形が足りない・合わない時も、自分で決めずに `roster ask lead` |
 | レビュー | `roster ask review` は、Staff Engineer メンバーでなく、**Tech Lead メンバー**に届く（命令は同じ）。PR はみな頼む。依頼書に「レビューを受ける」とあれば、計画も必ず頼む。判定（【review】）は Tech Lead メンバーから届く。「Needs changes」を受けない時だけ、`roster ask tpm … --review <番号>` で TPM メンバーに上げる |
-| 迷ったら | `roster ask lead "<困っていること・試したこと・案とお勧め>" --waiting-for "<何を>"`（答えは【notify】で来る）。Tech Lead メンバーが無い・応えない時だけ `roster ask tpm` |
+| 迷ったら | `roster ask lead "<困っていること・試したこと・案とお勧め>" --waiting-for "<何を>"`（答えは【notify】で来る）。Tech Lead メンバーが無い・応えない時だけ `roster ask tpm`。返事の要らない知らせは `roster report note`（TPM メンバーへ届く。Tech Lead メンバーへは届かない） |
 | 3. 成果を出す | `roster report done`・`roster report merged`・`roster report doc-fix` は、命令が Tech Lead メンバーへ届ける（打ち方は同じ）。**`roster ask ceo` は打てない**（命令が断る）。CEO に決めてほしいことは、ページに書いて `roster ask lead` で Tech Lead メンバーに送る（Tech Lead メンバーが、まとめて確認にする）。【done】の「決めてほしいこと」には、Tech Lead メンバーに送った項目の題を書く |
 | 4・5. 終わり方 | 【dismiss】は Tech Lead メンバーから来る。worktree と branch を片付けて `roster report end` を返す（Tech Lead メンバーへ届く。**課題管理の課題は済みにならない**。済みにするのは Tech Lead メンバー）。あなたを閉じるのも Tech Lead メンバー |
 

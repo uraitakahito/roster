@@ -32,6 +32,7 @@ export const COMMANDS = [
   'ask devops',
   'ask review',
   'ask lead',
+  'report note',
   'report merged',
   'report doc-fix',
   'report done',
@@ -341,6 +342,8 @@ export const HEADINGS = {
   'end': { from: 'role', record: '結果', turn: { answers: ['dismiss'] } },
   // 課題管理には書かない（台帳の中身は、roster を動かす環境の外に出さない）。
   'incident': { from: 'role', turn: 'oneway' },
+  // メンバーが、返事の要らない知らせを班の TPM メンバーへ送る（roster report note。状態を替えない。t-9ncz）。
+  'note': { from: 'role', turn: 'oneway' },
   // Auditor だけが送る。audit は CEO へじかに出した報告の写し、decided は CEO の決定。
   'audit': { from: 'role', turn: 'oneway' },
   'decided': { from: 'role', turn: 'oneway' },

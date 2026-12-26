@@ -10,6 +10,7 @@ import { partyOf, selfParty } from '../party.ts';
 import { allRoles, CEO_BOSS, isAlive, readRole, requireRole, requireTpmSide, sweepsOrg, type RoleRecord } from '../roster.ts';
 import { rowKeyOf, tpmRoleOf } from '../self.ts';
 import { TpmError } from '../skill-sets.ts';
+import { refuseOneway } from '../oneway-words.ts';
 import { ownInputTimeFile, type InputTime } from './input-time.ts';
 import { tidyMail } from './mail.ts';
 import { assertRead, toDirectorRoute, wait, type RouteHeading, type Sent } from './messages.ts';
@@ -334,11 +335,15 @@ export interface RouteAskOptions {
   ceoQuote?: string
   /** 元の頼みの id（--for。route.ts）。 */
   for?: string
+  /** 返事の要らない字の当たりを見ずに送る（--needs-reply。oneway-words.ts）。 */
+  needsReply?: boolean
 }
 
 /** 頼み（返事を待つ）を送る。question は【instruct】の問い（頭の字だけを替える）。 */
 async function sendAsk(ctx: Context, self: RoleRecord, peer: Peer, lane: keyof typeof LANES, options: RouteAskOptions & { question?: boolean }): Promise<string[]> {
   if (options.waitingFor.trim() === '') throw new TpmError('--waiting-for に、何を待つかを書いてください。送っていません');
+  // 当てるのは書き手の欄だけ（--ceo-quote は CEO の言葉の写しなので当てない。t-9ncz の review-1 の指摘 3）。
+  const checked = refuseOneway({ ...ONEWAY_ADVICE[lane], fields: [options.text, options.waitingFor], needsReply: options.needsReply });
   const proof = ceoLines(ctx, options.ceoAnswer, options.ceoQuote);
   const caused = chooseCause(ctx, options.for === undefined ? {} : { for: options.for });
   const quick = await prepare(ctx, self, peer, options.text);
@@ -346,8 +351,14 @@ async function sendAsk(ctx: Context, self: RoleRecord, peer: Peer, lane: keyof t
   const heading = LANES[lane].ask;
   const extra = { ...(caused.route === undefined ? {} : { route: caused.route }), ...(quick ? { quick: true as const } : {}) };
   const sent = await toDirectorRoute(ctx, heading, options.key ?? self.key, self.title, peer.record.address, partyOf(peer.record), compose(heading, options.question === true ? 'question' : 'ask', self.key, options.text, proof), undefined, extra);
-  return [...caused.lines, ...sentLines(ctx, peer, sent), ...wait(ctx, 'tpm', `${peer.name}: ${options.waitingFor}`)];
+  return [...caused.lines, ...sentLines(ctx, peer, sent), ...checked, ...wait(ctx, 'tpm', `${peer.name}: ${options.waitingFor}`)];
 }
+
+/** 頼みの本文に返事の要らない字が在った時の、道ごとの待たない送り方（t-9ncz）。 */
+const ONEWAY_ADVICE = {
+  up: { command: 'roster ask director', heading: 'ask-director', advice: 'Director への知らせは roster report director "<本文>" --no-reply で送ってください（返事を待たない）。' },
+  down: { command: 'roster instruct', heading: 'instruct', advice: '知らせは --waiting-for を外して送ってください（【director-notify】。返事を待たない）。' },
+} as const satisfies Record<keyof typeof LANES, { command: string, heading: string, advice: string }>;
 
 /** report director・instruct（--waiting-for 無し）の旗。 */
 export interface RouteNotifyOptions {
@@ -421,19 +432,21 @@ export interface InstructOptions extends RouteNotifyOptions {
   waitingFor?: string
   /** 問い（指示ではない）。頭の字だけを替える。--waiting-for と一緒に書く。 */
   question?: boolean
+  /** 返事の要らない字の当たりを見ずに送る（--needs-reply。--waiting-for と一緒に。oneway-words.ts）。 */
+  needsReply?: boolean
 }
 
 /** Director が、下の TPM メンバー（Key で名指す）へ、指示・問い（【instruct】）か、答え・知らせ（【director-notify】）を送る。 */
 export async function instruct(ctx: Context, key: string, options: InstructOptions): Promise<string[]> {
   const self = selfRow(ctx, 'roster instruct');
   const peer = subordinatePeer(ctx, self, key);
-  const { waitingFor, question, ...rest } = options;
+  const { waitingFor, question, needsReply, ...rest } = options;
   if (waitingFor === undefined) {
     if (question === true) throw new TpmError('--question は、答えを待つ問いの印です。--waiting-for と一緒に書いてください。送っていません');
     return sendNotify(ctx, self, peer, 'down', rest);
   }
   if (rest.replyTo !== undefined || rest.noReply === true) throw new TpmError('--waiting-for（返事を待つ指示・問い）と、--reply-to・--no-reply（答え・知らせ）は一緒に書けません。答えるなら --waiting-for を外してください。送っていません');
-  return sendAsk(ctx, self, peer, 'down', { ...rest, waitingFor, ...(question === true ? { question: true } : {}) });
+  return sendAsk(ctx, self, peer, 'down', { ...rest, waitingFor, ...(question === true ? { question: true } : {}), ...(needsReply === true ? { needsReply: true } : {}) });
 }
 
 /** 返事を待つ【instruct】の前に、相手から来た答えていない【ask-director】が在れば止める（問い返す時は、先に待たない instruct で答えてから問う）。 */
