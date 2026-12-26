@@ -29,6 +29,7 @@ import { checkoutPull, ensurePlace, parsePull, placeDir } from '../review-place.
 import { pruneReview } from '../review-run.ts';
 import { ownSession, reviewWork, sendWork } from './work.ts';
 import { present } from '../status.ts';
+import { refuseOneway } from '../oneway-words.ts';
 
 /** Staff Engineer メンバーの役割の名。 */
 export const STAFF: RoleName = 'staff-engineer';
@@ -366,6 +367,8 @@ export interface AskReviewOptions {
   light?: boolean
   /** 自分の課題の物でない PR を名指す訳（付ければ、PR がメンバーの物かを確かめない。own-pr.ts）。 */
   notMine?: string
+  /** 返事の要らない字の当たりを見ずに頼む（--needs-reply。oneway-words.ts）。 */
+  needsReply?: boolean
 }
 
 /**
@@ -377,6 +380,8 @@ export interface AskReviewOptions {
  * 状態を `回答待ち(レビュー)` にする。判定は、Staff Engineer メンバーから【review】でじかに届く。レビューは助言で、頼んだメンバーを縛らない。
  */
 export async function askReview(ctx: Context, options: AskReviewOptions): Promise<string[]> {
+  // 判定は必ず返るので、待たない形は無い（PR はみな merge の前に頼むので、「頼まない」も勧めない。t-9ncz の review-1 の指摘 4）。
+  const checked = refuseOneway({ command: 'roster ask review', heading: 'ask-review', fields: [options.focus], advice: 'レビューの判定は必ず返ります。返事の要らない字を除いて頼んでください。', needsReply: options.needsReply });
   const self = await sender(ctx);
   notAuditor(self, 'roster ask review');
   const urls = [options.url].flat();
@@ -399,7 +404,7 @@ export async function askReview(ctx: Context, options: AskReviewOptions): Promis
     return { url, ...(focus === undefined ? {} : { focus }), ...(options.light === true ? { light: true } : {}), ...(head === undefined ? {} : { askedHead: head }), ...(askerSession === undefined ? {} : { askerSession }) };
   };
   // repo のメンバーの頼みは、親の課題の Tech Lead メンバーが見る（Staff Engineer メンバーは起こさない）。
-  if (isRepoMember(self)) return [...await askLeadReview(ctx, self, urls.map(fields), focus), ...notMine];
+  if (isRepoMember(self)) return [...await askLeadReview(ctx, self, urls.map(fields), focus), ...checked, ...notMine];
   const subject = staffSubject(ctx, self.key);
   const member = readRole(ctx, staffKey(self.key));
   // 居る Codex CLI のメンバーが枠切れで止まっている（Stop の hook が立たず、頼みを受け取れない）か、Codex の枠が 80% 以上で渡した頼みが残っていなければ、閉じて起こし直す（t-a7ub。codex-stopped.ts）。
@@ -466,7 +471,7 @@ export async function askReview(ctx: Context, options: AskReviewOptions): Promis
       throw new TpmError(`${message}\n頼み ${reviews.map(r => `#${r.n}`).join(' ')} は残してあります。Staff Engineer メンバーが名乗らないことを、roster ask tpm で TPM メンバーに知らせてください（TPM メンバーが、残った居場所を roster close ${staffKey(self.key)} で閉じてから起こし直す）。`);
     }
   }
-  return [...out, ...notMine, ...watchHint(ctx, reviews), ...wait(ctx, 'review', reviewLabel(reviews).target)];
+  return [...out, ...checked, ...notMine, ...watchHint(ctx, reviews), ...wait(ctx, 'review', reviewLabel(reviews).target)];
 }
 
 /**

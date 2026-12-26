@@ -39,12 +39,14 @@ CEO の前の名は Product Manager（PM）。2026-12-25 の名の替え（t-pdu
 | 【ask-devops】 | 共有の環境で DevOps Engineer メンバーの手が要る（下の「共有の環境」） | `roster ask devops --what "<何を>" --why "<なぜ>" [--urgent]`。CPU負荷が高い試しの許しは `roster ask devops --heavy "<何を>" --minutes <分> [--stops "<止まる物>"] --why "<なぜ>"`（下の「roster を動かす環境の負荷」） |
 | 【doc-fix】 | 文書やコメントの食い違いを直した PR を merge した（直すの repo だけ。挙げるだけの repo では命令が断り、台帳に書く） | `roster report doc-fix --pr <URL> --note "<一言>" [--unchecked "<訳>"]` |
 | 【incident】 | 思わぬ出来事（信頼性・安全性・効率性が落ちた）に気づいた（下の「思わぬ出来事」） | `roster report incident "<起きた事実>" --type <reliability\|safety\|efficiency> [--tag <tag>] [--severe]` |
+| 【note】 | 返事の要らない知らせ（決まった時の見出しに当たらない物。状態は替えない。Auditor は送らない。t-9ncz） | `roster report note "<本文>"` |
 | 【merged】 | 自分の PR を 1 本 merge した | `roster report merged --pr <URL> --note "<一言>" [--unchecked "<訳>"]` |
 | 【done】 | 依頼書の成果（提案・計画・結果・監査のページ）を置いた（1 通で依頼書いくつかを済ませたら、`--briefs` でみな名指す） | `roster report done --url <URL> --kind <proposal\|plan\|result\|audit> --summary "<要点>" --remaining "<残り>" --decisions "<決めてほしいこと>" [--briefs <brief-2,brief-3>]` |
 | 【end】 | 【dismiss】を受けて片付けた（Sustaining Engineer メンバーは PR を merge した後） | `roster report end --url <URL> --pr <URL> … --removed <worktree> … --left "<残っている物>"` |
 
 - 【done】の「残り」は、依頼の外で直すとよい物・やらなかった物・merge していない PR。「決めてほしいこと」は、【ask-ceo】で送った項目の題。どちらも無ければ「なし」と書く（書かないと送れない）。TPM メンバーはこの 2 つで【dismiss】を送るかを決める。
   - **直すのを勧める残り（「直すとよい」「直すなら N を勧める」）には、1 つずつ「確かめた: <方法>」（開いた file と行・打った命令・見た PR）か「確かめていない」を添える。**レビューの提案や前のメンバーの結果から写した物も同じで、写しただけなら「確かめていない」。結果のページに「残り」を書く時も同じ書き方にする。書かないと、確かめていない勧めが確かめた事と同じ顔で CEO に届き、「お勧めで」の答えがそれに付く（2026-12-16 の t-rb62。レビューの提案を確かめずに残りに載せて勧め、PR を作ってから閉じた。台帳 #1503）。
+- **返事の要らない知らせは、問いの命令（`roster ask tpm`・`ask lead`・`ask devops`）で送らない。【note】で送る**（問いで送ると、自分の状態が回答待ちになり、受け手は返さないので、待ちが閉じない。2026-12-26 の CAPTURE-594）。問いの命令（`roster ask` の各見出しと、`--waiting-for` の `roster instruct`）は、書き手の欄（本文・`--waiting-for`・`--what`・`--why`・`--heavy`・`--focus`・`--item`）に「返事は要らない」「答えは不要」などの字があれば、送らずに断って、その道の待たない命令を出す。「」『』`` ` `` などで閉じた引用の中の字と、`--ceo-quote` は見ない。字が別の話で、返事を待つ問いなら `--needs-reply` を付けて打ち直す（`--no-reply` とは別）。済んだ事は【done】【merged】、思わぬ出来事は【incident】のまま。CPU負荷が高い試しを早く終えた時は何も送らない（下の「roster を動かす環境の負荷」）。
 - 【end】の「残っている物」は、計画から外れた物・残した物で直した方がよい物。無ければ「なし」。
 - 【merged】【doc-fix】と【end】の `--pr` は、命令が送る前に PR が merge 済みか（`gh pr view` の state が `MERGED`）を見る。merge していなければ送らずに止まるので、merge を確かめてから打ち直す。`gh` で読めない PR だけ、自分で確かめた方法を `--unchecked "<訳>"` に書いて送る（訳はメッセージに載る）。【merged】【doc-fix】は、merge の後の main の workflow も命令が見る（下の「待つ・見張る」）。
 
@@ -70,7 +72,7 @@ Staff Engineer メンバーは、【done】【end】【merged】【doc-fix】【
 | 【ask-lead】 | repo のメンバー → Tech Lead メンバー | Tech Lead メンバーに聞きたいこと・決めてほしいことがある（CEO に決めてほしいことも、これで送る。repo のメンバーは【ask-ceo】を送れない） | `roster ask lead "<問い・試したこと・案>" --waiting-for "<何を>"` |
 | 【brief】【notify】【dismiss】 | Tech Lead メンバー → repo のメンバー | 次の依頼書・知らせと問いへの答え・片付けの指示（中身は、下の「TPM メンバーから」と同じ） | `roster member brief <名> --brief <URL> [--supersede\|--after]`・`roster member notify <名> "<本文>" [--reply-to <id>\|--no-reply]`・`roster member dismiss <名> [--supersede]` |
 
-- repo のメンバーの【done】【merged】【doc-fix】【end】は、命令が Tech Lead メンバーへ届ける（命令は同じ。宛先を書かない）。【incident】【ask-devops】【ask-tpm】は、repo のメンバーからも TPM メンバーへ届く（Tech Lead メンバーが応えない時の相談は【ask-tpm】）。
+- repo のメンバーの【done】【merged】【doc-fix】【end】は、命令が Tech Lead メンバーへ届ける（命令は同じ。宛先を書かない）。【incident】【ask-devops】【ask-tpm】【note】は、repo のメンバーからも TPM メンバーへ届く（Tech Lead メンバーが応えない時の相談は【ask-tpm】）。
 - repo のメンバーの【ask-review】は、Staff Engineer メンバーでなく、Tech Lead メンバーへ届く（命令は同じ `roster ask review`）。Tech Lead メンバーは、Staff Engineer メンバーと同じ `roster report review` で返す（返していない頼みがいくつもある時は、`--review <番号>` で名指す）。Tech Lead メンバー自身の計画と PR は、Staff Engineer メンバーが見る。
 - repo のメンバーを起こすのは `roster member add <名> --brief <URL>`、片付けの終わったメンバーを閉じるのは `roster member close <名>`（どちらも Tech Lead メンバー）。
 
@@ -105,6 +107,7 @@ Auditor（監査のメンバー。居場所の題 `Audit` で CEO が起こす�
 | 【director-notify】 | Director → TPM | 【ask-director】に答える・知らせる（返事は要らない） | `roster instruct <部下の Key> "<本文>"`（`--waiting-for` 無し） |
 
 - 【instruct】の指示は、優先・順・待たせる・枠の指示に従う。製品の中身と CEO の承認には触れない。CEO の決定と食い違えば CEO の決定で動き、Director と CEO に上げる（命令が頭の字に書く）。問い（`--question`）は指示ではない。
+- 返事の要らない知らせは、問い（【ask-director】・`--waiting-for` の【instruct】）で送らない。TPM メンバーは `roster report director "<本文>" --no-reply`、Director は `--waiting-for` を外した `roster instruct`（【director-notify】）で送る（本文に返事の要らない字があれば、問いの命令が断る。上の「TPM メンバーへ」の表の下）。
 - Director の答え・知らせ（【director-notify】）は、CEO の決定・承認の代わりにはならない。CEO への確認（【ask-ceo】）は、メンバーからも、組織の上の Director へじかに届き、Director が `roster answer <Key>` で確認を送ったメンバーへ返す（前の取り次ぎ `--relay`・`--from-director` は外した。t-wr54）。
 - 打てるのは TPM 側の行だけ。`ask director`・`report director` は行の `boss` が Director の部下の TPM メンバーだけ、`instruct` は Director だけで、宛先は自分を `boss` に持つ部下だけ（違えば命令が断る）。
 - **止め**: 2 人の間で 1 時間に 40 通（両向き）に届くか、相手から渡された物にすぐ応えた送り（その間に人の入力もほかの受け取りも無い送り）が両向きで 6 回続くと、命令が両向きを止めて台帳に書く。戻すのは CEO の言葉（`roster director-route on <相手の Key> --ceo "<言葉>"`）。見るのは `roster director-route list`。
