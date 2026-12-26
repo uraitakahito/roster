@@ -9,8 +9,8 @@
 // file の書き込みの待ちは、限りを延ばさずに除く: CI（.github/workflows/test.yml）は一時の物を tmpfs（TMPDIR=/dev/shm）に置く。
 // disk に置いた回に、file を多く書く試験（1 試験で 113〜242 回）が 5 秒を越えて落ちた。disk の詰まりと見立てた（t-8xns）。
 
-/** 実の git・roster の process を起こして待つ試験の限り（ミリ秒）。重い時の測りで、空いている時の数倍（2.5〜6.6 秒）になった。 */
+/** 実の git・roster の process を起こして待つ試験の限り（ミリ秒）。環境が混んでいる時の測りで、空いている時の数倍（2.5〜6.6 秒）になった。 */
 export const PROCESS_TIMEOUT = 30_000;
 
-/** 本物の Chrome を起こす試験の限り（ミリ秒）。figureShot は図 1 つに Chrome を 3 度起こし、重い時は 1 度に 6〜50 秒かかった。 */
+/** 本物の Chrome を起こす試験の限り（ミリ秒）。figureShot は図 1 つに Chrome を 3 度起こし、環境が混んでいる時は 1 度に 6〜50 秒かかった。 */
 export const CHROME_TIMEOUT = 180_000;

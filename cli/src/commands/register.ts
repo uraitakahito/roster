@@ -7,7 +7,7 @@ import { INCIDENT_TYPES } from '../incidents.ts';
 import { VERDICTS } from '../reviews.ts';
 import { findFlakyMerged } from './flaky.ts';
 import { askDirector, directorRouteList, directorRouteSwitch, instruct, reportDirector } from './director-route.ts';
-import { answer, askDevops, askCeo, askLead, askTpm, dismiss, DONE_KINDS, doneKind, notify, reportAudit, reportDecided, reportDependabot, reportDocFix, reportDone, reportEnd, reportIncident, reportMerged, show, wait } from './messages.ts';
+import { answer, askDevops, type AskDevopsOptions, askCeo, askLead, askTpm, dismiss, DONE_KINDS, doneKind, notify, reportAudit, reportDecided, reportDependabot, reportDocFix, reportDone, reportEnd, reportIncident, reportMerged, show, wait, waitHeavy } from './messages.ts';
 import { askReview, reportReview } from './staff.ts';
 import { currentWaitKind, formerNameUsed } from '../renamed.ts';
 
@@ -15,9 +15,20 @@ const collect = (value: string, all: string[]): string[] => [...all, value];
 
 /** やりとりの命令（状態を替える `wait`・人に見せる `show`・メッセージを送る `ask`・`report`・TPM メンバーの `answer`・`notify`・`dismiss`）を命令の木に足す。print は命令の出す行を書き出す。 */
 export function registerMessages(program: Command, print: (lines: string[]) => void): void {
-  program.command('wait <kind> <what>').description(`状態 wait を替える（kind は ${Object.keys(WAIT).join('・')}）`)
+  program.command('wait <kind> <what>').description(`状態 wait を替える（kind は ${Object.keys(WAIT).join('・')}。CPU負荷が高い試しの「待つ」の答えの後は heavy）`)
     .option('--hand', '（wait ceo）CEO に手の操作（画面の操作・! の 1 行）を頼んだ。頼んだ手を台帳に数える', false)
-    .action((name: string, what: string, options: { hand: boolean }) => {
+    .option('--queue', '（wait heavy）答えが順番待ち（前の枠と重なる）', false)
+    .option('--load', '（wait heavy）答えが環境が混んでいる（load が線の上）', false)
+    .option('--until <時刻>', '（wait heavy）頼み直してよくなる時刻（答えに在った UTC の字のまま）')
+    .action((name: string, what: string, options: { hand: boolean, queue: boolean, load: boolean, until?: string }) => {
+      const heavy = options.queue || options.load || options.until !== undefined;
+      if (name === 'heavy') {
+        if (options.hand) throw new TpmError('--hand は roster wait ceo だけに付ける（CEO に手の操作を頼んだ回）');
+        if (options.queue === options.load || options.until === undefined) throw new TpmError('roster wait heavy には、--queue（順番待ち）か --load（環境が混んでいる）のどちらか 1 つと、--until <頼み直す時刻> を付けてください');
+        print(waitHeavy(createContext(), what, { reason: options.queue ? 'queue' : 'load', until: options.until }));
+        return;
+      }
+      if (heavy) throw new TpmError('--queue・--load・--until は roster wait heavy に付けます');
       // 前の名の kind（pm）は、今の名（ceo）と同じに動く（書く状態の字は今の名。t-pdu8）。
       const kind = currentWaitKind(name);
       if (!(kind in WAIT)) throw new TpmError(`kind は ${Object.keys(WAIT).join('・')} のどれかにしてください`);
@@ -51,8 +62,12 @@ export function registerMessages(program: Command, print: (lines: string[]) => v
   // 前の名（C2 より前の名）。help に出さない別名で、今の名と同じに動く（送る見出しは【ask-ceo】。t-pdu8）。
   askCeoCommand('pm', true);
   ask.command('devops').description('【ask-devops】共有の環境で DevOps Engineer メンバーの手が要る')
-    .requiredOption('--what <何を>').requiredOption('--why <なぜ>').option('--urgent', '急ぎ', false)
-    .action(async (options: { what: string, why: string, urgent: boolean }) => print(await askDevops(createContext(), options)));
+    .option('--what <何を>', '頼む事（CPU負荷が高い試しの許しは --heavy）')
+    .option('--heavy <何を>', 'CPU負荷が高い試しの許しの頼み: 何を流すか（1 行）。本文を決まった形で作り、状態を許し待ち（返事待ち）にする')
+    .option('--minutes <分>', '（--heavy）流す長さの見込み（1〜60 の分）')
+    .option('--stops <止まる物>', '（--heavy）待つ間に止まる物（無ければ書かない。「無し」になる）')
+    .requiredOption('--why <なぜ>').option('--urgent', '急ぎ', false)
+    .action(async ({ minutes, ...options }: Omit<AskDevopsOptions, 'minutes'> & { minutes?: string }) => print(await askDevops(createContext(), { ...options, ...(minutes === undefined ? {} : { minutes: Number(minutes) }) })));
   ask.command('lead <text>').description('【ask-lead】repo のメンバーが、Tech Lead メンバーに問いを送る（答えは【notify】で来る）')
     .requiredOption('--waiting-for <何を>', '状態に出す、待っている物')
     .action(async (text: string, options: { waitingFor: string }) => print(await askLead(createContext(), { text, ...options })));

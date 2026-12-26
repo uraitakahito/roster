@@ -17,7 +17,7 @@ import { withoutRosterEnv } from '../src/env.ts';
 import { FORMER_NAMES_FILE, formerNameLine } from '../src/renamed.ts';
 import { PROCESS_TIMEOUT } from './limits.ts';
 
-// bin/roster を実の process で起こすので、重い時は CPU の順番待ちで 5 秒を越える。限りは limits.ts（AI-68）。
+// bin/roster を実の process で起こすので、環境が混んでいる時は CPU の順番待ちで 5 秒を越える。限りは limits.ts（AI-68）。
 vi.setConfig({ testTimeout: PROCESS_TIMEOUT });
 
 /** cli/ の folder（bin/roster と src/ がある）と、その 1 つ上の repo。 */
@@ -316,6 +316,13 @@ describe('命令の一覧', () => {
     expect([waitPm.status, waitPm.stderr]).toEqual([waitCeo.status, `${formerNameLine('roster wait pm', 'roster wait ceo')}\n${waitCeo.stderr}`]);
     expect(recorded()).toBe(2);
     expect(waitOther.stderr).toMatch(/kind は work・ceo・tpm・review・lead のどれか/);
+    // wait heavy の旗の組（t-9eh8）: 理由が 1 つと --until が要り、ほかの kind には付けられない。
+    const heavy = (...args: string[]) => spawnSync(entry, ['wait', ...args], at).stderr;
+    expect(heavy('heavy', 'build', '--until', '2026-12-25T23:00:00Z')).toMatch(/--queue（順番待ち）か --load（環境が混んでいる）のどちらか 1 つ/);
+    expect(heavy('heavy', 'build', '--queue', '--load', '--until', '2026-12-25T23:00:00Z')).toMatch(/どちらか 1 つ/);
+    expect(heavy('heavy', 'build', '--queue')).toMatch(/--until <頼み直す時刻>/);
+    expect(heavy('heavy', 'build', '--hand', '--queue', '--until', '2026-12-25T23:00:00Z')).toMatch(/--hand は roster wait ceo だけ/);
+    expect(heavy('tpm', 'build', '--queue')).toMatch(/--queue・--load・--until は roster wait heavy に付けます/);
   });
 
   test('命令は roster member、旗は --members だけ（前の名 roster seat・--seats は受けない。t-2gjz）', () => {

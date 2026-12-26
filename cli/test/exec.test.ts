@@ -2,7 +2,7 @@ import { describe, expect, test, vi } from 'vitest';
 import { exec } from '../src/exec.ts';
 import { PROCESS_TIMEOUT } from './limits.ts';
 
-// exec の試験として sh の process を起こすので、重い時は CPU の順番待ちで 5 秒を越えうる。限りは limits.ts（AI-68）。
+// exec の試験として sh の process を起こすので、環境が混んでいる時は CPU の順番待ちで 5 秒を越えうる。限りは limits.ts（AI-68）。
 vi.setConfig({ testTimeout: PROCESS_TIMEOUT });
 
 describe('exec', () => {

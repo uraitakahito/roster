@@ -8,7 +8,7 @@ import { exec } from '../src/exec.ts';
 import { world } from './helpers.ts';
 import { PROCESS_TIMEOUT } from './limits.ts';
 
-// roster push の確かめと git（clone・commit・push）を実の process で流すので、重い時は CPU の順番待ちで 5 秒を越える。限りは limits.ts（AI-68）。
+// roster push の確かめと git（clone・commit・push）を実の process で流すので、環境が混んでいる時は CPU の順番待ちで 5 秒を越える。限りは limits.ts（AI-68）。
 vi.setConfig({ testTimeout: PROCESS_TIMEOUT });
 
 // 実の git で、一時の folder に bare の remote と clone を作って試す（roster push は git と確かめの命令を実に打つ）。

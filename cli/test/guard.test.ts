@@ -16,7 +16,7 @@ import { judgeShipReader } from '../src/ship/reader-guard.ts';
 import { judgeDependabotScanner } from '../src/dependabot/scanner-guard.ts';
 import { PROCESS_TIMEOUT } from './limits.ts';
 
-// hook の命令として bin/roster を実の process で起こす試験があるので、重い時は CPU の順番待ちで 5 秒を越える。限りは limits.ts（AI-68）。
+// hook の命令として bin/roster を実の process で起こす試験があるので、環境が混んでいる時は CPU の順番待ちで 5 秒を越える。限りは limits.ts（AI-68）。
 vi.setConfig({ testTimeout: PROCESS_TIMEOUT });
 
 describe('splitCommands', () => {

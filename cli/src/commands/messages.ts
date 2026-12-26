@@ -9,7 +9,8 @@ import type { Context } from '../context.ts';
 import { docMismatchFor, ruleText } from '../doc-mismatch.ts';
 import { recordGateStop, recordWait } from '../evidence.ts';
 import { addIncident, foldIntoIncident, incidentLine, incidentType, INCIDENT_TYPES, ownIncidents, requireLedger, tagLines, type Incident } from '../incidents.ts';
-import { AUDIT_KEY, isTpmRole, message, ROLES, TPM_TITLE, WAIT, WAIT_CLOSE, WAIT_NEXT_BRIEF, WAIT_NEXT_BRIEF_LEAD, WAIT_MEMBER_CLOSE, type HeadingId, type WaitKind } from '../protocol.ts';
+import { MAX_MINUTES, utcTime } from '../heavy.ts';
+import { AUDIT_KEY, HEAVY_NO_CEO, HEAVY_TRIAL, HEAVY_WAIT, isTpmRole, message, ROLES, TPM_TITLE, WAIT, WAIT_CLOSE, WAIT_NEXT_BRIEF, WAIT_NEXT_BRIEF_LEAD, WAIT_MEMBER_CLOSE, type HeadingId, type WaitKind } from '../protocol.ts';
 import { assertOwnTeam, sweepsOrg, topTpm, isAlive, isRepoMember, ownAddress, readRole, repoMembers, requireRole, requireSelf, requireTpm, requireTpmSide, teamTpmOf, writeRole, type RoleRecord } from '../roster.ts';
 import { carriedReviews, clearCarry, latestReview, patchReview, pullKey, readReviews, reviewNote, VERDICTS } from '../reviews.ts';
 import { assertOwnPr } from '../own-pr.ts';
@@ -1032,7 +1033,8 @@ export const oneLine = (text: string): string => {
 
 /** `roster wait` が状態の folder の `waits/<宛先>.jsonc` に書く記録（file の名は status.ts の waitFile。居場所を閉じる時に消える）。 */
 export interface WaitRecord {
-  kind: WaitKind
+  /** 待ちの種類。heavy は `roster wait heavy`（CPU負荷が高い試しの答えの後の待ち。WAIT の鍵ではない）。 */
+  kind: WaitKind | 'heavy'
   text: string
   at: string
   /** `roster wait ceo --hand` の回だけ: 頼んだ手を数えた台帳の件の番号（打ち直しを同じ件に寄せるため）。 */
@@ -1152,12 +1154,12 @@ export async function reportIncident(ctx: Context, options: IncidentOptions): Pr
 }
 
 /**
- * 【incident】の本文: `#<番号>[ [重い]] <種類>: <事実>（tag: a・b）`。counts（tag ごとの件数の行など）があれば、`／` で続ける
+ * 【incident】の本文: `#<番号>[ [深刻]] <種類>: <事実>（tag: a・b）`。counts（tag ごとの件数の行など）があれば、`／` で続ける
  * （「これで N 件目」を、打ったメンバーの画面だけでなく TPM メンバーにも見せる。t-q49q）。
  */
 function incidentBody(incident: Incident, counts: string[]): string {
   const tags = incident.tags.length === 0 ? '' : `（tag: ${incident.tags.join('・')}）`;
-  return `#${incident.n}${incident.severe ? ' [重い]' : ''} ${incident.type === undefined ? '' : INCIDENT_TYPES[incident.type]}: ${incident.text}${tags}${counts.map(c => `／${c}`).join('')}`;
+  return `#${incident.n}${incident.severe ? ' [深刻]' : ''} ${incident.type === undefined ? '' : INCIDENT_TYPES[incident.type]}: ${incident.text}${tags}${counts.map(c => `／${c}`).join('')}`;
 }
 
 /**
@@ -1273,10 +1275,51 @@ export async function askCeo(ctx: Context, options: { url: string, items: string
   return [...recorded, sent, ...marks, ...wait(ctx, 'ceo', options.waitingFor)];
 }
 
-/** 共有の環境で DevOps Engineer メンバーの手が要ることを、TPM メンバーに送る（【ask-devops】）。 */
-export async function askDevops(ctx: Context, options: { what: string, why: string, urgent: boolean }): Promise<string[]> {
+/** `roster ask devops` の旗。what か heavy のどちらか 1 つ。heavy（CPU負荷が高い試しの許しの頼み）は minutes が要る。 */
+export interface AskDevopsOptions {
+  what?: string
+  heavy?: string
+  minutes?: number
+  stops?: string
+  why: string
+  urgent: boolean
+}
+
+/**
+ * 共有の環境で DevOps Engineer メンバーの手が要ることを、TPM メンバーに送る（【ask-devops】）。
+ * --heavy は CPU負荷が高い試しの許しの頼み: 本文を決まった形（何を・長さ・待つ間に止まる物）で作り、状態を許し待ち（返事待ち）にする（t-9eh8）。
+ */
+export async function askDevops(ctx: Context, options: AskDevopsOptions): Promise<string[]> {
+  if ((options.what === undefined) === (options.heavy === undefined)) throw new TpmError('--what か --heavy のどちらか 1 つを書いてください（CPU負荷が高い試しの許しの頼みは --heavy）');
+  const urgent = `／急ぎ: ${options.urgent ? 'はい' : 'いいえ'}`;
+  if (options.heavy === undefined) {
+    if (options.minutes !== undefined || options.stops !== undefined) throw new TpmError('--minutes・--stops は --heavy（CPU負荷が高い試しの許しの頼み）に付けます');
+    const self = await sender(ctx);
+    return [await toTpm(ctx, self, 'ask-devops', `何を: ${options.what}／なぜ: ${options.why}${urgent}`)];
+  }
+  const heavy = options.heavy.trim();
+  if (heavy === '' || /[\r\n]/.test(heavy)) throw new TpmError('--heavy に、何を流すかを 1 行で書いてください');
+  const minutes = options.minutes;
+  if (minutes === undefined || !Number.isInteger(minutes) || minutes < 1 || minutes > MAX_MINUTES) throw new TpmError(`--heavy には --minutes（流す長さの見込み。1〜${MAX_MINUTES} の整数の分）を付けてください（許しは長くても ${MAX_MINUTES} 分。越えるなら分けて頼む）`);
+  const stops = options.stops?.trim() || '無し';
   const self = await sender(ctx);
-  return [await toTpm(ctx, self, 'ask-devops', `何を: ${options.what}／なぜ: ${options.why}／急ぎ: ${options.urgent ? 'はい' : 'いいえ'}`)];
+  const body = `何を: ${HEAVY_TRIAL}: ${heavy}／長さ: ${minutes} 分ほど／待つ間に止まる物: ${stops}／なぜ: ${options.why}${urgent}`;
+  return [await toTpm(ctx, self, 'ask-devops', body), ...wait(ctx, 'tpm', `${HEAVY_WAIT.asked}: ${heavy}。${HEAVY_NO_CEO}`)];
+}
+
+/**
+ * CPU負荷が高い試しの「待つ」の答えを受けた後の状態（`roster wait heavy "<何を>" --queue|--load --until <時刻>`）。
+ * この時は誰の答えも待たず、時刻が来たら自分で頼み直すので、回答待ちの頭を付けない（待ちの種類は other で送られる。t-9eh8）。
+ */
+export function waitHeavy(ctx: Context, what: string, options: { reason: 'queue' | 'load', until: string }): string[] {
+  const trial = what.trim();
+  if (trial === '' || /[\r\n]/.test(trial)) throw new TpmError('何を流す頼みかを 1 行で書いてください');
+  const until = utcTime(options.until);
+  if (until === undefined) throw new TpmError(`--until に、頼み直してよくなる時刻を、答えに在った UTC の字のまま（例 2026-12-23T14:00:00Z）で書いてください: ${JSON.stringify(options.until)}`);
+  const text = `${HEAVY_WAIT[options.reason]}: ${trial}。${new Date(until).toISOString().slice(0, 19)}Z の後に頼み直す。${HEAVY_NO_CEO}`;
+  const address = showWait(ctx, text);
+  ctx.state.write(waitFile(address), { kind: 'heavy', text, at: ctx.now().toISOString() } satisfies WaitRecord);
+  return [`状態: ${text}`];
 }
 
 /** 【merged】【doc-fix】の本文に足す、その PR のいちばん新しいレビュー（`／レビュー: #12 Approved（見た 1a2b3c4）`。TPM メンバーが記録を引かずに見られる）。 */

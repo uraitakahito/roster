@@ -11,7 +11,7 @@ import { askLaunch, shouldRun, startFd } from '../src/start-launch.ts';
 import { withoutRosterEnv } from '../src/env.ts';
 import { PROCESS_TIMEOUT } from './limits.ts';
 
-// 実の bin/roster・sh・script・偽の claude（node）を起こすので、重い時は CPU の順番待ちで 5 秒を越えうる。限りは limits.ts（AI-68）。
+// 実の bin/roster・sh・script・偽の claude（node）を起こすので、環境が混んでいる時は CPU の順番待ちで 5 秒を越えうる。限りは limits.ts（AI-68）。
 vi.setConfig({ testTimeout: PROCESS_TIMEOUT });
 
 const cli = realpathSync(join(import.meta.dirname, '..'));

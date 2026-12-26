@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { PROCESS_TIMEOUT } from './limits.ts';
 
-// 待つ sh と node の process を起こして終わりを待つので、重い時は CPU の順番待ちで 5 秒を越える（空振りの間を空ける試験は、空いた時も 5 秒を越える）。限りは limits.ts（AI-68）。
+// 待つ sh と node の process を起こして終わりを待つので、環境が混んでいる時は CPU の順番待ちで 5 秒を越える（空振りの間を空ける試験は、空いた時も 5 秒を越える）。限りは limits.ts（AI-68）。
 vi.setConfig({ testTimeout: PROCESS_TIMEOUT });
 
 const cli = realpathSync(join(import.meta.dirname, '..'));
@@ -193,7 +193,7 @@ describe('軽い待ち方（roster-mail-wait）', () => {
     const f = fake({ arm: 10, checks: [2] });
     // 偽の nats を、行を出さずに合図を待つ物に替える。
     writeFileSync(join(f.dir, 'nats'), '#!/bin/sh\necho "$$ $*" >> "$(dirname "$0")/nats.calls"\nwhile :; do sleep 0.05; done\n');
-    // 限り（0.05 秒 × 4）は、偽の nats が起きて書く前に切れうる（重い時。台帳 #1658）。そのまま見る段が渡して終わると、聞く process は
+    // 限り（0.05 秒 × 4）は、偽の nats が起きて書く前に切れうる（環境が混んでいる時。台帳 #1658）。そのまま見る段が渡して終わると、聞く process は
     // 書く前に止められ、nats.calls が空になる。見る段を、偽の nats が書いた後に終わらせる（時の長さに頼らない）。
     writeFileSync(join(f.dir, 'check.after-nats'), '');
     const { code } = await start(f, { ROSTER_MAIL_READY_POLLS: '4' }).done;

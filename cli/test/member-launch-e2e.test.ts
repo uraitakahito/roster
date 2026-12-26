@@ -25,7 +25,7 @@ vi.setConfig({ testTimeout: PROCESS_TIMEOUT });
 
 /**
  * この試験の限り（ミリ秒）。node の process が 10 ほど続けて起きる（名乗り・assign・run-role・hook 6 つ・guard・hello）。
- * 重い時は process 1 つで 2.5〜6.6 秒かかる（limits.ts）ので、PROCESS_TIMEOUT の 4 倍にする。assign の --wait（ASSIGN_WAIT 秒）はこれより短くし、
+ * 環境が混んでいる時は process 1 つで 2.5〜6.6 秒かかる（limits.ts）ので、PROCESS_TIMEOUT の 4 倍にする。assign の --wait（ASSIGN_WAIT 秒）はこれより短くし、
  * 名乗らない時は assign の誤りの字が出るようにする。
  */
 const MEMBER_LAUNCH_TIMEOUT = PROCESS_TIMEOUT * 4;

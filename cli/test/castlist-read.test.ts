@@ -19,7 +19,7 @@ import { world, type World } from './helpers.ts';
 import { withoutRosterEnv } from '../src/env.ts';
 import { PROCESS_TIMEOUT } from './limits.ts';
 
-// roster の命令を bin/roster の process で起こす試験があるので、重い時は CPU の順番待ちで 5 秒を越えうる。限りは limits.ts（AI-68）。
+// roster の命令を bin/roster の process で起こす試験があるので、環境が混んでいる時は CPU の順番待ちで 5 秒を越えうる。限りは limits.ts（AI-68）。
 vi.setConfig({ testTimeout: PROCESS_TIMEOUT });
 
 const READS = ['castlist find', 'castlist show', 'castlist lineage', 'castlist events', 'castlist settings'];

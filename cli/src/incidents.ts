@@ -313,7 +313,7 @@ export function foldIntoIncident(ctx: Context, incident: Incident, more: string,
   return updateIncident(ctx, incident.n, written => ({ ...written, text: `${written.text} ／ ${more}` }));
 }
 
-/** 件の 1 行（`#7 [重い] 効率性 t-8zuk 11-21 09:53「…」tag: 権限`）。寄せない読みの件も、前の値（pm-hand）を今の値に寄せて出す（t-pdu8）。 */
+/** 件の 1 行（`#7 [深刻] 効率性 t-8zuk 11-21 09:53「…」tag: 権限`）。寄せない読みの件も、前の値（pm-hand）を今の値に寄せて出す（t-pdu8）。 */
 export function incidentLine(written: Incident, here?: string): string {
   const i = currentIncident(written);
   const kind = i.type !== undefined ? INCIDENT_TYPES[i.type] : i.source === 'ceo-hand' ? 'CEO の手' : '残り';
@@ -325,7 +325,7 @@ export function incidentLine(written: Incident, here?: string): string {
     ...(here === undefined || i.project === here ? [] : [`project: ${i.project}`]),
     ...(i.status === 'open' ? [] : [`${STATUS_LABEL[i.status]}${[i.to, i.pr, i.lesson, i.why].filter(v => v !== undefined).map(v => `: ${v}`).join('')}`]),
   ];
-  return `#${i.n}${i.severe ? ' [重い]' : ''} ${kind} ${i.key} ${i.at.slice(5, 16).replace('T', ' ')}「${i.text}」${extra.map(e => ` ${e}`).join('')}`;
+  return `#${i.n}${i.severe ? ' [深刻]' : ''} ${kind} ${i.key} ${i.at.slice(5, 16).replace('T', ' ')}「${i.text}」${extra.map(e => ` ${e}`).join('')}`;
 }
 
 /** 同じ tag の、この件より前の件（「権限: これで 4 件目」を返すため）。 */
@@ -349,5 +349,5 @@ export function openLine(ctx: Context): string[] {
   const open = ownIncidents(ctx).filter(i => i.status === 'open');
   if (open.length === 0) return [];
   const severe = open.filter(i => i.severe).length;
-  return [`台帳: 未決 ${open.length} 件${severe === 0 ? '' : `（重い ${severe}）`}。roster incident review で見る`];
+  return [`台帳: 未決 ${open.length} 件${severe === 0 ? '' : `（深刻 ${severe}）`}。roster incident review で見る`];
 }

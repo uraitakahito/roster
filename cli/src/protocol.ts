@@ -387,6 +387,24 @@ export const WAIT = {
 /** 待ちの種類（`roster wait` の kind）。 */
 export type WaitKind = keyof typeof WAIT;
 
+/** CPU負荷が高い試し（前の名「重い試し」）の、字の中の名（protocol.md の「roster を動かす環境の負荷」。t-9eh8）。 */
+export const HEAVY_TRIAL = 'CPU負荷が高い試し';
+/** CPU負荷が高い試しの許し・待ちの字の、CEO の手の欄。許すかを判じるのは DevOps Engineer メンバーなので、いつもこの字（t-9eh8）。 */
+export const HEAVY_NO_CEO = 'CEO の手: 要りません（判じるのは DevOps）';
+/**
+ * CPU負荷が高い試しの許し待ちの、状態の字の頭（t-9eh8）。返事待ちは TPM メンバーの答え待ちなので `回答待ち(TPM): ` の後に付き、
+ * 答えの後の待ち（順番待ち・環境が混んでいる）は誰の答えも待たないので頭に立つ（待ちの種類は other で送られる。castlist の種類は増やさない）。
+ * lightboard（crates/core の許し待ちの解き）がこの頭を読んで印を出す。替える時は、lightboard の解きも揃える。
+ */
+export const HEAVY_WAIT = {
+  /** 頼んで、DevOps Engineer メンバーの答えを待つ。 */
+  asked: '許し待ち（返事待ち）',
+  /** 前の枠と重なり、その後に頼み直す。 */
+  queue: '許し待ち（順番待ち）',
+  /** load が線の上で、その後に頼み直す。 */
+  load: '許し待ち（環境が混んでいる）',
+} as const;
+
 /** 【done】の後の待ち。 */
 export const WAIT_NEXT_BRIEF = WAIT.tpm('次の依頼');
 /** repo のメンバーの【done】の後の待ち（次の依頼書は Tech Lead メンバーから来る）。 */

@@ -44,7 +44,7 @@ export function incidentAdd(ctx: Context, key: string, options: AddOptions): str
   requireAdder(ctx);
   assertKey(key);
   const incident = addIncident(ctx, { key, source: 'add', text: options.text, type: incidentType(options.type), tags: options.tags, severe: options.severe, ...(options.msg === undefined ? {} : { msg: options.msg }) });
-  return [`台帳に書いた: ${incidentLine(incident)}`, ...tagLines(ctx, incident), ...(incident.severe ? ['重い件: すぐ CEO に伝える（監査を呼ぶなら、Audit の居場所で /audit <番号>）'] : [])];
+  return [`台帳に書いた: ${incidentLine(incident)}`, ...tagLines(ctx, incident), ...(incident.severe ? ['深刻な件: すぐ CEO に伝える（CEO の手: 監査を呼ぶか決める。呼ぶなら、Audit の居場所で /audit <番号>）'] : [])];
 }
 
 /** `roster incident review` の旗。 */
@@ -56,11 +56,11 @@ export interface ReviewOptions {
   json?: boolean
 }
 
-/** 重い物・種類の順（種類の無い「残り」「CEO の手」は後ろ）。 */
+/** 深刻な物・種類の順（種類の無い「残り」「CEO の手」は後ろ）。 */
 const TYPE_ORDER = [...Object.keys(INCIDENT_TYPES), undefined];
 const order = (i: Incident): number => (i.severe ? 0 : 10) + TYPE_ORDER.indexOf(i.type);
 
-/** 未決の件（`--all` ならすべて）を、重い物・種類の順に並べ、tag ごとの件数を出す。 */
+/** 未決の件（`--all` ならすべて）を、深刻な物・種類の順に並べ、tag ごとの件数を出す。 */
 export function incidentReview(ctx: Context, options: ReviewOptions = {}): string[] {
   requireLedgerSide(ctx);
   const blocked = ledgerBlocked(ctx);
@@ -243,7 +243,7 @@ export function registerIncident(program: Command, print: (lines: string[]) => v
     .option('--msg <id>', '引き金になったメッセージの id')
     .option('--severe', 'すぐ止めないと害が広がる（見直しを待たずに振る）', false)
     .action((key: string, text: string, options: { type: string, tag: string[], msg?: string, severe: boolean }) => print(incidentAdd(createContext(), key, { ...options, text, tags: options.tag })));
-  incident.command('review').description('未決の件を、重い物・種類の順に並べ、tag ごとの件数を出す')
+  incident.command('review').description('未決の件を、深刻な物・種類の順に並べ、tag ごとの件数を出す')
     .option('--all', '扱いを決めた件も出す')
     .option('--all-projects', 'ほかの project の件も出す（Auditor は、付けなくてもみな）')
     .option('--tag <tag>', 'この tag の件だけ')

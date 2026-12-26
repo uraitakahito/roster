@@ -21,7 +21,7 @@ import { deadUrl, nextHandler, type NextAnswer as Answer, type NextSeen as Seen 
 import { world } from './helpers.ts';
 import { PROCESS_TIMEOUT } from './limits.ts';
 
-// 生成した client の読み方を node の process で見る試験があるので、重い時は CPU の順番待ちで 5 秒を越えうる。限りは limits.ts（AI-68）。
+// 生成した client の読み方を node の process で見る試験があるので、環境が混んでいる時は CPU の順番待ちで 5 秒を越えうる。限りは limits.ts（AI-68）。
 vi.setConfig({ testTimeout: PROCESS_TIMEOUT });
 
 const SID = 'bbbbbbbb-0000-4000-8000-000000000001';

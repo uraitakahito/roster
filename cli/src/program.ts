@@ -38,7 +38,7 @@ import { memberAdd, memberBrief, memberClose, memberDismiss, memberNotify } from
 import { setup } from './commands/setup.ts';
 import { GAP_MINUTES, time } from './commands/time.ts';
 import { imageDigest } from './commands/image.ts';
-import { heavyCancel, heavyEnd, heavyList, heavyPermit } from './commands/heavy.ts';
+import { heavyCancel, heavyEnd, heavyHold, heavyList, heavyPermit } from './commands/heavy.ts';
 import { assign, close, newKey, roles, type AssignOptions } from './commands/tpm-side.ts';
 import { push, PUSH_EXIT } from './commands/push.ts';
 import { findPushFlaky } from './commands/flaky.ts';
@@ -310,8 +310,8 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
       process.exitCode = r.code;
     });
 
-  const heavy = program.command('heavy').description('重い試しの許し（roster を動かす環境に 1 つの記録を、鍵の中で読み書きする。同時に 1 人）');
-  heavy.command('permit <key>').description('DevOps Engineer メンバーが、メンバーの重い試しを許す行を書く（時刻の重なる許しが在れば書かない。先の枠も約束できる。終了コード: 0 許した／10 待たせる／1 書けない）')
+  const heavy = program.command('heavy').description('CPU負荷が高い試しの許し（roster を動かす環境に 1 つの記録を、鍵の中で読み書きする。同時に 1 人）');
+  heavy.command('permit <key>').description('DevOps Engineer メンバーが、メンバーのCPU負荷が高い試しを許す行を書く（時刻の重なる許しが在れば書かない。先の枠も約束できる。頭の「答え:」の行を【done】に写す。終了コード: 0 許した／10 待たせる／1 書けない）')
     .requiredOption('--what <何を>', '何を流すか（1 行）')
     .requiredOption('--minutes <分>', '許す長さ（分。1〜60）')
     .option('--start <始まり>', '先の枠を約束する時の、枠の始まり（UTC。例 2026-12-23T14:00:00Z。無ければ今から）')
@@ -320,6 +320,10 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
       print(r.lines);
       process.exitCode = r.code;
     });
+  heavy.command('hold <key>').description('DevOps Engineer メンバーが、load が高くて待たせる時の「答え:」の行を作る（記録は書かない。待たせるかは DevOps Engineer メンバーが判じる）')
+    .requiredOption('--what <何を>', '何を流す頼みか（1 行）')
+    .requiredOption('--until <時刻>', '頼み直してよくなる時刻（UTC。例 2026-12-23T14:00:00Z）')
+    .action((key: string, options: { what: string, until: string }) => print(heavyHold(createContext(), key, options)));
   heavy.command('list').description('過ぎていない許しと、今の 1 分の load を出す（読むだけ）').action(() => print(heavyList(createContext())));
   heavy.command('end <key>').description('DevOps Engineer メンバーが、メンバーの許しの行を消す（流すメンバーが早く止めた時。Key と始まりの両方が合う、始まった枠だけ）')
     .requiredOption('--from <始まり>', '消す枠の始まり（UTC。許した時に命令が出し、答えと「止めた」の知らせに添えられた時刻）')

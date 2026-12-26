@@ -7,7 +7,7 @@ import { guardSettings } from '../src/guard.ts';
 import { shellQuote } from '../src/shell.ts';
 import { PROCESS_TIMEOUT } from './limits.ts';
 
-// 組んだ命令の行を sh の process で読ませる試験があるので、重い時は CPU の順番待ちで 5 秒を越えうる。限りは limits.ts（AI-68）。
+// 組んだ命令の行を sh の process で読ませる試験があるので、環境が混んでいる時は CPU の順番待ちで 5 秒を越えうる。限りは limits.ts（AI-68）。
 vi.setConfig({ testTimeout: PROCESS_TIMEOUT });
 
 // settings の中身は guard.test.ts が見る。ここは 1 行の組み方（引用）を見る。

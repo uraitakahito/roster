@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'vitest';
-import { answer, askDevops, askCeo, askTpm, dismiss, DOC_FIX_REFUSED_TAG, doneKind, notify, reportDependabot, reportDocFix, reportDone, reportEnd, reportMerged, show, wait } from '../src/commands/messages.ts';
+import { answer, askDevops, askCeo, askTpm, dismiss, DOC_FIX_REFUSED_TAG, doneKind, notify, reportDependabot, reportDocFix, reportDone, reportEnd, reportMerged, show, wait, waitHeavy } from '../src/commands/messages.ts';
+import { waitKindOf } from '../src/wait-send.ts';
+import { WAIT } from '../src/protocol.ts';
 import { hello, inboxNow } from '../src/commands/role-side.ts';
 import { deliveredLines } from '../src/mail.ts';
 import { assign, close, roles } from '../src/commands/tpm-side.ts';
@@ -206,6 +208,48 @@ describe('ほかのメッセージ', () => {
     const w = await started();
     await askDevops(w.se, { what: 'windmill の worker を作り直す', why: '設定を変えた', urgent: false });
     expect(texts(w, 'file:tpm')).toEqual(['【ask-devops】何を: windmill の worker を作り直す／なぜ: 設定を変えた／急ぎ: いいえ']);
+  });
+
+  test('【ask-devops】--heavy は、CPU負荷が高い試しの頼みの本文を決まった形で作り、状態を許し待ち（返事待ち）にする（t-9eh8）', async () => {
+    const w = await started();
+    const lines = await askDevops(w.se, { heavy: 'wasm の release build を 1 回', minutes: 10, why: '画面の写しを撮る', urgent: false });
+    expect(texts(w, 'file:tpm')).toEqual(['【ask-devops】何を: CPU負荷が高い試し: wasm の release build を 1 回／長さ: 10 分ほど／待つ間に止まる物: 無し／なぜ: 画面の写しを撮る／急ぎ: いいえ']);
+    const text = '回答待ち(TPM): 許し待ち（返事待ち）: wasm の release build を 1 回。CEO の手: 要りません（判じるのは DevOps）';
+    expect(waitOf(w, 'file:1')).toBe(text);
+    expect(lines.at(-1)).toBe(`状態: ${text}`);
+    // 返事待ちは TPM メンバーの答え待ちなので、待ちの種類は TPM の答え待ちのまま。
+    expect(waitKindOf(text)).toBe('tpm');
+    await askDevops(w.se, { heavy: 'e2e を 5 回', minutes: 30, stops: 'PR #3 の merge', why: '揺れを見る', urgent: true });
+    expect(texts(w, 'file:tpm').at(-1)).toBe('【ask-devops】何を: CPU負荷が高い試し: e2e を 5 回／長さ: 30 分ほど／待つ間に止まる物: PR #3 の merge／なぜ: 揺れを見る／急ぎ: はい');
+  });
+
+  test.each([
+    [{ what: 'a', heavy: 'b', minutes: 10 }, /--what か --heavy のどちらか 1 つ/],
+    [{}, /--what か --heavy のどちらか 1 つ/],
+    [{ heavy: 'build' }, /--minutes（流す長さの見込み。1〜60/],
+    [{ heavy: 'build', minutes: 61 }, /--minutes（流す長さの見込み。1〜60/],
+    [{ heavy: 'build', minutes: 1.5 }, /--minutes（流す長さの見込み。1〜60/],
+    [{ heavy: 'a\nb', minutes: 10 }, /--heavy に、何を流すかを 1 行で/],
+    [{ what: 'worker を作り直す', minutes: 10 }, /--minutes・--stops は --heavy/],
+  ])('【ask-devops】の旗の組が合わなければ（%o）送らない', async (options, message) => {
+    const w = await started();
+    await expect(askDevops(w.se, { why: 'x', urgent: false, ...options })).rejects.toThrow(message);
+    expect(texts(w, 'file:tpm')).toEqual([]);
+  });
+
+  test('roster wait heavy は、答えの後の待ちを、回答待ちの頭を付けずに決まった字で出す（種類は other。t-9eh8）', async () => {
+    const w = await started();
+    const queue = waitHeavy(w.se, 'wasm の release build', { reason: 'queue', until: '2026-12-25T23:06:37Z' });
+    const text = '許し待ち（順番待ち）: wasm の release build。2026-12-25T23:06:37Z の後に頼み直す。CEO の手: 要りません（判じるのは DevOps）';
+    expect(queue).toEqual([`状態: ${text}`]);
+    expect(waitOf(w, 'file:1')).toBe(text);
+    expect(waitKindOf(text)).toBe('other');
+    waitHeavy(w.se, 'e2e', { reason: 'load', until: '2026-12-25T23:40:00.000Z' });
+    expect(waitOf(w, 'file:1')).toBe('許し待ち（環境が混んでいる）: e2e。2026-12-25T23:40:00Z の後に頼み直す。CEO の手: 要りません（判じるのは DevOps）');
+    // 待ちの種類（WAIT の鍵）は増やさない（castlist の種類の決まりは 7 つ）。
+    expect(Object.keys(WAIT)).toEqual(['work', 'ceo', 'tpm', 'review', 'lead']);
+    expect(() => waitHeavy(w.se, 'e2e', { reason: 'queue', until: '23:40' })).toThrow(/--until に、頼み直してよくなる時刻を/);
+    expect(() => waitHeavy(w.se, ' ', { reason: 'queue', until: '2026-12-25T23:40:00Z' })).toThrow(/1 行で/);
   });
 
   test('Dependabot の見出し。PR 1 本のメンバーは【dismiss】を待たずに終われる', async () => {
