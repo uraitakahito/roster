@@ -31,6 +31,13 @@ function fake(result: Partial<ExecResult> = {}) {
   return { exec, calls, seen };
 }
 
+/** origin を `https://github.com/example-org/r.git` と答える偽の gh（git remote get-url は calls に数えない）。gh issue の命令は、みなこの repo を -R で名指す（t-24xf）。 */
+function github(result: Partial<ExecResult> = {}) {
+  const made = fake(result);
+  const exec: Exec = (cmd, args, options) => cmd === 'git' ? { status: 0, stdout: 'https://github.com/example-org/r.git\n', stderr: '' } : made.exec(cmd, args, options);
+  return { ...made, exec };
+}
+
 describe('ADF', () => {
   test('記録は段落だけの ADF になり、リンクは字も href も URL', () => {
     expect(noteToAdf(note)).toEqual({
@@ -187,11 +194,11 @@ describe('GithubTracker', () => {
     new GithubTracker(exec, '/w').comment('gh-12', note);
     // 書く先は origin の repo を -R で名指す（gh が upstream・GH_REPO・set-default で別の repo を選ばない。記録を当てた的と同じ。t-24xf）。
     expect(calls[0]).toEqual({ cmd: 'git', args: ['remote', 'get-url', 'origin'], options: { cwd: '/w' } });
-    expect(calls[1]).toEqual({ cmd: 'gh', args: ['issue', 'comment', '12', '-R', 'example-org/r', '--body-file', '-'], options: { cwd: '/w', input: noteToMarkdown(note) } });
+    expect(calls[1]).toEqual({ cmd: 'gh', args: ['issue', 'comment', '12', '--body-file', '-', '-R', 'example-org/r'], options: { cwd: '/w', input: noteToMarkdown(note) } });
   });
 
   test('view は題・状態・URL・本文・コメントを返す', () => {
-    const { exec, calls } = fake({
+    const { exec, calls } = github({
       stdout: JSON.stringify({ title: 'T', state: 'OPEN', url: 'https://github.com/o/r/issues/12', body: 'B', comments: [{ id: 'IC_1', body: 'c', author: { login: 'pm' }, createdAt: '2026-11-20T01:00:00Z' }] }),
     });
     expect(new GithubTracker(exec, '/w').view('#12')).toEqual({
@@ -203,14 +210,15 @@ describe('GithubTracker', () => {
       body: 'B',
       comments: [{ id: 'IC_1', text: 'c', author: 'pm', created: '2026-11-20T01:00:00Z' }],
     });
-    expect(calls[0]).toEqual({ cmd: 'gh', args: ['issue', 'view', '12', '--json', 'title,state,url,body,comments'], options: { cwd: '/w' } });
+    expect(calls[0]).toEqual({ cmd: 'gh', args: ['issue', 'view', '12', '--json', 'title,state,url,body,comments', '-R', 'example-org/r'], options: { cwd: '/w' } });
   });
 
   test('close は状態を読み、開いていれば completed で閉じる。閉じていれば替えない', () => {
-    const open = fake({ stdout: JSON.stringify({ state: 'OPEN' }) });
+    // 読む・閉じる Issue も、記録を書く Issue と同じ repo を -R で名指す（review-8）。
+    const open = github({ stdout: JSON.stringify({ state: 'OPEN' }) });
     expect(new GithubTracker(open.exec, '/w').close('12')).toEqual({ from: 'OPEN', changed: true });
-    expect(open.calls.map(c => c.args)).toEqual([['issue', 'view', '12', '--json', 'state'], ['issue', 'close', '12', '--reason', 'completed']]);
-    const closed = fake({ stdout: JSON.stringify({ state: 'CLOSED' }) });
+    expect(open.calls.map(c => c.args)).toEqual([['issue', 'view', '12', '--json', 'state', '-R', 'example-org/r'], ['issue', 'close', '12', '--reason', 'completed', '-R', 'example-org/r']]);
+    const closed = github({ stdout: JSON.stringify({ state: 'CLOSED' }) });
     expect(new GithubTracker(closed.exec, '/w').close('12')).toEqual({ from: 'CLOSED', changed: false });
     expect(closed.calls).toHaveLength(1);
   });
@@ -258,7 +266,7 @@ describe('route・RoutedTracker', () => {
     expect(tracker.githubRepo('AI-12')).toBeUndefined();
     expect(new GithubTracker(exec, '/w').githubRepo('AI-12')).toBeUndefined();
     const none = fake({ status: 2, stdout: '' });
-    expect(() => new GithubTracker(none.exec, '/w').githubRepo('gh-12')).toThrow(/記録を書く repo を読めません/);
+    expect(() => new GithubTracker(none.exec, '/w').githubRepo('gh-12')).toThrow(/GitHub の Issue の repo を読めません/);
     expect(() => new GithubTracker(none.exec, '/w').comment('gh-12', note)).toThrow(TpmError);
     expect(none.calls.filter(c => c.cmd === 'gh')).toHaveLength(0);
   });

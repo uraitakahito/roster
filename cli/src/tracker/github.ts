@@ -63,19 +63,22 @@ export class GithubTracker implements Tracker {
   }
 
   /**
-   * 書く先の repo: project の folder の origin（`owner/repo`）。comment は、この repo を `-R` で名指して書く（gh が GH_REPO・set-default の印・upstream の
-   * remote で別の repo を選ばないように。記録を当てる的と書く先をそろえる。t-24xf の review-7 の指摘 1）。読めなければ書かない。
+   * 書く先の repo: project の folder の origin（`owner/repo`）。gh issue の命令は、みなこの repo を `-R` で名指す（gh が GH_REPO・set-default の印・upstream の
+   * remote で別の repo を選ばないように。記録を当てる的・読む Issue・書く Issue・閉じる Issue をそろえる。t-24xf の review-7 の指摘 1・review-8）。読めなければ打たない。
    */
   githubRepo(key: string): string | undefined {
-    if (!this.owns(key)) return undefined;
+    return this.owns(key) ? this.repo() : undefined;
+  }
+
+  private repo(): string {
     const r = this.exec('git', ['remote', 'get-url', 'origin'], { cwd: this.project });
     const repo = r.status === 0 ? repoOf(r.stdout.trim()) : undefined;
-    if (repo === undefined) throw new TpmError(`GitHub の Issue へ記録を書く repo を読めません（${this.project} の origin が GitHub の repo の URL でない）。記録を書いていません`);
+    if (repo === undefined) throw new TpmError(`GitHub の Issue の repo を読めません（${this.project} の origin が GitHub の repo の URL でない）。gh issue を打っていません`);
     return repo;
   }
 
   comment(key: string, note: Note): void {
-    this.run(['comment', this.number(key), '-R', this.githubRepo(key) ?? '', '--body-file', '-'], noteToMarkdown(note));
+    this.run(['comment', this.number(key), '--body-file', '-'], noteToMarkdown(note));
   }
 
   start(key: string): StartResult {
@@ -107,7 +110,7 @@ export class GithubTracker implements Tracker {
   }
 
   private run(args: string[], input?: string): string {
-    const r = this.exec('gh', ['issue', ...args], { cwd: this.project, ...(input === undefined ? {} : { input }) });
+    const r = this.exec('gh', ['issue', ...args, '-R', this.repo()], { cwd: this.project, ...(input === undefined ? {} : { input }) });
     if (r.status !== 0) throw new TpmError(`gh issue ${args.join(' ')} が失敗しました（${r.status}）: ${(r.stderr || r.stdout).trim()}`);
     return r.stdout;
   }

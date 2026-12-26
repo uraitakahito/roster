@@ -120,7 +120,7 @@ describe('課題への記録（GitHub の Issue）', () => {
       `【提案】Software Engineer: 3 案を比べた\n\n提案: ${OUT}\n\nお勧めは案 A`,
       `【結果】Software Engineer: 片付けた（残っている物: なし）\n\n成果: ${OUT}\n\nPR（merge 済み）: ${PR}`,
     ]);
-    expect(w.calls.at(-1)?.args).toEqual(['issue', 'close', '12', '--reason', 'completed']);
+    expect(w.calls.at(-1)?.args).toEqual(['issue', 'close', '12', '--reason', 'completed', '-R', 'example-user/project']);
     // assign が課題の写しを作るとき、gh で読み（view）、curl で置き場を確かめる。ほかは記録の gh。
     const tools = w.calls.filter(c => c.cmd !== 'curl');
     expect(tools[0]?.args.slice(0, 2)).toEqual(['issue', 'view']);
