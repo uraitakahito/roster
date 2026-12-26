@@ -197,7 +197,7 @@ export interface RolesConfig {
   org?: boolean
   /**
    * 上司の Director の project の folder の名（project の folder の設定に書いた時だけ。t-pdu8 の C2）。この TPM メンバーは、その project の
-   * TPM メンバー（Director）の指示を上司の指示として読む（tpm/SKILL.md の「上司の指示」）。C2 では読んで名乗りに出すだけで、命令の判じには使わない。
+   * TPM メンバー（Director）の指示を上司の指示として読む（tpm/SKILL.md の「上司の指示」）。名乗りに出すほか、組織を探す時（org.ts の orgAt。この名の兄弟の folder を見る）と、部下の TPM を起こす時の判じ（commands/tpm-side.ts。組織の folder の名と等しいか）に使う。
    */
   director?: string
   /** 集めた設定（project の folder 自身が先頭、次に直下の folder を名前の順）。 */
