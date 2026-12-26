@@ -392,7 +392,7 @@ class Ledger {
       inferred: pr.inferred,
       model: cur?.model,
       effort: cur?.effort,
-      url: `/graph/network?session=${a.id}`,
+      url: `/timeline?session=${a.id}`,
     });
   }
 
