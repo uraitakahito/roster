@@ -96,7 +96,13 @@ function ghCall(words: string[], cwd: string): OutboundCall | undefined {
   const repo = ghRepo(words);
   const at = (f: string): string => (isAbsolute(f) ? f : join(cwd, f));
   if (gh[1] === 'gist' && gh[2] === 'create') {
-    const files = gh.slice(3).filter(a => !a.startsWith('-') && a !== '');
+    // 値を取る旗（-d・--desc・-f・--filename）の値は file でない。
+    const files: string[] = [];
+    for (let i = 3; i < gh.length; i++) {
+      const a = gh[i] ?? '';
+      if (/^(?:-d|--desc|-f|--filename)$/.test(a)) i += 1;
+      else if (!a.startsWith('-') && a !== '') files.push(a);
+    }
     return { kind: 'gist', cwd, files: files.map(at) };
   }
   if (GH_SENDS.test(gh.slice(0, 3).join(' '))) {
@@ -171,7 +177,7 @@ export function chunks(text: string): string[] {
 export const OWNERS_CACHE = 'company-owners.json';
 
 /** 控えの中身。 */
-interface OwnersCache {
+export interface OwnersCache {
   /** 取った時刻。 */
   at: string
   /** owner の名（小文字）の SHA-256。 */

@@ -514,7 +514,7 @@ const AUDIT_START = /^roster audit start\b/;
 /** TPM 側の行を起こす命令（CEO が自分の terminal で打つ。部下の TPM メンバーは Director が roster assign --role tpm で起こす。t-wr54）。 */
 const ROSTER_START = /^roster start\b/;
 /** 会社の GitHub の owner の一覧を書き替える命令（CEO が自分の terminal で打つ。名を AI に渡さないため。AI-119 段 5）。 */
-const OWNER_SET = /^roster task owner set\b/;
+const OWNER_SET = /^roster task set-owners\b/;
 
 /**
  * 新しい環境の準備の命令（roster setup）か。CEO が自分の terminal で打つ物（sudo の手を含む）なので、どのメンバーからも止める（--check だけの時は通す）。
@@ -1242,7 +1242,7 @@ export function judge(asked: Asked): Verdict {
     return { allow: false, reason: 'Auditor を起こすのは CEO です。roster audit start は、CEO が自分の手で打ちます（Auditor は TPM メンバーの回し方も見るので、TPM メンバーとメンバーは起こさない）。' };
   }
   if (commands.some(words => OWNER_SET.test(words.join(' ')))) {
-    return { allow: false, reason: 'roster task owner set（会社の GitHub の owner の一覧）は、CEO が自分の terminal で打ちます。名を AI に渡さないためです。数を見るだけなら roster task owner status。' };
+    return { allow: false, reason: 'roster task set-owners（会社の GitHub の owner の一覧）は、CEO が自分の terminal で打ちます。名を AI に渡さないためです。数を見るだけなら roster task owners。' };
   }
   if (setupCall(asked.command)) {
     return { allow: false, reason: 'roster setup（新しい環境の準備。sudo の手を含む）は、CEO が自分の terminal で打ちます。TPM メンバーとメンバーは打てません（包んで打つのも止めます）。見るだけなら roster setup --check。' };

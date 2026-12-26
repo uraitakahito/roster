@@ -292,11 +292,10 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
       process.exit(r.code);
     });
   const task = program.command('task').description('ローカルの課題（local-issues。CEO と AI だけが使う手元の課題の置き場）');
-  const owner = task.command('owner').description('会社の GitHub の owner の一覧（外へ出す字を、ローカルの課題に照らす的）');
-  owner.command('set').description('一覧を書き替える（CEO が自分の terminal で打つ。名は打った後に問いで受け、引数にも出力にも出さない。session からは guard が止める）')
+  task.command('set-owners').description('会社の GitHub の owner の一覧（外へ出す字を、ローカルの課題に照らす的）を書き替える（CEO が自分の terminal で打つ。名は打った後に問いで受け、引数にも出力にも出さない。session からは guard が止める）')
     .action(async () => {
       if (process.stdin.isTTY !== true) {
-        print(['断った: roster task owner set は、CEO が自分の terminal で打ちます（名を AI に渡さないため、標準入力が terminal の時だけ受ける）']);
+        print(['断った: roster task set-owners は、CEO が自分の terminal で打ちます（名を AI に渡さないため、標準入力が terminal の時だけ受ける）']);
         process.exit(1);
       }
       const rl = createInterface({ input: process.stdin, output: process.stderr });
@@ -306,7 +305,7 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
       print(r.lines);
       process.exit(r.code);
     });
-  owner.command('status').description('一覧の数と控えの時刻を出す（名は出さない。誰でも打てる）')
+  task.command('owners').description('会社の GitHub の owner の一覧の数と控えの時刻を出す（名は出さない。誰でも打てる）')
     .action(async () => {
       print(await ownerStatus(createContext()));
     });

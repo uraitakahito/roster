@@ -62,7 +62,7 @@ export async function companyOwners(ctx: Pick<Context, 'env' | 'clients'>): Prom
   return sent.kind === 'ok' ? [...(sent.out.owners ?? [])] : undefined;
 }
 
-/** 会社の GitHub の owner の一覧を書き替える（CEO の terminal の roster task owner set だけが呼ぶ）。書けた数か、断った訳。 */
+/** 会社の GitHub の owner の一覧を書き替える（CEO の terminal の roster task set-owners だけが呼ぶ）。書けた数か、断った訳。 */
 export async function setCompanyOwners(ctx: Pick<Context, 'env' | 'clients'>, owners: string[]): Promise<{ kind: 'ok', owners: string[] } | { kind: 'failed', reason: string }> {
   const url = localIssuesUrl(ctx);
   const sent = await sendOnce(

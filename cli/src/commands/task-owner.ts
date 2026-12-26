@@ -1,6 +1,6 @@
-// roster task owner: 会社の GitHub の owner の一覧（外へ出す字の当ての的。AI-119 段 5）。
-// set は CEO の terminal だけ（名を AI に渡さないため。guard が session からの set を止め、命令も標準入力が terminal の時だけ受ける）。
-// status は誰でも打てるが、名は出さず、数と控えの時刻だけを出す。
+// roster task set-owners・roster task owners: 会社の GitHub の owner の一覧（外へ出す字の当ての的。AI-119 段 5）。
+// set-owners は CEO の terminal だけ（名を AI に渡さないため。guard が session からの set を止め、命令も標準入力が terminal の時だけ受ける）。
+// owners は誰でも打てるが、名は出さず、数と控えの時刻だけを出す。
 import type { Context } from '../context.ts';
 import { companyOwners, setCompanyOwners } from '../local-issues.ts';
 import { readOwnersCache, writeOwnersCache } from '../outbound.ts';
@@ -22,7 +22,7 @@ export async function ownerStatus(ctx: Pick<Context, 'env' | 'clients' | 'state'
   const owners = await companyOwners(ctx);
   if (owners !== undefined) {
     writeOwnersCache(ctx, owners);
-    return [owners.length === 0 ? '会社の owner: 未設定（外へ出す字の当てが効いていない。CEO が terminal で roster task owner set を打つ）' : `会社の owner: ${owners.length} つ（local-issues から読んだ）`];
+    return [owners.length === 0 ? '会社の owner: 未設定（外へ出す字の当てが効いていない。CEO が terminal で roster task set-owners を打つ）' : `会社の owner: ${owners.length} つ（local-issues から読んだ）`];
   }
   const cache = readOwnersCache(ctx);
   return [cache === undefined ? '会社の owner: local-issues が応えず、控えも無い' : `会社の owner: local-issues が応えない。控えは ${cache.hashes.length} つ（${cache.at} に取った）`];

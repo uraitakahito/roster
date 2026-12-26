@@ -665,13 +665,13 @@ describe('Auditor を起こす命令', () => {
   });
 });
 
-describe('会社の owner の一覧を書き替える命令（roster task owner set。AI-119）', () => {
+describe('会社の owner の一覧を書き替える命令（roster task set-owners。AI-119）', () => {
   test('TPM メンバーとメンバーからは止める。数を見るだけの status は通す', () => {
     for (const role of [undefined, 'software-engineer', 'devops-engineer', 'staff-engineer'] as const) {
-      expect(ask('roster task owner set', role), String(role)).toEqual({ allow: false, reason: expect.stringContaining('CEO が自分の terminal で打ちます') as string });
+      expect(ask('roster task set-owners', role), String(role)).toEqual({ allow: false, reason: expect.stringContaining('CEO が自分の terminal で打ちます') as string });
     }
-    for (const command of ['cd /w && roster task owner set', 'ROSTER_RAW=1 roster task owner set', 'sh -c "roster task owner set"']) expect(ask(command).allow, command).toBe(false);
-    for (const command of ['roster task owner status', 'echo "roster task owner set"']) expect(ask(command, 'software-engineer').allow, command).toBe(true);
+    for (const command of ['cd /w && roster task set-owners', 'ROSTER_RAW=1 roster task set-owners', 'sh -c "roster task set-owners"']) expect(ask(command).allow, command).toBe(false);
+    for (const command of ['roster task owners', 'echo "roster task set-owners"']) expect(ask(command, 'software-engineer').allow, command).toBe(true);
   });
 });
 

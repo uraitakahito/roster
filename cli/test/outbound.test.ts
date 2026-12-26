@@ -24,7 +24,7 @@ describe('外へ出す命令を読む', () => {
     ]);
     expect(outboundCalls('gh release create v1 --notes-file=n.md', '/x', false)[0]?.files).toEqual(['/x/n.md']);
     // 本文を標準入力から読む `-F -` は file でない（here-document の本文は命令の字で送る）。
-    expect(outboundCalls("gh pr comment 1 -F - <<'EOF'\nlocal-1\nEOF", '/x', false)[0]?.files).toEqual([]);
+    expect(outboundCalls('gh pr comment 1 -F - <<\'EOF\'\nlocal-1\nEOF', '/x', false)[0]?.files).toEqual([]);
   });
 
   test('gh api は書く method だけ、的は path の repos/<owner>/<repo>', () => {
@@ -171,7 +171,7 @@ describe('guard の外へ出す字の分', () => {
     expect(v.allow).toBe(false);
     expect(!v.allow && v.reason).toMatch(/local-3（番号）/);
     // here-document の本文と引用した引数も送る。
-    const heredoc = await outboundGuard(c, "gh issue comment 1 -R example-org/r -F - <<'EOF'\nsee local-3\nEOF", dir, 'software-engineer');
+    const heredoc = await outboundGuard(c, 'gh issue comment 1 -R example-org/r -F - <<\'EOF\'\nsee local-3\nEOF', dir, 'software-engineer');
     expect(heredoc.allow).toBe(false);
     expect((await outboundGuard(c, 'git commit -m "fix local-3"', repo('example-org/r'), 'software-engineer')).allow).toBe(false);
   });
@@ -258,7 +258,7 @@ describe('roster push の分', () => {
   });
 });
 
-describe('roster task owner', () => {
+describe('roster task set-owners・owners', () => {
   test('set は数だけを出し、控えも取り直す。status も名を出さない', async () => {
     const f = await started();
     const c = ctx(f.url);
