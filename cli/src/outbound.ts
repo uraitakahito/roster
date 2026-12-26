@@ -365,8 +365,17 @@ function fileText(path: string): string | undefined {
   }
 }
 
-/** 手元の path・file の remote（`/srv/git/r.git`・`../r`・`file:///…`）。網の URL（REMOTE_URL の形）でない物。 */
-const LOCAL_REMOTE = (url: string): boolean => /^file:\/\//i.test(url) || !REMOTE_URL.test(url);
+/**
+ * 手元の path・file の remote（`/srv/git/r.git`・`../r`・`file:///…`）。git と同じく、`://` の無い字で、初めの `/` より前に `:` があれば
+ * scp の形（`host:o/r.git`。user の無い ssh の別名の host も）なので網と読む（review-34 の提案）。
+ */
+const LOCAL_REMOTE = (url: string): boolean => {
+  if (/^file:\/\//i.test(url)) return true;
+  if (REMOTE_URL.test(url)) return false;
+  const colon = url.indexOf(':');
+  const slash = url.indexOf('/');
+  return colon === -1 || (slash !== -1 && slash < colon);
+};
 
 /** folder の、remote の URL（無ければ undefined）。 */
 function remoteUrl(ctx: Pick<Context, 'exec'>, cwd: string, remote: string): string | undefined {

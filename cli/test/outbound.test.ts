@@ -431,9 +431,12 @@ describe('push の分の止めない形（review-32 の提案 5）', () => {
     execFileSync('git', ['remote', 'add', 'origin', '/srv/git/r.git'], { cwd: dir });
     execFileSync('git', ['remote', 'add', 'file', 'file:///srv/git/r.git'], { cwd: dir });
     execFileSync('git', ['remote', 'add', 'ghe', 'https://example-org.ghe.com/o/r.git'], { cwd: dir });
+    execFileSync('git', ['remote', 'add', 'alias', 'myhost:o/r.git'], { cwd: dir });
     expect((await outboundGuard(c, 'git push origin x', dir, undefined)).allow).toBe(true);
     expect((await outboundGuard(c, 'git push file x', dir, undefined)).allow).toBe(true);
     expect((await outboundGuard(c, 'git push ghe x', dir, undefined)).allow).toBe(false);
+    // user の無い ssh の別名の host（scp の形）は網（review-34 の提案）。
+    expect((await outboundGuard(c, 'git push alias x', dir, undefined)).allow).toBe(false);
     expect((await outboundGuard(c, 'git push https://git.example.com/o/r.git x', dir, undefined)).allow).toBe(false);
     expect((await outboundGuard(c, 'git push https://github.com/o/r.git x', dir, undefined)).allow).toBe(false);
   });
