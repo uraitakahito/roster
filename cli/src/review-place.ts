@@ -8,6 +8,7 @@ import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import type { Context } from './context.ts';
 import { envOf } from './env.ts';
+import { gitEnv } from './exec.ts';
 import { alive, dropLock, lockHolder, newLockOwner, tryTakeLock } from './owned-lock.ts';
 import { TpmError } from './skill-sets.ts';
 
@@ -110,9 +111,10 @@ export const REMOTE_GIT_CONFIG = ['-c', 'credential.https://github.com.helper=',
  * GitHub と話す git に渡す環境変数。端末に名前を聞かせない（聞く相手の居ないメンバーの居場所で待たずに、すぐ落とす）。
  * 通信の跡（GIT_TRACE_CURL・GIT_CURL_VERBOSE）は渡さず、跡の字の伏せ（GIT_TRACE_REDACT）は入れたままにする: 親の環境が伏せを外していると、
  * gh が返した資格の載る Authorization の header が、跡の file か、落ちた時の誤りの文（git の stderr）に残るため（review-3 の指摘 1）。
+ * 誤りの字（資格の落ち・lock）で訳を見分けるので、言葉の設定に依らせない（gitEnv。AI-120）。
  */
 export function remoteEnv(base: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = { ...base, GIT_TERMINAL_PROMPT: '0', GIT_TRACE_REDACT: '1' };
+  const env: NodeJS.ProcessEnv = { ...gitEnv(base), GIT_TERMINAL_PROMPT: '0', GIT_TRACE_REDACT: '1' };
   delete env.GIT_TRACE_CURL;
   delete env.GIT_CURL_VERBOSE;
   return env;

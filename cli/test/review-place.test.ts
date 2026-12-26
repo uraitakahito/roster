@@ -381,7 +381,7 @@ describe('レビューの場所（t-n4j9 の段 2）', () => {
 
   test('親の環境が通信の跡を出し、字の伏せを外していても、GitHub と話す git には跡を出させず、伏せを入れる（review-3 の指摘 1）', () => {
     const env = remoteEnv({ PATH: '/bin', GIT_TRACE_CURL: '/tmp/trace', GIT_CURL_VERBOSE: '1', GIT_TRACE_REDACT: '0', GIT_TERMINAL_PROMPT: '1' });
-    expect(env).toEqual({ PATH: '/bin', GIT_TERMINAL_PROMPT: '0', GIT_TRACE_REDACT: '1' });
+    expect(env).toEqual({ PATH: '/bin', LC_MESSAGES: 'C', GIT_TERMINAL_PROMPT: '0', GIT_TRACE_REDACT: '1' });
     // 実の取り寄せにも、その環境が渡る（親の process の環境を替えて見る）。
     const { ctx } = setup();
     const envs: (NodeJS.ProcessEnv | undefined)[] = [];
