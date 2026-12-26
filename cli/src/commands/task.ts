@@ -3,12 +3,12 @@
 // - 上げる・下げる（raise・lower）は CEO の手。session（Claude Code・Codex CLI の中）からは、CEO の言葉を --ceo で写した時だけ打てる（guard も止める）。
 // - refresh は、結んだ外の課題（Jira の ABC-12・GitHub の owner/repo#12）の Key・URL・題・状態だけを読んで写す。外へは書かない。
 //   Codex CLI の囲いの中では Jira の道具を呼べないので、refresh を断る。
-// - どの命令も、会社の owner が未設定・減った時の 1 行（outbound.ts の ownersNotice）を頭に出す。
+// - どの命令も、出してよい owner の一覧が空の時・CEO でない道で変わった時の 1 行（outbound.ts の ownersNotice）を頭に出す。
 import type * as LocalIssues from '../../gen/local-issues-client/dist-types/index.js';
 import { localIssuesApi, sendOnce } from '../clients.ts';
 import type { Context } from '../context.ts';
-import { companyOwners, LOCAL_ISSUES_TIMEOUT_MS, localIssuesUrl } from '../local-issues.ts';
-import { keepOwners, ownersNotice } from '../outbound.ts';
+import { allowedOwners, LOCAL_ISSUES_TIMEOUT_MS, localIssuesUrl } from '../local-issues.ts';
+import { ownersNotice } from '../outbound.ts';
 import { rowKeyOf } from '../self.ts';
 import { insideCli } from '../session.ts';
 import { TpmError } from '../skill-sets.ts';
@@ -65,11 +65,9 @@ async function call<O>(ctx: Ctx, what: string, send: (client: LocalIssues.LocalI
   throw new TpmError(`local-issues が断りました（${sent.code}）: ${sent.message}${sent.fields.length === 0 ? '' : `（欄: ${sent.fields.join('・')}）`}`);
 }
 
-/** 頭の 1 行（会社の owner の控えを、命令のたびに取り直してから。応えなければ前の控えで出す）。 */
+/** 頭の 1 行（出してよい owner の一覧を、命令のたびに読んでから。応えなければ出さない。命令の本体が応えない訳を出す）。 */
 async function notice(ctx: Ctx): Promise<string[]> {
-  const owners = await companyOwners(ctx);
-  if (owners !== undefined) keepOwners(ctx, owners);
-  return ownersNotice(ctx);
+  return ownersNotice(ctx, await allowedOwners(ctx));
 }
 
 const time = (d: Date | undefined): string => (d === undefined ? '' : d.toISOString().replace(/\.\d{3}Z$/, 'Z'));

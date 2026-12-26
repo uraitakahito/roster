@@ -42,9 +42,8 @@ import { heavyCancel, heavyEnd, heavyHold, heavyList, heavyPermit } from './comm
 import { assign, close, newKey, roles, type AssignOptions } from './commands/tpm-side.ts';
 import { push, PUSH_EXIT } from './commands/push.ts';
 import { outboundTagGate, pushOutbound } from './outbound.ts';
-import { ownerNames, ownerSet, ownerStatus } from './commands/task-owner.ts';
+import { allowSet, ownerNames, ownerStatus } from './commands/task-owner.ts';
 import { type AddOptions, type ListOptions, taskAdd, taskLink, taskList, taskLower, taskRaise, taskRefresh, taskShow, taskStatus, taskUnlink } from './commands/task.ts';
-import { createInterface } from 'node:readline/promises';
 import { findPushFlaky } from './commands/flaky.ts';
 import { MAX_MINUTES, WATCH_MINUTES, watchGithub, watchMain, watchPr, watchTag, type WatchResult } from './commands/watch.ts';
 import { composeSkillSets, readConfigSources, skippedWarnings } from './config.ts';
@@ -68,7 +67,8 @@ import { TpmError } from './skill-sets.ts';
 import { explain } from './verbose.ts';
 import { withEnv } from './env.ts';
 import { formerNameUsed, renamedOption } from './renamed.ts';
-import { roleOf } from './self.ts';
+import { roleOf, rowKeyOf } from './self.ts';
+import { insideCli } from './session.ts';
 
 /** この file は <repo>/cli/src/program.ts にある。 */
 const root = join(import.meta.dirname, '..', '..');
@@ -296,16 +296,13 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
       process.exit(r.code);
     });
   const task = program.command('task').description('ローカルの課題（local-issues。CEO と AI だけが使う手元の課題の置き場）');
-  task.command('set-owners').description('会社の GitHub の owner の一覧（外へ出す字を、ローカルの課題に照らす的）を書き替える（CEO が自分の terminal で打つ。名は打った後に問いで受け、引数にも出力にも出さない。session からは guard が止める）')
-    .action(async () => {
-      if (process.stdin.isTTY !== true) {
-        print(['断った: roster task set-owners は、CEO が自分の terminal で打ちます（名を AI に渡さないため、標準入力が terminal の時だけ受ける）']);
+  task.command('allow-owners <names...>').description('出してよい GitHub の owner の一覧（外へ出す字を当てずに通す的）を置き換える（CEO が自分の terminal で打つ。残す名をみな打つ。container exec で local-issues.box の中の口へ送る。session からは guard が止める）')
+    .action((names: string[]) => {
+      if (rowKeyOf(process.env) !== undefined || insideCli(process.env) !== undefined) {
+        print(['断った: roster task allow-owners は、CEO が自分の terminal（Claude Code の外）で打ちます（守りを外す向きの変えを CEO の手に限るため）']);
         process.exit(1);
       }
-      const rl = createInterface({ input: process.stdin, output: process.stderr });
-      const line = await rl.question('会社の GitHub の owner（空白か , で区切る。前の一覧は置き換わる）: ');
-      rl.close();
-      const r = await ownerSet(createContext(), ownerNames(line));
+      const r = allowSet(createContext(), ownerNames(names));
       print(r.lines);
       process.exit(r.code);
     });
@@ -337,7 +334,7 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
     .action(async (key: string, options: { ceo?: string }) => print(await taskLower(createContext(), key, options)));
   task.command('refresh [key]').description('結んだ外の課題（Jira・GitHub）の Key・URL・題・状態だけを読んで写す（外へは書かない。Codex CLI の囲いの中では断る）')
     .action(async (key: string | undefined) => print(await taskRefresh(createContext(), key)));
-  task.command('owners').description('会社の GitHub の owner の一覧の数と控えの時刻を出す（名は出さない。誰でも打てる）')
+  task.command('owners').description('出してよい GitHub の owner の一覧と、最後に変えた時刻・道を出す（誰でも打てる）')
     .action(async () => {
       print(await ownerStatus(createContext()));
     });

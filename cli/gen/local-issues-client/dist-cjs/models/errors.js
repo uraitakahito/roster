@@ -97,6 +97,9 @@ class PayloadTooLarge extends LocalIssuesServiceException_1.LocalIssuesServiceEx
 exports.PayloadTooLarge = PayloadTooLarge;
 /**
  * 混んでいる・時間がかかりすぎた。少し待って送り直す。
+ *
+ * 書く操作の時間切れは、待つのをやめただけで、書き込みは終わりまで走る（書けたか分からない）。送り直す前に読んで確かめる:
+ * `CreateIssue` は送り直すと同じ課題が 2 つできうる（`ListIssues` で在るかを見る）。`UnlinkIssue` は、外れていれば 2 度目が 404。
  * @public
  */
 class Unavailable extends LocalIssuesServiceException_1.LocalIssuesServiceException {

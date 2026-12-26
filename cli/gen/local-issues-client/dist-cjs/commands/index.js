@@ -17,7 +17,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 // smithy-typescript generated code
 __exportStar(require("./CheckOutboundCommand"), exports);
 __exportStar(require("./CreateIssueCommand"), exports);
-__exportStar(require("./GetCompanyOwnersCommand"), exports);
+__exportStar(require("./GetAllowedOwnersCommand"), exports);
 __exportStar(require("./GetHealthCommand"), exports);
 __exportStar(require("./GetIssueCommand"), exports);
 __exportStar(require("./LinkIssueCommand"), exports);
@@ -25,6 +25,5 @@ __exportStar(require("./ListIssuesCommand"), exports);
 __exportStar(require("./LowerIssueCommand"), exports);
 __exportStar(require("./PutExternalRefCommand"), exports);
 __exportStar(require("./RaiseIssueCommand"), exports);
-__exportStar(require("./SetCompanyOwnersCommand"), exports);
 __exportStar(require("./UnlinkIssueCommand"), exports);
 __exportStar(require("./UpdateIssueCommand"), exports);

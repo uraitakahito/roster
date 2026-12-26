@@ -7,7 +7,7 @@ import type { BodyLengthCalculator as __BodyLengthCalculator, CheckOptionalClien
 import { type HttpAuthSchemeInputConfig, type HttpAuthSchemeResolvedConfig } from "./auth/httpAuthSchemeProvider";
 import type { CheckOutboundCommandInput, CheckOutboundCommandOutput } from "./commands/CheckOutboundCommand";
 import type { CreateIssueCommandInput, CreateIssueCommandOutput } from "./commands/CreateIssueCommand";
-import type { GetCompanyOwnersCommandInput, GetCompanyOwnersCommandOutput } from "./commands/GetCompanyOwnersCommand";
+import type { GetAllowedOwnersCommandInput, GetAllowedOwnersCommandOutput } from "./commands/GetAllowedOwnersCommand";
 import type { GetHealthCommandInput, GetHealthCommandOutput } from "./commands/GetHealthCommand";
 import type { GetIssueCommandInput, GetIssueCommandOutput } from "./commands/GetIssueCommand";
 import type { LinkIssueCommandInput, LinkIssueCommandOutput } from "./commands/LinkIssueCommand";
@@ -15,7 +15,6 @@ import type { ListIssuesCommandInput, ListIssuesCommandOutput } from "./commands
 import type { LowerIssueCommandInput, LowerIssueCommandOutput } from "./commands/LowerIssueCommand";
 import type { PutExternalRefCommandInput, PutExternalRefCommandOutput } from "./commands/PutExternalRefCommand";
 import type { RaiseIssueCommandInput, RaiseIssueCommandOutput } from "./commands/RaiseIssueCommand";
-import type { SetCompanyOwnersCommandInput, SetCompanyOwnersCommandOutput } from "./commands/SetCompanyOwnersCommand";
 import type { UnlinkIssueCommandInput, UnlinkIssueCommandOutput } from "./commands/UnlinkIssueCommand";
 import type { UpdateIssueCommandInput, UpdateIssueCommandOutput } from "./commands/UpdateIssueCommand";
 import { type ClientInputEndpointParameters, type ClientResolvedEndpointParameters, type EndpointParameters } from "./endpoint/EndpointParameters";
@@ -24,11 +23,11 @@ export { __Client };
 /**
  * @public
  */
-export type ServiceInputTypes = CheckOutboundCommandInput | CreateIssueCommandInput | GetCompanyOwnersCommandInput | GetHealthCommandInput | GetIssueCommandInput | LinkIssueCommandInput | ListIssuesCommandInput | LowerIssueCommandInput | PutExternalRefCommandInput | RaiseIssueCommandInput | SetCompanyOwnersCommandInput | UnlinkIssueCommandInput | UpdateIssueCommandInput;
+export type ServiceInputTypes = CheckOutboundCommandInput | CreateIssueCommandInput | GetAllowedOwnersCommandInput | GetHealthCommandInput | GetIssueCommandInput | LinkIssueCommandInput | ListIssuesCommandInput | LowerIssueCommandInput | PutExternalRefCommandInput | RaiseIssueCommandInput | UnlinkIssueCommandInput | UpdateIssueCommandInput;
 /**
  * @public
  */
-export type ServiceOutputTypes = CheckOutboundCommandOutput | CreateIssueCommandOutput | GetCompanyOwnersCommandOutput | GetHealthCommandOutput | GetIssueCommandOutput | LinkIssueCommandOutput | ListIssuesCommandOutput | LowerIssueCommandOutput | PutExternalRefCommandOutput | RaiseIssueCommandOutput | SetCompanyOwnersCommandOutput | UnlinkIssueCommandOutput | UpdateIssueCommandOutput;
+export type ServiceOutputTypes = CheckOutboundCommandOutput | CreateIssueCommandOutput | GetAllowedOwnersCommandOutput | GetHealthCommandOutput | GetIssueCommandOutput | LinkIssueCommandOutput | ListIssuesCommandOutput | LowerIssueCommandOutput | PutExternalRefCommandOutput | RaiseIssueCommandOutput | UnlinkIssueCommandOutput | UpdateIssueCommandOutput;
 /**
  * @public
  */

@@ -18,10 +18,10 @@ import {
   CreateIssueCommand,
 } from "./commands/CreateIssueCommand";
 import {
-  type GetCompanyOwnersCommandInput,
-  type GetCompanyOwnersCommandOutput,
-  GetCompanyOwnersCommand,
-} from "./commands/GetCompanyOwnersCommand";
+  type GetAllowedOwnersCommandInput,
+  type GetAllowedOwnersCommandOutput,
+  GetAllowedOwnersCommand,
+} from "./commands/GetAllowedOwnersCommand";
 import { type GetHealthCommandInput, type GetHealthCommandOutput, GetHealthCommand } from "./commands/GetHealthCommand";
 import { type GetIssueCommandInput, type GetIssueCommandOutput, GetIssueCommand } from "./commands/GetIssueCommand";
 import { type LinkIssueCommandInput, type LinkIssueCommandOutput, LinkIssueCommand } from "./commands/LinkIssueCommand";
@@ -46,11 +46,6 @@ import {
   RaiseIssueCommand,
 } from "./commands/RaiseIssueCommand";
 import {
-  type SetCompanyOwnersCommandInput,
-  type SetCompanyOwnersCommandOutput,
-  SetCompanyOwnersCommand,
-} from "./commands/SetCompanyOwnersCommand";
-import {
   type UnlinkIssueCommandInput,
   type UnlinkIssueCommandOutput,
   UnlinkIssueCommand,
@@ -66,7 +61,7 @@ import { paginateListIssues } from "./pagination/ListIssuesPaginator";
 const commands = {
   CheckOutboundCommand,
   CreateIssueCommand,
-  GetCompanyOwnersCommand,
+  GetAllowedOwnersCommand,
   GetHealthCommand,
   GetIssueCommand,
   LinkIssueCommand,
@@ -74,7 +69,6 @@ const commands = {
   LowerIssueCommand,
   PutExternalRefCommand,
   RaiseIssueCommand,
-  SetCompanyOwnersCommand,
   UnlinkIssueCommand,
   UpdateIssueCommand,
 };
@@ -125,21 +119,21 @@ export interface LocalIssues {
   ): void;
 
   /**
-   * @see {@link GetCompanyOwnersCommand}
+   * @see {@link GetAllowedOwnersCommand}
    */
-  getCompanyOwners(): Promise<GetCompanyOwnersCommandOutput>;
-  getCompanyOwners(
-    args: GetCompanyOwnersCommandInput,
+  getAllowedOwners(): Promise<GetAllowedOwnersCommandOutput>;
+  getAllowedOwners(
+    args: GetAllowedOwnersCommandInput,
     options?: LocalIssuesRequestOptions
-  ): Promise<GetCompanyOwnersCommandOutput>;
-  getCompanyOwners(
-    args: GetCompanyOwnersCommandInput,
-    cb: (err: any, data?: GetCompanyOwnersCommandOutput) => void
+  ): Promise<GetAllowedOwnersCommandOutput>;
+  getAllowedOwners(
+    args: GetAllowedOwnersCommandInput,
+    cb: (err: any, data?: GetAllowedOwnersCommandOutput) => void
   ): void;
-  getCompanyOwners(
-    args: GetCompanyOwnersCommandInput,
+  getAllowedOwners(
+    args: GetAllowedOwnersCommandInput,
     options: LocalIssuesRequestOptions,
-    cb: (err: any, data?: GetCompanyOwnersCommandOutput) => void
+    cb: (err: any, data?: GetAllowedOwnersCommandOutput) => void
   ): void;
 
   /**
@@ -261,23 +255,6 @@ export interface LocalIssues {
     args: RaiseIssueCommandInput,
     options: LocalIssuesRequestOptions,
     cb: (err: any, data?: RaiseIssueCommandOutput) => void
-  ): void;
-
-  /**
-   * @see {@link SetCompanyOwnersCommand}
-   */
-  setCompanyOwners(
-    args: SetCompanyOwnersCommandInput,
-    options?: LocalIssuesRequestOptions
-  ): Promise<SetCompanyOwnersCommandOutput>;
-  setCompanyOwners(
-    args: SetCompanyOwnersCommandInput,
-    cb: (err: any, data?: SetCompanyOwnersCommandOutput) => void
-  ): void;
-  setCompanyOwners(
-    args: SetCompanyOwnersCommandInput,
-    options: LocalIssuesRequestOptions,
-    cb: (err: any, data?: SetCompanyOwnersCommandOutput) => void
   ): void;
 
   /**

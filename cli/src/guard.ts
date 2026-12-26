@@ -113,7 +113,7 @@ const removesPages = (head: string): boolean =>
 
 /**
  * local-issues（手元の課題の置き場。AI-119）の口へ、GET でない要求を直に送る命令（curl・wget・httpie・xh）。口には認証が無いので、
- * session から書くのは roster task の命令だけにする（会社の owner の一覧を空にすると、外へ出す字の守りがみな黙って開く。上げる・下げるは CEO の手）。
+ * session から書くのは roster task の命令だけにする（課題を消す・上げる・下げるを直に書かれないため。上げる・下げるは CEO の手。出してよい owner の一覧は、host の口に書く操作が無い）。
  * 書く形: curl の GET・HEAD でない -X・--request と、本文を送る旗（-d・--data*・--json・-F・--form・-T・--upload-file）、wget の GET でない --method と --post-*・--body-*、
  * httpie・xh の POST・PUT・PATCH・DELETE の語と、本文の `k=v`・`k:=v`・`@file`。
  */
@@ -528,8 +528,6 @@ function pushesDefault(command: string): string[] | undefined {
 const AUDIT_START = /^roster audit start\b/;
 /** TPM 側の行を起こす命令（CEO が自分の terminal で打つ。部下の TPM メンバーは Director が roster assign --role tpm で起こす。t-wr54）。 */
 const ROSTER_START = /^roster start\b/;
-/** 会社の GitHub の owner の一覧を書き替える命令（CEO が自分の terminal で打つ。名を AI に渡さないため。AI-119 段 5）。 */
-const OWNER_SET = /^roster task set-owners\b/;
 /** 命令の前で替えると、roster task が CEO の terminal と読み違える環境変数（AI の CLI の印と名簿の Key）。 */
 const CEO_TELLS = '(?:CLAUDECODE|CODEX_THREAD_ID|ROSTER_KEY)';
 /** CEO_TELLS を消す・替える・環境を空にする形（`env -u CLAUDECODE`・`CLAUDECODE= …`・`unset ROSTER_KEY`・`env -i`）。 */
@@ -546,6 +544,23 @@ export function raisesTask(command: string): 'no-words' | 'spoof' | undefined {
   if (calls.length === 0) return undefined;
   if (CEO_SPOOF.test(command)) return 'spoof';
   return calls.some(args => !args.some(w => w === '--ceo' || w.startsWith('--ceo='))) ? 'no-words' : undefined;
+}
+
+/**
+ * 出してよい owner の一覧を変える命令か（AI-119 brief-41。守りを外す向きの変えは CEO の terminal の手に限る）。役割に依らず止める（DevOps Engineer
+ * メンバーも。環境の宣言は DevOps の container exec を通すので、ここで止める）。当てるのは実行される語だけ（字を出す・読むだけの道具の引数と、
+ * 引用の中の字は見ない。review-29 の提案）: roster の命令の `task allow-owners`（前の名 `task set-owners` も）と、local-issues の server の
+ * binary（`local-issues-server`・`/local-issues-server`）の `allowed-owners`（`container exec`・`docker exec`・`podman exec`・`sh -c` で包んだ形も）。
+ */
+export function setsAllowedOwners(command: string): boolean {
+  return [...splitCommandsMarked(command), ...scanCommand(command).marked].some((marked) => {
+    const words = marked.map(w => w.replaceAll(SUBSTITUTED, ''));
+    if (TEXT_TOOLS.has(baseName(words[0]))) return false;
+    return words.some((word, i) => (rosterScript(word) && words[i + 1] === 'task' && (words[i + 2] === 'allow-owners' || words[i + 2] === 'set-owners'))
+      || (baseName(word) === 'local-issues-server' && words[i + 1] === 'allowed-owners')
+      // 語の並びの途中の shell の -c（`container exec local-issues.box sh -c "…"`）の中も読む（頭の sh -c は splitCommands が開く）。
+      || (i > 0 && SHELLS.has(baseName(word)) && words[i + 1] === '-c' && setsAllowedOwners(words[i + 2] ?? '')));
+  });
 }
 
 /**
@@ -1273,8 +1288,8 @@ export function judge(asked: Asked): Verdict {
   if (commands.some(words => AUDIT_START.test(words.join(' ')))) {
     return { allow: false, reason: 'Auditor を起こすのは CEO です。roster audit start は、CEO が自分の手で打ちます（Auditor は TPM メンバーの回し方も見るので、TPM メンバーとメンバーは起こさない）。' };
   }
-  if (commands.some(words => OWNER_SET.test(words.join(' ')))) {
-    return { allow: false, reason: 'roster task set-owners（会社の GitHub の owner の一覧）は、CEO が自分の terminal で打ちます。名を AI に渡さないためです。数を見るだけなら roster task owners。' };
+  if (setsAllowedOwners(asked.command)) {
+    return { allow: false, reason: '出してよい owner の一覧（外へ出す字を当てずに通す的）を変えるのは、CEO が自分の terminal で打つ roster task allow-owners だけです（守りを外す向きの変えを CEO の手に限るため。DevOps Engineer メンバーの container exec … local-issues-server allowed-owners も止めます）。一覧を見るだけなら roster task owners。' };
   }
   const raised = raisesTask(asked.command);
   if (raised !== undefined) {
@@ -1324,7 +1339,7 @@ export function judge(asked: Asked): Verdict {
   }
   // (11) local-issues の口へ直に書く命令（AI-119 段 5）。役割の無い session（TPM メンバー）も止める。ROSTER_RAW=1 は効かない（守りを外す道にしない）。
   if (commands.some(words => writesLocalIssues(words.join(' ')))) {
-    return { allow: false, reason: 'local-issues（手元の課題の置き場。127.0.0.1:8811・local-issues.box）へは、GET のほかの要求を直に送りません。課題を書くのは roster task の命令、会社の owner の一覧は CEO が自分の terminal で roster task set-owners を打ちます。読むだけ（GET）は通ります。' };
+    return { allow: false, reason: 'local-issues（手元の課題の置き場。127.0.0.1:8811・local-issues.box）へは、GET のほかの要求を直に送りません。課題を書くのは roster task の命令、出してよい owner の一覧は CEO が自分の terminal で roster task allow-owners を打ちます（host の口には一覧を書く操作が無い）。読むだけ（GET）は通ります。' };
   }
   if (!asked.command.includes(RAW)) {
     const heads = commands.map(words => words.join(' '));

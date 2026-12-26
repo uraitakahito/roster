@@ -1,7 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.LowerIssue$ = exports.ListIssues$ = exports.LinkIssue$ = exports.GetIssue$ = exports.GetHealth$ = exports.GetCompanyOwners$ = exports.CreateIssue$ = exports.CheckOutbound$ = exports.ValidationExceptionField$ = exports.UpdateIssueOutput$ = exports.UpdateIssueInput$ = exports.UnlinkIssueOutput$ = exports.UnlinkIssueInput$ = exports.SetCompanyOwnersOutput$ = exports.SetCompanyOwnersInput$ = exports.RaiseIssueOutput$ = exports.RaiseIssueInput$ = exports.Raise$ = exports.PutExternalRefOutput$ = exports.PutExternalRefInput$ = exports.OutboundMatch$ = exports.LowerIssueOutput$ = exports.LowerIssueInput$ = exports.ListIssuesOutput$ = exports.ListIssuesInput$ = exports.LinkIssueOutput$ = exports.LinkIssueInput$ = exports.Link$ = exports.IssueSummary$ = exports.Issue$ = exports.GetIssueOutput$ = exports.GetIssueInput$ = exports.GetHealthOutput$ = exports.GetHealthInput$ = exports.GetCompanyOwnersOutput$ = exports.GetCompanyOwnersInput$ = exports.ExternalRef$ = exports.ExpectedWait$ = exports.CreateIssueOutput$ = exports.CreateIssueInput$ = exports.CheckOutboundOutput$ = exports.CheckOutboundInput$ = exports.errorTypeRegistries = exports.ValidationException$ = exports.Unavailable$ = exports.PayloadTooLarge$ = exports.NotFound$ = exports.InternalError$ = exports.Forbidden$ = exports.LocalIssuesServiceException$ = void 0;
-exports.UpdateIssue$ = exports.UnlinkIssue$ = exports.SetCompanyOwners$ = exports.RaiseIssue$ = exports.PutExternalRef$ = void 0;
+exports.RaiseIssue$ = exports.PutExternalRef$ = exports.LowerIssue$ = exports.ListIssues$ = exports.LinkIssue$ = exports.GetIssue$ = exports.GetHealth$ = exports.GetAllowedOwners$ = exports.CreateIssue$ = exports.CheckOutbound$ = exports.ValidationExceptionField$ = exports.UpdateIssueOutput$ = exports.UpdateIssueInput$ = exports.UnlinkIssueOutput$ = exports.UnlinkIssueInput$ = exports.RaiseIssueOutput$ = exports.RaiseIssueInput$ = exports.Raise$ = exports.PutExternalRefOutput$ = exports.PutExternalRefInput$ = exports.OutboundMatch$ = exports.LowerIssueOutput$ = exports.LowerIssueInput$ = exports.ListIssuesOutput$ = exports.ListIssuesInput$ = exports.LinkIssueOutput$ = exports.LinkIssueInput$ = exports.Link$ = exports.IssueSummary$ = exports.Issue$ = exports.GetIssueOutput$ = exports.GetIssueInput$ = exports.GetHealthOutput$ = exports.GetHealthInput$ = exports.GetAllowedOwnersOutput$ = exports.GetAllowedOwnersInput$ = exports.ExternalRef$ = exports.ExpectedWait$ = exports.CreateIssueOutput$ = exports.CreateIssueInput$ = exports.CheckOutboundOutput$ = exports.CheckOutboundInput$ = exports.errorTypeRegistries = exports.ValidationException$ = exports.Unavailable$ = exports.PayloadTooLarge$ = exports.NotFound$ = exports.InternalError$ = exports.Forbidden$ = exports.LocalIssuesServiceException$ = void 0;
+exports.UpdateIssue$ = exports.UnlinkIssue$ = void 0;
 const _CI = "CreateIssue";
 const _CII = "CreateIssueInput";
 const _CIO = "CreateIssueOutput";
@@ -11,9 +11,9 @@ const _COO = "CheckOutboundOutput";
 const _ER = "ExternalRef";
 const _EW = "ExpectedWait";
 const _F = "Forbidden";
-const _GCO = "GetCompanyOwners";
-const _GCOI = "GetCompanyOwnersInput";
-const _GCOO = "GetCompanyOwnersOutput";
+const _GAO = "GetAllowedOwners";
+const _GAOI = "GetAllowedOwnersInput";
+const _GAOO = "GetAllowedOwnersOutput";
 const _GH = "GetHealth";
 const _GHI = "GetHealthInput";
 const _GHO = "GetHealthOutput";
@@ -46,9 +46,6 @@ const _R = "Raise";
 const _RI = "RaiseIssue";
 const _RII = "RaiseIssueInput";
 const _RIO = "RaiseIssueOutput";
-const _SCO = "SetCompanyOwners";
-const _SCOI = "SetCompanyOwnersInput";
-const _SCOO = "SetCompanyOwnersOutput";
 const _U = "Unavailable";
 const _UI = "UnlinkIssue";
 const _UII = "UnlinkIssueInput";
@@ -60,6 +57,7 @@ const _VE = "ValidationException";
 const _VEF = "ValidationExceptionField";
 const _VEFL = "ValidationExceptionFieldList";
 const _a = "actor";
+const _aS = "allowedSet";
 const _at = "at";
 const _b = "body";
 const _by = "by";
@@ -89,7 +87,6 @@ const _mi = "minutes";
 const _n = "now";
 const _nT = "nextToken";
 const _o = "owners";
-const _oS = "ownersSet";
 const _p = "path";
 const _r = "repo";
 const _ra = "raised";
@@ -173,7 +170,7 @@ exports.CheckOutboundInput$ = [3, n0, _COI,
 ];
 exports.CheckOutboundOutput$ = [3, n0, _COO,
     0,
-    [_ch, _oS, _ma],
+    [_ch, _aS, _ma],
     [2, 2, () => OutboundMatches], 3
 ];
 exports.CreateIssueInput$ = [3, n0, _CII,
@@ -196,15 +193,15 @@ exports.ExternalRef$ = [3, n0, _ER,
     [_ke, _to, _u, _ti, _sta, _cA],
     [0, 0, 0, 0, 0, 5], 6
 ];
-exports.GetCompanyOwnersInput$ = [3, n0, _GCOI,
+exports.GetAllowedOwnersInput$ = [3, n0, _GAOI,
     0,
     [],
     []
 ];
-exports.GetCompanyOwnersOutput$ = [3, n0, _GCOO,
+exports.GetAllowedOwnersOutput$ = [3, n0, _GAOO,
     0,
-    [_o],
-    [64 | 0], 1
+    [_o, _uA, _uB],
+    [64 | 0, 5, 0], 1
 ];
 exports.GetHealthInput$ = [3, n0, _GHI,
     0,
@@ -301,16 +298,6 @@ exports.RaiseIssueOutput$ = [3, n0, _RIO,
     [_i],
     [() => exports.Issue$], 1
 ];
-exports.SetCompanyOwnersInput$ = [3, n0, _SCOI,
-    0,
-    [_o, _a],
-    [64 | 0, 0], 2
-];
-exports.SetCompanyOwnersOutput$ = [3, n0, _SCOO,
-    0,
-    [_o],
-    [64 | 0], 1
-];
 exports.UnlinkIssueInput$ = [3, n0, _UII,
     0,
     [_ke, _ta, _k, _a],
@@ -355,8 +342,8 @@ exports.CheckOutbound$ = [9, n0, _CO,
 exports.CreateIssue$ = [9, n0, _CI,
     { [_h]: ["POST", "/issues", 201] }, () => exports.CreateIssueInput$, () => exports.CreateIssueOutput$
 ];
-exports.GetCompanyOwners$ = [9, n0, _GCO,
-    { [_h]: ["GET", "/settings/company-owners", 200] }, () => exports.GetCompanyOwnersInput$, () => exports.GetCompanyOwnersOutput$
+exports.GetAllowedOwners$ = [9, n0, _GAO,
+    { [_h]: ["GET", "/settings/allowed-owners", 200] }, () => exports.GetAllowedOwnersInput$, () => exports.GetAllowedOwnersOutput$
 ];
 exports.GetHealth$ = [9, n0, _GH,
     { [_h]: ["GET", "/healthz", 200] }, () => exports.GetHealthInput$, () => exports.GetHealthOutput$
@@ -378,9 +365,6 @@ exports.PutExternalRef$ = [9, n0, _PER,
 ];
 exports.RaiseIssue$ = [9, n0, _RI,
     { [_h]: ["POST", "/issues/{key}/raise", 200] }, () => exports.RaiseIssueInput$, () => exports.RaiseIssueOutput$
-];
-exports.SetCompanyOwners$ = [9, n0, _SCO,
-    { [_h]: ["PUT", "/settings/company-owners", 200] }, () => exports.SetCompanyOwnersInput$, () => exports.SetCompanyOwnersOutput$
 ];
 exports.UnlinkIssue$ = [9, n0, _UI,
     { [_h]: ["POST", "/issues/{key}/unlink", 200] }, () => exports.UnlinkIssueInput$, () => exports.UnlinkIssueOutput$

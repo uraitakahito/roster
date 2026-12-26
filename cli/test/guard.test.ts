@@ -665,13 +665,32 @@ describe('Auditor を起こす命令', () => {
   });
 });
 
-describe('会社の owner の一覧を書き替える命令（roster task set-owners。AI-119）', () => {
-  test('TPM メンバーとメンバーからは止める。数を見るだけの status は通す', () => {
+describe('出してよい owner の一覧を変える命令（roster task allow-owners・container の中の CLI。AI-119 brief-41）', () => {
+  test('役割に依らず止める（DevOps Engineer メンバーの container exec も）。見るだけの owners は通す', () => {
     for (const role of [undefined, 'software-engineer', 'devops-engineer', 'staff-engineer'] as const) {
-      expect(ask('roster task set-owners', role), String(role)).toEqual({ allow: false, reason: expect.stringContaining('CEO が自分の terminal で打ちます') as string });
+      expect(ask('roster task allow-owners example-user', role), String(role)).toEqual({ allow: false, reason: expect.stringContaining('CEO が自分の terminal で打つ roster task allow-owners だけ') as string });
+      expect(ask('container exec local-issues.box /local-issues-server allowed-owners set example-user', role).allow, String(role)).toBe(false);
     }
-    for (const command of ['cd /w && roster task set-owners', 'ROSTER_RAW=1 roster task set-owners', 'sh -c "roster task set-owners"']) expect(ask(command).allow, command).toBe(false);
-    for (const command of ['roster task owners', 'echo "roster task set-owners"']) expect(ask(command, 'software-engineer').allow, command).toBe(true);
+    for (const command of [
+      'cd /w && roster task allow-owners example-user',
+      'ROSTER_RAW=1 roster task allow-owners x',
+      'sh -c "roster task allow-owners x"',
+      'node cli/src/cli.ts task allow-owners x',
+      'roster task set-owners',
+      'docker exec local-issues.box local-issues-server allowed-owners set x',
+      'podman exec -it local-issues.box /local-issues-server allowed-owners set x',
+      'container exec local-issues.box sh -c "/local-issues-server allowed-owners set x"',
+      'timeout 30 container exec local-issues.box /local-issues-server allowed-owners set x',
+    ]) expect(ask(command, 'devops-engineer').allow, command).toBe(false);
+    // 当てるのは実行される語だけ（字を出す・読むだけの道具の引数・引用の中の字は見ない。review-29 の提案）。
+    for (const command of [
+      'roster task owners',
+      'echo "roster task allow-owners x"',
+      'grep -rn "allowed-owners set" docs',
+      'container exec local-issues.box /local-issues-server --help',
+      'container logs local-issues.box',
+      'git commit -m "local-issues-server allowed-owners set の docs"',
+    ]) expect(ask(command, 'devops-engineer').allow, command).toBe(true);
   });
 
   test('roster task raise・lower は、CEO の言葉を --ceo で写した時だけ通す（AI-119 段 6）', () => {
@@ -688,22 +707,23 @@ describe('会社の owner の一覧を書き替える命令（roster task set-ow
 
   test('local-issues の口へ GET でない要求を直に送る命令は、TPM メンバーとメンバーから止める（ROSTER_RAW=1 も効かない）。GET は通す', () => {
     const writes = [
-      'curl -X PUT http://127.0.0.1:8811/settings/company-owners -d \'{"owners":[],"actor":"x"}\'',
+      'curl -X PUT http://127.0.0.1:8811/settings/allowed-owners -d \'{"owners":[]}\'',
       'curl -X POST http://localhost:8811/issues/local-1/raise',
       'curl --request=PATCH http://127.0.0.1:8811/issues/local-1',
       'curl -fsS http://127.0.0.1:8811/issues --json \'{"title":"x"}\'',
       'curl -F f=@x http://local-issues.box:8080/issues',
       'ROSTER_RAW=1 curl -X DELETE http://127.0.0.1:8811/x',
       'cd /w && curl -XPOST http://127.0.0.1:8811/check-outbound',
-      'wget --method=PUT http://127.0.0.1:8811/settings/company-owners',
+      'wget --method=PUT http://127.0.0.1:8811/settings/allowed-owners',
       'wget --post-data=x http://127.0.0.1:8811/issues',
-      'http PUT http://127.0.0.1:8811/settings/company-owners owners:=[] actor=x',
+      'http PUT http://127.0.0.1:8811/settings/allowed-owners owners:=[]',
     ];
     for (const role of [undefined, 'software-engineer'] as const) {
       for (const command of writes) expect(ask(command, role).allow, `${String(role)} ${command}`).toBe(false);
     }
     const reads = [
       'curl -fsS http://127.0.0.1:8811/healthz',
+      'curl -fsS http://127.0.0.1:8811/settings/allowed-owners',
       'curl -s -X GET http://127.0.0.1:8811/issues',
       'curl -fsS -o /tmp/b.db http://127.0.0.1:8811/api/backup',
       'curl -X POST http://127.0.0.1:8801/api/pages',

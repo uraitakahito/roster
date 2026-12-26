@@ -37,8 +37,7 @@ service LocalIssues {
         LowerIssue
         PutExternalRef
         CheckOutbound
-        GetCompanyOwners
-        SetCompanyOwners
+        GetAllowedOwners
     ]
     errors: [
         Forbidden
@@ -274,6 +273,9 @@ structure InternalError {
 }
 
 /// 混んでいる・時間がかかりすぎた。少し待って送り直す。
+///
+/// 書く操作の時間切れは、待つのをやめただけで、書き込みは終わりまで走る（書けたか分からない）。送り直す前に読んで確かめる:
+/// `CreateIssue` は送り直すと同じ課題が 2 つできうる（`ListIssues` で在るかを見る）。`UnlinkIssue` は、外れていれば 2 度目が 404。
 @error("server")
 @httpError(503)
 @retryable
@@ -641,8 +643,8 @@ operation PutExternalRef {
 
 /// 外へ出す字が、ローカルの課題を写していないかを当てる（roster の guard と push が呼ぶ）。
 ///
-/// - 当てるのは、的が会社の owner の repo（`repo` の owner が `SetCompanyOwners` の一覧に在る）か、`gist: true` の時だけ。
-///   ほかの的では当てず、`checked` が false。
+/// - 当てないのは、的が出してよい owner の repo（`repo` の owner が `GetAllowedOwners` の一覧に在る）の時だけで、`checked` が false。
+///   ほかの的（一覧に無い owner の repo・`repo` が無い・`gist: true`）と、一覧が空の時は、いつも当てる。
 /// - 当たる物: 字の中の `local-<数>`（大文字・小文字を問わない。在る課題かは問わない）と、8 字以上の課題の題（大文字・小文字を問わない）。
 /// - 字は本文で受け、記録にも DB にも残さない。答えも字を返さず、当たった課題の番号だけを返す。
 @readonly
@@ -672,18 +674,18 @@ operation CheckOutbound {
         @pattern("^[A-Za-z0-9_-]{1,39}/[A-Za-z0-9._-]{1,100}$")
         repo: String
 
-        /// owner に依らず外へ出る的（gist）。true なら、いつも当てる。
+        /// owner に依らず外へ出る的（gist）。true なら、いつも当てる（`repo` が無い時も当てる）。
         gist: Boolean
     }
 
     output := {
-        /// 当てたか（的が会社の owner か gist の時）。
+        /// 当てたか（的が出してよい owner の repo でない時）。
         @required
         checked: Boolean
 
-        /// 会社の owner の一覧が 1 つ以上在るか（空なら、gist のほかは当てない）。
+        /// 出してよい owner の一覧が 1 つ以上在るか（空なら、みなの的に当てる）。
         @required
-        ownersSet: Boolean
+        allowedSet: Boolean
 
         /// 当たった物（番号の順）。当てなかった時は空。
         @required
@@ -712,40 +714,26 @@ structure OutboundMatch {
 
 // ---- 設定 ----
 
-/// 会社の GitHub の owner の一覧を読む（小文字・名の順）。
+/// 出してよい GitHub の owner の一覧を読む（小文字・名の順）。外へ出す字を当てずに通す的（個人の repo の owner など）。
+///
+/// - この口（host の口）は読むだけ。一覧を書くのは、container の中だけの unix socket（`LOCAL_ISSUES_ADMIN_SOCKET`）と、
+///   それへ送る CLI `local-issues-server allowed-owners set <名…>` だけ（AI の session から書けないようにするため）。
+/// - 一覧の行がまだ無い時は、起こす時に環境変数 `LOCAL_ISSUES_ALLOWED_OWNERS`（`,` 区切り）の名が入る。
 @readonly
-@http(method: "GET", uri: "/settings/company-owners")
+@http(method: "GET", uri: "/settings/allowed-owners")
 @tags(["設定"])
-operation GetCompanyOwners {
+operation GetAllowedOwners {
     input := {}
 
     output := {
         @required
         owners: OwnerNames
+
+        /// 一覧を最後に変えた時刻。一覧の行が無ければ欄ごと無い。
+        updatedAt: DateTime
+
+        /// 一覧を最後に変えた道: `admin-socket`（container の中の口）か `LOCAL_ISSUES_ALLOWED_OWNERS`（起こす時の初めの値）。
+        /// 名乗りでなく道を書く（書いた人は確かめられない）。一覧の行が無ければ欄ごと無い。
+        updatedBy: String
     }
-}
-
-/// 会社の GitHub の owner の一覧を書き替える（小文字に寄せ、重なりを除く。100 まで）。
-/// CEO だけに許すのは roster の見分け。名は repo にも記録にも残さない。
-@idempotent
-@http(method: "PUT", uri: "/settings/company-owners")
-@tags(["設定"])
-operation SetCompanyOwners {
-    input := {
-        @required
-        @length(max: 100)
-        owners: OwnerNames
-
-        @required
-        actor: Actor
-    }
-
-    output := {
-        @required
-        owners: OwnerNames
-    }
-
-    errors: [
-        ValidationException
-    ]
 }

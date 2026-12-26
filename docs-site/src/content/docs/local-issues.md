@@ -1,6 +1,6 @@
 ---
 title: ローカルの課題
-description: roster task の命令（ローカルの課題を足す・読む・結ぶ・上げる・外の課題の写しを取る）と、会社の owner の一覧・外へ出す字の守り
+description: roster task の命令（ローカルの課題を足す・読む・結ぶ・上げる・外の課題の写しを取る）と、出してよい owner の一覧・外へ出す字の守り
 ---
 
 ローカルの課題は、CEO と AI だけが使う手元の課題の置き場。会話や頭の中にしか無かった細かい課題（先回りして片付けられる物・外の課題に書くまでもない物）を、番号 `local-N` で持つ。中身は [local-issues](https://uraitakahito.github.io/local-issues/)（別の repo の server。container `local-issues.box` の volume の SQLite。権限 600）が持ち、roster は生成した client で呼ぶだけで、課題の字を repo にも roster の状態の folder にも置かない。口と環境変数は [設定](/configuration/#ローカルの課題local-issues任意)。
@@ -18,12 +18,12 @@ description: roster task の命令（ローカルの課題を足す・読む・�
 | `roster task raise <番号>` | 先に始める物として上げる。`--reason <訳>` | CEO。session からは、CEO がそう言った時だけ、その言葉を `--ceo "<言葉>"` で写して打つ |
 | `roster task lower <番号>` | 上げた印を外す（上げた時の言葉も消えるので、下げた時の言葉は状態の folder の `local-issues-lowered.jsonl` に番号と一緒に残す） | CEO（`raise` と同じ） |
 | `roster task refresh [番号]` | 結んだ外の課題（Jira・GitHub）を読み、Key・URL・題・状態だけを写す。番号を書かなければ、みなの結びを写す | 誰でも（Codex CLI の囲いの中では断る） |
-| `roster task set-owners` | 会社の GitHub の owner の一覧を書き替える（名は打った後の問いで受け、引数にも出力にも出さない） | CEO の terminal だけ |
-| `roster task owners` | 会社の owner の数と控えの時刻を出す（名は出さない） | 誰でも |
+| `roster task allow-owners <名…>` | 出してよい GitHub の owner の一覧（外へ出す字を当てずに通す的）を置き換える（残す名をみな打つ）。中で `container exec local-issues.box /local-issues-server allowed-owners set <名…>` を打ち（local-issues の host の口には書く操作が無い）、今の一覧と、足した名・外した名を出す | CEO の terminal だけ（Claude Code の外。session からは guard が止め、命令も断る） |
+| `roster task owners` | 出してよい owner の一覧と、最後に変えた時刻・道（`admin-socket` か、起こす時の初めの値 `LOCAL_ISSUES_ALLOWED_OWNERS`）を出す | 誰でも |
 
 - 書いた人は、名簿の Key（roster が起こした session）で残る。名簿の Key が無ければ、AI の CLI の中は `ai`、外（CEO の terminal）は `ceo`。
 - 打った値（状態・待ち・結びの種類）は、local-issues へ送る前に確かめ、違えば訳を出して止まる。
-- どの命令も、会社の owner が未設定の時（「漏れの守りが効いていない」）と、一覧が前の控えより減った時に、頭に 1 行を出す。
+- どの命令も、出してよい owner の一覧が空の時（どの repo へ出す字も当てる）と、一覧が CEO の `roster task allow-owners` でない道で変わった時（local-issues の「最後に変えた時刻」が、CEO が書けた時刻とも初めの値とも合わない。書けた時刻は状態の folder の `allowed-owners-ceo.json` に残す。名は残さない）に、頭に 1 行を出す。
 - local-issues が応えない時は、直し方を出して止まる（container が止まっていれば `roster ask tpm`。起こすのは DevOps の手）。
 
 ## 上げる・下げるは CEO の手

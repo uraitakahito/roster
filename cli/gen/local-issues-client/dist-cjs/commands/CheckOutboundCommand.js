@@ -6,8 +6,8 @@ const schemas_0_1 = require("../schemas/schemas_0");
 /**
  * 外へ出す字が、ローカルの課題を写していないかを当てる（roster の guard と push が呼ぶ）。
  *
- * - 当てるのは、的が会社の owner の repo（`repo` の owner が `SetCompanyOwners` の一覧に在る）か、`gist: true` の時だけ。
- *   ほかの的では当てず、`checked` が false。
+ * - 当てないのは、的が出してよい owner の repo（`repo` の owner が `GetAllowedOwners` の一覧に在る）の時だけで、`checked` が false。
+ *   ほかの的（一覧に無い owner の repo・`repo` が無い・`gist: true`）と、一覧が空の時は、いつも当てる。
  * - 当たる物: 字の中の `local-<数>`（大文字・小文字を問わない。在る課題かは問わない）と、8 字以上の課題の題（大文字・小文字を問わない）。
  * - 字は本文で受け、記録にも DB にも残さない。答えも字を返さず、当たった課題の番号だけを返す。
  * @example
@@ -27,7 +27,7 @@ const schemas_0_1 = require("../schemas/schemas_0");
  * const response = await client.send(command);
  * // { // CheckOutboundOutput
  * //   checked: true || false, // required
- * //   ownersSet: true || false, // required
+ * //   allowedSet: true || false, // required
  * //   matches: [ // OutboundMatches // required
  * //     { // OutboundMatch
  * //       key: "STRING_VALUE", // required
@@ -60,6 +60,9 @@ const schemas_0_1 = require("../schemas/schemas_0");
  *
  * @throws {@link Unavailable} (server fault)
  *  混んでいる・時間がかかりすぎた。少し待って送り直す。
+ *
+ * 書く操作の時間切れは、待つのをやめただけで、書き込みは終わりまで走る（書けたか分からない）。送り直す前に読んで確かめる:
+ * `CreateIssue` は送り直すと同じ課題が 2 つできうる（`ListIssues` で在るかを見る）。`UnlinkIssue` は、外れていれば 2 度目が 404。
  *
  * @throws {@link LocalIssuesServiceException}
  * <p>Base exception class for all service exceptions from LocalIssues service.</p>

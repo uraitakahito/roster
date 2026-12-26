@@ -33,8 +33,8 @@ export function localIssuesClient(url: string, requestHandler?: HttpHandler): Lo
 
 /** 外へ出す字の当ての答え。 */
 export type Outbound =
-  | { kind: 'checked', checked: boolean, ownersSet: boolean, matches: { key: string, by: string }[] }
-  /** 応えない・混んでいる・断った（400 など）。呼ぶ側が、控えの owner の的なら止める。 */
+  | { kind: 'checked', checked: boolean, allowedSet: boolean, matches: { key: string, by: string }[] }
+  /** 応えない・混んでいる・断った（400 など）。呼ぶ側が、外へ出る命令をみな止める（commit は通す）。 */
   | { kind: 'unknown', reason: string };
 
 /** CheckOutbound を 1 度だけ送る（送り直さない。答えの字は返さない物なので、記録に書いてよい）。 */
@@ -46,30 +46,61 @@ export async function checkOutbound(ctx: Pick<Context, 'env' | 'clients'>, input
     { server: 'local-issues', wait: LOCAL_ISSUES_TIMEOUT_MS, outdated: 'local-issues が CheckOutbound を持たない（local-issues の版が古い）' },
   );
   if (sent.kind === 'ok') {
-    return { kind: 'checked', checked: sent.out.checked ?? false, ownersSet: sent.out.ownersSet ?? false, matches: (sent.out.matches ?? []).map(m => ({ key: m.key ?? '', by: m.by ?? '' })) };
+    return { kind: 'checked', checked: sent.out.checked ?? false, allowedSet: sent.out.allowedSet ?? false, matches: (sent.out.matches ?? []).map(m => ({ key: m.key ?? '', by: m.by ?? '' })) };
   }
   return { kind: 'unknown', reason: sent.kind === 'down' ? 'local-issues が応えない' : `local-issues が断った（${sent.code}）` };
 }
 
-/** 会社の GitHub の owner の一覧を読む（控えを取り直す時に使う）。読めなければ undefined。 */
-export async function companyOwners(ctx: Pick<Context, 'env' | 'clients'>): Promise<string[] | undefined> {
-  const url = localIssuesUrl(ctx);
-  const sent = await sendOnce(
-    () => ctx.clients.localIssues(url),
-    (client, options) => client.send(new (localIssuesApi().GetCompanyOwnersCommand)({}), options),
-    { server: 'local-issues', wait: LOCAL_ISSUES_TIMEOUT_MS, outdated: 'local-issues が GetCompanyOwners を持たない（local-issues の版が古い）' },
-  );
-  return sent.kind === 'ok' ? [...(sent.out.owners ?? [])] : undefined;
+/** 出してよい owner の一覧と、最後に変えた時刻・道（`admin-socket` か `LOCAL_ISSUES_ALLOWED_OWNERS`。行が無ければ無い）。 */
+export interface AllowedOwners {
+  owners: string[]
+  updatedAt?: string
+  updatedBy?: string
 }
 
-/** 会社の GitHub の owner の一覧を書き替える（CEO の terminal の roster task set-owners だけが呼ぶ）。書けた数か、断った訳。 */
-export async function setCompanyOwners(ctx: Pick<Context, 'env' | 'clients'>, owners: string[]): Promise<{ kind: 'ok', owners: string[] } | { kind: 'failed', reason: string }> {
+/** 出してよい GitHub の owner の一覧を読む（host の口の GET。誰でも読める）。読めなければ undefined。 */
+export async function allowedOwners(ctx: Pick<Context, 'env' | 'clients'>): Promise<AllowedOwners | undefined> {
   const url = localIssuesUrl(ctx);
   const sent = await sendOnce(
     () => ctx.clients.localIssues(url),
-    (client, options) => client.send(new (localIssuesApi().SetCompanyOwnersCommand)({ owners, actor: 'ceo' }), options),
-    { server: 'local-issues', wait: LOCAL_ISSUES_TIMEOUT_MS, outdated: 'local-issues が SetCompanyOwners を持たない（local-issues の版が古い）' },
+    (client, options) => client.send(new (localIssuesApi().GetAllowedOwnersCommand)({}), options),
+    { server: 'local-issues', wait: LOCAL_ISSUES_TIMEOUT_MS, outdated: 'local-issues が GetAllowedOwners を持たない（local-issues の版が 0.2.0 より古い）' },
   );
-  if (sent.kind === 'ok') return { kind: 'ok', owners: [...(sent.out.owners ?? [])] };
-  return { kind: 'failed', reason: sent.kind === 'down' ? `local-issues（${url}）が応えない` : `local-issues が断った（${sent.code} ${sent.message}）` };
+  if (sent.kind !== 'ok') return undefined;
+  return {
+    owners: [...(sent.out.owners ?? [])],
+    ...(sent.out.updatedAt === undefined ? {} : { updatedAt: sent.out.updatedAt.toISOString() }),
+    ...(sent.out.updatedBy === undefined ? {} : { updatedBy: sent.out.updatedBy }),
+  };
+}
+
+/** local-issues の container の名（local-issues の docs の run.md の起こし方）。 */
+export const LOCAL_ISSUES_BOX = 'local-issues.box';
+
+/** 一覧を置き換えた答え（前の一覧・今の一覧・書いた時刻）。 */
+export type AllowedSet =
+  | { kind: 'ok', before: string[], owners: string[], updatedAt: string }
+  | { kind: 'failed', reason: string };
+
+/**
+ * 出してよい owner の一覧を置き換える（CEO の terminal の roster task allow-owners だけが呼ぶ）。host の口に書く操作は無いので、
+ * container の中の CLI を `container exec` で打つ（local-issues の run.md の「出してよい owner の一覧」）。
+ */
+export function setAllowedOwners(ctx: Pick<Context, 'exec'>, owners: string[]): AllowedSet {
+  const r = ctx.exec('container', ['exec', LOCAL_ISSUES_BOX, '/local-issues-server', 'allowed-owners', 'set', ...owners], { timeout: 30_000 });
+  if (r.status !== 0) {
+    const why = `${r.stderr}${r.stdout}`.trim().split('\n').at(-1) ?? '';
+    return { kind: 'failed', reason: `container exec ${LOCAL_ISSUES_BOX} が落ちた（終了 ${r.status}${why === '' ? '' : `: ${why}`}）` };
+  }
+  try {
+    const got = JSON.parse(r.stdout) as { before?: unknown, owners?: unknown, updatedAt?: unknown };
+    const names = (v: unknown): string[] | undefined => (Array.isArray(v) && v.every(n => typeof n === 'string') ? v : undefined);
+    const before = names(got.before);
+    const now = names(got.owners);
+    if (before === undefined || now === undefined || typeof got.updatedAt !== 'string') throw new Error('欄が足りない');
+    return { kind: 'ok', before, owners: now, updatedAt: got.updatedAt };
+  }
+  catch {
+    return { kind: 'failed', reason: '書いた答えを読めない（local-issues の版が 0.2.0 か確かめる。書けたかは roster task owners で見る）' };
+  }
 }
