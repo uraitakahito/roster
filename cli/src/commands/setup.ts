@@ -409,7 +409,7 @@ export const STOPWATCH_VIEW_LINK = 'http://127.0.0.1:8820';
 export const FOUR_KEYS_VIEW_LINK = 'http://127.0.0.1:8821';
 
 /**
- * 上の帯と相関図のセッションのパネルから token-usage-view（使用量の画面）を開く link の頭（lightboard 1.19.0 の `<頭>_TOKEN_USAGE_VIEW_LINK_URL`。AI-118）。
+ * 上の帯と時系列の画面のセッションのパネルから token-usage-view（使用量の画面）を開く link の頭（lightboard 1.19.0 の `<頭>_TOKEN_USAGE_VIEW_LINK_URL`。AI-118）。
  * stopwatch-view・four-keys-view と同じく lightboard が既定を持たないので、いつも token-usage-view の口（8822）を渡す。
  * lightboard は知らない設定の名を読まないので、前の版に渡しても害は無い。
  */

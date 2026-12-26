@@ -167,7 +167,7 @@ export function collect(ctx: Context, key: string, window?: { from: string, to: 
 const esc = (text: string): string => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 
 /**
- * 行ごとのセッションの欄（HTML）。メンバーの分かる行は、その時刻にそのメンバーを務めていた castlist のセッションを、相関図のパネルへの link で出す。
+ * 行ごとのセッションの欄（HTML）。メンバーの分かる行は、その時刻にそのメンバーを務めていた castlist のセッションを、時系列の画面のパネルへの link で出す。
  * castlist が止まっていれば、その後の行には聞かずに「castlist に聞けない」と書く（ページは置く）。聞けなかった訳は、初めの 1 つを返す。
  */
 async function sessionCells(ctx: Context, url: string, events: TimelineEvent[]): Promise<{ cells: string[], failed?: string }> {
@@ -279,7 +279,7 @@ export async function incidentTimeline(ctx: Context, target: string, options: { 
   const sessions = castlist === undefined ? undefined : await sessionCells(ctx, castlist, events);
   if (castlist !== undefined) {
     const failed = sessions?.failed === undefined ? '' : `聞けなかった行がある: ${sessions.failed}`;
-    lead.push(`セッションの欄は、castlist（${castlist}）に、その時刻にそのメンバー（課題のメンバーは課題の Key、TPM メンバーは tpm）を務めていたセッションを聞いた答え（名は、画面のサーバー lightboard の相関図のパネルへの link）。${failed}`);
+    lead.push(`セッションの欄は、castlist（${castlist}）に、その時刻にそのメンバー（課題のメンバーは課題の Key、TPM メンバーは tpm）を務めていたセッションを聞いた答え（名は、画面のサーバー lightboard の時系列の画面のパネルへの link）。${failed}`);
   }
   const { url } = await putPage(ctx, { text: render(title, lead, events, sessions?.cells) }, 'timeline', key);
   if (incident !== undefined) writeIncident(ctx, { ...incident, timeline: url });

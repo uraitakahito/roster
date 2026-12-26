@@ -101,10 +101,10 @@ function auditorWorld(url = fake.url): { w: World, auditor: Context } {
   return { w, auditor: { ...base, env: { ...base.env, ROSTER_KEY: 'audit', ROSTER_ROLE: 'auditor' } } };
 }
 
-// セッションのパネル（相関図）は、castlist でなく、画面のサーバー（lightboard）にある（castlist は 2.0.0 から画面を持たない）。
+// セッションのパネル（時系列の画面）は、castlist でなく、画面のサーバー（lightboard）にある（castlist は 2.0.0 から画面を持たない）。
 const page = (url: string): string => `${CALLBOARD_URL}${url}`;
-/** セッションのパネル（相関図の `?session=<id>`）の URL。 */
-const sessionPage = (id: string): string => page(`/graph/network?session=${id}`);
+/** セッションのパネル（時系列の画面の `?session=<id>`）の URL。 */
+const sessionPage = (id: string): string => page(`/timeline?session=${id}`);
 
 describe('命令の一覧', () => {
   test('roster castlist find・show・lineage・events・settings が命令の木と COMMANDS に在る', () => {
@@ -117,7 +117,7 @@ describe('命令の一覧', () => {
 });
 
 describe('roster castlist find', () => {
-  test('ListSessions で聞き、行ごとに相関図のパネルの URL を出す（状態・退き方・model と effort も 1 行に）', async () => {
+  test('ListSessions で聞き、行ごとに時系列の画面のパネルの URL を出す（状態・退き方・model と effort も 1 行に）', async () => {
     const { w, auditor } = auditorWorld();
     const p = w.project;
     const a = await seed(w, 't-f1nd-swe', { 'tpm.project': p, 'tpm.key': 't-f1nd', 'tpm.role': 'software-engineer' }, '2026-11-20T11:10:00.000Z', '2026-11-20T11:40:00.000Z');
@@ -128,7 +128,7 @@ describe('roster castlist find', () => {
     const sent = since();
     expect(sent.map(r => [r.method, r.path])).toEqual([['GET', '/api/sessions']]);
     expect(sent[0]?.query).toEqual({ label: ['tpm.key:t-f1nd', 'tpm.role:software-engineer'] });
-    const rows = out.filter(l => l.includes('/graph/network?session='));
+    const rows = out.filter(l => l.includes('/timeline?session='));
     expect(rows).toHaveLength(2);
     expect(rows[0]).toMatch(new RegExp(`^${a.name.replaceAll('.', '\\.')}\\b`));
     expect(rows[0]?.endsWith(sessionPage(a.id))).toBe(true);
@@ -154,7 +154,7 @@ describe('roster castlist find', () => {
     expect(second.some(l => l.endsWith(sessionPage(b.id)))).toBe(true);
     expect(second.join('\n')).not.toContain('--after');
     const none = await castlistFind(auditor, { label: ['tpm.key:t-none'] });
-    expect(none.some(l => l.includes('/graph/network?session='))).toBe(false);
+    expect(none.some(l => l.includes('/timeline?session='))).toBe(false);
     expect(none.join('\n')).toContain('当たるセッションは無い');
   });
 
@@ -256,7 +256,7 @@ describe('roster castlist events', () => {
     const since = mark();
     const out = await castlistEvents(auditor, { type: ['exited', 'cleared'], session: a.id, from: '2026-11-20T11:00:00Z', to: '2026-11-20T12:00:00Z', limit: '10' });
     expect(since().map(r => [r.method, r.path])).toEqual([['GET', '/api/events']]);
-    const rows = out.filter(l => l.includes('/graph/network?session='));
+    const rows = out.filter(l => l.includes('/timeline?session='));
     expect(rows).toHaveLength(1);
     expect(rows[0]).toContain('2026-11-20T11:30:00.000Z');
     expect(rows[0]).toContain(a.name);
@@ -347,7 +347,7 @@ describe('読むだけ', () => {
     expect((JSON.parse(json.stdout) as { sessions: unknown[] }).sessions).toHaveLength(1);
     const events = await run(['events', '--type', 'entered', '--type', 'exited', '--limit', '1']);
     expect(events.status).toBe(0);
-    expect(events.stdout).toContain('/graph/network?session=');
+    expect(events.stdout).toContain('/timeline?session=');
     // 旗は --session だけ（前の名 --actor は受けない）。
     for (const command of ['events', 'settings']) {
       expect((await run([command, '--session', seeded.id, '--json'])).status).toBe(0);
@@ -375,7 +375,7 @@ describe('roster incident timeline のセッションの欄', () => {
     return html.split('<tr').find(r => r.includes(`<br>${hms}</td>`)) ?? '';
   }
 
-  test('行ごとに、その時刻にそのメンバーを務めていた castlist のセッションを、相関図のパネルへの link で出す', async () => {
+  test('行ごとに、その時刻にそのメンバーを務めていた castlist のセッションを、時系列の画面のパネルへの link で出す', async () => {
     const w = world({ castlist: fake.url });
     const labels = { 'tpm.project': w.project, 'tpm.org': basename(w.tpm.state.dir), 'tpm.key': 't-tl01', 'tpm.role': 'software-engineer' };
     const before = await seed(w, 't-tl01-swe', labels, '2026-11-20T11:59:00.000Z', '2026-11-20T12:01:30.000Z');

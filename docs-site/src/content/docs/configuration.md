@@ -354,7 +354,7 @@ export ROSTER_EFFORT=medium
 | 環境変数 | 決める物 | 無いとき |
 |---|---|---|
 | `ROSTER_CASTLIST_URL` | castlist の URL（`http://127.0.0.1:<port>` か `http://localhost:<port>`） | 設定の `castlist`。それも無ければ、castlist に何も送らない |
-| `ROSTER_CALLBOARD_URL` | 画面のサーバー（lightboard。変数の名は前の画面のサーバー callboard の名のまま）の URL（同じ形）。`roster castlist …` と `roster incident timeline` が出す、セッションのパネル（相関図）の URL の頭になる（roster は画面のサーバーに何も送らない） | `http://127.0.0.1:8803` |
+| `ROSTER_CALLBOARD_URL` | 画面のサーバー（lightboard。変数の名は前の画面のサーバー callboard の名のまま）の URL（同じ形）。`roster castlist …` と `roster incident timeline` が出す、セッションのパネル（時系列の画面）の URL の頭になる（roster は画面のサーバーに何も送らない） | `http://127.0.0.1:8803` |
 
 - `roster` は castlist に、castlist 1.0.0 からの API（`/api/…`）で送る。送るのは、定義から生成した client（[開発](/development/#生成した-clientcastlistmessage-records-の定義から)）。
 - `roster report review`・`roster report done`・`roster report merged`・`roster report incident` は、仕事の出来事を castlist の仕事の表（castlist 3.1.0 から）にも送る。送れなかった行は状態の folder の `work/pending.jsonc` に控えて後で送り直し、castlist が断った行は `work-refused.jsonl` に残す（[メンバーのあいだの決まり](/protocol/#仕事の出来事)）。
@@ -420,7 +420,7 @@ castlist 5.1.0 から、castlist は使用量・出来事・仕事の表を、�
 | `four-keys-url` | 渡さない | **古い欄**。four-keys の聞く先（形は上と同じ）。lightboard 1.17.0 は Four Keys の画面を four-keys-view に移し、`<頭>_FOUR_KEYS_URL` を読まないので、roster は書いてあっても渡さない（AI-114）。欄は受け、形も今までどおり見て、`roster setup` が段 7 の行に古い欄の注を 1 行出す。誤りにしないのは、設定と roster の版を揃えて替える順の縛りを作らず、戻しも易しくするため。設定から消してよい |
 
 - `<頭>` は画面のサーバーの環境変数の頭で、今の lightboard では `LIGHTBOARD`（`cli/src/board.ts` の表の `envPrefix`）。
-- 上の帯から stopwatch-view を開く link の頭（`<頭>_STOPWATCH_VIEW_LINK_URL=http://127.0.0.1:8820`。lightboard 1.10.0 から）と four-keys-view を開く link の頭（`<頭>_FOUR_KEYS_VIEW_LINK_URL=http://127.0.0.1:8821`。lightboard 1.16.1 から）と、上の帯と相関図のセッションのパネルから token-usage-view を開く link の頭（`<頭>_TOKEN_USAGE_VIEW_LINK_URL=http://127.0.0.1:8822`。lightboard 1.19.0 から）と、上の帯から local-issues-view を開く link の頭（`<頭>_LOCAL_ISSUES_VIEW_LINK_URL=http://127.0.0.1:8823`。lightboard 1.24.0 から）は、この欄に無く、いつも渡す（heptascope・authzdesk の link と同じく、入れていない環境でも出る。[運用](/operations/#画面のサーバーlightboard)の「link の頭」）。
+- 上の帯から stopwatch-view を開く link の頭（`<頭>_STOPWATCH_VIEW_LINK_URL=http://127.0.0.1:8820`。lightboard 1.10.0 から）と four-keys-view を開く link の頭（`<頭>_FOUR_KEYS_VIEW_LINK_URL=http://127.0.0.1:8821`。lightboard 1.16.1 から）と、上の帯と時系列の画面のセッションのパネルから token-usage-view を開く link の頭（`<頭>_TOKEN_USAGE_VIEW_LINK_URL=http://127.0.0.1:8822`。lightboard 1.19.0 から）と、上の帯から local-issues-view を開く link の頭（`<頭>_LOCAL_ISSUES_VIEW_LINK_URL=http://127.0.0.1:8823`。lightboard 1.24.0 から）は、この欄に無く、いつも渡す（heptascope・authzdesk の link と同じく、入れていない環境でも出る。[運用](/operations/#画面のサーバーlightboard)の「link の頭」）。
 - 任意の聞く先の actions-stopwatch は、書いた時だけ lightboard に渡す（入口の確かめ（段 9）は `/api/home` の必ず要る 3 つを 1 つずつ見るので、任意の物が通っても、必ず要る物の落ちを見逃さない）。
 - 知らない欄・形の違う値は、設定を読む時に誤りで止まる。
 - 直下の folder の設定に書いた値は読まない（`castlist` と同じ）。
