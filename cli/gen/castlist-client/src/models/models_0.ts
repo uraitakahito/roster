@@ -516,7 +516,7 @@ export interface FrameField {
    * 束ねる時のまとめ方（`sum` などの字か、`\{"ratio": [分子, 分母]\}`）。
    * @public
    */
-  agg?: __DocumentType | undefined;
+  aggregate?: __DocumentType | undefined;
 
   /**
    * 数を見せる時の小数の桁（数 n なら n 桁に固定、`\{"min": n, "max": m\}` なら n 桁から m 桁）。
