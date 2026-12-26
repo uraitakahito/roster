@@ -21,7 +21,7 @@ description: roster task の命令（ローカルの課題を足す・読む・�
 | `roster task set-owners` | 会社の GitHub の owner の一覧を書き替える（名は打った後の問いで受け、引数にも出力にも出さない） | CEO の terminal だけ |
 | `roster task owners` | 会社の owner の数と控えの時刻を出す（名は出さない） | 誰でも |
 
-- 書いた人は、CEO の terminal なら `ceo`、session なら名簿の Key（TPM 側は Key、無ければ `tpm`）で残る。
+- 書いた人は、CEO の terminal なら `ceo`、session なら名簿の Key（roster が起こしていない session は `ai`）で残る。
 - どの命令も、会社の owner が未設定の時（「漏れの守りが効いていない」）と、一覧が前の控えより減った時に、頭に 1 行を出す。
 - local-issues が応えない時は、直し方を出して止まる（container が止まっていれば `roster ask tpm`。起こすのは DevOps の手）。
 

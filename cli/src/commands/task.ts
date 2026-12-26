@@ -35,10 +35,10 @@ const STATUS_IN: Record<string, string> = {
 /** 結びの種類。 */
 const KINDS: Record<string, string> = { related: '関わる', part_of: '分けた一部', blocked_by: '待たされる' };
 
-/** 書いた人の名（CEO の terminal は ceo、session は名簿の Key か tpm）。 */
+/** 書いた人の名（CEO の terminal は ceo、session は名簿の Key。roster が起こしていない session は ai）。 */
 export function actorOf(env: NodeJS.ProcessEnv): string {
   if (insideCli(env) === undefined) return 'ceo';
-  return rowKeyOf(env) ?? 'tpm';
+  return rowKeyOf(env) ?? 'ai';
 }
 
 /** 打った字の状態を、local-issues の字にする。 */
