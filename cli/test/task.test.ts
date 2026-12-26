@@ -58,7 +58,7 @@ async function fake(): Promise<Fake> {
         i.updatedAt = now();
         i.updatedBy = String(body.actor);
       };
-      if (url.pathname === '/settings/company-owners') return json({ owners: f.owners });
+      if (url.pathname === '/settings/allowed-owners') return json({ owners: f.owners });
       if (url.pathname === '/issues' && req.method === 'POST') {
         const at = now();
         const i: Issue = { key: `local-${f.issues.length + 1}`, title: String(body.title), body: typeof body.body === 'string' ? body.body : '', status: typeof body.status === 'string' ? body.status : 'todo', createdAt: at, createdBy: String(body.actor), updatedAt: at, updatedBy: String(body.actor), links: [] };
@@ -140,7 +140,7 @@ function ctx(f: Fake, env: NodeJS.ProcessEnv = {}, calls: Call[] = []): Ctx {
   return {
     env: { ROSTER_LOCAL_ISSUES_URL: f.url, ...env },
     clients: { localIssues: (u: string) => localIssuesClient(u) } as Context['clients'],
-    state: new State(dir),
+    state: new State(join(dir, 'org')),
     now: () => new Date('2026-12-26T00:00:00.000Z'),
     exec: fakeExec(calls),
   };
@@ -243,7 +243,7 @@ describe('roster task', () => {
     await expect(taskLink(c, 'local-1', 'local-2', 'foo')).rejects.toThrow(/--kind は/);
     await expect(taskUnlink(c, 'local-1', 'local-2', 'foo')).rejects.toThrow(/--kind は/);
     await expect(taskStatus(c, 'local-1', 'later')).rejects.toThrow(/状態は/);
-    expect(f.seen.filter(s => s.path !== 'GET /settings/company-owners')).toEqual([]);
+    expect(f.seen.filter(s => s.path !== 'GET /settings/allowed-owners')).toEqual([]);
   });
 
   test('lower は CEO の言葉を状態の folder に残す（review-23 の指摘 3）', async () => {
@@ -271,12 +271,12 @@ describe('roster task', () => {
     expect(out.find(l => l.startsWith('写せない: x-1'))).toMatch(/外の課題の Key ではありません/);
   });
 
-  test('会社の owner が未設定なら、どの命令も頭に 1 行を出す', async () => {
+  test('出してよい owner の一覧が空なら、どの命令も頭に 1 行を出す', async () => {
     const f = await fake();
     f.owners = [];
     const c = ctx(f);
-    expect((await taskAdd(c, '題', {}))[0]).toMatch(/^注意: 会社の owner が未設定/);
-    expect((await taskList(c, {}))[0]).toMatch(/^注意: 会社の owner が未設定/);
+    expect((await taskAdd(c, '題', {}))[0]).toMatch(/^注意: 出してよい owner の一覧が空/);
+    expect((await taskList(c, {}))[0]).toMatch(/^注意: 出してよい owner の一覧が空/);
   });
 
   test('local-issues が応えない時は、直し方を出して止まる', async () => {

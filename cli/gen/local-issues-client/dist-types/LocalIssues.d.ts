@@ -1,7 +1,7 @@
 import type { HttpHandlerOptions as __HttpHandlerOptions, MetricsRecorder as __MetricsRecorder, PaginationConfiguration, Paginator } from "@smithy/types";
 import { type CheckOutboundCommandInput, type CheckOutboundCommandOutput } from "./commands/CheckOutboundCommand";
 import { type CreateIssueCommandInput, type CreateIssueCommandOutput } from "./commands/CreateIssueCommand";
-import { type GetCompanyOwnersCommandInput, type GetCompanyOwnersCommandOutput } from "./commands/GetCompanyOwnersCommand";
+import { type GetAllowedOwnersCommandInput, type GetAllowedOwnersCommandOutput } from "./commands/GetAllowedOwnersCommand";
 import { type GetHealthCommandInput, type GetHealthCommandOutput } from "./commands/GetHealthCommand";
 import { type GetIssueCommandInput, type GetIssueCommandOutput } from "./commands/GetIssueCommand";
 import { type LinkIssueCommandInput, type LinkIssueCommandOutput } from "./commands/LinkIssueCommand";
@@ -9,7 +9,6 @@ import { type ListIssuesCommandInput, type ListIssuesCommandOutput } from "./com
 import { type LowerIssueCommandInput, type LowerIssueCommandOutput } from "./commands/LowerIssueCommand";
 import { type PutExternalRefCommandInput, type PutExternalRefCommandOutput } from "./commands/PutExternalRefCommand";
 import { type RaiseIssueCommandInput, type RaiseIssueCommandOutput } from "./commands/RaiseIssueCommand";
-import { type SetCompanyOwnersCommandInput, type SetCompanyOwnersCommandOutput } from "./commands/SetCompanyOwnersCommand";
 import { type UnlinkIssueCommandInput, type UnlinkIssueCommandOutput } from "./commands/UnlinkIssueCommand";
 import { type UpdateIssueCommandInput, type UpdateIssueCommandOutput } from "./commands/UpdateIssueCommand";
 import { LocalIssuesClient } from "./LocalIssuesClient";
@@ -33,12 +32,12 @@ export interface LocalIssues {
     createIssue(args: CreateIssueCommandInput, cb: (err: any, data?: CreateIssueCommandOutput) => void): void;
     createIssue(args: CreateIssueCommandInput, options: LocalIssuesRequestOptions, cb: (err: any, data?: CreateIssueCommandOutput) => void): void;
     /**
-     * @see {@link GetCompanyOwnersCommand}
+     * @see {@link GetAllowedOwnersCommand}
      */
-    getCompanyOwners(): Promise<GetCompanyOwnersCommandOutput>;
-    getCompanyOwners(args: GetCompanyOwnersCommandInput, options?: LocalIssuesRequestOptions): Promise<GetCompanyOwnersCommandOutput>;
-    getCompanyOwners(args: GetCompanyOwnersCommandInput, cb: (err: any, data?: GetCompanyOwnersCommandOutput) => void): void;
-    getCompanyOwners(args: GetCompanyOwnersCommandInput, options: LocalIssuesRequestOptions, cb: (err: any, data?: GetCompanyOwnersCommandOutput) => void): void;
+    getAllowedOwners(): Promise<GetAllowedOwnersCommandOutput>;
+    getAllowedOwners(args: GetAllowedOwnersCommandInput, options?: LocalIssuesRequestOptions): Promise<GetAllowedOwnersCommandOutput>;
+    getAllowedOwners(args: GetAllowedOwnersCommandInput, cb: (err: any, data?: GetAllowedOwnersCommandOutput) => void): void;
+    getAllowedOwners(args: GetAllowedOwnersCommandInput, options: LocalIssuesRequestOptions, cb: (err: any, data?: GetAllowedOwnersCommandOutput) => void): void;
     /**
      * @see {@link GetHealthCommand}
      */
@@ -83,12 +82,6 @@ export interface LocalIssues {
     raiseIssue(args: RaiseIssueCommandInput, options?: LocalIssuesRequestOptions): Promise<RaiseIssueCommandOutput>;
     raiseIssue(args: RaiseIssueCommandInput, cb: (err: any, data?: RaiseIssueCommandOutput) => void): void;
     raiseIssue(args: RaiseIssueCommandInput, options: LocalIssuesRequestOptions, cb: (err: any, data?: RaiseIssueCommandOutput) => void): void;
-    /**
-     * @see {@link SetCompanyOwnersCommand}
-     */
-    setCompanyOwners(args: SetCompanyOwnersCommandInput, options?: LocalIssuesRequestOptions): Promise<SetCompanyOwnersCommandOutput>;
-    setCompanyOwners(args: SetCompanyOwnersCommandInput, cb: (err: any, data?: SetCompanyOwnersCommandOutput) => void): void;
-    setCompanyOwners(args: SetCompanyOwnersCommandInput, options: LocalIssuesRequestOptions, cb: (err: any, data?: SetCompanyOwnersCommandOutput) => void): void;
     /**
      * @see {@link UnlinkIssueCommand}
      */

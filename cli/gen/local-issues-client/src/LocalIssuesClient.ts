@@ -61,7 +61,7 @@ import {
 } from "./auth/httpAuthSchemeProvider";
 import type { CheckOutboundCommandInput, CheckOutboundCommandOutput } from "./commands/CheckOutboundCommand";
 import type { CreateIssueCommandInput, CreateIssueCommandOutput } from "./commands/CreateIssueCommand";
-import type { GetCompanyOwnersCommandInput, GetCompanyOwnersCommandOutput } from "./commands/GetCompanyOwnersCommand";
+import type { GetAllowedOwnersCommandInput, GetAllowedOwnersCommandOutput } from "./commands/GetAllowedOwnersCommand";
 import type { GetHealthCommandInput, GetHealthCommandOutput } from "./commands/GetHealthCommand";
 import type { GetIssueCommandInput, GetIssueCommandOutput } from "./commands/GetIssueCommand";
 import type { LinkIssueCommandInput, LinkIssueCommandOutput } from "./commands/LinkIssueCommand";
@@ -69,7 +69,6 @@ import type { ListIssuesCommandInput, ListIssuesCommandOutput } from "./commands
 import type { LowerIssueCommandInput, LowerIssueCommandOutput } from "./commands/LowerIssueCommand";
 import type { PutExternalRefCommandInput, PutExternalRefCommandOutput } from "./commands/PutExternalRefCommand";
 import type { RaiseIssueCommandInput, RaiseIssueCommandOutput } from "./commands/RaiseIssueCommand";
-import type { SetCompanyOwnersCommandInput, SetCompanyOwnersCommandOutput } from "./commands/SetCompanyOwnersCommand";
 import type { UnlinkIssueCommandInput, UnlinkIssueCommandOutput } from "./commands/UnlinkIssueCommand";
 import type { UpdateIssueCommandInput, UpdateIssueCommandOutput } from "./commands/UpdateIssueCommand";
 import {
@@ -89,7 +88,7 @@ export { __Client };
 export type ServiceInputTypes =
   | CheckOutboundCommandInput
   | CreateIssueCommandInput
-  | GetCompanyOwnersCommandInput
+  | GetAllowedOwnersCommandInput
   | GetHealthCommandInput
   | GetIssueCommandInput
   | LinkIssueCommandInput
@@ -97,7 +96,6 @@ export type ServiceInputTypes =
   | LowerIssueCommandInput
   | PutExternalRefCommandInput
   | RaiseIssueCommandInput
-  | SetCompanyOwnersCommandInput
   | UnlinkIssueCommandInput
   | UpdateIssueCommandInput;
 
@@ -107,7 +105,7 @@ export type ServiceInputTypes =
 export type ServiceOutputTypes =
   | CheckOutboundCommandOutput
   | CreateIssueCommandOutput
-  | GetCompanyOwnersCommandOutput
+  | GetAllowedOwnersCommandOutput
   | GetHealthCommandOutput
   | GetIssueCommandOutput
   | LinkIssueCommandOutput
@@ -115,7 +113,6 @@ export type ServiceOutputTypes =
   | LowerIssueCommandOutput
   | PutExternalRefCommandOutput
   | RaiseIssueCommandOutput
-  | SetCompanyOwnersCommandOutput
   | UnlinkIssueCommandOutput
   | UpdateIssueCommandOutput;
 

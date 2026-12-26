@@ -133,7 +133,7 @@ export const COMMANDS = [
   'mail prompt',
   'mail left',
   'four-keys backfill',
-  'task set-owners',
+  'task allow-owners',
   'task owners',
   'task add',
   'task show',

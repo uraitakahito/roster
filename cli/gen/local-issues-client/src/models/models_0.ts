@@ -34,7 +34,7 @@ export interface CheckOutboundInput {
   repo?: string | undefined;
 
   /**
-   * owner に依らず外へ出る的（gist）。true なら、いつも当てる。
+   * owner に依らず外へ出る的（gist）。true なら、いつも当てる（`repo` が無い時も当てる）。
    * @public
    */
   gist?: boolean | undefined;
@@ -63,16 +63,16 @@ export interface OutboundMatch {
  */
 export interface CheckOutboundOutput {
   /**
-   * 当てたか（的が会社の owner か gist の時）。
+   * 当てたか（的が出してよい owner の repo でない時）。
    * @public
    */
   checked: boolean | undefined;
 
   /**
-   * 会社の owner の一覧が 1 つ以上在るか（空なら、gist のほかは当てない）。
+   * 出してよい owner の一覧が 1 つ以上在るか（空なら、みなの的に当てる）。
    * @public
    */
-  ownersSet: boolean | undefined;
+  allowedSet: boolean | undefined;
 
   /**
    * 当たった物（番号の順）。当てなかった時は空。
@@ -316,13 +316,25 @@ export interface CreateIssueOutput {
 /**
  * @public
  */
-export interface GetCompanyOwnersInput {}
+export interface GetAllowedOwnersInput {}
 
 /**
  * @public
  */
-export interface GetCompanyOwnersOutput {
+export interface GetAllowedOwnersOutput {
   owners: string[] | undefined;
+  /**
+   * 一覧を最後に変えた時刻。一覧の行が無ければ欄ごと無い。
+   * @public
+   */
+  updatedAt?: Date | undefined;
+
+  /**
+   * 一覧を最後に変えた道: `admin-socket`（container の中の口）か `LOCAL_ISSUES_ALLOWED_OWNERS`（起こす時の初めの値）。
+   * 名乗りでなく道を書く（書いた人は確かめられない）。一覧の行が無ければ欄ごと無い。
+   * @public
+   */
+  updatedBy?: string | undefined;
 }
 
 /**
@@ -616,25 +628,6 @@ export interface RaiseIssueOutput {
    * @public
    */
   issue: Issue | undefined;
-}
-
-/**
- * @public
- */
-export interface SetCompanyOwnersInput {
-  owners: string[] | undefined;
-  /**
-   * 書いた人の名。
-   * @public
-   */
-  actor: string | undefined;
-}
-
-/**
- * @public
- */
-export interface SetCompanyOwnersOutput {
-  owners: string[] | undefined;
 }
 
 /**

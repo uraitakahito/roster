@@ -1,7 +1,7 @@
 // smithy-typescript generated code
 export * from "./CheckOutboundCommand";
 export * from "./CreateIssueCommand";
-export * from "./GetCompanyOwnersCommand";
+export * from "./GetAllowedOwnersCommand";
 export * from "./GetHealthCommand";
 export * from "./GetIssueCommand";
 export * from "./LinkIssueCommand";
@@ -9,6 +9,5 @@ export * from "./ListIssuesCommand";
 export * from "./LowerIssueCommand";
 export * from "./PutExternalRefCommand";
 export * from "./RaiseIssueCommand";
-export * from "./SetCompanyOwnersCommand";
 export * from "./UnlinkIssueCommand";
 export * from "./UpdateIssueCommand";

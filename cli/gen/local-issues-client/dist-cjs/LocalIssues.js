@@ -5,7 +5,7 @@ exports.LocalIssues = void 0;
 const client_1 = require("@smithy/core/client");
 const CheckOutboundCommand_1 = require("./commands/CheckOutboundCommand");
 const CreateIssueCommand_1 = require("./commands/CreateIssueCommand");
-const GetCompanyOwnersCommand_1 = require("./commands/GetCompanyOwnersCommand");
+const GetAllowedOwnersCommand_1 = require("./commands/GetAllowedOwnersCommand");
 const GetHealthCommand_1 = require("./commands/GetHealthCommand");
 const GetIssueCommand_1 = require("./commands/GetIssueCommand");
 const LinkIssueCommand_1 = require("./commands/LinkIssueCommand");
@@ -13,7 +13,6 @@ const ListIssuesCommand_1 = require("./commands/ListIssuesCommand");
 const LowerIssueCommand_1 = require("./commands/LowerIssueCommand");
 const PutExternalRefCommand_1 = require("./commands/PutExternalRefCommand");
 const RaiseIssueCommand_1 = require("./commands/RaiseIssueCommand");
-const SetCompanyOwnersCommand_1 = require("./commands/SetCompanyOwnersCommand");
 const UnlinkIssueCommand_1 = require("./commands/UnlinkIssueCommand");
 const UpdateIssueCommand_1 = require("./commands/UpdateIssueCommand");
 const LocalIssuesClient_1 = require("./LocalIssuesClient");
@@ -21,7 +20,7 @@ const ListIssuesPaginator_1 = require("./pagination/ListIssuesPaginator");
 const commands = {
     CheckOutboundCommand: CheckOutboundCommand_1.CheckOutboundCommand,
     CreateIssueCommand: CreateIssueCommand_1.CreateIssueCommand,
-    GetCompanyOwnersCommand: GetCompanyOwnersCommand_1.GetCompanyOwnersCommand,
+    GetAllowedOwnersCommand: GetAllowedOwnersCommand_1.GetAllowedOwnersCommand,
     GetHealthCommand: GetHealthCommand_1.GetHealthCommand,
     GetIssueCommand: GetIssueCommand_1.GetIssueCommand,
     LinkIssueCommand: LinkIssueCommand_1.LinkIssueCommand,
@@ -29,7 +28,6 @@ const commands = {
     LowerIssueCommand: LowerIssueCommand_1.LowerIssueCommand,
     PutExternalRefCommand: PutExternalRefCommand_1.PutExternalRefCommand,
     RaiseIssueCommand: RaiseIssueCommand_1.RaiseIssueCommand,
-    SetCompanyOwnersCommand: SetCompanyOwnersCommand_1.SetCompanyOwnersCommand,
     UnlinkIssueCommand: UnlinkIssueCommand_1.UnlinkIssueCommand,
     UpdateIssueCommand: UpdateIssueCommand_1.UpdateIssueCommand,
 };

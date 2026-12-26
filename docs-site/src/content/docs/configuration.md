@@ -443,7 +443,7 @@ castlist 5.1.0 から、castlist は使用量・出来事・仕事の表を、�
 
 ## ローカルの課題（local-issues）（任意）
 
-[local-issues](https://uraitakahito.github.io/local-issues/) は、CEO と AI だけが使う手元の課題の置き場（別の repo。AI-119）。roster は、外へ出す字の当て（[メンバーのあいだの決まり](/protocol/#守りごとの細目)の「ローカルの課題の字を外へ出す命令」）で local-issues の `CheckOutbound` を呼ぶ。設定の欄は無く、既定の口（`http://127.0.0.1:8811`。local-issues の container `local-issues.box` の host の口）を使う。
+[local-issues](https://uraitakahito.github.io/local-issues/) は、CEO と AI だけが使う手元の課題の置き場（別の repo。AI-119）。roster は、外へ出す字の当て（[メンバーのあいだの決まり](/protocol/#守りごとの細目)の「ローカルの課題の字を外へ出す命令」）で local-issues の `CheckOutbound` を呼ぶ。設定の欄は無く、既定の口（`http://127.0.0.1:8811`。local-issues の container `local-issues.box` の host の口）を使う。local-issues が応えない間は、外へ出る命令をみな止める（`git commit` と読むだけの命令は止めない）。出してよい owner の一覧を書く `roster task allow-owners` は、口でなく container の中の CLI を `container exec local-issues.box` で打つ（container の名は替えられない）。
 
 | 環境変数 | 決める物 | 無いとき |
 |---|---|---|

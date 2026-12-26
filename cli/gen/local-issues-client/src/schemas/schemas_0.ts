@@ -7,9 +7,9 @@ const _COO = "CheckOutboundOutput";
 const _ER = "ExternalRef";
 const _EW = "ExpectedWait";
 const _F = "Forbidden";
-const _GCO = "GetCompanyOwners";
-const _GCOI = "GetCompanyOwnersInput";
-const _GCOO = "GetCompanyOwnersOutput";
+const _GAO = "GetAllowedOwners";
+const _GAOI = "GetAllowedOwnersInput";
+const _GAOO = "GetAllowedOwnersOutput";
 const _GH = "GetHealth";
 const _GHI = "GetHealthInput";
 const _GHO = "GetHealthOutput";
@@ -42,9 +42,6 @@ const _R = "Raise";
 const _RI = "RaiseIssue";
 const _RII = "RaiseIssueInput";
 const _RIO = "RaiseIssueOutput";
-const _SCO = "SetCompanyOwners";
-const _SCOI = "SetCompanyOwnersInput";
-const _SCOO = "SetCompanyOwnersOutput";
 const _U = "Unavailable";
 const _UI = "UnlinkIssue";
 const _UII = "UnlinkIssueInput";
@@ -56,6 +53,7 @@ const _VE = "ValidationException";
 const _VEF = "ValidationExceptionField";
 const _VEFL = "ValidationExceptionFieldList";
 const _a = "actor";
+const _aS = "allowedSet";
 const _at = "at";
 const _b = "body";
 const _by = "by";
@@ -85,7 +83,6 @@ const _mi = "minutes";
 const _n = "now";
 const _nT = "nextToken";
 const _o = "owners";
-const _oS = "ownersSet";
 const _p = "path";
 const _r = "repo";
 const _ra = "raised";
@@ -180,7 +177,7 @@ export var CheckOutboundInput$: StaticStructureSchema = [3, n0, _COI,
 ];
 export var CheckOutboundOutput$: StaticStructureSchema = [3, n0, _COO,
   0,
-  [_ch, _oS, _ma],
+  [_ch, _aS, _ma],
   [2, 2, () => OutboundMatches], 3
 ];
 export var CreateIssueInput$: StaticStructureSchema = [3, n0, _CII,
@@ -203,15 +200,15 @@ export var ExternalRef$: StaticStructureSchema = [3, n0, _ER,
   [_ke, _to, _u, _ti, _sta, _cA],
   [0, 0, 0, 0, 0, 5], 6
 ];
-export var GetCompanyOwnersInput$: StaticStructureSchema = [3, n0, _GCOI,
+export var GetAllowedOwnersInput$: StaticStructureSchema = [3, n0, _GAOI,
   0,
   [],
   []
 ];
-export var GetCompanyOwnersOutput$: StaticStructureSchema = [3, n0, _GCOO,
+export var GetAllowedOwnersOutput$: StaticStructureSchema = [3, n0, _GAOO,
   0,
-  [_o],
-  [64 | 0], 1
+  [_o, _uA, _uB],
+  [64 | 0, 5, 0], 1
 ];
 export var GetHealthInput$: StaticStructureSchema = [3, n0, _GHI,
   0,
@@ -308,16 +305,6 @@ export var RaiseIssueOutput$: StaticStructureSchema = [3, n0, _RIO,
   [_i],
   [() => Issue$], 1
 ];
-export var SetCompanyOwnersInput$: StaticStructureSchema = [3, n0, _SCOI,
-  0,
-  [_o, _a],
-  [64 | 0, 0], 2
-];
-export var SetCompanyOwnersOutput$: StaticStructureSchema = [3, n0, _SCOO,
-  0,
-  [_o],
-  [64 | 0], 1
-];
 export var UnlinkIssueInput$: StaticStructureSchema = [3, n0, _UII,
   0,
   [_ke, _ta, _k, _a],
@@ -362,8 +349,8 @@ export var CheckOutbound$: StaticOperationSchema = [9, n0, _CO,
 export var CreateIssue$: StaticOperationSchema = [9, n0, _CI,
   { [_h]: ["POST", "/issues", 201] }, () => CreateIssueInput$, () => CreateIssueOutput$
 ];
-export var GetCompanyOwners$: StaticOperationSchema = [9, n0, _GCO,
-  { [_h]: ["GET", "/settings/company-owners", 200] }, () => GetCompanyOwnersInput$, () => GetCompanyOwnersOutput$
+export var GetAllowedOwners$: StaticOperationSchema = [9, n0, _GAO,
+  { [_h]: ["GET", "/settings/allowed-owners", 200] }, () => GetAllowedOwnersInput$, () => GetAllowedOwnersOutput$
 ];
 export var GetHealth$: StaticOperationSchema = [9, n0, _GH,
   { [_h]: ["GET", "/healthz", 200] }, () => GetHealthInput$, () => GetHealthOutput$
@@ -385,9 +372,6 @@ export var PutExternalRef$: StaticOperationSchema = [9, n0, _PER,
 ];
 export var RaiseIssue$: StaticOperationSchema = [9, n0, _RI,
   { [_h]: ["POST", "/issues/{key}/raise", 200] }, () => RaiseIssueInput$, () => RaiseIssueOutput$
-];
-export var SetCompanyOwners$: StaticOperationSchema = [9, n0, _SCO,
-  { [_h]: ["PUT", "/settings/company-owners", 200] }, () => SetCompanyOwnersInput$, () => SetCompanyOwnersOutput$
 ];
 export var UnlinkIssue$: StaticOperationSchema = [9, n0, _UI,
   { [_h]: ["POST", "/issues/{key}/unlink", 200] }, () => UnlinkIssueInput$, () => UnlinkIssueOutput$

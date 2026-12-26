@@ -1,16 +1,16 @@
-// 外へ出す字の当て（outbound.ts。AI-119 段 5）。偽の local-issues を相手にする（会社の owner・課題は作り物）。
+// 外へ出す字の当て（outbound.ts。AI-119 段 5・brief-41）。偽の local-issues を相手にする（出してよい owner・課題は作り物）。
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
 import type { Context } from '../src/context.ts';
-import { exec } from '../src/exec.ts';
+import { exec, type Exec } from '../src/exec.ts';
 import { localIssuesClient } from '../src/local-issues.ts';
-import { chunks, CHUNK, OWNERS_CACHE, outboundCalls, outboundGuard, outboundPush, outboundTag, ownerHash, ownersNotice, readOwnersCache, repoOf, writeOwnersCache } from '../src/outbound.ts';
-import { ownerNames, ownerSet, ownerStatus } from '../src/commands/task-owner.ts';
+import { ALLOW_STAMP, chunks, CHUNK, outboundCalls, outboundGuard, outboundPush, outboundTag, ownersNotice, readAllowStamp, repoOf } from '../src/outbound.ts';
+import { allowSet, ownerNames, ownerStatus } from '../src/commands/task-owner.ts';
 import { State } from '../src/state.ts';
 import { deadUrl } from './next-fake.ts';
 
@@ -95,11 +95,15 @@ describe('外へ出す命令を読む', () => {
   });
 });
 
-/** 偽の local-issues。会社の owner と、当てる番号を持つ。 */
+/** 偽の local-issues。出してよい owner の一覧と、当てる番号を持つ。 */
 interface Fake {
   url: string
-  owners: string[]
-  /** CheckOutbound に返す番号（的が会社の owner か gist の時だけ）。 */
+  /** 出してよい owner（小文字）。 */
+  allowed: string[]
+  /** 一覧を最後に変えた時刻・道（無ければ行が無い）。 */
+  updatedAt?: string
+  updatedBy?: string
+  /** CheckOutbound に返す番号（的が出してよい owner の repo でない・gist の時だけ）。 */
   hits: string[]
   seen: { path: string, body: Record<string, unknown> }[]
   /** この数の CheckOutbound から後は、答えずに接続を切る（応えない切れ）。 */
@@ -108,7 +112,7 @@ interface Fake {
 }
 
 async function fake(): Promise<Fake> {
-  const f: Partial<Fake> & Pick<Fake, 'owners' | 'hits' | 'seen'> = { owners: [], hits: [], seen: [] };
+  const f: Partial<Fake> & Pick<Fake, 'allowed' | 'hits' | 'seen'> = { allowed: [], hits: [], seen: [] };
   const server: Server = createServer((req, res) => {
     let body = '';
     req.on('data', (c: Buffer) => {
@@ -120,10 +124,8 @@ async function fake(): Promise<Fake> {
       const json = (v: unknown): void => {
         res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(v));
       };
-      if (req.url === '/settings/company-owners' && req.method === 'GET') return json({ owners: f.owners });
-      if (req.url === '/settings/company-owners' && req.method === 'PUT') {
-        f.owners = [...new Set((parsed.owners as string[]).map(o => o.toLowerCase()))].sort();
-        return json({ owners: f.owners });
+      if (req.url === '/settings/allowed-owners' && req.method === 'GET') {
+        return json({ owners: f.allowed, ...(f.updatedAt === undefined ? {} : { updatedAt: f.updatedAt, updatedBy: f.updatedBy }) });
       }
       if (req.url === '/check-outbound') {
         const n = f.seen.filter(s => s.path === 'POST /check-outbound').length;
@@ -132,10 +134,10 @@ async function fake(): Promise<Fake> {
           return;
         }
         const owner = typeof parsed.repo === 'string' ? parsed.repo.split('/')[0]?.toLowerCase() : undefined;
-        const checked = parsed.gist === true || (owner !== undefined && f.owners.includes(owner));
+        const checked = parsed.gist === true || owner === undefined || !f.allowed.includes(owner);
         const text = String(parsed.text);
         const matches = checked ? f.hits.filter(k => text.toLowerCase().includes(k)).map(key => ({ key, by: 'number' })) : [];
-        return json({ checked, ownersSet: f.owners.length > 0, matches });
+        return json({ checked, allowedSet: f.allowed.length > 0, matches });
       }
       res.writeHead(404, { 'content-type': 'application/json' }).end('{}');
     });
@@ -164,13 +166,14 @@ function tmp(name: string): string {
   return dir;
 }
 
-function ctx(url: string): Ctx {
+function ctx(url: string, run: Exec = exec): Ctx {
   return {
     env: { ROSTER_LOCAL_ISSUES_URL: url },
     clients: { localIssues: (u: string) => localIssuesClient(u) } as Context['clients'],
-    state: new State(tmp('state')),
+    // 時刻の file は状態の folder の親に置くので、試験ごとに親も分ける（tmpdir を親にすると試験の間で混ざる）。
+    state: new State(join(tmp('state'), 'org')),
     now: () => new Date('2026-12-26T00:00:00.000Z'),
-    exec,
+    exec: run,
   };
 }
 
@@ -195,9 +198,9 @@ async function started(): Promise<Fake> {
 }
 
 describe('guard の外へ出す字の分', () => {
-  test('会社の owner の repo へ、番号の在る本文の file を出すと止める（名は訳に出さない）', async () => {
+  test('出してよい owner でない repo へ、番号の在る本文の file を出すと止める', async () => {
     const f = await started();
-    f.owners = ['example-org'];
+    f.allowed = ['example-user'];
     f.hits = ['local-3'];
     const c = ctx(f.url);
     const dir = tmp('w');
@@ -211,12 +214,12 @@ describe('guard の外へ出す字の分', () => {
     expect((await outboundGuard(c, 'git commit -m "fix local-3"', repo('example-org/r'), 'software-engineer')).allow).toBe(false);
   });
 
-  test('会社でない repo・当たらない字は通す', async () => {
+  test('出してよい owner の repo（大文字でも）・当たらない字は通す', async () => {
     const f = await started();
-    f.owners = ['example-org'];
+    f.allowed = ['example-user'];
     f.hits = ['local-3'];
     const c = ctx(f.url);
-    expect((await outboundGuard(c, 'gh pr create -R sample2/r --body "local-3"', tmp('w'), 'software-engineer')).allow).toBe(true);
+    expect((await outboundGuard(c, 'gh pr create -R Example-User/r --body "local-3"', tmp('w'), 'software-engineer')).allow).toBe(true);
     expect((await outboundGuard(c, 'gh pr create -R example-org/r --body "ふつうの字"', tmp('w'), 'software-engineer')).allow).toBe(true);
     // 外へ出す命令が無ければ、網に出ない。
     const before = f.seen.length;
@@ -224,41 +227,33 @@ describe('guard の外へ出す字の分', () => {
     expect(f.seen.length).toBe(before);
   });
 
-  test('gist はいつも当てる', async () => {
+  test('一覧が空ならどの repo も、gist はいつも当てる', async () => {
     const f = await started();
     f.hits = ['local-9'];
     const c = ctx(f.url);
     const dir = tmp('w');
     writeFileSync(join(dir, 'n.txt'), 'local-9\n');
     expect((await outboundGuard(c, 'gh gist create n.txt', dir, 'software-engineer')).allow).toBe(false);
+    expect((await outboundGuard(c, 'gh pr create -R example-user/r --body local-9', dir, 'software-engineer')).allow).toBe(false);
   });
 
-  test('応えた後に控えを取り直す（600。名そのものは持たない）', async () => {
-    const f = await started();
-    f.owners = ['example-org'];
-    const c = ctx(f.url);
-    await outboundGuard(c, 'gh pr create -R sample2/r --body x', tmp('w'), 'software-engineer');
-    const path = join(c.state.dir, OWNERS_CACHE);
-    expect(statSync(path).mode & 0o777).toBe(0o600);
-    expect(readFileSync(path, 'utf8')).not.toContain('example-org');
-    expect(readOwnersCache(c)?.hashes).toEqual([ownerHash('example-org')]);
-  });
-
-  test('local-issues が応えない時は、控えの owner の repo と gist だけ止める', async () => {
+  test('local-issues が応えない時は、外へ出る命令をみな止め、訳と直し方を出す。git commit は止めない', async () => {
     const c = ctx(await deadUrl());
-    // 控えが無い（owner を入れていない）なら、守りが無いのと同じく通す。
-    expect((await outboundGuard(c, 'gh pr create -R example-org/r --body x', tmp('w'), 'software-engineer')).allow).toBe(true);
-    writeOwnersCache(c, ['Example-Org']);
-    const stopped = await outboundGuard(c, 'gh pr create -R example-org/r --body x', tmp('w'), 'software-engineer');
+    const stopped = await outboundGuard(c, 'gh pr create -R example-user/r --body x', tmp('w'), 'software-engineer');
     expect(stopped.allow).toBe(false);
-    expect(!stopped.allow && stopped.reason).toMatch(/応えない/);
-    expect((await outboundGuard(c, 'gh pr create -R sample2/r --body x', tmp('w'), 'software-engineer')).allow).toBe(true);
+    expect(!stopped.allow && stopped.reason).toMatch(/local-issues（127\.0\.0\.1:\d+）が応えないので止めた/);
+    expect(!stopped.allow && stopped.reason).toMatch(/roster ask tpm/);
+    expect(!stopped.allow && stopped.reason).toMatch(/前の版の image/);
+    expect((await outboundGuard(c, 'gh pr create -R example-org/r --body x', tmp('w'), 'software-engineer')).allow).toBe(false);
     expect((await outboundGuard(c, 'gh gist create -', tmp('w'), 'software-engineer')).allow).toBe(false);
+    expect((await outboundGuard(c, 'gh api -X POST repos/example-user/r/issues -f title=x', tmp('w'), 'software-engineer')).allow).toBe(false);
+    // 手元に書くだけの commit と、読むだけの命令は止めない。
+    expect((await outboundGuard(c, 'git commit -m x', repo('example-user/r'), 'software-engineer')).allow).toBe(true);
+    expect((await outboundGuard(c, 'gh pr view 1 -R example-user/r && gh api repos/example-user/r/pulls', tmp('w'), 'software-engineer')).allow).toBe(true);
   });
 
   test('長い字の後ろの切れが応えなくても、前の当たりは捨てない', async () => {
     const f = await started();
-    f.owners = ['example-org'];
     f.hits = ['local-3'];
     f.dropFrom = 2;
     const c = ctx(f.url);
@@ -268,34 +263,36 @@ describe('guard の外へ出す字の分', () => {
     expect(!v.allow && v.reason).toMatch(/local-3/);
   });
 
-  test('名指した file を読めない時は、会社の repo なら止め、ほかは通す', async () => {
+  test('名指した file を読めない時は、当てる的なら止め、出してよい owner の repo は通す', async () => {
     const f = await started();
-    f.owners = ['example-org'];
+    f.allowed = ['example-user'];
     const c = ctx(f.url);
     const missing = await outboundGuard(c, 'cp a /tmp/none.md && gh pr comment 1 -R example-org/r -F /tmp/roster-outbound-none.md', tmp('w'), 'software-engineer');
     expect(!missing.allow && missing.reason).toMatch(/読めない/);
-    expect((await outboundGuard(c, 'gh pr comment 1 -R sample2/r -F /tmp/roster-outbound-none.md', tmp('w'), 'software-engineer')).allow).toBe(true);
+    expect((await outboundGuard(c, 'gh pr comment 1 -R example-user/r -F /tmp/roster-outbound-none.md', tmp('w'), 'software-engineer')).allow).toBe(true);
   });
 
-  test('役割の無い session の、会社の repo への素の git push を止める', async () => {
+  test('役割の無い session の素の git push は、出してよい owner の repo だけ通す。応えなければ止める', async () => {
     const f = await started();
-    f.owners = ['example-org'];
+    f.allowed = ['example-user'];
     const c = ctx(f.url);
-    const company = repo('example-org/r');
-    expect((await outboundGuard(c, 'git push origin x', company, undefined)).allow).toBe(false);
-    expect((await outboundGuard(c, 'git push origin x', repo('sample2/r'), undefined)).allow).toBe(true);
+    const other = repo('example-org/r');
+    expect((await outboundGuard(c, 'git push origin x', other, undefined)).allow).toBe(false);
+    const mine = repo('example-user/r');
+    expect((await outboundGuard(c, 'git push origin x', mine, undefined)).allow).toBe(true);
     // origin でない remote の名は、その remote の URL を引く。refspec を的と読まない。
-    const other = repo('sample2/r');
-    execFileSync('git', ['remote', 'add', 'upstream', 'https://github.com/example-org/r.git'], { cwd: other });
-    expect((await outboundGuard(c, 'git push upstream feat', other, undefined)).allow).toBe(false);
-    expect((await outboundGuard(c, 'git push origin HEAD:refs/heads/feat', company, undefined)).allow).toBe(false);
+    execFileSync('git', ['remote', 'add', 'upstream', 'https://github.com/example-org/r.git'], { cwd: mine });
+    expect((await outboundGuard(c, 'git push upstream feat', mine, undefined)).allow).toBe(false);
+    expect((await outboundGuard(c, 'git push origin HEAD:refs/heads/feat', other, undefined)).allow).toBe(false);
+    const down = await outboundGuard(ctx(await deadUrl()), 'git push origin x', mine, undefined);
+    expect(!down.allow && down.reason).toMatch(/応えないので止めた/);
   });
 });
 
 describe('roster push の分', () => {
   test('origin に無い commit の文と足した行を当てる。消した行は当てない', async () => {
     const f = await started();
-    f.owners = ['example-org'];
+    f.allowed = ['example-user'];
     f.hits = ['local-5'];
     const c = ctx(f.url);
     const dir = repo('example-org/r');
@@ -311,16 +308,17 @@ describe('roster push の分', () => {
     writeFileSync(join(dir, 'a.txt'), 'a\n');
     git('commit', '-q', '-am', 'remove');
     expect(await outboundPush(c, dir, head())).toBeUndefined();
-    // 会社でない owner の repo は当てない。
-    const other = repo('sample2/r');
-    writeFileSync(join(other, 'a.txt'), 'local-5\n');
-    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '-am', 'add'], { cwd: other, stdio: 'ignore' });
-    expect(await outboundPush(c, other, head(other))).toBeUndefined();
+    // 出してよい owner の repo は当てない。
+    const mine = repo('example-user/r');
+    writeFileSync(join(mine, 'a.txt'), 'local-5\n');
+    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '-am', 'add'], { cwd: mine, stdio: 'ignore' });
+    expect(await outboundPush(c, mine, head(mine))).toBeUndefined();
+    // 応えない時は、出してよい owner の repo へも止める。
+    expect(await outboundPush(ctx(await deadUrl()), mine, head(mine))).toMatch(/応えないので止めた/);
   });
 
   test('branch の名と、tag の名と注釈の文も当てる', async () => {
     const f = await started();
-    f.owners = ['example-org'];
     f.hits = ['local-7'];
     const c = ctx(f.url);
     const dir = repo('example-org/r');
@@ -340,41 +338,116 @@ describe('roster push の分', () => {
   });
 });
 
-describe('roster task set-owners・owners', () => {
-  test('set は数だけを出し、控えも取り直す。status も名を出さない', async () => {
+/** container exec を受ける偽の命令（打った引数を残し、local-issues の CLI の答えを返す）。 */
+function fakeExec(answer: { before: string[], owners: string[], updatedAt: string } | 'fail', seen: string[][]): Exec {
+  return (cmd, args) => {
+    seen.push([cmd, ...args]);
+    if (answer === 'fail') return { status: 1, stdout: '', stderr: 'local-issues: /run/local-issues/admin.sock につなげない' };
+    return { status: 0, stdout: `${JSON.stringify({ ...answer, updatedBy: 'admin-socket' })}\n`, stderr: '' };
+  };
+}
+
+describe('roster task allow-owners・owners', () => {
+  test('allow-owners は container exec で置き換え、今の一覧と足した・外した名を出し、書けた時刻を残す', async () => {
     const f = await started();
-    const c = ctx(f.url);
-    expect(ownerNames(' Example-Org, sample2  ')).toEqual(['Example-Org', 'sample2']);
-    expect((await ownerSet(c, [])).code).toBe(1);
-    const r = await ownerSet(c, ['Example-Org', 'sample2']);
-    expect(r).toEqual({ code: 0, lines: ['会社の owner を 2 つ入れた（名は出さない。控えも取り直した）'] });
-    expect(f.owners).toEqual(['example-org', 'sample2']);
-    expect(readOwnersCache(c)?.hashes.length).toBe(2);
-    const status = await ownerStatus(c);
-    expect(status).toEqual(['会社の owner: 2 つ（local-issues から読んだ）']);
-    expect(status.join('')).not.toMatch(/example-org|sample2/);
+    const seen: string[][] = [];
+    const c = ctx(f.url, fakeExec({ before: ['example-user'], owners: ['example-org', 'sample2'], updatedAt: '2026-12-26T01:02:03.004Z' }, seen));
+    expect(ownerNames([' Example-Org, sample2 ', 'x'])).toEqual(['Example-Org', 'sample2', 'x']);
+    expect((await allowSet(c, [])).code).toBe(1);
+    expect(seen).toEqual([]);
+    const r = await allowSet(c, ['Example-Org', 'sample2']);
+    expect(seen).toEqual([['container', 'exec', 'local-issues.box', '/local-issues-server', 'allowed-owners', 'set', 'Example-Org', 'sample2']]);
+    expect(r).toEqual({ code: 0, lines: [
+      '出してよい owner の一覧: example-org・sample2（2026-12-26T01:02:03.004Z に書いた）',
+      '足した: example-org・sample2（その repo へ出す字は当てない）',
+      '外した: example-user（その repo へも当てる）',
+    ] });
+    expect(readAllowStamp(c)).toBe('2026-12-26T01:02:03.004Z');
+    // 時刻の file は、組織の状態の folder の親に置く（CEO が組織の外で打っても同じ file。review-32 の提案 6）。
+    const path = join(dirname(c.state.dir), ALLOW_STAMP);
+    expect(statSync(path).mode & 0o777).toBe(0o600);
+    expect(readFileSync(path, 'utf8')).not.toMatch(/example/);
   });
 
-  test('一覧が空・控えが無い時と、CEO の set-owners でなく減った時に 1 行を出す', async () => {
+  test('exec が落ちたら一覧を読み直し、打った名になっていれば書けたとする。なっていなければ断り、時刻を残さない', async () => {
     const f = await started();
-    const c = ctx(f.url);
-    expect(ownersNotice(c)[0]).toMatch(/未設定/);
-    await ownerSet(c, ['example-org', 'sample2']);
-    expect(ownersNotice(c)).toEqual([]);
-    // 口を直に書かれて減った（CEO の set-owners を通らない取り直し）。
-    f.owners = ['sample2'];
-    const status = await ownerStatus(c);
-    expect(status.join('\n')).toMatch(/前の控えより減った/);
-    // CEO が set-owners で入れ直せば消える。
-    await ownerSet(c, ['sample2']);
-    expect(ownersNotice(c)).toEqual([]);
+    f.allowed = ['example-user'];
+    f.updatedAt = '2026-12-26T00:00:00.000Z';
+    f.updatedBy = 'LOCAL_ISSUES_ALLOWED_OWNERS';
+    const c = ctx(f.url, fakeExec('fail', []));
+    const refused = await allowSet(c, ['example-org']);
+    expect(refused.code).toBe(1);
+    expect(refused.lines[0]).toMatch(/container exec local-issues.box が落ちた（終了 1: local-issues: .*つなげない）.*打った名にはなっていない/);
+    expect(readAllowStamp(c)).toBeUndefined();
+    // exec は時間切れで落ちたが、server は書き終えていた（書く道は commit まで走る。review-32 の提案 4）。
+    const late: Exec = (cmd, args) => {
+      f.allowed = ['example-org'];
+      f.updatedAt = '2026-12-26T03:00:00.000Z';
+      f.updatedBy = 'admin-socket';
+      return fakeExec('fail', [])(cmd, args);
+    };
+    const written = await allowSet({ ...c, exec: late }, ['Example-Org']);
+    expect(written.code).toBe(0);
+    expect(written.lines[0]).toBe('出してよい owner の一覧: example-org（2026-12-26T03:00:00.000Z に書いた（exec の答えは読めなかったが、一覧を読み直して確かめた））');
+    expect(written.lines).toContain('外した: example-user（その repo へも当てる）');
+    expect(readAllowStamp(c)).toBe('2026-12-26T03:00:00.000Z');
   });
 
-  test('応えない時の status は控えを出す', async () => {
+  test('owners は一覧と最後に変えた時刻・道を出し、CEO の時刻と合わない変えに 1 行を出す', async () => {
+    const f = await started();
+    const c = ctx(f.url);
+    expect(await ownerStatus(c)).toEqual(['出してよい owner の一覧: （空）（まだ一度も入っていない）', expect.stringMatching(/一覧が空/)]);
+    // 初めの値（起こす時の環境変数）は、CEO の時刻が無ければ 1 行を出さない。
+    f.allowed = ['example-user'];
+    f.updatedAt = '2026-12-26T00:00:00.000Z';
+    f.updatedBy = 'LOCAL_ISSUES_ALLOWED_OWNERS';
+    expect(await ownerStatus(c)).toEqual(['出してよい owner の一覧: example-user（最後に変えた: 2026-12-26T00:00:00.000Z・LOCAL_ISSUES_ALLOWED_OWNERS）']);
+    // CEO の allow-owners が書けた時刻と同じなら出さない（字の形が違っても同じ時刻）。
+    await allowSet({ ...c, exec: fakeExec({ before: ['example-user'], owners: ['example-user', 'sample2'], updatedAt: '2026-12-26T01:00:00Z' }, []) }, ['example-user', 'sample2']);
+    f.allowed = ['example-user', 'sample2'];
+    f.updatedAt = '2026-12-26T01:00:00.000Z';
+    f.updatedBy = 'admin-socket';
+    expect(ownersNotice(c, { owners: f.allowed, updatedAt: f.updatedAt, updatedBy: f.updatedBy })).toEqual([]);
+    // CEO の時刻と合わない socket の変え（guard の外の道）は 1 行を出す。
+    f.updatedAt = '2026-12-26T02:00:00.000Z';
+    expect((await ownerStatus(c)).join('\n')).toMatch(/CEO の roster task allow-owners でない道で 2026-12-26T02:00:00\.000Z に変わった/);
+    // CEO が書いた後に初めの値の行が現れた（DB が作り直された）時も 1 行を出す（review-32 の提案 3）。
+    f.updatedAt = '2026-12-26T04:00:00.000Z';
+    f.updatedBy = 'LOCAL_ISSUES_ALLOWED_OWNERS';
+    expect((await ownerStatus(c)).join('\n')).toMatch(/初めの値（LOCAL_ISSUES_ALLOWED_OWNERS）で 2026-12-26T04:00:00\.000Z に入り直した/);
+  });
+
+  test('応えない時の owners は、外へ出る命令が止まることを出す', async () => {
     const c = ctx(await deadUrl());
-    expect((await ownerStatus(c))[0]).toBe('会社の owner: local-issues が応えず、控えも無い');
-    mkdirSync(c.state.dir, { recursive: true });
-    writeOwnersCache(c, ['example-org']);
-    expect((await ownerStatus(c))[0]).toMatch(/控えは 1 つ/);
+    expect((await ownerStatus(c))[0]).toMatch(/local-issues が応えない（その間、外へ出る命令はみな止まる/);
+  });
+});
+
+describe('push の分の止めない形（review-32 の提案 5）', () => {
+  test('TPM の素の push は、手元の path・file の remote なら当てない。網の host はみな当てる（review-33）', async () => {
+    const c = ctx(await deadUrl());
+    const dir = tmp('local');
+    execFileSync('git', ['init', '-q', '-b', 'main'], { cwd: dir });
+    execFileSync('git', ['remote', 'add', 'origin', '/srv/git/r.git'], { cwd: dir });
+    execFileSync('git', ['remote', 'add', 'file', 'file:///srv/git/r.git'], { cwd: dir });
+    execFileSync('git', ['remote', 'add', 'ghe', 'https://example-org.ghe.com/o/r.git'], { cwd: dir });
+    execFileSync('git', ['remote', 'add', 'alias', 'myhost:o/r.git'], { cwd: dir });
+    expect((await outboundGuard(c, 'git push origin x', dir, undefined)).allow).toBe(true);
+    expect((await outboundGuard(c, 'git push file x', dir, undefined)).allow).toBe(true);
+    expect((await outboundGuard(c, 'git push ghe x', dir, undefined)).allow).toBe(false);
+    // user の無い ssh の別名の host（scp の形）は網（review-34 の提案）。
+    expect((await outboundGuard(c, 'git push alias x', dir, undefined)).allow).toBe(false);
+    expect((await outboundGuard(c, 'git push https://git.example.com/o/r.git x', dir, undefined)).allow).toBe(false);
+    expect((await outboundGuard(c, 'git push https://github.com/o/r.git x', dir, undefined)).allow).toBe(false);
+  });
+
+  test('roster push で字を読めない時も、出してよい owner の repo なら止めない', async () => {
+    const f = await started();
+    f.allowed = ['example-user'];
+    const c = ctx(f.url);
+    const mine = repo('example-user/r');
+    const other = repo('example-org/r');
+    expect(await outboundPush(c, mine, 'f'.repeat(40))).toBeUndefined();
+    expect(await outboundPush(c, other, 'f'.repeat(40))).toMatch(/字を読めない/);
   });
 });

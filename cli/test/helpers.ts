@@ -565,6 +565,14 @@ export function withPort(ctx: Context, over: Partial<Runtime & Display>): Contex
   return { ...ctx, ports: { launch: port, here: () => port, of: () => port } };
 }
 
+/** 当てない答えだけを返す偽の local-issues の client（CheckOutbound は checked:false、一覧は空）。 */
+function quietLocalIssues(): { send: (command: object) => Promise<unknown>, destroy: () => void } {
+  return {
+    send: command => Promise.resolve(command.constructor.name === 'CheckOutboundCommand' ? { checked: false, allowedSet: true, matches: [] } : { owners: [] }),
+    destroy: () => undefined,
+  };
+}
+
 export function world(config: Record<string, unknown> = {}, env: NodeJS.ProcessEnv = {}, folders: Record<string, Record<string, unknown>> = {}, options: WorldOptions = {}): World {
   const base = realpathSync(mkdtempSync(join(tmpdir(), 'roster-world-')));
   const project = join(base, options.name ?? 'project');
@@ -632,9 +640,13 @@ export function world(config: Record<string, unknown> = {}, env: NodeJS.ProcessE
       if (options.handOver !== false && ![...held].some(to => boxOf(to) === letter.to)) await handOver(ctx, letter.to);
       return result;
     };
+    // 控えの folder とレビューの場所も一時の folder にする（本物の控えに試験のページを置かない。home の下にレビューの場所を作らない）。
+    const made = withStore(createContext({ XDG_STATE_HOME: options.stateHome ?? join(base, 'state'), ROSTER_PAGES_DIR: join(base, 'pages'), ROSTER_REVIEW_DIR: join(base, 'review'), ...env }, project, exec), store);
     const ctx: Context = {
-      // 控えの folder とレビューの場所も一時の folder にする（本物の控えに試験のページを置かない。home の下にレビューの場所を作らない）。
-      ...withStore(createContext({ XDG_STATE_HOME: options.stateHome ?? join(base, 'state'), ROSTER_PAGES_DIR: join(base, 'pages'), ROSTER_REVIEW_DIR: join(base, 'review'), ...env }, project, exec), store),
+      ...made,
+      // local-issues は偽物にする（本物の 127.0.0.1:8811 に繋がない。応えないと guard が外へ出る命令をみな止めるので、当てない答えを返す。AI-119 brief-41）。
+      // 当てる・応えない形は outbound.test.ts と task.test.ts が偽の server で見る。
+      clients: { ...made.clients, localIssues: () => quietLocalIssues() as unknown as ReturnType<Context['clients']['localIssues']> },
       now: () => new Date(now),
       sleep: () => {
         slept += 1;

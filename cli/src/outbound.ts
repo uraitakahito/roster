@@ -1,18 +1,18 @@
 // 外へ出す字の当て（AI-119 段 5）。ローカルの課題（local-issues）の番号と題を、会社の GitHub の repo と gist へ写さないための、うっかり止め。
-// 当てる中身（課題の番号と題・会社の owner の一覧）は local-issues の CheckOutbound が持ち、roster は「どの命令が・どの repo へ・どの字を出すか」を読む。
+// 当てる中身（課題の番号と題・出してよい owner の一覧）は local-issues の CheckOutbound が持ち、roster は「どの命令が・どの repo へ・どの字を出すか」を読む。
+// 当てるかは local-issues が決める（出してよい owner の repo だけ当てず、ほかの repo・gist・的の分からない命令は当てる）。
 // - guard（outboundGuard）: 字を外へ出す gh の命令（OUT_SENDS）・gh api の書く method・gist・git commit の、命令の字の全部（here-document の本文と引用した引数も）と、
-//   名指した file の中身を送る。役割の無い session（TPM メンバー）の素の git push も、的が会社の owner なら止める（メンバーの素の push は guard.ts が止める）。
+//   名指した file の中身を送る。役割の無い session（TPM メンバー）の素の git push も、的が出してよい owner の repo でなければ止める（メンバーの素の push は guard.ts が止める）。
 // - roster push（outboundPush・outboundTag）: push する branch の名と、commit の文と、差分の足した行を送る。tag は名と注釈の文。
-// local-issues が応えない時は、控え（company-owners.json。owner の名を字のままでなく SHA-256 で 600 で持つ）の owner の repo と gist だけを止め、ほかは通す
-// （local-issues が落ちても、会社の外の repo の仕事を止めない）。控えは local-issues が応えた時に取り直す。
+// local-issues が応えない時は、外へ出る命令をみな止める（出してよい owner の repo へも。CEO の決め。roster は一覧の控えを持たない）。止める訳に、
+// 応えないことと直し方（roster ask tpm。DevOps が local-issues.box を起こす）を出す。git commit は止めない（手元に書くだけで、外へ出るのは push の時）。
 // 止められない物: 言い替えて写した物・browser や curl で直に書く物・roster のメンバーでない Claude Code。
-import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
-import { isAbsolute, join, resolve } from 'node:path';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
 import type { Context } from './context.ts';
 import { originRepo } from './doc-mismatch.ts';
 import { ghApiMethod, ghWords, GIT_VALUE_FLAGS, gitCommand, TEXT_TOOLS, type Verdict } from './guard.ts';
-import { checkOutbound, companyOwners, type Outbound } from './local-issues.ts';
+import { allowedOwners, type AllowedOwners, checkOutbound, localIssuesUrl, type Outbound } from './local-issues.ts';
 import { splitCommands } from './shell.ts';
 
 /** 外へ出す命令 1 つ。 */
@@ -266,93 +266,62 @@ export function chunks(text: string): string[] {
   return out;
 }
 
-// ---- 控え（会社の owner の名を字のままでなく SHA-256 で持つ） ----
+// ---- CEO が一覧を変えた時刻（roster task allow-owners が残す。名は残さない） ----
 
-/** 控えの file（状態の folder の中。600）。 */
-export const OWNERS_CACHE = 'company-owners.json';
+/**
+ * CEO の roster task allow-owners が書けた時刻の file（600）。置き場は組織の状態の folder の親（台帳と同じく、組織に依らない所）: CEO が組織の外の
+ * folder で打っても、メンバーの roster task が同じ file を読むため（review-32 の提案 6）。session からも書けるので、守りではなく確かめの印。
+ */
+export const ALLOW_STAMP = 'allowed-owners-ceo.json';
 
-/** 控えの中身。 */
-export interface OwnersCache {
-  /** 取った時刻。 */
-  at: string
-  /** owner の名（小文字）の SHA-256。 */
-  hashes: string[]
-  /** 取り直した時に、前の控えより減っていた時刻（CEO の roster task set-owners で書いた時に消す）。 */
-  shrunkAt?: string
-}
+/** 時刻の file の path。 */
+const stampPath = (ctx: Pick<Context, 'state'>): string => join(dirname(ctx.state.dir), ALLOW_STAMP);
 
-/** owner の名の SHA-256（小文字にしてから）。 */
-export const ownerHash = (owner: string): string => createHash('sha256').update(`roster-company-owner:${owner.toLowerCase()}`).digest('hex');
-
-/** 控えを読む（無い・読めなければ undefined）。 */
-export function readOwnersCache(ctx: Pick<Context, 'state'>): OwnersCache | undefined {
+/** CEO が書けた時刻（local-issues が返した updatedAt）を読む（無い・読めなければ undefined）。 */
+export function readAllowStamp(ctx: Pick<Context, 'state'>): string | undefined {
   try {
-    const parsed = JSON.parse(readFileSync(join(ctx.state.dir, OWNERS_CACHE), 'utf8')) as Partial<OwnersCache>;
-    if (typeof parsed.at !== 'string' || !Array.isArray(parsed.hashes)) return undefined;
-    return { at: parsed.at, hashes: parsed.hashes.filter((h): h is string => typeof h === 'string'), ...(typeof parsed.shrunkAt === 'string' ? { shrunkAt: parsed.shrunkAt } : {}) };
+    const parsed = JSON.parse(readFileSync(stampPath(ctx), 'utf8')) as { at?: unknown };
+    return typeof parsed.at === 'string' ? parsed.at : undefined;
   }
   catch {
     return undefined;
   }
 }
 
-/**
- * 控えを書く（600。tmp に書いて置き換える）。byCeo（CEO の roster task set-owners）でない取り直しで、前の控えに在った名が無くなっていれば、減った時刻を残す
- * （減らすのは CEO の set-owners だけのはずなので、そうでなければ口を直に書かれた。ownersNotice が 1 行で出す）。
- */
-export function writeOwnersCache(ctx: Pick<Context, 'state' | 'now'>, owners: readonly string[], byCeo = false): void {
-  const hashes = [...new Set(owners.map(ownerHash))].sort();
-  const had = readOwnersCache(ctx);
-  const at = ctx.now().toISOString();
-  const shrunk = !byCeo && had !== undefined && had.hashes.some(h => !hashes.includes(h));
-  const shrunkAt = byCeo ? undefined : (shrunk ? at : had?.shrunkAt);
-  const body: OwnersCache = { at, hashes, ...(shrunkAt === undefined ? {} : { shrunkAt }) };
-  mkdirSync(ctx.state.dir, { recursive: true });
-  const path = join(ctx.state.dir, OWNERS_CACHE);
+/** CEO が書けた時刻を残す（600。tmp に書いて置き換える）。 */
+export function writeAllowStamp(ctx: Pick<Context, 'state'>, at: string): void {
+  const path = stampPath(ctx);
+  mkdirSync(dirname(path), { recursive: true });
   const tmp = `${path}.${process.pid}.tmp`;
-  writeFileSync(tmp, `${JSON.stringify(body)}\n`, { mode: 0o600 });
+  writeFileSync(tmp, `${JSON.stringify({ at })}\n`, { mode: 0o600 });
   renameSync(tmp, path);
 }
 
-/** guard と roster task の道で控えを書く（書けなくても、当ての答えは出ているので止めにしない）。 */
-export function keepOwners(ctx: Pick<Context, 'state' | 'now'>, owners: readonly string[]): void {
-  try {
-    writeOwnersCache(ctx, owners);
-  }
-  catch {
-    // 状態の folder に書けない時は、前の控えのまま。
-  }
-}
+/** 起こす時の初めの値で入った行の道（local-issues の updatedBy）。 */
+const SEED_ACTOR = 'LOCAL_ISSUES_ALLOWED_OWNERS';
 
-/** 守りの様子の 1 行（roster task の命令が出す。何も無ければ空）。 */
-export function ownersNotice(ctx: Pick<Context, 'state'>): string[] {
-  const cache = readOwnersCache(ctx);
+/** 同じ時刻か（ミリ秒で比べる。字の形の違いは見ない）。 */
+const sameTime = (a: string, b: string): boolean => Date.parse(a) === Date.parse(b);
+
+/**
+ * 守りの様子の 1 行（roster task の命令が出す。何も無ければ空）。一覧が空の時と、一覧が CEO の roster task allow-owners でない道で
+ * 変わった時に出す: 最後に変えた時刻が CEO の書けた時刻と合わない socket の変えと、CEO が一度書いた後に現れた初めの値の行
+ * （初めの値は行が無い時だけ入るので、DB が作り直された時。review-32 の提案 3）。
+ */
+export function ownersNotice(ctx: Pick<Context, 'state'>, got: AllowedOwners | undefined): string[] {
+  if (got === undefined) return [];
   const lines: string[] = [];
-  if (cache === undefined || cache.hashes.length === 0) lines.push('注意: 会社の owner が未設定で、漏れの守りが効いていない（CEO が自分の terminal で roster task set-owners を打つ）');
-  if (cache?.shrunkAt !== undefined) lines.push(`注意: 会社の owner の一覧が、前の控えより減った（${cache.shrunkAt} に見た）。CEO の roster task set-owners でなければ、local-issues の口を直に書かれた。TPM メンバーに知らせる`);
+  if (got.owners.length === 0) lines.push('注意: 出してよい owner の一覧が空で、どの repo へ出す字も当てる（CEO が自分の terminal で roster task allow-owners を打つ）');
+  const at = got.updatedAt;
+  const stamp = readAllowStamp(ctx);
+  if (at !== undefined && got.updatedBy !== SEED_ACTOR && (stamp === undefined || !sameTime(stamp, at))) {
+    lines.push(`注意: 出してよい owner の一覧が、CEO の roster task allow-owners でない道で ${at} に変わった。TPM メンバーに知らせる`);
+  }
+  if (at !== undefined && got.updatedBy === SEED_ACTOR && stamp !== undefined) {
+    lines.push(`注意: CEO が一覧を書いた後に、出してよい owner の一覧が起こす時の初めの値（${SEED_ACTOR}）で ${at} に入り直した（DB が作り直された見込み）。TPM メンバーに知らせる`);
+  }
   return lines;
 }
-
-/** 控えを取り直す間（応えた時でも、これより新しければ取り直さない）。 */
-const REFRESH_MS = 10 * 60 * 1000;
-
-/** local-issues が応えた後に、控えが古ければ取り直す（読めなければ前の控えのまま）。 */
-async function refreshOwners(ctx: Pick<Context, 'env' | 'clients' | 'state' | 'now'>): Promise<void> {
-  const had = readOwnersCache(ctx);
-  if (had !== undefined && ctx.now().getTime() - Date.parse(had.at) < REFRESH_MS) return;
-  const owners = await companyOwners(ctx);
-  if (owners !== undefined) keepOwners(ctx, owners);
-}
-
-/** 控えで、repo の owner が会社の owner か。 */
-function companyByCache(ctx: Pick<Context, 'state'>, repo: string | undefined): boolean {
-  if (repo === undefined) return false;
-  const owner = repo.split('/')[0] ?? '';
-  return readOwnersCache(ctx)?.hashes.includes(ownerHash(owner)) === true;
-}
-
-/** 控えに owner が 1 つでも在るか（守りを入れた後か）。 */
-const fencedAnywhere = (ctx: Pick<Context, 'state'>): boolean => (readOwnersCache(ctx)?.hashes.length ?? 0) > 0;
 
 // ---- 当てる ----
 
@@ -364,31 +333,23 @@ export interface Target {
   gist?: boolean
 }
 
-/** 当てた結果。checked は、local-issues が当てたか（的が会社の owner か gist）。 */
+/** 当てた結果。checked は、local-issues が当てたか（的が出してよい owner の repo でない・gist）。 */
 export type Judged =
   | { kind: 'clear', checked: boolean }
   | { kind: 'matched', keys: string[] }
-  /** local-issues が応えず、的が控えの owner か gist。 */
+  /** local-issues が応えない・断った（的に依らず、外へ出る命令は止める）。 */
   | { kind: 'unknown', reason: string };
 
 /** 1 件を当てる（長い字は切って送る。どれか 1 つでも当たれば当たり。後ろの切れが応えなくても、前の当たりは捨てない）。 */
-export async function judgeTarget(ctx: Pick<Context, 'env' | 'clients' | 'state' | 'now'>, target: Target): Promise<Judged> {
+export async function judgeTarget(ctx: Pick<Context, 'env' | 'clients'>, target: Target): Promise<Judged> {
   const keys = new Set<string>();
-  let answered = false;
   let checked = false;
   for (const text of chunks(target.text)) {
     const got: Outbound = await checkOutbound(ctx, { text, ...(target.repo === undefined ? {} : { repo: target.repo }), ...(target.gist === true ? { gist: true } : {}) });
-    if (got.kind === 'unknown') {
-      if (keys.size > 0) return { kind: 'matched', keys: [...keys] };
-      // 控えが無い（一度も応えていない・owner を入れていない）なら、守りが無いのと同じなので通す。
-      const fenced = target.gist === true ? fencedAnywhere(ctx) : companyByCache(ctx, target.repo);
-      return fenced ? { kind: 'unknown', reason: got.reason } : { kind: 'clear', checked: false };
-    }
-    answered = true;
+    if (got.kind === 'unknown') return keys.size > 0 ? { kind: 'matched', keys: [...keys] } : { kind: 'unknown', reason: got.reason };
     checked ||= got.checked;
     for (const m of got.matches) keys.add(`${m.key}（${m.by === 'title' ? '題' : '番号'}）`);
   }
-  if (answered) await refreshOwners(ctx);
   return keys.size === 0 ? { kind: 'clear', checked } : { kind: 'matched', keys: [...keys] };
 }
 
@@ -402,6 +363,24 @@ function fileText(path: string): string | undefined {
   catch {
     return undefined;
   }
+}
+
+/**
+ * 手元の path・file の remote（`/srv/git/r.git`・`../r`・`file:///…`）。git と同じく、`://` の無い字で、初めの `/` より前に `:` があれば
+ * scp の形（`host:o/r.git`。user の無い ssh の別名の host も）なので網と読む（review-34 の提案）。
+ */
+const LOCAL_REMOTE = (url: string): boolean => {
+  if (/^file:\/\//i.test(url)) return true;
+  if (REMOTE_URL.test(url)) return false;
+  const colon = url.indexOf(':');
+  const slash = url.indexOf('/');
+  return colon === -1 || (slash !== -1 && slash < colon);
+};
+
+/** folder の、remote の URL（無ければ undefined）。 */
+function remoteUrl(ctx: Pick<Context, 'exec'>, cwd: string, remote: string): string | undefined {
+  const r = ctx.exec('git', ['remote', 'get-url', remote], { cwd });
+  return r.status === 0 && r.stdout.trim() !== '' ? r.stdout.trim() : undefined;
 }
 
 /** folder の、remote の URL の owner/repo（小文字）。 */
@@ -421,8 +400,20 @@ function upstreamRemote(ctx: Pick<Context, 'exec'>, cwd: string): string {
 /** 止める訳。 */
 const MATCHED = (keys: string[], where: string): string =>
   `外へ出す字に、ローカルの課題（local-issues）の ${keys.join('・')} が在ります（的: ${where}）。ローカルの課題の番号・題・中身を、会社の repo と gist へ写さないでください。字を除いてから打ち直します（protocol.md の「ローカルの課題」）。`;
-const UNKNOWN = (reason: string, where: string): string =>
-  `${reason}ので、${where}へ出す字を当てられません。local-issues が戻ってから打ち直します（戻らなければ roster ask tpm）。`;
+/** local-issues が応えない時の訳（直し方まで。protocol.md の「ローカルの課題の字を外へ写さない」）。 */
+export const DOWN_HOW = 'roster ask tpm で知らせる（DevOps Engineer メンバーが local-issues の本の「止める・起こし直す」で local-issues.box を起こす。local-issues の不具合で落ちた時は、まず前の版の image で起こし直す）。git commit と読むだけの命令は止めない';
+const UNKNOWN = (ctx: Pick<Context, 'env'>, reason: string, where: string): string =>
+  `${reason.replace('local-issues が', `local-issues（${localIssuesHost(ctx)}）が`)}ので止めた（${where}へ出す字を当てられない。local-issues が応えない間は、外へ出る命令をみな止める）。直し方: ${DOWN_HOW}。`;
+
+/** 訳に出す local-issues の口（127.0.0.1:8811 の形）。 */
+function localIssuesHost(ctx: Pick<Context, 'env'>): string {
+  try {
+    return localIssuesUrl(ctx).replace(/^https?:\/\//, '');
+  }
+  catch {
+    return '127.0.0.1:8811';
+  }
+}
 const UNREADABLE = (files: string[], where: string): string =>
   `${where}へ出す file（${files.join('・')}）を、命令の前に読めないので当てられません（同じ命令の中で作る・写す file など）。file を作ってから、別の命令で打ちます。`;
 
@@ -430,12 +421,19 @@ const UNREADABLE = (files: string[], where: string): string =>
  * guard の外へ出す字の分（infra.ts の guard が、judge と castlist の後に呼ぶ）。外へ出す命令が無ければ、網に出ずに通す。
  * role が undefined（役割の無い session）の時だけ、素の git push の的も見る。
  */
-export async function outboundGuard(ctx: Pick<Context, 'env' | 'clients' | 'state' | 'now' | 'exec'>, command: string, cwd: string, role: string | undefined): Promise<Verdict> {
+export async function outboundGuard(ctx: Pick<Context, 'env' | 'clients' | 'exec'>, command: string, cwd: string, role: string | undefined): Promise<Verdict> {
   for (const call of outboundCalls(command, cwd, role === undefined)) {
     if (call.kind === 'push') {
-      const repo = repoOf(call.repo) ?? remoteRepo(ctx, call.cwd, call.remote ?? upstreamRemote(ctx, call.cwd));
-      if (repo !== undefined && await companyOwner(ctx, repo)) {
-        return { allow: false, reason: `会社の GitHub の repo（${repo}）へは、素の git push で送りません。roster push で打ちます（push する branch の名・commit の文・差分を、ローカルの課題に照らすため）。` };
+      // remote の名の URL が手元の path・file の remote なら、網へ出ないので当てない（review-32 の提案 5 の b）。ほかの host は、GitHub Enterprise
+      // （*.ghe.com・自前の host）かを字で見分けられないので、みな当てる（閉じる側。review-33）。
+      const url = call.repo === undefined ? remoteUrl(ctx, call.cwd, call.remote ?? upstreamRemote(ctx, call.cwd)) : undefined;
+      if (url !== undefined && LOCAL_REMOTE(url)) continue;
+      const repo = call.repo ?? repoOf(url);
+      const allowed = await allowedOwners(ctx);
+      if (allowed === undefined) return { allow: false, reason: UNKNOWN(ctx, 'local-issues が応えない', `素の git push で ${repo ?? 'remote'} `) };
+      const owner = repo?.split('/')[0];
+      if (owner === undefined || !allowed.owners.some(o => o.toLowerCase() === owner)) {
+        return { allow: false, reason: `出してよい owner の repo でない（${repo ?? '的の分からない remote'}）へは、素の git push で送りません。roster push で打ちます（push する branch の名・commit の文・差分を、ローカルの課題に照らすため）。` };
       }
       continue;
     }
@@ -446,21 +444,16 @@ export async function outboundGuard(ctx: Pick<Context, 'env' | 'clients' | 'stat
     const text = [command, ...bodies.map(b => b.text ?? '')].join('\n');
     const judged = await judgeTarget(ctx, { text, ...(repo === undefined ? {} : { repo }), ...(always ? { gist: true } : {}) });
     if (judged.kind === 'matched') return { allow: false, reason: MATCHED(judged.keys, call.kind === 'gist' ? 'gist' : (repo ?? where)) };
-    if (judged.kind === 'unknown') return { allow: false, reason: UNKNOWN(judged.reason, where) };
-    // 名指した file を読めない時は、的が当てる物（会社の owner・gist）なら止める（空と読んで通さない）。
+    // 応えない時も、git commit は止めない（手元に書くだけ。外へ出るのは push の時で、その時に roster push が当てる）。
+    if (judged.kind === 'unknown') {
+      if (call.kind === 'commit') continue;
+      return { allow: false, reason: UNKNOWN(ctx, judged.reason, where) };
+    }
+    // 名指した file を読めない時は、的が当てる物（出してよい owner の repo でない・gist）なら止める（空と読んで通さない）。
     const unreadable = bodies.filter(b => b.text === undefined).map(b => b.f);
     if (unreadable.length > 0 && judged.checked) return { allow: false, reason: UNREADABLE(unreadable, where) };
   }
   return { allow: true };
-}
-
-/** repo の owner が会社の owner か（local-issues に聞き、応えなければ控え）。 */
-async function companyOwner(ctx: Pick<Context, 'env' | 'clients' | 'state' | 'now'>, repo: string): Promise<boolean> {
-  const owners = await companyOwners(ctx);
-  if (owners === undefined) return companyByCache(ctx, repo);
-  keepOwners(ctx, owners);
-  const owner = repo.split('/')[0] ?? '';
-  return owners.some(o => o.toLowerCase() === owner);
 }
 
 /** roster push の分の字（push する branch の名と、origin のどの branch にも無い commit の文と、差分の足した行）。読めなければ undefined。 */
@@ -474,30 +467,33 @@ export function pushText(ctx: Pick<Context, 'exec'>, root: string, sha: string):
 }
 
 /** 当てた結果を、roster push の断る訳にする（通すなら undefined）。 */
-async function refusalOf(ctx: Pick<Context, 'env' | 'clients' | 'state' | 'now'>, text: string, repo: string, what: string): Promise<string | undefined> {
+async function refusalOf(ctx: Pick<Context, 'env' | 'clients'>, text: string, repo: string, what: string): Promise<string | undefined> {
   if (text.trim() === '') return undefined;
   const judged = await judgeTarget(ctx, { text, repo });
   if (judged.kind === 'matched') return `${what}に、ローカルの課題（local-issues）の ${judged.keys.join('・')} が在ります（的: ${repo}）。字を除いて作り直してから打ち直します（protocol.md の「ローカルの課題」）`;
-  if (judged.kind === 'unknown') return UNKNOWN(judged.reason, `会社の repo（${repo}）`).replace(/。$/, '');
+  if (judged.kind === 'unknown') return UNKNOWN(ctx, judged.reason, `${repo} `).replace(/。$/, '');
   return undefined;
 }
 
 /**
  * roster push の分: push する branch の名・commit の文・差分の足した行を当てる。止めるなら訳を返す（通すなら undefined）。
- * 字を読めない（git log が落ちた）時は、的が控えの owner なら止める。
+ * 字を読めない（git log が落ちた）時は止める（当てられないので）。
  */
-export async function outboundPush(ctx: Pick<Context, 'env' | 'clients' | 'state' | 'now' | 'exec'>, root: string, sha: string): Promise<string | undefined> {
+export async function outboundPush(ctx: Pick<Context, 'env' | 'clients' | 'exec'>, root: string, sha: string): Promise<string | undefined> {
   const repo = remoteRepo(ctx, root);
   if (repo === undefined) return undefined;
   const text = pushText(ctx, root, sha);
   if (text === undefined) {
-    return companyByCache(ctx, repo) ? `push する commit の字を読めない（git log が落ちた。origin の ref が古く、読む範囲が大きすぎる時など。git fetch origin の後に打ち直す）ので、会社の repo（${repo}）へ出す字を当てられません` : undefined;
+    // 出してよい owner の repo は local-issues が当てないので、字を読めなくても止めない（review-32 の提案 5 の a）。
+    const owner = repo.split('/')[0] ?? '';
+    if ((await allowedOwners(ctx))?.owners.some(o => o.toLowerCase() === owner) === true) return undefined;
+    return `push する commit の字を読めない（git log が落ちた。origin の ref が古く、読む範囲が大きすぎる時など。git fetch origin の後に打ち直す）ので、${repo} へ出す字を当てられません`;
   }
   return refusalOf(ctx, text, repo, 'push する branch の名か、commit の文か、差分');
 }
 
 /** roster push --tag の分: tag の名と注釈の文を当てる（commit は main に在る物なので当てない）。 */
-export async function outboundTag(ctx: Pick<Context, 'env' | 'clients' | 'state' | 'now' | 'exec'>, cwd: string, tag: string): Promise<string | undefined> {
+export async function outboundTag(ctx: Pick<Context, 'env' | 'clients' | 'exec'>, cwd: string, tag: string): Promise<string | undefined> {
   const repo = remoteRepo(ctx, cwd);
   if (repo === undefined) return undefined;
   const note = ctx.exec('git', ['for-each-ref', `refs/tags/${tag}`, '--format=%(contents)'], { cwd });
@@ -505,13 +501,13 @@ export async function outboundTag(ctx: Pick<Context, 'env' | 'clients' | 'state'
 }
 
 /** roster push --tag の入口の分（push の tag の道が、refusal があれば断る）。 */
-export async function outboundTagGate(ctx: Pick<Context, 'env' | 'clients' | 'state' | 'now' | 'exec'>, cwd: string, tag: string): Promise<{ refusal?: string }> {
+export async function outboundTagGate(ctx: Pick<Context, 'env' | 'clients' | 'exec'>, cwd: string, tag: string): Promise<{ refusal?: string }> {
   const refusal = await outboundTag(ctx, cwd, tag);
   return refusal === undefined ? {} : { refusal };
 }
 
 /** roster push の入口の分: 作業 folder の HEAD を当てる（worktree でない・commit が無ければ undefined。その時は push が断る）。 */
-export async function pushOutbound(ctx: Pick<Context, 'env' | 'clients' | 'state' | 'now' | 'exec'>, cwd: string): Promise<{ sha: string, refusal?: string } | undefined> {
+export async function pushOutbound(ctx: Pick<Context, 'env' | 'clients' | 'exec'>, cwd: string): Promise<{ sha: string, refusal?: string } | undefined> {
   const line = (args: string[], at: string): string | undefined => {
     const r = ctx.exec('git', args, { cwd: at });
     return r.status === 0 && r.stdout.trim() !== '' ? r.stdout.trim() : undefined;
