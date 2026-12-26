@@ -81,8 +81,8 @@ describe('roster report end で課題を閉じるのが落ちた時', () => {
 
   test('GitHub の Issue でも、gh の認証の確かめ方を載せる', async () => {
     const w = await dismissed({ tracker: 'github' }, 'gh-12');
-    w.answers.set('gh issue view 12 --json state', { status: 0, stdout: JSON.stringify({ state: 'OPEN' }), stderr: '' });
-    w.answers.set('gh issue close 12 --reason completed', { status: 1, stdout: '', stderr: 'HTTP 401: Bad credentials' });
+    w.answers.set('gh issue view 12 --json state -R example-user/project', { status: 0, stdout: JSON.stringify({ state: 'OPEN' }), stderr: '' });
+    w.answers.set('gh issue close 12 --reason completed -R example-user/project', { status: 1, stdout: '', stderr: 'HTTP 401: Bad credentials' });
     await reportEnd(w.se, { prs: [], removed: [], left: 'なし' });
     expect(endsTo(w)[0]).toMatch(/／課題を閉じられなかった: gh-12（gh issue close 12 --reason completed が失敗しました（1）: HTTP 401: Bad credentials）。認証を gh auth status で確かめ、.*roster issue close gh-12 で打ち直す$/);
   });

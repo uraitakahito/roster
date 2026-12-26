@@ -43,7 +43,9 @@ describe('roster issue view', () => {
     const { exec, calls } = fake({
       stdout: JSON.stringify({ title: 'T', state: 'OPEN', url: 'https://github.com/o/r/issues/12', body: '', comments: [{ id: 'IC_1', body: 'c', author: { login: 'pm' }, createdAt: '2026-11-20T01:00:00Z' }] }),
     });
-    expect(issueView({ ...world().tpm, exec }, 'gh-12')).toEqual([
+    // gh issue は origin の repo を -R で名指す（t-24xf）。git remote get-url origin には作り物の repo を返す。
+    const withOrigin: Exec = (cmd, args, options) => cmd === 'git' ? { status: 0, stdout: 'https://github.com/example-org/r.git\n', stderr: '' } : exec(cmd, args, options);
+    expect(issueView({ ...world().tpm, exec: withOrigin }, 'gh-12')).toEqual([
       '課題: gh-12（GitHub の Issue）',
       '題: T',
       '状態: OPEN',

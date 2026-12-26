@@ -780,11 +780,12 @@ describe('run-role', () => {
       '--settings',
       JSON.stringify({
         hooks: {
-          PreToolUse: [{ matcher: 'Bash|Monitor', hooks: [{ type: 'command', command: '/r/cli/bin/roster guard' }] }],
+          PreToolUse: [{ matcher: 'Bash|Monitor|mcp__.*|SendMessage|Agent|Workflow|RemoteTrigger|SendToProject|SendToProjectContext', hooks: [{ type: 'command', command: '/r/cli/bin/roster guard' }] }],
           SessionStart: [{ hooks: [{ type: 'command', command: '/r/cli/bin/roster castlist session-start' }, { type: 'command', command: '/r/cli/bin/roster mail claim' }, WAITING] }, AFTER_COMPACT],
           SessionEnd: [{ hooks: [{ type: 'command', command: '/r/cli/bin/roster castlist session-end' }, { type: 'command', command: '/r/cli/bin/roster mail release' }] }],
           ...MAIL_HOOKS,
         },
+        permissions: { deny: ['mcp__claude-in-chrome', 'RemoteTrigger', 'SendToProject', 'SendToProjectContext'] },
       }),
       '--model',
       'claude-opus-5-5',
@@ -803,21 +804,23 @@ describe('run-role', () => {
   test('MCP の宣言から組んだ物があれば、--mcp-config を --add-dir の前に付け、deny を settings に足す', () => {
     const record = { key: 't-x.swe', role: 'software-engineer' as const, title: 'SWE', cwd: '/p', addDirs: ['/r/skill-sets/core'], ...ROLES['software-engineer'].defaults };
     const args = claudeArgs(record, '/r', { file: '/s/mcp/t-x.swe.jsonc', deny: ['mcp__om__patch_entity'] });
-    expect(JSON.parse(args[1] ?? '')).toMatchObject({ permissions: { deny: ['mcp__om__patch_entity'] } });
+    expect(JSON.parse(args[1] ?? '')).toMatchObject({ permissions: { deny: ['mcp__om__patch_entity', 'mcp__claude-in-chrome', 'RemoteTrigger', 'SendToProject', 'SendToProjectContext'] } });
     expect(args.slice(args.indexOf('--mcp-config'), args.indexOf('--add-dir'))).toEqual(['--mcp-config', '/s/mcp/t-x.swe.jsonc']);
     expect(claudeArgs(record, '/r')).not.toContain('--mcp-config');
-    expect(JSON.parse(claudeArgs(record, '/r')[1] ?? '')).not.toHaveProperty('permissions');
+    // MCP の宣言が無くても、Chrome を操る道具と cloud へ送る道具は、いつも渡さない（t-24xf）。
+    expect(JSON.parse(claudeArgs(record, '/r')[1] ?? '')).toMatchObject({ permissions: { deny: ['mcp__claude-in-chrome', 'RemoteTrigger', 'SendToProject', 'SendToProjectContext'] } });
   });
 
   test('Auditor の hook は、file を書き替える道具も見て、session の始まりに印を書く。最初の入力は名乗るだけ', () => {
     const args = claudeArgs({ key: 'audit', role: 'auditor', title: 'Audit', cwd: '/p', addDirs: ['/r/skill-sets/core'], ...ROLES.auditor.defaults }, '/r');
     expect(JSON.parse(args[1] ?? '')).toEqual({
       hooks: {
-        PreToolUse: [{ matcher: 'Bash|Monitor|Edit|Write|NotebookEdit', hooks: [{ type: 'command', command: '/r/cli/bin/roster guard' }] }],
+        PreToolUse: [{ matcher: 'Bash|Monitor|Edit|Write|NotebookEdit|mcp__.*|SendMessage|Agent|Workflow|RemoteTrigger|SendToProject|SendToProjectContext', hooks: [{ type: 'command', command: '/r/cli/bin/roster guard' }] }],
         SessionStart: [{ hooks: [{ type: 'command', command: '/r/cli/bin/roster audit fresh' }, { type: 'command', command: '/r/cli/bin/roster castlist session-start' }, { type: 'command', command: '/r/cli/bin/roster mail claim' }, WAITING] }, AFTER_COMPACT],
         SessionEnd: [{ hooks: [{ type: 'command', command: '/r/cli/bin/roster castlist session-end' }, { type: 'command', command: '/r/cli/bin/roster mail release' }] }],
         ...MAIL_HOOKS,
       },
+      permissions: { deny: ['mcp__claude-in-chrome', 'RemoteTrigger', 'SendToProject', 'SendToProjectContext'] },
     });
     expect(args.slice(2, 8)).toEqual(['--model', 'claude-fable-5-2', '--effort', 'high', '--permission-mode', 'bypassPermissions']);
     expect(args.slice(-2)).toEqual(['--', '/audit hello']);
