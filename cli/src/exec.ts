@@ -34,3 +34,12 @@ export const exec: Exec = (cmd, args, options = {}) => {
   if (r.error) return { status: 127, stdout: '', stderr: r.error.message };
   return { status: r.status ?? 1, stdout: r.stdout, stderr: r.stderr };
 };
+
+/**
+ * 誤りの字を読んで訳を見分ける git に渡す環境変数（親の環境に LC_ALL=C を足す）。roster は git の誤りの字（`fatal:`・`! [rejected]`・
+ * `Authentication failed` など）を英語の字で探すが、git は言葉の設定（LANG=ja_JP.UTF-8 など）に従って訳して返す。git 2.98.0 は行の頭の
+ * `fatal:` まで「致命的 :」に訳し、roster push が訳の行を取り違えた（AI-120。台帳 #2394）。LC_ALL=C は LANG・LC_MESSAGES・LANGUAGE より先に効く。
+ */
+export function gitEnv(base: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  return { ...base, LC_ALL: 'C' };
+}

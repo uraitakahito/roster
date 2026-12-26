@@ -9,6 +9,7 @@ import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readdirSync
 import { isAbsolute, join, normalize } from 'node:path';
 import type { Context } from '../context.ts';
 import { originRepo } from '../doc-mismatch.ts';
+import { gitEnv } from '../exec.ts';
 import { parseJsonc } from '../jsonc.ts';
 import { keyOf, selfOf } from '../self.ts';
 
@@ -341,9 +342,9 @@ function diffLines(d: DiffResult, from: string): string[] {
   return lines;
 }
 
-/** git を打つ（cwd で）。 */
+/** git を打つ（cwd で）。訳の行（gitReason）と打ち直すか（pushRetryable）を誤りの字で見分けるので、言葉の設定に依らせない（gitEnv。AI-120）。 */
 function git(ctx: Context, cwd: string, args: string[]) {
-  return ctx.exec('git', args, { cwd });
+  return ctx.exec('git', args, { cwd, env: gitEnv() });
 }
 
 /** git の答えの 1 行目（落ちたら undefined）。 */
