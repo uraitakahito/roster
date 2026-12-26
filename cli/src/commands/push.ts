@@ -10,11 +10,13 @@ import { isAbsolute, join, normalize } from 'node:path';
 import type { Context } from '../context.ts';
 import { originRepo } from '../doc-mismatch.ts';
 import { gitEnv } from '../exec.ts';
+import { permitsDir } from '../heavy.ts';
 import { parseJsonc } from '../jsonc.ts';
+import { PushWait } from '../push-wait.ts';
 import { keyOf, selfOf } from '../self.ts';
 
 /** 終了コード（roster watch に合わせる）。 */
-export const PUSH_EXIT = { pushed: 0, error: 1, pushFailed: 2, failed: 10 } as const;
+export const PUSH_EXIT = { pushed: 0, error: 1, pushFailed: 2, failed: 10, waitedOut: 20 } as const;
 
 /** push の記録の file（state の下。roster を動かす環境の外には写さない）。 */
 export const PUSH_LOG = 'pushes.jsonl';
@@ -43,6 +45,8 @@ export interface PushOptions {
   noChecks?: string
   /** git push を打ち直す前に待つ長さ（ミリ秒。無ければ PUSH_RETRY_DELAY_MS。試験で 0 にする）。 */
   retryDelayMs?: number
+  /** 重い確かめの重なりを待つ間の眠り（ms。無ければ本当に待つ。試験は時計を進める物に替える。push-wait.ts）。 */
+  waitSleep?: (ms: number) => void
   /**
    * 外へ出す字の当て（outbound.ts の pushOutbound・outboundTagGate。命令の入口が、push の前に非同期で当てた結果）。sha は当てた commit（tag では無し）、
    * refusal は止める訳（通すなら無し）。当てた commit と push する commit が違えば断る（当てた後に commit を足した）。
@@ -99,7 +103,10 @@ export interface PushRecord {
    */
   untrackedTests?: string[]
   code: number
-  result: 'pushed' | 'failed' | 'refused' | 'push-failed'
+  /** waited-out は、重い確かめの重なりを待つ上限を過ぎた（push-wait.ts。確かめは途中まで・push していない）。 */
+  result: 'pushed' | 'failed' | 'refused' | 'push-failed' | 'waited-out'
+  /** 確かめの前に、重い確かめの重なり・push を待たせる枠を待った（待った時だけ）。秒は push 1 回で合わせた長さ、lines は出した待つ行。 */
+  waited?: { seconds: number, lines: string[] }
   noChecks?: string
   /** 断った・落ちた訳（1 行）。 */
   reason?: string
@@ -570,13 +577,30 @@ export function push(ctx: Context, options: PushOptions): PushResult {
   const untrackedTests = untrackedFiles(ctx, root).filter(isTestFile).sort();
   const configDiff = diff === undefined ? {} : { configDiff: diff.result.diff };
   const results: CheckResult[] = [];
+  // 確かめ 1 つの前ごとに、ほかの重い確かめの重なりと、push を待たせる他人の枠を待つ（t-7pju。push-wait.ts）。前の確かめ（自分の子）は、もう終わっている。
+  const gate = new PushWait({ procs: ctx.procs, permitsDir: permitsDir(ctx), key, now: ctx.now, sleep: options.waitSleep ?? waitSync, print: line => ctx.print([line]) });
+  const waited = (): { waited?: PushRecord['waited'] } => gate.lines.length === 0 ? {} : { waited: { seconds: Math.round(gate.waitedMs / 1000), lines: gate.lines } };
   if (checks !== undefined) {
     const logDir = join(ctx.state.dir, 'push', `${at.toISOString().replace(/[:.]/g, '-')}-${key ?? 'tpm'}`);
     mkdirSync(logDir, { recursive: true });
+    let waitedOut: { line: string, reason: string } | undefined;
     for (const check of checks) {
+      // 前の確かめが時間切れなら、待つ行にそう添える（spawnSync は直の子だけを止めるので、孫の vitest・cargo は親が替わって残り、ほかの物と数えられる。review-3 の指摘 2）。
+      const last = results.at(-1);
+      const room = gate.room(check.name, last?.timedOut === true ? last.name : undefined);
+      if (room.kind === 'timedOut') {
+        waitedOut = { line: room.lines.at(-1) as string, reason: room.reason };
+        break;
+      }
       const r = runCheck(root, logDir, check, ctx.now);
       results.push(r);
       lines.push(`${r.code === 0 ? '通った' : '落ちた'}: ${r.name}（終了コード ${r.code}・${secs(r.seconds)}）`);
+    }
+    // 待ちの上限を過ぎても、前の確かめの落ちが在れば、落ちを先に返す（10。打ち直しても同じ落ちで待つだけなので。review-3 の指摘 1）。
+    const skipped = waitedOut === undefined ? 0 : checks.length - results.length;
+    if (waitedOut !== undefined && results.every(r => r.code === 0)) {
+      lines.push(waitedOut.line);
+      return finish({ repo, target, sha, checks: results.map(brief), code: PUSH_EXIT.waitedOut, result: 'waited-out', reason: `待ちの上限を過ぎた: ${waitedOut.reason}`, ...waited(), ...configDiff }, lines);
     }
     const failed = results.filter(r => r.code !== 0);
     if (failed.length > 0) {
@@ -584,15 +608,16 @@ export function push(ctx: Context, options: PushOptions): PushResult {
       // 根で流す確かめ（site:check が docs-site の依存を使う、など）も拾うため、dir の直下の folder も見る（t-fcp8 の result-2）。
       const bare = [...new Set(checks.filter(c => failed.some(f => f.name === c.name)).flatMap(c => bareDeps(root, c.dir ?? '.')))];
       if (bare.length > 0) lines.push('', `注意: ${bare.join('・')} に node_modules が無い（作ったばかりの worktree なら、依存を入れてから打ち直す。入れ方は repo の設定の push の欄の注）`);
+      if (skipped > 0) lines.push('', `残りの確かめ ${skipped} つは、重い確かめの重なりを待つ上限を過ぎたので流していない`);
       lines.push('', `push していない: 確かめ ${failed.length} つが落ちた（${failed.map(r => r.name).join('・')}）。直して commit し、もう 1 度 roster push`);
       const records = results.map((r): PushCheckRecord => r.code === 0 ? brief(r) : failedRecord(r, checks.find(c => c.name === r.name), root));
-      return finish({ repo, target, sha, checks: records, untrackedTests, code: PUSH_EXIT.failed, result: 'failed', ...configDiff }, lines);
+      return finish({ repo, target, sha, checks: records, untrackedTests, code: PUSH_EXIT.failed, result: 'failed', ...waited(), ...configDiff }, lines);
     }
   }
 
   // 確かめを裏で流す間に、メンバーが commit を足しうる。確かめた commit と木のままかを、もう 1 度見る。
   if (gitLine(ctx, root, ['rev-parse', 'HEAD']) !== sha || trackedChanges(ctx, root) !== '') {
-    return finish({ repo, target, sha, checks: results.map(brief), code: PUSH_EXIT.error, result: 'refused', reason: '確かめの間に HEAD か追われた file が動いた', ...configDiff }, [...lines, '断った: 確かめを流す間に HEAD か追われている file が動いた（確かめた物と push する物が食い違う）。もう 1 度 roster push']);
+    return finish({ repo, target, sha, checks: results.map(brief), code: PUSH_EXIT.error, result: 'refused', reason: '確かめの間に HEAD か追われた file が動いた', ...waited(), ...configDiff }, [...lines, '断った: 確かめを流す間に HEAD か追われている file が動いた（確かめた物と push する物が食い違う）。もう 1 度 roster push']);
   }
   const untracked = untrackedFiles(ctx, root);
   if (untracked.length > 0) {
@@ -627,7 +652,7 @@ export function push(ctx: Context, options: PushOptions): PushResult {
       if (git(ctx, root, ['fetch', '--quiet', 'origin', target]).status !== 0) lines.push(`注意: git fetch origin ${target} が落ちたので、手元の origin/${target} と upstream は古いまま（次の roster push の先は変わらない）`);
     }
   }
-  const record = { repo, target, sha, checks: results.map(brief), ...(checks === undefined ? {} : { untrackedTests }), ...(options.noChecks === undefined ? {} : { noChecks: options.noChecks }), ...configDiff, ...(retry === undefined ? {} : { retry }) };
+  const record = { repo, target, sha, checks: results.map(brief), ...(checks === undefined ? {} : { untrackedTests }), ...(options.noChecks === undefined ? {} : { noChecks: options.noChecks }), ...waited(), ...configDiff, ...(retry === undefined ? {} : { retry }) };
   if (pushed.status !== 0) {
     const stderr = gitErrorLines(pushed.stderr);
     return finish({ ...record, code: PUSH_EXIT.pushFailed, result: 'push-failed', reason: gitReason(pushed.stderr), stderr }, [...lines, `git push が${retry === undefined ? '' : '、打ち直しでも'}落ちた（確かめは通った）: ${gitReason(pushed.stderr)}`, ...gitOutput(stderr), '網の誤り（5xx・繋がらない）なら、roster watch github を裏で起こして待ち、戻ってから打ち直す。remote が先に進んでいる（rejected）なら、取り込んでから打ち直す']);

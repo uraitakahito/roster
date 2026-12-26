@@ -160,9 +160,9 @@ describe('roster heavy permit', () => {
     expect(heavyPermit(ctx, 't-x7k2', { what: 'build', minutes: 10 }, LOAD).code).toBe(HEAVY_BUSY);
   });
 
-  test('--what の中の縦棒は、読み直しても何をの欄に残る', () => {
-    const { ctx, base } = setup();
-    heavyPermit(ctx, 't-x7k2', { what: 'clippy | build', minutes: 10 }, LOAD);
+  test('前の版で書いた、何をに縦棒を含む行は、読み直しても何をの欄に残る（今は --what の「 | 」を断る。t-7pju）', () => {
+    const { base, file } = setup();
+    writeFileSync(file, `${PERMITS_HEAD}\n- 2026-12-23T14:00:00Z 〜 2026-12-23T14:10:00Z | web-capture | t-x7k2 | clippy | build\n`);
     expect(readPermits(base).permits).toEqual([{ from: '2026-12-23T14:00:00Z', until: '2026-12-23T14:10:00Z', project: 'web-capture', key: 't-x7k2', what: 'clippy | build' }]);
   });
 
@@ -442,5 +442,44 @@ describe('同じ時に 2 人が判じても、重なる許しは 1 件だけ（t
     expect(results.find(r => r.code === HEAVY_BUSY)?.out).toMatch(/^答え（約束しない時に写す）: 順番待ち（前の枠と重なる）: [^\n]*\n待たせる: /);
     expect(rows(file)).toHaveLength(1);
     expect(rows(file)[0]).toMatch(/ \| (ai \| t-aaaa|web-capture \| t-bbbb) \| e2e を 5 回$/);
+  });
+});
+
+describe('push を待たせる印（--holds-pushes。t-7pju）', () => {
+  test('印を付けた枠は、行の終わりに印を書き、読む時は「何を」から除く。答え・list にも出す', () => {
+    const { ctx, file, base } = setup();
+    const r = heavyPermit(ctx, 't-e2e', { what: 'browserhive の e2e 一式', minutes: 40, holdsPushes: true }, LOAD);
+    expect(r.code).toBe(0);
+    expect(r.lines[0]).toContain('（40 分）。push を待たせる枠（早く終えたら「止めた」を知らせる）。');
+    expect(r.lines[1]).toContain('push を待たせる印を付けた');
+    expect(rows(file)).toEqual(['- 2026-12-23T14:00:00Z 〜 2026-12-23T14:40:00Z | web-capture | t-e2e | browserhive の e2e 一式 | push を待たせる']);
+    expect(readPermits(base).permits).toEqual([{ from: '2026-12-23T14:00:00Z', until: '2026-12-23T14:40:00Z', project: 'web-capture', key: 't-e2e', what: 'browserhive の e2e 一式', holdsPushes: true }]);
+    expect(heavyList(ctx, LOAD)[1]).toMatch(/ \| browserhive の e2e 一式 \| push を待たせる$/);
+  });
+
+  test('印の無い枠は今の行の形のまま', () => {
+    const { ctx, file, base } = setup();
+    heavyPermit(ctx, 't-x7k2', { what: 'build', minutes: 10 }, LOAD);
+    expect(rows(file)).toEqual(['- 2026-12-23T14:00:00Z 〜 2026-12-23T14:10:00Z | web-capture | t-x7k2 | build']);
+    expect(readPermits(base).permits[0]?.holdsPushes).toBeUndefined();
+  });
+
+  test('印の付いた行は、ほかの許しを書き直しても残る（前の版の読み手も「何を」の続きに読み、そのまま書く形）', () => {
+    const { ctx, file } = setup();
+    heavyPermit(ctx, 't-e2e', { what: 'e2e 一式', minutes: 20, holdsPushes: true }, LOAD);
+    heavyPermit(ctx, 't-x7k2', { what: 'build', minutes: 10, start: '2026-12-23T14:30:00Z' }, LOAD);
+    expect(rows(file)).toEqual([
+      '- 2026-12-23T14:00:00Z 〜 2026-12-23T14:20:00Z | web-capture | t-e2e | e2e 一式 | push を待たせる',
+      '- 2026-12-23T14:30:00Z 〜 2026-12-23T14:40:00Z | web-capture | t-x7k2 | build',
+    ]);
+  });
+
+  test('--what に「 | 」を入れると断る（うっかりの印・欄の読み違えを防ぐ）', () => {
+    const { ctx, file } = setup();
+    expect(() => heavyPermit(ctx, 't-x7k2', { what: 'build | push を待たせる', minutes: 10 }, LOAD)).toThrow(/「 \| 」/);
+    expect(() => heavyHold(ctx, 't-x7k2', { what: 'a | b', until: '2026-12-23T15:00:00Z' }, LOAD)).toThrow(/「 \| 」/);
+    expect(existsSync(file)).toBe(false);
+    // 前後に空白の無い縦棒（命令の a|b）は通す。
+    expect(heavyPermit(ctx, 't-x7k2', { what: 'a|b', minutes: 10 }, LOAD).code).toBe(0);
   });
 });
