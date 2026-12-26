@@ -105,6 +105,7 @@ describe('画面のサーバーを作る 1 行', () => {
       LIGHTBOARD_STOPWATCH_VIEW_LINK_URL: 'http://127.0.0.1:8820',
       LIGHTBOARD_FOUR_KEYS_VIEW_LINK_URL: 'http://127.0.0.1:8821',
       LIGHTBOARD_TOKEN_USAGE_VIEW_LINK_URL: 'http://127.0.0.1:8822',
+      LIGHTBOARD_LOCAL_ISSUES_VIEW_LINK_URL: 'http://127.0.0.1:8823',
       LIGHTBOARD_EXCHANGES_SINCE: '2026-11-28T08:21:46Z',
     });
     expect(argv.at(-1)).toMatch(/^ghcr\.io\/uraitakahito\/lightboard:v[^@]+@sha256:[0-9a-f]{64}$/);
@@ -117,12 +118,13 @@ describe('画面のサーバーを作る 1 行', () => {
     expect(envs(boardRun(ctxWith(SET, { org: false }), BOARDS.lightboard))).not.toHaveProperty('LIGHTBOARD_DIRECTOR_PROJECT');
   });
 
-  test('lightboard: 設定に無い任意の聞く先は渡さない（stopwatch-view・four-keys-view・token-usage-view の link の頭は、設定に依らずいつも渡す）', () => {
+  test('lightboard: 設定に無い任意の聞く先は渡さない（stopwatch-view・four-keys-view・token-usage-view・local-issues-view の link の頭は、設定に依らずいつも渡す）', () => {
     const e = envs(boardRun(ctxWith({}), BOARDS.lightboard));
     expect(e).not.toHaveProperty('LIGHTBOARD_ACTIONS_STOPWATCH_URL');
     expect(e.LIGHTBOARD_STOPWATCH_VIEW_LINK_URL).toBe('http://127.0.0.1:8820');
     expect(e.LIGHTBOARD_FOUR_KEYS_VIEW_LINK_URL).toBe('http://127.0.0.1:8821');
     expect(e.LIGHTBOARD_TOKEN_USAGE_VIEW_LINK_URL).toBe('http://127.0.0.1:8822');
+    expect(e.LIGHTBOARD_LOCAL_ISSUES_VIEW_LINK_URL).toBe('http://127.0.0.1:8823');
     expect(e.LIGHTBOARD_EXCHANGES_SINCE).toBe('2026-12-24T01:02:03Z');
   });
 });
