@@ -24,7 +24,7 @@ roster time AI-36 --gap 30   # 長い空きとみなす長さ（分。既定は 
 公開の image の digest・tag の在る無し・大きさを、registry（ghcr.io・ECR Public・Docker Hub）から読む。版上げの PR とそのレビューで、release の本文の digest が registry の今の値と同じかを照らす時に使う。読むだけの命令で、どのメンバーも打てる（監査 4 の R27 (b)）。
 
 ```sh
-roster image digest ghcr.io/uraitakahito/castlist:v6.5.1                # digest・platform・大きさ（index なら platform ごとの digest）
+roster image digest ghcr.io/uraitakahito/castlist:v6.5.2                # digest・platform・大きさ（index なら platform ごとの digest）
 roster image digest nats:2.15.3@sha256:<digest>                          # tag が今その digest を指しているか
 ```
 
@@ -387,7 +387,7 @@ roster infra run artifact-shelf -- container run -d --name artifact-shelf.box \
   ghcr.io/uraitakahito/artifact-shelf:<版>
 ```
 
-- `<版>` は `.artifact-shelf-version` の `@` の前（`v2.2.2` など）。pull した image の digest が `@` の後ろと同じかを見る（見方は artifact-shelf の docs の「[起こす](https://uraitakahito.github.io/artifact-shelf/run.html#起こす)」）。
+- `<版>` は `.artifact-shelf-version` の `@` の前（`v2.2.3` など）。pull した image の digest が `@` の後ろと同じかを見る（見方は artifact-shelf の docs の「[起こす](https://uraitakahito.github.io/artifact-shelf/run.html#起こす)」）。
 - 新しい環境では、[新しい環境の準備](#新しい環境の準備roster-setup)（`roster setup`）が同じ形で作る。上の `container run` の 1 行を替える時は、`cli/src/commands/setup.ts` の `serviceRuns` も替える（試験 `cli/test/setup.test.ts` が、この 1 行と同じかを当てる）。
 - `-p` には必ず `127.0.0.1:` を書く。`-p 8801:8080` と書くと LAN に開く。
 - container の名は `artifact-shelf.box`。Apple Container の DNS は、domain `box` の付いた名だけを答えるので、画面のサーバー（lightboard）は、この名で置き場に届く。
