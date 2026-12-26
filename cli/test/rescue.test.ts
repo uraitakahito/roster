@@ -5,7 +5,7 @@ import { assign } from '../src/commands/tpm-side.ts';
 import type { Context } from '../src/context.ts';
 import type { Exec, ExecResult } from '../src/exec.ts';
 import { FLAKY_TAG, readIncidents } from '../src/incidents.ts';
-import { lookStranded, NOT_ACQUIRED, rerunStranded, runIdOf, type Stranded } from '../src/rescue.ts';
+import { lookStranded, NOT_ACQUIRED, rerunStranded, runIdOf, UNFETCHED, type Stranded } from '../src/rescue.ts';
 import { BRIEF, world, type World } from './helpers.ts';
 
 const REPO = 'o/r';
@@ -65,7 +65,7 @@ const attempts = (n: number): Record<string, ExecResult[]> => timed(Array.from({
 describe('runner の付かない取り消しを見分ける（lookStranded）', () => {
   test('PR の取り消しの check で、job が runner 無し・step 0・annotation あり → 当たる。数は試みから数える', () => {
     const f = scripted({ ...attempts(1), 'api repos/o/r/actions/jobs/7': [ok(strandedJob(7, 1))], 'api repos/o/r/actions/runs/42': [runJson(1)] });
-    expect(lookStranded(f.exec, REPO, [{ name: 'cli', url: LINK, cancelled: true }], NOW)).toEqual({ state: 'stranded', jobs: [{ repo: REPO, run: 42, job: 7, name: 'cli', workflow: 'ci', sha: 'abc1234def', attempt: 1, url: `${RUN_URL}/attempts/1`, stranded: 1 }] });
+    expect(lookStranded(f.exec, REPO, [{ name: 'cli', url: LINK, cancelled: true }], NOW)).toEqual({ state: 'stranded', jobs: [{ kind: 'stranded', repo: REPO, run: 42, job: 7, name: 'cli', workflow: 'ci', sha: 'abc1234def', attempt: 1, url: `${RUN_URL}/attempts/1`, stranded: 1 }] });
   });
 
   test('待ちの間に人が止めた job（annotation 無し）は当たらない', () => {
@@ -82,11 +82,13 @@ describe('runner の付かない取り消しを見分ける（lookStranded）', 
     }
   });
 
-  test('本当の落ち（取り消しでない check）が 1 つでもあれば、GitHub を読まずに当たらない', () => {
-    const f = scripted({});
+  test('本当の落ち（取り消しでない check）が 1 つでもあれば、その job だけを読んで当たらない（取り消しの annotation は読まない）。回も job も読めない URL は GitHub を読まない', () => {
+    const f = scripted({ 'api repos/o/r/actions/jobs/1': [ok(doneJob(1, 'test', 'failure'))] });
     expect(lookStranded(f.exec, REPO, [{ name: 'cli', url: LINK, cancelled: true }, { name: 'test', url: 'https://github.com/o/r/actions/runs/42/job/1' }], NOW).state).toBe('none');
-    expect(lookStranded(f.exec, REPO, [{ name: 'c4', url: 'https://x/4', cancelled: true }], NOW).state).toBe('none');
-    expect(f.asked).toEqual([]);
+    expect(f.asked).toEqual(['gh api repos/o/r/actions/jobs/1']);
+    const g = scripted({});
+    expect(lookStranded(g.exec, REPO, [{ name: 'c4', url: 'https://x/4', cancelled: true }], NOW).state).toBe('none');
+    expect(g.asked).toEqual([]);
   });
 
   test('main・tag の回（URL だけ）は、回の job を引き、落ちた job がみな runner の付かない取り消しなら当たる', () => {
@@ -183,8 +185,84 @@ describe('runner の付かない取り消しを見分ける（lookStranded）', 
   });
 });
 
+/** action の取り落としの job（runner は付いた・step は「Set up job」の 1 つだけで落ちた。2026-12-26 の roster の docs の形）。 */
+const unfetchedJob = (id: number, attempt: number, more: Record<string, unknown> = {}) => ({ id, name: 'deploy', run_id: 42, run_attempt: attempt, status: 'completed', conclusion: 'failure', runner_name: 'GitHub Actions 1000071194', steps: [{ name: 'Set up job', number: 1, status: 'completed', conclusion: 'failure' }], head_sha: 'abc1234def', workflow_name: 'docs', ...more });
+const ARCHIVE = 'https://codeload.github.com/pnpm/action-setup/tar.gz/73e46992e05b19abd31f2f3c20e0e7370d762115';
+/** 台帳 #2512 の回（runs/51988396453）の annotation の写し（failure 2 つ・warning 4 つ）。 */
+const NOTE_UNFETCHED = ok([
+  { annotation_level: 'failure', message: `Failed to download archive '${ARCHIVE}' after 3 attempts.` },
+  { annotation_level: 'failure', message: `Action '${ARCHIVE}' download has timed out. Error: The request was canceled due to the configured HttpClient.Timeout of 100 seconds elapsing.` },
+  { annotation_level: 'warning', message: 'Back off 26.479 seconds before retry.' },
+  { annotation_level: 'warning', message: `Failed to download action '${ARCHIVE}'. Error: The request was canceled due to the configured HttpClient.Timeout of 100 seconds elapsing.` },
+]);
+const UNFETCHED_LINK = 'https://github.com/o/r/actions/runs/42/job/7';
+
+describe('action の取り落としを見分ける（AI-124）', () => {
+  test('字の定め: 台帳 #2512 の 2 つの failure の字に当たり、warning の取り直しの字には当たらない', () => {
+    expect(UNFETCHED.some(r => r.test(`Failed to download archive '${ARCHIVE}' after 3 attempts.`))).toBe(true);
+    expect(UNFETCHED.some(r => r.test(`Action '${ARCHIVE}' download has timed out. Error: …`))).toBe(true);
+    expect(UNFETCHED.some(r => r.test(`Failed to download action '${ARCHIVE}'. Error: …`))).toBe(false);
+  });
+
+  test('PR の落ちの check で、job が「Set up job」だけで落ち、annotation に取り落としの字 → 当たる（kind unfetched）', () => {
+    const f = scripted({
+      'api repos/o/r/actions/jobs/7': [ok(unfetchedJob(7, 1))],
+      'api repos/o/r/check-runs/7/annotations': [NOTE_UNFETCHED],
+      'api repos/o/r/actions/runs/42': [runJson(1)],
+    });
+    expect(lookStranded(f.exec, REPO, [{ name: 'deploy', url: UNFETCHED_LINK }], NOW)).toEqual({ state: 'stranded', jobs: [{ kind: 'unfetched', repo: REPO, run: 42, job: 7, name: 'deploy', workflow: 'docs', sha: 'abc1234def', attempt: 1, url: `${RUN_URL}/attempts/1`, stranded: 1 }] });
+  });
+
+  test('使い手の step が動いた job・Set up job が通った job は、annotation を読まずに当たらない。字の無い・読めない annotation も当たらない', () => {
+    const shapes = [
+      { steps: [{ name: 'Set up job', conclusion: 'success' }, { name: 'Run pnpm/action-setup@v6', conclusion: 'failure' }] },
+      { steps: [{ name: 'Set up job', conclusion: 'success' }] },
+      { steps: [] },
+    ];
+    for (const more of shapes) {
+      const f = scripted({ 'api repos/o/r/actions/jobs/7': [ok(unfetchedJob(7, 1, more))] });
+      expect(lookStranded(f.exec, REPO, [{ name: 'deploy', url: UNFETCHED_LINK }], NOW).state).toBe('none');
+      expect(f.asked.some(a => a.includes('annotations'))).toBe(false);
+    }
+    for (const note of [ok([{ annotation_level: 'failure', message: 'Process completed with exit code 1.' }]), NG]) {
+      const f = scripted({ 'api repos/o/r/actions/jobs/7': [ok(unfetchedJob(7, 1))], 'api repos/o/r/check-runs/7/annotations': [note] });
+      expect(lookStranded(f.exec, REPO, [{ name: 'deploy', url: UNFETCHED_LINK }], NOW).state).toBe('none');
+    }
+  });
+
+  test('check の取り消しの印と job の結びが食い違えば当たらない（取り消しの check に failure の job・落ちの check に cancelled の job）', () => {
+    const f = scripted({ 'api repos/o/r/actions/jobs/7': [ok(unfetchedJob(7, 1))] });
+    expect(lookStranded(f.exec, REPO, [{ name: 'deploy', url: UNFETCHED_LINK, cancelled: true }], NOW).state).toBe('none');
+    const g = scripted({ 'api repos/o/r/actions/jobs/7': [ok(strandedJob(7, 1))] });
+    expect(lookStranded(g.exec, REPO, [{ name: 'cli', url: LINK }], NOW).state).toBe('none');
+  });
+
+  test('main の回: 取り落としの job を見分け、本当の落ちが混ざれば当たらない', () => {
+    const base = { 'api repos/o/r/check-runs/7/annotations': [NOTE_UNFETCHED], 'api repos/o/r/actions/runs/42': [runJson(1)] };
+    const hit = scripted({ ...base, 'api repos/o/r/actions/runs/42/jobs?per_page=100': [ok({ jobs: [unfetchedJob(7, 1)] })] });
+    const look = lookStranded(hit.exec, REPO, [{ name: 'docs', url: RUN_URL }], NOW);
+    expect(look.state === 'stranded' && look.jobs.map(j => [j.kind, j.job, j.stranded])).toEqual([['unfetched', 7, 1]]);
+    const mixed = scripted({ ...base, 'api repos/o/r/actions/runs/42/jobs?per_page=100': [ok({ jobs: [doneJob(1, 'test', 'failure'), unfetchedJob(7, 1)] })] });
+    expect(lookStranded(mixed.exec, REPO, [{ name: 'docs', url: RUN_URL }], NOW).state).toBe('none');
+  });
+
+  test('前の試みも取り落とし・runner の付かない取り消しなら、同じ 1 続きに合わせて数える', () => {
+    const f = scripted({
+      'api repos/o/r/actions/jobs/9': [ok(unfetchedJob(9, 3))],
+      'api repos/o/r/check-runs/9/annotations': [NOTE_UNFETCHED],
+      'api repos/o/r/actions/runs/42': [runJson(3)],
+      'api repos/o/r/actions/runs/42/attempts/2/jobs?per_page=100': [ok({ jobs: [unfetchedJob(8, 2)] })],
+      'api repos/o/r/check-runs/8/annotations': [NOTE_UNFETCHED],
+      'api repos/o/r/actions/runs/42/attempts/1/jobs?per_page=100': [ok({ jobs: [strandedJob(7, 1, { name: 'deploy' })] })],
+      'api repos/o/r/check-runs/7/annotations': [NOTE_STRANDED],
+    });
+    const look = lookStranded(f.exec, REPO, [{ name: 'deploy', url: 'https://github.com/o/r/actions/runs/42/job/9' }], NOW);
+    expect(look.state === 'stranded' && look.jobs.map(j => j.stranded)).toEqual([3]);
+  });
+});
+
 describe('流し直す（rerunStranded）', () => {
-  const s: Stranded = { repo: REPO, run: 42, job: 7, name: 'cli', workflow: 'ci', sha: 'abc', attempt: 1, url: `${RUN_URL}/attempts/1`, stranded: 1 };
+  const s: Stranded = { kind: 'stranded', repo: REPO, run: 42, job: 7, name: 'cli', workflow: 'ci', sha: 'abc', attempt: 1, url: `${RUN_URL}/attempts/1`, stranded: 1 };
 
   test('回が終わっていれば、回の落ちた job を --failed で流し直す', () => {
     const f = scripted({ 'api repos/o/r/actions/runs/42': [runJson(1)], 'run rerun 42 --failed --repo o/r': [text('')] });
@@ -205,6 +283,22 @@ describe('流し直す（rerunStranded）', () => {
     expect(rerunStranded(refused.exec, s)).toEqual({ state: 'refused', message: 'HTTP 403: Resource not accessible' });
     // 回を読めない（GitHub が一時応えない）時は、断られたとせず待ちに回す（review-2 の指摘 4）。
     expect(rerunStranded(scripted({ 'api repos/o/r/actions/runs/42': [NG] }).exec, s).state).toBe('busy');
+  });
+
+  describe('同じ workflow・branch に後の回が在れば流し直さない（AI-124 の review-1 の指摘 1）', () => {
+    const run = ok({ id: 42, name: 'docs', run_attempt: 1, status: 'completed', html_url: RUN_URL, head_sha: 'abc', workflow_id: 5, head_branch: 'main', created_at: '2026-12-26T18:16:02Z' });
+    const LIST = 'api repos/o/r/actions/workflows/5/runs?branch=main&per_page=1';
+    test('後に作られた回が在れば later（流し直さない）', () => {
+      const f = scripted({ 'api repos/o/r/actions/runs/42': [run], [LIST]: [ok({ workflow_runs: [{ id: 43, created_at: '2026-12-26T18:24:04Z', html_url: 'https://github.com/o/r/actions/runs/43' }] })] });
+      expect(rerunStranded(f.exec, s)).toEqual({ state: 'later', url: 'https://github.com/o/r/actions/runs/43' });
+      expect(f.asked.some(a => a.includes('rerun'))).toBe(false);
+    });
+    test('いちばん新しい回がこの回なら流し直す。一覧を読めなければ待つ', () => {
+      const f = scripted({ 'api repos/o/r/actions/runs/42': [run], [LIST]: [ok({ workflow_runs: [{ id: 42, created_at: '2026-12-26T18:16:02Z' }] })], 'run rerun 42 --failed --repo o/r': [text('')] });
+      expect(rerunStranded(f.exec, s)).toEqual({ state: 'rerun' });
+      const g = scripted({ 'api repos/o/r/actions/runs/42': [run], [LIST]: [NG] });
+      expect(rerunStranded(g.exec, s)).toEqual({ state: 'busy' });
+    });
   });
 });
 
@@ -417,7 +511,7 @@ describe('見張りが流し直す（roster watch pr・main・tag）', () => {
     const r = await watchPr(s.ctx, PR, { timeout: 2 });
     expect(r.code).toBe(WATCH_EXIT.timeout);
     expect(r.lines[0]).toMatch(/^まだ: check 2 つのうち 1 つが終わっていない/);
-    expect(r.lines.at(-1)).toBe('命令が runner の付かない取り消しを流し直し、その回が runner を待っている。見張りを打ち直せば（30 分の内なら）、流し直した数を GitHub の試みから続けて数える（手では流し直さない）');
+    expect(r.lines.at(-1)).toBe('命令が外の障害（runner の付かない取り消し・action の取り落とし）を流し直し、その回がまだ終わっていない。見張りを打ち直せば（30 分の内なら）、流し直した数を GitHub の試みから続けて数える（手では流し直さない）');
     expect(s.asked.filter(a => a.startsWith('gh run rerun'))).toHaveLength(1);
   });
 
@@ -478,5 +572,109 @@ describe('見張りが流し直す（roster watch pr・main・tag）', () => {
     const r = await watchTag(s.ctx, 'v1.0.0', { repo: REPO });
     expect(r.code).toBe(WATCH_EXIT.passed);
     expect(r.lines.some(l => l.includes('ci / check-cli') && l.includes('を流し直した'))).toBe(true);
+  });
+
+  test('watch main: docs の公開が action の取り落としで落ちたら流し直し、通るまで見張る。台帳には取り落としの字で 1 件（AI-124）', async () => {
+    const w = await started();
+    w.prs.set(PR, 'MERGED');
+    const failedRun = [{ workflowName: 'docs', status: 'completed', conclusion: 'failure', event: 'push', createdAt: '2020-01-01T00:00:00Z', url: RUN_URL }];
+    const queued = [{ ...failedRun[0], status: 'queued', conclusion: '' }];
+    const passed = [{ ...failedRun[0], conclusion: 'success' }];
+    const s = member(w.se, {
+      'run list --repo o/r --commit merge-sha --limit 100 --json workflowName,status,conclusion,event,createdAt,url': [ok(failedRun), ok(queued), ok(passed)],
+      'api repos/o/r/actions/runs/42/jobs?per_page=100': [ok({ jobs: [unfetchedJob(7, 1)] })],
+      'api repos/o/r/check-runs/7/annotations': [NOTE_UNFETCHED],
+      'api repos/o/r/actions/runs/42': [runJson(1)],
+      'run rerun 42 --failed --repo o/r': [text('')],
+    });
+    const r = await watchMain(s.ctx, PR);
+    expect(r.code).toBe(WATCH_EXIT.passed);
+    expect(s.asked.filter(a => a.startsWith('gh run rerun'))).toEqual(['gh run rerun 42 --failed --repo o/r']);
+    expect(r.lines).toContain(`action の取り落とし（runner が action を取れなかった）: docs / deploy（${RUN_URL}/attempts/1） を流し直した（命令の流し直し 1 度目・2 度まで）`);
+    const all = readIncidents(w.tpm);
+    expect(all).toHaveLength(1);
+    expect(all[0]?.tags).toEqual([FLAKY_TAG]);
+    expect(all[0]?.text).toBe(`o/r の docs / deploy が、「Set up job」で action を取れずに落ちた（外の障害: runner が codeload.github.com から action を取れなかった。annotation「Failed to download archive … after N attempts」・使い手の step は動いていない）。命令が流し直した（命令が見つけた）。落ちた回 ${RUN_URL}/attempts/1`);
+  });
+
+  test('watch main: 取り落としを流し直して通った回は、揺れの探しが同じ回を見つけても台帳は 1 件のまま（review-1 の指摘 4）', async () => {
+    const w = await started();
+    w.prs.set(PR, 'MERGED');
+    const failedRun = [{ workflowName: 'docs', status: 'completed', conclusion: 'failure', event: 'push', createdAt: '2020-01-01T00:00:00Z', url: RUN_URL }];
+    const s = member(w.se, {
+      'run list --repo o/r --commit merge-sha --limit 100 --json workflowName,status,conclusion,event,createdAt,url': [ok(failedRun), ok([{ ...failedRun[0], status: 'queued', conclusion: '' }]), ok([{ ...failedRun[0], conclusion: 'success' }])],
+      'api repos/o/r/actions/runs/42/jobs?per_page=100': [ok({ jobs: [unfetchedJob(7, 1)] })],
+      'api repos/o/r/check-runs/7/annotations': [NOTE_UNFETCHED],
+      'api repos/o/r/actions/runs/42': [runJson(1)],
+      'run rerun 42 --failed --repo o/r': [text('')],
+      'api repos/o/r/actions/runs?head_sha=merge-sha&per_page=100': [ok({ workflow_runs: [{ id: 42, name: 'docs', workflow_id: 5, event: 'push', status: 'completed', conclusion: 'success', run_attempt: 2, created_at: '2020-01-01T00:00:00Z', html_url: RUN_URL }] })],
+      'api repos/o/r/actions/runs/42/attempts/1/jobs?per_page=100': [ok({ jobs: [unfetchedJob(7, 1)] })],
+      'api repos/o/r/actions/runs/42/attempts/2/jobs?per_page=100': [ok({ jobs: [unfetchedJob(8, 2, { conclusion: 'success', steps: [{ name: 'Set up job', conclusion: 'success' }, { name: 'Run actions/checkout@v7', conclusion: 'success' }] })] })],
+    });
+    const r = await watchMain(s.ctx, PR);
+    expect(r.code).toBe(WATCH_EXIT.passed);
+    // 揺れの探しは、試み 1 の落ちと試み 2 の通りを見つけるが、命令の件（本文に回の URL）と同じ件とみなして書かない。
+    expect(s.asked).toContain('gh api repos/o/r/actions/runs/42/attempts/2/jobs?per_page=100');
+    expect(r.lines.some(l => l.includes('探せなかった'))).toBe(false);
+    expect(r.lines.filter(l => l.startsWith('たまに落ちる試験: 台帳に書いた'))).toHaveLength(1);
+    expect(readIncidents(w.tpm)).toHaveLength(1);
+  });
+
+  test('watch main: 同じ workflow・branch に後の回が在れば、流し直さずに 10 で終わり、手でも流し直さないよう出す（review-1 の指摘 1）', async () => {
+    const w = await started();
+    w.prs.set(PR, 'MERGED');
+    const failedRun = [{ workflowName: 'docs', status: 'completed', conclusion: 'failure', event: 'push', createdAt: '2020-01-01T00:00:00Z', url: RUN_URL }];
+    const s = member(w.se, {
+      'run list --repo o/r --commit merge-sha --limit 100 --json workflowName,status,conclusion,event,createdAt,url': [ok(failedRun)],
+      'api repos/o/r/actions/runs/42/jobs?per_page=100': [ok({ jobs: [unfetchedJob(7, 1)] })],
+      'api repos/o/r/check-runs/7/annotations': [NOTE_UNFETCHED],
+      'api repos/o/r/actions/runs/42': [ok({ id: 42, name: 'docs', run_attempt: 1, status: 'completed', html_url: RUN_URL, head_sha: 'abc1234def', workflow_id: 5, head_branch: 'main', created_at: '2026-12-26T18:16:02Z' })],
+      'api repos/o/r/actions/workflows/5/runs?branch=main&per_page=1': [ok({ workflow_runs: [{ id: 43, created_at: '2026-12-26T18:24:04Z', html_url: 'https://github.com/o/r/actions/runs/43' }] })],
+    });
+    const r = await watchMain(s.ctx, PR);
+    expect(r.code).toBe(WATCH_EXIT.failed);
+    expect(s.asked.some(a => a.startsWith('gh run rerun'))).toBe(false);
+    expect(r.lines.some(l => l.startsWith(`外の障害で落ちたが、流し直さない: action の取り落とし: docs / deploy（${RUN_URL}/attempts/1）。後の回（https://github.com/o/r/actions/runs/43）が在るので流し直さない`))).toBe(true);
+    expect(readIncidents(w.tpm)).toHaveLength(0);
+  });
+
+  test('watch pr: 落ちの check（bucket fail）が action の取り落としなら流し直し、通るまで見張って 0 で終わる（review-1 の指摘 2）', async () => {
+    const w = await started();
+    const fail = ok([{ name: 'deploy', bucket: 'fail', link: UNFETCHED_LINK }]);
+    const pass = ok([{ name: 'deploy', bucket: 'pass', link: 'https://github.com/o/r/actions/runs/42/job/8' }]);
+    const s = member(w.se, {
+      ...PR_BASE,
+      'pr checks https://github.com/o/r/pull/7 --json name,bucket,link': [fail, fail, pass],
+      'api repos/o/r/actions/jobs/7 -q .run_attempt': [text('1')],
+      'api repos/o/r/actions/runs/42 -q [.run_attempt, .status] | @tsv': [text('1\tcompleted'), text('2\tcompleted')],
+      'api repos/o/r/actions/jobs/7': [ok(unfetchedJob(7, 1))],
+      'api repos/o/r/check-runs/7/annotations': [NOTE_UNFETCHED],
+      'api repos/o/r/actions/runs/42': [runJson(1)],
+      'run rerun 42 --failed --repo o/r': [text('')],
+    });
+    const r = await watchPr(s.ctx, PR);
+    expect(r.code).toBe(WATCH_EXIT.passed);
+    expect(s.asked.filter(a => a.startsWith('gh run rerun'))).toEqual(['gh run rerun 42 --failed --repo o/r']);
+    expect(readIncidents(w.tpm)).toHaveLength(1);
+  });
+
+  test('watch pr: 試み 3 つとも action の取り落としなら流し直さず、10 で終わり、取り落としの字で手で流し直さないよう出す', async () => {
+    const w = await started();
+    const s = member(w.se, {
+      ...PR_BASE,
+      'pr checks https://github.com/o/r/pull/7 --json name,bucket,link': [ok([{ name: 'deploy', bucket: 'fail', link: 'https://github.com/o/r/actions/runs/42/job/9' }])],
+      'api repos/o/r/actions/jobs/9 -q .run_attempt': [text('3')],
+      'api repos/o/r/actions/runs/42 -q [.run_attempt, .status] | @tsv': [text('3\tcompleted')],
+      'api repos/o/r/actions/jobs/9': [ok(unfetchedJob(9, 3))],
+      'api repos/o/r/actions/runs/42': [runJson(3)],
+      ...Object.fromEntries([1, 2, 3].flatMap(k => [
+        [`api repos/o/r/actions/runs/42/attempts/${k}/jobs?per_page=100`, [ok({ jobs: [unfetchedJob(6 + k, k)] })]],
+        [`api repos/o/r/check-runs/${6 + k}/annotations`, [NOTE_UNFETCHED]],
+      ])),
+    });
+    const r = await watchPr(s.ctx, PR);
+    expect(r.code).toBe(WATCH_EXIT.failed);
+    expect(s.asked.some(a => a.startsWith('gh run rerun'))).toBe(false);
+    expect(r.lines.at(-1)).toBe(`action の取り落としが 3 度続いた: docs / deploy（${RUN_URL}/attempts/3）。命令の流し直しは 2 度まで。手では流し直さず、外の障害として roster ask tpm で知らせる。TPM メンバーが打ち直すと決めるまで、roster ship も見張りも打ち直さない（protocol.md の「たまに落ちる試験」）`);
   });
 });

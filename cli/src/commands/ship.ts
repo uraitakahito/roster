@@ -7,7 +7,7 @@ import type { Context } from '../context.ts';
 import { TpmError } from '../skill-sets.ts';
 import { githubDown, span } from '../watch.ts';
 import { mergedLines, prepareMerge, runMerge, type MergeMethod, type MergePlan } from './pr.ts';
-import { assertNotTooLong, SPENT_LINE, WATCH_EXIT, WATCH_LOG, WATCH_MINUTES, watchMain, watchPr, type WatchOptions, type WatchRecord, type WatchResult } from './watch.ts';
+import { assertNotTooLong, LATER_LINE, SPENT_LINE, SPENT_UNFETCHED_LINE, WATCH_EXIT, WATCH_LOG, WATCH_MINUTES, watchMain, watchPr, type WatchOptions, type WatchRecord, type WatchResult } from './watch.ts';
 import { keyOf, selfOf } from '../self.ts';
 
 /**
@@ -86,24 +86,32 @@ function afterMerge(code: number): number {
 /**
  * 次の手を替える訳（t-9kat）。
  * - spent: 見張りが runner の付かない取り消しを流し直しきった（10・11。AI-79。手で流し直させない）。
+ * - spent-unfetched: 見張りが action の取り落としを流し直しきった（10・11。AI-124。手で流し直させない）。
+ * - later: 外の障害で落ちた回に、同じ workflow・branch の後の回が在るので、見張りが流し直さなかった（10・11。AI-124。手でも流し直させない）。
  * - conflict: check が付かない（30）のは、PR が main とぶつかっている（mergeable が CONFLICTING）から。もう 1 度見張っても CI は動かない（roster #473）。
  * - down: 断った（1）訳が、GitHub が一時に応えない誤り（5xx・GraphQL の「Something went wrong」など。glossary #24・roster #451）。
  */
-type Cause = 'spent' | 'conflict' | 'down';
+type Cause = 'spent' | 'spent-unfetched' | 'later' | 'conflict' | 'down';
+
+/** 見張りが外の障害を流し直しきった・後の回が在るので流し直さなかった行が在れば、その訳。 */
+const spentOf = (lines: string[]): Cause | undefined =>
+  lines.some(line => line.startsWith(SPENT_LINE)) ? 'spent' : lines.some(line => line.startsWith(SPENT_UNFETCHED_LINE)) ? 'spent-unfetched' : lines.some(line => line.startsWith(LATER_LINE)) ? 'later' : undefined;
 
 /** GitHub が応えない時の次の手（1 で終わった時と、始める前の確かめで断った時）。 */
 const downStep = (url: string): string => `次: merge していない。GitHub が一時に応えない（5xx・GraphQL の誤り）。roster watch github を裏で起こして戻りを待ち、0 で終わったら roster ship ${url} を打ち直す（戻った後も同じ誤りで落ちるなら、続けて打ち直さず roster ask tpm）`;
 
 /** 終わった時の次の手（最後の 1 行）。 */
 function nextStep(code: number, url: string, cause?: Cause): string {
-  const spent = cause === 'spent';
+  const spent = cause === 'spent' || cause === 'spent-unfetched';
+  // 流し直しきった外の障害（AI-79 の字はそのまま。AI-124 の action の取り落としは「取れなかった」）。
+  const gave = (where: string): string => cause === 'spent-unfetched' ? `${where}action の取り落としを、見張りが 2 度流し直しても取れなかった（外の障害）` : `${where}runner が付かない取り消しを、見張りが 2 度流し直しても付かなかった（外の障害）`;
   // 落ちた所は、subagent（agent type ship-reader。skill ship-read・Haiku・読むだけ）に読ませ、長い log をメンバーの会話に入れない。
   const read = (side: string) => `落ちた所は skill ship-read を ${side === 'main' ? `${url} main` : url} で呼んで読み、protocol.md の「たまに落ちる試験」のとおり、揺れなら 1 度だけ流し直す`;
   switch (code) {
     case SHIP_EXIT.passed: return `次: roster report merged --pr ${url} --note "<一言>"`;
     case SHIP_EXIT.mainNone: return `次: roster report merged --pr ${url} --note "<一言>"（main で動く workflow が無いのが正しいかも一言に書く）`;
-    case SHIP_EXIT.failed: return spent ? '次: merge していない。runner が付かない取り消しを、見張りが 2 度流し直しても付かなかった（外の障害）。手では流し直さず、roster ask tpm で知らせる。TPM メンバーが打ち直すと決めるまで、roster ship も見張りも打ち直さない' : `次: merge していない。${read('pr')}。直したら見直しを頼み、roster ship を打ち直す`;
-    case SHIP_EXIT.mainFailed: return spent ? '次: merge した。main の runner が付かない取り消しを、見張りが 2 度流し直しても付かなかった（外の障害）。手では流し直さず、roster ask tpm で知らせてから roster report merged。TPM メンバーが打ち直すと決めるまで、見張りを打ち直さない' : `次: merge した。${read('main')}。済んだら roster report merged`;
+    case SHIP_EXIT.failed: return cause === 'later' ? '次: merge していない。落ちた回は外の障害で、後の回が在るので流し直さない（上の行）。後の回の CI を roster watch pr で見てから roster ship を打ち直す' : spent ? `次: merge していない。${gave('')}。手では流し直さず、roster ask tpm で知らせる。TPM メンバーが打ち直すと決めるまで、roster ship も見張りも打ち直さない` : `次: merge していない。${read('pr')}。直したら見直しを頼み、roster ship を打ち直す`;
+    case SHIP_EXIT.mainFailed: return cause === 'later' ? `次: merge した。落ちた main の回は外の障害で、後の回が在るので流し直さない（上の行）。手でも流し直さず、後の回の URL と結果を一言に書いて roster report merged --pr ${url}` : spent ? `次: merge した。${gave('main の ')}。手では流し直さず、roster ask tpm で知らせてから roster report merged。TPM メンバーが打ち直すと決めるまで、見張りを打ち直さない` : `次: merge した。${read('main')}。済んだら roster report merged`;
     case SHIP_EXIT.mainError: return `次: merge した。roster watch main ${url} を打ち直し、見張れなければ roster ask tpm`;
     case SHIP_EXIT.unknown: return `次: merge したか分からない。gh pr view ${url} --json state で state を見て、MERGED なら roster watch main ${url}、OPEN なら roster ship ${url} を打ち直す`;
     case SHIP_EXIT.timeout: return `次: merge していない。roster ship ${url} をもう 1 度。2 度続けて過ぎたら roster ask tpm`;
@@ -191,7 +199,7 @@ export async function ship(ctx: Context, url: string, options: ShipOptions = {})
     catch {
       // 記録を書けなくても、終了コード（merge したか）は変えない。
     }
-    return { code, lines: [...lines, `（roster ship: ${span(seconds)}）`, nextStep(code, first.url, cause ?? (lines.some(line => line.startsWith(SPENT_LINE)) ? 'spent' : undefined))] };
+    return { code, lines: [...lines, `（roster ship: ${span(seconds)}）`, nextStep(code, first.url, cause ?? spentOf(lines))] };
   };
   const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
