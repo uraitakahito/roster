@@ -35,11 +35,20 @@ export const exec: Exec = (cmd, args, options = {}) => {
   return { status: r.status ?? 1, stdout: r.stdout, stderr: r.stderr };
 };
 
+/** LC_ALL が決めていた、誤りの文の言葉のほかの分類。LC_ALL を外す時に、この分類へその値を移す（gitEnv）。 */
+const OTHER_LOCALE_CATEGORIES = ['LC_CTYPE', 'LC_COLLATE', 'LC_NUMERIC', 'LC_TIME', 'LC_MONETARY'] as const;
+
 /**
- * 誤りの字を読んで訳を見分ける git に渡す環境変数（親の環境に LC_ALL=C を足す）。roster は git の誤りの字（`fatal:`・`! [rejected]`・
- * `Authentication failed` など）を英語の字で探すが、git は言葉の設定（LANG=ja_JP.UTF-8 など）に従って訳して返す。git 2.98.0 は行の頭の
- * `fatal:` まで「致命的 :」に訳し、roster push が訳の行を取り違えた（AI-120。台帳 #2394）。LC_ALL=C は LANG・LC_MESSAGES・LANGUAGE より先に効く。
+ * 誤りの字を読んで訳を見分ける git に渡す環境変数（親の環境の、誤りの文の言葉だけを C にする）。roster は git の誤りの字（`fatal:`・
+ * `! [rejected]`・`Authentication failed` など）を英語の字で探すが、git は言葉の設定（LANG=ja_JP.UTF-8 など）に従って訳して返す。git 2.98.0 は
+ * 行の頭の `fatal:` まで「致命的 :」に訳し、roster push が訳の行を取り違えた（AI-120。台帳 #2394）。
+ * LC_ALL=C にはしない: 字の分類（LC_CTYPE など）まで C になり、git が起こす hook・credential helper・filter も継ぐため（review-1 の指摘 2）。
+ * LC_MESSAGES=C にし、それより先に効く LC_ALL は外して、その値をほかの分類に移す（LC_MESSAGES が C なら LANGUAGE は読まれない）。
  */
 export function gitEnv(base: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
-  return { ...base, LC_ALL: 'C' };
+  const env: NodeJS.ProcessEnv = { ...base, LC_MESSAGES: 'C' };
+  const all = env.LC_ALL;
+  delete env.LC_ALL;
+  if (all !== undefined && all !== '') for (const category of OTHER_LOCALE_CATEGORIES) env[category] = all;
+  return env;
 }

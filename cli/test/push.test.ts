@@ -429,14 +429,14 @@ describe('roster push', () => {
     const r = repo([{ name: 'one', run: PASS }]);
     sh(r.work, 'remote', 'set-url', 'origin', join(r.remote, 'missing'));
     // 日本語の言葉の設定では、git 2.98.0 が行の頭の fatal: まで「致命的 :」に訳し、訳の行を取り違えた（AI-120。台帳 #2394）。
-    // CI の git は日本語に訳さないので、打った git がみな LC_ALL=C を受け取ったかも見る。
+    // CI の git は日本語に訳さないので、打った git がみな誤りの文の言葉を C で受け取ったかも見る（LC_ALL は外し、字の分類は親のまま）。
     vi.stubEnv('LANG', 'ja_JP.UTF-8');
     vi.stubEnv('LC_ALL', 'ja_JP.UTF-8');
     vi.stubEnv('LANGUAGE', 'ja');
-    const envs: (string | undefined)[] = [];
+    const envs: (string | undefined)[][] = [];
     const real = r.ctx.exec;
     r.ctx = { ...r.ctx, exec: (cmd, args, options) => {
-      if (cmd === 'git') envs.push(options?.env?.LC_ALL);
+      if (cmd === 'git') envs.push([options?.env?.LC_MESSAGES, options?.env?.LC_ALL, options?.env?.LC_CTYPE]);
       return real(cmd, args, options);
     } };
     let res: ReturnType<typeof push>;
@@ -447,7 +447,7 @@ describe('roster push', () => {
       vi.unstubAllEnvs();
     }
     expect(envs.length).toBeGreaterThan(0);
-    expect(envs.every(v => v === 'C')).toBe(true);
+    expect(envs.every(([messages, all, ctype]) => messages === 'C' && all === undefined && ctype === 'ja_JP.UTF-8')).toBe(true);
     expect(res.code).toBe(PUSH_EXIT.pushFailed);
     // 訳は最後の行（and the repository exists.）でなく fatal の行。git の出力もみな出し、記録に残す（AI-74）。
     expect(res.lines[0]).toContain('does not appear to be a git repository');
