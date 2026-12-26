@@ -1835,7 +1835,7 @@ function answeredInput(ctx: Context, replyTo: string | undefined): string | unde
 }
 
 /** 問いに応える者（仕事を振る者）: TPM メンバーか、repo のメンバーの Tech Lead メンバー。 */
-type Answerer = 'tpm' | 'lead';
+export type Answerer = 'tpm' | 'lead';
 
 /** 応える者ごとの、問いの見出し（TPM メンバーの【notify】は【ask-tpm】【ask-devops】の、Tech Lead メンバーの【notify】は【ask-lead】の返事になる）。 */
 const ASKS: Record<Answerer, HeadingId[]> = { tpm: ['ask-tpm', 'ask-devops'], lead: ['ask-lead'] };
@@ -2017,7 +2017,8 @@ export async function notify(ctx: Context, keys: string | readonly string[], opt
       assertOwnTeam(ctx, readRole(ctx, key), 'roster notify');
       const role = await receiver(ctx, key);
       decided.push({ role, reply: await decideNotify(ctx, role, options, 'tpm', TPM_TITLE) });
-    } catch (e) {
+    }
+    catch (e) {
       if (list.length === 1 || !(e instanceof TpmError)) throw e;
       stops.push(`[${key}] ${e.message}`);
     }
@@ -2039,7 +2040,8 @@ export async function notify(ctx: Context, keys: string | readonly string[], opt
     try {
       out.push(...await sendDecided(ctx, role, options.text, reply, TPM_TITLE, caused, prs));
       sent.push(role.key);
-    } catch (e) {
+    }
+    catch (e) {
       if (sent.length === 0) throw e;
       const left = decided.map(d => d.role.key).filter(k => !sent.includes(k) && k !== role.key);
       throw new TpmError([`${sent.join('・')} には送りました。${role.key} で止まりました（${e instanceof Error ? e.message : String(e)}）。`, left.length === 0 ? '' : `送っていない Key: ${left.join('・')}（直してから、その Key だけで打ち直す）`].filter(l => l !== '').join('\n'));
