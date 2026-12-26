@@ -239,17 +239,20 @@ describe('ほかのメッセージ', () => {
 
   test('roster wait heavy は、答えの後の待ちを、回答待ちの頭を付けずに決まった字で出す（種類は other。t-9eh8）', async () => {
     const w = await started();
-    const queue = waitHeavy(w.se, 'wasm の release build', { reason: 'queue', until: '2026-12-25T23:06:37Z' });
-    const text = '許し待ち（順番待ち）: wasm の release build。2026-12-25T23:06:37Z の後に頼み直す。CEO の手: 要りません（判じるのは DevOps）';
+    const queue = waitHeavy(w.se, 'wasm の release build', { reason: 'queue', until: '2026-11-20T12:30:37Z' });
+    const text = '許し待ち（順番待ち）: wasm の release build。2026-11-20T12:30:37Z の後に頼み直す。CEO の手: 要りません（判じるのは DevOps）';
     expect(queue).toEqual([`状態: ${text}`]);
     expect(waitOf(w, 'file:1')).toBe(text);
     expect(waitKindOf(text)).toBe('other');
-    waitHeavy(w.se, 'e2e', { reason: 'load', until: '2026-12-25T23:40:00.000Z' });
-    expect(waitOf(w, 'file:1')).toBe('許し待ち（環境が混んでいる）: e2e。2026-12-25T23:40:00Z の後に頼み直す。CEO の手: 要りません（判じるのは DevOps）');
+    waitHeavy(w.se, 'e2e', { reason: 'load', until: '2026-11-20T13:00:00.000Z' });
+    expect(waitOf(w, 'file:1')).toBe('許し待ち（環境が混んでいる）: e2e。2026-11-20T13:00:00Z の後に頼み直す。CEO の手: 要りません（判じるのは DevOps）');
     // 待ちの種類（WAIT の鍵）は増やさない（castlist の種類の決まりは 7 つ）。
     expect(Object.keys(WAIT)).toEqual(['work', 'ceo', 'tpm', 'review', 'lead']);
     expect(() => waitHeavy(w.se, 'e2e', { reason: 'queue', until: '23:40' })).toThrow(/--until に、頼み直してよくなる時刻を/);
-    expect(() => waitHeavy(w.se, ' ', { reason: 'queue', until: '2026-12-25T23:40:00Z' })).toThrow(/1 行で/);
+    expect(() => waitHeavy(w.se, ' ', { reason: 'queue', until: '2026-11-20T13:00:00Z' })).toThrow(/1 行で/);
+    // 打ち違えた日付は断る（今は 2026-11-20T12:00Z。review-5 の提案 2）。
+    expect(() => waitHeavy(w.se, 'e2e', { reason: 'queue', until: '2026-11-20T11:59:00Z' })).toThrow(/今（2026-11-20T12:00:00Z）より前です。もう頼み直してよい時刻なので/);
+    expect(() => waitHeavy(w.se, 'e2e', { reason: 'queue', until: '2026-11-21T13:00:01Z' })).toThrow(/24 時間 60 分より先です/);
   });
 
   test('Dependabot の見出し。PR 1 本のメンバーは【dismiss】を待たずに終われる', async () => {

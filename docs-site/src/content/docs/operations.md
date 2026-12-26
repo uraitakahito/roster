@@ -843,9 +843,11 @@ castlist と pagetray は、1.0.0 で API も DB も替えた（AI-36 の切り�
 - **大きさを変える時**（DevOps Engineer メンバー）: 先に【ask-tpm】で、build の無い窓を決めてもらう（ほかの project の compose の値も替える要があるため）。窓の中で、設定の file 2 つと compose の値を続けて揃える（片方だけを替えて build が流れると、旗の無い build と compose の build が交互に作り直す）。その後、`container inspect buildkit` の `startedDate` を控え、旗の無い build と compose の build を 1 度ずつ流して、どちらの後も `startedDate` が同じで、新しい大きさであることを見る。
 - 起こし直す（中から名前が引けないなど）のは DevOps Engineer メンバーで、先に【ask-tpm】で何が止まるか（その間の build）を送る。`roster infra run builder -- container builder stop` の後に `roster infra run builder -- container builder start`。旗を付けずに起こすと設定の大きさになる。
 
-## 重い試しの許し（roster heavy）
+## CPU負荷が高い試しの許し（roster heavy）
 
-重い試し（負荷の試し・重い build など）は、roster を動かす環境で同時に 1 人だけが流す。許すかを判じるのは DevOps Engineer メンバーで、線の値と重い物の一覧は、メンバーの決まり（`skill-sets/core/.claude/skills/_shared/protocol.md` の「roster を動かす環境の負荷」）にある。許しの記録は、その環境に 1 つの file（`~/.local/state/roster/load-permits.md`。どの project の DevOps Engineer メンバーも同じ file を使う）で、`roster heavy` が読み書きする。
+前の名は「重い試し」（t-9eh8 まで）。
+
+CPU負荷が高い試し（負荷の試し・CPU負荷が高い build など）は、roster を動かす環境で同時に 1 人だけが流す。許すかを判じるのは DevOps Engineer メンバーで、線の値とCPU負荷が高い試しの一覧は、メンバーの決まり（`skill-sets/core/.claude/skills/_shared/protocol.md` の「roster を動かす環境の負荷」）にある。許しの記録は、その環境に 1 つの file（`~/.local/state/roster/load-permits.md`。どの project の DevOps Engineer メンバーも同じ file を使う）で、`roster heavy` が読み書きする。
 
 | 命令 | すること |
 |---|---|
@@ -856,7 +858,7 @@ castlist と pagetray は、1.0.0 で API も DB も替えた（AI-36 の切り�
 | `roster heavy cancel <メンバーの Key> --from <始まり>` | DevOps Engineer メンバーだけが打てる。約束した先の枠を取り消す。Key と始まりの両方が合う、始まる前の枠の行だけを消す |
 
 - **同時に 1 人の守り方**: `permit`・`end`・`cancel` は、記録の隣の鍵（`load-permits.lock`。`cli/src/owned-lock.ts` の、持ち主の印を持つ folder）を取ってから、読む・確かめる・書くを 1 手でする。project ごとの DevOps Engineer メンバーが同じ時に打っても、重なる枠を書けるのは 1 人（手で書いていた間は、読むのと書くのの間に鍵が無かった。t-u523）。鍵を持つのは読み書きの間だけで、持ち主の process がもう居ない鍵は取り直す。初めの 1 回で取れず、5 秒を過ぎたら、何も書かずに 1 で終わる（打ち直す）。
-- **`end` が Key だけで消さない訳**: 「止めた」の知らせは遅れて届くことがある。前の枠が過ぎた後に同じ Key の次の許し（同じメンバーの次の枠・別の project の同じ Key）が書かれていると、Key だけで消せば後の許しが消え、次の頼みが通って重い試しが重なる。いつまででも名指さない: 早く消した後に許し直した枠は、前の枠と同じいつまでになりうる。始まりは枠ごとに違う（枠は重ならず、今より前の始まりは書けない）ので、これが枠を名指す。`permit` が始まりを出し、DevOps Engineer メンバーの答え・TPM メンバーの中継・流すメンバーの「止めた」の知らせが、その字を運ぶ。`end` には運ばれた字を使い、`list` の今の行から写さない（今の行は、後の許しのことがある）。
+- **`end` が Key だけで消さない訳**: 「止めた」の知らせは遅れて届くことがある。前の枠が過ぎた後に同じ Key の次の許し（同じメンバーの次の枠・別の project の同じ Key）が書かれていると、Key だけで消せば後の許しが消え、次の頼みが通ってCPU負荷が高い試しが重なる。いつまででも名指さない: 早く消した後に許し直した枠は、前の枠と同じいつまでになりうる。始まりは枠ごとに違う（枠は重ならず、今より前の始まりは書けない）ので、これが枠を名指す。`permit` が始まりを出し、DevOps Engineer メンバーの答え・TPM メンバーの中継・流すメンバーの「止めた」の知らせが、その字を運ぶ。`end` には運ばれた字を使い、`list` の今の行から写さない（今の行は、後の許しのことがある）。
 - **`end` と `cancel` を分ける訳**: 取り消した先の枠は、同じ Key・同じ始まりで約束し直せる。1 つの命令で消すと、遅れた取り消しの打ち直しが、始まった後の（流している最中の）枠を消し、別の頼みが通って重なる。分ければ、消えうるのは始まる前の枠だけで、流すメンバーが始まりの時刻に `roster heavy list` を見て気づく。
 - **答えの行**（t-9eh8）: `permit`・`hold` は、出力の頭に「答え:」の 1 行を出す（許す・許す（先の枠）・順番待ち（前の枠と重なる）・環境が混んでいる。どれも「CEO の手: 要りません（判じるのは DevOps）」で終わる）。DevOps Engineer メンバーはこの行を【done】の要点に写し、TPM メンバーはそのままメンバーへ返す。頼むメンバーは `roster ask devops --heavy "<何を>" --minutes <分> [--stops "<待つ間に止まる物>"] --why "<なぜ>"` で頼み（本文を決まった形で作り、状態を「許し待ち（返事待ち）」にする）、「待つ」の答えを受けたら `roster wait heavy "<何を>" --queue|--load --until <時刻>` を打つ（状態の字は「許し待ち（順番待ち）: …」などで、回答待ちの頭を付けない。待ちの種類は other で castlist に送られる）。状態の字の頭（`cli/src/protocol.ts` の `HEAVY_WAIT`）は lightboard が読んで印を出すので、替える時は lightboard も揃える。
 - **命令が判じない物**: load の線（許すか・止めるか）は、命令は見ない。今の load を出すだけで、今からの枠は DevOps Engineer メンバーが、先の枠は流すメンバーが始まりの時刻に判じる。

@@ -4,7 +4,7 @@
 import { loadavg } from 'node:os';
 import { basename, join } from 'node:path';
 import type { Context } from '../context.ts';
-import { givePermit, LOAD_LIMIT, MAX_MINUTES, type Permit, permitOpen, permitRow, PERMITS_FILE, permitsDir, readPermits, type Removal, removePermit, utcTime } from '../heavy.ts';
+import { givePermit, LOAD_LIMIT, MAX_MINUTES, type Permit, permitOpen, permitRow, PERMITS_FILE, permitsDir, readPermits, type Removal, removePermit, retryTime, utcTime } from '../heavy.ts';
 import { HEAVY_NO_CEO, HEAVY_TRIAL } from '../protocol.ts';
 import { assertKey } from '../roster.ts';
 import { shellQuote } from '../shell.ts';
@@ -80,8 +80,7 @@ export function heavyHold(ctx: Context, key: string, options: { what: string, un
   requireDevops(ctx, 'roster heavy hold');
   assertKey(key);
   const what = oneLine(options.what);
-  const until = utcTime(options.until);
-  if (until === undefined) throw new TpmError(`--until に、頼み直してよくなる時刻を UTC の形（例 2026-12-23T14:00:00Z）で書いてください: ${JSON.stringify(options.until)}`);
+  const until = retryTime(options.until, ctx.now());
   const now = load();
   return [
     `答え: 環境が混んでいる（load ${now.toFixed(2)}）: ${key} の ${HEAVY_TRIAL}（${what}）は ${new Date(until).toISOString().slice(0, 19)}Z の後に頼み直す。${HEAVY_NO_CEO}`,

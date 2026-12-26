@@ -64,7 +64,7 @@
 // skill の fork の決まり（12〜15 の続き）:
 //
 // 23. context: fork の skill が agent を書かない・agent が general-purpose か claude（組み込みの、道具を絞らない種類。どれも
-//     subagent が親の model（メンバーなら Opus）とすべての道具で動き、読むだけの手順に重い model を使い、guard でも絞れない。AI-76）
+//     subagent が親の model（メンバーなら Opus）とすべての道具で動き、読むだけの手順に費用の高い model を使い、guard でも絞れない。AI-76）
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";

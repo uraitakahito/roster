@@ -4,6 +4,8 @@ TPM メンバー（`/tpm`）・Software Engineer メンバー（`/software-engin
 
 「メンバー」は、役割を 1 つ受け持つ Claude Code 1 人ぶん（名簿の 1 行・居場所・そこで動く Claude Code）。「セッション」は Claude Code の session 1 つで、メンバー 1 人が `/clear` や起こし直しで、いくつものセッションをこなす。前の名は「担当」と「アクター」（その前は「席」）。
 
+CPU負荷が高い試しの前の名は「重い試し」、台帳の「[深刻]」の前の名は「[重い]」（2026-12-26 の t-9eh8 まで。それまでのメッセージ・記録・ページには前の名が残る。「重い」は時間・順番待ち・CPU の占有・深刻さを分けずに指していたので、指す物ごとの語に分けた）。
+
 CEO の前の名は Product Manager（PM）。2026-12-25 の名の替え（t-pdu8 の C2）より前のメッセージ・記録・ページには、前の名と前の値（見出しの名 `ask-pm`・待ちの種類 `pm`・状態の字 `回答待ち(PM)`・台帳の源と tag `pm-hand`・手続きの値 `pm`・`pm-only`）が残る。`roster` は前の値を今の値に寄せて読み、前の名の命令と旗（`ask pm`・`wait pm`・`--pm` など）も、help に出さずに今の名と同じに動かす（打つと 1 行で今の名を出す）。
 
 メンバーどうしのやりとりは、すべて `roster` の命令でする。`roster` が、メッセージを送る・課題に記録を書く・状態を出す、を 1 度にする（相手が見たかは、送る時には見ない。後で roster が、hook が本文を渡した時刻と、roster が見せた時刻から引く）。連携の道具（herdr の `hc`・`herdr-app`）の命令と、課題管理の道具（Jira・GitHub の Issue）で記録を書く・状態を進める命令は直に打たない（直に打つと記録と状態が抜けるので、guard が止める）。課題管理の課題を読む命令は止めないが、読むときも `roster issue view` を使う（下の「課題を読む」）。どの道具を使うかは、TPM メンバーを起こした folder と、その直下の folder の `.claude/roles/config.jsonc` を合わせた設定で決まる（下の repo をいくつも触る課題のため。課題の記録の先は、課題の Key の形で決まる）。
@@ -34,7 +36,7 @@ CEO の前の名は Product Manager（PM）。2026-12-25 の名の替え（t-pdu
 | 【ask-tpm】 | TPM メンバーに決めてほしいことがある（レビューの判定を受けずに上げる時は、`--review <頼みの番号>` を付ける。下の「レビュー」） | `roster ask tpm "<困っていること・試したこと・案とお勧め>" --waiting-for "<何を>" [--review <番号>]` |
 | 【ask-ceo】 | CEO に決めてほしいこと・頼むことを確認のページに書いて置いた（下の「CEO に確かめる」） | `roster ask ceo --url <URL> --item "<項目の題>" … --waiting-for "<何を>" [--supersede <置き換える古い確認の URL>…]` |
 | 【copy】 | （送らない。命令が送る）メンバーの【ask-ceo】が Director へ届いた時の、班の TPM メンバーへの写し。返事は要らない（t-wr54） | `roster ask ceo` が自分で送る |
-| 【ask-devops】 | 共有の環境で DevOps Engineer メンバーの手が要る（下の「共有の環境」） | `roster ask devops --what "<何を>" --why "<なぜ>" [--urgent]` |
+| 【ask-devops】 | 共有の環境で DevOps Engineer メンバーの手が要る（下の「共有の環境」） | `roster ask devops --what "<何を>" --why "<なぜ>" [--urgent]`。CPU負荷が高い試しの許しは `roster ask devops --heavy "<何を>" --minutes <分> [--stops "<止まる物>"] --why "<なぜ>"`（下の「roster を動かす環境の負荷」） |
 | 【doc-fix】 | 文書やコメントの食い違いを直した PR を merge した（直すの repo だけ。挙げるだけの repo では命令が断り、台帳に書く） | `roster report doc-fix --pr <URL> --note "<一言>" [--unchecked "<訳>"]` |
 | 【incident】 | 思わぬ出来事（信頼性・安全性・効率性が落ちた）に気づいた（下の「思わぬ出来事」） | `roster report incident "<起きた事実>" --type <reliability\|safety\|efficiency> [--tag <tag>] [--severe]` |
 | 【merged】 | 自分の PR を 1 本 merge した | `roster report merged --pr <URL> --note "<一言>" [--unchecked "<訳>"]` |
@@ -116,6 +118,7 @@ Auditor（監査のメンバー。居場所の題 `Audit` で CEO が起こす�
   - TPM メンバーの答えを待つ: `roster wait tpm "<何を>"`（`回答待ち(TPM): <何を>`）
   - レビューの相手を待つ: `回答待ち(レビュー): <何を>`（`roster ask review`・`roster report review` が出す。手では打たない）
   - Tech Lead メンバーの答えを待つ（repo のメンバー）: `roster wait lead "<何を>"`（`回答待ち(Lead): <何を>`）
+  - CPU負荷が高い試しで「待つ」の答えを受けた後: `roster wait heavy "<何を>" --queue|--load --until <時刻>`（`許し待ち（順番待ち）: …`・`許し待ち（環境が混んでいる）: …`。回答待ちの頭は付かない。下の「roster を動かす環境の負荷」）
   - 待つ時間に限りがあれば添える: `roster wait tpm "merge（14:30 まで）"`
 - `roster wait` は打った時刻も覚える。
 - やりとりの命令は、メッセージを送った後の待ちも出す（`roster ask …` は回答待ち、`roster ask review` は `回答待ち(レビュー): <見る物>`、`roster report done` は `回答待ち(TPM): 次の依頼`、`roster report end` は `回答待ち(TPM): workspace を閉じる`。repo のメンバーでは、`回答待ち(Lead): 次の依頼`・`回答待ち(Lead): メンバーを閉じる`）。答えが来たら `roster wait work "<段>"` に戻す。
@@ -351,20 +354,22 @@ Auditor（監査のメンバー。居場所の題 `Audit` で CEO が起こす�
 - 設定に書かれていない環境で、並べて動いているメンバーやほかの人が困りそうな物を変えるときも、先に【ask-tpm】を送る。
 - 手元で image を build する builder（環境 `builder`。container の名は `buildkit`）は、どのメンバーも使う。`container build` は旗を足さずにそのまま打つ（builder が止まっていれば build が起こす）。build に `-c`・`-m`（`--cpus`・`--memory`）・`--ssh`・`--dns…`・`--debug` と、頭の `NO_COLOR=`・`BUILDKIT_COLORS=` を付けない（動いている builder と違えば作り直し、cache が消え、ほかのメンバーの build が落ちる。guard が DevOps Engineer メンバーのほかを止める。t-tcje）。script・npm の script・compose の中の build は guard に見えないので、そこにも書かない。builder の CPU とメモリは container の設定の `[build]`（今は 4096 MB・CPU 2。置き場の file 2 つは docs-site の運用のページの「手元の builder」）で決まり、旗の無い build はその値を使う。container-compose で build する service には、同じ値を `deploy.resources.limits.memory` に書く（書かないと compose が 2048 MB を渡し、作り直す）。値を変える・旗が要る時は【ask-devops】（変えるのは DevOps Engineer メンバーで、設定の file 2 つと compose の値を、build の無い間に続けて揃える）。
 
-### roster を動かす環境の負荷（重い試し）
+### roster を動かす環境の負荷（CPU負荷が高い試し）
 
-roster を動かす環境は 1 つで、どの project のメンバーもその上で動く。重い試しが重なると load が上がり、連携の道具（その時は cmux）が答えなくなって、みなのメンバーの命令（レビューの判定・頼み）が止まる（2026-12-03 の夜。4 人のメンバーが同時に負荷の試しを流し、その環境（10 コア）の load が 166 まで上がった。台帳 #885〜#892）。重い試しが問題になるかを判じるのは **DevOps Engineer メンバー**（CEO の決め。監査 3 の R20）。
+roster を動かす環境は 1 つで、どの project のメンバーもその上で動く。CPU負荷が高い試しが重なると load が上がり、連携の道具（その時は cmux）が答えなくなって、みなのメンバーの命令（レビューの判定・頼み）が止まる（2026-12-03 の夜。4 人のメンバーが同時に負荷の試しを流し、その環境（10 コア）の load が 166 まで上がった。台帳 #885〜#892）。CPU負荷が高い試しが問題になるかを判じるのは **DevOps Engineer メンバー**（CEO の決め。監査 3 の R20）。
 
-- **重い物**: 負荷をかける試し（空回しの process を足す など）・同じ試験や e2e を 3 回より多く続けて回す・試験の並べの数を上げて流す・重い build（Rust の release build・clippy の全体・image の build）。ふつうの `roster push` の確かめと、試験一式の 1 回は入れない（頼まずに流してよい。`roster push` の中で流れる確かめは、clippy や build でも頼まない）。
-- **重い物の線**（DevOps Engineer メンバーの決め。監査 4 の R20）:
+- **CPU負荷が高い試し**: 負荷をかける試し（空回しの process を足す など）・同じ試験や e2e を 3 回より多く続けて回す・試験の並べの数を上げて流す・CPU負荷が高い build（Rust の release build・clippy の全体・image の build）。ふつうの `roster push` の確かめと、試験一式の 1 回は入れない（頼まずに流してよい。`roster push` の中で流れる確かめは、clippy や build でも頼まない）。
+- **CPU負荷が高い試しの線**（DevOps Engineer メンバーの決め。監査 4 の R20）:
   - **使い捨ての container の中も数える**: `roster review run` などの container も、roster を動かす環境のコアを使う。中の繰り返し・clippy の全体・build にも、上の一覧をそのまま当てる（Staff Engineer メンバーのレビューの試しも同じ。台帳 #1546）。
-  - **短い物は外す**: 1 回が 60 秒より短く終わる物（前に流した長さで見る）を、外した物を合わせて 30 分の間に 3 回までなら、重い物に入れない（差分だけの clippy・作り済みの上の短い release build など。台帳 #1514・#1554）。外した物も、流す前に 1 分の load を見て、20 以上なら流さない（重い物として頼む。外した物は許しの記録に載らず、何人も重なりうるため）。負荷をかける試し・並べの数を上げた流しは外さない。長さを知らない物（初めて流す物、前の回から lock・依存・toolchain・features を替えた後、clean の後、cache の無い所（新しい clone・別の container））も外さない。script は名でなく中身で判じる（中で `cargo build --release`・clippy・image の build をするなら、重い build と見る。台帳 #1492）。
+  - **短い物は外す**: 1 回が 60 秒より短く終わる物（前に流した長さで見る）を、外した物を合わせて 30 分の間に 3 回までなら、CPU負荷が高い試しに入れない（差分だけの clippy・作り済みの上の短い release build など。台帳 #1514・#1554）。外した物も、流す前に 1 分の load を見て、20 以上なら流さない（CPU負荷が高い試しとして頼む。外した物は許しの記録に載らず、何人も重なりうるため）。負荷をかける試し・並べの数を上げた流しは外さない。長さを知らない物（初めて流す物、前の回から lock・依存・toolchain・features を替えた後、clean の後、cache の無い所（新しい clone・別の container））も外さない。script は名でなく中身で判じる（中で `cargo build --release`・clippy・image の build をするなら、CPU負荷が高い build と見る。台帳 #1492）。
   - **枠の内の打ち直し**: 許しの枠（いつまで）の内なら、落ちて直した同じ試し（命令・規模・並べの数が許した物と同じで、落ちた訳だけを直した物）を打ち直してよい（頼み直さない。50・80 の線はそのまま当たる。台帳 #1361）。違う試しを足す時・規模を替える時と、枠を越える時は頼み直す。
-- **流す前に頼む**: `roster ask devops --what "重い試し: <何を・何分ほど>" --why "<なぜ>"` を送り、答えを待つ。依頼書が重い試しを求めていても同じ。許しは長くても 60 分。越えるなら分けて頼む。
-- **許しの道**: TPM メンバーは**判じずに** DevOps Engineer メンバーへ回し（居なければ起こす）、DevOps Engineer メンバーの答えをそのまま【notify】で返す（メンバー →【ask-devops】→ TPM メンバー →【brief】→ DevOps Engineer メンバー →【done】→ TPM メンバー →【notify】→ メンバー）。答えは「許す（<始まり> から <いつまで> まで）」か「待つ（<時刻> の後に頼み直す）」。始まりは先の時刻のこともある（空く時刻の枠を前もって約束した時）。**先の枠を受けたら、始まりの時刻になってから、`roster heavy list` に自分の枠が在る事と、load が 50 未満な事を見て、始める**（取り消されていることがある。始まった枠は取り消せないので、始まりの前でなく後に見る。50 以上なら始めない。枠の内に下がらなければ、使わなかった枠の始まりを添えて頼み直す。DevOps Engineer メンバーがその枠を消し、ほかの頼みに空ける）。待たされたら、その時刻の後に自分で頼み直す（TPM メンバーは待たせた頼みを積まない）。TPM メンバーは、依頼書に「DevOps Engineer メンバーが枠を知らせる」と書かない（DevOps Engineer メンバーには、頼んだメンバーへ届ける道が無い。枠は【done】を受けて TPM メンバーが【notify】で返す。台帳 #1341）。
+- **流す前に頼む**: `roster ask devops --heavy "<何を>" --minutes <分> [--stops "<待つ間に止まる物>"] --why "<なぜ>"` を送り、答えを待つ（命令が本文を「何を: CPU負荷が高い試し: …／長さ: N 分ほど／待つ間に止まる物: …」の形で作り、状態を「回答待ち(TPM): 許し待ち（返事待ち）: …」にする）。依頼書がCPU負荷が高い試しを求めていても同じ。許しは長くても 60 分。越えるなら分けて頼む。
+- **許しの道**: TPM メンバーは**判じずに** DevOps Engineer メンバーへ回し（居なければ起こす）、DevOps Engineer メンバーの答えをそのまま【notify】で返す（メンバー →【ask-devops】→ TPM メンバー →【brief】→ DevOps Engineer メンバー →【done】→ TPM メンバー →【notify】→ メンバー）。答えは、DevOps Engineer メンバーが命令（`roster heavy permit`・`roster heavy hold`）の出す「答え:」の行を写した物で、「許す: …」「許す（先の枠）: …」「順番待ち（前の枠と重なる）: … <時刻> の後に頼み直す」「環境が混んでいる（load <数>）: … <時刻> の後に頼み直す」のどれか（どれも「CEO の手: 要りません（判じるのは DevOps）」で終わる）。始まりは先の時刻のこともある（空く時刻の枠を前もって約束した時）。**先の枠を受けたら、始まりの時刻になってから、`roster heavy list` に自分の枠が在る事と、load が 50 未満な事を見て、始める**（取り消されていることがある。始まった枠は取り消せないので、始まりの前でなく後に見る。50 以上なら始めない。枠の内に下がらなければ、使わなかった枠の始まりを添えて頼み直す。DevOps Engineer メンバーがその枠を消し、ほかの頼みに空ける）。待たされたら、`roster wait heavy "<何を>" --queue|--load --until <答えの時刻>` で状態を「許し待ち（順番待ち）: …」か「許し待ち（環境が混んでいる）: …」にし（誰の答えも待たないので、回答待ちの頭は付かない）、その時刻の後に自分で頼み直す（TPM メンバーは待たせた頼みを積まない）。TPM メンバーは、依頼書に「DevOps Engineer メンバーが枠を知らせる」と書かない（DevOps Engineer メンバーには、頼んだメンバーへ届ける道が無い。枠は【done】を受けて TPM メンバーが【notify】で返す。台帳 #1341）。
 - **許しの記録**: 許した物は、roster を動かす環境に 1 つの file `~/.local/state/roster/load-permits.md`（台帳の folder `ledger/` の隣）に 1 行で残る（メンバー・project・何を・始まり・いつまで）。**書くのは命令 `roster heavy permit <メンバーの Key> --what "<何を>" --minutes <分> [--start <始まり>]`**（DevOps Engineer メンバーだけが打てる。file を手で書かない）。DevOps Engineer メンバーは、今からの枠なら load を読んで線の内の時に、この命令を打つ。先の枠を約束するなら `--start` を付ける（load は、流すメンバーが始まりの時刻に見る）。メンバーが替わっても、記録は残る。いつまでが過ぎた行は、許していない物として読む。今の許しと先の枠は、誰でも `roster heavy list` で見られる。
-- **同時に 1 人**: 命令は、鍵を取ってから記録を読み、時刻の重なる枠が無い時だけ 1 行書く（0）。在れば書かずに、重なる行と、同じ長さの枠が空くいちばん早い始まりを出す（10。待たせる）。読むのと書くのが 1 手なので、project ごとの DevOps Engineer メンバーが同じ時に判じても、同じ時刻の許しは 1 件だけになる（手で書いていた間は、2 人が同じ時に空きと読んで 2 人とも許しえた。t-u523）。DevOps Engineer メンバー自身の重い build も、同じ命令で行を書いて 1 人に数える。
-- **load の線**（1 分の load average。`sysctl -n vm.loadavg` の初めの数）: 50 以上なら許さない・始めない。流す間は**流すメンバーが見て**、80 を越えたらすぐ止め、`roster ask devops` で「止めた・その時の load・受けた枠の始まり（答えに在った UTC の字のまま）」を知らせる（DevOps Engineer メンバーが `roster heavy end <メンバーの Key> --from <始まり>` で、その枠の行だけを消す。Key と始まりの両方が合う行が無ければ、何も消さない: 遅れて届いた知らせで、後の許しを消さないため。始まりを受けていない枠は、消さずにいつまでが過ぎるのを待つ）。早く終えた時は知らせない（行は、いつまでが過ぎれば消えた物と読む）。線の値と重い物の一覧は DevOps Engineer メンバーが決め、変える時はこの節を直す。
+- **同時に 1 人**: 命令は、鍵を取ってから記録を読み、時刻の重なる枠が無い時だけ 1 行書く（0）。在れば書かずに、重なる行と、同じ長さの枠が空くいちばん早い始まりを出す（10。待たせる）。読むのと書くのが 1 手なので、project ごとの DevOps Engineer メンバーが同じ時に判じても、同じ時刻の許しは 1 件だけになる（手で書いていた間は、2 人が同じ時に空きと読んで 2 人とも許しえた。t-u523）。DevOps Engineer メンバー自身のCPU負荷が高い build も、同じ命令で行を書いて 1 人に数える。
+- **load の線**（1 分の load average。`sysctl -n vm.loadavg` の初めの数）: 50 以上なら許さない・始めない。流す間は**流すメンバーが見て**、80 を越えたらすぐ止め、`roster ask devops --what "止めた: …"` で「止めた・その時の load・受けた枠の始まり（答えに在った UTC の字のまま）」を知らせる（DevOps Engineer メンバーが `roster heavy end <メンバーの Key> --from <始まり>` で、その枠の行だけを消す。Key と始まりの両方が合う行が無ければ、何も消さない: 遅れて届いた知らせで、後の許しを消さないため。始まりを受けていない枠は、消さずにいつまでが過ぎるのを待つ）。早く終えた時は知らせない（行は、いつまでが過ぎれば消えた物と読む）。線の値とCPU負荷が高い試しの一覧は DevOps Engineer メンバーが決め、変える時はこの節を直す。
+- **CEO・Director に出す字の 3 つの欄**（t-9eh8）: 待つ・許すに関わる字（CEO・Director への報告の 1 行・確認のページ・状態の字）には、**何が**（「時間がかかる（約 N 分）」「順番待ち（前の枠と重なる）」「環境が混んでいる（load <数>）」「CPU負荷が高い（何を）」のどれか）・**いつまで**（終わる・空く・頼み直す時刻）・**CEO の手**（「要りません」か「決めてください（何を）」）を書く。CPU負荷が高い試しの許し・待ちの CEO の手は、いつも「要りません（判じるのは DevOps）」。「決めてください」は、CEO が決める物（確認のページ・台帳の [深刻] の件で監査を呼ぶか など）だけに書く。語「重い」は使わない（何を指すかが読めない）。
+  - 見本（TPM・Director の報告）: 「t-w8ts: 順番待ち（前の枠と重なる）。CPU負荷が高い試し（wasm の release build・約 10 分）の許しを待ち、23:06:37Z の後に頼み直します。CEO の手: 要りません（判じるのは DevOps）。」
 - 許しの前に流してしまったら、止めて `roster report incident` で書く（自分の誤り）。
 - roster の命令は、連携の道具（herdr）が答えない時に打ち直さない（居るかを聞く命令は誤りで止まり、`roster roles` は「居るか分からない」と出す）。そうならないように、負荷を上げない。
 

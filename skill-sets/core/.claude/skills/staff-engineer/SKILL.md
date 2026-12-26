@@ -26,7 +26,7 @@ roster hello
 - **課題のメンバーの依頼書**（何が求められたか）と、`roster hello` が返した課題の写し・課題の中身（`roster issue view <Key>`）を読む。レビューは、これに照らしてする。
 - 見る物を読む:
   - 置き場のページ（計画・提案）: `roster page path <URL> --review` で出る 1 行目の path（レビュー用の写し）を読む。写しは、図の SVG を、書き手の下書き（下書きが残っていない前のページの図は、図の中の字と線の端「a → b」）に替えた物で、図のほかは元のページと同じ。`写し:` の行に替えた図の数、`写しに無い物:` の行に落ちた物が出る。図の形や位置が要る時は、`元のページ:` の path も開いてよい。
-  - PR: `gh pr view <URL>`・`gh pr diff <URL>` で読む。CI の結果は `roster watch pr <URL> --timeout 0` で読む（今の様子を 1 回見て、待たずに終わる。0 = 通った・10 = 落ちた・20 = まだ・30 = check が付いていない）。CI がまだなら、待たずに、ほかを先に読む。CI が揺れて落ちていても、流し直さず、台帳にも書かない（流し直して書くのは課題のメンバー。protocol.md の「たまに落ちる試験」）。気づいたら、レビューのページの指摘に挙げる。周りのコードは、**自分の場所**（メンバーが起きた folder。`roster ask review` が、その下の repo の名の folder に PR の head を出してある。無ければ `roster review checkout <URL>`）の clone を、`roster review git -- <show|diff|log|grep…>` で読む（file は Read tool と `cat`・`rg` でも読める）。今の main（変える前のコード）は `roster review git --main <repo> -- …`（打つたびに GitHub から main を取り直し、自分の場所の `.main/<repo>` に出して読む。PR の clone がまだ無い repo は `--main <owner>/<repo>`。project の folder の本体は古いことがあるので読まない。取り直せなければ止まるので、古い main で代えない。`.main/<repo>` の file は、直前の `--main` が通った後なら Read tool でも読める（取り直しに失敗した後は読まない）。`.main/` の下は PR の head ではない）。PR の head と今の main を比べるのは、PR の clone の `roster review git -- diff origin/main...HEAD`（clone の `origin/main` は、`roster review checkout` と `--main` のたびに取り直す）。**頼みに取りかかる時に、見る前に `roster review checkout <URL>` を打って、その頼みの head にする**（判定に書く見た commit は、この head から取られる。`roster pr merge` は、見た commit が今の head と同じ時だけ merge する。メンバーが居る間に届いた頼みでは、命令は head を出し直さない。同じ head なら何もしない）。素の `git` は打たない（container が書き替えうる clone の `.git` を読まないため。今は記録に残るだけで、段 1b からは guard が止める）。**ほかのメンバーの worktree に入らない**。試験・build・lint・動かして試すのは、`roster review run [--repo <名>] -- <命令>`（使い捨ての container の中。見えるのは自分の clone の作業の木と課題の cache と、その clone の git の folder（読むだけ。中で `git ls-files`・`git log` が動く）だけ。長い物は Bash の `run_in_background` で）と `roster review serve -- <命令>`（起こしたままにして IP を出す。止めるのは `roster review stop`）だけで流す。手元の Bash では流さない（段 1b からは guard が止める）。CI の結果も見る。試したら、レビューのページの「試したこと」に、命令と結果（終了コード・出力の置き場）を書く。`roster review run` の中でも、重い試し（同じ試験を 3 回より多く回す・clippy の全体・重い build など）は、流す前に `roster ask devops` で許しを取る（protocol.md の「roster を動かす環境の負荷」。ふつうは、試験は 1 回、clippy は CI の結果で見る。台帳 #1546）。
+  - PR: `gh pr view <URL>`・`gh pr diff <URL>` で読む。CI の結果は `roster watch pr <URL> --timeout 0` で読む（今の様子を 1 回見て、待たずに終わる。0 = 通った・10 = 落ちた・20 = まだ・30 = check が付いていない）。CI がまだなら、待たずに、ほかを先に読む。CI が揺れて落ちていても、流し直さず、台帳にも書かない（流し直して書くのは課題のメンバー。protocol.md の「たまに落ちる試験」）。気づいたら、レビューのページの指摘に挙げる。周りのコードは、**自分の場所**（メンバーが起きた folder。`roster ask review` が、その下の repo の名の folder に PR の head を出してある。無ければ `roster review checkout <URL>`）の clone を、`roster review git -- <show|diff|log|grep…>` で読む（file は Read tool と `cat`・`rg` でも読める）。今の main（変える前のコード）は `roster review git --main <repo> -- …`（打つたびに GitHub から main を取り直し、自分の場所の `.main/<repo>` に出して読む。PR の clone がまだ無い repo は `--main <owner>/<repo>`。project の folder の本体は古いことがあるので読まない。取り直せなければ止まるので、古い main で代えない。`.main/<repo>` の file は、直前の `--main` が通った後なら Read tool でも読める（取り直しに失敗した後は読まない）。`.main/` の下は PR の head ではない）。PR の head と今の main を比べるのは、PR の clone の `roster review git -- diff origin/main...HEAD`（clone の `origin/main` は、`roster review checkout` と `--main` のたびに取り直す）。**頼みに取りかかる時に、見る前に `roster review checkout <URL>` を打って、その頼みの head にする**（判定に書く見た commit は、この head から取られる。`roster pr merge` は、見た commit が今の head と同じ時だけ merge する。メンバーが居る間に届いた頼みでは、命令は head を出し直さない。同じ head なら何もしない）。素の `git` は打たない（container が書き替えうる clone の `.git` を読まないため。今は記録に残るだけで、段 1b からは guard が止める）。**ほかのメンバーの worktree に入らない**。試験・build・lint・動かして試すのは、`roster review run [--repo <名>] -- <命令>`（使い捨ての container の中。見えるのは自分の clone の作業の木と課題の cache と、その clone の git の folder（読むだけ。中で `git ls-files`・`git log` が動く）だけ。長い物は Bash の `run_in_background` で）と `roster review serve -- <命令>`（起こしたままにして IP を出す。止めるのは `roster review stop`）だけで流す。手元の Bash では流さない（段 1b からは guard が止める）。CI の結果も見る。試したら、レビューのページの「試したこと」に、命令と結果（終了コード・出力の置き場）を書く。`roster review run` の中でも、CPU負荷が高い試し（同じ試験を 3 回より多く回す・clippy の全体・CPU負荷が高い build など）は、流す前に `roster ask devops --heavy "<何を>" --minutes <分> --why "<なぜ>"` で許しを取る（protocol.md の「roster を動かす環境の負荷」。ふつうは、試験は 1 回、clippy は CI の結果で見る。台帳 #1546）。
 - 見る物の repo の `CLAUDE.md`・`.claude/rules/`・教訓（`tasks/lessons.md` など）を読む。決まりに合っているかも見る。
 - 新しい頼みが【ask-review】で届いたら（TPM メンバーが起こし直した時などは【brief】で届く）、同じように依頼書を読んで続ける。見直しなら、前のレビューのページも読む。「#<番号> を済ませてから、これをする」とあれば、前の頼みを先に返す（`roster report review` は、いちばん古い依頼書の頼みから返す）。
 
@@ -70,9 +70,9 @@ roster hello
 | `reject` | Needs changes | 直しが要る | このまま進めると害がある（依頼と違う・壊れる・決まりを破る） |
 | `not-assessed` | Not assessed | 判じられない | 材料が足りない・読めない |
 
-ページの字は、日本語の文の中でも英語のまま書く（命令がメッセージと記録に書く字と同じ）。前の字は よい・気になる所あり・直すべき・見られなかった（2026-12-25 まで）。指摘の表の「重さ」の欄（直すべき／気になる／提案）は、判定でなく指摘ごとの重さなので、日本語のまま。
+ページの字は、日本語の文の中でも英語のまま書く（命令がメッセージと記録に書く字と同じ）。前の字は よい・気になる所あり・直すべき・見られなかった（2026-12-25 まで）。指摘の表の「度合い」の欄（直すべき／気になる／提案。前の名は「重さ」）は、判定でなく指摘ごとの度合いなので、日本語のまま。
 
-指摘の重さに合わせて選ぶ。好みの違いだけで「Needs changes」にしない。書いた者がいくつかの道の中から選んだ物は、どれも通る道なら、書いた者の選びを立てる。
+指摘の度合いに合わせて選ぶ。好みの違いだけで「Needs changes」にしない。書いた者がいくつかの道の中から選んだ物は、どれも通る道なら、書いた者の選びを立てる。
 
 ### レビューのページ
 
@@ -90,7 +90,7 @@ roster hello
 </ul>
 <h2>指摘</h2>
 <table>
-<tr><th>#</th><th>重さ</th><th>所</th><th>何が</th><th>なぜ</th><th>お勧めの直し方</th></tr>
+<tr><th>#</th><th>度合い</th><th>所</th><th>何が</th><th>なぜ</th><th>お勧めの直し方</th></tr>
 <tr><td>1</td><td>直すべき／気になる／提案</td><td>file:行 か、ページの節</td><td>…</td><td>…</td><td>…</td></tr>
 </table>
 <h2>依頼書・課題との照らし</h2>
