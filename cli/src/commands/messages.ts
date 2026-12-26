@@ -1843,12 +1843,20 @@ const ASKS: Record<Answerer, HeadingId[]> = { tpm: ['ask-tpm', 'ask-devops'], le
  */
 function openAsks(ctx: Context, role: RoleRecord, by: Answerer): Sent[] {
   const log = byTime(sentLog(ctx.state));
-  // Tech Lead メンバーの送りは、送り手のメンバーで見る（fromAssigner）。TPM メンバーの送りは、送り手の題で見る（repo のメンバーの【ask-tpm】にも、TPM メンバーが答える）。
-  const answerer: (l: Sent) => boolean = by === 'lead' ? fromAssigner(role) : l => l.from === TPM_TITLE;
-  const last = log.findLast(l => l.launch !== true && l.replyTo === undefined && l.noReply !== true && l.key === role.key && answerer(l) && (role.address === undefined || l.to === role.address))?.at ?? '';
+  const toMember = sentByAnswerer(role, by);
+  const last = log.findLast(l => l.launch !== true && l.replyTo === undefined && l.noReply !== true && toMember(l))?.at ?? '';
   const replied = new Set(log.flatMap(l => l.replyTo ?? []));
   return log.filter(l => l.key === role.key && ASKS[by].includes(l.heading as HeadingId) && l.sender?.key === role.key
     && l.at > last && (role.helloAt === undefined || l.at >= role.helloAt) && !replied.has(l.id));
+}
+
+/**
+ * 応える者がそのメンバー（今の居場所）へ送った行か（{@link openAsks} と、印を添える {@link askLines} が同じ見分けを使う）。
+ * Tech Lead メンバーの送りは、送り手のメンバーで見る（fromAssigner）。TPM メンバーの送りは、送り手の題で見る（repo のメンバーの【ask-tpm】にも、TPM メンバーが答える）。
+ */
+function sentByAnswerer(role: RoleRecord, by: Answerer): (l: Sent) => boolean {
+  const answerer: (l: Sent) => boolean = by === 'lead' ? fromAssigner(role) : l => l.from === TPM_TITLE;
+  return l => l.key === role.key && answerer(l) && (role.address === undefined || l.to === role.address);
 }
 
 /** 仕事を振る者が、そのメンバーへ送る物の、返事の先の決め（{@link askReply}）。 */
@@ -1872,15 +1880,31 @@ function askReply(ctx: Context, role: RoleRecord, by: Answerer, strict: boolean)
   recordGateStop(ctx, 'asks', [`${role.key}:`, ...open.map(l => l.id)].join(' '));
   throw new TpmError([
     `${role.key} のメンバーの、まだ応えていない問いが ${open.length} つあります。送っていません。`,
-    ...open.map(l => `--- ${l.at} 【${l.heading}】${oneLine(l.text.slice(l.heading.length + 2))}（id ${l.id}）`),
-    '--- ここまで',
+    ...askLines(ctx, role, by, open),
     'どの問いへの返事かを --reply-to <id> で名指すか、問いへの返事でなく、問いを開いたまま送るなら --keep-open を付けて、打ち直してください（名指して答えた後も、残りの問いは数えたまま）',
   ].join('\n'));
 }
 
-/** 開いた問いを並べる行（止めの文の中）。 */
-function askLines(open: Sent[]): string[] {
-  return [...open.map(l => `--- ${l.at} 【${l.heading}】${oneLine(l.text.slice(l.heading.length + 2))}（id ${l.id}）`), '--- ここまで'];
+/**
+ * 開いた問いを並べる行（止めの文と、--reply-to で送った後の残り）。問いごとに、答えが出ているかもしれない印があれば、下に添える（t-ga87）:
+ * (1) 問いの後に、応える者がそのメンバーへ返事の先を付けずに送った【notify】（--no-reply・--keep-open。行の印 noReply）。答えを先無しで送った形（2026-12-26 の AI-119 の 13:57:01）。
+ *     中身は見ないので、関わりの無い知らせも拾う（#718 の後は、別の話と名指した --keep-open の知らせが多い）。答えと言い切らず、答えだった時だけ閉じるよう書く（review-3 の指摘 1）。
+ * (2) 問いの道（routeId が問いの id）に返った【done】。DevOps Engineer メンバーなどの答えが、メンバーへ返されていない形（同じ日の CAPTURE-420 の 12:52:53）。
+ *     道を自分で開いた問い（返事の先を持たない頼み。【ask-devops】はいつもそう）だけに出る。返事の先を付けた問いは道の id が自分の id でないので、出ない（review-3 の提案 3）。
+ * 印が無いと、並べた問いを答えの来ていない問いと読み、別の問いを名指して送り、問いが「答えを待つ」に残る（同じ日の 13:59:29 の止めの後の 13:59:40）。
+ */
+function askLines(ctx: Context, role: RoleRecord, by: Answerer, open: Sent[]): string[] {
+  const log = byTime(sentLog(ctx.state));
+  const toMember = sentByAnswerer(role, by);
+  return [...open.flatMap((ask) => {
+    const notices = log.filter(l => l.heading === 'notify' && l.noReply === true && l.at > ask.at && toMember(l));
+    const done = log.filter(l => l.heading === 'done' && l.routeId === ask.id);
+    return [
+      `--- ${ask.at} 【${ask.heading}】${oneLine(ask.text.slice(ask.heading.length + 2))}（id ${ask.id}）`,
+      ...notices.map(l => `    返事の先を付けずに送った知らせ: ${l.at}（id ${l.id}）。それがこの問いへの答えだったなら、--reply-to ${ask.id} で閉じる（関わりの無い知らせなら閉じない）`),
+      ...done.map(l => `    答えが道に返っている: ${l.at} に、この問いの道へ【done】が返った（id ${l.id}）。メンバーへ返したかを確かめ、返すなら --reply-to ${ask.id} で`),
+    ];
+  }), '--- ここまで'];
 }
 
 /**
@@ -1900,7 +1924,7 @@ export function assertBriefAsks(ctx: Context, role: RoleRecord, by: Answerer, su
     superseding
       ? `${role.key} のメンバーに、まだ応えていない問いが ${open.length} つあります。--supersede の【brief】は、取り消す依頼書を返事の先にするので、問いを閉じません。送っていません。`
       : `${role.key} のメンバーに、まだ応えていない問いが ${open.length} つあります。【brief】の返事の先は 1 つなので、問いが開いたまま残ります。送っていません。`,
-    ...askLines(open),
+    ...askLines(ctx, role, by, open),
     '打ち直し方（どれか 1 つ）:',
     `- 先に ${notify} "<答え>" --reply-to <id> で、問いを 1 つずつ閉じてから、同じ命令を打ち直す`,
     '- 本当に別の話で、問いを開いたまま依頼書を送るなら --keep-open（問いは「答えを待つ」のまま残る）',
@@ -1935,7 +1959,13 @@ async function decideNotify(ctx: Context, role: RoleRecord, options: NotifyOptio
   const flags = [options.replyTo === undefined ? undefined : '--reply-to', options.noReply === true ? '--no-reply' : undefined, options.keepOpen === true ? '--keep-open' : undefined].filter(f => f !== undefined);
   if (flags.length > 1) throw new TpmError(`${flags.join(' と ')} は、${flags.length === 2 ? 'どちらか' : 'どれか'} 1 つにしてください。送っていません`);
   if (options.replyTo === undefined && role.address !== undefined) await assertNotRepeat(ctx, 'notify', from, role.address, options.text);
-  if (options.replyTo !== undefined) return { replyTo: options.replyTo, lines: [], noReply: false };
+  if (options.replyTo !== undefined) {
+    // 名指した問いのほかに、まだ応えていない問いが残れば、送った後に並べる（止めない。2 つの問いに別々に答えるのは正しい形。t-ga87）。
+    // 名指した id が開いた問いでない時（閉じた問い・問いでない行）も、開いた問いをみな出す。
+    const rest = openAsks(ctx, role, by).filter(l => l.id !== options.replyTo);
+    const lines = rest.length === 0 ? [] : [`まだ応えていない問いが ${rest.length} つ残っています（この送りは閉じない。答えたら --reply-to <id> で閉じる。閉じないと CEO の画面に「答えを待つ」が残る）:`, ...askLines(ctx, role, by, rest)];
+    return { replyTo: options.replyTo, lines, noReply: false };
+  }
   if (options.keepOpen === true) return { lines: [], noReply: true };
   if (options.noReply !== true) return { ...askReply(ctx, role, by, true), noReply: false };
   const open = openAsks(ctx, role, by);
@@ -1943,7 +1973,7 @@ async function decideNotify(ctx: Context, role: RoleRecord, options: NotifyOptio
   recordGateStop(ctx, 'asks', [`${role.key}:`, ...open.map(l => l.id)].join(' '));
   throw new TpmError([
     `${role.key} のメンバーに、まだ応えていない問いが ${open.length} つあります。--no-reply では、${open.length === 1 ? 'この問い' : 'どの問い'}も閉じずに送るので、送っていません。`,
-    ...askLines(open),
+    ...askLines(ctx, role, by, open),
     '打ち直し方（どれか 1 つ）:',
     open.length === 1
       ? '- この問いへの返事なら、--no-reply を外す（問いが 1 つなら、命令が返事の先にする）か、--reply-to <id> で名指す'
