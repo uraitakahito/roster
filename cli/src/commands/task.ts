@@ -32,13 +32,17 @@ const STATUS_IN: Record<string, string> = {
   done: 'done',
   済み: 'done',
 };
+/** 下げた時の CEO の言葉の記録（状態の folder の file）。 */
+export const LOWERED_LOG = 'local-issues-lowered.jsonl';
 /** 結びの種類。 */
 const KINDS: Record<string, string> = { related: '関わる', part_of: '分けた一部', blocked_by: '待たされる' };
 
-/** 書いた人の名（CEO の terminal は ceo、session は名簿の Key。roster が起こしていない session は ai）。 */
+/** session（AI の CLI の中か、roster が起こした名簿の行）で打たれたか。名簿の Key は guard が替えを止めるので、CLI の印より先に見る（review-23 の指摘 1）。 */
+const inSession = (env: NodeJS.ProcessEnv): boolean => rowKeyOf(env) !== undefined || insideCli(env) !== undefined;
+
+/** 書いた人の名（名簿の Key が在ればそれ。無ければ、AI の CLI の中は ai、外は CEO の terminal で ceo）。 */
 export function actorOf(env: NodeJS.ProcessEnv): string {
-  if (insideCli(env) === undefined) return 'ceo';
-  return rowKeyOf(env) ?? 'ai';
+  return rowKeyOf(env) ?? (insideCli(env) === undefined ? 'ceo' : 'ai');
 }
 
 /** 打った字の状態を、local-issues の字にする。 */
@@ -112,14 +116,16 @@ function waitOf(text: string): { kind: string, minutes: number } {
 
 /** 課題を足す（番号は local-issues が採る）。 */
 export async function taskAdd(ctx: Ctx, title: string, options: AddOptions): Promise<string[]> {
-  const head = await notice(ctx);
-  const out = await call(ctx, 'CreateIssue', (c, api, o) => c.send(new api.CreateIssueCommand({
+  // 打った値は送る前に確かめる（送る関数の中で投げると、sendOnce が「応えない」と読む。review-23 の指摘 2）。
+  const input = {
     title,
     actor: actorOf(ctx.env),
     ...(options.body === undefined ? {} : { body: options.body }),
     ...(options.status === undefined ? {} : { status: statusOf(options.status) }),
     ...(options.wait === undefined ? {} : { expectedWait: waitOf(options.wait) }),
-  }), o));
+  };
+  const head = await notice(ctx);
+  const out = await call(ctx, 'CreateIssue', (c, api, o) => c.send(new api.CreateIssueCommand(input), o));
   return [...head, `足した: ${out.issue?.key ?? ''}  ${out.issue?.title ?? ''}`];
 }
 
@@ -138,6 +144,7 @@ export interface ListOptions {
 
 /** 課題を並べる（順は local-issues の物）。 */
 export async function taskList(ctx: Ctx, options: ListOptions): Promise<string[]> {
+  const status = options.status === undefined ? undefined : statusOf(options.status);
   const head = await notice(ctx);
   const lines: string[] = [];
   let nextToken: string | undefined;
@@ -146,7 +153,7 @@ export async function taskList(ctx: Ctx, options: ListOptions): Promise<string[]
     const out = await call(ctx, 'ListIssues', (c, api, o) => c.send(new api.ListIssuesCommand({
       maxResults: 100,
       ...(token === undefined ? {} : { nextToken: token }),
-      ...(options.status === undefined ? {} : { status: statusOf(options.status) }),
+      ...(status === undefined ? {} : { status }),
       ...(options.linkedTo === undefined ? {} : { linkedTo: options.linkedTo }),
     }), o));
     lines.push(...(out.issues ?? []).map(summaryLine));
@@ -165,29 +172,32 @@ function kindOf(text: string | undefined): string {
 
 /** 課題をほかの課題に結ぶ。 */
 export async function taskLink(ctx: Ctx, key: string, target: string, kind: string | undefined): Promise<string[]> {
+  const k = kindOf(kind);
   const head = await notice(ctx);
-  const out = await call(ctx, 'LinkIssue', (c, api, o) => c.send(new api.LinkIssueCommand({ key, target, kind: kindOf(kind), actor: actorOf(ctx.env) }), o));
+  const out = await call(ctx, 'LinkIssue', (c, api, o) => c.send(new api.LinkIssueCommand({ key, target, kind: k, actor: actorOf(ctx.env) }), o));
   const hint = externalKey(target) === undefined ? [] : [`外の課題の写しは roster task refresh ${out.issue?.key ?? key} で取る`];
-  return [...head, `結んだ: ${out.issue?.key ?? key} → ${target}（${KINDS[kindOf(kind)]}）`, ...hint];
+  return [...head, `結んだ: ${out.issue?.key ?? key} → ${target}（${KINDS[k]}）`, ...hint];
 }
 
 /** 結びを外す。 */
 export async function taskUnlink(ctx: Ctx, key: string, target: string, kind: string | undefined): Promise<string[]> {
+  const k = kindOf(kind);
   const head = await notice(ctx);
-  const out = await call(ctx, 'UnlinkIssue', (c, api, o) => c.send(new api.UnlinkIssueCommand({ key, target, kind: kindOf(kind), actor: actorOf(ctx.env) }), o));
-  return [...head, `外した: ${out.issue?.key ?? key} → ${target}（${KINDS[kindOf(kind)]}）`];
+  const out = await call(ctx, 'UnlinkIssue', (c, api, o) => c.send(new api.UnlinkIssueCommand({ key, target, kind: k, actor: actorOf(ctx.env) }), o));
+  return [...head, `外した: ${out.issue?.key ?? key} → ${target}（${KINDS[k]}）`];
 }
 
 /** 状態を替える。 */
 export async function taskStatus(ctx: Ctx, key: string, status: string): Promise<string[]> {
+  const s = statusOf(status);
   const head = await notice(ctx);
-  const out = await call(ctx, 'UpdateIssue', (c, api, o) => c.send(new api.UpdateIssueCommand({ key, status: statusOf(status), actor: actorOf(ctx.env) }), o));
+  const out = await call(ctx, 'UpdateIssue', (c, api, o) => c.send(new api.UpdateIssueCommand({ key, status: s, actor: actorOf(ctx.env) }), o));
   return [...head, `替えた: ${out.issue?.key ?? key} を ${STATUS[out.issue?.status ?? ''] ?? status} に`];
 }
 
 /** 上げる・下げるの、CEO の手かの確かめ。session からは --ceo（CEO の言葉）が要る。 */
 function ceoWords(ctx: Pick<Context, 'env'>, ceo: string | undefined, what: string): string | undefined {
-  if (insideCli(ctx.env) !== undefined && (ceo === undefined || ceo.trim() === '')) {
+  if (inSession(ctx.env) && (ceo === undefined || ceo.trim() === '')) {
     throw new TpmError(`${what}は CEO の手です。session からは、CEO の言葉をそのまま --ceo "<言葉>" で写して打ちます（CEO の terminal では要らない）`);
   }
   return ceo?.trim() === '' ? undefined : ceo;
@@ -208,9 +218,11 @@ export async function taskRaise(ctx: Ctx, key: string, options: { ceo?: string, 
 
 /** 上げた印を外す（CEO の手）。 */
 export async function taskLower(ctx: Ctx, key: string, options: { ceo?: string }): Promise<string[]> {
-  ceoWords(ctx, options.ceo, '下げる（lower）');
+  const words = ceoWords(ctx, options.ceo, '下げる（lower）');
   const head = await notice(ctx);
   const out = await call(ctx, 'LowerIssue', (c, api, o) => c.send(new api.LowerIssueCommand({ key, actor: actorOf(ctx.env) }), o));
+  // LowerIssue は言葉の欄を持たず、上げた印（上げた時の言葉）も消えるので、下げた時の CEO の言葉を状態の folder に残す（review-23 の指摘 3。番号と言葉だけ）。
+  ctx.state.append(LOWERED_LOG, { at: ctx.now().toISOString(), key: out.issue?.key ?? key, by: actorOf(ctx.env), words: words ?? '（CEO が terminal で下げた）' });
   return [...head, `下げた: ${out.issue?.key ?? key}  ${out.issue?.title ?? ''}`];
 }
 
@@ -221,7 +233,7 @@ export function externalKey(target: string): { tool: 'jira', key: string } | { t
   const gh = /^([A-Za-z0-9_-]{1,39})\/([A-Za-z0-9._-]{1,100})#([1-9][0-9]*)$/.exec(target);
   if (gh !== null) return { tool: 'github', owner: (gh[1] ?? '').toLowerCase(), repo: (gh[2] ?? '').toLowerCase(), number: gh[3] ?? '' };
   if (/^local-/i.test(target) || /^t-/.test(target)) return undefined;
-  if (/^[A-Z][A-Z0-9]{0,9}-[1-9][0-9]*$/.test(target)) return { tool: 'jira', key: target };
+  if (/^[A-Z][A-Z0-9]+-[1-9][0-9]*$/.test(target)) return { tool: 'jira', key: target };
   return undefined;
 }
 
@@ -231,6 +243,8 @@ export interface Copied {
   url: string
   title: string
   state: string
+  /** Jira の課題が移って Key が替わった時の今の Key（local-issues へは送らない）。 */
+  movedTo?: string
 }
 
 /** 外の課題を読む（読むだけ。Jira は acli の view、GitHub は gh api の GET）。 */
@@ -246,10 +260,12 @@ export function readExternal(ctx: Pick<Context, 'exec'>, target: string): Copied
   const r = ctx.exec('acli', ['jira', 'workitem', 'view', ext.key, '--fields', 'summary,status', '--json']);
   if (r.status !== 0) throw new TpmError(`${target} を読めません（acli が ${r.status}）: ${(r.stderr || r.stdout).trim()}`);
   const v = JSON.parse(r.stdout) as { key?: string, self?: string, fields?: { summary?: string, status?: { name?: string } } };
-  const site = v.self === undefined ? undefined : new URL(v.self).origin;
-  if (site === undefined) throw new TpmError(`${target} の URL を読めません（acli の答えに self が無い）`);
-  const key = v.key ?? ext.key;
-  return { key, url: `${site}/browse/${key}`, title: v.fields?.summary ?? '', state: v.fields?.status?.name ?? '' };
+  const site = v.self === undefined ? undefined : new URL(v.self);
+  // OAuth で入れた acli は self を api.atlassian.com/ex/jira/<cloudId>/… で返しうる。そこから課題の頁は作れないので写さない（review-23 の提案 5）。
+  if (site === undefined || site.hostname === 'api.atlassian.com') throw new TpmError(`${target} の URL を作れません（acli の答えの self が ${site?.origin ?? '無い'}）`);
+  const now = v.key ?? ext.key;
+  // 写しは結んだ Key で送る（課題が移って Key が替わっても、結びの相手に当てる。review-23 の提案 4）。URL は今の Key の頁。
+  return { key: ext.key, url: `${site.origin}/browse/${now}`, title: v.fields?.summary ?? '', state: v.fields?.status?.name ?? '', ...(now === ext.key ? {} : { movedTo: now }) };
 }
 
 /** refresh: 課題（無ければ、みな）に結んだ外の課題を読み、写しを入れる。 */
@@ -270,13 +286,16 @@ export async function taskRefresh(ctx: Ctx, key: string | undefined): Promise<st
       nextToken = out.nextToken;
     } while (nextToken !== undefined);
   }
-  const targets = [...new Set(issues.flatMap(i => (i.links ?? []).map(l => l.target ?? '')).filter(t => externalKey(t) !== undefined))].sort();
+  const linked = [...new Set(issues.flatMap(i => (i.links ?? []).map(l => l.target ?? '')))].sort();
+  // ローカルと roster の課題は写す物が無い。どちらでもなく外の課題の形でもない相手は、黙って飛ばさず出す（review-23 の提案 6）。
+  const targets = linked.filter(t => !/^local-/i.test(t) && !/^t-/.test(t));
   const lines: string[] = [];
   for (const target of targets) {
     try {
-      const copied = readExternal(ctx, target);
+      const { movedTo, ...copied } = readExternal(ctx, target);
       await call(ctx, 'PutExternalRef', (c, api, o) => c.send(new api.PutExternalRefCommand(copied), o));
       lines.push(`写した: ${copied.key}  ${copied.title}（${copied.state}）`);
+      if (movedTo !== undefined) lines.push(`  ${copied.key} は ${movedTo} に移った（結び直すなら roster task link・unlink）`);
     }
     catch (e) {
       lines.push(`写せない: ${target}（${e instanceof Error ? e.message : String(e)}）`);

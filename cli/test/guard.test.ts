@@ -678,8 +678,12 @@ describe('会社の owner の一覧を書き替える命令（roster task set-ow
     for (const role of [undefined, 'software-engineer', 'staff-engineer'] as const) {
       expect(ask('roster task raise local-1', role), String(role)).toEqual({ allow: false, reason: expect.stringContaining('CEO の手です') as string });
     }
-    for (const command of ['cd /w && roster task lower local-1', 'ROSTER_RAW=1 roster task raise local-1 --reason x']) expect(ask(command).allow, command).toBe(false);
-    for (const command of ['roster task raise local-1 --ceo "これを先に"', 'roster task lower local-1 --ceo=戻して', 'roster task list', 'roster task add raise']) expect(ask(command, 'software-engineer').allow, command).toBe(true);
+    for (const command of ['cd /w && roster task lower local-1', 'ROSTER_RAW=1 roster task raise local-1 --reason x', 'timeout 60 roster task raise local-1', 'sh -c "roster task lower local-1"', 'node cli/src/cli.ts task raise local-1']) expect(ask(command).allow, command).toBe(false);
+    // AI の CLI の印と名簿の Key を替える形は、--ceo が在っても止める（review-23 の指摘 1）。
+    for (const command of ['env -u CLAUDECODE roster task raise local-1 --ceo x', 'CLAUDECODE= roster task raise local-1 --ceo x', 'unset ROSTER_KEY; roster task lower local-1 --ceo x', 'env -i PATH=/bin roster task raise local-1 --ceo x', 'env --unset=CODEX_THREAD_ID roster task raise local-1 --ceo x']) {
+      expect(ask(command, 'software-engineer'), command).toEqual({ allow: false, reason: expect.stringContaining('替えないでください') as string });
+    }
+    for (const command of ['roster task raise local-1 --ceo "これを先に"', 'roster task lower local-1 --ceo=戻して', 'roster task list', 'roster task add raise', 'echo roster task raise local-1', 'env -u CLAUDECODE roster task list']) expect(ask(command, 'software-engineer').allow, command).toBe(true);
   });
 
   test('local-issues の口へ GET でない要求を直に送る命令は、TPM メンバーとメンバーから止める（ROSTER_RAW=1 も効かない）。GET は通す', () => {

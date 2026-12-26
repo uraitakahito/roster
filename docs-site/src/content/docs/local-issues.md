@@ -16,24 +16,27 @@ description: roster task の命令（ローカルの課題を足す・読む・�
 | `roster task unlink <番号> <相手>` | 結びを外す（`--kind` は結んだ時と同じ） | 誰でも |
 | `roster task status <番号> <状態>` | 状態を替える。`todo`・`in_progress`・`waiting`・`done`（`未着手`・`進行中`・`待ち`・`済み` も受ける） | 誰でも |
 | `roster task raise <番号>` | 先に始める物として上げる。`--reason <訳>` | CEO。session からは、CEO がそう言った時だけ、その言葉を `--ceo "<言葉>"` で写して打つ |
-| `roster task lower <番号>` | 上げた印を外す | CEO（`raise` と同じ） |
+| `roster task lower <番号>` | 上げた印を外す（上げた時の言葉も消えるので、下げた時の言葉は状態の folder の `local-issues-lowered.jsonl` に番号と一緒に残す） | CEO（`raise` と同じ） |
 | `roster task refresh [番号]` | 結んだ外の課題（Jira・GitHub）を読み、Key・URL・題・状態だけを写す。番号を書かなければ、みなの結びを写す | 誰でも（Codex CLI の囲いの中では断る） |
 | `roster task set-owners` | 会社の GitHub の owner の一覧を書き替える（名は打った後の問いで受け、引数にも出力にも出さない） | CEO の terminal だけ |
 | `roster task owners` | 会社の owner の数と控えの時刻を出す（名は出さない） | 誰でも |
 
-- 書いた人は、CEO の terminal なら `ceo`、session なら名簿の Key（roster が起こしていない session は `ai`）で残る。
+- 書いた人は、名簿の Key（roster が起こした session）で残る。名簿の Key が無ければ、AI の CLI の中は `ai`、外（CEO の terminal）は `ceo`。
+- 打った値（状態・待ち・結びの種類）は、local-issues へ送る前に確かめ、違えば訳を出して止まる。
 - どの命令も、会社の owner が未設定の時（「漏れの守りが効いていない」）と、一覧が前の控えより減った時に、頭に 1 行を出す。
 - local-issues が応えない時は、直し方を出して止まる（container が止まっていれば `roster ask tpm`。起こすのは DevOps の手）。
 
 ## 上げる・下げるは CEO の手
 
-先にどれを始めるかは道具が決めず、CEO が指して上げる（AI-119 の CEO の決め）。`roster task raise`・`lower` を session から `--ceo` 無しで打つと、guard が止め、命令も断る。`--ceo` には CEO の言葉をそのまま写し、自分の読みを足さない（言葉は課題の上げた印に残る）。
+先にどれを始めるかは道具が決めず、CEO が指して上げる（AI-119 の CEO の決め）。`roster task raise`・`lower` を session から `--ceo` 無しで打つと、guard が止め（`timeout`・`sh -c` で包んだ形も）、命令も断る。命令の前で AI の CLI の印（`CLAUDECODE`・`CODEX_THREAD_ID`）や名簿の Key（`ROSTER_KEY`）を替える形は、`--ceo` が在っても guard が止める（替えると CEO の terminal と読み、書いた人を `ceo` と残すため）。`--ceo` には CEO の言葉をそのまま写し、自分の読みを足さない（言葉は課題の上げた印に残る）。
 
 ## 外の課題の写し（refresh）
 
 - 読むのは roster で、local-issues は外へつながない。Jira は `acli jira workitem view <Key> --fields summary,status --json`、GitHub は `gh api repos/<owner>/<repo>/issues/<番号>`（GET。PR も同じ道で読める）で読み、Key・URL・題・状態だけを local-issues の `PutExternalRef` に送る。本文とコメントは読まない・写さない。
 - 外の課題には書かない（記録・状態の書き込みの道を持たない）。
-- 読めない課題（無い Key・認証が無い）は `写せない:` の行で出して、ほかを続ける。
+- 読めない課題（無い Key・認証が無い・外の課題の形でない相手）は `写せない:` の行で出して、ほかを続ける。
+- Jira の課題が別の project に移って Key が替わった時は、写しは結んだ Key のまま入れ（URL は今の Key の頁）、移ったことを 1 行で出す。
+- Jira の URL は、acli の答えの `self` の site に `/browse/<Key>` を付けて作る。OAuth で入れた acli のように `self` が `api.atlassian.com` の形の時は、頁を作れないので写さない。
 - Codex CLI の囲いの中では、Jira の道具（acli）を呼べないので断る（`roster issue view` が囲いの外の写しを読むのと同じ訳）。Claude Code のメンバーか TPM メンバーに頼む。
 
 ## 外へ出す字の守り

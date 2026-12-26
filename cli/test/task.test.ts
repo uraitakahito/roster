@@ -5,7 +5,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
-import { actorOf, externalKey, readExternal, statusOf, taskAdd, taskLink, taskList, taskLower, taskRaise, taskRefresh, taskShow, taskStatus, taskUnlink } from '../src/commands/task.ts';
+import { actorOf, externalKey, LOWERED_LOG, readExternal, statusOf, taskAdd, taskLink, taskList, taskLower, taskRaise, taskRefresh, taskShow, taskStatus, taskUnlink } from '../src/commands/task.ts';
 import type { Context } from '../src/context.ts';
 import type { Exec } from '../src/exec.ts';
 import { localIssuesClient } from '../src/local-issues.ts';
@@ -124,6 +124,12 @@ function fakeExec(calls: Call[]): Exec {
     if (cmd === 'acli' && args.slice(0, 4).join(' ') === 'jira workitem view EXAMPLE-1') {
       return { status: 0, stdout: JSON.stringify({ key: 'EXAMPLE-1', self: 'https://example.atlassian.net/rest/api/3/issue/1', fields: { summary: '作り物の Jira', status: { name: 'To Do' }, description: '本文は写さない' } }), stderr: '' };
     }
+    if (cmd === 'acli' && args[3] === 'OLD-5') {
+      return { status: 0, stdout: JSON.stringify({ key: 'NEW-9', self: 'https://example.atlassian.net/rest/api/3/issue/9', fields: { summary: '移った課題', status: { name: 'Done' } } }), stderr: '' };
+    }
+    if (cmd === 'acli' && args[3] === 'OAUTH-1') {
+      return { status: 0, stdout: JSON.stringify({ key: 'OAUTH-1', self: 'https://api.atlassian.com/ex/jira/abc/rest/api/3/issue/1', fields: { summary: 'x', status: { name: 'To Do' } } }), stderr: '' };
+    }
     return { status: 1, stdout: '', stderr: 'not found' };
   };
 }
@@ -217,6 +223,52 @@ describe('roster task', () => {
     await expect(taskLower(c, 'local-1', { ceo: ' ' })).rejects.toThrow(/CEO の手/);
     await taskRaise(c, 'local-1', { ceo: 'これを先に' });
     expect(f.issues[0]?.raised?.words).toBe('これを先に');
+  });
+
+  test('名簿の Key が在れば、AI の CLI の印が無くても session と読む（env -u CLAUDECODE。review-23 の指摘 1）', async () => {
+    const f = await fake();
+    const c = ctx(f, { ROSTER_KEY: 'EXAMPLE-1' });
+    await taskAdd(c, '題', {});
+    await expect(taskRaise(c, 'local-1', {})).rejects.toThrow(/CEO の手/);
+    expect(f.issues[0]?.createdBy).toBe('EXAMPLE-1');
+    expect(actorOf({ CLAUDECODE: '1' })).toBe('ai');
+  });
+
+  test('打ち違いは、local-issues へ送る前に訳を出して止まる（review-23 の指摘 2）', async () => {
+    const f = await fake();
+    const c = ctx(f);
+    await expect(taskAdd(c, '題', { status: 'later' })).rejects.toThrow(/状態は/);
+    await expect(taskAdd(c, '題', { wait: 'build:0' })).rejects.toThrow(/--wait は/);
+    await expect(taskList(c, { status: 'later' })).rejects.toThrow(/状態は/);
+    await expect(taskLink(c, 'local-1', 'local-2', 'foo')).rejects.toThrow(/--kind は/);
+    await expect(taskUnlink(c, 'local-1', 'local-2', 'foo')).rejects.toThrow(/--kind は/);
+    await expect(taskStatus(c, 'local-1', 'later')).rejects.toThrow(/状態は/);
+    expect(f.seen.filter(s => s.path !== 'GET /settings/company-owners')).toEqual([]);
+  });
+
+  test('lower は CEO の言葉を状態の folder に残す（review-23 の指摘 3）', async () => {
+    const f = await fake();
+    const c = ctx(f, { CLAUDECODE: '1', ROSTER_KEY: 'EXAMPLE-1' });
+    await taskAdd(c, '題', {});
+    await taskRaise(c, 'local-1', { ceo: '先に' });
+    await taskLower(c, 'local-1', { ceo: 'やはり後で' });
+    expect(c.state.lines(LOWERED_LOG)).toEqual([{ at: '2026-12-26T00:00:00.000Z', key: 'local-1', by: 'EXAMPLE-1', words: 'やはり後で' }]);
+  });
+
+  test('Jira の移った課題は結んだ Key で写し、self から頁を作れない時と形の違う相手は「写せない」（review-23 の提案 4〜6）', async () => {
+    const f = await fake();
+    const c = ctx(f);
+    await taskAdd(c, '題', {});
+    for (const target of ['OLD-5', 'OAUTH-1', 'LONGPROJECT1-2', 'x-1']) await taskLink(c, 'local-1', target, undefined);
+    f.issues[0]?.links.push({ target: 'odd', kind: 'related' });
+    const out = await taskRefresh(c, 'local-1');
+    expect(out).toContain('写した: OLD-5  移った課題（Done）');
+    expect(out).toContain('  OLD-5 は NEW-9 に移った（結び直すなら roster task link・unlink）');
+    expect(f.refs.get('OLD-5')?.url).toBe('https://example.atlassian.net/browse/NEW-9');
+    expect(out.find(l => l.startsWith('写せない: OAUTH-1'))).toMatch(/URL を作れません/);
+    expect(out.find(l => l.startsWith('写せない: LONGPROJECT1-2'))).toMatch(/acli/);
+    expect(out.find(l => l.startsWith('写せない: odd'))).toMatch(/外の課題の Key ではありません/);
+    expect(out.find(l => l.startsWith('写せない: x-1'))).toMatch(/外の課題の Key ではありません/);
   });
 
   test('会社の owner が未設定なら、どの命令も頭に 1 行を出す', async () => {
