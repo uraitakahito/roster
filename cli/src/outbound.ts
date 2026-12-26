@@ -314,8 +314,8 @@ export function writeOwnersCache(ctx: Pick<Context, 'state' | 'now'>, owners: re
   renameSync(tmp, path);
 }
 
-/** guard の道で控えを書く（書けなくても、当ての答えは出ているので止めにしない）。 */
-function keepOwners(ctx: Pick<Context, 'state' | 'now'>, owners: readonly string[]): void {
+/** guard と roster task の道で控えを書く（書けなくても、当ての答えは出ているので止めにしない）。 */
+export function keepOwners(ctx: Pick<Context, 'state' | 'now'>, owners: readonly string[]): void {
   try {
     writeOwnersCache(ctx, owners);
   }

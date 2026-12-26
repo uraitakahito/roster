@@ -43,6 +43,7 @@ import { assign, close, newKey, roles, type AssignOptions } from './commands/tpm
 import { push, PUSH_EXIT } from './commands/push.ts';
 import { outboundTagGate, pushOutbound } from './outbound.ts';
 import { ownerNames, ownerSet, ownerStatus } from './commands/task-owner.ts';
+import { type AddOptions, type ListOptions, taskAdd, taskLink, taskList, taskLower, taskRaise, taskRefresh, taskShow, taskStatus, taskUnlink } from './commands/task.ts';
 import { createInterface } from 'node:readline/promises';
 import { findPushFlaky } from './commands/flaky.ts';
 import { MAX_MINUTES, WATCH_MINUTES, watchGithub, watchMain, watchPr, watchTag, type WatchResult } from './commands/watch.ts';
@@ -308,6 +309,34 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
       print(r.lines);
       process.exit(r.code);
     });
+  task.command('add <title>').description('ローカルの課題を足す（番号 local-N は local-issues が採る）')
+    .option('--body <本文>', '本文')
+    .option('--status <状態>', 'todo（既定）・in_progress・waiting・done')
+    .option('--wait <待ち>', '先回りして片付けられる課題の待ち（build:<分> か deploy:<分>）')
+    .action(async (title: string, options: AddOptions) => print(await taskAdd(createContext(), title, options)));
+  task.command('show <key>').description('ローカルの課題 1 つ（本文・結び・外の課題の写し）を出す')
+    .action(async (key: string) => print(await taskShow(createContext(), key)));
+  task.command('list').description('ローカルの課題を並べる（CEO が上げた物が上げた新しい順に頭。順は local-issues が決める）')
+    .option('--status <状態>', '状態で絞る')
+    .option('--linked-to <Key>', '結んだ相手（local-3・t-abcd・ABC-12・owner/repo#12）で絞る')
+    .action(async (options: ListOptions) => print(await taskList(createContext(), options)));
+  task.command('link <key> <target>').description('ローカルの課題を、ほかの課題（local-3・t-abcd・ABC-12・owner/repo#12）に結ぶ')
+    .option('--kind <種類>', 'related（既定）・part_of・blocked_by')
+    .action(async (key: string, target: string, options: { kind?: string }) => print(await taskLink(createContext(), key, target, options.kind)));
+  task.command('unlink <key> <target>').description('結びを外す')
+    .option('--kind <種類>', 'related（既定）・part_of・blocked_by')
+    .action(async (key: string, target: string, options: { kind?: string }) => print(await taskUnlink(createContext(), key, target, options.kind)));
+  task.command('status <key> <status>').description('状態を替える（todo・in_progress・waiting・done）')
+    .action(async (key: string, status: string) => print(await taskStatus(createContext(), key, status)));
+  task.command('raise <key>').description('先に始める物として上げる（CEO の手。session からは CEO の言葉を --ceo で写す。guard も止める）')
+    .option('--ceo <言葉>', 'CEO の言葉（そのまま）')
+    .option('--reason <訳>', '訳')
+    .action(async (key: string, options: { ceo?: string, reason?: string }) => print(await taskRaise(createContext(), key, options)));
+  task.command('lower <key>').description('上げた印を外す（CEO の手。session からは CEO の言葉を --ceo で写す）')
+    .option('--ceo <言葉>', 'CEO の言葉（そのまま）')
+    .action(async (key: string, options: { ceo?: string }) => print(await taskLower(createContext(), key, options)));
+  task.command('refresh [key]').description('結んだ外の課題（Jira・GitHub）の Key・URL・題・状態だけを読んで写す（外へは書かない。Codex CLI の囲いの中では断る）')
+    .action(async (key: string | undefined) => print(await taskRefresh(createContext(), key)));
   task.command('owners').description('会社の GitHub の owner の一覧の数と控えの時刻を出す（名は出さない。誰でも打てる）')
     .action(async () => {
       print(await ownerStatus(createContext()));

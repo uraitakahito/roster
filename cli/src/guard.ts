@@ -530,6 +530,8 @@ const AUDIT_START = /^roster audit start\b/;
 const ROSTER_START = /^roster start\b/;
 /** 会社の GitHub の owner の一覧を書き替える命令（CEO が自分の terminal で打つ。名を AI に渡さないため。AI-119 段 5）。 */
 const OWNER_SET = /^roster task set-owners\b/;
+/** ローカルの課題を上げる・下げる命令（CEO の手。session からは CEO の言葉を --ceo で写した時だけ。AI-119 段 6）。 */
+const TASK_RAISE = /^roster task (?:raise|lower)\b/;
 
 /**
  * 新しい環境の準備の命令（roster setup）か。CEO が自分の terminal で打つ物（sudo の手を含む）なので、どのメンバーからも止める（--check だけの時は通す）。
@@ -1258,6 +1260,9 @@ export function judge(asked: Asked): Verdict {
   }
   if (commands.some(words => OWNER_SET.test(words.join(' ')))) {
     return { allow: false, reason: 'roster task set-owners（会社の GitHub の owner の一覧）は、CEO が自分の terminal で打ちます。名を AI に渡さないためです。数を見るだけなら roster task owners。' };
+  }
+  if (commands.some(words => TASK_RAISE.test(words.join(' ')) && !words.some(w => w === '--ceo' || w.startsWith('--ceo=')))) {
+    return { allow: false, reason: 'roster task raise・lower（先に始める物を上げる・下げる）は CEO の手です。CEO がそう言った時だけ、その言葉をそのまま --ceo "<言葉>" で写して打ちます。' };
   }
   if (setupCall(asked.command)) {
     return { allow: false, reason: 'roster setup（新しい環境の準備。sudo の手を含む）は、CEO が自分の terminal で打ちます。TPM メンバーとメンバーは打てません（包んで打つのも止めます）。見るだけなら roster setup --check。' };

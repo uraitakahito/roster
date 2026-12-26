@@ -1,0 +1,43 @@
+---
+title: ローカルの課題
+description: roster task の命令（ローカルの課題を足す・読む・結ぶ・上げる・外の課題の写しを取る）と、会社の owner の一覧・外へ出す字の守り
+---
+
+ローカルの課題は、CEO と AI だけが使う手元の課題の置き場。会話や頭の中にしか無かった細かい課題（先回りして片付けられる物・外の課題に書くまでもない物）を、番号 `local-N` で持つ。中身は [local-issues](https://uraitakahito.github.io/local-issues/)（別の repo の server。container `local-issues.box` の volume の SQLite。権限 600）が持ち、roster は生成した client で呼ぶだけで、課題の字を repo にも roster の状態の folder にも置かない。口と環境変数は [設定](/configuration/#ローカルの課題local-issues任意)。
+
+## 命令
+
+| 命令 | すること | 誰が |
+|---|---|---|
+| `roster task add <題>` | 課題を足す。`--body <本文>`・`--status <状態>`・`--wait build:<分>\|deploy:<分>`（待ちの長さ。先回りして片付けられる課題の印） | 誰でも |
+| `roster task show <番号>` | 課題 1 つ（本文・結び・外の課題の写し）を出す | 誰でも |
+| `roster task list` | 課題を並べる。CEO が上げた物が上げた新しい順に頭、その後は作った順（順は local-issues が決め、roster は並べ替えない）。`--status`・`--linked-to <Key>` で絞る | 誰でも |
+| `roster task link <番号> <相手>` | ほかの課題に結ぶ。相手は `local-3`・roster の課題 `t-abcd`・Jira の `ABC-12`・GitHub の `owner/repo#12`。`--kind related\|part_of\|blocked_by`（既定 `related`） | 誰でも |
+| `roster task unlink <番号> <相手>` | 結びを外す（`--kind` は結んだ時と同じ） | 誰でも |
+| `roster task status <番号> <状態>` | 状態を替える。`todo`・`in_progress`・`waiting`・`done`（`未着手`・`進行中`・`待ち`・`済み` も受ける） | 誰でも |
+| `roster task raise <番号>` | 先に始める物として上げる。`--reason <訳>` | CEO。session からは、CEO がそう言った時だけ、その言葉を `--ceo "<言葉>"` で写して打つ |
+| `roster task lower <番号>` | 上げた印を外す | CEO（`raise` と同じ） |
+| `roster task refresh [番号]` | 結んだ外の課題（Jira・GitHub）を読み、Key・URL・題・状態だけを写す。番号を書かなければ、みなの結びを写す | 誰でも（Codex CLI の囲いの中では断る） |
+| `roster task set-owners` | 会社の GitHub の owner の一覧を書き替える（名は打った後の問いで受け、引数にも出力にも出さない） | CEO の terminal だけ |
+| `roster task owners` | 会社の owner の数と控えの時刻を出す（名は出さない） | 誰でも |
+
+- 書いた人は、CEO の terminal なら `ceo`、session なら名簿の Key（TPM 側は Key、無ければ `tpm`）で残る。
+- どの命令も、会社の owner が未設定の時（「漏れの守りが効いていない」）と、一覧が前の控えより減った時に、頭に 1 行を出す。
+- local-issues が応えない時は、直し方を出して止まる（container が止まっていれば `roster ask tpm`。起こすのは DevOps の手）。
+
+## 上げる・下げるは CEO の手
+
+先にどれを始めるかは道具が決めず、CEO が指して上げる（AI-119 の CEO の決め）。`roster task raise`・`lower` を session から `--ceo` 無しで打つと、guard が止め、命令も断る。`--ceo` には CEO の言葉をそのまま写し、自分の読みを足さない（言葉は課題の上げた印に残る）。
+
+## 外の課題の写し（refresh）
+
+- 読むのは roster で、local-issues は外へつながない。Jira は `acli jira workitem view <Key> --fields summary,status --json`、GitHub は `gh api repos/<owner>/<repo>/issues/<番号>`（GET。PR も同じ道で読める）で読み、Key・URL・題・状態だけを local-issues の `PutExternalRef` に送る。本文とコメントは読まない・写さない。
+- 外の課題には書かない（記録・状態の書き込みの道を持たない）。
+- 読めない課題（無い Key・認証が無い）は `写せない:` の行で出して、ほかを続ける。
+- Codex CLI の囲いの中では、Jira の道具を呼べないので断る（[メンバーのあいだの決まり](/protocol/#課題を読む)）。Claude Code のメンバーか TPM メンバーに頼む。
+
+## 外へ出す字の守り
+
+ローカルの課題の番号と題は、会社の repo・gist へ出さない。`gh pr create` などの外へ出す命令と `roster push` は、出す字を local-issues の `CheckOutbound` に照らし、当たれば止める。細目は [メンバーのあいだの決まり](/protocol/#守りごとの細目) の「ローカルの課題の字を外へ出す命令」と「local-issues の口へ直に書く命令」。
+
+公開の repo の試験と例には、作り物の番号と名（`local-1`・`EXAMPLE-1`・`example-org/repo#3`）だけを使う。

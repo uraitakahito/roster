@@ -39,6 +39,7 @@ export default defineConfig({
         { label: "メンバーのあいだの決まり", slug: "protocol" },
         { label: "設定", slug: "configuration" },
         { label: "運用", slug: "operations" },
+        { label: "ローカルの課題", slug: "local-issues" },
         { label: "開発", slug: "development" },
         { label: "用語", slug: "glossary" },
       ],

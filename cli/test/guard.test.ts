@@ -674,6 +674,14 @@ describe('会社の owner の一覧を書き替える命令（roster task set-ow
     for (const command of ['roster task owners', 'echo "roster task set-owners"']) expect(ask(command, 'software-engineer').allow, command).toBe(true);
   });
 
+  test('roster task raise・lower は、CEO の言葉を --ceo で写した時だけ通す（AI-119 段 6）', () => {
+    for (const role of [undefined, 'software-engineer', 'staff-engineer'] as const) {
+      expect(ask('roster task raise local-1', role), String(role)).toEqual({ allow: false, reason: expect.stringContaining('CEO の手です') as string });
+    }
+    for (const command of ['cd /w && roster task lower local-1', 'ROSTER_RAW=1 roster task raise local-1 --reason x']) expect(ask(command).allow, command).toBe(false);
+    for (const command of ['roster task raise local-1 --ceo "これを先に"', 'roster task lower local-1 --ceo=戻して', 'roster task list', 'roster task add raise']) expect(ask(command, 'software-engineer').allow, command).toBe(true);
+  });
+
   test('local-issues の口へ GET でない要求を直に送る命令は、TPM メンバーとメンバーから止める（ROSTER_RAW=1 も効かない）。GET は通す', () => {
     const writes = [
       'curl -X PUT http://127.0.0.1:8811/settings/company-owners -d \'{"owners":[],"actor":"x"}\'',
