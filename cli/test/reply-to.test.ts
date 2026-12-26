@@ -394,7 +394,13 @@ describe('TPM メンバーの返事の先は、相手のまだ応えていない
     ].join('\n'));
     expect(rows(w, 'notify')).toHaveLength(sent);
     expect(w.tpm.state.lines<{ gate: string, detail: string }>('gate.jsonl').at(-1)).toMatchObject({ gate: 'asks', detail: `${KEY}: ${first} ${second}` });
-    expect(await tell(w, { text: 'DevOps に振った', replyTo: second })).toEqual([SENT]);
+    // 名指して送った後に、残りの問いを並べる（止めない。t-ga87）。
+    expect(await tell(w, { text: 'DevOps に振った', replyTo: second })).toEqual([
+      SENT,
+      'まだ応えていない問いが 1 つ残っています（この送りは閉じない。答えたら --reply-to <id> で閉じる。閉じないと CEO の画面に「答えを待つ」が残る）:',
+      `--- ${last(w, 'ask-tpm')?.at ?? ''} 【ask-tpm】1 つ目（id ${first}）`,
+      '--- ここまで',
+    ]);
     // 名指した返事は、指した問いだけを閉じる。残りの 1 つは、次の【notify】が返事の先にする。
     expect(await tell(w, { text: '1 つ目の答え' })).toEqual([SENT, `返事の先: 【ask-tpm】1 つ目（id ${first}）を付けた`]);
     expect(last(w, 'notify')?.replyTo).toBe(first);
