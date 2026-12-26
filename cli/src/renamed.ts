@@ -61,7 +61,7 @@ export const currentValue = (value: string): string => VALUES_RENAMED[value] ?? 
 /** 値を新しい名に寄せる。字でない値は、そのまま返す（設定の値など、型を確かめる前の値）。 */
 export const currentUnknown = (value: unknown): unknown => typeof value === 'string' ? currentValue(value) : value;
 
-/** 欄の前の名 pm の値を、新しい名 ceo の欄に寄せる（other-tpm の止めの印・監査の page-deleted）。新しい名の欄が在れば、それを取る。 */
+/** 欄の前の名 pm の値を、新しい名 ceo の欄に寄せる（Director との道の止めの印・監査の page-deleted）。新しい名の欄が在れば、それを取る。 */
 export function ceoField<T extends { ceo?: string }>(record: T & { pm?: string }): T {
   const { pm, ...rest } = record;
   const ceo = rest.ceo ?? pm;

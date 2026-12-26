@@ -210,12 +210,12 @@ export function registerMessages(program: Command, print: (lines: string[]) => v
     });
   // 見る・止める・戻すは、Director と部下の TPM メンバーの 2 人ごと（roster director-route。前の roster cross-project は t-wr54 で替えた）。
   const route = program.command('director-route').description('Director と部下の TPM メンバーの道を見る・止める・戻す（2 人ごと。戻すのは CEO の言葉）');
-  route.command('list [key]').description('2 人の間のやりとり（止めの印・この 1 時間の数・続けての往復・答えの無い頼み・届かなかった物・直近・2 週の数え）を出す。Director は Key を書かなければ部下をみな出す')
+  route.command('list [key]').description('2 人の間のやりとり（止めの印・答えの無い頼み・届かなかった物・直近・2 週の数え）を出す。Director は Key を書かなければ部下をみな出す')
     .action((key: string | undefined) => print(directorRouteList(createContext(), key)));
   route.command('off <key>').description('CEO の言葉で、その相手との間の送りを、両向きとも止める')
     .requiredOption('--ceo <words>', 'CEO の言葉（原文のまま）')
     .action((key: string, options: { ceo: string }) => print(directorRouteSwitch(createContext(), key, false, options.ceo)));
-  route.command('on <key>').description('CEO の言葉で、止めた送りを戻す（命令が線で止めた時も、戻すのはこれだけ）')
+  route.command('on <key>').description('CEO の言葉で、止めた送りを戻す')
     .requiredOption('--ceo <words>', 'CEO の言葉（原文のまま）')
     .action((key: string, options: { ceo: string }) => print(directorRouteSwitch(createContext(), key, true, options.ceo)));
   program.command('instruct <key> <text>').description('Director が、部下の TPM メンバー（名簿の Key。tpm/<班>）へ送る。--waiting-for 在りは【instruct】（指示・問い。返事を待つ。答えは【report-director】で来る）、無しは【director-notify】（【ask-director】への答え・知らせ）')
