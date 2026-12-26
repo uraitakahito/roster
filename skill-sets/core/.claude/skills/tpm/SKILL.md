@@ -236,7 +236,7 @@ roster incident add <Key> "<起きた事実>" --type <reliability|safety|efficie
 
 1. tag の字がぶれた件（「CI」「揺れる試験」など）は、`roster incident tag <番号> たまに落ちる試験` で揃える（数えに入れるため）。
 2. `roster incident review` で、同じ束（同じ repo・同じ試験か job・同じ落ち方）の件と振り先を見る。
-3. 振った課題が開いていれば、新しい課題は作らない。`roster incident assign <番号> --to <その Key>` で結び、その課題のメンバーに `roster notify <Key> "<台帳の番号>: N 度目"` で知らせる（問いへの返事でない。そのメンバーに開いた問いがあれば `--keep-open` を付ける。無ければ旗は要らない）。
+3. 振った課題が開いていれば、新しい課題は作らない。`roster incident assign <番号> --to <その Key>` で結び、その課題のメンバーに `roster notify <Key> "<台帳の番号>: N 度目" --no-reply` で知らせる（問いへの返事でない。旗を外すと、開いた問いが 1 つあれば、それへの答えとして黙って結ぶ。そのメンバーに開いた問いがあれば止まるので、問いを開いたままにするなら `--keep-open` で打ち直す）。
 4. 無ければ課題を作って振る（`roster assign <Key> --role software-engineer --issue <Key> --brief <URL>`）。結ぶのは `roster incident assign <番号> --to <Key>`。件の振り先は 1 つなので、2 つの束に当たる件は 1 つに結び、もう一方の課題の本文に件の番号を書く。
    - Jira の課題は、種類「バグ」・ラベル `flaky`・優先 High（同じ束の 3 度目からは Highest）。題は `<repo> の <試験か job> が CI でたまに落ちる（<落ち方の一言>）`。本文に、落ちた試験・落ち方・落ちた回の URL・台帳の番号・「原因を突き止めて、たまに落ちないように直す」を書く。
    - 作るのは Atlassian の connector（`mcp__claude_ai_Atlassian_Rovo__createJiraIssue`。種類・ラベル・優先を 1 度に書く）。作ったら `roster issue view <Key>` で読み戻す。projectKey は振る先の project の Jira のスペース（ai なら AI）、種類の名は AI-64 に合わせて「バグ」。優先かラベルが付いていなければ `mcp__claude_ai_Atlassian_Rovo__editJiraIssue` で書く（protocol.md の「Jira の課題の欄を書く」）。connector が繋がらなければ、`roster wait ceo "<題> の課題を作る" --hand` で CEO に頼む。

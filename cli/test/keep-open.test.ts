@@ -1,12 +1,14 @@
 // 開いた問いのある相手への送りを、命令が止める（t-b6qd。CEO が案 B を選んだ）。
 // 2026-12-26 の 12:53:16 に、TPM メンバーが、答えの問い（【ask-tpm】）を 1 つずつ持つ 4 人へ、同じ決めを --no-reply で送り、
 // 4 つの問いが閉じずに、CEO の画面に「答えを待つ: TPM に相談」が残った。その形を止め、Key をいくつも書ける notify で 1 行に閉じられるようにする。
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { askDevops, askTpm, notify, reportDone, type DoneOptions, type Sent } from '../src/commands/messages.ts';
 import { hello } from '../src/commands/role-side.ts';
 import { assign } from '../src/commands/tpm-side.ts';
 import type { Context } from '../src/context.ts';
-import { readRole } from '../src/roster.ts';
+import { readRole, writeRole } from '../src/roster.ts';
 import { BRIEF, world, type World } from './helpers.ts';
 
 const TPM = { model: 'claude-opus-5-5', effort: 'medium' };
@@ -118,6 +120,34 @@ describe('Key をいくつも書いた【notify】', () => {
     expect((await notify(w.tpm, ['AI-118'], { text: '知らせ' }))[0]).toMatch(/^送った: 【notify】/);
   });
 
+  test('送る途中で宛先が替わった Key があれば、そこで止まり、送れた Key の結果と送っていない Key を出す', async () => {
+    const w = await team();
+    const id = await ask(w, 'AI-118', '答え');
+    w.pass(60_000);
+    // 1 通目を送った直後に、AI-119 の宛先が替わる（止まった Staff Engineer メンバーの起こし直しに当たる）。
+    const append = w.tpm.state.append.bind(w.tpm.state);
+    let moved = false;
+    const state = Object.assign(Object.create(w.tpm.state) as Context['state'], {
+      append: (file: string, line: unknown): void => {
+        append(file, line);
+        const role = readRole(w.tpm, 'AI-119');
+        if (file === 'log.jsonl' && !moved && role !== undefined) {
+          moved = true;
+          writeRole(w.tpm, { ...role, address: 'file:99' });
+        }
+      },
+    });
+    const error = await notify({ ...w.tpm, state }, ['AI-118', 'AI-119', 'AI-121'], { text: '決め' }).catch((e: unknown) => e as Error);
+    expect((error as Error).message.split('\n')).toEqual([
+      expect.stringMatching(/^AI-118 には送りました。AI-119 で止まりました（AI-119 の宛先が、確かめた時（file:\d+）から替わりました（今 file:99）。送っていません）。$/),
+      '送れた Key の結果:',
+      expect.stringMatching(/^送った: 【notify】/),
+      `返事の先: 【ask-tpm】答え（id ${id}）を付けた`,
+      '送っていない Key: AI-119・AI-121（直してから、その Key だけで打ち直す）',
+    ]);
+    expect(rows(w, 'notify').map(l => l.key)).toEqual(['AI-118']);
+  });
+
   test('--reply-to は Key が 1 つの時だけ。同じ Key の 2 度書きと、Key の無い形は断る', async () => {
     const w = await team();
     await expect(notify(w.tpm, ['AI-118', 'AI-119'], { text: 'x', replyTo: 'm-1' })).rejects.toThrow('--reply-to は、Key が 1 つの時だけ書けます');
@@ -191,6 +221,17 @@ describe('【brief】（roster assign の続きの依頼書）', () => {
     const id = await ask(w, 'AI-119', '次は？');
     w.pass(60_000);
     expect(await assign(w.tpm, 'AI-119', { role: 'software-engineer', brief: B(2), wait: 0 })).toContain(`返事の先: 【ask-tpm】次は？（id ${id}）を付けた`);
+    expect(rows(w, 'brief').at(-1)?.replyTo).toBe(id);
+  });
+
+  test('--supersede でも、取り消す依頼書に id が無ければ（前の版で起こしたメンバー）、問い 1 つを結んで送る（止めない）', async () => {
+    const w = await team();
+    // 起こす時の頼みの行（id の元）を除く: 最初の依頼書は id を持たない。
+    const file = join(w.tpm.state.dir, 'log.jsonl');
+    writeFileSync(file, log(w).filter(l => !(l.launch === true && l.key === 'AI-121')).map(l => `${JSON.stringify(l)}\n`).join(''));
+    const id = await ask(w, 'AI-121', '取り消すか');
+    w.pass(60_000);
+    expect(await assign(w.tpm, 'AI-121', { role: 'software-engineer', brief: B(2), wait: 0, supersede: true })).toContain(`返事の先: 【ask-tpm】取り消すか（id ${id}）を付けた`);
     expect(rows(w, 'brief').at(-1)?.replyTo).toBe(id);
   });
 

@@ -168,6 +168,22 @@ describe('Tech Lead メンバーから下へ（roster member brief・notify・di
     expect(rows().findLast(l => l.heading === 'notify')?.replyTo).toBe(asked);
   });
 
+  test('Tech Lead メンバーの続きの【brief】も、まだ応えていない【ask-lead】が 2 つ以上なら止まり、member notify で閉じる打ち直しを出す。--keep-open なら送る（t-b6qd）', async () => {
+    const w = await split();
+    const rows = (): { heading: string, noReply?: true, replyTo?: string }[] => w.tpm.state.lines('log.jsonl');
+    await reportDone(w.member, DONE);
+    w.pass(60_000);
+    await askLead(w.member, { text: '1 つ目', waitingFor: '答え' });
+    w.pass(60_000);
+    await askLead(w.member, { text: '2 つ目', waitingFor: '答え' });
+    w.pass(60_000);
+    const before = rows().filter(l => l.heading === 'brief').length;
+    await expect(memberBrief(w.lead, 'pagetray', { brief: BRIEF2 })).rejects.toThrow('- 先に roster member notify pagetray "<答え>" --reply-to <id> で、問いを 1 つずつ閉じてから、同じ命令を打ち直す');
+    expect(rows().filter(l => l.heading === 'brief')).toHaveLength(before);
+    await memberBrief(w.lead, 'pagetray', { brief: BRIEF2, keepOpen: true });
+    expect(rows().findLast(l => l.heading === 'brief')).toMatchObject({ noReply: true });
+  });
+
   test('メンバーを起こす時の依頼書は、印の行で残り（送り手は Tech Lead メンバー）、起こしたメンバーの最初の【done】がそれを先にする', async () => {
     const w = await split();
     const rows = (): { id: string, heading: string, key: string, from: string, launch?: true, replyTo?: string, sender?: { key: string } }[] => w.tpm.state.lines('log.jsonl');

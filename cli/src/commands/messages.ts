@@ -1897,10 +1897,12 @@ function askLines(open: Sent[]): string[] {
 export function assertBriefAsks(ctx: Context, role: RoleRecord, by: Answerer, supersede: boolean, keepOpen: boolean, notify: string): void {
   if (keepOpen) return;
   const open = openAsks(ctx, role, by);
-  if (supersede ? open.length === 0 : open.length < 2) return;
+  // 取り消す依頼書を返事の先にするのは、id の分かる依頼書が在る時だけ（brief と同じ決め）。無ければ、問いが 1 つなら brief がそれを結ぶ（review-6 の指摘 2）。
+  const superseding = supersede && unsettled(ctx, role, workspaceOf(ctx, role)).briefs.some(b => b.id !== undefined);
+  if (superseding ? open.length === 0 : open.length < 2) return;
   recordGateStop(ctx, 'asks', [`${role.key}:`, ...open.map(l => l.id)].join(' '));
   throw new TpmError([
-    supersede
+    superseding
       ? `${role.key} のメンバーに、まだ応えていない問いが ${open.length} つあります。--supersede の【brief】は、取り消す依頼書を返事の先にするので、問いを閉じません。送っていません。`
       : `${role.key} のメンバーに、まだ応えていない問いが ${open.length} つあります。【brief】の返事の先は 1 つなので、問いが開いたまま残ります。送っていません。`,
     ...askLines(open),
@@ -2038,13 +2040,22 @@ export async function notify(ctx: Context, keys: string | readonly string[], opt
   const sent: string[] = [];
   for (const { role, reply } of decided) {
     try {
+      // 前の Key へ送った後に、止まった Staff Engineer メンバーが起こし直されて宛先が替わることがある（toRole の reviveStoppedStaff）。確かめた時の宛先と違えば送らない（review-6 の指摘 3）。
+      const now = readRole(ctx, role.key);
+      if (now?.address !== role.address) throw new TpmError(`${role.key} の宛先が、確かめた時（${role.address ?? '無し'}）から替わりました（今 ${now?.address ?? '無し'}）。送っていません`);
       out.push(...await sendDecided(ctx, role, options.text, reply, TPM_TITLE, caused, prs));
       sent.push(role.key);
     }
     catch (e) {
       if (sent.length === 0) throw e;
       const left = decided.map(d => d.role.key).filter(k => !sent.includes(k) && k !== role.key);
-      throw new TpmError([`${sent.join('・')} には送りました。${role.key} で止まりました（${e instanceof Error ? e.message : String(e)}）。`, left.length === 0 ? '' : `送っていない Key: ${left.join('・')}（直してから、その Key だけで打ち直す）`].filter(l => l !== '').join('\n'));
+      throw new TpmError([
+        `${sent.join('・')} には送りました。${role.key} で止まりました（${e instanceof Error ? e.message : String(e)}）。`,
+        // 送れた Key の結果（返事の先の行）も出す: どの問いが閉じたかを、打ち直しの前に見るため（review-6 の提案 5）。
+        '送れた Key の結果:',
+        ...out,
+        `送っていない Key: ${[role.key, ...left].join('・')}（直してから、その Key だけで打ち直す）`,
+      ].join('\n'));
     }
   }
   return [...out, ...caused.lines, ...prLines(prs)];
