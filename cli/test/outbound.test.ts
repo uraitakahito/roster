@@ -10,7 +10,7 @@ import type { Context } from '../src/context.ts';
 import { exec, type Exec } from '../src/exec.ts';
 import { localIssuesClient } from '../src/local-issues.ts';
 import { ALLOW_STAMP, chunks, CHUNK, outboundCalls, outboundGuard, outboundPush, outboundRecord, outboundTag, ownersNotice, readAllowStamp, repoOf } from '../src/outbound.ts';
-import { inputTexts, outboundTool, outboundToolGuard, PASS_TOOLS } from '../src/outbound-tools.ts';
+import { inputTexts, outboundTool, outboundToolGuard, PASS_TOOLS, workflowScript } from '../src/outbound-tools.ts';
 import { allowSet, ownerNames, ownerStatus } from '../src/commands/task-owner.ts';
 import { State } from '../src/state.ts';
 import { deadUrl } from './next-fake.ts';
@@ -478,11 +478,29 @@ describe('道具の入力の分（AI-119 の段 8・t-24xf）', () => {
     expect(outboundTool('Agent', { prompt: 'x', isolation: 'worktree' }, [])).toBe(false);
     expect(outboundTool('Workflow', { script: 'agent(\'x\', { label: \'a\' })' }, [])).toBe(false);
     expect(outboundTool('Workflow', { script: 'agent(\'x\', { isolation: \'remote\' })' }, [])).toBe(true);
+    // file で渡した script は中身で、保存した名・続きは中身を読めないので当てる（review-7 の指摘 4）。
+    expect(outboundTool('Workflow', { scriptPath: '/w/a.js' }, [], 'agent(\'x\', { isolation: \'remote\' })')).toBe(true);
+    expect(outboundTool('Workflow', { scriptPath: '/w/a.js' }, [], 'agent(\'x\')')).toBe(false);
+    expect(outboundTool('Workflow', { scriptPath: '/w/none.js' }, [], null)).toBe(true);
+    expect(outboundTool('Workflow', { name: 'review-changes' }, [])).toBe(true);
+    expect(outboundTool('Workflow', { resumeFromRunId: 'wf_abcdef' }, [])).toBe(true);
     expect(outboundTool('SendMessage', { to: 'a', message: 'x' }, [])).toBe(true);
     expect(outboundTool('RemoteTrigger', {}, [])).toBe(true);
     expect(outboundTool('SendToProject', {}, [])).toBe(true);
     // 通す一覧は名で並べ、server まるごとは入れない。
     expect([...PASS_TOOLS].every(t => /^mcp__[^_].*__[A-Za-z_]+$/.test(t))).toBe(true);
+  });
+
+  test('Workflow の scriptPath は、hook の cwd から読み、中身も送る。読めなければ null', async () => {
+    const dir = tmp('wf');
+    writeFileSync(join(dir, 'a.js'), 'agent(\'local-3 を直す\', { isolation: \'remote\' })\n');
+    expect(workflowScript({ scriptPath: 'a.js' }, dir)).toMatch(/isolation: 'remote'/);
+    expect(workflowScript({ scriptPath: join(dir, 'none.js') }, dir)).toBeNull();
+    expect(workflowScript({ script: 'x' }, dir)).toBeUndefined();
+    const f = await started();
+    f.hits = ['local-3'];
+    const v = await outboundToolGuard(ctx(f.url), JSON.stringify({ tool_name: 'Workflow', cwd: dir, tool_input: { scriptPath: 'a.js' } }), []);
+    expect(v?.allow).toBe(false);
   });
 
   test('入れ子の入力の字をみな集める', () => {
@@ -522,12 +540,12 @@ describe('GitHub の Issue へ書く記録の分（t-24xf）', () => {
     f.allowed = ['example-user'];
     f.hits = ['local-3'];
     const c = ctx(f.url);
-    expect(await outboundRecord(c, repo('example-org/r'), '【結果】SE: local-3 を直した')).toMatch(/GitHub の Issue へ書く記録に、ローカルの課題（local-issues）の local-3（番号） が在ります（的: example-org\/r）/);
-    expect(await outboundRecord(c, repo('example-user/r'), '【結果】SE: local-3 を直した')).toBeUndefined();
-    expect(await outboundRecord(c, repo('example-org/r'), '【結果】SE: 直した')).toBeUndefined();
+    expect(await outboundRecord(c, 'example-org/r', '【結果】SE: local-3 を直した')).toMatch(/GitHub の Issue へ書く記録に、ローカルの課題（local-issues）の local-3（番号） が在ります（的: example-org\/r）/);
+    expect(await outboundRecord(c, 'example-user/r', '【結果】SE: local-3 を直した')).toBeUndefined();
+    expect(await outboundRecord(c, 'example-org/r', '【結果】SE: 直した')).toBeUndefined();
   });
 
   test('local-issues が応えない時は、書く前に止める', async () => {
-    expect(await outboundRecord(ctx(await deadUrl()), repo('example-org/r'), '【結果】SE: 直した')).toMatch(/が応えないので止めた/);
+    expect(await outboundRecord(ctx(await deadUrl()), 'example-org/r', '【結果】SE: 直した')).toMatch(/が応えないので止めた/);
   });
 });

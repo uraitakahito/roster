@@ -183,9 +183,11 @@ describe('GithubTracker', () => {
   });
 
   test('comment は project の folder で、本文を標準入力で渡す', () => {
-    const { exec, calls } = fake();
+    const { exec, calls } = fake({ stdout: 'git@github.com:Example-Org/r.git\n' });
     new GithubTracker(exec, '/w').comment('gh-12', note);
-    expect(calls[0]).toEqual({ cmd: 'gh', args: ['issue', 'comment', '12', '--body-file', '-'], options: { cwd: '/w', input: noteToMarkdown(note) } });
+    // 書く先は origin の repo を -R で名指す（gh が upstream・GH_REPO・set-default で別の repo を選ばない。記録を当てた的と同じ。t-24xf）。
+    expect(calls[0]).toEqual({ cmd: 'git', args: ['remote', 'get-url', 'origin'], options: { cwd: '/w' } });
+    expect(calls[1]).toEqual({ cmd: 'gh', args: ['issue', 'comment', '12', '-R', 'example-org/r', '--body-file', '-'], options: { cwd: '/w', input: noteToMarkdown(note) } });
   });
 
   test('view は題・状態・URL・本文・コメントを返す', () => {
@@ -235,7 +237,9 @@ describe('route・RoutedTracker', () => {
   const web = source('web', 'github');
 
   test('Key の形で道具を選ぶ。gh は、github を宣言した設定の folder で打つ', () => {
-    const { exec, calls } = fake({ stdout: '{}' });
+    const { exec: base, calls } = fake({ stdout: '{}' });
+    // git remote get-url（記録の書く先の repo）だけは URL を返す。
+    const exec: Exec = (cmd, args, options) => cmd === 'git' ? { status: 0, stdout: 'https://github.com/example-org/web.git\n', stderr: '' } : base(cmd, args, options);
     const trackers = { jira: [jira], github: [web] };
     expect(route(trackers, exec, 'AI-12')).toEqual({ tool: 'jira', source: jira });
     expect(route(trackers, exec, 'gh-12')).toEqual({ tool: 'github', source: web });
@@ -246,12 +250,17 @@ describe('route・RoutedTracker', () => {
     expect(calls.map(c => [c.cmd, c.options?.cwd])).toEqual([['gh', '/w/web'], ['acli', undefined], ['acli', undefined]]);
   });
 
-  test('githubDir は、GitHub の Issue の Key にだけ、gh を打つ folder を返す（記録を書く前の当ての的。t-24xf）', () => {
-    const { exec } = fake();
+  test('githubRepo は、GitHub の Issue の Key にだけ、gh を打つ folder の origin の repo を返す（記録を書く前の当ての的と書く先。t-24xf）。読めなければ書かない', () => {
+    const { exec, calls } = fake({ stdout: 'https://github.com/example-org/web.git\n' });
     const tracker = new RoutedTracker({ jira: [jira], github: [web] }, exec);
-    expect(tracker.githubDir('gh-12')).toBe('/w/web');
-    expect(tracker.githubDir('AI-12')).toBeUndefined();
-    expect(new GithubTracker(exec, '/w').githubDir('AI-12')).toBeUndefined();
+    expect(tracker.githubRepo('gh-12')).toBe('example-org/web');
+    expect(calls.at(-1)?.options?.cwd).toBe('/w/web');
+    expect(tracker.githubRepo('AI-12')).toBeUndefined();
+    expect(new GithubTracker(exec, '/w').githubRepo('AI-12')).toBeUndefined();
+    const none = fake({ status: 2, stdout: '' });
+    expect(() => new GithubTracker(none.exec, '/w').githubRepo('gh-12')).toThrow(/記録を書く repo を読めません/);
+    expect(() => new GithubTracker(none.exec, '/w').comment('gh-12', note)).toThrow(TpmError);
+    expect(none.calls.filter(c => c.cmd === 'gh')).toHaveLength(0);
   });
 
   test('宣言した設定が無い道具の Key は持たず、何も打たない', () => {

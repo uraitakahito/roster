@@ -1,6 +1,5 @@
 // Codex CLI で動くメンバーは、囲いの中から Jira の道具（acli）を呼ばない（t-7ww4。tracker/outside.ts）:
 // 課題は、頼む側が置いた写しで読む。判定の記録「レビュー」は書かず、頼んだメンバーの次の記録に行が載る。
-import { execFileSync } from 'node:child_process';
 import { mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -256,24 +255,16 @@ describe('頼んだメンバーの次の記録に、判定の行が載る', () =
 });
 
 describe('GitHub の Issue へ書く記録は、書く前にローカルの課題に照らす（t-24xf）', () => {
-  /** origin を `https://github.com/<repo>.git` にした git の repo。 */
-  const repo = (origin: string): string => {
-    const dir = realpathSync(mkdtempSync(join(tmpdir(), 'roster-record-repo-')));
-    execFileSync('git', ['init', '-q', '-b', 'main'], { cwd: dir });
-    execFileSync('git', ['remote', 'add', 'origin', `https://github.com/${origin}.git`], { cwd: dir });
-    return dir;
-  };
-
-  test('local-issues が応えなければ、書かずに止める。GitHub へ書かない道具（githubDir の無い物）は当てない', async () => {
+  test('local-issues が応えなければ、書かずに止める。GitHub へ書かない道具（githubRepo の無い物）は当てない', async () => {
     const w = await asked('claude');
     const role = requireRole(w.tpm, 'AI-8');
     const note: Note = { kind: '結果', role: 'Software Engineer', summary: '済んだ', links: [], points: [] };
     const { tracker, notes } = capture();
     const down = { ...w.se, env: { ...w.se.env, ROSTER_LOCAL_ISSUES_URL: await deadUrl() }, clients: { ...w.se.clients, localIssues: (u: string) => localIssuesClient(u) } };
-    const github: Tracker = { ...tracker, githubDir: () => repo('example-org/r') };
+    const github: Tracker = { ...tracker, githubRepo: () => 'example-org/r' };
     await expect(record({ ...down, tracker: github }, role, note)).rejects.toThrow(/が応えないので止めた.*課題の記録を書いていません/s);
     expect(notes).toHaveLength(0);
-    // Jira（githubDir が無い）は、local-issues が応えなくても書く。
+    // Jira（githubRepo が無い）は、local-issues が応えなくても書く。
     expect(await record({ ...down, tracker }, role, note)).toEqual(['記録を書いた: AI-8【結果】']);
     expect(notes).toHaveLength(1);
     // 作り物の local-issues（当たらない）なら、GitHub へも書く。

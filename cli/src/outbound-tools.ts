@@ -3,6 +3,8 @@
 // 通すのは、GitHub に届かないと確かめた道具（PASS_TOOLS。道具の名で並べる。server まるごとでは通さない）と、設定の mcp 欄で宣言した server
 // （127.0.0.1・localhost だけ。mcp.ts の MCP_URL）の道具。CEO の決め（t-24xf の confirm-1 の項目 2「B. 確かめた道具は名で通す」）。
 // local-issues が応えない時は、当てる道具を止める（今の outboundGuard と同じ。CEO の添え「JiraやGitHubの機能は利用できなくなって問題ないです」）。
+import { readFileSync } from 'node:fs';
+import { isAbsolute, resolve } from 'node:path';
 import type { Context } from './context.ts';
 import { OUTBOUND_TOOLS, type Verdict } from './guard.ts';
 import { judgeTarget, unknownReason } from './outbound.ts';
@@ -110,16 +112,36 @@ export function inputTexts(value: unknown): string[] {
 }
 
 /**
- * 当てる道具の呼び出しか（通す道具・shell の道具・file の道具なら false）。
- * mcpServers は、設定の mcp 欄で宣言した server の名（その道具は通す）。
+ * Workflow の script を file で渡した時（`scriptPath`）の中身。file で渡していなければ undefined、読めなければ null（当てる側に倒す）。
+ * 相対の path は、hook の入力の cwd から読む。
  */
-export function outboundTool(toolName: string, input: Record<string, unknown>, mcpServers: readonly string[]): boolean {
+export function workflowScript(input: Record<string, unknown>, cwd: string | undefined): string | null | undefined {
+  const path = input.scriptPath;
+  if (typeof path !== 'string' || path === '') return undefined;
+  try {
+    return readFileSync(isAbsolute(path) || cwd === undefined ? path : resolve(cwd, path), 'utf8');
+  }
+  catch {
+    return null;
+  }
+}
+
+/**
+ * 当てる道具の呼び出しか（通す道具・shell の道具・file の道具なら false）。
+ * mcpServers は、設定の mcp 欄で宣言した server の名（その道具は通す）。script は、Workflow の `scriptPath` の中身（workflowScript）。
+ */
+export function outboundTool(toolName: string, input: Record<string, unknown>, mcpServers: readonly string[], script?: string | null): boolean {
   if (toolName.startsWith('mcp__')) {
     if (PASS_TOOLS.has(toolName)) return false;
     return !mcpServers.some(s => toolName.startsWith(`mcp__${s}__`));
   }
   if (toolName === 'Agent') return input.isolation === 'remote';
-  if (toolName === 'Workflow') return inputTexts(input).some(t => REMOTE_ISOLATION.test(t));
+  if (toolName === 'Workflow') {
+    // 保存した workflow の名（name）と、前の回の続き（resumeFromRunId）は、中身を読めないので当てる側に倒す（review-7 の指摘 4）。
+    if (typeof input.name === 'string' || typeof input.resumeFromRunId === 'string') return true;
+    if (script === null) return true;
+    return [...inputTexts(input), ...(script === undefined ? [] : [script])].some(t => REMOTE_ISOLATION.test(t));
+  }
   return (OUTBOUND_TOOLS as readonly string[]).includes(toolName);
 }
 
@@ -132,11 +154,12 @@ const MATCHED = (tool: string, keys: string[]): string =>
  * 当てる道具は、字が当たれば止め、local-issues が応えなければ止め、ほかは通す。
  */
 export async function outboundToolGuard(ctx: Pick<Context, 'env' | 'clients'>, stdin: string, mcpServers: readonly string[]): Promise<Verdict | undefined> {
-  const { tool_name: tool, tool_input: raw } = JSON.parse(stdin) as { tool_name?: unknown, tool_input?: unknown };
+  const { tool_name: tool, tool_input: raw, cwd } = JSON.parse(stdin) as { tool_name?: unknown, tool_input?: unknown, cwd?: unknown };
   if (typeof tool !== 'string') return undefined;
   const input = typeof raw === 'object' && raw !== null && !Array.isArray(raw) ? raw as Record<string, unknown> : {};
-  if (!outboundTool(tool, input, mcpServers)) return undefined;
-  const text = inputTexts(input).join('\n');
+  const script = tool === 'Workflow' ? workflowScript(input, typeof cwd === 'string' ? cwd : undefined) : undefined;
+  if (!outboundTool(tool, input, mcpServers, script)) return undefined;
+  const text = [...inputTexts(input), ...(typeof script === 'string' ? [script] : [])].join('\n');
   if (text.trim() === '') return { allow: true };
   const judged = await judgeTarget(ctx, { text, gist: true });
   if (judged.kind === 'matched') return { allow: false, reason: MATCHED(tool, judged.keys) };

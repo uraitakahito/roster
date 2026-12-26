@@ -1,5 +1,6 @@
 // GitHub の Issue の adapter（命令は gh）。repo は project の folder の repo。
 import type { Exec } from '../exec.ts';
+import { repoOf } from '../outbound.ts';
 import { TpmError } from '../skill-sets.ts';
 import { noteHead, type CloseResult, type Note, type StartResult, type Tracker, type TrackerComment, type TrackerIssue } from './types.ts';
 
@@ -61,12 +62,20 @@ export class GithubTracker implements Tracker {
     };
   }
 
-  githubDir(key: string): string | undefined {
-    return this.owns(key) ? this.project : undefined;
+  /**
+   * 書く先の repo: project の folder の origin（`owner/repo`）。comment は、この repo を `-R` で名指して書く（gh が GH_REPO・set-default の印・upstream の
+   * remote で別の repo を選ばないように。記録を当てる的と書く先をそろえる。t-24xf の review-7 の指摘 1）。読めなければ書かない。
+   */
+  githubRepo(key: string): string | undefined {
+    if (!this.owns(key)) return undefined;
+    const r = this.exec('git', ['remote', 'get-url', 'origin'], { cwd: this.project });
+    const repo = r.status === 0 ? repoOf(r.stdout.trim()) : undefined;
+    if (repo === undefined) throw new TpmError(`GitHub の Issue へ記録を書く repo を読めません（${this.project} の origin が GitHub の repo の URL でない）。記録を書いていません`);
+    return repo;
   }
 
   comment(key: string, note: Note): void {
-    this.run(['comment', this.number(key), '--body-file', '-'], noteToMarkdown(note));
+    this.run(['comment', this.number(key), '-R', this.githubRepo(key) ?? '', '--body-file', '-'], noteToMarkdown(note));
   }
 
   start(key: string): StartResult {

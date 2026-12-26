@@ -29,6 +29,24 @@ describe('claude・codex を起こす命令を止める（役割に依らず）'
     'npm exec -- codex exec x',
     'bunx @anthropic-ai/claude-code',
     'claude mcp add x',
+    // 値を取る旗の付いた package の道具と、bin を名で動かす形（review-7 の指摘 2）。
+    'pnpm --filter cli exec claude -p x',
+    'pnpm -C dir dlx @openai/codex exec x',
+    'npx -p some-pkg claude -p x',
+    'yarn claude -p x',
+    'pnpm claude -p x',
+    'yarn workspace w exec codex exec x',
+    'npx -c \'claude -p x\'',
+    'npm exec --package=@openai/codex -- codex exec x',
+    // 旗の付いた包む道具（review-7 の指摘 3）。
+    'nice -n 5 claude -p x',
+    'sudo -u x claude -p x',
+    'xargs -n1 claude -p',
+    'env -i PATH=/x claude -p x',
+    'nohup claude -p x',
+    'exec claude -p x',
+    'time claude -p x',
+    'stdbuf -o L codex exec x',
   ])('%s', (command) => {
     for (const role of [undefined, 'software-engineer', 'staff-engineer', 'devops-engineer'] as const) {
       const v = ask(command, role);
@@ -82,6 +100,14 @@ describe('起こさない命令は通す', () => {
     'pnpm exec eslint src',
     'npm view @anthropic-ai/claude-code version',
     'cat <<\'EOF\' > a.md\nclaude -p x\nEOF',
+    // 旗の付いた package の道具・包む道具で、claude・codex を起こさない物。
+    'pnpm --filter cli exec vitest run -t claude',
+    'pnpm -C cli test',
+    'yarn install',
+    'yarn workspace w test',
+    'npx -p typescript tsc --noEmit',
+    'sudo -u x ls ~/.claude',
+    'nice -n 5 pnpm test',
   ])('%s', (command) => {
     expect(launchesAgentCli(command)).toBeUndefined();
   });

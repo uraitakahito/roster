@@ -51,9 +51,8 @@ export class RoutedTracker implements Tracker {
     return this.pick(key).view(key);
   }
 
-  githubDir(key: string): string | undefined {
-    const picked = this.pick(key);
-    return picked.githubDir?.(key);
+  githubRepo(key: string): string | undefined {
+    return this.pick(key).githubRepo?.(key);
   }
 
   comment(key: string, note: Note): void {

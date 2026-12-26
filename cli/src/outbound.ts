@@ -495,15 +495,13 @@ export async function outboundPush(ctx: Pick<Context, 'env' | 'clients' | 'exec'
 
 /**
  * roster の命令が GitHub の Issue へ書く記録の分（commands/messages.ts の record。roster の中の gh は guard を通らない。AI-119 の段 8・t-24xf）。
- * dir は tracker の folder（origin が書く先の repo）。止めるなら訳を返す（通すなら undefined）。repo を読めなければ、的の分からない送りとして当てる。
+ * repo は書く先（tracker の githubRepo。comment も同じ repo へ -R で書く）。止めるなら訳を返す（通すなら undefined）。
  */
-export async function outboundRecord(ctx: Pick<Context, 'env' | 'clients' | 'exec'>, dir: string, text: string): Promise<string | undefined> {
-  const repo = remoteRepo(ctx, dir);
+export async function outboundRecord(ctx: Pick<Context, 'env' | 'clients'>, repo: string, text: string): Promise<string | undefined> {
   if (text.trim() === '') return undefined;
-  const judged = await judgeTarget(ctx, { text, ...(repo === undefined ? { gist: true } : { repo }) });
-  const where = repo ?? '作業 folder の repo';
-  if (judged.kind === 'matched') return `GitHub の Issue へ書く記録に、ローカルの課題（local-issues）の ${judged.keys.join('・')} が在ります（的: ${where}）。字を除いてから打ち直します（protocol.md の「ローカルの課題」）`;
-  if (judged.kind === 'unknown') return unknownReason(ctx, judged.reason, `${where} の Issue `).replace(/。$/, '');
+  const judged = await judgeTarget(ctx, { text, repo });
+  if (judged.kind === 'matched') return `GitHub の Issue へ書く記録に、ローカルの課題（local-issues）の ${judged.keys.join('・')} が在ります（的: ${repo}）。字を除いてから打ち直します（protocol.md の「ローカルの課題」）`;
+  if (judged.kind === 'unknown') return unknownReason(ctx, judged.reason, `${repo} の Issue `).replace(/。$/, '');
   return undefined;
 }
 

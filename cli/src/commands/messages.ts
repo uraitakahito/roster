@@ -557,8 +557,8 @@ export async function record(ctx: Context, role: RoleRecord, note: Note): Promis
   const lines = new Map(carried.flatMap(r => r.verdict === undefined || r.page === undefined ? [] : [[`${r.verdict} ${r.page}`, { label: `レビュー（${VERDICTS[r.verdict]}）`, url: r.page }] as const]));
   const written = lines.size === 0 ? note : { ...note, links: [...note.links, ...lines.values()] };
   // GitHub の Issue へ書く記録は、書く前にローカルの課題に照らす（roster の中の gh は guard を通らないため。AI-119 の段 8・t-24xf）。
-  const dir = ctx.tracker.githubDir?.(role.issue);
-  const refusal = dir === undefined ? undefined : await outboundRecord(ctx, dir, noteToMarkdown(written));
+  const repo = ctx.tracker.githubRepo?.(role.issue);
+  const refusal = repo === undefined ? undefined : await outboundRecord(ctx, repo, noteToMarkdown(written));
   if (refusal !== undefined) throw new TpmError(`${refusal}。課題の記録を書いていません（メッセージも送っていません）`);
   ctx.tracker.comment(role.issue, written);
   const kept: string[] = [];
