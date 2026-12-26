@@ -7,6 +7,7 @@ import { pageList, pagePut, pageReply } from '../src/commands/page.ts';
 import { hello } from '../src/commands/role-side.ts';
 import { assign } from '../src/commands/tpm-side.ts';
 import type { Context } from '../src/context.ts';
+import type { Letter, Mailroom } from '../src/mailroom/types.ts';
 import { BRIEF, world, type World } from './helpers.ts';
 
 const BASE = 'http://127.0.0.1:8801';
@@ -157,6 +158,37 @@ describe('確認をいくつも答えた時、確認ごとの【ask-ceo】が閉
     // lightboard が読む数の元（message-records の送りの記録）でも、2 つとも返事の先に結ばれる。
     await vi.waitFor(() => expect(openAsks([...s.w.store.messages.values()])).toEqual([]));
     expect([s.state(1), s.state(2)]).toEqual(['answered', 'answered']);
+  });
+
+  test('短い【answer】の送りで落ちたら、印と写しを済ませてから、閉じていない問いと打ち直し方を並べて止まる', async () => {
+    const s = await started();
+    const first = await s.confirm('案を選ぶ');
+    const second = await s.confirm('札の字');
+    await askCeo(s.se, { url: first, items: ['案'], waitingFor: '案' });
+    await askCeo(s.se, { url: second, items: ['札'], waitingFor: '札' });
+    const [, askSecond] = rows(s).filter(l => l.heading === 'ask-ceo').map(l => l.id);
+    // 2 通目（短い【answer】）だけを、配りの口が落とす。
+    const flaky: Context = { ...s.tpm, mailroom: async () => {
+      const room = await s.tpm.mailroom();
+      return Object.assign(Object.create(room) as Mailroom, {
+        put: (letter: Letter) => letter.text.includes('への CEO の答えは') ? Promise.reject(new Error('timeout')) : room.put(letter),
+      });
+    } };
+    const error = await answer(flaky, 't-x7k2', { text: 'どちらも案 2', all: true }).then(() => undefined, (e: unknown) => e);
+    const [main] = rows(s).filter(l => l.heading === 'answer');
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message.split('\n')).toEqual([
+      expect.stringMatching(/^答えを載せた【answer】は送りました。確認ごとの問いを閉じる短い【answer】の送りで止まりました（メッセージキューが応えません）。$/),
+      '送れた物と済ませた物:',
+      '送った: 【answer】→ file:1（相手の手が空いた時に届く。送り直さない）',
+      `置き場の印: 答えたにした ${first}`,
+      `置き場の印: 答えたにした ${second}`,
+      'まだ閉じていない【ask-ceo】（1 つ。答えは届いているので、問いを結ぶだけ）:',
+      `--- ${second}（id ${askSecond ?? ''}）`,
+      `閉じる打ち直し方: 問いごとに roster answer t-x7k2 --url <確認の URL> --reply-to <id> "<確認の URL> への答えは【answer】${main?.id ?? ''} に載せたとおり"`,
+    ]);
+    expect([s.state(1), s.state(2)]).toEqual(['answered', 'answered']);
+    expect(openAsks(rows(s))).toEqual([askSecond]);
   });
 
   test('1 つだけ答える形と --reply-to の名指しは、今のとおり 1 通', async () => {

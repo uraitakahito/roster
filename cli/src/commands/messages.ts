@@ -484,7 +484,15 @@ function workspaceOf(ctx: Context, role: RoleRecord): string {
  * 仕事を振る者（TPM メンバー。repo のメンバーには、その Tech Lead メンバー）からメンバーへ。居場所が無ければ止まる。
  * from は送り手の名（TPM メンバーの題か、Tech Lead メンバーの名簿の題）。記録の行の Key は、どちらも受け手の Key（依頼書の数えが、受け手の Key の行を読む）。
  */
-async function toRole(ctx: Context, role: RoleRecord, id: HeadingId, body: string, replyTo?: string, extra: Pick<SentExtra, 'settle' | 'noReply' | 'route' | 'ceoInputAt' | 'copy'> = {}, from: string = TPM_TITLE): Promise<string> {
+async function toRole(ctx: Context, role: RoleRecord, id: HeadingId, body: string, replyTo?: string, extra: RoleExtra = {}, from: string = TPM_TITLE): Promise<string> {
+  return sentNote(await toRoleSent(ctx, role, id, body, replyTo, extra, from));
+}
+
+/** {@link toRole} の送る行に足せる欄。 */
+type RoleExtra = Pick<SentExtra, 'settle' | 'noReply' | 'route' | 'ceoInputAt' | 'copy'>;
+
+/** {@link toRole} と同じに送り、送った行を返す（送った id を使う時。記録から引き直さない）。 */
+async function toRoleSent(ctx: Context, role: RoleRecord, id: HeadingId, body: string, replyTo?: string, extra: RoleExtra = {}, from: string = TPM_TITLE): Promise<Sent> {
   // 渡せない物・期限切れを記録し、命令の結果に 1 通につき 1 度だけ出す（TPM メンバーの session だけ。メンバーの session では何もしない）。
   // 組織の片付けは、組織の上の TPM 側の行だけがする（部下の TPM メンバーと競らないように。t-wr54 の決め事 11）。
   const sweeps = sweepsOrg(ctx);
@@ -494,7 +502,7 @@ async function toRole(ctx: Context, role: RoleRecord, id: HeadingId, body: strin
   // Codex CLI の会話の記録の読めない所を台帳に書いたら、その行を出す。
   const usage = sweeps ? await tidyUsage(ctx) : [];
   if (usage.length > 0) ctx.print(usage);
-  const sent = await deliver(ctx, id, role.key, from, workspaceOf(ctx, role), body, partyOf(role), replyTo, extra);
+  const sent = await deliverSent(ctx, id, role.key, from, workspaceOf(ctx, role), body, partyOf(role), replyTo, extra);
   // Codex の枠切れで止まったレビューのメンバーを起こし直す（TPM メンバーの session だけ。t-a7ub）。受け手は飛ばす: 送った直後に閉じると、送った物が消え、
   // 呼んだ命令（roster assign の【brief】など）が後で古い名簿の行を書き戻して、起こし直したメンバーが名簿から外れる（review-1 の指摘 1）。受け手は次の TPM メンバーの命令で見る。
   const revived = await reviveStoppedStaff(ctx, { except: role.key });
@@ -1843,16 +1851,32 @@ export async function answer(ctx: Context, key: string, options: AnswerOptions):
   // 閉じないと、2 つ目からの問いが開いたまま数えられ、lightboard の現況に「答えを待つ」が残る。t-xs78）。
   const [first, ...rest] = options.replyTo === undefined ? askedPms(ctx, key, pages) : [];
   const replyTo = options.replyTo ?? first?.id;
-  const sent = await toRole(ctx, role, 'answer', body, replyTo, answeredExtra(ctx, replyTo));
-  const main = replyTo === undefined ? undefined : sentLog(ctx.state).findLast(l => l.heading === 'answer' && l.replyTo === replyTo)?.id;
-  const also: string[] = [];
-  for (const asked of rest) {
-    const pointer = `${askCeoUrl(asked)} への CEO の答えは、同じ時に送った【answer】${main === undefined ? '' : `（id ${main}）`}に載せたとおり（確認をまとめて答えた）`;
-    also.push(await toRole(ctx, role, 'answer', pointer, asked.id, answeredExtra(ctx, asked.id)));
+  const main = await toRoleSent(ctx, role, 'answer', body, replyTo, answeredExtra(ctx, replyTo));
+  const sent = [sentNote(main)];
+  let stopped: { left: Sent[], reason: string } | undefined;
+  for (const [n, asked] of rest.entries()) {
+    const pointer = `${askCeoUrl(asked)} への CEO の答えは、同じ時に送った【answer】（id ${main.id}）に載せたとおり（確認をまとめて答えた）`;
+    try {
+      sent.push(sentNote(await toRoleSent(ctx, role, 'answer', pointer, asked.id, answeredExtra(ctx, asked.id))));
+    }
+    catch (e) {
+      // 答えはもう届いているので、止まる前に印と写しを済ませる（打ち直しは、閉じていない問いを結ぶ 1 通だけで済む）。
+      stopped = { left: rest.slice(n), reason: reasonOf(e) };
+      break;
+    }
   }
   const marks: string[] = [];
   for (const url of pages) marks.push(...await replyLine(ctx, url, 'answered'));
-  return [...recorded, sent, ...also, ...await copyAnswer(ctx, role, options.text), ...prLines(prs), ...marks];
+  const done = [...recorded, ...sent, ...await copyAnswer(ctx, role, options.text), ...prLines(prs), ...marks];
+  if (stopped === undefined) return done;
+  throw new TpmError([
+    `答えを載せた【answer】は送りました。確認ごとの問いを閉じる短い【answer】の送りで止まりました（${stopped.reason}）。`,
+    '送れた物と済ませた物:',
+    ...done,
+    `まだ閉じていない【ask-ceo】（${stopped.left.length} つ。答えは届いているので、問いを結ぶだけ）:`,
+    ...stopped.left.map(l => `--- ${askCeoUrl(l)}（id ${l.id}）`),
+    `閉じる打ち直し方: 問いごとに roster answer ${key} --url <確認の URL> --reply-to <id> "<確認の URL> への答えは【answer】${main.id} に載せたとおり"`,
+  ].join('\n'));
 }
 
 /** 【answer】の行に足す欄（答えた【ask-ceo】の前の、人の入力の時刻）。 */
