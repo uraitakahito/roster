@@ -650,6 +650,7 @@ guard は、メンバーが打つ命令の文字列を、実行の前に調べ�
 | local-issues の口へ直に書く命令 | `curl -X PUT http://127.0.0.1:8811/settings/company-owners` | メンバー・TPM | `roster task` の命令。会社の owner は CEO の `roster task set-owners` |
 | merge の直打ちと、TPM の既定の branch への push | `gh pr merge`・TPM の、送る branch を書かない `git push` | メンバー・TPM | `roster pr merge`・`roster ship`。TPM は `git push origin <branch>` と書く |
 | CEO が打つ命令 | `roster audit start`・`roster setup`・`roster task set-owners` | メンバー・TPM | 打たない（見るだけなら `roster setup --check`・`roster task owners`） |
+| ローカルの課題を上げる・下げる命令 | `--ceo` の無い `roster task raise`・`roster task lower`・前で `CLAUDECODE`・`ROSTER_KEY` を替える形 | メンバー・TPM | CEO がそう言った時だけ、その言葉を `--ceo "<言葉>"` で写して打つ（[ローカルの課題](/local-issues/)） |
 | pattern で選んで process に合図を送る命令 | `pkill`・`killall`・`kill $(pgrep …)` | メンバー・TPM | `pgrep -fl '<型>'` で pid を見て `kill <pid>` |
 | Chrome の直起こし | Chrome のバイナリ・`open -a "Google Chrome"` | メンバー・TPM | `roster chrome`（止めた文が、そのまま打てる 1 行を挙げる） |
 | 役割と Key を替える命令・判定の守りを外す命令 | `ROSTER_ROLE=… roster …`・`roster review allow` | メンバー | 替えずに打つ。判定を受けない時は `roster ask tpm --review <番号>` |
