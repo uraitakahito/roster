@@ -82,7 +82,8 @@ declare const CheckOutboundCommand_base: {
  *  混んでいる・時間がかかりすぎた。少し待って送り直す。
  *
  * 書く操作の時間切れは、待つのをやめただけで、書き込みは終わりまで走る（書けたか分からない）。送り直す前に読んで確かめる:
- * `CreateIssue` は送り直すと同じ課題が 2 つできうる（`ListIssues` で在るかを見る）。`UnlinkIssue` は、外れていれば 2 度目が 404。
+ * `CreateIssue` は送り直すと同じ課題が 2 つできうる（`ListIssues` で在るかを見る。`counterpart` を付けた時は、2 度目が 409
+ * `CounterpartExists` で在る番号を返す）。`UnlinkIssue` は、外れていれば 2 度目が 404。
  *
  * @throws {@link LocalIssuesServiceException}
  * <p>Base exception class for all service exceptions from LocalIssues service.</p>

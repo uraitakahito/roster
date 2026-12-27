@@ -1,7 +1,8 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.RaiseIssue$ = exports.PutExternalRef$ = exports.LowerIssue$ = exports.ListIssues$ = exports.LinkIssue$ = exports.GetIssue$ = exports.GetHealth$ = exports.GetAllowedOwners$ = exports.CreateIssue$ = exports.CheckOutbound$ = exports.ValidationExceptionField$ = exports.UpdateIssueOutput$ = exports.UpdateIssueInput$ = exports.UnlinkIssueOutput$ = exports.UnlinkIssueInput$ = exports.RaiseIssueOutput$ = exports.RaiseIssueInput$ = exports.Raise$ = exports.PutExternalRefOutput$ = exports.PutExternalRefInput$ = exports.OutboundMatch$ = exports.LowerIssueOutput$ = exports.LowerIssueInput$ = exports.ListIssuesOutput$ = exports.ListIssuesInput$ = exports.LinkIssueOutput$ = exports.LinkIssueInput$ = exports.Link$ = exports.IssueSummary$ = exports.Issue$ = exports.GetIssueOutput$ = exports.GetIssueInput$ = exports.GetHealthOutput$ = exports.GetHealthInput$ = exports.GetAllowedOwnersOutput$ = exports.GetAllowedOwnersInput$ = exports.ExternalRef$ = exports.ExpectedWait$ = exports.CreateIssueOutput$ = exports.CreateIssueInput$ = exports.CheckOutboundOutput$ = exports.CheckOutboundInput$ = exports.errorTypeRegistries = exports.ValidationException$ = exports.Unavailable$ = exports.PayloadTooLarge$ = exports.NotFound$ = exports.InternalError$ = exports.Forbidden$ = exports.LocalIssuesServiceException$ = void 0;
-exports.UpdateIssue$ = exports.UnlinkIssue$ = void 0;
+exports.GetIssue$ = exports.GetHealth$ = exports.GetAllowedOwners$ = exports.CreateIssue$ = exports.CheckOutbound$ = exports.ValidationExceptionField$ = exports.UpdateIssueOutput$ = exports.UpdateIssueInput$ = exports.UnlinkIssueOutput$ = exports.UnlinkIssueInput$ = exports.SyncCounterpartOutput$ = exports.SyncCounterpartInput$ = exports.RaiseIssueOutput$ = exports.RaiseIssueInput$ = exports.Raise$ = exports.PutExternalRefOutput$ = exports.PutExternalRefInput$ = exports.PairIssueOutput$ = exports.PairIssueInput$ = exports.OutboundMatch$ = exports.LowerIssueOutput$ = exports.LowerIssueInput$ = exports.ListIssuesOutput$ = exports.ListIssuesInput$ = exports.LinkIssueOutput$ = exports.LinkIssueInput$ = exports.Link$ = exports.IssueSummary$ = exports.Issue$ = exports.GetIssueOutput$ = exports.GetIssueInput$ = exports.GetHealthOutput$ = exports.GetHealthInput$ = exports.GetAllowedOwnersOutput$ = exports.GetAllowedOwnersInput$ = exports.ExternalRef$ = exports.ExpectedWait$ = exports.CreateIssueOutput$ = exports.CreateIssueInput$ = exports.CheckOutboundOutput$ = exports.CheckOutboundInput$ = exports.errorTypeRegistries = exports.ValidationException$ = exports.Unavailable$ = exports.PayloadTooLarge$ = exports.NotFound$ = exports.InternalError$ = exports.Forbidden$ = exports.CounterpartExists$ = exports.LocalIssuesServiceException$ = void 0;
+exports.UpdateIssue$ = exports.UnlinkIssue$ = exports.SyncCounterpart$ = exports.RaiseIssue$ = exports.PutExternalRef$ = exports.PairIssue$ = exports.LowerIssue$ = exports.ListIssues$ = exports.LinkIssue$ = void 0;
+const _CE = "CounterpartExists";
 const _CI = "CreateIssue";
 const _CII = "CreateIssueInput";
 const _CIO = "CreateIssueOutput";
@@ -41,11 +42,17 @@ const _OMu = "OutboundMatches";
 const _PER = "PutExternalRef";
 const _PERI = "PutExternalRefInput";
 const _PERO = "PutExternalRefOutput";
+const _PI = "PairIssue";
+const _PII = "PairIssueInput";
+const _PIO = "PairIssueOutput";
 const _PTL = "PayloadTooLarge";
 const _R = "Raise";
 const _RI = "RaiseIssue";
 const _RII = "RaiseIssueInput";
 const _RIO = "RaiseIssueOutput";
+const _SC = "SyncCounterpart";
+const _SCI = "SyncCounterpartInput";
+const _SCO = "SyncCounterpartOutput";
 const _U = "Unavailable";
 const _UI = "UnlinkIssue";
 const _UII = "UnlinkIssueInput";
@@ -66,28 +73,38 @@ const _cA = "copiedAt";
 const _cAr = "createdAt";
 const _cB = "createdBy";
 const _cEW = "clearExpectedWait";
+const _cLA = "counterpartLostAt";
+const _cP = "clearParent";
+const _cR = "counterpartRef";
+const _ca = "category";
 const _ch = "checked";
+const _co = "counterpart";
 const _e = "error";
 const _eW = "expectedWait";
 const _fL = "fieldList";
 const _g = "gist";
 const _h = "http";
+const _hC = "hasCounterpart";
 const _hE = "httpError";
 const _hQ = "httpQuery";
 const _i = "issue";
 const _is = "issues";
-const _k = "kind";
-const _ke = "key";
+const _k = "key";
+const _ki = "kind";
 const _l = "links";
 const _lT = "linkedTo";
+const _lo = "lost";
 const _m = "message";
 const _mR = "maxResults";
+const _mT = "movedTo";
 const _ma = "matches";
 const _mi = "minutes";
 const _n = "now";
 const _nT = "nextToken";
+const _no = "note";
 const _o = "owners";
-const _p = "path";
+const _p = "parent";
+const _pa = "path";
 const _r = "repo";
 const _ra = "raised";
 const _re = "ref";
@@ -117,6 +134,12 @@ exports.LocalIssuesServiceException$ = [-3, _s, "LocalIssuesServiceException", 0
 _s_registry.registerError(exports.LocalIssuesServiceException$, LocalIssuesServiceException_1.LocalIssuesServiceException);
 const n0_registry = new schema_1.TypeRegistry(n0);
 const n1_registry = new schema_1.TypeRegistry(n1);
+exports.CounterpartExists$ = [-3, n0, _CE,
+    { [_e]: _c, [_hE]: 409 },
+    [_m, _k],
+    [0, 0], 2
+];
+n0_registry.registerError(exports.CounterpartExists$, errors_1.CounterpartExists);
 exports.Forbidden$ = [-3, n0, _F,
     { [_e]: _c, [_hE]: 403 },
     [_m],
@@ -175,8 +198,8 @@ exports.CheckOutboundOutput$ = [3, n0, _COO,
 ];
 exports.CreateIssueInput$ = [3, n0, _CII,
     0,
-    [_ti, _a, _b, _st, _eW],
-    [0, 0, 0, 0, () => exports.ExpectedWait$], 2
+    [_ti, _a, _b, _st, _eW, _co, _p],
+    [0, 0, 0, 0, () => exports.ExpectedWait$, 0, 0], 2
 ];
 exports.CreateIssueOutput$ = [3, n0, _CIO,
     0,
@@ -185,12 +208,12 @@ exports.CreateIssueOutput$ = [3, n0, _CIO,
 ];
 exports.ExpectedWait$ = [3, n0, _EW,
     0,
-    [_k, _mi],
+    [_ki, _mi],
     [0, 1], 2
 ];
 exports.ExternalRef$ = [3, n0, _ER,
     0,
-    [_ke, _to, _u, _ti, _sta, _cA],
+    [_k, _to, _u, _ti, _sta, _cA],
     [0, 0, 0, 0, 0, 5], 6
 ];
 exports.GetAllowedOwnersInput$ = [3, n0, _GAOI,
@@ -215,7 +238,7 @@ exports.GetHealthOutput$ = [3, n0, _GHO,
 ];
 exports.GetIssueInput$ = [3, n0, _GII,
     0,
-    [_ke],
+    [_k],
     [[0, 1]], 1
 ];
 exports.GetIssueOutput$ = [3, n0, _GIO,
@@ -225,22 +248,22 @@ exports.GetIssueOutput$ = [3, n0, _GIO,
 ];
 exports.Issue$ = [3, n0, _I,
     0,
-    [_ke, _ti, _st, _cAr, _cB, _uA, _uB, _l, _b, _ra, _eW],
-    [0, 0, 0, 5, 0, 5, 0, () => Links, 0, () => exports.Raise$, () => exports.ExpectedWait$], 9
+    [_k, _ti, _st, _cAr, _cB, _uA, _uB, _l, _b, _ra, _eW, _co, _cR, _cLA, _p],
+    [0, 0, 0, 5, 0, 5, 0, () => Links, 0, () => exports.Raise$, () => exports.ExpectedWait$, 0, () => exports.ExternalRef$, 5, 0], 9
 ];
 exports.IssueSummary$ = [3, n0, _IS,
     0,
-    [_ke, _ti, _st, _cAr, _cB, _uA, _uB, _l, _ra, _eW],
-    [0, 0, 0, 5, 0, 5, 0, () => Links, () => exports.Raise$, () => exports.ExpectedWait$], 8
+    [_k, _ti, _st, _cAr, _cB, _uA, _uB, _l, _ra, _eW, _co, _cR, _cLA, _p],
+    [0, 0, 0, 5, 0, 5, 0, () => Links, () => exports.Raise$, () => exports.ExpectedWait$, 0, () => exports.ExternalRef$, 5, 0], 8
 ];
 exports.Link$ = [3, n0, _L,
     0,
-    [_ta, _k, _re],
+    [_ta, _ki, _re],
     [0, 0, () => exports.ExternalRef$], 2
 ];
 exports.LinkIssueInput$ = [3, n0, _LII,
     0,
-    [_ke, _ta, _k, _a],
+    [_k, _ta, _ki, _a],
     [[0, 1], 0, 0, 0], 4
 ];
 exports.LinkIssueOutput$ = [3, n0, _LIO,
@@ -250,8 +273,8 @@ exports.LinkIssueOutput$ = [3, n0, _LIO,
 ];
 exports.ListIssuesInput$ = [3, n0, _LIIi,
     0,
-    [_st, _lT, _mR, _nT],
-    [[0, { [_hQ]: _st }], [0, { [_hQ]: _lT }], [1, { [_hQ]: _mR }], [0, { [_hQ]: _nT }]]
+    [_st, _lT, _p, _co, _hC, _mR, _nT],
+    [[0, { [_hQ]: _st }], [0, { [_hQ]: _lT }], [0, { [_hQ]: _p }], [0, { [_hQ]: _co }], [2, { [_hQ]: _hC }], [1, { [_hQ]: _mR }], [0, { [_hQ]: _nT }]]
 ];
 exports.ListIssuesOutput$ = [3, n0, _LIOi,
     0,
@@ -260,7 +283,7 @@ exports.ListIssuesOutput$ = [3, n0, _LIOi,
 ];
 exports.LowerIssueInput$ = [3, n0, _LIIo,
     0,
-    [_ke, _a],
+    [_k, _a],
     [[0, 1], 0], 2
 ];
 exports.LowerIssueOutput$ = [3, n0, _LIOo,
@@ -270,12 +293,22 @@ exports.LowerIssueOutput$ = [3, n0, _LIOo,
 ];
 exports.OutboundMatch$ = [3, n0, _OM,
     0,
-    [_ke, _by],
+    [_k, _by],
     [0, 0], 2
+];
+exports.PairIssueInput$ = [3, n0, _PII,
+    0,
+    [_k, _co, _ti, _a],
+    [[0, 1], 0, 0, 0], 4
+];
+exports.PairIssueOutput$ = [3, n0, _PIO,
+    0,
+    [_i],
+    [() => exports.Issue$], 1
 ];
 exports.PutExternalRefInput$ = [3, n0, _PERI,
     0,
-    [_ke, _u, _ti, _sta],
+    [_k, _u, _ti, _sta],
     [0, 0, 0, 0], 4
 ];
 exports.PutExternalRefOutput$ = [3, n0, _PERO,
@@ -290,7 +323,7 @@ exports.Raise$ = [3, n0, _R,
 ];
 exports.RaiseIssueInput$ = [3, n0, _RII,
     0,
-    [_ke, _w, _a, _rea],
+    [_k, _w, _a, _rea],
     [[0, 1], 0, 0, 0], 3
 ];
 exports.RaiseIssueOutput$ = [3, n0, _RIO,
@@ -298,9 +331,19 @@ exports.RaiseIssueOutput$ = [3, n0, _RIO,
     [_i],
     [() => exports.Issue$], 1
 ];
+exports.SyncCounterpartInput$ = [3, n0, _SCI,
+    0,
+    [_co, _u, _ti, _sta, _a, _ca, _lo, _mT],
+    [0, 0, 0, 0, 0, 0, 2, 0], 5
+];
+exports.SyncCounterpartOutput$ = [3, n0, _SCO,
+    0,
+    [_i],
+    [() => exports.Issue$], 1
+];
 exports.UnlinkIssueInput$ = [3, n0, _UII,
     0,
-    [_ke, _ta, _k, _a],
+    [_k, _ta, _ki, _a],
     [[0, 1], 0, 0, 0], 4
 ];
 exports.UnlinkIssueOutput$ = [3, n0, _UIO,
@@ -310,8 +353,8 @@ exports.UnlinkIssueOutput$ = [3, n0, _UIO,
 ];
 exports.UpdateIssueInput$ = [3, n0, _UIIp,
     0,
-    [_ke, _a, _ti, _b, _st, _eW, _cEW],
-    [[0, 1], 0, 0, 0, 0, () => exports.ExpectedWait$, 2], 2
+    [_k, _a, _ti, _b, _st, _eW, _cEW, _p, _cP, _no],
+    [[0, 1], 0, 0, 0, 0, () => exports.ExpectedWait$, 2, 0, 2, 0], 2
 ];
 exports.UpdateIssueOutput$ = [3, n0, _UIOp,
     0,
@@ -320,7 +363,7 @@ exports.UpdateIssueOutput$ = [3, n0, _UIOp,
 ];
 exports.ValidationExceptionField$ = [3, n1, _VEF,
     0,
-    [_p, _m],
+    [_pa, _m],
     [0, 0], 2
 ];
 var IssueSummaries = [1, n0, _ISs,
@@ -360,11 +403,17 @@ exports.ListIssues$ = [9, n0, _LIi,
 exports.LowerIssue$ = [9, n0, _LIo,
     { [_h]: ["POST", "/issues/{key}/lower", 200] }, () => exports.LowerIssueInput$, () => exports.LowerIssueOutput$
 ];
+exports.PairIssue$ = [9, n0, _PI,
+    { [_h]: ["PUT", "/issues/{key}/counterpart", 200] }, () => exports.PairIssueInput$, () => exports.PairIssueOutput$
+];
 exports.PutExternalRef$ = [9, n0, _PER,
     { [_h]: ["PUT", "/external-refs", 200] }, () => exports.PutExternalRefInput$, () => exports.PutExternalRefOutput$
 ];
 exports.RaiseIssue$ = [9, n0, _RI,
     { [_h]: ["POST", "/issues/{key}/raise", 200] }, () => exports.RaiseIssueInput$, () => exports.RaiseIssueOutput$
+];
+exports.SyncCounterpart$ = [9, n0, _SC,
+    { [_h]: ["PUT", "/counterparts", 200] }, () => exports.SyncCounterpartInput$, () => exports.SyncCounterpartOutput$
 ];
 exports.UnlinkIssue$ = [9, n0, _UI,
     { [_h]: ["POST", "/issues/{key}/unlink", 200] }, () => exports.UnlinkIssueInput$, () => exports.UnlinkIssueOutput$

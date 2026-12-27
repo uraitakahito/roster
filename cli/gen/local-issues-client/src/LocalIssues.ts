@@ -35,6 +35,7 @@ import {
   type LowerIssueCommandOutput,
   LowerIssueCommand,
 } from "./commands/LowerIssueCommand";
+import { type PairIssueCommandInput, type PairIssueCommandOutput, PairIssueCommand } from "./commands/PairIssueCommand";
 import {
   type PutExternalRefCommandInput,
   type PutExternalRefCommandOutput,
@@ -45,6 +46,11 @@ import {
   type RaiseIssueCommandOutput,
   RaiseIssueCommand,
 } from "./commands/RaiseIssueCommand";
+import {
+  type SyncCounterpartCommandInput,
+  type SyncCounterpartCommandOutput,
+  SyncCounterpartCommand,
+} from "./commands/SyncCounterpartCommand";
 import {
   type UnlinkIssueCommandInput,
   type UnlinkIssueCommandOutput,
@@ -67,8 +73,10 @@ const commands = {
   LinkIssueCommand,
   ListIssuesCommand,
   LowerIssueCommand,
+  PairIssueCommand,
   PutExternalRefCommand,
   RaiseIssueCommand,
+  SyncCounterpartCommand,
   UnlinkIssueCommand,
   UpdateIssueCommand,
 };
@@ -224,6 +232,23 @@ export interface LocalIssues {
   ): void;
 
   /**
+   * @see {@link PairIssueCommand}
+   */
+  pairIssue(
+    args: PairIssueCommandInput,
+    options?: LocalIssuesRequestOptions
+  ): Promise<PairIssueCommandOutput>;
+  pairIssue(
+    args: PairIssueCommandInput,
+    cb: (err: any, data?: PairIssueCommandOutput) => void
+  ): void;
+  pairIssue(
+    args: PairIssueCommandInput,
+    options: LocalIssuesRequestOptions,
+    cb: (err: any, data?: PairIssueCommandOutput) => void
+  ): void;
+
+  /**
    * @see {@link PutExternalRefCommand}
    */
   putExternalRef(
@@ -255,6 +280,23 @@ export interface LocalIssues {
     args: RaiseIssueCommandInput,
     options: LocalIssuesRequestOptions,
     cb: (err: any, data?: RaiseIssueCommandOutput) => void
+  ): void;
+
+  /**
+   * @see {@link SyncCounterpartCommand}
+   */
+  syncCounterpart(
+    args: SyncCounterpartCommandInput,
+    options?: LocalIssuesRequestOptions
+  ): Promise<SyncCounterpartCommandOutput>;
+  syncCounterpart(
+    args: SyncCounterpartCommandInput,
+    cb: (err: any, data?: SyncCounterpartCommandOutput) => void
+  ): void;
+  syncCounterpart(
+    args: SyncCounterpartCommandInput,
+    options: LocalIssuesRequestOptions,
+    cb: (err: any, data?: SyncCounterpartCommandOutput) => void
   ): void;
 
   /**
@@ -314,7 +356,10 @@ export interface LocalIssues {
  * - 課題の番号は `local-<数>`。受ける時は大文字・小文字を問わず、返す時はいつも小文字。
  * - 書く操作の `actor` は、書いた人の名（roster が送る CEO・メンバーのセッションの名）。local-issues は名を確かめない
  *   （CEO だけに許す操作の見分けは roster がする）。
- * - local-issues は外（Jira・GitHub）へつながらない。外の課題の写しは roster が読んで送る（`PutExternalRef`）。
+ * - local-issues は外（Jira・GitHub）へつながらない。外の課題の写しは roster が読んで送る（`PutExternalRef`・`SyncCounterpart`）。
+ * - 対の課題: Jira・GitHub の共有の課題 1 つに、ローカルの課題 1 つを対にする（`counterpart`）。正本は Jira・GitHub で、
+ *   対の課題の題と状態は roster の読み直し（`SyncCounterpart`）が書く（`UpdateIssue` では替えない）。
+ * - 子の課題: ローカルの課題は、ローカルの課題 1 つを親に持てる（`parent`）。親が済んでも子は閉じない。
  * @public
  */
 export class LocalIssues extends LocalIssuesClient implements LocalIssues {}

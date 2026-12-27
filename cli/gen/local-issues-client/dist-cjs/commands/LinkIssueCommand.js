@@ -5,6 +5,7 @@ const commandBuilder_1 = require("../commandBuilder");
 const schemas_0_1 = require("../schemas/schemas_0");
 /**
  * 課題を相手に結ぶ（同じ相手・同じ種類の結びが在れば、そのまま返す）。相手がローカルの課題なら、在る課題だけ（自分は結べない）。
+ * ローカルの課題どうしの `part_of` は 400（親（`parent`）を使う。前から在る結びはそのまま）。
  * @example
  * Use a bare-bones client and the command you need to make an API call.
  * ```javascript
@@ -40,11 +41,22 @@ const schemas_0_1 = require("../schemas/schemas_0");
  * //       kind: "STRING_VALUE", // required
  * //       minutes: Number("int"), // required
  * //     },
+ * //     counterpart: "STRING_VALUE",
+ * //     counterpartRef: { // ExternalRef
+ * //       key: "STRING_VALUE", // required
+ * //       tool: "STRING_VALUE", // required
+ * //       url: "STRING_VALUE", // required
+ * //       title: "STRING_VALUE", // required
+ * //       state: "STRING_VALUE", // required
+ * //       copiedAt: new Date("TIMESTAMP"), // required
+ * //     },
+ * //     counterpartLostAt: new Date("TIMESTAMP"),
+ * //     parent: "STRING_VALUE",
  * //     links: [ // Links // required
  * //       { // Link
  * //         target: "STRING_VALUE", // required
  * //         kind: "STRING_VALUE", // required
- * //         ref: { // ExternalRef
+ * //         ref: {
  * //           key: "STRING_VALUE", // required
  * //           tool: "STRING_VALUE", // required
  * //           url: "STRING_VALUE", // required
@@ -87,7 +99,8 @@ const schemas_0_1 = require("../schemas/schemas_0");
  *  混んでいる・時間がかかりすぎた。少し待って送り直す。
  *
  * 書く操作の時間切れは、待つのをやめただけで、書き込みは終わりまで走る（書けたか分からない）。送り直す前に読んで確かめる:
- * `CreateIssue` は送り直すと同じ課題が 2 つできうる（`ListIssues` で在るかを見る）。`UnlinkIssue` は、外れていれば 2 度目が 404。
+ * `CreateIssue` は送り直すと同じ課題が 2 つできうる（`ListIssues` で在るかを見る。`counterpart` を付けた時は、2 度目が 409
+ * `CounterpartExists` で在る番号を返す）。`UnlinkIssue` は、外れていれば 2 度目が 404。
  *
  * @throws {@link LocalIssuesServiceException}
  * <p>Base exception class for all service exceptions from LocalIssues service.</p>

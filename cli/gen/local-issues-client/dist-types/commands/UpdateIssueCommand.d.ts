@@ -24,8 +24,13 @@ declare const UpdateIssueCommand_base: {
     getEndpointParameterInstructions(): import("@smithy/types").EndpointParameterInstructions;
 };
 /**
- * 課題の題・本文・状態・待ちを変える。送った欄だけを変える（1 つも無ければ 400）。
- * 待ちを外すのは `clearExpectedWait: true`（`expectedWait` と一緒に送ると 400）。
+ * 課題の題・本文・状態・待ち・親を変える。送った欄だけを変える（1 つも無ければ 400）。
+ * 待ちを外すのは `clearExpectedWait: true`（`expectedWait` と一緒に送ると 400）。親を外すのは `clearParent: true`（`parent` と一緒に送ると 400）。
+ *
+ * - 親: 在るローカルの課題 1 つ。無い課題・自分・自分を祖先に持つ課題（輪）は 400。
+ * - 対の課題（`counterpart` を持つ）の題と状態は替えない（400。正本は Jira・GitHub で、題と状態は roster の読み直しが書く）。
+ *   ただし読めない印（`counterpartLostAt`）の付いた対だけは、`note`（訳）を添えて状態を `done` にできる。
+ *   `note` は本文の終わりに 1 行足す（`済みにした訳（<書いた人>・<時刻>）: <note>`）。ほかの時に `note` を送ると 400。
  * @example
  * Use a bare-bones client and the command you need to make an API call.
  * ```javascript
@@ -44,6 +49,9 @@ declare const UpdateIssueCommand_base: {
  *     minutes: Number("int"), // required
  *   },
  *   clearExpectedWait: true || false,
+ *   parent: "STRING_VALUE",
+ *   clearParent: true || false,
+ *   note: "STRING_VALUE",
  *   actor: "STRING_VALUE", // required
  * };
  * const command = new UpdateIssueCommand(input);
@@ -67,11 +75,22 @@ declare const UpdateIssueCommand_base: {
  * //       kind: "STRING_VALUE", // required
  * //       minutes: Number("int"), // required
  * //     },
+ * //     counterpart: "STRING_VALUE",
+ * //     counterpartRef: { // ExternalRef
+ * //       key: "STRING_VALUE", // required
+ * //       tool: "STRING_VALUE", // required
+ * //       url: "STRING_VALUE", // required
+ * //       title: "STRING_VALUE", // required
+ * //       state: "STRING_VALUE", // required
+ * //       copiedAt: new Date("TIMESTAMP"), // required
+ * //     },
+ * //     counterpartLostAt: new Date("TIMESTAMP"),
+ * //     parent: "STRING_VALUE",
  * //     links: [ // Links // required
  * //       { // Link
  * //         target: "STRING_VALUE", // required
  * //         kind: "STRING_VALUE", // required
- * //         ref: { // ExternalRef
+ * //         ref: {
  * //           key: "STRING_VALUE", // required
  * //           tool: "STRING_VALUE", // required
  * //           url: "STRING_VALUE", // required
@@ -114,7 +133,8 @@ declare const UpdateIssueCommand_base: {
  *  混んでいる・時間がかかりすぎた。少し待って送り直す。
  *
  * 書く操作の時間切れは、待つのをやめただけで、書き込みは終わりまで走る（書けたか分からない）。送り直す前に読んで確かめる:
- * `CreateIssue` は送り直すと同じ課題が 2 つできうる（`ListIssues` で在るかを見る）。`UnlinkIssue` は、外れていれば 2 度目が 404。
+ * `CreateIssue` は送り直すと同じ課題が 2 つできうる（`ListIssues` で在るかを見る。`counterpart` を付けた時は、2 度目が 409
+ * `CounterpartExists` で在る番号を返す）。`UnlinkIssue` は、外れていれば 2 度目が 404。
  *
  * @throws {@link LocalIssuesServiceException}
  * <p>Base exception class for all service exceptions from LocalIssues service.</p>

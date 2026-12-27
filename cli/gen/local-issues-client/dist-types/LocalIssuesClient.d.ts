@@ -13,8 +13,10 @@ import type { GetIssueCommandInput, GetIssueCommandOutput } from "./commands/Get
 import type { LinkIssueCommandInput, LinkIssueCommandOutput } from "./commands/LinkIssueCommand";
 import type { ListIssuesCommandInput, ListIssuesCommandOutput } from "./commands/ListIssuesCommand";
 import type { LowerIssueCommandInput, LowerIssueCommandOutput } from "./commands/LowerIssueCommand";
+import type { PairIssueCommandInput, PairIssueCommandOutput } from "./commands/PairIssueCommand";
 import type { PutExternalRefCommandInput, PutExternalRefCommandOutput } from "./commands/PutExternalRefCommand";
 import type { RaiseIssueCommandInput, RaiseIssueCommandOutput } from "./commands/RaiseIssueCommand";
+import type { SyncCounterpartCommandInput, SyncCounterpartCommandOutput } from "./commands/SyncCounterpartCommand";
 import type { UnlinkIssueCommandInput, UnlinkIssueCommandOutput } from "./commands/UnlinkIssueCommand";
 import type { UpdateIssueCommandInput, UpdateIssueCommandOutput } from "./commands/UpdateIssueCommand";
 import { type ClientInputEndpointParameters, type ClientResolvedEndpointParameters, type EndpointParameters } from "./endpoint/EndpointParameters";
@@ -23,11 +25,11 @@ export { __Client };
 /**
  * @public
  */
-export type ServiceInputTypes = CheckOutboundCommandInput | CreateIssueCommandInput | GetAllowedOwnersCommandInput | GetHealthCommandInput | GetIssueCommandInput | LinkIssueCommandInput | ListIssuesCommandInput | LowerIssueCommandInput | PutExternalRefCommandInput | RaiseIssueCommandInput | UnlinkIssueCommandInput | UpdateIssueCommandInput;
+export type ServiceInputTypes = CheckOutboundCommandInput | CreateIssueCommandInput | GetAllowedOwnersCommandInput | GetHealthCommandInput | GetIssueCommandInput | LinkIssueCommandInput | ListIssuesCommandInput | LowerIssueCommandInput | PairIssueCommandInput | PutExternalRefCommandInput | RaiseIssueCommandInput | SyncCounterpartCommandInput | UnlinkIssueCommandInput | UpdateIssueCommandInput;
 /**
  * @public
  */
-export type ServiceOutputTypes = CheckOutboundCommandOutput | CreateIssueCommandOutput | GetAllowedOwnersCommandOutput | GetHealthCommandOutput | GetIssueCommandOutput | LinkIssueCommandOutput | ListIssuesCommandOutput | LowerIssueCommandOutput | PutExternalRefCommandOutput | RaiseIssueCommandOutput | UnlinkIssueCommandOutput | UpdateIssueCommandOutput;
+export type ServiceOutputTypes = CheckOutboundCommandOutput | CreateIssueCommandOutput | GetAllowedOwnersCommandOutput | GetHealthCommandOutput | GetIssueCommandOutput | LinkIssueCommandOutput | ListIssuesCommandOutput | LowerIssueCommandOutput | PairIssueCommandOutput | PutExternalRefCommandOutput | RaiseIssueCommandOutput | SyncCounterpartCommandOutput | UnlinkIssueCommandOutput | UpdateIssueCommandOutput;
 /**
  * @public
  */
@@ -167,7 +169,10 @@ export interface LocalIssuesClientResolvedConfig extends LocalIssuesClientResolv
  * - 課題の番号は `local-<数>`。受ける時は大文字・小文字を問わず、返す時はいつも小文字。
  * - 書く操作の `actor` は、書いた人の名（roster が送る CEO・メンバーのセッションの名）。local-issues は名を確かめない
  *   （CEO だけに許す操作の見分けは roster がする）。
- * - local-issues は外（Jira・GitHub）へつながらない。外の課題の写しは roster が読んで送る（`PutExternalRef`）。
+ * - local-issues は外（Jira・GitHub）へつながらない。外の課題の写しは roster が読んで送る（`PutExternalRef`・`SyncCounterpart`）。
+ * - 対の課題: Jira・GitHub の共有の課題 1 つに、ローカルの課題 1 つを対にする（`counterpart`）。正本は Jira・GitHub で、
+ *   対の課題の題と状態は roster の読み直し（`SyncCounterpart`）が書く（`UpdateIssue` では替えない）。
+ * - 子の課題: ローカルの課題は、ローカルの課題 1 つを親に持てる（`parent`）。親が済んでも子は閉じない。
  * @public
  */
 export declare class LocalIssuesClient extends __Client<__HttpHandlerOptions, ServiceInputTypes, ServiceOutputTypes, LocalIssuesClientResolvedConfig> {
