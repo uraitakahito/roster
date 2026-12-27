@@ -38,12 +38,13 @@ roster image digest nats:2.15.3@sha256:<digest>                          # tag �
 
 ## CI と GitHub の見張り（roster watch）
 
-PR の CI・merge の後の main の workflow・release の tag の push で動いた workflow・GitHub の戻りを待つ仕事は、model を使わない命令 `roster watch` が受け持つ。メンバーは、この命令を**裏で起こして**（Claude Code の Bash の「裏で動かす」）手を止める。命令が終わると Claude Code がメンバーを起こし、終了コードを渡す。待つ間、メンバーはトークンを使わず、ほかのメンバーからのメッセージも届く。読むだけの命令で、どのメンバーも打てる。
+PR の CI・merge の後の main の workflow・release の tag の push で動いた workflow・手で起こした回・GitHub の戻りを待つ仕事は、model を使わない命令 `roster watch` が受け持つ。メンバーは、この命令を**裏で起こして**（Claude Code の Bash の「裏で動かす」）手を止める。命令が終わると Claude Code がメンバーを起こし、終了コードを渡す。待つ間、メンバーはトークンを使わず、ほかのメンバーからのメッセージも届く。読むだけの命令で、どのメンバーも打てる。
 
 ```sh
 roster watch pr <PR の URL>              # PR の今の head の commit の check が、みな終わるまで（既定 30 分）
 roster watch main <PR の URL>            # merge した PR の、merge の commit で main に動いた workflow が、みな終わるまで（既定 30 分）
 roster watch tag <tag> --repo <owner/repo>  # tag の push で動いた workflow（release・docs など）が、みな終わるまで（既定 30 分）
+roster watch run <回の id> --repo <owner/repo>  # 名指した回 1 つが終わるまで（既定 60 分。回の URL なら --repo は要らない）
 roster watch github [--repo <owner/repo>]  # GitHub が応えるようになるまで（既定 120 分）
 roster watch pr <PR の URL> --timeout 0  # 今の様子を 1 回見て、待たずに終わる（--timeout の単位は分。上限は 180）
 ```
@@ -51,10 +52,10 @@ roster watch pr <PR の URL> --timeout 0  # 今の様子を 1 回見て、待た
 | 終了コード | 意味 | 出す行 |
 |---|---|---|
 | 0 | 通った（`watch github` は、戻った） | `通った: check 5 つ（4 分 12 秒）` |
-| 10 | 落ちた物がある | 落ちた check・workflow の名と URL。`watch pr` は、ほかがまだ動いていても、1 つ分かった時に終わる。`watch main` は、みな終わるまで待ってから終わる（`roster report merged` が、みな終わるまで送らないため）。`watch tag` も、みな終わるまで待つ（release の手順の次の段へ、みな見てから進むため） |
+| 10 | 落ちた物がある | 落ちた check・workflow の名と URL。`watch pr` は、ほかがまだ動いていても、1 つ分かった時に終わる。`watch main` は、みな終わるまで待ってから終わる（`roster report merged` が、みな終わるまで送らないため）。`watch tag` も、みな終わるまで待つ（release の手順の次の段へ、みな見てから進むため）。`watch run` は、後の回に替わって取り消された回も 10（名指した回の仕事は済んでいない） |
 | 20 | まだ（長さを過ぎた。GitHub が応えないまま過ぎた時も） | まだの数と、もう 1 度見張る命令 |
 | 30 | check・workflow の回が付いていない | 「通ったのではない」と出す。**0 にしない**（GitHub が遅い時に、CI を見ずに merge へ進まないため） |
-| 1 | 見張れない（PR が無い・認証や権限が無い・merge していない PR の `watch main`・PR の URL でない字・`watch tag` の tag が無い・名指した PR が自分の課題の物でない・`--timeout` が 180 分を越える） | 訳 |
+| 1 | 見張れない（PR が無い・認証や権限が無い・merge していない PR の `watch main`・PR の URL でない字・`watch tag` の tag が無い・`watch run` の回が無い・名指した PR が自分の課題の物でない・`--timeout` が 180 分を越える） | 訳 |
 
 `watch pr`・`watch main` は、見張る前に、名指した PR が打ったメンバーの課題の物か（[決まり](/protocol/)の「名指した PR の持ち主」。違う物を正しく見張る時は `--not-mine "<訳>"`）と、命令に合う状態か（`watch pr` は開いた PR、`watch main` は merge 済みの PR）を見て、違えば見張らずに 1 で終わる。
 
@@ -76,6 +77,7 @@ roster watch pr <PR の URL> --timeout 0  # 今の様子を 1 回見て、待た
 
   `watch pr` では、取り消された check は前から落ちなので終了コードは変わらず、上限で切れた物に「時間の上限 20m0s で切れた」と書く（読めなければ「取り消し」のまま）。
 - `watch tag` は、tag の commit の sha を引き（注釈付きの tag も commit の sha になる）、`gh run list --branch <tag> --event push` の回のうち、その sha の物だけを、`watch main` と同じ判じ方で見る（workflow ごとに、いちばん新しい回・取り消しは訳で分ける・みな終わるまで待つ）。sha で絞るのは、消して別の commit に打ち直した tag の古い回を数えないため（同じ commit に打ち直すと、前の回も同じ sha なので見る。出した tag は打ち直さないのが release の決まり）。軽い tag には時刻が無いので、回が無い間は見張りを始めてから 2 分、回が在る間はいちばん古い回が作られてから 2 分を、回がまだ作られきっていないと見る。tag で動く workflow の無い repo の tag は、打った直後と見分けられないので、`--timeout 0` では 20（回がまだ作られていない）、既定の長さでは 5 分待って 30 で終わる。castlist・message-records・artifact-shelf は、`v*` の tag の push で `release`（image を作って置く）と `docs` が動く（release は 3〜5 分）。lightboard は `release` だけが動く。
+- `watch run` は、branch を ref に `gh workflow run` で起こした回など、PR・main・tag に付かない回を、id（か回の URL）で名指して待つ（lightboard の `ci/docs-shots.sh` が使う。t-wwfw）。`gh run view <id>` の答えを `watch main` と同じ判じ方で見る（取り消しは訳で分け、runner の付かない取り消し・action の取り落としは流し直す）。回の集まりでは数えない「後の回に替わった」取り消しも、名指した回の仕事（artifact など）は済んでいないので 10 にする。回を名指すので 30 は出ない。既定の長さは、job の上限が 40 分の回と runner の待ちが収まる 60 分。
 - `watch github` は、続けて 2 度応えたら「戻った」とする（戻りかけの揺れで起こさない）。`--repo` があればその repo を読めるかで、無ければ API が応えるかで見る。GitHub の障害は一部だけのことが多いので、落ちた手に近い repo を `--repo` で名指す（API が応えても、merge・push・Actions がまだ落ちていることはある。「戻った」の後に打ち直した命令がまた落ちたら、もう 1 度見張る）。上限（rate limit）に当たった時も、見張りは止まらずに聞き直す。
 - 聞く間は 20 秒から始め、長く待つほど空ける（長くて 60 秒）。GitHub が応えない間も、`watch pr`・`watch main`・`watch tag` は止まらずに聞き直す。途中の様子は出さない（メンバーが読む字を増やさないため）。
 - **たまに落ちる試験を拾う**（t-q49q）: `watch pr` と `watch main` が 0（通った）で終わった時、同じ commit の GitHub Actions の回に、前の試みで落ちて流し直しで通った job が無いかを見る（`cli/src/flaky.ts`）。在れば台帳に書き（種類 `reliability`・tag「たまに落ちる試験」・`source: "watch"`）、TPM メンバーへ【incident】を送って、行に「台帳に書いた（#N）。手で書かなくてよい」と出す。見つけ方と書き方は [決まりの記録の台帳](/protocol/#台帳)。探せなかった時（GitHub が応えない）は 1 行出すだけで、終了コードは変えない。`--timeout 0` と、読むだけのメンバー（Staff Engineer メンバー・Auditor）の見張りでは探さない。

@@ -69,6 +69,7 @@ export const COMMANDS = [
   'watch pr',
   'watch main',
   'watch tag',
+  'watch run',
   'watch github',
   'watch log',
   'ship',
