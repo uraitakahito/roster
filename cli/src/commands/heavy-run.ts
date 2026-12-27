@@ -33,7 +33,12 @@ export interface HeavyRunDeps {
   /** 1 分の load。 */
   load: () => number
   /** process（ps の写し・pid の始まった時刻・自分の pid）。 */
-  procs: RunProcs & { self: number, list(): ProcRow[] | undefined }
+  procs: RunProcs & {
+    /** この process の pid（記録の自分の回を数えない）。 */
+    self: number
+    /** 今の process の一覧（ps。読めなければ undefined）。 */
+    list(): ProcRow[] | undefined
+  }
   /** 子を動かし、終わるまで待つ（signal を受けたら子へ送る）。 */
   run: (argv: string[], env: NodeJS.ProcessEnv) => Promise<{ status: number | null, signal: string | null }>
   /** 打った folder。 */
