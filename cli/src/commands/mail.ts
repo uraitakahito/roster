@@ -20,7 +20,6 @@ import { relayedAt } from './route.ts';
 import { keyOf } from '../self.ts';
 import { TpmError } from '../skill-sets.ts';
 import { State } from '../state.ts';
-import { staleMail } from './stale-mail.ts';
 
 /** hook の入力（stdin の JSON）のうち、読む欄。 */
 export interface HookInput {
@@ -983,8 +982,6 @@ export async function tidyMail(ctx: Context, options: { sweep: boolean }): Promi
       }
       ctx.state.write(EXPIRED_CHECK_FILE, { at: new Date(now).toISOString() });
     }
-    // 受け箱に 15 分より長く残り、受け手が手を止めている物（届かない頼み）を見回る（5 分ごと。名乗る時はいつも。t-6294）。
-    out.push(...await staleMail(ctx, room, options.sweep));
     if (options.sweep) {
       const listed = new Set([nameOfRole(selfParty(ctx.env)), ...allRoles(ctx).map(nameOfRole), ...allClaims(ctx).filter(c => effective(ctx, c)).map(c => c.name)]);
       for (const name of await room.recipients()) {

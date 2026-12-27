@@ -29,7 +29,7 @@ import { mcpWarning, probeAll, memberServers } from '../mcp.ts';
 import { startIssue } from './issue.ts';
 import { issueCopy, launch, roleDefaults } from './launch.ts';
 import { clearMember, nameOfRole, seenOfRole, tidyMail } from './mail.ts';
-import { hourMinute, minutesSince, stuckByName } from './stale-mail.ts';
+import { hourMinute, minutesSince, staleMail, stuckByName } from './stale-mail.ts';
 import { reviveStoppedStaff } from './codex-stopped.ts';
 import { pushLaunch, tidyUsage } from './usage.ts';
 import { assertBriefAsks, assertRead, assertSettled, brief, briefCause, issueCopyLine, recordLaunchAsk } from './messages.ts';
@@ -92,11 +92,13 @@ export async function tpmHello(ctx: Context, options: { model?: string, effort?:
   // 組織の片付けは、組織の上の TPM 側の行だけがする（部下の TPM メンバーと競らないように。t-wr54 の決め事 11）。
   const sweeps = sweepsOrg(ctx);
   const mail = sweeps ? [...await tidyMail(ctx, { sweep: true }), ...sweepStatus(ctx)] : [];
+  // 届かない頼みの見回り（部下の TPM メンバーは自分の班の行だけ、Director は組織のみな。名乗る時はいつも見る。t-6294・台帳 #2708）。
+  const stale = await staleMail(ctx, { sweep: true });
   // まだ送っていないセッションのトークンの数を、castlist へ取り込む（1 時間に 1 度。誤りでも止めない）。Codex CLI の会話の記録の読めない所を台帳に書いたら、その行を出す。
   const usage = sweeps ? await tidyUsage(ctx) : [];
   // Codex の枠切れで止まったレビューのメンバーを起こし直す（t-a7ub）。
   const revived = await reviveStoppedStaff(ctx);
-  return [...greeting, `TPM メンバーの宛先: ${address}`, ...painted, ...configLines(ctx), ...legacy, ...mail, ...usage, ...revived, ...await roles(ctx)];
+  return [...greeting, `TPM メンバーの宛先: ${address}`, ...painted, ...configLines(ctx), ...legacy, ...mail, ...stale, ...usage, ...revived, ...await roles(ctx)];
 }
 
 /** 既定で埋めた値には「（既定）」を付ける（設定に書いた値と見分けるため）。 */

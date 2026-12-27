@@ -4,17 +4,20 @@ import { mkdtempSync, realpathSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { tidyMail } from '../src/commands/mail.ts';
+import { hello } from '../src/commands/role-side.ts';
 import { notify } from '../src/commands/messages.ts';
 import { reviewList } from '../src/commands/review.ts';
-import { boxedIds, sameKeyMarks, STALE_TAG, transcriptOf } from '../src/commands/stale-mail.ts';
+import { boxedIds, sameKeyMarks, staleMail, STALE_TAG, transcriptOf } from '../src/commands/stale-mail.ts';
 import { roles } from '../src/commands/tpm-side.ts';
 import type { Context } from '../src/context.ts';
 import { readIncidents } from '../src/incidents.ts';
 import { waiterFile, writeClaim } from '../src/mail.ts';
 import { selfParty } from '../src/party.ts';
 import { staffKey, writeRole } from '../src/roster.ts';
-import { claim, FROM_TPM, natsWorld } from './mail-helpers.ts';
+import { mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
+import { world } from './helpers.ts';
+import { claim, natsWorld } from './mail-helpers.ts';
 
 /** 世界の今（helpers.ts の world）。置いた物の時刻は、これになる。 */
 const NOW = Date.parse('2026-11-20T12:00:00.000Z');
@@ -39,12 +42,12 @@ function mark(ctx: Context, ago: number, pid = 900): void {
   ctx.state.write(waiterFile('t-x7k2'), { pid, started: `started-${pid}`, transcript: transcriptAgo(ago) });
 }
 
-describe('届かない頼みの見回り（tidyMail）', () => {
+describe('届かない頼みの見回り（staleMail）', () => {
   test('受け箱に 16 分残り、受け手が 11 分手を止め、待つ者が居ない: 台帳に 1 件書き、行を出す。同じ id は 2 度書かない', async () => {
     const w = await natsWorld();
     mark(w.tpm, 11 * MIN);
     await notify(w.tpm, 't-x7k2', { text: '届かない物' });
-    const out = await tidyMail(later(w.tpm, 16 * MIN), { sweep: false });
+    const out = await staleMail(later(w.tpm, 16 * MIN), { sweep: false });
     const incident = readIncidents(w.tpm).at(-1);
     expect(incident).toMatchObject({ key: 't-x7k2', type: 'reliability', tags: [STALE_TAG], source: 'report' });
     expect(incident?.text).toContain('t-x7k2 宛ての【notify】');
@@ -53,10 +56,12 @@ describe('届かない頼みの見回り（tidyMail）', () => {
     // 名乗りが無いので、人の 1 行では渡らない（添えない）。
     expect(incident?.text).not.toContain('人が 1 行');
     const line = out.find(l => l.startsWith('届かない頼み: '));
-    expect(line).toContain(`台帳 #${incident?.n}（この命令を打った TPM メンバーが受け持つので、知らせは送っていない）`);
+    expect(line?.endsWith(`台帳 #${incident?.n}`)).toBe(true);
+    // 【incident】は送らない（見回りを打った TPM 側の行の出力に出す。台帳 #2708 の Director の決め）。
+    expect(w.posted('tpm').filter(m => m.text.startsWith('【incident】'))).toEqual([]);
     // 5 分の内は見回らない。過ぎても同じ id は 2 度書かない。
-    expect((await tidyMail(later(w.tpm, 18 * MIN), { sweep: false })).some(l => l.startsWith('届かない頼み'))).toBe(false);
-    expect((await tidyMail(later(w.tpm, 30 * MIN), { sweep: true })).some(l => l.startsWith('届かない頼み'))).toBe(false);
+    expect((await staleMail(later(w.tpm, 18 * MIN), { sweep: false })).some(l => l.startsWith('届かない頼み'))).toBe(false);
+    expect((await staleMail(later(w.tpm, 30 * MIN), { sweep: true })).some(l => l.startsWith('届かない頼み'))).toBe(false);
     expect(stale(w.tpm)).toBe(1);
   });
 
@@ -66,7 +71,7 @@ describe('届かない頼みの見回り（tidyMail）', () => {
     w.procs.add(900);
     mark(w.tpm, 11 * MIN);
     await notify(w.tpm, 't-x7k2', { text: '届かない物' });
-    await tidyMail(later(w.tpm, 16 * MIN), { sweep: false });
+    await staleMail(later(w.tpm, 16 * MIN), { sweep: false });
     const text = readIncidents(w.tpm).at(-1)?.text ?? '';
     expect(text).toContain('待つ者は居るが渡せていない');
     expect(text).toContain('名乗りが効いているので、受け手の居場所で人が 1 行打っても渡る');
@@ -76,18 +81,18 @@ describe('届かない頼みの見回り（tidyMail）', () => {
     const w = await natsWorld();
     mark(w.tpm, 11 * MIN);
     await notify(w.tpm, 't-x7k2', { text: '届かない物' });
-    await tidyMail(later(w.tpm, 14 * MIN), { sweep: true });
+    await staleMail(later(w.tpm, 14 * MIN), { sweep: true });
     expect(stale(w.tpm)).toBe(0);
     // 会話の記録が、見回りの 5 分前に書かれた（手を動かしている）。
     mark(w.tpm, -11 * MIN);
-    await tidyMail(later(w.tpm, 16 * MIN), { sweep: true });
+    await staleMail(later(w.tpm, 16 * MIN), { sweep: true });
     expect(stale(w.tpm)).toBe(0);
   });
 
   test('会話の記録の path を引けない（印も session の記録も無い）: 知らせて「見ていない」を添える', async () => {
     const w = await natsWorld();
     await notify(w.tpm, 't-x7k2', { text: '届かない物' });
-    await tidyMail(later(w.tpm, 16 * MIN), { sweep: true });
+    await staleMail(later(w.tpm, 16 * MIN), { sweep: true });
     expect(readIncidents(w.tpm).at(-1)?.text).toContain('待つ者が居ない・手を動かしているかは見ていない（会話の記録の path を引けない）。');
   });
 
@@ -98,32 +103,49 @@ describe('届かない頼みの見回り（tidyMail）', () => {
     writeClaim(w.tpm, { ...other, name: 't-x7k2__L9' });
     writeClaim(w.tpm, { ...other, name: 't-x7k2x__L9' });
     await notify(w.tpm, 't-x7k2', { text: '届かない物' });
-    await tidyMail(later(w.tpm, 16 * MIN), { sweep: true });
+    await staleMail(later(w.tpm, 16 * MIN), { sweep: true });
     const text = readIncidents(w.tpm).at(-1)?.text ?? '';
     expect(text).toContain('"t-x7k2__L9"');
     expect(text).not.toContain('t-x7k2x__L9');
     expect(Object.keys(sameKeyMarks(w.tpm, 't-x7k2').waiters)).toEqual(['t-x7k2']);
   });
 
-  test('見回りを打ったのが班の TPM メンバーでない（CEO の terminal・Director）時は、班の TPM メンバーに【incident】を送る', async () => {
-    const w = await natsWorld();
-    mark(w.tpm, 11 * MIN);
-    await notify(w.tpm, 't-x7k2', { text: '届かない物' });
-    const env = Object.fromEntries(Object.entries(w.tpm.env).filter(([k]) => k !== 'ROSTER_KEY' && k !== 'ROSTER_ROLE'));
-    const out = await tidyMail(later({ ...w.tpm, env }, 16 * MIN), { sweep: true });
-    const n = readIncidents(w.tpm).at(-1)?.n;
-    expect(out.find(l => l.startsWith('届かない頼み: '))).toContain(`台帳 #${n}（班の TPM メンバー（project｜${FROM_TPM}）に【incident】を送った）`);
-    const sent = w.posted('tpm').filter(m => m.text.startsWith('【incident】'));
-    expect(sent).toHaveLength(1);
-    expect(sent[0]?.text).toContain(`#${n} 信頼性: t-x7k2 宛ての【notify】`);
-  });
-
-  test('受け手が TPM メンバーなら、台帳と出す行だけ（【incident】は送らない）', async () => {
+  test('受け手が TPM メンバーでも、組織の見回りは見る（台帳と出す行）', async () => {
     const w = await natsWorld();
     const tpmBox = 'tpm';
     await (await w.tpm.mailroom()).put({ id: 'm-tpm', from: 'SWE', to: tpmBox, text: '【ask-tpm】問い', labels: { heading: 'ask-tpm' } });
-    const out = await tidyMail(later(w.tpm, 16 * MIN), { sweep: true });
-    expect(out.find(l => l.startsWith('届かない頼み: TPM メンバー 宛ての【ask-tpm】'))).toContain('TPM 側の受け手なので、知らせは送っていない');
+    const out = await staleMail(later(w.tpm, 16 * MIN), { sweep: true });
+    expect(out.find(l => l.startsWith('届かない頼み: project｜Technical Program Manager（TPM 側） 宛ての【ask-tpm】'))).toBeDefined();
+  });
+});
+
+describe('見回りの範囲（台帳 #2708 の Director の決め）', () => {
+  test('部下の TPM メンバーは自分の班の行だけを見る。Director は組織のみなを見る。台帳はどちらが見つけても 1 度', async () => {
+    const w = world({ org: true, messages: 'nats' }, {}, {}, { name: 'engineering', handOver: false });
+    const aiDir = join(dirname(w.project), 'ai');
+    mkdirSync(join(aiDir, '.claude', 'roles'), { recursive: true });
+    writeFileSync(join(aiDir, '.claude', 'roles', 'config.jsonc'), JSON.stringify({ director: 'engineering', transport: 'file', messages: 'nats' }));
+    await hello(w.tpm, { model: 'claude-opus-5-5', effort: 'medium' });
+    const row = { addDirs: [], model: 'm', effort: 'e', permissionMode: 'p' };
+    writeRole(w.tpm, { key: 'tpm/ai', role: 'tpm', title: 'ai｜Technical Program Manager', cwd: aiDir, team: aiDir, boss: 'director', ...row });
+    writeRole(w.tpm, { key: 'a-1', role: 'software-engineer', title: 'SWE a-1', cwd: aiDir, boss: 'tpm/ai', address: 'file:a1', ...row });
+    writeRole(w.tpm, { key: 'e-1', role: 'software-engineer', title: 'SWE e-1', cwd: w.project, address: 'file:e1', ...row });
+    const ai = w.role('tpm/ai', 'file:ai', { ROSTER_ROLE: 'tpm', ROSTER_PROJECT: aiDir });
+    const room = await w.tpm.mailroom();
+    for (const to of ['a-1', 'e-1']) {
+      w.tpm.state.write(waiterFile(to), { pid: 900, started: 'started-900', transcript: transcriptAgo(11 * MIN) });
+      await room.put({ id: `m-${to}`, from: 'Technical Program Manager', to, text: '【notify】x', labels: { heading: 'notify' } });
+    }
+    const team = await staleMail(later(ai, 16 * MIN), { sweep: true });
+    expect(team.map(l => l.split('（', 1)[0])).toEqual(['届かない頼み: a-1 宛ての【notify】']);
+    const n = readIncidents(w.tpm).find(i => i.key === 'a-1')?.n;
+    const all = await staleMail(later(w.tpm, 16 * MIN), { sweep: true });
+    expect(all.find(l => l.startsWith('届かない頼み: a-1'))).toContain(`台帳 #${n}（書き済み）`);
+    expect(all.some(l => l.startsWith('届かない頼み: e-1'))).toBe(true);
+    expect(stale(w.tpm)).toBe(2);
+    // それぞれの範囲で 2 度は出さない。
+    expect(await staleMail(later(ai, 30 * MIN), { sweep: true })).toEqual([]);
+    expect(await staleMail(later(w.tpm, 30 * MIN), { sweep: true })).toEqual([]);
   });
 });
 

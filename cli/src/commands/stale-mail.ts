@@ -3,16 +3,15 @@
 // waiterNotice）は、名乗りの無い受け手を見分けられない。ここは送った後に、TPM・Director の側の命令（tidyMail）が 5 分ごとに見る。
 import { statSync } from 'node:fs';
 import type { Context } from '../context.ts';
-import { addIncident, tagLines } from '../incidents.ts';
+import { addIncident } from '../incidents.ts';
 import { claimNamed, newestWrite, waiterFile, type Claim, type WaiterMark } from '../mail.ts';
 import type { Mailroom, Recipient, Stored } from '../mailroom/types.ts';
-import { partyOf, TPM_PARTY } from '../party.ts';
-import { isTpmRole, TPM_TITLE } from '../protocol.ts';
-import { allRoles, readRole, teamTpmOf, type RoleRecord } from '../roster.ts';
-import { rowKeyOf } from '../self.ts';
+import { TPM_PARTY } from '../party.ts';
+import { isTpmRole } from '../protocol.ts';
+import { allRoles, sweepsOrg, teamTpmOf, type RoleRecord } from '../roster.ts';
+import { keyOf, rowKeyOf } from '../self.ts';
 import type { SessionRecord } from './castlist.ts';
 import { nameOfRole } from './mail.ts';
-import { deliverSent, incidentBody } from './messages.ts';
 import { incidentWork, sendWork } from './work.ts';
 
 /** 受け箱に残ってから「届かない」と見るまでの長さ（ミリ秒。15 分）。手を止めた受け手には、見直しで 5 分の内に渡るので、15 分残る事だけで異常。 */
@@ -23,10 +22,8 @@ export const STALE_IDLE_MS = 600_000;
 export const STALE_CHECK_EVERY_MS = 300_000;
 /** 台帳の tag。 */
 export const STALE_TAG = '届かない頼み';
-/** 最後に見回った時刻の file。 */
-const STALE_CHECK_FILE = 'mail/stale-check.jsonc';
-/** 知らせた id の file（id → 台帳の番号。まだ受け箱に残っている id だけを持つ）。同じ id は 2 度知らせない。 */
-const STALE_NOTICED_FILE = 'mail/stale-noticed.jsonc';
+/** 台帳に書いた id の file（id → 台帳の番号。まだ受け箱に残っている id だけを持つ）。同じ id は、どの範囲の見回りでも台帳に 2 度書かない。 */
+const STALE_NOTICED_FILE = 'mail/stale/noticed.jsonc';
 
 /**
  * 受け箱に残っている物（まだ届いていない）。配る箱に残る物だけを読む（取り口の無い受け手の物も入る）。
@@ -114,40 +111,63 @@ function roleOfName(ctx: Context, name: Recipient): RoleRecord | undefined {
   return allRoles(ctx).find(r => nameOfRole(r) === name);
 }
 
+/** 見回りの範囲の名（state の file の名に使う）。組織（Director・組織の上の TPM 側の行・CEO の terminal）は org、部下の TPM メンバーは自分の Key。 */
+function scopeOf(ctx: Context): string {
+  return sweepsOrg(ctx) ? 'org' : encodeURIComponent(rowKeyOf(ctx.env) ?? 'org');
+}
+
 /**
- * 見回り（tidyMail が呼ぶ）: 受け箱に STALE_AFTER_MS より長く残り、受け手の会話の記録が STALE_IDLE_MS より動いていない物を、1 通に 1 度だけ
- * 台帳に書き、受け手の班の TPM メンバーに【incident】を送る。命令の結果に出す行を返す。待つ者が生きていても除かない（字を分ける）。
- * 受け手が TPM 側（TPM メンバー・Director）の時と、知らせ先がこの命令を打った TPM メンバー自身の時は、台帳と出す行だけ。名簿に無い受け手は見ない（片付けが掃く）。
+ * 見回り（TPM 側の命令が、名乗る時・メンバーへ送る時に呼ぶ）: 受け箱に STALE_AFTER_MS より長く残り、受け手の会話の記録が STALE_IDLE_MS より
+ * 動いていない物を、台帳に 1 通に 1 度だけ書き、打った TPM 側の行の命令の出力に、範囲ごとに 1 度だけ出す。待つ者が生きていても除かない（字を分ける）。
+ * 範囲（Director の決め。台帳 #2708・t-wr54 の assertOwnTeam に合わせる）: 部下の TPM メンバーの命令は、自分の班の行（自分を除く）の受け箱だけを見る。
+ * Director（組織の上の TPM 側の行）の命令は、組織のみなの受け箱を見る（班の TPM メンバーへは、Director が【instruct】で回す）。【incident】は送らない。
+ * メンバーの session では何もしない。名簿に無い受け手は見ない（片付けが掃く）。配りの口が応えなければ何も出さない（次の回に見る）。
  */
-export async function staleMail(ctx: Context, room: Mailroom, sweep: boolean): Promise<string[]> {
+export async function staleMail(ctx: Context, options: { sweep: boolean }): Promise<string[]> {
+  if (keyOf(ctx.env) !== undefined) return [];
+  const scope = scopeOf(ctx);
+  const org = scope === 'org';
+  const self = rowKeyOf(ctx.env);
   const now = ctx.now().getTime();
-  const checked = ctx.state.read<{ at: string }>(STALE_CHECK_FILE)?.at;
-  if (!sweep && checked !== undefined && now - Date.parse(checked) < STALE_CHECK_EVERY_MS) return [];
-  ctx.state.write(STALE_CHECK_FILE, { at: new Date(now).toISOString() });
-  const left = await boxed(room);
-  const noticed = ctx.state.read<Record<string, number>>(STALE_NOTICED_FILE) ?? {};
-  // まだ残っている id の印だけを持ち続ける（届いた物・期限で消えた物の印は捨てる）。
-  const keep: Record<string, number> = Object.fromEntries(Object.entries(noticed).filter(([id]) => left.some(m => m.id === id)));
+  const checkFile = `mail/stale/${scope}.check.jsonc`;
+  const checked = ctx.state.read<{ at: string }>(checkFile)?.at;
+  if (!options.sweep && checked !== undefined && now - Date.parse(checked) < STALE_CHECK_EVERY_MS) return [];
+  let left: Stored[];
+  try {
+    left = await boxed(await ctx.mailroom());
+  }
+  catch {
+    return [];
+  }
+  ctx.state.write(checkFile, { at: new Date(now).toISOString() });
+  const still = (ids: Record<string, number>): Record<string, number> => Object.fromEntries(Object.entries(ids).filter(([id]) => left.some(m => m.id === id)));
+  // 台帳に書いた id（どの範囲の見回りが書いても 1 度）と、この範囲で出した id。まだ受け箱に残っている id の印だけを持ち続ける。
+  const written = still(ctx.state.read<Record<string, number>>(STALE_NOTICED_FILE) ?? {});
+  const toldFile = `mail/stale/${scope}.told.jsonc`;
+  const told = still(ctx.state.read<Record<string, number>>(toldFile) ?? {});
   const out: string[] = [];
   for (const m of left) {
-    if (keep[m.id] !== undefined || Date.parse(m.at) + STALE_AFTER_MS > now) continue;
+    if (told[m.id] !== undefined || Date.parse(m.at) + STALE_AFTER_MS > now) continue;
     const role = roleOfName(ctx, m.to);
     const tpmSide = m.to === TPM_PARTY || isTpmRole(role?.role);
-    if (role === undefined && !tpmSide) continue;
+    // 部下の TPM メンバーは、自分の班の行だけ（TPM 側の行と自分は見ない）。組織の見回りは、名簿の行と TPM 側の受け手を見る。
+    if (org ? role === undefined && !tpmSide : role === undefined || tpmSide || role.key === self || teamTpmOf(ctx, role)?.key !== self) continue;
     const transcript = transcriptOf(ctx, m.to);
-    const written = transcript === undefined ? undefined : newestWrite(transcript);
-    if (written !== undefined && now - written <= STALE_IDLE_MS) continue;
-    const line = await noticeStale(ctx, m, role, tpmSide, written);
-    keep[m.id] = line.n;
+    const at = transcript === undefined ? undefined : newestWrite(transcript);
+    if (at !== undefined && now - at <= STALE_IDLE_MS) continue;
+    const line = await noticeStale(ctx, m, role, tpmSide, at, written[m.id]);
+    written[m.id] = line.n;
+    told[m.id] = line.n;
     out.push(line.text);
   }
-  ctx.state.write(STALE_NOTICED_FILE, keep);
+  ctx.state.write(STALE_NOTICED_FILE, written);
+  ctx.state.write(toldFile, told);
   return out;
 }
 
-/** 1 通を台帳に書き、要れば班の TPM メンバーへ【incident】を送る。台帳の番号と、命令の結果に出す行を返す。 */
-async function noticeStale(ctx: Context, m: Stored, role: RoleRecord | undefined, tpmSide: boolean, written: number | undefined): Promise<{ n: number, text: string }> {
-  const who = tpmSide ? 'TPM メンバー' : role?.key ?? m.to;
+/** 1 通の事実の字を作り、まだ台帳に無ければ書く（n があれば、もう書いてある）。台帳の番号と、命令の結果に出す行を返す。 */
+async function noticeStale(ctx: Context, m: Stored, role: RoleRecord | undefined, tpmSide: boolean, written: number | undefined, n: number | undefined): Promise<{ n: number, text: string }> {
+  const who = tpmSide ? (role === undefined ? 'TPM メンバー' : `${role.title}（TPM 側）`) : role?.key ?? m.to;
   const heading = m.labels?.heading;
   const mark = ctx.state.read<WaiterMark>(waiterFile(m.to));
   const alive = mark !== undefined && mark.started !== '' && ctx.procs.startedAt(mark.pid) === mark.started;
@@ -157,26 +177,10 @@ async function noticeStale(ctx: Context, m: Stored, role: RoleRecord | undefined
     ? ''
     : `手: 受け手を閉じて起こし直す（roster close ${role.key} → roster assign ${role.key} --role ${role.role}）${claimed ? '。名乗りが効いているので、受け手の居場所で人が 1 行打っても渡る' : ''}。`;
   const facts = `${who} 宛ての【${heading ?? '?'}】（${m.from} から。${m.at} に送った。id ${m.id}）が ${minutesSince(ctx, m.at)} 分届いていない。${alive ? '待つ者は居るが渡せていない' : '待つ者が居ない'}・${idle}。${hand}`;
+  if (n !== undefined) return { n, text: `届かない頼み: ${facts}台帳 #${n}（書き済み）` };
   const marks = sameKeyMarks(ctx, m.to);
   const incident = addIncident(ctx, { key: role?.key ?? m.to, source: 'report', type: 'reliability', tags: [STALE_TAG], text: `${facts}見つけた時の同じ Key の名乗りと印: ${JSON.stringify(marks)}` });
+  // castlist の仕事の表へは、台帳に書いたら必ず送る（noticeGone と同じ。中で呑む）。
   await sendWork(ctx, incidentWork(ctx, incident));
-  const told = await tell(ctx, role, tpmSide, incidentBody(incident, tagLines(ctx, incident)));
-  return { n: incident.n, text: `届かない頼み: ${facts}台帳 #${incident.n}（${told}）` };
-}
-
-/** 受け手の班の TPM メンバーへ【incident】を送る。出す行の字を返す。 */
-async function tell(ctx: Context, role: RoleRecord | undefined, tpmSide: boolean, body: string): Promise<string> {
-  if (tpmSide || role === undefined) return 'TPM 側の受け手なので、知らせは送っていない';
-  const tpm = teamTpmOf(ctx, role);
-  const self = rowKeyOf(ctx.env);
-  if (tpm === undefined || tpm.address === undefined) return '班の TPM メンバーの宛先が無いので、知らせは送っていない';
-  if (tpm.key === self) return 'この命令を打った TPM メンバーが受け持つので、知らせは送っていない';
-  const from = self === undefined ? undefined : readRole(ctx, self);
-  try {
-    await deliverSent(ctx, 'incident', from?.key ?? TPM_PARTY, from?.title ?? TPM_TITLE, tpm.address, body, partyOf(tpm), undefined, {}, true);
-    return `班の TPM メンバー（${tpm.title}）に【incident】を送った`;
-  }
-  catch (e) {
-    return `班の TPM メンバー（${tpm.title}）への知らせに落ちた（${e instanceof Error ? e.message : String(e)}）`;
-  }
+  return { n: incident.n, text: `届かない頼み: ${facts}台帳 #${incident.n}` };
 }

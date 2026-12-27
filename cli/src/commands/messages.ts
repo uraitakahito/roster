@@ -22,6 +22,7 @@ import { present, putWait, waitFile } from '../status.ts';
 import { MAX_POINTS, type Note, type NoteKind, type NoteLink } from '../tracker/types.ts';
 import { isStorePage, pageOwner, pageParts, replyLine, samePage, waitingByParty, waitingUrls, WAITING_PAGES } from './reply.ts';
 import { tidyMail } from './mail.ts';
+import { staleMail } from './stale-mail.ts';
 import { tidyUsage } from './usage.ts';
 import { incidentWork, messageWork, sendWork } from './work.ts';
 import { reviveStoppedStaff } from './codex-stopped.ts';
@@ -237,11 +238,11 @@ const sentNote = (sent: Sent): string => `送った: 【${sent.heading}】→ ${
 export type SentExtra = Pick<Sent, 'settle' | 'peer' | 'briefs' | 'noReply' | 'ceoInputAt' | 'copy'> & { route?: Route };
 
 /**
- * deliver と同じに送り、送った記録の行を返す（送った id を、頼みの記録に書く所が使う）。
- * 置いた後に、受け手の待つ者が切れていないかを見て（waiterNotice）、切れていれば返す行の notice に載せる。
+ * {@link deliver} と同じに送り、送った記録の行を返す（送った id を、頼みの記録に書く所が使う）。
+ * 置いた後に、受け手の待つ者が切れていないかを見て（{@link waiterNotice}）、切れていれば返す行の notice に載せる。
  * plain は、送る命令の中から送る知らせ（待つ者が切れた【incident】）の印: 2 度送りの検査と、待つ者を見る所を通さない（入れ子に止まらないため）。
  */
-export async function deliverSent(ctx: Context, id: HeadingId, key: string, from: string, to: string, body: string, recipient: Party, replyTo?: string, extra: SentExtra = {}, plain = false): Promise<Sent> {
+async function deliverSent(ctx: Context, id: HeadingId, key: string, from: string, to: string, body: string, recipient: Party, replyTo?: string, extra: SentExtra = {}, plain = false): Promise<Sent> {
   if (!plain) await assertNotRepeat(ctx, id, from, to, body, replyTo);
   const text = message(id, body);
   const box = recipientName(recipient);
@@ -498,6 +499,9 @@ async function toRoleSent(ctx: Context, role: RoleRecord, id: HeadingId, body: s
   const sweeps = sweepsOrg(ctx);
   const ended = sweeps ? await tidyMail(ctx, { sweep: false }) : [];
   if (ended.length > 0) ctx.print(ended);
+  // 届かない頼みの見回り（5 分ごと。部下の TPM メンバーは自分の班の行だけ、Director は組織のみな。t-6294・台帳 #2708）。
+  const stale = await staleMail(ctx, { sweep: false });
+  if (stale.length > 0) ctx.print(stale);
   // まだ送っていないセッションのトークンの数を、castlist へ取り込む（1 時間に 1 度。TPM メンバーの session だけ。誤りでも止めない）。
   // Codex CLI の会話の記録の読めない所を台帳に書いたら、その行を出す。
   const usage = sweeps ? await tidyUsage(ctx) : [];
@@ -1203,7 +1207,7 @@ export async function reportNote(ctx: Context, options: { text: string }): Promi
  * 【incident】の本文: `#<番号>[ [深刻]] <種類>: <事実>（tag: a・b）`。counts（tag ごとの件数の行など）があれば、`／` で続ける
  * （「これで N 件目」を、打ったメンバーの画面だけでなく TPM メンバーにも見せる。t-q49q）。
  */
-export function incidentBody(incident: Incident, counts: string[]): string {
+function incidentBody(incident: Incident, counts: string[]): string {
   const tags = incident.tags.length === 0 ? '' : `（tag: ${incident.tags.join('・')}）`;
   return `#${incident.n}${incident.severe ? ' [深刻]' : ''} ${incident.type === undefined ? '' : INCIDENT_TYPES[incident.type]}: ${incident.text}${tags}${counts.map(c => `／${c}`).join('')}`;
 }
