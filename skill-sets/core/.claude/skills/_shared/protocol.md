@@ -387,7 +387,7 @@ roster を動かす環境は 1 つで、どの project のメンバーもその�
 
 ## 待つ・見張る
 
-GitHub の側が終わるのを待つ仕事（PR の CI・merge の後の main の workflow・release の tag の push で動いた workflow・GitHub の戻り）は、自分（model）で待たず、見張りの命令 `roster watch` に任せる。待つ間、トークンを使わず、メッセージも届く。
+GitHub の側が終わるのを待つ仕事（PR の CI・merge の後の main の workflow・release の tag の push で動いた workflow・手で起こした回・GitHub の戻り）は、自分（model）で待たず、見張りの命令 `roster watch` に任せる。待つ間、トークンを使わず、メッセージも届く。
 
 | 待つ物 | 命令 | 既定の長さ |
 |---|---|---|
@@ -395,6 +395,7 @@ GitHub の側が終わるのを待つ仕事（PR の CI・merge の後の main �
 | merge の後の main の workflow | `roster watch main <PR の URL>` | 30 分 |
 | レビューの判定の後の、PR の CI → merge → main の workflow（CI がみな通った時だけ merge） | `roster ship <PR の URL>` | 全体 50 分（PR の CI は 30 分まで） |
 | tag の push で動いた workflow（release・docs など） | `roster watch tag <tag> --repo <owner/repo>` | 30 分 |
+| 手で起こした回 1 つ（`gh workflow run` で起こした回。branch を ref にした回・main で落ちた workflow の流し直し） | `roster watch run <回の id> --repo <owner/repo>`（回の URL なら `--repo` は要らない） | 60 分 |
 | GitHub が応えるようになるまで | `roster watch github [--repo <owner/repo>]` | 120 分 |
 
 - **裏で起こして、手を止める。**Bash の `run_in_background` で打つ（表で打つと、終わるまで手が塞がり、メッセージが届かない）。出力を pipe（`| tail` など）で切らない（終了コードが pipe の最後の命令の物になる。台帳 #1244）。命令が終わると起こされ、終了コードが渡る。**通ったかは、終了コードで決める**: 0 = 通った（戻った）・10 = 落ちた・20 = まだ（長さを過ぎた）・30 = check や回が付いていない・1 = 見張れない。0 のほかは、出力の file を読む（落ちた check の名と URL が出ている）。
@@ -406,7 +407,7 @@ GitHub の側が終わるのを待つ仕事（PR の CI・merge の後の main �
 - **`--timeout` の単位は分**（秒ではない）。ふつうは付けず、表の既定の長さで待つ。180（3 時間）を越える値は、見張らずに 1 で断る（`roster ship` も。秒のつもりの `--timeout 560` が 9 時間余りの見張りになった。台帳 #1570）。
 - GitHub が、終わった check を「まだ」のまま返し続けることがある（台帳 #1569）。`roster watch pr` と `roster ship` は、その check の回が終わっていれば、job の結びで通った・落ちたを決めるので、手で見分けて merge しない。
 - **見直しの頼み（判定の後に commit を足して頼み直した回）では、`roster watch pr` を起こさない**（t-rx6q）。見直しの判定はおよそ 1 分で届き、判定の後の `roster ship` が同じ CI を待って落ちも知らせるので、起こすと同じ CI で 2 度起こされる。`roster ask review` も、見直しと見た時（同じ PR に、判定の返った前の頼みが在る）は `CI の見張り:` の 1 行を出す。判定を受けて直す時だけ、直しを push する前に `--timeout 0` で 1 度見る（結果ごとの手は `/software-engineer` の 2）。
-- `gh pr checks --watch`・`gh run watch`・`sleep` で待たない。check の数でも待たない。例外は 1 つ: main で落ちた workflow を `gh workflow run` で流し直した回は、新しい回が作られたのを `createdAt` で確かめてから、`gh run watch <回の id> --exit-status` を裏で起こして待つ（表で打たない。打ってすぐの `roster watch main` は、前の落ちた回を見て終わる。手順は `/software-engineer` の 2）。
+- `gh pr checks --watch`・`gh run watch`・`sleep` で待たない。check の数でも待たない。手で起こした回（main で落ちた workflow を `gh workflow run` で流し直した回も）は、新しい回が作られたのを `createdAt` で確かめてから、その id で `roster watch run` を裏で起こして待つ（打ってすぐの `roster watch main` は、前の落ちた回を見て終わる。手順は `/software-engineer` の 2）。`watch run` は後の回に替わって取り消された回も 10（名指した回の仕事は済んでいない）で、回を名指すので 30 は出ない。
 - **push は `roster push` を裏で起こす**（確かめを流して数十秒かかりうるため）。メンバーの素の `git push` は guard が止める（branch を消すだけの push は通す。release の tag は `roster push --tag <tag>`）。終了コード: 0 = push した・10 = 確かめが落ちた・1 = 断った・20 = 重い確かめの重なりを待つ上限を過ぎた（push していない。もう 1 度裏で起こす。2 度続けば `roster ask tpm`。待つ形は docs-site の運用のページの「push の前の確かめ」）・2 = `git fetch` か `git push` が落ちた（fetch なら確かめは流していない。git の誤りの出力も出る。remote が先に進んだ（rejected）・hook や決まりの断り・認証の落ちでない git push の落ちは、命令が 5 秒待って 1 度打ち直した後。下の「GitHub が応えない時」）。打ち方は `/software-engineer` の 2。
 - **GitHub が応えない時**: `gh`・`roster push`（終了コード 2）・`git fetch` が、5xx や繋がらない誤りで落ちたら、打ち直しを続けない。`roster watch github --repo <落ちた手の owner/repo>` を裏で起こして手を止め、「戻った」（0）で起こされてから、落ちた命令を打ち直す。GitHub の障害は一部だけのことが多く、「戻った」の後も merge・push がまだ落ちることがある。打ち直しがまた落ちたら、もう 1 度見張る。20 で終わったら `roster ask tpm` で知らせる（既定で 2 時間待った後なので、1 度で知らせる）。PR の CI を見張っている間に GitHub が落ちた時は、`roster watch pr` が聞き直し続けるので、何もしなくてよい。
 - `roster ship` の終了コードは、merge していない 1・10・20・30、merge した 0・11・12・21・31、分からない 13（手順は `/software-engineer` の 2）。0・11・31 は main の workflow を見終えている。落ちた時（10・11）は、skill `ship-read`（agent type ship-reader。Haiku・読むだけ）で落ちた所を読む。
