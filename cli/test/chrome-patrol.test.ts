@@ -40,6 +40,8 @@ function fakeOps(stubborn: number[] = []): ChromeOps & { procs: Map<number, stri
     commandLine: pid => procs.get(pid),
     pidsUsing: profile => [...procs].filter(([, line]) => usesProfile(line, profile)).map(([pid]) => pid),
     exists: () => true,
+    timer: () => undefined,
+    stopTimer: () => undefined,
     signal(pid, sig) {
       signals.push(`${sig} ${String(pid)}`);
       if (sig === 'SIGKILL' || !stubborn.includes(pid)) procs.delete(pid);
