@@ -820,6 +820,39 @@ describe('共有の target の前に source を touch する（t-7je3）', () =>
     expect(mtime(r, 'a.txt')).toBeGreaterThanOrEqual(wokeAt);
   });
 
+  test('外を指すのが後ろの確かめだけなら、その確かめの直前に touch する（前の確かめの後・その待ちの後。review-2 の指摘 1）', () => {
+    const r = aged([{ name: 'first', run: PASS }, { name: 'rust', run: PASS, env: { CARGO_TARGET_DIR: outside() } }]);
+    const res = push(r.ctx, { cwd: r.work });
+    expect(res.code).toBe(PUSH_EXIT.pushed);
+    const out = res.lines.join('\n');
+    expect(out.indexOf('通った: first')).toBeLessThan(out.indexOf('touch した'));
+    expect(out.indexOf('touch した')).toBeLessThan(out.indexOf('通った: rust'));
+    expect(r.records().at(-1)?.touched?.checks).toEqual(['rust']);
+  });
+
+  test('touch が落ちたら、確かめを流さずに断る（終了 1。待った記録も残す。review-2 の指摘 2）', () => {
+    const r = aged([{ name: 'one', run: PASS }]);
+    const w = r.w as World;
+    w.procs.listed = Array.from({ length: 2 }, (_, i) => ({ pid: 9000 + i, ppid: 1, args: 'vitest run' }));
+    const ctx: Context = { ...r.ctx, exec: (cmd, args, opts) => args.includes('--recurse-submodules') ? { status: 128, stdout: '', stderr: 'fatal: boom\n' } : exec(cmd, args, opts) };
+    process.env.CARGO_TARGET_DIR = outside();
+    const res = push(ctx, {
+      cwd: r.work,
+      waitSleep: (ms) => {
+        w.pass(ms);
+        w.procs.listed = [];
+      },
+    });
+    expect(res.code).toBe(PUSH_EXIT.error);
+    expect(res.lines.at(-1)).toMatch(/^断った: CARGO_TARGET_DIR が worktree の外.*git ls-files が落ちた: fatal: boom。touch できないまま流すと/);
+    expect(res.lines.join('\n')).not.toContain('通った: one');
+    expect(remoteSha(r, 'refs/heads/b')).toBeUndefined();
+    expect(mtime(r, 'a.txt')).toBe(OLD.getTime());
+    const rec = r.records().at(-1);
+    expect(rec).toMatchObject({ result: 'refused', code: PUSH_EXIT.error, checks: [], waited: { seconds: 30 } });
+    expect(rec?.reason).toContain('git ls-files が落ちた');
+  });
+
   test('確かめの env と環境を runCheck と同じに重ねてから引く（確かめの CARGO_TARGET_DIR が内なら、環境の外の CARGO_BUILD_TARGET_DIR では touch しない。review-1 の提案 6）', () => {
     const r = aged([{ name: 'one', run: PASS, env: { CARGO_TARGET_DIR: 'target' } }]);
     process.env.CARGO_BUILD_TARGET_DIR = outside();
@@ -831,7 +864,7 @@ describe('共有の target の前に source を touch する（t-7je3）', () =>
 
   test('worktree の内（相対の値・symlink を通した path）・値が無い・空なら touch しない', () => {
     const link = join(mkdtempSync(join(tmpdir(), 'roster-link-')), 'w');
-    for (const value of [undefined, '', 'target', '../work/target', 'LINK']) {
+    for (const value of [undefined, '', 'target', '../work/target', '..cache/target', 'LINK']) {
       const r = aged([{ name: 'one', run: PASS }]);
       if (value === 'LINK') symlinkSync(r.work, link);
       if (value !== undefined) process.env.CARGO_TARGET_DIR = value === 'LINK' ? join(link, 'target') : value;

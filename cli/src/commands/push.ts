@@ -6,7 +6,7 @@
 // 確かめは shell を通さずに語の並びで打つ（; や pipe で終了コードが隠れる形を、設定の中にも作らない）。
 import { spawnSync } from 'node:child_process';
 import { appendFileSync, closeSync, existsSync, lstatSync, lutimesSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
-import { basename, dirname, isAbsolute, join, normalize, relative, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, normalize, relative, resolve, sep } from 'node:path';
 import type { Context } from '../context.ts';
 import { originRepo } from '../doc-mismatch.ts';
 import { gitEnv } from '../exec.ts';
@@ -501,7 +501,7 @@ export function sharedTargets(root: string, checks: PushCheck[], env: NodeJS.Pro
     if (value === undefined) continue;
     const target = realPathish(resolve(join(root, check.dir ?? '.'), value));
     const rel = relative(realRoot, target);
-    const inside = rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
+    const inside = rel === '' || (rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
     if (inside) continue;
     dirs.add(target);
     names.push(check.name);
@@ -675,7 +675,7 @@ export function push(ctx: Context, options: PushOptions): PushResult {
   if (checks !== undefined) {
     const logDir = join(ctx.state.dir, 'push', `${at.toISOString().replace(/[:.]/g, '-')}-${key ?? 'tpm'}`);
     mkdirSync(logDir, { recursive: true });
-    // 共有の target（worktree の外）を指す確かめ（t-7je3。Director の決め）。touch は、初めの確かめの待ちが済んだ後、流す直前にする（下）。
+    // 共有の target（worktree の外）を指す確かめ（t-7je3。Director の決め）。touch は、外を指す初めの確かめの待ちが済んだ後、流す直前にする（下）。
     const shared = sharedTargets(root, checks, process.env);
     let waitedOut: { line: string, reason: string } | undefined;
     for (const check of checks) {
@@ -686,10 +686,10 @@ export function push(ctx: Context, options: PushOptions): PushResult {
         waitedOut = { line: room.lines.at(-1) as string, reason: room.reason };
         break;
       }
-      // 共有の target で流す前に、自分の source をみな touch する（初めの確かめの直前に 1 度）。cargo は source の時刻で組み直すかを決めるので、
+      // 共有の target で流す前に、自分の source をみな touch する（外を指す初めの確かめの直前に 1 度。前に外を指さない確かめが在っても、その後の待ちの後に打つ。review-2 の指摘 1）。cargo は source の時刻で組み直すかを決めるので、
       // 別の worktree の作り済みを、この木の source の物として使わせないため。待ちの前に touch すると、待つ間にほかの worktree が同じ target を組み、
       // 作り済みが touch より新しくなる（review-1 の指摘 1）。
-      if (shared !== undefined && results.length === 0) {
+      if (shared !== undefined && carried.touched === undefined && shared.checks.includes(check.name)) {
         const touched = touchTracked(ctx, root, new Date());
         if ('error' in touched) {
           const reason = `CARGO_TARGET_DIR が worktree の外（${shared.targetDirs.join('・')}）を指すので source を touch しようとしたが、${touched.error}`;
