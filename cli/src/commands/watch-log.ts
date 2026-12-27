@@ -161,6 +161,21 @@ function jobSection(ctx: Context, repo: string, job: FailedJob, lines: number): 
   return [...out, note, ...picked];
 }
 
+/**
+ * PR が merge 済みか。pr の側で落ちた job が無い時に、main を付け忘れたと気づける字を足すためだけに読む（t-7ts3。台帳 #2636）。
+ * 助けの字なので、gh が落ちる・JSON でない時は merge 済みでないと見て、元の答えを誤りに変えない。
+ */
+function isMerged(ctx: Context, pr: PrRef): boolean {
+  const r = ctx.exec('gh', ['pr', 'view', pr.url, '--json', 'state']);
+  if (r.status !== 0) return false;
+  try {
+    return (JSON.parse(r.stdout) as { state?: string }).state === 'MERGED';
+  }
+  catch {
+    return false;
+  }
+}
+
 /** 落ちた job ごとに、落ちた step と、誤りの所までの log の終わりの N 行を出す。 */
 export function watchLog(ctx: Context, url: string, options: { side?: LogSide, job?: number, lines?: number } = {}): string[] {
   const pr = parsePr(url);
@@ -171,7 +186,10 @@ export function watchLog(ctx: Context, url: string, options: { side?: LogSide, j
   const side = options.side ?? 'pr';
   const found = side === 'pr' ? failedChecks(ctx, pr) : failedMainJobs(ctx, pr);
   const jobs = options.job === undefined ? found : found.filter(j => j.id === options.job);
-  if (jobs.length === 0) return [options.job === undefined ? `落ちた job は無い（${side}）` : `job ${options.job} は、落ちた job の中に無い（${side}）`];
+  if (jobs.length === 0) {
+    if (options.job !== undefined) return [`job ${options.job} は、落ちた job の中に無い（${side}）`];
+    return [side === 'pr' && isMerged(ctx, pr) ? '落ちた job は無い（pr。PR は merge 済み。merge の後の main の workflow の落ちなら main を付けて読む）' : `落ちた job は無い（${side}）`];
+  }
   const shown = jobs.slice(0, MAX_JOBS);
   const rest = jobs.slice(MAX_JOBS);
   const out = [
