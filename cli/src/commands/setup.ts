@@ -26,13 +26,15 @@ import { envOf } from '../env.ts';
 import type { ExecOptions } from '../exec.ts';
 import { sendStarted, startedOf } from '../four-keys.ts';
 import { touched } from '../guard.ts';
-import { pinnedImage, readPinned, sameImage, type PinnedName } from '../images.ts';
+import { isPinnedName, pinnedImage, readPinned, sameImage, type PinnedName } from '../images.ts';
+import { tagDigest } from './image.ts';
+import { CARRY_ENV, declaredRun, type ImageDefaults } from '../declared-run.ts';
 import type { Probe, Read } from '../probe.ts';
 import { ROLES } from '../protocol.ts';
 import { CLI_NAMES, insideCli } from '../session.ts';
 import { shellQuote } from '../shell.ts';
 import { TpmError } from '../skill-sets.ts';
-import { compare, tagVersion, upgradeSteps, versionNote as upgradeNote, type Running, type Target } from '../upgrade-steps.ts';
+import { compare, declaredRecipe, handRecipe, tagVersion, upgradeSteps, versionNote as upgradeNote, type Running, type Target } from '../upgrade-steps.ts';
 import { hasMemberRole, keyOf } from '../self.ts';
 
 /** 外の物とのつなぎ（試験で替える）。 */
@@ -262,20 +264,29 @@ export function dnsAddress(ctx: Pick<Context, 'exec'>): Read<string> {
 }
 
 /** image の版（label の org.opencontainers.image.version）と既定の環境変数を見る（読むだけ。読めなければ undefined）。 */
-export function inspectImage(ctx: Pick<Context, 'exec'>, reference: string): { version?: string, env?: string[] } {
+export function inspectImage(ctx: Pick<Context, 'exec'>, reference: string): { version?: string, env?: string[], defaults?: ImageDefaults } {
   if (reference === '') return {};
   const r = exec(ctx, ['image', 'inspect', reference]);
   if (r.status !== 0) return {};
   try {
-    const [first] = JSON.parse(r.stdout) as Array<{ variants?: Array<{ config?: { architecture?: string, config?: { Env?: unknown, Labels?: Record<string, unknown> } } }> }>;
+    const [first] = JSON.parse(r.stdout) as Array<{ variants?: Array<{ config?: { architecture?: string, config?: { Env?: unknown, Labels?: Record<string, unknown>, Entrypoint?: unknown, Cmd?: unknown, User?: unknown, WorkingDir?: unknown } } }> }>;
     // variants は platform ごとに並ぶ。この platform の物を選び、無ければ config の有る最初の物（review-1 の指摘 6）。
     const variants = (first?.variants ?? []).filter(v => v.config?.config !== undefined);
     const arch = process.arch === 'x64' ? 'amd64' : process.arch;
     const config = (variants.find(v => v.config?.architecture === arch) ?? variants[0])?.config?.config;
     const label = config?.Labels?.['org.opencontainers.image.version'];
+    const strings = (v: unknown): string[] | undefined => v === undefined || v === null ? [] : Array.isArray(v) && v.every(x => typeof x === 'string') ? v : undefined;
+    const env = Array.isArray(config?.Env) ? config.Env.filter((e): e is string => typeof e === 'string') : undefined;
+    // 段 8 の 1 行（t-vrwz）が、起こす手と env を image の既定と比べる。どれかの形が読めなければ出さない（1 行を組まない）。
+    const entrypoint = strings(config?.Entrypoint);
+    const cmd = strings(config?.Cmd);
+    const user = config?.User ?? '';
+    const workingDir = config?.WorkingDir ?? '';
+    const defaults = env !== undefined && entrypoint !== undefined && cmd !== undefined && typeof user === 'string' && typeof workingDir === 'string' ? { env, entrypoint, cmd, user, workingDir } : undefined;
     return {
       ...(typeof label === 'string' && label !== '' ? { version: label.startsWith('v') ? label : `v${label}` } : {}),
-      ...(Array.isArray(config?.Env) ? { env: config.Env.filter((e): e is string => typeof e === 'string') } : {}),
+      ...(env === undefined ? {} : { env }),
+      ...(defaults === undefined ? {} : { defaults }),
     };
   }
   catch {
@@ -537,22 +548,105 @@ function coreNames(services: Service[]): Map<string, string> {
 /** 新しい版の tag の形（rc などを除く。review-6 の指摘 6）。 */
 const RELEASE_TAG = /^v\d+\.\d+\.\d+$/;
 
+/** 宣言した repo の本体の checkout の、最も新しい release の tag（読めなければ undefined）。 */
+function latestTag(ctx: Context, v: DeclaredVersion): string | undefined {
+  if (v.repo === undefined) return undefined;
+  const tags = ctx.exec('git', ['-C', v.repo, 'tag', '--list', 'v*']);
+  if (tags.status !== 0) return undefined;
+  return tags.stdout.split('\n').map(t => t.trim()).filter(t => RELEASE_TAG.test(t)).sort(compare).at(-1);
+}
+
 /**
  * 版の注（t-cqm7）: 動いている版（tag か image の label）と、宣言した repo の本体の checkout の最も新しい release の tag を比べる。
  * 注だけを出す（打つ手と終了コードは変えない。版は上げない #3）。どちらかが読めなければ何も出さない。
  */
 function versionNoteOf(ctx: Context, v: DeclaredVersion, reference: string): string | undefined {
-  if (v.repo === undefined) return undefined;
   const running = tagVersion(reference) ?? inspectImage(ctx, reference).version;
-  const tags = ctx.exec('git', ['-C', v.repo, 'tag', '--list', 'v*']);
-  if (running === undefined || tags.status !== 0) return undefined;
-  const latest = tags.stdout.split('\n').map(t => t.trim()).filter(t => RELEASE_TAG.test(t)).sort(compare).at(-1);
-  if (latest === undefined) return undefined;
+  const latest = latestTag(ctx, v);
+  if (running === undefined || latest === undefined) return undefined;
   const order = compare(running, latest);
   // tag は image より先に在る（release は tag の push で起きる）ので「通ってから」を添える（review-6 の指摘 4）。
   if (order < 0) return `${v.container}: 動いている ${running}、repo の新しい版 ${latest}（release の workflow が通ってから）。版を上げる: ${v.docs}`;
   if (order > 0) return `${v.container}: 動いている ${running} が、repo（${v.repo}）の tag の最も新しい版 ${latest} より新しい。repo の checkout が古い（git pull して、もう 1 度 roster setup --check）`;
   return undefined;
+}
+
+/** roster を動かす host の platform の architecture（container の platform の字）。 */
+const hostArch = (): string => process.arch === 'x64' ? 'amd64' : process.arch;
+
+/**
+ * 段 8 の、名が 1 つの環境の版を上げる 1 行（t-vrwz）。目当ての版:
+ * - container の名が版の file を持つ名（PinnedName。heptascope）なら、その file の版と digest（registry は読まない）。
+ *   動いている版が file より新しければ、1 行を出さず注だけ（下げる手順は出さない）。repo の tag が file より新しければ、file を先に上げる注。
+ * - ほかは、宣言した repo の最も新しい release の tag と、registry のその tag の digest。版の注が出る時だけ registry を読む。
+ * 1 行は今の container の inspect から組み（declared-run.ts）、組めなければ訳（値は含まない）と頁の注を出す。
+ * undefined は、上げる物が無い時（注も無い）。
+ */
+function declaredUpgrade(ctx: Context, d: Omit<Declared, 'absent'>, v: DeclaredVersion, reference: string): { notes: string[], target?: Target } | undefined {
+  const name = v.container;
+  const image = inspectImage(ctx, reference);
+  const running = tagVersion(reference) ?? image.version;
+  const latest = latestTag(ctx, v);
+  const notes: string[] = [];
+  let target: { version: string, image: string } | undefined;
+  if (isPinnedName(name)) {
+    const pinned = readPinned(ctx.root, name);
+    if (latest !== undefined && compare(latest, pinned.version) > 0) notes.push(`${name}: repo の新しい版 ${latest}。roster の留めはまだ ${pinned.version}（開発の docs の「${name} を上げる時」で roster の .${name}-version を上げてから）`);
+    if (sameImage(ctx.root, name, reference)) return notes.length === 0 ? undefined : { notes };
+    if (running !== undefined && compare(running, pinned.version) > 0) {
+      notes.push(`${name}: roster の留め（${pinned.version}）より新しい版 ${running} で動いている。roster の留めを上げるのが先か見る。下げるなら運用の docs の ${name} の「戻す」を読む（下げる手順は出さない）`);
+      return { notes };
+    }
+    target = { version: pinned.version, image: pinnedImage(ctx.root, name) };
+  }
+  else {
+    if (running === undefined || latest === undefined) return undefined;
+    const order = compare(running, latest);
+    if (order > 0) return { notes: [`${name}: 動いている ${running} が、repo（${v.repo ?? ''}）の tag の最も新しい版 ${latest} より新しい。repo の checkout が古い（git pull して、もう 1 度 roster setup --check）`] };
+    if (order === 0) return undefined;
+    const repo = imageRepo(reference);
+    const read = tagDigest(repo, latest, ctx.exec, ctx.env);
+    if (read.kind !== 'ok') {
+      const why = read.kind === 'index' ? 'index（multi-arch）の digest は読めない' : read.kind === 'missing' ? 'registry にまだ無い（release の workflow が通ってから）' : `registry を読めない（${read.why}）`;
+      return { notes: [`${name}: 動いている ${running}、repo の新しい版 ${latest}。版を上げる 1 行は出さない（${repo}:${latest} の digest: ${why}）。版を上げる: ${v.docs}`] };
+    }
+    target = { version: latest, image: `${repo}:${latest}@${read.digest}` };
+  }
+  const refused = (why: string[]): { notes: string[] } => ({ notes: [...notes, `${name}: 新しい版 ${target?.version ?? ''} が在るが、版を上げる 1 行は出さない（${why.join('・')}）。版を上げる: ${v.docs}`] });
+  if (image.defaults === undefined) return refused(['image の既定（env・Entrypoint・Cmd・User・WorkingDir）が読めない']);
+  const config = inspectConfiguration(ctx, name);
+  if (config === undefined) return refused(['container の inspect が読めない']);
+  const built = declaredRun(config.value, image.defaults, new Set(CARRY_ENV[imageRepo(reference)] ?? []), target.image, hostArch());
+  if (built.kind === 'refused') return refused(built.why);
+  const pinnedRecipe = isPinnedName(name) ? handRecipe(name) : undefined;
+  const recipe = pinnedRecipe ?? declaredRecipe({ env: d.env, docs: v.docs, data: config.data, dns: name.endsWith('.box') });
+  const runningState: Running = { name, reference, env: [], stopped: !config.running, ...(running === undefined ? {} : { version: running }) };
+  return { notes, target: { name, running: runningState, run: built.argv, declared: { label: d.env, version: target.version, image: target.image, recipe } } };
+}
+
+/** 参照から tag と digest を除いた image の名。 */
+function imageRepo(reference: string): string {
+  const name = reference.split('@')[0] ?? '';
+  const slash = name.lastIndexOf('/');
+  const colon = name.lastIndexOf(':');
+  return colon > slash ? name.slice(0, colon) : name;
+}
+
+/** container の inspect の configuration（1 行を組むため。読むだけ）と、動いているか・mount を持つか。 */
+function inspectConfiguration(ctx: Pick<Context, 'exec'>, name: string): { value: unknown, running: boolean, data: boolean } | undefined {
+  const r = exec(ctx, ['inspect', name]);
+  if (r.status !== 0) return undefined;
+  try {
+    const [first] = JSON.parse(r.stdout) as Array<{ status?: { state?: unknown }, configuration?: { mounts?: unknown } }>;
+    if (first?.configuration === undefined) return undefined;
+    const mounts = first.configuration.mounts;
+    // data は volume を持つ物（写しを取る）。bind（鍵の folder など）は host に在るので数えない。
+    const volume = (m: unknown): boolean => typeof m === 'object' && m !== null && typeof (m as { type?: { volume?: unknown } }).type?.volume === 'object';
+    return { value: first.configuration, running: first.status?.state === 'running', data: Array.isArray(mounts) && mounts.some(volume) };
+  }
+  catch {
+    return undefined;
+  }
 }
 
 /**
@@ -578,8 +672,16 @@ function declaredRow(ctx: Context, d: Omit<Declared, 'absent'>): { row: Row, dec
   }
   // 版の注（止まっている物も、inspect で image が分かるので比べる）。
   const versioned = d.version === undefined ? undefined : seen.find(x => x.name === d.version?.container);
-  const note = versioned === undefined || d.version === undefined ? undefined : versionNoteOf(ctx, d.version, versioned.reference);
-  if (note !== undefined) row.notes.push(note);
+  // 名が 1 つの環境は、版を上げる 1 行を組む（t-vrwz）。組めなければ、訳と頁の注。名がいくつもある環境は、今までどおり注だけ。
+  const up = versioned === undefined || d.version === undefined || d.names.length !== 1 ? undefined : declaredUpgrade(ctx, d, d.version, versioned.reference);
+  if (up !== undefined) {
+    row.notes.push(...up.notes);
+    if (up.target !== undefined) row.upgrade = { target: up.target, at: row.notes.length };
+  }
+  else {
+    const note = versioned === undefined || d.version === undefined ? undefined : versionNoteOf(ctx, d.version, versioned.reference);
+    if (note !== undefined) row.notes.push(note);
+  }
   if (missing.length > 0) {
     row.state = '無い（setup は作らない）';
     row.notes.push(`無い: ${missing.join('・')}。宣言した repo の docs の「動かす」で作る（宣言: ${d.label}）。この環境は起こさない`);

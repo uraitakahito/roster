@@ -109,11 +109,7 @@ export function imageDigest(text: string, exec: Exec, env: NodeJS.ProcessEnv = p
   const byDigest = ref.digest === undefined ? undefined : `${ref.repo}@${ref.digest}`;
   // 先に読む物: tag があれば tag（照らすのは tag の今の値）、無ければ digest。
   const first = byTag ?? byDigest ?? '';
-  const config = mkdtempSync(join(tmpdir(), 'roster-image-'));
-  try {
-    writeFileSync(join(config, 'config.json'), ANONYMOUS_CONFIG, { mode: 0o600 });
-    const inspect = (target: string, verbose: boolean): ExecResult =>
-      exec('docker', ['--config', config, 'manifest', 'inspect', ...(verbose ? ['--verbose'] : []), target], { timeout: DOCKER_TIMEOUT_MS });
+  return withAnonymousDocker(exec, (inspect) => {
     const failed = (target: string, r: ExecResult): ImageResult => {
       const f = failureOf(r);
       if (f.kind === 'missing') return { code: IMAGE_EXIT.missing, lines: [`無い: ${target} は registry に在りません（${f.why}）`] };
@@ -165,10 +161,46 @@ export function imageDigest(text: string, exec: Exec, env: NodeJS.ProcessEnv = p
     if (byTag === undefined || ref.digest === undefined) return { code: IMAGE_EXIT.ok, lines };
     if (digest === ref.digest) return { code: IMAGE_EXIT.ok, lines: [...lines, `照らし: 一致（${ref.tag} は今 ${ref.digest} を指しています）`] };
     return { code: IMAGE_EXIT.differ, lines: [...lines, `照らし: 違う（${ref.tag} は今 ${digest} を指しています。付けた digest は ${ref.digest}）`] };
+  });
+}
+
+/** docker manifest inspect を 1 回打つ手（verbose なら --verbose）。 */
+type Inspect = (target: string, verbose: boolean) => ExecResult;
+
+/** 毎回作る匿名の設定の folder で docker manifest inspect を打てるようにし、終わったら folder を消す（keychain の鍵や login を使わせない）。 */
+function withAnonymousDocker<T>(exec: Exec, body: (inspect: Inspect) => T): T {
+  const config = mkdtempSync(join(tmpdir(), 'roster-image-'));
+  try {
+    writeFileSync(join(config, 'config.json'), ANONYMOUS_CONFIG, { mode: 0o600 });
+    return body((target, verbose) => exec('docker', ['--config', config, 'manifest', 'inspect', ...(verbose ? ['--verbose'] : []), target], { timeout: DOCKER_TIMEOUT_MS }));
   }
   finally {
     rmSync(config, { recursive: true, force: true });
   }
+}
+
+/** tag の digest を読んだ結び（roster setup --check の段 8 の 1 行が使う。t-vrwz）。 */
+export type TagDigest =
+  | { kind: 'ok', digest: string }
+  /** index（multi-arch）は、docker manifest inspect が index の digest を出さないので読めない。 */
+  | { kind: 'index' }
+  | { kind: 'missing' | 'unreadable', why: string };
+
+/** `<repo>:<tag>` が今指す digest を registry から読む（読むだけ。imageDigest と同じ匿名の docker）。manifest が 1 つの時だけ digest を返す。 */
+export function tagDigest(repo: string, tag: string, exec: Exec, env: NodeJS.ProcessEnv = process.env): TagDigest {
+  if ((env.DOCKER_AUTH_CONFIG ?? '') !== '') return { kind: 'unreadable', why: 'env に DOCKER_AUTH_CONFIG が立っている（docker がその鍵を registry に送りうるので、打たない）' };
+  const target = `${repo}:${tag}`;
+  return withAnonymousDocker(exec, (inspect): TagDigest => {
+    const plain = inspect(target, false);
+    if (plain.status !== 0) return failureOf(plain);
+    const parsed = parseJson<Index>(plain.stdout);
+    if (parsed === undefined) return { kind: 'unreadable', why: `${target} の manifest が JSON でない` };
+    if (Array.isArray(parsed.manifests)) return { kind: 'index' };
+    const detail = inspect(target, true);
+    if (detail.status !== 0) return failureOf(detail);
+    const digest = parseJson<Verbose>(detail.stdout)?.Descriptor?.digest;
+    return digest !== undefined && DIGEST.test(digest) ? { kind: 'ok', digest } : { kind: 'unreadable', why: `${target} の manifest から digest を読めない` };
+  });
 }
 
 function parseJson<T>(text: string): T | undefined {

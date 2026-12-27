@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { ANONYMOUS_CONFIG, DOCKER_TIMEOUT_MS, imageDigest, parseImageRef } from '../src/commands/image.ts';
+import { ANONYMOUS_CONFIG, DOCKER_TIMEOUT_MS, imageDigest, parseImageRef, tagDigest } from '../src/commands/image.ts';
 import type { Exec, ExecOptions, ExecResult } from '../src/exec.ts';
 import { TpmError } from '../src/skill-sets.ts';
 
@@ -165,5 +165,22 @@ describe('roster image digest', () => {
   test('manifest が JSON でない・verbose から digest を読めない時は 1', () => {
     expect(imageDigest('nats:2', fakeDocker({ 'nats:2': ok('not json') }).exec).code).toBe(1);
     expect(imageDigest('nats:2', fakeDocker({ 'nats:2': ok(singlePlain), 'v nats:2': ok('{"Descriptor":{}}') }).exec).code).toBe(1);
+  });
+});
+
+describe('tagDigest（setup の段 8 の 1 行。t-vrwz）', () => {
+  test('manifest 1 つなら digest を返す。打つのは imageDigest と同じ匿名の docker', () => {
+    const { exec, calls } = fakeDocker({ 'ghcr.io/o/x:v1': ok(singlePlain), 'v ghcr.io/o/x:v1': ok(single(D1)) });
+    expect(tagDigest('ghcr.io/o/x', 'v1', exec, {})).toEqual({ kind: 'ok', digest: D1 });
+    expect(calls.every(c => c.args[0] === '--config' && c.config === ANONYMOUS_CONFIG)).toBe(true);
+  });
+
+  test('index・無い・読めない・DOCKER_AUTH_CONFIG を分ける', () => {
+    expect(tagDigest('nats', '2', fakeDocker({ 'nats:2': ok(index(ARM)) }).exec, {})).toEqual({ kind: 'index' });
+    expect(tagDigest('ghcr.io/o/x', 'v9', fakeDocker({ 'ghcr.io/o/x:v9': fail('manifest unknown') }).exec, {}).kind).toBe('missing');
+    expect(tagDigest('ghcr.io/o/x', 'v1', fakeDocker({ 'ghcr.io/o/x:v1': fail('denied') }).exec, {}).kind).toBe('unreadable');
+    const { exec, calls } = fakeDocker({});
+    expect(tagDigest('ghcr.io/o/x', 'v1', exec, { DOCKER_AUTH_CONFIG: '{}' }).kind).toBe('unreadable');
+    expect(calls).toEqual([]);
   });
 });
