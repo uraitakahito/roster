@@ -708,9 +708,9 @@ describe('roster watch run', () => {
     expect(s.asked[0]).toBe('gh run view 123 --repo o/r --json workflowName,status,conclusion,event,createdAt,url,headSha');
   });
 
-  test('画面から写した job の URL でも回の id を読む', async () => {
+  test('画面から写した job の URL（前後の空白・--repo の大文字も）でも回の id を読む', async () => {
     const s = member({ 'run view': [run('completed', 'success')] });
-    expect((await watchRun(s.ctx, `${RUN}/job/7`)).code).toBe(WATCH_EXIT.passed);
+    expect((await watchRun(s.ctx, ` ${RUN}/job/7 `, { repo: 'O/R' })).code).toBe(WATCH_EXIT.passed);
     expect(s.asked[0]).toContain('gh run view 123 --repo o/r');
   });
 

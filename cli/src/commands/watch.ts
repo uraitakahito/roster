@@ -386,11 +386,13 @@ export function watchTag(ctx: Context, tag: string, options: WatchOptions & { re
 const RUN_URL = /^https:\/\/github\.com\/([^/\s]+\/[^/\s]+)\/actions\/runs\/(\d+)(?:[/?#].*)?$/;
 
 /** 回の id か URL と --repo から、見張る repo と回の id を決める。URL と --repo の repo が違えば断る。 */
-function runOf(run: string, repo: string | undefined): { repo: string, id: number } {
+function runOf(given: string, repo: string | undefined): { repo: string, id: number } {
+  const run = given.trim();
   const m = RUN_URL.exec(run);
   if (m !== null) {
     const fromUrl = m[1] as string;
-    if (repo !== undefined && repoOf(repo) !== fromUrl) throw new TpmError(`回の URL の repo（${fromUrl}）と --repo（${repo}）が違います。どちらかに揃えてください`);
+    // GitHub の owner・repo の名は、大文字と小文字を分けない。
+    if (repo !== undefined && repoOf(repo).toLowerCase() !== fromUrl.toLowerCase()) throw new TpmError(`回の URL の repo（${fromUrl}）と --repo（${repo}）が違います。どちらかに揃えてください`);
     return { repo: fromUrl, id: Number(m[2]) };
   }
   if (!/^\d+$/.test(run)) throw new TpmError(`回の id（数）か回の URL（https://github.com/<owner>/<repo>/actions/runs/<id>）を書いてください: ${run}`);
