@@ -86,8 +86,27 @@ describe('roster watch log', () => {
   test('Actions でない check は、log を読めないと書く。落ちた物が無ければ 1 行', () => {
     const other = member({ 'pr checks': ok([{ name: 'codecov', bucket: 'fail', link: 'https://codecov.io/x' }]) });
     expect(watchLog(other.ctx, PR)[2]).toBe('GitHub Actions の job でないので、log は読めない（check の URL を開く）');
-    const green = member({ 'pr checks': ok([{ name: 'test', bucket: 'pass', link: JOB7 }]) });
+    const green = member({ 'pr checks': ok([{ name: 'test', bucket: 'pass', link: JOB7 }]), 'pr view': ok({ state: 'OPEN' }) });
     expect(watchLog(green.ctx, PR)).toEqual(['落ちた job は無い（pr）']);
+    expect(green.asked).toContain(`pr view ${PR} --json state`);
+  });
+
+  test('pr の側で落ちた物が無く、PR が merge 済みなら、main を付けて読めと足す（main を付け忘れた subagent に気づかせる。t-7ts3・台帳 #2636）', () => {
+    const merged = member({ 'pr checks': ok([{ name: 'test', bucket: 'pass', link: JOB7 }]), 'pr view': ok({ state: 'MERGED' }) });
+    expect(watchLog(merged.ctx, PR)).toEqual(['落ちた job は無い（pr。PR は merge 済み。merge の後の main の workflow の落ちなら main を付けて読む）']);
+  });
+
+  test('merge 済みかを読めない時（gh が落ちる・JSON でない）は、元の「落ちた job は無い（pr）」のまま（誤りにしない）', () => {
+    for (const answer of [{ status: 1, stdout: '', stderr: 'HTTP 502' }, text('not json')]) {
+      const s = member({ 'pr checks': ok([{ name: 'test', bucket: 'pass', link: JOB7 }]), 'pr view': answer });
+      expect(watchLog(s.ctx, PR)).toEqual(['落ちた job は無い（pr）']);
+    }
+  });
+
+  test('--job で名指して見当たらない時は、merge 済みかを読まない', () => {
+    const s = member({ 'pr checks': ok([{ name: 'test', bucket: 'pass', link: JOB7 }]) });
+    expect(watchLog(s.ctx, PR, { job: 9 })).toEqual(['job 9 は、落ちた job の中に無い（pr）']);
+    expect(s.asked.some(a => a.startsWith('pr view'))).toBe(false);
   });
 
   test('main: roster watch main と同じく、PR の回を外し、workflow ごとにいちばん新しい回だけを見る（流し直して通った前の落ちた回・取り消しは読まない）', () => {
