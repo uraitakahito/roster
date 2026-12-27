@@ -12,6 +12,7 @@ import { CLIS } from '../protocol.ts';
 import { assertOwnTeam, isAlive, isRepoMember, isStaffKey, readRole, repoMemberKeys, requireRole, staffKey, subjectOfStaffKey, writeRole } from '../roster.ts';
 import { TpmError } from '../skill-sets.ts';
 import { sentLog } from '../renamed.ts';
+import { boxedIds, minutesSince } from './stale-mail.ts';
 import { hasMemberRole, keyOf } from '../self.ts';
 
 /** 時刻の字（ISO）を、月日と時分にする。 */
@@ -19,7 +20,7 @@ const short = (iso: string): string => iso.slice(5, 16).replace('T', ' ');
 const minutes = (from: string, to: string): number => Math.round((Date.parse(to) - Date.parse(from)) / 60000);
 
 /** 頼み 1 件の行。 */
-function line(ctx: Context, r: Review): string {
+function line(ctx: Context, r: Review, boxed: Map<string, string> = new Map()): string {
   // 見るメンバー: repo のメンバーの頼みは親の課題の Tech Lead メンバー、ほかは、その課題の Staff Engineer メンバー。
   const member = r.reviewer === 'tech-lead' ? (r.lead === undefined ? undefined : readRole(ctx, r.lead)) : readRole(ctx, staffKey(r.key));
   const lead = r.reviewer === 'tech-lead';
@@ -31,7 +32,10 @@ function line(ctx: Context, r: Review): string {
       ? '渡したが、レビューのメンバーがもう居ない'
       : earlier
         ? (lead ? '前の回の Tech Lead メンバーに渡した。今の回には roster hello が並べる' : '前の回の Staff Engineer メンバーに渡した')
-        : lead ? 'Tech Lead メンバーが見ている' : 'Staff Engineer メンバーが見ている';
+        : r.ask !== undefined && boxed.has(r.ask)
+          // 頼みのメッセージが受け箱に残っている: 見るメンバーに届いていない（t-6294）。
+          ? `${lead ? 'Tech Lead メンバー' : 'Staff Engineer メンバー'}に届いていない・${minutesSince(ctx, boxed.get(r.ask) ?? '')} 分`
+          : lead ? 'Tech Lead メンバーが見ている' : 'Staff Engineer メンバーが見ている';
   const state = `${r.verdict !== undefined ? VERDICTS[r.verdict] : `まだ（${waiting}）`}${r.escalatedAt === undefined ? '' : '・TPM メンバーに上げた'}`;
   const when = `${short(r.askedAt)} に頼んだ${r.reviewedAt === undefined ? '' : `・${minutes(r.askedAt, r.reviewedAt)} 分で返った`}`;
   return [`#${r.n}`, r.key, state, r.url, when, ...(r.page === undefined ? [] : [r.page])].join('  ');
@@ -48,7 +52,7 @@ function resultKeys(ctx: Context, since: string): string[] {
  * 終わりに、初めての頼みより後に結果の【done】を出した課題のうち、レビューを 1 度も頼んでいない課題を数える（頼む時を見直す材料。
  * レビューの仕組みが入る前の課題は数えない）。key があれば、その課題の頼みだけ。
  */
-export function reviewList(ctx: Context, options: { key?: string }): string[] {
+export function reviewList(ctx: Context, options: { key?: string, boxed?: Map<string, string> }): string[] {
   const all = readReviews(ctx);
   // 課題の Key で絞ると、その課題の Tech Lead メンバーが起こした repo のメンバー（閉じたメンバーも）の頼みも出す。
   const keys = options.key === undefined ? undefined : new Set([options.key, ...repoMemberKeys(ctx, options.key)]);
@@ -56,7 +60,7 @@ export function reviewList(ctx: Context, options: { key?: string }): string[] {
   if (reviews.length === 0) return [options.key === undefined ? 'レビューの頼みは無い' : `${options.key} のレビューの頼みは無い`];
   const count = (v: Verdict): number => reviews.filter(r => r.verdict === v).length;
   const counts = (Object.keys(VERDICTS) as Verdict[]).map(v => `${VERDICTS[v]} ${count(v)}`).join('・');
-  const lines = [...reviews.map(r => line(ctx, r)), `頼み ${reviews.length} 件: ${counts}・まだ ${reviews.filter(r => r.verdict === undefined).length}・TPM メンバーに上げた ${reviews.filter(r => r.escalatedAt !== undefined).length}`];
+  const lines = [...reviews.map(r => line(ctx, r, options.boxed)), `頼み ${reviews.length} 件: ${counts}・まだ ${reviews.filter(r => r.verdict === undefined).length}・TPM メンバーに上げた ${reviews.filter(r => r.escalatedAt !== undefined).length}`];
   if (options.key !== undefined) return lines;
   const asked = new Set(all.map(r => r.key));
   const results = resultKeys(ctx, all[0]?.askedAt ?? '');
@@ -139,7 +143,12 @@ export function registerReview(program: Command, print: (lines: string[]) => voi
   const review = program.command('review').description('レビューの頼みと判定を読む（頼むのは roster ask review、返すのは roster report review）');
   review.command('list').description('頼みごとの行と、合わせた数（頼んだ回数・判定ごとの数・レビューを頼んでいない課題）')
     .option('--key <Key>', 'その課題の頼みだけ')
-    .action((options: { key?: string }) => print(reviewList(createContext(), options)));
+    .action(async (options: { key?: string }) => {
+      const ctx = createContext();
+      // 判定の返っていない頼みがあれば、受け箱に残っている id を 1 度読む（届いていない頼みを見分ける。t-6294）。
+      const open = readReviews(ctx).some(r => r.verdict === undefined && r.ask !== undefined);
+      print(reviewList(ctx, { ...options, boxed: open ? await boxedIds(ctx) : new Map() }));
+    });
   review.command('allow <番号>').description('（役割の無い session）メンバーが上げた「Needs changes」を、受けずに進めると決めた事を書き、レビューのページを「決まった」にする（roster pr merge が通す）')
     .requiredOption('--note <決めたこと>', '決めたこと')
     .option('--url <ページ>', '決めたことを書いたページ')

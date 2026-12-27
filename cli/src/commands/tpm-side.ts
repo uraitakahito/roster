@@ -28,7 +28,8 @@ import { castlistHello, closeLaunch, sweep } from './castlist.ts';
 import { mcpWarning, probeAll, memberServers } from '../mcp.ts';
 import { startIssue } from './issue.ts';
 import { issueCopy, launch, roleDefaults } from './launch.ts';
-import { clearMember, seenOfRole, tidyMail } from './mail.ts';
+import { clearMember, nameOfRole, seenOfRole, tidyMail } from './mail.ts';
+import { hourMinute, minutesSince, staleMail, stuckByName } from './stale-mail.ts';
 import { reviveStoppedStaff } from './codex-stopped.ts';
 import { pushLaunch, tidyUsage } from './usage.ts';
 import { assertBriefAsks, assertRead, assertSettled, brief, briefCause, issueCopyLine, recordLaunchAsk } from './messages.ts';
@@ -91,11 +92,13 @@ export async function tpmHello(ctx: Context, options: { model?: string, effort?:
   // 組織の片付けは、組織の上の TPM 側の行だけがする（部下の TPM メンバーと競らないように。t-wr54 の決め事 11）。
   const sweeps = sweepsOrg(ctx);
   const mail = sweeps ? [...await tidyMail(ctx, { sweep: true }), ...sweepStatus(ctx)] : [];
+  // 届かない頼みの見回り（部下の TPM メンバーは自分の班の行だけ、Director は組織のみな。名乗る時はいつも見る。t-6294・台帳 #2708）。
+  const stale = await staleMail(ctx, { sweep: true });
   // まだ送っていないセッションのトークンの数を、castlist へ取り込む（1 時間に 1 度。誤りでも止めない）。Codex CLI の会話の記録の読めない所を台帳に書いたら、その行を出す。
   const usage = sweeps ? await tidyUsage(ctx) : [];
   // Codex の枠切れで止まったレビューのメンバーを起こし直す（t-a7ub）。
   const revived = await reviveStoppedStaff(ctx);
-  return [...greeting, `TPM メンバーの宛先: ${address}`, ...painted, ...configLines(ctx), ...legacy, ...mail, ...usage, ...revived, ...await roles(ctx)];
+  return [...greeting, `TPM メンバーの宛先: ${address}`, ...painted, ...configLines(ctx), ...legacy, ...mail, ...stale, ...usage, ...revived, ...await roles(ctx)];
 }
 
 /** 既定で埋めた値には「（既定）」を付ける（設定に書いた値と見分けるため）。 */
@@ -182,6 +185,8 @@ export async function roles(ctx: Context): Promise<string[]> {
   catch (e) {
     if (!(e instanceof TpmError)) throw e;
   }
+  // 受け箱に 15 分より長く残っている物（届いていない）を、行ごとに出す（t-6294）。配りの口が応えなければ出さない。
+  const stuck = await stuckByName(ctx);
   return ['名簿:', ...records.map((r) => {
     const tool = r.address?.split(':', 1)[0] ?? '';
     if (r.address !== undefined && !listed.has(r.address) && !down.has(tool)) {
@@ -204,7 +209,10 @@ export async function roles(ctx: Context): Promise<string[]> {
           ? `消えた（居場所が無い。${r.subject ?? ''} の Tech Lead メンバーが roster member add で起こし直すか、roster member close で名簿から消す）`
           : '消えた（居場所が無い。roster assign で起こし直すか、roster close で名簿から消す）';
     const where = alive ? `${r.address}（${wait ?? '状態なし'}）` : unknown === undefined ? gone : `${r.address}（居るか分からない。道具が答えない: ${unknown}）`;
-    return `- ${r.key}  ${r.title}  ${where}${r.dismissed ? `  dismiss 済み（${r.dismissed === 'handover' ? '交代' : '終わり'}）` : ''}${r.brief ? `  依頼書: ${r.brief}` : ''}${r.issuePage ? `  課題の写し: ${r.issuePage}` : ''}`;
+    const name = nameOfRole(r);
+    const box = name === undefined ? undefined : stuck.get(name);
+    const late = box === undefined ? '' : `  届いていない ${box.n} 通（最も古い ${hourMinute(box.oldest)}・${minutesSince(ctx, box.oldest)} 分）`;
+    return `- ${r.key}  ${r.title}  ${where}${late}${r.dismissed ? `  dismiss 済み（${r.dismissed === 'handover' ? '交代' : '終わり'}）` : ''}${r.brief ? `  依頼書: ${r.brief}` : ''}${r.issuePage ? `  課題の写し: ${r.issuePage}` : ''}`;
   }), ...swept, ...lastAuditLine(ctx), ...openLine(ctx)];
 }
 

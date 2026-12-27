@@ -897,7 +897,7 @@ export async function mailRecopy(ctx: Context, options: { state: string, dryRun?
 }
 
 /** 名簿の行（か組）の、配りの受け手の名。作れない組（長い）なら undefined。 */
-function nameOfRole(role: Pick<RoleRecord, 'key' | 'role' | 'launch'> | Party): Recipient | undefined {
+export function nameOfRole(role: Pick<RoleRecord, 'key' | 'role' | 'launch'> | Party): Recipient | undefined {
   try {
     return recipientName('role' in role ? partyOf(role) : role);
   }

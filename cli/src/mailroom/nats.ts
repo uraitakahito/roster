@@ -430,6 +430,11 @@ export class NatsMailroom implements Mailroom {
     return out;
   }
 
+  async inBoxes(): Promise<Stored[]> {
+    const head = `roster.${this.space}.msg.`;
+    return (await this.scan(`${head}>`)).map(m => this.fromStored(m.subject.slice(head.length), m));
+  }
+
   async outstanding(): Promise<Set<string>> {
     return new Set((await this.scan(`roster.${this.space}.msg.>`)).map(m => m.header.get('Nats-Msg-Id')));
   }

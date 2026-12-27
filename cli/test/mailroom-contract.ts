@@ -215,6 +215,8 @@ export function mailroomContract(name: string, bench: () => Bench | Promise<Benc
       await x.put(letter(to, 'a'));
       await b.pass(200);
       expect([...await y.outstanding()].filter(id => id.startsWith(to))).toEqual([`${to}-a`]);
+      // 残っている物の中身も、受け手の名と置いた時刻を持って読める（t-6294）。
+      expect((await y.inBoxes()).filter(s => s.to === to).map(s => s.id)).toEqual([`${to}-a`]);
       await b.pass(SHORT_LIMITS.undeliveredTtlMs + 1500);
       expect(await y.counts(to)).toEqual({ waiting: 0, held: 0 });
       expect(await y.take(to, ALL)).toEqual([]);
