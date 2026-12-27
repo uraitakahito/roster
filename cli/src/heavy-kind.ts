@@ -1,0 +1,107 @@
+// 手で流す重い命令の型の表（t-mjns の段 1）。`roster heavy run` が流してよい命令かを決め、段 1 の PR 3 では guard が素で打った物を止めるのに使う。
+// 表は protocol.md の「roster を動かす環境の負荷」の一覧（cargo・vitest・Playwright・gen の script・CPU負荷が高い build）と、
+// roster push の数え（push-wait.ts の CARGO_SUBCOMMANDS）に揃える。撮り（共有の口を開く roster chrome run・start）は roster の命令なので、ここでは見ず、
+// roster chrome の中で数える。字で見るので、当たらない形（`pnpm run <test でない名>` の中身・Makefile・並べない script）は素通りする（guard と同じく「うっかり」まで）。
+import { walkPrefix } from './guard.ts';
+import { cargoBuilds } from './push-wait.ts';
+import { rawCommands, SHELLS } from './shell.ts';
+
+/** 型の種。本数と回数を数える単位（30 分の回数は種を合わせて数える）。 */
+export type RunKind = 'cargo' | 'vitest' | 'playwright' | 'image' | 'script';
+
+/** 語の名（path の最後の節）。 */
+const nameOf = (word: string | undefined): string => (word ?? '').split('/').at(-1) ?? '';
+
+/** package の bin を動かす道具（`npx vitest`・`pnpm exec vitest`）。 */
+const PACKAGE_RUNNERS = new Set(['npx', 'pnpx', 'bunx', 'pnpm', 'npm', 'yarn']);
+/** PACKAGE_RUNNERS の、bin の前に置く小命令。 */
+const RUNNER_WORDS = new Set(['exec', 'dlx', 'x']);
+/** PACKAGE_RUNNERS の、値を次の語に取る旗（`pnpm --filter cli test`・`pnpm -C cli test`）。 */
+const RUNNER_VALUE_FLAGS = new Set(['-C', '--dir', '--filter', '-F', '--prefix', '-w', '--workspace', '-p', '--package']);
+
+/** script の path を比べる形（頭の `./` を外す）。 */
+const scriptPath = (word: string): string => word.replace(/^(?:\.\/)+/, '');
+
+/** 旗とその値を飛ばした、初めの旗でない語の位置（無ければ words.length）。 */
+function firstPlain(words: string[], from: number, values: Set<string>): number {
+  let k = from;
+  while (k < words.length) {
+    const w = words[k] ?? '';
+    if (!w.startsWith('-')) return k;
+    k += values.has(w) ? 2 : 1;
+  }
+  return k;
+}
+
+/** bin の名と、その後ろの語から、型の種を決める（`vitest …`・`playwright test …`）。 */
+function binKind(name: string, rest: string[]): RunKind | undefined {
+  if (name === 'vitest' || name === 'vitest.mjs') return 'vitest';
+  if (name === 'playwright' && rest.find(w => !w.startsWith('-')) === 'test') return 'playwright';
+  return undefined;
+}
+
+/**
+ * 単純な命令（書いたままの語。前置き・頭の代入は walkPrefix で辿る）の型の種。当たらなければ undefined。
+ * scripts は repo の設定に並べた重い script の path（worktree の根からの相対。段 1 の PR 2 で読む。無ければ空）。
+ */
+export function runKindOf(words: string[], scripts: readonly string[] = []): RunKind | undefined {
+  const { at } = walkPrefix(words);
+  const name = nameOf(words[at]);
+  const rest = words.slice(at + 1);
+  if (name === 'cargo') return cargoBuilds(rest) ? 'cargo' : undefined;
+  if (name === 'container') return rest[0] === 'build' ? 'image' : undefined;
+  const bin = binKind(name, rest);
+  if (bin !== undefined) return bin;
+  if (name === 'node' && rest[0] !== undefined && (nameOf(rest[0]) === 'vitest.mjs' || rest[0].includes('/node_modules/vitest/'))) return 'vitest';
+  if (PACKAGE_RUNNERS.has(name)) {
+    const k = firstPlain(rest, 0, RUNNER_VALUE_FLAGS);
+    const word = rest[k];
+    if (word === undefined) return undefined;
+    // pnpm test・npm test・pnpm run test・npm t（package の test の script。roster の repo では vitest）。
+    if (word === 'test' || word === 't') return name === 'npx' || name === 'pnpx' || name === 'bunx' ? undefined : 'vitest';
+    if (word === 'run' && rest[firstPlain(rest, k + 1, RUNNER_VALUE_FLAGS)] === 'test') return 'vitest';
+    const binAt = RUNNER_WORDS.has(word) ? firstPlain(rest, k + 1, RUNNER_VALUE_FLAGS) : k;
+    return binKind(nameOf(rest[binAt]), rest.slice(binAt + 1));
+  }
+  const listed = new Set(scripts.map(scriptPath));
+  if (listed.size === 0) return undefined;
+  if (listed.has(scriptPath(words[at] ?? ''))) return 'script';
+  if (SHELLS.has(name)) {
+    const file = rest.find(w => !w.startsWith('-'));
+    if (file !== undefined && listed.has(scriptPath(file))) return 'script';
+  }
+  return undefined;
+}
+
+/** `sh -c '<字>'`・`bash -lc '<字>'` の形なら、その字（shell の -c に渡す字）。違えば undefined。 */
+export function shellScriptOf(words: string[]): string | undefined {
+  const { at } = walkPrefix(words);
+  if (!SHELLS.has(nameOf(words[at]))) return undefined;
+  for (let k = at + 1; k < words.length; k++) {
+    const w = words[k] ?? '';
+    if (!w.startsWith('-')) return undefined;
+    if (/^-[a-zA-Z]*c[a-zA-Z]*$/.test(w)) return words[k + 1];
+  }
+  return undefined;
+}
+
+/** heavy run が流す命令（argv）の読み。kind は型の種、simple は単純な命令 1 つか（`sh -c` の中も 1 つか）。 */
+export interface RunShape {
+  kind: RunKind | undefined
+  /** 単純な命令 1 つか（`sh -c '<字>'` なら、その字が単純な命令 1 つか）。 */
+  simple: boolean
+  /** 種を決めた語（`sh -c` なら中の語）。 */
+  words: string[]
+}
+
+/**
+ * heavy run に渡された argv を読む。argv は shell を通らずにそのまま動かすので、argv 自体は単純な命令 1 つ。
+ * `sh -c '<字>'` の形は中を開き、中が単純な命令 1 つの時だけ simple（2 つ以上をまとめると、長さと数えが 1 回にまとまるため。plan-3 の review-4 の提案 2）。
+ */
+export function readRun(argv: string[], scripts: readonly string[] = []): RunShape {
+  const script = shellScriptOf(argv);
+  if (script === undefined) return { kind: runKindOf(argv, scripts), simple: true, words: argv };
+  const inner = rawCommands(script);
+  const words = inner[0] ?? [];
+  return { kind: inner.length === 1 ? runKindOf(words, scripts) : undefined, simple: inner.length === 1, words };
+}

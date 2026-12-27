@@ -19,6 +19,21 @@ export const MAX_MINUTES = 60;
  * 線の持ち主は DevOps Engineer メンバーで、命令は字に添えるだけで判じない。替える時は protocol.md と同じ PR で替える（t-9eh8）。
  */
 export const LOAD_LIMIT = 50;
+// メンバーの側の線（t-mjns。`roster heavy run` と、共有の口を開く撮りが当てる）。持ち主は LOAD_LIMIT と同じく DevOps Engineer メンバーで、
+// 替える時は protocol.md の「roster を動かす環境の負荷」と同じ PR で替える（試験が protocol.md の字と照らす）。
+// 道具が当てるのは、メンバーが自分に当てていた線（始める 50・短い物の線・同時 1 本）だけで、許す・待たせるの判じは heavy permit・hold に残る（R20）。
+/** 短い物の 1 回の長さの上限（秒）。前の回がこれより短い時だけ、許し無しで流せる。 */
+export const SHORT_SECONDS = 60;
+/** 短い物を数える窓（分）。 */
+export const SHORT_WINDOW_MINUTES = 30;
+/** 窓の内に流せる短い物の回数（種を合わせて・Key ごと。撮りも入る）。 */
+export const SHORT_COUNT = 3;
+/** 短い物を流してよい 1 分の load の上限（これ以上なら流さない）。 */
+export const SHORT_LOAD = 20;
+/** push の外で手で流す同じ種（cargo・vitest など）の、同時の本数の上限（ほかの物がこの数以上なら流さない。push の中の HEAVY_LIMIT とは別の線）。 */
+export const HAND_LIMIT = 1;
+/** 終わりの行の無い回を、流れている物と見る長さ（分）。許しの上限に余りを足した長さ。過ぎたら終わった物（長さ不明）と読む。 */
+export const RUNNING_MAX_MINUTES = 90;
 /** 先の枠を約束できる長さ（時間）。日や年を打ち違えた始まりを断る。 */
 export const MAX_AHEAD_HOURS = 24;
 /** 鍵が空くのを待つ長さ（ms）。鍵を持つのは読み書きの間だけなので、ふつうはすぐ空く。 */
@@ -45,6 +60,11 @@ export interface Permit {
    * 印を付けるのは DevOps Engineer メンバーで、push を止めるべき枠（e2e 一式など）を許す時に `heavy permit --holds-pushes` で付ける。
    */
   holdsPushes?: true
+  /**
+   * 素で打つ印（t-mjns）。枠の間だけ、guard は素で打った重い命令（cargo・vitest など）を止めずに通す（roster heavy run が落ちて流せない時の逃げ道）。
+   * 印を付けるのは DevOps Engineer メンバーで、`heavy permit --raw` で付ける。メンバーが自分で外す旗は作らない。
+   */
+  raw?: true
 }
 
 /** 記録の file を置く folder: 状態の folder の親（本番は ~/.local/state/roster）。$ROSTER_STATE を一時の folder にした試験は、記録も鍵も一時の folder に閉じる。 */
@@ -60,8 +80,14 @@ const ROW = /^- (\S+) 〜 (\S+) \| (.*?) \| (.*?) \| (.*)$/;
  */
 export const HOLDS_PUSHES_MARK = ' | push を待たせる';
 
+/**
+ * 素で打つ印の、行の終わりの字（push を待たせる印と並べる時は、その前に置く: `… | 何を | 素で打つ | push を待たせる`）。
+ * 前の版の読み手は、push を待たせる印と同じく「何を」の続きに読み、行の形は崩れない。
+ */
+export const RAW_MARK = ' | 素で打つ';
+
 /** 許しを記録の 1 行にする。 */
-export const permitRow = (p: Permit): string => `- ${p.from} 〜 ${p.until} | ${p.project} | ${p.key} | ${p.what}${p.holdsPushes === true ? HOLDS_PUSHES_MARK : ''}`;
+export const permitRow = (p: Permit): string => `- ${p.from} 〜 ${p.until} | ${p.project} | ${p.key} | ${p.what}${p.raw === true ? RAW_MARK : ''}${p.holdsPushes === true ? HOLDS_PUSHES_MARK : ''}`;
 
 /** 秒までの UTC の時刻（`2026-12-23T13:41:00Z`。手で書いていた行と同じ形）。 */
 const stamp = (date: Date): string => `${date.toISOString().slice(0, 19)}Z`;
@@ -122,7 +148,9 @@ export function readPermits(dir: string): { permits: Permit[], bad: string[] } {
     if (from === undefined || until === undefined || project === undefined || key === undefined || what === undefined || start === undefined || end === undefined || end <= start) bad.push(line);
     else {
       const marked = what.endsWith(HOLDS_PUSHES_MARK);
-      permits.push({ from, until, project: project.trim(), key: key.trim(), what: (marked ? what.slice(0, -HOLDS_PUSHES_MARK.length) : what).trim(), ...(marked ? { holdsPushes: true as const } : {}) });
+      const rest = marked ? what.slice(0, -HOLDS_PUSHES_MARK.length) : what;
+      const raw = rest.endsWith(RAW_MARK);
+      permits.push({ from, until, project: project.trim(), key: key.trim(), what: (raw ? rest.slice(0, -RAW_MARK.length) : rest).trim(), ...(raw ? { raw: true as const } : {}), ...(marked ? { holdsPushes: true as const } : {}) });
     }
   }
   return { permits, bad };
@@ -142,13 +170,18 @@ function writePermits(dir: string, permits: Permit[]): void {
  * 鍵が空いていても run を動かさずに止まる（待つ間に空いた鍵・持ち主の居ない鍵を片付けた後も同じ）。
  */
 export function withPermitsLock<T>(dir: string, run: () => T, waitMs = LOCK_WAIT_MS): T {
+  return withDirLock(dir, PERMITS_LOCK, '許しの記録', run, waitMs);
+}
+
+/** withPermitsLock の中身: dir の中の name の鍵を取って run を動かし、手放す（heavy-runs.ts の流した記録の鍵も同じ形。what は誤りの字に出す記録の名）。 */
+export function withDirLock<T>(dir: string, name: string, what: string, run: () => T, waitMs = LOCK_WAIT_MS): T {
   mkdirSync(dir, { recursive: true });
-  const lock = join(dir, PERMITS_LOCK);
+  const lock = join(dir, name);
   const owner = newLockOwner();
   const deadline = Date.now() + waitMs;
   let holder = 'ほかの命令が持っていた';
   for (let tries = 0; ; tries++) {
-    if (tries > 0 && Date.now() >= deadline) throw new TpmError(`許しの記録の鍵（${lock}）を、${waitMs} ms の内に取れませんでした（${holder}）。何も書いていません。少し待って、同じ命令を打ち直してください`);
+    if (tries > 0 && Date.now() >= deadline) throw new TpmError(`${what}の鍵（${lock}）を、${waitMs} ms の内に取れませんでした（${holder}）。何も書いていません。少し待って、同じ命令を打ち直してください`);
     if (tryTakeLock(lock, owner, String(process.pid))) break;
     const held = lockHolder(lock);
     // 今消えた・空（持ち主が手放す途中）なら、すぐ取り直す。
@@ -193,7 +226,7 @@ export type PermitResult = { kind: 'given', permit: Permit } | { kind: 'busy', h
  * 重なれば何も書かずに busy を返す。同じ時に何人が打っても、重なる枠で given が返るのは 1 人だけ。
  * 今より前の start は断る: 消した枠と同じ始まりで許し直せると、打ち直した end が後の許しを消しうる（removePermit）。
  */
-export function givePermit(dir: string, ask: { project: string, key: string, what: string, minutes: number, start?: number, holdsPushes?: boolean }, now: () => Date, waitMs = LOCK_WAIT_MS): PermitResult {
+export function givePermit(dir: string, ask: { project: string, key: string, what: string, minutes: number, start?: number, holdsPushes?: boolean, raw?: boolean }, now: () => Date, waitMs = LOCK_WAIT_MS): PermitResult {
   return withPermitsLock(dir, () => {
     const { permits, bad } = readPermits(dir);
     requireReadable(dir, bad);
@@ -208,7 +241,7 @@ export function givePermit(dir: string, ask: { project: string, key: string, wha
     const live = permits.filter(p => permitOpen(p, at));
     const holding = overlapping(live, start, length);
     if (holding.length > 0) return { kind: 'busy', holding, free: stamp(new Date(nextFree(live, start, length))) };
-    const permit: Permit = { from: stamp(new Date(start)), until: stamp(new Date(start + length)), project: ask.project, key: ask.key, what: ask.what, ...(ask.holdsPushes === true ? { holdsPushes: true as const } : {}) };
+    const permit: Permit = { from: stamp(new Date(start)), until: stamp(new Date(start + length)), project: ask.project, key: ask.key, what: ask.what, ...(ask.raw === true ? { raw: true as const } : {}), ...(ask.holdsPushes === true ? { holdsPushes: true as const } : {}) };
     writePermits(dir, [...live, permit].sort((a, b) => Date.parse(a.from) - Date.parse(b.from)));
     return { kind: 'given', permit };
   }, waitMs);
