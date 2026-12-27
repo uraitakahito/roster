@@ -420,7 +420,8 @@ describe('撮りの数え（共有の口を開く run・start。t-mjns の段 1 
     const ctx = world().role('t-x', 'file:x');
     const ops = { ...fakeOps(), shot: shot() };
     for (let i = 0; i < 3; i += 1) expect((await chromeRun(ctx, ['--screenshot=/tmp/a.png', 'http://127.0.0.1:8801/x.html'], { bin: '/x/chromium' }, ops)).status).toBe(0);
-    expect(runsOf(ctx).map(l => (JSON.parse(l) as { type: string }).type)).toEqual(['start', 'end', 'start', 'end', 'start', 'end']);
+    // 記録は書き足す時に始めの行・終わりの行の順へ並べ直す（heavy-runs.ts の withRuns）ので、数で見る
+    expect(runsOf(ctx).map(l => (JSON.parse(l) as { type: string }).type).sort()).toEqual(['end', 'end', 'end', 'start', 'start', 'start']);
     expect(JSON.parse(runsOf(ctx)[0] ?? '{}')).toMatchObject({ kind: 'shot', key: 't-x', mode: 'short', shape: 'chrome 8801' });
     await expect(chromeRun(ctx, ['http://localhost:7080/'], { bin: '/x/chromium' }, ops)).rejects.toThrow('30 分の内に、枠の外で 3 回');
     expect(ops.runs).toHaveLength(3);
