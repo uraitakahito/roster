@@ -29,6 +29,8 @@ import { mcpWarning, probeAll, memberServers } from '../mcp.ts';
 import { startIssue } from './issue.ts';
 import { issueCopy, launch, roleDefaults } from './launch.ts';
 import { clearMember, nameOfRole, seenOfRole, tidyMail } from './mail.ts';
+import { stopChromesOf } from './chrome.ts';
+import { chromePatrol } from './chrome-patrol.ts';
 import { hourMinute, minutesSince, staleMail, stuckByName } from './stale-mail.ts';
 import { reviveStoppedStaff } from './codex-stopped.ts';
 import { pushLaunch, tidyUsage } from './usage.ts';
@@ -94,11 +96,13 @@ export async function tpmHello(ctx: Context, options: { model?: string, effort?:
   const mail = sweeps ? [...await tidyMail(ctx, { sweep: true }), ...sweepStatus(ctx)] : [];
   // 届かない頼みの見回り（部下の TPM メンバーは自分の班の行だけ、Director は組織のみな。名乗る時はいつも見る。t-6294・台帳 #2708）。
   const stale = await staleMail(ctx, { sweep: true });
+  // 残った Chrome の見回り（同じ範囲。t-qsn6・台帳 #2723）。
+  const chrome = await chromePatrol(ctx, { sweep: true });
   // まだ送っていないセッションのトークンの数を、castlist へ取り込む（1 時間に 1 度。誤りでも止めない）。Codex CLI の会話の記録の読めない所を台帳に書いたら、その行を出す。
   const usage = sweeps ? await tidyUsage(ctx) : [];
   // Codex の枠切れで止まったレビューのメンバーを起こし直す（t-a7ub）。
   const revived = await reviveStoppedStaff(ctx);
-  return [...greeting, `TPM メンバーの宛先: ${address}`, ...painted, ...configLines(ctx), ...legacy, ...mail, ...stale, ...usage, ...revived, ...await roles(ctx)];
+  return [...greeting, `TPM メンバーの宛先: ${address}`, ...painted, ...configLines(ctx), ...legacy, ...mail, ...stale, ...chrome, ...usage, ...revived, ...await roles(ctx)];
 }
 
 /** 既定で埋めた値には「（既定）」を付ける（設定に書いた値と見分けるため）。 */
@@ -503,10 +507,12 @@ export async function closeMember(ctx: Context, record: RoleRecord): Promise<str
   else if (record.address !== undefined && clearEnded(ctx, record.address)) forgetStatus(ctx, record.address);
   // この受け手の取り口と残りを消し、残っていた物を記録する。
   const mail = await clearMember(ctx, record, seen);
+  // そのメンバーが roster chrome start で起こして残した Chrome を止める（止め忘れ。止められなくても閉じる。t-qsn6・台帳 #2723）。
+  const chrome = await stopChromesOf(ctx, record.key);
   removeRole(ctx, record.key);
   // レビューのメンバーの場所（clone）も消す（t-n4j9 の段 2）。
   const review = record.role === 'staff-engineer' && isStaffKey(record.key) ? closeReviewPlace(ctx, subjectOfStaffKey(record.key)) : [];
-  return [`閉じた: ${record.title}${alive ? `（${record.address}）` : '（居場所はもう無かった）'}`, ...castlist, ...mail, ...review];
+  return [`閉じた: ${record.title}${alive ? `（${record.address}）` : '（居場所はもう無かった）'}`, ...castlist, ...mail, ...chrome, ...review];
 }
 
 /** レビューのメンバーの container を止め、場所を消す（t-n4j9 の段 2・3）。container を止められなくても、場所は消す。出す行。 */

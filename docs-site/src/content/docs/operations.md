@@ -839,6 +839,11 @@ castlist と pagetray は、1.0.0 で API も DB も替えた（AI-36 の切り�
 - **使わせない旗**（断って、訳を出す）: `--password-store=` の basic 以外の値、Chrome の引数の `--user-data-dir`（`--profile` で渡す）と `--profile-directory`、loopback の外の `--remote-debugging-address`、`--headed` とメンバーの `--headless` の両方、`--port` と違う値の `--remote-debugging-port`。`--profile` が（symlink を解き、大小を分けずに比べて）`~/Library/Application Support/` の下なら断る（CEO のふだんのブラウザの profile）。Chromium は 1 本の `-` の旗（`-password-store=keychain`）も同じ旗として受けるので、`-` 1 本で始まる旗は `--` の形に揃えて見て、揃えた形を Chrome に渡す。`--port` は 0〜65535、`--timeout` は 1 以上の整数。
 - **記録**: `start` は state の `chrome.jsonl` に起こした行を、`stop` は止めた行を足す。「まだ動いている」は、止めた行が無く、pid が居て、その command line に起こした時の profile がある物（`list` と `stop` は同じ判じ方をする。pid が使い回されていても当てない）。
 - **口の知り方**: 口 0 なら、Chrome が profile に書く `DevToolsActivePort` から読む。起こす前に残った file を消し、起こした時刻より新しい file だけを読む（前に落ちた Chrome の口を読まない）。口を決めた時は、Chrome はこの file を書かないので、log の、起こす前の大きさより後ろに出た `DevTools listening on ws://…:<口>/` の行から読む。10 秒で口が開かなければ、止めて片付け、log の終わりを出して誤りにする。
+- **止め忘れの受け**（t-qsn6・台帳 #2723。t-nast の `start` の Chrome が約 27 時間残り、CPU を 4 つ分使った）: `roster close`（と子のメンバーの片付け）は、閉じるメンバーの Key が `start` で起こし、まだ動いている物を `stop` と同じ手で止め、出力に `Chrome を止めた: pid N` を出す（止められなくても閉じる）。TPM 側の命令（名乗る時・送る時。5 分ごと。範囲は届かない頼みの見回りと同じ）が、残った Chrome を見回る:
+  - 起こした Key があり、その Key が名簿に無い物: 止め、止めてから台帳に書く（tag `chrome-left-running`。組織の見回りだけ）。
+  - 起こしてから 2 時間を越えた物（Key が名簿に居る・Key が無い。CEO の terminal と TPM 側の行の起こしは Key が無い）: 止めない。台帳に 1 度書き、見回りを打った命令の出力に、止めるよう伝える手の 1 行を出す（部下の TPM メンバーは自分の班の Key だけ。Key の無い物は組織の見回り）。
+  - Archify の Chrome（profile `archify-visual-check-profile-*`）で、Chrome の仲間の process の組みのうち本体（組みの外に親を持つ物）がみな親 1（孤児）の物: 本体を止め、残りを片付け、`$TMPDIR` の直下の profile の folder を消し、台帳に書く（組織の見回りだけ。本体がまだ Archify の子なら、親 1 の helper があっても止めない）。ふだんは Archify の起こし役の見張りが止める（[開発](/development/#archify図を描く道具とのつなぎ) の「Archify が起こす Chrome」）。この行は見張りが落ちた時の受け。
+  - `$TMPDIR` の直下の、使う process の無い、1 時間より古い `archify-visual-check-profile-*` の folder: 消す（台帳には書かない。組織の見回りだけ）。
 - puppeteer・playwright は 2 つの旗を既定で付けるので、e2e や BrowserHive の撮り（container の Chromium に繋ぐ）は `roster chrome` を通さなくてよい。`ignoreDefaultArgs` は使わない。
 
 ## 手元の builder（buildkit）

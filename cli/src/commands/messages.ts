@@ -22,6 +22,7 @@ import { present, putWait, waitFile } from '../status.ts';
 import { MAX_POINTS, type Note, type NoteKind, type NoteLink } from '../tracker/types.ts';
 import { isStorePage, pageOwner, pageParts, replyLine, samePage, waitingByParty, waitingUrls, WAITING_PAGES } from './reply.ts';
 import { tidyMail } from './mail.ts';
+import { chromePatrol } from './chrome-patrol.ts';
 import { staleMail } from './stale-mail.ts';
 import { tidyUsage } from './usage.ts';
 import { incidentWork, messageWork, sendWork } from './work.ts';
@@ -502,6 +503,9 @@ async function toRoleSent(ctx: Context, role: RoleRecord, id: HeadingId, body: s
   // 届かない頼みの見回り（5 分ごと。部下の TPM メンバーは自分の班の行だけ、Director は組織のみな。t-6294・台帳 #2708）。
   const stale = await staleMail(ctx, { sweep: false });
   if (stale.length > 0) ctx.print(stale);
+  // 残った Chrome の見回り（同じ範囲・5 分ごと。t-qsn6・台帳 #2723）。
+  const chrome = await chromePatrol(ctx, { sweep: false });
+  if (chrome.length > 0) ctx.print(chrome);
   // まだ送っていないセッションのトークンの数を、castlist へ取り込む（1 時間に 1 度。TPM メンバーの session だけ。誤りでも止めない）。
   // Codex CLI の会話の記録の読めない所を台帳に書いたら、その行を出す。
   const usage = sweeps ? await tidyUsage(ctx) : [];

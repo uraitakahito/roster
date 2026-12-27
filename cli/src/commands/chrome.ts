@@ -105,7 +105,7 @@ export type ChromeRecord =
   | { event: 'stop', at: string, pid: number, profile: string };
 
 /** 起こした行。 */
-type StartRecord = Extract<ChromeRecord, { event: 'start' }>;
+export type StartRecord = Extract<ChromeRecord, { event: 'start' }>;
 
 /** run・start の求め。 */
 export interface ChromeOptions {
@@ -147,7 +147,7 @@ async function waitUntil(ctx: Context, ms: number, done: () => boolean): Promise
  * 親が居なくなった後に、profile を command line に持つ残り（Renderer・GPU の helper・chrome_crashpad_handler）を pid で止め、
  * roster の作った profile を消す（親が居るうちに消すと、Chrome が書き戻して folder が残る）。
  */
-async function tidyUp(ctx: Context, ops: ChromeOps, profile: string, own: boolean): Promise<void> {
+export async function tidyUp(ctx: Context, ops: ChromeOps, profile: string, own: boolean): Promise<void> {
   const using = (pid: number): boolean => usesProfile(ops.commandLine(pid) ?? '', profile);
   const rest = ops.pidsUsing(profile);
   for (const pid of rest) ops.signal(pid, 'SIGTERM');
@@ -175,7 +175,7 @@ export async function chromeRun(ctx: Context, args: string[], options: ChromeOpt
 }
 
 /** 記録を読む。 */
-const records = (ctx: Context): ChromeRecord[] => ctx.state.lines<ChromeRecord>(CHROME_RECORD);
+export const records = (ctx: Pick<Context, 'state'>): ChromeRecord[] => ctx.state.lines<ChromeRecord>(CHROME_RECORD);
 
 /**
  * 「まだ動いている」の判じ（list・stop・pid の使い回しの検査は、みなこれを使う）:
@@ -254,15 +254,49 @@ export async function chromeStop(ctx: Context, pids: number[], ops: ChromeOps = 
     return r;
   });
   const lines: string[] = [];
-  for (const r of targets) {
-    ops.signal(r.pid, 'SIGTERM');
-    if (!await waitUntil(ctx, STOP_WAIT_MS, () => ops.commandLine(r.pid) === undefined)) {
-      ops.signal(r.pid, 'SIGKILL');
-      await waitUntil(ctx, STOP_WAIT_MS, () => ops.commandLine(r.pid) === undefined);
+  for (const r of targets) lines.push(await stopStarted(ctx, r, ops));
+  return lines;
+}
+
+/**
+ * profile を使う Chrome の本体（roots）を止め、残りを片付ける: 本体に SIGTERM、5 秒で居なくならなければ SIGKILL。
+ * 本体は、command line がまだ profile を使っている時だけ合図する（pid の使い回しで別の process を止めない）。
+ * 本体が居なくなってから、profile を command line に持つ残りを tidyUp で止め、own なら profile を消す。
+ */
+export async function stopProfile(ctx: Context, ops: ChromeOps, roots: number[], profile: string, own: boolean): Promise<void> {
+  const using = (pid: number): boolean => usesProfile(ops.commandLine(pid) ?? '', profile);
+  const live = roots.filter(using);
+  for (const pid of live) ops.signal(pid, 'SIGTERM');
+  if (!await waitUntil(ctx, STOP_WAIT_MS, () => !live.some(using))) {
+    for (const pid of live) if (using(pid)) ops.signal(pid, 'SIGKILL');
+    await waitUntil(ctx, STOP_WAIT_MS, () => !live.some(using));
+  }
+  await tidyUp(ctx, ops, profile, own);
+}
+
+/**
+ * start で起こした 1 つを止める（stop・roster close・見回りが使う）: SIGTERM を送り、5 秒で居なくならなければ SIGKILL。
+ * 親が居なくなってから、残りの子を pid で止め、roster の作った profile を消し、止めた行を記録する。出す行を返す。
+ */
+export async function stopStarted(ctx: Context, r: StartRecord, ops: ChromeOps = realChromeOps): Promise<string> {
+  await stopProfile(ctx, ops, [r.pid], r.profile, r.ownProfile);
+  ctx.state.append(CHROME_RECORD, { event: 'stop', at: ctx.now().toISOString(), pid: r.pid, profile: r.profile } satisfies ChromeRecord);
+  return `止めた: pid ${r.pid}${r.ownProfile ? `（profile ${r.profile} を消した）` : ''}`;
+}
+
+/**
+ * Key が start で起こし、まだ動いている Chrome をみな止める（roster close がメンバーを閉じる時。t-qsn6）。
+ * 止められなかった物も行に出し、誤りにしない（閉じるのを止めない）。出す行を返す（無ければ空）。
+ */
+export async function stopChromesOf(ctx: Context, key: string, ops: ChromeOps = realChromeOps): Promise<string[]> {
+  const lines: string[] = [];
+  for (const r of aliveStarts(records(ctx), ops).filter(a => a.key === key)) {
+    try {
+      lines.push(`Chrome を${await stopStarted(ctx, r, ops)}（${key} が roster chrome start で起こした物）`);
     }
-    await tidyUp(ctx, ops, r.profile, r.ownProfile);
-    ctx.state.append(CHROME_RECORD, { event: 'stop', at: ctx.now().toISOString(), pid: r.pid, profile: r.profile } satisfies ChromeRecord);
-    lines.push(`止めた: pid ${r.pid}${r.ownProfile ? `（profile ${r.profile} を消した）` : ''}`);
+    catch (e) {
+      lines.push(`Chrome（pid ${r.pid}・${key} が起こした物）を止められなかった: ${e instanceof Error ? e.message : String(e)}（roster chrome list・roster chrome stop ${r.pid}）`);
+    }
   }
   return lines;
 }
