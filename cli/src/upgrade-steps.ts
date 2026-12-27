@@ -21,9 +21,19 @@ export interface Running {
   stopped?: boolean
 }
 
+/** 段 8（設定が宣言した container）の上げる物の、段 3〜7 と違う所（t-vrwz）。 */
+export interface DeclaredUpgrade {
+  /** 見出しに出す名（環境の名）。 */
+  label: string
+  /** 目当ての版（repo の release の tag か、版の file）。 */
+  version: string
+  /** 取って起こす image の参照（`<image>:<tag>@sha256:…`）。 */
+  image: string
+  recipe: HandRecipe
+}
+
 /** 上げる物 1 つ。 */
-export interface Target {
-  pinned: PinnedName
+export interface TargetBase {
   /** 作り直す container の名（新しい名）。 */
   name: string
   running: Running
@@ -35,10 +45,16 @@ export interface Target {
   base?: string
 }
 
+/**
+ * 段 3〜7 の物は pinned（版の file）で、段 8 の物は declared で上げる。
+ * 段 8 の run は組み終えた 1 行（env は許す名だけ。setup.ts の declaredRun）で、carryEnv を通さない（今の container の env を足さない）。
+ */
+export type Target = (TargetBase & { pinned: PinnedName, declared?: undefined }) | (TargetBase & { pinned?: undefined, declared: DeclaredUpgrade });
+
 const DOCS = 'https://uraitakahito.github.io';
 
 /** 物ごとの決まり（手で打つ物）。 */
-interface HandRecipe {
+export interface HandRecipe {
   /** 読む頁と、その中の見出し。 */
   docs: string
   /** 打つ人（「TPM に相談」の手続き）。 */
@@ -53,6 +69,8 @@ interface HandRecipe {
   trial?: string
   /** 前の名の container から入れ替える時（volume も替わるので、作り直しの 1 行では上げない。手順の頁だけを指す。AI-110）。 */
   moved?: { from: string, docs: string, why: string }
+  /** 作り直す前に、ほかの物の版を見る一言（heptascope の castlist の要る版）。 */
+  first?: string
   /** 今の container に在っても写さない -e の名（前の名の鍵で、作り直す 1 行が新しい鍵を渡す物（AI-110）と、新しい版が読まなくなった物（AI-114））。 */
   retired?: string[]
 }
@@ -143,7 +161,39 @@ const RECIPES: Record<PinnedName, Recipe> = {
     // four-keys の聞く先（AI-114）。lightboard 1.17.0 で Four Keys の画面を four-keys-view に移し、この設定を読まなくなったので写さない（作る 1 行も渡さない）。
     retired: ['LIGHTBOARD_PAGETRAY_URL', 'LIGHTBOARD_FOUR_KEYS_URL'],
   },
+  // 使用量を見る画面（setup の段 8 で、heptascope の repo の宣言が起こす物。版と digest は .heptascope-version。t-vrwz）。
+  'heptascope': {
+    docs: `${DOCS}/roster/operations/ の「使用量を見る画面（heptascope）」の「版を上げる」`,
+    who: devops('heptascope'),
+    backup: () => 'data は無いので、写しは要らない',
+    dns: false,
+    restore: current => `この repo の .heptascope-version を前の版に戻す PR を先に入れてから、${rerun(current)}（同じ頁の「戻す」）`,
+    first: 'castlist が、その版の要る版より古くないか（heptascope の CHANGELOG と同じ頁の「版を上げる」。古ければ castlist を先に上げる）',
+  },
 };
+
+/** 版の file を持つ物の、手で打つ決まり（段 8 の heptascope。command で上げる castlist は返さない）。 */
+export function handRecipe(name: PinnedName): HandRecipe | undefined {
+  const recipe = RECIPES[name];
+  return 'command' in recipe ? undefined : recipe;
+}
+
+/**
+ * 段 8 の、版の file を持たない物の決まり（t-vrwz）。頁は宣言の version.docs。写しは repo ごとに違うので頁を指すだけ。
+ * dns は、ほかの container が名で引く物（.box で終わる名）。
+ */
+export function declaredRecipe(d: { env: string, docs: string, data: boolean, dns: boolean }): HandRecipe {
+  return {
+    docs: d.docs,
+    who: devops(d.env),
+    // 写しは配列で返す（止まっている時に「先に今の版のまま起こす」の行を、段 3〜7 と同じく出すため）。
+    backup: () => d.data
+      ? [`手順の頁（${d.docs}）の写しの手順で取る（写し方は repo ごとに違い、roster は持たない）`]
+      : 'data は無いので、写しは要らない',
+    dns: d.dns,
+    restore: rerun,
+  };
+}
 
 /** 越える時に知らせる版（読む側を先に上げる・戻せない移行）。castlist の CHANGELOG の 3.0.0 から。 */
 interface Milestone {
@@ -224,6 +274,12 @@ function crossed(name: PinnedName, current: string | undefined, target: string):
   return (MILESTONES[name] ?? []).filter(m => compare(m.version, target) <= 0 && (current === undefined || compare(current, m.version) < 0));
 }
 
+/** 目当ての版（段 3〜7 は版の file、段 8 は declared）。 */
+const targetVersion = (root: string, t: Target): string => t.pinned === undefined ? t.declared.version : readPinned(root, t.pinned).version;
+
+/** 越える版（段 8 の物は roster が持たない）。 */
+const marksOf = (root: string, t: Target): Milestone[] => t.pinned === undefined ? [] : crossed(t.pinned, t.running.version, targetVersion(root, t));
+
 /** 参照の tag の版（`…:v1.2.3`・`nats:2.15.3`。digest だけの参照は undefined）。 */
 export function tagVersion(reference: string): string | undefined {
   const last = (reference.split('/').at(-1) ?? '').split('@')[0] ?? '';
@@ -235,7 +291,7 @@ export function tagVersion(reference: string): string | undefined {
 export const shownVersion = (r: Running): string => r.version ?? (r.reference || '不明');
 
 /** 一覧と見出しに出す今の版（版が同じで digest だけが違う時は、そう書く。review-1 の指摘 5）。 */
-const shownFrom = (root: string, t: Target): string => t.running.version === readPinned(root, t.pinned).version ? `${shownVersion(t.running)}（digest が違う: ${t.running.reference || '不明'}）` : shownVersion(t.running);
+const shownFrom = (root: string, t: Target): string => t.running.version === targetVersion(root, t) ? `${shownVersion(t.running)}（digest が違う: ${t.running.reference || '不明'}）` : shownVersion(t.running);
 
 /**
  * 新しい名で作る 1 行の -e を、今の container の値にする（今の container が足した -e も写す）。
@@ -259,13 +315,16 @@ export function carryEnv(run: string[], image: string, r: Running, fixed: string
 
 /** 上げる順に並べる（setup の段の順＝呼ばれる側が先。読む側を先に上げる版を越える物は、後ろへ）。 */
 function ordered(root: string, targets: Target[]): Target[] {
-  const late = (t: Target): boolean => crossed(t.pinned, t.running.version, readPinned(root, t.pinned).version).some(m => m.readers !== undefined);
+  const late = (t: Target): boolean => marksOf(root, t).some(m => m.readers !== undefined);
   return [...targets.filter(t => !late(t)), ...targets.filter(late)];
 }
 
 /** 一覧の行の注（版が違う）。 */
 export function versionNote(root: string, t: Target, index: number): string {
-  return `版が違う（今 ${shownFrom(root, t)}・roster は ${readPinned(root, t.pinned).version}）。下の「版を上げる手順」の ${index + 1}`;
+  const target = targetVersion(root, t);
+  return t.pinned === undefined
+    ? `新しい版が在る（今 ${shownFrom(root, t)}・目当て ${target}）。下の「版を上げる手順」の ${index + 1}`
+    : `版が違う（今 ${shownFrom(root, t)}・roster は ${target}）。下の「版を上げる手順」の ${index + 1}`;
 }
 
 /**
@@ -293,17 +352,17 @@ export function upgradeSteps(root: string, targets: Target[], dns: () => Read<st
   const order = ordered(root, targets);
   const lines = ['', '版を上げる手順（この命令は上げない。上から順に。打つ前に、手順の頁と CHANGELOG を見る）:'];
   order.forEach((t, i) => {
-    const recipe = RECIPES[t.pinned];
-    const pinned = readPinned(root, t.pinned);
-    const image = pinnedImage(root, t.pinned);
-    const marks = crossed(t.pinned, t.running.version, pinned.version);
+    const recipe = t.pinned === undefined ? t.declared.recipe : RECIPES[t.pinned];
+    const image = t.pinned === undefined ? t.declared.image : pinnedImage(root, t.pinned);
+    const marks = marksOf(root, t);
     // 命令が断る castlist（前の名・止まっている・既定でない -e）は、手の手順を出す（review-5 の指摘 2）。
     const why = 'command' in recipe ? refusedWhy(t) : undefined;
     const hand = 'command' in recipe && why !== undefined ? recipe.hand : recipe;
     const moved = 'command' in hand || hand.moved?.from !== t.running.name ? undefined : hand.moved;
-    lines.push(`  ${i + 1}. ${t.pinned}  ${shownFrom(root, t)} → ${pinned.version}`);
+    lines.push(`  ${i + 1}. ${t.pinned ?? t.declared.label}  ${shownFrom(root, t)} → ${targetVersion(root, t)}`);
     lines.push(`     打つ人: ${hand.who}${why === undefined ? '' : `。${why}ので、roster castlist upgrade は断る`}`);
     lines.push(`     手順: ${moved?.docs ?? hand.docs}`);
+    if (!('command' in hand) && hand.first !== undefined) lines.push(`     先に見る: ${hand.first}`);
     if (moved !== undefined) {
       lines.push(`     ${moved.why}`);
       return;
@@ -311,7 +370,7 @@ export function upgradeSteps(root: string, targets: Target[], dns: () => Read<st
     const checks = new Set<string>();
     for (const m of marks) {
       if (m.readers === undefined) continue;
-      const before = order.slice(0, i).filter(o => m.readers?.includes(o.pinned)).map(o => `${o.pinned} は上の ${order.indexOf(o) + 1}`);
+      const before = order.slice(0, i).filter(o => o.pinned !== undefined && m.readers?.includes(o.pinned)).map(o => `${o.pinned} は上の ${order.indexOf(o) + 1}`);
       lines.push(`     先に: ${m.readers}${before.length > 0 ? `。${before.join('・')}` : ''}`);
       // 版をいくつも越える時、同じ見方は 1 度だけ出す。
       if (m.check !== undefined && !checks.has(m.check)) {
@@ -334,7 +393,8 @@ export function upgradeSteps(root: string, targets: Target[], dns: () => Read<st
 
 /** 手で打つ物の手順（取る → 写し → 作り直す → 待つ → 確かめる）。 */
 function handSteps(lines: string[], recipe: HandRecipe, t: Target, image: string, marks: Milestone[], dns: () => Read<string>): void {
-  const { argv, unread } = carryEnv(t.run, image, t.running, t.given, recipe.retired);
+  // 段 8 の物は組み終えた 1 行（env は許す名だけ）なので、今の container の env を足さない（t-vrwz）。
+  const { argv, unread } = t.declared === undefined ? carryEnv(t.run, image, t.running, t.given, recipe.retired) : { argv: t.run, unread: false };
   // 順は各物の docs の「版を上げる」と同じ: 取る（digest の確かめ）→ 写し → 作り直す → 待つ → 確かめる。
   lines.push('     取る（digest で名指すので、合わなければ落ちる）:');
   lines.push(`       container image pull ${image}`);
@@ -350,7 +410,8 @@ function handSteps(lines: string[], recipe: HandRecipe, t: Target, image: string
     for (const l of backup) lines.push(`       ${l}`);
   }
   if (recipe.trial !== undefined && marks.some(m => m.irreversible !== undefined)) lines.push(`     先に試す: ${recipe.trial}`);
-  lines.push(`     作り直す${unread ? '（今の container の -e のうち、image の既定と分けられなかった物は写していない。足した -e があれば足す）' : '（-e は今の container から写した）'}:`);
+  const how = t.declared !== undefined ? '（-p・-v・-m・-c・-e は今の container から写した）' : unread ? '（今の container の -e のうち、image の既定と分けられなかった物は写していない。足した -e があれば足す）' : '（-e は今の container から写した）';
+  lines.push(`     作り直す${how}:`);
   // 写して shell で打つ 1 行なので、語ごとに引用符を付ける（値に空白・; があっても割れない。review-1 の指摘 1）。
   lines.push(`       container stop ${shellQuote(t.running.name)}`);
   lines.push(`       container rm ${shellQuote(t.running.name)}`);

@@ -1347,12 +1347,14 @@ describe('roster setup: 設定が宣言した container（段 8。t-cqm7）', ()
     expect(text).not.toContain('y で打つ: container start lightboard');
   });
 
+  // 版の file を持たない環境（viewer）。heptascope は版の file を持つので、t-vrwz から別の見方（下の「段 8 の版を上げる 1 行」）。
   describe('版の注（t-cqm7）', () => {
     const versioned = (ctx: Context): Context => withInfra(ctx, {
-      heptascope: { guard: 'tpm', match: ['--name heptascope'], start: ['heptascope'], version: { container: 'heptascope', docs: 'https://example.test/run.html', repo: '/repo/heptascope' } },
+      viewer: { guard: 'tpm', match: ['--name viewer', 'container start viewer'], start: ['viewer'], version: { container: 'viewer', docs: 'https://example.test/run.html', repo: '/repo/viewer' } },
     });
-    const tags = (w: World, stdout: string, status = 0): void => {
-      w.answers.set('git -C /repo/heptascope tag --list v*', { status, stdout, stderr: '' });
+    const tags = (w: World, stdout: string, status = 0, state: 'running' | 'stopped' = 'running'): void => {
+      w.answers.set('git -C /repo/viewer tag --list v*', { status, stdout, stderr: '' });
+      w.answers.set('container inspect viewer', box('viewer', state, 'ghcr.io/uraitakahito/viewer:v0.1.0'));
     };
 
     test('動いている版が repo の最新の release より古ければ注を出し、終了コードと打つ手は変えない', async () => {
@@ -1361,14 +1363,16 @@ describe('roster setup: 設定が宣言した container（段 8。t-cqm7）', ()
       const r = await setup(versioned(ctx), { check: true }, fakes());
       expect(r.status).toBe(0);
       expect(changes(w)).toEqual([]);
-      expect(w.printed).toContain('    注: heptascope: 動いている v0.1.0、repo の新しい版 v0.1.10（release の workflow が通ってから）。版を上げる: https://example.test/run.html');
+      // 1 行を組むには registry の digest が要る（偽の docker は読めない答えを返す。組めた時は下の「段 8 の版を上げる 1 行」）。
+      expect(w.printed.join('\n')).toContain('    注: viewer: 動いている v0.1.0、repo の新しい版 v0.1.10。版を上げる 1 行は出さない（ghcr.io/uraitakahito/viewer:v0.1.10 の digest: registry を読めない（');
+      expect(w.printed.join('\n')).toContain('）。版を上げる: https://example.test/run.html');
     });
 
     test('動いている版の方が新しければ、repo の checkout が古いと出す', async () => {
       const { w, ctx } = declaredWorld(RUNNING);
       tags(w, 'v0.0.9\n');
       await setup(versioned(ctx), { check: true }, fakes());
-      expect(w.printed.join('\n')).toContain('heptascope: 動いている v0.1.0 が、repo（/repo/heptascope）の tag の最も新しい版 v0.0.9 より新しい。repo の checkout が古い');
+      expect(w.printed.join('\n')).toContain('viewer: 動いている v0.1.0 が、repo（/repo/viewer）の tag の最も新しい版 v0.0.9 より新しい。repo の checkout が古い');
     });
 
     test.each([
@@ -1384,10 +1388,19 @@ describe('roster setup: 設定が宣言した container（段 8。t-cqm7）', ()
     });
 
     test('止まっている物も比べる', async () => {
-      const { w, ctx } = declaredWorld({ ...RUNNING, heptascope: 'stopped' });
-      tags(w, 'v0.3.0\n');
+      const { w, ctx } = declaredWorld(RUNNING);
+      tags(w, 'v0.3.0\n', 0, 'stopped');
       await setup(versioned(ctx), { check: true }, fakes());
-      expect(w.printed.join('\n')).toContain('heptascope: 動いている v0.1.0、repo の新しい版 v0.3.0');
+      expect(w.printed.join('\n')).toContain('viewer: 動いている v0.1.0、repo の新しい版 v0.3.0');
+    });
+
+    test('名がいくつもある環境は、1 行を組まず今までどおり注だけ', async () => {
+      const { w, ctx } = declaredWorld(RUNNING);
+      w.answers.set('git -C /repo/authzdesk tag --list v*', ok('v0.2.0\n'));
+      const c = withInfra(ctx, { authzdesk: { guard: 'tpm', match: ['container start authzdesk*'], start: AUTHZ, version: { container: 'authzdesk.box', docs: 'https://example.test/authz.html', repo: '/repo/authzdesk' } } });
+      await setup(c, { check: true }, fakes());
+      expect(w.printed).toContain('    注: authzdesk.box: 動いている v0.1.0、repo の新しい版 v0.2.0（release の workflow が通ってから）。版を上げる: https://example.test/authz.html');
+      expect(w.calls.some(call => call.cmd === 'docker')).toBe(false);
     });
   });
 });
@@ -1587,5 +1600,259 @@ describe('realDeps.reach（TCP でつながるか。t-gc23）', () => {
     expect(await realDeps.reach('127.0.0.1', port)).toBe(true);
     await new Promise(done => server.close(done));
     expect(await realDeps.reach('127.0.0.1', port)).toBe(false);
+  });
+});
+
+describe('roster setup: 段 8 の版を上げる 1 行（t-vrwz）', () => {
+  const ARCH = process.arch === 'x64' ? 'amd64' : process.arch;
+  const D_NEW = `sha256:${'a'.repeat(64)}`;
+  const D_OLD = `sha256:${'b'.repeat(64)}`;
+  const PATH = 'PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin';
+  const DOCS = 'https://example.test/run.html';
+
+  /** container inspect の configuration（2026-12-27 に four-keys-view で読んだ Apple Container 1.8.0 の形）。over で欄を替える。 */
+  const configuration = (name: string, reference: string, env: string[], over: Record<string, unknown> = {}): Record<string, unknown> => ({
+    capAdd: [],
+    capDrop: [],
+    creationDate: '2026-12-26T23:59:12Z',
+    dns: { nameservers: [], options: [], searchDomains: [] },
+    id: name,
+    image: { descriptor: { digest: D_OLD, mediaType: 'application/vnd.oci.image.index.v1+json', size: 368 }, reference },
+    initProcess: { arguments: [], environment: env, executable: `/${name}-server`, rlimits: [], supplementalGroups: [], terminal: false, user: { id: { gid: 0, uid: 0 } }, workingDirectory: '/' },
+    labels: {},
+    mounts: [],
+    networks: [{ network: 'default', options: { hostname: name, mtu: 1280 } }],
+    platform: { architecture: ARCH, os: 'linux' },
+    publishedPorts: [{ containerPort: 8821, count: 1, hostAddress: '127.0.0.1', hostPort: 8821, proto: 'tcp' }],
+    publishedSockets: [],
+    readOnly: false,
+    resources: { cpuOverhead: 1, cpus: 1, memoryInBytes: 209715200 },
+    rosetta: false,
+    runtimeHandler: 'container-runtime-linux',
+    ssh: false,
+    sysctls: {},
+    useInit: false,
+    virtualization: false,
+    ...over,
+  });
+  const inspected = (c: Record<string, unknown>, state: 'running' | 'stopped' = 'running'): ExecResult => ok(JSON.stringify([{ configuration: c, id: c.id, status: { state } }]));
+  /** image inspect の形（この host の platform の variant に、Entrypoint・Env・WorkingDir と版の label）。 */
+  const imageOf = (name: string, version: string, env: string[], config: Record<string, unknown> = {}): ExecResult => ok(JSON.stringify([{ id: 'x', variants: [{ config: { architecture: ARCH, config: { Entrypoint: [`/${name}-server`], Env: [PATH, ...env], WorkingDir: '/', Labels: { 'org.opencontainers.image.version': version }, ...config } } }] }]));
+  const single = (digest: string): string => JSON.stringify({ Descriptor: { digest, platform: { os: 'linux', architecture: ARCH } }, OCIManifest: { config: { size: 1 }, layers: [] } });
+
+  /**
+   * 段 8 の環境 1 つ（名 name・宣言の repo /repo/<env>）を足した環境。docker は、最後の引数（と --verbose）で答える偽物。
+   * registry は、docker の答え（無ければ単一の manifest で D_NEW）。
+   */
+  function declaredUp(o: { env: string, name: string, running: string, tags: string, c: Record<string, unknown>, state?: 'running' | 'stopped', image?: ExecResult, docker?: Record<string, ExecResult> }): { w: World, ctx: Context, docker: string[][] } {
+    const { w, ctx } = setupWorld(PRESENT);
+    const reference = `ghcr.io/uraitakahito/${o.env}:${o.running}`;
+    w.answers.set(`container inspect ${o.name}`, inspected(o.c, o.state));
+    w.answers.set(`container image inspect ${reference}`, o.image ?? imageOf(o.name, o.running, []));
+    w.answers.set(`git -C /repo/${o.env} tag --list v*`, ok(o.tags));
+    const docker: string[][] = [];
+    const exec = ctx.exec;
+    const c: Context = {
+      ...ctx,
+      config: { ...ctx.config, infra: { ...ctx.config.infra, [o.env]: { guard: 'tpm', match: [`--name ${o.name}`, `container start ${o.name}`], start: [o.name], version: { container: o.name, docs: DOCS, repo: `/repo/${o.env}` } } } },
+      exec: (cmd, args, opts) => {
+        if (cmd !== 'docker') return exec(cmd, args, opts);
+        docker.push(args.slice(2));
+        const target = args.at(-1) ?? '';
+        const key = args.includes('--verbose') ? `v ${target}` : target;
+        return o.docker?.[key] ?? (args.includes('--verbose') ? ok(single(D_NEW)) : ok('{"schemaVersion":2}'));
+      },
+    };
+    return { w, ctx: c, docker };
+  }
+
+  /** 版を上げる手順の段（見出しから後）。 */
+  const steps = (w: World): string[] => w.printed.slice(w.printed.findIndex(l => l.startsWith('版を上げる手順')));
+
+  test('版の file を持たない環境: 新しい tag の digest を registry で読み、今の container から写した 1 行を出す（何も打たない）', async () => {
+    const env = ['FOUR_KEYS_VIEW_LISTEN=0.0.0.0:8821', PATH, 'FOUR_KEYS_VIEW_FOUR_KEYS_URL=http://four-keys.box:8080', 'FOUR_KEYS_VIEW_CASTLIST_URL=http://castlist.box:8080'];
+    const { w, ctx, docker } = declaredUp({ env: 'four-keys-view', name: 'four-keys-view', running: 'v0.1.0', tags: 'v0.1.0\nv0.2.0\n', c: configuration('four-keys-view', 'ghcr.io/uraitakahito/four-keys-view:v0.1.0', env), image: imageOf('four-keys-view', 'v0.1.0', ['FOUR_KEYS_VIEW_LISTEN=0.0.0.0:8821']) });
+    const r = await setup(ctx, { check: true }, fakes());
+    expect(r.status).toBe(0);
+    expect(changes(w)).toEqual([]);
+    expect(docker).toEqual([['manifest', 'inspect', 'ghcr.io/uraitakahito/four-keys-view:v0.2.0'], ['manifest', 'inspect', '--verbose', 'ghcr.io/uraitakahito/four-keys-view:v0.2.0']]);
+    expect(w.printed).toContain('    注: 新しい版が在る（今 v0.1.0・目当て v0.2.0）。下の「版を上げる手順」の 1');
+    const image = `ghcr.io/uraitakahito/four-keys-view:v0.2.0@${D_NEW}`;
+    expect(steps(w)).toEqual([
+      '版を上げる手順（この命令は上げない。上から順に。打つ前に、手順の頁と CHANGELOG を見る）:',
+      '  1. four-keys-view  v0.1.0 → v0.2.0',
+      '     打つ人: DevOps Engineer メンバー（container の行の頭に roster infra run four-keys-view -- を付けて打つ。TPM メンバーに頼む）',
+      `     手順: ${DOCS}`,
+      '     取る（digest で名指すので、合わなければ落ちる）:',
+      `       container image pull ${image}`,
+      '     data は無いので、写しは要らない',
+      '     作り直す（-p・-v・-m・-c・-e は今の container から写した）:',
+      '       container stop four-keys-view',
+      '       container rm four-keys-view',
+      `       container run -d --name four-keys-view -p 127.0.0.1:8821:8821 -m 200M -c 1 -e FOUR_KEYS_VIEW_FOUR_KEYS_URL=http://four-keys.box:8080 -e FOUR_KEYS_VIEW_CASTLIST_URL=http://castlist.box:8080 ${image}`,
+      '     確かめる:',
+      '       roster setup --check',
+      '     通らない時: 前の版（ghcr.io/uraitakahito/four-keys-view:v0.1.0）を image にして、同じ 1 行で起こし直す',
+    ]);
+  });
+
+  test('volume と bind（ro）を写し、.box の名は名が引けるまで待つ。volume が在れば写しの頁を指す', async () => {
+    const mounts = [
+      { destination: '/data', options: [], source: '/x/volumes/actions-stopwatch-data-v1/volume.img', type: { volume: { cache: { on: {} }, format: 'ext4', name: 'actions-stopwatch-data-v1', sync: { fsync: {} } } } },
+      { destination: '/keys', options: ['ro'], source: '/keys-folder/actions-stopwatch', type: { virtiofs: {} } },
+    ];
+    const env = ['ACTIONS_STOPWATCH_APP_KEY_FILE=/keys/app.pem', 'ACTIONS_STOPWATCH_APP_ID=123456', PATH];
+    const c = configuration('actions-stopwatch.box', 'ghcr.io/uraitakahito/actions-stopwatch:v0.2.0', env, { mounts, resources: { cpuOverhead: 1, cpus: 1, memoryInBytes: 536870912 }, publishedPorts: [{ containerPort: 8809, count: 1, hostAddress: '127.0.0.1', hostPort: 8809, proto: 'tcp' }] });
+    const { w, ctx } = declaredUp({ env: 'actions-stopwatch', name: 'actions-stopwatch.box', running: 'v0.2.0', tags: 'v0.3.0\n', c });
+    await setup(ctx, { check: true }, fakes());
+    const out = steps(w).join('\n');
+    expect(out).toContain(`       container run -d --name actions-stopwatch.box -p 127.0.0.1:8809:8809 -v actions-stopwatch-data-v1:/data -v /keys-folder/actions-stopwatch:/keys:ro -m 512M -c 1 -e ACTIONS_STOPWATCH_APP_KEY_FILE=/keys/app.pem -e ACTIONS_STOPWATCH_APP_ID=123456 ghcr.io/uraitakahito/actions-stopwatch:v0.3.0@${D_NEW}`);
+    expect(out).toContain(`     写しを取る（落ちたら、先へ進まない）:\n       手順の頁（${DOCS}）の写しの手順で取る（写し方は repo ごとに違い、roster は持たない）`);
+    expect(out).not.toContain('先に今の版のまま起こす');
+    expect(out).toContain('actions-stopwatch.box');
+    expect(out).toMatch(/dig \+short @\S+ actions-stopwatch\.box/);
+  });
+
+  test('許す名に無い env が在れば、値を出さずに名だけを書き、1 行を出さない（黙って落とさない）', async () => {
+    const env = ['FOUR_KEYS_VIEW_FOUR_KEYS_URL=http://four-keys.box:8080', 'FOUR_KEYS_VIEW_EXTRA=never-print-this', PATH];
+    const { w, ctx } = declaredUp({ env: 'four-keys-view', name: 'four-keys-view', running: 'v0.1.0', tags: 'v0.2.0\n', c: configuration('four-keys-view', 'ghcr.io/uraitakahito/four-keys-view:v0.1.0', env) });
+    await setup(ctx, { check: true }, fakes());
+    const text = w.printed.join('\n');
+    expect(text).toContain(`    注: four-keys-view: 新しい版 v0.2.0 が在るが、版を上げる 1 行は出さない（写してよい名の一覧に無い env（FOUR_KEYS_VIEW_EXTRA））。版を上げる: ${DOCS}`);
+    expect(text).not.toContain('never-print-this');
+    expect(text).not.toContain('container run');
+    expect(text).not.toContain('版を上げる手順');
+  });
+
+  test.each([
+    ['userinfo の在る URL', 'http://user:pa55word@four-keys.box:8080'],
+    ['query の鍵の名', 'http://four-keys.box:8080/?access_token=abc'],
+    ['query の key', 'http://four-keys.box:8080/x?api_key=1&y=2'],
+    ['長い 16 進', `http://four-keys.box:8080/${'3f9a'.repeat(8)}`],
+    ['大文字・小文字・数字の混じる長い続き', 'aZ9k'.repeat(6)],
+    ['token の頭', `ghp_${'A1b2'.repeat(9)}`],
+    ['小文字と数字の長い続き（path の鍵）', `http://h:8080/x/${'k3j9q8w7'.repeat(4)}`],
+    ['大文字と数字の長い続き', 'K3J9Q8W7'.repeat(3)],
+    ['user の欄の token', 'https://abc123@four-keys.box:8080'],
+    ['fragment の鍵の名', 'http://four-keys.box:8080/#access_token=x'],
+    ['query の session', 'http://four-keys.box:8080/?session=x'],
+  ])('許す名でも、値が秘密らしい（%s）なら、値を出さずに 1 行を出さない', async (_, value) => {
+    const env = [`FOUR_KEYS_VIEW_FOUR_KEYS_URL=${value}`, PATH];
+    const { w, ctx } = declaredUp({ env: 'four-keys-view', name: 'four-keys-view', running: 'v0.1.0', tags: 'v0.2.0\n', c: configuration('four-keys-view', 'ghcr.io/uraitakahito/four-keys-view:v0.1.0', env) });
+    await setup(ctx, { check: true }, fakes());
+    const text = w.printed.join('\n');
+    expect(text).toContain('版を上げる 1 行は出さない（秘密らしい env（FOUR_KEYS_VIEW_FOUR_KEYS_URL））');
+    expect(text).not.toContain(value);
+    expect(text).not.toContain('container run');
+  });
+
+  test.each([
+    ['既定でない欄', { useInit: true }, '既定でない欄 useInit'],
+    ['知らない欄', { brandNew: 1 }, '知らない欄 brandNew'],
+    ['ラベル', { labels: { a: 'b' } }, '既定でない欄 labels'],
+    ['口の幅', { publishedPorts: [{ containerPort: 8821, count: 2, hostAddress: '127.0.0.1', hostPort: 8821, proto: 'tcp' }] }, '写せない口（publishedPorts）'],
+    ['割り切れない memory', { resources: { cpuOverhead: 1, cpus: 1, memoryInBytes: 209715201 } }, '写せない resources'],
+    ['cpuOverhead', { resources: { cpuOverhead: 2, cpus: 1, memoryInBytes: 209715200 } }, '写せない resources'],
+    ['既定でない network', { networks: [{ network: 'other', options: {} }] }, '既定でない欄 networks'],
+    ['volume の sync', { mounts: [{ destination: '/data', options: [], source: '/x', type: { volume: { cache: { on: {} }, format: 'ext4', name: 'v', sync: { none: {} } } } }] }, '写せない mount（volume の format・cache・sync が既定でない）'],
+    ['hostname が名と違う', { networks: [{ network: 'default', options: { hostname: 'other', mtu: 1280 } }] }, '既定でない欄 networks'],
+    ['mtu', { networks: [{ network: 'default', options: { hostname: 'four-keys-view', mtu: 9000 } }] }, '既定でない欄 networks'],
+    ['network の知らない欄', { networks: [{ network: 'default', options: { hostname: 'four-keys-view', mtu: 1280 }, mac: 'x' }] }, '既定でない欄 networks'],
+    ['ro でない mount の options', { mounts: [{ destination: '/k', options: ['rw', 'noexec'], source: '/x', type: { virtiofs: {} } }] }, '写せない mount'],
+  ])('写せない設定（%s）が在れば、欄の名を書いて 1 行を出さない', async (_, over, why) => {
+    const { w, ctx } = declaredUp({ env: 'four-keys-view', name: 'four-keys-view', running: 'v0.1.0', tags: 'v0.2.0\n', c: configuration('four-keys-view', 'ghcr.io/uraitakahito/four-keys-view:v0.1.0', [PATH], over) });
+    await setup(ctx, { check: true }, fakes());
+    const text = w.printed.join('\n');
+    expect(text).toContain(why);
+    expect(text).not.toContain('container run');
+  });
+
+  test('image の既定と違う PATH は許す名に無い env として名だけを書き、名の読めない env は字を書かない', async () => {
+    const env = ['PATH=/opt/odd/bin', '=never-print-this', 'FOUR_KEYS_VIEW_FOUR_KEYS_URL=http://four-keys.box:8080'];
+    const { w, ctx } = declaredUp({ env: 'four-keys-view', name: 'four-keys-view', running: 'v0.1.0', tags: 'v0.2.0\n', c: configuration('four-keys-view', 'ghcr.io/uraitakahito/four-keys-view:v0.1.0', env) });
+    await setup(ctx, { check: true }, fakes());
+    const text = w.printed.join('\n');
+    expect(text).toContain('名の読めない env（1 つ）・写してよい名の一覧に無い env（PATH）');
+    expect(text).not.toContain('never-print-this');
+    expect(text).not.toContain('/opt/odd/bin');
+    expect(text).not.toContain('container run');
+  });
+
+  test('止まっている volume 持ちは、写しの前に今の版のまま起こす行を出す', async () => {
+    const mounts = [{ destination: '/data', options: [], source: '/x/volume.img', type: { volume: { cache: { on: {} }, format: 'ext4', name: 'four-keys-data-v1', sync: { fsync: {} } } } }];
+    const c = configuration('four-keys.box', 'ghcr.io/uraitakahito/four-keys:v0.3.0', [PATH], { mounts, publishedPorts: [{ containerPort: 8080, count: 1, hostAddress: '127.0.0.1', hostPort: 8807, proto: 'tcp' }] });
+    const { w, ctx } = declaredUp({ env: 'four-keys', name: 'four-keys.box', running: 'v0.3.0', tags: 'v0.4.0\n', c, state: 'stopped' });
+    await setup(ctx, { check: true }, fakes());
+    const out = steps(w).join('\n');
+    expect(out).toContain('     今は止まっているので、写しを取るために、先に今の版のまま起こす:\n       container start four-keys.box\n     写しを取る（落ちたら、先へ進まない）:');
+    expect(out).toContain(`-v four-keys-data-v1:/data -m 200M -c 1 ghcr.io/uraitakahito/four-keys:v0.4.0@${D_NEW}`);
+  });
+
+  test('起こす引数・user が image の既定と違えば、1 行を出さない（image の既定と同じなら出す）', async () => {
+    const over = { initProcess: { arguments: ['--flag'], environment: [PATH], executable: '/four-keys-view-server', rlimits: [], supplementalGroups: [], terminal: false, user: { id: { gid: 65534, uid: 65534 } }, workingDirectory: '/' } };
+    const { w, ctx } = declaredUp({ env: 'four-keys-view', name: 'four-keys-view', running: 'v0.1.0', tags: 'v0.2.0\n', c: configuration('four-keys-view', 'ghcr.io/uraitakahito/four-keys-view:v0.1.0', [PATH], over) });
+    await setup(ctx, { check: true }, fakes());
+    const text = w.printed.join('\n');
+    expect(text).toContain('起こす引数（executable・arguments）が image の既定と違う');
+    expect(text).toContain('user が image の既定と違う');
+    const same = declaredUp({ env: 'four-keys-view', name: 'four-keys-view', running: 'v0.1.0', tags: 'v0.2.0\n', c: configuration('four-keys-view', 'ghcr.io/uraitakahito/four-keys-view:v0.1.0', [PATH], { initProcess: { ...over.initProcess, user: { id: { gid: 0, uid: 0 } } } }), image: imageOf('four-keys-view', 'v0.1.0', [], { Cmd: ['--flag'] }) });
+    await setup(same.ctx, { check: true }, fakes());
+    expect(same.w.printed.join('\n')).toContain('container run -d --name four-keys-view');
+  });
+
+  test.each([
+    ['無い（release の前）', { 'ghcr.io/uraitakahito/four-keys-view:v0.2.0': { status: 1, stdout: '', stderr: 'manifest unknown' } }, 'registry にまだ無い（release の workflow が通ってから）'],
+    ['読めない', { 'ghcr.io/uraitakahito/four-keys-view:v0.2.0': { status: 1, stdout: '', stderr: 'denied' } }, 'registry を読めない（匿名では読めません'],
+    ['index', { 'ghcr.io/uraitakahito/four-keys-view:v0.2.0': ok('{"manifests":[]}') }, 'index（multi-arch）の digest は読めない'],
+  ])('registry の digest が%sなら、訳と頁の注だけ', async (_, docker, why) => {
+    const { w, ctx } = declaredUp({ env: 'four-keys-view', name: 'four-keys-view', running: 'v0.1.0', tags: 'v0.2.0\n', c: configuration('four-keys-view', 'ghcr.io/uraitakahito/four-keys-view:v0.1.0', [PATH]), docker });
+    await setup(ctx, { check: true }, fakes());
+    const text = w.printed.join('\n');
+    expect(text).toContain(`four-keys-view: 動いている v0.1.0、repo の新しい版 v0.2.0。版を上げる 1 行は出さない（ghcr.io/uraitakahito/four-keys-view:v0.2.0 の digest: ${why}`);
+    expect(text).not.toContain('container run');
+  });
+
+  test('版が同じなら registry を読まず、注も手順も出さない', async () => {
+    const { w, ctx, docker } = declaredUp({ env: 'four-keys-view', name: 'four-keys-view', running: 'v0.2.0', tags: 'v0.2.0\n', c: configuration('four-keys-view', 'ghcr.io/uraitakahito/four-keys-view:v0.2.0', [PATH]) });
+    const r = await setup(ctx, { check: true }, fakes());
+    expect(r.status).toBe(0);
+    expect(docker).toEqual([]);
+    expect(w.printed.join('\n')).not.toContain('版を上げる');
+  });
+
+  describe('版の file を持つ環境（heptascope）', () => {
+    const pin = (ctx: Context, text: string): void => writeFileSync(join(ctx.root, '.heptascope-version'), `${text}\n`);
+    const hepta = (running: string, tags: string): ReturnType<typeof declaredUp> => declaredUp({ env: 'heptascope', name: 'heptascope', running, tags, c: configuration('heptascope', `ghcr.io/uraitakahito/heptascope:${running}`, ['HEPTASCOPE_SOURCES=castlist=http://castlist.box:8080/api/frames/usage,request-intervals=http://castlist.box:8080/api/frames/request-intervals', PATH]) });
+
+    test('動いている版が留めより古ければ、留めの版と digest で 1 行を出し、registry を読まない', async () => {
+      const { w, ctx, docker } = hepta('v0.40.0', 'v0.41.0\n');
+      pin(ctx, `v0.41.0@${D_NEW}`);
+      await setup(ctx, { check: true }, fakes());
+      expect(docker).toEqual([]);
+      const out = steps(w);
+      expect(out).toContain('  1. heptascope  v0.40.0 → v0.41.0');
+      expect(out).toContain('     打つ人: DevOps Engineer メンバー（container の行の頭に roster infra run heptascope -- を付けて打つ。TPM メンバーに頼む）');
+      expect(out).toContain('     手順: https://uraitakahito.github.io/roster/operations/ の「使用量を見る画面（heptascope）」の「版を上げる」');
+      expect(out).toContain('     先に見る: castlist が、その版の要る版より古くないか（heptascope の CHANGELOG と同じ頁の「版を上げる」。古ければ castlist を先に上げる）');
+      expect(out).toContain(`       container run -d --name heptascope -p 127.0.0.1:8821:8821 -m 200M -c 1 -e HEPTASCOPE_SOURCES=castlist=http://castlist.box:8080/api/frames/usage,request-intervals=http://castlist.box:8080/api/frames/request-intervals ghcr.io/uraitakahito/heptascope:v0.41.0@${D_NEW}`);
+      expect(out.join('\n')).toContain('この repo の .heptascope-version を前の版に戻す PR を先に入れてから');
+    });
+
+    test('repo の tag が留めより新しければ、留めを先に上げる注だけ（留めと同じ版で動いている時）', async () => {
+      const { w, ctx, docker } = hepta('v0.41.0', 'v0.42.0\n');
+      pin(ctx, `v0.41.0@${D_NEW}`);
+      await setup(ctx, { check: true }, fakes());
+      expect(docker).toEqual([]);
+      expect(w.printed).toContain('    注: heptascope: repo の新しい版 v0.42.0。roster の留めはまだ v0.41.0（開発の docs の「heptascope を上げる時」で roster の .heptascope-version を上げてから）');
+      expect(w.printed.join('\n')).not.toContain('版を上げる手順');
+    });
+
+    test('留めより新しい版で動いていれば、下げる 1 行を出さず注だけ', async () => {
+      const { w, ctx } = hepta('v0.42.0', 'v0.42.0\n');
+      pin(ctx, `v0.41.0@${D_NEW}`);
+      await setup(ctx, { check: true }, fakes());
+      expect(w.printed).toContain('    注: heptascope: roster の留め（v0.41.0）より新しい版 v0.42.0 で動いている。roster の留めを上げるのが先か見る。下げるなら運用の docs の heptascope の「戻す」を読む（下げる手順は出さない）');
+      expect(w.printed.join('\n')).not.toContain('container run');
+    });
   });
 });
