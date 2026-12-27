@@ -439,6 +439,9 @@ export function directorProject(ctx: Pick<Context, 'config' | 'project'>): strin
  * （lightboard 1.17.0 で Four Keys の画面を four-keys-view に移し、設定を読まなくなった。AI-114。欄が在る時の注は boardNotes）。
  * 上の帯の stopwatch-view・four-keys-view・token-usage-view・local-issues-view の link の頭は、いつも渡す（STOPWATCH_VIEW_LINK・FOUR_KEYS_VIEW_LINK・TOKEN_USAGE_VIEW_LINK・LOCAL_ISSUES_VIEW_LINK）。
  * 組織の段の上に立つ project（lightboard 1.13.0 の `<頭>_DIRECTOR_PROJECT`。t-pdu8）は、引ける時だけ渡す（directorProject）。
+ * GitHub の mark の folder（設定の board の github-mark-dir。t-c53r）は、作る時に folder が在る時だけ、読むだけで mount し、中の file の path を
+ * `<頭>_GITHUB_MARK_FILE` で渡す（無い folder の -v では container ごと起きないため。無い時の注は boardNotes）。版上げも、この 1 行で作り直すので
+ * mount は落ちない（carryEnv は -e の値だけを替える）。
  */
 export function boardRun(ctx: Pick<Context, 'root' | 'now' | 'config' | 'project'>, board: Board): string[] {
   const env = (name: string, value: string): string[] => ['-e', `${board.envPrefix}_${name}=${value}`];
@@ -456,7 +459,22 @@ export function boardRun(ctx: Pick<Context, 'root' | 'now' | 'config' | 'project
     ...env('EXCHANGES_SINCE', set.exchangesSince ?? ctx.now().toISOString().replace(/\.\d+Z$/, 'Z')),
     ...(director === undefined ? [] : env('DIRECTOR_PROJECT', director)),
   ];
-  return ['container', 'run', '-d', '--name', board.name, '-p', `127.0.0.1:${board.port}:8080`, '-m', '200M', '-c', '1', ...upstream, pinnedImage(ctx.root, board.name)];
+  const mark = markFolder(set.githubMarkDir) === undefined ? [] : ['-v', `${set.githubMarkDir}:${MARK_MOUNT}:ro`, ...env('GITHUB_MARK_FILE', `${MARK_MOUNT}/${MARK_FILE}`)];
+  return ['container', 'run', '-d', '--name', board.name, '-p', `127.0.0.1:${board.port}:8080`, '-m', '200M', '-c', '1', ...upstream, ...mark, pinnedImage(ctx.root, board.name)];
+}
+
+/** GitHub の mark の folder を、画面のサーバーの中で見せる所と、中の file の名（t-c53r。folder には mark の SVG だけを置く）。 */
+const MARK_MOUNT = '/etc/lightboard-assets';
+const MARK_FILE = 'github-mark.svg';
+
+/** 設定の github-mark-dir が、在る folder なら、その path。 */
+function markFolder(dir: string | undefined): string | undefined {
+  if (dir === undefined) return undefined;
+  try {
+    return statSync(dir).isDirectory() ? dir : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /**
@@ -464,9 +482,11 @@ export function boardRun(ctx: Pick<Context, 'root' | 'now' | 'config' | 'project
  * 欄を誤りにしないのは、設定と roster の版を揃えて替える順の縛りを作らず、戻しも易しくするため。
  */
 export function boardNotes(config: Pick<Context['config'], 'board'>): string[] {
-  return config.board?.fourKeysUrl === undefined
-    ? []
-    : ['設定の board の four-keys-url は古い欄（lightboard 1.17.0 から渡さない。Four Keys の画面は four-keys-view に移した）。設定から消してよい'];
+  const dir = config.board?.githubMarkDir;
+  return [
+    ...(config.board?.fourKeysUrl === undefined ? [] : ['設定の board の four-keys-url は古い欄（lightboard 1.17.0 から渡さない。Four Keys の画面は four-keys-view に移した）。設定から消してよい']),
+    ...(dir === undefined || markFolder(dir) !== undefined ? [] : [`設定の board の github-mark-dir の folder（${dir}）が無いので、GitHub の mark を渡さない（現況の紋の看板は描かない）。folder を作って ${MARK_FILE} を置き、画面のサーバーを作り直すと渡す`]),
+  ];
 }
 
 /** 設定が宣言した、起こし直す container の環境 1 つ（段 8。t-cqm7）。 */

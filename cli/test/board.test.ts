@@ -1,6 +1,6 @@
 // 画面のサーバーの表（board.ts）と、それを作る 1 行（setup.ts の boardRun）と、設定の board の欄（t-5f7p の P1）。
 // 段 7 の今の行（lightboard。P3 で入れ替えた）の動きは setup.test.ts の試験が見る。
-import { copyFileSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
@@ -8,6 +8,7 @@ import { BOARD, BOARDS, homeNotUp, homeUp, type Board } from '../src/board.ts';
 import { boardNotes, boardRun } from '../src/commands/setup.ts';
 import { readRolesConfig, type BoardSettings } from '../src/config.ts';
 import type { Context } from '../src/context.ts';
+import { carryEnv } from '../src/upgrade-steps.ts';
 
 const repo = join(import.meta.dirname, '..', '..');
 
@@ -143,6 +144,54 @@ describe('設定の board の古い欄 four-keys-url（AI-114）', () => {
   });
 });
 
+describe('GitHub の mark の folder（t-c53r）', () => {
+  const folder = (): string => {
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), 'roster-board-mark-')));
+    mkdirSync(join(dir, 'lightboard-assets'));
+    return join(dir, 'lightboard-assets');
+  };
+  const MOUNT = '/etc/lightboard-assets';
+
+  test('folder が在れば、読むだけで mount し、中の file の path を渡す（image の前に）', () => {
+    const dir = folder();
+    const argv = boardRun(ctxWith({ githubMarkDir: dir }), BOARDS.lightboard);
+    const at = argv.indexOf('-v');
+    expect(argv.slice(at, at + 2)).toEqual(['-v', `${dir}:${MOUNT}:ro`]);
+    expect(at).toBeLessThan(argv.length - 1);
+    expect(envs(argv).LIGHTBOARD_GITHUB_MARK_FILE).toBe(`${MOUNT}/github-mark.svg`);
+    expect(boardNotes({ board: { githubMarkDir: dir } })).toEqual([]);
+  });
+
+  test('欄が無ければ、mount も -e も足さず、注も出さない', () => {
+    const argv = boardRun(ctxWith({}), BOARDS.lightboard);
+    expect(argv).not.toContain('-v');
+    expect(envs(argv)).not.toHaveProperty('LIGHTBOARD_GITHUB_MARK_FILE');
+    expect(boardNotes({ board: {} })).toEqual([]);
+  });
+
+  test('欄は在るが folder が無ければ（file を指す時も）、mount と -e を足さず、注を 1 行出す（無い folder の -v で container ごと起きなくしない）', () => {
+    const gone = join(folder(), 'missing');
+    const file = join(folder(), 'github-mark.svg');
+    writeFileSync(file, '<svg/>');
+    for (const dir of [gone, file]) {
+      const argv = boardRun(ctxWith({ githubMarkDir: dir }), BOARDS.lightboard);
+      expect(argv).not.toContain('-v');
+      expect(envs(argv)).not.toHaveProperty('LIGHTBOARD_GITHUB_MARK_FILE');
+      expect(boardNotes({ board: { githubMarkDir: dir } })).toEqual([`設定の board の github-mark-dir の folder（${dir}）が無いので、GitHub の mark を渡さない（現況の紋の看板は描かない）。folder を作って github-mark.svg を置き、画面のサーバーを作り直すと渡す`]);
+    }
+  });
+
+  test('版上げの作り直しの 1 行にも mount が残る（carryEnv は -e の値だけを今の container に替える）', () => {
+    const dir = folder();
+    const run = boardRun(ctxWith({ githubMarkDir: dir }), BOARDS.lightboard);
+    const image = run.at(-1) ?? '';
+    const { argv } = carryEnv(run, image, { name: 'lightboard', reference: 'old', version: 'v1.27.0', env: ['LIGHTBOARD_EXCHANGES_SINCE=2026-11-28T08:21:46Z'], imageEnv: [] });
+    expect(argv).toContain(`${dir}:${MOUNT}:ro`);
+    expect(envs(argv).LIGHTBOARD_GITHUB_MARK_FILE).toBe(`${MOUNT}/github-mark.svg`);
+    expect(envs(argv).LIGHTBOARD_EXCHANGES_SINCE).toBe('2026-11-28T08:21:46Z');
+  });
+});
+
 describe('設定の board の欄', () => {
   const read = (value: unknown) => {
     const dir = mkdtempSync(join(tmpdir(), 'roster-board-config-'));
@@ -155,6 +204,7 @@ describe('設定の board の欄', () => {
     expect(read(ALL)().board).toEqual(SET);
     expect(read({ 'exchanges-since': '2026-11-28T08:21:46Z' })().board).toEqual({ exchangesSince: '2026-11-28T08:21:46Z' });
     expect(read({})().board).toEqual({});
+    expect(read({ 'github-mark-dir': '/Users/me/.local/state/roster/lightboard-assets' })().board).toEqual({ githubMarkDir: '/Users/me/.local/state/roster/lightboard-assets' });
   });
 
   test('暦の端と口の端は通す（閏年の 2 月 29 日・23:59:59・口 1 と 65535）', () => {
@@ -183,6 +233,10 @@ describe('設定の board の欄', () => {
     ['口を省く', { 'four-keys-url': 'http://four-keys.box' }, /four-keys-url/],
     ['口が 0', { 'four-keys-url': 'http://four-keys.box:0' }, /four-keys-url/],
     ['口が 65536', { 'actions-stopwatch-url': 'http://actions-stopwatch.box:65536' }, /actions-stopwatch-url/],
+    ['mark の folder が相対', { 'github-mark-dir': 'lightboard-assets' }, /github-mark-dir は \/ で始まる/],
+    ['mark の folder に ~', { 'github-mark-dir': '~/.local/state/roster/lightboard-assets' }, /github-mark-dir/],
+    ['mark の folder に :（-v の区切り）', { 'github-mark-dir': '/a:/b' }, /github-mark-dir/],
+    ['mark の folder が字でない', { 'github-mark-dir': 1 }, /github-mark-dir/],
   ])('形が違えば止める（%s）', (_, value, message) => {
     expect(read(value)).toThrow(message);
   });
