@@ -219,6 +219,22 @@ describe('roster heavy run の判じ', () => {
     expect(await heavyRun(ctx, ['cargo', 'test'], f.deps)).toBe(RUN_NO_PERMIT);
   });
 
+  test('repo の設定の heavy.scripts に並べた script は型 script（打った folder からの path でも）。設定が壊れていれば断る', async () => {
+    const { ctx, worktree } = setup();
+    permit(ctx);
+    mkdirSync(join(worktree, '.claude', 'roles'), { recursive: true });
+    writeFileSync(join(worktree, '.claude', 'roles', 'config.jsonc'), JSON.stringify({ heavy: { scripts: ['ci/gen.sh'] } }));
+    expect(await heavyRun(ctx, ['sh', 'ci/gen.sh'], fake(worktree).deps)).toBe(0);
+    const sub = join(worktree, 'web');
+    mkdirSync(sub);
+    expect(await heavyRun(ctx, ['../ci/gen.sh'], fake(worktree, { cwd: sub }).deps)).toBe(0);
+    expect(await heavyRun(ctx, ['sh', 'ci/other.sh'], fake(worktree).deps)).toBe(1);
+    writeFileSync(join(worktree, '.claude', 'roles', 'config.jsonc'), JSON.stringify({ heavy: { scripts: '/x' } }));
+    const f = fake(worktree);
+    expect(await heavyRun(ctx, ['cargo', 'test'], f.deps)).toBe(1);
+    expect(f.lines.join('\n')).toContain('設定の heavy の欄を読めません');
+  });
+
   test('cargo の target が無い（clean の後・新しい worktree）なら初回', async () => {
     const { fingerprint } = await import('../src/heavy-runs.ts');
     const { ctx, base, worktree } = setup();

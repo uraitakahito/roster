@@ -7,10 +7,11 @@ import { execFileSync, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { loadavg } from 'node:os';
-import { basename, relative } from 'node:path';
+import { basename, join, relative } from 'node:path';
 import type { Context } from '../context.ts';
 import { HAND_LIMIT, LOAD_LIMIT, type Permit, permitOpen, permitsDir, permitStarted, readPermits, SHORT_COUNT, SHORT_LOAD, SHORT_SECONDS, SHORT_WINDOW_MINUTES } from '../heavy.ts';
 import { walkPrefix } from '../guard.ts';
+import { repoScripts } from '../heavy-config.ts';
 import { readRun, type RunKind } from '../heavy-kind.ts';
 import { cargoTarget, fingerprint, lastLength, type RunEnd, type RunProcs, running, type Runs, type RunStart, shortCount, withRuns, appendRun } from '../heavy-runs.ts';
 import type { ProcRow } from '../mail.ts';
@@ -122,11 +123,19 @@ export async function heavyRun(ctx: Context, argv: string[], deps: HeavyRunDeps)
   const key = keyOf(ctx.env);
   if (key === undefined) return refuse(RUN_REFUSED, ['roster heavy run は、名簿の Key を持つメンバーの命令です（TPM メンバー・CEO の terminal は、流した数を Key で数えられない）']);
   if (argv.length === 0) return refuse(RUN_REFUSED, ['流す命令を -- の後ろに書いてください（例: roster heavy run -- cargo test -p x）']);
-  const shape = readRun(argv);
+  const worktree = deps.gitRoot(deps.cwd) ?? deps.cwd;
+  let scripts: string[];
+  try {
+    // 設定に並べた script の path は worktree の根からの相対。打った folder からの path に直して比べる。
+    scripts = repoScripts(worktree).map(p => relative(deps.cwd, join(worktree, p)));
+  }
+  catch (e) {
+    return refuse(RUN_REFUSED, [`設定の heavy の欄を読めません（${e instanceof Error ? e.message : String(e)}）。直すか、roster ask devops で素で打つ印の枠を頼んでください`]);
+  }
+  const shape = readRun(argv, scripts);
   if (!shape.simple) return refuse(RUN_REFUSED, ['sh -c の中に命令を 2 つ以上つないでいます。1 回の長さと数えが 1 つにまとまるので、命令ごとに roster heavy run で打ってください']);
   const kind = shape.kind;
   if (kind === undefined) return refuse(RUN_REFUSED, [`roster heavy run で流すのは、重い命令の型（cargo の build を伴う命令・vitest・playwright test・container build・設定に並べた script）だけです（${argv.slice(0, 3).join(' ')}）。型に当たらない命令は、heavy run で包まずに打ってください`]);
-  const worktree = deps.gitRoot(deps.cwd) ?? deps.cwd;
   const dir = relative(worktree, deps.cwd) || '.';
   const print = fingerprint(deps.cwd, worktree);
   const env: NodeJS.ProcessEnv = { ...process.env };
