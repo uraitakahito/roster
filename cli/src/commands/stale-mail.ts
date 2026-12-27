@@ -174,9 +174,9 @@ async function tell(ctx: Context, role: RoleRecord | undefined, tpmSide: boolean
   const from = self === undefined ? undefined : readRole(ctx, self);
   try {
     await deliverSent(ctx, 'incident', from?.key ?? TPM_PARTY, from?.title ?? TPM_TITLE, tpm.address, body, partyOf(tpm), undefined, {}, true);
-    return `${tpm.key} に【incident】を送った`;
+    return `班の TPM メンバー（${tpm.title}）に【incident】を送った`;
   }
   catch (e) {
-    return `${tpm.key} への知らせに落ちた（${e instanceof Error ? e.message : String(e)}）`;
+    return `班の TPM メンバー（${tpm.title}）への知らせに落ちた（${e instanceof Error ? e.message : String(e)}）`;
   }
 }

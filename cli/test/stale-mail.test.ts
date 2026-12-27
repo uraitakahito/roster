@@ -14,7 +14,7 @@ import { readIncidents } from '../src/incidents.ts';
 import { waiterFile, writeClaim } from '../src/mail.ts';
 import { selfParty } from '../src/party.ts';
 import { staffKey, writeRole } from '../src/roster.ts';
-import { claim, natsWorld } from './mail-helpers.ts';
+import { claim, FROM_TPM, natsWorld } from './mail-helpers.ts';
 
 /** 世界の今（helpers.ts の world）。置いた物の時刻は、これになる。 */
 const NOW = Date.parse('2026-11-20T12:00:00.000Z');
@@ -112,7 +112,7 @@ describe('届かない頼みの見回り（tidyMail）', () => {
     const env = Object.fromEntries(Object.entries(w.tpm.env).filter(([k]) => k !== 'ROSTER_KEY' && k !== 'ROSTER_ROLE'));
     const out = await tidyMail(later({ ...w.tpm, env }, 16 * MIN), { sweep: true });
     const n = readIncidents(w.tpm).at(-1)?.n;
-    expect(out.find(l => l.startsWith('届かない頼み: '))).toContain(`台帳 #${n}（tpm に【incident】を送った）`);
+    expect(out.find(l => l.startsWith('届かない頼み: '))).toContain(`台帳 #${n}（班の TPM メンバー（project｜${FROM_TPM}）に【incident】を送った）`);
     const sent = w.posted('tpm').filter(m => m.text.startsWith('【incident】'));
     expect(sent).toHaveLength(1);
     expect(sent[0]?.text).toContain(`#${n} 信頼性: t-x7k2 宛ての【notify】`);
