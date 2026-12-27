@@ -40,9 +40,14 @@ export interface RunStart {
   command: string
   /** worktree の根（git の根。git の外なら打った folder）。 */
   worktree: string
+  /**
+   * repo（git の共通の folder。同じ repo の worktree はみな同じ）。長さの覚えは worktree でなく repo で引き継ぐ（課題・PR ごとに worktree を切っても初回にしない。
+   * DevOps の答え・Director の決め。t-mjns）。前の版の行（無い）は worktree で引く。
+   */
+  repo?: string
   /** worktree の根からの相対の、打った folder（根なら `.`）。 */
   dir: string
-  /** 命令の型（前置きを外した語の並び）。前の回の長さは、同じ key・worktree・dir・shape・print の回で見る。 */
+  /** 命令の型（前置きを外した語の並び）。前の回の長さは、同じ repo・dir・shape・print の回で見る（Key と worktree は問わない）。 */
   shape: string
   /** 指紋（lock・toolchain の hash）。替わったら初回。 */
   print: string
@@ -111,12 +116,15 @@ export function readRuns(dir: string): Runs {
   return { starts, ends };
 }
 
-/** 長さの覚えを引く鍵（同じ Key・worktree・folder・型・指紋）。 */
-const lengthKey = (s: Pick<RunStart, 'key' | 'worktree' | 'dir' | 'shape' | 'print'>): string => JSON.stringify([s.key, s.worktree, s.dir, s.shape, s.print]);
+/** 長さの覚えを引く物（repo か、前の版の行なら worktree・folder・型・指紋）。 */
+export type LengthShape = Pick<RunStart, 'repo' | 'worktree' | 'dir' | 'shape' | 'print'>;
+
+/** 長さの覚えを引く鍵（同じ repo・folder・型・指紋。lock・toolchain が替われば指紋が替わる）。 */
+const lengthKey = (s: LengthShape): string => JSON.stringify([s.repo ?? s.worktree, s.dir, s.shape, s.print]);
 
 /**
  * 残す行: KEEP_DAYS 日の内の行と、長さの鍵ごとの「いちばん新しい 0 で終わった回」「いちばん新しい長い回（SHORT_SECONDS 以上）」（日を過ぎても長さの覚えを忘れない）。
- * worktree が無くなった型の古い行は落とす。終わりの行は、始めの行が残る物だけ残す。
+ * repo（前の版の行は worktree）が無くなった型の古い行は落とす。終わりの行は、始めの行が残る物だけ残す。
  */
 export function keptRuns(runs: Runs, now: Date, exists: (path: string) => boolean = existsSync): Runs {
   const edge = now.getTime() - KEEP_DAYS * 86_400_000;
@@ -132,7 +140,7 @@ export function keptRuns(runs: Runs, now: Date, exists: (path: string) => boolea
     seen.add(k);
     memory.add(s.id);
   }
-  const starts = runs.starts.filter(s => Date.parse(s.at) >= edge || (memory.has(s.id) && exists(s.worktree)));
+  const starts = runs.starts.filter(s => Date.parse(s.at) >= edge || (memory.has(s.id) && exists(s.repo ?? s.worktree)));
   const ids = new Set(starts.map(s => s.id));
   return { starts, ends: new Map([...runs.ends].filter(([id]) => ids.has(id))) };
 }
@@ -195,7 +203,7 @@ export function shortCount(runs: Runs, key: string, now: Date): number {
  * 前の回の長さの覚え。`long`（どれかの回が SHORT_SECONDS 秒以上: その型・指紋の間は短い物にしない）・秒（いちばん新しい 0 で終わった回の長さ）・
  * `none`（初回: 覚えが無い。落ちた回・止めた回・終わりの行の無い回は、短い物の元にしない）。
  */
-export function lastLength(runs: Runs, shape: Pick<RunStart, 'key' | 'worktree' | 'dir' | 'shape' | 'print'>): number | 'long' | 'none' {
+export function lastLength(runs: Runs, shape: LengthShape): number | 'long' | 'none' {
   const k = lengthKey(shape);
   let latest: number | undefined;
   for (const s of runs.starts) {
@@ -232,6 +240,9 @@ export function fingerprint(cwd: string, worktree: string, read: (path: string) 
   }
   return hash.digest('hex').slice(0, 16);
 }
+
+/** node_modules の folder（打った folder から worktree の根まで上へ辿って最初に在る物）。無ければ依存を入れる前とみなす（vitest の初回）。 */
+export const nodeModules = (cwd: string, worktree: string, exists: (path: string) => boolean = existsSync): string | undefined => nearest(cwd, worktree, 'node_modules', exists);
 
 /** cargo の target の folder（CARGO_TARGET_DIR か、打った folder から上へ辿って最初に Cargo.lock の在る folder の target）。無ければ clean の後とみなす。 */
 export function cargoTarget(cwd: string, worktree: string, env: NodeJS.ProcessEnv, exists: (path: string) => boolean = existsSync): string | undefined {
