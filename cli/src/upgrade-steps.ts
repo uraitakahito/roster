@@ -186,8 +186,9 @@ export function declaredRecipe(d: { env: string, docs: string, data: boolean, dn
   return {
     docs: d.docs,
     who: devops(d.env),
+    // 写しは配列で返す（止まっている時に「先に今の版のまま起こす」の行を、段 3〜7 と同じく出すため）。
     backup: () => d.data
-      ? `写しを取る（落ちたら、先へ進まない）: 手順の頁（${d.docs}）の写しの手順で（写し方は repo ごとに違い、roster は持たない）`
+      ? [`手順の頁（${d.docs}）の写しの手順で取る（写し方は repo ごとに違い、roster は持たない）`]
       : 'data は無いので、写しは要らない',
     dns: d.dns,
     restore: rerun,

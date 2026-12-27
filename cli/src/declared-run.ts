@@ -39,20 +39,18 @@ export const CARRY_ENV: Readonly<Record<string, readonly string[]>> = {
 
 /** 名の終わりが、秘密らしい物（_FILE で終わる path の名は除く）。 */
 const SECRET_NAME = /(?:PASSWORD|PASS|PASSWD|PWD|SECRET|TOKEN|KEY|KEYS|CREDENTIAL|CREDENTIALS|DSN)$/i;
-/** 値が userinfo の在る URL（password を含む形）。 */
-const USERINFO_URL = /:\/\/[^/@:\s]+:[^/@\s]+@/;
-/** 値の URL の query に、鍵らしい名が在る（?token=…・&api_key=… など）。 */
-const SECRET_QUERY = /[?&][^=&#\s]*(?:token|key|secret|password|passwd|signature|sig|auth|credential)[^=&#\s]*=/i;
-/** 長い乱数らしい値: 16 進の 32 字以上（英字と数字が混じる）か、大文字・小文字・数字がみな混じる 24 字以上の続き（base64 など）。URL の path（小文字と数字と / -）は当たらない。 */
-const HEX_RUN = /[0-9a-f]{32,}|[0-9A-F]{32,}/g;
-const MIXED_RUN = /[A-Za-z0-9+/_=-]{24,}/g;
+/** 値が userinfo の在る URL（user と password も、token を user の欄に置く形も）。 */
+const USERINFO_URL = /:\/\/[^/@\s]+@/;
+/** 値の URL の query か fragment に、鍵らしい名が在る（?token=…・&api_key=…・#access_token=… など）。 */
+const SECRET_QUERY = /[?&#][^=&#\s]*(?:token|key|secret|password|passwd|pass|pwd|session|jwt|signature|sig|auth|credential)[^=&#\s]*=/i;
+/** 長い乱数らしい値: 区切り（/ - _ . など）を含まない、英字と数字の両方が在る 24 字以上の続き（16 進・base32・base64 の鍵、URL の path の鍵など）。 */
+const RANDOM_RUN = /[A-Za-z0-9]{24,}/g;
 
 /** env の 1 つが秘密らしいか（名と値の両方で見る）。 */
 export function secretLike(name: string, value: string): boolean {
   if (SECRET_NAME.test(name) && !/_FILE$/i.test(name)) return true;
   if (USERINFO_URL.test(value) || SECRET_QUERY.test(value) || SECRETS.some(re => re.test(value))) return true;
-  if ((value.match(HEX_RUN) ?? []).some(run => /[A-Fa-f]/.test(run) && /\d/.test(run))) return true;
-  return (value.match(MIXED_RUN) ?? []).some(run => /[A-Z]/.test(run) && /[a-z]/.test(run) && /\d/.test(run));
+  return (value.match(RANDOM_RUN) ?? []).some(run => /[A-Za-z]/.test(run) && /\d/.test(run));
 }
 
 /** JSON の値を比べる（欄の順に依らない）。 */
@@ -107,8 +105,15 @@ export function declaredRun(configuration: unknown, image: ImageDefaults, allow:
   }
   const platform = record(c.platform);
   if (platform?.os !== 'linux' || platform.architecture !== arch || Object.keys(platform).some(k => k !== 'os' && k !== 'architecture')) why.push('既定でない欄 platform');
+  // networks: default の network 1 つで、下の欄は network・options（hostname は名か名に . を足した物・mtu は 1280）だけ。
   const networks = c.networks;
-  if (!Array.isArray(networks) || networks.length !== 1 || record(networks[0])?.network !== 'default') why.push('既定でない欄 networks（default の network 1 つでない）');
+  const network = Array.isArray(networks) && networks.length === 1 ? record(networks[0]) : undefined;
+  const netOptions = record(network?.options);
+  const plainNetwork = network !== undefined && network.network === 'default' && Object.keys(network).every(k => k === 'network' || k === 'options')
+    && netOptions !== undefined && Object.keys(netOptions).every(k => k === 'hostname' || k === 'mtu')
+    && (netOptions.hostname === undefined || netOptions.hostname === name || netOptions.hostname === `${String(name)}.`)
+    && (netOptions.mtu === undefined || netOptions.mtu === 1280);
+  if (!plainNetwork) why.push('既定でない欄 networks（default の network 1 つで、hostname が名・mtu が 1280 でない）');
 
   // 口: hostAddress・hostPort・containerPort・proto を写す。count が 1 でない（口の幅）・ほかの下の欄は組まない。
   const ports: string[] = [];
@@ -178,14 +183,22 @@ export function declaredRun(configuration: unknown, image: ImageDefaults, allow:
     const defaults = new Set(image.env);
     const notAllowed: string[] = [];
     const secret: string[] = [];
+    let unnamed = 0;
     for (const e of environment) {
+      // image の既定と同じ物（PATH も）は飛ばす。既定と違う PATH は、許す名に無い env として名だけを書く。
+      if (defaults.has(e)) continue;
       const at = e.indexOf('=');
-      const key = at > 0 ? e.slice(0, at) : e;
-      if (key === 'PATH' || defaults.has(e)) continue;
+      // 名の読めない env（= で始まる・= が無い）は、字を訳に書かない（値かもしれない）。
+      if (at <= 0) {
+        unnamed++;
+        continue;
+      }
+      const key = e.slice(0, at);
       if (!allow.has(key)) notAllowed.push(key);
       else if (secretLike(key, e.slice(at + 1))) secret.push(key);
       else env.push('-e', e);
     }
+    if (unnamed > 0) why.push(`名の読めない env（${String(unnamed)} つ）`);
     if (notAllowed.length > 0) why.push(`写してよい名の一覧に無い env（${notAllowed.join('・')}）`);
     if (secret.length > 0) why.push(`秘密らしい env（${secret.join('・')}）`);
   }

@@ -1707,7 +1707,8 @@ describe('roster setup: 段 8 の版を上げる 1 行（t-vrwz）', () => {
     await setup(ctx, { check: true }, fakes());
     const out = steps(w).join('\n');
     expect(out).toContain(`       container run -d --name actions-stopwatch.box -p 127.0.0.1:8809:8809 -v actions-stopwatch-data-v1:/data -v /keys-folder/actions-stopwatch:/keys:ro -m 512M -c 1 -e ACTIONS_STOPWATCH_APP_KEY_FILE=/keys/app.pem -e ACTIONS_STOPWATCH_APP_ID=123456 ghcr.io/uraitakahito/actions-stopwatch:v0.3.0@${D_NEW}`);
-    expect(out).toContain(`     写しを取る（落ちたら、先へ進まない）: 手順の頁（${DOCS}）の写しの手順で（写し方は repo ごとに違い、roster は持たない）`);
+    expect(out).toContain(`     写しを取る（落ちたら、先へ進まない）:\n       手順の頁（${DOCS}）の写しの手順で取る（写し方は repo ごとに違い、roster は持たない）`);
+    expect(out).not.toContain('先に今の版のまま起こす');
     expect(out).toContain('actions-stopwatch.box');
     expect(out).toMatch(/dig \+short @\S+ actions-stopwatch\.box/);
   });
@@ -1730,6 +1731,11 @@ describe('roster setup: 段 8 の版を上げる 1 行（t-vrwz）', () => {
     ['長い 16 進', `http://four-keys.box:8080/${'3f9a'.repeat(8)}`],
     ['大文字・小文字・数字の混じる長い続き', 'aZ9k'.repeat(6)],
     ['token の頭', `ghp_${'A1b2'.repeat(9)}`],
+    ['小文字と数字の長い続き（path の鍵）', `http://h:8080/x/${'k3j9q8w7'.repeat(4)}`],
+    ['大文字と数字の長い続き', 'K3J9Q8W7'.repeat(3)],
+    ['user の欄の token', 'https://abc123@four-keys.box:8080'],
+    ['fragment の鍵の名', 'http://four-keys.box:8080/#access_token=x'],
+    ['query の session', 'http://four-keys.box:8080/?session=x'],
   ])('許す名でも、値が秘密らしい（%s）なら、値を出さずに 1 行を出さない', async (_, value) => {
     const env = [`FOUR_KEYS_VIEW_FOUR_KEYS_URL=${value}`, PATH];
     const { w, ctx } = declaredUp({ env: 'four-keys-view', name: 'four-keys-view', running: 'v0.1.0', tags: 'v0.2.0\n', c: configuration('four-keys-view', 'ghcr.io/uraitakahito/four-keys-view:v0.1.0', env) });
@@ -1749,6 +1755,9 @@ describe('roster setup: 段 8 の版を上げる 1 行（t-vrwz）', () => {
     ['cpuOverhead', { resources: { cpuOverhead: 2, cpus: 1, memoryInBytes: 209715200 } }, '写せない resources'],
     ['既定でない network', { networks: [{ network: 'other', options: {} }] }, '既定でない欄 networks'],
     ['volume の sync', { mounts: [{ destination: '/data', options: [], source: '/x', type: { volume: { cache: { on: {} }, format: 'ext4', name: 'v', sync: { none: {} } } } }] }, '写せない mount（volume の format・cache・sync が既定でない）'],
+    ['hostname が名と違う', { networks: [{ network: 'default', options: { hostname: 'other', mtu: 1280 } }] }, '既定でない欄 networks'],
+    ['mtu', { networks: [{ network: 'default', options: { hostname: 'four-keys-view', mtu: 9000 } }] }, '既定でない欄 networks'],
+    ['network の知らない欄', { networks: [{ network: 'default', options: { hostname: 'four-keys-view', mtu: 1280 }, mac: 'x' }] }, '既定でない欄 networks'],
     ['ro でない mount の options', { mounts: [{ destination: '/k', options: ['rw', 'noexec'], source: '/x', type: { virtiofs: {} } }] }, '写せない mount'],
   ])('写せない設定（%s）が在れば、欄の名を書いて 1 行を出さない', async (_, over, why) => {
     const { w, ctx } = declaredUp({ env: 'four-keys-view', name: 'four-keys-view', running: 'v0.1.0', tags: 'v0.2.0\n', c: configuration('four-keys-view', 'ghcr.io/uraitakahito/four-keys-view:v0.1.0', [PATH], over) });
@@ -1756,6 +1765,27 @@ describe('roster setup: 段 8 の版を上げる 1 行（t-vrwz）', () => {
     const text = w.printed.join('\n');
     expect(text).toContain(why);
     expect(text).not.toContain('container run');
+  });
+
+  test('image の既定と違う PATH は許す名に無い env として名だけを書き、名の読めない env は字を書かない', async () => {
+    const env = ['PATH=/opt/odd/bin', '=never-print-this', 'FOUR_KEYS_VIEW_FOUR_KEYS_URL=http://four-keys.box:8080'];
+    const { w, ctx } = declaredUp({ env: 'four-keys-view', name: 'four-keys-view', running: 'v0.1.0', tags: 'v0.2.0\n', c: configuration('four-keys-view', 'ghcr.io/uraitakahito/four-keys-view:v0.1.0', env) });
+    await setup(ctx, { check: true }, fakes());
+    const text = w.printed.join('\n');
+    expect(text).toContain('名の読めない env（1 つ）・写してよい名の一覧に無い env（PATH）');
+    expect(text).not.toContain('never-print-this');
+    expect(text).not.toContain('/opt/odd/bin');
+    expect(text).not.toContain('container run');
+  });
+
+  test('止まっている volume 持ちは、写しの前に今の版のまま起こす行を出す', async () => {
+    const mounts = [{ destination: '/data', options: [], source: '/x/volume.img', type: { volume: { cache: { on: {} }, format: 'ext4', name: 'four-keys-data-v1', sync: { fsync: {} } } } }];
+    const c = configuration('four-keys.box', 'ghcr.io/uraitakahito/four-keys:v0.3.0', [PATH], { mounts, publishedPorts: [{ containerPort: 8080, count: 1, hostAddress: '127.0.0.1', hostPort: 8807, proto: 'tcp' }] });
+    const { w, ctx } = declaredUp({ env: 'four-keys', name: 'four-keys.box', running: 'v0.3.0', tags: 'v0.4.0\n', c, state: 'stopped' });
+    await setup(ctx, { check: true }, fakes());
+    const out = steps(w).join('\n');
+    expect(out).toContain('     今は止まっているので、写しを取るために、先に今の版のまま起こす:\n       container start four-keys.box\n     写しを取る（落ちたら、先へ進まない）:');
+    expect(out).toContain(`-v four-keys-data-v1:/data -m 200M -c 1 ghcr.io/uraitakahito/four-keys:v0.4.0@${D_NEW}`);
   });
 
   test('起こす引数・user が image の既定と違えば、1 行を出さない（image の既定と同じなら出す）', async () => {
