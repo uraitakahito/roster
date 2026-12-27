@@ -387,7 +387,9 @@ function boardField(value: unknown, configFile: string): Pick<FileConfig, 'board
   const actionsStopwatchUrl = url('actions-stopwatch-url');
   const markDir = fields['github-mark-dir'];
   // container の -v に `<folder>:<中>:ro` で渡すので、`:`・`,` と改行を断る（~ は shell を通さないので開かない）。
-  if (markDir !== undefined && (typeof markDir !== 'string' || !BOARD_DIR.test(markDir))) throw new TpmError(`${configFile} の board の github-mark-dir は / で始まる folder の絶対の path（~ は使えない。: と , と改行を含めない）にしてください`);
+  // / だけ・.. の段・後ろの空白は、写し間違いで広い folder を見せうるので断る（review-17 の提案 4）。
+  const wide = (dir: string): boolean => dir === '/' || dir.split('/').includes('..') || /\s$/.test(dir);
+  if (markDir !== undefined && (typeof markDir !== 'string' || !BOARD_DIR.test(markDir) || wide(markDir))) throw new TpmError(`${configFile} の board の github-mark-dir は / で始まる folder の絶対の path（~ は使えない。: と , と改行を含めない。/ だけ・.. の段・後ろの空白も断る）にしてください`);
   return {
     board: {
       ...(typeof since === 'string' ? { exchangesSince: since } : {}),

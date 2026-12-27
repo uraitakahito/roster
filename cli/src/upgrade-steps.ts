@@ -37,6 +37,13 @@ export interface Target {
 
 const DOCS = 'https://uraitakahito.github.io';
 
+/**
+ * lightboard を作り直す時に、今の container に在っても写さない -e。前の鍵 LIGHTBOARD_PAGETRAY_URL（AI-110）と読まなくなった
+ * LIGHTBOARD_FOUR_KEYS_URL（AI-114）と、作る 1 行が設定の github-mark-dir から mount と一緒に渡す LIGHTBOARD_GITHUB_MARK_FILE
+ * （t-c53r。写すと、folder を消した後も mount の無い path が渡り続ける。review-17 の指摘 1）。
+ */
+export const LIGHTBOARD_RETIRED = ['LIGHTBOARD_PAGETRAY_URL', 'LIGHTBOARD_FOUR_KEYS_URL', 'LIGHTBOARD_GITHUB_MARK_FILE'];
+
 /** 物ごとの決まり（手で打つ物）。 */
 interface HandRecipe {
   /** 読む頁と、その中の見出し。 */
@@ -141,7 +148,7 @@ const RECIPES: Record<PinnedName, Recipe> = {
     restore: rerun,
     // メッセージの記録の前の鍵（AI-110）。作り直す 1 行は新しい鍵 LIGHTBOARD_MESSAGE_RECORDS_URL を渡すので、前の鍵は写さない（lightboard 1.12.0 から前の鍵は読まない）。
     // four-keys の聞く先（AI-114）。lightboard 1.17.0 で Four Keys の画面を four-keys-view に移し、この設定を読まなくなったので写さない（作る 1 行も渡さない）。
-    retired: ['LIGHTBOARD_PAGETRAY_URL', 'LIGHTBOARD_FOUR_KEYS_URL'],
+    retired: LIGHTBOARD_RETIRED,
   },
 };
 
