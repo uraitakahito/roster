@@ -11,7 +11,7 @@ import { insideCli } from '../session.ts';
 import { TpmError } from '../skill-sets.ts';
 import type { State } from '../state.ts';
 import { JiraTracker } from './jira.ts';
-import type { CloseResult, StartResult, Tracker, TrackerIssue } from './types.ts';
+import { settle, type CloseResult, type StartResult, type Tracker, type TrackerIssue } from './types.ts';
 
 /** 打った者が、Jira の道具を呼べない所（Codex CLI の囲いの中）に居るか。 */
 export const insideJiraFence = (env: NodeJS.ProcessEnv): boolean => insideCli(env) === 'codex';
@@ -70,24 +70,26 @@ export class FencedJira implements Tracker {
     return this.shape.owns(key);
   }
 
-  view(key: string): TrackerIssue {
-    const copy = readIssueCopy(this.state, key);
-    if (copy === undefined) {
-      throw new TpmError(`${key} の課題の写しがありません（${NO_WRITE}。写しは、レビューを頼む側が頼みのたびに置きます）。この課題の中身が要るなら、判定「Not assessed」で返すか、roster ask tpm で頼んでください`);
-    }
-    return { ...copy.issue, copiedAt: copy.at };
+  view(key: string): Promise<TrackerIssue> {
+    return settle(() => {
+      const copy = readIssueCopy(this.state, key);
+      if (copy === undefined) {
+        throw new TpmError(`${key} の課題の写しがありません（${NO_WRITE}。写しは、レビューを頼む側が頼みのたびに置きます）。この課題の中身が要るなら、判定「Not assessed」で返すか、roster ask tpm で頼んでください`);
+      }
+      return { ...copy.issue, copiedAt: copy.at };
+    });
   }
 
-  comment(key: string): void {
-    throw new TpmError(`${NO_WRITE}。${key} に記録を書いていません`);
+  comment(key: string): Promise<void> {
+    return Promise.reject(new TpmError(`${NO_WRITE}。${key} に記録を書いていません`));
   }
 
-  start(key: string): StartResult {
-    throw new TpmError(`${NO_WRITE}。${key} の状態を替えていません`);
+  start(key: string): Promise<StartResult> {
+    return Promise.reject(new TpmError(`${NO_WRITE}。${key} の状態を替えていません`));
   }
 
-  close(key: string): CloseResult {
-    throw new TpmError(`${NO_WRITE}。${key} を閉じていません`);
+  close(key: string): Promise<CloseResult> {
+    return Promise.reject(new TpmError(`${NO_WRITE}。${key} を閉じていません`));
   }
 }
 

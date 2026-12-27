@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { FILE_TYPES, type FileRecord } from '../src/commands/file.ts';
 import type { PageRecord } from '../src/commands/page.ts';
 import { artifactShelfClient, DEFAULT_PAGES_URL, messageRecordsClient } from '../src/commands/store.ts';
-import { createContext, type Context } from '../src/context.ts';
+import { createContext, trackerOf, type Context } from '../src/context.ts';
 import type { Exec, ExecOptions, ExecResult } from '../src/exec.ts';
 import { nextHandler, type NextAnswer, type NextSeen } from './next-fake.ts';
 import { reportDone } from '../src/commands/messages.ts';
@@ -483,6 +483,8 @@ export interface World {
   wire: FileTransport
   /** 偽の置き場（roster page …・roster file … と、roster assign の課題の写しが使う。API は生成した client で、本文は curl で受ける）。 */
   store: FakeStore
+  /** 偽の local-issues（どの周りも、これ 1 つを見る。roster key・道具 local・roster close が使う。t-ga44）。 */
+  localIssues: FakeLocalIssues
   /** 置き場に頼んだ物（API の要求は `<method> <path>`、本文を取る curl は `GET <URL>`）。置き場に頼む前に止まるかを見る。 */
   asked: () => string[]
   /** sleep で待った回数。 */
@@ -583,11 +585,67 @@ export function withPort(ctx: Context, over: Partial<Runtime & Display>): Contex
 }
 
 /** 当てない答えだけを返す偽の local-issues の client（CheckOutbound は checked:false、一覧は空）。 */
-function quietLocalIssues(): { send: (command: object) => Promise<unknown>, destroy: () => void } {
-  return {
-    send: command => Promise.resolve(command.constructor.name === 'CheckOutboundCommand' ? { checked: false, allowedSet: true, matches: [] } : { owners: [] }),
-    destroy: () => undefined,
+/** 作り物の local-issues の課題 1 つ。 */
+export interface FakeIssue {
+  key: string
+  title: string
+  body: string
+  status: string
+  createdBy: string
+  updatedBy: string
+  parent?: string
+  links: { target: string, kind: string }[]
+}
+
+/**
+ * 作り物の local-issues の client（本物の 127.0.0.1:8811 に繋がない）。課題を memory に持ち、個人の課題の命令（roster key・道具 local・roster close。t-ga44）が
+ * 送る CreateIssue・GetIssue・UpdateIssue・ListIssues に答える。外へ出す字の当て（CheckOutbound）は当てない答え、ほか（GetAllowedOwners）は空の一覧を返す
+ * （応えないと guard が外へ出る命令をみな止めるため。AI-119 brief-41）。down を真にすると、どの要求にも応えない。
+ */
+export class FakeLocalIssues {
+  issues: FakeIssue[] = [];
+  /** 受けた操作と入力（CheckOutbound・GetAllowedOwners を除く）。 */
+  sent: { op: string, input: Record<string, unknown> }[] = [];
+  down = false;
+  /** 生成した client の代わり（Context の clients.localIssues が返す）。 */
+  readonly client = {
+    send: (command: { input?: unknown }): Promise<unknown> => this.answer(command.constructor.name.replace(/Command$/, ''), (command.input ?? {}) as Record<string, unknown>),
+    destroy: (): void => undefined,
   };
+
+  /** 課題を 1 つ置く（番号は置いた順）。 */
+  add(issue: Partial<FakeIssue> & Pick<FakeIssue, 'title'>): FakeIssue {
+    const made: FakeIssue = { key: `local-${this.issues.length + 1}`, body: '', status: 'todo', createdBy: 'example-actor', updatedBy: 'example-actor', links: [], ...issue };
+    this.issues.push(made);
+    return made;
+  }
+
+  private answer(op: string, input: Record<string, unknown>): Promise<unknown> {
+    if (this.down) return Promise.reject(new Error('connect ECONNREFUSED'));
+    if (op === 'CheckOutbound') return Promise.resolve({ checked: false, allowedSet: true, matches: [] });
+    if (op === 'GetAllowedOwners') return Promise.resolve({ owners: [] });
+    this.sent.push({ op, input });
+    const shown = (i: FakeIssue): Record<string, unknown> => ({ ...i, links: i.links.map(l => ({ ...l })) });
+    if (op === 'CreateIssue') {
+      const made = this.add({ title: String(input.title), createdBy: String(input.actor), updatedBy: String(input.actor), ...(typeof input.parent === 'string' ? { parent: input.parent } : {}) });
+      return Promise.resolve({ issue: shown(made) });
+    }
+    if (op === 'ListIssues') {
+      const hit = this.issues.filter(i => (input.status === undefined || i.status === input.status)
+        && (input.linkedTo === undefined || i.links.some(l => l.target === input.linkedTo))
+        && (input.parent === undefined || i.parent === input.parent));
+      return Promise.resolve({ issues: hit.map(i => ({ ...shown(i), body: undefined })) });
+    }
+    const issue = this.issues.find(i => i.key === input.key);
+    if (issue === undefined) return Promise.reject(Object.assign(new Error('その番号の課題は無い'), { name: 'NotFound', $metadata: { httpStatusCode: 404 } }));
+    if (op === 'GetIssue') return Promise.resolve({ issue: shown(issue) });
+    if (op === 'UpdateIssue') {
+      if (typeof input.status === 'string') issue.status = input.status;
+      issue.updatedBy = String(input.actor);
+      return Promise.resolve({ issue: shown(issue) });
+    }
+    return Promise.resolve({ owners: [] });
+  }
 }
 
 export function world(config: Record<string, unknown> = {}, env: NodeJS.ProcessEnv = {}, folders: Record<string, Record<string, unknown>> = {}, options: WorldOptions = {}): World {
@@ -603,6 +661,7 @@ export function world(config: Record<string, unknown> = {}, env: NodeJS.ProcessE
   writeFileSync(join(base, 'pages', 'brief-1.html'), BRIEF_HTML);
   const calls: Call[] = [];
   const store = new FakeStore();
+  const localIssues = new FakeLocalIssues();
   const prs = new Map<string, string | undefined>();
   const prFields = new Map<string, Record<string, unknown>>();
   const mainRuns: { list: unknown[] | undefined, mergedAt?: string, error?: string } = { list: MAIN_RUNS_PASSED };
@@ -663,11 +722,13 @@ export function world(config: Record<string, unknown> = {}, env: NodeJS.ProcessE
     };
     // 控えの folder とレビューの場所も一時の folder にする（本物の控えに試験のページを置かない。home の下にレビューの場所を作らない）。
     const made = withStore(createContext({ XDG_STATE_HOME: options.stateHome ?? join(base, 'state'), ROSTER_PAGES_DIR: join(base, 'pages'), ROSTER_REVIEW_DIR: join(base, 'review'), ...env }, project, exec), store);
+    // local-issues は偽物にする（本物の 127.0.0.1:8811 に繋がない。応えないと guard が外へ出る命令をみな止めるので、当てない答えを返す。AI-119 brief-41）。
+    // 当てる・応えない形は outbound.test.ts と task.test.ts が偽の server で見る。課題管理（道具 local）も、この client で組み直す。
+    const clients: Context['clients'] = { ...made.clients, localIssues: () => localIssues.client as unknown as ReturnType<Context['clients']['localIssues']> };
     const ctx: Context = {
       ...made,
-      // local-issues は偽物にする（本物の 127.0.0.1:8811 に繋がない。応えないと guard が外へ出る命令をみな止めるので、当てない答えを返す。AI-119 brief-41）。
-      // 当てる・応えない形は outbound.test.ts と task.test.ts が偽の server で見る。
-      clients: { ...made.clients, localIssues: () => quietLocalIssues() as unknown as ReturnType<Context['clients']['localIssues']> },
+      clients,
+      tracker: trackerOf({ ...made, clients }),
       now: () => new Date(now),
       sleep: () => {
         slept += 1;
@@ -693,6 +754,7 @@ export function world(config: Record<string, unknown> = {}, env: NodeJS.ProcessE
     project,
     calls,
     store,
+    localIssues,
     asked: () => [...store.requests.map(r => `${r.method} ${r.path}`), ...calls.filter(c => c.cmd === 'curl').map(c => `GET ${c.args.at(-1) ?? ''}`)],
     tpm,
     role: (key, address, more = {}) => at({ ROSTER_PROJECT: project, ROSTER_KEY: key, ROSTER_ADDRESS: address, ...more }),

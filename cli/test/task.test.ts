@@ -5,10 +5,10 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
-import { actorOf, externalKey, LOWERED_LOG, readExternal, statusOf, taskAdd, taskLink, taskList, taskLower, taskRaise, taskRefresh, taskShow, taskStatus, taskUnlink } from '../src/commands/task.ts';
+import { externalKey, LOWERED_LOG, readExternal, statusOf, taskAdd, taskLink, taskList, taskLower, taskRaise, taskRefresh, taskShow, taskStatus, taskUnlink } from '../src/commands/task.ts';
 import type { Context } from '../src/context.ts';
 import type { Exec } from '../src/exec.ts';
-import { localIssuesClient } from '../src/local-issues.ts';
+import { actorOf, localIssuesClient } from '../src/local-issues.ts';
 import { State } from '../src/state.ts';
 
 interface Link { target: string, kind: string, ref?: Record<string, string> }

@@ -5,9 +5,8 @@
 //   Codex CLI の囲いの中では Jira の道具を呼べないので、refresh を断る。
 // - どの命令も、出してよい owner の一覧が空の時・CEO でない道で変わった時の 1 行（outbound.ts の ownersNotice）を頭に出す。
 import type * as LocalIssues from '../../gen/local-issues-client/dist-types/index.js';
-import { localIssuesApi, sendOnce } from '../clients.ts';
 import type { Context } from '../context.ts';
-import { allowedOwners, LOCAL_ISSUES_TIMEOUT_MS, localIssuesUrl } from '../local-issues.ts';
+import { actorOf, allowedOwners, callLocalIssues as call, STATUS_LABEL as STATUS } from '../local-issues.ts';
 import { ownersNotice } from '../outbound.ts';
 import { rowKeyOf } from '../self.ts';
 import { insideCli } from '../session.ts';
@@ -18,8 +17,6 @@ import { insideJiraFence } from '../tracker/outside.ts';
 export type Ctx = Pick<Context, 'env' | 'clients' | 'state' | 'now' | 'exec'>;
 type Issue = LocalIssues.Issue | LocalIssues.IssueSummary;
 
-/** 状態の名（local-issues の字 → 出す字）。 */
-const STATUS: Record<string, string> = { todo: '未着手', in_progress: '進行中', waiting: '待ち', done: '済み' };
 /** 打つ字（短い形も受ける） → local-issues の字。 */
 const STATUS_IN: Record<string, string> = {
   todo: 'todo',
@@ -40,29 +37,11 @@ const KINDS: Record<string, string> = { related: '関わる', part_of: '分け�
 /** session（AI の CLI の中か、roster が起こした名簿の行）で打たれたか。名簿の Key は guard が替えを止めるので、CLI の印より先に見る（review-23 の指摘 1）。 */
 const inSession = (env: NodeJS.ProcessEnv): boolean => rowKeyOf(env) !== undefined || insideCli(env) !== undefined;
 
-/** 書いた人の名（名簿の Key が在ればそれ。無ければ、AI の CLI の中は ai、外は CEO の terminal で ceo）。 */
-export function actorOf(env: NodeJS.ProcessEnv): string {
-  return rowKeyOf(env) ?? (insideCli(env) === undefined ? 'ceo' : 'ai');
-}
-
 /** 打った字の状態を、local-issues の字にする。 */
 export function statusOf(text: string): string {
   const s = STATUS_IN[text];
   if (s === undefined) throw new TpmError(`状態は todo（未着手）・in_progress（進行中）・waiting（待ち）・done（済み）のどれかです: ${text}`);
   return s;
-}
-
-/** 生成した client で 1 つ送る。失敗は訳を付けて止める。 */
-async function call<O>(ctx: Ctx, what: string, send: (client: LocalIssues.LocalIssuesClient, api: typeof LocalIssues, options: { abortSignal: AbortSignal }) => Promise<O>): Promise<O> {
-  const url = localIssuesUrl(ctx);
-  const sent = await sendOnce(() => ctx.clients.localIssues(url), (client, options) => send(client, localIssuesApi(), options), {
-    server: 'local-issues',
-    wait: LOCAL_ISSUES_TIMEOUT_MS,
-    outdated: `local-issues が ${what} を持たない（local-issues の版が古い）`,
-  });
-  if (sent.kind === 'ok') return sent.out;
-  if (sent.kind === 'down') throw new TpmError(`local-issues（${url}）が応えません。container local-issues.box が動いているかを見て、止まっていれば roster ask tpm（DevOps の手）`);
-  throw new TpmError(`local-issues が断りました（${sent.code}）: ${sent.message}${sent.fields.length === 0 ? '' : `（欄: ${sent.fields.join('・')}）`}`);
 }
 
 /** 頭の 1 行（出してよい owner の一覧を、命令のたびに読んでから。応えなければ出さない。命令の本体が応えない訳を出す）。 */
@@ -191,6 +170,46 @@ export async function taskStatus(ctx: Ctx, key: string, status: string): Promise
   const head = await notice(ctx);
   const out = await call(ctx, 'UpdateIssue', (c, api, o) => c.send(new api.UpdateIssueCommand({ key, status: s, actor: actorOf(ctx.env) }), o));
   return [...head, `替えた: ${out.issue?.key ?? key} を ${STATUS[out.issue?.status ?? ''] ?? status} に`];
+}
+
+/**
+ * roster の課題（今動く t- の Key）に `part_of`（分けた一部）で結んだ、済んでいない個人の課題の番号（t-ga44 の plan-7 の「6.」）。
+ * 引くのは linkedTo で、結びの種類で絞る（別の訳で related に結んだ課題は入れない）。引けなければ訳の字。
+ */
+export async function openParts(ctx: Ctx, target: string): Promise<{ keys: string[] } | { error: string }> {
+  const found: Issue[] = [];
+  try {
+    let nextToken: string | undefined;
+    do {
+      const token = nextToken;
+      const out = await call(ctx, 'ListIssues', (c, api, o) => c.send(new api.ListIssuesCommand({ maxResults: 100, linkedTo: target, ...(token === undefined ? {} : { nextToken: token }) }), o));
+      found.push(...(out.issues ?? []));
+      nextToken = out.nextToken;
+    } while (nextToken !== undefined);
+  }
+  catch (e) {
+    if (!(e instanceof TpmError)) throw e;
+    return { error: e.message };
+  }
+  return { keys: found.filter(i => i.status !== 'done' && (i.links ?? []).some(l => l.target === target && l.kind === 'part_of')).map(i => i.key ?? '') };
+}
+
+/** openParts の課題を、みな済みにする（roster close）。出す行を返す（投げない。閉じるのは止めない）。 */
+export async function doneParts(ctx: Ctx, target: string): Promise<string[]> {
+  const open = await openParts(ctx, target);
+  if ('error' in open) return [`${target} に結んだ個人の課題を引けなかった（${open.error}）。済みにするなら roster task list --linked-to ${target} で見て roster task status <番号> done`];
+  const lines: string[] = [];
+  for (const key of open.keys) {
+    try {
+      await call(ctx, 'UpdateIssue', (c, api, o) => c.send(new api.UpdateIssueCommand({ key, status: 'done', actor: actorOf(ctx.env) }), o));
+      lines.push(`個人の課題を済みにした: ${key}（${target} の分けた一部）`);
+    }
+    catch (e) {
+      if (!(e instanceof TpmError)) throw e;
+      lines.push(`個人の課題を済みにできなかった: ${key}（${e.message}）。roster task status ${key} done で打ち直す`);
+    }
+  }
+  return lines;
 }
 
 /** 上げる・下げるの、CEO の手かの確かめ。session からは --ceo（CEO の言葉）が要る。 */

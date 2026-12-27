@@ -20,7 +20,7 @@ export interface TrackerWrite {
 }
 
 /**
- * 中の課題管理にそのまま渡し、書き込み（comment・start・close）だけを tracker.jsonl に残す。読む命令と、状態を替えなかった start（dry-run を含む）・close（もう済み）は残さない。
+ * 中の課題管理にそのまま渡し、書き込み（comment・start・close）だけを tracker.jsonl に残す（local-issues の課題の start・close も残す）。読む命令と、状態を替えなかった start（dry-run を含む）・close（もう済み）は残さない。
  * start と close は状態を読んでから替えるので、読みが落ちた時（認証切れ・課題が無い）も、替えようとして落ちた 1 行（ok: false）として残す。
  */
 export class RecordedTracker implements Tracker {
@@ -41,45 +41,39 @@ export class RecordedTracker implements Tracker {
     return this.inner.owns(key);
   }
 
-  view(key: string): TrackerIssue {
+  view(key: string): Promise<TrackerIssue> {
     return this.inner.view(key);
   }
 
-  githubRepo(key: string): string | undefined {
-    return this.inner.githubRepo?.(key);
+  keepsNotes(key: string): boolean {
+    return this.inner.keepsNotes?.(key) ?? true;
   }
 
-  comment(key: string, note: Note): void {
-    this.write({ issue: key, op: 'comment', kind: note.kind }, () => this.inner.comment(key, note));
+  githubRepo(key: string): Promise<string | undefined> {
+    return this.inner.githubRepo?.(key) ?? Promise.resolve(undefined);
   }
 
-  start(key: string, dryRun?: boolean): StartResult {
+  comment(key: string, note: Note): Promise<void> {
+    return this.write({ issue: key, op: 'comment', kind: note.kind }, () => this.inner.comment(key, note), () => true);
+  }
+
+  start(key: string, dryRun?: boolean): Promise<StartResult> {
     if (dryRun === true) return this.inner.start(key, true);
-    let result: StartResult | undefined;
-    this.write({ issue: key, op: 'start' }, () => {
-      result = this.inner.start(key);
-    }, () => result?.changed === true);
-    return result as StartResult;
+    return this.write({ issue: key, op: 'start' }, () => this.inner.start(key), r => r.changed);
   }
 
-  close(key: string): CloseResult {
-    let result: CloseResult | undefined;
-    this.write({ issue: key, op: 'close' }, () => {
-      result = this.inner.close(key);
-    }, () => result?.changed === true);
-    return result as CloseResult;
+  close(key: string): Promise<CloseResult> {
+    return this.write({ issue: key, op: 'close' }, () => this.inner.close(key), r => r.changed);
   }
 
   /** 書き込みを打ち、通っても失敗しても 1 行残す（失敗は残してから投げ直す）。通った時は、wrote が真の時だけ残す（替えなかった start）。 */
-  private write(what: Pick<TrackerWrite, 'issue' | 'op' | 'kind'>, run: () => void, wrote: () => boolean = () => true): void {
+  private async write<T>(what: Pick<TrackerWrite, 'issue' | 'op' | 'kind'>, run: () => Promise<T>, wrote: (result: T) => boolean): Promise<T> {
     const entry = { at: this.now().toISOString(), ...this.who, ...what };
-    try {
-      run();
-    }
-    catch (e) {
+    const result = await run().catch((e: unknown) => {
       this.state.append('tracker.jsonl', { ...entry, ok: false, error: (e as Error).message } satisfies TrackerWrite);
       throw e;
-    }
-    if (wrote()) this.state.append('tracker.jsonl', { ...entry, ok: true } satisfies TrackerWrite);
+    });
+    if (wrote(result)) this.state.append('tracker.jsonl', { ...entry, ok: true } satisfies TrackerWrite);
+    return result;
   }
 }

@@ -4,7 +4,7 @@ import { basename, join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { missingCastlistWarning } from '../src/castlist.ts';
 import { hello, inboxNow } from '../src/commands/role-side.ts';
-import { askTpm, assertRead } from '../src/commands/messages.ts';
+import { askTpm, assertRead, dismiss } from '../src/commands/messages.ts';
 import { assign, close, configLines, newKey, recordingTo, roles, tpmShownTitle } from '../src/commands/tpm-side.ts';
 import { createContext, type Context } from '../src/context.ts';
 import { buildCommand } from '../src/command.ts';
@@ -14,9 +14,11 @@ import { claudeArgs, roleEnv } from '../src/run-role.ts';
 import { shownWait } from '../src/status.ts';
 import { TpmError } from '../src/skill-sets.ts';
 import type { View } from '../src/transport/types.ts';
-import { BRIEF, withPort, world, writeTpmRow } from './helpers.ts';
+import { BRIEF, finish, withPort, world, writeTpmRow } from './helpers.ts';
 
 const SE = { role: 'software-engineer', title: '計画と実装', brief: BRIEF, wait: 0 } as const;
+/** TPM メンバーの名乗りの旗。 */
+const TPM = { model: 'claude-opus-5-5', effort: 'medium' };
 
 /** メンバーに付く、メッセージを渡す hook（guardSettings）。待つ命令は背景で動く。 */
 const WAITING = { type: 'command', async: true, asyncRewake: true, timeout: 86400, command: '/r/cli/bin/roster mail wait' };
@@ -307,7 +309,7 @@ describe('assign', () => {
 
   test('t- の Key は t- と英小文字・数字 4 文字だけ。課題管理の Key・devops・<repo>#<PR> は問わない', async () => {
     for (const key of ['t-jsonc-check', 't-abc', 't-abcde', 't-AB12']) {
-      await expect(assign(world().tpm, key, SE)).rejects.toThrow(/t- と英小文字・数字 4 文字にしてください（roster key で作る）/);
+      await expect(assign(world().tpm, key, SE)).rejects.toThrow(/t- の Key は、前の決まりの t- と英小文字・数字 4 文字だけです.*roster key --title/);
     }
     const w = world();
     expect((await assign(w.tpm, 't-0o1l', SE))[0]).toMatch(/^起こした: SWE t-0o1l: 計画と実装/);
@@ -324,35 +326,126 @@ describe('assign', () => {
   });
 });
 
-describe('newKey', () => {
-  /** TPM メンバーの周りと、置き場の folder（world が一時の folder にしている）。 */
-  function setup() {
+describe('newKey（roster key --title。t-ga44）', () => {
+  test('local-issues に個人の課題を作り、その Key を返す（書いた人は名簿の Key）', async () => {
     const w = world();
-    return { w, tpm: w.tpm, pages: w.tpm.env.ROSTER_PAGES_DIR ?? '' };
+    expect(await newKey(w.tpm, { title: '作り物の題' })).toEqual({ key: 'local-1', notes: [] });
+    expect(w.localIssues.sent).toEqual([{ op: 'CreateIssue', input: { title: '作り物の題', actor: 'tpm' } }]);
+    expect(await newKey(w.tpm, { title: '二つ目の題' })).toEqual({ key: 'local-2', notes: [] });
+  });
+
+  test('--parent は小文字にそろえて親として送る。答えに親が無ければ（local-issues が古い）添える行を返す', async () => {
+    const w = world();
+    w.localIssues.add({ title: '作り物の親' });
+    expect(await newKey(w.tpm, { title: '作り物の子', parent: 'LOCAL-1' })).toEqual({ key: 'local-2', notes: [] });
+    expect(w.localIssues.sent.at(-1)).toEqual({ op: 'CreateIssue', input: { title: '作り物の子', actor: 'tpm', parent: 'local-1' } });
+    expect(w.localIssues.issues[1]?.parent).toBe('local-1');
+    // 親の欄を捨てる古い local-issues
+    const old = world();
+    old.localIssues.add({ title: '作り物の親' });
+    const send = old.localIssues.client.send;
+    old.localIssues.client.send = async command => ({ issue: { ...((await send(command)) as { issue: object }).issue, parent: undefined } });
+    expect((await newKey(old.tpm, { title: '作り物の子', parent: 'local-1' })).notes).toEqual(['親を付けられなかった: local-2（local-issues の答えに親 local-1 が無い。local-issues の版が 0.3.0 より古いかを roster task show local-2 で見る）']);
+  });
+
+  test('題が空・親が local-N の形でなければ、送らずに止まる', async () => {
+    const w = world();
+    await expect(newKey(w.tpm, { title: '  ' })).rejects.toThrow(/--title に個人の課題の短い題/);
+    await expect(newKey(w.tpm, { title: '作り物の題', parent: 'EXAMPLE-1' })).rejects.toThrow(/--parent は個人の課題の Key（local-12 の形）/);
+    expect(w.localIssues.sent).toEqual([]);
+  });
+
+  test('TPM 側だけが打てる（メンバーの session からは断り、作らない）', async () => {
+    const w = world();
+    await expect(newKey(w.role('t-x7k2', 'file:1'), { title: '作り物の題' })).rejects.toThrow(/roster key は TPM メンバーの命令です/);
+    expect(w.localIssues.issues).toEqual([]);
+  });
+
+  test('作った番号が名簿の行か、置き場にページの folder がある Key と重なれば止まる（local-issues の DB を作り直した時）', async () => {
+    const w = world();
+    await assign(w.tpm, 'local-1', { ...SE, noIssueCopy: '試験' });
+    await expect(newKey(w.tpm, { title: '作り物の題' })).rejects.toThrow(/local-1 を作りましたが、名簿の行か置き場のページの folder.*roster task status local-1 done/);
+    mkdirSync(join(w.tpm.env.ROSTER_PAGES_DIR ?? '', basename(w.tpm.state.dir), 'local-2'), { recursive: true });
+    await expect(newKey(w.tpm, { title: '作り物の題' })).rejects.toThrow(/local-2 を作りましたが/);
+    expect(await newKey(w.tpm, { title: '作り物の題' })).toEqual({ key: 'local-3', notes: [] });
+  });
+
+  test('local-issues が応えなければ、作れていないかを見てから打ち直すよう出す', async () => {
+    const w = world();
+    w.localIssues.down = true;
+    await expect(newKey(w.tpm, { title: '作り物の題' })).rejects.toThrow(/応えません.*打ち直す前に、roster task list で作れていないかを見る/s);
+  });
+});
+
+describe('個人の課題を振る（roster assign local-N。t-ga44）', () => {
+  test('Key は小文字にそろえ、名簿の課題管理の課題を Key で埋め、写しを置き、記録の先は local', async () => {
+    const w = world();
+    w.localIssues.add({ title: '作り物の個人の課題' });
+    const out = await assign(w.tpm, 'LOCAL-1', SE);
+    expect(out).toContain('課題の記録: local');
+    expect(requireRole(w.tpm, 'local-1')).toMatchObject({ key: 'local-1', issue: 'local-1' });
+    expect(requireRole(w.tpm, 'local-1').issuePage).toMatch(/\/local-1\/issue-1\.html$/);
+    expect(recordingTo(w.tpm, 'local-1')).toBe('local');
+    // 名乗りの後（--wait 0 なら起こした後）に進行中にする
+    expect(out.at(-1)).toBe('課題を進行中にした: local-1（未着手 → 進行中）');
+    expect(w.localIssues.issues[0]).toMatchObject({ status: 'in_progress', updatedBy: 'tpm' });
+    expect(w.calls.filter(c => c.cmd === 'acli' || c.cmd === 'gh')).toEqual([]);
+  });
+
+  test('--issue を付ければ、そちらを課題管理の課題にする（Key では埋めない）', async () => {
+    const w = world({ tracker: 'jira' });
+    w.localIssues.add({ title: '作り物の個人の課題' });
+    await assign(w.tpm, 'local-1', { ...SE, issue: 'EXAMPLE-1', noIssueCopy: '試験' });
+    expect(requireRole(w.tpm, 'local-1').issue).toBe('EXAMPLE-1');
+  });
+
+  test('無い個人の課題は、写しを作れずにメンバーを起こさない', async () => {
+    const w = world();
+    await expect(assign(w.tpm, 'local-9', SE)).rejects.toThrow(/local-9 の課題の写しを作れませんでした: .*404/);
+    expect(readRole(w.tpm, 'local-9')).toBeUndefined();
+  });
+});
+
+describe('roster close と part_of の個人の課題（今動く t- の課題。t-ga44）', () => {
+  /** t-x7k2 を振り、【done】の後に【dismiss】した所。 */
+  async function dismissed(handover = false) {
+    const w = world();
+    await hello(w.tpm, TPM);
+    await assign(w.tpm, 't-x7k2', SE);
+    await finish(w, 't-x7k2', 'file:1');
+    await dismiss(w.tpm, 't-x7k2', { handover });
+    w.localIssues.add({ title: '作り物の分けた一部', status: 'in_progress', links: [{ target: 't-x7k2', kind: 'part_of' }] });
+    w.localIssues.add({ title: '作り物の関わる課題', links: [{ target: 't-x7k2', kind: 'related' }] });
+    w.localIssues.add({ title: '作り物の済んだ一部', status: 'done', links: [{ target: 't-x7k2', kind: 'part_of' }] });
+    return w;
   }
-  /** 決めた並びの数を順に返す pick。 */
-  const sequence = (...ns: number[]) => {
-    let i = 0;
-    return () => ns[i++ % ns.length] ?? 0;
-  };
 
-  test('t- と、読み違えやすい 0・o・1・l・i を除いた英小文字・数字 4 文字を作る', () => {
-    const { tpm } = setup();
-    for (let i = 0; i < 200; i++) expect(newKey(tpm)).toMatch(/^t-[2-9a-hjkmnp-z]{4}$/);
-    expect(newKey(tpm, sequence(0, 7, 8, 30))).toBe('t-29az');
+  test('【dismiss】で終えた t- を閉じると、part_of で結んだ済んでいない個人の課題だけを済みにする', async () => {
+    const w = await dismissed();
+    const out = await close(w.tpm, 't-x7k2');
+    expect(out.at(-1)).toBe('個人の課題を済みにした: local-1（t-x7k2 の分けた一部）');
+    expect(w.localIssues.issues.map(i => i.status)).toEqual(['done', 'todo', 'done']);
+    expect(w.localIssues.sent.filter(s => s.op === 'UpdateIssue')).toEqual([{ op: 'UpdateIssue', input: { key: 'local-1', status: 'done', actor: 'tpm' } }]);
   });
 
-  test('名簿のメンバーの Key と、置き場にページの folder がある Key は避ける', async () => {
-    const { tpm, pages } = setup();
-    await assign(tpm, 't-2222', SE);
-    mkdirSync(join(pages, basename(tpm.state.dir), 't-3333'), { recursive: true });
-    expect(newKey(tpm, sequence(0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2))).toBe('t-4444');
+  test('交代の【dismiss】では替えない。【dismiss】の前に閉じた時は替えずに 1 行で知らせる', async () => {
+    const w = await dismissed(true);
+    expect((await close(w.tpm, 't-x7k2')).some(l => l.includes('個人の課題'))).toBe(false);
+    const before = world();
+    await hello(before.tpm, TPM);
+    await assign(before.tpm, 't-x7k2', SE);
+    before.localIssues.add({ title: '作り物の分けた一部', links: [{ target: 't-x7k2', kind: 'part_of' }] });
+    expect((await close(before.tpm, 't-x7k2')).at(-1)).toBe('個人の課題は済みにしていない: local-1（t-x7k2 の分けた一部。【dismiss】の前に閉じたので、済んだか分からない）。済んだなら roster task status <番号> done');
+    expect(before.localIssues.issues[0]?.status).toBe('todo');
   });
 
-  test('100 回ぶつかれば止める', async () => {
-    const { tpm } = setup();
-    await assign(tpm, 't-2222', SE);
-    expect(() => newKey(tpm, () => 0)).toThrow(/使われていない Key を 100 回で作れませんでした/);
+  test('local-issues が応えなくても閉じ、打ち直しの手を 1 行出す', async () => {
+    const w = await dismissed();
+    w.localIssues.down = true;
+    const out = await close(w.tpm, 't-x7k2');
+    expect(out[0]).toMatch(/^閉じた: /);
+    expect(out.at(-1)).toMatch(/^t-x7k2 に結んだ個人の課題を引けなかった（local-issues（.*）が応えません.*roster task list --linked-to t-x7k2/);
+    expect(readRole(w.tpm, 't-x7k2')).toBeUndefined();
   });
 });
 
@@ -382,7 +475,7 @@ describe('設定の出どころ（roster hello・roster assign）', () => {
       '- skills  課題管理: jira・infra: store',
       '- web  課題管理: github・skill-sets: dependabot・メンバーの既定: software-engineer・連携: herdr（読まない。連携はこの folder の設定で決まる）',
       '- x  食い違い: 直す',
-      '課題管理: Jira の Key（AI-12 の形）→ jira（skills）／gh- の Key → github（web）／t- の Key → 記録しない',
+      '課題管理: Jira の Key（AI-12 の形）→ jira（skills）／gh- の Key → github（web）／local- の Key → local（local-issues。記録は書かない）／t- の Key → 記録しない',
       '連携: file',
       'infra: store（skills）（手続きは roster infra list）',
       '文書の食い違い: 直す＝x（x の設定）。ほかの repo（この folder を含む）は挙げるだけ（既定）',
@@ -391,7 +484,7 @@ describe('設定の出どころ（roster hello・roster assign）', () => {
 
   test('宣言した設定が無い道具と、github の設定が 2 つ以上のときは、そう出す（止まらない）', () => {
     const lines = config(world({}, {}, { api: { tracker: 'github' }, web: { tracker: 'github' } }));
-    expect(lines[4]).toBe('課題管理: Jira の Key（AI-12 の形）→ 宣言した設定が無い（記録しない）／gh- の Key → 決まらない（github の設定が 2 つ以上: api・web。この folder の設定の folders で 1 つに絞る。CEO に伝える）／t- の Key → 記録しない');
+    expect(lines[4]).toBe('課題管理: Jira の Key（AI-12 の形）→ 宣言した設定が無い（記録しない）／gh- の Key → 決まらない（github の設定が 2 つ以上: api・web。この folder の設定の folders で 1 つに絞る。CEO に伝える）／local- の Key → local（local-issues。記録は書かない）／t- の Key → 記録しない');
   });
 
   test('roster assign は、メンバーを起こした folder と課題の記録の先を出す', async () => {

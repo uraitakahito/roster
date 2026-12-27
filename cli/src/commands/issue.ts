@@ -1,17 +1,18 @@
 // 課題管理の課題の中身を読む（roster issue view）。どのメンバーも打つ。
-// 読むだけで記録を書かないので、設定の tracker が none の project でも、Key の形で道具を選んで読む。
+// 読むだけで記録を書かないので、設定の tracker が none の project でも、Key の形で道具を選んで読む（個人の課題 local-12 は local-issues から。t-ga44）。
 // 課題を進行中にする（roster issue start・roster assign）のは TPM メンバーだけ。記録の先（設定の tracker）がある課題だけを替える。
 import type { Context } from '../context.ts';
 import { allRoles, requireTpmSide } from '../roster.ts';
 import { TpmError } from '../skill-sets.ts';
 import { GithubTracker } from '../tracker/github.ts';
+import { isLocalKey } from '../local-issues.ts';
 import { JiraTracker } from '../tracker/jira.ts';
 import { jiraTracker, readsCopyOf, saveIssueCopy } from '../tracker/outside.ts';
 import type { StartResult, StartSkip, Tracker, TrackerComment, TrackerIssue } from '../tracker/types.ts';
 import { putPage } from './page.ts';
 
 /**
- * Key を読める道具。設定の道具が持つ Key ならそれ（gh- の Key は、github を宣言した設定の folder の repo）、
+ * Key を読める道具。設定の道具が持つ Key ならそれ（gh- の Key は、github を宣言した設定の folder の repo。個人の課題の Key は、設定に依らず local-issues）、
  * 無ければ Key の形で選ぶ（Jira が先。gh は project の folder で打つ。t- の Key はどれも持たない）。
  * Jira の道具は、Codex CLI の囲いの中では写しを読む物（tracker/outside.ts）。
  */
@@ -22,6 +23,14 @@ export function issueTracker(ctx: Context, key: string): Tracker | undefined {
 /** 道具の認証を確かめる命令。Key の形で選ぶ（設定の道具は、道具を包んだ物なので型では見分けられない）。 */
 const authCheck = (ctx: Context, key: string): string => (new JiraTracker(ctx.exec).owns(key) ? 'acli jira auth status' : 'gh auth status');
 
+/**
+ * 打ち直す前に確かめる手（「…頼み」で終わる字）。個人の課題は認証を持たないので、local-issues が動いているかを見る
+ * （Jira の Key の形の LOCAL-12 を acli の案内に回さない。isLocalKey。t-ga44）。
+ */
+const recheck = (ctx: Context, key: string): string => (isLocalKey(key)
+  ? `local-issues が動いているかを roster task show ${key.toLowerCase()} で確かめ、止まっていれば roster ask tpm で頼み`
+  : `認証を ${authCheck(ctx, key)} で確かめ、切れていれば CEO に login を頼み`);
+
 /** コメントの見出し。書いた人と時刻は、読めたときだけ添える。 */
 function commentHead(c: TrackerComment, i: number): string {
   const by = [c.author, c.created].filter(v => v !== undefined);
@@ -29,24 +38,24 @@ function commentHead(c: TrackerComment, i: number): string {
 }
 
 /** 課題を読む。読める道具が無い Key・読めなかったときは、直し方を添えて止まる。 */
-function readIssue(ctx: Context, key: string): TrackerIssue {
+async function readIssue(ctx: Context, key: string): Promise<TrackerIssue> {
   const tracker = issueTracker(ctx, key);
   if (tracker === undefined) {
-    throw new TpmError(`${key} は課題管理の課題の Key ではありません（Jira は AI-12、GitHub の Issue は gh-12 の形）。t- の Key の課題の中身は依頼書にあります`);
+    throw new TpmError(`${key} は課題管理の課題の Key ではありません（Jira は AI-12、GitHub の Issue は gh-12、個人の課題は local-12 の形）。t- の Key の課題の中身は依頼書にあります`);
   }
   try {
-    return tracker.view(key);
+    return await tracker.view(key);
   }
   catch (e) {
-    // 囲いの中の Jira は写しを読むだけで、道具の認証は関わらない（誤りの字が次の手を持つ）。
-    if (!(e instanceof TpmError) || readsCopyOf(ctx, key)) throw e;
+    // 囲いの中の Jira は写しを読むだけで、道具の認証は関わらない（誤りの字が次の手を持つ）。個人の課題も認証を持たない（local-issues の誤りの字が次の手を持つ）。
+    if (!(e instanceof TpmError) || readsCopyOf(ctx, key) || isLocalKey(key)) throw e;
     throw new TpmError(`${e.message}\nKey が正しいかと、認証を ${authCheck(ctx, key)} で確かめてください。認証が無ければ、roster ask tpm で CEO に login を頼んでください`);
   }
 }
 
 /** 課題の題・状態・本文・コメントを出す。 */
-export function issueView(ctx: Context, key: string): string[] {
-  const issue = readIssue(ctx, key);
+export async function issueView(ctx: Context, key: string): Promise<string[]> {
+  const issue = await readIssue(ctx, key);
   return [
     ...(issue.copiedAt === undefined ? [] : [`写し: ${issue.copiedAt} に読んだ物（今の中身ではない。Codex CLI で動くメンバーは、頼む側が置いた写しを読む）`]),
     `課題: ${issue.key}（${issue.tool}）`,
@@ -97,7 +106,7 @@ export async function copyIssue(ctx: Context, issueKey: string, roleKey: string)
   if (issueTracker(ctx, issueKey) === undefined) return undefined;
   let issue;
   try {
-    issue = readIssue(ctx, issueKey);
+    issue = await readIssue(ctx, issueKey);
   }
   catch (e) {
     if (!(e instanceof TpmError)) throw e;
@@ -125,7 +134,7 @@ function startLine(key: string, r: StartResult, mode: 'assign' | 'run' | 'dry'):
   if (r.changed) return mode === 'dry' ? `替える: ${key}（${from}）` : `課題を進行中にした: ${key}（${from} → 進行中）`;
   const why = SKIP_TEXT[r.skipped ?? 'unknown'];
   if (mode !== 'assign') return `替えない: ${key}（${from}・${why}）`;
-  if (r.skipped === 'done') return `課題の状態は替えていない: ${key}（${from}。済んだ課題に依頼書を送った。開け直すなら Jira の画面で）`;
+  if (r.skipped === 'done') return `課題の状態は替えていない: ${key}（${from}。済んだ課題に依頼書を送った。開け直すなら ${isLocalKey(key) ? `roster task status ${key} in_progress` : 'Jira の画面で'}）`;
   if (r.skipped === 'unknown') return `課題の状態は替えていない: ${key}（${from}・${why}）`;
   return undefined;
 }
@@ -134,16 +143,16 @@ function startLine(key: string, r: StartResult, mode: 'assign' | 'run' | 'dry'):
  * 課題を進行中にし、結果の行を返す（roster assign・roster issue start）。記録の先が無い課題（t- の Key など）は何もしない。
  * 失敗（遷移が無い・認証が切れた・道具が応えない）は投げずに 1 行にする。メンバーを起こす・依頼書を送るのは止めない。
  */
-export function startIssue(ctx: Context, key: string | undefined, mode: 'assign' | 'run' | 'dry' = 'assign'): string[] {
+export async function startIssue(ctx: Context, key: string | undefined, mode: 'assign' | 'run' | 'dry' = 'assign'): Promise<string[]> {
   if (key === undefined) return [];
   try {
     // owns も投げうる（github の設定が 2 つ以上ある時の gh- の Key）ので、try の中で見る。
     if (!ctx.tracker.owns(key)) return [];
-    const line = startLine(key, ctx.tracker.start(key, mode === 'dry'), mode);
+    const line = startLine(key, await ctx.tracker.start(key, mode === 'dry'), mode);
     return line === undefined ? [] : [line];
   }
   catch (e) {
-    return [`課題を進行中にできませんでした: ${key}（${oneLine((e as Error).message)}）。認証は ${authCheck(ctx, key)} で確かめ、切れていれば CEO に login を頼み、roster issue start ${key} で打ち直してください`];
+    return [`課題を進行中にできませんでした: ${key}（${oneLine((e as Error).message)}）。${recheck(ctx, key)}、roster issue start ${key} で打ち直してください`];
   }
 }
 
@@ -158,8 +167,7 @@ function owns(ctx: Context, key: string): boolean {
 }
 
 /** 閉じるのを打ち直す手順（【end】の本文・roster issue close の行）。 */
-const closeRetry = (ctx: Context, key: string): string =>
-  `認証を ${authCheck(ctx, key)} で確かめ、切れていれば CEO に login を頼み、roster issue close ${key} で打ち直す`;
+const closeRetry = (ctx: Context, key: string): string => `${recheck(ctx, key)}、roster issue close ${key} で打ち直す`;
 
 /** 課題を閉じた結果（closeIssue）。 */
 export interface CloseOutcome {
@@ -184,9 +192,9 @@ const shortWhy = (message: string): string => {
  * 失敗（認証切れ・遷移が無い・道具が応えない。道具の命令の誤り TpmError）は投げずに返す:
  * 【end】の前に止まると、結果のコメントだけが残って【end】が届かず、打ち直すとコメントが 2 件になるため（t-k8jn）。
  */
-export function closeIssue(ctx: Context, key: string): CloseOutcome {
+export async function closeIssue(ctx: Context, key: string): Promise<CloseOutcome> {
   try {
-    const r = ctx.tracker.close(key);
+    const r = await ctx.tracker.close(key);
     return { ok: true, line: r.changed ? `課題を閉じた: ${key}` : `課題はもう済んでいた: ${key}（${r.from || '状態なし'}。替えていない）` };
   }
   catch (e) {
@@ -201,15 +209,17 @@ export function closeIssue(ctx: Context, key: string): CloseOutcome {
 }
 
 /** 課題を済みにする（TPM メンバー）。【end】で閉じられなかった課題の打ち直しに使う。名指した課題はみな 1 行を出す。 */
-export function issueClose(ctx: Context, keys: string[]): string[] {
+export async function issueClose(ctx: Context, keys: string[]): Promise<string[]> {
   requireTpmSide(ctx, 'roster issue close');
   if (keys.length === 0) throw new TpmError('課題の Key を 1 つ以上書いてください');
   const outside = keys.filter(k => !ctx.tracker.owns(k));
   if (outside.length > 0) throw new TpmError(`記録の先（設定の tracker）が無い課題です: ${outside.join('・')}。状態は替えていません`);
-  return keys.map((key) => {
-    const r = closeIssue(ctx, key);
-    return r.ok ? r.line : `${r.line}。${closeRetry(ctx, key)}（遷移が無いと出たら、CEO に課題管理の画面で済みにしてもらう）`;
-  });
+  const lines: string[] = [];
+  for (const key of keys) {
+    const r = await closeIssue(ctx, key);
+    lines.push(r.ok ? r.line : `${r.line}。${closeRetry(ctx, key)}（遷移が無いと出たら、CEO に課題管理の画面で済みにしてもらう）`);
+  }
+  return lines;
 }
 
 /** roster issue start の旗。 */
@@ -221,7 +231,7 @@ export interface IssueStartOptions {
 }
 
 /** 課題を進行中にする（TPM メンバー）。失敗の打ち直しと、入れる前から To Do のまま進んでいる課題を揃えるのに使う。 */
-export function issueStart(ctx: Context, keys: string[], options: IssueStartOptions): string[] {
+export async function issueStart(ctx: Context, keys: string[], options: IssueStartOptions): Promise<string[]> {
   requireTpmSide(ctx, 'roster issue start');
   if (keys.length > 0 && options.active === true) throw new TpmError('課題の Key と --active は、どちらか 1 つにしてください');
   // Staff と repo のメンバーは、課題のメンバーと同じ課題を持つので、課題ごとに 1 度だけ見る。
@@ -235,6 +245,7 @@ export function issueStart(ctx: Context, keys: string[], options: IssueStartOpti
     if (outside.length > 0) throw new TpmError(`記録の先（設定の tracker）が無い課題です: ${outside.join('・')}。状態は替えていません`);
   }
   // --active で記録の先の外の課題は、見なかったと 1 行で出す（揃えが済んだのか、何も見なかったのかを見分けるため）。
-  const lines = targets.flatMap(k => owns(ctx, k) ? startIssue(ctx, k, options.dryRun === true ? 'dry' : 'run') : [`見ない: ${k}（記録の先（設定の tracker）が無い）`]);
+  const lines: string[] = [];
+  for (const k of targets) lines.push(...owns(ctx, k) ? await startIssue(ctx, k, options.dryRun === true ? 'dry' : 'run') : [`見ない: ${k}（記録の先（設定の tracker）が無い）`]);
   return options.dryRun === true ? [...lines, '（--dry-run: 状態は替えていない）'] : lines;
 }

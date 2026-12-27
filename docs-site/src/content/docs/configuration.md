@@ -113,7 +113,7 @@ TPM メンバーの宛先: herdr:t3
 - この folder  /path/to/ai/.claude/roles/config.jsonc（無い）
 - roster  課題管理: jira・infra: pagetray
 - web  課題管理: github・skill-sets: dependabot
-課題管理: Jira の Key（AI-12 の形）→ jira（roster）／gh- の Key → github（web）／t- の Key → 記録しない
+課題管理: Jira の Key（AI-12 の形）→ jira（roster）／gh- の Key → github（web）／local- の Key → local（local-issues。記録は書かない）／t- の Key → 記録しない
 連携: herdr（既定）
 infra: pagetray（roster）（手続きは roster infra list）
 文書の食い違い: みな挙げるだけ（既定）
@@ -132,7 +132,8 @@ infra: pagetray（roster）（手続きは roster infra list）
 |---|---|---|---|---|
 | `jira` | `AI-12` | コメント（ADF・段落だけ） | 状態の種類が始め（To Do・未着手）なら `進行中` に進める | 状態の種類が済み（done）でなければ `完了` に進める |
 | `github` | `gh-12`（`#12`・`12` も受ける） | コメント（Markdown） | 何もしない | 開いていれば `completed` で閉じる |
-| `none` | `t-x7k2`（`roster key` が作る） | 書かない | 何もしない | 何もしない |
+| （どれでも） | `local-12`（`roster key --title` が作る個人の課題） | 書かない | `todo` なら `in_progress` に進める | 済み（`done`）でなければ `done` にする |
+| `none` | `t-x7k2`（前の決まりの `roster key` が作った。新しくは作らない） | 書かない | 何もしない | 何もしない |
 
 記録を書く先は Key の形で決まる: `AI-12` の形は、`jira` を宣言した設定が（project の folder か直下の folder に）1 つでもあれば Jira。`gh-12` の形は、`github` を宣言した設定の folder の repo。宣言した設定が無い道具の Key に `roster assign --issue` を付けると、読んだ設定を並べて止まる。
 
@@ -148,7 +149,7 @@ Codex CLI で動くメンバー（今はレビューのメンバーだけ）は�
 
 新しいメンバーを起こすとき（交代を含む）、`roster assign` は `--brief` の依頼書（置き場のページでなければ止まる）を読み、課題の概要の節 `<section id="summary">` が無いか、見出しを除いて 40 字に足りなければ、メンバーを起こさずに止まる。続きの【brief】と、`--brief` 無しで起こすメンバー（Dependabot の PR・DevOps Engineer メンバー）では見ない。
 
-課題管理の課題が無い仕事には、どの `tracker` でも `roster key` が作る `t-` と 4 文字のランダムな英数字の Key を付ける（記録は書かれない）。字は英小文字と数字で、読み違えやすい `0`・`o`・`1`・`l`・`i` は使わない。名簿のメンバーと、控えの folder にページがある Key（前に使った Key）とはぶつからない。`roster assign` は、名簿に無い `t-` の Key が `t-` と英小文字・数字 4 文字でなければ止める（名簿にある前の決まりの Key は、そのまま使える）。
+課題管理の課題が無い仕事には、どの `tracker` でも `roster key --title "<題>"` が [local-issues](/local-issues/) に作る個人の課題の Key（`local-12`）を付ける（`--parent <local-N>` で子の課題。打てるのは TPM 側だけ）。番号は local-issues が採り、名簿のメンバーか、控えの folder にページがある Key（前に使った Key）と重なれば止まる。個人の課題は設定の `tracker` に依らず課題管理の課題（道具 `local`）として扱い、`roster assign local-12` は名簿の課題管理の課題を `local-12` で埋める（写しのページ・名乗りの後の進行中・`roster report end` の済みが通る。local-issues はコメントを持たないので、記録は書かない）。Key は小文字にそろえる（`LOCAL-12` と打っても `local-12`。Jira の Key には回さない）。`roster assign` は、名簿にも置き場にも無い新しい `t-` の Key を断る（今動く `t-` の課題と、前に使った `t-` の課題は、そのまま振れる）。今動く `t-` の課題に `part_of` で結んだ個人の課題は、その課題のメンバーを【dismiss】（交代でない物）の後に `roster close` で閉じた時に済みにする。
 
 ### 環境の手続き
 

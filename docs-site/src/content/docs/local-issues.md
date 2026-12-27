@@ -9,6 +9,7 @@ description: roster task の命令（ローカルの課題を足す・読む・�
 
 | 命令 | すること | 誰が |
 |---|---|---|
+| `roster key --title <題>` | 個人の課題を足し、その番号（`local-N`）だけを出す（振る課題の Key にする。`roster assign local-N` は名簿の課題管理の課題を `local-N` で埋め、名乗り・【end】で課題を進行中・済みにする。記録（コメント）は書かない）。`--parent <local-N>` で子の課題として作る。番号が名簿の行・前に使った Key（置き場のページの folder）と重なれば止まる。応えない時は、打ち直す前に `roster task list` で作れていないかを見る | TPM 側（Director・TPM。メンバーの session からは断る） |
 | `roster task add <題>` | 課題を足す。`--body <本文>`・`--status <状態>`・`--wait build:<分>\|deploy:<分>`（待ちの長さ。先回りして片付けられる課題の印） | 誰でも |
 | `roster task show <番号>` | 課題 1 つ（本文・結び・外の課題の写し）を出す | 誰でも |
 | `roster task list` | 課題を並べる。CEO が上げた物が上げた新しい順に頭、その後は作った順（順は local-issues が決め、roster は並べ替えない）。`--status`・`--linked-to <Key>` で絞る | 誰でも |
@@ -21,6 +22,7 @@ description: roster task の命令（ローカルの課題を足す・読む・�
 | `roster task allow-owners <名…>` | 出してよい GitHub の owner の一覧（外へ出す字を当てずに通す的）を置き換える（残す名をみな打つ）。中で `container exec local-issues.box /local-issues-server allowed-owners set <名…>` を打ち（local-issues の host の口には書く操作が無い）、今の一覧と、足した名・外した名を出す | CEO の terminal だけ（Claude Code の外。session からは guard が止め、命令も断る。`local-issues.box` への `container exec` も、役割に依らず guard が止める） |
 | `roster task owners` | 出してよい owner の一覧と、最後に変えた時刻・道（`admin-socket` か、起こす時の初めの値 `LOCAL_ISSUES_ALLOWED_OWNERS`）を出す | 誰でも |
 
+- 今動く roster の課題（`t-abcd`）に `part_of` で結んだ個人の課題は、その課題のメンバーを【dismiss】（交代でない物）の後に `roster close <t-…>` で閉じた時に済みにする（`related` で結んだ課題は替えない。交代の【dismiss】では見ない。【dismiss】の前に閉じた時は替えずに、結んだ番号を 1 行で出す）。
 - 書いた人は、名簿の Key（roster が起こした session）で残る。名簿の Key が無ければ、AI の CLI の中は `ai`、外（CEO の terminal）は `ceo`。
 - 打った値（状態・待ち・結びの種類）は、local-issues へ送る前に確かめ、違えば訳を出して止まる。
 - どの命令も、出してよい owner の一覧が空の時（どの repo へ出す字も当てる）と、一覧が CEO の `roster task allow-owners` でない道で変わった時（local-issues の「最後に変えた時刻」が CEO の書けた時刻と合わない socket の変え。書けた時刻は組織の状態の folder の親の `allowed-owners-ceo.json` に残す。名は残さない）に、頭に 1 行を出す（CEO が一度書いた後に、DB が作り直されて初めの値の行が現れた時も）。時刻の file は守りではなく確かめの印（session からも書ける）。

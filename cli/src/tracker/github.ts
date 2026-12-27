@@ -2,7 +2,7 @@
 import type { Exec } from '../exec.ts';
 import { repoOf } from '../outbound.ts';
 import { TpmError } from '../skill-sets.ts';
-import { noteHead, type CloseResult, type Note, type StartResult, type Tracker, type TrackerComment, type TrackerIssue } from './types.ts';
+import { noteHead, settle, type CloseResult, type Note, type StartResult, type Tracker, type TrackerComment, type TrackerIssue } from './types.ts';
 
 /** Key は gh-12（workspace の題や branch に使う形）。#12 と 12 も受ける。 */
 const KEY = /^(?:gh-|#)?(\d+)$/i;
@@ -42,7 +42,35 @@ export class GithubTracker implements Tracker {
     return KEY.test(key);
   }
 
-  view(key: string): TrackerIssue {
+  view(key: string): Promise<TrackerIssue> {
+    return settle(() => this.viewNow(key));
+  }
+
+  /**
+   * 書く先の repo: project の folder の origin（`owner/repo`）。gh issue の命令は、みなこの repo を `-R` で名指す（gh が GH_REPO・set-default の印・upstream の
+   * remote で別の repo を選ばないように。記録を当てる的・読む Issue・書く Issue・閉じる Issue をそろえる。t-24xf の review-7 の指摘 1・review-8）。読めなければ打たない。
+   */
+  githubRepo(key: string): Promise<string | undefined> {
+    return settle(() => (this.owns(key) ? this.repo() : undefined));
+  }
+
+  comment(key: string, note: Note): Promise<void> {
+    return settle(() => void this.run(['comment', this.number(key), '--body-file', '-'], noteToMarkdown(note)));
+  }
+
+  start(key: string): Promise<StartResult> {
+    // Issue は open と closed だけで「進行中」を持たない。label で示すかは、使う project ができた時に決める（t-urb8）。
+    return settle<StartResult>(() => {
+      this.number(key);
+      return { from: '', changed: false, skipped: 'unsupported' };
+    });
+  }
+
+  close(key: string): Promise<CloseResult> {
+    return settle(() => this.closeNow(key));
+  }
+
+  private viewNow(key: string): TrackerIssue {
     const n = this.number(key);
     const view = JSON.parse(this.run(['view', n, '--json', 'title,state,url,body,comments'])) as {
       title?: string
@@ -62,14 +90,6 @@ export class GithubTracker implements Tracker {
     };
   }
 
-  /**
-   * 書く先の repo: project の folder の origin（`owner/repo`）。gh issue の命令は、みなこの repo を `-R` で名指す（gh が GH_REPO・set-default の印・upstream の
-   * remote で別の repo を選ばないように。記録を当てる的・読む Issue・書く Issue・閉じる Issue をそろえる。t-24xf の review-7 の指摘 1・review-8）。読めなければ打たない。
-   */
-  githubRepo(key: string): string | undefined {
-    return this.owns(key) ? this.repo() : undefined;
-  }
-
   private repo(): string {
     const r = this.exec('git', ['remote', 'get-url', 'origin'], { cwd: this.project });
     const repo = r.status === 0 ? repoOf(r.stdout.trim()) : undefined;
@@ -77,17 +97,7 @@ export class GithubTracker implements Tracker {
     return repo;
   }
 
-  comment(key: string, note: Note): void {
-    this.run(['comment', this.number(key), '--body-file', '-'], noteToMarkdown(note));
-  }
-
-  start(key: string): StartResult {
-    // Issue は open と closed だけで「進行中」を持たない。label で示すかは、使う project ができた時に決める（t-urb8）。
-    this.number(key);
-    return { from: '', changed: false, skipped: 'unsupported' };
-  }
-
-  close(key: string): CloseResult {
+  private closeNow(key: string): CloseResult {
     // PR の本文に Closes #12 と書くと merge で勝手に閉じる。閉じるのは【dismiss】の後のここだけにする。
     const n = this.number(key);
     const out = this.run(['view', n, '--json', 'state']);

@@ -1,4 +1,4 @@
-// 課題管理の口。課題を読む（題・状態・本文・コメント）・課題に記録（コメント）を書く・課題を進行中にする・課題を閉じる、の 4 つを、道具（Jira・GitHub の Issue）ごとの形に写す。
+// 課題管理の口。課題を読む（題・状態・本文・コメント）・課題に記録（コメント）を書く・課題を進行中にする・課題を閉じる、の 4 つを、道具（Jira・GitHub の Issue・local-issues の課題）ごとの形に写す。
 // 誰が・いつ・どの種類を書くかは、この上の層（決まり）が持つ。
 
 /** 記録の種類（1 行目の【】の中）。 */
@@ -73,28 +73,39 @@ export interface CloseResult {
   changed: boolean
 }
 
-/** 課題管理の口。道具ごとの adapter（`jira.ts`・`github.ts`）と、Key の形でそれを選ぶ `routed.ts` がこの形を持つ。 */
+/**
+ * 課題管理の口。道具ごとの adapter（`jira.ts`・`github.ts`・`local.ts`）と、Key の形でそれを選ぶ `routed.ts` がこの形を持つ。
+ * 読む・書く手は Promise を返す（local-issues の課題（道具 local）は、生成した client で送るため。t-ga44）。owns は Key の形を見るだけなので同期のまま。
+ */
 export interface Tracker {
   /** この道具の課題の Key か。 */
   owns(key: string): boolean
   /** 課題の題・状態・本文・コメントを読む。 */
-  view(key: string): TrackerIssue
+  view(key: string): Promise<TrackerIssue>
+  /**
+   * 記録（コメント）を持つ道具の Key か。持たない道具（local-issues の課題）は false を返し、記録を書く側（commands/messages.ts の record）が書かない。
+   * 持たなければ、持つとみなす。
+   */
+  keepsNotes?(key: string): boolean
   /** 課題に記録を 1 件書く。 */
-  comment(key: string, note: Note): void
+  comment(key: string, note: Note): Promise<void>
   /**
    * 記録を GitHub の repo（会社の物でありうる）へ書く道具なら、書く先の repo（`owner/repo`。comment はこの repo へ `-R` で書く）。書く前に、記録の字を
    * この repo を的にしてローカルの課題に照らす（commands/messages.ts の record。AI-119 の段 8・t-24xf）。GitHub へ書かない道具（Jira）は持たないか undefined。
    * 書く先を読めない時は誤りにする（書かない）。
    */
-  githubRepo?(key: string): string | undefined
+  githubRepo?(key: string): Promise<string | undefined>
   /**
    * 課題を進行中にする。まだ始まっていない課題（Jira の To Do・未着手）だけを替え、進行中・済みの課題は替えない。
    * dryRun なら、状態を読むだけで替えない（替えるはずだったかを返す）。
    */
-  start(key: string, dryRun?: boolean): StartResult
+  start(key: string, dryRun?: boolean): Promise<StartResult>
   /** 課題を済みにする。もう済んだ課題は替えない。 */
-  close(key: string): CloseResult
+  close(key: string): Promise<CloseResult>
 }
+
+/** 同期の手（acli・gh を打つ adapter）を Promise にする。投げた誤りは reject にする（呼ぶ側の await と catch でそろえて受ける）。 */
+export const settle = <T>(run: () => T): Promise<T> => new Promise<T>(resolve => resolve(run()));
 
 /** 要点の数の上限。 */
 export const MAX_POINTS = 3;

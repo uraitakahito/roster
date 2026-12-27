@@ -93,7 +93,7 @@ describe('roster issue close（TPM メンバーの打ち直し）', () => {
     const w = world({ tracker: 'jira' });
     await hello(w.tpm, TPM);
     w.answers.set('acli jira workitem transition --key AI-9 --status 完了 --yes', { status: 1, stdout: '', stderr: 'no transition' });
-    expect(issueClose(w.tpm, ['AI-8', 'AI-9'])).toEqual([
+    expect(await issueClose(w.tpm, ['AI-8', 'AI-9'])).toEqual([
       '課題を閉じた: AI-8',
       '課題を閉じられませんでした: AI-9（acli jira workitem transition --key AI-9 --status 完了 --yes が失敗しました（1）: no transition）。認証を acli jira auth status で確かめ、切れていれば CEO に login を頼み、roster issue close AI-9 で打ち直す（遷移が無いと出たら、CEO に課題管理の画面で済みにしてもらう）',
     ]);
@@ -103,9 +103,56 @@ describe('roster issue close（TPM メンバーの打ち直し）', () => {
   test('Key が無い・記録の先が無い課題は止まる。メンバーの居場所からは打てない', async () => {
     const w = await dismissed({ tracker: 'jira' }, 'AI-8');
     const before = w.calls.length;
-    expect(() => issueClose(w.tpm, [])).toThrow(/課題の Key を 1 つ以上/);
-    expect(() => issueClose(w.tpm, ['AI-8', 'gh-12'])).toThrow(/記録の先（設定の tracker）が無い課題です: gh-12/);
-    expect(() => issueClose(w.se, ['AI-8'])).toThrow(/TPM メンバーの命令です/);
+    await expect(issueClose(w.tpm, [])).rejects.toThrow(/課題の Key を 1 つ以上/);
+    await expect(issueClose(w.tpm, ['AI-8', 'gh-12'])).rejects.toThrow(/記録の先（設定の tracker）が無い課題です: gh-12/);
+    await expect(issueClose(w.se, ['AI-8'])).rejects.toThrow(/TPM メンバーの命令です/);
     expect(w.calls.slice(before).filter(c => c.cmd === 'acli')).toEqual([]);
+  });
+});
+
+describe('個人の課題（道具 local。t-ga44）', () => {
+  /** 個人の課題 local-1 を振り、【done】の後に【dismiss】を受けた所。 */
+  async function localDismissed(handover = false): Promise<World & { se: ReturnType<World['role']> }> {
+    const w = world();
+    await hello(w.tpm, TPM);
+    w.localIssues.add({ title: '作り物の個人の課題' });
+    await assign(w.tpm, 'local-1', { role: 'software-engineer', title: '計画と実装', brief: BRIEF, wait: 0 });
+    await finish(w, 'local-1', 'file:1');
+    await dismiss(w.tpm, 'local-1', { handover });
+    return { ...w, se: w.role('local-1', 'file:1') };
+  }
+
+  test('roster report end は、記録（コメント）を書かずに個人の課題を済みにする', async () => {
+    const w = await localDismissed();
+    const out = await reportEnd(w.se, { url: OUT, prs: [], removed: [], left: 'なし' });
+    expect(out).toContain('課題を閉じた: local-1');
+    expect(out.some(l => l.startsWith('記録を書いた'))).toBe(false);
+    expect(endsTo(w)).toEqual([`【end】成果: ${OUT}／merge した PR: なし／消した worktree: なし／残っている物: なし`]);
+    expect(w.localIssues.issues[0]).toMatchObject({ status: 'done', updatedBy: 'local-1' });
+    // 書かない記録は tracker.jsonl にも残さない（進行中にした start と、済みにした close だけ）
+    expect(w.tpm.state.lines<TrackerWrite>('tracker.jsonl').map(l => l.op)).toEqual(['start', 'close']);
+    expect(w.calls.filter(c => c.cmd === 'acli' || c.cmd === 'gh')).toEqual([]);
+  });
+
+  test('交代の【dismiss】では閉じない', async () => {
+    const w = await localDismissed(true);
+    expect(await reportEnd(w.se, { url: OUT, prs: [], removed: [], left: 'なし' })).toContain('課題は閉じない: local-1（メンバーの交代。次のメンバーが引き継ぐ）');
+    expect(w.localIssues.issues[0]?.status).toBe('in_progress');
+  });
+
+  test('local-issues が応えない時も【end】を送り、本文に local-issues の確かめ方を載せる', async () => {
+    const w = await localDismissed();
+    w.localIssues.down = true;
+    await reportEnd(w.se, { url: OUT, prs: [], removed: [], left: 'なし' });
+    expect(endsTo(w)[0]).toMatch(/／課題を閉じられなかった: local-1（local-issues（.*）が応えません.*）。local-issues が動いているかを roster task show local-1 で確かめ、止まっていれば roster ask tpm で頼み、roster issue close local-1 で打ち直す$/);
+    expect(closes(w)).toMatchObject([{ issue: 'local-1', by: 'local-1', ok: false }]);
+  });
+
+  test('roster issue close は個人の課題も閉じる（もう済んでいれば替えない）', async () => {
+    const w = world();
+    w.localIssues.add({ title: '作り物の個人の課題', status: 'in_progress' });
+    w.localIssues.add({ title: '作り物の済んだ課題', status: 'done' });
+    expect(await issueClose(w.tpm, ['local-1', 'LOCAL-2'])).toEqual(['課題を閉じた: local-1', '課題はもう済んでいた: LOCAL-2（済み。替えていない）']);
+    expect(w.localIssues.issues.map(i => i.status)).toEqual(['done', 'done']);
   });
 });
