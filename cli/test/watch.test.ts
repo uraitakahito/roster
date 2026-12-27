@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'vitest';
-import { MAX_MINUTES, NONE_GRACE_MS, WATCH_EXIT, WATCH_LOG, WATCH_MINUTES, watchGithub, watchMain, watchPr, watchTag, type WatchRecord } from '../src/commands/watch.ts';
+import { MAX_MINUTES, NONE_GRACE_MS, WATCH_EXIT, WATCH_LOG, WATCH_MINUTES, watchGithub, watchMain, watchPr, watchRun, watchTag, type WatchRecord } from '../src/commands/watch.ts';
 import type { Context } from '../src/context.ts';
 import type { ExecResult } from '../src/exec.ts';
 import { TpmError } from '../src/skill-sets.ts';
-import { lookChecks, lookMain, lookTag, parsePr, RUN_GRACE_MS, span } from '../src/watch.ts';
+import { lookChecks, lookMain, lookRun, lookTag, namedList, parsePr, RUN_GRACE_MS, span } from '../src/watch.ts';
 import { world } from './helpers.ts';
 
 const PR = 'https://github.com/o/r/pull/7';
@@ -646,6 +646,106 @@ describe('roster watch tag', () => {
     expect(() => watchTag(s.ctx, '', { repo: REPO })).toThrow(TpmError);
     expect(() => watchTag(s.ctx, 'v 1', { repo: REPO })).toThrow(TpmError);
     expect(() => watchTag(s.ctx, '--repo', { repo: REPO })).toThrow(TpmError);
+    expect(s.asked).toEqual([]);
+  });
+});
+
+describe('lookRun', () => {
+  const RUN = 'https://github.com/o/r/actions/runs/123';
+  const run = (status: string, conclusion: string) => ({ workflowName: 'docs-shots', status, conclusion, event: 'workflow_dispatch', createdAt: '2026-11-27T11:00:00Z', url: RUN, headSha: 'abc' });
+  const gh = (...answers: ExecResult[]) => {
+    const asked: string[] = [];
+    const exec = (cmd: string, args: string[]): ExecResult => {
+      asked.push(`${cmd} ${args.join(' ')}`);
+      return answers.shift() as ExecResult;
+    };
+    return { asked, exec };
+  };
+
+  test('名指した回を gh run view で読み、main と同じ判じ方で見る（gh に渡す字も）', () => {
+    const g = gh(ok(run('completed', 'success')));
+    expect(lookRun(g.exec, REPO, 123)).toEqual({ state: 'passed', total: 1 });
+    expect(g.asked).toEqual(['gh run view 123 --repo o/r --json workflowName,status,conclusion,event,createdAt,url,headSha']);
+    expect(lookRun(gh(ok(run('in_progress', ''))).exec, REPO, 123)).toEqual({ state: 'pending', done: 0, total: 1 });
+    expect(lookRun(gh(ok(run('completed', 'failure'))).exec, REPO, 123)).toEqual({ state: 'failed', failed: [{ name: 'docs-shots', url: RUN }], passed: 0, pending: 0 });
+  });
+
+  test('後の回に替わった取り消しは、通ったでなく落ちた（名指した回の仕事は済んでいない）', () => {
+    // job の無い取り消しは「後の回に替わった」と読まれる（cancelled.test.ts の noJobs）。
+    const look = lookRun(gh(ok(run('completed', 'cancelled')), ok({ total_count: 0, jobs: [] })).exec, REPO, 123);
+    expect(look).toEqual({ state: 'failed', failed: [{ name: 'docs-shots', url: RUN, cancelled: true, replaced: true }], passed: 0, pending: 0 });
+    expect(look.state === 'failed' ? namedList(look.failed) : '').toBe(`docs-shots（取り消し・後の回に替わった（この回の仕事は済んでいない）・${RUN}）`);
+  });
+
+  test('回が無いは invalid。5xx・繋がらない・上限・読めない答えは unreachable', () => {
+    const missing = lookRun(gh({ status: 1, stdout: '', stderr: 'could not find any workflow run with ID 9' }).exec, REPO, 9);
+    expect(missing.state === 'invalid' ? missing.message : '').toContain('回 9 が o/r に無い');
+    expect(lookRun(gh({ status: 1, stdout: '', stderr: 'HTTP 404: Not Found (https://api.github.com/repos/o/r/actions/runs/9)' }).exec, REPO, 9).state).toBe('invalid');
+    expect(lookRun(gh(HTTP_502).exec, REPO, 9).state).toBe('unreachable');
+    expect(lookRun(gh(DOWN).exec, REPO, 9).state).toBe('unreachable');
+    expect(lookRun(gh({ status: 1, stdout: '', stderr: 'gh: API rate limit exceeded for user ID 1. (HTTP 403)' }).exec, REPO, 9).state).toBe('unreachable');
+    expect(lookRun(gh({ status: 0, stdout: 'x', stderr: '' }).exec, REPO, 9).state).toBe('unreachable');
+  });
+});
+
+describe('roster watch run', () => {
+  const RUN = 'https://github.com/o/r/actions/runs/123';
+  const run = (status: string, conclusion: string) => ok({ workflowName: 'docs-shots', status, conclusion, event: 'workflow_dispatch', createdAt: '2026-11-27T11:00:00Z', url: RUN, headSha: 'abc' });
+
+  test('動いている回を待ち、終わったのを 2 度見てから 0 で終わる。記録の target は <repo>#<id>', async () => {
+    const s = member({ 'run view': [run('queued', ''), run('in_progress', ''), run('completed', 'success')] });
+    const r = await watchRun(s.ctx, '123', { repo: REPO });
+    expect(r.code).toBe(WATCH_EXIT.passed);
+    expect(r.lines).toEqual([expect.stringMatching(/^通った: 回 1 つ（/)]);
+    expect(s.records()).toEqual([expect.objectContaining({ kind: 'run', target: 'o/r#123', result: 'passed', code: 0, polls: 4 })]);
+  });
+
+  test('落ちた回は 10。回の URL で名指せば --repo は要らない', async () => {
+    const s = member({ 'run view': [run('completed', 'failure')] });
+    const r = await watchRun(s.ctx, `${RUN}/attempts/2`);
+    expect(r.code).toBe(WATCH_EXIT.failed);
+    expect(r.lines[0]).toBe(`落ちた: docs-shots（${RUN}）`);
+    expect(s.asked[0]).toBe('gh run view 123 --repo o/r --json workflowName,status,conclusion,event,createdAt,url,headSha');
+  });
+
+  test('画面から写した job の URL（前後の空白・--repo の大文字も）でも回の id を読む', async () => {
+    const s = member({ 'run view': [run('completed', 'success')] });
+    expect((await watchRun(s.ctx, ` ${RUN}/job/7 `, { repo: 'O/R' })).code).toBe(WATCH_EXIT.passed);
+    expect(s.asked[0]).toContain('gh run view 123 --repo o/r');
+  });
+
+  test('後の回に替わった取り消しは、1 度目の見で 10 で終わる（2 度見を待たない）', async () => {
+    const s = member({ 'run view': [run('completed', 'cancelled')], 'actions': [ok({ total_count: 0, jobs: [] })] });
+    const r = await watchRun(s.ctx, '123', { repo: REPO });
+    expect(r.code).toBe(WATCH_EXIT.failed);
+    expect(r.lines[0]).toContain('取り消し・後の回に替わった（この回の仕事は済んでいない）');
+    expect(s.records()).toEqual([expect.objectContaining({ kind: 'run', result: 'failed', polls: 1 })]);
+    expect(s.slept).toEqual([]);
+  });
+
+  test('長さを過ぎたら 20 で、もう 1 度打つ命令を出す。既定の長さは 60 分', async () => {
+    const s = member({ 'run view': [run('in_progress', '')] });
+    const r = await watchRun(s.ctx, '123', { repo: REPO });
+    expect(r.code).toBe(WATCH_EXIT.timeout);
+    expect(r.lines[0]).toContain('roster watch run 123 --repo o/r');
+    expect(s.slept.reduce((a, b) => a + b, 0)).toBe(WATCH_MINUTES.run * 60_000);
+    expect(WATCH_MINUTES.run).toBe(60);
+  });
+
+  test('回が無い時は、聞き直さずに 1 で終わる', async () => {
+    const s = member({ 'run view': [{ status: 1, stdout: '', stderr: 'could not find any workflow run with ID 123' }] });
+    const r = await watchRun(s.ctx, '123', { repo: REPO });
+    expect(r.code).toBe(WATCH_EXIT.error);
+    expect(s.slept).toEqual([]);
+  });
+
+  test('id の形・--repo の無い id・URL と --repo の食い違い・長すぎる --timeout は断る（gh に聞かない）', async () => {
+    const s = member({});
+    expect(() => watchRun(s.ctx, 'abc', { repo: REPO })).toThrow(TpmError);
+    expect(() => watchRun(s.ctx, '123')).toThrow(TpmError);
+    expect(() => watchRun(s.ctx, '123', { repo: 'r' })).toThrow(TpmError);
+    expect(() => watchRun(s.ctx, RUN, { repo: 'o/other' })).toThrow(TpmError);
+    await expect(watchRun(s.ctx, '123', { repo: REPO, timeout: MAX_MINUTES + 1 })).rejects.toThrow(TpmError);
     expect(s.asked).toEqual([]);
   });
 });

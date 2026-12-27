@@ -212,8 +212,8 @@ export function lookStranded(exec: Exec, repo: string, all: Named[], now: Date):
   const failed = all.filter(f => f.doubt !== 'unread');
   if (failed.length === 0) return { state: 'none' };
   // GitHub を読む前に、印と字だけで分かる本当の落ち（回も job も読めない URL）を外す。
-  // 上限で切れた・人が止めた・訳を決められない取り消し（見張りが annotation を読んで印を付けた物）も、流し直さない。
-  if (failed.some(f => f.cut !== undefined || f.stopped === true || f.doubt !== undefined || (jobRefOf(f.url) === undefined && runIdOf(f.url) === undefined))) return { state: 'none' };
+  // 上限で切れた・人が止めた・後の回に替わった・訳を決められない取り消し（見張りが annotation を読んで印を付けた物）も、流し直さない。
+  if (failed.some(f => f.cut !== undefined || f.stopped === true || f.replaced === true || f.doubt !== undefined || (jobRefOf(f.url) === undefined && runIdOf(f.url) === undefined))) return { state: 'none' };
   const found: Stranded[] = [];
   // 取り消しの印の無い check（本当の落ちらしい物）を先に見る（本当の落ちなら、取り消しの annotation を読まずに終える）。
   const order = [...failed].sort((a, b) => Number(a.cancelled === true) - Number(b.cancelled === true));

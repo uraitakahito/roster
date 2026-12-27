@@ -38,12 +38,13 @@ roster image digest nats:2.15.3@sha256:<digest>                          # tag �
 
 ## CI と GitHub の見張り（roster watch）
 
-PR の CI・merge の後の main の workflow・release の tag の push で動いた workflow・GitHub の戻りを待つ仕事は、model を使わない命令 `roster watch` が受け持つ。メンバーは、この命令を**裏で起こして**（Claude Code の Bash の「裏で動かす」）手を止める。命令が終わると Claude Code がメンバーを起こし、終了コードを渡す。待つ間、メンバーはトークンを使わず、ほかのメンバーからのメッセージも届く。読むだけの命令で、どのメンバーも打てる。
+PR の CI・merge の後の main の workflow・release の tag の push で動いた workflow・手で起こした回・GitHub の戻りを待つ仕事は、model を使わない命令 `roster watch` が受け持つ。メンバーは、この命令を**裏で起こして**（Claude Code の Bash の「裏で動かす」）手を止める。命令が終わると Claude Code がメンバーを起こし、終了コードを渡す。待つ間、メンバーはトークンを使わず、ほかのメンバーからのメッセージも届く。読むだけの命令で、どのメンバーも打てる。
 
 ```sh
 roster watch pr <PR の URL>              # PR の今の head の commit の check が、みな終わるまで（既定 30 分）
 roster watch main <PR の URL>            # merge した PR の、merge の commit で main に動いた workflow が、みな終わるまで（既定 30 分）
 roster watch tag <tag> --repo <owner/repo>  # tag の push で動いた workflow（release・docs など）が、みな終わるまで（既定 30 分）
+roster watch run <回の id> --repo <owner/repo>  # 名指した回 1 つが終わるまで（既定 60 分。回の URL なら --repo は要らない）
 roster watch github [--repo <owner/repo>]  # GitHub が応えるようになるまで（既定 120 分）
 roster watch pr <PR の URL> --timeout 0  # 今の様子を 1 回見て、待たずに終わる（--timeout の単位は分。上限は 180）
 ```
@@ -51,10 +52,10 @@ roster watch pr <PR の URL> --timeout 0  # 今の様子を 1 回見て、待た
 | 終了コード | 意味 | 出す行 |
 |---|---|---|
 | 0 | 通った（`watch github` は、戻った） | `通った: check 5 つ（4 分 12 秒）` |
-| 10 | 落ちた物がある | 落ちた check・workflow の名と URL。`watch pr` は、ほかがまだ動いていても、1 つ分かった時に終わる。`watch main` は、みな終わるまで待ってから終わる（`roster report merged` が、みな終わるまで送らないため）。`watch tag` も、みな終わるまで待つ（release の手順の次の段へ、みな見てから進むため） |
+| 10 | 落ちた物がある | 落ちた check・workflow の名と URL。`watch pr` は、ほかがまだ動いていても、1 つ分かった時に終わる。`watch main` は、みな終わるまで待ってから終わる（`roster report merged` が、みな終わるまで送らないため）。`watch tag` も、みな終わるまで待つ（release の手順の次の段へ、みな見てから進むため）。`watch run` は、後の回に替わって取り消された回も 10（名指した回の仕事は済んでいない） |
 | 20 | まだ（長さを過ぎた。GitHub が応えないまま過ぎた時も） | まだの数と、もう 1 度見張る命令 |
 | 30 | check・workflow の回が付いていない | 「通ったのではない」と出す。**0 にしない**（GitHub が遅い時に、CI を見ずに merge へ進まないため） |
-| 1 | 見張れない（PR が無い・認証や権限が無い・merge していない PR の `watch main`・PR の URL でない字・`watch tag` の tag が無い・名指した PR が自分の課題の物でない・`--timeout` が 180 分を越える） | 訳 |
+| 1 | 見張れない（PR が無い・認証や権限が無い・merge していない PR の `watch main`・PR の URL でない字・`watch tag` の tag が無い・`watch run` の回が無い・名指した PR が自分の課題の物でない・`--timeout` が 180 分を越える） | 訳 |
 
 `watch pr`・`watch main` は、見張る前に、名指した PR が打ったメンバーの課題の物か（[決まり](/protocol/)の「名指した PR の持ち主」。違う物を正しく見張る時は `--not-mine "<訳>"`）と、命令に合う状態か（`watch pr` は開いた PR、`watch main` は merge 済みの PR）を見て、違えば見張らずに 1 で終わる。
 
@@ -63,24 +64,25 @@ roster watch pr <PR の URL> --timeout 0  # 今の様子を 1 回見て、待た
 - **長すぎる `--timeout` は断る**（t-bpkw）: 単位は分。180 分（3 時間）を越えると、見張らずに 1 で終わり、打った値が何時間に当たるかと、秒のつもりだった時の打ち方を出す（`roster ship` も同じ）。秒のつもりの `--timeout 560` が、9 時間 20 分の見張りになったため（台帳 #1570）。知らせて続けないのは、裏で起こした命令の出力は、終わるまで読まれないため。
 - **1 度見ただけでは「通った」にしない。** みな終わったのを、間を空けて 2 度続けて見てから 0 で終わる（遅れて付く check・遅れて作られる回を待つため。`--timeout 0` は 1 度だけ見る）。
 - `watch main` は、PR の check の回（`pull_request`）を数えず、workflow ごとに、いちばん新しい回で判じる（落ちた `docs` を `gh workflow run docs.yml --ref main` で流し直した時は、新しい回を見る）。merge から 2 分の間は、回が無くても・在る回がみな終わっていても「まだ」と見る（回が、まだ作られきっていないことがある）。後の回に替わって取り消された回は「落ちた」に数えない: `docs` は同じ concurrency の group で、merge が続くと、後の回が待っている回を取り消して公開する（見張りは、後の回が済ませたかまでは見ない。通った数には入れず、行に「・取り消し 1 つ」と出す）。取り消し（`cancelled`）には時間の上限で切れた回も混ざるので、訳で分ける（次の項）。
-- **取り消しの訳を分ける**（AI-91）: GitHub は、job が `timeout-minutes` で切れた時も、回と job の結びを `cancelled` で返す。`watch main`・`watch tag`・`roster ship`（merge の後の main）・`roster report merged`・`roster report doc-fix` は、取り消された回の job を引き、job の annotation（`check-runs/<job>/annotations`）の字で分ける（`cli/src/cancelled.ts`）。聞くのは、取り消された回が在って、みな終わった時だけ（1 つの回に、job の一覧と、取り消された job ごとの annotation）。
+- **取り消しの訳を分ける**（AI-91）: GitHub は、job が `timeout-minutes` で切れた時も、回と job の結びを `cancelled` で返す。`watch main`・`watch tag`・`watch run`・`roster ship`（merge の後の main）・`roster report merged`・`roster report doc-fix` は、取り消された回の job を引き、job の annotation（`check-runs/<job>/annotations`）の字で分ける（`cli/src/cancelled.ts`）。聞くのは、取り消された回が在って、みな終わった時だけ（1 つの回に、job の一覧と、取り消された job ごとの annotation）。
 
   | 訳 | annotation の字 | 扱い |
   |---|---|---|
   | 時間の上限で切れた job が 1 つでも在る | `The job has exceeded the maximum execution time of 20m0s` | 落ち。`e2e（job build が時間の上限 20m0s で切れた <job の URL>・<回の URL>）` と出す |
   | 人が止めた | `The run was canceled by` | 落ち。「取り消し・人が止めた」と出す。替わった回と違い、仕事を済ませる後の回が無い（固まった CI を人が止めた回も、この形になる） |
-  | 後の回に替わった | `Canceling since a higher priority waiting request` | 落ちに数えない（「・取り消し 1 つ」） |
+  | 後の回に替わった | `Canceling since a higher priority waiting request` | 落ちに数えない（「・取り消し 1 つ」）。`watch run` だけは落ち（名指した回の仕事は済んでいない。「取り消し・後の回に替わった（この回の仕事は済んでいない）」と出す） |
   | runner が付かなかった | `The job was not acquired by Runner` | 流し直す（下の「runner が付かない取り消しを流し直す」） |
   | 決められない（動いた job に、上のどの字も無い） | — | 落ち。「取り消し・訳を決められない。時間の上限で切れたのかもしれない」と出す。通ったことにすると、切れた回を見落とすため |
   | 読めない | — | 5xx などは「まだ」（聞き直し、長さを過ぎたら 20。`roster report merged` は送らずに止まる）、権限などは見張れない（1。`roster ship` は 12）。ほかに落ちた回が在れば、「取り消し・訳を読めない」と並べて落ち |
 
   `watch pr` では、取り消された check は前から落ちなので終了コードは変わらず、上限で切れた物に「時間の上限 20m0s で切れた」と書く（読めなければ「取り消し」のまま）。
 - `watch tag` は、tag の commit の sha を引き（注釈付きの tag も commit の sha になる）、`gh run list --branch <tag> --event push` の回のうち、その sha の物だけを、`watch main` と同じ判じ方で見る（workflow ごとに、いちばん新しい回・取り消しは訳で分ける・みな終わるまで待つ）。sha で絞るのは、消して別の commit に打ち直した tag の古い回を数えないため（同じ commit に打ち直すと、前の回も同じ sha なので見る。出した tag は打ち直さないのが release の決まり）。軽い tag には時刻が無いので、回が無い間は見張りを始めてから 2 分、回が在る間はいちばん古い回が作られてから 2 分を、回がまだ作られきっていないと見る。tag で動く workflow の無い repo の tag は、打った直後と見分けられないので、`--timeout 0` では 20（回がまだ作られていない）、既定の長さでは 5 分待って 30 で終わる。castlist・message-records・artifact-shelf は、`v*` の tag の push で `release`（image を作って置く）と `docs` が動く（release は 3〜5 分）。lightboard は `release` だけが動く。
+- `watch run` は、branch を ref に `gh workflow run` で起こした回など、PR・main・tag に付かない回を、id（か回の URL）で名指して待つ（lightboard の説明書の写しを撮り直す script が使う。t-wwfw）。`gh run view <id>` の答えを `watch main` と同じ判じ方で見る（取り消しは訳で分け、runner の付かない取り消し・action の取り落としは流し直す）。回の集まりでは数えない「後の回に替わった」取り消しも、名指した回の仕事（artifact など）は済んでいないので 10 にする。回を名指すので 30 は出ない。外の障害の流し直しで、同じ workflow・同じ branch に後の commit の回が在る時は、ほかの見張りと同じく流し直さずに 10 で終わる（PR の branch で起こした回なら、PR の回が後に立ちうる。その時は script を打ち直して新しい回を起こす）。既定の長さは、job の上限が 40 分の回と runner の待ちが収まる 60 分。
 - `watch github` は、続けて 2 度応えたら「戻った」とする（戻りかけの揺れで起こさない）。`--repo` があればその repo を読めるかで、無ければ API が応えるかで見る。GitHub の障害は一部だけのことが多いので、落ちた手に近い repo を `--repo` で名指す（API が応えても、merge・push・Actions がまだ落ちていることはある。「戻った」の後に打ち直した命令がまた落ちたら、もう 1 度見張る）。上限（rate limit）に当たった時も、見張りは止まらずに聞き直す。
-- 聞く間は 20 秒から始め、長く待つほど空ける（長くて 60 秒）。GitHub が応えない間も、`watch pr`・`watch main`・`watch tag` は止まらずに聞き直す。途中の様子は出さない（メンバーが読む字を増やさないため）。
-- **たまに落ちる試験を拾う**（t-q49q）: `watch pr` と `watch main` が 0（通った）で終わった時、同じ commit の GitHub Actions の回に、前の試みで落ちて流し直しで通った job が無いかを見る（`cli/src/flaky.ts`）。在れば台帳に書き（種類 `reliability`・tag「たまに落ちる試験」・`source: "watch"`）、TPM メンバーへ【incident】を送って、行に「台帳に書いた（#N）。手で書かなくてよい」と出す。見つけ方と書き方は [決まりの記録の台帳](/protocol/#台帳)。探せなかった時（GitHub が応えない）は 1 行出すだけで、終了コードは変えない。`--timeout 0` と、読むだけのメンバー（Staff Engineer メンバー・Auditor）の見張りでは探さない。
+- 聞く間は 20 秒から始め、長く待つほど空ける（長くて 60 秒）。GitHub が応えない間も、`watch pr`・`watch main`・`watch tag`・`watch run` は止まらずに聞き直す。途中の様子は出さない（メンバーが読む字を増やさないため）。
+- **たまに落ちる試験を拾う**（t-q49q）: `watch pr` と `watch main` が 0（通った）で終わった時、同じ commit の GitHub Actions の回に、前の試みで落ちて流し直しで通った job が無いかを見る（`cli/src/flaky.ts`）。在れば台帳に書き（種類 `reliability`・tag「たまに落ちる試験」・`source: "watch"`）、TPM メンバーへ【incident】を送って、行に「台帳に書いた（#N）。手で書かなくてよい」と出す。見つけ方と書き方は [決まりの記録の台帳](/protocol/#台帳)。探せなかった時（GitHub が応えない）は 1 行出すだけで、終了コードは変えない。`--timeout 0` と、読むだけのメンバー（Staff Engineer メンバー・Auditor）の見張りでは探さない。`watch tag`・`watch run` でも探さない（探すのは PR と merge の commit の回だけ）。
 - **流し直した直後の「落ちた」**: `watch pr` は、落ちた check（link の `/actions/runs/<回>/job/<job>`）の job の試みより回の試み（`run_attempt`）が新しく、回が終わっていなければ（流し直し中）、「落ちた」でなく「まだ」と見る。同じ試みの中でほかの job がまだ動いているだけなら、今までどおり 10 で終える（`gh run rerun --failed` の直後に起こした見張りが、前の試みの落ちた check を見て 10 で終えないため）。
-- **runner が付かない取り消しを流し直す**（AI-79）: `watch pr`・`watch main`・`watch tag`（と、それを使う `roster ship`）は、落ちた物がみな「runner が付かずに取り消された job」なら、終えずに、その回を `gh run rerun <回> --failed` で流し直して見張り続ける（`cli/src/rescue.ts`。落ちた job がみな取り消しと分かった回だけなので、流れるのは取り消された job と、それに頼る job）。GitHub は、hosted の runner（2026-12 は macOS arm64 の容量不足）を取れない job を、15 分ほど待たせて step 0・runner の名が空のまま取り消す。
+- **runner が付かない取り消しを流し直す**（AI-79）: `watch pr`・`watch main`・`watch tag`・`watch run`（と、それを使う `roster ship`）は、落ちた物がみな「runner が付かずに取り消された job」なら、終えずに、その回を `gh run rerun <回> --failed` で流し直して見張り続ける（`cli/src/rescue.ts`。落ちた job がみな取り消しと分かった回だけなので、流れるのは取り消された job と、それに頼る job）。GitHub は、hosted の runner（2026-12 は macOS arm64 の容量不足）を取れない job を、15 分ほど待たせて step 0・runner の名が空のまま取り消す。
   - 見分け: 主の条件は、job の annotation（`check-runs/<job>/annotations`）の「The job was not acquired by Runner」の字。結びが `cancelled`・runner の名が空・step 0 も添えて見る。人が待ちの間に止めた job も runner 無し・step 0 になるが、annotation にこの字が無いので当たらない。annotation を読めない時は流し直さない（main・tag で、付かなかった回のほかに、訳を読めない取り消しの回が並ぶ時は、付かなかった回だけを流し直し、読めなかった回は次の見回りでまた読む）。PR は check の link の job を、main・tag は回の URL から、いちばん新しい試みの job を引いて見る。本当の落ち（取り消しでない check・runner の付いた取り消し・時間の上限で切れた回・人が止めた回・訳を決められない回）が 1 つでも混ざれば、今までどおり 10 で終える。
   - 回数: job ごとに、付かない取り消しの 1 続きの中で 2 度まで（CEO の決定。AI-80）。数は命令の中で覚えず、GitHub の回の試みごとに、その job が runner の付かない取り消しだったかを見て数える（見張りを打ち直しても、2 つの見張りが同じ PR を見ても合う）。1 続きは試みの時刻で切る: 前の試みが終わってから次の試みが作られるまでが 30 分を越えたら、前の試み（この続きを起こした取り消し）より前は数えない。今の試みが 30 分より前に終わっていれば（時間を空けて打ち直した）、今の試みから数え直す（`cli/src/rescue.ts` の `EPISODE_GAP_MS`。時刻は job の `created_at`・`completed_at`）。前へたどる途中で、その job が付かない取り消しでない試み（本当の落ち・人の取り消し・通った）か、その job の無い試みに当たったら、数えずに止める（メンバーの手の流し直しは別に数える）。前の試み（その一覧か annotation）を読めない時は、付かない取り消しとして数えてたどり続ける（流し直しが増える方へ倒さない）。数え直すので、使い切って 10 で終えた後に 30 分を越えて打ち直すと、命令はもう 2 度流す。使い切った後は、TPM メンバーが打ち直すと決めるまで打ち直さない。3 度続けば、流し直さずに 10 で終え、「手では流し直さず、外の障害として `roster ask tpm` で知らせる」の行を出す（`roster ship` は、merge の前は 10・main は 11 で、次の手の行も `roster ask tpm` にする）。付かない試みは 1 回 15 分なので、流し直しが続くと見張りの長さ（30 分）を越える。流し直した回を待つ所で長さに達したら、10 でなく 20（まだ）で終え、「命令が流し直し、その回が runner を待っている」の行を出す。30 分の内に打ち直した見張りが、試みから続きを数える。
   - 重なり: 回が終わっていない（ほかの見張りか人が流し直した）時と、回を読めない（GitHub が一時応えない）時は、流し直さずに待つ。流し直しを GitHub が断った時も、その間にほかが流し直していれば待ち、そうでなければ訳を出して 10 で終える。同じ見張りは、同じ試みから 2 度流し直さない（流し直した直後に GitHub がまだ前の試みを見せる間）。1 つの回に取り消しが 2 つあっても、回を 1 度だけ流す（job ごとに `--job` で流すと、2 つ目は次の試みに持ち越され、持ち越しの job には annotation が写らないので見分けられない）。

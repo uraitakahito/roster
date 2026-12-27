@@ -45,7 +45,7 @@ import { outboundTagGate, pushOutbound } from './outbound.ts';
 import { allowSet, ownerNames, ownerStatus } from './commands/task-owner.ts';
 import { type AddOptions, type ListOptions, taskAdd, taskLink, taskList, taskLower, taskRaise, taskRefresh, taskShow, taskStatus, taskUnlink } from './commands/task.ts';
 import { findPushFlaky } from './commands/flaky.ts';
-import { MAX_MINUTES, WATCH_MINUTES, watchGithub, watchMain, watchPr, watchTag, type WatchResult } from './commands/watch.ts';
+import { MAX_MINUTES, WATCH_MINUTES, watchGithub, watchMain, watchPr, watchRun, watchTag, type WatchResult } from './commands/watch.ts';
 import { composeSkillSets, readConfigSources, skippedWarnings } from './config.ts';
 import { waitSendsSettled } from './wait-send.ts';
 import { createContext, mailroomsClosed, type Context } from './context.ts';
@@ -240,7 +240,7 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
       print(r.lines);
       process.exitCode = r.code;
     });
-  const watching = program.command('watch').description('PR の CI・merge の後の main の workflow・tag の push で動いた workflow・GitHub の戻りを、model を使わずに見張る（裏で起こして手を止める。終わると起こされ、終了コードで結果が分かる: 0 通った・10 落ちた・20 まだ（長さを過ぎた）・30 付いていない・1 見張れない）');
+  const watching = program.command('watch').description('PR の CI・merge の後の main の workflow・tag の push で動いた workflow・名指した回 1 つ・GitHub の戻りを、model を使わずに見張る（裏で起こして手を止める。終わると起こされ、終了コードで結果が分かる: 0 通った・10 落ちた・20 まだ（長さを過ぎた）・30 付いていない・1 見張れない）');
   const watched = (r: WatchResult): void => {
     print(r.lines);
     process.exit(r.code);
@@ -259,6 +259,10 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
     .requiredOption('--repo <owner/repo>', 'tag を打った repo')
     .option(...timeout('tag'))
     .action(async (tag: string, options: { repo: string, timeout?: string }) => watched(await watchTag(createContext(), tag, { repo: options.repo, ...(options.timeout === undefined ? {} : { timeout: Number(options.timeout) }) })));
+  watching.command('run <run>').description('名指した workflow の回 1 つが終わるまで見張る（branch を ref に gh workflow run で起こした回など、PR・main・tag に付かない回。判じ方は main と同じ。後の回に替わった取り消しも落ちた）')
+    .option('--repo <owner/repo>', '回の repo（回の URL を書けば要らない）')
+    .option(...timeout('run'))
+    .action(async (run: string, options: { repo?: string, timeout?: string }) => watched(await watchRun(createContext(), run, { ...(options.repo === undefined ? {} : { repo: options.repo }), ...(options.timeout === undefined ? {} : { timeout: Number(options.timeout) }) })));
   watching.command('github').description('GitHub が応えるようになるまで見張る（gh・git push が 5xx や繋がらない誤りで落ちた時。続けて 2 度応えたら「戻った」）')
     .option('--repo <owner/repo>', 'この repo を読めるかで見る（無ければ、API が応えるかで見る）')
     .option(...timeout('github'))

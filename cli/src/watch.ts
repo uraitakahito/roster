@@ -1,5 +1,5 @@
 // 見張り（roster watch）の判じ方: GitHub に聞いた答えを読み、通った・落ちた・まだ・付いていない・応えない、に分ける。
-// model を使わない。待つ・聞き直すのは commands/watch.ts。merge の後の main の workflow の判じ方は、roster report merged も使い、tag の push の回も同じ判じ方（judgeRuns）で見る。
+// model を使わない。待つ・聞き直すのは commands/watch.ts。merge の後の main の workflow の判じ方は、roster report merged も使い、tag の push の回・名指した回 1 つも同じ判じ方（judgeRuns）で見る。
 import { cutText, whyJob, whyRun, type CutJob } from './cancelled.ts';
 import type { Exec } from './exec.ts';
 import { jobRefOf } from './flaky.ts';
@@ -51,6 +51,8 @@ export interface Named {
   stopped?: true
   /** 取り消された回が、上限で切れたのか後の回に替わったのかを決められない（unknown: 訳の字が無い・unread: GitHub から読めない）。「通った」とは言わず、落ちに数える。 */
   doubt?: 'unknown' | 'unread'
+  /** 後の回に替わって取り消された回（名指した回 1 つを見る roster watch run だけが落ちに数える。その回の仕事は済んでいない）。 */
+  replaced?: true
 }
 
 /** 聞き直しても変わらない誤りの字（gh の stderr）: PR・repo が無い、認証や権限が無い。 */
@@ -371,6 +373,28 @@ export function lookTag(exec: Exec, repo: string, tag: string, since: Date, now:
   return judgeRuns(exec, repo, ours, now.getTime() - from < RUN_GRACE_MS);
 }
 
+/** 回の id を引いた時の、回が無い答え。 */
+const NO_RUN = /could not find any workflow run|HTTP 404/i;
+
+/**
+ * 名指した回 1 つを見る（`roster watch run`。branch を ref に手で起こした workflow_dispatch の回など、PR・main・tag に付かない回）。
+ * - 判じ方は main と同じ（judgeRuns）。回を名指すので、作られきっていない間（fresh）は無い。
+ * - 後の回に替わって取り消された回は、落ちた（replaced）にする: 回の集まりでは後の回が仕事を済ませるが、名指した回の仕事（artifact など）は済んでいない。
+ * - 回が無い: invalid。
+ */
+export function lookRun(exec: Exec, repo: string, id: number): Look {
+  const r = exec('gh', ['run', 'view', String(id), '--repo', repo, '--json', 'workflowName,status,conclusion,event,createdAt,url,headSha']);
+  if (r.status !== 0) {
+    if (!LIMITED.test(r.stderr) && NO_RUN.test(r.stderr)) return { state: 'invalid', message: `回 ${id} が ${repo} に無い（回の id と repo が合っているかを見る）` };
+    return failure(r.status, r.stderr, r.stdout);
+  }
+  const run = parsed<Run>(r.stdout);
+  if (typeof run?.status !== 'string') return { state: 'unreachable', message: 'gh run view の答えを読めない' };
+  const look = judgeRuns(exec, repo, [run], false);
+  if (look.state === 'passed' && look.cancelled !== undefined) return { state: 'failed', failed: [{ ...named([run.workflowName ?? '（名無し）', run]), cancelled: true, replaced: true }], passed: 0, pending: 0 };
+  return look;
+}
+
 /** tag の名の形を見る（違えば、その訳。合えば undefined）。 */
 export function badTag(tag: string): string | undefined {
   return TAG_NAME.test(tag) && !tag.startsWith('-') ? undefined : `tag の名（v1.2.3 など）を書いてください: ${tag}`;
@@ -393,6 +417,7 @@ export function span(seconds: number): string {
 function cancelText(f: Named): string[] {
   if (f.cut !== undefined) return f.cut.map(j => j.url !== undefined && j.url === f.url ? cutText(j.limit) : `job ${j.name} が${cutText(j.limit)}${j.url === undefined ? '' : ` ${j.url}`}`);
   if (f.stopped === true) return ['取り消し・人が止めた'];
+  if (f.replaced === true) return ['取り消し・後の回に替わった（この回の仕事は済んでいない）'];
   if (f.doubt !== undefined) return [`取り消し・${f.doubt === 'unread' ? '訳を読めない' : '訳を決められない。時間の上限で切れたのかもしれない'}`];
   return f.cancelled === true ? ['取り消し'] : [];
 }

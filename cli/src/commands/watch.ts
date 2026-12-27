@@ -1,10 +1,10 @@
-// roster watch: PR の CI・merge の後の main の workflow・tag の push で動いた workflow・GitHub の戻りを、model を使わずに見張る。
+// roster watch: PR の CI・merge の後の main の workflow・tag の push で動いた workflow・名指した回 1 つ・GitHub の戻りを、model を使わずに見張る。
 // メンバーは、この命令を裏で起こして手を止める（Claude Code の Bash の「裏で動かす」。命令が終わると、Claude Code がメンバーを起こし、終了コードを渡す）。
 // 出す字は短くする（結果の 1〜数行だけ。途中の様子は出さない）。通ったかは、終了コードで分かる。
 import type { Context } from '../context.ts';
 import { assertOwnPr } from '../own-pr.ts';
 import { TpmError } from '../skill-sets.ts';
-import { badTag, lookChecks, lookGithub, lookHead, lookMain, lookTag, markCut, namedList, parsePr, span, type Look, type PrRef } from '../watch.ts';
+import { badTag, lookChecks, lookGithub, lookHead, lookMain, lookRun, lookTag, markCut, namedList, parsePr, span, type Look, type PrRef } from '../watch.ts';
 import { rerunning } from '../flaky.ts';
 import { EPISODE_GAP_MS, lookStranded, RESCUE_LIMIT, rerunStranded, type Stranded, type StrandKind } from '../rescue.ts';
 import { findFlaky, findsFlaky, recordFound } from './flaky.ts';
@@ -17,7 +17,7 @@ import { keyOf, selfOf } from '../self.ts';
 export const WATCH_EXIT = { passed: 0, error: 1, failed: 10, timeout: 20, none: 30 } as const;
 
 /** 見張りの種類（ship は roster ship。PR の CI と main の workflow を続けて見張る）。 */
-export type WatchKind = 'pr' | 'main' | 'tag' | 'github' | 'ship';
+export type WatchKind = 'pr' | 'main' | 'tag' | 'run' | 'github' | 'ship';
 
 /** 見張りの結果（出す行と終了コード）。 */
 export interface WatchResult {
@@ -35,8 +35,8 @@ export interface WatchOptions {
   again?: string
 }
 
-/** 既定の長さ（分）。 */
-export const WATCH_MINUTES: Readonly<Record<WatchKind, number>> = { pr: 30, main: 30, tag: 30, github: 120, ship: 50 };
+/** 既定の長さ（分）。run は、手で起こした長い回（lightboard の docs-shots は job の上限が 40 分）と runner の待ちが収まる長さ。 */
+export const WATCH_MINUTES: Readonly<Record<WatchKind, number>> = { pr: 30, main: 30, tag: 30, run: 60, github: 120, ship: 50 };
 
 /** 聞く間（ミリ秒）: 初めの間・延ばす倍率・長くてもこの間。 */
 const FIRST_MS = 20_000;
@@ -55,7 +55,7 @@ export interface WatchRecord {
   /** 始めた時刻。 */
   at: string
   kind: WatchKind
-  /** 見張った物（PR の URL・repo・`<owner/repo>@<tag>`）。 */
+  /** 見張った物（PR の URL・repo・`<owner/repo>@<tag>`・`<owner/repo>#<回の id>`）。 */
   target: string
   /** 結果（Look の state。長さを過ぎた時は timeout）。 */
   result: Look['state'] | 'timeout'
@@ -380,6 +380,34 @@ export function watchTag(ctx: Context, tag: string, options: WatchOptions & { re
   if (bad !== undefined) throw new TpmError(bad);
   const since = ctx.now();
   return watch(ctx, { kind: 'tag', target: `${repo}@${tag}`, look: () => lookTag(ctx.exec, repo, tag, since, ctx.now()), streak: STREAK, settle: true, noun: 'tag の workflow', again: `roster watch tag ${tag} --repo ${repo}`, grace: '回が作られてから 2 分の内', rescue: rescuer(ctx, repo, options) }, options);
+}
+
+/** 回の URL（`https://github.com/<owner>/<repo>/actions/runs/<id>`。後ろに `/job/…`・`/attempts/…` などが続いてもよい）。 */
+const RUN_URL = /^https:\/\/github\.com\/([^/\s]+\/[^/\s]+)\/actions\/runs\/(\d+)(?:[/?#].*)?$/;
+
+/** 回の id か URL と --repo から、見張る repo と回の id を決める。URL と --repo の repo が違えば断る。 */
+function runOf(given: string, repo: string | undefined): { repo: string, id: number } {
+  const run = given.trim();
+  const m = RUN_URL.exec(run);
+  if (m !== null) {
+    const fromUrl = m[1] as string;
+    // GitHub の owner・repo の名は、大文字と小文字を分けない。
+    if (repo !== undefined && repoOf(repo).toLowerCase() !== fromUrl.toLowerCase()) throw new TpmError(`回の URL の repo（${fromUrl}）と --repo（${repo}）が違います。どちらかに揃えてください`);
+    return { repo: fromUrl, id: Number(m[2]) };
+  }
+  if (!/^\d+$/.test(run)) throw new TpmError(`回の id（数）か回の URL（https://github.com/<owner>/<repo>/actions/runs/<id>）を書いてください: ${run}`);
+  if (repo === undefined) throw new TpmError('回の id で名指す時は --repo <owner/repo> も書いてください（回の URL なら要りません）');
+  return { repo: repoOf(repo), id: Number(run) };
+}
+
+/**
+ * 名指した回 1 つが終わるまで見張る（branch を ref に `gh workflow run` で起こした回など、PR・main・tag に付かない回。t-wwfw）。
+ * 判じ方は main・tag と同じ（取り消しは訳で分け、runner の付かない取り消し・action の取り落としは流し直す）。後の回に替わった取り消しも落ちた（10）。
+ * 通ったと見るのは、終わったのを間を空けて 2 度見た時（ほかの見張りと同じ。終わった回は変わらないが、流し直しの直後の揺れを拾わないため）。
+ */
+export function watchRun(ctx: Context, run: string, options: WatchOptions & { repo?: string } = {}): Promise<WatchResult> {
+  const { repo, id } = runOf(run, options.repo);
+  return watch(ctx, { kind: 'run', target: `${repo}#${id}`, look: () => lookRun(ctx.exec, repo, id), streak: STREAK, settle: true, noun: '回', again: `roster watch run ${id} --repo ${repo}`, rescue: rescuer(ctx, repo, options) }, options);
 }
 
 /** GitHub が応えるようになるまで見張る（続けて 2 度応えたら「戻った」）。 */
