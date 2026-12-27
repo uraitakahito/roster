@@ -4,7 +4,9 @@
 import { loadavg } from 'node:os';
 import { basename, join } from 'node:path';
 import type { Context } from '../context.ts';
-import { givePermit, HOLDS_PUSHES_MARK, LOAD_LIMIT, MAX_MINUTES, type Permit, permitOpen, permitRow, PERMITS_FILE, permitsDir, readPermits, type Removal, removePermit, retryTime, utcTime } from '../heavy.ts';
+import { givePermit, HOLDS_PUSHES_MARK, RAW_MARK, LOAD_LIMIT, SHORT_COUNT, SHORT_WINDOW_MINUTES, MAX_MINUTES, type Permit, permitOpen, permitRow, PERMITS_FILE, permitsDir, readPermits, type Removal, removePermit, retryTime, utcTime } from '../heavy.ts';
+import { endText, readRuns, type RunProcs, shortCount } from '../heavy-runs.ts';
+import { realProcs } from '../mail.ts';
 import { HEAVY_NO_CEO, HEAVY_TRIAL } from '../protocol.ts';
 import { assertKey } from '../roster.ts';
 import { shellQuote } from '../shell.ts';
@@ -33,7 +35,7 @@ function requireDevops(ctx: Context, command: string): void {
  * 先の枠も約束できる。同じ時に何人が打っても、重なる枠を書けるのは 1 人。
  * 出力の頭は「答え:」の 1 行（DevOps Engineer メンバーが【done】の要点に写す。何が・いつまで・CEO の手の 3 つの欄。t-9eh8）。
  */
-export function heavyPermit(ctx: Context, key: string, options: { what: string, minutes: number, start?: string, holdsPushes?: boolean }, load: Load = realLoad): { lines: string[], code: number } {
+export function heavyPermit(ctx: Context, key: string, options: { what: string, minutes: number, start?: string, holdsPushes?: boolean, raw?: boolean }, load: Load = realLoad): { lines: string[], code: number } {
   requireDevops(ctx, 'roster heavy permit');
   assertKey(key);
   const what = oneLine(options.what);
@@ -42,7 +44,8 @@ export function heavyPermit(ctx: Context, key: string, options: { what: string, 
   if (options.start !== undefined && start === undefined) throw new TpmError(`--start に、枠の始まりを UTC の形（例 2026-12-23T14:00:00Z）で書いてください: ${JSON.stringify(options.start)}`);
   const dir = permitsDir(ctx);
   const holds = options.holdsPushes === true;
-  const r = givePermit(dir, { project: basename(ctx.project), key, what, minutes: options.minutes, ...(start === undefined ? {} : { start }), ...(holds ? { holdsPushes: true } : {}) }, ctx.now);
+  const raw = options.raw === true;
+  const r = givePermit(dir, { project: basename(ctx.project), key, what, minutes: options.minutes, ...(start === undefined ? {} : { start }), ...(holds ? { holdsPushes: true } : {}), ...(raw ? { raw: true } : {}) }, ctx.now);
   if (r.kind === 'busy') {
     return {
       lines: [
@@ -57,11 +60,11 @@ export function heavyPermit(ctx: Context, key: string, options: { what: string, 
   }
   const ahead = Date.parse(r.permit.from) > ctx.now().getTime();
   // 印の付いた枠は、答えにもそう書く（流すメンバーが、早く終えたら知らせる枠だと分かるように）。
-  const mark = holds ? '。push を待たせる枠（早く終えたら「止めた」を知らせる）' : '';
+  const mark = `${raw ? '。素で打つ枠（枠の間は roster heavy run が落ちても素で打てる。流した物は記録に残る）' : ''}${holds ? '。push を待たせる枠（早く終えたら「止めた」を知らせる）' : ''}`;
   const answer = ahead
     ? `答え: 許す（先の枠）: ${key} の ${HEAVY_TRIAL}（${what}）、${r.permit.from} から ${r.permit.until} まで（${options.minutes} 分）${mark}。始まりの時刻に roster heavy list で自分の枠と load（${LOAD_LIMIT} 未満）を見てから始める。${HEAVY_NO_CEO}`
     : `答え: 許す: ${key} の ${HEAVY_TRIAL}（${what}）、${r.permit.from} から ${r.permit.until} まで（${options.minutes} 分）${mark}。${HEAVY_NO_CEO}`;
-  return { lines: [answer, `許した: ${key} の ${what}、${r.permit.from} から ${r.permit.until} まで（${options.minutes} 分）${holds ? `。push を待たせる印を付けた（枠の間、ほかのメンバーの roster push は確かめを流さずに待つ）` : ''}`, `枠の始まり: ${r.permit.from}（答えに添える。早く止めた時に消す 1 行: roster heavy end ${shellQuote(key)} --from ${r.permit.from}）`, `記録: ${join(dir, PERMITS_FILE)}`, loadLine(load)], code: 0 };
+  return { lines: [answer, `許した: ${key} の ${what}、${r.permit.from} から ${r.permit.until} まで（${options.minutes} 分）${raw ? '。素で打つ印を付けた（枠の間、guard はこのメンバーが素で打った重い命令を止めない）' : ''}${holds ? `。push を待たせる印を付けた（枠の間、ほかのメンバーの roster push は確かめを流さずに待つ）` : ''}`, `枠の始まり: ${r.permit.from}（答えに添える。早く止めた時に消す 1 行: roster heavy end ${shellQuote(key)} --from ${r.permit.from}）`, `記録: ${join(dir, PERMITS_FILE)}`, loadLine(load)], code: 0 };
 }
 
 /** 「何を」を 1 行にする（空・改行入りは断る）。 */
@@ -69,7 +72,7 @@ function oneLine(text: string): string {
   const what = text.trim();
   if (what === '' || /[\r\n]/.test(what)) throw new TpmError('--what に、何を流すかを 1 行で書いてください');
   // 記録の行は ` | ` で欄を分け、終わりの `${HOLDS_PUSHES_MARK}` を push を待たせる印と読むので、字の中に ` | ` を入れない（うっかりの印・欄の読み違えを防ぐ。t-7pju の review-2）。
-  if (what.includes(' | ')) throw new TpmError(`--what に「 | 」（前後に空白の縦棒）を入れないでください（記録の行の欄の区切りと、push を待たせる印「${HOLDS_PUSHES_MARK.trim()}」の区切りに使う）。「・」か「/」に替えてください`);
+  if (what.includes(' | ')) throw new TpmError(`--what に「 | 」（前後に空白の縦棒）を入れないでください（記録の行の欄の区切りと、印「${RAW_MARK.trim()}」「${HOLDS_PUSHES_MARK.trim()}」の区切りに使う）。「・」か「/」に替えてください`);
   return what;
 }
 
@@ -142,4 +145,36 @@ function remove(ctx: Context, removal: Removal, key: string, fromText: string): 
     `過ぎていない許しに、${key} の ${fromText} に始まる枠は無い（何も消していない。その枠はもう過ぎたか、消してある）`,
     ...(same.length === 0 ? [] : [`${key} の今の行は、始まりが違う別の枠なので消さない。この行の時刻で打ち直さない:`, ...same.map(permitRow)]),
   ];
+}
+
+/**
+ * 流した重い命令の記録を読む（`roster heavy runs [--key <Key>] [--since <分>] [--slot <始まり>] [--json]`。t-mjns）。読むだけで、誰でも打てる。
+ * DevOps Engineer メンバーが許しの内かを判じる時と、メンバーが【done】・結果のページに流した数を書く時に読む（人の手の数えを道具へ移す。roster#758）。
+ * 既定は今から 60 分前より後の回。--slot は、その始まりの枠の内の回だけ（--since は見ない）。
+ */
+export function heavyRuns(ctx: Context, options: { key?: string, since?: number, slot?: string, json?: boolean }, procs: RunProcs = realProcs): string[] {
+  const at = ctx.now();
+  const runs = readRuns(permitsDir(ctx));
+  const since = options.since ?? 60;
+  if (!Number.isFinite(since) || since <= 0) throw new TpmError('--since は、何分前からを正の数で書いてください');
+  if (options.slot !== undefined && utcTime(options.slot) === undefined) throw new TpmError(`--slot に、枠の始まりを UTC の形（例 2026-12-23T14:00:00Z）で書いてください: ${JSON.stringify(options.slot)}`);
+  const edge = at.getTime() - since * 60_000;
+  const picked = runs.starts.filter(s => (options.key === undefined || s.key === options.key)
+    && (options.slot === undefined ? Date.parse(s.at) >= edge : s.slot === options.slot));
+  if (options.json === true) return picked.map(s => JSON.stringify({ ...s, ...(runs.ends.has(s.id) ? { ended: runs.ends.get(s.id) } : {}) }));
+  if (picked.length === 0) return [`流した記録: 無し（${options.slot === undefined ? `${since} 分の内` : `枠 ${options.slot}`}${options.key === undefined ? '' : `・${options.key}`}）`];
+  const keys = [...new Set(picked.map(s => s.key))];
+  return keys.flatMap((key) => {
+    const mine = picked.filter(s => s.key === key);
+    const counts = new Map<string, number>();
+    for (const s of mine) {
+      const label = `${s.mode === 'permit' ? `枠 ${s.slot ?? '?'}` : s.mode === 'raw' ? `素で打つ枠 ${s.slot ?? '?'}` : '短い物'}・${s.kind}`;
+      counts.set(label, (counts.get(label) ?? 0) + 1);
+    }
+    return [
+      `${key}（${mine.length} 回。${SHORT_WINDOW_MINUTES} 分の内の短い物: ${shortCount(runs, key, at)} 回／${SHORT_COUNT} 回まで）`,
+      `  数: ${[...counts].map(([k, n]) => `${k} ${n} 回`).join('・')}`,
+      ...mine.map(s => `  ${s.at.slice(0, 19)}Z ${s.mode}${s.slot === undefined ? '' : `（${s.slot}）`} ${s.kind} load ${s.load} ${endText(s, runs, at, procs)}: ${s.command}`),
+    ];
+  });
 }

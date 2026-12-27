@@ -26,6 +26,23 @@ const CARGO_VALUE_FLAGS = new Set(['--color', '--config', '-C', '-Z', '--manifes
 const VITEST_HOSTS = new Set(['node', 'sh', 'bash']);
 const VITEST_NAMES = new Set(['vitest', 'vitest.mjs']);
 
+/**
+ * cargo の後ろの語（`+toolchain`・旗・subcommand…）が、数える subcommand（build を伴う物）を持つか。旗の値は飛ばし、初めの旗でない語で決める。
+ * roster push の数え（heavyKind）と、roster heavy run の型の表（heavy-kind.ts。t-mjns）が同じ物を使う。
+ */
+export function cargoBuilds(args: string[]): boolean {
+  for (let i = 0; i < args.length; i++) {
+    const w = args[i] as string;
+    if (w.startsWith('+')) continue;
+    if (w.startsWith('-')) {
+      if (CARGO_VALUE_FLAGS.has(w)) i++;
+      continue;
+    }
+    return CARGO_SUBCOMMANDS.has(w);
+  }
+  return false;
+}
+
 /** 語の名（path の最後の節）。 */
 const nameOf = (word: string): string => word.slice(word.lastIndexOf('/') + 1);
 
@@ -37,18 +54,7 @@ const nameOf = (word: string): string => word.slice(word.lastIndexOf('/') + 1);
 export function heavyKind(args: string): HeavyKind | undefined {
   const words = args.trim().split(/\s+/);
   const head = nameOf(words[0] ?? '');
-  if (head === 'cargo' || head === 'cargo-clippy') {
-    for (let i = 1; i < words.length; i++) {
-      const w = words[i] as string;
-      if (w.startsWith('+')) continue;
-      if (w.startsWith('-')) {
-        if (CARGO_VALUE_FLAGS.has(w)) i++;
-        continue;
-      }
-      return CARGO_SUBCOMMANDS.has(w) ? 'cargo' : undefined;
-    }
-    return undefined;
-  }
+  if (head === 'cargo' || head === 'cargo-clippy') return cargoBuilds(words.slice(1)) ? 'cargo' : undefined;
   if (VITEST_NAMES.has(head)) return 'vitest';
   if (VITEST_HOSTS.has(head)) {
     const next = words.slice(1).find(w => !w.startsWith('-'));

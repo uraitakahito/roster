@@ -123,6 +123,8 @@ export const COMMANDS = [
   'heavy list',
   'heavy end',
   'heavy cancel',
+  'heavy run',
+  'heavy runs',
   'guard',
   'returned check',
   'returned show',

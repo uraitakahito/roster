@@ -38,7 +38,10 @@ import { memberAdd, memberBrief, memberClose, memberDismiss, memberNotify } from
 import { setup } from './commands/setup.ts';
 import { GAP_MINUTES, time } from './commands/time.ts';
 import { imageDigest } from './commands/image.ts';
-import { heavyCancel, heavyEnd, heavyHold, heavyList, heavyPermit } from './commands/heavy.ts';
+import { heavyCancel, heavyEnd, heavyHold, heavyList, heavyPermit, heavyRuns } from './commands/heavy.ts';
+import { LOAD_LIMIT } from './heavy.ts';
+import { realProcs } from './mail.ts';
+import { heavyRun, realGitRoot, realLoad as realHeavyLoad, realRun, RUN_BUSY, RUN_NO_PERMIT } from './commands/heavy-run.ts';
 import { assign, close, newKey, roles, type AssignOptions } from './commands/tpm-side.ts';
 import { push, PUSH_EXIT } from './commands/push.ts';
 import { outboundTagGate, pushOutbound } from './outbound.ts';
@@ -371,12 +374,23 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
     .requiredOption('--what <何を>', '何を流すか（1 行）')
     .requiredOption('--minutes <分>', '許す長さ（分。1〜60）')
     .option('--start <始まり>', '先の枠を約束する時の、枠の始まり（UTC。例 2026-12-23T14:00:00Z。無ければ今から）')
+    .option('--raw', '素で打つ印を付ける（枠の間、guard はこのメンバーが素で打った重い命令を止めない。roster heavy run が落ちて流せない時の逃げ道。流した物は記録に残る）')
     .option('--holds-pushes', 'push を待たせる印を付ける（枠が始まってから終わるまで、ほかのメンバーの roster push は確かめを流さずに待つ。e2e 一式など、push を止めるべき枠に付ける。早く終えたら heavy end で消す）')
-    .action((key: string, options: { what: string, minutes: string, start?: string, holdsPushes?: boolean }) => {
+    .action((key: string, options: { what: string, minutes: string, start?: string, holdsPushes?: boolean, raw?: boolean }) => {
       const r = heavyPermit(createContext(), key, { ...options, minutes: Number(options.minutes) });
       print(r.lines);
       process.exitCode = r.code;
     });
+  heavy.command('run <command...>').description(`手で流す重い命令（cargo の build を伴う命令・vitest・playwright test・container build・設定に並べた script）を、メンバーの側の線（自分の枠の内なら load ${LOAD_LIMIT} 未満、枠の外なら短い物。どちらもほかの同じ種が流れていない）に当ててから流し、流した物を記録に残す（roster heavy run -- <命令>。終了コード: 子の物／${RUN_BUSY} ほかの同じ種か load で断った／${RUN_NO_PERMIT} 枠が無く短い物でないので断った／1 受けない形。1 分を越えそうなら run_in_background で）`)
+    .action(async (command: string[]) => {
+      process.exitCode = await heavyRun(createContext(), command, { load: realHeavyLoad, procs: realProcs, run: realRun, cwd: process.cwd(), gitRoot: realGitRoot, print: line => process.stdout.write(`${line}\n`) });
+    });
+  heavy.command('runs').description('roster heavy run が流した記録を、Key ごとに読む（種・長さ・終了・流す前の load・枠の始まりと、枠ごと・短い物の数。読むだけ。既定は 60 分の内）')
+    .option('--key <Key>', 'この Key の回だけ')
+    .option('--since <分>', '何分前からの回か（既定 60）')
+    .option('--slot <始まり>', 'この始まりの枠の内の回だけ（UTC。--since は見ない）')
+    .option('--json', '1 回を 1 行の JSON で出す')
+    .action((options: { key?: string, since?: string, slot?: string, json?: boolean }) => print(heavyRuns(createContext(), { ...(options.key === undefined ? {} : { key: options.key }), ...(options.slot === undefined ? {} : { slot: options.slot }), ...(options.json === true ? { json: true } : {}), ...(options.since === undefined ? {} : { since: Number(options.since) }) })));
   heavy.command('hold <key>').description('DevOps Engineer メンバーが、load が高くて待たせる時の「答え:」の行を作る（記録は書かない。待たせるかは DevOps Engineer メンバーが判じる）')
     .requiredOption('--what <何を>', '何を流す頼みか（1 行）')
     .requiredOption('--until <時刻>', '頼み直してよくなる時刻（UTC。例 2026-12-23T14:00:00Z）')

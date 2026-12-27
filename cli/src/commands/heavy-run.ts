@@ -1,0 +1,219 @@
+// roster heavy run -- <命令…>（t-mjns の段 1）: 手で流す重い命令（cargo・vitest・Playwright・image の build・設定に並べた script）を、
+// メンバーの側の線（protocol.md の「roster を動かす環境の負荷」）に当ててから流し、流した物を記録に残す。
+// 線: 自分の枠の内なら load が LOAD_LIMIT 未満、枠の外なら短い物（前の回が SHORT_SECONDS 秒未満で 0 で終わった・窓の内の回数が SHORT_COUNT 未満・load が SHORT_LOAD 未満）。
+// どちらも、ほかの同じ種が HAND_LIMIT 本以上なら流さない。道具は「流さない」向きにだけ判じ、許す・待たせるは DevOps Engineer メンバーの heavy permit・hold に残る（R20）。
+// 待たずに断る（Claude Code の Bash は前の命令を 2 分で切るので、命令の中で長く待たない）。断る時の訳に、そのまま打てる頼み方と待ち方を出す。
+import { execFileSync, spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { existsSync } from 'node:fs';
+import { loadavg } from 'node:os';
+import { basename, relative } from 'node:path';
+import type { Context } from '../context.ts';
+import { HAND_LIMIT, LOAD_LIMIT, type Permit, permitOpen, permitsDir, permitStarted, readPermits, SHORT_COUNT, SHORT_LOAD, SHORT_SECONDS, SHORT_WINDOW_MINUTES } from '../heavy.ts';
+import { readRun, type RunKind } from '../heavy-kind.ts';
+import { cargoTarget, fingerprint, lastLength, type RunEnd, type RunProcs, running, type Runs, type RunStart, shortCount, withRuns, appendRun } from '../heavy-runs.ts';
+import type { ProcRow } from '../mail.ts';
+import { countHeavy } from '../push-wait.ts';
+import { shellQuote } from '../shell.ts';
+import { keyOf, roleOf } from '../self.ts';
+
+/** 断った時（ほかの同じ種が流れている・load が線を越えている）の終了コード。 */
+export const RUN_BUSY = 75;
+/** 断った時（枠が無く、短い物でない）の終了コード。 */
+export const RUN_NO_PERMIT = 77;
+/** 断った時（命令の形を受けない・Key が無い・記録が読めない）の終了コード。 */
+export const RUN_REFUSED = 1;
+/** 断った時の最後の行の頭（子の 75・77 と見分けるため）。 */
+export const REFUSED_HEAD = 'roster heavy run が断った（流していない）';
+/** 待ち直しの時刻の目安（分）。 */
+const RETRY_MINUTES = 10;
+
+/** heavy run に要る物（試験で替える）。 */
+export interface HeavyRunDeps {
+  /** 1 分の load。 */
+  load: () => number
+  /** process（ps の写し・pid の始まった時刻・自分の pid）。 */
+  procs: RunProcs & { self: number, list(): ProcRow[] | undefined }
+  /** 子を動かし、終わるまで待つ（signal を受けたら子へ送る）。 */
+  run: (argv: string[], env: NodeJS.ProcessEnv) => Promise<{ status: number | null, signal: string | null }>
+  /** 打った folder。 */
+  cwd: string
+  /** 打った folder の git の根（git の外なら undefined）。 */
+  gitRoot: (cwd: string) => string | undefined
+  /** 1 行ずつ出す。 */
+  print: (line: string) => void
+}
+
+/** 時刻の字（秒まで・UTC）。 */
+const stamp = (ms: number): string => `${new Date(ms).toISOString().slice(0, 19)}Z`;
+
+/** 自分の Key の、始まって過ぎていない枠（いちばん早く始まった物）。 */
+const ownSlot = (permits: Permit[], key: string, now: Date): Permit | undefined => permits.find(p => p.key === key && permitStarted(p, now) && permitOpen(p, now));
+
+/** 本物の子の動かし方: stdio をそのまま渡し、SIGINT・SIGTERM・SIGHUP を子へ送る。 */
+export const realRun: HeavyRunDeps['run'] = (argv, env) => new Promise((done) => {
+  const [cmd = '', ...args] = argv;
+  const child = spawn(cmd, args, { stdio: 'inherit', env });
+  const signals: NodeJS.Signals[] = ['SIGINT', 'SIGTERM', 'SIGHUP'];
+  const pass = (sig: NodeJS.Signals): void => {
+    child.kill(sig);
+  };
+  for (const sig of signals) process.on(sig, pass);
+  const off = (): void => {
+    for (const sig of signals) process.off(sig, pass);
+  };
+  child.on('error', (e) => {
+    off();
+    process.stderr.write(`${e.message}\n`);
+    done({ status: 127, signal: null });
+  });
+  child.on('exit', (status, signal) => {
+    off();
+    done({ status, signal });
+  });
+});
+
+/** 本物の git の根（git の外・git が落ちた時は undefined）。 */
+export const realGitRoot = (cwd: string): string | undefined => {
+  try {
+    const out = execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 5000 }).trim();
+    return out === '' ? undefined : out;
+  }
+  catch {
+    return undefined;
+  }
+};
+
+/** 本物の load。 */
+export const realLoad = (): number => loadavg()[0] ?? 0;
+
+/** ほかの同じ種の、流れている本数の訳（ps の根と、記録の流れている回）。 */
+function busyOf(kind: RunKind, runs: Runs, now: Date, deps: HeavyRunDeps): { count: number, lines: string[] } {
+  const mine = (s: RunStart): boolean => s.pid === deps.procs.self;
+  const recorded = runs.starts.filter(s => s.kind === kind && !mine(s) && running(s, runs, now, deps.procs));
+  const rows = kind === 'cargo' || kind === 'vitest' ? deps.procs.list() : undefined;
+  const ps = rows === undefined || (kind !== 'cargo' && kind !== 'vitest') ? [] : countHeavy(rows, deps.procs.self)[kind];
+  const count = Math.max(recorded.length, ps.length);
+  return {
+    count,
+    lines: [
+      ...recorded.map(s => `  記録: ${s.key} の ${s.command}（${s.at.slice(0, 19)}Z から）`),
+      ...(ps.length > recorded.length ? [`  process: ${kind} の pid ${ps.join('・')}`] : []),
+    ],
+  };
+}
+
+/**
+ * `roster heavy run -- <命令…>` の中身。終了コードを返す（子の物か、断った時の RUN_BUSY・RUN_NO_PERMIT・RUN_REFUSED）。
+ * 判じ（記録・枠・load・本数）と始めの行は、流した記録の鍵の中で 1 手にする（鍵を放してから子が ps に出るまでも、後の者は始めの行で数える）。
+ */
+export async function heavyRun(ctx: Context, argv: string[], deps: HeavyRunDeps): Promise<number> {
+  const refuse = (code: number, lines: string[]): number => {
+    for (const line of lines) deps.print(line);
+    deps.print(`${REFUSED_HEAD}: 終了コード ${code}`);
+    return code;
+  };
+  const key = keyOf(ctx.env);
+  if (key === undefined) return refuse(RUN_REFUSED, ['roster heavy run は、名簿の Key を持つメンバーの命令です（TPM メンバー・CEO の terminal は、流した数を Key で数えられない）']);
+  if (argv.length === 0) return refuse(RUN_REFUSED, ['流す命令を -- の後ろに書いてください（例: roster heavy run -- cargo test -p x）']);
+  const shape = readRun(argv);
+  if (!shape.simple) return refuse(RUN_REFUSED, ['sh -c の中に命令を 2 つ以上つないでいます。1 回の長さと数えが 1 つにまとまるので、命令ごとに roster heavy run で打ってください']);
+  const kind = shape.kind;
+  if (kind === undefined) return refuse(RUN_REFUSED, [`roster heavy run で流すのは、重い命令の型（cargo の build を伴う命令・vitest・playwright test・container build・設定に並べた script）だけです（${argv.slice(0, 3).join(' ')}）。型に当たらない命令は、heavy run で包まずに打ってください`]);
+  const worktree = deps.gitRoot(deps.cwd) ?? deps.cwd;
+  const dir = relative(worktree, deps.cwd) || '.';
+  const print = fingerprint(deps.cwd, worktree);
+  const env: NodeJS.ProcessEnv = { ...process.env };
+  const notes: string[] = [];
+  if (kind === 'cargo') {
+    if (env.CARGO_BUILD_JOBS !== undefined && env.CARGO_BUILD_JOBS !== '4') notes.push(`CARGO_BUILD_JOBS=${env.CARGO_BUILD_JOBS} を 4 に替えた（protocol.md の「push の外で手で流す cargo・vitest」）`);
+    env.CARGO_BUILD_JOBS = '4';
+  }
+  const cleaned = kind === 'cargo' && (() => {
+    const target = cargoTarget(deps.cwd, worktree, env);
+    return target === undefined || !existsSync(target);
+  })();
+  const what = argv.map(shellQuote).join(' ');
+  const base = { project: basename(ctx.project), key, worktree, dir, shape: shape.words.join(' '), print };
+  const runsDir = permitsDir(ctx);
+  const id = randomUUID();
+  const decision = withRuns<{ go: false, code: number, lines: string[] } | { go: true, start: RunStart }>(runsDir, ctx.now, (runs) => {
+    const now = ctx.now();
+    const load = deps.load();
+    const busy = busyOf(kind, runs, now, deps);
+    const retry = stamp(now.getTime() + RETRY_MINUTES * 60_000);
+    if (busy.count >= HAND_LIMIT) {
+      return { rows: [], answer: { go: false, code: RUN_BUSY, lines: [
+        `ほかの ${kind} が ${busy.count} 本流れています（手で流す同じ種は同時に ${HAND_LIMIT} 本まで）:`,
+        ...busy.lines,
+        `終わってから打ち直してください。待つ間の状態: roster wait heavy ${shellQuote(what)} --queue --until ${retry}`,
+      ] } };
+    }
+    const { permits } = readPermits(runsDir);
+    const slot = ownSlot(permits, key, now);
+    if (slot !== undefined) {
+      if (load >= LOAD_LIMIT) {
+        return { rows: [], answer: { go: false, code: RUN_BUSY, lines: [
+          `load（1 分）が ${load.toFixed(2)} で、線（${LOAD_LIMIT}）以上です。許しの枠（${slot.from} から ${slot.until} まで）の内でも、${LOAD_LIMIT} 以上では始めません`,
+          `下がってから打ち直してください。待つ間の状態: roster wait heavy ${shellQuote(what)} --load --until ${retry}`,
+        ] } };
+      }
+    }
+    else {
+      const count = shortCount(runs, key, now);
+      const length = cleaned ? 'none' : lastLength(runs, base);
+      const why = [
+        ...(count >= SHORT_COUNT ? [`${SHORT_WINDOW_MINUTES} 分の内に、枠の外で ${count} 回流しています（短い物は種を合わせて ${SHORT_COUNT} 回まで。撮りも数える）`] : []),
+        ...(length === 'long' ? [`この命令（この folder・lock）は、前に ${SHORT_SECONDS} 秒以上かかった回があり、短い物でありません`] : []),
+        ...(length === 'none' ? [cleaned ? 'cargo の target が無いので（clean の後・新しい worktree）、長さを知らない初回とみなします' : 'この命令（この folder・lock）の、0 で終わった前の回の長さを知りません（初回・lock や toolchain を替えた後・前の回が落ちた）'] : []),
+        ...(load >= SHORT_LOAD ? [`load（1 分）が ${load.toFixed(2)} で、短い物の線（${SHORT_LOAD}）以上です`] : []),
+      ];
+      if (why.length > 0) {
+        const busyLoad = count < SHORT_COUNT && length !== 'long' && length !== 'none';
+        return { rows: [], answer: { go: false, code: busyLoad ? RUN_BUSY : RUN_NO_PERMIT, lines: [
+          `許しの枠が無く、短い物として流せません:`,
+          ...why.map(w => `  ${w}`),
+          busyLoad
+            ? `load が下がってから打ち直してください。待つ間の状態: roster wait heavy ${shellQuote(what)} --load --until ${retry}`
+            : `許しを頼んでください: roster ask devops --heavy ${shellQuote(what)} --minutes <分> --why "<なぜ>"（回数も書く）`,
+        ] } };
+      }
+    }
+    const start: RunStart = {
+      type: 'start',
+      id,
+      at: now.toISOString(),
+      pid: deps.procs.self,
+      ...(started(deps) === undefined ? {} : { started: started(deps) }),
+      ...base,
+      ...(roleOf(ctx.env) === undefined ? {} : { role: roleOf(ctx.env) }),
+      kind,
+      command: what.slice(0, 300),
+      load: Number(load.toFixed(2)),
+      mode: slot === undefined ? 'short' : 'permit',
+      ...(slot === undefined ? {} : { slot: slot.from }),
+    };
+    return { rows: [start], answer: { go: true, start } };
+  });
+  if (!decision.go) return refuse(decision.code, decision.lines);
+  const { start } = decision;
+  for (const note of notes) deps.print(`roster heavy run: ${note}`);
+  deps.print(`roster heavy run: ${start.mode === 'permit' ? `枠（${start.slot} から）の内で` : '短い物として'}流す（${kind}・load ${start.load}）`);
+  const began = Date.now();
+  const r = await deps.run(argv, env);
+  const seconds = Math.round((Date.now() - began) / 100) / 10;
+  const end: RunEnd = { type: 'end', id, end: ctx.now().toISOString(), seconds, status: r.status, ...(r.signal === null ? {} : { signal: r.signal }) };
+  appendRun(runsDir, ctx.now, end);
+  const code = r.status ?? 128 + signalNumber(r.signal);
+  deps.print(`roster heavy run: ${kind} ${seconds} 秒・終了 ${r.status ?? r.signal}・load ${start.load}${seconds >= SHORT_SECONDS ? `（${SHORT_SECONDS} 秒以上: 次からこの命令は短い物でない）` : ''}`);
+  return code;
+}
+
+/** 自分の process の始まった時刻の字。 */
+const started = (deps: HeavyRunDeps): string | undefined => deps.procs.startedAt(deps.procs.self);
+
+/** signal の番号（終了コード 128＋番号）。 */
+function signalNumber(signal: string | null): number {
+  const table: Record<string, number> = { SIGHUP: 1, SIGINT: 2, SIGKILL: 9, SIGTERM: 15 };
+  return signal === null ? 0 : table[signal] ?? 0;
+}
