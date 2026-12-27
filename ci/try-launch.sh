@@ -154,7 +154,9 @@ step 'TPM メンバーの側の名乗り（使い捨ての状態に宛先を書�
 roster hello || exit 1
 
 step 'メンバーを起こす（名乗るまで 120 秒待つ）'
-KEY=$(roster key) || exit 1
+# Key は、名簿に無い前の形の t- を script の中で作る（roster key は t-ga44 から --title で local-issues にローカルの課題を作るので、
+# 使うと本物の 8811 に課題が残る。roster assign は前の形の t- を今どおり受ける）。
+KEY="t-$(LC_ALL=C tr -dc 'a-z0-9' </dev/urandom | head -c 4)"
 roster assign "${KEY}" --role software-engineer --title 試し --wait 120 || exit 1
 
 step '名簿に、名乗ったメンバーが状態つきで載る'
