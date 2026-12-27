@@ -1482,7 +1482,7 @@ export function judgeWrite(call: WriteCall, role: RoleName | undefined, roots: P
  * Auditor には、session の始まりに roster audit fresh を呼ぶ hook も付ける。
  * どのメンバーにも、メッセージを NATS で渡す hook（roster mail …）を、その後ろに付ける:
  * 名乗る・外す（SessionStart・SessionEnd）、検査が止めた後に渡す（Bash を使い終えた後。PostToolUse と PostToolUseFailure の両方）、人の入力の時に渡す（UserPromptSubmit）、
- * 手を止めている間に待つ（Stop と SessionStart。背景で動き、exit 2 で session を起こす）。
+ * 手を止めている間に待つ（Stop と SessionStart。背景で動き、exit 2 で session を起こす）。手を止めるたびに、待つ前に名乗りの抜けだけを書き直す（Stop の mail claim --keep。t-6294）。
  * 前の版が付けた、届け違いを見る hook（roster returned check）は付けない（命令は、前の版が起こしたメンバーのために残してある。何もしない）。
  * どのメンバーにも（TPM メンバーにも）、文脈を圧縮した時だけ（SessionStart の matcher compact）、読み直す物を出す hook（roster after-compact）を、別の項で付ける。
  * TPM メンバー（role を渡さない呼び出し。メンバーは run-role.ts が role を渡す）にだけ、手を止める時に返事の言葉を数える hook（roster reply-language check）を、待つ hook の後ろに付ける（t-jen6）。
@@ -1513,7 +1513,8 @@ export function guardSettings(tpmBin: string, role?: RoleName, deny: string[] = 
       // Bash を使い終えた後（成功の後・失敗の後の両方）。結果を pipe で切る（… | tail -1）と、検査が止めても命令は「成功」になるため。
       PostToolUse: [{ matcher: 'Bash', hooks: [hook('mail gate')] }],
       PostToolUseFailure: [{ matcher: 'Bash', hooks: [hook('mail gate')] }],
-      Stop: [{ hooks: role === undefined ? [waiting, hook('reply-language check || true')] : [waiting] }],
+      // 手を止めるたびに、名乗りの抜けだけを書き直してから待つ（--keep。効いている名乗りは書き替えず、pid が分からなくても消さない。t-6294）。
+      Stop: [{ hooks: role === undefined ? [hook('mail claim --keep'), waiting, hook('reply-language check || true')] : [hook('mail claim --keep'), waiting] }],
       UserPromptSubmit: [{ hooks: [hook('mail prompt')] }],
     },
     permissions: { deny: denied },
@@ -1543,7 +1544,7 @@ export function codexHooks(tpmBin: string): string {
       ],
       SessionEnd: [{ hooks: [hook('castlist session-end', 3), hook('mail release', 3)] }],
       PostToolUse: [{ matcher: 'Bash', hooks: [hook('mail gate')] }],
-      Stop: [{ hooks: [hook('castlist codex-limit', 5), waiting] }],
+      Stop: [{ hooks: [hook('castlist codex-limit', 5), hook('mail claim --keep'), waiting] }],
       UserPromptSubmit: [{ hooks: [hook('mail prompt')] }],
     },
   });

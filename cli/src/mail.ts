@@ -269,6 +269,60 @@ export function stopWaiter(ctx: Context, name: Recipient): boolean {
   return true;
 }
 
+// ---- 待つ者の記録 ----
+
+/**
+ * 待つ者と名乗りの記録（state の file。1 行に 1 つ）。待つ者が黙って終わる道・名乗りを書き直した・書けなかった・配りの口の誤りが続いた、を残す
+ * （t-6294。届かないまま残った頼みの訳を、後から見分けるため。#610 は、見分ける file が閉じた時に消え、どの道も何も残していなかった）。
+ * 毎回の構えと、止める合図（SIGTERM。作業を始めるたびに起きる）での終わりは書かない（数が多く、訳の見分けに要らない）。
+ */
+export const WAITER_LOG_FILE = 'mail-waiter.jsonl';
+
+/**
+ * 記録の訳。no-claim: 名乗りを待って無いまま終わった。no-name: 受け手の名が作れない。no-start: 待つ者の始まりの時刻が読めない。
+ * claim-rewritten: 手を止めた時の名乗り（--keep）が、無い・効かない名乗りを書き直した。claim-no-pid: Claude Code の pid か始まりを取れず、名乗りを書けなかった。
+ * claude-gone: Claude Code が居なくなって終わった。replaced: 待つ者の印が自分でなくなって終わった（止める合図なしに）。
+ * mailroom-error: 配りの口が応えない（初めの 1 度と、その後は WAITER_ERROR_EVERY 度ごと）。hook-error: hook の命令が誤りで終わった。
+ */
+export type WaiterWhy = 'no-claim' | 'no-name' | 'no-start' | 'claim-rewritten' | 'claim-no-pid' | 'claude-gone' | 'replaced' | 'mailroom-error' | 'hook-error';
+
+/** 記録の訳（sh の --left が受ける字）。 */
+export const WAITER_WHYS: readonly WaiterWhy[] = ['no-claim', 'no-name', 'no-start', 'claim-rewritten', 'claim-no-pid', 'claude-gone', 'replaced', 'mailroom-error', 'hook-error'];
+
+/** 配りの口の誤りが続く時に、記録に書く間（初めの 1 度と、この数ごと）。 */
+export const WAITER_ERROR_EVERY = 10;
+
+/** 誤りが続いた n 度目を、記録に書くか。 */
+export const errorDue = (n: number): boolean => n === 1 || (n > 0 && n % WAITER_ERROR_EVERY === 0);
+
+/** 待つ者の記録の 1 行。to は受け手の名（必ず書く。名の食い違いを見分ける）。作れない時だけ無い。 */
+export interface WaiterLine {
+  at: string
+  to?: Recipient
+  why: WaiterWhy
+  /** 待つ者（sh か node）の pid。 */
+  pid?: number
+  /** Claude Code の session の id（hook の入力の session_id）。 */
+  session?: string
+  /** 誤りが続いた数（mailroom-error）。 */
+  count?: number
+  /** 誤りの字など。 */
+  note?: string
+}
+
+/** 待つ者の記録に 1 行書く。書けなくても、呼んだ hook を止めない。 */
+export function logWaiter(ctx: Pick<Context, 'state' | 'now'>, line: Omit<WaiterLine, 'at'>): void {
+  try {
+    ctx.state.append(WAITER_LOG_FILE, { at: ctx.now().toISOString(), ...line } satisfies WaiterLine);
+  }
+  catch {
+    // 記録は助け。書けなくても待つ者は続ける。
+  }
+}
+
+/** 待つ者の記録を読む。 */
+export const waiterLines = (ctx: Pick<Context, 'state'>): WaiterLine[] => ctx.state.lines<WaiterLine>(WAITER_LOG_FILE);
+
 // ---- 切れた待つ者 ----
 
 /** 会話の記録が、この長さより長く書かれていなければ、手を止めているとみなす（ミリ秒。10 分）。 */
@@ -429,6 +483,26 @@ export interface EndedLine {
   id: string
   to: Recipient
   how: EndedHow
+  /** 閉じた時に控えた、受け手の名乗りと待つ者の印の中身（how が closed で、残っていた物がある時）。 */
+  seen?: MailSeen
+}
+
+/** 受け手の名乗りと待つ者の印の、その時の中身（file の字のまま。効いているかは見ない）と、効いていたか。 */
+export interface MailSeen {
+  claim?: Claim
+  claimEffective?: boolean
+  waiter?: WaiterMark
+  waiterAlive?: boolean
+}
+
+/** 受け手の名乗りと待つ者の印を控える（無い物は欄ごと無い）。 */
+export function mailSeen(ctx: Pick<Context, 'state' | 'procs'>, name: Recipient): MailSeen {
+  const claim = ctx.state.read<Claim>(claimFile(name));
+  const waiter = ctx.state.read<WaiterMark>(waiterFile(name));
+  return {
+    ...(claim === undefined ? {} : { claim, claimEffective: effective(ctx, claim) }),
+    ...(waiter === undefined ? {} : { waiter, waiterAlive: ctx.procs.startedAt(waiter.pid) === waiter.started }),
+  };
 }
 
 /** 届かずに終わった記録を読む。 */

@@ -127,6 +127,8 @@ describe('メンバーを閉じる時・名簿に無い取り口（N1）', () =>
     expect(w.office.consumers.has('t-x7k2')).toBe(false);
     expect(readClaim(w.tpm, 't-x7k2')).toBeUndefined();
     expect(endedLines(w.tpm).map(l => [l.id, l.how])).toEqual([[id, 'closed']]);
+    // 消す前の名乗りと待つ者の印の中身を、残っていた物の記録に添える（後から届かなかった訳を見分けるため。t-6294）。
+    expect(endedLines(w.tpm)[0]?.seen).toMatchObject({ claim: { name: 't-x7k2', pid: 200 }, claimEffective: true, waiter: { pid: 900, started: 'started-900' }, waiterAlive: false });
     // 待ち直しの数えも消える（t-569v review-3 の指摘 1）。
     expect(w.tpm.state.read(rewaitCountFile('t-x7k2'))).toBeUndefined();
     expect(w.tpm.state.read(waiterFile('t-x7k2'))).toBeUndefined();

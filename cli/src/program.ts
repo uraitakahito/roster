@@ -26,7 +26,7 @@ import { fileDelete, fileList, filePath, filePut, type FileListOptions, type Fil
 import { chromeList, chromeRun, chromeStart, chromeStop, RUN_TIMEOUT_SECONDS, type ChromeOptions } from './commands/chrome.ts';
 import { figureCheck, figureDraft, figureEmbed, figureGuide, figureNudge, figureSetup, figureShot, figureSvg, figureValidate, type FigureCheckOptions, type FigureEmbedOptions, type FigureNudgeOptions, type FigureShotOptions, type FigureSvgOptions } from './commands/figure.ts';
 import { PAGE_KINDS, pageDelete, pageImport, pageList, pagePath, pagePut, pageReply, type PageDeleteOptions, type PageListOptions, type PagePathOptions } from './commands/page.ts';
-import { mailArm, mailCheck, mailClaim, mailGate, mailLeft, mailPrompt, mailRecopy, mailQueue, mailRelease, mailRewait, mailWait, WAIT_STEP, type StepResult, type WaitResult } from './commands/mail.ts';
+import { mailArm, mailCheck, mailClaim, mailGate, mailHookError, mailWaiterLeft, mailLeft, mailPrompt, mailRecopy, mailQueue, mailRelease, mailRewait, mailWait, WAIT_STEP, type StepResult, type WaitResult } from './commands/mail.ts';
 import { registerMessages } from './commands/register.ts';
 import { replyLanguageCheck } from './commands/reply-language.ts';
 import { methodOf, registerPr, type MergeMethod } from './commands/pr.ts';
@@ -590,17 +590,28 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
     });
   // メッセージを NATS で渡す hook の命令（どのメンバーにも付く。guard.ts の guardSettings）。
   // hook なので、どんな誤りでも何も出さずに 0 で終わる（Claude Code の作業を止めない）。
+  // hook の命令の誤りを、待つ者の記録にも残す（stderr は誰も読まない。t-6294）。記録が書けなくても、hook は止めない。
+  const hookError = (name: string, e: unknown): void => {
+    try {
+      mailHookError(createContext(), name, e);
+    }
+    catch {
+      // 記録を見送る。
+    }
+  };
   const quiet = (name: string, run: () => void | Promise<void>) => async (): Promise<void> => {
     try {
       await run();
     }
     catch (e) {
       process.stderr.write(`roster mail ${name}: ${(e as Error).message}\n`);
+      hookError(name, e);
     }
   };
   const mail = program.command('mail').description('メッセージを NATS JetStream で渡す hook の命令（Claude Code の hook が呼ぶ）');
   mail.command('claim').description('（SessionStart の hook が呼ぶ）この session が「渡す hook を持つ」と名乗る（Claude Code の pid が分からなければ名乗らない）')
-    .action(quiet('claim', () => mailClaim(createContext(), readStdin())));
+    .option('--keep', '（Stop の hook が付ける）効いている名乗りがあれば何もしない。無い・効かない時だけ書き直す。pid が分からなくても前の名乗りを消さない')
+    .action((options: { keep?: boolean }) => quiet('claim', () => mailClaim(createContext(), readStdin(), { keep: options.keep === true }))());
   mail.command('release').description('（SessionEnd の hook が呼ぶ）名乗りを外し、待つ命令を止める')
     .action(quiet('release', () => mailRelease(createContext(), readStdin())));
   mail.command('gate').description('（Bash の後の hook が呼ぶ。PostToolUse・PostToolUseFailure の両方）送る前の検査が止めた後に、自分宛ての本文を文脈に渡す（止めた印が無ければ、何もしない）')
@@ -619,10 +630,12 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
     .addOption(new Option('--check', '（roster-mail-wait が呼ぶ）見る: 自分宛てがあれば渡して exit 2').hideHelp())
     .addOption(new Option('--rewait <since>', '（roster-mail-wait が呼ぶ）待ち直す: 自分宛てが無ければ、待ち直しの字で exit 2（since は sh が待ち始めた時刻。秒）').hideHelp())
     .addOption(new Option('--waiter <pid>', '（roster-mail-wait が渡す）待つ者（sh）の pid').hideHelp())
+    .addOption(new Option('--left <why>', '（roster-mail-wait が呼ぶ）止める合図のほかで終わった訳を、待つ者の記録に残す').hideHelp())
+    .addOption(new Option('--count <n>', '（roster-mail-wait が --left に添える）配りの口の誤りが続いた数').hideHelp())
     // Codex CLI のメンバーの待つ hook（cli/bin/roster が、cli/bin/roster-mail-wait-codex へ回す。node には来ない）と、その包みが呼ぶ段。
     .addOption(new Option('--cli <cli>', '（Codex CLI の hook が付ける）どの CLI の会話か').hideHelp())
     .addOption(new Option('--queue <file>', '（roster-mail-wait-codex が呼ぶ）file の字を、Codex CLI の会話の列に積む').hideHelp())
-    .action(async (options: { arm?: boolean, check?: boolean, rewait?: string, waiter?: string, queue?: string }) => {
+    .action(async (options: { arm?: boolean, check?: boolean, rewait?: string, waiter?: string, queue?: string, left?: string, count?: string }) => {
       if (options.queue !== undefined) {
         // 積む段も、どの誤りでも「何もせずに終わる」。
         try {
@@ -634,6 +647,17 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
         await messageRecordsSettled();
         await waitSendsSettled();
         await mailroomsClosed();
+        process.exit(0);
+      }
+      if (options.left !== undefined) {
+        // 記録の段も、どの誤りでも「何もせずに終わる」。
+        try {
+          const waiter = Number(options.waiter);
+          if (Number.isInteger(waiter) && waiter > 1) mailWaiterLeft(createContext(), readStdin(), waiter, options.left, options.count === undefined ? undefined : Number(options.count));
+        }
+        catch (e) {
+          process.stderr.write(`roster mail wait: ${(e as Error).message}\n`);
+        }
         process.exit(0);
       }
       if (options.arm === true || options.check === true || options.rewait !== undefined) {
@@ -648,6 +672,7 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
         }
         catch (e) {
           process.stderr.write(`roster mail wait: ${(e as Error).message}\n`);
+          hookError('wait', e);
         }
         await messageRecordsSettled();
         await waitSendsSettled();
@@ -668,6 +693,7 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
       }
       catch (e) {
         process.stderr.write(`roster mail wait: ${(e as Error).message}\n`);
+        hookError('wait', e);
       }
       await messageRecordsSettled();
       await waitSendsSettled();

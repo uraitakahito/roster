@@ -9,7 +9,7 @@ import { notify, type Sent } from '../src/commands/messages.ts';
 import { composeRolesConfig, readRolesConfig } from '../src/config.ts';
 import { guardSettings } from '../src/guard.ts';
 import { partyOf, selfParty } from '../src/party.ts';
-import { claimOf, claudePid, ownClaim, readClaim, recipientName, waiterFile } from '../src/mail.ts';
+import { claimOf, claudePid, ownClaim, readClaim, recipientName, removeClaim, waiterFile, waiterLines } from '../src/mail.ts';
 import { claudeArgs } from '../src/run-role.ts';
 import type { RoleRecord } from '../src/roster.ts';
 import { FakeProcs, world } from './helpers.ts';
@@ -174,6 +174,42 @@ describe('名乗り（roster mail claim・release）', () => {
     expect(readClaim(se, 't-1__L1')).toBeUndefined();
   });
 
+  test('手を止めた時（--keep）: 効いている名乗りは書き替えない。無い・効かない時だけ書き直して記録に残す（t-6294）', () => {
+    const { w, se } = member();
+    mailClaim(se, JSON.stringify({ session_id: 's-1' }));
+    const first = readClaim(se, 't-1__L1');
+    // 効いている名乗りがある: 書き替えない（at も session も前のまま）・記録も書かない。
+    mailClaim({ ...se, now: () => new Date('2026-11-20T13:00:00Z') }, JSON.stringify({ session_id: 's-9' }), { keep: true });
+    expect(readClaim(se, 't-1__L1')).toEqual(first);
+    expect(waiterLines(se)).toEqual([]);
+    // 名乗りが消えていた: 書き直し、書き直した事を残す。
+    removeClaim(se, 't-1__L1');
+    mailClaim(se, JSON.stringify({ session_id: 's-1' }), { keep: true });
+    expect(readClaim(se, 't-1__L1')?.pid).toBe(200);
+    expect(waiterLines(se)).toEqual([{ at: '2026-11-20T12:00:00.000Z', to: 't-1__L1', why: 'claim-rewritten', session: 's-1' }]);
+    // 名乗りの pid が居なくなった（効かない）: 書き直す。
+    w.procs.alive.set(200, { started: 'later', ppid: 1, command: 'claude' });
+    mailClaim(se, '{}', { keep: true });
+    expect(readClaim(se, 't-1__L1')?.started).toBe('later');
+  });
+
+  test('手を止めた時（--keep）に pid を取れなくても、効いていた名乗りを消さず、取れなかった事を残す（t-6294）', () => {
+    const { w, se } = member();
+    mailClaim(se, JSON.stringify({ session_id: 's-1' }));
+    const first = readClaim(se, 't-1__L1');
+    // 効いている名乗りがあれば、pid を見に行かない（ps が落ちても何も起きない）。
+    w.procs.alive.delete(4242);
+    mailClaim(se, '{}', { keep: true });
+    expect(readClaim(se, 't-1__L1')).toEqual(first);
+    // 名乗りが効かず、pid も取れない: 消さずに、取れなかった事を残す（--keep の無い名乗りは、今までどおり消す）。
+    w.procs.alive.set(200, { started: 'later', ppid: 1, command: 'vim' });
+    mailClaim(se, JSON.stringify({ session_id: 's-1' }), { keep: true });
+    expect(readClaim(se, 't-1__L1')).toEqual(first);
+    expect(waiterLines(se)).toEqual([{ at: '2026-11-20T12:00:00.000Z', to: 't-1__L1', why: 'claim-no-pid', session: 's-1' }]);
+    mailClaim(se, '{}');
+    expect(readClaim(se, 't-1__L1')).toBeUndefined();
+  });
+
   test('subagent の中では、名乗らない', () => {
     const { se } = member();
     mailClaim(se, JSON.stringify({ session_id: 's-1', agent_id: 'a-1' }));
@@ -236,7 +272,8 @@ describe('メンバーに付ける hook（guardSettings）', () => {
     expect(h.PostToolUseFailure).toEqual([{ matcher: 'Bash', hooks: [{ type: 'command', command: `${BIN} mail gate` }] }]);
     // 結果を pipe で切ると、止まった命令も「成功」になるので、成功の後にも付ける。
     expect(h.PostToolUse).toEqual(h.PostToolUseFailure);
-    expect(h.Stop).toEqual([{ hooks: [waiting] }]);
+    // 手を止めるたびに、待つ前に名乗りの抜けだけを書き直す（t-6294）。
+    expect(h.Stop).toEqual([{ hooks: [{ type: 'command', command: `${BIN} mail claim --keep` }, waiting] }]);
     expect(h.UserPromptSubmit).toEqual([{ hooks: [{ type: 'command', command: `${BIN} mail prompt` }] }]);
     // TPM メンバー（役割なし）・メンバーにも同じ hook が付く。
     expect(hooks(guardSettings(BIN)).SessionStart?.[0]?.hooks.map(c => c.command)).toEqual([`${BIN} castlist session-start`, `${BIN} mail claim`, `${BIN} mail wait`]);

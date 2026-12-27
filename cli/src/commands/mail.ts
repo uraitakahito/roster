@@ -5,7 +5,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import type { Context } from '../context.ts';
 import { sendsMessage, type Verdict } from '../guard.ts';
-import { allClaims, claimNamed, claudePid, deliveredKey, deliveredLines, effective, ENDED_FILE, endedLines, recipientName, removeClaim as dropClaim, type EndedHow, type EndedLine, guardedKeys, markGuarded, gateFile, lineCount, markEnded, noticedFile, ownName, readClaim, recordDelivered, removeClaim, stopWaiter, waiterFile, writeClaim, type DeliveredWhen, type GateMark, type WaiterMark } from '../mail.ts';
+import { allClaims, claimNamed, claudePid, deliveredKey, deliveredLines, effective, ENDED_FILE, endedLines, recipientName, removeClaim as dropClaim, type EndedHow, type EndedLine, guardedKeys, markGuarded, gateFile, lineCount, markEnded, noticedFile, ownName, readClaim, recordDelivered, removeClaim, stopWaiter, waiterFile, writeClaim, errorDue, logWaiter, mailSeen, type MailSeen, WAITER_WHYS, type WaiterWhy, type DeliveredWhen, type GateMark, type WaiterMark } from '../mail.ts';
 import { MAILROOM_LIMITS, type Beacon, type Mailroom, type Recipient, type Stored, type TakeLimit, type Taken } from '../mailroom/types.ts';
 import { allRoles, requireTpmSide, type RoleRecord } from '../roster.ts';
 import { envOf } from '../env.ts';
@@ -52,20 +52,31 @@ export function hookInput(stdin: string): HookInput {
  * 送り手は、名乗りに依らず配りの口に置く。名乗りが効いている session では、送る前の検査が本文を出さずに hook に渡させ、待つ命令が動く。
  * Claude Code の pid（mail.ts の claudePid）か、その始まった時刻が分からなければ、名乗らない（前の名乗りも消す。
  * 自分宛ては配りの口に残り、送る前の検査と roster inbox が、命令の結果に本文を出す）。
+ * keep（手を止めた時の hook。--keep）: 効いている名乗りがあれば何もしない。無い・効かない時だけ書き直し、書き直した事を待つ者の記録に残す。
+ * pid か始まりを取れない時は、前の名乗りを消さず、取れなかった事を記録に残す（手を止めるたびに ps が 1 度落ちるだけで、効く名乗りを消さないため。t-6294）。
  */
-export function mailClaim(ctx: Context, stdin: string): void {
+export function mailClaim(ctx: Context, stdin: string, options: { keep?: boolean } = {}): void {
   const input = hookInput(stdin);
   if (input.agent_id !== undefined) return;
   const name = ownName(ctx);
-  if (name === undefined) return;
+  if (name === undefined) {
+    if (options.keep === true) logWaiter(ctx, { why: 'no-name', ...sessionOf(input) });
+    return;
+  }
+  if (options.keep === true && claimNamed(ctx, name) !== undefined) return;
   const found = claudePid(ctx.env, ctx.procs);
   const started = found === undefined ? undefined : ctx.procs.startedAt(found.pid);
   if (found === undefined || started === undefined) {
-    removeClaim(ctx, name);
+    if (options.keep === true) logWaiter(ctx, { to: name, why: 'claim-no-pid', ...sessionOf(input) });
+    else removeClaim(ctx, name);
     return;
   }
   writeClaim(ctx, { name, party: selfParty(ctx.env), ...(input.session_id === undefined ? {} : { session: input.session_id }), pid: found.pid, started, from: found.from, at: ctx.now().toISOString() });
+  if (options.keep === true) logWaiter(ctx, { to: name, why: 'claim-rewritten', ...sessionOf(input) });
 }
+
+/** 待つ者の記録に添える session の欄（hook の入力に在る時だけ）。 */
+const sessionOf = (input: HookInput): { session?: string } => input.session_id === undefined ? {} : { session: input.session_id };
 
 /**
  * 名乗りを外す（SessionEnd の hook）。待つ命令も止める。
@@ -313,19 +324,34 @@ export async function mailWait(ctx: Context, stdin: string, signal: AbortSignal)
   const input = hookInput(stdin);
   if (input.agent_id !== undefined) return QUIET;
   const name = ownName(ctx);
-  if (name === undefined) return QUIET;
+  if (name === undefined) {
+    logWaiter(ctx, { why: 'no-name', pid: ctx.procs.self, ...sessionOf(input) });
+    return QUIET;
+  }
   // session の始めは、名乗る hook と並んで動くので、名乗りが書かれるのを少し待つ。
   let claim = claimNamed(ctx, name);
   for (let i = 0; claim === undefined && i < CLAIM_TRIES && !signal.aborted; i++) {
     await pause(ctx, CLAIM_PAUSE_MS, signal);
     claim = claimNamed(ctx, name);
   }
-  if (claim === undefined || signal.aborted) return QUIET;
+  if (signal.aborted) return QUIET;
+  if (claim === undefined) {
+    logWaiter(ctx, { to: name, why: 'no-claim', pid: ctx.procs.self, ...sessionOf(input) });
+    return QUIET;
+  }
   const own = claim;
   stopWaiter(ctx, name);
   const self: WaiterMark = { pid: ctx.procs.self, started: ctx.procs.startedAt(ctx.procs.self) ?? '', transcript: input.transcript_path };
   ctx.state.write(waiterFile(name), self);
-  const leaving = (): boolean => signal.aborted || !effective(ctx, own) || ctx.state.read<WaiterMark>(waiterFile(name))?.pid !== self.pid;
+  const why = (): WaiterWhy | undefined => !effective(ctx, own) ? 'claude-gone' : ctx.state.read<WaiterMark>(waiterFile(name))?.pid === self.pid ? undefined : 'replaced';
+  const leaving = (): boolean => signal.aborted || why() !== undefined;
+  // 止める合図のほかで終わる時は、訳を待つ者の記録に残す（止める合図は、作業を始めるたびに来るので残さない）。
+  const quit = (): WaitResult => {
+    const left = signal.aborted ? undefined : why();
+    if (left !== undefined) logWaiter(ctx, { to: name, why: left, pid: self.pid, ...sessionOf(input) });
+    return QUIET;
+  };
+  let errors = 0;
   // 待ち直す時刻（hook の timeout の前）。sh から替わった時は、sh の始めから数える。限りで止めたら、もう待ち直さない。
   const limit = rewaitLimit(ctx, name);
   const since = waitSince(ctx);
@@ -333,22 +359,25 @@ export async function mailWait(ctx: Context, stdin: string, signal: AbortSignal)
   let backoff = BACKOFF_MIN_MS;
   // 印は、どう終わっても消さない（止められても。残った印は切れた待つ者で、送る命令が見分ける。消すのは mailPrompt・settleWaiter・mailRelease・clearMember）。
   for (;;) {
-    if (leaving()) return QUIET;
+    if (leaving()) return quit();
     let room: Mailroom;
     let taken: Taken[] | undefined;
     try {
       room = await ctx.mailroom();
       taken = await pulled(ctx, room, room.wait(name, TOP, WAIT_MS), leaving, signal);
     }
-    catch {
-      // 配りの口が応えない: 繋ぎを閉じて（次の問いで繋ぎ直す）、間を空けて試し直す。
+    catch (e) {
+      // 配りの口が応えない: 繋ぎを閉じて（次の問いで繋ぎ直す）、間を空けて試し直す。続く時は、初めと WAITER_ERROR_EVERY 度ごとに記録に残す。
+      errors++;
+      if (errorDue(errors)) logWaiter(ctx, { to: name, why: 'mailroom-error', pid: self.pid, count: errors, note: e instanceof Error ? e.message : String(e), ...sessionOf(input) });
       await ctx.mailroom().then(r => r.close()).catch(() => undefined);
       await pause(ctx, backoff, signal);
       backoff = Math.min(backoff * 2, BACKOFF_MAX_MS);
       continue;
     }
     backoff = BACKOFF_MIN_MS;
-    if (taken === undefined) return QUIET;
+    errors = 0;
+    if (taken === undefined) return quit();
     if (taken.length === 0) {
       // 何も来ないまま限りを過ぎた: 待ち直す（先に箱を見た後なので、来ていた物は先に渡っている）。
       if (rewaitAt !== undefined && ctx.now().getTime() >= rewaitAt && !leaving()) {
@@ -365,7 +394,7 @@ export async function mailWait(ctx: Context, stdin: string, signal: AbortSignal)
     // 取った所で止められていたら、渡さずに返す（T4。次の hook が取り直す）。
     if (leaving()) {
       await room.giveBack(taken).catch(() => undefined);
-      return QUIET;
+      return quit();
     }
     const batch = await batchOf(ctx, room, name, WAKE_HEAD, taken);
     const text = await handOver(ctx, room, name, 'wake', WAKE_HEAD, batch, input);
@@ -430,16 +459,25 @@ export async function mailArm(ctx: Context, stdin: string, waiter: number): Prom
   const input = hookInput(stdin);
   if (input.agent_id !== undefined) return { code: WAIT_STEP.quit };
   const name = ownName(ctx);
-  if (name === undefined) return { code: WAIT_STEP.quit };
+  if (name === undefined) {
+    logWaiter(ctx, { why: 'no-name', pid: waiter, ...sessionOf(input) });
+    return { code: WAIT_STEP.quit };
+  }
   // session の始めは、名乗る hook と並んで動くので、名乗りが書かれるのを少し待つ（mailWait と同じ）。
   let claim = claimNamed(ctx, name);
   for (let i = 0; claim === undefined && i < CLAIM_TRIES; i++) {
     await ctx.sleep(CLAIM_PAUSE_MS);
     claim = claimNamed(ctx, name);
   }
-  if (claim === undefined) return { code: WAIT_STEP.quit };
+  if (claim === undefined) {
+    logWaiter(ctx, { to: name, why: 'no-claim', pid: waiter, ...sessionOf(input) });
+    return { code: WAIT_STEP.quit };
+  }
   const started = ctx.procs.startedAt(waiter);
-  if (started === undefined) return { code: WAIT_STEP.quit };
+  if (started === undefined) {
+    logWaiter(ctx, { to: name, why: 'no-start', pid: waiter, ...sessionOf(input) });
+    return { code: WAIT_STEP.quit };
+  }
   let beacon: Beacon | undefined;
   try {
     beacon = (await ctx.mailroom()).beacon?.(name);
@@ -489,6 +527,25 @@ export async function mailCheck(ctx: Context, stdin: string, waiter: number): Pr
   const text = await handOver(ctx, room, name, 'wake', WAKE_HEAD, batch, input);
   markEnded(ctx, name, waiter);
   return { code: WAIT_STEP.woke, stderr: text };
+}
+
+/**
+ * 軽い待ち方の終わりの記録（sh が、止める合図のほかで終わる時に 1 度打つ）: 訳を待つ者の記録に 1 行書く。
+ * sh が自分で決める訳（Claude Code が居ない・印が替わった・名乗りが効かなくなった）と、配りの口の誤りが続いた数（count）だけを受ける。
+ * node の中で決まる訳（名乗り無しで構えずに終わった など）は、mailArm・mailWait がその場で書く。
+ */
+export function mailWaiterLeft(ctx: Context, stdin: string, waiter: number, why: string, count?: number): void {
+  const input = hookInput(stdin);
+  if (input.agent_id !== undefined) return;
+  if (!(WAITER_WHYS as readonly string[]).includes(why)) return;
+  const name = ownName(ctx);
+  logWaiter(ctx, { ...(name === undefined ? {} : { to: name }), why: why as WaiterWhy, pid: waiter, ...(count === undefined || !Number.isInteger(count) ? {} : { count }), ...sessionOf(input) });
+}
+
+/** hook の命令（roster mail …）が誤りで終わった事を、待つ者の記録に 1 行書く（stdin は読まない。受け手の名は環境から）。 */
+export function mailHookError(ctx: Context, command: string, e: unknown): void {
+  const name = ownName(ctx);
+  logWaiter(ctx, { ...(name === undefined ? {} : { to: name }), why: 'hook-error', note: `roster mail ${command}: ${e instanceof Error ? e.message : String(e)}` });
 }
 
 // ---- 待ち直す（Claude Code の hook の timeout の前に） ----
@@ -723,10 +780,10 @@ const EXPIRED_CHECK_EVERY_MS = 60 * 60 * 1000;
  * 届かずに終わった 1 通を記録し（ENDED_FILE。1 通につき 1 行）、置き場の記録に写し、命令の結果に出す 1 行を返す。
  * もう記録してあれば、何もせず undefined（結果に出すのは、1 通につき 1 度だけ）。
  */
-function ended(ctx: Context, known: Set<string>, how: EndedHow, m: Stored): string | undefined {
+function ended(ctx: Context, known: Set<string>, how: EndedHow, m: Stored, seen?: MailSeen): string | undefined {
   if (known.has(m.id)) return undefined;
   known.add(m.id);
-  ctx.state.append(ENDED_FILE, { at: ctx.now().toISOString(), id: m.id, to: m.to, how } satisfies EndedLine);
+  ctx.state.append(ENDED_FILE, { at: ctx.now().toISOString(), id: m.id, to: m.to, how, ...(seen === undefined ? {} : { seen }) } satisfies EndedLine);
   const sent = sentFrom(m);
   const deliveries = deliveredLines(ctx).filter(l => l.id === m.id && l.when !== 'output').length;
   copyMessageRecord(ctx, sent, { state: ENDED[how].state, via: ENDED[how].via, ...(deliveries === 0 ? {} : { deliveries }) });
@@ -996,9 +1053,11 @@ export async function clearMember(ctx: Context, role: RoleRecord): Promise<strin
   ctx.state.remove(rewaitCountFile(name));
   ctx.state.remove(turnFile(name));
   try {
+    // 消す前に、名乗りと待つ者の印の中身を控える（残っていた物の記録に添える。後から届かなかった訳を見分けるため。t-6294）。
+    const seen = mailSeen(ctx, name);
     const left = await (await ctx.mailroom()).clear(name);
     const known = new Set(endedLines(ctx).map(l => l.id));
-    const lines = left.map(m => ended(ctx, known, 'closed', m)).filter(l => l !== undefined);
+    const lines = left.map(m => ended(ctx, known, 'closed', m, seen)).filter(l => l !== undefined);
     dropClaim(ctx, name);
     ctx.state.remove(gateFile(name));
     stopWaiter(ctx, name);
