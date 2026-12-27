@@ -5,8 +5,8 @@
 // path では選ばず、宣言した確かめを毎回みな流す（4 repo の主な CI は、どれも pull_request に paths が無い）。
 // 確かめは shell を通さずに語の並びで打つ（; や pipe で終了コードが隠れる形を、設定の中にも作らない）。
 import { spawnSync } from 'node:child_process';
-import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync } from 'node:fs';
-import { isAbsolute, join, normalize } from 'node:path';
+import { appendFileSync, closeSync, existsSync, lstatSync, lutimesSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
+import { basename, dirname, isAbsolute, join, normalize, relative, resolve, sep } from 'node:path';
 import type { Context } from '../context.ts';
 import { originRepo } from '../doc-mismatch.ts';
 import { gitEnv } from '../exec.ts';
@@ -116,6 +116,20 @@ export interface PushRecord {
   retry?: { first: string[], outcome: 'pushed' | 'push-failed' | 'already', second?: string[] }
   /** branch が一覧に加えた変更（差が無ければ無い）。 */
   configDiff?: ConfigDiff
+  /** 確かめの前に source を touch した（CARGO_TARGET_DIR が worktree の外を指した時だけ。t-7je3）。 */
+  touched?: Touched
+}
+
+/** 確かめの前に touch した物（t-7je3）。 */
+export interface Touched {
+  /** 時刻を今にした追われた file の数。 */
+  files: number
+  /** 木に無いので飛ばした path の数（初めていない submodule・sparse checkout の外など）。 */
+  skipped: number
+  /** worktree の外の target（realpath。重ねない）。 */
+  targetDirs: string[]
+  /** 外を指した確かめの名。 */
+  checks: string[]
 }
 
 /** branch が確かめの一覧に加えた変更（main と分かれた所の一覧と、push する commit の一覧の比べ）。 */
@@ -449,6 +463,84 @@ function runCheck(root: string, logDir: string, check: PushCheck, now: () => Dat
   }
 }
 
+/**
+ * path の realpath。まだ無い path は、在るいちばん近い祖先の realpath に残りを継ぐ（macOS の /tmp → /private/tmp など、symlink の違いで内を外と読まない）。
+ */
+function realPathish(path: string): string {
+  const rest: string[] = [];
+  let p = resolve(path);
+  for (;;) {
+    try {
+      return join(realpathSync(p), ...rest.reverse());
+    }
+    catch {
+      const parent = dirname(p);
+      if (parent === p) return resolve(path);
+      rest.push(basename(p));
+      p = parent;
+    }
+  }
+}
+
+/** 確かめが受ける target の folder の値（確かめの env、無ければ roster push の環境。runCheck が渡すのと同じ。CARGO_TARGET_DIR が先、無ければ CARGO_BUILD_TARGET_DIR）。空は無いとみなす。 */
+function targetDirOf(check: PushCheck, env: NodeJS.ProcessEnv): string | undefined {
+  const merged = { ...env, ...check.env };
+  return [merged.CARGO_TARGET_DIR, merged.CARGO_BUILD_TARGET_DIR].find(v => v !== undefined && v !== '');
+}
+
+/**
+ * CARGO_TARGET_DIR が worktree の外を指す確かめ（t-7je3）。相対の値は確かめの dir から解く（cargo は cwd から解く）。
+ * 外を指す確かめが無ければ undefined。
+ */
+export function sharedTargets(root: string, checks: PushCheck[], env: NodeJS.ProcessEnv): { targetDirs: string[], checks: string[] } | undefined {
+  const realRoot = realPathish(root);
+  const dirs = new Set<string>();
+  const names: string[] = [];
+  for (const check of checks) {
+    const value = targetDirOf(check, env);
+    if (value === undefined) continue;
+    const target = realPathish(resolve(join(root, check.dir ?? '.'), value));
+    const rel = relative(realRoot, target);
+    const inside = rel === '' || (rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
+    if (inside) continue;
+    dirs.add(target);
+    names.push(check.name);
+  }
+  return names.length === 0 ? undefined : { targetDirs: [...dirs], checks: names };
+}
+
+/**
+ * worktree の追われた file（submodule の中も）の時刻を、みな同じ今にする（t-7je3。Director の決め「(1) git ls-files -z | xargs -0 touch」を命令の中でする）。
+ * symlink は link 自身だけ（指す先は worktree の外もありうる）。木に無い path・folder（初めていない submodule の gitlink）は飛ばす（touch のように空の file を作らない）。
+ * ほかの誤りで替えられなければ、その path を返す（確かめを流さずに断るため）。
+ */
+function touchTracked(ctx: Context, root: string, now: Date): { files: number, skipped: number } | { error: string } {
+  const listed = git(ctx, root, ['ls-files', '-z', '--recurse-submodules']);
+  if (listed.status !== 0) return { error: `git ls-files が落ちた: ${gitReason(listed.stderr)}` };
+  let files = 0;
+  let skipped = 0;
+  for (const path of listed.stdout.split('\0')) {
+    if (path === '') continue;
+    const full = join(root, path);
+    try {
+      if (lstatSync(full).isDirectory()) {
+        skipped++;
+        continue;
+      }
+      lutimesSync(full, now, now);
+      files++;
+    }
+    catch (e) {
+      if ((e as NodeJS.ErrnoException).code === 'ENOENT') {
+        skipped++;
+        continue;
+      }
+      return { error: `${path} の時刻を替えられない（${(e as Error).message}）` };
+    }
+  }
+  return { files, skipped };
+}
+
 /** git に入っていない file（.gitignore の外）。 */
 const untrackedFiles = (ctx: Context, root: string): string[] => git(ctx, root, ['ls-files', '--others', '--exclude-standard']).stdout.split('\n').filter(f => f !== '');
 
@@ -575,7 +667,7 @@ export function push(ctx: Context, options: PushOptions): PushResult {
 
   const lines: string[] = diff === undefined ? [] : diffLines(diff.result, diff.from);
   const untrackedTests = untrackedFiles(ctx, root).filter(isTestFile).sort();
-  const configDiff = diff === undefined ? {} : { configDiff: diff.result.diff };
+  const carried: { configDiff?: ConfigDiff, touched?: Touched } = diff === undefined ? {} : { configDiff: diff.result.diff };
   const results: CheckResult[] = [];
   // 確かめ 1 つの前ごとに、ほかの重い確かめの重なりと、push を待たせる他人の枠を待つ（t-7pju。push-wait.ts）。前の確かめ（自分の子）は、もう終わっている。
   const gate = new PushWait({ procs: ctx.procs, permitsDir: permitsDir(ctx), key, now: ctx.now, sleep: options.waitSleep ?? waitSync, print: line => ctx.print([line]) });
@@ -583,6 +675,8 @@ export function push(ctx: Context, options: PushOptions): PushResult {
   if (checks !== undefined) {
     const logDir = join(ctx.state.dir, 'push', `${at.toISOString().replace(/[:.]/g, '-')}-${key ?? 'tpm'}`);
     mkdirSync(logDir, { recursive: true });
+    // 共有の target（worktree の外）を指す確かめ（t-7je3。Director の決め）。touch は、外を指す初めの確かめの待ちが済んだ後、流す直前にする（下）。
+    const shared = sharedTargets(root, checks, process.env);
     let waitedOut: { line: string, reason: string } | undefined;
     for (const check of checks) {
       // 前の確かめが時間切れなら、待つ行にそう添える（spawnSync は直の子だけを止めるので、孫の vitest・cargo は親が替わって残り、ほかの物と数えられる。review-3 の指摘 2）。
@@ -592,6 +686,18 @@ export function push(ctx: Context, options: PushOptions): PushResult {
         waitedOut = { line: room.lines.at(-1) as string, reason: room.reason };
         break;
       }
+      // 共有の target で流す前に、自分の source をみな touch する（外を指す初めの確かめの直前に 1 度。前に外を指さない確かめが在っても、その後の待ちの後に打つ。review-2 の指摘 1）。cargo は source の時刻で組み直すかを決めるので、
+      // 別の worktree の作り済みを、この木の source の物として使わせないため。待ちの前に touch すると、待つ間にほかの worktree が同じ target を組み、
+      // 作り済みが touch より新しくなる（review-1 の指摘 1）。
+      if (shared !== undefined && carried.touched === undefined && shared.checks.includes(check.name)) {
+        const touched = touchTracked(ctx, root, new Date());
+        if ('error' in touched) {
+          const reason = `CARGO_TARGET_DIR が worktree の外（${shared.targetDirs.join('・')}）を指すので source を touch しようとしたが、${touched.error}`;
+          return finish({ repo, target, sha, checks: [], code: PUSH_EXIT.error, result: 'refused', reason, ...waited(), ...carried }, [...lines, `断った: ${reason}。touch できないまま流すと、前の作り済みで確かめることになるので流していない`]);
+        }
+        carried.touched = { ...touched, ...shared };
+        lines.push(`touch した: 追われた file ${touched.files} つ${touched.skipped === 0 ? '' : `（木に無いので飛ばした ${touched.skipped} つ）`}。CARGO_TARGET_DIR が worktree の外の ${shared.targetDirs.join('・')} を指す（確かめ ${shared.checks.join('・')}）ので、共有の target の作り済みを使わせないため`);
+      }
       const r = runCheck(root, logDir, check, ctx.now);
       results.push(r);
       lines.push(`${r.code === 0 ? '通った' : '落ちた'}: ${r.name}（終了コード ${r.code}・${secs(r.seconds)}）`);
@@ -600,7 +706,7 @@ export function push(ctx: Context, options: PushOptions): PushResult {
     const skipped = waitedOut === undefined ? 0 : checks.length - results.length;
     if (waitedOut !== undefined && results.every(r => r.code === 0)) {
       lines.push(waitedOut.line);
-      return finish({ repo, target, sha, checks: results.map(brief), code: PUSH_EXIT.waitedOut, result: 'waited-out', reason: `待ちの上限を過ぎた: ${waitedOut.reason}`, ...waited(), ...configDiff }, lines);
+      return finish({ repo, target, sha, checks: results.map(brief), code: PUSH_EXIT.waitedOut, result: 'waited-out', reason: `待ちの上限を過ぎた: ${waitedOut.reason}`, ...waited(), ...carried }, lines);
     }
     const failed = results.filter(r => r.code !== 0);
     if (failed.length > 0) {
@@ -611,13 +717,13 @@ export function push(ctx: Context, options: PushOptions): PushResult {
       if (skipped > 0) lines.push('', `残りの確かめ ${skipped} つは、重い確かめの重なりを待つ上限を過ぎたので流していない`);
       lines.push('', `push していない: 確かめ ${failed.length} つが落ちた（${failed.map(r => r.name).join('・')}）。直して commit し、もう 1 度 roster push`);
       const records = results.map((r): PushCheckRecord => r.code === 0 ? brief(r) : failedRecord(r, checks.find(c => c.name === r.name), root));
-      return finish({ repo, target, sha, checks: records, untrackedTests, code: PUSH_EXIT.failed, result: 'failed', ...waited(), ...configDiff }, lines);
+      return finish({ repo, target, sha, checks: records, untrackedTests, code: PUSH_EXIT.failed, result: 'failed', ...waited(), ...carried }, lines);
     }
   }
 
   // 確かめを裏で流す間に、メンバーが commit を足しうる。確かめた commit と木のままかを、もう 1 度見る。
   if (gitLine(ctx, root, ['rev-parse', 'HEAD']) !== sha || trackedChanges(ctx, root) !== '') {
-    return finish({ repo, target, sha, checks: results.map(brief), code: PUSH_EXIT.error, result: 'refused', reason: '確かめの間に HEAD か追われた file が動いた', ...waited(), ...configDiff }, [...lines, '断った: 確かめを流す間に HEAD か追われている file が動いた（確かめた物と push する物が食い違う）。もう 1 度 roster push']);
+    return finish({ repo, target, sha, checks: results.map(brief), code: PUSH_EXIT.error, result: 'refused', reason: '確かめの間に HEAD か追われた file が動いた', ...waited(), ...carried }, [...lines, '断った: 確かめを流す間に HEAD か追われている file が動いた（確かめた物と push する物が食い違う）。もう 1 度 roster push']);
   }
   const untracked = untrackedFiles(ctx, root);
   if (untracked.length > 0) {
@@ -652,7 +758,7 @@ export function push(ctx: Context, options: PushOptions): PushResult {
       if (git(ctx, root, ['fetch', '--quiet', 'origin', target]).status !== 0) lines.push(`注意: git fetch origin ${target} が落ちたので、手元の origin/${target} と upstream は古いまま（次の roster push の先は変わらない）`);
     }
   }
-  const record = { repo, target, sha, checks: results.map(brief), ...(checks === undefined ? {} : { untrackedTests }), ...(options.noChecks === undefined ? {} : { noChecks: options.noChecks }), ...waited(), ...configDiff, ...(retry === undefined ? {} : { retry }) };
+  const record = { repo, target, sha, checks: results.map(brief), ...(checks === undefined ? {} : { untrackedTests }), ...(options.noChecks === undefined ? {} : { noChecks: options.noChecks }), ...waited(), ...carried, ...(retry === undefined ? {} : { retry }) };
   if (pushed.status !== 0) {
     const stderr = gitErrorLines(pushed.stderr);
     return finish({ ...record, code: PUSH_EXIT.pushFailed, result: 'push-failed', reason: gitReason(pushed.stderr), stderr }, [...lines, `git push が${retry === undefined ? '' : '、打ち直しでも'}落ちた（確かめは通った）: ${gitReason(pushed.stderr)}`, ...gitOutput(stderr), '網の誤り（5xx・繋がらない）なら、roster watch github を裏で起こして待ち、戻ってから打ち直す。remote が先に進んでいる（rejected）なら、取り込んでから打ち直す']);
