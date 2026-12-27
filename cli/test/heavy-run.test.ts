@@ -120,6 +120,12 @@ describe('guard が heavy run の後ろを開く（plan-1 の review-3 の指摘
     'roster heavy run -- container build -m 8g .',
     'roster heavy run -- sh -c "cargo test && git push"',
     'sh -c "roster heavy run -- pkill node"',
+    // 途中の -- は commander が落とす（子は container build -m 8g .。review-5 の指摘 1）
+    'roster heavy run container build -- -m 8g .',
+    // 置き換えの跡は値の分からない語のまま（review-5 の指摘 2）
+    'roster heavy run -- container build --mount "$(pwd)" .',
+    // script の path の roster も（review-5 の指摘 4）
+    'node ~/r/cli/src/cli.ts heavy run -- git push origin x',
   ])('%s を止める', command => expect(allow(command)).toBe(false));
 
   test.each(['roster heavy run -- cargo test -p x', 'roster heavy run -- container build -t x .', 'roster heavy runs --key t-x7k2'])('%s は通す', (command) => {
@@ -285,6 +291,26 @@ describe('roster heavy run の判じ', () => {
     expect(await heavyRun(ctx, ['cargo', 'test'], second.deps)).toBe(RUN_BUSY);
     finish();
     expect(await first).toBe(0);
+  });
+
+  test('終わりの行を書けなくても、子の終了コードを返す（review-5 の指摘 3）', async () => {
+    const { ctx, base, worktree } = setup();
+    permit(ctx);
+    const { rmSync } = await import('node:fs');
+    const f = fake(worktree, { run: () => {
+      rmSync(join(base, RUNS_FILE));
+      mkdirSync(join(base, RUNS_FILE));
+      return Promise.resolve({ status: 0, signal: null });
+    } });
+    expect(await heavyRun(ctx, ['cargo', 'test'], f.deps)).toBe(0);
+    expect(f.lines.join('\n')).toContain('終わりの行を書けなかった');
+  });
+
+  test('型は前置き（timeout・環境の値）を外した語の並び', async () => {
+    const { ctx, base, worktree } = setup();
+    permit(ctx);
+    expect(await heavyRun(ctx, ['timeout', '600', 'cargo', 'test'], fake(worktree).deps)).toBe(0);
+    expect(readRuns(base).starts.at(-1)).toMatchObject({ shape: 'cargo test' });
   });
 
   test('子の終了コードをそのまま返し、signal で終われば終わりの行に名を書いて 128＋番号', async () => {

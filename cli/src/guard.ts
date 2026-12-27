@@ -1284,19 +1284,31 @@ export function foreignTouches(asked: Pick<Asked, 'command' | 'role' | 'project'
 /**
  * `roster heavy run [--] <命令>` の後ろの命令（字。いくつも在れば、みな）。heavy run は guard を通らずに子を動かすので、judge が後ろも同じ規則で見る
  * （heavy run が型に当たらない命令を断っても、型に当たる container build の builder を作り直す旗などは、ここで止める。t-mjns の plan-1 の review-3 の指摘 1）。
- * 開き方は環境の当て方と同じ envCommands（sh -c・eval の中の heavy run も読む）。
+ * 開き方は環境の当て方と同じ envCommands（sh -c・eval の中の heavy run も読む）。roster の名は rosterScript で見る（`node …/src/cli.ts heavy run` も）。
+ * 後ろは commander の読みに揃える: run の直後が `--` ならその後ろ、そうでなければ run の後ろから初めの `--` を 1 つだけ除いた物（`heavy run container build -- -m 8g .`
+ * の子は `container build -m 8g .`。review-5 の指摘 1）。命令の置き換えの跡の語は、値の分からない字（`"…$(:)…"`）に書き戻す（印を消して `''` と読むと、
+ * 値の分からない所で止める規則に当たらなくなる。review-5 の指摘 2）。
  */
 export function heavyRunInner(command: string): string[] {
   const inner: string[] = [];
-  for (const words of envCommands(command) ?? []) {
-    const plain = words.map(unmark);
-    const { at } = walkPrefix(plain);
-    if (baseName(plain[at]) !== 'roster' || plain[at + 1] !== 'heavy' || plain[at + 2] !== 'run') continue;
-    const dash = plain.indexOf('--', at + 3);
-    const rest = dash === -1 ? plain.slice(at + 3) : plain.slice(dash + 1);
-    if (rest.length > 0) inner.push(rest.map(shellQuote).join(' '));
+  for (const marked of envCommands(command) ?? []) {
+    const plain = marked.map(unmark);
+    if (TEXT_TOOLS.has(baseName(plain[walkPrefix(plain).at]))) continue;
+    plain.forEach((word, i) => {
+      if (!rosterScript(word) || plain[i + 1] !== 'heavy' || plain[i + 2] !== 'run') return;
+      const after = marked.slice(i + 3);
+      const dash = after.findIndex(w => unmark(w) === '--' && !w.includes(SUBSTITUTED));
+      const rest = dash === -1 ? after : [...after.slice(0, dash), ...after.slice(dash + 1)];
+      if (rest.length > 0) inner.push(rest.map(requote).join(' '));
+    });
   }
   return [...new Set(inner)];
+}
+
+/** 語を shell の字に書き戻す。置き換えの跡（SUBSTITUTED）は、二重引用の中の `$(:)` にして、値の分からない語のまま読ませる。 */
+function requote(word: string): string {
+  if (!word.includes(SUBSTITUTED)) return shellQuote(word);
+  return `"${word.split(SUBSTITUTED).map(part => part.replace(/[\\"$`]/g, c => `\\${c}`)).join('$(:)')}"`;
 }
 
 /** 命令を通すか。環境の手続きを先に見て、次に道具の直打ちを見る。 */

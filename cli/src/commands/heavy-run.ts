@@ -10,6 +10,7 @@ import { loadavg } from 'node:os';
 import { basename, relative } from 'node:path';
 import type { Context } from '../context.ts';
 import { HAND_LIMIT, LOAD_LIMIT, type Permit, permitOpen, permitsDir, permitStarted, readPermits, SHORT_COUNT, SHORT_LOAD, SHORT_SECONDS, SHORT_WINDOW_MINUTES } from '../heavy.ts';
+import { walkPrefix } from '../guard.ts';
 import { readRun, type RunKind } from '../heavy-kind.ts';
 import { cargoTarget, fingerprint, lastLength, type RunEnd, type RunProcs, running, type Runs, type RunStart, shortCount, withRuns, appendRun } from '../heavy-runs.ts';
 import type { ProcRow } from '../mail.ts';
@@ -139,7 +140,7 @@ export async function heavyRun(ctx: Context, argv: string[], deps: HeavyRunDeps)
     return target === undefined || !existsSync(target);
   })();
   const what = argv.map(shellQuote).join(' ');
-  const base = { project: basename(ctx.project), key, worktree, dir, shape: shape.words.join(' '), print };
+  const base = { project: basename(ctx.project), key, worktree, dir, shape: shape.words.slice(walkPrefix(shape.words).at).join(' '), print };
   const runsDir = permitsDir(ctx);
   const id = randomUUID();
   const decision = withRuns<{ go: false, code: number, lines: string[] } | { go: true, start: RunStart }>(runsDir, ctx.now, (runs) => {
@@ -208,7 +209,13 @@ export async function heavyRun(ctx: Context, argv: string[], deps: HeavyRunDeps)
   const r = await deps.run(argv, env);
   const seconds = Math.round((Date.now() - began) / 100) / 10;
   const end: RunEnd = { type: 'end', id, end: ctx.now().toISOString(), seconds, status: r.status, ...(r.signal === null ? {} : { signal: r.signal }) };
-  appendRun(runsDir, ctx.now, end);
+  try {
+    appendRun(runsDir, ctx.now, end);
+  }
+  catch (e) {
+    // 終わりの行を書けなくても、子の終了コードは返す（その回の長さは覚えられず、次は初回になる。review-5 の指摘 3）
+    deps.print(`roster heavy run: 終わりの行を書けなかった（${e instanceof Error ? e.message : String(e)}）。この回の長さは記録に残らない`);
+  }
   const code = r.status ?? 128 + signalNumber(r.signal);
   deps.print(`roster heavy run: ${kind} ${seconds} 秒・終了 ${r.status ?? r.signal}・load ${start.load}${seconds >= SHORT_SECONDS ? `（${SHORT_SECONDS} 秒以上: 次からこの命令は短い物でない）` : ''}`);
   return code;
