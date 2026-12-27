@@ -33,7 +33,7 @@ export interface DeclaredUpgrade {
 }
 
 /** 上げる物 1 つ。 */
-interface TargetBase {
+export interface TargetBase {
   /** 作り直す container の名（新しい名）。 */
   name: string
   running: Running
