@@ -52,6 +52,9 @@ mkdir -p "${STATE}" "${STATE2}"
 # herdr の印を残すと、この先の hc が、使い捨ての core でなく、打った居場所の core（動いている本物）に届きうる。
 for name in $(env | sed -n 's/^\(ROSTER_[A-Z_]*\)=.*/\1/p; s/^\(HC_[A-Z_]*\)=.*/\1/p'); do unset "${name}"; done
 export ROSTER_STATE="${STATE}" ROSTER_PROJECT="${PROJECT}"
+# TPM 側の行の Key と役（roster start が渡す物と同じ。t-wr54 から、TPM メンバーの roster hello はこの 2 つが無いと名乗らない）。
+# 起こすメンバーには roster run-role が自分の Key と役を渡すので、ここの値は届かない。
+export ROSTER_KEY=tpm ROSTER_ROLE=tpm
 
 roster() { (cd "${PROJECT}" && "${ROSTER}" "$@"); }
 # 2 つ目の project の roster（状態と project だけを替える。core と TPM メンバーの側の居場所は同じ）。
