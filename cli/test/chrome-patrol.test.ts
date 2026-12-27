@@ -245,6 +245,15 @@ describe('roster close で、閉じたメンバーの Chrome を止める', () =
     expect(ops.procs.has(5102)).toBe(true);
   });
 
+  test('stopChromesOf: 記録が読めなくても落ちず、見なかったと 1 行出す（閉じるのを止めない。review-5）', async () => {
+    const w = await tpmWorld();
+    const broken = (): never => {
+      throw new Error('壊れた行');
+    };
+    const ctx: Context = { ...w.tpm, state: Object.assign(Object.create(Object.getPrototypeOf(w.tpm.state) as object) as typeof w.tpm.state, w.tpm.state, { lines: broken }) };
+    expect(await stopChromesOf(ctx, 't-x', fakeOps())).toEqual(['Chrome の記録（chrome.jsonl）を読めず、t-x の Chrome を見なかった: 壊れた行（roster chrome list で見る）']);
+  });
+
   test('roster close: 閉じたメンバーが start で起こして残した process（実の process）を止め、行に出す', async () => {
     const w = await tpmWorld();
     await hello(w.tpm);

@@ -347,8 +347,16 @@ export async function chromeExpire(ctx: Context, pid: number, at: string, ops: C
  * 止められなかった物も行に出し、誤りにしない（閉じるのを止めない）。出す行を返す（無ければ空）。
  */
 export async function stopChromesOf(ctx: Context, key: string, ops: ChromeOps = realChromeOps): Promise<string[]> {
+  let mine: StartRecord[];
+  try {
+    mine = aliveStarts(records(ctx), ops).filter(a => a.key === key);
+  }
+  catch (e) {
+    // 記録が読めなくても閉じるのは止めない（半分閉じた形で落ちない。review-5）。
+    return [`Chrome の記録（${CHROME_RECORD}）を読めず、${key} の Chrome を見なかった: ${e instanceof Error ? e.message : String(e)}（roster chrome list で見る）`];
+  }
   const lines: string[] = [];
-  for (const r of aliveStarts(records(ctx), ops).filter(a => a.key === key)) {
+  for (const r of mine) {
     try {
       lines.push(`Chrome を${await stopStarted(ctx, r, ops)}（${key} が roster chrome start で起こした物）`);
     }
