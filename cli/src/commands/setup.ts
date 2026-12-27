@@ -469,12 +469,7 @@ const MARK_FILE = 'github-mark.svg';
 
 /** 設定の github-mark-dir が、在る folder なら、その path。 */
 function markFolder(dir: string | undefined): string | undefined {
-  if (dir === undefined) return undefined;
-  try {
-    return statSync(dir).isDirectory() ? dir : undefined;
-  } catch {
-    return undefined;
-  }
+  return dir !== undefined && statSync(dir, { throwIfNoEntry: false })?.isDirectory() === true ? dir : undefined;
 }
 
 /**
