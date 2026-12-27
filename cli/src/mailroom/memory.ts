@@ -184,6 +184,11 @@ export class MemoryMailroom implements Mailroom {
     return Promise.resolve(this.office.log.filter(s => s.at >= since.toISOString()));
   }
 
+  inBoxes(): Promise<Stored[]> {
+    this.office.sweep();
+    return Promise.resolve(this.office.work.map(i => i.stored));
+  }
+
   outstanding(): Promise<Set<string>> {
     this.office.sweep();
     return Promise.resolve(new Set(this.office.work.map(i => i.stored.id)));

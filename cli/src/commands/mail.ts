@@ -20,6 +20,7 @@ import { relayedAt } from './route.ts';
 import { keyOf } from '../self.ts';
 import { TpmError } from '../skill-sets.ts';
 import { State } from '../state.ts';
+import { staleMail } from './stale-mail.ts';
 
 /** hook の入力（stdin の JSON）のうち、読む欄。 */
 export interface HookInput {
@@ -897,7 +898,7 @@ export async function mailRecopy(ctx: Context, options: { state: string, dryRun?
 }
 
 /** 名簿の行（か組）の、配りの受け手の名。作れない組（長い）なら undefined。 */
-function nameOfRole(role: Pick<RoleRecord, 'key' | 'role' | 'launch'> | Party): Recipient | undefined {
+export function nameOfRole(role: Pick<RoleRecord, 'key' | 'role' | 'launch'> | Party): Recipient | undefined {
   try {
     return recipientName('role' in role ? partyOf(role) : role);
   }
@@ -982,6 +983,8 @@ export async function tidyMail(ctx: Context, options: { sweep: boolean }): Promi
       }
       ctx.state.write(EXPIRED_CHECK_FILE, { at: new Date(now).toISOString() });
     }
+    // 受け箱に 15 分より長く残り、受け手が手を止めている物（届かない頼み）を見回る（5 分ごと。名乗る時はいつも。t-6294）。
+    out.push(...await staleMail(ctx, room, options.sweep));
     if (options.sweep) {
       const listed = new Set([nameOfRole(selfParty(ctx.env)), ...allRoles(ctx).map(nameOfRole), ...allClaims(ctx).filter(c => effective(ctx, c)).map(c => c.name)]);
       for (const name of await room.recipients()) {

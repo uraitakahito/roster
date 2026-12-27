@@ -237,11 +237,11 @@ const sentNote = (sent: Sent): string => `送った: 【${sent.heading}】→ ${
 export type SentExtra = Pick<Sent, 'settle' | 'peer' | 'briefs' | 'noReply' | 'ceoInputAt' | 'copy'> & { route?: Route };
 
 /**
- * {@link deliver} と同じに送り、送った記録の行を返す（送った id を、頼みの記録に書く所が使う）。
- * 置いた後に、受け手の待つ者が切れていないかを見て（{@link waiterNotice}）、切れていれば返す行の notice に載せる。
+ * deliver と同じに送り、送った記録の行を返す（送った id を、頼みの記録に書く所が使う）。
+ * 置いた後に、受け手の待つ者が切れていないかを見て（waiterNotice）、切れていれば返す行の notice に載せる。
  * plain は、送る命令の中から送る知らせ（待つ者が切れた【incident】）の印: 2 度送りの検査と、待つ者を見る所を通さない（入れ子に止まらないため）。
  */
-async function deliverSent(ctx: Context, id: HeadingId, key: string, from: string, to: string, body: string, recipient: Party, replyTo?: string, extra: SentExtra = {}, plain = false): Promise<Sent> {
+export async function deliverSent(ctx: Context, id: HeadingId, key: string, from: string, to: string, body: string, recipient: Party, replyTo?: string, extra: SentExtra = {}, plain = false): Promise<Sent> {
   if (!plain) await assertNotRepeat(ctx, id, from, to, body, replyTo);
   const text = message(id, body);
   const box = recipientName(recipient);
@@ -1203,7 +1203,7 @@ export async function reportNote(ctx: Context, options: { text: string }): Promi
  * 【incident】の本文: `#<番号>[ [深刻]] <種類>: <事実>（tag: a・b）`。counts（tag ごとの件数の行など）があれば、`／` で続ける
  * （「これで N 件目」を、打ったメンバーの画面だけでなく TPM メンバーにも見せる。t-q49q）。
  */
-function incidentBody(incident: Incident, counts: string[]): string {
+export function incidentBody(incident: Incident, counts: string[]): string {
   const tags = incident.tags.length === 0 ? '' : `（tag: ${incident.tags.join('・')}）`;
   return `#${incident.n}${incident.severe ? ' [深刻]' : ''} ${incident.type === undefined ? '' : INCIDENT_TYPES[incident.type]}: ${incident.text}${tags}${counts.map(c => `／${c}`).join('')}`;
 }

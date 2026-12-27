@@ -114,6 +114,8 @@ export interface Mailroom {
   record(since: Date): Promise<Stored[]>
   /** まだ届いていない物（配る箱に残っている物）の id。 */
   outstanding(): Promise<Set<string>>
+  /** 配る箱に残っている物の中身（どの受け手の物も。取り置き中の物も入る。古い順）。取り口の無い受け手の物も入る（届かない頼みの見回りが読む。t-6294）。 */
+  inBoxes(): Promise<Stored[]>
   /** 預かった物のうち、まだ配る箱に写されていない通数（0 なら、数える・取るが置いた物をみな見ている）。 */
   lag(): Promise<number>
   /** 道具との繋ぎを閉じる。 */

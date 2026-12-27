@@ -345,7 +345,7 @@ export interface GoneWaiter {
  * 会話の記録がいちばん新しく書かれた時刻（ミリ秒）。親の file と、同じ名の folder の subagents/*.jsonl（前で動く subagent の記録）の mtime で見る。
  * 親の file が読めなければ undefined。
  */
-function newestWrite(transcript: string): number | undefined {
+export function newestWrite(transcript: string): number | undefined {
   let newest: number;
   try {
     newest = statSync(transcript).mtimeMs;
