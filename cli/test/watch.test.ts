@@ -702,10 +702,25 @@ describe('roster watch run', () => {
 
   test('落ちた回は 10。回の URL で名指せば --repo は要らない', async () => {
     const s = member({ 'run view': [run('completed', 'failure')] });
-    const r = await watchRun(s.ctx, `${RUN}/job/7`);
+    const r = await watchRun(s.ctx, `${RUN}/attempts/2`);
     expect(r.code).toBe(WATCH_EXIT.failed);
     expect(r.lines[0]).toBe(`落ちた: docs-shots（${RUN}）`);
     expect(s.asked[0]).toBe('gh run view 123 --repo o/r --json workflowName,status,conclusion,event,createdAt,url,headSha');
+  });
+
+  test('画面から写した job の URL でも回の id を読む', async () => {
+    const s = member({ 'run view': [run('completed', 'success')] });
+    expect((await watchRun(s.ctx, `${RUN}/job/7`)).code).toBe(WATCH_EXIT.passed);
+    expect(s.asked[0]).toContain('gh run view 123 --repo o/r');
+  });
+
+  test('後の回に替わった取り消しは、1 度目の見で 10 で終わる（2 度見を待たない）', async () => {
+    const s = member({ 'run view': [run('completed', 'cancelled')], 'actions': [ok({ total_count: 0, jobs: [] })] });
+    const r = await watchRun(s.ctx, '123', { repo: REPO });
+    expect(r.code).toBe(WATCH_EXIT.failed);
+    expect(r.lines[0]).toContain('取り消し・後の回に替わった（この回の仕事は済んでいない）');
+    expect(s.records()).toEqual([expect.objectContaining({ kind: 'run', result: 'failed', polls: 1 })]);
+    expect(s.slept).toEqual([]);
   });
 
   test('長さを過ぎたら 20 で、もう 1 度打つ命令を出す。既定の長さは 60 分', async () => {
