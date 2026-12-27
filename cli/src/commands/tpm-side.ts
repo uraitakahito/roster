@@ -28,7 +28,7 @@ import { castlistHello, closeLaunch, sweep } from './castlist.ts';
 import { mcpWarning, probeAll, memberServers } from '../mcp.ts';
 import { startIssue } from './issue.ts';
 import { issueCopy, launch, roleDefaults } from './launch.ts';
-import { clearMember, tidyMail } from './mail.ts';
+import { clearMember, seenOfRole, tidyMail } from './mail.ts';
 import { reviveStoppedStaff } from './codex-stopped.ts';
 import { pushLaunch, tidyUsage } from './usage.ts';
 import { assertBriefAsks, assertRead, assertSettled, brief, briefCause, issueCopyLine, recordLaunchAsk } from './messages.ts';
@@ -479,6 +479,8 @@ function clearEnded(ctx: Context, address: string): boolean {
  */
 export async function closeMember(ctx: Context, record: RoleRecord): Promise<string[]> {
   const alive = record.address !== undefined && isAlive(ctx, record.address);
+  // 居場所を閉じる前に、名乗りと待つ者の印の中身を控える（閉じると Claude Code が止まり、名乗りも消えうる。残っていた物の記録に添える。t-6294）。
+  const seen = seenOfRole(ctx, record);
   // 居場所を閉じる前に、castlist に幕引きを送る（閉じた後の SessionEnd の hook が届くかは、閉じ方による）。
   // 閉じる前に、そのメンバーのトークンの数を取り込む（閉じた後の hook が届くかは、閉じ方による）。
   await pushLaunch(ctx, record);
@@ -492,7 +494,7 @@ export async function closeMember(ctx: Context, record: RoleRecord): Promise<str
   // 終わった居場所を一覧に残す道具（herdr）では、残り（終わった terminal と、その状態の字）も片付ける。残りは同じ名の終わった物だけなので、別の者の物ではない。
   else if (record.address !== undefined && clearEnded(ctx, record.address)) forgetStatus(ctx, record.address);
   // この受け手の取り口と残りを消し、残っていた物を記録する。
-  const mail = await clearMember(ctx, record);
+  const mail = await clearMember(ctx, record, seen);
   removeRole(ctx, record.key);
   // レビューのメンバーの場所（clone）も消す（t-n4j9 の段 2）。
   const review = record.role === 'staff-engineer' && isStaffKey(record.key) ? closeReviewPlace(ctx, subjectOfStaffKey(record.key)) : [];

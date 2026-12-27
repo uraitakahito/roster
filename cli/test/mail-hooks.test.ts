@@ -5,10 +5,10 @@ import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import type { Context } from '../src/context.ts';
 import { guard } from '../src/commands/infra.ts';
-import { mailArm, mailCheck, mailGate, mailPrompt, mailQueue, mailRewait, mailWait, pause, REWAIT_FILE, REWAIT_MAX, REWAIT_SECONDS, REWAIT_SECONDS_MAX, rewaitCountFile, rewaitLimit, rewaitSecondsFile, settleWaiter, turnFile, WAIT_STEP, waitSince, type RewaitLine } from '../src/commands/mail.ts';
+import { mailArm, mailCheck, mailGate, mailHookError, mailPrompt, mailQueue, mailWaiterLeft, mailRewait, mailWait, pause, REWAIT_FILE, REWAIT_MAX, REWAIT_SECONDS, REWAIT_SECONDS_MAX, rewaitCountFile, rewaitLimit, rewaitSecondsFile, settleWaiter, turnFile, WAIT_STEP, waitSince, type RewaitLine } from '../src/commands/mail.ts';
 import { askTpm, GONE_WAITER_TAG, notify } from '../src/commands/messages.ts';
 import { readIncidents } from '../src/incidents.ts';
-import { deliveredLines, gateFile, waiterFile, type GateMark } from '../src/mail.ts';
+import { deliveredLines, gateFile, waiterFile, waiterLines, type GateMark } from '../src/mail.ts';
 import { MemoryMailroom } from '../src/mailroom/memory.ts';
 import { TpmError } from '../src/skill-sets.ts';
 import type { World } from './helpers.ts';
@@ -258,6 +258,8 @@ describe('手を止めている間に待つ（roster mail wait）', () => {
     expect(await mailWait(watching, '{}', s.signal)).toEqual({ code: 0 });
     expect(s.slept.length).toBe(40);
     expect(marked).toEqual({ pid: 4242, started: 'started-4242' });
+    // 止める合図での終わりは、待つ者の記録に残さない（作業を始めるたびに来る。t-6294）。
+    expect(waiterLines(w.se)).toEqual([]);
     // 止められても印は消さない（ended も書かない。残った印は切れた待つ者で、消すのは人の入力の hook など。t-569v）。
     expect(w.se.state.read(waiterFile('t-x7k2'))).toEqual({ pid: 4242, started: 'started-4242' });
   });
@@ -296,8 +298,13 @@ describe('手を止めている間に待つ（roster mail wait）', () => {
     expect(ticks).toBeLessThan(10);
     // もう名乗りが効いていない: 名乗りを少し待って（10 回）、終わる。
     const s = stopping(w.hook(), 1000);
-    expect(await mailWait(s.ctx, '{}', s.signal)).toEqual({ code: 0 });
+    expect(await mailWait(s.ctx, '{"session_id":"s-200"}', s.signal)).toEqual({ code: 0 });
     expect(s.slept).toEqual(Array(10).fill(500));
+    // どちらの終わりも、受け手の名と訳を待つ者の記録に残す（t-6294）。
+    expect(waiterLines(w.se)).toEqual([
+      { at: '2026-11-20T12:00:00.000Z', to: 't-x7k2', why: 'claude-gone', pid: 4242 },
+      { at: '2026-11-20T12:00:00.000Z', to: 't-x7k2', why: 'no-claim', pid: 4242, session: 's-200' },
+    ]);
     // Claude Code が居なくなって終わった時も、印は残す（名乗りが効かないので、送る命令は切れたと見ない）。
     expect(w.se.state.read(waiterFile('t-x7k2'))).toEqual({ pid: 4242, started: '' });
   });
@@ -319,6 +326,7 @@ describe('手を止めている間に待つ（roster mail wait）', () => {
     expect(await mailWait(ctx, '{}', new AbortController().signal)).toEqual({ code: 0 });
     expect(w.procs.stopped).toEqual([700]);
     expect(w.se.state.read(waiterFile('t-x7k2'))).toEqual({ pid: 800, started: 'started-800' });
+    expect(waiterLines(w.se).map(l => l.why)).toEqual(['replaced']);
   });
 
   test('始まった時刻が違う pid（番号の使い回し）は、前の待つ命令として止めない', async () => {
@@ -465,6 +473,8 @@ describe('軽い待ち方の段（roster mail wait --arm・--check。cli/bin/ros
     w.procs.add(900, 1, 'sh');
     expect(await mailArm(await beaconed(w.hook()), '{"agent_id":"a-1"}', 900)).toEqual({ code: WAIT_STEP.quit });
     expect(await mailArm(await beaconed(w.hook()), '{}', 901)).toEqual({ code: WAIT_STEP.quit });
+    // sh が居ない（始まりの時刻が読めない）事を、待つ者の記録に残す（t-6294）。
+    expect(waiterLines(w.se)).toEqual([{ at: '2026-11-20T12:00:00.000Z', to: 't-x7k2', why: 'no-start', pid: 901 }]);
     // 試験用の口は、合図の在り処を持たない。前の待つ命令は、止めない（Node.js の待つ命令が、自分で止めて替わる）。
     w.procs.add(800, 1, 'node');
     w.se.state.write(waiterFile('t-x7k2'), { pid: 800, started: 'started-800' });
@@ -475,6 +485,7 @@ describe('軽い待ち方の段（roster mail wait --arm・--check。cli/bin/ros
     unclaimed.procs.add(900, 1, 'sh');
     expect(await mailArm(await beaconed(unclaimed.se), '{}', 900)).toEqual({ code: WAIT_STEP.quit });
     expect(unclaimed.se.state.read(waiterFile('t-x7k2'))).toBeUndefined();
+    expect(waiterLines(unclaimed.se)).toEqual([{ at: '2026-11-20T12:00:00.000Z', to: 't-x7k2', why: 'no-claim', pid: 900 }]);
   });
 
   test('見る: 自分宛てがあれば渡して woke（本文・記録は、待つ命令と同じ）。無ければ armed', async () => {
@@ -499,10 +510,14 @@ describe('軽い待ち方の段（roster mail wait --arm・--check。cli/bin/ros
     expect(await mailCheck(w.hook(), '{}', 900)).toEqual({ code: WAIT_STEP.quit });
     w.se.state.write(waiterFile('t-x7k2'), { pid: 900, started: 'started-900' });
     expect(await mailCheck(w.hook(), '{"agent_id":"a-1"}', 900)).toEqual({ code: WAIT_STEP.quit });
+    // 印が替わった・subagent の時は、見る段は記録を書かない（印の替わりは sh が書く）。
+    expect(waiterLines(w.se)).toEqual([]);
     w.procs.alive.delete(200);
-    expect(await mailCheck(w.hook(), '{}', 900)).toEqual({ code: WAIT_STEP.quit });
+    expect(await mailCheck(w.hook(), '{"session_id":"s-200"}', 900)).toEqual({ code: WAIT_STEP.quit });
     expect(left(w, 't-x7k2')).toHaveLength(1);
     expect(deliveredLines(w.se)).toEqual([]);
+    // 名乗りが効かずに終わった事は、見る段（node）が書く（sh は決めない。t-6294 review-4 の指摘 3）。
+    expect(waiterLines(w.se)).toEqual([{ at: '2026-11-20T12:00:00.000Z', to: 't-x7k2', why: 'no-claim', pid: 900, session: 's-200' }]);
   });
 
   test('見る: 取った所で止められていたら、返して quit（渡した記録は書かない）', async () => {
@@ -764,5 +779,36 @@ describe('Codex CLI の待つ者が起こす段（roster mail wait --queue。AI-
     expect(w.se.state.read(turnFile('t-x7k2'))).toBeUndefined();
     await mailPrompt(w.hook(), JSON.stringify({ session_id: 'th-1', prompt: 'x' }));
     expect(w.se.state.read(turnFile('t-x7k2'))).toEqual({ at: '2026-11-20T12:00:00.000Z' });
+  });
+});
+
+describe('待つ者の記録（mail-waiter.jsonl。t-6294）', () => {
+  test('配りの口が応えない間は、初めの 1 度と、その後は 10 度ごとに 1 行残す（数を添える）。止める合図での終わりは残さない', async () => {
+    const w = await withMembers();
+    // 眠りを 60 度数えた所で止める（応えない 1 回に、見張りの間と試し直しの間の 2 度眠る）: 応えない回は 20 度より多い。
+    const s = stopping(w.hook(), 60);
+    const failing = await patched(s.ctx, { wait: () => Promise.reject(new Error('timeout')) });
+    expect(await mailWait(failing, '{"session_id":"s-200"}', s.signal)).toEqual({ code: 0 });
+    const lines = waiterLines(w.se);
+    expect(lines.slice(0, 3).map(l => [l.why, l.count, l.note])).toEqual([['mailroom-error', 1, 'timeout'], ['mailroom-error', 10, 'timeout'], ['mailroom-error', 20, 'timeout']]);
+    expect(lines.every(l => l.why === 'mailroom-error' && (l.count === 1 || (l.count ?? 0) % 10 === 0))).toBe(true);
+  });
+
+  test('sh の終わりの記録（--left）: 知っている訳だけを、受け手の名と sh の pid で残す', async () => {
+    const w = await withMembers();
+    mailWaiterLeft(w.hook(), '{"session_id":"s-200"}', 900, 'claude-gone');
+    mailWaiterLeft(w.hook(), '{}', 900, 'mailroom-error', 10);
+    mailWaiterLeft(w.hook(), '{}', 900, '知らない訳');
+    mailWaiterLeft(w.hook(), '{"agent_id":"a-1"}', 900, 'replaced');
+    expect(waiterLines(w.se)).toEqual([
+      { at: '2026-11-20T12:00:00.000Z', to: 't-x7k2', why: 'claude-gone', pid: 900, session: 's-200' },
+      { at: '2026-11-20T12:00:00.000Z', to: 't-x7k2', why: 'mailroom-error', pid: 900, count: 10 },
+    ]);
+  });
+
+  test('hook の命令の誤りも、受け手の名と命令の名で残す', async () => {
+    const w = await withMembers();
+    mailHookError(w.hook(), 'claim', new Error('壊れた'));
+    expect(waiterLines(w.se)).toEqual([{ at: '2026-11-20T12:00:00.000Z', to: 't-x7k2', why: 'hook-error', note: 'roster mail claim: 壊れた' }]);
   });
 });

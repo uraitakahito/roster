@@ -400,7 +400,7 @@ CEO が答えるまでの長さを、命令が測れるようにする（t-2wz9�
 **受け手の名と名乗り**
 
 - 配りの受け手の名は、メンバーの組（名簿の Key と、起こした回）から作る（`cli/src/mail.ts` の `recipientName`）。Key の英数字と `-` はそのまま、ほかの字は UTF-8 の byte ごとに `_` と 16 進 2 桁にし、起こした回があれば `__` と続ける（64 字まで）。違う組は同じ名にならない。TPM メンバーだけは、起こした回を付けず、Key だけから作る（Key に当たる所は、TPM メンバーは `tpm`）。TPM メンバーは project に 1 つなので、起こし直した TPM メンバーが、前の TPM メンバー宛てで届いていなかった物を受け取る（前の session と今の session は、名乗りの process の番号と始まった時刻で見分ける）。置き場の記録の `from`・`to`（メンバーの Key）とは別の物。
-- メンバーを起こす時に付く hook が、session の始めに「渡す hook を持つ」と名乗る（`roster mail claim`）。名乗りは、状態の folder に、Claude Code の process の番号と、その process が始まった時刻を書いた物。**効いているのは、その番号の process が居て、始まった時刻が合う間だけ**（時刻には頼らない）。session の終わりに消す（`roster mail release`）。Claude Code の process の番号が分からない時は名乗らない。名乗りが効いていない session（渡す hook を持たない。前の版で起こしたメンバーも）宛ての物も NATS に置かれ、その session の送る前の検査と `roster inbox` が、命令の結果に本文を出す（下）。
+- メンバーを起こす時に付く hook が、session の始めに「渡す hook を持つ」と名乗る（`roster mail claim`）。名乗りは、状態の folder に、Claude Code の process の番号と、その process が始まった時刻を書いた物。**効いているのは、その番号の process が居て、始まった時刻が合う間だけ**（時刻には頼らない）。session の終わりに消す（`roster mail release`）。Claude Code の process の番号が分からない時は名乗らない。手を止めるたびにも、待つ前に名乗りの抜けだけを書き直す（Stop の hook の `roster mail claim --keep`。効いている名乗りは書き替えず、process の番号が分からなくても前の名乗りを消さない。書き直した・書けなかった事は `mail-waiter.jsonl` に残す。t-6294）。名乗りが効いていない session（渡す hook を持たない。前の版で起こしたメンバーも）宛ての物も NATS に置かれ、その session の送る前の検査と `roster inbox` が、命令の結果に本文を出す（下）。
 
 **届き方**
 
@@ -450,7 +450,8 @@ CEO が答えるまでの長さを、命令が測れるようにする（t-2wz9�
 | `mail/waiters/<受け手の名>.noticed.jsonc` | 切れた待つ者を知らせた印（印の pid と始まった時刻・知らせた時刻・台帳の番号）。同じ印を 2 度知らせない。メンバーを閉じた時に消える |
 | `mail-rewait.jsonl` | 待ち直しの記録（時刻・受け手の名・待ち直した（`rewait`）かやめた（`stop`）か・続けて何回目か・session の id・待つ者の番号と始まった時刻・待った秒・限りの秒とどこから決めたか（`default`・`env`・`file`）） |
 | `mail/rewait/<受け手の名>.seconds`・`mail/rewait/<受け手の名>.count.jsonc` | 名ごとに待ち直しの限りを替える file（試し用。人が書いて、見終えたら消す。名は `mail/claims/` の file の名と同じ）と、続けて空いた待ち直しの数え |
-| `mail-ended.jsonl` | 届かないまま終わった物（id・受け手の名・渡せない・期限切れ・メンバーを閉じた） |
+| `mail-ended.jsonl` | 届かないまま終わった物（id・受け手の名・渡せない・期限切れ・メンバーを閉じた）。メンバーを閉じた物には、消す前の名乗りと待つ者の印の中身と、効いていたか（`seen`）を添える |
+| `mail-waiter.jsonl` | 待つ者と名乗りの記録（t-6294）。止める合図のほかで待つ者が終わった訳（名乗りが無い `no-claim`・受け手の名が作れない `no-name`・待つ者の始まりが読めない `no-start`・Claude Code が居ない `claude-gone`・印が替わった `replaced`）、手を止めた時の名乗りが書き直した（`claim-rewritten`）・書けなかった（`claim-no-pid`）、配りの口が応えない（`mailroom-error`。初めの 1 度と、その後は 10 度ごと。続いた数を添える）、hook の命令の誤り（`hook-error`）を、受け手の名・待つ者の番号・session の id と 1 行で残す。毎回の構えと、止める合図（作業を始めるたびに来る）での終わりは書かない |
 | `mail/expired-check.jsonc` | 期限切れを最後に判じた時刻（送る命令の時は、1 時間に 1 度だけ判じ直す） |
 | `mail/guarded/<受け手の名>.jsonc`・`mail-guard.jsonl` | guard が 1 度止めた渡した記録の行と、見送った回（下の「[guard](#guard)」） |
 
@@ -761,7 +762,7 @@ guard を呼ぶ hook（PreToolUse）の matcher は、`Bash|Monitor`（読むだ
 | SessionEnd | `roster castlist session-end`・`roster mail release`（Codex CLI は終わりの hook を 3 秒で切るので、timeout も 3 秒） |
 | PostToolUse（matcher `Bash`） | `roster mail gate` |
 | UserPromptSubmit | `roster mail prompt` |
-| Stop | `roster castlist codex-limit`（枠（5 時間・1 週）が尽きていないかを見る。timeout 5 秒）・`roster mail wait --cli codex`（裏で動かす。`async`・timeout 86400 秒） |
+| Stop | `roster castlist codex-limit`（枠（5 時間・1 週）が尽きていないかを見る。timeout 5 秒）・`roster mail claim --keep`（名乗りの抜けだけを書き直す）・`roster mail wait --cli codex`（裏で動かす。`async`・timeout 86400 秒） |
 
 - **ツールの名**: Codex CLI の hook は、shell の命令を `Bash`、file の書き替えを `apply_patch`（入力は patch の字だけで、書く先の path の欄が無い）、MCP のツールを `mcp__<server>__<ツール>` の名で渡す。guard は、shell の命令を Claude Code と同じに調べ、読むだけのメンバー（Staff Engineer メンバー・Auditor）では `apply_patch` と MCP のツールをみな止める。
 - **起こす引数**: 利用者の常駐（app-server）につながず（`--no-daemon`）、自分の場所を信頼の画面を出さずに信頼した folder として起こし、置き場の設定の MCP の server を名ごとに外し、囲いは `workspace-write`（書けるのは自分の場所と、roster の命令が書く状態の folder・台帳・ページの控え）、承認は聞かない（`never`）。置き場の設定の `notify`（回の終わりに呼ぶ外の命令）は、空の表で上書きして呼ばせない。roster が codex を呼ぶ引数の頭には、いつも切る機能の旗（`--disable`。常駐を勝手に起こす `daemon_auto_start`・画面やブラウザのツール・ほかの agent など）が付く。`unified_exec_tty` も切る: 動いている命令に字を流すツール（`write_stdin`）は PreToolUse の hook を通らないので、命令の入力を閉じたままにして、guard の見ない字を流せなくする。

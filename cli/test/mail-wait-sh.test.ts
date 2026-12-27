@@ -27,6 +27,9 @@ case "$*" in
     code=$(cat "$dir/rewait.code" 2>/dev/null || echo 2)
     if [ "$code" = 2 ]; then echo '待ち直しの字' >&2; fi
     exit "$code" ;;
+  *--left*)
+    cat > /dev/null
+    exit 0 ;;
   *--arm*)
     cat > "$dir/stdin.arm"
     # 本物の構える段と同じく、待つ者の印を、渡された pid で書く（arm.mark があれば、その字: 次の待つ命令が先に書き替えた形）。
@@ -242,6 +245,8 @@ describe('軽い待ち方（roster-mail-wait）', () => {
     expect((await done).code).toBe(0);
     await until(() => !alive(pid));
     expect(readFileSync(f.mark, 'utf8')).toBe('{"pid":999999}');
+    // 止める合図なしに終わったので、訳を待つ者の記録に残す（t-6294）。
+    expect(f.calls().filter(c => c.includes('--left'))).toEqual([expect.stringMatching(/^\/repo\/cli\/src\/cli\.ts mail wait --left replaced --waiter \d+$/)]);
   });
 
   test('Claude Code が居なくなったら、0 で終わる（印は消さない）', async () => {
@@ -255,6 +260,7 @@ describe('軽い待ち方（roster-mail-wait）', () => {
     expect((await done).code).toBe(0);
     await until(() => !alive(pid));
     expect(existsSync(f.mark)).toBe(true);
+    expect(f.calls().filter(c => c.includes('--left'))).toEqual([expect.stringContaining('mail wait --left claude-gone --waiter ')]);
   });
 
   test('配りの口が応えない間（11）は、間を空けて試し直し、起こさない', async () => {
@@ -265,6 +271,8 @@ describe('軽い待ち方（roster-mail-wait）', () => {
     expect(f.calls().filter(c => c.includes('--check'))).toHaveLength(2);
     // 1 度目の試し直しの間は 1 秒。
     expect(Date.now() - began).toBeGreaterThanOrEqual(1000);
+    // 応えない初めの 1 度を、待つ者の記録に残す（t-6294）。
+    expect(f.calls().filter(c => c.includes('--left'))).toEqual([expect.stringContaining('mail wait --left mailroom-error --count 1 --waiter ')]);
   });
 
   test('見直しの時が来たら、聞き直して見る（合図を取りこぼしても拾う）', async () => {
@@ -320,6 +328,7 @@ describe('軽い待ち方（roster-mail-wait）', () => {
     const f = fake({ arm: 10, checks: [1] });
     const { code } = await start(f).done;
     expect(code).toBe(0);
+    // Claude Code も印も替わっていないので、sh は終わりの記録を書かない（名乗りが効かずに終わったなら、見る段の node が書く。t-6294 review-4 の指摘 3）。
     expect(f.calls()).toHaveLength(2);
   });
 
@@ -365,6 +374,8 @@ describe('軽い待ち方（roster-mail-wait）', () => {
       expect(after.some(c => c.includes('--check'))).toBe(false);
       child.kill('SIGTERM');
       expect((await done).code).toBe(0);
+      // 誤りは初めの 1 度だけ残し（2 度目は 10 度ごとに当たらない）、止める合図での終わりは残さない（t-6294）。
+      expect(f.calls().filter(c => c.includes('--left'))).toEqual([expect.stringContaining('--left mailroom-error --count 1 ')]);
     });
 
     test('待ち直す段が 13（箱に取れない物）なら、見る段へ進み、見張りは待ち直しの時で切り上げない（review-3 の指摘 3）', async () => {
