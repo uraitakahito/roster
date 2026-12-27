@@ -8,7 +8,7 @@ import { claimNamed, newestWrite, waiterFile, type Claim, type WaiterMark } from
 import type { Mailroom, Recipient, Stored } from '../mailroom/types.ts';
 import { TPM_PARTY } from '../party.ts';
 import { isTpmRole } from '../protocol.ts';
-import { allRoles, sweepsOrg, teamTpmOf, type RoleRecord } from '../roster.ts';
+import { allRoles, isRepoMember, isStaffKey, sweepsOrg, teamTpmOf, type RoleRecord } from '../roster.ts';
 import { keyOf, rowKeyOf } from '../self.ts';
 import type { SessionRecord } from './castlist.ts';
 import { nameOfRole } from './mail.ts';
@@ -190,6 +190,19 @@ async function look(ctx: Context, options: { sweep: boolean }): Promise<string[]
   return out;
 }
 
+/**
+ * 受け手を閉じて起こし直す手の字（roster assign が断る Key に合わせる。PR C の review-8）。Staff Engineer メンバーは課題の Key で起こし直し、
+ * repo のメンバーは Tech Lead メンバーが起こし直す（TPM 側の命令では打てない）。
+ */
+function relaunchHand(role: RoleRecord): string {
+  if (isStaffKey(role.key)) {
+    const subject = role.subject ?? role.key.replace(/\.staff$/, '');
+    return `受け手を閉じて起こし直す（roster close ${role.key} → roster assign ${subject} --role staff-engineer。返していない頼みは起こし直しが渡し直す）`;
+  }
+  if (isRepoMember(role)) return `${role.subject ?? ''} の Tech Lead メンバーに、受け手を閉じて起こし直すよう伝える（roster notify ${role.subject ?? ''}。repo のメンバーを起こすのは roster member）`;
+  return `受け手を閉じて起こし直す（roster close ${role.key} → roster assign ${role.key} --role ${role.role}）`;
+}
+
 /** 1 通の事実の字を作り、まだ台帳に無ければ書く（n があれば、もう書いてある）。台帳の番号と、命令の結果に出す行を返す。 */
 async function noticeStale(ctx: Context, m: Stored, role: RoleRecord | undefined, tpmSide: boolean, written: number | undefined, n: number | undefined): Promise<{ n: number, text: string }> {
   const who = tpmSide ? (role === undefined ? 'TPM メンバー' : `${role.title}（TPM 側）`) : role?.key ?? m.to;
@@ -198,9 +211,7 @@ async function noticeStale(ctx: Context, m: Stored, role: RoleRecord | undefined
   const alive = mark !== undefined && mark.started !== '' && ctx.procs.startedAt(mark.pid) === mark.started;
   const claimed = claimNamed(ctx, m.to) !== undefined;
   const idle = written === undefined ? '手を動かしているかは見ていない（会話の記録の path を引けない）' : `会話の記録は ${Math.floor((ctx.now().getTime() - written) / 60_000)} 分動いていない`;
-  const hand = role === undefined || tpmSide
-    ? ''
-    : `手: 受け手を閉じて起こし直す（roster close ${role.key} → roster assign ${role.key} --role ${role.role}）${claimed ? '。名乗りが効いているので、受け手の居場所で人が 1 行打っても渡る' : ''}。`;
+  const hand = role === undefined || tpmSide ? '' : `手: ${relaunchHand(role)}${claimed ? '。名乗りが効いているので、受け手の居場所で人が 1 行打っても渡る' : ''}。`;
   const facts = `${who} 宛ての【${heading ?? '?'}】（${m.from} から。${m.at} に送った。id ${m.id}）が ${minutesSince(ctx, m.at)} 分届いていない。${alive ? '待つ者は居るが渡せていない' : '待つ者が居ない'}・${idle}。${hand}`;
   if (n !== undefined) return { n, text: `届かない頼み: ${facts}台帳 #${n}（書き済み）` };
   const marks = sameKeyMarks(ctx, m.to);

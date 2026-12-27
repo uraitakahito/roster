@@ -193,6 +193,19 @@ describe('名簿と頼みの一覧に出す', () => {
     expect((await roles(later(w.tpm, 14 * MIN))).find(l => l.startsWith('- t-x7k2'))).not.toContain('届いていない');
   });
 
+  test('起こし直しの手の字は、roster assign が受ける形にする（Staff は課題の Key・repo のメンバーは Tech Lead へ。PR C の review-8）', async () => {
+    const w = await natsWorld();
+    const row = { cwd: '/w', addDirs: [], model: 'm', effort: 'e', permissionMode: 'bypassPermissions' };
+    writeRole(w.tpm, { key: staffKey('t-x7k2'), role: 'staff-engineer', title: 'レビュー t-x7k2', address: 'file:9', subject: 't-x7k2', ...row });
+    writeRole(w.tpm, { key: 't-l1.web', role: 'software-engineer', title: 'SWE t-l1.web', address: 'file:8', subject: 't-l1', ...row });
+    const room = await w.tpm.mailroom();
+    await room.put({ id: 's-1', from: 'SWE', to: 't-x7k2_2estaff', text: '【ask-review】', labels: { heading: 'ask-review' } });
+    await room.put({ id: 'r-1', from: 'Tech Lead', to: 't-l1_2eweb', text: '【brief】', labels: { heading: 'brief' } });
+    const out = await staleMail(later(w.tpm, 16 * MIN), { sweep: true });
+    expect(out.find(l => l.includes('id s-1'))).toContain('手: 受け手を閉じて起こし直す（roster close t-x7k2.staff → roster assign t-x7k2 --role staff-engineer。返していない頼みは起こし直しが渡し直す）。');
+    expect(out.find(l => l.includes('id r-1'))).toContain('手: t-l1 の Tech Lead メンバーに、受け手を閉じて起こし直すよう伝える（roster notify t-l1。repo のメンバーを起こすのは roster member）。');
+  });
+
   test('roster review list の「まだ」を、頼みの id が受け箱に残っていれば「届いていない・M 分」にする', async () => {
     const w = await natsWorld();
     await (await w.tpm.mailroom()).put({ id: 'ask-1', from: 'SWE', to: 't-x7k2_2estaff', text: '【ask-review】', labels: {} });
