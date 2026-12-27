@@ -607,9 +607,11 @@ describe('Archify が起こす Chrome（keychain の旗）', () => {
   const WATCH = 0.2;
   /** 偽の Chrome（pid を file に書き、止められるまで居る）と、その起こし役を置く。 */
   function fakeChrome(name: string, body = 'while :; do sleep 1; done'): { shim: string, pidFile: string, profile: string } {
-    const dir = temp(name);
+    // path に空白を入れて、起こし役の引用と command line の照らしが崩れないのも見る（review-4 の提案。' の引用は上の試験で見る）。
+    const dir = join(temp(name), 'my dir');
+    mkdirSync(dir);
     const pidFile = join(dir, 'pid');
-    const chrome = join(dir, 'chrome');
+    const chrome = join(dir, 'Google Chrome');
     writeFileSync(chrome, `#!/bin/sh\necho "$$" > '${pidFile}'\n${body}\n`, { mode: 0o755 });
     const shim = join(dir, 'roster-chrome');
     writeFileSync(shim, chromeShim(chrome, WATCH), { mode: 0o755 });

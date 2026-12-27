@@ -127,7 +127,8 @@ export function chromeShim(chrome: string, watchSeconds = SHIM_WATCH_SECONDS): s
     '  kill -TERM "$self"',
     '  i=0',
     '  while [ "$i" -lt 10 ] && kill -0 "$self"; do sleep 0.5; i=$((i + 1)); done',
-    '  kill -KILL "$self"',
+    // SIGTERM の待ちの間に Chrome が終わり pid が使い回されうるので、SIGKILL の前にも起きた時刻を照らす（review-4）。
+    '  [ "$(ps -o lstart= -p "$self")" = "$started" ] && kill -KILL "$self"',
     ') &',
     `exec ${quote(chrome)} ${KEYCHAIN_SAFE_FLAGS.join(' ')} "$@"`,
     '',
