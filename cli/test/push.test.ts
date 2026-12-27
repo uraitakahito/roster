@@ -1,7 +1,7 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
+import { dirname, join } from 'node:path';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import { gitReason, parsePushChecks, push, PUSH_EXIT, PUSH_LOG, pushRetryable, type PushRecord } from '../src/commands/push.ts';
 import type { Context } from '../src/context.ts';
 import { exec } from '../src/exec.ts';
@@ -745,5 +745,102 @@ describe('重い確かめの重なりを待つ（t-7pju）', () => {
       },
     });
     expect(res.code).toBe(PUSH_EXIT.pushed);
+  });
+});
+
+describe('共有の target の前に source を touch する（t-7je3）', () => {
+  const OLD = new Date('2000-01-01T00:00:00Z');
+  const KEYS = ['CARGO_TARGET_DIR', 'CARGO_BUILD_TARGET_DIR'] as const;
+  const kept: Partial<Record<(typeof KEYS)[number], string>> = {};
+  beforeEach(() => {
+    for (const k of KEYS) {
+      kept[k] = process.env[k];
+      delete process.env[k];
+    }
+  });
+  afterEach(() => {
+    for (const k of KEYS) {
+      if (kept[k] === undefined) delete process.env[k];
+      else process.env[k] = kept[k];
+    }
+  });
+
+  /** 追われた a.txt と、追われていない u.txt の時刻を古くした repo。 */
+  function aged(checks: unknown[]): Repo {
+    const r = repo(checks);
+    writeFileSync(join(r.work, 'u.txt'), 'u\n');
+    for (const f of ['a.txt', 'u.txt', '.claude/roles/config.jsonc']) utimesSync(join(r.work, f), OLD, OLD);
+    return r;
+  }
+  const mtime = (r: Repo, f: string): number => statSync(join(r.work, f)).mtimeMs;
+  const outside = (): string => join(mkdtempSync(join(tmpdir(), 'roster-shared-target-')), 'target');
+
+  test('roster push の環境の CARGO_TARGET_DIR が worktree の外なら、確かめの前に追われた file をみな touch し、1 行と記録を出す', () => {
+    const r = aged([{ name: 'one', run: PASS }]);
+    const dir = outside();
+    process.env.CARGO_TARGET_DIR = dir;
+    const res = push(r.ctx, { cwd: r.work });
+    expect(res.code).toBe(PUSH_EXIT.pushed);
+    expect(mtime(r, 'a.txt')).toBeGreaterThan(OLD.getTime());
+    expect(mtime(r, '.claude/roles/config.jsonc')).toBeGreaterThan(OLD.getTime());
+    // 追われていない file は触らない。
+    expect(mtime(r, 'u.txt')).toBe(OLD.getTime());
+    const out = res.lines.join('\n');
+    expect(out).toContain('touch した: 追われた file 2 つ');
+    expect(out).toContain('確かめ one');
+    // touch の行は、確かめの行より先に出る。
+    expect(out.indexOf('touch した')).toBeLessThan(out.indexOf('通った: one'));
+    expect(r.records().at(-1)?.touched).toEqual({ files: 2, skipped: 0, targetDirs: [realpathSync(dirname(dir)) + '/target'], checks: ['one'] });
+  });
+
+  test('確かめの env の値が外なら touch する（環境に無くても）。CARGO_BUILD_TARGET_DIR も見る', () => {
+    const r = aged([{ name: 'in', run: PASS }, { name: 'out', run: PASS, env: { CARGO_BUILD_TARGET_DIR: outside() } }]);
+    const res = push(r.ctx, { cwd: r.work });
+    expect(res.code).toBe(PUSH_EXIT.pushed);
+    expect(mtime(r, 'a.txt')).toBeGreaterThan(OLD.getTime());
+    expect(r.records().at(-1)?.touched?.checks).toEqual(['out']);
+  });
+
+  test('worktree の内（相対の値・symlink を通した path）・値が無い・空なら touch しない', () => {
+    const link = join(mkdtempSync(join(tmpdir(), 'roster-link-')), 'w');
+    for (const value of [undefined, '', 'target', '../work/target', 'LINK']) {
+      const r = aged([{ name: 'one', run: PASS }]);
+      if (value === 'LINK') symlinkSync(r.work, link);
+      if (value !== undefined) process.env.CARGO_TARGET_DIR = value === 'LINK' ? join(link, 'target') : value;
+      const res = push(r.ctx, { cwd: r.work });
+      expect(res.code, String(value)).toBe(PUSH_EXIT.pushed);
+      expect(mtime(r, 'a.txt'), String(value)).toBe(OLD.getTime());
+      expect(res.lines.join('\n')).not.toContain('touch した');
+      expect(r.records().at(-1)?.touched).toBeUndefined();
+    }
+  });
+
+  test('submodule の中の追われた file も touch する', () => {
+    const sub = repo();
+    const r = aged([{ name: 'one', run: PASS }]);
+    sh(r.work, '-c', 'protocol.file.allow=always', 'submodule', 'add', '--quiet', sub.remote, 'sub');
+    sh(r.work, 'commit', '--quiet', '-m', 'sub');
+    utimesSync(join(r.work, 'sub', 'a.txt'), OLD, OLD);
+    process.env.CARGO_TARGET_DIR = outside();
+    const res = push(r.ctx, { cwd: r.work });
+    expect(res.code).toBe(PUSH_EXIT.pushed);
+    expect(mtime(r, 'sub/a.txt')).toBeGreaterThan(OLD.getTime());
+    // .gitmodules・a.txt・config.jsonc と、submodule の a.txt・config.jsonc。gitlink の folder は数えない。
+    expect(r.records().at(-1)?.touched).toMatchObject({ files: 5 });
+  });
+
+  test('断る push と、確かめを流さない push（--no-checks）では touch しない', () => {
+    const r = aged([{ name: 'one', run: PASS }]);
+    process.env.CARGO_TARGET_DIR = outside();
+    writeFileSync(join(r.work, 'a.txt'), 'dirty\n');
+    utimesSync(join(r.work, 'a.txt'), OLD, OLD);
+    utimesSync(join(r.work, '.claude/roles/config.jsonc'), OLD, OLD);
+    expect(push(r.ctx, { cwd: r.work }).code).toBe(PUSH_EXIT.error);
+    expect(mtime(r, '.claude/roles/config.jsonc')).toBe(OLD.getTime());
+
+    const n = repo();
+    utimesSync(join(n.work, 'a.txt'), OLD, OLD);
+    expect(push(n.ctx, { cwd: n.work, noChecks: '試し' }).code).toBe(PUSH_EXIT.pushed);
+    expect(mtime(n, 'a.txt')).toBe(OLD.getTime());
   });
 });
