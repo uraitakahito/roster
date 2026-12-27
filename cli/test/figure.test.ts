@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -7,7 +7,7 @@ import { describe, expect, test, vi } from 'vitest';
 import { figureDraft, figureEmbed, figureGuide, figureId, figureName, figureShot, figureSetup, figureSourceHash, figureSvg, figureValidate, isPlacementFix, outOf } from '../src/commands/figure.ts';
 import type { Context } from '../src/context.ts';
 import type { Exec, ExecResult } from '../src/exec.ts';
-import { archifyBin, archifyHome, archifyVersion, chromeShim } from '../src/figure/archify.ts';
+import { archifyBin, archifyHome, archifyVersion, chromeShim, SHIM_WATCH_SECONDS } from '../src/figure/archify.ts';
 import { flawLine, readFlaws } from '../src/figure/check.ts';
 import { fitFigure, scaleOf, textWidth, viewBoxOf } from '../src/figure/fit.ts';
 import { tidySvg, wrapText } from '../src/figure/tidy.ts';
@@ -577,6 +577,130 @@ describe('Archify が起こす Chrome（keychain の旗）', () => {
     const [pid, ...args] = readFileSync(log, 'utf8').trimEnd().split('\n');
     expect(Number(pid)).toBe(child.pid);
     expect(args).toEqual(['--use-mock-keychain', '--password-store=basic', '--remote-debugging-pipe', 'a b']);
+  });
+
+  /** pid の process が居るか。 */
+  const alive = (pid: number): boolean => {
+    try {
+      process.kill(pid, 0);
+      return true;
+    }
+    catch {
+      return false;
+    }
+  };
+  /** 当てた物が undefined でなくなるまで待つ（ms まで）。 */
+  async function waitFor<T>(look: () => T | undefined, ms: number): Promise<T | undefined> {
+    for (let waited = 0; waited <= ms; waited += 100) {
+      const found = look();
+      if (found !== undefined) return found;
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    return undefined;
+  }
+  /** command line に字を持つ process の pid（自分は除く）。 */
+  const pidsWith = (text: string): number[] => {
+    const r = spawnSync('pgrep', ['-f', '--', text], { encoding: 'utf8' });
+    return r.stdout.split('\n').map(Number).filter(pid => Number.isInteger(pid) && pid > 0 && pid !== process.pid);
+  };
+  /** 試験の見張りの間（秒）。本物の 2 秒より短くして、待つ長さを詰める（review-1 の指摘 7）。 */
+  const WATCH = 0.2;
+  /** 偽の Chrome（pid を file に書き、止められるまで居る）と、その起こし役を置く。 */
+  function fakeChrome(name: string, body = 'while :; do sleep 1; done'): { shim: string, pidFile: string, profile: string } {
+    const dir = temp(name);
+    const pidFile = join(dir, 'pid');
+    const chrome = join(dir, 'chrome');
+    writeFileSync(chrome, `#!/bin/sh\necho "$$" > '${pidFile}'\n${body}\n`, { mode: 0o755 });
+    const shim = join(dir, 'roster-chrome');
+    writeFileSync(shim, chromeShim(chrome, WATCH), { mode: 0o755 });
+    return { shim, pidFile, profile: join(dir, 'archify-visual-check-profile-x') };
+  }
+  const readPid = (file: string): number | undefined => {
+    const pid = existsSync(file) ? Number(readFileSync(file, 'utf8').trim()) : Number.NaN;
+    return Number.isInteger(pid) && pid > 0 ? pid : undefined;
+  };
+  const sleep = (ms: number): Promise<void> => new Promise(resolve => setTimeout(resolve, ms));
+  /** Archify の代わりの親（起こし役を子で起こして待つ sh）を起こし、偽の Chrome の pid を返す。 */
+  async function launch(shim: string, profile: string): Promise<{ parent: ReturnType<typeof spawn>, pid: number | undefined }> {
+    const parent = spawn('/bin/sh', ['-c', '"$0" "$1" & wait', shim, `--user-data-dir=${profile}`], { stdio: 'ignore' });
+    return { parent, pid: await waitFor(() => readPid(join(shim, '..', 'pid')), 10_000) };
+  }
+
+  test('script は見張りを持つ（親の替わりで止める・pid の使い回しを見る・合図と fd を外す）', () => {
+    const body = chromeShim('/x/chrome');
+    expect(body).toContain(`sleep ${String(SHIM_WATCH_SECONDS)}`);
+    expect(body).toContain('started=$(ps -o lstart= -p "$self")');
+    expect(body).toContain('trap \'\' INT HUP');
+    expect(body).toContain('exec </dev/null >/dev/null 2>&1 3>&- 4>&-');
+    expect(body).toContain(`*'/x/chrome'*"--user-data-dir=$profile"*) ;;`);
+  });
+
+  test('起こした親（Archify）が殺されて Chrome が残ったら、見張りが止める（t-qsn6）', async () => {
+    const { shim, profile } = fakeChrome('shim-orphan');
+    const { parent, pid } = await launch(shim, profile);
+    expect(pid).toBeDefined();
+    if (pid === undefined) return;
+    try {
+      // 親が居る間は止めない。
+      await sleep(WATCH * 5 * 1000);
+      expect(alive(pid)).toBe(true);
+      parent.kill('SIGKILL');
+      expect(await waitFor(() => alive(pid) ? undefined : true, 20_000)).toBe(true);
+    }
+    finally {
+      if (alive(pid)) process.kill(pid, 'SIGKILL');
+    }
+  });
+
+  test('親が替わっても、command line が起こした Chrome と違う（pid の使い回しの形）なら止めない', async () => {
+    // 偽の Chrome が別の命令に替わる（Chrome の path も profile も command line から消える）。
+    const { shim, profile } = fakeChrome('shim-reuse', 'exec sleep 30');
+    const { parent, pid } = await launch(shim, profile);
+    expect(pid).toBeDefined();
+    if (pid === undefined) return;
+    try {
+      parent.kill('SIGKILL');
+      await sleep(WATCH * 10 * 1000 + 1000);
+      expect(alive(pid)).toBe(true);
+    }
+    finally {
+      if (alive(pid)) process.kill(pid, 'SIGKILL');
+    }
+  });
+
+  test('Chrome が普通に終われば、見張りも終わる（残らない）', async () => {
+    const { shim, pidFile } = fakeChrome('shim-done', 'exit 0');
+    const child = spawn(shim, [], { stdio: 'ignore' });
+    await new Promise(resolve => child.on('exit', resolve));
+    expect(readPid(pidFile)).toBe(child.pid);
+    // 見張りは起こし役の script の写し（command line に起こし役の path がある）。
+    expect(await waitFor(() => pidsWith(shim).length === 0 ? true : undefined, 10_000)).toBe(true);
+  });
+
+  test('見張りは Archify の pipe と標準の出入りを持たない（Chrome が終われば、すぐみな閉じる。review-1 の指摘 4）', async () => {
+    const { shim } = fakeChrome('shim-fds', 'exit 0');
+    // 見張りの間を長くして、見張りが fd を持っていれば閉じが遅れる形にする。
+    writeFileSync(shim, chromeShim(join(shim, '..', 'chrome'), 30), { mode: 0o755 });
+    const child = spawn(shim, [], { stdio: ['ignore', 'pipe', 'pipe', 'pipe', 'pipe'] });
+    const closed = [1, 2, 3, 4].map(fd => new Promise<void>((resolve) => {
+      const stream = child.stdio[fd] as NodeJS.ReadableStream | null;
+      if (stream === null) {
+        resolve();
+        return;
+      }
+      stream.on('data', () => undefined);
+      stream.on('close', () => resolve());
+    }));
+    try {
+      await new Promise(resolve => child.on('exit', resolve));
+      // 見張りが fd を持っていれば、30 秒の眠りの間は閉じない。5 秒で見切る。
+      const all = await Promise.race([Promise.all(closed).then(() => true), sleep(5_000).then(() => false)]);
+      expect(all).toBe(true);
+    }
+    finally {
+      // 見張りは 30 秒眠っているので、ここで消す。
+      for (const pid of pidsWith(shim)) process.kill(pid, 'SIGKILL');
+    }
   });
 });
 

@@ -84,14 +84,58 @@ export function setupArchify(ctx: Context): string[] {
   return [`置いた: Archify ${version.tag}（commit ${version.commit.slice(0, 8)}・${home}）`];
 }
 
-/** 起こし役の script の中身: Chrome を keychain に触らない旗つきで起こす。exec で Chrome に替わる（Archify が渡す pipe の fd と、止める signal を Chrome がじかに受けるため）。 */
-export function chromeShim(chrome: string): string {
+/** 起こし役の見張りが、Chrome の親を見直す間（秒）。 */
+export const SHIM_WATCH_SECONDS = 2;
+
+/**
+ * 起こし役の script の中身: Chrome を keychain に触らない旗つきで起こす。exec で Chrome に替わる（Archify が渡す pipe の fd と、止める signal を Chrome がじかに受けるため）。
+ * exec の前に、裏の見張りを 1 つ起こす（t-qsn6。台帳 #2723）。Archify は自分が終わる時にしか Chrome を止めない（close()）。Archify の側の
+ * visual-check の Chrome が、親の居ない孤児で 9 時間残った（道筋は分かっていない。手元で Archify の node を kill -9 した時は、Chrome は pipe の閉じで終わった）。
+ * 見張りは、Chrome（exec の後も起こし役と同じ pid）の親が起こした Archify のままかを watchSeconds 秒おきに見て、Chrome が居なくなれば終わり、
+ * 親が替われば（訳は問わず、孤児になった）止める（SIGTERM、5 秒で居なければ SIGKILL）。
+ * 止める前に、pid の使い回しでないかを見る: exec の前に控えた起きた時刻（ps の lstart。exec でも変わらない）が同じで、command line に Chrome の path と、
+ * 渡された --user-data-dir の値がある時だけ止める（同じ起こし役から起きた、ほかのメンバーの Chrome を止めない。review-1 の指摘 2）。
+ * 見張りは、Archify の pipe（fd 3・4）と標準の出入りを閉じてから動く（Archify と roster が pipe の終わりを待つのを遅らせない。review-1 の指摘 4）。
+ * group への SIGINT・SIGHUP は受けない（Ctrl-C・terminal の閉じで、見張りだけ先に死なない。review-1 の指摘 6）。
+ * profile の folder は消さない（Archify の作った一時の folder。残った物は TPM 側の見回りが片付ける）。
+ */
+export function chromeShim(chrome: string, watchSeconds = SHIM_WATCH_SECONDS): string {
   const quote = (s: string): string => `'${s.replace(/'/g, `'\\''`)}'`;
-  return `#!/bin/sh\n# roster が Archify に渡す Chrome の起こし役（cli/src/figure/archify.ts の runArchify が書く。手で直さない）。\nexec ${quote(chrome)} ${KEYCHAIN_SAFE_FLAGS.join(' ')} "$@"\n`;
+  return [
+    '#!/bin/sh',
+    '# roster が Archify に渡す Chrome の起こし役（cli/src/figure/archify.ts の runArchify が書く。手で直さない）。',
+    '# 裏の見張り: 起こした Archify が居なくなって Chrome が残ったら止める（t-qsn6）。',
+    'parent=$PPID',
+    'self=$$',
+    'started=$(ps -o lstart= -p "$self")',
+    'profile=',
+    'for a in "$@"; do case "$a" in --user-data-dir=*) profile=${a#--user-data-dir=} ;; esac; done',
+    '(',
+    '  trap \'\' INT HUP',
+    '  exec </dev/null >/dev/null 2>&1 3>&- 4>&-',
+    '  while :; do',
+    `    sleep ${String(watchSeconds)}`,
+    '    now=$(ps -o ppid= -p "$self" | tr -d \' \')',
+    '    [ -n "$now" ] || exit 0',
+    '    [ "$now" = "$parent" ] || break',
+    '  done',
+    '  [ -n "$started" ] && [ "$(ps -o lstart= -p "$self")" = "$started" ] || exit 0',
+    '  case "$(ps -ww -o command= -p "$self")" in',
+    `    *${quote(chrome)}*"--user-data-dir=$profile"*) ;;`,
+    '    *) exit 0 ;;',
+    '  esac',
+    '  kill -TERM "$self"',
+    '  i=0',
+    '  while [ "$i" -lt 10 ] && kill -0 "$self"; do sleep 0.5; i=$((i + 1)); done',
+    '  kill -KILL "$self"',
+    ') &',
+    `exec ${quote(chrome)} ${KEYCHAIN_SAFE_FLAGS.join(' ')} "$@"`,
+    '',
+  ].join('\n');
 }
 
 /**
- * Archify の export-svg・finalize・visual-check が起こす Chrome の起こし役を、Archify の folder に置いて path を返す（中身が違えば書き直す）。
+ * Archify の finalize（browser-check）・visual-check が起こす Chrome の起こし役を、Archify の folder に置いて path を返す（中身が違えば書き直す）。
  * Archify は Chrome を keychain に触らない旗なしで起こすので（macOS の keychain のダイアログが出うる。台帳 #402〜#404）、ARCHIFY_CHROME にこれを渡す。
  * roster chrome と同じ選び（$ROSTER_CHROME・既定の在り処）の Chrome が無ければ undefined（Archify が自分で探す。Chrome の無い CI など）。
  */
