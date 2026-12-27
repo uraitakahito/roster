@@ -123,6 +123,11 @@ export interface BoardSettings {
   fourKeysUrl?: string
   /** actions-stopwatch の聞く先（`actions-stopwatch-url`。同じ）。 */
   actionsStopwatchUrl?: string
+  /**
+   * 現況の紋の看板に描く GitHub の mark の SVG（`github-mark.svg`）を置いた手元の folder（`github-mark-dir`。絶対の path。t-c53r）。
+   * 在る時だけ、画面のサーバーに読むだけで mount する（setup.ts の boardRun。無ければ渡さず、注を出す）。
+   */
+  githubMarkDir?: string
 }
 
 /** 設定の file 1 つ（`.claude/roles/` の config）を読んだ物。書かない欄は既定で埋める。 */
@@ -347,11 +352,13 @@ function castlistFrameField(value: unknown, configFile: string): Pick<FileConfig
 }
 
 // four-keys-url は古い欄（lightboard 1.17.0 から渡さない。AI-114）。消すと、設定と roster の版を揃えて替える順の縛りが出て戻しも難しくなるので、受ける。
-const BOARD_FIELDS = ['exchanges-since', 'four-keys-url', 'actions-stopwatch-url'];
+const BOARD_FIELDS = ['exchanges-since', 'four-keys-url', 'actions-stopwatch-url', 'github-mark-dir'];
 /** 秒までの UTC の時刻（画面のサーバーが受ける形）。 */
 const BOARD_SINCE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
 /** container の中から container の名で引く URL（`http://actions-stopwatch.box:8809` など。host の 127.0.0.1 は、container の中では container 自身）。口は要る（lightboard が起きる時に、口の無い・範囲の外の URL を断る）。 */
 const BOARD_URL = /^http:\/\/[a-z0-9][a-z0-9.-]*\.box:(\d{1,5})$/;
+/** 手元の folder の絶対の path（container の -v の字に入れられる物）。 */
+const BOARD_DIR = /^\/[^:,\n\r]*$/;
 
 /** 暦に在る時刻か（Date.parse は 2 月 30 日・24 時を次へ繰り上げて通すので、UTC に戻して元の字と比べる。画面のサーバーは起きる時に、暦に無い時刻を断る。t-5f7p の review-8 の指摘 1）。 */
 function onCalendar(since: string): boolean {
@@ -362,7 +369,7 @@ function onCalendar(since: string): boolean {
 /** board の欄。書いた欄だけを返す。 */
 function boardField(value: unknown, configFile: string): Pick<FileConfig, 'board'> {
   if (value === undefined) return {};
-  const shape = `${configFile} の board は { "exchanges-since": "<UTC の時刻>", "four-keys-url": "<URL>", "actions-stopwatch-url": "<URL>" } の形にしてください（書く欄だけ）`;
+  const shape = `${configFile} の board は { "exchanges-since": "<UTC の時刻>", "four-keys-url": "<URL>", "actions-stopwatch-url": "<URL>", "github-mark-dir": "<folder の絶対の path>" } の形にしてください（書く欄だけ）`;
   if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new TpmError(shape);
   const fields = value as Record<string, unknown>;
   const unknown = Object.keys(fields).filter(k => !BOARD_FIELDS.includes(k));
@@ -378,11 +385,17 @@ function boardField(value: unknown, configFile: string): Pick<FileConfig, 'board
   };
   const fourKeysUrl = url('four-keys-url');
   const actionsStopwatchUrl = url('actions-stopwatch-url');
+  const markDir = fields['github-mark-dir'];
+  // container の -v に `<folder>:<中>:ro` で渡すので、`:`・`,` と改行を断る（~ は shell を通さないので開かない）。
+  // / だけ・.. の段・後ろの空白は、写し間違いで広い folder を見せうるので断る（review-17 の提案 4）。
+  const wide = (dir: string): boolean => dir === '/' || dir.split('/').includes('..') || /\s$/.test(dir);
+  if (markDir !== undefined && (typeof markDir !== 'string' || !BOARD_DIR.test(markDir) || wide(markDir))) throw new TpmError(`${configFile} の board の github-mark-dir は / で始まる folder の絶対の path（~ は使えない。: と , と改行を含めない。/ だけ・.. の段・後ろの空白も断る）にしてください`);
   return {
     board: {
       ...(typeof since === 'string' ? { exchangesSince: since } : {}),
       ...(fourKeysUrl === undefined ? {} : { fourKeysUrl }),
       ...(actionsStopwatchUrl === undefined ? {} : { actionsStopwatchUrl }),
+      ...(typeof markDir === 'string' ? { githubMarkDir: markDir } : {}),
     },
   };
 }
