@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, realpathSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
 import { gitReason, parsePushChecks, push, PUSH_EXIT, PUSH_LOG, pushRetryable, type PushRecord } from '../src/commands/push.ts';
 import type { Context } from '../src/context.ts';
 import { exec } from '../src/exec.ts';
@@ -14,10 +14,16 @@ vi.setConfig({ testTimeout: PROCESS_TIMEOUT });
 // 実の git で、一時の folder に bare の remote と clone を作って試す（roster push は git と確かめの命令を実に打つ）。
 const saved: Record<string, string | undefined> = {};
 const GIT_ENV = { GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.invalid', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.invalid', GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' };
+// 流す人の環境の共有の target（CARGO_TARGET_DIR など）を確かめに渡さない（渡ると touch の 1 行が混ざり、touch しない試験が落ちる。t-7je3 の review-1 の指摘 3）。
+const CARGO_KEYS = ['CARGO_TARGET_DIR', 'CARGO_BUILD_TARGET_DIR'] as const;
 beforeAll(() => {
   for (const [k, v] of Object.entries(GIT_ENV)) {
     saved[k] = process.env[k];
     process.env[k] = v;
+  }
+  for (const k of CARGO_KEYS) {
+    saved[k] = process.env[k];
+    delete process.env[k];
   }
 });
 afterAll(() => {
@@ -750,19 +756,9 @@ describe('重い確かめの重なりを待つ（t-7pju）', () => {
 
 describe('共有の target の前に source を touch する（t-7je3）', () => {
   const OLD = new Date('2000-01-01T00:00:00Z');
-  const KEYS = ['CARGO_TARGET_DIR', 'CARGO_BUILD_TARGET_DIR'] as const;
-  const kept: Partial<Record<(typeof KEYS)[number], string>> = {};
-  beforeEach(() => {
-    for (const k of KEYS) {
-      kept[k] = process.env[k];
-      delete process.env[k];
-    }
-  });
+  // 試験の中で置いた値を、次の試験に残さない（流す人の値は、file の頭の beforeAll で外してある）。
   afterEach(() => {
-    for (const k of KEYS) {
-      if (kept[k] === undefined) delete process.env[k];
-      else process.env[k] = kept[k];
-    }
+    for (const k of CARGO_KEYS) delete process.env[k];
   });
 
   /** 追われた a.txt と、追われていない u.txt の時刻を古くした repo。 */
@@ -779,9 +775,11 @@ describe('共有の target の前に source を touch する（t-7je3）', () =>
     const r = aged([{ name: 'one', run: PASS }]);
     const dir = outside();
     process.env.CARGO_TARGET_DIR = dir;
+    // 時刻は実の時計で取る（試験の周りの ctx.now は 2026-11-20 に止まっているので、それで打つと作り済みより古くなる。review-1 の指摘 4）。
+    const start = Math.floor(Date.now() / 1000) * 1000;
     const res = push(r.ctx, { cwd: r.work });
     expect(res.code).toBe(PUSH_EXIT.pushed);
-    expect(mtime(r, 'a.txt')).toBeGreaterThan(OLD.getTime());
+    expect(mtime(r, 'a.txt')).toBeGreaterThanOrEqual(start);
     expect(mtime(r, '.claude/roles/config.jsonc')).toBeGreaterThan(OLD.getTime());
     // 追われていない file は触らない。
     expect(mtime(r, 'u.txt')).toBe(OLD.getTime());
@@ -799,6 +797,36 @@ describe('共有の target の前に source を touch する（t-7je3）', () =>
     expect(res.code).toBe(PUSH_EXIT.pushed);
     expect(mtime(r, 'a.txt')).toBeGreaterThan(OLD.getTime());
     expect(r.records().at(-1)?.touched?.checks).toEqual(['out']);
+  });
+
+  test('touch は初めの確かめの待ちが済んだ後にする（待つ間にほかの worktree が同じ target を組んでも、作り済みより新しくなる。review-1 の指摘 1）', () => {
+    const r = aged([{ name: 'one', run: PASS }]);
+    const w = r.w as World;
+    w.procs.listed = Array.from({ length: 2 }, (_, i) => ({ pid: 9000 + i, ppid: 1, args: 'vitest run' }));
+    process.env.CARGO_TARGET_DIR = outside();
+    let duringWait: number | undefined;
+    let wokeAt = 0;
+    const res = push(r.ctx, {
+      cwd: r.work,
+      waitSleep: (ms) => {
+        w.pass(ms);
+        duringWait = mtime(r, 'a.txt');
+        wokeAt = Math.floor(Date.now() / 1000) * 1000;
+        w.procs.listed = [];
+      },
+    });
+    expect(res.code).toBe(PUSH_EXIT.pushed);
+    expect(duringWait).toBe(OLD.getTime());
+    expect(mtime(r, 'a.txt')).toBeGreaterThanOrEqual(wokeAt);
+  });
+
+  test('確かめの env と環境を runCheck と同じに重ねてから引く（確かめの CARGO_TARGET_DIR が内なら、環境の外の CARGO_BUILD_TARGET_DIR では touch しない。review-1 の提案 6）', () => {
+    const r = aged([{ name: 'one', run: PASS, env: { CARGO_TARGET_DIR: 'target' } }]);
+    process.env.CARGO_BUILD_TARGET_DIR = outside();
+    const res = push(r.ctx, { cwd: r.work });
+    expect(res.code).toBe(PUSH_EXIT.pushed);
+    expect(mtime(r, 'a.txt')).toBe(OLD.getTime());
+    expect(r.records().at(-1)?.touched).toBeUndefined();
   });
 
   test('worktree の内（相対の値・symlink を通した path）・値が無い・空なら touch しない', () => {

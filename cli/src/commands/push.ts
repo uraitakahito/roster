@@ -675,15 +675,8 @@ export function push(ctx: Context, options: PushOptions): PushResult {
   if (checks !== undefined) {
     const logDir = join(ctx.state.dir, 'push', `${at.toISOString().replace(/[:.]/g, '-')}-${key ?? 'tpm'}`);
     mkdirSync(logDir, { recursive: true });
-    // 共有の target（worktree の外）で流す前に、自分の source をみな touch する（t-7je3。Director の決め）。
-    // cargo は source の時刻で作り直すかを決めるので、別の worktree の作り済みを、この木の source の物として使わせないため。
+    // 共有の target（worktree の外）を指す確かめ（t-7je3。Director の決め）。touch は、初めの確かめの待ちが済んだ後、流す直前にする（下）。
     const shared = sharedTargets(root, checks, process.env);
-    if (shared !== undefined) {
-      const touched = touchTracked(ctx, root, new Date());
-      if ('error' in touched) return refuse(target, `CARGO_TARGET_DIR が worktree の外（${shared.targetDirs.join('・')}）を指すので source を touch しようとしたが、${touched.error}。touch できないまま流すと、前の作り済みで確かめることになるので流していない`, sha, diff);
-      carried.touched = { ...touched, ...shared };
-      lines.push(`touch した: 追われた file ${touched.files} つ${touched.skipped === 0 ? '' : `（木に無いので飛ばした ${touched.skipped} つ）`}。CARGO_TARGET_DIR が worktree の外の ${shared.targetDirs.join('・')} を指す（確かめ ${shared.checks.join('・')}）ので、共有の target の作り済みを使わせないため`);
-    }
     let waitedOut: { line: string, reason: string } | undefined;
     for (const check of checks) {
       // 前の確かめが時間切れなら、待つ行にそう添える（spawnSync は直の子だけを止めるので、孫の vitest・cargo は親が替わって残り、ほかの物と数えられる。review-3 の指摘 2）。
@@ -692,6 +685,18 @@ export function push(ctx: Context, options: PushOptions): PushResult {
       if (room.kind === 'timedOut') {
         waitedOut = { line: room.lines.at(-1) as string, reason: room.reason };
         break;
+      }
+      // 共有の target で流す前に、自分の source をみな touch する（初めの確かめの直前に 1 度）。cargo は source の時刻で組み直すかを決めるので、
+      // 別の worktree の作り済みを、この木の source の物として使わせないため。待ちの前に touch すると、待つ間にほかの worktree が同じ target を組み、
+      // 作り済みが touch より新しくなる（review-1 の指摘 1）。
+      if (shared !== undefined && results.length === 0) {
+        const touched = touchTracked(ctx, root, new Date());
+        if ('error' in touched) {
+          const reason = `CARGO_TARGET_DIR が worktree の外（${shared.targetDirs.join('・')}）を指すので source を touch しようとしたが、${touched.error}`;
+          return finish({ repo, target, sha, checks: [], code: PUSH_EXIT.error, result: 'refused', reason, ...waited(), ...carried }, [...lines, `断った: ${reason}。touch できないまま流すと、前の作り済みで確かめることになるので流していない`]);
+        }
+        carried.touched = { ...touched, ...shared };
+        lines.push(`touch した: 追われた file ${touched.files} つ${touched.skipped === 0 ? '' : `（木に無いので飛ばした ${touched.skipped} つ）`}。CARGO_TARGET_DIR が worktree の外の ${shared.targetDirs.join('・')} を指す（確かめ ${shared.checks.join('・')}）ので、共有の target の作り済みを使わせないため`);
       }
       const r = runCheck(root, logDir, check, ctx.now);
       results.push(r);
