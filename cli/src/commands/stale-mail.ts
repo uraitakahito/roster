@@ -3,7 +3,7 @@
 // waiterNotice）は、名乗りの無い受け手を見分けられない。ここは送った後に、TPM・Director の側の命令（tidyMail）が 5 分ごとに見る。
 import { statSync } from 'node:fs';
 import type { Context } from '../context.ts';
-import { addIncident } from '../incidents.ts';
+import { addIncident, ledgerBlocked } from '../incidents.ts';
 import { claimNamed, newestWrite, waiterFile, type Claim, type WaiterMark } from '../mail.ts';
 import type { Mailroom, Recipient, Stored } from '../mailroom/types.ts';
 import { TPM_PARTY } from '../party.ts';
@@ -70,19 +70,28 @@ export const hourMinute = (at: string): string => `${new Date(at).toISOString().
  * 受け手の会話の記録の path: castlist の session の記録のうち、受け手の名の起こしの id（`__` の後）と同じ launch の物で、いちばん新しく書かれた物
  * （/clear の後は、同じ launch に記録が 2 つ以上できる）。無ければ、待つ者の印の transcript（名乗りの無い形では印も書かれないので、印だけには頼らない）。
  */
-export function transcriptOf(ctx: Context, name: Recipient): string | undefined {
+export function transcriptOf(ctx: Context, name: Recipient, byLaunch: Map<string, string[]> = launchTable(ctx)): string | undefined {
   const cut = name.lastIndexOf('__');
   const launch = cut < 0 ? undefined : name.slice(cut + 2);
   if (launch !== undefined && launch !== '') {
-    const paths = ctx.state.list('sessions')
-      .map(n => ctx.state.read<SessionRecord>(`sessions/${n}.jsonc`))
-      .filter((r): r is SessionRecord & { transcript: string } => r?.launch === launch && r.transcript !== undefined)
-      .map(r => ({ path: r.transcript, at: mtimeOf(r.transcript) }))
+    const paths = (byLaunch.get(launch) ?? [])
+      .map(path => ({ path, at: mtimeOf(path) }))
       .filter((r): r is { path: string, at: number } => r.at !== undefined)
       .sort((a, b) => b.at - a.at);
     if (paths[0] !== undefined) return paths[0].path;
   }
   return ctx.state.read<WaiterMark>(waiterFile(name))?.transcript;
+}
+
+/** castlist の session の記録の、launch → 会話の記録の path の表（見回りの回に 1 度だけ作る。review-6 の提案 4）。 */
+export function launchTable(ctx: Context): Map<string, string[]> {
+  const table = new Map<string, string[]>();
+  for (const n of ctx.state.list('sessions')) {
+    const r = ctx.state.read<SessionRecord>(`sessions/${n}.jsonc`);
+    if (r?.launch === undefined || r.transcript === undefined) continue;
+    table.set(r.launch, [...table.get(r.launch) ?? [], r.transcript]);
+  }
+  return table;
 }
 
 function mtimeOf(path: string): number | undefined {
@@ -125,6 +134,17 @@ function scopeOf(ctx: Context): string {
  */
 export async function staleMail(ctx: Context, options: { sweep: boolean }): Promise<string[]> {
   if (keyOf(ctx.env) !== undefined) return [];
+  // 守りの足しなので、ここの誤りで呼んだ命令（名乗り・送る）を止めない（review-6 の指摘 2）。台帳が使えない間は見送る（次の回に見る）。
+  if (ledgerBlocked(ctx) !== undefined) return [];
+  try {
+    return await look(ctx, options);
+  }
+  catch (e) {
+    return [`届かない頼みの見回りを見送った（${e instanceof Error ? e.message : String(e)}）`];
+  }
+}
+
+async function look(ctx: Context, options: { sweep: boolean }): Promise<string[]> {
   const scope = scopeOf(ctx);
   const org = scope === 'org';
   const self = rowKeyOf(ctx.env);
@@ -146,18 +166,23 @@ export async function staleMail(ctx: Context, options: { sweep: boolean }): Prom
   const toldFile = `mail/stale/${scope}.told.jsonc`;
   const told = still(ctx.state.read<Record<string, number>>(toldFile) ?? {});
   const out: string[] = [];
+  let byLaunch: Map<string, string[]> | undefined;
   for (const m of left) {
     if (told[m.id] !== undefined || Date.parse(m.at) + STALE_AFTER_MS > now) continue;
     const role = roleOfName(ctx, m.to);
     const tpmSide = m.to === TPM_PARTY || isTpmRole(role?.role);
     // 部下の TPM メンバーは、自分の班の行だけ（TPM 側の行と自分は見ない）。組織の見回りは、名簿の行と TPM 側の受け手を見る。
     if (org ? role === undefined && !tpmSide : role === undefined || tpmSide || role.key === self || teamTpmOf(ctx, role)?.key !== self) continue;
-    const transcript = transcriptOf(ctx, m.to);
+    byLaunch ??= launchTable(ctx);
+    const transcript = transcriptOf(ctx, m.to, byLaunch);
     const at = transcript === undefined ? undefined : newestWrite(transcript);
     if (at !== undefined && now - at <= STALE_IDLE_MS) continue;
     const line = await noticeStale(ctx, m, role, tpmSide, at, written[m.id]);
+    // 台帳に書けたら、すぐ印を書く（途中の 1 通で落ちても、前に書いた物を次の回に 2 度書かない。review-6 の指摘 2 (b)）。
     written[m.id] = line.n;
     told[m.id] = line.n;
+    ctx.state.write(STALE_NOTICED_FILE, written);
+    ctx.state.write(toldFile, told);
     out.push(line.text);
   }
   ctx.state.write(STALE_NOTICED_FILE, written);

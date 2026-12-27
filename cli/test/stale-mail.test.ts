@@ -10,7 +10,7 @@ import { reviewList } from '../src/commands/review.ts';
 import { boxedIds, sameKeyMarks, staleMail, STALE_TAG, transcriptOf } from '../src/commands/stale-mail.ts';
 import { roles } from '../src/commands/tpm-side.ts';
 import type { Context } from '../src/context.ts';
-import { readIncidents } from '../src/incidents.ts';
+import { ledger, readIncidents } from '../src/incidents.ts';
 import { waiterFile, writeClaim } from '../src/mail.ts';
 import { selfParty } from '../src/party.ts';
 import { staffKey, writeRole } from '../src/roster.ts';
@@ -108,6 +108,25 @@ describe('届かない頼みの見回り（staleMail）', () => {
     expect(text).toContain('"t-x7k2__L9"');
     expect(text).not.toContain('t-x7k2x__L9');
     expect(Object.keys(sameKeyMarks(w.tpm, 't-x7k2').waiters)).toEqual(['t-x7k2']);
+  });
+
+  test('台帳が使えない間（戻している）は見送り、呼んだ命令を止めない。台帳に書く所で落ちても、行で知らせて止めない（review-6 の指摘 2）', async () => {
+    const w = await natsWorld();
+    mark(w.tpm, 11 * MIN);
+    await notify(w.tpm, 't-x7k2', { text: '届かない物' });
+    ledger(w.tpm).write('migrated.jsonc', { status: 'undoing', at: new Date(NOW).toISOString(), by: { by: 'tpm', role: 'tpm' }, keep: 'p' });
+    expect(await staleMail(later(w.tpm, 16 * MIN), { sweep: true })).toEqual([]);
+    ledger(w.tpm).remove('migrated.jsonc');
+    // 配りの口が落ちる形: 読む所で落ちた（印も書かない。次の回にまた見る）。
+    const broken = { ...later(w.tpm, 16 * MIN), mailroom: () => Promise.reject(new Error('down')) };
+    expect(await staleMail(broken, { sweep: true })).toEqual([]);
+    // 書く所で落ちた（state が書けない）: 見送った行を出して止めない。
+    const full = (): never => {
+      throw new Error('disk full');
+    };
+    const failing: Context = { ...later(w.tpm, 16 * MIN), state: Object.assign(Object.create(w.tpm.state) as Context['state'], { write: full }) };
+    expect(await staleMail(failing, { sweep: true })).toEqual(['届かない頼みの見回りを見送った（disk full）']);
+    expect(await staleMail(later(w.tpm, 16 * MIN), { sweep: true })).toHaveLength(1);
   });
 
   test('受け手が TPM メンバーでも、組織の見回りは見る（台帳と出す行）', async () => {
