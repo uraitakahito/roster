@@ -606,7 +606,7 @@ describe('Archify が起こす Chrome（keychain の旗）', () => {
   /** 試験の見張りの間（秒）。本物の 2 秒より短くして、待つ長さを詰める（review-1 の指摘 7）。 */
   const WATCH = 0.2;
   /** 偽の Chrome（pid を file に書き、止められるまで居る）と、その起こし役を置く。 */
-  function fakeChrome(name: string, body = 'while :; do sleep 1; done'): { shim: string, pidFile: string, profile: string } {
+  function fakeChrome(name: string, body = 'while :; do sleep 1; done'): { shim: string, pidFile: string, profile: string, chrome: string } {
     // path に空白を入れて、起こし役の引用と command line の照らしが崩れないのも見る（review-4 の提案。' の引用は上の試験で見る）。
     const dir = join(temp(name), 'my dir');
     mkdirSync(dir);
@@ -615,7 +615,7 @@ describe('Archify が起こす Chrome（keychain の旗）', () => {
     writeFileSync(chrome, `#!/bin/sh\necho "$$" > '${pidFile}'\n${body}\n`, { mode: 0o755 });
     const shim = join(dir, 'roster-chrome');
     writeFileSync(shim, chromeShim(chrome, WATCH), { mode: 0o755 });
-    return { shim, pidFile, profile: join(dir, 'archify-visual-check-profile-x') };
+    return { shim, pidFile, profile: join(dir, 'archify-visual-check-profile-x'), chrome };
   }
   const readPid = (file: string): number | undefined => {
     const pid = existsSync(file) ? Number(readFileSync(file, 'utf8').trim()) : Number.NaN;
@@ -680,9 +680,9 @@ describe('Archify が起こす Chrome（keychain の旗）', () => {
   });
 
   test('見張りは Archify の pipe と標準の出入りを持たない（Chrome が終われば、すぐみな閉じる。review-1 の指摘 4）', async () => {
-    const { shim } = fakeChrome('shim-fds', 'exit 0');
+    const { shim, pidFile, chrome } = fakeChrome('shim-fds', 'exit 0');
     // 見張りの間を長くして、見張りが fd を持っていれば閉じが遅れる形にする。
-    writeFileSync(shim, chromeShim(join(shim, '..', 'chrome'), 30), { mode: 0o755 });
+    writeFileSync(shim, chromeShim(chrome, 30), { mode: 0o755 });
     const child = spawn(shim, [], { stdio: ['ignore', 'pipe', 'pipe', 'pipe', 'pipe'] });
     const closed = [1, 2, 3, 4].map(fd => new Promise<void>((resolve) => {
       const stream = child.stdio[fd] as NodeJS.ReadableStream | null;
@@ -695,6 +695,8 @@ describe('Archify が起こす Chrome（keychain の旗）', () => {
     }));
     try {
       await new Promise(resolve => child.on('exit', resolve));
+      // 偽の Chrome が本当に動いたこと（path を取り違えると、起こし役が exec に落ちても閉じは通ってしまう。review-6）。
+      expect(existsSync(pidFile)).toBe(true);
       // 見張りが fd を持っていれば、30 秒の眠りの間は閉じない。5 秒で見切る。
       const all = await Promise.race([Promise.all(closed).then(() => true), sleep(5_000).then(() => false)]);
       expect(all).toBe(true);
