@@ -20,6 +20,10 @@ const STOP_WAIT_MS = 5_000;
 const POLL_MS = 200;
 /** 前で動かす時の既定の長さ（秒）。 */
 export const RUN_TIMEOUT_SECONDS = 60;
+/** 裏で起こした Chrome を、時計が止めるまでの既定の長さ（分。共通の DevOps の値。t-qsn6）。 */
+export const START_MINUTES = 10;
+/** start の --minutes の上限（分）。これより長く残った物は、見回りが知らせる（chrome-patrol.ts の CHROME_LONG_MS）。 */
+export const START_MINUTES_MAX = 120;
 
 /** Chrome の process を起こす・見る・止める口（試験で替える）。 */
 export interface ChromeOps {
@@ -35,6 +39,10 @@ export interface ChromeOps {
   exists(path: string): boolean
   /** 合図を送る。もう居なくても誤りにしない。 */
   signal(pid: number, sig: 'SIGTERM' | 'SIGKILL'): void
+  /** seconds 秒の後に command を打つ時計を、裏で起こし（start の時限。待たない）、pid を返す。出力と誤りは log へ足す。 */
+  timer(seconds: number, command: string[], options: { cwd: string, env: NodeJS.ProcessEnv, log: string }): number | undefined
+  /** 時計を止める（command line に marker がある時だけ。時計の process group ごと）。 */
+  stopTimer(pid: number, marker: string): void
 }
 
 /** 正規表現の特別な字を逃がす（pgrep -f に字のまま当てるため）。 */
@@ -97,15 +105,39 @@ export const realChromeOps: ChromeOps = {
       // もう居ない。
     }
   },
+  timer(seconds, command, options) {
+    // sh の sleep で待ち、時が来たら命令に替わる（node を待たせない）。detached で、起こした命令と居場所が閉じても残る。
+    // 出力と誤りは log へ足す（黙って止め損ねない。review-3 の指摘 1）。
+    const fd = openSync(options.log, 'a');
+    try {
+      const child = spawn('/bin/sh', ['-c', 'sleep "$0"; exec "$@"', String(seconds), ...command], { detached: true, stdio: ['ignore', fd, fd], cwd: options.cwd, env: options.env });
+      child.on('error', () => undefined);
+      child.unref();
+      return child.pid;
+    }
+    finally {
+      closeSync(fd);
+    }
+  },
+  stopTimer(pid, marker) {
+    if (!(realChromeOps.commandLine(pid) ?? '').includes(marker)) return;
+    try {
+      // sh と、その sleep を一緒に止める（detached なので、時計の pid が group の番号）。
+      process.kill(-pid, 'SIGTERM');
+    }
+    catch {
+      // もう居ない。
+    }
+  },
 };
 
 /** 起こした行・止めた行。 */
 export type ChromeRecord =
-  | { event: 'start', at: string, pid: number, key: string | undefined, exe: string, profile: string, ownProfile: boolean, log: string, port: number }
+  | { event: 'start', at: string, pid: number, key: string | undefined, exe: string, profile: string, ownProfile: boolean, log: string, port: number, until?: string, timer?: number }
   | { event: 'stop', at: string, pid: number, profile: string };
 
 /** 起こした行。 */
-type StartRecord = Extract<ChromeRecord, { event: 'start' }>;
+export type StartRecord = Extract<ChromeRecord, { event: 'start' }>;
 
 /** run・start の求め。 */
 export interface ChromeOptions {
@@ -114,6 +146,8 @@ export interface ChromeOptions {
   profile?: string
   port?: number
   timeout?: number
+  /** start の時限（分）。過ぎたら時計が止める。 */
+  minutes?: number
 }
 
 /** 起こす前の支度: Chrome を選んで在るかを見る・使わせない旗を見る・profile を決める（渡されなければ一時の folder を作り、roster が片付ける）。 */
@@ -147,7 +181,7 @@ async function waitUntil(ctx: Context, ms: number, done: () => boolean): Promise
  * 親が居なくなった後に、profile を command line に持つ残り（Renderer・GPU の helper・chrome_crashpad_handler）を pid で止め、
  * roster の作った profile を消す（親が居るうちに消すと、Chrome が書き戻して folder が残る）。
  */
-async function tidyUp(ctx: Context, ops: ChromeOps, profile: string, own: boolean): Promise<void> {
+export async function tidyUp(ctx: Context, ops: ChromeOps, profile: string, own: boolean): Promise<void> {
   const using = (pid: number): boolean => usesProfile(ops.commandLine(pid) ?? '', profile);
   const rest = ops.pidsUsing(profile);
   for (const pid of rest) ops.signal(pid, 'SIGTERM');
@@ -174,8 +208,14 @@ export async function chromeRun(ctx: Context, args: string[], options: ChromeOpt
   }
 }
 
+/** 時計の出力と誤りを足す log（state の中）。 */
+export const EXPIRE_LOG = 'chrome-expire.log';
+
+/** 時計の command line の印（止める前に照らす）。 */
+const timerMarker = (r: Pick<StartRecord, 'pid' | 'at'>): string => `chrome expire ${String(r.pid)} ${r.at}`;
+
 /** 記録を読む。 */
-const records = (ctx: Context): ChromeRecord[] => ctx.state.lines<ChromeRecord>(CHROME_RECORD);
+export const records = (ctx: Pick<Context, 'state'>): ChromeRecord[] => ctx.state.lines<ChromeRecord>(CHROME_RECORD);
 
 /**
  * 「まだ動いている」の判じ（list・stop・pid の使い回しの検査は、みなこれを使う）:
@@ -190,6 +230,8 @@ export function aliveStarts(all: ChromeRecord[], ops: ChromeOps): StartRecord[] 
 
 /** roster chrome start: 裏で起こし、pid・CDP の URL・profile・log を出す。 */
 export async function chromeStart(ctx: Context, args: string[], options: ChromeOptions, ops: ChromeOps = realChromeOps): Promise<string[]> {
+  const minutes = options.minutes ?? START_MINUTES;
+  if (!Number.isInteger(minutes) || minutes < 1 || minutes > START_MINUTES_MAX) throw new TpmError(`--minutes は 1 から ${String(START_MINUTES_MAX)} の整数（分）: ${String(options.minutes)}`);
   // --port が無く、メンバーが Chrome の引数に口を書いていれば、その口を使う（0 を足さない。review-3 の指摘 4）。
   const written = flagValue(normalizeChromeArgs(args), '--remote-debugging-port');
   const { exe, profile, own, full } = prepare(ctx, args, options, ops, options.port ?? (written === undefined ? 0 : undefined));
@@ -224,13 +266,18 @@ export async function chromeStart(ctx: Context, args: string[], options: ChromeO
     await tidyUp(ctx, ops, profile, own);
     throw new TpmError([`Chrome（pid ${pid}）が CDP の口を開きませんでした（10 秒）。止めて片付けました。log の終わり:`, ...tail.map(l => `  ${l}`)].join('\n'));
   }
-  ctx.state.append(CHROME_RECORD, { event: 'start', at: new Date(since).toISOString(), pid, key: keyOf(ctx.env), exe, profile, ownProfile: own, log, port } satisfies ChromeRecord);
+  const at = new Date(since).toISOString();
+  const until = new Date(since + minutes * 60_000).toISOString();
+  // 時限の時計（t-qsn6・台帳 #2723）。roster は絶対の path で打ち、同じ状態の folder を読むよう ROSTER_STATE を渡し、
+  // 消えうる worktree でなく state の folder で打つ（review-3 の指摘 1）。
+  const timer = ops.timer(minutes * 60, [join(ctx.root, 'cli', 'bin', 'roster'), 'chrome', 'expire', String(pid), at], { cwd: ctx.state.dir, env: { ...ctx.env, ROSTER_STATE: ctx.state.dir }, log: join(ctx.state.dir, EXPIRE_LOG) });
+  ctx.state.append(CHROME_RECORD, { event: 'start', at, pid, key: keyOf(ctx.env), exe, profile, ownProfile: own, log, port, until, ...(timer === undefined ? {} : { timer }) } satisfies ChromeRecord);
   return [
     `起こした: pid ${pid}（${exe}）`,
     `CDP: http://127.0.0.1:${port}`,
     `profile: ${profile}`,
     `log: ${log}`,
-    `止める: roster chrome stop ${pid}`,
+    `止める: roster chrome stop ${pid}（使い終えたら止める。止めなくても ${until} に roster が止める。長く使うなら起こす時に --minutes <分>。${String(START_MINUTES_MAX)} まで）`,
   ];
 }
 
@@ -239,7 +286,7 @@ export function chromeList(ctx: Context, ops: ChromeOps = realChromeOps): string
   const key = keyOf(ctx.env);
   const alive = aliveStarts(records(ctx), ops).filter(r => key === undefined || r.key === key);
   if (alive.length === 0) return ['動いている Chrome は無い'];
-  return alive.map(r => `pid ${r.pid}  CDP http://127.0.0.1:${r.port}  ${r.at}  profile ${r.profile}${key === undefined ? `  Key ${r.key ?? '-'}` : ''}`);
+  return alive.map(r => `pid ${r.pid}  CDP http://127.0.0.1:${r.port}  ${r.at}${r.until === undefined ? '（時限無し。前の版で起こした物）' : `（${r.until} に止める）`}  profile ${r.profile}${key === undefined ? `  Key ${r.key ?? '-'}` : ''}`);
 }
 
 /**
@@ -254,15 +301,68 @@ export async function chromeStop(ctx: Context, pids: number[], ops: ChromeOps = 
     return r;
   });
   const lines: string[] = [];
-  for (const r of targets) {
-    ops.signal(r.pid, 'SIGTERM');
-    if (!await waitUntil(ctx, STOP_WAIT_MS, () => ops.commandLine(r.pid) === undefined)) {
-      ops.signal(r.pid, 'SIGKILL');
-      await waitUntil(ctx, STOP_WAIT_MS, () => ops.commandLine(r.pid) === undefined);
+  for (const r of targets) lines.push(await stopStarted(ctx, r, ops));
+  return lines;
+}
+
+/**
+ * profile を使う Chrome の本体（roots）を止め、残りを片付ける: 本体に SIGTERM、5 秒で居なくならなければ SIGKILL。
+ * 本体は、command line がまだ profile を使っている時だけ合図する（pid の使い回しで別の process を止めない）。
+ * 本体が居なくなってから、profile を command line に持つ残りを tidyUp で止め、own なら profile を消す。
+ */
+export async function stopProfile(ctx: Context, ops: ChromeOps, roots: number[], profile: string, own: boolean): Promise<void> {
+  const using = (pid: number): boolean => usesProfile(ops.commandLine(pid) ?? '', profile);
+  const live = roots.filter(using);
+  for (const pid of live) ops.signal(pid, 'SIGTERM');
+  if (!await waitUntil(ctx, STOP_WAIT_MS, () => !live.some(using))) {
+    for (const pid of live) if (using(pid)) ops.signal(pid, 'SIGKILL');
+    await waitUntil(ctx, STOP_WAIT_MS, () => !live.some(using));
+  }
+  await tidyUp(ctx, ops, profile, own);
+}
+
+/**
+ * start で起こした 1 つを止める（stop・roster close・見回りが使う）: SIGTERM を送り、5 秒で居なくならなければ SIGKILL。
+ * 親が居なくなってから、残りの子を pid で止め、roster の作った profile を消し、止めた行を記録する。出す行を返す。
+ */
+export async function stopStarted(ctx: Context, r: StartRecord, ops: ChromeOps = realChromeOps, options: { byTimer?: boolean } = {}): Promise<string> {
+  await stopProfile(ctx, ops, [r.pid], r.profile, r.ownProfile);
+  // 時限の時計も止める（時限まで sleep のまま残さない。review-3 の提案 3）。時計の expire から呼ばれた時は止めない（自分の group を止めてしまう）。
+  if (r.timer !== undefined && options.byTimer !== true) ops.stopTimer(r.timer, timerMarker(r));
+  ctx.state.append(CHROME_RECORD, { event: 'stop', at: ctx.now().toISOString(), pid: r.pid, profile: r.profile } satisfies ChromeRecord);
+  return `止めた: pid ${r.pid}${r.ownProfile ? `（profile ${r.profile} を消した）` : ''}`;
+}
+
+/**
+ * roster chrome expire（help に出さない内の命令。start の時計が打つ）: pid と起こした時刻が記録と合い、まだ動いている物だけを止める。
+ * もう止めた・pid が使い回された物は何もしない。出す行を返す（時計の出力は捨てる）。
+ */
+export async function chromeExpire(ctx: Context, pid: number, at: string, ops: ChromeOps = realChromeOps): Promise<string[]> {
+  const r = aliveStarts(records(ctx), ops).findLast(a => a.pid === pid && a.at === at);
+  return r === undefined ? [] : [`時限で${await stopStarted(ctx, r, ops, { byTimer: true })}`];
+}
+
+/**
+ * Key が start で起こし、まだ動いている Chrome をみな止める（roster close がメンバーを閉じる時。t-qsn6）。
+ * 止められなかった物も行に出し、誤りにしない（閉じるのを止めない）。出す行を返す（無ければ空）。
+ */
+export async function stopChromesOf(ctx: Context, key: string, ops: ChromeOps = realChromeOps): Promise<string[]> {
+  let mine: StartRecord[];
+  try {
+    mine = aliveStarts(records(ctx), ops).filter(a => a.key === key);
+  }
+  catch (e) {
+    // 記録が読めなくても閉じるのは止めない（半分閉じた形で落ちない。review-5）。
+    return [`Chrome の記録（${CHROME_RECORD}）を読めず、${key} の Chrome を見なかった: ${e instanceof Error ? e.message : String(e)}（roster chrome list で見る）`];
+  }
+  const lines: string[] = [];
+  for (const r of mine) {
+    try {
+      lines.push(`Chrome を${await stopStarted(ctx, r, ops)}（${key} が roster chrome start で起こした物）`);
     }
-    await tidyUp(ctx, ops, r.profile, r.ownProfile);
-    ctx.state.append(CHROME_RECORD, { event: 'stop', at: ctx.now().toISOString(), pid: r.pid, profile: r.profile } satisfies ChromeRecord);
-    lines.push(`止めた: pid ${r.pid}${r.ownProfile ? `（profile ${r.profile} を消した）` : ''}`);
+    catch (e) {
+      lines.push(`Chrome（pid ${r.pid}・${key} が起こした物）を止められなかった: ${e instanceof Error ? e.message : String(e)}（roster chrome list・roster chrome stop ${r.pid}）`);
+    }
   }
   return lines;
 }

@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, onTestFinished, test, vi } from 'vitest';
 import { ALWAYS_FLAGS, chromeArgs, readDevToolsPort, readListeningPort, resolveChrome } from '../src/chrome.ts';
-import { CHROME_RECORD, chromeList, chromeRun, chromeStart, chromeStop, usesProfile, type ChromeOps, type ChromeRecord } from '../src/commands/chrome.ts';
+import { CHROME_RECORD, chromeExpire, EXPIRE_LOG, chromeList, chromeRun, chromeStart, chromeStop, START_MINUTES, usesProfile, type ChromeOps, type ChromeRecord } from '../src/commands/chrome.ts';
 import type { Context } from '../src/context.ts';
 import { world } from './helpers.ts';
 
@@ -119,16 +119,27 @@ describe('DevToolsActivePort（readDevToolsPort）', () => {
 });
 
 /** Chrome の process の偽物。起こすと親と helper を 1 つ置き、DevToolsActivePort を書く。 */
-function fakeOps(options: { port?: number, stubborn?: boolean, helperStays?: boolean, writesPort?: boolean } = {}): ChromeOps & { procs: Map<number, string>, signals: string[], runs: string[][] } {
+function fakeOps(options: { port?: number, stubborn?: boolean, helperStays?: boolean, writesPort?: boolean } = {}): ChromeOps & { procs: Map<number, string>, signals: string[], runs: string[][], timers: { seconds: number, command: string[], cwd: string, state: string | undefined, log: string }[], timerStops: string[] } {
   const procs = new Map<number, string>();
   const signals: string[] = [];
   const runs: string[][] = [];
+  const timers: { seconds: number, command: string[], cwd: string, state: string | undefined, log: string }[] = [];
+  const timerStops: string[] = [];
   let next = 5000;
   const profileOf = (args: string[]): string => args.find(a => a.startsWith('--user-data-dir='))?.slice('--user-data-dir='.length) ?? '';
   return {
     procs,
     signals,
     runs,
+    timers,
+    timerStops,
+    timer(seconds, command, o) {
+      timers.push({ seconds, command, cwd: o.cwd, state: o.env.ROSTER_STATE, log: o.log });
+      return 7000 + timers.length;
+    },
+    stopTimer(pid, marker) {
+      timerStops.push(`${String(pid)} ${marker}`);
+    },
     spawnDetached(exe, args, log) {
       const pid = next += 1;
       procs.set(pid, `${exe} ${args.join(' ')}`);
@@ -198,6 +209,62 @@ describe('roster chrome start・list・stop', () => {
     expect(existsSync(started.profile)).toBe(false);
     expect(chromeList(ctx, ops)).toEqual(['動いている Chrome は無い']);
     await expect(chromeStop(ctx, [5001], ops)).rejects.toThrow('pid 5001 は、roster chrome start で起こして動いている Chrome ではありません');
+  });
+
+  test('start の時限: 既定 10 分の時計を起こし、記録と行に止める時刻を出す。--minutes で替える・範囲の外は起こさずに断る（t-qsn6）', async () => {
+    const ctx = member();
+    const ops = fakeOps();
+    const lines = await chromeStart(ctx, [], { bin: '/x/chromium' }, ops);
+    const [started] = recordsOf(ctx);
+    if (started?.event !== 'start') throw new Error('start の行が無い');
+    const until = new Date(Date.parse(started.at) + START_MINUTES * 60_000).toISOString();
+    expect(started.until).toBe(until);
+    // 時計は、消えない state の folder で、絶対の path の roster を打ち、出力を state の log へ足す（review-3 の指摘 1）。
+    expect(ops.timers).toEqual([{ seconds: 600, command: [join(ctx.root, 'cli', 'bin', 'roster'), 'chrome', 'expire', '5001', started.at], cwd: ctx.state.dir, state: ctx.state.dir, log: join(ctx.state.dir, EXPIRE_LOG) }]);
+    expect(started.timer).toBe(7001);
+    expect(lines.at(-1)).toBe(`止める: roster chrome stop 5001（使い終えたら止める。止めなくても ${until} に roster が止める。長く使うなら起こす時に --minutes <分>。120 まで）`);
+    expect(chromeList(ctx, ops)[0]).toContain(`（${until} に止める）`);
+    await chromeStart(ctx, [], { bin: '/x/chromium', minutes: 45 }, ops);
+    expect(ops.timers[1]?.seconds).toBe(2700);
+    await expect(chromeStart(ctx, [], { bin: '/x/chromium', minutes: 121 }, ops)).rejects.toThrow('--minutes は 1 から 120 の整数（分）');
+    await expect(chromeStart(ctx, [], { bin: '/x/chromium', minutes: 0 }, ops)).rejects.toThrow('--minutes は 1 から 120 の整数（分）');
+    expect(ops.timers).toHaveLength(2);
+  });
+
+  test('expire: pid と起こした時刻が合う動いている物だけを止める。止めた後・時刻の違う物は何もしない', async () => {
+    const ctx = member();
+    const ops = fakeOps();
+    await chromeStart(ctx, [], { bin: '/x/chromium' }, ops);
+    const [started] = recordsOf(ctx);
+    if (started?.event !== 'start') throw new Error('start の行が無い');
+    expect(await chromeExpire(ctx, 5001, '2000-01-01T00:00:00.000Z', ops)).toEqual([]);
+    expect(ops.signals).toEqual([]);
+    expect((await chromeExpire(ctx, 5001, started.at, ops))[0]).toContain('時限で止めた: pid 5001');
+    expect(recordsOf(ctx).at(-1)).toMatchObject({ event: 'stop', pid: 5001 });
+    // 時計が打った expire は、自分（時計）を止めない。
+    expect(ops.timerStops).toEqual([]);
+    expect(await chromeExpire(ctx, 5001, started.at, ops)).toEqual([]);
+  });
+
+  test('stop で止めた時は、時限の時計も（command line の印で照らして）止める', async () => {
+    const ctx = member();
+    const ops = fakeOps();
+    await chromeStart(ctx, [], { bin: '/x/chromium' }, ops);
+    const [started] = recordsOf(ctx);
+    if (started?.event !== 'start') throw new Error('start の行が無い');
+    await chromeStop(ctx, [5001], ops);
+    expect(ops.timerStops).toEqual([`7001 chrome expire 5001 ${started.at}`]);
+  });
+
+  test('前の版の start の行（until・timer が無い）も list に出し、「時限無し」と書く。stop も止める（review-3 の提案 5）', async () => {
+    const ctx = member();
+    const ops = fakeOps();
+    const profile = temp('old');
+    ops.procs.set(5201, `/x/chromium --user-data-dir=${profile}`);
+    ctx.state.append(CHROME_RECORD, { event: 'start', at: ctx.now().toISOString(), pid: 5201, key: 't-x', exe: '/x/chromium', profile, ownProfile: false, log: `${profile}.log`, port: 9 } satisfies ChromeRecord);
+    expect(chromeList(ctx, ops)[0]).toContain('（時限無し。前の版で起こした物）');
+    expect((await chromeStop(ctx, [5201], ops))[0]).toContain('止めた: pid 5201');
+    expect(ops.timerStops).toEqual([]);
   });
 
   test('stop: SIGTERM で居なくならなければ SIGKILL。渡した profile は消さない', async () => {

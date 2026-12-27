@@ -453,6 +453,7 @@ CEO が答えるまでの長さを、命令が測れるようにする（t-2wz9�
 | `mail/rewait/<受け手の名>.seconds`・`mail/rewait/<受け手の名>.count.jsonc` | 名ごとに待ち直しの限りを替える file（試し用。人が書いて、見終えたら消す。名は `mail/claims/` の file の名と同じ）と、続けて空いた待ち直しの数え |
 | `mail-ended.jsonl` | 届かないまま終わった物（id・受け手の名・渡せない・期限切れ・メンバーを閉じた）。メンバーを閉じた物には、居場所を閉じる前の名乗りと待つ者の印の中身と、効いていたか（`seen`）を添える |
 | `mail/stale/noticed.jsonc`・`mail/stale/<範囲>.check.jsonc`・`mail/stale/<範囲>.told.jsonc` | 届かない頼みの見回り: 台帳に書いた id（id → 台帳の番号。どの範囲でも 1 度）と、範囲（`org` か部下の TPM メンバーの Key）ごとの、最後に見回った時刻と出した id。どれも、まだ受け箱に残っている id だけを持つ |
+| `chrome-patrol/noticed.jsonc`・`chrome-patrol/<範囲>.check.jsonc`・`chrome-patrol/<範囲>.told.jsonc` | 残った Chrome の見回り（t-qsn6。[運用](/operations/#手元で起こす-chromeroster-chrome)）: 2 時間を越えた `roster chrome start` の Chrome について台帳に書いた印（`<pid> <profile>` → 台帳の番号。どの範囲でも 1 度）と、範囲ごとの、最後に見回った時刻と出した印。どれも、まだ動いている物だけを持つ |
 | `mail-waiter.jsonl` | 待つ者と名乗りの記録（t-6294）。止める合図のほかで待つ者が終わった訳（名乗りが無い `no-claim`・受け手の名が作れない `no-name`・待つ者の始まりが読めない `no-start`・Claude Code が居ない `claude-gone`・印が替わった `replaced`）、手を止めた時の名乗りが書き直した（`claim-rewritten`）・書けなかった（`claim-no-pid`）、配りの口が応えない（`mailroom-error`。初めの 1 度と、その後は 10 度ごと。続いた数を添える）、hook の命令の誤り（`hook-error`）を、受け手の名・待つ者の番号・session の id と 1 行で残す。毎回の構えと、止める合図（作業を始めるたびに来る）での終わりは書かない |
 | `mail/expired-check.jsonc` | 期限切れを最後に判じた時刻（送る命令の時は、1 時間に 1 度だけ判じ直す） |
 | `mail/guarded/<受け手の名>.jsonc`・`mail-guard.jsonl` | guard が 1 度止めた渡した記録の行と、見送った回（下の「[guard](#guard)」） |

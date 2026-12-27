@@ -23,7 +23,7 @@ import { backfill, sendStarted, startedOf } from './four-keys.ts';
 import { issueClose, issueStart, issueView, type IssueStartOptions } from './commands/issue.ts';
 import { messageRecordsSettled } from './commands/message-record.ts';
 import { fileDelete, fileList, filePath, filePut, type FileListOptions, type FilePutOptions } from './commands/file.ts';
-import { chromeList, chromeRun, chromeStart, chromeStop, RUN_TIMEOUT_SECONDS, type ChromeOptions } from './commands/chrome.ts';
+import { chromeExpire, chromeList, chromeRun, chromeStart, chromeStop, RUN_TIMEOUT_SECONDS, START_MINUTES, START_MINUTES_MAX, type ChromeOptions } from './commands/chrome.ts';
 import { figureCheck, figureDraft, figureEmbed, figureGuide, figureNudge, figureSetup, figureShot, figureSvg, figureValidate, type FigureCheckOptions, type FigureEmbedOptions, type FigureNudgeOptions, type FigureShotOptions, type FigureSvgOptions } from './commands/figure.ts';
 import { PAGE_KINDS, pageDelete, pageImport, pageList, pagePath, pagePut, pageReply, type PageDeleteOptions, type PageListOptions, type PagePathOptions } from './commands/page.ts';
 import { mailArm, mailCheck, mailClaim, mailGate, mailHookError, mailWaiterLeft, mailLeft, mailPrompt, mailRecopy, mailQueue, mailRelease, mailRewait, mailWait, WAIT_STEP, type StepResult, type WaitResult } from './commands/mail.ts';
@@ -524,12 +524,13 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
     if (!/^\d+$/.test(value) || n < min || n > max) throw new TpmError(`${name} は ${String(min)}〜${String(max)} の整数で書いてください: ${value}`);
     return n;
   };
-  const chromeOptions = (o: { bin?: string, headed?: boolean, profile?: string, port?: string, timeout?: string }): ChromeOptions => ({
+  const chromeOptions = (o: { bin?: string, headed?: boolean, profile?: string, port?: string, timeout?: string, minutes?: string }): ChromeOptions => ({
     ...(o.bin === undefined ? {} : { bin: o.bin }),
     ...(o.headed === true ? { headed: true } : {}),
     ...(o.profile === undefined ? {} : { profile: o.profile }),
     ...(o.port === undefined ? {} : { port: integer('--port', o.port, 0, 65535) }),
     ...(o.timeout === undefined ? {} : { timeout: integer('--timeout', o.timeout, 1, 86400) }),
+    ...(o.minutes === undefined ? {} : { minutes: integer('--minutes', o.minutes, 1, START_MINUTES_MAX) }),
   });
   chrome.command('run <args...>').description('前で動かし、終わるまで待つ（撮り・--dump-dom。roster chrome run -- --screenshot=<png> <URL>）。Chrome の出力と終了コードを返す')
     .option(...bin).option(...headed).option(...profile)
@@ -541,10 +542,14 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
       // process.exit で終えると、pipe への書き出しが書き切る前に切れうる（review-3 の指摘 8）。
       process.exitCode = r.status;
     });
-  chrome.command('start [args...]').description('裏で起こし、pid・CDP の URL・profile・log を出す（roster chrome start -- <Chrome の引数>）。止めるのは roster chrome stop <pid>')
+  chrome.command('start [args...]').description('裏で起こし、pid・CDP の URL・profile・log を出す（roster chrome start -- <Chrome の引数>）。止めるのは roster chrome stop <pid>。止め忘れても --minutes の後に roster が止める')
     .option(...bin).option(...headed).option(...profile)
     .option('--port <n>', 'CDP の口（既定は 0 で Chrome が選ぶ。TPM メンバーが口の帯を分けた時は、帯の中を書く）')
-    .action(async (args: string[], o: { bin?: string, headed?: boolean, profile?: string, port?: string }) => print(await chromeStart(createContext(), args, chromeOptions(o))));
+    .option('--minutes <分>', `この長さの後に roster が止める（既定は ${String(START_MINUTES)}・${String(START_MINUTES_MAX)} まで）`)
+    .action(async (args: string[], o: { bin?: string, headed?: boolean, profile?: string, port?: string, minutes?: string }) => print(await chromeStart(createContext(), args, chromeOptions(o))));
+  // start の時計が打つ内の命令（help に出さない）。
+  chrome.command('expire <pid> <at>', { hidden: true }).description('start の時限が来た Chrome を止める（start の時計が打つ）')
+    .action(async (pid: string, at: string) => print(await chromeExpire(createContext(), Number(pid), at)));
   chrome.command('list').description('自分の Key が roster chrome start で起こし、まだ動いている Chrome')
     .action(() => print(chromeList(createContext())));
   chrome.command('stop <pid...>').description('roster chrome start で起こした Chrome を止め、残りの子を止めて、roster の作った profile を消す')
