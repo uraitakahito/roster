@@ -510,10 +510,14 @@ describe('軽い待ち方の段（roster mail wait --arm・--check。cli/bin/ros
     expect(await mailCheck(w.hook(), '{}', 900)).toEqual({ code: WAIT_STEP.quit });
     w.se.state.write(waiterFile('t-x7k2'), { pid: 900, started: 'started-900' });
     expect(await mailCheck(w.hook(), '{"agent_id":"a-1"}', 900)).toEqual({ code: WAIT_STEP.quit });
+    // 印が替わった・subagent の時は、見る段は記録を書かない（印の替わりは sh が書く）。
+    expect(waiterLines(w.se)).toEqual([]);
     w.procs.alive.delete(200);
-    expect(await mailCheck(w.hook(), '{}', 900)).toEqual({ code: WAIT_STEP.quit });
+    expect(await mailCheck(w.hook(), '{"session_id":"s-200"}', 900)).toEqual({ code: WAIT_STEP.quit });
     expect(left(w, 't-x7k2')).toHaveLength(1);
     expect(deliveredLines(w.se)).toEqual([]);
+    // 名乗りが効かずに終わった事は、見る段（node）が書く（sh は決めない。t-6294 review-4 の指摘 3）。
+    expect(waiterLines(w.se)).toEqual([{ at: '2026-11-20T12:00:00.000Z', to: 't-x7k2', why: 'no-claim', pid: 900, session: 's-200' }]);
   });
 
   test('見る: 取った所で止められていたら、返して quit（渡した記録は書かない）', async () => {

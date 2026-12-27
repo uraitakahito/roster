@@ -197,7 +197,7 @@ describe('名乗り（roster mail claim・release）', () => {
     const { w, se } = member();
     mailClaim(se, JSON.stringify({ session_id: 's-1' }));
     const first = readClaim(se, 't-1__L1');
-    // 効いている名乗りがあれば、pid を見に行かない（ps が落ちても何も起きない）。
+    // 効いている名乗りがあれば、親をたどる ps（claudePid）は打たない（効くかを見る startedAt の 1 度だけ）。
     w.procs.alive.delete(4242);
     mailClaim(se, '{}', { keep: true });
     expect(readClaim(se, 't-1__L1')).toEqual(first);
@@ -208,6 +208,18 @@ describe('名乗り（roster mail claim・release）', () => {
     expect(waiterLines(se)).toEqual([{ at: '2026-11-20T12:00:00.000Z', to: 't-1__L1', why: 'claim-no-pid', session: 's-1' }]);
     mailClaim(se, '{}');
     expect(readClaim(se, 't-1__L1')).toBeUndefined();
+  });
+
+  test('手を止めた時（--keep）に、効くかを見る ps が 1 度だけ落ちた: 書き直しに進み、pid を取れれば書き直して残す（review-4 の指摘 4）', () => {
+    const { w, se } = member();
+    mailClaim(se, JSON.stringify({ session_id: 's-1' }));
+    // 名乗りの pid の始まりの時刻を 1 度だけ読めない（効かないと読む）。2 度目からは読める。
+    const startedAt = w.procs.startedAt.bind(w.procs);
+    let misses = 1;
+    w.procs.startedAt = (pid: number) => (pid === 200 && misses-- > 0 ? undefined : startedAt(pid));
+    mailClaim(se, JSON.stringify({ session_id: 's-1' }), { keep: true });
+    expect(readClaim(se, 't-1__L1')).toMatchObject({ pid: 200, started: 'started-200' });
+    expect(waiterLines(se).map(l => l.why)).toEqual(['claim-rewritten']);
   });
 
   test('subagent の中では、名乗らない', () => {
@@ -273,7 +285,7 @@ describe('メンバーに付ける hook（guardSettings）', () => {
     // 結果を pipe で切ると、止まった命令も「成功」になるので、成功の後にも付ける。
     expect(h.PostToolUse).toEqual(h.PostToolUseFailure);
     // 手を止めるたびに、待つ前に名乗りの抜けだけを書き直す（t-6294）。
-    expect(h.Stop).toEqual([{ hooks: [{ type: 'command', command: `${BIN} mail claim --keep` }, waiting] }]);
+    expect(h.Stop).toEqual([{ hooks: [{ type: 'command', command: `${BIN} mail claim --keep || true` }, waiting] }]);
     expect(h.UserPromptSubmit).toEqual([{ hooks: [{ type: 'command', command: `${BIN} mail prompt` }] }]);
     // TPM メンバー（役割なし）・メンバーにも同じ hook が付く。
     expect(hooks(guardSettings(BIN)).SessionStart?.[0]?.hooks.map(c => c.command)).toEqual([`${BIN} castlist session-start`, `${BIN} mail claim`, `${BIN} mail wait`]);

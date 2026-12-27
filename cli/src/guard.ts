@@ -1487,6 +1487,7 @@ export function judgeWrite(call: WriteCall, role: RoleName | undefined, roots: P
  * どのメンバーにも（TPM メンバーにも）、文脈を圧縮した時だけ（SessionStart の matcher compact）、読み直す物を出す hook（roster after-compact）を、別の項で付ける。
  * TPM メンバー（role を渡さない呼び出し。メンバーは run-role.ts が role を渡す）にだけ、手を止める時に返事の言葉を数える hook（roster reply-language check）を、待つ hook の後ろに付ける（t-jen6）。
  * `|| true` を付けるのは、cli/bin/roster が node を起こせない時に exit 2 で終わり、待たせる Stop の hook では「止める」と読まれて手を止めるたびに続けさせるため（review-6 の指摘 4）。
+ * 手を止めるたびの名乗り直し（mail claim --keep）も待たせる Stop の hook なので、同じく付ける（Codex CLI の Stop も。t-6294 review-4 の指摘 1）。
  * deny は、止める道具（設定の mcp 欄の deny から作った `mcp__<名>__<道具>`。mcp.ts の mcpDenies）。MEMBER_DENY（Chrome を操る道具・cloud へ送る道具）と合わせて
  * permissions.deny に書く（hook と違い、bypassPermissions でも道具の一覧から消える）。
  * env は、メンバーの計測の値（run-role.ts の telemetrySettingsEnv。castlist を設定したメンバーだけ）。あれば env に書く（利用者の settings の env より上で効く。AI-60）。
@@ -1514,7 +1515,7 @@ export function guardSettings(tpmBin: string, role?: RoleName, deny: string[] = 
       PostToolUse: [{ matcher: 'Bash', hooks: [hook('mail gate')] }],
       PostToolUseFailure: [{ matcher: 'Bash', hooks: [hook('mail gate')] }],
       // 手を止めるたびに、名乗りの抜けだけを書き直してから待つ（--keep。効いている名乗りは書き替えず、pid が分からなくても消さない。t-6294）。
-      Stop: [{ hooks: role === undefined ? [hook('mail claim --keep'), waiting, hook('reply-language check || true')] : [hook('mail claim --keep'), waiting] }],
+      Stop: [{ hooks: role === undefined ? [hook('mail claim --keep || true'), waiting, hook('reply-language check || true')] : [hook('mail claim --keep || true'), waiting] }],
       UserPromptSubmit: [{ hooks: [hook('mail prompt')] }],
     },
     permissions: { deny: denied },
@@ -1544,7 +1545,7 @@ export function codexHooks(tpmBin: string): string {
       ],
       SessionEnd: [{ hooks: [hook('castlist session-end', 3), hook('mail release', 3)] }],
       PostToolUse: [{ matcher: 'Bash', hooks: [hook('mail gate')] }],
-      Stop: [{ hooks: [hook('castlist codex-limit', 5), hook('mail claim --keep'), waiting] }],
+      Stop: [{ hooks: [hook('castlist codex-limit', 5), hook('mail claim --keep || true'), waiting] }],
       UserPromptSubmit: [{ hooks: [hook('mail prompt')] }],
     },
   });

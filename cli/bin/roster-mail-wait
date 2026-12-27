@@ -75,13 +75,12 @@ mine() {
   [ -n "$mark" ] && grep -Eq "\"pid\": *$$([^0-9]|\$)" "$mark" 2>/dev/null
 }
 # 止める合図のほかで終わる時に、訳を待つ者の記録に残す（node … mail wait --left。sh から file を直に書かない。t-6294）。止める合図
-# （作業を始めるたび・次の待つ命令が来るたびに来る）で終わる時は残さない。$1 は、Claude Code も印も替わっていない時の訳（見る段が、名乗りが効かずに
-# 終わった時の no-claim）。無ければ残さない。
+# （作業を始めるたび・次の待つ命令が来るたびに来る）で終わる時は残さない。sh が書くのは、自分で見分ける Claude Code が居ない・印が替わったの 2 つだけ
+# （名乗りが効かずに終わった・node の誤りで終わったは、node が書く。t-6294 review-4 の指摘 3）。
 note_left() {
   if [ "$stopped" -ne 0 ]; then return 0; fi
   if ! kill -0 "$claude" 2>/dev/null; then why=claude-gone
   elif ! mine; then why=replaced
-  elif [ -n "${1:-}" ]; then why=$1
   else return 0
   fi
   printf '%s' "$input" | node "$cli_js" mail wait --left "$why" --waiter "$$" >/dev/null 2>&1
@@ -181,7 +180,7 @@ while :; do
       10) limit=0 ;;
       11) note_error; hush; rest; continue ;;
       13) early=0 ;;
-      *) note_left no-claim; leave 0 ;;
+      *) note_left; leave 0 ;;
     esac
   fi
   # 先に聞き始めてから見る（見た後・聞き始める前に置かれた物を、取りこぼさないように）。
@@ -208,7 +207,7 @@ while :; do
     # 箱に、今は取れない物が残っている（取り置き中・渡し直し待ち）。合図は来ないので、取り置きの長さの後に見直す。
     13) recheck=$SOON_TICKS ;;
     11) note_error; hush; rest; continue ;;
-    *) note_left no-claim; leave 0 ;;
+    *) note_left; leave 0 ;;
   esac
   backoff=1
   errs=0

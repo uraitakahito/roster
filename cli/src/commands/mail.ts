@@ -501,8 +501,17 @@ export async function mailCheck(ctx: Context, stdin: string, waiter: number): Pr
   const input = hookInput(stdin);
   if (input.agent_id !== undefined) return { code: WAIT_STEP.quit };
   const name = ownName(ctx);
-  if (name === undefined) return { code: WAIT_STEP.quit };
+  if (name === undefined) {
+    logWaiter(ctx, { why: 'no-name', pid: waiter, ...sessionOf(input) });
+    return { code: WAIT_STEP.quit };
+  }
+  // 名乗りが効かずに終わる時は、ここで記録に残す（sh は、Claude Code が居ない・印が替わった時だけを書く。node の誤りで終わった回を名乗り無しと読まないため。t-6294 review-4 の指摘 3）。
+  const unclaimed = (): StepResult => {
+    logWaiter(ctx, { to: name, why: 'no-claim', pid: waiter, ...sessionOf(input) });
+    return { code: WAIT_STEP.quit };
+  };
   const leaving = (): boolean => claimNamed(ctx, name) === undefined || ctx.state.read<WaiterMark>(waiterFile(name))?.pid !== waiter;
+  if (claimNamed(ctx, name) === undefined) return unclaimed();
   if (leaving()) return { code: WAIT_STEP.quit };
   let room: Mailroom;
   let taken: Taken[];
@@ -521,7 +530,7 @@ export async function mailCheck(ctx: Context, stdin: string, waiter: number): Pr
   // 取った所で止められていたら、渡さずに返す（T4。次の hook が取り直す）。
   if (leaving()) {
     await room.giveBack(taken).catch(() => undefined);
-    return { code: WAIT_STEP.quit };
+    return claimNamed(ctx, name) === undefined ? unclaimed() : { code: WAIT_STEP.quit };
   }
   const batch = await batchOf(ctx, room, name, WAKE_HEAD, taken);
   const text = await handOver(ctx, room, name, 'wake', WAKE_HEAD, batch, input);
@@ -1041,11 +1050,21 @@ export async function mailQueue(ctx: Context, stdin: string, text: string, queue
 }
 
 /**
+ * 閉じる前の名乗りと待つ者の印の中身（clearMember が、残っていた物の記録に添える。t-6294）。居場所を閉じると Claude Code が止まり、
+ * 名乗りの file も SessionEnd の hook が消しうるので、閉じる命令は居場所を閉じる前にこれを取って clearMember に渡す。
+ */
+export function seenOfRole(ctx: Context, role: RoleRecord): MailSeen | undefined {
+  const name = nameOfRole(role);
+  return name === undefined ? undefined : mailSeen(ctx, name);
+}
+
+/**
  * メンバーを閉じる時の片付け（roster close）: その受け手の取り口と残りを消し、残っていた物を
  * 「期限切れ（メンバーを閉じた）」と記録して写す。名乗りと印も消す。命令の結果に出す行を返す。
  * メンバーの交代（dismiss --handover）の後の close では、消さない（同じ受け手の名を、次のメンバーが継ぐことがある）。
+ * seen は、居場所を閉じる前に {@link seenOfRole} で取った控え（残っていた物の記録に添える）。
  */
-export async function clearMember(ctx: Context, role: RoleRecord): Promise<string[]> {
+export async function clearMember(ctx: Context, role: RoleRecord, seen: MailSeen | undefined = seenOfRole(ctx, role)): Promise<string[]> {
   if (role.dismissed === 'handover') return [];
   const name = nameOfRole(role);
   if (name === undefined) return [];
@@ -1053,8 +1072,6 @@ export async function clearMember(ctx: Context, role: RoleRecord): Promise<strin
   ctx.state.remove(rewaitCountFile(name));
   ctx.state.remove(turnFile(name));
   try {
-    // 消す前に、名乗りと待つ者の印の中身を控える（残っていた物の記録に添える。後から届かなかった訳を見分けるため。t-6294）。
-    const seen = mailSeen(ctx, name);
     const left = await (await ctx.mailroom()).clear(name);
     const known = new Set(endedLines(ctx).map(l => l.id));
     const lines = left.map(m => ended(ctx, known, 'closed', m, seen)).filter(l => l !== undefined);

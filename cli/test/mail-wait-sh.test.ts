@@ -328,9 +328,8 @@ describe('軽い待ち方（roster-mail-wait）', () => {
     const f = fake({ arm: 10, checks: [1] });
     const { code } = await start(f).done;
     expect(code).toBe(0);
-    // 構える・見る・終わりの記録（Claude Code も印も替わっていないので、名乗りが効かずに終わった訳で残す。t-6294）。
-    expect(f.calls()).toHaveLength(3);
-    expect(f.calls()[2]).toContain('mail wait --left no-claim --waiter ');
+    // Claude Code も印も替わっていないので、sh は終わりの記録を書かない（名乗りが効かずに終わったなら、見る段の node が書く。t-6294 review-4 の指摘 3）。
+    expect(f.calls()).toHaveLength(2);
   });
 
   describe('待ち直す（hook の timeout の前に。t-569v）', () => {
