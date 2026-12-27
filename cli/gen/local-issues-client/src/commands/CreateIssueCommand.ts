@@ -24,6 +24,11 @@ export interface CreateIssueCommandOutput extends CreateIssueOutput, __MetadataB
 
 /**
  * 課題を 1 つ足す。番号は server が採る（同時に足しても重ならない。消した番号も使い直さない）。
+ *
+ * - `counterpart` を付けると、その外の課題の対として作る。同じ外の課題の対が在れば 409 `CounterpartExists`（在る番号を返す）。
+ *   `title` は 200 字までなので、外の課題の題が長ければ、送る側が頭の 200 字に切って送る（`PairIssue`・`SyncCounterpart` が
+ *   写しの題から作る対の題と同じ字になり、`CheckOutbound` が写しの題と同じと見る）。
+ * - `parent` は在るローカルの課題だけ（無ければ 400）。
  * @example
  * Use a bare-bones client and the command you need to make an API call.
  * ```javascript
@@ -40,6 +45,8 @@ export interface CreateIssueCommandOutput extends CreateIssueOutput, __MetadataB
  *     kind: "STRING_VALUE", // required
  *     minutes: Number("int"), // required
  *   },
+ *   counterpart: "STRING_VALUE",
+ *   parent: "STRING_VALUE",
  *   actor: "STRING_VALUE", // required
  * };
  * const command = new CreateIssueCommand(input);
@@ -63,11 +70,22 @@ export interface CreateIssueCommandOutput extends CreateIssueOutput, __MetadataB
  * //       kind: "STRING_VALUE", // required
  * //       minutes: Number("int"), // required
  * //     },
+ * //     counterpart: "STRING_VALUE",
+ * //     counterpartRef: { // ExternalRef
+ * //       key: "STRING_VALUE", // required
+ * //       tool: "STRING_VALUE", // required
+ * //       url: "STRING_VALUE", // required
+ * //       title: "STRING_VALUE", // required
+ * //       state: "STRING_VALUE", // required
+ * //       copiedAt: new Date("TIMESTAMP"), // required
+ * //     },
+ * //     counterpartLostAt: new Date("TIMESTAMP"),
+ * //     parent: "STRING_VALUE",
  * //     links: [ // Links // required
  * //       { // Link
  * //         target: "STRING_VALUE", // required
  * //         kind: "STRING_VALUE", // required
- * //         ref: { // ExternalRef
+ * //         ref: {
  * //           key: "STRING_VALUE", // required
  * //           tool: "STRING_VALUE", // required
  * //           url: "STRING_VALUE", // required
@@ -94,6 +112,10 @@ export interface CreateIssueCommandOutput extends CreateIssueOutput, __MetadataB
  * This should be thrown by services when a member of the input structure
  * falls outside of the modeled or documented constraints.
  *
+ * @throws {@link CounterpartExists} (client fault)
+ *  同じ外の課題の対が、もう在る（対は外の課題 1 つに 1 つ）。`PairIssue` では、名指した課題がもう別の対を持つ時も。
+ * 送り直した `CreateIssue` もこれで返るので、`key` の課題を使う（2 つ作らない）。
+ *
  * @throws {@link Forbidden} (client fault)
  *  受けない要求（`Host` が 127.0.0.1・localhost でない要求・browser の中のページからの書く要求）。どの操作の前でも効く。
  *
@@ -107,7 +129,8 @@ export interface CreateIssueCommandOutput extends CreateIssueOutput, __MetadataB
  *  混んでいる・時間がかかりすぎた。少し待って送り直す。
  *
  * 書く操作の時間切れは、待つのをやめただけで、書き込みは終わりまで走る（書けたか分からない）。送り直す前に読んで確かめる:
- * `CreateIssue` は送り直すと同じ課題が 2 つできうる（`ListIssues` で在るかを見る）。`UnlinkIssue` は、外れていれば 2 度目が 404。
+ * `CreateIssue` は送り直すと同じ課題が 2 つできうる（`ListIssues` で在るかを見る。`counterpart` を付けた時は、2 度目が 409
+ * `CounterpartExists` で在る番号を返す）。`UnlinkIssue` は、外れていれば 2 度目が 404。
  *
  * @throws {@link LocalIssuesServiceException}
  * <p>Base exception class for all service exceptions from LocalIssues service.</p>

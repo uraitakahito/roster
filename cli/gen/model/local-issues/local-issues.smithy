@@ -20,7 +20,10 @@ use smithy.framework#ValidationException
 /// - 課題の番号は `local-<数>`。受ける時は大文字・小文字を問わず、返す時はいつも小文字。
 /// - 書く操作の `actor` は、書いた人の名（roster が送る CEO・メンバーのセッションの名）。local-issues は名を確かめない
 ///   （CEO だけに許す操作の見分けは roster がする）。
-/// - local-issues は外（Jira・GitHub）へつながらない。外の課題の写しは roster が読んで送る（`PutExternalRef`）。
+/// - local-issues は外（Jira・GitHub）へつながらない。外の課題の写しは roster が読んで送る（`PutExternalRef`・`SyncCounterpart`）。
+/// - 対の課題: Jira・GitHub の共有の課題 1 つに、ローカルの課題 1 つを対にする（`counterpart`）。正本は Jira・GitHub で、
+///   対の課題の題と状態は roster の読み直し（`SyncCounterpart`）が書く（`UpdateIssue` では替えない）。
+/// - 子の課題: ローカルの課題は、ローカルの課題 1 つを親に持てる（`parent`）。親が済んでも子は閉じない。
 @restJson1
 @title("local-issues")
 service LocalIssues {
@@ -35,7 +38,9 @@ service LocalIssues {
         UnlinkIssue
         RaiseIssue
         LowerIssue
+        PairIssue
         PutExternalRef
+        SyncCounterpart
         CheckOutbound
         GetAllowedOwners
     ]
@@ -89,6 +94,27 @@ string ExternalKey
 /// CEO の言葉・訳。
 @length(min: 1, max: 2000)
 string Words
+
+/// 外の課題の題（写しの題）。課題の題は 200 字までなので、対の課題の題には頭の 200 字を入れる（写しには全部）。
+@length(min: 1, max: 1000)
+string CopyTitle
+
+/// 外の課題の URL（`https://` で始まる物だけ。形は server が読む）。
+@length(min: 1, max: 2000)
+string CopyUrl
+
+/// 外の道具の状態の字（そのまま）。
+@length(min: 1, max: 100)
+string CopyState
+
+/// 外の状態の種類（Jira の status category・GitHub の open と closed から roster が決める）:
+/// `todo`（未着手）・`in_progress`（進行中）・`done`（済み）。
+@pattern("^(todo|in_progress|done)$")
+string CounterpartCategory
+
+/// 読めない対を済みにする訳。
+@length(min: 1, max: 500)
+string Note
 
 /// 1 ページの数（1〜100。既定 50）。
 @range(min: 1, max: 100)
@@ -211,6 +237,18 @@ structure IssueFields {
     /// 待ちの長さと種類。無ければ欄ごと無い。
     expectedWait: ExpectedWait
 
+    /// 対の外の課題の Key（Jira の `ABC-12` か GitHub の `owner/repo#12`。GitHub は小文字に寄せた形）。対でなければ欄ごと無い。
+    counterpart: String
+
+    /// 対の外の課題の写し（写しが在る時だけ）。
+    counterpartRef: ExternalRef
+
+    /// 対の外の課題を roster が読めないと書いた時刻（読めない間の初めの時刻。読めれば欄ごと無くなる）。
+    counterpartLostAt: DateTime
+
+    /// 親の課題の番号（`local-12`）。無ければ欄ごと無い。
+    parent: String
+
     /// 結び（相手の Key の順）。
     @required
     links: Links
@@ -264,6 +302,19 @@ structure NotFound {
     message: String
 }
 
+/// 同じ外の課題の対が、もう在る（対は外の課題 1 つに 1 つ）。`PairIssue` では、名指した課題がもう別の対を持つ時も。
+/// 送り直した `CreateIssue` もこれで返るので、`key` の課題を使う（2 つ作らない）。
+@error("client")
+@httpError(409)
+structure CounterpartExists {
+    @required
+    message: String
+
+    /// 在る課題の番号（`local-12`）。
+    @required
+    key: String
+}
+
 /// server の中で失敗した。訳は server の記録に書き、答えの `message` は決まった字にする。
 @error("server")
 @httpError(500)
@@ -275,7 +326,8 @@ structure InternalError {
 /// 混んでいる・時間がかかりすぎた。少し待って送り直す。
 ///
 /// 書く操作の時間切れは、待つのをやめただけで、書き込みは終わりまで走る（書けたか分からない）。送り直す前に読んで確かめる:
-/// `CreateIssue` は送り直すと同じ課題が 2 つできうる（`ListIssues` で在るかを見る）。`UnlinkIssue` は、外れていれば 2 度目が 404。
+/// `CreateIssue` は送り直すと同じ課題が 2 つできうる（`ListIssues` で在るかを見る。`counterpart` を付けた時は、2 度目が 409
+/// `CounterpartExists` で在る番号を返す）。`UnlinkIssue` は、外れていれば 2 度目が 404。
 @error("server")
 @httpError(503)
 @retryable
@@ -334,6 +386,11 @@ operation GetHealth {
 // ---- 課題 ----
 
 /// 課題を 1 つ足す。番号は server が採る（同時に足しても重ならない。消した番号も使い直さない）。
+///
+/// - `counterpart` を付けると、その外の課題の対として作る。同じ外の課題の対が在れば 409 `CounterpartExists`（在る番号を返す）。
+///   `title` は 200 字までなので、外の課題の題が長ければ、送る側が頭の 200 字に切って送る（`PairIssue`・`SyncCounterpart` が
+///   写しの題から作る対の題と同じ字になり、`CheckOutbound` が写しの題と同じと見る）。
+/// - `parent` は在るローカルの課題だけ（無ければ 400）。
 @http(method: "POST", uri: "/issues", code: 201)
 @httpRequestTests([
     {
@@ -362,6 +419,12 @@ operation CreateIssue {
 
         expectedWait: ExpectedWait
 
+        /// 対にする外の課題の Key。
+        counterpart: ExternalKey
+
+        /// 親の課題。
+        parent: IssueKey
+
         @required
         actor: Actor
     }
@@ -373,6 +436,7 @@ operation CreateIssue {
 
     errors: [
         ValidationException
+        CounterpartExists
     ]
 }
 
@@ -401,7 +465,8 @@ operation GetIssue {
 /// 課題の一覧（本文は無い）。
 ///
 /// - 並び: 上げた印のある課題を、上げた時刻の新しい順に頭へ。その後に残りを作った順（番号の小さい順）。読む側は並べ替えない。
-/// - 絞り: `status`（状態）・`linkedTo`（その相手に結んだ課題。外の課題から、結んだローカルの課題を引く）。
+/// - 絞り: `status`（状態）・`linkedTo`（その相手に結んだ課題。外の課題から、結んだローカルの課題を引く）・
+///   `parent`（その課題の子）・`counterpart`（その外の課題の対）・`hasCounterpart`（対か、対でないか）。いくつも送ると、みなに合う課題。
 /// - `nextToken` は、同じ絞りの前の答えの物を渡す（読めなければ 400）。
 @readonly
 @paginated(inputToken: "nextToken", outputToken: "nextToken", pageSize: "maxResults", items: "issues")
@@ -420,6 +485,20 @@ operation GetIssue {
         ]
         params: { status: "todo", linkedTo: "EXAMPLE-1", maxResults: 10 }
     }
+    {
+        id: "LocalIssuesListIssuesCounterpartRequest"
+        documentation: "親・対・対かの絞りも query"
+        protocol: restJson1
+        method: "GET"
+        uri: "/issues"
+        queryParams: [
+            "parent=local-1"
+            "counterpart=EXAMPLE-1"
+            "hasCounterpart=true"
+            "maxResults=10"
+        ]
+        params: { parent: "local-1", counterpart: "EXAMPLE-1", hasCounterpart: true, maxResults: 10 }
+    }
 ])
 @tags(["課題"])
 operation ListIssues {
@@ -429,6 +508,15 @@ operation ListIssues {
 
         @httpQuery("linkedTo")
         linkedTo: LinkTargetKey
+
+        @httpQuery("parent")
+        parent: IssueKey
+
+        @httpQuery("counterpart")
+        counterpart: ExternalKey
+
+        @httpQuery("hasCounterpart")
+        hasCounterpart: Boolean
 
         @httpQuery("maxResults")
         maxResults: MaxResults
@@ -450,8 +538,13 @@ operation ListIssues {
     ]
 }
 
-/// 課題の題・本文・状態・待ちを変える。送った欄だけを変える（1 つも無ければ 400）。
-/// 待ちを外すのは `clearExpectedWait: true`（`expectedWait` と一緒に送ると 400）。
+/// 課題の題・本文・状態・待ち・親を変える。送った欄だけを変える（1 つも無ければ 400）。
+/// 待ちを外すのは `clearExpectedWait: true`（`expectedWait` と一緒に送ると 400）。親を外すのは `clearParent: true`（`parent` と一緒に送ると 400）。
+///
+/// - 親: 在るローカルの課題 1 つ。無い課題・自分・自分を祖先に持つ課題（輪）は 400。
+/// - 対の課題（`counterpart` を持つ）の題と状態は替えない（400。正本は Jira・GitHub で、題と状態は roster の読み直しが書く）。
+///   ただし読めない印（`counterpartLostAt`）の付いた対だけは、`note`（訳）を添えて状態を `done` にできる。
+///   `note` は本文の終わりに 1 行足す（`済みにした訳（<書いた人>・<時刻>）: <note>`）。ほかの時に `note` を送ると 400。
 @idempotent
 @http(method: "PATCH", uri: "/issues/{key}")
 @tags(["課題"])
@@ -471,6 +564,14 @@ operation UpdateIssue {
 
         clearExpectedWait: Boolean
 
+        /// 親の課題。
+        parent: IssueKey
+
+        clearParent: Boolean
+
+        /// 読めない対を `done` にする時の訳。
+        note: Note
+
         @required
         actor: Actor
     }
@@ -487,6 +588,7 @@ operation UpdateIssue {
 }
 
 /// 課題を相手に結ぶ（同じ相手・同じ種類の結びが在れば、そのまま返す）。相手がローカルの課題なら、在る課題だけ（自分は結べない）。
+/// ローカルの課題どうしの `part_of` は 400（親（`parent`）を使う。前から在る結びはそのまま）。
 @idempotent
 @http(method: "PUT", uri: "/issues/{key}/links")
 @tags(["結び"])
@@ -604,6 +706,58 @@ operation LowerIssue {
     ]
 }
 
+/// 在る課題を、外の課題の対にする（個人の課題が先に在った時）。課題の題を写しの題（頭の 200 字）に替える。子はそのまま。
+///
+/// - 名指した課題がもう別の外の課題の対なら 409 `CounterpartExists`（`key` は名指した課題）。同じ外の課題なら、題だけを替える。
+/// - 同じ外の課題の対が別に在れば 409 `CounterpartExists`（`key` はその課題）。
+/// - 写し（URL・状態）はここでは書かない（`SyncCounterpart` か `PutExternalRef` で書く）。
+@idempotent
+@http(method: "PUT", uri: "/issues/{key}/counterpart")
+@httpRequestTests([
+    {
+        id: "LocalIssuesPairIssueRequest"
+        documentation: "対の Key と写しの題は本文"
+        protocol: restJson1
+        method: "PUT"
+        uri: "/issues/local-1/counterpart"
+        headers: { "Content-Type": "application/json" }
+        body: """
+            {"counterpart":"EXAMPLE-1","title":"作り物の外の課題","actor":"example-actor"}"""
+        bodyMediaType: "application/json"
+        params: { key: "local-1", counterpart: "EXAMPLE-1", title: "作り物の外の課題", actor: "example-actor" }
+    }
+])
+@tags(["課題"])
+operation PairIssue {
+    input := {
+        @required
+        @httpLabel
+        key: IssueKey
+
+        /// 対にする外の課題の Key。
+        @required
+        counterpart: ExternalKey
+
+        /// 写しの題（対にした課題の題をこれに替える）。
+        @required
+        title: CopyTitle
+
+        @required
+        actor: Actor
+    }
+
+    output := {
+        @required
+        issue: Issue
+    }
+
+    errors: [
+        ValidationException
+        NotFound
+        CounterpartExists
+    ]
+}
+
 // ---- 外の課題の写し ----
 
 /// roster が読んだ外の課題の写しを入れる（在れば書き替える）。受けるのは Key・URL・題・状態だけ。
@@ -636,6 +790,82 @@ operation PutExternalRef {
 
     errors: [
         ValidationException
+    ]
+}
+
+/// roster が読んだ対の外の課題を書く。1 つの transaction で、写し（`PutExternalRef` と同じ）と、対の課題の題・状態・読めない印を書く。
+///
+/// - 対の課題（`counterpart` の対）が無ければ 404。
+/// - 題: 対の課題の題を `title`（頭の 200 字）に替える（前後の空白は除く。写しにも同じ字を入れる）。
+/// - 状態: `category` から（`todo`→`todo`・`in_progress`→`in_progress`・`done`→`done`）。`category` が無いか `lost: true` なら替えない
+///   （読めない間は、`UpdateIssue` で訳を添えて閉じた状態を保つ）。
+/// - `lost: true` なら読めない印（`counterpartLostAt`）を付ける（付いていれば初めの時刻のまま）。`lost` が無いか false なら外す。
+///   読めない時も `url`・`title`・`state` は要る（前に読んだ写し（`counterpartRef`）をそのまま送る。送った物を書く）。
+/// - `movedTo`（外の課題が移った先）があれば、対の Key と写しの Key を `movedTo` に替える（`url`・`title`・`state` は移った先の物。
+///   前の Key の写しは消す。結びの相手の Key は替えない）。移った先の対が別に在れば 409 `CounterpartExists`。
+/// - 何も替わらなければ、課題の変えた時刻は替えない（写した時刻は新しくする）。
+@idempotent
+@http(method: "PUT", uri: "/counterparts")
+@httpRequestTests([
+    {
+        id: "LocalIssuesSyncCounterpartRequest"
+        documentation: "Key（/・# を持つ）は本文"
+        protocol: restJson1
+        method: "PUT"
+        uri: "/counterparts"
+        headers: { "Content-Type": "application/json" }
+        body: """
+            {"counterpart":"example/repo#1","url":"https://example.com/1","title":"作り物の外の課題","state":"open","category":"todo","actor":"example-actor"}"""
+        bodyMediaType: "application/json"
+        params: {
+            counterpart: "example/repo#1"
+            url: "https://example.com/1"
+            title: "作り物の外の課題"
+            state: "open"
+            category: "todo"
+            actor: "example-actor"
+        }
+    }
+])
+@tags(["外の課題の写し"])
+operation SyncCounterpart {
+    input := {
+        /// 対の外の課題の Key（今、対が持つ Key）。
+        @required
+        counterpart: ExternalKey
+
+        @required
+        url: CopyUrl
+
+        @required
+        title: CopyTitle
+
+        @required
+        state: CopyState
+
+        /// 外の状態の種類。無ければ対の課題の状態を替えない。
+        category: CounterpartCategory
+
+        /// roster が外の課題を読めなかった。
+        lost: Boolean
+
+        /// 外の課題が移った先の Key。
+        movedTo: ExternalKey
+
+        @required
+        actor: Actor
+    }
+
+    output := {
+        /// 書いた後の対の課題。
+        @required
+        issue: Issue
+    }
+
+    errors: [
+        ValidationException
+        NotFound
+        CounterpartExists
     ]
 }
 

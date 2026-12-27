@@ -128,6 +128,18 @@ export interface CreateIssueInput {
   expectedWait?: ExpectedWait | undefined;
 
   /**
+   * 対にする外の課題の Key。
+   * @public
+   */
+  counterpart?: string | undefined;
+
+  /**
+   * 親の課題。
+   * @public
+   */
+  parent?: string | undefined;
+
+  /**
    * 書いた人の名。
    * @public
    */
@@ -290,6 +302,30 @@ export interface Issue {
   expectedWait?: ExpectedWait | undefined;
 
   /**
+   * 対の外の課題の Key（Jira の `ABC-12` か GitHub の `owner/repo#12`。GitHub は小文字に寄せた形）。対でなければ欄ごと無い。
+   * @public
+   */
+  counterpart?: string | undefined;
+
+  /**
+   * 対の外の課題の写し（写しが在る時だけ）。
+   * @public
+   */
+  counterpartRef?: ExternalRef | undefined;
+
+  /**
+   * 対の外の課題を roster が読めないと書いた時刻（読めない間の初めの時刻。読めれば欄ごと無くなる）。
+   * @public
+   */
+  counterpartLostAt?: Date | undefined;
+
+  /**
+   * 親の課題の番号（`local-12`）。無ければ欄ごと無い。
+   * @public
+   */
+  parent?: string | undefined;
+
+  /**
    * 結び（相手の Key の順）。
    * @public
    */
@@ -447,6 +483,30 @@ export interface IssueSummary {
   expectedWait?: ExpectedWait | undefined;
 
   /**
+   * 対の外の課題の Key（Jira の `ABC-12` か GitHub の `owner/repo#12`。GitHub は小文字に寄せた形）。対でなければ欄ごと無い。
+   * @public
+   */
+  counterpart?: string | undefined;
+
+  /**
+   * 対の外の課題の写し（写しが在る時だけ）。
+   * @public
+   */
+  counterpartRef?: ExternalRef | undefined;
+
+  /**
+   * 対の外の課題を roster が読めないと書いた時刻（読めない間の初めの時刻。読めれば欄ごと無くなる）。
+   * @public
+   */
+  counterpartLostAt?: Date | undefined;
+
+  /**
+   * 親の課題の番号（`local-12`）。無ければ欄ごと無い。
+   * @public
+   */
+  parent?: string | undefined;
+
+  /**
    * 結び（相手の Key の順）。
    * @public
    */
@@ -512,6 +572,19 @@ export interface ListIssuesInput {
   linkedTo?: string | undefined;
 
   /**
+   * 課題の番号（`local-12`）。受ける時は大文字・小文字を問わない。
+   * @public
+   */
+  parent?: string | undefined;
+
+  /**
+   * 外の課題の Key（Jira の `ABC-12` か GitHub の `owner/repo#12`）。形は server が読む（違えば 400）。
+   * @public
+   */
+  counterpart?: string | undefined;
+
+  hasCounterpart?: boolean | undefined;
+  /**
    * 1 ページの数（1〜100。既定 50）。
    * @public
    */
@@ -557,6 +630,46 @@ export interface LowerIssueInput {
  * @public
  */
 export interface LowerIssueOutput {
+  /**
+   * 課題 1 つ（本文つき）。
+   * @public
+   */
+  issue: Issue | undefined;
+}
+
+/**
+ * @public
+ */
+export interface PairIssueInput {
+  /**
+   * 課題の番号（`local-12`）。受ける時は大文字・小文字を問わない。
+   * @public
+   */
+  key: string | undefined;
+
+  /**
+   * 対にする外の課題の Key。
+   * @public
+   */
+  counterpart: string | undefined;
+
+  /**
+   * 写しの題（対にした課題の題をこれに替える）。
+   * @public
+   */
+  title: string | undefined;
+
+  /**
+   * 書いた人の名。
+   * @public
+   */
+  actor: string | undefined;
+}
+
+/**
+ * @public
+ */
+export interface PairIssueOutput {
   /**
    * 課題 1 つ（本文つき）。
    * @public
@@ -625,6 +738,70 @@ export interface RaiseIssueInput {
 export interface RaiseIssueOutput {
   /**
    * 課題 1 つ（本文つき）。
+   * @public
+   */
+  issue: Issue | undefined;
+}
+
+/**
+ * @public
+ */
+export interface SyncCounterpartInput {
+  /**
+   * 対の外の課題の Key（今、対が持つ Key）。
+   * @public
+   */
+  counterpart: string | undefined;
+
+  /**
+   * 外の課題の URL（`https://` で始まる物だけ。形は server が読む）。
+   * @public
+   */
+  url: string | undefined;
+
+  /**
+   * 外の課題の題（写しの題）。課題の題は 200 字までなので、対の課題の題には頭の 200 字を入れる（写しには全部）。
+   * @public
+   */
+  title: string | undefined;
+
+  /**
+   * 外の道具の状態の字（そのまま）。
+   * @public
+   */
+  state: string | undefined;
+
+  /**
+   * 外の状態の種類。無ければ対の課題の状態を替えない。
+   * @public
+   */
+  category?: string | undefined;
+
+  /**
+   * roster が外の課題を読めなかった。
+   * @public
+   */
+  lost?: boolean | undefined;
+
+  /**
+   * 外の課題が移った先の Key。
+   * @public
+   */
+  movedTo?: string | undefined;
+
+  /**
+   * 書いた人の名。
+   * @public
+   */
+  actor: string | undefined;
+}
+
+/**
+ * @public
+ */
+export interface SyncCounterpartOutput {
+  /**
+   * 書いた後の対の課題。
    * @public
    */
   issue: Issue | undefined;
@@ -706,6 +883,19 @@ export interface UpdateIssueInput {
   expectedWait?: ExpectedWait | undefined;
 
   clearExpectedWait?: boolean | undefined;
+  /**
+   * 親の課題。
+   * @public
+   */
+  parent?: string | undefined;
+
+  clearParent?: boolean | undefined;
+  /**
+   * 読めない対を `done` にする時の訳。
+   * @public
+   */
+  note?: string | undefined;
+
   /**
    * 書いた人の名。
    * @public

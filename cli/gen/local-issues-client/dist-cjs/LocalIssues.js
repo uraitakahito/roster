@@ -11,8 +11,10 @@ const GetIssueCommand_1 = require("./commands/GetIssueCommand");
 const LinkIssueCommand_1 = require("./commands/LinkIssueCommand");
 const ListIssuesCommand_1 = require("./commands/ListIssuesCommand");
 const LowerIssueCommand_1 = require("./commands/LowerIssueCommand");
+const PairIssueCommand_1 = require("./commands/PairIssueCommand");
 const PutExternalRefCommand_1 = require("./commands/PutExternalRefCommand");
 const RaiseIssueCommand_1 = require("./commands/RaiseIssueCommand");
+const SyncCounterpartCommand_1 = require("./commands/SyncCounterpartCommand");
 const UnlinkIssueCommand_1 = require("./commands/UnlinkIssueCommand");
 const UpdateIssueCommand_1 = require("./commands/UpdateIssueCommand");
 const LocalIssuesClient_1 = require("./LocalIssuesClient");
@@ -26,8 +28,10 @@ const commands = {
     LinkIssueCommand: LinkIssueCommand_1.LinkIssueCommand,
     ListIssuesCommand: ListIssuesCommand_1.ListIssuesCommand,
     LowerIssueCommand: LowerIssueCommand_1.LowerIssueCommand,
+    PairIssueCommand: PairIssueCommand_1.PairIssueCommand,
     PutExternalRefCommand: PutExternalRefCommand_1.PutExternalRefCommand,
     RaiseIssueCommand: RaiseIssueCommand_1.RaiseIssueCommand,
+    SyncCounterpartCommand: SyncCounterpartCommand_1.SyncCounterpartCommand,
     UnlinkIssueCommand: UnlinkIssueCommand_1.UnlinkIssueCommand,
     UpdateIssueCommand: UpdateIssueCommand_1.UpdateIssueCommand,
 };
@@ -45,7 +49,10 @@ const paginators = {
  * - 課題の番号は `local-<数>`。受ける時は大文字・小文字を問わず、返す時はいつも小文字。
  * - 書く操作の `actor` は、書いた人の名（roster が送る CEO・メンバーのセッションの名）。local-issues は名を確かめない
  *   （CEO だけに許す操作の見分けは roster がする）。
- * - local-issues は外（Jira・GitHub）へつながらない。外の課題の写しは roster が読んで送る（`PutExternalRef`）。
+ * - local-issues は外（Jira・GitHub）へつながらない。外の課題の写しは roster が読んで送る（`PutExternalRef`・`SyncCounterpart`）。
+ * - 対の課題: Jira・GitHub の共有の課題 1 つに、ローカルの課題 1 つを対にする（`counterpart`）。正本は Jira・GitHub で、
+ *   対の課題の題と状態は roster の読み直し（`SyncCounterpart`）が書く（`UpdateIssue` では替えない）。
+ * - 子の課題: ローカルの課題は、ローカルの課題 1 つを親に持てる（`parent`）。親が済んでも子は閉じない。
  * @public
  */
 class LocalIssues extends LocalIssuesClient_1.LocalIssuesClient {

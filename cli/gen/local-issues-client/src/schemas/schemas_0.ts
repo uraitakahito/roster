@@ -1,3 +1,4 @@
+const _CE = "CounterpartExists";
 const _CI = "CreateIssue";
 const _CII = "CreateIssueInput";
 const _CIO = "CreateIssueOutput";
@@ -37,11 +38,17 @@ const _OMu = "OutboundMatches";
 const _PER = "PutExternalRef";
 const _PERI = "PutExternalRefInput";
 const _PERO = "PutExternalRefOutput";
+const _PI = "PairIssue";
+const _PII = "PairIssueInput";
+const _PIO = "PairIssueOutput";
 const _PTL = "PayloadTooLarge";
 const _R = "Raise";
 const _RI = "RaiseIssue";
 const _RII = "RaiseIssueInput";
 const _RIO = "RaiseIssueOutput";
+const _SC = "SyncCounterpart";
+const _SCI = "SyncCounterpartInput";
+const _SCO = "SyncCounterpartOutput";
 const _U = "Unavailable";
 const _UI = "UnlinkIssue";
 const _UII = "UnlinkIssueInput";
@@ -62,28 +69,38 @@ const _cA = "copiedAt";
 const _cAr = "createdAt";
 const _cB = "createdBy";
 const _cEW = "clearExpectedWait";
+const _cLA = "counterpartLostAt";
+const _cP = "clearParent";
+const _cR = "counterpartRef";
+const _ca = "category";
 const _ch = "checked";
+const _co = "counterpart";
 const _e = "error";
 const _eW = "expectedWait";
 const _fL = "fieldList";
 const _g = "gist";
 const _h = "http";
+const _hC = "hasCounterpart";
 const _hE = "httpError";
 const _hQ = "httpQuery";
 const _i = "issue";
 const _is = "issues";
-const _k = "kind";
-const _ke = "key";
+const _k = "key";
+const _ki = "kind";
 const _l = "links";
 const _lT = "linkedTo";
+const _lo = "lost";
 const _m = "message";
 const _mR = "maxResults";
+const _mT = "movedTo";
 const _ma = "matches";
 const _mi = "minutes";
 const _n = "now";
 const _nT = "nextToken";
+const _no = "note";
 const _o = "owners";
-const _p = "path";
+const _p = "parent";
+const _pa = "path";
 const _r = "repo";
 const _ra = "raised";
 const _re = "ref";
@@ -109,6 +126,7 @@ import { TypeRegistry } from "@smithy/core/schema";
 import type { StaticErrorSchema, StaticListSchema, StaticOperationSchema, StaticStructureSchema } from "@smithy/types";
 
 import {
+  CounterpartExists,
   Forbidden,
   InternalError,
   NotFound,
@@ -124,6 +142,12 @@ export var LocalIssuesServiceException$: StaticErrorSchema = [-3, _s, "LocalIssu
 _s_registry.registerError(LocalIssuesServiceException$, LocalIssuesServiceException);
 const n0_registry = new TypeRegistry(n0);
 const n1_registry = new TypeRegistry(n1);
+export var CounterpartExists$: StaticErrorSchema = [-3, n0, _CE,
+  { [_e]: _c, [_hE]: 409 },
+  [_m, _k],
+  [0, 0], 2
+];
+n0_registry.registerError(CounterpartExists$, CounterpartExists);
 export var Forbidden$: StaticErrorSchema = [-3, n0, _F,
   { [_e]: _c, [_hE]: 403 },
   [_m],
@@ -182,8 +206,8 @@ export var CheckOutboundOutput$: StaticStructureSchema = [3, n0, _COO,
 ];
 export var CreateIssueInput$: StaticStructureSchema = [3, n0, _CII,
   0,
-  [_ti, _a, _b, _st, _eW],
-  [0, 0, 0, 0, () => ExpectedWait$], 2
+  [_ti, _a, _b, _st, _eW, _co, _p],
+  [0, 0, 0, 0, () => ExpectedWait$, 0, 0], 2
 ];
 export var CreateIssueOutput$: StaticStructureSchema = [3, n0, _CIO,
   0,
@@ -192,12 +216,12 @@ export var CreateIssueOutput$: StaticStructureSchema = [3, n0, _CIO,
 ];
 export var ExpectedWait$: StaticStructureSchema = [3, n0, _EW,
   0,
-  [_k, _mi],
+  [_ki, _mi],
   [0, 1], 2
 ];
 export var ExternalRef$: StaticStructureSchema = [3, n0, _ER,
   0,
-  [_ke, _to, _u, _ti, _sta, _cA],
+  [_k, _to, _u, _ti, _sta, _cA],
   [0, 0, 0, 0, 0, 5], 6
 ];
 export var GetAllowedOwnersInput$: StaticStructureSchema = [3, n0, _GAOI,
@@ -222,7 +246,7 @@ export var GetHealthOutput$: StaticStructureSchema = [3, n0, _GHO,
 ];
 export var GetIssueInput$: StaticStructureSchema = [3, n0, _GII,
   0,
-  [_ke],
+  [_k],
   [[0, 1]], 1
 ];
 export var GetIssueOutput$: StaticStructureSchema = [3, n0, _GIO,
@@ -232,22 +256,22 @@ export var GetIssueOutput$: StaticStructureSchema = [3, n0, _GIO,
 ];
 export var Issue$: StaticStructureSchema = [3, n0, _I,
   0,
-  [_ke, _ti, _st, _cAr, _cB, _uA, _uB, _l, _b, _ra, _eW],
-  [0, 0, 0, 5, 0, 5, 0, () => Links, 0, () => Raise$, () => ExpectedWait$], 9
+  [_k, _ti, _st, _cAr, _cB, _uA, _uB, _l, _b, _ra, _eW, _co, _cR, _cLA, _p],
+  [0, 0, 0, 5, 0, 5, 0, () => Links, 0, () => Raise$, () => ExpectedWait$, 0, () => ExternalRef$, 5, 0], 9
 ];
 export var IssueSummary$: StaticStructureSchema = [3, n0, _IS,
   0,
-  [_ke, _ti, _st, _cAr, _cB, _uA, _uB, _l, _ra, _eW],
-  [0, 0, 0, 5, 0, 5, 0, () => Links, () => Raise$, () => ExpectedWait$], 8
+  [_k, _ti, _st, _cAr, _cB, _uA, _uB, _l, _ra, _eW, _co, _cR, _cLA, _p],
+  [0, 0, 0, 5, 0, 5, 0, () => Links, () => Raise$, () => ExpectedWait$, 0, () => ExternalRef$, 5, 0], 8
 ];
 export var Link$: StaticStructureSchema = [3, n0, _L,
   0,
-  [_ta, _k, _re],
+  [_ta, _ki, _re],
   [0, 0, () => ExternalRef$], 2
 ];
 export var LinkIssueInput$: StaticStructureSchema = [3, n0, _LII,
   0,
-  [_ke, _ta, _k, _a],
+  [_k, _ta, _ki, _a],
   [[0, 1], 0, 0, 0], 4
 ];
 export var LinkIssueOutput$: StaticStructureSchema = [3, n0, _LIO,
@@ -257,8 +281,8 @@ export var LinkIssueOutput$: StaticStructureSchema = [3, n0, _LIO,
 ];
 export var ListIssuesInput$: StaticStructureSchema = [3, n0, _LIIi,
   0,
-  [_st, _lT, _mR, _nT],
-  [[0, { [_hQ]: _st }], [0, { [_hQ]: _lT }], [1, { [_hQ]: _mR }], [0, { [_hQ]: _nT }]]
+  [_st, _lT, _p, _co, _hC, _mR, _nT],
+  [[0, { [_hQ]: _st }], [0, { [_hQ]: _lT }], [0, { [_hQ]: _p }], [0, { [_hQ]: _co }], [2, { [_hQ]: _hC }], [1, { [_hQ]: _mR }], [0, { [_hQ]: _nT }]]
 ];
 export var ListIssuesOutput$: StaticStructureSchema = [3, n0, _LIOi,
   0,
@@ -267,7 +291,7 @@ export var ListIssuesOutput$: StaticStructureSchema = [3, n0, _LIOi,
 ];
 export var LowerIssueInput$: StaticStructureSchema = [3, n0, _LIIo,
   0,
-  [_ke, _a],
+  [_k, _a],
   [[0, 1], 0], 2
 ];
 export var LowerIssueOutput$: StaticStructureSchema = [3, n0, _LIOo,
@@ -277,12 +301,22 @@ export var LowerIssueOutput$: StaticStructureSchema = [3, n0, _LIOo,
 ];
 export var OutboundMatch$: StaticStructureSchema = [3, n0, _OM,
   0,
-  [_ke, _by],
+  [_k, _by],
   [0, 0], 2
+];
+export var PairIssueInput$: StaticStructureSchema = [3, n0, _PII,
+  0,
+  [_k, _co, _ti, _a],
+  [[0, 1], 0, 0, 0], 4
+];
+export var PairIssueOutput$: StaticStructureSchema = [3, n0, _PIO,
+  0,
+  [_i],
+  [() => Issue$], 1
 ];
 export var PutExternalRefInput$: StaticStructureSchema = [3, n0, _PERI,
   0,
-  [_ke, _u, _ti, _sta],
+  [_k, _u, _ti, _sta],
   [0, 0, 0, 0], 4
 ];
 export var PutExternalRefOutput$: StaticStructureSchema = [3, n0, _PERO,
@@ -297,7 +331,7 @@ export var Raise$: StaticStructureSchema = [3, n0, _R,
 ];
 export var RaiseIssueInput$: StaticStructureSchema = [3, n0, _RII,
   0,
-  [_ke, _w, _a, _rea],
+  [_k, _w, _a, _rea],
   [[0, 1], 0, 0, 0], 3
 ];
 export var RaiseIssueOutput$: StaticStructureSchema = [3, n0, _RIO,
@@ -305,9 +339,19 @@ export var RaiseIssueOutput$: StaticStructureSchema = [3, n0, _RIO,
   [_i],
   [() => Issue$], 1
 ];
+export var SyncCounterpartInput$: StaticStructureSchema = [3, n0, _SCI,
+  0,
+  [_co, _u, _ti, _sta, _a, _ca, _lo, _mT],
+  [0, 0, 0, 0, 0, 0, 2, 0], 5
+];
+export var SyncCounterpartOutput$: StaticStructureSchema = [3, n0, _SCO,
+  0,
+  [_i],
+  [() => Issue$], 1
+];
 export var UnlinkIssueInput$: StaticStructureSchema = [3, n0, _UII,
   0,
-  [_ke, _ta, _k, _a],
+  [_k, _ta, _ki, _a],
   [[0, 1], 0, 0, 0], 4
 ];
 export var UnlinkIssueOutput$: StaticStructureSchema = [3, n0, _UIO,
@@ -317,8 +361,8 @@ export var UnlinkIssueOutput$: StaticStructureSchema = [3, n0, _UIO,
 ];
 export var UpdateIssueInput$: StaticStructureSchema = [3, n0, _UIIp,
   0,
-  [_ke, _a, _ti, _b, _st, _eW, _cEW],
-  [[0, 1], 0, 0, 0, 0, () => ExpectedWait$, 2], 2
+  [_k, _a, _ti, _b, _st, _eW, _cEW, _p, _cP, _no],
+  [[0, 1], 0, 0, 0, 0, () => ExpectedWait$, 2, 0, 2, 0], 2
 ];
 export var UpdateIssueOutput$: StaticStructureSchema = [3, n0, _UIOp,
   0,
@@ -327,7 +371,7 @@ export var UpdateIssueOutput$: StaticStructureSchema = [3, n0, _UIOp,
 ];
 export var ValidationExceptionField$: StaticStructureSchema = [3, n1, _VEF,
   0,
-  [_p, _m],
+  [_pa, _m],
   [0, 0], 2
 ];
 var IssueSummaries: StaticListSchema = [1, n0, _ISs,
@@ -367,11 +411,17 @@ export var ListIssues$: StaticOperationSchema = [9, n0, _LIi,
 export var LowerIssue$: StaticOperationSchema = [9, n0, _LIo,
   { [_h]: ["POST", "/issues/{key}/lower", 200] }, () => LowerIssueInput$, () => LowerIssueOutput$
 ];
+export var PairIssue$: StaticOperationSchema = [9, n0, _PI,
+  { [_h]: ["PUT", "/issues/{key}/counterpart", 200] }, () => PairIssueInput$, () => PairIssueOutput$
+];
 export var PutExternalRef$: StaticOperationSchema = [9, n0, _PER,
   { [_h]: ["PUT", "/external-refs", 200] }, () => PutExternalRefInput$, () => PutExternalRefOutput$
 ];
 export var RaiseIssue$: StaticOperationSchema = [9, n0, _RI,
   { [_h]: ["POST", "/issues/{key}/raise", 200] }, () => RaiseIssueInput$, () => RaiseIssueOutput$
+];
+export var SyncCounterpart$: StaticOperationSchema = [9, n0, _SC,
+  { [_h]: ["PUT", "/counterparts", 200] }, () => SyncCounterpartInput$, () => SyncCounterpartOutput$
 ];
 export var UnlinkIssue$: StaticOperationSchema = [9, n0, _UI,
   { [_h]: ["POST", "/issues/{key}/unlink", 200] }, () => UnlinkIssueInput$, () => UnlinkIssueOutput$

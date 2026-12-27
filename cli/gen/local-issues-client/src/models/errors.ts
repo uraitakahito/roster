@@ -102,7 +102,8 @@ export class PayloadTooLarge extends __BaseException {
  * 混んでいる・時間がかかりすぎた。少し待って送り直す。
  *
  * 書く操作の時間切れは、待つのをやめただけで、書き込みは終わりまで走る（書けたか分からない）。送り直す前に読んで確かめる:
- * `CreateIssue` は送り直すと同じ課題が 2 つできうる（`ListIssues` で在るかを見る）。`UnlinkIssue` は、外れていれば 2 度目が 404。
+ * `CreateIssue` は送り直すと同じ課題が 2 つできうる（`ListIssues` で在るかを見る。`counterpart` を付けた時は、2 度目が 409
+ * `CounterpartExists` で在る番号を返す）。`UnlinkIssue` は、外れていれば 2 度目が 404。
  * @public
  */
 export class Unavailable extends __BaseException {
@@ -120,6 +121,35 @@ export class Unavailable extends __BaseException {
       ...opts,
     });
     Object.setPrototypeOf(this, Unavailable.prototype);
+  }
+}
+
+/**
+ * 同じ外の課題の対が、もう在る（対は外の課題 1 つに 1 つ）。`PairIssue` では、名指した課題がもう別の対を持つ時も。
+ * 送り直した `CreateIssue` もこれで返るので、`key` の課題を使う（2 つ作らない）。
+ * @public
+ */
+export class CounterpartExists extends __BaseException {
+  public static readonly shapeId: string = "dev.localissues#CounterpartExists";
+  readonly name = "CounterpartExists" as const;
+  readonly $fault = "client" as const;
+  /**
+   * 在る課題の番号（`local-12`）。
+   * @public
+   */
+  key: string | undefined;
+
+  /**
+   * @internal
+   */
+  constructor(opts: __ExceptionOptionType<CounterpartExists, __BaseException>) {
+    super({
+      name: "CounterpartExists",
+      $fault: "client",
+      ...opts,
+    });
+    Object.setPrototypeOf(this, CounterpartExists.prototype);
+    this.key = opts.key;
   }
 }
 
