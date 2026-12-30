@@ -228,7 +228,7 @@ describe('先の枠（--start）', () => {
     expect(rows(file)).toHaveLength(2);
   });
 
-  test.each([['2026-12-23T13:59:59Z', /今（2026-12-23T14:00:00Z）より前です。何も書いていません/], ['2026-12-23T14:30:00', /--start に、枠の始まりを UTC の形/], ['14:30', /--start に、枠の始まりを UTC の形/]])('今より前・UTC の形でない --start（%s）は断る', (start, message) => {
+  test.each([['2026-12-23T13:59:59Z', /今（2026-12-23T14:00:00Z）より前です。何も書いていません/], ['2026-12-23T14:30:00', /--start に、割り当ての始まりを UTC の形/], ['14:30', /--start に、割り当ての始まりを UTC の形/]])('今より前・UTC の形でない --start（%s）は断る', (start, message) => {
     const { ctx, file } = setup();
     expect(() => heavyPermit(ctx, 't-x7k2', { what: 'build', minutes: 10, start }, LOAD)).toThrow(message);
     expect(existsSync(file)).toBe(false);
