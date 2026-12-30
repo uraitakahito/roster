@@ -4,8 +4,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Exec } from '../exec.ts';
 import { TpmError } from '../skill-sets.ts';
+import { isLocalKey } from '../local-issues.ts';
 import { adfToText, noteToAdf } from './adf.ts';
-import type { CloseResult, Note, StartResult, StartSkip, Tracker, TrackerComment, TrackerIssue } from './types.ts';
+import { settle, type CloseResult, type Note, type StartResult, type StartSkip, type Tracker, type TrackerComment, type TrackerIssue } from './types.ts';
 
 /** 課題を済みにするときの状態の名前。 */
 const DONE_STATUS = '完了';
@@ -50,11 +51,28 @@ export class JiraTracker implements Tracker {
     this.exec = exec;
   }
 
+  /** Jira の Key の形（AI-12）。個人の課題の Key（LOCAL-12 と大文字で書いた物も）は持たない（isLocalKey。t-ga44）。 */
   owns(key: string): boolean {
-    return /^[A-Z][A-Z0-9]+-\d+$/.test(key);
+    return !isLocalKey(key) && /^[A-Z][A-Z0-9]+-\d+$/.test(key);
   }
 
-  view(key: string): TrackerIssue {
+  view(key: string): Promise<TrackerIssue> {
+    return settle(() => this.viewNow(key));
+  }
+
+  comment(key: string, note: Note): Promise<void> {
+    return settle(() => this.commentNow(key, note));
+  }
+
+  start(key: string, dryRun = false): Promise<StartResult> {
+    return settle(() => this.startNow(key, dryRun));
+  }
+
+  close(key: string): Promise<CloseResult> {
+    return settle(() => this.closeNow(key));
+  }
+
+  private viewNow(key: string): TrackerIssue {
     // comment list は ADF を平らな字にしてリンクを落とすので使わない。view が ADF をそのまま返す。
     const view = JSON.parse(this.run(['view', key, '--fields', 'summary,status,description,comment', '--json'])) as JiraView;
     return {
@@ -67,7 +85,7 @@ export class JiraTracker implements Tracker {
     };
   }
 
-  comment(key: string, note: Note): void {
+  private commentNow(key: string, note: Note): void {
     // acli は ADF をファイルから読む。
     const dir = mkdtempSync(join(tmpdir(), 'roster-jira-'));
     try {
@@ -80,7 +98,7 @@ export class JiraTracker implements Tracker {
     }
   }
 
-  start(key: string, dryRun = false): StartResult {
+  private startNow(key: string, dryRun: boolean): StartResult {
     // 始めの状態の名は project で違う（To Do・未着手）ので、名でなく状態の種類（new・indeterminate・done）で決める。
     const { from, category } = this.status(key);
     const skipped = category === 'new' ? undefined : CATEGORY_SKIP[category] ?? 'unknown';
@@ -89,7 +107,7 @@ export class JiraTracker implements Tracker {
     return { from, changed: true };
   }
 
-  close(key: string): CloseResult {
+  private closeNow(key: string): CloseResult {
     // 済んだ課題は、状態の種類で見て替えない（済みの名は project で違いうる）。
     const { from, category } = this.status(key);
     if (category === 'done') return { from, changed: false };

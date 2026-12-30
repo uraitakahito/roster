@@ -25,10 +25,10 @@ const JIRA = JSON.stringify({
 });
 
 describe('roster issue view', () => {
-  test('課題管理が none の project でも、Jira の Key なら acli で読む', () => {
+  test('課題管理が none の project でも、Jira の Key なら acli で読む', async () => {
     const { exec, calls } = fake({ stdout: JIRA });
     const ctx = { ...world().tpm, exec };
-    expect(issueView(ctx, 'AI-14')).toEqual([
+    expect(await issueView(ctx, 'AI-14')).toEqual([
       '課題: AI-14（Jira）',
       '題: Artifact を見る UI',
       '状態: 未着手',
@@ -39,13 +39,13 @@ describe('roster issue view', () => {
     expect(calls[0]?.cmd).toBe('acli');
   });
 
-  test('GitHub の Issue の Key なら gh で読み、URL とコメントの書き手を出す', () => {
+  test('GitHub の Issue の Key なら gh で読み、URL とコメントの書き手を出す', async () => {
     const { exec, calls } = fake({
       stdout: JSON.stringify({ title: 'T', state: 'OPEN', url: 'https://github.com/o/r/issues/12', body: '', comments: [{ id: 'IC_1', body: 'c', author: { login: 'pm' }, createdAt: '2026-11-20T01:00:00Z' }] }),
     });
     // gh issue は origin の repo を -R で名指す（t-24xf）。git remote get-url origin には作り物の repo を返す。
     const withOrigin: Exec = (cmd, args, options) => cmd === 'git' ? { status: 0, stdout: 'https://github.com/example-org/r.git\n', stderr: '' } : exec(cmd, args, options);
-    expect(issueView({ ...world().tpm, exec: withOrigin }, 'gh-12')).toEqual([
+    expect(await issueView({ ...world().tpm, exec: withOrigin }, 'gh-12')).toEqual([
       '課題: gh-12（GitHub の Issue）',
       '題: T',
       '状態: OPEN',
@@ -58,16 +58,40 @@ describe('roster issue view', () => {
     expect(calls[0]?.cmd).toBe('gh');
   });
 
-  test('t- の Key は道具を打たずに止まる', () => {
+  test('t- の Key は道具を打たずに止まる', async () => {
     const { exec, calls } = fake({});
-    expect(() => issueView({ ...world().tpm, exec }, 't-x7k2')).toThrow(/課題管理の課題の Key ではありません/);
+    await expect(issueView({ ...world().tpm, exec }, 't-x7k2')).rejects.toThrow(/課題管理の課題の Key ではありません/);
     expect(calls).toHaveLength(0);
   });
 
-  test('道具が失敗したら、認証を確かめる命令を添えて止まる', () => {
+  test('道具が失敗したら、認証を確かめる命令を添えて止まる', async () => {
     const { exec } = fake({ status: 1, stderr: 'unauthorized' });
     const run = () => issueView({ ...world().tpm, exec }, 'AI-14');
-    expect(run).toThrow(TpmError);
-    expect(run).toThrow(/unauthorized[\s\S]*acli jira auth status/);
+    await expect(run()).rejects.toThrow(TpmError);
+    await expect(run()).rejects.toThrow(/unauthorized[\s\S]*acli jira auth status/);
+  });
+
+  test('個人の課題の Key（大文字で書いても）は、設定に依らず local-issues から読み、acli・gh を打たない（t-ga44）', async () => {
+    const { exec, calls } = fake({});
+    const w = world();
+    w.localIssues.add({ title: '作り物の個人の課題', body: '作り物の本文', status: 'in_progress' });
+    for (const key of ['local-1', 'LOCAL-1']) {
+      expect(await issueView({ ...w.tpm, exec }, key)).toEqual([
+        '課題: local-1（local-issues）',
+        '題: 作り物の個人の課題',
+        '状態: 進行中',
+        '--- 本文',
+        '作り物の本文',
+        '--- コメント: 無し',
+      ]);
+    }
+    expect(calls).toHaveLength(0);
+  });
+
+  test('無い個人の課題は、local-issues の訳で止まり、acli の認証の案内を足さない', async () => {
+    const e = await issueView(world().tpm, 'local-9').catch((x: unknown) => x);
+    expect(e).toBeInstanceOf(TpmError);
+    expect((e as Error).message).toMatch(/local-issues が断りました（404）/);
+    expect((e as Error).message).not.toMatch(/acli/);
   });
 });

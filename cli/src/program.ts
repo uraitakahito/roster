@@ -42,7 +42,7 @@ import { heavyCancel, heavyEnd, heavyHold, heavyList, heavyPermit, heavyRuns } f
 import { LOAD_LIMIT } from './heavy.ts';
 import { realProcs } from './mail.ts';
 import { heavyRun, realGitRoot, realLoad as realHeavyLoad, realRun, RUN_BUSY, RUN_NO_PERMIT } from './commands/heavy-run.ts';
-import { assign, close, newKey, roles, type AssignOptions } from './commands/tpm-side.ts';
+import { assign, close, newKey, roles, type AssignOptions, type KeyOptions } from './commands/tpm-side.ts';
 import { push, PUSH_EXIT } from './commands/push.ts';
 import { outboundTagGate, pushOutbound } from './outbound.ts';
 import { allowSet, ownerNames, ownerStatus } from './commands/task-owner.ts';
@@ -166,8 +166,14 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
     });
 
   program.command('roles').description('名簿を、動いている居場所と突き合わせて出す').action(async () => print(await roles(createContext())));
-  program.command('key').description('課題管理の課題が無い課題の Key（t- と 4 文字）を、使われていない物から作って出す')
-    .action(() => console.log(newKey(createContext())));
+  program.command('key').description('個人の課題を local-issues に作り、その Key（local-N）を出す（TPM 側だけ。名簿の行・前に使った Key と重なれば止まる。新しい t- の Key は作らない）')
+    .requiredOption('--title <題>', '個人の課題の短い題（local-issues の課題の題になる）')
+    .option('--parent <local-N>', '親の個人の課題（子の課題として作る）')
+    .action(async (options: KeyOptions) => {
+      const made = await newKey(createContext(), options);
+      for (const note of made.notes) console.error(`roster: ${note}`);
+      console.log(made.key);
+    });
   program.command('assign <key>').description('課題をメンバーに振る（動いていれば【brief】を送る。いなければ起こし、名乗るまで待つ）')
     .requiredOption('--role <role>', ASSIGNABLE_ROLES.join('・'))
     .option('--title <短い題>', '居場所の題に付ける短い題')
@@ -196,7 +202,7 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
       const skip = issueCopy === true ? {} : { noIssueCopy: issueCopy };
       print(await assign(createContext(), key, { ...options, ...skip, ...(cause ? {} : { noCause: true }), ...(members === undefined ? {} : { members: Number(members) }), role: options.role as RoleName, wait: Number(options.wait) }));
     });
-  program.command('close <key>').description('メンバーの居場所を閉じ、名簿から消す').action(async (key: string) => print(await close(createContext(), key)));
+  program.command('close <key>').description('メンバーの居場所を閉じ、名簿から消す（【dismiss】で終えた t- の課題なら、part_of で結んだ個人の課題を済みにする）').action(async (key: string) => print(await close(createContext(), key)));
   const member = program.command('member').description('Tech Lead メンバーが、自分の課題の repo のメンバーを起こす・依頼書と知らせを送る・片付けさせる・閉じる');
   {
     member.command('add <name>').description('repo のメンバー（Software Engineer メンバー）を起こし、依頼書を渡す（名簿の Key は <課題の Key>.<名>）')
@@ -426,15 +432,15 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
       process.exit(r.status);
     });
 
-  const issue = program.command('issue').description('課題管理の課題（Jira・GitHub の Issue）を読む・進行中にする・閉じる');
+  const issue = program.command('issue').description('課題管理の課題（Jira・GitHub の Issue・個人の課題 local-N）を読む・進行中にする・閉じる');
   issue.command('view <key>').description('課題の題・状態・本文・コメントを出す（課題管理が none の project でも、Key の形で道具を選んで読む）')
-    .action((key: string) => print(issueView(createContext(), key)));
+    .action(async (key: string) => print(await issueView(createContext(), key)));
   issue.command('start [keys...]').description('TPM メンバーが課題を進行中にする（To Do・未着手の課題だけ。roster assign も、名乗りを受けた時と続きの【brief】の時にする。失敗の打ち直しと揃えに使う）')
     .option('--active', '名簿で動いているメンバー（【dismiss】を受けていない）の課題をみな見る')
     .option('--dry-run', '状態を読むだけで替えない（替える課題を並べる）')
-    .action((keys: string[], options: IssueStartOptions) => print(issueStart(createContext(), keys, options)));
+    .action(async (keys: string[], options: IssueStartOptions) => print(await issueStart(createContext(), keys, options)));
   issue.command('close <keys...>').description('TPM メンバーが課題を済みにする（roster report end も【end】の時にする。【end】に「課題を閉じられなかった」と載った時の打ち直しに使う）')
-    .action((keys: string[]) => print(issueClose(createContext(), keys)));
+    .action(async (keys: string[]) => print(await issueClose(createContext(), keys)));
 
   const page = program.command('page').description('依頼書と成果のページを、置き場（127.0.0.1 の artifact-shelf）に置く・読む・探す・消す');
   page.command('put <file>').description('ページを置き場に置き、控えを写して URL を出す（置き場が応えなければ置けない）')

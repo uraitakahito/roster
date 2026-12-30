@@ -24,7 +24,7 @@ describe('課題管理への書き込み（tracker.jsonl）', () => {
     const w = await started({ tracker: 'github' }, 'gh-12');
     await reportDone(w.se, { kind: 'plan', summary: '計画', remaining: 'なし', decisions: 'なし', points: [] });
     await answer(w.tpm, 't-x7k2', { text: '案 A' });
-    w.se.tracker.close('gh-12');
+    await w.se.tracker.close('gh-12');
     expect(w.tpm.state.lines<TrackerWrite>('tracker.jsonl').map(({ at, ...rest }) => ({ ...rest, at: typeof at }))).toEqual([
       { by: 't-x7k2', role: 'tpm', issue: 'gh-12', op: 'comment', kind: '計画', ok: true, at: 'string' },
       { by: 'tpm', role: 'tpm', issue: 'gh-12', op: 'comment', kind: '決定', ok: true, at: 'string' },
@@ -32,10 +32,10 @@ describe('課題管理への書き込み（tracker.jsonl）', () => {
     ]);
   });
 
-  test('書き込みが失敗しても 1 行残し、誤りはそのまま投げる', () => {
+  test('書き込みが失敗しても 1 行残し、誤りはそのまま投げる', async () => {
     // github だけを宣言した project で Jira の Key に書くと、書く先が無くて失敗する。
     const broken = world({ tracker: 'github' });
-    expect(() => broken.tpm.tracker.comment('AI-1', { kind: '決定', role: 'TPM', summary: 's', links: [], points: [] })).toThrow(/課題管理の課題ではありません/);
+    await expect(broken.tpm.tracker.comment('AI-1', { kind: '決定', role: 'TPM', summary: 's', links: [], points: [] })).rejects.toThrow(/課題管理の課題ではありません/);
     expect(broken.tpm.state.lines<TrackerWrite>('tracker.jsonl')).toMatchObject([{ issue: 'AI-1', op: 'comment', kind: '決定', ok: false, error: '課題管理の課題ではありません: AI-1' }]);
   });
 });

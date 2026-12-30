@@ -61,12 +61,13 @@ function capture(): { tracker: Tracker, notes: Note[] } {
   const notes: Note[] = [];
   const tracker: Tracker = {
     owns: () => true,
-    view: () => {
-      throw new Error('読まない');
+    view: () => Promise.reject(new Error('読まない')),
+    comment: (_key, note) => {
+      notes.push(note);
+      return Promise.resolve();
     },
-    comment: (_key, note) => void notes.push(note),
-    start: () => ({ from: '', changed: false }),
-    close: () => ({ from: '', changed: false }),
+    start: () => Promise.resolve({ from: '', changed: false }),
+    close: () => Promise.resolve({ from: '', changed: false }),
   };
   return { tracker, notes };
 }
@@ -75,7 +76,7 @@ describe('Codex CLI で動くメンバーが課題を読む（roster issue view�
   test('acli を呼ばず、頼む側が置いた写しと、読んだ時刻を出す', async () => {
     const w = await asked('codex');
     const before = w.acli().length;
-    const out = issueView(w.staff, 'AI-8');
+    const out = await issueView(w.staff, 'AI-8');
     expect(out[0]).toMatch(/^写し: 2026-11-20T12:00:00\.000Z に読んだ物（今の中身ではない/);
     expect(out).toContain('題: 初めの題');
     expect(w.acli()).toHaveLength(before);
@@ -84,16 +85,16 @@ describe('Codex CLI で動くメンバーが課題を読む（roster issue view�
   test('写しの無い Key は、acli を呼ばずに止まり、認証の案内を出さない', async () => {
     const w = await asked('codex');
     const before = w.acli().length;
-    const run = (): string[] => issueView(w.staff, 'AI-99');
-    expect(run).toThrow(/AI-99 の課題の写しがありません/);
-    expect(run).not.toThrow(/acli jira auth status/);
+    const e = await issueView(w.staff, 'AI-99').catch((x: unknown) => x);
+    expect((e as Error).message).toMatch(/AI-99 の課題の写しがありません/);
+    expect((e as Error).message).not.toMatch(/acli jira auth status/);
     expect(w.acli()).toHaveLength(before);
   });
 
   test('Claude Code で動くメンバーは、今までどおり acli で読む', async () => {
     const w = await asked('claude');
     const before = w.acli().length;
-    const out = issueView(w.staff, 'AI-8');
+    const out = await issueView(w.staff, 'AI-8');
     expect(out[0]).toBe('課題: AI-8（Jira）');
     expect(w.acli().slice(before)).toEqual([VIEW.slice('acli '.length)]);
   });
@@ -105,7 +106,7 @@ describe('頼みのたびに、写しを置き直す（roster ask review）', ()
     w.answers.set(VIEW, jira('直した題'));
     const out = await askReview(w.se, { url: await w.put(w.se, 'plan'), wait: 0 });
     expect(out.join('\n')).toMatch(/課題の写しを置き直した: .*\/AI-8\/issue-\d+\.html/);
-    expect(issueView(w.staff, 'AI-8')).toContain('題: 直した題');
+    expect(await issueView(w.staff, 'AI-8')).toContain('題: 直した題');
     expect(requireRole(w.tpm, 'AI-8.staff').issuePage).toMatch(/issue-\d+\.html$/);
   });
 
@@ -117,7 +118,7 @@ describe('頼みのたびに、写しを置き直す（roster ask review）', ()
     expect(out.join('\n')).toMatch(/課題の写しを新しくできなかった（.*unauthorized.*）。前の写しのまま頼んだ/);
     expect(w.posted('file:2').at(-1)?.text).toContain('【ask-review】');
     expect(readReviews(w.tpm).some(r => r.url === plan)).toBe(true);
-    expect(issueView(w.staff, 'AI-8')).toContain('題: 初めの題');
+    expect(await issueView(w.staff, 'AI-8')).toContain('題: 初めの題');
   });
 
   test('acli の出力が JSON でなくても頼みは通り、前の写しが残る', async () => {
@@ -128,7 +129,7 @@ describe('頼みのたびに、写しを置き直す（roster ask review）', ()
     expect(out.join('\n')).toMatch(/課題の写しを新しくできなかった（.+）。前の写しのまま頼んだ/);
     expect(w.posted('file:2').at(-1)?.text).toContain('【ask-review】');
     expect(readReviews(w.tpm).find(r => r.url === plan)?.brief).toBeDefined();
-    expect(issueView(w.staff, 'AI-8')).toContain('題: 初めの題');
+    expect(await issueView(w.staff, 'AI-8')).toContain('題: 初めの題');
   });
 
   test('道具が別の Key を返しても（課題を移した）、頼んだ Key で読める', async () => {
@@ -136,7 +137,7 @@ describe('頼みのたびに、写しを置き直す（roster ask review）', ()
     const moved = jira('移した題');
     w.answers.set(VIEW, { ...moved, stdout: moved.stdout.replace('"AI-8"', '"NEW-3"') });
     await askReview(w.se, { url: await w.put(w.se, 'plan'), wait: 0 });
-    expect(issueView(w.staff, 'AI-8')).toContain('題: 移した題');
+    expect(await issueView(w.staff, 'AI-8')).toContain('題: 移した題');
   });
 
   test('レビューのメンバーが Claude Code なら、読み直さない', async () => {
@@ -202,9 +203,7 @@ describe('頼んだメンバーの次の記録に、判定の行が載る', () =
     const page = await w.put(w.staff, 'review');
     await reportReview(w.staff, { url: page, verdict: 'reject', summary: '直す' });
     const { tracker, notes } = capture();
-    const failing: Tracker = { ...tracker, comment: () => {
-      throw new Error('acli が落ちた');
-    } };
+    const failing: Tracker = { ...tracker, comment: () => Promise.reject(new Error('acli が落ちた')) };
     const done = { kind: 'plan' as const, summary: '計画', remaining: 'なし', decisions: 'なし', points: [] as string[] };
     const url = await w.put(w.se, 'plan');
     await expect(reportDone({ ...w.se, tracker: failing }, { ...done, url })).rejects.toThrow('acli が落ちた');
@@ -261,7 +260,7 @@ describe('GitHub の Issue へ書く記録は、書く前にローカルの課�
     const note: Note = { kind: '結果', role: 'Software Engineer', summary: '済んだ', links: [], points: [] };
     const { tracker, notes } = capture();
     const down = { ...w.se, env: { ...w.se.env, ROSTER_LOCAL_ISSUES_URL: await deadUrl() }, clients: { ...w.se.clients, localIssues: (u: string) => localIssuesClient(u) } };
-    const github: Tracker = { ...tracker, githubRepo: () => 'example-org/r' };
+    const github: Tracker = { ...tracker, githubRepo: () => Promise.resolve('example-org/r') };
     await expect(record({ ...down, tracker: github }, role, note)).rejects.toThrow(/が応えないので止めた.*課題の記録を書いていません/s);
     expect(notes).toHaveLength(0);
     // Jira（githubRepo が無い）は、local-issues が応えなくても書く。

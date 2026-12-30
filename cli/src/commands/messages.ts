@@ -559,7 +559,8 @@ export const noteRole = (role: RoleRecord): string => isRepoMember(role) && role
   : ROLES[role.role].label;
 
 /**
- * 課題に記録を書く。課題が無い・課題管理を使わない project なら書かない。
+ * 課題に記録を書く。課題が無い・課題管理を使わない project・記録（コメント）を持たない道具の課題（個人の課題 local-12。t-ga44）なら書かない
+ * （書かない記録は tracker.jsonl にも残さない）。
  * メンバーの記録には、記録「レビュー」を書かずに返った判定（Codex CLI で動くレビューのメンバーの物。頼みの carry）を、リンクの段に 1 行ずつ足す
  * （同じページ・同じ判定は 1 行）。書けた後に carry を消す。書いた直後に落ちると、同じ行が次の記録にもう 1 度載る（コメントは増えない）。
  * 足すのは、頼んだメンバー自身の記録だけ: 名簿の行の Key が頼んだメンバーで、書く先が、判定を書くはずだった課題の時。
@@ -567,16 +568,16 @@ export const noteRole = (role: RoleRecord): string => isRepoMember(role) && role
  * 書けた後に carry を消せなくても、呼んだ命令は止めない（1 行出す。同じ行が次の記録にもう 1 度載る）。
  */
 export async function record(ctx: Context, role: RoleRecord, note: Note): Promise<string[]> {
-  if (role.issue === undefined || !ctx.tracker.owns(role.issue)) return [];
+  if (role.issue === undefined || !ctx.tracker.owns(role.issue) || ctx.tracker.keepsNotes?.(role.issue) === false) return [];
   if (note.kind !== '確認' && note.points.length > MAX_POINTS) throw new TpmError(`記録の要点は ${MAX_POINTS} つまでにしてください（中身はページに書く）`);
   const carried = note.kind === '決定' || note.kind === 'レビュー' ? [] : carriedReviews(ctx, role.key, role.issue);
   const lines = new Map(carried.flatMap(r => r.verdict === undefined || r.page === undefined ? [] : [[`${r.verdict} ${r.page}`, { label: `レビュー（${VERDICTS[r.verdict]}）`, url: r.page }] as const]));
   const written = lines.size === 0 ? note : { ...note, links: [...note.links, ...lines.values()] };
   // GitHub の Issue へ書く記録は、書く前にローカルの課題に照らす（roster の中の gh は guard を通らないため。AI-119 の段 8・t-24xf）。
-  const repo = ctx.tracker.githubRepo?.(role.issue);
+  const repo = await ctx.tracker.githubRepo?.(role.issue);
   const refusal = repo === undefined ? undefined : await outboundRecord(ctx, repo, noteToMarkdown(written));
   if (refusal !== undefined) throw new TpmError(`${refusal}。課題の記録を書いていません（メッセージも送っていません）`);
-  ctx.tracker.comment(role.issue, written);
+  await ctx.tracker.comment(role.issue, written);
   const kept: string[] = [];
   for (const r of carried) {
     try {
@@ -1592,7 +1593,7 @@ export async function reportEnd(ctx: Context, options: EndOptions): Promise<stri
       out.push(`課題は閉じない: ${self.issue}（repo のメンバー。課題を済みにするのは、Tech Lead メンバーの片付けの時）`);
     }
     else {
-      const closed = closeIssue(ctx, self.issue);
+      const closed = await closeIssue(ctx, self.issue);
       closeFailure = closed.failure;
       out.push(closed.ok ? closed.line : `${closed.line}。【end】に載せたので、TPM メンバーが打ち直す（自分では打ち直さない）`);
     }

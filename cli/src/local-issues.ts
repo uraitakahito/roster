@@ -1,5 +1,5 @@
 // local-issues（CEO と AI だけが使う、手元の課題の置き場。AI-119）の client。
-// roster task の命令（段 6）と、外へ出す字の当て（段 5 の guard と roster push）が、ここから呼ぶ。
+// roster task の命令（段 6）・外へ出す字の当て（段 5 の guard と roster push）・個人の課題（roster key と課題管理の道具 local。t-ga44）が、ここから呼ぶ。
 // URL は $ROSTER_LOCAL_ISSUES_URL、無ければ http://127.0.0.1:8811（local-issues の run.md の口）。
 // local-issues も Host が 127.0.0.1・localhost の要求だけを受けるので、ほかの host の URL は受けない。
 import type { HttpHandler } from '@smithy/core/protocols';
@@ -7,6 +7,8 @@ import type * as LocalIssues from '../gen/local-issues-client/dist-types/index.j
 import { askingJapanese, clientConfig, localIssuesApi, sendOnce, withoutAwsMiddleware } from './clients.ts';
 import type { Context } from './context.ts';
 import { envOf } from './env.ts';
+import { rowKeyOf } from './self.ts';
+import { insideCli } from './session.ts';
 import { TpmError } from './skill-sets.ts';
 
 /** 送る 1 回の上限のミリ秒（guard の中で待つので短くする。local-issues の時間切れは 5 秒）。 */
@@ -23,6 +25,42 @@ export function localIssuesUrl(ctx: Pick<Context, 'env'>): string {
   const url = envOf(ctx.env, 'LOCAL_ISSUES_URL') || DEFAULT_LOCAL_ISSUES_URL;
   if (!LOCAL_URL.test(url)) throw new TpmError(`ROSTER_LOCAL_ISSUES_URL は http://127.0.0.1:<port> か http://localhost:<port> の形にしてください: ${url}`);
   return url.replace(/\/+$/, '');
+}
+
+/** 個人の課題（local-issues の課題）の Key の形（`local-12`。roster key が作り、名簿・ページの folder・課題管理の課題に使う。t-ga44）。 */
+export const LOCAL_KEY = /^local-[1-9][0-9]*$/;
+
+/**
+ * 個人の課題の Key か（大小を問わない）。`LOCAL-12` は Jira の Key の形にも合うので、Jira の道具（tracker/jira.ts の owns）と道具の選び（tracker/routed.ts）は、
+ * どちらもこの関数で先に除く（LOCAL-12 を Jira に回さない所を 1 つにする）。
+ */
+export const isLocalKey = (key: string): boolean => LOCAL_KEY.test(key.toLowerCase());
+
+/** 状態の名（local-issues の字 → 出す字）。 */
+export const STATUS_LABEL: Readonly<Record<string, string>> = { todo: '未着手', in_progress: '進行中', waiting: '待ち', done: '済み' };
+
+/** 書いた人の名（名簿の Key が在ればそれ。無ければ、AI の CLI の中は ai、外は CEO の terminal で ceo）。 */
+export function actorOf(env: NodeJS.ProcessEnv): string {
+  return rowKeyOf(env) ?? (insideCli(env) === undefined ? 'ceo' : 'ai');
+}
+
+/** callLocalIssues が使う物。 */
+export type LocalIssuesCtx = Pick<Context, 'env' | 'clients'>;
+
+/**
+ * 生成した client で 1 つ送る（roster task・roster key・道具 local）。失敗は訳を付けて止める。
+ * downHint は、応えなかった時に足す字（送り直すと 2 つできうる CreateIssue の「作れていないかを見る」など）。
+ */
+export async function callLocalIssues<O>(ctx: LocalIssuesCtx, what: string, send: (client: LocalIssues.LocalIssuesClient, api: typeof LocalIssues, options: { abortSignal: AbortSignal }) => Promise<O>, downHint?: string): Promise<O> {
+  const url = localIssuesUrl(ctx);
+  const sent = await sendOnce(() => ctx.clients.localIssues(url), (client, options) => send(client, localIssuesApi(), options), {
+    server: 'local-issues',
+    wait: LOCAL_ISSUES_TIMEOUT_MS,
+    outdated: `local-issues が ${what} を持たない（local-issues の版が古い）`,
+  });
+  if (sent.kind === 'ok') return sent.out;
+  if (sent.kind === 'down') throw new TpmError(`local-issues（${url}）が応えません。container local-issues.box が動いているかを見て、止まっていれば roster ask tpm（DevOps の手）${downHint === undefined ? '' : `。${downHint}`}`);
+  throw new TpmError(`local-issues が断りました（${sent.code}）: ${sent.message}${sent.fields.length === 0 ? '' : `（欄: ${sent.fields.join('・')}）`}`);
 }
 
 /** 生成した local-issues の client を作る（作る所は、ここだけ。試験は ctx.clients で差し替える）。 */

@@ -20,6 +20,7 @@ import { migrateLegacyJson, State } from './state.ts';
 import { findOrg, orgStateDir } from './org.ts';
 import type { RoleRecord } from './roster.ts';
 import { rowKeyOf } from './self.ts';
+import { LocalTracker } from './tracker/local.ts';
 import { jiraTracker } from './tracker/outside.ts';
 import { RecordedTracker } from './tracker/recorded.ts';
 import { RoutedTracker } from './tracker/routed.ts';
@@ -102,6 +103,15 @@ export async function mailroomsClosed(): Promise<void> {
   await Promise.all(rooms.map(room => room.close().catch(() => undefined)));
 }
 
+/**
+ * 周りの課題管理: Key の形で道具を選び（tracker/routed.ts）、書き込みを tracker.jsonl に残す（tracker/recorded.ts）。
+ * 個人の課題の道具（tracker/local.ts）は、渡した clients の local-issues の client で送る（試験は clients を替えて、この関数で組み直す）。
+ */
+export function trackerOf(ctx: Pick<Context, 'config' | 'exec' | 'env' | 'state' | 'clients'>): Tracker {
+  const { config, exec, env, state, clients } = ctx;
+  return new RecordedTracker(new RoutedTracker(config.trackers, exec, () => jiraTracker(exec, env, state), () => new LocalTracker({ env, clients })), state, actor(env));
+}
+
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => {
   setTimeout(resolve, ms);
 });
@@ -132,8 +142,9 @@ export function createContext(env: NodeJS.ProcessEnv = process.env, cwd: string 
     herdr: both(new HerdrTransport(exec, env)),
     ...(config.transport === 'file' ? { file: both(new FileTransport(state, envOf(env, 'ADDRESS') || 'file:tpm')) } : {}),
   }, LAUNCH_HEAD[config.transport]);
+  const clients: Clients = { castlist: url => castlistClient(url), artifactShelf: url => artifactShelfClient(url), messageRecords: url => messageRecordsClient(url), fourKeys: url => fourKeysClient(url), localIssues: url => localIssuesClient(url) };
   // 課題管理への書き込みは tracker.jsonl に残す。
-  const tracker = new RecordedTracker(new RoutedTracker(config.trackers, exec, () => jiraTracker(exec, env, state)), state, actor(env));
+  const tracker = trackerOf({ config, exec, env, state, clients });
   let room: Promise<Mailroom> | undefined;
   const natsUrl = envOf(env, 'NATS_URL') || DEFAULT_NATS_URL;
   const mailroom = (): Promise<Mailroom> => room ??= openMailroom(natsUrl, basename(state.dir)).catch((e: unknown) => {
@@ -152,7 +163,7 @@ export function createContext(env: NodeJS.ProcessEnv = process.env, cwd: string 
     skillSets: composeSkillSets(config.sources, root),
     sleep,
     now: () => new Date(),
-    clients: { castlist: url => castlistClient(url), artifactShelf: url => artifactShelfClient(url), messageRecords: url => messageRecordsClient(url), fourKeys: url => fourKeysClient(url), localIssues: url => localIssuesClient(url) },
+    clients,
     // 作るのに失敗した時（NATS の client を読めない）は、失敗を覚えたままにしない（次に呼ばれた時に、作り直す）。
     mailroom,
     procs: realProcs,

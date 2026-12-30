@@ -103,7 +103,7 @@ describe('roster assign が課題を進行中にする', () => {
     answerStatus(w, 'AI-8', { status: 1, stdout: '', stderr: 'unauthorized:\n please log in\n' });
     const out = await assign(w.tpm, 'AI-8', { ...SE, issue: 'AI-8' });
     expect(out[0]).toMatch(/^起こした: SWE AI-8/);
-    expect(out.at(-1)).toBe('課題を進行中にできませんでした: AI-8（acli jira workitem view AI-8 --fields status --json が失敗しました（1）: unauthorized: please log in）。認証は acli jira auth status で確かめ、切れていれば CEO に login を頼み、roster issue start AI-8 で打ち直してください');
+    expect(out.at(-1)).toBe('課題を進行中にできませんでした: AI-8（acli jira workitem view AI-8 --fields status --json が失敗しました（1）: unauthorized: please log in）。認証を acli jira auth status で確かめ、切れていれば CEO に login を頼み、roster issue start AI-8 で打ち直してください');
   });
 
   test('遷移が無い（transition が落ちる）時も、メンバーは起きて 1 行を出し、失敗を tracker.jsonl に残す', async () => {
@@ -144,7 +144,7 @@ describe('roster issue start', () => {
     const w = await withMembers();
     answerStatus(w, 'AI-8', status('To Do', 'new'));
     answerStatus(w, 'AI-9', status('完了', 'done'));
-    expect(issueStart(w.tpm, ['AI-8', 'AI-9'], { dryRun: true })).toEqual(['替える: AI-8（To Do）', '替えない: AI-9（完了・済み）', '（--dry-run: 状態は替えていない）']);
+    expect(await issueStart(w.tpm, ['AI-8', 'AI-9'], { dryRun: true })).toEqual(['替える: AI-8（To Do）', '替えない: AI-9（完了・済み）', '（--dry-run: 状態は替えていない）']);
     expect(acli(w)).toEqual([['view', 'AI-8'], ['view', 'AI-9']]);
     expect(w.tpm.state.lines<TrackerWrite>('tracker.jsonl').filter(l => l.op === 'start')).toEqual([]);
   });
@@ -153,7 +153,7 @@ describe('roster issue start', () => {
     const w = await withMembers();
     answerStatus(w, 'AI-8', status('To Do', 'new'));
     answerStatus(w, 'AI-9', status('進行中', 'indeterminate'));
-    expect(issueStart(w.tpm, [], { active: true })).toEqual(['課題を進行中にした: AI-8（To Do → 進行中）', '替えない: AI-9（進行中・もう進行中）']);
+    expect(await issueStart(w.tpm, [], { active: true })).toEqual(['課題を進行中にした: AI-8（To Do → 進行中）', '替えない: AI-9（進行中・もう進行中）']);
     expect(acli(w)).toEqual([['view', 'AI-8'], ['transition', 'AI-8'], ['view', 'AI-9']]);
   });
 
@@ -162,24 +162,24 @@ describe('roster issue start', () => {
     writeRole(w.tpm, { ...requireRole(w.tpm, 'AI-9'), key: 't-ab12', issue: 'gh-12' });
     answerStatus(w, 'AI-8', status('進行中', 'indeterminate'));
     answerStatus(w, 'AI-9', status('進行中', 'indeterminate'));
-    expect(issueStart(w.tpm, [], { active: true })).toEqual(['替えない: AI-8（進行中・もう進行中）', '替えない: AI-9（進行中・もう進行中）', '見ない: gh-12（記録の先（設定の tracker）が無い）']);
+    expect(await issueStart(w.tpm, [], { active: true })).toEqual(['替えない: AI-8（進行中・もう進行中）', '替えない: AI-9（進行中・もう進行中）', '見ない: gh-12（記録の先（設定の tracker）が無い）']);
   });
 
   test('名指した課題の失敗は 1 行にし、ほかの課題は続ける', async () => {
     const w = await withMembers();
     answerStatus(w, 'AI-8', { status: 1, stdout: '', stderr: 'boom' });
     answerStatus(w, 'AI-9', status('To Do', 'new'));
-    const out = issueStart(w.tpm, ['AI-8', 'AI-9'], {});
+    const out = await issueStart(w.tpm, ['AI-8', 'AI-9'], {});
     expect(out[0]).toMatch(/^課題を進行中にできませんでした: AI-8（.*boom）/);
     expect(out[1]).toBe('課題を進行中にした: AI-9（To Do → 進行中）');
   });
 
   test('Key と --active を一緒に・どちらも無い・記録の先が無い課題は止まる。メンバーの居場所からは打てない', async () => {
     const w = await withMembers();
-    expect(() => issueStart(w.tpm, ['AI-8'], { active: true })).toThrow(/どちらか 1 つ/);
-    expect(() => issueStart(w.tpm, [], {})).toThrow(/--active を付けて/);
-    expect(() => issueStart(w.tpm, ['gh-12'], {})).toThrow(/記録の先（設定の tracker）が無い課題です: gh-12/);
-    expect(() => issueStart(w.role('AI-8', 'file:2'), ['AI-8'], {})).toThrow(/TPM メンバーの命令です/);
+    await expect(issueStart(w.tpm, ['AI-8'], { active: true })).rejects.toThrow(/どちらか 1 つ/);
+    await expect(issueStart(w.tpm, [], {})).rejects.toThrow(/--active を付けて/);
+    await expect(issueStart(w.tpm, ['gh-12'], {})).rejects.toThrow(/記録の先（設定の tracker）が無い課題です: gh-12/);
+    await expect(issueStart(w.role('AI-8', 'file:2'), ['AI-8'], {})).rejects.toThrow(/TPM メンバーの命令です/);
     expect(acli(w)).toEqual([]);
   });
 });
@@ -188,13 +188,35 @@ describe('認証の手がかり', () => {
   test('設定に jira がある project でも、Jira の Key の誤りには acli の認証を勧める', async () => {
     const w = await jiraWorld();
     w.answers.set('acli jira workitem view AI-8 --fields summary,status,description,comment --json', { status: 1, stdout: '', stderr: 'unauthorized' });
-    expect(() => issueView(w.tpm, 'AI-8')).toThrow(/acli jira auth status/);
+    await expect(issueView(w.tpm, 'AI-8')).rejects.toThrow(/acli jira auth status/);
   });
 });
 
 describe('設定の誤り', () => {
-  test('github の設定が 2 つ以上で gh- の Key が決まらない時も、投げずに 1 行にする', () => {
+  test('github の設定が 2 つ以上で gh- の Key が決まらない時も、投げずに 1 行にする', async () => {
     const w = world({}, {}, { api: { tracker: 'github' }, web: { tracker: 'github' } });
-    expect(startIssue(w.tpm, 'gh-12')[0]).toMatch(/^課題を進行中にできませんでした: gh-12（gh-12 がどの repo の Issue かが決まりません/);
+    expect((await startIssue(w.tpm, 'gh-12'))[0]).toMatch(/^課題を進行中にできませんでした: gh-12（gh-12 がどの repo の Issue かが決まりません/);
+  });
+});
+
+describe('個人の課題（道具 local。t-ga44）', () => {
+  test('roster issue start は todo の個人の課題だけを進行中にし、tracker.jsonl に残す。進行中・待ち・済みは替えない', async () => {
+    const w = world();
+    await hello(w.tpm, TPM);
+    w.localIssues.add({ title: '作り物の未着手' });
+    w.localIssues.add({ title: '作り物の待ち', status: 'waiting' });
+    w.localIssues.add({ title: '作り物の済み', status: 'done' });
+    expect(await issueStart(w.tpm, ['local-1', 'local-2', 'local-3'], { dryRun: true })).toEqual(['替える: local-1（未着手）', '替えない: local-2（待ち・もう進行中）', '替えない: local-3（済み・済み）', '（--dry-run: 状態は替えていない）']);
+    expect(w.localIssues.issues[0]?.status).toBe('todo');
+    expect(await issueStart(w.tpm, ['local-1'], {})).toEqual(['課題を進行中にした: local-1（未着手 → 進行中）']);
+    expect(w.localIssues.issues[0]?.status).toBe('in_progress');
+    expect(w.tpm.state.lines<TrackerWrite>('tracker.jsonl')).toMatchObject([{ issue: 'local-1', op: 'start', ok: true }]);
+    expect(w.calls.filter(c => c.cmd === 'acli')).toEqual([]);
+  });
+
+  test('local-issues が応えない時は投げずに 1 行にし、acli でなく local-issues の確かめ方を添える', async () => {
+    const w = world();
+    w.localIssues.down = true;
+    expect((await startIssue(w.tpm, 'local-1'))[0]).toMatch(/^課題を進行中にできませんでした: local-1（local-issues（.*）が応えません.*）。local-issues が動いているかを roster task show local-1 で確かめ、止まっていれば roster ask tpm で頼み、roster issue start local-1 で打ち直してください$/);
   });
 });
