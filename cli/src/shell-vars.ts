@@ -22,7 +22,7 @@ const SHELL_NAME = /\.(sh|bash)$/;
 /** `#!/bin/bash`・`#!/bin/sh`・`#!/usr/bin/env bash`・`#!/usr/bin/env -S bash -eu` など。 */
 const SHEBANG = /^#!\s*(\S*\/)?(env\s+(-\S+\s+)*)?(ba)?sh\b/;
 /** `$` と名（英字か _ で始まる）のすぐ後に ASCII でない字。`${var}`・`$1`・`\$var` には当たらない。 */
-const HIT = /(?<!\\)\$[A-Za-z_][A-Za-z0-9_]*(?=[^\x00-\x7F])/u;
+const HIT = /(?<!\\)\$[A-Za-z_][A-Za-z0-9_]*(?=\P{ASCII})/u;
 
 /** 当たった行 1 つ（line は push する commit の file の行の番号）。 */
 export interface ShellVarHit {
@@ -31,6 +31,7 @@ export interface ShellVarHit {
   text: string
 }
 
+/** 当てた結果（ok = 当たり無し・hits = 当たった行・error = 差分を読めない）。 */
 export type ShellVarScan =
   | { kind: 'ok' }
   | { kind: 'hits', hits: ShellVarHit[] }

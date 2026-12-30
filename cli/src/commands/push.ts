@@ -126,7 +126,7 @@ export interface PushRecord {
   configDiff?: ConfigDiff
   /** 確かめの前に source を touch した（CARGO_TARGET_DIR が worktree の外を指した時だけ。t-7je3）。 */
   touched?: Touched
-  /** 組み込みの確かめ shell-var-boundary が当てた所（<path>:<行>。当たった時だけ。local-16）。 */
+  /** 組み込みの確かめ shell-var-boundary が当てた所（file の path と行の番号を「:」でつないだ字。当たった時だけ。local-16）。 */
   shellVars?: string[]
 }
 
