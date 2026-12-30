@@ -155,7 +155,7 @@ describe('roster heavy permit', () => {
     const { ctx, file } = setup();
     writeFileSync(file, '- 2026-12-23T13:50:00Z 〜 2026-12-23T14:30:00Z | ai | t-live | cargo test | kind=cargo runs=1５\n');
     const r = heavyEnd(ctx, 't-live', { from: '2026-12-23T13:50:00Z' });
-    expect(r[0]).toMatch(/^読めた行の過ぎていない割り当てに、t-live の .* 読めない行の中に在るかは確かめていない/);
+    expect(r[0]).toMatch(/^読めた行の過ぎていない割り当てに、t-live の .*読めない行の中に在るかは確かめていない/);
     expect(rows(file)).toHaveLength(1);
   });
 
@@ -367,7 +367,7 @@ describe('roster heavy list・end', () => {
     expect(heavyList(ctx, LOAD)).toEqual(['過ぎていない割り当て: 無し', '今の load（1 分）: 3.21']);
     const live = '- 2026-12-23T13:50:00Z 〜 2026-12-23T14:20:00Z | ai | t-live | build';
     writeFileSync(file, `- 2026-12-23T12:00:00Z 〜 2026-12-23T12:30:00Z | ai | t-old1 | 古い\n${live}\n- 形の違う行\n`);
-    expect(heavyList(ctx, LOAD)).toEqual(['過ぎていない割り当て:', live, '読めない行（roster heavy permit・end・cancel は飛ばして読み、記録に残す。手で直すか消す）:', '- 形の違う行', '今の load（1 分）: 3.21']);
+    expect(heavyList(ctx, LOAD)).toEqual(['過ぎていない割り当て:', live, '読めない行（roster heavy permit・end・cancel は飛ばして読み、記録に残す。片付けるなら roster heavy drop-bad --line \'<行>\'。file を手で書かない）:', '- 形の違う行', '今の load（1 分）: 3.21']);
   });
 
   test('end は、Key と始まりの両方が合う行だけを消し、その後は次の許しが通る', () => {
