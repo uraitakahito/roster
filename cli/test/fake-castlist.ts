@@ -99,7 +99,7 @@ class Ledger {
     const q = new Query(seen.query);
     const ok = (body: unknown, status = 200): NextAnswer => ({ status, body });
     if (method === 'GET') {
-      if (path === '/healthz') return ok({ status: 'ok', version: '7.2.0', now: this.now });
+      if (path === '/healthz') return ok({ status: 'ok', version: '7.3.0', now: this.now });
       if (path === '/api/sessions') return ok(this.searchSessions(q));
       if (path === '/api/settings') return ok(this.searchSettings(q));
       if (path === '/api/events') return ok(this.searchEvents(q));
@@ -139,6 +139,7 @@ class Ledger {
     const sentAt = String(b.sentAt);
     const wanted = b.settings as { model: string, effort: string } | undefined;
     const had = this.keys.get(`${issuer} ${key.type}:${key.value}`);
+    // castlist 7.3.0 と同じく、外へ書く名（externalKey）はセッションを作った時だけ覚え、居るセッションの名は替えない。
     if (had !== undefined) {
       this.bind(had, issuer, bindings ?? [], sentAt, false);
       this.ask(had, wanted, sentAt);
@@ -148,7 +149,7 @@ class Ledger {
     const n = (this.counts.get(`${issuer} ${prefix}`) ?? 0) + 1;
     this.counts.set(`${issuer} ${prefix}`, n);
     const id = `019abcde-0000-7000-8000-${String(this.entries.size + 1).padStart(12, '0')}`;
-    const entry: Entry = { seq: this.seq += 1, id, name: `${prefix}.${n}`, kind: String(b.kind), issuer, sentAt, receivedAt: this.now, clockSkew: false, labels: (b.labels ?? {}) as Record<string, string> };
+    const entry: Entry = { seq: this.seq += 1, id, name: `${prefix}.${n}`, kind: String(b.kind), issuer, sentAt, receivedAt: this.now, clockSkew: false, labels: (b.labels ?? {}) as Record<string, string>, ...(typeof b.externalKey === 'string' ? { externalKey: b.externalKey } : {}) };
     this.entries.set(id, entry);
     this.keys.set(`${issuer} ${key.type}:${key.value}`, id);
     this.bind(id, issuer, bindings ?? [], sentAt, true);

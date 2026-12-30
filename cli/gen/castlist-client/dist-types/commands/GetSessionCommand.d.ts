@@ -134,6 +134,7 @@ declare const GetSessionCommand_base: {
  * //   },
  * //   asOf: new Date("TIMESTAMP"), // required
  * //   cli: "STRING_VALUE",
+ * //   externalKey: "STRING_VALUE",
  * // };
  *
  * ```

@@ -53,6 +53,7 @@ export interface RegisterSessionCommandOutput extends RegisterSessionOutput, __M
  *     effort: "STRING_VALUE", // required
  *   },
  *   cli: "STRING_VALUE",
+ *   externalKey: "STRING_VALUE",
  * };
  * const command = new RegisterSessionCommand(input);
  * const response = await client.send(command);

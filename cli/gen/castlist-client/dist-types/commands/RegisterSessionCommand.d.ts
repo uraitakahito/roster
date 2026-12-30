@@ -54,6 +54,7 @@ declare const RegisterSessionCommand_base: {
  *     effort: "STRING_VALUE", // required
  *   },
  *   cli: "STRING_VALUE",
+ *   externalKey: "STRING_VALUE",
  * };
  * const command = new RegisterSessionCommand(input);
  * const response = await client.send(command);

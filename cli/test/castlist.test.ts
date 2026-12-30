@@ -1305,7 +1305,7 @@ describe('castlist を起こす 1 行に、設定の castlist-frame を -e で�
   test('image は .castlist-version の版と digest、volume は CASTLIST_VOLUME（t-85wv。版を上げる時は、ここの版も替える）', () => {
     const w = world({ castlist: url });
     const pinned = readPinned(join(import.meta.dirname, '..', '..'), 'castlist');
-    expect(pinned.version).toBe('v7.2.0');
+    expect(pinned.version).toBe('v7.3.0');
     expect(CASTLIST_VOLUME).toBe('castlist-data-v1');
     expect(castlistRunArgs(w.tpm, url).at(-1)).toBe(`ghcr.io/uraitakahito/castlist:${pinned.version}@${pinned.digest}`);
   });
@@ -1471,5 +1471,15 @@ describe('TPM 側の行の名の接頭辞（t-wr54）', () => {
     const of = (env: NodeJS.ProcessEnv) => memberOf({ env, project: '/p/ai', state } as unknown as Context);
     expect(of({ ROSTER_KEY: 't-x7k2.staff', ROSTER_ROLE: 'staff-engineer' })).toMatchObject({ role: 'staff-engineer', key: 't-x7k2.staff', subject: 't-x7k2', boss: 'tpm/ai' });
     expect(of({ ROSTER_KEY: 'audit', ROSTER_ROLE: 'auditor' })).toMatchObject({ role: 'auditor', key: 'audit', boss: 'ceo' });
+  });
+});
+
+describe('偽の castlist の外へ書く名（castlist 7.3.0。t-ga44）', () => {
+  test('セッションを作った時だけ覚え、同じ bind の登録では替えない', async () => {
+    const body = (externalKey: string) => ({ issuer: 'example-issuer', kind: 'ai', namePrefix: 'example', labels: {}, bindings: [{ type: 'claude.session', value: 'example-ext-1' }], sentAt: NOW, externalKey });
+    const a = await fake.send('POST', '/api/sessions', body('EXAMPLE-1')) as { session: { id: string } };
+    await fake.send('POST', '/api/sessions', body('EXAMPLE-2'));
+    const got = await (await fetch(`${fake.url}/api/sessions/${a.session.id}`, { headers: { 'accept-language': 'ja' } })).json() as Record<string, unknown>;
+    expect(got).toMatchObject({ externalKey: 'EXAMPLE-1' });
   });
 });

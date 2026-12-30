@@ -173,6 +173,7 @@ const _e = "error";
 const _eA = "enteredAt";
 const _eAx = "exitedAt";
 const _eI = "eventId";
+const _eK = "externalKey";
 const _ed = "edges";
 const _ef = "effort";
 const _en = "entity";
@@ -466,8 +467,8 @@ exports.GetSessionLineageOutput$ = [3, n2, _GSLO,
 ];
 exports.GetSessionOutput$ = [3, n2, _GSO,
     0,
-    [_i, _n, _ki, _is, _sA, _rA, _cS, _la, _bi, _cB, _ev, _set, _lI, _lO, _sta, _aO, _cSu, _cl],
-    [0, 0, 0, 0, 5, 5, 2, 128 | 0, () => SessionBindings, () => SessionBindings, () => Events, () => Settings, () => Links, () => Links, () => exports.SessionState$, 5, () => exports.Setting$, 0], 16
+    [_i, _n, _ki, _is, _sA, _rA, _cS, _la, _bi, _cB, _ev, _set, _lI, _lO, _sta, _aO, _cSu, _cl, _eK],
+    [0, 0, 0, 0, 5, 5, 2, 128 | 0, () => SessionBindings, () => SessionBindings, () => Events, () => Settings, () => Links, () => Links, () => exports.SessionState$, 5, () => exports.Setting$, 0, 0], 16
 ];
 exports.GetSessionSettingAtInput$ = [3, n2, _GSSAI,
     0,
@@ -651,8 +652,8 @@ exports.PutWorkOutput$ = [3, n2, _PWOu,
 ];
 exports.RegisterSessionInput$ = [3, n2, _RSI,
     0,
-    [_is, _ki, _nP, _bi, _sA, _la, _set, _cl],
-    [0, 0, 0, () => Bindings, 5, 128 | 0, () => exports.RequestedSettings$, 0], 5
+    [_is, _ki, _nP, _bi, _sA, _la, _set, _cl, _eK],
+    [0, 0, 0, () => Bindings, 5, 128 | 0, () => exports.RequestedSettings$, 0, 0], 5
 ];
 exports.RegisterSessionOutput$ = [3, n2, _RSO,
     0,
@@ -686,8 +687,8 @@ exports.SessionResolution$ = [3, n2, _SR,
 ];
 exports.SessionRow$ = [3, n2, _SRe,
     0,
-    [_i, _n, _ki, _is, _sA, _rA, _cS, _la, _pre, _inf, _ur, _fEA, _lEA, _lET, _pres, _sk, _mo, _ef, _cl, _wa, _lAA],
-    [0, 0, 0, 0, 5, 5, 2, 128 | 0, 2, 2, 0, 5, 5, 0, 0, 2, 0, 0, 0, () => exports.SessionWait$, 5], 11
+    [_i, _n, _ki, _is, _sA, _rA, _cS, _la, _pre, _inf, _ur, _fEA, _lEA, _lET, _pres, _sk, _mo, _ef, _cl, _wa, _lAA, _eK],
+    [0, 0, 0, 0, 5, 5, 2, 128 | 0, 2, 2, 0, 5, 5, 0, 0, 2, 0, 0, 0, () => exports.SessionWait$, 5, 0], 11
 ];
 exports.SessionState$ = [3, n2, _SS,
     0,

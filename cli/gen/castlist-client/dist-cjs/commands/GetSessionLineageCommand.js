@@ -57,6 +57,7 @@ const schemas_0_1 = require("../schemas/schemas_0");
  * //         skewed: true || false, // required
  * //       },
  * //       lastActiveAt: new Date("TIMESTAMP"),
+ * //       externalKey: "STRING_VALUE",
  * //     },
  * //   ],
  * //   edges: [ // Links // required
