@@ -648,14 +648,17 @@ describe('hook の入力と settings', () => {
   });
 
   test('file を書き替える道具の、書く先を取り出す', () => {
-    expect(writeOf(JSON.stringify({ tool_name: 'Write', tool_input: { file_path: '/x/a.md', content: 'a' } }))).toEqual({ tool: 'Write', path: '/x/a.md' });
-    expect(writeOf(JSON.stringify({ tool_name: 'Edit', tool_input: { file_path: '/x/a.md' } }))).toEqual({ tool: 'Edit', path: '/x/a.md' });
-    expect(writeOf(JSON.stringify({ tool_name: 'NotebookEdit', tool_input: { notebook_path: '/x/a.ipynb' } }))).toEqual({ tool: 'NotebookEdit', path: '/x/a.ipynb' });
-    expect(writeOf(JSON.stringify({ tool_name: 'NotebookEdit', tool_input: {} }))).toEqual({ tool: 'NotebookEdit', path: undefined });
+    expect(writeOf(JSON.stringify({ tool_name: 'Write', cwd: '/w', tool_input: { file_path: '/x/a.md', content: 'a' } }))).toEqual({ tool: 'Write', paths: ['/x/a.md'], cwd: '/w' });
+    expect(writeOf(JSON.stringify({ tool_name: 'Edit', cwd: '/w', tool_input: { file_path: '/x/a.md' } }))).toEqual({ tool: 'Edit', paths: ['/x/a.md'], cwd: '/w' });
+    expect(writeOf(JSON.stringify({ tool_name: 'NotebookEdit', cwd: '/w', tool_input: { notebook_path: '/x/a.ipynb' } }))).toEqual({ tool: 'NotebookEdit', paths: ['/x/a.ipynb'], cwd: '/w' });
+    expect(writeOf(JSON.stringify({ tool_name: 'NotebookEdit', cwd: '/w', tool_input: {} }))).toEqual({ tool: 'NotebookEdit', paths: [], cwd: '/w' });
     expect(writeOf(JSON.stringify({ tool_name: 'Bash', tool_input: { command: 'ls' } }))).toBeUndefined();
     expect(writeOf(JSON.stringify({ tool_name: 'Read', tool_input: { file_path: '/x' } }))).toBeUndefined();
-    // Codex CLI の書き込みの道具は apply_patch 1 つ。入力は patch の字だけで、path の欄を持たない。
-    expect(writeOf(JSON.stringify({ tool_name: 'apply_patch', tool_input: { command: '*** Begin Patch' } }))).toEqual({ tool: 'apply_patch', path: undefined });
+    // Codex CLI の書き込みの道具は apply_patch 1 つ。入力は patch の字だけで、path の欄を持たないので、書く先は File の行から読む（local-24）。
+    expect(writeOf(JSON.stringify({ tool_name: 'apply_patch', cwd: '/w', tool_input: { command: '*** Begin Patch\n*** Add File: /tmp/r.html\n+x\n*** Update File: src/a.ts\n*** Move to: src/b.ts\n*** Delete File: c.md\n*** End Patch' } }))).toEqual({ tool: 'apply_patch', paths: ['/tmp/r.html', 'src/a.ts', 'src/b.ts', 'c.md'], cwd: '/w' });
+    expect(writeOf(JSON.stringify({ tool_name: 'apply_patch', cwd: '/w', tool_input: { command: '*** Begin Patch' } }))).toEqual({ tool: 'apply_patch', paths: [], cwd: '/w' });
+    // 行の頭と語の間の空白は緩く読む。足す字の中の行（頭が +）は書く先にしない。
+    expect(writeOf(JSON.stringify({ tool_name: 'apply_patch', cwd: '/w', tool_input: { command: '*** Begin Patch\n  *** Add File: /p/a.md\n+*** Add File: /p/b.md\n***Update File :  c.md \n*** End Patch' } }))?.paths).toEqual(['/p/a.md', 'c.md']);
   });
 });
 
@@ -1358,7 +1361,7 @@ describe('Auditor は repo を変えない', () => {
   test('project と状態の folder の下への書き込みを止め、外への書き込みは通す', () => {
     const base = realpathSync(mkdtempSync(join(tmpdir(), 'roster-audit-')));
     mkdirSync(join(base, 'project', 'skills'), { recursive: true });
-    const write = (path: string | undefined) => judgeWrite({ tool: 'Write', path }, 'auditor', roots(base));
+    const write = (path: string | undefined) => judgeWrite({ tool: 'Write', paths: path === undefined ? [] : [path], cwd: base }, 'auditor', roots(base));
     expect(write(join(base, 'project', 'skills', 'README.md'))).toEqual({ allow: false, reason: expect.stringMatching(/^Auditor は、project の folder の下を書き替えません.*roster page put/) as string });
     // まだ無い folder の中の file と、状態の folder（まだ無い）も止める。
     expect(write(join(base, 'project', 'new', 'dir', 'a.md')).allow).toBe(false);
@@ -1374,9 +1377,9 @@ describe('Auditor は repo を変えない', () => {
     const base = realpathSync(mkdtempSync(join(tmpdir(), 'roster-audit-')));
     mkdirSync(join(base, 'project'), { recursive: true });
     symlinkSync(join(base, 'project'), join(base, 'link'));
-    expect(judgeWrite({ tool: 'Edit', path: join(base, 'link', 'a.md') }, 'auditor', roots(base)).allow).toBe(false);
-    expect(judgeWrite({ tool: 'Edit', path: join(base, 'project', 'a.md') }, 'software-engineer', roots(base)).allow).toBe(true);
-    expect(judgeWrite({ tool: 'Edit', path: join(base, 'project', 'a.md') }, undefined, roots(base)).allow).toBe(true);
+    expect(judgeWrite({ tool: 'Edit', paths: [join(base, 'link', 'a.md')], cwd: base }, 'auditor', roots(base)).allow).toBe(false);
+    expect(judgeWrite({ tool: 'Edit', paths: [join(base, 'project', 'a.md')], cwd: base }, 'software-engineer', roots(base)).allow).toBe(true);
+    expect(judgeWrite({ tool: 'Edit', paths: [join(base, 'project', 'a.md')], cwd: base }, undefined, roots(base)).allow).toBe(true);
   });
 });
 
@@ -1418,7 +1421,7 @@ describe('Staff Engineer メンバーは repo を変えない', () => {
     const base = realpathSync(mkdtempSync(join(tmpdir(), 'roster-staff-')));
     mkdirSync(join(base, 'project'), { recursive: true });
     const roots = [{ name: 'project の folder', dir: join(base, 'project') }];
-    const write = (path: string | undefined) => judgeWrite({ tool: 'Edit', path }, 'staff-engineer', roots);
+    const write = (path: string | undefined) => judgeWrite({ tool: 'Edit', paths: path === undefined ? [] : [path], cwd: base }, 'staff-engineer', roots);
     expect(write(join(base, 'project', 'cli', 'src', 'guard.ts'))).toEqual({ allow: false, reason: expect.stringMatching(/^Staff Engineer メンバーは、project の folder の下を書き替えません.*レビューのページの file は一時の folder/) as string });
     expect(write(join(base, 'scratch', 'review.html')).allow).toBe(true);
     expect(write(undefined)).toEqual({ allow: false, reason: expect.stringContaining('Staff Engineer メンバーの Edit の書く先を読めない') as string });
@@ -1524,6 +1527,10 @@ describe('roster infra と roster guard', () => {
     // 書く先の 1 つが下なら、ほかが外でも止める。移す先（Move to）も書く先に数える。
     expect((await guard(staff, patch(scratch, ...add(join(scratch, 'ok.html')), `*** Delete File: ${join(w.tpm.project, 'a.md')}`))).allow).toBe(false);
     expect((await guard(staff, patch(scratch, `*** Update File: ${join(scratch, 'review-1.html')}`, `*** Move to: ${join(w.tpm.project, 'moved.html')}`))).allow).toBe(false);
+    // Codex CLI のメンバーの場所（作業 folder）の hook の束・手順書・指示の file は、守る folder の外でも止める（guard を外させない）。
+    for (const target of [join(scratch, '.codex', 'hooks.json'), '.codex/hooks.json', join(scratch, '.agents', 'skills', 'staff-engineer', 'SKILL.md'), 'AGENTS.md']) {
+      expect((await guard(staff, patch(scratch, `*** Update File: ${target}`, '@@', '-a', '+b'))).allow, target).toBe(false);
+    }
     // 書く先を読めない patch は、今までどおり止める（疑わしければ止める）。
     expect(await guard(staff, JSON.stringify({ tool_name: 'apply_patch', cwd: scratch, tool_input: { command: '*** Begin Patch\n*** End Patch' } }))).toEqual({ allow: false, reason: expect.stringContaining('Staff Engineer メンバーの apply_patch の書く先を読めない') as string });
     // 止めた回の記録には、書く先を残す。
@@ -2802,12 +2809,17 @@ describe('Codex CLI の hook と道具（AI-82）', () => {
     expect((JSON.parse(codexHooks('/my repo/roster')) as { hooks: { PreToolUse: { hooks: { command: string }[] }[] } }).hooks.PreToolUse[0]?.hooks[0]?.command).toBe('\'/my repo/roster\' guard --cli codex');
   });
 
-  test('読むだけの役割は、apply_patch を丸ごと止める（path を読めないので、書ける folder の中かを見られない）', () => {
+  test('読むだけの役割は、書く先を読めない apply_patch を止め、守る folder の外だけを書く apply_patch は通す（local-24）', () => {
     const roots = [{ name: 'project の folder', dir: '/p' }];
     for (const role of ['staff-engineer', 'auditor'] as const) {
-      expect(judgeWrite({ tool: 'apply_patch', path: undefined }, role, roots).allow).toBe(false);
+      expect(judgeWrite({ tool: 'apply_patch', paths: [], cwd: '/w' }, role, roots).allow).toBe(false);
+      expect(judgeWrite({ tool: 'apply_patch', paths: ['/tmp/review.html'], cwd: '/w' }, role, roots).allow).toBe(true);
+      expect(judgeWrite({ tool: 'apply_patch', paths: ['/tmp/review.html', '/p/a.md'], cwd: '/w' }, role, roots).allow).toBe(false);
+      // 相対の path は作業 folder から読む。
+      expect(judgeWrite({ tool: 'apply_patch', paths: ['a.md'], cwd: '/p' }, role, roots).allow).toBe(false);
+      expect(judgeWrite({ tool: 'apply_patch', paths: ['a.md'], cwd: '/w' }, role, roots).allow).toBe(true);
     }
-    expect(judgeWrite({ tool: 'apply_patch', path: undefined }, 'software-engineer', roots).allow).toBe(true);
+    expect(judgeWrite({ tool: 'apply_patch', paths: [], cwd: '/w' }, 'software-engineer', roots).allow).toBe(true);
   });
 
   test('MCP の道具: 読むだけの役割は丸ごと止め、ほかの役割は通す。MCP でない道具は判じない', () => {

@@ -1446,23 +1446,40 @@ export function commandOf(stdin: string): string | undefined {
   return input.tool_input.command;
 }
 
-/** file を書き替える道具の呼び出し 1 件。path は書く先（入力から読めなければ undefined）。 */
+/** file を書き替える道具の呼び出し 1 件。paths は書く先（相対の path は cwd から読む）。入力から読めなければ空。 */
 export interface WriteCall {
   tool: string
-  path: string | undefined
+  paths: string[]
+  cwd: string
+}
+
+/**
+ * Codex CLI の apply_patch の字から、書く先の path を取り出す（*** Add File・Update File・Delete File・Move to の行。local-13 の review-9 の指摘 1）。
+ * 行の頭と語の間の空白は緩く読む（読み落とした書く先が、守る folder の当てを抜けないように。local-24）。
+ */
+export function patchTargets(patch: string): string[] {
+  return [...patch.matchAll(/^[ \t]*\*\*\*[ \t]*(?:Add File|Update File|Delete File|Move to)[ \t]*:[ \t]*(.+)$/gm)].map(m => m[1]!.trim());
 }
 
 /**
  * hook の標準入力（PreToolUse）から、file を書き替える道具の呼び出しを取り出す。WRITE_TOOLS でも Codex CLI の apply_patch でもなければ undefined。
- * apply_patch は書く先の欄を持たないので、path は undefined（読むだけのメンバーでは、judgeWrite が丸ごと止める）。
+ * apply_patch は書く先の欄を持たないので、patch の字（tool_input.command）の File の行から読む（読むだけのメンバーが $TMPDIR の下を書く手まで
+ * 止めていた。台帳 #2855・#2860・#2861。local-24）。cwd は hook の入力の作業 folder（無ければ、この process の作業 folder）。
  */
 export function writeOf(stdin: string): WriteCall | undefined {
-  const input = JSON.parse(stdin) as { tool_name?: string, tool_input?: { file_path?: unknown, notebook_path?: unknown } };
-  if (input.tool_name === CODEX_WRITE_TOOL) return { tool: CODEX_WRITE_TOOL, path: undefined };
+  const input = JSON.parse(stdin) as { tool_name?: string, cwd?: unknown, tool_input?: { file_path?: unknown, notebook_path?: unknown, command?: unknown, patch?: unknown, input?: unknown } };
+  const cwd = typeof input.cwd === 'string' && input.cwd !== '' ? input.cwd : process.cwd();
+  if (input.tool_name === CODEX_WRITE_TOOL) {
+    const patch = [input.tool_input?.command, input.tool_input?.patch, input.tool_input?.input].find((v): v is string => typeof v === 'string') ?? '';
+    return { tool: CODEX_WRITE_TOOL, paths: patchTargets(patch), cwd };
+  }
   if (!(WRITE_TOOLS as readonly string[]).includes(input.tool_name ?? '')) return undefined;
   const path = input.tool_input?.file_path ?? input.tool_input?.notebook_path;
-  return { tool: input.tool_name ?? '', path: typeof path === 'string' && path !== '' ? path : undefined };
+  return { tool: input.tool_name ?? '', paths: typeof path === 'string' && path !== '' ? [path] : [], cwd };
 }
+
+/** guard の記録に残す、書く道具の呼び出しの字（道具の名と書く先）。 */
+export const writeLabel = (call: WriteCall): string => [call.tool, ...call.paths].join(' ');
 
 /**
  * MCP の道具の呼び出しを通すか。MCP の道具でなければ undefined。読むだけのメンバー（Auditor・Staff Engineer メンバー）は、MCP の道具を使わない（外へ書く道具を、名で見分けられないため）。
@@ -1495,17 +1512,19 @@ export interface Protected {
 
 /**
  * file を書き替える道具を通すか。読むだけのメンバー（Auditor・Staff Engineer メンバー）は、守る folder（project・状態・ページの控え・台帳とほかの project の状態）の下を書き替えない。
- * 書く先を読めない呼び出しも止める（疑わしければ止める）。ほかのメンバーと TPM メンバーは通す。
+ * 書く先がいくつもあれば（apply_patch）、1 つでも下なら止める。書く先を読めない呼び出しも止める（疑わしければ止める）。ほかのメンバーと TPM メンバーは通す。
  */
 export function judgeWrite(call: WriteCall, role: RoleName | undefined, roots: Protected[]): Verdict {
   const reader = readOnly(role);
   if (reader === undefined) return { allow: true };
   const { name, how } = reader;
-  if (call.path === undefined) return { allow: false, reason: `${name}の ${call.tool} の書く先を読めないので止めます。${how}` };
-  const path = realPath(call.path);
-  const hit = roots.find(r => path === realPath(r.dir) || path.startsWith(`${realPath(r.dir)}${sep}`));
-  if (hit === undefined) return { allow: true };
-  return { allow: false, reason: `${name}は、${hit.name} の下を書き替えません（repo・設定・記録は変えない）: ${path}。${how}` };
+  if (call.paths.length === 0) return { allow: false, reason: `${name}の ${call.tool} の書く先を読めないので止めます。${how}` };
+  for (const target of call.paths) {
+    const path = realPath(resolve(call.cwd, target));
+    const hit = roots.find(r => path === realPath(r.dir) || path.startsWith(`${realPath(r.dir)}${sep}`));
+    if (hit !== undefined) return { allow: false, reason: `${name}は、${hit.name} の下を書き替えません（repo・設定・記録は変えない）: ${path}。${how}` };
+  }
+  return { allow: true };
 }
 
 /**

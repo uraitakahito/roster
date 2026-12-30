@@ -57,7 +57,7 @@ import { waitSendsSettled } from './wait-send.ts';
 import { createContext, mailroomsClosed, type Context } from './context.ts';
 import { findOrg } from './org.ts';
 import { exec } from './exec.ts';
-import { commandOf, writeOf, type Verdict } from './guard.ts';
+import { commandOf, writeLabel, writeOf, type Verdict } from './guard.ts';
 import { recordUnreadableGuardStop } from './evidence.ts';
 import { ASSIGNABLE_ROLES, CLIS, isTpmRole, type Cli, type RoleName } from './protocol.ts';
 import { requireRole } from './roster.ts';
@@ -96,7 +96,7 @@ function resolveFolder(folder: string): string {
 function guardedCall(stdin: string): string | undefined {
   try {
     const write = writeOf(stdin);
-    return write === undefined ? commandOf(stdin) : `${write.tool} ${write.path ?? ''}`;
+    return write === undefined ? commandOf(stdin) : writeLabel(write);
   }
   catch {
     return undefined;
