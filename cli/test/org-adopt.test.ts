@@ -1,12 +1,14 @@
 // 組織の守りを書く道（org-adopt.ts。local-13 の段 2）: roster infra diff・adopt・log と、組織の守りの file への書き込みの止め。
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { beforeEach, describe, expect, test } from 'vitest';
 import { composeRolesConfig } from '../src/config.ts';
 import { createContext } from '../src/context.ts';
 import { replaceNamed } from '../src/jsonc-edit.ts';
-import { githubOf, infraAdopt, infraDiff, infraHistoryDiff, infraLog, orgFileDenies, orgFiles, patchTargets, touchesOrgFiles, writesOrgFiles } from '../src/org-adopt.ts';
+import { githubOf, infraAdopt, infraDiff, infraHistoryDiff, infraLog, orgFileDenies, orgFiles, touchesOrgFiles, writesOrgFiles } from '../src/org-adopt.ts';
+import { guard } from '../src/commands/infra.ts';
+import { patchTargets } from '../src/guard.ts';
 import { orgStateDir } from '../src/org.ts';
 import { ORG_CHANGES, ORG_GOOD, type InfraChange } from '../src/org-infra.ts';
 import { State } from '../src/state.ts';
@@ -226,9 +228,26 @@ describe('組織の守りの file への書き込みの止め', () => {
   test('Codex CLI の apply_patch の書く先を、patch の字から読んで当てる（review-9 の指摘 1）', () => {
     const files = orgFiles(as('software-engineer', ai()))!;
     const patch = `*** Begin Patch\n*** Update File: ${files.config}\n@@\n-a\n+b\n*** End Patch`;
-    expect(patchTargets(patch)).toEqual([files.config]);
-    expect(writesOrgFiles(patchTargets(patch), ai(), files)).toBeDefined();
+    expect(patchTargets(patch)).toEqual({ targets: [files.config], unreadable: false });
+    expect(writesOrgFiles(patchTargets(patch).targets, ai(), files)).toBeDefined();
     expect(writesOrgFiles(['src/x.ts'], ai(), files)).toBeUndefined();
+  });
+
+  test('hook の入力ごと: 組織の守りの file への apply_patch は、読むだけのメンバーにもほかのメンバーにも止め、一時の folder への apply_patch は通す（local-24）', async () => {
+    const files = orgFiles(as('software-engineer', ai()))!;
+    const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'roster-org-scratch-')));
+    const patch = (cwd: string, path: string): string => JSON.stringify({ tool_name: 'apply_patch', cwd, tool_input: { command: `*** Begin Patch\n*** Update File: ${path}\n@@\n-a\n+b\n*** End Patch` } });
+    for (const role of ['software-engineer', 'staff-engineer']) {
+      for (const target of [files.config, files.good, files.changes, join(files.history, '2026-12-31', 'config.jsonc')]) {
+        expect(await guard(as(role, ai()), patch(scratch, target), 'codex'), `${role} ${target}`).toEqual({ allow: false, reason: expect.stringContaining('roster infra adopt だけで書きます') as string });
+      }
+      // 組織の状態の folder からの相対 path も当てる。
+      expect((await guard(as(role, ai()), patch(dirname(files.good), ORG_GOOD), 'codex')).allow, role).toBe(false);
+    }
+    expect(await guard(as('staff-engineer', ai()), patch(scratch, join(scratch, 'review-1.html')), 'codex')).toEqual({ allow: true });
+    // 見出しらしいのに読めない行（Codex は文脈の行に読む）を混ぜても、読めた書く先で当てて止める（local-24 の review-2 の指摘 1）。
+    const hidden = JSON.stringify({ tool_name: 'apply_patch', cwd: scratch, tool_input: { command: `*** Begin Patch\n*** Update File: ${join(scratch, 'y.txt')}\n@@\n ***Update File: x\n*** Update File: ${files.config}\n@@\n-a\n+b\n*** End Patch` } });
+    expect((await guard(as('software-engineer', ai()), hidden, 'codex')).allow).toBe(false);
   });
 
   test('組織の形で控えがまだ無い間は、組織を決めず、班の DevOps の adopt を断る（review-9 の指摘 3）', () => {

@@ -697,11 +697,6 @@ function globUnder(re: RegExp, d: string): boolean {
   return re.source.startsWith(`^${d.replaceAll(/[.+^$()|\\]/g, '\\$&')}/`);
 }
 
-/** Codex CLI の apply_patch の字から、書く先の path を取り出す（*** Add File・Update File・Delete File・Move to の行。review-9 の指摘 1）。 */
-export function patchTargets(patch: string): string[] {
-  return [...patch.matchAll(/^\*\*\* (?:Add File|Update File|Delete File|Move to): (.+)$/gm)].map(m => m[1]!.trim());
-}
-
 /** 書く道具（Edit・Write・apply_patch）の書く先が、組織の守りの file に当たるか（当たった path）。 */
 export function writesOrgFiles(paths: string[], cwd: string, files: OrgFiles): string | undefined {
   const hit = orgHit(files);

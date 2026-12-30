@@ -1,14 +1,15 @@
 // roster infra …: インフラの環境の宣言と承認を見る・書く。roster guard: hook から呼ばれる guard。
 import { heavyGuard } from '../heavy-guard.ts';
 import { touchesProtected } from '../mcp.ts';
-import { basename, dirname } from 'node:path';
+import { homedir } from 'node:os';
+import { basename, dirname, join } from 'node:path';
 import { OWN_LABEL, OWNER_GUARDS, skippedWarnings } from '../config.ts';
 import { composeWithOrg, orgWarnings } from '../org-infra.ts';
-import { isOrgOwnerDevops, orgFiles, orgWriteReason, patchTargets, touchesOrgFiles, writesOrgFiles } from '../org-adopt.ts';
+import { isOrgOwnerDevops, orgFiles, orgWriteReason, touchesOrgFiles, writesOrgFiles } from '../org-adopt.ts';
 import { projectStateDirsIn, State } from '../state.ts';
 import type { Context } from '../context.ts';
 import { recordGuardStop, recordReviewGuardHit } from '../evidence.ts';
-import { commandOf, foreignOwner, foreignTouches, judge, judgeEnv, judgeMcp, judgeWrite, OWNER_REFUSES, readApprovals, removeApproval, writeApproval, writeOf, type Verdict, type Who } from '../guard.ts';
+import { commandOf, foreignOwner, foreignTouches, judge, judgeEnv, judgeMcp, judgeWrite, OWNER_REFUSES, readApprovals, removeApproval, writeApproval, writeLabel, writeOf, type Verdict, type WriteCall, type Who } from '../guard.ts';
 import { isTpmRole, type Cli } from '../protocol.ts';
 import { markCodexHook } from '../codex.ts';
 import { allRoles, requireTpmSide } from '../roster.ts';
@@ -182,8 +183,9 @@ export function infraRun(ctx: Context, name: string, command: string[]): { lines
  * hook の標準入力を読んで決める。shell の命令を動かす道具（Bash・Monitor）と、file を書き替える道具のほかは通す。止めた命令は guard.jsonl に残す。
  * shell の命令（Bash・Monitor）は、手続きと道具の直打ちを見て通す物を、続けて castlist の分（castlistGuard。設定が無ければ何もしない）と、
  * メッセージの分（mailGuard。subagent の中からの送る命令と、同じ返答の中で渡した物がある時の送る命令）で見る。
+ * place は、メンバーの場所（hook の process の作業 folder。試験は作り物の folder を渡す）。
  */
-export async function guard(ctx: Context, stdin: string, cli?: Cli): Promise<Verdict> {
+export async function guard(ctx: Context, stdin: string, cli?: Cli, place: string = process.cwd()): Promise<Verdict> {
   if (cli === 'codex') {
     // Codex CLI の会話で guard の hook が動いた印（roster hello が、印の無い Codex CLI を名乗らせない。AI-82）。
     const sid = (JSON.parse(stdin) as { session_id?: unknown }).session_id;
@@ -206,9 +208,9 @@ export async function guard(ctx: Context, stdin: string, cli?: Cli): Promise<Ver
   if (mcp !== undefined) return mcp;
   const write = writeOf(stdin);
   // 書く道具（Edit・Write・Codex CLI の apply_patch）の書く先が組織の守りの file なら、持ち主の DevOps のほかは止める（Codex CLI には permissions.deny が効かない。local-13 の review-9 の指摘 1）。
-  const orgWrite = write === undefined ? undefined : orgWriteVerdict(ctx, stdin, write.path);
+  const orgWrite = write === undefined ? undefined : orgWriteVerdict(ctx, write);
   if (orgWrite !== undefined) {
-    recordGuardStop(ctx, `${write!.tool} ${write!.path ?? ''}`, orgWrite.reason);
+    recordGuardStop(ctx, writeLabel(write!), orgWrite.reason);
     return orgWrite;
   }
   if (write !== undefined) {
@@ -219,8 +221,17 @@ export async function guard(ctx: Context, stdin: string, cli?: Cli): Promise<Ver
       // 台帳（ledger/）と、ほかの project の状態の folder は、状態の folder の外（親の下）にあるので、親を名指す
       // （Auditor が件や、ほかの project の記録・古い台帳を Edit・Write で書き替えないように。AI-61）。
       { name: '台帳とほかの project の状態の folder', dir: dirname(ledgerDir(ctx)) },
+      // Codex CLI のメンバーの場所の hook の束・手順書・指示の file（codex.ts の writeCodexHooks・writeCodexSkill が書く。AGENTS.override.md は、Codex が AGENTS.md より先に読む）と、
+      // Codex の置き場（$CODEX_HOME。hook・設定・AGENTS.md は、ほかの Codex のメンバーにも読まれる）。apply_patch の書く先を読んで通すようにした後も、guard を外す書き替えを止める
+      // （囲いが apply_patch に効くかは確かめていない。local-24）。場所は hook の process の作業 folder（Codex は turn の作業 folder で hook を起こし、roster はそこを場所にする）。
+      // hook の入力の cwd は使わない（shell の命令の中の apply_patch を Codex が横取りした時は、patch の作業 folder が入る。local-24 の review-1 の指摘 2）。
+      { name: '自分の場所の hook の束（.codex）', dir: join(place, '.codex') },
+      { name: '自分の場所の手順書（.agents）', dir: join(place, '.agents') },
+      { name: '自分の場所の指示の file（AGENTS.md）', dir: join(place, 'AGENTS.md') },
+      { name: '自分の場所の指示の file（AGENTS.override.md）', dir: join(place, 'AGENTS.override.md') },
+      { name: 'Codex の置き場（$CODEX_HOME）', dir: ctx.env.CODEX_HOME || join(homedir(), '.codex') },
     ]);
-    if (!verdict.allow) recordGuardStop(ctx, `${write.tool} ${write.path ?? ''}`, verdict.reason);
+    if (!verdict.allow) recordGuardStop(ctx, writeLabel(write), verdict.reason);
     return verdict;
   }
   const command = commandOf(stdin);
@@ -304,13 +315,11 @@ export async function guard(ctx: Context, stdin: string, cli?: Cli): Promise<Ver
   return mail;
 }
 
-/** 書く道具の書く先（Edit・Write の path か、apply_patch の字の File の行）が組織の守りの file なら、止める答え（持ち主の DevOps は通す）。 */
-function orgWriteVerdict(ctx: Context, stdin: string, path: string | undefined): { allow: false, reason: string } | undefined {
+/** 書く道具の書く先（Edit・Write の path か、apply_patch の字の File の行。writeOf が読む）が組織の守りの file なら、止める答え（持ち主の DevOps は通す）。 */
+function orgWriteVerdict(ctx: Context, write: WriteCall): { allow: false, reason: string } | undefined {
   const files = ctx.config.orgInfra === undefined ? undefined : orgFiles(ctx);
   if (files === undefined || isOrgOwnerDevops(ctx.env, ctx.project, files.org)) return undefined;
-  const input = JSON.parse(stdin) as { tool_input?: { command?: unknown, patch?: unknown, input?: unknown } };
-  const patch = [input.tool_input?.command, input.tool_input?.patch, input.tool_input?.input].find((v): v is string => typeof v === 'string') ?? '';
-  const hit = writesOrgFiles(path === undefined ? patchTargets(patch) : [path], cwdOf(stdin), files);
+  const hit = writesOrgFiles(write.paths, write.cwd, files);
   return hit === undefined ? undefined : { allow: false, reason: orgWriteReason(hit, files) };
 }
 
