@@ -38,7 +38,7 @@ import { memberAdd, memberBrief, memberClose, memberDismiss, memberNotify } from
 import { setup } from './commands/setup.ts';
 import { GAP_MINUTES, time } from './commands/time.ts';
 import { imageDigest } from './commands/image.ts';
-import { heavyCancel, heavyEnd, heavyHold, heavyList, heavyPermit, heavyRuns } from './commands/heavy.ts';
+import { heavyCancel, heavyDropBad, heavyEnd, heavyHold, heavyList, heavyPermit, heavyRuns } from './commands/heavy.ts';
 import { LOAD_LIMIT } from './heavy.ts';
 import { realProcs } from './mail.ts';
 import { heavyRun, realGitRoot, realRepoOf, realLoad as realHeavyLoad, realRun, RUN_BUSY, RUN_NO_PERMIT, RUN_SPENT } from './commands/heavy-run.ts';
@@ -428,6 +428,9 @@ export function buildProgram(readStdin: () => string = () => readStdinSync(0)): 
   heavy.command('cancel <key>').description('DevOps Engineer メンバーが、約束した先の割り当てを取り消す（Key と始まりの両方が合う、始まる前の割り当てだけ）')
     .requiredOption('--from <始まり>', '取り消す割り当ての始まり（UTC。約束した時に命令が出した時刻）')
     .action((key: string, options: { from: string }) => print(heavyCancel(createContext(), key, options)));
+  heavy.command('drop-bad').description('DevOps Engineer メンバーが、割り当ての記録の読めない行を 1 つ、鍵の中で消す（file を手で書かない。字は roster heavy list の「読めない行」から写す）')
+    .requiredOption('--line <行>', '消す読めない行の字（roster heavy list の「読めない行」の 1 行をそのまま）')
+    .action((options: { line: string }) => print(heavyDropBad(createContext(), options)));
   const infra = program.command('infra').description('インフラの環境の宣言と承認');
   infra.command('list').description('環境・手続き・承認を出す').action(() => print(infraList(createContext())));
   infra.command('diff').description('班の集めた設定の守りの宣言のうち、組織の守りに足りない物を出す（読むだけ。local-13）')
