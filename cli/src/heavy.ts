@@ -65,7 +65,7 @@ export const LOCK_WAIT_MS = 5000;
 /** 鍵を取り直す間（ms）。 */
 const LOCK_STEP_MS = 20;
 /** 記録の頭に置く 1 行（手で読む人に、書く道を知らせる）。 */
-export const PERMITS_HEAD = '<!-- CPU負荷が高い試しの割り当ての記録。roster heavy permit・end・cancel が書く。手で書き足さない（2 人が同じ時に割り当てうる。t-u523） -->';
+export const PERMITS_HEAD = '<!-- CPU負荷が高い試しの割り当ての記録。roster heavy permit・end・cancel が書く。手で書き足さない（2 人が同じ時に割り当てることがある。t-u523） -->';
 
 /** 許しの 1 行。時刻は UTC の ISO 8601。 */
 export interface Permit {
