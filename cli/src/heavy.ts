@@ -36,6 +36,17 @@ export const HAND_LIMIT = 1;
 export const RUNNING_MAX_MINUTES = 90;
 /** 先の枠を約束できる長さ（時間）。日や年を打ち違えた始まりを断る。 */
 export const MAX_AHEAD_HOURS = 24;
+/**
+ * 許しの枠の種の欄（kind=）に書ける種（t-mjns 段 2）。roster heavy run の型の表の種と同じ名（heavy-kind.ts の RunKind はこの並びから作る）。
+ * 撮り（shot）は入れない（撮りは枠の回数に数えず、今の短い物の数えのまま）。
+ */
+export const PERMIT_KINDS = ['cargo', 'vitest', 'playwright', 'image', 'script'] as const;
+/** 種の欄で、型の表の名と読み替えて受ける別の名（Director の指示の字 container は image）。 */
+export const KIND_ALIASES: Readonly<Record<string, (typeof PERMIT_KINDS)[number]>> = { container: 'image' };
+/** 回数の欄（runs=・per30=）の上限。 */
+export const MAX_RUNS = 99;
+/** per30 の窓（分）。流す時刻からさかのぼる、すべる窓。 */
+export const PER30_MINUTES = 30;
 /** 鍵が空くのを待つ長さ（ms）。鍵を持つのは読み書きの間だけなので、ふつうはすぐ空く。 */
 export const LOCK_WAIT_MS = 5000;
 /** 鍵を取り直す間（ms）。 */
@@ -65,6 +76,12 @@ export interface Permit {
    * 印を付けるのは DevOps Engineer メンバーで、`heavy permit --raw` で付ける。メンバーが自分で外す旗は作らない。
    */
   raw?: true
+  /** 枠の内として流してよい種（t-mjns 段 2。無ければ種を問わない）。外の種は、枠が無いものとして短い物の線で判じる。 */
+  kinds?: (typeof PERMIT_KINDS)[number][]
+  /** 枠の内の全部の回の上限（打ち直し・落ちた回・名指しの回を含む。撮りは数えない）。 */
+  runs?: number
+  /** 流す時刻から PER30_MINUTES 分さかのぼる、すべる窓の内の回の上限。 */
+  per30?: number
 }
 
 /** 記録の file を置く folder: 状態の folder の親（本番は ~/.local/state/roster）。$ROSTER_STATE を一時の folder にした試験は、記録も鍵も一時の folder に閉じる。 */
@@ -86,8 +103,61 @@ export const HOLDS_PUSHES_MARK = ' | push を待たせる';
  */
 export const RAW_MARK = ' | 素で打つ';
 
+/**
+ * 種と回数の欄（`kind=cargo,vitest runs=15 per30=8`。書いた物だけ）。無ければ空。
+ * 欄は「何を」の直後・印の前に置く（`… | 何を | kind=… runs=… per30=… | 素で打つ | push を待たせる`）。前の版の読み手は印を行の終わりの字で
+ * 見分けるので、欄を印の後ろに置くと印を読み落とす。前に置けば、前の版は欄を「何を」の続きに読み、印は読める（Director の答え）。
+ */
+export function limitsText(p: Pick<Permit, 'kinds' | 'runs' | 'per30'>): string {
+  const parts = [
+    ...(p.kinds === undefined ? [] : [`kind=${p.kinds.join(',')}`]),
+    ...(p.runs === undefined ? [] : [`runs=${p.runs}`]),
+    ...(p.per30 === undefined ? [] : [`per30=${p.per30}`]),
+  ];
+  return parts.join(' ');
+}
+
 /** 許しを記録の 1 行にする。 */
-export const permitRow = (p: Permit): string => `- ${p.from} 〜 ${p.until} | ${p.project} | ${p.key} | ${p.what}${p.raw === true ? RAW_MARK : ''}${p.holdsPushes === true ? HOLDS_PUSHES_MARK : ''}`;
+export const permitRow = (p: Permit): string => `- ${p.from} 〜 ${p.until} | ${p.project} | ${p.key} | ${p.what}${limitsText(p) === '' ? '' : ` | ${limitsText(p)}`}${p.raw === true ? RAW_MARK : ''}${p.holdsPushes === true ? HOLDS_PUSHES_MARK : ''}`;
+
+/** 欄の段の頭（「何を」の後ろの段がこれで始まれば欄と読む）。 */
+const LIMIT_HEAD = /^(kind|runs|per30)=/;
+
+/** 種の名を型の表の名にする（別の名は読み替える）。知らない名なら undefined。 */
+export function permitKind(name: string): (typeof PERMIT_KINDS)[number] | undefined {
+  return (PERMIT_KINDS as readonly string[]).includes(name) ? name as (typeof PERMIT_KINDS)[number] : KIND_ALIASES[name];
+}
+
+/** 回数の欄の字を読む（1〜MAX_RUNS の整数）。違えば undefined。 */
+const countOf = (text: string): number | undefined => /^[1-9]\d?$/.test(text) && Number(text) <= MAX_RUNS ? Number(text) : undefined;
+
+/**
+ * 欄の段を読む。読めない段（知らない欄・同じ欄が 2 つ・種の名が違う・回数が 1〜99 の整数でない・per30 が runs より多い）は undefined
+ * （行をみな読めない行にして、締まる側に倒す。review-14 の指摘 3）。
+ */
+export function readLimits(text: string): Pick<Permit, 'kinds' | 'runs' | 'per30'> | undefined {
+  const out: Pick<Permit, 'kinds' | 'runs' | 'per30'> = {};
+  for (const part of text.trim().split(/\s+/)) {
+    const [name, value, extra] = part.split('=');
+    if (value === undefined || extra !== undefined || value === '') return undefined;
+    if (name === 'kind' && out.kinds === undefined) {
+      const kinds = value.split(',').map(permitKind);
+      if (kinds.some(k => k === undefined)) return undefined;
+      out.kinds = [...new Set(kinds as (typeof PERMIT_KINDS)[number][])];
+    }
+    else if (name === 'runs' && out.runs === undefined) {
+      out.runs = countOf(value);
+      if (out.runs === undefined) return undefined;
+    }
+    else if (name === 'per30' && out.per30 === undefined) {
+      out.per30 = countOf(value);
+      if (out.per30 === undefined) return undefined;
+    }
+    else return undefined;
+  }
+  if (out.runs !== undefined && out.per30 !== undefined && out.per30 > out.runs) return undefined;
+  return out;
+}
 
 /** 秒までの UTC の時刻（`2026-12-23T13:41:00Z`。手で書いていた行と同じ形）。 */
 const stamp = (date: Date): string => `${date.toISOString().slice(0, 19)}Z`;
@@ -150,7 +220,16 @@ export function readPermits(dir: string): { permits: Permit[], bad: string[] } {
       const marked = what.endsWith(HOLDS_PUSHES_MARK);
       const rest = marked ? what.slice(0, -HOLDS_PUSHES_MARK.length) : what;
       const raw = rest.endsWith(RAW_MARK);
-      permits.push({ from, until, project: project.trim(), key: key.trim(), what: (raw ? rest.slice(0, -RAW_MARK.length) : rest).trim(), ...(raw ? { raw: true as const } : {}), ...(marked ? { holdsPushes: true as const } : {}) });
+      const body = raw ? rest.slice(0, -RAW_MARK.length) : rest;
+      // 「何を」の後ろの段が欄の頭で始まれば欄と読み、読めなければ行を読めない行にする（緩む側に倒さない）。
+      const cut = body.lastIndexOf(' | ');
+      const tail = cut < 0 ? undefined : body.slice(cut + 3).trim();
+      const limits = tail !== undefined && LIMIT_HEAD.test(tail) ? readLimits(tail) : {};
+      if (limits === undefined) bad.push(line);
+      else {
+        const what = (tail !== undefined && LIMIT_HEAD.test(tail) ? body.slice(0, cut) : body).trim();
+        permits.push({ from, until, project: project.trim(), key: key.trim(), what, ...limits, ...(raw ? { raw: true as const } : {}), ...(marked ? { holdsPushes: true as const } : {}) });
+      }
     }
   }
   return { permits, bad };
@@ -226,7 +305,7 @@ export type PermitResult = { kind: 'given', permit: Permit } | { kind: 'busy', h
  * 重なれば何も書かずに busy を返す。同じ時に何人が打っても、重なる枠で given が返るのは 1 人だけ。
  * 今より前の start は断る: 消した枠と同じ始まりで許し直せると、打ち直した end が後の許しを消しうる（removePermit）。
  */
-export function givePermit(dir: string, ask: { project: string, key: string, what: string, minutes: number, start?: number, holdsPushes?: boolean, raw?: boolean }, now: () => Date, waitMs = LOCK_WAIT_MS): PermitResult {
+export function givePermit(dir: string, ask: { project: string, key: string, what: string, minutes: number, start?: number, holdsPushes?: boolean, raw?: boolean } & Pick<Permit, 'kinds' | 'runs' | 'per30'>, now: () => Date, waitMs = LOCK_WAIT_MS): PermitResult {
   return withPermitsLock(dir, () => {
     const { permits, bad } = readPermits(dir);
     requireReadable(dir, bad);
@@ -241,7 +320,8 @@ export function givePermit(dir: string, ask: { project: string, key: string, wha
     const live = permits.filter(p => permitOpen(p, at));
     const holding = overlapping(live, start, length);
     if (holding.length > 0) return { kind: 'busy', holding, free: stamp(new Date(nextFree(live, start, length))) };
-    const permit: Permit = { from: stamp(new Date(start)), until: stamp(new Date(start + length)), project: ask.project, key: ask.key, what: ask.what, ...(ask.raw === true ? { raw: true as const } : {}), ...(ask.holdsPushes === true ? { holdsPushes: true as const } : {}) };
+    const limits = { ...(ask.kinds === undefined ? {} : { kinds: ask.kinds }), ...(ask.runs === undefined ? {} : { runs: ask.runs }), ...(ask.per30 === undefined ? {} : { per30: ask.per30 }) };
+    const permit: Permit = { from: stamp(new Date(start)), until: stamp(new Date(start + length)), project: ask.project, key: ask.key, what: ask.what, ...limits, ...(ask.raw === true ? { raw: true as const } : {}), ...(ask.holdsPushes === true ? { holdsPushes: true as const } : {}) };
     writePermits(dir, [...live, permit].sort((a, b) => Date.parse(a.from) - Date.parse(b.from)));
     return { kind: 'given', permit };
   }, waitMs);

@@ -4,8 +4,8 @@
 import { loadavg } from 'node:os';
 import { basename, join } from 'node:path';
 import type { Context } from '../context.ts';
-import { givePermit, HOLDS_PUSHES_MARK, RAW_MARK, LOAD_LIMIT, SHORT_COUNT, SHORT_WINDOW_MINUTES, MAX_MINUTES, type Permit, permitOpen, permitRow, PERMITS_FILE, permitsDir, readPermits, type Removal, removePermit, retryTime, utcTime } from '../heavy.ts';
-import { endText, readRuns, type RunProcs, shortCount } from '../heavy-runs.ts';
+import { givePermit, HOLDS_PUSHES_MARK, RAW_MARK, LOAD_LIMIT, MAX_RUNS, PER30_MINUTES, PERMIT_KINDS, permitKind, SHORT_COUNT, SHORT_WINDOW_MINUTES, MAX_MINUTES, type Permit, permitOpen, permitRow, PERMITS_FILE, permitsDir, readPermits, type Removal, removePermit, retryTime, utcTime } from '../heavy.ts';
+import { endText, readRuns, type RunProcs, shortCount, slotUse } from '../heavy-runs.ts';
 import { realProcs } from '../mail.ts';
 import { HEAVY_NO_CEO, HEAVY_TRIAL } from '../protocol.ts';
 import { assertKey } from '../roster.ts';
@@ -35,7 +35,7 @@ function requireDevops(ctx: Context, command: string): void {
  * 先の枠も約束できる。同じ時に何人が打っても、重なる枠を書けるのは 1 人。
  * 出力の頭は「答え:」の 1 行（DevOps Engineer メンバーが【done】の要点に写す。何が・いつまで・CEO の手の 3 つの欄。t-9eh8）。
  */
-export function heavyPermit(ctx: Context, key: string, options: { what: string, minutes: number, start?: string, holdsPushes?: boolean, raw?: boolean }, load: Load = realLoad): { lines: string[], code: number } {
+export function heavyPermit(ctx: Context, key: string, options: { what: string, minutes: number, start?: string, holdsPushes?: boolean, raw?: boolean, kind?: string[], runs?: string, per30?: string }, load: Load = realLoad): { lines: string[], code: number } {
   requireDevops(ctx, 'roster heavy permit');
   assertKey(key);
   const what = oneLine(options.what);
@@ -45,7 +45,8 @@ export function heavyPermit(ctx: Context, key: string, options: { what: string, 
   const dir = permitsDir(ctx);
   const holds = options.holdsPushes === true;
   const raw = options.raw === true;
-  const r = givePermit(dir, { project: basename(ctx.project), key, what, minutes: options.minutes, ...(start === undefined ? {} : { start }), ...(holds ? { holdsPushes: true } : {}), ...(raw ? { raw: true } : {}) }, ctx.now);
+  const limits = limitsOf(options);
+  const r = givePermit(dir, { project: basename(ctx.project), key, what, minutes: options.minutes, ...limits, ...(start === undefined ? {} : { start }), ...(holds ? { holdsPushes: true } : {}), ...(raw ? { raw: true } : {}) }, ctx.now);
   if (r.kind === 'busy') {
     return {
       lines: [
@@ -60,11 +61,39 @@ export function heavyPermit(ctx: Context, key: string, options: { what: string, 
   }
   const ahead = Date.parse(r.permit.from) > ctx.now().getTime();
   // 印の付いた枠は、答えにもそう書く（流すメンバーが、早く終えたら知らせる枠だと分かるように）。
-  const mark = `${raw ? '。素で打つ枠（枠の間は roster heavy run が落ちても素で打てる。流した物は記録に残る）' : ''}${holds ? '。push を待たせる枠（早く終えたら「止めた」を知らせる）' : ''}`;
+  const bounds = limitsWords(r.permit);
+  const mark = `${bounds === '' ? '' : `。${bounds}`}${raw ? '。素で打つ枠（枠の間は roster heavy run が落ちても素で打てる。流した物は記録に残る）' : ''}${holds ? '。push を待たせる枠（早く終えたら「止めた」を知らせる）' : ''}`;
   const answer = ahead
     ? `答え: 許す（先の枠）: ${key} の ${HEAVY_TRIAL}（${what}）、${r.permit.from} から ${r.permit.until} まで（${options.minutes} 分）${mark}。始まりの時刻に roster heavy list で自分の枠と load（${LOAD_LIMIT} 未満）を見てから始める。${HEAVY_NO_CEO}`
     : `答え: 許す: ${key} の ${HEAVY_TRIAL}（${what}）、${r.permit.from} から ${r.permit.until} まで（${options.minutes} 分）${mark}。${HEAVY_NO_CEO}`;
   return { lines: [answer, `許した: ${key} の ${what}、${r.permit.from} から ${r.permit.until} まで（${options.minutes} 分）${raw ? '。素で打つ印を付けた（枠の間、guard はこのメンバーが素で打った重い命令を止めない）' : ''}${holds ? `。push を待たせる印を付けた（枠の間、ほかのメンバーの roster push は確かめを流さずに待つ）` : ''}`, `枠の始まり: ${r.permit.from}（答えに添える。早く止めた時に消す 1 行: roster heavy end ${shellQuote(key)} --from ${r.permit.from}）`, `記録: ${join(dir, PERMITS_FILE)}`, loadLine(load)], code: 0 };
+}
+
+/** 種と回数の旗を読む（種は型の表の名と別の名・回数は 1〜MAX_RUNS の整数・per30 は runs 以下）。違えば断る。 */
+function limitsOf(options: { kind?: string[], runs?: string, per30?: string }): Pick<Permit, 'kinds' | 'runs' | 'per30'> {
+  const kinds = options.kind?.flatMap(k => k.split(',')).map(k => k.trim()).filter(k => k !== '');
+  if (options.kind !== undefined && (kinds === undefined || kinds.length === 0)) throw new TpmError(`--kind に種を書いてください（${PERMIT_KINDS.join('・')}）`);
+  const read = kinds?.map(k => permitKind(k) ?? k);
+  const unknown = read?.filter(k => !(PERMIT_KINDS as readonly string[]).includes(k)) ?? [];
+  if (unknown.length > 0) throw new TpmError(`--kind の種 ${unknown.join('・')} を知りません。${PERMIT_KINDS.join('・')} のどれかを書いてください（container は image と読む）`);
+  const count = (flag: string, text: string | undefined): number | undefined => {
+    if (text === undefined) return undefined;
+    if (!/^[1-9]\d*$/.test(text) || Number(text) > MAX_RUNS) throw new TpmError(`${flag} は 1〜${MAX_RUNS} の整数にしてください: ${JSON.stringify(text)}`);
+    return Number(text);
+  };
+  const runs = count('--runs', options.runs);
+  const per30 = count('--per30', options.per30);
+  if (runs !== undefined && per30 !== undefined && per30 > runs) throw new TpmError(`--per30（${per30}）を --runs（${runs}）より多くしないでください`);
+  return { ...(read === undefined ? {} : { kinds: [...new Set(read)] as Permit['kinds'] }), ...(runs === undefined ? {} : { runs }), ...(per30 === undefined ? {} : { per30 }) };
+}
+
+/** 種と回数を答えの字にする（`種 cargo・15 度まで・30 分に 8 度まで`。無ければ空）。 */
+export function limitsWords(p: Pick<Permit, 'kinds' | 'runs' | 'per30'>): string {
+  return [
+    ...(p.kinds === undefined ? [] : [`種 ${p.kinds.join('・')}`]),
+    ...(p.runs === undefined ? [] : [`${p.runs} 度まで`]),
+    ...(p.per30 === undefined ? [] : [`${PER30_MINUTES} 分に ${p.per30} 度まで`]),
+  ].join('・');
 }
 
 /** 「何を」を 1 行にする（空・改行入りは断る）。 */
@@ -171,9 +200,15 @@ export function heavyRuns(ctx: Context, options: { key?: string, since?: number,
       const label = `${s.mode === 'permit' ? `枠 ${s.slot ?? '?'}` : s.mode === 'raw' ? `素で打つ枠 ${s.slot ?? '?'}` : '短い物'}・${s.kind}`;
       counts.set(label, (counts.get(label) ?? 0) + 1);
     }
+    // 回数の欄の在る枠は、使った数を出す（`枠 <始まり>: 15 度の内 14・30 分の内 8/8`。撮りは数えない。t-mjns 段 2）。
+    const slots = readPermits(permitsDir(ctx)).permits.filter(p => p.key === key && (p.runs !== undefined || p.per30 !== undefined) && mine.some(s => s.slot === p.from));
     return [
       `${key}（${mine.length} 回。${SHORT_WINDOW_MINUTES} 分の内の短い物: ${shortCount(runs, key, at)} 回／${SHORT_COUNT} 回まで）`,
       `  数: ${[...counts].map(([k, n]) => `${k} ${n} 回`).join('・')}`,
+      ...slots.map((p) => {
+        const use = slotUse(runs, p, at);
+        return `  枠 ${p.from}: ${[...(p.runs === undefined ? [] : [`${p.runs} 度の内 ${use.total}`]), ...(p.per30 === undefined ? [] : [`${PER30_MINUTES} 分の内 ${use.window}/${p.per30}`])].join('・')}`;
+      }),
       ...mine.map(s => `  ${s.at.slice(0, 19)}Z ${s.mode}${s.slot === undefined ? '' : `（${s.slot}）`} ${s.kind} load ${s.load} ${endText(s, runs, at, procs)}: ${s.command}`),
     ];
   });

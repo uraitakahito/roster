@@ -1,6 +1,7 @@
 // roster heavy run -- <命令…>（t-mjns の段 1）: 手で流す重い命令（cargo・vitest・Playwright・image の build・設定に並べた script）を、
 // メンバーの側の線（protocol.md の「roster を動かす環境の負荷」）に当ててから流し、流した物を記録に残す。
 // 線: 自分の枠の内なら load が LOAD_LIMIT 未満、枠の外なら短い物（前の回が SHORT_SECONDS 秒未満で 0 で終わった・窓の内の回数が SHORT_COUNT 未満・load が SHORT_LOAD 未満）。
+// 枠に種と回数の欄が在れば（段 2）、回数を使い切った時と、種が外で短い物でもない時は RUN_SPENT で断る（種の外は、その枠が無いものとして短い物の線で判じる）。
 // どちらも、ほかの同じ種が HAND_LIMIT 本以上なら流さない。道具は「流さない」向きにだけ判じ、許す・待たせるは DevOps Engineer メンバーの heavy permit・hold に残る（R20）。
 // 待たずに断る（Claude Code の Bash は前の命令を 2 分で切るので、命令の中で長く待たない）。断る時の訳に、そのまま打てる頼み方と待ち方を出す。
 import { execFileSync, spawn } from 'node:child_process';
@@ -9,11 +10,11 @@ import { readdirSync } from 'node:fs';
 import { loadavg } from 'node:os';
 import { basename, join, relative, resolve } from 'node:path';
 import type { Context } from '../context.ts';
-import { HAND_LIMIT, LOAD_LIMIT, type Permit, permitOpen, permitsDir, permitStarted, readPermits, SHORT_COUNT, SHORT_LOAD, SHORT_SECONDS, SHORT_WINDOW_MINUTES } from '../heavy.ts';
+import { HAND_LIMIT, LOAD_LIMIT, PER30_MINUTES, type Permit, permitOpen, permitsDir, permitStarted, readPermits, SHORT_COUNT, SHORT_LOAD, SHORT_SECONDS, SHORT_WINDOW_MINUTES } from '../heavy.ts';
 import { walkPrefix } from '../guard.ts';
 import { repoScripts } from '../heavy-config.ts';
 import { readRun, type RunKind } from '../heavy-kind.ts';
-import { cargoProfileDir, cargoTarget, carriedLength, fingerprint, nodeModules, lastLength, type RunEnd, type RunProcs, running, type Runs, type RunStart, shortCount, withRuns, appendRun } from '../heavy-runs.ts';
+import { cargoProfileDir, cargoTarget, carriedLength, fingerprint, nodeModules, lastLength, type RunEnd, type RunProcs, running, type Runs, type RunStart, shortCount, slotUse, spentOf, withRuns, appendRun } from '../heavy-runs.ts';
 import type { ProcRow } from '../mail.ts';
 import { binaryUnder, cargoRuns, compilingUnder, countHeavy } from '../push-wait.ts';
 import { shellQuote } from '../shell.ts';
@@ -23,6 +24,8 @@ import { keyOf, roleOf } from '../self.ts';
 export const RUN_BUSY = 75;
 /** 断った時（枠が無く、短い物でない）の終了コード。 */
 export const RUN_NO_PERMIT = 77;
+/** 断った時（枠の回数を使い切った・枠と種が合わず短い物の線にも当たらない）の終了コード（t-mjns 段 2）。 */
+export const RUN_SPENT = 76;
 /** 断った時（命令の形を受けない・Key が無い・記録が読めない）の終了コード。 */
 export const RUN_REFUSED = 1;
 /** 断った時の最後の行の頭（子の 75・77 と見分けるため）。 */
@@ -211,8 +214,21 @@ export async function heavyRun(ctx: Context, given: string[], deps: HeavyRunDeps
   const decide = (): Decision => withRuns<Decision>(runsDir, ctx.now, (runs) => {
     const now = ctx.now();
     const load = deps.load();
-    const busy = busyOf(kind, runs, now, deps);
     const retry = stamp(now.getTime() + RETRY_MINUTES * 60_000);
+    const ask = `許しを頼み直してください: roster ask devops --heavy ${shellQuote(what)} --minutes <分> --why "<なぜ>"（回数も書く）`;
+    // 自分の枠。種の欄が在り、この命令の種が外なら、その枠が無いものとして短い物の線で判じる（Director の答え・t-mjns 段 2）。
+    const held = ownSlot(readPermits(runsDir).permits, key, now);
+    const slot = held !== undefined && (held.kinds === undefined || held.kinds.includes(kind)) ? held : undefined;
+    const offKind = held !== undefined && slot === undefined ? held : undefined;
+    const use = slot === undefined ? undefined : slotUse(runs, slot, now);
+    // runs は待っても空かないので、ほかの同じ種の 10 分の待ちより前に見る（review-14 の指摘 4）。使い切った後は短い物の線に回さない（Director の答え）。
+    if (slot !== undefined && use !== undefined && slot.runs !== undefined && use.total >= slot.runs) {
+      return { rows: [], answer: { go: false, code: RUN_SPENT, lines: [
+        `この枠（${slot.from} から ${slot.until} まで）の回数を使い切った（${use.total}/${slot.runs}。打ち直し・落ちた回も数える）。この枠ではもう流せません（短い物の線にも回しません）`,
+        `続けるなら、${ask}`,
+      ] } };
+    }
+    const busy = busyOf(kind, runs, now, deps);
     if (busy.count >= HAND_LIMIT) {
       return { rows: [], answer: { go: false, code: RUN_BUSY, lines: [
         `ほかの ${kind} が ${busy.count} 本流れています（手で流す同じ種は同時に ${HAND_LIMIT} 本まで）:`,
@@ -220,9 +236,19 @@ export async function heavyRun(ctx: Context, given: string[], deps: HeavyRunDeps
         `終わってから打ち直してください。待つ間の状態: roster wait heavy ${shellQuote(what)} --queue --until ${retry}`,
       ], busy: busy.lines.join('\n') } };
     }
-    const { permits } = readPermits(runsDir);
-    const slot = ownSlot(permits, key, now);
-    if (slot !== undefined) {
+    if (slot !== undefined && use !== undefined) {
+      // per30 は待つ間に空きうるので、ほかの同じ種の待ちの後に見る。
+      const spent = spentOf(slot, use);
+      if (spent.length > 0) {
+        const next = use.next === undefined ? undefined : stamp(use.next);
+        const inSlot = use.next !== undefined && use.next < Date.parse(slot.until);
+        return { rows: [], answer: { go: false, code: RUN_SPENT, lines: [
+          `この枠（${slot.from} から ${slot.until} まで）の${spent.join('・')}。流していません（短い物の線にも回しません）`,
+          inSlot && next !== undefined
+            ? `次に流せる時刻: ${next}（${PER30_MINUTES} 分の内のいちばん古い回が窓を出る時）。待つ間の状態: roster wait heavy ${shellQuote(what)} --queue --until ${next}`
+            : `次に流せる時刻が枠の終わり（${slot.until}）より後なので、この枠ではもう流せません。続けるなら、${ask}`,
+        ] } };
+      }
       if (load >= LOAD_LIMIT) {
         return { rows: [], answer: { go: false, code: RUN_BUSY, lines: [
           `load（1 分）が ${load.toFixed(2)} で、線（${LOAD_LIMIT}）以上です。許しの枠（${slot.from} から ${slot.until} まで）の内でも、${LOAD_LIMIT} 以上では始めません`,
@@ -241,13 +267,16 @@ export async function heavyRun(ctx: Context, given: string[], deps: HeavyRunDeps
         ...(load >= SHORT_LOAD ? [`load（1 分）が ${load.toFixed(2)} で、短い物の線（${SHORT_LOAD}）以上です`] : []),
       ];
       if (why.length > 0) {
+        // load だけの越えは、枠と種が合わない時も 75（待てば流れる。review-17 の提案 1）。
         const busyLoad = count < SHORT_COUNT && length !== 'long' && length !== 'none';
-        return { rows: [], answer: { go: false, code: busyLoad ? RUN_BUSY : RUN_NO_PERMIT, lines: [
-          `許しの枠が無く、短い物として流せません:`,
+        return { rows: [], answer: { go: false, code: busyLoad ? RUN_BUSY : offKind === undefined ? RUN_NO_PERMIT : RUN_SPENT, lines: [
+          offKind === undefined
+            ? `許しの枠が無く、短い物として流せません:`
+            : `この枠（${offKind.from} から ${offKind.until} まで）は種 ${(offKind.kinds ?? []).join('・')} だけで（この命令は ${kind}）、枠が無いものとして短い物の線で見ても流せません:`,
           ...why.map(w => `  ${w}`),
           busyLoad
             ? `load が下がってから打ち直してください。待つ間の状態: roster wait heavy ${shellQuote(what)} --load --until ${retry}`
-            : `許しを頼んでください: roster ask devops --heavy ${shellQuote(what)} --minutes <分> --why "<なぜ>"（回数も書く）`,
+            : offKind === undefined ? `許しを頼んでください: roster ask devops --heavy ${shellQuote(what)} --minutes <分> --why "<なぜ>"（回数も書く）` : ask,
         ] } };
       }
     }

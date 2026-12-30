@@ -5,7 +5,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
-import { LOCK_WAIT_MS, RUNNING_MAX_MINUTES, SHORT_SECONDS, SHORT_WINDOW_MINUTES, withDirLock } from './heavy.ts';
+import { LOCK_WAIT_MS, PER30_MINUTES, type Permit, PERMIT_KINDS, RUNNING_MAX_MINUTES, SHORT_SECONDS, SHORT_WINDOW_MINUTES, withDirLock } from './heavy.ts';
 import type { RunKind } from './heavy-kind.ts';
 
 /** 記録の file の名。 */
@@ -210,6 +210,32 @@ export function running(s: RunStart, runs: Runs, now: Date, procs: RunProcs): bo
   if (now.getTime() - Date.parse(s.at) > RUNNING_MAX_MINUTES * 60_000) return false;
   const started = procs.startedAt(s.pid);
   return started !== undefined && (s.started === undefined || s.started === started);
+}
+
+/** 枠の回数の使い方（t-mjns 段 2）。total は枠の内の回、window は PER30_MINUTES 分の内の回、next は per30 を使い切った時に次に流せる時刻（ms）。 */
+export interface SlotUse { total: number, window: number, next?: number }
+
+/**
+ * 枠（Key と始まり）の内の回を数える。数えるのは、Key と slot が合い、mode が permit か raw（guard が素で通した回）で、
+ * 種が型の表の種（PERMIT_KINDS）の始めの行。撮り（shot）は数えない（review-14 の指摘 1）。終わったか・終了コードは問わない（落ちた回も 1 回）。
+ * per30 の次に流せる時刻は、窓の内の回を古い順に並べた (数 − per30 + 1) 番目の回の PER30_MINUTES 分後（数が per30 を越えている時も合う。review-14 の指摘 5）。
+ */
+export function slotUse(runs: Runs, permit: Pick<Permit, 'key' | 'from' | 'per30'>, now: Date): SlotUse {
+  const kinds: readonly string[] = PERMIT_KINDS;
+  const mine = runs.starts.filter(s => s.key === permit.key && s.slot === permit.from && (s.mode === 'permit' || s.mode === 'raw') && kinds.includes(s.kind));
+  const edge = now.getTime() - PER30_MINUTES * 60_000;
+  const recent = mine.map(s => Date.parse(s.at)).filter(t => t > edge).sort((a, b) => a - b);
+  const per30 = permit.per30;
+  const next = per30 !== undefined && recent.length >= per30 ? (recent[recent.length - per30] ?? now.getTime()) + PER30_MINUTES * 60_000 : undefined;
+  return { total: mine.length, window: recent.length, ...(next === undefined ? {} : { next }) };
+}
+
+/** 枠の回数の欄（runs・per30）のうち、使い切った物の字（使い切っていなければ空）。 */
+export function spentOf(permit: Pick<Permit, 'runs' | 'per30'>, use: SlotUse): string[] {
+  return [
+    ...(permit.runs !== undefined && use.total >= permit.runs ? [`この枠の回数を使い切った（${use.total}/${permit.runs}）`] : []),
+    ...(permit.per30 !== undefined && use.window >= permit.per30 ? [`${PER30_MINUTES} 分の回数を使い切った（${use.window}/${permit.per30}）`] : []),
+  ];
 }
 
 /** 窓（SHORT_WINDOW_MINUTES 分）の内に、key が枠の外で流した短い物の数（種を合わせて。撮りも）。 */

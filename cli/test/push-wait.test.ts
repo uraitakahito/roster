@@ -244,6 +244,14 @@ describe('待つ輪', () => {
     expect(state.printed[0]).toContain('許しの記録の読めない行 1 つ');
   });
 
+  test('欄の読めない許しの行（runs=1５ など）も読めない行で、みなの push を待たせる（t-mjns 段 2。review-15 の提案）', () => {
+    const { gate, state, writeSlots } = fake();
+    writeSlots([], ['- 2026-12-23T14:00:00Z 〜 2026-12-23T15:00:00Z | p | t-a | cargo test | runs=1５']);
+    state.onSleep = () => writeSlots([]);
+    expect(gate.room('one').kind).toBe('room');
+    expect(state.printed[0]).toContain('許しの記録の読めない行 1 つ');
+  });
+
   test('ps が読めない時は、push 1 回に 1 度だけそう出し、数えずに流す（枠は見る）', () => {
     const { gate, state } = fake();
     state.rows = undefined as unknown as ProcRow[];

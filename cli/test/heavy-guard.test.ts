@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { heavyPermit } from '../src/commands/heavy.ts';
 import type { Context } from '../src/context.ts';
-import { heavyGuard, heavyIn, worktreeOf } from '../src/heavy-guard.ts';
+import { heavyAll, heavyGuard, heavyIn, worktreeOf } from '../src/heavy-guard.ts';
 import { RUNS_FILE } from '../src/heavy-runs.ts';
 
 const NOW = '2026-12-30T12:00:00.000Z';
@@ -106,5 +106,51 @@ describe('worktreeOf', () => {
     mkdirSync(sub, { recursive: true });
     expect(worktreeOf(sub)).toBe(worktree);
     expect(worktreeOf('/', () => false)).toBe('/');
+  });
+});
+
+describe('素で打つ枠の種と回数（t-mjns 段 2。review-14 の指摘 2・review-17 の提案 2）', () => {
+  const rawPermit = (ctx: Context, limits: { kind?: string[], runs?: string, per30?: string }) => heavyPermit({ ...ctx, env: { ROSTER_ROLE: 'devops-engineer' } }, 't-x7k2', { what: 'cargo test', minutes: 30, raw: true, ...limits }, () => 3);
+  const reason = (v: ReturnType<typeof heavyGuard>): string => (v !== undefined && !v.allow ? v.reason : '');
+  const lines = (base: string): Record<string, unknown>[] => readFileSync(join(base, RUNS_FILE), 'utf8').trim().split('\n').map(l => JSON.parse(l) as Record<string, unknown>);
+
+  test('1 度の Bash の重い命令をみな数える（同じ命令が 2 つの並びに出ても 2 回にしない）', () => {
+    const scripts = (): string[] => [];
+    expect(heavyAll('cargo test -p x', '/w', scripts).count).toBe(1);
+    expect(heavyAll('FOO=1 cargo test', '/w', scripts).count).toBe(1);
+    expect(heavyAll('cargo test && cargo clippy', '/w', scripts).count).toBe(2);
+    expect(heavyAll('cargo build && npx vitest run', '/w', scripts)).toMatchObject({ count: 2, kinds: ['cargo', 'vitest'] });
+    expect(heavyAll('sh -c "cargo test"', '/w', scripts).count).toBe(1);
+  });
+
+  test('重い命令 1 つに 1 行を書き、回数を越える命令は通さない', () => {
+    const { ctx, base, worktree } = setup();
+    rawPermit(ctx, { runs: '3' });
+    expect(heavyGuard(ctx, 'cargo test && cargo clippy', worktree)).toBeUndefined();
+    expect(lines(base).map(r => [r.mode, r.shape])).toEqual([['raw', 'cargo test'], ['raw', 'cargo clippy']]);
+    // 残り 1 回に 2 つは越える。
+    const stop = heavyGuard(ctx, 'cargo test && cargo test', worktree);
+    expect(stop?.allow).toBe(false);
+    expect(reason(stop)).toContain('この枠の回数を使い切った');
+    expect(lines(base)).toHaveLength(2);
+    expect(heavyGuard(ctx, 'cargo test', worktree)).toBeUndefined();
+    expect(heavyGuard(ctx, 'cargo test', worktree)?.allow).toBe(false);
+  });
+
+  test('種の外の重い命令が混じれば、素では通さず roster heavy run へ寄せる', () => {
+    const { ctx, base, worktree } = setup();
+    rawPermit(ctx, { kind: ['cargo'] });
+    const stop = heavyGuard(ctx, 'cargo build && npx vitest run', worktree);
+    expect(stop?.allow).toBe(false);
+    expect(reason(stop)).toContain('roster heavy run -- cargo build');
+    expect(() => readFileSync(join(base, RUNS_FILE), 'utf8')).toThrow();
+    expect(heavyGuard(ctx, 'cargo build', worktree)).toBeUndefined();
+  });
+
+  test('per30 も同じく見る', () => {
+    const { ctx, worktree } = setup();
+    rawPermit(ctx, { per30: '1' });
+    expect(heavyGuard(ctx, 'cargo test', worktree)).toBeUndefined();
+    expect(reason(heavyGuard(ctx, 'cargo test', worktree))).toContain('30 分の回数を使い切った');
   });
 });

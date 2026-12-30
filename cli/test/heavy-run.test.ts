@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { heavyPermit, heavyRuns } from '../src/commands/heavy.ts';
-import { BUSY_RECHECK_MS, BUSY_WAIT_MS, heavyRun, type HeavyRunDeps, REFUSED_HEAD, RUN_BUSY, RUN_NO_PERMIT, splitAssigns } from '../src/commands/heavy-run.ts';
+import { BUSY_RECHECK_MS, BUSY_WAIT_MS, heavyRun, type HeavyRunDeps, REFUSED_HEAD, RUN_BUSY, RUN_NO_PERMIT, RUN_SPENT, splitAssigns } from '../src/commands/heavy-run.ts';
 import { readRolesConfig } from '../src/config.ts';
 import type { Context } from '../src/context.ts';
 import { judge } from '../src/guard.ts';
@@ -66,7 +66,7 @@ function fake(worktree: string, over: Partial<HeavyRunDeps> & { self?: number, a
 }
 
 /** 許しの枠を 1 つ置く（DevOps Engineer メンバーの命令で）。 */
-function permit(ctx: Context, key = 't-x7k2', options: { raw?: boolean, holdsPushes?: boolean } = {}) {
+function permit(ctx: Context, key = 't-x7k2', options: { raw?: boolean, holdsPushes?: boolean, kind?: string[], runs?: string, per30?: string } = {}) {
   const devops = { ...ctx, env: { ROSTER_ROLE: 'devops-engineer' } } as unknown as Context;
   return heavyPermit(devops, key, { what: 'cargo test 2 回', minutes: 30, ...options }, () => 3);
 }
@@ -611,4 +611,99 @@ describe('線の値と protocol.md の字（持ち主は DevOps。替える時�
     [`同時に ${HAND_LIMIT} 本まで`],
     [`${BUSY_RECHECK_MS / 1000} 秒おきに数え直して ${BUSY_WAIT_MS / 60_000} 分まで待ち`],
   ])('protocol.md に「%s」がある', text => expect(protocol).toContain(text));
+});
+
+describe('許しの枠の種と回数（t-mjns 段 2）', () => {
+  /** 枠の始まり（setup の時計の今。permit は今から）。 */
+  const SLOT = `${NOW.slice(0, 19)}Z`;
+  /** この枠の内の回の始めの行（minutesAgo 分前。枠の始まりより前の時刻でも、slot で枠の回と読む）。 */
+  const inSlot = (worktree: string, minutesAgo: number, over: Partial<RunStart> = {}): RunStart => startRow(worktree, { mode: 'permit', slot: SLOT, at: at(minutesAgo), ...over });
+
+  test('runs を使い切ったら、ほかの同じ種が流れていても待たずに 76 で断る（短い物の線にも回さない）', async () => {
+    const { ctx, base, worktree } = setup();
+    permit(ctx, 't-x7k2', { kind: ['cargo'], runs: '3' });
+    seed(base, [inSlot(worktree, 50), inSlot(worktree, 40), inSlot(worktree, 35, { mode: 'raw' })]);
+    let slept = 0;
+    const f = fake(worktree, { procs: { self: 4242, startedAt: () => 'x', list: () => [{ pid: 9000, ppid: 1, args: 'cargo test -p other' }] }, sleep: () => {
+      slept += 1;
+      return Promise.resolve();
+    } });
+    expect(await heavyRun(ctx, ['cargo', 'test'], f.deps)).toBe(RUN_SPENT);
+    expect(slept).toBe(0);
+    expect(f.lines.join('\n')).toContain('回数を使い切った（3/3。打ち直し・落ちた回も数える）');
+    expect(f.lines.join('\n')).toContain('roster ask devops --heavy');
+    expect(f.ran).toHaveLength(0);
+  });
+
+  test('per30 を使い切ったら 76 で断り、次に流せる時刻を出す（数が per30 を越えていても合う）', async () => {
+    const { ctx, base, worktree } = setup();
+    permit(ctx, 't-x7k2', { per30: '2' });
+    // 30 分の内に 3 回（前の版で流れた回などで per30 を越えている）。次は 2 番目に古い回（20 分前）の 30 分後 = 10 分後。
+    seed(base, [inSlot(worktree, 25), inSlot(worktree, 20), inSlot(worktree, 5), inSlot(worktree, 40)]);
+    const f = fake(worktree);
+    expect(await heavyRun(ctx, ['cargo', 'test'], f.deps)).toBe(RUN_SPENT);
+    const text = f.lines.join('\n');
+    expect(text).toContain('30 分の回数を使い切った（3/2）');
+    expect(text).toContain(`次に流せる時刻: ${new Date(Date.parse(NOW) + 10 * 60_000).toISOString().slice(0, 19)}Z`);
+    expect(text).toContain('--queue --until');
+  });
+
+  test('per30 の次の時刻が枠の終わりより後なら、この枠ではもう流せないと出す', async () => {
+    const { ctx, base, worktree } = setup();
+    permit(ctx, 't-x7k2', { per30: '1' });
+    seed(base, [inSlot(worktree, 0)]);
+    const f = fake(worktree);
+    expect(await heavyRun(ctx, ['cargo', 'test'], f.deps)).toBe(RUN_SPENT);
+    expect(f.lines.join('\n')).toContain('枠の終わり（');
+  });
+
+  test('残りが在れば枠の内として流す。撮りの行と、ほかの Key・ほかの枠の回は数えない', async () => {
+    const { ctx, base, worktree } = setup();
+    permit(ctx, 't-x7k2', { runs: '2', per30: '2' });
+    seed(base, [
+      inSlot(worktree, 5),
+      { ...inSlot(worktree, 4), kind: 'shot' } as unknown as RunStart,
+      inSlot(worktree, 3, { key: 't-other' }),
+      inSlot(worktree, 2, { slot: '2026-12-27T11:00:00Z' }),
+    ]);
+    expect(await heavyRun(ctx, ['cargo', 'test'], fake(worktree).deps)).toBe(0);
+    expect(readRuns(base).starts.at(-1)).toMatchObject({ mode: 'permit', slot: SLOT });
+    // 2 回目で runs を使い切る。
+    expect(await heavyRun(ctx, ['cargo', 'test'], fake(worktree).deps)).toBe(RUN_SPENT);
+    expect(heavyRuns(ctx, { key: 't-x7k2' }).join('\n')).toContain(`枠 ${SLOT}: 2 度の内 2・30 分の内 2/2`);
+  });
+
+  test('種の合わない命令は、枠が無いものとして短い物の線で判じる（通れば短い物として流し、枠の回数に入れない）', async () => {
+    const { fingerprint } = await import('../src/heavy-runs.ts');
+    const { ctx, base, worktree } = setup();
+    permit(ctx, 't-x7k2', { kind: ['vitest'], runs: '1' });
+    const print = fingerprint(worktree, worktree);
+    seed(base, [startRow(worktree, { id: 'a', print }), { type: 'end', id: 'a', end: at(9), seconds: 12, status: 0 }]);
+    expect(await heavyRun(ctx, ['cargo', 'test'], fake(worktree).deps)).toBe(0);
+    expect(readRuns(base).starts.at(-1)).toMatchObject({ mode: 'short' });
+    expect(readRuns(base).starts.at(-1)?.slot).toBeUndefined();
+  });
+
+  test('種が合わず短い物の線にも当たらなければ 76。load だけの越えなら 75（待てば流れる。review-17 の提案 1）', async () => {
+    const { fingerprint } = await import('../src/heavy-runs.ts');
+    const a = setup();
+    permit(a.ctx, 't-x7k2', { kind: ['vitest'] });
+    const none = fake(a.worktree);
+    expect(await heavyRun(a.ctx, ['cargo', 'test'], none.deps)).toBe(RUN_SPENT);
+    expect(none.lines.join('\n')).toContain('は種 vitest だけで（この命令は cargo）、枠が無いものとして短い物の線で見ても流せません');
+    const b = setup();
+    permit(b.ctx, 't-x7k2', { kind: ['vitest'] });
+    const print = fingerprint(b.worktree, b.worktree);
+    seed(b.base, [startRow(b.worktree, { id: 'a', print }), { type: 'end', id: 'a', end: at(9), seconds: 12, status: 0 }]);
+    const loaded = fake(b.worktree, { load: () => SHORT_LOAD });
+    expect(await heavyRun(b.ctx, ['cargo', 'test'], loaded.deps)).toBe(RUN_BUSY);
+    expect(loaded.lines.join('\n')).toContain('--load --until');
+  });
+
+  test('欄の無い枠は、前のとおり回数でも種でも断らない', async () => {
+    const { ctx, base, worktree } = setup();
+    permit(ctx);
+    seed(base, Array.from({ length: 20 }, (_, i) => inSlot(worktree, 1 + i, { kind: 'vitest' })));
+    expect(await heavyRun(ctx, ['cargo', 'test'], fake(worktree).deps)).toBe(0);
+  });
 });

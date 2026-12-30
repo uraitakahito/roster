@@ -11,7 +11,7 @@ import type { Verdict } from './guard.ts';
 import { walkPrefix } from './guard.ts';
 import { repoScripts } from './heavy-config.ts';
 import { readRun, type RunKind, runKindOf, shellScriptOf } from './heavy-kind.ts';
-import { appendRun, type RunStart } from './heavy-runs.ts';
+import { type RunStart, slotUse, spentOf, withRuns } from './heavy-runs.ts';
 import { permitOpen, permitsDir, permitStarted, readPermits } from './heavy.ts';
 import { keyOf, roleOf } from './self.ts';
 import { scanCommand, SHELLS, shellQuote, splitCommandsMarked, SUBSTITUTED } from './shell.ts';
@@ -19,19 +19,25 @@ import { scanCommand, SHELLS, shellQuote, splitCommandsMarked, SUBSTITUTED } fro
 /** `sh -c` の中を開く深さの上限。 */
 const MAX_DEPTH = 4;
 
-/** 単純な命令の語（印を外した物）。頭の sh -c・bash -lc の中も開く（ssh の先の字は手元で流れないので開かない）。 */
-function commandsOf(command: string, depth = 0): string[][] {
-  // 頭を整えない形（scanCommand。頭の代入を残す）を先に見る（止めの訳に代入を写すため）。頭を整えた形（eval・頭の sh -c を開く）も続けて見る。
-  const marked = [...scanCommand(command, true).marked, ...splitCommandsMarked(command, true)];
-  const plain = marked.map(words => words.map(w => w.replaceAll(SUBSTITUTED, '')));
-  const out: string[][] = [...plain];
-  if (depth >= MAX_DEPTH) return out;
-  for (const words of plain) {
-    const { at } = walkPrefix(words);
-    const script = shellScriptOf(words.slice(at));
-    if (script !== undefined) out.push(...commandsOf(script, depth + 1));
-  }
-  return out;
+/**
+ * 単純な命令の語（印を外した物）の 2 つの並び。頭を整えない形（scanCommand。頭の代入を残す）と、頭を整えた形（eval・頭の sh -c を開く）。
+ * どちらも命令の列をみな並べた物なので、同じ命令が両方に出る（回を数える時は、並びごとに数えて多い方を取る）。
+ * 頭の sh -c・bash -lc の中も開く（ssh の先の字は手元で流れないので開かない）。
+ */
+function commandLists(command: string, depth = 0): [string[][], string[][]] {
+  const plain = (marked: string[][]): string[][] => marked.map(words => words.map(w => w.replaceAll(SUBSTITUTED, '')));
+  const lists: [string[][], string[][]] = [plain(scanCommand(command, true).marked), plain(splitCommandsMarked(command, true))];
+  if (depth >= MAX_DEPTH) return lists;
+  // 中の命令は、同じ側の並びだけを足す（両方を足すと、同じ命令を 1 つの並びに 2 度数える）。
+  return lists.map((list, side) => {
+    const out = [...list];
+    for (const words of list) {
+      const { at } = walkPrefix(words);
+      const script = shellScriptOf(words.slice(at));
+      if (script !== undefined) out.push(...commandLists(script, depth + 1)[side] ?? []);
+    }
+    return out;
+  }) as [string[][], string[][]];
 }
 
 /** cwd から上へ辿って、最初に `.git`（folder か file）の在る folder（git の根）。無ければ cwd。git を起こさない（Bash の命令ごとに呼ぶため）。 */
@@ -49,13 +55,28 @@ function mayBeScript(words: string[]): boolean {
   return name.includes('/') || name.endsWith('.sh') || SHELLS.has(basename(name));
 }
 
-/** 素で打った命令の、型に当たる初めの単純な命令（種と語）。当たらなければ undefined。 */
-export function heavyIn(command: string, cwd: string, scripts: () => string[]): { kind: RunKind, words: string[] } | undefined {
-  for (const words of commandsOf(command)) {
+/** 型に当たった単純な命令（種と語）。 */
+export interface HeavyHit { kind: RunKind, words: string[] }
+
+/**
+ * 素で打った命令の、型に当たる単純な命令をみな（t-mjns 段 2。review-14 の指摘 2）。hits は頭を整えない形の並びで当たった物（止めの訳に代入を写すため、初めの物を使う）、
+ * count は回の数（2 つの並びのそれぞれで当たった数の多い方。同じ命令が両方の並びに出るので足さない）、each はその並びの命令、kinds は当たった種みな。
+ */
+export function heavyAll(command: string, cwd: string, scripts: () => string[]): { hits: HeavyHit[], count: number, each: HeavyHit[], kinds: RunKind[] } {
+  const hitOf = (words: string[]): HeavyHit | undefined => {
     const kind = runKindOf(words) ?? (mayBeScript(words) ? runKindOf(words, scripts(), cwd) : undefined);
-    if (kind !== undefined) return { kind, words };
-  }
-  return undefined;
+    return kind === undefined ? undefined : { kind, words };
+  };
+  const [scanned, split] = commandLists(command).map(list => list.map(hitOf).filter((h): h is HeavyHit => h !== undefined)) as [HeavyHit[], HeavyHit[]];
+  const hits = [...scanned, ...split];
+  // each は回ごとの命令（多い方の並び。記録の行を 1 回に 1 つ書く）。
+  const each = split.length > scanned.length ? split : scanned;
+  return { hits, count: each.length, each, kinds: [...new Set(hits.map(h => h.kind))] };
+}
+
+/** 素で打った命令の、型に当たる初めの単純な命令（種と語）。当たらなければ undefined。 */
+export function heavyIn(command: string, cwd: string, scripts: () => string[]): HeavyHit | undefined {
+  return heavyAll(command, cwd, scripts).hits[0];
 }
 
 /**
@@ -66,7 +87,7 @@ export function heavyGuard(ctx: Context, command: string, cwd: string): Verdict 
   const key = keyOf(ctx.env);
   if (key === undefined) return undefined;
   const worktree = worktreeOf(cwd);
-  const hit = heavyIn(command, cwd, () => {
+  const all = heavyAll(command, cwd, () => {
     try {
       return repoScripts(worktree).map(p => resolve(worktree, p));
     }
@@ -75,6 +96,7 @@ export function heavyGuard(ctx: Context, command: string, cwd: string): Verdict 
       return [];
     }
   });
+  const hit = all.hits[0];
   if (hit === undefined) return undefined;
   const now = ctx.now();
   const dir = permitsDir(ctx);
@@ -86,30 +108,45 @@ export function heavyGuard(ctx: Context, command: string, cwd: string): Verdict 
       return undefined;
     }
   })();
-  if (raw !== undefined) {
+  // 種の欄の在る素で打つ枠で、種の外の重い命令が混じれば、素では通さず今の止めの訳を出す（heavy run が短い物の線で判じる。review-17 の提案 2）。
+  const fits = raw !== undefined && (raw.kinds === undefined || all.kinds.every(k => raw.kinds?.includes(k) === true));
+  if (raw !== undefined && fits) {
     const role = roleOf(ctx.env);
-    const start: RunStart = {
-      type: 'start',
-      id: randomUUID(),
-      at: now.toISOString(),
-      project: basename(ctx.project),
-      key,
-      ...(role === undefined ? {} : { role }),
-      kind: hit.kind,
-      command: command.slice(0, 300),
-      worktree,
-      dir: relative(worktree, cwd) || '.',
-      shape: readRun(hit.words).words.slice(walkPrefix(hit.words).at).join(' '),
-      print: '',
-      load: 0,
-      mode: 'raw',
-      slot: raw.from,
-    };
+    // 重い命令 1 つに 1 行（cargo test && npx vitest run は 2 回）。輪（for・while・xargs）の中の回は見えないので、protocol.md で 1 度の Bash に 1 つと決める。
+    const rows: RunStart[] = all.each.map(({ kind, words }) => {
+      return {
+        type: 'start',
+        id: randomUUID(),
+        at: now.toISOString(),
+        project: basename(ctx.project),
+        key,
+        ...(role === undefined ? {} : { role }),
+        kind,
+        command: command.slice(0, 300),
+        worktree,
+        dir: relative(worktree, cwd) || '.',
+        shape: readRun(words).words.slice(walkPrefix(words).at).join(' '),
+        print: '',
+        load: 0,
+        mode: 'raw',
+        slot: raw.from,
+      };
+    });
+    const limited = raw.runs !== undefined || raw.per30 !== undefined;
     try {
-      appendRun(dir, ctx.now, start);
+      // 数えと行の書き込みは、heavy run と同じく記録の鍵の中の 1 手（2 本が同時に打っても越えない）。
+      const spent = withRuns<string[]>(dir, ctx.now, (runs) => {
+        const use = slotUse(runs, raw, now);
+        const over = spentOf(raw, { total: use.total + all.count - 1, window: use.window + all.count - 1 });
+        return over.length > 0 ? { rows: [], answer: over } : { rows, answer: [] };
+      });
+      if (spent.length > 0) {
+        return { allow: false, reason: `素で打つ枠（${raw.from} から ${raw.until} まで）の${spent.join('・')}（この命令の重い命令 ${all.count} つを足すと越える）。流していません。続けるなら roster ask devops --heavy で頼み直してください（protocol.md の「roster を動かす環境の負荷」）。` };
+      }
     }
     catch {
-      // 記録が書けなくても、印の枠の内は通す（逃げ道なので、記録の誤りで止めない）。
+      // 回数の欄の在る枠は、数えられなければ通さない（締まる側）。無い枠は、今までどおり記録の誤りで止めない（逃げ道なので）。
+      if (limited) return { allow: false, reason: `素で打つ枠（${raw.from} から）の回数を数える記録が読めないので、通しません。少し待って打ち直すか、roster ask devops で知らせてください。` };
     }
     return undefined;
   }
