@@ -219,7 +219,7 @@ export function heavyRuns(ctx: Context, options: { key?: string, since?: number,
     const mine = picked.filter(s => s.key === key);
     const counts = new Map<string, number>();
     for (const s of mine) {
-      const label = `${s.mode === 'permit' ? `割り当て ${s.slot ?? '?'}` : s.mode === 'raw' ? `素で打つ割り当て ${s.slot ?? '?'}` : '短い物'}・${s.kind}`;
+      const label = `${s.mode === 'permit' ? `割り当て ${s.slot ?? '?'}` : s.mode === 'raw' ? `素で打つ割り当て ${s.slot ?? '?'}` : s.mode === 'push' ? 'push の確かめ' : '短い物'}・${s.kind}`;
       counts.set(label, (counts.get(label) ?? 0) + 1);
     }
     // 回数の欄の在る枠は、使った数を出す（`枠 <始まり>: 15 度の内 14・30 分の内 8/8`。撮りは数えない。t-mjns 段 2）。

@@ -19,8 +19,15 @@ export const KEEP_DAYS = 7;
 /** 数える種: 型の種と、共有の口を開く撮り。 */
 export type RunGroup = RunKind | 'shot';
 
-/** 流し方。permit は自分の割り当ての内・short は割り当ての外の短い物・raw は素で打つ印の割り当てで素で打った物（guard が書く。終わりの行は無い）。 */
-export type RunMode = 'permit' | 'short' | 'raw';
+/**
+ * 流し方。permit は自分の割り当ての内・short は割り当ての外の短い物・raw は素で打つ印の割り当てで素で打った物（guard が書く。終わりの行は無い）・
+ * push は roster push の確かめ（local-11。確かめが終わってから、始めと終わりの 2 行を 1 度に書く。pid は持たないので、流れている回には数えない）。
+ * push の回は、読むだけの記録（AI-130 の材料）: 短い物の数・割り当ての回数・長さの覚え（短い物の判じ）には入れない。
+ */
+export type RunMode = 'permit' | 'short' | 'raw' | 'push';
+
+/** 長さの覚え（短い物の判じ）に使わない回か（素で打った回と、roster push の確かめの回）。 */
+const notRemembered = (s: Pick<RunStart, 'mode'>): boolean => s.mode === 'raw' || s.mode === 'push';
 
 /** 始めの行。 */
 export interface RunStart {
@@ -164,7 +171,7 @@ export function keptRuns(runs: Runs, now: Date, exists: (path: string) => boolea
   const seen = new Set<string>();
   for (const s of [...runs.starts].sort((x, y) => Date.parse(y.at) - Date.parse(x.at))) {
     const end = runs.ends.get(s.id);
-    if (end === undefined || s.mode === 'raw') continue;
+    if (end === undefined || notRemembered(s)) continue;
     const length = lengthOf(end);
     const tag = length.seconds >= SHORT_SECONDS ? 'long' : length.ok ? 'ok' : undefined;
     if (tag === undefined) continue;
@@ -312,7 +319,7 @@ export function lastLength(runs: Runs, shape: LengthShape): number | 'long' | 'n
   const k = ownKey(shape);
   let latest: number | undefined;
   for (const s of runs.starts) {
-    if (s.mode === 'raw' || ownKey(s) !== k) continue;
+    if (notRemembered(s) || ownKey(s) !== k) continue;
     const end = runs.ends.get(s.id);
     if (end === undefined) continue;
     const length = lengthOf(end);
@@ -330,7 +337,7 @@ export function carriedLength(runs: Runs, shape: LengthShape): number | 'none' {
   const k = repoKey(shape);
   let latest: { at: number, seconds: number } | undefined;
   for (const s of runs.starts) {
-    if (s.mode === 'raw' || repoKey(s) !== k) continue;
+    if (notRemembered(s) || repoKey(s) !== k) continue;
     const end = runs.ends.get(s.id);
     if (end === undefined) continue;
     const length = lengthOf(end);

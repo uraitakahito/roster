@@ -5,14 +5,19 @@
 // path では選ばず、宣言した確かめを毎回みな流す（4 repo の主な CI は、どれも pull_request に paths が無い）。
 // 確かめは shell を通さずに語の並びで打つ（; や pipe で終了コードが隠れる形を、設定の中にも作らない）。
 import { spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { appendFileSync, closeSync, existsSync, lstatSync, lutimesSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
+import { loadavg } from 'node:os';
 import { basename, dirname, isAbsolute, join, normalize, relative, resolve, sep } from 'node:path';
 import type { Context } from '../context.ts';
 import { originRepo } from '../doc-mismatch.ts';
 import { gitEnv } from '../exec.ts';
+import { walkPrefix } from '../guard.ts';
 import { permitsDir } from '../heavy.ts';
+import { readRun, type RunKind } from '../heavy-kind.ts';
+import { fingerprint, withRuns } from '../heavy-runs.ts';
 import { parseJsonc } from '../jsonc.ts';
-import { PushWait } from '../push-wait.ts';
+import { type HeavyKind, PushWait } from '../push-wait.ts';
 import { keyOf, selfOf } from '../self.ts';
 
 /** 終了コード（roster watch に合わせる）。 */
@@ -47,6 +52,8 @@ export interface PushOptions {
   retryDelayMs?: number
   /** 重い確かめの重なりを待つ間の眠り（ms。無ければ本当に待つ。試験は時計を進める物に替える。push-wait.ts）。 */
   waitSleep?: (ms: number) => void
+  /** 今の 1 分の load（無ければ本物。試験で替える。push-wait.ts の PUSH_LOAD_LIMIT）。 */
+  load?: () => number
   /**
    * 外へ出す字の当て（outbound.ts の pushOutbound・outboundTagGate。命令の入口が、push の前に非同期で当てた結果）。sha は当てた commit（tag では無し）、
    * refusal は止める訳（通すなら無し）。当てた commit と push する commit が違えば断る（当てた後に commit を足した）。
@@ -590,6 +597,53 @@ function repoName(ctx: Context, root: string): string {
   return originRepo(gitLine(ctx, root, ['remote', 'get-url', 'origin']) ?? '') ?? root.split('/').pop() ?? root;
 }
 
+/** 確かめの種（型の表 heavy-kind.ts の readRun で、宣言の run の語から読む。`pnpm test` は vitest。script の中は読まない）。 */
+export const checkKind = (check: PushCheck): RunKind | undefined => readRun(check.run).kind;
+
+/** 待ちで本数を数える種（cargo・vitest だけ。Director の線。local-11）。 */
+const waitKind = (kind: RunKind | undefined): HeavyKind | undefined => kind === 'cargo' || kind === 'vitest' ? kind : undefined;
+
+/**
+ * 重い種の確かめの回を、流した重い命令の記録（heavy-runs.jsonl。roster heavy runs が読む）に書く（local-11。Director の線 (3)「push の確かめの回（種・長さ・load）も出す」）。
+ * 確かめが終わってから始めと終わりの 2 行を 1 度に書く（pid を持たせず、流れている回に数えない。数えは ps で見る）。
+ * 書けなくても push は止めない（記録は読むための物）。書けなかった訳を返す。
+ */
+function recordCheck(ctx: Context, root: string, repo: string | undefined, check: PushCheck, kind: RunKind, r: CheckResult, started: Date, load: number): string | undefined {
+  const key = keyOf(ctx.env) ?? 'tpm';
+  const role = selfOf(ctx.env).roleText;
+  const dir = check.dir ?? '.';
+  const id = randomUUID();
+  try {
+    withRuns(permitsDir(ctx), ctx.now, () => ({
+      rows: [
+        {
+          type: 'start',
+          id,
+          at: started.toISOString(),
+          project: basename(ctx.project),
+          key,
+          ...(role === undefined ? {} : { role }),
+          kind,
+          command: check.run.join(' ').slice(0, 300),
+          worktree: root,
+          ...(repo === undefined ? {} : { repo }),
+          dir,
+          shape: check.run.slice(walkPrefix(check.run).at).join(' '),
+          print: fingerprint(join(root, dir), root),
+          load: Math.round(load * 100) / 100,
+          mode: 'push',
+        },
+        { type: 'end', id, end: ctx.now().toISOString(), seconds: r.seconds, status: r.code, ...(r.timedOut === true ? { stopped: '時間切れ' } : {}) },
+      ],
+      answer: undefined,
+    }));
+    return undefined;
+  }
+  catch (e) {
+    return (e as Error).message;
+  }
+}
+
 /** roster push の本体。 */
 export function push(ctx: Context, options: PushOptions): PushResult {
   const at = ctx.now();
@@ -670,7 +724,8 @@ export function push(ctx: Context, options: PushOptions): PushResult {
   const carried: { configDiff?: ConfigDiff, touched?: Touched } = diff === undefined ? {} : { configDiff: diff.result.diff };
   const results: CheckResult[] = [];
   // 確かめ 1 つの前ごとに、ほかの重い確かめの重なりと、push を待たせる他人の割り当てを待つ（t-7pju。push-wait.ts）。前の確かめ（自分の子）は、もう終わっている。
-  const gate = new PushWait({ procs: ctx.procs, permitsDir: permitsDir(ctx), key, now: ctx.now, sleep: options.waitSleep ?? waitSync, print: line => ctx.print([line]) });
+  const load = options.load ?? ((): number => loadavg()[0] ?? 0);
+  const gate = new PushWait({ procs: ctx.procs, permitsDir: permitsDir(ctx), key, load, now: ctx.now, sleep: options.waitSleep ?? waitSync, print: line => ctx.print([line]) });
   const waited = (): { waited?: PushRecord['waited'] } => gate.lines.length === 0 ? {} : { waited: { seconds: Math.round(gate.waitedMs / 1000), lines: gate.lines } };
   if (checks !== undefined) {
     const logDir = join(ctx.state.dir, 'push', `${at.toISOString().replace(/[:.]/g, '-')}-${key ?? 'tpm'}`);
@@ -678,10 +733,14 @@ export function push(ctx: Context, options: PushOptions): PushResult {
     // 共有の target（worktree の外）を指す確かめ（t-7je3。Director の決め）。touch は、外を指す初めの確かめの待ちが済んだ後、流す直前にする（下）。
     const shared = sharedTargets(root, checks, process.env);
     let waitedOut: { line: string, reason: string } | undefined;
+    // 記録の repo（git の共通の folder。heavy run の行と同じ形。読めなければ書かない）。
+    const commonDir = gitLine(ctx, root, ['rev-parse', '--path-format=absolute', '--git-common-dir']);
+    const recordRepo = commonDir === undefined || commonDir === '' ? undefined : commonDir;
     for (const check of checks) {
-      // 前の確かめが時間切れなら、待つ行にそう添える（spawnSync は直の子だけを止めるので、孫の vitest・cargo は親が替わって残り、ほかの物と数えられる。review-3 の指摘 2）。
-      const last = results.at(-1);
-      const room = gate.room(check.name, last?.timedOut === true ? last.name : undefined);
+      // 前に時間切れの確かめが在れば、待つ行にそう添える（spawnSync は直の子だけを止めるので、孫の vitest・cargo は親が替わって残り、ほかの物と数えられる。review-3 の指摘 2）。
+      // 直前より前の確かめの時間切れも添える（残り物は後の確かめの間も残りうる。t-7pju の review-4 の提案）。
+      const kind = checkKind(check);
+      const room = gate.room(check.name, waitKind(kind), results.filter(r => r.timedOut === true).map(r => r.name));
       if (room.kind === 'timedOut') {
         waitedOut = { line: room.lines.at(-1) as string, reason: room.reason };
         break;
@@ -698,9 +757,15 @@ export function push(ctx: Context, options: PushOptions): PushResult {
         carried.touched = { ...touched, ...shared };
         lines.push(`touch した: 追われた file ${touched.files} つ${touched.skipped === 0 ? '' : `（木に無いので飛ばした ${touched.skipped} つ）`}。CARGO_TARGET_DIR が worktree の外の ${shared.targetDirs.join('・')} を指す（確かめ ${shared.checks.join('・')}）ので、共有の target の作り済みを使わせないため`);
       }
+      const started = ctx.now();
+      const loadAtStart = load();
       const r = runCheck(root, logDir, check, ctx.now);
       results.push(r);
       lines.push(`${r.code === 0 ? '通った' : '落ちた'}: ${r.name}（終了コード ${r.code}・${secs(r.seconds)}）`);
+      if (kind !== undefined) {
+        const unwritten = recordCheck(ctx, root, recordRepo, check, kind, r, started, loadAtStart);
+        if (unwritten !== undefined) lines.push(`注意: ${r.name} の回を、流した重い命令の記録（roster heavy runs）に書けなかった（${unwritten}）。push は続ける`);
+      }
     }
     // 待ちの上限を過ぎても、前の確かめの落ちが在れば、落ちを先に返す（10。打ち直しても同じ落ちで待つだけなので。review-3 の指摘 1）。
     const skipped = waitedOut === undefined ? 0 : checks.length - results.length;

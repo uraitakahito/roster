@@ -12,7 +12,7 @@ import type { Context } from '../src/context.ts';
 import { judge } from '../src/guard.ts';
 import { HAND_LIMIT, LIGHT_LOAD, LIGHT_RUN_SECONDS, LIGHT_STOP_LOAD, LOAD_LIMIT, PERMITS_FILE, readPermits, SHORT_COUNT, SHORT_LOAD, SHORT_SECONDS, SHORT_WINDOW_MINUTES } from '../src/heavy.ts';
 import { readRun, runKindOf } from '../src/heavy-kind.ts';
-import { keptRuns, lastLength, lengthOf, readRuns, type RunEnd, RUNS_FILE, type RunStart, type StuckProc } from '../src/heavy-runs.ts';
+import { fingerprint, keptRuns, lastLength, lengthOf, readRuns, type RunEnd, RUNS_FILE, type RunStart, type StuckProc } from '../src/heavy-runs.ts';
 import { rawCommands } from '../src/shell.ts';
 
 const NOW = '2026-12-27T12:00:00.000Z';
@@ -609,6 +609,26 @@ describe('記録の残し方と読み', () => {
     expect(lines[1]).toBe('  数: 割り当て 2026-12-27T12:00:00Z・cargo 1 回・短い物・vitest 1 回');
     expect(heavyRuns(ctx, { slot: '2026-12-27T12:00:00Z', json: true })).toHaveLength(1);
     expect(heavyRuns(ctx, { key: 'nobody' })).toEqual(['流した記録: 無し（60 分の内・nobody）']);
+  });
+
+  test('roster push の確かめの回（mode push。local-11）は、heavy runs に「push の確かめ」で並ぶが、短い物の数・長さの覚えには入らない', async () => {
+    const { ctx, base, worktree } = setup();
+    seed(base, [
+      startRow(worktree, { id: 'p1', at: at(5), mode: 'push', print: fingerprint(worktree, worktree), load: 41.5 }),
+      { type: 'end', id: 'p1', end: at(5), seconds: 3, status: 0 },
+      startRow(worktree, { id: 'p2', at: at(4), mode: 'push', print: fingerprint(worktree, worktree) }),
+      { type: 'end', id: 'p2', end: at(4), seconds: 2, status: 0 },
+    ]);
+    const lines = heavyRuns(ctx, { key: 't-x7k2' }, { startedAt: () => undefined });
+    expect(lines[0]).toBe(`t-x7k2（2 回。${SHORT_WINDOW_MINUTES} 分の内の短い物: 0 回／${SHORT_COUNT} 回まで）`);
+    expect(lines[1]).toBe('  数: push の確かめ・cargo 2 回');
+    expect(lines.join('\n')).toContain('push cargo load 41.5 3 秒・終了 0: cargo test');
+    expect(lastLength(readRuns(base), { worktree, dir: '.', shape: 'cargo test', print: fingerprint(worktree, worktree) })).toBe('none');
+    // 7 日を過ぎた push の回は、長さの覚えとしても残さない。
+    const later = keptRuns(readRuns(base), new Date(NOW + 9 * 24 * 60 * 60_000));
+    expect(later.starts.map(s => s.id)).toEqual([]);
+    // 短い物として流す判じは、push の回の長さを使わない（初回として 77 で断る）。
+    expect(await heavyRun(ctx, ['cargo', 'test'], fake(worktree).deps)).toBe(RUN_NO_PERMIT);
   });
 });
 

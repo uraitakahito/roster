@@ -1,11 +1,11 @@
 // roster push の待ち（t-7pju）: 重い確かめを本で数える・push を待たせる割り当てを拾う・待つ輪。process の並びと割り当ての記録は作り物（本物の ps と ~/.local/state/roster を読まない）。
-import { mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { type Permit, PERMITS_FILE, PERMITS_HEAD, permitRow } from '../src/heavy.ts';
 import type { ProcRow } from '../src/mail.ts';
-import { binaryUnder, countHeavy, heavyKind, holdingSlots, NOTE_EVERY_MS, PushWait, RECOUNT_MS, WAIT_LIMIT_MS } from '../src/push-wait.ts';
+import { binaryUnder, countHeavy, HEAVY_LIMIT, heavyKind, holdingSlots, NOTE_EVERY_MS, PUSH_LOAD_LIMIT, PushWait, RECOUNT_MS, WAIT_LIMIT_MS } from '../src/push-wait.ts';
 
 const SELF = 500;
 
@@ -131,16 +131,23 @@ describe('push を待たせる枠', () => {
   });
 });
 
-/** 待ちの作り物: 時計・眠り・process の並び・割り当ての記録。眠るたびに時計を進め、onSleep で周りを替える。 */
+/** 待ちの作り物: 時計・眠り・process の並び・割り当ての記録・load。眠るたびに時計を進め、onSleep で周りを替える。 */
 function fake(rows: ProcRow[] = [], permits: Permit[] = []) {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'roster-push-wait-')));
-  const state = { now: NOW, rows, printed: [] as string[], slept: [] as number[], onSleep: (): void => {} };
+  const state = { now: NOW, rows, load: 5, listed: 0, printed: [] as string[], slept: [] as number[], onSleep: (): void => {} };
   const writeSlots = (list: Permit[], extra: string[] = []): void => writeFileSync(join(dir, PERMITS_FILE), `${[PERMITS_HEAD, ...list.map(permitRow), ...extra].join('\n')}\n`);
   writeSlots(permits);
   const gate = new PushWait({
-    procs: { self: SELF, list: () => state.rows },
+    procs: {
+      self: SELF,
+      list: () => {
+        state.listed++;
+        return state.rows;
+      },
+    },
     permitsDir: dir,
     key: 't-me',
+    load: () => state.load,
     now: () => new Date(state.now),
     sleep: (ms) => {
       state.slept.push(ms);
@@ -153,58 +160,113 @@ function fake(rows: ProcRow[] = [], permits: Permit[] = []) {
 }
 
 const vitests = (n: number): ProcRow[] => Array.from({ length: n }, (_, i) => ({ pid: 1000 + i, ppid: 1, args: 'vitest run' }));
+const cargos = (n: number): ProcRow[] => Array.from({ length: n }, (_, i) => ({ pid: 2000 + i, ppid: 1, args: 'cargo clippy --all-targets' }));
 
 describe('待つ輪', () => {
-  test('ほかが 1 本なら待たない', () => {
-    const { gate, state } = fake(vitests(1));
-    expect(gate.room('cli-test')).toEqual({ kind: 'room', waitedMs: 0, lines: [] });
+  test('同じ種のほかの物が無ければ待たない', () => {
+    const { gate, state } = fake(cargos(1));
+    expect(gate.room('cli-test', 'vitest')).toEqual({ kind: 'room', waitedMs: 0, lines: [] });
     expect(state.slept).toEqual([]);
   });
 
-  test('2 本で待ち、減ったら流す（待つ行・空いた行）', () => {
-    const { gate, state } = fake(vitests(2));
+  test('同じ種のほかの物が 1 本でも在れば待ち、無くなったら流す（cargo・vitest は環境で 1 本ずつ。local-11）', () => {
+    const { gate, state } = fake(vitests(1));
     let n = 0;
     state.onSleep = () => {
-      if (++n === 3) state.rows = vitests(1);
+      if (++n === 3) state.rows = [];
     };
-    const r = gate.room('cli-test');
+    const r = gate.room('cli-test', 'vitest');
     expect(r.kind).toBe('room');
     expect(r.waitedMs).toBe(3 * RECOUNT_MS);
     expect(state.printed).toEqual([
-      `待つ: ほかの重い確かめ（vitest 2 本: pid 1000・1001）。次の確かめ cli-test の前。30 秒おきに数え直す（上限 ${at(60)}）`,
+      `待つ: ほかの重い確かめ（vitest 1 本: pid 1000。vitest は環境で 1 本ずつ）。次の確かめ cli-test の前。30 秒おきに数え直す（上限 ${at(60)}）`,
       '空いた: 1 分 30 秒待った。cli-test を流す',
     ]);
     expect(gate.waitedMs).toBe(3 * RECOUNT_MS);
   });
 
-  test('訳が変わった時と 5 分おきだけ行を出す', () => {
-    const { gate, state } = fake(vitests(2));
+  test('cargo の確かめは、ほかの cargo 1 本で待つ（12-30 の clippy 2 本の重なり）', () => {
+    const { gate, state } = fake(cargos(1));
+    state.onSleep = () => {
+      state.rows = [];
+    };
+    expect(gate.room('clippy', 'cargo').waitedMs).toBe(RECOUNT_MS);
+    expect(state.printed[0]).toContain('cargo 1 本: pid 2000。cargo は環境で 1 本ずつ');
+  });
+
+  test('種の違う物とは並ぶ（cargo の確かめと vitest・vitest の確かめと cargo）。重い種でない確かめは本数を数えず、ps も読まない', () => {
+    const { gate, state } = fake([...vitests(3), ...cargos(3)]);
+    state.rows = vitests(3);
+    expect(gate.room('clippy', 'cargo').waitedMs).toBe(0);
+    state.rows = cargos(3);
+    expect(gate.room('cli-test', 'vitest').waitedMs).toBe(0);
+    const listed = state.listed;
+    state.rows = [...vitests(3), ...cargos(3)];
+    expect(gate.room('cli-lint').waitedMs).toBe(0);
+    expect(state.listed).toBe(listed);
+    expect(state.printed).toEqual([]);
+  });
+
+  test('1 分の load が 40 以上の間は、種に依らず待つ（数が動いても行は出し直さない）', () => {
+    const { gate, state } = fake();
+    state.load = 52.37;
     let n = 0;
     state.onSleep = () => {
       n++;
-      if (n === 2) state.rows = [...vitests(2), { pid: 2000, ppid: 1, args: 'cargo test' }, { pid: 2001, ppid: 1, args: 'cargo build' }];
-      if (n === 2 + NOTE_EVERY_MS / RECOUNT_MS + 1) state.rows = [];
+      state.load = n < 4 ? 45 - n : 39.9;
     };
-    gate.room('cli-test');
+    const r = gate.room('cli-lint');
+    expect(r.kind).toBe('room');
+    expect(r.waitedMs).toBe(4 * RECOUNT_MS);
+    expect(state.printed).toEqual([
+      `待つ: 環境が混んでいる（1 分の load 52.4。40 以上の間は待つ）。次の確かめ cli-lint の前。30 秒おきに数え直す（上限 ${at(60)}）`,
+      '空いた: 2 分待った。cli-lint を流す',
+    ]);
+  });
+
+  test('load が 40 ちょうどでも待ち、40 未満なら待たない', () => {
+    const { gate, state } = fake();
+    state.load = 39.99;
+    expect(gate.room('one').waitedMs).toBe(0);
+    state.load = 40;
+    state.onSleep = () => {
+      state.load = 10;
+    };
+    expect(gate.room('two').waitedMs).toBe(RECOUNT_MS);
+  });
+
+  test('訳が変わった時と 5 分おきだけ行を出す', () => {
+    const { gate, state } = fake(vitests(1));
+    let n = 0;
+    state.onSleep = () => {
+      n++;
+      if (n === 2) state.load = 41;
+      if (n === 2 + NOTE_EVERY_MS / RECOUNT_MS + 1) {
+        state.rows = [];
+        state.load = 1;
+      }
+    };
+    gate.room('cli-test', 'vitest');
     const waits = state.printed.filter(l => l.startsWith('待つ:'));
     expect(waits).toHaveLength(3);
-    expect(waits[1]).toContain('vitest 2 本: pid 1000・1001／cargo 2 本: pid 2000・2001');
+    expect(waits[1]).toContain('vitest 1 本: pid 1000。vitest は環境で 1 本ずつ）・環境が混んでいる（1 分の load 41。');
     // 上限の時刻は待つ間も同じ（今＋残り）。5 分おきの行は、訳の変わった行と同じ字。
     expect(waits[2]).toBe(waits[1]);
   });
 
-  test('上限で止まる（push 1 回で合わせて 60 分。2 つ目の確かめの前の待ちも合わせる）', () => {
-    const { gate, state } = fake(vitests(2));
+  test('上限で止まる（push 1 回で合わせて 60 分。2 つ目の確かめの前の待ちも合わせる。今の code の形のまま。local-11）', () => {
+    const { gate, state } = fake(vitests(1));
     let n = 0;
     state.onSleep = () => {
       if (++n === 20) state.rows = [];
     };
-    expect(gate.room('cli-lint').kind).toBe('room');
-    state.rows = vitests(3);
-    const r = gate.room('cli-test');
+    expect(gate.room('cli-typecheck', 'vitest').kind).toBe('room');
+    state.rows = vitests(2);
+    const r = gate.room('cli-test', 'vitest');
     expect(r.kind).toBe('timedOut');
+    expect(WAIT_LIMIT_MS).toBe(60 * 60_000);
     expect(gate.waitedMs).toBe(WAIT_LIMIT_MS);
-    expect(r.lines.at(-1)).toMatch(/^push していない: 待ちの上限を過ぎた（この push で 60 分待った。待たせた物: ほかの重い確かめ（vitest 3 本/);
+    expect(r.lines.at(-1)).toMatch(/^push していない: 待ちの上限を過ぎた（この push で 60 分待った。待たせた物: ほかの重い確かめ（vitest 2 本/);
     expect(state.printed.at(-1)).toMatch(/^待つ: /);
   });
 
@@ -222,7 +284,7 @@ describe('待つ輪', () => {
 
   test('上限の時刻が印の付いた枠のいつまでより前なら、1 度だけそこまで延ばす', () => {
     // 先に数で 10 分待たせ、その後に 60 分の枠が始まる。枠の終わり（70 分）は、延ばさなければ上限（60 分）より後。
-    const { gate, state, writeSlots } = fake(vitests(2));
+    const { gate, state, writeSlots } = fake(vitests(1));
     state.onSleep = () => {
       if (state.now === NOW + 10 * 60_000) {
         state.rows = [];
@@ -230,7 +292,7 @@ describe('待つ輪', () => {
       }
       if (state.now >= NOW + 70 * 60_000) writeSlots([]);
     };
-    const r = gate.room('cli-test');
+    const r = gate.room('cli-test', 'vitest');
     expect(r.kind).toBe('room');
     expect(r.waitedMs).toBe(70 * 60_000);
   });
@@ -252,22 +314,42 @@ describe('待つ輪', () => {
     expect(state.printed[0]).toContain('割り当ての記録の読めない行 1 つ');
   });
 
-  test('ps が読めない時は、push 1 回に 1 度だけそう出し、数えずに流す（枠は見る）', () => {
+  test('ps が読めない時は、push 1 回に 1 度だけそう出し、数えずに流す（割り当てと load は見る）', () => {
     const { gate, state } = fake();
     state.rows = undefined as unknown as ProcRow[];
-    expect(gate.room('one').kind).toBe('room');
-    expect(gate.room('two').kind).toBe('room');
+    expect(gate.room('one', 'vitest').kind).toBe('room');
+    expect(gate.room('two', 'cargo').kind).toBe('room');
     expect(state.printed).toEqual(['process を数えられなかった（ps が答えない）。vitest・cargo は数えずに、次の確かめ one を流す（push を待たせる割り当ては見る）']);
     expect(state.slept).toEqual([]);
   });
 
-  test('前の確かめが時間切れなら、数えで待つ行に、その残り物かもしれないと添える', () => {
-    const { gate, state } = fake(vitests(2));
+  test('前に時間切れの確かめが在れば、数えで待つ行に、その残り物かもしれないと添える（直前より前の物も。t-7pju の review-4 の提案）', () => {
+    const { gate, state } = fake(vitests(1));
     state.onSleep = () => {
       state.rows = [];
     };
-    gate.room('cli-test', 'cli-lint');
-    expect(state.printed[0]).toContain('vitest 2 本: pid 1000・1001）（前の確かめ cli-lint は時間切れで止めた。止めきれなかった孫は親が替わるので、その残り物を数えていることがある。ps -p <pid> で見る）。次の確かめ cli-test の前');
+    gate.room('cli-test', 'vitest', ['cli-typecheck', 'cli-lint']);
+    expect(state.printed[0]).toContain('vitest 1 本: pid 1000。vitest は環境で 1 本ずつ）（前の確かめ cli-typecheck・cli-lint は時間切れで止めた。止めきれなかった孫は親が替わるので、その残り物を数えていることがある。ps -p <pid> で見る）。次の確かめ cli-test の前');
+  });
+
+  test('load だけで待つ時は、時間切れの添え書きを付けない', () => {
+    const { gate, state } = fake();
+    state.load = 50;
+    state.onSleep = () => {
+      state.load = 1;
+    };
+    gate.room('cli-test', 'vitest', ['cli-lint']);
+    expect(state.printed[0]).not.toContain('時間切れ');
+  });
+});
+
+describe('線の値と protocol.md の字（替える時は同じ PR で。local-11）', () => {
+  const protocol = readFileSync(join(import.meta.dirname, '..', '..', 'skill-sets', 'core', '.claude', 'skills', '_shared', 'protocol.md'), 'utf8');
+  test('1 本ずつ・load 40・60 分', () => {
+    expect(HEAVY_LIMIT).toEqual({ cargo: 1, vitest: 1 });
+    expect(protocol).toContain('**cargo・vitest は環境で 1 本ずつ**');
+    expect(protocol).toContain(`**1 分の load が ${PUSH_LOAD_LIMIT} 以上なら待つ**`);
+    expect(protocol).toContain(`待ちは合わせて ${WAIT_LIMIT_MS / 60_000} 分まで`);
   });
 });
 
