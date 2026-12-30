@@ -7,7 +7,7 @@
 // 割り当ての load の線（50・80）は判じない（判じるのは DevOps Engineer メンバー。protocol.md の「roster を動かす環境の負荷」）。
 import { join } from 'node:path';
 import { WRAPPERS as PREFIXES } from './guard.ts';
-import { permitOpen, type Permit, permitRow, PERMITS_FILE, permitStarted, readPermits } from './heavy.ts';
+import { MAX_MINUTES, permitOpen, type Permit, permitRow, PERMITS_FILE, permitStarted, readPermits } from './heavy.ts';
 import type { ProcRow, Procs } from './mail.ts';
 
 /** 数える種。 */
@@ -249,7 +249,10 @@ function look(deps: PushWaitDeps, kind: HeavyKind | undefined, onUnread: () => v
     parts.push(`環境が混んでいる（1 分の load ${loadText(load)}。${PUSH_LOAD_LIMIT} 以上の間は待つ）`);
     signs.push('load');
   }
-  const { permits, bad } = readPermits(deps.permitsDir);
+  const read = readPermits(deps.permitsDir);
+  const tooLong = (p: Permit): boolean => Date.parse(p.until) - Date.parse(p.from) > MAX_MINUTES * 60_000;
+  const permits = read.permits.filter(p => !tooLong(p));
+  const bad = [...read.bad, ...read.permits.filter(tooLong).map(permitRow)];
   const at = deps.now();
   const slots = holdingSlots(permits, deps.key, at);
   if (slots.length > 0) {
@@ -258,6 +261,7 @@ function look(deps: PushWaitDeps, kind: HeavyKind | undefined, onUnread: () => v
   }
   // 読めない行は飛ばす（待つ訳にしない。local-32）。待つ訳にすると、直されるまで、みなの push が待ちの上限まで止まり、上限で 20 を返しても打ち直しでまた止まる。
   // 読めない行が印の付いた割り当てでも、待つのはその枠の間だけなので、飛ばして流す害は待たないことだけ（heavy permit は今までどおり、読めない行が在る間は書かない）。
+  // いつまでと始まりの間が MAX_MINUTES を越える行（heavy permit は書かない。いつまでを書き違えた行）も、読めない行と同じに飛ばす（上で除いた。review-1 の指摘 2）。
   if (bad.length > 0) onBad(bad);
   if (parts.length === 0) return undefined;
   const slotUntil = slots.length === 0 ? undefined : Math.max(...slots.map(p => Date.parse(p.until)));
@@ -270,7 +274,7 @@ export type WaitResult = { kind: 'room', waitedMs: number, lines: string[] } | {
 /**
  * push 1 回の待ち。確かめ 1 つの前ごとに room を呼ぶ。待ちの上限は、push 1 回で待った長さを合わせて WAIT_LIMIT_MS。
  * 上限の時刻が、待たせている印の付いた枠のいつまでより前なら、1 度だけそのいつまでまで延ばす（60 分の枠の始まった直後の push が、
- * 先に数で待っていても、枠の終わりの前に止まらないため。続けて置かれた次の枠の分は延ばさない。review-2 の提案 2）。延ばすのは、今から長くても WAIT_LIMIT_MS まで（local-32）。
+ * 先に数で待っていても、枠の終わりの前に止まらないため。続けて置かれた次の枠の分は延ばさない。review-2 の提案 2）。待たせる枠は MAX_MINUTES の内の物だけ（look）なので、延ばすのも今から長くても 60 分（local-32）。
  */
 export class PushWait {
   /** 待てる残り（ms）。 */
@@ -329,9 +333,7 @@ export class PushWait {
     for (;;) {
       const at = this.deps.now().getTime();
       if (reason.slotUntil !== undefined && !this.extended && reason.slotUntil > at + this.budget) {
-        // 延ばすのは今から長くても WAIT_LIMIT_MS（割り当ては長くても MAX_MINUTES の 60 分なので、命令が書いた枠は削らない）。手で書き違えた
-        // いつまで（年を打ち違えた行など）は読める行なので、ここで削らないと上限なしに待つ（local-32）。
-        this.budget = Math.min(reason.slotUntil - at, WAIT_LIMIT_MS);
+        this.budget = reason.slotUntil - at;
         this.extended = true;
       }
       const left = this.budget;
