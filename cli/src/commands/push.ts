@@ -19,6 +19,7 @@ import { fingerprint, withRuns } from '../heavy-runs.ts';
 import { parseJsonc } from '../jsonc.ts';
 import { type HeavyKind, PushWait } from '../push-wait.ts';
 import { keyOf, selfOf } from '../self.ts';
+import { scanShellVars, SHELL_VAR_CHECK, shellVarLines } from '../shell-vars.ts';
 
 /** 終了コード（roster watch に合わせる）。 */
 export const PUSH_EXIT = { pushed: 0, error: 1, pushFailed: 2, failed: 10, waitedOut: 20 } as const;
@@ -125,6 +126,8 @@ export interface PushRecord {
   configDiff?: ConfigDiff
   /** 確かめの前に source を touch した（CARGO_TARGET_DIR が worktree の外を指した時だけ。t-7je3）。 */
   touched?: Touched
+  /** 組み込みの確かめ shell-var-boundary が当てた所（<path>:<行>。当たった時だけ。local-16）。 */
+  shellVars?: string[]
 }
 
 /** 確かめの前に touch した物（t-7je3）。 */
@@ -717,6 +720,23 @@ export function push(ctx: Context, options: PushOptions): PushResult {
   }
   if (checks !== undefined && options.noChecks !== undefined) {
     return refuse(target, 'この repo には確かめの宣言があるので、--no-checks は受けない（確かめを外す道にしない）', sha, diff);
+  }
+
+  // 組み込みの確かめ（shell-var-boundary。local-16。shell-vars.ts）。repo の宣言とは別に、--no-checks の時も流す（速く、逃げ道にしないため）。
+  // 比べる元は main と分かれた所（直しの commit を重ねれば通るように、commit ごとでなく木の差を見る）。初めの push は空の木、
+  // 分かれた所が取れない（共通の祖先が無い）時は、確かめの一覧の比べと同じく origin の既定の branch の先。
+  const scanned = scanShellVars(ctx, root, firstPush ? undefined : mergeBase ?? `origin/${main}`, sha);
+  if (scanned.kind === 'error') return refuse(target, `組み込みの確かめ（${SHELL_VAR_CHECK}）が差分を読めない: ${scanned.reason}`, sha, diff);
+  if (scanned.kind === 'hits') {
+    const out = [
+      ...(diff === undefined ? [] : diffLines(diff.result, diff.from)),
+      `落ちた: ${SHELL_VAR_CHECK}（組み込み・${scanned.hits.length} か所）`,
+      '',
+      ...shellVarLines(scanned.hits),
+      '',
+      `push していない: 確かめ 1 つが落ちた（${SHELL_VAR_CHECK}）。直して commit し、もう 1 度 roster push（repo の確かめは流していない）`,
+    ];
+    return finish({ repo, target, sha, checks: [{ name: SHELL_VAR_CHECK, code: 1, seconds: 0 }], code: PUSH_EXIT.failed, result: 'failed', shellVars: scanned.hits.map(h => `${h.path}:${h.line}`), ...(diff === undefined ? {} : { configDiff: diff.result.diff }) }, out);
   }
 
   const lines: string[] = diff === undefined ? [] : diffLines(diff.result, diff.from);

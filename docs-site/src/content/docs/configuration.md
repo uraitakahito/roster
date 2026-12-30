@@ -244,6 +244,7 @@ container の命令の `--name`・`-v` の値に、変数（`$N`・`${N}`）・�
 - path では選ばず、宣言した確かめを毎回みな流す（この repo と castlist・message-records・artifact-shelf・lightboard の CI は、どれも `pull_request` に paths の絞りが無く、どの PR でも流れる。path で選ぶと CI より狭くなる）。
 - 入れるのは、CI の中で手元で速く流せる物（型・lint・fmt・docs と字の検査・速い試験）。e2e・image の build・別の OS の job は CI に任せる。長さは、一時の worktree で、作ったばかりの木と 2 回目で測って決める（2026-11-28 t-fcp8: roster は合わせて 40 秒ほど、Rust の repo は clippy の初めの build を入れて 15〜30 秒ほど）。
 - 欄の形が違えば、`roster push` は流さずに断る（どこが違うかを出す）。
+- 宣言とは別に、`roster push` は組み込みの確かめ `shell-var-boundary` を 1 つ持つ（2026-12-31 local-16。Director の決め）。設定では外せない（`--no-checks` の時も流れる）。中身は[運用](/operations/#push-の前の確かめroster-push)。
 
 ### 手で流す重い命令と撮りの数え（`heavy`）
 
