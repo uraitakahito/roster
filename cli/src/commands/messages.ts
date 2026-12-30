@@ -31,6 +31,7 @@ import { copyMessageRecord, copyRelayed } from './message-record.ts';
 import { inputTimeBetween } from './input-time.ts';
 import { chooseCause, defaultRoute, markRelayed, openCauses, relayedAt, routeFields, type CauseBy, type CauseFlags, type Caused, type Route } from './route.ts';
 import { closeIssue } from './issue.ts';
+import { syncPairOf } from './task.ts';
 import { markEscalated } from './review-marks.ts';
 import { pageKey } from './store.ts';
 import { pageTitle } from './page.ts';
@@ -1596,6 +1597,8 @@ export async function reportEnd(ctx: Context, options: EndOptions): Promise<stri
       const closed = await closeIssue(ctx, self.issue);
       closeFailure = closed.failure;
       out.push(closed.ok ? closed.line : `${closed.line}。【end】に載せたので、TPM メンバーが打ち直す（自分では打ち直さない）`);
+      // 閉じた（替えた・もう済んでいた）時だけ、同じ時に対の課題（local-issues）を済みにする（t-ga44）。閉じられなかった時は TPM の roster close・refresh が写す。
+      if (closed.ok) out.push(...await syncPairOf(ctx, self.issue));
     }
   }
   const sentBody = closeFailure === undefined ? body : `${body}${END_TAIL}${closeFailure}`;

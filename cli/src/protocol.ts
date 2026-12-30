@@ -147,6 +147,7 @@ export const COMMANDS = [
   'task raise',
   'task lower',
   'task refresh',
+  'task pair',
   'castlist upgrade',
   'castlist session-start',
   'castlist session-end',

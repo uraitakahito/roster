@@ -363,7 +363,10 @@ describe('newKey（roster key --title。t-ga44）', () => {
 
   test('作った番号が名簿の行か、置き場にページの folder がある Key と重なれば止まる（local-issues の DB を作り直した時）', async () => {
     const w = world();
+    w.localIssues.add({ title: '作り物の前の課題' });
     await assign(w.tpm, 'local-1', { ...SE, noIssueCopy: '試験' });
+    // local-issues の DB を作り直した（番号が 1 からやり直しになった）。
+    w.localIssues.issues.length = 0;
     await expect(newKey(w.tpm, { title: '作り物の題' })).rejects.toThrow(/local-1 を作りましたが、名簿の行か置き場のページの folder.*roster task status local-1 done/);
     mkdirSync(join(w.tpm.env.ROSTER_PAGES_DIR ?? '', basename(w.tpm.state.dir), 'local-2'), { recursive: true });
     await expect(newKey(w.tpm, { title: '作り物の題' })).rejects.toThrow(/local-2 を作りましたが/);
@@ -399,9 +402,9 @@ describe('個人の課題を振る（roster assign local-N。t-ga44）', () => {
     expect(requireRole(w.tpm, 'local-1').issue).toBe('EXAMPLE-1');
   });
 
-  test('無い個人の課題は、写しを作れずにメンバーを起こさない', async () => {
+  test('無い個人の課題は、読めずにメンバーを起こさない（対を持つかが分からないため）', async () => {
     const w = world();
-    await expect(assign(w.tpm, 'local-9', SE)).rejects.toThrow(/local-9 の課題の写しを作れませんでした: .*404/);
+    await expect(assign(w.tpm, 'local-9', SE)).rejects.toThrow(/local-9 を local-issues から読めません（.*404.*対を持つかが分からないので、メンバーは起こしていません/);
     expect(readRole(w.tpm, 'local-9')).toBeUndefined();
   });
 });

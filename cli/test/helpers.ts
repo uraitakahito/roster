@@ -595,12 +595,23 @@ export interface FakeIssue {
   updatedBy: string
   parent?: string
   links: { target: string, kind: string }[]
+  /** 対の外の課題の Key（t-ga44）。 */
+  counterpart?: string
+  /** 対の写し。 */
+  counterpartRef?: { key: string, url: string, title: string, state: string }
+  /** 読めない印の時刻。 */
+  counterpartLostAt?: string
 }
+
+/** 作り物の誤り（生成した client が投げる形: 名・状態の数・欄）。 */
+const fakeError = (name: string, code: number, message: string, more: Record<string, unknown> = {}): Error => Object.assign(new Error(message), { name, $metadata: { httpStatusCode: code }, ...more });
 
 /**
  * 作り物の local-issues の client（本物の 127.0.0.1:8811 に繋がない）。課題を memory に持ち、個人の課題の命令（roster key・道具 local・roster close。t-ga44）が
- * 送る CreateIssue・GetIssue・UpdateIssue・ListIssues に答える。外へ出す字の当て（CheckOutbound）は当てない答え、ほか（GetAllowedOwners）は空の一覧を返す
- * （応えないと guard が外へ出る命令をみな止めるため。AI-119 brief-41）。down を真にすると、どの要求にも応えない。
+ * 送る CreateIssue・GetIssue・UpdateIssue・ListIssues と、対の課題の命令（roster key --pair・task pair・refresh・report end）が送る PairIssue・SyncCounterpart に答える
+ * （local-issues 0.3.0 の決まり: 同じ Key の対は 409 CounterpartExists で在る番号・対の題と状態は UpdateIssue で替えない・読めない対だけ note で done・題は頭の 200 字）。
+ * 外へ出す字の当て（CheckOutbound）は当てない答え、ほか（GetAllowedOwners）は空の一覧を返す（応えないと guard が外へ出る命令をみな止めるため。AI-119 brief-41）。
+ * down を真にすると、どの要求にも応えない。
  */
 export class FakeLocalIssues {
   issues: FakeIssue[] = [];
@@ -626,21 +637,59 @@ export class FakeLocalIssues {
     if (op === 'GetAllowedOwners') return Promise.resolve({ owners: [] });
     this.sent.push({ op, input });
     const shown = (i: FakeIssue): Record<string, unknown> => ({ ...i, links: i.links.map(l => ({ ...l })) });
+    const pairOf = (key: unknown): FakeIssue | undefined => this.issues.find(i => i.counterpart !== undefined && i.counterpart.toLowerCase() === String(key).toLowerCase());
     if (op === 'CreateIssue') {
-      const made = this.add({ title: String(input.title), createdBy: String(input.actor), updatedBy: String(input.actor), ...(typeof input.parent === 'string' ? { parent: input.parent } : {}) });
+      if (Array.from(String(input.title)).length > 200) return Promise.reject(fakeError('ValidationException', 400, '題は 200 字まで'));
+      const had = input.counterpart === undefined ? undefined : pairOf(input.counterpart);
+      if (had !== undefined) return Promise.reject(fakeError('CounterpartExists', 409, '同じ外の課題の対が、もう在る', { key: had.key }));
+      const made = this.add({ title: String(input.title), createdBy: String(input.actor), updatedBy: String(input.actor), ...(typeof input.parent === 'string' ? { parent: input.parent } : {}), ...(typeof input.counterpart === 'string' ? { counterpart: input.counterpart } : {}) });
       return Promise.resolve({ issue: shown(made) });
     }
     if (op === 'ListIssues') {
       const hit = this.issues.filter(i => (input.status === undefined || i.status === input.status)
         && (input.linkedTo === undefined || i.links.some(l => l.target === input.linkedTo))
-        && (input.parent === undefined || i.parent === input.parent));
+        && (input.parent === undefined || i.parent === input.parent)
+        && (typeof input.counterpart !== 'string' || i.counterpart?.toLowerCase() === input.counterpart.toLowerCase())
+        && (input.hasCounterpart === undefined || (i.counterpart !== undefined) === input.hasCounterpart));
       return Promise.resolve({ issues: hit.map(i => ({ ...shown(i), body: undefined })) });
     }
+    if (op === 'SyncCounterpart') {
+      const pair = pairOf(input.counterpart);
+      if (pair === undefined) return Promise.reject(fakeError('NotFound', 404, 'その Key の対は無い'));
+      if (typeof input.movedTo === 'string') {
+        if (pairOf(input.movedTo) !== undefined) return Promise.reject(fakeError('CounterpartExists', 409, '移った先の対が、もう在る', { key: pairOf(input.movedTo)?.key }));
+        pair.counterpart = input.movedTo;
+      }
+      pair.counterpartRef = { key: pair.counterpart ?? '', url: String(input.url), title: String(input.title), state: String(input.state) };
+      if (input.lost === true) {
+        pair.counterpartLostAt ??= '2026-12-27T00:00:00Z';
+      }
+      else {
+        delete pair.counterpartLostAt;
+        pair.title = Array.from(String(input.title).trim()).slice(0, 200).join('');
+        if (typeof input.category === 'string') pair.status = input.category;
+      }
+      pair.updatedBy = String(input.actor);
+      return Promise.resolve({ issue: shown(pair) });
+    }
     const issue = this.issues.find(i => i.key === input.key);
-    if (issue === undefined) return Promise.reject(Object.assign(new Error('その番号の課題は無い'), { name: 'NotFound', $metadata: { httpStatusCode: 404 } }));
+    if (issue === undefined) return Promise.reject(fakeError('NotFound', 404, 'その番号の課題は無い'));
     if (op === 'GetIssue') return Promise.resolve({ issue: shown(issue) });
+    if (op === 'PairIssue') {
+      const had = pairOf(input.counterpart);
+      if (had !== undefined || issue.counterpart !== undefined) return Promise.reject(fakeError('CounterpartExists', 409, '対がもう在る', { key: had?.key ?? issue.key }));
+      issue.counterpart = String(input.counterpart);
+      issue.title = Array.from(String(input.title).trim()).slice(0, 200).join('');
+      issue.updatedBy = String(input.actor);
+      return Promise.resolve({ issue: shown(issue) });
+    }
     if (op === 'UpdateIssue') {
+      // 対の題と状態は替えない（正本は Jira・GitHub）。読めない印の付いた対だけ、note を添えて done にできる。
+      const lostDone = issue.counterpartLostAt !== undefined && input.status === 'done' && typeof input.note === 'string';
+      if (issue.counterpart !== undefined && (input.title !== undefined || (input.status !== undefined && !lostDone))) return Promise.reject(fakeError('ValidationException', 400, '対の課題の題と状態は替えない'));
+      if (input.note !== undefined && !lostDone) return Promise.reject(fakeError('ValidationException', 400, 'note は読めない対を済みにする時だけ'));
       if (typeof input.status === 'string') issue.status = input.status;
+      if (typeof input.note === 'string') issue.body = `${issue.body}\n済みにした訳（${String(input.actor)}・2026-12-27T00:00:00Z）: ${input.note}`;
       issue.updatedBy = String(input.actor);
       return Promise.resolve({ issue: shown(issue) });
     }
@@ -802,7 +851,7 @@ export function staffRoot(): string {
 
 /** TPM 側の行を名簿に書く（名乗った TPM メンバーの代わり。前の tpm.jsonc の代わり。t-wr54）。 */
 export function writeTpmRow(ctx: Pick<Context, 'state' | 'project'>, address: string, more: Partial<RoleRecord> = {}): void {
-  writeRole(ctx as Context, { key: 'tpm', role: 'tpm', title: 'TPM', cwd: ctx.project, team: ctx.project, boss: CEO_BOSS, addDirs: [], model: 'm', effort: 'e', permissionMode: 'p', address, ...more });
+  writeRole(ctx, { key: 'tpm', role: 'tpm', title: 'TPM', cwd: ctx.project, team: ctx.project, boss: CEO_BOSS, addDirs: [], model: 'm', effort: 'e', permissionMode: 'p', address, ...more });
 }
 
 /** 名簿のメンバーの行（TPM 側の行を除く。t-wr54）。 */

@@ -33,7 +33,7 @@ disable-model-invocation: true
 ## 2. メンバーを分ける
 
 - **CEO に頼まれた仕事は、課題管理の課題があるか、大きいか小さいかによらず、すべて課題として扱う。** 課題ごとの調査・提案・計画立案・実装・テストは、課題ごとの Software Engineer メンバーにさせる。課題ごとに分けるのは、トークンを節約し、その課題に精通させるため。**あなたは repo や資料を調べて案を出すことも、実装もしない。** ただし課題そのものは読み、概要をつかんでから振る（下の「振る前に課題をつかむ」）。
-- **課題には Key を付ける。** Jira の課題があればその番号（`AI-12`）、GitHub の Issue があれば `gh-` と番号（`gh-12`）、無ければ `roster key --title "<短い題>"` が local-issues に作るローカルの課題の番号（`local-12`。t-ga44 から。前の `t-` と 4 文字の Key（`t-x7k2`）は、今動いている課題だけに残る）。Key は手で考えない（`roster assign` は、名簿に無い `t-` の Key がこの形でなければ止める）。Key は名簿・居場所の題・依頼書の頭書き・branch の名・PR の題に使う。`local-` と `t-` の Key からは中身が読めないので、中身は `--title` の短い題で言う。Jira・GitHub の Issue の課題の中身は、その道具を宣言した設定が無い project でも `roster issue view <Key>` で読める（protocol.md の「課題を読む」）。
+- **課題には Key を付ける。** Key はみな local-issues のローカルの課題の番号（`local-12`。t-ga44 から）。Jira の課題（`AI-12`）か GitHub の Issue（`gh-12`）があれば、`roster key --pair <その Key>` が出す対の課題の番号で振る（名簿の課題管理の課題はその Jira・GitHub の Key になり、記録・進行中・済みは今どおりそこに書く。branch・PR・commit の頭は外へ書く名の Jira・GitHub の Key。`roster assign` は、名簿にもページにも無い Jira・GitHub の Key で振るのを断る。今動く共有の課題は、その Key のまま済むまで回す）。無ければ `roster key --title "<短い題>"` が local-issues に作るローカルの課題の番号（`local-12`。t-ga44 から。前の `t-` と 4 文字の Key（`t-x7k2`）は、今動いている課題だけに残る）。Key は手で考えない（`roster assign` は、名簿に無い `t-` の Key がこの形でなければ止める）。Key は名簿・居場所の題・依頼書の頭書き・branch の名・PR の題に使う。`local-` と `t-` の Key からは中身が読めないので、中身は `--title` の短い題で言う。Jira・GitHub の Issue の課題の中身は、その道具を宣言した設定が無い project でも `roster issue view <Key>` で読める（protocol.md の「課題を読む」）。
 - 課題を振るときは、いつも `roster assign <Key> …` を打つ（下の 3）。**同じ Key のメンバーが動いていれば、そのメンバーに【brief】で新しい依頼書が行く**（提案の後の計画、計画の後の実装、CEO が選んだ案の実装も同じ。提案したメンバーがその背景を知っているため）。いなければ、新しいメンバーが立ち上がって名乗る。
 - **いくつもの repo に渡る大きい課題は、Tech Lead メンバーにまとめさせてよい**（下の「分けた課題（Tech Lead メンバー）」）。Tech Lead メンバーが、repo ごとのメンバー（Software Engineer メンバー）を自分で起こし、依頼書を渡し、レビューする。ふつうの課題は、今までどおり Software Engineer メンバー 1 人に振る。
 - 動いているメンバーと違う役割で振り直すことはできない（`roster assign` が止まる。名簿は Key 1 つに 1 行）。役割を替えるなら、メンバーの交代の手順（下の「起こすメンバーの既定」の終わり）で、前のメンバーを外してから振る。
@@ -58,7 +58,7 @@ disable-model-invocation: true
 
 - 場合ごとに:
   - **課題管理の課題がある**: `roster issue view <Key>` で読む（その道具を宣言した設定が無い project でも読める。protocol.md の「課題を読む」）。
-  - **URL だけ渡された**（Jira や GitHub の Issue の URL）: URL から Key（`AI-14`・`gh-12`）を読み取り、`roster issue view <Key>` で読む。Key はそのまま課題の Key にする。読めなければ推して振らず、CEO に認証か中身の貼り付けを頼む。
+  - **URL だけ渡された**（Jira や GitHub の Issue の URL）: URL から Key（`AI-14`・`gh-12`）を読み取り、`roster issue view <Key>` で読む。Key は `roster key --pair <Key>` に渡し、出た対の課題の番号（`local-N`）で振る。読めなければ推して振らず、CEO に認証か中身の貼り付けを頼む。
   - **課題が無い**（CEO の言葉だけ）: その言葉を原文のまま依頼書の「材料」に貼り、概要とわからない所を書く。足りなければ振る前に聞く。
   - **案をいくつか出させる**（提案まで。続きの依頼書でも）: 目的（CEO が何のために決めたいか）と案の軸（何を変えて案を分けるか）を依頼書に書く。目的が読めなければ振る前に聞く。軸は、聞くか、メンバーに選ばせると書く（`${CLAUDE_SKILL_DIR}/brief-template.md` の「書き方」）。
 - 概要は依頼書の「課題の概要」の節に書く（`${CLAUDE_SKILL_DIR}/brief-template.md`）。新しいメンバーを起こすとき（交代を含む）、`roster assign` は節が無いか見出しを除いて 40 字に足りなければ、メンバーを起こさずに止まる。同じメンバーに続きを送る依頼書には要らない（メンバーはもう背景を知っている。`roster assign` も見ない）。
@@ -237,7 +237,7 @@ roster incident add <Key> "<起きた事実>" --type <reliability|safety|efficie
 1. tag の字がぶれた件（「CI」「揺れる試験」など）は、`roster incident tag <番号> たまに落ちる試験` で揃える（数えに入れるため）。
 2. `roster incident review` で、同じ束（同じ repo・同じ試験か job・同じ落ち方）の件と振り先を見る。
 3. 振った課題が開いていれば、新しい課題は作らない。`roster incident assign <番号> --to <その Key>` で結び、その課題のメンバーに `roster notify <Key> "<台帳の番号>: N 度目" --no-reply` で知らせる（問いへの返事でない。旗を外すと、開いた問いが 1 つあれば、それへの答えとして黙って結ぶ。そのメンバーに開いた問いがあれば止まるので、問いを開いたままにするなら `--keep-open` で打ち直す）。
-4. 無ければ課題を作って振る（`roster assign <Key> --role software-engineer --issue <Key> --brief <URL>`）。結ぶのは `roster incident assign <番号> --to <Key>`。件の振り先は 1 つなので、2 つの束に当たる件は 1 つに結び、もう一方の課題の本文に件の番号を書く。
+4. 無ければ課題を作って振る（Jira の課題を作ったら `roster key --pair <Jira の Key>` で対の `local-N` を出し、`roster assign <local-N> --role software-engineer --brief <URL>`。名簿の課題管理の課題は、命令がその Jira の Key にする）。結ぶのは `roster incident assign <番号> --to <local-N>`。件の振り先は 1 つなので、2 つの束に当たる件は 1 つに結び、もう一方の課題の本文に件の番号を書く。
    - Jira の課題は、種類「バグ」・ラベル `flaky`・優先 High（同じ束の 3 度目からは Highest）。題は `<repo> の <試験か job> が CI でたまに落ちる（<落ち方の一言>）`。本文に、落ちた試験・落ち方・落ちた回の URL・台帳の番号・「原因を突き止めて、たまに落ちないように直す」を書く。
    - 作るのは Atlassian の connector（`mcp__claude_ai_Atlassian_Rovo__createJiraIssue`。種類・ラベル・優先を 1 度に書く）。作ったら `roster issue view <Key>` で読み戻す。projectKey は振る先の project の Jira のスペース（ai なら AI）、種類の名は AI-64 に合わせて「バグ」。優先かラベルが付いていなければ `mcp__claude_ai_Atlassian_Rovo__editJiraIssue` で書く（protocol.md の「Jira の課題の欄を書く」）。connector が繋がらなければ、`roster wait ceo "<題> の課題を作る" --hand` で CEO に頼む。
    - Jira を使わない project では、`roster key --title "<題>"` の `local-N` の Key で振る。

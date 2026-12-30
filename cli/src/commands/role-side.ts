@@ -18,6 +18,8 @@ import { peekInbox } from './mail.ts';
 import { leadReviews } from '../reviews.ts';
 import { presentLines } from '../status.ts';
 import { keyOf } from '../self.ts';
+import { isLocalKey } from '../local-issues.ts';
+import { outNameLine, outNameOf } from '../out-name.ts';
 
 /**
  * Codex CLI のメンバーは、guard の hook が動いた印（codexHookSeen）が在る会話からだけ名乗れる。無ければ名乗らずに止まる
@@ -70,6 +72,9 @@ export async function hello(ctx: Context, options: { model?: string, effort?: st
   // 課題の Key が Jira か GitHub の Issue の形なら、課題管理の設定によらず中身を読める。
   const subject = subjectOf(record);
   const issueKey = record.issue ?? subject;
+  // 外へ書く名（branch・PR と commit の題の頭）。個人の課題の Key か、外へ書く名を持つ行だけに出す（Staff Engineer メンバーは branch を作らない。t-ga44）。
+  const out = outNameOf(ctx, record);
+  const outName = record.role !== 'staff-engineer' && (out.externalKey !== undefined || isLocalKey(subject)) ? [outNameLine(subject, out)] : [];
   return [
     ...greeting,
     `役割: ${ROLES[record.role].label}`,
@@ -82,6 +87,7 @@ export async function hello(ctx: Context, options: { model?: string, effort?: st
     ...(record.prNow === undefined ? [] : [`依頼書の ${record.prNow}`]),
     ...mcpMemberLines(given, record.mcp),
     `課題管理の課題: ${record.issue === undefined ? '無し（記録しない）' : `${record.issue}（道具: ${recordingTo(ctx, record.issue)}）`}`,
+    ...outName,
     ...[issueCopyLine(record)].filter(v => v !== undefined),
     ...(issueTracker(ctx, issueKey) === undefined ? [] : [`課題の中身: roster issue view ${issueKey}`]),
     ...(record.role === 'tech-lead' ? leadReviewLines(ctx, record.key) : []),

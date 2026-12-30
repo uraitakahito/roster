@@ -49,6 +49,23 @@ describe('judgeOwnPr（台帳の取り違え）', () => {
     expect(judgeOwnPr(member, repo('pagetray', 9), pr(9, 'ai-37/send'))).toMatch(/別の課題/);
   });
 
+  test('外へ書く名（t-ga44）: 対の課題は <対の頭>/ で始まり sub- で始まらない branch、子は <対の頭>/sub-<印>- の branch。題は名簿の Key だけで見る', () => {
+    const pair: PrActor = { key: 'local-1', role: 'software-engineer', out: { externalKey: 'EXAMPLE-1' } };
+    expect(judgeOwnPr(pair, repo('r', 1), pr(1, 'example-1/impl'))).toBeUndefined();
+    expect(judgeOwnPr(pair, repo('r', 1), pr(1, 'local-1/impl'))).toBeUndefined();
+    expect(judgeOwnPr(pair, repo('r', 1), pr(1, 'example-1/sub-x7k2-impl'))).toMatch(/example-1\/（example-1\/sub- は除く） で始まらず/);
+    expect(judgeOwnPr(pair, repo('r', 1), pr(1, 'example-10/impl'))).toMatch(/別の課題/);
+    // 対の Key は親と子の両方の題に入るので、題では見分けない（名簿の Key の題は通す）
+    expect(judgeOwnPr(pair, repo('r', 1), pr(1, 'fix', 'EXAMPLE-1 を直す'))).toMatch(/別の課題/);
+    expect(judgeOwnPr(pair, repo('r', 1), pr(1, 'fix', 'local-1 を直す'))).toBeUndefined();
+    const child: PrActor = { key: 'local-2', role: 'software-engineer', out: { externalKey: 'EXAMPLE-1', subMark: 'x7k2' } };
+    expect(judgeOwnPr(child, repo('r', 1), pr(1, 'example-1/sub-x7k2-impl'))).toBeUndefined();
+    expect(judgeOwnPr(child, repo('r', 1), pr(1, 'example-1/impl'))).toMatch(/example-1\/sub-x7k2- で始まらず/);
+    expect(judgeOwnPr(child, repo('r', 1), pr(1, 'example-1/sub-abcd-impl'))).toMatch(/別の課題/);
+    // GitHub の対の頭は gh-<番号>
+    expect(judgeOwnPr({ key: 'local-3', role: 'software-engineer', out: { externalKey: 'example/repo#1' } }, repo('r', 1), pr(1, 'gh-1/impl'))).toBeUndefined();
+  });
+
   test('Sustaining Engineer メンバー: 受け持ちの番号か、同じ repo の Dependabot の PR（作り直された物）だけ', () => {
     const sus: PrActor = { key: 'callboard#12', role: 'sustaining-engineer' };
     expect(judgeOwnPr(sus, repo('callboard', 12), pr(12, 'dependabot/npm_and_yarn/x-1.2.3'))).toBeUndefined();
@@ -126,6 +143,20 @@ describe('assertOwnPr（gh で読んで止める）', () => {
     expect(assertOwnPr(w.se, URL366, { want: 'OPEN', command: 'x' })).toEqual([]);
     w.prs.set('https://github.com/o/roster/pull/1', 'OPEN');
     expect(assertOwnPr(w.se, 'https://github.com/o/roster/pull/1', { want: 'OPEN', command: 'x' })).toEqual([]);
+  });
+
+  test('名簿の行の外へ書く名で見る（repo のメンバーは親の課題の行の物。t-ga44）', () => {
+    const w = world();
+    const row = { role: 'software-engineer' as const, title: 'x', cwd: w.project, addDirs: [], model: 'm', effort: 'e', permissionMode: 'p' };
+    writeRole(w.tpm, { ...row, key: 'local-1', role: 'tech-lead', externalKey: 'EXAMPLE-1' });
+    writeRole(w.tpm, { ...row, key: 'local-1.repo', subject: 'local-1' });
+    const url = 'https://github.com/o/r/pull/5';
+    w.prs.set(url, 'OPEN');
+    w.prFields.set(url, { number: 5, headRefName: 'example-1/impl', title: 'x' });
+    expect(assertOwnPr(w.role('local-1', 'file:1'), url, { want: 'OPEN', command: 'x' })).toEqual([]);
+    expect(assertOwnPr(w.role('local-1.repo', 'file:2'), url, { want: 'OPEN', command: 'x' })).toEqual([]);
+    w.prFields.set(url, { number: 5, headRefName: 'example-1/sub-x7k2-impl', title: 'x' });
+    expect(() => assertOwnPr(w.role('local-1', 'file:1'), url, { want: 'OPEN', command: 'x' })).toThrow(/別の課題の PR/);
   });
 
   test('自分の物らしい開いた PR が無ければ、そう書く（gh pr list が読めない時も）', () => {

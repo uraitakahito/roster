@@ -29,8 +29,15 @@ export interface RoleRecord extends RoleSettings {
   firstBrief?: string
   /** 起こしたときに渡した依頼書と一言の PR の今の状態の 1 行（pr-now.ts。roster hello が出す。PR の URL が無ければ欄を書かない。続きの【brief】で消す）。 */
   prNow?: string
-  /** 課題管理の課題の Key（あれば）。 */
+  /** 課題管理の課題の Key（あれば）。対の課題（local-12）は対の Jira・GitHub の Key（GitHub は gh-12 の形）。 */
   issue?: string
+  /**
+   * 外へ書く名（対の Jira の `ABC-12` か GitHub の `owner/repo#12`。branch の頭・PR と commit の題の頭に書く。out-name.ts）。roster assign が、
+   * 自分の対か親をたどった対の Key を覚える（親を後で替えても、動いている課題の名は替えない）。どちらも無ければ欄を書かない（名簿の Key を書く。t-ga44）。
+   */
+  externalKey?: string
+  /** 対の子の印（roster assign が作る 4 字。branch は `<対の頭>/sub-<印>-<段>`。local の番号から作らない。t-ga44）。 */
+  subMark?: string
   /** いちばん新しい課題の写しのページの URL（roster assign が置く）。 */
   issuePage?: string
   /** 写しを作らずに振った訳（roster assign --no-issue-copy）。 */
@@ -120,7 +127,7 @@ export function assertKey(key: string): void {
 }
 
 /** Key のメンバーを名簿から読む。いなければ undefined。 */
-export const readRole = (ctx: Context, key: string): RoleRecord | undefined => ctx.state.read<RoleRecord>(fileOf(key));
+export const readRole = (ctx: Pick<Context, 'state'>, key: string): RoleRecord | undefined => ctx.state.read<RoleRecord>(fileOf(key));
 
 /** Key のメンバーを名簿から読む。いなければ止める。 */
 export function requireRole(ctx: Context, key: string): RoleRecord {
@@ -130,7 +137,7 @@ export function requireRole(ctx: Context, key: string): RoleRecord {
 }
 
 /** 名簿の行を書く（あれば上書き）。 */
-export const writeRole = (ctx: Context, record: RoleRecord): void => ctx.state.write(fileOf(record.key), record);
+export const writeRole = (ctx: Pick<Context, 'state'>, record: RoleRecord): void => ctx.state.write(fileOf(record.key), record);
 /** 名簿の行を消す。 */
 export const removeRole = (ctx: Context, key: string): void => ctx.state.remove(fileOf(key));
 

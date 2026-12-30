@@ -13,6 +13,9 @@ import type { Context } from './context.ts';
 import { originRepo } from './doc-mismatch.ts';
 import { ghApiMethod, ghWords, GIT_VALUE_FLAGS, gitCommand, TEXT_TOOLS, type Verdict } from './guard.ts';
 import { allowedOwners, type AllowedOwners, checkOutbound, localIssuesUrl, type Outbound } from './local-issues.ts';
+import { externalHead, outNameOf } from './out-name.ts';
+import { readRole } from './roster.ts';
+import { keyOf } from './self.ts';
 import { splitCommands } from './shell.ts';
 
 /** 外へ出す命令 1 つ。 */
@@ -519,8 +522,27 @@ export async function outboundTagGate(ctx: Pick<Context, 'env' | 'clients' | 'ex
   return refusal === undefined ? {} : { refusal };
 }
 
+/**
+ * 社の repo へ、個人の課題の番号の branch（`local-12/…`）を出そうとして止まった時に、頭に足す手（t-ga44 の plan-7 の選び A）: 外へ書く名で branch を作り直す。
+ * 名簿の行の外へ書く名から、作り直す名（対は `<対の頭>/<段>`、子は `<対の頭>/sub-<印>-<段>`）を出す。外へ書く名が無ければ、TPM メンバーに聞く手。番号の branch でなければ undefined。
+ */
+export function localBranchHint(ctx: Pick<Context, 'env' | 'exec' | 'state'>, root: string): string | undefined {
+  const r = ctx.exec('git', ['symbolic-ref', '--quiet', '--short', 'HEAD'], { cwd: root });
+  const branch = r.status === 0 ? r.stdout.trim() : '';
+  const m = /^local-[1-9][0-9]*\/(.+)$/i.exec(branch);
+  if (m === null) return undefined;
+  const key = keyOf(ctx.env);
+  const row = key === undefined ? undefined : readRole(ctx, key);
+  const out = row === undefined ? {} : outNameOf(ctx, row);
+  if (out.externalKey === undefined) return `branch の名 ${branch} に個人の課題の番号が在る。外へ書く名が無い（対の Jira・GitHub の課題が無い）ので、社の repo には出せない。社の repo を触るなら roster ask tpm で頼む（対の子にするか、共有の課題に替える）`;
+  const head = externalHead(out.externalKey);
+  const step = m[1] ?? '';
+  const name = out.subMark === undefined ? `${head}/${step}` : `${head}/sub-${out.subMark}-${step}`;
+  return `branch の名 ${branch} に個人の課題の番号が在る。外へ書く名（${out.externalKey}）で作り直す: git branch -m ${name}（commit の題の頭も ${out.externalKey} に書き直す。外へ書く名は roster hello が出す）`;
+}
+
 /** roster push の入口の分: 作業 folder の HEAD を当てる（worktree でない・commit が無ければ undefined。その時は push が断る）。 */
-export async function pushOutbound(ctx: Pick<Context, 'env' | 'clients' | 'exec'>, cwd: string): Promise<{ sha: string, refusal?: string } | undefined> {
+export async function pushOutbound(ctx: Pick<Context, 'env' | 'clients' | 'exec' | 'state'>, cwd: string): Promise<{ sha: string, refusal?: string } | undefined> {
   const line = (args: string[], at: string): string | undefined => {
     const r = ctx.exec('git', args, { cwd: at });
     return r.status === 0 && r.stdout.trim() !== '' ? r.stdout.trim() : undefined;
@@ -529,5 +551,8 @@ export async function pushOutbound(ctx: Pick<Context, 'env' | 'clients' | 'exec'
   const sha = root === undefined ? undefined : line(['rev-parse', '--verify', '--quiet', 'HEAD'], root);
   if (root === undefined || sha === undefined) return undefined;
   const refusal = await outboundPush(ctx, root, sha);
-  return { sha, ...(refusal === undefined ? {} : { refusal }) };
+  if (refusal === undefined) return { sha };
+  // 個人の課題の番号の branch なら、守りの訳の前に、外へ書く名で作り直す手を出す（t-ga44）。
+  const hint = localBranchHint(ctx, root);
+  return { sha, refusal: hint === undefined ? refusal : `${hint}。${refusal}` };
 }

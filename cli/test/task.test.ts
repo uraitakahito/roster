@@ -5,7 +5,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
-import { externalKey, LOWERED_LOG, readExternal, statusOf, taskAdd, taskLink, taskList, taskLower, taskRaise, taskRefresh, taskShow, taskStatus, taskUnlink } from '../src/commands/task.ts';
+import { externalKey, LOWERED_LOG, pairTitle, readExternal, statusOf, taskAdd, taskLink, taskList, taskLower, taskRaise, taskRefresh, taskShow, taskStatus, taskUnlink } from '../src/commands/task.ts';
 import type { Context } from '../src/context.ts';
 import type { Exec } from '../src/exec.ts';
 import { actorOf, localIssuesClient } from '../src/local-issues.ts';
@@ -285,6 +285,22 @@ describe('roster task', () => {
     await f.close();
     fakes.splice(0);
     await expect(taskList(c, {})).rejects.toThrow(/応えません/);
+  });
+
+  test('readExternal は状態の種類も読む（Jira は statusCategory、GitHub は closed の時だけ done。t-ga44）。結びの写しへは送らない', async () => {
+    const exec: Exec = (cmd: string) => (cmd === 'acli'
+      ? { status: 0, stdout: JSON.stringify({ key: 'EXAMPLE-1', self: 'https://example.com/rest/api/3/issue/1', fields: { summary: '作り物', status: { name: '作り物の進行中', statusCategory: { key: 'indeterminate' } } } }), stderr: '' }
+      : { status: 0, stdout: JSON.stringify({ title: '作り物', state: 'closed', url: 'https://example.com/example/repo/issues/1' }), stderr: '' });
+    expect(readExternal({ exec }, 'EXAMPLE-1').category).toBe('in_progress');
+    expect(readExternal({ exec }, 'example/repo#1').category).toBe('done');
+    expect(readExternal({ exec: fakeExec([]) }, 'example-org/repo#3').category).toBeUndefined();
+    expect(pairTitle('  作り物の題  ')).toBe('作り物の題');
+    const f = await fake();
+    const c = { ...ctx(f), exec };
+    await taskAdd(c, '題', {});
+    await taskLink(c, 'local-1', 'EXAMPLE-1', undefined);
+    await taskRefresh(c, 'local-1');
+    expect(Object.keys(f.seen.find(s => s.path === 'PUT /external-refs')?.body ?? {}).sort()).toEqual(['key', 'state', 'title', 'url']);
   });
 
   test('打つ字の読み', () => {
