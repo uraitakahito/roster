@@ -13,8 +13,10 @@ import { createContext, type Context } from '../src/context.ts';
 import type { ExecResult } from '../src/exec.ts';
 import { startedOf } from '../src/four-keys.ts';
 import { pinnedImage, type PinnedName } from '../src/images.ts';
+import { infraAdopt } from '../src/org-adopt.ts';
 import { ORG_CHANGES, type InfraChange } from '../src/org-infra.ts';
 import { SHARED_INFRA } from '../src/shared-config.ts';
+import { orgStateDir } from '../src/org.ts';
 import { State } from '../src/state.ts';
 import { carryEnv } from '../src/upgrade-steps.ts';
 import { world, type World } from './helpers.ts';
@@ -1438,6 +1440,8 @@ describe('roster setup: 設定が宣言した container（段 8。t-cqm7）', ()
       const call = w.calls.find(c => [c.cmd, ...c.args].join(' ') === LS_REMOTE);
       expect(call?.options?.timeout).toBeGreaterThan(0);
       expect(call?.options?.env?.GIT_TERMINAL_PROMPT).toBe('0');
+      // 同じ環境で 2 度読まない（review-11 の提案 2）。
+      expect(w.calls.filter(c => [c.cmd, ...c.args].join(' ') === LS_REMOTE)).toHaveLength(1);
     });
 
     test('clone の tag が読めなければ GitHub を読み、GitHub の方が古い時は pull を勧めない', async () => {
@@ -2016,6 +2020,23 @@ describe('roster setup: 基盤の container の守りの宣言を、組織の設
     writeFileSync(file(ctx), JSON.stringify(raw));
     const reread = createContext({ ...ctx.env, ROSTER_STATE: ctx.state.dir }, ctx.project);
     expect(reread.config.infra.nats?.match).toContain('container stop roster-nats');
+  });
+
+  test('組織の形でも書く（roster infra adopt は組織の形の CEO の terminal を断るが、setup の基盤の名だけは例外。review-11 の提案 1）', async () => {
+    // 班の folder で打つ CEO の terminal: 組織の守りの層は隣の組織の folder（状態の folder も組織の物）。
+    const { ctx: team } = bareWorld();
+    const org = join(team.project, '..', 'engineering');
+    mkdirSync(join(org, '.claude', 'roles'), { recursive: true });
+    writeFileSync(rolesConfigFile(org), JSON.stringify({ castlist: CASTLIST, org: true, transport: 'file' }));
+    const dir = orgStateDir(org, { ...team.env, ROSTER_STATE: undefined });
+    mkdirSync(dir, { recursive: true });
+    const ctx: Context = { ...team, state: new State(dir), config: { ...team.config, orgInfra: { project: org, notes: [] } } };
+    expect(() => infraAdopt(ctx, ['nats'], { from: ctx.root, note: 'x' })).toThrow(/DevOps Engineer メンバーだけ/);
+    const r = await setup(ctx, { check: false }, fakes());
+    expect(r.status).toBe(0);
+    expect(Object.keys(readRolesConfig(rolesConfigFile(org)).infra).sort()).toEqual([...SHARED_INFRA].sort());
+    expect(readRolesConfig(file(team)).infra).toEqual({});
+    expect(adopted(ctx)).toHaveLength(1);
   });
 
   test('組織を決められない時（状態の folder が project の物でない）は、行を出さず書かない', async () => {

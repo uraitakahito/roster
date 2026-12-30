@@ -609,6 +609,19 @@ const GITHUB_TAGS_TIMEOUT_MS = 15_000;
  * （git ls-remote。公開の repo なら認証は要らない）。どちらも読めなければ undefined（版の注を出さずに飛ばす）。
  */
 function latestTag(ctx: Context, v: DeclaredVersion): LatestTag | undefined {
+  // 1 回の setup の中で、同じ元は 1 度だけ読む（declaredUpgrade と versionNoteOf が同じ環境で続けて呼ぶ。読めなかった答えも覚える。review-11 の提案 2）。
+  const key = `${v.repo ?? ''}\u0000${v.github ?? ''}`;
+  if (tagCache.has(key)) return tagCache.get(key);
+  const found = readLatestTag(ctx, v);
+  tagCache.set(key, found);
+  return found;
+}
+
+/** latestTag の覚え（setup の始めに空にする）。 */
+const tagCache = new Map<string, LatestTag | undefined>();
+
+/** 元を読んで、最も新しい release の tag（latestTag の覚えの裏）。 */
+function readLatestTag(ctx: Context, v: DeclaredVersion): LatestTag | undefined {
   if (v.repo !== undefined) {
     const tags = ctx.exec('git', ['-C', v.repo, 'tag', '--list', 'v*']);
     const tag = tags.status === 0 ? newestRelease(tags.stdout.split('\n').map(t => t.trim())) : undefined;
@@ -1139,6 +1152,7 @@ function requirePmTerminal(ctx: Context, deps: SetupDeps): void {
 export async function setup(ctx: Context, options: { check: boolean }, deps: SetupDeps = realDeps): Promise<{ lines: string[], status: number }> {
   const url = requireProject(ctx);
   if (!options.check) requirePmTerminal(ctx, deps);
+  tagCache.clear();
   /** container system を起こす時の y で、続けて起こすだけの手も許された（t-8xwt）。 */
   let startsAllowed = false;
   const raised = new Set<string>();
