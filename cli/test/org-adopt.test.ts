@@ -228,8 +228,8 @@ describe('組織の守りの file への書き込みの止め', () => {
   test('Codex CLI の apply_patch の書く先を、patch の字から読んで当てる（review-9 の指摘 1）', () => {
     const files = orgFiles(as('software-engineer', ai()))!;
     const patch = `*** Begin Patch\n*** Update File: ${files.config}\n@@\n-a\n+b\n*** End Patch`;
-    expect(patchTargets(patch)).toEqual([files.config]);
-    expect(writesOrgFiles(patchTargets(patch), ai(), files)).toBeDefined();
+    expect(patchTargets(patch)).toEqual({ targets: [files.config], unreadable: false });
+    expect(writesOrgFiles(patchTargets(patch).targets, ai(), files)).toBeDefined();
     expect(writesOrgFiles(['src/x.ts'], ai(), files)).toBeUndefined();
   });
 
@@ -245,6 +245,9 @@ describe('組織の守りの file への書き込みの止め', () => {
       expect((await guard(as(role, ai()), patch(dirname(files.good), ORG_GOOD), 'codex')).allow, role).toBe(false);
     }
     expect(await guard(as('staff-engineer', ai()), patch(scratch, join(scratch, 'review-1.html')), 'codex')).toEqual({ allow: true });
+    // 見出しらしいのに読めない行（Codex は文脈の行に読む）を混ぜても、読めた書く先で当てて止める（local-24 の review-2 の指摘 1）。
+    const hidden = JSON.stringify({ tool_name: 'apply_patch', cwd: scratch, tool_input: { command: `*** Begin Patch\n*** Update File: ${join(scratch, 'y.txt')}\n@@\n ***Update File: x\n*** Update File: ${files.config}\n@@\n-a\n+b\n*** End Patch` } });
+    expect((await guard(as('software-engineer', ai()), hidden, 'codex')).allow).toBe(false);
   });
 
   test('組織の形で控えがまだ無い間は、組織を決めず、班の DevOps の adopt を断る（review-9 の指摘 3）', () => {

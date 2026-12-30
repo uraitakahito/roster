@@ -27,7 +27,7 @@
 // (2)〜(6)・(8) の shell の命令は、単純な命令に分け、その頭（実際に打つ道具の命令）だけを見る（(5) の roster setup と (7) は語の並びの中の roster・git も、(9)・(10) は gh・roster も見る。setupCall・pushesBare・mergesDirect）。
 // ROSTER_RAW=1（命令の字のどこでも）で外れるのは (2)・(3) だけ。ほかは外れない。commit の文・grep の型・here-document に道具の名が入っても止めない。
 // どれも字で見るので、防げるのは「うっかり」まで。script に包んだ命令や、shell の redirect での書き込みはすり抜ける。確実な守りは、メンバーに渡す権限の方で行う。
-import { existsSync, realpathSync } from 'node:fs';
+import { existsSync, realpathSync, statSync } from 'node:fs';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import { envLabel, OWNER_GUARDS, type InfraEnv, type RolesConfig } from './config.ts';
 import { builderRebuild, builderRebuildHint } from './guard-builder.ts';
@@ -1446,11 +1446,12 @@ export function commandOf(stdin: string): string | undefined {
   return input.tool_input.command;
 }
 
-/** file を書き替える道具の呼び出し 1 件。paths は書く先（相対の path は cwd から読む）。入力から読めなければ空。 */
+/** file を書き替える道具の呼び出し 1 件。paths は書く先（相対の path は cwd から読む）。入力から読めなければ空。unreadable は、書く先として読めない見出しらしい行が在った（apply_patch）。 */
 export interface WriteCall {
   tool: string
   paths: string[]
   cwd: string
+  unreadable?: boolean
 }
 
 /** apply_patch の書く先の見出し（Codex CLI 0.179.0 の apply-patch の streaming_parser.rs が、整えた行の頭に当てる字）。 */
@@ -1462,17 +1463,19 @@ const RUST_TRIM = /^[\s\u0085]+|[\s\u0085]+$/g;
 /**
  * Codex CLI の apply_patch の字から、書く先の path を取り出す（*** Add File・Update File・Delete File・Move to の行。local-13 の review-9 の指摘 1）。
  * Codex と同じに、行を両端の Unicode の空白で整えてから見出しの頭を当て、残りを path にする（頭が NBSP・U+3000 などの見出しも Codex は受ける。local-24 の review-1 の指摘 1）。
- * 見出しらしい行（整えた頭が *** で、見出しの語と : を持つ）を書く先として読めなければ、空を返す（読めない向きに倒す。読むだけのメンバーでは judgeWrite が止める）。
+ * 見出しらしい行（整えた頭が *** で、見出しの語と : を持つ）を書く先として読めなければ unreadable にする（読むだけのメンバーでは judgeWrite が止める）。
+ * 読めた書く先は捨てない（組織の守りの file の当ては、役割に関わらず読めた書く先で判じるため。local-24 の review-2 の指摘 1）。
  */
-export function patchTargets(patch: string): string[] {
+export function patchTargets(patch: string): { targets: string[], unreadable: boolean } {
   const targets: string[] = [];
+  let unreadable = false;
   for (const line of patch.split('\n')) {
     const trimmed = line.replace(RUST_TRIM, '');
     const head = PATCH_HEADS.find(h => trimmed.startsWith(h));
     if (head !== undefined) targets.push(trimmed.slice(head.length));
-    else if (/^\*\*\*.*(?:Add|Update|Delete)\s*File\s*:|^\*\*\*.*Move\s*to\s*:/i.test(trimmed)) return [];
+    else if (/^\*\*\*.*(?:Add|Update|Delete)\s*File\s*:|^\*\*\*.*Move\s*to\s*:/i.test(trimmed)) unreadable = true;
   }
-  return targets;
+  return { targets, unreadable };
 }
 
 /**
@@ -1485,7 +1488,8 @@ export function writeOf(stdin: string): WriteCall | undefined {
   const cwd = typeof input.cwd === 'string' && input.cwd !== '' ? input.cwd : process.cwd();
   if (input.tool_name === CODEX_WRITE_TOOL) {
     const patch = [input.tool_input?.command, input.tool_input?.patch, input.tool_input?.input].find((v): v is string => typeof v === 'string') ?? '';
-    return { tool: CODEX_WRITE_TOOL, paths: patchTargets(patch), cwd };
+    const { targets, unreadable } = patchTargets(patch);
+    return { tool: CODEX_WRITE_TOOL, paths: targets, cwd, ...(unreadable ? { unreadable } : {}) };
   }
   if (!(WRITE_TOOLS as readonly string[]).includes(input.tool_name ?? '')) return undefined;
   const path = input.tool_input?.file_path ?? input.tool_input?.notebook_path;
@@ -1507,15 +1511,40 @@ export function judgeMcp(stdin: string, role: RoleName | undefined): Verdict | u
   return { allow: false, reason: `${reader.name}は、MCP の道具（${tool}）を使いません。${reader.how}` };
 }
 
-/** path を、symbolic link をたどった絶対 path にする。まだ無い file は、在るいちばん近い親までをたどる。 */
-function realPath(path: string): string {
+/** path の在るいちばん近い親（symbolic link をたどった本当の path。case を区別しない file system では disk の字）と、その下のまだ無い名。 */
+function existing(path: string): { dir: string, rest: string[] } {
   const rest: string[] = [];
   let dir = resolve(path);
   while (!existsSync(dir) && dirname(dir) !== dir) {
     rest.unshift(basename(dir));
     dir = dirname(dir);
   }
-  return join(realpathSync(dir), ...rest);
+  return { dir: realpathSync.native(dir), rest };
+}
+
+/** path を、symbolic link をたどった絶対 path にする。まだ無い file は、在るいちばん近い親までをたどる。 */
+function realPath(path: string): string {
+  const { dir, rest } = existing(path);
+  return join(dir, ...rest);
+}
+
+/**
+ * 書く先 path が、守る folder root の下（root 自身も）か。在る root は file system に聞く: path の在るいちばん近い親から上へ、
+ * dev・ino が root と同じ folder が在るかを見る（case・字の正規化・link の違いを file system が吸う。local-24 の review-2 の指摘 3）。
+ * 字でも比べる（まだ無い root と、まだ無い名の下）。caseless なら、字の case を揃えて比べる（区別する volume では止めすぎるだけ）。
+ */
+function under(path: string, root: string, caseless: boolean): boolean {
+  const fold = (p: string) => caseless ? p.toLowerCase() : p;
+  const real = realPath(path);
+  const top = realPath(root);
+  if (fold(real) === fold(top) || fold(real).startsWith(fold(`${top}${sep}`))) return true;
+  if (!existsSync(root)) return false;
+  const want = statSync(root);
+  for (let dir = existing(path).dir; ; dir = dirname(dir)) {
+    const got = statSync(dir);
+    if (got.dev === want.dev && got.ino === want.ino) return true;
+    if (dirname(dir) === dir) return false;
+  }
 }
 
 /** file system が字の case を区別しないとみなすか（macOS・Windows の既定。区別する volume では止めすぎるだけ）。 */
@@ -1535,13 +1564,11 @@ export function judgeWrite(call: WriteCall, role: RoleName | undefined, roots: P
   const reader = readOnly(role);
   if (reader === undefined) return { allow: true };
   const { name, how } = reader;
-  if (call.paths.length === 0) return { allow: false, reason: `${name}の ${call.tool} の書く先を読めないので止めます。${how}` };
-  // case を区別しない file system（macOS・Windows の既定）では、字の case を揃えて比べる（.CODEX/hooks.json も .codex に当てる。local-24 の review-1 の指摘 5）。
-  const fold = (p: string) => caseless ? p.toLowerCase() : p;
+  if (call.paths.length === 0 || call.unreadable === true) return { allow: false, reason: `${name}の ${call.tool} の書く先を読めないので止めます。${how}` };
   for (const target of call.paths) {
-    const path = realPath(resolve(call.cwd, target));
-    const hit = roots.find(r => fold(path) === fold(realPath(r.dir)) || fold(path).startsWith(fold(`${realPath(r.dir)}${sep}`)));
-    if (hit !== undefined) return { allow: false, reason: `${name}は、${hit.name} の下を書き替えません（repo・設定・記録は変えない）: ${path}。${how}` };
+    const path = resolve(call.cwd, target);
+    const hit = roots.find(r => under(path, r.dir, caseless));
+    if (hit !== undefined) return { allow: false, reason: `${name}は、${hit.name} の下を書き替えません（repo・設定・記録は変えない）: ${realPath(path)}。${how}` };
   }
   return { allow: true };
 }
