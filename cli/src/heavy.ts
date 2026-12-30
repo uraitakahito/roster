@@ -444,7 +444,7 @@ export function removePermit(dir: string, removal: Removal, slot: { key: string,
 /**
  * 鍵の中で、読めない行のうち line と字が同じ 1 つ（行の終わりの空白は見ない）を消す（`roster heavy drop-bad`。local-35 の review-1 の指摘 1）。
  * 手で file を直すと、読み直してから保存するまでに別の命令が書いた割り当てを消しうるので、読めない行を片付けるのも鍵の中でする。
- * 読めた行は書き替えない（過ぎた行も残す。消すのは次の permit）。合う行が無ければ何も書かない。dropped は消したか、bad は残りの読めない行。
+ * 読めた割り当ては過ぎた物も残し、行は命令の形で書き直す（permit・end・cancel と同じ writePermits。別の名の種は型の表の名になる）。合う行が無ければ何も書かない。dropped は消したか、bad は残りの読めない行。
  */
 export function dropBadLine(dir: string, line: string, waitMs = LOCK_WAIT_MS): { dropped: boolean, bad: string[] } {
   return withPermitsLock(dir, () => {

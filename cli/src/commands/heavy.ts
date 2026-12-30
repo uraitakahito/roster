@@ -161,7 +161,7 @@ export function heavyHold(ctx: Context, key: string, options: { what: string, un
 
 /**
  * 読めない行を 1 つ、鍵の中で消す（`roster heavy drop-bad --line "<行>"`。DevOps Engineer メンバーだけが打てる。local-35 の review-1 の指摘 1）。
- * 字は roster heavy list の「読めない行」から写す（行の終わりの空白は見ない）。合う行が無ければ何も書かない。本物の割り当てだった行は、消した後に permit で置き直す。
+ * 字は roster heavy list の「読めない行」から写す（行の終わりの空白は見ない）。合う行が無ければ何も書かない。流している最中の割り当てだった行は消さずに残し、始まる前の約束だった行は、消した後に同じ始まりで permit を打ち直す（local-35 の review-2）。
  */
 export function heavyDropBad(ctx: Context, options: { line: string }): string[] {
   requireDevops(ctx, 'roster heavy drop-bad');
