@@ -4,6 +4,7 @@ import { touchesProtected } from '../mcp.ts';
 import { basename, dirname } from 'node:path';
 import { OWN_LABEL, OWNER_GUARDS, skippedWarnings } from '../config.ts';
 import { composeWithOrg, orgWarnings } from '../org-infra.ts';
+import { isOrgOwnerDevops, orgFiles, orgWriteReason, touchesOrgFiles } from '../org-adopt.ts';
 import { projectStateDirsIn, State } from '../state.ts';
 import type { Context } from '../context.ts';
 import { recordGuardStop, recordReviewGuardHit } from '../evidence.ts';
@@ -255,6 +256,16 @@ export async function guard(ctx: Context, stdin: string, cli?: Cli): Promise<Ver
     const reason = `書く利用者の秘密か、それを読む命令（${secret}）を、メンバーの命令から使わないでください（設定の mcp 欄の protect）。値が会話に出るためです。書く口は、TPM メンバーが roster assign --mcp で許したメンバーの MCP の道具で使います。秘密を扱うのは DevOps Engineer メンバーです。`;
     recordGuardStop(ctx, command, reason);
     return { allow: false, reason };
+  }
+  // 組織の守りの file（組織の設定・控え・記録・書く前の控え）を書く・消す・移す手は止める（書く道は roster infra adopt。持ち主の DevOps は通す。local-13 の段 2）。
+  if (ctx.config.orgInfra !== undefined) {
+    const files = orgFiles(ctx);
+    const hit = isOrgOwnerDevops(ctx.env, ctx.project, files.org) ? undefined : touchesOrgFiles(command, cwdOf(stdin), files);
+    if (hit !== undefined) {
+      const reason = orgWriteReason(hit, files);
+      recordGuardStop(ctx, command, reason);
+      return { allow: false, reason };
+    }
   }
   // メンバーが Bash を使う＝作業中。残っている待つ命令を止める（作業の途中に、メンバーを起こさせない）。止められなくても、命令の見方は変えない。
   try {

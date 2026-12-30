@@ -187,3 +187,75 @@ function editLf(text: string, edit: ConfigEdit, note: string): string {
   }
   return out;
 }
+
+/**
+ * 設定の file の text の、一番外の欄（infra・mcp など）の中の名ごとの値を置き換えた text を返す（roster infra adopt。local-13 の段 2）。
+ * edits は 欄 → 名 → 値（null は名を消す）。在る名は値の字だけを替え、無い名は欄の終わりに足し、無い欄は一番外に足す。ほかの名・欄・コメントは残す。
+ * 読めない text・一番外か欄が object でない text は TpmError。
+ */
+export function replaceNamed(text: string, edits: Record<string, Record<string, unknown>>): string {
+  const lf = text.includes('\r\n');
+  const out = replaceNamedLf(lf ? text.replaceAll('\r\n', '\n') : text, edits);
+  return lf ? out.replaceAll('\n', '\r\n') : out;
+}
+
+function replaceNamedLf(text: string, edits: Record<string, Record<string, unknown>>): string {
+  let empty: boolean;
+  try {
+    empty = blankJsonc(text).both.trim() === '';
+    if (!empty) parseJsonc(text);
+  }
+  catch (e) {
+    throw new TpmError(`設定を JSONC として読めないので、書き替えません: ${(e as Error).message}`);
+  }
+  const base = empty ? `${text}${text === '' || text.endsWith('\n') ? '' : '\n'}{\n}\n` : text;
+  const { comments, both } = blankJsonc(base);
+  const root = nodeAt(both, 0);
+  if (root.members === undefined) throw new TpmError('設定の一番外が object（{ … }）でないので、書き替えません');
+  const inserts: Insert[] = [];
+  const top: Entry[] = [];
+  for (const [field, named] of Object.entries(edits)) {
+    const kept = Object.entries(named).filter(([, v]) => v !== null);
+    const member = root.members.find(m => m.key === field);
+    if (member === undefined) {
+      if (kept.length > 0) {
+        top.push({ render: indent => `${JSON.stringify(field)}: {\n${kept.map(([name, v], k) => `${indent}  ${JSON.stringify(name)}: ${JSON.stringify(v)}${k < kept.length - 1 ? ',' : ''}`).join('\n')}\n${indent}}`, noted: false });
+      }
+      continue;
+    }
+    const obj = member.value;
+    if (obj.members === undefined) throw new TpmError(`設定の ${field} が object（{ … }）でないので、書き替えません`);
+    const adds: Entry[] = [];
+    for (const [name, value] of Object.entries(named)) {
+      const at = obj.members.findIndex(m => m.key === name);
+      const had = obj.members[at];
+      if (had === undefined) {
+        if (value !== null) adds.push({ render: () => `${JSON.stringify(name)}: ${JSON.stringify(value)}`, noted: false });
+        continue;
+      }
+      if (value !== null) {
+        inserts.push({ at: had.value.start, end: had.value.end, text: JSON.stringify(value) });
+        continue;
+      }
+      // 名を消す: 後ろのカンマまで（無ければ前のカンマから）消す。カンマはコメントを空白に替えた text で探す。
+      const next = obj.members[at + 1];
+      const after = comments.slice(had.value.end, next?.keyStart ?? obj.close!);
+      const comma = after.indexOf(',');
+      if (comma >= 0) inserts.push({ at: had.keyStart, end: had.value.end + comma + 1, text: '' });
+      else {
+        // 終わりの名: 前の名も消すなら、前の名がその後ろのカンマごと消すので、名だけを消す（残る末尾のカンマは JSONC が読む）。
+        const prev = obj.members[at - 1];
+        const from = prev === undefined || named[prev.key] === null ? had.keyStart : prev.value.end;
+        inserts.push({ at: from, end: had.value.end, text: '' });
+      }
+    }
+    // 足す名は、消さずに残る名の後ろに続ける（消す名の後ろにカンマを足さない）。
+    if (adds.length > 0) inserts.push(...insertMembers(base, comments, { ...obj, members: obj.members.filter(m => named[m.key] !== null) }, adds, ''));
+  }
+  if (top.length > 0) inserts.push(...insertMembers(base, comments, root, top, ''));
+  let out = base;
+  for (const ins of inserts.map((ins, k) => ({ ins, k })).sort((a, b) => b.ins.at - a.ins.at || b.k - a.k).map(x => x.ins)) {
+    out = out.slice(0, ins.at) + ins.text + out.slice(ins.end ?? ins.at);
+  }
+  return out;
+}

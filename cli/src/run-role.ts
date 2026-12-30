@@ -120,6 +120,9 @@ export interface MemberMcp {
   missing?: string[]
 }
 
+/** 組織の守りの file への Edit・Write の止め（org-adopt.ts の orgFileDenies）を、settings の permissions.deny に足す（local-13）。 */
+export const withOrgDenies = (mcp: MemberMcp, denies: string[]): MemberMcp => ({ ...mcp, deny: [...mcp.deny, ...denies] });
+
 /**
  * 起こすたびに、合わせた設定の mcp 欄から組む（宣言は名簿に持たせない。設定を直せば、前に振ったメンバーも次に起こす時から効く）。
  * optIn の server は、名簿に許した名（roster assign --mcp）があるメンバーにだけ渡す。宣言があれば、状態の folder に Claude Code の MCP の設定を書く。
