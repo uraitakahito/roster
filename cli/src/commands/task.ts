@@ -195,9 +195,9 @@ export async function taskStatus(ctx: Ctx, key: string, status: string, note?: s
 /** 対の課題の状態を手で替えようとした時の断り（正本の道具と URL・写し方）。 */
 function pairRefusal(key: string, counterpart: string, url: string | undefined, lost: boolean): string {
   const tool = externalKey(counterpart)?.tool === 'github' ? 'GitHub' : 'Jira';
-  const at = url === undefined ? '' : `（${url}）`;
+  const at = url === undefined ? ' ' : `（${url}）`;
   const tail = lost ? `。読めない印の付いた対なので、Jira・GitHub から消えた課題なら --note "<訳>" を付けて done にできる` : '';
-  return `${key} は ${counterpart} の対の課題です。状態の正本は ${tool}${at} なので、ここでは替えません。${tool} で替え、roster task refresh ${key} で写す${tail}`;
+  return `${key} は ${counterpart} の対の課題です。状態の正本は ${tool}${at}なので、ここでは替えません。${tool} で替え、roster task refresh ${key} で写す${tail}`;
 }
 
 /**
@@ -379,7 +379,7 @@ export async function taskRefresh(ctx: Ctx, key: string | undefined): Promise<st
 export const pairTitle = (title: string): string => Array.from(title.trim()).slice(0, 200).join('');
 
 /** 対を書く時に読む、対の課題の欄（一覧の行も、作った直後の番号だけの物も受ける）。 */
-interface PairLike {
+export interface PairLike {
   key?: string | undefined
   counterpart?: string | undefined
   /** 書く前の状態（無ければ、替えたかを出さない）。 */

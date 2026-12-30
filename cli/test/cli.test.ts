@@ -336,7 +336,7 @@ describe('命令の一覧', () => {
     const brief = ['--brief', 'http://127.0.0.1:1/b.html', '--wait', '0'];
     expect(at(['assign', 'AI-36', '--role', 'tech-lead', ...brief, '--seats', '2']).stderr).toContain('unknown option \'--seats\'');
     expect(at(['assign', 't-x7k2', '--role', 'software-engineer', ...brief, '--members', '2']).stderr).toMatch(/^roster: --members は --role tech-lead だけに付ける/);
-    expect(at(['assign', 'AI-36', '--role', 'tech-lead', ...brief, '--members', '6']).stderr).toMatch(/^roster: --members は 1〜5 の整数にしてください/);
+    expect(at(['assign', 't-x7k3', '--role', 'tech-lead', ...brief, '--members', '6']).stderr).toMatch(/^roster: --members は 1〜5 の整数にしてください/);
   });
 
   test('roster init は無い（TPM メンバーも roster hello で名乗る）', () => {
