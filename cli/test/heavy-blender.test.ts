@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { heavyPermit } from '../src/commands/heavy.ts';
+import { guard } from '../src/commands/infra.ts';
 import { heavyRun, type HeavyRunDeps, RUN_NO_PERMIT, RUN_REFUSED, RUN_SPENT } from '../src/commands/heavy-run.ts';
 import { readRolesConfig } from '../src/config.ts';
 import type { Context } from '../src/context.ts';
@@ -14,6 +15,7 @@ import { heavyGuard } from '../src/heavy-guard.ts';
 import { runKindOf } from '../src/heavy-kind.ts';
 import { lightShape, realLightFs } from '../src/heavy-light.ts';
 import { readRuns } from '../src/heavy-runs.ts';
+import { world } from './helpers.ts';
 
 const NOW = '2026-12-31T12:00:00.000Z';
 const BIN = '/Applications/Blender.app/Contents/MacOS/Blender';
@@ -40,6 +42,13 @@ describe('guard: Blender の窓を開く起こしを止める', () => {
     'B=/Applications/Blender.app/Contents/MacOS/Blender; "$B" --python x.py',
     // heavy run の中でも、窓を開く形は judge が止める
     `roster heavy run -- ${BIN} --python x.py`,
+    // heavy run の外では --background でも止める（review-5 の指摘 1）
+    EXPORT.join(' '),
+    `timeout 600 ${EXPORT.join(' ')}`,
+    // 止めない形の後ろの起こしも見る（review-5 の指摘 2）
+    'blender --help; open -a Blender',
+    `${BIN} --version && ${BIN} x.blend`,
+    `roster heavy run -- ${EXPORT.join(' ')}; ${BIN} x.blend`,
   ])('%s を止める', command => expect(allow(command)).toBe(false));
 
   test.each([
@@ -50,6 +59,22 @@ describe('guard: Blender の窓を開く起こしを止める', () => {
     'git commit -m "blender の守り"',
     'open out/preview.png',
   ])('%s は通す', command => expect(allow(command)).toBe(true));
+
+  test('Chrome の見分けは替わらない（止めない形の後ろの Chrome も止める）', () => {
+    expect(allow('chromium --version; chromium --headless --dump-dom x')).toBe(false);
+    expect(allow('chromium --version')).toBe(true);
+  });
+
+  test('本当の guard の入口でも、--background の直起こしは素で打つ印の割り当ての内・Key の無い session で止まり、heavy run の形は通る（review-5 の指摘 1）', async () => {
+    const hook = (command: string): string => JSON.stringify({ tool_name: 'Bash', tool_input: { command } });
+    const w = world();
+    const member = { ...w.role('t-x7k2', 'file:1'), env: { ROSTER_KEY: 't-x7k2', ROSTER_ROLE: 'visual-designer' } };
+    expect((await guard(member, hook(EXPORT.join(' ')))).allow).toBe(false);
+    heavyPermit({ ...member, env: { ROSTER_ROLE: 'devops-engineer' } }, 't-x7k2', { what: 'Blender の書き出し', minutes: 30, raw: true }, () => 3);
+    expect((await guard(member, hook(EXPORT.join(' ')))).allow).toBe(false);
+    expect((await guard({ ...member, env: {} }, hook(EXPORT.join(' ')))).allow).toBe(false);
+    expect((await guard(member, hook(`roster heavy run -- ${EXPORT.join(' ')}`))).allow).toBe(true);
+  });
 
   test('止めた訳に、heavy run で流す形を出す', () => {
     const r = judge({ command: `${BIN} x.blend`, role: 'visual-designer', project: 'ai', config: { infra: own, trackers: { jira: [], github: [] } }, approvals: {}, now: new Date(NOW) });
@@ -92,6 +117,11 @@ describe('blenderShape', () => {
     [[BIN, '--python', 'x.py', '--background', '-t', '4'], '--background（-b）を'],
     [[BIN, '-b', 'a.blend', '-t', '4', '-a'], '-s と -e を書いて'],
     [[BIN, '-b', 'a.blend', '-t', '4', '-s', '1', '-e', String(BLENDER_FRAMES + 1), '-a'], `${BLENDER_FRAMES} までです`],
+    // 引数は読む順に見る（review-5 の指摘 3）
+    [[BIN, '-b', '--python', 'x.py', '-t', '4'], '--python・-f・-a より前に'],
+    [[BIN, '-b', 'a.blend', '-t', '4', '-a', '-s', '1', '-e', '10'], 'その前に -s と -e'],
+    [[BIN, '-b', '-t', '4', '--python', 'x.py', '-t', '8', '--python', 'y.py'], '1〜4'],
+    [[BIN, '-b', 'a.blend', '-t', '4', '-s', '1', '-e', '10', '-a', '-e', String(BLENDER_FRAMES + 5), '-a'], `${BLENDER_FRAMES} までです`],
   ])('%j は断る（%s）', (words, text) => expect(blenderShape(args(words)).problem).toContain(text));
 
   test.each([
@@ -102,6 +132,10 @@ describe('blenderShape', () => {
     [[BIN, '-b', 'a.blend', '-t', '4', '-f', '1'], true],
     [[BIN, '-b', 'a.blend', '-t', '4', '-s', '1', '-e', String(BLENDER_FRAMES), '-a'], true],
     [[BIN, '-b', 'a.blend', '-t', '4', '--render-output', '/tmp/x', '--python', 'x.py'], true],
+    // どれか 1 つでも render なら render（review-5 の指摘 4）
+    [[BIN, '-b', '-t', '4', '--python', 'src/render_preview.py', '--python', 'src/export.py'], true],
+    [[BIN, '-b', '-t', '4', '--python-expr', 'bpy.ops.render.render()', '--python-expr', 'print(1)'], true],
+    [[BIN, '-b', '-t', '4', '--python', 'a.py', '--python', 'b.py'], false],
   ])('%j の render は %s', (words, renders) => {
     const shape = blenderShape(args(words));
     expect(shape.problem).toBeUndefined();
@@ -182,6 +216,15 @@ describe('roster heavy run の Blender', () => {
     expect(f.lines.join('\n')).toContain('Blender の render');
   });
 
+  test('先に render する script を流す回は、前の回が割り当ての内で短く 0 で終わっていても、割り当ての外では 77（review-5 の指摘 4）', async () => {
+    const { ctx, worktree } = setup();
+    permit(ctx, ['blender']);
+    const both = [BIN, '-b', '-t', '4', '--python', 'src/render_preview.py', '--python', 'src/export_glb.py'];
+    expect(await heavyRun(ctx, both, fake(worktree).deps)).toBe(0);
+    const later = { ...ctx, now: () => new Date(Date.parse(NOW) + 40 * 60_000) };
+    expect(await heavyRun(later, both, fake(worktree).deps)).toBe(RUN_NO_PERMIT);
+  });
+
   test('種 cargo だけの割り当ての内の render は、割り当てが無いものとして断る（76）', async () => {
     const { ctx, worktree } = setup();
     permit(ctx, ['cargo']);
@@ -196,6 +239,19 @@ describe('roster heavy run の Blender', () => {
     expect(await heavyRun(ctx, [BIN, '-b', '-t', '4', '--python', 'render.py'], f.deps)).toBe(1);
     expect(f.lines.join('\n')).toContain('Blender の 1 回が 10 分を越えたので止めた');
     expect(f.lines.join('\n')).toContain('roster ask devops --what');
+    // 割り当ての内なら始まりを添える（review-5 の指摘 5）
+    expect(f.lines.join('\n')).toContain('受けた割り当ての始まり: 2026-12-31T12:00:00Z');
+  });
+
+  test('割り当ての外の短い回を止めた時は、始まりを添えない', async () => {
+    const { ctx, worktree } = setup();
+    permit(ctx, ['blender']);
+    expect(await heavyRun(ctx, EXPORT, fake(worktree).deps)).toBe(0);
+    const later = { ...ctx, now: () => new Date(Date.parse(NOW) + 40 * 60_000) };
+    const f = fake(worktree, '10 分を越えた');
+    expect(await heavyRun(later, EXPORT, f.deps)).toBe(1);
+    expect(f.lines.join('\n')).toContain('Blender の 1 回が 10 分を越えたので止めた');
+    expect(f.lines.join('\n')).not.toContain('受けた割り当ての始まり');
   });
 });
 

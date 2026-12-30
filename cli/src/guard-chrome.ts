@@ -167,8 +167,12 @@ export function chromeLaunch(command: string): ChromeLaunch | undefined {
   return appLaunch(command, CHROME_APP);
 }
 
-/** 命令がアプリを直に起こすか（chromeLaunch の見分けを、アプリの表で当てる。local-33）。 */
-export function appLaunch(command: string, app: AppSpec): ChromeLaunch | undefined {
+/**
+ * 命令がアプリを直に起こすか（chromeLaunch の見分けを、アプリの表で当てる。local-33）。
+ * stops は止める形か（既定はみな）。止めない形（Blender の --help など）は飛ばして、命令の終わりまで見る（後ろの起こしを見落とさない。review-5 の指摘 2）。
+ */
+export function appLaunch(command: string, app: AppSpec, stops: (launch: ChromeLaunch) => boolean = () => true): ChromeLaunch | undefined {
+  const hit = (launch: ChromeLaunch): ChromeLaunch | undefined => (stops(launch) ? launch : undefined);
   const raws = rawCommands(command);
   const assigned = new Map<string, string>();
   for (const raw of raws) {
@@ -189,7 +193,8 @@ export function appLaunch(command: string, app: AppSpec): ChromeLaunch | undefin
       const args = words.slice(i + 1);
       if (toolName(word) === 'open') {
         const target = openTarget(args, app);
-        if (target !== undefined) return { kind: 'open', target };
+        const open = target === undefined ? undefined : hit({ kind: 'open', target });
+        if (open !== undefined) return open;
         continue;
       }
       const variable = VARIABLE.exec(word)?.[1];
@@ -200,13 +205,15 @@ export function appLaunch(command: string, app: AppSpec): ChromeLaunch | undefin
         const named = variable === app.variable || (value !== undefined && app.names.has(toolName(value))) || (substituted(text) && app.text.test(text));
         if (named && !versionOnly(args)) {
           const tool = value !== undefined && app.names.has(toolName(value)) ? toolName(value) : (/chrome for testing/i.test(text.replaceAll('\\ ', ' ')) ? 'Google Chrome for Testing' : `$${variable}`);
-          return { kind: 'direct', tool, path: substituted(text) ? undefined : value, args };
+          const direct = hit({ kind: 'direct', tool, path: substituted(text) ? undefined : value, args });
+          if (direct !== undefined) return direct;
         }
         continue;
       }
       // splitCommands は頭の道具の path を外すので、案内に出す path は書いたままの語から拾う。
       const path = written.find(w => w.includes('/') && toolName(w) === toolName(word)) ?? word;
-      if (app.names.has(toolName(path)) && !versionOnly(args)) return { kind: 'direct', tool: toolName(path), path, args };
+      const direct = app.names.has(toolName(path)) && !versionOnly(args) ? hit({ kind: 'direct', tool: toolName(path), path, args }) : undefined;
+      if (direct !== undefined) return direct;
     }
   }
   // 頭が命令の置き換えだけの命令は、splitCommands に出ない（中の命令だけが出る）。印の残る形で見て、頭の置き換えの中の字に Chrome の名があれば止める
@@ -216,7 +223,8 @@ export function appLaunch(command: string, app: AppSpec): ChromeLaunch | undefin
     const head = words.find(w => !ASSIGNMENT.test(w)) ?? '';
     if (head !== '' && head.replaceAll(SUBSTITUTED, '') === '') {
       const args = words.slice(words.indexOf(head) + 1).map(w => w.replaceAll(SUBSTITUTED, ''));
-      if (!versionOnly(args)) return { kind: 'direct', tool: '$(…)', path: undefined, args };
+      const direct = versionOnly(args) ? undefined : hit({ kind: 'direct', tool: '$(…)', path: undefined, args });
+      if (direct !== undefined) return direct;
     }
   }
   return undefined;

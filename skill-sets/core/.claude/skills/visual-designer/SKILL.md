@@ -38,8 +38,8 @@ protocol.md の「roster を動かす環境の負荷」の「Blender」の項に
   ```sh
   roster heavy run -- /Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup --python-exit-code 1 -t 4 --python src/<script>.py -- <script への引数>
   ```
-  `--python-exit-code 1` で、script の例外を 0 でない終わりにする（落ちたのに書き出せたと読まない）。`-t` は 4 以下を必ず書く（無ければ heavy run が断る）。
-- **render（写しを描く回）は CPU の割り当ての内だけ。**render する script は名に `render` を入れる（`src/render_preview.py`。名と旗で render と読むので、名に無いと短い物として流れてしまう）。割り当ては `roster ask devops --heavy "<何を>" --minutes <分> --why "<なぜ>"` で頼み、回数（render と書き出しの回）を書く。割り当ての外で流せるのは、render の旗の無い .glb の書き出しだけで、前の回の長さを知っている時（初回は割り当ての内で流す）。
+  `--python-exit-code 1` で、script の例外を 0 でない終わりにする（落ちたのに書き出せたと読まない）。`-t` は 4 以下を、`--python` より前に必ず書く（無い・後ろなら heavy run が断る）。heavy run の外では、`--background` でも guard が止める。
+- **render（写しを描く回）は CPU の割り当ての内だけ。**render する script は名に `render` を入れる（`src/render_preview.py`。名と旗で render と読むので、名に無いと短い物として流れてしまう）。1 回に script をいくつも流すなら、どれか 1 つでも render なら render の回になる。割り当ては `roster ask devops --heavy "<何を>" --minutes <分> --why "<なぜ>"` で頼み、回数（render と書き出しの回）を書く。割り当ての外で流せるのは、render の旗の無い .glb の書き出しだけで、前の回の長さを知っている時（初回は割り当ての内で流す）。
 - 1 回の上限: 1920×1080 まで・Cycles の samples 64 まで（denoise は使ってよい）・EEVEE の samples 32 まで（script に書く）・`-a` は `-s`・`-e` を書いて 120 frame まで。1 回が 10 分を越えると heavy run が止めるので、出た 1 行で `roster ask devops` に知らせる。
 - render の割り当ての間は、GPU を使う物（`roster chrome run`・Playwright）を流さない（`--cycles-device METAL` は使ってよい）。
 

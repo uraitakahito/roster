@@ -427,7 +427,7 @@ export async function heavyRun(ctx: Context, given: string[], deps: HeavyRunDeps
   const code = r.status ?? 128 + signalNumber(r.signal);
   deps.print(`roster heavy run: ${kind} ${seconds} 秒・終了 ${r.status ?? r.signal}・load ${start.load}${seconds >= SHORT_SECONDS ? `（${SHORT_SECONDS} 秒以上: 次からこの命令は短い物でない）` : ''}`);
   if (r.stopped !== undefined && kind === 'blender') {
-    deps.print(`roster heavy run: Blender の 1 回が ${r.stopped}ので止めた（group ごと止めた）。知らせてください: roster ask devops --what ${shellQuote(`止めた: ${what}（Blender の 1 回が ${BLENDER_RUN_SECONDS / 60} 分を越えた）`)} --why "Blender の 1 回の上限（protocol.md の「roster を動かす環境の負荷」）"`);
+    deps.print(`roster heavy run: Blender の 1 回が ${r.stopped}ので止めた（group ごと止めた）。知らせてください: roster ask devops --what ${shellQuote(`止めた: ${what}（Blender の 1 回が ${BLENDER_RUN_SECONDS / 60} 分を越えた）${start.slot === undefined ? '' : `。受けた割り当ての始まり: ${start.slot}`}`)} --why "Blender の 1 回の上限（protocol.md の「roster を動かす環境の負荷」）"`);
   }
   else if (r.stopped !== undefined) deps.print(`roster heavy run: ${r.stopped}ので止めた（軽い割り当ての内の回。group ごと止めた）`);
   if (stopLoad !== undefined && mySlot !== undefined) {
