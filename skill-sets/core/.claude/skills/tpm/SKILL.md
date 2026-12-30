@@ -104,7 +104,7 @@ disable-model-invocation: true
    roster assign devops --role devops-engineer [--brief <依頼書の URL>]
    roster assign <Key> --role tech-lead --title "<短い題>" --brief <依頼書の URL> [--issue <課題管理の課題>] [--members <下げる時だけ。1〜5>]
    ```
-   - `--title` は居場所の題に付く（`SWE local-12: 計画と実装のメンバー` の形。居場所の一覧で切れないよう、全角 15 字ほどまでにする）。DevOps Engineer メンバーの Key は `devops`（題は `DevOps`）。Visual Designer メンバー（`--role visual-designer`。Blender の .glb・.pptx の基礎デザイン）は Director だけが振る（命令が断る）。作品が要る時は `roster ask director` で頼む。
+   - `--title` は居場所の題に付く（`SWE local-12: 計画と実装のメンバー` の形。居場所の一覧で切れないよう、全角 15 字ほどまでにする）。DevOps Engineer メンバーの Key は `devops`（題は `DevOps`）。Visual Designer メンバー（`--role visual-designer`。Blender の .glb・.pptx の基礎デザイン）は Director だけが振る（Director の居る組織の役。命令が断る）。部下の TPM メンバーは、作品が要る時に `roster ask director` で頼む。
    - `--issue` は課題管理の課題があるときだけ。付けると、メンバーのメッセージのたびに課題へ記録が書かれる（protocol.md の「記録」）。記録の先は Key の形で決まり（`roster hello` の「課題管理」の行）、`roster assign` が `課題の記録:` の行に出す。その Key の道具を宣言した設定が無ければ、読んだ設定を並べて止まる。Jira の課題は、メンバーが名乗った時と続きの【brief】の時に、To Do・未着手なら命令が「進行中」にする。`課題を進行中にできませんでした` と出たら（メンバーは起きている）、認証切れなら CEO に login を頼み（`roster wait ceo "acli の login" --hand`）、済んだら `roster issue start <Key>` で打ち直す。対の課題（`roster key --pair` の `local-N`）には付けない（命令が対の Jira・GitHub の Key で埋める。違う `--issue` は断る）。`roster assign` は、対の課題と対の子の課題に `外へ書く名:` の行も出す。
    - `--cwd` はメンバーを起こす folder（付けなければ、あなたを起こした folder）。信頼済みの folder にする。**下の repo をいくつも触る課題は、`--cwd` を付けずに、あなたを起こした folder で起こす**（設定を集めた repo を、みな同じ folder から触れる。`folders` で集めた外の repo（`../authzdesk` など）は、その worktree も外に置かれる）。1 つの repo で済む課題は、その repo を `--cwd` にしてよい。どちらでも、合わせた設定（課題管理・infra の守り・skill-sets）は同じに効く。`roster assign` は起こした folder を `folder:` の行に出す。
    - メンバーが動いているときに添える一言は `--note "<一言>"`。

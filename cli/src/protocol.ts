@@ -306,7 +306,7 @@ export const ROLES = {
     prompt: '/visual-designer',
     /** Software Engineer メンバーと同じ（Blender の Python で作品を作り、repo の外の folder に置く。local-33）。 */
     defaults: { model: 'claude-opus-5-5', effort: 'medium', permissionMode: 'bypassPermissions' },
-    /** 居場所の題（`Design <Key>: <短い題>`）。作品ごとの課題に 1 人で、Director だけが振る（tpm-side.ts の assertDirectorOnly）。 */
+    /** 居場所の題（`Design <Key>: <短い題>`）。作品ごとの課題に 1 人で、Director だけが振る（tpm-side.ts の assignMember が断る）。 */
     title: (key, short) => `Design ${key}: ${short}`,
     color: 'Pink',
     mark: '🎨',

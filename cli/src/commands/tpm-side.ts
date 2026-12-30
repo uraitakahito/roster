@@ -504,7 +504,7 @@ async function assignMember(ctx: Context, subjectKey: string, options: AssignOpt
   // Auditor は TPM メンバーの回し方も見るので、TPM メンバーの手では起こさない・依頼書も送らない。
   if (options.role === 'auditor' || subjectKey === AUDIT_KEY) throw new TpmError('Auditor（Key audit）は、CEO が roster audit start で起こします。roster assign では起こせません・依頼書も送れません');
   // Visual Designer メンバーは Director の班の共通のメンバーで、Director だけが作品ごとの課題に振る（local-33）。部下の TPM メンバーが打つと、その班の行になるため。
-  if (options.role === 'visual-designer' && tpmRoleOf(ctx.env) !== 'director') throw new TpmError('Visual Designer メンバー（--role visual-designer）を振れるのは Director だけです。作品が要る時は roster ask director で Director に頼んでください');
+  if (options.role === 'visual-designer' && tpmRoleOf(ctx.env) !== 'director') throw new TpmError('Visual Designer メンバー（--role visual-designer）を振れるのは Director だけです（Director の居る組織の役）。部下の TPM メンバーは、作品が要る時に roster ask director で Director に頼んでください');
   // TPM 側の行の Key（名簿の tpm・director と、行が TPM 側の役の Key）は、居場所が死んでいても上書きしない（review-5 の指摘 2）。
   // ただし、打った Director を boss に持つ部下の TPM メンバーの行（役 tpm）は、--role tpm で起こし直せる（落ちた部下の起こし直し。review-7 の指摘 3）。
   const had = readRole(ctx, subjectKey);
