@@ -124,10 +124,10 @@ export interface MemberMcp {
  * 起こすたびに、合わせた設定の mcp 欄から組む（宣言は名簿に持たせない。設定を直せば、前に振ったメンバーも次に起こす時から効く）。
  * optIn の server は、名簿に許した名（roster assign --mcp）があるメンバーにだけ渡す。宣言があれば、状態の folder に Claude Code の MCP の設定を書く。
  */
-export function memberMcp(config: Pick<RolesConfig, 'mcp'>, state: Pick<State, 'dir' | 'write'>, key: string, allowed: string[] = []): MemberMcp {
+export function memberMcp(config: Pick<RolesConfig, 'mcp'> & Partial<Pick<RolesConfig, 'mcpGuard'>>, state: Pick<State, 'dir' | 'write'>, key: string, allowed: string[] = []): MemberMcp {
   const { servers, missing } = memberServers(config.mcp, allowed);
   const file = writeMcpConfig(state, key, servers);
-  return { ...(file === undefined ? {} : { file }), deny: mcpDenies(servers, config.mcp), ...(missing.length === 0 ? {} : { missing }) };
+  return { ...(file === undefined ? {} : { file }), deny: mcpDenies(servers, config.mcp, config.mcpGuard ?? {}), ...(missing.length === 0 ? {} : { missing }) };
 }
 
 /**

@@ -58,7 +58,7 @@ const now = new Date('2026-11-20T12:00:00.000Z');
 const open: Approval = { until: '2026-11-20T12:30:00.000Z' };
 const expired: Approval = { until: '2026-11-20T11:59:59.000Z' };
 /** github を宣言した設定（guard は、1 つでもあるかだけを見る）。 */
-const githubSource: ConfigSource = { name: 'web', dir: '/w/web', file: '/w/web/.claude/roles/config.jsonc', exists: true, written: ['tracker'], config: { tracker: 'github', transport: 'herdr', infra: {}, mcp: {}, roles: {} } };
+const githubSource: ConfigSource = { name: 'web', dir: '/w/web', file: '/w/web/.claude/roles/config.jsonc', exists: true, written: ['tracker'], config: { tracker: 'github', transport: 'herdr', infra: {}, mcp: {}, mcpGuard: {}, roles: {} } };
 const ask = (command: string, role?: RoleName, approval?: Approval, tracker: 'none' | 'github' = 'none') =>
   judge({ command, role, project: 'ai', config: { infra, trackers: { jira: [], github: tracker === 'github' ? [githubSource] : [] } }, approvals: { 'aws-staging': approval, 'castlist': approval }, now });
 

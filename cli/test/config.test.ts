@@ -19,16 +19,16 @@ beforeAll(() => {
 
 describe('readRolesConfig', () => {
   test('ファイルが無ければ既定（課題管理なし・herdr・環境の宣言なし）', () => {
-    expect(readRolesConfig(join(dir, 'nope.jsonc'))).toEqual({ tracker: 'none', transport: 'herdr', infra: {}, mcp: {}, roles: {} });
+    expect(readRolesConfig(join(dir, 'nope.jsonc'))).toEqual({ tracker: 'none', transport: 'herdr', infra: {}, mcp: {}, mcpGuard: {}, roles: {} });
   });
 
   test('コメントと末尾のカンマを書いても読む', () => {
     const file = config('{\n  // 課題は GitHub の Issue に書く\n  "tracker": "github",\n  /* 連携 */ "transport": "file",\n}\n');
-    expect(readRolesConfig(file)).toEqual({ tracker: 'github', transport: 'file', infra: {}, mcp: {}, roles: {} });
+    expect(readRolesConfig(file)).toEqual({ tracker: 'github', transport: 'file', infra: {}, mcp: {}, mcpGuard: {}, roles: {} });
   });
 
   test('欄が無ければ既定', () => {
-    expect(readRolesConfig(config('{ "skill-sets": ["dependabot"] }'))).toEqual({ tracker: 'none', transport: 'herdr', infra: {}, mcp: {}, roles: {} });
+    expect(readRolesConfig(config('{ "skill-sets": ["dependabot"] }'))).toEqual({ tracker: 'none', transport: 'herdr', infra: {}, mcp: {}, mcpGuard: {}, roles: {} });
   });
 
   test('書いた道具と環境を返す', () => {
@@ -42,6 +42,7 @@ describe('readRolesConfig', () => {
       transport: 'file',
       infra: { 'apple-container': { guard: 'free', match: ['container '] }, 'aws-staging': { guard: 'ceo', match: ['aws ', 'ssh staging'] } },
       mcp: {},
+      mcpGuard: {},
       roles: {},
     });
   });
