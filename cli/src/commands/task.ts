@@ -672,7 +672,7 @@ async function pairRoster(ctx: Context): Promise<string[]> {
   const shared = allRoles(ctx).filter(r => !isTpmRole(r.role) && r.issue !== undefined && !isLocalKey(r.issue));
   const own = shared.filter(r => inOwnTeam(ctx, r));
   const issues = [...new Set(own.map(r => r.issue ?? ''))].sort();
-  const others = [...new Set(shared.filter(r => !inOwnTeam(ctx, r)).map(r => r.issue ?? ''))].sort();
+  const others = [...new Set(shared.filter(r => !inOwnTeam(ctx, r)).map(r => r.issue ?? ''))].filter(issue => !issues.includes(issue)).sort();
   const lines: string[] = [];
   for (const issue of issues) {
     try {
