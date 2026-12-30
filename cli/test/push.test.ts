@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vite
 import { gitReason, parsePushChecks, push as pushNow, PUSH_EXIT, PUSH_LOG, pushRetryable, type PushOptions, type PushRecord, type PushResult } from '../src/commands/push.ts';
 import type { Context } from '../src/context.ts';
 import { exec } from '../src/exec.ts';
-import { permitsDir } from '../src/heavy.ts';
+import { PERMITS_FILE, PERMITS_HEAD, permitsDir } from '../src/heavy.ts';
 import { readRuns } from '../src/heavy-runs.ts';
 import { type World, world } from './helpers.ts';
 import { PROCESS_TIMEOUT } from './limits.ts';
@@ -809,6 +809,24 @@ describe('重い確かめの重なりを待つ（t-7pju）', () => {
     expect(ok?.pid).toBeUndefined();
     expect(runs.ends.get(ok?.id ?? '')).toMatchObject({ type: 'end', status: 0 });
     expect(runs.ends.get(bad?.id ?? '')).toMatchObject({ status: 127 });
+  });
+
+  test('割り当ての記録に読めない行が在っても待たずに確かめを流して push し、1 行で知らせる（local-32。前は直されるまで待ち、60 分で 20 を返し、打ち直してもまた待った）', () => {
+    const r = repo([{ name: 'lint', run: PASS }, vitestCheck('test')]);
+    const w = worldOf(r);
+    mkdirSync(permitsDir(r.ctx), { recursive: true });
+    writeFileSync(join(permitsDir(r.ctx), PERMITS_FILE), `${PERMITS_HEAD}\n- 2026-12-31T01:00:00Z 〜 2026-12-31T0\n`);
+    const res = push(r.ctx, {
+      cwd: r.work,
+      load: () => 1,
+      waitSleep: () => {
+        throw new Error('待った');
+      },
+    });
+    expect(res.code).toBe(PUSH_EXIT.pushed);
+    expect(w.printed.filter(l => l.includes('読めない行'))).toEqual([expect.stringMatching(/^割り当ての記録（.*load-permits\.md）の読めない行 1 つを飛ばして読む（初めの行: - 2026-12-31T01:00:00Z 〜 2026-12-31T0）。/)]);
+    expect(r.records()[0]).toMatchObject({ result: 'pushed', waited: { seconds: 0 } });
+    expect(remoteSha(r, 'refs/heads/b')).toBe(sh(r.work, 'rev-parse', 'HEAD'));
   });
 
   test('確かめを流さない push（宣言の無い repo の --no-checks）は待たない', () => {

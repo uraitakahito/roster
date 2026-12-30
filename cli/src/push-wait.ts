@@ -5,8 +5,9 @@
 // 数えるのは「本」: 当たった process のうち、親をたどって同じ種の当たりが無い物（根）だけ。vitest の worker・cargo-clippy の下の cargo check・
 // rustup の proxy の下の toolchain の cargo は、1 本に畳む。この roster push の先祖と子孫（自分の確かめ）は数えない。
 // 割り当ての load の線（50・80）は判じない（判じるのは DevOps Engineer メンバー。protocol.md の「roster を動かす環境の負荷」）。
+import { join } from 'node:path';
 import { WRAPPERS as PREFIXES } from './guard.ts';
-import { permitOpen, type Permit, permitRow, permitStarted, readPermits } from './heavy.ts';
+import { permitOpen, type Permit, permitRow, PERMITS_FILE, permitStarted, readPermits } from './heavy.ts';
 import type { ProcRow, Procs } from './mail.ts';
 
 /** 数える種。 */
@@ -218,14 +219,19 @@ function span(ms: number): string {
   return s >= 60 ? `${Math.floor(s / 60)} 分${s % 60 === 0 ? '' : ` ${s % 60} 秒`}` : `${s} 秒`;
 }
 
+/** 読めない行を出す長さの上限（字）。 */
+const BAD_LINE_MAX = 120;
+/** 行を出す長さに切る。 */
+const clip = (line: string): string => line.length > BAD_LINE_MAX ? `${line.slice(0, BAD_LINE_MAX)}…` : line;
+
 /** load の字（小数 1 桁まで）。 */
 const loadText = (load: number): string => `${Math.round(load * 10) / 10}`;
 
 /**
  * 今、待つ訳を見る。kind は次の確かめの種（cargo・vitest でなければ undefined で、本数は数えない。ps も読まない）。
- * unread は、process を読めなかった（ps が答えない。数えは 0 本として流す）。
+ * onUnread は、process を読めなかった（ps が答えない。数えは 0 本として流す）。onBad は、割り当ての記録に読めない行が在った（飛ばして読む）。
  */
-function look(deps: PushWaitDeps, kind: HeavyKind | undefined, onUnread: () => void): Reason | undefined {
+function look(deps: PushWaitDeps, kind: HeavyKind | undefined, onUnread: () => void, onBad: (bad: string[]) => void): Reason | undefined {
   const parts: string[] = [];
   const signs: string[] = [];
   if (kind !== undefined) {
@@ -250,11 +256,9 @@ function look(deps: PushWaitDeps, kind: HeavyKind | undefined, onUnread: () => v
     parts.push(`他人の割り当て（${slots.map(p => `${p.key} の「${p.what}」${p.from} 〜 ${p.until}`).join('・')}）`);
     signs.push(...slots.map(permitRow));
   }
-  // 読めない行は、空きと読まない（heavy permit と同じ扱い）。
-  if (bad.length > 0) {
-    parts.push(`割り当ての記録の読めない行 ${bad.length} つ（印の有無を読めない。DevOps Engineer メンバーが直すまで待つ）`);
-    signs.push(...bad);
-  }
+  // 読めない行は飛ばす（待つ訳にしない。local-32）。待つ訳にすると、直されるまで、みなの push が待ちの上限まで止まり、上限で 20 を返しても打ち直しでまた止まる。
+  // 読めない行が印の付いた割り当てでも、待つのはその枠の間だけなので、飛ばして流す害は待たないことだけ（heavy permit は今までどおり、読めない行が在る間は書かない）。
+  if (bad.length > 0) onBad(bad);
   if (parts.length === 0) return undefined;
   const slotUntil = slots.length === 0 ? undefined : Math.max(...slots.map(p => Date.parse(p.until)));
   return { text: parts.join('・'), sign: signs.join('|'), ...(slotUntil === undefined ? {} : { slotUntil }) };
@@ -266,7 +270,7 @@ export type WaitResult = { kind: 'room', waitedMs: number, lines: string[] } | {
 /**
  * push 1 回の待ち。確かめ 1 つの前ごとに room を呼ぶ。待ちの上限は、push 1 回で待った長さを合わせて WAIT_LIMIT_MS。
  * 上限の時刻が、待たせている印の付いた枠のいつまでより前なら、1 度だけそのいつまでまで延ばす（60 分の枠の始まった直後の push が、
- * 先に数で待っていても、枠の終わりの前に止まらないため。続けて置かれた次の枠の分は延ばさない。review-2 の提案 2）。
+ * 先に数で待っていても、枠の終わりの前に止まらないため。続けて置かれた次の枠の分は延ばさない。review-2 の提案 2）。延ばすのは、今から長くても WAIT_LIMIT_MS まで（local-32）。
  */
 export class PushWait {
   /** 待てる残り（ms）。 */
@@ -274,6 +278,8 @@ export class PushWait {
   private extended = false;
   /** ps が読めなかったと、もう出したか。 */
   private unreadSaid = false;
+  /** 割り当ての記録の読めない行を、もう出したか。 */
+  private badSaid = false;
   /** push 1 回で待った長さ（ms）。 */
   waitedMs = 0;
   /** 出した行（記録に残す）。 */
@@ -303,9 +309,15 @@ export class PushWait {
       this.unreadSaid = true;
       this.say(`process を数えられなかった（ps が答えない）。vitest・cargo は数えずに、次の確かめ ${next} を流す（push を待たせる割り当ては見る）`);
     };
+    // 割り当ての記録の読めない行は、飛ばして読み、push 1 回に 1 度だけ数と初めの行を出す（local-32。黙って飛ばすと、印の付いた枠の書き損じに誰も気づかない）。
+    const bad = (rows: string[]): void => {
+      if (this.badSaid) return;
+      this.badSaid = true;
+      this.say(`割り当ての記録（${join(this.deps.permitsDir, PERMITS_FILE)}）の読めない行 ${rows.length} つを飛ばして読む（初めの行: ${clip(rows[0] ?? '')}）。push を待たせる印は読めた行だけで見る。DevOps Engineer メンバーに roster heavy list の「読めない行」を直してもらう`);
+    };
     const hint = timedOutBefore.length === 0 ? '' : `（前の確かめ ${timedOutBefore.join('・')} は時間切れで止めた。止めきれなかった孫は親が替わるので、その残り物を数えていることがある。ps -p <pid> で見る）`;
     const looked = (): Reason | undefined => {
-      const r = look(this.deps, kind, unread);
+      const r = look(this.deps, kind, unread, bad);
       return r === undefined || hint === '' || !r.text.startsWith('ほかの重い確かめ') ? r : { ...r, text: `${r.text}${hint}` };
     };
     let reason = looked();
@@ -317,7 +329,9 @@ export class PushWait {
     for (;;) {
       const at = this.deps.now().getTime();
       if (reason.slotUntil !== undefined && !this.extended && reason.slotUntil > at + this.budget) {
-        this.budget = reason.slotUntil - at;
+        // 延ばすのは今から長くても WAIT_LIMIT_MS（割り当ては長くても MAX_MINUTES の 60 分なので、命令が書いた枠は削らない）。手で書き違えた
+        // いつまで（年を打ち違えた行など）は読める行なので、ここで削らないと上限なしに待つ（local-32）。
+        this.budget = Math.min(reason.slotUntil - at, WAIT_LIMIT_MS);
         this.extended = true;
       }
       const left = this.budget;
