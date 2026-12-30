@@ -19,13 +19,13 @@ export interface ShotDeps {
   procs: RunProcs & { self: number }
   /** 撮りを数える共有の口（ふつうは組織の project の設定）。 */
   ports: (project: string) => number[]
-  /** 待つ（軽い枠の内で、ほかの撮り・load を待つ間。無ければ本物の眠り。local-5）。 */
+  /** 待つ（軽い割り当ての内で、ほかの撮り・load を待つ間。無ければ本物の眠り。local-5）。 */
   sleep?: (ms: number) => void
 }
 
-/** 軽い枠の内の撮りが、ほかの撮り・load を見直す間（ms）と、待つ上限（ms）。heavy run と同じ 30 秒・10 分。 */
+/** 軽い割り当ての内の撮りが、ほかの撮り・load を見直す間（ms）と、待つ上限（ms）。heavy run と同じ 30 秒・10 分。 */
 export const SHOT_RECHECK_MS = 30_000;
-/** 軽い枠の内の撮りが、ほかの撮り・load を待つ上限（ms）。 */
+/** 軽い割り当ての内の撮りが、ほかの撮り・load を待つ上限（ms）。 */
 export const SHOT_WAIT_MS = 10 * 60_000;
 
 /** 本物の眠り（撮りの命令は同期で判じるので、同期で待つ）。 */
@@ -33,7 +33,7 @@ const sleepSync = (ms: number): void => {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 };
 
-/** 数えた撮り（終わりの行を書く時に使う）。light は軽い枠の内の撮りの枠（chrome run が見張りに使う。local-5）。 */
+/** 数えた撮り（終わりの行を書く時に使う）。light は、撮りを流した軽い割り当て（chrome run が見張りに使う。local-5）。 */
 export interface Shot {
   id: string
   dir: string
@@ -102,7 +102,7 @@ export function beginShot(ctx: Context, what: string, args: string[], deps: Shot
     const retry = `${new Date(now.getTime() + RETRY_MINUTES * 60_000).toISOString().slice(0, 19)}Z`;
     const permits = readPermits(dir).permits;
     const slot = permits.find(p => p.key === key && permitStarted(p, now) && permitOpen(p, now));
-    // 軽い枠の内の撮り（local-5。Director の答え A）: start は断る（roster の外で Chrome が動き続け、同時に 1 つと 40 の止めを守れない）。
+    // 軽い割り当ての内の撮り（local-5。Director の答え A）: start は断る（roster の外で Chrome が動き続け、同時に 1 つと 40 の止めを守れない）。
     // 2 つの枠を通じて Chrome は同時に 1 つ、重なる間は起こす前に load LIGHT_LOAD 未満（どちらも待つ）。
     if (slot?.light === true) {
       if (what === 'roster chrome start') {
@@ -117,7 +117,7 @@ export function beginShot(ctx: Context, what: string, args: string[], deps: Shot
       if (partner !== undefined && load >= LIGHT_LOAD) return { rows: [], answer: { wait: `  load（1 分）${load.toFixed(2)} が、軽い割り当てを重ねる間の線（${LIGHT_LOAD}）以上（重なる割り当て: ${partner.key} の ${partner.from} から）` } };
     }
     if (slot === undefined) {
-      // 軽い枠が 2 つ重なっている間は、枠の外の撮りも起こさない（共通の DevOps の線 (2)）。
+      // 軽い割り当てが 2 つ重なっている間は、割り当ての外の撮りも起こさない（共通の DevOps の線 (2)）。
       const pair = lightPairUntil(permits, now);
       if (pair !== undefined) {
         return { rows: [], answer: { refuse: [
@@ -175,7 +175,7 @@ export function beginShot(ctx: Context, what: string, args: string[], deps: Shot
     };
     return { rows: [start], answer: { slot } };
   });
-  // 軽い枠の内で、ほかの撮りか load を待つ間は、SHOT_RECHECK_MS おきに見直して SHOT_WAIT_MS まで待つ（heavy run と同じ形）。
+  // 軽い割り当ての内で、ほかの撮りか load を待つ間は、SHOT_RECHECK_MS おきに見直して SHOT_WAIT_MS まで待つ（heavy run と同じ形）。
   const waitFrom = ctx.now().getTime();
   let answer = decide();
   let shown: string | undefined;

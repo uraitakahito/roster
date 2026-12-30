@@ -1,4 +1,4 @@
-// 軽い枠の内の回の形・出力先（heavy-light.ts）と、process group の止め方（heavy-group.ts）と、止めきれなかった回の数え（stuckAlive）（local-5）。
+// 軽い割り当ての内の回の形・出力先（heavy-light.ts）と、process group の止め方（heavy-group.ts）と、止めきれなかった回の数え（stuckAlive）（local-5）。
 // file は替えた口（LightFs）で見せ、process は動かさない（GroupOps を替える）。
 import { describe, expect, test, vi } from 'vitest';
 import { execFileSync, spawn } from 'node:child_process';
@@ -21,7 +21,7 @@ function fsOf(files: Record<string, string> = {}, links: Record<string, string> 
   return { exists: path => path in files, read: path => files[path], real, cargoHome: '/home/.cargo' };
 }
 
-describe('軽い枠の形（lightShape）', () => {
+describe('軽い割り当ての形（lightShape）', () => {
   const fs = fsOf({ '/w/a/Cargo.lock': '' });
   const cargo = (cmd: string, env: NodeJS.ProcessEnv = {}, cwd = '/w/a', f = fs) => lightShape('cargo', cmd.split(' '), env, cwd, f);
 
@@ -100,7 +100,7 @@ describe('軽い枠の形（lightShape）', () => {
     else expect(r.problem).toContain(why);
   });
 
-  test('前置き（env・timeout）は外して読み、image・script の種は軽い枠で流さない', () => {
+  test('前置き（env・timeout）は外して読み、image・script の種は軽い割り当てで流さない', () => {
     expect(lightShape('vitest', ['timeout', '60', 'npx', 'vitest', 'run', '--maxWorkers=2'], {}, '/w/a', fs)).toEqual({});
     expect(lightShape('image', ['docker', 'build', '.'], {}, '/w/a', fs).problem).toContain('cargo・vitest・playwright だけ');
   });

@@ -70,15 +70,15 @@ export interface HeavyRunDeps {
   pollMs?: number
   /** 待つ（ほかの同じ種が流れている時の数え直しの間。無ければ本物の眠り）。 */
   sleep?: (ms: number) => Promise<void>
-  /** 軽い枠の内の回を、process group で起こして見張り、止める（local-5。無ければ本物の runInGroup）。 */
+  /** 軽い割り当ての内の回を、process group で起こして見張り、止める（local-5。無ければ本物の runInGroup）。 */
   runGroup?: (argv: string[], env: NodeJS.ProcessEnv, control: RunControl) => Promise<GroupResult>
-  /** 軽い枠の判じに使う file の口（無ければ本物）。 */
+  /** 軽い割り当ての判じに使う file の口（無ければ本物）。 */
   lightFs?: LightFs
-  /** 軽い枠の内の回の見張りの間（ms。無ければ LIGHT_WATCH_MS。試験が縮める）。 */
+  /** 軽い割り当ての内の回の見張りの間（ms。無ければ LIGHT_WATCH_MS。試験が縮める）。 */
   watchMs?: number
 }
 
-/** 軽い枠の内の回の、load と枠の見張りの間（ms。plan-3 の 2 章 5）。 */
+/** 軽い割り当ての内の回の、load と割り当ての見張りの間（ms。plan-3 の 2 章 5）。 */
 export const LIGHT_WATCH_MS = 10_000;
 
 /** 時刻の字（秒まで・UTC）。 */
@@ -146,7 +146,7 @@ function busyOf(kind: RunKind, runs: Runs, now: Date, deps: HeavyRunDeps, partne
   const idle = (s: RunStart): boolean => s.kind === 'cargo' && cargoRuns(s.shape) && s.pid !== undefined && rows !== undefined
     && now.getTime() - Date.parse(s.at) >= IDLE_GRACE_MS && !compilingUnder(rows, s.pid);
   const all = runs.starts.filter(s => s.kind === kind && !mine(s) && running(s, runs, now, deps.procs) && !idle(s));
-  // 重なる相手の軽い枠（Key と始まり）に合う流れている回を 1 つ選び、その回と、ps のうちその回の pid の子孫の根だけを数えない
+  // 重なる相手の軽い割り当て（Key と始まり）に合う流れている回を 1 つ選び、その回と、ps のうちその回の pid の子孫の根だけを数えない
   // （2 つの枠でそれぞれ 1 本。止めきれなかった回は選ばない。無関係の ps の根は今どおり数える。review-3 の 6・review-4 の 3）。
   const pair = partner === undefined ? undefined : all.find(s => s.key === partner.key && s.slot === partner.from && s.light === true && (runs.ends.get(s.id)?.stuck ?? []).length === 0);
   const recorded = pair === undefined ? all : all.filter(s => s !== pair);
@@ -239,7 +239,7 @@ export async function heavyRun(ctx: Context, given: string[], deps: HeavyRunDeps
   const base = { project: basename(ctx.project), key, ...(repo === undefined ? {} : { repo }), worktree, dir, shape: shape.words.slice(walkPrefix(shape.words).at).join(' '), print };
   const runsDir = permitsDir(ctx);
   const id = randomUUID();
-  // 軽い枠の内で流す時の形と出力先（local-5）。枠が軽い時だけ当てる。
+  // 軽い割り当ての内で流す時の形と出力先（local-5）。割り当てが軽い時だけ当てる。
   const lightFs = deps.lightFs ?? realLightFs(env);
   const light = lightShape(kind, shape.words, env, deps.cwd, lightFs, shape.words !== argv);
   const realWorktree = realish(worktree, lightFs);
@@ -255,7 +255,7 @@ export async function heavyRun(ctx: Context, given: string[], deps: HeavyRunDeps
     const slot = held !== undefined && (held.kinds === undefined || held.kinds.includes(kind)) ? held : undefined;
     const offKind = held !== undefined && slot === undefined ? held : undefined;
     const use = slot === undefined ? undefined : slotUse(runs, slot, now);
-    // 軽い枠の内の回（local-5）: 形が外れれば流さない。重なる相手の枠の回（終わった回も）と worktree か出力先が同じなら流さない（review-3 の 1）。
+    // 軽い割り当ての内の回（local-5）: 形が外れれば流さない。重なる相手の割り当ての回（終わった回も）と worktree か出力先が同じなら流さない（review-3 の 1）。
     const partner = slot === undefined ? undefined : lightPartner(permits, slot, now);
     if (slot?.light === true) {
       if (light.problem !== undefined) {
@@ -299,7 +299,7 @@ export async function heavyRun(ctx: Context, given: string[], deps: HeavyRunDeps
             : `次に流せる時刻が割り当ての終わり（${slot.until}）より後なので、この割り当てではもう流せません。続けるなら、${ask}`,
         ] } };
       }
-      // 軽い枠が重なっている間は、各回の前に load が LIGHT_LOAD 未満かを見る（以上なら 10 分まで待つ。共通の DevOps の線 (3)）。50 以上の断りより先に見る（重なる間は 50 以上でも待つ。review-6 の 5）。
+      // 軽い割り当てが重なっている間は、各回の前に load が LIGHT_LOAD 未満かを見る（以上なら 10 分まで待つ。共通の DevOps の線 (3)）。50 以上の断りより先に見る（重なる間は 50 以上でも待つ。review-6 の 5）。
       if (slot.light === true && partner !== undefined && load >= LIGHT_LOAD) {
         const why = `  load（1 分）${load.toFixed(2)} が、軽い割り当てを重ねる間の線（${LIGHT_LOAD}）以上（重なる割り当て: ${partner.key} の ${partner.from} から）`;
         return { rows: [], answer: { go: false, code: RUN_BUSY, busy: why, head: `roster heavy run: 軽い割り当てが重なっていて load が線（${LIGHT_LOAD}）以上なので、${BUSY_RECHECK_MS / 1000} 秒おきに見直して待つ（${Math.round(BUSY_WAIT_MS / 60_000)} 分まで）:`, lines: [
@@ -315,7 +315,7 @@ export async function heavyRun(ctx: Context, given: string[], deps: HeavyRunDeps
       }
     }
     else {
-      // 軽い枠が 2 つ重なっている間は、枠の外の短い物を流さない（共通の DevOps の線 (2)）。
+      // 軽い割り当てが 2 つ重なっている間は、割り当ての外の短い物を流さない（共通の DevOps の線 (2)）。
       const pair = lightPairUntil(permits, now);
       if (pair !== undefined) {
         return { rows: [], answer: { go: false, code: RUN_BUSY, lines: [
@@ -398,7 +398,7 @@ export async function heavyRun(ctx: Context, given: string[], deps: HeavyRunDeps
         }
       }, deps.pollMs ?? BUILT_POLL_MS)
     : undefined;
-  // 軽い枠の内の回は、process group で起こし、LIGHT_RUN_SECONDS 秒と、重なる相手より後に始まった枠なら load LIGHT_STOP_LOAD を見張って止める
+  // 軽い割り当ての内の回は、process group で起こし、LIGHT_RUN_SECONDS 秒と、重なる相手より後に始まった割り当てなら load LIGHT_STOP_LOAD を見張って止める
   // （流す間も枠の記録を読み直し、途中で相手の枠が始まった時も後の枠かを決め直す。review-3 の 4）。
   let stopLoad: { load: number, partner: Permit } | undefined;
   const mySlot = decision.slot;

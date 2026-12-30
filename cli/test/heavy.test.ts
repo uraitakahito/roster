@@ -551,7 +551,7 @@ describe('種と回数の欄（--kind・--runs・--per30。t-mjns 段 2）', () 
   });
 });
 
-describe('軽い枠（--light。local-5）', () => {
+describe('軽い割り当て（--light。local-5）', () => {
   /** 前の版の readPermits の読み方（終わりの段が欄なら欄、印は行の終わりの字。ほかは「何を」）。 */
   const oldRead = (line: string) => {
     const body = /^- \S+ 〜 \S+ \| .*? \| .*? \| (.*)$/.exec(line)?.[1] ?? '';
@@ -562,7 +562,7 @@ describe('軽い枠（--light。local-5）', () => {
   const light = (ctx: Context, key: string, over: { start?: string, minutes?: number, kind?: string[] } = {}, load = LOAD) =>
     heavyPermit(ctx, key, { what: `${key} の試験`, minutes: over.minutes ?? 30, kind: over.kind ?? ['cargo'], light: true, ...(over.start === undefined ? {} : { start: over.start }) }, load);
 
-  test('印は「何を」と欄の間に書き、読む時は light と読む。前の版は印を「何を」の続きに読み、欄は読める（重い枠として重ねない）', () => {
+  test('印は「何を」と欄の間に書き、読む時は light と読む。前の版は印を「何を」の続きに読み、欄は読める（重い割り当てとして重ねない）', () => {
     const { ctx, file, base } = setup();
     const r = light(ctx, 't-a');
     expect(r.code).toBe(0);
@@ -578,7 +578,7 @@ describe('軽い枠（--light。local-5）', () => {
     expect(`- 2026-12-23T14:00:01Z 〜 2026-12-23T14:10:01Z | web-capture | t-b | ${old.what} | ${old.limits ?? ''}`).toBe(row);
   });
 
-  test('別の Key の軽い枠 1 つとは重ね、3 つ目と重い枠・同じ Key は待たせる', () => {
+  test('別の Key の軽い割り当て 1 つとは重ね、3 つ目と重い割り当て・同じ Key は待たせる', () => {
     const { ctx, file } = setup();
     light(ctx, 't-a');
     // 同じ秒は断る（後の枠を 1 つに決めるため）。空くのは相手の始まりの 1 秒後。
@@ -592,7 +592,7 @@ describe('軽い枠（--light。local-5）', () => {
     expect(rows(file)).toHaveLength(3);
   });
 
-  test('重い枠（種の無い枠・image の枠）とは重ねない。軽い枠を頼んでも、重い枠の後を空きに出す', () => {
+  test('重い割り当て（種の無い枠・image の割り当て）とは重ねない。軽い割り当てを頼んでも、重い割り当ての後を空きに出す', () => {
     const { ctx } = setup();
     heavyPermit(ctx, 't-a', { what: 'image', minutes: 30, kind: ['image'] }, LOAD);
     const r = light(ctx, 't-b');
@@ -600,7 +600,7 @@ describe('軽い枠（--light。local-5）', () => {
     expect(r.lines.join('\n')).toContain('2026-12-23T14:30:00Z');
   });
 
-  test('先に約束した軽い枠の始まりの前でも、重なる時刻に入れる（後から始まる枠は先に約束した方）', () => {
+  test('先に約束した軽い割り当ての始まりの前でも、重なる時刻に入れる（後から始まる割り当ては先に約束した方）', () => {
     const { ctx, base } = setup();
     light(ctx, 't-a', { start: '2026-12-23T14:10:00Z' });
     expect(light(ctx, 't-b').code).toBe(0);

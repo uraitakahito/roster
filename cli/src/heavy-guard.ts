@@ -1,8 +1,8 @@
 // guard が素で打った重い命令を止める（t-mjns の段 1 の PR 3。plan-3 の 6）。命令の単純な命令のどれかが型の表（heavy-kind.ts）に当たれば、
 // roster heavy run で打つよう止める（命令が枠・短い物・load・本数を見て流し、数を残す）。自分の Key の始まった枠に「素で打つ」印が在れば通し、
-// 流した記録に mode raw の始めの行を書く。I/O（許しの記録・repo の設定）を読むので、I/O を持たない judge には入れない（commands/infra.ts の guard() から呼ぶ）。
+// 流した記録に mode raw の始めの行を書く。I/O（割り当ての記録・repo の設定）を読むので、I/O を持たない judge には入れない（commands/infra.ts の guard() から呼ぶ）。
 // 当てるのは名簿の Key を持つメンバー（subagent の中・Codex CLI のメンバーも同じ hook）。Key の無い terminal（TPM メンバー・CEO）は heavy run が数えられないので止めない。
-// ROSTER_RAW=1 では外れない（メンバーが自分で外す旗は作らない。逃げ道は DevOps の印の枠）。
+// ROSTER_RAW=1 では外れない（メンバーが自分で外す旗は作らない。逃げ道は DevOps の印の割り当て）。
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
@@ -55,7 +55,7 @@ function mayBeScript(words: string[]): boolean {
   return name.includes('/') || name.endsWith('.sh') || SHELLS.has(basename(name));
 }
 
-/** 型に当たった単純な命令（種と語）。serve は素の trunk serve（型の表に無いが guard が止める。素で打つ印の枠では種 cargo で通す。local-5）。 */
+/** 型に当たった単純な命令（種と語）。serve は素の trunk serve（型の表に無いが guard が止める。素で打つ印の割り当てでは種 cargo で通す。local-5）。 */
 export interface HeavyHit { kind: RunKind, words: string[], serve?: true }
 
 /**
@@ -82,7 +82,7 @@ export function heavyIn(command: string, cwd: string, scripts: () => string[]): 
 
 /**
  * guard の素の重い命令の止め。通すなら undefined を返す（ほかの決まりへ続ける）。止めるなら止める判じ。
- * 「素で打つ」印の枠の内なら通し、記録に mode raw の始めの行を書く（書けなくても通す。流れている回にも長さの元にも使わない行）。
+ * 「素で打つ」印の割り当ての内なら通し、記録に mode raw の始めの行を書く（書けなくても通す。流れている回にも長さの元にも使わない行）。
  */
 export function heavyGuard(ctx: Context, command: string, cwd: string): Verdict | undefined {
   const key = keyOf(ctx.env);
@@ -109,7 +109,7 @@ export function heavyGuard(ctx: Context, command: string, cwd: string): Verdict 
       return undefined;
     }
   })();
-  // 種の欄の在る素で打つ枠で、種の外の重い命令が混じれば、素では通さず今の止めの訳を出す（heavy run が短い物の線で判じる。review-17 の提案 2）。
+  // 種の欄の在る素で打つ割り当てで、種の外の重い命令が混じれば、素では通さず今の止めの訳を出す（heavy run が短い物の線で判じる。review-17 の提案 2）。
   const fits = raw !== undefined && (raw.kinds === undefined || all.kinds.every(k => raw.kinds?.includes(k) === true));
   if (raw !== undefined && fits) {
     const role = roleOf(ctx.env);

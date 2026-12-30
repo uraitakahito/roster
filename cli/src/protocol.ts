@@ -408,20 +408,21 @@ export type WaitKind = keyof typeof WAIT;
 
 /** CPU負荷が高い試し（前の名「重い試し」）の、字の中の名（protocol.md の「roster を動かす環境の負荷」。t-9eh8）。 */
 export const HEAVY_TRIAL = 'CPU負荷が高い試し';
-/** CPU負荷が高い試しの許し・待ちの字の、CEO の手の欄。許すかを判じるのは DevOps Engineer メンバーなので、いつもこの字（t-9eh8）。 */
+/** CPU負荷が高い試しの割り当て・待ちの字の、CEO の手の欄。割り当てるかを判じるのは DevOps Engineer メンバーなので、いつもこの字（t-9eh8）。 */
 export const HEAVY_NO_CEO = 'CEO の手: 要りません（判じるのは DevOps）';
 /**
- * CPU負荷が高い試しの許し待ちの、状態の字の頭（t-9eh8）。返事待ちは TPM メンバーの答え待ちなので `回答待ち(TPM): ` の後に付き、
+ * CPU負荷が高い試しの割り当て待ちの、状態の字の頭（t-9eh8）。返事待ちは TPM メンバーの答え待ちなので `回答待ち(TPM): ` の後に付き、
  * 答えの後の待ち（順番待ち・環境が混んでいる）は誰の答えも待たないので頭に立つ（待ちの種類は other で送られる。castlist の種類は増やさない）。
  * lightboard がこの頭を読んで印を出す（crates/core の permit_wait。lightboard の t-9eh8 の PR で足す）。替える時は、lightboard の解きも揃える。
+ * 前の頭は「許し待ち（…）」（local-8 の段 2 まで）。lightboard は 1.31.2 から新旧の両方を読む。
  */
 export const HEAVY_WAIT = {
   /** 頼んで、DevOps Engineer メンバーの答えを待つ。 */
-  asked: '許し待ち（返事待ち）',
-  /** 前の枠と重なり、その後に頼み直す。 */
-  queue: '許し待ち（順番待ち）',
+  asked: '割り当て待ち（返事待ち）',
+  /** 前の割り当てと重なり、その後に頼み直す。 */
+  queue: '割り当て待ち（順番待ち）',
   /** load が線の上で、その後に頼み直す。 */
-  load: '許し待ち（環境が混んでいる）',
+  load: '割り当て待ち（環境が混んでいる）',
 } as const;
 
 /** 【done】の後の待ち。 */

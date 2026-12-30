@@ -49,7 +49,7 @@ export function heavyPermit(ctx: Context, key: string, options: { what: string, 
   const limits = limitsOf(options);
   const light = options.light === true;
   if (light) {
-    // 軽い枠は、種を書いた枠に限り、種は LIGHT_KINDS だけ（共通の DevOps の線 (1)。撮りは種に足さない: Director の答え）。素で打つ印・push を待たせる印とは並べない。
+    // 軽い割り当ては、種を書いた割り当てに限り、種は LIGHT_KINDS だけ（共通の DevOps の線 (1)。撮りは種に足さない: Director の答え）。素で打つ印・push を待たせる印とは並べない。
     if (limits.kinds === undefined) throw new TpmError(`--light には --kind が要ります（${LIGHT_KINDS.join('・')} のどれか。種を書かない割り当ては重い割り当てで、ほかの割り当てと重ねない）`);
     const heavy = limits.kinds.filter(k => !(LIGHT_KINDS as readonly string[]).includes(k));
     if (heavy.length > 0) throw new TpmError(`--light の種は ${LIGHT_KINDS.join('・')} だけです（${heavy.join('・')} は重い割り当てで頼む）`);
@@ -200,7 +200,7 @@ function remove(ctx: Context, removal: Removal, key: string, fromText: string): 
 
 /**
  * 流した重い命令の記録を読む（`roster heavy runs [--key <Key>] [--since <分>] [--slot <始まり>] [--json]`。t-mjns）。読むだけで、誰でも打てる。
- * DevOps Engineer メンバーが許しの内かを判じる時と、メンバーが【done】・結果のページに流した数を書く時に読む（人の手の数えを道具へ移す。roster#758）。
+ * DevOps Engineer メンバーが割り当ての内かを判じる時と、メンバーが【done】・結果のページに流した数を書く時に読む（人の手の数えを道具へ移す。roster#758）。
  * 既定は今から 60 分前より後の回。--slot は、その始まりの枠の内の回だけ（--since は見ない）。
  */
 export function heavyRuns(ctx: Context, options: { key?: string, since?: number, slot?: string, json?: boolean }, procs: RunProcs = { ...realProcs, group: groupMembers }): string[] {

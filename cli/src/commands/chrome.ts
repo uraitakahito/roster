@@ -38,7 +38,7 @@ export interface ChromeOps {
   /** 前で動かし、終わるか timeoutMs を過ぎるまで待つ。過ぎたら止めて timedOut。 */
   run(exe: string, args: string[], timeoutMs: number): { status: number, stdout: string, stderr: string, timedOut: boolean }
   /**
-   * 軽い枠の内の撮り（local-5）: process group で起こし、everyMs おきに check を呼び、訳が返るか timeoutMs を越えれば group ごと止める
+   * 軽い割り当ての内の撮り（local-5）: process group で起こし、everyMs おきに check を呼び、訳が返るか timeoutMs を越えれば group ごと止める
    * （heavy-group.ts の runInGroup。stopped に訳、stuck に止めきれなかった process）。無ければ run で撮る（見張らない。試験の替えの口）。
    */
   runWatched?(exe: string, args: string[], timeoutMs: number, control: { everyMs: number, check: () => string | undefined }): Promise<{ status: number, stdout: string, stderr: string, stopped?: string, stuck: StuckProc[] }>
@@ -242,10 +242,10 @@ export async function chromeRun(ctx: Context, args: string[], options: ChromeOpt
   }
 }
 
-/** 軽い枠の内の撮りの見張りの間（ms。heavy run と同じ）。 */
+/** 軽い割り当ての内の撮りの見張りの間（ms。heavy run と同じ）。 */
 export const LIGHT_SHOT_WATCH_MS = 10_000;
 
-/** chromeRun の中身（撮りの数えの内側）。light は軽い枠の内の撮り（1 回 LIGHT_RUN_SECONDS 秒まで・後の枠なら load 40 で止める。local-5）。 */
+/** chromeRun の中身（撮りの数えの内側）。light は軽い割り当ての内の撮り（1 回 LIGHT_RUN_SECONDS 秒まで・後の枠なら load 40 で止める。local-5）。 */
 async function runChrome(ctx: Context, args: string[], options: ChromeOptions, ops: ChromeOps, light?: { slot: Permit, dir: string, load: () => number }): Promise<{ status: number, stdout: string, stderr: string, stopped?: string, stuck?: StuckProc[] }> {
   const { exe, profile, own, full } = prepare(ctx, args, options, ops);
   try {

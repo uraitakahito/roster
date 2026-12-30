@@ -1,4 +1,4 @@
-// 軽い枠の内の回を、process group ごと起こし・見張り・止める（local-5。plan-3 の 2 章 6・8）。heavy run と roster chrome run が使う。
+// 軽い割り当ての内の回を、process group ごと起こし・見張り・止める（local-5。plan-3 の 2 章 6・8）。heavy run と roster chrome run が使う。
 // 直の子だけが先に終わり、pnpm・shell・Chrome の helper が残ると、終わりの行の後にほかの回を通しうるので、止める時は group ごと SIGTERM を送り、
 // TERM_WAIT_MS 待って残れば SIGKILL を送り、KILL_WAIT_MS 待っても残った pid は「止めきれない」として返す（記録の回は、それが居る間流れていると読む）。
 // 子が自分で終わった時も、group に残りが居れば同じ止め方で片付ける。group の照会が読めない時は、残りを確かめられない印（group）を返す。
