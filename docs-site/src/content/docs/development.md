@@ -16,7 +16,7 @@ pnpm run doccheck    # コメントの抜け（TypeDoc。ページは作らな�
 pnpm test            # Vitest
 ```
 
-build は無い。`cli/bin/roster` は `cli/src/cli.ts` を node で直に動かす（Node が型を消して動かす）ので、main を pull すれば、次に `roster` を実行した時から変更が反映される。そのため `cli/src/` には消せる型だけを書き、import の先は `.ts` と書く（`cli/tsconfig.json` の `erasableSyntaxOnly`・`allowImportingTsExtensions`）。GitHub Actions でも上と同じ順に流す（`.github/workflows/test.yml`）。
+build は無い。`cli/bin/roster` は `cli/src/cli.ts` を node で直に動かす（Node が型を消して動かす）ので、main を pull すれば、次に `roster` を実行した時から変更が反映される。そのため `cli/src/` には消せる型だけを書き、import の先は `.ts` と書く（`cli/tsconfig.json` の `erasableSyntaxOnly`・`allowImportingTsExtensions`）。GitHub Actions では、型・lint・doccheck を `lint` の job、試験を `test` の job に分けて、並べて流す（`.github/workflows/test.yml`）。
 
 workflow のどの job にも、時間の上限（`timeout-minutes`）を付ける。付けないと、runner が固まった job は落ちず、GitHub の既定の 6 時間まで「動いている」と出続ける。値は、ふだんの長さに余裕を足して決める。step でなく job に付ける（step の上限は runner が数えるので、runner ごと固まると効かない）。
 
@@ -258,7 +258,7 @@ main への push のたびに https://uraitakahito.github.io/roster/ に出す�
 
 <figure data-archify="ci"></figure>
 
-図: PR では `test.yml`（試験）と `site.yml`（check・format:check。公開しない）が動き、CI が緑なら main に merge する。main では `test.yml` と `docs.yml`（check → upload-pages-artifact）が動き、`docs.yml` の後に `deploy-pages` が uraitakahito.github.io/roster/ に出す。
+図: PR では `test.yml`（job は 3 つ: 型・lint・doccheck の `lint`、試験の `test`、生成の検査の `gen`。並べて流す）と `site.yml`（check・format:check。公開しない）が動き、CI が緑なら main に merge する。main では `test.yml` と `docs.yml`（check → upload-pages-artifact）が動き、`docs.yml` の後に `deploy-pages` が uraitakahito.github.io/roster/ に出す。
 
 `deploy-pages` は、上げた直後の artifact を「0 個」と見て落ちることがある（上げた物が一覧に出るまでの遅れ）。`docs.yml` は落ちても job を止めず、30 秒おいて同じ回の中で 1 度だけやり直す。それでも落ちたら job は赤になる。そのときは `gh workflow run docs.yml --ref main` で新しい回を流す。落ちた回の `gh run rerun` は、前の試みの artifact が残って同じ名の物が 2 つになり、また落ちる。merge したメンバーは main の回が通ったかを見て、落ちていれば【merged】に書く（`/software-engineer` の 2）。
 

@@ -9,10 +9,11 @@ defaults:
   run:
     working-directory: cli
 jobs:
-  test:
+  # 型・lint・doccheck は、試験（test）と別の job で並べて流す（local-28。1 つの job で順に流すと、試験の前に 45 秒ほど掛かり、
+  # PR の CI と merge の後の main の workflow の長さを決めていた）。job の名 test は替えない（たまに落ちる試験の印は workflow と job の名で照らす）。
+  lint:
     runs-on: ubuntu-latest
-    # ふだんは 2 分ほど。runner が黙って固まった job を、既定の 6 時間は待たない。
-    # 上限は step でなく job に付ける: step の上限は runner が数えるので、runner ごと固まると効かない。
+    # ふだんは 1 分あまり。上限を付ける訳は test と同じ。
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
@@ -28,6 +29,22 @@ jobs:
       - run: pnpm run typecheck
       - run: pnpm run lint
       - run: pnpm run doccheck
+  test:
+    runs-on: ubuntu-latest
+    # ふだんは 1 分半ほど。runner が黙って固まった job を、既定の 6 時間は待たない。
+    # 上限は step でなく job に付ける: step の上限は runner が数えるので、runner ごと固まると効かない。
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: cli/package.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+          cache-dependency-path: cli/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
       # 試験の一時の物（world() の state・ページ・git の場所）は RAM の上（tmpfs の /dev/shm）に置く（t-8xns。台帳 #1358）。
       # disk に置いた回（run 48902803660）に、子の process を起こさない試験 3 つが数秒の間だけ止まり、5 秒の限りを越えて落ちた。
       # 3 つは 1 試験で 113〜242 回 file を書き、時間の多くが fs の呼び出しなので、disk の書き込みの詰まりと見立てた（見立てで、
