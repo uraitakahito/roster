@@ -97,7 +97,7 @@ export function isTrunkServe(words: string[]): boolean {
 }
 
 /** trunk serve を止める訳（guard と heavy run が出す。DevOps の判じの字。local-5）。 */
-export const TRUNK_SERVE_REASON = '素の trunk serve は流しません（型の表に入れていない。DevOps Engineer メンバーの判じ）。枠の内で trunk build を roster heavy run で流し、出来た dist を別の静かな server で見てください。serve が要るなら roster ask devops で枠を頼んでください（DevOps Engineer メンバーが「素で打つ」印の枠を置く。protocol.md の「roster を動かす環境の負荷」）';
+export const TRUNK_SERVE_REASON = '素の trunk serve は流しません（型の表に入れていない。DevOps Engineer メンバーの判じ）。CPU の割り当ての内で trunk build を roster heavy run で流し、出来た dist を別の静かな server で見てください。serve が要るなら roster ask devops で割り当てを頼んでください（DevOps Engineer メンバーが「素で打つ」印の割り当てを置く。protocol.md の「roster を動かす環境の負荷」）';
 
 /** bin の名と、その後ろの語から、型の種を決める（`vitest …`・`playwright test …`）。 */
 function binKind(name: string, rest: string[]): RunKind | undefined {

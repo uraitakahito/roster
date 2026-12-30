@@ -1351,18 +1351,18 @@ export interface AskDevopsOptions {
  * --heavy は CPU負荷が高い試しの許しの頼み: 本文を決まった形（何を・長さ・待つ間に止まる物）で作り、状態を許し待ち（返事待ち）にする（t-9eh8）。
  */
 export async function askDevops(ctx: Context, options: AskDevopsOptions): Promise<string[]> {
-  if ((options.what === undefined) === (options.heavy === undefined)) throw new TpmError('--what か --heavy のどちらか 1 つを書いてください（CPU負荷が高い試しの許しの頼みは --heavy）');
+  if ((options.what === undefined) === (options.heavy === undefined)) throw new TpmError('--what か --heavy のどちらか 1 つを書いてください（CPU の割り当てを頼むのは --heavy）');
   const checked = refuseOneway({ command: 'roster ask devops', heading: 'ask-devops', fields: [options.what, options.heavy, options.why], advice: DEVOPS_ADVICE, needsReply: options.needsReply });
   const urgent = `／急ぎ: ${options.urgent ? 'はい' : 'いいえ'}`;
   if (options.heavy === undefined) {
-    if (options.minutes !== undefined || options.stops !== undefined) throw new TpmError('--minutes・--stops は --heavy（CPU負荷が高い試しの許しの頼み）に付けます');
+    if (options.minutes !== undefined || options.stops !== undefined) throw new TpmError('--minutes・--stops は --heavy（CPU の割り当ての頼み）に付けます');
     const self = await sender(ctx);
     return [await toTpm(ctx, self, 'ask-devops', `何を: ${options.what}／なぜ: ${options.why}${urgent}`), ...checked];
   }
   const heavy = options.heavy.trim();
   if (heavy === '' || /[\r\n]/.test(heavy)) throw new TpmError('--heavy に、何を流すかを 1 行で書いてください');
   const minutes = options.minutes;
-  if (minutes === undefined || !Number.isInteger(minutes) || minutes < 1 || minutes > MAX_MINUTES) throw new TpmError(`--heavy には --minutes（流す長さの見込み。1〜${MAX_MINUTES} の整数の分）を付けてください（許しは長くても ${MAX_MINUTES} 分。越えるなら分けて頼む）`);
+  if (minutes === undefined || !Number.isInteger(minutes) || minutes < 1 || minutes > MAX_MINUTES) throw new TpmError(`--heavy には --minutes（流す長さの見込み。1〜${MAX_MINUTES} の整数の分）を付けてください（割り当ては長くても ${MAX_MINUTES} 分。越えるなら分けて頼む）`);
   const stops = options.stops?.trim() || '無し';
   const self = await sender(ctx);
   const body = `何を: ${HEAVY_TRIAL}: ${heavy}／長さ: ${minutes} 分ほど／待つ間に止まる物: ${stops}／なぜ: ${options.why}${urgent}`;

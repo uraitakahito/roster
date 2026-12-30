@@ -298,7 +298,7 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
       const method = methodOf(options);
       watched(await ship(createContext(), url, { ...(options.timeout === undefined ? {} : { timeout: Number(options.timeout) }), ...(method === undefined ? {} : { method }), ...(options.notMine === undefined ? {} : { notMine: options.notMine }) }));
     });
-  program.command('push').description('repo に宣言した確かめ（push する commit の .claude/roles/config.jsonc の push の欄。branch が一覧を変えていれば、main と分かれた所からの差を出す）をみな流し、みな通った時だけ、確かめた commit を origin の同じ名の branch へ push する。確かめの受ける CARGO_TARGET_DIR が worktree の外を指す時は、外を指す初めの確かめの直前（待ちの後）に追われた file（submodule の中も）をみな touch する（共有の target の作り済みを使わせないため）。確かめ 1 つの前ごとに、ほかの vitest・cargo が 2 本以上か、push を待たせる印の付いた他人の枠が始まっていれば、30 秒おきに数え直して待つ（待つ行は 1 行ずつ出す。待ちは合わせて 60 分まで）（裏で起こして手を止める。終了コード: 0 push した・10 確かめが落ちた・1 断った・2 git fetch か git push が落ちた（fetch なら確かめは流していない）・20 待ちの上限を過ぎた（push していない。打ち直す））')
+  program.command('push').description('repo に宣言した確かめ（push する commit の .claude/roles/config.jsonc の push の欄。branch が一覧を変えていれば、main と分かれた所からの差を出す）をみな流し、みな通った時だけ、確かめた commit を origin の同じ名の branch へ push する。確かめの受ける CARGO_TARGET_DIR が worktree の外を指す時は、外を指す初めの確かめの直前（待ちの後）に追われた file（submodule の中も）をみな touch する（共有の target の作り済みを使わせないため）。確かめ 1 つの前ごとに、ほかの vitest・cargo が 2 本以上か、push を待たせる印の付いた他人の割り当てが始まっていれば、30 秒おきに数え直して待つ（待つ行は 1 行ずつ出す。待ちは合わせて 60 分まで）（裏で起こして手を止める。終了コード: 0 push した・10 確かめが落ちた・1 断った・2 git fetch か git push が落ちた（fetch なら確かめは流していない）・20 待ちの上限を過ぎた（push していない。打ち直す））')
     .option('--tag <tag>', 'release の tag を push する（確かめは流さない。tag の commit が origin の既定の branch に在る時だけ）')
     .option('--force-with-lease', 'rebase した branch を、remote が動いていない時だけ上書きする（--force は受けない）')
     .option('--no-checks <訳>', 'push する commit に確かめの宣言が無い時に、確かめを流さずに push する訳（push する commit に宣言があれば断る。宣言が足される前に切った branch も断る。メンバーは自分で付けず、roster ask tpm で聞く）')
@@ -385,42 +385,42 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
       process.exitCode = r.code;
     });
 
-  const heavy = program.command('heavy').description('CPU負荷が高い試しの許し（roster を動かす環境に 1 つの記録を、鍵の中で読み書きする。同時に 1 人。軽い枠（--light）だけは 2 つまで重ねてよい）');
-  heavy.command('permit <key>').description('DevOps Engineer メンバーが、メンバーのCPU負荷が高い試しを許す行を書く（時刻の重なる許しが在れば書かない。ただし --light の軽い枠は、別の Key の軽い枠 1 つと load 20 未満なら重ねて書く。先の枠も約束できる。頭の「答え:」の行を【done】に写す。終了コード: 0 許した／10 待たせる／1 書けない）')
+  const heavy = program.command('heavy').description('CPU の割り当て（CPU負荷が高い試しのため。前の名「許しの枠」。roster を動かす環境に 1 つの記録を、鍵の中で読み書きする。同時に 1 人。軽い割り当て（--light）だけは 2 つまで重ねてよい）');
+  heavy.command('permit <key>').description('DevOps Engineer メンバーが、メンバーのCPU負荷が高い試しに CPU を割り当てる行を書く（時刻の重なる割り当てが在れば書かない。ただし --light の軽い割り当ては、別の Key の軽い割り当て 1 つと load 20 未満なら重ねて書く。先の割り当ても約束できる。頭の「答え:」の行を【done】に写す。終了コード: 0 割り当てた／10 待たせる／1 書けない）')
     .requiredOption('--what <何を>', '何を流すか（1 行）')
-    .requiredOption('--minutes <分>', '許す長さ（分。1〜60）')
-    .option('--start <始まり>', '先の枠を約束する時の、枠の始まり（UTC。例 2026-12-23T14:00:00Z。無ければ今から）')
-    .option('--raw', '素で打つ印を付ける（枠の間、guard はこのメンバーが素で打った重い命令を止めない。roster heavy run が落ちて流せない時の逃げ道。流した物は記録に残る）')
-    .option('--holds-pushes', 'push を待たせる印を付ける（枠が始まってから終わるまで、ほかのメンバーの roster push は確かめを流さずに待つ。e2e 一式など、push を止めるべき枠に付ける。早く終えたら heavy end で消す）')
-    .option('--light', '軽い枠の印を付ける（--kind が要り、種は cargo・vitest・playwright だけ。別の Key の軽い枠 1 つと重ねてよい。--raw・--holds-pushes とは並べない）')
-    .option('--kind <種>', '枠の内として流してよい種（cargo・vitest・playwright・image・script。container は image と読む。繰り返すか , で並べる。無ければ種を問わない。外の種は、枠が無いものとして短い物の線で判じる）', (value: string, list: string[] = []) => [...list, ...value.split(',')])
-    .option('--runs <回>', '枠の内の全部の回の上限（1〜99。打ち直し・落ちた回を含む。使い切ったら roster heavy run が 76 で断る）')
+    .requiredOption('--minutes <分>', '割り当てる長さ（分。1〜60）')
+    .option('--start <始まり>', '先の割り当てを約束する時の、割り当ての始まり（UTC。例 2026-12-23T14:00:00Z。無ければ今から）')
+    .option('--raw', '素で打つ印を付ける（割り当ての間、guard はこのメンバーが素で打った重い命令を止めない。roster heavy run が落ちて流せない時の逃げ道。流した物は記録に残る）')
+    .option('--holds-pushes', 'push を待たせる印を付ける（割り当てが始まってから終わるまで、ほかのメンバーの roster push は確かめを流さずに待つ。e2e 一式など、push を止めるべき割り当てに付ける。早く終えたら heavy end で消す）')
+    .option('--light', '軽い割り当ての印を付ける（--kind が要り、種は cargo・vitest・playwright だけ。別の Key の軽い割り当て 1 つと重ねてよい。--raw・--holds-pushes とは並べない）')
+    .option('--kind <種>', '割り当ての内として流してよい種（cargo・vitest・playwright・image・script。container は image と読む。繰り返すか , で並べる。無ければ種を問わない。外の種は、割り当てが無いものとして短い物の線で判じる）', (value: string, list: string[] = []) => [...list, ...value.split(',')])
+    .option('--runs <回>', '割り当ての内の全部の回の上限（1〜99。打ち直し・落ちた回を含む。使い切ったら roster heavy run が 76 で断る）')
     .option('--per30 <回>', '流す時刻から 30 分さかのぼる窓の内の回の上限（1〜99・--runs 以下。使い切ったら 76 で断り、次に流せる時刻を出す）')
     .action((key: string, options: { what: string, minutes: string, start?: string, holdsPushes?: boolean, raw?: boolean, light?: boolean, kind?: string[], runs?: string, per30?: string }) => {
       const r = heavyPermit(createContext(), key, { ...options, minutes: Number(options.minutes) });
       print(r.lines);
       process.exitCode = r.code;
     });
-  heavy.command('run <command...>').description(`手で流す重い命令（cargo の build を伴う命令・vitest・playwright test・image の build・設定に並べた script）を、メンバーの側の線（自分の枠の内なら load ${LOAD_LIMIT} 未満、枠の外なら短い物。どちらもほかの同じ種が流れていない。軽い枠が重なる間は相手の枠と 1 本ずつで、各回の前に load 20 未満・1 回 5 分まで）に当ててから流し、流した物を記録に残す（roster heavy run -- <命令>。終了コード: 子の物／${RUN_BUSY} ほかの同じ種か load で断った／${RUN_SPENT} 枠の回数を使い切った・枠と種が合わず短い物でもないので断った／${RUN_NO_PERMIT} 枠が無く短い物でないので断った／1 受けない形。1 分を越えそうなら run_in_background で）`)
+  heavy.command('run <command...>').description(`手で流す重い命令（cargo の build を伴う命令・vitest・playwright test・image の build・設定に並べた script）を、メンバーの側の線（自分の割り当ての内なら load ${LOAD_LIMIT} 未満、割り当ての外なら短い物。どちらもほかの同じ種が流れていない。軽い割り当てが重なる間は相手の割り当てと 1 本ずつで、各回の前に load 20 未満・1 回 5 分まで）に当ててから流し、流した物を記録に残す（roster heavy run -- <命令>。終了コード: 子の物／${RUN_BUSY} ほかの同じ種か load で断った／${RUN_SPENT} 割り当ての回数を使い切った・割り当てと種が合わず短い物でもないので断った／${RUN_NO_PERMIT} 割り当てが無く短い物でないので断った／1 受けない形。1 分を越えそうなら run_in_background で）`)
     .action(async (command: string[]) => {
       process.exitCode = await heavyRun(createContext(), command, { load: realHeavyLoad, procs: { ...realProcs, group: groupMembers }, run: realRun, cwd: process.cwd(), gitRoot: realGitRoot, repoOf: realRepoOf, print: line => process.stdout.write(`${line}\n`) });
     });
-  heavy.command('runs').description('roster heavy run が流した記録を、Key ごとに読む（種・長さ・終了・流す前の load・枠の始まりと、枠ごと・短い物の数。読むだけ。既定は 60 分の内）')
+  heavy.command('runs').description('roster heavy run が流した記録を、Key ごとに読む（種・長さ・終了・流す前の load・割り当ての始まりと、割り当てごと・短い物の数。読むだけ。既定は 60 分の内）')
     .option('--key <Key>', 'この Key の回だけ')
     .option('--since <分>', '何分前からの回か（既定 60）')
-    .option('--slot <始まり>', 'この始まりの枠の内の回だけ（UTC。--since は見ない）')
+    .option('--slot <始まり>', 'この始まりの割り当ての内の回だけ（UTC。--since は見ない）')
     .option('--json', '1 回を 1 行の JSON で出す')
     .action((options: { key?: string, since?: string, slot?: string, json?: boolean }) => print(heavyRuns(createContext(), { ...(options.key === undefined ? {} : { key: options.key }), ...(options.slot === undefined ? {} : { slot: options.slot }), ...(options.json === true ? { json: true } : {}), ...(options.since === undefined ? {} : { since: Number(options.since) }) })));
   heavy.command('hold <key>').description('DevOps Engineer メンバーが、load が高くて待たせる時の「答え:」の行を作る（記録は書かない。待たせるかは DevOps Engineer メンバーが判じる）')
     .requiredOption('--what <何を>', '何を流す頼みか（1 行）')
     .requiredOption('--until <時刻>', '頼み直してよくなる時刻（UTC。例 2026-12-23T14:00:00Z）')
     .action((key: string, options: { what: string, until: string }) => print(heavyHold(createContext(), key, options)));
-  heavy.command('list').description('過ぎていない許しと、今の 1 分の load を出す（読むだけ）').action(() => print(heavyList(createContext())));
-  heavy.command('end <key>').description('DevOps Engineer メンバーが、メンバーの許しの行を消す（流すメンバーが早く止めた時。Key と始まりの両方が合う、始まった枠だけ）')
-    .requiredOption('--from <始まり>', '消す枠の始まり（UTC。許した時に命令が出し、答えと「止めた」の知らせに添えられた時刻）')
+  heavy.command('list').description('過ぎていない割り当てと、今の 1 分の load を出す（読むだけ）').action(() => print(heavyList(createContext())));
+  heavy.command('end <key>').description('DevOps Engineer メンバーが、メンバーの割り当ての行を消す（流すメンバーが早く止めた時。Key と始まりの両方が合う、始まった割り当てだけ）')
+    .requiredOption('--from <始まり>', '消す割り当ての始まり（UTC。割り当てた時に命令が出し、答えと「止めた」の知らせに添えられた時刻）')
     .action((key: string, options: { from: string }) => print(heavyEnd(createContext(), key, options)));
-  heavy.command('cancel <key>').description('DevOps Engineer メンバーが、約束した先の枠を取り消す（Key と始まりの両方が合う、始まる前の枠だけ）')
-    .requiredOption('--from <始まり>', '取り消す枠の始まり（UTC。約束した時に命令が出した時刻）')
+  heavy.command('cancel <key>').description('DevOps Engineer メンバーが、約束した先の割り当てを取り消す（Key と始まりの両方が合う、始まる前の割り当てだけ）')
+    .requiredOption('--from <始まり>', '取り消す割り当ての始まり（UTC。約束した時に命令が出した時刻）')
     .action((key: string, options: { from: string }) => print(heavyCancel(createContext(), key, options)));
   const infra = program.command('infra').description('インフラの環境の宣言と承認');
   infra.command('list').description('環境・手続き・承認を出す').action(() => print(infraList(createContext())));
