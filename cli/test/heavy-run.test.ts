@@ -543,5 +543,6 @@ describe('線の値と protocol.md の字（持ち主は DevOps。替える時�
     [`${SHORT_LOAD} 以上なら流さない`],
     [`${LOAD_LIMIT} 以上なら許さない・始めない`],
     [`同時に ${HAND_LIMIT} 本まで`],
+    [`${BUSY_RECHECK_MS / 1000} 秒おきに数え直して ${BUSY_WAIT_MS / 60_000} 分まで待ち`],
   ])('protocol.md に「%s」がある', text => expect(protocol).toContain(text));
 });

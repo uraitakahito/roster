@@ -2852,11 +2852,14 @@ describe('環境の持ち主（t-sgnw の段 3: 持ち主でない DevOps を断
     const builder = { guard: 'tpm', match: ['--name fake-builder', 'container builder stop'], owner: 'ai' };
     const web = world({ infra: { builder } }, {}, {}, { name: 'web-capture', stateHome });
     mkdirSync(join(web.tpm.state.dir, 'roles'), { recursive: true });
-    expect((await guard(devops(web), hook('container build -t x .'))).allow).toBe(true);
+    // 素の container build は heavyGuard が roster heavy run へ寄せる（t-mjns の段 1 の PR 3）。heavy run の中の命令も、持ち主の決まりで見る。
+    expect((await guard(devops(web), hook('roster heavy run -- container build -t x .'))).allow).toBe(true);
+    expect(await stopped(web, 'roster heavy run -- container build -m 4g -t x .')).toContain('環境 builder の持ち主は ai の project です');
     expect(await stopped(web, 'container build -m 4g -t x .')).toContain('環境 builder の持ち主は ai の project です');
     expect(await stopped(web, 'container builder stop')).toContain('環境 builder の持ち主は ai の project です');
     const swe = { ...web.role('t-x7k2', 'file:2'), env: { ...web.role('t-x7k2', 'file:2').env, ROSTER_KEY: 't-x7k2', ROSTER_ROLE: 'software-engineer' } };
-    expect((await guard(swe, hook('container build -t x .'))).allow).toBe(true);
+    expect((await guard(swe, hook('roster heavy run -- container build -t x .'))).allow).toBe(true);
+    expect((await guard(swe, hook('container build -t x .'))).allow).toBe(false);
     expect((await guard(swe, hook('container run --rm --name t-x7k2-try alpine true'))).allow).toBe(true);
     expect(hits(web)).toEqual([]);
   });

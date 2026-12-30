@@ -178,7 +178,7 @@ describe('roster guard: レビューのメンバーの命令の記録（段 1a �
   test('ほかの役割は記録しない', async () => {
     const w = world({});
     const se = { ...w.role('t-x7k2', 'file:2'), env: { ROSTER_KEY: 't-x7k2', ROSTER_ROLE: 'software-engineer' } };
-    expect(await guard(se, input('Bash', 'npx vitest run'))).toEqual({ allow: true });
+    expect(await guard(se, input('Bash', 'npx tsc --noEmit'))).toEqual({ allow: true });
     expect(hits(w)).toEqual([]);
   });
 });
