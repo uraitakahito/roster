@@ -42,6 +42,14 @@ export const WATCH_MINUTES: Readonly<Record<WatchKind, number>> = { pr: 30, main
 const FIRST_MS = 20_000;
 const GROW = 1.5;
 const MAX_MS = 60_000;
+/**
+ * merge の後の main の workflow の聞く間（local-28）。メンバーは、この見張りが終わるまで【merged】を送れずに手を止めているので、終わったのに早く気づく:
+ * 始めの MAIN_STEADY_MS の間は間を延ばさず FIRST_MS おきに聞き、「通った」を 1 度見たら MAIN_CONFIRM_MS の後に 2 度目を見る。
+ * 2 度目をすぐ見てよいのは、遅れて作られる回を、merge から 2 分の待ち（watch.ts の RUN_GRACE_MS。その間は「通った」を返さない）が受けるため。
+ * ほかの見張り（PR・tag・回・GitHub）の間は変えない（PR の CI を待つ間はレビューが並んで進み、早く気づいても縮まない）。
+ */
+const MAIN_STEADY_MS = 10 * 60_000;
+const MAIN_CONFIRM_MS = 5_000;
 /** check が付くのを待つ長さ（ミリ秒）。過ぎても付かなければ、「付いていない」で終わる。 */
 export const NONE_GRACE_MS = 5 * 60_000;
 /**
@@ -92,6 +100,8 @@ interface Loop {
   grace?: string
   /** 落ちたと分かった時に、runner の付かない取り消しを見分けて流し直す手（AI-79。rescuer が作る）。 */
   rescue?: Rescue
+  /** 聞く間を替える（main だけ）。steadyMs の間は間を延ばさず、「通った」を見た後は confirmMs だけ待って次を見る。無ければ、見るたびに間を延ばす。 */
+  pace?: { steadyMs: number, confirmMs: number }
 }
 
 /** 落ちた時の、流し直しの手の答え。wait なら終えずに見張り続ける。lines は結果に足す行。 */
@@ -150,7 +160,7 @@ function report(loop: Loop, look: Look, timedOut: boolean, seconds: number): Wat
   }
 }
 
-/** 終わるまで（長さを過ぎるまで）聞き続ける。聞く間は、初めは短く、長く待つほど空ける。GitHub が応えない間も、止まらずに聞き直す。 */
+/** 終わるまで（長さを過ぎるまで）聞き続ける。聞く間は、初めは短く、長く待つほど空ける（main は loop.pace で替える）。GitHub が応えない間も、止まらずに聞き直す。 */
 async function watch(ctx: Context, loop: Loop, options: WatchOptions): Promise<WatchResult> {
   const limit = minutes(loop.kind, options) * 60_000;
   const start = ctx.now().getTime();
@@ -205,8 +215,9 @@ async function watch(ctx: Context, loop: Loop, options: WatchOptions): Promise<W
       return finish({ state: 'pending', done: look.passed, total: look.passed + look.pending + look.failed.length }, true);
     }
     if (elapsed >= limit) return finish(look, true);
-    await ctx.sleep(Math.min(gap, limit - elapsed));
-    gap = Math.min(Math.round(gap * GROW), MAX_MS);
+    const wait = loop.pace !== undefined && look.state === 'passed' ? loop.pace.confirmMs : gap;
+    await ctx.sleep(Math.min(wait, limit - elapsed));
+    if (loop.pace === undefined || elapsed >= loop.pace.steadyMs) gap = Math.min(Math.round(gap * GROW), MAX_MS);
   }
 }
 
@@ -349,7 +360,7 @@ function rescuer(ctx: Context, repo: string, options: WatchOptions): Rescue {
 export function watchMain(ctx: Context, url: string, options: WatchOptions = {}): Promise<WatchResult> {
   const pr = prOf(url);
   const note = ownPr(ctx, pr.url, 'MERGED', 'roster watch main', options);
-  return watch(ctx, { kind: 'main', target: pr.url, look: () => lookMain(ctx.exec, pr, ctx.now()), streak: STREAK, settle: true, noun: 'main の workflow', again: options.again ?? `roster watch main ${pr.url}`, rescue: rescuer(ctx, pr.repo, options) }, options)
+  return watch(ctx, { kind: 'main', target: pr.url, look: () => lookMain(ctx.exec, pr, ctx.now()), streak: STREAK, settle: true, noun: 'main の workflow', again: options.again ?? `roster watch main ${pr.url}`, rescue: rescuer(ctx, pr.repo, options), pace: { steadyMs: MAIN_STEADY_MS, confirmMs: MAIN_CONFIRM_MS } }, options)
     .then(result => withFlaky(ctx, result, pr, 'main', options))
     .then(result => withNote(note, result));
 }
