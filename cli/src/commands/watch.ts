@@ -45,7 +45,7 @@ const MAX_MS = 60_000;
 /**
  * merge の後の main の workflow の聞く間（local-28）。メンバーは、この見張りが終わるまで【merged】を送れずに手を止めているので、終わったのに早く気づく:
  * 始めの MAIN_STEADY_MS の間は間を延ばさず FIRST_MS おきに聞き、「通った」を 1 度見たら MAIN_CONFIRM_MS の後に 2 度目を見る。
- * 2 度目をすぐ見てよいのは、遅れて作られる回を、merge から 2 分の待ち（watch.ts の RUN_GRACE_MS。その間は「通った」を返さない）が受けるため。
+ * 2 度目をすぐ見てよいのは、遅れて作られる回を、merge から 2 分の待ち（cli/src/watch.ts の RUN_GRACE_MS。その間は「通った」を返さない）が受けるため。
  * ほかの見張り（PR・tag・回・GitHub）の間は変えない（PR の CI を待つ間はレビューが並んで進み、早く気づいても縮まない）。
  */
 const MAIN_STEADY_MS = 10 * 60_000;
@@ -100,7 +100,7 @@ interface Loop {
   grace?: string
   /** 落ちたと分かった時に、runner の付かない取り消しを見分けて流し直す手（AI-79。rescuer が作る）。 */
   rescue?: Rescue
-  /** 聞く間を替える（main だけ）。steadyMs の間は間を延ばさず、「通った」を見た後は confirmMs だけ待って次を見る。無ければ、見るたびに間を延ばす。 */
+  /** 聞く間を替える（main だけ）。steadyMs の間は間を延ばさず（GitHub が応えない時は延ばす）、「通った」を見た後は confirmMs だけ待って次を見る。無ければ、見るたびに間を延ばす。 */
   pace?: { steadyMs: number, confirmMs: number }
 }
 
@@ -217,7 +217,8 @@ async function watch(ctx: Context, loop: Loop, options: WatchOptions): Promise<W
     if (elapsed >= limit) return finish(look, true);
     const wait = loop.pace !== undefined && look.state === 'passed' ? loop.pace.confirmMs : gap;
     await ctx.sleep(Math.min(wait, limit - elapsed));
-    if (loop.pace === undefined || elapsed >= loop.pace.steadyMs) gap = Math.min(Math.round(gap * GROW), MAX_MS);
+    // GitHub が応えない間（上限に当たった時も）は、pace が在っても間を延ばす（詰めて聞いて戻りを遅らせない）。
+    if (loop.pace === undefined || elapsed >= loop.pace.steadyMs || look.state === 'unreachable') gap = Math.min(Math.round(gap * GROW), MAX_MS);
   }
 }
 

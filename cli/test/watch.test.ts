@@ -392,6 +392,12 @@ describe('roster watch main', () => {
     expect(s.slept).toEqual([20_000, 20_000, 20_000, 20_000, 20_000, 20_000, 5_000]);
   });
 
+  test('GitHub が応えない間は、始めの 10 分の内でも間を延ばす', async () => {
+    const s = member({ 'pr view': [merged()], 'run list': [HTTP_502, HTTP_502, ok([run('test', 'completed', 'success')])] });
+    expect((await watchMain(s.ctx, PR)).code).toBe(WATCH_EXIT.passed);
+    expect(s.slept).toEqual([20_000, 30_000, 5_000]);
+  });
+
   test('merge していない PR は、聞き直さずに 1 で終わる', async () => {
     const s = member({ 'pr view': [ok({ state: 'OPEN', mergeCommit: null, mergedAt: null })] });
     const r = await watchMain(s.ctx, PR);
