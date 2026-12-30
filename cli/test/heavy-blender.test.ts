@@ -129,7 +129,8 @@ describe('roster heavy run の Blender', () => {
       run: () => Promise.reject(new Error('Blender は group で流す')),
       runGroup: (argv, _env, control) => {
         grouped.push({ argv, limitMs: control.limitMs });
-        return Promise.resolve({ status: stopped === undefined ? 0 : null, signal: stopped === undefined ? null : 'SIGTERM', ...(stopped === undefined ? {} : { stopped }), stuck: [] });
+        // 止めた回は、本物の runInGroup と同じく status 1（heavy-group.ts）。
+        return Promise.resolve({ status: stopped === undefined ? 0 : 1, signal: stopped === undefined ? null : 'SIGTERM', ...(stopped === undefined ? {} : { stopped }), stuck: [] });
       },
       cwd: worktree,
       gitRoot: () => undefined,
@@ -145,6 +146,15 @@ describe('roster heavy run の Blender', () => {
     permit(ctx);
     const f = fake(worktree);
     expect(await heavyRun(ctx, [BIN, '--background', '--python', 'x.py'], f.deps)).toBe(RUN_REFUSED);
+    expect(f.grouped).toEqual([]);
+  });
+
+  test('-b が後ろ・-- の後ろだけの形は、型に当たらないので流さずに断る（1）', async () => {
+    const { ctx, worktree } = setup();
+    permit(ctx);
+    const f = fake(worktree);
+    expect(await heavyRun(ctx, [BIN, '--python', 'x.py', '-b', '-t', '4'], f.deps)).toBe(RUN_REFUSED);
+    expect(await heavyRun(ctx, [BIN, '-t', '4', '--python', 'x.py', '--', '-b'], f.deps)).toBe(RUN_REFUSED);
     expect(f.grouped).toEqual([]);
   });
 
