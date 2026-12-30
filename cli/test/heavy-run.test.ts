@@ -5,17 +5,20 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { heavyPermit, heavyRuns } from '../src/commands/heavy.ts';
-import { heavyRun, type HeavyRunDeps, REFUSED_HEAD, RUN_BUSY, RUN_NO_PERMIT } from '../src/commands/heavy-run.ts';
+import { BUSY_RECHECK_MS, BUSY_WAIT_MS, heavyRun, type HeavyRunDeps, REFUSED_HEAD, RUN_BUSY, RUN_NO_PERMIT, splitAssigns } from '../src/commands/heavy-run.ts';
 import { readRolesConfig } from '../src/config.ts';
 import type { Context } from '../src/context.ts';
 import { judge } from '../src/guard.ts';
 import { HAND_LIMIT, LOAD_LIMIT, PERMITS_FILE, readPermits, SHORT_COUNT, SHORT_LOAD, SHORT_SECONDS, SHORT_WINDOW_MINUTES } from '../src/heavy.ts';
 import { readRun, runKindOf } from '../src/heavy-kind.ts';
-import { keptRuns, lastLength, readRuns, type RunEnd, RUNS_FILE, type RunStart } from '../src/heavy-runs.ts';
+import { keptRuns, lastLength, lengthOf, readRuns, type RunEnd, RUNS_FILE, type RunStart } from '../src/heavy-runs.ts';
 import { rawCommands } from '../src/shell.ts';
 
 const NOW = '2026-12-27T12:00:00.000Z';
 const at = (minutesAgo: number): string => new Date(Date.parse(NOW) - minutesAgo * 60_000).toISOString();
+
+/** いちばん新しい setup の時計（偽の sleep が進める）。 */
+let currentClock = { now: new Date(NOW) };
 
 /** 一時の folder に、project とその状態の folder と、worktree（Cargo.lock と target）を作る。base が記録と鍵を置く folder。 */
 function setup(env: Record<string, string> = { ROSTER_KEY: 't-x7k2', ROSTER_ROLE: 'software-engineer' }) {
@@ -30,6 +33,7 @@ function setup(env: Record<string, string> = { ROSTER_KEY: 't-x7k2', ROSTER_ROLE
   writeFileSync(join(worktree, 'target', 'debug', '.fingerprint', 'x'), '');
   writeFileSync(join(worktree, 'Cargo.lock'), 'lock-1');
   const clock = { now: new Date(NOW) };
+  currentClock = clock;
   const ctx = { state: { dir: state }, env, project, now: () => clock.now } as unknown as Context;
   return { ctx, base, worktree, clock };
 }
@@ -50,6 +54,10 @@ function fake(worktree: string, over: Partial<HeavyRunDeps> & { self?: number, a
     cwd: worktree,
     gitRoot: () => worktree,
     print: line => lines.push(line),
+    sleep: (ms) => {
+      currentClock.now = new Date(currentClock.now.getTime() + ms);
+      return Promise.resolve();
+    },
     ...over,
   };
   return { deps, lines, ran };
@@ -90,12 +98,21 @@ describe('型の表（runKindOf・readRun）', () => {
     ['npx playwright test', 'playwright'],
     ['playwright test e2e', 'playwright'],
     ['container build -t x .', 'image'],
+    ['cargo install --path .', 'cargo'],
+    ['cargo llvm-cov --workspace', 'cargo'],
+    ['cargo fuzz run x', 'cargo'],
+    ['wasm-pack build --release', 'cargo'],
+    ['trunk build', 'cargo'],
+    ['maturin build -r', 'cargo'],
+    ['docker build -t x .', 'image'],
+    ['docker buildx build .', 'image'],
+    ['podman build .', 'image'],
     ['./ci/build-web.sh', 'script'],
     ['sh ci/build-web.sh', 'script'],
     ['bash -e ci/build-web.sh', 'script'],
   ])('%s は %s', (src, want) => expect(kind(src)).toBe(want));
 
-  test.each(['cargo fmt', 'cargo --version', 'cargo', 'rg vitest', 'echo cargo test', 'pnpm run lint', 'npx playwright install', 'container ls', 'sh ci/other.sh', 'roster heavy run -- cargo test'])('%s は型に当たらない', (src) => {
+  test.each(['cargo fmt', 'cargo --version', 'cargo', 'rg vitest', 'echo cargo test', 'pnpm run lint', 'npx playwright install', 'container ls', 'sh ci/other.sh', 'roster heavy run -- cargo test', 'wasm-pack test', 'trunk serve', 'docker run x', 'docker buildx ls'])('%s は型に当たらない', (src) => {
     expect(kind(src)).toBeUndefined();
   });
 
@@ -369,6 +386,49 @@ describe('roster heavy run の判じ', () => {
     expect(f.lines.join('\n')).toContain('--queue --until');
   });
 
+  test('ほかの同じ種が流れている間は 30 秒おきに数え直して待ち、空けば流す（10 分まで。DevOps の答えの (b)）', async () => {
+    const { ctx, worktree } = setup();
+    permit(ctx);
+    let calls = 0;
+    const slept: number[] = [];
+    const f = fake(worktree, {
+      procs: { self: 4242, startedAt: () => 'x', list: () => (calls += 1) <= 3 ? [{ pid: 9000, ppid: 1, args: 'cargo test -p other' }] : [] },
+      sleep: (ms) => {
+        slept.push(ms);
+        currentClock.now = new Date(currentClock.now.getTime() + ms);
+        return Promise.resolve();
+      },
+    });
+    expect(await heavyRun(ctx, ['cargo', 'build'], f.deps)).toBe(0);
+    expect(slept).toEqual([BUSY_RECHECK_MS, BUSY_RECHECK_MS, BUSY_RECHECK_MS]);
+    expect(f.lines.filter(l => l.includes('数え直して待つ'))).toHaveLength(1);
+    expect(f.lines.join('\n')).toContain('process: cargo の pid 9000');
+    expect(f.ran).toHaveLength(1);
+  });
+
+  test('待っても空かなければ、10 分で 75 で断る（load で断る時は待たない）', async () => {
+    const { ctx, worktree } = setup();
+    permit(ctx);
+    let waited = 0;
+    const busy = fake(worktree, {
+      procs: { self: 4242, startedAt: () => 'x', list: () => [{ pid: 9000, ppid: 1, args: 'cargo test -p other' }] },
+      sleep: (ms) => {
+        waited += ms;
+        currentClock.now = new Date(currentClock.now.getTime() + ms);
+        return Promise.resolve();
+      },
+    });
+    expect(await heavyRun(ctx, ['cargo', 'build'], busy.deps)).toBe(RUN_BUSY);
+    expect(waited).toBe(BUSY_WAIT_MS);
+    let slept = false;
+    const loaded = fake(worktree, { load: () => LOAD_LIMIT, sleep: () => {
+      slept = true;
+      return Promise.resolve();
+    } });
+    expect(await heavyRun(ctx, ['cargo', 'build'], loaded.deps)).toBe(RUN_BUSY);
+    expect(slept).toBe(false);
+  });
+
   test('記録の流れている回も本数に数える（pid の使い回し・90 分を過ぎた回・raw の行は数えない）', async () => {
     const { ctx, base, worktree } = setup();
     permit(ctx);
@@ -379,6 +439,42 @@ describe('roster heavy run の判じ', () => {
     permit(b.ctx);
     seed(b.base, [startRow(b.worktree, { id: 'old', key: 't-other', pid: 7000, started: 'T1', mode: 'permit', at: at(91) }), startRow(b.worktree, { id: 'raw', key: 't-other', mode: 'raw' })]);
     expect(await heavyRun(b.ctx, ['cargo', 'test'], fake(b.worktree, { alive: { 7000: 'T1' } }).deps)).toBe(0);
+  });
+
+  test('heavy run で起こした組み終えた cargo run（server）は、ほかの heavy run を待たせない。組んでいる間は数える（review-11 の指摘 1）', async () => {
+    const { ctx, base, worktree } = setup();
+    permit(ctx);
+    seed(base, [startRow(worktree, { id: 'srv', key: 't-other', pid: 7000, started: 'T1', mode: 'permit', shape: 'cargo run -p server', command: 'cargo run -p server' })]);
+    const server = [{ pid: 7000, ppid: 1, args: 'node roster heavy run -- cargo run -p server' }, { pid: 7001, ppid: 7000, args: 'cargo run -p server' }, { pid: 7002, ppid: 7001, args: '/w/target/debug/server' }];
+    expect(await heavyRun(ctx, ['cargo', 'test'], fake(worktree, { alive: { 7000: 'T1' }, procs: { self: 4242, startedAt: pid => (pid === 7000 ? 'T1' : 'x'), list: () => server } }).deps)).toBe(0);
+    const building = [...server.slice(0, 2), { pid: 7003, ppid: 7001, args: 'sccache /h/.rustup/toolchains/x/bin/rustc --crate-name server' }];
+    expect(await heavyRun(ctx, ['cargo', 'test'], fake(worktree, { procs: { self: 4242, startedAt: pid => (pid === 7000 ? 'T1' : 'x'), list: () => building } }).deps)).toBe(RUN_BUSY);
+  });
+
+  test('cargo run は組み終えた秒を built に残し、長さの覚えはその秒を使う（server を signal で止めても組めた回と見る）', async () => {
+    const { ctx, base, worktree } = setup();
+    permit(ctx);
+    let calls = 0;
+    const f = fake(worktree, {
+      pollMs: 1,
+      procs: { self: 4242, startedAt: () => 'x', list: () => (calls += 1) <= 2 ? [{ pid: 4300, ppid: 4242, args: 'rustc --crate-name server' }] : [] },
+      run: () => new Promise(done => setTimeout(() => done({ status: null, signal: 'SIGTERM' }), 40)),
+    });
+    await heavyRun(ctx, ['cargo', 'run', '-p', 'server'], f.deps);
+    const end = readRuns(base).ends.values().next().value as RunEnd;
+    expect(typeof end.built).toBe('number');
+    expect(lengthOf(end)).toEqual({ seconds: end.built, ok: true });
+    expect(lengthOf({ type: 'end', id: 'x', end: NOW, seconds: 3, status: 1 })).toEqual({ seconds: 3, ok: false });
+  });
+
+  test('頭の代入は子の env に移して受ける（guard の止めの訳を写して打っても落ちない。review-11 の指摘 2）', async () => {
+    expect(splitAssigns(['CARGO_TARGET_DIR=/w/t', 'RUST_LOG=a=b', 'cargo', 'test', 'X=1'])).toEqual({ assigns: { CARGO_TARGET_DIR: '/w/t', RUST_LOG: 'a=b' }, argv: ['cargo', 'test', 'X=1'] });
+    const { ctx, worktree } = setup();
+    permit(ctx);
+    const f = fake(worktree);
+    expect(await heavyRun(ctx, ['CARGO_TARGET_DIR=/w/t', 'cargo', 'test'], f.deps)).toBe(0);
+    expect(f.ran[0]?.argv).toEqual(['cargo', 'test']);
+    expect(f.ran[0]?.env.CARGO_TARGET_DIR).toBe('/w/t');
   });
 
   test('2 人が同じ時に打つと、後の者は先の者の始めの行で数えて断られる（子が ps に出る前でも）', async () => {
@@ -483,5 +579,6 @@ describe('線の値と protocol.md の字（持ち主は DevOps。替える時�
     [`${SHORT_LOAD} 以上なら流さない`],
     [`${LOAD_LIMIT} 以上なら許さない・始めない`],
     [`同時に ${HAND_LIMIT} 本まで`],
+    [`${BUSY_RECHECK_MS / 1000} 秒おきに数え直して ${BUSY_WAIT_MS / 60_000} 分まで待ち`],
   ])('protocol.md に「%s」がある', text => expect(protocol).toContain(text));
 });
