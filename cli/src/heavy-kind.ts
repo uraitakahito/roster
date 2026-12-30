@@ -4,11 +4,13 @@
 // roster chrome の中で数える。字で見るので、当たらない形（`pnpm run <test でない名>` の中身・Makefile・並べない script）は素通りする（guard と同じく「うっかり」まで）。
 import { resolve } from 'node:path';
 import { walkPrefix } from './guard.ts';
+import type { PERMIT_KINDS } from './heavy.ts';
 import { cargoBuilds } from './push-wait.ts';
 import { rawCommands, SHELLS } from './shell.ts';
 
 /** 型の種。本数と回数を数える単位（30 分の回数は種を合わせて数える）。 */
-export type RunKind = 'cargo' | 'vitest' | 'playwright' | 'image' | 'script';
+/** 型の表の種（許しの枠の種の欄と同じ並び。heavy.ts の PERMIT_KINDS）。 */
+export type RunKind = (typeof PERMIT_KINDS)[number];
 
 /** 語の名（path の最後の節）。 */
 const nameOf = (word: string | undefined): string => (word ?? '').split('/').at(-1) ?? '';

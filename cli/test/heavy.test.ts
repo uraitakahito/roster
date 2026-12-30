@@ -483,3 +483,70 @@ describe('push を待たせる印（--holds-pushes。t-7pju）', () => {
     expect(heavyPermit(ctx, 't-x7k2', { what: 'a|b', minutes: 10 }, LOAD).code).toBe(0);
   });
 });
+
+describe('種と回数の欄（--kind・--runs・--per30。t-mjns 段 2）', () => {
+  // 前の版の readPermits の読み方（印を行の終わりの字で見分け、ほかは「何を」に読む）。前の版の roster が欄を書いた行を読んでも、印を読み落とさないことを見る。
+  const ROW = /^- (\S+) 〜 (\S+) \| (.*?) \| (.*?) \| (.*)$/;
+  const oldRead = (line: string) => {
+    const what = ROW.exec(line)?.[5] ?? '';
+    const holds = what.endsWith(' | push を待たせる');
+    const rest = holds ? what.slice(0, -' | push を待たせる'.length) : what;
+    const raw = rest.endsWith(' | 素で打つ');
+    return { what: raw ? rest.slice(0, -' | 素で打つ'.length) : rest, raw, holds };
+  };
+
+  test('欄は「何を」の直後・印の前に書き、読む時は欄に分ける。答え・list にも出す', () => {
+    const { ctx, file, base } = setup();
+    const r = heavyPermit(ctx, 't-x7k2', { what: 'capture-deck の cargo test', minutes: 60, kind: ['cargo'], runs: '15', per30: '8', raw: true, holdsPushes: true }, LOAD);
+    expect(r.code).toBe(0);
+    expect(r.lines[0]).toContain('（60 分）。種 cargo・15 度まで・30 分に 8 度まで。素で打つ枠');
+    expect(rows(file)).toEqual(['- 2026-12-23T14:00:00Z 〜 2026-12-23T15:00:00Z | web-capture | t-x7k2 | capture-deck の cargo test | kind=cargo runs=15 per30=8 | 素で打つ | push を待たせる']);
+    expect(readPermits(base).permits).toEqual([{ from: '2026-12-23T14:00:00Z', until: '2026-12-23T15:00:00Z', project: 'web-capture', key: 't-x7k2', what: 'capture-deck の cargo test', kinds: ['cargo'], runs: 15, per30: 8, raw: true, holdsPushes: true }]);
+    expect(heavyList(ctx, LOAD)[1]).toContain('| kind=cargo runs=15 per30=8 | 素で打つ | push を待たせる');
+    // 前の版の読み手は、欄を「何を」の続きに読み、印はみな読める。
+    expect(oldRead(rows(file)[0] ?? '')).toEqual({ what: 'capture-deck の cargo test | kind=cargo runs=15 per30=8', raw: true, holds: true });
+  });
+
+  test('欄はどれも省ける。いくつもの種・container は image と読む。欄の無い行は前の形のまま', () => {
+    const { ctx, file, base } = setup();
+    heavyPermit(ctx, 't-x7k2', { what: 'build', minutes: 10, kind: ['cargo,container', 'vitest'] }, LOAD);
+    heavyPermit(ctx, 't-y', { what: 'e2e', minutes: 10, start: '2026-12-23T14:10:00Z', per30: '3' }, LOAD);
+    heavyPermit(ctx, 't-z', { what: 'plain', minutes: 10, start: '2026-12-23T14:20:00Z' }, LOAD);
+    expect(rows(file)).toEqual([
+      '- 2026-12-23T14:00:00Z 〜 2026-12-23T14:10:00Z | web-capture | t-x7k2 | build | kind=cargo,image,vitest',
+      '- 2026-12-23T14:10:00Z 〜 2026-12-23T14:20:00Z | web-capture | t-y | e2e | per30=3',
+      '- 2026-12-23T14:20:00Z 〜 2026-12-23T14:30:00Z | web-capture | t-z | plain',
+    ]);
+    expect(readPermits(base).permits.map(p => [p.kinds, p.runs, p.per30])).toEqual([[['cargo', 'image', 'vitest'], undefined, undefined], [undefined, undefined, 3], [undefined, undefined, undefined]]);
+  });
+
+  test('旗の字が違えば断り、何も書かない', () => {
+    const { ctx, file } = setup();
+    expect(() => heavyPermit(ctx, 't-x7k2', { what: 'b', minutes: 10, kind: ['cargoo'] }, LOAD)).toThrow(/--kind の種 cargoo を知りません/);
+    expect(() => heavyPermit(ctx, 't-x7k2', { what: 'b', minutes: 10, kind: ['shot'] }, LOAD)).toThrow(/--kind の種 shot/);
+    expect(() => heavyPermit(ctx, 't-x7k2', { what: 'b', minutes: 10, runs: '0' }, LOAD)).toThrow(/--runs は 1〜99 の整数/);
+    expect(() => heavyPermit(ctx, 't-x7k2', { what: 'b', minutes: 10, runs: '100' }, LOAD)).toThrow(/--runs は 1〜99 の整数/);
+    expect(() => heavyPermit(ctx, 't-x7k2', { what: 'b', minutes: 10, per30: '1.5' }, LOAD)).toThrow(/--per30 は 1〜99 の整数/);
+    expect(() => heavyPermit(ctx, 't-x7k2', { what: 'b', minutes: 10, runs: '5', per30: '8' }, LOAD)).toThrow(/--per30（8）を --runs（5）より多く/);
+    expect(existsSync(file)).toBe(false);
+  });
+
+  test('読めない欄の段が在る行は、みな読めない行にする（緩む側に倒さない。review-14 の指摘 3）', () => {
+    const { base, file } = setup();
+    mkdirSync(dirname(file), { recursive: true });
+    const bad = [
+      '- 2026-12-23T14:00:00Z 〜 2026-12-23T14:10:00Z | p | t-a | cargo test | runs=1５',
+      '- 2026-12-23T14:00:00Z 〜 2026-12-23T14:10:00Z | p | t-b | cargo test | kind=cargoo',
+      '- 2026-12-23T14:00:00Z 〜 2026-12-23T14:10:00Z | p | t-c | cargo test | per30= | 素で打つ',
+      '- 2026-12-23T14:00:00Z 〜 2026-12-23T14:10:00Z | p | t-d | cargo test | runs=3 runs=4',
+      '- 2026-12-23T14:00:00Z 〜 2026-12-23T14:10:00Z | p | t-e | cargo test | runs=3 per30=4',
+      '- 2026-12-23T14:00:00Z 〜 2026-12-23T14:10:00Z | p | t-f | cargo test | kind=cargo jobs=4',
+    ];
+    const good = '- 2026-12-23T14:00:00Z 〜 2026-12-23T14:10:00Z | p | t-g | a | b | c';
+    writeFileSync(file, `${PERMITS_HEAD}\n${[...bad, good].join('\n')}\n`);
+    const r = readPermits(base);
+    expect(r.bad).toEqual(bad);
+    // 欄の頭で始まらない段は、前のとおり「何を」の続き。
+    expect(r.permits.map(p => p.what)).toEqual(['a | b | c']);
+  });
+});
