@@ -5,15 +5,15 @@
 // 待たずに断る（Claude Code の Bash は前の命令を 2 分で切るので、命令の中で長く待たない）。断る時の訳に、そのまま打てる頼み方と待ち方を出す。
 import { execFileSync, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { existsSync } from 'node:fs';
+import { readdirSync } from 'node:fs';
 import { loadavg } from 'node:os';
-import { basename, relative, resolve } from 'node:path';
+import { basename, join, relative, resolve } from 'node:path';
 import type { Context } from '../context.ts';
 import { HAND_LIMIT, LOAD_LIMIT, type Permit, permitOpen, permitsDir, permitStarted, readPermits, SHORT_COUNT, SHORT_LOAD, SHORT_SECONDS, SHORT_WINDOW_MINUTES } from '../heavy.ts';
 import { walkPrefix } from '../guard.ts';
 import { repoScripts } from '../heavy-config.ts';
 import { readRun, type RunKind } from '../heavy-kind.ts';
-import { cargoTarget, fingerprint, lastLength, type RunEnd, type RunProcs, running, type Runs, type RunStart, shortCount, withRuns, appendRun } from '../heavy-runs.ts';
+import { cargoProfileDir, cargoTarget, carriedLength, fingerprint, nodeModules, lastLength, type RunEnd, type RunProcs, running, type Runs, type RunStart, shortCount, withRuns, appendRun } from '../heavy-runs.ts';
 import type { ProcRow } from '../mail.ts';
 import { countHeavy } from '../push-wait.ts';
 import { shellQuote } from '../shell.ts';
@@ -47,6 +47,8 @@ export interface HeavyRunDeps {
   cwd: string
   /** 打った folder の git の根（git の外なら undefined）。 */
   gitRoot: (cwd: string) => string | undefined
+  /** 打った folder の repo（git の共通の folder。git の外なら undefined）。無ければ worktree で長さを引く。 */
+  repoOf?: (cwd: string) => string | undefined
   /** 1 行ずつ出す。 */
   print: (line: string) => void
 }
@@ -84,6 +86,17 @@ export const realRun: HeavyRunDeps['run'] = (argv, env) => new Promise((done) =>
 export const realGitRoot = (cwd: string): string | undefined => {
   try {
     const out = execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 5000 }).trim();
+    return out === '' ? undefined : out;
+  }
+  catch {
+    return undefined;
+  }
+};
+
+/** 本物の repo（git の共通の folder を絶対の path で。git の外・git が落ちた時は undefined）。 */
+export const realRepoOf = (cwd: string): string | undefined => {
+  try {
+    const out = execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 5000 }).trim();
     return out === '' ? undefined : out;
   }
   catch {
@@ -148,12 +161,29 @@ export async function heavyRun(ctx: Context, argv: string[], deps: HeavyRunDeps)
     if (env.CARGO_BUILD_JOBS !== undefined && env.CARGO_BUILD_JOBS !== '4') notes.push(`CARGO_BUILD_JOBS=${env.CARGO_BUILD_JOBS} を 4 に替えた（protocol.md の「push の外で手で流す cargo・vitest」）`);
     env.CARGO_BUILD_JOBS = '4';
   }
-  const cleaned = kind === 'cargo' && (() => {
-    const target = cargoTarget(deps.cwd, worktree, env);
-    return target === undefined || !existsSync(target);
-  })();
+  // 作り物・依存の無い worktree では、前の回の長さを使わない（初回）: cargo は使う profile の target/<profile>/.fingerprint が無いか空か読めない
+  // （rust-analyzer の check・CACHEDIR.TAG だけの target を、作り済みと見ない。review-9 の指摘 2・5）・vitest は node_modules が無い。
+  const fresh = kind === 'cargo'
+    ? (() => {
+        const target = cargoTarget(deps.cwd, worktree, env);
+        const prints = target === undefined ? undefined : join(target, cargoProfileDir(shape.words), '.fingerprint');
+        const made = (() => {
+          try {
+            return prints !== undefined && readdirSync(prints).length > 0;
+          }
+          catch {
+            return false;
+          }
+        })();
+        return made ? undefined : `cargo の target の作り物（${cargoProfileDir(shape.words)}）が無いか空か読めないので（clean の後・新しい worktree）`;
+      })()
+    : kind === 'vitest' && nodeModules(deps.cwd, worktree) === undefined ? 'node_modules が無いので（依存を入れる前）' : undefined;
+  // 別の worktree から短い回の長さを引き継ぐのは、vitest と、worktree の内の target を使う cargo だけ（DevOps の答え・Director の決め。
+  // 共有の CARGO_TARGET_DIR は branch を替えた後の 1 度目が長い（protocol.md）、playwright・image・script は作り物の在りかを見られないので、引き継がない。review-9 の指摘 2・3）。
+  const carry = kind === 'vitest' || (kind === 'cargo' && (env.CARGO_TARGET_DIR === undefined || env.CARGO_TARGET_DIR === ''));
+  const repo = deps.repoOf?.(deps.cwd);
   const what = argv.map(shellQuote).join(' ');
-  const base = { project: basename(ctx.project), key, worktree, dir, shape: shape.words.slice(walkPrefix(shape.words).at).join(' '), print };
+  const base = { project: basename(ctx.project), key, ...(repo === undefined ? {} : { repo }), worktree, dir, shape: shape.words.slice(walkPrefix(shape.words).at).join(' '), print };
   const runsDir = permitsDir(ctx);
   const id = randomUUID();
   const decision = withRuns<{ go: false, code: number, lines: string[] } | { go: true, start: RunStart }>(runsDir, ctx.now, (runs) => {
@@ -180,11 +210,12 @@ export async function heavyRun(ctx: Context, argv: string[], deps: HeavyRunDeps)
     }
     else {
       const count = shortCount(runs, key, now);
-      const length = cleaned ? 'none' : lastLength(runs, base);
+      const own = lastLength(runs, base);
+      const length = fresh !== undefined ? 'none' : own !== 'none' || !carry ? own : carriedLength(runs, base);
       const why = [
         ...(count >= SHORT_COUNT ? [`${SHORT_WINDOW_MINUTES} 分の内に、枠の外で ${count} 回流しています（短い物は種を合わせて ${SHORT_COUNT} 回まで。撮りも数える）`] : []),
         ...(length === 'long' ? [`この命令（この folder・lock）は、前に ${SHORT_SECONDS} 秒以上かかった回があり、短い物でありません`] : []),
-        ...(length === 'none' ? [cleaned ? 'cargo の target が無いので（clean の後・新しい worktree）、長さを知らない初回とみなします' : 'この命令（この folder・lock）の、0 で終わった前の回の長さを知りません（初回・lock や toolchain を替えた後・前の回が落ちた）'] : []),
+        ...(length === 'none' ? [fresh === undefined ? 'この命令（この folder・lock）の、0 で終わった前の回の長さを知りません（初回・lock や toolchain を替えた後・前の回が落ちた。同じ repo のほかの worktree から引き継ぐのは vitest と worktree の内の target の cargo の短い回だけ）' : `${fresh}、長さを知らない初回とみなします`] : []),
         ...(load >= SHORT_LOAD ? [`load（1 分）が ${load.toFixed(2)} で、短い物の線（${SHORT_LOAD}）以上です`] : []),
       ];
       if (why.length > 0) {

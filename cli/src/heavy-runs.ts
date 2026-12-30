@@ -40,9 +40,14 @@ export interface RunStart {
   command: string
   /** worktree の根（git の根。git の外なら打った folder）。 */
   worktree: string
+  /**
+   * repo（git の共通の folder。同じ repo の worktree はみな同じ）。長さの覚えは worktree でなく repo で引き継ぐ（課題・PR ごとに worktree を切っても初回にしない。
+   * DevOps の答え・Director の決め。t-mjns）。前の版の行（無い）は worktree で引く。
+   */
+  repo?: string
   /** worktree の根からの相対の、打った folder（根なら `.`）。 */
   dir: string
-  /** 命令の型（前置きを外した語の並び）。前の回の長さは、同じ key・worktree・dir・shape・print の回で見る。 */
+  /** 命令の型（前置きを外した語の並び）。前の回の長さは、同じ repo・dir・shape・print の回で見る（Key と worktree は問わない）。 */
   shape: string
   /** 指紋（lock・toolchain の hash）。替わったら初回。 */
   print: string
@@ -111,12 +116,18 @@ export function readRuns(dir: string): Runs {
   return { starts, ends };
 }
 
-/** 長さの覚えを引く鍵（同じ Key・worktree・folder・型・指紋）。 */
-const lengthKey = (s: Pick<RunStart, 'key' | 'worktree' | 'dir' | 'shape' | 'print'>): string => JSON.stringify([s.key, s.worktree, s.dir, s.shape, s.print]);
+/** 長さの覚えを引く物（worktree・repo・folder・型・指紋）。 */
+export type LengthShape = Pick<RunStart, 'repo' | 'worktree' | 'dir' | 'shape' | 'print'>;
+
+/** その worktree の内の鍵（同じ worktree・folder・型・指紋。lock・toolchain が替われば指紋が替わる）。長い回の締まりはこの内だけで見る。 */
+const ownKey = (s: LengthShape): string => JSON.stringify([s.worktree, s.dir, s.shape, s.print]);
+
+/** repo の内の鍵（同じ repo・folder・型・指紋）。別の worktree から引き継ぐのは、ここで見た 0 で終わった短い回の長さだけ。前の版の行（repo が無い）は worktree で引く。 */
+const repoKey = (s: LengthShape): string => JSON.stringify([s.repo ?? s.worktree, s.dir, s.shape, s.print]);
 
 /**
- * 残す行: KEEP_DAYS 日の内の行と、長さの鍵ごとの「いちばん新しい 0 で終わった回」「いちばん新しい長い回（SHORT_SECONDS 以上）」（日を過ぎても長さの覚えを忘れない）。
- * worktree が無くなった型の古い行は落とす。終わりの行は、始めの行が残る物だけ残す。
+ * 残す行: KEEP_DAYS 日の内の行と、worktree の内の鍵ごとの「いちばん新しい 0 で終わった回」「いちばん新しい長い回（SHORT_SECONDS 以上）」
+ * （worktree が在る間）と、repo の内の鍵ごとの「いちばん新しい 0 で終わった短い回」（repo が在る間）。日を過ぎても長さの覚えを忘れない。終わりの行は、始めの行が残る物だけ残す。
  */
 export function keptRuns(runs: Runs, now: Date, exists: (path: string) => boolean = existsSync): Runs {
   const edge = now.getTime() - KEEP_DAYS * 86_400_000;
@@ -127,12 +138,19 @@ export function keptRuns(runs: Runs, now: Date, exists: (path: string) => boolea
     if (end === undefined || s.mode === 'raw') continue;
     const tag = end.seconds >= SHORT_SECONDS ? 'long' : end.status === 0 ? 'ok' : undefined;
     if (tag === undefined) continue;
-    const k = `${lengthKey(s)}:${tag}`;
-    if (seen.has(k)) continue;
-    seen.add(k);
-    memory.add(s.id);
+    // worktree の内の覚え（長い回と短い回）は worktree が在る間、repo で引き継ぐ短い回は repo が在る間だけ残す。
+    const own = `${ownKey(s)}:${tag}`;
+    if (!seen.has(own)) {
+      seen.add(own);
+      if (exists(s.worktree)) memory.add(s.id);
+    }
+    const shared = `repo:${repoKey(s)}`;
+    if (tag === 'ok' && !seen.has(shared)) {
+      seen.add(shared);
+      if (exists(s.repo ?? s.worktree)) memory.add(s.id);
+    }
   }
-  const starts = runs.starts.filter(s => Date.parse(s.at) >= edge || (memory.has(s.id) && exists(s.worktree)));
+  const starts = runs.starts.filter(s => Date.parse(s.at) >= edge || memory.has(s.id));
   const ids = new Set(starts.map(s => s.id));
   return { starts, ends: new Map([...runs.ends].filter(([id]) => ids.has(id))) };
 }
@@ -192,20 +210,37 @@ export function shortCount(runs: Runs, key: string, now: Date): number {
 }
 
 /**
- * 前の回の長さの覚え。`long`（どれかの回が SHORT_SECONDS 秒以上: その型・指紋の間は短い物にしない）・秒（いちばん新しい 0 で終わった回の長さ）・
- * `none`（初回: 覚えが無い。落ちた回・止めた回・終わりの行の無い回は、短い物の元にしない）。
+ * その worktree の内の、前の回の長さの覚え。`long`（どれかの回が SHORT_SECONDS 秒以上: その型・指紋の間は短い物にしない）・
+ * 秒（いちばん新しい 0 で終わった回の長さ）・`none`（覚えが無い。落ちた回・止めた回・終わりの行の無い回は、短い物の元にしない）。
  */
-export function lastLength(runs: Runs, shape: Pick<RunStart, 'key' | 'worktree' | 'dir' | 'shape' | 'print'>): number | 'long' | 'none' {
-  const k = lengthKey(shape);
+export function lastLength(runs: Runs, shape: LengthShape): number | 'long' | 'none' {
+  const k = ownKey(shape);
   let latest: number | undefined;
   for (const s of runs.starts) {
-    if (s.mode === 'raw' || lengthKey(s) !== k) continue;
+    if (s.mode === 'raw' || ownKey(s) !== k) continue;
     const end = runs.ends.get(s.id);
     if (end === undefined) continue;
     if (end.seconds >= SHORT_SECONDS) return 'long';
     if (end.status === 0) latest = end.seconds;
   }
   return latest ?? 'none';
+}
+
+/**
+ * 同じ repo のほかの worktree から引き継ぐ長さ: repo の内の鍵の、いちばん新しい「0 で終わった短い回（SHORT_SECONDS 未満）」の秒。無ければ `none`。
+ * 別の worktree の長い回は見ない（冷えた target の初めの回などで、温まった worktree を締めない。review-9 の指摘 1）。
+ */
+export function carriedLength(runs: Runs, shape: LengthShape): number | 'none' {
+  const k = repoKey(shape);
+  let latest: { at: number, seconds: number } | undefined;
+  for (const s of runs.starts) {
+    if (s.mode === 'raw' || repoKey(s) !== k) continue;
+    const end = runs.ends.get(s.id);
+    if (end === undefined || end.status !== 0 || end.seconds >= SHORT_SECONDS) continue;
+    const at = Date.parse(s.at);
+    if (latest === undefined || at > latest.at) latest = { at, seconds: end.seconds };
+  }
+  return latest?.seconds ?? 'none';
 }
 
 /** 指紋を作る lock・toolchain の file の名（打った folder から worktree の根まで上へ辿り、名ごとに最初に在る物を見る）。 */
@@ -231,6 +266,18 @@ export function fingerprint(cwd: string, worktree: string, read: (path: string) 
     if (file !== undefined) hash.update(`${relative(worktree, file)}\0${read(file) ?? ''}\0`);
   }
   return hash.digest('hex').slice(0, 16);
+}
+
+/** node_modules の folder（打った folder から worktree の根まで上へ辿って最初に在る物）。無ければ依存を入れる前とみなす（vitest の初回）。 */
+export const nodeModules = (cwd: string, worktree: string, exists: (path: string) => boolean = existsSync): string | undefined => nearest(cwd, worktree, 'node_modules', exists);
+
+/** cargo の命令の作り物の profile の folder の名（`--release`・`-r`・bench は release、`--profile <名>` は dev・test が debug でほかはその名、無ければ debug）。 */
+export function cargoProfileDir(words: string[]): string {
+  const at = words.findIndex(w => w === '--profile' || w.startsWith('--profile='));
+  const named = at === -1 ? undefined : words[at]?.startsWith('--profile=') === true ? words[at]?.slice('--profile='.length) : words[at + 1];
+  if (named !== undefined) return named === 'dev' || named === 'test' ? 'debug' : named === 'bench' ? 'release' : named;
+  if (words.includes('--release') || words.includes('-r') || words.includes('bench')) return 'release';
+  return 'debug';
 }
 
 /** cargo の target の folder（CARGO_TARGET_DIR か、打った folder から上へ辿って最初に Cargo.lock の在る folder の target）。無ければ clean の後とみなす。 */

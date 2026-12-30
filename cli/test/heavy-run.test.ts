@@ -26,7 +26,8 @@ function setup(env: Record<string, string> = { ROSTER_KEY: 't-x7k2', ROSTER_ROLE
   const project = join(root, 'ai');
   mkdirSync(project);
   const worktree = join(root, 'wt');
-  mkdirSync(join(worktree, 'target'), { recursive: true });
+  mkdirSync(join(worktree, 'target', 'debug', '.fingerprint'), { recursive: true });
+  writeFileSync(join(worktree, 'target', 'debug', '.fingerprint', 'x'), '');
   writeFileSync(join(worktree, 'Cargo.lock'), 'lock-1');
   const clock = { now: new Date(NOW) };
   const ctx = { state: { dir: state }, env, project, now: () => clock.now } as unknown as Context;
@@ -212,8 +213,8 @@ describe('roster heavy run の判じ', () => {
     writeFileSync(join(sub, 'Cargo.lock'), 'sub-lock');
     expect(fingerprint(sub, worktree)).not.toBe(before);
     seed(base, [startRow(worktree, { id: 'a', print: fingerprint(worktree, worktree) }), { type: 'end', id: 'a', end: at(9), seconds: 5, status: 0 }]);
-    expect(lastLength(readRuns(base), { key: 't-x7k2', worktree, dir: '.', shape: 'cargo test', print: fingerprint(worktree, worktree) })).toBe(5);
-    expect(lastLength(readRuns(base), { key: 't-x7k2', worktree, dir: 'crates/a', shape: 'cargo test', print: fingerprint(worktree, worktree) })).toBe('none');
+    expect(lastLength(readRuns(base), { worktree, dir: '.', shape: 'cargo test', print: fingerprint(worktree, worktree) })).toBe(5);
+    expect(lastLength(readRuns(base), { worktree, dir: 'crates/a', shape: 'cargo test', print: fingerprint(worktree, worktree) })).toBe('none');
     writeFileSync(join(worktree, 'rust-toolchain.toml'), '[toolchain]');
     const f = fake(worktree);
     expect(await heavyRun(ctx, ['cargo', 'test'], f.deps)).toBe(RUN_NO_PERMIT);
@@ -240,6 +241,86 @@ describe('roster heavy run の判じ', () => {
     expect(f.lines.join('\n')).toContain('heavy.scripts を読めません');
   });
 
+  test('長さの覚えは同じ repo の別の worktree・別の Key から引き継ぐ（作り物の在る worktree だけ。t-mjns の引き継ぎの直し）', async () => {
+    const { fingerprint } = await import('../src/heavy-runs.ts');
+    const { ctx, base, worktree } = setup();
+    const other = join(worktree, '..', 'wt-old');
+    mkdirSync(other);
+    writeFileSync(join(other, 'Cargo.lock'), 'lock-1');
+    const repo = join(worktree, '..', 'repo.git');
+    seed(base, [startRow(other, { id: 'a', key: 't-old', repo, print: fingerprint(other, other) }), { type: 'end', id: 'a', end: at(9), seconds: 5, status: 0 }]);
+    expect(await heavyRun(ctx, ['cargo', 'test'], fake(worktree, { repoOf: () => repo }).deps)).toBe(0);
+    expect(readRuns(base).starts.at(-1)).toMatchObject({ repo, mode: 'short' });
+    // 別の repo からは引き継がない
+    expect(await heavyRun(ctx, ['cargo', 'check'], fake(worktree, { repoOf: () => '/elsewhere.git' }).deps)).toBe(RUN_NO_PERMIT);
+  });
+
+  test('別の worktree の長い回では締めない・共有の CARGO_TARGET_DIR と cargo・vitest のほかの種は引き継がない（review-9 の指摘 1〜3）', async () => {
+    const { fingerprint } = await import('../src/heavy-runs.ts');
+    const { ctx, base, worktree } = setup();
+    const other = join(worktree, '..', 'wt-old');
+    mkdirSync(other);
+    writeFileSync(join(other, 'Cargo.lock'), 'lock-1');
+    const repo = join(worktree, '..', 'repo.git');
+    const print = fingerprint(other, other);
+    seed(base, [
+      startRow(other, { id: 'long', key: 't-old', repo, print, at: at(20) }),
+      { type: 'end', id: 'long', end: at(18), seconds: 120, status: 0 },
+      startRow(other, { id: 'ok', key: 't-old', repo, print, at: at(9) }),
+      { type: 'end', id: 'ok', end: at(9), seconds: 5, status: 0 },
+      startRow(other, { id: 'pw', key: 't-old', repo, print, kind: 'playwright', shape: 'npx playwright test' }),
+      { type: 'end', id: 'pw', end: at(9), seconds: 5, status: 0 },
+    ]);
+    // 別の worktree の 120 秒の回は、この worktree を締めない（5 秒の短い回を引き継ぐ）
+    expect(await heavyRun(ctx, ['cargo', 'test'], fake(worktree, { repoOf: () => repo }).deps)).toBe(0);
+    // playwright は引き継がない
+    expect(await heavyRun(ctx, ['npx', 'playwright', 'test'], fake(worktree, { repoOf: () => repo }).deps)).toBe(RUN_NO_PERMIT);
+    // 共有の CARGO_TARGET_DIR は引き継がない（この worktree に自分の回が無い型で見る）
+    const shared = join(worktree, '..', 'target-shared');
+    mkdirSync(join(shared, 'debug', '.fingerprint'), { recursive: true });
+    writeFileSync(join(shared, 'debug', '.fingerprint', 'x'), '');
+    seed(base, [startRow(other, { id: 'chk', key: 't-old', repo, print, shape: 'cargo check' }), { type: 'end', id: 'chk', end: at(5), seconds: 5, status: 0 }]);
+    const before = process.env.CARGO_TARGET_DIR;
+    process.env.CARGO_TARGET_DIR = shared;
+    try {
+      expect(await heavyRun(ctx, ['cargo', 'check'], fake(worktree, { repoOf: () => repo }).deps)).toBe(RUN_NO_PERMIT);
+    }
+    finally {
+      if (before === undefined) delete process.env.CARGO_TARGET_DIR;
+      else process.env.CARGO_TARGET_DIR = before;
+    }
+  });
+
+  test('cargo の作り物の profile の folder', async () => {
+    const { cargoProfileDir } = await import('../src/heavy-runs.ts');
+    expect([['cargo', 'test'], ['cargo', 'build', '--release'], ['cargo', 'bench'], ['cargo', 'build', '--profile', 'ci'], ['cargo', 'test', '--profile=dev'], ['cargo', 'b', '-r']].map(cargoProfileDir)).toEqual(['debug', 'release', 'release', 'ci', 'debug', 'release']);
+  });
+
+  test('引き継いでも、cargo の target が空・vitest の node_modules が無ければ初回', async () => {
+    const { fingerprint } = await import('../src/heavy-runs.ts');
+    const { ctx, base, worktree } = setup();
+    const repo = '/r.git';
+    const print = fingerprint(worktree, worktree);
+    seed(base, [
+      startRow(worktree, { id: 'a', repo, print }),
+      { type: 'end', id: 'a', end: at(9), seconds: 5, status: 0 },
+      startRow(worktree, { id: 'b', repo, print, kind: 'vitest', shape: 'vitest run' }),
+      { type: 'end', id: 'b', end: at(9), seconds: 2, status: 0 },
+    ]);
+    const { rmSync } = await import('node:fs');
+    // CACHEDIR.TAG だけ・rust-analyzer の check だけ（debug の作り物が無い）の target は、作り済みと見ない（review-9 の指摘 2）
+    rmSync(join(worktree, 'target', 'debug'), { recursive: true });
+    writeFileSync(join(worktree, 'target', 'CACHEDIR.TAG'), '');
+    const empty = fake(worktree, { repoOf: () => repo });
+    expect(await heavyRun(ctx, ['cargo', 'test'], empty.deps)).toBe(RUN_NO_PERMIT);
+    expect(empty.lines.join('\n')).toContain('作り物（debug）が無いか空か読めない');
+    const bare = fake(worktree, { repoOf: () => repo });
+    expect(await heavyRun(ctx, ['vitest', 'run'], bare.deps)).toBe(RUN_NO_PERMIT);
+    expect(bare.lines.join('\n')).toContain('node_modules が無い');
+    mkdirSync(join(worktree, 'node_modules'));
+    expect(await heavyRun(ctx, ['vitest', 'run'], fake(worktree, { repoOf: () => repo }).deps)).toBe(0);
+  });
+
   test('cargo の target が無い（clean の後・新しい worktree）なら初回', async () => {
     const { fingerprint } = await import('../src/heavy-runs.ts');
     const { ctx, base, worktree } = setup();
@@ -248,7 +329,7 @@ describe('roster heavy run の判じ', () => {
     rmSync(join(worktree, 'target'), { recursive: true });
     const f = fake(worktree);
     expect(await heavyRun(ctx, ['cargo', 'test'], f.deps)).toBe(RUN_NO_PERMIT);
-    expect(f.lines.join('\n')).toContain('cargo の target が無い');
+    expect(f.lines.join('\n')).toContain('作り物（debug）が無いか');
   });
 
   test(`${SHORT_WINDOW_MINUTES} 分の内に枠の外で ${SHORT_COUNT} 回（種を合わせて・撮りも）流していれば 77`, async () => {
