@@ -33,7 +33,7 @@ const sleepSync = (ms: number): void => {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 };
 
-/** 数えた撮り（終わりの行を書く時に使う）。light は軽い割り当ての内の撮りの割り当て（chrome run が見張りに使う。local-5）。 */
+/** 数えた撮り（終わりの行を書く時に使う）。light は、撮りを流した軽い割り当て（chrome run が見張りに使う。local-5）。 */
 export interface Shot {
   id: string
   dir: string
