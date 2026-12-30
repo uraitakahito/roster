@@ -22,8 +22,30 @@ const RUNNER_WORDS = new Set(['exec', 'dlx', 'x']);
 /** PACKAGE_RUNNERS の、値を次の語に取る旗（`pnpm --filter cli test`・`pnpm -C cli test`）。 */
 const RUNNER_VALUE_FLAGS = new Set(['-C', '--dir', '--filter', '-F', '--prefix', '-w', '--workspace', '-p', '--package']);
 
-/** 中で rustc の build を流す、cargo でない名の道具（`<名> build` を種 cargo で数える）。 */
-const RUST_BUILDERS = new Set(['wasm-pack', 'trunk', 'maturin']);
+/** 中で rustc の build を流す、cargo でない名の道具と、種 cargo で数える小命令（DevOps の判じ。local-5）。 */
+const RUST_BUILDERS = new Map<string, Set<string>>([
+  ['wasm-pack', new Set(['build'])],
+  ['trunk', new Set(['build'])],
+  // maturin の dev・b は develop・build の別名（maturin v1.17.3。review-1 の指摘 3）。
+  ['maturin', new Set(['build', 'b', 'develop', 'dev'])],
+]);
+/** trunk の、値を次の語に取る旗（`trunk --config Trunk.toml build`・`trunk -C Trunk.toml serve`・`trunk --log info build`。review-1 の指摘 1）。 */
+const TRUNK_VALUE_FLAGS = new Set(['--config', '-C', '--color', '--log']);
+
+/** docker・podman の、小命令の前に置く値を次の語に取る旗（`docker -H x build`）。 */
+const DOCKER_VALUE_FLAGS = new Set(['-c', '--context', '-H', '--host', '--config', '-l', '--log-level', '--tlscacert', '--tlscert', '--tlskey']);
+/** docker の、`<小命令> build` の形で image を build する小命令（`docker buildx build`・`docker image build`・`docker builder build`）。 */
+const DOCKER_BUILD_GROUPS = new Set(['buildx', 'image', 'builder']);
+/** docker compose・docker-compose の、値を次の語に取る旗（`docker compose -f x.yml build`）。 */
+const COMPOSE_VALUE_FLAGS = new Set(['-f', '--file', '-p', '--project-name', '--profile', '--env-file', '--project-directory', '--ansi', '--progress', '--parallel']);
+/** compose の、`--build` で image を build する小命令（`docker compose up --build`）。 */
+const COMPOSE_BUILD_FLAG_SUBS = new Set(['up', 'run', 'create']);
+/** compose run の、値を次の語に取る旗（run は service の名で旗の読みを終えるので、名の前の値を飛ばす。review-1 の指摘 2）。 */
+const COMPOSE_RUN_VALUE_FLAGS = new Set(['-e', '--env', '--env-from-file', '-l', '--label', '--name', '-p', '--publish', '--pull', '-u', '--user', '-v', '--volume', '-w', '--workdir', '--entrypoint', '--cap-add', '--cap-drop']);
+/** 真と読む真偽の値（`--build=true`。cobra の strconv.ParseBool）。 */
+const TRUE_WORDS = new Set(['1', 't', 'T', 'true', 'TRUE', 'True']);
+/** 単独の compose の道具（`docker-compose build`）。 */
+const COMPOSE_TOOLS = new Set(['docker-compose', 'podman-compose']);
 
 /** script の path を比べる形（頭の `./` を外す）。 */
 const scriptPath = (word: string): string => word.replace(/^(?:\.\/)+/, '');
@@ -38,6 +60,44 @@ function firstPlain(words: string[], from: number, values: Set<string>): number 
   }
   return k;
 }
+
+/** compose の後ろの語が image の build か（`build`・`up --build` など）。 */
+function composeBuilds(words: string[]): boolean {
+  const k = firstPlain(words, 0, COMPOSE_VALUE_FLAGS);
+  const sub = words[k];
+  if (sub === 'build') return true;
+  if (sub === undefined || !COMPOSE_BUILD_FLAG_SUBS.has(sub)) return false;
+  // 旗を読むのは `--` の前まで。run は service の名（初めの旗でない語）の後ろを、中で流す命令の引数として読まない（review-1 の指摘 2）。
+  const after = words.slice(k + 1);
+  const end = sub === 'run' ? firstPlain(after, 0, COMPOSE_RUN_VALUE_FLAGS) : after.length;
+  const flags = after.slice(0, end);
+  const dashes = flags.indexOf('--');
+  return (dashes === -1 ? flags : flags.slice(0, dashes)).some(w => w === '--build' || (w.startsWith('--build=') && TRUE_WORDS.has(w.slice('--build='.length))));
+}
+
+/** docker・podman の後ろの語が image の build か（`build`・`buildx build`・`image build`・`builder build`・`compose build`・`compose up --build`）。 */
+function dockerBuilds(words: string[]): boolean {
+  const k = firstPlain(words, 0, DOCKER_VALUE_FLAGS);
+  const sub = words[k];
+  if (sub === 'build') return true;
+  if (sub === 'compose') return composeBuilds(words.slice(k + 1));
+  if (sub !== undefined && DOCKER_BUILD_GROUPS.has(sub)) return words[firstPlain(words, k + 1, sub === 'buildx' ? new Set(['--builder']) : new Set())] === 'build';
+  return false;
+}
+
+/**
+ * 素の `trunk serve` か（local-5。DevOps の判じで型の表には足さず、guard が止めて trunk build を heavy run で流すよう出す。
+ * 見張りの組み直しが続いて終わりが無く、heavy run の 1 回の長さと数えに合わないため）。
+ */
+export function isTrunkServe(words: string[]): boolean {
+  const { at } = walkPrefix(words);
+  if (nameOf(words[at]) !== 'trunk') return false;
+  const rest = words.slice(at + 1);
+  return rest[firstPlain(rest, 0, TRUNK_VALUE_FLAGS)] === 'serve';
+}
+
+/** trunk serve を止める訳（guard と heavy run が出す。DevOps の判じの字。local-5）。 */
+export const TRUNK_SERVE_REASON = '素の trunk serve は流しません（型の表に入れていない。DevOps Engineer メンバーの判じ）。枠の内で trunk build を roster heavy run で流し、出来た dist を別の静かな server で見てください。serve が要るなら roster ask devops で枠を頼んでください（DevOps Engineer メンバーが「素で打つ」印の枠を置く。protocol.md の「roster を動かす環境の負荷」）';
 
 /** bin の名と、その後ろの語から、型の種を決める（`vitest …`・`playwright test …`）。 */
 function binKind(name: string, rest: string[]): RunKind | undefined {
@@ -57,15 +117,15 @@ export function runKindOf(words: string[], scripts: readonly string[] = [], cwd?
   const rest = words.slice(at + 1);
   if (name === 'cargo') return cargoBuilds(rest) ? 'cargo' : undefined;
   if (name === 'container') return rest[0] === 'build' ? 'image' : undefined;
-  // 中で rustc の build を流す、cargo でない名の道具（DevOps の答え。t-mjns の段 1 の PR 3）。名を挙げきれない物は protocol.md の「手に残る物」。
-  if (RUST_BUILDERS.has(name)) return rest.find(w => !w.startsWith('-')) === 'build' ? 'cargo' : undefined;
-  // image の build（docker build・docker buildx build・podman build）。
-  if (name === 'docker' || name === 'podman') {
-    const sub = rest.find(w => !w.startsWith('-'));
-    if (sub === 'build') return 'image';
-    if (sub === 'buildx') return rest.slice(rest.indexOf('buildx') + 1).find(w => !w.startsWith('-')) === 'build' ? 'image' : undefined;
-    return undefined;
+  // 中で rustc の build を流す、cargo でない名の道具（DevOps の答え。t-mjns の段 1 の PR 3・local-5）。名を挙げきれない物は protocol.md の「手で流す重い命令」の項。
+  const subs = RUST_BUILDERS.get(name);
+  if (subs !== undefined) {
+    const sub = rest[firstPlain(rest, 0, name === 'trunk' ? TRUNK_VALUE_FLAGS : new Set())];
+    return sub !== undefined && subs.has(sub) ? 'cargo' : undefined;
   }
+  // image の build（docker・podman の build・buildx build・image build・compose build・compose up --build と、docker-compose。local-5）。
+  if (name === 'docker' || name === 'podman') return dockerBuilds(rest) ? 'image' : undefined;
+  if (COMPOSE_TOOLS.has(name)) return composeBuilds(rest) ? 'image' : undefined;
   const bin = binKind(name, rest);
   if (bin !== undefined) return bin;
   if (name === 'node' && rest[0] !== undefined && (nameOf(rest[0]) === 'vitest.mjs' || rest[0].includes('/node_modules/vitest/'))) return 'vitest';

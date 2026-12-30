@@ -32,6 +32,11 @@ describe('heavyGuard', () => {
     'pnpm test',
     'docker build -t x .',
     'wasm-pack build',
+    'docker compose build',
+    'docker compose up --build',
+    'docker image build .',
+    'maturin develop',
+    'trunk build --release',
   ])('素の %s を止め、roster heavy run を勧める', (command) => {
     const { ctx, worktree } = setup();
     const verdict = heavyGuard(ctx, command, worktree);
@@ -62,6 +67,30 @@ describe('heavyGuard', () => {
     expect(reason('timeout 600 cargo build')).toContain('、roster heavy run -- cargo build で打って');
     expect(reason('cd cli && npx vitest run')).toContain('同じ folder で');
     expect(reason('cargo test')).not.toContain('同じ folder で');
+  });
+
+  test.each([
+    'trunk serve',
+    'cd web && trunk serve --open',
+    'sh -c "trunk --config Trunk.toml serve"',
+    'trunk -C Trunk.toml serve',
+    'trunk --log info serve',
+    'cargo test && trunk serve',
+  ])('素の %s を止め、trunk build を heavy run で流して dist を別の静かな server で見る訳を出す（local-5）', (command) => {
+    const { ctx, worktree } = setup();
+    const verdict = heavyGuard(ctx, command, worktree);
+    const reason = verdict !== undefined && !verdict.allow ? verdict.reason : '';
+    expect(reason).toContain('枠の内で trunk build を roster heavy run で流し、出来た dist を別の静かな server で見て');
+    expect(reason).toContain('serve が要るなら roster ask devops で枠を頼んで');
+    expect(reason).not.toContain('roster heavy run -- trunk serve');
+  });
+
+  test('素で打つ印の枠の内なら trunk serve も種 cargo で通し、mode raw の行を書く（serve の枠は DevOps が置く。local-5）', () => {
+    const { ctx, base, worktree } = setup();
+    permit(ctx, true);
+    expect(heavyGuard(ctx, 'trunk serve', worktree)).toBeUndefined();
+    const rows = readFileSync(join(base, RUNS_FILE), 'utf8').trim().split('\n').map(l => JSON.parse(l) as { kind: string, mode: string, shape: string });
+    expect(rows.at(-1)).toMatchObject({ kind: 'cargo', mode: 'raw', shape: 'trunk serve' });
   });
 
   test('Key の無い terminal（TPM メンバー・CEO）は止めない', () => {
@@ -145,6 +174,16 @@ describe('素で打つ枠の種と回数（t-mjns 段 2。review-14 の指摘 2�
     expect(reason(stop)).toContain('roster heavy run -- cargo build');
     expect(() => readFileSync(join(base, RUNS_FILE), 'utf8')).toThrow();
     expect(heavyGuard(ctx, 'cargo build', worktree)).toBeUndefined();
+  });
+
+  test('trunk serve は、種に cargo を持つ素で打つ枠でだけ通る（種 image の枠では止める。review-1 の指摘 4）', () => {
+    const image = setup();
+    rawPermit(image.ctx, { kind: ['image'] });
+    expect(reason(heavyGuard(image.ctx, 'trunk serve', image.worktree))).toContain('枠の内で trunk build を roster heavy run で流し');
+    const cargo = setup();
+    rawPermit(cargo.ctx, { kind: ['cargo'], runs: '1' });
+    expect(heavyGuard(cargo.ctx, 'trunk serve', cargo.worktree)).toBeUndefined();
+    expect(heavyGuard(cargo.ctx, 'trunk serve', cargo.worktree)?.allow).toBe(false);
   });
 
   test('per30 も同じく見る', () => {
