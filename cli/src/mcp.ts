@@ -27,6 +27,19 @@ export interface McpServer {
   files?: string[]
 }
 
+/**
+ * 守りだけの項（url・headersHelper の無い mcp の項。local-13）: server を渡さず、守り（止める道具・守る file）だけを宣言する。
+ * 組織の設定に書き、clone が無くても班のメンバーの守りが外れないようにする（org-infra.ts）。同じ名の渡す server があれば、その deny・protect に足す。
+ */
+export interface McpGuard {
+  /** 止める道具の名（渡す server があれば、その deny に足す）。 */
+  deny: string[]
+  /** メンバーから守る file（McpServer.protect と同じ形）。渡す server が無くても止める。 */
+  protect?: string[]
+  /** 宣言した設定の呼び名（合わせた設定でだけ付く）。 */
+  from?: string[]
+}
+
 const NAME = /^[a-z0-9][a-z0-9-]*$/;
 /** host は 127.0.0.1 か localhost だけ（castlist の欄と同じ守り）。castlist と違い、path（/mcp など）を許す。 */
 const MCP_URL = /^http:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?(?:\/[A-Za-z0-9._~/-]*)?$/;
@@ -47,32 +60,84 @@ function inRepo(value: unknown, field: string, configFile: string): string {
   return path;
 }
 
-/** config.jsonc の mcp 欄を読む。無ければ空。 */
-export function mcpField(value: unknown, configFile: string): Record<string, McpServer> {
-  if (value === undefined) return {};
+/** mcp 欄の項を名ごとに分ける（形の誤りは投げる）。 */
+function mcpEntries(value: unknown, configFile: string): [string, Record<string, unknown>][] {
+  if (value === undefined) return [];
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
     throw new TpmError(`${configFile} の mcp は { "<名>": { "url": …, "headersHelper": …, "deny": […] } } の形にしてください`);
   }
-  const servers: Record<string, McpServer> = {};
-  for (const [name, raw] of Object.entries(value as Record<string, unknown>)) {
+  return Object.entries(value as Record<string, unknown>).map(([name, raw]) => {
     if (!NAME.test(name)) throw new TpmError(`${configFile} の mcp の名は英小文字・数字・- にしてください: ${name}`);
-    const e: Record<string, unknown> = typeof raw === 'object' && raw !== null && !Array.isArray(raw) ? raw as Record<string, unknown> : {};
+    return [name, typeof raw === 'object' && raw !== null && !Array.isArray(raw) ? raw as Record<string, unknown> : {}];
+  });
+}
+
+/** 守りだけの項か（url も headersHelper も無い）。 */
+const guardOnly = (e: Record<string, unknown>): boolean => e.url === undefined && e.headersHelper === undefined;
+
+/** 項の deny と protect を読む。 */
+function guardParts(e: Record<string, unknown>, name: string, configFile: string): { deny: string[], protect: string[] } {
+  const deny = e.deny ?? [];
+  if (!Array.isArray(deny) || !deny.every(t => typeof t === 'string' && TOOL.test(t))) throw new TpmError(`${configFile} の mcp.${name}.deny は、道具の名（英数字・_・-）の配列にしてください`);
+  const protect = e.protect ?? [];
+  if (!Array.isArray(protect) || !protect.every(p => typeof p === 'string' && PROTECT.test(p))) throw new TpmError(`${configFile} の mcp.${name}.protect は、~/ か / で始まる file の path の配列にしてください（.. と空白・* は書けません）`);
+  return { deny: [...new Set(deny as string[])], protect: [...new Set(protect as string[])] };
+}
+
+/** config.jsonc の mcp 欄の、守りだけの項（url・headersHelper の無い項）を読む。無ければ空。deny・protect のほかの欄は書けない。 */
+export function mcpGuardField(value: unknown, configFile: string): Record<string, McpGuard> {
+  const guards: Record<string, McpGuard> = {};
+  for (const [name, e] of mcpEntries(value, configFile)) {
+    if (!guardOnly(e)) continue;
+    const other = Object.keys(e).find(k => k !== 'deny' && k !== 'protect');
+    if (other !== undefined) throw new TpmError(`${configFile} の mcp.${name} は url と headersHelper の無い守りだけの項なので、deny と protect のほかの欄（${other}）は書けません`);
+    const { deny, protect } = guardParts(e, name, configFile);
+    guards[name] = { deny, ...(protect.length === 0 ? {} : { protect }) };
+  }
+  return guards;
+}
+
+/** config.jsonc の mcp 欄の、渡す server を読む（守りだけの項は mcpGuardField）。無ければ空。 */
+export function mcpField(value: unknown, configFile: string): Record<string, McpServer> {
+  const servers: Record<string, McpServer> = {};
+  for (const [name, e] of mcpEntries(value, configFile)) {
+    if (guardOnly(e)) continue;
     if (typeof e.url !== 'string' || !MCP_URL.test(e.url)) throw new TpmError(`${configFile} の mcp.${name}.url は http://127.0.0.1:<port>/<path> か http://localhost:<port>/<path> の形にしてください`);
-    const deny = e.deny ?? [];
-    if (!Array.isArray(deny) || !deny.every(t => typeof t === 'string' && TOOL.test(t))) throw new TpmError(`${configFile} の mcp.${name}.deny は、道具の名（英数字・_・-）の配列にしてください`);
+    const { deny, protect } = guardParts(e, name, configFile);
     if (e.optIn !== undefined && typeof e.optIn !== 'boolean') throw new TpmError(`${configFile} の mcp.${name}.optIn は true か false にしてください`);
-    const protect = e.protect ?? [];
-    if (!Array.isArray(protect) || !protect.every(p => typeof p === 'string' && PROTECT.test(p))) throw new TpmError(`${configFile} の mcp.${name}.protect は、~/ か / で始まる file の path の配列にしてください（.. と空白・* は書けません）`);
     servers[name] = {
       url: e.url,
       headersHelper: inRepo(e.headersHelper, `mcp.${name}.headersHelper`, configFile),
-      deny: [...new Set(deny as string[])],
+      deny,
       ...(e.doc === undefined ? {} : { doc: inRepo(e.doc, `mcp.${name}.doc`, configFile) }),
       ...(e.optIn === true ? { optIn: true } : {}),
-      ...(protect.length === 0 ? {} : { protect: [...new Set(protect as string[])] }),
+      ...(protect.length === 0 ? {} : { protect }),
     };
   }
   return servers;
+}
+
+/**
+ * 集めた設定の守りだけの項を、合わせた渡す server に足す（local-13）。同じ名の server があれば deny・protect をその server に足し、無ければ守りだけの項のまま返す。
+ * 守りだけの項は url を持たないので、url・headersHelper・optIn の比べ（composeMcp）には入れない。
+ */
+export function mergeMcpGuards(servers: Record<string, McpServer>, sources: ConfigSource[], label: (s: ConfigSource) => string): { servers: Record<string, McpServer>, guards: Record<string, McpGuard> } {
+  const merged = { ...servers };
+  const guards: Record<string, McpGuard> = {};
+  for (const s of sources) {
+    for (const [name, g] of Object.entries(s.config.mcpGuard)) {
+      const had = merged[name];
+      if (had !== undefined) {
+        const protect = [...new Set([...had.protect ?? [], ...g.protect ?? []])];
+        merged[name] = { ...had, deny: [...new Set([...had.deny, ...g.deny])], ...(protect.length === 0 ? {} : { protect }), from: [...had.from ?? [], label(s)] };
+        continue;
+      }
+      const was = guards[name];
+      const protect = [...new Set([...was?.protect ?? [], ...g.protect ?? []])];
+      guards[name] = { deny: [...new Set([...was?.deny ?? [], ...g.deny])], ...(protect.length === 0 ? {} : { protect }), from: [...was?.from ?? [], label(s)] };
+    }
+  }
+  return { servers: merged, guards };
 }
 
 /**
@@ -120,15 +185,15 @@ const rulePath = (path: string): string => path.startsWith('~/') ? path : `/${pa
  * guard の settings に足す permissions.deny の並び: 渡す server の `mcp__<名>__<道具>` と、どのメンバーにも、宣言した守る file の Read・Edit。
  * all は宣言みな（守る file は、渡さない server の物も止める）。
  */
-export function mcpDenies(servers: Record<string, McpServer>, all: Record<string, McpServer> = servers): string[] {
+export function mcpDenies(servers: Record<string, McpServer>, all: Record<string, McpServer> = servers, guards: Record<string, McpGuard> = {}): string[] {
   const tools = Object.entries(servers).flatMap(([name, s]) => s.deny.map(tool => `mcp__${name}__${tool}`));
-  const files = protectedFiles(all).flatMap(p => [`Read(${rulePath(p)})`, `Edit(${rulePath(p)})`]);
+  const files = protectedFiles(all, guards).flatMap(p => [`Read(${rulePath(p)})`, `Edit(${rulePath(p)})`]);
   return [...tools, ...files];
 }
 
-/** 宣言した守る file（~/ のまま）。 */
-export function protectedFiles(mcp: Record<string, McpServer>): string[] {
-  return [...new Set(Object.values(mcp).flatMap(s => s.protect ?? []))];
+/** 宣言した守る file（~/ のまま）。守りだけの項（guards）の物も入れる。 */
+export function protectedFiles(mcp: Record<string, McpServer>, guards: Record<string, McpGuard> = {}): string[] {
+  return [...new Set([...Object.values(mcp), ...Object.values(guards)].flatMap(s => s.protect ?? []))];
 }
 
 /** headersHelper を包んで動かす命令（この次の語が動かす file）。 */
@@ -151,9 +216,9 @@ function runs(words: string[], name: string): boolean {
  * 守る file の名を命令の字のどこかに含むか、守る file を持つ server の headersHelper を動かす命令か（guard が Bash・Monitor の命令に当てる。字を替えれば回れる）。当たった字を返す。
  * headersHelper は動かす形だけを止める（script を直す・見る shellcheck・git add・git show などは通す。review-10 の指摘 1）。
  */
-export function touchesProtected(command: string, mcp: Record<string, McpServer>): string | undefined {
+export function touchesProtected(command: string, mcp: Record<string, McpServer>, guards: Record<string, McpGuard> = {}): string | undefined {
   const guarded = Object.values(mcp).filter(s => (s.protect ?? []).length > 0);
-  const file = guarded.flatMap(s => (s.protect ?? []).map(p => basename(p))).find(w => command.includes(w));
+  const file = protectedFiles(mcp, guards).map(p => basename(p)).find(w => command.includes(w));
   if (file !== undefined) return file;
   const commands = splitCommands(command);
   return guarded.map(s => basename(s.headersHelper)).find(name => commands.some(words => runs(words, name)));

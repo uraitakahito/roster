@@ -51,6 +51,7 @@ import { type AddOptions, type ListOptions, type PairOptions, taskAdd, taskLink,
 import { findPushFlaky } from './commands/flaky.ts';
 import { MAX_MINUTES, WATCH_MINUTES, watchGithub, watchMain, watchPr, watchRun, watchTag, type WatchResult } from './commands/watch.ts';
 import { composeSkillSets, readConfigSources, skippedWarnings } from './config.ts';
+import { orgWarnings } from './org-infra.ts';
 import { waitSendsSettled } from './wait-send.ts';
 import { createContext, mailroomsClosed, type Context } from './context.ts';
 import { findOrg } from './org.ts';
@@ -140,7 +141,7 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
       // castlist と infra を設定していない警告と、MCP につながらない警告は、CEO の terminal で目立つよう強める（起こすのは止めない）。
       const prefixed = (lines: string[]): string[] => lines.map(l => `roster: ${l}`);
       const shownOf = (c: Context, s: TpmStart): string[] =>
-        [...emphasize(prefixed([...s.alert, ...s.infra, ...s.mcp, ...skippedWarnings(c.config)]), { isTTY: process.stderr.isTTY, env: process.env }), ...prefixed(s.warnings)];
+        [...emphasize(prefixed([...s.alert, ...s.infra, ...s.mcp, ...orgWarnings(c.config), ...skippedWarnings(c.config)]), { isTTY: process.stderr.isTTY, env: process.env }), ...prefixed(s.warnings)];
       const shown = shownOf(ctx, start);
       for (const warning of shown) process.stderr.write(`${warning}\n`);
       const fd = startFd(process.env);

@@ -8,7 +8,8 @@ import type { LocalIssuesClient } from '../gen/local-issues-client/dist-types/in
 import type { MessageRecordsClient } from '../gen/message-records-client/dist-types/index.js';
 import { castlistClient } from './castlist.ts';
 import { artifactShelfClient, messageRecordsClient } from './commands/store.ts';
-import { composeRolesConfig, composeSkillSets, type RolesConfig } from './config.ts';
+import { composeSkillSets, type RolesConfig } from './config.ts';
+import { composeWithOrg } from './org-infra.ts';
 import { settleConfigFolders } from './config-folders.ts';
 import { fourKeysClient } from './four-keys.ts';
 import { localIssuesClient } from './local-issues.ts';
@@ -132,7 +133,8 @@ export function createContext(env: NodeJS.ProcessEnv = process.env, cwd: string 
   const team = key === undefined ? undefined : state.read<Pick<RoleRecord, 'team'>>(`roles/${key.replaceAll(/[^A-Za-z0-9._-]/g, '_')}.jsonc`)?.team;
   const project = team !== undefined && existsSync(team) ? realpathSync(team) : given ? here : org ?? here;
   const root = join(import.meta.dirname, '..', '..');
-  const config = composeRolesConfig(project);
+  // 組織の守り（infra と mcp の守り）を重ねて読む。org は findOrg を呼んだ時だけ（メンバーは $ROSTER_STATE を受け取り、控えに書いた組織を読む。local-13）。
+  const config = composeWithOrg(project, state, env, org);
   migrateLegacyJson(state.dir);
   // folders に書いた folder の控え: 前に読めた設定が消えたら止め、初めての読み飛ばしを guard.jsonl に残す（t-3sew）。
   settleConfigFolders(config, state, env);

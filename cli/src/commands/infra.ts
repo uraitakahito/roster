@@ -2,7 +2,8 @@
 import { heavyGuard } from '../heavy-guard.ts';
 import { touchesProtected } from '../mcp.ts';
 import { basename, dirname } from 'node:path';
-import { composeRolesConfig, OWN_LABEL, OWNER_GUARDS, skippedWarnings } from '../config.ts';
+import { OWN_LABEL, OWNER_GUARDS, skippedWarnings } from '../config.ts';
+import { composeWithOrg, orgWarnings } from '../org-infra.ts';
 import { projectStateDirsIn, State } from '../state.ts';
 import type { Context } from '../context.ts';
 import { recordGuardStop, recordReviewGuardHit } from '../evidence.ts';
@@ -105,7 +106,7 @@ const requireApprover = (ctx: Context, command: string): void => requireTpmSide(
 export function infraList(ctx: Context): string[] {
   const names = Object.keys(ctx.config.infra);
   // folders に書いたのに設定が無いので読み飛ばした folder（その folder の宣言は入っていない。t-3sew）。
-  const skipped = skippedWarnings(ctx.config);
+  const skipped = [...orgWarnings(ctx.config), ...skippedWarnings(ctx.config)];
   if (names.length === 0) return [...skipped, '環境の宣言は無い（設定の infra に書く）'];
   const approvals = readApprovals(ctx.state, ctx.config.infra, ctx.project);
   // 持ち主がこの project の環境への、ほかの project の手（断る前の段 1 の間の記録）。
@@ -132,7 +133,7 @@ function approveTeam(ctx: Context, team: string | undefined, command: string): C
   if (tpmRoleOf(ctx.env) === 'tpm') throw new TpmError(`${command} --team ${team}: 部下の TPM メンバーは、自分の班（${own}）の承認だけを書けます。ほかの班の承認は、roster ask director で Director に頼んでください`);
   const row = allRoles(ctx).find(r => isTpmRole(r.role) && r.team !== undefined && basename(r.team) === team);
   if (row?.team === undefined) throw new TpmError(`班 ${team} が見つかりません（組織の名簿に、その班の TPM 側の行がありません）`);
-  return { ...ctx, project: row.team, config: composeRolesConfig(row.team) };
+  return { ...ctx, project: row.team, config: composeWithOrg(row.team, ctx.state, ctx.env) };
 }
 
 /** 「CEO の承認」の環境に、minutes 分だけ効く承認を書く（`roster infra approve`）。TPM 側だけが打てる。team は承認を書く班（approveTeam）。 */
@@ -249,7 +250,7 @@ export async function guard(ctx: Context, stdin: string, cli?: Cli): Promise<Ver
   }
   // 設定の mcp 欄で守る file（書く利用者の秘密など）と、その server の headersHelper を、命令の字に含む命令は止める（DevOps Engineer メンバーは秘密を扱うので通す）。
   // 字を替えれば回れる（間違えて読む・動かすのを止める守り）。Read・Edit は settings の permissions.deny が止める（mcp.ts の mcpDenies）。
-  const secret = roleOf(ctx.env) === 'devops-engineer' ? undefined : touchesProtected(command, ctx.config.mcp);
+  const secret = roleOf(ctx.env) === 'devops-engineer' ? undefined : touchesProtected(command, ctx.config.mcp, ctx.config.mcpGuard);
   if (secret !== undefined) {
     const reason = `書く利用者の秘密か、それを読む命令（${secret}）を、メンバーの命令から使わないでください（設定の mcp 欄の protect）。値が会話に出るためです。書く口は、TPM メンバーが roster assign --mcp で許したメンバーの MCP の道具で使います。秘密を扱うのは DevOps Engineer メンバーです。`;
     recordGuardStop(ctx, command, reason);

@@ -3,7 +3,7 @@
 // skill-sets の欄は skill-sets.ts が読む。旗・既定と合わせて決めるのはメンバーを起こす所（commands/tpm-side.ts）。
 import { existsSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { composeMcp, mcpField, type McpServer } from './mcp.ts';
+import { composeMcp, mcpField, mcpGuardField, mergeMcpGuards, type McpGuard, type McpServer } from './mcp.ts';
 import { CLIS, type CliChoice, type RoleName, type RoleSettings } from './protocol.ts';
 import { shellQuote } from './shell.ts';
 import { readConfig, readSkillSets, TpmError } from './skill-sets.ts';
@@ -137,6 +137,8 @@ export interface FileConfig {
   infra: Record<string, InfraEnv>
   /** メンバーに渡す MCP の server（名 → server）。書かなければ渡さない。 */
   mcp: Record<string, McpServer>
+  /** 守りだけの mcp の項（url・headersHelper の無い項。名 → 守り。local-13）。 */
+  mcpGuard: Record<string, McpGuard>
   /** 起こすメンバーごとの model・effort・permissionMode・compactWindow と、CLI の選び（cli・codexModel・codexEffort）。書いた欄だけ（無い欄は既定）。 */
   roles: Partial<Record<RoleName, Partial<RoleSettings> & CliChoice>>
   /** セッションの台帳（castlist）の URL。書かなければ castlist に何も送らない。 */
@@ -186,6 +188,10 @@ export interface RolesConfig {
   infra: Record<string, InfraEnv>
   /** メンバーに渡す MCP の server（集めた設定を名ごとに合わせた物。mcp.ts の composeMcp）。 */
   mcp: Record<string, McpServer>
+  /** 渡す server の無い、守りだけの mcp の項（組織の設定・控えと集めた設定の物を名ごとに合わせた物。mcp.ts の mergeMcpGuards。local-13）。 */
+  mcpGuard: Record<string, McpGuard>
+  /** 重ねて読んだ組織の守り（org-infra.ts の readOrgLayer。読んでいなければ undefined）。notes は roster hello・start・infra list の頭に出す ⚠ の行。 */
+  orgInfra?: { project: string, notes: string[] }
   /** 起こすメンバーごとの model・effort・permissionMode・compactWindow と、CLI の選び（cli・codexModel・codexEffort）。project の folder の設定に書いた欄だけ。 */
   roles: Partial<Record<RoleName, Partial<RoleSettings> & CliChoice>>
   /** セッションの台帳（castlist）の URL（project の folder の設定だけ。$ROSTER_CASTLIST_URL が勝つ。castlist.ts の castlistUrl）。 */
@@ -246,7 +252,7 @@ export function rolesConfigFile(project: string): string {
 }
 
 /** config.jsonc の中身（欄の名前 → 値）。ファイルが無い・object でなければ空。 */
-function rawConfig(configFile: string): Record<string, unknown> {
+export function rawConfig(configFile: string): Record<string, unknown> {
   const raw = readConfig(configFile);
   return typeof raw === 'object' && raw !== null && !Array.isArray(raw) ? raw as Record<string, unknown> : {};
 }
@@ -256,12 +262,18 @@ export function readRolesConfig(configFile: string): FileConfig {
   return fileConfig(rawConfig(configFile), configFile);
 }
 
+/** 守りの宣言（infra と mcp の欄）だけを読む（ほかの欄は既定）。組織の守りの控えを読む時に使う（org-infra.ts）。label は誤りの字に出す呼び名。 */
+export function declarationsConfig(raw: { infra?: unknown, mcp?: unknown }, label: string): FileConfig {
+  return fileConfig({ ...(raw.infra === undefined ? {} : { infra: raw.infra }), ...(raw.mcp === undefined ? {} : { mcp: raw.mcp }) }, label);
+}
+
 function fileConfig(config: Record<string, unknown>, configFile: string): FileConfig {
   return {
     tracker: oneOf(config.tracker, TRACKERS, 'none', 'tracker', configFile),
     transport: transportField(config.transport, configFile),
     infra: infraField(config.infra, configFile),
     mcp: mcpField(config.mcp, configFile),
+    mcpGuard: mcpGuardField(config.mcp, configFile),
     roles: rolesField(config, configFile),
     ...castlistField(config.castlist, configFile),
     ...castlistFrameField(config['castlist-frame'], configFile),
@@ -590,6 +602,17 @@ function foldersWithConfig(project: string): string[] {
     .sort();
 }
 
+/**
+ * 重ねて読む組織の守り（org-infra.ts の readOrgLayer が作る）。sources は、控え → 今の組織の設定の順（読めない時は控えだけ）で、
+ * 設定は守りの宣言（infra と、mcp の守りだけの項）だけを持つ。notes は ⚠ の行。
+ */
+export interface OrgLayer {
+  /** 組織の project の folder。 */
+  project: string
+  sources: ConfigSource[]
+  notes: string[]
+}
+
 /** 集めた設定と、folders に書いたのに設定が無いので読み飛ばした folder。 */
 interface CollectedSources {
   sources: ConfigSource[]
@@ -640,27 +663,36 @@ export const strictest = (a: Guard, b: Guard): Guard => GUARDS.indexOf(a) >= GUA
  * mcp: 名ごとに合わせ、同じ名は deny を足し合わせる（mcp.ts の composeMcp）。
  * 連携・メンバーの既定・castlist・メッセージを配る道: project の folder の設定だけ（直下の folder の値は読まない）。
  * ownFile は、project の folder 自身の設定として読む file（collectConfigSources と同じ。既定は <project>/.claude/roles/config.jsonc）。
+ * layer は、重ねて読む組織の守り（org-infra.ts の readOrgLayer。控え → 今の組織の設定の順）。infra と mcp の守りだけに効き、集めた設定（sources）の先に読む。
+ * そのため、先に書いた物を使う欄（healthz・ready・version）と持ち主は、組織の物が効く（宣言の正が組織なので。local-13）。
  */
-export function composeRolesConfig(project: string, ownFile?: string): RolesConfig {
+export function composeRolesConfig(project: string, ownFile?: string, layer?: OrgLayer): RolesConfig {
   const { sources, folders, skipped } = collectConfigSources(project, ownFile);
   const [own] = sources;
   if (own === undefined) throw new TpmError(`設定を読めません: ${project}`);
+  const layered = layer?.sources ?? [];
+  const all = [...layered, ...sources];
+  // 組織の層が宣言する環境の名。その名の持ち主は層（控え → 今の file）から、ほかの名は今までどおり project の folder 自身から読む（local-13 の review-6 の指摘 1）。
+  const layerNames = new Set(layered.flatMap(s => Object.keys(s.config.infra)));
   const infra: Record<string, InfraEnv> = {};
-  for (const s of sources) {
-    const own = s === sources[0];
+  for (const s of all) {
     for (const [name, declared] of Object.entries(s.config.infra)) {
       const had = infra[name];
-      // 持ち主は project の folder 自身の設定の欄だけを読む。集めた folder（repo）の欄は読まず、知らせるために控える（repo の 1 行で持ち主が黙って替わらないように。t-sgnw の review-3 の指摘 1）。
+      const reads = layerNames.has(name) ? layered.includes(s) : s === own;
+      // 持ち主は reads の設定の欄だけを、先に読んだ物から読む。ほかの設定（repo・層が宣言する名での project の folder 自身）の欄は読まず、知らせるために控える
+      // （repo の 1 行で持ち主が黙って替わらないように。t-sgnw の review-3 の指摘 1）。project の folder 自身の欄が組織と同じなら、控えない（写しを持つ班が多いため）。
       const env: InfraEnv = { ...declared };
       delete env.owner;
-      const owner = own ? declared.owner : had?.owner;
-      const ignored = [...had?.ownerIgnored ?? [], ...(own || declared.owner === undefined ? [] : [{ owner: declared.owner, from: sourceLabel(s) }])];
+      const owner = had?.owner ?? (reads ? declared.owner : undefined);
+      const ignore = !reads && declared.owner !== undefined && !(s === own && declared.owner === owner);
+      const ignored = [...had?.ownerIgnored ?? [], ...(ignore ? [{ owner: declared.owner!, from: sourceLabel(s) }] : [])];
       const ownerParts = { ...(owner === undefined ? {} : { owner }), ...(ignored.length === 0 ? {} : { ownerIgnored: ignored }) };
       // start は集めた順に足して重ねを除き、healthz（healthzSeconds と組）・version と、ready の名ごとの見方は先に書いた物。version には宣言した設定の folder を持たせる（t-cqm7）。
       const start = [...new Set([...had?.start ?? [], ...env.start ?? []])];
       const { healthz, healthzSeconds } = had?.healthz === undefined ? env : had;
       const ready = { ...env.ready, ...had?.ready };
-      const version = had?.version ?? (env.version === undefined ? undefined : { ...env.version, repo: s.dir });
+      // 組織の守りの設定は git の repo の folder でないので、tag を読む repo を持たせない（段 2 で version.repo の欄を足す。local-13）。
+      const version = had?.version ?? (env.version === undefined ? undefined : { ...env.version, ...(layered.includes(s) ? {} : { repo: s.dir }) });
       infra[name] = had === undefined
         ? { ...env, ...(version === undefined ? {} : { version }), ...ownerParts, from: [sourceLabel(s)] }
         : {
@@ -676,12 +708,21 @@ export function composeRolesConfig(project: string, ownFile?: string): RolesConf
           };
     }
   }
+  // 控えの呼び名は、控えだけが宣言する環境（組織の設定から減らされた環境）にだけ残す（ほかでは今の設定の呼び名で足りる。断りの字を長くしない）。
+  const goodLabels = new Set(layered.slice(0, 1).map(sourceLabel));
+  for (const env of Object.values(infra)) {
+    const kept = (env.from ?? []).filter(label => !goodLabels.has(label));
+    if (kept.length > 0) env.from = kept;
+  }
   const declared = (tool: RecordingTracker): ConfigSource[] => sources.filter(s => s.config.tracker === tool);
+  const { servers, guards } = mergeMcpGuards(composeMcp(all, sourceLabel), all, sourceLabel);
   return {
     transport: own.config.transport,
     trackers: { jira: declared('jira'), github: declared('github') },
     infra,
-    mcp: composeMcp(sources, sourceLabel),
+    mcp: servers,
+    mcpGuard: guards,
+    ...(layer === undefined ? {} : { orgInfra: { project: layer.project, notes: layer.notes } }),
     roles: own.config.roles,
     ...(own.config.castlist === undefined ? {} : { castlist: own.config.castlist }),
     ...(own.config.castlistFrame === undefined ? {} : { castlistFrame: own.config.castlistFrame }),

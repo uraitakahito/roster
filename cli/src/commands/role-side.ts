@@ -7,6 +7,7 @@ import { castlistHello, sweep } from './castlist.ts';
 import { mcpWarning, probeAll, memberServers } from '../mcp.ts';
 import { TpmError } from '../skill-sets.ts';
 import { skippedWarnings } from '../config.ts';
+import { orgWarnings } from '../org-infra.ts';
 import { docMismatchLines } from '../doc-mismatch.ts';
 import { issueTracker } from './issue.ts';
 import { issueCopyLine, queueDown, isMember, showUnread, showWait } from './messages.ts';
@@ -50,7 +51,7 @@ export async function hello(ctx: Context, options: { model?: string, effort?: st
   // MCP は、このメンバーに渡す server だけを確かめる（許していない optIn の server の headersHelper は動かさない）。
   const given = memberServers(ctx.config.mcp, record.mcp);
   // folders に書いたのに設定が無いので読み飛ばした folder も、頭に出す（t-3sew）。
-  const greeting = [...await castlistHello(ctx), ...mcpWarning(ctx.config.mcp, await probeAll(given.servers, ctx.env)), ...skippedWarnings(ctx.config)];
+  const greeting = [...await castlistHello(ctx), ...mcpWarning(ctx.config.mcp, await probeAll(given.servers, ctx.env)), ...orgWarnings(ctx.config), ...skippedWarnings(ctx.config)];
   if (tpm === undefined) return [...greeting, ...auditorHello(ctx, record)];
   // 名乗りだけは、宛先を道具に聞いて名簿を直す（道具を起こし直して居場所を復元すると、宛先が替わる）。聞くのは、起こした時の宛先の口（設定の口と違うことがある。roster assign --on）。
   // 道具が答えなければ、起こした時に名簿に書いた宛先のまま進む。
