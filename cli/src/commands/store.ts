@@ -205,8 +205,8 @@ async function listAll(ctx: Context, op: 'ListPages' | 'ListFiles', query: URLSe
     const r = await viaShelf<ArtifactShelf.ListPagesCommandOutput | ArtifactShelf.ListFilesCommandOutput>(
       ctx,
       (client, api, options) => op === 'ListPages'
-        ? client.send(new api.ListPagesCommand(input as ArtifactShelf.ListPagesCommandInput), options)
-        : client.send(new api.ListFilesCommand(input as ArtifactShelf.ListFilesCommandInput), options),
+        ? client.send(new api.ListPagesCommand(input), options)
+        : client.send(new api.ListFilesCommand(input), options),
       (out) => {
         token = out.nextToken;
         return { [items]: ('pages' in out ? out.pages : out.files) ?? [] };

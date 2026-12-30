@@ -333,7 +333,7 @@ describe('送りの途中で落ちた時', () => {
     expect(sent.map(r => r.path.split('-').at(-1))).toEqual(['1', '2']);
     // 送り直しの行は、控えた時刻と本文のまま（castlist は、本文の写しに送り手の時刻も入れる）。
     expect((sent[0]?.body as { apiRequestCount: number, sentAt: string }).apiRequestCount).toBe(1);
-    expect(new Date((sent[0]?.body as { sentAt: string | number }).sentAt as string).toISOString()).toBe(pending?.rows[0]?.sentAt);
+    expect(new Date((sent[0]?.body as { sentAt: string | number }).sentAt).toISOString()).toBe(pending?.rows[0]?.sentAt);
     expect(readUsageState(se, SID).pending).toBeUndefined();
     expect(readUsageState(se, SID).ids).toEqual(['m1', 'm2']);
   });
