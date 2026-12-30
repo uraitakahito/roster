@@ -231,9 +231,14 @@ function unreadableDirector(here: string): void {
  * 重ねて読む組織の守りを組む。読まない時（状態の folder が無い・組織の設定に守りの宣言が無く、控えも無い）は undefined。
  * hint は、findOrg を呼んだ命令（CEO の terminal など）の組織の project。控えの path と違えば、控えだけで守る。
  * 投げるのは、閉じる側に倒して止める時: 控えが読めない・記録の行があるのに控えが無い・初めての時に組織の設定が読めない。
+ * write が偽なら、状態の folder に書かない（控えを作らず、記録の行を書かない。控えが無ければ、今の組織の設定から作るはずの控えを手元だけで組む）。
+ * 見るだけの道（roster start が写す元を探す時）が使う（local-13 の review-13 の提案 3）。
  */
-export function readOrgLayer(state: State, project: string, env: NodeJS.ProcessEnv, hint?: string, now: Date = new Date()): OrgLayer | undefined {
+export function readOrgLayer(state: State, project: string, env: NodeJS.ProcessEnv, hint?: string, now: Date = new Date(), write = true): OrgLayer | undefined {
   if (!existsSync(state.dir)) return undefined;
+  const log = (kind: InfraChangeKind, org: string, detail: string[]): void => {
+    if (write) record(state, env, kind, org, detail, now);
+  };
   const goodFile = join(state.dir, ORG_GOOD);
   let good: GoodFile | undefined;
   try {
@@ -263,9 +268,13 @@ export function readOrgLayer(state: State, project: string, env: NodeJS.ProcessE
     }
     if (!declares(decl)) return undefined;
     if (!matchesState(state, org, env)) return undefined;
-    if (createGood(state, { org, at: now.toISOString(), ...decl })) record(state, env, 'created', org, [`控えを作った（${file} から）`], now);
-    good = state.read<GoodFile>(ORG_GOOD);
-    if (good === undefined) throw new TpmError(`組織の守りの控え（${goodFile}）を作ったのに読めません`);
+    const made: GoodFile = { org, at: now.toISOString(), ...decl };
+    if (!write) good = made;
+    else {
+      if (createGood(state, made)) record(state, env, 'created', org, [`控えを作った（${file} から）`], now);
+      good = state.read<GoodFile>(ORG_GOOD);
+      if (good === undefined) throw new TpmError(`組織の守りの控え（${goodFile}）を作ったのに読めません`);
+    }
   }
   if (typeof good.org !== 'string' || !isAbsolute(good.org)) {
     throw new TpmError(`組織の守りの控え（${goodFile}）の org が、組織の project の絶対の path でないので、止めています。${restoreHint(state)}`);
@@ -284,7 +293,7 @@ export function readOrgLayer(state: State, project: string, env: NodeJS.ProcessE
   const org = good.org;
   const goodSource = layerSource(GOOD_LABEL, state.dir, goodFile, guardOnlyInfra(goodConfig));
   const only = (note: string, detail: string): OrgLayer => {
-    record(state, env, 'unreadable', org, [detail], now);
+    log('unreadable', org, [detail]);
     return { project: org, sources: [goodSource], notes: [note] };
   };
   if (hint !== undefined && resolve(hint) !== org) {
@@ -304,9 +313,9 @@ export function readOrgLayer(state: State, project: string, env: NodeJS.ProcessE
   const notes: string[] = [];
   if (diff.reduced.length > 0) {
     notes.push(`⚠ 組織の設定（${file}）の守りが、控えより減っています（${diff.reduced.length} 件。roster infra list の頭）。減らした分は効かず、控えで守っています: ${diff.reduced.join('／')}`);
-    record(state, env, 'manual-reduced', org, diff.reduced, now);
+    log('manual-reduced', org, diff.reduced);
   }
-  if (diff.added.length > 0) record(state, env, 'manual-added', org, diff.added, now);
+  if (diff.added.length > 0) log('manual-added', org, diff.added);
   // 組織の folder 自身は、今の file を自身の設定として読むので、重ねるのは控えだけ。
   const sources = org === here ? [goodSource] : [goodSource, layerSource(ORG_LABEL, org, file, nowConfig)];
   return { project: org, sources, notes };
@@ -323,10 +332,11 @@ export function composeWithOrg(project: string, state: State, env: NodeJS.Proces
 /**
  * folder を、その folder の組織の守りを重ねて合わせる（状態の folder は、その folder から探した組織の物）。roster start が写す元を探す時に使う
  * （段 5 から clone の infra を読まないので、写す元の共有の物の宣言は、組織の守りと写す元の folder 自身の設定から来る。local-13）。
+ * 候補を見るだけなので、状態の folder に書かない読み方の層を渡す（控えを作らず、記録の行を書かない。review-13 の提案 3）。
  */
-export function composeFolderWithOrg(dir: string, env: NodeJS.ProcessEnv): RolesConfig {
+export function composeFolderWithOrg(dir: string, env: NodeJS.ProcessEnv, now: Date = new Date()): RolesConfig {
   const org = findOrg(dir);
-  return composeWithOrg(dir, new State(orgStateDir(org, env)), env, org);
+  return composeRolesConfig(dir, undefined, readOrgLayer(new State(orgStateDir(org, env)), dir, env, org, now, false));
 }
 
 /** 照らす先の守り（環境ごとの宣言と、mcp の名ごとの守り）。 */
