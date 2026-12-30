@@ -7,7 +7,9 @@ import { loadavg, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { checkChromeArgs, chromeArgs, DEVTOOLS_PORT_FILE, flagValue, normalizeChromeArgs, readDevToolsPort, readListeningPort, resolveChrome } from '../chrome.ts';
 import type { Context } from '../context.ts';
+import { LIGHT_RUN_SECONDS, LIGHT_STOP_LOAD, lightStop, type Permit } from '../heavy.ts';
 import { beginShot, endShot, realShotPorts, type ShotDeps } from '../heavy-shot.ts';
+import { shellQuote } from '../shell.ts';
 import { realProcs } from '../mail.ts';
 import { TpmError } from '../skill-sets.ts';
 import { keyOf } from '../self.ts';
@@ -33,6 +35,11 @@ export interface ChromeOps {
   spawnDetached(exe: string, args: string[], log: string): number
   /** 前で動かし、終わるか timeoutMs を過ぎるまで待つ。過ぎたら止めて timedOut。 */
   run(exe: string, args: string[], timeoutMs: number): { status: number, stdout: string, stderr: string, timedOut: boolean }
+  /**
+   * 軽い枠の内の撮り（local-5）: 非同期に起こし、everyMs おきに check を呼び、訳が返れば止める（SIGTERM、STOP_WAIT_MS の後に SIGKILL）。
+   * 無ければ run で撮る（見張らない。試験の替えの口）。
+   */
+  runWatched?(exe: string, args: string[], timeoutMs: number, control: { everyMs: number, check: () => string | undefined }): Promise<{ status: number, stdout: string, stderr: string, timedOut: boolean, stopped?: string }>
   /** pid の process の command line。居なければ undefined。 */
   commandLine(pid: number): string | undefined
   /** profile を使う process（command line に profile の path があり、その後ろが /・空白・終わり）の pid（自分は除く）。 */
@@ -80,6 +87,54 @@ export const realChromeOps: ChromeOps = {
     if (r.error !== undefined && code !== 'ETIMEDOUT') return { status: 127, stdout: '', stderr: r.error.message, timedOut: false };
     const timedOut = code === 'ETIMEDOUT' || (r.status === null && r.signal === 'SIGTERM');
     return { status: r.status ?? 1, stdout: r.stdout ?? '', stderr: r.stderr ?? '', timedOut };
+  },
+  runWatched(exe, args, timeoutMs, control) {
+    return new Promise((done) => {
+      const child = spawn(exe, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+      let stdout = '';
+      let stderr = '';
+      child.stdout.setEncoding('utf8').on('data', (d: string) => {
+        stdout += d;
+      });
+      child.stderr.setEncoding('utf8').on('data', (d: string) => {
+        stderr += d;
+      });
+      let stopped: string | undefined;
+      let timedOut = false;
+      let kill: NodeJS.Timeout | undefined;
+      const stop = (): void => {
+        if (kill !== undefined) return;
+        child.kill('SIGTERM');
+        kill = setTimeout(() => child.kill('SIGKILL'), STOP_WAIT_MS);
+      };
+      const timer = setTimeout(() => {
+        timedOut = true;
+        stop();
+      }, timeoutMs);
+      const watch = setInterval(() => {
+        try {
+          const why = control.check();
+          if (why !== undefined && stopped === undefined) {
+            stopped = why;
+            stop();
+          }
+        }
+        catch {
+          // 見張りの読みが落ちた回は見送る。
+        }
+      }, control.everyMs);
+      const finish = (status: number): void => {
+        clearTimeout(timer);
+        clearInterval(watch);
+        if (kill !== undefined) clearTimeout(kill);
+        done({ status, stdout, stderr, timedOut, ...(stopped === undefined ? {} : { stopped }) });
+      };
+      child.on('error', (e) => {
+        stderr += e.message;
+        finish(127);
+      });
+      child.on('close', status => finish(status ?? 1));
+    });
   },
   commandLine(pid) {
     if (!Number.isInteger(pid) || pid <= 0) return undefined;
@@ -133,7 +188,7 @@ export const realChromeOps: ChromeOps = {
       // もう居ない。
     }
   },
-  shot: { load: () => loadavg()[0] ?? 0, procs: { self: process.pid, startedAt: pid => realProcs.startedAt(pid) }, ports: realShotPorts },
+  shot: { load: () => loadavg()[0] ?? 0, procs: { self: process.pid, startedAt: pid => realProcs.startedAt(pid), list: () => realProcs.list() }, ports: realShotPorts },
 };
 
 /** 起こした行・止めた行。 */
@@ -215,7 +270,7 @@ export async function chromeRun(ctx: Context, args: string[], options: ChromeOpt
   const shot = ops.shot === undefined ? undefined : beginShot(ctx, 'roster chrome run', args, ops.shot);
   let status = 1;
   try {
-    const r = await runChrome(ctx, args, options, ops);
+    const r = await runChrome(ctx, args, options, ops, shot?.light === undefined || ops.shot === undefined ? undefined : { slot: shot.light, dir: shot.dir, load: ops.shot.load });
     status = r.status;
     return r;
   }
@@ -225,13 +280,30 @@ export async function chromeRun(ctx: Context, args: string[], options: ChromeOpt
   }
 }
 
-/** chromeRun の中身（撮りの数えの内側）。 */
-async function runChrome(ctx: Context, args: string[], options: ChromeOptions, ops: ChromeOps): Promise<{ status: number, stdout: string, stderr: string }> {
+/** 軽い枠の内の撮りの見張りの間（ms。heavy run と同じ）。 */
+export const LIGHT_SHOT_WATCH_MS = 10_000;
+
+/** chromeRun の中身（撮りの数えの内側）。light は軽い枠の内の撮り（1 回 LIGHT_RUN_SECONDS 秒まで・後の枠なら load 40 で止める。local-5）。 */
+async function runChrome(ctx: Context, args: string[], options: ChromeOptions, ops: ChromeOps, light?: { slot: Permit, dir: string, load: () => number }): Promise<{ status: number, stdout: string, stderr: string }> {
   const { exe, profile, own, full } = prepare(ctx, args, options, ops);
   try {
-    const seconds = options.timeout ?? RUN_TIMEOUT_SECONDS;
+    const asked = options.timeout ?? RUN_TIMEOUT_SECONDS;
+    const seconds = light === undefined ? asked : Math.min(asked, LIGHT_RUN_SECONDS);
+    if (light !== undefined && ops.runWatched !== undefined) {
+      let stop: { load: number, partner: Permit } | undefined;
+      const r = await ops.runWatched(exe, full, seconds * 1000, { everyMs: LIGHT_SHOT_WATCH_MS, check: () => {
+        stop = lightStop(light.dir, light.slot, ctx.now(), light.load);
+        return stop === undefined ? undefined : `load ${stop.load.toFixed(2)} が ${LIGHT_STOP_LOAD} を越えた（後から始まった軽い枠）`;
+      } });
+      if (r.stopped !== undefined && stop !== undefined) {
+        const what = `止めた: roster chrome run（軽い枠が重なる間に load ${stop.load.toFixed(2)} が ${LIGHT_STOP_LOAD} を越え、後から始まった枠なので止めた。重なる枠: ${stop.partner.key} の ${stop.partner.from} から）。受けた枠の始まり: ${light.slot.from}`;
+        return { status: 1, stdout: r.stdout, stderr: `${r.stderr}roster chrome: ${r.stopped}ので止めました。知らせてください: roster ask devops --what ${shellQuote(what)} --why "軽い枠の止め（protocol.md の「roster を動かす環境の負荷」）"\n` };
+      }
+      if (r.timedOut) return { status: 1, stdout: r.stdout, stderr: `${r.stderr}roster chrome: ${seconds} 秒を過ぎたので止めました（軽い枠の内は 1 回 ${LIGHT_RUN_SECONDS} 秒まで）\n` };
+      return { status: r.status, stdout: r.stdout, stderr: r.stderr };
+    }
     const r = ops.run(exe, full, seconds * 1000);
-    if (r.timedOut) return { status: 1, stdout: r.stdout, stderr: `${r.stderr}roster chrome: ${seconds} 秒を過ぎたので止めました（--timeout で替える）\n` };
+    if (r.timedOut) return { status: 1, stdout: r.stdout, stderr: `${r.stderr}roster chrome: ${seconds} 秒を過ぎたので止めました（${light === undefined ? '--timeout で替える' : `軽い枠の内は 1 回 ${LIGHT_RUN_SECONDS} 秒まで`}）\n` };
     return { status: r.status, stdout: r.stdout, stderr: r.stderr };
   }
   finally {

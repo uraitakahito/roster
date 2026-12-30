@@ -385,16 +385,17 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
     });
 
   const heavy = program.command('heavy').description('CPU負荷が高い試しの許し（roster を動かす環境に 1 つの記録を、鍵の中で読み書きする。同時に 1 人）');
-  heavy.command('permit <key>').description('DevOps Engineer メンバーが、メンバーのCPU負荷が高い試しを許す行を書く（時刻の重なる許しが在れば書かない。先の枠も約束できる。頭の「答え:」の行を【done】に写す。終了コード: 0 許した／10 待たせる／1 書けない）')
+  heavy.command('permit <key>').description('DevOps Engineer メンバーが、メンバーのCPU負荷が高い試しを許す行を書く（時刻の重なる許しが在れば書かない。ただし --light の軽い枠は、別の Key の軽い枠 1 つと load 20 未満なら重ねて書く。先の枠も約束できる。頭の「答え:」の行を【done】に写す。終了コード: 0 許した／10 待たせる／1 書けない）')
     .requiredOption('--what <何を>', '何を流すか（1 行）')
     .requiredOption('--minutes <分>', '許す長さ（分。1〜60）')
     .option('--start <始まり>', '先の枠を約束する時の、枠の始まり（UTC。例 2026-12-23T14:00:00Z。無ければ今から）')
     .option('--raw', '素で打つ印を付ける（枠の間、guard はこのメンバーが素で打った重い命令を止めない。roster heavy run が落ちて流せない時の逃げ道。流した物は記録に残る）')
     .option('--holds-pushes', 'push を待たせる印を付ける（枠が始まってから終わるまで、ほかのメンバーの roster push は確かめを流さずに待つ。e2e 一式など、push を止めるべき枠に付ける。早く終えたら heavy end で消す）')
+    .option('--light', '軽い枠の印を付ける（--kind が要り、種は cargo・vitest・playwright だけ。別の Key の軽い枠 1 つと重ねてよい。--raw・--holds-pushes とは並べない）')
     .option('--kind <種>', '枠の内として流してよい種（cargo・vitest・playwright・image・script。container は image と読む。繰り返すか , で並べる。無ければ種を問わない。外の種は、枠が無いものとして短い物の線で判じる）', (value: string, list: string[] = []) => [...list, ...value.split(',')])
     .option('--runs <回>', '枠の内の全部の回の上限（1〜99。打ち直し・落ちた回を含む。使い切ったら roster heavy run が 76 で断る）')
     .option('--per30 <回>', '流す時刻から 30 分さかのぼる窓の内の回の上限（1〜99・--runs 以下。使い切ったら 76 で断り、次に流せる時刻を出す）')
-    .action((key: string, options: { what: string, minutes: string, start?: string, holdsPushes?: boolean, raw?: boolean, kind?: string[], runs?: string, per30?: string }) => {
+    .action((key: string, options: { what: string, minutes: string, start?: string, holdsPushes?: boolean, raw?: boolean, light?: boolean, kind?: string[], runs?: string, per30?: string }) => {
       const r = heavyPermit(createContext(), key, { ...options, minutes: Number(options.minutes) });
       print(r.lines);
       process.exitCode = r.code;

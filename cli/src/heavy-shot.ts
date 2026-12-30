@@ -5,8 +5,8 @@ import { randomUUID } from 'node:crypto';
 import { basename } from 'node:path';
 import type { Context } from './context.ts';
 import { sharedPorts } from './heavy-config.ts';
-import { LOAD_LIMIT, permitOpen, permitsDir, permitStarted, readPermits, SHORT_COUNT, SHORT_LOAD, SHORT_WINDOW_MINUTES } from './heavy.ts';
-import { appendRun, type RunEnd, type RunProcs, type RunStart, shortCount, withRuns } from './heavy-runs.ts';
+import { LIGHT_LOAD, lightPairUntil, lightPartner, LOAD_LIMIT, type Permit, permitOpen, permitsDir, permitStarted, readPermits, SHORT_COUNT, SHORT_LOAD, SHORT_WINDOW_MINUTES } from './heavy.ts';
+import { appendRun, type RunEnd, type RunProcs, running, type RunStart, shortCount, withRuns } from './heavy-runs.ts';
 import { keyOf, roleOf } from './self.ts';
 import { shellQuote } from './shell.ts';
 import { TpmError } from './skill-sets.ts';
@@ -19,13 +19,25 @@ export interface ShotDeps {
   procs: RunProcs & { self: number }
   /** 撮りを数える共有の口（ふつうは組織の project の設定）。 */
   ports: (project: string) => number[]
+  /** 待つ（軽い枠の内で、ほかの撮り・load を待つ間。無ければ本物の眠り。local-5）。 */
+  sleep?: (ms: number) => void
 }
 
-/** 数えた撮り（終わりの行を書く時に使う）。 */
+/** 軽い枠の内の撮りが、ほかの撮り・load を見直す間（ms）と、待つ上限（ms）。heavy run と同じ 30 秒・10 分。 */
+export const SHOT_RECHECK_MS = 30_000;
+export const SHOT_WAIT_MS = 10 * 60_000;
+
+/** 本物の眠り（撮りの命令は同期で判じるので、同期で待つ）。 */
+const sleepSync = (ms: number): void => {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+};
+
+/** 数えた撮り（終わりの行を書く時に使う）。light は軽い枠の内の撮りの枠（chrome run が見張りに使う。local-5）。 */
 export interface Shot {
   id: string
   dir: string
   began: number
+  light?: Permit
 }
 
 /** 待ち直しの時刻の目安（分）。 */
@@ -82,32 +94,62 @@ export function beginShot(ctx: Context, what: string, args: string[], deps: Shot
   const dir = permitsDir(ctx);
   const id = randomUUID();
   const command = `${what} ${args.map(shellQuote).join(' ')}`.slice(0, 300);
-  const refusal = withRuns<string[] | undefined>(dir, ctx.now, (runs) => {
+  type Answer = { refuse: string[] } | { wait: string } | { slot: Permit | undefined };
+  const decide = (): Answer => withRuns<Answer>(dir, ctx.now, (runs) => {
     const now = ctx.now();
     const load = deps.load();
     const retry = `${new Date(now.getTime() + RETRY_MINUTES * 60_000).toISOString().slice(0, 19)}Z`;
-    const slot = readPermits(dir).permits.find(p => p.key === key && permitStarted(p, now) && permitOpen(p, now));
-    if (slot !== undefined && load >= LOAD_LIMIT) {
-      return { rows: [], answer: [
-        `撮り（共有の口 ${hits.join('・')}）の前の load（1 分）が ${load.toFixed(2)} で、線（${LOAD_LIMIT}）以上です。許しの枠（${slot.from} から）の内でも始めません`,
-        `下がってから打ち直してください。待つ間の状態: roster wait heavy ${shellQuote(command)} --load --until ${retry}`,
-      ] };
+    const permits = readPermits(dir).permits;
+    const slot = permits.find(p => p.key === key && permitStarted(p, now) && permitOpen(p, now));
+    // 軽い枠の内の撮り（local-5。Director の答え A）: start は断る（roster の外で Chrome が動き続け、同時に 1 つと 40 の止めを守れない）。
+    // 2 つの枠を通じて Chrome は同時に 1 つ、重なる間は起こす前に load LIGHT_LOAD 未満（どちらも待つ）。
+    if (slot?.light === true) {
+      if (what === 'roster chrome start') {
+        return { rows: [], answer: { refuse: [
+          `軽い枠（${slot.from} から）の内では roster chrome start を起こしません（裏の Chrome は roster が戻った後も動き続け、2 つの枠を通じた「Chrome は同時に 1 つ」と、load ${LIGHT_LOAD * 2} で後の枠を止める線を守れない）`,
+          'roster chrome run で撮るか、CDP に繋ぐ撮りが要るなら、ふつうの（重い）枠を roster ask devops --heavy で頼んでください',
+        ] } };
+      }
+      const other = runs.starts.find(s => s.kind === 'shot' && s.light === true && s.pid !== deps.procs.self && running(s, runs, now, deps.procs));
+      if (other !== undefined) return { rows: [], answer: { wait: `  軽い枠の撮りが流れている（${other.key} の ${other.command}、${other.at.slice(0, 19)}Z から。2 つの枠を通じて Chrome は同時に 1 つ）` } };
+      const partner = lightPartner(permits, slot, now);
+      if (partner !== undefined && load >= LIGHT_LOAD) return { rows: [], answer: { wait: `  load（1 分）${load.toFixed(2)} が、軽い枠を重ねる間の線（${LIGHT_LOAD}）以上（重なる枠: ${partner.key} の ${partner.from} から）` } };
     }
     if (slot === undefined) {
-      const count = shortCount(runs, key, now);
-      if (count >= SHORT_COUNT) {
-        return { rows: [], answer: [
-          `撮り（共有の口 ${hits.join('・')}）は短い物に数えます。${SHORT_WINDOW_MINUTES} 分の内に、枠の外で ${count} 回流しています（種を合わせて ${SHORT_COUNT} 回まで）`,
-          `許しを頼んでください: roster ask devops --heavy ${shellQuote(command)} --minutes <分> --why "<なぜ>"（回数も書く）`,
-        ] };
-      }
-      if (load >= SHORT_LOAD) {
-        return { rows: [], answer: [
-          `撮り（共有の口 ${hits.join('・')}）の前の load（1 分）が ${load.toFixed(2)} で、短い物の線（${SHORT_LOAD}）以上です`,
-          `下がってから打ち直してください。待つ間の状態: roster wait heavy ${shellQuote(command)} --load --until ${retry}`,
-        ] };
+      // 軽い枠が 2 つ重なっている間は、枠の外の撮りも起こさない（共通の DevOps の線 (2)）。
+      const pair = lightPairUntil(permits, now);
+      if (pair !== undefined) {
+        return { rows: [], answer: { refuse: [
+          `軽い枠が 2 つ重なっている間（${pair} まで）は、枠の外の撮り（共有の口 ${hits.join('・')}）を起こしません`,
+          `${pair} の後に打ち直してください。待つ間の状態: roster wait heavy ${shellQuote(command)} --queue --until ${pair}`,
+        ] } };
       }
     }
+    const refusal = ((): string[] | undefined => {
+      if (slot !== undefined && load >= LOAD_LIMIT) {
+        return [
+          `撮り（共有の口 ${hits.join('・')}）の前の load（1 分）が ${load.toFixed(2)} で、線（${LOAD_LIMIT}）以上です。許しの枠（${slot.from} から）の内でも始めません`,
+          `下がってから打ち直してください。待つ間の状態: roster wait heavy ${shellQuote(command)} --load --until ${retry}`,
+        ];
+      }
+      if (slot === undefined) {
+        const count = shortCount(runs, key, now);
+        if (count >= SHORT_COUNT) {
+          return [
+            `撮り（共有の口 ${hits.join('・')}）は短い物に数えます。${SHORT_WINDOW_MINUTES} 分の内に、枠の外で ${count} 回流しています（種を合わせて ${SHORT_COUNT} 回まで）`,
+            `許しを頼んでください: roster ask devops --heavy ${shellQuote(command)} --minutes <分> --why "<なぜ>"（回数も書く）`,
+          ];
+        }
+        if (load >= SHORT_LOAD) {
+          return [
+            `撮り（共有の口 ${hits.join('・')}）の前の load（1 分）が ${load.toFixed(2)} で、短い物の線（${SHORT_LOAD}）以上です`,
+            `下がってから打ち直してください。待つ間の状態: roster wait heavy ${shellQuote(command)} --load --until ${retry}`,
+          ];
+        }
+      }
+      return undefined;
+    })();
+    if (refusal !== undefined) return { rows: [], answer: { refuse: refusal } };
     const started = deps.procs.startedAt(deps.procs.self);
     const role = roleOf(ctx.env);
     const start: RunStart = {
@@ -128,11 +170,25 @@ export function beginShot(ctx: Context, what: string, args: string[], deps: Shot
       load: Number(load.toFixed(2)),
       mode: slot === undefined ? 'short' : 'permit',
       ...(slot === undefined ? {} : { slot: slot.from }),
+      ...(slot?.light === true ? { light: true as const } : {}),
     };
-    return { rows: [start], answer: undefined };
+    return { rows: [start], answer: { slot } };
   });
-  if (refusal !== undefined) throw new TpmError(['roster chrome が断った（Chrome を起こしていない）:', ...refusal.map(l => `  ${l}`)].join('\n'));
-  return { id, dir, began: Date.now() };
+  // 軽い枠の内で、ほかの撮りか load を待つ間は、SHOT_RECHECK_MS おきに見直して SHOT_WAIT_MS まで待つ（heavy run と同じ形）。
+  const waitFrom = ctx.now().getTime();
+  let answer = decide();
+  let shown: string | undefined;
+  while ('wait' in answer && ctx.now().getTime() - waitFrom < SHOT_WAIT_MS) {
+    if (answer.wait !== shown) {
+      process.stderr.write(`roster chrome: 軽い枠の内の撮りを、${SHOT_RECHECK_MS / 1000} 秒おきに見直して待つ（${SHOT_WAIT_MS / 60_000} 分まで）:\n${answer.wait}\n`);
+      shown = answer.wait;
+    }
+    (deps.sleep ?? sleepSync)(SHOT_RECHECK_MS);
+    answer = decide();
+  }
+  if ('wait' in answer) throw new TpmError(['roster chrome が断った（Chrome を起こしていない）:', `  ${SHOT_WAIT_MS / 60_000} 分待っても空きませんでした:`, answer.wait, `  空いてから打ち直してください`].join('\n'));
+  if ('refuse' in answer) throw new TpmError(['roster chrome が断った（Chrome を起こしていない）:', ...answer.refuse.map(l => `  ${l}`)].join('\n'));
+  return { id, dir, began: Date.now(), ...(answer.slot?.light === true ? { light: answer.slot } : {}) };
 }
 
 /** 撮りの終わりの行を書く（書けなくても撮りの結果は返す。その時は undefined でなく訳の字を返す）。 */

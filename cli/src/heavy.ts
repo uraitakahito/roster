@@ -1,5 +1,5 @@
 // CPU負荷が高い試し（前の名「重い試し」）の許しの記録（roster を動かす環境に 1 つ: 状態の folder の親の load-permits.md。台帳の folder ledger/ の隣）。
-// 許しは「同時に 1 人」。前は DevOps Engineer メンバーが「読む → 空きを判じる → 行を書く」を手でしていて、読むのと書くのの間に鍵が無く、
+// 許しは「同時に 1 人」（軽い枠だけは、別の Key の軽い枠 1 つと重ねてよい。local-5）。前は DevOps Engineer メンバーが「読む → 空きを判じる → 行を書く」を手でしていて、読むのと書くのの間に鍵が無く、
 // project ごとに DevOps Engineer メンバーが居ると、2 人が同じ時に空きと読んで 2 人とも許しえた（t-u523）。
 // ここでは、鍵（隣の load-permits.lock）を取ってから読み・確かめ・書きを 1 手でする。file の名と行の形は、手で書いていた時のまま。
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
@@ -43,6 +43,19 @@ export const MAX_AHEAD_HOURS = 24;
 export const PERMIT_KINDS = ['cargo', 'vitest', 'playwright', 'image', 'script'] as const;
 /** 種の欄で、型の表の名と読み替えて受ける別の名（Director の指示の字 container は image）。 */
 export const KIND_ALIASES: Readonly<Record<string, (typeof PERMIT_KINDS)[number]>> = { container: 'image' };
+/**
+ * 軽い枠（local-5。CEO の決め「軽い枠は重ねてよい」・線の持ち主の共通の DevOps の線）に書ける種。撮りは種に足さず、軽い枠の内の撮りとして数える
+ * （Director の答え。前の版の roster が読めない行を作らないため）。
+ */
+export const LIGHT_KINDS = ['cargo', 'vitest', 'playwright'] as const;
+/** 重ねてよい軽い枠の数（3 つ目は待たせる）。 */
+export const LIGHT_MAX = 2;
+/** 軽い枠を重ねる時の load の線: 2 つ目の枠を許す時（鍵の中で読む）と、重なっている間の各回の前（これ以上なら待つ）。 */
+export const LIGHT_LOAD = 20;
+/** 重なっている間に、後から始まった枠の回を止める load の線（これを越えたら止める）。 */
+export const LIGHT_STOP_LOAD = 40;
+/** 軽い枠の内の 1 回の長さの上限（秒）。越えたら止める。 */
+export const LIGHT_RUN_SECONDS = 300;
 /** 回数の欄（runs=・per30=）の上限。 */
 export const MAX_RUNS = 99;
 /** per30 の窓（分）。流す時刻からさかのぼる、すべる窓。 */
@@ -76,6 +89,11 @@ export interface Permit {
    * 印を付けるのは DevOps Engineer メンバーで、`heavy permit --raw` で付ける。メンバーが自分で外す旗は作らない。
    */
   raw?: true
+  /**
+   * 軽い枠の印（local-5）。ほかの Key の軽い枠 1 つと時刻を重ねてよい（重なる間は LIGHT_LOAD・LIGHT_STOP_LOAD の線）。種の欄が要り、種は LIGHT_KINDS だけ。
+   * 印を付けるのは DevOps Engineer メンバーで、`heavy permit --light` で付ける。
+   */
+  light?: true
   /** 枠の内として流してよい種（t-mjns 段 2。無ければ種を問わない）。外の種は、枠が無いものとして短い物の線で判じる。 */
   kinds?: (typeof PERMIT_KINDS)[number][]
   /** 枠の内の全部の回の上限（打ち直し・落ちた回・名指しの回を含む。撮りは数えない）。 */
@@ -104,6 +122,13 @@ export const HOLDS_PUSHES_MARK = ' | push を待たせる';
 export const RAW_MARK = ' | 素で打つ';
 
 /**
+ * 軽い枠の印の字。「何を」と種の欄の間に置く（`… | 何を | 軽い | kind=cargo runs=10 | 素で打つ`）。前の版の読み手は終わりの段を欄と読むので、
+ * 印を欄の後ろに置くと欄を「何を」の続きに読み落とし、種の無い枠と読んで緩む。間に置けば、前の版は印を「何を」の続きに読み、種と回数は読め、
+ * 重い枠として重ねない（締まる側。plan-1 の 2 章 1）。
+ */
+export const LIGHT_MARK = ' | 軽い';
+
+/**
  * 種と回数の欄（`kind=cargo,vitest runs=15 per30=8`。書いた物だけ）。無ければ空。
  * 欄は「何を」の直後・印の前に置く（`… | 何を | kind=… runs=… per30=… | 素で打つ | push を待たせる`）。前の版の読み手は印を行の終わりの字で
  * 見分けるので、欄を印の後ろに置くと印を読み落とす。前に置けば、前の版は欄を「何を」の続きに読み、印は読める（Director の答え）。
@@ -118,7 +143,7 @@ export function limitsText(p: Pick<Permit, 'kinds' | 'runs' | 'per30'>): string 
 }
 
 /** 許しを記録の 1 行にする。 */
-export const permitRow = (p: Permit): string => `- ${p.from} 〜 ${p.until} | ${p.project} | ${p.key} | ${p.what}${limitsText(p) === '' ? '' : ` | ${limitsText(p)}`}${p.raw === true ? RAW_MARK : ''}${p.holdsPushes === true ? HOLDS_PUSHES_MARK : ''}`;
+export const permitRow = (p: Permit): string => `- ${p.from} 〜 ${p.until} | ${p.project} | ${p.key} | ${p.what}${p.light === true ? LIGHT_MARK : ''}${limitsText(p) === '' ? '' : ` | ${limitsText(p)}`}${p.raw === true ? RAW_MARK : ''}${p.holdsPushes === true ? HOLDS_PUSHES_MARK : ''}`;
 
 /** 欄の段の頭（「何を」の後ろの段がこれで始まれば欄と読む）。 */
 const LIMIT_HEAD = /^(kind|runs|per30)=/;
@@ -225,10 +250,14 @@ export function readPermits(dir: string): { permits: Permit[], bad: string[] } {
       const cut = body.lastIndexOf(' | ');
       const tail = cut < 0 ? undefined : body.slice(cut + 3).trim();
       const limits = tail !== undefined && LIMIT_HEAD.test(tail) ? readLimits(tail) : {};
-      if (limits === undefined) bad.push(line);
+      const head = (tail !== undefined && LIMIT_HEAD.test(tail) ? body.slice(0, cut) : body).trimEnd();
+      const light = head.endsWith(LIGHT_MARK);
+      // 軽い印は、種の欄が在り、種がみな LIGHT_KINDS で、素で打つ印・push を待たせる印と並ばない時だけ読む（ほかは読めない行。緩む側に倒さない）。
+      const lightOk = !light || (limits?.kinds !== undefined && limits.kinds.every(k => (LIGHT_KINDS as readonly string[]).includes(k)) && !raw && !marked);
+      if (limits === undefined || !lightOk) bad.push(line);
       else {
-        const what = (tail !== undefined && LIMIT_HEAD.test(tail) ? body.slice(0, cut) : body).trim();
-        permits.push({ from, until, project: project.trim(), key: key.trim(), what, ...limits, ...(raw ? { raw: true as const } : {}), ...(marked ? { holdsPushes: true as const } : {}) });
+        const what = (light ? head.slice(0, -LIGHT_MARK.length) : head).trim();
+        permits.push({ from, until, project: project.trim(), key: key.trim(), what, ...(light ? { light: true as const } : {}), ...limits, ...(raw ? { raw: true as const } : {}), ...(marked ? { holdsPushes: true as const } : {}) });
       }
     }
   }
@@ -284,28 +313,73 @@ function requireReadable(dir: string, bad: string[]): void {
   if (bad.length > 0) throw new TpmError(`許しの記録（${join(dir, PERMITS_FILE)}）に読めない行があります。何も書いていません。行を「- <始まり（UTC）> 〜 <いつまで（UTC）> | <project> | <メンバーの Key> | <何を>」の形に直すか消してから、打ち直してください:\n${bad.join('\n')}`);
 }
 
+/** slot（軽い枠）と今重なっている相手: 別の Key の、始まって過ぎていない軽い枠（無ければ undefined。slot が軽くなければいつも undefined）。 */
+export const lightPartner = (permits: Permit[], slot: Permit, now: Date): Permit | undefined => slot.light !== true
+  ? undefined
+  : permits.find(p => p.light === true && p.key !== slot.key && permitStarted(p, now) && permitOpen(p, now));
+
+/** slot が、相手より後から始まった枠か（重なる間に load が LIGHT_STOP_LOAD を越えたら、後の枠の回が止める。始まりの秒は重ならないので 1 つに決まる）。 */
+export const startsLater = (slot: Permit, partner: Permit): boolean => Date.parse(slot.from) > Date.parse(partner.from);
+
+/**
+ * 流している軽い枠の回を止めるか（local-5。共通の DevOps の線 (3)）: 記録を読み直して今の相手を引き、自分の枠が後から始まった枠で、load が
+ * LIGHT_STOP_LOAD を越えていれば、その load と相手を返す（途中で相手の枠が始まった時も、ここで決め直す。review-3 の 4）。heavy run と撮りが使う。
+ */
+export function lightStop(dir: string, slot: Permit, now: Date, load: () => number): { load: number, partner: Permit } | undefined {
+  const permits = readPermits(dir).permits;
+  const current = permits.find(p => p.key === slot.key && p.from === slot.from) ?? slot;
+  const partner = lightPartner(permits, current, now);
+  if (partner === undefined || !startsLater(current, partner)) return undefined;
+  const value = load();
+  return value > LIGHT_STOP_LOAD ? { load: value, partner } : undefined;
+}
+
+/** 始まった軽い枠が 2 つ重なっていれば、重なりが終わる時刻（早い方のいつまで）。重なっていなければ undefined（重なる間は枠の外の短い物を流さない）。 */
+export function lightPairUntil(permits: Permit[], now: Date): string | undefined {
+  const live = permits.filter(p => p.light === true && permitStarted(p, now) && permitOpen(p, now));
+  if (live.length < LIGHT_MAX) return undefined;
+  return live.map(p => p.until).sort((a, b) => Date.parse(a) - Date.parse(b))[0];
+}
+
 /** 始まり（ms）から length（ms）の枠と、時刻の重なる許し。端が接するだけ（前の枠のいつまでと、次の枠の始まりが同じ）なら重ならない。 */
 const overlapping = (permits: Permit[], start: number, length: number): Permit[] =>
   permits.filter(p => Date.parse(p.from) < start + length && Date.parse(p.until) > start);
 
 /**
- * start（ms）から後で、length（ms）の枠がどの許しとも重ならない、いちばん早い始まり。空くのは、どれかの許しが終わる時だけなので、いつまでを順に試す。
- * 行に書く時刻は秒までなので、秒に切り上げる（手で書いた行のいつまでに小数が在ると、切り捨てた始まりはまた重なる）。
+ * 軽い枠を、時刻の重なる許し（holding）と重ねてよいか（local-5。共通の DevOps の線 (2)・(4)）: 重なるのが 1 つだけ（2 つ目まで。2 つの枠のどちらとも
+ * 重なる枠も 3 つ目に数える、締まる側）で、それが軽い枠で、別の Key で、始まりの秒が違う（後から始まった枠を 1 つに決めるため。review-3 の 2）。
  */
-function nextFree(permits: Permit[], start: number, length: number): number {
-  const ends = permits.map(p => Math.ceil(Date.parse(p.until) / 1000) * 1000).filter(t => t > start).sort((a, b) => a - b);
-  return ends.find(t => overlapping(permits, t, length).length === 0) ?? start;
+export const joinsLight = (holding: Permit[], key: string, start: number): boolean => holding.length === LIGHT_MAX - 1
+  && holding.every(p => p.light === true && p.key !== key && Date.parse(p.from) !== start);
+
+/**
+ * start（ms）から後で、length（ms）の枠が入れる、いちばん早い始まり（どの許しとも重ならないか、軽い枠なら joinsLight）。空くのは、どれかの許しが終わる時と、
+ * 軽い枠なら重なる軽い枠の始まりの 1 秒後（同じ秒を断るため）なので、それを順に試す（review-4 の 4）。行に書く時刻は秒までなので、秒に切り上げる
+ * （手で書いた行のいつまでに小数が在ると、切り捨てた始まりはまた重なる）。
+ */
+function nextFree(permits: Permit[], start: number, length: number, light?: { key: string }): number {
+  const fits = (t: number): boolean => {
+    const holding = overlapping(permits, t, length);
+    return holding.length === 0 || (light !== undefined && joinsLight(holding, light.key, t));
+  };
+  const ends = permits.map(p => Math.ceil(Date.parse(p.until) / 1000) * 1000);
+  const after = light === undefined ? [] : permits.filter(p => p.light === true).map(p => Math.ceil(Date.parse(p.from) / 1000) * 1000 + 1000);
+  const candidates = [...new Set([...ends, ...after])].filter(t => t > start).sort((a, b) => a - b);
+  return candidates.find(fits) ?? start;
 }
 
-/** 許しを頼んだ結果。given は書いた許し、busy は時刻の重なる許しが在って書かなかった（holding がその行、free は同じ長さの枠が空く、いちばん早い始まり）。 */
-export type PermitResult = { kind: 'given', permit: Permit } | { kind: 'busy', holding: Permit[], free: string };
+/**
+ * 許しを頼んだ結果。given は書いた許し、busy は時刻の重なる許しが在って書かなかった（holding がその行、free は同じ長さの枠が空く、いちばん早い始まり）、
+ * load は軽い枠を重ねてよい形だが、鍵の中で読んだ load が LIGHT_LOAD 以上で書かなかった（local-5。時刻の重なりとは別の答え）。
+ */
+export type PermitResult = { kind: 'given', permit: Permit } | { kind: 'busy', holding: Permit[], free: string } | { kind: 'load', holding: Permit[], load: number };
 
 /**
  * 鍵の中で、start（ms。無ければ今）から minutes 分の枠が、過ぎていないどの許しとも重ならなければ 1 行書く（過ぎた行は消し、始まりの順に並べる）。
  * 重なれば何も書かずに busy を返す。同じ時に何人が打っても、重なる枠で given が返るのは 1 人だけ。
  * 今より前の start は断る: 消した枠と同じ始まりで許し直せると、打ち直した end が後の許しを消しうる（removePermit）。
  */
-export function givePermit(dir: string, ask: { project: string, key: string, what: string, minutes: number, start?: number, holdsPushes?: boolean, raw?: boolean } & Pick<Permit, 'kinds' | 'runs' | 'per30'>, now: () => Date, waitMs = LOCK_WAIT_MS): PermitResult {
+export function givePermit(dir: string, ask: { project: string, key: string, what: string, minutes: number, start?: number, holdsPushes?: boolean, raw?: boolean, light?: boolean } & Pick<Permit, 'kinds' | 'runs' | 'per30'>, now: () => Date, waitMs = LOCK_WAIT_MS, load: () => number = () => 0): PermitResult {
   return withPermitsLock(dir, () => {
     const { permits, bad } = readPermits(dir);
     requireReadable(dir, bad);
@@ -319,9 +393,15 @@ export function givePermit(dir: string, ask: { project: string, key: string, wha
     const length = ask.minutes * 60_000;
     const live = permits.filter(p => permitOpen(p, at));
     const holding = overlapping(live, start, length);
-    if (holding.length > 0) return { kind: 'busy', holding, free: stamp(new Date(nextFree(live, start, length))) };
+    const light = ask.light === true ? { key: ask.key } : undefined;
+    if (holding.length > 0 && (light === undefined || !joinsLight(holding, ask.key, start))) return { kind: 'busy', holding, free: stamp(new Date(nextFree(live, start, length, light))) };
+    // 重ねる 2 つ目の枠は、鍵の中で読んだ load が LIGHT_LOAD 未満の時だけ書く（共通の DevOps の線 (3)。表示用の読みでは遅い。review-3 の 2）。
+    if (holding.length > 0) {
+      const now1 = load();
+      if (now1 >= LIGHT_LOAD) return { kind: 'load', holding, load: now1 };
+    }
     const limits = { ...(ask.kinds === undefined ? {} : { kinds: ask.kinds }), ...(ask.runs === undefined ? {} : { runs: ask.runs }), ...(ask.per30 === undefined ? {} : { per30: ask.per30 }) };
-    const permit: Permit = { from: stamp(new Date(start)), until: stamp(new Date(start + length)), project: ask.project, key: ask.key, what: ask.what, ...limits, ...(ask.raw === true ? { raw: true as const } : {}), ...(ask.holdsPushes === true ? { holdsPushes: true as const } : {}) };
+    const permit: Permit = { from: stamp(new Date(start)), until: stamp(new Date(start + length)), project: ask.project, key: ask.key, what: ask.what, ...(ask.light === true ? { light: true as const } : {}), ...limits, ...(ask.raw === true ? { raw: true as const } : {}), ...(ask.holdsPushes === true ? { holdsPushes: true as const } : {}) };
     writePermits(dir, [...live, permit].sort((a, b) => Date.parse(a.from) - Date.parse(b.from)));
     return { kind: 'given', permit };
   }, waitMs);

@@ -1,0 +1,175 @@
+// 軽い枠（local-5。CEO の決め「軽い枠は重ねてよい」・線の持ち主の共通の DevOps の線 (1)）の内で流す回の形の判じ。
+// 重ねる 2 つの枠が、それぞれ決めた並べの数と長さの内で流れ、同じ worktree・同じ cargo の出力先を使わないように、流してよい形を狭める:
+// cargo は test と nextest run の debug だけ（出力先を決められる形だけ）、vitest と playwright は直に起こす形で並べの数を書いた物だけ
+// （package の script を通す形は、引数が試験の道具に届くかを読めない。Director の答え B）。
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { basename, dirname, join, resolve } from 'node:path';
+import { walkPrefix } from './guard.ts';
+import type { RunKind } from './heavy-kind.ts';
+
+/** 軽い枠の vitest の並べの数の上限（--maxWorkers）。 */
+export const LIGHT_VITEST_WORKERS = 4;
+/** 軽い枠の playwright の並べの数の上限（--workers）。 */
+export const LIGHT_PLAYWRIGHT_WORKERS = 2;
+
+/** 語の名（path の最後の節）。 */
+const nameOf = (word: string | undefined): string => basename(word ?? '');
+
+/** 判じに要る file の口（試験で替える）。 */
+export interface LightFs {
+  exists(path: string): boolean
+  read(path: string): string | undefined
+  /** 在る path の実体の path（在らなければ undefined）。 */
+  real(path: string): string | undefined
+  /** cargo の家（$CARGO_HOME か ~/.cargo）。 */
+  cargoHome: string
+}
+
+/** 本物の file の口。 */
+export const realLightFs = (env: NodeJS.ProcessEnv): LightFs => ({
+  exists: existsSync,
+  read: (path) => {
+    try {
+      return readFileSync(path, 'utf8');
+    }
+    catch {
+      return undefined;
+    }
+  },
+  real: (path) => {
+    try {
+      return realpathSync(path);
+    }
+    catch {
+      return undefined;
+    }
+  },
+  cargoHome: env.CARGO_HOME !== undefined && env.CARGO_HOME !== '' ? env.CARGO_HOME : join(homedir(), '.cargo'),
+});
+
+/** path の実体（在る親までを realpath にし、残りを足す。symlink・別名の path も同じ場所と読む。review-4 の 1）。 */
+export function realish(path: string, fs: Pick<LightFs, 'real'>): string {
+  const rest: string[] = [];
+  let at = resolve(path);
+  for (;;) {
+    const real = fs.real(at);
+    if (real !== undefined) return rest.length === 0 ? real : join(real, ...rest.reverse());
+    const up = dirname(at);
+    if (up === at) return resolve(path);
+    rest.push(basename(at));
+    at = up;
+  }
+}
+
+/** 旗の値（`--x N`・`--x=N`）をみな集める（names のどれか）。 */
+function flagValues(words: string[], names: string[]): (string | undefined)[] {
+  const out: (string | undefined)[] = [];
+  for (let k = 0; k < words.length; k++) {
+    const w = words[k] ?? '';
+    for (const name of names) {
+      if (w === name) out.push(words[k + 1]);
+      else if (w.startsWith(`${name}=`)) out.push(w.slice(name.length + 1));
+    }
+  }
+  return out;
+}
+
+/** 並べの数の旗が 1 度だけ・1〜max の整数か。違えば訳。 */
+function workersProblem(words: string[], names: string[], max: number, how: string): string | undefined {
+  const values = flagValues(words, names);
+  if (values.length === 0) return `並べの数（${names[0]}）が書いてありません（書かないと既定の数で並べる）。${how}`;
+  if (values.length > 1) return `並べの数（${names[0]}）を 2 度書いています。1 度だけ書いてください`;
+  const v = values[0] ?? '';
+  if (!/^[1-9]\d*$/.test(v) || Number(v) > max) return `並べの数（${names[0]}）は 1〜${max} の整数にしてください（今 ${JSON.stringify(v)}）`;
+  return undefined;
+}
+
+/** 直に試験の道具（name の bin）を起こす形なら、道具の名の後ろの語。package の script を通す形（pnpm test など）・当たらない形は undefined。 */
+function directBin(words: string[], bins: Set<string>): string[] | undefined {
+  const name = nameOf(words[0]);
+  if (bins.has(name)) return words.slice(1);
+  if (name === 'node' && words[1] !== undefined && bins.has(nameOf(words[1]))) return words.slice(2);
+  if (name === 'node' && words[1]?.includes('/node_modules/vitest/') === true) return words.slice(2);
+  if (name === 'npx' || name === 'pnpx' || name === 'bunx') {
+    const k = words.findIndex((w, i) => i > 0 && !w.startsWith('-'));
+    return k > 0 && bins.has(nameOf(words[k])) ? words.slice(k + 1) : undefined;
+  }
+  if (name === 'pnpm' || name === 'npm' || name === 'yarn') {
+    const k = words.findIndex((w, i) => i > 0 && !w.startsWith('-'));
+    if (k < 0 || words[k] !== 'exec') return undefined;
+    const b = words.findIndex((w, i) => i > k && !w.startsWith('-'));
+    return b > 0 && bins.has(nameOf(words[b])) ? words.slice(b + 1) : undefined;
+  }
+  return undefined;
+}
+
+/** cargo の、軽い枠で受けない旗（出力先・manifest・設定を替えうる物。review-4 の 1・review-5 の提案 1）。 */
+const CARGO_REFUSED_FLAGS = ['--config', '--manifest-path', '-C', '-Z'];
+
+/** 打った folder から上の、cargo の設定の file（出力先を書きうる）。 */
+function cargoConfigs(cwd: string, fs: LightFs): string[] {
+  const files: string[] = [];
+  for (let at = resolve(cwd); ; at = dirname(at)) {
+    for (const name of ['config.toml', 'config']) files.push(join(at, '.cargo', name));
+    if (dirname(at) === at) break;
+  }
+  files.push(join(fs.cargoHome, 'config.toml'), join(fs.cargoHome, 'config'));
+  return files.filter(f => fs.exists(f));
+}
+
+/** 判じの答え: 受けないなら problem（訳）、受けるなら cargo の出力先（realpath）。 */
+export interface LightShape { problem?: string, target?: string }
+
+/**
+ * 軽い枠の内で流してよい形か（共通の DevOps の線 (1)・Director の答え B・review-3 の 1・5・review-4 の 1）。words は heavy run の読んだ語
+ * （前置きを含む）、env は子に渡す env、cwd は打った folder。受けない時は訳を返す（heavy run が 76 で断る）。
+ */
+export function lightShape(kind: RunKind, words: string[], env: NodeJS.ProcessEnv, cwd: string, fs: LightFs): LightShape {
+  const { at } = walkPrefix(words);
+  const cmd = words.slice(at);
+  if (kind === 'cargo') {
+    if (nameOf(cmd[0]) !== 'cargo') return { problem: '軽い枠の cargo は、cargo を直に起こす cargo test・cargo nextest run だけです（wasm-pack・trunk・maturin などの包みは重い枠で）' };
+    // `--` の後ろは試験の binary の引数なので見ない。
+    const all = cmd.slice(1);
+    const dashes = all.indexOf('--');
+    const rest = (dashes < 0 ? all : all.slice(0, dashes)).filter(w => !w.startsWith('+'));
+    const refused = rest.filter(w => CARGO_REFUSED_FLAGS.some(f => w === f || w.startsWith(`${f}=`)));
+    if (refused.length > 0) return { problem: `軽い枠の cargo では ${refused.join('・')} を受けません（出力先・manifest・設定を替えうるので、重なる枠と出力先を照らせない）` };
+    const plain = rest.filter(w => !w.startsWith('-'));
+    const sub = plain[0];
+    const test = sub === 'test' || sub === 't' || (sub === 'nextest' && plain[1] === 'run');
+    if (!test) return { problem: `軽い枠の cargo は cargo test と cargo nextest run だけです（${['cargo', ...rest.slice(0, 2)].join(' ')}。build・clippy などは重い枠で）` };
+    if (rest.includes('--release') || rest.includes('-r')) return { problem: '軽い枠の cargo は debug の試験だけです（--release・-r は重い枠で）' };
+    const profiles = flagValues(rest, ['--profile']);
+    if (profiles.some(p => p !== 'dev' && p !== 'test')) return { problem: `軽い枠の cargo は debug の試験だけです（--profile ${profiles.join('・')} は重い枠で）` };
+    if (env.CARGO_BUILD_TARGET_DIR !== undefined && env.CARGO_BUILD_TARGET_DIR !== '') return { problem: '軽い枠の cargo では CARGO_BUILD_TARGET_DIR を受けません（出力先を照らすため。--target-dir か CARGO_TARGET_DIR で書く）' };
+    const configs = cargoConfigs(cwd, fs).filter(f => /target-dir/.test(fs.read(f) ?? ''));
+    if (configs.length > 0) return { problem: `cargo の設定（${configs.join('・')}）が出力先（target-dir）を書いているので、軽い枠では出力先を照らせません。重い枠で頼んでください` };
+    const dirs = flagValues(rest, ['--target-dir']);
+    if (dirs.length > 1 || dirs.some(d => d === undefined || d === '')) return { problem: '--target-dir は値を付けて 1 度だけ書いてください' };
+    const flag = dirs[0];
+    const envDir = env.CARGO_TARGET_DIR !== undefined && env.CARGO_TARGET_DIR !== '' ? env.CARGO_TARGET_DIR : undefined;
+    if (flag !== undefined && envDir !== undefined && realish(resolve(cwd, flag), fs) !== realish(resolve(cwd, envDir), fs)) return { problem: `--target-dir（${flag}）と CARGO_TARGET_DIR（${envDir}）が違う場所です。どちらか 1 つにしてください` };
+    const explicit = flag ?? envDir;
+    if (explicit !== undefined) return { target: realish(resolve(cwd, explicit), fs) };
+    for (let dir = resolve(cwd); ; dir = dirname(dir)) {
+      if (fs.exists(join(dir, 'Cargo.lock'))) return { target: realish(join(dir, 'target'), fs) };
+      if (dirname(dir) === dir) break;
+    }
+    return { problem: '打った folder から上に Cargo.lock が無く、--target-dir も無いので、出力先を決められません（--target-dir で書く）' };
+  }
+  if (kind === 'vitest') {
+    const args = directBin(cmd, new Set(['vitest', 'vitest.mjs']));
+    if (args === undefined) return { problem: `軽い枠の vitest は、vitest を直に起こす形（npx vitest run --maxWorkers=${LIGHT_VITEST_WORKERS} など）だけです（package の script を通す形は、並べの数が vitest に届くかを読めない）` };
+    const problem = workersProblem(args, ['--maxWorkers', '--max-workers'], LIGHT_VITEST_WORKERS, `例: npx vitest run --maxWorkers=${LIGHT_VITEST_WORKERS}`);
+    return problem === undefined ? {} : { problem };
+  }
+  if (kind === 'playwright') {
+    const args = directBin(cmd, new Set(['playwright']));
+    if (args === undefined || args.find(w => !w.startsWith('-')) !== 'test') return { problem: `軽い枠の playwright は、playwright test を直に起こす形（npx playwright test --workers=${LIGHT_PLAYWRIGHT_WORKERS} など）だけです` };
+    const problem = workersProblem(args, ['--workers', '-j'], LIGHT_PLAYWRIGHT_WORKERS, `例: npx playwright test --workers=${LIGHT_PLAYWRIGHT_WORKERS}`);
+    return problem === undefined ? {} : { problem };
+  }
+  return { problem: `軽い枠の種は cargo・vitest・playwright だけです（${kind}）` };
+}

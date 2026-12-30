@@ -7,6 +7,7 @@ import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { LOCK_WAIT_MS, PER30_MINUTES, type Permit, PERMIT_KINDS, RUNNING_MAX_MINUTES, SHORT_SECONDS, SHORT_WINDOW_MINUTES, withDirLock } from './heavy.ts';
 import type { RunKind } from './heavy-kind.ts';
+import type { ProcRow } from './mail.ts';
 
 /** 記録の file の名。 */
 export const RUNS_FILE = 'heavy-runs.jsonl';
@@ -56,7 +57,14 @@ export interface RunStart {
   mode: RunMode
   /** 枠の始まり（UTC。枠の内の回だけ）。 */
   slot?: string
+  /** 軽い枠の内の回（local-5）。 */
+  light?: true
+  /** 軽い枠の内の cargo の回の出力先（realpath）。重なる相手の枠の回と照らす（review-3 の 1）。 */
+  target?: string
 }
+
+/** 止めきれなかった process（SIGKILL の後も残った pid と、その始まった時刻）。 */
+export interface StuckProc { pid: number, started?: string }
 
 /** 終わりの行。 */
 export interface RunEnd {
@@ -70,6 +78,13 @@ export interface RunEnd {
   status: number | null
   /** 子を終わらせた signal の名。 */
   signal?: string
+  /**
+   * 止めきれなかった process（local-5。軽い枠の内の回を 5 分・load 40 で止めた時、SIGKILL の後も group に残った物）。在る回は、どれかが居る間
+   * 流れている回と読む（heavy run の pid が消えても。review-4 の 3）。
+   */
+  stuck?: StuckProc[]
+  /** 止めた訳（5 分を越えた・load が 40 を越えた。local-5）。 */
+  stopped?: string
   /** cargo run が組み終えて自分の binary を流し始めるまでの秒（見えた時だけ。長さの覚えは、これを長さに使い、組み終えたので 0 で終わった回と見る。review-11 の指摘 1）。 */
   built?: number
 }
@@ -199,13 +214,33 @@ export const appendRun = (dir: string, now: () => Date, row: RunStart | RunEnd, 
 export interface RunProcs {
   /** その pid の process の始まった時刻の字。居なければ undefined。 */
   startedAt(pid: number): string | undefined
+  /** みなの process（1 つの写し）。ps が落ちた時は undefined。止めきれなかった回の残りを見るのに使う（無ければ、残りは居ると読む。締まる側）。 */
+  list?(): ProcRow[] | undefined
 }
 
 /**
- * 回が流れているか: 終わりの行が無く、raw でなく、始まりから RUNNING_MAX_MINUTES 分の内で、pid の process が居て、始まった時刻が記録と合う
+ * 止めきれなかった process のどれかが居るか。ps の写しが読めない時は居ると読む（照会の落ちを消えたと読まない。review-5 の提案 2）。
+ * 写しに pid が在り、始まった時刻が読めない（照会の落ち）か記録と合えば居る。写しに無ければ消えた。
+ */
+export function stuckAlive(stuck: StuckProc[], procs: RunProcs): boolean {
+  const rows = procs.list?.();
+  if (rows === undefined) return true;
+  const pids = new Set(rows.map(r => r.pid));
+  return stuck.some((p) => {
+    if (!pids.has(p.pid)) return false;
+    const started = procs.startedAt(p.pid);
+    return started === undefined || p.started === undefined || started === p.started;
+  });
+}
+
+/**
+ * 回が流れているか（止めきれなかった回は stuckAlive）: 終わりの行が無く、raw でなく、始まりから RUNNING_MAX_MINUTES 分の内で、pid の process が居て、始まった時刻が記録と合う
  * （SIGKILL で終わりの行を残さずに死んだ回の pid が、ほかの process に使い回されても数えない）。
  */
 export function running(s: RunStart, runs: Runs, now: Date, procs: RunProcs): boolean {
+  // 止めきれなかった回は、残った process が居る間、長さに依らず流れている（終わりの行が在り、heavy run の pid が消えても。review-4 の 3）。
+  const stuck = runs.ends.get(s.id)?.stuck;
+  if (stuck !== undefined && stuck.length > 0) return stuckAlive(stuck, procs);
   if (runs.ends.has(s.id) || s.mode === 'raw' || s.pid === undefined) return false;
   if (now.getTime() - Date.parse(s.at) > RUNNING_MAX_MINUTES * 60_000) return false;
   const started = procs.startedAt(s.pid);
@@ -338,7 +373,8 @@ function readOrUndefined(path: string): string | undefined {
 /** 終わりの行が無い回の、読み（流れている・長さ不明）。heavy runs の出力に使う。 */
 export const endText = (s: RunStart, runs: Runs, now: Date, procs: RunProcs): string => {
   const end = runs.ends.get(s.id);
-  if (end !== undefined) return `${end.seconds} 秒・終了 ${end.status ?? end.signal ?? '?'}`;
+  if (end?.stuck !== undefined && end.stuck.length > 0 && stuckAlive(end.stuck, procs)) return `止めきれない（pid ${end.stuck.map(p => p.pid).join('・')} が残る。流れている回に数える）`;
+  if (end !== undefined) return `${end.seconds} 秒・終了 ${end.status ?? end.signal ?? '?'}${end.stopped === undefined ? '' : `（${end.stopped}）`}`;
   if (s.mode === 'raw') return '素で打った（長さは記録しない）';
   return running(s, runs, now, procs) ? '流れている' : '長さ不明（終わりの行が無い）';
 };

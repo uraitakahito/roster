@@ -4,7 +4,7 @@
 import { loadavg } from 'node:os';
 import { basename, join } from 'node:path';
 import type { Context } from '../context.ts';
-import { givePermit, HOLDS_PUSHES_MARK, RAW_MARK, LOAD_LIMIT, MAX_RUNS, PER30_MINUTES, PERMIT_KINDS, permitKind, SHORT_COUNT, SHORT_WINDOW_MINUTES, MAX_MINUTES, type Permit, permitOpen, permitRow, PERMITS_FILE, permitsDir, readPermits, type Removal, removePermit, retryTime, utcTime } from '../heavy.ts';
+import { givePermit, HOLDS_PUSHES_MARK, RAW_MARK, LIGHT_KINDS, LIGHT_LOAD, LIGHT_RUN_SECONDS, LIGHT_STOP_LOAD, LOAD_LIMIT, MAX_RUNS, PER30_MINUTES, PERMIT_KINDS, permitKind, SHORT_COUNT, SHORT_WINDOW_MINUTES, MAX_MINUTES, type Permit, permitOpen, permitRow, PERMITS_FILE, permitsDir, readPermits, type Removal, removePermit, retryTime, utcTime } from '../heavy.ts';
 import { endText, readRuns, type RunProcs, shortCount, slotUse } from '../heavy-runs.ts';
 import { realProcs } from '../mail.ts';
 import { HEAVY_NO_CEO, HEAVY_TRIAL } from '../protocol.ts';
@@ -35,7 +35,7 @@ function requireDevops(ctx: Context, command: string): void {
  * 先の枠も約束できる。同じ時に何人が打っても、重なる枠を書けるのは 1 人。
  * 出力の頭は「答え:」の 1 行（DevOps Engineer メンバーが【done】の要点に写す。何が・いつまで・CEO の手の 3 つの欄。t-9eh8）。
  */
-export function heavyPermit(ctx: Context, key: string, options: { what: string, minutes: number, start?: string, holdsPushes?: boolean, raw?: boolean, kind?: string[], runs?: string, per30?: string }, load: Load = realLoad): { lines: string[], code: number } {
+export function heavyPermit(ctx: Context, key: string, options: { what: string, minutes: number, start?: string, holdsPushes?: boolean, raw?: boolean, light?: boolean, kind?: string[], runs?: string, per30?: string }, load: Load = realLoad): { lines: string[], code: number } {
   requireDevops(ctx, 'roster heavy permit');
   assertKey(key);
   const what = oneLine(options.what);
@@ -46,7 +46,27 @@ export function heavyPermit(ctx: Context, key: string, options: { what: string, 
   const holds = options.holdsPushes === true;
   const raw = options.raw === true;
   const limits = limitsOf(options);
-  const r = givePermit(dir, { project: basename(ctx.project), key, what, minutes: options.minutes, ...limits, ...(start === undefined ? {} : { start }), ...(holds ? { holdsPushes: true } : {}), ...(raw ? { raw: true } : {}) }, ctx.now);
+  const light = options.light === true;
+  if (light) {
+    // 軽い枠は、種を書いた枠に限り、種は LIGHT_KINDS だけ（共通の DevOps の線 (1)。撮りは種に足さない: Director の答え）。素で打つ印・push を待たせる印とは並べない。
+    if (limits.kinds === undefined) throw new TpmError(`--light には --kind が要ります（${LIGHT_KINDS.join('・')} のどれか。種を書かない枠は重い枠で、ほかの枠と重ねない）`);
+    const heavy = limits.kinds.filter(k => !(LIGHT_KINDS as readonly string[]).includes(k));
+    if (heavy.length > 0) throw new TpmError(`--light の種は ${LIGHT_KINDS.join('・')} だけです（${heavy.join('・')} は重い枠で頼む）`);
+    if (raw || holds) throw new TpmError('--light は --raw・--holds-pushes と並べられません（素で打つ枠・push を待たせる枠は重い枠）');
+  }
+  const r = givePermit(dir, { project: basename(ctx.project), key, what, minutes: options.minutes, ...limits, ...(start === undefined ? {} : { start }), ...(holds ? { holdsPushes: true } : {}), ...(raw ? { raw: true } : {}), ...(light ? { light: true } : {}) }, ctx.now, undefined, load);
+  if (r.kind === 'load') {
+    const retry = `${new Date(ctx.now().getTime() + 10 * 60_000).toISOString().slice(0, 19)}Z`;
+    return {
+      lines: [
+        `答え: 環境が混んでいる（load ${r.load.toFixed(2)}）: 軽い枠を重ねるのは load ${LIGHT_LOAD} 未満の時だけ。${key} の ${HEAVY_TRIAL}（${what}）は ${retry} の後に頼み直す。${HEAVY_NO_CEO}`,
+        `待たせる: 重なる軽い枠（${r.holding.map(holdingText).join('・')}）が在り、load（1 分）が ${r.load.toFixed(2)} で、重ねる線（${LIGHT_LOAD}）以上（何も書いていない）`,
+        ...r.holding.map(permitRow),
+        loadLine(load),
+      ],
+      code: HEAVY_BUSY,
+    };
+  }
   if (r.kind === 'busy') {
     return {
       lines: [
@@ -62,7 +82,8 @@ export function heavyPermit(ctx: Context, key: string, options: { what: string, 
   const ahead = Date.parse(r.permit.from) > ctx.now().getTime();
   // 印の付いた枠は、答えにもそう書く（流すメンバーが、早く終えたら知らせる枠だと分かるように）。
   const bounds = limitsWords(r.permit);
-  const mark = `${bounds === '' ? '' : `。${bounds}`}${raw ? '。素で打つ枠（枠の間は roster heavy run が落ちても素で打てる。流した物は記録に残る）' : ''}${holds ? '。push を待たせる枠（早く終えたら「止めた」を知らせる）' : ''}`;
+  const lightText = light ? `。軽い枠（別の Key の軽い枠 1 つと重ねてよい。重なる間は各回の前に load ${LIGHT_LOAD} 未満を見て、${LIGHT_STOP_LOAD} を越えたら後から始まった枠の回を止める。1 回 ${LIGHT_RUN_SECONDS / 60} 分まで）` : '';
+  const mark = `${lightText}${bounds === '' ? '' : `。${bounds}`}${raw ? '。素で打つ枠（枠の間は roster heavy run が落ちても素で打てる。流した物は記録に残る）' : ''}${holds ? '。push を待たせる枠（早く終えたら「止めた」を知らせる）' : ''}`;
   const answer = ahead
     ? `答え: 許す（先の枠）: ${key} の ${HEAVY_TRIAL}（${what}）、${r.permit.from} から ${r.permit.until} まで（${options.minutes} 分）${mark}。始まりの時刻に roster heavy list で自分の枠と load（${LOAD_LIMIT} 未満）を見てから始める。${HEAVY_NO_CEO}`
     : `答え: 許す: ${key} の ${HEAVY_TRIAL}（${what}）、${r.permit.from} から ${r.permit.until} まで（${options.minutes} 分）${mark}。${HEAVY_NO_CEO}`;
