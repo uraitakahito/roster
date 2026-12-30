@@ -760,13 +760,23 @@ describe('確かめを 2 列で流す（lane: side。local-28）', () => {
     expect(gone()).toBe(true);
   });
 
-  test('横の列の子は、結果を log の folder の side.json に置く（確かめごとの log は今と同じ path）', () => {
+  test('横の列の子は、結果を log の folder の side.jsonc に置く（確かめごとの log は今と同じ path）', () => {
     const r = repo([{ name: 'test', run: PASS }, { name: 'lint', run: FAIL, lane: 'side' }]);
     push(r.ctx, { cwd: r.work });
     const dir = logDirOf(r.records().at(-1));
-    expect(existsSync(join(dir, 'side.json'))).toBe(true);
-    expect(JSON.parse(readFileSync(join(dir, 'side.json'), 'utf8'))).toMatchObject({ done: true, results: [{ name: 'lint', code: 3 }] });
+    expect(existsSync(join(dir, 'side.jsonc'))).toBe(true);
+    expect(JSON.parse(readFileSync(join(dir, 'side.jsonc'), 'utf8'))).toMatchObject({ done: true, results: [{ name: 'lint', code: 3 }] });
     expect(readFileSync(join(dir, 'lint.log'), 'utf8')).toContain('boom-line');
+  });
+
+  test('横の列の file は、状態の folder の *.json の名替え（migrateLegacyJson）に当たらない名で置く', () => {
+    // どの roster の命令も、起きる時に状態の folder の *.json を *.jsonc に替える。流している間に替えられると、親が結果を読めない。
+    const r = repo([{ name: 'test', run: PASS }, { name: 'lint', run: PASS, lane: 'side' }]);
+    expect(push(r.ctx, { cwd: r.work }).code).toBe(PUSH_EXIT.pushed);
+    const dir = join(r.ctx.state.dir, 'push');
+    const names = exec('find', [dir, '-type', 'f']).stdout.trim().split('\n').map(f => f.split('/').at(-1) ?? '');
+    expect(names).toContain('side.jsonc');
+    expect(names.filter(n => n.endsWith('.json'))).toEqual([]);
   });
 
   test('みな横の列（主の列が無い）なら、列に分けずに順に流す', () => {

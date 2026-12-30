@@ -16,10 +16,14 @@ export const TIMED_OUT = 124;
 /** 確かめを流し始める時の 1 分の load の線。これ以上なら、横を起こさずに順に流す（並べて 40（ほかの push が待ち始める線）を越えないため）。 */
 export const SIDE_LOAD_LIMIT = 20;
 
-/** 子が結果を置く file の名（push の log の folder の中）。 */
-export const SIDE_FILE = 'side.json';
+/**
+ * 子が結果を置く file の名（push の log の folder の中）。
+ * 拡張子は .jsonc: 状態の folder の *.json は、どの roster の命令も起きる時に *.jsonc へ名を替える（state.ts の migrateLegacyJson）ので、
+ * .json で置くと、流している間にほかのメンバーの命令が名を替え、親が結果を読めなくなる。
+ */
+export const SIDE_FILE = 'side.jsonc';
 /** 親が子に渡す仕事の file の名。 */
-export const SIDE_SPEC = 'side-spec.json';
+export const SIDE_SPEC = 'side-spec.jsonc';
 /** 子自身の出力（起こせない・落ちた時の跡）の file の名。 */
 export const SIDE_LOG = 'side.log';
 
