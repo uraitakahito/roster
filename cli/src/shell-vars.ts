@@ -15,9 +15,6 @@ import type { Context } from './context.ts';
 /** 確かめの名（出力と記録に出す）。 */
 export const SHELL_VAR_CHECK = 'shell-var-boundary';
 
-/** git の空の木（初めの push で、比べる元にする）。 */
-const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
-
 const SHELL_NAME = /\.(sh|bash)$/;
 /** `#!/bin/bash`・`#!/bin/sh`・`#!/usr/bin/env bash`・`#!/usr/bin/env -S bash -eu` など。 */
 const SHEBANG = /^#!\s*(\S*\/)?(env\s+(-\S+\s+)*)?(ba)?sh\b/;
@@ -61,7 +58,8 @@ export function addedLines(diff: string): ShellVarHit[] {
     }
     if (!inHunk) {
       // 頭の行（--- a/x・+++ b/x）。足した行の字が「++ 」で始まっても、hunk の中なので取り違えない。
-      if (l.startsWith('+++ ')) path = l === '+++ /dev/null' ? undefined : unquote(l.slice(4)).replace(/^b\//, '');
+      // 空白を含む path は引用されず、後ろに TAB が付く（review-10 の指摘 1）。
+      if (l.startsWith('+++ ')) path = l === '+++ /dev/null' ? undefined : unquote(l.slice(4).replace(/\t$/, '')).replace(/^b\//, '');
       if (!l.startsWith('@@ ')) continue;
     }
     if (l.startsWith('@@ ')) {
@@ -88,7 +86,15 @@ function unquote(p: string): string {
  * 差分は base と sha の 2 つの木の差なので、当たる commit の上に直しの commit を重ねれば通る（review-7 の指摘 1）。
  */
 export function scanShellVars(ctx: Pick<Context, 'exec'>, root: string, base: string | undefined, sha: string): ShellVarScan {
-  const d = ctx.exec('git', ['-c', 'core.quotePath=false', 'diff', '--no-color', '--no-ext-diff', '--find-renames', '-U0', base ?? EMPTY_TREE, sha], { cwd: root });
+  // 初めの push は、その repo の空の木と比べる（SHA-1 と SHA-256 で値が違うので、git に作らせる。書き込まない）。
+  let from = base;
+  if (from === undefined) {
+    const e = ctx.exec('git', ['hash-object', '-t', 'tree', '/dev/null'], { cwd: root });
+    if (e.status !== 0) return { kind: 'error', reason: `空の木を取れない（${e.stderr.trim().split('\n')[0] ?? ''}）` };
+    from = e.stdout.trim();
+  }
+  // 頭の a/・b/ は旗で決める（使う人の diff.noprefix・mnemonicPrefix に依らない。review-10 の提案 2）。
+  const d = ctx.exec('git', ['-c', 'core.quotePath=false', 'diff', '--no-color', '--no-ext-diff', '--src-prefix=a/', '--dst-prefix=b/', '--find-renames', '-U0', from, sha], { cwd: root });
   if (d.status !== 0) return { kind: 'error', reason: `git diff が落ちた（${d.stderr.trim().split('\n')[0] ?? ''}）` };
   const candidates = addedLines(d.stdout).filter(h => shellVarLine(h.text));
   if (candidates.length === 0) return { kind: 'ok' };

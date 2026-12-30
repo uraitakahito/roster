@@ -49,18 +49,25 @@ describe('差分の足した行（addedLines）', () => {
       '+++ /dev/null',
       '@@ -1 +0,0 @@',
       '-echo "$b（"',
-      'diff --git "a/sp ace.sh" "b/sp ace.sh"',
+      'diff --git "a/q\\"t.sh" "b/q\\"t.sh"',
       'new file mode 100644',
       '--- /dev/null',
-      '+++ "b/sp ace.sh"',
+      '+++ "b/q\\"t.sh"',
       '@@ -0,0 +1 @@',
       '+echo "$c（"',
+      'diff --git a/sp ace.sh b/sp ace.sh',
+      'new file mode 100644',
+      '--- /dev/null',
+      '+++ b/sp ace.sh\t',
+      '@@ -0,0 +1 @@',
+      '+echo "$d（"',
     ].join('\n');
     expect(addedLines(diff)).toEqual([
       { path: 'ci/a.sh', line: 4, text: 'echo "$a（"' },
       { path: 'ci/a.sh', line: 5, text: '++ x' },
       { path: 'ci/a.sh', line: 11, text: 'new' },
-      { path: 'sp ace.sh', line: 1, text: 'echo "$c（"' },
+      { path: 'q"t.sh', line: 1, text: 'echo "$c（"' },
+      { path: 'sp ace.sh', line: 1, text: 'echo "$d（"' },
     ]);
   });
 });

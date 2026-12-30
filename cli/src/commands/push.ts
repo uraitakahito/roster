@@ -736,7 +736,7 @@ export function push(ctx: Context, options: PushOptions): PushResult {
       '',
       `push していない: 確かめ 1 つが落ちた（${SHELL_VAR_CHECK}）。直して commit し、もう 1 度 roster push（repo の確かめは流していない）`,
     ];
-    return finish({ repo, target, sha, checks: [{ name: SHELL_VAR_CHECK, code: 1, seconds: 0 }], code: PUSH_EXIT.failed, result: 'failed', shellVars: scanned.hits.map(h => `${h.path}:${h.line}`), ...(diff === undefined ? {} : { configDiff: diff.result.diff }) }, out);
+    return finish({ repo, target, sha, checks: [{ name: SHELL_VAR_CHECK, code: 1, seconds: 0 }], code: PUSH_EXIT.failed, result: 'failed', shellVars: scanned.hits.map(h => `${h.path}:${h.line}`), ...(options.noChecks === undefined ? {} : { noChecks: options.noChecks }), ...(diff === undefined ? {} : { configDiff: diff.result.diff }) }, out);
   }
 
   const lines: string[] = diff === undefined ? [] : diffLines(diff.result, diff.from);

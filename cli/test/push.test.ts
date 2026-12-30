@@ -1046,13 +1046,24 @@ describe('組み込みの確かめ shell-var-boundary（local-16）', () => {
     expect(res.lines.join('\n')).toContain('bin/tool:3: echo "$x、y"');
   });
 
-  test('(g) --no-checks の時も流す（逃げ道にしない）', () => {
+  test('(g) --no-checks の時も流す（逃げ道にしない）。記録に noChecks の訳を残す', () => {
     const r = repo();
     commitFile(r, 'run.sh', BAD, 'bad');
     const res = push(r.ctx, { cwd: r.work, noChecks: '試し' });
     expect(res.code).toBe(PUSH_EXIT.failed);
     expect(remoteSha(r, 'refs/heads/b')).toBeUndefined();
     expect(res.lines.join('\n')).toContain('run.sh:2:');
+    expect(r.records().at(-1)).toMatchObject({ code: 10, noChecks: '試し' });
+  });
+
+  test('path に空白のある file も、使う人の git が diff.noprefix でも当てる（本物の git の出力で。review-10 の指摘 1・提案 2）', () => {
+    const r = repo([{ name: 'one', run: PASS }]);
+    sh(r.work, 'config', 'diff.noprefix', 'true');
+    commitFile(r, 'ci dir/a b.sh', BAD, 'space sh');
+    commitFile(r, 'b/run me', BAD, 'space shebang');
+    const out = push(r.ctx, { cwd: r.work }).lines.join('\n');
+    expect(out).toContain('ci dir/a b.sh:2:');
+    expect(out).toContain('b/run me:2:');
   });
 
   test('main と分かれた所が取れない（共通の祖先が無い）branch は、origin の既定の branch の先と比べて当てる', () => {
