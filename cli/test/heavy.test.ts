@@ -8,7 +8,7 @@ import { describe, expect, test, vi } from 'vitest';
 import { HEAVY_BUSY, heavyCancel, heavyEnd, heavyHold, heavyList, heavyPermit } from '../src/commands/heavy.ts';
 import type { Context } from '../src/context.ts';
 import { withoutRosterEnv } from '../src/env.ts';
-import { givePermit, PERMITS_FILE, PERMITS_HEAD, PERMITS_LOCK, readPermits, withPermitsLock } from '../src/heavy.ts';
+import { givePermit, LIGHT_LOAD, PERMITS_FILE, PERMITS_HEAD, PERMITS_LOCK, readPermits, withPermitsLock } from '../src/heavy.ts';
 import { TpmError } from '../src/skill-sets.ts';
 import { PROCESS_TIMEOUT } from './limits.ts';
 
@@ -548,5 +548,82 @@ describe('種と回数の欄（--kind・--runs・--per30。t-mjns 段 2）', () 
     expect(r.bad).toEqual(bad);
     // 欄の頭で始まらない段は、前のとおり「何を」の続き。
     expect(r.permits.map(p => p.what)).toEqual(['a | b | c']);
+  });
+});
+
+describe('軽い枠（--light。local-5）', () => {
+  /** 前の版の readPermits の読み方（終わりの段が欄なら欄、印は行の終わりの字。ほかは「何を」）。 */
+  const oldRead = (line: string) => {
+    const body = /^- \S+ 〜 \S+ \| .*? \| .*? \| (.*)$/.exec(line)?.[1] ?? '';
+    const cut = body.lastIndexOf(' | ');
+    const tail = cut < 0 ? '' : body.slice(cut + 3);
+    return /^(kind|runs|per30)=/.test(tail) ? { what: body.slice(0, cut), limits: tail } : { what: body, limits: undefined };
+  };
+  const light = (ctx: Context, key: string, over: { start?: string, minutes?: number, kind?: string[] } = {}, load = LOAD) =>
+    heavyPermit(ctx, key, { what: `${key} の試験`, minutes: over.minutes ?? 30, kind: over.kind ?? ['cargo'], light: true, ...(over.start === undefined ? {} : { start: over.start }) }, load);
+
+  test('印は「何を」と欄の間に書き、読む時は light と読む。前の版は印を「何を」の続きに読み、欄は読める（重い枠として重ねない）', () => {
+    const { ctx, file, base } = setup();
+    const r = light(ctx, 't-a');
+    expect(r.code).toBe(0);
+    expect(r.lines[0]).toContain('軽い枠（別の Key の軽い枠 1 つと重ねてよい');
+    expect(rows(file)).toEqual(['- 2026-12-23T14:00:00Z 〜 2026-12-23T14:30:00Z | web-capture | t-a | t-a の試験 | 軽い | kind=cargo']);
+    expect(readPermits(base).permits).toEqual([{ from: '2026-12-23T14:00:00Z', until: '2026-12-23T14:30:00Z', project: 'web-capture', key: 't-a', what: 't-a の試験', light: true, kinds: ['cargo'] }]);
+    expect(oldRead(rows(file)[0] ?? '')).toEqual({ what: 't-a の試験 | 軽い', limits: 'kind=cargo' });
+    // 種と回数の欄の在る行も、前の版が読んで書き直した字（「何を」 | 欄）は元の行と同じ（印を落とさない）。
+    heavyPermit(ctx, 't-b', { what: 'b', minutes: 10, kind: ['vitest'], runs: '2', light: true, start: '2026-12-23T14:00:01Z' }, LOAD);
+    const row = rows(file)[1] ?? '';
+    expect(row).toBe('- 2026-12-23T14:00:01Z 〜 2026-12-23T14:10:01Z | web-capture | t-b | b | 軽い | kind=vitest runs=2');
+    const old = oldRead(row);
+    expect(`- 2026-12-23T14:00:01Z 〜 2026-12-23T14:10:01Z | web-capture | t-b | ${old.what} | ${old.limits ?? ''}`).toBe(row);
+  });
+
+  test('別の Key の軽い枠 1 つとは重ね、3 つ目と重い枠・同じ Key は待たせる', () => {
+    const { ctx, file } = setup();
+    light(ctx, 't-a');
+    // 同じ秒は断る（後の枠を 1 つに決めるため）。空くのは相手の始まりの 1 秒後。
+    const same = light(ctx, 't-b');
+    expect(same.code).toBe(HEAVY_BUSY);
+    expect(same.lines.join('\n')).toContain('2026-12-23T14:00:01Z');
+    expect(light(ctx, 't-b', { start: '2026-12-23T14:00:01Z' }).code).toBe(0);
+    expect(light(ctx, 't-c', { start: '2026-12-23T14:05:00Z' }).code).toBe(HEAVY_BUSY);
+    expect(light(ctx, 't-a', { start: '2026-12-23T14:30:00Z' }).code).toBe(0);
+    expect(heavyPermit(ctx, 't-d', { what: 'release', minutes: 10, start: '2026-12-23T14:20:00Z' }, LOAD).code).toBe(HEAVY_BUSY);
+    expect(rows(file)).toHaveLength(3);
+  });
+
+  test('重い枠（種の無い枠・image の枠）とは重ねない。軽い枠を頼んでも、重い枠の後を空きに出す', () => {
+    const { ctx } = setup();
+    heavyPermit(ctx, 't-a', { what: 'image', minutes: 30, kind: ['image'] }, LOAD);
+    const r = light(ctx, 't-b');
+    expect(r.code).toBe(HEAVY_BUSY);
+    expect(r.lines.join('\n')).toContain('2026-12-23T14:30:00Z');
+  });
+
+  test('先に約束した軽い枠の始まりの前でも、重なる時刻に入れる（後から始まる枠は先に約束した方）', () => {
+    const { ctx, base } = setup();
+    light(ctx, 't-a', { start: '2026-12-23T14:10:00Z' });
+    expect(light(ctx, 't-b').code).toBe(0);
+    const [b, a] = readPermits(base).permits;
+    expect([b?.key, a?.key]).toEqual(['t-b', 't-a']);
+  });
+
+  test(`2 つ目は、鍵の中で読んだ load が ${LIGHT_LOAD} 以上なら書かずに待たせる（1 つ目は load を見ない）`, () => {
+    const { ctx, file } = setup();
+    expect(light(ctx, 't-a', {}, () => 30).code).toBe(0);
+    const r = light(ctx, 't-b', { start: '2026-12-23T14:00:01Z' }, () => 20);
+    expect(r.code).toBe(HEAVY_BUSY);
+    expect(r.lines[0]).toContain('軽い枠を重ねるのは load 20 未満の時だけ');
+    expect(rows(file)).toHaveLength(1);
+    expect(light(ctx, 't-b', { start: '2026-12-23T14:00:01Z' }, () => 19.9).code).toBe(0);
+  });
+
+  test('--light は種が要り、種は cargo・vitest・playwright だけ。--raw・--holds-pushes とは並べない。手で書いた形の外れた行は読めない行', () => {
+    const { ctx, file, base } = setup();
+    expect(() => heavyPermit(ctx, 't-a', { what: 'x', minutes: 10, light: true }, LOAD)).toThrow(/--light には --kind が要ります/);
+    expect(() => light(ctx, 't-a', { kind: ['image'] })).toThrow(/--light の種は cargo・vitest・playwright だけ/);
+    expect(() => heavyPermit(ctx, 't-a', { what: 'x', minutes: 10, light: true, kind: ['vitest'], raw: true }, LOAD)).toThrow(/並べられません/);
+    writeFileSync(file, `${PERMITS_HEAD}\n- 2026-12-23T14:00:00Z 〜 2026-12-23T14:30:00Z | web-capture | t-a | x | 軽い\n- 2026-12-23T14:00:00Z 〜 2026-12-23T14:30:00Z | web-capture | t-b | x | 軽い | kind=image\n`);
+    expect(readPermits(base).bad).toHaveLength(2);
   });
 });
