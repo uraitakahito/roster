@@ -1,6 +1,6 @@
 // 外へ出す字の当て（outbound.ts。AI-119 段 5・brief-41）。偽の local-issues を相手にする（出してよい owner・課題は作り物）。
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -536,7 +536,14 @@ describe('道具の入力の分（AI-119 の段 8・t-24xf）', () => {
       const hook = (extra: Record<string, unknown>): string => JSON.stringify({ tool_name: 'SendMessage', ...extra });
       // 親から手元の子へ（id と写し）。
       expect(localSend({ to: 'a1b2c3d4e5f6a7b8' }, hook({ transcript_path: parent }))).toBe(true);
-      // 写しの無い id・名・[ref] 付き・transcript_path の無い入力は、当てる側。
+      // 写しの無い id・名・[ref] 付き・transcript_path の無い入力は、当てる側。同じ名の folder・読めない file も手元と見ない。
+      mkdirSync(join(dir, 'example-session', 'subagents', 'agent-c1b2c3d4e5f6a7b8.jsonl'));
+      expect(localSend({ to: 'c1b2c3d4e5f6a7b8' }, hook({ transcript_path: parent }))).toBe(false);
+      const unreadable = join(dir, 'example-session', 'subagents', 'agent-d1b2c3d4e5f6a7b8.jsonl');
+      writeFileSync(unreadable, '');
+      chmodSync(unreadable, 0o000);
+      expect(localSend({ to: 'd1b2c3d4e5f6a7b8' }, hook({ transcript_path: parent }))).toBe(false);
+      chmodSync(unreadable, 0o600);
       expect(localSend({ to: 'a0000000000000000' }, hook({ transcript_path: parent }))).toBe(false);
       expect(localSend({ to: 'example-name' }, hook({ transcript_path: parent }))).toBe(false);
       expect(localSend({ to: 'a1b2c3d4e5f6a7b8 [ref]' }, hook({ transcript_path: parent }))).toBe(false);

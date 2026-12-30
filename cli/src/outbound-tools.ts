@@ -3,7 +3,7 @@
 // 通すのは、GitHub に届かないと確かめた道具（PASS_TOOLS。道具の名で並べる。server まるごとでは通さない）と、設定の mcp 欄で宣言した server
 // （127.0.0.1・localhost だけ。mcp.ts の MCP_URL）の道具。CEO の決め（t-24xf の confirm-1 の項目 2「B. 確かめた道具は名で通す」）。
 // local-issues が応えない時は、当てる道具を止める（今の outboundGuard と同じ。CEO の添え「JiraやGitHubの機能は利用できなくなって問題ないです」）。
-import { existsSync, readFileSync } from 'node:fs';
+import { closeSync, openSync, readFileSync, statSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import type { Context } from './context.ts';
 import { subagentTranscript } from './fork-agent-guard.ts';
@@ -169,7 +169,19 @@ export function localSend(input: Record<string, unknown>, stdin: string): boolea
   if (!AGENT_ID.test(to) || typeof hook.transcript_path !== 'string' || hook.transcript_path === '') return false;
   // 自分がサブエージェントなら、transcript_path は自分の写し（…/subagents/agent-（自分の id）.jsonl）で、手元の兄弟は同じ folder に在る。
   const own = typeof hook.agent_id === 'string' && basename(hook.transcript_path) === `agent-${hook.agent_id}.jsonl`;
-  return existsSync(own ? join(dirname(hook.transcript_path), `agent-${to}.jsonl`) : subagentTranscript(hook.transcript_path, to));
+  return readableFile(own ? join(dirname(hook.transcript_path), `agent-${to}.jsonl`) : subagentTranscript(hook.transcript_path, to));
+}
+
+/** 読める通常の file か（同じ名の folder・読めない file・link の先の無い物は、手元の写しと見ない）。 */
+function readableFile(path: string): boolean {
+  try {
+    if (!statSync(path).isFile()) return false;
+    closeSync(openSync(path, 'r'));
+    return true;
+  }
+  catch {
+    return false;
+  }
 }
 
 /** 止める訳（字が当たった）。 */
