@@ -26,10 +26,11 @@ const RUNNER_VALUE_FLAGS = new Set(['-C', '--dir', '--filter', '-F', '--prefix',
 const RUST_BUILDERS = new Map<string, Set<string>>([
   ['wasm-pack', new Set(['build'])],
   ['trunk', new Set(['build'])],
-  ['maturin', new Set(['build', 'develop'])],
+  // maturin の dev・b は develop・build の別名（maturin v1.17.3。review-1 の指摘 3）。
+  ['maturin', new Set(['build', 'b', 'develop', 'dev'])],
 ]);
-/** trunk の、値を次の語に取る旗（`trunk --config Trunk.toml build`）。 */
-const TRUNK_VALUE_FLAGS = new Set(['--config']);
+/** trunk の、値を次の語に取る旗（`trunk --config Trunk.toml build`・`trunk -C Trunk.toml serve`・`trunk --log info build`。review-1 の指摘 1）。 */
+const TRUNK_VALUE_FLAGS = new Set(['--config', '-C', '--color', '--log']);
 
 /** docker・podman の、小命令の前に置く値を次の語に取る旗（`docker -H x build`）。 */
 const DOCKER_VALUE_FLAGS = new Set(['-c', '--context', '-H', '--host', '--config', '-l', '--log-level', '--tlscacert', '--tlscert', '--tlskey']);
@@ -39,6 +40,10 @@ const DOCKER_BUILD_GROUPS = new Set(['buildx', 'image', 'builder']);
 const COMPOSE_VALUE_FLAGS = new Set(['-f', '--file', '-p', '--project-name', '--profile', '--env-file', '--project-directory', '--ansi', '--progress', '--parallel']);
 /** compose の、`--build` で image を build する小命令（`docker compose up --build`）。 */
 const COMPOSE_BUILD_FLAG_SUBS = new Set(['up', 'run', 'create']);
+/** compose run の、値を次の語に取る旗（run は service の名で旗の読みを終えるので、名の前の値を飛ばす。review-1 の指摘 2）。 */
+const COMPOSE_RUN_VALUE_FLAGS = new Set(['-e', '--env', '--env-from-file', '-l', '--label', '--name', '-p', '--publish', '--pull', '-u', '--user', '-v', '--volume', '-w', '--workdir', '--entrypoint', '--cap-add', '--cap-drop']);
+/** 真と読む真偽の値（`--build=true`。cobra の strconv.ParseBool）。 */
+const TRUE_WORDS = new Set(['1', 't', 'T', 'true', 'TRUE', 'True']);
 /** 単独の compose の道具（`docker-compose build`）。 */
 const COMPOSE_TOOLS = new Set(['docker-compose', 'podman-compose']);
 
@@ -61,7 +66,13 @@ function composeBuilds(words: string[]): boolean {
   const k = firstPlain(words, 0, COMPOSE_VALUE_FLAGS);
   const sub = words[k];
   if (sub === 'build') return true;
-  return sub !== undefined && COMPOSE_BUILD_FLAG_SUBS.has(sub) && words.slice(k + 1).some(w => w === '--build' || w.startsWith('--build='));
+  if (sub === undefined || !COMPOSE_BUILD_FLAG_SUBS.has(sub)) return false;
+  // 旗を読むのは `--` の前まで。run は service の名（初めの旗でない語）の後ろを、中で流す命令の引数として読まない（review-1 の指摘 2）。
+  const after = words.slice(k + 1);
+  const end = sub === 'run' ? firstPlain(after, 0, COMPOSE_RUN_VALUE_FLAGS) : after.length;
+  const flags = after.slice(0, end);
+  const dashes = flags.indexOf('--');
+  return (dashes === -1 ? flags : flags.slice(0, dashes)).some(w => w === '--build' || (w.startsWith('--build=') && TRUE_WORDS.has(w.slice('--build='.length))));
 }
 
 /** docker・podman の後ろの語が image の build か（`build`・`buildx build`・`image build`・`builder build`・`compose build`・`compose up --build`）。 */

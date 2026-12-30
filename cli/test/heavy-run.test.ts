@@ -118,6 +118,12 @@ describe('型の表（runKindOf・readRun）', () => {
     ['docker compose -f a.yml -p p build web', 'image'],
     ['docker compose up --build -d', 'image'],
     ['docker compose run --build web', 'image'],
+    ['docker compose run -e A=1 --build web', 'image'],
+    ['docker compose up --build=true', 'image'],
+    ['maturin dev', 'cargo'],
+    ['maturin b -r', 'cargo'],
+    ['trunk --log info build', 'cargo'],
+    ['trunk --color auto build', 'cargo'],
     ['docker-compose build', 'image'],
     ['docker-compose -f a.yml up -d --build', 'image'],
     ['podman compose build', 'image'],
@@ -127,7 +133,7 @@ describe('型の表（runKindOf・readRun）', () => {
     ['bash -e ci/build-web.sh', 'script'],
   ])('%s は %s', (src, want) => expect(kind(src)).toBe(want));
 
-  test.each(['cargo fmt', 'cargo --version', 'cargo', 'rg vitest', 'echo cargo test', 'pnpm run lint', 'npx playwright install', 'container ls', 'sh ci/other.sh', 'roster heavy run -- cargo test', 'wasm-pack test', 'trunk serve', 'trunk --config Trunk.toml serve', 'maturin new x', 'docker run x', 'docker buildx ls', 'docker image ls', 'docker compose up -d', 'docker compose -f build.yml up', 'docker-compose ps', 'docker compose logs build'])('%s は型に当たらない', (src) => {
+  test.each(['cargo fmt', 'cargo --version', 'cargo', 'rg vitest', 'echo cargo test', 'pnpm run lint', 'npx playwright install', 'container ls', 'sh ci/other.sh', 'roster heavy run -- cargo test', 'wasm-pack test', 'trunk serve', 'trunk --config Trunk.toml serve', 'maturin new x', 'docker run x', 'docker buildx ls', 'docker image ls', 'docker compose up -d', 'docker compose -f build.yml up', 'docker-compose ps', 'docker compose logs build', 'docker compose run --rm web echo --build', 'docker compose up --build=false', 'docker compose up -- --build', 'trunk -C Trunk.toml serve'])('%s は型に当たらない', (src) => {
     expect(kind(src)).toBeUndefined();
   });
 
