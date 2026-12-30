@@ -4,7 +4,7 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { Command, CommanderError, Option } from 'commander';
 import { castlistUrl, emphasize } from './castlist.ts';
-import { startTpm } from './command.ts';
+import { startRole, startTpm, tpmSideName } from './command.ts';
 import { afterCompact } from './commands/after-compact.ts';
 import { registerAudit } from './commands/audit.ts';
 import { sessionEnd, sessionStart } from './commands/castlist.ts';
@@ -111,7 +111,7 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
       process.exit(err.exitCode === 0 ? 0 : EXIT_USAGE);
     });
 
-  program.command('start [folder]').description('その端末で TPM メンバーの Claude Code を起こす（--print か、端末でない時は、起こす 1 行を出すだけ。castlist を設定していれば、起きているかを先に見る）')
+  program.command('start [folder]').description('その端末で、組織の Director（組織が無ければ TPM メンバー）の Claude Code を起こす（--print か、端末でない時は、起こす 1 行を出すだけ。castlist を設定していれば、起きているかを先に見る）')
     .option('-v, --verbose', '読んだ config・追加の skill セット・skill セットごとの skill を stderr に出す')
     .option('--print', '起こさずに、起こす 1 行を stdout に出す（別の terminal で打つ・中身を見る時）')
     .action(async (folder: string | undefined, options: { verbose?: boolean, print?: boolean }) => {
@@ -153,15 +153,16 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
       }
       // 警告があれば、claude の画面が押し流す前に読めるよう 1 度待つ。足りない設定を写せれば、書く物を出して w を受ける（start-copy.ts）。
       if (shown.length > 0) {
-        const chosen = await waitAndCopy({ dir, lookup, plan, ctx, start, shown, ask: askLaunch, reload: contextOf, shownOf, say: line => process.stderr.write(`${line}\n`), now: new Date() });
+        const role = startRole(ctx.config);
+        const chosen = await waitAndCopy({ dir, lookup, plan, ctx, start, shown, ask: canWrite => askLaunch(canWrite, process.stdin, process.stderr, tpmSideName(role, 'を')), reload: contextOf, shownOf, say: line => process.stderr.write(`${line}\n`), now: new Date() });
         if (chosen === 'cancel') {
-          process.stderr.write('roster: TPM メンバーは起こしていません\n');
+          process.stderr.write(`roster: ${tpmSideName(role, 'は')}起こしていません\n`);
           process.exit(130);
         }
         ({ ctx, start } = chosen);
       }
       const settings = resolveSettings('tpm', { env: ctx.env });
-      process.stderr.write(`roster: TPM メンバーを起こします（${dir}・model ${settings.model}・effort ${settings.effort}）。起こさずに 1 行だけを出すなら roster start --print\n`);
+      process.stderr.write(`roster: ${tpmSideName(startRole(ctx.config), 'を')}起こします（${dir}・model ${settings.model}・effort ${settings.effort}）。起こさずに 1 行だけを出すなら roster start --print\n`);
       // 起こすのは cli/bin/roster（sh）: 打った shell の環境のまま、この 1 行を動かす（start-launch.ts）。
       handOver(fd, start.line);
     });
@@ -906,7 +907,7 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
     .option('--json', 'castlist の答えを、前の API の形（欄の名は snake_case）で出す')
     .action(async (options: SettingsOptions) => print(await castlistSettings(createContext(), options)));
   program.command('run-role <key>').description('（連携の道具が動かす）名簿を読んでメンバーの claude（名簿の cli が codex の行は codex）を起こす')
-    .requiredOption('--project <folder>', 'TPM メンバーを起こした folder')
+    .requiredOption('--project <folder>', '起こす行の班の project の folder（状態の folder は --state で渡す）')
     .requiredOption('--state <folder>', '状態の folder')
     .action((key: string, options: { project: string, state: string }) => {
       const ctx = createContext(withEnv(process.env, { PROJECT: options.project, STATE: options.state }));

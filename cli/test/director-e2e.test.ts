@@ -10,10 +10,10 @@ import { askDirector } from '../src/commands/director-route.ts';
 import { answer, askCeo, reportDone, type Sent } from '../src/commands/messages.ts';
 import { pagePut } from '../src/commands/page.ts';
 import { hello } from '../src/commands/role-side.ts';
-import { assign, close } from '../src/commands/tpm-side.ts';
+import { assign, close, roles } from '../src/commands/tpm-side.ts';
 import { composeRolesConfig } from '../src/config.ts';
 import { findOrg } from '../src/org.ts';
-import { readRole, teamTpmOf, writeRole } from '../src/roster.ts';
+import { readRole, relaunchHint, teamTpmOf, writeRole } from '../src/roster.ts';
 import { BRIEF, world, type World } from './helpers.ts';
 
 const TPM = { model: 'claude-opus-5-5', effort: 'medium' };
@@ -119,6 +119,14 @@ describe('組織の通しの流れ', () => {
     // 部下の TPM メンバーが落ちても、Director は同じ assign で起こし直せる（指摘 3）。動いている間は断る。
     await expect(assign(w.tpm, 'tpm/ai', { role: 'tpm', cwd: ai, wait: 0 })).rejects.toThrow(/もう動いています/);
     w.tpm.ports.of('file:1').runtime.stop('file:1');
+    // 落ちた部下の行は、起こし直すのは Director（同じ assign）と出す。CEO の roster start と言わない（local-6）。
+    const listed = (await roles(w.tpm)).join('\n');
+    expect(listed).toContain(`消えた（居場所が無い。起こし直すのは Director: roster assign tpm/ai --role tpm --cwd ${ai}）`);
+    expect(listed).not.toMatch(/tpm\/ai.*起こし直すのは CEO: roster start/);
+    // 宛先の無い時の案内も、班の TPM メンバーは Director、上の行は CEO、行が無ければ両方（local-6）。
+    expect(relaunchHint(readRole(w.tpm, 'tpm/ai'))).toBe(`Director が roster assign tpm/ai --role tpm --cwd ${ai} で起こし直し`);
+    expect(relaunchHint(readRole(w.tpm, 'director'))).toBe('CEO が roster start で起こし直し');
+    expect(relaunchHint(undefined)).toContain('班の TPM メンバーなら Director が roster assign tpm/<班> --role tpm --cwd <班の folder>');
     await assign(w.tpm, 'tpm/ai', { role: 'tpm', cwd: ai, wait: 0 });
     expect(readRole(w.tpm, 'tpm/ai')).toMatchObject({ role: 'tpm', team: ai, boss: 'director' });
     expect(readRole(w.tpm, 'tpm/ai')?.address).not.toBe('file:1');

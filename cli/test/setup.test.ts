@@ -313,7 +313,7 @@ describe('roster setup: 新しい環境', () => {
     const records = infraLines(ctx);
     expect(records.map(l => l.env)).toEqual(['nats', 'nats', 'artifact-shelf', 'artifact-shelf', 'pagetray', 'pagetray', 'lightboard']);
     expect(records.every(l => l.via === 'setup' && l.status === 0 && l.role === undefined)).toBe(true);
-    expect(r.lines.at(-1)).toBe('準備ができました。TPM メンバーを起こせます（roster start）');
+    expect(r.lines.at(-1)).toBe('準備ができました。roster start で起こせます（組織があれば Director、無ければ TPM メンバー）');
   });
 
   test('設定の castlist-frame を書いた時: 「打つ:」と打った後の行は、写して shell で打てるよう語ごとに引用する（HEXASCOPE-9 の review-10）', async () => {
@@ -1073,7 +1073,7 @@ describe('roster setup: 断る（何も作らない）', () => {
 
   test('castlist の設定が無い folder（project でない folder）では断る', async () => {
     const { w, ctx } = setupWorld(PRESENT, { config: {} });
-    await expect(setup(ctx, { check: false }, fakes())).rejects.toThrow(/TPM メンバーを起こす project の folder/);
+    await expect(setup(ctx, { check: false }, fakes())).rejects.toThrow(/roster start を打つ project の folder（組織があれば組織の folder/);
     await expect(setup(ctx, { check: true }, fakes())).rejects.toThrow(/castlist の設定がありません/);
     expect(w.calls).toEqual([]);
   });
@@ -1198,7 +1198,7 @@ describe('roster setup: 設定が宣言した container（段 8。t-cqm7）', ()
     expect(changes(w)).toEqual(['container start heptascope']);
     expect(infraLines(ctx)).toEqual([expect.objectContaining({ env: 'heptascope', via: 'setup', command: ['container', 'start', 'heptascope'], status: 0 })]);
     expect(startedOf({ at: '2026-12-09T00:00:00.000Z', env: 'heptascope', command: ['container', 'start', 'heptascope'], status: 0 })).toBeUndefined();
-    expect(r.lines.at(-1)).toBe('準備ができました。TPM メンバーを起こせます（roster start）');
+    expect(r.lines.at(-1)).toBe('準備ができました。roster start で起こせます（組織があれば Director、無ければ TPM メンバー）');
   });
 
   test('authzdesk は宣言の順（Postgres → OpenFGA → authzdesk）に、止まっている物だけを起こす', async () => {
