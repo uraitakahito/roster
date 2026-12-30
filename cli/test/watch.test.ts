@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { MAX_MINUTES, NONE_GRACE_MS, WATCH_EXIT, WATCH_LOG, WATCH_MINUTES, watchGithub, watchMain, watchPr, watchRun, watchTag, type WatchRecord } from '../src/commands/watch.ts';
+import { MAX_MINUTES, NONE_GRACE_MS, ONCE_LINE, WATCH_EXIT, WATCH_LOG, WATCH_MINUTES, watchGithub, watchMain, watchPr, watchRun, watchTag, type WatchRecord } from '../src/commands/watch.ts';
 import type { Context } from '../src/context.ts';
 import type { ExecResult } from '../src/exec.ts';
 import { TpmError } from '../src/skill-sets.ts';
@@ -314,6 +314,51 @@ describe('roster watch pr', () => {
 /** merge は、既定では 1 時間前（回がまだ作られきっていない「merge の直後」ではない）。 */
 const merged = (mergedAt = '2026-11-27T11:00:00Z'): ExecResult => ok({ state: 'MERGED', mergeCommit: { oid: 'abc123' }, mergedAt });
 const run = (workflowName: string, status: string, conclusion: string, createdAt = '2026-11-27T12:00:00Z', event = 'push') => ({ workflowName, status, conclusion, event, createdAt, url: `https://x/runs/${workflowName}-${createdAt}` });
+
+describe('roster watch pr（読むだけのメンバー。local-28）', () => {
+  const as = (s: ReturnType<typeof member>, env: Record<string, string | undefined>): Context => ({ ...s.ctx, env: { ...s.ctx.env, ...env } });
+  const pending = () => prMember({ 'pr checks': [checks(8, 'pass', 'pending'), checks(0, 'pass', 'pass')] });
+
+  test.each(['staff-engineer', 'auditor'])('%s が長さを書かずに打つと、待たずに 1 度だけ見て、1 行を出す', async (role) => {
+    const s = pending();
+    const r = await watchPr(as(s, { ROSTER_ROLE: role }), PR);
+    expect(r.code).toBe(WATCH_EXIT.timeout);
+    expect(r.lines[0]).toBe(ONCE_LINE);
+    expect(s.slept).toEqual([]);
+    expect(s.records().at(-1)).toMatchObject({ kind: 'pr', once: true, polls: 1, role });
+  });
+
+  test('読むだけのメンバーでも、--timeout を書けば、その長さで待つ', async () => {
+    const s = pending();
+    const r = await watchPr(as(s, { ROSTER_ROLE: 'staff-engineer' }), PR, { timeout: 5 });
+    expect(r.code).toBe(WATCH_EXIT.passed);
+    expect(r.lines).not.toContain(ONCE_LINE);
+    expect(s.slept.length).toBeGreaterThan(0);
+  });
+
+  test('--timeout 0 は今までどおり（行は足さない）', async () => {
+    const s = pending();
+    const r = await watchPr(as(s, { ROSTER_ROLE: 'staff-engineer' }), PR, { timeout: 0 });
+    expect(r.code).toBe(WATCH_EXIT.timeout);
+    expect(r.lines).not.toContain(ONCE_LINE);
+  });
+
+  test('ふつうのメンバーは今までどおり待つ', async () => {
+    const s = pending();
+    const r = await watchPr(s.ctx, PR);
+    expect(r.code).toBe(WATCH_EXIT.passed);
+    expect(r.lines).not.toContain(ONCE_LINE);
+    expect(s.records().at(-1)?.once).toBeUndefined();
+  });
+
+  test('名簿の Key の無い session は、役の字が在っても今までどおり待つ', async () => {
+    const s = pending();
+    const r = await watchPr(as(s, { ROSTER_KEY: undefined, ROSTER_ROLE: 'staff-engineer' }), PR);
+    expect(r.code).toBe(WATCH_EXIT.passed);
+    expect(r.lines).not.toContain(ONCE_LINE);
+    expect(s.slept.length).toBeGreaterThan(0);
+  });
+});
 
 describe('roster watch main', () => {
   test('merge の commit の workflow が、みな終わるまで見張る', async () => {
