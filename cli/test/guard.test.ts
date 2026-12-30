@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, linkSync, mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -2849,14 +2849,15 @@ describe('Codex CLI の hook と道具（AI-82）', () => {
     expect(judgeWrite(call, 'staff-engineer', roots, false).allow).toBe(true);
   });
 
-  test('在る守る folder には、file system の dev・ino で当てる（字が違っても同じ folder なら止める。local-24 の review-2 の指摘 3）', () => {
+  test('在る守る file・folder には、file system の dev・ino で当てる（字が違っても同じ物なら止める。local-24 の review-2 の指摘 3）', () => {
     const base = realpathSync(mkdtempSync(join(tmpdir(), 'roster-ino-')));
-    mkdirSync(join(base, 'agents', 'skills'), { recursive: true });
-    symlinkSync(join(base, 'agents'), join(base, 'alias'));
-    const roots = [{ name: '自分の場所の手順書（.agents）', dir: join(base, 'alias') }];
-    // 守る folder を link の名で書き、書く先を本当の名で書いても当たる（字の比べだけでは外れない形を、file system に聞いて当てる）。
-    expect(judgeWrite({ tool: 'apply_patch', paths: [join(base, 'agents', 'skills', 'new', 'SKILL.md')], cwd: base }, 'staff-engineer', roots, false).allow).toBe(false);
-    expect(judgeWrite({ tool: 'apply_patch', paths: [join(base, 'other.md')], cwd: base }, 'staff-engineer', roots, false).allow).toBe(true);
+    mkdirSync(join(base, 'place'), { recursive: true });
+    writeFileSync(join(base, 'place', 'AGENTS.md'), 'x');
+    // 同じ file の別の名（hard link）。字の比べでは外れ、dev・ino の比べでだけ当たる。
+    linkSync(join(base, 'place', 'AGENTS.md'), join(base, 'other-name.md'));
+    const roots = [{ name: '自分の場所の指示の file（AGENTS.md）', dir: join(base, 'place', 'AGENTS.md') }];
+    expect(judgeWrite({ tool: 'apply_patch', paths: [join(base, 'other-name.md')], cwd: base }, 'staff-engineer', roots, false).allow).toBe(false);
+    expect(judgeWrite({ tool: 'apply_patch', paths: [join(base, 'new.md')], cwd: base }, 'staff-engineer', roots, false).allow).toBe(true);
   });
 
   test('MCP の道具: 読むだけの役割は丸ごと止め、ほかの役割は通す。MCP でない道具は判じない', () => {
